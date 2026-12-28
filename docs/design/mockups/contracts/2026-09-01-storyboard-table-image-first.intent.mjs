@@ -122,14 +122,14 @@ export default {
     // 正本 §2.3 修订：参考缩略图 36 方块，末格「+」同尺寸。
     {
       name: '参考条的格子 36 方块（宽档）',
-      selector: '[data-storyboard-ref-add] [data-asset-add-tile]',
+      selector: '[data-storyboard-ref-add][data-asset-add-tile]',
       dimension: 'width',
       expected: 36,
     },
     {
       name: '画面格比参考条的格子宽（图是主角，参考是配料）',
       selector: '[data-storyboard-frame]',
-      largerThan: '[data-storyboard-ref-add] [data-asset-add-tile]',
+      largerThan: '[data-storyboard-ref-add][data-asset-add-tile]',
       dimension: 'width',
     },
 

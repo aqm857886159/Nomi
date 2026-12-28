@@ -89,7 +89,7 @@ async function capture(protocol: number, enabled: boolean, tools: Tool[]) {
 
 const preferred = [
   'look_at_canvas', 'read_script', 'write_script', 'make_artifact', 'write_node_text', 'start_model_setup',
-  'ask_user', 'check_job', 'search_library', 'undo', 'tidy_canvas', 'export_video', 'cancel_job', 'save_skill',
+  'ask_user', 'check_job', 'search_library', 'undo', 'export_video', 'cancel_job', 'save_skill', 'tidy_canvas',
   'read', 'edit', 'write', 'bash', 'powershell',
 ]
 const optional: Record<string, JsonObject> = {

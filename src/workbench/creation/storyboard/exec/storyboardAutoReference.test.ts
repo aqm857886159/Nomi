@@ -16,6 +16,25 @@ function shot(over: Partial<PlanShot> = {}): PlanShot {
 }
 
 describe('autoReferenceShot', () => {
+  it('新补的参考按方案排，保留手工顺序，满槽也不挤掉用户的图', () => {
+    const store = { anchorId: 'a-store', name: '旧书店', url: 'nomi-local://asset/store.jpg' }
+    const ready = [LINWEI, store]
+    const manual = [{ url: 'nomi-local://asset/z.jpg' }, { url: 'nomi-local://asset/a.jpg' }]
+    const before = shot({ modelKey: 'gpt-image-2', modelVendor: 'apimart', modeId: 'i2i', prompt: '林薇走进旧书店',
+      referenceBindings: { image_ref: manual } })
+    const next = autoReferenceShot(before, ready)
+    expect(next.referenceBindings?.image_ref?.map(ref => ref.url)).toEqual([...manual.map(ref => ref.url), LINWEI.url, store.url])
+    expect(before.referenceBindings?.image_ref).toHaveLength(2)
+    const handPlaced = { ...before, prompt: before.prompt + encodeMention(store.url), referenceBindings: { image_ref: [...manual, store] } }
+    expect(autoReferenceShot(handPlaced, ready).referenceBindings?.image_ref).toEqual([...manual, store, LINWEI])
+    const limit = resolveModelArchetype({ modelKey: before.modelKey!, vendorKey: before.modelVendor! }, { variant: EVERY_VARIANT })!
+      .modes.find(mode => mode.id === before.modeId)!.slots.find(slot => slot.kind === 'image_ref')!.max!
+    const full = Array.from({ length: limit }, (_, i) => ({ url: 'nomi-local://asset/' + i + '.jpg' }))
+    const filled = { ...before, referenceBindings: { image_ref: full } }
+    expect(full.length).toBeGreaterThan(0)
+    expect(autoReferenceShot(filled, ready)).toBe(filled)
+  })
+
   it('当前模式收参考图：名字后面补 @，同一张图绑进 image_ref（带锚 id），账本记下', () => {
     const next = autoReferenceShot(shot(), [LINWEI])
     expect(next.prompt).toBe(`林薇${encodeMention(LINWEI.url)}冲进后巷`)

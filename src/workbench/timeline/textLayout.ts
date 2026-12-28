@@ -215,5 +215,37 @@ export function layoutTextBlock(clip: TimelineTextClip, width: number, height: n
   }
 }
 
+type DrawnBox = Pick<ReturnType<typeof layoutTextBlock>, 'left' | 'top' | 'width' | 'height'>
+const bottomOf = (box: DrawnBox) => box.top + box.height
+const cross = (one: DrawnBox, other: DrawnBox) => one.left < other.left + other.width && other.left < one.left + one.width && one.top < bottomOf(other) && other.top < bottomOf(one)
+
+/**
+ * 同一刻有两条字幕、框又压着：下层的不动，上层的抬到它上面，上面放不下就放它下面；整条从头到尾停在那儿，中途不跳。
+ * 只算画在哪，不写回片子；没有压着的原样还回去。标题卡是创作者自己摆的，不挪也不躲。
+ */
+export function stackCaptions(clips: readonly TimelineTextClip[], rowOf: (id: string) => number, height: number, measure: (clip: TimelineTextClip) => DrawnBox): readonly TimelineTextClip[] {
+  const captions = clips.filter((clip) => clip.style === 'caption' && clip.text.trim()).sort((left, right) => rowOf(left.id) - rowOf(right.id))
+  const boxes = new Map<string, DrawnBox>()
+  const boxOf = (clip: TimelineTextClip) => boxes.get(clip.id) ?? boxes.set(clip.id, measure(clip)).get(clip.id)!
+  const moved = new Map<string, TimelineTextClip>()
+  const gap = Math.round(height * 0.008)
+  for (const clip of captions.filter((item) => rowOf(item.id) > 0)) {
+    const own = boxOf(clip)
+    const below = captions.filter((other) => rowOf(other.id) < rowOf(clip.id) && other.startFrame < clip.endFrame && clip.startFrame < other.endFrame).map(boxOf)
+    const cleared = (next: (hit: readonly DrawnBox[]) => number): DrawnBox => {
+      let box = own
+      for (let hit = below.filter((other) => cross(box, other)); hit.length > 0; hit = below.filter((other) => cross(box, other))) box = { ...box, top: next(hit) }
+      return box
+    }
+    const above = cleared((hit) => Math.min(...hit.map((other) => other.top)) - gap - own.height)
+    if (above === own) continue
+    const under = above.top < 0 ? cleared((hit) => Math.max(...hit.map(bottomOf)) + gap) : null
+    const box = under && bottomOf(under) <= height ? under : above
+    boxes.set(clip.id, box)
+    moved.set(clip.id, { ...clip, position: { x: resolveOverlayTransform(clip).position.x, y: Math.max(0, box.top + own.height / 2) / height } })
+  }
+  return moved.size > 0 ? clips.map((clip) => moved.get(clip.id) ?? clip) : clips
+}
+
 /** 字幕默认时长（秒）——加一条字幕/标题卡时的默认可见区间。 */
 export const DEFAULT_TEXT_CLIP_SECONDS = 3

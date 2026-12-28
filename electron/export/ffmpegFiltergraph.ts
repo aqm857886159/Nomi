@@ -1,8 +1,9 @@
-import { BT709_SETPARAMS, buildColorNormalizeScaleFilter } from "./colorNormalize";
+import { BT709_SETPARAMS, buildColorNormalizeScaleFilter, buildTextOverlayColorFilter } from "./colorNormalize";
 import { filmFrame } from "../shared/filmFrameColors";
 import type { NomiRenderAsset, NomiRenderClip, NomiRenderManifestV1, NomiRenderTrack, NomiRenderTransition } from "./exportManifest";
 import {
   emitExactBlackSegment,
+  emitExactClearSegment,
   emitFramedSegment,
   emitPartialBaseWindows,
   emitSequentialPlanStream,
@@ -92,6 +93,49 @@ function clipAudioProcessingFilters(clip: NomiRenderClip, fps: number): string {
 
 function sourceLabelForClip(clip: Pick<ResolvedClip, "clip">, stream: "video" | "audio"): string {
   return labelForClip(clip.clip.id, `${stream}_source`);
+}
+
+function placeClearClip(options: {
+  resolved: ResolvedClip;
+  sourceLabel: string;
+  range: { startFrame: number; endFrame: number; sourceStartFrame?: number };
+  fps: number;
+  profile: NomiRenderManifestV1["profile"];
+  key: string;
+  filters: string[];
+}): string {
+  const { resolved, sourceLabel, range, fps, profile, key, filters } = options;
+  const tb = frameTimebase(fps);
+  const framing = readManifestFraming(resolved.clip.transform);
+  const segmentLabel = labelForClip(key, "segment");
+  const fittedLabel = labelForClip(key, "fitted");
+  const bgLabel = labelForClip(key, "bg");
+  const readyLabel = labelForClip(key, "ready");
+  filters.push(placeOnTimeline(range, sourceLabel, fps, segmentLabel, 0));
+  const scaleFilter = buildColorNormalizeScaleFilter({
+    asset: resolved.asset,
+    width: Math.round(profile.width * framing.scale),
+    height: Math.round(profile.height * framing.scale),
+    forceAspectRatio: framing.fit === "cover" ? "increase" : "decrease",
+  });
+  filters.push(
+    `[${segmentLabel}]${scaleFilter},setsar=1,format=yuva420p,${BT709_SETPARAMS},` +
+      `scale=in_color_matrix=bt709:in_range=tv:out_range=pc:flags=accurate_rnd+full_chroma_int,format=rgba[${fittedLabel}]`,
+  );
+  emitExactClearSegment({
+    width: profile.width,
+    height: profile.height,
+    fps,
+    frames: range.endFrame - range.startFrame,
+    label: bgLabel,
+    backgroundColor: filmFrame.background,
+    filters,
+  });
+  const { x, y } = framingOverlayPosition(framing);
+  filters.push(
+    `[${bgLabel}][${fittedLabel}]overlay=x='${x}':y='${y}':eof_action=pass:format=rgb,format=rgba,settb=${tb},setpts=N[${readyLabel}]`,
+  );
+  return readyLabel;
 }
 
 function isAudioTrack(track: NomiRenderTrack): boolean {
@@ -535,6 +579,8 @@ function buildVisualGraph(
 
   const placeFullClip = ({ entry, range, key }: { entry: ResolvedClip; range: { startFrame: number; endFrame: number; sourceStartFrame?: number }; key: string }) =>
     placeAndFrameClip({ resolved: entry, sourceLabel: sourceLabelForVisual(entry), range, fps, profile, key, filters });
+  const placeClearOverlayClip = ({ entry, range, key }: { entry: ResolvedClip; range: { startFrame: number; endFrame: number; sourceStartFrame?: number }; key: string }) =>
+    placeClearClip({ resolved: entry, sourceLabel: sourceLabelForVisual(entry), range, fps, profile, key, filters });
 
   let currentLabel: string;
   let overlayTrackIndices: number[];
@@ -575,10 +621,22 @@ function buildVisualGraph(
           profile,
           defaultTransitionFrames: DEFAULT_TRANSITION_FRAMES,
         });
+        const clear = unit.clips[0].track.over === true;
         const unitStream = labelForClip(unit.id, "unit");
         const shiftedStream = labelForClip(unit.id, "timeline");
-        emitSequentialPlanStream({ plan: subPlan, placeClip: placeFullClip, fps, profile, backgroundColor: filmFrame.background, prefix: `${unit.id}_`, outLabel: unitStream, filters });
-        filters.push(`[${unitStream}]settb=${tb},setpts=N+${unit.startFrame}[${shiftedStream}]`);
+        emitSequentialPlanStream({
+          plan: subPlan,
+          placeClip: clear ? placeClearOverlayClip : placeFullClip,
+          fps,
+          profile,
+          backgroundColor: filmFrame.background,
+          prefix: `${unit.id}_`,
+          outLabel: unitStream,
+          filters,
+          clear,
+        });
+        const colorFinish = clear ? `${buildTextOverlayColorFilter()},` : "";
+        filters.push(`[${unitStream}]${colorFinish}settb=${tb},setpts=N+${unit.startFrame}[${shiftedStream}]`);
         overlayLayers.push({ label: shiftedStream, position: "0:0" });
       }
     }

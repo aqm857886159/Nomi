@@ -7,7 +7,7 @@ import { toast } from '../../ui/toast'
 import { shareInFlight } from './projectCreationFlight'
 import { projectOperationFailureText } from './projectOperationFailureText'
 import { logRendererError } from '../../desktop/rendererLog'
-import { flushLaneDeletes, hiddenLaneIds } from '../ai/lane/pendingLaneDeletes'
+import { flushLaneDeletes, pendingLaneDeletes } from '../ai/lane/pendingLaneDeletes'
 import { laneClient } from '../ai/lane/laneClient'
 import { ProjectHydrationSupersededError, type ProjectCanvasReadSurfaceCoordinator } from './projectCanvasReadSurface'
 
@@ -38,7 +38,7 @@ export async function suspendProjectSession(
   isCurrent: () => boolean,
   unbind?: (() => Promise<void>) | null,
 ) {
-  if (unbind || hiddenLaneIds().size) {
+  if (unbind || pendingLaneDeletes().size) {
     // A failed save is reported by the subscription itself and must not block opening another project.
     if (unbind) await saveBeforeProjectExit(unbind).catch((error) => ignoreExpectedError('outgoing-project-save-already-reported', error))
     else await flushLaneDeletes()

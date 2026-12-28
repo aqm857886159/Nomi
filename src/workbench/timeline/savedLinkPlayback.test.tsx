@@ -74,7 +74,7 @@ describe('来源节点早删了、片段上只剩网页链接', () => {
     ['时间轴预览', () => <Stage />, ['rain.m4a', 'rain.mp4', 'rain.png']],
     ['右下角小预览', () => <TimelineMiniPreview active />, ['rain.mp4', 'rain.png']],
     ['剪辑节点预览', () => <ClipNodePreview timeline={cut} playheadFrame={0} playing={false} onPlayingChange={nothing} onPlayheadChange={nothing} onClose={nothing} />, ['rain.mp4']],
-    ['时间轴上的图片片段', () => <TooltipProvider><TimelineClip clip={picture} /></TooltipProvider>, ['rain.png']],
+    ['时间轴上的图片片段', () => <TooltipProvider><TimelineClip clip={picture} role="main" /></TooltipProvider>, ['rain.png']],
   ])('%s：打开项目就存好，已经挂着的播放器换成本机那份', async (_name, show, names) => {
     mountStage(show())
     expect(sources()).toEqual(names.map(web))

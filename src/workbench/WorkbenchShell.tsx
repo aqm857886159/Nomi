@@ -18,6 +18,7 @@ import { timelineTimecodePrecise } from "./timeline/timelineTimecode";
 import { lazyWithChunkBoundary } from "../ui/chunkBoundary";
 import ProjectAgentResidentShell from './ai/ProjectAgentResidentShell';
 import { useGenerationCanvasStore } from './generationCanvas/store/generationCanvasStore';
+import { EditingBatchProvider } from './assets/EditingDropZone';
 import { ShellFrame } from '../ui/app-shell/shell/ShellFrame';
 import { ShellTopBar } from '../ui/app-shell/shell/ShellTopBar';
 import { ShellRail } from '../ui/app-shell/shell/ShellRail';
@@ -311,6 +312,7 @@ export default function WorkbenchShell({
 
     // 10-08 外壳重设计：一条 40px 顶栏 + 60px 左栏（抽屉浮在内容上）+ Agent 三形态（收起到顶栏入口 / 浮窗 / 停靠）。
     return (
+        <EditingBatchProvider active={workspaceMode === "preview"}>
         <WorkspacePanelFrameContext.Provider value={workspaceModeCarriesCreationResourceTree(workspaceMode)}>
             <div
                 className={cn("workbench-shell", "w-full h-full min-h-0", "bg-nomi-chrome text-workbench-ink", 'font-nomi-sans [font-feature-settings:"cv02","cv03","cv04","tnum"]')}
@@ -354,5 +356,6 @@ export default function WorkbenchShell({
                 </ShellFrame>
             </div>
         </WorkspacePanelFrameContext.Provider>
+        </EditingBatchProvider>
     );
 }

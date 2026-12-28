@@ -1,39 +1,29 @@
 import { describe, expect, it } from 'vitest'
-import { familyRoom, showModelFamily, splitModelName } from './agentPanelV4ModelLabel'
+import { fullNameFits, modelWithoutFamily, nameRoom } from './agentPanelV4ModelLabel'
 
-// 等宽量字：每个字 7，省略号 9。「Cl…」= 23，「Claude」= 42。
-const measure = (text: string): number => Array.from(text).reduce((sum, char) => sum + (char === '…' ? 9 : 7), 0)
+const measure = (text: string): number => Array.from(text).length * 7
 
-describe('model button family name', () => {
-  it('hides the whole family when the room cannot hold two letters + …, and keeps it one step wider', () => {
-    const [family, rest] = splitModelName('Claude Sonnet 5.5')
-    const need = measure('Cl…') + 0.5
-    expect(showModelFamily(family, rest, need - 0.01, measure)).toBe(false)
-    expect(showModelFamily(family, rest, 5.77, measure)).toBe(false)
-    expect(showModelFamily(family, rest, need, measure)).toBe(true)
-    expect(showModelFamily(family, rest, measure('Claude') + 10, measure)).toBe(true)
+describe('model button name', () => {
+  it('drops the whole family, never part of it, and keeps what tells two models apart', () => {
+    expect(['Gemini 4 Neon', 'GPT-6.1 Sol', 'GPT-6.1 Terra', 'DeepSeek V4.1 Flash', 'Claude Sonnet 5.5'].map(modelWithoutFamily))
+      .toEqual(['4 Neon', '6.1 Sol', '6.1 Terra', 'V4.1 Flash', 'Sonnet 5.5'])
+    expect(['Kimi', 'o5-mini', 'Qwen3.7-Max'].map(modelWithoutFamily)).toEqual(['Kimi', 'o5-mini', 'Qwen3.7-Max'])
   })
 
-  it('keeps a short family whole when it fits even if「two letters + …」would not', () => {
-    const [family, rest] = splitModelName('GL 5.3')
-    expect(showModelFamily(family, rest, measure('GL') + 0.5, measure)).toBe(true)
-    expect(showModelFamily(family, rest, measure('GL') - 1, measure)).toBe(false)
+  it('writes the full name only when all of it fits', () => {
+    const need = measure('Gemini 4 Neon') + 0.5
+    expect(fullNameFits('Gemini 4 Neon', need - 0.01, measure)).toBe(false)
+    expect(fullNameFits('Gemini 4 Neon', need, measure)).toBe(true)
+    expect(fullNameFits('Gemini 4 Neon', undefined, measure)).toBe(true)
   })
 
-  it('never hides a one-word name or before the row is measured', () => {
-    expect(showModelFamily('Kimi', '', 0, measure)).toBe(true)
-    expect(showModelFamily('Claude', ' Sonnet 5.5', undefined, measure)).toBe(true)
-  })
-
-  it('reads the same room with the family shown or hidden, so the decision cannot flip itself', () => {
+  it('reads the same room with the full or the short name, so the decision cannot flip itself', () => {
     const max = 176
-    // 挤：钮 136 里家族名只分到 6；藏起来后钮缩成 130，空档多出 6。
-    expect(familyRoom({ family: 6, spare: 0, button: 136 }, max)).toBe(6)
-    expect(familyRoom({ family: 0, spare: 6, button: 130 }, max)).toBe(6)
-    // 碰上限：钮 176 里家族名分到 10，空档很宽；藏起来后钮 166，空档再宽也只能还给钮 10。
-    expect(familyRoom({ family: 10, spare: 80, button: 176 }, max)).toBe(10)
-    expect(familyRoom({ family: 0, spare: 90, button: 166 }, max)).toBe(10)
-    // 宽：家族名整段在，空档还有富余。
-    expect(familyRoom({ family: 42, spare: 50, button: 120 }, max)).toBe(92)
+    // 挤：钮 126 里名字只分到 84（全名要 91）；换成短的 42 以后钮缩成 84，空档多出 42。
+    expect(nameRoom({ name: 84, spare: 0, button: 126 }, max)).toBe(84)
+    expect(nameRoom({ name: 42, spare: 42, button: 84 }, max)).toBe(84)
+    // 碰上限：空档再宽，钮也只能长到上限。
+    expect(nameRoom({ name: 134, spare: 80, button: 176 }, max)).toBe(134)
+    expect(nameRoom({ name: 42, spare: 172, button: 84 }, max)).toBe(134)
   })
 })

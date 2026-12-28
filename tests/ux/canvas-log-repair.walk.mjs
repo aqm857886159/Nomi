@@ -234,7 +234,11 @@ const scenes = {
     await generate(page)
     await expect.poll(() => posts().length, { message: '补好以后下单', timeout: LONG }).toBe(1)
     const body = posts()[0].body
-    expect(body.match(/\/fixture\/image\.png|data:image\//g) ?? [], '发出去 16 张真文件').toHaveLength(MOST)
+    const urls = JSON.parse(body).image_urls
+    const uploads = new Map(vendor.uploads.map((bytes, index) => [`${vendor.origin}/fixture/upload-${index}.png`, bytes]))
+    expect(urls, '发出去 16 张参考').toHaveLength(MOST)
+    expect(new Set(urls).size, '16 张不重复').toBe(MOST)
+    expect(urls.every((url) => uploads.get(url)?.length > 0), '每张参考都对应本次上传的真文件').toBe(true)
     expect(body, '发出去的没有占位地址').not.toMatch(PLACEHOLDER)
     await expect.poll(() => m.nodes().find((node) => node.id === poster).status, { message: '出图了', timeout: stationTimeout({ operations: 8 }) }).toBe('success')
     expect(posts(), '只下单 1 次').toHaveLength(1)

@@ -6,6 +6,8 @@ export type { JianyingFailureCode };
 /** 字幕的原文、样式和框。框来自画成片 PNG 用的同一个 `resolveTextBox`；成片清单里没有这些，随本请求单独传。 */
 export type JianyingTextLayer = {
   id: string;
+  /** 时间轴字幕行的第几层，0 在最下面；剪映那边一层一条文字轨。 */
+  row: number;
   startFrame: number;
   endFrame: number;
   text: string;

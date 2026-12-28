@@ -142,7 +142,16 @@ export function diskLimitBytes(capacity: StorageCapacity | null, kind: MediaKind
   return Math.floor(usable / diskFootprintMultiplier(kind))
 }
 
+// One rejection contract for preflight and the authoritative admission of staged source bytes.
+export class MediaImportRejectedError extends Error {
+  constructor(public readonly rejection: MediaImportRejection, public readonly fileName: string) {
+    super(`media import rejected: ${rejection.reason}`)
+    this.name = 'MediaImportRejectedError'
+  }
+}
+
 export type MediaImportRejection =
+  | { reason: 'decode-failed' }
   | { reason: 'unsupported-kind'; kind: MediaKind | null; accepted: readonly MediaKind[]; narrowedBecause: string | null }
   | { reason: 'no-disk-space'; fileBytes: number; freeBytes: number; neededBytes: number }
   | { reason: 'over-hard-cap'; fileBytes: number; capBytes: number; because: string }

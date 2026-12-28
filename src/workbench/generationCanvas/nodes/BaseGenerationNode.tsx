@@ -88,7 +88,6 @@ function BaseGenerationNodeImpl({
     handlePointerUp,
     handleResizePointerDown,
   } = useNodeDragResize({
-    reportFeedback,
     node,
     selected,
     readOnly,

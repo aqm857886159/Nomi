@@ -88,13 +88,14 @@ function TimelineSeam({ feedback, empty, roomy, left, top }: {
 /** 一条轨上的全部接缝。`still`：没在拖，也没拿着剪刀；正在动的时候不冒「+」。 */
 export function TimelineSeams({ track, kind, transitions, still }: {
   track: TimelineTrack
-  kind: 'image' | 'video'
+  kind: 'main' | 'overlay' | 'backdrop'
   transitions: readonly TimelineTransitionFeedback[]
   still: boolean
 }): JSX.Element {
   const scale = useWorkbenchStore((state) => shownTimeline(state).scale)
   const layers = TIMELINE_CLIP_LAYERS[kind]
-  const top = layers.head + (TIMELINE_ROW_HEIGHT[kind] - layers.head - layers.wave - SEAM_HIT) / 2
+  const head = layers.picture ? layers.head : 0
+  const top = head + (TIMELINE_ROW_HEIGHT[kind] - head - layers.wave - SEAM_HIT) / 2
   const roomy = new Set(track.clips.filter((clip) => frameToPixel(clip.endFrame - clip.startFrame, scale) - 1 >= CLIP_HANDLES_MIN_WIDTH).map((clip) => clip.id))
   const taken = new Set(transitions.map(({ boundaryFrame }) => boundaryFrame))
   const free = still ? resolveOpenSeams(track, { type: 'dissolve' }).filter(({ transition, boundaryFrame }) => (
