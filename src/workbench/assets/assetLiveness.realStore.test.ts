@@ -111,6 +111,7 @@ function record(kind: string, phase: string, values: Record<string, unknown>) {
 beforeEach(() => {
   io.root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-asset-liveness-'))
   originalRoot = io.root
+  vi.stubEnv('NOMI_SETTINGS_DIR', path.join(io.root, 'TEST-SETTINGS'))
   io.handlers.clear(); io.trash.length = 0
   __resetPendingAssetDeletionsForTests(); clearHistory()
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] }, projectId)
@@ -122,6 +123,7 @@ beforeEach(() => {
   registerWorkspaceFileDeleteIpc({ readProject: () => ({ lastKnownRootPath: io.root }), childWindowProject: () => undefined } as never)
 })
 afterEach(() => {
+  vi.unstubAllEnvs()
   __resetPendingAssetDeletionsForTests()
   useWorkbenchStore.setState({ storyboardDesignsByDocumentId: {}, projectAgentAttachments: [] })
   fs.rmSync(originalRoot, { recursive: true, force: true })

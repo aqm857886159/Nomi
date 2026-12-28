@@ -117,7 +117,6 @@ async function persistJsonBytesAsync(
     }
   } : undefined;
   await writeJsonBytesAtomicAsync(target, bytes, { beforeReplace });
-  await assertWorkspaceManifestLockOwnedAsync(lease);
 }
 
 function persistFile(lease: WorkspaceManifestLockLease, target: string, data: Uint8Array, flag: "w" | "wx", checks: ImageChecks): void {
@@ -330,6 +329,7 @@ function createTransaction(
             }
             await writeWorkspaceSyncBaselineAsync(settingsRoot, id, { rootPath, revision, contentHash }, {
               beforeHash, beforeRevision, kind,
+              verifyOwnership: () => assertWorkspaceManifestLockOwnedAsync(lease),
               preserve: retained ? () => retain(beforeHash, bytes) : undefined,
               publish: () => publish(async () => {
                 if (!retained) return;
@@ -348,7 +348,10 @@ function createTransaction(
                 return current;
               }),
             });
-          } else await publish();
+          } else {
+            await publish();
+            await assertWorkspaceManifestLockOwnedAsync(lease);
+          }
         } else if (operation.type === "copy-file") {
           await fs.promises.copyFile(operation.source, operation.target);
           await assertWorkspaceManifestLockOwnedAsync(lease);

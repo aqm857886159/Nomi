@@ -313,6 +313,7 @@ type WorkspacePublication = {
   beforeHash: string;
   beforeRevision?: number;
   publish: () => Promise<void>;
+  verifyOwnership?: () => Promise<void>;
   preserve?: () => Promise<void>;
   kind?: WorkspacePublicationKind;
 };
@@ -427,6 +428,9 @@ export async function writeWorkspaceSyncBaselineAsync(
               if (staged && prior) await finish(prior).catch(() => undefined);
               throw error;
             }
+            // 正本已经替换。此时读锁失败要报错并留下预记，不能把登记退回旧稿。
+            // 重试会用盘上的版号和摘要核对预记，核不上的外来稿仍要保全。
+            await publication.verifyOwnership?.();
             if ((divergent && !preserved) || concurrentSync.has(id)) return false;
             if (staged) return await finish(confirmed);
             if (!prior && writable) return publication.kind === "content" ? await persist(confirmed) : false;
