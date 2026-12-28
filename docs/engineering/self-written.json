@@ -8966,6 +8966,28 @@
       "revisitWhen": "浮层统一换到一个公开了「当前开着的层」读接口、且能表达局部覆盖的库时，删除本文件"
     },
     {
+      "id": "starter-examples",
+      "capability": "空白文稿和画布的示范入口。文稿功能逐项归到示范，点卡只把样稿交给现有编辑器和选区。助手浮窗打开时，示例仍能在旁边操作。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/common/StarterCards.tsx",
+        "src/workbench/creation/WritingExamples.tsx",
+        "src/workbench/creation/writingExamplesModel.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "已有按钮、Tiptap 编辑历史与选区。直接用现成入口处理输入、撤销和改稿。",
+          "source": "src/workbench/creation/WorkbenchEditor.tsx"
+        },
+        {
+          "name": "Floating UI 的 autoUpdate 负责位置和尺寸变化，沿用已有 trackAnchoredPopover 与 CSS 容器查询。",
+          "source": "https://floating-ui.com/docs/autoupdate"
+        }
+      ],
+      "whyNotIntegrated": "要按本页真实功能选择样稿和选区，停在生成与计费之前。助手可以浮在文稿或画布任意一侧，示例只占其余空间，不能改用户的助手位置。",
+      "revisitWhen": "设计系统提供能随工作台助手避让的示例区时，移交布局和卡片，仅保留各页示例与动作归属。"
+    },
+    {
       "id": "rich-text-action-button",
       "capability": "富文本格式钮的画法：设计系统 Tooltip 名字、aria-pressed + 设计系统 §5.5 Pressed 底色、mousedown 不抢编辑器焦点；创作区顶栏、选区浮条、画布文本节点格式条三个壳共用",
       "status": "justified",

@@ -25,8 +25,7 @@
  * 一旦占位折成两行（如英文），就会撑出 `scrollHeight - clientHeight ≈ 17px` 假溢出。`margin-top: -1lh` 跟着 `line-height` 走，
  * 既扣掉空行盒又不往下探出 `<p>` 之外。
  *
- * 当前由提示词框（`PromptEditor`）单点消费；创作编辑器（`WorkbenchEditor`）空态已收归居中穿透引导卡
- * `[data-board="u3.creation.empty-starter"]`，不再叠加左上角 `data-placeholder` 伪元素。
+ * 提示词框和空文稿共用这一份。文稿的首行只提示输入，示例卡只承载可试用的功能。
  * 保留单源常量，防止行内 Tiptap 输入面复制 `::before / ::after` 配方重蹈横向或纵向溢出。
  */
 export const TIPTAP_PLACEHOLDER_CLASSES = [
