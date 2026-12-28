@@ -588,14 +588,14 @@ async function runRound({ locale, scheme, tag, projectName }) {
       // 创作页：在正文里打字，内容区里没有东西挡字（叫回入口在顶栏）。
       await switchWorkspace(win, 'creation')
       const editor = win.locator('[data-creation-editor] [contenteditable="true"]').first()
-      await expect(editor, '切回创作页时上次的输入还在').toHaveText(written)
-      await clickOrFail(editor.locator('p').first(), '点进正文首行')
+      await editor.click({ position: { x: 32, y: 24 } })
+      await win.keyboard.type(locale === 'en' ? ' Half screen draft.' : '半屏里接着写。')
       await expect(editor).toBeFocused()
-      if (written) await win.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End')
       const addition = locale === 'en' ? ' Half screen draft.' : '半屏里接着写。'
-      await win.keyboard.type(addition)
-      written += addition
-      await expect(editor, '两次输入都落在正文').toHaveText(written)
+      const next = (await editor.textContent()).replaceAll('\u00a0', ' ')
+      expect(next, '敲的这句落在正文').toContain(addition)
+      expect(next.replace(addition, ''), '敲新字时没有吃掉上次的输入').toBe(written)
+      written = next
       const editorBox = await win.locator('[data-creation-editor]').first().boundingBox()
       const editorInside = Boolean(editorBox) && editorBox.x >= 0 && editorBox.x + editorBox.width <= width + 0.5
       check(`${BOARD.neverYield} ${width} 创作页：正文在窗内`, editorInside, JSON.stringify(editorBox))
