@@ -7,6 +7,7 @@ import { abandonPendingCanvasWrite } from '../generationCanvas/events/canvasWrit
 import { storeLifetimeRegistry } from './storeLifetime'
 import { releaseLoadedProjectAssetDeletions } from '../assets/pendingAssetDeletions'
 import { logRendererError } from '../../desktop/rendererLog'
+import { stopKeepingVersions } from '../timeline/versions/timelineVersionKeeper'
 // 注册是 import 的副作用：每个 store 文件在模块顶层调 `declareStoreLifetime` 把自己登记进来。
 // 这里逐个 import 而不是靠「反正别处也会 import 到」——打包器只保留被引用的模块，
 // 少一条 import 就少清一个 store，而那种漏法**不会报错**，只会在用户切项目时露出来。
@@ -26,6 +27,7 @@ import '../production/productionRunStore'
 import '../workbenchStoreLifetime'
 import '../generation/list/generationViewStore'
 import '../generation/pageLayerContext'
+import '../timeline/versions/timelineVersionStore'
 
 /**
  * 离开当前项目时，把**归项目会话管**的渲染层状态释放掉（内容已经落过盘）。
@@ -46,6 +48,7 @@ import '../generation/pageLayerContext'
 export function releaseWorkbenchProjectRuntimeState(): void {
   // 撤销日志下面就清零：被删版本的文件到点了（判定读此刻的画布，所以排在最前、同步取走）。
   void releaseLoadedProjectAssetDeletions().catch((error: unknown) => logRendererError('pending-asset-deletion-release-failed', error))
+  stopKeepingVersions()
   abandonPendingCanvasWrite()
   clearCommittedProposal()
   resetClientIdRegistry()

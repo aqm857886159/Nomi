@@ -45,15 +45,18 @@ function V4ChangesUndo({ receipt, onUndo }: { receipt: ToolReceipt; onUndo: () =
  * 剪辑页选中一段时，属性下面只露这次说的那一问一答（设计图 06）：做完的过程不露，刚改的那几处收成最后一行「撤销」，
  * 没做成的、还在做的照原样。打开项目前的旧话不露，点「×」回到对话才看得到。
  * 在哪一页都挂着，只在剪辑页选中一段时露：去画布看一眼再回来，刚改的那几处还能撤。
+ * 历史版本下面另挂一份，从打开那一刻记起：打开前说的那句，列表第一行已经写着了。
  */
-export function V4LastExchange({ shown, rows, running, conversationKey, drawRow, onUndo }: {
+type V4LastExchangeProps = {
   shown: boolean
   rows: readonly FlowRow[]
   running: boolean
   conversationKey?: string
   drawRow: (row: FlowRow) => JSX.Element
   onUndo: (toolCallId: string) => void
-}): JSX.Element | null {
+}
+
+function V4LastExchangeSlot({ shown, rows, running, conversationKey, drawRow, onUndo }: V4LastExchangeProps): JSX.Element | null {
   const [spokenIn, setSpokenIn] = React.useState<Readonly<{ key?: string }> | null>(null)
   React.useEffect(() => {
     if (running) setSpokenIn({ key: conversationKey })
@@ -72,7 +75,14 @@ export function V4LastExchange({ shown, rows, running, conversationKey, drawRow,
     }
     return item.kind !== 'process' || Boolean(item.running || item.failed || flowItemNotices(item).length)
   })
-  return <div className="flex max-h-[50%] shrink-0 flex-col gap-3 overflow-y-auto border-t border-nomi-line-soft px-4 pb-2.5 pt-2 [&>*]:shrink-0" data-v4-last-exchange="true">
+  return <div className="flex max-h-[50%] shrink-[99] flex-col gap-3 overflow-y-auto border-t border-nomi-line-soft px-4 pb-2.5 pt-2 [&>*]:shrink-0" data-v4-last-exchange="true">
     {said.map(drawRow)}{undo}
   </div>
+}
+
+export function V4LastExchange({ shown, onlyNewTalk, ...props }: V4LastExchangeProps & { onlyNewTalk?: boolean }): JSX.Element {
+  return <>
+    <V4LastExchangeSlot {...props} shown={shown && !onlyNewTalk} />
+    {onlyNewTalk ? <V4LastExchangeSlot {...props} shown /> : null}
+  </>
 }

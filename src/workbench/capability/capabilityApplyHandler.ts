@@ -36,7 +36,7 @@ import { handleMultiShotCanvasLandingOp } from './multiShotCanvasLanding'
 import { isCanvasDocument } from '../../../electron/shared/canvas/externalCanvasWrite'
 import { readTimelineSurface } from '../timeline/agent/timelineFilm'
 import { timelineReadSemanticInputSchema } from '../../../electron/shared/agentCapabilities/timelineRead'
-import { executeTimelineReadTarget, executeTimelineWriteTarget, previewTimelineEditPlan } from '../timeline/agent/timelineCapabilityTarget'
+import { executeTimelineWriteTarget, previewTimelineEditPlan } from '../timeline/agent/timelineCapabilityTarget'
 import { executeAssetReadTarget, executeExportReadTarget } from '../timeline/agent/phase4CapabilityTargets'
 import { executeCanonicalCanvasPlanPatch } from './canonicalCanvasPlanPatch'
 import { projectSavedForReceipt } from './projectSavedForReceipt'
@@ -298,25 +298,14 @@ function externalGraphPatch(data: CapabilityData) {
 }
 
 async function readTimeline(data: CapabilityData, projectId: string, loaded: ProjectExecutionContext | null) {
-  if (data.operation === 'preview_timeline') {
-    if (!loaded || loaded.binding.projectId !== projectId) throw new SurfacePortWireError('project_binding_stale')
-    const input = timelineReadSemanticInputSchema.parse({ operation: data.operation, startFrame: data.startFrame, endFrame: data.endFrame })
-    const result = await readTimelineSurface({ input, projectId, signal: loaded.signal })
-    loaded.assertCurrent()
-    return result
-  }
-  return executeTimelineReadTarget(
-    data.operation === 'inspect_timeline_range'
-      ? {
-          operation: 'inspect_timeline_range',
-          startFrame: data.startFrame,
-          endFrame: data.endFrame,
-        } as Parameters<typeof executeTimelineReadTarget>[0]
-      : timelineReadSemanticInputSchema.parse({
-          operation: 'read_timeline',
-          ...(data.offset !== undefined ? { offset: data.offset } : {}),
-        }) as Parameters<typeof executeTimelineReadTarget>[0],
-  )
+  const { operation, startFrame, endFrame, offset } = data
+  const preview = operation === 'preview_timeline'
+  if (preview && loaded?.binding.projectId !== projectId) throw new SurfacePortWireError('project_binding_stale')
+  const input = timelineReadSemanticInputSchema.parse(preview || operation === 'inspect_timeline_range'
+    ? { operation, startFrame, endFrame } : { operation: 'read_timeline', offset })
+  const result = await readTimelineSurface({ input, projectId, signal: loaded?.signal ?? new AbortController().signal })
+  if (preview) loaded?.assertCurrent()
+  return result
 }
 
 function timelineEditRequest(data: CapabilityData, plan: CapabilityData) {

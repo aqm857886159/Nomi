@@ -46,6 +46,7 @@ export const WORKBENCH_SCENARIOS = Object.freeze([
   'timeline-play',
   'preview-select-clip',
   'preview-play-switch-card',
+  'preview-version-look',
   'timeline-scrub',
   'timeline-trim-history',
   ...TIMELINE_LONG_SCENARIOS,
@@ -369,6 +370,7 @@ export async function runWorkbenchScenario(page, scenario, ctx) {
   if (scenario === 'timeline-play') return timelinePlay(page, ctx)
   if (scenario === 'preview-select-clip') return previewSelectClip(page, ctx)
   if (scenario === 'preview-play-switch-card') return previewPlaySwitchCard(page, ctx)
+  if (scenario === 'preview-version-look') return previewVersionLook(page, ctx)
   if (scenario === 'timeline-trim-history') {
     await ensurePreview(page, ctx)
     return timelineTrimHistory(page, ctx)
@@ -1213,6 +1215,33 @@ async function previewPlaySwitchCard(page, ctx) {
   await sleep(page, 300)
   if (!playing) return { skipped: '来回换的时候片子停了：量到的不是播放' }
   return { raw, path: 'preview play while the right card switches 8 times' }
+}
+
+/** 剪辑页：删一镜，留下改之前和改之后两版；点开「历史版本」，再点改之前那一版先看。主数取慢的那一下。 */
+async function previewVersionLook(page, ctx) {
+  await ensurePreview(page, ctx)
+  if (!ctx.state.versionsKept) {
+    const [first] = previewClips(page)
+    await first.click({ position: { x: 12, y: 24 } })
+    await page.keyboard.press('Backspace')
+    await sleep(page, 1500)
+    ctx.state.versionsKept = true
+  }
+  const toggle = page.locator('[data-toolbar-item="versions"]').first()
+  await ctx.startWindow(page)
+  await armResponse(page, { predicate: 'versionListReady', arg: 2 })
+  await toggle.click()
+  const { ms: openMs } = await takeResponse(page)
+  await sleep(page, 300)
+  await armResponse(page, { predicate: 'versionShown' })
+  await page.locator('[data-version-row] button').last().click()
+  const { ms: lookMs } = await takeResponse(page)
+  await sleep(page, 300)
+  const raw = await ctx.stopWindow(page)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await sleep(page, 300)
+  return { raw, responseMs: Math.max(openMs, lookMs), openMs, lookMs, path: 'open version history and look at an older cut' }
 }
 
 /** ⑩ 在时间轴标尺上来回拖播放头 2 秒（真鼠标），量帧间隔 + rVFC 呈现 + 隐藏迷你预览寻道。 */

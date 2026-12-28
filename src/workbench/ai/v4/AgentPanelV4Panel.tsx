@@ -572,6 +572,7 @@ export function AgentPanelV4Panel({
         </div>
         <V4LastExchange
           shown={quiet}
+          onlyNewTalk={card?.onlyNewTalk}
           rows={rows}
           running={composer?.mode === 'running'}
           conversationKey={receiptOwner}

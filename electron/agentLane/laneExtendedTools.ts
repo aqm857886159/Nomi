@@ -132,6 +132,7 @@ function nextActionFor(
       const kind = typeof record.changeId === 'string' ? parseChangeId(record.changeId)?.kind : undefined
       return { kind: 'none', ...(kind ? { undone: kind } : {}), userSees: kind === 'canvas'
         ? 'The canvas is back to before that change (for a 3D-BOX plan edit: back to its previous revision, and any hand adjustments that edit replaced are restored).'
+        : kind === 'version' ? `The timeline is now the kept cut you named; the canvas is untouched.${record.previousCut ? ' The cut it replaced is kept too: undo without a changeId puts it back.' : ''}`
         : 'The timeline is back to before your changes of that turn.' }
     }
     case 'delete_from_canvas':

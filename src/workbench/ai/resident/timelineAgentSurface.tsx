@@ -14,16 +14,24 @@ import type { ResidentSurface } from './residentShellDisplay'
 import { TimelinePlanPreviewLayer } from '../../timeline/agent/TimelinePlanPreviewLayer'
 import { timelineEditBands } from '../../timeline/agent/timelinePlanPreview'
 import { useLiveTimelineAgentStep } from '../../timeline/agent/timelineAgentEdits'
+import { shownTimeline } from '../../timeline/timelineCommit'
+import { versionMarks } from '../../timeline/versions/versionFacts'
+import { showingVersions } from '../../timeline/versions/timelineVersionViewSlice'
+import TimelineVersionList from '../../timeline/versions/timelineVersionList'
 
 /**
  * Marks what the last Agent turn changed, as a read-only overlay inside the
  * timeline's own scroll container. It lasts exactly as long as that step can
  * still be undone in one click: any later edit, or the undo itself, removes it.
+ * 在看留过的一版时换成标那一版和现在不一样的地方。
  */
 export function useTimelineAgentEditHighlight(surface: string, label: string): JSX.Element | null {
+  const { t } = useTranslation()
   const step = useLiveTimelineAgentStep()
-  const scale = useWorkbenchStore((state) => state.timeline.scale)
-  const bands = React.useMemo(() => timelineEditBands(step?.changes ?? []), [step])
+  const now = useWorkbenchStore((state) => state.timeline)
+  const viewed = useWorkbenchStore((state) => state.timelineVersionsOpen?.viewed?.timeline)
+  const scale = useWorkbenchStore((state) => shownTimeline(state).scale)
+  const bands = React.useMemo(() => viewed ? versionMarks(now, viewed) : timelineEditBands(step?.changes ?? []), [now, step, viewed])
   const [host, setHost] = React.useState<HTMLElement | null>(null)
   const wanted = surface === 'preview' && bands.length > 0
   React.useEffect(() => {
@@ -35,7 +43,7 @@ export function useTimelineAgentEditHighlight(surface: string, label: string): J
     setHost(wanted ? document.querySelector<HTMLElement>('.workbench-preview [data-timeline-content]') : null)
   }, [wanted])
   return host && wanted
-    ? createPortal(<TimelinePlanPreviewLayer bands={bands} scale={scale} label={label} />, host)
+    ? createPortal(<TimelinePlanPreviewLayer bands={bands} scale={scale} label={viewed ? t('timelineVersions.differs') : label} />, host)
     : null
 }
 
@@ -73,8 +81,8 @@ export function useResidentTimelineReferences(surface: ResidentSurface, isCurren
   }))
 }
 
-/** 剪辑页右边那张卡此刻是什么：选中一段 = 那一段的属性；什么都没选、选了好几段 = 和 Nomi 的对话。只由选中了什么决定。 */
-export type EditingSide = 'clip' | 'text' | 'music' | 'many' | 'chat'
+/** 剪辑页右边那张卡此刻是什么：选中一段 = 那一段的属性；什么都没选、选了好几段 = 和 Nomi 的对话；点开了历史版本、又没选中哪一段 = 那张列表。 */
+export type EditingSide = 'clip' | 'text' | 'music' | 'many' | 'chat' | 'versions'
 
 export function editingSide(timeline: Pick<TimelineState, 'tracks' | 'textClips'>, ids: readonly string[]): EditingSide {
   if (ids.length === 0) return 'chat'
@@ -84,7 +92,7 @@ export function editingSide(timeline: Pick<TimelineState, 'tracks' | 'textClips'
   return !clip ? 'chat' : clip.type === 'audio' ? 'music' : 'clip'
 }
 
-const sideOf = (state: ReturnType<typeof useWorkbenchStore.getState>) => editingSide(state.timeline, state.selectedTimelineClipIds)
+const sideOf = (state: ReturnType<typeof useWorkbenchStore.getState>): EditingSide => showingVersions(state) ? 'versions' : editingSide(state.timeline, state.selectedTimelineClipIds)
 export const useEditingSide = (): EditingSide => useWorkbenchStore(sideOf)
 export const editingSideNow = (): EditingSide => sideOf(useWorkbenchStore.getState())
 
@@ -112,6 +120,6 @@ export function useEditingCard(surface: ResidentSurface, running: boolean): V4Pa
   return {
     title: t('timelinePreview.rightCard.wholeFilm'), placeholder,
     ...(frames ? { detail: t('timelinePreview.seconds', { value: timelineSeconds(frames, timeline.fps) }) } : {}),
-    ...(side === 'chat' ? {} : { side: inspector }),
+    ...(side === 'chat' ? {} : side === 'versions' ? { side: <TimelineVersionList />, onlyNewTalk: true } : { side: inspector }),
   }
 }

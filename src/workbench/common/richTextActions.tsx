@@ -113,7 +113,7 @@ async function editLink(editor: Editor) {
   editor.view.dispatch(closeHistory(editor.state.tr))
 }
 
-const DEFINITIONS: readonly RichTextActionDefinition[] = [
+const DEFINITIONS = [
   { id: 'bold', labelKey: 'creationAi.selection.bold', icon: <IconBold size={15} />, isActive: (editor) => editor.isActive('bold'), run: (editor) => editor.chain().focus().toggleBold().run() },
   { id: 'italic', labelKey: 'creationAi.selection.italic', icon: <IconItalic size={15} />, isActive: (editor) => editor.isActive('italic'), run: (editor) => editor.chain().focus().toggleItalic().run() },
   { id: 'strike', labelKey: 'creationAi.selection.strike', icon: <IconStrikethrough size={15} />, isActive: (editor) => editor.isActive('strike'), run: (editor) => editor.chain().focus().toggleStrike().run() },
@@ -131,14 +131,16 @@ const DEFINITIONS: readonly RichTextActionDefinition[] = [
   { id: 'link', labelKey: 'creationAi.selection.link', icon: <IconLink size={15} />, isActive: (editor) => editor.isActive('link'), isDisabled: editor => !linkTarget(editor), run: editor => { void editLink(editor) } },
   { id: 'undo', labelKey: 'creationAi.selection.undo', icon: <IconArrowBackUp size={15} />, isDisabled: (editor) => !editor.can().undo(), run: (editor) => editor.chain().focus().undo().run() },
   { id: 'redo', labelKey: 'creationAi.selection.redo', icon: <IconArrowForwardUp size={15} />, isDisabled: (editor) => !editor.can().redo(), run: (editor) => editor.chain().focus().redo().run() },
-]
+] as const satisfies readonly RichTextActionDefinition[]
+
+export type RichTextActionId = typeof DEFINITIONS[number]['id']
 
 /** 每个可用按钮此刻的按下 / 禁用态。只放布尔，供 useEditorValue 做深比较——没变就不重渲。 */
 function readActionStates(editor: Editor | null, ids: readonly string[] | undefined): Array<[string, boolean, boolean]> {
   if (!isEditorReady(editor)) return []
   return DEFINITIONS
     .filter((definition) => !ids || ids.includes(definition.id))
-    .map((definition) => [definition.id, Boolean(definition.isActive?.(editor)), Boolean(definition.isDisabled?.(editor))])
+    .map((definition: RichTextActionDefinition) => [definition.id, Boolean(definition.isActive?.(editor)), Boolean(definition.isDisabled?.(editor))])
 }
 
 /**
@@ -150,7 +152,7 @@ export function useRichTextActions(editor: Editor | null, ids?: readonly string[
   const states = useEditorValue(editor, (current) => readActionStates(current, ids))
   return React.useMemo(() => {
     if (!isEditorReady(editor)) return []
-    const byId = new Map(DEFINITIONS.map((definition) => [definition.id, definition]))
+    const byId = new Map<string, RichTextActionDefinition>(DEFINITIONS.map((definition) => [definition.id, definition]))
     return states.flatMap(([id, active, disabled]) => {
       const definition = byId.get(id)
       if (!definition) return []

@@ -8,6 +8,7 @@ import { cn } from '../../utils/cn'
 import { useTimelineEditSession } from '../timeline/timelineGesture'
 import { selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
 import { useWorkbenchStore } from '../workbenchStore'
+import { refusedWhileLookingBack } from '../timeline/timelineCommit'
 import { RELEASES_OUTSIDE_FOCUS_ATTRIBUTE } from '../shortcutSurface'
 import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
 import { computeTimelineDuration, isTimelineBlank, resolveActiveTextClipsAtFrame, shownFrameAt, toFiniteNonNegativeInteger } from '../timeline/timelineMath'
@@ -204,6 +205,7 @@ export default function TimelinePreview({
   const rewind = React.useCallback(() => setTimelinePlayhead(0), [setTimelinePlayhead])
 
   const addText = React.useCallback((style: 'caption' | 'title') => {
+    if (refusedWhileLookingBack(useWorkbenchStore.getState())) return
     const baseFrame = useWorkbenchStore.getState().timelinePlayheadFrame
     const id = addTimelineTextClip(style, baseFrame)
     setEditingTextId(id)
@@ -211,6 +213,7 @@ export default function TimelinePreview({
   }, [addTimelineTextClip])
 
   const beginEditText = React.useCallback((id: string, text: string) => {
+    if (refusedWhileLookingBack(useWorkbenchStore.getState())) return
     selectTimelineClip(id)
     setEditingTextId(id)
     setEditingDraft(text)
@@ -219,7 +222,9 @@ export default function TimelinePreview({
   React.useEffect(() => {
     const onEditText = () => {
       const asked = takePreviewTextEdit()
+      if (!asked) return
       const store = useWorkbenchStore.getState()
+      if (refusedWhileLookingBack(store)) return
       const clip = store.timeline.textClips.find((item) => item.id === asked)
       if (!clip) return
       // 右键点名时播放头可能在别处：先带过去，画面里才有这条字幕可打字。
@@ -241,6 +246,8 @@ export default function TimelinePreview({
   const activeExportAbortRef = React.useRef<AbortController | null>(null)
   /** 勾了几种画幅就一条条导：同一个项目一次只能导一条，排队排在这里。哪条没导出来不耽误后面的；取消了，剩下的不再开始。 */
   const handleExport = React.useCallback(async (aspects: readonly PreviewAspectRatio[]) => {
+    // 眼前是留过的那一版：导出来的会是它还是现在这版说不清，先回到这一版或不看了。
+    if (refusedWhileLookingBack(useWorkbenchStore.getState(), 'export')) return
     if (isPreviewExportBusy(getPreviewExportState().status) || activeExportAbortRef.current || !canExportPreviewTimeline(timeline)) return
     // 导出是后台作业：点下去那一刻签发原项目，mp4 与失败提示都归它，之后切项目不改归属。
     const projectId = withProjectAction((project) => project.binding.projectId) ?? ''

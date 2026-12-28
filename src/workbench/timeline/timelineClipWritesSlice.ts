@@ -5,7 +5,7 @@ import type { TimelineClipAudio } from './timelineTypes'
 import type { ClipFraming } from './clipFraming'
 import { clampClipGainDb, resolveClipAudio, resolveClipsMaxGainDb } from './clipAudio'
 import { spokenLines, type HeardFilm } from './spokenCaptions'
-import { commitTimelineEdit, sameTimelineContent, timelineEditView, type TimelineHost } from './timelineCommit'
+import { commitTimelineEdit, refusedWhileLookingBack, sameTimelineContent, timelineEditView, type TimelineHost } from './timelineCommit'
 
 /** 属性面板里改一个值（取景、音频），自动字幕上齐，以及拖动手势的收尾。从 workbenchStore 拆出来守 R9/R12 巨壳门。 */
 export type TimelineClipWritesSlice = {
@@ -33,13 +33,14 @@ export const createTimelineClipWritesSlice: StateCreator<ClipWritesHostState, [[
   setTimelineClipAudio: (clipIds, audio) =>
     set((state) => commitTimelineEdit(state, clipIds.map((clipId) => ({ kind: 'clip-audio', clipId, audio })), { whileDragging: true }) ?? state),
   setTimelineClipTake: (clipId, take) => set((state) => {
+    if (refusedWhileLookingBack(state)) return state
     const current = state.timeline.tracks.flatMap((track) => track.clips).find((clip) => clip.id === clipId)
     const clip = current && applyRegeneratedResultToClip(current, take, state.timeline.fps)
     return clip && clip !== current ? commitTimelineEdit(state, [{ kind: 'replace', clipId, clip, regenerated: true }]) ?? state : state
   }),
   shiftTimelineClipAudioGain: (clipIds, targetGainDb) => set((state) => {
     const base = state.timelineHistory.gestureBase()
-    if (base === null) return state
+    if (base === null || refusedWhileLookingBack(state)) return state
     const source = base ?? state.timeline
     const idSet = new Set(clipIds)
     const targets = source.tracks.flatMap((track) => track.clips).filter((clip) => idSet.has(clip.id) && clip.type !== 'image')
@@ -56,6 +57,7 @@ export const createTimelineClipWritesSlice: StateCreator<ClipWritesHostState, [[
   addSpokenCaptions: (heard) => {
     let added = 0
     set((state) => {
+      if (refusedWhileLookingBack(state)) return state
       const lines = spokenLines(state.timeline, heard)
       const edited = lines.length > 0 && commitTimelineEdit(state, [{ kind: 'spoken-captions', lines }])
       if (!edited) return state

@@ -255,6 +255,8 @@ export const timelineReadResultSchema = z.discriminatedUnion("operation", [
     ...projectedTimelineFields,
     remainingCount: nonNegativeFrameSchema.optional(),
     nextOffset: nonNegativeFrameSchema.optional(),
+    /** 最近留过的几版，一行一版：几点、谁、做了什么、编号。一版都没留过就没有这一项。 */
+    versions: z.object({ how: z.string(), recent: z.array(z.string()).min(1) }).strict().optional(),
   }).strict(),
   z
     .object({

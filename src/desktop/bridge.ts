@@ -31,6 +31,7 @@ export type { DesktopAdapterModeResult, DesktopProviderAdapterRun } from './onbo
 export type { ScreenshotHotkeyStatus, DesktopAssetDto, DesktopAssetFoldersState } from './bridgeMedia'
 export type { DesktopDirectorBridge, DesktopDirectorMobileEvent, DesktopDirectorMobileStatus } from './directorBridgeTypes'
 import type { DesktopDirectorBridge } from './directorBridgeTypes'
+import type { TimelineVersionsBridge } from '../../electron/shared/contracts/timelineVersions'
 
 /** 代理三态：跟随系统探测 / 只对 Nomi 生效的自定义地址 / 强制直连。 */
 
@@ -218,6 +219,8 @@ export type DesktopBridge = DesktopMediaBridge &
     readAsync?: (projectId: string) => Promise<unknown | null>
     /** 把被隔离那一项的原样内容原子写进项目自己的隔离区（`.nomi/quarantine/`）。写不成回失败包络（只带错误码和第几项），这次保存就不覆盖项目文件。 */
     quarantineWrite?: (projectId: string, items: unknown) => Promise<import("../../electron/shared/contracts/ipcResult").IpcResult<import("../../electron/shared/contracts/projectSaveFailure").QuarantineWriteOutcome, import("../../electron/shared/contracts/projectSaveFailure").QuarantineWriteFailure>>
+    /** 片子的每一版，存在项目自己的 `.nomi/timeline-versions/`。 */
+    timelineVersions?: TimelineVersionsBridge
     diagnose?: (projectId: string) => Promise<{ projectId: string; rootPath?: string; status: 'ok' | 'not-registered' | 'missing-folder' | 'missing-manifest' | 'corrupt-manifest' | 'id-mismatch'; recoverable: boolean; backupAvailable: boolean }>
     recover?: (projectId: string) => Promise<unknown>
     save: (projectId: string, record: unknown) => Promise<import("../../electron/shared/contracts/ipcResult").IpcResult<unknown, import("../../electron/shared/contracts/projectSaveFailure").ProjectSaveFailure>>
