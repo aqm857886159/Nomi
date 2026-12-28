@@ -37,8 +37,8 @@ export function StarterStage({ surface, children, ...attributes }: ComponentProp
   }, [floating, surface])
 
   return (
-    <div {...attributes} ref={area} className="pointer-events-none absolute inset-0 select-none">
-      <div style={floating ? margins : undefined} className="h-full [container-type:inline-size]">
+    <div {...attributes} ref={area} className="pointer-events-none absolute inset-0 flex select-none">
+      <div style={floating ? margins : undefined} className="h-full min-w-0 flex-1 [container-type:inline-size]">
         {children}
       </div>
     </div>
@@ -62,7 +62,7 @@ function ExampleButton({ example, reduced }: { example: Example; reduced: boolea
       aria-label={example.title}
       className={cn(
         'group pointer-events-auto grid min-w-0 grid-cols-1 content-start items-start justify-start gap-0 whitespace-normal p-0 text-left',
-        '[@container_(max-width:480px)]:grid-cols-[72px_minmax(0,1fr)] [@container_(max-width:480px)]:content-center [@container_(max-width:480px)]:gap-x-3 [@container_(max-width:260px)]:grid-cols-[56px_minmax(0,1fr)] [@container_(max-width:260px)]:gap-x-2',
+        '[@container_(max-width:480px)]:grid-cols-[clamp(48px,24cqw,72px)_minmax(0,1fr)] [@container_(max-width:480px)]:content-center [@container_(max-width:480px)]:gap-x-2',
       )}
       onMouseEnter={reduced ? undefined : () => replay(value => value + 1)}
       onClick={example.onChoose}
@@ -74,10 +74,10 @@ function ExampleButton({ example, reduced }: { example: Example; reduced: boolea
       >
         {example.scene}
       </span>
-      <strong className="mt-4 text-lead font-semibold leading-[26px] text-nomi-ink [@container_(max-width:700px)]:mt-3 [@container_(max-width:700px)]:text-title [@container_(max-width:700px)]:leading-6 [@container_(max-width:480px)]:mt-0 [@container_(max-width:480px)]:self-end [@container_(max-width:260px)]:text-body [@container_(max-width:260px)]:leading-5">
+      <strong className="mt-4 text-lead font-semibold leading-[26px] text-nomi-ink [@container_(min-width:481px)_and_(max-width:700px)]:mt-3 [@container_(min-width:481px)_and_(max-width:700px)]:text-title [@container_(min-width:481px)_and_(max-width:700px)]:leading-6 [@container_(max-width:480px)]:mt-0 [@container_(max-width:480px)]:self-end [@container_(max-width:480px)]:text-body [@container_(max-width:480px)]:leading-5">
         {example.title}
       </strong>
-      <span className="mt-1 text-body font-normal leading-[22px] text-nomi-ink-60 [@container_(max-width:700px)]:text-body-sm [@container_(max-width:700px)]:leading-5 [@container_(max-width:480px)]:mt-0 [@container_(max-width:260px)]:text-caption [@container_(max-width:260px)]:leading-4">
+      <span className="mt-1 text-body font-normal leading-[22px] text-nomi-ink-60 [@container_(min-width:481px)_and_(max-width:700px)]:text-body-sm [@container_(min-width:481px)_and_(max-width:700px)]:leading-5 [@container_(max-width:480px)]:mt-0 [@container_(max-width:480px)]:text-caption [@container_(max-width:480px)]:leading-4">
         {example.detail}
       </span>
     </WorkbenchButton>
@@ -97,7 +97,7 @@ export function StarterCards({ title, examples, children }: {
       onMouseDown={event => event.stopPropagation()}
       onClick={event => event.stopPropagation()}
     >
-      <h1 className="m-0 text-center text-display font-semibold leading-9 tracking-tight text-nomi-ink [@container_(max-width:700px)]:text-h1 [@container_(max-width:480px)]:text-h2 [@container_(max-width:480px)]:leading-7">{title}</h1>
+      <h1 className="m-0 text-center text-display font-semibold leading-9 tracking-tight text-nomi-ink [@container_(min-width:481px)_and_(max-width:700px)]:text-h1 [@container_(max-width:480px)]:text-h2 [@container_(max-width:480px)]:leading-7">{title}</h1>
       <div className="grid w-full grid-cols-3 gap-4 [@container_(max-width:700px)]:gap-3 [@container_(max-width:480px)]:grid-cols-1">
         {examples.map(example => <ExampleButton key={example.id} example={example} reduced={reduced} />)}
       </div>

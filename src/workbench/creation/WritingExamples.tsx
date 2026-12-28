@@ -62,7 +62,7 @@ export function WritingExamples({ onChoose }: { onChoose: (id: WritingExample) =
   }
   return (
     <StarterStage surface="creation" data-board="u3.creation.empty-starter">
-      <div className="w-full cursor-default pb-10 pt-[98px] [@container_(max-width:700px)]:pt-[84px] [@container_(max-width:480px)]:pt-20 [@container_(max-width:480px)]:pb-6">
+      <div className="w-full cursor-default pb-10 pt-[98px] [@container_(min-width:481px)_and_(max-width:700px)]:pt-[84px] [@container_(max-width:480px)]:pt-20 [@container_(max-width:480px)]:pb-6">
         <StarterCards title={t('creationAi.editor.examples.title')} examples={WRITING_EXAMPLES.map(id => ({
           id, title: t(`creationAi.editor.examples.${id}.title`), detail: t(`creationAi.editor.examples.${id}.detail`),
           scene: scene[id], onChoose: () => onChoose(id),
