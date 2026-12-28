@@ -111,9 +111,7 @@ const AUDIO_IN_VIDEO_CONTAINER: Readonly<Record<string, string>> = { "video/mp4"
  */
 async function verifyStagedGeneratedContent(meta: JsonRecord, declaredRaw: string, wanted: LocalizedAssetType, stagedPath: string, header: Buffer, size: number, contentHash: string, signal: AbortSignal): Promise<{ meta: JsonRecord; contentType: string }> {
   if (isMarkupMasquerade(header)) throw generatedMediaValidationError("markup_masquerade", wanted);
-  const detected = header.byteLength >= 12 && header.subarray(0, 4).toString("ascii") === "glTF"
-    ? "model/gltf-binary"
-    : contentTypeFromMagicBytes(header);
+  const detected = contentTypeFromMagicBytes(header);
   if (!detected) throw generatedMediaValidationError("unknown_bytes", wanted);
   const audioContainer = wanted === "audio" ? AUDIO_IN_VIDEO_CONTAINER[detected] : undefined;
   const detectedKind = generatedMediaKind(detected);

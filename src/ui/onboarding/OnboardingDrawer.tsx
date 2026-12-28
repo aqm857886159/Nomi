@@ -109,7 +109,7 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     // A late save can only pop the page that started it.
     setNavigation(current => currentModelSettingsPage(current) === page ? backModelSettingsPage(current) : current)
   }, [page])
-  useModelSettingsPageFocus(page, goBack)
+  const assistantFocus = useModelSettingsPageFocus(page, goBack)
   const openWizard = React.useCallback(
     (preset?: string, existingVendorKey?: string, initialScreen?: 'form' | 'scriptDraft') => {
       openPage({ type: 'add', ...(preset ? { preset } : {}), ...(existingVendorKey ? { existingVendorKey } : {}), ...(initialScreen ? { initialScreen } : {}) })
@@ -443,9 +443,16 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
 
   if (page.type === 'verification') {
     const run = adapterRuns.find((item) => item.id === page.runId)
+    const savedKeys = new Set(models
+      .filter(model => model.vendorKey === run?.vendorKey && (!model.adapterRunId || model.adapterRunId === run?.id))
+      .map(model => model.modelKey))
     return renderInModelDialog(
       <AdapterTaskWorkspace
         run={run}
+        savedBaseUrlFor={modelKey => run && savedKeys.has(modelKey) ? vendorMeta.get(run.vendorKey)?.baseUrl : undefined}
+        assistantFocus={assistantFocus}
+        assistedModelKey={page.assistedModelKey}
+        onAssistedConnect={modelKey => openPage({ ...page, assistedModelKey: modelKey })}
         onBack={goBack}
         onDone={() => setNavigation((current) => finishAdapterRunNavigation(current, run, (vendorKey) => vendorMeta.has(vendorKey)))}
         onCancel={() => {

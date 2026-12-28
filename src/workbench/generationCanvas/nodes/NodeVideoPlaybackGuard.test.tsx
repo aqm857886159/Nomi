@@ -10,6 +10,8 @@ vi.mock('react-i18next', async (importOriginal) => ({
 }))
 vi.mock('@xyflow/react', () => ({
   useViewport: () => ({ x: 0, y: 0, zoom: 1 }),
+  useViewportStore: (selector?: (state: { transform: [number, number, number] }) => unknown) =>
+    selector ? selector({ transform: [0, 0, 1] }) : { transform: [0, 0, 1] },
 }))
 vi.mock('../../../media/useVideoPlaybackHeal', () => ({
   useVideoPlaybackHeal: ({ rawUrl }: { rawUrl: string }) => ({

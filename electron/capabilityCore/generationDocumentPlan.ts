@@ -3,10 +3,11 @@
 // 文稿来源的分镜方案只有一个家：渲染层项目记录里的 `storyboardDesign`（和用户手建的那种同一份）。
 // 主进程是**唯一铸方案 id 的地方**（方案 id = 草稿 id），所有文稿方案的落盘、补镜、呈现与批量改镜都在本模块收口。
 import type { Basis, EditReader } from '../shared/agentCapabilities/seenWrite';
+import type { PresentationTarget } from '../shared/agentCapabilities/generationPlanSchemas';
 import { z } from 'zod';
 import { BoundedCache } from '../shared/boundedCache';
 import { generationResolveInputSchema } from '../shared/agentCapabilities/generation';
-import type { GenerationInvocationContext } from '../shared/agentCapabilities/generationInvocationContext';
+import { storyboardAskOf, type GenerationInvocationContext, type StoryboardAsk } from '../shared/agentCapabilities/generationInvocationContext';
 import { generationTaskReference } from '../shared/agentCapabilities/taskReference';
 import { GENERATE_USER_DECISION_KEY, generateUserDecisionOfRunOutcome, type StoryboardPresentResult } from '../shared/agentLane/generateUserDecision';
 import type { GenerationProblemInput } from '../shared/generationProblem';
@@ -45,17 +46,18 @@ const REMEMBERED_REQUESTS = 64;
 
 /**
  * Creation adapter only: execution remains owned by the original renderer runner.
- * 方案名取**模型自己写的标题**（第一个非锚镜头的 `title`）；模型一个标题都没给时才退回提示词首行。
+ * 方案名取**模型自己写的标题**（第一个镜头的 `title`）；一个标题都没给时才退回提示词首行。
+ * 只有参考卡时先不起名（用没起名的方案那个默认名）：卡名是一件东西的名字，不是这条片子的。
  */
 function storyboardPlanFromDraftSubjects(
   subjects: readonly GenerationOperationDraftShot[],
   projectId: string,
   resolveUrl?: ResolveUrl,
 ): StoryboardPlan {
-  const named = subjects.find((subject) => subject.role !== 'anchor' && subject.title?.trim())
-    ?? subjects.find((subject) => subject.title?.trim());
+  const shots = subjects.filter((subject) => subject.role !== 'anchor');
+  const named = shots.find((subject) => subject.title?.trim());
   const empty: StoryboardPlan = {
-    title: (named?.title?.trim() || subjects[0].candidate.prompt.split('\n')[0]).slice(0, 500),
+    title: (named?.title?.trim() || shots[0]?.candidate.prompt.split('\n')[0] || '').slice(0, 500),
     anchors: [],
     shots: [],
   };
@@ -78,22 +80,14 @@ function storyboardSubjectsFromDrafts(
 
 export type StoryboardSavedFact = DocumentRowReceipt & Readonly<{
   designId: string;
-  title: string;
-  opened: boolean;
-  openFrom: string;
   shots: ReadonlyArray<Readonly<{ row: number; shotId: string }>>;
   anchors: readonly string[];
   addShots: string;
 }>;
 
-function storyboardSavedFact(designId: string, plan: StoryboardPlan, opened: boolean): StoryboardSavedFact {
+function storyboardSavedFact(designId: string, plan: StoryboardPlan): StoryboardSavedFact {
   return {
     designId,
-    title: plan.title,
-    opened,
-    openFrom: opened
-      ? 'The user asked for this plan with the storyboard button, so it is already open for them.'
-      : 'Creation page, left column: the plan row under its source document. It is NOT opened for the user — tell them it is written and where to open it.',
     shots: plan.shots.map((shot) => ({ row: shot.index, shotId: stableShotId(shot) })),
     anchors: plan.anchors.map((anchor) => anchor.id),
     addShots: addShotsGuidance(designId),
@@ -192,7 +186,7 @@ async function extendStoryboardDesign<TOp extends DocumentAuthoringOperation>(
 
 async function upsertStoryboardDesign(
   request: RequestRenderer,
-  input: { projectId: string; documentId: string; designId: string; plan: StoryboardPlan; initiator: 'user' | 'agent'; seen?: Basis },
+  input: { projectId: string; documentId: string; designId: string; plan: StoryboardPlan; ask?: StoryboardAsk; seen?: Basis },
 ): Promise<DocumentRowReceipt> {
   const reply = await request('storyboard.upsert-design', input, STORYBOARD_RENDERER_TIMEOUT_MS) as
     { status?: unknown; designId?: unknown } | null;
@@ -279,6 +273,9 @@ export async function presentStoryboardAuthoring(
   designId: string,
   requested: unknown,
   request?: (op: string, payload: unknown) => Promise<unknown>,
+  presentationTargets?: PresentationTarget[],
+  excludedShotIds?: string[],
+  editTurn?: { origin: EditReader['origin']; turnId: string },
 ) {
   if (!request) throw new Error('storyboard_renderer_required');
   const reply = await request('storyboard.present', {
@@ -286,6 +283,10 @@ export async function presentStoryboardAuthoring(
     designId,
     sourceDocumentId,
     ...(requested === undefined ? {} : { shotIds: requested }),
+    ...(presentationTargets?.length ? { presentationTargets } : {}),
+    ...(excludedShotIds?.length ? { excludedShotIds } : {}),
+    ...(Array.isArray(requested) && requested.length && editTurn
+      ? { origin: editTurn.origin, turnId: editTurn.turnId } : {}),
   });
   const receipt = reply as StoryboardPresentResult | null;
   if (!receipt || receipt.designId !== designId || !Array.isArray(receipt.shotIds) || !receipt.shotIds.every(id => typeof id === 'string')) {
@@ -374,12 +375,12 @@ export function createDocumentPlanAuthoring(deps: { requestRenderer?: RequestRen
       }
       const request = renderer();
       const plan = storyboardPlanFromDraftSubjects(shots, projectId, deps.resolveStoryboardReferenceUrl);
-      const initiator = target?.openResult ? 'user' : 'agent';
       const documentId = source.documentId;
-      const receipt = await upsertStoryboardDesign(request, { projectId, documentId, designId, plan, initiator,
+      const receipt = await upsertStoryboardDesign(request, { projectId, documentId, designId, plan,
+        ...(target ? { ask: storyboardAskOf(target) } : {}),
         ...(reader ? { seen: reader.capture([['plan', documentId, designId]]) } : {}) });
       if (key) planOfRequest.set(key, designId);
-      return { ...storyboardSavedFact(designId, plan, initiator === 'user'), ...receipt };
+      return { ...storyboardSavedFact(designId, plan), ...receipt };
     },
 
     extendDocumentPlan<TOp extends DocumentAuthoringOperation>(current: TOp, shots: readonly GenerationOperationDraftShot[], reader?: EditReader) {

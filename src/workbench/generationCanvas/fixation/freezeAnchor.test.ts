@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { isAnchorFrozen, isVisualAnchorNode } from '../model/anchorBibleKeys'
+import { isAnchorFrozen, isVisualAnchorNode } from '../../../../electron/shared/canvas/anchorBible'
 import { toggleNodeBatchFrozen } from './freezeAnchor'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 

@@ -158,10 +158,19 @@ try {
   await waitForV4TurnIdle(win, { panel: CREATION_PANEL, settledBy: panel.locator(ASSISTANT_MESSAGE).first() })
   await expect(panel.locator(USER_BUBBLE).first()).toContainText('20 秒')
   await expect(panel.locator(ASSISTANT_MESSAGE).first()).toContainText('推开咖啡馆的门')
-  // 回合结算后环上必须是**量出来的**数。夹具目录没写 contextWindow，所以仍然是「—」——
-  // 这正是「缺字段就不渲染」那条纪律的真机断言：有 token 数不等于知道分母。
-  await expect(panel.locator(CONTEXT_RING)).toContainText('—')
+  // 聊过一轮圈就在。夹具目录没写这个模型能装多少，所以没有百分比，圈上也不甩一个没单位的数——
+  // 用了多少在点开的小窗里：知道用了多少不等于知道能装多少。
+  await expect(panel.locator(CONTEXT_RING)).not.toHaveAttribute('data-context-percent', /./)
+  await expect(panel.locator(CONTEXT_RING)).toHaveText('')
   await walk.snap('02-script-written')
+  const usagePopover = win.locator('[data-v4-block="context"]')
+  await clickOrFail(panel.locator(CONTEXT_RING), '没写能装多少的虚线圈')
+  await expect(usagePopover.locator('[data-v4-context-amount]')).toContainText(/\d.*token/)
+  await expect(usagePopover.locator('[data-v4-control="tidy-now"]')).toBeVisible()
+  await walk.snap('02b-usage-open')
+  const usageProbe = await proveProbe(usagePopover, '用量小窗开着')
+  await clickOrFail(panel.locator(CONTEXT_RING), '再点一次收起')
+  await expectAbsent(usagePopover, { provenBy: usageProbe, message: '再点一次圈，小窗收起' })
 
   const doc = win.locator(DOCUMENT)
   await doc.fill(SCRIPT)

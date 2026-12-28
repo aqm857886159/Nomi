@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -5,6 +6,13 @@ import path from "node:path";
 // 纯字节/路径 helper，无 runtime 状态依赖。
 
 const HEADER_BYTES = 4096;
+
+/** 逐块核验原件；导入与回包复用同一份字节身份。 */
+export async function contentHashForFile(filePath: string, signal?: AbortSignal): Promise<string> {
+  const hash = crypto.createHash("sha256");
+  for await (const chunk of fs.createReadStream(filePath, { signal })) hash.update(chunk as Buffer);
+  return hash.digest("hex");
+}
 
 export async function readAssetHeader(filePath: string): Promise<Buffer> {
   const handle = await fs.promises.open(filePath, "r");

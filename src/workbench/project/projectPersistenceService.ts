@@ -22,6 +22,8 @@ import { logRendererError } from '../../desktop/rendererLog'
 import { announceQuarantine } from './projectQuarantineAnnounce'
 import { announceLostText } from './lostTextNotice'
 import { hasUnknownAddress } from '../../../electron/shared/canvas/canvasLogDamage'
+import { startKeepingVersions, stopKeepingVersions } from '../timeline/versions/timelineVersionKeeper'
+import { timelineVersionsListed } from '../timeline/versions/timelineVersionStore'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 
@@ -39,6 +41,8 @@ const categoryMigrationDiagnostics = new WeakMap<object, CategoryMigrationDiagno
 const retiredTableCounts = new WeakMap<object, number>()
 
 function abandonHydratingProjectOwnership(): void {
+  // 换上来的是另一条片子，不能当成创作者剪出来的一版。
+  stopKeepingVersions()
   // Hydration replaces the whole project snapshot. Invalidate review work here,
   // not when the persistence subscription merely rebinds after an ordinary save.
   useShotVerifyStore.getState().activateProject(null)
@@ -87,12 +91,15 @@ export type WorkbenchProjectPersistenceService = {
 }
 
 export function createWorkbenchProjectPersistenceService(deps: Dependencies): WorkbenchProjectPersistenceService {
-  let baseline: WorkbenchProjectSaveBaseline | undefined
+  let baseline: (WorkbenchProjectSaveBaseline & { readonly expectedRootPath?: string }) | undefined
 
   const renameProjectAndPersist = async (project: LocalProjectSummary, payload: WorkbenchProjectPayload): Promise<WorkbenchProjectRecordV1> => {
     const owner = baseline
-    await renameLocalProject(project.id, project.name)
-    const localSaved = await saveLocalProject(project.id, payload)
+    const expectedRootPath = owner?.savedRecord.id === project.id ? owner.expectedRootPath : undefined
+    if (expectedRootPath === undefined) await renameLocalProject(project.id, project.name)
+    else await renameLocalProject(project.id, project.name, expectedRootPath)
+    const localSaved = expectedRootPath === undefined ? await saveLocalProject(project.id, payload)
+      : await saveLocalProject(project.id, payload, undefined, { expectedRootPath })
     if (owner?.savedRecord.id === localSaved.id) owner.savedRecord = localSaved
     if (deps.isActiveProject(localSaved.id)) {
       writeLastActiveProjectId(localSaved.id)
@@ -116,7 +123,9 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
       canPersist: () => (!opened || baseline === opened) && input.canPersist(),
       saveProject: async (_projectId, payload, saveOptions) => {
         // 只写内容。名字不是自动保存的字段：input.project 是「打开那一刻」的快照，名字可能早被别的路径改过。
-        const localSaved = await saveLocalProject(input.project.id, payload, undefined, saveOptions)
+        const expectedRootPath = opened?.expectedRootPath
+        const localSaved = await saveLocalProject(input.project.id, payload, undefined,
+          expectedRootPath === undefined ? saveOptions : { ...saveOptions, expectedRootPath })
         if (input.canPersist()) writeLastActiveProjectId(localSaved.id)
         return localSaved
       },
@@ -136,7 +145,9 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
     abandonHydratingProjectOwnership()
     clearActiveWorkbenchProjectSaveTarget()
     guard.assertCurrent()
-    const project = await measureProjectOpenStage('read-project', () => openLocalProject(projectId, guard))
+    let expectedRootPath: string | undefined
+    const project = await measureProjectOpenStage('read-project', () =>
+      openLocalProject(projectId, guard, root => { expectedRootPath = root }))
     guard.assertCurrent()
     if (!project) return null
     const { diagnostic, mediaDimensionsUpgraded, retiredTables } = await measureProjectOpenStage('migrate', async () => {
@@ -182,19 +193,22 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
     })
     baseline = {
       savedRecord: project,
+      expectedRootPath,
       workbenchRevision: useWorkbenchStore.getState().persistRevision,
       canvasRevision: useGenerationCanvasStore.getState().persistRevision,
     }
     writeLastActiveProjectId(upgraded.id)
     guard.assertCurrent()
+    startKeepingVersions(upgraded.id, project.savedAt ?? project.updatedAt)
     // 上次删掉的版本、App 直接退出没来得及删的文件：现在撤销日志是空的，没有哪一步能退回去了。
     // 不挡打开（清扫在后台走），判定读的是刚载入、含事件尾巴的整份项目内容（读不全就全部保留）。
     // 画布上还有没补回来的坏地址 = 说不准哪个文件还在用，这次不清扫（0.30.0 起跟着 canvasLogDamage 一起删）。
     if (upgraded.payload.pendingAssetDeletions?.length && !hasUnknownAddress(useGenerationCanvasStore.getState().nodes)) {
-      void sweepPersistedAssetDeletions(upgraded.id, upgraded.payload.pendingAssetDeletions, () => {
+      // 等历史版本读完：没读完时一律当「有人用」，这几笔就白扫了。
+      void timelineVersionsListed().then(() => isGuardCurrent(guard) ? sweepPersistedAssetDeletions(upgraded.id, upgraded.payload.pendingAssetDeletions, () => {
         // 还是这个项目开着才存（清扫期间换了项目就不碰下一个项目的盘；那一笔下次打开再扫）。
         if (isGuardCurrent(guard)) useGenerationCanvasStore.getState().commitPersistedChange()
-      })
+      }) : undefined)
         .catch((error: unknown) => logRendererError('pending-asset-deletion-sweep-failed', error))
     }
     announceQuarantine(upgraded.id) // 打开时有项被隔离（读盘逐项判出来的）→ 提醒一次

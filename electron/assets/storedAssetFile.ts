@@ -8,10 +8,39 @@ import type { JsonRecord } from "../jsonUtils";
 import { projectDirById, sanitizeName, SANITIZED_NAME_MAX_LENGTH } from "../projects/repository";
 import { ensureDir } from "../runtimePaths";
 import { readAssetHeader } from "./assetBytes";
-import { canonicalAssetFileName, contentTypeFromPath, type AssetBucket } from "./assetPaths";
+import { canonicalAssetFileName, contentTypeFromPath, extensionFromMime, extensionFromUrl, type AssetBucket } from "./assetPaths";
 import { readAssetSidecarMeta } from "./assetSidecar";
 import { captureAssetWriteContext, type AssetWriteContext } from "./assetWriteContext";
 import { contentTypeFromMagicBytes, resolveContentType } from "./mediaTypes";
+
+export type LocalAssetRecord = {
+  id: string;
+  name: string;
+  userId: "local";
+  projectId: string;
+  createdAt: string;
+  updatedAt: string;
+  data: {
+    url: string;
+    relativePath: string;
+    absolutePath: string;
+    contentType: string;
+    size: number;
+    kind: string;
+  } & JsonRecord;
+};
+
+// 远端下载的命名和类型只解析一次，供落盘前的准入检查和落盘使用。
+export function downloadedAssetFile(url: string, suggestedName: unknown, bytes: Buffer, declared?: string, certifiedType?: string) {
+  const hintedContentType = declared || "application/octet-stream";
+  const rawFileName = String(suggestedName || path.basename(new URL(url).pathname) || "").trim();
+  const contentType = certifiedType || (hintedContentType.toLowerCase().split(";")[0] === "application/octet-stream"
+    ? resolveContentType(rawFileName || url, bytes)
+    : hintedContentType);
+  const ext = extensionFromMime(contentType, extensionFromUrl(url));
+  const fileName = rawFileName || `asset-${Date.now()}.${ext}`;
+  return { contentType, fileName: fileName.includes(".") ? fileName : `${fileName}.${ext}` };
+}
 
 /** 已落盘文件的内容类型：先按扩展名，认不出再嗅文件头。列表与补封面共用这一份判定。 */
 export function contentTypeFromStoredFile(absolutePath: string): string {

@@ -9,24 +9,25 @@ import { classifyUpstreamTaskStatus } from "../shared/taskStatus";
 // localizeTaskAsset 是 runtime 内部函数（定义在那），注入进来避免 ↔ runtime 循环依赖；
 // 其余依赖全是独立模块，本文件直接 import。
 import crypto from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { buildNormalizedRecipe, buildTaskProvenance } from "../vendor/provenance";
 import { readCachedTaskResult, recipeFingerprint, rememberTaskResult } from "../vendor/fingerprintCache";
 import type { TaskAdmission } from "../productionRun/runApprovedAdmission";
 import { traceVendorCompleted, traceVendorRequested } from "../events/vendorCallTrace";
-import { assertLocalAssetTransportReady, resolveAssetIngestionWithFallback } from "./assetLocalization";
-import { decryptApiKeyRecord } from "./secrets";
+import { assertLocalAssetTransportReady, type IngestionResolver, type LocalAssetReader } from "./assetLocalization";
+import { catalogAfterWait } from "./executableModel";
+import { PreSendError } from "../shared/generationDefiniteSendRefusal";
 import { readNomiLocalAsset, postJsonForAssetUpload, postMultipartForAssetUpload, putBinaryForAssetUpload } from "../assets/localAssetFile";
 import { unlocalizedTaskAsset } from "../tasks/unlocalizedTaskAsset";
-import { assertLayerSplitNotScriptRouted, taskTemplateParams, variantFromRequestExtras } from "./taskParams";
+import { assertLayerSplitNotScriptRouted, scriptTransportExtras, taskTemplateParams, variantFromRequestExtras } from "./taskParams";
 import { LAYER_SPLIT_MODE_ID } from "../shared/modelArchetypes/modeForInputs";
 import { resolveModelArchetype } from "../shared/modelArchetypes";
 import { collectCustomCallAssets, joinCustomCallUrl, runCustomCallScript } from "./customCallRunner";
 import { WHOLE_SCRIPT_APPROVED } from "./customCallAdmission";
 import { CustomCallScriptError, isScriptWrite } from "./customCallScriptError";
 import { VendorRequestError } from "../shared/vendorFailure";
-import { readCatalog } from "./catalogStore";
-import { readAutomationPolicySettings } from "../settings/automationPolicySettings";
-import { assetLocalizationOptions, localizeForSend } from "./assetTransportRuntime";
+import { readCatalog, type CatalogView } from "./catalogStore";
+import { assetIngestionResolver, assetLocalizationOptions, localizeForSend } from "./assetTransportRuntime";
 import { writeGeneratedAsset } from "../assets/projectAssetStore";
 import { trim } from "../jsonUtils";
 import type { BillingModelKind, HttpOperation, Mapping, Model, Vendor } from "./types";
@@ -73,7 +74,57 @@ export async function saveCustomCallMedia(input: Pick<CustomCallDispatchInput, "
   return written.data.url;
 }
 
-export async function runCustomCallTask(input: CustomCallDispatchInput): Promise<TaskResult> {
+/** 两种派发共用。无本地参考时不取上传目录。原链接探测、多步上传期间，借用的连接也可能换钥匙。 */
+export async function localizeTaskReferences(
+  input: Pick<CustomCallDispatchInput, "vendor" | "request" | "beforeSend">,
+  source: CatalogView | (() => CatalogView),
+  ingestion?: HttpOperation["assetIngestion"],
+  read: LocalAssetReader = readNomiLocalAsset,
+) {
+  const { vendor, request } = input;
+  const currentCatalog = typeof source === "function" ? source : () => catalogAfterWait(source, vendor.key);
+  let prepared = typeof source === "function" ? undefined : source;
+  const resolve = assetIngestionResolver(vendor, () => (prepared ??= currentCatalog()), ingestion);
+  const channels = new Map<Parameters<IngestionResolver>[0], ReturnType<IngestionResolver>>();
+  let refused: unknown;
+  function beforeUpload() {
+    if (refused) throw refused;
+    try {
+      const current = catalogAfterWait(prepared, vendor.key);
+      if (current === prepared) return;
+      const live = assetIngestionResolver(vendor, current, ingestion);
+      for (const [kind, selected] of channels) {
+        if (!isDeepStrictEqual(selected, live(kind))) {
+          throw new PreSendError("model-config", "The upload connection changed before submission. Check it and try again.");
+        }
+      }
+    } catch (error) {
+      // 通道失败本可换下一家。目录失效要截住余下各跳，保留原本的拒发原因。
+      refused = error;
+      throw error;
+    }
+  }
+  const localized = await localizeForSend(
+    request.extras,
+    (kind) => {
+      const selected = resolve(kind);
+      channels.set(kind, selected);
+      return selected;
+    },
+    read,
+    (...args) => { beforeUpload(); return postJsonForAssetUpload(...args); },
+    (...args) => { beforeUpload(); return postMultipartForAssetUpload(...args); },
+    assetLocalizationOptions(vendor, request.extras),
+    (...args) => { beforeUpload(); return putBinaryForAssetUpload(...args); },
+  ).catch((error: unknown) => { throw refused ?? error; });
+  if (refused) throw refused;
+  const pending = input.beforeSend?.();
+  if (pending) await pending;
+  // 创建请求在各自真正发送处复核，不能用有无上传或测试回调判断是否曾等待。
+  return localized;
+}
+
+export async function runCustomCallTask(input: CustomCallDispatchInput, catalog?: CatalogView): Promise<TaskResult> {
   const { vendor, model, apiKey, customConfig, script, taskKind, modeId, request, kind, wantedKind, projectId, nodeId, taskId, spendGate } = input;
   const resolvedMode = modeId === LAYER_SPLIT_MODE_ID
     ? { layerSplit: { maxLayers: 1 } }
@@ -88,40 +139,21 @@ export async function runCustomCallTask(input: CustomCallDispatchInput): Promise
   const cachedHit = readCachedTaskResult({ projectId, fingerprint, nodeId, extras: request.extras });
   if (cachedHit) return cachedHit as TaskResult;
   // 参考素材本地 URL → vendor 可达（与 mapping 路径同一套 localize，脚本拿到的 references 即成品 URL）。
-  const uploadCatalog = readCatalog();
-  const automationSettings = readAutomationPolicySettings();
-  const localizationOptions = assetLocalizationOptions(vendor, request.extras, automationSettings);
+  const uploadCatalog = catalog ?? readCatalog("shared");
+  const transportExtras = scriptTransportExtras(request.extras);
   assertLocalAssetTransportReady(
-    request.extras,
-    (mediaKind) => resolveAssetIngestionWithFallback(
-      vendor,
-      uploadCatalog.vendors,
-      (key) => decryptApiKeyRecord(uploadCatalog.apiKeysByVendor[key]),
-      mediaKind,
-    ),
+    transportExtras,
+    assetIngestionResolver(vendor, uploadCatalog),
     readNomiLocalAsset,
-    localizationOptions,
+    assetLocalizationOptions(vendor, request.extras),
   );
   await spendGate({ nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request }); // 本地资产/上传策略预检通过后才过付费闸
+  const current = catalogAfterWait(uploadCatalog, vendor.key);
   traceVendorRequested(projectId, { runId: taskId, nodeId, recipe });
-  const localized = await localizeForSend(
-    request.extras,
-    (mediaKind) =>
-      resolveAssetIngestionWithFallback(
-        vendor,
-        uploadCatalog.vendors,
-        (key) => decryptApiKeyRecord(uploadCatalog.apiKeysByVendor[key]),
-        mediaKind,
-      ),
-    readNomiLocalAsset,
-    postJsonForAssetUpload,
-    postMultipartForAssetUpload,
-    localizationOptions,
-    putBinaryForAssetUpload,
-  );
-  await input.beforeSend?.();
+  const transportRequest = { ...request, extras: transportExtras };
+  const localized = await localizeTaskReferences({ ...input, request: transportRequest }, current);
   const effectiveRequest =
-    localized.uploaded > 0 ? { ...request, extras: localized.value as TaskRequest["extras"] } : request;
+    localized.uploaded > 0 ? { ...request, extras: localized.value as TaskRequest["extras"] } : transportRequest;
   const type: "image" | "video" | "audio" | "model3d" =
     wantedKind === "video"
       ? "video"
@@ -131,6 +163,7 @@ export async function runCustomCallTask(input: CustomCallDispatchInput): Promise
           ? "model3d"
           : "image";
   const params = taskTemplateParams(effectiveRequest, { vendorKey: vendor.key, modelKey: model.modelKey, modelAlias: model.modelAlias, modelMeta: model.meta, operation: input.operation });
+  catalogAfterWait(current, vendor.key);
   let executed;
   try {
     executed = await runCustomCallScript({

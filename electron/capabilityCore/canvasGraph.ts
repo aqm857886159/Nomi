@@ -13,7 +13,7 @@
 import { randomUUID } from 'node:crypto'
 import { backfillShotIndexes } from '../shared/canvas/shotNumbering'
 import { validateReferenceEdge, type EdgeAdmissionMode, type EdgeEndpoint } from '../shared/canvas/edgeAdmission'
-import { ANCHOR_META_KEYS } from './anchorBible'
+import { ANCHOR_META_KEYS } from '../shared/canvas/anchorBible'
 import { visualAnchorKindOf } from '../shared/visualAnchorKind'
 import { buildCanvasNodes, type CanvasNodeFactorySpec, type NodeFactoryDeps } from '../shared/canvas/canvasNodeFactory'
 import { layoutBatchWith, type NodeBox } from '../shared/canvas/canvasNodeLayout'
@@ -65,9 +65,8 @@ export type NodeSpec = {
   x?: number
   y?: number
   references?: string[]
-  /** 外部调用方（MCP）给的模型身份——工厂绑进 meta 的解析器可见四件（同 UI 身份部分）。非法值原样存。 */
-  vendor?: string
-  modelKey?: string
+  /** 准入后要写进卡里的那一份（模型、档位、方式、参数、身份标记），由 `canvasNodeAdmission` 造好。 */
+  meta?: Record<string, unknown>
 }
 
 export type ConnectionSpec = {
@@ -178,7 +177,6 @@ const ELECTRON_NODE_FACTORY_DEPS: NodeFactoryDeps = {
 export function addNodes(
   snapshot: CanvasSnapshot,
   specs: NodeSpec[],
-  options: { assertModelIdentity?: NodeFactoryDeps['assertModelIdentity'] } = {},
 ): { snapshot: CanvasSnapshot; ids: string[] } {
   const next = cloneSnapshot(snapshot)
   if (!specs.length) return { snapshot: next, ids: [] }
@@ -193,8 +191,7 @@ export function addNodes(
     title: spec.title,
     prompt: spec.prompt,
     references: spec.references,
-    vendor: spec.vendor,
-    modelKey: spec.modelKey,
+    ...(spec.meta ? { meta: spec.meta } : {}),
     ...(typeof spec.x === 'number' ? { x: spec.x } : {}),
     ...(typeof spec.y === 'number' ? { y: spec.y } : {}),
   }))
@@ -210,12 +207,7 @@ export function addNodes(
   const existingShotIndexes = next.nodes.map((node) => ({
     shotIndex: typeof node.shotIndex === 'number' ? node.shotIndex : undefined,
   }))
-  // 模型身份校验器由调用方注入（core 那层才看得到目录）。不注入 = 不校验，与 canvasGraph
-  // 「零副作用纯函数」的定位一致：它自己不去读目录。
-  const built = buildCanvasNodes(factorySpecs, positions, existingShotIndexes, {
-    ...ELECTRON_NODE_FACTORY_DEPS,
-    ...(options.assertModelIdentity ? { assertModelIdentity: options.assertModelIdentity } : {}),
-  })
+  const built = buildCanvasNodes(factorySpecs, positions, existingShotIndexes, ELECTRON_NODE_FACTORY_DEPS)
   for (const node of built) {
     // 角色/场景/道具卡自动带上 referenceSheet 标记——它本来就是参考卡，这是 kind 的推论，不是调用方的选项。
     // 为什么必须在这儿打：冻结门（anchorBible.isVisualAnchorNode）同时要 kind 和这个标记，而渲染层落节点

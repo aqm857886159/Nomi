@@ -17,7 +17,7 @@ import { releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from ".
 import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import { recentWorkspacesPath } from "./workspaceRegistry";
 import { readWorkspaceSyncBaseline } from "./workspaceSyncBaseline";
-import { inspectWorkspaceSync } from "./workspaceSync";
+import { inspectWorkspaceSync, workspaceFingerprint } from "./workspaceSync";
 import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTransaction";
 
 const realSetTimeout = globalThis.setTimeout;
@@ -231,17 +231,25 @@ describe("project save I/O", () => {
   it.each(["direct", "busy once"])("allows snapshot and async project reads while saveWorkspaceProject holds manifest-transaction.lock (%s)", async (mode) => {
     const f = fixture();
     const manifest = workspaceProjectFile(f.projectRoot);
+    // Pause the staged write before the final sync check. The checked publish
+    // uses fs.promises.rename and must recheck after a sharing violation.
+    const stagePrefix = path.join(path.dirname(manifest), "." + path.basename(manifest) + ".");
     const realRename = fs.rename.bind(fs);
     const paused = new Promise<() => void>((resolve) => {
       let intercepted = false;
       vi.spyOn(fs, "rename").mockImplementation(((from: fs.PathLike, to: fs.PathLike, cb: fs.NoParamCallback) => {
-        if (String(to) !== manifest || intercepted) return realRename(from, to, cb);
+        if (intercepted || !String(to).startsWith(stagePrefix) || !String(to).endsWith(".tmp")) return realRename(from, to, cb);
         intercepted = true;
-        resolve(() => {
-          if (mode === "busy once") cb(Object.assign(new Error("manifest briefly in use"), { code: "EBUSY" }));
-          else realRename(from, to, cb);
-        });
+        resolve(() => realRename(from, to, cb));
       }) as typeof fs.rename);
+    });
+    const publish = fs.promises.rename.bind(fs.promises);
+    let attempts = 0;
+    vi.spyOn(fs.promises, "rename").mockImplementation(async (from, to) => {
+      if (String(to) === manifest && ++attempts === 1 && mode === "busy once") {
+        throw Object.assign(new Error("manifest briefly in use"), { code: "EBUSY" });
+      }
+      return publish(from, to);
     });
 
     const saving = saveWorkspaceProject(f.created.id, { payload: { version: 2 } }, f.deps);
@@ -250,6 +258,7 @@ describe("project save I/O", () => {
       saving.then(() => { throw new Error("Save finished without publishing the manifest"); }),
     ]);
     let queuedAsyncRead: ReturnType<typeof readWorkspaceProjectAsync>;
+    let external: Buffer;
     try {
       expect(fs.existsSync(path.join(path.dirname(manifest), "manifest-transaction.lock"))).toBe(true);
       const previous = { id: f.created.id, revision: 0, payload: { version: 0 } };
@@ -258,7 +267,8 @@ describe("project save I/O", () => {
 
       // Embedded media makes the snapshot ineligible, so this read needs the queued manifest transaction.
       const rawOnDisk = JSON.parse(fs.readFileSync(manifest, "utf8"));
-      fs.writeFileSync(manifest, JSON.stringify({ ...rawOnDisk, payload: { image: "data:image/png;base64,aGVsbG8=" } }));
+      external = Buffer.from(JSON.stringify({ ...rawOnDisk, payload: { image: "data:image/png;base64,aGVsbG8=" } }));
+      fs.writeFileSync(manifest, external);
       queuedAsyncRead = readWorkspaceProjectAsync(f.created.id, f.deps);
     } finally {
       release();
@@ -266,6 +276,8 @@ describe("project save I/O", () => {
     const latest = { id: f.created.id, revision: 1, payload: { version: 2 } };
     await expect(saving).resolves.toMatchObject(latest);
     await expect(queuedAsyncRead).resolves.toMatchObject(latest);
+    expect(attempts).toBe(mode === "busy once" ? 2 : 1);
+    expect((await inspectWorkspaceSync(f.projectRoot, f.created.id)).syncConflictIds).toContain(workspaceFingerprint(external));
     expect(readWorkspaceSyncBaseline(f.deps.settingsRoot, f.created.id, f.projectRoot)?.revision).toBe(latest.revision);
   });
 

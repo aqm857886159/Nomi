@@ -63,7 +63,8 @@ describe('H92 quote accuracy regression suite (24 P0 + 45 P1 hardened fixes)', (
         },
       },
     }
-    expect(quoteFinalRequest(req, catalog)).toMatchObject({ kind: 'rough', unit: 'usd', usd: expect.closeTo(0.042144, 6) })
+    // Output 0.042144 + 2 input images (base + mask) * (1536 * $6.4 / 1M = 0.0098304) = 0.0618048
+    expect(quoteFinalRequest(req, catalog)).toMatchObject({ kind: 'rough', unit: 'usd', usd: expect.closeTo(0.042144 + 2 * ((1536 * 6.4) / 1e6), 6) })
   })
 
   it('P0-2: gemini-nano-banana-3 & nano-banana-3-ext batch upscale (14 images, omitted n) quotes 14x tier in snapshot and catalog', () => {
@@ -76,10 +77,11 @@ describe('H92 quote accuracy regression suite (24 P0 + 45 P1 hardened fixes)', (
       referenceImageUrls: refs14,
       resolution: '8K',
     })
+    // Output 0.27216 * 14 + 14 input images * (1120 * $1.2 / 1M = 0.001344) = 3.829056
     expect(quoteFinalRequest(nb3, catalog)).toMatchObject({
       kind: 'rough',
       basis: 'official-token',
-      usd: expect.closeTo(0.27216 * 14, 6),
+      usd: expect.closeTo(0.27216 * 14 + 14 * ((1120 * 1.2) / 1e6), 6),
     })
 
     // User catalog pricing selection also multiplies by 14

@@ -5,12 +5,12 @@
  * `modelCatalog: DesktopModelCatalogSurface` 组装。
  */
 import type { CustomCallBridge } from './modelCatalogBridgeTypes'
-import type { ComfyWorkflowMutationResult } from './comfyCandidateContracts'
 
 export type DesktopModelCatalogSurface = CustomCallBridge & {
   onChanged?: (cb: (snapshot?: unknown) => void) => () => void
   snapshot?: () => Promise<unknown>
   listVendors: () => Promise<unknown[]>
+  listAgentModels: (revision?: number) => Promise<import('../../electron/shared/agentCapabilities/availableModels').AgentModelSnapshot>
   listModels: (params?: unknown) => Promise<unknown[]>
   listMappings: (params?: unknown) => Promise<unknown[]>
   health: () => Promise<unknown>
@@ -32,13 +32,10 @@ export type DesktopModelCatalogSurface = CustomCallBridge & {
   retypeModel?: (payload: { vendorKey: string; modelKey: string; kind: string }) => unknown
   deleteModel: (vendorKey: string, modelKey: string) => void
   deleteModels: (targets: { vendorKey: string; modelKey: string }[]) => void
-  upsertMapping: (payload: unknown) => unknown
-  deleteMapping: (id: string) => void
   /** 导出一份配置包；**不收参数**——密钥永远不跟着包走。 */
   exportPackage: () => unknown
   /** 导入；第二个参数是冲突处置（缺省 = 保留本机已有）。旧 preload 会忽略它。 */
   importPackage: (payload: unknown, options?: unknown) => unknown
-  fetchDocs: (payload: unknown) => Promise<unknown>
   probeComfyui: (baseUrl?: string) => Promise<
     { ok: true; summary: string; version?: string; protocol?: 'enhanced' | 'compatibility' } | { ok: false; error: string }
   >
@@ -107,10 +104,4 @@ export type DesktopModelCatalogSurface = CustomCallBridge & {
     key: string; labelZh: string; descZh: string; workflowText: string; binding: unknown
     models: Array<{ file: string; dir: string; url: string }>
   }>
-  /** 按绑定落库为用户自有 model+mapping（同步）。enumOptions 可选 = combo 参数烤成真实文件下拉。 */
-  importComfyWorkflow: (payload: { text: string; binding: unknown; labelZh: string; enumOptions?: unknown; vendorKey?: string; uiWorkflowText?: string }) =>
-    ComfyWorkflowMutationResult
-  /** 用同一 modelKey 更新已导入 workflow（同步）。 */
-  updateComfyWorkflow?: (payload: { modelKey: string; text: string; binding: unknown; labelZh: string; enumOptions?: unknown; vendorKey?: string; uiWorkflowText?: string }) =>
-    ComfyWorkflowMutationResult
 }

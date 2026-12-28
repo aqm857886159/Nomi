@@ -8,7 +8,7 @@ import { useGenerationCanvasStore } from '../../generationCanvas/store/generatio
 import { loadTimeline } from '../../timeline/kernel/timelineSavedForm'
 import type { TimelineClip } from '../../timeline/timelineTypes'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { useResidentSelectionReferences } from '../resident/residentSelectionReferences'
+import { useResidentTimelineReferences } from '../resident/timelineAgentSurface'
 import { TimelineSelectionChip } from './TimelineSelectionChip'
 
 vi.mock('../../../media/useFilmstrip', async original => ({
@@ -31,7 +31,7 @@ describe('the selected clip keeps its own take and title', () => {
     const remove = vi.fn()
     const current = () => true
     function Selection() {
-      const refs = useResidentSelectionReferences('preview', current)
+      const refs = useResidentTimelineReferences('preview', current)
       expect(refs.map(ref => [ref.id, ref.label, ref.timelineClip?.offsetStartFrame])).toEqual([
         ['cut', clip.label, 60], ['head', '开头', 0], ['caption', '字幕', undefined],
       ])

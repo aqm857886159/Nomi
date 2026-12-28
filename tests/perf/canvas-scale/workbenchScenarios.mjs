@@ -46,6 +46,7 @@ export const WORKBENCH_SCENARIOS = Object.freeze([
   'timeline-play',
   'preview-select-clip',
   'preview-play-switch-card',
+  'preview-version-look',
   'timeline-scrub',
   'timeline-trim-history',
   ...TIMELINE_LONG_SCENARIOS,
@@ -369,6 +370,7 @@ export async function runWorkbenchScenario(page, scenario, ctx) {
   if (scenario === 'timeline-play') return timelinePlay(page, ctx)
   if (scenario === 'preview-select-clip') return previewSelectClip(page, ctx)
   if (scenario === 'preview-play-switch-card') return previewPlaySwitchCard(page, ctx)
+  if (scenario === 'preview-version-look') return previewVersionLook(page, ctx)
   if (scenario === 'timeline-trim-history') {
     await ensurePreview(page, ctx)
     return timelineTrimHistory(page, ctx)
@@ -1215,6 +1217,33 @@ async function previewPlaySwitchCard(page, ctx) {
   return { raw, path: 'preview play while the right card switches 8 times' }
 }
 
+/** 剪辑页：删一镜，留下改之前和改之后两版；点开「历史版本」，再点改之前那一版先看。主数取慢的那一下。 */
+async function previewVersionLook(page, ctx) {
+  await ensurePreview(page, ctx)
+  if (!ctx.state.versionsKept) {
+    const [first] = previewClips(page)
+    await first.click({ position: { x: 12, y: 24 } })
+    await page.keyboard.press('Backspace')
+    await sleep(page, 1500)
+    ctx.state.versionsKept = true
+  }
+  const toggle = page.locator('[data-toolbar-item="versions"]').first()
+  await ctx.startWindow(page)
+  await armResponse(page, { predicate: 'versionListReady', arg: 2 })
+  await toggle.click()
+  const { ms: openMs } = await takeResponse(page)
+  await sleep(page, 300)
+  await armResponse(page, { predicate: 'versionShown' })
+  await page.locator('[data-version-row] button').last().click()
+  const { ms: lookMs } = await takeResponse(page)
+  await sleep(page, 300)
+  const raw = await ctx.stopWindow(page)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await sleep(page, 300)
+  return { raw, responseMs: Math.max(openMs, lookMs), openMs, lookMs, path: 'open version history and look at an older cut' }
+}
+
 /** ⑩ 在时间轴标尺上来回拖播放头 2 秒（真鼠标），量帧间隔 + rVFC 呈现 + 隐藏迷你预览寻道。 */
 async function timelineScrub(page, ctx) {
   await ensurePreview(page, ctx, { expandMiniPreview: true })
@@ -1620,9 +1649,9 @@ async function ensureSpendCard(page, ctx) {
   await ensureAgentPanelOpen(page)
   const present = kit.createPresenter('PERF_SPEND_CARD')
   const { card } = await present({ fixture: ctx.extras.provider, report: {} }, page, {
-    kind: 'video',
+    kind: 'video', model: SPEND_CARD_CANDIDATE,
     shots: (tag) => Array.from({ length: SPEND_CARD_SHOTS }, (_, index) => ({
-      title: `${tag} 镜 ${index + 1}`, prompt: `${tag} 第 ${index + 1} 镜：雨夜的站台，列车进站的灯扫过积水`, taskKind: 'text_to_video', model: SPEND_CARD_CANDIDATE,
+      title: `${tag} 镜 ${index + 1}`, prompt: `${tag} 第 ${index + 1} 镜：雨夜的站台，列车进站的灯扫过积水`,
     })),
   })
   await kit.unfoldPointers(card, '性能场景')
@@ -1815,9 +1844,9 @@ async function freshSpendRows(page, ctx) {
   const kit = await import('../../ux/_spendCardWalk.mjs')
   const prior = ctx.state.spendRows
   if (prior) {
-    // 上一份出价还开着：按条上的「取消」收掉，等这一轮说完（Agent 拿到「没生成」的回执）。
-    await prior.card.locator('[data-v4-control="slot-dismiss"]').click()
-    await prior.turnDone.received
+    // 工具回执可能先到。等本轮答复上屏、输入框退出运行态，再清理上一批并发下一轮。
+    await prior.card.locator(kit.CARD_CANCEL).click()
+    await Promise.all([prior.turnDone.received, prior.waitForTurnEnd()])
     await page.locator(kit.SPEND_CARD).waitFor({ state: 'detached', timeout: 15000 })
     await page.evaluate((ids) => {
       const store = window.__nomiCanvasStore
@@ -1827,15 +1856,15 @@ async function freshSpendRows(page, ctx) {
   await clearSelection(page)
   await ensureAgentPanelOpen(page)
   const present = ctx.state.spendRowsPresent ??= kit.createPresenter('PERF_SPEND_ROWS')
-  const { card, turnDone } = await present({ fixture: ctx.extras.provider, report: {} }, page, {
-    kind: 'video',
+  const { card, turnDone, waitForTurnEnd } = await present({ fixture: ctx.extras.provider, report: {} }, page, {
+    kind: 'video', model: SPEND_CARD_CANDIDATE,
     shots: (tag) => Array.from({ length: SPEND_ROWS_MAX_SHOTS }, (_, index) => ({
-      title: `${tag} 镜 ${index + 1}`, prompt: `${tag} 第 ${index + 1} 镜：雨夜的站台，列车进站的灯扫过积水`, taskKind: 'text_to_video', model: SPEND_CARD_CANDIDATE,
+      title: `${tag} 镜 ${index + 1}`, prompt: `${tag} 第 ${index + 1} 镜：雨夜的站台，列车进站的灯扫过积水`,
     })),
   })
   await canvasFitViewButton(page).click()
   await sleep(page, 1200)
-  ctx.state.spendRows = { card, turnDone, kit, ids: [] }
+  ctx.state.spendRows = { card, turnDone, waitForTurnEnd, kit, ids: [] }
   return ctx.state.spendRows
 }
 

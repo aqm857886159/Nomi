@@ -72,11 +72,6 @@
       "count": 4
     }
   },
-  "electron/assets/autoSaveAsset.ts": {
-    "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "electron/assets/downloadAsset.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 2
@@ -89,7 +84,7 @@
   },
   "electron/assets/localFileImport.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 9
+      "count": 4
     }
   },
   "electron/assets/projectAssetStore.ts": {
@@ -115,11 +110,6 @@
   "electron/assets/uploadContentStore.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 11
-    }
-  },
-  "electron/assets/videoImportNormalize.ts": {
-    "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 1
     }
   },
   "electron/capabilityCore/apimartGenerationProvider.ts": {
@@ -335,7 +325,7 @@
   },
   "electron/preload.ts": {
     "renderer-sync-ipc/no-restricted-syntax": {
-      "count": 3
+      "count": 2
     }
   },
   "electron/preload/mediaBridge.ts": {
@@ -345,7 +335,7 @@
   },
   "electron/preload/modelOnboardingBridge.ts": {
     "renderer-sync-ipc/no-restricted-syntax": {
-      "count": 21
+      "count": 17
     }
   },
   "electron/preload/runtimeBridge.ts": {
@@ -471,11 +461,6 @@
       "count": 1
     }
   },
-  "electron/shared/agentLane/toolInputIssues.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "electron/shared/decideShotClaim.ts": {
     "complexity": {
       "count": 1
@@ -558,7 +543,7 @@
   },
   "electron/workspace/workspaceRegistry.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 12
+      "count": 9
     },
     "main-sync-wait/no-restricted-syntax": {
       "count": 1
@@ -567,11 +552,6 @@
   "electron/workspace/workspaceRepository.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 8
-    }
-  },
-  "electron/workspace/workspaceSync.ts": {
-    "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 2
     }
   },
   "evals/director/judge/preregister.ts": {
@@ -668,11 +648,6 @@
   "scripts/canvas-image-sharpness-measure.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
-    }
-  },
-  "scripts/canvas-store-subscriptions.test.mjs": {
-    "no-control-regex": {
-      "count": 1
     }
   },
   "scripts/check-app-icons.cjs": {
@@ -862,11 +837,6 @@
       "count": 1
     }
   },
-  "scripts/gates-evidence-approvals.node-test.mjs": {
-    "no-useless-escape": {
-      "count": 1
-    }
-  },
   "scripts/generate-app-icon.cjs": {
     "@typescript-eslint/no-require-imports": {
       "count": 4
@@ -1020,16 +990,6 @@
     }
   },
   "scripts/release-contract.test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/repair-doc-gates.mjs": {
-    "no-irregular-whitespace": {
-      "count": 1
-    }
-  },
-  "scripts/repair-doc-gates.node-test.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }

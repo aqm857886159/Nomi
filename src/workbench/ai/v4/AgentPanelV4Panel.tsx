@@ -4,7 +4,7 @@ import type { V4DockStatus } from './agentPanelV4DockStatus'
 // Agent 面板 v4 · 整块面板的装配壳
 //
 // 定稿三张 Flow 板（创作 / 生成 / 预览）+ Rendering + Dark 板画的都是**同一个壳**装不同内容：
-//   头部（活形象 NomiAgentFigure 头档 + Nomi + 实时状态 + Context 环 …… 历史 / 收起）→ 对话流 → 介入槽（永远在 composer 正上方）
+//   头部（活形象 NomiAgentFigure 头档 + Nomi + 实时状态 …… 历史 / 收起）→ 对话流 → 介入槽（永远在 composer 正上方）
 //   → 队列（只在运行中还继续输入时）→ composer。
 //   新开空对话且空闲（没连模型也一样）：纸人全身档（panelGreeting）站在输入框上，面板顶上不放头——同一状态推出，不会同时出现。
 //
@@ -24,25 +24,25 @@ import type { LaneLegacyFacts } from '../../../../electron/shared/agentLane/lane
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import { AgentPanelV4Composer, type AgentPanelV4ComposerProps } from './AgentPanelV4Composer'
-import { V4ContextRing, V4Tidied } from './AgentPanelV4Context'
+import { V4Tidied } from './AgentPanelV4Context'
 import { V4InterventionSlot, V4Queue, type V4InterventionHandlers } from './AgentPanelV4Cards'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
 import { assistantFaultProblem } from '../lane/laneCommandFailure'
-import { V4LastExchange } from './AgentPanelV4ReceiptExchange'
+import { V4LastExchange, V4ReceiptUndoScope } from './AgentPanelV4ReceiptExchange'
 import { V4ErrorBar, V4Process, V4ReceiptNotice, V4ToolFailureRow, V4ToolGroup, V4ToolReceipt } from './AgentPanelV4Receipt'
 import { flowItemNotices } from './useDirectorPatchNotices'
 import { useStore } from 'zustand'
 import { GenerationReceiptPointers } from '../pointer/GenerationReceiptPointers'
 import { createSpendOfferRowsStore, SpendOfferRowsContext } from './spendCardOfferRows'
+import { StoryboardFirstWritePointer, StoryboardPointer } from '../pointer/StoryboardPointer'
 import { flowWithReceipts } from '../pointer/generationReceiptFacts'
 import { IconHistory, IconLayoutSidebarRightCollapse, IconX } from './AgentPanelV4Icons'
-import { V4DockDragHint, V4HeaderStatus } from './AgentPanelV4Row'
-import { AGENT_HEADER_COMPACT_WIDTH, AgentPanelHeaderSlotContext, useDockedHeaderDragAttempt, type AgentPanelHeaderSlot } from '../../../ui/app-shell/shell/agentPanelHeaderSlot'
-import { WorkbenchIconButton, WorkbenchMenu, type WorkbenchMenuNode } from '../../../design'
-import { IconArrowDown, IconDots } from '@tabler/icons-react'
+import { V4DockDragHint, V4HeaderShellActions, V4HeaderStatus } from './AgentPanelV4Row'
+import { AGENT_HEADER_COMPACT_WIDTH, AgentPanelHeaderSlotContext, useDockedHeaderDragAttempt } from '../../../ui/app-shell/shell/agentPanelHeaderSlot'
+import { WorkbenchIconButton } from '../../../design'
+import { IconArrowDown } from '@tabler/icons-react'
 import { useV4Labels } from './agentPanelV4Labels'
 import {
-  type ContextUsage,
   InterventionData,
   PermissionTier,
   QueueRowData,
@@ -90,9 +90,6 @@ export type AgentPanelV4PanelProps = {
   composerBanner?: React.ReactNode
   queue?: readonly QueueRowData[]
   queueHint?: string
-  context: ContextUsage
-  /** 用量圈里「现在整理」那一栏的动作；不给就不画（样品、旧对话）。 */
-  tidy?: { busy?: boolean; disabled?: boolean; onTidy: (remember: string) => void }
   composer?: Omit<AgentPanelV4ComposerProps, 'panelHeight' | 'onEmptyEnter'> & {
     permission?: PermissionTier
     chips?: readonly V4ComposerReference[]
@@ -127,6 +124,8 @@ export type AgentPanelV4PanelProps = {
    * 不给（设计实验室、单测）= 只在挂载时落到底。
    */
   conversationKey?: string
+  /** 同一次项目会话中的线程，跨文稿、画布和剪辑保持不变。 */
+  receiptOwner?: string
   /** 剪辑页右边那张卡。不给 = 另外三页的样子。 */
   card?: V4PanelCard
 }
@@ -163,7 +162,11 @@ function V4FlowRowImpl({
       />
     )
   }
-  if (item.kind === 'tidied') return <V4Tidied label={labels.tidy.done} text={item.text} />
+  if (item.kind === 'tidied') {
+    const save = handlers?.onSaveNotes
+    return <V4Tidied text={item.text} source={item.source} onEditing={handlers?.onEditNotes}
+      {...(save ? { onSave: (text: string) => save(item.entryId, text) } : {})} />
+  }
   if (item.kind === 'thinking') return <V4Thinking label={item.label} meta={item.meta} text={item.text} streaming={item.streaming} retry={item.retry} />
   if (item.kind === 'tool') {
     return (
@@ -234,8 +237,6 @@ export function AgentPanelV4Panel({
   composerBanner,
   queue,
   queueHint,
-  context,
-  tidy,
   composer,
   width = 390,
   height = 620,
@@ -251,6 +252,7 @@ export function AgentPanelV4Panel({
   onCollapse,
   persona,
   conversationKey,
+  receiptOwner = conversationKey,
   card,
 }: AgentPanelV4PanelProps): JSX.Element {
   const { t } = useTranslation()
@@ -276,7 +278,6 @@ export function AgentPanelV4Panel({
     slot?.spendConfirmationId, !headerSlot?.collapsed,
   )
   const labels = useV4Labels()
-  const contextRing = <V4ContextRing usage={context} labels={labels.context} ringOnly={Boolean(card)} {...(tidy ? { tidy: { ...tidy, labels: labels.tidy } } : {})} />
   const flowHandlersRef = React.useRef(flowHandlers)
   flowHandlersRef.current = flowHandlers
   const flowHandlerKeys = flowHandlers
@@ -285,12 +286,12 @@ export function AgentPanelV4Panel({
   const stableFlowHandlers = React.useMemo(() => {
     if (!flowHandlerKeys) return undefined
     const stable: { -readonly [K in keyof V4FlowHandlers]?: V4FlowHandlers[K] } = {}
-    const stableByKey = stable as unknown as Record<string, ((...args: never[]) => void) | undefined>
+    const stableByKey = stable as unknown as Record<string, ((...args: never[]) => unknown) | undefined>
     for (const keyText of flowHandlerKeys.split('\u0000')) {
       const key = keyText as keyof V4FlowHandlers
       stableByKey[keyText] = (...args: never[]) => {
-        const latest = flowHandlersRef.current?.[key] as ((...values: never[]) => void) | undefined
-        latest?.(...args)
+        const latest = flowHandlersRef.current?.[key] as ((...values: never[]) => unknown) | undefined
+        return latest?.(...args)
       }
     }
     return stable
@@ -309,6 +310,7 @@ export function AgentPanelV4Panel({
   /** 空对话是一页从头看的内容，不是「最新一条」：它不归跟到底管，窗口矮也从第一行看起。 */
   const blank = flow.length === 0 && !quiet
   const drawRow = (row: (typeof rows)[number]): JSX.Element => {
+    if ('storyboard' in row) return <StoryboardPointer key={`storyboard-${row.storyboard.operationId}`} {...row.storyboard} handedOver={row.handedOver} />
     if ('operationId' in row) return <GenerationReceiptPointers key={`receipt-${row.operationId}`} operationId={row.operationId} />
     const { item, index } = row
     return (
@@ -476,6 +478,7 @@ export function AgentPanelV4Panel({
     onComposerSubmit?.(choice)
   }, [followLatest, onComposerSubmit])
   return (
+    <V4ReceiptUndoScope rows={rows} conversationKey={receiptOwner}>
     <SpendOfferRowsContext.Provider value={spendOfferRows}>
       <section
         // `overflow-clip` 而不是 `overflow-hidden`：hidden 仍然是一个**可以被程序滚动**的
@@ -536,6 +539,7 @@ export function AgentPanelV4Panel({
               {historyError ? <div role="alert">{t('agentPanelV4.historyLoadFailed')}</div> : null}
               {blank ? empty : null}
               {rows.map(drawRow)}
+              <StoryboardFirstWritePointer />
               {flowTail}
             </div>
           </div>
@@ -556,9 +560,10 @@ export function AgentPanelV4Panel({
         </div>
         <V4LastExchange
           shown={quiet}
+          onlyNewTalk={card?.onlyNewTalk}
           rows={rows}
           running={composer?.mode === 'running'}
-          conversationKey={conversationKey}
+          conversationKey={receiptOwner}
           drawRow={drawRow}
           onUndo={(toolCallId) => stableFlowHandlers?.onUndoTool?.(toolCallId)}
         />
@@ -577,11 +582,6 @@ export function AgentPanelV4Panel({
           </div>
         ) : null}
         <div className={cn('flex shrink-0 flex-col px-2 pb-2.5', errorBanner ? 'gap-1.5' : 'gap-1', !slot && !queue?.length && 'pt-1.5', card && 'px-2.5')}>
-          {card ? null : (
-          <div className="flex items-center justify-end px-1 empty:hidden">
-            {contextRing}
-          </div>
-          )}
           {errorBanner}
           {composerBanner}
           <div className="flex shrink-0 flex-col">
@@ -603,63 +603,12 @@ export function AgentPanelV4Panel({
                 brief: quiet,
                 // 有事等人答、或者刚没做成，位置让给那张卡，形象不再占一格。
                 face: slot || personaStatus === 'failed' ? undefined : <NomiAgentFigure place="editAsk" pose={personaFace} />,
-                ring: contextRing,
               }}
             />
           </div>
         </div>
       </section>
     </SpendOfferRowsContext.Provider>
-  )
-}
-
-/**
- * 外壳插口给了形态切换时的头部右端（10-08 外壳拍板稿 CanvasAgent / CreationDoc）：历史 · 小球 / 浮窗 / 停靠。
- * 浮窗被拖窄（< AGENT_HEADER_COMPACT_WIDTH）时两样一起收进一颗「⋯」，菜单里是同几件事（协调裁决第 57 项）。
- */
-function V4HeaderShellActions({ slot, compact, onHistory, historyAnchorRef, historyLabel, moreLabel }: {
-  slot: AgentPanelHeaderSlot
-  compact: boolean
-  onHistory?: () => void
-  historyAnchorRef?: React.RefObject<HTMLButtonElement | null>
-  historyLabel: string
-  moreLabel: string
-}): JSX.Element {
-  const [menu, setMenu] = React.useState<{ left: number; top: number; width: number; height: number } | null>(null)
-  const iconButton = 'grid size-7 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink'
-  if (compact) {
-    const items: WorkbenchMenuNode[] = [
-      { id: 'history', label: historyLabel, icon: IconHistory, onSelect: () => onHistory?.() },
-      { kind: 'separator', id: 'sep' },
-      ...(slot.menuItems ?? []).map((item) => ({ id: item.id, label: item.label, onSelect: item.onSelect, disabled: item.disabled, disabledReason: item.disabledReason })),
-    ]
-    return (
-      <>
-        <button
-          ref={historyAnchorRef}
-          type="button"
-          className={iconButton}
-          aria-label={moreLabel}
-          title={moreLabel}
-          aria-haspopup="menu"
-          data-v4-control="more"
-          onClick={(event) => {
-            const box = event.currentTarget.getBoundingClientRect()
-            setMenu(menu ? null : { left: box.left, top: box.top, width: box.width, height: box.height })
-          }}
-        >
-          <IconDots size={16} stroke={1.5} />
-        </button>
-        <WorkbenchMenu open={menu !== null} onOpenChange={(next) => { if (!next) setMenu(null) }} anchorRect={menu ?? { left: 0, top: 0, width: 0, height: 0 }} items={items} ariaLabel={moreLabel} />
-      </>
-    )
-  }
-  return (
-    <span className="flex shrink-0 items-center gap-0.5">
-      <button ref={historyAnchorRef} type="button" className={iconButton} aria-label={historyLabel} title={historyLabel} onClick={onHistory} data-v4-control="history">
-        <IconHistory size={16} stroke={1.5} />
-      </button>
-      {slot.actions}
-    </span>
+    </V4ReceiptUndoScope>
   )
 }

@@ -77,10 +77,11 @@ function ModelLevelCell({ modelLabel, modelKey, thinking, width, locale = 'zh-CN
   locale?: 'zh-CN' | 'en'
 }): JSX.Element {
   const ready = useV4Locale(locale)
+  const fx = useV4Fixtures()
   if (!ready) return <Piece width={width}><div /></Piece>
   return (
     <Piece width={width}>
-      <AgentPanelV4Composer panelHeight={620} mode="idle" permission="request" draft={fixedEditorOwner('')} draftReadOnly
+      <AgentPanelV4Composer panelHeight={620} mode="idle" permission="request" draft={fixedEditorOwner('')} draftReadOnly context={fx.context}
         onAddReference={() => undefined} onAddFile={() => undefined}
         modelLabel={modelLabel}
         modelIcon={chatModelBrandIcon({ label: modelLabel, modelKey })}

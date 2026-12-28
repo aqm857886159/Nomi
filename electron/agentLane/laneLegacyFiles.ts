@@ -5,6 +5,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fsyncDirectoryIfDurable, fsyncIfDurable } from '../durability';
 import { sameFileIdentity } from '../fileIdentity';
 import { writeJsonFileAtomic } from '../jsonFile';
+import type { LegacyArchiveProtection } from '../shared/agentLane/laneLegacyMigrationContract';
 
 function fail(): never { throw new Error('legacy-file-identity-or-content-changed'); }
 function missing(error: unknown): boolean { return (error as NodeJS.ErrnoException).code === 'ENOENT'; }
@@ -30,19 +31,13 @@ function readRegular(path: string, links = 1): { bytes: Buffer; identity: fs.Big
 }
 
 /** roots are captured main-process project/userData directories, never renderer paths. */
-export function createLegacyFileAccess(inputRoots: readonly string[]) {
+export function createLegacyFileAccess(inputRoots: readonly string[], protectArchive: LegacyArchiveProtection<fs.BigIntStats, Buffer>) {
   const roots = inputRoots.map(root => resolve(root));
   const directories = new Map<string, fs.BigIntStats>();
   for (const root of roots) {
     const identity = stat(root);
     if (!identity?.isDirectory() || identity.isSymbolicLink()) fail();
     directories.set(root, identity);
-  }
-  function rootFor(path: string): string {
-    const absolute = resolve(path);
-    const root = roots.find(root => absolute === root || absolute.startsWith(root + sep));
-    if (!root) fail();
-    return root;
   }
   function check(): void {
     for (const [path, identity] of directories) {
@@ -52,7 +47,9 @@ export function createLegacyFileAccess(inputRoots: readonly string[]) {
   }
   function directory(path: string, create = false): boolean {
     check();
-    const absolute = resolve(path); const root = rootFor(absolute);
+    const absolute = resolve(path);
+    const root = roots.find(root => absolute === root || absolute.startsWith(root + sep));
+    if (!root) fail();
     let current = root;
     for (const segment of relative(root, absolute).split(sep).filter(Boolean)) {
       current = join(current, segment);
@@ -73,15 +70,18 @@ export function createLegacyFileAccess(inputRoots: readonly string[]) {
   }
   function read(path: string): ReturnType<typeof readRegular> {
     path = resolve(path);
-    rootFor(path);
     if (!directory(dirname(path))) return;
     const result = readRegular(path); check(); return result;
   }
-  function archive(path: string, bytes: Buffer): void {
+  async function archive(path: string, bytes: Buffer): Promise<void> {
     path = resolve(path);
-    directory(dirname(path), true);
+    directory(dirname(path), process.platform !== 'win32');
+    await protectArchive.directory(dirname(path));
+    if (!directory(dirname(path))) fail();
     const partial = `${path}.partial`;
-    const published = stat(path); const temporary = stat(partial);
+    const published = await protectArchive.file(path, stat(path));
+    const temporary = await protectArchive.file(partial, stat(partial));
+    check();
     // link publishes without overwriting. If the process died between link and
     // unlink, finish removing its second name only after byte/identity proof.
     if (published?.nlink === 2n && temporary && sameIdentity(published, temporary)) {
@@ -100,15 +100,15 @@ export function createLegacyFileAccess(inputRoots: readonly string[]) {
       if (!bytes.subarray(0, abandoned.bytes.length).equals(abandoned.bytes)) fail();
       check(); if (!sameIdentity(abandoned.identity, stat(partial))) fail(); fs.unlinkSync(partial);
     }
-    const fd = fs.openSync(partial, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL, 0o600);
-    try { fs.writeFileSync(fd, bytes); fs.fchmodSync(fd, 0o400); fsyncIfDurable(fd); }
-    finally { fs.closeSync(fd); }
+    const opened = await protectArchive.stage(partial, bytes, check);
+    if (!sameIdentity(opened, stat(partial))) fail();
     check(); fs.linkSync(partial, path); fs.unlinkSync(partial); fsyncDirectoryIfDurable(dirname(path));
     if (!read(path)?.bytes.equals(bytes)) fail();
   }
-  function remove(path: string, archivedPath: string, bytes: Buffer): void {
+  async function remove(path: string, archivedPath: string, bytes: Buffer): Promise<void> {
     path = resolve(path); archivedPath = resolve(archivedPath);
-    if (resolve(path) === resolve(archivedPath) || !read(archivedPath)?.bytes.equals(bytes)) fail();
+    if (!directory(dirname(archivedPath)) || !await protectArchive.file(archivedPath, stat(archivedPath))) fail();
+    if (path === archivedPath || !read(archivedPath)?.bytes.equals(bytes)) fail();
     const source = read(path);
     if (!source) return;
     if (!source.bytes.equals(bytes)) fail();

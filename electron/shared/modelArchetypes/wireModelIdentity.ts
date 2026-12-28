@@ -22,6 +22,7 @@
  * 放在 `electron/shared/modelArchetypes/`（档案领域目录）：渲染层判「变体栏活不活」与主进程决定发什么，问的是同一个谓词。
  */
 import { resolveModelArchetype, type ArchetypeMode, type ModelArchetype } from "./index";
+import { connectionWireModel } from "./modelNameSource";
 import { resolveArchetypeVariant } from "./variantResolution";
 import { modeTransportFor } from "../videoCapabilities/modeTransport";
 
@@ -70,10 +71,7 @@ function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 
-/** 连接自己的模型名：与 `{{model.modelKey}}` 逐字同源（modelAlias 优先）。 */
-export function connectionWireModel(connection: Pick<WireModelConnection, "modelKey" | "modelAlias">): string {
-  return text(connection.modelAlias) || text(connection.modelKey);
-}
+export { connectionWireModel };
 
 /**
  * 没有显式 modeId 时按 (vendor, taskKind) 选主模式：档案默认模式在这个桶里就用它，否则取桶里首个声明的模式。

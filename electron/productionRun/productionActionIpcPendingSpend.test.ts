@@ -77,13 +77,25 @@ describe("hand-over-spend 通道：只转达点名的那几镜", () => {
   }
 
   it("点名的镜原样递到能力核（去掉空白、只留字符串）；托管只认显式 true", async () => {
+    const inputStamps = { s1: "sha256-" + "a".repeat(64), s2: "sha256-" + "b".repeat(64) };
     const forward = vi.fn(async () => ({ ok: true, code: "handed_over" }));
     const handOver = registerHandOver(forward);
-    await expect(handOver(trustedEvent(), { projectId: "project-1", operationId: "op-1", quoteId: " q-1 ", handOverRevision: 2, shotIds: [" s1 ", "s2", 3, ""], hostingAllowed: "yes" }))
+    await expect(handOver(trustedEvent(), { projectId: "project-1", operationId: "op-1", quoteId: " q-1 ", handOverRevision: 2, inputStamps, shotIds: [" s1 ", "s2", 3, ""], hostingAllowed: "yes" }))
       .resolves.toEqual({ ok: true, code: "handed_over" });
-    expect(forward).toHaveBeenCalledWith({ projectId: "project-1", operationId: "op-1", quoteId: "q-1", handOverRevision: 2, shotIds: ["s1", "s2"] });
-    await handOver(trustedEvent(), { projectId: "project-1", operationId: "op-1", quoteId: "q-1", handOverRevision: 2, shotIds: ["s1"], presentationId: "p-1", presentationEpoch: 2, planVersion: 4 });
-    expect(forward).toHaveBeenLastCalledWith({ projectId: "project-1", operationId: "op-1", quoteId: "q-1", handOverRevision: 2, shotIds: ["s1"], presentationId: "p-1", presentationEpoch: 2, planVersion: 4 });
+    expect(forward).toHaveBeenCalledWith({ projectId: "project-1", operationId: "op-1", quoteId: "q-1", handOverRevision: 2, inputStamps, shotIds: ["s1", "s2"] });
+    await handOver(trustedEvent(), { projectId: "project-1", operationId: "op-1", quoteId: "q-1", handOverRevision: 2, inputStamps: { s1: inputStamps.s1 }, shotIds: ["s1"], presentationId: "p-1", presentationEpoch: 2, planVersion: 4 });
+    expect(forward).toHaveBeenLastCalledWith({ projectId: "project-1", operationId: "op-1", quoteId: "q-1", handOverRevision: 2, inputStamps: { s1: inputStamps.s1 }, shotIds: ["s1"], presentationId: "p-1", presentationEpoch: 2, planVersion: 4 });
+  });
+
+  it("缺失、串镜或损坏的点击输入不交给宿主", async () => {
+    const forward = vi.fn();
+    const handOver = registerHandOver(forward);
+    const request = { projectId: "project-1", operationId: "op-1", quoteId: "q-1", handOverRevision: 2, shotIds: ["s1"] };
+    for (const inputStamps of [undefined, { s2: "sha256-" + "a".repeat(64) }, { s1: "stale" }]) {
+      await expect(handOver(trustedEvent(), { ...request, inputStamps }))
+        .resolves.toMatchObject({ ok: false, message: "generation_quote_changed" });
+    }
+    expect(forward).not.toHaveBeenCalled();
   });
 
   it("缺少尝试身份时拒收，不交给宿主", async () => {

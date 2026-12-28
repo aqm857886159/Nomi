@@ -88,7 +88,6 @@ function mountDockedHost(): { container: HTMLDivElement; unmount: () => void } {
           agent={(
             <AgentPanelV4Panel
               flow={[]}
-              context={{}}
               slotHandlers={NO_HANDLERS}
             />
           )}

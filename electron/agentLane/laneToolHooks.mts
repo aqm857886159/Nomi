@@ -12,6 +12,7 @@ import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContrac
 import { laneFailureOfThrown, renderLaneToolFailure } from '../shared/agentLane/laneToolContract.js';
 import { laneToolFailureOf } from '../shared/agentLane/laneToolFailureEnvelope.js';
 import type { createLaneApprovalGate } from './laneApprovalGate.js';
+import { unchangedRead } from './laneContextBudget.mjs';
 import { settleLaneToolResult, toolCallArgsInTranscript, trackRunningTool, type LiveLaneOperation } from './laneHostRecovery.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
@@ -55,6 +56,15 @@ export function createLaneToolHooks(deps: {
   const directlyApplied = new Set<string>();
   const refuseTool = (name: string, reason: string): ToolRefusal => ({ block: true, reason: toolInput.refuse(name, reason) });
 
+  function approvalArgsFor(toolCallId: string, toolName: string, args: unknown): { displayArgs: unknown; askArgs: unknown } {
+    const displayArgs = options.toolLifecycle?.displayArgs?.(toolCallId) ?? args;
+    const exhausted = toolName === ASK_USER_VERB_NAME ? turn.batch.exhausted() : undefined;
+    const askArgs = exhausted && isRecord(displayArgs)
+      ? { ...displayArgs, askReason: { code: 'retry_exhausted', attempts: exhausted.attempts } }
+      : displayArgs;
+    return { displayArgs, askArgs };
+  }
+
   async function preflightTool(
     toolCallId: string, toolName: string, args: unknown, signal?: AbortSignal,
   ): Promise<ToolRefusal | undefined> {
@@ -78,14 +88,11 @@ export function createLaneToolHooks(deps: {
     );
     if (rejected !== undefined) return { block: true, reason: rejected };
 
+    const { displayArgs, askArgs } = approvalArgsFor(toolCallId, toolName, args);
     const target = contract?.targetKind;
     const revision = target === 'document' || target === 'timeline' ? consumedContext()?.preconditions?.[target] : undefined;
-    trace.phase?.approval(toolCallId, args, revision);
+    trace.phase?.approval(toolCallId, displayArgs, revision);
     if (gate) {
-      const exhausted = toolName === ASK_USER_VERB_NAME ? turn.batch.exhausted() : undefined;
-      const askArgs = exhausted && isRecord(args)
-        ? { ...args, askReason: { code: 'retry_exhausted', attempts: exhausted.attempts } }
-        : args;
       const decision = gate.preflight(
         { toolCallId, toolName, args: askArgs, forceConfirmation, nothingToRevoke: options.toolLifecycle?.nothingToRevoke?.(toolCallId) },
         signal,
@@ -189,10 +196,13 @@ export function createLaneToolHooks(deps: {
       pi.on('tool_result', async (event) => {
         trace.phase?.finalize(event.toolCallId, true);
         try {
-          return settleLaneToolResult({
+          const settled = settleLaneToolResult({
             toolCall: { id: event.toolCallId, name: event.toolName },
             args: event.input, result: event, isError: event.isError, options, gate, directlyApplied, toolInput,
           });
+          const same = settled || event.isError ? undefined
+            : unchangedRead(session, options.tools, { toolName: event.toolName, args: event.input, content: event.content });
+          return same === undefined ? settled : { content: [{ type: 'text' as const, text: same }] };
         } catch (error) {
           // pi 会吞掉这里抛出的错、把原结果当成功交出去；收尾没做成就如实说失败。
           return { content: [{ type: 'text' as const, text: renderLaneToolFailure(laneFailureOfThrown(event.toolName, error)) }], details: {}, isError: true };

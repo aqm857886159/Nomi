@@ -11,7 +11,7 @@ import {
 } from "./workbenchStore";
 import { cn } from "../utils/cn";
 import { cancelCanvasDraggingWithin } from "./generationCanvas/components/canvasDraggingFlag";
-import { getGenerationNodeExecutionKind } from "./generationCanvas/model/generationNodeKinds";
+import { computeGenerationStepperProgress } from "./generationCanvas/nodes/buildContactSheetNode";
 import { workspaceModeCarriesCreationResourceTree } from "./creation/creationResourceTreeModes";
 import { computeTimelineDuration } from "./timeline/timelineMath";
 import { timelineTimecodePrecise } from "./timeline/timelineTimecode";
@@ -158,17 +158,7 @@ function writeWorkspaceModeToUrl(mode: WorkspaceMode): void {
  * 生成 = 画布上出了结果的生成节点 / 全部生成节点（图 / 视频 / 声音）；预览 = 时间轴总时长。没有就不显示。
  */
 function useStepperMeta(): Partial<Record<"creation" | "generation" | "preview", string>> {
-    const generation = useGenerationCanvasStore((state) => {
-        let total = 0;
-        let done = 0;
-        for (const node of state.nodes) {
-            const kind = getGenerationNodeExecutionKind(node.kind);
-            if (kind !== "image" && kind !== "video" && kind !== "audio") continue;
-            total += 1;
-            if (node.status === "success" && node.result?.url) done += 1;
-        }
-        return total > 0 ? `${done}/${total}` : "";
-    });
+    const generation = useGenerationCanvasStore((state) => computeGenerationStepperProgress(state.nodes));
     const timeline = useWorkbenchStore((state) => state.timeline);
     const preview = React.useMemo(() => {
         const clips = (timeline.tracks ?? []).reduce((sum, track) => sum + (track.clips?.length ?? 0), 0);

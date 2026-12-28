@@ -102,11 +102,11 @@ try {
   await launch('adoption-bridge-dark')
   await openProjectToPreview()
 
-  // ── 腿 1：点击贴尾 ────────────────────────────────────────────────
-  const sourceButton = win.getByRole('button', { name: /采纳桥镜头 1.*点击加到片尾/ }).first()
+  // ── 腿 1：点加入接到片尾 ────────────────────────────────────────────────
+  const sourceButton = win.getByRole('button', { name: /将「.*采纳桥镜头 1.*」加入时间轴/ }).first()
   await expect(sourceButton, '生成产物来源按钮没有出现').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await proveProbe(sourceButton, '预览区确实渲染了产物来源按钮')
-  await clickOrFail(sourceButton, '加入时间轴（点击贴尾）')
+  await clickOrFail(sourceButton, '加入时间轴（点加入接到片尾）')
 
   const timelineClip = win.locator('.workbench-preview [data-testid="timeline-clip"]').first()
   await expect(timelineClip, '加入时间轴后预览没有出现片段').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
@@ -186,7 +186,7 @@ try {
   await screenshotSettled(win, { path: path.join(shotsDir, '05-light-restored.png') })
   // 正向探针的阳性对照，避免「光色截图」其实拍到错误页面。
   await expect(
-    win.getByRole('button', { name: /采纳桥镜头 1.*点击加到片尾/ }).first(),
+    win.getByRole('button', { name: /将「.*采纳桥镜头 1.*」加入时间轴/ }).first(),
     '光色重开后产物来源探针失效',
   ).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   console.log(`✅ P5 E1 采纳桥走查通过（点击腿 + 拖拽腿）；光/暗截图见 ${shotsDir}`)

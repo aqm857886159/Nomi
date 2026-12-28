@@ -1,5 +1,6 @@
 import { archetypeIdForModel, builtInModeManifest as archetypeModeManifest } from "./modelArchetypes";
-import { parseCustomCapabilityContract } from "./customCapabilityContract";
+import { parseCustomCapabilityContract, type CustomCapabilityModeV1 } from "./customCapabilityContract";
+import { GENERIC_REFERENCE_SLOTS } from "./modelArchetypes/anchorPolicy";
 import { modeTransportFor } from "./videoCapabilities/modeTransport";
 import type { BillingModelKind, ProfileKind } from "../catalog/types";
 
@@ -14,6 +15,7 @@ export type CapabilityModeManifest = {
   archetypeId: string;
   defaultModeId: string;
   modes: Record<string, ProfileKind>;
+  declared?: readonly CustomCapabilityModeV1[];
 };
 
 type CapabilityModeResolution =
@@ -80,6 +82,7 @@ function customCapabilityModeManifest(model: CapabilityModeModel): CapabilityMod
     archetypeId: `custom-capability:${encodeURIComponent(identifier)}`,
     defaultModeId: contract.defaultModeId,
     modes,
+    declared: contract.modes,
   };
 }
 
@@ -102,7 +105,7 @@ function builtInModeManifest(model: CapabilityModeModel): CapabilityModeManifest
   return { archetypeId, defaultModeId: manifest.defaultModeId, modes };
 }
 
-export function defaultCustomCallTaskKind(kind: unknown): ProfileKind | null {
+function defaultCustomCallTaskKind(kind: unknown): ProfileKind | null {
   return DEFAULT_CUSTOM_CALL_TASK_BY_KIND[trim(kind) as BillingModelKind] || null;
 }
 
@@ -122,4 +125,49 @@ export function resolveCapabilityModeEvidence(model: CapabilityModeModel): Capab
   return manifest
     ? { state: "resolved", source: "built-in", manifest }
     : { state: "absent" };
+}
+
+/** 手填的数组槽直接沿用已有素材分类和原上限，不把首尾帧计入参考图。 */
+export function declaredReferenceArrays(mode: Pick<CustomCapabilityModeV1, "slots">) {
+  return GENERIC_REFERENCE_SLOTS.flatMap(({ asset, slot }) => {
+    const declared = mode.slots.find((item) => item.kind === slot.kind);
+    return declared ? [{ asset, slot: declared }] : [];
+  });
+}
+
+export type CustomCallModel = CapabilityModeModel & {
+  customCall?: {
+    script?: unknown;
+    modes?: Record<string, { script?: unknown } | null | undefined>;
+  } | null;
+};
+
+export type ResolvedCustomCallExecution = {
+  script: string;
+  source: "mode" | "model";
+  taskKind: ProfileKind;
+  modeId?: string;
+  declared?: CustomCapabilityModeV1;
+};
+
+/** “所有模式”覆盖自己登记的方式。只有内置或未登记的老模型仍按类别的最小任务选择通用调用。 */
+export function customCallPlan(model: CustomCallModel) {
+  const custom = model.customCall;
+  if (!custom) return null;
+  const evidence = resolveCapabilityModeEvidence(model);
+  if (evidence.state === "invalid-explicit") return null;
+  const manifest = evidence.state === "resolved" ? evidence.manifest : null;
+  const general = trim(custom.script);
+  const defaultTask = !manifest?.declared && general ? defaultCustomCallTaskKind(model.kind) : null;
+  const legacy: ResolvedCustomCallExecution | null = defaultTask
+    ? { script: general, source: "model", taskKind: defaultTask } : null;
+  const modes = new Map<string, ResolvedCustomCallExecution>();
+  for (const [modeId, taskKind] of Object.entries(manifest?.modes ?? {})) {
+    const declared = manifest?.declared?.find((mode) => mode.id === modeId);
+    const specific = trim(custom.modes?.[modeId]?.script);
+    const acceptsGeneral = Boolean(declared) || taskKind === defaultTask;
+    const script = specific || (acceptsGeneral ? general : "");
+    if (script) modes.set(modeId, { script, source: specific ? "mode" : "model", taskKind, modeId, ...(declared ? { declared } : {}) });
+  }
+  return { manifest, modes, legacy };
 }

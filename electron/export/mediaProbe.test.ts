@@ -152,6 +152,23 @@ describe("parseFfprobeJson", () => {
     });
   });
 
+  it("parses known video color metadata and omits unknown/unspecified tags", () => {
+    const metadata = parseFfprobeJson(JSON.stringify({
+      streams: [{
+        codec_type: "video", codec_name: "h264", pix_fmt: "yuvj420p", width: 1920, height: 1080,
+        color_range: "pc", color_space: "bt709", color_primaries: "bt709", color_transfer: "unknown",
+      }],
+      format: { duration: "2" },
+    }));
+    expect(metadata).toMatchObject({
+      pixelFormat: "yuvj420p",
+      colorRange: "pc",
+      colorSpace: "bt709",
+      colorPrimaries: "bt709",
+    });
+    expect(metadata.colorTransfer).toBeUndefined();
+  });
+
   it("throws a classified invalid_probe_output error for invalid probe output", () => {
     expect(() => parseFfprobeJson("not json")).toThrow(MediaProbeError);
 
@@ -580,6 +597,28 @@ describe("runBoundedProcess", () => {
 
     expect(runTaskkill).toHaveBeenCalledWith(987);
     expect(order).toEqual(["taskkill:987"]);
+  });
+
+  it("shares one Windows /F result across delayed escalation, not across reused PIDs", async () => {
+    const runTaskkill = vi.fn(async () => {});
+    const deps = { platform: "win32", runTaskkill } as const;
+    const child = { pid: 987, killed: false, kill: vi.fn(() => false) };
+    const first = terminateProcessTree(child, false, deps);
+    const forced = terminateProcessTree(child, true, deps);
+    expect(runTaskkill).toHaveBeenCalledTimes(1);
+    await Promise.all([first, forced]);
+    await terminateProcessTree({ ...child }, false, deps);
+    expect(runTaskkill).toHaveBeenCalledTimes(2);
+    expect(child.kill).not.toHaveBeenCalled();
+  });
+
+  it("keeps the original failure when the Windows child exits while taskkill is starting", async () => {
+    const child = { pid: 986, killed: false, kill: vi.fn(() => false), exitCode: null as number | null };
+    await terminateProcessTree(child, false, {
+      platform: "win32",
+      runTaskkill: async () => { child.exitCode = 0; throw new Error("already gone"); },
+    });
+    expect(child.kill).not.toHaveBeenCalled();
   });
 
   it("falls back to the direct Windows child when taskkill spawn/timeout/nonzero rejects", async () => {

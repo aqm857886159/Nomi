@@ -300,7 +300,9 @@ describe('字幕和配音跟着镜头走', () => {
       (node) => moveClipNode(node, 'clip-c', 100), { ta: 10, tc: 110, tb: 260, voice: 210 }],
     ['右键靠拢删', () => rightClick('a', 'delete'), ['remove_clips', { clipIds: ['a'], ripple: true }],
       (node) => removeClipNode(node, 'clip-a'), { tb: 60, tc: 110, voice: 10 }],
-    ['拖右边裁短', () => gesture(() => store().resizeTimelineClip('b', 'right', -50)), ['set_clip_properties', { items: [{ clipId: 'b', durationFrames: 50 }] }],
+    ['拖右边裁短', () => gesture(() => store().resizeTimelineClip('b', 'right', -50)), ['set_clip_properties', { items: [{ clipId: 'b', durationFrames: 50, ripple: true }] }],
+      (node) => resizeClipNode(node, 'clip-b', 'right', -50, true), { ta: 10, tb: 120, tc: 160, voice: 110 }],
+    ['拖右边裁短并留空', () => gesture(() => store().resizeTimelineClip('b', 'right', -50, { keepGap: true })), ['set_clip_properties', { items: [{ clipId: 'b', durationFrames: 50 }] }],
       (node) => resizeClipNode(node, 'clip-b', 'right', -50), { ta: 10, tb: 120, tc: 210, voice: 110 }],
   ])('%s：手动、Agent 逐字段相同，剪辑节点的画面也一样，各一步撤销', async (_name, byHand, call, inNode, expected) => {
     const edited = manual(base, byHand)
@@ -409,9 +411,13 @@ describe('同一份素材放两次', () => {
 
   it('素材库点两次「加到末尾」：两段编号不同，删一段只少一段', async () => {
     open(timelineOf([]))
-    const project = {} as ProjectExecutionContext
-    await addAssetToTimelineEnd(picture, project)
-    await addAssetToTimelineEnd(picture, project)
+    const project: ProjectExecutionContext = {
+      binding: { projectId: 'p', immutableProjectUuid: '7b8948bf-f758-4e57-a2ad-31bfb40ad319', projectGeneration: 1 },
+      signal: new AbortController().signal,
+      assertCurrent: () => undefined,
+    }
+    expect(await addAssetToTimelineEnd(picture, project)).toBe(true)
+    expect(await addAssetToTimelineEnd(picture, project)).toBe(true)
     const placed = live().tracks.flatMap((track) => track.clips)
     expect(placed.map((item) => item.startFrame)).toEqual([0, 90])
     expect(new Set(placed.map((item) => item.id)).size).toBe(2)

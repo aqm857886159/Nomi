@@ -26,7 +26,7 @@ function timestampOf(raw: Record<string, unknown>): number {
   const timestamp = typeof raw.createdAt === 'string' ? Date.parse(raw.createdAt) : NaN;
   return Number.isFinite(timestamp) ? timestamp : 0;
 }
-function assistant(content: AssistantMessage['content'], timestamp: number): AssistantMessage {
+export function assistant(content: AssistantMessage['content'], timestamp: number): AssistantMessage {
   // Old CoreMessage summaries did not save usage or model identity. These
   // are API-required synthetic fields, not measured historical billing.
   return { role: 'assistant', content, timestamp, api: 'openai-completions', provider: 'legacy', model: 'legacy',

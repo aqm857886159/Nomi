@@ -23,5 +23,5 @@
     "src/devlab/designLab/creationAiRewrite/CreationAiRewriteStage.tsx"
   ],
   "since": "2026-12-05",
-  "notes": "合同 docs/fixes/2026-12-05-creation-empty-starter-pointer-pass-through.root-cause.json 与板 docs/design/boards/2026-12-02-ux-u3-cross-page/UxU3CrossPage.board.json：WorkbenchEditor 唯一承载空白创作文稿的居中轻量引导卡 [data-board=\"u3.creation.empty-starter\"]，整棵子树严格 pointer-events-none、不含交互按钮且移除 Tiptap 顶左重复 ::before 占位，点击任意空白区域直达底层 .tiptap[contenteditable=\"true\"] 聚焦输入，拆成镜头动作唯一归属顶栏 [data-document-storyboard]。"
+  "notes": "WorkbenchEditor 统一判断空白稿与组字状态，首行使用 Tiptap 占位，示例卡仅四个按钮接收点击。空白区域透传到底层编辑器。点击示例只写一次可撤销的文稿。拆分入口仍归工具栏与选区，不自动提交。"
 }

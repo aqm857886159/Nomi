@@ -15,6 +15,7 @@ type CodexFinishedOutput = { code: number; stdout: string; stderr: string };
 type CodexSpawnInvocation = { command: string; args: string[] };
 
 type CodexImageInput = {
+  readonly beforeDispatch?: () => void;
   prompt: string;
   referenceImages?: unknown;
   projectId: string;
@@ -566,7 +567,14 @@ export async function startCodexImageOperation(input: CodexImageInput): Promise<
   mkdirSync(workDir, { recursive: true });
   const lastMessagePath = path.join(workDir, "last-message.txt");
   const startedAt = Date.now() - 1000;
-  const imagePaths = (await materializeAssets(toUrlList(input.referenceImages), workDir)).map((file) => file.filePath);
+  let imagePaths: string[];
+  try {
+    imagePaths = (await materializeAssets(toUrlList(input.referenceImages), workDir)).map((file) => file.filePath);
+    input.beforeDispatch?.();
+  } catch (error) {
+    try { rmSync(workDir, { recursive: true, force: true }); } catch { /* best-effort cleanup */ }
+    throw error;
+  }
   const args = [
     "-c", "service_tier='fast'",
     "--enable", "image_generation",

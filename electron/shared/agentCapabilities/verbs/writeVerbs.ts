@@ -16,6 +16,7 @@ import { canvasDeletePiInputSchema } from "../canvasDelete";
 import { plannedEdgeSchema } from "../canvasWrite";
 import { modelArgumentTolerance } from "../modelArgumentTolerance";
 import { isGeneratingNodeKind } from "../../canvas/nodeExecutionKinds";
+import { authoredPlanAnchorSchema } from "../../storyboard/storyboardPlanSchema";
 import { LaneDomainFailure, wrongVerbFailure } from "../../agentLane/laneToolContract";
 import type { VerbDeclaration } from "../verbDeclaration";
 import { DOCUMENT_ID_TRANSPORT_FIELD, READ_GUIDELINES } from "./readVerbs";
@@ -46,13 +47,6 @@ export const shotModelSettings = {
   aspectRatio: text.optional().describe("e.g. 16:9 or auto"),
   options: z.array(option).optional().describe("Model options (e.g. resolution)"),
 };
-const cardDetails = z.object({
-  staticFeatures: z.string().optional().describe("Unchanging features"),
-  dynamicFeatures: z.string().optional().describe("Clothes/state"),
-  variants: names.optional().describe("Other looks"),
-  carrier: z.enum(["visual", "text"]).optional().describe("Image or text-only"),
-  scope: z.enum(["all", "selective"]).optional().describe("All or named shots"),
-}).strict();
 const references = names.max(30).optional().describe("Asset ids from look_at_media");
 const shotFields = {
   title: title.optional().describe("Short title (user language)"),
@@ -73,10 +67,11 @@ export const addShotsSchema = z.object({
 }).strict();
 export const addAnchorsSchema = z.object({
   anchors: z.array(z.object({
-    kind: z.enum(["character", "scene", "prop", "style"]).describe("Card kind"),
+    // 没有「风格」这一种：卡上的字不会替你写进镜头，写错时这句说明随拒收一起回给模型。
+    kind: authoredPlanAnchorSchema.shape.kind.describe("What the picture shows. A style or colour tone has no card: write it in every shot's prompt"),
     title: title.describe("Name"),
-    prompt: prompt.describe("Plain look, no action"),
-    ...cardDetails.shape, references,
+    prompt: prompt.describe("Full look (face, clothes, marks), no action"),
+    references,
   }).strict()).min(1).max(40).describe("Cards"),
   ...shotModelSettings, operationId: newPlan,
 }).strict();
@@ -93,7 +88,6 @@ export const updateShotsSchema = z.object({
     sceneId: text.optional().describe("Scene id"),
     media: media.optional().describe("image or video"),
     ...shotModelSettings,
-    card: cardDetails.optional().describe("Card fields only"),
     reset: names.optional().describe("Fields/settings to reset"),
   }).strict()).min(1).max(40).describe("One per shot"),
   operationId: planId.optional().describe("Plan id (omit for canvas node ids)"),
@@ -172,19 +166,20 @@ export function writeVerbs(): VerbDeclaration[] {
       does: "Draft new shots (stills or clips) in a plan.",
       useWhen: "Creating new shots or splitting text into shots.",
       notWhen: "Edit existing shots with update_shots. Create recurring subjects first with add_anchors. Not for links/layout (arrange_canvas), artifacts (make_artifact) or staging (stage_shot). Call generate only when asked.",
-      params: "Ordered shots; top-level settings apply to all. Unsupported values snap or drop (report both).",
+      params: "Ordered shots; top-level settings apply to all. A shot sends only its own prompt and pictures: write a shared look in every prompt, same words. Unsupported values snap or drop (report both).",
     },
-    examples: [{ when: "Write two new shots.", arguments: {"media":"video","aspectRatio":"16:9","options":[{"name":"resolution","value":"720p"}],"shots":[{"title":"雨夜街口","prompt":"远景，雨夜街口，镜头缓慢推近一盏路灯","durationSec":5},{"title":"推门","prompt":"近景，手推开店门，暖光涌出","durationSec":4}]} }],
+    examples: [{ when: "Write two new shots that share one look.", arguments: {"media":"video","aspectRatio":"16:9","options":[{"name":"resolution","value":"720p"}],"shots":[{"title":"雨夜街口","prompt":"远景，雨夜街口，镜头缓慢推近一盏路灯。暖色胶片感，细颗粒","durationSec":5},{"title":"推门","prompt":"近景，手推开店门，暖光涌出。暖色胶片感，细颗粒","durationSec":4}]} }],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["shots"] }),
   };
   const addAnchors: VerbDeclaration = {
     ...writing, name: "add_anchors", schema: addAnchorsSchema, effectGroups: ["canvas-node-creation"],
     describe: {
-      does: "Create reference cards for recurring characters, places, props or styles.",
+      does: "Create reference cards for recurring characters, places or props.",
       useWhen: "Before add_shots; pass returned ids in anchorIds.",
-      notWhen: "One-offs go in add_shots; edit cards with update_shots. Not for arrange_canvas, make_artifact or stage_shot.",
+      notWhen: "One-offs, styles and colour tones go in add_shots; edit cards with update_shots. Not for arrange_canvas, make_artifact or stage_shot.",
+      params: "Each card is one picture, made from its prompt alone.",
     },
-    examples: [{ when: "Create a recurring character.", arguments: {"anchors":[{"kind":"character","title":"小林","prompt":"二十多岁女生，齐肩黑发，米色风衣，正面半身，纯色背景","staticFeatures":"齐肩黑发，左眉有一颗痣"}]} }],
+    examples: [{ when: "Create a recurring character.", arguments: {"anchors":[{"kind":"character","title":"小林","prompt":"二十多岁女生，齐肩黑发，左眉有一颗痣，米色风衣，正面半身，纯色背景"}]} }],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["anchors"] }),
   };
   const updateShots: VerbDeclaration = {
@@ -193,7 +188,7 @@ export function writeVerbs(): VerbDeclaration[] {
       does: "Edit existing shots or reference cards.",
       useWhen: "Changing prompt, title, duration, ratio, model, settings or references.",
       notWhen: "New shots: add_shots; links/layout: arrange_canvas; text nodes: write_node_text.",
-      params: "Patch only supplied fields per item; shotId from look_at_canvas or last reply. reset restores defaults; prompts/lists replace; options merge by name.",
+      params: "Patch only supplied fields per item; shotId from look_at_canvas or last reply. reset restores defaults; prompts/lists replace; options merge by name. A new overall look goes in every shot's prompt.",
     },
     examples: [{ when: "Change two existing shots.", arguments: {"items":[{"shotId":"shot-3","prompt":"近景，她抬头看向窗外，手停在杯沿","durationSec":5},{"shotId":"shot-5","aspectRatio":"9:16"}]} }],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["items"] }),
@@ -202,13 +197,18 @@ export function writeVerbs(): VerbDeclaration[] {
   const generate: VerbDeclaration = {
     name: "generate", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "generation.plan", effect: "reversible_local", nextAction: "user_sees_spend_card", internalGroup: "generation",
     describe: {
-      does: "Request generation of drafted shots under the user's approval policy.",
-      useWhen: "After add_shots/add_anchors/update_shots when asked to generate, or to run existing drafts (shotIds).",
+      does: "Run drafted shots or edit one picture area under user approval.",
+      useWhen: "After add_shots/add_anchors/update_shots when asked to generate, for canvas cards (shotIds), or for partial image edits (area).",
       notWhen: "Not for prices (look_at_canvas) or when told not to generate. Edit shots first with update_shots.",
+      params: "For canvas cards, copy node ids from look_at_canvas to shotIds and omit operationId (one plan per call). For one picture area, pass area alone without operationId or shotIds.",
     },
     // 模型面 = `generation.plan` 的 `present` 分支减掉 `operation`，只覆写描述（`verbProjections.ts`）。
     schema: generateModelSchema,
-    examples: [{ when: "Ask the user to approve a draft, and learn what he decided:", arguments: { operationId: "op-1" } }],
+    examples: [
+      { when: "Generate the selected canvas card.", arguments: { shotIds: ["node-3"] } },
+      { when: "Offer the remaining shots.", arguments: { operationId: "op-1" } },
+      { when: "Change only the part of a picture he boxed:", arguments: { area: { nodeId: "node-7", change: "杯子换成红的" } } },
+    ],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["shotIds"] }),
   };
 
@@ -295,10 +295,10 @@ export function writeVerbs(): VerbDeclaration[] {
     name: "stage_shot", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "director.write", effect: "reversible_local", nextAction: "none",
     effectGroups: ["canvas-node-creation"],
     describe: {
-      does: "Build or change a 3D-BOX director plan for blocking and camera reference video.",
-      useWhen: "Describing 3D scene blocking/cameras or patching an existing preview.",
-      notWhen: "Not final output (generate), prompt edits (update_shots), shots/cards (add_shots, add_anchors), links (arrange_canvas) or artifacts (make_artifact).",
-      params: `Create: plan (+ target.shotId). Edit: target.directorNodeId, baseRevision and edits. ${DIRECTOR_PLAN_MODEL_GUIDELINES}`,
+      does: "Build or patch a 3D-BOX blocking and camera preview.",
+      useWhen: "3D scene blocking/cameras or patching a preview.",
+      notWhen: "Not final media (generate), prompts (update_shots), shots/cards (add_shots, add_anchors), links (arrange_canvas) or artifacts (make_artifact).",
+      params: `New: plan (+ target.shotId). Patch: target.directorNodeId, baseRevision, edits. ${DIRECTOR_PLAN_MODEL_GUIDELINES}`,
     },
     schema: directorStageShotModelSchema,
     examples: [

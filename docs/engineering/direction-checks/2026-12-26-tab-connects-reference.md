@@ -25,7 +25,7 @@
 ### 2. 为什么这一类会一直出现
 
 - 方案 B 改的是「什么时候连」，没动「怎么认」。真原因是名字对不上：卡叫「林夏 · 定妆」，字里写「林夏」，拿整个卡名去对，12 镜一处都认不出（README 用真片子数过）。按钮底下还是同一条认不出的规矩，这类卡名下数字只会是 0（按代码推断）。
-- 登记文件 `docs/engineering/concept-owners/reference.auto-mention.json` 的使用者名单里没有 `storyboardActionGuard.ts` 和 `storyboardRowActions.ts`：它们经外面包的一层 `autoReferenceFromCanvas` 来用，按函数名数数不到。分镜批量生成就这样一直不在清单上。
+- 当时的登记文件 `reference.auto-mention`（登记精简时已删）的使用者名单里没有 `storyboardActionGuard.ts` 和 `storyboardRowActions.ts`：它们经外面包的一层 `autoReferenceFromCanvas` 来用，按函数名数数不到。分镜批量生成就这样一直不在清单上。
 
 #### 三条体验铁律
 

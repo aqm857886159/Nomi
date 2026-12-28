@@ -1,4 +1,4 @@
-export { ActionCard, DesignButton, IconActionButton, WorkbenchButton, WorkbenchIconButton } from './actions'
+export { DesignButton, IconActionButton, WorkbenchButton, WorkbenchIconButton } from './actions'
 export { WORKBENCH_BUTTON_PRIMARY_CLASS } from './tokens'
 
 export { DecisionBar } from './decisionBar'

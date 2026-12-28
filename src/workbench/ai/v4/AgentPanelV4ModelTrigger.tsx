@@ -7,9 +7,9 @@
 //
 // 三条规矩，都是「看得见的就是真的」：
 //   · 档位只在模型真有档可选（supportedLevels 多于一项）、且此刻不是「关」时才出；不支持的模型不留灰钮，名字拿回那块地方。
-//   · 家族名要么写全、要么整个不写：放不下全名就留图标加型号（✦ 4 Neon、6.1 Sol），图标已经说了是哪家；档位不省略。
+//   · 家族名要么写全、要么整个不写：放不下全名就留图标加型号（✦ 4 Neon、6.1 Sol），图标已经说了是哪家；仍放不下时末尾省略，档位不省略。
 //     1440 的屏幕打开时间轴，这一栏正好最窄。从前家族名断在中间，读成「Ge… 4 Neon」，没人认得（12-27 改）。
-//   · 容器 ≤285（面板最窄 300）时去掉「·」，只留档名，把那几像素还给名字。
+//   · 容器 ≤303（工具行多了用量圈）时去掉「·」，只留档名，把那几像素还给名字；品牌标保留（去掉家族名时靠它认品牌）。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { LaneThinking } from '../../../../electron/shared/agentLane/laneContracts'
@@ -98,7 +98,7 @@ export function V4ModelTrigger({
       <span ref={nameRef} className="min-w-0 truncate" data-v4-model-name={name}>{shownName}</span>
       {levelText ? (
         <span className="ml-0.5 shrink-0 text-nomi-ink-60" data-v4-model-level={level}>
-          <span className="mr-1 [@container_(max-width:285px)]:hidden" aria-hidden="true">·</span>
+          <span className="mr-1 [@container_(max-width:303px)]:hidden" aria-hidden="true">·</span>
           {levelText}
         </span>
       ) : null}

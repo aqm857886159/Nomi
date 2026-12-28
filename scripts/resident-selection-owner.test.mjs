@@ -56,7 +56,7 @@ describe('写法：读原始选区字段必红，只拿主人的结果必绿', (
   const green = [
     // 只拿主人的结果。
     'const selection = resolveResidentSelection(residentSelectionInput(surface, sources)); const ids = selection.timelineClipIds',
-    'const references = useResidentSelectionReferences(surface, isCurrent)',
+    'const { members } = useResidentTimelineMembers(surface)',
     // 别的名字、类型声明里的字段名、对象字面量传值不算读。
     'type T = { selectedNodeIds: string[] }',
     'const x = { selectedNodeIds: ids }',

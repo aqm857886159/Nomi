@@ -9,6 +9,6 @@ import { useNodesPricePreview } from '../spend/useNodePricePreview'
 
 /** 计划内 nodeIds → 按单位分桶的合计；还没全部问回来 = null（条上先不印）。 */
 export function useBatchPlanCost(nodeIds: readonly string[]): PriceTotals | null {
-  const items = useNodesPricePreview(nodeIds)
+  const { items } = useNodesPricePreview(nodeIds)
   return React.useMemo(() => (items ? sumPricesByUnit(items) : null), [items])
 }

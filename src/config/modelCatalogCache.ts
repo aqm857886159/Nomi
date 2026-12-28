@@ -1,16 +1,17 @@
 import {
-  annotateCatalogModelContextWindows, getWorkbenchModelCatalogHealth, getWorkbenchModelCatalogSnapshot,
+  annotateCatalogModelContextWindows, getWorkbenchAgentModelSnapshot, getWorkbenchModelCatalogHealth, getWorkbenchModelCatalogSnapshot,
   listWorkbenchModelCatalogMappings, listWorkbenchModelCatalogModels, listWorkbenchModelCatalogVendors,
   type BillingModelKind, type ModelCatalogHealthDto, type ModelCatalogModelDto,
   type ModelCatalogSnapshotDto, type ModelCatalogVendorDto, type ProfileKind,
 } from '../workbench/api/modelCatalogApi'
 import type { ModelOption, NodeKind } from './models'
-import { toCatalogModelOptions } from './modelOptionMappers'
+import { toCatalogModelOptions, vendorNameMapFrom } from './modelOptionMappers'
 import {
   deriveCatalogCollectionState, isCatalogKindConfirmedEmpty, normalizeCatalogLoadError, resolveCatalogKind,
   type CollectionRemoteState, type EmptyCatalogReason, type ModelCatalogStatus,
 } from './modelCatalogStatus'
 import { rowServesMode } from '../../electron/shared/modelPublication'
+import type { AgentModelEntry } from '../../electron/shared/agentCapabilities/availableModels'
 import { toNonEmptyReadonlyArray, type NonEmptyReadonlyArray, type RemoteState } from '../../electron/shared/contracts/remoteState'
 import { getDesktopBridge } from '../desktop/bridge'
 
@@ -73,6 +74,8 @@ const store = {
   lastGoodOptionsByKey: new Map<string, NonEmptyReadonlyArray<ModelOption>>(),
   bucketErrors: new Map<BillingModelKind, Error>(),
   healthError: null as Error | null,
+  agentModels: null as { revision: number; entries: readonly AgentModelEntry[] } | null,
+  inFlightAgent: null as Promise<readonly AgentModelEntry[]> | null,
   inFlightFull: null as Promise<RendererCatalogSnapshot | null> | null,
   inFlightBuckets: new Map<BillingModelKind, Promise<readonly ModelCatalogModelDto[]>>(),
   inFlightVendors: null as Promise<readonly ModelCatalogVendorDto[]> | null,
@@ -133,16 +136,6 @@ function defaultPublishedMode(kind?: NodeKind): ProfileKind {
 function catalogOptionsKey(kind: NodeKind | undefined, requiredMode: ModelQueryMode) {
   const catalogKind = resolveCatalogKind(kind)
   return { catalogKind, cacheKey: `${catalogKind}:${requiredMode}` }
-}
-
-function vendorNameMapFrom(vendors: readonly ModelCatalogVendorDto[]): Map<string, string> {
-  const names = new Map<string, string>()
-  for (const vendor of vendors) {
-    const key = String(vendor?.key || '').trim().toLowerCase()
-    const name = String(vendor?.name || '').trim()
-    if (key && name) names.set(key, name)
-  }
-  return names
 }
 
 function optionsFromRows(
@@ -298,7 +291,26 @@ function normalizeSnapshotPayload(raw: unknown): RendererCatalogSnapshot | null 
   })
 }
 
+/** 只在助手读模型时同步主进程版本。同一轮共享请求，目录更新之前的应答不能覆盖新结果。 */
+export function preloadAgentModels(): Promise<readonly AgentModelEntry[]> {
+  if (store.inFlightAgent) return store.inFlightAgent
+  const request: Promise<readonly AgentModelEntry[]> = getWorkbenchAgentModelSnapshot(store.agentModels?.revision)
+    .then((snapshot) => {
+      if (store.inFlightAgent !== request) return store.inFlightAgent ?? store.agentModels?.entries ?? preloadAgentModels()
+      if (snapshot.entries) store.agentModels = { revision: snapshot.revision, entries: snapshot.entries }
+      if (store.agentModels?.revision !== snapshot.revision) throw new Error('Missing agent catalog snapshot')
+      return store.agentModels.entries
+    })
+    .finally(() => {
+      if (store.inFlightAgent === request) store.inFlightAgent = null
+    })
+  store.inFlightAgent = request
+  return request
+}
+
 function clearInFlightAndErrors(): void {
+  store.agentModels = null
+  store.inFlightAgent = null
   store.bucketErrors.clear()
   store.healthError = null
   store.inFlightFull = null

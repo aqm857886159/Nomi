@@ -1,6 +1,9 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useWorkbenchStore } from '../../workbenchStore'
+import { useViewportStore } from '@xyflow/react'
+import { selectFlowZoom } from '../reactFlow/canvasViewportScale'
+import { useGenerationFlowNodeManagedDrag } from '../reactFlow/generationFlowNodeContext'
+import { useNodeStageHost } from './nodeStageHostContext'
 import { GenerationWaitingSurface } from './GenerationWaitingSurface'
 import { useDeferredNodeMediaVisibility } from './deferredNodeMediaQueue'
 import { importRevealRatio, useAssetImportProgressStore } from '../store/assetImportProgressStore'
@@ -24,11 +27,23 @@ function formatImportBytes(bytes: number): string {
 export function NodeImportingOverlay({ node }: {
   node: GenerationCanvasNode
 }): JSX.Element | null {
+  const host = useNodeStageHost()
+  const managed = useGenerationFlowNodeManagedDrag()
+  if (node.meta?.uploadStatus !== 'uploading') return null
+  return host !== 'list-detail' && managed
+    ? <CanvasNodeImportingOverlay node={node} />
+    : <NodeImportingOverlayBody node={node} zoom={1} />
+}
+
+function CanvasNodeImportingOverlay({ node }: { node: GenerationCanvasNode }): JSX.Element {
+  const zoom = useViewportStore(selectFlowZoom)
+  return <NodeImportingOverlayBody node={node} zoom={zoom} />
+}
+
+function NodeImportingOverlayBody({ node, zoom }: { node: GenerationCanvasNode; zoom: number }): JSX.Element {
   const { t } = useTranslation()
   const progress = useAssetImportProgressStore((state) => state.byNode[node.id])
-  const zoom = useWorkbenchStore((state) => state.categoryViewports[state.activeCategoryId]?.zoom ?? 1)
   const viewport = useDeferredNodeMediaVisibility()
-  if (node.meta?.uploadStatus !== 'uploading') return null
   const ratio = importRevealRatio(progress)
   const size = formatImportBytes(progress?.totalBytes ?? 0)
   // 比例为 0 = 一个字节都还没搬：主进程还在读文件头 / ffprobe / 归一化。

@@ -104,6 +104,7 @@ export default function DocumentListSidebar(): JSX.Element {
   const setActiveDocumentId = useWorkbenchStore((state) => state.setActiveDocumentId)
   const setActiveStoryboardId = useWorkbenchStore((state) => state.setActiveStoryboardId)
   const setWorkspaceMode = useWorkbenchStore((state) => state.setWorkspaceMode)
+  const openStoryboardDesign = useWorkbenchStore((state) => state.openStoryboardDesign)
   const deleteWorkbenchDocument = useWorkbenchStore((state) => state.deleteWorkbenchDocument)
   const renameWorkbenchDocument = useWorkbenchStore((state) => state.renameWorkbenchDocument)
   const addStoryboardDesign = useWorkbenchStore((state) => state.addStoryboardDesign)
@@ -183,8 +184,7 @@ export default function DocumentListSidebar(): JSX.Element {
 
   // 点一份「分镜方案」= 留在创作页打开这份方案（2026-10-08 22:40Z C3：方案视图做好前先开现役的方案编辑器）。
   const selectStoryboard = (id: string, documentId: string) => {
-    setActiveStoryboardId(id, documentId)
-    setWorkspaceMode('storyboard')
+    openStoryboardDesign(id, documentId)
     setExpanded((current) => ({ ...current, [documentId]: true }))
   }
 

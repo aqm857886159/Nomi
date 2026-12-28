@@ -25,6 +25,47 @@ beforeEach(() => {
 })
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }))
 describe('project upload content identity', () => {
+  it('keeps a selected WAV within the current project and leaves the source unchanged', async () => {
+    const { importLocalFile } = await import('./localFileImport')
+    const { binding } = await captureAssetWriteContext('one')
+    const wav = fs.readFileSync(path.join(__dirname, '../providerAdapter/__fixtures__/certification-media/valid.wav'))
+    const source = path.join(root, 'take.wav')
+    fs.writeFileSync(source, wav)
+    const importTake = () => importLocalFile({
+      projectId: 'one', projectBinding: binding, kind: 'upload', fileName: 'take.wav',
+      ownerNodeId: null, sourcePath: source, contentType: 'audio/wav',
+    }, { allowSourcePath: true })
+
+    const home = path.join(root, 'one')
+    const shelf = path.join(home, 'assets', 'imported')
+    const other = path.join(root, 'two', 'unrelated')
+    fs.mkdirSync(shelf, { recursive: true })
+    fs.mkdirSync(other)
+    const location = path.join(shelf, 'sha256')
+    fs.symlinkSync(other, location, process.platform === 'win32' ? 'junction' : 'dir')
+    try {
+      const result = await importTake().then(() => 'stored', (error: Error) => error.message)
+      expect({
+        result,
+        entriesInOtherProject: fs.readdirSync(other).length,
+        originalIntact: fs.readFileSync(source).equals(wav),
+        staged: fs.readdirSync(home).some(name => name.startsWith('.nomi-upload-')),
+      }).toEqual({
+        result: 'Path must stay inside the selected workspace',
+        entriesInOtherProject: 0,
+        originalIntact: true,
+        staged: false,
+      })
+    } finally { fs.unlinkSync(location) }
+
+    const stored = await importTake() as Asset
+    expect((await importTake() as Asset).id).toBe(stored.id)
+    expect(fs.realpathSync(stored.data.absolutePath).startsWith(home + path.sep)).toBe(true)
+    expect(fs.readFileSync(stored.data.absolutePath)).toEqual(wav)
+    expect(fs.readFileSync(source)).toEqual(wav)
+    expect(fs.readdirSync(other)).toEqual([])
+  })
+
   it('does not descend into unrelated hash directories, but rechecks bytes in the matching directory', async () => {
     const first = await write()
     const reads = vi.spyOn(fs.promises, 'readdir')
@@ -68,9 +109,14 @@ describe('project upload content identity', () => {
   })
   it('converges concurrent native copies and bytes imports without losing content', async () => {
     const source = path.join(root, 'source.png'); fs.writeFileSync(source, bytes)
-    const pending = [copyAssetFile('one', source, 'native.png', 'image/png', { kind: 'upload' }, null), copyAssetFile('one', source, 'native.png', 'image/png', { kind: 'upload' }, null)]
-    const direct = await write()
-    const copies = await Promise.all(pending) as Asset[]
+    const settled = await Promise.allSettled([
+      write(),
+      copyAssetFile('one', source, 'native.png', 'image/png', { kind: 'upload' }, null),
+      copyAssetFile('one', source, 'native.png', 'image/png', { kind: 'upload' }, null),
+    ])
+    const failed = settled.find((item): item is PromiseRejectedResult => item.status === 'rejected')
+    if (failed) throw failed.reason
+    const [direct, ...copies] = settled.map(item => (item as PromiseFulfilledResult<Asset>).value)
     expect(copies.map(asset => asset.id)).toEqual([direct.id, direct.id])
     expect(fs.readFileSync(copies[0].data.absolutePath)).toEqual(bytes)
     expect(listProjectAssets({ projectId: 'one' }).items).toHaveLength(1)

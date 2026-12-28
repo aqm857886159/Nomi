@@ -22,7 +22,7 @@ import fs from 'node:fs'
 import { clickOrFail, expectAbsent, proveProbe } from './_assert.mjs'
 import { switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { CLIP_FRAMES, FPS, check, checkFilm, finish, likeness, local, outDir, passedChecks, picture, scene, until, video, webFilm } from './_webMediaScene.mjs'
+import { CLIP_FRAMES, FPS, PICTURE_AT, check, checkFilm, finish, likeness, local, outDir, passedChecks, picture, scene, until, video, webFilm } from './_webMediaScene.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, COMPOSER_STOP, INTERVENTION_CONFIRM, PREVIEW_PANEL, PROCESS, PROCESS_FAILED, TOOL_ERROR, TOOL_RECEIPT, chooseAssistantModel, hasToolResult, openProcess, recorded } from './agent-runtime-walk-support.mjs'
@@ -101,6 +101,9 @@ try {
       ['music', 'audio', '配乐', `${origin}/music.m4a`, true, PIECE * 4],
     ],
   }, async ({ web, exportFilm, films, film, taken }) => {
+    // 先用抽图的那一帧校准。若把后面的运动画面也算进来，原图和自己都对不上。
+    const reference = likeness(video, PICTURE_AT, picture, 0)
+    check(reference > 0.9, `原视频抽图那一帧和图片相同（对照 ${reference}）`, reference)
     web(200)
     await exportFilm()
     check(films().length === 1, '图片加同一条视频用三次：导出了成片', films())
@@ -163,7 +166,10 @@ try {
     await clickExport()
     await until('两条都在下', () => taken.length === 2)
     await shot('downloading')
-    await win().locator('[data-export-busy="true"]').first().click()
+    await clickOrFail(win().locator('[data-shell-topbar] [data-shell-export][data-export-busy="true"]:visible'), uiText('zh-CN', 'timelinePreview.exportBusyReason'))
+    // 两条素材都还在下载，未分配主进程作业号。打开任务面板不能顺手取消。
+    const preparing = win().locator('[data-nomi-right-panel="tasks"] [data-preview-export][data-task-id="preview-export"]')
+    await clickOrFail(preparing.locator('[data-task-action="cancel_preview_export"]'), '取消正在准备的这次导出')
     await exportEnds()
     check(films().length === 0 && jobs().length === 0, '下载中取消：没有成片，也没建任务', { films: films(), jobs: jobs() })
     check((await clips()).join() === before.join(), '下载中取消：时间轴一处没变', await clips())

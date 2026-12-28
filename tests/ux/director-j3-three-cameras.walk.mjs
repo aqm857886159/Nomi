@@ -4,12 +4,29 @@
 // 证据：机位数、录制关键帧、分组主体的特写→路径同帧三维取景与世界位姿、单步撤销、画中画 LIVE。
 // 用法：node tests/ux/director-j3-three-cameras.walk.mjs
 import { expect, expectAbsent, expectHidden, proveProbe, screenshotSettled } from './_assert.mjs'
-import { addCameraPreset, addTrack, clickOrFail, expectVisible, launchDirectorLab, placeCharacter, trackMenu } from './_directorLab.mjs'
+import { addCameraPreset, addTrack, clickOrFail, directorText, expectVisible, launchDirectorLab, openAddMenu, placeCharacter, trackMenu } from './_directorLab.mjs'
 
-const lab = await launchDirectorLab({ name: 'j3-three-cameras' })
+const lab = await launchDirectorLab({ name: 'j3-three-cameras', view: 'director' })
 const { page, check } = lab
 
 try {
+  // 无主体的两个入口各加一台，撤销一步不能改掉另一台或留出第二个创建动作。
+  const emptyStrip = page.getByTestId('director-shot-strip')
+  await expect(emptyStrip.getByRole('button')).toHaveCount(2)
+  const cameraButton = emptyStrip.getByRole('button', { name: await directorText(page, 'view.placeCamera'), exact: true })
+  await clickOrFail(cameraButton, '空场·放一个机位')
+  await lab.waitScene('s.cameras.length === 1 && s.objects.length === 0', '空场按钮只增加一台机位')
+  const original = (await lab.scene()).cameras[0]
+  await openAddMenu(lab, 'creation.camera')
+  await lab.waitScene('s.cameras.length === 2 && s.objects.length === 0', '无主体点机位直接完成，无第二次选择')
+  const created = (await lab.scene()).cameras
+  check('原机位完好，新机位有独立身份', created[0].id === original.id && created[1].id !== original.id)
+  await page.keyboard.press('ControlOrMeta+z')
+  await lab.waitScene('s.cameras.length === 1', '撤销只去掉后一台')
+  expect((await lab.scene()).cameras).toEqual([original])
+  await page.keyboard.press('ControlOrMeta+z')
+  await lab.waitScene('s.cameras.length === 0', '撤销空场机位后回到最初状态')
+
   await placeCharacter(lab, 'male', 0, 0)
   await lab.waitScene("s.objects.filter(o => o.type === 'character').length === 1", '主角落地')
   const hero = (await lab.scene()).objects[0]

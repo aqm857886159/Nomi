@@ -6,7 +6,7 @@ import type { ProjectBinding } from '../projectBinding'
 import type { ProjectAgentApprovalPolicy } from '../agentCapabilities/capabilityApprovalPolicy';
 import { MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES, type AgentContextSnapshot } from '../agentContextSnapshot'
 import type { PreconditionSet, TargetRef } from '../capabilityTargeting'
-import type { LaneCommand, LaneCommandOutcome, LaneConversationRef, LaneProjection, LaneThinkingLevel } from './laneContracts'
+import type { LaneCommand, LaneCommandOutcome, LaneConversationRef, LaneProjection, LaneThinkingLevel, LaneTidyAt } from './laneContracts'
 import type { LaneErrorCode } from '../observability/errorTaxonomy'
 import type { ProjectAgentProposalReceiptWrite, ProjectAgentProposalReceiptTransition, ProjectAgentProposalReceiptClear, ProjectAgentProposalReceiptView } from '../projectAgentProposalReceipt'
 
@@ -93,6 +93,7 @@ export type LaneDesktopCommand = (LaneCommand | LaneReceiptCommand
   | { kind: 'workspace-open'; binding: ProjectBinding; model?: LaneComposerContext['model'] }
   | { kind: 'workspace-close' }
   | { kind: 'workspace-policy'; policy: ProjectAgentApprovalPolicy }
+  | { kind: 'workspace-tidy-at'; at: LaneTidyAt }
   | { kind: 'workspace-model'; model?: LaneComposerContext['model'] }
 ) & { workspaceId?: string; expectedLane?: string; expectedSessionId?: string; context?: LaneComposerContext }
 

@@ -189,13 +189,6 @@ function kindForContentType(contentType: string): CertificationMediaKind | null 
   return null;
 }
 
-function detectContentType(bytes: Uint8Array): string | null {
-  if (bytes.byteLength >= 12 && Buffer.from(bytes.subarray(0, 4)).toString("ascii") === "glTF") {
-    return "model/gltf-binary";
-  }
-  return contentTypeFromMagicBytes(bytes);
-}
-
 function isAmbiguousContainerMatch(declaredType: string, detectedType: string, expectedKind: CertificationMediaKind): boolean {
   return (expectedKind === "audio" && declaredType === "audio/mp4" && detectedType === "video/mp4")
     || (expectedKind === "audio" && declaredType === "audio/webm" && detectedType === "video/webm")
@@ -216,7 +209,7 @@ function assertDeclaredAndDetectedTypes(
       expectedKind,
     });
   }
-  const detectedType = detectContentType(bytes);
+  const detectedType = contentTypeFromMagicBytes(bytes);
   if (!detectedType) throw new CertificationMediaError("media_corrupt", { expectedKind });
   if (!isCertifiableMediaContentType(detectedType)) {
     throw new CertificationMediaError("media_unsupported_format", { detectedType });

@@ -15,12 +15,12 @@ const FIELDS = '/^(?:selectedNodeIds|selectedTimelineClipIds|selectedTextClipId)
 
 export const RESIDENT_SELECTION_OWNER_FILES = Object.freeze([
   'src/workbench/ai/resident/residentContextSnapshot.ts',
-  'src/workbench/ai/resident/residentSelectionReferences.ts',
+  'src/workbench/ai/resident/timelineAgentSurface.tsx',
 ])
 
 const MESSAGE = '助手面板里不要直接读原始选区字段（selectedNodeIds / selectedTimelineClipIds / selectedTextClipId）：'
   + '发送目标、冻结快照、聊天框芯片三处各算一遍就会对不上（预览里只选文字时芯片亮着、助手却收不到）。'
-  + '选了什么只经 src/workbench/ai/resident/residentContextSnapshot.ts 的 resolveResidentSelection；芯片用 useResidentSelectionReferences。见 scripts/resident-selection-owner.mjs。'
+  + '选了什么只经 src/workbench/ai/resident/residentContextSnapshot.ts 的 resolveResidentSelection；芯片用 useResidentTimelineMembers。见 scripts/resident-selection-owner.mjs。'
 
 export const RESIDENT_SELECTION_SELECTORS = Object.freeze([
   // x.selectedNodeIds / x?.selectedNodeIds / s => s.selectedTextClipId

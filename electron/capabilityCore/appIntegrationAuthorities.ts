@@ -2,6 +2,7 @@ import type { RpcServerOptions } from './rpcServer'
 import { createGenerationGateAnswers, type ClientGateAnswer } from './runOwnedGenerationGateAuthority'
 import { currentProjectRevision, getApprovalReceiptAuthority } from './approvalReceiptRuntime'
 import type { DispatchContext } from './dispatcher'
+import type { TrialNarrowTarget } from './generationOperationTypes'
 import { requestRendererDecision, rendererTargetIdentity } from './rendererBridge'
 import { createProductionProjectSessionRuntime } from './projectSessionRuntime'
 import { canvasReadSurfaceRuntime } from './canvasReadSurfaceRuntime'
@@ -15,9 +16,9 @@ import { logError } from '../logging/logger'
 export function createDefaultAuthorities(hooks: {
   /**
    * P4 S4 试拍首镜: called when a multi-shot confirmation card resolves
-   * trialFirst. Narrows the plan to shot 1 and re-seals it durably.
+   * trialFirst. Return the first quoted video shot to draft for a new quote.
    */
-  onTrialFirst?: (input: { projectId: string; operationId: string }) => void | Promise<void>
+  onTrialFirst?: (input: TrialNarrowTarget) => void | Promise<void>
 } = {}): Pick<
   DispatchContext,
   'approvalReceiptAuthority' | 'projectRevisionResolver' | 'confirmGenerationInNomi'

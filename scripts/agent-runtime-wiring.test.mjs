@@ -78,6 +78,9 @@ describe('private pi build and test wiring', () => {
     // 只钉一块的话，新岛地哪天漏进 CJS 工程也是静默的——而那正是这条断言存在的意义。
     expect(program.getSourceFiles().filter((file) =>
       /(?:harness\/runtime\/pi|agentLane)\/.*\.[mc]ts$/.test(file.fileName))).toEqual([])
+    // 只给测试用的文件不进产物；产品代码哪天引用了它，也会从这里冒出来。
+    expect(program.getSourceFiles().map((file) => file.fileName).filter((file) =>
+      /\/electron\/(?:.*\/)?(?:(?:testSupport|parity|tests)\/|[^/]*(?:TestUtils|TestHelpers|TestSupport|\.testFixtures|\.testkit)\.ts$)/.test(file))).toEqual([])
     const host = read('electron/agentLane/laneDesktopRuntime.ts')
     expect(host).toContain('laneNativeLoader.cjs')
     expect(host).not.toMatch(/harness\/runtime\/pi\/.*\.(?:m|c)?js/)

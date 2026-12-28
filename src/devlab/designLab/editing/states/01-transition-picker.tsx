@@ -29,7 +29,7 @@ function PickerCell({ type }: { type: TimelineTransitionType }): JSX.Element {
       height={STAGE.height}
       anchorLabel="接缝 · 镜 1 → 镜 2"
       render={(anchorRef) => (
-        <TimelineTransitionPicker feedback={feedback} fps={timeline.fps} anchorRef={anchorRef} onClose={NOOP} />
+        <TimelineTransitionPicker feedback={feedback} empty={false} fps={timeline.fps} anchorRef={anchorRef} onClose={NOOP} />
       )}
     />
   )
