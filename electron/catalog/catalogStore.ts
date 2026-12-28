@@ -630,38 +630,26 @@ export function importModelCatalogPackage(payload: unknown, options?: { conflict
         + `多半是更新版本的 Nomi 导出的——请先升级 Nomi 再导入。你现在的配置一个字都没动。`,
     ]);
   }
-  // 信封先过公开契约（docs/engineering/formats/desktop-local-v1.schema.json 就是它导出来的）。
-  // 骨架不对 = 整包不写、原因照实说，而不是一路 as 下去在某条 upsert 里抛一句看不懂的话。
-  // 条目内部仍交给既有 apply*Upsert 归一（新旧两种 mapping 形状都收），这里不改写任何一格。
-  const envelope = packages.catalogPackageImportSchema.safeParse(payload);
-  if (!envelope.success) {
-    return packages.emptyImportResult(
-      envelope.error.issues.slice(0, 8).map((issue) => `${issue.path.join(".") || "package"}: ${issue.message}`),
-    );
-  }
-  const raw = envelope.data;
+  const bundles = packages.parseCatalogPackageVendors(payload);
+  if (!Array.isArray(bundles)) return bundles;
   // **合并，不是覆盖**（09-21 拍板）：本机已经有同一条时默认保留本机那份，并把冲突列给用户看。
   const keepExisting = (options?.conflictPolicy ?? "keep") === "keep";
   let state: PersistedCatalogState;
-  let vendors = 0;
-  let models = 0;
-  let mappings = 0;
-  const kept = { vendors: 0, models: 0, mappings: 0 };
-  const conflicts: packages.CatalogImportConflict[] = [];
+  const result = packages.emptyImportResult([]);
   try {
     state = readPersistedCatalog();
-    for (const bundle of raw.vendors || []) {
+    for (const bundle of bundles) {
       const incomingKey = sanitizeName(bundle.vendor.key, "").toLowerCase().replace(/\s+/g, "-");
       const existingVendor = state.vendors.find((candidate) => candidate.key === incomingKey);
       let vendorKey = incomingKey;
       if (existingVendor && keepExisting) {
-        conflicts.push({ kind: "vendor", vendorKey: existingVendor.key });
-        kept.vendors += 1;
+        result.conflicts.push({ kind: "vendor", vendorKey: existingVendor.key });
+        result.kept.vendors += 1;
       } else {
         const vendor = applyVendorUpsert(state, bundle.vendor);
         vendorKey = vendor.key;
-        if (existingVendor) conflicts.push({ kind: "vendor", vendorKey });
-        vendors += 1;
+        if (existingVendor) result.conflicts.push({ kind: "vendor", vendorKey });
+        result.imported.vendors += 1;
       }
       const apiKey = bundle.apiKey;
       // 凭据只在本机还没有一份时写入：导入绝不覆盖用户已经存好的 key（那是最难重建、也最不该被
@@ -675,22 +663,22 @@ export function importModelCatalogPackage(payload: unknown, options?: { conflict
         const modelKey = String(row.modelKey || "");
         const owner = String(row.vendorKey || vendorKey);
         if (keepExisting && state.models.some((item) => item.vendorKey === owner && item.modelKey === modelKey)) {
-          conflicts.push({ kind: "model", vendorKey: owner, modelKey });
-          kept.models += 1;
+          result.conflicts.push({ kind: "model", vendorKey: owner, modelKey });
+          result.kept.models += 1;
           continue;
         }
         applyModelUpsert(state, { ...row, vendorKey: owner });
-        models += 1;
+        result.imported.models += 1;
       }
       for (const row of bundle.mappings || []) {
         const mappingId = String(row.id || "");
         if (keepExisting && mappingId && state.mappings.some((item) => item.id === mappingId)) {
-          conflicts.push({ kind: "mapping", vendorKey: String(row.vendorKey || vendorKey), mappingId });
-          kept.mappings += 1;
+          result.conflicts.push({ kind: "mapping", vendorKey: String(row.vendorKey || vendorKey), mappingId });
+          result.kept.mappings += 1;
           continue;
         }
         applyMappingUpsert(state, { ...row, vendorKey: row.vendorKey || vendorKey });
-        mappings += 1;
+        result.imported.mappings += 1;
       }
     }
   } catch (error) {
@@ -700,7 +688,7 @@ export function importModelCatalogPackage(payload: unknown, options?: { conflict
   // 全部成功 → 一次性提交，走的就是手动保存那一扇写入门（commitCatalogChange），所以：读不出来拒绝写、
   // 盘上版本更新拒绝写、写前把上一版轮转成 model-catalog.bak.json —— 导入前的留底不需要另写一份。
   commitCatalogChange(state);
-  return { imported: { vendors, models, mappings }, kept, conflicts, errors: [] };
+  return result;
 }
 
 export type CatalogMutation = {
