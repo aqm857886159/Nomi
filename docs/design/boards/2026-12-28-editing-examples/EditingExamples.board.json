@@ -1,0 +1,254 @@
+{
+  "$comment": "剪辑页第一次（图 30 + 空项目三张示例卡）。点击只做可一步撤销的本地编辑，不发生成请求、不花钱。",
+  "board": "EditingExamples",
+  "approvedOn": "2026-12-28",
+  "stage": "built",
+  "manifestOnly": true,
+  "brand": {
+    "shows": "none",
+    "why": "剪辑空态与待排轨道只展示片子与剪辑功能样卡，折纸小人唯一留在右侧助手。"
+  },
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-27",
+    "approver": "用户",
+    "quote": "照推荐走（上传放最右）",
+    "canvas": "有已出片镜头时半透明排在时间轴并给最右「按顺序排上」；空项目用三张剪辑示例卡加最右导入。",
+    "source": "nomi-collab#485"
+  },
+  "designIntent": "第一次进剪辑页：画布已有出片镜头时直接半透明排在时间轴上、大画面看首镜，点最右「按顺序排上」即成片；空项目时展示三张只讲剪辑功能的示例卡，最右提供导入视频或音乐，有了自己的东西整块立即让开。",
+  "priorArt": "designs/library/2026-12-27-home-and-guides@5e4e74f0558e317ec111fd3506a8ab2be9aecd4a",
+  "boundarySheet": [
+    {
+      "where": "窄窗与助手并存",
+      "max": "700 像素宽且助手展开，剪辑主区宽度不足 480 像素",
+      "source": "src/workbench/common/StarterCards.tsx",
+      "layout": "三张示例卡切换为三行，缩略图在左、标题在右，底部「插入样片」收起、最右「导入视频或音乐」保留。",
+      "board": "EditingExamples",
+      "element": "cut"
+    },
+    {
+      "where": "待排镜头数量多",
+      "max": "40 个已出片镜头等待排上时间轴",
+      "source": "src/workbench/timeline/TimelineEmpty.tsx",
+      "layout": "半透明胶片条按当前可见轨道宽度截齐不撑出横向溢出，底部左句与最右「按顺序排上」固定留在可见区。",
+      "board": "EditingExamples",
+      "element": "arrange"
+    }
+  ],
+  "components": [
+    "src/workbench/preview/EditingExamples.tsx",
+    "src/workbench/timeline/TimelineEmpty.tsx",
+    "src/workbench/preview/PlayheadNotice.tsx",
+    "src/workbench/common/StarterCards.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "剪辑页 · 空白项目主画面区",
+      "files": [
+        "src/workbench/preview/PreviewWorkspace.tsx"
+      ],
+      "board": "EditingExamples",
+      "element": "cut"
+    },
+    {
+      "place": "剪辑页 · 时间轴空轨（有待排镜头时出图 30 半透明排布）",
+      "files": [
+        "src/workbench/timeline/TimelinePanel.tsx"
+      ],
+      "board": "EditingExamples",
+      "element": "arrange"
+    },
+    {
+      "place": "剪辑页 · 大预览区空态去重与黑场空隙提醒",
+      "files": [
+        "src/workbench/preview/TimelinePreview.tsx"
+      ],
+      "board": "EditingExamples",
+      "element": "arrange"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/workbench/creation/WritingExamples.tsx",
+      "reason": "文稿空页共用 StarterCards，另有 WritingExamples 设计板。"
+    },
+    {
+      "file": "src/workbench/timeline/TimelineMiniPreview.tsx",
+      "reason": "生成页画面小窗复用 PlayheadNotice 播报镜头缺图与黑场空隙，不展示空页引导。"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "EE-1",
+      "function": "按顺序排上已有镜头",
+      "before": "虚线框内居中「按顺序排好 N 个镜头」",
+      "after": "arrange",
+      "placement": "direct",
+      "ifRemoved": "有已出片镜头时看不出它们排进时间轴的样子"
+    },
+    {
+      "censusId": "EE-2",
+      "function": "接起来、剪短与加转场",
+      "before": "空时间轴只写「还没有生成好的镜头 · 去画布」",
+      "after": "cut",
+      "placement": "direct",
+      "ifRemoved": "空项目进剪辑页不知道能拼接剪短与叠化"
+    },
+    {
+      "censusId": "EE-3",
+      "function": "加字幕并统一换样式",
+      "before": "空页无展示",
+      "after": "captions",
+      "placement": "direct",
+      "ifRemoved": "不知道剪辑页可直接加字幕并一键统一样式"
+    },
+    {
+      "censusId": "EE-4",
+      "function": "横版竖版多画幅并存",
+      "before": "空页无展示",
+      "after": "aspects",
+      "placement": "direct",
+      "ifRemoved": "不知道同条片子可以加多种画幅各自调黑边"
+    },
+    {
+      "censusId": "EE-5",
+      "function": "插入样片试剪",
+      "before": "无试剪入口",
+      "after": "sample",
+      "placement": "direct",
+      "ifRemoved": "没有自己素材时无法当场试用时间轴"
+    },
+    {
+      "censusId": "EE-6",
+      "function": "导入本地视频、图片或音乐",
+      "before": "时间轴一行灰字提示拖入",
+      "after": "import",
+      "placement": "direct",
+      "ifRemoved": "找不到按钮把本机视频或音乐直接导入时间轴"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "「上传」「新建」和向前主动作放最右；剪辑页画面空态和左栏空态不重复教人去画布，只留时间轴一处。",
+      "source": "nomi-collab#485",
+      "stillValid": "「按顺序排上」与「导入视频或音乐」均置最右；PlayheadNotice 空态与 PreviewSourcePanel 左栏空态说明同提交删除，仅保留黑场空隙提醒。"
+    },
+    {
+      "what": "空剪辑页示例卡不把本地素材塞进生成画布，且点选样片可一步撤销。",
+      "source": "docs/design/boards/2026-12-27-editing-layout/EditingDesk.board.json",
+      "stillValid": "导入只写项目素材库并接进时间轴；样片经 commitTimelineEdit 单步提交，⌘Z 一次回到空白。"
+    }
+  ],
+  "elements": [
+    {
+      "id": "arrange",
+      "region": "时间轴空轨 · 有已出片镜头",
+      "label": "半透明胶片条按标尺排开，左下「也可以把自己的视频、音乐拖进来」，右下主钮「按顺序排上」",
+      "change": "changed",
+      "states": [
+        "empty",
+        "narrow",
+        "max-count",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/timeline/TimelineEmpty.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "有已出片镜头时展示半透明胶片预览且不溢出轨道框，点「按顺序排上」按镜号排入时间轴，撤销即回来。"
+      ]
+    },
+    {
+      "id": "cut",
+      "region": "空剪辑页 · 左卡",
+      "label": "接起来，剪短加转场",
+      "change": "added",
+      "states": [
+        "empty",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/preview/EditingExamples.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "点击后放上 3 段样片与叠化转场并打开属性面板，⌘Z 一步回到空白。"
+      ]
+    },
+    {
+      "id": "captions",
+      "region": "空剪辑页 · 中卡",
+      "label": "加上字幕，整片换样子",
+      "change": "added",
+      "states": [
+        "empty",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/preview/EditingExamples.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "点击后放上样片与 2 条字幕并打开字幕样式面板，⌘Z 一步回到空白。"
+      ]
+    },
+    {
+      "id": "aspects",
+      "region": "空剪辑页 · 右卡",
+      "label": "横版竖版一起交",
+      "change": "added",
+      "states": [
+        "empty",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/preview/EditingExamples.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "点击后放上样片并同时开启 9:16 与 16:9 双画幅，⌘Z 一步回到空白。"
+      ]
+    },
+    {
+      "id": "sample",
+      "region": "空剪辑页 · 底部次钮",
+      "label": "插入样片",
+      "change": "added",
+      "states": [
+        "empty",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/preview/EditingExamples.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "放入三段样片并清空选区，窄于 480 像素时收起。"
+      ]
+    },
+    {
+      "id": "import",
+      "region": "空剪辑页 · 底部最右主钮",
+      "label": "导入视频或音乐",
+      "change": "added",
+      "states": [
+        "empty",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/preview/EditingExamples.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "位于底部最右；选入视频、图片或音频仅落项目素材库并接进时间轴，不向画布塞卡。"
+      ]
+    }
+  ]
+}
