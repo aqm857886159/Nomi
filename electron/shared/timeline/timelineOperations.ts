@@ -228,13 +228,42 @@ export const TIMELINE_OPERATIONS = {
   },
 } as const satisfies Record<string, OperationRow>;
 
+const audioSourceId = canonicalIdSchema.describe("Audio node, version or asset id");
+const audioRefusals = { source_not_audio: "use the sourceId of an audio file" } as const;
+
+const INTERNAL_AUDIO_OPERATIONS = {
+  "place-voiceovers": {
+    tools: ["add_voiceovers"],
+    forms: [form("place-voiceovers", {
+      items: z.array(z.object({
+        sourceId: audioSourceId,
+        startFrame,
+      }).strict()).min(1).max(PLACE_MOST).describe("Voiceovers"),
+    })],
+    refusals: audioRefusals,
+  },
+  "replace-clip-audio": {
+    tools: ["replace_clip_audio"],
+    forms: [form("replace-clip-audio", {
+      clipId: targetClip,
+      sourceId: audioSourceId,
+    })],
+    refusals: {
+      ...audioRefusals,
+      replace_needs_video: "use the clipId of a video",
+    },
+  },
+} as const satisfies Record<string, OperationRow>;
+
 type Rows = typeof TIMELINE_OPERATIONS;
+export const IN_APP_TIMELINE_OPERATIONS = { ...TIMELINE_OPERATIONS, ...INTERNAL_AUDIO_OPERATIONS } as const;
+type RefusalRows = typeof IN_APP_TIMELINE_OPERATIONS;
 type Together<T> = (T extends unknown ? (each: T) => void : never) extends (all: infer A) => void ? A : never;
 /** 同一个码写在两行里，下一步也得一样，否则编译不过。 */
-type Refusals = typeof COMMON_REFUSALS & Together<Rows[keyof Rows]["refusals"]>;
+type Refusals = typeof COMMON_REFUSALS & Together<RefusalRows[keyof RefusalRows]["refusals"]>;
 export type RefusalCode = keyof Refusals;
 export type RefusalFacts<C extends RefusalCode> = Refusals[C] extends (...facts: infer F) => string ? F : [];
-const NEXT_STEPS: Record<string, NextStep> = Object.assign({}, COMMON_REFUSALS, ...Object.values(TIMELINE_OPERATIONS).map(({ refusals }) => refusals));
+const NEXT_STEPS: Record<string, NextStep> = Object.assign({}, COMMON_REFUSALS, ...Object.values(IN_APP_TIMELINE_OPERATIONS).map(({ refusals }) => refusals));
 export const TIMELINE_REFUSAL_CODES: readonly string[] = Object.keys(NEXT_STEPS);
 /** 拒绝的整句：事实，加上表里那句下一步。 */
 export const refusalText = <C extends RefusalCode>(code: C, fact: string, ...facts: RefusalFacts<C>): string => {
@@ -270,3 +299,10 @@ for (const [name, required] of requiredByKind) {
 const kindNames = (kinds: ReadonlyMap<string, readonly string[]>) => [...kinds].map(([kind, actions]) => [kind, actions.join("/")].filter(Boolean).join(" ")).join(", ");
 export const timelineOperationRequirements = `Needs: ${[...kindsByRequired].map(([required, kinds]) => `${kindNames(kinds)}: ${required}`).join("; ")}`;
 export type ModelTimelineOperation = z.infer<ModelOperationSchema>;
+
+export const inAppTimelineOperationSchema = z.union([
+  timelineOperationSchema,
+  INTERNAL_AUDIO_OPERATIONS["place-voiceovers"].forms[0],
+  INTERNAL_AUDIO_OPERATIONS["replace-clip-audio"].forms[0],
+]);
+export type InAppTimelineOperation = z.infer<typeof inAppTimelineOperationSchema>;

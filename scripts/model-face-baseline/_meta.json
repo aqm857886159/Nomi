@@ -29,6 +29,8 @@
     "set_transitions",
     "add_texts",
     "update_texts",
+    "add_voiceovers",
+    "replace_clip_audio",
     "undo",
     "delete_from_canvas",
     "export_video",

@@ -3,7 +3,9 @@
 import { z } from "zod";
 import type { VerbDescription } from "../agentCapabilities/verbDeclaration";
 import type { VerbFieldProvenance } from "../agentCapabilities/verbs/verbFieldProvenance";
-import { atLeastOne, exactlyOneLanding, layer, PLACE_MOST, shapeOf, TIMELINE_OPERATIONS as TABLE } from "./timelineOperations";
+import { atLeastOne, exactlyOneLanding, IN_APP_TIMELINE_OPERATIONS, layer, PLACE_MOST, shapeOf } from "./timelineOperations";
+
+const TABLE = IN_APP_TIMELINE_OPERATIONS;
 
 type Rows = typeof TABLE;
 export type TimelineToolName = Rows[keyof Rows]["tools"][number];
@@ -29,6 +31,7 @@ const list = <I extends z.ZodTypeAny>(item: I, most: number) => z.array(item).mi
 const says = <Z extends z.ZodTypeAny>(field: Z, text: string): Z =>
   (field instanceof z.ZodOptional ? field.unwrap().describe(text).optional() : field.describe(text)) as Z;
 const fromCanvas = ["model-authored", "from-read:look_at_canvas.id"] as const;
+const fromAudio = [...fromCanvas, "from-read:look_at_media.assetId"] as const;
 const fromTimeline = ["model-authored", "from-read:read_timeline.pictures"] as const;
 
 const { startFrame, beforeClipId, items } = shapeOf(TABLE.place.forms[0]);
@@ -137,6 +140,20 @@ export const TIMELINE_TOOLS = {
     schema: object({ items: list(object({ clipId, ...text, ...look }).refine(...atLeastOne({ ...text, ...look })), 128) }),
     source: { items: fromTimeline },
     toOperations: ({ items }, step) => items.map((item, index) => step({ kind: "text", action: "edit", ...placed(item) }, `items[${index}]`)),
+  }),
+  add_voiceovers: tool("add_voiceovers", {
+    describe: { does: "Place full voiceovers at exact timeline frames. Overlaps use separate sound rows." },
+    schema: TABLE["place-voiceovers"].forms[0].omit({ kind: true }),
+    source: { items: fromAudio },
+    toOperations: ({ items }, step) => [
+      step({ kind: "place-voiceovers", items }, "", ...items.map((_, index) => `items[${index}]`)),
+    ],
+  }),
+  replace_clip_audio: tool("replace_clip_audio", {
+    describe: { does: "Mute a video and add separate audio from frame zero, trimmed to fit. Short sources fail." },
+    schema: TABLE["replace-clip-audio"].forms[0].omit({ kind: true }),
+    source: { clipId: fromTimeline, sourceId: fromAudio },
+    toOperations: (args, step) => [step({ kind: "replace-clip-audio", ...args }, "")],
   }),
 } satisfies { [T in TimelineToolName]: { name: T } };
 

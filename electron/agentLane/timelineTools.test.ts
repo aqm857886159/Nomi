@@ -10,12 +10,12 @@ import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
 import { openLane } from './laneHost.mjs'
 import { toPublishedJsonSchema } from '../shared/agentCapabilities/modelVisibleJsonSchema'
-import { timelineEditPlanModelSchema } from '../shared/agentCapabilities/timelineRead'
+import { timelineEditPlanModelSchema, timelineEditPlanSchema } from '../shared/agentCapabilities/timelineRead'
 import { TIMELINE_RECEIPT_LIMIT } from '../shared/agentCapabilities/timelineWrite'
 import { TIMELINE_TOOLS, type TimelineToolName } from '../shared/timeline/timelineTools'
 import { clips, openTimelineLane, seedTimeline, shot, texts, timeline } from '../../tests/setup/timelineLane'
 
-const LENGTHS: Record<string, number> = { a: 15, b: 5, c: 15, d: 15, e: 15, f: 15, short: 3, s: 12 }
+const LENGTHS: Record<string, number> = { a: 15, b: 5, c: 15, d: 15, e: 15, f: 15, short: 3, exact: 4, s: 12 }
 const secondsOf = (url: string) => LENGTHS[/\/([a-z]+)\.\w+$/.exec(url)?.[1] ?? ''] ?? null
 vi.mock('../../src/media/videoDurationProbe', () => ({
   readVideoMetadata: async (url: string) => { const durationSeconds = secondsOf(url); return durationSeconds ? { durationSeconds, aspectRatio: 16 / 9 } : null },
@@ -510,4 +510,166 @@ it('I135-range · 新增回执只证明写过的轴，不能代替看全布局',
   expect(timeline().textClips.at(-1)?.id).toBe(clipId)
   await edit('remove_clips', { clipIds: [clipId] }, lane)
   expect(timeline().textClips.some(item => item.id === clipId)).toBe(false)
+})
+
+describe('add_voiceovers 与 replace_clip_audio（#475 旁白与换音）', () => {
+  it('两段重叠旁白叠在现有背景音乐上：精确落帧并分配到独立声音行，复用空闲次声音行', async () => {
+    useGenerationCanvasStore.setState({
+      nodes: [shot('a'), shot('b'), shot('c'), shot('d'), shot('short', 'audio'), shot('s', 'audio')],
+    })
+    const bgmId = (await edit('add_clips', { clips: [{ sourceId: 'node-s', sourceEndFrame: 300, startFrame: 0 }] })).changed[0].clipId
+    const receipt = await edit('add_voiceovers', {
+      items: [
+        { sourceId: 'node-short', startFrame: 30 },
+        { sourceId: 'node-short', startFrame: 60 },
+      ],
+    })
+    expect(receipt.changed).toHaveLength(2)
+    const audioTracks = timeline().tracks.filter((track) => track.type === 'audio')
+    expect(audioTracks).toHaveLength(3)
+    expect(audioTracks[0].clips.map((c) => `${c.id} ${c.startFrame}-${c.endFrame}`)).toEqual([`${bgmId} 0-300`])
+    expect(audioTracks[1].clips.map((c) => `${c.startFrame}-${c.endFrame}`)).toEqual(['30-120'])
+    expect(audioTracks[2].clips.map((c) => `${c.startFrame}-${c.endFrame}`)).toEqual(['60-150'])
+    // 第 2 条声音行在 180-270 空闲：下一段旁白复用它，不开第 4 行
+    await edit('add_voiceovers', { items: [{ sourceId: 'node-short', startFrame: 180 }] })
+    const afterReuse = timeline().tracks.filter((track) => track.type === 'audio')
+    expect(afterReuse).toHaveLength(3)
+    expect(afterReuse[1].clips.map((c) => `${c.startFrame}-${c.endFrame}`)).toEqual(['30-120', '180-270'])
+  })
+
+  it('replace_clip_audio 替换叠层视频声音：静音原视频、画面不动、新声音精确对齐并从 0 帧截齐', async () => {
+    await edit('move_clips', { moves: [{ clipId: 'clip-b', startFrame: 60, layer: 1 }] })
+    const beforeVideo = item('clip-b')!
+    expect(beforeVideo.startFrame).toBe(60)
+    expect(beforeVideo.endFrame).toBe(180)
+    const receipt = await edit('replace_clip_audio', { clipId: 'clip-b', sourceId: 'node-s' })
+    const afterVideo = item('clip-b')!
+    expect(afterVideo).toMatchObject({
+      startFrame: beforeVideo.startFrame,
+      endFrame: beforeVideo.endFrame,
+      sourceNodeId: beforeVideo.sourceNodeId,
+      audio: { muted: true },
+    })
+    const addedAudio = timeline().tracks.filter((t) => t.type === 'audio').flatMap((t) => t.clips)
+    expect(addedAudio).toHaveLength(1)
+    expect(addedAudio[0]).toMatchObject({
+      sourceNodeId: 'node-s',
+      startFrame: 60,
+      endFrame: 180,
+      offsetStartFrame: 0,
+      offsetEndFrame: 240,
+    })
+    expect(receipt).toMatchObject({ appliedOperationCount: 1 })
+  })
+
+  it('等长音频（120 === 120）可一次替换成功', async () => {
+    useGenerationCanvasStore.setState({
+      nodes: [shot('a'), shot('b'), shot('c'), shot('d'), shot('exact', 'audio'), shot('s', 'audio')],
+    })
+    await edit('replace_clip_audio', { clipId: 'clip-b', sourceId: 'node-exact' })
+    const addedAudio = timeline().tracks.filter((t) => t.type === 'audio').flatMap((t) => t.clips)
+    expect(addedAudio).toHaveLength(1)
+    expect(addedAudio[0]).toMatchObject({ sourceNodeId: 'node-exact', startFrame: 240, endFrame: 360, offsetStartFrame: 0, offsetEndFrame: 0 })
+  })
+
+  it('异常路径整批不落盘：声音太短、非音频来源、非视频目标、第二条旁白出错均精确归因', async () => {
+    useGenerationCanvasStore.setState({
+      nodes: [shot('a'), shot('b'), shot('c'), shot('d'), shot('short', 'audio'), shot('s', 'audio'), shot('pic', 'image')],
+    })
+    const soundId = await narration(0)
+    const tooShort = await refusal('replace_clip_audio', { clipId: 'clip-b', sourceId: 'node-short' })
+    expect(tooShort).toContain('30 short')
+    expect(tooShort).not.toMatch(/^items\[/)
+    expect(item('clip-b')?.audio?.muted).not.toBe(true)
+    expect(await refusal('add_voiceovers', { items: [{ sourceId: 'node-pic', startFrame: 0 }] }))
+      .toMatch(/^items\[0\]: node-pic is image, not audio/)
+    const nonAudio = await refusal('replace_clip_audio', { clipId: 'clip-b', sourceId: 'node-d' })
+    expect(nonAudio).toMatch(/^node-d is video, not audio/)
+    const nonVideo = await refusal('replace_clip_audio', { clipId: soundId, sourceId: 'node-s' })
+    expect(nonVideo).toMatch(new RegExp(`^${soundId} is audio`))
+    expect(await refusal('add_voiceovers', { items: [{ sourceId: 'node-s', startFrame: 120 }, { sourceId: 'node-d', startFrame: 180 }] }))
+      .toMatch(/^items\[1\]: node-d is video, not audio/)
+  })
+
+  it('同一计划里先移动/裁剪视频再 replace_clip_audio，按更新后的范围对齐且回放报 appliedOperationCount', async () => {
+    const revision = timelineRevision(timeline())
+    const request = {
+      projectId: 'project-a',
+      receiptProposalId: 'receipt-475',
+      approvalId: 'approval-475',
+      actionHash: 'b'.repeat(64),
+      signal: new AbortController().signal,
+      assertCurrent: () => undefined,
+      input: {
+        operation: 'apply_edit_plan',
+        planId: 'plan-475',
+        summary: 'Move, trim then replace audio',
+        baseRevision: revision,
+        operations: [
+          { kind: 'move', clipId: 'clip-b', startFrame: 60, layer: 1 },
+          { kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -30 },
+          { kind: 'replace-clip-audio', clipId: 'clip-b', sourceId: 'node-s' },
+        ],
+      },
+      target: { kind: 'timeline', clipIds: [] },
+      preconditions: { timeline: { revision } },
+    } as unknown as TimelineWriteTargetExecution
+    const first = await executeTimelineWriteTarget(request)
+    expect(first).toMatchObject({ applied: true, appliedOperationCount: 3 })
+    expect(item('clip-b')).toMatchObject({ startFrame: 60, endFrame: 150, audio: { muted: true } })
+    const addedAudio = timeline().tracks.filter((t) => t.type === 'audio').flatMap((t) => t.clips)
+    expect(addedAudio).toHaveLength(1)
+    expect(addedAudio[0]).toMatchObject({ startFrame: 60, endFrame: 150 })
+    const afterRevision = timelineRevision(timeline())
+    const replay = await executeTimelineWriteTarget(request)
+    expect(replay).toMatchObject({ applied: false, replayed: true, appliedOperationCount: 3 })
+    expect(timelineRevision(timeline())).toBe(afterRevision)
+    expect(timeline().tracks.filter((t) => t.type === 'audio').flatMap((t) => t.clips)).toHaveLength(1)
+  })
+
+  it('混有前序非法切分、换音与后续缺失来源时，不吞掉前序内核错误且保留原条目归因', async () => {
+    const revision = timelineRevision(timeline())
+    const result = await executeTimelineWriteTarget({
+      projectId: 'project-a',
+      receiptProposalId: 'receipt-475-mixed',
+      approvalId: 'approval-475-mixed',
+      actionHash: 'c'.repeat(64),
+      signal: new AbortController().signal,
+      assertCurrent: () => undefined,
+      input: {
+        operation: 'apply_edit_plan',
+        planId: 'plan-475-mixed',
+        summary: 'Invalid split + replace + missing voiceover',
+        baseRevision: revision,
+        operations: [
+          { kind: 'place-voiceovers', items: [{ sourceId: 'node-s', startFrame: 0 }] },
+          { kind: 'split', clipId: 'clip-b', atFrame: 999 },
+          { kind: 'replace-clip-audio', clipId: 'clip-b', sourceId: 'node-s' },
+          { kind: 'place-voiceovers', items: [{ sourceId: 'node-missing', startFrame: 30 }] },
+        ],
+      },
+      target: { kind: 'timeline', clipIds: [] },
+      preconditions: { timeline: { revision } },
+    } as unknown as TimelineWriteTargetExecution)
+    expect(timelineRevision(timeline())).toBe(revision)
+    const diagnostics = 'diagnostics' in result ? result.diagnostics ?? [] : []
+    expect(diagnostics.some((d) => d.operationIndex === 1 && !d.code.endsWith('_not_found'))).toBe(true)
+    expect(diagnostics.some((d) => d.operationIndex === 3 && d.path === 'operations.3.items.0.sourceId')).toBe(true)
+  })
+
+  it('外部 MCP timelineEditPlanSchema 接受标准操作，拒绝内部操作 place-voiceovers 与 replace-clip-audio', () => {
+    const base = { planId: 'p', summary: 's', baseRevision: 'r' }
+    expect(timelineEditPlanSchema.safeParse({
+      ...base,
+      operations: [{ kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -30 }],
+    }).success).toBe(true)
+    expect(timelineEditPlanSchema.safeParse({
+      ...base,
+      operations: [{ kind: 'place-voiceovers', items: [{ sourceId: 'node-s', startFrame: 0 }] }],
+    }).success).toBe(false)
+    expect(timelineEditPlanSchema.safeParse({
+      ...base,
+      operations: [{ kind: 'replace-clip-audio', clipId: 'clip-b', sourceId: 'node-s' }],
+    }).success).toBe(false)
+  })
 })

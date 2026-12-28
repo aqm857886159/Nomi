@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { CapabilityContract } from "./capabilityContract";
-import { timelineOperationSchema } from "../timeline/timelineOperations";
+import { inAppTimelineOperationSchema } from "../timeline/timelineOperations";
 import { TIMELINE_TOOLS } from "../timeline/timelineTools";
 import { timelineEditPlanSchema, timelineTextFields } from "./timelineRead";
 import type { EditReader } from "./seenWrite";
@@ -12,7 +12,7 @@ const revisionSchema = canonicalIdSchema.max(64);
 const changeIdSchema = canonicalIdSchema.max(200).describe("Versioned reversible change id returned by a write.");
 /** 应用内的一份计划比外部的多一样 `from`：每一步是模型参数里哪一处写的（`timelineEditOf`），拒绝时照着那一处说。一次几条由工具自己限，拆成几步不再限。 */
 export const inAppTimelineEditPlanSchema = timelineEditPlanSchema.extend({
-  operations: z.array(timelineOperationSchema).min(1), from: z.array(z.array(z.string()).min(1)).optional(),
+  operations: z.array(inAppTimelineOperationSchema).min(1), from: z.array(z.array(z.string()).min(1)).optional(),
 });
 const applyEditPlanInputSchema = inAppTimelineEditPlanSchema.extend({ operation: z.literal("apply_edit_plan") });
 export const undoTimelineEditInputBaseSchema = z.object({

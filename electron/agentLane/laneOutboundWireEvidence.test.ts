@@ -89,7 +89,7 @@ async function capture(protocol: number, enabled: boolean, tools: Tool[]) {
 
 const preferred = [
   'look_at_canvas', 'read_script', 'write_script', 'make_artifact', 'write_node_text', 'start_model_setup',
-  'ask_user', 'check_job', 'search_library', 'undo', 'export_video', 'cancel_job', 'save_skill',
+  'ask_user', 'check_job', 'search_library', 'replace_clip_audio', 'undo', 'export_video', 'cancel_job', 'save_skill',
   'read', 'edit', 'write', 'bash', 'powershell',
 ]
 const optional: Record<string, JsonObject> = {
@@ -109,9 +109,9 @@ beforeAll(async () => { tools = await declarations() })
 it('accounts for both profiles, native factories, shared verb identities and the group selector', () => {
   const mcp = MCP_TOOL_RESOLVER.list().map(tool => tool.name)
   expect([LANE_MODEL_TOOL_CATALOG.length, LANE_DEFERRED_TOOL_CATALOG.length, LANE_NATIVE_TOOL_CATALOG.length, mcp.length])
-    .toEqual([10, 25, 1, 26])
-  expect(new Set([...published.keys(), ...mcp]).size).toBe(62)
-  expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(71)
+    .toEqual([10, 27, 1, 26])
+  expect(new Set([...published.keys(), ...mcp]).size).toBe(64)
+  expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(73)
   expect(tools.filter(t => !published.has(t.name)).map(t => t.name))
     .toEqual([...LANE_WINDOWS_CODING_TOOL_NAMES, 'nomi_request_tools'])
   expect(tools.filter(t => t.constrainedSampling).map(t => t.name)).toEqual(preferred)
@@ -152,7 +152,7 @@ it('accounts for both profiles, native factories, shared verb identities and the
     'read_script', 'read_timeline', 'read_transcript', 'write_script'])
   expect(new Set(inputs.map(([name]) => name))).toEqual(new Set(published.keys()))
   expect(inputs.filter(row => row[3] === 'normal').map(row => row[0])).toEqual(Object.keys(optional))
-  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(111)
+  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(115)
   for (const name of published.keys()) {
     const samples = inputs.filter(row => row[0] === name)
     expect(new Set(samples.map(row => row[4] === 'ok')), name).toEqual(new Set([true, false]))
@@ -311,7 +311,7 @@ function checkCorpus(rows: WireTool[], enabled: boolean) {
   // Optional scope:null is dropped on normal schemas. In strict mode pi can coerce "" to
   // the null branch of outputName or changeId, but the actual pattern must still reject that string.
   expect(coercions).toEqual(enabled ? ['undo/blank', 'export_video/blank'] : ['read_script/null'])
-  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [111, 22, 23, 10] : [111, 21, 22, 2])
+  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [115, 22, 23, 10] : [115, 21, 22, 2])
   expect(gaps).toEqual({
     ...(enabled ? { read_script: 1 } : {}), read_timeline: 2, preview_timeline: 2, arrange_canvas: 3, stage_shot: 5, look_at_media: 4,
     read_transcript: 1, move_clips: 1, set_clip_properties: 1, swap_clip_media: 1, update_texts: 1, delete_from_canvas: 1,
@@ -496,6 +496,10 @@ const inputs: Sample[] = [
   ['add_texts', 'blank', {"texts":[{"text":" ","startFrame":0,"endFrame":9,"style":"caption"}]}, 'neither', 'too_small:texts.0.text', '去空白后没有字'],
   ['update_texts', 'wording', {"items":[{"clipId":"t","text":"x","y":0.8}]}, 'both', 'ok', '只写要改的'],
   ['update_texts', 'nothing', {"items":[{"clipId":"t"}]}, 'both', 'custom:items.0', '一样都没改'],
+  ['add_voiceovers', 'voice', {"items":[{"sourceId":"s","startFrame":0}]}, 'both', 'ok', '按帧放旁白'],
+  ['add_voiceovers', 'empty', {"items":[]}, 'neither', 'too_small:items', '旁白列表为空'],
+  ['replace_clip_audio', 'audio', {"clipId":"c","sourceId":"s"}, 'both', 'ok', '替换视频声音'],
+  ['replace_clip_audio', 'missing', {"clipId":"c"}, 'neither', 'invalid_type:sourceId', '缺少声音来源'],
   ['undo', 'latest', {}, 'normal', 'ok', '不点名就是最近一次'],
   ['undo', 'named', {"changeId":"canvas:v1:c"}, 'both', 'ok', '点名撤哪一次'],
   ['undo', 'blank', {"changeId":""}, 'neither', 'too_small:changeId', '变更号为空'],

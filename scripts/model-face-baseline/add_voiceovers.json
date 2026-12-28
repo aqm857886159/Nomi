@@ -1,0 +1,60 @@
+{
+  "aliasBoundInput": {
+    "operation": "apply_edit_plan"
+  },
+  "alsoCovers": null,
+  "contractId": "timeline.write",
+  "description": "Place full voiceovers at exact timeline frames. Overlaps use separate sound rows.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "timeline",
+  "mcpGuidelines": [
+    "Use integer frames at the timeline fps for all positions and durations."
+  ],
+  "mcpTransportFields": null,
+  "name": "add_voiceovers",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "items": {
+        "description": "Voiceovers",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "sourceId": {
+              "description": "Audio node, version or asset id",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "startFrame": {
+              "description": "Start frame (>=0)",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "sourceId",
+            "startFrame"
+          ],
+          "type": "object"
+        },
+        "maxItems": 48,
+        "minItems": 1,
+        "type": "array"
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "type": "object"
+  }
+}
