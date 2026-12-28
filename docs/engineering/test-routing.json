@@ -166,7 +166,8 @@
       { "id": "smoke", "label": "Electron 冒烟", "script": "test:e2e" },
       { "id": "journeys", "label": "CI 安全的用户任务链", "script": "test:journeys" },
       { "id": "canvas-acceptance", "label": "画布全量验收", "script": "test:canvas:acceptance" },
-      { "id": "canvas-performance", "label": "画布性能（合成规模，p95 / 最长卡顿）", "script": "test:canvas:performance" }
+      { "id": "canvas-performance", "label": "画布性能（合成规模，p95 / 最长卡顿）", "script": "test:canvas:performance" },
+      { "id": "four-checks", "label": "四项质量体检汇总（axe 读屏 / VLM 布局跳过回执 / 核心纯逻辑变异 / 单测分片合并）", "script": "four-checks:run" }
     ]
   },
   "layerToolGaps": [
