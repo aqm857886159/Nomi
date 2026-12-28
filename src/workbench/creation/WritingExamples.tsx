@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { WorkbenchButton } from '../../design/actions'
 import { usePrefersReducedMotion } from '../../design/motion'
 import { cn } from '../../utils/cn'
-import { StarterCards } from '../common/StarterCards'
+import { StarterCards, StarterStage } from '../common/StarterCards'
 import { WRITING_EXAMPLES, type WritingExample } from './writingExamplesModel'
 import film from '../ai/v4/assets/first-ad.mp4'
 import foam from '../ai/v4/assets/first-ad.webp'
@@ -61,8 +61,8 @@ export function WritingExamples({ onChoose }: { onChoose: (id: WritingExample) =
     edit: <RewritePreview />,
   }
   return (
-    <div data-board="u3.creation.empty-starter" className="pointer-events-none absolute inset-x-0 top-0 select-none [container-type:inline-size]">
-      <div className="w-full cursor-default pb-10 pt-[98px] [@container_(max-width:700px)]:pt-[84px]">
+    <StarterStage surface="creation" data-board="u3.creation.empty-starter">
+      <div className="w-full cursor-default pb-10 pt-[98px] [@container_(max-width:700px)]:pt-[84px] [@container_(max-width:480px)]:pt-20 [@container_(max-width:480px)]:pb-6">
         <StarterCards title={t('creationAi.editor.examples.title')} examples={WRITING_EXAMPLES.map(id => ({
           id, title: t(`creationAi.editor.examples.${id}.title`), detail: t(`creationAi.editor.examples.${id}.detail`),
           scene: scene[id], onChoose: () => onChoose(id),
@@ -72,6 +72,6 @@ export function WritingExamples({ onChoose }: { onChoose: (id: WritingExample) =
           </WorkbenchButton>
         </StarterCards>
       </div>
-    </div>
+    </StarterStage>
   )
 }
