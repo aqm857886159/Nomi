@@ -30,7 +30,14 @@ function readRegular(path: string, links = 1): { bytes: Buffer; identity: fs.Big
 }
 
 /** roots are captured main-process project/userData directories, never renderer paths. */
-export function createLegacyFileAccess(inputRoots: readonly string[], protectArchive: typeof import('./laneFileSystem.mjs').protectLegacyArchive) {
+export function createLegacyFileAccess(
+  inputRoots: readonly string[],
+  protectArchive: {
+    directory(path: string): Promise<void>;
+    file(path: string, expected: fs.BigIntStats | undefined): Promise<fs.BigIntStats | undefined>;
+    stage(path: string, bytes: Buffer, check: () => void): Promise<fs.BigIntStats>;
+  },
+) {
   const roots = inputRoots.map(root => resolve(root));
   const directories = new Map<string, fs.BigIntStats>();
   for (const root of roots) {
