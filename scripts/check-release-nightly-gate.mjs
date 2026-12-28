@@ -215,13 +215,18 @@ function batchJob(batch) {
 
 function checkJobs(run, jobs, expected, errors) {
   const byName = new Map(jobs.map((job) => [job.name, job]))
-  if (jobs.length !== expected.length + 1 || byName.size !== jobs.length ||
-      byName.get('Summarize nightly walkthroughs')?.conclusion !== 'success') {
+  const reports = ['List baseline rows that can be removed', 'Summarize nightly walkthroughs']
+  const allowed = new Set([...reports, ...expected.map(({ batch }) => batchJob(batch)[0])])
+  // Full runs never request a targeted comparison. Actions can list its skipped job.
+  const comparison = 'Perf compare'
+  if (byName.size !== jobs.length || reports.some((name) => byName.get(name)?.conclusion !== 'success')) {
     errors.push('Incomplete Nightly jobs or unsuccessful report')
   }
   for (const job of jobs) {
+    const valid = job.name === comparison ? job.conclusion === 'skipped'
+      : allowed.has(job.name) && ['success', 'failure'].includes(job.conclusion)
     if (job.head_sha !== run.head_sha || job.run_id !== run.id || job.run_attempt !== run.run_attempt ||
-        job.status !== 'completed' || !['success', 'failure'].includes(job.conclusion)) {
+        job.status !== 'completed' || !valid) {
       errors.push(`Incomplete or unrelated Nightly job: ${job.name}`)
     }
   }
