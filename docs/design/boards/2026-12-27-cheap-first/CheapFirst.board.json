@@ -94,6 +94,14 @@
       "element": "card.tier"
     },
     {
+      "place": "助手面板对话里还没交给生成的画布分镜草稿",
+      "files": [
+        "src/workbench/ai/pointer/StoryboardPointer.tsx"
+      ],
+      "board": "CheapFirst",
+      "element": "rows.group"
+    },
+    {
       "place": "助手面板对话里生成记录下面那一组",
       "files": [
         "src/workbench/ai/pointer/GenerationReceiptPointers.tsx"
