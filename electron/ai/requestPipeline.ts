@@ -541,17 +541,17 @@ export function extractTaskId(raw: unknown, explicitPath?: string): string {
   ) || (Array.isArray(raw.data) || isRecord(raw.data) ? nestedTaskId(raw.data, false) : "");
 }
 
-/**
- * A possible upstream handle makes automatic paid resubmission unsafe.
- * Honors an operation's declared `response_mapping.task_id` path (e.g.
- * Higgsfield/Fal `request_id`) without misclassifying tracing `request_id`
- * fields on unrelated error envelopes, and conservatively catches ambiguous
- * nested `id` values.
- */
-export function hasReturnedTaskId(raw: unknown, explicitPath?: string): boolean {
-  if (extractTaskId(raw, explicitPath)) return true;
+/** Ambiguous nested IDs also make paid resubmission unsafe. */
+export function hasNestedTaskHandle(raw: unknown): boolean {
   if (!isRecord(raw)) return false;
-  return (Array.isArray(raw.data) || isRecord(raw.data)) && Boolean(nestedTaskId(raw.data, true));
+  let data: unknown = raw.data;
+  if (typeof data === "string") {
+    const trimmed = data.trim();
+    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+      try { data = JSON.parse(trimmed); } catch { /* keep string */ }
+    }
+  }
+  return (Array.isArray(data) || isRecord(data)) && Boolean(nestedTaskId(data, true));
 }
 
 /**

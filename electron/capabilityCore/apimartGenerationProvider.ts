@@ -375,7 +375,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     built: { method: string; url: string; headers: Record<string, string>; query: Record<string, unknown> },
     body: ProfileRequestBody | undefined,
     context: string,
-    submit: { paidSubmit: false } | { paidSubmit: true; idempotencyKey?: BoundIdempotencyKey; idempotencyDeclaration?: HttpOperation["idempotency"]; retryOnIdempotentFailure?: true; taskIdPath?: string },
+    submit: { paidSubmit: false } | { paidSubmit: true; idempotencyKey?: BoundIdempotencyKey; idempotencyDeclaration?: HttpOperation["idempotency"]; retryOnIdempotentFailure?: true; acceptanceOperation: HttpOperation },
   ): Promise<JsonRecord> => {
     try {
       // 方法名大小写由 requestJson 统一归一（与改动前的 toUpperCase 同一结果）。
@@ -490,11 +490,9 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     // **发的是封存过的那份 body**（用户批准的就是它），传输层（method/url/headers/query）
     // 才是这一刻按真 key 现渲染的。两者分开，正是「批准的是 A、发出去的是 B」的反面。
     const identity = boundIdempotencyKey ? { idempotencyKey: boundIdempotencyKey } : {};
-    const rawTaskIdPath = selection.mapping.create.response_mapping?.task_id;
-    const taskIdPath = typeof rawTaskIdPath === "string" && rawTaskIdPath.trim() ? rawTaskIdPath.trim() : undefined;
     const payload = await send(selection.vendor, apiKey, built, sealed, `${selection.endpoint} submission`, {
       paidSubmit: true,
-      ...(taskIdPath ? { taskIdPath } : {}),
+      acceptanceOperation: selection.mapping.create,
       ...(boundIdempotencyKey ? { idempotencyKey: boundIdempotencyKey, idempotencyDeclaration: declaration, retryOnIdempotentFailure: true as const } : {}),
     });
     const createMapping = isJsonRecord(selection.mapping.create.response_mapping) ? selection.mapping.create.response_mapping : null;

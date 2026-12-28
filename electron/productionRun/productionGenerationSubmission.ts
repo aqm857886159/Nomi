@@ -1,7 +1,7 @@
 import { readyJobMedia, localizedCanvasResult, isSettledTranscript, artifactFromMaterializationReceipt, type GenerationMaterializationReceipt, catchUpJobToArtifact, GenerationMaterializationUnsupportedError, GenerationMaterializationError, GenerationOutputRetrievalFailedError, deterministicRetrievalFailure, polledJobChange, classifyProviderStatus, isPendingProviderStatus, isSuccessfulProviderStatus, isFailedProviderStatus, type GenerationSubmissionMaterializeResult } from "./productionGenerationMaterialization";
 import { addressedGenerationAttempt, readGenerationExecution, requiredGenerationContract } from "./productionGenerationHistory";
 import path from "node:path";
-import { persistLocalProviderWaiter, submitWhenAvailable } from "./providerSubmissionQueue";
+import { persistLocalProviderWaiter, submitWhenAvailable, type ProviderQueuePermit } from "./providerSubmissionQueue";
 
 import {
   createGenerationRuntimeAdapter,
@@ -285,12 +285,18 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
       onQueued: input.onQueued,
       patchWaiter: (latest, id) => { command(latest, "job.patch", { jobId: id, patch: { providerBusyCount: 0 } }, `provider-wait:${id}`); },
     });
-    return submitWhenAvailable(contract.providerId, () => dispatchOnce({ ...input, attempt }, contract), input.onQueued, beforeWait);
+    return submitWhenAvailable(
+      contract.providerId,
+      permit => dispatchOnce({ ...input, attempt }, contract, permit),
+      input.onQueued,
+      beforeWait,
+    );
   }
 
   async function dispatchOnce(
     input: GenerationSubmissionDispatchInput & { attempt: number },
     contract: ExecutionContractV1,
+    queuePermit: ProviderQueuePermit,
   ): Promise<GenerationSubmissionResult> {
     const { shotId, attempt } = input;
     let run = requiredRun(deps.repository, input.projectId, input.operationId);
@@ -322,6 +328,7 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
       let rawReceipt: unknown;
       const outbox = createSubmissionOutbox({
         repository: deps.repository,
+        queuePermit,
         intentLog: log,
         lock: runLock,
         lockLease: lease,

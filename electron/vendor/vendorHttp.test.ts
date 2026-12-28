@@ -11,6 +11,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { VendorRequestError, categorizeVendorFailure, requestBinary, requestJson, requestMediaFile, requestMultipart } from "./vendorHttp";
 import { PROVIDER_MEDIA_IDLE_TIMEOUT_MS, providerMediaFileRetrievalTotalMs } from "../shared/assets/providerMediaRetrievalBudget";
 import type { Vendor } from "../catalog/types";
+import { APIMART_CREATE_TASK_ID_PATH } from "../catalog/apimartVendor";
+import { profileAcceptanceIdentity } from "../tasks/responseParsing";
 import { buildHttpRequest, buildTemplateContext } from "../ai/requestPipeline";
 
 const vendor = { key: "kie", authType: "bearer", baseUrlHint: "https://api.kie.ai" } as unknown as Vendor;
@@ -51,13 +53,98 @@ describe("paid provider queue eligibility", () => {
     expect(submissionFailureOutcome(error, true)).toBe("unknown");
   });
 
-  it("honors a mapping's declared taskIdPath (e.g. Higgsfield request_id) on busy 429", async () => {
+  it("honors a declared acceptance mapping on busy 429", async () => {
     stubFetch(() => Response.json({ message: busy, request_id: "hf-req-1" }, { status: 429 }));
-    const error = await requestJson(vendor, "", "POST", "https://x/v1/jobs", {}, {}, {}, undefined, { fetchImpl: fetch, taskIdPath: "request_id" })
-      .catch(error => error);
+    const error = await requestJson(vendor, "", "POST", "https://x/v1/jobs", {}, {}, {}, undefined, {
+      fetchImpl: fetch,
+      acceptanceOperation: { response_mapping: { task_id: "request_id" } },
+    }).catch(error => error);
     expect(error).toBeInstanceOf(VendorRequestError);
     expect(error).toMatchObject({ providerAnswer: { httpStatus: 429, concurrencyBusy: true, taskIdReturned: true } });
     expect(submissionFailureOutcome(error, false)).toBe("unknown");
+  });
+
+  it.each([
+    {
+      label: "APIMart JSON-encoded data",
+      operation: {
+        response_mapping: { task_id: APIMART_CREATE_TASK_ID_PATH },
+        provider_meta_mapping: { task_id: APIMART_CREATE_TASK_ID_PATH },
+      },
+      payload: {
+        message: busy,
+        data: JSON.stringify([{ task_id: "accepted-17" }]),
+      },
+      expectedId: "accepted-17",
+      outcome: "unknown",
+    },
+    {
+      label: "provider metadata only",
+      operation: {
+        provider_meta_mapping: { query_id: "result.handle" },
+      },
+      payload: {
+        message: busy,
+        result: JSON.stringify({ handle: "accepted-18" }),
+      },
+      expectedId: "accepted-18",
+      outcome: "unknown",
+    },
+    {
+      label: "numeric provider metadata handle",
+      operation: {
+        provider_meta_mapping: { query_id: "result.handle" },
+      },
+      payload: {
+        message: busy,
+        result: { handle: 123 },
+      },
+      expectedId: "",
+      expectedReturned: true,
+      outcome: "unknown",
+    },
+    {
+      label: "Metaso tracing request_id",
+      operation: {
+        response_mapping: { task_id: "task_id" },
+        provider_meta_mapping: { task_id: "task_id" },
+      },
+      payload: { message: busy, request_id: "trace-only" },
+      expectedId: "",
+      expectedReturned: false,
+      outcome: "provider_busy",
+    },
+  ])("$label shares acceptance evidence", async ({ operation, payload, expectedId, expectedReturned, outcome }) => {
+    expect(profileAcceptanceIdentity(payload, operation, "").taskId).toBe(expectedId);
+    stubFetch(() => Response.json(payload, { status: 429 }));
+    const error = await requestJson(
+      vendor, "", "POST", "https://x/v1/jobs",
+      {}, {}, {}, undefined,
+      { fetchImpl: fetch, acceptanceOperation: operation },
+    ).catch(error => error);
+    expect(error).toBeInstanceOf(VendorRequestError);
+    expect(error).toMatchObject({
+      providerAnswer: {
+        httpStatus: 429,
+        concurrencyBusy: true,
+        taskIdReturned: expectedReturned ?? Boolean(expectedId),
+      },
+    });
+    expect(submissionFailureOutcome(error, false)).toBe(outcome);
+    expect(submissionFailureOutcome(error, true)).toBe("unknown");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not misclassify plain-text 429 body as an accepted task id", async () => {
+    stubFetch(() => new Response(busy, { status: 429, headers: { "content-type": "text/plain" } }));
+    const error = await requestJson(
+      vendor, "", "POST", "https://x/v1/jobs",
+      {}, {}, {}, undefined,
+      { fetchImpl: fetch, acceptanceOperation: { response_mapping: { task_id: APIMART_CREATE_TASK_ID_PATH } } },
+    ).catch(error => error);
+    expect(error).toBeInstanceOf(VendorRequestError);
+    expect(error).toMatchObject({ providerAnswer: { httpStatus: 429, concurrencyBusy: true, taskIdReturned: false } });
+    expect(submissionFailureOutcome(error, false)).toBe("provider_busy");
   });
 
   it("a busy 429 carrying an APIMart task handle cannot authorize another paid POST", async () => {

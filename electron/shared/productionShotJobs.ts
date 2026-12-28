@@ -1,5 +1,9 @@
 import { OUTPUT_RETRIEVAL_FAILED, type ProductionGenerationShot, type ProductionJob, type ProductionRun } from "../productionRun/productionRunTypes";
 
+export function queuedForProvider(job: ProductionJob | undefined): boolean {
+  return job?.status === "authorized" && job.providerBusyCount !== undefined && !job.providerTaskId;
+}
+
 /** Statuses that have not crossed the provider submission boundary yet. */
 export function isUnsubmittedJobStatus(status: ProductionJob["status"]): boolean {
   switch (status) {

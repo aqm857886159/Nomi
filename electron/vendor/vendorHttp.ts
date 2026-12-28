@@ -19,7 +19,7 @@ import { deriveWireIdempotencyKey, requireBoundIdempotencyKey, type BoundIdempot
 export { type BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
 import { containsHtmlMarkup } from "../shared/generationFailureDetect";
 import { tagNomiError } from "../shared/nomiErrorCodes";
-import { hasReturnedTaskId } from "../ai/requestPipeline";
+import { hasReturnedTaskId } from "../tasks/responseParsing";
 import { BoundedResponseError, readBoundedResponseBytes } from "./boundedResponse";
 import { providerDispatcher } from "../providerNetwork";
 import { declaredContentLength } from "../hardenedFetch";
@@ -129,8 +129,8 @@ type VendorRequestBaseOptions = {
   paidSubmit?: boolean;
   idempotencyDeclaration?: HttpOperation["idempotency"];
   logicalSuccessCodes?: readonly (number | string)[];
-  /** 映射声明的 task_id 路径（如 Higgsfield/Fal 的 `request_id`），用于付费重试安全判定。 */
-  taskIdPath?: string;
+  /** Same operation used to decode a successful provider acceptance. */
+  acceptanceOperation?: Pick<HttpOperation, "response_mapping" | "provider_meta_mapping">;
 };
 
 export type VendorRequestOptions = VendorRequestBaseOptions & (
@@ -458,7 +458,7 @@ async function requestVendor(
     }, {
       httpStatus: response.status,
       envelopeFailure: logicalCode != null,
-      taskIdReturned: hasReturnedTaskId(record, options.taskIdPath),
+      taskIdReturned: hasReturnedTaskId(json, options.acceptanceOperation),
       ...(canRetry && providerConcurrencyBusy(response.status, fields) ? { concurrencyBusy: true } : {}),
     });
   }

@@ -1,16 +1,14 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import pLimit from "p-limit";
 import { retryWithBackoff } from "../shared/retryPolicy";
-import type { ProductionJob, ProductionRun } from "./productionRunTypes";
+import type { ProductionRun } from "./productionRunTypes";
 import type { ProductionRunRepository } from "./productionRunRepository";
 import type { ProductionGenerationSubmission } from "./productionGenerationSubmission";
 import { admitShotsForDispatch } from "./shotLandingAdmission";
-import { latestJobForShot } from "../shared/productionShotJobs";
+import { latestJobForShot, queuedForProvider } from "../shared/productionShotJobs";
 import { ProviderBusyError } from "../tasks/generationSettlement";
 
-export function queuedForProvider(job: ProductionJob | undefined): boolean {
-  return job?.status === "authorized" && job.providerBusyCount !== undefined && !job.providerTaskId;
-}
+export { queuedForProvider } from "../shared/productionShotJobs";
 
 /** Persist a local waiter before yielding when another shot already discovered the provider limit. */
 export function persistLocalProviderWaiter(input: {
@@ -61,10 +59,18 @@ type ProviderLane = {
 
 const lanes = new Map<string, ProviderLane>();
 
+const providerQueuePermit = Symbol("providerQueuePermit");
+const activeQueuePermits = new WeakSet<ProviderQueuePermit>();
+export type ProviderQueuePermit = { readonly [providerQueuePermit]: true };
+
+export function isActiveProviderQueuePermit(permit: unknown): permit is ProviderQueuePermit {
+  return typeof permit === "object" && permit !== null && activeQueuePermits.has(permit as ProviderQueuePermit);
+}
+
 /** Adapt only the affected provider during a burst. Never retain a Run lock during backoff. */
 export async function submitWhenAvailable<T>(
   provider: string,
-  submit: () => Promise<T>,
+  submit: (permit: ProviderQueuePermit) => Promise<T>,
   onQueued?: () => void,
   beforeWait?: () => void,
 ): Promise<T> {
@@ -89,8 +95,10 @@ export async function submitWhenAvailable<T>(
         }
         lane.active++;
       });
+      const permit: ProviderQueuePermit = Object.freeze({ [providerQueuePermit]: true });
+      activeQueuePermits.add(permit);
       try {
-        return await dispatch();
+        return await dispatch(permit);
       } catch (error) {
         if (error instanceof ProviderBusyError) {
           // The rejected request did not fit. Keep one probe when all slots are external.
@@ -100,6 +108,7 @@ export async function submitWhenAvailable<T>(
         }
         throw error;
       } finally {
+        activeQueuePermits.delete(permit);
         lane.active--;
         lane.wake?.();
         lane.wake = undefined;

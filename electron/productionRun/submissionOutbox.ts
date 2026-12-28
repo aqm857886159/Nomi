@@ -9,6 +9,7 @@ import { explainedRefusalOf } from "../shared/generationDefiniteSendRefusal";
 import { ProductionRunRevisionConflictError, type ProductionRunRepository } from "./productionRunRepository";
 import type { ProductionRunIntentLog } from "./productionRunIntentLog";
 import { ProductionRunLockBusyError, ProductionRunLockLostError, type ProductionRunLock, type ProductionRunLockLease } from "./productionRunLock";
+import { isActiveProviderQueuePermit, type ProviderQueuePermit } from "./providerSubmissionQueue";
 import { OUTPUT_RETRIEVAL_FAILED, type ProductionJob, type ProductionRun, type RunCommand } from "./productionRunTypes";
 
 /**
@@ -101,6 +102,7 @@ export type ProviderDispatchResult = {
 
 export type SubmissionOutboxDependencies = {
   repository: ProductionRunRepository;
+  queuePermit?: ProviderQueuePermit;
   dispatch: (input: ProviderDispatchInput) => Promise<ProviderDispatchResult>;
   /** Optional Run-owned durable claim. Legacy callers without it retain their existing behavior. */
   intentLog?: ProductionRunIntentLog;
@@ -550,7 +552,11 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
         // 按封闭的结局逐档落盘（`submissionFailureOutcome`）。确定的三档原样抛回原错误（渲染层读它自己的码）；
         // 只有拿不出证据的那一档才交人核对。历史：能证明没写出去的失败以前也被 catch-all 记成「可能已受理」，一次根本没发生过的
         // 提交把这一镜冻在人工对账里（2026-09-18）；供应商答了、本机落地失败也曾掉进同一个兜底（2026-10-28 pb07）。
-        const settled = definitive ? "result_landing_failed" as const : outcome;
+        const settled = definitive
+          ? "result_landing_failed" as const
+          : outcome === "provider_busy" && !isActiveProviderQueuePermit(deps.queuePermit)
+            ? "provider_rejected" as const
+            : outcome;
         switch (settled) {
           case "not_dispatched":
             markNotDispatched(request, message);

@@ -6,12 +6,12 @@ import {
   buildHttpRequest,
   buildTemplateContext,
   extractTaskId,
-  hasReturnedTaskId,
   joinUrl,
   looksLikeLogicalError,
   renderTemplateString,
   renderTemplateValue,
 } from "./requestPipeline";
+import { hasReturnedTaskId } from "../tasks/responseParsing";
 
 // These tests lock down the SINGLE request-building pipeline shared by
 // production (runtime.ts) and the onboarding wizard test-curl (tools.ts).
@@ -58,7 +58,10 @@ describe("extractTaskId", () => {
       data: { data: { task_id: "t-nested" } },
     })).toBe("t-nested");
 
-    expect(hasReturnedTaskId({ request_id: "hf-1" }, "request_id")).toBe(true);
+    expect(hasReturnedTaskId(
+      { request_id: "hf-1" },
+      { response_mapping: { task_id: "request_id" } },
+    )).toBe(true);
     expect(hasReturnedTaskId({ request_id: "trace-only" })).toBe(false);
 
     expect(extractTaskId({

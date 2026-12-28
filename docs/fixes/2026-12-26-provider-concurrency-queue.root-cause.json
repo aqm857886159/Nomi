@@ -26,7 +26,17 @@
     "src/workbench/api/taskApi.ts",
     "src/workbench/generationCanvas/runner/catalogTaskPolling.ts",
     "electron/tasks/generationSettlement.ts",
-    "src/workbench/generationCanvas/runner/catalogTaskActions.ts"
+    "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+    "electron/ai/requestPipeline.ts",
+    "electron/tasks/responseParsing.ts",
+    "electron/runtime.ts",
+    "electron/capabilityCore/apimartGenerationProvider.ts",
+    "electron/audioTaskRunner.ts",
+    "electron/audio/synchronousAudioResponse.ts",
+    "electron/shared/productionShotJobs.ts",
+    "electron/productionRun/productionRunSideLedgers.ts",
+    "electron/productionRun/productionRunRepository.ts",
+    "electron/productionRun/generationSubmission.ts"
   ],
   "entry_points": [
     "Canvas shot dispatch",
@@ -167,11 +177,26 @@
       "kind": "write",
       "path": "electron/vendor/vendorHttp.ts",
       "symbol": "providerConcurrencyBusy"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunSideLedgers.ts",
+      "symbol": "queuedForProvider"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "symbol": "bufferCancelledQueueReleases"
+    },
+    {
+      "kind": "write",
+      "path": "electron/vendor/vendorHttp.ts",
+      "symbol": "hasReturnedTaskId"
     }
   ],
   "door_reduction": {
     "before": 2,
-    "after": 24,
+    "after": 27,
     "why_not": "The envelope and the outbox must record the same outcome independently. Canvas and single-shot recovery need their own admission and UI hooks. All dispatch paths share the outbox."
   },
   "generality_proof": "Both engines pass provider answers through the same outbox. Re-entry validates consent, the sealed job and the committed intent for each delivery.",
@@ -216,7 +241,9 @@
     "strategy": "Classify once from provider evidence and commit the queue transition before retrying outside the run lock.",
     "artifacts": [
       "electron/productionRun/submissionOutbox.ts",
-      "electron/productionRun/providerSubmissionQueue.ts"
+      "electron/productionRun/providerSubmissionQueue.ts",
+      "electron/tasks/responseParsing.ts",
+      "electron/productionRun/productionRunSideLedgers.ts"
     ]
   },
   "regression_tests": [
@@ -224,14 +251,20 @@
     "tests/ux/_paidNetwork.test.mjs",
     "electron/vendor/vendorHttp.test.ts",
     "src/workbench/generationCanvas/runner/catalogTaskActions.test.ts",
-    "electron/productionRun/productionGenerationSubmissionLock.test.ts"
+    "electron/productionRun/productionGenerationSubmissionLock.test.ts",
+    "electron/capabilityCore/apimartGenerationProvider.test.ts",
+    "electron/productionRun/submissionIntent.test.ts",
+    "electron/ai/requestPipeline.test.ts"
   ],
   "class_regression_tests": [
     "electron/capabilityCore/appIntegrationCanvasShot.test.ts",
     "tests/ux/_paidNetwork.test.mjs",
     "electron/vendor/vendorHttp.test.ts",
     "src/workbench/generationCanvas/runner/catalogTaskActions.test.ts",
-    "electron/productionRun/productionGenerationSubmissionLock.test.ts"
+    "electron/productionRun/productionGenerationSubmissionLock.test.ts",
+    "electron/capabilityCore/apimartGenerationProvider.test.ts",
+    "electron/productionRun/submissionIntent.test.ts",
+    "electron/ai/requestPipeline.test.ts"
   ],
   "legacy_paths": {
     "status": "not-applicable",

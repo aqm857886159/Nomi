@@ -9,6 +9,7 @@ import { createProductionGenerationSubmission } from "./productionGenerationSubm
 import { SubmissionReceiptUnknownError } from "./submissionOutbox";
 import { sealAndApproveProductionGeneration } from "./productionGenerationAuthorizationTestUtils";
 import { createProductionRunRepository } from "./productionRunRepository";
+import { applyRunControl } from "./productionRunControl";
 import { landedAdmission } from "./landFirstTestUtils";
 import { submitWhenAvailable } from "./providerSubmissionQueue";
 import { ProviderBusyError } from "../tasks/generationSettlement";
@@ -138,6 +139,118 @@ describe("slow synchronous provider", () => {
     run.answer("accepted-once");
     expect((await run.outcome).value).toMatchObject({ providerTaskId: "accepted-once", attempt: 1 });
     expect(run.job().status).toBe("provider_accepted");
+  });
+
+  it.each(["cancel", "pause"] as const)("%s settles only terminal queued reservations", async (action) => {
+    const run = await setup();
+    run.fail(Object.assign(new Error("concurrency limit reached"), {
+      providerAnswer: { httpStatus: 429, taskIdReturned: false, envelopeFailure: false, concurrencyBusy: true },
+    }));
+    await vi.advanceTimersByTimeAsync(100);
+
+    const job = run.job()!;
+    expect(job).toMatchObject({ status: "authorized", providerBusyCount: 1 });
+    expect(job.providerTaskId).toBeFalsy();
+
+    const reservationId = `${input.operationId}:${job.jobId}:${job.attempt}`;
+    const reservation = () => run.repository.readBudgetLedger(input.projectId, input.operationId).reservations[reservationId];
+    expect(reservation()?.status).toBe("reserved");
+
+    const read = () => run.repository.read(input.projectId, input.operationId)!;
+    if (action === "pause" && read().status !== "running") {
+      const current = read();
+      run.repository.execute(input.projectId, input.operationId, {
+        commandId: "busy-test-running",
+        expectedRevision: current.revision,
+        type: "run.status",
+        payload: { status: "running" },
+        issuedAt: new Date().toISOString(),
+      });
+    }
+
+    const current = read();
+    applyRunControl(run.repository, input.projectId, input.operationId, current, {
+      commandId: `busy-test-${action}`,
+      expectedRevision: current.revision,
+      type: "run.control",
+      payload: { action },
+      issuedAt: new Date().toISOString(),
+    });
+
+    expect(reservation()?.status).toBe(action === "cancel" ? "released" : "reserved");
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(run.submit).toHaveBeenCalledTimes(1);
+    expect(read().status).toBe(action === "cancel" ? "cancelled" : "paused");
+    expect(reservation()?.status).toBe(action === "cancel" ? "released" : "reserved");
+  });
+
+  it.each(["accepted", "unknown"] as const)("cancel preserves %s provider evidence", async (evidence) => {
+    const run = await setup();
+    if (evidence === "accepted") {
+      run.answer("accepted-17");
+    } else {
+      run.fail(Object.assign(new Error("ambiguous busy response"), {
+        providerAnswer: { httpStatus: 429, taskIdReturned: true, envelopeFailure: false, concurrencyBusy: true },
+      }));
+    }
+    await run.outcome;
+
+    const job = run.job()!;
+    const reservationId = `${input.operationId}:${job.jobId}:${job.attempt}`;
+    const reservation = () => run.repository.readBudgetLedger(input.projectId, input.operationId).reservations[reservationId];
+
+    if (evidence === "accepted") {
+      expect(job.providerTaskId).toBe("accepted-17");
+      expect(job.status).toBe("provider_accepted");
+    } else {
+      expect(job.status).toBe("submission_unknown");
+      expect(reservation()?.status).toBe("unsettled");
+    }
+
+    const before = reservation()?.status;
+    expect(before).toBeDefined();
+    expect(before).not.toBe("released");
+
+    const current = run.repository.read(input.projectId, input.operationId)!;
+    applyRunControl(run.repository, input.projectId, input.operationId, current, {
+      commandId: `cancel-${evidence}`,
+      expectedRevision: current.revision,
+      type: "run.control",
+      payload: { action: "cancel" },
+      issuedAt: new Date().toISOString(),
+    });
+
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(run.submit).toHaveBeenCalledTimes(1);
+    expect(reservation()?.status).toBe(before);
+  });
+
+  it("releases a busy refusal arriving after cancellation", async () => {
+    const run = await setup();
+    const current = run.repository.read(input.projectId, input.operationId)!;
+    const job = run.job()!;
+    const reservationId = `${input.operationId}:${job.jobId}:${job.attempt}`;
+    const reservation = () => run.repository.readBudgetLedger(input.projectId, input.operationId).reservations[reservationId];
+
+    expect(job.status).toBe("submitting");
+    expect(reservation()?.status).toBe("reserved");
+
+    applyRunControl(run.repository, input.projectId, input.operationId, current, {
+      commandId: "cancel-before-refusal",
+      expectedRevision: current.revision,
+      type: "run.control",
+      payload: { action: "cancel" },
+      issuedAt: new Date().toISOString(),
+    });
+
+    expect(reservation()?.status).toBe("reserved");
+    run.fail(Object.assign(new Error("concurrency limit reached"), {
+      providerAnswer: { httpStatus: 429, taskIdReturned: false, envelopeFailure: false, concurrencyBusy: true },
+    }));
+
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(run.submit).toHaveBeenCalledTimes(1);
+    expect(reservation()?.status).toBe("released");
   });
 
   it("reopening an expired semantic single-shot queue releases its reservation without paying again", async () => {

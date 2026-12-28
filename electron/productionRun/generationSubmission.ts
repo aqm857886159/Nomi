@@ -6,7 +6,7 @@ export type RunOwnedGenerationSubmissionInput = {
   envelope: RuntimeEnvelopeSealInput;
 };
 
-export type RunOwnedGenerationSubmissionDependencies = Omit<SubmissionOutboxDependencies, "afterDispatch"> & {
+export type RunOwnedGenerationSubmissionDependencies = Omit<SubmissionOutboxDependencies, "afterDispatch" | "queuePermit"> & {
   envelopeFor: (input: { runId: string; jobId: string }) => ProductionRunRuntimeEnvelopeStore;
   afterProviderAccepted?: (result: ProviderDispatchResult, input: ProviderDispatchInput) => void | Promise<void>;
 };
@@ -14,6 +14,7 @@ export type RunOwnedGenerationSubmissionDependencies = Omit<SubmissionOutboxDepe
 export function createRunOwnedGenerationSubmission(deps: RunOwnedGenerationSubmissionDependencies) {
   const outbox = createSubmissionOutbox({
     ...deps,
+    queuePermit: undefined,
     persistAcceptance: (receipt, input) => {
       deps.envelopeFor({ runId: input.run.runId, jobId: input.job.jobId }).markProviderAccepted({ providerTaskId: receipt.taskId, acceptance: receipt });
     },
