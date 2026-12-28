@@ -9,10 +9,10 @@
  * **只管滚轮这一个轴**：空白左键拖=平移 / Shift+左键拖=框选 / 空格+左键·中键·右键拖=平移（2026-08-08 语义），
  * 两档共用、不可配——那些手势两拨人都更好，做成可配只会变成两套平行手势世界（违 P1）且逼用户学（违 D1）。
  *
- * 不进 `workbenchStore`：它已 789/800 行（R9 上限）。`useSyncExternalStore` + 模块级 pub/sub
- * 是本仓既有轻量响应式模式（conversationPersistence / useFilmstrip 等）。
+ * 独立 Zustand vanilla store，避免扩大 `workbenchStore`（R9 上限）。
  */
-import React from 'react'
+import { useStore } from 'zustand'
+import { createStore } from 'zustand/vanilla'
 
 const CANVAS_GESTURE_SCHEME_KEY = 'nomi.canvasGesture.scheme'
 
@@ -42,38 +42,32 @@ function readStoredScheme(): CanvasGestureScheme {
   }
 }
 
-let currentScheme: CanvasGestureScheme = readStoredScheme()
-const listeners = new Set<() => void>()
+let store = createStore<CanvasGestureScheme>()(readStoredScheme)
 
 export function getCanvasGestureScheme(): CanvasGestureScheme {
-  return currentScheme
+  return store.getState()
 }
 
 export function setCanvasGestureScheme(scheme: CanvasGestureScheme): void {
-  if (scheme === currentScheme) return
-  currentScheme = scheme
+  if (scheme === store.getState()) return
   try {
     globalThis.localStorage?.setItem(CANVAS_GESTURE_SCHEME_KEY, scheme)
   } catch {
     /* 私有模式等存不了 → 只作用本次会话 */
   }
-  for (const listener of listeners) listener()
+  store.setState(scheme, true)
 }
 
 export function subscribeCanvasGestureScheme(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
+  return store.subscribe(listener)
 }
 
 /** 订阅式读取：设置页改完，画布当场换语义，不用重开。 */
 export function useCanvasGestureScheme(): CanvasGestureScheme {
-  return React.useSyncExternalStore(subscribeCanvasGestureScheme, getCanvasGestureScheme, getCanvasGestureScheme)
+  return useStore(store)
 }
 
 /** 仅测试用：把模块级缓存拉回落盘值，避免用例之间串状态。 @internal 只给测试用 */
 export function __resetCanvasGestureSchemeForTest(): void {
-  currentScheme = readStoredScheme()
-  listeners.clear()
+  store = createStore<CanvasGestureScheme>()(readStoredScheme)
 }
