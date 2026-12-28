@@ -387,7 +387,7 @@
   ],
   "functionCensus": [
     {
-      "function": "退出 / 返回画布（含退出确认 + 自动保存）",
+      "function": "退出 / 返回画布（保存成功直接返回，录制中或保存失败留在原处）",
       "before": "旧导演台顶栏 ‹",
       "after": "topbar.back-title"
     },

@@ -226,8 +226,6 @@ await clickOrFail(win.locator('[aria-label="发送到画布"]').first(), '产出
 await expectVisible(win.locator('[role="alert"], [role="status"]', { hasText: '已发送到画布' }).first(), '没有「已发送到画布」提示')
 await snap('outputs-sent')
 await clickOrFail(win.locator('[data-testid="director-exit"]').first(), '顶栏·退出')
-const confirmExit = win.getByRole('button', { name: '退出', exact: true }).last()
-if (await confirmExit.isVisible().catch(() => false)) await confirmExit.click()
 await expectHidden(editor, '点退出后全屏壳还在')
 await snap('back-to-canvas')
 const sent = await expect.poll(() => {
