@@ -34,7 +34,7 @@ let queue: readonly QueueRowData[] = []
 function Card({ flow }: { flow: V4FlowItem[] }): JSX.Element {
   const card = useEditingCard(surface, mode === 'running')
   const { workspace, lane, thread } = owner
-  return <AgentPanelV4Panel flow={flow} card={card} surface={surface}
+  return <AgentPanelV4Panel flow={flow} card={card}
     conversationKey={JSON.stringify([workspace, surface, thread])}
     receiptOwner={JSON.stringify([workspace, lane, thread])} queue={queue} composer={{ mode } as never} slotHandlers={{ onPlanToggle: () => {}, onCollapsePlan: () => {} }} flowHandlers={{ onUndoTool: undone }} onHistory={() => {}} />
 }
