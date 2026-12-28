@@ -24,7 +24,7 @@ export type TrustDowngradeDependencies = {
 
 const COPY = {
   unpriced: (locale: ResultLocale) => desktopT('trust.unpriced', {}, locale),
-  denied: (locale: ResultLocale) => desktopT('trust.denied', {}, locale),
+  unchanged: (locale: ResultLocale) => desktopT('trust.unchanged', {}, locale),
   noSurface: (locale: ResultLocale) => desktopT('trust.noSurface', {}, locale),
 }
 
@@ -60,9 +60,14 @@ export async function handleTrustDowngrade(
     deps.reply(input.id, { content: [{ type: 'text', text: denied.text }], isError: true, structuredContent: denied.structuredContent })
     return true
   }
-  if (!confirmation.confirmed) {
-    errorReply(deps, input.id, confirmation.surface === 'none' ? COPY.noSurface(deps.locale()) : COPY.denied(deps.locale()),
-      confirmation.surface === 'none' ? 'in_nomi' : 'stop')
+  if (!confirmation.confirmed || (!confirmation.receiptToken && !confirmation.receiptId) || input.requestSignal?.aborted) {
+    const reason = input.requestSignal?.aborted ? 'withdrawn' : confirmation.reason ?? 'unshown'
+    const unavailable = reason === 'unshown'
+    const text = unavailable ? COPY.noSurface(deps.locale()) : COPY.unchanged(deps.locale())
+    deps.reply(input.id, {
+      content: [{ type: 'text', text }], isError: true,
+      structuredContent: { nomiOutcome: { applied: false, reason, nextAction: unavailable ? 'in_nomi' : 'stop' } },
+    })
     return true
   }
   const result = await deps.invokeForRequest(input.routedMethod, {

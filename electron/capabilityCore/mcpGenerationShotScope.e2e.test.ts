@@ -4,6 +4,8 @@ import { currentPresentation, generationPresentationOutcome } from "../shared/pr
 import { spendAuthorizationGates } from "../shared/productionSpendAuthority";
 import { GENERATION_METHODS } from "../shared/agentCapabilities/generation";
 import { resolveGateScope } from "./mcpGenerationMultiShot";
+import { issueGenerationPlanningForTest } from "./generationPlanningIssue";
+import { createGenerationGateAnswers, createRunOwnedGenerationGateAuthority } from "./runOwnedGenerationGateAuthority";
 import { createInMemoryGenerationOperationStore } from "./mcpGenerationOperationMemoryStore";
 import { OPERATION_ID, PROJECT_ID, callTool, candidate, lease, now, resetSpendFixture, shotsDraft, spendWorld, type SpendWorld } from "./agentPanelSpendConfirmTestUtils";
 
@@ -219,4 +221,43 @@ describe("内存 store 不再有第二份出价默认（D5）", () => {
     await store.create({ operationId: OPERATION_ID, projectId: PROJECT_ID, candidate: candidate("img-model"), now: now() });
     expect(() => store.present(PROJECT_ID, OPERATION_ID, now(), undefined)).toThrow(/no offer ledger/);
   });
+});
+
+it.each([true, false])("试拍只认签发时等待的报价（已换范围 %s）", async (replace) => {
+  const world = spendWorld();
+  await shotsDraft(world, [{}, {}, {}], false);
+  const { operations, receipts, handler, owner } = world;
+  const planning = issueGenerationPlanningForTest(handler);
+  const { requestGenerationGate } = createRunOwnedGenerationGateAuthority({ owner, operations, planning, receipts, now });
+  const quote = async (shotIds: string[]) => await requestGenerationGate({
+    lease, params: { operationId: OPERATION_ID, shotIds },
+  }) as { gateId: string; handoff: { challengeToken: string } };
+  const first = await quote(replace ? ["shot-1", "shot-2", "shot-3"] : ["shot-2", "shot-3"]);
+  let next: typeof first | undefined;
+  let snapshot: ReturnType<typeof world.run> | undefined;
+  const { confirmInNomi } = createGenerationGateAnswers({
+    receipts,
+    rendererTargetIdentity: () => ({ webContentsId: 1, frameId: 0, origin: "app://nomi" }),
+    requestRendererDecision: async (_, card) => {
+      if (replace && !next) {
+        next = await quote(["shot-2", "shot-3"]);
+        expect(next.gateId).not.toBe(first.gateId);
+        snapshot = world.run();
+      }
+      return { challengeId: card.challengeId, purpose: card.purpose, confirmed: false, trialFirst: true };
+    },
+    onTrialFirst: async (target) => { await operations.trialNarrow!(target, now()); },
+  });
+  const answer = await confirmInNomi(first.handoff);
+  if (replace) {
+    expect(snapshot).toBeDefined();
+    expect.soft(world.run().revision).toBe(snapshot!.revision);
+    expect.soft(answer).toMatchObject({ confirmed: false, reason: "unshown" });
+    expect.soft(answer.trialFirst).toBeUndefined();
+    expect(world.run()).toEqual(snapshot);
+  } else {
+    expect(answer).toMatchObject({ confirmed: false, trialFirst: true });
+    expect(world.run().generationPlan?.shots?.filter(shot => shot.included).map(shot => shot.shotId)).toEqual(["shot-2"]);
+  }
+  expect(world.sentShots()).toEqual([]);
 });

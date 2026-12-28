@@ -55,6 +55,10 @@ export const SCAN_GUARDS = Object.freeze([
  */
 export const SCAN_GUARD_CI_ONLY = Object.freeze([
   {
+    reason: '扫描全部工作流以防文档修补器恢复自动提交。quality-gate.yml 的 Autosync publication regression 单独直跑，不重复占用推送前的底线守卫。',
+    files: ['docs/fixes/docs-autosync.node-test.mjs'],
+  },
+  {
     reason: 'Bucket-3 全仓扫描型守卫：由 Cloud CI Unit/Contracts 完整执行；本地 pre-push 仅保留 <=8 条快速底线守卫（<4s）以守住 <=25s 推送预算',
     files: [
       'scripts/model-status-one-home.test.mjs',

@@ -37,6 +37,7 @@ import {
   NARROW_MOTION_CLEAR_MS,
   NARROW_TIER_QUERY,
   NARROW_TIER_WIDTH,
+  carryAgentToCanvas,
   chooseAgentPlacement,
   clampRect,
   clearAgentNarrowMotion,
@@ -238,6 +239,13 @@ export function ShellAgentHost({
   const { t } = useTranslation()
   const form = useShownForm(surface)
   const entry = useNomiEntry(surface)
+  // 正聊着切到画布，对话跟过来。画出来之前就定好，画布不会先铺满再让开。
+  const leaving = React.useRef(surface)
+  React.useLayoutEffect(() => {
+    const from = leaving.current
+    leaving.current = surface
+    if (surface === 'generation' && from !== surface) carryAgentToCanvas(from, useResidentActivityStore.getState().talking)
+  }, [surface])
   const handleCollapsedCapsuleClick = React.useCallback(() => {
     if (modalInputLayerCovers(document.body)) return
     openAgent(surface)

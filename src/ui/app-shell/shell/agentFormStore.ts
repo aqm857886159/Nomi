@@ -4,11 +4,12 @@
 // 三种东西分开放，对外只给动作、不给形态：
 //   · 人选的、要存的（这里，persist，每页一份）：开着时摆在哪（`placement`：浮窗 / 停靠）+ 收没收起（`collapsed`），
 //     加浮窗的位置大小。收起后入口在顶栏最右（NomiEntryTopbar 板，2026-11-22「全部收进顶栏」，内容区里不再有小球）。收起不丢摆法：再点开回到上次选的那个（用户 2026-11-14 拍板「回到上次选的」）。
-//   · 此刻怎么显示、不该存的（agentFormViewStore，不挂 persist，每页一份）：窄窗档里的点开 / 收起、机器的临时让位。
+//   · 此刻怎么显示、不该存的（agentFormViewStore，不挂 persist，每页一份）：窄窗档里的点开 / 收起、机器的临时让位、画布跟着上一页开着。
 //   · 算出来的：`shownForm(页)` / `useShownForm(页)`，全仓唯一一处算「此刻显示的形态」。
 // 人的动作只有三个：`openAgent` / `collapseAgent` / `chooseAgentPlacement`——宽窗写人选的那份；窄窗档里点开 / 收起只写此刻那份
 // （WindowNarrow 板 D2，用户 2026-11-07：存下的形态一个字节不改），选摆法照写人选的那份。
 // 机器的让位（指向节点时让开、去画布挑参考图时摆出来）只写此刻那份：`machineHold`，不改人存的（协调 2026-11-14）。
+// 正聊着切到画布，对话跟过来（`carryAgentToCanvas`，2026-12-27）：直接进项目、重开软件、一句话都没说过，画布还是全宽、右下站着纸人。
 // 让位没有「机器自己撤」：结束只靠人的动作（三个动作都先清它）、跨窗宽、离开项目、关掉重开。「回到对话」也是人的打开动作。
 //
 // 剪辑页（2026-12-27）只有一张右卡：选中一镜是属性，什么都不选是对话。「停靠」在这一页就是那张卡，卡开没开 = 这一页的 Nomi 收没收起，
@@ -26,8 +27,10 @@ import {
   NARROW_TIER_QUERY,
   NARROW_TIER_WIDTH,
   clearNarrowMotionView,
+  declineCanvasFollow,
   useAgentFormViewStore,
   WINDOW_SIZED_SURFACES,
+  writeCanvasFollows,
   writeMachineHold,
   writeNarrow,
   writeNarrowShown,
@@ -172,8 +175,9 @@ function opened(surface: AgentFormSurface, prefs: Prefs, narrow: boolean): Agent
 }
 
 /** 唯一的派生：人存的 × 此刻的覆盖 → 此刻显示的形态。 */
-function derive(surface: AgentFormSurface, prefs: Prefs, view: { narrow: boolean; shown: NarrowShown; machine: MachineHold }): AgentForm {
+function derive(surface: AgentFormSurface, stored: Prefs, view: { narrow: boolean; shown: NarrowShown; machine: MachineHold; follows: boolean }): AgentForm {
   if (view.machine === 'collapsed') return 'collapsed'
+  const prefs = view.follows && surface === 'generation' ? { ...stored, collapsed: false } : stored
   const base: AgentForm = view.narrow && view.shown
     ? (view.shown === 'open' ? opened(surface, prefs, true) : 'collapsed')
     : natural(prefs, view.narrow)
@@ -187,6 +191,7 @@ export function shownForm(surface: AgentFormSurface): AgentForm {
     narrow: view.narrow[surface],
     shown: view.narrowBySurface[surface],
     machine: view.machineBySurface[surface],
+    follows: view.canvasFollows,
   })
 }
 
@@ -196,7 +201,8 @@ export function useShownForm(surface: AgentFormSurface): AgentForm {
   const narrow = useAgentFormViewStore((state) => state.narrow[surface])
   const shown = useAgentFormViewStore((state) => state.narrowBySurface[surface])
   const machine = useAgentFormViewStore((state) => state.machineBySurface[surface])
-  return derive(surface, { placement, collapsed }, { narrow, shown, machine })
+  const follows = useAgentFormViewStore((state) => state.canvasFollows)
+  return derive(surface, { placement, collapsed }, { narrow, shown, machine, follows })
 }
 
 /** 窄窗档：外壳那条 matchMedia 写（剪辑页以外的三页）。`animate: false` = 启动时的第一次对齐，不是「跨过」阈值，不播过渡。 */
@@ -227,28 +233,29 @@ function showNarrow(surface: AgentFormSurface, shown: 'collapsed' | 'open'): voi
   writeNarrowShown(surface, collapsed === (shown === 'collapsed') ? null : shown)
 }
 
-/** 打开这一页的 Nomi，回到上次选的摆法。宽窗记下「开着」；窄窗档只改此刻。 */
+/** 打开这一页的 Nomi，回到上次选的摆法。宽窗记下「开着」；窄窗档只改此刻。已经开着（画布跟过来的）就不记。 */
 export function openAgent(surface: AgentFormSurface): void {
   writeMachineHold(surface, null)
   if (isAgentNarrow(surface)) showNarrow(surface, 'open')
-  else writePrefs(surface, { collapsed: false })
+  else if (shownForm(surface) === 'collapsed') writePrefs(surface, { collapsed: false })
 }
 
 /** 收起（入口在顶栏最右）。宽窗记下「收着」（摆法不动）；窄窗档只改此刻。 */
 export function collapseAgent(surface: AgentFormSurface): void {
   writeMachineHold(surface, null)
+  if (surface === 'generation') declineCanvasFollow()
   if (isAgentNarrow(surface)) showNarrow(surface, 'collapsed')
   else writePrefs(surface, { collapsed: true })
 }
 
 /**
  * 人在形态切换（面板头部、「⋯」）里明确选浮窗 / 停靠：照写人选的摆法，并打开。
- * 宽窗连「开着」一起记；窄窗档只记摆法，开着是此刻的（窄窗里点开不改存下的开没开）。
+ * 宽窗从收着点的连「开着」一起记；窄窗档只记摆法，开着是此刻的（窄窗里点开不改存下的开没开）。
  */
 export function chooseAgentPlacement(surface: AgentFormSurface, placement: AgentPlacement): void {
   writeMachineHold(surface, null)
   if (!isAgentNarrow(surface)) {
-    writePrefs(surface, { placement, collapsed: false })
+    writePrefs(surface, shownForm(surface) === 'collapsed' ? { placement, collapsed: false } : { placement })
     return
   }
   writePrefs(surface, { placement })
@@ -270,7 +277,21 @@ export function showPreviewCard(shown: boolean): void {
   else openAgent('preview')
 }
 
-// ── 机器的让位。只写此刻那份，人存的一个字节不动 ─────────────────────────────────────────────
+// ── 换页带过来的、机器的让位。只写此刻那份，人存的一个字节不动 ─────────────────────────────────
+
+/**
+ * 换到画布这一页时外壳调一次：刚离开的那一页开着、这段对话里又有话，画布这边就跟着开着。
+ * 那边收着、还没说过话、他在画布上亲手收过，都不跟——照人存的来（默认全宽、右下站着纸人）。
+ */
+export function carryAgentToCanvas(from: AgentFormSurface, talking: boolean): void {
+  const { canvasFollows: followed, canvasFollowDeclined: declined } = useAgentFormViewStore.getState()
+  const follows = talking && !declined && shownForm(from) !== 'collapsed'
+  writeCanvasFollows(follows)
+  if (!isAgentNarrow('generation')) return
+  // 停靠放不下时「开着」是此刻那份覆盖：跟过来就摆出来；这次不跟，把上次跟过来时摆的撤掉。
+  if (follows) showNarrow('generation', 'open')
+  else if (followed) writeNarrowShown('generation', null)
+}
 
 /**
  * 机器临时改这一页此刻怎么显示：'collapsed' = 让开（指向节点时对话挡住画布，收到顶栏入口）；'open' = 摆出来（去画布挑参考图）。

@@ -13,15 +13,11 @@
  *
  * ── advisory 是什么（不是「关掉门岗」）──
  * `--advisory=` 里点名的门岗**照样跑、照样打印**，但它的失败不阻断本次验证，而是
- * 变成一条 GitHub warning 注解 + 汇总里的一行。前提是**这类失败有别的主体负责补齐**：
- * 目前只有三个文档/生成物门（docs-index / doc-status / ledger），补齐方是
- * `.github/workflows/docs-autosync.yml`（main 合入后自动重生成并回写）。
- * 它们的共同点是「红了也拦不住任何生产 bug，只拦记账」，且**补齐动作是确定性的、机器能做**。
- * 判据没有放松：直接跑 `pnpm run check:docs-index` 仍然 exit 1，autosync 就是靠这个语义验收的。
+ * 变成一条 GitHub warning 注解 + 汇总里的一行。当前名单为空。
+ * 账本由作者按需生成并核对，不随 main 自动回写。
  *
- * 谁能进 advisory 名单：**两类，只有两类**，且都由 `run-gates-contracts.node-test.mjs` 逐条钉住身份。
- *   ① **有机器补齐主体**：失败可由机器确定性补齐，且补齐主体已经存在并会真的跑
- *      （docs-index / doc-status / ledger ← `.github/workflows/docs-autosync.yml`）。
+ * advisory 名单由 run-gates-contracts.node-test.mjs 逐条钉住身份。
+ *   ① 有机器补齐主体时，必须核实指定工作流确实在执行。
  *   ② **判断题提醒**（2026-09-07 新增，`check:research-sources` 是第一条）：判据本身是判断题，
  *      机器**原理上补不了**，而硬拦会逼出「写一节假的来过门」——那比没有更糟。
  *      入选门槛很窄：判据必须允许「明写理由也算达标」的诚实出口，否则它就不是提醒而是躲。
@@ -50,13 +46,12 @@ export class GateConfigError extends Error {}
 
 /**
  * 每个 advisory 门岗的**真实补齐机制**（2026-10-06）：汇总里的提示文案只许按这张表出，
- * 不许对所有 advisory 统一说「自动补齐」——要人判断的失败 docs-autosync 补不了，
- * 那句话就是假的。kind: 'machine' = 有机器补齐主体（`by` 是工作流文件，必须真的存在并提到这个门岗）；
+ * kind: 'machine' 的 by 必须指向确实执行该门岗的工作流。
  * kind: 'human' = 要人判断，`how` 写清谁、怎么补。没声明的 advisory 一律当 human 处理（不许默认说自动补齐）。
  * 体检：run-gates-contracts.node-test.mjs 逐条核对「声明 ↔ 工作流 ↔ 打出来的文案」。
  */
 export const ADVISORY_FILL = Object.freeze({
-  'check:ledger': Object.freeze({ kind: 'machine', by: '.github/workflows/docs-autosync.yml' }),
+  'check:ledger': Object.freeze({ kind: 'human', how: '由作者核实计划状态，运行 pnpm run gen:ledger 后用 pnpm run check:ledger 核对' }),
 })
 
 /** 一个 advisory 门岗在汇总 / 注解里的补齐说明（文案唯一出处）。 */
@@ -201,10 +196,8 @@ export async function runGateSuite({ gates, advisory, runGate, readWorktreeSnaps
         write(
           `${annotation(
             'warning',
-            note.machine ? 'docs-autosync' : failure.name,
-            note.machine
-              ? `${failure.name} 未通过：这是文档/生成物记账门，合入 main 后由 docs-autosync 工作流自动补齐并回写；本 PR 无需为它单开一个 commit。想现在就修：pnpm run ${failure.name}`
-              : `${failure.name} 未通过：${note.text}。想看详情：pnpm run ${failure.name}`,
+            failure.name,
+            `${failure.name} 未通过：${note.text}。想看详情：pnpm run ${failure.name}`,
           )}\n`,
         )
       }

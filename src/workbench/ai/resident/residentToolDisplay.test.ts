@@ -17,6 +17,14 @@ const translate = (key: string, options?: Record<string, unknown>): string => {
 }
 
 describe('resident tool display projection', () => {
+  it('describes add_shots without claiming placement before the canvas has received it', () => {
+    expect(readableToolSummary(translate, 'add_shots')).toBe('agentResident.toolShotsAddSummary')
+    for (const locale of [zhAgentResident, enAgentResident]) {
+      expect(locale.toolShotsAddSummary).not.toMatch(/画布|canvas/i)
+      expect(locale.toolShotsAddSummary).toMatch(/不生成|without generating/i)
+    }
+  })
+
   it('names every current lane tool and preserves operation-specific effects', () => {
     expect(modelFacingToolSpecs('internal').filter(spec => readableToolName(translate, spec.name) === 'agentResident.toolGeneric')
       .map(spec => spec.name)).toEqual([])

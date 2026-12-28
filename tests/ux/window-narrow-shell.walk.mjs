@@ -391,7 +391,8 @@ async function runRound({ locale, scheme, tag, projectName }) {
           sendInside: box && send ? send.left >= box.left && send.right <= box.right - 1 : null,
         }
       }, AGENT_PANEL)
-      check(`${BOARD.tight} 1100（面板 340）：Skill 带字`, wide.skillTextShown === true, JSON.stringify(wide))
+      // 工具行加了用量圈以后，「Skill」两个字在 403 宽以下就收（图上定的是「先收这两个字」），340 宽只剩图标。
+      check(`board:UsageRing/ring.toolbar 1100（面板 340）：Skill 先收成图标`, wide.skillTextShown === false, JSON.stringify(wide))
       check(`${BOARD.tight} 1100（面板 340）：发送钮在输入框里、这一排不溢出`, wide.sendInside === true && wide.rowOverflow === 0, JSON.stringify(wide))
       // 1100 停靠态下切到小窗，验证「停靠」钮可点不灰，再切回停靠。
       await clickOrFail(win.locator(`${AGENT_PANEL} [data-agent-form-to="float"]`).first(), '1100 停靠切小窗核验停靠钮')

@@ -5,7 +5,7 @@
  *   ① 两个门岗同时失败时，**两个都出现在汇总里**——这正是废掉 `&&` 早退要买到的东西；
  *   ② 全过时退出 0，且不打任何 warning 注解；
  *   ③ advisory 门岗失败时：job 不失败（exitCode 0）、但确实出了一条 GitHub warning 注解。
- *      ③ 就是「PR 上 docs-index 缺一条只 warning、不阻断」的机器判据。
+ *      ③ 用例显式传入 advisory，实际名单由 package.json 决定。
  * 另加配置面的 fail-closed：链为空 / 门岗重名 / advisory 点名了不在链里的门岗 / 脚本不存在，
  * 全部报错而不是「跳过」——静默不跑的门岗和不存在的门岗在 CI 输出里长得一模一样。
  */
@@ -139,8 +139,8 @@ test('advisory 门岗失败：只出 warning 注解，job 不失败', async () =
   assert.equal(result.failures.length, 0)
   assert.deepEqual(result.advisoryFailures.map((failure) => failure.name), ['check:ledger'])
   const output = h.output()
-  assert.match(output, /::warning title=docs-autosync::check:ledger 未通过/)
-  assert.match(output, /docs-autosync 工作流自动补齐/)
+  assert.match(output, /::warning title=check:ledger::check:ledger 未通过.*pnpm run gen:ledger/)
+  assert.doesNotMatch(output, /docs-autosync|自动补齐/)
   // 注解正文必须是单行：workflow command 是按行解析的，混进裸换行会把注解截断。
   const annotationLine = output.split('\n').find((line) => line.startsWith('::warning'))
   assert.ok(annotationLine.length > 40)
@@ -225,7 +225,7 @@ test('慢测试名单：文件被挪出命令又没接到别处 → 红；真仓
   assert.match(slowTestFileProblems(noNodeSuites, resolveReachable(noNodeSuites, 'gates'), SLOW_TEST_FILES, { fullLaneCoveredFiles }).join('\n'), /tier2\.node-test\.mjs.*没人跑/)
 })
 
-test('package.json 的 gates:contracts 就是这个 runner，且 advisory 只限两类、逐条点名', async () => {
+test('package.json 的 gates:contracts 使用这个 runner，advisory 逐条点名', async () => {
   const { default: fs } = await import('node:fs')
   const { default: path } = await import('node:path')
   const { fileURLToPath } = await import('node:url')
@@ -236,47 +236,39 @@ test('package.json 的 gates:contracts 就是这个 runner，且 advisory 只限
 
   const { gates, advisory } = parseGateArgs(command.split(/\s+/).slice(5))
   assertGatesExist(gates, scripts)
-  // advisory 名单不许长大。两类各自点名，加一条就得回来改这里并写清它属于哪类——
+  // advisory 名单不许长大，增加时需要说明归属。
   // 这就是「不许悄悄降级门岗」那道棘轮本体。
   // 2026-10-01 用户按门岗账本（docs/audit/2026-10-01-gate-ledger.md）拍板：docs-index / doc-status / research-sources
-  // 三道 advisory 49/49 次都红、永远不阻断、没有读者，移出 PR 的 Contracts（脚本留着，docs-autosync 还要用）。
-  const AUTOSYNC_BACKED = []
+  // 三道 advisory 49/49 次都红，已经移出 PR 的 Contracts。
+  const MACHINE_BACKED = []
   // 判断题提醒：机器原理上补不了，硬拦会逼出假章节。目前没有（research-sources 已移出 PR）。
   const JUDGMENT_REMINDERS = []
   // 降级为提示（用户拍板）：判据仍在、仍会打印，只是不再阻断 PR。目前没有：check:concept-owners 于 2026-10-19 用户拍板改回阻断。
   const DOWNGRADED_HINTS = []
-  assert.deepEqual([...advisory].sort(), [...AUTOSYNC_BACKED, ...JUDGMENT_REMINDERS, ...DOWNGRADED_HINTS].sort())
+  assert.deepEqual([...advisory].sort(), [...MACHINE_BACKED, ...JUDGMENT_REMINDERS, ...DOWNGRADED_HINTS].sort())
   // 三道被移出的 advisory 不许悄悄回到 PR 的 Contracts 里
   for (const removed of ['check:docs-index', 'check:doc-status', 'check:ledger', 'check:research-sources', 'check:door-map']) {
     assert.ok(!gates.includes(removed), `${removed} 已按用户拍板移出 PR 的 Contracts`)
   }
 
-  // ① 类：每一条都必须有一个真的会跑的自动补齐主体（现在只有 docs-autosync）。
-  const autosync = fs.readFileSync(path.join(repoRoot, '.github/workflows/docs-autosync.yml'), 'utf8')
-  for (const name of AUTOSYNC_BACKED) {
-    assert.match(autosync, new RegExp(name.replace(':', '[:-]')), `${name} 必须由 docs-autosync 验收补齐结果`)
+  // 有机器补齐主体时，下面的体检还会核对对应的工作流。
+  for (const name of MACHINE_BACKED) {
+    assert.equal(ADVISORY_FILL[name]?.kind, 'machine', name)
   }
-  // ② 类：反过来钉死——它**不该**有机器补齐主体，否则它就该降到 ① 类去。
   for (const name of JUDGMENT_REMINDERS) {
-    assert.doesNotMatch(autosync, new RegExp(name.replace(':', '[:-]')), `${name} 能被机器补齐的话就不属于判断题提醒`)
+    assert.equal(ADVISORY_FILL[name]?.kind, 'human', name)
     // 诚实出口必须真的存在：门岗自己得说清「明写理由也算达标」。
     const source = fs.readFileSync(path.join(repoRoot, 'scripts', `${name.replace('check:', 'check-')}.mjs`), 'utf8')
     assert.match(source, /明写|也算达标/u, `${name} 必须给出「明写理由也算达标」的诚实出口`)
   }
 })
 
-test('Docs Gate Autosync never writes protected main directly and updates one fixed-branch PR without skipping CI', async () => {
-  const { default: fs } = await import('node:fs')
-  const { default: path } = await import('node:path')
-  const { fileURLToPath } = await import('node:url')
-  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-  const autosync = fs.readFileSync(path.join(repoRoot, '.github/workflows/docs-autosync.yml'), 'utf8')
-  assert.match(autosync, /peter-evans\/create-pull-request@v7/)
-  assert.match(autosync, /^\s+branch:\s*docs\/autosync\s*$/m)
-  assert.doesNotMatch(autosync, /branch-suffix:|\[(?:skip ci|ci skip|no ci|skip actions|actions skip)\]|skip-checks:\s*true/i)
-  assert.doesNotMatch(autosync, /git push[^\n]*HEAD:main/)
-  assert.doesNotMatch(autosync, /gh pr create|DOCS_AUTOSYNC_TOKEN|gh workflow run/)
-  assert.match(autosync, /token:\s*\$\{\{ secrets\.GITHUB_TOKEN \}\}/)
+test('交付账本由作者核对，不能承诺合入后有工作流代写', () => {
+  assert.equal(ADVISORY_FILL['check:ledger'].kind, 'human')
+  const note = advisoryNote('check:ledger')
+  assert.equal(note.machine, false)
+  assert.match(note.text, /pnpm run gen:ledger.*pnpm run check:ledger/)
+  assert.doesNotMatch(note.text, /自动补齐|docs-autosync/)
 })
 
 test('体检：每个 advisory 门岗的提示文案和它真实的补齐机制对得上（有机器补齐主体的才可以说「自动补齐」）', async () => {
@@ -304,7 +296,7 @@ test('体检：每个 advisory 门岗的提示文案和它真实的补齐机制�
   assert.doesNotMatch(advisoryNote('check:not-declared').text, /自动补齐/)
 })
 
-test('advisory 失败的汇总按门岗各自的补齐机制出文案：没声明补齐机制的按人工，不被说成 docs-autosync 自动补齐', async () => {
+test('未声明的提醒按人工处理，账本给出作者可执行的核对步骤', async () => {
   const run = harness({ 'check:needs-human': { code: 1, output: '登记缺了\n' }, 'check:ledger': { code: 1, output: '账本过期\n' } })
   await runGateSuite({ gates: ['check:needs-human', 'check:ledger'], advisory: new Set(['check:needs-human', 'check:ledger']), runGate: run.runGate, write: run.write, env: {} })
   const lines = run.output().split('\n')
@@ -312,5 +304,6 @@ test('advisory 失败的汇总按门岗各自的补齐机制出文案：没声�
   const docs = lines.find((line) => line.includes('· check:ledger'))
   assert.doesNotMatch(owners, /自动补齐/)
   assert.match(owners, /按人工处理/)
-  assert.match(docs, /自动补齐/)
+  assert.match(docs, /pnpm run gen:ledger.*pnpm run check:ledger/)
+  assert.doesNotMatch(docs, /自动补齐/)
 })

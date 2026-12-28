@@ -96,7 +96,7 @@ export function ProjectCard({ project, problem, syncBadge, onOpen, onRename, onR
         </div>
       </div>
       {draftName === null ? (
-        <div className="mt-2 line-clamp-2 text-balance text-body-sm font-semibold text-nomi-ink [overflow-wrap:anywhere]" title={project.name}>{project.name}</div>
+        <div className="mt-2 line-clamp-2 text-body-sm font-semibold text-nomi-ink [overflow-wrap:anywhere]" title={project.name}>{project.name}</div>
       ) : (
         <input
           type="text"

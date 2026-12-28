@@ -6,22 +6,40 @@ import type { flowWithReceipts } from '../pointer/generationReceiptFacts'
 import { IconArrowBackUp } from './AgentPanelV4Icons'
 import type { ToolReceipt } from './agentPanelV4Types'
 import { flowItemNotices } from './useDirectorPatchNotices'
+import { UndoRequest, useReceiptUndo } from './useReceiptUndo'
+
+type FlowRow = ReturnType<typeof flowWithReceipts>[number]
+
+/** 点撤销可能立刻从完整对话跳到片段属性。两边认同一张回执，手改退掉或换对话就忘掉这次点击。 */
+export function V4ReceiptUndoScope({ rows, conversationKey, children }: {
+  rows: readonly FlowRow[]
+  conversationKey?: string
+  children: React.ReactNode
+}): JSX.Element {
+  const [request, setRequest] = React.useState<{ id: string; key?: string } | null>(null)
+  if (request && (request.key !== conversationKey || !rows.some(row =>
+    'item' in row && row.item.kind === 'tool' && row.item.receipt.toolCallId === request.id && row.item.receipt.undoHint
+  ))) setRequest(null)
+  const value = React.useMemo(() => ({
+    id: request?.id,
+    ask: (id: string) => setRequest({ id, key: conversationKey }),
+  }), [conversationKey, request])
+  return <UndoRequest.Provider value={value}>{children}</UndoRequest.Provider>
+}
 
 /** 选中一段时，属性下面那一问一答的最后一行：刚才那几处一下撤掉（设计图 06）。改了什么，改到的数自己标着。 */
 function V4ChangesUndo({ receipt, onUndo }: { receipt: ToolReceipt; onUndo: () => void }): JSX.Element | null {
   const { t } = useTranslation()
-  const [asked, setAsked] = React.useState(false)
+  const { hint, undo } = useReceiptUndo(receipt, onUndo)
   if (receipt.undone) return <p className="m-0 text-body-sm text-nomi-ink-40" data-v4-changes-undone="true">{receipt.trailing}</p>
   if (!receipt.undoable) return null
   return <div>
-    <WorkbenchButton size="sm" variant="text" className="-ml-2 px-2 text-body-sm font-semibold text-nomi-ink" data-v4-changes-undo="true" onClick={() => { setAsked(true); onUndo() }}>
+    <WorkbenchButton size="sm" variant="text" className="-ml-2 px-2 text-body-sm font-semibold text-nomi-ink" data-v4-changes-undo="true" onClick={undo}>
       <IconArrowBackUp />{t('agentPanelV4.undoChanges', { count: receipt.changes })}
     </WorkbenchButton>
-    {asked && receipt.undoHint ? <p className="m-0 text-micro text-nomi-ink-60" role="status" data-v4-receipt-undo-hint>{receipt.undoHint}</p> : null}
+    {hint ? <p className="m-0 text-micro text-nomi-ink-60" role="status" data-v4-receipt-undo-hint>{hint}</p> : null}
   </div>
 }
-
-type FlowRow = ReturnType<typeof flowWithReceipts>[number]
 
 /**
  * 剪辑页选中一段时，属性下面只露这次说的那一问一答（设计图 06）：做完的过程不露，刚改的那几处收成最后一行「撤销」，

@@ -234,6 +234,8 @@ export interface OpenLaneOptions {
     settled(call: RuntimeToolCall): void
     /** `prepare` 过的这一次调用是不是什么都撤不回（主进程账本说的，不看模型参数）。是 → 闸不出确认卡。缺席 = 照旧问。 */
     nothingToRevoke?(toolCallId: string): boolean
+    /** `prepare` 换算完真实目标编号后，给审批确认卡显示的规范化参数（与执行共用同一次换算结果）。 */
+    displayArgs?(toolCallId: string): unknown
   }
   /**
    * 这条 lane 看得见的技能索引（name + description + SKILL.md 绝对路径）。
