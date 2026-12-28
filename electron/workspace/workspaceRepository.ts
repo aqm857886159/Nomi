@@ -49,7 +49,7 @@ import { workspaceFileStamp, workspaceProjectBackupFile, workspaceProjectFile } 
 import { repairCanvasLogDamage } from "./canvasLogDamageRepair";
 import {
   drainWorkspaceSyncBaselines, hasWorkspaceReadTarget, nativeDirectoryInstance, nativeDirectoryInstanceAsync, readWorkspaceSyncBaseline,
-  readWorkspaceSyncBaselineAsync, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync,
+  readWorkspaceSyncBaselineAsync, WorkspaceFolderChangedError, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync,
 } from "./workspaceSyncBaseline";
 import { WorkspaceManifestLockBusyError, releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from "./workspaceManifestLock";
 import { nativeTrashReceipt } from "./workspaceTrashReceipt";
@@ -293,7 +293,16 @@ export function readWorkspaceProject(
     return null;
   }
   let instance: string | undefined;
-  readWorkspaceSyncBaseline(deps.settingsRoot, projectId, entry.rootPath, "registered", value => { instance = value; });
+  try {
+    readWorkspaceSyncBaseline(deps.settingsRoot, projectId, entry.rootPath, "registered", value => { instance = value; });
+  } catch (error) {
+    // 只有只读快照证实登记指向另一项目，才是查无此项。同号副本或身份不明都不能降级为缺失。
+    if (error instanceof WorkspaceFolderChangedError) {
+      const other = readWorkspaceManifestSnapshot(entry.rootPath);
+      if (other && other.id !== projectId) return null;
+    }
+    throw error;
+  }
   instance ??= nativeDirectoryInstance(entry.rootPath);
   const manifest = readManifestOrMigrateLegacy(entry.rootPath);
   if (!manifest || manifest.id !== projectId) {
@@ -313,7 +322,10 @@ export async function readWorkspaceProjectAsync(
   try {
     if (!await hasWorkspaceReadTarget(deps.settingsRoot, projectId, rootPath, value => { instance = value; })) return null;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code === "workspace_folder_changed") {
+    if (!(error instanceof WorkspaceFolderChangedError)) throw error;
+    const other = await readWorkspaceManifestSnapshotAsync(rootPath);
+    if (other && other.id !== projectId) return null;
+    if (error.code === "workspace_folder_changed") {
       const preview = await restoredWorkspaceSnapshot(deps.settingsRoot, projectId, rootPath);
       if (preview) return { ...preview, lastKnownRootPath: rootPath };
     }

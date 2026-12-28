@@ -301,13 +301,19 @@ export function relocateWorkspaceBaselines(settingsRoot: string, moves: Workspac
   return true;
 }
 
+export class WorkspaceFolderChangedError extends Error {
+  constructor(readonly code: "workspace_location_unconfirmed" | "workspace_folder_changed") {
+    super("Workspace folder changed");
+  }
+}
+
 // 自动找回只投影已核对的同一实体。不能靠一次读取把旧位置或未确认的正文改掉。
 function located(entry: WorkspaceSyncBaseline | undefined, root: string, observed: string | undefined) {
   // 登记写完、位置凭据写失败时，旧外部目录没有实例字段。异址拒绝首登，
   // 否则「重新检查」会把用户从未确认的外部改动记成基线。
-  if (entry && root !== entry.rootPath && (entry.pending || !entry.nativeInstance)) throw new Error("Workspace folder changed");
+  if (entry && root !== entry.rootPath && (entry.pending || !entry.nativeInstance)) throw new WorkspaceFolderChangedError("workspace_location_unconfirmed");
   if (!entry?.nativeInstance) return entry;
-  if (observed !== entry.nativeInstance) throw Object.assign(new Error("Workspace folder changed"), { code: "workspace_folder_changed" });
+  if (observed !== entry.nativeInstance) throw new WorkspaceFolderChangedError("workspace_folder_changed");
   return { ...entry, rootPath: root };
 }
 

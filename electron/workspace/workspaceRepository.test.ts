@@ -9,6 +9,7 @@ import {
   diagnoseWorkspaceProject,
   listWorkspaceProjects,
   readWorkspaceProject,
+  readWorkspaceProjectAsync,
   recoverWorkspaceProject,
   resolveWorkspaceProjectDir,
   saveWorkspaceProject,
@@ -552,7 +553,7 @@ describe("workspace repository", () => {
     warnSpy.mockRestore();
   });
 
-  it("returns null for stale registry entries whose manifest id does not match", () => {
+  it("returns null for stale registry entries whose manifest id does not match", async () => {
     const staleRoot = makeTempDir();
     const actualRoot = makeTempDir();
     const repoDeps = deps();
@@ -570,9 +571,20 @@ describe("workspace repository", () => {
       ),
     );
 
+    const files = [workspaceProjectFile(staleRoot), workspaceProjectFile(actualRoot), recentWorkspacesPath(repoDeps.settingsRoot)];
+    const contents = () => files.map(file => fs.readFileSync(file));
+    const before = contents();
+    await expect(readWorkspaceProjectAsync(stale.id, repoDeps)).resolves.toBeNull();
     expect(readWorkspaceProject(stale.id, repoDeps)).toBeNull();
     expect(resolveWorkspaceProjectDir(stale.id, repoDeps)).toBeNull();
     expect(resolveWorkspaceProjectDir(actual.id, repoDeps)).toBe(path.resolve(actualRoot));
+    expect(contents()).toEqual(before);
+    // 同编号副本不能被当成另一个项目而吞掉目录变更。
+    fs.copyFileSync(workspaceProjectFile(staleRoot), workspaceProjectFile(actualRoot));
+    const copied = contents();
+    expect(() => readWorkspaceProject(stale.id, repoDeps)).toThrow("Workspace folder changed");
+    await expect(readWorkspaceProjectAsync(stale.id, repoDeps)).rejects.toThrow("Workspace folder changed");
+    expect(contents()).toEqual(copied);
   });
 });
 
