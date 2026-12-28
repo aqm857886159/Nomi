@@ -19,6 +19,7 @@ import {
   THINKING_LEVELS,
 } from '@earendil-works/pi-ai/providers/model-schema'
 import {
+  evaluateDefaultAssistantCapabilities,
   resolveProductionDefaultAssistants,
   validateDefaultAssistantEvidence,
 } from './check-default-assistant-completeness.mjs'
@@ -690,15 +691,13 @@ export async function generateModelFactsOutputs(root = repoRoot) {
   })
   const allErrors = [...errors, ...contextWindowErrors]
   const defaultAssistants = await resolveProductionDefaultAssistants(root)
-  for (const target of defaultAssistants) {
-    const fact = facts[target.modelKey]
-    if (!fact || !isPositiveInteger(fact.contextWindow)) {
-      allErrors.push(`default assistant ${target.vendorKey}/${target.modelKey} (${target.role}): missing positive contextWindow in piOwnerMap.json / pi-ai`)
-    }
-    const cacheRead = target.tokenPricing?.cacheReadPerMTokUsd
-    if (typeof cacheRead !== 'number' || !Number.isFinite(cacheRead) || cacheRead < 0) {
-      allErrors.push(`default assistant ${target.vendorKey}/${target.modelKey} (${target.role}): missing tokenPricing.cacheReadPerMTokUsd`)
-    }
+  const capabilityReport = evaluateDefaultAssistantCapabilities({
+    defaults: defaultAssistants,
+    ownerModels: ownerMap.models,
+    textFacts: facts,
+  })
+  for (const err of capabilityReport.errors) {
+    allErrors.push(`default assistant ${err}`)
   }
   if (allErrors.length > 0) {
     throw new Error(`Invalid model facts inputs:\n${allErrors.map((e) => `  - ${e}`).join('\n')}`)
