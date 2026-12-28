@@ -110,9 +110,9 @@ beforeAll(async () => { tools = await declarations() })
 it('accounts for both profiles, native factories, shared verb identities and the group selector', () => {
   const mcp = MCP_TOOL_RESOLVER.list().map(tool => tool.name)
   expect([LANE_MODEL_TOOL_CATALOG.length, LANE_DEFERRED_TOOL_CATALOG.length, LANE_NATIVE_TOOL_CATALOG.length, mcp.length])
-    .toEqual([10, 27, 1, 26])
-  expect(new Set([...published.keys(), ...mcp]).size).toBe(64)
-  expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(73)
+    .toEqual([10, 29, 1, 26])
+  expect(new Set([...published.keys(), ...mcp]).size).toBe(66)
+  expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(75)
   expect(tools.filter(t => !published.has(t.name)).map(t => t.name))
     .toEqual([...LANE_WINDOWS_CODING_TOOL_NAMES, 'nomi_request_tools'])
   expect(tools.filter(t => t.constrainedSampling).map(t => t.name)).toEqual(preferred)
@@ -153,7 +153,7 @@ it('accounts for both profiles, native factories, shared verb identities and the
     'read_script', 'read_timeline', 'read_transcript', 'search_media', 'write_script'])
   expect(new Set(inputs.map(([name]) => name))).toEqual(new Set(published.keys()))
   expect(inputs.filter(row => row[3] === 'normal').map(row => row[0])).toEqual(Object.keys(optional))
-  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(118)
+  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(120)
   for (const name of published.keys()) {
     const samples = inputs.filter(row => row[0] === name)
     expect(new Set(samples.map(row => row[4] === 'ok')), name).toEqual(new Set([true, false]))
@@ -313,7 +313,7 @@ function checkCorpus(rows: WireTool[], enabled: boolean) {
   // Optional scope:null is dropped on normal schemas. In strict mode pi can coerce "" to
   // the null branch of outputName or changeId, but the actual pattern must still reject that string.
   expect(coercions).toEqual(enabled ? ['undo/blank', 'export_video/blank'] : ['read_script/null'])
-  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [118, 17, 18, 11] : [118, 16, 17, 2])
+  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [120, 17, 18, 11] : [120, 16, 17, 2])
   expect(gaps).toEqual({
     ...(enabled ? { read_script: 1 } : {}), read_timeline: 2, preview_timeline: 2, stage_shot: 5, inspect_media: 2,
     read_transcript: 1, move_clips: 1, set_clip_properties: 1, swap_clip_media: 1, update_texts: 1, delete_from_canvas: 1,

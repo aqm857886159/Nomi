@@ -31,7 +31,7 @@ const list = <I extends z.ZodTypeAny>(item: I, most: number) => z.array(item).mi
 const says = <Z extends z.ZodTypeAny>(field: Z, text: string): Z =>
   (field instanceof z.ZodOptional ? field.unwrap().describe(text).optional() : field.describe(text)) as Z;
 const fromCanvas = ["model-authored", "from-read:look_at_canvas.id"] as const;
-const fromAudio = [...fromCanvas, "from-read:look_at_media.assetId"] as const;
+const fromAudio = [...fromCanvas, "from-read:search_media.assetId"] as const;
 const fromTimeline = ["model-authored", "from-read:read_timeline.pictures"] as const;
 
 const { startFrame, beforeClipId, items } = shapeOf(TABLE.place.forms[0]);
