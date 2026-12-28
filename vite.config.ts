@@ -351,6 +351,8 @@ export default defineConfig(async ({ command, mode }: ConfigEnv): Promise<UserCo
     build: {
       outDir: resolve(__dirname, 'dist'),
       emptyOutDir: true,
+      // macOS CI 会在写完产物后并发 gzip 统计时耗尽堆。保留原始体积和大块告警。
+      reportCompressedSize: false,
       modulePreload: {
         resolveDependencies(_filename: string, deps: string[]) {
           return deps.filter((dep) => !shouldDeferModulePreload(dep))

@@ -1,58 +1,57 @@
 {
-  "description": "v0.25.1 zero-cost real-window interaction checkup receipt before release candidate promotion (baseline cfc9c834a6)",
-  "issue": "https://github.com/aqm857886159/Nomi/issues/1775",
-  "baseline": "cfc9c834a69c060bdb0d4ca6da6c042a3be1a838",
+  "description": "Nomi 0.25.2 pre-RC checkup. The baseline identifies the frozen source. Candidate acceptance is pending.",
+  "baseline": "b0708de03cfb52e572ea6d73208d00f1ce864e2d",
   "layers": [
-    { "name": "full-walk-playbooks", "status": "verified" },
-    { "name": "ux-audit-sweep-strict", "status": "verified" },
-    { "name": "frame-reference-mode-continuity", "status": "verified" },
-    { "name": "canvas-zoom-media-continuity", "status": "verified" },
-    { "name": "i18n-sweep", "status": "verified" },
-    { "name": "feel-nightly", "status": "verified" },
-    { "name": "real-media-checklist-structure", "status": "verified" }
-  ],
-  "findings": [
     {
-      "id": "ESCAPE-LIGHTBOX",
-      "title": "Media preview Escape closes parent version grid",
-      "severity": "P1",
-      "disposition": "fixed:2141"
+      "name": "full-walk-playbooks",
+      "status": "blocked",
+      "reason": "Awaiting the candidate walkthrough report."
     },
     {
-      "id": "CANVAS-PAN-THRASH",
-      "title": "Hover layout thrashing during canvas pan",
-      "severity": "P1",
-      "disposition": "fixed:2152"
+      "name": "ux-audit-sweep-strict",
+      "status": "blocked",
+      "reason": "No strict audit report attached for this candidate."
     },
     {
-      "id": "PB11-DUPLICATE-SUBMISSION",
-      "title": "full-walk pb11 flagged duplicate-submission",
-      "severity": "P3",
-      "disposition": "notABug: canvasResendDecision and generationRunController properly raise confirmGenerationResend({ resultUnknown: true }); actions.mjs clickNodeGenerate auto-clicks confirm"
+      "name": "frame-reference-mode-continuity",
+      "status": "blocked",
+      "reason": "Candidate reference-mode checks outstanding."
     },
     {
-      "id": "PB06-TRANSIENT-SPINNER",
-      "title": "full-walk pb06 transient spinner label while switching provider under load",
-      "severity": "P3",
-      "disposition": "notABug: UI showed submitting state while persisted status still held prior error under load=34; run #2 completed 9/9 with zero stale spinner at settle"
+      "name": "canvas-zoom-media-continuity",
+      "status": "blocked",
+      "reason": "Candidate canvas and media checks outstanding."
     },
     {
-      "id": "EN-FIXTURE-CJK",
-      "title": "6 cjk-in-english-ui hits in full-walk pb02",
-      "severity": "P3",
-      "disposition": "notABug: all 6 hits are Chinese fixture display names created by the walkthrough script rather than product UI copy"
+      "name": "i18n-sweep",
+      "status": "blocked",
+      "reason": "Candidate language checks outstanding."
     },
     {
-      "id": "SWEEP-ERGONOMIC-DENSITY",
-      "title": "Pre-existing ergonomic findings at 1100x720 and 700x720 (0 runtime/404 errors)",
-      "severity": "P2",
-      "disposition": "deferred: ergonomic sweep density findings and min-width FAILED-creation-agent-dock 15s timeout are tracked for post-0.25.1 polish"
+      "name": "feel-nightly",
+      "status": "blocked",
+      "reason": "Attach the pre-RC run and triage record for this revision."
     },
     {
-      "id": "FULL-WALK-HARNESS-DEBT",
-      "title": "full-walk pb02/pb03/pb07/pb13 timeouts and proveProbe harness assertion debt",
-      "severity": "P2",
-      "disposition": "deferred: drag-disconnect/submenu/confirm timeouts and pb07-failure-kinds expectAbsent provenBy contract belong to walkthrough harness cleanup"
+      "name": "real-media-checklist-structure",
+      "status": "blocked",
+      "reason": "Checklist validation not recorded for this revision."
+    },
+    {
+      "name": "upgrade-roundtrip",
+      "status": "blocked",
+      "reason": "Verify old projects on installed builds, including overlapping saves, framing, region edits and history."
+    },
+    {
+      "name": "candidate-media-and-billing",
+      "status": "blocked",
+      "reason": "Check the installed creation flow, assistant edits, phone photos and approved billing receipts."
+    },
+    {
+      "name": "windows-upgrade-and-installer",
+      "status": "blocked",
+      "reason": "Verify the Windows installer, local projects and recovery after reopening."
     }
-  ]
+  ],
+  "findings": []
 }
