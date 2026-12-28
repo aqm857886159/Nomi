@@ -23,7 +23,7 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { useProjectWindowLifecycle } from './useProjectWindowLifecycle'
 import { createWorkbenchProjectPersistenceService } from './projectPersistenceService'
 import { listLocalProjects, renameLocalProject, saveProjectRecord } from './projectRepository'
-import { flushPendingWorkbenchProjectSaves, persistActiveWorkbenchProjectNow, readCanvasRecoveryTail, readCurrentWorkbenchProjectPayload } from './workbenchProjectSession'
+import { flushPendingWorkbenchProjectSaves, persistActiveWorkbenchProjectNow, readCanvasRecoveryTail, readCurrentWorkbenchProjectPayload, savesEditsToProject } from './workbenchProjectSession'
 
 vi.mock('../../design', () => ({ confirmDialog: async () => true }))
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir(), getAppPath: () => process.cwd() } }))
@@ -54,6 +54,33 @@ describe('v0.24.1 project persistence', () => {
     if (letter === 'B') expect(canvas().nodes.some(node => node.status === 'recoverable')).toBe(true)
     expect(save.mock.calls.length).toBe(0)
     expect(bytes() === originalBytes).toBe(true)
+  })
+
+  it.each([false, true])('an unopened summary cannot take over the active project (fresh service: %s)', async fresh => {
+    const { service, hydrated, projects, save, readDisk } = await open('A')
+    const other = projects.find(project => project.name.startsWith('项目C'))!
+    const before = fs.readFileSync(other.file)
+    const { id, name, createdAt, updatedAt, revision } = other.read()
+    const onSaveError = vi.fn()
+    const receiver = fresh
+      ? createWorkbenchProjectPersistenceService({ setActiveProject: vi.fn(), isActiveProject: () => true }) : service
+    const detach = receiver.bindProjectPersistence({
+      project: { id, name, createdAt, updatedAt, revision, rootPath: other.rootPath },
+      isHydrating: () => false, canPersist: () => true, onSaved: vi.fn(), onSaveError,
+    })
+    try {
+      expect(savesEditsToProject(id)).toBe(false)
+      expect(savesEditsToProject(hydrated.id)).toBe(true)
+      expect(onSaveError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ reason: { kind: 'binding-stale' } }))
+      const node = canvas().nodes[0]!
+      canvas().updateNodePrompt(node.id, 'only in the opened project')
+      await persistActiveWorkbenchProjectNow()
+      expect(save.mock.calls.map(([owner]) => owner)).toEqual([hydrated.id])
+      expect(readDisk().payload.generationCanvas.nodes.find(item => item.id === node.id)?.prompt).toBe('only in the opened project')
+    } finally {
+      await detach()
+    }
+    expect(fs.readFileSync(other.file)).toEqual(before)
   })
 
   it('a library rename preserves the delivered image in the manifest before replay', async () => {

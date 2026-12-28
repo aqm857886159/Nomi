@@ -16,7 +16,7 @@ import {
   type LocalProjectSummary,
 } from './library/localProjectStore'
 import type { RenameProject } from './project/useProjectRenameInput'
-import { applyRenameReceipt, sameProjectInstance } from './project/projectRename'
+import { applyListedProjectName, applyRenameReceipt, sameProjectInstance } from './project/projectRename'
 import type { WorkbenchProjectPersistenceService } from './project/projectPersistenceService'
 import {
   releaseProjectSession, saveBeforeProjectExit, suspendProjectSession, useProjectLeaveAction, useProjectWindowLifecycle,
@@ -176,12 +176,7 @@ export default function NomiStudioApp(): JSX.Element {
     if (!projectId) return
     const listed = projects.find(item => item.id === projectId)
     if (!listed || listed.missing || listed.unreadableReason) return
-    setActiveProject(previous => {
-      if (!previous || !sameProjectInstance(previous, listed) || previous.revision === undefined
-        || listed.revision === undefined || listed.revision <= previous.revision) return previous
-      const { name, updatedAt, savedAt, revision } = listed
-      return { ...previous, name, updatedAt, savedAt, revision }
-    })
+    setActiveProject(previous => applyListedProjectName(previous, listed))
   }, [bindingEpoch, projectId, projects])
   const [projectSurface] = React.useState(() =>
     createProjectCanvasReadSurfaceCoordinator({

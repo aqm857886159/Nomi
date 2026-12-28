@@ -42,6 +42,17 @@ export function renameCommand(
   }
 }
 
+// 列表和改名回执共用展示字段。不能把列表里的正文、封面或身份带回打开的项目。
+function nameFields({ name, revision, savedAt, updatedAt }: Summary | ProjectRenameReceipt) {
+  return { name, revision, savedAt, updatedAt }
+}
+
+export function applyListedProjectName(previous: Summary | null, listed: Summary): Summary | null {
+  if (!previous || !sameProjectInstance(previous, listed) || previous.revision === undefined
+    || listed.revision === undefined || listed.revision <= previous.revision) return previous
+  return { ...previous, ...nameFields(listed) }
+}
+
 // 只更新同实例的展示元数据。正文写者还要单独核对 parentRevision，不用展示版本给旧稿续期。
 export function applyRenameReceipt(summary: Summary, receipt: ProjectRenameReceipt): Summary | null {
   if (summary.id !== receipt.id || (summary.rootPath ?? '') !== receipt.lastKnownRootPath
@@ -53,8 +64,7 @@ export function applyRenameReceipt(summary: Summary, receipt: ProjectRenameRecei
   if (!identity || (identity.expectedBinding
     ? !receipt.expectedBinding || !sameProjectAgentBinding(identity.expectedBinding, receipt.expectedBinding)
     : identity.expectedInstance !== receipt.expectedInstance)) return null
-  const { name, revision, savedAt, updatedAt } = receipt
-  return { ...summary, name, revision, savedAt, updatedAt, draft: undefined, autoName: undefined }
+  return { ...summary, ...nameFields(receipt), draft: undefined, autoName: undefined }
 }
 
 // 预览没有清单锁。保留这扇窗口最后一次改名的凭据，撤销时还须核对当前完整记录。

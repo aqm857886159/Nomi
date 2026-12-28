@@ -4,11 +4,13 @@ import {
   clearActiveWorkbenchProjectSaveTarget,
   readCanvasRecoveryTail,
   replayCanvasRecoveryTail,
+  releaseRecoveredProjectWrites,
   restoreWorkbenchProjectPayload,
   subscribeWorkbenchProjectPersistence,
   type WorkbenchProjectSaveBaseline,
 } from './workbenchProjectSession'
 import type { ProjectRenameCommand, ProjectRenameReceipt } from '../../../electron/shared/contracts/projectSave'
+import { IpcResultError } from '../../../electron/shared/contracts/ipcResult'
 import { applyRenameReceipt, sameProjectInstance } from './projectRename'
 import type { WorkbenchProjectRecordV1 } from './projectRecordSchema'
 import { retireStoryboardTableViews } from './storyboardTableRetirement'
@@ -131,27 +133,30 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
     onSaved: (record: WorkbenchProjectRecordV1) => void
     onSaveError: (error: unknown) => void
   }): (() => Promise<void>) => {
-    const opened = baseline?.savedRecord.id === input.project.id ? baseline : undefined
+    const opened = baseline
+    // 摘要没有上一次正文，不能接管当前编辑器，也不能拿待存内容充当旧稿。
+    if (!opened || opened.savedRecord.id !== input.project.id) {
+      input.onSaveError(new IpcResultError('project_binding_stale', { kind: 'binding-stale' }))
+      return () => Promise.resolve()
+    }
     return subscribeWorkbenchProjectPersistence({
       projectId: input.project.id,
       baseline: opened,
       isHydrating: input.isHydrating,
-      canPersist: () => (!opened || baseline === opened) && input.canPersist(),
+      canPersist: () => baseline === opened && input.canPersist(),
       saveProject: (_projectId, payload, saveOptions) => writeInOpening(opened, async () => {
-        const expectedRootPath = opened?.expectedRootPath ?? input.project.rootPath
-        const options = saveOptions?.viewportsOnly ? saveOptions : {
-          previousRecord: opened?.savedRecord ?? saveOptions?.previousRecord ?? { ...input.project, version: 1 as const, payload },
-        }
+        const expectedRootPath = opened.expectedRootPath ?? input.project.rootPath
+        const options = saveOptions?.viewportsOnly ? saveOptions : { previousRecord: opened.savedRecord }
         const localSaved = await saveLocalProject(input.project.id, payload, undefined, {
           ...options, ...(expectedRootPath === undefined ? {} : { expectedRootPath }),
         })
-        if (opened && !saveOptions?.viewportsOnly) {
+        if (!saveOptions?.viewportsOnly) {
           // 保存返回的清单不一定带本机目录身份，必须沿用本轮实际打开的目录。
           const { rootPath, nativeDirectoryInstance } = opened.savedRecord
           opened.savedRecord = { ...localSaved, rootPath, nativeDirectoryInstance }
         }
         if (input.canPersist()) writeLastActiveProjectId(localSaved.id)
-        return opened && !saveOptions?.viewportsOnly ? opened.savedRecord : localSaved
+        return saveOptions?.viewportsOnly ? localSaved : opened.savedRecord
       }),
       onSaved: (record) => {
         input.onSaved(record)
@@ -214,6 +219,7 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
     measureProjectOpenStageSync('restore-store', () => {
       restoreWorkbenchProjectPayload(upgraded.payload, upgraded.id)
       replayCanvasRecoveryTail(upgraded.id, upgraded.payload, tail)
+      releaseRecoveredProjectWrites(project, tail)
     })
     baseline = {
       savedRecord: project,

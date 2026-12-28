@@ -5,13 +5,14 @@ import { expect, it, vi } from 'vitest'
 import { readEvents, readRecoveryTail } from '../../../electron/events/eventLogRepository'
 import { applyCanvasNodePatch } from '../../../electron/projects/projectCanvasWrite'
 import { openPersistenceFixture } from '../../../tests/fixtures/openPersistenceSession'
-import { settleCanvasEventAppends } from '../generationCanvas/events/canvasEventEmitter'
+import { setCanvasEventProjectIdProvider, settleCanvasEventAppends } from '../generationCanvas/events/canvasEventEmitter'
 import { removeNodeResult } from '../generationCanvas/model/nodeResultLifecycle'
 import { promptPatch } from '../generationCanvas/store/canvasAutoReference'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { nodeRunOutcomePatch } from '../generationCanvas/store/nodeRunOutcome'
-import { listLocalProjects, renameLocalProject } from './projectRepository'
-import { persistActiveWorkbenchProjectNow } from './workbenchProjectSession'
+import { listLocalProjects } from './projectRepository'
+import { saveBeforeProjectExit } from './useProjectWindowLifecycle'
+import { flushPendingWorkbenchProjectSaves, persistActiveWorkbenchProjectNow } from './workbenchProjectSession'
 
 vi.mock('../../design', () => ({ confirmDialog: async () => true }))
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir(), getAppPath: () => process.cwd() } }))
@@ -67,12 +68,13 @@ it('recovers the composer edit and its Undo over a delivery, without reviving a 
   expect(readDisk()).toEqual(delivered)
 })
 
-// Keep the intentionally rejected outgoing owner in this isolated file, as in the close-conflict test.
+// Leave the failed owner registered across the switch, just like a real renderer.
 it('a stale first gesture after a delivery and rename cannot hide the result on reopen or the next save', async () => {
   const canvas = useGenerationCanvasStore.getState
-  const { original, hydrated, rootPath, save, readDisk, dispose, reopen, bind } = await openPersistenceFixture('A', undefined, record => {
-    record.payload.generationCanvas.nodes[0]!.prompt = 'at open'
-  })
+  const { original, hydrated, rootPath, save, readDisk, dispose, reopen, bind, service, projects, guard } =
+    await openPersistenceFixture('A', undefined, record => {
+      record.payload.generationCanvas.nodes[0]!.prompt = 'at open'
+    })
   const { id, immutableProjectUuid, projectGeneration } = original
   if (!immutableProjectUuid || !projectGeneration) throw new Error('Expected a bound project')
   expect(original.payload.generationCanvasLastSeq).toBeGreaterThan(0)
@@ -90,28 +92,62 @@ it('a stale first gesture after a delivery and rename cannot hide the result on 
   const delivered = readDisk()
   expect(stored()?.result).toMatchObject(result)
   expect(readEvents(id).at(-1)).toMatchObject({ source: 'system', type: 'canvas.node.updated' })
-  const receipt = await renameLocalProject(hydrated, 'Client cut')
-  expect(receipt?.parentRevision).toBe(delivered.revision)
-  expect((await listLocalProjects()).find(row => row.id === id)).toMatchObject({ name: 'Client cut', revision: receipt?.revision })
+  const receipt = await service.renameInSession(hydrated, 'Client cut')
+  if (!receipt) throw new Error('Expected a rename receipt')
+  expect(receipt.parentRevision).toBe(delivered.revision)
+  expect((await listLocalProjects()).find(row => row.id === id)).toMatchObject({ name: 'Client cut', revision: receipt.revision })
   expect(visible()?.result?.id).not.toBe(result.id)
 
   // First gesture in the stale window occurs AFTER the system patch, not before it.
-  canvas().updateNodePrompt(node.id, 'local edit')
+  canvas().updateNode(node.id, promptPatch(node, canvas().nodes, 'local edit'))
   await expect(persistActiveWorkbenchProjectNow()).rejects.toThrow('project_binding_stale')
   await expect(dispose()).rejects.toThrow('project_binding_stale')
   expect(save.mock.calls.at(-1)?.[1]).toMatchObject({ kind: 'content', baseRevision: original.revision })
-  expect(readDisk()).toMatchObject({ name: 'Client cut', revision: receipt?.revision, payload: delivered.payload })
+  expect(readDisk()).toMatchObject({ name: 'Client cut', revision: receipt.revision, payload: delivered.payload })
   await settleCanvasEventAppends(id)
 
+  const beforeRecovery = save.mock.calls.length
+  await expect(flushPendingWorkbenchProjectSaves()).rejects.toThrow('project_binding_stale')
+  expect(save.mock.calls.slice(beforeRecovery)).toEqual([
+    [id, expect.objectContaining({ kind: 'content', baseRevision: original.revision })],
+  ])
+
+  const other = projects.find(entry => entry.name.startsWith('项目B'))!
+  const otherBefore = other.read()
+  setCanvasEventProjectIdProvider(() => other.id)
+  const away = await service.hydrateProject(other.id, guard)
+  if (!away) throw new Error('Expected to switch projects')
+  await bind(away)()
+  setCanvasEventProjectIdProvider(() => id)
   const restored = await reopen()
   if (!restored) throw new Error('Expected to reopen the same project')
   expect(restored.payload.generationCanvas.nodes.find(entry => entry.id === node.id)?.result).toMatchObject(result)
-  const replayed = visible()
-  const finish = bind(restored)
-  canvas().updateNodePrompt(node.id, 'next edit')
-  await finish()
-  expect(save.mock.calls.at(-1)?.[1]).toMatchObject({ kind: 'content', baseRevision: receipt?.revision })
-  expect.soft(replayed).toMatchObject({ prompt: 'local edit', result })
-  expect.soft(stored()).toMatchObject({ prompt: 'next edit', result })
-  expect(readDisk().name).toBe('Client cut')
+  expect(visible()).toMatchObject({ prompt: 'local edit', result })
+  expect(readDisk()).toMatchObject({ name: 'Client cut', revision: receipt.revision, payload: delivered.payload })
+  const finish = vi.fn(bind(restored))
+  const start = save.mock.calls.length
+  try {
+    // Composer blur, before the timer, a direct unbind or a shutdown drain can persist this edit.
+    canvas().updateNode(node.id, promptPatch(visible()!, canvas().nodes, 'next edit'))
+    const acknowledged = await persistActiveWorkbenchProjectNow().catch((error: unknown) => error)
+    const expected = { id, name: 'Client cut', revision: receipt.revision + 1 }
+    expect.soft(acknowledged).toMatchObject(expected)
+    expect.soft(save.mock.calls.slice(start)).toEqual([
+      [id, expect.objectContaining({ kind: 'content', baseRevision: receipt.revision })],
+    ])
+    expect.soft(readDisk()).toMatchObject(expected)
+    expect.soft(stored()).toMatchObject({ prompt: 'next edit', result })
+    expect.soft(stored()?.history?.map(item => item.id)).toEqual(expect.arrayContaining([node.result!.id, result.id]))
+
+    // The library action must be able to complete before any shutdown handler runs.
+    expect.soft(await saveBeforeProjectExit(finish).catch((error: unknown) => error)).toBeUndefined()
+    expect.soft(finish).toHaveBeenCalledOnce()
+    expect.soft(await flushPendingWorkbenchProjectSaves().catch((error: unknown) => error)).toBeUndefined()
+    expect.soft(save.mock.calls.slice(start).filter(([, command]) => command.kind === 'content')).toHaveLength(1)
+    expect.soft(readDisk()).toMatchObject(expected)
+    expect.soft(stored()).toMatchObject({ prompt: 'next edit', result })
+    expect(other.read()).toEqual(otherBefore)
+  } finally {
+    if (finish.mock.calls.length === 0) await finish()
+  }
 })
