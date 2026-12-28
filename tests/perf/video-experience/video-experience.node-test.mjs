@@ -103,13 +103,14 @@ test('window PSNR uses aggregate MSE, a perfect window never serializes Infinity
   assert.throws(() => measureRgbMae([], []))
 })
 
-test('production blend control retains six pads and three transitions, prototype has centered handles', () => {
+test('production seam xfade retains six inputs and three transitions with zero blend_expr, prototype has centered handles', () => {
   const manifest = videoManifest()
-  const { args, inputs, blends, warnings } = productionCommand(manifest, 'control.mp4')
+  const { args, inputs, blends, xfades, warnings } = productionCommand(manifest, 'control.mp4')
   assert.equal(inputs, 6)
-  assert.equal(blends, 3)
+  assert.equal(blends, 0)
+  assert.equal(xfades, 3)
   assert.deepEqual(warnings, [])
-  assert.equal(args[args.indexOf('-preset') + 1], 'medium')
+  assert.equal(args[args.indexOf('-preset') + 1], 'veryfast')
   assert.deepEqual(manifest.timeline.tracks[0].clips.map(s => s.sourceStartFrame), [24, 72, 120, 0, 48, 96])
   assert.equal(manifest.timeline.durationFrames, 1440)
   const graph = prototypeGraph()
@@ -156,6 +157,7 @@ test('G9 counts the half-open white ROI and catches only a real extra frame at 2
 
 test('G10 crop mutation targets the production scale before translation and turns red ROI into the film background', () => {
   const manifest = videoManifest([0], 24)
+  manifest.timeline.tracks[0].clips[0].transform = { fit: 'cover', scale: 1, offsetX: 0.25, offsetY: 0 }
   const { args } = productionCommand(manifest, 'crop.mp4', cropBeforeTranslate)
   assert.match(args[args.indexOf('-filter_complex') + 1], /scale=.*crop=1080:1080:420:0.*overlay=/)
   const bytes = Buffer.alloc(1080 * 1080 * 3)
