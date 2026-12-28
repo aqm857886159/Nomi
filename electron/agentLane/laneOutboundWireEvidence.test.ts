@@ -380,8 +380,11 @@ it('captures tools/list and reconciles every frozen finding by identity', async 
     const thin = identities(listed.filter(t => saidAbout({ description: t.description, schema: t.inputSchema }) < 120))
     const missing = identities(listed.filter(t => Object.keys(t.inputSchema.properties as object).length >= 10
       && !/\{[\s\S]*"[\w-]+"\s*:/.test(t.description)))
-    expect([thin, missing]).toEqual([baseline['thin-description'], []])
-    expect([thin.length, missing.length, new Set([...thin, ...missing]).size]).toEqual([7, 0, 7])
+    const frozenThin = 'thin-description' in baseline
+      ? (baseline as { 'thin-description'?: string[] })['thin-description'] ?? []
+      : []
+    expect([thin, missing]).toEqual([frozenThin, []])
+    expect([thin.length, missing.length, new Set([...thin, ...missing]).size]).toEqual([0, 0, 0])
   } finally {
     await protocol.cancelAllInFlight('done')
   }

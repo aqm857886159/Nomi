@@ -438,6 +438,13 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
     if (sources.length && sources.every(row => kept.some(edit => edit.shotId === row.shotId && retained(edit, key)))) return [];
     return [`Not used: ${key} (${key === "keyframe" ? "an image has no first frame" : "not available for this shot or model"})`];
   }) : [];
+  const rawAvailableOptions = isRecord(record.availableOptions)
+    ? record.availableOptions
+    : isRecord(result) && isRecord(result.availableOptions) ? result.availableOptions : undefined;
+  const optionHints = (changed.length || unused.length) && rawAvailableOptions
+    ? Object.entries(rawAvailableOptions).flatMap(([modelLabel, spec]) =>
+        typeof spec === "string" && spec ? [`Allowed options for ${modelLabel}: ${spec}`] : [])
+    : [];
   const outcomes = effects.filter(edit => edit.effect !== "kept").map(({ shotId, nodeId, effect }) => `${shotId} (${nodeId}): ` + (effect === "withheld"
     ? "The queued request no longer matches and will not be sent. It was not charged. Choose Generate again for this edit."
     : effect === "restored" ? "The original settings are back. The previously approved request is queued again and will be charged when sent."
@@ -451,5 +458,5 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
   }
   lines.push(...promptOmissionLines(record, rows, kept));
   for (const note of [record.note, !kept.length && record.notice, document !== record && document?.notice]) if (typeof note === "string") lines.push(note);
-  return [heading, ...lines, ...changed, ...unused, ...(changed.length || unused.length ? ["Tell the user in one sentence."] : []), ...outcomes].join("\n");
+  return [heading, ...lines, ...changed, ...unused, ...optionHints, ...(changed.length || unused.length ? ["Tell the user in one sentence."] : []), ...outcomes].join("\n");
 }

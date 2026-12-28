@@ -16,7 +16,7 @@ import type { VerbDeclaration } from "../verbDeclaration";
 import { checkJobModelSchema, readScriptModelSchema, searchLibraryModelSchema, READ_SCRIPT_SCOPE_DEFAULT } from "./verbProjections";
 import { assetReadInputOf, timelineReadInputOf } from "./verbSemanticInput";
 
-const OUTPUT_LIMIT = `Truncated to ${LANE_MODEL_OUTPUT_MAX_LINES} lines or ${LANE_MODEL_OUTPUT_MAX_BYTES / 1024}KB if longer.`;
+const OUTPUT_LIMIT = `Truncated at ${LANE_MODEL_OUTPUT_MAX_LINES} lines/${LANE_MODEL_OUTPUT_MAX_BYTES / 1024}KB.`;
 
 export const READ_GUIDELINES = Object.freeze([
   "Read before you write: use only IDs read in this conversation.",
@@ -31,16 +31,16 @@ export const DOCUMENT_ID_TRANSPORT_FIELD = Object.freeze({
   }),
 });
 
-const assetId = z.string().trim().min(1).max(512).describe("ID from media search, canvas or timeline. Never a path or filename.");
+const assetId = z.string().trim().min(1).max(512).describe("Asset id (never a path/filename).");
 
 export function readVerbs(): VerbDeclaration[] {
   const lookAtCanvas: VerbDeclaration = {
     name: "look_at_canvas", contractId: "canvas.read", effect: "read", nextAction: "none",
     describe: {
       does: "Read canvas nodes, shot rows, links, groups and selection.",
-      useWhen: "Before editing shots, links or groups, or when resolving shot numbers.",
+      useWhen: "Before editing shots/links/groups or resolving shot numbers.",
       notWhen: "Not for script (read_script), timeline (read_timeline) or media (look_at_media).",
-      params: "No arguments: every card, prompts shortened. Source of all canvas ids.",
+      params: "No args: all cards (short prompts); source of canvas ids.",
     },
     mcpGuidelines: READ_GUIDELINES,
     // 点名只决定应用内回哪几张的整句；读口本身照旧整张画布一份，参数不往下传。
@@ -52,10 +52,10 @@ export function readVerbs(): VerbDeclaration[] {
   const readScript: VerbDeclaration = {
     name: "read_script", contractId: "document.read", effect: "read", nextAction: "none",
     describe: {
-      does: "Read the creation document or current selection as plain text.",
-      useWhen: `Before editing/splitting the script, or when the user on the creation page says "this" (scope selection).`,
+      does: "Read the script or current selection as plain text.",
+      useWhen: `Before editing/splitting script, or when user says "this" (scope selection).`,
       notWhen: "Not for canvas shots (look_at_canvas). Ask if selection is empty.",
-      params: `scope: full (default) or selection. ${OUTPUT_LIMIT}`,
+      params: OUTPUT_LIMIT,
     },
     mcpGuidelines: READ_GUIDELINES,
     // 模型面从宿主契约 schema 派生（`verbProjections.ts`）：宿主的 `scope` 必填，模型面让它可选，
@@ -75,10 +75,10 @@ export function readVerbs(): VerbDeclaration[] {
     // 常驻（设计正本 §5.1 / PR A 的常驻 10 个）：读时间轴不需要先请求 timeline 组；执行绑在 laneTimelineTools。
     name: "read_timeline", contractId: "timeline.read", effect: "read", nextAction: "none",
     describe: {
-      does: "Read timeline metadata and revision, optionally by frame range.",
-      useWhen: "Before editing the timeline or inspecting a specific moment.",
-      notWhen: "Not for canvas shots not on the timeline (look_at_canvas). Convert seconds using returned fps.",
-      params: "Give both startFrame and endFrame, or neither. Continue with offset=nextOffset, no range. If revision changes, discard pages and restart. Defaults omitted.",
+      does: "Read timeline clips, fps and revision (full or frame range).",
+      useWhen: "Before timeline edits or inspecting a moment.",
+      notWhen: "Not for unplaced canvas shots (look_at_canvas).",
+      params: "Give both startFrame+endFrame or neither. Page via offset=nextOffset (no range); restart if revision changes. Convert seconds via fps.",
     },
     mcpGuidelines: READ_GUIDELINES,
     schema: readTimelineArgs,
@@ -89,10 +89,10 @@ export function readVerbs(): VerbDeclaration[] {
   const previewTimeline: VerbDeclaration = {
     name: "preview_timeline", contractId: "timeline.read", effect: "read", nextAction: "none", internalGroup: "timeline",
     describe: {
-      does: "Inspect the exported cut: 6-12 frame contact sheet and measured clip/gap findings.",
-      useWhen: "After editing before declaring ready, or to inspect a stretch closely.",
-      notWhen: "Not for clip ids, text or revision (read_timeline).",
-      params: "Both startFrame and endFrame, or neither. findings report measured facts (broken/usable/unchecked); let the user decide fixes (never auto-delete/crop). Visual judgments only \"look like\" it; if no picture was given, you have not seen the film.",
+      does: "Render a 6-12 frame contact sheet and measured clip/gap findings.",
+      useWhen: "After edits before finishing, or to inspect a stretch.",
+      notWhen: "Not for clip ids/revision (read_timeline).",
+      params: "Both startFrame+endFrame or neither. findings are measured facts (broken/usable/unchecked); let user decide fixes. If no image returned, do not claim you saw it.",
     },
     schema: timelineRangeArgs,
     examples: [{ when: "Look at the whole film:", arguments: {} }, { when: "Look closely at the first four seconds at 30fps:", arguments: { startFrame: 0, endFrame: 120 } }],
@@ -103,9 +103,9 @@ export function readVerbs(): VerbDeclaration[] {
   const lookAtMedia: VerbDeclaration = {
     name: "look_at_media", contractId: "asset.read", effect: "read", nextAction: "none", internalGroup: "media",
     describe: {
-      does: "Search project media, or inspect one asset or frame range: metadata and which source frames have sound.",
-      useWhen: "Finding library footage or asset ids (canvas shots go straight into add_clips from look_at_canvas).",
-      notWhen: "Never says what is shown or spoken. Not for canvas (look_at_canvas) or timeline (read_timeline).",
+      does: "Search project media or inspect an asset/frame range (metadata + sound frames).",
+      useWhen: "Finding library assets (canvas shots go directly to add_clips via look_at_canvas).",
+      notWhen: "No visuals/speech. Not for canvas (look_at_canvas) or timeline (read_timeline).",
       params: "One mode per call: search, assetId, or assetId+range.",
     },
     mcpGuidelines: READ_GUIDELINES,
@@ -114,8 +114,8 @@ export function readVerbs(): VerbDeclaration[] {
       kinds: z.array(z.enum(["image", "video", "audio"])).max(3).optional().describe("Kind filter."),
       limit: z.number().int().min(1).max(100).optional().describe("Max results."),
       assetId: assetId.optional(),
-      startFrame: z.number().int().min(0).optional().describe("Start source frame (with assetId)."),
-      endFrame: z.number().int().min(1).optional().describe("Exclusive end source frame."),
+      startFrame: z.number().int().min(0).optional().describe("Start frame (with assetId)."),
+      endFrame: z.number().int().min(1).optional().describe("Exclusive end frame."),
     }).strict().superRefine((value, context) => {
       rangeRefinement("startFrame", "endFrame")(value as Record<string, unknown>, context);
       // 四合一读**按参数形状**派生方法名，所以「同时给两套参数」不是更精确，是有一套会被静默忽略。
@@ -163,15 +163,15 @@ export function readVerbs(): VerbDeclaration[] {
     ]),
     name: "list_models", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "generation.context.read", effect: "read", nextAction: "none", internalGroup: "models",
     describe: {
-      does: "Read connected models: modes, allowed parameter values and reference slots.",
-      useWhen: "Before picking a model or setting in add_shots, add_anchors or update_shots.",
-      notWhen: "Cannot connect providers (start_model_setup). Never invent a model name.",
+      does: "List connected models or inspect one model's modes, options and slots.",
+      useWhen: "Before picking model/options in add_shots, add_anchors, update_shots.",
+      notWhen: "Cannot connect providers (start_model_setup); never invent names.",
     },
     mcpGuidelines: READ_GUIDELINES,
     schema: z.object({
-      kind: z.enum(["image", "video", "audio"]).optional().describe("Only models that produce this kind of media."),
+      kind: z.enum(["image", "video", "audio"]).optional().describe("Filter by output kind."),
       // 2026-11-15：入参与 add_shots, add_anchors or update_shots 同一个名字（完整名字 `模型id@供应商`），不再是 modelId + vendor 两半。
-      model: z.string().trim().min(1).optional().describe("Full model name (id@vendor) to inspect in full."),
+      model: z.string().trim().min(1).optional().describe("Full id@vendor for full spec."),
     }).strict(),
     examples: [{ when: "Which models can make video:", arguments: { kind: "video" } }],
     prepareArguments: modelArgumentTolerance({}),
@@ -183,10 +183,10 @@ export function readVerbs(): VerbDeclaration[] {
     effect: "read", nextAction: "none", internalGroup: "generation",
     effectGroups: ["job-status-cancel"],
     describe: {
-      does: "Read a generation or export job's stage, progress, result ref and cost.",
-      useWhen: "Checking job status/cost or before cancel_job.",
-      notWhen: "Never starts or retries work; not for stopping a job (cancel_job).",
-      params: "Copy domain and jobId from taskRef (generate, export_video, look_at_canvas). Node IDs are not task IDs.",
+      does: "Read generation/export job status, progress, result and cost.",
+      useWhen: "Checking job status or before cancel_job.",
+      notWhen: "Read-only; stop jobs with cancel_job.",
+      params: "Copy domain+jobId from taskRef (never node ids).",
     },
     mcpGuidelines: READ_GUIDELINES,
     // **双域动词**：模型面投在导出域上（`export.read` 的 `inspect_export_job` 分支减掉 `operation`，
@@ -198,9 +198,9 @@ export function readVerbs(): VerbDeclaration[] {
   const searchLibrary: VerbDeclaration = {
     name: "search_library", profiles: ["internal"], profileReason: "headlessHost", contractId: "skill.read", effect: "read", nextAction: "none", internalGroup: "skills",
     describe: {
-      does: "Search Nomi's prompt library and creator skills by keyword (up to 5 matches).",
-      useWhen: "Looking for prompt recipes, camera moves, styles or on-demand creator skills before drafting or reading a full skill file.",
-      notWhen: "Not for project media (look_at_media) or models (list_models); save new skills with save_skill, read full skill files with read.",
+      does: "Search prompt recipes and creator skills by keyword (max 5).",
+      useWhen: "Finding prompt recipes, styles, or skills before drafting/reading.",
+      notWhen: "Not for media (look_at_media) or models (list_models); save via save_skill, open via read.",
     },
     schema: searchLibraryModelSchema,
     examples: [{ when: "Search video prompt recipes for product turntable:", arguments: { query: "turntable", kind: "video" } }],
@@ -210,8 +210,8 @@ export function readVerbs(): VerbDeclaration[] {
     name: "read_transcript", contractId: "transcript.read", effect: "read", nextAction: "none", internalGroup: "media",
     describe: {
       does: "Timestamped dialogue of a media asset on project frames; listens if needed.",
-      useWhen: "Needing spoken lines, frame bounds, or whether anyone speaks.",
-      notWhen: "Not for keyword search (find_transcript) or which frames have sound (look_at_media).",
+      useWhen: "Getting spoken lines and frame bounds.",
+      notWhen: "Not for search (find_transcript) or sound activity (look_at_media).",
     },
     mcpGuidelines: READ_GUIDELINES,
     schema: readTranscriptPiInputSchema,
@@ -223,7 +223,7 @@ export function readVerbs(): VerbDeclaration[] {
     name: "find_transcript", contractId: "transcript.read", effect: "read", nextAction: "none", internalGroup: "media",
     describe: {
       does: "Search cached transcripts for spoken phrases and frame ranges.",
-      useWhen: "Finding when a phrase was spoken in project media.",
+      useWhen: "Locating when a phrase is spoken.",
       notWhen: "Not for paging dialogue (read_transcript) or media files (look_at_media).",
     },
     mcpGuidelines: READ_GUIDELINES,

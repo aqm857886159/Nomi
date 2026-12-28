@@ -113,7 +113,7 @@ const searchLibraryHostSchema = librarySearchSemanticInputSchema;
 export const searchLibraryModelSchema = searchLibraryHostSchema.omit({ operation: true }).extend({
   query: searchLibraryHostSchema.shape.query.describe("Search keywords."),
   kind: searchLibraryHostSchema.shape.kind.describe("Filter: image, video or skill."),
-  language: searchLibraryHostSchema.shape.language.describe("Preferred language rank boost (never filters)."),
+  language: searchLibraryHostSchema.shape.language.describe("Language rank boost (no filter)."),
   model: searchLibraryHostSchema.shape.model.describe("Model keyword filter."),
 });
 
@@ -153,11 +153,11 @@ export const CANCEL_JOB_HOST_FILL: HostFill<typeof cancelJobHostSchema, typeof c
 const exportVideoHostSchema = exportWriteSemanticInputSchema.options[0];
 
 export const exportVideoModelSchema = exportVideoHostSchema.omit({ operation: true }).extend({
-  expectedRevision: exportVideoHostSchema.shape.expectedRevision.describe("The timeline revision from read_timeline."),
-  outputName: exportVideoHostSchema.shape.outputName.describe("File name without extension."),
-  aspectRatio: exportVideoHostSchema.shape.aspectRatio.describe("Output aspect ratio."),
-  resolution: exportVideoHostSchema.shape.resolution.describe("Output resolution."),
-  quality: exportVideoHostSchema.shape.quality.describe("Encoding quality preset."),
+  expectedRevision: exportVideoHostSchema.shape.expectedRevision.describe("Revision from read_timeline."),
+  outputName: exportVideoHostSchema.shape.outputName.describe("Filename (no extension)."),
+  aspectRatio: exportVideoHostSchema.shape.aspectRatio.describe("Aspect ratio."),
+  resolution: exportVideoHostSchema.shape.resolution.describe("Resolution."),
+  quality: exportVideoHostSchema.shape.quality.describe("Quality preset."),
 });
 
 /** @internal 只给测试用 */
@@ -219,8 +219,8 @@ export const UNDO_HOST_FILL: HostFill<typeof undoHostSchema, typeof undoModelSch
 // ── generate · generation.plan（present 分支）────────────────────────────────
 
 export const generateModelSchema = generateHostSchema.omit({ operation: true }).extend({
-  operationId: generateHostSchema.shape.operationId.describe("Plan id for shot ids or the remaining shots. Omit for canvas node ids."),
-  shotIds: generateHostSchema.shape.shotIds.describe("Canvas node ids from look_at_canvas, or shot ids with their plan id. Omit for the shots still undecided on this plan."),
+  operationId: generateHostSchema.shape.operationId.describe("Plan id (omit for canvas node ids)."),
+  shotIds: generateHostSchema.shape.shotIds.describe("Canvas node ids, or shot ids with operationId (omit for undecided shots)."),
 }).refine(hasPresentationAddress, "Name canvas cards in shotIds or supply operationId.");
 
 /** @internal 只给测试用 */
@@ -238,7 +238,7 @@ export const GENERATE_HOST_FILL: HostFill<typeof generateHostSchema, typeof gene
 const checkJobHostSchema = exportReadSemanticInputSchema.options[0];
 
 export const checkJobModelSchema = checkJobHostSchema.omit({ operation: true }).extend({
-  domain: taskDomainSchema.describe("Domain from taskRef (never infer from node ID)."),
+  domain: taskDomainSchema.describe("Domain from taskRef."),
   jobId: checkJobHostSchema.shape.jobId.describe("Job id from taskRef."),
 });
 
