@@ -192,17 +192,22 @@ async function importPhonePhoto<K extends string>(
 ): Promise<unknown> {
   const name = String(payload.fileName || (Buffer.isBuffer(photo) ? "photo.heic" : path.basename(photo.path)));
   const sizeBytes = Buffer.isBuffer(photo) ? photo.length : Number(photo.stat.size);
-  assertAdmitted(payload.projectId, name, "image/heic", sizeBytes, surfaceFromPayload(payload));
+  const checkSize = context.checkUpload?.bind(null, name, "image/heic")
+    ?? ((bytes: number) => assertAdmitted(context.projectId, name, "image/heic", bytes, surfaceFromPayload(payload)));
+  checkSize(sizeBytes);
   const { signal } = options;
   signal?.throwIfAborted();
+  if (!sizeBytes) throw new MediaImportRejectedError({ reason: "unreadable-photo" }, name);
+  context.assertCurrent();
   const directory = await createUploadStagingDir(context.root);
   try {
-    // 解码线程只看本次私有的普通文件，不再按用户路径重新打开。
+    // 只读已准入的区间，避免追着仍在追加的文件读。开读或读完发现大小变化时按实际容量拒绝。
     const { file: source } = await writePhotoScratch(directory, "photo.heic", (_, handle) =>
       Buffer.isBuffer(photo) ? handle.writeFile(photo, { signal })
         : withAssetSource(photo.path, signal, photo.stat, file =>
-          fs.promises.writeFile(handle, file.createReadStream(), { signal })));
+          fs.promises.writeFile(handle, file.createReadStream({ start: 0, end: sizeBytes - 1 }), { signal }), checkSize));
     signal?.throwIfAborted();
+    context.assertCurrent();
     const jpeg = await phonePhotoToJpeg(source, directory, options.signal).catch((error: unknown) => {
       if (options.signal?.aborted) throw error;
       logWarn("assets", "phone-photo-unreadable", { projectId: payload.projectId }, error);
