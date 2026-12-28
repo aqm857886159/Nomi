@@ -1,6 +1,6 @@
 import { refusalText, type RefusalCode, type RefusalFacts } from '../../../../electron/shared/timeline/timelineOperations'
 import { resolveClipAudio } from '../clipAudio'
-import { pictureRows, soundRows, underRows, UNDER_TRACK_ID, type TimelineClip, type TimelineRowTarget, type TimelineState, type TimelineTextClip, type TimelineTrack, type TimelineTransition } from '../timelineTypes'
+import { BACKDROP_TRACK_ID, pictureRows, soundRows, underRows, UNDER_TRACK_ID, type TimelineClip, type TimelineRowTarget, type TimelineState, type TimelineTextClip, type TimelineTrack, type TimelineTransition } from '../timelineTypes'
 import type { ShotsChanged } from './timelineFollow'
 import { lastEndOf, nearestLegalStart, type Span } from './timelineGeometry'
 import { freeId, isFrame, isInteger, type TimelineDiagnostic } from './timelineInspect'
@@ -123,4 +123,12 @@ export function withVisibleRange<C extends TimelineClip>(clip: C, startFrame: nu
   const range = { startFrame, endFrame, ...(clip.audio ? { audio: resolveClipAudio(clip.audio, endFrame - startFrame) } : {}) }
   return clip.type === 'image' ? { ...clip, ...range, frameCount: endFrame - startFrame }
     : { ...clip, ...range, offsetStartFrame: Math.max(0, clip.offsetStartFrame + startFrame - clip.startFrame), offsetEndFrame: Math.max(0, clip.offsetEndFrame + clip.endFrame - endFrame) }
+}
+
+/** 这一下拖空、删空的行收掉。主行和第一行声音一直在；本来就空着的不管。 */
+export function dropEmptiedRows(before: TimelineState, after: TimelineState): TimelineState {
+  const held = new Set(before.tracks.flatMap((track) => track.clips.length > 0 ? [track.id] : []))
+  const always = new Set([BACKDROP_TRACK_ID, pictureRows(before)[0]?.id, soundRows(before)[0]?.id])
+  const tracks = without(after.tracks, (track) => track.clips.length === 0 && held.has(track.id) && !always.has(track.id))
+  return tracks === after.tracks ? after : { ...after, tracks }
 }

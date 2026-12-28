@@ -7,10 +7,10 @@ import { isFramableClip } from '../framingTarget'
 import { withDefaultLook } from '../textLayout'
 import type { PreviewAspectRatio } from '../../workbenchTypes'
 import type { TextFontId } from '../textFonts'
-import { BACKDROP_TRACK_ID, pictureRows, soundRows, trackAccepts, trackForClipType, type TimelineClip, type TimelineRowTarget, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
+import { trackAccepts, trackForClipType, type TimelineClip, type TimelineRowTarget, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 import { resolveTimelineTransitionFeedback, type TimelineTransitionFeedbackReason } from '../timelineVisualFeedback'
 import { applyTextLayout, atFreeSpan, requireTextRange, retimeText, written } from './timelineCaptions'
-import { allClipIds, bringIn, choose, findClip, layerOf, listed, mapMainRow, placeInRow, refuse, requireClip, requireDelta, requireFrame, requireTrack, shiftClip, takenIds, withClip, withTextClip, withTrackClips, withVisibleRange, without, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
+import { allClipIds, bringIn, choose, dropEmptiedRows, findClip, layerOf, listed, mapMainRow, placeInRow, refuse, requireClip, requireDelta, requireFrame, requireTrack, shiftClip, takenIds, withClip, withTextClip, withTrackClips, withVisibleRange, without, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
 import { closeShots, closeTime, dropBrokenSeams, followShots, freedBy, itemsOf, openTime, shotsOf, shotUnder, uncovered } from './timelineFollow'
 import { blocksOf, lastEndOf, moveTo, nearestLegalStart, sourceLeft, withClipStartFrame, type Span } from './timelineGeometry'
 import { freeId, isFrame, isInteger, type Notes } from './timelineInspect'
@@ -421,12 +421,4 @@ export function applyOperationRule(timeline: TimelineState, operation: TimelineO
   if (!('after' in changed)) return dropEmptiedRows(timeline, changed)
   const next = followShots(timeline, changed, notes)
   return dropEmptiedRows(timeline, changed.resized ? next : dropBrokenSeams(timeline, next))
-}
-
-/** 这一下拖空、删空的行收掉。主行和第一行声音一直在；本来就空着的不管。 */
-function dropEmptiedRows(before: TimelineState, after: TimelineState): TimelineState {
-  const held = new Set(before.tracks.flatMap((track) => track.clips.length > 0 ? [track.id] : []))
-  const always = new Set([BACKDROP_TRACK_ID, pictureRows(before)[0]?.id, soundRows(before)[0]?.id])
-  const tracks = without(after.tracks, (track) => track.clips.length === 0 && held.has(track.id) && !always.has(track.id))
-  return tracks === after.tracks ? after : { ...after, tracks }
 }
