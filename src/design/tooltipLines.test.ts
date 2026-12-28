@@ -46,6 +46,15 @@ describe('tooltipLines 按句分行', () => {
     expect(lines.slice(1).join('')).toBe(estimate('en'))
   })
 
+  it('文字提示和自己的 Radix 定位外壳都不拦住下面的点击', () => {
+    const render = (TooltipContent as unknown as { render: (props: { children: string }, ref: null) => ReactElement }).render
+    const portal = render({ children: '素材名称 · 拖到画布' }, null)
+    const content = (portal.props as { children: ReactElement<{ className: string }> }).children
+    const classes = content.props.className.split(/\s+/)
+    expect(classes).toContain('pointer-events-none')
+    expect(classes).toContain('[[data-radix-popper-content-wrapper]:has(>&)]:pointer-events-none')
+  })
+
   it('提示组件把每一句画成单独一块（改回整段一行就红；真窗口 G7 只判换行点，窗口够宽时判不出整段一行）', () => {
     const text = estimate('en')
     const render = (TooltipContent as unknown as { render: (props: { children: string }, ref: null) => ReactElement }).render
