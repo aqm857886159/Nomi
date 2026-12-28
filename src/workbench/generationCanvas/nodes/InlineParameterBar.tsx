@@ -143,6 +143,8 @@ export type ComposerFooterSlots = {
   kindMismatch?: boolean
   /** 只放流式布局放不下就整颗换行（分镜行最窄一档）；画布一行不换。 */
   wrap?: boolean
+  /** 宿主在布局阶段切换列宽档位时，同次提交重测，不等下一帧的尺寸通知。 */
+  hostDensity?: string
   /** 宿主的走查锚点（`data-storyboard-composer-bar` 等）。 */
   attrs?: Readonly<Record<`data-${string}`, string>>
   /** 宿主给的外边距（画布卡里贴底、分镜框里留内边距）。只许间距，不许改排法。 */
@@ -392,7 +394,7 @@ export default function InlineParameterBar({
       observer.disconnect()
       if (frame !== null) cancelAnimationFrame(frame)
     }
-  }, [yielding, hideModel, modelCatalogStatus.status, modeText, modeGlyph, modeCollapsible, sendText, sendCost,
+  }, [yielding, footer?.hostDensity, hideModel, modelCatalogStatus.status, modeText, modeGlyph, modeCollapsible, sendText, sendCost,
     showSummary, staticSummary, fitCandidates, emptySummaryText])
   const summaryText = fitCandidates ? fitCandidates[Math.min(yieldStep.summaryIndex, fitCandidates.length - 1)] ?? fullSummaryText : fullSummaryText
   const yieldContext = React.useMemo(() => ({ sendIconOnly: yieldStep.sendIconOnly, sendCostHidden: yieldStep.sendCostHidden, statusIconOnly: yieldStep.statusIconOnly }), [yieldStep.sendIconOnly, yieldStep.sendCostHidden, yieldStep.statusIconOnly])

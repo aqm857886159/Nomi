@@ -327,25 +327,33 @@ try {
     })
   }, pems.cert.replace(/\s/g, ''))
 
+  const failureText = ['stalled', 'download', 'other'].map((reason) =>
+    text(`generationCommon.imageToolbar.removeBackgroundFailure.${reason}`))
   const removeStarted = Date.now()
   let removeTook = 0
+  let failed = false
   const removed = await monitor.checkClickTarget(targetOf('tb-remove-background'), {
     observe: readPage,
     act: async () => {
       await clickOrFail(button(text('generationCommon.imageToolbar.removeBackground')), '抠图')
-      // 首次要下模型（本机缓存应答）+ 单线程推理；判据看落盘的新版本，不看转圈。
-      await expect.poll(async () => nodeOf(await readPage(), SRC)?.resultUrl?.includes('remove-bg') ?? false, { timeout: stationTimeout({ operations: 16 }) }).toBe(true).catch(() => undefined)
+      // 明确的失败已经是终态。仍由下方版本、状态和透明度裁决成功，不能靠等到错误判绿。
+      await expect.poll(async () => {
+        const snapshot = await readPage()
+        failed = snapshot.feedback.some((line) => failureText.some((label) => line.includes(label)))
+        return failed || Boolean(nodeOf(snapshot, SRC)?.resultUrl?.includes('remove-bg'))
+      }, { timeout: stationTimeout({ operations: 16 }) }).toBe(true).catch(() => undefined)
       removeTook = Date.now() - removeStarted
     },
     judge: (before, after) => {
       const was = nodeOf(before, SRC)
       const now = nodeOf(after, SRC)
       const isCutout = Boolean(now?.resultUrl?.includes('remove-bg'))
-      const ok = isCutout && now.versions === was.versions + 1 && now.status === 'success'
+      const ok = !failed && isCutout && now.versions === was.versions + 1 && now.status === 'success'
       return { ok, actual: `${isCutout ? '当前版换成了抠图结果' : '当前版没换'}，版本 ${was?.versions} → ${now?.versions}，用时约 ${Math.round(removeTook / 1000)} 秒${after.feedback.length ? `；提示「${after.feedback.join(' / ')}」` : ''}` }
     },
+  }).finally(async () => {
+    await owner.evaluate(target => target.webContents.session.setCertificateVerifyProc(null))
   })
-  await owner.evaluate(target => target.webContents.session.setCertificateVerifyProc(null))
   monitor.note({ kind: 'remove-background-mirror', manifest: served.has('resources.json'), files: served.size, expected: mirrorFiles.size })
   await monitor.step('抠图结果是透明底（角上透明）', async () => {
     expect(served.size, '本次本机镜像已送完清单及全部模型块').toBe(mirrorFiles.size)

@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
+import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
 import { categorizeVendorFailure, encodeStructuredErrorMessage } from '../../../../electron/shared/vendorFailure'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -84,6 +85,21 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
     await act(async () => root.unmount())
     container.remove()
     vi.unstubAllGlobals()
+  })
+
+  it.each(['zh-CN', 'en'])('keeps the unknown submission actions below an earlier result (%s)', async locale => {
+    await i18n.changeLanguage(locale)
+    const node = goodImageNode({ status: 'error', error: tagNomiError('submission-unknown', 'Connection reset after submission') })
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node], edges: [], groups: [], selectedNodeIds: [] })
+    await act(async () => {
+      root.render(<MantineProvider env="test"><BaseGenerationNode node={node} selected={false} /></MantineProvider>)
+    })
+    const notice = container.querySelector<HTMLElement>('[data-node-below-failure-strip] [role="status"]')
+    expect(notice?.getAttribute('aria-label')).toBe(i18n.t('generationCommon.observability.error.submissionUnknown.reason'))
+    expect(notice?.closest('.generation-canvas-v2-node__preview')).toBeNull()
+    const actions = Array.from(notice!.querySelectorAll('button'), button => button.textContent?.trim())
+    expect(actions).toContain(i18n.t('generationCommon.observability.action.releaseRegenerate.main'))
+    expect(actions).not.toContain(i18n.t('generationCommon.observability.action.retry.main'))
   })
 
   it('keeps good image uncovered (no pink overlay) on regenerate failure, renders Connect Model action + dismiss button', async () => {

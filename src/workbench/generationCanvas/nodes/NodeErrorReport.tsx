@@ -59,6 +59,7 @@ export function NodeErrorReport({
   nodeId,
   run,
   summaryVisible = true,
+  belowResult = false,
 }: {
   message: string
   /**
@@ -69,6 +70,8 @@ export function NodeErrorReport({
   run?: Readonly<{ id?: string; taskId?: string; writing?: TextWriting }>
   /** False when the owning node already displays this same failure summary inline. */
   summaryVisible?: boolean
+  /** 有旧成品时由外层提示行定位与量高，不覆盖预览。 */
+  belowResult?: boolean
   onRetry?: () => void
   /** 收起这张卡（不删错误，只把遮罩撤掉露出下面的产物）。不给 = 不显示关闭钮。 */
   onDismiss?: () => void
@@ -334,7 +337,8 @@ export function NodeErrorReport({
       role={unknownResult ? "status" : "alert"}
       aria-label={unknownResult ? displayReason : t('generationCommon.error.failedAria', { reason: displayReason })}
       className={cn(
-        'absolute inset-0 z-[5] flex flex-col rounded-nomi p-4',
+        'flex flex-col rounded-nomi p-4',
+        belowResult ? 'relative' : 'absolute inset-0 z-[5]',
         // 不透明浅红底：盖住下面的棋盘格占位，缩放时也一眼看出是失败态。
         unknownResult ? 'bg-nomi-paper border border-nomi-line' : 'bg-[color-mix(in_oklch,var(--workbench-danger)_5%,var(--nomi-paper))] border border-[color-mix(in_oklch,var(--workbench-danger)_24%,transparent)]',
       )}
