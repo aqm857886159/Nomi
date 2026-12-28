@@ -62,6 +62,7 @@ const { generationCanvasNodeSchema, generationCanvasSnapshotSchema } = tsxRequir
   import.meta.url,
 )
 const { localAssetUrl } = tsxRequire('../../electron/assets/assetPaths.ts', import.meta.url)
+const { SEED_AUDIO_15_MODEL } = tsxRequire('../../electron/shared/audioCapabilities/seedAudio15WireFacts.ts', import.meta.url)
 
 const ERGONOMICS_PRIORITY_RULES = new Set([
   'toolbar-density-overload',
@@ -185,7 +186,12 @@ function seedAuditWorld(tempRoot) {
     || enabledModels.find((m) => m.kind === 'image')
   const videoModel = enabledModels.find((m) => m.kind === 'video' && /seedance-2[-.]5/i.test(m.modelKey))
     || enabledModels.find((m) => m.kind === 'video')
-  const audioModel = enabledModels.find((m) => m.kind === 'audio')
+  // 这里量配音框敲下第一个字时的高度。转写也属于 audio，却只收声音，没有台词框。
+  const audioModel = enabledModels.find((m) => m.kind === 'audio' && m.modelKey === SEED_AUDIO_15_MODEL)
+  if (!audioModel || !catalog.mappings?.some((m) => m.enabled && m.vendorKey === audioModel.vendorKey
+    && m.modelKey === audioModel.modelKey && m.taskKind === 'text_to_audio' && m.modeId === 'generate')) {
+    throw new Error('Seeded catalog missing enabled APIMart Seed Audio speech generation for aud-empty')
+  }
   if (!imageModel || !videoModel) {
     throw new Error('Seeded catalog missing apimart image or video model')
   }
@@ -301,9 +307,7 @@ function seedAuditWorld(tempRoot) {
       prompt: '',
       position: { x: 440, y: 560 },
       status: 'idle',
-      meta: audioModel
-        ? { modelVendor: audioModel.vendorKey, modelKey: audioModel.modelKey }
-        : {},
+      meta: { modelVendor: audioModel.vendorKey, modelKey: audioModel.modelKey },
     },
     {
       id: 'img-failed',

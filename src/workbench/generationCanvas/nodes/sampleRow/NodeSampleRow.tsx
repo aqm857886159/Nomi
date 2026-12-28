@@ -14,7 +14,7 @@ import { classifyGenerationError } from '../../../observability/classifyError'
 import { generationFailureActions } from '../../../observability/generationFailureActions'
 import { narrateErrorActionLabel } from '../../../observability/narrate'
 import { openModelAccess } from '../../../observability/failureActionPorts'
-import { SurfaceFailure } from '../../../observability/ErrorDetailsDisclosure'
+import { ErrorDetailsDisclosure, SurfaceFailure } from '../../../observability/ErrorDetailsDisclosure'
 import { useGenerationFeedbackClockValue } from '../../../observability/useGenerationFeedback'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { sampleExpiry, sampleRowOf, type SampleExpiry, type SampleFacts, type SampleRowFacts } from '../../model/sampleFacts'
@@ -171,7 +171,15 @@ export function NodeBelowFailureStrip({
       onPointerDown={(event) => event.stopPropagation()}
     >
       <IconAlertCircle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="mt-0.5 shrink-0" aria-hidden />
-      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{message}</span>
+      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        <span>{message}</span>
+        {regenReport?.kind === 'unknown' && regenReport.vendorSide ? (
+          <>
+            <p className="m-0 text-nomi-ink-60">{regenReport.hint}</p>
+            <ErrorDetailsDisclosure raw={regenReport.raw} />
+          </>
+        ) : null}
+      </div>
       {action ? (
         <WorkbenchButton
           variant="text"

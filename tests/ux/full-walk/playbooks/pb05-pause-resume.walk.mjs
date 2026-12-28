@@ -72,10 +72,13 @@ try {
   }, { surfaces: ['workspaceMode', 'agentPanel', 'rightPanel', 'canvasViewport', 'creationSelection'] })
 
   // 纸上有字 = 左边有他的东西：下面 Agent 起草时，分镜表、左栏选中的那一行都不许自己变。
+  const note = EN ? 'Notes for the harbour piece.' : '渔港这条先记一笔。'
+  const paragraph = win().locator(DOCUMENT).locator('p').first()
   await monitor.step('用户：在纸上写一句', async () => {
-    await clickOrFail(win().locator(DOCUMENT), '点进纸里')
-    await win().keyboard.insertText(EN ? 'Notes for the harbour piece.' : '渔港这条先记一笔。')
-  }, { surfaces: [] })
+    await clickOrFail(paragraph, '点进文稿正文首行')
+    await win().keyboard.insertText(note)
+    await expect(paragraph, '正文已写入，起草时不能自动打开分镜表').toHaveText(note, { timeout: DEFAULT_TIMEOUT_MS })
+  }, { surfaces: [], critical: true })
 
   await monitor.step('把权限档切到「直接生成」（二次确认上点头）', async () => {
     await clickOrFail(win().locator(`${CREATION_PANEL} ${COMPOSER_PERMISSION}`), '权限档选择器')
@@ -112,6 +115,7 @@ try {
       expect(['job_running', 'user_sees_confirm_card']).toContain(details?.nextAction?.kind)
     }
     await expect(win().locator(CREATION_PANEL)).not.toContainText(/这一步没成，Nomi 没有开始生成|Nomi (?:did not start generating|has not started generating)/i)
+    await expect(paragraph, '起草后原稿仍在').toHaveText(note, { timeout: DEFAULT_TIMEOUT_MS })
   }, { user: false, surfaces: [] })
   await monitor.settle('创作页那一轮之后')
 

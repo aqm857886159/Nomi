@@ -19,6 +19,7 @@ import { buildWorld } from './_world.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
 import { createAgentRuntimeFixture } from './agent-runtime-fixture.mjs'
 import { startPreviewExport } from './_previewExport.mjs'
+import { uiTextWith } from './full-walk/invariants.mjs'
 
 const ffmpeg = createRequire(import.meta.url)('ffmpeg-static')
 export const outDir = walkEvidenceDir()
@@ -50,6 +51,9 @@ export function check(ok, label, detail) {
   passed += 1
   console.log(`  ✓ ${label}`)
 }
+
+/** 夹具中仍在画布上的视频按从左到右补镜号，配乐和已删来源不占号。 */
+export const shotLabel = (locale, number) => uiTextWith(locale, 'generationList.shot', { index: String(number).padStart(2, '0') })
 
 /** 片段：[编号, 类型, 名字, 地址, 画布上还有没有来源节点, 几帧]。图片和视频一段接一段；视频自己的声音关掉，成片里听到的只能是配乐。 */
 function seedWorld(rootDir, clips, change) {

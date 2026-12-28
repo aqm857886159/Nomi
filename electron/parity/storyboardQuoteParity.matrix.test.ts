@@ -83,6 +83,7 @@ import { materializeShotRow, runStoryboardBatch, type RowActionContext } from ".
 import { storyboardBatchDrafts, storyboardBatchPrice } from "../../src/workbench/creation/storyboard/exec/storyboardRowDrafts";
 import { cardPriceKey, shotPriceKey, storyboardRowRequests } from "../../src/workbench/creation/storyboard/exec/storyboardRowPrices";
 import { autoReferenceFromCanvas } from "../../src/workbench/creation/storyboard/exec/storyboardAutoReference";
+import { projectStoryboardDesign } from "../../src/workbench/creation/storyboard/exec/storyboardProjection";
 import { deriveStoryboardRowRuntimes } from "../../src/workbench/creation/storyboard/exec/storyboardRowStatus";
 import { useWorkbenchStore } from "../../src/workbench/workbenchStore";
 
@@ -439,6 +440,22 @@ describe("分镜表报价 = 真要发的那一份", () => {
     expect(first.shots[0].referenceBindings?.image_ref?.map(ref => ref.anchorId)).toEqual([id]);
     return first;
   } });
+  it("先放到画布，参考出图切到图生图，原报价仍与实际请求一致", async () => {
+    await runStoryboardBatch(context(bookstore), await rowsOf(bookstore), { groupTitle: bookstore.title, placementOnly: true });
+    const shot = () => nodeWhere(meta => meta.shotId === "shot-1");
+    const label = shot().meta?.modelLabel;
+    expect(label).toBe("GPT Image 2");
+    const { asked, quoted, sent } = await runBatch(bookstore, "design", { edit: plan => {
+      const ready = autoReferenceFromCanvas(plan, "design", canvas().nodes, []);
+      expect(ready.shots[0].modeId).toBe("i2i");
+      projectStoryboardDesign({ id: "design", plan: ready }, canvas());
+      return ready;
+    } });
+    expect(shot().meta?.modelLabel).toBe(label);
+    expect(sent).toHaveLength(3);
+    expect(quoted, differences(quoted, sent).join("；")).toEqual(sent);
+    expect(asked).toEqual([false, false]);
+  });
   const WHILE_DRAWING: Array<[string, boolean, StoryboardPlan, Meanwhile, (() => Promise<void>)?]> = [
     ["短名参考先出图", false, bookstore, arrivedFirst("hero")],
     ["长名参考先出图", false, bookstore, arrivedFirst("store")],

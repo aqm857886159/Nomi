@@ -24,7 +24,7 @@ import { EXPORT_GATE_ID, writeAwaitingExportRun } from './_awaitingExportRun.mjs
 import { findCanvasBlankPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { canvasFitView, openRailDrawer, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { FPS, ID, check, checkFilm, finish, local, outDir, passedChecks, scene, until } from './_webMediaScene.mjs'
+import { FPS, ID, check, checkFilm, finish, local, outDir, passedChecks, scene, shotLabel, until } from './_webMediaScene.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 
 const LONG = 15
@@ -297,7 +297,7 @@ try {
     change: (payload, origin) => { emptyTimeline(payload); payload.generationCanvas.nodes.push(clipNode([inClipNode('video', '镜头一', `${origin}/video.mp4`)])) },
   }, async ({ win, web, taken, films, film, jobs, shot }) => {
     await exportFromClipNode(win())
-    await expectText(clipNodeSays(win()), /「镜头一」的视频链接已失效/, '剪辑节点点名')
+    await expectText(clipNodeSays(win()), `0:00 处的「${shotLabel('zh-CN', 1)} · 镜头一」的视频链接已失效，这次没有开始。到画布重新生成或换掉，再来一次。`, '剪辑节点点名')
     check(films().length === 0 && jobs().length === 0, '剪辑节点导出、链接死了没存过：点名，不出片、不建任务', { films: films(), jobs: jobs() })
     await shot('named')
     web(200)
@@ -433,8 +433,8 @@ try {
   })
 
   const DEAD = {
-    'zh-CN': '0:10 处的「海边3」的视频链接已失效，这次没有开始。到画布重新生成或换掉，再来一次。',
-    en: "\"海边3\" at 0:10: the video link has expired, so this didn't start. Regenerate or replace on the canvas, then try again.",
+    'zh-CN': `0:10 处的「${shotLabel('zh-CN', 3)} · 海边3」的视频链接已失效，这次没有开始。到画布重新生成或换掉，再来一次。`,
+    en: `"${shotLabel('en', 3)} · 海边3" at 0:10: the video link has expired, so this didn't start. Regenerate or replace on the canvas, then try again.`,
   }
   for (const locale of ['zh-CN', 'en']) {
     await run(`run-dead-${locale}`, { locale, whileOpening: 503 }, async ({ web, approve, ends, openTasks, tasks, status, films, shot }) => {

@@ -106,6 +106,7 @@ async function launch(round) {
   const launched = await launchNomiApp({
     name: `project-location-owner-${round}-${tag}`,
     userDataDir, settingsDir, projectsDir, settleMs: 0, initialLocalStorage,
+    requireSingleInstance: true,
   })
   await launched.app.evaluate(({ app }, documents) => app.setPath('documents', documents), documentsDir)
   launched.win.setDefaultTimeout(stationTimeout())
@@ -127,6 +128,7 @@ async function answerNextFolderPicker(app, folder) {
 }
 
 async function registerAndOpenExternal(app, win, folder, label) {
+  expect(await app.evaluate(({ app }) => app.hasSingleInstanceLock()), '登记前必须独占隔离项目库').toBe(true)
   const before = treeHash(folder)
   await answerNextFolderPicker(app, folder)
   // 一次性原生对话框替身只答所选项目的「仅加入」，不替其他请求作决定。

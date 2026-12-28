@@ -1,6 +1,7 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { workspaceFolderCopyError } from "../shared/contracts/projectLocation";
 import { readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
 import { nativeDirectoryInstanceAsync, nativeOrigins, type WorkspaceRelocation } from "./workspaceSyncBaseline";
 import { verifiedWorkspaceSnapshot } from "./workspaceRegistryOrigins";
@@ -23,7 +24,8 @@ export type RecoveryPreview = {
 };
 export type RecoveryInspection = { status: "healthy" | "unknown" | "unavailable" } |
   { status: "damaged"; preview: (selectedRoots: readonly string[]) => Promise<RecoveryPreview> };
-export type RegistrationInspection = { status: "uninitialized" | "blocked" | "unavailable" } |
+export type RegistrationInspection = { status: "uninitialized" | "unavailable" } |
+  { status: "blocked"; copyError?: Error } |
   { status: "existing"; id: string; registeredRoot: string; readOnly?: boolean; proof: Exclude<Awaited<ReturnType<typeof inspectFolder>>, string> } |
   { status: "candidate"; item: RecoveryItem; commit: (options: Confirmation) => Promise<RecoveryResult> };
 
@@ -274,6 +276,14 @@ export async function prepareWorkspaceRegistration(input: RecoveryDeps, selected
     if (registered) {
       const registeredRoot = path.resolve(registered.rootPath);
       if (registeredRoot !== selected) {
+        // 仅在确认过的原目录仍在、所选为另一实体且两份都匹配同一已确认版本时，给出原件位置。
+        if (!snapshot.readOnly && prior?.nativeInstance && prior.rootPath === registeredRoot
+          && same?.isDirectory() && same.ino && candidate.directory.ino
+          && (same.dev !== candidate.directory.dev || same.ino !== candidate.directory.ino)
+          && await verifiedWorkspaceSnapshot(id, prior, selected)
+          && await verifiedWorkspaceSnapshot(id, prior, registeredRoot)) {
+          return { status: "blocked", copyError: workspaceFolderCopyError({ projectName: registered.name, originalRootPath: registeredRoot }) };
+        }
         // 大小写只筛候选。原登记和所选路径必须同时可读，且目录实例、主备和项目身份均相同。
         if (path.dirname(registeredRoot) !== path.dirname(selected)
           || path.basename(registeredRoot).toLowerCase() !== path.basename(selected).toLowerCase()
@@ -281,9 +291,9 @@ export async function prepareWorkspaceRegistration(input: RecoveryDeps, selected
           || !candidate.directory.dev || !candidate.directory.ino || !candidate.directory.birth) return { status: "blocked" };
         const observed = await stat(registeredRoot);
         if (!observed) return { status: "blocked" };
-        const prior = await inspectFolder(registeredRoot, observed);
-        if (typeof prior === "string" || prior.directory.canonical.toLowerCase() !== candidate.directory.canonical.toLowerCase()
-          || !isDeepStrictEqual(candidate, { ...prior, directory: { ...prior.directory, canonical: candidate.directory.canonical } })) {
+        const registeredFolder = await inspectFolder(registeredRoot, observed);
+        if (typeof registeredFolder === "string" || registeredFolder.directory.canonical.toLowerCase() !== candidate.directory.canonical.toLowerCase()
+          || !isDeepStrictEqual(candidate, { ...registeredFolder, directory: { ...registeredFolder.directory, canonical: candidate.directory.canonical } })) {
           return { status: "blocked" };
         }
       }

@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
+import { categorizeVendorFailure, encodeStructuredErrorMessage } from '../../../../electron/shared/vendorFailure'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useWhiteboardSession } from './whiteboard/whiteboardSession'
@@ -128,6 +129,35 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
       )
     })
     expect(container.querySelector('[data-node-below-failure-strip="true"]')).toBeNull()
+  })
+
+  it.each(['zh-CN', 'en'])('discloses an unclassified provider reply below a retained image in %s', async locale => {
+    await i18n.changeLanguage(locale)
+    const upstreamMsg = 'The render farm returned an unrecognised state after the third checkpoint.'
+    const upstreamCode = 'render_farm_state'
+    const error = encodeStructuredErrorMessage({
+      vendorKey: 'fixture', httpStatus: 404, upstreamMsg, upstreamCode,
+      ...categorizeVendorFailure(404, undefined, { code: upstreamCode, message: upstreamMsg }),
+    }, 'Provider request failed (HTTP 404) at fixture: ' + upstreamMsg)
+    const node = goodImageNode({ status: 'error', error })
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node], edges: [], groups: [], selectedNodeIds: [] })
+    await act(async () => {
+      root.render(<MantineProvider env="test"><BaseGenerationNode node={node} selected={false} /></MantineProvider>)
+    })
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+    const strip = container.querySelector<HTMLElement>('[data-node-below-failure-strip]')!
+    expect(strip.textContent).toContain(locale === 'en' ? upstreamMsg : i18n.t('generationCommon.observability.error.unknown.reason'))
+    expect(strip.textContent).toContain(upstreamCode)
+    const toggle = Array.from(strip.querySelectorAll('button')).find(
+      button => button.textContent?.trim() === i18n.t('generationCommon.error.technicalDetails'),
+    )!
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(strip.querySelector('pre')).toBeNull()
+    await act(async () => toggle.click())
+    expect(strip.querySelector('pre')?.textContent).toContain(upstreamMsg)
+    expect(useGenerationCanvasStore.getState().nodes[0]?.result?.url).toBe(node.result?.url)
+    await act(async () => toggle.click())
+    expect(strip.querySelector('pre')).toBeNull()
   })
 
   it('never renders opaque pink error overlay over a good image even for legacy status=error snapshots, while still rendering it when no result exists', async () => {

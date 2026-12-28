@@ -221,6 +221,7 @@ export async function openWorkspaceFolder(payload: WorkspaceOpenFolderPayload, d
       await registration.notify?.(recoveryText(key));
       return { canceled: true };
     };
+    if (choice.status === "blocked" && choice.copyError) throw choice.copyError;
     if (choice.status === "unavailable" || choice.status === "blocked") return reject(choice.status);
     if (choice.status === "candidate") {
       if (payload.initialize || choice.item.rootPath !== rootPath || choice.item.state !== "add") return reject("blocked");

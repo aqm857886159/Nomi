@@ -545,7 +545,7 @@ async function runLocalePass(locale, scheme) {
       name: `oloop-t2-${tag}`,
       world,
       syntheticCredentialStorage: true,
-      mainRequire: egress.mainRequire,
+      mainRequire: [...egress.mainRequire, path.join(repoRoot, 'tests/ux/_oloopT2Offline.cjs')],
       hostConfigDir: path.join(tempRoot, 'host-config'),
       viewportSize: { width: 1440, height: 960 },
       env: {
