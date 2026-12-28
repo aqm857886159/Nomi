@@ -36,10 +36,6 @@ import { validateGlbStructure } from "../shared/contracts/model3dValidation";
 import { isGeneratedAssetMeta, prepareVerifiedGeneratedAsset, type GeneratedAssetMeta, type UserAssetMeta, type VerifiedStagedAsset } from "./generatedAssetStaging";
 import { localizedAssetTypeOf, type LocalizedAssetType } from "./localizedAsset";
 
-function validateStructuredAsset(contentType: string, bytes: Uint8Array): void {
-  if (contentType === "model/gltf-binary") validateGlbStructure(bytes);
-}
-
 /**
  * 同步写入边界不写生成产物：生成产物要先异步校验（generatedAssetStaging.prepareVerifiedGeneratedAsset），
  * 再由 publishVerifiedGeneratedAsset 同步原子发布。绕过这两步直接写，拒写（fail closed）。
@@ -63,7 +59,7 @@ export function writeAsset(
   const meta = finalizeAssetMeta(rawMeta);
   assertNotUnverifiedGenerated(meta);
   const actualContentType = effectiveContentType(fileName, contentType, bytes);
-  validateStructuredAsset(actualContentType, bytes);
+  if (actualContentType === "model/gltf-binary") validateGlbStructure(bytes);
   const storageFileName = canonicalAssetFileName(fileName, actualContentType);
   if (isContentAddressedUpload(meta)) return persistUploadBytes(projectId, bytes, storageFileName, actualContentType, meta, context, videoImport, emptyPng);
   context?.assertCurrent();
@@ -259,7 +255,7 @@ async function copyAssetFileByMeta(
   }
   if (actualContentType === "model/gltf-binary") {
     const bytes = await withAssetSource(sourcePath, signal, nativeSource?.stat, file => file.readFile({ signal }));
-    validateStructuredAsset(actualContentType, bytes);
+    validateGlbStructure(bytes);
   }
   const storageFileName = canonicalAssetFileName(fileName, actualContentType);
   const stored = isContentAddressedUpload(meta)
@@ -344,7 +340,7 @@ export function moveAssetFile<K extends string = string>(
     }
   })();
   const actualContentType = effectiveContentType(fileName, contentType, header);
-  if (actualContentType === "model/gltf-binary") validateStructuredAsset(actualContentType, fs.readFileSync(sourcePath));
+  if (actualContentType === "model/gltf-binary") validateGlbStructure(fs.readFileSync(sourcePath));
   const storageFileName = canonicalAssetFileName(fileName, actualContentType);
   const { absolutePath, relativePath } = uniqueAssetPath(projectId, storageFileName, actualContentType, assetBucketFromMeta(meta));
   try {
