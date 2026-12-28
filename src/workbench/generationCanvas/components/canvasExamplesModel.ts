@@ -24,6 +24,8 @@ const guide = {
   fullscreen: view, playback: view, seek: view, volume: view,
 } as const satisfies Record<AddId | QuickActionId | VideoToolId, ExampleId | { omit: string }>
 
+export const CANVAS_EXAMPLE_MEDIA = ['timer', 'egg', 'foam', 'person', 'film'] as const
+
 export const CANVAS_EXAMPLES = [
   guide.video, guide.image, guide.outpaint, guide.director, guide['shot-cuts'], guide.clip,
 ] as const

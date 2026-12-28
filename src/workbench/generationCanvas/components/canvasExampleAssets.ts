@@ -5,7 +5,7 @@ import { DIRECTOR_PROJECT_META_KEY } from '../nodes/director/model/directorNodeM
 import { dataUrlToFile } from '../adapters/persistNodeImage'
 import { appendClipNodeSource, clipNodeSourceFromAsset, emptyClipNodeMeta } from '../nodes/clipNodeModel'
 import { importClipNodeAsset } from '../nodes/clipNodeUpload'
-import type { CanvasExample } from './canvasExamplesModel'
+import type { CANVAS_EXAMPLE_MEDIA, CanvasExample } from './canvasExamplesModel'
 
 // 发行版从 file: 启动。点选后才加载这一项的字节，不能把打包地址或临时 URL 写成项目素材。
 const samples = {
@@ -14,7 +14,7 @@ const samples = {
   foam: () => import('../../ai/v4/assets/first-ad.webp?inline'),
   person: () => import('../assets/person.jpg?inline'),
   film: () => import('../assets/sample-cuts.mp4?inline'),
-}
+} satisfies Record<typeof CANVAS_EXAMPLE_MEDIA[number], () => Promise<{ default: string }>>
 
 export type PreparedCanvasExample =
   | { id: 'move' | 'same'; source: AssetRef; prompts: string[] }
