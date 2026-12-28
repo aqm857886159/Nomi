@@ -1,4 +1,6 @@
-import type { JSX } from 'react'
+import { useRef, type JSX } from 'react'
+import { StarterStage } from '../../common/StarterCards'
+import { useElementWidth } from '../../creation/storyboard/shotRow/useElementWidth'
 import { useTranslation } from 'react-i18next'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { categoryDisplayName, isBuiltinCategoryId } from '../../project/projectCategories'
@@ -39,12 +41,28 @@ export function CanvasEmptyState({
         </strong>
       )}
       {writable && (
-        <CanvasToolbar empty categoryId={activeCategoryId} stageWidth={stageWidth} getInsertionPosition={getInsertionPosition}>
-          {show ? openPicker => (
-            <CanvasExamples onImport={openPicker} getInsertionPosition={getInsertionPosition} onFitAfterPlacement={onFitAfterPlacement} />
-          ) : undefined}
-        </CanvasToolbar>
+        <StarterStage surface="generation">
+          <EmptyCanvasTools activeCategoryId={activeCategoryId} stageWidth={stageWidth}
+            getInsertionPosition={getInsertionPosition} onFitAfterPlacement={onFitAfterPlacement} show={show} />
+        </StarterStage>
       )}
     </>
+  )
+}
+
+// 卡片与工具条只认同一块可见区域。量外框，按钮收进「更多」时不会改变被测宽度。
+function EmptyCanvasTools({
+  activeCategoryId, stageWidth, getInsertionPosition, onFitAfterPlacement, show,
+}: CanvasEmptyStateProps & { show: boolean }): JSX.Element {
+  const host = useRef<HTMLDivElement>(null)
+  const available = useElementWidth(host)
+  return (
+    <div className="relative size-full" ref={host}>
+      <CanvasToolbar empty categoryId={activeCategoryId} stageWidth={available ?? stageWidth} getInsertionPosition={getInsertionPosition}>
+        {show ? openPicker => (
+          <CanvasExamples onImport={openPicker} getInsertionPosition={getInsertionPosition} onFitAfterPlacement={onFitAfterPlacement} />
+        ) : undefined}
+      </CanvasToolbar>
+    </div>
   )
 }

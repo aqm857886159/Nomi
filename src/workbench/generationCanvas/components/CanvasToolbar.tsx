@@ -245,7 +245,7 @@ export default function CanvasToolbar({ getInsertionPosition, categoryId, stageW
         lifted
           ? empty ? 'bottom-[60px] left-1/2 max-w-[calc(100%-16px)] -translate-x-1/2' : 'left-4 bottom-[60px] min-h-10 max-w-[calc(100%-280px)] flex-wrap'
           : 'bottom-4 left-1/2 max-w-[calc(100%-32px)] -translate-x-1/2',
-        empty ? 'w-max' : !lifted && 'h-10',
+        empty ? 'pointer-events-auto w-max' : !lifted && 'h-10',
         'border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-md',
       )}
       // 常驻底部：选择浮条 / 时间轴胶囊得让开这一块（同左下缩放簇）。

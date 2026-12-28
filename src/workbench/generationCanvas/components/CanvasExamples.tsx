@@ -4,7 +4,7 @@ import { WorkbenchButton } from '../../../design/actions'
 import { NOMI_EASE_VARS, usePrefersReducedMotion } from '../../../design/motion'
 import { cn } from '../../../utils/cn'
 import { IconUpload } from '../../../vendor/tablerIcons'
-import { StarterCards, StarterStage } from '../../common/StarterCards'
+import { StarterCards } from '../../common/StarterCards'
 import foam from '../../ai/v4/assets/first-ad.webp'
 import movie from '../../ai/v4/assets/first-ad.mp4'
 import timer from '../../creation/assets/timer.jpg'
@@ -140,7 +140,7 @@ export function CanvasExamples({ getInsertionPosition, onFitAfterPlacement, onIm
     }, async () => failed(''))
   }
   return (
-    <StarterStage surface="generation" data-canvas-examples>
+    <div className="size-full" data-canvas-examples>
       <div className="flex h-[calc(100%-68px)] items-center justify-center [@container_(max-width:820px)]:h-[calc(100%-120px)]">
         <StarterCards variant="canvas" title={t('generationCommon.canvas.examples.title')} examples={CANVAS_EXAMPLES.map(id => ({
           id, title: t(`generationCommon.canvas.examples.${id}.title`), detail: t(`generationCommon.canvas.examples.${id}.detail`),
@@ -156,6 +156,6 @@ export function CanvasExamples({ getInsertionPosition, onFitAfterPlacement, onIm
           </span>
         </StarterCards>
       </div>
-    </StarterStage>
+    </div>
   )
 }
