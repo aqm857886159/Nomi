@@ -19,6 +19,7 @@ import {
   MCP_STDIO_ARG,
   classifyProcessLaunch,
   classifySecondInstance,
+  findDeepLinkArg,
   isBackgroundDesktopLaunch,
   isDesktopMainLaunch,
   isMcpStdioLaunch,
@@ -343,6 +344,11 @@ const SECOND_INSTANCE_MATRIX: readonly SecondInstanceMatrixRow[] = [
     commandLine: ["/Applications/Nomi.app/Contents/MacOS/Nomi", "nomi://project/p1"],
     expected: { shouldRevealWindow: true, deepLink: "nomi://project/p1", reason: "deep-link" },
   },
+  {
+    label: "正对照：点击 nomi://skill/<slug> 内容深链应叫回主窗并透传深链",
+    commandLine: ["C:\\Program Files\\Nomi\\Nomi.exe", "nomi://skill/brand-promo"],
+    expected: { shouldRevealWindow: true, deepLink: "nomi://skill/brand-promo", reason: "deep-link" },
+  },
 ];
 
 describe("desktopLaunchIntent · 启动模式分流矩阵（#1629 & #1754）", () => {
@@ -374,5 +380,12 @@ describe("desktopLaunchIntent · 启动模式分流矩阵（#1629 & #1754）", (
 describe("desktopLaunchIntent · second-instance 叫回判据矩阵（#1629 & #1754）", () => {
   it.each(SECOND_INSTANCE_MATRIX)("$label", ({ commandLine, additionalData, expected }) => {
     expect(classifySecondInstance(commandLine, additionalData)).toEqual(expected);
+  });
+});
+
+describe("desktopLaunchIntent · findDeepLinkArg", () => {
+  it("extracts the first nomi:// argument or returns null", () => {
+    expect(findDeepLinkArg(["Nomi.exe", "--flag", "nomi://skill/brand-promo"])).toBe("nomi://skill/brand-promo");
+    expect(findDeepLinkArg(["Nomi.exe", "https://nomiaqm.com/skills/brand-promo"])).toBeNull();
   });
 });

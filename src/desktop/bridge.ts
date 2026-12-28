@@ -1,3 +1,4 @@
+import type { ProductionDeepLinkTarget } from '../../electron/shared/contracts/deepLink'
 import type { JianyingSendRequest, JianyingSendResult } from '../../electron/shared/contracts/jianyingTypes'
 import type { ExportJobEvent, ExportJobSnapshot, ExportJobVerification } from '../../electron/export/exportJobManager'
 import type { FilmSheetReply, FilmSheetRequest } from '../../electron/shared/agentCapabilities/filmSheet'
@@ -156,8 +157,8 @@ export type DesktopBridge = DesktopMediaBridge &
   app?: {
     reopenLibraryWindow: () => void
     hardReloadWindow?: () => void
-    /** 深链三形状：工程级只有 projectId；节点级带 nodeId；Run 级带 runId(+artifactId)。 */
-    onProductionDeepLink?: (cb: (payload: { projectId: string; runId?: string; nodeId?: string; artifactId?: string }) => void) => () => void
+    /** 深链形状：工程（projectId / nodeId / runId+artifactId）或内容（kind: skill|prompt|case + slug）。 */
+    onProductionDeepLink?: (cb: (payload: ProductionDeepLinkTarget) => void) => () => void
   }
   clipboard?: {
     paste?: () => Promise<void>
