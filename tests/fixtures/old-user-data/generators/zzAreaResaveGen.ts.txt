@@ -1,0 +1,49 @@
+// 新版存过的一个项目，交给这一版（0.25.1）就地打开、改缩放、存一遍。
+// 放进 v0.25.1 导出的 electron/projects/zzAreaResaveGen.test.ts，跑 V_FOLDER=<新版存好的项目文件夹的一份拷贝> pnpm exec vitest run <那个文件>，
+// 再把 V_FOLDER 里的 .nomi/project.json 拷进夹具。
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { expect, it, vi } from 'vitest'
+import { createWorkbenchProjectPersistenceService } from '../../src/workbench/project/projectPersistenceService'
+import { persistActiveWorkbenchProjectNow } from '../../src/workbench/project/workbenchProjectSession'
+import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
+import { openWorkspaceFolder } from '../workspace/workspaceIpc'
+import { createProject, readProject, readProjectAsync, saveProject } from './repository'
+
+const dirs = vi.hoisted(() => ({ root: '' }))
+vi.mock('electron', () => ({
+  app: { isPackaged: false, getPath: (name: string) => path.join(dirs.root, name), getAppPath: () => process.cwd(), getName: () => 'Nomi', getVersion: () => '0.25.1', on: () => undefined },
+}))
+
+it('打开、改缩放、存', async () => {
+  dirs.root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-area-resave-')))
+  vi.stubEnv('NOMI_SETTINGS_DIR', path.join(dirs.root, 'settings'))
+  vi.stubEnv('NOMI_PROJECTS_DIR', path.join(dirs.root, 'projects'))
+  const folder = process.env.V_FOLDER!
+  const file = path.join(folder, '.nomi', 'project.json')
+  const before = fs.readFileSync(file, 'utf8')
+  const { id, payload } = JSON.parse(before) as { id: string; payload: { timeline: { scale: number } } }
+  const save = async (projectId: string, record: unknown) => ({ ok: true, value: await saveProject(projectId, structuredClone(record)) })
+  vi.stubGlobal('window', {
+    nomiDesktop: { projects: { read: readProject, readAsync: readProjectAsync, listAsync: async () => [], save } },
+    localStorage: { getItem: () => null, setItem: () => {} },
+    setTimeout, clearTimeout, dispatchEvent: () => true, addEventListener: () => {}, removeEventListener: () => {},
+  })
+  await openWorkspaceFolder({ rootPath: folder, initialize: false }, { createProject, selectedRootPaths: new Set([folder]), confirmInitialize: () => true, homedir: dirs.root })
+  const service = createWorkbenchProjectPersistenceService({ setActiveProject: () => {}, isActiveProject: () => true })
+  const project = await service.hydrateProject(id, {
+    signal: new AbortController().signal,
+    assertCurrent: () => {},
+    readProject: async (projectId: string) => ({ record: await readProjectAsync(projectId) }),
+  })
+  const errors: unknown[] = []
+  const release = service.bindProjectPersistence({
+    project: project!, isHydrating: () => false, canPersist: () => true, onSaved: () => {}, onSaveError: (error: unknown) => errors.push(error),
+  })
+  useWorkbenchStore.getState().setTimelineZoom(payload.timeline.scale === 2 ? 1 : 2, 'user')
+  await persistActiveWorkbenchProjectNow()
+  await release()
+  expect(errors).toEqual([])
+  expect(fs.readFileSync(file, 'utf8')).not.toBe(before)
+}, 60_000)

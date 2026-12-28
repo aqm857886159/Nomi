@@ -721,4 +721,33 @@ describe('I135-range · 时间轴写端口的授权范围', () => {
     expect(f.input.timelineWrite.prepare).not.toHaveBeenCalled()
     expect(f.order).toEqual([])
   })
+
+  it('tidy_canvas routes through laneExtendedDesktopPorts canvasWrite with shared canvas receipt', async () => {
+    const f = setup()
+    const tidy = call('tidy_canvas', { categoryId: 'shots' })
+    vi.mocked(f.input.canvasWrite.execute).mockResolvedValueOnce({
+      ok: true,
+      result: { applied: true, proposalId: 'p1', changeId: 'canvas:v1:tidy-1', operation: 'tidy_canvas', affectedNodeIds: ['n1'], categoryId: 'shots', nodeCount: 1, reconciliation: { ok: true, deviationCount: 0 } },
+    })
+    await f.prepareAndApprove(tidy)
+    const approval = f.records[0]!
+    f.setReceipt({
+      binding, revision: 1, lifecycle: 'committed', proposalId: String(approval.receiptProposalId), operationId: 'tidy-commit',
+      proposal: { proposalId: String(approval.receiptProposalId), hostApprovalId: String(approval.approvalId), hostActionHash: String(approval.actionHash), summary: 'Tidy', stepLabels: [], compensation: [], watchNodes: [], reconciliationOk: true },
+    })
+    const outcome = await f.execute(tidy)
+    expect(f.input.canvasWrite.prepare).toHaveBeenCalledWith(
+      expect.objectContaining({ toolName: 'nomi_canvas_edit', args: { operation: 'tidy_canvas', categoryId: 'shots' } }),
+      signal,
+    )
+    expect(outcome).toMatchObject({
+      ok: true,
+      text: 'Applied directly (undoable).',
+      nextAction: {
+        kind: 'none',
+        changeId: 'canvas:v1:tidy-1',
+        userSees: expect.stringContaining('the tidied layout'),
+      },
+    })
+  })
 })

@@ -116,10 +116,10 @@ describe("「模型从哪拿到这个值」那条轴（投影接不住它，所�
 
   it("「还没进表」的清单也是棘轮：静默的空白与「想过了」长得一模一样，所以它必须被写出来", () => {
     expect([...NOT_YET_DECLARED].sort()).toEqual([
-      "arrange_canvas", "list_models", "look_at_media", "make_artifact",
+      "list_models", "make_artifact",
       "read_script", "read_timeline", "stage_shot", "start_model_setup", "write_script",
     ]);
     // 两份名单不许有交集，加起来也不许漏掉任何一个动词——否则「没进表」就成了静默的第三种状态。
-    expect([...Object.keys(VERB_FIELD_PROVENANCE), ...NOT_YET_DECLARED].sort().length).toBe(35);
+    expect([...Object.keys(VERB_FIELD_PROVENANCE), ...NOT_YET_DECLARED].sort().length).toBe(37);
   });
 });

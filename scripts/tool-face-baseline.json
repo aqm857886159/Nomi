@@ -24,12 +24,12 @@
     "nomi_timeline_edit"
   ],
   "profile-reason-transitional": [
-    "arrange_canvas",
     "cancel_job",
     "check_job",
     "delete_from_canvas",
     "export_video",
     "generate",
+    "link_canvas_nodes",
     "list_models",
     "make_artifact",
     "save_skill",
