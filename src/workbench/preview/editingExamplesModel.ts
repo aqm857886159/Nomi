@@ -30,7 +30,7 @@ const guide = {
   // 选择、剪贴板、历史与缩放
   selectAll: timelineEdit, selectSide: timelineEdit, copy: timelineEdit, cutClips: timelineEdit,
   paste: timelineEdit, duplicate: timelineEdit, delete: timelineEdit, deleteKeepGap: timelineEdit,
-  nudge: timelineEdit, snap: timelineEdit, zoom: timelineEdit, fit: timelineEdit,
+  nudge: timelineEdit, rowUp: timelineEdit, rowDown: timelineEdit, snap: timelineEdit, zoom: timelineEdit, fit: timelineEdit,
   undo: manage, redo: manage, versions: manage, regenerate: manage, 'clip-takes': manage,
   assistant: { omit: '右侧助手随时开合，不占用空页功能卡' },
   help: { omit: '快捷键入口固定在工具条更多与顶栏帮助中' },

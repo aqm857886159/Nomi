@@ -1,5 +1,5 @@
 import type { GenerationCanvasNode, GenerationNodeResult } from '../generationCanvas/model/generationCanvasTypes'
-import type { TimelineState } from '../timeline/timelineTypes'
+import type { TimelineRowTarget, TimelineState } from '../timeline/timelineTypes'
 import { timelineRevision } from '../timeline/kernel/timelineKernel'
 import type { AdoptionProposalKey } from './adoptionTypes'
 
@@ -56,7 +56,7 @@ export function runIdOfNode(node: GenerationCanvasNode): string {
   return node.result?.provenance?.agentRunId || node.progress?.runId || 'local'
 }
 
-type DestinationInput = { kind: 'append' | 'frame'; trackType: string; startFrame: number } | { kind: 'batch' }
+type DestinationInput = ({ kind: 'append' | 'frame'; trackType: string; startFrame: number } & Partial<TimelineRowTarget>) | { kind: 'batch' }
 
 /**
  * 落点身份。同一个产物贴尾 vs 拖到第 120 帧是两次不同的采纳意图。
@@ -73,7 +73,9 @@ export function destinationOf(input: DestinationInput): string {
   if (input.kind === 'batch') return 'timeline:batch@append'
   const startFrame = Math.max(0, Math.floor(input.startFrame))
   if (input.kind === 'append') return `timeline:${input.trackType}@append:${startFrame}`
-  return `timeline:${input.trackType}@${startFrame}`
+  // 同一帧放到两行里是两份，不是同一次点了两下。
+  const row = input.layer || input.insert ? `#${input.layer ?? 0}${input.insert ? '+' : ''}` : ''
+  return `timeline:${input.trackType}${row}@${startFrame}`
 }
 
 /** 落点里写着的那一帧；整批采纳没有单独一帧，返回 null。 */

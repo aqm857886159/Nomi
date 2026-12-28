@@ -61,7 +61,7 @@ describe("references 的说明书与解析这一头对得上", () => {
   it("不再承诺镜头 id：跨镜复用在 add_shots 里点名 anchorIds", () => {
     const printed = JSON.stringify(addAnchors().schema);
     expect(printed).not.toContain("or shot ids");
-    expect(printed).toContain("Asset ids from look_at_media");
+    expect(printed).toContain("Asset ids from search_media");
     const shots = VERB_DECLARATIONS.find((entry) => entry.name === "add_shots")!;
     expect(JSON.stringify(shots.schema)).toContain("Cards from add_anchors");
   });

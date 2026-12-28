@@ -43,6 +43,7 @@ export type DesktopAssetsSurface = {
     | { expectedKind: null; linkOf?: never }
   )) => Promise<import('../../electron/shared/contracts/assetImportResult').AssetImportResult<DesktopAssetDto>>
   importFile: (payload: {
+    requestId?: string
     projectId: string
     projectBinding?: import('../../electron/shared/projectBinding').ProjectBinding
     fileName: string
@@ -55,6 +56,7 @@ export type DesktopAssetsSurface = {
   }) => Promise<import('../../electron/shared/contracts/assetImportResult').AssetImportResult<DesktopAssetDto>>
   /** Electron 原生 File 直传 preload；路径只在隔离桥内解析，大文件不复制进 renderer 内存。 */
   importNativeFile?: (file: File, payload: {
+    requestId?: string
     projectId: string
     projectBinding?: import('../../electron/shared/projectBinding').ProjectBinding
     fileName: string
@@ -62,6 +64,8 @@ export type DesktopAssetsSurface = {
     kind?: string
     surface?: MediaImportSurfaceId
   }) => Promise<import('../../electron/shared/contracts/assetImportResult').AssetImportResult<DesktopAssetDto> | null>
+  /** 只撤回同窗口这一笔本地导入，已落定或匿名的请求不受影响。 */
+  cancelImport?: (payload: { requestId: string }) => Promise<boolean>
   copyFiles?: (payload: { projectId: string; paths: string[] }) => Promise<{
     created: DesktopAssetDto[]
     /** 被准入闸挡下的文件，带机器可读原因与数字（渲染层据此说人话）。 */

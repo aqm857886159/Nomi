@@ -1,8 +1,10 @@
 import type { TimelineState, TimelineTextClip } from '../timeline/timelineTypes'
 import { resolveTextBox } from '../timeline/textLayout'
-import { drawTextBox } from '../timeline/textOverlayCanvas'
+import { captionRows } from '../timeline/kernel/timelineCaptions'
+import { drawnTextClips, drawTextBox } from '../timeline/textOverlayCanvas'
 
-type TextOverlayLayout = { clip: TimelineTextClip; box: ReturnType<typeof resolveTextBox> }
+/** row：在字幕行的第几层，0 在最下面。 */
+type TextOverlayLayout = { clip: TimelineTextClip; row: number; box: ReturnType<typeof resolveTextBox> }
 
 type RenderedTextOverlay = {
   id: string
@@ -25,9 +27,10 @@ export function drawTextOverlay(clip: TimelineTextClip, width: number, height: n
  * 第一步：每条字幕的原文、样式和框（不画任何东西）。成片画 PNG、去剪映写文字轨都从这一份取。
  */
 export function layoutTextOverlays(timeline: TimelineState, width: number, height: number): TextOverlayLayout[] {
-  return (timeline.textClips ?? [])
+  const { rowOf } = captionRows(timeline)
+  return drawnTextClips(timeline, width, height)
     .filter((clip) => (clip.text || '').trim())
-    .map((clip) => ({ clip, box: resolveTextBox(clip, width, height) }))
+    .map((clip) => ({ clip, row: rowOf(clip.id), box: resolveTextBox(clip, width, height) }))
 }
 
 /**

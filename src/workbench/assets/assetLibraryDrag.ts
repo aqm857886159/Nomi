@@ -3,8 +3,8 @@
 // 与 workspaceFileDrag 同构，但携带 AssetRef 的 origin 线索，便于发送链解析「传输地址」（见 assetTypes.ts 文件头 R1）。
 
 import i18n from '../../i18n'
-import { markTimelineIncomingAsset } from '../timeline/timelineDragPayload'
-import type { AssetDimensions, AssetKind, AssetOrigin, AssetRef } from './assetTypes'
+import { markTimelineIncomingAssets } from '../timeline/timelineDragPayload'
+import type { AssetDimensions, AssetKind, AssetOrigin } from './assetTypes'
 
 export const ASSET_LIBRARY_DRAG_MIME = 'application/x-nomi-asset-ref'
 
@@ -28,13 +28,13 @@ export function serializeAssetLibraryDrag(payload: AssetLibraryDragPayload | rea
   return JSON.stringify(payload)
 }
 
-/** 从素材库拖出去。first 是选中的第一份：它决定落轨预告，实际落下整批。 */
-export function startAssetLibraryDrag(data: DataTransfer, payloads: readonly AssetLibraryDragPayload[], first: AssetRef): void {
+/** 从素材库拖出去：拖几份，松手就落下几份。 */
+export function startAssetLibraryDrag(data: DataTransfer, payloads: readonly AssetLibraryDragPayload[]): void {
   data.effectAllowed = 'copy'
   data.setData(ASSET_LIBRARY_DRAG_MIME, serializeAssetLibraryDrag(payloads))
-  markTimelineIncomingAsset(data, first)
+  markTimelineIncomingAssets(data, payloads)
   // 拖到别的软件里时的那一行字：多选写“N 个素材”，单选写素材名。
-  data.setData('text/plain', payloads.length > 1 ? i18n.t('assetLibrary.dragCount', { count: payloads.length }) : first.name)
+  data.setData('text/plain', payloads.length > 1 ? i18n.t('assetLibrary.dragCount', { count: payloads.length }) : payloads[0]?.name ?? '')
 }
 
 function normalizeAssetLibraryDragItem(value: unknown): AssetLibraryDragPayload | null {

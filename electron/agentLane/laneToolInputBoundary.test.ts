@@ -207,7 +207,7 @@ const SAMPLES: ReadonlyArray<readonly [string, unknown, Expect]> = [
   ['references-object', write({ references: { url: 'a.png' } }),
     { says: /- shots\.0\.references: expected array, received object\./, code: 'tool_arguments_invalid', path: 'shots.0.references' }],
   ['references-unknown-id', write({ references: ['asset-nope'] }),
-    { problem: 'parameter_not_allowed', field: 'references', says: /look_at_media/, code: 'generation_input_invalid' }],
+    { problem: 'parameter_not_allowed', field: 'references', says: /search_media/, code: 'generation_input_invalid' }],
   ['video-model-image-task', write({}, { media: 'image' }),
     { says: /makes video.*write media video, or choose a model for image/, code: 'tool_arguments_invalid', path: 'model' }],
 ]
@@ -642,7 +642,7 @@ it.each([
   ['改字写错动作', { kind: 'text', action: 'delete', clipId: 'c' }, 'action', 'Use one of: add, edit, style, time, layout, remove.'],
   ['转场写错动作', { kind: 'transition', action: 'add', fromClipId: 'a', toClipId: 'b' }, 'action', 'Use one of: set, remove.'],
   ['没有这种操作：列出全部', { kind: 'caption', action: 'remove', clipId: 'a' }, 'kind', 'Use one of: place, replace, move, remove, split, trim, source-window, ripple, transition, text, clip-audio, clip-framing.'],
-  ['多写一格：只列这种操作能填的', { kind: 'move', clipId: 'a', startFrame: 3, targetTrackId: 'v' }, 'targetTrackId', 'Fields allowed here: kind, clipId, beforeClipId, startFrame.'],
+  ['多写一格：只列这种操作能填的', { kind: 'move', clipId: 'a', startFrame: 3, targetTrackId: 'v' }, 'targetTrackId', 'Fields allowed here: kind, clipId, beforeClipId, startFrame, layer.'],
 ])('%s', (_name, operation, field, says) => {
   const boundary = createLaneToolInputBoundary({ turn: { batch: createLaneRepeatedFailureTracker().forMessage(['edit_plan']), isOver: () => false, end: () => {} }, specs: [] })
   const [tool] = boundary.wrap([{ name: 'edit_plan', parameters: toModelVisibleSchema(timelineEditPlanModelSchema, { toolName: 'edit_plan' }) }] as never)

@@ -9,13 +9,18 @@ import type { AssetKind } from '../assets/assetTypes'
 import { ASSET_KIND_FILTER_VALUES } from '../assets/assetLibraryPanelFilters'
 import { clipSource } from './clipSource'
 import { clampTimelinePlayhead, computeTimelineDuration } from './timelineMath'
+import { dropReading } from './timelineTimecode'
+import { captionsRidingWith } from './kernel/timelineFollow'
 import TimelineTrack from './TimelineTrack'
 import TimelineTextTrack from './TimelineTextTrack'
 import { TimelineEmpty } from './TimelineEmpty'
 import { TimelineRuler } from './TimelineRuler'
-import { createTimelineViewport, TimelineViewportContext, useHiddenLeft } from './timelineViewport'
-import { readTimelineIncoming, type TimelineIncoming } from './timelineDragPayload'
-import { trackAccepts, trackForClipType } from './timelineTypes'
+import { createTimelineViewport, TimelineViewportContext, useHiddenLeft, visibleLanes } from './timelineViewport'
+import { readTimelineIncoming } from './timelineDragPayload'
+import { carryOverTimeline, dropDataOnTimeline, leaveTimeline, type TimelineDrop } from './timelineDropIn'
+import { landedIn, landingOn, rowsOnScreen, timelineOnScreen } from './timelineLanding'
+import { TimelineNewRow } from './TimelineNewRow'
+import type { TimelineTrack as TimelineTrackData } from './timelineTypes'
 import { frameToPixel, pixelToFrame, primaryClipIdOf, resolveTimelineRulerEndFrame } from './kernel/timelineGeometry'
 import { buildSnapPoints, resolveSnap, pixelThresholdToFrames, snapLabel } from './snapping'
 import { notify } from '../../ui/notificationPolicy'
@@ -24,6 +29,7 @@ import { dispatchTimelineShortcut, executeTimelinePanelShortcutAction, registerT
 import { shortcutSurfaceMayHandle, isShortcutTextTarget } from '../shortcutSurface'
 import { createDragSnapSwitch } from './snapping/dragSnapSwitch'
 import { useTimelineViewport } from './useTimelineViewport'
+import { useTimelineMarquee } from './useTimelineMarquee'
 import { groupTimelineTransitionFeedbackByTrack } from './timelineVisualFeedback'
 import { TimelineContextMenu, type TimelineContextTarget } from './TimelineContextMenu'
 import { TimelineShortcutsDialog } from './TimelineShortcutsDialog'
@@ -143,20 +149,17 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
     () => groupTimelineTransitionFeedbackByTrack(timeline.tracks, timeline.transitions),
     [timeline.tracks, timeline.transitions],
   )
-  const rulerEndFrame = resolveTimelineRulerEndFrame({ durationFrame, fps: timeline.fps })
   const tracksRef = React.useRef<HTMLDivElement | null>(null)
   const panelRef = React.useRef<HTMLElement | null>(null)
   const rulerContentRef = React.useRef<HTMLDivElement | null>(null)
   const zoomAtPlayhead = useTimelineViewport(tracksRef, rulerContentRef, panelRef, density === 'full')
   const [contentViewportWidth, setContentViewportWidth] = React.useState(0)
-  const rulerWidth = Math.max(frameToPixel(rulerEndFrame, timeline.scale), contentViewportWidth)
   const [viewport] = React.useState(createTimelineViewport)
   React.useLayoutEffect(() => { // 首批媒体请求在微任务里取名额，先把实际视口交给它们。
     const element = tracksRef.current
     if (!element) return
     const update = () => {
-      const labelWidth = Number.parseFloat(getComputedStyle(element).getPropertyValue('--workbench-timeline-label-width')) || 0
-      const width = Math.max(0, element.clientWidth - labelWidth)
+      const lanes = visibleLanes(element), width = lanes.right - lanes.left
       setContentViewportWidth(width)
       viewport.update(element.scrollLeft, width)
     }
@@ -166,13 +169,20 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
     observer.observe(element)
     return () => observer.disconnect()
   }, [viewport])
-  // 没亲手缩放过：时长或面板宽一变就重新看全片。缩放过就不动（规矩在 store 的 fitTimelineToViewport）。
-  // 依赖里不放 timeline.scale。手势进行中冻结：拖末段会改总时长，比例跟着变就让片段跟不住鼠标。
+  // 没亲手缩放过：片子长得看不全、或面板宽一变，就重新看全片。缩放过就不动（规矩在 store 的 fitTimelineToViewport）。
+  // 依赖里不放 timeline.scale。拖着的时候不动，松手那一下也不动：比例一变，刚放下的那一段就从手底下跑开。
   const gestureActive = useTimelineGestureActive()
+  const lit = useWorkbenchStore((state) => state.timelineLanding)
+  const landing = landingOn(timeline, lit)
+  const dragging = gestureActive || landing !== null
+  const settledWidth = React.useRef<number | null>(null)
   const fitTimelineToViewport = useWorkbenchStore((state) => state.fitTimelineToViewport)
   React.useEffect(() => {
-    if (!gestureActive) fitTimelineToViewport(durationFrame, contentViewportWidth)
-  }, [contentViewportWidth, durationFrame, fitTimelineToViewport, gestureActive])
+    if (dragging) { settledWidth.current = contentViewportWidth; return }
+    const justReleased = settledWidth.current === contentViewportWidth
+    settledWidth.current = null
+    if (!justReleased) fitTimelineToViewport(durationFrame, contentViewportWidth)
+  }, [contentViewportWidth, dragging, durationFrame, fitTimelineToViewport])
   /** 键盘和工具条按钮共用的执行口；不点名哪一段就作用在选中的那段。按下那一刻才去读时间轴，不为它订阅。 */
   const runAction = React.useCallback((action: TimelineShortcutAction, clipId?: string) => {
     executeTimelinePanelShortcutAction(action, {
@@ -205,15 +215,35 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
 
   // hover 幽灵播放头：预告点击落点的半透明竖线。拖动中（buttons>0）与剪刀模式下隐藏（后者有 clip 级切点线）。
   const [hoverFrame, setHoverFrame] = React.useState<number | null>(null)
-  // 正拖进来的素材：收得下它的那一行亮起来；那一行本来没有东西、没画出来的，这时也画出来。
-  const [incoming, setIncoming] = React.useState<TimelineIncoming | null>(null)
-  const landingTrack = incoming ? trackForClipType(timeline, incoming.kind) : undefined
+  // 手里拎着一段去别的行、或者从外面拿来一份：画着哪几行见 rowsOnScreen，里面的东西照松手以后的样子。
+  const pressed = landing?.before ?? timeline
+  const shown = timelineOnScreen(timeline, landing)
+  const landed = landing ? landedIn(pressed, shown, landing.clipId) : null
+  const rulerWidth = Math.max(frameToPixel(resolveTimelineRulerEndFrame({ durationFrame: computeTimelineDuration(shown), fps: timeline.fps }), timeline.scale), contentViewportWidth)
+  const nowIn = (track: TimelineTrackData) => landing ? shown.tracks.find((item) => item.id === track.id) ?? { ...track, clips: [] } : track
+  const heldFrom = landing ? pressed.tracks.flatMap((track) => track.clips).find((clip) => clip.id === (landing.fromId ?? landing.clipId)) : undefined
+  const heldIn = (track: TimelineTrackData) => {
+    if (!landing || !landed || landed.trackId === track.id) return null
+    const inHand = landed.clips.flatMap((clip) => {
+      const copy = Boolean(landing.fromId) && clip === landed.clip, from = copy ? heldFrom : track.clips.find(({ id }) => id === clip.id)
+      return from && track.clips.includes(from) ? [{ clip: copy ? { ...clip, id: from.id } : clip, from, copy }] : []
+    })
+    return inHand.length > 0 ? inHand : null
+  }
+  const note = landing && landed ? dropReading(t, timeline.fps, { start: landed.clip.startFrame, copy: Boolean(landing.fromId), ...(heldFrom ? { moved: landed.clip.startFrame - heldFrom.startFrame, captions: captionsRidingWith(shown, landed.clips.map((clip) => clip.id)) } : {}) }).join('\u3000') : undefined
 
   const frameFromClientX = React.useCallback((clientX: number): number => {
     const rect = rulerContentRef.current?.getBoundingClientRect()
     if (!rect) return 0
     return Math.max(0, pixelToFrame(clientX - rect.left, shownTimeline(useWorkbenchStore.getState()).scale))
   }, [])
+
+  // 空处点一下：播放头过去。剪刀模式下不动，这时点是为了切。
+  const contentRef = React.useRef<HTMLDivElement | null>(null)
+  const marquee = useTimelineMarquee(contentRef, React.useCallback(({ clientX, onLane }) => {
+    const store = useWorkbenchStore.getState()
+    if (onLane && !store.timelineSplitMode) store.setTimelinePlayhead(frameFromClientX(clientX))
+  }, [frameFromClientX]))
 
   // 可拖 playhead scrub：拖把手或在标尺上按下都能 scrub；吸附到片段边/起点，跟着磁铁开关走。
   const startSession = usePointerSession()
@@ -292,6 +322,18 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
     void import('../generationCanvas/runner/generationRunController').then(({ regenerateNodeInPlace }) => regenerateNodeInPlace(source.nodeId, { initiator: 'user' }))
   }, [])
 
+  /** 拖着素材或镜头到了时间轴上面：亮出会落在哪。不是能放进来的就不接；看留过的那一版时哪一行都不收。 */
+  const handleCarry = (event: React.DragEvent<HTMLElement>, reportLookingBack = true): TimelineDrop | null => {
+    const store = useWorkbenchStore.getState()
+    if (reportLookingBack ? refusedWhileLookingBack(store) : isLookingBack(store)) return null
+    const carried = readTimelineIncoming(event.dataTransfer.types)
+    if (!carried) return null
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'copy'
+    return carryOverTimeline(event.currentTarget, event, carried)
+  }
+  React.useEffect(() => leaveTimeline, [])
+
   return (
     <TimelineViewportContext.Provider value={viewport}>
     <TooltipProvider delayDuration={250} disableHoverableContent>
@@ -341,16 +383,12 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
         ref={tracksRef}
         onContextMenu={handleContextMenu}
         /*
-         * 点轨道区空白处取消选中 —— 全站唯一一条「回到整片属性」的路。
+         * 点轨道区空白处取消选中，拉开就是框选 —— 点一下是全站唯一一条「回到整片属性」的路。
          * 在这之前，一旦选中过任何片段，属性面板就永远停在那一段上：画幅、导出分辨率、
          * 配乐音量（合同 §2.3 的整片态）再也回不去了，除非把片段删掉或重开项目。
          * 这是所有 NLE 的通用手势，不需要额外的「取消选中」按钮。
          */
-        onPointerDown={(event) => {
-          const target = event.target as HTMLElement
-          if (target.closest('[data-clip-id], [data-text-clip-id], [data-timeline-transition], button, [role="menuitem"], [role="dialog"], .workbench-timeline__ruler-content')) return
-          useWorkbenchStore.getState().setTimelineSelection([])
-        }}
+        onPointerDown={marquee.press}
         onPointerMove={(e) => {
           if (e.buttons !== 0 || splitMode || (e.target as HTMLElement).closest('[data-track-head], .workbench-timeline__ruler-spacer')) {
             setHoverFrame(null)
@@ -360,23 +398,22 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
         }}
         onPointerLeave={() => setHoverFrame(null)}
         onScroll={(e) => viewport.update(e.currentTarget.scrollLeft, contentViewportWidth)}
-        onDragOverCapture={(e) => {
-          // 看留过的那一版时哪一行都不收：不往下传，光标就是「放不下」。
-          if (refusedWhileLookingBack(useWorkbenchStore.getState())) e.stopPropagation()
-        }}
-        onDragEnter={(e) => {
-          if (lookingBack) return
-          const next = readTimelineIncoming(e.dataTransfer.types)
-          setIncoming((current) => (current?.kind === next?.kind && current?.seconds === next?.seconds ? current : next))
-        }}
+        onDragEnter={(e) => { handleCarry(e, false) }}
+        onDragOver={(e) => { handleCarry(e, true) }}
         onDragLeave={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) setIncoming(null)
+          if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) leaveTimeline()
         }}
-        onDrop={() => setIncoming(null)}
+        onDrop={(e) => {
+          const drop = handleCarry(e)
+          if (drop) dropDataOnTimeline(e.dataTransfer, drop, setFeedback, (error) => presentFeedback(error instanceof Error ? error.message : t('timelineEditor.adoption.failedRecovered')))
+        }}
       >
-        {/* 内容层和最宽的一行一样宽、至少和看得见的一样高：播放头和吸附线一直画到底，标尺和行头钉得住。 */}
-        <div className="relative flex min-h-full w-max min-w-full flex-col" data-timeline-content>
-          <TimelineRuler contentRef={rulerContentRef} width={rulerWidth} fps={timeline.fps} scale={timeline.scale} onBeginScrub={beginScrub} />
+        {/* 内容层和最宽的一行一样宽、至少和看得见的一样高：播放头和吸附线一直画到底，标尺和行头钉得住。
+            上下只算行的高：手里拎着的那一段伸到下沿外面，不能把这里撑高，不然会往上滚一截，松手又弹回来。 */}
+        <div ref={contentRef} className="relative flex min-h-full w-max min-w-full flex-col overflow-y-clip" data-timeline-content>
+          {/* 框选的框：在片段上面、在行头和标尺下面。 */}
+          {marquee.box ? <div className="workbench-timeline__marquee pointer-events-none absolute z-[9] rounded-nomi-sm border border-nomi-ink-60 bg-nomi-ink/10" style={marquee.box} aria-hidden="true" /> : null}
+          <TimelineRuler contentRef={rulerContentRef} width={rulerWidth} fps={timeline.fps} scale={timeline.scale} onBeginScrub={beginScrub} onAdd={openAssets} />
           {/* 吸附辅助线（虚线 + 标签），仅拖动中临时出现 */}
           {snapGuide ? (
             <div
@@ -394,17 +431,31 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
           <div className="flex flex-1 flex-col gap-0.5 pt-1 [backface-visibility:hidden]">
             {/* 字幕在最上面，和预览里字压在画面上一个次序；下面轨道列表里有几条就画几行。空的那条不占位置。 */}
             {showTextTrack ? <TimelineTextTrack /> : null}
-            {timeline.tracks.filter((track) => track.clips.length > 0 || track === landingTrack).map((track) => (
-              <TimelineTrack
-                key={track.id}
-                track={track}
-                transitionFeedback={transitionFeedbackByTrack.get(track.id)}
-                incoming={incoming && trackAccepts(track, incoming.kind) ? incoming : null}
-                onFeedback={setFeedback}
-              />
-            ))}
+            {rowsOnScreen(timeline, landing).map((shownRow, index) => {
+              if (shownRow.role === 'room') return <TimelineNewRow key={`${shownRow.edge}-${index}`} edge={shownRow.edge} landed={landed?.outermost && landed.edge === shownRow.edge ? landed : null} width={rulerWidth} note={note} />
+              const { track, role, layer } = shownRow
+              // 插在两行中间：线画在上面那一行的下沿。盖在上面的，上面那行就是它自己要让开的那一行；别的，是它里面那一行。
+              const upper = landed && { over: landed.layer, under: landed.layer + 1, sound: landed.layer - 1 }[landed.edge]
+              const between = landed?.opens && !landed.outermost && role !== 'backdrop' && landed.kind === (role === 'sound' ? 'sound' : 'picture') && layer === upper
+              return (
+                <div key={track.id} className="relative">
+                  <TimelineTrack
+                    track={nowIn(track)}
+                    role={role}
+                    layer={layer}
+                    held={heldIn(track)}
+                    landing={landed?.trackId === track.id && !(heldFrom && track.clips.includes(heldFrom)) ? { clips: landed.clips, heldId: landed.clip.id, note: landing?.after && note } : null}
+                    waiting={track.clips.length === 0}
+                    carrying={dragging}
+                    transitionFeedback={transitionFeedbackByTrack.get(track.id)}
+                    onFeedback={setFeedback}
+                  />
+                  {between ? <TimelineNewRow between edge={landed.edge} landed={landed} width={rulerWidth} note={note} /> : null}
+                </div>
+              )
+            })}
             {/* 拎着东西进来就让位：这时只亮能落的那一行。 */}
-            {durationFrame === 0 && !incoming ? <TimelineEmpty onCanvas={Boolean(onCollapse)} onArrange={handleArrange} viewportWidth={contentViewportWidth} /> : null}
+            {durationFrame === 0 && !landing ? <TimelineEmpty onCanvas={Boolean(onCollapse)} onArrange={handleArrange} viewportWidth={contentViewportWidth} /> : null}
           </div>
         </div>
         {contextMenu ? <TimelineContextMenu target={contextMenu.target} x={contextMenu.x} y={contextMenu.y} onClose={() => setContextMenu(null)} onRegenerate={handleRegenerate} onChangeTransition={openTimelineTransitionPicker} onArrange={handleArrange} onAddAssets={openAssets} onFeedback={presentFeedback} /> : null}

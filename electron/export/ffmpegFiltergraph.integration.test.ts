@@ -14,6 +14,7 @@ import type { TimelineState } from "../../src/workbench/timeline/timelineTypes";
 import { loadTimeline } from "../../src/workbench/timeline/kernel/timelineSavedForm";
 import { buildRenderManifestRequest } from "../../src/workbench/export/renderManifest";
 import type { LocalTimeline } from "../../src/workbench/export/timelineMedia";
+import { createPreviewVideoStagePlanner } from "../../src/workbench/preview/previewVideoStagePlan";
 
 const ffmpegPath = resolveFfmpegPath();
 const ffprobePath = ffprobeInstaller.path;
@@ -325,6 +326,35 @@ describe("每一帧显示哪张画面", () => {
     expect([without.frames, unseen.frames]).toEqual([60, 60]);
     expect(unseen.pixels.equals(without.pixels)).toBe(true);
     expect(dissolve.pixels.equals(without.pixels)).toBe(false); // 比得出差别，上一行才算数
+  }, 120_000);
+
+  // 画面叠着几行：预览按行排出来的那一叠，自己照份量叠一遍，和成片逐帧比。最下面垫着老项目的图片，最上面是一张图片。
+  it.each(["dissolve", "fade"] as const)("上面那行盖住下面：预览和成片每一帧同一张，上面那行转场（%s）时不闪黑", (type) => {
+    const piece = (id: string, source: number, startFrame: number, endFrame: number) => ({
+      id, type: source ? "video" : "image", sourceNodeId: `node-${id}`, label: "", url: `nomi-local://asset/project/${source}`,
+      startFrame, endFrame, frameCount: source ? 60 : endFrame - startFrame, offsetStartFrame: 0, offsetEndFrame: source ? 60 - (endFrame - startFrame) : 0,
+    });
+    const { timeline } = loadTimeline({ version: 1, fps: 30, scale: 1, playheadFrame: 0, textClips: [], transitions: [{ fromClipId: "over-a", toClipId: "over-b", type, durationFrames: 8 }], tracks: [
+      { id: "imageTrack", type: "image", clips: [piece("under", 0, 0, 60)] },
+      { id: "videoTrack", type: "video", clips: [piece("main-a", 1, 0, 20), piece("main-b", 2, 20, 40)] },
+      { id: "videoTrack-2", type: "video", clips: [piece("over-a", 2, 10, 25), piece("over-b", 1, 25, 50)] },
+      { id: "videoTrack-3", type: "video", clips: [piece("top", 0, 36, 44)] },
+    ] });
+    const request = buildRenderManifestRequest({ projectId: "stacked", timeline: timeline as TimelineState as LocalTimeline, aspectRatio: "16:9", resolution: "720p", quality: "high", preset: "publish" });
+    const assets = Object.fromEntries(Object.entries(request.assets).map(([id, { kind, url }]) => [id, { id, kind, absolutePath: makeSource(Number(url?.at(-1)), kind === "image" ? 1 : 30, kind === "image" ? "png" : "mp4") }]));
+    const film = exportCells({ ...request, profile: profileAt(30), assets } as NomiRenderManifestV1);
+
+    const plan = createPreviewVideoStagePlanner(timeline);
+    const cellsOf = (clip: { url?: string; type: string; startFrame: number }, frame: number) => sourceCells(Number(clip.url?.at(-1)), clip.type === "image" ? 0 : frame - clip.startFrame);
+    const preview = Array.from({ length: 60 }, (_, frame) => {
+      const { backdrops, rows } = plan(frame, false);
+      const stack = [...backdrops.map(({ clip }) => [{ clip, opacity: 1 }]), ...rows.map((row) => row.slots.filter((slot) => slot.opacity > 0))];
+      return stack.reduce((below, shown) => below.map((value, cell) => shown.reduce((sum, { clip, opacity }) =>
+        sum + opacity * (cellsOf(clip, Math.min(frame, clip.endFrame - 1))[cell] - value), value)), Array<number>(8).fill(0));
+    });
+    expect(film.map((cells, frame) => cells.every((value, cell) => Math.abs(value - preview[frame][cell]) < 8) ? preview[frame] : cells)).toEqual(preview);
+    // 比得出差别，上一行才算数：四行各有自己露面的时候。
+    expect([5, 15, 38, 55].map((frame) => describeCells(film[frame]))).toEqual(["素材1 第5帧", "素材2 第5帧", "素材0 第0帧", "素材0 第0帧"]);
   }, 120_000);
 
   // 每条字幕只涂自己的格子：单数条在上排、双数条在下排、标题在上排最后一格，谁和谁同屏都读得出来。

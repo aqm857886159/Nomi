@@ -1,4 +1,6 @@
-import { savedTrackType, type TimelineState } from './timelineTypes'
+import { captionRows } from './kernel/timelineCaptions'
+import { rowsOnScreen, timelineOnScreen, type TimelineEdge, type TimelineLanding } from './timelineLanding'
+import type { TimelineState } from './timelineTypes'
 
 /**
  * 时间轴面板的高度界（纯换算，与 zustand 无关）。
@@ -30,13 +32,14 @@ export const TIMELINE_RULER_HEIGHT = 24
 /** 标尺下面、行和行之间的空。行距只留一道缝，几行的底看着是一整块。 */
 const TIMELINE_ROWS_TOP = 4
 const TIMELINE_ROW_GAP = 2
-/** 每种轨一行多高。 */
-export const TIMELINE_ROW_HEIGHT = { image: 44, video: 84, audio: 44, text: 24 } as const
+/** 每种行多高。叠在上面的只留一条，一眼看得见盖在谁上面，不和主行抢地方。 */
+export const TIMELINE_ROW_HEIGHT = { overlay: 26, main: 84, backdrop: 44, sound: 44, text: 24 } as const
 /** 一段里名字条和波形各多高，剩下的归画面；没有画面的段波形就是剩下的全部。 */
 export const TIMELINE_CLIP_LAYERS = {
-  image: { head: 20, wave: 0, picture: true },
-  video: { head: 20, wave: 20, picture: true },
-  audio: { head: 18, wave: 26, picture: false },
+  overlay: { head: 26, wave: 0, picture: false },
+  main: { head: 20, wave: 20, picture: true },
+  backdrop: { head: 20, wave: 0, picture: true },
+  sound: { head: 18, wave: 26, picture: false },
 } as const
 /** 横向滚动条。 */
 const TIMELINE_TRACK_SCROLLBAR_RESERVE = 6
@@ -45,14 +48,22 @@ const TIMELINE_TRACK_SCROLLBAR_RESERVE = 6
 const TIMELINE_PREVIEW_CHROME = 2 * TIMELINE_PANEL_BORDER_TOP + TIMELINE_TOOLBAR_ROW + TIMELINE_RULER_HEIGHT + TIMELINE_ROWS_TOP
   + TIMELINE_TRACK_SCROLLBAR_RESERVE + TIMELINE_PANEL_PADDING_BOTTOM
 
-/** 有东西的轨各占多高，算上行和行之间的空。空的轨不画，不占。 */
-function trackRowsHeight(tracks: TimelineState['tracks']): number {
-  return tracks.filter((track) => track.clips.length > 0).reduce((sum, track) => sum + TIMELINE_ROW_HEIGHT[savedTrackType(track)] + TIMELINE_ROW_GAP, 0)
-}
+/** 松手会多出来的那一行多高：和它落下以后一样高，松手那一下谁都不挪。 */
+export const newRowHeight = (edge: TimelineEdge): number => TIMELINE_ROW_HEIGHT[edge === 'sound' ? 'sound' : 'overlay']
+
+type RowsShown = { timeline: Pick<TimelineState, 'tracks'>; timelineLanding?: TimelineLanding | null }
+/** 屏上画着的行一共多高，算上行和行之间的空。 */
+const trackRowsHeight = ({ timeline, timelineLanding }: RowsShown): number =>
+  rowsOnScreen(timeline, timelineLanding).reduce((sum, row) => sum + (row.role === 'room' ? newRowHeight(row.edge) : TIMELINE_ROW_HEIGHT[row.role]) + TIMELINE_ROW_GAP, 0)
+
+/** 字幕行的第 row 层（0 在最下面）离这一行的底有多远；画 count 层一共多高，就是最上面那层再加它自己。 */
+export const captionRowBottom = (row: number): number => row * (TIMELINE_ROW_HEIGHT.text + TIMELINE_ROW_GAP)
+export const captionRowsHeight = (count: number): number => count > 0 ? captionRowBottom(count - 1) + TIMELINE_ROW_HEIGHT.text : 0
 
 /** 预览页那条贴着内容要多高：有内容的轨加字幕，每一行都看得见、下面不空。一行都没有是 0，高度由空状态自己定。 */
-export function timelineHeightForRows({ tracks, textClips }: Pick<TimelineState, 'tracks' | 'textClips'>): number {
-  const rows = trackRowsHeight(tracks) + (textClips.length > 0 ? TIMELINE_ROW_HEIGHT.text + TIMELINE_ROW_GAP : 0)
+export function timelineHeightForRows(timeline: Pick<TimelineState, 'tracks' | 'textClips'>, timelineLanding?: TimelineLanding | null, captionRowsHeld = 0): number {
+  const captions = captionRowsHeight(Math.max(captionRows(timelineOnScreen(timeline, timelineLanding)).count, captionRowsHeld))
+  const rows = trackRowsHeight({ timeline, timelineLanding }) + (captions && captions + TIMELINE_ROW_GAP)
   return rows && rows - TIMELINE_ROW_GAP + TIMELINE_PREVIEW_CHROME
 }
 
@@ -60,8 +71,8 @@ export function timelineHeightForRows({ tracks, textClips }: Pick<TimelineState,
  * 生成页那条多高：拖过照拖的来，没拖过和预览页一样贴着内容，每一行都看得见、下面不空。这一页不画字幕，不算它。
  * 一段都没有时按一行画面算：放进第一镜时面板不跳。
  */
-export function generationTimelineHeight({ timelinePanelHeight, timeline }: { timelinePanelHeight: number | null; timeline: Pick<TimelineState, 'tracks'> }): number {
-  const rows = (trackRowsHeight(timeline.tracks) || TIMELINE_ROW_HEIGHT.video + TIMELINE_ROW_GAP) - TIMELINE_ROW_GAP
+export function generationTimelineHeight({ timelinePanelHeight, timeline, timelineLanding }: RowsShown & { timelinePanelHeight: number | null }): number {
+  const rows = (trackRowsHeight({ timeline, timelineLanding }) || TIMELINE_ROW_HEIGHT.main + TIMELINE_ROW_GAP) - TIMELINE_ROW_GAP
   return timelinePanelHeight ?? Math.min(TIMELINE_PANEL_MAX, TIMELINE_PANEL_MIN + TIMELINE_RULER_HEIGHT + TIMELINE_ROWS_TOP + rows + TIMELINE_TRACK_SCROLLBAR_RESERVE)
 }
 

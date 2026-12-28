@@ -616,7 +616,7 @@ body.mp-lock { overflow: hidden; }
 </ul>
 <h2 id="流程规划">流程规划</h2>
 <ol>
-<li><p><strong>script 剧本审阅</strong> —— 先把故事写成编号、可拍摄的剧本，明确角色关系、场景事实、对白和钩子。用户应用或拒绝写入卡片，未确认的候选不能进入后续分镜。</p>
+<li><p><strong>script 剧本审阅</strong> —— 先把故事写成编号、可拍摄的剧本，明确角色关系、场景事实、对白和钩子。用户应用或拒绝写入卡片，未确认的候选不能进入后续分镜。前后接不上，或者他拿不准能不能拍，可以先照 <code>skill://pre-shoot-check/SKILL.md</code> 过一遍，不是每次都要。</p>
 </li>
 <li><p><strong>storyboard 立圣经 + 拆镜头</strong> —— 基于已确认剧本，从故事里拎出主要角色，为每个角色写<strong>圣经</strong>：</p>
 <ul>
@@ -629,12 +629,12 @@ body.mp-lock { overflow: hidden; }
 <p>然后按「钩子 → 升级 → 反转」切镜。用 <code>add_anchors</code> 建反复出现的角色与场景，拿到卡号后用 <code>add_shots</code> 写分镜。用户要求修改时用 <code>update_shots</code> 改已有镜头。</p>
 <ol start="3">
 <li><p><strong>build 落画布 + 定妆</strong> —— 用户确认方案后落节点：角色/场景定妆卡在前、镜头在后，
-每镜用 <code>arrange_canvas</code> 连上它引用的角色卡（<code>character_ref</code>）。定妆卡出图后<strong>请用户看过脸、在卡上点「定妆」</strong>，
+每镜用 <code>link_canvas_nodes</code> 连上它引用的角色卡（<code>character_ref</code>）。定妆卡出图后<strong>请用户看过脸、在卡上点「定妆」</strong>，
 引用它的镜头才放行。系统提示镜头在等参考卡定妆，就是差这一步，等用户点完再往下走。
 风格、色调没有卡：定一句原话，一字不改地写进每一镜的提示词，系统不会替你带过去。</p>
 </li>
 <li><p><strong>generate 生成</strong> —— 用 <code>generate</code> 按波次跑：先出定妆卡、请用户定妆，再逐镜从定妆图生成。
-出来以后用 <code>look_at_media</code> 逐镜看身份、构图、和上一镜接不接得上。不对的说清是哪一镜、哪里不对，用户同意了再重出那一镜。
+出来以后用 <code>inspect_media</code> 核对文件技术信息，并请用户确认画面身份、构图、和上一镜接不接得上。不对的说清是哪一镜、哪里不对，用户同意了再重出那一镜。
 <strong>这一步花额度</strong>，确认后才跑。</p>
 </li>
 <li><p><strong>assemble 排时间轴</strong> —— 做法照 <code>workbench-generation</code> 的「排片到时间轴」。这类片子的要求：开场 3 秒留钩子，对白说完再切，结尾停在悬念上。</p>
@@ -720,19 +720,6 @@ body.mp-lock { overflow: hidden; }
     <div class="section-head"><h2 id="related-title">同组的其他技能</h2></div>
     <div class="card-grid"><article class="lib-card linked">
   <p class="node-title">文字</p>
-  <a class="card-frame" href="/skills/brand-promo">
-    <div class="card-media"><img src="/assets/library/brand-promo-640.webp" alt="品牌宣传片" loading="lazy" decoding="async" width="640" height="360" /></div>
-    <div class="card-body">
-      <h3>品牌宣传片</h3>
-      
-      <p class="card-text">产品/品牌宣传片：产品从头露到尾，一镜一个卖点。说「宣传片 / 产品视频 / promo / 广告片」用我；要先讲道理、最后才出产品，改用「讲道理的广告」。</p>
-      
-      <p class="card-meta">AGPL-3.0-only</p>
-    </div>
-  </a>
-</article>
-<article class="lib-card linked">
-  <p class="node-title">文字</p>
   <a class="card-frame" href="/skills/creation-edit">
     <div class="card-media"><img src="/assets/library/creation-edit-640.webp" alt="文稿编辑" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
@@ -791,6 +778,19 @@ body.mp-lock { overflow: hidden; }
       <h3>MiniMax 媒体官方指南</h3>
       
       <p class="card-text">MiniMax 官方视频运镜指令（[Push in] 等）、MiniMax-H3-Image 多图编辑与尺寸规格、素材预设及 Music 3 音乐提示词指南。</p>
+      
+      <p class="card-meta">MIT</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">视频 · 图片</p>
+  <a class="card-frame" href="/skills/pixverse-official-guide">
+    <div class="card-media"><img src="/assets/library/pixverse-official-guide-640.webp" alt="PixVerse 官方提示词指南" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>PixVerse 官方提示词指南</h3>
+      
+      <p class="card-text">PixVerse V6/V7 官方视频提示词指南：分镜时间段、一镜到底、@ 素材引用、表演与物理光影技法及海报构图参考。</p>
       
       <p class="card-meta">MIT</p>
     </div>

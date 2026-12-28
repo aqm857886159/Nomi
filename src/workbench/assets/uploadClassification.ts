@@ -45,35 +45,44 @@ export function filterImportableMediaFiles(
   surface: 'generation-canvas' | 'asset-library',
   files: File[],
   capacity: StorageCapacity | null,
+  names?: ReadonlyMap<File, string>,
+  onDuplicate?: (file: File) => void,
 ): {
   files: File[]
+  originalBytes: number
+  claimedBytes: number
   skippedDuplicateCount: number
   rejected: MediaImportSkip[]
 } {
-  const seen = new Set<string>()
+  const seen = new Set<string | File>()
   let skippedDuplicateCount = 0
   const rejected: MediaImportSkip[] = []
   const out: File[] = []
   // 一批文件共用一块磁盘：前面收下的要从余量里扣掉，不能每个都拿整块余量比。
+  let originalBytes = 0
   let claimedBytes = 0
   for (const file of files) {
-    const signature = fileSignature(file)
+    // 两个同名目录交来的相对路径也能相同。剪辑入口只认同一个 File，内容是否相同由落盘层判定。
+    const signature = names?.has(file) ? file : fileSignature(file)
     if (seen.has(signature)) {
+      onDuplicate?.(file)
       skippedDuplicateCount += 1
       continue
     }
     seen.add(signature)
+    const sizeBytes = Number.isFinite(file.size) && file.size > 0 ? file.size : 0
     const admission = admitMediaImport(
       surface,
-      { kind: dropKindFromFile(file), sizeBytes: typeof file.size === 'number' ? file.size : 0 },
+      { kind: dropKindFromFile(file), sizeBytes },
       capacity && { ...capacity, freeBytes: capacity.freeBytes - claimedBytes },
     )
     if (!admission.ok) {
-      rejected.push({ fileName: file.name || '', rejection: admission })
+      rejected.push({ fileName: names?.get(file) || file.name || '', rejection: admission })
       continue
     }
-    claimedBytes += (file.size || 0) * diskFootprintMultiplier(admission.kind)
+    originalBytes += sizeBytes
+    claimedBytes += sizeBytes * diskFootprintMultiplier(admission.kind)
     out.push(file)
   }
-  return { files: out, skippedDuplicateCount, rejected }
+  return { files: out, originalBytes, claimedBytes, skippedDuplicateCount, rejected }
 }

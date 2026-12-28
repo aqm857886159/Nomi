@@ -19,8 +19,8 @@ import {
 } from '../shared/agentLane/laneToolNextAction'
 
 const preserved = [...Object.keys(TIMELINE_TOOLS), 'undo', 'export_video',
-  'make_artifact', 'stage_shot', 'add_shots', 'add_anchors', 'update_shots', 'check_job',
-  'look_at_media', 'cancel_job', 'delete_from_canvas']
+  'link_canvas_nodes', 'tidy_canvas', 'make_artifact', 'stage_shot', 'add_shots', 'add_anchors', 'update_shots', 'check_job',
+  'search_media', 'inspect_media', 'cancel_job', 'delete_from_canvas']
 
 describe('lane extended domain menu', () => {
   it('retains editing, production and media intents in the shared internal profile', () => {
@@ -544,7 +544,9 @@ describe('the reminder about paid submissions', () => {
     const canSubmit = VERB_DECLARATIONS.filter(verb => verb.effect === 'spend' || verb.nextAction === 'user_sees_spend_card').map(verb => verb.name)
     expect(reminded.sort()).toEqual(canSubmit.filter(name => LANE_DEFERRED_TOOL_CATALOG.some(tool => tool.name === name)).sort())
     expect(reminded).toContain('generate')
-    expect(reminded).not.toContain('look_at_media')
+    expect(reminded).not.toContain('search_media')
+    expect(reminded).not.toContain('inspect_media')
+    expect(reminded).not.toContain('tidy_canvas')
     expect(reminded).not.toContain('move_clips')
   })
 

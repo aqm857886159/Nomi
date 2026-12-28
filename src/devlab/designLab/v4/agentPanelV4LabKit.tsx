@@ -104,8 +104,6 @@ export function labViewModelLabels(fx: ReturnType<typeof useV4Fixtures>, toolLab
     thinkingLabel: fx.t('agentPanelV4.thinkingLabel'),
     formatTokens: (value) => String(value),
     formatCost: (usd) => `$${usd.toFixed(2)}`,
-    // 3c 的重试行：两个数由调用方填（语序问题），这一格永不渲染重试行，给最朴素的形状。
-    retryLabel: (attempt, maxAttempts) => `${attempt}/${maxAttempts}`,
     attachmentUnavailable: fx.t('agentPanelV4.attachmentUnavailable'),
     answered: fx.t('agentPanelV4.questionAnswered'),
     rereadAfterHandEdit: fx.t('agentPanelV4.rereadAfterHandEdit'),
@@ -220,7 +218,7 @@ function buildFixtures(t: TFunction) {
     irreversible: {
       kind: 'approval-irreversible',
       title: t('agentPanelV4.slotDeleteNodes'),
-      badge: t('agentPanelV4.slotIrreversible'),
+      badge: t('agentPanelV4.badgeIrreversible'),
       summary: t('agentPanelV4.slotDeleteSummary'),
       scope: t('agentPanelV4.slotScopeOnce'),
       confirmLabel: t('agentPanelV4.slotDelete'),

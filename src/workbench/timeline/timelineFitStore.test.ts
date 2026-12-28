@@ -59,6 +59,17 @@ describe('timeline fit lives in the store next to scale', () => {
     expect(scale()).toBe(fitTimelineScale(1200, COMPACT_WIDTH))
   })
 
+  it('never zoomed: an edit that still fits on screen leaves every clip where it is', () => {
+    fit(900, COMPACT_WIDTH)
+    const pressed = scale()
+    for (const film of [780, 940, 500]) {
+      fit(film, COMPACT_WIDTH)
+      expect(scale()).toBe(pressed)
+    }
+    fit(300, COMPACT_WIDTH)
+    expect(scale()).toBe(fitTimelineScale(300, COMPACT_WIDTH))
+  })
+
   it('after a manual zoom, edits, panel width and undo leave the scale alone until fit is pressed', () => {
     const store = () => useWorkbenchStore.getState()
     fit(900, COMPACT_WIDTH)
