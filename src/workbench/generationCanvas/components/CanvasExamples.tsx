@@ -1,10 +1,11 @@
 import { useLayoutEffect, useMemo, useRef, type JSX, type RefCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { WorkbenchButton } from '../../../design/actions'
-import { NOMI_EASE_VARS, usePrefersReducedMotion } from '../../../design/motion'
+import { NOMI_DURATION_MS, NOMI_EASE_VARS, usePrefersReducedMotion } from '../../../design/motion'
 import { cn } from '../../../utils/cn'
 import { IconUpload } from '../../../vendor/tablerIcons'
 import { StarterCards } from '../../common/StarterCards'
+import { useGenerationPageLayerActive } from '../../generation/pageLayerContext'
 import foam from '../../ai/v4/assets/first-ad.webp'
 import movie from '../../ai/v4/assets/first-ad.mp4'
 import timer from '../../creation/assets/timer.jpg'
@@ -27,15 +28,18 @@ const frame = 'relative block min-w-0 overflow-hidden rounded-nomi bg-nomi-paper
 const badge = 'absolute left-1 top-1 grid size-[18px] place-items-center rounded-nomi-sm bg-black/70 text-micro text-nomi-media-ink [@container_(max-width:480px)]:hidden'
 const picture = (src: string, extra?: string) => <img src={src} alt="" draggable={false} className={cn('block size-full object-cover', extra)} />
 
-// StarterCards 负责第一次挂载与悬停重播。每次只演一次，切走、删除或更改动态偏好时同步取消。
-function scenes(reduced: boolean) {
-  function play(frames: Keyframe[], duration: number, delay = 500): RefCallback<HTMLSpanElement> | undefined {
-    if (reduced) return undefined
+const joinShots = [timer, egg, foam, person]
+
+// StarterCards 负责第一次挂载与悬停重播。单次挂载最多演一次，切走、删除或更改动态偏好时同步取消。
+function scenes(still: boolean) {
+  function play(frames: Keyframe[], duration: number, delay = 500, easing: string = NOMI_EASE_VARS['--nomi-ease-out']): RefCallback<HTMLSpanElement> | undefined {
+    if (still) return undefined
     return element => {
-      const animation = element?.animate?.(frames, { duration, delay, easing: NOMI_EASE_VARS['--nomi-ease-out'], fill: 'backwards' })
+      const animation = element?.animate?.(frames, { duration, delay, easing, fill: 'backwards' })
       return () => animation?.cancel()
     }
   }
+  const sweep = play([{ left: '6%' }, { left: '94%' }], joinShots.length * NOMI_DURATION_MS.spatial, 0, 'linear')
   const appear = (delay: number) => play([{ opacity: 0, transform: 'translateX(-10px) scale(.96)' }, { opacity: 1, transform: 'none' }], 450, delay)
   return {
     move: (
@@ -43,7 +47,7 @@ function scenes(reduced: boolean) {
         <span className={cn(frame, 'aspect-[3/4] h-[82%]')}>{picture(foam)}</span>
         <span className="h-px w-[15%] shrink-0 bg-nomi-ink-40" />
         <span ref={appear(600)} className={cn(frame, 'aspect-[3/4] h-[82%]')}>
-          {reduced ? picture(foam) : <video src={movie} poster={foam} muted playsInline autoPlay className="block size-full object-cover" />}
+          {still ? picture(foam) : <video src={movie} poster={foam} muted playsInline autoPlay className="block size-full object-cover" />}
           <b className={badge}>▶</b>
         </span>
       </span>
@@ -88,14 +92,14 @@ function scenes(reduced: boolean) {
     join: (
       <>
         <span className="absolute inset-x-[6%] top-[20%] grid h-[36%] grid-cols-[1.5fr_1fr_1.3fr_1.7fr] gap-[3px]">
-          {[timer, egg, foam, person].map(src => <span key={src} className={frame}>{picture(src)}</span>)}
+          {joinShots.map(src => <span key={src} className={frame}>{picture(src)}</span>)}
         </span>
         <span className="absolute inset-x-[6%] top-[62%] flex h-1/5 items-center gap-0.5 overflow-hidden rounded-nomi-sm bg-nomi-paper px-1 shadow-nomi-lg">
           {Array.from({ length: 46 }, (_, i) => (
             <span key={i} className={cn('min-w-0 flex-1 rounded-pill bg-nomi-accent opacity-60', ['h-1/4', 'h-3/4', 'h-1/2', 'h-5/6', 'h-1/3', 'h-2/3', 'h-1/2'][i % 7])} />
           ))}
         </span>
-        <span ref={play([{ left: '6%' }, { left: '94%' }], 5000, 0)} className="absolute inset-y-[12%] left-[58%] w-0.5 rounded-pill bg-nomi-ink before:absolute before:-left-1 before:size-2.5 before:rounded-field before:bg-nomi-ink" />
+        <span ref={sweep} className="absolute inset-y-[12%] left-[58%] w-0.5 rounded-pill bg-nomi-ink before:absolute before:-left-1 before:size-2.5 before:rounded-field before:bg-nomi-ink" />
       </>
     ),
   }
@@ -110,7 +114,9 @@ type Props = {
 export function CanvasExamples({ getInsertionPosition, onFitAfterPlacement, onImport }: Props): JSX.Element {
   const { t } = useTranslation()
   const reduced = usePrefersReducedMotion()
-  const scene = useMemo(() => scenes(reduced), [reduced])
+  const canvasActive = useGenerationPageLayerActive()
+  const still = reduced || !canvasActive
+  const scene = useMemo(() => scenes(still), [still])
   const active = useRef(false)
   const pending = useRef(false)
   useLayoutEffect(() => {
