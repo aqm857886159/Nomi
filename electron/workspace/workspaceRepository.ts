@@ -6,7 +6,7 @@ import {
 } from "../shared/contracts/projectSave";
 import { keepOriginalProjectFile, stageWorkspaceWrite, type RenameTicket, type WorkspaceWrite, type WorkspaceWriteResult } from "./workspaceProjectWrite";
 import { availableProjectName } from "../shared/projectNaming";
-import { readRegisteredManifestFallback, readWorkspaceProjectSummary, type WorkspaceProjectSummary, type WorkspaceReadRecord } from "./workspaceProjectSummary";
+import { openedInDirectory, readRegisteredManifestFallback, readWorkspaceProjectSummary, type WorkspaceProjectSummary, type WorkspaceReadRecord } from "./workspaceProjectSummary";
 import { sameProjectAgentBinding, type ProjectBinding } from "../shared/projectBinding";
 import fs from "node:fs";
 import crypto from "node:crypto";
@@ -168,12 +168,6 @@ function resolveFallbackOrigin(rootPath: string, defaultProjectsRoot: string): W
   return rootPath !== defaultRoot && rootPath.startsWith(`${defaultRoot}${path.sep}`)
     ? { source: "native", nativeRootPath: defaultRoot }
     : { source: "folder" };
-}
-
-// 目录凭据只交给本机读者。项目归一化后再附加，避免写进随项目同步的清单。
-function openedInDirectory(record: WorkspaceProjectRecordV2, instance: string | undefined, current: string | undefined): WorkspaceReadRecord {
-  if (instance && instance !== current) throw new Error("project_binding_stale");
-  return instance ? { ...record, nativeDirectoryInstance: instance } : record;
 }
 
 export function createWorkspaceProject(

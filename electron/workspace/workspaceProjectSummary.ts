@@ -18,6 +18,12 @@ import {
 // 仅本次展示的目录凭据，不进入清单、备份或位置表。
 export type WorkspaceReadRecord = WorkspaceProjectRecordV2 & { nativeDirectoryInstance?: string };
 
+// 目录凭据只交给本机读者。项目归一化后再附加，避免写进随项目同步的清单。
+export function openedInDirectory(record: WorkspaceProjectRecordV2, instance: string | undefined, current: string | undefined): WorkspaceReadRecord {
+  if (instance && instance !== current) throw new Error("project_binding_stale");
+  return instance ? { ...record, nativeDirectoryInstance: instance } : record;
+}
+
 export type WorkspaceProjectSummary = Omit<WorkspaceReadRecord, "payload"> & ProjectCardCover & {
   rootPath: string;
   missing: boolean;
