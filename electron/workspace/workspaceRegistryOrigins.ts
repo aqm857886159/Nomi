@@ -5,8 +5,9 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { logWarn } from "../logging/logger";
 import { readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
-import { nativeDirectoryInstanceAsync, nativeOrigins, type WorkspaceRelocation } from "./workspaceSyncBaseline";
-import type { RecentWorkspaceEntry, WorkspaceOrigin } from "./workspaceTypes";
+import { registeredLocationPath } from "./workspaceRegistryFile";
+import { nativeDirectoryInstance, nativeDirectoryInstanceAsync, nativeOrigins, type WorkspaceRelocation } from "./workspaceSyncBaseline";
+import { normalizeRecentWorkspaceEntry, type RecentWorkspaceEntry, type WorkspaceOrigin } from "./workspaceTypes";
 
 export type WorkspaceLocationBinding = {
   id: string;
@@ -14,6 +15,72 @@ export type WorkspaceLocationBinding = {
   rootPath: string;
   origin?: WorkspaceOrigin;
 };
+
+export function editLocation(entry: RecentWorkspaceEntry): RecentWorkspaceEntry {
+  const rootPath = registeredLocationPath(entry.rootPath);
+  return rootPath === entry.rootPath ? entry : { ...entry, rootPath };
+}
+
+export function verifiedEditLocation(stored: RecentWorkspaceEntry): { entry: RecentWorkspaceEntry; instance?: string } {
+  const entry = editLocation(stored);
+  // 本次操作的目录身份不并入登记，也不给后续提交或其它窗口复用。
+  if (entry === stored || entry.missing) return { entry };
+  const instance = nativeDirectoryInstance(entry.rootPath);
+  if (!instance) throw new Error("project_binding_stale");
+  return { entry, instance };
+}
+
+export async function verifiedEditRoot(entry: RecentWorkspaceEntry, expectedInstance?: string): Promise<string | null> {
+  const projected = editLocation(entry);
+  if (entry !== projected || expectedInstance) {
+    const instance = await nativeDirectoryInstanceAsync(projected.rootPath);
+    if (!instance || (expectedInstance && instance !== expectedInstance)) return null;
+  }
+  return path.resolve(projected.rootPath);
+}
+
+export function sortRecentWorkspaces(entries: RecentWorkspaceEntry[]): RecentWorkspaceEntry[] {
+  return [...entries].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt || a.name.localeCompare(b.name));
+}
+
+export function storedOrigin(entry: RecentWorkspaceEntry | undefined): WorkspaceOrigin | undefined {
+  if (entry?.source === "native" && entry.nativeRootPath) {
+    return { source: "native", nativeRootPath: path.resolve(entry.nativeRootPath) };
+  }
+  return entry?.source === "folder" ? { source: "folder" } : undefined;
+}
+
+function strictDescendantOf(rootPath: string, candidatePath: string): boolean {
+  const root = path.resolve(rootPath);
+  const candidate = path.resolve(candidatePath);
+  return candidate !== root && candidate.startsWith(`${root}${path.sep}`);
+}
+
+export function computeBackfilledOrigins(entries: RecentWorkspaceEntry[], nativeRootPath: string): RecentWorkspaceEntry[] | null {
+  let changed = false;
+  const next = entries.map((entry) => {
+    if (storedOrigin(entry)) return entry;
+    changed = true;
+    return normalizeRecentWorkspaceEntry({
+      ...entry,
+      ...(strictDescendantOf(nativeRootPath, entry.rootPath)
+        ? { source: "native", nativeRootPath }
+        : { source: "folder" }),
+    });
+  });
+  return changed ? sortRecentWorkspaces(next) : null;
+}
+
+export function entryForBinding(binding: WorkspaceLocationBinding, origin: WorkspaceOrigin | undefined): RecentWorkspaceEntry {
+  return normalizeRecentWorkspaceEntry({
+    id: binding.id,
+    name: binding.name,
+    rootPath: path.resolve(binding.rootPath),
+    lastOpenedAt: Date.now(),
+    missing: false,
+    ...origin,
+  });
+}
 
 // missing is probed on read. Compare only the registration that authorized the action.
 export function sameRegistration(current: RecentWorkspaceEntry | undefined, observed: RecentWorkspaceEntry | null) {

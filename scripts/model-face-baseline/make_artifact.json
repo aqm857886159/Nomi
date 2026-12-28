@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "canvas.write",
-  "description": "Add hand-authored SVG, HTML, Markdown, table or text to the canvas. Creating a chart, table, diagram or board without a generation model. Not for generated media (add_shots, add_anchors), links/layout (arrange_canvas) or 3D staging (stage_shot).",
+  "description": "Add hand-authored SVG/HTML/Markdown/table/text node to canvas. Creating non-generated charts, tables, diagrams or notes. Not for add_shots, add_anchors, arrange_canvas or stage_shot.",
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"
@@ -35,12 +35,12 @@
     "additionalProperties": false,
     "properties": {
       "content": {
-        "description": "The whole artifact content.",
+        "description": "Full artifact body.",
         "pattern": "[\\s\\S]",
         "type": "string"
       },
       "fileType": {
-        "description": "Which kind of file the content is.",
+        "description": "Content format.",
         "enum": [
           "svg",
           "html",
@@ -51,7 +51,7 @@
         "type": "string"
       },
       "title": {
-        "description": "Node title in the user's language.\nmaxLength=120.",
+        "description": "Node title (user language).\nmaxLength=120.",
         "pattern": "\\S",
         "type": "string"
       }
