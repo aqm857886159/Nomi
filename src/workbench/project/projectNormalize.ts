@@ -42,6 +42,9 @@ export function normalizeSummary(input: unknown): WorkbenchProjectSummary | null
     ...(typeof raw.revision === 'number' && Number.isInteger(raw.revision) && raw.revision >= 0
       ? { revision: raw.revision }
       : {}),
+    ...(typeof raw.immutableProjectUuid === 'string' ? { immutableProjectUuid: raw.immutableProjectUuid } : {}),
+    ...(typeof raw.projectGeneration === 'number' ? { projectGeneration: raw.projectGeneration } : {}),
+    ...(typeof raw.nativeDirectoryInstance === 'string' ? { nativeDirectoryInstance: raw.nativeDirectoryInstance } : {}),
     ...(typeof raw.savedAt === 'number' && Number.isFinite(raw.savedAt) ? { savedAt: raw.savedAt } : {}),
     ...(typeof raw.thumbStyle === 'string' && raw.thumbStyle.trim() ? { thumbStyle: raw.thumbStyle.trim() } : {}),
     ...(typeof raw.thumbnail === 'string' && raw.thumbnail.trim() ? { thumbnail: raw.thumbnail.trim() } : {}),
@@ -395,6 +398,8 @@ export function normalizeRecord(summary: WorkbenchProjectSummary, raw: unknown):
     const normalized = normalizePayloadWithQuarantine(readRawPayload(raw))
     return openedRecord({
       ...legacyParsed.data,
+      ...(summary.rootPath ? { rootPath: summary.rootPath } : {}),
+      ...(summary.nativeDirectoryInstance ? { nativeDirectoryInstance: summary.nativeDirectoryInstance } : {}),
       // 迁移必须吃**原始** payload，不能吃 zod 解析后的那份：payload schema 是普通
       // z.object，会把它不认识的键默默剥掉——而已退役的那三个老键（见上面
       // legacyMapKey / legacyPlanKey / legacyCommittedKey 三处拼装）恰恰就不在 schema 里。

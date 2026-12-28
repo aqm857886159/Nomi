@@ -28,7 +28,7 @@ function fixture() {
   roots.push(root);
   const deps = { settingsRoot: path.join(root, "settings"), defaultProjectsRoot: path.join(root, "projects") };
   const rootPath = path.join(root, "project");
-  const { id } = createWorkspaceProject({ rootPath, record: { name: "Image history", payload: {} } }, deps);
+  const { id, revision } = createWorkspaceProject({ rootPath, record: { name: "Image history", payload: {} } }, deps);
   const file = workspaceProjectFile(rootPath);
   const generated = workspaceAssetsGeneratedDir(rootPath);
   const primary = (bytes: Buffer, name = "original.jpg") => {
@@ -41,8 +41,10 @@ function fixture() {
     .map(String).filter(name => name.endsWith(".jpg")).sort().map(name => ({
       file: name, hash: digest(fs.readFileSync(path.join(rootPath, "assets", "generated", name))),
     }));
-  const save = async <T>(payload: T) => {
-    const result = await saveWorkspaceProject(id, { payload }, deps);
+  let baseRevision = revision;
+  const save = async <T extends Record<string, unknown>>(payload: T) => {
+    const result = await saveWorkspaceProject(id, { kind: "content", baseRevision, payload }, deps);
+    baseRevision = result.revision;
     const written = JSON.parse(fs.readFileSync(file, "utf8")) as { payload: T };
     expect(written.payload).toEqual(result.payload);
     return written.payload;
@@ -168,7 +170,7 @@ describe("workspace image receipts", () => {
         return pendingLease;
       });
     });
-    const pending = saveWorkspaceProject(id, { payload: { cards: [a], script: "new draft" } }, deps);
+    const pending = saveWorkspaceProject(id, { kind: "content", baseRevision: background!.revision, payload: { cards: [a], script: "new draft" } }, deps);
     try {
       await Promise.race([waiting, pending.then(() => { throw new Error("saved without waiting for the manifest lock"); })]);
       const original = imagePath(a.result.url);

@@ -271,14 +271,14 @@ export function listRecentWorkspaces(settingsRoot: string): RecentWorkspaceEntry
 export async function listRecentWorkspacesAsync(
   settingsRoot: string,
   limit: <T>(task: () => Promise<T>) => Promise<T>,
-): Promise<RecentWorkspaceEntry[]> {
+): Promise<Array<RecentWorkspaceEntry & { verifiedInstance?: string }>> {
   const entries = readRecentWorkspaceEntries(settingsRoot).map(editLocation);
   const origins = await nativeOrigins(settingsRoot);
   const withState = await Promise.all(
     entries.map((entry) =>
       limit(async () => ({
         ...entry,
-        missing: !(await origins.available(entry.id, entry.rootPath)),
+        ...(await origins.presence(entry.id, entry.rootPath)),
       })),
     ),
   );
@@ -402,11 +402,17 @@ function sameFolder(left: string, right: string): boolean {
  * 不变量 ⑤：同一个 id 已经登记在另一个文件夹上、那个文件夹还在而且还装着这个 id → 不改绑（协调 2026-10-29：先拒绝，
  * 「改用哪个」的确认框走设计流程后再做）。原登记的文件夹不在了、或已经不是这个项目 → 可以改绑（改名 / 挪走后重开）。
  */
-function liveBindingConflict(entries: RecentWorkspaceEntry[], binding: WorkspaceLocationBinding): WorkspaceLocationConflict | null {
+function checkLiveBinding(entries: RecentWorkspaceEntry[], binding: WorkspaceLocationBinding): string | undefined {
   const existing = entries.find((entry) => entry.id === binding.id);
-  if (!existing || sameFolder(existing.rootPath, binding.rootPath)) return null;
-  if (readWorkspaceFolderProjectId(existing.rootPath) !== binding.id) return null;
-  return { binding, boundRootPath: existing.rootPath, boundName: existing.name };
+  if (!existing || path.relative(existing.rootPath, binding.rootPath) === "") return;
+  if (sameFolder(existing.rootPath, binding.rootPath)) {
+    // 捷径只用于选中。后续验身、初始化和登记都沿用已登记的实体目录，不能跟着捷径改指。
+    return workspaceEntryStatSync(existing.rootPath).isDirectory() ? existing.rootPath : undefined;
+  }
+  if (readWorkspaceFolderProjectId(existing.rootPath) === binding.id) {
+    throw workspaceFolderCopyError({ projectName: existing.name, originalRootPath: existing.rootPath });
+  }
+  return undefined;
 }
 
 function assertExplicitBinding(binding: WorkspaceLocationBinding): void {
@@ -432,7 +438,7 @@ type WorkspaceFolderCandidate =
   | Pick<WorkspaceLocationBinding, "id" | "rootPath" | "name">
   | { id: null; requestedId: string | undefined };
 
-function assertFolderCandidate(entries: RecentWorkspaceEntry[], candidate: WorkspaceFolderCandidate): void {
+function assertFolderCandidate(entries: RecentWorkspaceEntry[], candidate: WorkspaceFolderCandidate): string | undefined {
   if (candidate.id === null) {
     // 新目录没有清单，输入 id 只能用来拒绝冲突，不能证明是原项目或重试。
     if (candidate.requestedId && entries.some((entry) => entry.id === candidate.requestedId)) {
@@ -440,26 +446,25 @@ function assertFolderCandidate(entries: RecentWorkspaceEntry[], candidate: Works
     }
     return;
   }
-  const conflict = liveBindingConflict(entries, candidate);
-  if (conflict) throw workspaceFolderCopyError({ projectName: conflict.boundName, originalRootPath: conflict.boundRootPath });
+  return checkLiveBinding(entries, candidate);
 }
 
 // 检查实际文件，也保留同进程进行中的冲突提示。这里只能提前拒绝，不能代替登记时重查。
-function checkBeforeInitialization(settingsRoot: string, disk: RecentWorkspaceEntry[], candidate: WorkspaceFolderCandidate): RecentWorkspaceEntry[] {
-  assertFolderCandidate(disk, candidate);
+function checkBeforeInitialization(settingsRoot: string, disk: RecentWorkspaceEntry[], candidate: WorkspaceFolderCandidate) {
+  const registeredRoot = assertFolderCandidate(disk, candidate);
   const pending = activeAsyncRegistryLocks.get(registryLockDir(settingsRoot))?.entries;
   if (pending) assertFolderCandidate(pending, candidate);
-  return pending ?? disk;
+  return { entries: pending ?? disk, registeredRoot };
 }
 
-export function assertWorkspaceFolderBindable(settingsRoot: string, candidate: WorkspaceFolderCandidate): void {
-  checkBeforeInitialization(settingsRoot, readRegistryDisk(settingsRoot), candidate);
+export function assertWorkspaceFolderBindable(settingsRoot: string, candidate: WorkspaceFolderCandidate): string | undefined {
+  return checkBeforeInitialization(settingsRoot, readRegistryDisk(settingsRoot), candidate).registeredRoot;
 }
 
-export async function assertWorkspaceFolderBindableAsync(settingsRoot: string, candidate: WorkspaceFolderCandidate): Promise<string[]> {
+export async function assertWorkspaceFolderBindableAsync(settingsRoot: string, candidate: WorkspaceFolderCandidate) {
   // 自动命名复用刚核过的登记，避免在主线程再读一遍整表。
-  const entries = checkBeforeInitialization(settingsRoot, await readRegistryDiskAsync(settingsRoot), candidate);
-  return entries.map(entry => entry.name);
+  const { entries, registeredRoot } = checkBeforeInitialization(settingsRoot, await readRegistryDiskAsync(settingsRoot), candidate);
+  return { names: entries.map(entry => entry.name), registeredRoot };
 }
 
 /** 单条登记：新建 / 打开 / 保存 / 恢复。撞上还在的原件抛 WorkspaceFolderCopyError，登记不动。 */
@@ -468,8 +473,7 @@ export function bindWorkspaceLocation(settingsRoot: string, binding: WorkspaceLo
   // 锁内重读→改→写：与并发的 host/app 串行，杜绝「后写覆盖先写丢条目」。
   return withRegistryLock(settingsRoot, (owner) => {
     const entries = readRecentWorkspaceEntries(settingsRoot);
-    const conflict = liveBindingConflict(entries, binding);
-    if (conflict) throw workspaceFolderCopyError({ projectName: conflict.boundName, originalRootPath: conflict.boundRootPath });
+    checkLiveBinding(entries, binding);
     const next = sortRecentWorkspaces(mergeWorkspaceBinding(entries, binding));
     writeRecentWorkspaces(settingsRoot, next, owner);
     return next;
@@ -489,8 +493,7 @@ export function bindWorkspaceLocationAsync(
     if (observed && !sameRegistration(current && editLocation(current), observed)) {
       return { result: entries, nextEntries: null };
     }
-    const conflict = liveBindingConflict(entries, binding);
-    if (conflict) throw workspaceFolderCopyError({ projectName: conflict.boundName, originalRootPath: conflict.boundRootPath });
+    checkLiveBinding(entries, binding);
     const next = sortRecentWorkspaces(mergeWorkspaceBinding(entries, binding));
     return { result: next, nextEntries: next };
   });

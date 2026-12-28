@@ -8,6 +8,7 @@ import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { ipcMain, type IpcMainInvokeEvent } from "electron";
 import type { DesktopBridge } from "../../src/desktop/bridge";
 import type { WorkspaceOpenInspection, WorkspaceSyncInspection } from "../shared/workspaceSyncContracts";
+import type { ProjectContentCommand, ProjectViewportsCommand } from "../shared/contracts/projectSave";
 import * as senderGuard from "../ipcSenderGuard";
 import { rendererCreate } from "../projects/__tests__/rendererCreate";
 import { saveProject } from "../projects/repository";
@@ -42,7 +43,7 @@ function setup() {
   const replace = (value: unknown) => withWorkspaceManifestStagedTransaction(root, (tx) => {
     tx.replaceJson(tx.manifestPath, value);
   });
-  const interrupt = async (change: Parameters<typeof saveWorkspaceProject>[1]) => {
+  const interrupt = async (change: ProjectContentCommand | ProjectViewportsCommand) => {
     const old = fs.readFileSync(manifest);
     // Fail opening only the acknowledgement temp file. The real project and preparation have already landed.
     const open = fs.open.bind(fs);
@@ -268,13 +269,13 @@ describe("desktop foreground reads", () => {
       (async () => {
         for (const { id, root, saveView } of targets) {
           const saved = await saveWorkspaceProject(id, {
-            expectedRootPath: root, payload: { cut: revision },
+            kind: "content", baseRevision: revision - 1, expectedRootPath: root, payload: { cut: revision },
           }, deps);
           if (saved.id !== id || saved.revision !== revision) throw new Error("Missing local save");
           if (saved.syncConflictIds?.length) throw new Error("Unexpected conflict with own content");
           if (saveView) {
             const view = await saveWorkspaceProject(id, {
-              expectedRootPath: root, viewportsOnly: true,
+              kind: "viewports", expectedRootPath: root,
               payload: { categoryViewports: { cast: { zoom: 0.5, offset: { x: 1, y: 2 } } } },
             }, deps);
             if (view.syncConflictIds?.length) throw new Error("Unexpected conflict with own view at r" + revision);
@@ -308,7 +309,7 @@ describe("desktop foreground reads", () => {
     });
     const first = await click(id);
     const cards = await batch({} as IpcMainInvokeEvent, [id, other.id]);
-    const resumed = await saveWorkspaceProject(id, { expectedRootPath: root, payload: { cut: 2 } }, deps);
+    const resumed = await saveWorkspaceProject(id, { kind: "content", baseRevision: 1, expectedRootPath: root, payload: { cut: 2 } }, deps);
     expect(resumed.revision).toBe(2);
 
     const manifest = workspaceProjectFile(late.lastKnownRootPath);
@@ -359,7 +360,7 @@ describe("desktop foreground reads", () => {
     await expect(click(id)).resolves.toMatchObject({ status: "ready", observedRevision: 1 });
 
     // A different writer replaces r2 between the content commit and the view-only exit.
-    const saved = await saveWorkspaceProject(changed.id, { expectedRootPath: changedRoot, payload: { cut: 2 } }, deps);
+    const saved = await saveWorkspaceProject(changed.id, { kind: "content", baseRevision: 1, expectedRootPath: changedRoot, payload: { cut: 2 } }, deps);
     expect(saved.syncConflictIds ?? []).toEqual([]);
     const file = workspaceProjectFile(changedRoot);
     const own = fs.readFileSync(file);
@@ -368,7 +369,7 @@ describe("desktop foreground reads", () => {
     expect(JSON.parse(foreign.toString())).toMatchObject({ id: changed.id, revision: 2, payload: { cut: 9 } });
     await withWorkspaceManifestStagedTransaction(changedRoot, tx => { tx.writeFile(tx.manifestPath, foreign); });
     const exit = await saveWorkspaceProject(changed.id, {
-      expectedRootPath: changedRoot, viewportsOnly: true, payload: { categoryViewports: { cast } },
+      kind: "viewports", expectedRootPath: changedRoot, payload: { categoryViewports: { cast } },
     }, deps);
     const key = createHash("sha256").update(foreign).digest("hex");
     expect(exit.syncConflictIds).toContain(key);
@@ -481,7 +482,7 @@ describe("desktop foreground reads", () => {
     expect(fs.readFileSync(manifest)).toEqual(bytes);
 
     // The next edit must survive a cold open without manufacturing a conflict against our own r1.
-    const resumed = await saveWorkspaceProject(id, { expectedRootPath: root, payload: { cut: 2 } }, deps);
+    const resumed = await saveWorkspaceProject(id, { kind: "content", baseRevision: 1, expectedRootPath: root, payload: { cut: 2 } }, deps);
     const second = await click(id);
     expect(readWorkspaceSyncBaseline(settingsRoot, id, root)?.revision).toBe(0);
     const savedAgain = fs.readFileSync(manifest);
@@ -493,7 +494,7 @@ describe("desktop foreground reads", () => {
     await expect(click(id)).resolves.toMatchObject({ status: "external-change" });
     expect(fs.readFileSync(manifest)).toEqual(foreign);
     const key = createHash("sha256").update(foreign).digest("hex");
-    const edited = await saveWorkspaceProject(id, { expectedRootPath: root, payload: { cut: 3 } }, deps);
+    const edited = await saveWorkspaceProject(id, { kind: "content", baseRevision: 2, expectedRootPath: root, payload: { cut: 3 } }, deps);
     expect(edited.syncConflictIds).toContain(key);
     expect(fs.readFileSync(workspaceProjectOriginalFile(root, "sync", key))).toEqual(foreign);
     await expect(click(id)).resolves.toMatchObject({ status: "external-change" });
@@ -504,7 +505,7 @@ describe("desktop foreground reads", () => {
     const viewRoot = e.lastKnownRootPath;
     const viewKey = createHash("sha256").update(fs.readFileSync(workspaceProjectFile(viewRoot))).digest("hex");
     const view = await saveWorkspaceProject(e.id, {
-      expectedRootPath: viewRoot, viewportsOnly: true,
+      kind: "viewports", expectedRootPath: viewRoot,
       payload: { categoryViewports: { cast: { zoom: 0.5, offset: { x: 1, y: 2 } } } },
     }, deps);
     expect(view.syncConflictIds).toContain(viewKey);
@@ -575,7 +576,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
       fs.mkdirSync(f.baseline);
     } else fs.writeFileSync(f.baseline, bytes);
     for (const cut of [1, 2]) {
-      await saveWorkspaceProject(f.id, { payload: { cut } }, f.deps);
+      await saveWorkspaceProject(f.id, { kind: "content", baseRevision: cut - 1, payload: { cut } }, f.deps);
       expect(f.read().payload.cut).toBe(cut);
       expect(await f.inspect()).toBeNull();
     }
@@ -599,7 +600,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
       if (target === f.baseline) throw denied;
       return readSync(target, encoding);
     }) as typeof fs.readFileSync);
-    await saveWorkspaceProject(f.id, { payload: { cut: 1 } }, f.deps);
+    await saveWorkspaceProject(f.id, { kind: "content", baseRevision: 0, payload: { cut: 1 } }, f.deps);
     expect(f.read().payload.cut).toBe(1);
     expect(await f.inspect()).toBeNull();
     const y = await createWorkspaceProjectAsync({ rootPath: path.join(f.base, "y"), record: {} }, f.deps);
@@ -618,7 +619,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
     const f = setup();
     const future = '{"schemaVersion":3,"projects":{"other":{"keep":1}}}';
     beforeStage(f.manifest, () => fs.writeFileSync(f.baseline, future));
-    await saveWorkspaceProject(f.id, { payload: { cut: 1 } }, f.deps);
+    await saveWorkspaceProject(f.id, { kind: "content", baseRevision: 0, payload: { cut: 1 } }, f.deps);
     expect(f.read().payload.cut).toBe(1);
     expect(fs.readFileSync(f.baseline, "utf8")).toBe(future);
     expect(await f.inspect()).toBeNull();
@@ -635,13 +636,13 @@ describe("library after manifest replacement but before local sync acknowledgeme
     expect(fs.readFileSync(f.baseline)).toEqual(original);
     expect(await readWorkspaceProjectAsync(y.id, f.deps)).toMatchObject({ id: y.id });
     for (const cut of [1, 2]) {
-      await saveWorkspaceProject(f.id, { payload: { cut } }, f.deps);
+      await saveWorkspaceProject(f.id, { kind: "content", baseRevision: cut - 1, payload: { cut } }, f.deps);
       expect(f.read().payload.cut).toBe(cut);
       expect((await f.inspect()).status).toBe("ready");
     }
     await f.replace({ ...f.read(), payload: { cut: 99 } });
     expect((await f.inspect()).status).toBe("external-change");
-    await saveWorkspaceProject(f.id, { payload: { cut: 3 } }, f.deps);
+    await saveWorkspaceProject(f.id, { kind: "content", baseRevision: 2, payload: { cut: 3 } }, f.deps);
     expect((await f.inspect()).status).toBe("external-change");
     expect(fs.readFileSync(f.baseline)).toEqual(original);
   });
@@ -668,7 +669,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
     const failure = Object.assign(new Error("manifest full"), { code: "ENOSPC" });
     let attempts = 0;
     beforeStage(f.manifest, () => { attempts++; throw failure; });
-    await expect(saveWorkspaceProject(f.id, { payload: { cut: 1 } }, f.deps)).rejects.toBe(failure);
+    await expect(saveWorkspaceProject(f.id, { kind: "content", baseRevision: 0, payload: { cut: 1 } }, f.deps)).rejects.toBe(failure);
     expect(attempts).toBe(1);
     expect(fs.readFileSync(f.manifest)).toEqual(original);
     expect(fs.readFileSync(f.baseline, "utf8")).toBe("{}");
@@ -683,7 +684,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
     const y = await createWorkspaceProjectAsync({ rootPath: path.join(f.base, "y"), record: {} }, f.deps);
     expect(await readWorkspaceProjectAsync(y.id, f.deps)).toMatchObject({ id: y.id });
     for (const cut of [1, 2]) {
-      await saveWorkspaceProject(f.id, { payload: { cut } }, f.deps);
+      await saveWorkspaceProject(f.id, { kind: "content", baseRevision: cut - 1, payload: { cut } }, f.deps);
       expect(f.read().payload.cut).toBe(cut);
       expect((await f.inspect()).status).toBe("ready");
     }
@@ -696,8 +697,10 @@ describe("library after manifest replacement but before local sync acknowledgeme
     const f = setup();
     const fields = Object.keys(f.read());
     const cast = { zoom: 0.5, offset: { x: 10, y: 20 } };
-    const payload = viewportsOnly ? { categoryViewports: { cast } } : { cut: 1 };
-    await f.interrupt({ viewportsOnly, payload });
+    const command = viewportsOnly
+      ? { kind: "viewports", payload: { categoryViewports: { cast } } } as const
+      : { kind: "content", baseRevision: 0, payload: { cut: 1 } } as const;
+    await f.interrupt(command);
     expect(Object.keys(f.read())).toEqual(fields);
     const saved = fs.readFileSync(f.manifest);
     const first = await f.inspect();
@@ -706,16 +709,18 @@ describe("library after manifest replacement but before local sync acknowledgeme
     expect(committed?.contentHash).toBe(first.contentHash);
     expect(committed).not.toHaveProperty("pending");
     expect((await f.inspect()).status).toBe("ready");
-    expect((await readWorkspaceProjectAsync(f.id, f.deps))?.payload).toMatchObject(payload);
+    expect((await readWorkspaceProjectAsync(f.id, f.deps))?.payload).toMatchObject(command.payload);
     expect(fs.readFileSync(f.manifest)).toEqual(saved);
   });
 
   it.each([false, true])("accepts a second local save after a missed acknowledgement without reopening (view only: %s)", async viewportsOnly => {
     const f = setup();
-    const payload = viewportsOnly ? { categoryViewports: { cast: { zoom: 0.5, offset: { x: 1, y: 2 } } } } : { cut: 1 };
-    await f.interrupt({ viewportsOnly, payload });
+    const cast = { zoom: 0.5, offset: { x: 1, y: 2 } };
+    await f.interrupt(viewportsOnly
+      ? { kind: "viewports", payload: { categoryViewports: { cast } } }
+      : { kind: "content", baseRevision: 0, payload: { cut: 1 } });
     const first = f.read();
-    await saveWorkspaceProject(f.id, { payload: { cut: 2 } }, f.deps);
+    await saveWorkspaceProject(f.id, { kind: "content", baseRevision: first.revision, payload: { cut: 2 } }, f.deps);
     const final = f.read();
     expect(final.revision).toBe(first.revision + 1);
     expect(final.payload).toMatchObject({ cut: 2 });
@@ -728,9 +733,9 @@ describe("library after manifest replacement but before local sync acknowledgeme
 
   it("can recover the later write after two interrupted acknowledgements without inspecting in between", async () => {
     const f = setup();
-    await f.interrupt({ payload: { cut: 1 } });
+    await f.interrupt({ kind: "content", baseRevision: 0, payload: { cut: 1 } });
     const previous = f.read();
-    await f.interrupt({ payload: { cut: 2 } });
+    await f.interrupt({ kind: "content", baseRevision: 1, payload: { cut: 2 } });
     expect((await f.inspect()).status).toBe("ready");
     expect(f.read().payload).toMatchObject({ cut: 2 });
     await f.replace(previous);
@@ -739,12 +744,12 @@ describe("library after manifest replacement but before local sync acknowledgeme
 
   it("keeps the next preparation when the library repairs its predecessor before the rename", async () => {
     const f = setup();
-    await f.interrupt({ payload: { cut: 1 } });
+    await f.interrupt({ kind: "content", baseRevision: 0, payload: { cut: 1 } });
     let observed: Awaited<ReturnType<typeof f.inspect>> | undefined;
     beforeStage(f.baseline, async () => {
       observed ??= await f.inspect();
     });
-    await saveWorkspaceProject(f.id, { payload: { cut: 2 } }, f.deps);
+    await saveWorkspaceProject(f.id, { kind: "content", baseRevision: 1, payload: { cut: 2 } }, f.deps);
     expect(observed).toMatchObject({ status: "ready", observedRevision: 1 });
     expect(f.read().payload).toMatchObject({ cut: 2 });
     const inspection = await f.inspect();
@@ -769,7 +774,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
       if (prepared.length) published.push(snapshot());
       prepared.push(readWorkspaceSyncBaseline(f.deps.settingsRoot, f.id, f.root)?.pending);
     });
-    await saveWorkspaceProject(f.id, { payload: { cut: 1 } }, f.deps);
+    await saveWorkspaceProject(f.id, { kind: "content", baseRevision: 0, payload: { cut: 1 } }, f.deps);
     published.push(snapshot());
     expect(published).toEqual(prepared);
     expect(published).toHaveLength(1);
@@ -782,9 +787,9 @@ describe("library after manifest replacement but before local sync acknowledgeme
     await f.replace({ ...f.read(), revision: undefined });
     fs.unlinkSync(f.baseline);
     expect((await f.inspect()).observedRevision).toBe(0);
-    await f.interrupt({ viewportsOnly: true, payload: { categoryViewports: { cast: { zoom: 0.5, offset: { x: 1, y: 2 } } } } });
+    await f.interrupt({ kind: "viewports", payload: { categoryViewports: { cast: { zoom: 0.5, offset: { x: 1, y: 2 } } } } });
     expect(f.read()).not.toHaveProperty("revision");
-    await saveWorkspaceProject(f.id, { payload: { cut: 2 } }, f.deps);
+    await saveWorkspaceProject(f.id, { kind: "content", baseRevision: 0, payload: { cut: 2 } }, f.deps);
     expect(await f.inspect()).toMatchObject({ status: "ready", observedRevision: 1 });
     expect(f.read().payload).toMatchObject({ cut: 2 });
   });
@@ -795,14 +800,14 @@ describe("library after manifest replacement but before local sync acknowledgeme
     const actual = path.join(f.root, "metadata");
     fs.renameSync(dir, actual);
     fs.symlinkSync(actual, dir, "junction");
-    await saveWorkspaceProject(f.id, { payload: { cut: 1 } }, f.deps);
+    await saveWorkspaceProject(f.id, { kind: "content", baseRevision: 0, payload: { cut: 1 } }, f.deps);
     expect(f.read().payload).toMatchObject({ cut: 1 });
     expect(await f.inspect()).toMatchObject({ status: "ready", observedRevision: 1 });
   });
 
   it.each(["ready", "missing-assets", "external-change"])("reconciles a repair reread crossing the next publication (%s)", async expected => {
     const f = setup();
-    await f.interrupt({ payload: { cut: 1 } });
+    await f.interrupt({ kind: "content", baseRevision: 0, payload: { cut: 1 } });
     let first = true;
     const paused = new Promise<() => void>(resolve => {
       beforeStage(f.baseline, () => {
@@ -812,7 +817,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
       });
     });
     const asset = expected === "missing-assets" ? `nomi-local://asset/${f.id}/lost.png` : undefined;
-    const saving = saveWorkspaceProject(f.id, { payload: { cut: 2, asset } }, f.deps);
+    const saving = saveWorkspaceProject(f.id, { kind: "content", baseRevision: 1, payload: { cut: 2, asset } }, f.deps);
     const release = await Promise.race([paused, saving.then(() => { throw new Error("Missing preparation"); })]);
     let reads = 0;
     try {
@@ -841,7 +846,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
     const f = setup();
     const assetPath = path.join(f.root, "probe.png");
     if (scenario !== "missing-assets") fs.writeFileSync(assetPath, "present");
-    await f.interrupt({ payload: { cut: 1, asset: `nomi-local://asset/${f.id}/probe.png` } });
+    await f.interrupt({ kind: "content", baseRevision: 0, payload: { cut: 1, asset: `nomi-local://asset/${f.id}/probe.png` } });
     const previous = fs.readFileSync(f.manifest);
     const previousHash = createHash("sha256").update(previous).digest("hex");
     const stages: number[] = [];
@@ -851,7 +856,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
         if (stages.length === 1) return new Promise<void>(resume => resolve(resume));
       });
     });
-    const saving = saveWorkspaceProject(f.id, { payload: { cut: 2 } }, f.deps);
+    const saving = saveWorkspaceProject(f.id, { kind: "content", baseRevision: 1, payload: { cut: 2 } }, f.deps);
     const release = await Promise.race([paused, saving.then(() => { throw new Error("Missing preparation"); })]);
     let reads = 0;
     let probes = 0;
@@ -931,7 +936,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
         const result = await inspectProjectsSyncBatch(f.deps.settingsRoot, [f.id], {
           rootPathOf: () => f.root,
           inspect: async (...args) => {
-            if (++reads === 1) await f.interrupt({ payload: { cut: 1 } });
+            if (++reads === 1) await f.interrupt({ kind: "content", baseRevision: 0, payload: { cut: 1 } });
             if (reads === 2) {
               const published = new Promise<void>(resolve => {
                 beforeStage(f.baseline, () => {
@@ -952,7 +957,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
                 });
               } else {
                 const asset = scenario === "missing-assets" ? `nomi-local://asset/${f.id}/lost.png` : undefined;
-                saving = saveWorkspaceProject(f.id, { payload: { cut: 2, asset } }, f.deps);
+                saving = saveWorkspaceProject(f.id, { kind: "content", baseRevision: 1, payload: { cut: 2, asset } }, f.deps);
               }
               await Promise.race([published, saving.then(() => { throw new Error("Missing acknowledgement"); })]);
               prepared = fs.readFileSync(f.baseline);
@@ -1069,7 +1074,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
 
   it("does not infer an external edit from an unknown final registration after skipped repair", async () => {
     const f = setup();
-    await f.interrupt({ payload: { cut: 1 } });
+    await f.interrupt({ kind: "content", baseRevision: 0, payload: { cut: 1 } });
     const table = JSON.parse(fs.readFileSync(f.baseline, "utf8"));
     table.projects.opaque = { future: 1 };
     const original = JSON.stringify(table);
@@ -1171,7 +1176,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
       // Y waits for X. Resume X as soon as Y joins the queue.
       await Promise.race([creating, queued]);
     });
-    await saveProject(x.id, { payload: { cut: 1 } });
+    await saveProject(x.id, { kind: "content", baseRevision: 0, payload: { cut: 1 } });
     const y = await creating;
     expect(y).toBeDefined();
     for (const project of [x, y!]) {
@@ -1202,7 +1207,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
         });
       });
     });
-    await saveWorkspaceProject(f.id, { payload: { cut: 1 } }, f.deps);
+    await saveWorkspaceProject(f.id, { kind: "content", baseRevision: 0, payload: { cut: 1 } }, f.deps);
     const otherResult = (await registration)?.[other.id];
     expect(otherResult?.status).toBe("ready");
     expect(readWorkspaceSyncBaseline(f.deps.settingsRoot, other.id, other.root)?.contentHash).toBe(otherResult?.contentHash);
@@ -1217,7 +1222,8 @@ describe("library after manifest replacement but before local sync acknowledgeme
       rootPathOf: () => f.root,
       inspect: async (...args) => {
         const asset = missing ? `nomi-local://asset/${f.id}/lost.png` : undefined;
-        await saveWorkspaceProject(f.id, { payload: { cut: ++calls, asset } }, f.deps);
+        const baseRevision = calls++;
+        await saveWorkspaceProject(f.id, { kind: "content", baseRevision, payload: { cut: calls, asset } }, f.deps);
         return inspectWorkspaceSync(...args);
       },
     });
@@ -1238,7 +1244,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
       inspect: async (...args) => {
         const info = await inspectWorkspaceSync(...args);
         if (++calls === 1) {
-          await saveWorkspaceProject(f.id, { payload: { cut: 1 } }, f.deps);
+          await saveWorkspaceProject(f.id, { kind: "content", baseRevision: 0, payload: { cut: 1 } }, f.deps);
           await f.inspect(other);
         }
         return info;
@@ -1250,17 +1256,17 @@ describe("library after manifest replacement but before local sync acknowledgeme
 
   it("rejects a stored pending revision that does not match the locked manifest", async () => {
     const f = setup();
-    await f.interrupt({ payload: { cut: 1 } });
+    await f.interrupt({ kind: "content", baseRevision: 0, payload: { cut: 1 } });
     const store = JSON.parse(fs.readFileSync(f.baseline, "utf8"));
     store.projects[f.id].pending.revision = 0;
     fs.writeFileSync(f.baseline, JSON.stringify(store));
-    await saveWorkspaceProject(f.id, { payload: { cut: 2 } }, f.deps);
+    await saveWorkspaceProject(f.id, { kind: "content", baseRevision: 1, payload: { cut: 2 } }, f.deps);
     expect((await f.inspect()).status).toBe("external-change");
   });
 
   it("preserves a prepared predecessor if the second publication fails", async () => {
     const f = setup();
-    await f.interrupt({ payload: { cut: 1 } });
+    await f.interrupt({ kind: "content", baseRevision: 0, payload: { cut: 1 } });
     const pending = readWorkspaceSyncBaseline(f.deps.settingsRoot, f.id, f.root)!.pending!;
     await expect(writeWorkspaceSyncBaselineAsync(f.deps.settingsRoot, f.id,
       { rootPath: f.root, revision: 2, contentHash: "a".repeat(64) }, {
@@ -1276,7 +1282,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
     const other = path.join(f.base, "other");
     expect((await f.inspect(other)).status).toBe("ready");
     const before = fs.readFileSync(f.baseline);
-    await saveWorkspaceProject(f.id, { payload: { cut: 1 } }, f.deps);
+    await saveWorkspaceProject(f.id, { kind: "content", baseRevision: 0, payload: { cut: 1 } }, f.deps);
     const previous = f.read();
     expect((await f.inspect(other)).status).toBe("external-change");
     const local = fs.readFileSync(f.baseline);
@@ -1286,7 +1292,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
     expect((await f.inspect()).status).toBe("external-change");
     fs.writeFileSync(f.baseline, local);
     await f.replace(previous);
-    await saveWorkspaceProject(f.id, { payload: { cut: 2 } }, f.deps);
+    await saveWorkspaceProject(f.id, { kind: "content", baseRevision: previous.revision, payload: { cut: 2 } }, f.deps);
     await f.replace(previous);
     expect((await f.inspect()).status).toBe("external-change");
   });
@@ -1300,7 +1306,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
 
   it("rejects a rewrite that kept every field but changed the prepared bytes", async () => {
     const f = setup();
-    await f.interrupt({ payload: { cut: 2 } });
+    await f.interrupt({ kind: "content", baseRevision: 0, payload: { cut: 2 } });
     const before = fs.readFileSync(f.baseline);
     const saved = f.read();
     await withWorkspaceManifestStagedTransaction(f.root, (tx) => {
@@ -1313,7 +1319,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
 
   it("does not let a delayed inspection roll the baseline back across a later save", async () => {
     const f = setup();
-    await f.interrupt({ payload: { cut: 1 } });
+    await f.interrupt({ kind: "content", baseRevision: 0, payload: { cut: 1 } });
     let raced = false;
     const delayed = await inspectProjectsSyncBatch(f.deps.settingsRoot, [f.id], {
       rootPathOf: () => f.root,
@@ -1322,7 +1328,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
         if (!raced) {
           raced = true;
           expect((await f.inspect()).status).toBe("ready");
-          await saveWorkspaceProject(f.id, { payload: { cut: 2 } }, f.deps);
+          await saveWorkspaceProject(f.id, { kind: "content", baseRevision: 1, payload: { cut: 2 } }, f.deps);
         }
         return result;
       },
