@@ -8,10 +8,10 @@ import { PROJECT_DELETE_STATE_CHANGED_ERROR_NAME } from "../shared/projectDelete
 import { workspaceFolderCopyError } from "../shared/contracts/projectLocation";
 import { logWarn } from "../logging/logger";
 import { hasTrashReceipt, pendingTrashReceipts, reservedTrashTargets, updateTrashReceipts, type returnedNativeProjects, type TrashReceipt } from "./workspaceTrashReceipt";
-import { archiveMatches, decodeRegistry, keepRegistryBytes, recoveryRows, validateRegistry } from "./workspaceRegistryFile";
+import { archiveMatches, decodeRegistry, keepRegistryBytes, recoveryRows, registeredLocationPath, validateRegistry } from "./workspaceRegistryFile";
 import { reconnectNativeFolders, rememberLegacyOrigins, sameRegistration, type WorkspaceLocationBinding } from "./workspaceRegistryOrigins";
 export type { WorkspaceLocationBinding } from "./workspaceRegistryOrigins";
-import { nativeOrigins, relocateWorkspaceBaselines, type WorkspaceRelocation } from "./workspaceSyncBaseline";
+import { nativeDirectoryInstance, nativeDirectoryInstanceAsync, nativeOrigins, relocateWorkspaceBaselines, type WorkspaceRelocation } from "./workspaceSyncBaseline";
 import {
   acquireRegistryLockAsync, assertPreviousWriter, checkLock, checkOrphan, currentMarker, registryBusy, registryLockOptions,
   registryWriter, releaseRegistryLockAsync, retryLock, type HeldRegistryLock,
@@ -277,7 +277,7 @@ export async function listRecentWorkspacesAsync(
   settingsRoot: string,
   limit: <T>(task: () => Promise<T>) => Promise<T>,
 ): Promise<RecentWorkspaceEntry[]> {
-  const entries = readRecentWorkspaceEntries(settingsRoot);
+  const entries = readRecentWorkspaceEntries(settingsRoot).map(editLocation);
   const origins = await nativeOrigins(settingsRoot);
   const withState = await Promise.all(
     entries.map((entry) =>
@@ -288,6 +288,22 @@ export async function listRecentWorkspacesAsync(
     ),
   );
   return sortRecentWorkspaces(withState);
+}
+
+function editLocation(entry: RecentWorkspaceEntry): RecentWorkspaceEntry {
+  const rootPath = registeredLocationPath(entry.rootPath);
+  return rootPath === entry.rootPath ? entry : { ...entry, rootPath };
+}
+
+export function findWorkspaceForEdit(settingsRoot: string, projectId: string): { entry: RecentWorkspaceEntry; instance?: string } | null {
+  const stored = findRecentWorkspace(settingsRoot, projectId);
+  if (!stored) return null;
+  const entry = editLocation(stored);
+  // 本次操作的目录身份不并入登记，也不给后续提交或其它窗口复用。
+  if (entry === stored || entry.missing) return { entry };
+  const instance = nativeDirectoryInstance(entry.rootPath);
+  if (!instance) throw new Error("project_binding_stale");
+  return { entry, instance };
 }
 
 /** 新建项目只核对登记名，不逐个访问项目目录。 */
@@ -318,10 +334,18 @@ export async function listRegisteredWorkspaceRootsAsync(settingsRoot: string): P
   return new Map(entries.map(entry => [entry.id, path.resolve(entry.rootPath)]));
 }
 
-export async function findRegisteredWorkspaceRootAsync(settingsRoot: string, projectId: string): Promise<string | null> {
+export async function findRegisteredWorkspaceRootAsync(
+  settingsRoot: string, projectId: string, expectedInstance?: string,
+): Promise<string | null> {
   if (!projectId || projectId !== projectId.trim()) return null;
   const entry = (await registeredEntriesAsync(settingsRoot)).find(item => item.id === projectId);
-  return entry ? path.resolve(entry.rootPath) : null;
+  if (!entry) return null;
+  const projected = editLocation(entry);
+  if (entry !== projected || expectedInstance) {
+    const instance = await nativeDirectoryInstanceAsync(projected.rootPath);
+    if (!instance || (expectedInstance && instance !== expectedInstance)) return null;
+  }
+  return path.resolve(projected.rootPath);
 }
 
 export function findRecentWorkspace(
@@ -520,7 +544,8 @@ export function bindWorkspaceLocationAsync(
   assertExplicitBinding(binding);
   return mutateRegistryAsync(settingsRoot, (entries) => {
     // A completed save may refresh the registration it started from, never create or replace one.
-    if (observed && !sameRegistration(entries.find(item => item.id === binding.id), observed)) {
+    const current = observed && entries.find(item => item.id === binding.id);
+    if (observed && !sameRegistration(current && editLocation(current), observed)) {
       return { result: entries, nextEntries: null };
     }
     const conflict = liveBindingConflict(entries, binding);
@@ -694,13 +719,14 @@ export async function inspectRegistryForRecovery(settingsRoot: string, allowExis
   try { parsed = bytes ? recoveryRows(bytes) : { damaged: false, entries: [], rejected: [] }; }
   catch { return null; }
   if (!parsed) return null;
-  const { entries, damaged, rejected } = parsed;
+  const { entries, damaged, rejected, missingNames = [] } = parsed;
   const unchanged = async () => {
     const current = await recoveryBytes(file);
     return bytes ? current?.equals(bytes) === true : current === null;
   };
   return {
     entries: entries.map(entry => ({ ...entry })), damaged, rejected, readOnly,
+    missingNames: missingNames.map(row => ({ ...row })),
     async publish(bindings: WorkspaceLocationBinding[], backupPath: string | null, verify: () => Promise<boolean>, isSafe: () => boolean, move?: WorkspaceRelocation) {
       let next: RecentWorkspaceEntry[] | undefined;
       let attempted = false;
@@ -719,7 +745,14 @@ export async function inspectRegistryForRecovery(settingsRoot: string, allowExis
             ids.add(binding.id);
           }
           // 健康登记只替换用户刚选回的那一行。修复损坏表时不得替换任何已有行。
-          const merged = sortRecentWorkspaces([...keep, ...bindings.map(binding => entryForBinding(binding, binding.origin))]);
+          // 每条缺名登记必须在原址补齐。保留原来源和打开时间，不以新建登记替代。
+          if (missingNames.some(row => !bindings.some(binding => binding.id === row.id && binding.rootPath === registeredLocationPath(row.rootPath)))) {
+            return "blocked" as const;
+          }
+          const merged = sortRecentWorkspaces([...keep, ...bindings.map(binding => {
+            const row = missingNames.find(item => item.id === binding.id);
+            return row ? normalizeRecentWorkspaceEntry({ ...row, name: binding.name }) : entryForBinding(binding, binding.origin);
+          })]);
           validateRegistry(merged);
           checkLock(owner, await fsp.lstat(lockDir, { bigint: true }));
           if (!isSafe()) return "changed" as const;

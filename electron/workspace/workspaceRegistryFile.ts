@@ -1,7 +1,21 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { TextDecoder } from "node:util";
-import { normalizeRecentWorkspaceEntry, type RecentWorkspaceEntry } from "./workspaceTypes";
+import { normalizeRecentWorkspaceEntry, recentWorkspaceEntrySchema, type RecentWorkspaceEntry } from "./workspaceTypes";
+
+// 旧表可混用 Windows 的两种分隔符。只接受普通盘符且不需折叠任何路径段。
+// 保留原始登记供恢复和删除使用，不规范化别名、相对位置或大小写。
+export function registeredLocationPath(raw: string): string {
+  if (path.sep === "/" || !raw.includes("/")) return raw;
+  const rootPath = raw.replaceAll("/", path.sep);
+  if (!/^[a-z]:\\/i.test(rootPath) || rootPath !== path.resolve(rootPath)) return raw;
+  return rootPath;
+}
+
+function validLocation(row: Pick<RecentWorkspaceEntry, "id" | "rootPath" | "nativeRootPath">) {
+  return !!row.id.trim() && row.id === row.id.trim() && path.isAbsolute(row.rootPath) && !row.rootPath.includes("\0")
+    && (!row.nativeRootPath || (path.isAbsolute(row.nativeRootPath) && !row.nativeRootPath.includes("\0")));
+}
 
 // 位置表只认识本机的裸数组。坏行和未来字段不得经 normalize 后无声消失。
 export function validateRegistry(raw: unknown): RecentWorkspaceEntry[] {
@@ -13,11 +27,7 @@ export function validateRegistry(raw: unknown): RecentWorkspaceEntry[] {
     const lossy = Object.entries(row).some(([key, value]) =>
       !Object.prototype.hasOwnProperty.call(entry, key) || Reflect.get(entry, key) !== value,
     );
-    if (
-      lossy || !entry.id.trim() || entry.id !== entry.id.trim() || ids.has(entry.id)
-      || !path.isAbsolute(entry.rootPath) || entry.rootPath.includes("\0")
-      || (entry.nativeRootPath && (!path.isAbsolute(entry.nativeRootPath) || entry.nativeRootPath.includes("\0")))
-    ) throw new Error("Invalid workspace registry");
+    if (lossy || ids.has(entry.id) || !validLocation(entry)) throw new Error("Invalid workspace registry");
     ids.add(entry.id);
     return entry;
   });
@@ -34,7 +44,15 @@ export function decodeRegistry(bytes: Buffer): RecentWorkspaceEntry[] {
 }
 
 // 仅用于桌面明确找回位置。只有能证明是旧格式的损坏才可提议替换。
-export function recoveryRows(bytes: Buffer) {
+const withoutName = recentWorkspaceEntrySchema.omit({ name: true }).strict();
+type RecoveryRows = {
+  damaged: boolean;
+  entries: RecentWorkspaceEntry[];
+  rejected: { id?: string; rootPath?: string }[];
+  missingNames?: Omit<RecentWorkspaceEntry, "name">[];
+};
+
+export function recoveryRows(bytes: Buffer): RecoveryRows | null {
   if (bytes.every(byte => byte === 0)) return { damaged: true, entries: [], rejected: [] };
   const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   if (/^\s*\{\s*\}\s*$/.test(text)) return { damaged: true, entries: [], rejected: [] };
@@ -55,8 +73,9 @@ export function recoveryRows(bytes: Buffer) {
   }
   if (!Array.isArray(rows)) return null;
   const entries: RecentWorkspaceEntry[] = [];
-  const rejected: { id?: string; rootPath?: string }[] = [];
-  const known = new Set(["id", "name", "rootPath", "lastOpenedAt", "missing", "source", "nativeRootPath"]);
+  const rejected: RecoveryRows["rejected"] = [];
+  const missingNames: Omit<RecentWorkspaceEntry, "name">[] = [];
+  const known = new Set(Object.keys(recentWorkspaceEntrySchema.shape));
   for (const row of rows) {
     if (row === null) { rejected.push({}); continue; }
     if (typeof row !== "object" || Array.isArray(row) || Object.keys(row).some(key => !known.has(key))
@@ -67,8 +86,13 @@ export function recoveryRows(bytes: Buffer) {
       // 残行可用于拒绝冲突，不能把其中的字符串当成可访问的路径。
       if (Object.values(row).some(value => value !== null && typeof value === "object")) return null;
       if (typeof row.id === "string" && row.id.trim() && typeof row.rootPath === "string" && path.isAbsolute(row.rootPath)) {
-        // 这条登记仍可能指向一个项目，不把它作为无位置的坏行丢弃。
-        return null;
+        // 仅缺名称时保留原登记约束。坏表中的路径不授予访问权。
+        const result = withoutName.safeParse(row);
+        if (!result.success || !validLocation(result.data)) return null;
+        const location = result.data;
+        if ((location.source === "native") !== !!location.nativeRootPath) return null;
+        missingNames.push({ ...location, missing: location.missing ?? false });
+        continue;
       }
       rejected.push({
         id: typeof row.id === "string" ? row.id.trim() : undefined,
@@ -76,10 +100,12 @@ export function recoveryRows(bytes: Buffer) {
       });
     }
   }
-  if ((!entries.length && rows.length) || new Set(entries.map(row => row.id)).size !== entries.length) return null;
-  if (rejected.some(row => entries.some(entry => row.id === entry.id
+  const reserved = [...entries, ...missingNames];
+  if ((!reserved.length && rows.length) || new Set(reserved.map(row => row.id)).size !== reserved.length) return null;
+  if (missingNames.some(row => reserved.some(entry => row !== entry && path.relative(row.rootPath, entry.rootPath) === ""))) return null;
+  if (rejected.some(row => reserved.some(entry => row.id === entry.id
     || (row.rootPath && path.isAbsolute(row.rootPath) && path.relative(row.rootPath, entry.rootPath) === "")))) return null;
-  return { damaged: rejected.length > 0, entries, rejected };
+  return { damaged: rejected.length > 0 || missingNames.length > 0, entries, rejected, missingNames };
 }
 
 export async function archiveMatches(target: string, bytes: Buffer) {
