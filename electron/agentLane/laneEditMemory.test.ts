@@ -322,6 +322,18 @@ it('T11 an earlier read dispatched after a sibling write cannot undo that receip
   expect(reader.capture([target]).fields).toEqual([saved])
 })
 
+it('一条消息里先读、再回到留过的一版：手里拿着的是回去以后这一版', async () => {
+  const memory = createLaneEditMemory()
+  memory.modelInput('first', [])
+  const did = (name: string, toolCallId: string, outcome: object) => memory.watch({ name, execute: async () => ({ ok: true, ...outcome }) } as unknown as LaneToolDescriptor)
+    .execute({}, { toolCallId, signal: new AbortController().signal } as never)
+  await did('read_timeline', 'read', { text: 'earlier', details: {}, observed: { fields: [], revision: 'before' } })
+  await did('undo', 'back', { text: 'went back', details: { operation: 'undo_timeline_edit', revision: 'after', changeId: 'version:v1:kept', previousCut: 'version:v1:replaced' } })
+  memory.modelInput('first', [{ role: 'toolResult', toolCallId: 'read', content: [{ type: 'text', text: 'earlier' }] }])
+  expect(memory.seen()).toBe('after')
+  expect(memory.lastChange()).toBe('version:v1:replaced')
+})
+
 it('T12 pi clones the visible tool result on each request, but a clipped replacement must lose access', () => {
   const memory = createLaneEditMemory()
   memory.modelInput('same', [])

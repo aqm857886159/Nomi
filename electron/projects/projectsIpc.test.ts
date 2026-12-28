@@ -117,6 +117,20 @@ function handler(saveProject: () => unknown) {
   registerProjectsIpc({ registerSyncIpc: vi.fn(), listProjects: vi.fn(), createProject: vi.fn(), readProject: vi.fn(), readProjectAsync: vi.fn(), saveProject, deleteProject: vi.fn(), diagnoseProject: vi.fn(), recoverProject: vi.fn() })
   return mocks.handle.mock.calls.find(([channel]) => channel === 'nomi:projects:save-async')![1]
 }
+it('desktop creation rejects untrusted senders and renderer paths before dispatch', async () => {
+  const createProject = vi.fn(async () => ({ id: 'created' }))
+  const registerSyncIpc = vi.fn()
+  registerProjectsIpc({ registerSyncIpc, listProjects: vi.fn(), createProject, readProject: vi.fn(), readProjectAsync: vi.fn(), saveProject: vi.fn(), deleteProject: vi.fn(), diagnoseProject: vi.fn(), recoverProject: vi.fn() })
+  expect(registerSyncIpc.mock.calls.some(([channel]) => channel === 'nomi:projects:create')).toBe(false)
+  const create = mocks.handle.mock.calls.find(([channel]) => channel === 'nomi:projects:create')![1]
+  mocks.guard.mockImplementationOnce(() => { throw new Error('untrusted sender') })
+  await expect(create({}, {})).rejects.toThrow('untrusted sender')
+  await expect(create({}, { rootPath: 'custom' })).rejects.toThrow('nomi:workspace:open-folder')
+  expect(createProject).not.toHaveBeenCalled()
+  await expect(create({}, { name: 'cut' })).resolves.toEqual({ id: 'created' })
+  expect(createProject).toHaveBeenCalledExactlyOnceWith({ name: 'cut' })
+})
+
 const MATRIX = [
   ['EBUSY', Object.assign(new Error('private /Users/private/project'), { code: 'EBUSY', errno: -16, syscall: 'rename', path: '/Users/private/project' })],
   ['EPERM', Object.assign(new Error('private path'), { code: 'EPERM', errno: -1, syscall: 'open' })],

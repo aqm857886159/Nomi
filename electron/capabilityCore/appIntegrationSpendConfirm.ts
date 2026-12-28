@@ -189,7 +189,8 @@ export function createPendingSpendActions(deps: PendingSpendActionDeps) {
     // 只交还在等卡上决定的镜（还没决定 / 确定没发出去）；结果未知的不许再交一次（钱可能已经花了）。
     if (requested.some((shotId) => onCard.get(shotId)!.offer !== "undecided" && onCard.get(shotId)!.offer !== "not_sent")) return quoteChanged();
     try {
-      await deps.handOver({ projectId: input.projectId, runId: input.operationId, shotIds: requested, by: "gesture" });
+      await deps.handOver({ projectId: input.projectId, runId: input.operationId, shotIds: requested, by: "gesture",
+        ...(input.inputStamps ? { inputStamps: input.inputStamps } : {}) });
       return { ok: true, code: "handed_over" };
     } catch (error) {
       return failed(error);

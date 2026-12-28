@@ -1,14 +1,16 @@
-// 在 0.24.0 / 0.20.0 的源码导出里跑（README 里"怎么给一个新版本补一份目录"）：用那个版本**自己的真实函数**——
-// 项目 createProject（含它当时的登记写入 rememberWorkspace）和设置 writeProjectsRoot——落一份"老用户的项目库"：
+// 在 0.24.1 / 0.24.0 / 0.20.0 的源码导出里跑（README 里"怎么给一个新版本补一份目录"）：用那个版本**自己的真实函数**——
+// 项目 createProject（含各版当时的登记写入）和设置 writeProjectsRoot——落一份"老用户的项目库"：
 //   设置目录 userData/（recent-workspaces.json、project-location.json）+ 三个项目文件夹。输出目录由 V_OUT 给。
 // 放到导出里的 electron/projects/zzProjectLibraryGen.test.ts，去掉 .txt。这里存成 .ts.txt，是为了不被本仓的测试和类型检查收进去。
 //
 // 假的只有 electron 的目录接口（userData / documents 指到一个临时根）。落盘、登记、清单、项目文件夹都是那个版本的真函数。
-// 老用户的故事（0.24.0 允许默认位置设在应用数据目录里）：
+// 0.24.1 分支见 write0241Library，先建在正常的新位置，再让外部项目离线。
+// 更早老用户的故事（0.24.0 允许默认位置设在应用数据目录里）：
 //   1. 默认位置还是「文稿/Nomi Projects」时建了「文稿项目」（native）；
 //   2. 另打开了一个别处的文件夹「外部项目」（folder，在默认位置外）；
 //   3. 然后把「新项目默认位置」设到应用数据目录下面（userData/Nomi Projects），又建了「应用目录项目」（native）。
 // 最终设置就停在第 3 步：默认位置在应用数据目录里。绝对路径落盘后统一换成占位符 __OLD_USER_ROOT__（测试拷出去时换回来）。
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -20,12 +22,13 @@ const ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nomi-library
 const userData = path.join(ROOT, "userData");
 const documents = path.join(ROOT, "home", "Documents");
 vi.mock("electron", () => ({
+  shell: {},
   app: {
     isPackaged: false,
-    getPath: (name: string) => (name === "documents" ? documents : userData),
+    getPath: (name: string) => name === "documents" ? documents : name === "temp" ? path.join(ROOT, "Temp") : userData,
     getAppPath: () => process.cwd(),
     getName: () => "Nomi",
-    getVersion: () => "0.0.0",
+    getVersion: () => String(process.env.V_RELEASE).slice(1),
     on: () => undefined,
   },
 }));
@@ -54,10 +57,102 @@ function copyWithPlaceholder(from: string, to: string): void {
   }
 }
 
+// v0.24.1 已经禁止在应用数据目录里新建项目。旧两版保留原来的三项目情境。
+// 从对应标签解出源码（不换行），只在空的隔离目录内运行。核对真实写入调用链再生成。
+function verify0241Source() {
+  const owners = [
+    "package.json", "electron/projects/repository.ts",
+    "electron/workspace/workspaceManifest.ts", "electron/workspace/workspaceManifestTransaction.ts",
+    "electron/workspace/workspaceRegistry.ts", "electron/workspace/workspaceRepository.ts",
+    "electron/workspace/workspaceTypes.ts", "electron/workspace/workspaceLocationPolicy.ts",
+    "electron/settings/projectLocationSettings.ts", "electron/settings/settingsRoot.ts",
+    "electron/runtimePaths.ts", "electron/jsonFile.ts",
+  ];
+  const hash = createHash("sha256");
+  for (const owner of owners) hash.update(fs.readFileSync(path.join(process.cwd(), owner)));
+  expect(hash.digest("hex")).toBe("3f32a69e0b4e29eb8b382f9fe6d077b661dca3c7e2297ac9c25a3f115a002791");
+  expect(path.isAbsolute(OUT) && !fs.existsSync(OUT), "Use a new directory in the isolated export").toBe(true);
+}
+
+function relativePath(absolute: string) {
+  const relative = path.relative(ROOT, absolute);
+  if (!relative || path.isAbsolute(relative) || relative.split(path.sep).includes("..")) throw new Error("Outside fixture");
+  return relative.split(path.sep).join("/");
+}
+
+// 只转义清单中的绝对路径，保留原写入器的其他所有字节，包括字段顺序、缩进和换行。
+// 在 Windows 上 JSON 里的反斜杠已转义，直接 split(ROOT) 会泄漏原盘符及绝对路径。
+function publishJson(file: string) {
+  const relative = relativePath(file);
+  if (!fs.lstatSync(file).isFile() || fs.realpathSync(file) !== path.resolve(file)) throw new Error("Invalid fixture file");
+  const raw = fs.readFileSync(file, "utf8");
+  const scrubbed = raw.replace(/"(?:[^"\\]|\\.)*"/g, token => {
+    const value = JSON.parse(token) as string;
+    if (value.startsWith(ROOT + path.sep)) return JSON.stringify(PLACEHOLDER + "/" + relativePath(value));
+    if (path.isAbsolute(value) || value.includes(ROOT)) throw new Error("Unexpected absolute path");
+    return token;
+  });
+  JSON.parse(scrubbed);
+  const target = path.join(OUT, relative);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, scrubbed, { flag: "wx" });
+}
+
+async function write0241Library(docs: { id: string }, external: { id: string }, externalRoot: string) {
+  const currentRoot = path.join(ROOT, "home", "Studio");
+  writeProjectsRoot(currentRoot);
+  const current = createProject({ name: "Studio Project", payload: { marker: "old-user-studio-project" } });
+  const offline = path.join(ROOT, "offline", "External Project");
+  fs.mkdirSync(path.dirname(offline), { recursive: true });
+  fs.renameSync(externalRoot, offline);
+  // 登记项完全由这版写入，模拟移走外盘的惟一步骤是挪目录，不手写 missing。
+  const { listProjects } = await import("./repository");
+  const cards = await listProjects();
+  expect(cards).toHaveLength(3);
+  expect(cards.filter(item => item.missing).map(item => item.id)).toEqual([external.id]);
+  const registryFile = path.join(userData, "recent-workspaces.json");
+  const settingsFile = path.join(userData, "project-location.json");
+  const rows = JSON.parse(fs.readFileSync(registryFile, "utf8")) as Array<{ id: string; name: string; rootPath: string; source: string }>;
+  expect(rows).toHaveLength(3);
+  expect(JSON.parse(fs.readFileSync(settingsFile, "utf8"))).toEqual({ projectsRoot: currentRoot });
+  fs.mkdirSync(OUT);
+  publishJson(registryFile);
+  publishJson(settingsFile);
+  const describeItem = (id: string, marker: string, role: "native" | "folder") => {
+    const item = rows.find(entry => entry.id === id);
+    if (!item || item.source !== role) throw new Error("Unexpected project registration");
+    if (id === external.id) expect(item.rootPath).toBe(externalRoot);
+    else expect(path.dirname(item.rootPath)).toBe(id === docs.id ? path.join(documents, "Nomi Projects") : currentRoot);
+    for (const name of ["project.json", "project.backup.json"]) {
+      const file = path.join(id === external.id ? offline : item.rootPath, ".nomi", name);
+      const record = JSON.parse(fs.readFileSync(file, "utf8"));
+      expect(record).toMatchObject({ id, name: item.name, lastKnownRootPath: item.rootPath, projectGeneration: 1 });
+      expect(record.payload).toEqual({ marker });
+      publishJson(file);
+    }
+    return { id, name: item.name, folder: relativePath(item.rootPath), marker, role };
+  };
+  const manifest = {
+    release: RELEASE, sourceCommit: "21beebc789803925e2540d1eb4bd3e6255790673",
+    sourceTree: "a2c64fab3d3cee2c3a859c1b45c5983b48b99ef0", generator: "generators/zzProjectLibraryGen.ts.txt",
+    placeholder: PLACEHOLDER, settingsDir: "userData", defaultLocation: relativePath(currentRoot), offlineFolder: relativePath(offline),
+    projects: {
+      docs: describeItem(docs.id, "old-user-docs-project", "native"),
+      external: describeItem(external.id, "old-user-external-project", "folder"),
+      current: describeItem(current.id, "old-user-studio-project", "native"),
+    },
+  };
+  fs.writeFileSync(path.join(OUT, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n", { flag: "wx" });
+}
+
 describe("zzProjectLibraryGen", () => {
-  it("lands an old user's project library with the release's real createProject and settings writer", () => {
+  it("lands an old user's project library with the release's real createProject and settings writer", async () => {
     expect(OUT, "V_OUT must name the output directory").not.toBe("");
     expect(RELEASE, "V_RELEASE must name the release the sources were exported from").not.toBe("");
+    const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8"));
+    expect(RELEASE).toBe("v" + pkg.version);
+    expect(["v0.24.1", "v0.24.0", "v0.20.0"]).toContain(RELEASE);
+    if (RELEASE === "v0.24.1") verify0241Source();
     delete process.env.NOMI_SETTINGS_DIR; // 设置根 = userData，和打包后的真实情形一样
     delete process.env.NOMI_PROJECTS_DIR;
     fs.mkdirSync(userData, { recursive: true });
@@ -67,6 +162,7 @@ describe("zzProjectLibraryGen", () => {
     // 2. 默认位置外的一个文件夹。
     const externalRoot = path.join(ROOT, "home", "Elsewhere", "External Project");
     const external = createProject({ rootPath: externalRoot, name: "External Project", payload: { marker: "old-user-external-project" } });
+    if (RELEASE === "v0.24.1") return write0241Library(docs, external, externalRoot);
     // 3. 把默认位置设到应用数据目录里（0.24.0 没有任何拦截），再建一个。
     const appDataRoot = path.join(userData, "Nomi Projects");
     writeProjectsRoot(appDataRoot);

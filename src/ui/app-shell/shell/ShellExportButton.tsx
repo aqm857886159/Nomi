@@ -1,4 +1,4 @@
-// 顶栏右上的「导出 MP4」：点开是那张小卡；在忙的时候（导出、送剪映）这颗就是进度和「取消」。
+// 空闲先选导出设置，MP4 进行中只打开任务。送剪映仍由交接入口处理。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
@@ -17,11 +17,11 @@ import {
   canExportPreviewTimeline,
   isPreviewExportBusy,
   PREVIEW_EXPORT_CARD_EVENT,
-  previewExportStageKey,
-  requestPreviewExportCancel,
   usePreviewExportState,
 } from '../../../workbench/preview/previewExportRequest'
+import { useTaskCenterOverlayStore } from '../../../workbench/taskCenter/taskCenterOverlayStore'
 import { selectCompositionResolution, selectViewedAspect } from '../../../workbench/timeline/composition'
+import { isLookingBack } from '../../../workbench/timeline/timelineCommit'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { isProjectOpen } from '../../../workbench/project/projectCanvasReadSurface'
 import { fullClipName } from '../../../workbench/timeline/timelineClipFace'
@@ -34,7 +34,7 @@ import { ShellExportCard } from './ShellExportCard'
 /** `compact` = 顶栏挤的时候只留图标（32 圆），悬停出字。 */
 export function ShellExportButton({ compact, projectName }: { compact: boolean; projectName: string }): JSX.Element {
   const { t } = useTranslation()
-  const { status, progress, cancelling: asked, part } = usePreviewExportState()
+  const { status, cancelling: asked, run } = usePreviewExportState()
   const sending = status === 'sending'
   const busy = isPreviewExportBusy(status)
   const exportBusy = busy && !sending
@@ -42,13 +42,15 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
   const empty = !canExportPreviewTimeline(useWorkbenchStore(useShallow((state) => ({ tracks: state.timeline.tracks, textClips: state.timeline.textClips }))))
   const aspect = useWorkbenchStore(selectViewedAspect)
   const resolution = useWorkbenchStore(selectCompositionResolution)
-  const disabled = !sending && (empty || cancelling)
-  const stageKey = previewExportStageKey(status)
-  const percent = Math.round(progress * 100)
+  // 回看时不许从当前工程导出。原先已在运行的任务仍能查看，在任务行单独取消。
+  const lookingBack = useWorkbenchStore(isLookingBack) && !busy
+  const elsewhere = exportBusy && run && !isProjectOpen(run.projectId)
+  const disabled = busy ? Boolean(cancelling || elsewhere) : empty || lookingBack
+  const showTasks = () => useTaskCenterOverlayStore.setState(({ openRequestSeq }) => ({ openRequestSeq: openRequestSeq + 1 }))
   const buttonRef = React.useRef<HTMLButtonElement>(null)
   const [cardAsked, setCardAsked] = React.useState(false)
   // 在忙、没东西可导：卡都不在。
-  const cardOpen = cardAsked && !busy && !empty
+  const cardOpen = cardAsked && !busy && !empty && !lookingBack
   if (cardAsked && !cardOpen) setCardAsked(false)
   React.useEffect(() => {
     const open = (): void => setCardAsked(true)
@@ -58,16 +60,15 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
 
   const label = sending ? t('timelinePreview.jianying.sending')
     : cancelling ? t('timelinePreview.exportCancelling')
-      : exportBusy && part ? t('timelinePreview.exportingPart', { ...part, percent })
-        : exportBusy && stageKey ? t('timelinePreview.exportBusyReason', { stage: t(stageKey), percent })
+      : elsewhere ? t('timelinePreview.exportOtherProject')
+        : exportBusy ? t('timelinePreview.exportBusyReason')
           : t('timelinePreview.exportMp4')
   // 按钮多宽和它在忙什么无关：几句字叠在同一格，宽度恒按最宽的一句算（中英各自撑开），顶栏不用重量。
-  // 按钮上只写短的；完整说法（第几条、哪一步）在 `label`（悬停提示和读屏名字）。
-  const exportingFace = (value: number) => t('timelinePreview.exporting', { percent: value })
-  const widest = { idle: t('timelinePreview.exportMp4'), sending: t('timelinePreview.jianying.cancel'), cancelling: t('timelinePreview.exportCancelling'), exporting: exportingFace(100) }
-  const text = sending ? widest.sending : cancelling ? widest.cancelling : exportBusy ? exportingFace(percent) : widest.idle
+  const widest = { idle: t('timelinePreview.exportMp4'), sending: t('timelinePreview.jianying.cancel'), cancelling: t('timelinePreview.exportCancelling'), exporting: t('timelinePreview.exporting') }
+  const text = sending ? widest.sending : cancelling ? widest.cancelling : exportBusy ? widest.exporting : widest.idle
   const tooltip = busy ? label
-    : empty ? t('timelinePreview.exportEmptyReason')
+    : lookingBack ? t('timelineVersions.exportFirst')
+      : empty ? t('timelinePreview.exportEmptyReason')
       : `${label} · ${aspect} · ${resolution}`
   return (
     <>
@@ -89,11 +90,11 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
             data-shell-export
             data-shell-export-compact={compact ? 'true' : undefined}
             disabled={disabled}
-            aria-haspopup={busy ? undefined : 'dialog'}
+            aria-haspopup={sending ? undefined : 'dialog'}
             aria-expanded={busy ? undefined : cardOpen}
-            onClick={sending ? cancelJianyingHandoff : busy ? requestPreviewExportCancel : () => setCardAsked((open) => !open)}
+            onClick={sending ? cancelJianyingHandoff : exportBusy ? showTasks : () => setCardAsked((open) => !open)}
           >
-            {busy ? <NomiLoadingMark size={ICON_TIERS.tool.size} className="shrink-0" /> : <IconDownload />}
+            {sending ? <NomiLoadingMark size={ICON_TIERS.tool.size} className="shrink-0" /> : <IconDownload />}
             <span className={cn('inline-grid justify-items-center whitespace-nowrap tabular-nums', compact && 'hidden')}>
               {Object.entries(widest).map(([id, sizer]) => (
                 <span key={id} className="invisible [grid-area:1/1]" aria-hidden="true" data-shell-export-sizer={id}>{sizer}</span>

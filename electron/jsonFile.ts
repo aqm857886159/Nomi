@@ -116,9 +116,21 @@ export async function writeJsonBytesAtomicAsync(
       tmpPurge: false,
     });
     if (beforeReplace) {
+      // Match atomically's asynchronous rename jitter (0–200 ms), but rerun
+      // the destination checks on every attempt, including a sharing retry.
+      let budget = SHARING_RETRY_BUDGET_MS;
+      const deadline = Date.now() + budget;
       await retryOnSharingViolationAsync(async () => {
         await beforeReplace();
         await renameOnce(ready, filePath);
+      }, {
+        delayMs: () => {
+          const remaining = Math.min(budget, deadline - Date.now());
+          if (remaining <= 0) return null;
+          const delay = Math.min(remaining, Math.max(1, Math.round(200 * Math.random())));
+          budget -= delay;
+          return delay;
+        },
       });
     }
   } finally {

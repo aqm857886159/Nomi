@@ -52,7 +52,7 @@ export function CanvasControlsHelpPopover({ asRow = false, rowClassName }: { asR
               size="sm"
               iconTier="tool"
               className={cn(
-                'grid size-9 min-h-9 shrink-0 place-items-center rounded-nomi border border-workbench-border bg-nomi-paper p-0 text-nomi-ink-60 shadow-workbench-sm pointer-events-auto',
+                'grid size-10 min-h-10 shrink-0 place-items-center rounded-nomi border border-workbench-border bg-nomi-paper p-0 text-nomi-ink-60 shadow-workbench-md pointer-events-auto',
                 'hover:bg-nomi-ink-05 hover:text-nomi-ink active:bg-nomi-ink-10',
                 'aria-pressed:bg-nomi-ink-10 aria-pressed:text-nomi-ink',
               )}

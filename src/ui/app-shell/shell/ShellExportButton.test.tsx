@@ -109,7 +109,7 @@ describe('ShellExportButton', () => {
     const sizers = () => [...document.querySelectorAll('[data-shell-export-sizer]')].map((el) => el.textContent)
     const shown = () => document.querySelector('[data-shell-export-text]')?.textContent
     const idle = sizers()
-    expect(idle).toEqual(['timelinePreview.exportMp4', 'timelinePreview.jianying.cancel', 'timelinePreview.exportCancelling', 'timelinePreview.exporting{"percent":100}'])
+    expect(idle).toEqual(['timelinePreview.exportMp4', 'timelinePreview.jianying.cancel', 'timelinePreview.exportCancelling', 'timelinePreview.exporting'])
     expect(shown()).toBe('timelinePreview.exportMp4')
     await act(async () => { publishPreviewExportState({ status: 'sending', progress: 0 }) })
     expect(sizers()).toEqual(idle)

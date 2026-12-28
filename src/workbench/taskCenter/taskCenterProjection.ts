@@ -116,7 +116,14 @@ export type ExportJobTaskCenterProjection = TaskCenterProjectionBase & {
     | { kind: 'return_to_export'; projectId: string }
 }
 
+/** MP4 一次可选多个画幅。第一条作业创建前也能查看和取消，不虚构主进程任务号。 */
+export type PreviewExportTask = TaskCenterProjectionBase & {
+  kind: 'preview_export'
+  action: { kind: 'cancel_preview_export'; signal: AbortSignal } | null
+}
+
 export type TaskCenterProjection =
   | GenerationTaskCenterProjection
   | ProductionRunTaskCenterProjection
   | ExportJobTaskCenterProjection
+  | PreviewExportTask

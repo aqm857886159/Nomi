@@ -7,7 +7,7 @@ import { laneToolPublicFailure } from '../../../../electron/shared/agentLane/lan
 import { laneToolFailureOf } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 
 import type {
-  LaneContextUsage, LaneMetric, LaneMetricUnknownReason, LanePart, LaneProjection, LaneToolMeta, LaneUsage, ToolCall,
+  LaneCanvasReference, LaneContextUsage, LaneMetric, LaneMetricUnknownReason, LanePart, LaneProjection, LaneToolMeta, LaneUsage, ToolCall,
 } from '../../../../electron/shared/agentLane/laneContracts'
 import { LANE_APPROVAL_NOTE_TYPE } from '../../../../electron/shared/agentLane/laneContracts'
 import { projectLaneSnapshot } from '../../../../electron/shared/agentLane/laneProjection'
@@ -126,7 +126,7 @@ describe('laneViewModel', () => {
       return item.kind === 'tool' ? item.receipt.summary : null
     }
     expect(summaryOf({})).toBeUndefined()
-    for (const [undone, summary] of [['canvas', 'agentResident.toolUndoCanvasSummary'], ['timeline', 'agentResident.toolUndoTimelineSummary']] as const) {
+    for (const [undone, summary] of [['canvas', 'agentResident.toolUndoCanvasSummary'], ['timeline', 'agentResident.toolUndoTimelineSummary'], ['version', 'agentResident.toolUndoVersionSummary']] as const) {
       expect(summaryOf({ status: 'completed', text: 'ok', meta: { nextAction: { kind: 'none', userSees: 'Back.', undone } } })).toBe(summary)
     }
   })
@@ -442,6 +442,27 @@ describe('laneViewModel', () => {
       expect(model.items[1], language).toMatchObject({ kind: 'assistant', skill: title })
       expect(JSON.stringify(model.items), language).not.toContain(STORYBOARD_PLANNER_SKILL.key)
     }
+  })
+
+  it('keeps each sent version on its own user bubble before the canvas finishes loading', () => {
+    next = 0
+    const refs = [2, 3].map(versionNo => ({
+      targetId: 'second', title: 'Same name', canvasResult: { resultId: 'r' + versionNo, versionNo },
+    }))
+    const sent = projection([
+      ...refs.map(ref => part({ kind: 'user', text: 'Edit this', canvasReferences: [ref] })),
+      part({ kind: 'user', text: 'No selection' }),
+    ])
+    const view = laneViewModel(sent, labels)
+    expect(view.items).toEqual([
+      { kind: 'user', text: 'Edit this', chips: [{ id: 'canvas-node:second', kind: 'node', label: 'Same name', versionNo: 2 }] },
+      { kind: 'user', text: 'Edit this', chips: [{ id: 'canvas-node:second', kind: 'node', label: 'Same name', versionNo: 3 }] },
+      { kind: 'user', text: 'No selection' },
+    ])
+    const media = new Map<LaneCanvasReference, string | null>([[refs[0]!, null], [refs[1]!, 'nomi-local://asset/three']])
+    const restored = laneViewModel(sent, { ...labels, canvasMedia: media })
+    expect(restored.items[0]).toMatchObject({ chips: [{ versionNo: 2, deleted: true }] })
+    expect(restored.items[1]).toMatchObject({ chips: [{ versionNo: 3, cover: 'nomi-local://asset/three' }] })
   })
 
   it('发出去的用户消息带着附件签；解不出来的文件画「附件不可用」，不消失', () => {

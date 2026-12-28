@@ -1,3 +1,4 @@
+import { stamp } from '../../../../electron/shared/agentCapabilities/seenWrite'
 import { stableProjectAgentJson } from '../../../../electron/shared/legacyAgentJson'
 import { ASPECT_EXPLICIT_META_KEY } from '../../../../electron/shared/canvas/aspectExplicit'
 import { firstFrameResultAspect } from '../nodes/videoAspectSeed'
@@ -247,5 +248,5 @@ export function captureApprovedGenerationInputs(nodeIds: readonly string[]) {
     if (compare(graph, executingNodeId) !== 'ok') throw new Error('generation_input_changed')
     const approvedId = runId ?? graph.nodes.find(node => node.id === executingNodeId)?.runs?.[0]?.id
     if (approvedId) approvedRuns.set(executingNodeId, approvedId)
-  }, { inspect })
+  }, { inspect, inputStamp: (nodeId: string) => stamp(expected.get(nodeId)) })
 }

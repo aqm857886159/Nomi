@@ -297,7 +297,7 @@ describe('Text visible to the model versus the canonical canvas', () => {
   it('C03 selected, fully returned 800-character body accepts three sequential edits on the first try', async () => {
     const id = addTextNode(long).id
     store().selectNodes([id])
-    const lane = await openTextLane()
+    const lane = await openTextLane([id])
     const read = await lane.look()
     expect(read.text).toContain(long)
     for (const text of ['夜里，', '傍晚，', '上午，']) {
@@ -350,7 +350,7 @@ describe('Text visible to the model versus the canonical canvas', () => {
     const huge = '木'.repeat(4200) + hand
     const id = addTextNode(huge).id
     store().selectNodes([id])
-    const lane = await openTextLane()
+    const lane = await openTextLane([id])
     const read = await lane.look()
     expect(read.text).toContain('木'.repeat(80))
     expect(read.text).not.toContain(hand)
@@ -444,7 +444,7 @@ describe('Text visible to the model versus the canonical canvas', () => {
     const text = first + '\n' + hand
     const id = addTextNode(text).id
     store().selectNodes([id])
-    const lane = await openTextLane()
+    const lane = await openTextLane([id])
     const read = await lane.look()
     expect(read.text).toContain(text)
     const write = await lane.replace(id, '夜里，' + text)

@@ -4,13 +4,13 @@
 // 方向：容器里写的旋转由 libheif 转进像素；照片信息（EXIF）里那份只是给人看的副本，标准要求不理它，macOS 也不理。
 // 所以换出来的 JPG 不带方向，后面谁也不会再转一次。
 import fs from "node:fs";
-import path from "node:path";
 import { Worker } from "node:worker_threads";
 import pLimit from "p-limit";
 
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { runBoundedProcess } from "../export/mediaProbe";
 import { contentTypeFromMagicBytes } from "./mediaTypes";
+import { writePhotoScratch } from "./scratchCleanup";
 
 const DECODE_TIMEOUT_MS = 60_000;
 /** 一张 1200 万像素的照片解开要占两三百 MB，一次只解一张。 */
@@ -63,18 +63,18 @@ function withColorProfile(jpeg: Buffer, profile: Uint8Array | null): Buffer {
 /** 把一张 HEIC 换成 JPG，放在 `directory` 里，返回它的路径。打不开就抛。 */
 export function phonePhotoToJpeg(photo: string, directory: string, signal?: AbortSignal): Promise<string> {
   return onePhotoAtATime(async () => {
-    const pixels = path.join(directory, "pixels.rgba");
-    const jpeg = path.join(directory, "photo.jpg");
     const deadline = AbortSignal.timeout(DECODE_TIMEOUT_MS);
-    const { width, height, colorProfile } = await decodePixels(photo, pixels, signal ? AbortSignal.any([signal, deadline]) : deadline);
-    const { code, stderr } = await runBoundedProcess(resolveFfmpegPath(), [
-      "-hide_banner", "-loglevel", "error", "-y",
-      "-f", "rawvideo", "-pixel_format", "rgba", "-video_size", `${width}x${height}`, "-i", pixels,
-      "-frames:v", "1", "-q:v", "2", jpeg,
-    ], { signal, timeoutMs: DECODE_TIMEOUT_MS, maxStdoutBytes: 1024, maxStderrBytes: 64 * 1024 });
-    if (code !== 0) throw new Error(`photo could not be written as JPG: ${stderr}`);
-    await fs.promises.rm(pixels, { force: true });
-    await fs.promises.writeFile(jpeg, withColorProfile(await fs.promises.readFile(jpeg), colorProfile));
-    return jpeg;
+    const { file: pixels, value: { width, height, colorProfile } } = await writePhotoScratch(directory, "pixels.rgba",
+      file => decodePixels(photo, file, signal ? AbortSignal.any([signal, deadline]) : deadline));
+    const { file } = await writePhotoScratch(directory, "photo.jpg", async (jpeg, handle) => {
+      const { code, stderr } = await runBoundedProcess(resolveFfmpegPath(), [
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "rawvideo", "-pixel_format", "rgba", "-video_size", `${width}x${height}`, "-i", pixels,
+        "-frames:v", "1", "-q:v", "2", jpeg,
+      ], { signal, timeoutMs: DECODE_TIMEOUT_MS, maxStdoutBytes: 1024, maxStderrBytes: 64 * 1024 });
+      if (code !== 0) throw new Error(`photo could not be written as JPG: ${stderr}`);
+      await handle.writeFile(withColorProfile(await fs.promises.readFile(jpeg), colorProfile));
+    });
+    return file;
   });
 }

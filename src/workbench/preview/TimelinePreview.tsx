@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow'
 import { filmFrame } from '../../../electron/shared/filmFrameColors'
 import { describeSurfaceFailure } from '../observability/classifyError'
 import { SurfaceFailure } from '../observability/ErrorDetailsDisclosure'
@@ -8,6 +9,7 @@ import { cn } from '../../utils/cn'
 import { useTimelineEditSession } from '../timeline/timelineGesture'
 import { selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
 import { useWorkbenchStore } from '../workbenchStore'
+import { refusedWhileLookingBack } from '../timeline/timelineCommit'
 import { RELEASES_OUTSIDE_FOCUS_ATTRIBUTE } from '../shortcutSurface'
 import type { TimelineClip, TimelineState, TimelineTextClip } from '../timeline/timelineTypes'
 import { computeTimelineDuration, isTimelineBlank, resolveActiveTextClipsAtFrame, shownFrameAt, toFiniteNonNegativeInteger } from '../timeline/timelineMath'
@@ -34,6 +36,8 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
 import { usePlayableTimeline } from '../timeline/timelinePlaybackUrl'
 import { PlayheadNotice } from './PlayheadNotice'
+import { ShotCover } from './ShotCover'
+import { arrangeScope, listArrangeableShots } from '../timeline/arrangeableShots'
 import type { PreviewVideoMediaClockBridge } from './previewMediaSync'
 import { toggleTimelinePlayback } from '../timeline/useTimelinePlaybackClock'
 import { PreviewVideoStage } from './PreviewVideoStage'
@@ -174,6 +178,10 @@ export default function TimelinePreview({
   const visibleFraming = resolveClipFraming(visibleMediaClip, aspectRatio)
   const isEmpty = isTimelineBlank(timeline)
   const totalFrames = computeTimelineDuration(timeline)
+  const readyScope = useWorkbenchStore(useShallow(arrangeScope))
+  const firstReadyShot = useGenerationCanvasStore((state) => (
+    totalFrames === 0 && timeline.textClips.length === 0 ? listArrangeableShots(state, readyScope).shots[0] : undefined
+  ))
   const totalTime = timelineTimecodePrecise(totalFrames, timeline.fps)
   const stopPlayback = React.useCallback(() => setTimelinePlaying(false), [setTimelinePlaying])
   const resumePlayback = React.useCallback(() => setTimelinePlaying(true), [setTimelinePlaying])
@@ -219,6 +227,7 @@ export default function TimelinePreview({
   const rewind = React.useCallback(() => setTimelinePlayhead(0), [setTimelinePlayhead])
 
   const addText = React.useCallback((style: 'caption' | 'title') => {
+    if (refusedWhileLookingBack(useWorkbenchStore.getState())) return
     const baseFrame = useWorkbenchStore.getState().timelinePlayheadFrame
     const id = addTimelineTextClip(style, baseFrame)
     setEditingTextId(id)
@@ -226,6 +235,7 @@ export default function TimelinePreview({
   }, [addTimelineTextClip])
 
   const beginEditText = React.useCallback((id: string, text: string) => {
+    if (refusedWhileLookingBack(useWorkbenchStore.getState())) return
     selectTimelineClip(id)
     setEditingTextId(id)
     setEditingDraft(text)
@@ -234,7 +244,9 @@ export default function TimelinePreview({
   React.useEffect(() => {
     const onEditText = () => {
       const asked = takePreviewTextEdit()
+      if (!asked) return
       const store = useWorkbenchStore.getState()
+      if (refusedWhileLookingBack(store)) return
       const clip = store.timeline.textClips.find((item) => item.id === asked)
       if (!clip) return
       // 右键点名时播放头可能在别处：先带过去，画面里才有这条字幕可打字。
@@ -256,6 +268,8 @@ export default function TimelinePreview({
   const activeExportAbortRef = React.useRef<AbortController | null>(null)
   /** 勾了几种画幅就一条条导：同一个项目一次只能导一条，排队排在这里。哪条没导出来不耽误后面的；取消了，剩下的不再开始。 */
   const handleExport = React.useCallback(async (aspects: readonly PreviewAspectRatio[]) => {
+    // 眼前是留过的那一版：导出来的会是它还是现在这版说不清，先回到这一版或不看了。
+    if (refusedWhileLookingBack(useWorkbenchStore.getState(), 'export')) return
     if (isPreviewExportBusy(getPreviewExportState().status) || activeExportAbortRef.current || !canExportPreviewTimeline(timeline)) return
     // 导出是后台作业：点下去那一刻签发原项目，mp4 与失败提示都归它，之后切项目不改归属。
     const projectId = withProjectAction((project) => project.binding.projectId) ?? ''
@@ -271,12 +285,18 @@ export default function TimelinePreview({
     const failed: string[] = []
     try {
       for (const [index, aspect] of aspects.entries()) {
-        const show = (status: Exclude<ExportProgressStatus, 'done'>, ratio: number): void => publishPreviewExportState({ status, progress: (index + ratio) / count, ...(count > 1 ? { part: { index: index + 1, count } } : {}) })
+        let jobId: string | undefined
+        const show = (status: Exclude<ExportProgressStatus, 'done'>, ratio: number): void => publishPreviewExportState({
+          status, progress: (index + ratio) / count,
+          run: { projectId, signal: controller.signal, ...(jobId ? { jobId } : {}) },
+          ...(count > 1 ? { part: { index: index + 1, count } } : {}),
+        })
         show('preparing', 0)
         try {
           const result = await exportTimelineToMp4({
             timeline, aspectRatio: aspect, projectId, outputName: `nomi-export-${aspect.replace(':', 'x')}`,
             resolution: exportResolution, quality: exportQuality, generationNodes, signal: controller.signal,
+            onJobStarted: (job) => { jobId = job.jobId },
             onProgress: ({ status, ratio }) => { if (!controller.signal.aborted && status !== 'done') show(status, ratio) },
           })
           // 上手清单第 4 步「导出成片」打勾（导出 fire-and-forget 无持久历史，靠这里标记）。
@@ -391,6 +411,16 @@ export default function TimelinePreview({
         )} aria-hidden={hasMedia ? 'true' : 'false'}>
           {!hasMedia ? <PlayheadNotice clip={visibleMediaClip} empty={isEmpty} /> : null}
         </div>
+        {!hasMedia && firstReadyShot ? (
+          <div className="pointer-events-none absolute inset-0" data-preview-ready-cover="true" aria-hidden="true">
+            <ShotCover
+              type={firstReadyShot.mediaType}
+              url={firstReadyShot.url}
+              thumbnailUrl={firstReadyShot.thumbnailUrl}
+              fit={resolveClipFraming({ type: firstReadyShot.mediaType }, aspectRatio).fit}
+            />
+          </div>
+        ) : null}
         <PreviewVideoStage
           aspectRatio={aspectRatio}
           plan={plan}

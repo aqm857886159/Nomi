@@ -333,17 +333,36 @@ async function workOnLongFilm({ win, panel, now, clipAt }) {
   console.log('\n【裁剪】')
   await tracksOf(panel).evaluate((tracks) => { tracks.scrollLeft = 0 })
   const uncut = (await read(shotClipId(3))).width
+  const join = async () => {
+    const { clips } = await now()
+    const third = clips.find((clip) => clip.id === shotClipId(3))
+    const fourth = clips.find((clip) => clip.id === shotClipId(4))
+    return { width: third.width, gap: fourth.left - third.left - third.width }
+  }
+  const original = await join()
   const edge = await clipAt(shotClipId(3)).locator('.workbench-timeline-clip__handle--right').boundingBox()
   await win.mouse.move(edge.x + 2, edge.y + 40)
   const hint = await proveProbe(win.getByRole('tooltip'), '裁剪前指针停在这一段上，会弹出名字和时长')
   await dragBy(win, { x: edge.x + 2, y: edge.y + 40 }, -40, 0, async () => {
     await expect(clipAt(shotClipId(3)).locator('.workbench-timeline-clip__trim-tag')).toHaveText(/^0:0[0-3]\.\d\d\u3000\u22120:0\d\.\d\d$/, { timeout })
     await expectAbsent(win.getByRole('tooltip'), { provenBy: hint, message: '裁剪时只留裁剪那一条提示' })
+    const follows = ({ width, gap }) => width < uncut - 1 && Math.abs(gap - original.gap) < 1 ? [] : [{ width, gap, uncut }]
+    await until('向内拖右柄，第四镜跟着第三镜的末尾走', join, follows)
     await snapTo(win, '06-trimming')
+    await win.keyboard.down('Alt')
+    try {
+      await until('不动鼠标，按住 Alt 才留下刚裁掉的空当', join, ({ width, gap }) =>
+        width < uncut - 1 && Math.abs(gap - original.gap - (uncut - width)) < 1 ? [] : [{ width, gap, uncut }])
+      await snapTo(win, '06b-alt-gap')
+    } finally {
+      await win.keyboard.up('Alt')
+    }
+    await until('松开 Alt 自己合拢', join, follows)
   })
   ok('裁剪时写着裁完多长、少了多少')
   await press(panel, UNDO)
-  await until('点一下撤销就回到原来那么长', () => read(shotClipId(3)), ({ width }) => (Math.abs(width - uncut) <= 0.5 ? [] : [`宽 ${width}，原来 ${uncut}`]))
+  await until('点一下撤销，片长和接缝一起复原', join, ({ width, gap }) =>
+    Math.abs(width - uncut) <= 0.5 && Math.abs(gap - original.gap) < 1 ? [] : [{ width, gap, uncut }])
 
   console.log('\n【分割】')
   const fourth = await clipAt(shotClipId(4)).boundingBox()

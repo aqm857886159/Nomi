@@ -7,6 +7,7 @@ import {
   IconChevronUp,
   IconClock,
   IconCloudDownload,
+  IconFolder,
   IconLock,
   IconPhoto,
   IconVideo,
@@ -115,7 +116,8 @@ function resolveActionLabel(
 ): string {
   const action = row.action
   if (!action) return ''
-  if (action.kind === 'reveal_export_output') return t('taskCenter.exportJob.revealOutput')
+  if (action.kind === 'cancel_export_job' || action.kind === 'cancel_preview_export') return t('taskCenter.row.cancel')
+  if (action.kind === 'reveal_export_output') return t('timelinePreview.showExportedFile')
   if (action.kind === 'return_to_export') return t('taskCenter.exportJob.returnToExport')
   if (action.kind === 'make_sample_hd') return t('generationCommon.sample.makeFinal')
   if (action.kind === 'retry_generation' || action.kind === 'retry_sample_final') return t('taskCenter.row.retry')
@@ -131,6 +133,7 @@ export function TaskRow({
   now,
   onReveal,
   onAction,
+  onPlayExport,
   onLead,
   onHistoryAction,
 }: {
@@ -140,6 +143,7 @@ export function TaskRow({
   now?: number
   onReveal?: (row: TaskCenterProjection) => void
   onAction?: () => void
+  onPlayExport?: () => void
   /** 失败行的领头动作（换个模型 / 去模型接入）；付费重跑仍是 onAction，退成行内「仍要重试」。 */
   onLead?: (lead: TaskCenterFailureLead) => void
   onHistoryAction?: (attempt: TaskCenterHistoryAttempt) => void
@@ -147,7 +151,7 @@ export function TaskRow({
   const { t, i18n } = useTranslation()
   const [historyExpanded, setHistoryExpanded] = React.useState(false)
   const failed = row.outcome === 'error' && !row.recoverable
-  const revealable = row.kind !== 'export_job' && Boolean(onReveal)
+  const revealable = (row.kind === 'generation' || row.kind === 'production_run') && Boolean(onReveal)
   const isGeneration = row.kind === 'generation'
   const historyAttempts = isGeneration ? row.historyAttempts : undefined
   const hasHistory = Boolean(historyAttempts && historyAttempts.length > 0)
@@ -180,6 +184,7 @@ export function TaskRow({
 
   return (
     <div
+      data-preview-export={row.kind === 'preview_export' ? 'true' : undefined}
       data-task-id={row.id}
       data-task-node-id={isGeneration ? row.nodeId : undefined}
       data-task-group={row.group}
@@ -257,9 +262,14 @@ export function TaskRow({
                   ) : null}
                 </>
               ) : row.group === 'running' ? (
-                <span className="truncate">
-                  {[row.phaseText, row.elapsedMs !== undefined ? t('taskCenter.row.elapsed', { time: formatElapsed(row.elapsedMs) }) : ''].filter(Boolean).join(' · ')}
-                </span>
+                <>
+                  <span className="truncate">
+                    {[row.phaseText, row.elapsedMs !== undefined ? t('taskCenter.row.elapsed', { time: formatElapsed(row.elapsedMs) }) : ''].filter(Boolean).join(' · ')}
+                  </span>
+                  {row.kind !== 'production_run' && typeof row.percent === 'number' ? (
+                    <span data-task-progress-percent className="shrink-0">· {Math.round(row.percent)}%</span>
+                  ) : null}
+                </>
               ) : row.kind === 'export_job' && row.outcome === 'success' ? (
                 <span className={cn('min-w-0 break-words', row.checkWarning && 'text-nomi-warning-ink')}>{row.phaseText}</span>
               ) : (
@@ -323,6 +333,26 @@ export function TaskRow({
               >
                 {narrateErrorActionLabel(lead, 'primary', leadAction?.leadContext ? { context: leadAction.leadContext } : undefined)}
               </WorkbenchButton>
+            ) : row.action?.kind === 'reveal_export_output' && onAction && onPlayExport ? (
+              <>
+                <WorkbenchButton size="sm" variant="default" data-task-action="play_export_output" onClick={(event) => {
+                  event.stopPropagation()
+                  onPlayExport()
+                }}>
+                  {t('taskCenter.exportJob.revealOutput')}
+                </WorkbenchButton>
+                <WorkbenchIconButton
+                  icon={<IconFolder />}
+                  size="sm"
+                  iconTier="corner"
+                  label={resolveActionLabel(row, t)}
+                  data-task-action={row.action.kind}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onAction()
+                  }}
+                />
+              </>
             ) : row.action && onAction ? (
               <RowActionHint hint={row.action.kind === 'recover_generation' ? t('taskCenter.row.recoverHint') : undefined}>
                 <WorkbenchButton

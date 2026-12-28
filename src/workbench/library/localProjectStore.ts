@@ -5,7 +5,7 @@ import React from 'react'
 import useSWR, { type Cache, mutate, useSWRConfig } from 'swr'
 import useSWRSubscription from 'swr/subscription'
 import { getDesktopBridge } from '../../desktop/bridge'
-import { createLocalProject as createProjectRecord, deleteLocalProject as deleteProjectRecord, listLocalProjects as listProjectRecords, openLocalProject, readLocalProjectAsync, renameLocalProject as renameProjectRecord, saveProjectRecord, type SaveProjectRecordOptions } from '../project/projectRepository'
+import { persistNewProject, deleteLocalProject as deleteProjectRecord, listLocalProjects as listProjectRecords, openLocalProject, readLocalProjectAsync, renameLocalProject as renameProjectRecord, saveProjectRecord, type SaveProjectRecordOptions } from '../project/projectRepository'
 import type {
   WorkbenchProjectPayload,
   WorkbenchProjectRecordV1 as LocalProjectRecord,
@@ -77,7 +77,9 @@ export type UseLocalProjectsResult = {
 
 function toLoadError(error: unknown): Error | null {
   if (!error) return null
-  return error instanceof Error ? error : new Error(String(error))
+  // 技术详情不展示系统路径或损坏的 JSON；系统错误码仅供诊断，不能据此授权找回。
+  const code = error instanceof Error ? error.message.match(/\b(EACCES|EPERM|EIO|EBUSY|ENOENT|EISDIR|ENOSPC)\b/)?.[1] : undefined
+  return new Error(code ?? '')
 }
 
 // 所有读者共用同一份列表，只有真正发起读取时才替换当前请求标记。
@@ -130,8 +132,8 @@ export function useLocalProjects(): UseLocalProjectsResult {
   }
 }
 
-export function createLocalProject(name?: string, templateId?: string, options: { rootPath?: string; seedKey?: string } = {}): LocalProjectRecord {
-  const record = createProjectRecord(name, templateId, options)
+export async function createLocalProject(name?: string, templateId?: string, options: { rootPath?: string; seedKey?: string } = {}): Promise<LocalProjectRecord> {
+  const record = await persistNewProject(name, templateId, options)
   publishLocalProjectRecord(record)
   return record
 }
@@ -150,8 +152,9 @@ export async function saveLocalProject(
 }
 
 /** 列表页「双击改名」：只改名（不动内容），存回后刷新列表卡片。空名/未变=no-op。 */
-export async function renameLocalProject(projectId: string, name: string): Promise<LocalProjectRecord | null> {
-  const record = await renameProjectRecord(projectId, name)
+export async function renameLocalProject(projectId: string, name: string, expectedRootPath?: string): Promise<LocalProjectRecord | null> {
+  const record = expectedRootPath === undefined ? await renameProjectRecord(projectId, name)
+    : await renameProjectRecord(projectId, name, expectedRootPath)
   if (record) publishLocalProjectRecord(record)
   return record
 }

@@ -170,7 +170,7 @@ export class HttpProviderConnector {
         ? kindFromArchitecture(descriptor.architecture.outputModalities || [])
         : undefined;
       const catalogModel = catalog.models.find((model) => model.modelKey === modelKey);
-      const kind = declaredKind || (catalogModel?.kind as BillingModelKind | undefined) || "text";
+      const kind = declaredKind ?? catalogModel?.kind ?? guessModelKind(modelKey);
       const modes = modesForKind(kind, descriptor?.architecture?.inputModalities);
       const unknownKind = !declaredKind && !catalogModel;
       return {
@@ -180,7 +180,7 @@ export class HttpProviderConnector {
         modes,
         evidence: ["remote" as const, ...(unknownKind ? [] : ["docs" as const])],
         classification: unknownKind ? ("unknown" as const) : (modes.length ? ("supported" as const) : ("unavailable" as const)),
-        ...(unknownKind ? { detail: desktopT("integration.discoveryPlainText") } : {}),
+        ...(unknownKind && kind === "text" ? { detail: desktopT("integration.discoveryPlainText") } : {}),
         estimatedCalls: Math.max(1, modes.length),
       };
     });

@@ -13,11 +13,14 @@ import type { TimelineState } from '../../../workbench/timeline/timelineTypes'
 import { TimelineMediaError } from '../../../workbench/export/timelineMedia'
 import i18n from '../../../i18n'
 import {
+  getPreviewExportState,
+  requestPreviewExportCancel,
   PREVIEW_EXPORT_IDLE,
   publishPreviewExportState,
   registerPreviewExportCancelHandler,
   resetPreviewExportState,
 } from '../../../workbench/preview/previewExportRequest'
+import { useTaskCenterOverlayStore } from '../../../workbench/taskCenter/taskCenterOverlayStore'
 import TimelinePreview from '../../../workbench/preview/TimelinePreview'
 import { ShellTopBar } from './ShellTopBar'
 
@@ -110,7 +113,7 @@ function exportMarkup() {
 /** 按钮正在显示的那一句（其余是撑宽度的占位）。 */
 const shownText = (button: Element) => button.querySelector('[data-shell-export-text]')?.textContent
 
-describe('top-bar MP4 export availability, resolution display, and in-place cancellation', () => {
+describe('MP4 export card, task progress and explicit cancellation', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     currentLocale = 'en'
@@ -154,7 +157,7 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
     expect(exportMarkup().button).toContain('data-shell-export-text="true">Export MP4<')
   })
 
-  it('flips the single pill in-place to clickable Exporting N% · Cancel when busy and disables during cancelling', () => {
+  it('opens Tasks without putting percentages or a cancel action on the busy button', () => {
     useRealTranslations = true
     state.timeline.textClips.push({ id: 'title', text: 'Title', style: 'title', startFrame: 0, endFrame: 30 })
 
@@ -163,15 +166,17 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
     const zhBusy = exportMarkup()
     expect(zhBusy.html.match(/data-shell-export="true"/g)).toHaveLength(1)
     expect(zhBusy.button).not.toContain('disabled=""')
-    expect(zhBusy.button).toContain('data-shell-export-text="true">42% · 取消<')
-    expect(zhBusy.button).toContain('animate-spin')
-    expect(zhBusy.button).toContain('aria-label="正在导出（转码封装 · 42%）· 点击取消导出"')
+    expect(zhBusy.button).toContain(`data-shell-export-text="true">${zhTimelinePreview.exporting}<`)
+    expect(zhBusy.button).not.toContain('animate-spin')
+    expect(zhBusy.button).not.toContain('%')
+    expect(zhBusy.button).toContain(`aria-label="${zhTimelinePreview.exportBusyReason}"`)
 
     currentLocale = 'en'
     const enBusy = exportMarkup()
     expect(enBusy.button).not.toContain('disabled=""')
-    expect(enBusy.button).toContain('data-shell-export-text="true">42% · Cancel<')
-    expect(enBusy.button).toContain('aria-label="Exporting (Encoding · 42%) · Click to cancel"')
+    expect(enBusy.button).toContain(`data-shell-export-text="true">${enTimelinePreview.exporting}<`)
+    expect(enBusy.button).toContain(`aria-label="${enTimelinePreview.exportBusyReason}"`)
+    expect(enBusy.button).not.toContain('%')
 
     publishPreviewExportState({ status: 'converting', progress: 0.42, cancelling: true })
     const cancellingMarkup = exportMarkup()
@@ -179,7 +184,7 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
     expect(cancellingMarkup.button).toContain(`data-shell-export-text="true">${enTimelinePreview.exportCancelling}<`)
   })
 
-  it('routes busy pill click to cancel handler without re-requesting export, recovers cleanly to idle, and allows re-export', async () => {
+  it('requests the task panel, cancels only on explicit action, and allows re-export after cleanup', async () => {
     useRealTranslations = true
     currentLocale = 'zh-CN'
     state.timeline.textClips.push({ id: 'title', text: 'Title', style: 'title', startFrame: 0, endFrame: 30 })
@@ -234,22 +239,34 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
       expect(shownText(getBtn())).toBe(zhTimelinePreview.exportMp4)
       expect(getBtn().disabled).toBe(false)
 
-      // 1. 点开小卡，还没开始导；点黑钮 -> flips to clickable "42% · 取消"
+      // Opening and dismissing the card is not an export.
       await act(async () => getBtn().click())
       expect(getBtn().getAttribute('aria-expanded')).toBe('true')
       expect(exportTimelineToMp4Mock).not.toHaveBeenCalled()
+      await act(async () => getBtn().click())
+      expect(startButton()).toBeNull()
+      expect(exportTimelineToMp4Mock).not.toHaveBeenCalled()
+      await act(async () => getBtn().click())
       await act(async () => startButton()!.click())
       expect(document.querySelector('[data-export-card]')).toBeNull()
       expect(exportTimelineToMp4Mock).toHaveBeenCalledTimes(1)
       expect(getBtn().getAttribute('data-export-busy')).toBe('true')
       expect(getBtn().disabled).toBe(false)
-      expect(shownText(getBtn())).toBe('42% · 取消')
-
-      // 2. Click the busy pill -> enters cancelling (disabled against double-click), aborts signal
+      expect(shownText(getBtn())).toBe(zhTimelinePreview.exporting)
+      const signal = exportTimelineToMp4Mock.mock.calls[0][0].signal
+      const before = useTaskCenterOverlayStore.getState().openRequestSeq
       const extraCancelSpy = vi.fn()
       const unsubExtra = registerPreviewExportCancelHandler(extraCancelSpy)
       await act(async () => {
         getBtn().click()
+      })
+      expect(useTaskCenterOverlayStore.getState().openRequestSeq).toBe(before + 1)
+      expect(extraCancelSpy).not.toHaveBeenCalled()
+      expect(signal.aborted).toBe(false)
+      expect(startButton()).toBeNull()
+      await act(async () => {
+        requestPreviewExportCancel(signal)
+        requestPreviewExportCancel(signal)
       })
       unsubExtra()
       expect(extraCancelSpy).toHaveBeenCalledTimes(1)
@@ -386,12 +403,12 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
       expect(document.activeElement).toBe(startButton())
       await act(async () => startButton()!.click())
       expect(asked()).toEqual([['9:16', 'nomi-export-9x16']])
-      expect(shownText(button())).toBe('25% · 取消')
-      expect(button().getAttribute('aria-label')).toBe('第 1 条，共 2 条 · 25% · 取消')
+      expect(shownText(button())).toBe(zhTimelinePreview.exporting)
+      expect(getPreviewExportState()).toMatchObject({ part: { index: 1, count: 2 }, progress: 0.25 })
       await act(async () => finish[0]())
       expect(asked()).toEqual([['9:16', 'nomi-export-9x16'], ['16:9', 'nomi-export-16x9']])
-      expect(shownText(button())).toBe('75% · 取消')
-      expect(button().getAttribute('aria-label')).toBe('第 2 条，共 2 条 · 75% · 取消')
+      expect(shownText(button())).toBe(zhTimelinePreview.exporting)
+      expect(getPreviewExportState()).toMatchObject({ part: { index: 2, count: 2 }, progress: 0.75 })
       await act(async () => finish[1]())
       expect(reportPreviewExportSuccessMock.mock.calls.map(([result]) => result.relativePath)).toEqual(['exports/nomi-export-9x16.mp4', 'exports/nomi-export-16x9.mp4'])
       expect(button().getAttribute('data-export-busy')).toBe('false')
@@ -423,6 +440,8 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
       }))
       await clickAndExport(button())
       await act(async () => button().click())
+      expect(button().getAttribute('data-export-busy')).toBe('true')
+      await act(async () => requestPreviewExportCancel(exportTimelineToMp4Mock.mock.calls[0][0].signal))
       expect(exportTimelineToMp4Mock).toHaveBeenCalledTimes(1)
       expect(button().getAttribute('data-export-busy')).toBe('false')
       expect(reportPreviewExportFailureMock).not.toHaveBeenCalled()

@@ -1,3 +1,4 @@
+import type { VendorMappingsReader } from '../../../generationCanvas/nodes/controls/useChannelCreateBody'
 import type { ModelOption } from '../../../../config/models'
 import type { ModelParameterControl } from '../../../../config/modelCatalogMeta'
 import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
@@ -79,10 +80,11 @@ export function storyboardComposerControls(
   option: ModelOption | null,
   meta: Record<string, unknown>,
   kind: 'image' | 'video',
+  readMappings?: VendorMappingsReader,
 ): DynamicModelControl[] {
   if (!option) return []
   const plannedModeId = archetypeChoiceInMeta(meta).modeId
-  const controls = resolveRenderedControls(option, meta, kind === 'image', kind === 'video', { plannedModeId: typeof plannedModeId === 'string' ? plannedModeId : undefined })
+  const controls = resolveRenderedControls(option, meta, kind === 'image', kind === 'video', { plannedModeId: typeof plannedModeId === 'string' ? plannedModeId : undefined, readMappings })
   // 分镜行的时长住 durationSec（合计时长、时间轴都按它排，只收正秒数）：时长的「自动」档（-1）只在画布节点上出，
   // 分镜行的时长控件里没有这一档——点不出来，durationSec 就写不进 -1（D-1220-duration-auto）。
   return controls.map((control) => {

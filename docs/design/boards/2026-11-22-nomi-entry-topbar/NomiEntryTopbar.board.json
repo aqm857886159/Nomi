@@ -276,6 +276,10 @@
   ],
   "appearsInExcluded": [
     {
+      "file": "src/workbench/common/StarterCards.tsx",
+      "reason": "空页只用助手浮窗的开合状态给示例让出空间，顶栏入口仍由工作台绘制。"
+    },
+    {
       "file": "src/ui/app-shell/shell/ShellExportButton.tsx",
       "reason": "只取品牌加载标 NomiLoadingMark 做导出忙态，不是顶栏入口，不算入口真身出现的一处"
     },
@@ -294,6 +298,10 @@
     {
       "file": "src/workbench/preview/PreviewWorkspace.tsx",
       "reason": "不画入口：只读那张卡开没开、多宽，给它留地方"
+    },
+    {
+      "file": "src/workbench/timeline/versions/timelineVersionCard.ts",
+      "reason": "不画入口：点「历史版本」时把右边那张卡叫出来"
     },
     {
       "file": "src/workbench/preview/editingPanelLayoutSlice.ts",
@@ -410,6 +418,10 @@
     {
       "file": "src/workbench/generationCanvas/components/SelectionPromptSaveController.tsx",
       "reason": "只用了 NomiLogoMark，不是 Agent 脸也不是顶栏，本次不碰"
+    },
+    {
+      "file": "src/workbench/generationCanvas/nodes/NodeFloatingToolbar.tsx",
+      "reason": "画布选区浮条的「交给助手」按钮只用 NomiLogoMark 作图标，不绘制顶栏入口或小球。"
     },
     {
       "file": "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",

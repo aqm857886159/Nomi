@@ -501,7 +501,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
 
   const card = useEditingCard(surface, data.running)
   // 选中的就是上面摆着属性的那一段，输入框上不再写一遍它的名字；选了好几段才写。
-  const liveChips = useResidentComposerContext(surface, data.skills, data.skillLabel, attachmentApi.removeAttachment)
+  const liveChips = useResidentComposerContext(surface, data.skills, data.skillLabel, attachmentApi.removeAttachment, actions.canvasDraft)
     .filter((chip) => !card?.side || chip.kind !== 'clip')
   // 收起 = 外壳把面板收起、入口在顶栏最右（NomiEntryTopbar 板 2026-11-22：收起 / 浮窗 / 停靠三形态，src/ui/app-shell/shell/ShellAgentHost.tsx）。
   // 收起时**不换一棵树**：同一个面板原样挂着，只是外壳把它的 DOM 挪进看不见的容器——待确认卡的勾选与折叠、

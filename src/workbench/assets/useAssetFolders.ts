@@ -3,6 +3,7 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { getDesktopBridge, type DesktopAssetFoldersState } from '../../desktop/bridge'
+import { logRendererError } from '../../desktop/rendererLog'
 import { confirmDialog } from '../../design'
 import { ASSET_LIBRARY_DRAG_MIME, parseAssetLibraryDragItems } from './assetLibraryDrag'
 
@@ -144,6 +145,8 @@ export function useAssetFolderInteractions(args: {
       if (!confirmed) return
       folderApi.deleteFolder(folderId)
       setActiveFolderId((current) => (current === folderId ? null : current))
+    }).catch((error: unknown) => {
+      logRendererError('asset-folder-delete-confirm-failed', error)
     })
   }, [folderApi, setActiveFolderId, t])
 

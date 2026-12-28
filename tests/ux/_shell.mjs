@@ -22,8 +22,8 @@
 //     抽屉里的内容区是它下面的 `section[aria-label]`。画布分组 / 分类目录在「目录」（catalog）里；文稿 / 方案行在「文稿」（docs）里。
 //     抽屉是浮层：点空白、再点同一项、Esc、**选中别的文稿 / 方案**、切项目都会把它收起——走查读完抽屉里的东西要重开，别假设它常驻。
 //     左栏本身可以收起（只剩顶栏里一颗 `data-shell-rail-expand`）；项目库页没有左栏。
-//   · 画布底部（拍板稿 Main 板）：加节点条在内容区底部正中（横排，`.generation-canvas-v2-toolbar`：图片 视频 声音 文字 剪辑 | 导入 +，
-//     「+」里是空间一组）；左下缩放簇「⛶ | − 100% + | ⋯」（`.generation-canvas-v2__zoom-bar`），重置视图 / 画框 / 整理 / 小地图 / 操作帮助 / 缩放滑块都收在 ⋯ 里。
+//   · 画布底部始终同排。左下导航图标为地图、整理、编组、适应、−、百分数、+（`.generation-canvas-v2__zoom-bar`），旁边是帮助。点百分数打开重置和滑块。
+//     加节点条（`.generation-canvas-v2-toolbar`）宽时居中，窄时贴着帮助。流程在末尾的「+」前，「+」里有空间一组。
 //   · 新建项目：右上角「新建项目」，空库、库里有项目都在那儿。「打开文件夹」空库时收在它旁边的小箭头里。
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { clickOrFail, DEFAULT_TIMEOUT_MS, expect, expectAbsent, proveProbe } from './_assert.mjs'

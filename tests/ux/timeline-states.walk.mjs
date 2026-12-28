@@ -92,8 +92,8 @@ const startRunning = (win, entries) => win.evaluate((nodes) => {
   }
 }, entries)
 const items = ({ tools }) => tools.map((tool) => tool.item).join(' ')
-// 「收起」只在生成页有：预览页的时间轴一直摆着。
-const ALWAYS = (middle, page = 'preview') => ['undo redo split trim-left trim-right delete', middle, 'snap zoom-out zoom-in fit more', page === 'generation' && 'collapse'].filter(Boolean).join(' ')
+// 「收起」只在生成页有：预览页的时间轴一直摆着。「历史版本」只在剪辑页有：画面在眼前才看得出是哪一版。
+const ALWAYS = (middle, page = 'preview') => ['undo redo', page === 'preview' && 'versions', 'split trim-left trim-right delete', middle, 'snap zoom-out zoom-in fit more', page === 'generation' && 'collapse'].filter(Boolean).join(' ')
 
 const { app, win, panel } = await project.open('[data-track-type="video"]', { __nomiE2E: '1' })
 try {
@@ -104,7 +104,7 @@ try {
 
   console.log('\n【工具条】')
   await startRunning(win, [[`node-${REPORTED}`, 46], [`node-${SILENT}`]])
-  await until('一行 40 高，从左到右：撤销 重做 分割 删除 …… 吸附 缩放 看全片 更多；没有三个组名，也没有百分比', now, (seen) => [
+  await until('一行 40 高，从左到右：撤销 重做 历史版本 分割 删除 …… 吸附 缩放 看全片 更多；没有三个组名，也没有百分比', now, (seen) => [
     items(seen) === ALWAYS('failed regenerate') ? '' : items(seen), seen.bar.height === 40 ? '' : `高 ${seen.bar.height}`, /%/.test(seen.bar.text) ? seen.bar.text : '',
   ].filter(Boolean))
   await until('行的次序：字幕、图片、画面、配乐，没有别的行', now, ({ rows }) => (rows.map((row) => row.kind).join(' ') === 'text image video audio' ? [] : [rows.map((row) => row.kind).join(' ')]))
@@ -174,9 +174,9 @@ try {
   const menu = win.getByRole('menu')
   await expectVisible(menu, '「更多」菜单')
   expect(await menu.getByRole('menuitem').allInnerTexts().then((texts) => texts.map((text) => text.split('\n')[0]))).toEqual([
-    uiText(LOCALE, 'timelineEditor.context.duplicate'), uiText(LOCALE, 'timelineEditor.toolbar.addMusic'), uiText(LOCALE, 'timelineEditor.toolbar.arrangeShots'), uiText(LOCALE, 'timelineEditor.shortcuts.title'),
+    uiText(LOCALE, 'timelineEditor.context.duplicate'), uiText(LOCALE, 'timelineEditor.toolbar.arrangeShots'), uiText(LOCALE, 'timelineEditor.shortcuts.title'),
   ])
-  ok('四样：创建副本、添加配乐、按顺序排好镜头、快捷键')
+  ok('剪辑页三样：创建副本、按顺序排好镜头、快捷键')
   await snapTo(win, '22-more')
   const arrange = menu.locator('[data-menu-item="arrange"]')
   const said = async () => [await arrange.innerText(), await arrange.getAttribute('title'), await arrange.getAttribute('aria-disabled')].join('｜')
@@ -264,14 +264,26 @@ try {
   await clickOrFail(win.getByRole('menuitem', { name: uiText(LOCALE, 'timelineEditor.toolbar.addMusic') }), '更多 → 添加配乐')
   const assets = railDrawerPanel(win, 'assets')
   await expectVisible(assets, '添加配乐：带到剪辑页，打开最左边的「素材」')
-  const songs = assets.locator('[role="button"][aria-label]')
-  await until('生成页也加得了配乐：更多 → 添加配乐，带到剪辑页、打开最左边的「素材」，先只列声音', () => songs.evaluateAll((cells) => cells.map((cell) => cell.getAttribute('aria-label'))), (names) => (names.length ? names.filter((name) => !name.endsWith('.mp3')) : ['一样都没列']))
+  const songs = assets.locator('[role="button"][aria-haspopup="dialog"][aria-label]')
+  const songLabelEnd = uiTextWith(LOCALE, 'assetLibrary.previewAria', { name: '.mp3' })
+  await until('生成页也加得了配乐：更多 → 添加配乐，带到剪辑页、打开最左边的「素材」，先只列声音', () => songs.evaluateAll((cells) => cells.map((cell) => cell.getAttribute('aria-label'))), (names) => (names.length ? names.filter((name) => !name.endsWith(songLabelEnd)) : ['一样都没列']))
   await snapTo(win, '26-add-music')
   const music = panel.locator('[data-track-type="audio"] [data-testid="timeline-clip"]')
   const before = await music.count()
-  await clickOrFail(songs.first(), '点一首')
-  await expect(music, '点一首，配乐行就多一段').toHaveCount(before + 1)
-  ok('点一首，配乐行就多一段')
+  const song = songs.first()
+  const previewLabel = await song.getAttribute('aria-label')
+  await clickOrFail(song, '点一首先试听')
+  const audition = win.locator('[data-asset-preview-dialog]')
+  const auditionProof = await proveProbe(audition, '点配乐打开试听窗')
+  await expectVisible(audition.locator('audio[controls]'), '试听窗应有音频控件')
+  const songName = await audition.locator('audio[controls]').getAttribute('aria-label')
+  expect(previewLabel).toBe(uiTextWith(LOCALE, 'assetLibrary.previewAria', { name: songName }))
+  await clickOrFail(audition.getByRole('button', { name: uiText(LOCALE, 'assetLibrary.previewClose'), exact: true }), '关试听窗')
+  await expectAbsent(audition, { provenBy: auditionProof, message: '关闭后仍有试听窗' })
+  await expect(music, '试听不应多出片段').toHaveCount(before)
+  await clickOrFail(assets.getByRole('button', { name: uiTextWith(LOCALE, 'timelineEditor.addNamed', { name: songName }), exact: true }), '明确加入同一首')
+  await expect(music, '明确加入后只多一段').toHaveCount(before + 1)
+  ok('点配乐只试听，明确加入同一首才多一段')
   await switchWorkspace(win, 'generation', '回生成页')
   await clickOrFail(lower.locator('[data-timeline-collapse]'), '点一下收起')
   await expectVisible(win.locator('[data-timeline-strip]').first(), '收起后剩一颗能再打开的小条')
@@ -296,7 +308,7 @@ const narrowProject = timelineProject(NARROW, (projectRoot) => {
   return {
     ...content,
     storyboardDesignsByDocumentId: Object.fromEntries(Object.entries(content.storyboardDesignsByDocumentId).map(([id, designs]) => [id, designs.map((design) => ({ ...design, plan: { ...design.plan, shots: design.plan.shots.slice(0, NUMBERED) } }))])),
-    nodes: content.nodes.map((node, index) => ({ ...node, ...(index >= NUMBERED ? { title: LONG_NAME, meta: { videoWidth: 640, videoHeight: 360 } } : {}), ...(index === 1 || index === 3 ? { status: 'error', error: REFUSED } : {}) })),
+    nodes: content.nodes.map((node, index) => ({ ...node, ...(index >= NUMBERED ? { title: LONG_NAME } : {}), ...(index === 1 || index === 3 ? { status: 'error', error: REFUSED } : {}) })),
   }
 }, [], { width: 1440, height: 900 })
 

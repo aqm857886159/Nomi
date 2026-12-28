@@ -154,7 +154,7 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
     revealProjectFolder: (payload: unknown) => ipcRenderer.invoke("nomi:workspace:reveal-project-folder", payload),
     syncInspect: (payload: string | { projectId: string; adopt?: boolean }) => ipcRenderer.invoke("nomi:workspace:sync-inspect", payload),
     syncInspectMany: (projectIds: string[]) => ipcRenderer.invoke("nomi:workspace:sync-inspect-many", projectIds),
-    syncCopyConflict: (payload: unknown) => ipcRenderer.invoke("nomi:workspace:sync-copy-conflict", payload),
+    syncOpenConflict: (payload: { projectId: string; conflictId: string }) => ipcRenderer.invoke("nomi:workspace:sync-open-conflict", payload),
   },
   // 系统通知：任务跑完且窗口失焦时才发（判失焦在渲染层，主进程只负责发+点击拉回窗口）。
   notifications: {
@@ -167,10 +167,15 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
       return () => { ipcRenderer.removeListener("nomi:projects:changed", notify); };
     },
     listAsync: () => ipcRenderer.invoke("nomi:projects:list-async"),
-    create: (record: unknown) => invokeSync("nomi:projects:create", record),
+    create: (record: unknown) => ipcRenderer.invoke("nomi:projects:create", record),
     read: (projectId: string) => invokeSync("nomi:projects:read", projectId),
     readAsync: (projectId: string) => ipcRenderer.invoke("nomi:projects:read-async", projectId),
     quarantineWrite: (projectId: string, items: unknown) => ipcRenderer.invoke("nomi:projects:quarantine-write", projectId, items),
+    timelineVersions: {
+      keep: (projectId: string, version: unknown) => ipcRenderer.invoke("nomi:projects:timeline-version-keep", projectId, version),
+      list: (projectId: string) => ipcRenderer.invoke("nomi:projects:timeline-version-list", projectId),
+      read: (projectId: string, id: string) => ipcRenderer.invoke("nomi:projects:timeline-version-read", projectId, id),
+    },
     diagnose: (projectId: string) => ipcRenderer.invoke("nomi:projects:diagnose", projectId),
     recover: (projectId: string) => ipcRenderer.invoke("nomi:projects:recover", projectId),
     // Keep the envelope as ordinary data across contextBridge; renderer unwraps it once.

@@ -56,7 +56,7 @@ import { CANVAS_DELETE_ALIAS, canvasDeletePiInputSchema, canvasDeleteSemanticInp
 import {
   EXPORT_READ_ALIASES, EXPORT_WRITE_ALIASES, exportReadSemanticInputSchema, exportWriteSemanticInputSchema,
 } from "../exportCapabilities";
-import { generationPlanInputSchema } from "../generationPlanSchemas";
+import { hasPresentationAddress, lanePresentationFields as generateHostSchema } from "../generationPlanSchemas";
 import { modelSetupOpenInputSchema } from "../modelSetup";
 import { LIBRARY_SEARCH_ALIASES, librarySearchSemanticInputSchema } from "../librarySearch";
 import { SKILL_WRITE_ALIASES, skillWriteSemanticInputSchema } from "../skillWrite";
@@ -218,12 +218,10 @@ export const UNDO_HOST_FILL: HostFill<typeof undoHostSchema, typeof undoModelSch
 
 // ── generate · generation.plan（present 分支）────────────────────────────────
 
-const generateHostSchema = generationPlanInputSchema.options[4];
-
 export const generateModelSchema = generateHostSchema.omit({ operation: true }).extend({
-  operationId: generateHostSchema.shape.operationId.describe("Plan operationId."),
-  shotIds: generateHostSchema.shape.shotIds.describe("Optional shot subset (default undecided/ungenerated)."),
-});
+  operationId: generateHostSchema.shape.operationId.describe("Plan id for shot ids or the remaining shots. Omit for canvas node ids."),
+  shotIds: generateHostSchema.shape.shotIds.describe("Canvas node ids from look_at_canvas, or shot ids with their plan id. Omit for the shots still undecided on this plan."),
+}).refine(hasPresentationAddress, "Name canvas cards in shotIds or supply operationId.");
 
 /** @internal 只给测试用 */
 export const GENERATE_HOST_FILL: HostFill<typeof generateHostSchema, typeof generateModelSchema> = {

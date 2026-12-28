@@ -1,3 +1,4 @@
+import { useVendorMappingsReader } from '../../generationCanvas/nodes/controls/useChannelCreateBody'
 import { useMemo, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NomiSelect } from '../../../design'
@@ -16,7 +17,11 @@ export default function StoryboardFilmAspect({ plan, imageModelOptions, videoMod
   const { t } = useTranslation()
   const aspect = planDefaultAspect(plan)
   const overrides = overriddenAspectCount(plan)
-  const options = useMemo(() => storyboardBulkAspectOptions(projectAspectOptions(plan, imageModelOptions, videoModelOptions), aspect).map(option => option.value === '' ? { ...option, label: t('storyboardEditor.aspectScope.modelDefault') } : option), [plan, imageModelOptions, videoModelOptions, aspect, t])
+  const readMappings = useVendorMappingsReader()
+  const options = useMemo(() => storyboardBulkAspectOptions(
+    projectAspectOptions(plan, imageModelOptions, videoModelOptions, readMappings), aspect,
+  ).map(option => option.value === '' ? { ...option, label: t('storyboardEditor.aspectScope.modelDefault') } : option),
+  [plan, imageModelOptions, videoModelOptions, readMappings, aspect, t])
   if (plan.shots.length === 0) return null
   return <>
     <span data-storyboard-aspect-default={aspect || 'model-default'}>

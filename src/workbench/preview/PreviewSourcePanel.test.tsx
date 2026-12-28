@@ -41,6 +41,21 @@ afterEach(() => {
 })
 
 describe('片库', () => {
+  it('点镜头只预览原片；关闭后焦点回到原卡，加入另用一颗按钮', async () => {
+    await open(2, [clip('used', 'node-1', 0, 120)])
+    const before = useWorkbenchStore.getState()
+    const card = cards()[1]
+    card.focus()
+    await act(async () => card.click())
+    const preview = document.querySelector('[data-asset-preview-dialog="true"]')
+    expect(preview?.querySelector('video')?.src).toBe('https://example.test/2.mp4')
+    expect(useWorkbenchStore.getState().timeline).toBe(before.timeline)
+    expect(useWorkbenchStore.getState().selectedTimelineClipIds).toBe(before.selectedTimelineClipIds)
+    await act(async () => preview!.querySelector('button')!.click())
+    expect(document.activeElement).toBe(card)
+    expect(card.parentElement?.querySelector('button[data-add-to-timeline]')).toBeTruthy()
+  })
+
   it.each([1, 12, 40])('%i 镜全在，一镜一格', async (count) => {
     await open(count)
     expect(cards()).toHaveLength(count)
