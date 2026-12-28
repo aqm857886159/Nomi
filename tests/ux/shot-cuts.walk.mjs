@@ -126,11 +126,13 @@ await snap(win, 'panel-ready')
 const counts = await win.evaluate(() => {
   const dlg = document.querySelector('[role="dialog"][aria-label="按镜头拆"]')
   const tiles = dlg ? dlg.querySelectorAll('[data-shot-cut]') : []
-  const first = tiles[0]
+  const thumb = tiles[0]?.querySelector('[style*="background-image"]')
+  const rect = thumb?.getBoundingClientRect()
   return {
     header: dlg?.textContent?.match(/检测到\s*(\d+)\s*个镜头/)?.[1] ?? null,
     tiles: tiles.length,
-    firstBg: first ? getComputedStyle(first.querySelector('span')).backgroundImage.slice(0, 40) : null,
+    firstBg: thumb ? getComputedStyle(thumb).backgroundImage.slice(0, 40) : null,
+    firstTile: rect ? { width: rect.width, height: rect.height } : null,
     commitLabel: dlg?.querySelector('[data-shot-cut-commit]')?.textContent?.trim() ?? null,
   }
 })
@@ -138,6 +140,8 @@ console.log('  → 面板:', JSON.stringify(counts))
 check('检测到 3 个镜头（夹具就是 3 个硬切）', counts.header === '3', String(counts.header))
 check('缩略图格子数 = 镜头数', counts.tiles === 3, String(counts.tiles))
 check('缩略图真有联系表底图（不是空格子）', /url\(/.test(counts.firstBg || ''), String(counts.firstBg))
+const frame = counts.firstTile
+check('横片缩略图按原画幅完整放进格子', Boolean(frame && frame.height > 0 && Math.abs(frame.width - frame.height * 640 / 360) < 1), JSON.stringify(frame))
 check('按钮标明会加几张', /加入画布（3）/.test(counts.commitLabel || ''), String(counts.commitLabel))
 
 // Portal 浮层配色：必须是 --nomi-* 的真颜色，不能静默退回继承的灰
