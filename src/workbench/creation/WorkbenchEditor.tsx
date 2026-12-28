@@ -9,6 +9,10 @@ import { AiRewriteBar } from './aiRewrite/AiRewriteBar'
 import { toast } from '../../ui/toast'
 import { useAiRewrite } from './aiRewrite/aiRewriteBinding'
 import { WorkbenchButton } from '../../design/actions'
+import { NOMI_DURATION_MS, readBrowserMotion } from '../../design/motion'
+import { TIPTAP_PLACEHOLDER_CLASSES } from '../assets/tiptapPlaceholderClasses'
+import { WritingExamples } from './WritingExamples'
+import type { WritingExample } from './writingExamplesModel'
 import { NomiOverflowRow, TooltipProvider, type NomiOverflowRowGroup, type NomiOverflowRowItem } from '../../design'
 import { toMenuItem } from './editorToolbarMenuItem'
 import { cn } from '../../utils/cn'
@@ -60,7 +64,8 @@ function toOverflowItem(action: RichTextAction): NomiOverflowRowItem {
   }
 }
 
-function WorkbenchEditorToolbar({ editor, storyboardPlannerLauncher }: {
+function WorkbenchEditorToolbar({ editor, storyboardPlannerLauncher, storyboardButton }: {
+  storyboardButton: React.Ref<HTMLButtonElement>
   editor: Editor | null
   storyboardPlannerLauncher: ((text: string) => void) | null
 }): JSX.Element {
@@ -99,6 +104,7 @@ function WorkbenchEditorToolbar({ editor, storyboardPlannerLauncher }: {
           size="sm"
           variant="accent"
           className="shrink-0"
+          ref={storyboardButton}
           data-document-storyboard
           disabled={!storyboardPlannerLauncher || !hasText}
           onClick={() => { if (editor) storyboardPlannerLauncher?.(editor.getText().trim()) }}
@@ -190,6 +196,7 @@ export default function WorkbenchEditor(): JSX.Element {
 
   const { editor, tools } = useNomiRichTextEditor({
     owner: editorOwner,
+    placeholder: t('creationAi.editor.placeholder'),
     onSelectionChange: handleSelectionChange,
     aiRewrite: true,
     sanitizePaste: true,
@@ -267,6 +274,28 @@ export default function WorkbenchEditor(): JSX.Element {
 
   const rewrite = useAiRewrite(editor, documentId, { onDiscarded: () => toast(t('creationAi.rewrite.documentSwitched'), 'info') })
 
+  const storyboardButton = React.useRef<HTMLButtonElement>(null)
+  const [composing, setComposing] = React.useState(false)
+  const showExamples = isDocumentEmpty && !composing
+  function tryExample(kind: WritingExample) {
+    if (!isEditorReady(editor) || editor.view.composing || !isBlankCreationDoc(editor)) return
+    if (activeDocumentOf(useWorkbenchStore.getState()).id !== documentId) return
+    const text = kind === 'edit' ? t('creationAi.editor.examples.longLine') : t('creationAi.editor.examples.sampleText')
+    const end = tools.applyAtRange(text, { from: 0, to: editor.state.doc.content.size })
+    if (end === null) return
+    const last = editor.state.doc.resolve(end)
+    const select = kind === 'make' || kind === 'edit'
+    editor.commands.setTextSelection(select ? { from: last.start(), to: last.end() } : end)
+    editor.view.focus()
+    if (kind === 'edit') rewrite.controller?.open()
+    if (kind === 'split' && !readBrowserMotion('media-query')?.matches) {
+      storyboardButton.current?.animate?.(
+        [{ boxShadow: '0 0 0 3px var(--nomi-ink-30)' }, { boxShadow: 'none' }],
+        NOMI_DURATION_MS.morph,
+      )
+    }
+  }
+
   // 编辑器挂载时用**增强版**覆盖项目会话层的文稿端口（多了光标/选区锚与选区读），卸载时退回基线。
   // 基线本身随项目在（documentSessionPort），这里不是「有没有文稿能力」的开关。
   React.useEffect(() => {
@@ -341,7 +370,7 @@ export default function WorkbenchEditor(): JSX.Element {
       onKeyDown={(event) => event.stopPropagation()}
       onKeyUp={(event) => event.stopPropagation()}
     >
-      <WorkbenchEditorToolbar editor={editor} storyboardPlannerLauncher={storyboardPlannerLauncher} />
+      <WorkbenchEditorToolbar storyboardButton={storyboardButton} editor={editor} storyboardPlannerLauncher={storyboardPlannerLauncher} />
       <SelectionGeneratePopover
         editor={editor}
         selectedText={selectionState.text}
@@ -356,13 +385,18 @@ export default function WorkbenchEditor(): JSX.Element {
         ref={scrollRef}
         className={cn(
           'workbench-editor__scroll',
+          showExamples && TIPTAP_PLACEHOLDER_CLASSES,
           'relative min-w-0 min-h-0 overflow-auto cursor-text',
         )}
         onMouseDownCapture={handleScrollAreaMouseDownCapture}
         onMouseDown={handleScrollAreaMouseDown}
         onClick={handleScrollAreaClick}
       >
-        {editor ? <EditorContent editor={editor} /> : (
+        {editor ? <EditorContent
+          editor={editor}
+          onCompositionStart={() => setComposing(true)}
+          onCompositionEnd={() => setComposing(false)}
+        /> : (
           <div data-document-unread>
             <div className="workbench-editor__content cursor-default select-text whitespace-pre-wrap break-words">
               <p className="select-none text-caption text-nomi-ink-60">{t('generationCommon.textDocument.unread')}</p>
@@ -370,16 +404,7 @@ export default function WorkbenchEditor(): JSX.Element {
             </div>
           </div>
         )}
-        {isDocumentEmpty ? (
-          <div
-            data-board="u3.creation.empty-starter"
-            className="pointer-events-none select-none absolute inset-x-0 top-1/3 !min-h-0 flex items-start justify-center px-6"
-          >
-            <div className="pointer-events-none flex max-w-[360px] flex-col items-center rounded-nomi-lg border border-nomi-line-soft bg-nomi-paper/90 px-5 py-4 text-center shadow-nomi-sm">
-              <p className="pointer-events-none m-0 text-body-sm font-medium text-nomi-ink">{t('creationAi.editor.placeholder')}</p>
-            </div>
-          </div>
-        ) : null}
+        {showExamples ? <WritingExamples onChoose={tryExample} /> : null}
       </div>
     </section>
   )
