@@ -83,6 +83,10 @@ export async function listWorkbenchModelCatalogVendors(): Promise<ModelCatalogVe
   return await requireDesktopRuntime('model catalog').modelCatalog.listVendors() as ModelCatalogVendorDto[]
 }
 
+export async function getWorkbenchAgentModelSnapshot(revision?: number) {
+  return requireDesktopRuntime('model catalog').modelCatalog.listAgentModels(revision)
+}
+
 export async function getWorkbenchModelCatalogHealth(): Promise<ModelCatalogHealthDto> {
   return await requireDesktopRuntime('model catalog').modelCatalog.health() as ModelCatalogHealthDto
 }

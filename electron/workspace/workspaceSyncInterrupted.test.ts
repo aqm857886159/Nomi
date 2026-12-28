@@ -286,6 +286,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
   it.each([
     ["garbage", "{ not json"], ["empty", ""], ["zeroes", "\0".repeat(200)], ["truncated", '{"schemaVersion":1,'],
     ["future", '{"schemaVersion":2,"projects":{"other":{"keep":true}}}'], ["array", '{"schemaVersion":1,"projects":[]}'],
+    ["missing-projects", '{"schemaVersion":1,"future":{"keep":"raw"}}\n'],
     ["directory", null],
   ])("preserves an unavailable table through saving and creation (%s)", async (_name, bytes) => {
     const f = setup();
@@ -717,7 +718,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
     expectTypeOf<ReturnType<NonNullable<Workspace["syncInspectMany"]>>>()
       .toEqualTypeOf<Promise<Record<string, WorkspaceSyncInspection | null>>>();
     expectTypeOf<Extract<WorkspaceOpenInspection, { status: "registration-unknown" }>>()
-      .toEqualTypeOf<{ status: "registration-unknown"; projectId: string; rootPath: string }>();
+      .toEqualTypeOf<{ status: "registration-unknown"; projectId: string; rootPath: string; registrationUnavailable?: true }>();
     expectTypeOf<"registration-unknown">().not.toExtend<WorkspaceSyncInspection["status"]>();
   });
 
@@ -733,9 +734,18 @@ describe("library after manifest replacement but before local sync acknowledgeme
     const write = vi.spyOn(syncBaseline, "writeWorkspaceSyncBaselineAsync");
     const original = fs.readFileSync(f.baseline);
     const manifest = fs.readFileSync(f.manifest);
+    const unrecognized = '{"schemaVersion":1,"future":{"keep":"raw"}}\n';
+    fs.writeFileSync(f.baseline, unrecognized);
+    expect(await f.inspect()).toBeNull();
+    await expect(check()).resolves.toEqual({
+      status: "registration-unknown", projectId: f.id, rootPath: f.root, registrationUnavailable: true,
+    });
+    expect(fs.readFileSync(f.baseline)).toEqual(Buffer.from(unrecognized));
     fs.writeFileSync(f.baseline, "{ not json");
     expect(await f.inspect()).toBeNull();
-    await expect(check()).resolves.toMatchObject({ status: "registration-unknown", projectId: f.id, rootPath: f.root });
+    await expect(check()).resolves.toEqual({
+      status: "registration-unknown", projectId: f.id, rootPath: f.root, registrationUnavailable: true,
+    });
     expect(readProject).not.toHaveBeenCalled();
     expect(write).not.toHaveBeenCalled();
     await expect(inspect({} as IpcMainInvokeEvent, { projectId: "not-registered", adopt: false }))
@@ -751,7 +761,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
 
     await expect(check()).resolves.toMatchObject({ status: "external-change" });
     fs.writeFileSync(f.baseline, '{"schemaVersion":1,"projects":{}}');
-    await expect(check()).resolves.toMatchObject({ status: "registration-unknown", projectId: f.id });
+    await expect(check()).resolves.toEqual({ status: "registration-unknown", projectId: f.id, rootPath: f.root });
     expect(write).not.toHaveBeenCalled();
     fs.writeFileSync(f.baseline, "{ not json");
     await f.replace({ ...f.read(), id: "another-project" });

@@ -14,6 +14,7 @@ import { DesignEmptyState, NomiSkeleton } from '../../design'
 import { ShellFrame } from '../../ui/app-shell/shell/ShellFrame'
 import { ShellTopBar } from '../../ui/app-shell/shell/ShellTopBar'
 import { lazyWithChunkBoundary } from '../../ui/chunkBoundary'
+import { notify } from '../../ui/notificationPolicy'
 import { useLocalProjects } from './localProjectStore'
 import type { RenameProject } from '../project/useProjectRenameInput'
 import type { LocalProjectSummary } from './localProjectStore'
@@ -171,7 +172,20 @@ export default function ProjectLibraryPage({
         if (inspection.status === 'registration-unknown') {
           if (inspection.projectId !== projectId || inspection.rootPath !== project.rootPath) {
             setOpenCheckFailedId(projectId)
-          } else onOpenProject(projectId)
+            return
+          }
+          onOpenProject(projectId)
+          if (inspection.registrationUnavailable && onRevealProjectFolder) {
+            notify({
+              level: 'background',
+              identity: 'sync-registration-' + projectId,
+              reason: 'registration-unavailable',
+              type: 'warning',
+              message: t('library.syncRegistrationUnavailable', { name: project.name }),
+              actionLabel: t('library.syncOpenFolder'),
+              onAction: () => onRevealProjectFolder(projectId),
+            })
+          }
           return
         }
         librarySyncInspect.set(project, inspection)
@@ -183,7 +197,7 @@ export default function ProjectLibraryPage({
       return
     }
     onOpenProject(projectId)
-  }, [onOpenProject, openAttempt, projects, syncInspectionByProject])
+  }, [onOpenProject, onRevealProjectFolder, openAttempt, projects, syncInspectionByProject, t])
   // 10-08 外壳重设计：模型接入 / 浏览器 / 设置都在 40px 合一顶栏或设置里；已有项目且未连模型时顶部出一行提示条（O1b-library）。
   const [tab, setTab] = React.useState<LibraryTab>('projects')
   const listFailed = Boolean(projectsError)

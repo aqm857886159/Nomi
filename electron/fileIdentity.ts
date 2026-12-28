@@ -13,3 +13,8 @@ export function sameFileIdentity(left: fs.BigIntStats, right: fs.BigIntStats | u
   if (!right || left.ino !== right.ino) return false;
   return left.dev === 0n || right.dev === 0n || left.dev === right.dev;
 }
+
+/** 同一位置的文件是否换过，原子替换即使保留大小和修改时间也要认出来。 */
+export function fileVersionStamp(stat: fs.BigIntStats): string {
+  return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
+}

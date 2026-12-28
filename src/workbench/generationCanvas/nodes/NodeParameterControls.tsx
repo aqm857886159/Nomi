@@ -161,12 +161,14 @@ export default function NodeParameterControls({
 
   const modeBodySpecs = React.useMemo(
     () =>
-      (archetype?.modes ?? []).map((mode) => ({
-        key: mode.id,
-        taskKind: (modeTransportFor(mode, archetype, selectedModelOption?.vendor) ?? '') as string,
-        modeId: mode.id,
-      })),
-    [archetype, selectedModelOption?.vendor],
+      (archetype?.modes ?? [])
+        .filter((mode) => archetype?.family !== 'custom-capability' || !selectedModelOption?.customCallScriptModes?.includes(mode.id))
+        .map((mode) => ({
+          key: mode.id,
+          taskKind: (modeTransportFor(mode, archetype, selectedModelOption?.vendor) ?? '') as string,
+          modeId: mode.id,
+        })),
+    [archetype, selectedModelOption?.vendor, selectedModelOption?.customCallScriptModes],
   )
   const modeBodies = useChannelCreateBodies(
     selectedModelOption?.vendor ?? '',

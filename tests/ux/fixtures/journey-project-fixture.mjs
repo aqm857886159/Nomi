@@ -110,7 +110,7 @@ function buildTimeline(nodes) {
  * @returns {{projectId: string, projectName: string, projectRoot: string,
  *   shotCount: number, clipCount: number, storyParagraphs: string[], firstParagraph: string}}
  */
-export function seedFinishedJourneyProject({ projectsDir, projectId = 'dark-journey-walk', projectName = '走查示例：修好一个小机器人' } = {}) {
+export function seedFinishedJourneyProject({ projectsDir, projectId = 'dark-journey-walk', projectName = '走查示例：修好一个小机器人', shotTitles } = {}) {
   if (!projectsDir) throw new Error('seedFinishedJourneyProject 需要 projectsDir（必须落在隔离目录，别写用户真实项目库）')
 
   const projectRoot = path.join(path.resolve(projectsDir), projectId)
@@ -129,7 +129,7 @@ export function seedFinishedJourneyProject({ projectsDir, projectId = 'dark-jour
       id: shot.id,
       kind: 'image',
       categoryId: 'shots',
-      title: shot.title,
+      title: shotTitles?.[index] ?? shot.title,
       prompt: shot.prompt,
       position: { x: 120 + (index % 3) * 460, y: 120 + Math.floor(index / 3) * 320 },
       exactPosition: true,
