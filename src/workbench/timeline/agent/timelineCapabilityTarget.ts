@@ -558,7 +558,7 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
   }
   // 切到片子里本来就有的另一种画幅：和界面切视角一致，只改正在看的那种、不往撤销栈里压零版本号差的步骤。
   if (revision === input.baseRevision && viewedAspect(base) !== viewedAspect(next)) {
-    useWorkbenchStore.getState().viewCompositionAspect(viewedAspect(next))
+    useWorkbenchStore.getState().viewCompositionAspect(viewedAspect(next), 'master')
     remember()
     return { ...done, applied: true, replayed: false }
   }

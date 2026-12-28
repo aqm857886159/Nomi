@@ -583,6 +583,44 @@ describe('set_aspect_ratio（#488 三条必过反例 + 幂等）', () => {
     expect(item('clip-a')?.framings?.['16:9']).toEqual(manual16x9)
   })
 
+  it('反例 4：看着历史版本时，助手切已有画幅和调取景都落在现在这条片子上', async () => {
+    const store = useWorkbenchStore.getState
+    const old = loadTimeline(structuredClone(timeline())).timeline
+    store().setCompositionAspect('9:16')
+    store().viewCompositionAspect('16:9')
+    expect(timeline().aspects).toContain('9:16')
+    expect(viewedAspect(timeline())).toBe('16:9')
+
+    store().openTimelineVersions()
+    store().viewTimelineVersion('old', old)
+    try {
+      const preview = store().timelineVersionsOpen?.viewed
+      expect(preview?.id).toBe('old')
+      expect(viewedAspect(preview!.timeline)).toBe('16:9')
+      const undoBefore = [...store().timelineHistory.entries.pastStates]
+      const revisionBefore = timelineRevision(timeline())
+      const lane = await openTimelineLane()
+
+      const switched = await edit('set_aspect_ratio', { aspectRatio: '9:16' }, lane)
+      expect(switched).toMatchObject({ applied: true, aspectRatio: '9:16' })
+      const read = await lane.call('read_timeline')
+      expect(read).toMatchObject({ ok: true, text: expect.stringContaining('"aspectRatio":"9:16"') })
+      expect(viewedAspect(timeline())).toBe('9:16')
+      expect(timelineRevision(timeline())).toBe(revisionBefore)
+      expect(store().timelineHistory.entries.pastStates).toEqual(undoBefore)
+      expect(store().timelineVersionsOpen?.viewed).toBe(preview)
+
+      await edit('set_clip_properties', { items: [{ clipId: 'clip-a', fit: 'cover' }] }, lane)
+      expect(item('clip-a')?.framings?.['9:16']?.fit).toBe('cover')
+      expect(item('clip-a')?.framings?.['16:9']).toBeUndefined()
+      expect(store().timelineVersionsOpen?.viewed).toBe(preview)
+      expect(viewedAspect(preview!.timeline)).toBe('16:9')
+      expect(store().timelineHistory.entries.pastStates).toHaveLength(undoBefore.length + 1)
+    } finally {
+      store().closeTimelineVersions()
+    }
+  })
+
   it('幂等：本来就是 16:9 时再改 16:9，什么都不改、不入撤销栈', async () => {
     const before = timelineRevision(timeline())
     const lane = await openTimelineLane()
