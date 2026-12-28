@@ -132,7 +132,6 @@ export function ShotGrid(): JSX.Element {
         density="inline"
         icon={<IconMovie size={30} stroke={1.4} className="text-nomi-ink-30" />}
         title={t('previewSource.shots.emptyTitle')}
-        description={t('previewSource.shots.emptyDescription')}
       />
     )
   }

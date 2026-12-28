@@ -1,9 +1,15 @@
 // 「挂上第三方 skill 后，真模型是否照它写」的四条判据（纯函数）。真付费走查与免费演练共用，自测写在 selfTestJudges 里。
 // 每条都只吃落盘 / 记账的原始事实（出网请求体、lane 转录里的工具调用与回复），不看界面文字。
 
+import { readFileSync } from 'node:fs'
+
 /** 只在 skill 正文里出现、不在 <available_skills> 摘要里出现的一句（挂上 chip 后正文才会随请求发出）。 */
-export const SKILL_BODY_MARKER = 'Seedance 2.0 Video Prompt Writing Guide'
-export const ZH_REFERENCE_PATH = 'references/SKILL.zh-CN.md'
+export const SKILL_BODY_MARKER = 'Seedance PE - 原始视频提示词优化技能'
+export const SKILL_KEY = 'seedance-2-prompt-guide'
+const guide = readFileSync(new URL(`../../skills/${SKILL_KEY}/SKILL.md`, import.meta.url), 'utf8')
+const refs = guide.split(/^## 参考资料\r?$/m)[1]?.split(/^## /m)[0] ?? ''
+const required = [...refs.matchAll(/^- `(references\/[\w.-]+\.md)`/gm)].map(match => match[1])
+if (!required.length) throw new Error('Seedance 技能缺少必读参考清单')
 
 const bodyText = (body) => (typeof body === 'string' ? body : typeof body?.text === 'string' ? body.text : body ? JSON.stringify(body) : '')
 
@@ -16,12 +22,14 @@ export function judgeRequestCarriesSkill(requests) {
   return { ok: false, reason: `${posts.length} 条出网请求里没有 skill 正文${truncated ? '（请求体被记账截断，不能算没有——先放宽记账上限）' : ''}` }
 }
 
-/** ② 模型顺着指路行读了中文版（至少一次工具调用的参数里点名这个路径）。 */
+// ② 按当前 SKILL.md 的必读清单核对 read 请求。搜索、复述路径或读取别的技能均不算。
 export function judgeReadChineseReference(toolCalls) {
-  const hit = (toolCalls ?? []).find((call) => JSON.stringify(call?.arguments ?? {}).includes(ZH_REFERENCE_PATH))
-  return hit
-    ? { ok: true, reason: `工具调用 ${hit.name ?? '?'} 读了 ${ZH_REFERENCE_PATH}` }
-    : { ok: false, reason: `没有任何一次工具调用读 ${ZH_REFERENCE_PATH}（共 ${(toolCalls ?? []).length} 次工具调用）` }
+  const reads = (toolCalls ?? []).filter(call => call.name === 'read' && typeof call.arguments?.path === 'string')
+    .map(call => call.arguments.path.replaceAll('\\', '/'))
+  const missing = required.filter(file => !reads.some(path => path.endsWith(`/${SKILL_KEY}/${file}`)))
+  return missing.length
+    ? { ok: false, reason: `未请求读取：${missing.join('、')}` }
+    : { ok: true, reason: `已按技能清单请求读取 ${required.length} 份参考` }
 }
 
 const TIME_SEGMENT = /\d+(?:\.\d+)?\s*[-–—~～至到]\s*\d+(?:\.\d+)?\s*(?:秒|s\b|sec)/i
@@ -54,15 +62,16 @@ export function judgeNoJimengLimitAsNomi(text) {
 export function selfTestJudges() {
   const withSkill = [{ method: 'POST', body: { text: `{"messages":[{"role":"user","content":"${SKILL_BODY_MARKER} ..."}]}` } }]
   const noSkill = [{ method: 'POST', body: { text: '{"messages":[{"role":"user","content":"<available_skills> 简介 </available_skills>"}]}' } }]
-  const readsZh = [{ name: 'read', arguments: { path: `skills/seedance-2-prompt-guide/${ZH_REFERENCE_PATH}` } }]
+  const readsZh = required.map(file => ({ name: 'read', arguments: { path: `skills/${SKILL_KEY}/${file}` } }))
   const readsNothing = [{ name: 'search_library', arguments: { query: '咖啡' } }]
   const good = '0–3 秒：@图片1 手冲壶特写，蒸汽升起。3–7 秒：@图片2 吧台全景，镜头缓推。7–10 秒：成品杯特写。'
   const plain = '一个关于手冲咖啡的竖版广告：先展示咖啡壶，再展示吧台，最后是成品。'
   const cases = [
     ['① 挂了 skill → 绿', judgeRequestCarriesSkill(withSkill).ok, true],
     ['① 没挂 skill → 红', judgeRequestCarriesSkill(noSkill).ok, false],
-    ['② 读了中文版 → 绿', judgeReadChineseReference(readsZh).ok, true],
-    ['② 没读中文版（没挂 skill）→ 红', judgeReadChineseReference(readsNothing).ok, false],
+    ['② 请求读取全部参考 → 绿', judgeReadChineseReference(readsZh).ok, true],
+    ['② 漏一份参考 → 红', judgeReadChineseReference(readsZh.slice(1)).ok, false],
+    ['② 未读参考 → 红', judgeReadChineseReference(readsNothing).ok, false],
     ['③ @引用 + 时间段 → 绿', judgePromptShape(good).ok, true],
     ['③ 只是文字描述 → 红', judgePromptShape(plain).ok, false],
     ['③ 有 @ 没时间段 → 红', judgePromptShape('@图片1 是壶，@图片2 是吧台，拍一个镜头。').ok, false],

@@ -18,8 +18,8 @@ export const PlayheadNotice = React.memo(function PlayheadNotice({ clip, empty =
 }): JSX.Element {
   const { t } = useTranslation()
   const { kind, title, detail } = useClipState(clip)
-  const head = title || (compact ? '' : t('timelinePreview.canvas'))
-  const body = clip ? detail : empty ? t('timelinePreview.emptyHint') : t('timelinePreview.gapHint')
+  const head = title || (compact || empty ? '' : t('timelinePreview.canvas'))
+  const body = clip ? detail : empty ? '' : t('timelinePreview.gapHint')
   return (
     <div
       data-board={compact ? undefined : 'u3.preview.empty-stage'}
