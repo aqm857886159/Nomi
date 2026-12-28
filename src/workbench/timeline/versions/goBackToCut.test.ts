@@ -18,7 +18,7 @@ import { shownItem, shownSeams } from '../kernel/timelineShown'
 import { liveTimeline } from '../timelineCommit'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
 import { goBackToCut, readCut } from './goBackToCut'
-import { contentIdOf, settleTimelineVersions, startKeepingVersions, stopKeepingVersions } from './timelineVersionKeeper'
+import { contentIdOf, openVersionKeeper, settleTimelineVersions, startKeepingVersions, stopKeepingVersions } from './timelineVersionKeeper'
 import { versionName } from './timelineVersionName'
 import { useTimelineVersionStore } from './timelineVersionStore'
 
@@ -312,5 +312,133 @@ describe('对助手说一句就到', () => {
     expect(await linesSeenBy(assistant)).toBeUndefined()
     expect(await assistant.call('undo', { changeId: makeChangeId('version', id) })).toMatchObject({ ok: false, failure: { code: 'undo_token_invalid' } })
     expect(store().timeline).toBe(before)
+  })
+})
+
+describe('切项目归属隔离', () => {
+  const applyTimeline = (projectId: string, operations: TimelineOperation[]) => {
+    const base = store().timeline
+    const result = editTimeline(base, operations)
+    expect(result.ok).toBe(true)
+    if (!result.ok) throw new Error('timeline edit failed')
+    step += 1
+    createWorkbenchAdoptionPorts().commitTimeline(result.timeline, base, {
+      projectId, planId: `plan-${step}`, planSignature: '', beforeRevision: timelineRevision(base), afterRevision: timelineRevision(result.timeline),
+      changeId: makeChangeId('timeline', `${step}`), receipt: {}, receiptProposalId: `${step}`, approvalId: '', actionHash: '',
+    } as unknown as TimelineAgentUndoMetadata)
+  }
+
+  it('A 读旧版延迟回包期间切到 B：不把 B 的镜头写进 A 的磁盘历史，两边磁盘各保原貌', async () => {
+    const dirB = makeTempDir('nomi-go-back-b-')
+    try {
+      let releaseRead: (() => void) | undefined
+      const holdRead = new Promise<void>((resolve) => { releaseRead = resolve })
+      let holdNextRead = false
+      const dirOf = (projectId: string) => projectId === 'project-b' ? dirB : dir
+      vi.stubGlobal('window', { nomiDesktop: { projects: { timelineVersions: {
+        keep: (projectId: string, version: unknown) => ipc(() => keepTimelineVersion(dirOf(projectId), structuredClone(version))),
+        list: (projectId: string) => ipc(() => listTimelineVersions(dirOf(projectId))),
+        read: (projectId: string, id: string) => ipc(async () => {
+          const result = await readTimelineVersion(dirOf(projectId), id)
+          if (holdNextRead && projectId === 'project-a') {
+            holdNextRead = false
+            await holdRead
+          }
+          return result
+        }),
+      } } } })
+
+      open()
+      await assistantTurn('a1', '第一遍', [{ kind: 'place', sequence: [{ clip: clip('video', 'alpha-1', 0, 90) }] }])
+      await assistantTurn('a2', '加第二镜', [{ kind: 'place', clips: [{ clip: clip('video', 'alpha-2', 0, 90), startFrame: 90 }] }])
+      expect(rows()).toHaveLength(2)
+      const firstId = rows().at(-1)!.id
+      // 模拟 A 在预览旧版后点恢复，读取 A 的旧版文件但延迟回包。
+      holdNextRead = true
+      const going = goBackToCut(firstId)
+      await Promise.resolve()
+
+      // 按正式切项目生命周期：settle -> stop -> 清状态 -> open B。
+      await settleTimelineVersions()
+      const beforeSwitchA = await listTimelineVersions(dir)
+      stopKeepingVersions()
+      useTimelineVersionStore.setState({ rows: null, files: null, refused: null })
+      store().timelineHistory.release()
+      store().setTimeline(undefined)
+      startKeepingVersions('project-b', SAVED_AT)
+      applyTimeline('project-b', [{ kind: 'place', sequence: [{ clip: clip('video', 'bravo-only', 0, 90) }] }])
+
+      // 此时交回 A 的延迟读取结果。
+      releaseRead?.()
+      await expect(going).rejects.toThrow('project closed while going back')
+
+      // B 当前时间轴不受污染。
+      expect(itemsOf(store().timeline).map((item) => item.id)).toEqual(['bravo-only'])
+
+      // 磁盘断言 A：版本数与编号完全不变，解开每一份历史都不含 bravo-only。
+      const afterA = await listTimelineVersions(dir)
+      expect(afterA.rows.map((row) => row.id)).toEqual(beforeSwitchA.rows.map((row) => row.id))
+      for (const row of afterA.rows) {
+        const stored = loadTimeline((await readTimelineVersion(dir, row.id)).timeline).timeline
+        expect(itemsOf(stored).map((item) => item.id)).not.toContain('bravo-only')
+      }
+
+      // 磁盘断言 B：B 落盘的历史只有 bravo-only，不含 A 的镜头。
+      await settleTimelineVersions()
+      const afterB = await listTimelineVersions(dirB)
+      expect(afterB.rows).toHaveLength(1)
+      const storedB = loadTimeline((await readTimelineVersion(dirB, afterB.rows[0].id)).timeline).timeline
+      expect(itemsOf(storedB).map((item) => item.id)).toEqual(['bravo-only'])
+    } finally {
+      fs.rmSync(dirB, { recursive: true, force: true })
+    }
+  })
+
+  it('旧 keeper 停用后：进队与出队均拒绝，已排队任务不再把 B 的时间轴写入 A 的磁盘', async () => {
+    const dirB = makeTempDir('nomi-go-back-b2-')
+    try {
+      let releaseKeep: (() => void) | undefined
+      const holdKeep = new Promise<void>((resolve) => { releaseKeep = resolve })
+      let holdNextKeep = false
+      const dirOf = (projectId: string) => projectId === 'project-b' ? dirB : dir
+      vi.stubGlobal('window', { nomiDesktop: { projects: { timelineVersions: {
+        keep: (projectId: string, version: unknown) => ipc(async () => {
+          if (holdNextKeep && projectId === 'project-a') {
+            holdNextKeep = false
+            await holdKeep
+          }
+          return keepTimelineVersion(dirOf(projectId), structuredClone(version))
+        }),
+        list: (projectId: string) => ipc(() => listTimelineVersions(dirOf(projectId))),
+        read: (projectId: string, id: string) => ipc(() => readTimelineVersion(dirOf(projectId), id)),
+      } } } })
+
+      open()
+      await assistantTurn('a1', '第一遍', [{ kind: 'place', sequence: [{ clip: clip('video', 'alpha-1', 0, 90) }] }])
+      const staleA = openVersionKeeper()!
+      holdNextKeep = true
+      applyTimeline('project-a', [{ kind: 'place', clips: [{ clip: clip('video', 'alpha-2', 0, 90), startFrame: 90 }] }])
+      const queuedKeepNow = staleA.keepNow()
+
+      // 队列任务尚未出队前停用 A 并切到 B。
+      stopKeepingVersions()
+      useTimelineVersionStore.setState({ rows: null, files: null, refused: null })
+      store().timelineHistory.release()
+      store().setTimeline(undefined)
+      startKeepingVersions('project-b', SAVED_AT)
+      applyTimeline('project-b', [{ kind: 'place', sequence: [{ clip: clip('video', 'bravo-only', 0, 90) }] }])
+
+      releaseKeep?.()
+      await expect(queuedKeepNow).rejects.toThrow(/project closed/)
+      await expect(staleA.keepNow()).rejects.toThrow(/project closed/)
+
+      const afterA = await listTimelineVersions(dir)
+      for (const row of afterA.rows) {
+        const stored = loadTimeline((await readTimelineVersion(dir, row.id)).timeline).timeline
+        expect(itemsOf(stored).map((item) => item.id)).not.toContain('bravo-only')
+      }
+    } finally {
+      fs.rmSync(dirB, { recursive: true, force: true })
+    }
   })
 })

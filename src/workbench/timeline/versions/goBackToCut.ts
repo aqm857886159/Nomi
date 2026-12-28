@@ -7,10 +7,14 @@ import { contentIdOf, openVersionKeeper } from './timelineVersionKeeper'
 import { timelineVersionBridge, useTimelineVersionStore } from './timelineVersionStore'
 
 /** 打开留过的那一版。它是另存的一份，看它不动现在这条片子。 */
-export async function readCut(id: string): Promise<ReturnType<typeof loadTimeline>> {
-  const [keeper, bridge] = [openVersionKeeper(), timelineVersionBridge()]
-  if (!keeper || !bridge) throw new Error('no open project to read a timeline version from')
-  return loadTimeline(unwrapIpcResult(await bridge.read(keeper.projectId, id), 'nomi:projects:timeline-version-read').timeline)
+export async function readCut(id: string, expectedKeeper = openVersionKeeper()): Promise<ReturnType<typeof loadTimeline>> {
+  const bridge = timelineVersionBridge()
+  if (!expectedKeeper || openVersionKeeper() !== expectedKeeper || !bridge) {
+    throw new Error('no open project to read a timeline version from')
+  }
+  const raw = unwrapIpcResult(await bridge.read(expectedKeeper.projectId, id), 'nomi:projects:timeline-version-read').timeline
+  if (openVersionKeeper() !== expectedKeeper) throw new Error('project closed while going back')
+  return loadTimeline(raw)
 }
 
 const allRecognized = (unread: UnreadTimelineContent | null) => !unread || (!unread.unrecognized && unread.malformed.length === 0)
@@ -23,10 +27,19 @@ const allRecognized = (unread: UnreadTimelineContent | null) => !unread || (!unr
  */
 export async function goBackToCut(id: string): Promise<string | undefined> {
   const keeper = openVersionKeeper()
-  const cut = await readCut(id)
+  if (!keeper) throw new Error('no open project to read a timeline version from')
+  const assertSameProject = () => {
+    if (openVersionKeeper() !== keeper) throw new Error('project closed while going back')
+  }
+  const cut = await readCut(id, keeper)
+  assertSameProject()
   // 留的那一刻要是又有人动了，再留一次：换掉的一定是留过的那一份。
-  while (keeper && await keeper.keepNow() !== useWorkbenchStore.getState().timeline);
-  if (!keeper || openVersionKeeper() !== keeper) throw new Error('project closed while going back')
+  while (true) {
+    assertSameProject()
+    const kept = await keeper.keepNow()
+    assertSameProject()
+    if (kept === useWorkbenchStore.getState().timeline) break
+  }
   const { timeline: left } = useWorkbenchStore.getState()
   useWorkbenchStore.setState((state) => {
     const { timelineVersionsOpen: open } = state
@@ -48,5 +61,6 @@ export async function goBackToCut(id: string): Promise<string | undefined> {
     }
   })
   const content = await contentIdOf(left)
+  if (openVersionKeeper() !== keeper) return undefined
   return useTimelineVersionStore.getState().rows?.find((row) => row.content === content)?.id
 }

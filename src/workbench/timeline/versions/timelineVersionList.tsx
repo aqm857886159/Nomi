@@ -38,9 +38,10 @@ let asked = 0
 /** 先看这一版。连点几行，只认最后点的那一行。 */
 async function look(id: string): Promise<void> {
   const mine = ++asked
-  const { timeline } = await readCut(id)
+  const keeper = openVersionKeeper()
+  const { timeline } = await readCut(id, keeper)
   const state = useWorkbenchStore.getState()
-  if (mine === asked && state.timelineVersionsOpen) state.viewTimelineVersion(id, timeline)
+  if (mine === asked && keeper && openVersionKeeper() === keeper && state.timelineVersionsOpen) state.viewTimelineVersion(id, timeline)
 }
 
 const Row = React.memo(function Row({ row, current, viewed, onLook, onGoBack, going }: {
@@ -98,7 +99,8 @@ export default function TimelineVersionList(): JSX.Element {
   const onLook = React.useCallback((row: TimelineVersionRow) => {
     // 现在这版就在眼前，点它等于「不看了」。
     if (row.content === contentRef.current) { asked += 1; leave(); return }
-    look(row.id).catch(() => toast(t('timelineVersions.cannotOpen'), 'error'))
+    const keeper = openVersionKeeper()
+    look(row.id).catch(() => { if (keeper && openVersionKeeper() === keeper) toast(t('timelineVersions.cannotOpen'), 'error') })
   }, [leave, t])
   const onGoBack = React.useCallback((row: TimelineVersionRow) => {
     setGoing(row.id)

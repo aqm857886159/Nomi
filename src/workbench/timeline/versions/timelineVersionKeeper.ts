@@ -80,13 +80,17 @@ function filesOf(timeline: KernelTimeline, saved: unknown): string[] {
   return addressesIn([saved, playing])
 }
 
-function createKeeper(projectId: string, savedAt: number) {
+function createKeeper(projectId: string, savedAt: number, token: symbol) {
   let seen = cutNow()
   let stretch: Stretch | undefined
   let quiet: ReturnType<typeof setTimeout> | undefined
   /** 不用再留的内容号：盘上有的，和看起来跟它一样的。 */
   let known: Set<string> | undefined
   let stopped = false
+  const isActive = () => !stopped && activeKeeperToken === token
+  const assertActive = () => {
+    if (!isActive()) throw new Error('project closed while keeping timeline versions')
+  }
   // 一件一件来：谁先动的谁先留，不会两笔同时写。头一件是读盘：删素材前要先知道历史版本用着哪些。不挡打开。
   let queue: Promise<unknown> = loadKnown().catch(logNotKept)
   const next = <T>(step: () => Promise<T>): Promise<T> => {
@@ -94,35 +98,45 @@ function createKeeper(projectId: string, savedAt: number) {
     queue = done.catch(() => undefined)
     return done
   }
-  const later = (step: () => Promise<unknown>) => { void next(step).catch(logNotKept) }
+  const later = (step: () => Promise<unknown>) => {
+    if (!isActive()) return
+    void next(async () => {
+      if (!isActive()) return
+      await step()
+    }).catch(logNotKept)
+  }
 
   async function loadKnown(): Promise<Set<string>> {
     if (known) return known
-    const { rows } = await listOpenVersions(projectId, () => !stopped)
+    const { rows } = await listOpenVersions(projectId, isActive)
     known = new Set(rows.map(({ content }) => content))
     return known
   }
 
   async function write(cut: Cut, row: Pick<TimelineVersion, 'by' | 'said' | 'done'>, at: number): Promise<void> {
+    if (!isActive()) return
     const bridge = timelineVersionBridge()
     if (!bridge) return
     const { timeline, unread } = cut
     const [content, saved] = [await cut.content, saveTimeline(timeline, unread)]
+    if (!isActive()) return
     const files = filesOf(timeline, saved)
     // 先算进「在用」再写：写的这一小会儿里，它用着的画面也删不掉。
-    if (!stopped) useTimelineVersionStore.setState((state) => ({ files: state.files && [...new Set([...state.files, ...files])] }))
+    if (isActive()) useTimelineVersionStore.setState((state) => ({ files: state.files && [...new Set([...state.files, ...files])] }))
     const kept = unwrapIpcResult(await bridge.keep(projectId, {
       ...row, content, files, at: new Date(at).toISOString(), seconds: computeTimelineDuration(timeline) / timeline.fps, timeline: saved,
     }), 'nomi:projects:timeline-version-keep')
     known?.add(content)
-    if (stopped) return
+    if (!isActive()) return
     useTimelineVersionStore.setState(({ rows }) => ({ rows: rows && [kept.row, ...rows.filter(({ id }) => id !== kept.row.id)].sort(newestFirst) }))
   }
 
   /** 这一段到此为止，留下来。撤回去了的、看不出变化的不留。没留成就还是这一段，下回接着留。 */
   async function close(): Promise<void> {
     clearTimeout(quiet)
+    if (!isActive()) return
     if (stretch && !isEmpty(seen) && !known?.has(await seen.content)) {
+      if (!isActive()) return
       const { base, by, said, lastAt } = stretch
       if (looksSame(base.timeline, seen.timeline)) known?.add(await seen.content)
       else await write(seen, { by, ...(said ? { said } : {}), done: versionFacts(base.timeline, seen.timeline, called) }, lastAt)
@@ -131,18 +145,23 @@ function createKeeper(projectId: string, savedAt: number) {
   }
 
   async function take(now: Cut, who: Who, at: number): Promise<void> {
+    if (!isActive()) return
     const [content, before] = [await now.content, seen]
+    if (!isActive()) return
     if (content === await before.content) { seen = now; return }
     const already = await loadKnown().catch((error: unknown) => { logNotKept(error); return new Set<string>() })
+    if (!isActive()) return
     try {
       // 开始留之前就有的那一份（老项目、上次没来得及留的），第一次动它之前先留下。
       if (!stretch && !isEmpty(before) && !already.has(await before.content)) await write(before, { done: openedFacts(before.timeline) }, savedAt)
+      if (!isActive()) return
       if (stretch && !already.has(content) && (stretch.by !== who.by || stretch.turnId !== who.turnId || (isEmpty(now) && !isEmpty(stretch.base)))) await close()
     } catch (error) {
       // 前一段没留成（盘满了）：记下来，手头这一段照常往后记，不把它算到别人头上。
       logNotKept(error)
       stretch = undefined
     }
+    if (!isActive()) return
     seen = now
     if (already.has(content) || (stretch && content === await stretch.base.content)) { clearTimeout(quiet); stretch = undefined; return }
     stretch = { base: before, startedAt: at, ...stretch, ...who, lastAt: at }
@@ -151,7 +170,7 @@ function createKeeper(projectId: string, savedAt: number) {
 
   function waitForQuiet(at: number): void {
     clearTimeout(quiet)
-    if (!stretch || stopped) return
+    if (!stretch || !isActive()) return
     quiet = setTimeout(() => later(async () => {
       if (stretch?.turnId && turnRunning()) waitForQuiet(Date.now())
       else await close()
@@ -160,6 +179,7 @@ function createKeeper(projectId: string, savedAt: number) {
 
   let shown = useWorkbenchStore.getState().timeline
   const stopWatching = useWorkbenchStore.subscribe((state) => state.persistRevision, () => {
+    if (!isActive()) return
     const { timeline } = useWorkbenchStore.getState()
     if (timeline === shown) return
     shown = timeline
@@ -172,20 +192,40 @@ function createKeeper(projectId: string, savedAt: number) {
     running = active.running
   })
 
-  return {
+  const instance = {
     projectId,
     /** 收住手头这一段。助手正在做的那一轮等它做完。 */
-    settle: () => next(async () => { await loadKnown(); if (!(stretch?.turnId && turnRunning())) await close() }),
+    settle: () => {
+      if (!isActive()) return Promise.resolve()
+      return next(async () => {
+        if (!isActive()) return
+        await loadKnown()
+        if (!isActive()) return
+        if (!(stretch?.turnId && turnRunning())) await close()
+      })
+    },
     /** 现在这版一定留好，留不成就抛。给回留好的是哪一份：这期间又动过，它就不是现在那一份了。 */
-    keepNow: () => next(async () => {
-      const { timeline } = useWorkbenchStore.getState()
-      await loadKnown()
-      await take(cutNow(), whoMadeIt(), Date.now())
-      await close()
-      const content = await seen.content
-      if (!isEmpty(seen) && !useTimelineVersionStore.getState().rows?.some((row) => row.content === content)) await write(seen, { done: [] }, Date.now())
-      return timeline
-    }),
+    keepNow: () => {
+      if (!isActive()) return Promise.reject(new Error('project closed while keeping timeline versions'))
+      return next(async () => {
+        assertActive()
+        const { timeline } = useWorkbenchStore.getState()
+        const [now, who, at] = [cutNow(), whoMadeIt(), Date.now()]
+        const already = await loadKnown()
+        assertActive()
+        await take(now, who, at)
+        assertActive()
+        await close()
+        assertActive()
+        const content = await seen.content
+        assertActive()
+        if (!isEmpty(seen) && !already.has(content) && !known?.has(content)) {
+          await write(seen, { done: [] }, Date.now())
+          assertActive()
+        }
+        return timeline
+      })
+    },
     stop() {
       stopped = true
       clearTimeout(quiet)
@@ -193,16 +233,21 @@ function createKeeper(projectId: string, savedAt: number) {
       stopListening()
     },
   }
+  return instance
 }
 
+let activeKeeperToken: symbol | undefined
 let keeper: ReturnType<typeof createKeeper> | undefined
 
 /** 项目打开之后开始留。savedAt = 这个项目上次存盘的时刻。 */
 export function startKeepingVersions(projectId: string, savedAt: number): void {
   stopKeepingVersions()
-  keeper = createKeeper(projectId, savedAt)
+  const token = Symbol(projectId)
+  activeKeeperToken = token
+  keeper = createKeeper(projectId, savedAt, token)
 }
 export function stopKeepingVersions(): void {
+  activeKeeperToken = undefined
   keeper?.stop()
   keeper = undefined
 }

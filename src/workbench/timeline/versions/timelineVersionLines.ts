@@ -13,11 +13,14 @@ const MOST = 5
  * 写法和「历史版本」那张列表一样。一版都没留过就什么都不带。
  */
 export async function recentVersions(projectId: string): Promise<{ versions: { how: string; recent: string[] } } | undefined> {
-  if (openVersionKeeper()?.projectId !== projectId) return undefined
+  const keeper = openVersionKeeper()
+  if (!keeper || keeper.projectId !== projectId) return undefined
   await settleTimelineVersions()
+  if (openVersionKeeper() !== keeper) return undefined
   const rows = useTimelineVersionStore.getState().rows ?? []
   if (rows.length === 0) return undefined
   const now = await contentIdOf(useWorkbenchStore.getState().timeline)
+  if (openVersionKeeper() !== keeper) return undefined
   const t: TFunction = i18n.t
   const recent = rows.slice(0, MOST).map((row) => {
     const { day, time } = versionWhen(row, t, i18n.language)
