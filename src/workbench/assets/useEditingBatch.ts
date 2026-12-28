@@ -2,8 +2,9 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { confirmEditingCopy } from './confirmEditingCopy'
 import { logRendererError } from '../../desktop/rendererLog'
+import type { EditingFileLanding, EditingFileReceipt } from '../timeline/editingFileLanding'
 import {
-  isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction,
+  isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction, type ProjectExecutionContext,
 } from '../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../workbenchStore'
 import { ASSET_KIND_FILTER_VALUES } from './assetLibraryPanelFilters'
@@ -13,6 +14,7 @@ import { importFilesToLibrary, type LibrarySkip } from './importAudioToLibrary'
 import type { ImportBatchFeedbackProps } from './ImportBatchFeedback'
 
 type Source = File[] | DataTransfer
+type Landing = (project: ProjectExecutionContext) => EditingFileLanding | null
 type Progress = Omit<ImportBatchFeedbackProps, 'onDismiss' | 'onCancel'>
 type Batch = {
   lifetime: AbortSignal
@@ -58,11 +60,14 @@ export function useEditingBatch() {
     return () => lifetime.removeEventListener('abort', retire)
   }, [lifetime, owner])
 
-  const start = React.useCallback(async (source: Source) => {
+  const start = React.useCallback(async (source: Source, capture?: Landing) => {
     if (active.current) return
     return withProjectAction(project => {
       const controller = new AbortController()
       const signal = AbortSignal.any([project.signal, controller.signal])
+      // Keep the drop target tied to this session, before any directory reads yield.
+      const landing = capture?.(project)
+      const receipts: EditingFileReceipt[] = []
       const batchId = crypto.randomUUID()
       const order = new Map<string, number>()
       const previews = new Map<File, NonNullable<Progress['activeFile']>>()
@@ -115,7 +120,8 @@ export function useEditingBatch() {
             if ('asset' in row) {
               const path = row.asset.data.relativePath
               const state = useWorkbenchStore.getState()
-              if (!order.size && !signal.aborted && state.workspaceMode === 'preview') {
+              if (landing) receipts[row.index] = { ...row.asset, inputName: files[row.index].relativePath }
+              if (!capture && !order.size && !signal.aborted && state.workspaceMode === 'preview') {
                 state.askTimelineAssets(ASSET_KIND_FILTER_VALUES)
               }
               if (typeof path === 'string' && path) order.set(path, Math.min(row.index, order.get(path) ?? row.index))
@@ -125,6 +131,22 @@ export function useEditingBatch() {
             refresh()
           },
         })
+        if (!capture || !current() || signal.aborted || !order.size) return
+        if (!landing) {
+          progress.notice = t('assetLibrary.importKept')
+          return
+        }
+        progress.notice = t('assetLibrary.importPlacing')
+        publish(true)
+        // Skip holes left by rejected files. Completion order must never decide clip order.
+        const placed = await landing.place(receipts.filter(Boolean), signal)
+        if (placed.status === 'cancelled') progress.notice = t('assetLibrary.importStopped')
+        else if (placed.status === 'placed' || placed.status === 'empty') {
+          progress.notice = undefined
+          for (const name of placed.skipped) {
+            progress.skipped.push({ name, reason: t('assetLibrary.importNotPlaced') })
+          }
+        } else progress.notice = t('assetLibrary.importKept')
       }
       return run().catch((error: unknown) => {
         if (!current()) return

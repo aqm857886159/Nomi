@@ -3,6 +3,9 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
 import { TooltipProvider } from '../../design/tooltip'
+import { createTimelineHistory } from '../history/historyMiddleware'
+import TimelinePanel from '../timeline/TimelinePanel'
+import { createDefaultTimeline } from '../timeline/kernel/timelineSavedForm'
 import { EditingDropZone } from './EditingDropZone'
 import type { DirEntryLike } from './assetFileDropIntake'
 import { ImportBatchFeedback } from './ImportBatchFeedback'
@@ -26,16 +29,16 @@ const drawer = () => useWorkbenchStore.getState().previewAssetKinds
 function holdImports() {
   const listeners = new Set<Listener>()
   const cancelled: string[] = []
-  const sent: { file: File; request: Request; finish(): void; abort(): void; unreadable(): void }[] = []
+  const sent: { file: File; request: Request; finish(durationSeconds?: number | null): void; abort(): void; unreadable(): void }[] = []
   const importNativeFile: NativeImport = (file, request) => new Promise<Awaited<ReturnType<NativeImport>>>((resolve, reject) => {
     const { projectId, fileName: name } = request
-    const relativePath = 'assets/imported/' + name
+    const relativePath = 'assets/imported/' + (file.webkitRelativePath || name)
     const date = '2026-01-01T00:00:00Z'
     sent.push({
       file, request,
-      finish: () => resolve({ ok: true, asset: {
-        id: projectId + '/' + name, name, userId: 'local', projectId, createdAt: date, updatedAt: date,
-        data: { relativePath, url: 'nomi-local://asset/' + projectId + '/' + relativePath, mediaType: file.type.split('/')[0], kind: 'upload', durationSeconds: 2, width: 1280, height: 720 },
+      finish: (durationSeconds = 2) => resolve({ ok: true, asset: {
+        id: projectId + '/' + (file.webkitRelativePath || name), name, userId: 'local', projectId, createdAt: date, updatedAt: date,
+        data: { relativePath, url: 'nomi-local://asset/' + projectId + '/' + relativePath, mediaType: file.type.split('/')[0], kind: 'upload', durationSeconds: durationSeconds ?? undefined, width: 1280, height: 720 },
       } }),
       unreadable: () => resolve({ ok: false, failure: { code: 'capability_execution_failed', reason: 'decode-failed' } }),
       abort: () => reject(new DOMException('Cancelled', 'AbortError')),
@@ -50,7 +53,7 @@ function holdImports() {
   return { sent, cancelled, listeners }
 }
 
-async function mountBatch(surface = false) {
+async function mountBatch(surface?: 'stage' | 'timeline') {
   const previous = useWorkbenchStore.getState()
   const canvas = useGenerationCanvasStore.getState()
   const session = createProjectSessionTestHarness()
@@ -77,12 +80,20 @@ async function mountBatch(surface = false) {
       <MantineProvider env="test">
         <TooltipProvider>
           <EditingImportContext value={batch}>
-            <EditingDropZone region="stage">Stage</EditingDropZone>
+            {surface === 'timeline'
+              ? <TimelinePanel density="full" regionLabel="Editing" />
+              : <EditingDropZone region="stage">Stage</EditingDropZone>}
             {batch.feedback && <ImportBatchFeedback key={batch.value.batchId} {...batch.feedback} />}
           </EditingImportContext>
         </TooltipProvider>
       </MantineProvider>
     ) : null
+  }
+  if (surface === 'timeline') {
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+    const history = createTimelineHistory()
+    useWorkbenchStore.setState({ timeline: createDefaultTimeline(), timelineHistory: history, timelineLanding: null })
+    onTestFinished(async () => { await act(async () => history.release()) })
   }
   if (surface) {
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }))
@@ -241,7 +252,7 @@ it.each(['zh-CN', 'en'])('keeps the accepted file and names each skipped folder 
   const duplicate = i18n.t('assetLibrary.importDuplicate')
   expect(new Set([unsupported, damaged, duplicate]).size).toBe(3)
   onTestFinished(async () => { await i18n.changeLanguage(initial) })
-  const { sent, read, host, untouched } = await mountBatch(true)
+  const { sent, read, host, untouched } = await mountBatch('stage')
   const file = (name: string, type = 'image/png'): DirEntryLike => {
     const source = new File(['x'], name, { type })
     return { name, isFile: true, isDirectory: false, file: ok => ok(source) }
@@ -277,7 +288,7 @@ it.each(['zh-CN', 'en'])('keeps the accepted file and names each skipped folder 
 })
 
 it('does not submit the good prefix of a looping directory or leave the batch busy', async () => {
-  const { sent, read, host, untouched } = await mountBatch(true)
+  const { sent, read, host, untouched } = await mountBatch('stage')
   const good: DirEntryLike = { name: '1.mp4', isFile: true, isDirectory: false, file: ok => ok(clip(1)) }
   const root: DirEntryLike = { name: 'shoot', isFile: false, isDirectory: true }
   const pages = [[good], [root]]
@@ -295,4 +306,118 @@ it('does not submit the good prefix of a looping directory or leave the batch bu
   expect(read().feedback).toMatchObject({ done: 0, total: 0, skipped: [] })
   expect(host.querySelector('[role="status"]')?.textContent).toBe(i18n.t('assetLibrary.importScanLimit'))
   untouched()
+})
+
+it('ends the placement notice when stopped after the last copy', async () => {
+  const { sent, cancelled, read, untouched } = await mountBatch()
+  await act(async () => {
+    void read().drop([clip(1)], () => ({
+      place: async (_assets, signal) => {
+        await new Promise<void>(resolve => signal!.addEventListener('abort', () => resolve(), { once: true }))
+        return { status: 'cancelled', placed: 0, skipped: [] }
+      },
+    }))
+  })
+  await act(async () => sent[0]!.finish())
+  expect(read().feedback?.notice).toBe(i18n.t('assetLibrary.importPlacing'))
+  await act(async () => read().feedback!.onCancel!())
+  expect(read().value.busy).toBe(false)
+  expect(read().value.order).toEqual(new Map([['assets/imported/1.mp4', 0]]))
+  expect(read().feedback?.notice).toBe(i18n.t('assetLibrary.importStopped'))
+  expect(read().feedback?.onCancel).toBeUndefined()
+  expect(cancelled).toEqual([])
+  untouched()
+})
+
+it('holds the timeline landing through native import and commits one ordered sequence at zero on an empty cut', async () => {
+  const { sent, host, read } = await mountBatch('timeline')
+  const state = useWorkbenchStore.getState
+  const tracks = host.querySelector<HTMLElement>('.workbench-timeline__tracks')!
+  const originalScroll = Element.prototype.scrollIntoView
+  Element.prototype.scrollIntoView = vi.fn()
+  onTestFinished(() => { Element.prototype.scrollIntoView = originalScroll })
+  const before = state().timeline
+  const files = [clip(10), clip(2)]
+  const data = { types: ['Files'], files, items: files.map(file => ({ kind: 'file', type: file.type, getAsFile: () => file })), dropEffect: 'none' }
+  async function dispatch(type: string) {
+    const event = Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 370, clientY: 20 }), { dataTransfer: data })
+    await act(async () => { tracks.dispatchEvent(event) })
+    return event.defaultPrevented
+  }
+  expect(await dispatch('dragover')).toBe(true)
+  expect(state().timelineLanding).not.toBeNull()
+  expect(data.dropEffect).toBe('copy')
+  await dispatch('dragleave')
+  expect(state().timelineLanding).toBeNull()
+  await dispatch('dragover')
+  act(() => { window.dispatchEvent(new Event('blur')) })
+  expect(state().timelineLanding).toBeNull()
+  expect(await dispatch('drop')).toBe(true)
+  expect(sent.map(item => item.file.name)).toEqual(['2.mp4', '10.mp4'])
+  expect(state().timelineLanding).not.toBeNull()
+  expect(await dispatch('dragover')).toBe(true)
+  expect(data.dropEffect).toBe('none')
+  await act(async () => sent[1]!.finish())
+  expect(state().timeline).toBe(before)
+  expect(state().timelineLanding).not.toBeNull()
+  await act(async () => sent[0]!.finish())
+  expect(read().value.busy).toBe(false)
+  expect(state().timelineLanding).toBeNull()
+  expect(drawer()).toBeNull()
+  expect(state().timeline.tracks.flatMap(track => track.clips).map(item => [item.label, item.startFrame, item.endFrame])).toEqual([
+    ['2.mp4', 0, 60], ['10.mp4', 60, 120],
+  ])
+  act(() => state().undoTimeline())
+  expect(state().timeline.tracks).toEqual(before.tracks)
+})
+
+it('keeps receipts in Assets without disturbing the cut when the drop target is lost', async () => {
+  const { sent, read, untouched } = await mountBatch()
+  await act(async () => { void read().drop([clip(1)], () => null) })
+  await act(async () => sent[0]!.finish())
+  expect(drawer()).toBeNull()
+  expect(read().value.order).toEqual(new Map([['assets/imported/1.mp4', 0]]))
+  expect(read().feedback?.notice).toBe(i18n.t('assetLibrary.importKept'))
+  expect(read().value.busy).toBe(false)
+  untouched()
+})
+
+it.each([
+  ['zh-CN', '查看文件名', '重复文件', '不支持的格式', '已入库，未放到时间轴，可从素材栏拖入'],
+  ['en', 'Show filenames', 'Duplicate file', 'Unsupported format', 'In Assets but not on the timeline. Drag from Assets to try again.'],
+])('names the imported file left off the timeline after a partial drop in %s', async (locale, show, duplicate, unsupported, kept) => {
+  const language = i18n.language
+  await i18n.changeLanguage(locale)
+  onTestFinished(async () => { await i18n.changeLanguage(language) })
+  const { sent, host, read } = await mountBatch('timeline')
+  // Only the unknown-duration video needs a metadata probe. This browser cannot decode it.
+  const probe = vi.spyOn(HTMLMediaElement.prototype, 'src', 'set').mockImplementation(function (this: HTMLMediaElement) {
+    queueMicrotask(() => this.dispatchEvent(new Event('error')))
+  })
+  const load = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+  const scroll = Element.prototype.scrollIntoView
+  Element.prototype.scrollIntoView = vi.fn()
+  onTestFinished(() => {
+    probe.mockRestore()
+    load.mockRestore()
+    Element.prototype.scrollIntoView = scroll
+  })
+  const named = (folder: string) => Object.defineProperty(clip(3), 'webkitRelativePath', { value: folder + '/3.mp4' })
+  const ok = named('A'), unplaced = named('B')
+  const files = [unplaced, new File(['x'], '0.xyz'), ok, ok]
+  const data = { types: ['Files'], files, items: files.map(file => ({ kind: 'file', type: file.type, getAsFile: () => file })) }
+  const event = Object.assign(new MouseEvent('drop', { bubbles: true, cancelable: true, clientX: 370, clientY: 20 }), { dataTransfer: data })
+  await act(async () => { host.querySelector('.workbench-timeline__tracks')!.dispatchEvent(event) })
+  expect(event.defaultPrevented).toBe(true)
+  expect(sent.map(row => row.file.webkitRelativePath)).toEqual(['A/3.mp4', 'B/3.mp4'])
+  await act(async () => { sent[1]!.finish(null); sent[0]!.finish() })
+  expect(read().feedback).toMatchObject({ total: 4, done: 4 })
+  expect(read().value.order?.size).toBe(2)
+  const clips = useWorkbenchStore.getState().timeline.tracks.flatMap(track => track.clips)
+  expect(clips.map(item => item.sourceNodeId)).toEqual(['asset:assets/imported/A/3.mp4'])
+  const button = host.querySelector<HTMLButtonElement>('button[aria-label="' + show + '"]')
+  expect(button).not.toBeNull()
+  await act(() => button!.click())
+  const rows = [...host.querySelectorAll('li')].map(row => row.textContent)
+  expect(rows).toEqual(['A/3.mp4 · ' + duplicate, '0.xyz · ' + unsupported, 'B/3.mp4 · ' + kept])
 })
