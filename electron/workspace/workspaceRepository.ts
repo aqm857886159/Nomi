@@ -3,7 +3,7 @@ import { WorkspaceImageWrite } from "./workspaceEmbeddedImages";
 import { availableProjectName, projectNameAfterSave } from "../shared/projectNaming";
 import { readWorkspaceProjectSummary, type WorkspaceProjectSummary } from "./workspaceProjectSummary";
 import { isViewportSave, withSavedViewports } from "../shared/canvas/canvasViewports";
-import { withShotDialogueInPrompt } from "../shared/canvas/shotDialogueInPrompt";
+import { keepUnreplayedDialogue, withShotDialogueInPrompt } from "../shared/canvas/shotDialogueInPrompt";
 import { assertProjectAgentBinding, sameProjectAgentBinding, type ProjectBinding } from "../shared/projectBinding";
 import fs from "node:fs";
 import crypto from "node:crypto";
@@ -451,7 +451,7 @@ export async function saveWorkspaceProject(
  */
 export async function updateWorkspaceProject(
   projectId: string,
-  change: (existing: WorkspaceProjectRecordV2, stored: WorkspaceProjectRecordV2) => unknown,
+  change: (existing: WorkspaceProjectRecordV2) => unknown,
   deps: WorkspaceRepositoryDeps,
   kind: "content" | "viewports" = "content",
   beforeWrite?: (rootPath: string) => Promise<void>,
@@ -475,19 +475,22 @@ export async function updateWorkspaceProject(
     // 只有根目录 project.json 的老项目：还没人打开过就先迁移，锁内才有现值可改。
     if (!hasWorkspaceManifest(entry.rootPath)) await readManifestOrMigrateLegacyAsync(entry.rootPath);
     const outcome = await withWorkspaceManifestStagedMutation<{
-      written: WorkspaceProjectRecordV2 | null; existing: WorkspaceProjectRecordV2;
+      written: WorkspaceProjectRecordV2 | null; existing: WorkspaceProjectRecordV2; keptDialogue?: boolean;
     } | null>(entry.rootPath, (context) => {
       const existing = context.current;
       if (!existing || existing.id !== projectId) return null;
       // 要改内容的人看到的和读出来的一样（老台词已经在提示词里）；只存视角时盘上内容原样不动。
-      const record = change(withShotDialogueInPrompt(existing), existing);
+      const current = withShotDialogueInPrompt(existing);
+      const record = change(current);
       if (record === null) return { written: null, existing };
       if (kind === "viewports") {
         const { payload } = withSavedViewports(existing, inputPayload(record));
         return { written: context.replace({ payload }), existing };
       }
       const now = Date.now();
-      const payload = inputPayload(record);
+      // 项目库改名和后台交图都可能带回未重放的读件。在共同写口保留旧台词，回执仍给调用者可见的内容。
+      const submittedPayload = inputPayload(record);
+      const payload = current === existing ? submittedPayload : keepUnreplayedDialogue(existing.payload, submittedPayload);
       const naming = projectNameAfterSave(existing, payload, inputName(record));
       const next = normalizeWorkspaceProjectRecord({
         ...existing,
@@ -529,7 +532,7 @@ export async function updateWorkspaceProject(
         context.replaceBackup(backupCandidate);
       }
       return new WorkspaceImageWrite(projectId, payload, (images) => ({
-        written: context.replace(next, images), existing,
+        written: context.replace(next, images), existing, keptDialogue: payload !== submittedPayload,
       }));
     }, {}, {
       localizeEmbeddedMedia: kind === "content",
@@ -550,7 +553,7 @@ export async function updateWorkspaceProject(
     });
     if (!outcome) return null;
     if (!outcome.written) return normalizeWorkspaceProjectRecord({ ...outcome.existing, lastKnownRootPath: entry.rootPath });
-    const { written } = outcome;
+    const written = outcome.keptDialogue ? withShotDialogueInPrompt(outcome.written) : outcome.written;
     const metadataChanged =
       entry.name !== written.name ||
       entry.missing ||

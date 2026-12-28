@@ -6,7 +6,6 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { isViewportSave, withSavedViewports } from "../shared/canvas/canvasViewports";
-import { keepUnreplayedDialogue, withShotDialogueInPrompt } from "../shared/canvas/shotDialogueInPrompt";
 import { ensureExportDirs } from "../export/exportPaths";
 import { readJsonFileAsync, writeJsonFileAtomicAsync } from "../jsonFile";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
@@ -417,18 +416,13 @@ export async function updateProject(
   const target = findWorkspaceForEdit(deps.settingsRoot, id);
   if (target) {
     let before: ProjectRecord | undefined;
-    let keptDialogue = false;
-    const written = await updateWorkspaceProject(id, (current, stored) => {
+    const written = await updateWorkspaceProject(id, current => {
       const next = change(current);
-      if (!next) return null;
-      const pending = current === stored ? next : keepUnreplayedDialogue(stored, next);
-      keptDialogue = pending !== next;
-      // 后台只记真正改过的那几格，不把打开时才会合并的原话记成一次用户修改。
-      before = keptDialogue ? stored : current;
-      return pending;
+      if (next) before = current;
+      return next;
     }, deps, "content", undefined, target);
     if (before && written) logCanvasChange(id, before, written);
-    return keptDialogue && written ? withShotDialogueInPrompt(written) : written;
+    return written;
   }
   return enqueueProjectWrite(id, deps, async () => {
     const projectDir = legacyProjectDirById(id);

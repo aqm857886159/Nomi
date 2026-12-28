@@ -7,7 +7,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { seedOldUserData } from '../../tests/world'
 const dirs = vi.hoisted(() => ({ root: '' }))
 vi.mock('electron', () => ({ app: { isPackaged: false, getPath: (name: string) => path.join(dirs.root, name), getAppPath: () => process.cwd(), getName: () => 'Nomi', getVersion: () => '0.21.0', on: () => undefined } }))
-import { createProject, readProjectAsync, saveProject, updateProject } from './repository'
+import { createProject, readProject, readProjectAsync, saveProject, updateProject } from './repository'
 import { readProjectForOpening } from './projectOpenRead'
 import { appendEvents, readRecoveryTail, resetEventLogStateForTests } from '../events/eventLogRepository'
 import { semanticCanvasNodeSnapshotFromGraph } from '../shared/canvas/canvasNodeScopeSnapshot'
@@ -18,6 +18,7 @@ import { captureCanvasWorkflowTemplate } from '../../src/workbench/generationCan
 import { buildCatalogTaskRequest } from '../../src/workbench/generationCanvas/runner/catalogTaskActions'
 import { useGenerationCanvasStore } from '../../src/workbench/generationCanvas/store/generationCanvasStore'
 import { createWorkbenchProjectPersistenceService } from '../../src/workbench/project/projectPersistenceService'
+import { renameLocalProject } from '../../src/workbench/project/projectRepository'
 import { persistActiveWorkbenchProjectNow } from '../../src/workbench/project/workbenchProjectSession'
 
 type Saved = { id: string; payload: { generationCanvas: GenerationCanvasSnapshot } }
@@ -56,7 +57,7 @@ beforeEach(() => {
   undo.push(world.activate(), world.cleanup)
   const storage = new Map<string, string>()
   vi.stubGlobal('window', {
-    nomiDesktop: { projects: { readAsync: readProjectAsync, listAsync: async () => [], save }, events: { recoveryTail: readRecoveryTail } },
+    nomiDesktop: { projects: { read: readProject, readAsync: readProjectAsync, listAsync: async () => [], save }, events: { recoveryTail: readRecoveryTail } },
     localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) },
     setTimeout, clearTimeout, dispatchEvent: () => true, addEventListener: () => {}, removeEventListener: () => {},
   })
@@ -115,7 +116,7 @@ it('存了再开、再存再开，那句话只有一遍；旧版没存完的那�
   expect(canvas().nodes.filter((node) => 'dialogue' in node.meta!)).toEqual([])
 })
 
-it.each([false, true])('旧快照只改提示词的恢复尾巴不能丢独立台词，手动删掉后不再补回（后台写入 %s）', async (background) => {
+it.each(['直接打开', '后台更新', '项目库改名'])('旧快照只改提示词的恢复尾巴不能丢独立台词，手动删掉后不再补回（%s）', async (entry) => {
   await open()
   const { id, payload } = saved()
   const shot = byShot(payload.generationCanvas.nodes)['own-caption/video']!
@@ -134,7 +135,12 @@ it.each([false, true])('旧快照只改提示词的恢复尾巴不能丢独立�
   expect(restored().meta).not.toHaveProperty('dialogue')
   const prompt = '镜头从书架慢慢推近'
   appendEvents(id, [{ id: 'edit', source: 'user', type: 'canvas.node.prompt-changed', payload: { nodeId: shot.id, prompt } }])
-  if (background) await updateProject(id, current => ({ ...current, name: '后台更新' }))
+  if (entry === '后台更新') await updateProject(id, current => ({ ...current, name: entry }))
+  if (entry === '项目库改名') {
+    for (const release of releases.splice(0)) await release()
+    expect(await renameLocalProject(id, entry, folder)).toMatchObject({ name: entry })
+    expect(saved()).toMatchObject({ name: entry })
+  }
   expect(readRecoveryTail(id, base!.seq)).toEqual([{ seq: base!.seq + 1, type: 'canvas.node.prompt-changed', payload: { nodeId: shot.id, prompt } }])
   const before = onDisk()
   await open()

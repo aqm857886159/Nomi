@@ -23,6 +23,7 @@ import type { LaneComposerContext, LaneConversationAddress, LaneDesktopCommand, 
 import { laneConversationOf } from '../../../../electron/shared/agentLane/laneConversation'
 import { laneComposerIntent, type LaneComposerIntent } from '../../../../electron/shared/agentLane/laneComposerIntent'
 import { LaneCommandFailure, laneCommandFailureAsResult } from './laneCommandFailure'
+import { flushPermissionWrites, permissionPending } from './pendingLanePermissions'
 import { useWorkbenchStore } from '../../workbenchStore'
 
 export type LaneCommandResult = LaneDesktopResult
@@ -298,6 +299,11 @@ export function createLaneClient(
 
   const open: LaneClient['open'] = async (binding, model) => {
     const generation = ++epoch
+    // 旧会话尚可写时先撤回；不能让旧命令反过来等待本次 opening。
+    if (current && permissionPending()) {
+      await flushPermissionWrites()
+      if (generation !== epoch) return stale()
+    }
     current = null
     reopen = null
     openingProjections.clear()
@@ -338,6 +344,10 @@ export function createLaneClient(
     close: async () => {
       cancelFrames()
       const closing = ++epoch
+      if (current && permissionPending()) {
+        await flushPermissionWrites()
+        if (closing !== epoch) return
+      }
       reopen = null
       const result = await send({ kind: 'workspace-close' })
       if (!result.ok) throw new LaneCommandFailure(result.code, result.diagnostic)

@@ -64,12 +64,10 @@ export function withShotDialogueInPrompt<T extends { payload?: unknown }>(projec
   return { ...project, payload: { ...payload, generationCanvas: { ...canvas, nodes, ...(workflowTemplates === canvas.workflowTemplates ? {} : { workflowTemplates }) } } };
 }
 
-/** 后台交回结果时没接过日志。游标和提示词都没改的老镜头，原话留给打开项目的那一步。 */
-export function keepUnreplayedDialogue<T extends { payload?: unknown }>(saved: { payload?: unknown }, next: T): T {
-  const old = saved.payload;
-  const payload = next.payload;
-  if (!isBag(old) || !old.generationCanvasLastSeq || !isBag(payload) || old.generationCanvasLastSeq !== payload.generationCanvasLastSeq) return next;
-  if (!isBag(old.generationCanvas) || !Array.isArray(old.generationCanvas.nodes) || !isBag(payload.generationCanvas)) return next;
+/** 游标和提示词都没改的老镜头，原话留给重放日志之后再合并。 */
+export function keepUnreplayedDialogue(old: unknown, payload: unknown): unknown {
+  if (!isBag(old) || !old.generationCanvasLastSeq || !isBag(payload) || old.generationCanvasLastSeq !== payload.generationCanvasLastSeq) return payload;
+  if (!isBag(old.generationCanvas) || !Array.isArray(old.generationCanvas.nodes) || !isBag(payload.generationCanvas)) return payload;
   const canvas = payload.generationCanvas;
   const originals = new Map(old.generationCanvas.nodes.filter(isBag).map((node) => [node.id, node]));
   const nodes = mapSame(canvas.nodes, (node) => {
@@ -85,5 +83,5 @@ export function keepUnreplayedDialogue<T extends { payload?: unknown }>(saved: {
     }
     return { ...node, prompt: original.prompt, meta };
   });
-  return nodes === canvas.nodes ? next : { ...next, payload: { ...payload, generationCanvas: { ...canvas, nodes } } };
+  return nodes === canvas.nodes ? payload : { ...payload, generationCanvas: { ...canvas, nodes } };
 }

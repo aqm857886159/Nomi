@@ -164,7 +164,7 @@ describe('切换花费权限', () => {
       .toEqual([[{ mode: 'direct' }], [{ mode: 'request' }]]))
   })
 
-  it('换项目后旧回执和队列中的旧操作都不能改新项目的权限', async () => {
+  it('新项目已读到直接生成时仍落实上个面板的撤回，不重放旧授权或旧回执', async () => {
     const renderer = createReactTestRenderer()
     const receipt = deferred()
     fixture.setPolicy.mockReturnValueOnce(receipt.promise).mockResolvedValue({ ok: true })
@@ -172,12 +172,13 @@ describe('切换花费权限', () => {
     actions.setPermission('direct', '480p')
     await vi.waitFor(() => expect(fixture.setPolicy).toHaveBeenCalledOnce())
     actions.setPermission('request')
+    actions.setPermission('direct', '720p')
     renderer.close()
     fixture.owner = { subscriptionId: 'workspace-b', binding: { projectId: 'project-b', immutableProjectUuid: 'uuid-b' } }
+    fixture.state.projectAgentApprovalPolicy = { mode: 'direct' }
     receipt.resolve({ ok: true })
-    mountActions().setPermission('request')
     await vi.waitFor(() => expect(fixture.state.setProjectAgentApprovalPolicy).toHaveBeenCalledWith({ mode: 'request' }))
-    expect(fixture.setPolicy).toHaveBeenCalledTimes(2)
+    expect(fixture.setPolicy.mock.calls).toEqual([[{ mode: 'direct' }, '480p'], [{ mode: 'request' }, undefined]])
     expect(fixture.state.setProjectAgentApprovalPolicy).toHaveBeenCalledOnce()
   })
 })

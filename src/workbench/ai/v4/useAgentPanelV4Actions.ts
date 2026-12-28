@@ -4,7 +4,6 @@ import { mentionUrlsInOrder } from '../../assets/promptMentions'
 import { storyboardShotIdsForTarget, isStoryboardReference } from '../resident/residentReferences'
 // Composer intent and input remain local; the lane owns execution, model catalog resolution, and approvals.
 import React from 'react'
-import pLimit from 'p-limit'
 import { useTranslation } from 'react-i18next'
 import type { LaneThinkingLevel } from '../../../../electron/shared/agentLane/laneContracts'
 import { LANE_COMPOSER_CONTEXT_LIMITS, truncateUtf8ToBytes, type LaneComposerContext } from '../../../../electron/shared/agentLane/laneDesktopContracts'
@@ -12,6 +11,7 @@ import { projectDomainProblem, type NomiProblemIdentity } from '../../../../elec
 import type { PreconditionSet } from '../../../../electron/shared/capabilityTargeting'
 import { laneClient, type LaneCommandResult } from '../lane/laneClient'
 import { deleteLaneWithUndo } from '../lane/pendingLaneDeletes'
+import { permissionPending, writePermission } from '../lane/pendingLanePermissions'
 import { showUndoToast } from '../../../utils/showUndoToast'
 import { openFeedbackFor } from '../../../ui/community/FeedbackButton'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
@@ -39,10 +39,6 @@ import type { StoryboardRequestTarget } from '../../../../electron/shared/agentC
 import { laneConversationOf } from '../../../../electron/shared/agentLane/laneConversation'
 
 export type AgentPanelV4ActionFailure = ProjectedLaneFailure
-
-// 所有面板共用主进程的一个权限写口。上一笔成功后才写下一笔，撤回失败时仍显示真实生效的档位。
-const writePermission = pLimit(1)
-const permissionPending = () => writePermission.activeCount > 0 || writePermission.pendingCount > 0
 
 type FailureTranslate = (key: string, options?: Record<string, unknown>) => string
 
@@ -225,7 +221,6 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
   const selectedLibraryPrompt = useWorkbenchStore((state) => state.selectedLibraryPrompt)
   const setSelectedLibraryPrompt = useWorkbenchStore((state) => state.setSelectedLibraryPrompt)
   const approvalPolicy = useWorkbenchStore((state) => state.projectAgentApprovalPolicy)
-  const setApprovalPolicy = useWorkbenchStore((state) => state.setProjectAgentApprovalPolicy)
   const owner = laneClient.context()
   const mounted = React.useRef(true)
   React.useLayoutEffect(() => {
@@ -528,12 +523,14 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     setPermission: (tier, expectedResolution) => {
       if (!owner || !mounted.current) return
       const current = () => owner.subscriptionId === laneClient.context()?.subscriptionId
-      void writePermission(async () => {
-        // 卸载后不新授予直接生成，但已点的撤回和已落盘的回执仍属于原工作区。
-        if (!current() || (!mounted.current && tier === 'direct')) return
+      void writePermission(tier, async () => {
+        // 授权必须来自当前面板。撤回是全局意愿，切换期间由 laneClient 等待当前会话就绪。
+        if (tier === 'direct' && (!current() || !mounted.current)) return
         const policy = approvalPolicyForTier(tier)
         await checked(laneClient.setPolicy(policy, expectedResolution))
-        if (current()) setApprovalPolicy(policy)
+        if (current() || (tier === 'request' && laneClient.context())) {
+          useWorkbenchStore.getState().setProjectAgentApprovalPolicy(policy)
+        }
       }).catch((caught: unknown) => {
         if (mounted.current && current()) setFailure(projectActionFailure(caught, t))
       })
