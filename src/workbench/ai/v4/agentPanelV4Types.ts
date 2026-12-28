@@ -11,6 +11,7 @@
 import type { ReactNode } from 'react'
 import type { ProjectAgentApprovalPolicy } from '../../../../electron/shared/agentCapabilities/capabilityApprovalPolicy';
 import type { PlanRow } from '../../shared/PlanRows'
+import type { LaneRetry } from '../../../../electron/shared/agentLane/laneContracts'
 import type { TimelineClip } from '../../timeline/timelineTypes'
 import type { LaneAssistantFault } from '../../../../electron/shared/agentLane/laneAssistantFault'
 import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
@@ -94,7 +95,7 @@ export type V4Chip = Readonly<{ reference?: { url: string; kind:'image'|'video'|
 export type V4ComposerReference = V4Chip & Readonly<{
   id: string
   onRemove: () => void
-  /** 仅供当前选区取图，不进入历史消息和发送快照。 */
+  /** 选中的是时间轴上的一段：画它采用的那一版、裁短后的起点。只给选区取图，不进历史消息和发送快照。 */
   timelineClip?: TimelineClip
 }>
 
@@ -174,12 +175,8 @@ export type InterventionData = Readonly<{
   /** 槽头右端的小字（「不可逆」「可撤销」「付费」「≈ ¥0.48」）。 */
   badge?: string
   summary?: string
-  /** 原样待执行的系统命令（默认折叠，点开见全文；与摘要不符时以命令为准）。 */
-  command?: Readonly<{
-    text: string
-    toggleLabel: string
-    disclaimer: string
-  }>
+  /** 原样待执行的系统命令，一直摆在卡上。 */
+  command?: string
   scope?: string
   params?: readonly string[]
   /**
@@ -290,7 +287,7 @@ export type V4FlowItem = { readonly identity?: string } & (
   // 一块一个气泡等于把一个人说的一段话切成三句话（`laneViewModel.mergeAssistantTextPerTurn` 是唯一产地）。
   // `skill` = 这一轮挂着的技能名，印在气泡头上当凭据；缺席 = 这一轮没挂技能，不是「不知道」。
   | { kind: 'assistant'; text: string; status: V4AssistantStatus; continuationEntryId?: string; retryInputEntryId?: string; skill?: string }
-  | { kind: 'thinking'; label: string; meta: string; text?: string; streaming?: boolean }
+  | { kind: 'thinking'; label: string; meta: string; text?: string; streaming?: boolean; retry?: LaneRetry }
   | { kind: 'tool'; receipt: ToolReceipt }
   // 前面的对话在这里整理成了要点（拍板图 05 / 13）。`text` 是给他看的那份，原话照旧在它上面。
   // `source` = 能改时的原文（没遮密钥、没截短）；`entryId` 是存回去时认的那一条。
@@ -309,6 +306,8 @@ export type V4FlowItem = { readonly identity?: string } & (
       reason?: string
       receipts: readonly ToolReceipt[]
     }
+  // 一轮落定后仍没做成的那一步：原因写全、带「重来」。同一步连着没成几次也只这一行（count）。
+  | { kind: 'tool-failed'; receipt: ToolReceipt & { summary: string }; count: number }
   // 反复试的过程里，模型说给自己听的那几段。收起态就是助手文本的一个状态。
   | {
       kind: 'process'; label: string; segments: readonly string[]; running?: boolean; toolCount?: number; retries?: number; elapsed?: string
@@ -327,8 +326,6 @@ export type V4FlowItem = { readonly identity?: string } & (
       transient?: true
       /** 看门狗 / pi 自己判的那几类（不是服务商原话）；在就不记「认不出」日志。 */
       fault?: LaneAssistantFault
-      /** 工具失败的结构化信封（有它则 V4ErrorBar 不走服务商 describeSurfaceFailure 猜测）。 */
-      failure?: LaneToolPublicFailure
     }
 )
 

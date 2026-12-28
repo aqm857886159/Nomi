@@ -28,7 +28,7 @@ import { focusComposerEditor, requestResidentComposerFocus, useResidentComposerF
 import { TimelineAgentReceiptEffect } from './resident/TimelineAgentReceiptEffect'
 import { useEditingCard, useTimelineAgentEditHighlight } from './resident/timelineAgentSurface'
 import { lastFlowFailed, usePanelSize, type ResidentSurface } from './resident/residentShellDisplay'
-import { V4ErrorBar } from './v4/AgentPanelV4Receipt'
+import { ResidentPanelNotices } from './residentPanelNotices'
 import { AgentPanelV4Panel, type V4InterventionHandlers } from './v4/AgentPanelV4Panel'
 import { V4EmptyState } from './v4/AgentPanelV4Empty'
 import { planConfirmDecision } from './v4/agentPanelV4Intervention'
@@ -161,8 +161,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     ? { ...paidSlot.handlers, ...planSlotHandlers }
     : {
       onConfirm: confirmLaneSlot,
-      onReject: actions.reject,
-      onRejectFollowUp: (note) => { void actions.send(note) },
+      // 不要了多半还有话说：光标直接落回输入框，那里打的字不会因为下一张卡来了就没了。
+      onReject: (reason) => { actions.reject(reason); requestResidentComposerFocus() },
       onEscalate: actions.stopAsking,
       onAnswer: actions.answerQuestion,
       onAlternate: () => openApimartConnect(),
@@ -184,6 +184,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const flow = useDirectorPatchNotices(data.flow, data.snapshot.active.parts)
   const focusTag = surface === 'generation' && shotFocusTag ? <AgentPanelV4FocusTag {...shotFocusTag} /> : undefined
   const [threadsOpen, setThreadsOpen] = React.useState(false)
+  const historyAnchorRef = React.useRef<HTMLButtonElement>(null)
   const promptLibrary = usePromptLibrary(popover === 'skill')
   const userPromptLibrary = useUserPrompts(popover === 'skill')
   const slashMenu = useAgentSlashMenu({
@@ -426,31 +427,18 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     [data.selectedModel, data.modelLabel],
   )
   const panelErrorBanner = referenceError || panelFailure ? (
-    <div className="flex flex-col gap-1.5">
-      {referenceError ? (
-        <div role="alert" className="rounded-nomi-sm border border-nomi-danger-edge bg-nomi-danger-soft px-3 py-1.5 text-caption text-nomi-danger-ink">
-          {referenceError}
-        </div>
-      ) : null}
-      {panelFailure ? (
-        <div role="alert" data-agent-error="true">
-          <V4ErrorBar
-            reason={panelFailure.localizedReason}
-            localizedReason={panelFailure.localizedReason}
-            raw={panelFailure.raw}
-            identity={panelFailure.identity}
-            action={connectionFailure ? t('agentPanelV4.reconnect') : t('agentPanelV4.retry')}
-            onAction={connectionFailure ? () => { void actions.reconnect() } : () => {
-              actions.clearError()
-              if (draft.trim()) submit()
-              else requestResidentComposerFocus()
-            }}
-            onDismiss={!connectionFailure ? actions.clearError : undefined}
-            onFeedback={(problem, summary) => openAgentPanelFeedback(summary, problem, data.snapshot.active.lane)}
-          />
-        </div>
-      ) : null}
-    </div>
+    <ResidentPanelNotices
+      referenceError={referenceError}
+      failure={panelFailure}
+      disconnected={Boolean(connectionFailure)}
+      onAction={connectionFailure ? () => { void actions.reconnect() } : () => {
+        actions.clearError()
+        if (draft.trim()) submit()
+        else requestResidentComposerFocus()
+      }}
+      onDismiss={actions.clearError}
+      onFeedback={(problem, summary) => openAgentPanelFeedback(summary, problem, data.snapshot.active.lane)}
+    />
   ) : undefined
 
   const selectPermission = useAgentPanelAutoMode(actions.permission, actions.setPermission, spend.settleTier)
@@ -549,6 +537,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           ? { status: projectedStatus, face: projectedFace ?? 'idle', pendingCount: projectedPending }
           : { status: dockStatus, face: dockFaceStatus, pendingCount: dockPendingCount }}
         onHistory={() => setThreadsOpen((value) => !value)}
+        historyAnchorRef={historyAnchorRef}
         onCollapse={() => setCollapsed(true)}
         flowHandlers={{
           // 把写剪贴板的**结果**交回去：组件那颗 ✓ 只在真的写进去之后才打。
@@ -626,6 +615,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       />
       {threadsOpen ? (
         <ResidentThreadMenu
+          anchorRef={historyAnchorRef}
           lanes={data.snapshot.lanes}
           activeLane={data.snapshot.active.lane}
           onNewThread={actions.newThread}

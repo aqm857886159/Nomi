@@ -47,6 +47,18 @@ export async function lateResultOpenRunsJourney(input, resend = false) {
     await expect.poll(async () => (await nodes()).length).toBe(5)
     const asset = (await nodes()).find(node => node.meta?.anchorId)
     const current = async () => (await nodes()).find(node => node.id === asset.id)
+    const waitForSavedTask = async (count) => {
+      // 代理会先压住图片回包。拿到上游任务号后才读项目，沿用原总时限，核对同一笔任务。
+      await expect.poll(async () => {
+        const taskId = proxy.records[count - 1]?.providerTaskId
+        if (!taskId) return 'waiting-for-provider-id'
+        const saved = (await current())?.runs?.[0]?.taskId
+        if (!saved) return 'waiting-for-persisted-id'
+        return saved === taskId ? 'same-task' : 'different-task'
+      }, { intervals: [100, 250] }).toBe('same-task')
+      assert.equal(proxy.records.length, count)
+      return proxy.records[count - 1].providerTaskId
+    }
     const canvas = async () => {
       await switchWorkspace(page, 'generation');await switchGenerationView(page, 'canvas');await collapseAgentPanel(page)
       await page.waitForFunction(() => Boolean(window.__nomiCanvasStore))
@@ -57,8 +69,7 @@ export async function lateResultOpenRunsJourney(input, resend = false) {
     const arrow = host => host.locator('[data-bar-segment="generate"]').first()
     fixture.holdTasks(true);proxy.setLimit(5)
     let host = await canvas();await arrow(host).click()
-    await expect.poll(async () => (await current())?.runs?.[0]?.taskId).toBeTruthy()
-    const originalTask = (await current()).runs[0].taskId
+    const originalTask = await waitForSavedTask(1)
     report.slowWaitStartedAt = Date.now()
     await expect.poll(async () => (await current())?.status, { timeout: stationTimeout({ turns: 1 }) }).toBe('recoverable')
     report.slowWaitMs = Date.now() - report.slowWaitStartedAt
@@ -125,12 +136,12 @@ export async function lateResultOpenRunsJourney(input, resend = false) {
         throw error
       }
       await expect.poll(() => proxy.records.length).toBe(2)
-      await expect.poll(async () => (await current())?.runs?.[0]?.taskId).toBeTruthy()
-      await expect.poll(async () => (await current())?.runs?.[0]?.taskId).not.toBe(originalTask)
+      const newTask = await waitForSavedTask(2)
+      assert.notEqual(newTask, originalTask)
       report.oldStillPendingWhenResent = true
       fixture.holdTasks(false)
       await expect.poll(async () => (await current())?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('success')
-      assert.notEqual((await current()).result.taskId, originalTask)
+      assert.equal((await current()).result.taskId, newTask)
       assert.equal(proxy.records.length, 2)
     } else {
       const queries = () => fixture.taskPolls(originalTask)

@@ -1,0 +1,37 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "release-type": "node",
+  "skip-github-release": true,
+  "draft-pull-request": true,
+  "bump-minor-pre-major": true,
+  "bump-patch-for-minor-pre-major": false,
+  "include-v-in-tag": true,
+  "include-component-in-tag": false,
+  "changelog-path": "CHANGELOG.md",
+  "commit-search-depth": 5000,
+  "commit-batch-size": 50,
+  "ignore-pull-request-overrides": true,
+  "pull-request-title-pattern": "chore(release): bump version to ${version}",
+  "pull-request-footer": "This PR was opened by release-please using the built-in GITHUB_TOKEN (zero extra secrets). Tagging, installers, and bilingual docs/release-notes/ remain exclusively owned by desktop-rc.yml and desktop-release.yml. To run Quality Gate, Mac Package, and PR Body checks on this PR, push the release notes/fixtures commit or run `gh pr ready <PR>` (or `gh pr close <PR> && gh pr reopen <PR>` if already ready).",
+  "changelog-sections": [
+    { "type": "feat", "section": "Features" },
+    { "type": "fix", "section": "Bug Fixes" },
+    { "type": "perf", "section": "Performance Improvements" },
+    { "type": "revert", "section": "Reverts" },
+    { "type": "docs", "section": "Documentation", "hidden": true },
+    { "type": "style", "section": "Styles", "hidden": true },
+    { "type": "chore", "section": "Miscellaneous Chores", "hidden": true },
+    { "type": "refactor", "section": "Code Refactoring", "hidden": true },
+    { "type": "test", "section": "Tests", "hidden": true },
+    { "type": "build", "section": "Build System", "hidden": true },
+    { "type": "ci", "section": "Continuous Integration", "hidden": true }
+  ],
+  "packages": {
+    ".": {
+      "package-name": "nomi",
+      "release-type": "node",
+      "skip-github-release": true,
+      "changelog-path": "CHANGELOG.md"
+    }
+  }
+}

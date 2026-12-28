@@ -86,14 +86,19 @@ export function V4DockDragHint({ hint }: { hint: NonNullable<AgentPanelHeaderSlo
  * 外壳插口给了形态切换时的头部右端（10-08 外壳拍板稿 CanvasAgent / CreationDoc）：历史 · 小球 / 浮窗 / 停靠。
  * 浮窗被拖窄（< AGENT_HEADER_COMPACT_WIDTH）时两样一起收进一颗「⋯」，菜单里是同几件事（协调裁决第 57 项）。
  */
-export function V4HeaderShellActions({ slot, compact, onHistory, historyLabel, moreLabel }: {
+export function V4HeaderShellActions({ slot, compact, onHistory, historyAnchorRef, historyLabel, moreLabel }: {
   slot: AgentPanelHeaderSlot
   compact: boolean
   onHistory?: () => void
+  historyAnchorRef?: React.RefObject<HTMLButtonElement | null>
   historyLabel: string
   moreLabel: string
 }): JSX.Element {
   const moreButton = React.useRef<HTMLButtonElement>(null)
+  const setMoreRef = React.useCallback((node: HTMLButtonElement | null) => {
+    moreButton.current = node
+    if (historyAnchorRef) historyAnchorRef.current = node
+  }, [historyAnchorRef])
   if (compact) {
     const items: WorkbenchMenuNode[] = [
       { id: 'history', label: historyLabel, icon: IconHistory, onSelect: () => {
@@ -108,7 +113,7 @@ export function V4HeaderShellActions({ slot, compact, onHistory, historyLabel, m
       <WorkbenchMenu
         trigger={(
           <WorkbenchIconButton
-            ref={moreButton}
+            ref={setMoreRef}
             size="sm"
             icon={<IconDots />}
             label={moreLabel}
@@ -124,6 +129,7 @@ export function V4HeaderShellActions({ slot, compact, onHistory, historyLabel, m
   return (
     <span className="flex shrink-0 items-center gap-0.5">
       <WorkbenchIconButton
+        ref={historyAnchorRef}
         size="sm"
         icon={<IconHistory />}
         label={historyLabel}

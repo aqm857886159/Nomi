@@ -1326,8 +1326,8 @@ const readPrBodyWorkflow = () => {
 test('PR Body check reruns the merge-stage body criteria on every body edit, with read-only permissions', () => {
   const { text, definition } = readPrBodyWorkflow()
   assert.equal(definition.name, PR_BODY_WORKFLOW_NAME)
-  // edited = 改标题 / 正文 / 基线分支；没有它，改完正文还得重推或手点重跑——这条检查就白拆了。
-  assert.deepEqual(definition.on, { pull_request: { types: ['opened', 'edited', 'synchronize', 'reopened'] } })
+  // edited = 改标题 / 正文 / 基线分支；ready_for_review = 与 Quality Gate 对齐，GITHUB_TOKEN 草稿 PR（如 release-please）转待审即触发，无需新密钥。
+  assert.deepEqual(definition.on, { pull_request: { types: ['opened', 'edited', 'synchronize', 'reopened', 'ready_for_review'] } })
   // 只读：判正文要读 PR（gh pr view）和仓库内容（git diff），别的一概不要。
   assert.deepEqual(definition.permissions, { contents: 'read', 'pull-requests': 'read' })
   // 连改几次正文只留最新一次：旧的取消掉（合并前扫描只认最新一次，见 scripts/lib/prBodyCheck.mjs）。

@@ -520,6 +520,14 @@ test('Only quoted text requests are priced and missing usage cannot release a re
   assert.equal(price.actual({ prompt_tokens: 100, completion_tokens: 10 }), 240)
   assert.throws(() => quote(rates, model, { ...body, model: 'other' }), /Unquoted/)
   assert.throws(() => quote(rates, model, { ...body, messages: [{ content: [{ type: 'image_url' }] }] }), /Unquoted/)
+  // One caller opts in to longer replies and inline photos; both still count against the reservation.
+  const roomy = { ...model, maxOutputTokens: 8192, inlineImages: true }
+  const uncapped = { ...body, max_tokens: undefined } // quote() writes the reply cap into the body it was given
+  assert.equal(quote(rates, roomy, { ...uncapped }).upper - price.upper, (8192 - 4096) * 4)
+  const photo = url => ({ ...uncapped, messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url } }] }] })
+  assert.ok(quote(rates, roomy, photo('data:image/png;base64,AAAA')).upper > quote(rates, roomy, { ...uncapped }).upper)
+  assert.throws(() => quote(rates, roomy, photo('https://example.com/a.png')), /Unquoted/)
+  assert.throws(() => quote(rates, model, photo('data:image/png;base64,AAAA')), /Unquoted/)
   const ledger = budget('full')
   const settle = reserve(ledger, { spent: 0 }, price.upper)
   assert.throws(() => settle(price.actual()), /Missing usage/)

@@ -2568,7 +2568,7 @@
     },
     {
       "path": "src/workbench/ai/v4/AgentPanelV4ModelTrigger*",
-      "reason": "输入栏模型钮：按我们目录的模型名 + lane 投影的推理档位读作「模型 · 档」（D-1205-reasoning-in-model-button）；省略只用 CSS 现成的 text-overflow，不自写测量"
+      "reason": "输入栏模型钮：按我们目录的模型名 + lane 投影的推理档位读作「模型 · 档」（D-1205-reasoning-in-model-button）；省略用 CSS 现成的 text-overflow；只量一件事：全名放不放得下"
     },
     {
       "path": "src/workbench/ai/v4/AgentPanelV4ModelPopover*",
@@ -2576,7 +2576,7 @@
     },
     {
       "path": "src/workbench/ai/v4/agentPanelV4ModelLabel*",
-      "reason": "模型钮上那串字的领域规则：目录标签去供应商后缀、按家族名 / 版本型号拆（同一家族靠后半截分彼此）、档位可见判定与档名整键"
+      "reason": "模型钮上那串字的领域规则：目录标签去供应商后缀、放不下全名时去掉家族名、档位可见判定与档名整键"
     },
     {
       "path": "src/workbench/ai/v4/agentPanelV4ToolOutput*",
@@ -3755,7 +3755,7 @@
     },
     {
       "path": "src/workbench/generationCanvas/nodes/floatingToolbarClamp.ts",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
+      "reason": "React Flow useViewport 60fps 反向缩放节点浮条必须在 useLayoutEffect 同步收敛不动点，防首帧越界闪烁与下拉菜单锚点快照错位（@floating-ui/dom computePosition 异步签名无法同步落位）"
     },
     {
       "path": "src/workbench/generationCanvas/nodes/flowNodeRenderGate.ts",

@@ -12,14 +12,13 @@ import type { PreconditionSet } from '../../../../electron/shared/capabilityTarg
 import { laneClient, type LaneCommandResult } from '../lane/laneClient'
 import { deleteLaneWithUndo } from '../lane/pendingLaneDeletes'
 import { permissionPending, writePermission } from '../lane/pendingLanePermissions'
-import { showUndoToast } from '../../../utils/showUndoToast'
 import { openFeedbackFor } from '../../../ui/community/FeedbackButton'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { projectAgentAttachmentClaims } from '../projectAgentAttachments'
 import { restoreProjectAgentInputs } from '../projectAgentDraftRecovery'
 import { composeResidentSystemPrompt } from '../resident/residentPromptSelection'
-import { residentThreadName, type ResidentSurface } from '../resident/residentShellDisplay'
+import type { ResidentSurface } from '../resident/residentShellDisplay'
 import { LaneCommandFailure, projectLaneCommandFailure, type ProjectedLaneFailure } from '../lane/laneCommandFailure'
 import { buildStaticAgentSystemPrompt } from '../../generationCanvas/agent/canvasSystemPrompt'
 import { getCreationAiMode } from '../../creation/creationAiModes'
@@ -492,11 +491,15 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     answerQuestion: (reply, questions) => answer('answer', answerToolResult(questions, reply)),
     queueAction: (index) => run(() => cancelQueued(index)),
     queueInterrupt: (index) => run(() => cancelQueued(index)),
-    newThread: () => run(() => checked(laneClient.createLane(newLaneName()))),
+    newThread: () => {
+      const { parts, queues } = data.snapshot.active
+      // 眼前这一段开好了、一句都没说过，它就是新对话；再建一段，历史里只会多一行没名字的空对话。
+      if (visibleAddress && !data.connectionFailure && !data.running && parts.length === 0 && queues.length === 0) return
+      run(() => checked(laneClient.createLane(newLaneName())))
+    },
     activateThread: (name) => run(() => checked(laneClient.selectLane(name))),
     removeThread: (name) => deleteLaneWithUndo({
-      name, client: laneClient, newLaneName, checked, showUndoToast,
-      message: t('agentResident.threadDeleted', { name: residentThreadName(data.snapshot.lanes.find((lane) => lane.laneName === name), t) }),
+      name, client: laneClient, newLaneName, checked,
       onError: error => setFailure(projectActionFailure(error, t)),
     }),
     undoTool: (toolCallId) => {

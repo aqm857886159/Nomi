@@ -95,7 +95,7 @@ describe('pending conversation deletes at project and window boundaries', () => 
   function stageDelete() {
     const deleteLane = vi.fn(async (_name: string) => ({ ok: true as const }))
     deleteLaneWithUndo({
-      name: 'old', message: 'old', newLaneName: () => 'new', showUndoToast: vi.fn(), onError: vi.fn(),
+      name: 'old', newLaneName: () => 'new', onError: vi.fn(),
       checked: command => command,
       client: {
         context: () => ({ subscriptionId: 'a', binding: { projectId: 'a', immutableProjectUuid: 'a', projectGeneration: 1 } }),

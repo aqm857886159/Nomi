@@ -16,7 +16,7 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { readCanvasView, registerCanvasViewMeasure } from '../store/canvasVisibleArea'
 import type { GenerationFlowEdge, GenerationFlowNode } from './generationCanvasReactFlowAdapter'
 import { resolveCanvasFocusViewport, resolvePendingCanvasFocus, type PendingCanvasFocus } from './focusViewportRecovery'
-import { editingView, selectedEditor } from './selectionComposerViewport'
+import { editingView, measureEditingView, selectedEditor } from './selectionComposerViewport'
 import { EXTERNAL_FLASH_MS } from '../store/nodeExternalHighlightStore'
 
 type HostEffectsArgs = {
@@ -138,11 +138,8 @@ export function useGenerationCanvasReactFlowHostEffects({
     const host = hostRef.current
     if (!host) return undefined
     // 新东西落在可见区要知道「可见区多大」：store 层的 addNode 够不到这个组件，要用时现调这里登记的量法（canvasVisibleArea）。
-    // 「空地」= 扣掉底部停靠条和浮层后最大的一块，对焦、「适应」用的同一个 editingView，新节点连底栏要落在这块里。
-    const unregister = registerCanvasViewMeasure(() => {
-      const rect = host.getBoundingClientRect()
-      return { stage: { width: rect.width, height: rect.height }, free: editingView(host) }
-    })
+    // 同一趟测量既给出通用空地，也保留新卡正下方实际需要避让的浮层。
+    const unregister = registerCanvasViewMeasure(() => measureEditingView(host, null, { forInsertion: true }))
     const updateSize = () => {
       const rect = host.getBoundingClientRect()
       setStageSize({ width: rect.width, height: rect.height })
