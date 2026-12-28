@@ -26,7 +26,7 @@ vi.mock('../generationCanvas/agent/availableModels', async (importOriginal) => {
 
 import { materializeShots, type MaterializeShotInput } from './multiShotCanvasLanding'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasToolCall'
+import { resetClientIdRegistry } from '../generationCanvas/agent/clientIdRegistry'
 import { currentArchetypeVariant } from '../generationCanvas/nodes/controls/archetypeMeta'
 import { EVERY_VARIANT, resolveModelArchetype } from '../../../electron/shared/modelArchetypes'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../project/projectSessionTestHarness'

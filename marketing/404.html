@@ -71,6 +71,10 @@ h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; }
 .button.quiet:hover { border-color: var(--ink-3); color: var(--ink); }
 .button.small { padding: 10px 18px; font-size: 15px; }
 
+/* 顶栏滚下去还在：top 取负数，停住时只收掉一部分上下留白，首屏位置一点不动。 */
+.site-header { position: sticky; top: -12px; z-index: 30; background: var(--ground); }
+:root { --header-stuck: 74px; }
+html { scroll-padding-top: var(--header-stuck); }
 .site-header .nav { display: flex; align-items: center; gap: 28px; padding-block: 24px; }
 .wordmark { font-size: 22px; line-height: 1; text-decoration: none; color: var(--ink); flex-shrink: 0; }
 .nav-links { display: flex; gap: 28px; font-size: 15px; color: var(--ink-2); margin-left: auto; }
@@ -83,6 +87,8 @@ h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; }
 @media (max-width: 1060px) {
   .menu-toggle { display: inline-flex; }
   .site-header .nav { position: relative; gap: 12px; padding-block: 16px; }
+  :root { --header-stuck: 60px; }
+  .site-header { top: -6px; }
   .nav-actions { margin-left: auto; gap: 10px; }
   .nav-links { display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 20; flex-direction: column; gap: 0; background: var(--ground); border-bottom: 1px solid var(--line); padding: 8px 20px 16px; }
   .nav-links.open { display: flex; }
@@ -116,10 +122,17 @@ h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; }
 .download-option strong { display: block; font-size: 15px; }
 .download-option small { display: block; color: var(--ink-3); font-size: 12px; }
 .download-option > span:last-child { color: var(--accent); font-family: var(--font-mono); font-size: 12px; white-space: nowrap; }
-.mac-install-guide { margin-top: 18px; padding: 14px 16px; border-radius: var(--radius); background: var(--paper); border: 1px solid var(--line); font-size: 14px; color: var(--ink-2); }
+.mac-install-guide { margin-top: 18px; padding: 14px 16px; border-radius: var(--radius); background: var(--paper); border: 1px solid var(--line); font-size: 14px; color: var(--ink-2); text-wrap: wrap; }
 .mac-install-guide p, .mac-install-guide ol { margin: 8px 0 0; }
 .mac-install-guide ol { padding-left: 20px; }
 .mac-install-command { display: block; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--ground); border: 1px solid var(--line); font-family: var(--font-mono); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mac-install-copy { display: flex; align-items: flex-start; gap: 8px; }
+.mac-install-copy .mac-install-command { flex: 1; min-width: 0; }
+.copy-button { margin-top: 8px; font-family: var(--font-mono); font-size: 11px; font-weight: 600; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--ink-2); cursor: pointer; }
+.copy-button:hover { border-color: var(--accent); color: var(--ink); }
+.copy-done { display: none; }
+.copy-button[data-copied] .copy-idle { display: none; }
+.copy-button[data-copied] .copy-done { display: inline; color: var(--accent); }
 .download-fallback { padding-block: 40px; }
 
 dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 0; background: var(--ground); color: var(--ink); box-shadow: var(--shadow-window); }
@@ -127,6 +140,13 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
 .dialog-close { background: none; border: 0; font-size: 22px; line-height: 1; cursor: pointer; color: var(--ink-3); padding: 4px 8px; }
 .dialog-body { padding: 16px 18px 20px; overflow-y: auto; }
+/* 安装包开下之后：标题换成「开始下载了」，第一次打开那三步排到最前。 */
+#download-dialog:not([data-started]) .when-started, #download-dialog[data-started] .when-choosing { display: none; }
+#download-dialog[data-started] .download-dialog-body { display: flex; flex-direction: column; }
+#download-dialog[data-started] .mac-install-guide { order: -1; margin-top: 0; font-size: 15px; color: var(--ink); }
+#download-title:focus { outline: none; }
+#download-dialog:not([data-started]) .download-switch > summary { display: none; }
+.download-switch > summary { margin-top: 12px; font-size: 13px; color: var(--ink-3); cursor: pointer; }
 .note { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
 .note a { color: var(--ink-2); }
 

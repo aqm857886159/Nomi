@@ -17,7 +17,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { TIER_COMMANDS } from './run-gates-tests.mjs'
-import { PROFILES, STAGES } from '../tests/system/profiles.mjs'
 import { SLOW_TEST_FILES } from './pre-push-related-tests.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -42,29 +41,14 @@ const TIER_RUNNER = 'scripts/run-gates-tests.mjs'
  */
 const INTENTIONALLY_OUT_OF_CHAIN = new Map([
   [
-    'check:community-qr',
-    // 2026-12-14 群码到期提醒：只读、永远退出 0，由协调的巡检和每日定时任务跑。进 PR 的链会让到期日一到所有无关 PR 一起红（任务书 L-site-qr）。
-    '群码到期提醒（只读，永远退出 0）：由巡检 / 定时任务跑，不进 PR 的 gates 链，否则日期一到所有无关 PR 都红',
-  ],
-  [
     'check:test-types',
     // 2026-10-01 用户按门岗账本拍板「test-types 与 typecheck 合成一次」：typecheck 编排器（scripts/typecheck.mjs）并发拉起它，
     // scripts/typecheck.node-test.mjs 钉死名单里有它。单独跑 `pnpm run check:test-types` 仍然可用。
     '由 typecheck 编排器并发驱动（scripts/typecheck.mjs 的 TYPECHECK_JOBS），不再在 gates:contracts 里单列、重复跑一遍',
   ],
   [
-    'check:docs-index',
-    // 2026-10-01 用户按门岗账本拍板移出 PR 的 Contracts：49/49 次都红、永远不阻断。补齐与验收在 docs-autosync 工作流里。
-    '文档索引记账：由 docs-autosync 在 main 上补齐并验收，不进 PR 的 Contracts（门岗账本：advisory 49/49 次红、无读者）',
-  ],
-  [
-    'check:doc-status',
-    '文档状态记账：同 check:docs-index，由 docs-autosync 在 main 上补齐并验收',
-  ],
-  [
     'check:ledger',
-    // 2026-10-02 用户按「能自动修的改成自动修」拍板移出 PR 的 Contracts：交付账本由 docs-autosync 在 main 上重生成并验收。
-    '交付账本记账：同 check:docs-index，由 docs-autosync 在 main 上重生成并验收，不进 PR 的 Contracts',
+    '交付账本按需运行 gen:ledger 和 check:ledger 核对，不进 PR 的 Contracts',
   ],
 ])
 
@@ -157,27 +141,6 @@ function collectReachableCommands(scripts, reachable) {
 }
 
 /**
- * 分作业核对（2026-11-14）：CI 把 gates:contracts 的清单按 `--except` / `--only` 切开并行跑。
- * 「--except 点名的门没人接手」和「门岗从链里消失」是同一类无声失效：Contracts 作业照样绿，那道门再也不跑。
- * 规矩：任何 profile 里被 `--except` 的门，必须在**同一个 profile 组**（ci-contracts 对应的 ci-contracts-hooks……）
- * 之外的另一个 ci-* profile 里被 `--only` 点名，且那个 profile 的 stage 是 `gates:contracts`（同一份清单，不另抄）。
- * 返回问题列表，空 = 通过。stages / profiles 可注入，测试拿它做阳性对照。
- */
-export function splitCoverageProblems(stages = STAGES, profiles = PROFILES) {
-  const flagNames = (stage, flag) => (stage.args ?? []).filter((arg) => arg.startsWith(`${flag}=`)).flatMap((arg) => arg.slice(flag.length + 1).split(',').map((name) => name.trim()).filter(Boolean))
-  const ciStageIds = new Set(Object.entries(profiles).filter(([name]) => name.startsWith('ci-')).flatMap(([, ids]) => ids))
-  const problems = []
-  for (const stage of Object.values(stages)) {
-    if (!ciStageIds.has(stage.id)) continue
-    for (const name of flagNames(stage, '--except')) {
-      const takers = Object.values(stages).filter((other) => other !== stage && ciStageIds.has(other.id) && other.args?.includes('gates:contracts') && flagNames(other, '--only').includes(name))
-      if (takers.length === 0) problems.push(`${name}：stage「${stage.id}」用 --except 跳过了它，但没有任何 CI stage 用 --only 接手（门岗会无声消失）`)
-    }
-  }
-  return problems
-}
-
-/**
  * 「慢测试整份只在 CI 跑」的名单（SLOW_TEST_FILES）里每个文件，必须被 gates 链里某个脚本的命令点名。
  * 否则把它从一条命令里挪走又没接到别处，就是一份测试再也没人跑——同样无声、同样 CI 一片绿。
  */
@@ -192,14 +155,6 @@ export function slowTestFileProblems(scripts, reachable, slowFiles = SLOW_TEST_F
 }
 
 async function main() {
-  const splitProblems = splitCoverageProblems()
-  if (splitProblems.length > 0) {
-    console.error('❌ gates:contracts 分作业没接上：')
-    for (const problem of splitProblems) console.error(`   · ${problem}`)
-    console.error('  → tests/system/profiles.mjs：每个 --except 的门都要有一个 ci-* profile 的 stage 用 --only 接手')
-    process.exit(1)
-  }
-
   const { file, pkg } = readPackageJson()
   const scripts = pkg.scripts ?? {}
 

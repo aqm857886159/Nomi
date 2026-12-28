@@ -1,6 +1,8 @@
 import type { ProjectBinding } from '../../../../electron/shared/projectBinding'
 import type { CanvasScopeStamp } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
+import type { ApprovedRequest } from '../../../../electron/shared/canvas/approvedRequest'
 import i18n from '../../../i18n'
+import { translateModelDisplayText } from '../../../i18n/modelDisplayText'
 import { matchNomiErrorCode, tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
 import {
   type BillingModelKind,
@@ -51,9 +53,9 @@ export type CatalogTaskActionOptions = {
   sampleFinal?: { draftTaskId: string; resolution: string }
   /**
    * 单镜 Run 路（发动机收敛第一刀）：交 / 查都经主进程这一次运行的单镜 Run——要花钱的节点一律走它（单节点 ↑ 的批准是这一下点击，
-   * 批量的批准是那张卡）。缺省 = 文本路。由控制器按节点定（`generationNodeLedger`）。
+   * 批量的批准是那张卡：`approved` = 点头时封好的那一份，主进程发的就是它）。缺省 = 文本路。由控制器按节点定（`generationNodeLedger`）。
    */
-  canvasRun?: { runRecordId: string; resendDecisionId?: string; scopeSnapshot?: string; scopeStamp?: CanvasScopeStamp }
+  canvasRun?: { runRecordId: string; approved?: ApprovedRequest; resendDecisionId?: string; scopeSnapshot?: string; scopeStamp?: CanvasScopeStamp }
   /** 提交幂等键（= node run.id）：随 request.extras 下到主进程，让同一次意图提交 at-most-once（不二次下单）。 */
   idempotencyKey?: string
   runTask?: (vendor: string, request: TaskRequestDto, projectId: TaskProjectIdentity) => Promise<TaskResultDto>
@@ -81,7 +83,11 @@ export type CatalogTaskActionOptions = {
 }
 
 /** 真正提交一次任务的选项：运行所属项目（提交那一刻签发）必填。任务身份、结果本地化、接力抽帧只认它，不读「当前项目」。 */
-export type CatalogTaskRunOptions = CatalogTaskActionOptions & { projectTarget: ProjectBinding }
+export type CatalogTaskRunOptions = CatalogTaskActionOptions & {
+  projectTarget: ProjectBinding
+  /** 只造出来看发不发得出去，不发：接上一条视频的那几镜不真抽尾帧。 */
+  lookOnly?: boolean
+}
 
 export function asTrimmedString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
@@ -148,6 +154,21 @@ function projectCatalogExecutionMeta(meta: Record<string, unknown>, catalogMeta:
   return projectParameterReferenceSlots(replaceCustomCapabilityContractMeta(meta, catalogMeta), catalogMeta)
 }
 
+/** 一批节点问几次目录都是同一份答案：整批只读一次，也免得读到一半换了家。 */
+export function catalogReadOnce(): Pick<CatalogTaskActionOptions, 'listCatalogVendors' | 'listCatalogModels'> {
+  let vendors: Promise<ModelCatalogVendorDto[]> | undefined
+  const models = new Map<string, Promise<ModelCatalogModelDto[]>>()
+  return {
+    listCatalogVendors: () => vendors ??= listWorkbenchModelCatalogVendors(),
+    listCatalogModels: (params) => {
+      const key = JSON.stringify(params ?? null)
+      const known = models.get(key) ?? listWorkbenchModelCatalogModels(params)
+      models.set(key, known)
+      return known
+    },
+  }
+}
+
 export async function resolveExecutableNodeFromCatalog(
   node: GenerationCanvasNode,
   options: CatalogTaskActionOptions,
@@ -185,7 +206,7 @@ export async function resolveExecutableNodeFromCatalog(
       const registered = rows[0]
       if (!registered) return node
       if (rows.every((row) => !row.enabled)) {
-        throw stoppedByModel(undefined, registered.labelZh?.trim() || storedModelName([node], vendor, modelKey) || i18n.t('generationCommon.parameters.originalModel'))
+        throw stoppedByModel(undefined, translateModelDisplayText(registered.labelZh?.trim() || storedModelName([node], vendor, modelKey) || i18n.t('generationCommon.parameters.originalModel')))
       }
       if (!matching.length && registered.enabled && registered.kind !== kind) {
         const availability = registered.availability

@@ -12,7 +12,6 @@ import {
 import {
   nodeKindDefaultCategory,
   nodeKindDefaultSize,
-  nodeKindDefaultTitle,
   nodeKindFootprint,
   nodeKindIsShotNumbered,
   nodeKindNextShotIndex,
@@ -29,7 +28,7 @@ function makeDeps(idPrefix: string): NodeFactoryDeps {
   return {
     createId: () => `${idPrefix}-${(counter += 1)}`,
     resolveSize: nodeKindDefaultSize,
-    resolveDefaultTitle: nodeKindDefaultTitle,
+    resolveDefaultTitle: (kind) => kind,
     resolveCategory: nodeKindDefaultCategory,
     isShotNumbered: nodeKindIsShotNumbered,
     nextShotIndex: nodeKindNextShotIndex,
@@ -92,42 +91,15 @@ describe('canvasNodeFactory · 工厂等价性（结构保证：平行版回不�
   })
 })
 
-describe('canvasNodeFactory · 模型身份绑定（vendor/modelKey）', () => {
-  it('给 vendor+modelKey → 绑成解析器可见四件（modelKey/modelAlias/modelVendor/vendor）', () => {
-    const node = buildCanvasNode({ kind: 'image', vendor: 'apimart', modelKey: 'seedream-4' }, [], makeDeps('x'))
-    expect(node.meta).toEqual({
-      modelKey: 'seedream-4',
-      modelAlias: 'seedream-4',
-      modelVendor: 'apimart',
-      vendor: 'apimart',
-    })
+describe('canvasNodeFactory · 备好的 meta', () => {
+  it('原样并入，工厂不增不减', () => {
+    const meta = { modelKey: 'seedream-4', vendor: 'apimart', archetype: { id: 'seedream' } }
+    expect(buildCanvasNode({ kind: 'image', meta }, [], makeDeps('x')).meta).toEqual(meta)
   })
 
   it('不给 → meta {}（触发渲染层 auto-select 填默认模型）', () => {
     const node = buildCanvasNode({ kind: 'image' }, [], makeDeps('x'))
     expect(node.meta).toEqual({})
-  })
-
-  it('非法/未知值原样存（校验留在 UI，不建第二个校验器）', () => {
-    const node = buildCanvasNode({ kind: 'image', vendor: '不存在的家', modelKey: 'ghost-model' }, [], makeDeps('x'))
-    expect(node.meta.vendor).toBe('不存在的家')
-    expect(node.meta.modelKey).toBe('ghost-model')
-  })
-
-  it('已备好的 meta（如 UI 从目录组装）原样并入，vendor/modelKey 叠加不丢原字段', () => {
-    const node = buildCanvasNode(
-      { kind: 'image', meta: { archetype: { id: 'seedream' }, imageModel: 'seedream-4' }, vendor: 'apimart', modelKey: 'seedream-4' },
-      [],
-      makeDeps('x'),
-    )
-    expect(node.meta.archetype).toEqual({ id: 'seedream' })
-    expect(node.meta.imageModel).toBe('seedream-4')
-    expect(node.meta.vendor).toBe('apimart')
-  })
-
-  it('只给 modelKey（缺 vendor）→ 只写 modelKey/modelAlias，不写空 vendor', () => {
-    const node = buildCanvasNode({ kind: 'image', modelKey: 'seedream-4' }, [], makeDeps('x'))
-    expect(node.meta).toEqual({ modelKey: 'seedream-4', modelAlias: 'seedream-4' })
   })
 })
 

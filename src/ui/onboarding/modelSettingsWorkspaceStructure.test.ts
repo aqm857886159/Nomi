@@ -249,8 +249,8 @@ describe('model settings workspace structure', () => {
 
   // 首页那一行此前只算 summarizeModelHomeConnection（模型能力，不看网络），于是 401 的家
   // 在用户扫视的那一屏上写着灰色「24 个可使用」——他根本不知道该点哪一行去改地址。
-  // D-1117-delete-verification：打开面板探一次的「连接健康」整套删了。行尾的词和页头计数只有一个出处
-  // （connectionHomeStatus / countModelHomeStates → modelStatusPresentation），画法只有 ModelStatusMark。
+  // D-1117-delete-verification：打开面板探一次的「连接健康」整套删了。行尾的词只有一个出处
+  // （connectionHomeStatus → modelStatusPresentation），画法只有 ModelStatusMark。
   it('reads model home row status and header counts from the one presentation home, with no probe', () => {
     const home = read('src/ui/onboarding/ModelSettingsHome.tsx')
     expect(home).not.toContain('useVendorHealth')

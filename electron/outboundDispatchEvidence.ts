@@ -106,27 +106,6 @@ export function isTransportLevelFailure(error: unknown): boolean {
 }
 
 /**
- * 把 cause 链摊成一句可记日志的话。
- *
- * 为什么非有不可：undici 外壳永远只说 `fetch failed`，真正的原因全在 cause 里。
- * 用户看到的、日志里留下的、我们排查时唯一能拿到的那句话，此前就是这四个字——
- * 2026-09-18 那条红烧掉了整整三轮 CI 才把 cause 挖出来。
- *
- * 只取 `name` / `code` / `message`：cause 上还挂着 socket 地址端口这类东西，
- * 不该进日志（日志脱敏的规矩见 `logging/redact.ts`）。
- */
-export function describeOutboundFailure(error: unknown): string {
-  return causeChain(error)
-    .map((node) => {
-      const name = typeof node.name === "string" && node.name ? node.name : "Error";
-      const code = typeof node.code === "string" && node.code ? ` ${node.code}` : "";
-      const message = typeof node.message === "string" ? node.message : "";
-      return `${name}${code}${message ? `: ${message}` : ""}`;
-    })
-    .join(" ← ");
-}
-
-/**
  * 供应商对这次提交的**回复**。执行器只在**真的收到了响应**之后才把它挂到错误上（两台发动机各一处：
  * 引擎 A `vendor/vendorHttp.ts` 的 `VendorRequestError`，引擎 B 的 `ApimartGenerationProviderError`）。
  * 没收到响应的失败永远没有它，于是永远到不了下面那一档。
@@ -182,8 +161,8 @@ export function providerExplicitlyRejected(error: unknown): boolean {
 const RESULT_LANDING_EVIDENCE = Symbol("nomi.resultLandingAfterAnswer");
 
 /**
- * **只给结果落地门用**（`assets/localizeTaskAsset.ts`，door-map 数得出只有这一扇）：落地门只收供应商回答里的结果地址，
- * 它失败的那一刻，供应商已经答过了。同步供应商（创建请求的回答就是结果：火山 Seedream 直连、用户自接的中转……）把
+ * **只给「供应商的回答已经拿在手里」的地方用**，今天两处：结果落地门（`assets/localizeTaskAsset.ts`，只收供应商回答里的结果地址，
+ * 它失败的那一刻，供应商已经答过了）和云端转写答了却没有字（`audioTaskRunner.ts`）。同步供应商（创建请求的回答就是结果：火山 Seedream 直连、用户自接的中转……）把
  * 「受理」「出结果」「落地」压在同一次提交里，提交出口看不见「受理」那一刻，只能靠这份证据知道「答过了」。
  * 原样返回同一个错误对象（类型、码、结构化字段都不变）；对象不许再加属性时才包一层（cause 链上仍是原错误）。
  */

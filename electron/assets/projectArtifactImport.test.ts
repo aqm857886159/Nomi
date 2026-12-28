@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import * as XLSX from 'xlsx'
 
 const roots: string[] = []
 // 生产代码用 path.join 拼路径：按本机分隔符比对一次，不在每个探针里各自换斜杠。
@@ -13,6 +14,7 @@ vi.mock('./assetEvents', () => ({ broadcastAssetsUpdated: vi.fn(), broadcastAsse
 // 这些模块都在调用时才读 app.getPath，各条测试先设 settings.root 再调用即可。
 import { createProject, projectDirById } from '../projects/repository'
 import { importLocalFile } from './localFileImport'
+import { extractTextFromBytes } from '../files/extractText'
 import { ensureWorkspaceProjectIdentity } from '../workspace/workspaceProjectIdentity'
 import { tryAcquireWorkspaceManifestLock, releaseWorkspaceManifestLock } from '../workspace/workspaceManifestLock'
 import { broadcastAssetsUpdated } from './assetEvents'
@@ -174,4 +176,26 @@ it('stores text and HTML bytes/native files under the exact originating identity
   await expect(importLocalFile({ projectId: a.id, projectBinding: { ...binding, projectGeneration: binding.projectGeneration + 1 }, fileName: 'stale.txt', bytes: Buffer.from('stale') })).rejects.toMatchObject({ code: 'project_binding_stale' })
   expect(listProjectAssets({ projectId: b.id }).items).toEqual([])
   expect(listProjectAssets({ projectId: a.id }).items.map(item => item.name)).toEqual(expect.arrayContaining(['note.txt', 'page.html']))
+})
+
+it('takes an .xls spreadsheet through the composer entry the file picker offers it from', async () => {
+  settings.root = temp()
+  const project = createProject({ rootPath: temp(), name: 'origin', payload: {} })
+  const book = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([['镜头', '时长'], ['开场', 3]]), '分镜')
+  const bytes = XLSX.write(book, { type: 'buffer', bookType: 'biff8' }) as Buffer
+  const stored = await importLocalFile({ projectId: project.id, fileName: 'shots.xls', contentType: 'application/vnd.ms-excel', surface: 'agent-composer', bytes }) as { data: { contentType: string; absolutePath: string } }
+  expect(stored.data.contentType).toBe('application/vnd.ms-excel')
+  expect(fs.readFileSync(stored.data.absolutePath).equals(bytes)).toBe(true)
+  await expect(extractTextFromBytes(bytes, stored.data.contentType, 'shots.xls')).resolves.toContain('开场')
+})
+
+// Windows 装了 Excel 时，浏览器把 .csv 也报成 application/vnd.ms-excel。
+it('keeps a .csv a .csv when the browser reports it with the Excel content type', async () => {
+  settings.root = temp()
+  const project = createProject({ rootPath: temp(), name: 'origin', payload: {} })
+  const bytes = Buffer.from('镜头,时长\n开场,3\n')
+  const stored = await importLocalFile({ projectId: project.id, fileName: 'shots.csv', contentType: 'application/vnd.ms-excel', surface: 'agent-composer', bytes }) as { data: { contentType: string; absolutePath: string } }
+  expect(path.extname(stored.data.absolutePath)).toBe('.csv')
+  await expect(extractTextFromBytes(bytes, stored.data.contentType, 'shots.csv')).resolves.toBe('镜头,时长\n开场,3\n')
 })

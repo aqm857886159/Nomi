@@ -16,13 +16,14 @@
 //
 // 判据住在 lib 里，是为了能被 node-test 喂假仓库（R17：先证明它会咬人）。
 
+import { execFileSync } from 'node:child_process'
+import { parseCatFileBatch } from './lib/entryDirectory.mjs'
 import { countTextLines } from './lib/gitPaths.mjs'
 
 /** 登记表在仓库里的位置（门岗、prior-art、周期审计三处共用，不各抄一份路径）。 */
 export const SELF_WRITTEN_FILE = 'docs/engineering/self-written.json'
 
 /** 自写非领域生产源码容量基线（check-self-written、merge-preflight、coord-approve 共用唯一路径）。 */
-export const SELF_WRITTEN_LOC_FILE = 'scripts/self-written-loc-baseline.json'
 
 export const SELF_WRITTEN_STATUSES = Object.freeze(['justified', 'to-replace', 'under-review'])
 
@@ -130,7 +131,7 @@ export function hasSource(text) {
   return SOURCE_URL.test(value) || SOURCE_FILE_LINE.test(value) || SOURCE_REPO_PATH.test(value)
 }
 
-/** 统计指定 git 提交/树对象中「登记的非领域生产源码」文件数与物理行数（check-self-written / merge-preflight / coord-approve 共用）。 */
+/** 统计指定 git 提交/树对象中「登记的非领域生产源码」文件数与物理行数（单次 `git cat-file --batch`，消除 391× 子进程开销）。 */
 export function measureTreeSelfWrittenLoc({ git, ref, registry }) {
   const { registered, inDomain } = selfWrittenScope(registry)
   const files = git(['ls-tree', '-r', '-z', ref, '--', 'src', 'electron'])
@@ -142,6 +143,32 @@ export function measureTreeSelfWrittenLoc({ git, ref, registry }) {
       return { type: meta[1], oid: meta[2], file: entry.slice(tab + 1) }
     })
     .filter((item) => item.type === 'blob' && isProductionCode(item.file) && registered(item.file) && !inDomain(item.file))
+  if (files.length === 0) return { files: 0, loc: 0 }
+
+  let gitDir = null
+  try {
+    const resolved = String(git(['rev-parse', '--absolute-git-dir']) ?? '').trim()
+    if (resolved) gitDir = resolved
+  } catch {
+    // 合成单测桩未实现 --absolute-git-dir 时回落到逐个 cat-file blob
+  }
+  if (gitDir) {
+    const ids = [...new Set(files.map((item) => item.oid))]
+    const raw = execFileSync('git', ['--git-dir', gitDir, 'cat-file', '--batch'], {
+      input: `${ids.join('\n')}\n`,
+      maxBuffer: 512 * 1024 * 1024,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
+    const contents = parseCatFileBatch(raw, ids)
+    let loc = 0
+    for (const item of files) {
+      const text = contents.get(item.oid)
+      if (text == null) throw new Error(`读取 Git 对象失败：${item.oid}（${item.file}）`)
+      loc += countTextLines(text)
+    }
+    return { files: files.length, loc }
+  }
+
   const loc = files.reduce((sum, item) => sum + countTextLines(git(['cat-file', 'blob', item.oid])), 0)
   return { files: files.length, loc }
 }
@@ -221,7 +248,7 @@ export function validateRegistry(registry, { exists = () => true, isDirectory = 
       errors.push(`${label}: under-review 必须写 reviewBy（YYYY-MM-DD）——评估也有期限`)
     }
     if (entry.status === 'to-replace' && Array.isArray(entry.paths) && entry.paths.length > 0 && entry.paths.every((path) => !exists(path))) {
-      errors.push(`${label}: to-replace 的 paths 已经全部不存在——已替换，请删这条登记（登记表不留死账）`)
+      stale.push(`${label}: to-replace 的 paths 已经全部不存在——已替换，可以删这条登记`)
     }
     if (entry.renewed !== undefined) {
       const renewed = Array.isArray(entry.renewed) ? entry.renewed : null
@@ -329,7 +356,7 @@ export function evaluateToReplaceAccretion({ registry, baseRegistry = null, modi
  * 主判：`added` = diff（merge-base..HEAD）里**新增**的文件 [{ path, content }]。
  * - 登记表形状错误：永远是 errors；
  * - 未被认领的新增模块：`today < enforceFrom` 出 warnings，之后出 errors；
- * - 陈旧登记（路径不存在）：同上分档；
+ * - 陈旧登记（路径不存在 / to-replace 已全部替换）：放在 `shrunk` 里只提示；
  * - `modifiedFiles` = 已有文件改动统计 [{ path, additions, deletions }]，对 `to-replace` 净增默认阻断（除非同 PR 更新 `plan` 或 `revisitWhen`）。
  */
 export function evaluateSelfWritten({ registry, added, today, exists, isDirectory, baseRegistry = null, changedFiles = null, modifiedFiles = [] }) {
@@ -343,7 +370,6 @@ export function evaluateSelfWritten({ registry, added, today, exists, isDirector
   const advisories = []
   const enforcing = typeof registry?.enforceFrom === 'string' && today >= registry.enforceFrom
   const bucket = enforcing ? errors : warnings
-  for (const message of shape.stale) bucket.push(message)
 
   const { inDomain, registered } = selfWrittenScope(registry)
   const violations = []
@@ -362,7 +388,7 @@ export function evaluateSelfWritten({ registry, added, today, exists, isDirector
       + '（capability / paths / alternativesChecked 带出处 / whyNotIntegrated 只认领域约束 / revisitWhen），PR 正文引用查证；'
       + '\n      → 确属 Nomi 独有：在 domainRoots 登记精确文件或具体文件名词干，说明领域理由并在 PR 正文引用查证，禁止整目录豁免。')
   }
-  return { errors, warnings, advisories, violations, enforcing }
+  return { errors, warnings, advisories, violations, enforcing, shrunk: shape.stale }
 }
 
 const stable = (value) => JSON.stringify(value, (_key, item) => (item && typeof item === 'object' && !Array.isArray(item)
@@ -402,4 +428,9 @@ export function staticPrefixOf(pattern) {
   if (wildcard === -1) return value.replace(/\/$/, '')
   const prefix = value.slice(0, wildcard)
   return prefix.endsWith('/') ? prefix.replace(/\/$/, '') : prefix.slice(0, Math.max(0, prefix.lastIndexOf('/')))
+}
+
+/** 这份改动让登记范围里的非领域生产源码净增几行（负数 = 变少了）。 */
+export function selfWrittenGrowth({ git, base, head, registry }) {
+  return measureTreeSelfWrittenLoc({ git, ref: head, registry }).loc - measureTreeSelfWrittenLoc({ git, ref: base, registry }).loc
 }

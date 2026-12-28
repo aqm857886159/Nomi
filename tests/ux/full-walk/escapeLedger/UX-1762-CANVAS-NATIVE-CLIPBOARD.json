@@ -16,7 +16,6 @@
     "src/workbench/generationCanvas/components/useCanvasShortcuts.test.ts：只承认当前会话最近的原生复制标记。"
   ],
   "completionCommits": ["3af4e4162b565a2e9e6b79727295c919921aa6f1"],
-  "rootCauseContract": "docs/fixes/2026-12-01-canvas-native-clipboard-owner.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "tests/ux/canvas-shortcuts.walk.mjs"

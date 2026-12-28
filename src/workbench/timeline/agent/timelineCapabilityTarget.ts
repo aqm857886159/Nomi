@@ -22,12 +22,15 @@ import {
   validateTimeline,
   type TimelineEditResult,
 } from '../kernel/timelineKernel'
+import { viewedAspect } from '../composition'
 import { computeTimelineDuration } from '../timelineMath'
 import type { TimelineClip, TimelineState, TimelineTextClip } from '../timelineTypes'
+import type { PreviewAspectRatio } from '../../workbenchTypes'
 import { byStart, type Span } from '../kernel/timelineGeometry'
 import { LANE_MODEL_OUTPUT_MAX_BYTES } from '../../../../electron/shared/agentLane/laneContracts'
 import { isDefaultFraming, resolveClipFraming } from '../clipFraming'
 import { isFramableClip } from '../framingTarget'
+import { isPortrait } from '../kernel/timelineReading'
 import { DEFAULT_TEXT_POSITION, resolveOverlayTransform } from '../textLayout'
 import { DEFAULT_TEXT_FONT_ID, normalizeTextFontId } from '../textFonts'
 import { isDefaultClipAudio, resolveClipAudio } from '../clipAudio'
@@ -154,7 +157,7 @@ type PagedItem = {
   item: JsonRecord
 }
 
-function compactClip(clip: TimelineClip, aspect: TimelineState['aspect']): JsonRecord {
+function compactClip(clip: TimelineClip, aspect: PreviewAspectRatio): JsonRecord {
   const durationFrames = clip.endFrame - clip.startFrame
   const framing = isFramableClip(clip) ? resolveClipFraming(clip, aspect) : undefined
   const audio = clip.audio ? resolveClipAudio(clip.audio, durationFrames) : undefined
@@ -176,8 +179,8 @@ function compactClip(clip: TimelineClip, aspect: TimelineState['aspect']): JsonR
   }
 }
 
-function compactTextClip(clip: TimelineTextClip): JsonRecord {
-  const { position, scale } = resolveOverlayTransform(clip)
+function compactTextClip(clip: TimelineTextClip, portrait: boolean): JsonRecord {
+  const { position, scale } = resolveOverlayTransform(clip, portrait)
   const defaultPosition = DEFAULT_TEXT_POSITION[clip.style]
   const fontFamily = normalizeTextFontId(clip.fontFamily) ?? DEFAULT_TEXT_FONT_ID
   return {
@@ -185,6 +188,7 @@ function compactTextClip(clip: TimelineTextClip): JsonRecord {
     sourceNodeId: clip.sourceNodeId,
     text: clip.text,
     style: clip.style,
+    ...(clip.look ? { look: clip.look } : {}),
     ...(position.x !== defaultPosition.x || position.y !== defaultPosition.y ? { position: { ...position } } : {}),
     ...(scale !== 1 ? { scale } : {}),
     ...(fontFamily !== DEFAULT_TEXT_FONT_ID ? { fontFamily } : {}),
@@ -193,7 +197,10 @@ function compactTextClip(clip: TimelineTextClip): JsonRecord {
   }
 }
 
-function projectedItemsOf({ tracks, textClips, aspect }: TimelineState, shown: (item: Span) => boolean = () => true): PagedItem[] {
+/** 助手读到的黑边、字幕位置，是正在看的那种画幅里的。 */
+function projectedItemsOf(timeline: TimelineState, shown: (item: Span) => boolean = () => true): PagedItem[] {
+  const { tracks, textClips } = timeline
+  const aspect = viewedAspect(timeline)
   const clips = tracks.flatMap((track) => track.clips).filter(shown).sort(byStart)
   const items: PagedItem[] = [
     ...clips.map((clip): PagedItem => ({
@@ -206,7 +213,7 @@ function projectedItemsOf({ tracks, textClips, aspect }: TimelineState, shown: (
       kind: 'textClips',
       startFrame: clip.startFrame,
       id: clip.id,
-      item: compactTextClip(clip),
+      item: compactTextClip(clip, isPortrait(aspect)),
     })),
   ]
   return items.sort((left, right) =>

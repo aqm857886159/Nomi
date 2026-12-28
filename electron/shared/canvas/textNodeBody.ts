@@ -46,8 +46,8 @@ type TextBodySource = {
 
 /** 文本节点「对下游来说的正文」：文档 > 最近一次生成结果文本 > 提示词。 */
 export function textNodeBody(node: TextBodySource): string {
-  const docText = docToPlainText(node.contentJson)
-  if (docText) return docText
+  // 删除最后一个字仍有文档。只有没有文档的旧节点才从结果或提示词读正文。
+  if (node.contentJson?.type === 'doc') return docToPlainText(node.contentJson)
   const resultText = typeof node.result?.text === 'string' ? node.result.text.trim() : ''
   if (resultText) return resultText
   return typeof node.prompt === 'string' ? node.prompt.trim() : ''

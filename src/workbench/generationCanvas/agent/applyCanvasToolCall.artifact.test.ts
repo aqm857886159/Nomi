@@ -9,8 +9,10 @@ vi.mock('../../project/projectCanvasReadSurface', () => ({
 }))
 vi.mock('../../api/assetUploadApi', () => ({ importWorkbenchLocalAssetFile: mocks.upload }))
 
-import { applyCanvasToolCall, resetClientIdRegistry } from './applyCanvasToolCall'
-import { useGenerationCanvasStore, __resetGenerationCanvasHistoryForTests } from '../store/generationCanvasStore'
+import { applyCanvasToolCall } from './applyCanvasToolCall'
+import { resetClientIdRegistry } from './clientIdRegistry'
+import { clearHistory as __resetGenerationCanvasHistoryForTests } from '../events/canvasPatchHistory'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { SurfacePortWireError } from '../../../../electron/shared/surfacePortBinding'
 
 beforeEach(() => {

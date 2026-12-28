@@ -2,7 +2,7 @@
 // pre-push 钩子的唯一入口（2026-10-08）：推送前自动跑「按改动范围选出的本机 Contracts 门岗」，一次跑完、一次列出全部失败项。
 //
 // 为什么要它（10-08 晚一小时实据）：#1129 / #1131 / #1114 / #1094 在 CI 的 Contracts 上白耗了好几轮（每轮约 40 分钟），
-// 撞的全是本机几秒就能跑完的门岗——filesize、prior-art、self-written、test-waits、boundary-owners、mjs-parse、
+// 撞的全是本机几秒就能跑完的门岗——filesize、prior-art、self-written、test-waits、mjs-parse、
 // ipc-sender-binding、pr-judgement、lint。子 agent 的自述是「任务书没写要跑哪些」。靠任务书写是最弱的补法，
 // 所以改成推送时自动跑：门岗清单与命令来自 package.json 的 gates:contracts（只此一份，不另抄命令），本文件只存「哪些快、
 // 在哪些改动下才需要跑」。
@@ -13,6 +13,7 @@
 //   · 只有作为钩子被调用（分发器设的 NOMI_GIT_HOOK_DISPATCH=pre-push 标记 + 收到 <remote名> <url>，缺一不可）才读 stdin 的 ref 行；手动跑（无参数）不读 stdin、按「推当前 HEAD」检查——
 //     子 agent 的 shell 里 stdin 是永不关闭的管道，读它会一直挂（2026-10-09 挂了 600–1700 秒）。
 //   · 取不到 origin/main = 全部门岗都跑（宁可多跑，不拿算不出来当通过）。
+//   · 请求还是草稿、或还没开请求：按 selectDraftGates 检查证据、测试等待、分层与控件。是不是草稿只从 GitHub 读（lib/pushRound.mjs 的 onlyDrafts），没有参数能指定。
 //   · 超过 60 秒的门岗不放进推送前（见 SLOW_GATES），它们仍在 CI 的 Contracts 里；清单和理由写在下面。
 //
 // 用法（钩子自动调；手动重跑同一套）：
@@ -28,12 +29,12 @@ import { reclaimNote, terminateAndReclaim } from './_test-temp.mjs'
 import { recordBlockEvent } from './lib/blockEvents.mjs'
 import { datedDebtWarnings } from './lib/datedDebts.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
+import { isWaitTestPath } from './lib/testWaitInputs.mjs'
 import { parsePushRefs, pushDecision } from './lib/pushRound.mjs'
 import { resolvePullRequestBody } from './lib/prBody.mjs'
-import { processTreeSpawnOptions } from './lib/processTree.mjs'
+import { processTreeSpawnOptions, startTreeGuard } from './lib/processTree.mjs'
 import { TEST_FILE } from './lib/scanGuardDetect.mjs'
-import { implementationFiles, touchesGateInputs } from './pre-push-gate-inputs.mjs'
-import { CHANGED_PATHS_ENV as TYPECHECK_CHANGED_PATHS_ENV } from './typecheck.mjs'
+import { GATE_INPUTS, implementationFiles, touchesGateInputs } from './pre-push-gate-inputs.mjs'
 import { CI_ONLY, PARTIAL_LOCAL } from './pre-push-gate-table.mjs'
 import { RELATED_TESTS_GATE, SOURCE_FILE, relatedTests, runRelatedTests } from './pre-push-related-tests.mjs'
 import { failedGuardSummary, SCAN_GUARDS, SCAN_GUARDS_GATE, SCAN_MODULES, moduleScanGuards, touchesScanGuard } from './pre-push-scan-guards.mjs'
@@ -45,10 +46,10 @@ const blockContext = { stage: 'quick', gates: [] }
 
 /** 同时跑几个门岗：mjs-parse 自己就开 8 个子进程，再叠太多反而更慢。 */
 export const CONCURRENCY = Math.min(6, Math.max(3, os.availableParallelism() - 2))
-/** 多进程重门岗（test:related / test:node-scan-guards / test:scan-guards / typecheck）同时最多跑几个：避免 4 个一起起大量子进程把 CPU 打满、饿死 75s 的相关单测。 */
+/** 多进程检查与全库依赖图共用重门岗并发上限，避免挤占相关单测的预算。 */
 export const MAX_HEAVY_CONCURRENCY = 2
 /** 按优先顺序排：test:related 排首位最先起，避免在 5 份 tsc + 批量 vitest 夹击下超时。 */
-export const HEAVY_GATES = Object.freeze([RELATED_TESTS_GATE.name, 'test:node-scan-guards', SCAN_GUARDS_GATE, 'typecheck'])
+export const HEAVY_GATES = Object.freeze([RELATED_TESTS_GATE.name, 'test:node-scan-guards', SCAN_GUARDS_GATE, 'typecheck', 'check:boundaries'])
 /** 失败时回放每个门岗输出的最后几行——够定位，不灌屏。 */
 export const FAILURE_TAIL_LINES = 25
 
@@ -57,7 +58,7 @@ const CODE_FILE = /^(?:src|electron|evals|scripts|tests)\/.*\.(?:[cm]?[jt]sx?)$/
 /**
  * 放进推送前的门岗。name 必须是 package.json gates:contracts 里的 check，命令取它的 package.json 脚本（见 gateCommands）。
  * when: 什么改动才需要跑（null = 总跑）。选的依据是「这道门看哪片地」：
- *   filesize / self-written / prior-art / boundary-owners 看的是登记表与全仓体积，改什么都可能碰到 → 总跑；
+ *   filesize / self-written / prior-art 看的是登记表与全仓体积，改什么都可能碰到 → 总跑；
  *   test-waits / ipc-sender-binding 只看代码，且各自只看一片地 → 该片地没动就不跑。
  */
 export const PRE_PUSH_GATES = Object.freeze([
@@ -65,65 +66,65 @@ export const PRE_PUSH_GATES = Object.freeze([
   { name: 'check:board-parity', when: null },
   { name: 'check:no-evidence-binaries', when: null },
   { name: 'check:self-written', when: null },
-  { name: 'check:boundary-owners', when: null },
   { name: 'check:test-waits', when: (files) => files.some((file) => CODE_FILE.test(file)) },
   { name: 'check:ipc-sender-binding', when: (files) => files.some((file) => file.startsWith('electron/')) },
   // 2026-10-09 加：10-09 上午 #1133 / #1135 / #1128 / #1137 推送前全绿、CI Contracts 各红好几处，全是下面这几道（本机 Windows 实测 7–13 秒）
   // 2026-11-23 T-8 与 2026-11-28 SM-gates-B2 收口：纯语法 / 模块边门岗已迁入 eslint.config.mjs 与 .dependency-cruiser.mjs，推送前由 lint:changed 覆盖。
   { name: 'check:tokens', when: (files) => touchesGateInputs('check:tokens', files) },
   { name: 'check:vocabularies', when: (files) => touchesGateInputs('check:vocabularies', files) },
-  { name: 'check:controls', when: (files) => touchesGateInputs('check:controls', files) },
+  { name: 'check:controls', docsToo: true, when: (files) => touchesGateInputs('check:controls', files) },
   { name: 'check:store-lifetime', when: (files) => touchesGateInputs('check:store-lifetime', files) },
   { name: 'check:icon-semantics', when: (files) => touchesGateInputs('check:icon-semantics', files) },
   { name: 'check:error-registries', when: (files) => touchesGateInputs('check:error-registries', files) },
   { name: 'check:error-surface', when: (files) => touchesGateInputs('check:error-surface', files) },
   { name: 'check:heavy-path', when: (files) => touchesGateInputs('check:heavy-path', files) },
   { name: 'check:read-path-writes', when: (files) => touchesGateInputs('check:read-path-writes', files) },
-  { name: 'check:capability-lifecycle', when: (files) => touchesGateInputs('check:capability-lifecycle', files) },
   { name: 'check:no-default-overwrite', when: (files) => touchesGateInputs('check:no-default-overwrite', files) },
-  { name: 'check:media-import-owner', when: (files) => touchesGateInputs('check:media-import-owner', files) },
   { name: 'check:storyboard-owner', when: (files) => touchesGateInputs('check:storyboard-owner', files) },
-  { name: 'check:dangling-tokens', when: (files) => touchesGateInputs('check:dangling-tokens', files) },
-  { name: 'check:dangling-tailwind', when: (files) => touchesGateInputs('check:dangling-tailwind', files) },
   { name: 'check:walkthroughs', when: (files) => touchesGateInputs('check:walkthroughs', files) },
   // 全仓登记一致性类的小门岗（本机 Windows 实测每项 1–5 秒、main 上是绿的）：它们看的是登记表 / 文档 / 工作流 / 清单，几乎任何改动都可能碰到 → 总跑（和 filesize / self-written 同一口径）
   { name: 'check:gates-chain', when: null },
   { name: 'check:desktop-rc-workflow', when: null },
   { name: 'check:workflow-script-refs', when: null },
-  { name: 'check:workflow-protected-writes', when: null },
   { name: 'check:icons', when: null },
-  { name: 'check:platform-archetypes', when: null },
-  { name: 'check:model-certification-coverage', when: null },
-  { name: 'check:symlinks', when: null },
   { name: 'check:supply-chain-pins', when: null },
   { name: 'check:escape-ledger', when: null },
   // 2026-10-11：性能场景登记表结构（纯 node，亚秒级）
   { name: 'check:perf-scenarios', when: null },
-  { name: 'check:skill-ipc-coverage', when: null },
   { name: 'check:skills-format', when: null },
-  { name: 'check:announced-card', when: null },
-  { name: 'check:canvas-gesture-determinism', when: null },
-  { name: 'check:vitest-fair-share', when: null },
-  { name: 'check:agents-sync', when: null },
   { name: 'check:model-facts', when: null },
   { name: 'check:rule-aliases', when: null },
   { name: 'check:push-bypass', when: null },
-  { name: 'check:mockup-contracts', when: null },
-  { name: 'check:feel', when: null },
   { name: 'check:full-walk-catalog', when: null },
   { name: 'check:real-media-fixture', when: null },
   { name: 'check:framework-boundary', when: null },
   { name: 'check:tikhub-search', when: null },
   { name: 'check:nul-bytes', when: null },
   { name: 'check:git-path-quoting', when: null },
+  { name: 'check:boundaries', when: (files) => touchesGateInputs('check:boundaries', files) },
   // 2026-12-17：下面几道是大门里本机十几秒内能跑完的「检查本体」，按改动碰到的输入挑（输入范围见 GATE_INPUTS）。
-  // check:i18n-visible-text 是从 check:i18n 拆出的整库可见文案扫描（1–2 秒）；根因合同 / 概念登记的单测套件照 gateCommands 的规矩，改到它们自己的文件才带。
-  // docsToo：合同 / 登记本身就是 docs 下的 json，纯文档 diff 也要跑（#2021 #2026 都是纯文档 diff 在 CI 才红）
+  // check:i18n-visible-text 是从 check:i18n 拆出的整库可见文案扫描（1–2 秒）；概念登记的单测套件照 gateCommands 的规矩，改到它们自己的文件才带。
+  // docsToo：登记本身就是 docs 下的 json，纯文档 diff 也要跑（#2026 是纯文档 diff 在 CI 才红）
   { name: 'check:i18n-visible-text', when: (files) => touchesGateInputs('check:i18n-visible-text', files) },
-  { name: 'check:desktop-strings-single-home', when: (files) => touchesGateInputs('check:desktop-strings-single-home', files) },
-  { name: 'check:root-cause-contracts', docsToo: true, when: (files) => touchesGateInputs('check:root-cause-contracts', files) },
   { name: 'check:concept-owners', docsToo: true, when: (files) => touchesGateInputs('check:concept-owners', files) },
 ])
+
+/** 草稿原本只查公开证据。转正式不会再触发 Git，这里先检查与改动有关的规则。 */
+export const DRAFT_GATES = Object.freeze(['check:no-evidence-binaries'])
+
+export function useChangedWaits(files) {
+  return files !== null && !files.some(file => file === 'scripts/station-waits-baseline.json' || file === 'scripts/vi-waitfor-timeout-baseline.json')
+    && !touchesImplementation('check:test-waits', files)
+}
+
+export function selectDraftGates(files) {
+  const selected = [...DRAFT_GATES]
+  if (files === null || files.some(isWaitTestPath) || !useChangedWaits(files)) selected.push('check:test-waits')
+  for (const name of ['check:boundaries', 'check:controls']) {
+    if (files === null || touchesGateInputs(name, files)) selected.push(name)
+  }
+  return selected
+}
 
 const VITEST_ENTRY = 'node_modules/vitest/vitest.mjs'
 
@@ -136,7 +137,7 @@ const implementationCache = new Map()
 function closureOf(key, entries) {
   let impl = implementationCache.get(key)
   if (!impl) {
-    impl = implementationFiles(entries ?? gateEntryFiles(key))
+    impl = implementationFiles(entries ?? gateEntryFiles(key), undefined, GATE_INPUTS[key]?.follow)
     implementationCache.set(key, impl)
   }
   return impl
@@ -188,14 +189,19 @@ export const SCAN_TESTS = Object.freeze([
   // 设计实验室的纯 node 结构检查（#1145 在 CI 才撞到 mirrors 行号越界）；完整的 check:design-lab（tsc + 像素比对 + python 锁）留在 CI
   { name: 'check:design-lab-mirrors', argv: ['scripts/check-design-lab.mjs', '--mirrors-only'], rerun: 'node scripts/check-design-lab.mjs --mirrors-only', when: (files) => touchesGateInputs('check:design-lab-mirrors', files) },
   // 整库类型检查（10-09 #1137 合 main 后 3 处 TS2345，推送前不跑 typecheck）：增量模式复用 node_modules/.cache/nomi-typecheck 的缓存，首次约 100 秒、之后约 30 秒；最慢，排在任务队列最前。
-  // 2026-12-05 起只跑被改动碰到的那几份（envFor 把改动交给 typecheck.mjs 的 typecheckJobsFor 挑），超时照实报「结果未知」、不放行
-  { name: 'typecheck', argv: ['scripts/typecheck.mjs', '--incremental'], envFor: (files) => (files === null ? {} : { [TYPECHECK_CHANGED_PATHS_ENV]: JSON.stringify(files) }), rerun: 'node scripts/typecheck.mjs --incremental（只想重跑这次挑中的几份：用上面输出里「单独重跑这几份」那一行）', when: (files) => touchesGateInputs('typecheck', files) },
+  // 动过代码就五份全跑（判据见 lib/typecheckProjects.mjs 的 TYPECHECK_INPUT）
+  { name: 'typecheck', argv: ['scripts/typecheck.mjs', '--incremental'], rerun: 'node scripts/typecheck.mjs --incremental', when: (files) => touchesGateInputs('typecheck', files) },
   { name: 'test:temp-helper', argv: ['--test', 'scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs'], rerun: 'node --test scripts/check-test-temp-static.node-test.mjs scripts/_test-temp.node-test.mjs', when: (files) => touchesGateInputs('test:temp-helper', files) },
   // 官网数据过期核对：只跑 check:site 里的 site-data 一项（单跑约 2 秒，纯 node + tsx 加载）；完整 check:site 其余几项要构建产物，留在 CI
   { name: 'check:site-data', argv: ['--import', 'tsx', 'scripts/site/export-site-data.mts', '--check'], rerun: 'node --import tsx scripts/site/export-site-data.mts --check（过期就跑 pnpm run build:site 重新导出）', when: (files) => touchesGateInputs('check:site-data', files) },
+  // 整道按 package.json 里那条命令跑（node --run 认得里面的 tsx），不另抄一份
+  { name: 'check:i18n', argv: ['--run', 'check:i18n'], rerun: 'pnpm run check:i18n', when: (files) => touchesGateInputs('check:i18n', files) },
   { name: 'check:test-copy-literals', argv: ['scripts/check-test-copy-literals.mjs'], rerun: 'node scripts/check-test-copy-literals.mjs', when: (files) => touchesGateInputs('check:test-copy-literals', files) },
+  // 助手工具目录的大小和写法（3 到 7 秒）：同一次回放里在云端红 6 次，5 次是真的。
+  { name: 'check:mcp-payload', argv: ['--import', 'tsx', 'scripts/check-mcp-payload.ts'], rerun: 'node --import tsx scripts/check-mcp-payload.ts', when: (files) => touchesGateInputs('check:mcp-payload', files) },
+  { name: 'check:tool-face', argv: ['--import', 'tsx', 'scripts/check-tool-face.ts'], rerun: 'node --import tsx scripts/check-tool-face.ts', when: (files) => touchesGateInputs('check:tool-face', files) },
   { name: 'test:control-contract', argv: [VITEST_ENTRY, 'run', 'scripts/check-control-contract.test.mjs'], rerun: 'node node_modules/vitest/vitest.mjs run scripts/check-control-contract.test.mjs', when: (files) => touchesGateInputs('test:control-contract', files) },
-  // 本文件与门表 / 输入声明 / package.json 的契约 + 结构用例（几秒；整份 pre-push-contracts.node-test.mjs > 90 秒只在 CI，快的部分拆到这里，#1147 / #1141 在 CI 才红）
+  // 本文件与门表 / 输入声明 / package.json 的契约 + 结构用例（几秒；#1147 / #1141 在 CI 才红）
   { name: 'test:pre-push-structure', argv: ['--test', 'scripts/pre-push-structure.node-test.mjs', 'scripts/pre-push-tracked-scan.node-test.mjs'], rerun: 'node --test scripts/pre-push-structure.node-test.mjs scripts/pre-push-tracked-scan.node-test.mjs', when: (files) => touchesGateInputs('test:pre-push-structure', files) },
   // 扫描型守卫登记核对（几秒）：新增 / 改名 / 删除任何测试文件都触发（GATE_INPUTS 的 match），不再只在改到钩子自己的输入时才跑——#1202 #1203 #1207 #1209 #1210 #1211 在 CI 才红
   { name: 'check:scan-guard-census', argv: ['scripts/check-scan-guard-census.mjs'], rerun: 'node scripts/check-scan-guard-census.mjs', when: (files) => touchesGateInputs('check:scan-guard-census', files) },
@@ -218,16 +224,16 @@ export const SCAN_TESTS = Object.freeze([
   },
 ])
 
-/** 正文类（需要 PR 正文）：prior-art 与 pr-judgement，正文取不到时只说「今天没查成」（CI 侧仍然 fail-closed）。 */
+/** 正文类（需要 PR 正文）：prior-art 与 pr-judgement，正文取不到时只说「今天没查成」（CI 的「PR Body」仍然 fail-closed）。 */
 export const BODY_GATES = Object.freeze(['check:pr-judgement'])
 
 /** 改动文件的 eslint 子集（警告数不得比 base 多、错误一律拦、批量抑制只减不增）；脚本是 scripts/lint-changed.mjs，不在 package.json 里。 */
-export const LINT_GATE = Object.freeze({ name: 'lint:changed', script: 'scripts/lint-changed.mjs', when: (files) => files.some((file) => /\.(?:tsx?|jsx?|[cm]js)$/.test(file) || file === 'eslint-suppressions.json') })
+export const LINT_GATE = Object.freeze({ name: 'lint:changed', script: 'scripts/lint-changed.mjs', when: (files) => files.some((file) => /\.(?:tsx?|jsx?|[cm][jt]s)$/.test(file) || file === 'eslint-suppressions.json') })
 
 /**
  * 没放进推送前的 Contracts 门岗及原因（只写在这里一处，报告与 --list 都读它）：
- *   · 整库类（typecheck、全量 lint:ci 的总警告数、check:i18n 的其余项、check:walkthroughs 等）单项就超过 60 秒；
- *   · 需要 gh / 网络 / 浏览器 / 构建产物的（check:site、check:e2e-launch、check:package-budget 等）；
+ *   · 整库类（typecheck、全量 lint:ci 的总警告数、check:walkthroughs 等）单项就超过 60 秒；
+ *   · 需要 gh / 网络 / 浏览器 / 构建产物的（check:site、check:e2e-launch 等）；
  *   · 自己的单测套件：只在改到该门岗自己的文件时才跑（见 gateCommands），不是每次都跑。
  */
 export const SLOW_GATES_NOTE = '其余 Contracts 门岗仍在 CI 的 gates:contracts 里跑（整库类 > 60 秒，或要网络 / 浏览器 / 构建产物）'
@@ -260,7 +266,7 @@ const SCRIPT_REF = /[A-Za-z0-9_./-]+\.(?:mjs|cjs|js|ts)\b/g
 export function gateEntryFiles(name) {
   const scan = SCAN_TESTS.find((item) => item.name === name)
   let refs = []
-  if (scan) refs = scan.argv.filter((arg) => !arg.startsWith('-') && !arg.startsWith('node_modules'))
+  if (scan && scan.argv[0] !== '--run') refs = scan.argv.filter((arg) => !arg.startsWith('-') && !arg.startsWith('node_modules'))
   else if (name === LINT_GATE.name) refs = [LINT_GATE.script]
   else {
     const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
@@ -274,16 +280,21 @@ export function touchesImplementation(name, files) {
   return files.some((file) => impl.has(file))
 }
 
-/** 选出本次要跑的门岗名（含 lint:changed）。files = 改动路径；null = 算不出改动 → 全跑。 */
-export function selectGates(files) {
-  if (files === null) return [...PRE_PUSH_GATES.map((gate) => gate.name), ...SCAN_TESTS.map((scan) => scan.name), LINT_GATE.name, RELATED_TESTS_GATE.name]
+/**
+ * 选出本次要跑的门岗名（含 lint:changed）。files = 改动路径；null = 算不出改动 → 全跑。
+ * Windows 上不选相关单测：2026-12-26 实测两路单独跑完要 293 和 332 秒，上限是 75 秒，改动一大就必定超时、推不上去；
+ * 另有一批测试在那里建不了符号链接。没选 = 没跑，不当通过；CI 对每次改动照跑全部测试。
+ */
+export function selectGates(files, platform = process.platform) {
+  const related = platform === 'win32' ? [] : [RELATED_TESTS_GATE.name]
+  if (files === null) return [...PRE_PUSH_GATES.map((gate) => gate.name), ...SCAN_TESTS.map((scan) => scan.name), LINT_GATE.name, ...related]
   // 纯文档改动：只跑「总跑」的登记类门岗（它们也管 docs 里的登记表），代码类不跑
   const policy = classifyValidationPolicy(files.map((file) => ({ path: file, status: 'M' })))
   const docsOnly = !policy.failClosed && policy.reason === 'docs_only'
   const picked = PRE_PUSH_GATES.filter((gate) => gate.when === null || ((!docsOnly || gate.docsToo) && (gate.when(files) || touchesImplementation(gate.name, files)))).map((gate) => gate.name)
   if (!docsOnly) picked.push(...SCAN_TESTS.filter((scan) => scan.when(files) || touchesImplementation(scan.name, files)).map((scan) => scan.name))
   // 相关单测：改了 src / electron / scripts / tests 下的源码才找（找法与不用 vitest related 的原因见 pre-push-related-tests.mjs）
-  if (!docsOnly && files.some((file) => SOURCE_FILE.test(file))) picked.push(RELATED_TESTS_GATE.name)
+  if (!docsOnly && files.some((file) => SOURCE_FILE.test(file))) picked.push(...related)
   if (!docsOnly && (LINT_GATE.when(files) || touchesImplementation(LINT_GATE.name, files))) picked.push(LINT_GATE.name)
   return picked
 }
@@ -302,13 +313,15 @@ export function changedFiles() {
   }
 }
 
-/** 单道门岗的硬超时（冷缓存首次 typecheck 约 100 秒是最长的一项）；超时终止子进程、打印门名和耗时、该门按红处理。 */
+/** 单道门岗的硬超时（冷缓存首次 typecheck 约 100 秒是最长的一项）；超时终止子进程、打印门名和耗时，这道门记「没跑完」。 */
 export const GATE_TIMEOUT_MS = 240_000
-/** 整个钩子的硬超时：超过就终止所有仍在跑的子进程、点名它们、返回非零，不会无限挂住。 */
+/** 整个钩子的硬超时：超过就终止所有仍在跑的子进程，没跑完的门一样记「没跑完」，不会无限挂住。 */
 export const HOOK_TIMEOUT_MS = 600_000
 
 /** 仍在跑的子进程：{ child → { name, started } }，给整体超时点名并终止用。 */
 const running = new Map()
+/** 每道门自成一组，钩子没了它们不会跟着没：都登记给看守。第一次要起门时才起它。 */
+let guard
 
 export function runNode(argv, env = {}, { timeoutMs = GATE_TIMEOUT_MS, name = argv.join(' ') } = {}) {
   return new Promise((resolve) => {
@@ -322,6 +335,8 @@ export function runNode(argv, env = {}, { timeoutMs = GATE_TIMEOUT_MS, name = ar
     for (const key of Object.keys(childEnv)) if (/^GIT_/.test(key)) delete childEnv[key]
     const child = spawn(process.execPath, argv, { cwd: repoRoot, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'], ...processTreeSpawnOptions() })
     running.set(child, { name, started })
+    guard ??= startTreeGuard()
+    guard.track(child)
     let output = ''
     let settled = false
     const finish = (result) => {
@@ -329,6 +344,7 @@ export function runNode(argv, env = {}, { timeoutMs = GATE_TIMEOUT_MS, name = ar
       settled = true
       clearTimeout(timer)
       running.delete(child)
+      guard.release(child)
       resolve(result)
     }
     let timedOut = false
@@ -336,7 +352,7 @@ export function runNode(argv, env = {}, { timeoutMs = GATE_TIMEOUT_MS, name = ar
       timedOut = true
       running.delete(child) // 它已经归这一处收尾，整体超时不要再对它发第二次杀
       const notice = `[pre-push] 超时：${name} 跑了 ${((Date.now() - started) / 1000).toFixed(1)} 秒仍未结束（上限 ${timeoutMs / 1000} 秒），已终止`
-      // 收尾期间 close 事件会先到（被杀的进程 status 为 null → 1），所以用 timedOut 挡住它改写结果；状态码恒为 124（formatSummary 照实报「超时，结果未知」，不放行）
+      // 收尾期间 close 事件会先到（被杀的进程 status 为 null → 1），所以用 timedOut 挡住它改写结果；状态码恒为 124（formatSummary 照实报「没跑完」）
       terminateAndReclaim([child]).then((outcome) => finish({ status: TIMED_OUT, output: `${output}\n${notice}${reclaimNote(outcome)}`, ms: Date.now() - started }))
     }, timeoutMs)
     child.stdout.on('data', (chunk) => { output += chunk })
@@ -386,26 +402,39 @@ async function pool(tasks, limit, maxHeavy = MAX_HEAVY_CONCURRENCY) {
   })
 }
 
-/** 跑完所有任务，但整体最多 deadlineMs：到点就终止仍在跑的子进程并点名。返回 { results, timedOut, stillRunning }。 */
+/** 跑完所有任务，但整体最多 deadlineMs：到点就终止仍在跑的子进程并点名。返回 { results, timedOut, stillRunning }；到点时 results 是期限前真跑完的那几道。 */
 export async function runWithDeadline(tasks, limit, deadlineMs, { maxHeavy = MAX_HEAVY_CONCURRENCY } = {}) {
   let timer
   // 期限一到先同步记下来：杀树 + 等树退干净 + 回收要几毫秒，这期间被杀子进程的 close 会让任务池先「跑完」。
   // 所以到期后 ① 池里还没开始的任务不再起（否则期限之后还在起新的门岗子进程）；② 池的结果让位给期限的结果，
   // 否则整体超时会被当成「全跑完了」（pre-push-contracts.node-test.mjs 的「整个钩子超过期限」用例守着）。
   let expired = false
+  const finishedInTime = []
   const deadline = new Promise((resolve) => {
     timer = setTimeout(() => {
       expired = true
       const stillRunning = [...running.values()].map((entry) => `${entry.name}（${((Date.now() - entry.started) / 1000).toFixed(0)}s）`)
-      terminateAndReclaim([...running.keys()]).then((outcome) => resolve({ results: [], timedOut: true, stillRunning, ...outcome }))
+      terminateAndReclaim([...running.keys()]).then((outcome) => resolve({ results: finishedInTime, timedOut: true, stillRunning, ...outcome }))
     }, deadlineMs)
   })
-  const guarded = tasks.map((task) => Object.assign(() => (expired ? Promise.resolve(null) : task()), task?.heavy ? { heavy: true } : {}))
+  // 期限之后才结束的不收：那是被我们杀掉的，它的非零不是真红。
+  const guarded = tasks.map((task) => Object.assign(async () => {
+    if (expired) return null
+    const result = await task()
+    if (!expired) finishedInTime.push(result)
+    return result
+  }, task?.heavy ? { heavy: true } : {}))
   const finished = pool(guarded, limit, maxHeavy).then((results) => (expired ? deadline : { results, timedOut: false, stillRunning: [] }))
   const outcome = await Promise.race([finished, deadline])
   clearTimeout(timer)
   return outcome
 }
+
+/** 该跑的门里没有结果的（总时限到了还在跑、或还没轮到）补成「没跑完」，和单道超时走同一条判定。 */
+export const withUnfinished = (results, names) => [
+  ...results,
+  ...names.filter((name) => !results.some((result) => result.name === name)).map((name) => ({ name, status: TIMED_OUT, output: '', ms: 0 })),
+]
 
 const tail = (text, lines) => String(text).trimEnd().split('\n').slice(-lines).join('\n')
 
@@ -413,41 +442,63 @@ const tail = (text, lines) => String(text).trimEnd().split('\n').slice(-lines).j
 export const rerunCommand = (name) => {
   if (name === LINT_GATE.name) return `node ${LINT_GATE.script}`
   if (name === RELATED_TESTS_GATE.name) return '用上面输出里点名的测试文件单独重跑：node node_modules/vitest/vitest.mjs run <文件> 或 node --test <文件>'
+  // package.json 里同名的脚本只跑判据自己的测试；要判正文就直接跑判据。
+  if (BODY_GATES.includes(name)) return 'node scripts/check-pr-judgement.mjs --pr --stage=push'
   const scan = SCAN_TESTS.find((item) => item.name === name)
   return scan ? scan.rerun : `pnpm run ${name}`
 }
 
-/** runNode 超时恒给 124：那道门**结果未知**——既不是「过了」也不是「没过」，照实这么写，但同样不放行（复盘 2026-12-05）。 */
+/**
+ * runNode 超时恒给 124：那道门没跑完，既不是「过了」也不是「没过」，照实写，永远不改成 0。
+ * 只有没跑完、没有一条真红 → 放行：云端一条不少地再跑，红了合不进主线。2026-12-05 起这里曾经拦，
+ * 机器一忙就把没错的代码拦在外面，重推又让机器更忙；2026-12-27 换回放行，来历见
+ * docs/engineering/direction-checks/2026-12-05-pre-push-timeout-soft-pass.md 开头。
+ */
 export const TIMED_OUT = 124
 
 const markOf = (result) => (result.status === 0 ? '✅' : result.status === TIMED_OUT ? '⏱' : '✖')
-const verdictOf = (result) => (result.status === TIMED_OUT ? ' 超时，结果未知（没跑完，不放行）' : '')
+const verdictOf = (result) => (result.status === TIMED_OUT ? ' 没跑完，云端会跑完整的，红了照样合不进主线' : '')
 
+/** 正文门岗推送档只提醒不拦（自写净增、新依赖、待补底线复核等）；status=0 时把它的 `⚠` 行和紧跟的 `→` 提示原样回放，免得推完静默到 CI「PR Body」才红。 */
+function bodyGateWarnings(result) {
+  if (!BODY_GATES.includes(result.name) || result.status !== 0) return []
+  const warnings = []
+  let keepHint = false
+  for (const raw of String(result.output ?? '').split(/\r?\n/)) {
+    const trimmed = raw.trim()
+    if (trimmed.startsWith('⚠')) {
+      warnings.push(`[pre-push] ${trimmed}`)
+      keepHint = true
+    } else if (keepHint && trimmed.startsWith('→')) {
+      warnings.push(`[pre-push]   ${trimmed}`)
+    } else {
+      keepHint = false
+    }
+  }
+  return warnings
+}
+
+/** failed 只收真红，拦不拦推送只看它；没跑完的（124）各打一行，不进 failed。 */
 export function formatSummary(results) {
-  const failed = results.filter((result) => result.status !== 0)
+  const failed = results.filter((result) => result.status !== 0 && result.status !== TIMED_OUT)
   const out = []
   for (const result of results) out.push(`[pre-push] ${markOf(result)} ${result.name}（${(result.ms / 1000).toFixed(1)}s）${verdictOf(result)}${result.note ? ` ${result.note}` : ''}`)
-  for (const result of results) if (result.status === 0) out.push(...datedDebtWarnings(result.output))
+  for (const result of results) if (result.status === 0) out.push(...datedDebtWarnings(result.output), ...bodyGateWarnings(result))
   if (failed.length === 0) return { text: out.join('\n'), failed }
   out.push('')
   for (const result of failed) out.push(`──── ${markOf(result)} ${result.name} ────`, tail(result.output, FAILURE_TAIL_LINES), '')
-  const red = failed.filter((result) => result.status !== TIMED_OUT)
-  const unknown = failed.filter((result) => result.status === TIMED_OUT)
-  out.push(`[pre-push] BLOCKED：${[
-    red.length ? `${red.length} 项没过：${red.map((result) => result.name).join('、')}` : '',
-    unknown.length ? `${unknown.length} 项超时，结果未知：${unknown.map((result) => result.name).join('、')}` : '',
-  ].filter(Boolean).join('；')}`)
-  out.push('先在本机改好或跑完（这些都是几秒到几十秒的事），别推出去换一轮 40 分钟的 CI。单独重跑那一道：')
+  out.push(`[pre-push] BLOCKED：${failed.length} 项没过：${failed.map((result) => result.name).join('、')}`)
+  out.push('先在本机改好（这些都是几秒到几十秒的事），别推出去换一轮 40 分钟的 CI。单独重跑那一道：')
   for (const result of failed) out.push(`  ${rerunCommand(result.name)}`)
   return { text: out.join('\n'), failed }
 }
 
 /**
- * 跑一道扫描型门岗（SCAN_TESTS 的一项），结果原样交回：超时就是 TIMED_OUT（124），这里不改判——
- * 2026-12-05 以前 typecheck 在这一步被「软超时」改判成 0（#1799 的 TS2345 因此漏到 CI）。timeoutMs 只给测试注入。
+ * 跑一道扫描型门岗（SCAN_TESTS 的一项），结果原样交回：超时就是 TIMED_OUT（124），这里不改判成 0，
+ * 拦不拦只由 formatSummary 一处定。timeoutMs 只给测试注入。
  */
 export async function runScanTest(scan, files, { argv = scan.argvFor ? scan.argvFor(files) : scan.argv, timeoutMs = GATE_TIMEOUT_MS } = {}) {
-  return { name: scan.name, ...(await runNode(argv, scan.envFor?.(files) ?? {}, { name: scan.name, timeoutMs })) }
+  return { name: scan.name, ...(await runNode(argv, {}, { name: scan.name, timeoutMs })) }
 }
 
 /**
@@ -496,7 +547,8 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
     try { stdinText = fs.readFileSync(0, 'utf8') } catch { stdinText = '' }
   }
   const inMain = (sha) => { try { git(['merge-base', '--is-ancestor', sha, 'origin/main']); return true } catch { return false } }
-  const decision = pushDecision(parsePushRefs(stdinText), headSha, inMain, { remoteUrl: argv[1], cwd: repoRoot })
+  const files = changedFiles()
+  const decision = pushDecision(parsePushRefs(stdinText), headSha, inMain, { remoteUrl: argv[1], cwd: repoRoot, changedFiles: files })
   if (!decision.check) {
     console.error(`[pre-push] 跳过：${decision.reason}`)
     return 0
@@ -507,9 +559,9 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
     return 1
   }
 
-  const files = changedFiles()
   if (files === null) console.error('[pre-push] 算不出 origin/main...HEAD 的改动（本地没有 origin/main？）——全部门岗都跑')
-  const selected = new Set([...selectGates(files), ...BODY_GATES])
+  const selected = new Set(decision.draft ? selectDraftGates(files) : [...selectGates(files), ...BODY_GATES])
+  if (decision.draft) console.error('[pre-push] 请求还是草稿（或还没开），本机按文件查公开证据、测试等待、分层与控件；转正式时云端全跑。想现在就全查：node scripts/pre-push-contracts.mjs')
   const changed = files ?? []
   console.error(`[pre-push] 改动 ${files === null ? '（未知）' : `${files.length} 个文件`}，跑：${[...selected].join('、')}`)
 
@@ -527,7 +579,8 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
           const gateEnv = gate.name === 'check:filesize' && files !== null
             ? { NOMI_FILESIZE_PATHS: JSON.stringify(changed) }
             : {}
-          last = await runNode(commandArgv, gateEnv, { name: gate.name })
+          const partial = decision.draft && gate.name === 'check:test-waits' && !commandArgv.includes('--test') && useChangedWaits(files)
+          last = await runNode(partial ? [...commandArgv, '--changed'] : commandArgv, gateEnv, { name: gate.name })
           if (last.status !== 0) break
         }
         return { name: gate.name, status: last.status, output: last.output, ms: Date.now() - started }
@@ -571,19 +624,15 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
       env.NOMI_PR_BODY = pr.body
       if (pr.title) env.NOMI_PR_TITLE = pr.title
       if (typeof pr.createdAt === 'string' && pr.createdAt.trim()) env.PR_JUDGEMENT_CREATED_AT = pr.createdAt
-    } else console.error(`[pre-push] 正文类门岗跳过正文，仍查机器产出重量：${pr.reason}；CI 侧仍会查完整正文`)
+    } else console.error(`[pre-push] 正文类门岗跳过正文，仍查机器产出重量：${pr.reason}；CI 的「PR Body」仍会查完整正文`)
     for (const name of bodyGates) entries.push({ name, run: async () => ({ name, ...(await runNode(args, env, { name })) }) })
   }
 
   const tasks = buildTaskQueue(entries)
   const started = Date.now()
   const outcome = await runWithDeadline(tasks, CONCURRENCY, hookTimeoutMs, { maxHeavy: MAX_HEAVY_CONCURRENCY })
-  if (outcome.timedOut) {
-    console.error(`[pre-push] BLOCKED：整个钩子超过 ${hookTimeoutMs / 1000} 秒仍未结束，已终止。仍在跑：${outcome.stillRunning.join('、') || '（无）'}${reclaimNote(outcome)}`)
-    blockContext.gates = ['pre-push:timeout', ...outcome.stillRunning.map((entry) => entry.replace(/（\d+s）$/, ''))]
-    return 1
-  }
-  const results = outcome.results
+  if (outcome.timedOut) console.error(`[pre-push] 整个钩子超过 ${hookTimeoutMs / 1000} 秒仍未结束，已终止。仍在跑：${outcome.stillRunning.join('、') || '（无）'}${reclaimNote(outcome)}`)
+  const results = withUnfinished(outcome.results, entries.map((entry) => entry.name))
   const { text, failed } = formatSummary(results)
   console.error(text)
   blockContext.gates = failed.map((result) => result.name)

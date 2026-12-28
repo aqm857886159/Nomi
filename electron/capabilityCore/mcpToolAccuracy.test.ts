@@ -36,7 +36,7 @@ import { createProductionProjectSessionRuntime } from './projectSessionRuntime'
 import { createMcpProtocol, type McpTransport } from './mcpProtocol'
 import { startRpcTransport } from './mcpRpcTransportTestUtils'
 import { MCP_TOOL_RESOLVER } from './mcpToolCatalog'
-import { validateToolArguments } from './mcpProtocol'
+import { validateToolArguments } from './mcpInputValidationDetails'
 
 const PROJECT_ID = 'mcp-accuracy-project'
 const APPENDED = 'The lights went out.'

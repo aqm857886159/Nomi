@@ -1,13 +1,14 @@
 import { ipcMain } from "electron";
 
 import { assertTrustedSender } from "../ipcSenderGuard";
+import { approvedFillSchema, approvedRequestSchema, sendableRequestSchema } from "../shared/canvas/approvedRequestSchema";
 import { canvasScopeStampSchema } from "../shared/canvas/canvasNodeScopeSnapshot";
+import { LOCAL_ONLY_ADMISSION } from "../productionRun/runApprovedAdmission";
 import { runTaskWithIdempotency } from "../submissionLedger";
 import { runTaskIpcGuard } from "./taskIpcGuard";
 import { withTaskOwner } from "./localTaskJobs";
 import { antigravityImageJobs } from "../catalog/antigravityImageOperation";
 import { isLocalTaskJobId } from "../shared/contracts/localTaskJobId";
-import { cancelComfyCandidateTest, failComfyCandidateEnvelope, runComfyCandidateTest } from "./comfyCandidateTest";
 import { registerQuitDrain } from "../quitTeardown";
 
 type RuntimeLoader = () => Promise<typeof import("../runtime")>;
@@ -27,20 +28,20 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
     sender.once("destroyed", () => { owners.delete(owner); void antigravityImageJobs.cancelOwner(owner); void loadCore().then((core) => core.releaseCanvasShotSender(owner)).catch(() => undefined); });
   };
 
-  // 不花钱的渲染层调用（本地 ComfyUI、文本）：同 idempotencyKey 的提交内核在进程内只执行一次。
+  // 不花钱的渲染层调用（本地 ComfyUI）：同 idempotencyKey 的提交内核在进程内只执行一次。
   // 画布的付费生成不走这里（走 canvas-submit，钱只从制作流程那一个口子出去）。
   ipcMain.handle("nomi:tasks:run", (event, payload) => {
     assertTrustedSender(event);
     trackOwner(event.sender);
     return runTaskIpcGuard(payload, async () => {
       const { runTask } = await loadRuntimeModule();
-      return withTaskOwner(event.sender.id, () => runTaskWithIdempotency(payload, () => runTask(payload)));
+      return withTaskOwner(event.sender.id, () => runTaskWithIdempotency(payload, () => runTask(payload, LOCAL_ONLY_ADMISSION)));
     });
   });
 
   // 批量卡上点了确认（「生成全部」、分镜整批、框选生成），或 Agent 付费卡 / 「直接生成」档把几镜交给画布：每一镜各建一个
   // 单镜 Run，出价开着 = 这一镜他同意了（交给画布的那几镜带 `production`，主进程把它绑到那一笔交接上——交接本身渲染层写不出）。
-  // 什么都还没交；轮到它时 canvas-submit 才冻住请求、批、交。
+  // 同意的是每一镜带来的那一份请求，主进程此刻就封住；什么都还没交，轮到它时 canvas-submit 批、交的就是这一份。
   ipcMain.handle("nomi:tasks:canvas-consent", async (event, payload) => {
     assertTrustedSender(event);
     trackOwner(event.sender);
@@ -50,11 +51,11 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
       const value = (shot || {}) as Record<string, unknown>;
       const production = value.production && typeof value.production === "object" ? value.production as Record<string, unknown> : undefined;
       return {
-        nodeId: str(value.nodeId), runRecordId: str(value.runRecordId), vendor: str(value.vendor), modelKey: str(value.modelKey), kind: str(value.kind),
+        nodeId: str(value.nodeId), runRecordId: str(value.runRecordId), vendor: str(value.vendor), approved: approvedRequestSchema.parse(value.approved),
         ...(production ? { production: { runId: str(production.runId), shotId: str(production.shotId) } } : {}),
       };
     }) : [];
-    if (!projectId || shots.length === 0 || shots.length > 500 || shots.some((shot) => !shot.nodeId || !shot.runRecordId || !shot.vendor || !shot.kind
+    if (!projectId || shots.length === 0 || shots.length > 500 || shots.some((shot) => !shot.nodeId || !shot.runRecordId || !shot.vendor
       || (shot.production && (!shot.production.runId || !shot.production.shotId)))) {
       throw new Error("canvas generation consent is invalid");
     }
@@ -76,24 +77,32 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
     assertTrustedSender(event);
     trackOwner(event.sender);
     const raw = (payload || {}) as Record<string, unknown>;
-    const request = raw.request as { kind?: unknown; prompt?: unknown; extras?: Record<string, unknown> } | undefined;
     const projectId = str(raw.projectId);
     const nodeId = str(raw.nodeId);
     const runRecordId = str(raw.runRecordId);
-    const vendor = str(raw.vendor);
     const scopeSnapshot = str(raw.scopeSnapshot);
     const scopeStamp = canvasScopeStampSchema.optional().safeParse(raw.scopeStamp);
     if (!scopeStamp.success || (scopeStamp.data && !scopeSnapshot)) throw new Error("canvas generation scope stamp is invalid");
-    if (!projectId || !nodeId || !runRecordId || !vendor || !request || typeof request.kind !== "string" || typeof request.prompt !== "string") {
-      throw new Error("canvas generation request is invalid");
-    }
-    if (str(request.extras?.projectId) !== projectId || str(request.extras?.nodeId) !== nodeId) throw new Error("TASK_PROJECT_MISMATCH: canvas request identity disagrees");
-    const gesture = { webContentsId: event.sender.id, frameId: event.senderFrame?.routingId ?? 0, origin: event.senderFrame?.origin ?? "" };
-    return runTaskIpcGuard({ request }, async () => withTaskOwner(event.sender.id, async () => (await loadCore()).submitCanvasShot({
-      projectId, nodeId, runRecordId, vendor, request: request as never, gesture, senderId: event.sender.id,
-      ...(str(raw.resendDecisionId) ? { resendDecisionId: str(raw.resendDecisionId) } : {}),
+    if (!projectId || !nodeId || !runRecordId) throw new Error("canvas generation request is invalid");
+    const origin = {
+      projectId, nodeId, runRecordId, senderId: event.sender.id,
+      gesture: { webContentsId: event.sender.id, frameId: event.senderFrame?.routingId ?? 0, origin: event.senderFrame?.origin ?? "" },
       ...(scopeSnapshot ? { scopeSnapshot } : {}),
       ...(scopeStamp.data ? { scopeStamp: scopeStamp.data } : {}),
+    };
+    // 确认卡上点过头的那一镜只交占位填什么：请求在主进程手里，这里不收第二份。
+    if (raw.fill !== undefined) {
+      if (raw.request !== undefined) throw new Error("canvas generation request is invalid");
+      const fill = approvedFillSchema.parse(raw.fill);
+      return runTaskIpcGuard({ request: { extras: { projectId, nodeId } } }, async () => withTaskOwner(event.sender.id, async () => (await loadCore()).submitCanvasShot({ ...origin, fill })));
+    }
+    const vendor = str(raw.vendor);
+    const request = sendableRequestSchema.safeParse(raw.request).data;
+    if (!vendor || !request) throw new Error("canvas generation request is invalid");
+    if (str(request.extras?.projectId) !== projectId || str(request.extras?.nodeId) !== nodeId) throw new Error("TASK_PROJECT_MISMATCH: canvas request identity disagrees");
+    return runTaskIpcGuard({ request }, async () => withTaskOwner(event.sender.id, async () => (await loadCore()).submitCanvasShot({
+      ...origin, vendor, request,
+      ...(str(raw.resendDecisionId) ? { resendDecisionId: str(raw.resendDecisionId) } : {}),
     })));
   });
   ipcMain.handle("nomi:tasks:canvas-poll", (event, payload) => {
@@ -150,40 +159,6 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
       const { fetchTaskResult } = await loadRuntimeModule();
       return withTaskOwner(event.sender.id, () => fetchTaskResult(payload));
     });
-  });
-  ipcMain.handle("nomi:tasks:comfy-candidate-test", async (event, payload) => {
-    assertTrustedSender(event);
-    let ownerDestroyed = false;
-    const envelope = (payload as { candidate?: unknown })?.candidate;
-    const onDestroyed = () => {
-      ownerDestroyed = true;
-      cancelComfyCandidateTest(envelope);
-      failComfyCandidateEnvelope(payload, "candidate_cancelled");
-    };
-    event.sender.once("destroyed", onDestroyed);
-    try {
-      return await runTaskIpcGuard(payload, async () => {
-        const { runTask, fetchTaskResult } = await loadRuntimeModule();
-        if (ownerDestroyed) return failComfyCandidateEnvelope(payload, "candidate_cancelled");
-        return withTaskOwner(event.sender.id, () => runComfyCandidateTest(payload, { runTask: (task) => runTask(task), fetchTaskResult }));
-      });
-    } catch (error) {
-      // 绑住这个 error：空 catch 曾把上游真因（含我们自己的出站策略拒绝）整个丢掉，
-      // 只留一个裸码给界面渲染。真因脱敏后随 params.detail 一起交出去。
-      return failComfyCandidateEnvelope(
-        payload,
-        ownerDestroyed ? "candidate_cancelled" : "provider_failed",
-        ownerDestroyed ? undefined : error,
-      );
-    } finally {
-      event.sender.removeListener("destroyed", onDestroyed);
-    }
-  });
-  ipcMain.handle("nomi:tasks:comfy-candidate-cancel", (event, payload) => {
-    assertTrustedSender(event);
-    const result = cancelComfyCandidateTest(payload);
-    failComfyCandidateEnvelope(payload, "candidate_cancelled");
-    return result;
   });
   ipcMain.handle("nomi:tasks:cancel", (event, taskId: unknown) => {
     assertTrustedSender(event);

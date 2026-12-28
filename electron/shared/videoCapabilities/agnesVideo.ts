@@ -9,8 +9,8 @@ const PARAMS: ModelParameterControl[] = [
   { key: "resolution", label: "清晰度", type: "select", options: opt(["480p", "720p", "1080p"]), defaultValue: "720p" },
   { key: "duration", label: "时长(秒)", type: "number", options: [], min: 1, max: 18, defaultValue: 5 },
   { key: "frame_rate", label: "帧率", type: "number", options: [], min: 1, max: 60, defaultValue: 24 },
-  { key: "num_inference_steps", label: "采样步数", type: "number", options: [], step: 1 },
-  { key: "seed", label: "随机种子", type: "number", options: [], step: 1 },
+  { key: "num_inference_steps", label: "采样步数", type: "number", options: [], step: 1, placeholder: "可选" },
+  { key: "seed", label: "随机种子", type: "number", options: [], step: 1, placeholder: "随机" },
   { key: "negative_prompt", label: "负向提示", type: "text", options: [], placeholder: "排除的元素…" },
 ];
 

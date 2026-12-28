@@ -60,7 +60,12 @@ export function readLaneTranscripts(projectRoot) {
       assert.equal(typeof entry.type, 'string')
       assert.notEqual(entry.type, 'session', 'Session header only appears once')
       assert.equal(typeof entry.id, 'string')
-      return entry
+      // 创作者的话 2026-12-27 起存成 pi 的 `custom_message`，更早的行是自造角色。走查要问的只是「人说了什么」，
+      // 两种存法在这里读成同一个样子；盘上原样的字节在 `bytes` 里。
+      return entry.type === 'custom_message' && entry.customType === 'nomi.input'
+        ? { type: 'message', id: entry.id, parentId: entry.parentId, timestamp: entry.timestamp,
+            message: { role: 'nomi.input', content: entry.content, context: entry.details } }
+        : entry
     })
     sessions.push({
       laneName: normalizedCwd.slice('/nomi-lane/'.length),

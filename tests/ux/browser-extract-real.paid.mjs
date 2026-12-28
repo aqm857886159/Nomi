@@ -4,7 +4,7 @@
 //   pnpm build && NOMI_SPEND_OK=1 NOMI_REAL_MEDIA_DIR="<本机素材目录>" node tests/ux/browser-extract-real.paid.mjs
 //
 // 先跑零花费演练 browser-extract-real.rehearsal.walk.mjs（同一份步骤，夹具读图模型），过了再跑这条。
-// 为什么要它：提取从 2026-09-09 起每次被付费闸拒，坏了七周没人发现；修法把整次提取挪进主进程、每次弹卡问人、铸令牌再发。
+// 为什么要它：提取从 2026-09-09 起每次被付费闸拒，坏了七周没人发现；修法把整次提取挪进主进程、每次弹卡问人、在账上领这一单再发。
 // 集成测试证了代码路径，证不了「真 App 里点出来的那一下、真供应商那一头」。这条走查让 App 里接好的真读图模型真读一张图，量三件事：
 //   ① 卡上点取消 → 供应商 0 次、库不变；② 卡开着时再点 → 回「忙」、始终 1 张卡；③ 在这张卡上确认 → 供应商恰好 1 次、库多 1 条，
 //   再等 60 秒仍是 1 次；④ 工具栏截图提取点取消 → 仍是 1 次。三方对账：卡上确认 1 次 = 出站 1 笔 = 供应商 1 个任务。
@@ -40,7 +40,7 @@ let failure
 try {
   await runBrowserExtractJourney(journey, { walk, page, locales: ['zh-CN'], evidenceDir: walk.outputDir })
   // 出站账本（App 的网络闸记的、真正发往公网的请求）：读图只发一次，且发的是被授权的模型、带着图。
-  const ledger = paid.readAllowedRequests().filter((entry) => entry.kind === 'allowed-request' && entry.method === 'POST' && /\/chat\/completions|\/v1\/messages|generateContent|\/responses/.test(String(entry.url)))
+  const ledger = paid.readAllowedRequests().filter((entry) => entry.kind === 'allowed-request' && entry.method === 'POST' && /\/chat\/completions|\/v1\/messages|[gG]enerateContent|\/responses/.test(String(entry.url)))
   const sent = ledger.map((entry) => ({ url: entry.url, host: entry.host, model: /"model"\s*:\s*"([^"]+)"/.exec(String(entry.body?.text ?? ''))?.[1] ?? null, hasImage: /image_url|data:image\//.test(String(entry.body?.text ?? '')) }))
   journey.passes[0].counts.ledger = sent
   expect(sent, '出站账本里读图只有一笔').toHaveLength(1)

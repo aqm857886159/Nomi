@@ -23,7 +23,6 @@
     "4bb76ea14"
   ],
   "fixedInPr": 1166,
-  "rootCauseContract": "docs/fixes/2026-10-10-shell-canvas-chrome-parity.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "scripts/pr-body-criteria.node-test.mjs"

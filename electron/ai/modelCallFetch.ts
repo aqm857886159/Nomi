@@ -30,13 +30,13 @@ import type { VendorRequestError } from "../shared/vendorFailure";
 /**
  * 一次尝试（一次真正发出去的 HTTP 请求）的事实：
  *   · response：拿到了 2xx 响应头；`bodyBroken` = 之后读响应体时连接断了（停止 / 看门狗由核心先认，轮不到它）；
- *   · http：服务商回了非 2xx——状态码、去查询串的地址、抹过密钥的原话；
+ *   · http：服务商回了非 2xx——状态码、去查询串的地址、抹过密钥的原话、它说过多久再来（没说就没有）；
  *   · thrown：压根没拿到响应（连不上 / 被掐 / DNS）——抹过密钥的原因，和「能不能证明请求没出门」（只有这里还拿得到错误本体）；
  *   · refused：出门前就被本机守卫拦下（请求头有发不出去的字符），一个字节都没出去——守卫给的结构化失败原样留着。
  */
 export type ModelCallAttempt =
   | { kind: "response"; status: number; bodyBroken: boolean; url?: string; sseErrorBody?: string }
-  | { kind: "http"; status: number; url: string; body: string }
+  | { kind: "http"; status: number; url: string; body: string; retryAfterMs?: number }
   | { kind: "thrown"; reason: string; neverSent: boolean }
   | { kind: "refused"; failure: VendorRequestError };
 
@@ -122,6 +122,14 @@ function jsonEchoVariants(secret: string): string[] {
 }
 
 const MAX_SSE_FRAME_CHARS = MAX_BODY_CHARS * 4;
+
+/** 服务商说过多久再来（毫秒，两种头、两种写法都认）；没说、看不懂就是 undefined。 */
+function askedWaitMs(headers: Headers): number | undefined {
+  const milliseconds = headers.get("retry-after-ms");
+  const after = headers.get("retry-after");
+  const wait = milliseconds ? Number(milliseconds) : !after ? NaN : Number.isNaN(Number(after)) ? Date.parse(after) - Date.now() : Number(after) * 1_000;
+  return Number.isFinite(wait) ? Math.max(0, wait) : undefined;
+}
 
 function isEventStream(headers: Headers): boolean {
   return (headers.get("content-type") ?? "").toLowerCase().includes("text/event-stream");
@@ -287,7 +295,7 @@ export function observeModelFetch(base: typeof globalThis.fetch, context: { mode
       logVendorCall({ vendor: hostOf(url), model: context.modelId, status: response.status, ms: Date.now() - started });
       let body = "";
       try { body = redact((await response.clone().text()).slice(0, MAX_BODY_CHARS * 2), MAX_BODY_CHARS); } catch (error) { logWarn("ai", "model-call-response-body-unreadable", { status: response.status }, error); }
-      lastAttempt = { kind: "http", status: response.status, url: safeUrl, body };
+      lastAttempt = { kind: "http", status: response.status, url: safeUrl, body, retryAfterMs: askedWaitMs(response.headers) };
       return response;
     } catch (error) {
       lastAttempt = {

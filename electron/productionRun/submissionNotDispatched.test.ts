@@ -30,7 +30,6 @@ import { decideShotClaim } from "../shared/decideShotClaim";
 import { createMultiShotBatchScheduler } from "./multiShotBatchScheduler";
 import type { ProductionGenerationShot } from "./productionRunTypes";
 import { applySystemProxy, createFreshConnectionDispatcher } from "../systemProxy";
-import { describeOutboundFailure } from "../outboundDispatchEvidence";
 import { landingThatBinds } from "./landFirstTestUtils";
 
 const roots: string[] = [];
@@ -226,8 +225,8 @@ describe("连上之后才断（结果未知）：不能当没写出去，更不�
     const mixed = provider(submits, (key) => key.includes("shot-3"), { idempotent: false });
     const original = mixed.submit.bind(mixed);
     let calls = 0;
-    mixed.submit = async (request, key) => {
-      if (!key.includes("shot-3")) return original(request, key);
+    mixed.submit = async (request, key, approvedHash) => {
+      if (!key.includes("shot-3")) return original(request, key, approvedHash);
       calls += 1;
       submits.push(key);
       throw (calls === 1 ? connectRefusedFailure : socketClosedFailure)();
@@ -335,7 +334,7 @@ describe("宿主级：真实 socket 上付费提交的重发规则", () => {
           return { providerTaskId: json.data[0].task_id, raw: json };
         } catch (error) {
           if (submitCalls.length === 1 && options.afterFirstFailure) await options.afterFirstFailure();
-          throw new Error(`apimart submission failed: ${describeOutboundFailure(error)}`, { cause: error });
+          throw new Error("apimart submission failed", { cause: error });
         } finally {
           void fresh.close().catch(() => undefined);
         }

@@ -144,7 +144,7 @@ export function followShots(before: TimelineState, { after, time: mapTime = (fra
       : backdrop && (rearranged || old.startFrame === 0) ? old.startFrame : mapTime(old.startFrame)
     return [{ was: old, now: moveTo(item, start), owner, shot }]
   }).map((rider) => { place.set(rider.now.id, rider.now); return rider })
-  const same = <T extends Item>(items: readonly T[], riders: Rider<T>[]) => riders.length === items.length && riders.every((rider, index) => rider.now === items[index])
+  const same = <T extends Item>(items: readonly T[], riders: Rider<T>[]) => riders.length === items.length && riders.every((rider, index) => rider.now === items[index] && rider.was === rider.now)
   const settle = (track: KeptTimeline['tracks'][number]) => {
     const riders = ride(track.clips)
     if (same(track.clips, riders)) return track

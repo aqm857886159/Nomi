@@ -6,13 +6,9 @@ import path from "node:path";
 import { copyAssetFile, writeAsset } from "../runtime";
 import { readAssetHeader } from "./assetBytes";
 import { canonicalAssetFileName, extensionFromMime } from "./assetPaths";
-import { mediaKindFromContentType, mediaKindFromExtension, resolveContentType } from "./mediaTypes";
-import {
-  admitMediaImport,
-  type MediaImportRejection,
-  type MediaImportSurfaceId,
-} from "../shared/contracts/mediaImportPolicy";
-import { readStorageCapacity } from "./storageCapacity";
+import { resolveContentType } from "./mediaTypes";
+import { assertAdmitted, captureAgentAdmission, MediaImportRejectedError } from "./assetImportAdmission";
+import type { MediaImportSurfaceId } from "../shared/contracts/mediaImportPolicy";
 import { parseLocalAssetUrl } from "../protocol/localProtocol";
 import {
   playableMp4FileName,
@@ -20,6 +16,7 @@ import {
 } from "./videoImportNormalize";
 import type { JsonRecord } from "../jsonUtils";
 import { logWarn } from "../logging/logger";
+import { isPhonePhoto, phonePhotoToJpeg } from "./phonePhoto";
 import { projectDirById } from "../projects/repository";
 import { createUploadStagingDir, removeScratchAfterUse } from "./scratchCleanup";
 import { contentTypeFromStoredFile } from "./storedAssetFile";
@@ -53,13 +50,7 @@ type ImportLocalFileOptions = { allowSourcePath?: boolean; assertCurrent?: () =>
  */
 export type LocalFileImportPayload<K extends string = string> = JsonRecord & { projectId: string; kind?: NotGeneratedKind<K>; expectedKind?: never };
 
-/** 准入闸挡下时抛这个：调用方要把 rejection 里的数字讲给用户听，不许退化成一句「过大」。 */
-export class MediaImportRejectedError extends Error {
-  constructor(public readonly rejection: MediaImportRejection, public readonly fileName: string) {
-    super(`media import rejected: ${rejection.reason}`);
-    this.name = "MediaImportRejectedError";
-  }
-}
+export { MediaImportRejectedError };
 
 /**
  * 导入被停下（发起窗口没了 / 项目会话失效 / 应用退出）：既不是成功也不是失败，不发布资产、不写 missing。
@@ -71,23 +62,6 @@ export class AssetImportCancelledError extends Error {
     super("asset import cancelled");
     this.name = "AssetImportCancelledError";
   }
-}
-
-/**
- * 落盘前的**权威准入闸**（R28：防线建在最早同时握有磁盘事实与真实字节的那层）。
- * 渲染层会先用同一个 admitMediaImport 做预检以免白建节点——同一个函数两个调用者是派生，不是并行版。
- */
-function assertAdmitted(
-  projectId: string,
-  fileName: string,
-  contentType: string,
-  sizeBytes: number,
-  surface: MediaImportSurfaceId,
-): void {
-  // 扩展名是第一事实（落盘前已按魔数补正），认不出才问 contentType——两问都只有 mediaTypes 一份答案。
-  const kind = mediaKindFromExtension(fileName) ?? mediaKindFromContentType(contentType);
-  const admission = admitMediaImport(surface, { kind, sizeBytes }, readStorageCapacity(projectId));
-  if (!admission.ok) throw new MediaImportRejectedError(admission, fileName);
 }
 
 function surfaceFromPayload(raw: JsonRecord): MediaImportSurfaceId {
@@ -191,17 +165,47 @@ async function importNativeSourcePath(
   });
 }
 
+/** 手机拍的 HEIC 先换成 JPG，再走和别的照片同一条路；打不开就点名挡下这一张。 */
+async function importPhonePhoto<K extends string>(payload: LocalFileImportPayload<K>, photo: string | Buffer, context: AssetWriteContext, options: ImportLocalFileOptions): Promise<unknown> {
+  const name = String(payload.fileName || (typeof photo === "string" ? path.basename(photo) : "photo.heic"));
+  const sizeBytes = typeof photo === "string" ? (await fs.promises.stat(photo)).size : photo.length;
+  assertAdmitted(payload.projectId, name, "image/heic", sizeBytes, surfaceFromPayload(payload));
+  const directory = await createUploadStagingDir(context.root);
+  try {
+    let source = photo;
+    if (typeof source !== "string") {
+      source = path.join(directory, "photo.heic");
+      await fs.promises.writeFile(source, photo);
+    }
+    const jpeg = await phonePhotoToJpeg(source, directory, options.signal).catch((error: unknown) => {
+      if (options.signal?.aborted) throw error;
+      logWarn("assets", "phone-photo-unreadable", { projectId: payload.projectId }, error);
+      throw new MediaImportRejectedError({ reason: "unreadable-photo" }, name);
+    });
+    return await importLocalFile(
+      { ...payload, bytes: undefined, sourcePath: jpeg, fileName: canonicalAssetFileName(name, "image/jpeg"), contentType: "image/jpeg" },
+      { ...options, allowSourcePath: true },
+    );
+  } finally {
+    await removeScratchAfterUse(directory);
+  }
+}
+
 export async function importLocalFile<K extends string = string>(payload: LocalFileImportPayload<K>, options: ImportLocalFileOptions = {}): Promise<unknown> {
   const raw = payload as JsonRecord;
   const projectId = String(raw.projectId || "").trim();
   if (!projectId) throw new Error("projectId is required");
   // 渲染层载荷不过类型系统：kind 在这里解析一次，是生成产物就当场拒；往下只用解析出来的值。
   const kind = checkedUserAssetKind(raw.kind, "upload", "local_file_import_refuses_generated_output");
-  const context = await captureAssetWriteContext(projectId, raw.projectBinding as ProjectBinding | undefined, options.assertCurrent, options.signal);
+  const context = await captureAssetWriteContext(projectId, raw.projectBinding as ProjectBinding | undefined, options.assertCurrent, options.signal,
+    surfaceFromPayload(raw) === "agent-composer" ? captureAgentAdmission(projectId) : undefined);
   const hintedContentType = String(raw.contentType || "application/octet-stream");
   const sourcePath = options.allowSourcePath ? String(raw.sourcePath || "").trim() : "";
   const { signal } = options;
-  if (sourcePath) {
+  const bytes = sourcePath ? null : bytesFromPayload(raw.bytes);
+  const header = bytes ?? await readAssetHeader(sourcePath).catch(() => null);
+  if (header && isPhonePhoto(header)) return importPhonePhoto(payload, bytes ?? sourcePath, context, options);
+  if (!bytes) {
     const rawName = String(raw.fileName || path.basename(sourcePath) || `asset-${Date.now()}.bin`);
     const feedback = await prepareNativeImportFeedback(raw, sourcePath, projectId, hintedContentType, context.root, signal);
     let stored: unknown;
@@ -213,14 +217,13 @@ export async function importLocalFile<K extends string = string>(payload: LocalF
     }
     return attachStoredAssetPreview(stored, undefined, { signal, localImport: true });
   }
-  const bytes = bytesFromPayload(raw.bytes);
   const rawFileName = String(raw.fileName || "").trim();
   const contentType = hintedContentType.toLowerCase().split(";")[0] === "application/octet-stream" && (!path.extname(rawFileName) || path.extname(rawFileName).toLowerCase() === ".bin")
     ? resolveContentType(rawFileName, bytes)
     : hintedContentType;
   const ext = extensionFromMime(contentType, "bin");
   const fileName = rawFileName || `asset-${Date.now()}.${ext}`;
-  assertAdmitted(projectId, fileName, contentType, bytes.length, surfaceFromPayload(raw));
+  assertAdmitted(projectId, fileName, contentType, bytes.length, surfaceFromPayload(raw), bytes);
   const nodeId = String(raw.ownerNodeId || "").trim();
   const reporter = contentType.startsWith("video/") && nodeId
     ? createAssetImportProgressReporter({ projectId, nodeId, totalBytes: bytes.length })

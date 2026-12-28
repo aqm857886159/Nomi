@@ -5,7 +5,7 @@ import { buildMetadata } from '../metadata.mjs'
 import { note } from '../note.mjs'
 import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
 import { formatCompareBenchmarks } from './benchmarks.mjs'
-import { copyFor, formatDurationRangeText, renderDownloadBand, renderLibraryHero } from './common.mjs'
+import { copyFor, formatDurationRangeText, renderCompareTable, renderDownloadBand, renderLibraryHero } from './common.mjs'
 import { libraryPaths, modelEditorial, publicModels } from './data.mjs'
 import { libraryCss } from './styles.mjs'
 
@@ -125,6 +125,13 @@ const IMAGE_COMPARE_ROWS = [
   },
 ]
 
+/** 总表里实际比了几个视频 / 图片模型（llms.txt 报的数读这里，不手写）。 */
+export function comparedModelCounts(data) {
+  const published = new Set(publicModels(data).map((item) => item.slug))
+  const count = (rows) => rows.filter((row) => published.has(row.slug)).length
+  return { video: count(VIDEO_COMPARE_ROWS), image: count(IMAGE_COMPARE_ROWS) }
+}
+
 function benchmarkCellText(row, locale) {
   const editorial = modelEditorial(row.slug, locale)
   const fromSnapshot = formatCompareBenchmarks(editorial?.evaluation, locale, row.slug)
@@ -165,10 +172,12 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
     const titleHtml = published.has(slug)
       ? `<a href="${escapeAttr(localizedPath(locale, libraryPaths.model(slug)))}">${escapeText(label)}</a>`
       : escapeText(label)
-    return `<th scope="row">${titleHtml}<span class="compare-tier">${escapeText(tier[locale])}</span></th>`
+    return `${titleHtml}<span class="compare-tier">${escapeText(tier[locale])}</span>`
   }
 
-  const videoRowsHtml = VIDEO_COMPARE_ROWS.map((row) => {
+  const compareRow = (row, texts) => ({ headHtml: modelLinkCell(row.slug, row.tier), cells: texts.map((text) => ({ html: escapeText(text) })) })
+
+  const videoRows = VIDEO_COMPARE_ROWS.map((row) => {
     const model = bySlug.get(row.slug)
     if (!model) return ''
     const dur = formatDurationRangeText(model, locale) ?? durationValues(model.facts.durationSeconds, copy).at(-1) ?? copy.model.spotlight.no
@@ -176,17 +185,17 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
     const refs = maxRefText(model, locale, copy)
     const audio = model.facts.audio ? copy.model.spotlight.yes : copy.model.spotlight.no
     const vendors = vendorList(apiVendors(model, locale))
-    return `<tr>${modelLinkCell(row.slug, row.tier)}<td>${escapeText(dur)}</td><td>${escapeText(res)}</td><td>${escapeText(refs)}</td><td>${escapeText(audio)}</td><td>${escapeText(benchmarkCellText(row, locale))}</td><td>${escapeText(row.tradeoff[locale])}</td><td>${escapeText(vendors)}</td></tr>`
-  }).filter(Boolean).join('\n')
+    return compareRow(row, [dur, res, refs, audio, benchmarkCellText(row, locale), row.tradeoff[locale], vendors])
+  }).filter(Boolean)
 
-  const imageRowsHtml = IMAGE_COMPARE_ROWS.map((row) => {
+  const imageRows = IMAGE_COMPARE_ROWS.map((row) => {
     const model = bySlug.get(row.slug)
     if (!model) return ''
     const res = resolutionsOf(model).at(-1) ?? copy.model.spotlight.no
     const refs = model.facts.references?.image_ref != null ? `${model.facts.references.image_ref}` : copy.model.spotlight.no
     const vendors = vendorList(apiVendors(model, locale))
-    return `<tr>${modelLinkCell(row.slug, row.tier)}<td>${escapeText(res)}</td><td>${escapeText(refs)}</td><td>${escapeText(row.strengths[locale])}</td><td>${escapeText(benchmarkCellText(row, locale))}</td><td>${escapeText(row.tradeoff[locale])}</td><td>${escapeText(vendors)}</td></tr>`
-  }).filter(Boolean).join('\n')
+    return compareRow(row, [res, refs, row.strengths[locale], benchmarkCellText(row, locale), row.tradeoff[locale], vendors])
+  }).filter(Boolean)
 
   const picksHtml = c.picks.map((pick) => {
     const href = published.has(pick.slug) ? localizedPath(locale, libraryPaths.model(pick.slug)) : localizedPath(locale, libraryPaths.models)
@@ -205,14 +214,11 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
 
   const main = [
     renderLibraryHero({
-      eyebrow: c.eyebrow,
       titleLead: c.titleLead,
       titleEmphasis: c.titleEmphasis,
-      lede: c.lede,
       anchors: c.anchors,
       actions: [
         { label: c.ctaDownload, href: '#download-options', download: true, primary: true },
-        { label: c.ctaAllModels, href: libraryPaths.models },
         { label: c.ctaPricing, href: '/pricing' },
       ],
       crumbs,
@@ -220,33 +226,24 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
     }),
     `<section class="block lib-section" id="picks" aria-labelledby="picks-title">
   <div class="wrap">
-    <p class="spec-head">${escapeText(c.picksKicker)}</p>
     <h2 id="picks-title">${escapeText(c.picksTitle)}</h2>
     <div class="compare-picks">${picksHtml}</div>
   </div>
 </section>`,
     `<section class="block lib-section" id="video-matrix" aria-labelledby="video-matrix-title">
   <div class="wrap">
-    <p class="spec-head">${escapeText(c.videoKicker)}</p>
     <h2 id="video-matrix-title">${escapeText(c.videoTitle)}</h2>
-    <div class="compare-table-wrap">
-      <table class="compare-matrix">
-        <thead><tr>${c.videoCols.map((col) => `<th scope="col">${escapeText(col)}</th>`).join('')}</tr></thead>
-        <tbody>${videoRowsHtml}</tbody>
-      </table>
+    <div class="compare-table-wrap cmp-wrap">
+      ${renderCompareTable({ locale, tableClass: 'compare-matrix', cols: c.videoCols, rows: videoRows })}
     </div>
     ${note(escapeText(c.videoNote))}
   </div>
 </section>`,
     `<section class="block lib-section" id="image-matrix" aria-labelledby="image-matrix-title">
   <div class="wrap">
-    <p class="spec-head">${escapeText(c.imageKicker)}</p>
     <h2 id="image-matrix-title">${escapeText(c.imageTitle)}</h2>
-    <div class="compare-table-wrap">
-      <table class="compare-matrix">
-        <thead><tr>${c.imageCols.map((col) => `<th scope="col">${escapeText(col)}</th>`).join('')}</tr></thead>
-        <tbody>${imageRowsHtml}</tbody>
-      </table>
+    <div class="compare-table-wrap cmp-wrap">
+      ${renderCompareTable({ locale, tableClass: 'compare-matrix', cols: c.imageCols, rows: imageRows })}
     </div>
     ${note(escapeText(c.imageNote))}
   </div>
@@ -254,7 +251,6 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
     `<section class="block lib-section" id="compare-faq" aria-labelledby="compare-faq-title">
   <div class="wrap">
     <div class="prose-wrap">
-      <p class="spec-head">${escapeText(c.faqKicker)}</p>
       <h2 id="compare-faq-title">${escapeText(c.faqTitle)}</h2>
       <div class="compare-faq-list">${faqHtml}</div>
     </div>

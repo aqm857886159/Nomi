@@ -228,10 +228,13 @@ describe("导入归一化（importLocalFile）", () => {
     const original = fs.readFileSync(sidecar, "utf8");
     const outside = path.join(makeTempDir("nomi-video-external-"), "outside.avi");
     fs.writeFileSync(outside, aviBytes);
-    fs.symlinkSync(outside, path.join(projectRoot, "escape.avi"));
+    // Windows 普通用户能建目录联接，不能保证能建文件符号链接。两者都必须挡住项目外的原片。
+    const escaped = process.platform === "win32" ? path.join("escape", "outside.avi") : "escape.avi";
+    if (process.platform === "win32") fs.symlinkSync(path.dirname(outside), path.join(projectRoot, "escape"), "junction");
+    else fs.symlinkSync(outside, path.join(projectRoot, escaped));
     fs.writeFileSync(path.join(projectRoot, "fake.avi"), "not a video");
     try {
-      for (const originalRelativePath of [outside, path.relative(projectRoot, outside), "escape.avi"]) {
+      for (const originalRelativePath of [outside, path.relative(projectRoot, outside), escaped]) {
         fs.writeFileSync(sidecar, JSON.stringify({ ...JSON.parse(original), originalRelativePath }));
         await expect(copyProjectAsset(request)).rejects.toThrow(/unsafe|escapes source project/);
       }

@@ -1,6 +1,6 @@
 import { readAudioDurationSeconds } from '../../media/audioDurationProbe'
 import { readImageAspectRatio, readVideoMetadata } from '../../media/videoDurationProbe'
-import { buildClipFromGenerationNode } from '../generationCanvas/model/buildClipFromGenerationNode'
+import { buildClipFromGenerationNode, hasRecordedGenerationDuration } from '../generationCanvas/model/buildClipFromGenerationNode'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import type { TimelineClip } from './timelineTypes'
 
@@ -33,8 +33,8 @@ export async function measureClip(clip: TimelineClip, fps: number): Promise<Time
     return durationSeconds ? withDuration(clip, durationSeconds, fps) : null
   }
   const metadata = await readVideoMetadata(url)
-  if (!metadata) return null
-  const timed = metadata.durationSeconds ? withDuration(clip, metadata.durationSeconds, fps) : clip
+  if (!metadata || !(typeof metadata.durationSeconds === 'number' && Number.isFinite(metadata.durationSeconds) && metadata.durationSeconds > 0)) return null
+  const timed = withDuration(clip, metadata.durationSeconds, fps)
   return metadata.aspectRatio ? { ...timed, sourceAspectRatio: metadata.aspectRatio } : timed
 }
 
@@ -43,5 +43,9 @@ export async function buildGenerationNodeTimelineClip(
   options: BuildOptions = {},
 ): Promise<TimelineClip | null> {
   const clip = buildClipFromGenerationNode(node, options)
-  return clip && (await measureClip(clip, options.fps || 30) ?? clip)
+  if (!clip) return null
+  const measured = await measureClip(clip, options.fps || 30)
+  if (measured) return measured
+  // 静图保留默认展示时长；音视频只在节点本身已有记录时长时保留，避免探测失败被当成实长。
+  return clip.type === 'image' || hasRecordedGenerationDuration(node, options.resultId) ? clip : null
 }

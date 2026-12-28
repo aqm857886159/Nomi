@@ -7,7 +7,6 @@ import { assertLocalAssetTransportReady } from "../catalog/assetLocalization";
 import { lostFilePath } from "../shared/canvas/canvasLogDamage";
 import { redactDeep } from "../shared/redaction/redactKernel";
 import { coverWithoutDamage, repairCanvasLogDamage } from "./canvasLogDamageRepair";
-import { deriveProjectCover } from "./workspaceRepository";
 
 /**
  * 坏法就是当年那一下：把好的画布整份走一遍 redactDeep。修补之后和好的那份比。
@@ -201,9 +200,9 @@ describe("项目库封面", () => {
   it("补得回来的照常当封面，补不回来的不拿去当", () => {
     const file = put("assets/a.png");
     const nodes = [card({ result: { id: "x", type: "image", url: "<path>" } }), card({ id: "n2", result: { id: "r", type: "image", url: "<path>", assetId: stableAssetId(ID, file) } })];
-    expect(coverWithoutDamage(manifest(nodes), root, deriveProjectCover)).toEqual({ imageUrls: [localAssetUrl(ID, file)] });
+    expect(coverWithoutDamage(manifest(nodes), root)).toEqual({ imageUrls: [localAssetUrl(ID, file)] });
     const video = manifest([card({ result: { id: "v", type: "video", url: "<path>" } })]);
-    expect(coverWithoutDamage(video, root, deriveProjectCover)).toEqual({ imageUrls: [] });
-    expect(coverWithoutDamage(repairCanvasLogDamage(video, root), root, deriveProjectCover)).toEqual({ imageUrls: [] });
+    expect(coverWithoutDamage(video, root)).toEqual({ imageUrls: [] });
+    expect(coverWithoutDamage(repairCanvasLogDamage(video, root), root)).toEqual({ imageUrls: [] });
   });
 });

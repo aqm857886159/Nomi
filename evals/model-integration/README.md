@@ -4,20 +4,16 @@ This directory stores redacted, reviewable acceptance inputs and results for the
 conversational model-integration boundary. It must never contain API keys,
 credential references, signed URLs, user file paths, or raw provider error pages.
 
-The two process journeys are:
+The two process journeys (J0 discovery without the repository, J4 no-spend
+restart readback) no longer have window scripts of their own. The same facts are
+held by tests that run on every PR:
 
-- `tests/ux/model-integration-no-repo.mjs`: J0 tools/resources discovery from an
-  isolated empty working directory, including the unsigned generic-host write
-  rejection.
-- `tests/ux/model-integration-packaged.e2e.mjs`: J4 no-spend stop/restart
-  readback using the same isolated user data and signed client identity.
-
-Run them after `pnpm run build`:
-
-```bash
-node tests/ux/model-integration-no-repo.mjs --packaged /absolute/path/to/Nomi.app
-node tests/ux/model-integration-packaged.e2e.mjs --packaged /absolute/path/to/Nomi.app
-```
+- `electron/integrationCertification/integrationSession.test.ts`: an unsigned generic host cannot
+  write; the session is persisted.
+- `electron/integrationCertification/integrationSessionTerminal.test.ts`: an unfinished session is
+  still there after a restart.
+- `tests/ux/packaged-mcp-smoke.e2e.mjs`: tools and resources can be read from
+  the packaged app.
 
 `manifest.template.json` is the schema-shaped checklist. The dated JSON file is
 the latest local evidence snapshot; `unverified` entries are intentional when a

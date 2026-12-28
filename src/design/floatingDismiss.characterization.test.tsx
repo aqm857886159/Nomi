@@ -63,7 +63,6 @@ import { createRoot } from 'react-dom/client';
 import { MantineProvider } from '@mantine/core';
 import i18n from './src/i18n';
 import { AnchoredPopover } from './src/design';
-import EditingLayoutMenu from './src/workbench/preview/EditingLayoutMenu';
 import { TaskCenterPanel } from './src/workbench/taskCenter/TaskCenterPanel';
 import { NomiBrowserAssetPopover } from './src/ui/browser/popover/NomiBrowserAssetPopover';
 
@@ -101,7 +100,7 @@ function CanvasSurfaces() {
 }
 
 type HarnessState = {
-  mode: 'idle' | 'anchored' | 'anchored-passive' | 'task-center' | 'editing-layout' | 'browser-asset';
+  mode: 'idle' | 'anchored' | 'anchored-passive' | 'task-center' | 'browser-asset';
   open: boolean;
   showHigherMenu: boolean;
   showPromptSettingsPortal: boolean;
@@ -203,12 +202,6 @@ function HarnessApp() {
           </div>
         )}
 
-        {state.mode === 'editing-layout' && (
-          <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
-            <EditingLayoutMenu />
-          </div>
-        )}
-
         {state.mode === 'browser-asset' && (
           <div style={{ position: 'relative', width: 640, height: 420 }}>
             <NomiBrowserAssetPopover
@@ -248,7 +241,7 @@ let baselineListeners = 0
 
 async function configureHarness(
   next: {
-    mode: 'idle' | 'anchored' | 'anchored-passive' | 'task-center' | 'editing-layout' | 'browser-asset'
+    mode: 'idle' | 'anchored' | 'anchored-passive' | 'task-center' | 'browser-asset'
     open: boolean
     showHigherMenu?: boolean
     showPromptSettingsPortal?: boolean
@@ -376,32 +369,6 @@ describe('outside-press floating dismissal characterization', () => {
     await page.click('[data-testid="canvas-pan-surface"]')
     await page.waitForTimeout(60)
     expect(await getDismissCount()).toBe(1)
-    expect(await getAddedPressListenerCount()).toBe(0)
-  })
-
-  it('keeps EditingLayoutMenu open on multi-select panel checkboxes and dismisses on canvas pan or trigger toggle', async () => {
-    await configureHarness({ mode: 'editing-layout', open: false })
-    expect(await getAddedPressListenerCount()).toBe(0)
-
-    const trigger = page.locator('button[aria-haspopup="menu"]')
-    await trigger.click()
-    await page.waitForSelector('[role="menu"]')
-    expect(await getAddedPressListenerCount()).toBeGreaterThan(0)
-
-    // 点菜单内多选面板开关 → 保持打开
-    await page.locator('[role="menuitemcheckbox"]').first().click()
-    expect(await page.locator('[role="menu"]').count()).toBe(1)
-
-    // 点触发钮 → 干净收起，不会因 pointerdown 先收再被 click 翻回打开
-    await trigger.click()
-    await page.waitForSelector('[role="menu"]', { state: 'detached' })
-    expect(await getAddedPressListenerCount()).toBe(0)
-
-    // 再次打开后点画布平移面 → 收起
-    await trigger.click()
-    await page.waitForSelector('[role="menu"]')
-    await page.click('[data-testid="canvas-pan-surface"]')
-    await page.waitForSelector('[role="menu"]', { state: 'detached' })
     expect(await getAddedPressListenerCount()).toBe(0)
   })
 

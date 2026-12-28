@@ -8,7 +8,7 @@ vi.mock('react-i18next', async (original) => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
 
-/** 行首「+」工具钮此刻能不能点（SSR 里灰掉的钮带 disabled）。 */
+/** 排在最后的「+」此刻能不能点（SSR 里灰掉的钮带 disabled）。 */
 function addEntryEnabled(html: string): boolean {
   const tag = html.match(/<button[^>]*data-reference-add-entry="true"[^>]*>/)?.[0] ?? ''
   return tag !== '' && !/\sdisabled(=|\s|>)/.test(tag)
@@ -29,7 +29,7 @@ describe('reference capacity rendering', () => {
       projectId: null, openSlotKey: '', uploadingSlotKey: '',
       onTogglePicker: vi.fn(), onPick: vi.fn(), onUpload: vi.fn(), onRemove: vi.fn(),
     }))
-    // 「+」是行首的工具钮（B3）：能再加就可点，满了就灰掉；数组里不再有第二个「+」格。
+    // 「+」只有末尾这一个：能再加就可点，满了就灰掉；数组里不再有第二个「+」格。
     expect(addEntryEnabled(html)).toBe(canAdd)
     expect(html).not.toContain('data-asset-add-tile="true"')
   })
@@ -51,13 +51,37 @@ describe('existing slot add buttons remain the only library entrances', () => {
     const present='present' in row&&row.present
     const html=renderToStaticMarkup(React.createElement(AssetReference,{
       slots,valuesByKey:values as Record<string,string|string[]>,projectId:null,openSlotKey:'',uploadingSlotKey:'',
-      onTogglePicker:vi.fn(),onPick:vi.fn(),onUpload:vi.fn(),onRemove:vi.fn(),onPickOnCanvas:vi.fn(),
+      onTogglePicker:vi.fn(),onPick:vi.fn(),onUpload:vi.fn(),onRemove:vi.fn(),
     }))
-    expect(html).toContain('data-reference-entry="true"')
-    expect(html).not.toContain('data-reference-add=')
+    expect(html.match(/data-reference-entry="true"/g)?.length??0).toBe(entry||present?1:0)
     expect(html.match(/data-asset-add-tile="true"/g)?.length??0).toBe(adds)
     expect(addEntryEnabled(html)).toBe(entry)
     if (present) expect(html).toMatch(/<button[^>]*data-reference-add-entry="true"[^>]*disabled/)
+  })
+})
+
+describe('「+」是唯一入口，开哪张由宿主说', () => {
+  const array: AssetSlot = { key: 'refs', label: 'References', accept: 'image', form: 'array', persistAsEdge: true, numbered: false, max: 3 }
+  const render = (props: Partial<React.ComponentProps<typeof AssetReference>>) => renderToStaticMarkup(React.createElement(AssetReference, {
+    slots: [array], valuesByKey: { refs: ['a.jpg', 'b.jpg', 'c.jpg'] }, occupiedByKey: { refs: 3 }, projectId: null, openSlotKey: '', uploadingSlotKey: '',
+    onTogglePicker: vi.fn(), onPick: vi.fn(), onUpload: vi.fn(), onRemove: vi.fn(), ...props,
+  }))
+  it('排在最后（放满变淡的那几张也在它前面），没有箭头', () => {
+    const html = render({ unusedUrls: ['d.jpg'] })
+    expect(html).not.toContain('tabler-icon-pointer')
+    expect(html.match(/data-reference-entry="true"/g)).toHaveLength(1)
+    expect(html.indexOf('data-reference-entry')).toBeGreaterThan(html.lastIndexOf('data-asset-tile='))
+  })
+  it('放满了：开 @ 列表的「+」还点得动（字里还能叫已经放着的），开挑图窗的「+」灰掉', () => {
+    expect(addEntryEnabled(render({ onOpenMentions: vi.fn() }))).toBe(true)
+    expect(addEntryEnabled(render({}))).toBe(false)
+    expect(addEntryEnabled(render({ onOpenMentions: vi.fn(), disabledReason: '这个模型不收参考' }))).toBe(false)
+  })
+  it('「3/3」跟在灰掉的「+」后面；没满不写', () => {
+    const html = render({ fullMark: '3/3' })
+    expect(html).toMatch(/data-board="tab.full-mark"[^>]*>3\/3</)
+    expect(html.indexOf('data-reference-entry')).toBeLessThan(html.indexOf('tab.full-mark'))
+    expect(render({})).not.toContain('tab.full-mark')
   })
 })
 
@@ -83,7 +107,7 @@ describe('「+」由宿主的判据给类（addEntry）', () => {
   const array: AssetSlot = { key: 'refs', label: 'References', accept: 'image', form: 'array', persistAsEdge: true, numbered: false, max: 30 }
   const render = (accept: readonly ('image' | 'video' | 'audio')[], slots: AssetSlot[] = [array]) => renderToStaticMarkup(React.createElement(AssetReference, {
     slots, valuesByKey: { refs: [] }, projectId: null, openSlotKey: '', uploadingSlotKey: '',
-    onTogglePicker: vi.fn(), onPick: vi.fn(), onUpload: vi.fn(), onRemove: vi.fn(), onPickOnCanvas: vi.fn(),
+    onTogglePicker: vi.fn(), onPick: vi.fn(), onUpload: vi.fn(), onRemove: vi.fn(),
     addEntry: { accept, onAsset: vi.fn(), onUpload: vi.fn() },
   }))
   it.each([
@@ -102,7 +126,7 @@ describe('「+」由宿主的判据给类（addEntry）', () => {
     const first: AssetSlot = { key: 'first', label: 'First frame', accept: 'image', form: 'single', persistAsEdge: true, numbered: false }
     const html = renderToStaticMarkup(React.createElement(AssetReference, {
       slots: [first], valuesByKey: {}, projectId: null, openSlotKey: 'first', uploadingSlotKey: '',
-      onTogglePicker: vi.fn(), onPick: vi.fn(), onUpload: vi.fn(), onRemove: vi.fn(), onPickOnCanvas: vi.fn(),
+      onTogglePicker: vi.fn(), onPick: vi.fn(), onUpload: vi.fn(), onRemove: vi.fn(),
       addEntry: { accept: ['image'], onAsset: vi.fn(), onUpload: vi.fn() },
     }))
     expect(html).toContain('data-testid="asset-picker"')

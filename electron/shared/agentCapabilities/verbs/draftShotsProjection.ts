@@ -12,6 +12,8 @@ import { admitNumber, SECONDS_KEYS } from "../../videoCapabilities/paramValue";
 import { ASPECT_RATIO_SEMANTIC_KEY, sameAspectRatio } from "../../aspectRatioValue";
 import { generationProblemFrom } from "../../generationProblem";
 import { GENERATION_INPUT_INVALID_CODE } from "../admissionRejectionHints";
+import { planModelChoiceOf } from "../../storyboard/storyboardPlan";
+import type { InAppWord } from "../../storyboard/shotFields";
 import type { ShotWrite } from "../isShotWrite";
 import { addAnchorsSchema, addShotsSchema, updateShotsSchema } from "./writeVerbs";
 
@@ -21,8 +23,12 @@ export type DraftShotModelIdentity = Readonly<{ providerId?: string; modelId: st
 type Plan = z.infer<typeof generationPlanInputSchema>;
 type PlanShot = NonNullable<Extract<Plan, { operation: "create" }>["shots"]>[number];
 type Update = z.infer<typeof updateShotsSchema>["items"][number];
+type Add = z.infer<typeof addShotsSchema>;
+type AddWord = Exclude<keyof Add, "shots" | "operationId"> | keyof Add["shots"][number];
+// `SHOT_FIELDS` 说软件里的助手能用这个词写一镜 → 它写镜头和改镜头的两个工具都得有这个词；反过来，工具里有的词下面 `project` 都得接住。
+void ((word: InAppWord): AddWord & Exclude<keyof Update, "shotId"> => word);
 type LaneModelRow = ModelHandleRow & Readonly<{ kind?: string }>;
-type Input = Omit<Update, "shotId"> & { kind?: StoryboardAuthorFields["kind"] };
+type Input = Omit<Update, "shotId"> & Partial<Record<AddWord, unknown>> & { kind?: StoryboardAuthorFields["kind"] };
 const LIST_MODELS_NEXT = "Copy a full name exactly as list_models or the model index prints it.";
 
 function modelNameRejected(tool: ShotWrite, issues: readonly ToolInputIssue[], unknown: Readonly<{ path: string; written: string; nearest?: string }> | undefined): LaneDomainFailure {
@@ -73,7 +79,7 @@ export function projectShotWrite(tool: ShotWrite, args: unknown, rows: readonly 
   };
   const project = (item: Input, index: number): ShotRevision["items"][number]["patch"] => {
     const { title, prompt, media, references, anchorIds, model, modeId, variantId, options, reset, aspectRatio, durationSec,
-      firstFramePrompt, firstFrameModel, sceneId, kind, card, ...unhandled } = item;
+      firstFramePrompt, firstFrameModel, sceneId, kind, ...unhandled } = item;
     void (unhandled satisfies Record<string, never>);
     const path = tool === "update_shots" ? `items[${index}].` : "";
     const refs = Boolean(references?.length);
@@ -101,10 +107,10 @@ export function projectShotWrite(tool: ShotWrite, args: unknown, rows: readonly 
       parameters[ASPECT_RATIO_SEMANTIC_KEY] = aspectRatio;
     }
     const storyboard: StoryboardAuthorFields = {
-      ...card, ...(kind && { kind }), ...(anchorIds && { anchorIds }), ...(sceneId && { sceneId }),
+      ...(kind && { kind }), ...(anchorIds && { anchorIds }), ...(sceneId && { sceneId }),
       ...(firstFramePrompt || still ? { keyframe: {
         ...(firstFramePrompt && { enabled: true, prompt: firstFramePrompt }),
-        ...(still && { modelKey: still.modelId, ...(still.providerId && { modelVendor: still.providerId }) }),
+        ...(still && planModelChoiceOf({ modelKey: still.modelId, modelVendor: still.providerId, modeId: still.modeId, variantId: still.variantId })),
       } } : {}),
     };
     return {
@@ -126,9 +132,7 @@ export function projectShotWrite(tool: ShotWrite, args: unknown, rows: readonly 
       shots = batch.map((row, i) => ({ ...project({ ...settings, ...row }, i), role: "shot" }));
     } else {
       const { anchors, ...settings } = input;
-      shots = anchors.map(({ kind, title, prompt, references, ...card }, i) => ({
-        ...project({ ...settings, media: "image", kind, title, prompt, references, card }, i), role: "anchor",
-      }));
+      shots = anchors.map((card, i) => ({ ...project({ ...settings, media: "image", ...card }, i), role: "anchor" }));
     }
     params = operationId && operationId !== "new" ? { operation: "extend", operationId, shots }
       : { operation: "create", shots, cardHidden: true, ...(operationId && { newPlan: true }) };

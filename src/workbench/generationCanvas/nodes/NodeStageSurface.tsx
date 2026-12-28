@@ -12,7 +12,9 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconExternalLink } from '@tabler/icons-react'
 import { ICON_TIERS, WorkbenchButton } from '../../../design'
+import { useModalEscapeHandler } from '../../../design/modalInputLayer'
 import { lazyWithChunkBoundary } from '../../../ui/chunkBoundary'
+import { workspaceInputSurfaceIsActive } from '../../shortcutSurface'
 import { cn } from '../../../utils/cn'
 import { anchorFreezeToolbarProps } from '../fixation/freezeAnchor'
 import { useWaitingForFrameSource } from '../hooks/useNodeRelationships'
@@ -33,6 +35,7 @@ import { NodeFailureReport } from './NodeErrorReport'
 import { NodeDetailMoreMenu, NodeDetailTimelineButton } from './NodeDetailActionsMenu'
 import { NodeGeneratingOverlay } from './NodeGeneratingOverlay'
 import { NodeLayerSplitStatus } from './NodeLayerSplitStatus'
+import { NodeLastFrameStatus } from './NodeLastFrameStatus'
 import { resolveNodeVisualSize } from './nodeSizing'
 import { NodeStageHostContext, type NodeStageHost } from './nodeStageHostContext'
 import { getNodeSurfaceContract } from './nodeSurfaceContract'
@@ -145,6 +148,7 @@ function NodeStageSurfaceBody({
   const [provenanceOpen, setProvenanceOpen] = React.useState(false)
   const panoramaFullscreen = usePanoramaFullscreenTrigger()
   const panoramaUploadInputRef = React.useRef<HTMLInputElement | null>(null)
+  const previewRef = React.useRef<HTMLDivElement | null>(null)
   const effectiveSize = visualSize ?? resolveNodeVisualSize(node)
   const whiteboardOpen = useWhiteboardSession((state) => state.nodeId === node.id) && !readOnly
   const actionsActive = (isListDetail ? true : selected && !isMultiSelectActive) && !readOnly
@@ -157,6 +161,16 @@ function NodeStageSurfaceBody({
   )
   const mediaMeasurement = useNodeMediaMeasurement(node)
   const imageEditing = useNodeImageEditing(node, effectiveSize, onFeedback)
+  const { editGrid, cancelEdit } = imageEditing
+  useModalEscapeHandler(editGrid !== null, {
+    canHandle: () => workspaceInputSurfaceIsActive(previewRef.current),
+    onEscape: cancelEdit,
+  })
+  React.useEffect(() => {
+    if (editGrid !== null && ((!isListDetail && !actionsActive) || whiteboardOpen || readOnly)) {
+      cancelEdit()
+    }
+  }, [actionsActive, cancelEdit, editGrid, isListDetail, readOnly, whiteboardOpen])
   const nodeExecutionKind = getGenerationNodeExecutionKind(node.kind)
   const waitingUpstream = useWaitingForFrameSource(node.id, nodeExecutionKind === 'video')
   const { handlePanoramaFileChange, handlePanoramaScreenshot } = useNodePanoramaHandlers(node, effectiveSize, onFeedback)
@@ -204,10 +218,15 @@ function NodeStageSurfaceBody({
           reportFeedback={onFeedback}
           node={node}
           editGrid={imageEditing.editGrid}
+          editDraft={imageEditing.draft}
           imageOpBusy={imageEditing.imageOpBusy}
           {...anchorFreezeToolbarProps(node)}
           onGridSplit={(spec) => imageEditing.openEdit(spec)}
           onCrop={() => imageEditing.openEdit(CROP_ONLY)}
+          onCancelEdit={cancelEdit}
+          onConfirmEdit={(confirmed) => {
+            void imageEditing.handleEditConfirm(confirmed)
+          }}
           onTransform={(op) => void imageEditing.handleImageTransform(op)}
           onRemoveBackground={() => void imageEditing.handleRemoveBackground()}
           removeBackgroundBusy={isRemoveBackgroundPending(node)}
@@ -308,6 +327,7 @@ function NodeStageSurfaceBody({
           </div>
         ) : null}
         <div
+          ref={previewRef}
           data-board={readLayerSplitMark(node.result) ? 'layers.node-composite' : undefined}
           className={cn(
             'generation-canvas-v2-node__preview',
@@ -322,7 +342,6 @@ function NodeStageSurfaceBody({
         >
           {mediaPreviewContent}
         </div>
-        <ImageCropGridActionBar editing={imageEditing} />
         {nodeHasVersionCards(node) ? (
           <NodeVersionCardsHost onFeedback={onFeedback} node={node} readOnly={readOnly} nodeSize={effectiveSize} entryHidden={imageEditing.editGrid !== null} />
         ) : null}
@@ -360,6 +379,7 @@ function NodeStageSurfaceBody({
         </div>
       ) : (
         <div
+          ref={previewRef}
           data-board={readLayerSplitMark(node.result) ? 'layers.node-composite' : undefined}
           className={cn(
             'relative mx-auto w-full overflow-hidden rounded-panel ring-1 ring-nomi-line-soft',
@@ -380,6 +400,11 @@ function NodeStageSurfaceBody({
           <NodeLayerSplitStatus node={node} />
         </div>
       ) : null}
+      {node.result?.lastFrame?.url === null ? (
+        <div className="mt-2 flex items-center justify-center">
+          <NodeLastFrameStatus node={node} />
+        </div>
+      ) : null}
     </div>
   )
 
@@ -398,7 +423,7 @@ function NodeStageSurfaceBody({
 
 export function NodeStageSurface(props: NodeStageSurfaceProps): JSX.Element {
   const content = <NodeStageSurfaceBody key={props.node.id} {...props} />
-  const withVideoSession = props.host === 'list-detail' && props.node.result?.type === 'video'
+  const withVideoSession = props.node.result?.type === 'video'
     ? (
         <NodeVideoSessionProvider key={`${props.node.id}:${props.node.result?.url}`} node={props.node} writable={!props.readOnly}>
           {content}

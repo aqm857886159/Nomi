@@ -38,13 +38,13 @@ const CANVAS_ACTION_LAYERS = {
   applyRunOutcome: 'fact:run', setNodeStatus: 'fact:run', dismissNodeError: 'fact:run', setNodeProgress: 'fact:run', appendNodeRun: 'fact:run',
   trackNodeRun: 'fact:run', holdRunOutcome: 'fact:run', addNodeResult: 'fact:landing',
   restoreSnapshot: 'document', applyEventTail: 'document', undo: 'document', redo: 'document',
-  applyExternalGraph: 'document', restoreGraph: 'document', restoreNodeFields: 'document',
+  applyExternalGraph: 'document', restoreGraph: 'document', restoreNodeFields: 'document', replayReferenceChange: 'document',
 } as const satisfies Record<ActionName, CanvasActionLayer>
 
 type ActionsOfLayer<Layer extends CanvasActionLayer> = {
   [K in ActionName]: (typeof CANVAS_ACTION_LAYERS)[K] extends Layer ? K : never
 }[ActionName]
-/** 会改项目文档的动作：存了盘就必须也写进日志，不然断开重开会丢（canvasEventReplay.property.test.ts 逐个走一遍，少一个编译不过）。 */
+/** 会改项目文档的动作：存了盘就必须也写进日志，不然断开重开会丢（canvasEventReplay.property.test.ts 逐个走一遍，少一个编译不过）。 @internal 只给测试用 */
 export type CanvasWriteAction = Exclude<ActionName, ActionsOfLayer<'session'> | 'restoreSnapshot' | 'applyEventTail'>
 type SameKeys<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
 const documentLayerIsTheCommitPort: SameKeys<ActionsOfLayer<'document'>, keyof CanvasDocumentActions> = true

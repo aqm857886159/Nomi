@@ -53,6 +53,7 @@ export async function getComfyuiCapabilities(baseUrl: string, force = false): Pr
   }
 }
 
+/** @internal 只给测试用 */
 export function resetComfyuiCapabilitiesForTest(): void {
   cache.clear();
   inFlight.clear();

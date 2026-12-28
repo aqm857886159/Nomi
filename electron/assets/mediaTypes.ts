@@ -15,6 +15,8 @@ export type MediaTypeEntry = {
   ext: string
   contentType: string
   kind: MediaKind
+  /** 这个 contentType 不够格反推扩展名（系统会拿它报别的格式）。 */
+  noReverseLookup?: true
 }
 
 /** Maximum prefix inspected for text masquerading as media. */
@@ -49,6 +51,7 @@ export const MEDIA_TYPES: readonly MediaTypeEntry[] = [
   { ext: '.ico', contentType: 'image/x-icon', kind: 'image' },
   { ext: '.tiff', contentType: 'image/tiff', kind: 'image' },
   { ext: '.heic', contentType: 'image/heic', kind: 'image' },
+  { ext: '.heif', contentType: 'image/heic', kind: 'image' },
   // video
   { ext: '.mp4', contentType: 'video/mp4', kind: 'video' },
   { ext: '.webm', contentType: 'video/webm', kind: 'video' },
@@ -73,6 +76,8 @@ export const MEDIA_TYPES: readonly MediaTypeEntry[] = [
   // document
   { ext: '.pdf', contentType: 'application/pdf', kind: 'document' },
   { ext: '.docx', contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', kind: 'document' },
+  // Windows 装了 Excel 时把 .csv 也报成这个类型：拿它反推扩展名会把 .csv 改名成 .xls。
+  { ext: '.xls', contentType: 'application/vnd.ms-excel', kind: 'document', noReverseLookup: true },
   { ext: '.xlsx', contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', kind: 'document' },
 ]
 
@@ -81,7 +86,7 @@ const BY_EXT = new Map<string, MediaTypeEntry>(MEDIA_TYPES.map((e) => [e.ext, e]
 // 反查:同一 contentType 可能多扩展名(jpg/jpeg),取表中第一条作规范扩展名。
 const BY_CONTENT_TYPE = new Map<string, MediaTypeEntry>()
 for (const entry of MEDIA_TYPES) {
-  if (!BY_CONTENT_TYPE.has(entry.contentType)) BY_CONTENT_TYPE.set(entry.contentType, entry)
+  if (!entry.noReverseLookup && !BY_CONTENT_TYPE.has(entry.contentType)) BY_CONTENT_TYPE.set(entry.contentType, entry)
 }
 
 /** 规范化为带前导点的小写扩展名。接受 ".MP3" / "mp3" / "song.MP3" / "/a/b.flac" 等。 */
@@ -105,7 +110,7 @@ export function mediaKindFromExtension(input: string): MediaKind | null {
  * 为什么这条判断必须住在这张表里:「认不出就当图片」是这套代码踩过的老坑
  * (2026-08-20 的 HTTP 413——.mkv/.bin/没扩展名的视频被送进 base64 图片通道把请求体顶爆)。
  * 只要哪个调用点自己写一条 `contentType.startsWith('image/') ? 'image' : …`,这个兜底就会
- * 以稍微不同的形状再长一份;`check:media-import-owner` 的 adhoc-media-kind-branch 守的就是这条。
+ * 以稍微不同的形状再长一份。
  *
  * 判定顺序:先查表(`image/svg+xml`、`model/gltf-binary`、`application/pdf` 这类精确答案表里有),
  * 表里没有再按顶层类型回落;两者都认不出返回 null,由调用方决定怎么拒——本函数不替它兜底。
@@ -134,11 +139,6 @@ export function extensionFromContentType(contentType: string): string | null {
   const type = String(contentType || '').split(';')[0]?.trim().toLowerCase()
   if (!type) return null
   return BY_CONTENT_TYPE.get(type)?.ext.replace(/^\./, '') ?? null
-}
-
-/** 某 kind 的全部扩展名(不含点),如 audio → ['mp3','wav',...]。 */
-export function extensionsForKind(kind: MediaKind): string[] {
-  return MEDIA_TYPES.filter((e) => e.kind === kind).map((e) => e.ext.replace(/^\./, ''))
 }
 
 /**
@@ -190,6 +190,9 @@ export function contentTypeFromMagicBytes(bytes: Uint8Array): string | null {
   const ascii = (start: number, text: string) =>
     [...text].every((ch, i) => at(start + i) === ch.charCodeAt(0))
   if (bytes.length < 12) return null
+
+  // GLB 的 magic 后是小端版本号。只写着 “glTF …” 的普通文本不能据此算作模型。
+  if (ascii(0, 'glTF') && ascii(5, '\0\0\0')) return 'model/gltf-binary'
   // ISO-BMFF：AVIF/HEIC 与 mp4/mov 共用 ftyp；major 与 compatible brands 都是格式声明。
   if (ascii(4, 'ftyp')) {
     return isoBmffContentType(bytes)

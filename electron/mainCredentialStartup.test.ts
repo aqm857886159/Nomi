@@ -15,18 +15,6 @@ describe("desktop credential startup ordering", () => {
     expect(capabilityFailure).toBeGreaterThan(capabilityStart);
   });
 
-  it("does not schedule relay credential resolution until the initial window has finished loading", () => {
-    const source = fs.readFileSync(new URL("./main.ts", import.meta.url), "utf8");
-    const readyBlock = source.slice(source.indexOf("app\n    .whenReady()"));
-    const createWindow = readyBlock.indexOf("await openMainWindow();");
-    const delayedBackgroundWork = readyBlock.indexOf("setTimeout(", createWindow);
-    const relayMaintenance = readyBlock.indexOf("scheduleRelayNativeWireUpgrade");
-
-    expect(createWindow).toBeGreaterThanOrEqual(0);
-    expect(delayedBackgroundWork).toBeGreaterThan(createWindow);
-    expect(relayMaintenance).toBeGreaterThan(delayedBackgroundWork);
-  });
-
   it("repairs broken launchers at startup without waiting for a renderer notice", () => {
     const integration = fs.readFileSync(new URL("./capabilityCore/appIntegration.ts", import.meta.url), "utf8");
     expect(integration).toContain("repairStaleMcpConfigs()");

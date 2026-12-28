@@ -57,11 +57,13 @@ export function canvasVideoPosterOf(result: ResultLike | null | undefined): Canv
 /**
  * 走过「预览缺失」分支的原图张数（本次启动、按地址去重）。missing = 明确记了缺失；unknown = 没有事实
  * （旧数据 / 只交了 URL 的入口，后台补预览会把它们变成 ready / source / missing）。
+ * @internal 只给测试用
  */
 export function canvasOriginalImageStats(): { missing: number; unknown: number; total: number } {
   return { missing: originalsWithMissingFact.size, unknown: originalsWithUnknownFact.size, total: originalsWithMissingFact.size + originalsWithUnknownFact.size }
 }
 
+/** @internal 只给测试用 */
 export function resetCanvasImageSourceStatsForTests(): void {
   originalsWithMissingFact.clear()
   originalsWithUnknownFact.clear()

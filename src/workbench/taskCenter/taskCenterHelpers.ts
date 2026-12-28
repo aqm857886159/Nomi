@@ -52,7 +52,7 @@ export type TaskCenterView = {
   todayLedger: TaskCenterTodayLedger
 }
 
-export type RankedRow = { row: TaskCenterRow; seq: number; sortTime: number }
+export type RankedRow = { row: TaskCenterRow; seq: number; stoppedHere?: boolean; sortTime: number }
 
 const EMPTY_LEDGER: TaskCenterTodayLedger = { spentCredits: 0, refundedCount: 0, hasReceipts: false }
 
@@ -196,13 +196,12 @@ export function retryActionFor(
   lead?: TaskCenterFailureLead,
   leadContext?: string,
 ): GenerationTaskCenterProjection['action'] {
+  if (!node) return null
   if (!draftTaskId) {
-    if (!isLatestForNode && (node?.status === 'success' || node?.status === 'running' || node?.status === 'recoverable')) {
-      return null
-    }
+    if (!isLatestForNode) return null
     return { kind: 'retry_generation', nodeId, ...(lead ? { lead } : {}), ...(leadContext ? { leadContext } : {}) }
   }
-  const sampleFinal = node ? sampleFinalRetryOf(node, draftTaskId, now) : null
+  const sampleFinal = sampleFinalRetryOf(node, draftTaskId, now)
   return sampleFinal ? { kind: 'retry_sample_final', nodeId, sampleFinal } : null
 }
 
@@ -357,15 +356,17 @@ export function foldRankedByShot(ranked: readonly RankedRow[]): RankedRow[] {
   const folded: RankedRow[] = []
   for (const items of byNode.values()) {
     if (items.length === 1) {
-      folded.push(items[0]!)
+      const only = items[0]!
+      folded.push(only.stoppedHere ? { ...only, row: { ...only.row, attemptCount: 0 } } : only)
       continue
     }
     const sorted = [...items].sort(compareRankedForShot)
     const primary = sorted[0]!
     const olderChronological = [...sorted.slice(1)].reverse()
-    const historyAttempts: TaskCenterHistoryAttempt[] = olderChronological.map((item, idx) => ({
+    let count = 0
+    const historyAttempts: TaskCenterHistoryAttempt[] = olderChronological.map((item) => ({
       id: item.row.id,
-      attemptIndex: idx + 1,
+      ...(item.stoppedHere ? {} : { attemptIndex: ++count }),
       outcome: item.row.outcome ?? 'error',
       phaseText: item.row.phaseText ?? '',
       ...(item.row.settledCredits !== undefined ? { settledCredits: item.row.settledCredits } : {}),
@@ -376,7 +377,7 @@ export function foldRankedByShot(ranked: readonly RankedRow[]): RankedRow[] {
       ...primary,
       row: {
         ...primary.row,
-        attemptCount: sorted.length,
+        attemptCount: count + (primary.stoppedHere ? 0 : 1),
         historyAttempts,
       },
     })

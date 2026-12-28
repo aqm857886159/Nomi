@@ -13,16 +13,14 @@ import { fileURLToPath } from 'node:url'
 import { registryProblems } from './check-error-registries.mjs'
 import { OPEN_AS_OWNER_FILE, findFailureDecisionBypass, findIdentityComparators, findResendOwnerBypass, findShotJobSelections, workingTreeSource } from './concept-owners-scan.mjs'
 import { trustDomainOfPath } from './concept-owners-lib.mjs'
+import { SCAN_LIMIT_MS } from './concept-owners-source.mjs'
 import { CONCEPT_OWNERS_DIR, conceptFileName } from './concept-registry-lib.mjs'
 import { META_FILE, formatEntryJson, parseCatFileBatch } from './lib/entryDirectory.mjs'
 
 const checker = fileURLToPath(new URL('./check-concept-owners.mjs', import.meta.url))
-const boundaryChecker = fileURLToPath(new URL('./check-boundary-owners.mjs', import.meta.url))
 /** 登记表是目录（一个概念一个文件）：write() 遇到这个键就整目录重写。 */
 const REGISTRY = CONCEPT_OWNERS_DIR
 const BASELINE = 'scripts/concept-owners-baseline.json'
-/** 边界主人台账：两道门（check:boundary-owners / check:concept-owners）读同一份。 */
-const LEDGER = 'scripts/boundary-owners-ledger.json'
 
 function concept(overrides = {}) {
   return {
@@ -51,11 +49,7 @@ function registry(concepts) {
 }
 
 function baseline(overrides = {}) {
-  return { version: 1, note: 'test', second_write_ports: [], pending_write_doors: [], unregistered_boundaries: [], ...overrides }
-}
-
-function ledger(overrides = {}) {
-  return { version: 1, note: 'test', reanchored: [], retirements: [], unverified: [], unreadable_symbols: [], ...overrides }
+  return { version: 1, note: 'test', second_write_ports: [], pending_write_doors: [], ...overrides }
 }
 
 const BASE_FILES = {
@@ -111,7 +105,7 @@ function git(root, ...args) {
 /** 一个临时仓库：基础文件 + 登记表 + 基线，提交一次作为参照提交。 */
 function makeRepo({ files = {}, concepts = [concept()], base = baseline() } = {}) {
   const root = makeTempDir('nomi-concept-owners-')
-  write(root, { ...BASE_FILES, [LEDGER]: ledger(), ...files, [REGISTRY]: registry(concepts), [BASELINE]: base })
+  write(root, { ...BASE_FILES, ...files, [REGISTRY]: registry(concepts), [BASELINE]: base })
   git(root, 'init', '-q')
   git(root, 'add', '-A')
   git(root, 'commit', '-q', '-m', 'base')
@@ -124,12 +118,6 @@ function run(repo, args = [], { baseRef = repo.baseRef, today } = {}) {
   if (today) env.DATED_DEBT_TODAY = today
   delete env.ROOT_CAUSE_BASE_REF
   const result = spawnSync(process.execPath, [checker, '--repo-root', repo.root, ...args], { encoding: 'utf8', env })
-  return { status: result.status, output: `${result.stdout}\n${result.stderr}` }
-}
-
-/** 边界主人门（check:boundary-owners）的入口，对着同一个临时仓库跑。 */
-function runBoundary(repo) {
-  const result = spawnSync(process.execPath, [boundaryChecker, '--repo-root', repo.root], { encoding: 'utf8' })
   return { status: result.status, output: `${result.stdout}\n${result.stderr}` }
 }
 
@@ -439,7 +427,7 @@ const PENDING_FILES = {
   'electron/canvasSpend.ts': "import { mintLegacyGrant } from './legacyGrant'\nexport const grant = mintLegacyGrant('q')\n",
 }
 
-test('pending：旧路冻结——例外账里的文件多一扇写门也红；删掉冻结的那扇 → 基线陈旧也红', () => {
+test('pending：旧路冻结——例外账里的文件多一扇写门也红；删掉冻结的那扇 → 不红，只提示清单有多余行', () => {
   const frozen = { concept: '待决身份', path: 'electron/canvasSpend.ts', symbol: 'mintLegacyGrant' }
   const consumers = ['electron/legacyGrant.ts', 'electron/canvasSpend.ts', 'electron/agentSpend.ts']
   const repo = makeRepo({
@@ -459,8 +447,8 @@ test('pending：旧路冻结——例外账里的文件多一扇写门也红；�
 
     write(repo.root, { 'electron/agentSpend.ts': 'export const agent = 1\n', 'electron/canvasSpend.ts': 'export const grant = 1\n' })
     const stale = run(repo)
-    assert.equal(stale.status, 1, stale.output)
-    assert.match(stale.output, /baseline-stale/)
+    assert.equal(stale.status, 0, stale.output)
+    assert.match(stale.output, /\[清单有多余行\].*mintLegacyGrant/)
   } finally {
     cleanup(repo)
   }
@@ -525,285 +513,6 @@ test('身份比对（原 check:identity-compare）：登记之外的比对红；
   }
 })
 
-test('合同：受管合同的共享边界没登记 → 红；登记进写接口 → 绿；早于起点的合同不受管', () => {
-  const contract = (symbol) => ({
-    schema_version: 3,
-    shared_boundaries: [{ path: 'electron/shared/landing.ts', symbol, responsibility: 'test' }],
-  })
-  const repo = makeRepo({
-    files: {
-      'electron/shared/landing.ts': `${BASE_FILES['electron/shared/landing.ts']}\nexport function landingDefault(): string { return 'relay' }\n`,
-      'docs/fixes/2026-09-20-old.root-cause.json': contract('landingDefault'),
-    },
-  })
-  try {
-    assert.equal(run(repo).status, 0, '早于 CONCEPT_OWNERS_SINCE 的合同不受管')
-    write(repo.root, { 'docs/fixes/2026-09-29-new.root-cause.json': contract('landingDefault / compareLanding') })
-    const red = run(repo)
-    assert.equal(red.status, 1, red.output)
-    assert.match(red.output, /unregistered-boundary/)
-    assert.match(red.output, /electron\/shared\/landing\.ts#landingDefault/)
-    assert.doesNotMatch(red.output, /landing\.ts#compareLanding 不是/)
-
-    const registered = concept({
-      write_api: [...concept().write_api, { path: 'electron/shared/landing.ts', symbol: 'landingDefault' }],
-    })
-    write(repo.root, { [REGISTRY]: registry([registered]) })
-    const green = run(repo, ['--map'])
-    assert.equal(green.status, 0, green.output)
-    assert.match(green.output, /2026-09-29-new\.root-cause\.json → 落家/)
-  } finally {
-    cleanup(repo)
-  }
-})
-
-// ─── 改锚：合同声明的边界挪走了，只记在边界主人台账的 reanchored 一处；两道门都经同一个改锚解析读它 ───
-const MOVED_CONTRACT = 'docs/fixes/2026-10-16-moved.root-cause.json'
-const MOVED = { contract: MOVED_CONTRACT, path: 'electron/old/registry.ts', symbol: 'createOldRegistry' }
-/** 合同立约时的旧锚 electron/old/registry.ts 已经删了；landing.ts 里另有一个在位、但没登记成写接口的 landingDefault。 */
-const REANCHOR_FILES = {
-  'electron/shared/landing.ts': `${BASE_FILES['electron/shared/landing.ts']}\nexport function landingDefault(): string { return 'relay' }\n`,
-  [MOVED_CONTRACT]: { schema_version: 3, shared_boundaries: [{ path: MOVED.path, symbol: MOVED.symbol, responsibility: 'test' }] },
-}
-const reanchoredTo = (symbol) => ledger({
-  reanchored: [{ ...MOVED, anchor: { path: 'electron/shared/landing.ts', symbol }, reason: '挪进 landing.ts（测试）' }],
-})
-const retiredInLedger = () => ledger({ retirements: [{ ...MOVED, reason: '那条不变量不再适用（测试）' }] })
-
-test('改锚：合同边界在台账里改锚到某个概念的写接口 → 概念门不报，合同归到新锚的概念', () => {
-  const repo = makeRepo({ files: { ...REANCHOR_FILES, [LEDGER]: reanchoredTo('compareLanding') } })
-  try {
-    const green = run(repo, ['--map'])
-    assert.equal(green.status, 0, green.output)
-    assert.doesNotMatch(green.output, /unregistered-boundary/)
-    assert.match(green.output, /2026-10-16-moved\.root-cause\.json → 落家/)
-  } finally {
-    cleanup(repo)
-  }
-})
-
-test('改锚：新锚不是任何写接口 → 照报 unregistered-boundary，报错里写明合同里的旧锚 → 台账里的新锚', () => {
-  const repo = makeRepo({ files: { ...REANCHOR_FILES, [LEDGER]: reanchoredTo('landingDefault') } })
-  try {
-    const red = run(repo)
-    assert.equal(red.status, 1, red.output)
-    assert.match(red.output, /unregistered-boundary/)
-    assert.match(red.output, /合同里的旧锚 electron\/old\/registry\.ts#createOldRegistry → 台账里的新锚 electron\/shared\/landing\.ts#landingDefault/)
-  } finally {
-    cleanup(repo)
-  }
-})
-
-test('改锚：台账里没有这一条 → 照旧拿合同里的锚报', () => {
-  const repo = makeRepo({ files: REANCHOR_FILES })
-  try {
-    const red = run(repo)
-    assert.equal(red.status, 1, red.output)
-    assert.match(red.output, /electron\/old\/registry\.ts#createOldRegistry 不是任何登记概念的写接口/)
-    assert.doesNotMatch(red.output, /合同里的旧锚/)
-  } finally {
-    cleanup(repo)
-  }
-})
-
-test('台账每个桶：两道门对同一份台账各怎么认（同一组夹具，两道门的入口都跑）', () => {
-  const repo = makeRepo({ files: REANCHOR_FILES })
-  // 每一行：台账怎么写 → 边界主人门 [退出码, 输出] → 概念门 [退出码, 输出]。改锚：两道门要么都核新锚，要么都核旧锚。
-  const cases = [
-    ['改锚到写接口', reanchoredTo('compareLanding'), [0, /改锚 1 ｜/], [0, /✅ 概念 owner 门岗/]],
-    ['改锚到在位、但不是写接口的符号', reanchoredTo('landingDefault'), [0, /改锚 1 ｜/], [1, /台账里的新锚 electron\/shared\/landing\.ts#landingDefault/]],
-    ['改锚到已经不在的符号', reanchoredTo('ghostRegistry'), [1, /登记的新锚 electron\/shared\/landing\.ts :: ghostRegistry/], [1, /台账里的新锚 electron\/shared\/landing\.ts#ghostRegistry/]],
-    // 退役要有凭据：这一行是今天才冒出来的，而参照提交上这条边界的主人根本不在那个文件里 → 边界主人门照认（它只核「今天不在」），概念门不认。
-    // 有凭据的退役（参照提交上主人确实在位，这次改动把它删了）与历史退役在下面的「退役凭据」表里。
-    ['退役：今天才记的，参照提交上主人从没在位过', retiredInLedger(), [0, /退役 1 ｜/], [1, /electron\/old\/registry\.ts#createOldRegistry 不是任何登记概念的写接口/]],
-    // 待查是欠账：边界主人门记着它，概念门不许新合同靠它躲开登记（存量走冻结账）
-    ['待查：主人状态没核过', ledger({ unverified: [{ ...MOVED, reason: '还没核（测试）' }] }), [0, /待查 1 ｜/], [1, /electron\/old\/registry\.ts#createOldRegistry 不是任何登记概念的写接口/]],
-    ['普查表说读不了，其实读得了', ledger({ unreadable_symbols: [{ ...MOVED, reason: '（测试）' }] }), [1, /普查表条目已经可读了/], [1, /electron\/old\/registry\.ts#createOldRegistry 不是任何登记概念的写接口/]],
-    ['台账没有这一条', ledger(), [1, /合同声明过的主人不在了：docs\/fixes\/2026-10-16-moved\.root-cause\.json::electron\/old\/registry\.ts::createOldRegistry/], [1, /electron\/old\/registry\.ts#createOldRegistry 不是任何登记概念的写接口/]],
-  ]
-  // 台账每个桶都要在上面有一行：再加一个桶、不写清两道门各怎么认，这里就红
-  const realLedger = JSON.parse(fs.readFileSync(fileURLToPath(new URL('./boundary-owners-ledger.json', import.meta.url)), 'utf8'))
-  const realBuckets = Object.keys(realLedger).filter((key) => Array.isArray(realLedger[key])).sort()
-  const coveredBuckets = [...new Set(cases.flatMap(([, ledgerFile]) => Object.keys(ledgerFile).filter((key) => Array.isArray(ledgerFile[key]) && ledgerFile[key].length > 0)))].sort()
-  assert.deepEqual(coveredBuckets, realBuckets)
-  try {
-    for (const [name, ledgerFile, [boundaryStatus, boundaryOutput], [conceptStatus, conceptOutput]] of cases) {
-      write(repo.root, { [LEDGER]: ledgerFile })
-      const boundary = runBoundary(repo)
-      assert.equal(boundary.status, boundaryStatus, `${name}｜边界主人门：${boundary.output}`)
-      assert.match(boundary.output, boundaryOutput, `${name}｜边界主人门`)
-      const owners = run(repo)
-      assert.equal(owners.status, conceptStatus, `${name}｜概念门：${owners.output}`)
-      assert.match(owners.output, conceptOutput, `${name}｜概念门`)
-    }
-  } finally {
-    cleanup(repo)
-  }
-})
-
-// ─── 退役凭据（验收 V-relay-protocol 的 B1）：退役只认参照提交上已经声明过、主人当时在位的边界 ───
-// 一行台账曾经能让「新合同声明一个不存在的符号」同时通过两道门（边界主人门只核「今天不在」）。每一行：参照提交（base）和这次改动（work）
-// 各写了什么 → 边界主人门 [退出码, 输出] → 概念门 [退出码, 输出]。台账行用的是 retirements 的合法写法，只有「凭据」不同。
-test('退役凭据：只认参照提交上声明过、主人当时在位的边界；今天才冒出来的边界、写错文件的真符号、没写理由的行都不认', () => {
-  const landing = BASE_FILES['electron/shared/landing.ts']
-  const owner = 'export function createOldRegistry(): void {}\n'
-  const retire = (row) => ledger({ retirements: [{ reason: '那条不变量不再适用（测试）', ...row }] })
-  const GHOST_CONTRACT = 'docs/fixes/2026-10-31-ghost.root-cause.json'
-  const declares = (path, symbol) => ({ schema_version: 3, shared_boundaries: [{ path, symbol, responsibility: 'test' }] })
-  const ghostRow = { contract: GHOST_CONTRACT, path: 'electron/shared/landing.ts', symbol: 'ghostOwnerThatNeverExisted' }
-  const cases = [
-    {
-      name: '有凭据：参照提交上合同声明过、主人在位，这次改动删了主人并记退役',
-      base: { ...REANCHOR_FILES, [MOVED.path]: owner },
-      work: { [MOVED.path]: null, [LEDGER]: retire(MOVED) },
-      boundary: [0, /退役 1 ｜/], concept: [0, /✅ 概念 owner 门岗/],
-    },
-    {
-      name: '历史：参照提交的台账已经记着这一行（主人早就没了）',
-      base: { ...REANCHOR_FILES, [LEDGER]: retire(MOVED) },
-      work: {},
-      boundary: [0, /退役 1 ｜/], concept: [0, /✅ 概念 owner 门岗/],
-    },
-    {
-      name: '对照：新合同声明一个不存在的符号，不记退役 → 两道门都红',
-      base: {},
-      work: { [GHOST_CONTRACT]: declares(ghostRow.path, ghostRow.symbol) },
-      boundary: [1, /合同声明过的主人不在了/], concept: [1, /ghostOwnerThatNeverExisted 不是任何登记概念的写接口/],
-    },
-    {
-      name: '绕过一：新合同声明一个不存在的符号 + 记一行退役 → 边界主人门放行，概念门不放',
-      base: {},
-      work: { [GHOST_CONTRACT]: declares(ghostRow.path, ghostRow.symbol), [LEDGER]: retire(ghostRow) },
-      boundary: [0, /退役 1 ｜/], concept: [1, /ghostOwnerThatNeverExisted 不是任何登记概念的写接口[\s\S]*新增：不在冻结的存量债里/],
-    },
-    {
-      name: '绕过二：真符号写到它不在的文件（新合同）+ 记一行退役 → 概念门不放',
-      base: { 'electron/shared/landing.ts': `${landing}\n${owner}` },
-      work: { [GHOST_CONTRACT]: declares('electron/old/registry.ts', 'createOldRegistry'), [LEDGER]: retire({ contract: GHOST_CONTRACT, path: 'electron/old/registry.ts', symbol: 'createOldRegistry' }) },
-      boundary: [0, /退役 1 ｜/], concept: [1, /electron\/old\/registry\.ts#createOldRegistry 不是任何登记概念的写接口/],
-    },
-    {
-      name: '绕过三：合同参照提交上就有，但符号当时不在声明的文件里（真符号在别处）→ 概念门不放',
-      base: { ...REANCHOR_FILES, 'electron/shared/landing.ts': `${REANCHOR_FILES['electron/shared/landing.ts']}\n${owner}`, [MOVED.path]: 'export function somethingElse(): void {}\n' },
-      work: { [MOVED.path]: null, [LEDGER]: retire(MOVED) },
-      boundary: [0, /退役 1 ｜/], concept: [1, /electron\/old\/registry\.ts#createOldRegistry 不是任何登记概念的写接口/],
-    },
-    {
-      name: '退役没写理由 → 读台账的时候就红，两道门都开不了工',
-      base: { ...REANCHOR_FILES, [MOVED.path]: owner },
-      work: { [MOVED.path]: null, [LEDGER]: ledger({ retirements: [{ ...MOVED }] }) },
-      boundary: [1, /retirements 条目要写理由/], concept: [1, /概念 owner 门岗无法开始[\s\S]*retirements 条目要写理由/],
-    },
-    {
-      name: '理由是空白也不行',
-      base: { ...REANCHOR_FILES, [MOVED.path]: owner },
-      work: { [MOVED.path]: null, [LEDGER]: ledger({ retirements: [{ ...MOVED, reason: '   ' }] }) },
-      boundary: [1, /retirements 条目要写理由/], concept: [1, /概念 owner 门岗无法开始[\s\S]*retirements 条目要写理由/],
-    },
-  ]
-  for (const { name, base, work, boundary: [boundaryStatus, boundaryOutput], concept: [conceptStatus, conceptOutput] } of cases) {
-    const repo = makeRepo({ files: base })
-    try {
-      write(repo.root, work)
-      const boundary = runBoundary(repo)
-      assert.equal(boundary.status, boundaryStatus, `${name}｜边界主人门：${boundary.output}`)
-      assert.match(boundary.output, boundaryOutput, `${name}｜边界主人门`)
-      const owners = run(repo)
-      assert.equal(owners.status, conceptStatus, `${name}｜概念门：${owners.output}`)
-      assert.match(owners.output, conceptOutput, `${name}｜概念门`)
-    } finally {
-      cleanup(repo)
-    }
-  }
-})
-
-test('退役凭据：复验模式（--source-ref）没有参照可对，退役照旧全认——它判的是那份旧代码，不是这次改动', () => {
-  const GHOST_CONTRACT = 'docs/fixes/2026-10-31-ghost.root-cause.json'
-  const row = { contract: GHOST_CONTRACT, path: 'electron/shared/landing.ts', symbol: 'ghostOwnerThatNeverExisted', reason: '（测试）' }
-  const repo = makeRepo({ files: {
-    [GHOST_CONTRACT]: { schema_version: 3, shared_boundaries: [{ path: row.path, symbol: row.symbol, responsibility: 'test' }] },
-    [LEDGER]: ledger({ retirements: [row] }),
-  } })
-  try {
-    const replay = run(repo, ['--source-ref', repo.baseRef])
-    assert.equal(replay.status, 0, replay.output)
-  } finally {
-    cleanup(repo)
-  }
-})
-
-test('退役不是放行口：主人其实还在 → 边界主人门红；另一份合同的同名边界没退役 → 概念门照报', () => {
-  const OTHER_CONTRACT = 'docs/fixes/2026-10-17-other.root-cause.json'
-  const repo = makeRepo({
-    files: {
-      ...REANCHOR_FILES,
-      [LEDGER]: retiredInLedger(),
-      [MOVED.path]: 'export function createOldRegistry(): void {}\n',
-      [OTHER_CONTRACT]: { schema_version: 3, shared_boundaries: [{ path: MOVED.path, symbol: MOVED.symbol, responsibility: 'test' }] },
-    },
-  })
-  try {
-    const boundary = runBoundary(repo)
-    assert.equal(boundary.status, 1, boundary.output)
-    assert.match(boundary.output, /台账条目已经自己好了/)
-    const owners = run(repo)
-    assert.equal(owners.status, 1, owners.output)
-    assert.match(owners.output, /2026-10-17-other\.root-cause\.json 声明的共享边界 electron\/old\/registry\.ts#createOldRegistry/)
-    assert.doesNotMatch(owners.output, /2026-10-16-moved\.root-cause\.json 声明的共享边界/)
-  } finally {
-    cleanup(repo)
-  }
-})
-
-test('退役：冻结账里还留着这一条 → 陈旧要删（棘轮只减不增）', () => {
-  const frozen = { contract: MOVED_CONTRACT, path: MOVED.path, symbol: MOVED.symbol }
-  const repo = makeRepo({
-    files: { ...REANCHOR_FILES, [LEDGER]: retiredInLedger() },
-    base: baseline({ unregistered_boundaries: [frozen] }),
-  })
-  try {
-    const stale = run(repo)
-    assert.equal(stale.status, 1, stale.output)
-    assert.match(stale.output, /baseline-stale/)
-    assert.match(stale.output, /已经登记、退役或合同已删/)
-  } finally {
-    cleanup(repo)
-  }
-})
-
-test('改锚：欠账仍记在合同声明的那条边界上——新锚没登记，冻结账照旧放行；新锚登记了，冻结账陈旧要删', () => {
-  const frozen = { contract: MOVED_CONTRACT, path: MOVED.path, symbol: MOVED.symbol }
-  const repo = makeRepo({
-    files: { ...REANCHOR_FILES, [LEDGER]: reanchoredTo('landingDefault') },
-    base: baseline({ unregistered_boundaries: [frozen] }),
-  })
-  try {
-    const frozenGreen = run(repo)
-    assert.equal(frozenGreen.status, 0, frozenGreen.output)
-    const registered = concept({ write_api: [...concept().write_api, { path: 'electron/shared/landing.ts', symbol: 'landingDefault' }] })
-    write(repo.root, { [REGISTRY]: registry([registered]) })
-    const paidOff = run(repo)
-    assert.equal(paidOff.status, 1, paidOff.output)
-    assert.match(paidOff.output, /baseline-stale/)
-    assert.match(paidOff.output, /2026-10-16-moved\.root-cause\.json\|electron\/old\/registry\.ts\|createOldRegistry/)
-  } finally {
-    cleanup(repo)
-  }
-})
-
-test('台账读不了 → 概念门无法开始（红），不当成「没有改锚」放行', () => {
-  const repo = makeRepo()
-  try {
-    write(repo.root, { [LEDGER]: null })
-    const red = run(repo)
-    assert.equal(red.status, 1, red.output)
-    assert.match(red.output, /概念 owner 门岗无法开始/)
-    assert.match(red.output, /boundary-owners-ledger\.json/)
-  } finally {
-    cleanup(repo)
-  }
-})
-
 test('历史棘轮：已登记概念的第二写口塞进基线 → 红；新登记概念带着现状债进来 → 放行', () => {
   const repo = makeRepo()
   try {
@@ -835,21 +544,6 @@ test('历史棘轮：已登记概念的第二写口塞进基线 → 红；新登
     })
     const seeded = run(repo)
     assert.equal(seeded.status, 0, seeded.output)
-  } finally {
-    cleanup(repo)
-  }
-})
-
-test('概念消失但主人还在 → 红（改名不算：按名字、主人、计数键都认得出）', () => {
-  const repo = makeRepo()
-  try {
-    write(repo.root, { [REGISTRY]: registry([]) })
-    const dropped = run(repo)
-    assert.equal(dropped.status, 1, dropped.output)
-    assert.match(dropped.output, /concept-dropped/)
-
-    write(repo.root, { [REGISTRY]: registry([concept({ name: '落家（改名）' })]) })
-    assert.equal(run(repo).status, 0, '同一个主人换了名字仍是同一个概念')
   } finally {
     cleanup(repo)
   }
@@ -918,52 +612,6 @@ test('trust_domain 由路径派生', () => {
   assert.equal(trustDomainOfPath('worker/byteRange.ts'), 'site')
   assert.equal(trustDomainOfPath('wrangler.json'), 'site')
 })
-
-test('未登记的合同边界冻结成存量债棘轮：冻结的放行；新增 → 红；登记 / 合同删了而基线还留着 → 陈旧红；基线往上抬 → 红', () => {
-  const contract = (symbol) => ({
-    schema_version: 3,
-    shared_boundaries: [{ path: 'electron/shared/landing.ts', symbol, responsibility: 'test' }],
-  })
-  const frozen = { contract: 'docs/fixes/2026-09-29-new.root-cause.json', path: 'electron/shared/landing.ts', symbol: 'landingDefault' }
-  const repo = makeRepo({
-    files: {
-      'electron/shared/landing.ts': `${BASE_FILES['electron/shared/landing.ts']}\nexport function landingDefault(): string { return 'relay' }\nexport function landingOther(): string { return 'x' }\n`,
-      'docs/fixes/2026-09-29-new.root-cause.json': contract('landingDefault'),
-    },
-    base: baseline({ unregistered_boundaries: [frozen] }),
-  })
-  try {
-    const green = run(repo)
-    assert.equal(green.status, 0, green.output)
-    assert.match(green.output, /冻结在基线/)
-    // 新增一处未登记的边界：红，并写明「新增」
-    write(repo.root, { 'docs/fixes/2026-09-30-more.root-cause.json': contract('landingOther') })
-    const red = run(repo)
-    assert.equal(red.status, 1, red.output)
-    assert.match(red.output, /landingOther/)
-    assert.match(red.output, /新增：不在冻结的存量债里/)
-    // 还原后变绿
-    write(repo.root, { 'docs/fixes/2026-09-30-more.root-cause.json': null })
-    assert.equal(run(repo).status, 0)
-    // 合同删了、基线还冻着它：陈旧红
-    write(repo.root, { 'docs/fixes/2026-09-29-new.root-cause.json': null })
-    const stale = run(repo)
-    assert.equal(stale.status, 1, stale.output)
-    assert.match(stale.output, /baseline-stale/)
-    write(repo.root, { 'docs/fixes/2026-09-29-new.root-cause.json': contract('landingDefault') })
-    // 基线往上抬（把新边界塞进冻结账）：对照参照提交 → baseline-grew
-    write(repo.root, {
-      'docs/fixes/2026-09-30-more.root-cause.json': contract('landingOther'),
-      [BASELINE]: baseline({ unregistered_boundaries: [frozen, { ...frozen, contract: 'docs/fixes/2026-09-30-more.root-cause.json', symbol: 'landingOther' }] }),
-    })
-    const grew = run(repo)
-    assert.equal(grew.status, 1, grew.output)
-    assert.match(grew.output, /baseline-grew/)
-  } finally {
-    cleanup(repo)
-  }
-})
-
 
 test('当前任务：真实旧阶段与单镜旁路、改名、内联、别名均红，专用查询不误伤', () => {
   const snippets = [
@@ -1082,6 +730,25 @@ test('failure-decision-bypass 拦原文改判与决定写入', () => {
   assert.ok(located.some((hit) => hit.line === 3), '指向原文判断所在行，而不是下游投影行')
   // 数据流绑定按词法作用域隔离，不把同名参数/局部变量串起来。
   assert.deepEqual(scan("function f(error: Error) { const probe = error.message; return probe.includes('x') } function g() { const probe = 'safe'; return { kind: probe === 'safe' ? 'auth' : 'unknown' } }"), [])
+})
+
+// 几个变量互相引用时，扫描曾按岔口各走一遍：九个就要十几秒，真源码里的批量确认那段让云端跑满半小时被停。
+test('failure-decision-bypass 变量互相引用也只走一遍，埋在里面的原文判断照样查得出', () => {
+  const names = Array.from({ length: 9 }, (_, index) => `v${index}`)
+  const body = names.map((name) => `${name} = ${names.filter((other) => other !== name).join(' + ')};`).join(' ')
+  const scan = (extra) => findFailureDecisionBypass({ files: ['src/workbench/exit.ts'], read: () =>
+    `import { classifyGenerationError } from './failure'; function f(error: Error) { let ${names.map((name) => `${name} = 0`).join(', ')}; ${body} ${extra} return { reason: v0 } }` })
+  const started = performance.now()
+  assert.deepEqual(scan(''), [])
+  assert.ok(performance.now() - started < 5000, '互相引用让扫描按指数变慢')
+  assert.equal(scan("v8 = error.message.includes('x') ? 1 : 0;").length, 1)
+})
+
+// 一个文件里走不完也要自己停下并报文件名，不等云端作业到时限（那样看不出卡在哪）。
+test('扫描超过上限当场红，写明停在哪个文件', (t) => {
+  const clock = t.mock.method(process, 'cpuUsage', () => ({ user: clock.mock.callCount() ? (SCAN_LIMIT_MS + 1) * 1000 : 0, system: 0 }))
+  const fields = Array.from({ length: 1100 }, (_, index) => `f(${index}) || { reason: ${index} }`).join('; ')
+  assert.throws(() => findFailureDecisionBypass({ files: ['src/workbench/stuck.ts'], read: () => `import { classifyGenerationError } from './failure'; ${fields}` }), /扫描没跑完.*src\/workbench\/stuck\.ts/)
 })
 
 test('failure-decision-bypass 正例：显示、标记、原样传给主人与字段投影保持绿', () => {

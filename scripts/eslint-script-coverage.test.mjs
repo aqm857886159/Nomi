@@ -4,7 +4,7 @@
 //    哪个块漏拼了全仓选择器，那片文件上这条就静默失效，所以按路径逐个核，而不是只核一个文件；
 // ③ 走查里的未定义标识符由 ESLint no-undef 管（替掉 check-walkthroughs 里手写的那一套，夜跑 I05 的形状照搬过来）；
 // ④ 批量抑制的两条判据：存量变少要收紧；冻结数上涨要协调确认（推送前 / 合并前扫描读本机记录，CI 只提示）；
-// ⑥ 渲染层直调 nomi:tasks:run（desktop.tasks.run）只有 src/workbench/api/taskApi.ts 一扇门（令牌路普查数不到成员调用，这条补上）。
+// ⑥ 渲染层直调 nomi:tasks:run（desktop.tasks.run）只有 src/workbench/api/taskApi.ts 一扇门（付费口普查数不到成员调用，这条补上）。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -14,7 +14,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 import { CANVAS_SHELL_FILE } from './canvas-store-subscriptions.mjs'
 import { buildApproval } from './coord-approve.mjs'
-import { evaluateSuppressionGrowth, judgeLint, judgeSuppressionGrowth, judgeUnprunedSuppressions } from './lint-changed.mjs'
+import { evaluateSuppressionGrowth, judgeComplexityReplacements, judgeLint, judgeSuppressionGrowth, judgeUnprunedSuppressions } from './lint-changed.mjs'
 import { checkSuppressionContracts, ciApprovals, localApprovals, pushApprovals, suppressionApprovalSubject } from './lib/coordApprovals.mjs'
 import { checkSuppressionContracts as reexportedCheckSuppressionContracts, evaluatePrBody } from './pr-body-criteria.mjs'
 
@@ -30,6 +30,53 @@ const lint = async (relativePath, source) => {
   const [result] = await eslint.lintText(source, { filePath: path.join(root, relativePath) })
   return result.messages
 }
+
+describe('生产 TypeScript 圈复杂度上限', () => {
+  // ESLint 从 1 开始，每条 if 再加 1。
+  const probe = (complexity) => {
+    const branches = Array.from({ length: complexity - 1 }, (_, i) => `if (value === ${i}) return ${i}`)
+    return ['export function probe(value: number) {', ...branches, 'return -1', '}'].join('\n')
+  }
+
+  it.each(['src/probe.ts', 'src/probe.tsx', 'electron/probe.ts', 'electron/probe.tsx', 'electron/probe.mts', 'src/probe.cts'])('%s：50 通过，51 报错', async (file) => {
+    expect(await lint(file, probe(50))).toEqual([])
+    expect(await lint(file, probe(51))).toEqual([
+      expect.objectContaining({ ruleId: 'complexity', severity: 2, message: expect.stringContaining('complexity of 51') }),
+    ])
+  })
+
+  it.each(['src/probe.test.tsx', 'electron/probe.spec.ts', 'src/__tests__/probe.ts', 'electron/tests/probe.ts', 'scripts/probe.ts'])('%s：不限制非生产代码', async (file) => {
+    expect(await lint(file, probe(51))).toEqual([])
+  })
+
+  it('devlab 仍由全局忽略项排除', async () => {
+    expect(await eslint.isPathIgnored(path.join(root, 'src/devlab/probe.tsx'))).toBe(true)
+  })
+
+  it.each(['function', 'arrow'])('同文件存量可以移动、减枝，不能转给新函数（%s）', async (kind) => {
+    const file = 'src/probe.ts'
+    const fn = (name, score) => kind === 'function'
+      ? probe(score).replace('probe', name)
+      : probe(score).replace('function probe(value: number)', `const ${name} = (value: number) =>`)
+    const frozen = async (source) => {
+      const [result] = await eslint.lintText(source, { filePath: path.join(root, file) })
+      expect(result.messages).toMatchObject([{ ruleId: 'complexity' }])
+      // 模拟 ESLint 按文件冻结一处后的结果，位置和诊断均来自真实规则。
+      return { ...result, messages: [], suppressedMessages: [{ ...result.messages[0], suppressions: [{ kind: 'file' }] }] }
+    }
+    const base = await frozen(fn('legacy', 52))
+    const reduced = await frozen(fn('small', 2) + '\n' + fn('legacy', 51))
+    const swapped = await frozen(fn('legacy', 50) + '\n' + fn('added', 51))
+    expect(judgeComplexityReplacements(file, base, reduced)).toEqual([])
+    expect(judgeComplexityReplacements(file, base, swapped)).toHaveLength(1)
+  })
+
+  it('行内关闭 complexity 也不能引入新的超限函数', async () => {
+    const file = 'src/probe.ts'
+    const [head] = await eslint.lintText('/* eslint-disable complexity */\n' + probe(51), { filePath: path.join(root, file) })
+    expect(judgeComplexityReplacements(file, null, head)).toHaveLength(1)
+  })
+})
 
 describe('scripts / tests/ux / evals 在 ESLint 范围内', () => {
   it.each(['scripts/a.mjs', 'scripts/a.cjs', 'scripts/a.ts', 'tests/ux/a.walk.mjs', 'tests/ux/fixtures/a.tsx', 'evals/journeys/a.mjs', 'evals/a.ts'])('%s 不被忽略', async (file) => {
@@ -176,7 +223,7 @@ describe('浏览器夹具测试不直接起 vite 开发服务（tests/**/*.test.
   })
 })
 
-// ⑥ 2026-10-28：渲染层直调主进程的任务口 nomi:tasks:run 只有一扇门。令牌路普查（scripts/spend-token-doors.mjs）按符号名数门，数不到
+// ⑥ 2026-10-28：渲染层直调主进程的任务口 nomi:tasks:run 只有一扇门。付费口普查（scripts/spend-token-doors.mjs）按符号名数门，数不到
 // `desktop.tasks.run(...)` 这种成员调用——渲染层新文件直接调它，普查和两道 check 全绿（独立验收 R14）；这条规则让它当场红。
 // 规则 id 是独立注册的 task-run-bridge/no-restricted-syntax（src/** 已有别的块配了 no-restricted-syntax，同名会被整条覆盖）。
 describe('渲染层只有 taskApi.ts 能直调 nomi:tasks:run（desktop.tasks.run）', () => {
@@ -211,12 +258,12 @@ describe('渲染层只有 taskApi.ts 能直调 nomi:tasks:run（desktop.tasks.ru
   })
 
   it.each([
-    ['tasks 上别的方法', 'export const f = (desktop) => desktop.tasks.runComfyCandidateTest({})'],
+    ['tasks 上别的方法', 'export const f = (desktop) => desktop.tasks.canvasPoll({})'],
     ['文本流式口', 'export const f = (desktop) => desktop.tasks.runTextStream({})'],
     ['画布单镜提交', 'export const f = (desktop) => desktop.tasks.canvasSubmit({})'],
     ['别的对象的 run', 'export const f = (jobs) => jobs.run()'],
     ['tasks 数组上的方法', 'export const f = (plan) => plan.tasks.map((task) => task.id)'],
-    ['从 tasks 解构别的成员', 'export const f = (desktop) => { const { runComfyCandidateTest } = desktop.tasks; return runComfyCandidateTest }'],
+    ['从 tasks 解构别的成员', 'export const f = (desktop) => { const { canvasPoll } = desktop.tasks; return canvasPoll }'],
     ['解构 tasks 但不取 run', 'export const f = (desktop) => { const { tasks } = desktop; return tasks.length }'],
     ['桥本身有个 run', 'export const f = (desktop) => { const { run } = desktop; return run }'],
     ['计算属性是变量不是字符串', 'export const f = (tasks, run) => tasks[run]'],
@@ -411,7 +458,7 @@ describe('批量抑制的判据（lint:changed / PR 正文判据 / coord-approve
     expect(() => buildApproval({ argv: ['--board', 'x'], git, now: () => 'T', fetch: false })).toThrow(/用法/)
   })
 
-  it('存量变少却没收紧 → 拦，并给出收紧命令；超出冻结数时只报错误、不重复报「没收紧」', () => {
+  it('存量变少却没收紧 → 给出收紧命令（不拦）；超出冻结数时只报错误、不重复提示', () => {
     expect(judgeUnprunedSuppressions([{ file: 'scripts/a.mjs', suppressedByRule: { 'no-unused-vars': 2 } }], frozen)).toEqual([])
     const [stale] = judgeUnprunedSuppressions([{ file: 'scripts/a.mjs', suppressedByRule: { 'no-unused-vars': 1 } }], frozen)
     expect(stale).toContain('冻结 2，实际 1')

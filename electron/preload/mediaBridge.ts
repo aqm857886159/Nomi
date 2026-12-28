@@ -6,6 +6,7 @@
  */
 import { ipcRenderer, webUtils } from "electron";
 import type { AssetLocalizationEvent } from "../shared/assets/assetLocalizationEvent";
+import type { AutoSaveOutcome, AutoSavePrefs, AutoSaveSettings } from "../shared/contracts/autoSave";
 import { invokeSync, taskEventSubscription } from "./ipcCall";
 import type { ExportJobEvent } from "../export/exportJobManager";
 import { importNativeFileFromPreload } from "../assets/nativeFileBridge";
@@ -44,9 +45,11 @@ export const mediaBridge = {
     // 播放懒自愈：nomi-local 视频解不了（HEVC 存量/供应商 HEVC 产物）→ 主进程转码出新 MP4 资产。
     ensurePlayable: (payload: unknown) => ipcRenderer.invoke("nomi:assets:ensure-playable", payload),
     ensurePreview: (payload: unknown) => ipcRenderer.invoke("nomi:assets:ensure-preview", payload),
+    readSound: (payload: unknown) => ipcRenderer.invoke("nomi:assets:read-sound", payload),
+    cancelReadSound: (payload: unknown) => ipcRenderer.invoke("nomi:assets:cancel-read-sound", payload),
     cancelPreview: (payload: unknown) => ipcRenderer.invoke("nomi:assets:cancel-preview", payload),
-    // 引导示例项目：把随包成图落成项目资产，回 clientId → nomi-local URL（渲染侧算不出稳定地址）。
-    seedOnboardingDemo: (payload: unknown) => ipcRenderer.invoke("nomi:assets:seed-onboarding-demo", payload),
+    // 随包片子：把画面、配乐和对话写进他刚建的项目，回每份素材的 nomi-local 地址（渲染侧算不出稳定地址）。
+    seedFirstFilm: (payload: unknown) => ipcRenderer.invoke("nomi:assets:seed-first-film", payload),
     download: (payload: unknown) =>
       ipcRenderer.invoke("nomi:assets:download", payload) as Promise<{
         ok: boolean;
@@ -55,11 +58,11 @@ export const mediaBridge = {
       }>,
     // 自动另存（生成完成即调，best-effort）+ 集中设置页读写/选目录。
     autoSave: (payload: unknown) =>
-      ipcRenderer.invoke("nomi:assets:auto-save", payload) as Promise<{ ok: boolean; path?: string }>,
+      ipcRenderer.invoke("nomi:assets:auto-save", payload) as Promise<AutoSaveOutcome>,
     getAutoSavePrefs: () =>
-      ipcRenderer.invoke("nomi:settings:auto-save-get") as Promise<{ enabled: boolean; dir: string }>,
-    setAutoSavePrefs: (payload: unknown) =>
-      ipcRenderer.invoke("nomi:settings:auto-save-set", payload) as Promise<{ enabled: boolean; dir: string }>,
+      ipcRenderer.invoke("nomi:settings:auto-save-get") as Promise<AutoSaveSettings>,
+    setAutoSavePrefs: (payload: AutoSavePrefs) =>
+      ipcRenderer.invoke("nomi:settings:auto-save-set", payload) as Promise<AutoSaveSettings>,
     pickSaveDir: () => ipcRenderer.invoke("nomi:settings:pick-dir") as Promise<{ dir: string }>,
   },
   browser: {
@@ -224,6 +227,9 @@ export const mediaBridge = {
       enabled => ipcRenderer.invoke("nomi:exports:subscribe", enabled),
     ),
     showInFolder: (payload: unknown) => ipcRenderer.invoke("nomi:exports:show-in-folder", payload),
+    sendToJianying: (payload: unknown) => ipcRenderer.invoke("nomi:exports:send-to-jianying", payload),
+    cancelJianying: () => ipcRenderer.invoke("nomi:exports:cancel-jianying"),
+    openJianying: () => ipcRenderer.invoke("nomi:exports:open-jianying"),
     filmSheet: (payload: unknown) => ipcRenderer.invoke("nomi:exports:film-sheet", payload),
     cancelFilmSheet: (requestId: string) => ipcRenderer.invoke("nomi:exports:cancel-film-sheet", requestId),
   },

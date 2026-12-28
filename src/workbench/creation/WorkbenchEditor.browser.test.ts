@@ -1,6 +1,6 @@
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { bundleProduct, openProductPage } from '../../design/productPage.testkit'
+import { bundleProduct, openProductPage, type ProductBundle } from '../../design/productPage.testkit'
 
 /**
  * 写作页里两篇文稿来回切：创作者写的字只会留在他写的那一篇（2026-12-24，正式版 v0.25.1 上坐实）。
@@ -10,11 +10,9 @@ import { bundleProduct, openProductPage } from '../../design/productPage.testkit
 const HARNESS = `
 import React from 'react'
 import { createRoot } from 'react-dom/client'
-import { flushSync } from 'react-dom'
 import { Notifications } from '@mantine/notifications'
 import { NomiPreviewHost } from './src/design/previewHost'
 import WorkbenchEditor from './src/workbench/creation/WorkbenchEditor'
-import { playTypewriter } from './src/workbench/onboarding/journeyTypewriter'
 import { useWorkbenchStore } from './src/workbench/workbenchStore'
 import { getDocumentSessionPort } from './src/workbench/project/documentSessionPort'
 import { workbenchStoreLifetime } from './src/workbench/workbenchStoreLifetime'
@@ -46,26 +44,6 @@ window.stamps = () => Object.fromEntries(store().workbenchDocuments.map((item) =
 window.open = (id) => store().setActiveDocumentId(id)
 window.remove = (id) => store().deleteWorkbenchDocument(id)
 window.addDocument = () => store().addWorkbenchDocument()
-window.typeDemo = async (story, switchAfter) => {
-  const started = Date.now
-  let delay = 0
-  const seen = []
-  Date.now = () => started() + delay
-  try {
-    await playTypewriter({
-      title: '引导', story, charMs: 15, shouldAbort: () => false,
-      setDocument: document => {
-        const changeInstance = switchAfter && seen.at(-1) === switchAfter
-        if (changeInstance) flushSync(window.park)
-        store().setWorkbenchDocument(document)
-        if (changeInstance) flushSync(window.show)
-        seen.push(docToPlainText(document.contentJson))
-        if (seen.at(-1) === '海边') delay = 1200
-      },
-    })
-    return seen
-  } finally { Date.now = started }
-}
 /** 编辑器以外的一方（Agent、外部工具）把整篇换成这几行；不是字的那行是现成的一块（表格）。 */
 window.writeFromOutside = (id, lines) => {
   const current = store().workbenchDocuments.find((item) => item.id === id)
@@ -112,7 +90,7 @@ const NOTICE = '.mantine-Notification-root'
 const TABLE = { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'From the Agent.' }] }] }] }] }
 
 let browser: Browser
-let script: string
+let script: ProductBundle
 let page: Page
 
 const call = <T>(code: string): Promise<T> => page.evaluate(code) as Promise<T>
@@ -261,53 +239,6 @@ describe('写作页：两篇文稿各是各的', () => {
     await page.requestGC()
     // 现在这个在用，刚离开的那个还有人拿着，乙篇的第一个也留着（乙篇的撤销记录用的是它那份 schema）；中间的都得放掉。
     expect(await call('window.seen.slice(1, -2).filter((ref) => ref.deref()).length')).toBe(0)
-  })
-
-  it('引导逐字写入只增加一篇，跨段暂停后一次撤销回到空稿、一次重做恢复整段', async () => {
-    const before = await bodies()
-    const story = '海边\n\n日出'
-    const seen = await call<string[]>(`window.typeDemo(${JSON.stringify(story)})`)
-    const { A: first, B: second, ...added } = await bodies()
-    expect({ first, second, added: Object.values(added) }).toEqual({ first: before.A, second: before.B, added: ['海边\n日出'] })
-    expect(seen).toEqual(expect.arrayContaining(['海', '海边', '海边\n日']))
-    await page.locator(`${EDITOR} p`).first().click()
-    await press(UNDO)
-    expect(await bodies()).toEqual({ ...before, [Object.keys(added)[0]]: '' })
-    await press(REDO)
-    expect(await bodies()).toEqual({ ...before, ...added })
-  })
-
-  it('回放换实例时接住前面已经写出的字，整篇只退一步，用户接写分开退', async () => {
-    const before = await bodies()
-    const story = '路过海边，风刚刚停。'
-    await call(`window.typeDemo(${JSON.stringify(story)}, "路过海边")`)
-    const added = Object.keys(await bodies()).find((id) => !(id in before))!
-    await page.locator(EDITOR).click()
-    await press('End')
-    await page.keyboard.insertText('续')
-    expect((await bodies())[added]).toBe(story + '续')
-    await press(UNDO)
-    expect((await bodies())[added]).toBe(story)
-    await press(UNDO)
-    expect(await bodies()).toEqual({ ...before, [added]: '' })
-    await press(REDO)
-    expect((await bodies())[added]).toBe(story)
-  })
-
-  it('创作页加载晚于播放时，挂载前留空，第一帧也能撤回', async () => {
-    await call('window.park()')
-    await page.locator(EDITOR).waitFor({ state: 'detached' })
-    await call('void (window.typing = window.typeDemo("晚挂载的开头也要能撤回"))')
-    await page.waitForTimeout(230)
-    const added = Object.keys(await bodies()).find((id) => !['A', 'B'].includes(id))!
-    const initial = (await bodies())[added]
-    await call('window.show()')
-    await call('window.typing')
-    await page.locator(EDITOR).click()
-    await press(UNDO)
-    expect([initial, (await bodies())[added]]).toEqual(['', ''])
-    await press(REDO)
-    expect((await bodies())[added]).toBe('晚挂载的开头也要能撤回')
   })
 
   it('新建一篇以后撤销，新的那篇还是空的', async () => {

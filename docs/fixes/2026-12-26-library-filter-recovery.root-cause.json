@@ -1,0 +1,83 @@
+{
+  "schema_version": 3,
+  "context": {"kind": "not-context-related", "evidence": "在同一库输入无匹配词即可复现，筛选条件只存在于组件本地状态。"},
+  "id": "2026-12-26-library-filter-recovery",
+  "problem_type": "库筛选无结果后无法一步恢复",
+  "symptom": "提示词、技能和流程无匹配时只能手动回删并逐项切回全部。",
+  "direct_cause": "搜索框隐藏原生清除按钮，三个无结果分支各自只渲染文本。",
+  "class_root": "筛选结果的展示没有要求库同时提供清空查询和恢复筛选的动作。",
+  "affected_population": ["在抽屉或库页组合使用分类、类型、收藏和搜索的创作者"],
+  "scope_paths": [
+    "src/workbench/promptLibrary/PromptLibraryPanel.tsx",
+    "src/workbench/skillLibrary/SkillLibraryPanel.tsx",
+    "src/workbench/library/WorkflowLibraryContent.tsx",
+    "src/workbench/library/LibraryDiscoveryToolbar.tsx"
+  ],
+  "entry_points": ["提示词与技能分组视图", "流程列表筛选"],
+  "external_sources": [],
+  "internal_only_reason": "本地 React 状态与已有设计组件决定交互，不涉及供应商或平台协议。",
+  "invariants": ["筛选无结果时一次点击清空查询并恢复全部，空库保留新建指引。"],
+  "invariant_owner_layer": {"layer": "src/workbench/library/LibraryDiscoveryToolbar.tsx", "tests": ["src/workbench/library/LibraryDrawers.test.tsx"]},
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-09",
+  "doors": [
+    {"kind": "read", "path": "src/workbench/library/WorkflowLibraryContent.tsx", "symbol": "resetFilters"},
+    {"kind": "read", "path": "src/workbench/promptLibrary/PromptLibraryPanel.tsx", "symbol": "resetFilters"},
+    {"kind": "read", "path": "src/workbench/skillLibrary/SkillLibraryPanel.tsx", "symbol": "resetFilters"},
+    {"kind": "write", "path": "src/workbench/library/LibraryDiscoveryToolbar.tsx", "symbol": "resetFilters"}
+  ],
+  "door_reduction": {"before": 3, "after": 4, "why_not": "三个库各自持有不同的筛选状态，保留三处读取，新增唯一的共享重置写口。"},
+  "generality_proof": "所有无匹配入口使用同一按钮，要求传入查询写口和筛选还原回调，不依赖查询语言或匹配算法。",
+  "shared_boundaries": [{"path": "src/workbench/library/LibraryDiscoveryToolbar.tsx", "symbol": "LibraryFilterReset", "responsibility": "一次点击同时重置查询与当前库的其他筛选条件。"}],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/promptLibrary/PromptLibraryPanel.tsx",
+      "entry_point": "librarySectionsView",
+      "disposition": "enforced",
+      "evidence": "提示词类型及分组回到全部。"
+    },
+    {"path": "src/workbench/skillLibrary/SkillLibraryPanel.tsx", "entry_point": "librarySectionsView", "disposition": "enforced", "evidence": "技能搜索和分类同时恢复。"},
+    {
+      "path": "src/workbench/library/WorkflowLibraryContent.tsx",
+      "entry_point": "searchWorkflowLibrary",
+      "disposition": "enforced",
+      "evidence": "流程收藏及最近使用回到全部。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任意新查询都可再次使库无匹配，组合过滤会在清空查询后继续隐藏条目。",
+    "same_class_scan": ["核对 librarySectionsView 两个调用方及 searchWorkflowLibrary 的展示分支。", "核对 ProjectLibraryPage 已有清除搜索按钮及文稿树无查询框。"]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/library/LibraryDiscoveryToolbar.tsx",
+    "invariant": "恢复操作必须同时清查询和还原筛选。",
+    "failure_mode": "缺任一回调无法构造按钮，所有库统一在一次点击调用两者。",
+    "exception_policy": "none",
+    "strategy": "共享按钮要求传入两个状态写口，面板仅决定自己的筛选初值。",
+    "artifacts": [
+      "src/workbench/library/LibraryDiscoveryToolbar.tsx",
+      "src/workbench/promptLibrary/PromptLibraryPanel.tsx",
+      "src/workbench/skillLibrary/SkillLibraryPanel.tsx",
+      "src/workbench/library/WorkflowLibraryContent.tsx"
+    ]
+  },
+  "regression_tests": ["src/workbench/library/LibraryDrawers.test.tsx"],
+  "class_regression_tests": ["src/workbench/library/LibraryDrawers.test.tsx"],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/promptLibrary/PromptLibraryPanel.tsx",
+      "src/workbench/skillLibrary/SkillLibraryPanel.tsx",
+      "src/workbench/library/WorkflowLibraryContent.tsx"
+    ],
+    "rationale": "原无匹配分支的纯文字恢复方式已替换为共享操作。"
+  },
+  "dependency_lifecycle": {"decision": "not-applicable", "rationale": "组件只操作现有本地状态，无第三方依赖变化。", "exit_criteria": []},
+  "migration": "仅清理本次视图筛选，不改持久化条目，无迁移。",
+  "residual_risks": ["本地 jsdom 不验证真实窗口宽度与原生悬浮提示。"]
+}

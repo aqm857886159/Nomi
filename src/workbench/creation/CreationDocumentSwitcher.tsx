@@ -1,6 +1,6 @@
 // 创作页编辑器工具条最左：当前文稿名 ▾（10-08 外壳重设计 CreationDoc 板；文稿树本身在左栏「文稿」抽屉）。
 // 「创作内容」整列住进左栏「文稿」抽屉之后，换文稿不必开抽屉——这里一颗下拉直接切。
-// 菜单用 WorkbenchMenu（Radix），写口与抽屉里那棵树同一组 store 动作（setActiveDocumentId / setActiveStoryboardId）。
+// 菜单用 WorkbenchMenu（Radix），写口与抽屉里那棵树同一组 store 动作（setActiveDocumentId / openStoryboardDesign）。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconChevronDown, IconFileText, IconMovie, IconPlus } from '@tabler/icons-react'
@@ -16,6 +16,7 @@ export function CreationDocumentSwitcher(): JSX.Element {
   const setActiveDocumentId = useWorkbenchStore((state) => state.setActiveDocumentId)
   const setActiveStoryboardId = useWorkbenchStore((state) => state.setActiveStoryboardId)
   const setWorkspaceMode = useWorkbenchStore((state) => state.setWorkspaceMode)
+  const openStoryboardDesign = useWorkbenchStore((state) => state.openStoryboardDesign)
   const addWorkbenchDocument = useWorkbenchStore((state) => state.addWorkbenchDocument)
   const [open, setOpen] = React.useState(false)
   const [rect, setRect] = React.useState({ left: 0, top: 0, width: 0, height: 0 })
@@ -46,10 +47,7 @@ export function CreationDocumentSwitcher(): JSX.Element {
           id: `design:${design.id}`,
           label: design.title || t('storyboardEditor.planCard.defaultTitle'),
           icon: IconMovie,
-          onSelect: () => {
-            setActiveStoryboardId(design.id, design.documentId)
-            setWorkspaceMode('storyboard')
-          },
+          onSelect: () => openStoryboardDesign(design.id, design.documentId),
         })),
       },
     ] : []),
@@ -66,6 +64,7 @@ export function CreationDocumentSwitcher(): JSX.Element {
           'bg-transparent text-body-sm font-medium text-nomi-ink hover:bg-nomi-ink-05',
         )}
         aria-label={t('appShell.docSwitcher.aria', { title })}
+        title={title}
         aria-haspopup="menu"
         aria-expanded={open}
         data-creation-document-switcher

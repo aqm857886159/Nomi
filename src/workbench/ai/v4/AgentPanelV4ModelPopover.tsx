@@ -18,6 +18,8 @@ import {
 import { cn } from '../../../utils/cn'
 import { IconCheck, IconChevronRight, IconPlus, IconSparkles } from './AgentPanelV4Icons'
 import { compactModelLabel } from './agentPanelV4ModelLabel'
+import { isPromptCompositionKey } from '../../assets/promptSuggestionMenu'
+import { askOptionIndexForArrow } from './agentPanelV4AskModel'
 import { V4Row } from './AgentPanelV4Row'
 
 /** 模型列表超过此阈值才露出内联搜索框（避免 2-5 个模型时多占一行）。 */
@@ -69,6 +71,7 @@ function V4ModelOptionRow({
       type="button"
       role="option"
       aria-selected={selected}
+      disabled={option.disabled}
       data-v4-model-option={option.value}
       onClick={onSelect}
       className={cn(
@@ -119,6 +122,7 @@ function V4ModelAutoRow({
       type="button"
       role="option"
       aria-selected={selected}
+      disabled={option.disabled}
       data-v4-model-option=""
       data-v4-model-auto="true"
       onClick={onSelect}
@@ -151,6 +155,16 @@ function V4ModelAutoRow({
   )
 }
 
+/** 只遍历这一组实际显示且可点的按钮。搜索隐藏的「自动选」不占下标。 */
+function stepButton(group: HTMLElement, role: 'option' | 'radio', target: EventTarget, delta: -1 | 1) {
+  const buttons = Array.from(group.querySelectorAll<HTMLButtonElement>(`button[role="${role}"]:not(:disabled)`))
+  const from = buttons.findIndex(button => button === target)
+  const index = askOptionIndexForArrow(from < 0 ? undefined : from, delta, buttons.length)
+  const next = index === undefined ? undefined : buttons[index]
+  next?.focus()
+  return next
+}
+
 function V4ReasoningPills({ reasoning }: { reasoning: V4ModelRow }): JSX.Element {
   const { t } = useTranslation()
   return (
@@ -173,6 +187,14 @@ function V4ReasoningPills({ reasoning }: { reasoning: V4ModelRow }): JSX.Element
         <div
           role="radiogroup"
           aria-label={reasoning.slot}
+          onKeyDown={event => {
+            if (isPromptCompositionKey(event.nativeEvent) || event.altKey || event.ctrlKey || event.metaKey) return
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+            event.preventDefault()
+            event.stopPropagation()
+            const next = stepButton(event.currentTarget, 'radio', event.target, event.key === 'ArrowLeft' ? -1 : 1)
+            if (next !== event.target) next?.click()
+          }}
           className="flex flex-wrap items-center gap-0.5 rounded-nomi-sm bg-nomi-ink-05 p-0.5"
         >
           {reasoning.options.map((option) => {
@@ -184,6 +206,7 @@ function V4ReasoningPills({ reasoning }: { reasoning: V4ModelRow }): JSX.Element
                 type="button"
                 role="radio"
                 aria-checked={checked}
+                disabled={option.disabled}
                 data-v4-thinking-option={option.value}
                 onClick={() => {
                   if (!checked) reasoning.onChange?.(option.value)
@@ -211,10 +234,12 @@ export function V4ModelPopover({
   rows,
   onOpenLibrary,
   onOpenAssisted,
+  onClose,
 }: {
   rows: readonly V4ModelRow[]
   onOpenLibrary?: () => void
   onOpenAssisted?: () => void
+  onClose?: () => void
 }): JSX.Element {
   const { t } = useTranslation()
   const reasoning = rows.find((row) => row.kind === 'reasoning' || row.board === 'agent.model-menu.reasoning-row')
@@ -229,7 +254,12 @@ export function V4ModelPopover({
   const autoOption = isGenerationTab ? allOptions.find((option) => option.value === '') : undefined
   const modelOptions = isGenerationTab ? allOptions.filter((option) => option.value !== '') : allOptions
   const showSearch = modelOptions.length > MODEL_SEARCH_THRESHOLD
-  const normalizedQuery = query.trim().toLowerCase()
+  const search = React.useRef<HTMLInputElement>(null)
+  React.useLayoutEffect(() => {
+    if (showSearch) search.current?.focus({ preventScroll: true })
+    else setQuery('')
+  }, [activeRow?.slot, showSearch])
+  const normalizedQuery = showSearch ? query.trim().toLowerCase() : ''
   const filteredModels = normalizedQuery
     ? modelOptions.filter((option) => {
         const compact = compactModelLabel(option.label).toLowerCase()
@@ -241,8 +271,40 @@ export function V4ModelPopover({
       })
     : modelOptions
 
+  const choose = (value: string) => {
+    if (!activeRow?.onChange) return
+    activeRow.onChange(value)
+    onClose?.()
+  }
+
+  const navigate = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (isPromptCompositionKey(event.nativeEvent) || event.altKey || event.ctrlKey || event.metaKey) return
+    if (event.key === 'Escape' && search.current && query) {
+      event.preventDefault()
+      event.stopPropagation()
+      setQuery('')
+      search.current.focus()
+      return
+    }
+    const target = event.target
+    if (!(target instanceof HTMLElement) || (target !== search.current && target.getAttribute('role') !== 'option')) return
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown' && event.key !== 'Enter') return
+    event.preventDefault()
+    event.stopPropagation()
+    if (event.key === 'Enter') {
+      if (event.repeat) return
+      const button = target === search.current
+        ? event.currentTarget.querySelector<HTMLButtonElement>('button[role="option"]:not(:disabled)')
+        : target
+      button?.click()
+      return
+    }
+    stepButton(event.currentTarget, 'option', target, event.key === 'ArrowUp' ? -1 : 1)
+  }
+
   return (
     <aside
+      onKeyDown={navigate}
       className="w-[328px] max-w-full overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper shadow-nomi-md"
       data-v4-popover="model"
       data-board="agent.model-menu.grid"
@@ -291,19 +353,13 @@ export function V4ModelPopover({
       {showSearch ? (
         <div className="px-2.5 pb-1.5" data-v4-model-search="true">
           <DesignSearchInput
+            ref={search}
             size="sm"
             value={query}
             onChange={setQuery}
             placeholder={t('agentPanelV4.modelSearchPlaceholder')}
             ariaLabel={t('agentPanelV4.modelSearchPlaceholder')}
             className="w-full rounded-nomi-sm border-nomi-line-soft bg-nomi-ink-05/60 focus-within:border-nomi-ink-40"
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && query.length > 0) {
-                event.preventDefault()
-                event.stopPropagation()
-                setQuery('')
-              }
-            }}
           />
         </div>
       ) : null}
@@ -321,7 +377,7 @@ export function V4ModelPopover({
                 <V4ModelAutoRow
                   option={autoOption}
                   selected={(activeRow.selectedValue ?? '') === ''}
-                  onSelect={() => activeRow.onChange?.('')}
+                  onSelect={() => choose('')}
                 />
                 {filteredModels.length > 0 ? (
                   <div className="mx-2 my-1 h-px bg-nomi-line-soft/70" aria-hidden="true" />
@@ -340,7 +396,7 @@ export function V4ModelPopover({
                     key={option.value}
                     option={option}
                     selected={option.value === activeRow.selectedValue}
-                    onSelect={() => activeRow.onChange?.(option.value)}
+                    onSelect={() => choose(option.value)}
                   />
                 ))}
               </div>

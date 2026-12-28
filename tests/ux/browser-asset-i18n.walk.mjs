@@ -27,6 +27,7 @@ import {
   expectVisible,
   screenshotSettled,
 } from './_assert.mjs'
+import { newProjectEntry } from './_shell.mjs'
 
 const outDir = path.join(repoRoot, 'tests/ux/shots/browser-asset-i18n')
 mkdirSync(outDir, { recursive: true })
@@ -74,7 +75,7 @@ try {
   await win.keyboard.press('Escape').catch(() => {})
   const card = win.locator('[data-project-card]').first()
   if (await card.count()) await clickOrFail(card, '项目卡')
-  else await clickOrFail(win.getByText('New blank project', { exact: false }).first(), '新建空白项目')
+  else await clickOrFail(newProjectEntry(win), '新建空白项目')
 
   // 等真实信号，不拿长 sleep 当「打开完了」。
   const browserTab = win.getByRole('button', { name: 'Browser', exact: false }).first()

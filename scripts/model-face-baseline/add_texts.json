@@ -1,0 +1,113 @@
+{
+  "aliasBoundInput": {
+    "operation": "apply_edit_plan"
+  },
+  "alsoCovers": null,
+  "contractId": "timeline.write",
+  "description": "Add captions or titles (use caption for subtitles; title only when asked).",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "timeline",
+  "mcpGuidelines": [
+    "Use integer frames at the timeline fps for all positions and durations."
+  ],
+  "mcpTransportFields": null,
+  "name": "add_texts",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "texts": {
+        "description": "In order",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "Text color override (#RRGGBB)",
+              "pattern": "^#[0-9a-f]{6}$",
+              "type": "string"
+            },
+            "endFrame": {
+              "description": "Exclusive end frame",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "fontFamily": {
+              "description": "Typeface",
+              "enum": [
+                "default",
+                "songti",
+                "kaiti",
+                "yuanti",
+                "serif-en"
+              ],
+              "type": "string"
+            },
+            "preset": {
+              "description": "Caption preset ID",
+              "type": "string"
+            },
+            "scale": {
+              "description": "Text zoom",
+              "maximum": 5,
+              "minimum": 0.2,
+              "type": "number"
+            },
+            "startFrame": {
+              "description": "Start",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "style": {
+              "description": "caption: bottom; title: centered",
+              "enum": [
+                "caption",
+                "title"
+              ],
+              "type": "string"
+            },
+            "text": {
+              "description": "Text",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "x": {
+              "description": "0-1 width",
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            "y": {
+              "description": "0-1 height",
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "required": [
+            "text",
+            "startFrame",
+            "endFrame",
+            "style"
+          ],
+          "type": "object"
+        },
+        "maxItems": 128,
+        "minItems": 1,
+        "type": "array"
+      }
+    },
+    "required": [
+      "texts"
+    ],
+    "type": "object"
+  }
+}

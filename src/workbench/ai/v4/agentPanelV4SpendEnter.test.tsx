@@ -48,8 +48,8 @@ function offer(quoteId: string, retry = false) {
     shots: [{ shotId: 'shot', index: 1, kind: 'video', nodeId: 'node', draftedModel: { providerId: 'p', modelId: 'model' }, offer: retry ? 'not_sent' : 'undecided' }],
   }, [{
     present: true, shotRef: '1', model: 'model', aspect: null, durationSec: 4, resolution: null,
-    selected: null, price: { known: false },
-  }], { busy: false, stopping: false }, key => key, { locale: 'zh-CN' })!.slot
+    selected: null, price: { kind: 'unknown', reason: 'not-listed', asOf: '2026-12-14' },
+  }], { busy: false, stopping: false }, key => key, { locale: 'zh-CN', unit: 'credits' })!.slot
 }
 
 function mount(text = '', composer: AgentPanelV4PanelProps['composer'] = {}, panel: Partial<AgentPanelV4PanelProps> = {}) {
@@ -71,7 +71,7 @@ function mount(text = '', composer: AgentPanelV4PanelProps['composer'] = {}, pan
   })
   renderer = root
   const render = (nextPanel = panel, nextComposer = composer) => root.render(<AgentPanelV4Panel
-    flow={[]} context={{}} emptyOverride={<span />}
+    flow={[]}
     slot={offer('first')}
     slotHandlers={{ onConfirm, onPlanToggle: vi.fn(), onCollapsePlan: vi.fn() }}
     composer={{ draft: { id: 'fixed', subscribe: () => () => {}, getSnapshot: () => text, write: () => {} }, onSubmit, ...nextComposer }}

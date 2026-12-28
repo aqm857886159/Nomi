@@ -16,6 +16,8 @@
 import type { HardenedFetchDependencies, HardenedFetchDiagnostics, HardenedFetchResult } from "../hardenedFetch";
 import { hardenedFetch, hardenedFetchDiagnostics } from "../hardenedFetch";
 import { logInfo } from "../logging/logger";
+import { assertAgentSize } from "./assetImportAdmission";
+import { MEDIA_IMPORT_SURFACES } from "../shared/contracts/mediaImportPolicy";
 import type { AssetImportFailure } from "../shared/contracts/assetImportResult";
 import { providerDispatcher, type ProviderNetworkConfig } from "../providerNetwork";
 import {
@@ -39,6 +41,8 @@ export function exceedsProviderMediaCap(byteLength: number): boolean {
 }
 
 export type ProviderMediaFetchOptions = {
+  /** 仅在用户把链接作为助手附件时传入。它的下载上限和错误回执都跟随附件入口。 */
+  agentAttachmentName?: string;
   /**
    * 允许的 content-type 前缀；缺省 = 图 / 视频 / 音频 / 二进制流。`'any'` = 不按类型拦
    * （「另存到磁盘」那条：用户要的就是原样字节，类型不是它的判据）。
@@ -55,6 +59,8 @@ const DEFAULT_MEDIA_CONTENT_TYPES = ["image/", "video/", "audio/", "application/
 
 export async function fetchProviderMedia(url: string, options: ProviderMediaFetchOptions = {}): Promise<HardenedFetchResult> {
   // 连接池只属于这一次取回（与 vendorHttp 同一条纪律）：建了必关，不散给调用方各记一遍。
+  const attachment = options.agentAttachmentName;
+  const limit = attachment === undefined ? null : MEDIA_IMPORT_SURFACES["agent-composer"].hardCapBytes;
   const providerRoute = options.providerNetwork ? providerDispatcher({ network: options.providerNetwork }) : undefined;
   try {
     return await hardenedFetch(url, {
@@ -63,10 +69,16 @@ export async function fetchProviderMedia(url: string, options: ProviderMediaFetc
       timeoutMs: PROVIDER_MEDIA_RETRIEVAL_MAX_MS,
       idleTimeoutMs: PROVIDER_MEDIA_IDLE_TIMEOUT_MS,
       timeoutForDeclaredSize: providerMediaRetrievalTotalMs,
-      maxBytes: PROVIDER_MEDIA_BYTE_CAP,
+      maxBytes: Math.min(PROVIDER_MEDIA_BYTE_CAP, limit ?? PROVIDER_MEDIA_BYTE_CAP),
       ...(options.allowContentTypes === 'any' ? {} : { allowContentTypes: options.allowContentTypes ?? DEFAULT_MEDIA_CONTENT_TYPES }),
       ...(providerRoute ? { dispatcher: providerRoute } : {}),
     });
+  } catch (error) {
+    if (attachment !== undefined) {
+      const response = hardenedFetchDiagnostics(error);
+      if (response) assertAgentSize(attachment, Math.max(response.declaredBytes ?? 0, response.receivedBytes));
+    }
+    throw error;
   } finally {
     if (providerRoute) void providerRoute.close().catch(() => undefined);
   }
@@ -204,7 +216,7 @@ function remember(url: string, verdict: ProviderLinkVerdict, now: number): void 
   }
 }
 
-/** 测试用：清空记忆与在途表。 */
+/** 测试用：清空记忆与在途表。 @internal 只给测试用 */
 export function resetProviderLinkProbes(): void {
   memo.clear();
   inflight.clear();

@@ -1,0 +1,52 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "generation.plan",
+  "description": "Request generation of drafted shots under the user's approval policy. After add_shots/add_anchors/update_shots when asked to generate, or to run existing drafts (shotIds). Not for prices (look_at_canvas) or when told not to generate. Edit shots first with update_shots. If the user's current setting shows him a priced confirmation card first, this call waits for him and the result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so; started does not mean placed on the canvas.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "operationId": "op-1"
+      },
+      "when": "Ask the user to approve a draft, and learn what he decided:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "generation",
+  "mcpGuidelines": null,
+  "mcpTransportFields": null,
+  "name": "generate",
+  "nextAction": "user_sees_spend_card",
+  "profileReason": "mcpHandwrittenTransport",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "operationId": {
+        "description": "Plan operationId.\nmaxLength=160.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "shotIds": {
+        "description": "Optional shot subset (default undecided/ungenerated).",
+        "items": {
+          "description": "maxLength=160.",
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "maxItems": 40,
+        "type": "array"
+      }
+    },
+    "required": [
+      "operationId"
+    ],
+    "type": "object"
+  }
+}

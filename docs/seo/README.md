@@ -6,11 +6,11 @@
 - sitemap coverage and whether its `lastmod` is behind the checked-in page manifest;
 - optional mobile PageSpeed data when the GitHub Actions secret `PAGESPEED_API_KEY` is configured.
 
-The scheduled workflow `.github/workflows/seo-radar.yml` runs every Monday and writes one JSON snapshot to `docs/seo/data/` plus a Markdown summary to `docs/seo/reports/`. It opens a report-only pull request containing only those paths; it never pushes directly to `main`. A missing PageSpeed key is reported as `not_configured`, not treated as a failure.
+SEO Radar runs on Mondays at 01:31 UTC and on manual dispatch. It checks the live site in a temporary directory. A complete audit with errors creates or updates one open issue. Identical findings, optional performance warnings and clean runs leave issues untouched. An incomplete live audit fails the workflow. A missing PageSpeed key remains `not_configured`.
 
 ## Optimization loop
 
-The Codex heartbeat reads the newest report and the previous two snapshots. It must:
+For a local investigation, run `pnpm seo:audit` to save JSON in `docs/seo/data/` and Markdown in `docs/seo/reports/`. When comparing available snapshots:
 
 1. separate observed facts from hypotheses;
 2. compare recommendations with current official search/structured-data guidance;

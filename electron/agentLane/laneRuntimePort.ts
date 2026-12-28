@@ -16,7 +16,7 @@ import { LaneDomainFailure, laneFailureOfThrown, safeLaneFailure } from '../shar
 import type { LaneToolFailureShape, LaneToolNextAction, LaneToolSpec } from '../shared/agentLane/laneToolContract';
 import type { RuntimeToolCall } from '../shared/agentCapabilities/transportContracts'
 import type { LaneComposerContext, LaneInputMessage } from '../shared/agentLane/laneDesktopContracts'
-import type { LaneHoldOutcome } from '../shared/agentLane/laneContracts'
+import type { LaneHoldOutcome, LaneTidyAt } from '../shared/agentLane/laneContracts'
 import type { NomiModelConfig } from '../shared/agentLane/laneModelConfig'
 import type { ProjectAgentApprovalPolicy, ProjectAgentWorkMode } from '../shared/agentCapabilities/capabilityApprovalPolicy';
 import type { LaneApprovalSubjectResolver } from '../shared/agentLane/laneApproval'
@@ -43,7 +43,7 @@ export { LaneDomainFailure }
  * 一个 `LaneToolFailureShape`，两个投影。
  */
 export type LaneToolOutcome =
-  | { ok: true; text: string; images?: readonly { type: 'image'; mimeType: string; data: string }[]; details?: unknown; nextAction?: LaneToolNextAction }
+  | { ok: true; text: string; observed?: import('../shared/agentCapabilities/seenWrite').Observation; images?: readonly { type: 'image'; mimeType: string; data: string }[]; details?: unknown; nextAction?: LaneToolNextAction }
   | { ok: false; failure: LaneToolFailureShape }
 
 /**
@@ -58,6 +58,8 @@ export type LaneToolOutcome =
 export type LaneToolExecutionContext = {
   toolCallId: string
   signal: AbortSignal
+  /** 跑得久的工具给创作者报一句进度；对话里那一行原地换字。 */
+  onProgress?: (note: string) => void
   /**
    * 这次调用**真的**是怎么过闸的（`laneApprovalGate.decisionFor`）。写回执时读它。
    *
@@ -184,7 +186,7 @@ export interface OpenLaneOptions {
   createSessionId?: string
   model: NomiModelConfig
   /**
-   * 宿主的身份提示词。`Available tools` / `Guidelines` 两段由 `openLane` 按 `tools` 自己拼，别在这里手写。
+   * 宿主的身份提示词。工具的事只写在各自的说明里，别在这里再说一遍。
    *
    * **想跟着设置变的，给函数不给快照**（与下面 `attachments` 同一条纪律）：一条 lane 会跨很多回合活着，
    * 传字符串就等于把「这段提示词该说什么」冻在开 lane 那一刻。2026-09-11 走查实锤：回复语言规则
@@ -217,6 +219,12 @@ export interface OpenLaneOptions {
   tools: readonly LaneToolDescriptor[]
   /** Domain ports prepare before confirmation, then persist the accepted authority in the lane. */
   toolLifecycle?: {
+    /** The conversation and actual provider-bound tool responses, after compaction and clipping. */
+    modelInput?(
+      sessionId: string,
+      messages: readonly { role: string; toolCallId?: string; content?: unknown }[],
+      captureSelection?: boolean,
+    ): void | Promise<{ text: string; attached(): (() => void) | undefined } | void>
     prepare(call: RuntimeToolCall, signal: AbortSignal): Promise<void>
     /**
      * 闸放行之后、工具执行之前。它跑在 `before_tool` 里，所以**不计入工具超时**——需要等用户的那一步
@@ -226,6 +234,8 @@ export interface OpenLaneOptions {
     settled(call: RuntimeToolCall): void
     /** `prepare` 过的这一次调用是不是什么都撤不回（主进程账本说的，不看模型参数）。是 → 闸不出确认卡。缺席 = 照旧问。 */
     nothingToRevoke?(toolCallId: string): boolean
+    /** `prepare` 换算完真实目标编号后，给审批确认卡显示的规范化参数（与执行共用同一次换算结果）。 */
+    displayArgs?(toolCallId: string): unknown
   }
   /**
    * 这条 lane 看得见的技能索引（name + description + SKILL.md 绝对路径）。
@@ -245,6 +255,8 @@ export interface OpenLaneOptions {
    * 下一次模型请求的索引就该跟上。不传 = 索引里没有默认那一段（影子夹具 / 没有设置的宿主）。
    */
   modelDefaults?: () => LaneDeclaredDefaults
+  /** 创作者选的「装到多少自动整理」。给函数不给快照：开着的对话当场照新的来。一秒会问几十次，别在里面读盘。 */
+  tidyAt?: () => LaneTidyAt
   /**
    * 传输层看门狗的两个预算（毫秒）。缺省是 `laneProviderGuard` 的 `LANE_STREAM_WATCHDOG`。
    *
@@ -254,7 +266,7 @@ export interface OpenLaneOptions {
    */
   watchdog?: { firstTokenMs?: number; idleMs?: number }
   /** 一个回合最多几次模型请求。**缺省不设**（见 `LANE_MAX_MODEL_REQUESTS` 的注释）；设了才拦。 */
-  limits?: { maxModelRequests?: number; contextTokenBudget?: number }
+  limits?: { maxModelRequests?: number }
   /**
    * 每一次工具失败（入参被拒、执行失败、被熔断拦下）报给宿主一次——桌面装配层拿它发匿名遥测。
    * 只有工具名、码、第几次、是否已拦下：**不带入参、不带正文、不带用户文字**。

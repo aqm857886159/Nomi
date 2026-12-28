@@ -78,6 +78,12 @@ async function prepareFilm(rawManifest: unknown, projectId: string): Promise<Pre
     manifest.assets = probed.assets;
     manifest.profile = profileWithAudio(manifest.profile, probed.anyHasAudio);
     assertValidManifest(manifest);
+    // 只剩声音时滤镜图会垫一层黑底照样编出整段片子，创作者拿到的是黑片：这里说清楚，不出文件。
+    const hasPicture = textImages.length > 0 || manifest.timeline.tracks.some((track) => track.clips.some((clip) => {
+      const kind = clip.assetId ? manifest.assets[clip.assetId]?.kind : undefined;
+      return kind === "image" || kind === "video";
+    }));
+    if (!hasPicture) throw new ExportFailedError("no_visual_clips", desktopT("export.noVisualClips"));
     const plan = compileFfmpegFiltergraph({ manifest, textOverlays: textImages });
     return { manifest, clipNames, plan, textImages, audit: createExportAuditManifest(rawManifest, { projectId, effectiveProfile: manifest.profile }) };
   } catch (error) {
@@ -237,8 +243,11 @@ async function renderExportJob(job: ExportJobSnapshot, film: PreparedFilm): Prom
   const reportProgress = (ratio: number) => {
     if (!controller.signal.aborted) exportJobManager.updateJob(job.id, { status: "encoding", progress: { ratio, stage: "encoding", message: "Encoding MP4" } });
   };
+  let checkedVideo: Awaited<ReturnType<typeof runTechnicalCheck>>["video"];
   try {
     reportProgress(0.12);
+    // 可取消的收尾验收留在 renderFilm 私有暂存文件（beforeCommit）上执行，发布到 exports/ 后绝不按路径回删，
+    // 彻底杜绝同名替换件在取消时被误删。
     const result = await renderFilm({
       film,
       projectDir: job.projectDir,
@@ -247,23 +256,26 @@ async function renderExportJob(job: ExportJobSnapshot, film: PreparedFilm): Prom
       logPath: path.join(job.jobDir, "ffmpeg.log"),
       signal: controller.signal,
       onProgress: (ratio) => reportProgress(0.12 + ratio * 0.84),
+      beforeCommit: async (stagedPath) => {
+        controller.signal.throwIfAborted();
+        exportJobManager.updateJob(job.id, {
+          status: "finalizing",
+          progress: { ratio: 0.98, stage: "finalizing", message: "Finalizing MP4" },
+        });
+        const checked = await runTechnicalCheck(stagedPath, "video", controller.signal);
+        controller.signal.throwIfAborted();
+        checkedVideo = checked.video;
+      },
     });
-    if (controller.signal.aborted) throw new ExportCancelledError();
-    exportJobManager.updateJob(job.id, {
-      status: "finalizing",
-      progress: { ratio: 0.98, stage: "finalizing", message: "Finalizing MP4" },
-    });
-    const { video } = await runTechnicalCheck(result.absolutePath, "video", controller.signal);
-    if (controller.signal.aborted) throw new ExportCancelledError();
-    const selfCheck: ExportSelfCheck = video
-      ? { contentDecoded: true, ...video, audioExpected: film.plan.audioExpected ?? false }
+    const selfCheck: ExportSelfCheck = checkedVideo
+      ? { contentDecoded: true, ...checkedVideo, audioExpected: film.plan.audioExpected ?? false }
       : { contentDecoded: false };
     const { durationFrames, fps } = film.manifest.timeline;
     exportJobManager.completeJob(job.id, {
       outputPath: result.absolutePath,
       relativeOutputPath: result.relativePath,
       bytes: result.size,
-      durationMs: Math.round((video ? video.durationSeconds : durationFrames / fps) * 1000),
+      durationMs: Math.round((checkedVideo ? checkedVideo.durationSeconds : durationFrames / fps) * 1000),
       selfCheck,
       execution: createExportJobExecutionEvidence(job.manifest),
     });

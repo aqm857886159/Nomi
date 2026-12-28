@@ -13,6 +13,7 @@
  *   发出 = 画布那条 `buildCatalogTaskRequest` → `runTask`；外部助手那条走真宿主的编译口（`videoCompileOptions` 给的参数表）。
  * 出站全部被 installFetchCapture 接走（第一格先证明这一点），不连任何供应商。
  */
+import { isDeepStrictEqual } from "node:util";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", async () => {
@@ -23,13 +24,19 @@ vi.mock("electron", async () => {
   return electronStub(nodeFs.mkdtempSync(path.join(os.tmpdir(), "nomi-param-value-type-")));
 });
 // 付费确认等的是人：这里替他点头，钱闸本身照旧真跑。
+// 即梦 CLI 这类发送会启动本机装的程序、用创作者自己的账号；这个文件里一律启动不了。
+vi.mock("../catalog/processOperation", async (original) => ({
+  ...await original<typeof import("../catalog/processOperation")>(),
+  executeProcessOperation: async () => { throw new Error("对拍不启动本机程序"); },
+}));
 vi.mock("../capabilityCore/rendererBridge", () => ({
   requestRendererDecision: async () => ({ confirmed: true }),
   requestRenderer: async (operation: string) => { throw new Error(`no renderer bridge: ${operation}`); },
 }));
 
 import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
-import { EVERY_VARIANT, resolveModelArchetype, specializeArchetypeForVendor, type ArchetypeMode, type ModelArchetype } from "../shared/modelArchetypes";
+import { EVERY_VARIANT, resolveModelArchetype, type ArchetypeMode, type ModelArchetype } from "../shared/modelArchetypes";
+import { specializeArchetypeForVendor } from "../shared/modelArchetypes/entry";
 import type { ModelParameterControl } from "../shared/videoCapabilities/types";
 import { admitNumber, admitParamValue } from "../shared/videoCapabilities/paramValue";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
@@ -53,7 +60,8 @@ import { isParameterControl, type DynamicModelControl } from "../../src/workbenc
 import { priceRequest } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
 import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
 import { createEmptyStoryboardPlan, storyboardShotToCreateNodesArgs } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
-import { buildPlannedNodeMeta } from "../../src/workbench/generationCanvas/agent/plannedNodeMeta";
+import { planModelSelection, updateShotAt } from "../../src/workbench/generationCanvas/agent/storyboardPlanEdits";
+import { buildPlannedNodeMeta } from "../shared/canvas/plannedNodeMeta";
 import { projectShotOntoNodeByPlanMode } from "../../src/workbench/creation/storyboard/exec/storyboardProjection";
 import {
   composerEntryIndex,
@@ -194,8 +202,7 @@ function pricingFor(key: string, declared: ModelParameterControl): ModelPricing 
 function priceOnNode(row: Row, node: GenerationCanvasNode, pricing: ModelPricing): number | undefined {
   const payload = priceRequest(node, { nodes: [node], edges: [] });
   if (!payload) return undefined;
-  const now = store.readCatalog();
-  const priced = { ...now, models: now.models.map((model) => model.vendorKey === row.vendor && model.modelKey === row.modelKey ? { ...model, pricing: { ...pricing, specCosts: [...pricing.specCosts] } } : model) };
+  const priced = { ...catalog, models: catalog.models.map((model) => model.vendorKey === row.vendor && model.modelKey === row.modelKey ? { ...model, pricing: { ...pricing, specCosts: [...pricing.specCosts] } } : model) };
   const price = quoteFinalRequest(payload, priced);
   return price && price.kind !== "unknown" && price.origin === "catalog" ? price.credits : undefined;
 }
@@ -215,9 +222,10 @@ function bodyOf(call: CapturedCall | undefined): Record<string, unknown> {
   return sink;
 }
 
-/** 画布那条：节点 → 请求 → 引擎 A（画布单镜、批量确认、Run 共用的那一处出口）。 */
+/** 画布那条：节点 → 请求 → 引擎 A（画布单镜、批量确认、Run 共用的那一处出口）。引擎只看请求：请求一样，报文就一样。 */
+const requestOf = (node: GenerationCanvasNode) => buildCatalogTaskRequest(node, { references: resolveGenerationReferences(node, { nodes: [node], edges: [] }) }).request;
 async function sendNode(node: GenerationCanvasNode): Promise<Sent> {
-  const request = buildCatalogTaskRequest(node, { references: resolveGenerationReferences(node, { nodes: [node], edges: [] }) }).request;
+  const request = requestOf(node);
   const sent = await driveEngineA(capture, {
     vendorKey: String(metaOf(node).vendor), kind: request.kind, prompt: request.prompt,
     extras: { ...(request.extras as Record<string, unknown>), projectId: PROJECT_ID },
@@ -238,8 +246,8 @@ async function sendExternal(row: Row, modeId: string, parameters: Record<string,
       prompt: PROMPT, parameters, references: [],
     } as unknown as PlanCandidate, registry, videoCandidates);
     const contract = compileExecutionContract(candidate, registry, videoCompileOptions(candidate, videoCandidates));
-    const { providerRequest } = createGenerationRuntimeAdapter({ providers: [provider] }).prepareAuthorization({ contract, providerIdempotencyKey: "param-value-type" });
-    await provider.submit(providerRequest, "param-value-type").catch(() => undefined);
+    const { providerRequest, providerRequestHash } = createGenerationRuntimeAdapter({ providers: [provider] }).prepareAuthorization({ contract, providerIdempotencyKey: "param-value-type" });
+    await provider.submit(providerRequest, "param-value-type", providerRequestHash).catch(() => undefined);
     return { body: bodyOf(capture.calls[0]), contractParameters: contract.parameters as Record<string, unknown> };
   } catch (error) {
     const coded = error as { code?: unknown; name?: unknown };
@@ -405,9 +413,9 @@ function rowShot(row: Row, modeId: string, durationSec: number, params: Record<s
 }
 const planWith = (shot: PlanShot): StoryboardPlan => ({ ...createEmptyStoryboardPlan(), shots: [shot] }) as StoryboardPlan;
 
-/** 分镜行底栏：和画布节点同一套控件，行级 meta 里时长来自 durationSec（ShotComposerBar 的 metaOverrides）。 */
+/** 分镜行底栏：和画布节点同一套控件，时长来自 durationSec，和别的参数一起交给落画布那个构造器（ShotComposerBar 的 target）。 */
 function rowSurface(row: Row, shot: PlanShot): { controls: DynamicModelControl[]; meta: Record<string, unknown> } {
-  const meta = { ...storyboardComposerMeta({ modelKey: shot.modelKey, modelVendor: shot.modelVendor, modeId: shot.modeId, params: shot.params ?? {} }, entriesFor(row)), duration: shot.durationSec };
+  const meta = storyboardComposerMeta({ modelKey: shot.modelKey, modelVendor: shot.modelVendor, modeId: shot.modeId, params: { ...(shot.params ?? {}), duration: shot.durationSec } }, entriesFor(row));
   return { controls: storyboardComposerControls(row.option, meta, "video"), meta };
 }
 function rowHeadlineSeconds(row: Row, shot: PlanShot): string | undefined {
@@ -428,7 +436,7 @@ function createdNode(row: Row, plan: StoryboardPlan, shot: PlanShot): Generation
  * 所以必填槽在投影之后再放上——相当于这一镜挂了锚点。
  */
 function writtenBackNode(row: Row, plan: StoryboardPlan, shot: PlanShot): GenerationCanvasNode {
-  const node = canvasNode(row, shot.modeId!, {});
+  const node = canvasNode(row, shot.modeId!, { modelLabel: row.option.label });
   const projected = projectShotOntoNodeByPlanMode(plan, shot, node);
   return { ...node, ...projected, meta: { ...(projected.meta ?? metaOf(node)), ...requiredSlotMeta(modeOf(row, shot.modeId!)) } } as GenerationCanvasNode;
 }
@@ -459,6 +467,92 @@ describe("分镜行改时长 → 行上显示 → 新建节点 / 写回节点 �
     }
     expect(mismatches).toEqual([]);
   }, 300_000);
+});
+
+// 换了模型，旧模型留下的秒数新模型收不下：行上一处写 5，新建的节点按默认 8 发，写回的节点存着 5、照样发 8。
+describe("行上的秒数新模型收不下：行上写的 = 节点存的 = 约价算的 = 发出去的", () => {
+  /** 创作者写 seconds 秒，应该落在哪一档：收得下就是它，收不下取最近的，一样近取短的。只从档案原文算，不问产品代码。 */
+  function expectedSeconds(control: ModelParameterControl, seconds: number): number {
+    const values = control.type === "select" ? control.options.flatMap((option) => admitNumber(option.value) ?? []) : [];
+    const { min = -Infinity, max = Infinity, step } = control;
+    if (values.length === 0) {
+      const inside = Math.min(max, Math.max(min, seconds));
+      if (!step || !Number.isFinite(min)) return inside;
+      return min + Math.round((inside - min) / step) * step;
+    }
+    return [...values].sort((a, b) => Math.abs(a - seconds) - Math.abs(b - seconds) || a - b)[0]!;
+  }
+
+  /** 比请求用：值是 undefined 的键等于没写。 */
+  const plainRequestOf = (node: GenerationCanvasNode) => JSON.parse(JSON.stringify(requestOf(node))) as ReturnType<typeof requestOf>;
+  /** 同一镜新建出来的节点和请求只造一次：20 个秒数里很多落到同一档。 */
+  const madeOnce = new Map<string, { node: GenerationCanvasNode; request: ReturnType<typeof requestOf> }>();
+  function created(row: Row, shot: PlanShot) {
+    const key = `${row.vendor} ${JSON.stringify(shot)}`;
+    const made = madeOnce.get(key);
+    if (made) return made;
+    const node = createdNode(row, planWith(shot), shot);
+    const fresh = { node, request: plainRequestOf(node) };
+    madeOnce.set(key, fresh);
+    return fresh;
+  }
+
+  /**
+   * 发出去的那一处比请求：引擎只看请求，和「行上直接写着 seconds 秒」那个节点的请求一字不差，报文就一样；请求里带的就是 seconds。
+   * 每格都真发要两百多秒，请求一样时一个字也多验不出来，所以只有 `send`（下面点名的几例）真发出去比报文。
+   */
+  async function expectSameSeconds(row: Row, shot: PlanShot, seconds: number, send = false): Promise<string[]> {
+    const wrong: string[] = [];
+    const where = `${row.vendor}/${row.modelKey}/${shot.modeId} 写着 ${shot.durationSec} 秒，该是 ${seconds} 秒`;
+    const declared = rawDeclaration(row, shot.modeId!, "duration")!;
+    const headline = rowHeadlineSeconds(row, shot);
+    if (!headline || !new RegExp(`^${seconds}(\\D|$)`).test(headline)) wrong.push(`${where}：行上写 ${headline}`);
+    const exact = created(row, { ...shot, durationSec: seconds });
+    const back = writtenBackNode(row, planWith(shot), shot);
+    for (const [path, { node, request }] of [["新建节点", created(row, shot)], ["写回节点", { node: back, request: plainRequestOf(back) }]] as const) {
+      const stored = admitNumber(metaOf(node).duration);
+      if (stored !== seconds) wrong.push(`${where}：${path}存 ${stored}`);
+      if (declared.type === "select") {
+        const price = priceOnNode(row, node, pricingFor("duration", declared));
+        if (price !== 100 + seconds) wrong.push(`${where}：${path}约价按 ${price === undefined ? "报不出" : price - 100} 秒`);
+      }
+      const asked = admitNumber((request.extras as Record<string, unknown>).duration);
+      if (asked !== seconds) wrong.push(`${where}：${path}的请求里是 ${asked} 秒`);
+      if (!isDeepStrictEqual(request, exact.request)) wrong.push(`${where}：${path}的请求不一样 ${JSON.stringify(request)}，该是 ${JSON.stringify(exact.request)}`);
+      if (!send) continue;
+      const sent = await sendNode(node);
+      if (sent.failure || !isDeepStrictEqual(sent, await sendNode(exact.node))) wrong.push(`${where}：${path}发 ${sent.failure ?? JSON.stringify(sent.body)}`);
+    }
+    return wrong;
+  }
+
+  const SWITCHED = [["apimart", "veo3.1-fast-official"], ["apimart", "veo3.1-quality-official"], ["runway", "veo3.1"], ["runway", "veo3.1_fast"]] as const;
+  it.each(SWITCHED.flatMap(([vendor, modelKey]) => [4, 5].map((seconds) => ({ vendor, modelKey, seconds }))))(
+    "Seedance 选 $seconds 秒，换成 $vendor $modelKey：行上、节点、约价、发出都是 4 秒", async ({ vendor, modelKey, seconds }) => {
+      const seedance = rowShot(rowOf("runninghub", "bytedance/seedance-2.0-global"), "text", seconds);
+      const row = rowOf(vendor, modelKey);
+      const switched = updateShotAt(planWith(seedance), 0, planModelSelection(modelKey, vendor)).shots[0]!;
+      // 创作者写的秒数不改写：换回 Seedance 还是他选的那个。
+      expect(switched).toMatchObject({ modelKey, modelVendor: vendor, durationSec: seconds });
+      expect(await expectSameSeconds(row, { ...switched, modeId: row.archetype.defaultModeId }, 4, true)).toEqual([]);
+    });
+
+  it("目录里每个有时长的视频方式 × 1 到 20 秒：四处是同一个数", async () => {
+    const wrong: string[] = [];
+    let cells = 0;
+    for (const row of rows.filter((candidate) => candidate.kind === "video")) {
+      for (const mode of row.archetype.modes) {
+        const declared = rawDeclaration(row, mode.id, "duration");
+        if (!declared || BLOCKED_BEFORE_PARAMS.has(blockedKey(row, mode.id)) || !modeTransportFor(mode, row.archetype, row.vendor)) continue;
+        for (let seconds = 1; seconds <= 20; seconds += 1) {
+          cells += 1;
+          wrong.push(...await expectSameSeconds(row, rowShot(row, mode.id, seconds), expectedSeconds(declared, seconds)));
+        }
+      }
+    }
+    expect(cells).toBeGreaterThan(3000);
+    expect(wrong.slice(0, 40), `${wrong.length} 处对不上`).toEqual([]);
+  });
 });
 
 describe("旧目录配置（时长键叫 durationSeconds）的模型在分镜行改时长（设计卡 ★9.12：先复现）", () => {

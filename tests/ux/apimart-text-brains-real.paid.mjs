@@ -7,7 +7,7 @@
 // 跑：NOMI_SPEND_OK=1 node tests/ux/apimart-text-brains-real.paid.mjs（Nomi 先关掉；先在本工作树 pnpm build）
 //   NOMI_TEXT_BRAINS_FROM=<模型 id 或 <id>#image>  从这一条接着问（前面的在已记录的一次里问过，不再付钱）
 //   NOMI_TEXT_IMAGE_CANDIDATES=<逗号分隔>          读图候选；缺省 = 这次去掉读图声明的 7 个。设成空串 = 不问图
-// 零花费演练：tests/ux/apimart-text-brains.rehearsal.walk.mjs（同一份步骤，对端换成本机夹具）。
+// 零花费演练：tests/ux/apimart-text-brains-real.rehearsal.walk.mjs（同一份步骤，对端换成本机夹具）。
 import fs from 'node:fs'
 import path from 'node:path'
 import { require as tsxRequire } from 'tsx/cjs/api'

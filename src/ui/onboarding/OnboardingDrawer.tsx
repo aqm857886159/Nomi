@@ -72,7 +72,11 @@ import { CertificationUiError, certificationFailureMessage } from './certificati
 import { IntegrationSelfCheckPanel, type IntegrationVerificationHandoff, type SelfCheckBackPayload } from './IntegrationSelfCheckPanel'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 
-export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = false }: { pageRequest?: ModelPageRequest; dataSourceRequested?: boolean } = {}): JSX.Element {
+export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = false, homeRequest = 0 }: {
+  pageRequest?: ModelPageRequest
+  dataSourceRequested?: boolean
+  homeRequest?: number
+} = {}): JSX.Element {
   const { t } = useTranslation()
   const adaptationIntentKey = React.useRef(new CertificationIntentKey())
   const [navigation, setNavigation] = React.useState(createModelSettingsNavigation)
@@ -88,6 +92,18 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
   const openPage = React.useCallback((next: Exclude<ModelSettingsPage, { type: 'home' }>) => {
     setNavigation((current) => openModelSettingsPage(current, next))
   }, [])
+  const lastHomeRequest = React.useRef(homeRequest)
+  React.useLayoutEffect(() => {
+    if (lastHomeRequest.current === homeRequest) return
+    lastHomeRequest.current = homeRequest
+    setNavigation(current => {
+      const active = currentModelSettingsPage(current)
+      // 编辑器、向导和接手任务有自己的返回与确认逻辑，不能从旁清空它们。
+      if (active.type === 'home' || active.type === 'add' || active.type === 'verification'
+        || active.type === 'script' || active.type === 'capability') return current
+      return createModelSettingsNavigation()
+    })
+  }, [homeRequest])
   useModelPageRequest(pageRequest, openPage, dataSourceRequested)
   const goBack = React.useCallback(() => {
     // A late save can only pop the page that started it.

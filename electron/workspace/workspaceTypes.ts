@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { restoreTimelineAspects } from "./workspaceTimelineAspects";
 
 export const workspaceProjectRecordSchema = z.object({
   id: z.string().min(1),
@@ -15,6 +16,8 @@ export const workspaceProjectRecordSchema = z.object({
   lastKnownRootPath: z.string().min(1).optional(),
   /** 播种来源幂等键（如「一键示例」）。随 manifest 持久化，list 摘要原样带回。 */
   seedKey: z.string().min(1).optional(),
+  /** 系统生成的项目名可由剧本命名一次，首次保存后仍保留资格。 */
+  autoName: z.boolean().optional(),
   /**
    * 草稿态：新建空白项目零编辑的标记。首次 save（revision→≥1）即清除（promote 为持久态）。
    * 启动 GC 只回收 `draft===true && revision===0` 的 native 空壳 → 库不再堆「未命名」垃圾。
@@ -60,6 +63,7 @@ export type RecentWorkspaceEntry = z.infer<typeof recentWorkspaceEntrySchema> & 
 
 export function normalizeWorkspaceProjectRecord(input: unknown): WorkspaceProjectRecordV2 {
   const parsed = workspaceProjectRecordSchema.parse(input);
+  if ("payload" in parsed) parsed.payload = restoreTimelineAspects(input, parsed.payload);
   return {
     ...parsed,
     savedAt: parsed.savedAt ?? parsed.updatedAt,

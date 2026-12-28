@@ -1,0 +1,231 @@
+// @vitest-environment jsdom
+import { MantineProvider } from '@mantine/core'
+import React, { act, type JSX } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import i18n from '../../../i18n'
+import { createTimelineHistory } from '../../history/historyMiddleware'
+import { loadTimeline } from '../../timeline/kernel/timelineSavedForm'
+import { useWorkbenchStore } from '../../workbenchStore'
+import { AgentPanelV4Panel, type V4FlowItem } from '../v4/AgentPanelV4Panel'
+import type { QueueRowData } from '../v4/agentPanelV4Types'
+import { useEditingCard } from './timelineAgentSurface'
+
+vi.mock('../../assets/PromptEditor', () => ({ default: () => null }))
+
+// 剪辑页右边只有一张卡：什么都没选是和 Nomi 的对话，选中一段换成它的属性，「×」回来话还在原处。
+
+;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
+
+const FLOW: V4FlowItem[] = [
+  { kind: 'user', text: '第一句' }, { kind: 'assistant', text: '好的', status: 'complete' },
+  { kind: 'user', text: '短一秒，声音小一半', aboutClipId: 'b' },
+  { kind: 'process', label: '用了 2 个工具', segments: [] },
+  { kind: 'tool', receipt: { action: 'timeline', label: '改时间轴', status: 'output-available', toolCallId: 'call-1', summary: '收紧 1.00 秒 · 音量 -6 dB', undoable: true, changes: 2, ownRow: true } },
+  { kind: 'assistant', text: '剪短了，声音也小了一半', status: 'complete' },
+] as V4FlowItem[]
+
+const undone = vi.fn()
+let mode: 'idle' | 'running' = 'running'
+let surface: 'preview' | 'generation' | 'creation' = 'preview'
+const initialOwner = { workspace: 'open-a', lane: 'main', thread: 'thread-a' }
+let owner = initialOwner
+let queue: readonly QueueRowData[] = []
+function Card({ flow }: { flow: V4FlowItem[] }): JSX.Element {
+  const card = useEditingCard(surface, mode === 'running')
+  const { workspace, lane, thread } = owner
+  return <AgentPanelV4Panel flow={flow} card={card}
+    conversationKey={JSON.stringify([workspace, surface, thread])}
+    receiptOwner={JSON.stringify([workspace, lane, thread])} queue={queue} composer={{ mode } as never} slotHandlers={{ onPlanToggle: () => {}, onCollapsePlan: () => {} }} flowHandlers={{ onUndoTool: undone }} onHistory={() => {}} />
+}
+
+let root: Root
+const draw = async (flow = FLOW) => {
+  await act(async () => root.render(<MantineProvider><Card flow={flow} /></MantineProvider>))
+  await act(async () => { await vi.dynamicImportSettled() })
+}
+const select = async (...ids: string[]) => {
+  await act(async () => useWorkbenchStore.getState().setTimelineSelection(ids))
+  await act(async () => { await vi.dynamicImportSettled() })
+}
+const one = (selector: string) => document.querySelector<HTMLElement>(selector)
+const said = () => one('[data-v4-last-exchange]')?.textContent ?? ''
+/** 对话里那一句现在在哪个节点上，看不看得见。 */
+const firstLine = () => [...document.querySelectorAll<HTMLElement>('[data-v4-block]')].find((row) => row.textContent?.includes('第一句'))!
+const covered = (node: HTMLElement) => Boolean(node.closest('.hidden'))
+
+beforeAll(() => { Element.prototype.scrollTo ??= () => {} })
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} })
+  mode = 'running'
+  owner = initialOwner
+  surface = 'preview'
+  queue = []
+  undone.mockClear()
+  const shot = (id: string, startFrame: number) => ({ id, type: 'video', sourceNodeId: `node-${id}`, label: id, startFrame, endFrame: startFrame + 135, frameCount: 150, offsetStartFrame: 0, offsetEndFrame: 15 })
+  const { timeline } = loadTimeline({ fps: 30, tracks: [{ id: 'videoTrack', type: 'video', clips: [shot('a', 0), shot('b', 135)] }], textClips: [{ id: 'line', text: '走吧', style: 'caption', startFrame: 0, endFrame: 60 }] })
+  useWorkbenchStore.setState({ workspaceMode: 'preview', timeline, timelineHistory: createTimelineHistory(), selectedTimelineClipIds: [] })
+  root = createRoot(document.body.appendChild(document.createElement('div')))
+})
+afterEach(() => {
+  act(() => root.unmount())
+  document.body.replaceChildren()
+  vi.unstubAllGlobals()
+})
+
+describe('剪辑页右边那张卡', () => {
+  it('不选是对话，选中就是那一段的属性，「×」回来还是原来那些话', async () => {
+    await draw()
+    const heading = () => [...document.querySelectorAll('h3')].find((title) => title.textContent === i18n.t('timelinePreview.rightCard.wholeFilm'))!
+    expect(covered(heading())).toBe(false)
+    expect(heading().parentElement?.textContent).toContain('9.00 秒')
+    expect(one('[data-testid="preview-inspector-object"]')).toBeNull()
+    const line = firstLine()
+    expect(covered(line)).toBe(false)
+
+    await select('a')
+    expect(one('[data-testid="preview-inspector-object"]')?.dataset.objectType).toBe('video')
+    expect(one('[data-inspector-fields]')?.textContent).toContain('音量')
+    expect(covered(heading())).toBe(true)
+    // 对话藏在后面，没有拆掉：还是同一个节点。
+    expect(firstLine()).toBe(line)
+    expect(covered(line)).toBe(true)
+
+    await select('line')
+    expect(one('[data-testid="preview-inspector-object"]')?.dataset.objectType).toBe('text')
+
+    await select('a', 'b')
+    expect(one('[data-testid="preview-inspector-object"]')).toBeNull()
+    expect(document.body.textContent).toContain('选中 2 段')
+    expect(covered(line)).toBe(false)
+
+    await select('a')
+    await act(async () => one('[data-inspector-close]')!.click())
+    expect(useWorkbenchStore.getState().selectedTimelineClipIds).toEqual([])
+    expect(firstLine()).toBe(line)
+    expect(covered(line)).toBe(false)
+  })
+
+  it('选着一镜说话：属性下面露着这一问一答，最后一行一下撤掉刚改的几处', async () => {
+    await select('a')
+    await draw()
+    expect(said()).toContain('「b」短一秒')
+    expect(said()).toContain('剪短了')
+    expect(said()).not.toContain('第一句')
+    // 做完的过程、改了哪几处的那一行都不在这里重说。
+    expect(said()).not.toContain('用了 2 个工具')
+    expect(said()).not.toContain('收紧 1.00 秒')
+    expect(said().endsWith('撤销这 2 处')).toBe(true)
+    await act(async () => one('[data-v4-changes-undo]')!.click())
+    expect(undone).toHaveBeenCalledWith('call-1')
+  })
+
+  it.each(['creation', 'generation'] as const)('在 %s 点撤销转到剪辑属性，手改提示跟着同一张回执，能撤以后收起', async from => {
+    const hint = '先退掉你那一步'
+    const stale = FLOW.map(item => item.kind === 'tool' ? { ...item, receipt: { ...item.receipt, undoHint: hint } } : item)
+    await draw(stale)
+    mode = 'idle'
+    surface = from
+    await draw(stale)
+    expect(one('[data-v4-receipt-undo-hint]')).toBeNull()
+    const undo = [...document.querySelectorAll<HTMLButtonElement>('[data-v4-block="tool"] button')].find(button => button.textContent?.trim() === '撤销')!
+    await act(async () => undo.click())
+    expect(undone).toHaveBeenCalledExactlyOnceWith('call-1')
+
+    surface = 'preview'
+    await select('b')
+    await draw(stale)
+    expect(covered(firstLine())).toBe(true)
+    expect(said()).toContain(hint)
+    await draw(FLOW)
+    expect(one('[data-v4-receipt-undo-hint]')).toBeNull()
+    await draw(stale)
+    expect(said()).not.toContain(hint)
+
+    await act(async () => one('[data-v4-changes-undo]')!.click())
+    expect(said()).toContain(hint)
+    await select()
+    const chatHint = () => one('[data-v4-receipt-undo-hint]')!
+    expect(chatHint().textContent).toBe(hint)
+    expect(covered(chatHint())).toBe(false)
+    // 真回执还带可展开的明细，换了展示方式也只出现同一句。
+    await draw(stale.map(item => item.kind === 'tool' ? { ...item, receipt: { ...item.receipt, output: '- 收紧 1 秒', expanded: true } } : item))
+    expect(chatHint().textContent).toBe(hint)
+    expect(covered(chatHint())).toBe(false)
+    expect(undone).toHaveBeenCalledTimes(2)
+  })
+
+  it('换工作区、线程或历史回执时，同号操作不能继承原来点出的提示', async () => {
+    const stale = FLOW.map(item => item.kind === 'tool' ? { ...item, receipt: { ...item.receipt, undoHint: '先退自己的修改' } } : item)
+    await select('b')
+    await draw(stale)
+    mode = 'idle'
+    const hint = () => one('[data-v4-receipt-undo-hint]')
+    for (const next of [{ workspace: 'reopened-a' }, { workspace: 'open-b' }, { thread: 'thread-b' }, { lane: 'other' }]) {
+      await act(async () => one('[data-v4-changes-undo]')!.click())
+      expect(said()).toContain('先退自己的修改')
+      owner = { ...initialOwner, ...next }
+      await draw(stale)
+      expect(hint()).toBeNull()
+      owner = initialOwner
+      await draw(stale)
+      expect(hint()).toBeNull()
+    }
+    await act(async () => one('[data-v4-changes-undo]')!.click())
+    expect(said()).toContain('先退自己的修改')
+    await draw(stale.map(item => item.kind === 'tool' ? { ...item, receipt: { ...item.receipt, toolCallId: 'call-2' } } : item))
+    expect(hint()).toBeNull()
+    await draw(stale)
+    expect(hint()).toBeNull()
+    expect(undone.mock.calls).toEqual(Array(5).fill(['call-1']))
+  })
+
+  it('光标在输入块里去点它上面的按钮：按下时不抢光标，第二行不收，按钮不会从手底下挪走', async () => {
+    queue = [{ title: '片尾慢一点', status: 'queued', actions: [i18n.t('agentPanelV4.queueDelete')] }]
+    await select('a')
+    await draw()
+    // 光标离不离开输入块，浏览器只看按下这一下有没有被拦住。
+    const kept = (target: Element | null) => !target!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+    const undo = () => one('[data-v4-changes-undo] svg')
+    const cancel = () => one('[data-v4-block="queue"] button')
+    // 光标不在输入块里，照平常。
+    expect(kept(undo())).toBe(false)
+    const ask = one('[data-v4-block="composer"]')!
+    await act(async () => { ask.querySelector<HTMLElement>('button:not(:disabled)')!.focus() })
+    expect(ask.contains(document.activeElement)).toBe(true)
+    expect(kept(undo())).toBe(true)
+    expect(kept(cancel())).toBe(true)
+    // 按在回话的字上照旧，还能选中复制；输入块自己的按钮也照旧。
+    expect(kept(one('[data-v4-last-exchange]')!.querySelector('p'))).toBe(false)
+    expect(kept(ask.querySelector('button:not(:disabled)'))).toBe(false)
+  })
+
+  it('说完去画布看一眼再回来：刚改的那几处还能撤', async () => {
+    await select('a')
+    await draw()
+    mode = 'idle'
+    surface = 'generation'
+    await draw()
+    expect(one('[data-v4-last-exchange]')).toBeNull()
+    surface = 'preview'
+    await draw()
+    expect(said().endsWith('撤销这 2 处')).toBe(true)
+  })
+
+  it('打开项目还没说过话：属性下面不翻出旧话', async () => {
+    mode = 'idle'
+    await select('a')
+    await draw()
+    expect(one('[data-v4-last-exchange]')).toBeNull()
+  })
+
+  it('没全照要求做的、没做成的照原样说出来，不收成一行撤销', async () => {
+    await select('a')
+    const receipt = (FLOW[4] as Extract<V4FlowItem, { kind: 'tool' }>).receipt
+    await draw([FLOW[2]!, { kind: 'tool', receipt: { ...receipt, changes: undefined, summary: '只拉了 0.50 秒：碰到「回望」了' } } as V4FlowItem])
+    expect(said()).toContain('碰到「回望」了')
+    expect(one('[data-v4-changes-undo]')).toBeNull()
+  })
+})

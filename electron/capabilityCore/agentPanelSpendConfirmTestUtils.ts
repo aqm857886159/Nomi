@@ -20,7 +20,7 @@ import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION,
 import { createPendingSpendActions } from "./appIntegrationSpendConfirm";
 import { createPiGenerationTransportAdapterForTest as createPiGenerationTransportAdapter } from "./generationPlanning.testkit";
 import { residentRunFacts } from "./residentGenerationAdapterFactory";
-import { installCanvasShotRuns, withdrawQueuedHandOvers, type CanvasConsentShot } from "./appIntegrationCanvasShot";
+import { installCanvasShotRuns, withdrawQueuedHandOvers, type CanvasConsentShot, type CanvasShotRequest } from "./appIntegrationCanvasShot";
 import { createCanvasHandOver } from "./canvasHandOver";
 import { HAND_OVER_SHOTS_OP } from "../shared/contracts/canvasHandOver";
 import { setupCanvasShots } from "./canvasShotTestUtils";
@@ -147,6 +147,17 @@ const authorizationProvider: GenerationProvider = {
   submit: async (_request, idempotencyKey) => ({ providerTaskId: `authorization-${idempotencyKey}` }),
 };
 
+/** 节点就是一镜要发什么的唯一来源；请求里带着节点绑的那一镜。 */
+export const requestOfFakeNode = (node: FakeNode, runRecordId: string): CanvasShotRequest => ({
+  kind: node.mode, prompt: node.prompt,
+  extras: {
+    nodeId: node.nodeId, projectId: PROJECT_ID, modelKey: node.modelKey, idempotencyKey: runRecordId,
+    productionRunId: node.runId, productionShotId: node.shotId,
+    ...node.parameters,
+    ...(node.references.length ? { references: node.references.map((reference) => ({ ...reference })) } : {}),
+  },
+});
+
 function rendererDouble(validateNode: SpendWorldOptions["validateNode"]) {
   const nodes = new Map<string, FakeNode>();
   /** 收到的每一份落地报文（原样，铁律 ⑩ 的宿主矩阵从这里接着走渲染层落节点那几步）。 */
@@ -173,20 +184,12 @@ function rendererDouble(validateNode: SpendWorldOptions["validateNode"]) {
     });
   };
 
-  /** 交一镜：和画布节点 ↑ / 批量卡同一个付费口（`submit`），请求从节点读。 */
+  /** 节点 ↑：这一下点击同意的就是节点此刻的这一份请求。 */
   const submitNode = async (node: FakeNode, runRecordId: string): Promise<unknown> => {
     if (!canvas) throw new Error("canvas runs not attached");
     return canvas.runs.submit({
       projectId: PROJECT_ID, nodeId: node.nodeId, runRecordId, vendor: node.vendor, gesture: canvas.gesture, senderId: canvas.senderId,
-      request: {
-        kind: node.mode, prompt: node.prompt,
-        extras: {
-          nodeId: node.nodeId, projectId: PROJECT_ID, modelKey: node.modelKey, idempotencyKey: runRecordId,
-          productionRunId: node.runId, productionShotId: node.shotId,
-          ...node.parameters,
-          ...(node.references.length ? { references: node.references.map((reference) => ({ ...reference })) } : {}),
-        },
-      },
+      request: requestOfFakeNode(node, runRecordId),
     });
   };
 
@@ -235,13 +238,13 @@ function rendererDouble(validateNode: SpendWorldOptions["validateNode"]) {
       if (ready.length > 0) {
         if (!canvas) throw new Error("canvas runs not attached");
         const shots: CanvasConsentShot[] = ready.map(({ node, runRecordId }) => ({
-          nodeId: node.nodeId, runRecordId, vendor: node.vendor, modelKey: node.modelKey, kind: node.kind,
+          nodeId: node.nodeId, runRecordId, vendor: node.vendor, approved: { requests: [requestOfFakeNode(node, runRecordId)], awaits: [] },
           production: { runId: input.runId, shotId: node.shotId },
         }));
         canvas.runs.consent({ projectId: input.projectId, shots, senderId: canvas.senderId });
         for (const entry of ready) {
           queue.push(async () => {
-            try { await submitNode(entry.node, entry.runRecordId); } catch (error) { dispatchErrors.push(error); }
+            try { await canvas!.take(entry.node.nodeId, entry.runRecordId); } catch (error) { dispatchErrors.push(error); }
           });
         }
         pumpQueue();
@@ -399,7 +402,7 @@ export function spendWorld(options: SpendWorldOptions = {}) {
   const remainingOn = (shown: PendingSpendConfirm) => shown.shots.filter((shot) => shot.offer === "undecided" || shot.offer === "not_sent").map((shot) => shot.shotId);
 
   return {
-    root, repository, operations, canvasLanding, canvas, renderer, handOver, card, handler, transport, subscribe,
+    root, repository, owner, operations, canvasLanding, canvas, renderer, handOver, card, handler, transport, subscribe,
     vendor: canvas.vendor,
     receipts: canvas.receipts,
     pending,

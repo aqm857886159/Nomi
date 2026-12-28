@@ -15,12 +15,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
-import { ensureAgentPanelOpen } from './_shell.mjs'
+import { collapseAgentPanel, ensureAgentPanelOpen } from './_shell.mjs'
 import { putRealFilm, shownPictures } from './_timelineRealFilm.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  APPROVAL_CARD, COLLAPSE_BUTTON, COMPOSER_INPUT, COMPOSER_SEND, PREVIEW_PANEL,
+  APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, PREVIEW_PANEL,
   chooseAssistantModel, closeSpendCard, hasToolResult, recorded,
 } from './agent-runtime-walk-support.mjs'
 
@@ -183,7 +183,7 @@ try {
   await clickOrFail(agent.locator(COMPOSER_SEND), `发送剪辑指令：${AWAY_PROMPT}`)
   await recorded(awayRead.received, 'away read')
   await recorded(awayEdit.received, 'away edit')
-  await clickOrFail(agent.locator(COLLAPSE_BUTTON).first(), '收起聊天')
+  await collapseAgentPanel(win, '收起聊天')
   awayEdit.release({
     type: 'tool', id: AWAY_EDIT_ID, name: 'split_clips',
     args: { splits: [{ clipId: SPLIT_CLIP, atFrame: 120 }] },
@@ -196,6 +196,13 @@ try {
   await clickOrFail(toast.getByRole('button', { name: UNDO_TEXT }).first(), '提示上的撤销')
   await expect.poll(async () => (await persistedVideoClips()).length, { message: '提示能撤回', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
   await ensureAgentPanelOpen(win, '撤完叫回 Nomi')
+  // 那一段还选着，右边是它的属性：底下那一问一答写「已撤销」；点「×」回到对话，整行回执也写已撤销。
+  const backToChat = async () => {
+    await clickOrFail(agent.locator('[data-inspector-close]'), '点「×」回到对话')
+    await expect(win.locator('#editing-surface-assistant'), '右边换回对话').toHaveAttribute('data-editing-side', 'chat')
+  }
+  await expect(agent.locator('[data-v4-changes-undone]'), '属性下面写着已撤销').toHaveText(UNDONE_TEXT)
+  await backToChat()
   const undoneRows = agent.locator('[data-v4-block="tool"]').filter({ hasText: UNDONE_TEXT })
   await expect(undoneRows, '别处撤掉的，回执那一行也写已撤销').toHaveCount(1)
   await expect(undoneRows.first()).toBeVisible()
@@ -244,10 +251,12 @@ try {
   const band = highlight.locator('[data-plan-preview-band]').first()
   await expect(band, '改动段要高亮').toBeVisible()
   const bandProof = await proveProbe(band, '改完的时间轴会画出高亮带')
-  const view = agent.locator('[data-v4-receipt-view]').first()
-  await expect(view, '聊天回执要能跳过去看').toBeVisible()
-  await expectAbsent(toast, { provenBy: toastProof, message: '回执看得见就不另弹提示' })
+  await expect(agent.locator('[data-v4-changes-undo]'), '选着那一段，属性下面就能撤').toBeVisible()
+  await expectAbsent(toast, { provenBy: toastProof, message: '撤销就在眼前，不另弹提示' })
   await screenshotSettled(win, { path: path.join(shotsDir, '01-preview-applied.png') })
+  await backToChat()
+  await expect(agent.locator('[data-v4-receipt-view]').first(), '聊天回执要能跳过去看').toBeVisible()
+  await expectAbsent(toast, { provenBy: toastProof, message: '回执看得见就不另弹提示' })
 
   // ③ 画布页和文稿页：回执照样在，能跳回剪辑面看；撤销一下回到原样。
   for (const [mode, name] of [['generation', '02-canvas'], ['creation', '03-creation']]) {
@@ -258,7 +267,9 @@ try {
     await screenshotSettled(win, { path: path.join(shotsDir, `${name}-receipt.png`) })
     await clickOrFail(here, '查看')
     await expect(highlight.locator('[data-plan-preview-band]').first(), '跳回剪辑面，高亮还在').toBeVisible()
+    await expect(agent.locator('[data-v4-changes-undo]'), '跳过去就选着改过的那段，属性下面还能撤').toBeVisible()
   }
+  await backToChat()
   const undo = win.locator('[data-v4-block="tool"]:visible').filter({ has: win.locator('[data-v4-receipt-view]') })
     .getByRole('button', { name: UNDO_TEXT }).first()
   const rowUndoProof = await proveProbe(undo, '撤销前回执行上有撤销钮')
@@ -281,9 +292,24 @@ try {
   await expect.poll(async () => (await persistedVideoClips()).length, { message: '⌘Z 先退自己那步', timeout: DEFAULT_TIMEOUT_MS }).toBe(2)
   await expectAbsent(hint, { provenBy: hintProof, message: '能直接退了，那句话收起来' })
   // 在聊天里打过字、再点一下时间轴上的片段：接着按键就是时间轴的。
-  await win.locator(`${COMPOSER_INPUT}:visible`).first().click()
-  await timelinePanel.locator('[data-testid="timeline-clip"]').first().click()
-  await expect(timelinePanel, '点时间轴后焦点不留在聊天输入框').toBeFocused()
+  const chat = win.locator(`${COMPOSER_INPUT}:visible`).first()
+  await chat.click()
+  await expect(chat, '点片段前，键盘确实在聊天输入框').toBeFocused()
+  await clip.click()
+  await expect(clip).toHaveAttribute('data-selected', 'true')
+  // Pointer capture releases the outside input. The panel itself need not take DOM focus.
+  await expect.poll(() => timelinePanel.evaluate(panel =>
+    document.activeElement === document.body || panel.contains(document.activeElement)),
+  { message: '点时间轴后焦点不留在聊天输入框' }).toBe(true)
+  const playhead = timelinePanel.locator('[data-timeline-playhead]')
+  const position = () => playhead.evaluate(node => new DOMMatrix(getComputedStyle(node).transform).m41)
+  const beforeStep = await position()
+  const forward = beforeStep === 0
+  await win.keyboard.press(forward ? 'ArrowRight' : 'ArrowLeft')
+  await expect.poll(position, { message: '方向键应移动播放头' }).not.toBe(beforeStep)
+  await win.keyboard.press(forward ? 'ArrowLeft' : 'ArrowRight')
+  await expect.poll(position, { message: '反向一步回到原位' }).toBe(beforeStep)
+  await backToChat()
   await clickOrFail(undo, '回执里的撤销')
   await expect.poll(async () => (await persistedVideoClips()).length, { message: '一下撤回', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
   await expectAbsent(band, { provenBy: bandProof, message: '撤掉以后不该再标着' })

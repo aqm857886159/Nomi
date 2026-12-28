@@ -20,6 +20,7 @@ import { exitIfWalkSkipped, launchNomiApp } from '../tests/ux/_launchApp.mjs'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { newProjectEntry } from '../tests/ux/_shell.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const outDir = path.join(repoRoot, '.tmp', 'audio-ref-paid-smoke')
@@ -37,7 +38,7 @@ const { app, win } = await launchNomiApp({
   foreground: '真实资料付费抽检（真 APIMart key、真项目库）',
 }).catch(exitIfWalkSkipped)
 try {
-  await win.getByText('新建空白项目', { exact: false }).first().click()
+  await newProjectEntry(win).click()
   await win.waitForTimeout(3500)
   let projectId = null
   for (let i = 0; i < 8 && !projectId; i++) {

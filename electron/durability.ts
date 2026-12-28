@@ -37,10 +37,12 @@ export type DurabilityMode = "durable" | "ephemeral";
 
 let mode: DurabilityMode = "durable";
 
+/** @internal 只给测试用 */
 export function setDurabilityMode(next: DurabilityMode): void {
   mode = next;
 }
 
+/** @internal 只给测试用 */
 export function getDurabilityMode(): DurabilityMode {
   return mode;
 }

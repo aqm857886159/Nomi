@@ -38,7 +38,6 @@
     "1d8fd42cc19cd404fa06a29556454aa0428d4f44",
     "4f0f2cd8a3575a4e7766e90f38d2b2e1ad61f149"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-29-installer-keep-user-files.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "tests/installer/installerScenarios.test.mjs"

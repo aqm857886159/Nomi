@@ -71,7 +71,7 @@ describe('改动名单', () => {
       for (const item of changes.flatMap(nowIn)) expect(now.get(item.id), told).toBe(placeOf(item))
       for (const mark of timelineEditBands(changes)) if (mark.kind !== 'removed') expect(now.has(mark.clipId), told).toBe(true)
       expect(landingFrame(changes, after) === undefined, told).toBe(changes.length === 0)
-      const lines = timelinePlanLines(changes, missesOf(operations, [before, ...steps]), 30, zh)
+      const lines = timelinePlanLines(changes, missesOf(operations, [before, ...steps]), before, zh)
       expect(lines.length, told).toBeGreaterThan(0)
       expect(lines.includes(zh('timelineEditor.agentPlan.unchanged')), told).toBe(changes.length === 0)
       expect(lines.join(), told).not.toMatch(/-split|agentPlan|\{\{|undefined|NaN|new\d/)
@@ -81,11 +81,11 @@ describe('改动名单', () => {
 
   it('明确选适应也要有取景回执，不能被归成片段挪动', () => {
     const before = film()
-    before.aspect = '9:16'
+    before.aspects = ['9:16']
     before.tracks.flatMap(track => track.clips).find(item => item.id === 'a')!.sourceAspectRatio = 480 / 832
     const operations: ResolvedOperation[] = [{ kind: 'clip-framing', clipId: 'a', framing: { fit: 'contain' } }]
     const after = editTimeline(before, operations).timeline
-    const lines = timelinePlanLines(timelineChanges(before, after, operations), [], before.fps, zh)
+    const lines = timelinePlanLines(timelineChanges(before, after, operations), [], before, zh)
     expect(lines).toEqual([zh('timelineEditor.agentPlan.framing', { clip: '片段a', changes: zh('timelinePreview.contain') })])
   })
 
@@ -93,7 +93,7 @@ describe('改动名单', () => {
     const before = film()
     const operations: ResolvedOperation[] = [{ kind: 'trim', clipId: 'b', edge: 'right', deltaFrame: -30, ripple: true }]
     const after = editTimeline(before, operations).timeline
-    const say = (from: TimelineState, to: TimelineState) => timelinePlanLines(timelineChanges(from, to, operations), [], 30, zh)[0]
+    const say = (from: TimelineState, to: TimelineState) => timelinePlanLines(timelineChanges(from, to, operations), [], to, zh)[0]
     const words = (key: string, change: string) => zh(`timelineEditor.agentPlan.${key}`, { change })
     const sentence = (key: string) => zh(`timelineEditor.agentPlan.${key}`, { clip: '片段b', seconds: '1.00' })
     expect(say(before, after)).toBe(words('thenClose', sentence('trimShortenEnd')))
@@ -109,7 +109,7 @@ describe('改动名单', () => {
     before.tracks[1].clips[0].label = ''
     const operations: ResolvedOperation[] = [{ kind: 'trim', clipId: 'a', edge: 'right', deltaFrame: -30 }]
     const { timeline: after } = editTimeline(before, operations)
-    expect(timelinePlanLines(timelineChanges(before, after, operations), [], 30, zh)[0]).toContain(zh('timelineEditor.agentPlan.untitled'))
+    expect(timelinePlanLines(timelineChanges(before, after, operations), [], after, zh)[0]).toContain(zh('timelineEditor.agentPlan.untitled'))
   })
 })
 

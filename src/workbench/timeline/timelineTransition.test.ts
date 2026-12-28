@@ -83,8 +83,8 @@ describe('resolveTimelineTransitionsAtFrame', () => {
     )
     expect(resolveTimelineTransitionsAtFrame(nonContiguous, 25)).toEqual([])
 
-    const unsupported = timeline([{ fromClipId: 'a', toClipId: 'b', type: 'whip_pan', durationFrames: 5 }])
-    expect(resolveTimelineTransitionsAtFrame(unsupported, 30)).toEqual([])
+    const hardCut = timeline([{ fromClipId: 'a', toClipId: 'b', type: 'cut', durationFrames: 5 }])
+    expect(resolveTimelineTransitionsAtFrame(hardCut, 30)).toEqual([])
   })
 
   it('returns independent transitions per visual track and places them by track', () => {

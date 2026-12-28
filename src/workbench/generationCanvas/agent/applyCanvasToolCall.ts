@@ -1,45 +1,47 @@
 import { hasRealCharacterReferences, normalizeStoryboardAnchorDefaults, validateAnchorModelFit } from './storyboardAnchorPolicy'
 import { getUndoJournalGeneration } from '../events/canvasPatchHistory'
 import { captureCurrentProjectCanvasReadSurfaceBinding } from '../../project/projectCanvasReadSurface'
+import { inputIssuesRefusal } from '../../../../electron/shared/agentLane/toolInputIssues'
 import { SurfacePortWireError } from '../../../../electron/shared/surfacePortBinding'
 import type {
   GenerationCanvasEdgeMode,
   GenerationNodeKind,
 } from '../model/generationCanvasTypes'
 import { getDefaultCategoryForNodeKind, getGenerationNodeDefaultTitle, getNodeBaseSize } from '../model/generationNodeKinds'
-import { ANCHOR_META_KEYS } from '../model/anchorBibleKeys'
 import {
   generationCanvasTools,
   readGenerationCanvasSnapshot,
   type CreateGenerationNodeToolInput,
 } from './generationCanvasTools'
 import { listAvailableModelsForAgent } from './availableModels'
-import { plannedNameOrRefuse, resolvePlanModelNames } from './planModelNames'
+import { planModelNameResolver, resolvePlanModelNames, shotSettingsCheck } from './planModelNames'
 import { isAgentConfigurableModel } from '../../../../electron/shared/agentCapabilities/availableModels'
 import { getVendorPreference } from '../../api/vendorPreferenceApi'
-import { buildModelEntryIndex, buildPlannedNodeMeta } from './plannedNodeMeta'
+import { buildModelEntryIndex, plannedNodeMetaOf } from '../../../../electron/shared/canvas/plannedNodeMeta'
 import { indexMaterializedNodes, materializationKey, readNodeInputStamp } from './materializationStamp'
 import { withCanvasGestureContext, type CanvasGestureContext } from '../events/canvasGestureContext'
 import { layoutPlannedNodes, layoutStoryboardNodes } from './trajectoryLayout'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { placeBlockInVisibleArea } from '../store/canvasVisibleArea'
 import { parseStoryboardPlan } from './storyboardPlanSchema'
-import { withDefaultStoryboardAspect, type StoryboardPlan } from './storyboardPlan'
-import { selectCompositionAspectRatio } from '../../timeline/composition'
+import type { StoryboardPlan } from './storyboardPlan'
+import { withDefaultStoryboardAspect } from './storyboardShotScope'
 import { storyboardPlanIssues } from '../../creation/storyboard/storyboardDesignSchema'
 import type { StagingSpec, StagingCharacterSpec } from '../nodes/director/agent/stagingBuilder'
 import type { CameraMoveSpec } from '../nodes/director/agent/cameraMoveBuilder'
 import type { LegacySceneTemplate, ScenePropPlacement } from '../nodes/director/migration/legacySceneBuilders'
 import type { CameraSpeed } from '../nodes/director/agent/cameraMoveVocab'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { defaultAspectOfWrittenPlan } from '../../workbenchDocumentSlice'
 import { assertTurnCanWrite } from '../../ai/agentTurnLifecycle'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { promptPatch } from '../store/canvasAutoReference'
 import { isDirectorWriteOperation, type DirectorWriteInput } from '../../../../electron/shared/agentCapabilities/directorWrite'
 import { registerCanvasToolClientId, resolveCanvasToolNodeId } from './clientIdRegistry'
 import { previewStoryboardPatchShots, type StoryboardPatchShotsInput } from './storyboardPatchShots'
 import { deliverAgentArtifactToAsset, isTextDeliverableFileType } from './deliverAgentArtifact'
 import i18n from '../../../i18n'
-export { resetClientIdRegistry, resolveCanvasToolNodeId } from './clientIdRegistry'
+export { resolveCanvasToolNodeId } from './clientIdRegistry'
 
 // 批量创建节点的布局由渲染层 derive，而不是信任 LLM 发来的像素坐标。
 // 实现住在 trajectoryLayout（分层 + 避让 + 网格回退，步距由节点尺寸推导）。
@@ -75,15 +77,24 @@ function normalizeEdgeMode(raw: unknown): GenerationCanvasEdgeMode | undefined {
   return typeof raw === 'string' && EDGE_MODES.has(raw) ? (raw as GenerationCanvasEdgeMode) : undefined
 }
 
-/** create 携带边 / connect_canvas_edges 共用的边参数归一（clientId→真实 id + mode 白名单）。 */
+/** create 携带边 / connect_canvas_edges 共用的边参数归一（同批 clientId 优先，再查活画布 + mode 白名单）。 */
 function normalizePlannedEdges(
   rawEdges: unknown[],
+  localClientIdToNodeId?: Readonly<Record<string, string>>,
 ): Array<{ source: string; target: string; mode?: GenerationCanvasEdgeMode; order?: number }> {
+  const liveNodes = readGenerationCanvasSnapshot().nodes
+  const resolveEndpoint = (raw: string): string => {
+    const trimmed = raw.trim()
+    if (!trimmed) return ''
+    const local = localClientIdToNodeId?.[trimmed]
+    if (local) return local
+    return resolveNodeId(trimmed, liveNodes)
+  }
   return rawEdges
     .map((raw) => (raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}))
     .map((edge) => ({
-      source: resolveNodeId(String(edge.sourceClientId || edge.source || '').trim()),
-      target: resolveNodeId(String(edge.targetClientId || edge.target || '').trim()),
+      source: resolveEndpoint(String(edge.sourceClientId || edge.source || '')),
+      target: resolveEndpoint(String(edge.targetClientId || edge.target || '')),
       ...(normalizeEdgeMode(edge.mode) ? { mode: normalizeEdgeMode(edge.mode) } : {}),
       ...(typeof edge.order === 'number' && Number.isFinite(edge.order) ? { order: edge.order } : {}),
     }))
@@ -91,8 +102,8 @@ function normalizePlannedEdges(
 }
 
 /** S6-4 锁求值要把 LLM 口中的 clientId 翻译成真实节点 id 再查锁面(gate 调用方用)。 */
-function resolveNodeId(id: string): string {
-  return resolveCanvasToolNodeId(id)
+function resolveNodeId(id: string, liveNodes = readGenerationCanvasSnapshot().nodes): string {
+  return resolveCanvasToolNodeId(id, liveNodes)
 }
 
 /**
@@ -230,7 +241,7 @@ export function parseCameraMoveSpec(record: Record<string, unknown>): {
  */
 function throwIfPlanNotWritable(plan: StoryboardPlan): void {
   const issues = storyboardPlanIssues(plan)
-  if (issues.length) throw new SurfacePortWireError({ code: 'capability_input_invalid', fields: issues.map((issue) => `${issue.path} ${issue.problem}`).join('; ') })
+  if (issues.length) throw inputIssuesRefusal(issues.map(({ path, problem }) => ({ path, kind: 'invalid', note: problem })))
 }
 
 export async function applyCanvasToolCall(
@@ -277,28 +288,30 @@ export async function applyCanvasToolCall(
   if (toolName === 'nomi_canvas_plan' && operation === 'patch_shots') {
     const store = useWorkbenchStore.getState()
     const targetDocumentId = documentId ?? store.activeDocumentId
-    const targetDesign = store.storyboardDesignsByDocumentId[targetDocumentId]?.find((item) => item.id === (storyboardId ?? store.activeStoryboardId))
-      ?? store.storyboardDesignsByDocumentId[targetDocumentId]?.[0]
+    const designs = store.storyboardDesignsByDocumentId[targetDocumentId] ?? []
+    // 读哪一份、写哪一份在这里定一次。点了名的那份不在了就停下，不改到别的一份上去。
+    const targetDesign = storyboardId
+      ? designs.find((item) => item.id === storyboardId)
+      : designs.find((item) => item.id === store.activeStoryboardId) ?? designs[0]
     if (!targetDesign?.plan) {
       throw Object.assign(new Error('Generate a storyboard plan for this document before editing shots.'), {
         code: 'capability_target_stale',
       })
     }
     // 同上：已按同一个 schema 校验过，`operation === 'patch_shots'` 由上面的分支条件保证。
-    const preview = previewStoryboardPatchShots(targetDesign.plan, record as StoryboardPatchShotsInput)
-    const nextPlan = await resolvePlanModelNames(preview.nextPlan, targetDesign.plan)
-    const targetStoryboardId = storyboardId
-      ?? store.activeStoryboardId
-      ?? store.storyboardDesignsByDocumentId[targetDocumentId]?.[0]?.id
-    const updatedDesign = inCtx(() => store.setStoryboardPlan(
-      nextPlan,
-      targetDocumentId,
-      targetStoryboardId,
-      true,
-      false,
-    ))
+    const input = record as StoryboardPatchShotsInput
+    const seen = targetDesign.plan
+    let preview = previewStoryboardPatchShots(seen, input)
+    const [withModelNames, checkSettings] = await Promise.all([planModelNameResolver(preview.nextPlan, seen), shotSettingsCheck(input.patch)])
+    const updatedDesign = inCtx(() => store.editStoryboardPlan({ documentId: targetDocumentId, designId: targetDesign.id, syncSource: true }, (latest) => {
+      const now = previewStoryboardPatchShots(latest, input, seen)
+      const nextPlan = withModelNames(now.nextPlan, latest)
+      checkSettings(nextPlan, now.changedShotIndexes)
+      preview = { ...now, nextPlan }
+      return nextPlan
+    }))
     if (!updatedDesign) {
-      throwIfPlanNotWritable(nextPlan)
+      throwIfPlanNotWritable(preview.nextPlan)
       throw Object.assign(new Error('The target storyboard plan no longer exists. No edits were applied.'), { code: 'capability_target_stale' })
     }
     return {
@@ -342,7 +355,7 @@ export async function applyCanvasToolCall(
         message: '目标原稿已不存在，未应用迟到的规划结果。',
       } satisfies StoryboardPlanApplicationResult
     }
-    const planToStore = storyboardId ? plan : withDefaultStoryboardAspect(plan, selectCompositionAspectRatio(store))
+    const planToStore = storyboardId ? plan : withDefaultStoryboardAspect(plan, defaultAspectOfWrittenPlan(store, targetDocumentId))
     const design = inCtx(() => store.setStoryboardPlan(planToStore, targetDocumentId, storyboardId, true, storyboardId ? false : 'agent'))
     if (!design) {
       throwIfPlanNotWritable(plan)
@@ -358,18 +371,16 @@ export async function applyCanvasToolCall(
       documentId: targetDocumentId,
       storyboardDesignId: design.id,
       anchorIssues: validateAnchorModelFit(plan),
-      message: `已生成分镜方案「${plan.title || '未命名'}」：${plan.anchors.length} 个锚 · ${plan.shots.length} 个镜头，已存进创作页左栏原稿下的方案列表，**没有替用户打开**——请在回话里告诉用户到那里点开审阅/修改，之后在行内或底部批量生成。${validateAnchorModelFit(plan).map(issue => issue.correction).join('\n')}`,
+      message: `已生成分镜方案「${plan.title || '未命名'}」：${plan.anchors.length} 个锚 · ${plan.shots.length} 个镜头，在创作页左栏原稿下面，可逐镜审阅、修改，再在行内或底部批量生成。${validateAnchorModelFit(plan).map(issue => issue.correction).join('\n')}`,
     } satisfies StoryboardPlanApplicationResult
   }
 
   if (operation === 'create_canvas_nodes') {
     const nodes = Array.isArray(record.nodes) ? record.nodes : []
-    // Resolve every public model name before the first mutation. Internal storyboard
-    // materialization already carries catalog keys and uses the same metadata builder.
-    const needsModels = nodes.some(node => typeof node?.model === 'string' || typeof node?.modelKey === 'string')
+    // 进到这里的节点只来自分镜落地（带目录里的 modelKey）和手艺产物（不带模型）。外部助手说的模型名在主进程
+    // `canvasNodeAdmission` 就认成了标准身份，不从这里走。
+    const needsModels = nodes.some(node => typeof node?.modelKey === 'string')
     const models = needsModels ? await listAvailableModelsForAgent() : []
-    const requested = nodes.map((node, index) => typeof node?.model === 'string'
-      ? { ...node, ...plannedNameOrRefuse(models.filter(isAgentConfigurableModel), node.model, undefined, `nodes.${index}.model`), ...(node.modeId && { modeId: node.modeId }) } : node)
     const entryByKey = buildModelEntryIndex(models, needsModels ? (await getVendorPreference()).orderedVendorKeys : [])
     if (assertTargetCurrent) await assertTargetCurrent()
     assertWritable()
@@ -381,7 +392,7 @@ export async function applyCanvasToolCall(
     const reusedByClientId: Record<string, string> = {}
     const requestedAnchorCount = typeof record.anchorCount === 'number' ? record.anchorCount : null
     let retainedAnchorCount = 0
-    const incoming = requested.filter((raw, index) => {
+    const incoming = nodes.filter((raw, index) => {
       const stamp = readNodeInputStamp(raw)
       const existingNodeId = stamp ? stampIndex.get(materializationKey(stamp)) : undefined
       if (stamp && existingNodeId) {
@@ -451,33 +462,7 @@ export async function applyCanvasToolCall(
     const inputs: CreateGenerationNodeToolInput[] = incoming.map((raw, index) => {
       const node = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
       const kind = plannedKinds[index]
-      const plannedMeta = buildPlannedNodeMeta(node, entryByKey)
-      // 参考卡身份透传（分镜方案的角色/场景/道具锚）→ node.meta.referenceSheet，编号分配处据此跳过。
-      // 首帧图身份同机制 → node.meta.storyboardKeyframe：创建时不领号，随后共用所属视频的镜号（见下）。
-      // W2 圣经：static/dynamic 特征也透传进 meta（键名走 anchorBibleKeys 单一常量，防 GUI/headless 漂移）——
-      // 身份轴对照读 meta.staticFeatures、冻结门/交付可显示；passthrough schema 自动持久化，零 schema 改动。
-      const staticFeatures =
-        typeof node.staticFeatures === 'string' && node.staticFeatures.trim() ? node.staticFeatures.trim() : ''
-      const dynamicFeatures =
-        typeof node.dynamicFeatures === 'string' && node.dynamicFeatures.trim() ? node.dynamicFeatures.trim() : ''
-      const identityMarks = {
-        ...(node.referenceSheet === true ? { referenceSheet: true } : {}),
-        ...(node.storyboardKeyframe === true ? { storyboardKeyframe: true } : {}),
-        ...(staticFeatures ? { [ANCHOR_META_KEYS.staticFeatures]: staticFeatures } : {}),
-        ...(dynamicFeatures ? { [ANCHOR_META_KEYS.dynamicFeatures]: dynamicFeatures } : {}),
-      }
-      // StoryboardPlan supplies structured provenance/shot-language under `metadata`.
-      // Keep this as a single generic passthrough so plan fields survive in the real
-      // canvas node (not only in the prompt); identity marks remain the authoritative
-      // values for their reserved keys.
-      const structuredMetadata =
-        node.metadata && typeof node.metadata === 'object' && !Array.isArray(node.metadata)
-          ? (node.metadata as Record<string, unknown>)
-          : undefined
-      const meta =
-        structuredMetadata || Object.keys(identityMarks).length
-          ? { ...(plannedMeta ?? {}), ...(structuredMetadata ?? {}), ...identityMarks }
-          : plannedMeta
+      const meta = plannedNodeMetaOf(node, entryByKey)
       // agent-artifact：不走模型/生成 meta，meta.artifact = 落盘资产引用（内容已在上面 deliver 阶段落盘）。
       // 标题由 agent 给（手艺产物的名字就是用户在画布上看到的）；无 prompt（不调模型）。
       if (kind === 'agent-artifact') {
@@ -561,7 +546,7 @@ export async function applyCanvasToolCall(
     let connectedCount = 0
     let skippedEdges: unknown[] = []
     if (rawPlanEdges.length) {
-      const outcome = inCtx(() => generationCanvasTools.connect_nodes(normalizePlannedEdges(rawPlanEdges)))
+      const outcome = inCtx(() => generationCanvasTools.connect_nodes(normalizePlannedEdges(rawPlanEdges, clientIdToNodeId)))
       connectedCount = outcome.connected
       skippedEdges = outcome.skipped
     }
@@ -687,7 +672,14 @@ export async function applyCanvasToolCall(
   if (operation === 'set_node_prompt') {
     const nodeId = resolveNodeId(String(record.nodeId || '').trim())
     const prompt = typeof record.prompt === 'string' ? record.prompt : ''
-    const node = inCtx(() => generationCanvasTools.update_node_prompt(nodeId, prompt))
+    const node = inCtx(() => {
+      const { nodes, updateNode } = useGenerationCanvasStore.getState()
+      const target = nodes.find((candidate) => candidate.id === nodeId)
+      // 整段换成了新写的字：他以前拿掉过哪几张不再算数，写到名字照样提。线一条不动。
+      const { meta } = target ? promptPatch(target, nodes, prompt, true) : {}
+      if (meta) updateNode(nodeId, { meta })
+      return generationCanvasTools.update_node_prompt(nodeId, prompt)
+    })
     if (!node) throw new Error('node_not_found')
     return { nodeId: node.id }
   }

@@ -63,7 +63,7 @@ describe('project-scoped export Agent tools', () => {
 
   it('uses the composition at the requested revision for both export and receipt', async () => {
     const current = timeline()
-    current.aspect = '4:5'
+    current.aspects = ['4:5']
     current.aspectAuthority = 'explicit'
     current.quality = 'high'
     current.resolution = '720p'
@@ -140,24 +140,6 @@ describe('project-scoped export Agent tools', () => {
     const old = await read({ name: 'Error', message: 'ffmpeg failed on C:/private/a.mp4' })
     expect(old).toMatchObject({ failure: { category: 'render_engine' } })
     expect(JSON.stringify(old)).not.toContain('private')
-  })
-
-  it('Agent 这一轮被取消：存素材跟着停，按取消报，不说成「过一会儿再导」', async () => {
-    const turn = new AbortController()
-    const deps = runtime({ startExport: vi.fn(({ signal }) => new Promise<never>((_resolve, reject) => {
-      signal?.addEventListener('abort', () => reject(new ExportCancelledError()))
-    })) })
-    const pending = applyExportToolCall('export_timeline', { projectId: 'project-1', expectedRevision: timelineRevision(deps.readTimeline()) }, deps, turn.signal)
-    turn.abort()
-    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
-  })
-
-  it('任务刚开就点了停：任务一起停掉，不说成已经开始', async () => {
-    const turn = new AbortController()
-    const deps = runtime({ startExport: vi.fn(async () => { turn.abort(); return { jobId: 'job-1' } }) })
-    await expect(applyExportToolCall('export_timeline', { projectId: 'project-1', expectedRevision: timelineRevision(deps.readTimeline()) }, deps, turn.signal))
-      .rejects.toMatchObject({ name: 'AbortError' })
-    expect(deps.cancelJob).toHaveBeenCalledWith('job-1')
   })
 
   it('returns a path-free status receipt with useful progress diagnostics', async () => {

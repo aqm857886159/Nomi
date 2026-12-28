@@ -26,12 +26,12 @@ export const japanese = {
     filmMetaTitle: '90秒でわかるNomiの映像制作（英語）', filmMetaDesc: '脚本を絵コンテに起こし、カットを生成してタイムラインで仕上げるまでの流れを紹介します。',
   },
   price: {
-    label: '01 / 料金', titleLines: ['同じモデルでも、', '料金に差が出ます。'],
+    titleLines: ['同じモデルでも、', '料金に差が出ます。'],
     body: 'APIMartのキーがひとつあれば、動画・画像・音楽の主要モデルを使えます。生成する前に、カットごとに費用の目安がわかります。',
     more: '料金表と出典を見る',
   },
   yours: {
-    label: '02 / 接続先', titleLines: ['月額料金は不要。', '接続先も自由です。'],
+    titleLines: ['月額料金は不要。', '接続先も自由です。'],
     body: 'APIキーを使うか、中継サービスを通すか、手元でComfyUIを動かすか。作品に合わせて選べます。プロジェクトも完成映像も自分のパソコンに残ります。',
     ways: [
       { id: 'apimart', title: 'APIMartに接続', body: 'キーはひとつ。パソコン上で暗号化して保存します。', shotAlt: 'APIMartの接続設定' },
@@ -41,7 +41,7 @@ export const japanese = {
     repoLabel: 'GitHubでNomiを見る',
   },
   flow: {
-    label: '03 / 制作の流れ', titleLines: ['カットを重ねて、', 'ひとつの物語に。'],
+    titleLines: ['カットを重ねて、', 'ひとつの物語に。'],
     body: '脚本、絵コンテ、キャンバス、タイムラインをひとつの画面で行き来しながら、最後はMP4に書き出せます。',
     shotAlt: '6カットを並べた生成キャンバス', more: 'すべての機能を見る',
     liveDemoTitle: 'Nomiのリスト表示デモ（英語版）。同じ作品をキャンバスとリストで切り替えられます。',
@@ -69,8 +69,7 @@ export const japanese = {
       description: 'Nomiをインストールしてモデルを接続し、つくりたい映像を伝えてMP4に書き出すまでの4ステップ。人物の顔をそろえるコツや、生成できないときの確認方法も紹介します。',
       imageAlt: 'Nomiの使い方',
     },
-    eyebrow: 'クイックスタート', titleLead: 'ダウンロードから', titleEmphasis: '最初のカットまで。',
-    lede: '4つのステップで短い映像をつくりましょう。クラウドで生成するためのAPIキーは、ステップ2で用意できます。',
+    titleLead: 'ダウンロードから', titleEmphasis: '最初のカットまで。',
     steps: [
       { id: 'install', label: 'インストール', title: 'パソコンに合った版をダウンロード', description: 'インストーラーは署名前のため、初回は警告が出ることがあります。公式の配布元から入手したことを確認してから進めてください。' },
       { id: 'connect', label: '接続', title: 'APIキーでモデルをつなぐ', description: '設定のモデル一覧でAPIMartかKie.aiを選び、各社のサイトで発行したキーを貼り付けます。中継サービスやローカルのComfyUIも使えます。接続作業はClaude CodeやCodexにも頼めます。', image: promoStill('newmodel'), imageAlt: '外部のAIに接続作業を依頼する設定画面' },
@@ -112,16 +111,17 @@ export const japanese = {
     windows: 'Windows x64', windowsHint: 'Windows 10 / 11 · .exe形式',
     macArm: 'Appleシリコン搭載Mac', macArmHint: `macOS ${macFloor}以降 · M1 / M2 / M3 / M4 · .dmg形式`,
     macIntel: 'Intel搭載Mac', macIntelHint: `macOS ${macFloor}以降 · Intelプロセッサ · .dmg形式`,
+    startedTitle: 'ダウンロードを開始しました',
+    switchVersion: '違う版ですか？ 別の版を選ぶ',
     macGuideTitle: 'Macで初めて起動するとき',
-    macGuideSummary: 'Mac版はAppleのDeveloper IDによる署名と公証をまだ受けていません。このサイトかNomi公式のGitHubから入手した場合にのみ、次の手順で開いてください。',
+    macGuideSummary: 'Appleの署名はありません。このサイトかNomiのGitHubからのみ入手してください。',
     macSteps: [
-      '機種に合ったDMGを開き、Nomiを「アプリケーション」にドラッグします。',
-      '「アプリケーション」からNomiを開きます。警告が出たらゴミ箱に移さず、いったん閉じます。',
-      `「システム設定」→「プライバシーとセキュリティ」でNomiの「このまま開く」を選び、確認します。${macFloor <= 12 ? 'macOS 12では「システム環境設定」→「セキュリティとプライバシー」→「一般」を開きます。' : ''}`,
+      'DMGを開き、Nomiを「アプリケーション」にドラッグします。',
+      'Nomiを開きます。警告が出たら閉じてください（ゴミ箱に移さない）。',
+      `「システム設定」→「プライバシーとセキュリティ」で「このまま開く」を選びます。${macFloor <= 12 ? '（macOS 12では「システム環境設定」→「セキュリティとプライバシー」→「一般」）' : ''}`,
     ],
-    macDamaged: '「壊れている」と表示された場合に限り、公式の配布元から入手したことを再確認し、ターミナルで次のコマンドを実行します。',
+    macDamaged: '「壊れている」と出たら、公式の配布元か確認して「ターミナル」で実行します',
     macCommand: english.download.macCommand,
-    macSafety: 'Gatekeeperをシステム全体で無効にする必要はありません。有効のままお使いください。',
   },
   a11y: { skip: '本文へ移動', close: '閉じる' },
 }

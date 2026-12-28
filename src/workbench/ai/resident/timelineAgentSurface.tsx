@@ -1,8 +1,15 @@
 import React, { type JSX } from 'react'
 import { createPortal } from 'react-dom'
+import { useTranslation } from 'react-i18next'
+import { lazyWithChunkBoundary } from '../../../ui/chunkBoundary'
+import { useShownForm } from '../../../ui/app-shell/shell/agentFormStore'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { residentSelectionInput, resolveResidentSelectionMembers, type ResidentSelectionMember } from './residentContextSnapshot'
-import type { V4ComposerReference } from '../v4/agentPanelV4Types'
+import { residentSelectionInput, resolveResidentSelectionMembers } from './residentContextSnapshot'
+import type { V4ComposerReference, V4PanelCard } from '../v4/agentPanelV4Types'
+import { computeTimelineDuration } from '../../timeline/timelineMath'
+import { timelineSeconds } from '../../timeline/timelineTimecode'
+import { useTimelineClipName } from '../../timeline/useTimelineClipName'
+import type { TimelineState } from '../../timeline/timelineTypes'
 import type { ResidentSurface } from './residentShellDisplay'
 import { TimelinePlanPreviewLayer } from '../../timeline/agent/TimelinePlanPreviewLayer'
 import { timelineEditBands } from '../../timeline/agent/timelinePlanPreview'
@@ -40,17 +47,20 @@ const NO_CANVAS = Object.freeze({ persistRevision: '', nodes: Object.freeze([]),
  * to the canvas nodes here would re-render the whole panel on every node drag.
  * Members and names come from the same resolver the send path uses.
  */
-function useResidentTimelineMembers(surface: ResidentSurface): readonly ResidentSelectionMember[] {
+function useResidentTimelineMembers(surface: ResidentSurface) {
   const timeline = useWorkbenchStore((state) => state.timeline)
   const selectedTimelineClipIds = useWorkbenchStore((state) => state.selectedTimelineClipIds)
-  return React.useMemo(
-    () => resolveResidentSelectionMembers(residentSelectionInput(surface, {
+  return React.useMemo(() => {
+    const selection = resolveResidentSelectionMembers(residentSelectionInput(surface, {
       workbench: { timeline, selectedTimelineClipIds },
       canvas: NO_CANVAS,
       readTimelineRevision: () => '',
-    })).timelineMembers,
-    [surface, timeline, selectedTimelineClipIds],
-  )
+    })).timelineMembers
+    if (!selection.length) return []
+    // 同一份时间轴快照按片段 ID 取版本。字幕没有媒体，切开的两段也能独立撤选。
+    const media = new Map(timeline.tracks.flatMap(track => track.clips.map(clip => [clip.id.trim(), clip] as const)))
+    return selection.map(member => ({ ...member, timelineClip: media.get(member.id) }))
+  }, [surface, timeline, selectedTimelineClipIds])
 }
 
 /** 选区身份、名字与取消动作在主人旁绑定，样式 kind 不参与写口路由。 */
@@ -58,7 +68,50 @@ export function useResidentTimelineReferences(surface: ResidentSurface, isCurren
   const members = useResidentTimelineMembers(surface)
   const deselect = useWorkbenchStore(state => state.deselectTimelineItem)
   return members.map(member => ({
-    id: member.id, kind: 'clip', label: member.title,
+    id: member.id, kind: 'clip', label: member.title, timelineClip: member.timelineClip,
     onRemove: () => deselect(member.id, isCurrent),
   }))
+}
+
+/** 剪辑页右边那张卡此刻是什么：选中一段 = 那一段的属性；什么都没选、选了好几段 = 和 Nomi 的对话。只由选中了什么决定。 */
+export type EditingSide = 'clip' | 'text' | 'music' | 'many' | 'chat'
+
+export function editingSide(timeline: Pick<TimelineState, 'tracks' | 'textClips'>, ids: readonly string[]): EditingSide {
+  if (ids.length === 0) return 'chat'
+  if (ids.length > 1) return 'many'
+  if (timeline.textClips.some((clip) => clip.id === ids[0])) return 'text'
+  const clip = timeline.tracks.flatMap((track) => track.clips).find((entry) => entry.id === ids[0])
+  return !clip ? 'chat' : clip.type === 'audio' ? 'music' : 'clip'
+}
+
+const sideOf = (state: ReturnType<typeof useWorkbenchStore.getState>) => editingSide(state.timeline, state.selectedTimelineClipIds)
+export const useEditingSide = (): EditingSide => useWorkbenchStore(sideOf)
+export const editingSideNow = (): EditingSide => sideOf(useWorkbenchStore.getState())
+
+const SelectionFields = lazyWithChunkBoundary('PreviewInspector', () => import('../../preview/inspector/PreviewInspector'))
+const inspector = <React.Suspense fallback={<div className="min-h-0 flex-1" />}><SelectionFields /></React.Suspense>
+
+/** 剪辑页那张卡的头、属性和占位字；别的页、对话放在小窗里时没有。 */
+export function useEditingCard(surface: ResidentSurface, running: boolean): V4PanelCard | undefined {
+  const { t } = useTranslation()
+  const docked = useShownForm('preview') !== 'float'
+  const side = useEditingSide()
+  const timeline = useWorkbenchStore((state) => state.timeline)
+  const ids = useWorkbenchStore((state) => state.selectedTimelineClipIds)
+  const clip = React.useMemo(() => side === 'clip' ? timeline.tracks.flatMap((track) => track.clips).find((entry) => entry.id === ids[0]) : undefined, [ids, side, timeline.tracks])
+  const { shot } = useTimelineClipName(clip)
+  if (surface !== 'preview' || !docked) return undefined
+  const placeholder = running ? t('timelinePreview.rightCard.askRunning')
+    : side === 'clip' ? shot ? t('timelinePreview.rightCard.askShot', { name: shot }) : t('timelinePreview.rightCard.askThisShot')
+      : t(side === 'text' ? 'timelinePreview.rightCard.askCaption' : side === 'music' ? 'timelinePreview.rightCard.askMusic' : 'timelinePreview.rightCard.askFilm')
+  if (side === 'many') return {
+    title: t('timelinePreview.rightCard.many', { count: ids.length }), placeholder,
+    close: { label: t('timelinePreview.previewInspector.close'), onClose: () => useWorkbenchStore.getState().setTimelineSelection([]) },
+  }
+  const frames = computeTimelineDuration(timeline)
+  return {
+    title: t('timelinePreview.rightCard.wholeFilm'), placeholder,
+    ...(frames ? { detail: t('timelinePreview.seconds', { value: timelineSeconds(frames, timeline.fps) }) } : {}),
+    ...(side === 'chat' ? {} : { side: inspector }),
+  }
 }

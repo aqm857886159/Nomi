@@ -30,7 +30,9 @@ export const zhAgentLaneError = {
   agent_lane_conversation_missing: '这条对话已经不在了，选另一条或新建一条。',
   agent_lane_conversation_exists: '已经有同名的对话了，换个名字。',
   agent_lane_conversation_in_use: '正在用的这条删不掉，先切到另一条。',
-  agent_lane_busy_running: '这一轮还在跑，先按停再换模型。',
+  agent_lane_busy_running: '这一轮还在跑，先按停。',
+  agent_lane_tidy_nothing: '前面聊的还不长，不用整理。',
+  agent_lane_tidy_failed: '整理失败，原话和草稿都还在。',
   agent_lane_approval_missing: '这张卡已经不在等了，不用再答。',
   agent_lane_execute_failed: '这次没执行成功，再试一次。',
 } as const
@@ -60,7 +62,9 @@ export const enAgentLaneError = {
   agent_lane_conversation_missing: 'That conversation is gone. Pick another one or start a new one.',
   agent_lane_conversation_exists: 'A conversation with that name already exists. Pick another name.',
   agent_lane_conversation_in_use: 'You cannot delete the conversation you are in. Switch to another one first.',
-  agent_lane_busy_running: 'This turn is still running. Stop it before changing the model.',
+  agent_lane_busy_running: 'This turn is still running. Stop it first.',
+  agent_lane_tidy_nothing: 'The earlier messages are still short. Nothing to summarize.',
+  agent_lane_tidy_failed: 'Couldn’t summarize. Your messages and draft are safe.',
   agent_lane_approval_missing: 'That request is no longer waiting for an answer.',
   agent_lane_execute_failed: 'That did not go through. Try again.',
 } satisfies TranslationShape<typeof zhAgentLaneError>

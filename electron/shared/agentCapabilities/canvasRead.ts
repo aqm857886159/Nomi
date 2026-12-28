@@ -1,4 +1,5 @@
 import { modelHandleOf } from "./modelHandle";
+import { archetypeChoiceInMeta } from "../modelArchetypes";
 import { z } from "zod";
 import { taskReferenceSchema } from './taskReference';
 import { resolveShotIdentities } from "../canvas/shotNumbering";
@@ -17,6 +18,12 @@ const opaqueResultIdSchema = trimmedNonEmptyStringSchema.refine((id) => !URI_SCH
 
 /** 文本节点正文给 Agent 的上限（字符）。 */
 export const MAX_CANVAS_TEXT_NODE_CHARACTERS = 4_000;
+
+export function projectCanvasBody(body: string) {
+  return body.length > MAX_CANVAS_TEXT_NODE_CHARACTERS
+    ? { text: `${body.slice(0, MAX_CANVAS_TEXT_NODE_CHARACTERS - 1)}…`, textTruncated: true as const }
+    : { text: body };
+}
 
 const canvasReadPositionSchema = z
   .object({
@@ -253,15 +260,16 @@ function stableResultIds(node: UnknownRecord): string[] {
 }
 
 /**
- * 节点 meta 里的模型身份。读的键与解析器读的是**同一组**（`canvasNodeFactory.bindModelIdentity`
+ * 节点 meta 里的模型身份。读的键与解析器读的是**同一组**（`plannedNodeMeta.buildPlannedNodeMeta`
  * 写的那四件 + 变体/模式）——读写不许各认一套键，否则「读得回来」只是看起来读得回来。
+ * 方式和档位存在 `meta.archetype` 里；这里以前读平铺的 `meta.modeId` / `meta.variantId`，那两个键没有任何地方写，
+ * 所以助手读画布从来不知道一镜用的是哪一档（2026-12-26）。
  */
 function projectNodeModel(meta: UnknownRecord | undefined) {
   const modelKey = nonEmptyString(meta?.modelKey) ?? nonEmptyString(meta?.modelAlias);
   if (!modelKey) return undefined;
   const vendor = nonEmptyString(meta?.modelVendor) ?? nonEmptyString(meta?.vendor);
-  const variantId = nonEmptyString(meta?.variantId);
-  const modeId = nonEmptyString(meta?.modeId);
+  const { modeId, variantId } = archetypeChoiceInMeta(meta);
   return {
     model: modelHandleOf({ modelId: modelKey, vendor: vendor ?? null }),
     ...(variantId ? { variantId } : {}),
@@ -328,7 +336,6 @@ function projectNode(value: unknown, seen: Set<string>): CanvasReadNode | undefi
   const shotId = nonEmptyString(meta?.productionShotId);
   const model = projectNodeModel(meta);
   const body = kind === "text" ? textNodeBody(node as Parameters<typeof textNodeBody>[0]) : "";
-  const textTruncated = body.length > MAX_CANVAS_TEXT_NODE_CHARACTERS;
   const director = kind === "director" ? projectDirectorBox(meta) : undefined;
   const shotTable = kind === "shot_table" ? projectShotTableForAgent(node.meta) : undefined;
 
@@ -339,8 +346,7 @@ function projectNode(value: unknown, seen: Set<string>): CanvasReadNode | undefi
     prompt: prompt.length > 8_192 ? `${prompt.slice(0, 8_191)}…` : prompt,
     status,
     position,
-    ...(body ? { text: textTruncated ? `${body.slice(0, MAX_CANVAS_TEXT_NODE_CHARACTERS - 1)}…` : body } : {}),
-    ...(textTruncated ? { textTruncated: true as const } : {}),
+    ...(body ? projectCanvasBody(body) : {}),
     hasResult: asRecord(node.result) !== undefined,
     ...(currentResultId ? { currentResultId } : {}),
     ...(resultIds.length ? { resultIds } : {}),

@@ -1,7 +1,7 @@
 // 「查结果」第 1 道的判据：先证明会红（每一类违例各一条真实形状），再证明不误报（整本中英词典 + 常见正常句子）。
 import { describe, expect, it } from 'vitest'
 
-import { activeDebt, CHARGE_RISK_DISCLOSURE_KEYS, compileExemptions, findLeaks, NON_MONEY_KEYS, NOT_MONEY, PRICE_WORDING } from './outcomeText.mjs'
+import { activeDebt, CHARGE_RISK_DISCLOSURE_KEYS, compileExemptions, findLeaks, LOCAL_ONLY_NO_COST_KEYS, NON_MONEY_KEYS, NOT_MONEY, PRICE_WORDING } from './outcomeText.mjs'
 import { loadDictionaries } from './invariants.mjs'
 
 const kinds = (text) => findLeaks(text).map((leak) => leak.kind)
@@ -34,7 +34,7 @@ describe('词表对着真实词典核对（被检对象从词典生成，不手�
   const dictionaries = loadDictionaries()
   const flat = (node, prefix = '') => Object.entries(node).flatMap(([key, value]) => (typeof value === 'string' ? [[`${prefix}${key}`, value]] : value && typeof value === 'object' ? flat(value, `${prefix}${key}.`) : []))
   const find = (locale, suffix) => flat(dictionaries[locale]).filter(([key]) => key.endsWith(suffix)).map(([, value]) => value)
-  const registered = new Set([...Object.keys(NOT_MONEY), ...NON_MONEY_KEYS, ...CHARGE_RISK_DISCLOSURE_KEYS])
+  const registered = new Set([...Object.keys(NOT_MONEY), ...NON_MONEY_KEYS, ...CHARGE_RISK_DISCLOSURE_KEYS, ...LOCAL_ONLY_NO_COST_KEYS])
   const isFixtureKey = (key) => /(^|\.)fixture[A-Z]/.test(key)
 
   it('整本中英词典：价格 / 不谈钱词表只命中登记在案的例外键（设计实验室夹具除外）', () => {
@@ -126,7 +126,7 @@ describe('不谈钱：没花钱 / 免费 / 不计费 这类断言', () => {
     for (const text of ['确认后做一次免费自检', '不会发起生成请求，也不会消耗额度', '这次没有扣费，可以重试', '这一步没成，也没有花钱', '取消不产生费用',
       '已取消（未提交，无费用）', '只查结果，不重新生成，不花钱', '用本地模型省额度', '再次提交可能重复扣费', '勿重复付费', '会跑完并计费',
       'Confirming runs one free self-check', 'Nothing was charged — try again', 'It costs nothing', 'No generation quota is used. No credits are spent',
-      'free to cancel', 'Retrying could charge twice', 're-fetching costs nothing extra', 'The step adds no cost']) {
+      'free to cancel', 'Free up to 5 images', 'Retrying could charge twice', 're-fetching costs nothing extra', 'The step adds no cost']) {
       expect(kinds(text), text).toContain('price-wording')
     }
   })
@@ -134,7 +134,7 @@ describe('不谈钱：没花钱 / 免费 / 不计费 这类断言', () => {
   // 不误报不再手抄句子：例外键的真实词典值由上面「监视器的豁免和 check:i18n 是同一批键」逐条核对；
   // 下面只留不在词典里的、不是钱的 free 形状（free 只作词根），防词表把它们误抓；watermark-free 这类连字符词由例外键管。
   it('不误报：不是钱的 free 形状', () => {
-    for (const text of ['AI draft · Edit freely', 'freestyle sketch', 'freeform notes']) {
+    for (const text of ['AI draft · Edit freely', 'freestyle sketch', 'freeform notes', 'Free up space, then click again.']) {
       expect(findLeaks(text).filter((leak) => leak.kind === 'price-wording'), text).toEqual([])
     }
   })

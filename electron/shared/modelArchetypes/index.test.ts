@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { EVERY_VARIANT, resolveModelArchetype, rescopeArchetypeVariant, type ArchetypeModelLike } from "./index";
+import { EVERY_VARIANT, resolveModelArchetype, rescopeArchetypeVariant } from "./index";
+import type { ArchetypeModelLike } from "./entry";
 import { getArchetypeById } from "./builtInCatalog";
 
 /** Fixture factory: fill in the required `vendorKey` (null = vendor unknown) so inline objects stay concise. */

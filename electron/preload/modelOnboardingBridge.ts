@@ -40,8 +40,6 @@ export const modelOnboardingBridge = {
       invokeSync("nomi:model-catalog:custom-call:config:save", vendorKey, payload),
     customCallAiInstruction: (payload: unknown) => invokeSync("nomi:model-catalog:custom-call:ai-instruction", payload),
     customCallTestRun: (payload: unknown) => ipcRenderer.invoke("nomi:model-catalog:custom-call:test-run", payload),
-    customCallTestGet: (payload: unknown) => ipcRenderer.invoke("nomi:model-catalog:custom-call:test-get", payload),
-    customCallTestLatest: (payload: unknown) => ipcRenderer.invoke("nomi:model-catalog:custom-call:test-latest", payload),
     customCallTestCancel: (payload: unknown) => ipcRenderer.invoke("nomi:model-catalog:custom-call:test-cancel", payload),
     customCallDraftCreate: (payload: unknown) => invokeSync("nomi:model-catalog:custom-call:draft-create", payload),
     customCallDraftFinalize: (payload: unknown) => invokeSync("nomi:model-catalog:custom-call:draft-finalize", payload),
@@ -49,12 +47,8 @@ export const modelOnboardingBridge = {
       invokeSync("nomi:model-catalog:model:delete", vendorKey, modelKey),
     deleteModels: (targets: { vendorKey: string; modelKey: string }[]) =>
       invokeSync("nomi:model-catalog:models:delete", targets),
-    upsertMapping: (payload: unknown) => invokeSync("nomi:model-catalog:mapping:upsert", payload),
-    deleteMapping: (id: string) => invokeSync("nomi:model-catalog:mapping:delete", id),
     exportPackage: () => invokeSync("nomi:model-catalog:export"),
     importPackage: (payload: unknown, options?: unknown) => invokeSync("nomi:model-catalog:import", payload, options),
-    testMapping: (id: string, payload: unknown) => ipcRenderer.invoke("nomi:model-catalog:mapping:test", id, payload),
-    fetchDocs: (payload: unknown) => ipcRenderer.invoke("nomi:model-catalog:docs:fetch", payload),
     probeComfyui: (baseUrl?: string) => ipcRenderer.invoke("nomi:model-catalog:comfyui:probe", baseUrl),
     // 本地文本模型（Ollama / LM Studio / LocalAI）：探端口 + 能力预检。旧 preload 无此口 → UI 兜住 undefined。
     probeLocalTextEndpoints: () => ipcRenderer.invoke("nomi:local-text:probe"),
@@ -74,10 +68,6 @@ export const modelOnboardingBridge = {
     getComfyuiTemplateDetail: (name: string, vendorKey?: string) =>
       ipcRenderer.invoke("nomi:model-catalog:comfyui:template-detail", name, vendorKey),
     listComfyuiPresets: () => invokeSync("nomi:model-catalog:comfyui:presets"),
-    importComfyWorkflow: (payload: { text: string; binding: unknown; labelZh: string; enumOptions?: unknown; vendorKey?: string; uiWorkflowText?: string }) =>
-      invokeSync("nomi:model-catalog:comfyui:import-workflow", payload),
-    updateComfyWorkflow: (payload: { modelKey: string; text: string; binding: unknown; labelZh: string; enumOptions?: unknown; vendorKey?: string; uiWorkflowText?: string }) =>
-      invokeSync("nomi:model-catalog:comfyui:update-workflow", payload),
   },
   connector: {
     tikhub: {
@@ -86,7 +76,6 @@ export const modelOnboardingBridge = {
       clearKey: () => ipcRenderer.invoke("nomi:connector:tikhub:clear-key") as Promise<unknown>,
       routeStatus: () => ipcRenderer.invoke("nomi:connector:tikhub:route-status") as Promise<unknown>,
       setRoute: (payload: unknown) => ipcRenderer.invoke("nomi:connector:tikhub:set-route", payload) as Promise<unknown>,
-      resolveShareUrl: (payload: unknown) => ipcRenderer.invoke("nomi:connector:tikhub:resolve-share-url", payload) as Promise<unknown>,
       importToProject: (payload: unknown) => ipcRenderer.invoke("nomi:connector:tikhub:import-to-project", payload) as Promise<unknown>,
       searchReferences: (payload: unknown) => ipcRenderer.invoke("nomi:connector:tikhub:search-references", payload) as Promise<unknown>,
       importReference: (payload: unknown) => ipcRenderer.invoke("nomi:connector:tikhub:import-reference", payload) as Promise<unknown>,

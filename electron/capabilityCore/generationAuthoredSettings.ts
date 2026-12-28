@@ -66,7 +66,7 @@ export function authorInputs(candidate: PlanCandidate, { role, storyboard }: Aut
   }
   for (const key of Object.keys(kept) as (keyof typeof kept)[]) {
     if ((key === "keyframe" && generationShotKind({ candidate, role }) === "image")
-      || (role !== "anchor" && key in planAnchorSchema.shape && !(key in planShotSchema.shape))) {
+      || !(key in (role === "anchor" ? planAnchorSchema : planShotSchema).shape)) {
       delete kept[key];
       clearedParameters.push(key);
     }
@@ -220,7 +220,7 @@ export function admitAuthoredSettings(base: AuthoredCandidate, fields: Schema): 
 export type DraftIssue = { index: number; shotId?: string; error: unknown };
 
 /** Keep the domain code and structured admission facts. Never forward an unclassified host exception as user input. */
-export function rejectInvalidShots(issues: DraftIssue[]): void {
+export function rejectInvalidShots(issues: DraftIssue[], list: "shots" | "nodes" = "shots"): void {
   if (!issues.length) return;
   const sorted = issues.sort((a, b) => a.index - b.index);
   const lines = sorted.map(({ index, shotId, error }) => {
@@ -228,7 +228,7 @@ export function rejectInvalidShots(issues: DraftIssue[]): void {
     const problem = error.problem;
     const field = problem?.field ?? (error instanceof ContractCompilationError ? error.rejection?.path : undefined);
     const path = field?.replace(/^candidate\.modelId$/, "model");
-    const target = `shots[${index}]${path ? "." + path : ""}${shotId ? " (" + shotId + ")" : ""}`;
+    const target = `${list}[${index}]${path ? "." + path : ""}${shotId ? " (" + shotId + ")" : ""}`;
     const allowed = problem?.allowed?.length ? `Use one of: ${problem.allowed.join(", ")}.` : undefined;
     const next = generationProblemNextActionEn(problem) ?? allowed ?? "Correct this field as indicated and retry the draft.";
     return `${target}: ${error.message}${error.message.includes("Next:") ? "" : " Next: " + next}`;
@@ -243,7 +243,7 @@ export function noteUnlinkedCards(receipt: DraftSettingReceipt, requested?: read
   if (!requested?.some(id => !applied.includes(id))) return;
   receipt.adjustments = [...(receipt.adjustments ?? []), {
     field: "anchorIds", requested, applied,
-    reason: "Some cards could not be linked. Use visual card IDs from the same draft and pass its operationId.",
+    reason: "Some cards could not be linked. Name character, place or prop cards from the same draft and pass its operationId. A card without a picture sends nothing: write its words in this shot's prompt.",
   }];
 }
 

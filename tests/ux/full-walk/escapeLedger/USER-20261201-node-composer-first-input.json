@@ -11,7 +11,6 @@
   "status": "fixed",
   "fixedInPr": 1764,
   "manualReview": "reviewed",
-  "rootCauseContract": "docs/fixes/2026-12-01-node-composer-first-input-geometry.root-cause.json",
   "classCheck": {"kind":"matrix","file":"tests/ux/composer-first-input-geometry.walk.mjs"},
   "evidence": [
     "主干 65dbbe648 的 Electron 真窗，图片 216→186→216、视频 236→206→236、音频 182→152→182；宽度 600，底栏随卡变化 30px。",

@@ -1,4 +1,5 @@
 import type { BuiltinCanvasCategoryId, GenerationCanvasEdgeMode } from '../model/generationCanvasTypes'
+import { storyboardShotStampId } from './materializationStamp'
 import { DEFAULT_IMAGE_SECONDS } from '../model/buildClipFromGenerationNode'
 import i18n from '../../../i18n'
 import {
@@ -7,12 +8,12 @@ import {
   compileShotOutbound,
   isVisualAnchor,
 } from './storyboardPromptCompiler'
-import { planDefaultAspect, resolveKeyframeParams, resolveShotParams } from './storyboardShotScope'
+import { landedSeconds, resolveKeyframeParams, resolveShotParams, shotModeControls } from './storyboardShotScope'
 
-import { LEGACY_OMITTED_SHOT_KIND, type PlanAnchor, type PlanShot, type StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
+import { LEGACY_OMITTED_SHOT_KIND, planModelChoiceOf, type PlanAnchor, type PlanModelChoice, type PlanShot, type StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { stableShotId } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import { anchorKindToNodeKind } from '../../../../electron/shared/visualAnchorKind'
-export type { PlanAnchorKind, PlanAnchorCarrier, StoryboardProfile, PromptSegmentRange, PlanAnchor, PlanReferenceBinding, PlanShot, StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
+export type { PlanAnchorKind, StoryboardProfile, PromptSegmentRange, PlanAnchor, PlanModelChoice, PlanReferenceBinding, PlanShot, StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
 
 /**
  * Blank starter rows for a newly-created project or storyboard design. These rows
@@ -37,18 +38,6 @@ export function createEmptyStoryboardPlan(defaultAspectRatio: string = '16:9'): 
   }
 }
 
-/**
- * Fill the film default aspect ratio for a freshly created storyboard plan only
- * when neither an explicit `aspectRatio` (including `''` for model default) nor a
- * derived default (common shot aspect / profile) is already present.
- * Never call on persisted/hydrated/duplicated plans so legacy plans stay untouched.
- */
-export function withDefaultStoryboardAspect(plan: StoryboardPlan, defaultAspectRatio: string): StoryboardPlan {
-  const aspectRatio = defaultAspectRatio.trim()
-  if (!aspectRatio || plan.aspectRatio !== undefined || planDefaultAspect(plan)) return plan
-  return { ...plan, aspectRatio }
-}
-
 export function isEmptyStoryboardPlan(plan: StoryboardPlan): boolean {
   return plan.title.trim() === ''
     && plan.anchors.length === 0
@@ -61,29 +50,37 @@ export function isEmptyStoryboardPlan(plan: StoryboardPlan): boolean {
 }
 
 /**
+ * 还是那份没人动过的起手式：每一格都和 `createEmptyStoryboardPlan` 刚发出来时一样（画幅除外——写的人会跟着它走）。
+ * 助手写分镜时落进它，不另起一份；他放过任何一样（字、素材、模型、时长……以后新加的字段也算）就是他的东西，原样留着。
+ */
+export function isUntouchedStarterPlan(plan: StoryboardPlan): boolean {
+  const { aspectRatio: _aspect, ...fresh } = createEmptyStoryboardPlan()
+  const same = (value: object, blank: object): boolean => Object.entries(value)
+    .every(([key, held]) => held === undefined || JSON.stringify(held) === JSON.stringify((blank as Record<string, unknown>)[key]))
+  const { shots, aspectRatio: _chosen, ...rest } = plan
+  return shots.length === fresh.shots.length && same(rest, fresh) && shots.every((shot, index) => same(shot, fresh.shots[index]))
+}
+
+/**
  * 该镜计入合计/顺播/时间轴的**有效时长**（秒）——图片镜的停留语义唯一换算点。
  * 图片镜：durationSec>0 用它，否则回落 `DEFAULT_IMAGE_SECONDS`（旧 planner 对图片镜吐 0 的向后兼容）；
- * 视频镜：durationSec 原值。方案卡合计、场组头小结、行角标全走这里（P1 单一真相源）。
+ * 视频镜：这个模型真会发的那一档（`landedSeconds`）。方案卡合计、场组头小结、行角标全走这里（P1 单一真相源）。
  */
 export function effectiveShotDurationSec(shot: PlanShot): number {
   if ((shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND) === 'image') {
     return Number.isFinite(shot.durationSec) && shot.durationSec > 0 ? shot.durationSec : DEFAULT_IMAGE_SECONDS
   }
-  return Number.isFinite(shot.durationSec) && shot.durationSec > 0 ? shot.durationSec : 0
+  return Number.isFinite(shot.durationSec) && shot.durationSec > 0 ? landedSeconds(shotModeControls(shot), shot.durationSec) : 0
 }
 
 // ── 落画布转换器：StoryboardPlan → create_canvas_nodes 参数（纯函数，可单测）──
 
 /** create_canvas_nodes 节点参数（镜像 canvasTools.plannedNodeSchema 的渲染层用子集）。 */
-export type PlanCreatedNode = {
+export type PlanCreatedNode = PlanModelChoice & {
   clientId: string
   kind: string
   title: string
   prompt: string
-  modelKey?: string
-  /** 供应商 key；与 modelKey 成对构成模型身份唯一键，避免落地时反查命中别家。 */
-  modelVendor?: string
-  modeId?: string
   params?: Record<string, unknown>
   /** Structured provenance/shot-language metadata. applyCanvasToolCall maps this to node.meta. */
   metadata?: Record<string, unknown>
@@ -201,14 +198,24 @@ function storyboardShotMetadata(
   return metadata
 }
 
-/** 视觉锚 → 定妆卡/场景卡节点（clientId = anchor.id）。整方案落画布与单锚按需 materialize（B）共用。 */
-/** 锚自己选了模型就用它自己的 vendor；没选才回落默认图片模型的 vendor。 */
-function anchorVendor(anchor: PlanAnchor, options: StoryboardPlanToArgsOptions): string | undefined {
-  // 没选模型 = 用默认模型 → 只能用默认模型那一家。锚上残留的 modelVendor 是给**别的**模型记的，
-  // 拿它配默认模型就是「A 模型 × B 家」的混搭（2026-09-21 同类扫描）。
-  return anchor.modelKey ? anchor.modelVendor : options.defaultImageModelVendor
+/** 图片 / 视频各自的默认模型（一整份身份：模型、供应商、方式）。保存的默认里没有档位。 */
+function defaultModelOf(options: StoryboardPlanToArgsOptions, kind: 'image' | 'video'): PlanModelChoice {
+  return kind === 'image'
+    ? { modelKey: options.defaultImageModelKey, modelVendor: options.defaultImageModelVendor, modeId: options.defaultImageModeId }
+    : { modelKey: options.defaultVideoModelKey, modelVendor: options.defaultVideoModelVendor, modeId: options.defaultVideoModeId }
 }
 
+/**
+ * 这一行（参考卡 / 镜头 / 首帧图）落到画布上用哪个模型：自己选过就**整份**用自己的（模型、供应商、方式、档位），
+ * 没选就整份用默认模型那一家。两份不许混搭——行上残留的供应商或档位是给别的模型记的，配到默认模型上就是
+ * 「选 A 家发去 B 家」（2026-09-21 同类扫描）；默认模型的方式也不套到自己选的模型上。
+ */
+export function landedModelOf(row: PlanModelChoice | undefined, fallback: PlanModelChoice): PlanModelChoice {
+  if (row?.modelKey) return planModelChoiceOf(row)
+  return planModelChoiceOf({ ...fallback, modeId: row?.modeId || fallback.modeId })
+}
+
+/** 视觉锚 → 定妆卡/场景卡节点（clientId = anchor.id）。整方案落画布与单锚按需 materialize（B）共用。 */
 function buildAnchorCardNode(anchor: PlanAnchor, options: StoryboardPlanToArgsOptions): PlanCreatedNode {
   return {
     clientId: anchor.id,
@@ -231,10 +238,7 @@ function buildAnchorCardNode(anchor: PlanAnchor, options: StoryboardPlanToArgsOp
       ...(options.creationDocumentId ? { creationDocumentId: options.creationDocumentId } : {}),
       ...(options.storyboardDesignId ? { storyboardDesignId: options.storyboardDesignId } : {}),
     },
-    ...((anchor.modelKey || options.defaultImageModelKey) ? { modelKey: anchor.modelKey || options.defaultImageModelKey } : {}),
-    // vendor 与 key 成对流动，绝不混搭（混搭正是「选 A 家发去 B 家」的成因；同 buildShotRowNodes）。
-    ...(anchorVendor(anchor, options) ? { modelVendor: anchorVendor(anchor, options) } : {}),
-    ...((anchor.modeId || (!anchor.modelKey && options.defaultImageModeId)) ? { modeId: anchor.modeId || options.defaultImageModeId } : {}),
+    ...landedModelOf(anchor, defaultModelOf(options, 'image')),
     ...(anchor.params ? { params: anchor.params } : {}),
   }
 }
@@ -262,36 +266,18 @@ function buildShotRowNodes(
   const edges: PlanCreatedEdge[] = []
   const id = shotClientId(shot)
   // 镜头种类分支（用户拍板：拆镜头默认图片分镜）。缺省无 shotKind → 按 video 兜底（旧草稿兼容）。
-  const isImageShot = (shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND) === 'image'
+  const kind = shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND
+  const isImageShot = kind === 'image'
   const hasKeyframe = !isImageShot && shot.keyframe?.enabled === true
   const keyframeTargetId = hasKeyframe ? (options.existingKeyframeNodeId || shotKeyframeClientId(shot)) : id
-  // 图片镜头绑图片模型默认、视频镜头绑视频模型默认；用户在编辑器为该镜选的 modelKey 永远优先。
-  const defaultModelKey = isImageShot ? options.defaultImageModelKey : options.defaultVideoModelKey
-  const defaultModeId = isImageShot ? options.defaultImageModeId : options.defaultVideoModeId
-  const modelKey = shot.modelKey || defaultModelKey
-  // vendor 与 modelKey 成对流动：用户选了具体模型就用它自己的 vendor；用默认模型时用默认的 vendor。
-  // 二者不许混搭——混搭正是「选 A 家发去 B 家」的成因。
-  // 默认模型那一半也按镜种取：图片镜配图片默认的家、视频镜配视频默认的家。这里曾经对所有镜种都用
-  // defaultVideoModelVendor，并且优先用镜头上残留的 modelVendor——两种都是「A 模型 × B 家」（2026-09-21 同类扫描）。
-  const defaultModelVendor = isImageShot ? options.defaultImageModelVendor : options.defaultVideoModelVendor
-  const modelVendor = shot.modelKey ? shot.modelVendor : defaultModelVendor
-  const imageDefaultVendor = options.defaultImageModelVendor
-  // 用户为该镜选了具体模型 → 不套默认模型的 modeId（会张冠李戴）；留空让 buildPlannedNodeMeta
-  // 按所选模型自己取默认模式。只有用默认模型时才用默认 modeId。
-  const modeId = shot.modeId || (shot.modelKey ? undefined : defaultModeId)
   if (hasKeyframe && !options.existingKeyframeNodeId) {
-    const keyframeModelKey = shot.keyframe?.modelKey || options.defaultImageModelKey
-    const keyframeVendor = shot.keyframe?.modelKey ? shot.keyframe.modelVendor : imageDefaultVendor
-    const keyframeModeId = shot.keyframe?.modeId || (shot.keyframe?.modelKey ? undefined : options.defaultImageModeId)
     nodes.push({
       clientId: keyframeTargetId,
       kind: 'image',
       title: i18n.t('generationCommon.agentRuntime.shotKeyframeTitle', { index: shot.index }),
       prompt: compileShotOutbound(shot, 'keyframe').prompt,
       storyboardKeyframe: true,
-      ...(keyframeModelKey ? { modelKey: keyframeModelKey } : {}),
-      ...(keyframeVendor ? { modelVendor: keyframeVendor } : {}),
-      ...(keyframeModeId ? { modeId: keyframeModeId } : {}),
+      ...landedModelOf(shot.keyframe, defaultModelOf(options, 'image')),
       // 整片默认（画幅…）经唯一 resolver 合进首帧图——首帧与它喂的视频必须同画幅。
       params: resolveKeyframeParams(plan, shot),
       metadata: storyboardShotMetadata(
@@ -307,12 +293,10 @@ function buildShotRowNodes(
   nodes.push({
     clientId: id,
     // 图片镜头 → image 节点（纯图生图静态画面，无 duration）；视频镜头 → video 节点（带 duration）。
-    kind: isImageShot ? 'image' : 'video',
+    kind,
     title: i18n.t('generationCommon.agentRuntime.shotTitle', { index: shot.index }),
     prompt: compileShotOutbound(shot, 'shot').prompt,
-    ...(modelKey ? { modelKey } : {}),
-    ...(modelVendor ? { modelVendor } : {}),
-    ...(modeId ? { modeId } : {}),
+    ...landedModelOf(shot, defaultModelOf(options, isImageShot ? 'image' : 'video')),
     // duration 仅视频镜头写（由卡的「时长」选择器管）；图片镜头不写。
     // 其余模型参数（比例/清晰度/负向…）一律经 resolveShotParams —— 它是「行覆盖 ?? 整片默认 ?? 缺席」
     // 的唯一判定口。**不要**在这里直接铺 `shot.params`：那正是整片默认到不了画布的成因
@@ -326,7 +310,7 @@ function buildShotRowNodes(
         plan,
         shot,
         options.materializationOperationId,
-        id,
+        storyboardShotStampId(id, kind),
         options.creationDocumentId,
         options.storyboardDesignId,
       ),
@@ -340,12 +324,12 @@ function buildShotRowNodes(
   return { nodes, edges }
 }
 
-/** 该镜落到节点上的最终提示词（文本锚拼接后）——行编辑写回节点（B sync）与建节点同一渲染。 */
+/** 该镜落到节点上的最终提示词——行编辑写回节点（B sync）与建节点同一渲染。 */
 export function renderShotNodePrompt(plan: StoryboardPlan, shot: PlanShot): string {
   return compileShotOutbound(shot, 'shot').prompt
 }
 
-/** 该镜首帧图节点的最终提示词（keyframe.prompt > ffDesc > shot.prompt，文本锚拼接后）。 */
+/** 该镜首帧图节点的最终提示词（keyframe.prompt > ffDesc > shot.prompt）。 */
 export function renderShotKeyframePrompt(plan: StoryboardPlan, shot: PlanShot): string {
   return compileShotOutbound(shot, 'keyframe').prompt
 }
@@ -353,7 +337,7 @@ export function renderShotKeyframePrompt(plan: StoryboardPlan, shot: PlanShot): 
 /**
  * 确认后：把方案转成 create_canvas_nodes 参数，照常走 applyCanvasToolCall 落画布
  * （复用现有建节点+连边+依赖波次「参考层先生成」，零重写）。
- * - 视觉锚（character/scene/prop）→ 卡片节点；文本锚（style 等）不建节点、描述拼进镜头 prompt。
+ * - 视觉锚（character/scene/prop）→ 卡片节点；旧的文本锚不建节点，字也不发。
  * - 每镜经 buildShotRowNodes（与单行 materialize 同一构造器，P1 无并行版）。
  * 现役调用方：MCP production.materialize-storyboard（整方案落画布）与引导 tour；
  * 分镜表的行内/批量生成走 storyboardShotToCreateNodesArgs 按需建行。

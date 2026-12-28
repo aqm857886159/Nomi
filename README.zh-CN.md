@@ -61,7 +61,7 @@
 ## 一览
 
 - **是什么：** 商业级桌面端 AI 视频画布。把故事拆成镜头，在 3D 导演台摆好站位和运镜，一镜一镜出关键帧和视频，排进多轨时间轴导出 MP4。
-- **费用：** Nomi 本身免费 —— 不用注册 Nomi 账号，不收订阅费。接你自己的 API Key（BYOK）或按量充值渠道（如内置 APIMart），发送前直接看这一镜的预估花费，逐批确认后扣费（`spendConfirmGrant`），钱只付给你选的模型渠道。
+- **费用：** Nomi 本身免费 —— 不用注册 Nomi 账号，不收订阅费。接你自己的 API Key（BYOK）或按量充值渠道（如内置 APIMart），发送前直接看这一镜的预估花费，每次花钱都要你点头，点的就是要发的那一份，钱只付给你选的模型渠道。
 - **120+ 模型与自由路由：** 内置 125 个视频、图片和音频模型，覆盖 Seedance 2.5、可灵 3.0 / 4.0、Veo 3.1、Wan 3.0、MiniMax H3 / H3 Max、MAGI-2、HappyWan、Nano Banana 3 & 2、GPT Image 2.6、Seedream 5.0 / 5.5、Suno V6；支持 APIMart、Kie.ai、火山方舟、魔搭社区、RunningHub，任意 OpenAI 兼容接口 / 中转站，以及一键导入本机或云端 ComfyUI 工作流。
 - **Agent 与 MCP：** 画布内置 Agent 对话编排 + 本地 MCP 服务，让 Claude Code、Codex、Cursor、Claude Desktop、WorkBuddy 安全拆镜头、查项目与驱动生成，花钱与导出审批留在 Nomi 内确认。
 - **本地优先与隐私透明：** 不用注册 Nomi 账号；项目文件夹、提示词和加密存储的 API Key 均保存在本地磁盘。基础匿名故障与健康诊断会在应用内先告知再发送（按所在地区默认开启或默认关闭），可随时在 **设置 → 通用 → 隐私与诊断** 一键关闭 —— API Key、你的文件、图片和视频绝不采集。
@@ -153,7 +153,7 @@ xattr -dr com.apple.quarantine "/Applications/Nomi.app"
 
 <img src="docs/assets/readme/zh/price.webp" alt="发送键旁的预估胶囊和说明" width="100%" />
 
-- **点之前看预估，先出样片再出高清：** 发送键旁实时显示支持 APIMart 模型的预估花费（可切积分、人民币、美元，经逐批 `spendConfirmGrant` 确认后才扣费）；视频菜单提供 **样片模式**（如 `Seedance 2.5` 样片模式），先花少量积分出 480p 样片看动作构图，满意后一键出 1080p 高清成片。
+- **点之前看预估，先出样片再出高清：** 发送键旁实时显示支持 APIMart 模型的预估花费（可切积分、人民币、美元；每次花钱都要你点头，点的就是要发的那一份）；视频菜单提供 **样片模式**（如 `Seedance 2.5` 样片模式），先花少量积分出 480p 样片看动作构图，满意后一键出 1080p 高清成片。
 
 <img src="docs/assets/readme/zh/agent.webp" alt="Agent 权限菜单：请求批准和直接生成" width="100%" />
 
@@ -269,7 +269,7 @@ node scripts/nomi.mjs canvas read <projectId>
 
 ## 开发者
 
-需要 Node.js 22+ 和 pnpm，不需要 Docker 或数据库。
+需要 Node.js 24.15+ 和 pnpm，不需要 Docker 或数据库。
 
 ```bash
 git clone https://github.com/aqm857886159/Nomi.git

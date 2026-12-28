@@ -112,6 +112,7 @@ const EDITS: Record<OperationName, Case[]> = {
     { does: '只改时长', edit: (tail) => [{ kind: 'transition', action: 'set', fromClipId: tail('b'), toClipId: 'c', type: 'cut', durationFrames: 3 }, { kind: 'transition', action: 'set', fromClipId: 'a', toClipId: 'b', type: 'dissolve', durationFrames: 9 }] },
   ],
   'transition remove': [{ does: '删转场', edit: (tail) => [{ kind: 'transition', action: 'remove', fromClipId: tail('b'), toClipId: 'c' }], gone: ['b>c'] }],
+  'caption-look': [{ does: '整片字幕换色', edit: () => [{ kind: 'caption-look', clipId: 't1', applyToAll: true, edit: { color: '#ffaa22' } }] }],
   'text add': [{ does: '加一条', edit: () => [{ kind: 'text', action: 'add', id: 't9', text: '新的', style: 'caption', startFrame: 200, endFrame: 230 }] }],
   'text edit': [
     { does: '改字', edit: () => [{ kind: 'text', action: 'edit', clipId: 't2', text: '改过' }] },
@@ -123,6 +124,8 @@ const EDITS: Record<OperationName, Case[]> = {
   'text remove': [{ does: '删字幕', edit: () => [{ kind: 'text', action: 'remove', clipId: 't2' }], gone: ['t2'] }],
   'clip-audio': [{ does: '改声音', edit: () => [{ kind: 'clip-audio', clipId: 'a', audio: { gainDb: -3 } }, { kind: 'clip-audio', clipId: 'voice', audio: { muted: true } }] }],
   'clip-framing': [{ does: '改取景', edit: () => [{ kind: 'clip-framing', clipId: 'a', framing: { scale: 2 } }, { kind: 'clip-framing', clipId: 'pic', framing: { fit: 'contain' } }] }],
+  aspect: [{ does: '换画幅', edit: () => [{ kind: 'aspect', aspectRatio: '9:16', authority: 'explicit' }] }],
+  'aspect-away': [{ does: '加两种画幅再去掉一种', edit: () => [{ kind: 'aspect', aspectRatio: '9:16', authority: 'explicit' }, { kind: 'aspect', aspectRatio: '1:1', authority: 'explicit' }, { kind: 'aspect-away', aspectRatio: '1:1' }] }],
   'close-gap': [{
     does: '挪开末镜再收掉空当', edit: () => [{ kind: 'move', clipId: 'e', startFrame: 500 }, { kind: 'close-gap', atFrame: 260 }], gone: ['d>e'],
   }],

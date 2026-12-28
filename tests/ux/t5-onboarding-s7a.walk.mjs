@@ -343,9 +343,6 @@ try {
   await expect(agentPointer, BOARD.agentPointer).toContainText(
     uiText('zh-CN', 'onboardingProviders.entries.agentPointerTitle'),
   )
-  await expect(agentPointer, BOARD.agentPointer).toContainText(
-    uiText('zh-CN', 'onboardingProviders.entries.agentPointerSubtitle'),
-  )
   await expect(agentPanel.locator('[data-v4-control="model"]'), BOARD.agentPointer).toContainText(
     uiText('zh-CN', 'onboardingProviders.entries.modelChipEmpty'),
   )
@@ -372,14 +369,11 @@ try {
   await setAppLanguage(win, 'zh-CN', '切回中文')
   await ensureAgentPanelOpen(win, '切回中文确认 Agent 面板展开')
 
-  // 点底栏「未连模型」弹层核验 MS-77 双出口，再点指路卡「连接 APIMart」直达大页
-  await clickOrFail(agentPanel.locator('[data-v4-control="model"]'), `${BOARD.agentPointer}（展开底栏模型弹层）`)
-  const v4PopoverConnect = win.locator('[data-v4-model-connect="true"]')
-  const v4PopoverAssisted = win.locator('[data-v4-model-assisted="true"]')
-  await expectVisible(v4PopoverConnect, `${BOARD.agentPointer}（MS-77 连接模型）`)
-  await expectVisible(v4PopoverAssisted, `${BOARD.agentPointer}（MS-77 去设置）`)
-  await clickOrFail(v4PopoverConnect, '从 Agent 模型弹层底部进入大页')
-  await expectVisible(bigPage, 'Agent 模型弹层直达连接 APIMart 大页')
+  await clickOrFail(agentPanel.locator('[data-v4-control="model"]'), `${BOARD.agentPointer}（未连接时从模型钮直接进入接入页）`)
+  await expectVisible(bigPage, '不用先打开三个空页签')
+  await expectAbsent(agentPanel.locator('[data-v4-popover="model"]'), {
+    provenBy: await proveProbe(bigPage, '连接模型大页已打开'), message: '底下不留空菜单',
+  })
   await win.keyboard.press('Escape')
   await expectHidden(bigPage, 'Esc 返回 Agent 面板')
 
@@ -393,7 +387,7 @@ try {
 
   // ── 3. 已有项目未连模型提示条与全仓六处「连接模型」统一（O1b-library：entry.library-banner + entry.copy-unify）──
   await backToLibrary(win, { label: '返回已有项目的项目库' })
-  await expectCount(win.locator('[data-library-hero-card]'), 0, '已有项目时不出首屏主卡')
+  await expectCount(win.locator('[data-library-first-run]'), 0, '已有项目时不出第一屏')
   const modelBanner = win.locator('[data-model-banner="true"]')
   await expectVisible(modelBanner, BOARD.libraryBanner)
   await expect(modelBanner, BOARD.libraryBanner).toContainText(uiText('zh-CN', 'library.textModelMissing'))

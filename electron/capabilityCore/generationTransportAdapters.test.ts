@@ -11,7 +11,7 @@ import { z } from "zod";
 import type { RuntimeToolCall } from "../shared/agentCapabilities/transportContracts";
 import type { ProjectBinding } from "../shared/projectBinding";
 import type { ProjectLeaseV2 } from "./projectLease";
-import { legacyMethodSchemaForTest } from "./generationTransportAdapters";
+import { legacyMethodSchema } from "./generationTransportAdapters";
 import { createPiGenerationTransportAdapterForTest as createPiGenerationTransportAdapter } from "./generationPlanning.testkit";
 import { generationPlanInputSchema } from "../shared/agentCapabilities/generationPlanSchemas";
 import { GENERATION_METHODS } from "../shared/agentCapabilities/generation";
@@ -159,6 +159,12 @@ describe("resident semantic generation transport", () => {
       expect(handOverToCanvas.handOver).not.toHaveBeenCalled();
       expect(markPolicyDecisionFailed).toHaveBeenCalledWith(expect.objectContaining({ params: expect.objectContaining({ operationId: "op-1" }) }));
     });
+    it("刹车要看的账读不出来：不能把「没看见失败」当「没失败过」，退回给人", async () => {
+      const { adapter, markPolicyDecisionFailed, handOverToCanvas } = make(() => { throw new Error("canvas run unreadable"); });
+      await expect(create(adapter)).resolves.toMatchObject({ ok: true });
+      expect(handOverToCanvas.handOver).not.toHaveBeenCalled();
+      expect(markPolicyDecisionFailed).toHaveBeenCalledTimes(1);
+    });
     it("计划外的新镜：同样退回确认卡", async () => {
       const { adapter, markPolicyDecisionFailed, handOverToCanvas } = make(() => run([job("s1", 1, "ready"), job("s2", 1, "ready")], ["s1", "s2", "s3"]));
       await expect(create(adapter)).resolves.toMatchObject({ ok: true });
@@ -182,7 +188,7 @@ describe("resident semantic generation transport", () => {
     it("刹车不成立：策略把还没决定的镜交给画布（不开制作流程自己的门），全交到 → 回「已开始」", async () => {
       const { adapter, markPolicyDecisionFailed, requestGenerationGate, handOverToCanvas } = make(() => run([], ["s1", "s2"]), "direct", { accepted: ["s1"], pending: ["s2"], failed: [] });
       await expect(create(adapter)).resolves.toMatchObject({ ok: true, result: { spendDecision: { decidedBy: "policy:full_auto" }, started: { handedToCanvas: ["s1", "s2"] } } });
-      expect(handOverToCanvas.handOver).toHaveBeenCalledWith({ projectId: "project-1", runId: "op-1", shotIds: ["s1", "s2"], by: "policy" });
+      expect(handOverToCanvas.handOver).toHaveBeenCalledWith({ projectId: "project-1", runId: "op-1", shotIds: ["s1", "s2"], by: "policy", stillDecided: expect.any(Function) });
       expect(requestGenerationGate).not.toHaveBeenCalled();
       expect(markPolicyDecisionFailed).not.toHaveBeenCalled();
     });
@@ -281,19 +287,20 @@ describe("resident semantic generation transport", () => {
 
     expect(result).toMatchObject({ ok: true, silent: true });
     expect(requestGenerationGate).toHaveBeenCalledTimes(1);
-    expect(confirmGenerationInNomi).toHaveBeenCalledWith({ challengeToken: "challenge" });
+    expect(confirmGenerationInNomi).toHaveBeenCalledWith({ challengeToken: "challenge" }, { signal: expect.any(AbortSignal) });
     expect(authorizeGeneration).toHaveBeenCalledTimes(1);
     expect(planning).toHaveBeenLastCalledWith(expect.objectContaining({ capability: "start" }));
     expect((receipts as unknown as { consumeReceipt: ReturnType<typeof vi.fn> }).consumeReceipt).toHaveBeenCalledWith("receipt-token");
   });
 
-  it("rejects without starting when the user declines the gate", async () => {
+  it("rejects only on explicit decline and does not start when the card closes", async () => {
     const planning = vi.fn().mockResolvedValue({ operationId: "op-1", handoff: { challengeToken: "challenge" } });
     const rejectGeneration = vi.fn();
     const adapter = createPiGenerationTransportAdapter(binding, {
       planning,
       requestGenerationGate: vi.fn(async () => ({ handoff: { challengeToken: "challenge" } })),
-      confirmGenerationInNomi: vi.fn(async () => ({ confirmed: false })),
+      confirmGenerationInNomi: vi.fn().mockResolvedValueOnce({ confirmed: false, reason: "closed" })
+        .mockResolvedValueOnce({ confirmed: false, declined: true }),
       authorizeGeneration: vi.fn(),
       approvalReceiptAuthority: authority(),
       rejectGeneration,
@@ -302,7 +309,10 @@ describe("resident semantic generation transport", () => {
 
     const result = await adapter.tryExecute(call("nomi_request_generation_gate", { operationId: "op-1" }), new AbortController().signal);
 
-    expect(result).toMatchObject({ ok: false, code: "generation_declined", denied: true });
+    expect(result).toMatchObject({ ok: false, code: "generation_unconfirmed" });
+    expect(rejectGeneration).not.toHaveBeenCalled();
+    const declined = await adapter.tryExecute(call("nomi_request_generation_gate", { operationId: "op-1" }), new AbortController().signal);
+    expect(declined).toMatchObject({ ok: false, code: "generation_declined", denied: true });
     expect(rejectGeneration).toHaveBeenCalledTimes(1);
     expect(planning).not.toHaveBeenCalled();
   });
@@ -386,16 +396,16 @@ describe('方法别名的入参形状从语义联合现取，不手抄', () => {
     {
       const canonical = Object.keys(createBranch.omit({ operation: true }).shape).sort()
       const viaAlias = Object.keys(
-        (legacyMethodSchemaForTest(GENERATION_METHODS.create) as unknown as { shape: Record<string, unknown> }).shape,
+        (legacyMethodSchema(GENERATION_METHODS.create) as unknown as { shape: Record<string, unknown> }).shape,
       ).sort()
       expect(viaAlias).toEqual(canonical)
     }
   })
 
   it('按 operation 字面量取分支，不按下标——联合重排不该静默指到别的分支', () => {
-    const present = legacyMethodSchemaForTest(GENERATION_METHODS.present) as unknown as { shape: Record<string, unknown> }
+    const present = legacyMethodSchema(GENERATION_METHODS.present) as unknown as { shape: Record<string, unknown> }
     expect(Object.keys(present.shape).sort()).toEqual(['operationId', 'shotIds'])
-    const patch = legacyMethodSchemaForTest(GENERATION_METHODS.patch) as unknown as { shape: Record<string, unknown> }
+    const patch = legacyMethodSchema(GENERATION_METHODS.patch) as unknown as { shape: Record<string, unknown> }
     expect(Object.keys(patch.shape).sort()).toEqual(['operationId', 'patch', 'patches', 'shotId'])
   })
 })

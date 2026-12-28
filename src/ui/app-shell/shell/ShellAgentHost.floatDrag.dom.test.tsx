@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('../../../design', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   const Pass = ({ children }: { children?: unknown }) => children ?? null
-  return { ...actual, Tooltip: Pass, TooltipTrigger: Pass, TooltipContent: () => null, TooltipProvider: Pass, NomiAgentFace: () => null }
+  return { ...actual, Tooltip: Pass, TooltipTrigger: Pass, TooltipContent: () => null, TooltipProvider: Pass, NomiAgentFigure: () => null }
 })
 import { ShellAgentHost } from './ShellAgentHost'
 import { AgentPanelHeaderSlotContext } from './agentPanelHeaderSlot'
@@ -27,7 +27,7 @@ function Agent(): React.ReactElement {
   )
 }
 
-function mouse(target: Element, type: string, x: number, y: number): void {
+function mouse(target: Element | Document, type: string, x: number, y: number): void {
   target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 }))
 }
 

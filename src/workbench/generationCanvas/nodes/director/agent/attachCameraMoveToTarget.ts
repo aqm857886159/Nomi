@@ -24,7 +24,6 @@ import { EDGE_MODE_SLOTS } from '../../../../../../electron/shared/canvas/edgeAd
 import { CAMERA_MOVE_DESC, CAMERA_MOVE_LABEL } from './cameraMoveVocab'
 import type { CameraMove } from '../../../../../../electron/shared/director/vocab'
 import { clearDirectorPreviewDismissed } from './directorPreviewReferenceLifecycle'
-export { DIRECTOR_PREVIEW_DISMISSED_URL_KEY } from './directorPreviewReferenceLifecycle'
 
 /** 目标节点里记「当前已附的运镜 mp4」的 meta 键（替换判据） */
 export const CAMERA_MOVE_ATTACHED_URL_KEY = 'cameraMoveAttachedUrl'

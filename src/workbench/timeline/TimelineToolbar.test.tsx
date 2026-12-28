@@ -11,7 +11,6 @@ import { createTimelineHistory } from '../history/historyMiddleware'
 import { useWorkbenchStore } from '../workbenchStore'
 import type { StoryboardDesign } from '../workbenchTypes'
 import { loadTimeline } from './kernel/timelineSavedForm'
-import { beginPointerSession } from './timelineGesture'
 import { TimelineToolbar } from './TimelineToolbar'
 import type { TimelineClip } from './timelineTypes'
 
@@ -109,46 +108,26 @@ describe('没选中任何一段', () => {
   })
 
   it('播放头停在一段的头一帧、或后面没有片子：分割灰着，说把播放头移进去', () => {
-    act(() => useWorkbenchStore.setState({ timeline: { ...useWorkbenchStore.getState().timeline, tracks: useWorkbenchStore.getState().timeline.tracks.filter((track) => track.id === 'videoTrack') }, timelinePlayheadFrame: 90 }))
+    const { timeline } = useWorkbenchStore.getState()
+    const tracks = timeline.tracks.filter((track) => track.id === 'videoTrack')
+    act(() => useWorkbenchStore.setState({ timeline: loadTimeline({ ...timeline, tracks }).timeline, timelinePlayheadFrame: 90 }))
     expect(item('split').disabled).toBe(true)
     expect(hint('split')).toBe(i18n.t('timelineEditor.toolbar.splitNone'))
   })
 
-  it('拖着播放头掠过每一镜的头一帧：分割不跟着一灰一黑地闪，松手才按停下的地方算', () => {
-    const at = (timelinePlayheadFrame: number) => act(() => useWorkbenchStore.setState({ timelinePlayheadFrame }))
-    let session!: ReturnType<typeof beginPointerSession>
-    act(() => { session = beginPointerSession({ event: { pointerId: 1, currentTarget: host } }) })
-    const seen = [0, 45, 90, 30].map((frame) => { at(frame); return item('split').disabled })
-    expect(seen).toEqual([false, false, false, false])
-    at(0)
-    act(() => session.cancel())
-    expect(item('split').disabled).toBe(true)
-  })
 })
 
 describe('选中一段', () => {
-  it('镜头：中间出「重新生成镜 02」，点了就是它；删除说的是真会删掉的那一镜，字幕留着就不提字幕；分割写上 S', () => {
+  it('镜头：中间什么都不出，再出一版在右边那张卡里；删除说的是真会删掉的那一镜，字幕留着就不提字幕；分割写上 S', () => {
     select('2')
-    expect(items()).toEqual(['undo', 'redo', 'split', 'trim-left', 'trim-right', 'delete', 'regenerate', 'snap', 'zoom-out', 'zoom-in', 'fit', 'more'])
-    expect(item('regenerate').textContent).toBe('重新生成镜 02')
-    press('regenerate')
-    expect(regenerate).toHaveBeenCalledWith('2')
+    expect(items()).toEqual(['undo', 'redo', 'split', 'trim-left', 'trim-right', 'delete', 'snap', 'zoom-out', 'zoom-in', 'fit', 'more'])
     expect(hint('delete')).toBe('删除镜 02（⌫）')
     expect(hint('split')).toBe('分割镜 02（S）')
   })
 
-  it('自己导入的素材、配乐：没有东西可以重新生成，中间那一格空着', () => {
-    for (const id of ['own', 'music']) {
-      select(id)
-      expect(items()).not.toContain('regenerate')
-    }
+  it('配乐：删除说的是它的名字', () => {
+    select('music')
     expect(hint('delete')).toBe('删除「雨夜钢琴」（⌫）')
-  })
-
-  it('这一镜正在生成：钮还在原地，点不了', () => {
-    act(() => useGenerationCanvasStore.setState({ nodes: [node(1), node(2, { status: 'running' })] }))
-    select('2')
-    expect(item('regenerate').disabled).toBe(true)
   })
 
   it('选中的是字幕：删除说的是字幕', () => {
@@ -163,7 +142,10 @@ describe('有一镜没生成出来', () => {
   const fail = (rest: Partial<TimelineClip> = {}, made: Partial<GenerationCanvasNode> = {}) => act(() => {
     useGenerationCanvasStore.setState({ nodes: [node(1), node(2, { status: 'error', error: 'upstream says no', ...made })] })
     const timeline = useWorkbenchStore.getState().timeline
-    useWorkbenchStore.setState({ timeline: { ...timeline, tracks: timeline.tracks.map((track) => ({ ...track, clips: track.clips.map((entry) => (entry.id === '2' ? { ...entry, ...rest } : entry)) })) } })
+    const tracks = timeline.tracks.map((track) => ({
+      ...track, clips: track.clips.map((entry) => (entry.id === '2' ? { ...entry, ...rest } : entry)),
+    }))
+    useWorkbenchStore.setState({ timeline: loadTimeline({ ...timeline, tracks }).timeline })
   })
 
   it('没选中也站出来说：哪一镜、为什么、先用着上一版，旁边就是「重新生成」', () => {
@@ -183,10 +165,10 @@ describe('有一镜没生成出来', () => {
     expect(item('failed').textContent).not.toContain(i18n.t('timelineEditor.toolbar.keepsPrevious', { reason: 'upstream says no' }))
   })
 
-  it('选中了别的镜，中间说的是选中的那一镜', () => {
+  it('选中了别的好镜头，中间就空着', () => {
     fail()
     select('1')
     expect(items()).not.toContain('failed')
-    expect(item('regenerate').textContent).toBe('重新生成镜 01')
+    expect(items()).not.toContain('regenerate')
   })
 })

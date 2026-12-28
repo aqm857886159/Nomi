@@ -23,9 +23,9 @@ export function planOfWaves(waves: readonly (readonly string[])[], graph: ScopeG
   return plan
 }
 
-/** 只有被拦下的节点：`missing-upstream` 接一个没结果的图外上游，`cycle` 接一根自环。 */
+/** 只有被拦下的节点：`missing-upstream` 接一个生成中且没结果的图外上游（避免被组生成自动补进第 1 波），`cycle` 接一根自环。 */
 export function planOfBlocked(nodeId: string, reason: 'missing-upstream' | 'cycle', graph: ScopeGraph = useGenerationCanvasStore.getState()): GenerationScopePlan {
-  const upstream = { id: `test-upstream:${nodeId}`, kind: 'image', title: 'upstream', position: { x: 0, y: 0 } } as unknown as GenerationCanvasNode
+  const upstream = { id: `test-upstream:${nodeId}`, kind: 'image', title: 'upstream', position: { x: 0, y: 0 }, status: 'running' } as unknown as GenerationCanvasNode
   const plan = reason === 'cycle'
     ? planCanvasGenerationScope('group', [nodeId], { nodes: graph.nodes, edges: [...graph.edges, dependsOn(nodeId, nodeId)] })
     : planCanvasGenerationScope('group', [nodeId], { nodes: [...graph.nodes, upstream], edges: [...graph.edges, dependsOn(upstream.id, nodeId)] })

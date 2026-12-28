@@ -9,7 +9,7 @@
 //   · 档位只在模型真有档可选（supportedLevels 多于一项）、且此刻不是「关」时才出；不支持的模型不留灰钮，名字拿回那块地方。
 //   · 名字挤的时候**家族名先让、版本和型号最后让**（DeepS… V4.1 Flash、GPT… Terra）：同一家族里分彼此的是后半截；档位不省略。
 //     家族名缩到连「两个字 + …」都放不下时整段不画，只留后半截（Sonnet 5.5 · XHigh）——不留一个光秃秃的「C」（协调 12-05）。
-//   · 容器 ≤285（面板最窄 300）时去掉「·」，只留档名，把那几像素还给名字。
+//   · 容器 ≤303（工具行多了用量圈）时去掉「·」和品牌标，只留档名，把那几像素还给名字。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { LaneThinking } from '../../../../electron/shared/agentLane/laneContracts'
@@ -93,7 +93,7 @@ export function V4ModelTrigger({
       data-board="agent.composer.model-level"
       data-thinking-level={level}
     >
-      {modelIcon ? <NomiIdentityIcon icon={modelIcon} size="sm" className="shrink-0" /> : null}
+      {modelIcon ? <NomiIdentityIcon icon={modelIcon} size="sm" className="shrink-0 [@container_(max-width:303px)]:hidden" /> : null}
       <span className="flex min-w-0" data-v4-model-name={name}>
         <span ref={familyRef} className={familyShown ? 'min-w-0 truncate' : 'hidden'} data-v4-model-family={familyShown ? 'shown' : 'hidden'}>{head}</span>
         {/* 后半截不缩，家族名先缩、缩到连「两个字 + …」都放不下就整段不画（showModelFamily）；后半截自己都放不下时才在末尾省略（max-w-full）。
@@ -102,7 +102,7 @@ export function V4ModelTrigger({
       </span>
       {levelText ? (
         <span className="ml-0.5 shrink-0 text-nomi-ink-60" data-v4-model-level={level}>
-          <span className="mr-1 [@container_(max-width:285px)]:hidden" aria-hidden="true">·</span>
+          <span className="mr-1 [@container_(max-width:303px)]:hidden" aria-hidden="true">·</span>
           {levelText}
         </span>
       ) : null}

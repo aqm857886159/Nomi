@@ -1,24 +1,16 @@
 import React, { type JSX } from 'react'
+import { FileButton } from '@mantine/core'
+import { acceptAttrForSurface } from '../../../electron/shared/contracts/mediaImportPolicy'
 import { useTranslation } from 'react-i18next'
 import { IconPointer } from '../../vendor/tablerIcons'
 import { ICON_TIERS } from '../../design'
-import { AssetActionTile } from './AssetTile'
 
-/**
- * 画布点选入口。**一件组件多处复用**，宿主之间只靠 `iconOnly` 一个开关区分：
- *  - 默认（画布生成框 / 列表详情 / 错误报告）：整块 40px 浅底方块，图标 20 / 1.6；
- *  - `iconOnly`（Agent 输入框，和附件、模型同一排）：28px，图标 16 / 2。
- * 素材库的添加入口仍归它们各自的 owner。
- */
-export default function AssetReferenceButton({ onClick, disabled, title, iconOnly = false }: {
-  onClick: () => void; disabled?: boolean; title?: string; iconOnly?: boolean
+/** 助手输入框里的「从画布点选」（和附件、模型同一排，28px）。画布卡加参考只有参考那一排的「+」。 */
+export default function AssetReferenceButton({ onClick, disabled, title }: {
+  onClick: () => void; disabled?: boolean; title?: string; iconOnly?: true
 }): JSX.Element {
   const { t } = useTranslation()
   const label = t('assetLibrary.addReference')
-  if (!iconOnly) return <AssetActionTile data-reference-entry="true" disabled={disabled} onClick={onClick}
-    title={title ?? label} aria-label={label}>
-    <IconPointer size={ICON_TIERS.bar.size} stroke={ICON_TIERS.bar.stroke} aria-hidden="true" />
-  </AssetActionTile>
   return <span className="inline-flex shrink-0 items-center gap-1">
     <button type="button" data-reference-entry="true" disabled={disabled} onClick={onClick} title={title ?? label}
       aria-label={label}
@@ -26,4 +18,27 @@ export default function AssetReferenceButton({ onClick, disabled, title, iconOnl
       <IconPointer size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />
     </button>
   </span>
+}
+
+const COMPOSER_ATTACHMENT_ACCEPT = acceptAttrForSurface('agent-composer')
+
+/** 助手可以一次附上多份文件。分镜的 @ 入口一次只替换一份媒体引用。 */
+export function AssetFileButton({ attachment, onFiles, children }: {
+  attachment?: boolean
+  onFiles?: (files: File[]) => void
+  children: (open?: () => void) => JSX.Element
+}): JSX.Element {
+  const reset = React.useRef<() => void>(null)
+  if (!onFiles) return children()
+  return (
+    <FileButton multiple={!!attachment} resetRef={reset}
+      accept={attachment ? COMPOSER_ATTACHMENT_ACCEPT : 'image/*,video/*,audio/*'}
+      onChange={(picked) => {
+        reset.current?.()
+        if (picked) onFiles(Array.isArray(picked) ? picked : [picked])
+      }}
+    >
+      {({ onClick }) => children(onClick)}
+    </FileButton>
+  )
 }

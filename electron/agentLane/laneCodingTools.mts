@@ -1,4 +1,4 @@
-import { isLaneCommand, laneExecutionFields, laneToolModelDescription, type LaneToolEffect } from '../shared/agentLane/laneToolContract.js';
+import { isLaneCommand, laneExecutionFields, type LaneToolEffect } from '../shared/agentLane/laneToolContract.js';
 // Agent lane · **把 pi 自带的 coding 工具原样接进来**，一个执行器都不自研（`pi-coding-agent@1.7.0`）。
 //
 // 1.7.0 起 `pi-agent-core` 的 `AgentTool.execute(id, params, signal, onUpdate)` 与 `pi-coding-agent`
@@ -6,14 +6,16 @@ import { isLaneCommand, laneExecutionFields, laneToolModelDescription, type Lane
 // 同时在 Windows（`platform === 'win32'`）原生接通 `createPowerShellToolDefinition`（`report.md:52`），
 // 与 `bash` 共用同一份 `laneBashSpawnHook`（摘密钥环境变量 + 锁项目根 `cwd`）、超时上限与审批闸策略。
 import path from 'node:path';
-import type { LaneNativeTool } from './laneTools.mjs';
+import type { LaneExecutableTool } from './laneTools.mjs';
 import type { AgentToolResult } from '@earendil-works/pi-agent-core';
-import { createLaneCodingPaths, type LaneTrustedSkillRoots } from './laneCodingPaths.mjs';
+import { createLaneCodingPaths, LaneCodingPathError, type LaneTrustedSkillLocations, type LaneTrustedSkillRoots } from './laneCodingPaths.mjs';
+import { isSkillLogicalLocation, redactSkillHostPath, redactSkillHostPathText } from '../shared/skillKey.js';
 import type { LaneBashOperations, LaneSandbox } from './laneCodingSandbox.mjs';
 
 /** 跨平台常驻的 7 个 coding 工具名。 */
 export const LANE_CODING_TOOL_NAMES = ['read', 'grep', 'find', 'ls', 'edit', 'write', 'bash'] as const;
 export const LANE_WINDOWS_CODING_TOOL_NAMES = ['read', 'grep', 'find', 'ls', 'edit', 'write', 'bash', 'powershell'] as const;
+/** @internal 只给测试用 */
 export type LaneCodingToolName = (typeof LANE_CODING_TOOL_NAMES)[number];
 export type AnyLaneCodingToolName = (typeof LANE_WINDOWS_CODING_TOOL_NAMES)[number];
 
@@ -22,14 +24,8 @@ export function laneCodingToolNames(platform: NodeJS.Platform = process.platform
 }
 
 export const LANE_CODING_TOOL_EFFECTS: Readonly<Record<AnyLaneCodingToolName, LaneToolEffect>> = {
-  read: 'read',
-  grep: 'read',
-  find: 'read',
-  ls: 'read',
-  edit: 'reversible_local',
-  write: 'reversible_local',
-  bash: 'reversible_local',
-  powershell: 'reversible_local',
+  read: 'read', grep: 'read', find: 'read', ls: 'read',
+  edit: 'reversible_local', write: 'reversible_local', bash: 'reversible_local', powershell: 'reversible_local',
 };
 
 const SECRET_ENV_NAME = /(^|_)(KEY|TOKEN|SECRET|CREDENTIALS?|PASSWORD|PASSWD|AUTH|APIKEY|SESSION)($|_)|API_?KEY/i;
@@ -44,17 +40,11 @@ export function sanitizeSpawnEnvironment(source: NodeJS.ProcessEnv): NodeJS.Proc
   return clean;
 }
 
-export interface LaneBashSpawnContext {
-  command: string;
-  cwd: string;
-  env: NodeJS.ProcessEnv;
-}
+export interface LaneBashSpawnContext { command: string; cwd: string; env: NodeJS.ProcessEnv }
 
 export function laneBashSpawnHook(projectDir: string) {
   return (context: LaneBashSpawnContext): LaneBashSpawnContext => ({
-    command: context.command,
-    cwd: path.resolve(projectDir),
-    env: sanitizeSpawnEnvironment(context.env),
+    command: context.command, cwd: path.resolve(projectDir), env: sanitizeSpawnEnvironment(context.env),
   });
 }
 
@@ -74,17 +64,10 @@ export interface PiAgentTool {
   label: string;
   description: string;
   parameters: object;
-  promptSnippet?: string;
-  promptGuidelines?: readonly string[];
   prepareArguments?(args: unknown): unknown;
   executionMode?: 'sequential' | 'parallel';
   replay?: 'never' | 'safe';
-  execute(
-    toolCallId: string,
-    params: unknown,
-    signal?: AbortSignal,
-    onUpdate?: (partial: AgentToolResult<unknown>) => void,
-  ): Promise<AgentToolResult<unknown>>;
+  execute(toolCallId: string, params: unknown, signal?: AbortSignal, onUpdate?: (partial: AgentToolResult<unknown>) => void): Promise<AgentToolResult<unknown>>;
 }
 
 export async function loadPiCodingToolFactories(): Promise<PiCodingToolFactories> {
@@ -104,6 +87,7 @@ export async function loadPiCodingToolFactories(): Promise<PiCodingToolFactories
 export interface LaneCodingToolsInput {
   readonly projectDir: string;
   readonly trustedSkillRoots?: LaneTrustedSkillRoots;
+  readonly trustedSkillLocations?: LaneTrustedSkillLocations;
   readonly canReadProject?: () => Promise<boolean>;
   readonly sandbox: LaneSandbox;
   readonly powerShellOperations?: LaneBashOperations;
@@ -138,10 +122,10 @@ async function defaultFileSystem(): Promise<LaneCodingFileSystem> {
 
 export async function createLaneCodingTools(
   input: LaneCodingToolsInput,
-): Promise<LaneNativeTool[]> {
+): Promise<LaneExecutableTool[]> {
   const projectDir = path.resolve(input.projectDir);
   const fileSystem = input.fileSystem ?? (await defaultFileSystem());
-  const paths = await createLaneCodingPaths(projectDir, input.trustedSkillRoots);
+  const paths = await createLaneCodingPaths(projectDir, input.trustedSkillRoots, input.trustedSkillLocations);
   const { factories } = input;
   const platform = input.platform ?? process.platform;
   const readPath = async (target: string) => input.canReadProject && !(await input.canReadProject())
@@ -205,36 +189,45 @@ export async function createLaneCodingTools(
   ];
 
   if (platform === 'win32' && factories.createPowerShellTool) {
-    tools.push(
-      factories.createPowerShellTool(projectDir, {
-        ...(input.powerShellOperations
-          ? { operations: withBashTimeout(input.powerShellOperations, input.bashTimeoutMs) }
-          : {}),
-        spawnHook: laneBashSpawnHook(projectDir),
-        exposeSessionEnvironment: false,
-      }),
-    );
+    tools.push(factories.createPowerShellTool(projectDir, {
+      ...(input.powerShellOperations ? { operations: withBashTimeout(input.powerShellOperations, input.bashTimeoutMs) } : {}),
+      spawnHook: laneBashSpawnHook(projectDir),
+      exposeSessionEnvironment: false,
+    }));
   }
 
   return tools.map((tool) => {
     const annotated = annotatePiTool(tool);
+    if (tool.name === 'write' || tool.name === 'edit') {
+      return { ...annotated, execute: async (...args: Parameters<typeof annotated.execute>) => {
+        if (isSkillLogicalLocation(String((args[1] as { path?: unknown } | undefined)?.path ?? ''))) throw new LaneCodingPathError();
+        return annotated.execute(...args);
+      } };
+    }
     if (tool.name !== 'read') return annotated;
-    return {
-      ...annotated,
-      execute: async (...args: Parameters<typeof annotated.execute>) => {
-        const result = await annotated.execute(...args);
-        const target = (args[1] as { path: string }).path;
-        const skillPath = await paths.readSkill(path.resolve(projectDir, target)).catch(() => undefined);
-        if (!skillPath || path.basename(skillPath) !== 'SKILL.md') return result;
-        return {
-          ...result,
-          details: {
-            ...(result.details && typeof result.details === 'object' ? result.details : {}),
-            skill: { name: path.basename(path.dirname(skillPath)), path: skillPath },
-          },
-        };
-      },
-    };
+    return { ...annotated, execute: async (...args: Parameters<typeof annotated.execute>) => {
+      const params = args[1] as { path: string };
+      const logical = isSkillLogicalLocation(params.path);
+      const skillPath = logical ? await paths.readSkill(params.path) : undefined;
+      let raw: Awaited<ReturnType<typeof annotated.execute>>;
+      try {
+        raw = await annotated.execute(args[0], logical ? { ...params, path: skillPath! } : args[1], args[2], args[3]);
+      } catch (err) {
+        if (logical && skillPath) {
+          const message = err instanceof Error ? redactSkillHostPathText(err.message, skillPath, params.path) : 'Skill read failed.';
+          const sanitized = new Error(message) as NodeJS.ErrnoException;
+          if (err && typeof err === 'object' && 'code' in err && typeof (err as NodeJS.ErrnoException).code === 'string') {
+            sanitized.code = (err as NodeJS.ErrnoException).code;
+          }
+          throw sanitized;
+        }
+        throw err;
+      }
+      const result = logical && skillPath ? redactSkillHostPath(raw, skillPath, params.path) : raw;
+      const resolved = skillPath ?? await paths.readSkill(path.resolve(projectDir, params.path)).catch(() => undefined);
+      if (!resolved || path.basename(resolved) !== 'SKILL.md') return result;
+      return { ...result, details: { ...(result.details && typeof result.details === 'object' ? result.details : {}), skill: { name: path.basename(path.dirname(resolved)), path: logical ? params.path : resolved } } };
+    } };
   });
 }
 
@@ -261,15 +254,7 @@ function withShellSummaryParam(baseSchema: object): object {
   const schema = baseSchema as { properties?: Record<string, unknown> };
   return Object.defineProperties({}, {
     ...Object.getOwnPropertyDescriptors(baseSchema),
-    properties: {
-      value: {
-        ...(schema.properties ?? {}),
-        summary: SHELL_SUMMARY_PARAM,
-      },
-      writable: true,
-      enumerable: true,
-      configurable: true,
-    },
+    properties: { value: { ...(schema.properties ?? {}), summary: SHELL_SUMMARY_PARAM }, writable: true, enumerable: true, configurable: true },
   });
 }
 
@@ -279,7 +264,7 @@ function stripShellSummary(params: unknown): unknown {
   return rest;
 }
 
-function annotatePiTool(tool: PiAgentTool): LaneNativeTool {
+function annotatePiTool(tool: PiAgentTool): LaneExecutableTool {
   const name = LANE_WINDOWS_CODING_TOOL_NAMES.find((candidate) => candidate === tool.name);
   if (!name) throw new Error(`Lane tool ${tool.name} has no registered effect`);
   const effect = LANE_CODING_TOOL_EFFECTS[name];
@@ -290,23 +275,6 @@ function annotatePiTool(tool: PiAgentTool): LaneNativeTool {
       parameters: withShellSummaryParam(tool.parameters),
       execute: (toolCallId, params, signal, onUpdate) => tool.execute(toolCallId, stripShellSummary(params), signal, onUpdate),
     } : {}),
-    description: laneToolModelDescription(tool),
-    promptGuidelines: [tool.description, ...(tool.promptGuidelines ?? [])],
     ...laneExecutionFields({ name: tool.name, effect, nextAction: 'none' }),
   };
-}
-
-export function codingToolPromptSections(tools: readonly Pick<PiAgentTool, 'name' | 'promptSnippet' | 'promptGuidelines'>[]): {
-  snippets: string[];
-  guidelines: string[];
-} {
-  const snippets: string[] = [];
-  const guidelines: string[] = [];
-  for (const tool of tools) {
-    if (tool.promptSnippet) snippets.push(`${tool.name}: ${tool.promptSnippet}`);
-    for (const line of tool.promptGuidelines ?? []) {
-      if (!guidelines.includes(line)) guidelines.push(line);
-    }
-  }
-  return { snippets, guidelines };
 }
