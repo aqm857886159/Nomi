@@ -9,6 +9,7 @@ import pLimit from "p-limit";
 
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { runBoundedProcess } from "../export/mediaProbe";
+import { ignoreExpectedError } from "../shared/expectedError";
 import { contentTypeFromMagicBytes } from "./mediaTypes";
 import { writePhotoScratch } from "./scratchCleanup";
 
@@ -38,16 +39,27 @@ function decodePixels(photo: string, pixels: string, signal: AbortSignal): Promi
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
     const worker = new Worker(DECODE_WORKER, { eval: true, workerData: { photo, pixels, decoder: require.resolve("heic-decode") } });
+    let settled = false;
+    let terminating = false;
+    const finish = (done: () => void): void => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener("abort", stop);
+      done();
+    };
     const stop = (): void => {
-      void worker.terminate();
-      reject(signal.reason);
+      if (settled || terminating) return;
+      terminating = true;
+      void worker.terminate()
+        .catch((error) => ignoreExpectedError("phone-photo-worker-terminate", error))
+        .finally(() => finish(() => reject(signal.reason)));
     };
     signal.addEventListener("abort", stop, { once: true });
-    worker.once("message", resolve);
-    worker.once("error", reject);
+    worker.once("message", (decoded: DecodedPhoto) => finish(() => resolve(decoded)));
+    worker.once("error", (error) => finish(() => reject(error)));
     worker.once("exit", () => {
-      signal.removeEventListener("abort", stop);
-      reject(new Error("photo decoder stopped before it finished"));
+      if (terminating) return;
+      finish(() => reject(signal.aborted ? signal.reason : new Error("photo decoder stopped before it finished")));
     });
   });
 }

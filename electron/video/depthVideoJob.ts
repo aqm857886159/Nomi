@@ -24,8 +24,10 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { resolveFfprobePath } from "../export/mediaProbe";
 import { ensureExecutable } from "../export/ensureExecutable";
+import { registerInflightProbe } from "../inflightProbe";
 import { writeGeneratedAsset } from "../runtime";
 import { logInfo, logWarn } from "../logging/logger";
+import { ignoreExpectedError } from "../shared/expectedError";
 import {
   VIDEO_DEPTH_RECIPE,
   checkVideoDepthBudget,
@@ -105,15 +107,19 @@ type VideoDepthPrepareResult = {
 
 function runProcess(binary: string, args: string[], session?: Session): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
+    if (session && (session.cancelled || session.prepareAbort.signal.aborted)) {
+      reject(new VideoDepthJobError("media-failed", "job was cancelled", false));
+      return;
+    }
     ensureExecutable(binary);
     const child = spawn(binary, args, { windowsHide: true }) as ChildProcessWithoutNullStreams;
     if (session) {
       session.prepareChild = child;
-      if (session.cancelled) {
+      if (session.cancelled || session.prepareAbort.signal.aborted) {
         try {
           child.kill();
-        } catch {
-          /* 已退出 */
+        } catch (error) {
+          ignoreExpectedError("video-depth-prepare-child-kill-already-exited", error);
         }
       }
     }
@@ -146,28 +152,41 @@ function requirePreparedSession(jobId: string): Session & { plan: VideoDepthProc
 }
 
 function disposeSession(session: Session): void {
+  session.cancelled = true;
   session.prepareAbort.abort();
-  try {
-    session.prepareChild?.kill();
-  } catch {
-    /* 已经退出了 */
-  }
+  const prepareChild = session.prepareChild;
   session.prepareChild = null;
   try {
-    session.encoder?.kill();
-  } catch {
-    /* 已经退出了 */
+    prepareChild?.kill();
+  } catch (error) {
+    ignoreExpectedError("video-depth-prepare-child-dispose-kill", error);
+  }
+  const encoder = session.encoder;
+  session.encoder = null;
+  try {
+    encoder?.stdin.destroy();
+  } catch (error) {
+    ignoreExpectedError("video-depth-encoder-stdin-destroy", error);
   }
   try {
-    session.cleanupSource();
-  } catch {
-    /* 源是项目内文件时本来就没有临时副本 */
+    encoder?.kill();
+  } catch (error) {
+    ignoreExpectedError("video-depth-encoder-dispose-kill", error);
   }
-  if (session.workDir) {
+  const cleanupSource = session.cleanupSource;
+  session.cleanupSource = () => undefined;
+  try {
+    cleanupSource();
+  } catch (error) {
+    ignoreExpectedError("video-depth-source-cleanup", error);
+  }
+  const workDir = session.workDir;
+  session.workDir = null;
+  if (workDir) {
     try {
-      fs.rmSync(session.workDir, { recursive: true, force: true });
-    } catch {
-      /* 临时目录清不掉不该让整次运行失败 */
+      fs.rmSync(workDir, { recursive: true, force: true });
+    } catch (error) {
+      ignoreExpectedError("video-depth-workdir-cleanup", error);
     }
   }
   sessions.delete(session.jobId);
@@ -213,7 +232,7 @@ export async function prepareVideoDepthJob(
   try {
     let source: { filePath: string; cleanup: () => void };
     try {
-      source = await resolveVideoLocalPath(payload.sourceUrl, payload.projectId);
+      source = await resolveVideoLocalPath(payload.sourceUrl, payload.projectId, session.prepareAbort.signal);
       session.cleanupSource = source.cleanup;
     } catch (error) {
       throw new VideoDepthJobError("source-unavailable", error instanceof Error ? error.message : String(error), false);
@@ -347,8 +366,8 @@ function startEncoder(session: Session & { plan: VideoDepthProcessingPlan }): Ch
   // stdin 的 error 必须有人接：取消时我们会 kill 编码器，此后仍在途的 write 会 EPIPE，
   // 没有监听器的 EPIPE 是**未捕获异常**，会直接崩主进程（check:heavy-path 的
   // child-stdin-write-unguarded 守的就是这条）。
-  child.stdin.on("error", () => {
-    /* 取消/编码器早退时的 EPIPE：由 encoderExit 统一报错，这里只负责别炸 */
+  child.stdin.on("error", (error) => {
+    ignoreExpectedError("video-depth-encoder-stdin-epipe", error);
   });
   session.encoderExit = new Promise<void>((resolve, reject) => {
     child.on("error", reject);
@@ -358,7 +377,7 @@ function startEncoder(session: Session & { plan: VideoDepthProcessingPlan }): Ch
     });
   });
   // 编码器可能在 finishVideoDepthJob await 之前因磁盘满/取消早退，提前挂 catch 防主进程 UnhandledRejection。
-  session.encoderExit.catch(() => undefined);
+  session.encoderExit.catch((error) => ignoreExpectedError("video-depth-encoder-early-exit", error));
   session.encoder = child;
   return child;
 }
@@ -510,3 +529,10 @@ export function cancelVideoDepthJob(payload: VideoDepthCancelPayload): { ok: tru
 export function disposeAllVideoDepthJobs(): void {
   for (const session of [...sessions.values()]) disposeSession(session);
 }
+
+registerInflightProbe("video-depth-jobs", {
+  count: () => sessions.size,
+  settle: async () => {
+    disposeAllVideoDepthJobs();
+  },
+});

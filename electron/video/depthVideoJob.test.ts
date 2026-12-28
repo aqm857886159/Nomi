@@ -8,7 +8,9 @@ const state = vi.hoisted(() => ({
   pendingBytes: 49_600_000,
   ensureCalls: 0,
   ensureImpl: null as null | ((options: { onProgress?: (p: { assetId: string; fileName: string; doneBytes: number; totalBytes: number }) => void; signal?: AbortSignal }) => Promise<void>),
+  resolveImpl: null as null | ((signal?: AbortSignal) => Promise<{ filePath: string; cleanup: () => void }>),
   cleanupCalls: 0,
+  spawnCalls: 0,
   frameCount: 2,
   simulateDiskFullOnWrite: false,
 }));
@@ -27,12 +29,15 @@ vi.mock("../export/ensureExecutable", () => ({
 }));
 
 vi.mock("./extractVideoFrame", () => ({
-  resolveVideoLocalPath: vi.fn(async () => ({
-    filePath: "/mock/source.mp4",
-    cleanup: () => {
-      state.cleanupCalls += 1;
-    },
-  })),
+  resolveVideoLocalPath: vi.fn(async (_url: string, _projectId: string, signal?: AbortSignal) => {
+    if (state.resolveImpl) return state.resolveImpl(signal);
+    return {
+      filePath: "/mock/source.mp4",
+      cleanup: () => {
+        state.cleanupCalls += 1;
+      },
+    };
+  }),
 }));
 
 vi.mock("./depthVideoModelCache", () => ({
@@ -48,6 +53,7 @@ vi.mock("node:child_process", async (importOriginal) => {
   return {
     ...actual,
     spawn: vi.fn((binary: string, args: string[]) => {
+      state.spawnCalls += 1;
       const child = new EventEmitter() as EventEmitter & {
         stdout: EventEmitter;
         stderr: EventEmitter;
@@ -133,7 +139,9 @@ describe("depthVideoJob per-project mutex before download and extraction", () =>
     state.pendingBytes = 49_600_000;
     state.ensureCalls = 0;
     state.ensureImpl = null;
+    state.resolveImpl = null;
     state.cleanupCalls = 0;
+    state.spawnCalls = 0;
     state.frameCount = 2;
     state.simulateDiskFullOnWrite = false;
   });
@@ -293,5 +301,55 @@ describe("depthVideoJob per-project mutex before download and extraction", () =>
     );
     expect(retry.totalFrames).toBe(2);
     cancelVideoDepthJob({ jobId: retry.jobId });
+  });
+
+  it("aborts in-flight source resolution on disposeAllVideoDepthJobs, never spawns ffprobe/ffmpeg, and runs cleanup once", async () => {
+    const resolveEntered = deferred<void>();
+    const resolveGate = deferred<{ filePath: string; cleanup: () => void }>();
+    let observedSignal: AbortSignal | undefined;
+    state.resolveImpl = (signal) => {
+      observedSignal = signal;
+      resolveEntered.resolve();
+      return resolveGate.promise;
+    };
+
+    const pending = prepareVideoDepthJob(
+      { projectId: "proj-1", nodeId: "node-1", sourceUrl: "https://example.com/clip.mp4" },
+      () => undefined,
+    );
+    await resolveEntered.promise;
+    disposeAllVideoDepthJobs();
+    expect(observedSignal?.aborted).toBe(true);
+
+    resolveGate.resolve({
+      filePath: "/mock/late.mp4",
+      cleanup: () => {
+        state.cleanupCalls += 1;
+      },
+    });
+    await expect(pending).rejects.toMatchObject({ name: "VideoDepthJobError", code: "media-failed" });
+    expect(state.spawnCalls).toBe(0);
+    expect(state.cleanupCalls).toBe(1);
+  });
+
+  it("disposes cancelled mid-download sessions idempotently so source cleanup executes exactly once", async () => {
+    const downloadEntered = deferred<void>();
+    const downloadGate = deferred<void>();
+    state.ensureImpl = ({ signal }) =>
+      new Promise<void>((resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+        void downloadGate.promise.then(resolve);
+        downloadEntered.resolve();
+      });
+
+    const pending = prepareVideoDepthJob(
+      { projectId: "proj-1", nodeId: "node-1", sourceUrl: "nomi-local://asset/proj-1/a.mp4" },
+      () => undefined,
+    );
+    await downloadEntered.promise;
+    cancelVideoDepthJob({ jobId: "node-1" });
+    downloadGate.resolve();
+    await expect(pending).rejects.toBeInstanceOf(VideoDepthJobError);
+    expect(state.cleanupCalls).toBe(1);
   });
 });
