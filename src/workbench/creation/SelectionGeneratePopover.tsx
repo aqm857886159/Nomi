@@ -2,6 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/react'
 import { IconPencil } from '@tabler/icons-react'
+import { isEditorReady } from '../common/useNomiRichTextEditor'
 import { SelectionFormats } from './WritingTools'
 import { WorkbenchButton } from '../../design/actions'
 import { TEXT_ACTION_INTENT_PROPS } from '../api/textActionIntent'
@@ -207,7 +208,7 @@ export default function SelectionGeneratePopover({
   }, [editor, normalizedText, hidden])
 
   React.useEffect(() => {
-    if (!editor) return
+    if (!isEditorReady(editor)) return
     const dom = editor.view.dom
     const start = () => { dragging.current = true }
     const finish = () => {
@@ -299,7 +300,7 @@ export default function SelectionGeneratePopover({
   }, [editor, placement, updatePosition])
 
   React.useEffect(() => {
-    if (!editor || !normalizedText) return
+    if (!isEditorReady(editor) || !normalizedText) return
     const root = (rootRef.current?.closest('.workbench-editor') ??
       editor.view.dom.closest('.workbench-editor')) as HTMLElement | null
     const scrollRoot = root?.querySelector('.workbench-editor__scroll')

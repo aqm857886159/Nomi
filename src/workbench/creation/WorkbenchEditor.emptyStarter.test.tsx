@@ -11,6 +11,7 @@ import { createDefaultTimeline } from '../timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../workbenchStore'
 import type { WorkbenchDocument } from '../workbenchTypes'
 import WorkbenchEditor from './WorkbenchEditor'
+import SelectionGeneratePopover from './SelectionGeneratePopover'
 import DocumentListSidebar from './DocumentListSidebar'
 
 class ResizeObserverStub {
@@ -104,6 +105,23 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     })
     return container!.querySelector<TiptapEditorHTMLElement>('.tiptap')!.editor!
   }
+
+  it('skips binding selection listeners to an unmounted editor until the next live draft', async () => {
+    const stale = await mountEditor()
+    await act(async () => { root!.render(null) })
+    stale.destroy()
+    expect(stale.isDestroyed).toBe(true)
+    for (const selectedText of ['', '上一稿']) {
+      await act(async () => {
+        root!.render(<SelectionGeneratePopover editor={stale} selectedText={selectedText}
+          selectionVersion={0} launchStoryboard={null} />)
+      })
+      expect(container!.querySelector('.workbench-selection-popover')).toBeNull()
+    }
+    const next = await mountEditor()
+    act(() => { next.commands.insertContent('下一稿') })
+    expect(next.view.dom.textContent).toBe('下一稿')
+  })
 
   const writingCases = [
     { locale: 'zh-CN', full: '拆整篇', part: '拆选段', plan: '分镜方案', add: '新建方案' },
