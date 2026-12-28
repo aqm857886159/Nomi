@@ -41,35 +41,42 @@ export async function contentHashForFile(filePath: string, signal?: AbortSignal)
   return (await hashSnapshot(filePath, signal)).hash;
 }
 
-function verifySource(stat: fs.BigIntStats, expected?: fs.BigIntStats): void {
-  if (!stat.isFile() || (expected && (!sameFileIdentity(expected, stat) || stat.size !== expected.size
-    || stat.mtimeNs !== expected.mtimeNs || stat.ctimeNs !== expected.ctimeNs))) {
+type SizeCheck = (bytes: number) => void;
+
+function verifySource(stat: fs.BigIntStats, expected?: fs.BigIntStats, checkSize?: SizeCheck): void {
+  if (!stat.isFile() || (expected && !sameFileIdentity(expected, stat))) {
+    throw new Error("source file is unavailable");
+  }
+  if (!expected) return;
+  // 录音还在写时先按实际大小报超限或剩余空间不足。即使容量够，也不能用已经过期的文件头继续。
+  if (stat.size !== expected.size) checkSize?.(Number(stat.size));
+  if (stat.size !== expected.size || stat.mtimeNs !== expected.mtimeNs || stat.ctimeNs !== expected.ctimeNs) {
     throw new Error("source file is unavailable");
   }
 }
 
 /** 不跟随叶子软链。文件名相同也不能把上一件的文件头、尺寸或封面交给下一件。 */
-export async function assetSourceStat(filePath: string, signal?: AbortSignal, expected?: fs.BigIntStats) {
+export async function assetSourceStat(filePath: string, signal?: AbortSignal, expected?: fs.BigIntStats, checkSize?: SizeCheck) {
   signal?.throwIfAborted();
   const stat = await fs.promises.lstat(filePath, { bigint: true });
   signal?.throwIfAborted();
-  verifySource(stat, expected);
+  verifySource(stat, expected, checkSize);
   return stat;
 }
 
 /** 先挡设备和管道；两步之间换成 FIFO 也不能阻塞打开。句柄和读完时的目录项都要核对。 */
 export async function withAssetSource<T>(
   filePath: string, signal: AbortSignal | undefined, expected: fs.BigIntStats | undefined,
-  read: (file: FileHandle, stat: fs.BigIntStats) => Promise<T>,
+  read: (file: FileHandle, stat: fs.BigIntStats) => Promise<T>, checkSize?: SizeCheck,
 ): Promise<T> {
-  const stat = await assetSourceStat(filePath, signal, expected);
+  const stat = await assetSourceStat(filePath, signal, expected, checkSize);
   const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
   const file = await fs.promises.open(filePath, O_RDONLY | (O_NOFOLLOW ?? 0) | (O_NONBLOCK ?? 0));
   try {
-    verifySource(await file.stat({ bigint: true }), stat);
+    verifySource(await file.stat({ bigint: true }), stat, checkSize);
     signal?.throwIfAborted();
     const result = await read(file, stat);
-    await assetSourceStat(filePath, signal, stat);
+    await assetSourceStat(filePath, signal, stat, checkSize);
     return result;
   } finally {
     await file.close();

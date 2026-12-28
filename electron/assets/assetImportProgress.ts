@@ -74,7 +74,7 @@ export async function copyFileWithProgress(
       await pipeline(source, target, { signal });
     }
     return target.bytesWritten;
-  });
+  }, checkSize);
   signal?.throwIfAborted();
   // 读到最后一块时写端还可能失败，完成只在复制成功、原件仍匹配后报一次。
   onProgress?.(completed, completed);
