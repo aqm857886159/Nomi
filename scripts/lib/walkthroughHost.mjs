@@ -1,7 +1,6 @@
 // 共享走查宿主辅助库（Q-smell 味道② 收口 `scripts/*-walkthrough.mjs` 公共样板）。
 // 提供窗口尺寸与错误收集、截图与几何测量、本地 mock HTTP 启动与延迟 SSE、
 // 设置三级模型弹窗 DOM 态探针、空白项目画布/ComfyUI 入口导航、seed 项目定位与 nomi-local:// 探针。
-import { existsSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { newProjectEntry } from '../../tests/ux/_shell.mjs'
 
@@ -206,31 +205,6 @@ export async function openBlankProjectCanvas(
     }
     if (canvasSettleMs > 0) await win.waitForTimeout(canvasSettleMs)
   }
-}
-
-/** 从首页进入「接入模型」并启用/展开本地 ComfyUI 设置页。 */
-export async function openLocalComfyuiSettings(win) {
-  await win.getByRole('button', { name: '接入模型', exact: false }).first().click()
-  await win.waitForTimeout(1000)
-  await win.getByText('有本地 ComfyUI', { exact: false }).first().click()
-  await win.waitForTimeout(500)
-  await win.getByText('本地 ComfyUI', { exact: true }).first().click()
-  await win.waitForTimeout(400)
-  await win.getByRole('button', { name: '启用 ComfyUI', exact: false }).first().click()
-  await win.waitForTimeout(2200)
-  await win.getByText('本地 ComfyUI', { exact: true }).first().click()
-  await win.waitForTimeout(600)
-}
-
-/** 在隔离项目目录中定位首个已落盘的 project.json（兼容 .nomi/project.json 与根目录 project.json）。 */
-export function findSeededProjectFile(isolatedProjects) {
-  const projectDirs = readdirSync(isolatedProjects, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => path.join(isolatedProjects, entry.name))
-  const projectFile = projectDirs
-    .flatMap((dir) => [path.join(dir, '.nomi', 'project.json'), path.join(dir, 'project.json')])
-    .find((candidate) => existsSync(candidate))
-  return { projectFile, projectDirs }
 }
 
 /** 轮询 DOM 中由应用真实生成的首个 nomi-local:// 地址。 */
