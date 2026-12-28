@@ -169,5 +169,6 @@ export const savedTrackType = (track: TrackIdentity): TimelineClipType =>
 export const trackForClipType = <T extends TimelineTrack>(timeline: Rows<T>, clipType: TimelineClipType): T | undefined =>
   (clipType === 'audio' ? soundRows(timeline) : pictureRows(timeline))[0]
 
+export type TimelineRowKind = 'picture' | 'sound'
 /** 放到第几行。画面 0 是主行，往上 1、2……，往下 -1、-2……；声音 0 是第一行，往下 1、2……。insert = 在这儿新开一行，原来的往外让。 */
-export type TimelineRowTarget = { layer: number; insert?: boolean }
+export type TimelineRowTarget = { layer: number; insert?: boolean; rowKind?: TimelineRowKind }

@@ -55,9 +55,9 @@ export function createEditingFileLanding(project: ProjectExecutionContext, targe
   const { timeline, timelineHistory } = current
   if (isLookingBack(current) || timelineHistory.gestureBase() !== undefined) return null
   if (project.signal.aborted || !isProjectExecutionContextCurrent(project)) return null
-  const { startFrame, layer, insert } = target
+  const { startFrame, layer, insert, rowKind } = target
   if (!Number.isSafeInteger(startFrame) || startFrame < 0 || !Number.isSafeInteger(layer)) return null
-  const drop = { startFrame, layer, insert }
+  const drop = { startFrame, layer, insert, rowKind }
   const { fps } = timeline
   const revision = timelineRevisionOf(timeline)
   const unchanged = () => {

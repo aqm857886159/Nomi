@@ -308,6 +308,19 @@ it('does not submit the good prefix of a looping directory or leave the batch bu
   untouched()
 })
 
+it('warns when placement failed and restoring the timeline also failed', async () => {
+  const { sent, read } = await mountBatch()
+  await act(async () => {
+    void read().drop([clip(1)], () => ({
+      place: async () => ({ status: 'failed', error: 'write rejected', recovered: false, placed: 0, skipped: [] }),
+    }))
+  })
+  await act(async () => sent[0]!.finish())
+  expect(read().feedback?.notice).toBe(i18n.t('timelineEditor.adoption.needsRecovery'))
+  expect(read().value.order?.size).toBe(1)
+  expect(read().value.busy).toBe(false)
+})
+
 it('ends the placement notice when stopped after the last copy', async () => {
   const { sent, cancelled, read, untouched } = await mountBatch()
   await act(async () => {

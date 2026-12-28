@@ -131,7 +131,8 @@ export function useEditingBatch() {
             refresh()
           },
         })
-        if (!capture || !current() || signal.aborted || !order.size) return
+        signal.throwIfAborted()
+        if (!capture || !current() || !order.size) return
         if (!landing) {
           progress.notice = t('assetLibrary.importKept')
           return
@@ -146,6 +147,9 @@ export function useEditingBatch() {
           for (const name of placed.skipped) {
             progress.skipped.push({ name, reason: t('assetLibrary.importNotPlaced') })
           }
+        } else if (placed.status === 'failed') {
+          logRendererError('asset-import-failed', placed.error, { recovered: placed.recovered })
+          progress.notice = placed.recovered ? t('assetLibrary.importKept') : t('timelineEditor.adoption.needsRecovery')
         } else progress.notice = t('assetLibrary.importKept')
       }
       return run().catch((error: unknown) => {

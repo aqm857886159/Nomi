@@ -43,10 +43,9 @@
 | 先确认再写、队列停下、已入库项保留、按请求取消、源文件与目标隔离 | `libraryBatch.test.ts`、`assetsIpcImportStop.test.ts`、`assetImportProgress.test.ts`、`projectAssetImportDedup.test.ts` |
 | 仅有文件头的 PNG、完整结尾却解码为空、预览缺失、同批好文件 | `assetPreview.test.ts` |
 | 拒收后不回退为成功，重试仍按原因点名，手机照片保留原路径 | `assetImportAdapter.test.ts`、`phonePhotoImport.test.ts` |
+| 反序完成的两项按原顺序排片，混合文件夹展开后保留高亮行，空轴从零开始，撤销一次清掉整批。切回看、换项目、停止或松手位置失效时不能落入另一条剪辑 | `useEditingBatch.test.tsx`、`editingFileLanding.test.ts` |
 
 仍需实测不同磁盘的新增占用、首帧等待及取消时延。系统接收克隆请求不能证明 APFS 或 ReFS 实际共享数据块。时间轴的放置与撤销由剪辑落点单独验收。
-
-| 反序完成的两项按原顺序排片，空轴从零开始，撤销一次清掉整批。切回看、换项目、停止或松手位置失效时不能落入另一条剪辑 | `useEditingBatch.test.tsx`、`editingFileLanding.test.ts` |
 
 ### 5. 这一整块归谁
 

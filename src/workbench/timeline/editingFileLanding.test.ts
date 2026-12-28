@@ -5,6 +5,8 @@ import type { ProjectExecutionContext } from '../project/projectCanvasReadSurfac
 import { useWorkbenchStore } from '../workbenchStore'
 import { createEditingFileLanding } from './editingFileLanding'
 import { createDefaultTimeline } from './kernel/timelineSavedForm'
+import { rowTargetAt, type TimelineRowsMeasured } from './timelineLanding'
+import { drawnRows, pictureRows, soundRows } from './timelineTypes'
 
 const state = useWorkbenchStore.getState
 const initial = state()
@@ -89,6 +91,46 @@ it('lands a mixed folder in receipt order at the captured frame and undoes the e
   expect(state().timelineHistory.entries.pastStates).toHaveLength(depth)
   state().redoTimeline()
   expect(state().timeline.tracks).toEqual(after.tracks)
+})
+
+it.each([
+  { family: 'audio first', y: -10, layer: 1, withVideo: true, badFirst: false },
+  { family: 'audio only', y: 45, layer: -1, withVideo: false, badFirst: false },
+  { family: 'first video skipped', y: 45, layer: -1, withVideo: true, badFirst: true },
+])('keeps the highlighted row family when the folder resolves to $family', async ({ y, layer, withVideo, badFirst }) => {
+  const { project } = session()
+  for (const [id, startFrame] of [['a', 0], ['b', 30]] as const) {
+    state().addTimelineClipAtFrame({
+      id, type: 'video', sourceNodeId: id, label: id, startFrame, endFrame: startFrame + 30,
+      frameCount: 30, offsetStartFrame: 0, offsetEndFrame: 0,
+    }, startFrame)
+  }
+  const before = state().timeline
+  const depth = state().timelineHistory.entries.pastStates.length
+  const rows: TimelineRowsMeasured = drawnRows(before).map(({ role, layer }, index) => ({
+    kind: role === 'sound' ? 'sound' : 'picture', layer, top: index * 30, bottom: index * 30 + 28, waiting: false,
+  }))
+  // 目录没有 MIME，松手时高亮画面。读完后第一份能用的却是声音。
+  const rowKind = 'picture' as const
+  const target = { startFrame: 30, rowKind, ...rowTargetAt(rows, rowKind, y) }
+  expect(target).toMatchObject({ layer, insert: true })
+  const landing = createEditingFileLanding(project, target)!
+  const result = await landing.place([
+    ...(badFirst ? [receipt('00-broken.mp4', 'video')] : []),
+    receipt('01-bgm.wav', 'audio', 1),
+    ...(withVideo ? [receipt('02-shot.mp4', 'video', 2)] : []),
+  ])
+  expect(result).toEqual({ status: 'placed', placed: withVideo ? 2 : 1, skipped: badFirst ? ['00-broken.mp4'] : [] })
+
+  const after = state().timeline
+  expect(pictureRows(after)[0]?.clips.map(c => [c.id, c.startFrame, c.endFrame])).toEqual([['a', 0, 30], ['b', 30, 60]])
+  expect(soundRows(after).map(row => row.clips.map(c => [c.label, c.startFrame]))).toEqual([[['01-bgm.wav', 30]]])
+  expect(drawnRows(after).filter(row => row.role === 'overlay').map(row =>
+    [row.layer, row.track.clips.map(c => [c.label, c.startFrame])],
+  )).toEqual(withVideo ? [[layer, [['02-shot.mp4', 30]]]] : [])
+  expect(state().timelineHistory.entries.pastStates).toHaveLength(depth + 1)
+  state().undoTimeline()
+  expect(state().timeline.tracks).toEqual(before.tracks)
 })
 
 it('does not write into a changed cut or an identical replacement timeline during preparation', async () => {

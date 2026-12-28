@@ -1,10 +1,9 @@
 import { editTimeline, type TimelineOperation } from './kernel/timelineKernel'
-import { drawnRows, pictureRows, soundRows, underRows, type TimelineClip, type TimelineRow, type TimelineRowTarget, type TimelineState } from './timelineTypes'
+import { drawnRows, pictureRows, soundRows, underRows, type TimelineClip, type TimelineRow, type TimelineRowKind as RowKind, type TimelineRowTarget, type TimelineState } from './timelineTypes'
 
 // 「松手会落在哪」只在这里答。拖时间轴上的、从镜头格和素材格拖进来的、从电脑里拖进来的，都走这两步：
 // 先看指针在哪一行（rowTargetAt），再让内核真做一遍（landingOf）。屏上亮的就是它做出来的结果，松手再做一遍还是它。
 
-type RowKind = 'picture' | 'sound'
 type Rows = Pick<TimelineState, 'tracks'>
 /** 屏上现在画着的一行，从上到下排。waiting = 平时空着不画、等着接东西才画出来的。 */
 export type TimelineRowsMeasured = readonly { kind: RowKind; layer: number; top: number; bottom: number; waiting: boolean }[]
