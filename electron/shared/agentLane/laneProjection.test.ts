@@ -188,6 +188,37 @@ describe('lane user attachments', () => {
   const facts = { pricing: 'unpriced' as const, supportedThinkingLevels: ['off' as const] }
   const display = { url: 'nomi-local://a', fileName: '剧本.txt', contentType: 'text/plain', sizeBytes: 12, kind: 'file' as const }
 
+  it('reprojects only the sent canvas subjects from a reopened transcript, including explicit exclusions', () => {
+    const canvasResult = { resultId: 'version-b2', versionNo: 2 }
+    const handle = {
+      kind: 'canvasNode', id: 'canvas-node:b', targetId: 'b', revision: '7', intentRole: 'subject',
+      locator: { type: 'canvasSelection', nodeIds: ['b'] }, canvasResult,
+      display: { title: 'Same name', posterUrl: 'nomi-local://private/poster' }, extensions: { body: 'private text' },
+    }
+    const handles = [
+      { ...handle, id: 'canvas-node:a', targetId: 'a', intentRole: 'source' },
+      handle,
+      { ...handle, id: 'canvas-node:c', targetId: 'c' },
+    ]
+    const context = { approvalPolicy: policy, target: { kind: 'canvas', nodeIds: ['a', 'b'] }, contextSnapshot: { version: 1, handles } }
+    const transcript = [
+      input(1, 'Edit this', context),
+      input(2, 'No selection', { ...context, target: { kind: 'canvas', nodeIds: [] } }),
+      input(3, 'Legacy', { approvalPolicy: policy }),
+    ]
+    for (const loaded of [
+      projectLaneSnapshot(laneWith(transcript), facts),
+      projectLaneSnapshot(laneWith(structuredClone(transcript)), facts),
+      projectLaneSnapshot(laneWith([]), facts, undefined, structuredClone(transcript)),
+    ]) {
+      const { parts } = trimLaneProjectionForIpc(loaded)
+      expect(parts[0]).toMatchObject({ kind: 'user', canvasReferences: [{ targetId: 'b', title: 'Same name', canvasResult }] })
+      expect(parts[1]).not.toHaveProperty('canvasReferences')
+      expect(parts[2]).not.toHaveProperty('canvasReferences')
+      expect(JSON.stringify(parts)).not.toMatch(/private text|nomi-local|contextSnapshot/)
+    }
+  })
+
   it('an attached file stays on the user segment that carried it — and only that one', () => {
     const projection = projectLaneSnapshot(laneWith([
       input(1, '总结这个文件', { approvalPolicy: policy, attachments: [{ assetId: 'asset-1', version: 1 }] }),

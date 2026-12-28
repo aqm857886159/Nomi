@@ -15,7 +15,7 @@ vi.mock('../projects/repository', async (importOriginal) => ({
   projectDirById: (id: string) => path.join(root, id),
 }))
 const { copyAssetFile, listProjectAssets, moveAssetFile } = await import('./projectAssetStore')
-const { reapAbandonedUploadStaging } = await import('./scratchCleanup')
+const { createUploadStagingDirSync, removeScratchAfterUseSync, reapAbandonedUploadStaging } = await import('./scratchCleanup')
 type Asset = { id: string; data: { absolutePath: string } }
 const bytes = Buffer.from('real media bytes for sharing violation')
 
@@ -35,14 +35,19 @@ afterAll(() => fs.rmSync(root, { recursive: true, force: true }))
 describe('asset import under Windows sharing violations', () => {
   it('reports a native import as successful when the staging directory cannot be removed afterwards', async () => {
     const source = path.join(root, 'source.png'); fs.writeFileSync(source, bytes)
-    const realRm = fs.promises.rm.bind(fs.promises)
-    vi.spyOn(fs.promises, 'rm').mockImplementation((async (target: fs.PathLike, options?: fs.RmOptions) => {
-      if (path.basename(String(target)).startsWith('.nomi-upload-')) throw sharingViolation('EBUSY', String(target))
-      return realRm(target, options)
-    }) as typeof fs.promises.rm)
+    const unlink = fs.unlinkSync.bind(fs)
+    let failures = 0
+    vi.spyOn(fs, 'unlinkSync').mockImplementation(target => {
+      if (path.basename(String(target)) === 'content') {
+        failures++
+        throw sharingViolation('EBUSY', String(target))
+      }
+      return unlink(target)
+    })
 
     const asset = await copyAssetFile('one', source, 'photo.png', 'image/png', { kind: 'upload' }, null) as Asset
     expect(fs.readFileSync(asset.data.absolutePath)).toEqual(bytes)
+    expect(failures).toBeGreaterThan(0)
     expect(listProjectAssets({ projectId: 'one' }).items).toHaveLength(1)
   })
 
@@ -87,15 +92,19 @@ describe('asset import under Windows sharing violations', () => {
     expect(fs.existsSync(source)).toBe(false)
   })
 
-  it('reaps staging directories abandoned by a killed process, and only those', () => {
+  it('reclaims a failed release but leaves unknown older directories intact', () => {
     const projectRoot = path.join(root, 'one')
-    const abandoned = fs.mkdtempSync(path.join(projectRoot, '.nomi-upload-'))
-    const inFlight = fs.mkdtempSync(path.join(projectRoot, '.nomi-upload-'))
-    const old = new Date(Date.now() - 60 * 60_000)
-    fs.utimesSync(abandoned, old, old)
-
+    const unknown = fs.mkdtempSync(path.join(projectRoot, '.nomi-upload-'))
+    fs.utimesSync(unknown, 1, 1)
+    const released = createUploadStagingDirSync(projectRoot)
+    fs.writeFileSync(path.join(released, 'content'), bytes)
+    const fail = vi.spyOn(fs, 'unlinkSync').mockImplementation(() => { throw sharingViolation('EBUSY', released) })
+    try {
+      removeScratchAfterUseSync(released)
+      expect(fs.existsSync(released)).toBe(true)
+    } finally { fail.mockRestore() }
     reapAbandonedUploadStaging(projectRoot)
-    expect(fs.existsSync(abandoned)).toBe(false)
-    expect(fs.existsSync(inFlight)).toBe(true)
+    expect(fs.existsSync(released)).toBe(false)
+    expect(fs.existsSync(unknown)).toBe(true)
   })
 })

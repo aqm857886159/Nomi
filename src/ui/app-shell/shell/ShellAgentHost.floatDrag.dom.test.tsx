@@ -12,7 +12,9 @@ vi.mock('../../../design', async (importOriginal) => {
 })
 import { ShellAgentHost } from './ShellAgentHost'
 import { AgentPanelHeaderSlotContext } from './agentPanelHeaderSlot'
-import { chooseAgentPlacement, useAgentFormStore } from './agentFormStore'
+import { EDGE_GAP, FLOAT_MIN, chooseAgentPlacement, useAgentFormStore } from './agentFormStore'
+import { useGenerationViewStore } from '../../../workbench/generation/list/generationViewStore'
+import { BOTTOM_DOCK_ATTR } from '../../../workbench/generation/workspaceBottomDocks'
 
 class StubResizeObserver { observe() {} unobserve() {} disconnect() {} }
 ;(globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = StubResizeObserver
@@ -68,4 +70,54 @@ describe('F6-B 浮窗：按住头部起拖，两页走同一路径', () => {
   it('正文按下不起拖', async () => {
     expect(await dragHeader('creation', false, 'body')).toBe(false)
   })
+})
+
+it('画布默认浮窗让开同列工具条，列表和手动摆放仍用完整的浮层位', () => {
+  const workspace = document.createElement('div')
+  workspace.className = 'workbench-generation'
+  const layer = document.createElement('div')
+  const toolbar = document.createElement('div')
+  toolbar.setAttribute(BOTTOM_DOCK_ATTR, 'true')
+  workspace.append(layer, toolbar)
+  document.body.appendChild(workspace)
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  const stage = new DOMRect(60, 44, 644, 540)
+  const bar = new DOMRect(367, 528, 273, 40)
+  Object.defineProperties(layer, { clientWidth: { value: stage.width }, clientHeight: { value: stage.height } })
+  layer.getBoundingClientRect = () => stage
+  toolbar.getBoundingClientRect = () => bar
+  const forms = useAgentFormStore.getState()
+  const view = useGenerationViewStore.getState()
+  const panel = () => layer.querySelector('[data-agent-float]')!.parentElement!
+  try {
+    useAgentFormStore.setState(useAgentFormStore.getInitialState(), true)
+    view.setView('canvas')
+    chooseAgentPlacement('generation', 'float')
+    flushSync(() => root.render(<ShellAgentHost surface="generation" dockTarget={null} layerTarget={layer} agent={<Agent />} />))
+    const height = Number.parseFloat(panel().style.height)
+    expect(height).toBeGreaterThanOrEqual(FLOAT_MIN.height)
+    expect(height).toBe(bar.top - stage.top - 2 * EDGE_GAP)
+    expect(useAgentFormStore.getState().bySurface.generation.float).toBeNull()
+
+    flushSync(() => view.setView('list'))
+    expect(Number.parseFloat(panel().style.height)).toBeGreaterThan(height)
+    toolbar.getBoundingClientRect = () => new DOMRect(stage.left, bar.top, 120, bar.height)
+    flushSync(() => view.setView('canvas'))
+    expect(Number.parseFloat(panel().style.height)).toBeGreaterThan(height)
+    flushSync(() => view.setView('list'))
+    toolbar.getBoundingClientRect = () => bar
+    flushSync(() => view.setView('canvas'))
+    expect(Number.parseFloat(panel().style.height)).toBe(height)
+    const manual = { x: 100, y: 52, width: 355, height: 480 }
+    flushSync(() => forms.setFloatRect('generation', manual))
+    expect(panel().style.height).toBe('480px')
+    expect(panel().style.width).toBe('355px')
+    expect(panel().style.transform).toContain('translate(100px,52px)')
+  } finally {
+    root.unmount()
+    workspace.remove()
+    useAgentFormStore.setState(forms, true)
+    useGenerationViewStore.setState(view, true)
+  }
 })

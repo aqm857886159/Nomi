@@ -32,6 +32,7 @@ import { taskReferenceSchema } from '../shared/agentCapabilities/taskReference'
 import { GENERATE_USER_DECISION_KEY, type GenerateUserDecision } from '../shared/agentLane/generateUserDecision'
 import type { GenerationInvocationContext } from '../shared/agentCapabilities/generationInvocationContext'
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
+import { sentCanvasSelection } from './laneModelContext'
 import type { AgentModelEntry } from '../shared/agentCapabilities/availableModels'
 import type { DraftShotModelDefaults } from '../shared/agentCapabilities/verbs/draftShotsProjection'
 import { recordTurnGenerationHold, TURN_GENERATION_HOLD_MESSAGE, TURN_GENERATION_HOLD_NEXT } from './turnGenerationHold'
@@ -180,7 +181,10 @@ function captureGenerationContext(
     && typeof context.preconditions.document.contentHash === 'string'
     ? { documentId: context.documentId, revision: context.preconditions.document.revision, contentHash: context.preconditions.document.contentHash }
     : undefined;
-  return source || modelNames.modelNames ? { ...modelNames, ...(source ? { sourceDocument: source } : {}) } : undefined;
+  const canvasSubjects = sentCanvasSelection(context)?.subjects;
+  return source || modelNames.modelNames || canvasSubjects?.length
+    ? { ...modelNames, ...(source ? { sourceDocument: source } : {}), ...(canvasSubjects?.length ? { canvasSubjects } : {}) }
+    : undefined;
 }
 
 /**
@@ -317,7 +321,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       if (entry.prepared.kind === 'direct' || entry.prepared.kind === 'seenFirst') {
         // The lane's approval note is already durable before this callback; no G5 journal is fabricated.
         entry.approved = true
-        if (isCurrentShotWrite(entry.call.toolName)) {
+        if (isCurrentShotWrite(entry.call.toolName) || entry.call.toolName === 'generate') {
           entry.generationContext = { ...entry.generationContext, turnId: host?.turnId, editReader: input.memory.reader(call.toolCallId) }
         }
         if (entry.call.toolName === 'generate' && host) entry.decided = await preflightGenerate(entry, host)
@@ -358,25 +362,36 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
   async function preflightGenerate(entry: Pending, host: NonNullable<Parameters<NonNullable<OpenLaneOptions['toolLifecycle']>['approved']>[2]>): Promise<RuntimeToolDecision> {
     const generation = input.generation()
     if (!generation) return generationSurfaceUnavailable()
-    if (input.directorPreviewBlocks) {
-      const args = entry.call.args as { operationId?: unknown; shotIds?: unknown }
-      const shotIds = Array.isArray(args.shotIds) ? args.shotIds.filter((value): value is string => typeof value === 'string') : undefined
+    const args = entry.call.args as { operationId?: unknown; shotIds?: unknown }
+    const names = Array.isArray(args.shotIds) ? args.shotIds.filter((value): value is string => typeof value === 'string') : undefined
+    let operationId = String(args.operationId ?? '').trim()
+    const preview = async (id: string, shotIds: readonly string[] | undefined): Promise<Extract<RuntimeToolDecision, { ok: false }> | undefined> => {
+      if (!input.directorPreviewBlocks) return
       let blocks: readonly DirectorPreviewBlock[]
       try {
         // 只读：候选里每一镜带了哪些素材、要生成多长。写者仍只有改稿入口。
         if (!generation.readShotCandidateFacts) throw new Error('director_preview_candidate_unreadable')
-        const candidate = await generation.readShotCandidateFacts(String(args.operationId ?? ''))
-        blocks = await input.directorPreviewBlocks(String(args.operationId ?? ''), shotIds, candidate)
+        const candidate = await generation.readShotCandidateFacts(id)
+        blocks = await input.directorPreviewBlocks(id, shotIds, candidate)
       } catch {
         return { ok: false, code: 'director_preview_pending', message: 'No spend card was shown and nothing was spent: Nomi could not check whether the 3D-BOX previews for these shots are ready. Call generate again in a moment.' }
       }
       if (blocks.length) return directorPreviewBlockedDecision(blocks)
     }
+    if (operationId) {
+      const blocked = await preview(operationId, names)
+      if (blocked) return blocked
+    }
+    // Resolve canvas ids before checking previews and waiting for the real offer.
+    const checkPresentation: NonNullable<GenerationInvocationContext['checkPresentation']> = async (id, shotIds) => {
+      if (operationId === id && (!names || (names.length === shotIds.length && names.every((name, i) => name === shotIds[i])))) return
+      operationId = id
+      return preview(id, shotIds)
+    }
     const { call: transport } = translate(entry.call, entry.models, entry.defaults)
-    const operationId = String((entry.call.args as { operationId?: unknown }).operationId ?? '')
     let card: ReturnType<typeof input.spendCard.whenCardCloses> | undefined
     try {
-      const presented = await generation.tryExecute(transport, host.signal, entry.generationContext) ?? generationSurfaceUnavailable()
+      const presented = await generation.tryExecute(transport, host.signal, { ...entry.generationContext, checkPresentation }) ?? generationSurfaceUnavailable()
       if (!presented.ok || !awaitsUserOnSpendCard(presented.result)) return presented
       const decided = (userDecision: GenerateUserDecision): RuntimeToolDecision =>
         ({ ok: true, result: { ...(presented.result as Record<string, unknown>), [GENERATE_USER_DECISION_KEY]: userDecision } })

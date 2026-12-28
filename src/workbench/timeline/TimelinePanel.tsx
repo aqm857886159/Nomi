@@ -323,7 +323,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
         viewportWidth={contentViewportWidth}
         onRegenerate={handleRegenerate}
         onArrange={handleArrange}
-        onAddMusic={openMusic}
+        onAddMusic={density === 'compact' ? openMusic : undefined}
         onOpenShortcuts={openShortcuts}
         onCollapse={onCollapse}
       />
@@ -404,7 +404,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
               />
             ))}
             {/* 拎着东西进来就让位：这时只亮能落的那一行。 */}
-            {durationFrame === 0 && !incoming ? <TimelineEmpty onCanvas={Boolean(onCollapse)} onArrange={handleArrange} /> : null}
+            {durationFrame === 0 && !incoming ? <TimelineEmpty onCanvas={Boolean(onCollapse)} onArrange={handleArrange} viewportWidth={contentViewportWidth} /> : null}
           </div>
         </div>
         {contextMenu ? <TimelineContextMenu target={contextMenu.target} x={contextMenu.x} y={contextMenu.y} onClose={() => setContextMenu(null)} onRegenerate={handleRegenerate} onChangeTransition={openTimelineTransitionPicker} onArrange={handleArrange} onAddAssets={openAssets} onFeedback={presentFeedback} /> : null}

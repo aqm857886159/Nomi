@@ -33,6 +33,8 @@ export type ModelParameterControl = {
   }[];
   /** A numeric selection and the number of inputs in this slot must fit in one provider budget. */
   sharedSlotBudget?: { slot: ArchetypeReferenceSlotKind; max: number };
+  /** Keep the saved selection visible for the user to resolve. Send-time validation still applies. */
+  retainUnavailableValue?: true;
   defaultValue?: string | number | boolean;
   min?: number;
   max?: number;
@@ -171,6 +173,12 @@ export type FixedVideoOutput = { durationSeconds?: number; audioTrack?: true };
 
 export type ModelArchetype = {
   fixedOutputByVendor?: Readonly<Record<string, FixedVideoOutput>>;
+  /** Extra option constraints on exact connection names sharing a vendor profile. */
+  connectionOptionConstraints?: readonly {
+    vendorKey: string;
+    modelKeys: readonly string[];
+    byKey: Readonly<Record<string, NonNullable<ModelParameterControl["optionConstraints"]>>>;
+  }[];
   /** Older shared profile IDs accepted only when model identity matches this profile. */
   legacyIds?: string[];
   id: string;

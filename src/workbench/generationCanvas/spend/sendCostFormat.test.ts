@@ -527,6 +527,11 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
 
   it('约价与缺额数字只在 sendCostFormat 格式化；发送键只管画', () => {
     const button = 'src/workbench/generationCanvas/nodes/ComposerSendButton.tsx'
+    const preview = 'src/workbench/generationCanvas/spend/useNodePricePreview.ts'
+    // 换参考后要能识别卡上是否还印着旧价，只准拿可展示性判据，不在这里格式化。
+    expect(fs.readFileSync(path.join(root, preview), 'utf8').split(/\r?\n/).filter(line => line.includes('sendCostFormat'))).toEqual([
+      "import { printableQuote } from './sendCostFormat'",
+    ])
     expect(fs.readFileSync(path.join(root, button), 'utf8').split(/\r?\n/).filter(line => line.includes('sendCostFormat'))).toEqual([
       "import type { SendCostLabel } from '../spend/sendCostFormat'",
     ])
@@ -537,6 +542,7 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
       // 合计逐段画（A2.1 第 2 轮）：只拿段的类型和「 + 」连接符，不格式化数字。
       'src/workbench/generationCanvas/spend/SendCostAmount.tsx',
       'src/workbench/generationCanvas/spend/sendCostLowBalance.ts',
+      preview,
       // 「帮写」的悬停里写的约价：只拿格式化好的那句字。
       'src/workbench/generationCanvas/spend/useRewriteCost.ts',
       'src/workbench/generationCanvas/spend/useSendCost.ts',

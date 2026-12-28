@@ -2,7 +2,7 @@
  * 「项目在哪」入口 × 路径形状 × 状态矩阵（docs/plan/2026-10-29-project-location-owner.md ★9 ①–⑦，第一刀）。
  *
  * 一、入口拒绝 Nomi 自己的目录（不变量 ④）：会把项目放到某个位置的六个入口——设置「新项目默认位置」选位置、
- *    设置「检查目录」、「打开已有文件夹」的选择与打开、渲染层「新建项目」（同步 IPC nomi:projects:create）、
+ *    设置「检查目录」、「打开已有文件夹」的选择与打开、渲染层「新建项目」（异步 IPC nomi:projects:create）、
  *    外部 Agent 建项目（createNamedProject）——× Nomi 自己的五个目录 × 五种路径形状：全拒，被拒时整棵临时盘
  *    （含设置与登记）一个字节都不变。反例：用户自己的五种位置六个入口全放行；环境变量托管的位置不判。
  * 二、状态（不变量 ①②③⑤）：改名、挪盘、默认根整个挪走又被建回、两个文件夹都在的副本、原件扔了的副本、
@@ -57,29 +57,12 @@ import { writeProjectsRoot } from "../settings/projectLocationSettings";
 import { getSettingsRoot } from "../settings/settingsRoot";
 import { projectLocationRejection, workspaceFolderCopy, type AppOwnedLocationKind } from "../shared/contracts/projectLocation";
 import { resetLegacyDiscoveryGuard } from "../workspace/legacyProjectMigration";
+import { getWorkspaceRepositoryDeps } from "../runtimePaths";
+import { prepareWorkspaceRegistration } from "../workspace/workspaceRegistryRecovery";
 import { openWorkspaceFolder, selectWorkspaceFolder } from "../workspace/workspaceIpc";
 import { findRecentWorkspace, listRecentWorkspaces } from "../workspace/workspaceRegistry";
-import { registerProjectsIpc } from "./projectsIpc";
-import { createProject, deleteProject, diagnoseProject, listProjects, projectDirById, readProject, readProjectAsync, recoverProject, saveProject } from "./repository";
-
-// 渲染层「新建项目」走的同一个同步 IPC 处理函数（main.ts 用同一组 repository 函数注册它）。
-const syncHandlers = new Map<string, (record: unknown) => unknown>();
-registerProjectsIpc({
-  registerSyncIpc: (channel, handler) => syncHandlers.set(channel, handler as unknown as (record: unknown) => unknown),
-  listProjects,
-  createProject,
-  readProject,
-  readProjectAsync,
-  saveProject,
-  deleteProject,
-  diagnoseProject,
-  recoverProject,
-});
-function rendererCreate(record: unknown): { id: string; name: string; lastKnownRootPath: string } {
-  const handler = syncHandlers.get("nomi:projects:create");
-  if (!handler) throw new Error("nomi:projects:create was not registered");
-  return handler(record) as { id: string; name: string; lastKnownRootPath: string };
-}
+import { rendererCreate } from "./__tests__/rendererCreate";
+import { createProject, deleteProject, diagnoseProject, listProjects, projectDirById, readProject } from "./repository";
 
 let base = "";
 const home = (): string => path.join(base, "home");
@@ -165,6 +148,23 @@ async function openFolder(rootPath: string, initialize = false, name?: string): 
   )) as { id: string; name: string; lastKnownRootPath: string };
 }
 
+// 桌面上选回搬过的目录时必须经过位置确认。只登记时用登记表读回结果，不能拿输入的 id 代替。
+async function selectKnownFolder(rootPath: string) {
+  const root = path.resolve(rootPath);
+  const result = await openWorkspaceFolder({ rootPath: root, initialize: false }, {
+    createProject, selectedRootPaths: new Set([root]), homedir: home(),
+    registration: {
+      prepare: selected => prepareWorkspaceRegistration(getWorkspaceRepositoryDeps(), selected),
+      isSafe: () => true,
+      confirm: async () => true,
+    },
+  });
+  expect(result).not.toMatchObject({ canceled: true });
+  const found = listRecentWorkspaces(getSettingsRoot()).filter(row => path.resolve(row.rootPath) === root);
+  expect(found).toHaveLength(1);
+  return found[0]!;
+}
+
 type Entrance = {
   label: string;
   /** 被拒时说不说得出是哪类目录：设置页只回 inside-app（一句话不分类），其余入口带类别给渲染层。 */
@@ -221,14 +221,14 @@ const ENTRANCES: Entrance[] = [
     },
   },
   {
-    label: "渲染层「新建项目」（同步 IPC nomi:projects:create，默认位置是老用户设好的）",
+    label: "渲染层「新建项目」（异步 IPC nomi:projects:create，默认位置是老用户设好的）",
     carriesKind: true,
     arrange: (candidate) => {
       writeProjectsRoot(candidate);
     },
     act: async () => {
       try {
-        rendererCreate({ name: "新建的项目" });
+        await rendererCreate({ name: "新建的项目" });
         return "accepted";
       } catch (error) {
         return rejectionOf(error);
@@ -262,7 +262,7 @@ const SHAPES: Shape[] = [
     label: "经桌面上的符号链接指进去",
     candidate: (place) => {
       const link = path.join(home(), "Desktop", `通往 ${path.basename(place)}`);
-      if (!fs.existsSync(link)) fs.symlinkSync(place, link, "dir");
+      if (!fs.existsSync(link)) fs.symlinkSync(place, link, process.platform === "win32" ? "junction" : "dir");
       return path.join(link, "projects");
     },
   },
@@ -306,7 +306,7 @@ describe("一、入口拒绝 Nomi 自己的目录（不变量 ④）：六个入
     fs.mkdirSync(managed, { recursive: true });
     vi.stubEnv("NOMI_PROJECTS_DIR", managed);
 
-    expect(rendererCreate({ name: "走查项目" }).lastKnownRootPath.startsWith(`${managed}${path.sep}`)).toBe(true);
+    expect((await rendererCreate({ name: "走查项目" })).lastKnownRootPath.startsWith(`${managed}${path.sep}`)).toBe(true);
     expect(createNamedProject("走查里的 Agent 项目").id).toBeTruthy();
     expect(checkProjectLocation()).toMatchObject({ ok: true });
     expect(await pickProjectLocation({ showOpenDialog: async () => ({ canceled: false, filePaths: [defaultRoot()] }) })).toEqual({
@@ -319,7 +319,7 @@ describe("一、入口拒绝 Nomi 自己的目录（不变量 ④）：六个入
   it("默认位置文件夹被删了：新建项目照建（用户动作），默认位置跟着建出来", async () => {
     await listProjects();
     expect(fs.existsSync(defaultRoot())).toBe(false);
-    const created = rendererCreate({ name: "默认位置被删后新建" });
+    const created = await rendererCreate({ name: "默认位置被删后新建" });
     expect(fs.existsSync(path.join(created.lastKnownRootPath, ".nomi", "project.json"))).toBe(true);
     expect(path.dirname(created.lastKnownRootPath)).toBe(defaultRoot());
   });
@@ -338,8 +338,8 @@ function withMedia(root: string): void {
   fs.writeFileSync(path.join(root, REL), "png");
 }
 
-function createNative(name: string): Project {
-  const record = rendererCreate({ name });
+async function createNative(name: string): Promise<Project> {
+  const record = await rendererCreate({ name });
   withMedia(record.lastKnownRootPath);
   return { id: record.id, name, root: record.lastKnownRootPath };
 }
@@ -378,7 +378,7 @@ const STATES: StateCase[] = [
   {
     label: "默认根里改名",
     arrange: async () => {
-      const project = createNative("改名的短片");
+      const project = await createNative("改名的短片");
       const pick = `${project.root}-改名`;
       fs.renameSync(project.root, pick);
       return { project, pick };
@@ -402,7 +402,7 @@ const STATES: StateCase[] = [
   {
     label: "从默认根挪到另一块盘",
     arrange: async () => {
-      const project = createNative("挪盘的短片");
+      const project = await createNative("挪盘的短片");
       const pick = path.join(base, "E_drive", "挪过来", path.basename(project.root));
       moveInto(project.root, pick);
       return { project, pick };
@@ -414,8 +414,8 @@ const STATES: StateCase[] = [
   {
     label: "默认根整个挪走、又被建回（空的）",
     arrange: async () => {
-      const project = createNative("整库挪走的短片");
-      const neighbour = createNative("一起挪走的邻居");
+      const project = await createNative("整库挪走的短片");
+      const neighbour = await createNative("一起挪走的邻居");
       const moved = path.join(base, "E_drive", "Nomi Projects 备份");
       moveInto(defaultRoot(), moved);
       fs.mkdirSync(defaultRoot(), { recursive: true });
@@ -428,7 +428,7 @@ const STATES: StateCase[] = [
   {
     label: "复制一份到另一块盘（两个都在）",
     arrange: async () => {
-      const project = createNative("被复制的短片");
+      const project = await createNative("被复制的短片");
       const pick = path.join(base, "E_drive", "副本", path.basename(project.root));
       fs.mkdirSync(path.dirname(pick), { recursive: true });
       fs.cpSync(project.root, pick, { recursive: true });
@@ -441,7 +441,7 @@ const STATES: StateCase[] = [
   {
     label: "默认根里复制一份「xxx - 副本」（两个都在）",
     arrange: async () => {
-      const project = createNative("默认根里的原片");
+      const project = await createNative("默认根里的原片");
       const pick = `${project.root} - 副本`;
       fs.cpSync(project.root, pick, { recursive: true });
       return { project, pick };
@@ -453,7 +453,7 @@ const STATES: StateCase[] = [
   {
     label: "复制一份到另一块盘、原件扔进了废纸篓",
     arrange: async () => {
-      const project = createNative("原件扔了的短片");
+      const project = await createNative("原件扔了的短片");
       const pick = path.join(base, "E_drive", "副本", path.basename(project.root));
       fs.mkdirSync(path.dirname(pick), { recursive: true });
       fs.cpSync(project.root, pick, { recursive: true });
@@ -469,7 +469,7 @@ const STATES: StateCase[] = [
     arrange: async () => {
       const project = await createExternal(path.join(base, "D_drive", "作品", "链接的短片"), "链接的短片");
       const pick = path.join(home(), "Desktop", "短片的捷径");
-      fs.symlinkSync(project.root, pick, "dir");
+      fs.symlinkSync(project.root, pick, process.platform === "win32" ? "junction" : "dir");
       return { project, pick };
     },
     open: "bound",
@@ -526,7 +526,8 @@ describe("二、状态 × 入口（不变量 ①②③⑤）", () => {
       return;
     }
 
-    const opened = await openFolder(pick);
+    // 旧的符号链接别名入口单独守兼容。目录本人走桌面注册入口。
+    const opened = fs.lstatSync(pick).isSymbolicLink() ? await openFolder(pick) : await selectKnownFolder(pick);
     expect(opened.id).toBe(project.id);
     expectBoundTo(project.id, pick);
     expect(readProject(project.id)).toMatchObject({ id: project.id, name: project.name });
@@ -591,7 +592,7 @@ describe("二、状态 × 入口（不变量 ①②③⑤）", () => {
 
   it("从项目库移除（文件夹还在默认根里）：重启后启动对账不把它找回来", async () => {
     await startApp();
-    const project = createNative("移除后别回来");
+    const project = await createNative("移除后别回来");
     await deleteProject(project.id, "unbind");
     for (let round = 0; round < 2; round += 1) {
       await startApp();
@@ -629,7 +630,7 @@ describe("删除：卡片状态 × 确认框 × 主进程 × 重启", () => {
 
   it.each(MISSING_SHAPES)("本地卡，$label：确认框只说移除，摘掉登记，盘上一个字节不变，重启不回来", async ({ arrange }) => {
     await startApp();
-    const project = createNative("要移除的短片");
+    const project = await createNative("要移除的短片");
     arrange(project);
     const disk = userDisk();
 
@@ -645,7 +646,7 @@ describe("删除：卡片状态 × 确认框 × 主进程 × 重启", () => {
 
   it("本地卡，文件夹在默认根里改了名：摘掉登记，内容不动，重启不被对账接回；想要回来，「打开已有文件夹」选它还能接上", async () => {
     await startApp();
-    const project = createNative("改名后不要了");
+    const project = await createNative("改名后不要了");
     const renamed = `${project.root}-改名`;
     fs.renameSync(project.root, renamed);
     const disk = userDisk();
@@ -664,10 +665,26 @@ describe("删除：卡片状态 × 确认框 × 主进程 × 重启", () => {
     delete after[added[0]];
     expect(after).toEqual(disk);
 
-    expect((await openFolder(renamed)).id).toBe(project.id);
+    expect((await selectKnownFolder(renamed)).id).toBe(project.id);
     expectBoundTo(project.id, renamed);
     await startApp();
     expectBoundTo(project.id, renamed);
+  });
+
+  it("同号副本先于原件被扫到，列表后原件改名：只给原件打移除标记，副本原样", async () => {
+    await startApp();
+    const project = await createNative("不要碰我的副本");
+    const choice = projectDeleteChoice(await cardOf(project.id));
+    const copy = path.join(path.dirname(project.root), "000-copy");
+    fs.cpSync(project.root, copy, { recursive: true });
+    const renamed = path.join(path.dirname(project.root), "zzz-renamed");
+    fs.renameSync(project.root, renamed);
+    const before = treeSnapshot(copy);
+
+    await expect(deleteProject(project.id, choice.intent)).resolves.toEqual({ id: project.id, deleted: false });
+    await expectStaysRemoved(project.id);
+    expect(treeSnapshot(copy)).toEqual(before);
+    expect(fs.existsSync(path.join(renamed, ".nomi", "removed-from-library"))).toBe(true);
   });
 
   it("外部文件夹，盘没插：只移除；盘插回来也不回到库里", async () => {
@@ -692,7 +709,7 @@ describe("删除：卡片状态 × 确认框 × 主进程 × 重启", () => {
   // 清单坏了的卡看着是张普通卡（列表用登记兜的），确认框说得出的只有删除；主进程认不出这是不是项目，不敢进回收站，只摘登记，界面如实说只移除了。
   it("本地卡，清单坏了：主进程回 false 并摘掉登记，盘上一个字节不变，重启不回来", async () => {
     await startApp();
-    const project = createNative("清单坏了的短片");
+    const project = await createNative("清单坏了的短片");
     fs.writeFileSync(path.join(project.root, ".nomi", "project.json"), "不是 JSON");
     const disk = userDisk();
 
@@ -710,7 +727,7 @@ describe("删除：卡片状态 × 确认框 × 主进程 × 重启", () => {
     { label: "在默认根里改了名", gone: (project: Project) => fs.renameSync(project.root, `${project.root}-改名`) },
   ])("列表之后文件夹才$label：意图还是删文件，主进程回 false 并摘掉登记，重启不回来", async ({ gone }) => {
     await startApp();
-    const project = createNative("库页没刷新");
+    const project = await createNative("库页没刷新");
     const card = await cardOf(project.id);
     expect(card.missing).toBeFalsy();
     const choice = projectDeleteChoice(card);

@@ -4,7 +4,7 @@
 // 又不能挡住底部的缩放簇和加节点条；点一下 / ⌘J 叫得回来。
 //   M1 六副长相、旁边那句话、点得到、闲着不动：_agentPersonaWalk.mjs（和 shell-redesign.walk 同一份）；
 //   M2 纸人的下边就是画布的下边；
-//   M3 窄舞台（加节点条按现有合同抬到 bottom-60 的宽度）下，入口矩形与加节点条、缩放簇都不相交；
+//   M3 窄舞台下，入口与加节点条、缩放簇都不相交，两条工具栏仍在同一排；
 //   M4 aria-label 含快捷键、没有原生 title；悬停写全数。
 // 每个状态 × 亮暗 × 中英截一张图（NOMI_CORNER_SHOTS=<绝对路径>），面板头、顶栏开关也各截一张。
 // 零额度：状态由 E2E 桥摆出，不发消息、不碰生成。
@@ -35,7 +35,7 @@ const ZOOM = CANVAS_ZOOM_BAR
 const ADD_BAR = CANVAS_ADD_BAR
 const SURFACES = ['creation', 'storyboard', 'generation', 'preview']
 const WIDE = 1440
-/** 窄舞台档：窗口宽 → 画布舞台宽由页面决定，这里只记真量到的舞台宽（加节点条抬起 ⇔ 舞台 < 820）。 */
+/** 请求窗口宽度，另量画布本身，避免把角落列或系统最小窗宽当成画布宽度。 */
 const NARROW_WINDOWS = [700, 560]
 
 const failures = []
@@ -64,7 +64,7 @@ const measure = (win) => win.evaluate(([cornerSel, zoomSel, addSel, panelSel]) =
   const zoom = document.querySelector(zoomSel)
   const add = document.querySelector(addSel)
   const panelFace = document.querySelector(`${panelSel} header [data-nomi-agent-face]`)
-  const layer = corner?.offsetParent
+  const layer = corner?.closest('.workbench-generation__canvas')
   return {
     vw: window.innerWidth,
     stageWidth: layer ? layer.getBoundingClientRect().width : null,
@@ -72,7 +72,6 @@ const measure = (win) => win.evaluate(([cornerSel, zoomSel, addSel, panelSel]) =
     corner: rect(corner),
     zoom: rect(zoom),
     add: rect(add),
-    addLifted: add ? getComputedStyle(add).bottom : null,
     cornerAria: corner?.getAttribute('aria-label') ?? null,
     cornerTitle: corner?.getAttribute('title') ?? null,
     panelFace: panelFace ? { pose: panelFace.getAttribute('data-nomi-agent-face'), rect: rect(panelFace) } : null,
@@ -144,7 +143,7 @@ async function runRound({ locale, scheme, tag, projectName }) {
     await setAgent({ face: 'running', pending: 120 })
     {
       const m = await measure(win)
-      check(`M2 ${tag}：纸人从画布的下边探头`, Boolean(m.corner) && Math.abs(m.corner.bottom - m.stageBottom) < 0.5, `差 ${m.corner ? (m.corner.bottom - m.stageBottom).toFixed(1) : '?'}`)
+      check(`M2 ${tag}：纸人从画布的下边探头`, Boolean(m.corner) && m.stageBottom !== null && Math.abs(m.corner.bottom - m.stageBottom) < 0.5, `差 ${m.corner ? (m.corner.bottom - m.stageBottom).toFixed(1) : '?'}`)
       check(`M4 ${tag}：aria-label 含快捷键、没有原生 title`, /⌘J|Ctrl\+J/.test(m.cornerAria ?? '') && m.cornerTitle === null, `${m.cornerAria} / title ${m.cornerTitle}`)
       await win.mouse.move(5, HEIGHT - 5)
       await win.locator(CORNER).first().hover()
@@ -162,13 +161,13 @@ async function runRound({ locale, scheme, tag, projectName }) {
     const topEntry = (await win.locator('[data-shell-topbar] [data-shell-nomi-entry]').first().boundingBox().catch(() => null))
     if (topEntry) await shotClip('topbar-toggle-needs-confirm', { left: topEntry.x, top: topEntry.y, width: topEntry.width, height: topEntry.height }, 20)
 
-    // ── 窄舞台：与抬起的加节点条不重叠 ──
+    // ── 窄舞台：工具栏同排，纸人和提示都不遮挡 ──
     await setAgent({ face: 'running', pending: 2 })
     for (const width of NARROW_WINDOWS) {
       await resize(width)
       const m = await measure(win)
-      const lifted = m.addLifted === '60px'
-      note(`窗口 ${m.vw} → 舞台宽 ${m.stageWidth}，加节点条 bottom=${m.addLifted}（抬起 ${lifted}）`)
+      note(`窗口 ${m.vw} → 舞台宽 ${m.stageWidth}`)
+      check(`M3 ${tag} 窗口 ${width}：两组工具栏同排`, Boolean(m.zoom && m.add && m.stageWidth) && Math.abs(m.zoom.bottom - m.add.bottom) < 1, `缩放 ${m.zoom?.bottom} / 添加 ${m.add?.bottom}`)
       check(`M3 ${tag} 窗口 ${width}（舞台 ${Math.round(m.stageWidth ?? 0)}）：入口与加节点条不相交`, Boolean(m.corner && m.add) && !intersects(m.corner, m.add), `入口 ${JSON.stringify(m.corner && [m.corner.left, m.corner.top, m.corner.right, m.corner.bottom].map(Math.round))} / 加节点条 ${JSON.stringify(m.add && [m.add.left, m.add.top, m.add.right, m.add.bottom].map(Math.round))}`)
       check(`M3 ${tag} 窗口 ${width}：入口与缩放簇不相交`, Boolean(m.corner && m.zoom) && !intersects(m.corner, m.zoom), '')
       await win.screenshot({ path: path.join(shotsDir, `${tag}-narrow-${width}.png`) }).catch(() => undefined)

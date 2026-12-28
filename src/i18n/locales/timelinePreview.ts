@@ -1,7 +1,6 @@
 export const zhTimelinePreview = {
   player: '预览播放器',
   canvas: '画面预览',
-  emptyHint: '点左侧镜头加入时间轴，或直接拖入轨道',
   gapHint: '播放头处为空隙 · 导出时此段为黑场',
   videoPlayFailed: '视频播放失败：{{message}}',
   videoLoadFailed: '视频加载失败：{{message}}',
@@ -108,13 +107,26 @@ export const zhTimelinePreview = {
     askFilm: '告诉 Nomi 怎么改这条片子', askShot: '告诉 Nomi 怎么改{{name}}', askThisShot: '告诉 Nomi 怎么改这一镜', askCaption: '告诉 Nomi 怎么改这句', askMusic: '告诉 Nomi 怎么改配乐', askRunning: '还想改什么，接着说',
   },
   previewLayout: {
-    title: '布局', panelsTitle: '面板', presetsTitle: '预设', reset: '恢复默认',
+    title: '布局', panelsTitle: '面板', presetsTitle: '预设',
     panels: { source: '镜头 / 字幕', rightCard: '属性和对话' },
-    presets: { default: '默认', focus: '专注剪辑', result: '结果全屏', portrait: '竖屏预览' },
+    presets: { default: '默认', focus: '专注剪辑' },
   },
   textStyle: {
     sample: '字幕', glyph: '值', words: '这句写的什么', done: '改好了', look: '样子', color: '颜色', position: '上下位置', all: '所有字幕一起改', size: '大小', font: '字体',
     fonts: { default: '黑体', songti: '宋体', kaiti: '楷体', yuanti: '圆体', 'serif-en': 'Georgia' },
+  },
+  examples: {
+    title: '排好镜头，剪成一条片',
+    cut: { title: '接起来，剪短加转场', detail: '拖进轨道自动吸附，一剪两段、叠化衔接' },
+    captions: {
+      title: '加上字幕，整片换样子', detail: '字号、字体、颜色调好一句，全片一起变',
+      firstLine: '脚边的闹钟只走了两秒', secondLine: '白色泡沫在牙刷上鼓起',
+    },
+    aspects: { title: '横版竖版一起交', detail: '同条片子再加一种画幅，黑边各自调好一起导' },
+    sample: '插入样片',
+    import: '导入文件',
+    unavailable: '样片没放进去，再点一次试试',
+    media: { timer: '样片-闹钟', egg: '样片-鸡蛋', foam: '样片-泡沫', film: '样片-广告' },
   },
 } as const
 
@@ -125,7 +137,6 @@ type TranslationShape<T> = {
 export const enTimelinePreview = {
   player: 'Preview player',
   canvas: 'Canvas preview',
-  emptyHint: 'Click a shot on the left to add to the timeline, or drag onto a track',
   gapHint: 'Playhead is on a gap · exports as black here',
   videoPlayFailed: 'Video playback failed: {{message}}',
   videoLoadFailed: 'Video loading failed: {{message}}',
@@ -232,12 +243,25 @@ export const enTimelinePreview = {
     askFilm: 'Tell Nomi what to change', askShot: 'Tell Nomi what to change in {{name}}', askThisShot: 'Tell Nomi what to change here', askCaption: 'Tell Nomi what to change here', askMusic: 'Tell Nomi how to change the music', askRunning: 'Anything else to change?',
   },
   previewLayout: {
-    title: 'Layout', panelsTitle: 'Panels', presetsTitle: 'Presets', reset: 'Restore defaults',
+    title: 'Layout', panelsTitle: 'Panels', presetsTitle: 'Presets',
     panels: { source: 'Shots / captions', rightCard: 'Details and chat' },
-    presets: { default: 'Default', focus: 'Focus edit', result: 'Result fullscreen', portrait: 'Portrait preview' },
+    presets: { default: 'Default', focus: 'Focus edit' },
   },
   textStyle: {
     sample: 'Sub', glyph: 'Aa', words: 'What this line says', done: 'Done', look: 'Look', color: 'Color', position: 'Height', all: 'Change all captions', size: 'Size', font: 'Font',
     fonts: { default: 'Sans', songti: 'Song', kaiti: 'Kai', yuanti: 'Round', 'serif-en': 'Georgia' },
+  },
+  examples: {
+    title: 'Arrange your shots and finish the cut',
+    cut: { title: 'Join, trim and dissolve', detail: 'Snap clips onto the track, split and add transitions' },
+    captions: {
+      title: 'Add and style captions', detail: 'Set font, size and look once, then apply across the film',
+      firstLine: 'The timer ticked for two seconds', secondLine: 'White foam rises on the brush',
+    },
+    aspects: { title: 'Deliver portrait & landscape', detail: 'Add another aspect ratio without touching the first' },
+    sample: 'Insert sample',
+    import: 'Import files',
+    unavailable: 'Could not place the sample clips. Try again.',
+    media: { timer: 'Sample timer', egg: 'Sample egg', foam: 'Sample foam', film: 'Sample ad' },
   },
 } satisfies TranslationShape<typeof zhTimelinePreview>

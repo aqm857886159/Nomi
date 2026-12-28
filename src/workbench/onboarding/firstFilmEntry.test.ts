@@ -16,7 +16,7 @@ const nomiDesktop = {
   projects: {
     listAsync: async () => [...disk.values()].map(({ payload: _payload, ...summary }) => summary),
     readAsync: async (id: string) => disk.get(id) ?? null,
-    create: (record: WorkbenchProjectRecordV1) => {
+    create: async (record: WorkbenchProjectRecordV1) => {
       const stored = { ...record, id: `desktop-${++created}` }
       disk.set(stored.id, structuredClone(stored))
       return stored

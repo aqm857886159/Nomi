@@ -15,7 +15,7 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { isEmptyStoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { planDefaultAspect } from '../../generationCanvas/agent/storyboardShotScope'
 import { CARD_GAP, CARD_MEDIA_HEIGHT, CARD_WIDTH, SIDE_PADDING, buildListRows, columnsFor, useGenerationListModel, viewNodeInCanvas } from './generationListSource'
-import { findGenerationListCard, type GenerationListCard, type GenerationListSection } from './generationListModel'
+import { detailNavigableCards, findGenerationListCard, type GenerationListCard, type GenerationListSection } from './generationListModel'
 import { useGenerationViewStore } from './generationViewStore'
 import { GenerationListCardView } from './GenerationListCard'
 import { useModelLabels } from './generationListModelLabels'
@@ -76,18 +76,34 @@ export function GenerationListView(): JSX.Element {
 
   React.useEffect(() => { void useCanvasMenuPreferenceStore.getState().load().catch((error) => logRendererWarn('canvas-menu-preference-load-failed', undefined, error)) }, [])
 
+  const lastInspectedNodeIdRef = React.useRef<string | null>(null)
+  React.useEffect(() => {
+    if (card) lastInspectedNodeIdRef.current = card.nodeId
+  }, [card])
+
   React.useEffect(() => { if (inspectorKey && !card) setInspectorKey(null) }, [card, inspectorKey, setInspectorKey])
   React.useEffect(() => {
     if (!inspectorKey) return undefined
     const onKey = (event: KeyboardEvent) => {
       if (!workspaceInputSurfaceIsActive(rootRef.current)) return
       const target = event.target
-      if (event.key !== 'Escape' || (target instanceof HTMLElement && target.closest('input, textarea, [contenteditable="true"], [role="dialog"], [role="menu"]'))) return
-      setInspectorKey(null)
+      if (target instanceof HTMLElement && target.closest('input, textarea, [contenteditable="true"], [role="dialog"], [role="menu"]')) return
+      if (event.key === 'Escape') {
+        setInspectorKey(null)
+        return
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey || (event.key !== '[' && event.key !== ']')) return
+      const navigable = detailNavigableCards(model.sections)
+      const currentIndex = navigable.findIndex((candidate) => candidate.key === inspectorKey)
+      if (currentIndex < 0) return
+      const next = navigable[currentIndex + (event.key === ']' ? 1 : -1)]
+      if (!next) return
+      event.preventDefault()
+      setInspectorKey(next.key)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [inspectorKey, setInspectorKey])
+  }, [inspectorKey, model.sections, setInspectorKey])
   React.useLayoutEffect(() => {
     const element = rootRef.current
     if (!element || typeof ResizeObserver === 'undefined') return undefined
@@ -119,6 +135,7 @@ export function GenerationListView(): JSX.Element {
   // A section outside the virtual window has no DOM node to scroll into view.
   React.useLayoutEffect(() => {
     if (reveal?.view !== 'list' || !scrollRef.current) return
+    lastInspectedNodeIdRef.current = null
     const index = rows.findIndex((row) => row.kind === 'header' && row.section.key === reveal.key)
     if (index < 0) return
     setCollapsed((current) => {
@@ -130,6 +147,18 @@ export function GenerationListView(): JSX.Element {
     virtualizer.scrollToIndex(index, { align: 'start' })
     useGenerationViewStore.setState({ reveal: null })
   }, [reveal, rows, virtualizer])
+
+  // 退出详情回到网格时把刚才看过的那张卡滚回视口中央，避免虚拟列表重挂弹回顶部。
+  React.useEffect(() => {
+    if (card || !scrollRef.current) return
+    const targetNodeId = lastInspectedNodeIdRef.current
+    if (!targetNodeId) return
+    lastInspectedNodeIdRef.current = null
+    const index = rows.findIndex((row) =>
+      (row.kind === 'cards' && row.cards.some((candidate) => candidate.nodeId === targetNodeId))
+      || (row.kind === 'assets' && row.nodeIds.includes(targetNodeId)))
+    if (index >= 0) virtualizer.scrollToIndex(index, { align: 'center' })
+  }, [card, rows, virtualizer])
 
   React.useEffect(() => {
     if (!focusNodeId) return

@@ -3,6 +3,7 @@
 // 文稿来源的分镜方案只有一个家：渲染层项目记录里的 `storyboardDesign`（和用户手建的那种同一份）。
 // 主进程是**唯一铸方案 id 的地方**（方案 id = 草稿 id），所有文稿方案的落盘、补镜、呈现与批量改镜都在本模块收口。
 import type { Basis, EditReader } from '../shared/agentCapabilities/seenWrite';
+import type { PresentationTarget } from '../shared/agentCapabilities/generationPlanSchemas';
 import { z } from 'zod';
 import { BoundedCache } from '../shared/boundedCache';
 import { generationResolveInputSchema } from '../shared/agentCapabilities/generation';
@@ -272,6 +273,9 @@ export async function presentStoryboardAuthoring(
   designId: string,
   requested: unknown,
   request?: (op: string, payload: unknown) => Promise<unknown>,
+  presentationTargets?: PresentationTarget[],
+  excludedShotIds?: string[],
+  editTurn?: { origin: EditReader['origin']; turnId: string },
 ) {
   if (!request) throw new Error('storyboard_renderer_required');
   const reply = await request('storyboard.present', {
@@ -279,6 +283,10 @@ export async function presentStoryboardAuthoring(
     designId,
     sourceDocumentId,
     ...(requested === undefined ? {} : { shotIds: requested }),
+    ...(presentationTargets?.length ? { presentationTargets } : {}),
+    ...(excludedShotIds?.length ? { excludedShotIds } : {}),
+    ...(Array.isArray(requested) && requested.length && editTurn
+      ? { origin: editTurn.origin, turnId: editTurn.turnId } : {}),
   });
   const receipt = reply as StoryboardPresentResult | null;
   if (!receipt || receipt.designId !== designId || !Array.isArray(receipt.shotIds) || !receipt.shotIds.every(id => typeof id === 'string')) {

@@ -409,9 +409,13 @@ describe('同一份素材放两次', () => {
 
   it('素材库点两次「加到末尾」：两段编号不同，删一段只少一段', async () => {
     open(timelineOf([]))
-    const project = {} as ProjectExecutionContext
-    await addAssetToTimelineEnd(picture, project)
-    await addAssetToTimelineEnd(picture, project)
+    const project: ProjectExecutionContext = {
+      binding: { projectId: 'p', immutableProjectUuid: '7b8948bf-f758-4e57-a2ad-31bfb40ad319', projectGeneration: 1 },
+      signal: new AbortController().signal,
+      assertCurrent: () => undefined,
+    }
+    expect(await addAssetToTimelineEnd(picture, project)).toBe(true)
+    expect(await addAssetToTimelineEnd(picture, project)).toBe(true)
     const placed = live().tracks.flatMap((track) => track.clips)
     expect(placed.map((item) => item.startFrame)).toEqual([0, 90])
     expect(new Set(placed.map((item) => item.id)).size).toBe(2)

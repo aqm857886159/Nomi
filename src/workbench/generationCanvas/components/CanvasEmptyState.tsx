@@ -6,6 +6,7 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { categoryDisplayName, isBuiltinCategoryId } from '../../project/projectCategories'
 import CanvasToolbar from './CanvasToolbar'
 import { CanvasExamples } from './CanvasExamples'
+import { CanvasBottomRow } from './CanvasNavigationStack'
 import { resolveCanvasCreationSurface } from './canvasToolbarModel'
 import { showCanvasExamples } from './canvasExamplesModel'
 
@@ -15,11 +16,12 @@ type CanvasEmptyStateProps = {
   readOnly?: boolean
   totalNodes?: number
   stageWidth?: number
+  navigation?: JSX.Element
   onFitAfterPlacement?: () => void
 }
 
 export function CanvasEmptyState({
-  activeCategoryId, getInsertionPosition, readOnly = false, totalNodes = 0, stageWidth, onFitAfterPlacement,
+  activeCategoryId, getInsertionPosition, readOnly = false, totalNodes = 0, stageWidth, navigation, onFitAfterPlacement,
 }: CanvasEmptyStateProps): JSX.Element {
   const { t } = useTranslation()
   const categories = useWorkbenchStore((state) => state.categories)
@@ -41,28 +43,39 @@ export function CanvasEmptyState({
         </strong>
       )}
       {writable && (
-        <StarterStage surface="generation">
-          <EmptyCanvasTools activeCategoryId={activeCategoryId} stageWidth={stageWidth}
-            getInsertionPosition={getInsertionPosition} onFitAfterPlacement={onFitAfterPlacement} show={show} />
-        </StarterStage>
+        <EmptyCanvasTools activeCategoryId={activeCategoryId} stageWidth={stageWidth} navigation={navigation}
+          getInsertionPosition={getInsertionPosition} onFitAfterPlacement={onFitAfterPlacement} show={show} />
       )}
     </>
   )
 }
 
-// 卡片与工具条只认同一块可见区域。量外框，按钮收进「更多」时不会改变被测宽度。
+// 示例避让浮窗，底栏只认舞台和实际导航宽度。两块测量都不随「更多」里的项数变化。
 function EmptyCanvasTools({
-  activeCategoryId, stageWidth, getInsertionPosition, onFitAfterPlacement, show,
+  activeCategoryId, stageWidth, navigation, getInsertionPosition, onFitAfterPlacement, show,
 }: CanvasEmptyStateProps & { show: boolean }): JSX.Element {
   const host = useRef<HTMLDivElement>(null)
-  const available = useElementWidth(host)
+  const nav = useRef<HTMLDivElement>(null)
+  const available = useElementWidth(host) ?? stageWidth
+  const navWidth = useElementWidth(nav) ?? 0
+  const toolWidth = stageWidth === undefined ? available : Math.min(available ?? stageWidth, stageWidth - navWidth)
   return (
-    <div className="relative size-full" ref={host}>
-      <CanvasToolbar empty categoryId={activeCategoryId} stageWidth={available ?? stageWidth} getInsertionPosition={getInsertionPosition}>
-        {show ? openPicker => (
-          <CanvasExamples onImport={openPicker} getInsertionPosition={getInsertionPosition} onFitAfterPlacement={onFitAfterPlacement} />
-        ) : undefined}
-      </CanvasToolbar>
-    </div>
+    <CanvasToolbar empty categoryId={activeCategoryId} stageWidth={toolWidth} getInsertionPosition={getInsertionPosition}>
+      {(openPicker, toolbar) => (
+        <>
+          <StarterStage surface="generation">
+            <div className="relative size-full" ref={host}>
+              {show && (
+                <CanvasExamples onImport={openPicker} getInsertionPosition={getInsertionPosition} onFitAfterPlacement={onFitAfterPlacement} />
+              )}
+            </div>
+          </StarterStage>
+          <CanvasBottomRow>
+            <div ref={nav} className="grid w-max justify-self-start">{navigation}</div>
+            {toolbar}
+          </CanvasBottomRow>
+        </>
+      )}
+    </CanvasToolbar>
   )
 }

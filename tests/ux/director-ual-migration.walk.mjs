@@ -39,9 +39,8 @@ try {
   await page.waitForTimeout(2500)
   check('只打开不改：2.5s 后存档仍是原文（自动保存没写）', (await stored()) === fixtureText)
 
-  // 退出（顶栏 ← → 退出确认）：没改过就不写回
+  // 顶栏 ← 直接退出：没改过就不写回
   await clickOrFail(page.getByRole('button', { name: '退出导演台' }).first(), '顶栏·退出导演台')
-  await clickOrFail(page.getByRole('button', { name: '退出', exact: true }), '退出确认·退出')
   await expectVisible(page.getByRole('button', { name: 'reopen director' }), '退出后没回到实验室首页')
   check('只看一眼就退出：存档仍是原文', (await stored()) === fixtureText)
 

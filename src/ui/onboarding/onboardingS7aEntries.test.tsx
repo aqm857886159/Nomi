@@ -315,14 +315,14 @@ describe('T-5 S7a 全部剩余入口指路收口与 F-D 契约核对', () => {
     expect(enCatalogRuntime.toLowerCase()).not.toContain(['system', 'model', 'settings'].join(' '))
   })
 
-  it('F-D 核对：no_generic_contract 与 no_channel 稳定分流至 selfConnect（调用脚本 / ComfyUI），不诱导内置模板', () => {
+  it('F-D 核对：no_generic_contract 与 no_channel 先找助手，保留手动接入', () => {
     expect(adapterFailureAdvice({ compileFailureReason: 'no_generic_contract' })).toEqual({
       reasonKey: 'noGenericContract',
-      action: 'selfConnect',
+      action: 'askAssistant',
     })
     expect(adapterFailureAdvice({ selfCheckReason: 'no_channel' })).toEqual({
       reasonKey: 'noGenericContract',
-      action: 'selfConnect',
+      action: 'askAssistant',
     })
 
     const failure = noGenericContractFailure('tripo-3d-v2')

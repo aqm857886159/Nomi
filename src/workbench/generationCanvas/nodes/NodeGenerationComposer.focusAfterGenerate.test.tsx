@@ -71,7 +71,8 @@ vi.mock('./NodeParameterControls', () => ({
     ) : null,
 }))
 vi.mock('@xyflow/react', () => ({
-  useViewportStore: () => false,
+  useViewportStore: (selector?: (state: { transform: [number, number, number] }) => unknown) =>
+    selector ? selector({ transform: [0, 0, 1] }) : { transform: [0, 0, 1] },
   useNodesStore: () => false,
   useConnectionStore: () => false,
   useOptionsStore: () => false,
