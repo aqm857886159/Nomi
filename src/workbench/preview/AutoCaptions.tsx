@@ -6,6 +6,7 @@ import { getDesktopBridge } from '../../desktop/bridge'
 import { cn } from '../../utils/cn'
 import { lostClips, startAutoCaptions, stopAutoCaptions, useAutoCaptions, type AutoCaptions } from '../timeline/autoCaptions'
 import { speakingClips } from '../timeline/spokenCaptions'
+import { isLookingBack, shownTimeline } from '../timeline/timelineCommit'
 import { focusPreviewTimeline } from '../timeline/timelineShortcuts'
 import { useWorkbenchStore } from '../workbenchStore'
 
@@ -17,13 +18,20 @@ export function useAutoCaptionsAction(): {
   onSelect: () => void
 } {
   const { t } = useTranslation()
-  const timeline = useWorkbenchStore((state) => state.timeline)
+  const timeline = useWorkbenchStore(shownTimeline)
+  const lookingBack = useWorkbenchStore(isLookingBack)
   const listening = useAutoCaptions((state) => state.kind === 'listening')
   const silent = React.useMemo(() => !getDesktopBridge() || speakingClips(timeline).length === 0, [timeline])
   return {
     label: t('timelinePreview.autoCaptions.action'),
-    disabled: listening || silent,
-    disabledReason: listening ? t('timelinePreview.autoCaptions.busy') : silent ? t('timelinePreview.autoCaptions.noSound') : undefined,
+    disabled: lookingBack || listening || silent,
+    disabledReason: lookingBack
+      ? t('timelineVersions.editFirst')
+      : listening
+        ? t('timelinePreview.autoCaptions.busy')
+        : silent
+          ? t('timelinePreview.autoCaptions.noSound')
+          : undefined,
     onSelect: () => { startAutoCaptions() },
   }
 }
