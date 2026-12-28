@@ -11,6 +11,7 @@ import {
 } from './_spendCardWalk.mjs'
 
 const { MCP_TOOL_RESOLVER } = tsxRequire('../../electron/capabilityCore/mcpToolCatalog.ts', import.meta.url)
+const { modelHandleOf } = tsxRequire('../../electron/shared/agentCapabilities/modelHandle.ts', import.meta.url)
 const { localAssetUrl } = tsxRequire('../../electron/assets/assetPaths.ts', import.meta.url)
 const { resolveOwnedArtifactFile } = tsxRequire('../../electron/productionRun/artifactProjection.ts', import.meta.url)
 
@@ -198,7 +199,13 @@ export async function runMcpExternalSpendJourney({ paid, expectImageLanding, obs
     expect(leaseHandle).toMatch(/\S/)
     expect(opened.projectId).toBe(projectId)
     const { models } = toolData(await mcp.callTool('nomi_read', { target: 'models' }))
-    expect(models).toContainEqual(expect.objectContaining({ vendor: IMAGE.vendorKey, modelId: IMAGE.modelKey, usable: true }))
+    // 薄名单给完整模型名和连接管理键。先定位唯一一行，避免其他模型挤掉失败诊断。
+    const handle = modelHandleOf({ vendor: IMAGE.vendorKey, modelId: IMAGE.modelKey })
+    const listed = models.filter((row) => row.model === handle)
+    expect(listed, handle).toHaveLength(1)
+    expect(listed[0]).toMatchObject({
+      management: IMAGE, kind: 'image', modeIds: expect.arrayContaining(['t2i']), usable: true,
+    })
     const context = toolData(await mcp.callTool('nomi_read', { target: 'generation_context', projectId, leaseHandle }))
     expect(context.providerProfiles).toContainEqual(expect.objectContaining({
       providerId: IMAGE.vendorKey, modelIds: expect.arrayContaining([IMAGE.modelKey]),

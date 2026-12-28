@@ -1844,9 +1844,9 @@ async function freshSpendRows(page, ctx) {
   const kit = await import('../../ux/_spendCardWalk.mjs')
   const prior = ctx.state.spendRows
   if (prior) {
-    // 上一份出价还开着：按条上的「取消」收掉，等这一轮说完（Agent 拿到「没生成」的回执）。
-    await prior.card.locator('[data-v4-control="slot-dismiss"]').click()
-    await prior.turnDone.received
+    // 工具回执可能先到。等本轮答复上屏、输入框退出运行态，再清理上一批并发下一轮。
+    await prior.card.locator(kit.CARD_CANCEL).click()
+    await Promise.all([prior.turnDone.received, prior.waitForTurnEnd()])
     await page.locator(kit.SPEND_CARD).waitFor({ state: 'detached', timeout: 15000 })
     await page.evaluate((ids) => {
       const store = window.__nomiCanvasStore
@@ -1856,7 +1856,7 @@ async function freshSpendRows(page, ctx) {
   await clearSelection(page)
   await ensureAgentPanelOpen(page)
   const present = ctx.state.spendRowsPresent ??= kit.createPresenter('PERF_SPEND_ROWS')
-  const { card, turnDone } = await present({ fixture: ctx.extras.provider, report: {} }, page, {
+  const { card, turnDone, waitForTurnEnd } = await present({ fixture: ctx.extras.provider, report: {} }, page, {
     kind: 'video', model: SPEND_CARD_CANDIDATE,
     shots: (tag) => Array.from({ length: SPEND_ROWS_MAX_SHOTS }, (_, index) => ({
       title: `${tag} 镜 ${index + 1}`, prompt: `${tag} 第 ${index + 1} 镜：雨夜的站台，列车进站的灯扫过积水`,
@@ -1864,7 +1864,7 @@ async function freshSpendRows(page, ctx) {
   })
   await canvasFitViewButton(page).click()
   await sleep(page, 1200)
-  ctx.state.spendRows = { card, turnDone, kit, ids: [] }
+  ctx.state.spendRows = { card, turnDone, waitForTurnEnd, kit, ids: [] }
   return ctx.state.spendRows
 }
 
