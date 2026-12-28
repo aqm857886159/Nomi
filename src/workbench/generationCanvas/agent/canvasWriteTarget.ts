@@ -2,10 +2,13 @@ import {
   assertCanvasWriteAdmissionMatches,
   assertDirectorWriteAdmissionMatches,
   requestedReferenceIds,
+  canvasWriteAmbiguousRawEvidenceSchema,
   canvasWriteBatchRawEvidenceSchema,
   CanvasWriteEvidenceError,
   canvasWriteEvidenceHash,
   canvasWriteRawEvidenceSchema,
+  type CanvasAmbiguousReference,
+  type CanvasWriteAmbiguousRawEvidence,
   type CanvasWriteBatchRawEvidence,
   type CanvasWriteRawEvidence,
 } from '../../../../electron/shared/agentCapabilities/canvasWriteEvidence'
@@ -38,7 +41,7 @@ import type { GenerationCanvasSnapshot, GenerationNodeResult } from '../model/ge
 import { textNodeBody } from '../../../../electron/shared/canvas/textNodeBody'
 import { stamp } from '../../../../electron/shared/agentCapabilities/seenWrite'
 import { buildStepDetailLabels, summarizeToolCall } from '../components/toolCallSummary'
-import { resolveCanvasToolNodeId } from './clientIdRegistry'
+import { resolveCanvasNodeReference } from './clientIdRegistry'
 import { createProposalReceiptCoordinator } from './proposalUndo'
 import { applyProposalBatch } from './proposalTxn'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -112,11 +115,19 @@ function captureCanvasWriteBatchRawEvidence(
   input?: Exclude<CanvasWriteInput, { operation: NodeTargetedWriteOperation }>,
   requestedIds: readonly string[] = input ? [...new Set(requestedReferenceIds(input))] : [],
 ): CanvasWriteBatchRawEvidence {
-  const knownNodeIds = new Set(snapshot.nodes.map((node) => node.id))
-  const resolvedReferences = requestedIds.flatMap((requestedId) => {
-    const nodeId = resolveCanvasToolNodeId(requestedId)
-    return knownNodeIds.has(nodeId) ? [{ requestedId, nodeId }] : []
-  })
+  const resolvedReferences: Array<{ requestedId: string; nodeId: string }> = []
+  const ambiguousReferences: CanvasAmbiguousReference[] = []
+  for (const requestedId of requestedIds) {
+    const resolution = resolveCanvasNodeReference(requestedId, snapshot.nodes)
+    if (resolution.kind === 'resolved') {
+      resolvedReferences.push({ requestedId, nodeId: resolution.nodeId })
+    } else if (resolution.kind === 'ambiguous') {
+      ambiguousReferences.push({
+        requestedId,
+        candidates: resolution.candidates.map((candidate) => ({ id: candidate.id, title: candidate.title })),
+      })
+    }
+  }
   const evidence = {
     nodes: snapshot.nodes.map((node) => ({
       ...nodeEvidence(node),
@@ -134,6 +145,7 @@ function captureCanvasWriteBatchRawEvidence(
     })),
     groups: snapshot.groups.map(groupEvidence),
     resolvedReferences,
+    ...(ambiguousReferences.length ? { ambiguousReferences } : {}),
     ...(input ? { storyboard: captureStoryboardTarget(input) } : {}),
   }
   const parsed = canvasWriteBatchRawEvidenceSchema.safeParse(evidence)
@@ -159,8 +171,8 @@ export function captureCanvasDeleteRawEvidence(
 export function captureCanvasWriteRawEvidence(
   snapshot: GenerationCanvasSnapshot,
   requestedNodeId: string | Readonly<{ operation: CanvasWriteOperation; input?: unknown }>,
-  resolveNodeId: (nodeId: string) => string = resolveCanvasToolNodeId,
-): CanvasWriteRawEvidence | CanvasWriteBatchRawEvidence {
+  resolveNodeId?: (nodeId: string) => string,
+): CanvasWriteRawEvidence | CanvasWriteBatchRawEvidence | CanvasWriteAmbiguousRawEvidence {
   if (typeof requestedNodeId !== 'string') {
     if (isNodeTargetedWriteOperation(requestedNodeId.operation)) {
       const input =
@@ -176,7 +188,25 @@ export function captureCanvasWriteRawEvidence(
         ? (parsed.data as Exclude<CanvasWriteInput, { operation: NodeTargetedWriteOperation }>) : undefined,
     )
   }
-  const canonicalNodeId = resolveNodeId(requestedNodeId.trim())
+  const trimmed = requestedNodeId.trim()
+  let canonicalNodeId: string
+  if (resolveNodeId) {
+    canonicalNodeId = resolveNodeId(trimmed)
+  } else {
+    const resolution = resolveCanvasNodeReference(trimmed, snapshot.nodes)
+    if (resolution.kind === 'ambiguous') {
+      const ambiguous = canvasWriteAmbiguousRawEvidenceSchema.safeParse({
+        ambiguousReferences: [{
+          requestedId: trimmed,
+          candidates: resolution.candidates.map((candidate) => ({ id: candidate.id, title: candidate.title })),
+        }],
+      })
+      if (!ambiguous.success) throw new CanvasWriteEvidenceError('capability_input_invalid')
+      return ambiguous.data
+    }
+    if (resolution.kind === 'missing') throw new CanvasWriteEvidenceError('capability_target_stale')
+    canonicalNodeId = resolution.nodeId
+  }
   const node = snapshot.nodes.find((candidate) => candidate.id === canonicalNodeId)
   if (!node) throw new CanvasWriteEvidenceError('capability_target_stale')
 

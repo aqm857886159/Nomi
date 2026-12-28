@@ -5,7 +5,8 @@ import { recordTaskSettlement } from '../telemetry/taskSettlement'
 import { app, clipboard, dialog, ipcMain } from "electron";
 import path from "node:path";
 import { assertTrustedSender, assertTrustedUiSender } from "../ipcSenderGuard";
-import { getAutoSavePrefs, setAutoSavePrefs, type AutoSavePrefs } from "./downloadPrefs";
+import { setAutoSavePrefs } from "./downloadPrefs";
+import type { AutoSavePrefs } from "../shared/contracts/autoSave";
 import { readClipboardFilePaths } from "./clipboardFilePaths";
 import { copyProjectAsset, importRemoteAsset } from "./projectAssetStore";
 import { MediaImportRejectedError } from "./assetImportAdmission";
@@ -281,15 +282,15 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
     return autoSaveAssetToDisk(String(p.url || ""), String(p.suggestedName || ""));
   });
   // 集中设置页「文件与保存」：读/写自动另存开关+目录、选目录。
-  ipcMain.handle("nomi:settings:auto-save-get", (event) => {
+  ipcMain.handle("nomi:settings:auto-save-get", async (event) => {
     assertTrustedSender(event);
-    return getAutoSavePrefs();
+    return (await import("./autoSaveAsset")).readAutoSaveSettings();
   });
-  ipcMain.handle("nomi:settings:auto-save-set", (event, payload) => {
+  ipcMain.handle("nomi:settings:auto-save-set", async (event, payload) => {
     assertTrustedSender(event);
     const p = (payload || {}) as Partial<AutoSavePrefs>;
     setAutoSavePrefs({ enabled: Boolean(p.enabled), dir: String(p.dir || "") });
-    return getAutoSavePrefs();
+    return (await import("./autoSaveAsset")).readAutoSaveSettings();
   });
   ipcMain.handle("nomi:settings:pick-dir", async (event) => {
     assertTrustedSender(event);

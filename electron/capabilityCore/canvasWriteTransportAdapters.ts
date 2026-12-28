@@ -31,6 +31,28 @@ import {
 
 type CanvasMutationInput = CanvasWriteInput | CanvasDeleteInput | DirectorWriteInput;
 
+/** Project sealed canonical node ids from a prepared canvas invocation onto raw approval-card args. */
+export function projectCanonicalCanvasDisplayArgs(rawArgs: unknown, canonicalInput: CanvasMutationInput): unknown {
+  if (!rawArgs || typeof rawArgs !== "object" || Array.isArray(rawArgs)) return rawArgs;
+  const record = rawArgs as Record<string, unknown>;
+  if ("nodeIds" in canonicalInput && Array.isArray(record.nodeIds)) {
+    return { ...record, nodeIds: [...canonicalInput.nodeIds] };
+  }
+  if ("nodeId" in canonicalInput && typeof record.nodeId === "string") {
+    return { ...record, nodeId: canonicalInput.nodeId };
+  }
+  if (canonicalInput.operation === "create_director_plan" && canonicalInput.shotNodeId && typeof record.shotNodeId === "string") {
+    return { ...record, shotNodeId: canonicalInput.shotNodeId };
+  }
+  if (canonicalInput.operation === "patch_director_plan" && typeof record.directorNodeId === "string") {
+    return { ...record, directorNodeId: canonicalInput.directorNodeId };
+  }
+  if ("shotClientId" in canonicalInput && canonicalInput.shotClientId && typeof record.shotClientId === "string") {
+    return { ...record, shotClientId: canonicalInput.shotClientId };
+  }
+  return rawArgs;
+}
+
 export type PreparedCanvasWrite = Readonly<{
   body?: { id: string; text: string };
   call: RuntimeToolCall;
