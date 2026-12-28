@@ -4,6 +4,7 @@
  *          ../../../../design 的 WorkbenchButton、@tabler/icons-react 图标、../../store/generationCanvasStore、
  *          ../../model/generationCanvasTypes、
  *          ../../../project/workbenchProjectSession 的 savesEditsToProject / persistActiveWorkbenchProjectNow、./model/directorProject（normalize/stats）、./model/assetKinds（连线文件类型判定）
+ *          ./DirectorEditorContext 的当前小窗取帧口、../canvasImageSource 与 ../DeferredNodeMedia 的画布预览
  * [OUTPUT]: 对外提供 DirectorNode（default，React.memo）：画布上的导演台节点卡片 —— 统计摘要 + 入连摘要 + 打开按钮，
  *           打开时懒加载 DirectorEditor 并经 GenerationPageLayer 挂进生成页那一格，手动返回等项目回执后归还入口焦点
  * [POS]: director 与画布的接缝（方案 §2.2）：节点数据只在这里读写；编辑期真相在 DirectorEditor 的 store 里。
@@ -34,6 +35,9 @@ import { requestDirectorPreviewRender } from './agent/directorPreviewCapture'
 import { normalizeDirectorProject, projectStats } from './model/directorProject'
 import type { DirectorLinkedAsset, DirectorProject } from './model/directorTypes'
 import type { DirectorOutput } from './OutputsContext'
+import { DirectorCardFrameContext, type ReadDirectorCardFrame } from './DirectorEditorContext'
+import { canvasImageSourceOf } from '../canvasImageSource'
+import { DeferredNodeImage } from '../DeferredNodeMedia'
 
 // 资产节点连进来的文件只认泼溅 / 模型（全景走全景节点，场景 JSON 不从连线来）
 function linkedAssetKindOf(url: string): DirectorLinkedAsset['kind'] | null {
@@ -43,6 +47,20 @@ function linkedAssetKindOf(url: string): DirectorLinkedAsset['kind'] | null {
 
 const loadDirectorEditor = () => import('./DirectorEditor')
 const DirectorEditor = lazyWithChunkBoundary('i18n:director.editor.loading', loadDirectorEditor)
+
+// 只记住当前项目这一版场景的帧。沿用节点 memo 的对象身份，卡片离屏重挂可取，旧版本晚到不替换新帧。
+const frames = new WeakMap<object, { projectId: string; nodeId: string; image: Promise<string | null> }>()
+
+function CardFrame({ image, children }: { image: Promise<string | null>; children: JSX.Element }): JSX.Element {
+  const url = React.use(image)
+  const src = url && canvasImageSourceOf({ type: 'image', url, previewState: 'source' })
+  if (!src) return children
+  return (
+    <div className="relative min-h-0 w-full flex-1 overflow-hidden" data-testid="director-node-frame">
+      <DeferredNodeImage src={src} alt="" className="pointer-events-none h-full w-full select-none object-contain" />
+    </div>
+  )
+}
 
 type Props = { node: unknown; selected: boolean; readOnly?: boolean }
 
@@ -142,6 +160,10 @@ function DirectorNode({ node: rawNode, selected, readOnly = false }: Props): JSX
   }, [node.id])
 
   const projectId = useGenerationCanvasStore((state) => state.projectId)
+  const readFrame = React.useRef<ReadDirectorCardFrame | null>(null)
+  const saved = !open && rawProject && typeof rawProject === 'object' ? frames.get(rawProject) : undefined
+  const image = saved && saved.projectId === projectId && saved.nodeId === node.id ? saved.image : null
+  const badge = <span className="rounded-nomi-sm bg-nomi-ink-05 px-2 py-0.5 text-micro font-nomi-mono text-nomi-ink-60">{t('director.node.badge3d')}</span>
   const flushProject = React.useCallback(async (writeNode: () => boolean) => {
     if (!projectId) return false
     const ownsNode = () => {
@@ -174,12 +196,27 @@ function DirectorNode({ node: rawNode, selected, readOnly = false }: Props): JSX
   }, [open])
 
   const handleClose = React.useCallback((reason: 'exit' | 'produce') => {
+    // 仅在编辑器已确认返回时取帧。先让现有视口同步读出像素，异步编码不延迟关闭，也不触发落盘。
+    if (reason === 'exit' && projectId) {
+      const canvas = useGenerationCanvasStore.getState()
+      const current = canvas.projectId === projectId
+        ? canvas.nodes.find((item) => item.kind === 'director' && item.id === node.id)?.meta?.[DIRECTOR_PROJECT_META_KEY]
+        : null
+      if (current && typeof current === 'object') {
+        const image = readFrame.current?.().catch((error: unknown) => {
+          logRendererWarn('director-card-frame-failed', { nodeId: node.id }, error)
+          return null
+        })
+        if (image) frames.set(current, { projectId, nodeId: node.id, image })
+        else frames.delete(current)
+      }
+    }
     if (reason === 'produce') opener.current = null
     setGenerationPageLayerTenantOpen('director', node.id, false)
     if (reason === 'produce') {
       void persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('director-close-persist-failed', { nodeId: node.id }, error))
     }
-  }, [node.id])
+  }, [node.id, projectId])
 
   return (
     <article
@@ -223,7 +260,11 @@ function DirectorNode({ node: rawNode, selected, readOnly = false }: Props): JSX
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 bg-nomi-bg px-4 text-center">
           {hasContent ? (
             <>
-              <span className="rounded-nomi-sm bg-nomi-ink-05 px-2 py-0.5 text-micro font-nomi-mono text-nomi-ink-60">{t('director.node.badge3d')}</span>
+              {image ? (
+                <React.Suspense fallback={badge}>
+                  <CardFrame image={image}>{badge}</CardFrame>
+                </React.Suspense>
+              ) : badge}
               <span className="text-body-sm text-nomi-ink">{t('director.node.stats', { objects: stats.objectCount, cameras: stats.cameraCount })}</span>
             </>
           ) : (
@@ -271,17 +312,19 @@ function DirectorNode({ node: rawNode, selected, readOnly = false }: Props): JSX
       {open ? (
         <React.Suspense fallback={null}>
           <GenerationPageLayer>
-            <DirectorEditor
-              rawProject={rawProject}
-              nodeTitle={node.title || t('director.node.title')}
-              readOnly={readOnly}
-              linkedAssets={linkedAssets}
-              nodeId={node.id}
-              onSendToCanvas={handleSendToCanvas}
-              flushProject={flushProject}
-              onClose={handleClose}
-              onProjectChange={handleProjectChange}
-            />
+            <DirectorCardFrameContext.Provider value={readFrame}>
+              <DirectorEditor
+                rawProject={rawProject}
+                nodeTitle={node.title || t('director.node.title')}
+                readOnly={readOnly}
+                linkedAssets={linkedAssets}
+                nodeId={node.id}
+                onSendToCanvas={handleSendToCanvas}
+                flushProject={flushProject}
+                onClose={handleClose}
+                onProjectChange={handleProjectChange}
+              />
+            </DirectorCardFrameContext.Provider>
           </GenerationPageLayer>
         </React.Suspense>
       ) : null}

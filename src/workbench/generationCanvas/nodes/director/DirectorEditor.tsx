@@ -8,7 +8,7 @@ import { canvasWindowInput, historyShortcut } from '../../../shortcutSurface'
  *          ./panels/dialogs/{MobileConnectDialog, SettingsDialog, HelpDialog}、./model/directorTypes、./DirectorViewShell、./DirectorRefineShell、./directorSessionRegistry、./directorEditorPersistence（写回规矩的唯一 owner）
  *          ./model/cameraCoordinateSpace / sceneObjectGraph 的当前世界视角转图层局部位姿、创建模式取消登记
  * [OUTPUT]: 对外提供 DirectorEditor（default）：导演台页面根 —— 精修（DirectorRefineShell：顶栏 / 满宽视口 / 选中才出的属性卡 / 时间轴）+ 手动退出等保存回执 + 写回接线（规矩住 directorEditorPersistence）+
- *           占画布区的导演视图外壳（默认；2026-10-16 起唯一的导演台，开关与旧导演台已删），镜头条只读且沿用实测模块；编辑器会话登记为外部 AI 写入入口
+ *           占画布区的导演视图外壳（默认；2026-10-16 起唯一的导演台，开关与旧导演台已删），镜头卡只读且沿用实测模块，空场创建与精修、快捷键共用动作；编辑器会话登记为外部 AI 写入入口
  *           区域感知快捷键 + 手机虚拟相机桥 + 本机偏好（漫游 / 灵敏度 / 视口主题）与设置 / 帮助对话框
  * [POS]: director 的页面根：创建并注入 store 与视口 API，负责「打开/关闭/写回」生命周期与区域布局（方案 §4.0 O1–O5）。
  *        2026-10-29 起它是**生成页里的一块**（DirectorNode 经 GenerationPageLayer 把它挂进画布那一格），根 `size-full` 铺满所在容器：
@@ -39,7 +39,7 @@ import { useDirectorOutputs } from './useDirectorOutputs'
 import { HelpDialog } from './panels/dialogs/HelpDialog'
 import { MobileConnectDialog } from './panels/dialogs/MobileConnectDialog'
 import { SettingsDialog } from './panels/dialogs/SettingsDialog'
-import { CreationModeContext } from './panels/CreationModeContext'
+import { CreationModeContext, type CreationModeApi } from './panels/CreationModeContext'
 import { useBoxDraw } from './scene/creation/useBoxDraw'
 import { useCharacterPlacement } from './scene/creation/useCharacterPlacement'
 import { readDirectorPreferences, writeDirectorPreferences, type DirectorPreferences } from './scene/viewSettings'
@@ -103,6 +103,7 @@ type EditorStageProps = {
   timelineCollapsed: boolean
   onToggleTimeline: () => void
   onResetView: () => void
+  captureCamera: () => void
   onExit: () => void
   onOpenSettings: () => void
   onOpenHelp: () => void
@@ -116,7 +117,7 @@ type EditorStageProps = {
  * 而那个 Provider 是 EditorBody 渲染的 —— 在 EditorBody 自己的函数体里调，拿到的是 provider 之外的空值，
  * useViewportApi() 当场抛错、整块懒加载壳落到「加载失败」（2026-09-09 真机走查抓到）。
  */
-function EditorStage({ nodeTitle, scopeRef, preferences, cancelCreationRef, timelineCollapsed, onToggleTimeline, onResetView, onExit, onOpenSettings, onOpenHelp, viewMode, onViewModeChange, produce }: EditorStageProps): JSX.Element {
+function EditorStage({ nodeTitle, scopeRef, preferences, cancelCreationRef, timelineCollapsed, onToggleTimeline, onResetView, captureCamera, onExit, onOpenSettings, onOpenHelp, viewMode, onViewModeChange, produce }: EditorStageProps): JSX.Element {
   const { t } = useTranslation()
   // 创建模式只调一次 hook，经 CreationModeContext 下发：视口要指针路由与 ghost ref，顶栏「＋添加」要能发起。
   // 两处各调一次 = 两份互不知情的模式状态（P1 的并行版）。
@@ -125,22 +126,35 @@ function EditorStage({ nodeTitle, scopeRef, preferences, cancelCreationRef, time
     crowdNames: { group: t('director.creation.crowdGroupName'), member: t('director.creation.crowdMemberName') },
   })
   const boxDraw = useBoxDraw({ boxName: (index) => t('director.creation.boxName', { index }) })
-  const creationMode = React.useMemo(() => ({ placement, boxDraw }), [placement, boxDraw])
+  const creationMode = React.useMemo<CreationModeApi>(() => ({
+    placement,
+    boxDraw,
+    captureCamera,
+    readOnly: produce.readOnly,
+    startPlacement(gender, crowd) {
+      boxDraw.cancel()
+      placement.start(gender, crowd)
+    },
+  }), [placement, boxDraw, captureCamera, produce.readOnly])
   // 时间轴上一个实体都没有时把它钉成一条：比例记忆不动，加了轨道立刻回到用户自己的分栏
   const timelineEmpty = useDirectorStore((state) => orderedTimelineEntities(state.activeScene()).length === 0)
   if (viewMode === 'director') {
-    return <DirectorViewShell
-      nodeTitle={nodeTitle}
-      scopeRef={scopeRef}
-      placement={placement}
-      boxDraw={boxDraw}
-      cancelCreationRef={cancelCreationRef}
-      theme={preferences.theme}
-      viewSettings={preferences.view}
-      onExit={onExit}
-      onViewModeChange={onViewModeChange}
-      produce={produce}
-    />
+    return (
+      <CreationModeContext.Provider value={creationMode}>
+        <DirectorViewShell
+          nodeTitle={nodeTitle}
+          scopeRef={scopeRef}
+          placement={placement}
+          boxDraw={boxDraw}
+          cancelCreationRef={cancelCreationRef}
+          theme={preferences.theme}
+          viewSettings={preferences.view}
+          onExit={onExit}
+          onViewModeChange={onViewModeChange}
+          produce={produce}
+        />
+      </CreationModeContext.Provider>
+    )
   }
   // 精修 = 「选中才出」（2026-10-04 用户拍板方向 A）
   return (
@@ -202,20 +216,25 @@ function EditorBody({ nodeTitle, scopeRef, onExit, preferences, onChangePreferen
     ...(nodeId ? createEditorShotFocusSession(nodeId, store) : {}),
   }), [nodeId, onExternalProjectChange, store, t])
 
+  // 空场、精修菜单、Shift+A 共用自由视角取景和机位编号，按点击时的活动场景换算。
+  const captureCamera = React.useCallback(() => {
+    const pose = apiRef.current?.getViewPose()
+    const state = store.getState()
+    if (!pose) {
+      toast(t('director.camera.viewLoading'), 'info')
+      return
+    }
+    const name = t('director.creation.cameraName', { index: state.activeScene().cameras.length + 1 })
+    const id = state.captureCurrentView(transformCameraPose(pose, invertFrame(sceneFrame(state.activeScene().sceneConfig))), name)
+    if (id) toast(t('director.camera.captured', { name }), 'success')
+    else toast(t('director.camera.captureNeedsFree'), 'warning')
+  }, [store, t])
+
   useDirectorHotkeys({
     scopeRef,
     handlers: {
       resetCamera: () => apiRef.current?.resetView(),
-      // Shift+A：自由视角固化成新机位（清单 §6 C3）
-      captureCamera: () => {
-        const pose = apiRef.current?.getViewPose()
-        const state = store.getState()
-        if (!pose) return
-        const name = t('director.creation.cameraName', { index: state.activeScene().cameras.length + 1 })
-        const id = state.captureCurrentView(transformCameraPose(pose, invertFrame(sceneFrame(state.activeScene().sceneConfig))), name)
-        if (id) toast(t('director.camera.captured', { name }), 'success')
-        else toast(t('director.camera.captureNeedsFree'), 'warning')
-      },
+      captureCamera,
       recordMotion: () => (recorder.active ? recorder.stop() : recorder.start()),
       screenshot: () => {
         void outputs.takeScreenshot()
@@ -243,6 +262,7 @@ function EditorBody({ nodeTitle, scopeRef, onExit, preferences, onChangePreferen
         timelineCollapsed={timelineCollapsed}
         onToggleTimeline={toggleTimeline}
         onResetView={() => apiRef.current?.resetView()}
+        captureCamera={captureCamera}
         onExit={onExit}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenHelp={() => setHelpOpen(true)}
