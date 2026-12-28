@@ -43,7 +43,7 @@ export function buildRenderManifestRequest(options: RenderManifestOptions & { ti
   const { fps, durationFrames, width, height, assets, ...reading } = readTimeline(options.timeline, options)
   const tracks = reading.tracks
     .filter((track) => track.clips.length > 0)
-    .map(({ id, type, clips }) => ({ id, kind: type, type, clips: clips.map(buildClip) }))
+    .map(({ id, type, clips, over }) => ({ id, kind: type, type, ...(over ? { over } : {}), clips: clips.map(buildClip) }))
   const warnings = [THIN_TIMELINE_MODEL_WARNING, OMIT_UNSUPPORTED_TRACKS_WARNING]
 
   const transitions = reading.transitions.map((transition) => ({

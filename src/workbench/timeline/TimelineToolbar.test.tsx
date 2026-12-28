@@ -109,7 +109,6 @@ describe('没选中任何一段', () => {
     act(() => entry.click())
     expect(addMusic).toHaveBeenCalledOnce()
   })
-
   it('分割切的是播放头压着的那一镜，名字说出来；键盘上的 S 这时切不了，就不写这个键', () => {
     expect(hint('split')).toBe('分割镜 02')
     press('split')

@@ -1,6 +1,7 @@
 import { filmFrame } from '../../../electron/shared/filmFrameColors'
-import type { TimelineTextClip } from './timelineTypes'
-import { layoutTextBlock, captionPaint } from './textLayout'
+import { captionRows } from './kernel/timelineCaptions'
+import type { TimelineState, TimelineTextClip } from './timelineTypes'
+import { layoutTextBlock, captionPaint, stackCaptions } from './textLayout'
 
 function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
   const radius = Math.min(r, w / 2, h / 2)
@@ -23,6 +24,13 @@ export function measureTextBlock(ctx: CanvasRenderingContext2D, clip: TimelineTe
     if (letterSpacingPx !== null) ctx.letterSpacing = `${letterSpacingPx}px`
     return (segment) => ctx.measureText(segment).width
   })
+}
+
+/** 每条字在这个画幅上真正画在哪：同一刻叠着的已经上下排开。大画面、成片、去剪映和助手看片都从这里拿字。 */
+export function drawnTextClips(timeline: Pick<TimelineState, 'tracks' | 'textClips'>, width: number, height: number): readonly TimelineTextClip[] {
+  const { count, rowOf } = captionRows(timeline)
+  const ctx = count > 1 ? document.createElement('canvas').getContext('2d') : null
+  return ctx ? stackCaptions(timeline.textClips, rowOf, height, (clip) => measureTextBlock(ctx, clip, width, height)) : timeline.textClips
 }
 
 /** 预览、样式缩略图和导出共用，返回文字或底框的画布像素范围。 */

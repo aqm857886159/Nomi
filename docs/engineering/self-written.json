@@ -5178,6 +5178,26 @@
       "reason": "时间轴一段都没有时：数出已经出片的镜头，一颗按钮按分镜顺序排进来；一个都没有就带去生成。镜头与分镜顺序是 Nomi 独有，和 arrangeableShots 同一件事的界面"
     },
     {
+      "path": "src/workbench/timeline/timelineLanding.ts",
+      "reason": "手里这一段松手会落在第几行、第几秒、让开谁：直接拿内核那条规则先算一遍画出来，松手就是那个结果；行的先后（上面盖住下面）和落点规则是 Nomi 时间轴独有"
+    },
+    {
+      "path": "src/workbench/timeline/TimelineNewRow.tsx",
+      "reason": "松手会多一行时亮出的那一条，说清是盖在上面还是垫在下面；只画 timelineLanding 算出来的结果"
+    },
+    {
+      "path": "src/workbench/timeline/timelineDropIn.ts",
+      "reason": "素材格、镜头格、画布卡片和电脑里的文件拿到时间轴上会落在哪：把来源认成镜头或素材，再问同一份落点规则"
+    },
+    {
+      "path": "src/workbench/timeline/timelineEdgeScroll.ts",
+      "reason": "拿着片段靠近时间轴边上自动滚：滚的是按帧排的这一条，滚一下就得按新位置重算落在第几帧"
+    },
+    {
+      "path": "src/workbench/timeline/TimelineAddMenu.tsx",
+      "reason": "时间轴左上角「＋」：点画面或声音，左边素材库只列那一种；菜单本身是设计组件"
+    },
+    {
       "path": "src/workbench/timeline/TimelineShotGap.tsx",
       "reason": "时间轴上缺的那一镜：按分镜方案说清缺哪几镜，在原处就能去生成；分镜与镜头领域本身"
     },
@@ -9700,6 +9720,7 @@
         "electron/shared/timeline/timelineTools.ts",
         "electron/shared/timeline/transitionTypes.ts",
         "src/workbench/timeline/composition.ts",
+        "src/workbench/timeline/kernel/timelineCaptions.ts",
         "src/workbench/timeline/kernel/timelineClips.ts",
         "src/workbench/timeline/kernel/timelineFollow.ts",
         "src/workbench/timeline/kernel/timelineGeometry.ts",
@@ -9751,13 +9772,15 @@
         "src/workbench/timeline/TimelineTrack.tsx",
         "src/workbench/timeline/TimelineTrackHead.tsx",
         "src/workbench/timeline/timelineClipFace.ts",
+        "src/workbench/timeline/timelineDragSlice.ts",
         "src/workbench/timeline/timelineFiles.ts",
         "src/workbench/timeline/timelinePanelBounds.ts",
         "src/workbench/timeline/timelineShortcuts.ts",
         "src/workbench/timeline/timelineViewport.ts",
         "src/workbench/timeline/useClipSound.ts",
         "src/workbench/timeline/useClipState.ts",
-        "src/workbench/timeline/useTimelineClipName.ts"
+        "src/workbench/timeline/useTimelineClipName.ts",
+        "src/workbench/timeline/useTimelineMarquee.ts"
       ],
       "alternativesChecked": [
         {

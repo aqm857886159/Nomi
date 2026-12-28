@@ -26,6 +26,7 @@ import { viewedAspect } from '../composition'
 import { computeTimelineDuration } from '../timelineMath'
 import type { TimelineClip, TimelineState, TimelineTextClip } from '../timelineTypes'
 import type { PreviewAspectRatio } from '../../workbenchTypes'
+import { layerOf } from '../kernel/timelineClips'
 import { byStart, type Span } from '../kernel/timelineGeometry'
 import { LANE_MODEL_OUTPUT_MAX_BYTES } from '../../../../electron/shared/agentLane/laneContracts'
 import { isDefaultFraming, resolveClipFraming } from '../clipFraming'
@@ -160,7 +161,7 @@ type PagedItem = {
   item: JsonRecord
 }
 
-function compactClip(clip: TimelineClip, aspect: PreviewAspectRatio): JsonRecord {
+function compactClip(clip: TimelineClip, aspect: PreviewAspectRatio, layer: number | undefined): JsonRecord {
   const durationFrames = clip.endFrame - clip.startFrame
   const framing = isFramableClip(clip) ? resolveClipFraming(clip, aspect) : undefined
   const audio = clip.audio ? resolveClipAudio(clip.audio, durationFrames) : undefined
@@ -176,6 +177,7 @@ function compactClip(clip: TimelineClip, aspect: PreviewAspectRatio): JsonRecord
       ? { sourceWindow: null }
       : { sourceWindow: { startFrame: clip.offsetStartFrame, endFrame: clip.frameCount - clip.offsetEndFrame } }),
     ...(clip.text ? { text: clip.text } : {}),
+    ...(layer ? { layer } : {}),
     ...(framing && !isDefaultFraming(framing) ? { framing } : {}),
     ...(audio && !isDefaultClipAudio(audio) ? { audio } : {}),
     sourceAvailable: Boolean(clip.url),
@@ -204,13 +206,13 @@ function compactTextClip(clip: TimelineTextClip, portrait: boolean): JsonRecord 
 function projectedItemsOf(timeline: TimelineState, shown: (item: Span) => boolean = () => true): PagedItem[] {
   const { tracks, textClips } = timeline
   const aspect = viewedAspect(timeline)
-  const clips = tracks.flatMap((track) => track.clips).filter(shown).sort(byStart)
+  const clips = tracks.flatMap((track) => track.clips.filter(shown).map((clip) => ({ clip, layer: layerOf(timeline, track.id) }))).sort((left, right) => byStart(left.clip, right.clip))
   const items: PagedItem[] = [
-    ...clips.map((clip): PagedItem => ({
+    ...clips.map(({ clip, layer }): PagedItem => ({
       kind: clip.type === 'audio' ? 'sounds' : 'pictures',
       startFrame: clip.startFrame,
       id: clip.id,
-      item: compactClip(clip, aspect),
+      item: compactClip(clip, aspect, layer),
     })),
     ...textClips.filter(shown).map((clip): PagedItem => ({
       kind: 'textClips',
@@ -225,7 +227,7 @@ function projectedItemsOf(timeline: TimelineState, shown: (item: Span) => boolea
     || compareCodeUnit(left.kind, right.kind))
 }
 
-/** 画面、声音、文字三列，各按先后排。图片和视频是同一条先后，不分轨。 */
+/** 画面、声音、文字三列，各按先后排。图片和视频是同一条先后；叠着的写着第几层。 */
 function contentsOf(timeline: TimelineState, shown: (item: Span) => boolean = () => true): JsonRecord {
   const buckets: Record<PagedItem['kind'], JsonRecord[]> = { pictures: [], sounds: [], textClips: [] }
   for (const entry of projectedItemsOf(timeline, shown)) buckets[entry.kind].push(entry.item)

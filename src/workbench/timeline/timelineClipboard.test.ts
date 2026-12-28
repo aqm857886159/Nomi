@@ -138,7 +138,7 @@ describe('复制、剪切、粘贴', () => {
     store().dragCopyTimelineClips(['a'], 210)
     expect(spans()['a-copy']).toEqual([210, 270])
     expect(Object.keys(spans())).toHaveLength(4)
-    store().shiftTimelineClips(['a'], 210)
+    store().dragTimelineClipTo('a', 210)
     expect(Object.keys(spans()).sort()).toEqual(['a', 'b', 'line'])
     expect(store().selectedTimelineClipIds).toEqual(['a'])
     store().dragCopyTimelineClips(['a'], 210)

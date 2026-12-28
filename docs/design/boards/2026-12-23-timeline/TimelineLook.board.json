@@ -211,6 +211,10 @@
       "reason": "3D 导演台自己的标尺，同名不同件"
     },
     {
+      "file": "src/workbench/timeline/TimelineNewRow.tsx",
+      "reason": "只借 TimelineClipLayers 的 TimelineDragHint（拖着走时写着落在第几秒的那一条）；多一行的蓝条照 2026-12-27 拍过板的图画，由 timeline-drag-real-shape 走查看"
+    },
+    {
       "file": "src/workbench/timeline/TimelineShotGap.tsx",
       "reason": "只借 TimelineClipLayers 的悬停提示 ClipHint；空档框自己登记在 gap.missing"
     }

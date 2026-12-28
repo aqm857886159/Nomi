@@ -178,6 +178,8 @@ export { default as IconSparkles } from '@tabler/icons-react/dist/esm/icons/Icon
 export { default as IconSortAscending2 } from '@tabler/icons-react/dist/esm/icons/IconSortAscending2.mjs'
 export { default as IconSortDescending2 } from '@tabler/icons-react/dist/esm/icons/IconSortDescending2.mjs'
 export { default as IconStack2 } from '@tabler/icons-react/dist/esm/icons/IconStack2.mjs'
+export { default as IconStackBack } from '@tabler/icons-react/dist/esm/icons/IconStackBack.mjs'
+export { default as IconStackFront } from '@tabler/icons-react/dist/esm/icons/IconStackFront.mjs'
 export { default as IconStar } from '@tabler/icons-react/dist/esm/icons/IconStar.mjs'
 export { default as IconStarFilled } from '@tabler/icons-react/dist/esm/icons/IconStarFilled.mjs'
 export { default as IconStrikethrough } from '@tabler/icons-react/dist/esm/icons/IconStrikethrough.mjs'

@@ -130,6 +130,8 @@ export function PreviewStagePlayer({ timeline, aspectRatio, cornerTaken = false 
   const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
   useWorkbenchStore((state) => buildPreviewStageRenderKey({ timeline: shownTimeline(state), playheadFrame: state.timelinePlayheadFrame, seekEpoch: state.timelinePlayheadSeekEpoch, playing: state.timelinePlaying }))
   const { timelinePlayheadFrame: stagePlayheadFrame, timelinePlayheadSeekEpoch: seekEpoch } = useWorkbenchStore.getState()
+  // 正裁着一头：看裁到的那一帧，松手回到播放头那一帧。
+  const trimFrame = useWorkbenchStore((state) => state.timelinePlaying ? null : state.timelineTrimFrame)
   const mediaClockRef = React.useRef(createPreviewVideoMediaClockBridge())
   const durationFrame = React.useMemo(() => computeTimelineDuration(timeline), [timeline])
   const onPlaybackTick = React.useCallback((frame: number) => {
@@ -162,7 +164,7 @@ export function PreviewStagePlayer({ timeline, aspectRatio, cornerTaken = false 
     <TimelinePreview
       aspectRatio={aspectRatio}
       fps={timeline.fps}
-      playheadFrame={stagePlayheadFrame}
+      playheadFrame={trimFrame ?? stagePlayheadFrame}
       seekEpoch={seekEpoch}
       mediaClockRef={mediaClockRef}
       timeline={timeline}
@@ -224,7 +226,9 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
     alignedRef.current = true
   }, [fits, setRightCardFits])
   useApplyGroupLayout(stageGroupRef, stageWidth, frame ? [[STAGE_PANEL.source, frame.source.width], [STAGE_PANEL.preview, frame.preview]] : null)
-  const timelineHeight = columnHeight > 0 ? resolveEditingTimelineHeight(columnHeight, layout.timelineHeight, timelineHeightForRows(timeline)) : 0
+  const landing = useWorkbenchStore((state) => state.timelineLanding)
+  const captionRowsHeld = useWorkbenchStore((state) => state.timelineCaptionRowsHeld)
+  const timelineHeight = columnHeight > 0 ? resolveEditingTimelineHeight(columnHeight, layout.timelineHeight, timelineHeightForRows(timeline, landing, captionRowsHeld)) : 0
   useApplyGroupLayout(columnGroupRef, columnHeight, timelineHeight > 0 ? [
     [COLUMN_PANEL.stage, columnHeight - timelineHeight],
     [COLUMN_PANEL.timeline, timelineHeight],

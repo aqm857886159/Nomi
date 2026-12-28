@@ -108,9 +108,9 @@ describe('timeline kernel operations', () => {
     expect(validateTimeline(result.timeline).ok).toBe(true)
   })
 
-  // 默认三条轨各收一种素材，也没有任何操作能新建轨：存盘格式装不下的样子，写入时就造不出来。
+  // 声音和画面不进同一行：存盘格式装不下的样子，写入时就造不出来。
   it.each([
-    ['place onto a track that takes something else', { kind: 'place', clips: [{ clip: clip('new', 0, 30, 'image'), startFrame: 200, trackId: 'videoTrack' }] }, 'track_type_mismatch'],
+    ['place onto a track that takes something else', { kind: 'place', clips: [{ clip: clip('new', 0, 30, 'audio'), startFrame: 200, trackId: 'videoTrack' }] }, 'track_type_mismatch'],
     ['place onto a track that does not exist', { kind: 'place', clips: [{ clip: clip('new', 0, 30), startFrame: 200, trackId: 'videoTrack-2' }] }, 'track_not_found'],
     ['swap a picture for sound', { kind: 'replace', clipId: 'a', clip: clip('a', 0, 30, 'audio') }, 'replace_kind_mismatch'],
   ] as Array<[string, TimelineOperation, string]>)('refuses with a reason: %s', (_name, operation, code) => {

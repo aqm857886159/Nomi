@@ -675,7 +675,9 @@ describe('v0.24.1 project persistence', () => {
     expect(saved.tracks[1]).toEqual(overlay)
     expect(saved.version).toBe(1)
     const reopened = loadTimeline(saved).timeline.tracks.flatMap(track => track.clips)
-    expect(reopened).toEqual(clips())
+    // 垫在底下的老图片挪开以后，打开时归到主行：一段不多一段不少，位置都不变。
+    const byId = (list: typeof reopened) => [...list].sort((a, b) => a.id.localeCompare(b.id))
+    expect(byId(reopened)).toEqual(byId(clips()))
     expect(reopened.find(clip => clip.id === copy.id)?.startFrame).toBe(copy.startFrame + 40)
   })
 

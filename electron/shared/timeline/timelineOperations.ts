@@ -18,6 +18,8 @@ const landing = {
   beforeClipId: canonicalIdSchema.optional().describe("Insert before"),
   startFrame: startFrame.optional(),
 };
+/** 叠在第几层：0 是一镜接一镜的主行，往上盖住下面的，负数垫在主行下面；声音从上往下数。不写就不换行。 */
+export const layer = z.number().int().optional().describe("Row: 0 = main, higher covers lower");
 const oneLanding = (value: { beforeClipId?: string; startFrame?: number }) => value.beforeClipId === undefined || value.startFrame === undefined;
 export const exactlyOneLanding = [(value: { beforeClipId?: string; startFrame?: number }) => oneLanding(value) && (value.beforeClipId ?? value.startFrame) !== undefined,
   { message: "write exactly one of beforeClipId and startFrame" }] as const;
@@ -101,10 +103,11 @@ export const TIMELINE_OPERATIONS = {
         clipId: canonicalIdSchema.optional().describe("New clip"),
       }).strict()).min(1).max(PLACE_MOST).describe("Play order"),
       ...landing,
+      layer,
     }).refine(oneLanding, { message: "write beforeClipId or startFrame, not both" })],
     refusals: {
       ...sourceRefusals, ...windowRefusals, ...orderRefusals,
-      place_occupied: (free: number) => `put it at frame ${free}, or shorten or remove that sound first`,
+      place_occupied: (free: number) => `put it at frame ${free}, write layer 1 to play both, or shorten or remove that sound first`,
       clip_id_duplicate: "give the new clip an id that is not on the timeline yet, or none",
       end_frame_invalid: "use a source with at least one frame",
     },
@@ -124,7 +127,7 @@ export const TIMELINE_OPERATIONS = {
   },
   move: {
     tools: ["move_clips"],
-    forms: [form("move", { clipId: targetClip, ...landing, beforeClipId: landing.beforeClipId.describe('"end" = last') })
+    forms: [form("move", { clipId: targetClip, ...landing, beforeClipId: landing.beforeClipId.describe('"end" = last'), layer })
       .refine(...exactlyOneLanding)],
     refusals: {
       ...orderRefusals,

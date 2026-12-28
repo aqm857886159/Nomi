@@ -1,4 +1,4 @@
-// BaseGenerationNode 的拖拽 + 缩放交互（rAF 批处理 / 指针捕获 / 拖到时间轴 / 八向缩放）。
+// BaseGenerationNode 的拖拽 + 缩放交互（rAF 批处理 / 指针捕获 / 八向缩放）。
 // 从 BaseGenerationNode.tsx 抽出为 hook；返回 4 个指针 handler。
 //
 // 拖动态只在**跨过拖拽阈值那一刻**升起（不是按下就升）：短按仍是点击，浮层不该闪一下。
@@ -10,17 +10,11 @@ import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { CanvasMutationOptions } from '../store/canvasGuards'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useWhiteboardSession } from './whiteboard/whiteboardSession'
-import { useWorkbenchStore } from '../../workbenchStore'
-import { clientXToFrame } from '../../timeline/kernel/timelineGeometry'
-import { adoptGenerationNode } from '../../adoption/adoptGenerationNode'
-import { reportAdoptionOutcome } from '../../adoption/adoptionReceipt'
 import { emitCanvasGesture } from '../events/canvasEventEmitter'
 import { CANVAS_DRAGGING_OWNER, beginCanvasDragging, type CanvasDragLease } from '../components/canvasDraggingFlag'
-import i18n from '../../../i18n'
 import { useGenerationFlowNodeManagedDrag } from '../reactFlow/generationFlowNodeContext'
 import {
   clampNumber,
-  findTimelineDropTarget,
   MAX_NODE_HEIGHT,
   MAX_NODE_WIDTH,
   MIN_NODE_HEIGHT,
@@ -32,7 +26,6 @@ import {
 type StoreUpdate = (nodeId: string, patch: Partial<GenerationCanvasNode>, options?: CanvasMutationOptions) => void
 
 type UseNodeDragResizeArgs = {
-  reportFeedback: (message: string) => void
   node: GenerationCanvasNode
   selected: boolean
   readOnly: boolean
@@ -52,7 +45,6 @@ type UseNodeDragResizeArgs = {
 }
 
 export function useNodeDragResize({
-  reportFeedback,
   node,
   selected,
   readOnly,
@@ -279,23 +271,7 @@ export function useNodeDragResize({
     leaseRef.current?.release()
     const dragStart = dragStartRef.current
     const resize = resizeStartRef.current
-    const droppedOverTimeline = dragStart?.dragging ? findTimelineDropTarget(event.clientX, event.clientY) : null
-    const timelineDropTarget = droppedOverTimeline && node.result?.url ? droppedOverTimeline : null
-    // 用户把还没生成画面的节点拖到时间轴：给反馈，别静默弹回（P0-9 / I-1）。
-    if (droppedOverTimeline && !node.result?.url) {
-      reportFeedback(i18n.t('generationCommon.node.generateBeforeTimeline'))
-    }
-    if (timelineDropTarget) {
-      const timeline = useWorkbenchStore.getState().timeline
-      const liveNode = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id) || node
-      const rect = timelineDropTarget.getBoundingClientRect()
-      const startFrame = clientXToFrame(event.clientX, rect.left, timeline.scale)
-      // P5 E1：拖到自选位置也走采纳桥（不再直写轴）。落点语义由 placement 带过去，
-      // 幂等 / 新鲜度 / 原子写 / 一步撤销统一由桥负责。拖拽时用户已经在看着轴，回执不再展开面板。
-      void adoptGenerationNode(liveNode, { placement: { kind: 'frame', startFrame } }).then((outcome) => {
-        reportAdoptionOutcome(outcome, { revealTimeline: false })
-      })
-    } else if (dragStart?.dragging && (dragStart.lastDeltaX || dragStart.lastDeltaY)) {
+    if (dragStart?.dragging && (dragStart.lastDeltaX || dragStart.lastDeltaY)) {
       captureHistory()
       if (dragStart.multi) moveSelectedNodes({ x: dragStart.lastDeltaX, y: dragStart.lastDeltaY }, { persist: false, emit: false })
       else if (draft.current) moveNode(node.id, draft.current.position, { persist: false, emit: false })
