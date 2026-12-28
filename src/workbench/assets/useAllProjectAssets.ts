@@ -105,6 +105,42 @@ export function assetTimeValue(asset: AssetRef): number {
   return idTime ? Number(idTime) : 0
 }
 
+// 非剪辑入口不按项目补列。只在来源或项目变更时重建索引，每次回执沿用同一份。
+export function useProjectLibraryAssets({
+  projectId, allProjectAssets, canvasAssets, workspaceProjectAssets, order, listedFiles, filter,
+}: {
+  projectId: string | null
+  allProjectAssets: readonly AssetRef[]
+  canvasAssets: readonly AssetRef[]
+  workspaceProjectAssets: readonly AssetRef[]
+  order?: ReadonlyMap<string, number>
+  listedFiles: (assets: readonly AssetRef[]) => readonly AssetRef[]
+  filter: (assets: readonly AssetRef[]) => AssetRef[]
+}) {
+  const allSourceAssets = React.useMemo(
+    () => filter(listedFiles(allProjectAssets)),
+    [allProjectAssets, filter, listedFiles],
+  )
+  const projectLibrary = React.useMemo(() => {
+    if (!projectId) return undefined
+    const byUrl = new Map<string, AssetRef>()
+    for (const asset of allSourceAssets) {
+      if (asset.origin.source === 'project' && asset.origin.projectId === projectId) byUrl.set(asset.renderUrl, asset)
+    }
+    return { projectId, byUrl }
+  }, [allSourceAssets, projectId])
+  const currentProjectAssets = React.useMemo(() => {
+    const imported = order?.size && projectLibrary
+      ? [...projectLibrary.byUrl.values()].filter(({ origin }) => origin.source === 'project' && order.has(origin.relativePath)) : []
+    return mergeProjectLibraryAssets(canvasAssets, listedFiles(workspaceProjectAssets), imported, projectLibrary)
+  }, [canvasAssets, listedFiles, order, projectLibrary, workspaceProjectAssets])
+  const projectSourceAssets = React.useMemo(
+    () => filter(currentProjectAssets),
+    [currentProjectAssets, filter],
+  )
+  return { allSourceAssets, projectSourceAssets }
+}
+
 // 工作区树决定哪些文件已在列表里。当前项目的分页回执只补缺失的媒体事实，
 // 只有本批导入允许在树被截断时额外补列。重选和重开都没有批次，也能取到实测时长。
 export function mergeProjectLibraryAssets(

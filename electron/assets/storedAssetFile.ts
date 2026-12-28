@@ -8,7 +8,7 @@ import type { JsonRecord } from "../jsonUtils";
 import { projectDirById, sanitizeName, SANITIZED_NAME_MAX_LENGTH } from "../projects/repository";
 import { ensureDir } from "../runtimePaths";
 import { readAssetHeader } from "./assetBytes";
-import { canonicalAssetFileName, contentTypeFromPath, extensionFromMime, extensionFromUrl, type AssetBucket } from "./assetPaths";
+import { assetKindFromContentType, canonicalAssetFileName, contentTypeFromPath, extensionFromMime, extensionFromUrl, localAssetUrl, stableAssetId, type AssetBucket } from "./assetPaths";
 import { readAssetSidecarMeta } from "./assetSidecar";
 import { captureAssetWriteContext, type AssetWriteContext } from "./assetWriteContext";
 import { contentTypeFromMagicBytes, resolveContentType } from "./mediaTypes";
@@ -55,6 +55,37 @@ export function contentTypeFromStoredFile(absolutePath: string): string {
   } catch {
     return extensionType;
   }
+}
+
+// 列表和助手引用共用同一行数据。文件状态由调用方取得，避免重复读取。
+export function storedAssetListRecord(projectId: string, relativePath: string, absolutePath: string, stat: fs.Stats): LocalAssetRecord {
+  const contentType = contentTypeFromStoredFile(absolutePath);
+  const sidecarMeta = readAssetSidecarMeta(absolutePath);
+  const mediaKind = assetKindFromContentType(contentType);
+  const sidecarKind = typeof sidecarMeta.kind === "string" && sidecarMeta.kind.trim() ? sidecarMeta.kind.trim() : "";
+  return {
+    id: stableAssetId(projectId, relativePath),
+    name: path.basename(absolutePath),
+    userId: "local",
+    projectId,
+    createdAt: new Date(stat.birthtimeMs || stat.mtimeMs).toISOString(),
+    updatedAt: new Date(stat.mtimeMs).toISOString(),
+    data: {
+      ...sidecarMeta,
+      url: localAssetUrl(projectId, relativePath),
+      relativePath,
+      absolutePath,
+      contentType,
+      size: stat.size,
+      kind: sidecarKind || mediaKind,
+      mediaType:
+        typeof sidecarMeta.mediaType === "string" && sidecarMeta.mediaType
+          ? sidecarMeta.mediaType
+          : mediaKind === "image" || mediaKind === "video" || mediaKind === "audio"
+            ? mediaKind
+            : undefined,
+    },
+  };
 }
 
 export type ProjectAssetSource = { absolutePath: string; fileName: string; contentType: string; meta: JsonRecord };

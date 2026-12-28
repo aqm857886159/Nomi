@@ -16,7 +16,7 @@ import { cn } from '../../utils/cn'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { useAssetPool } from './useAssetPool'
 import { useAssetLibrarySource } from './useAssetLibrarySource'
-import { mergeProjectLibraryAssets, useAllProjectAssets } from './useAllProjectAssets'
+import { useAllProjectAssets, useProjectLibraryAssets } from './useAllProjectAssets'
 import { assetsForFolderScope, folderCountsForAssets, useAssetFolderInteractions, useAssetFolders } from './useAssetFolders'
 import type { AssetRef } from './assetTypes'
 import { startAssetLibraryDrag } from './assetLibraryDrag'
@@ -152,27 +152,11 @@ export function AssetLibraryContent({
     void canvasAssets
     return withoutFilesAwaitingTrash(assets)
   }, [canvasAssets, pendingDeletionVersion])
-  const allSourceAssets = React.useMemo(
-    () => (includeAudio ? filterPlayableAssets(listedFiles(allProjectAssets)) : filterCanvasLibraryAssets(listedFiles(allProjectAssets))),
-    [allProjectAssets, includeAudio, listedFiles],
-  )
-  const projectLibrary = React.useMemo(() => {
-    if (usageContext !== 'timeline' || !projectId) return undefined
-    const byUrl = new Map<string, AssetRef>()
-    for (const asset of allSourceAssets) {
-      if (asset.origin.source === 'project' && asset.origin.projectId === projectId) byUrl.set(asset.renderUrl, asset)
-    }
-    return { projectId, byUrl }
-  }, [allSourceAssets, projectId, usageContext])
-  const currentProjectAssets = React.useMemo(() => {
-    const imported = order?.size && projectLibrary
-      ? [...projectLibrary.byUrl.values()].filter(({ origin }) => origin.source === 'project' && order.has(origin.relativePath)) : []
-    return mergeProjectLibraryAssets(canvasAssets, listedFiles(workspaceProjectAssets), imported, projectLibrary)
-  }, [canvasAssets, listedFiles, order, projectLibrary, workspaceProjectAssets])
-  const projectSourceAssets = React.useMemo(
-    () => (includeAudio ? filterPlayableAssets(currentProjectAssets) : filterCanvasLibraryAssets(currentProjectAssets)),
-    [currentProjectAssets, includeAudio],
-  )
+  const { allSourceAssets, projectSourceAssets } = useProjectLibraryAssets({
+    projectId: usageContext === 'timeline' ? projectId : null,
+    allProjectAssets, canvasAssets, workspaceProjectAssets, order, listedFiles,
+    filter: includeAudio ? filterPlayableAssets : filterCanvasLibraryAssets,
+  })
   const { sourceEmpty, captionFor, filterBaseAssets } = useAssetLibrarySource(
     projectId, sourceFilter === 'project' ? projectSourceAssets : allSourceAssets, sourceFilter, query, usageContext,
   )

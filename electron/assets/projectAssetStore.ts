@@ -30,7 +30,7 @@ import {
 import { finalizeAssetMeta, type GeneratedRemoteAssetImportPayload, type MoveAssetFileMeta, type NonGeneratedRemoteAssetImportOptions, type NonGeneratedRemoteAssetImportPayload, type RemoteAssetImportOptions, type UntrustedIpcRemoteAssetImportOptions } from "./assetSourceEvidence";
 export type { GeneratedRemoteAssetImportPayload, MoveAssetFileMeta, NonGeneratedRemoteAssetImportOptions, NonGeneratedRemoteAssetImportPayload, RemoteAssetImportOptions, UntrustedIpcRemoteAssetImportOptions };
 import { mediaKindFromContentType } from "./mediaTypes";
-import { contentTypeFromStoredFile, downloadedAssetFile, effectiveContentType, resolveProjectAssetSources, storedAssetFileParts, uniqueAssetPath, type ProjectAssetCopy, type LocalAssetRecord } from "./storedAssetFile";
+import { contentTypeFromStoredFile, downloadedAssetFile, effectiveContentType, resolveProjectAssetSources, storedAssetFileParts, storedAssetListRecord, uniqueAssetPath, type ProjectAssetCopy, type LocalAssetRecord } from "./storedAssetFile";
 import { assertAdmitted, assertAgentFile, captureAgentAdmission } from "./assetImportAdmission";
 import { validateGlbStructure } from "../shared/contracts/model3dValidation";
 import { isGeneratedAssetMeta, prepareVerifiedGeneratedAsset, type GeneratedAssetMeta, type UserAssetMeta, type VerifiedStagedAsset } from "./generatedAssetStaging";
@@ -467,33 +467,7 @@ const projectAssetPath = (projectDir: string, absolutePath: string) => path.rela
 function projectAssetRecord(projectId: string, projectDir: string, absolutePath: string): LocalAssetRecord {
   const stat = fs.statSync(absolutePath);
   const relativePath = projectAssetPath(projectDir, absolutePath);
-  const contentType = contentTypeFromStoredFile(absolutePath);
-  const sidecarMeta = readAssetSidecarMeta(absolutePath);
-  const mediaKind = assetKindFromContentType(contentType);
-  const sidecarKind = typeof sidecarMeta.kind === "string" && sidecarMeta.kind.trim() ? sidecarMeta.kind.trim() : "";
-  return {
-    id: stableAssetId(projectId, relativePath),
-    name: path.basename(absolutePath),
-    userId: "local",
-    projectId,
-    createdAt: new Date(stat.birthtimeMs || stat.mtimeMs).toISOString(),
-    updatedAt: new Date(stat.mtimeMs).toISOString(),
-    data: {
-      ...sidecarMeta,
-      url: localAssetUrl(projectId, relativePath),
-      relativePath,
-      absolutePath,
-      contentType,
-      size: stat.size,
-      kind: sidecarKind || mediaKind,
-      mediaType:
-        typeof sidecarMeta.mediaType === "string" && sidecarMeta.mediaType
-          ? sidecarMeta.mediaType
-          : mediaKind === "image" || mediaKind === "video" || mediaKind === "audio"
-            ? mediaKind
-            : undefined,
-    },
-  };
+  return storedAssetListRecord(projectId, relativePath, absolutePath, stat);
 }
 
 export function listProjectAssets(payload: unknown): { items: LocalAssetRecord[]; cursor: string | null } {
