@@ -9103,12 +9103,15 @@
     },
     {
       "id": "starter-examples",
-      "capability": "空白文稿和画布的示范入口。文稿功能逐项归到示范，点卡只把样稿交给现有编辑器和选区。助手浮窗打开时，示例仍能在旁边操作。",
+      "capability": "空白文稿、画布和剪辑页的示范入口。各页功能逐项归到示范，点卡只把样稿交给现有编辑器、画布或时间轴内核。助手浮窗打开时，示例仍能在旁边操作。",
       "status": "justified",
       "paths": [
         "src/workbench/common/StarterCards.tsx",
         "src/workbench/creation/WritingExamples.tsx",
-        "src/workbench/creation/writingExamplesModel.ts"
+        "src/workbench/creation/writingExamplesModel.ts",
+        "src/workbench/preview/EditingExamples.tsx",
+        "src/workbench/preview/applyEditingExample.ts",
+        "src/workbench/preview/editingExamplesModel.ts"
       ],
       "alternativesChecked": [
         {

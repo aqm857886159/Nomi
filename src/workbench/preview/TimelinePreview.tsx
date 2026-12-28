@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow'
 import { filmFrame } from '../../../electron/shared/filmFrameColors'
 import { describeSurfaceFailure } from '../observability/classifyError'
 import { SurfaceFailure } from '../observability/ErrorDetailsDisclosure'
@@ -35,6 +36,8 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
 import { usePlayableTimeline } from '../timeline/timelinePlaybackUrl'
 import { PlayheadNotice } from './PlayheadNotice'
+import { ShotCover } from './ShotCover'
+import { arrangeScope, listArrangeableShots } from '../timeline/arrangeableShots'
 import type { PreviewVideoMediaClockBridge } from './previewMediaSync'
 import { toggleTimelinePlayback } from '../timeline/useTimelinePlaybackClock'
 import { PreviewVideoStage } from './PreviewVideoStage'
@@ -175,6 +178,10 @@ export default function TimelinePreview({
   const visibleFraming = resolveClipFraming(visibleMediaClip, aspectRatio)
   const isEmpty = isTimelineBlank(timeline)
   const totalFrames = computeTimelineDuration(timeline)
+  const readyScope = useWorkbenchStore(useShallow(arrangeScope))
+  const firstReadyShot = useGenerationCanvasStore((state) => (
+    totalFrames === 0 && timeline.textClips.length === 0 ? listArrangeableShots(state, readyScope).shots[0] : undefined
+  ))
   const totalTime = timelineTimecodePrecise(totalFrames, timeline.fps)
   const stopPlayback = React.useCallback(() => setTimelinePlaying(false), [setTimelinePlaying])
   const resumePlayback = React.useCallback(() => setTimelinePlaying(true), [setTimelinePlaying])
@@ -398,6 +405,16 @@ export default function TimelinePreview({
         )} aria-hidden={hasMedia ? 'true' : 'false'}>
           {!hasMedia ? <PlayheadNotice clip={visibleMediaClip} empty={isEmpty} /> : null}
         </div>
+        {!hasMedia && firstReadyShot ? (
+          <div className="pointer-events-none absolute inset-0" data-preview-ready-cover="true" aria-hidden="true">
+            <ShotCover
+              type={firstReadyShot.mediaType}
+              url={firstReadyShot.url}
+              thumbnailUrl={firstReadyShot.thumbnailUrl}
+              fit={resolveClipFraming({ type: firstReadyShot.mediaType }, aspectRatio).fit}
+            />
+          </div>
+        ) : null}
         <PreviewVideoStage
           aspectRatio={aspectRatio}
           plan={plan}

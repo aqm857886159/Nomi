@@ -151,7 +151,7 @@ try {
     await expect(rest).toHaveCount(left - 1, { timeout })
   }
   await expect(panel.locator('[data-track-type="audio"] [data-testid="timeline-clip"]'), '配乐还在').toHaveCount(1)
-  const blank = ({ kind, lines }) => (kind === 'empty' && lines.at(-1) === text('timelinePreview.emptyHint') ? [] : [kind, ...lines])
+  const blank = ({ kind, lines }) => (kind === 'empty' && lines.length === 0 ? [] : [kind, ...lines])
   await until('大预览是平常的空状态，不说是空隙', () => readNotice(windows.big), blank)
   await win.mouse.move(5, 5)
   await snapTo(win, '33-big-music-only')

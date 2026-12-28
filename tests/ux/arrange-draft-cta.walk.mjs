@@ -39,15 +39,16 @@ const project = timelineProject(PROJECT, (projectRoot) => {
 const readEmpty = (panel) => panel.evaluate((root) => {
   const box = (element) => { const { left, top, right, bottom } = element.getBoundingClientRect(); return { left, top, right, bottom } }
   const block = root.querySelector('[data-timeline-empty]')
-  const inside = block ? [...block.children].map((child) => ({ ...box(child), text: child.innerText.trim(), button: child.tagName === 'BUTTON', lines: child.getClientRects().length, cut: child.scrollWidth > child.clientWidth + 1 })) : []
+  const controls = block ? [...block.querySelectorAll('button, p')].map((child) => ({ ...box(child), text: child.innerText.trim(), button: child.tagName === 'BUTTON', cut: child.scrollWidth > child.clientWidth + 1 })) : []
   const frame = block && box(block)
   const ghost = root.querySelector('.workbench-timeline__ghost-playhead')
   return {
     state: block?.dataset.timelineEmpty ?? '',
-    buttons: inside.filter(({ button }) => button).map((child) => child.text),
-    words: inside.filter(({ button, text: words }) => !button && words).map((child) => child.text),
+    ghostShots: block ? block.querySelectorAll('[data-timeline-empty-ghost]').length : 0,
+    buttons: controls.filter(({ button }) => button).map((child) => child.text),
+    words: controls.filter(({ button, text: words }) => !button && words).map((child) => child.text),
     // 框里的字和按钮都在框里，没被裁；框自己也没掉到面板外面。
-    spills: inside.some((child) => child.cut || child.left < frame.left || child.right > frame.right || child.top < frame.top || child.bottom > frame.bottom) || Boolean(frame && frame.bottom > box(root).bottom + 1),
+    spills: controls.some((child) => child.cut || child.left < frame.left - 1 || child.right > frame.right + 1 || child.top < frame.top - 1 || child.bottom > frame.bottom + 1) || Boolean(frame && frame.bottom > box(root).bottom + 1),
     rows: [...root.querySelectorAll('[data-testid="timeline-track"]')].map((row) => row.dataset.trackType).sort(),
     lit: [...root.querySelectorAll('[data-testid="timeline-track"]')].filter((row) => row.querySelector('[data-drop-valid="true"]')).map((row) => row.dataset.trackType),
     landing: root.querySelector('[data-drag-over="true"]')?.innerText.trim() ?? '',
@@ -60,12 +61,12 @@ const readEmpty = (panel) => panel.evaluate((root) => {
 const { app, win, panel } = await project.open('[data-timeline-empty]', { __nomiE2E: '1' })
 try {
   const now = () => readEmpty(panel)
-  const arrange = text('timelineEditor.toolbar.arrange', { count: SHOTS })
-  const ready = (words) => (seen) => (seen.state === 'ready' && seen.buttons.join() === arrange && seen.words.join() === words && !seen.spills ? [] : [JSON.stringify(seen)])
+  const arrange = text('timelineEditor.empty.arrangeInOrder')
+  const ready = (words) => (seen) => (seen.state === 'ready' && seen.ghostShots > 0 && seen.buttons.join() === arrange && seen.words.join() === words && !seen.spills ? [] : [JSON.stringify(seen)])
   const saved = () => project.savedTimeline().tracks.find((track) => track.type === 'video').clips.slice().sort((a, b) => a.startFrame - b.startFrame)
 
   console.log('\n【有出片的镜头】')
-  await until(`一颗「${arrange}」，下面说也能从左边拖；字都在框里`, now, ready(text('timelineEditor.empty.dragFromLeft')))
+  await until(`半透明胶片条 + 最右「${arrange}」+ 左下拖入提示；字和按钮都在框里`, now, ready(text('timelineEditor.empty.dragOwn')))
   const arrangeButton = panel.getByRole('button', { name: arrange, exact: true })
   await expectAbsent(win.locator('[data-testid="timeline-arrange-cta"]'), {
     provenBy: await proveProbe(arrangeButton, arrange),
@@ -90,18 +91,18 @@ try {
   await until('松手就从 0 开始', saved, (clips) => (clips.length === 1 && clips[0].startFrame === 0 && clips[0].sourceNodeId === 'node-3' ? [] : [JSON.stringify(clips.map(({ sourceNodeId, startFrame }) => [sourceNodeId, startFrame]))]))
   await until('那块提示不再出现', now, ({ state, clips }) => (state === '' && clips.length === 1 ? [] : [state]))
   await win.keyboard.press('ControlOrMeta+z')
-  await until('撤销，又回到一段都没有', now, ready(text('timelineEditor.empty.dragFromLeft')))
+  await until('撤销，又回到一段都没有', now, ready(text('timelineEditor.empty.dragOwn')))
 
   console.log('\n【看过一眼那份空分镜，再回来】')
   await openStoryboardEditor(win, STARTER, '空项目自带的分镜')
   await switchWorkspace(win, 'preview', '回预览页')
-  await until('它一个字没写过，不把做好的镜头圈在外面：还是同一颗按钮', now, ready(text('timelineEditor.empty.dragFromLeft')))
+  await until('它一个字没写过，不把做好的镜头圈在外面：还是同一颗按钮', now, ready(text('timelineEditor.empty.dragOwn')))
 
   console.log('\n【生成页】')
   await switchWorkspace(win, 'generation', '去生成页')
   await clickOrFail(win.locator('[data-timeline-strip]').first(), '点开时间轴')
   const lower = win.locator('.workbench-generation__timeline .workbench-timeline').first()
-  await until('同一颗按钮；这一页左边没有素材栏，不说从左边拖', () => readEmpty(lower), ready(''))
+  await until('同一颗按钮；这一页紧贴画布，不重复左下拖入提示', () => readEmpty(lower), ready(''))
   await win.mouse.move(5, 5)
   await snapTo(win, '52-empty-generation')
 
@@ -125,19 +126,18 @@ try {
   await win.mouse.move(5, 5)
   await snapTo(win, '53-arranged')
   await win.keyboard.press('ControlOrMeta+z')
-  await until('撤销一次，8 段一起拿掉', now, ready(text('timelineEditor.empty.dragFromLeft')))
+  await until('撤销一次，8 段一起拿掉', now, ready(text('timelineEditor.empty.dragOwn')))
 
   console.log('\n【一个出片的镜头都没有】')
   await win.evaluate((count) => {
     for (let number = 1; number <= count; number += 1) window.__nomiCanvasStore.getState().updateNode(`node-${number}`, { status: 'idle', result: undefined })
   }, SHOTS)
-  const go = text('generationList.openInCanvas')
-  await until('说清还没有生成好的镜头，一颗「去画布」，自己的素材也能拖进来', now, (seen) => (seen.state === 'none' && seen.buttons.join() === go && seen.words.join('|') === [text('timelineEditor.empty.title'), text('timelineEditor.empty.dragOwn')].join('|') && !seen.spills ? [] : [JSON.stringify(seen)]))
+  await until('时间轴安静保留拖入提示，不出「去画布」', now, (seen) => (seen.state === 'none' && seen.buttons.length === 0 && seen.words.join('|') === text('timelineEditor.empty.dragOwn') && !seen.spills ? [] : [JSON.stringify(seen)]))
+  await expectVisible(win.locator('[data-editing-examples="true"]'), '空剪辑页展示三张示例卡与导入')
   await win.mouse.move(5, 5)
   await snapTo(win, '54-empty-none')
-  await clickOrFail(panel.getByRole('button', { name: go, exact: true }), go)
-  await expect(win.locator('nav.nomi-stepper [data-mode="generation"]').first(), '点「去画布」就到了生成页').toHaveAttribute('aria-current', 'page')
-  await until('已经在生成页了，不再出「去画布」', () => readEmpty(lower), (seen) => (seen.state === 'none' && seen.buttons.length === 0 && !seen.spills ? [] : [JSON.stringify(seen)]))
+  await switchWorkspace(win, 'generation', '去生成页')
+  await until('生成页时间轴同样保持安静无多余按钮', () => readEmpty(lower), (seen) => (seen.state === 'none' && seen.buttons.length === 0 && !seen.spills ? [] : [JSON.stringify(seen)]))
   await win.mouse.move(5, 5)
   await snapTo(win, '55-empty-none-generation')
   console.log(`\n✅ 空时间轴说得清下一步，点一下排好 ${SHOTS} 段`)
