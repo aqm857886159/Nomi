@@ -72,6 +72,14 @@ export function pricePhrase(locale, amount, { atLeast = false } = {}) {
 }
 /** 积分那一种单位：「9 积分」。 */
 export const creditsAmount = (locale, value) => say(locale, 'generationCommon.composer.sendCost.amount.credits', { value })
+/** 回环目录中 gpt-image-2 的基价（不含 2K 加价）。独立核对按钮和授权信封，不从受测报价反推。 */
+export const FIXTURE_IMAGE_BASE_PRICE = 0.3
+export function fixtureImageConfirmLabel(locale, count, { priced = true } = {}) {
+  const action = primaryLabel(locale, { count, kind: 'image', single: count === 1 })
+  // 回环地址不走官方美元价目，目录填的是供应商点数。
+  const amount = priced ? say(locale, 'generationCommon.composer.sendCost.creditsPill', { value: FIXTURE_IMAGE_BASE_PRICE * count }) : null
+  return `${action} · ${pricePhrase(locale, amount)}`
+}
 /** 「取消」之后那一句（发出 K 段、剩下 M 段没发；全交出去了就说「已经发出去了」；一段都没交出去就说「没有发出去」）。 */
 export function stoppedLine(locale, { sent, notSent, kind }) {
   const video = kind === 'video'

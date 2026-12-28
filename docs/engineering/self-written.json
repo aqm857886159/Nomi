@@ -7763,6 +7763,30 @@
       "revisitWhen": "pi 能直接保证 POSIX 权限与 Windows 目录和文件的访问名单，且存量 v4 迁移窗口结束时"
     },
     {
+      "id": "lane-policy-handoff",
+      "capability": "切换项目、返回项目库或关闭窗口前，处理助手已排队的直接生成授权与撤回",
+      "status": "justified",
+      "paths": [
+        "src/workbench/ai/lane/pendingLanePermissions.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "已用 p-limit 3.1.0 串行执行并读取在途和待执行数。clearQueue 会清掉全部待执行项。",
+          "source": "https://github.com/sindresorhus/p-limit/blob/v3.1.0/index.js#L12-L65"
+        },
+        {
+          "name": "生成模型默认值也用 pLimit(1) 顺序保存，负责模型与清晰度设置。",
+          "source": "src/workbench/generationCanvas/model/generationModelDefaults.ts:149"
+        },
+        {
+          "name": "对话删除在离开项目前并行提交待删项，每项都有自己的撤销期限。",
+          "source": "src/workbench/ai/lane/pendingLaneDeletes.ts:33"
+        }
+      ],
+      "whyNotIntegrated": "直接生成权限是全局设置，写入需要有效的项目会话。交接时要等撤回处理完，包括等待期间新点的撤回，同时跳过还没开始的直接生成授权。整批清空会丢撤回，整批提交会把旧授权带到下一项目。",
+      "revisitWhen": "当会话交接接口能等待撤回并丢弃未执行的授权时，把这条规则交给该接口，删除此适配。"
+    },
+    {
       "id": "lane-workspace",
       "capability": "一个项目多条对话（多 lane）与项目级选择",
       "status": "justified",
