@@ -87,7 +87,11 @@ function readDiskNodes(projectId: string): GenerationCanvasNode[] {
 async function writeDiskNodes(projectId: string, change: (nodes: GenerationCanvasNode[]) => GenerationCanvasNode[]): Promise<void> {
   const record = readProject(projectId)!
   const payload = record.payload as { generationCanvas: { nodes: GenerationCanvasNode[] } }
-  await saveProject(projectId, { ...record, payload: { ...payload, generationCanvas: { ...payload.generationCanvas, nodes: change(payload.generationCanvas.nodes) } } })
+  if (record.revision === undefined) throw new Error('Missing fixture project revision')
+  await saveProject(projectId, {
+    kind: 'content', baseRevision: record.revision,
+    payload: { ...payload, generationCanvas: { ...payload.generationCanvas, nodes: change(payload.generationCanvas.nodes) } },
+  })
 }
 
 const MODES: readonly Mode[] = [
@@ -116,7 +120,8 @@ const MODES: readonly Mode[] = [
       const project = createNamedProject('external write keeps landed')
       const record = readProject(project.id)!
       const payload = { ...(record.payload as Record<string, unknown>), generationCanvas: { nodes: seedNodes(), edges: [], groups: [] } }
-      await saveProject(project.id, { ...record, payload })
+      if (record.revision === undefined) throw new Error('Missing fixture project revision')
+      await saveProject(project.id, { kind: 'content', baseRevision: record.revision, payload })
       return { projectId: project.id, gateway: createProjectGateway(project.id) }
     },
     land: async (projectId, nodeId, outcome) => {

@@ -1135,6 +1135,10 @@
       "reason": "项目位置被拒的跨进程身份：位置在 Nomi 自己的目录里（安装目录 / 应用数据与设置根 / 系统临时目录）、打开的是另一个还在的项目文件夹的副本（带原项目名与原文件夹）——主进程各入口拒绝、渲染层项目库报错文案共读，项目目录生命周期的领域语义（「项目在哪」收敛单，2026-10-29）；放中立契约层与 projectDeleteIntent 同理：IPC 只带回错误信息文本，两边要认同一个名字；通用的 invoke 失败读法仍只有 contracts/ipcInvokeFailure 一份"
     },
     {
+      "path": "electron/shared/contracts/projectSave.ts",
+      "reason": "项目保存：用既有 Zod 和 ProjectBinding 分开正文、视角、改名及跨窗摘要通知"
+    },
+    {
       "path": "electron/shared/contracts/autoSave.ts",
       "reason": "自动另存这一项设置的内容：开没开、存到哪、那个文件夹还在不在；设置页、生成收尾和主进程读同一份"
     },
@@ -2137,6 +2141,10 @@
     {
       "path": "electron/workspace/workspaceProjectSummary.ts",
       "reason": "项目库从登记和工作区清单构造卡片，区分断开的盘、越界元数据和只可预览的还原件。"
+    },
+    {
+      "path": "electron/workspace/workspaceProjectWrite.ts",
+      "reason": "项目工作区：同一清单事务内核对改名依据、正文修订与撤销凭据，复用现有登记与备份"
     },
     {
       "path": "electron/workspace/workspaceRegistryLock.ts",
@@ -5186,6 +5194,10 @@
       "reason": "松手会多一行时亮出的那一条，说清是盖在上面还是垫在下面；只画 timelineLanding 算出来的结果"
     },
     {
+      "path": "src/workbench/timeline/editingFileLanding.ts",
+      "reason": "把本批项目素材回执按文件顺序交给同一次时间轴放置。松手时的剪辑、项目与版本不再匹配就只保留已入库素材。"
+    },
+    {
       "path": "src/workbench/timeline/timelineDropIn.ts",
       "reason": "素材格、镜头格、画布卡片和电脑里的文件拿到时间轴上会落在哪：把来源认成镜头或素材，再问同一份落点规则"
     },
@@ -5508,6 +5520,10 @@
     {
       "path": "src/workbench/project/projectRecordSchema.ts",
       "reason": "项目：分类、封面、备份、创建流程"
+    },
+    {
+      "path": "src/workbench/project/projectRename.ts",
+      "reason": "项目改名：只合并同一实例的回执，预览沿用 Web Crypto 校验本次改名后的记录"
     },
     {
       "path": "src/workbench/project/projectRepository.ts",
@@ -7468,6 +7484,30 @@
       ],
       "whyNotIntegrated": "领域约束：已复用 p-limit 排队和 retryWithBackoff 退避。只有制作流程能判断镜头仍有原授权、供应商未返回任务 ID 且镜头落点仍在，恢复提交时还须保留该镜头的发送前检查。",
       "revisitWhen": "制作流程调度器统一支持按供应商动态限流并从原授权恢复镜头提交时合并"
+    },
+    {
+      "id": "rename-open-project",
+      "capability": "从顶栏和项目库修改名称，保留这次打开时的标题与目录依据，冲突后可继续改，撤销仅作用于刚改的名字",
+      "status": "justified",
+      "paths": [
+        "src/workbench/project/useProjectRenameInput.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "用 React 引用保留编辑起点，让按键和失焦共用同一份编辑快照",
+          "source": "https://react.dev/reference/react/useRef"
+        },
+        {
+          "name": "沿用工作台现有的撤销提示与超时策略",
+          "source": "src/utils/showUndoToast.ts"
+        },
+        {
+          "name": "复用项目身份与改名回执的比对，不在输入框读写项目",
+          "source": "src/workbench/project/projectRename.ts"
+        }
+      ],
+      "whyNotIntegrated": "React 负责输入与事件，现有撤销提示负责计时。两处改名仍要按项目身份、打开代次和保存回执，决定一次晚到的改名或撤销是否还对应当前项目。",
+      "revisitWhen": "项目命令层直接提供带本次打开身份的编辑和撤销操作时，把此处判断交给该层。"
     },
     {
       "id": "library-original-and-conflict-copy",

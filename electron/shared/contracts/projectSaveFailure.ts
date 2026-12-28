@@ -1,14 +1,23 @@
+import { IpcResultError } from './ipcResult'
 import { WORKSPACE_MANIFEST_BUSY_ERROR_NAME } from './workspaceBusy'
 
-export const PROJECT_SAVE_REASONS = ['workspace-busy', 'binding-stale', 'write-denied', 'in-use', 'disk-full', 'not-found', 'unknown'] as const
+export const PROJECT_SAVE_REASONS = ['workspace-busy', 'binding-stale', 'name-conflict', 'write-denied', 'in-use', 'disk-full', 'not-found', 'unknown'] as const
 export type ProjectSaveReason = typeof PROJECT_SAVE_REASONS[number]
 const SYSTEM_REASON = {
   EPERM: 'write-denied', EACCES: 'write-denied', EBUSY: 'in-use', ENOSPC: 'disk-full', ENOENT: 'not-found',
 } as const satisfies Record<string, ProjectSaveReason>
 type SystemCode = keyof typeof SYSTEM_REASON
 const SYSCALLS = ['open', 'write', 'writeFile', 'rename', 'mkdir', 'read', 'readFile', 'stat', 'lstat', 'realpath', 'unlink', 'fsync', 'close', 'copyfile', 'access'] as const
-export type ProjectSaveFailure = Readonly<{
-  kind: ProjectSaveReason
+export type ProjectNameConflict = Readonly<{ kind: 'name-conflict'; currentName: string }>
+
+/** 名称只给原窗口核对，消息、日志和跨窗通知均不带名称。预览与桌面沿用同一个 reason。 */
+export class ProjectNameConflictError extends IpcResultError<ProjectNameConflict> {
+  constructor(readonly currentName: string) {
+    super('project_name_conflict', { kind: 'name-conflict', currentName })
+  }
+}
+
+export type ProjectSaveFailure = (ProjectNameConflict | { readonly kind: Exclude<ProjectSaveReason, 'name-conflict'> }) & Readonly<{
   code: SystemCode | null
   errno: number | null
   syscall: typeof SYSCALLS[number] | null
@@ -22,6 +31,9 @@ export type QuarantineWriteFailure = ProjectSaveFailure & Readonly<{ item: Reado
 
 /** Called where the original main-process error still exists, before Electron loses its fields. */
 export function projectSaveFailure(error: unknown, stage: ProjectSaveFailure['stage']): ProjectSaveFailure {
+  if (stage === 'save-project' && error instanceof ProjectNameConflictError && error.reason) {
+    return { kind: 'name-conflict', currentName: error.reason.currentName, code: null, errno: null, syscall: null, stage }
+  }
   const e = error && typeof error === 'object' ? error as Record<string, unknown> : {}
   const code = typeof e.code === 'string' && Object.prototype.hasOwnProperty.call(SYSTEM_REASON, e.code) ? e.code as SystemCode : null
   const kind = e.name === WORKSPACE_MANIFEST_BUSY_ERROR_NAME ? 'workspace-busy'

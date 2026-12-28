@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -8,7 +9,8 @@ import { createWorkspaceProjectAsync, listWorkspaceProjects, readWorkspaceProjec
 import { prepareWorkspaceRegistration } from "./workspaceRegistryRecovery";
 import { findRecentWorkspace, recentWorkspacesPath, removeWorkspaceReference } from "./workspaceRegistry";
 import { restoreProjectBackup } from "../../tests/world/replicateProject";
-import { workspaceProjectFile } from "./workspacePaths";
+import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
+import { nativeDirectoryInstance } from "./workspaceSyncBaseline";
 import { suppressLegacyProjectRediscovery } from "./legacyProjectMigration";
 
 const dirs: string[] = [];
@@ -26,11 +28,11 @@ async function fixture(external = false) {
   const next = path.join(base, "new", "春天-终版");
   fs.mkdirSync(path.dirname(next));
   const origin = external ? { source: "folder" as const } : { source: "native" as const, nativeRootPath: defaultProjectsRoot };
-  const { id } = await createWorkspaceProjectAsync({ rootPath: root, origin, record: { name: "春天", payload: { cut: 1 } } }, deps);
+  const { id, revision } = await createWorkspaceProjectAsync({ rootPath: root, origin, record: { name: "春天", payload: { cut: 1 } } }, deps);
   const baseline = path.join(settingsRoot, "workspace-sync-baseline.json");
   const files = () => [recentWorkspacesPath(settingsRoot), baseline].map(file => fs.readFileSync(file));
   const select = (folder: string) => prepareWorkspaceRegistration(deps, folder);
-  return { id, deps, root, next, files, select, baseline };
+  return { id, revision, deps, root, next, files, select, baseline };
 }
 
 const confirm = { confirmed: true as const, isSafe: () => true };
@@ -57,6 +59,62 @@ describe("reselect a project through the desktop registration gate", () => {
     await expect(readWorkspaceProjectAsync(f.id, f.deps)).resolves.toMatchObject({ id: f.id, payload: { cut: 1 } });
   });
 
+  it.each(["rename", "content"] as const)("rejects %s from an open modern external folder after an identical restore", async kind => {
+    const f = await fixture(true);
+    // Another local profile selects an existing folder. Its first inspection registers the baseline.
+    const settingsRoot = f.deps.settingsRoot + "-reader";
+    fs.mkdirSync(settingsRoot);
+    const deps = { ...f.deps, settingsRoot };
+    const choice = await prepareWorkspaceRegistration(deps, f.root);
+    if (choice.status !== "candidate") throw new Error(choice.status);
+    expect(await choice.commit(confirm)).toMatchObject({ status: "committed" });
+    const [card] = await listWorkspaceProjects(deps);
+    expect(card).toMatchObject({ id: f.id, source: "folder", rootPath: f.root, missing: false });
+    const inspection = await inspectProjectsSyncBatch(settingsRoot, [f.id], { rootPathOf: () => f.root });
+    expect(inspection[f.id]).toMatchObject({ status: "ready", observedRevision: f.revision });
+    const opened = await readWorkspaceProjectAsync(f.id, deps);
+    if (!opened?.immutableProjectUuid || !opened.projectGeneration) throw new Error("Missing modern identity");
+    const { id, immutableProjectUuid, projectGeneration, name, revision, lastKnownRootPath } = opened;
+    expect(lastKnownRootPath).toBe(f.root);
+    expect(card).toMatchObject({ id, immutableProjectUuid, projectGeneration, name, revision });
+    const expectedRootInstance = kind === "rename" ? card.nativeDirectoryInstance : opened.nativeDirectoryInstance;
+    const target = {
+      expectedRootPath: f.root, expectedBinding: { projectId: id, immutableProjectUuid, projectGeneration },
+      ...(expectedRootInstance ? { expectedRootInstance } : {}),
+    };
+    const command = kind === "rename"
+      ? { kind: "rename" as const, ...target, expectedName: name, nextName: "夏天", operationId: randomUUID() }
+      : { kind: "content" as const, ...target, baseRevision: revision, payload: { cut: 2 } };
+
+    const instance = nativeDirectoryInstance(f.root);
+    expect(instance).toBeTruthy();
+    const baseline = path.join(settingsRoot, "workspace-sync-baseline.json");
+    expect(JSON.parse(fs.readFileSync(baseline, "utf8")).projects[id].nativeInstance).toBe(instance);
+    fs.renameSync(f.root, f.next);
+    restoreProjectBackup(f.next, f.root);
+    const replacement = nativeDirectoryInstance(f.root);
+    expect(replacement).toBeTruthy();
+    expect(replacement).not.toBe(instance);
+    const manifests = (root: string) => [workspaceProjectFile(root), workspaceProjectBackupFile(root)];
+    const files = [...manifests(f.root), ...manifests(f.next), recentWorkspacesPath(settingsRoot), baseline];
+    const snapshot = () => files.map(file => {
+      const { ino, mtimeNs } = fs.statSync(file, { bigint: true });
+      return { ino, mtimeNs, bytes: fs.readFileSync(file) };
+    });
+    const before = snapshot();
+    expect(before[0].bytes).toEqual(before[2].bytes);
+    expect(before[1].bytes).toEqual(before[3].bytes);
+    await expect(saveWorkspaceProject(id, command, deps)).rejects.toThrow(/^(Workspace folder changed|project_binding_stale)$/);
+    expect(snapshot()).toEqual(before);
+    expect(expectedRootInstance).toBe(instance);
+
+    fs.renameSync(f.root, f.root + "-copy");
+    fs.renameSync(f.next, f.root);
+    await expect(saveWorkspaceProject(id, command, deps)).resolves.toMatchObject({
+      id, revision: revision + 1, ...(kind === "rename" ? { name: "夏天" } : { payload: { cut: 2 } }),
+    });
+  });
+
   it("same bytes after a restore allow a snapshot, never old authorization to write or delete", async () => {
     const f = await fixture();
     const before = f.files();
@@ -64,12 +122,12 @@ describe("reselect a project through the desktop registration gate", () => {
     restoreProjectBackup(f.next, f.root);
     expect(await listWorkspaceProjects(f.deps)).toContainEqual(expect.objectContaining({ id: f.id, missing: false }));
     await expect(readWorkspaceProjectAsync(f.id, f.deps)).resolves.toMatchObject({ id: f.id });
-    await expect(saveWorkspaceProject(f.id, { payload: { cut: 0 } }, f.deps)).rejects.toThrow();
+    await expect(saveWorkspaceProject(f.id, { kind: "content", baseRevision: f.revision, payload: { cut: 0 } }, f.deps)).rejects.toThrow();
     expect(f.files()).toEqual(before);
     const choice = await f.select(f.root);
     if (choice.status !== "candidate") throw new Error(choice.status);
     expect(await choice.commit(confirm)).toMatchObject({ status: "committed" });
-    await saveWorkspaceProject(f.id, { payload: { cut: 2 } }, f.deps);
+    await saveWorkspaceProject(f.id, { kind: "content", baseRevision: f.revision, payload: { cut: 2 } }, f.deps);
     expect(JSON.parse(fs.readFileSync(workspaceProjectFile(f.next), "utf8")).payload).toMatchObject({ cut: 1 });
     await removeWorkspaceReference(f.deps.settingsRoot, f.id);
     suppressLegacyProjectRediscovery(f.root);

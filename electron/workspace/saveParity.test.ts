@@ -273,7 +273,7 @@ async function runSave(fault?: Fault) {
   let error: unknown;
   let saved: unknown;
   const startedAt = Date.now();
-  const pending = saveWorkspaceProject(created.id, { payload: { text: "after" } }, deps).then(
+  const pending = saveWorkspaceProject(created.id, { kind: "content", baseRevision: created.revision, payload: { text: "after" } }, deps).then(
     (value) => { saved = value; },
     (reason: unknown) => { error = reason; },
   );

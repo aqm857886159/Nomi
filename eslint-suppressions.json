@@ -518,7 +518,7 @@
   },
   "electron/workspace/workspaceManifestTransaction.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 11
+      "count": 10
     }
   },
   "electron/workspace/workspacePaths.ts": {

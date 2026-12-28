@@ -41,8 +41,8 @@ function project(timeline: unknown) {
     const record = saved();
     tx.replaceJson(tx.manifestPath, { ...record, revision: record.revision + 1, payload: payload(timeline, title), ...extra });
   });
-  const save = (timeline: unknown) => saveWorkspaceProject(id, { payload: payload(timeline, "new") }, deps);
-  const saveViewport = () => saveWorkspaceProject(id, { viewportsOnly: true, payload: { categoryViewports: { shots: { zoom: 1, offset: { x: 2, y: 4 } } } } }, deps);
+  const save = (timeline: unknown) => saveWorkspaceProject(id, { kind: "content", baseRevision: saved().revision, payload: payload(timeline, "new") }, deps);
+  const saveViewport = () => saveWorkspaceProject(id, { kind: "viewports", payload: { categoryViewports: { shots: { zoom: 1, offset: { x: 2, y: 4 } } } } }, deps);
   return { rootPath, bytes, saved, oldWrite, save, saveViewport, open: async () => (await readWorkspaceProjectAsync(id, deps))?.payload };
 }
 

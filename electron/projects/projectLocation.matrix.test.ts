@@ -62,7 +62,7 @@ import { prepareWorkspaceRegistration } from "../workspace/workspaceRegistryReco
 import { openWorkspaceFolder, selectWorkspaceFolder } from "../workspace/workspaceIpc";
 import { findRecentWorkspace, listRecentWorkspaces } from "../workspace/workspaceRegistry";
 import { rendererCreate } from "./__tests__/rendererCreate";
-import { createProject, deleteProject, diagnoseProject, listProjects, projectDirById, readProject } from "./repository";
+import { createProject, createProjectAsync, deleteProject, diagnoseProject, listProjects, projectDirById, readProject } from "./repository";
 
 let base = "";
 const home = (): string => path.join(base, "home");
@@ -506,6 +506,27 @@ async function readEverything(id: string): Promise<void> {
 
 describe("二、状态 × 入口（不变量 ①②③⑤）", () => {
   const cases = STATES.map((state) => [state.label, state] as const);
+
+  it("异步重开原件的捷径后，改指同字节的副本也不能改绑", async () => {
+    await startApp();
+    const project = await createExternal(path.join(base, "D_drive", "原短片"), "原短片");
+    const pick = path.join(home(), "Desktop", "短片的捷径");
+    const type = process.platform === "win32" ? "junction" : "dir";
+    fs.symlinkSync(project.root, pick, type);
+    const reopen = () => createProjectAsync({ rootPath: pick });
+    expect(await reopen()).toMatchObject({ id: project.id, lastKnownRootPath: project.root });
+    const registry = registryBytes();
+    const copy = path.join(base, "D_drive", "副本");
+    fs.cpSync(project.root, copy, { recursive: true });
+    const before = treeSnapshot(copy);
+    fs.renameSync(pick, `${pick}-旧`);
+    fs.symlinkSync(copy, pick, type);
+    expect(workspaceFolderCopy(await reopen().catch(error => error))).toEqual({ projectName: project.name, originalRootPath: project.root });
+    expect(registryBytes()).toBe(registry);
+    expect(treeSnapshot(copy)).toEqual(before);
+    await startApp();
+    expectBoundTo(project.id, project.root);
+  });
 
   it.each(cases)("%s：「打开已有文件夹」选它", async (_label, state) => {
     await startApp();

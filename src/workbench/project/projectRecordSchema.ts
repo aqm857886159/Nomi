@@ -119,6 +119,10 @@ export type WorkbenchProjectSummary = ProjectCardCover & {
   source?: WorkbenchProjectSource
   /** 仅桌面端有；项目真实根目录，用于打开 assets / exports 所在文件夹。 */
   rootPath?: string
+  immutableProjectUuid?: string
+  projectGeneration?: number
+  /** 旧目录没有项目 UUID 时，桌面读口交回的运行期实例凭据。 */
+  nativeDirectoryInstance?: string
   /** 仅桌面端有；最近项目指向的文件夹已不存在。 */
   missing?: boolean
   /** 仅桌面端有；这一项的数据读不出来（越界 / 其余读不出），卡片置灰不可打开，删除只解绑不删盘。 */
@@ -146,8 +150,6 @@ export type WorkbenchProjectPayload = {
 }
 
 export type WorkbenchProjectRecordV1 = WorkbenchProjectSummary & {
-  immutableProjectUuid?: string
-  projectGeneration?: number
   version: 1
   payload: WorkbenchProjectPayload
 }

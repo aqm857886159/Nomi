@@ -12,7 +12,6 @@ const exportTimelinePiInputSchema = z
   .object({
     expectedRevision: revisionSchema,
     outputName: z.string().trim().min(1).max(120).optional(),
-    aspectRatio: z.enum(["16:9", "9:16", "1:1", "4:5", "3:4", "4:3", "21:9"]).optional(),
     resolution: z.enum(["720p", "1080p"]).optional(),
     quality: z.enum(["small", "standard", "high"]).optional(),
   })

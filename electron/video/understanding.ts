@@ -15,7 +15,7 @@ import { readVendorPreferenceSettings } from "../settings/vendorPreferenceSettin
 import type { TranscriptStatus } from "../shared/agentCapabilities/transcriptRead";
 import type { BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
 import type { AppOrderOutcome } from "../productionRun/appOrder";
-import type { TaskAdmission } from "../productionRun/runApprovedAdmission";
+import { stoppableAdmission, type TaskAdmission } from "../productionRun/runApprovedAdmission";
 import { extractAudioTrack } from "./extractAudioTrack";
 import {
   DEFAULT_FIND_MAX_MATCHES,
@@ -213,7 +213,9 @@ export async function runTranscription(
   /** 只有本机听写用得上：听到哪了报给谁；`signal` 停了，引擎和下载跟着停。 */
   watch: { onDetail?: (detail: string, downloading: boolean) => void; signal?: AbortSignal } = {},
 ): Promise<TaskResult> {
+  watch.signal?.throwIfAborted();
   const { registerLocalSpeechProgressSink } = await import("../localSpeech/localSpeechProgressBus");
+  watch.signal?.throwIfAborted();
   const release = registerLocalSpeechProgressSink(trim(payload.request.extras?.nodeId), (progress) => {
     if (progress.phase === "starting") {
       if (!progress.gpuAccelerated) watch.onDetail?.(desktopT("localSpeech.noGpuNotice", { minutes: progress.estimatedMinutes }), false);
@@ -226,7 +228,7 @@ export async function runTranscription(
       progress.phase === "downloading",
     );
   }, watch.signal);
-  try { return await runTask(payload, admission, options); }
+  try { return await runTask(payload, watch.signal ? stoppableAdmission(watch.signal, admission) : admission, options); }
   finally { release(); }
 }
 

@@ -7,7 +7,8 @@ vi.mock("electron", () => ({
   app: { getPath: () => os.tmpdir(), getAppPath: () => process.cwd() },
 }));
 
-import { createProject, listProjects, saveProject } from "./repository";
+import { fixtureRename } from "./__tests__/fixtureRename";
+import { createProject, readProject, listProjects, saveProject } from "./repository";
 import { findRecentWorkspace } from "../workspace/workspaceRegistry";
 import { acquireWorkspaceManifestLock, releaseWorkspaceManifestLock } from "../workspace/workspaceManifestLock";
 
@@ -58,21 +59,27 @@ describe("列举与同进程写入交错：列举不删项目", () => {
     const draft = createProject({ name: "列举途中保存", draft: true });
     const sibling = createProject({ name: "慢的同伴" });
     const { rows, draftRoot } = await listingWithWindow(draft.id, sibling.id, async () => {
-      await saveProject(draft.id, { ...draft, payload: { text: "用户已经确认保存的内容" } });
+      await saveProject(draft.id, { kind: "content", baseRevision: draft.revision ?? 0, payload: { text: "用户已经确认保存的内容" } });
     });
     expect(fs.existsSync(draftRoot)).toBe(true);
     expect(findRecentWorkspace(settingsRoot, draft.id)).toBeTruthy();
     expect(rows.some((row) => row.id === draft.id)).toBe(true);
   });
 
-  it("草稿在列举途中被改名（保存带新名字）：不被回收", async () => {
+  it("草稿在列举途中被改名：不被回收", async () => {
     const draft = createProject({ name: "列举途中改名", draft: true });
+    const rename = fixtureRename(draft.id, "改过的名字");
     const sibling = createProject({ name: "慢的同伴" });
     const { draftRoot } = await listingWithWindow(draft.id, sibling.id, async () => {
-      await saveProject(draft.id, { ...draft, name: "改过的名字" });
+      await expect(saveProject(draft.id, rename)).resolves.toMatchObject({
+        kind: "rename", name: rename.nextName, parentRevision: draft.revision, revision: 1,
+      });
     });
     expect(fs.existsSync(draftRoot)).toBe(true);
     expect(findRecentWorkspace(settingsRoot, draft.id)).toBeTruthy();
+    const reopened = readProject(draft.id);
+    expect(reopened).toMatchObject({ name: rename.nextName, revision: 1 });
+    expect(reopened).not.toHaveProperty("draft", true);
   });
 
   // V-plibrary 用例 C（N1，丢数据）：保存已经发出、正在等别的写者放锁（10ms 一次重试），
@@ -86,7 +93,7 @@ describe("列举与同进程写入交错：列举不删项目", () => {
     const { rows, draftRoot } = await listingWithWindow(draft.id, sibling.id, async () => {
       const root = (findRecentWorkspace(settingsRoot, draft.id) as { rootPath: string }).rootPath;
       lease = await acquireWorkspaceManifestLock(root); // 另一写者占着清单锁
-      saving = saveProject(draft.id, { ...draft, payload: { text: "用户刚敲进去的字" } }).then(
+      saving = saveProject(draft.id, { kind: "content", baseRevision: draft.revision ?? 0, payload: { text: "用户刚敲进去的字" } }).then(
         (record) => ({ ok: true as const, revision: record.revision }),
         (error: unknown) => ({ ok: false as const, error: String((error as Error)?.message ?? error) }),
       );
