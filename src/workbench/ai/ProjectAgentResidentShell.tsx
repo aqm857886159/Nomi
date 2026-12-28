@@ -38,6 +38,7 @@ import { discardRecoveredAgentDraft, takeRecoveredAgentDraft, settleProjectAgent
 import { laneConversationOf } from '../../../electron/shared/agentLane/laneConversation'
 import { useV4DockStatus } from './v4/agentPanelV4DockStatus'
 import { V4ModelPopover, V4SkillPopover } from './v4/AgentPanelV4Composer'
+import { useAgentPanelAutoMode } from './v4/useAgentPanelAutoMode'
 import { AgentPanelPermissionMenu } from './v4/AgentPanelPermissionMenu'
 import { AgentPanelV4FocusTag } from './v4/AgentPanelV4FocusTag'
 import { useDirectorPatchNotices } from './v4/useDirectorPatchNotices'
@@ -53,7 +54,7 @@ import { useShotVerifyFeedback } from './resident/useShotVerifyFeedback'
 import { useV4Labels } from './v4/agentPanelV4Labels'
 import { usePromptLibrary } from '../promptLibrary/usePromptLibrary'
 import { useUserPrompts } from '../promptLibrary/useUserPrompts'
-import type { ComposerPopover, PermissionTier, QueueRowData } from './v4/agentPanelV4Types'
+import type { ComposerPopover, QueueRowData } from './v4/agentPanelV4Types'
 import { buildV4ModelRows, selectedChatModelIcon } from './v4/agentPanelV4ModelRows'
 import { ResidentThreadMenu } from './resident/ResidentThreadMenu'
 import { openApimartConnect, openModelSettingsHome } from '../../ui/onboarding/apimartConnectRoute'
@@ -452,12 +453,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     </div>
   ) : undefined
 
-  // 点一下就切，不再弹第二张卡。手上还有一条没回答的，留着等人点；切成「直接生成」那一刻卡上停在哪一格，以后就按哪一格出。
-  const selectPermission = (tier: PermissionTier): void => {
-    if (tier === 'direct' && actions.permission !== 'direct') spend.settleTier()
-    actions.setPermission(tier)
-    setPopover(null)
-  }
+  const selectPermission = useAgentPanelAutoMode(actions.permission, actions.setPermission, spend.settleTier)
   const composerPopover = popover === 'model'
     ? (
       <V4ModelPopover
@@ -483,7 +479,16 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         />
       )
       : popover === 'permission'
-        ? <AgentPanelPermissionMenu permission={actions.permission} onCard={spend.resolution} onSelect={selectPermission} />
+        ? (
+          <AgentPanelPermissionMenu
+            permission={actions.permission}
+            onCard={spend.resolution}
+            onSelect={tier => {
+              selectPermission(tier)
+              setPopover(null)
+            }}
+          />
+        )
         : undefined
 
   const card = useEditingCard(surface, data.running)
