@@ -91,7 +91,7 @@ const world = buildWorld({ projects: [], encryptedApiKeys: { [VENDOR]: makeApiKe
 const leaveWorld = world.activate();
 const catalogModels = listModelCatalogModels();
 const catalogMappings = listModelCatalogMappings({ vendorKey: VENDOR });
-catalogRows.models = [...catalogModels];
+catalogRows.models = catalogModels;
 catalogRows.vendors = listModelCatalogVendors();
 
 type Row = { modelKey: string; kind: "video" | "image"; archetype: ModelArchetype };
