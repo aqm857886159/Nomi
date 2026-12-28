@@ -243,7 +243,7 @@ async function renderExportJob(job: ExportJobSnapshot, film: PreparedFilm): Prom
   const reportProgress = (ratio: number) => {
     if (!controller.signal.aborted) exportJobManager.updateJob(job.id, { status: "encoding", progress: { ratio, stage: "encoding", message: "Encoding MP4" } });
   };
-  let checkedVideo: Awaited<ReturnType<typeof runTechnicalCheck>>["video"] = null;
+  let checkedVideo: Awaited<ReturnType<typeof runTechnicalCheck>>["video"];
   try {
     reportProgress(0.12);
     // 可取消的收尾验收留在 renderFilm 私有暂存文件（beforeCommit）上执行，发布到 exports/ 后绝不按路径回删，
