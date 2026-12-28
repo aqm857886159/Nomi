@@ -258,12 +258,12 @@ describe('渲染层只有 taskApi.ts 能直调 nomi:tasks:run（desktop.tasks.ru
   })
 
   it.each([
-    ['tasks 上别的方法', 'export const f = (desktop) => desktop.tasks.runComfyCandidateTest({})'],
+    ['tasks 上别的方法', 'export const f = (desktop) => desktop.tasks.canvasPoll({})'],
     ['文本流式口', 'export const f = (desktop) => desktop.tasks.runTextStream({})'],
     ['画布单镜提交', 'export const f = (desktop) => desktop.tasks.canvasSubmit({})'],
     ['别的对象的 run', 'export const f = (jobs) => jobs.run()'],
     ['tasks 数组上的方法', 'export const f = (plan) => plan.tasks.map((task) => task.id)'],
-    ['从 tasks 解构别的成员', 'export const f = (desktop) => { const { runComfyCandidateTest } = desktop.tasks; return runComfyCandidateTest }'],
+    ['从 tasks 解构别的成员', 'export const f = (desktop) => { const { canvasPoll } = desktop.tasks; return canvasPoll }'],
     ['解构 tasks 但不取 run', 'export const f = (desktop) => { const { tasks } = desktop; return tasks.length }'],
     ['桥本身有个 run', 'export const f = (desktop) => { const { run } = desktop; return run }'],
     ['计算属性是变量不是字符串', 'export const f = (tasks, run) => tasks[run]'],
@@ -458,7 +458,7 @@ describe('批量抑制的判据（lint:changed / PR 正文判据 / coord-approve
     expect(() => buildApproval({ argv: ['--board', 'x'], git, now: () => 'T', fetch: false })).toThrow(/用法/)
   })
 
-  it('存量变少却没收紧 → 拦，并给出收紧命令；超出冻结数时只报错误、不重复报「没收紧」', () => {
+  it('存量变少却没收紧 → 给出收紧命令（不拦）；超出冻结数时只报错误、不重复提示', () => {
     expect(judgeUnprunedSuppressions([{ file: 'scripts/a.mjs', suppressedByRule: { 'no-unused-vars': 2 } }], frozen)).toEqual([])
     const [stale] = judgeUnprunedSuppressions([{ file: 'scripts/a.mjs', suppressedByRule: { 'no-unused-vars': 1 } }], frozen)
     expect(stale).toContain('冻结 2，实际 1')

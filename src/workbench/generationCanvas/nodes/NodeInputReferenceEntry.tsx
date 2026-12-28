@@ -2,7 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import AssetPicker from '../../assets/AssetPicker'
 import AssetPickerPopover from '../../assets/AssetPickerPopover'
-import AssetTile, { AssetAddTile } from '../../assets/AssetTile'
+import AssetTile, { AssetRow } from '../../assets/AssetTile'
 import { canvasNodeToAssetRefs, type AssetKind } from '../../assets/assetTypes'
 import { useOpenProjectId } from '../../project/useOpenProjectId'
 import { addAssetInput, addUploadedInput } from '../quickActions/nodeInputActions'
@@ -36,10 +36,11 @@ export default function NodeInputReferenceEntry({ nodeId, disabled, accept = ['i
     return asset ? [{ edge, asset }] : []
   })
   return <div className="flex flex-col gap-2">
-    <div className="flex flex-wrap items-center gap-2">
-      <fieldset disabled={disabled || uploading} className="relative m-0 min-w-0 border-0 p-0 disabled:opacity-50">
-        <AssetAddTile data-reference-entry="true" data-board="tab.plus" selected={open} onClick={onOpenMentions ?? (() => (open ? closePicker() : setOpen(true)))} />
-      {open ? <AssetPickerPopover onClose={closePicker}><AssetPicker projectId={projectId} accept={accept} uploading={uploading}
+    <AssetRow className="flex flex-wrap items-center gap-2" add={{
+      'data-asset-add-tile': 'true', 'data-reference-entry': 'true', 'data-board': 'tab.plus',
+      selected: open, disabled: Boolean(disabled) || uploading,
+      onClick: onOpenMentions ?? (() => (open ? closePicker() : setOpen(true))),
+      picker: open ? <AssetPickerPopover onClose={closePicker}><AssetPicker projectId={projectId} accept={accept} uploading={uploading}
         onPick={asset => {
           closePicker()
           addAssetInput(nodeId, asset)
@@ -52,12 +53,12 @@ export default function NodeInputReferenceEntry({ nodeId, disabled, accept = ['i
             .finally(() => { if (upload.current === current) upload.current = null; setUploading(false) })
         }}
         onBrowseAll={() => { closePicker(); window.dispatchEvent(new CustomEvent('nomi-open-files-panel')) }} />
-      </AssetPickerPopover> : null}
-      </fieldset>
+      </AssetPickerPopover> : null,
+    }}>
       {inputs.map(({ edge, asset }) => <AssetTile key={edge.id} asset={asset} sourceLabel={t('assetLibrary.refRow.sourceCanvas')}
           tipText={t('assetLibrary.refRow.tipConnected', { name: asset.name })} removeLabel={t('assetLibrary.refRow.disconnect')}
         onRemove={disabled ? undefined : () => disconnectByHand([edge.id])} />)}
-    </div>
+    </AssetRow>
     {error ? <span role="alert" className="text-micro text-workbench-danger">{error}</span> : null}
   </div>
 }

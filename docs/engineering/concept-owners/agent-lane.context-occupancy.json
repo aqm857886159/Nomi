@@ -1,0 +1,29 @@
+{
+  "name": "Agent 这段对话占了多少：供应商报过的数加上之后按字数估的",
+  "subject": "agent-lane.context-occupancy",
+  "lifecycle": "projection",
+  "authority_kind": "decision",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/agentLane/laneContextMeter.mts",
+    "symbol": "createLaneContextMeter"
+  },
+  "write_api": [
+    {
+      "path": "electron/agentLane/laneContextMeter.mts",
+      "symbol": "createLaneContextMeter"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/agentLane/laneContextMeter.test.ts",
+  "allowed_consumers": [
+    "electron/agentLane/laneHost.mts",
+    "electron/agentLane/laneHostDrive.mts",
+    "electron/agentLane/laneTidying.mts",
+    "src/workbench/ai/lane/laneViewModel.ts"
+  ],
+  "since": "2026-12-27",
+  "notes": "圈上的数、到没到整理的线、装没装满只问 createLaneContextMeter 一处；渲染端只读 LaneUsage.context，不另算。哪条回复报的用量算一次测量仍由 usageReported 判（agent-lane.context-usage-measurement）。"
+}

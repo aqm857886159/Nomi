@@ -24,6 +24,7 @@ import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { newProjectEntry } from '../tests/ux/_shell.mjs'
 
 const require = createRequire(import.meta.url)
 const ffmpeg = require('ffmpeg-static')
@@ -81,7 +82,7 @@ try {
   const bw = await app.browserWindow(win)
   await bw.evaluate((w) => w.setBounds({ x: 0, y: 0, width: 1600, height: 1000 })).catch(() => {})
 
-  await win.getByText('新建空白项目', { exact: false }).first().click()
+  await newProjectEntry(win).click()
   await win.waitForTimeout(2200)
   await win.keyboard.press('Escape').catch(() => {})
   await win.getByText('生成', { exact: true }).first().click()

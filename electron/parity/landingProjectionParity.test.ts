@@ -39,16 +39,20 @@ import type { PlanCandidate } from "../capabilityCore/executionContract";
 import type { ProductionGenerationShot, ProductionRun } from "../productionRun/productionRunTypes";
 import { buildMaterializeShotsPayload } from "../productionRun/multiShotCanvasLanding";
 import type { CanvasSnapshot } from "../capabilityCore/canvasGraph";
+import { createCanvasNodeAdmission } from "../capabilityCore/canvasNodeAdmission";
 import { dispatchCanvasWrite } from "../capabilityCore/dispatcherCanvas";
+import { createLiveGenerationRuntime } from "../capabilityCore/liveGenerationRuntime";
 import { projectCanvasRead } from "../shared/agentCapabilities/canvasRead";
 import { EVERY_VARIANT, resolveModelArchetype, rescopeArchetypeVariant, type ModelArchetype } from "../shared/modelArchetypes";
-import { buildVideoModelCandidates, videoArchetypeIdFromMeta, type VideoModelCandidate } from "../shared/videoCapabilities";
+import { buildVideoModelCandidates, videoArchetypeIdFromMeta } from "../shared/videoCapabilities";
+import type { VideoModelCandidate } from "../shared/videoCapabilities/recommendation";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
+import { paramSeconds } from "../shared/videoCapabilities/paramValue";
 import { toCatalogModelOptions } from "../../src/config/modelOptionMappers";
 import type { ModelOption } from "../../src/config/models";
 import { buildAgentModelEntries, type AgentModelEntry } from "../../src/workbench/generationCanvas/agent/availableModels";
-import { buildModelEntryIndex, buildPlannedNodeMeta } from "../../src/workbench/generationCanvas/agent/plannedNodeMeta";
-import { plannedInputFromCandidate } from "../../src/workbench/generationCanvas/agent/candidateNodeMeta";
+import { buildModelEntryIndex, buildPlannedNodeMeta } from "../shared/canvas/plannedNodeMeta";
+import { plannedInputFromCandidate } from "../shared/canvas/materializeShotCandidate";
 import { currentArchetypeVariant } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
 import { createGenerationNode } from "../../src/workbench/generationCanvas/model/graphOps";
 import { buildCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
@@ -214,6 +218,37 @@ describe("APIMart：节点上点 ↑ 发出的 model === 宿主路发出的 mode
   }
 });
 
+/** 外部助手的那扇门：真 `dispatchCanvasWrite` + 真准入，画布是一份内存里的。 */
+async function buildAsExternalAssistant(settings: Record<string, unknown>) {
+  let canvas: CanvasSnapshot = { nodes: [], edges: [] };
+  const gateway = { readDoc: async () => canvas, apply: async (next: CanvasSnapshot) => { canvas = next; } };
+  const receipt = await dispatchCanvasWrite({
+    operation: "create_canvas_nodes", summary: "一个镜头",
+    nodes: [{ clientId: "shot", kind: "video", title: "镜 1", prompt: PROMPT, ...settings }],
+  }, { makeGateway: () => gateway, admitCanvasNodes: createCanvasNodeAdmission(createLiveGenerationRuntime()) } as never, { projectId: "proj-landing" } as never) as { adjustments?: unknown[] };
+  return { meta: canvas.nodes[0]!.meta as Record<string, unknown>, receipt };
+}
+
+/**
+ * 外部助手在 Codex / Claude Code 里直接建节点，和 Nomi 自己起草一镜落下来的，必须是同一张卡（协作仓 #463）。
+ * 按目录现取：新接一个模型、多一档，自动进来。时长写谁都没有的半秒，核回执说的 = 卡上的。
+ */
+describe("外部助手建的卡 === Nomi 自己起草落下来的卡（APIMart 每个视频模型 × 每一档）", () => {
+  for (const row of apimartVideoRows) {
+    const variants: Array<string | undefined> = [undefined, ...((row.archetype.variants?.length ?? 0) > 1 ? row.archetype.variants!.map((variant) => variant.id) : [])];
+    for (const variantId of variants) {
+      it(`apimart/${row.modelKey} 变体=${variantId ?? "（不写）"}`, async () => {
+        const chosen = { modeId: textOnlyMode(row)!.id, ...(variantId ? { variantId } : {}) };
+        const { meta, receipt } = await buildAsExternalAssistant({ model: `${row.modelKey}@${row.vendorKey}`, ...chosen, params: { duration: 0.5 } });
+        expect(meta).toEqual(landedNodeMeta(await hostCandidate(row, { ...chosen, parameters: { duration: 0.5 } })));
+        expect(receipt.adjustments).toEqual([
+          { clientId: "shot", field: "duration", requested: 0.5, applied: paramSeconds(meta) ?? null, reason: expect.any(String) },
+        ]);
+      }, 60_000);
+    }
+  }
+});
+
 /**
  * 助手读回来的那一档，必须就是节点上点 ↑ 真发的那一档（2026-12-26，#2417）。
  * 方式和档位只存在 `meta.archetype`；平铺在 meta 上的 `variantId` / `modeId` 发送不认，读回也就不许认——
@@ -248,19 +283,23 @@ describe("Seedance 2.0：助手读回来的档位 === 节点上点 ↑ 真发的
   }, 60_000);
 
   // 外部助手直接建节点（`nomi_canvas_edit` 的 create_canvas_nodes）走主进程自己的写口，不经渲染层的落地。
-  it("外部助手直接建的节点：不写平铺键，读回来的和发出去的是同一档", async () => {
-    let canvas: CanvasSnapshot = { nodes: [], edges: [] };
-    const gateway = { readDoc: async () => canvas, apply: async (next: CanvasSnapshot) => { canvas = next; } };
-    await dispatchCanvasWrite({
-      operation: "create_canvas_nodes", summary: "一个镜头",
-      nodes: [{ clientId: "shot", kind: "video", title: "镜 1", prompt: PROMPT, model: `${modelKey}@apimart`, modeId: "t2v", variantId: "mini" }],
-    }, { makeGateway: () => gateway } as never, { projectId: "proj-landing" } as never);
-    const meta = canvas.nodes[0]!.meta as Record<string, unknown>;
-    expect(meta).toMatchObject(identity);
-    expect(meta).not.toHaveProperty("variantId");
-    expect(meta).not.toHaveProperty("modeId");
-    // 读回没写档位 = 助手知道的是「没选过」，发出去就该是默认那一档；写了就得是写的那一档。
-    expect(await sentVariant(meta)).toBe(readBack(meta).variantId ?? archetype.defaultVariantId);
+  // 说了什么就落什么：以前档位、清晰度、时长收下了却没写进卡，回执也不提，点生成按默认那一档收钱。
+  it("外部助手说「Mini、480p、4 秒」：三样都落在卡上，点生成发出去的也是这三样", async () => {
+    const { meta, receipt } = await buildAsExternalAssistant({ model: `${modelKey}@apimart`, modeId: "t2v", variantId: "mini", params: { resolution: "480p", duration: 4 } });
+    expect(meta).toMatchObject({ ...identity, archetype: { id: archetype.id, modeId: "t2v", variantId: "mini" }, resolution: "480p", duration: 4 });
+    expect(readBack(meta)).toMatchObject({ variantId: "mini", modeId: "t2v" });
+    expect(await sentVariant(meta)).toBe("mini");
+    expect(await canvasWireBody(meta)).toMatchObject({ resolution: "480p", duration: 4 });
+    expect(receipt.adjustments).toBeUndefined();
+  }, 60_000);
+
+  it("没有这一档：落最近的那一档，回执说清要的和落的，发出去的是落的那个", async () => {
+    const { meta, receipt } = await buildAsExternalAssistant({ model: `${modelKey}@apimart`, modeId: "t2v", variantId: "mini", params: { resolution: "4k", duration: 1 } });
+    expect(receipt.adjustments).toEqual([
+      expect.objectContaining({ clientId: "shot", field: "resolution", requested: "4k", applied: meta.resolution }),
+      expect.objectContaining({ clientId: "shot", field: "duration", requested: 1, applied: meta.duration }),
+    ]);
+    expect(await canvasWireBody(meta)).toMatchObject({ resolution: meta.resolution, duration: meta.duration });
   }, 60_000);
 });
 

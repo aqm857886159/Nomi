@@ -51,6 +51,7 @@ import {
 import { CAPABILITY_CONTRACTS } from "../electron/shared/agentCapabilities/registry";
 
 import { repoRoot } from "./lib/repoPaths.mjs";
+import { extrasOverBaseline } from "./lib/baselineCompare.mjs";
 const baselinePath = path.join(repoRoot, "scripts", "model-schema-baseline.json");
 
 /** 描述够不够厚的门槛。上游 Anthropic 的原话是「by far the most important factor in tool performance」。 */
@@ -529,12 +530,11 @@ async function main(): Promise<void> {
   }
 
   const added: Finding[] = [];
-  const removed: { rule: RuleId; identity: string }[] = [];
   for (const rule of RULE_ORDER) {
     const current = byRule.get(rule) ?? new Map<string, string>();
-    const frozen = baselineIdentities(baseline, rule);
-    for (const [identity, detail] of current) if (!frozen.has(identity)) added.push({ rule, identity, detail });
-    for (const identity of frozen) if (!current.has(identity)) removed.push({ rule, identity });
+    for (const { id } of extrasOverBaseline(`model-schema-baseline.json [${rule}]`, [...current.keys()], baselineIdentities(baseline, rule))) {
+      added.push({ rule, identity: id, detail: current.get(id)! });
+    }
   }
 
   const totalCurrent = RULE_ORDER.reduce((n, rule) => n + (byRule.get(rule)?.size ?? 0), 0);
@@ -558,17 +558,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  if (removed.length > 0) {
-    console.error(`\n✖ 基线过期：${removed.length} 处违规已消失，但仍留在基线里（成了永久豁免）：`);
-    for (const { rule, identity } of removed) console.error(`   · [${rule}] ${identity}`);
-    console.error("");
-    console.error(`  你修好了一处——请从 ${path.relative(repoRoot, baselinePath)} 删掉对应行以锁定战果（棘轮只减不增）。`);
-    console.error("  或直接跑：pnpm exec tsx scripts/check-model-schema.ts --update-baseline");
-    process.exitCode = 1;
-    return;
-  }
-
-  console.log("✅ 模型可见 schema 棘轮通过（无新增空 schema / 根级 union / const / 重复工具；基线只减不增）。");
+  console.log("✅ 模型可见 schema 棘轮通过（无新增空 schema / 根级 union / const / 重复工具）。");
 
   if (!(await checkLaneToolBudget())) process.exitCode = 1;
 }

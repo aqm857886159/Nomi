@@ -84,9 +84,11 @@ const start = (manifest: unknown = makeManifest()) => runtime.startExportJob({ p
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(renderFilm).mockImplementation(async ({ projectDir, onProgress }: RenderFilmOptions) => {
+  vi.mocked(renderFilm).mockImplementation(async ({ projectDir, onProgress, beforeCommit }: RenderFilmOptions) => {
     onProgress?.(0.4);
-    return writeOutput(projectDir);
+    const out = writeOutput(projectDir);
+    await beforeCommit?.(out.absolutePath);
+    return out;
   });
   tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-export-job-ipc-test-"));
   vi.stubEnv("NOMI_PROJECTS_DIR", tempRoot);

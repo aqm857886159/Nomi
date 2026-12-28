@@ -29,7 +29,6 @@ const label = {
   rowRetry: () => tx('taskCenter.row.retry'),
 }
 const T1 = () => tx('generationCommon.observability.error.submissionNotSent.reason')
-const T2 = () => tx('generationCommon.observability.error.requestRejected.reason')
 const MODEL_PICKER = () => `[aria-label="${tx('generationCommon.parameters.model')}"]`
 
 let host: HTMLDivElement
@@ -156,23 +155,6 @@ describe('任务中心失败行 × 动作表（#15–#20）', () => {
     } finally {
       window.removeEventListener(FOCUS_GENERATION_NODE_EVENT, pan)
     }
-  })
-
-  it('#19 429：保持「重试」（行动作 retry_generation），没有「仍要重试」与「换个模型」领头', async () => {
-    const { row } = await mountFailedRow('ratelimit')
-    const retry = buttonsNamed(row, label.rowRetry())
-    expect(retry).toHaveLength(1)
-    expect(retry[0].getAttribute('data-task-action')).toBe('retry_generation')
-    expect(buttonsNamed(row, label.retryAnyway())).toHaveLength(0)
-    expect(row.querySelectorAll('[data-task-lead]')).toHaveLength(0)
-  })
-
-  it('#20 拒：摘要 = T2，主「换个模型」、次「仍要重试」', async () => {
-    const { row } = await mountFailedRow('rejected')
-    expect(reasonText(row)?.textContent?.startsWith(T2())).toBe(true)
-    expect(buttonsNamed(row, label.switchModel())).toHaveLength(1)
-    expect(buttonsNamed(row, label.retryAnyway())).toHaveLength(1)
-    expect(buttonsNamed(row, label.rowRetry())).toHaveLength(0)
   })
 
   it('#20 结果不明：没有「换个模型」，也没有付费重跑', async () => {

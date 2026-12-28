@@ -20,7 +20,7 @@ import path from 'node:path'
 import { launchNomiApp } from './_launchApp.mjs'
 import { prepareIsolation } from '../../evals/lib/isoApp.mjs'
 import { expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
-import { backToLibrary } from './_shell.mjs'
+import { backToLibrary, newProjectEntry } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
@@ -79,14 +79,14 @@ const en = await assertLocale('en', 'en-US', 'en')
 if (en) {
   try {
     const { win, iso } = en
-    // 英文起始页：New blank project 在、中文入口不在
-    const enCta = win.getByText('New blank project', { exact: false })
+    // 英文起始页：New project 在、中文入口不在
+    const enCta = newProjectEntry(win)
     const enCtaVisible = await enCta.first().waitFor({ state: 'visible' }).then(() => true, () => false)
-    await expectAbsent(win.getByText('新建空白项目', { exact: false }), {
+    await expectAbsent(win.getByText('新建项目', { exact: false }), {
       provenBy: await proveProbe(enCta, '英文新建入口已挂载'),
       message: '[en] 起始页不应有中文新建入口',
     })
-    check('[en] 起始页英文（New blank project 在、中文入口不在）', enCtaVisible)
+    check('[en] 起始页英文（New project 在、中文入口不在）', enCtaVisible)
     // 建项目 → 回库 → 卡片相对时间应英文
     await enCta.first().click({ timeout: stationTimeout() })
     // 等项目落盘

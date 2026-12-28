@@ -5,18 +5,18 @@ import type { ArchetypeMode, ArchetypeReferenceSlot } from '../../../../../elect
 import type { ModelOption } from '../../../../config/models'
 import { type PlanAnchor, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import { isVisualAnchor } from '../../../generationCanvas/agent/storyboardPromptCompiler'
-import { isAnchorFrozen } from '../../../generationCanvas/model/anchorBibleKeys'
+import { isAnchorFrozen } from '../../../../../electron/shared/canvas/anchorBible'
 import { hasUsableResult, storyboardRowScopeItem } from '../../../generationCanvas/runner/generationScopeFacts'
 import { classifyGenerationScope } from '../../../../../electron/shared/agentCapabilities/generationShotScope'
 import { missingRequiredSlots, plannedFirstFrameSlot, referencedVisualAnchors, resolveShotArchetypeMode, shotBindsAnchor, shotModelChoice } from '../shotRow/shotRowModel'
-import { findAnchorNode, findShotKeyframeNode, findShotNode } from './storyboardNodeBinding'
+import { findAnchorNode, findShotKeyframeNode, findShotNode, storedAnchorImage } from './storyboardNodeBinding'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
 import { peekVendorPreferenceOrder } from '../../../common/useVendorPreference'
 
 /**
  * 分镜行的**执行态 derive 层**（纯函数，v5 B）：行状态不是存的，是从「plan × 画布节点」推出来的
  * ——生成中/已生成/失败读绑定节点，等参考卡/缺必填读 plan×锚节点，锁定读节点 frozen 标记
- * （与参考卡定妆同一把锁、同一个 meta 键，anchorBibleKeys 单源）。
+ * （与参考卡定妆同一把锁、同一个 meta 键，anchorBible 单源）。
  * 组头/标题/footer 的计数全从同一份 derive 来（F2：禁静态快照）。
  */
 
@@ -292,6 +292,7 @@ export type AnchorCardRuntime = {
 export function deriveAnchorCardRuntimes(input: {
   plan: StoryboardPlan
   designId: string
+  projectId?: string | null | undefined
   nodes: readonly GenerationCanvasNode[]
 }): AnchorCardRuntime[] {
   const { plan, designId, nodes } = input
@@ -306,7 +307,7 @@ export function deriveAnchorCardRuntimes(input: {
       anchor,
       node,
       visual,
-      resultUrl: resultDisplayUrl(node),
+      resultUrl: node ? resultDisplayUrl(node) : visual ? storedAnchorImage(anchor, input.projectId) : null,
       generating,
       failed,
       recoverable,

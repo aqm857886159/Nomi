@@ -1,7 +1,7 @@
 // 出站连通探测（纯逻辑，**不引 electron**，故可零网络单测）。
 // 从 proxyIpc 抽出来的原因同 systemProxy：那个模块 import 了 ipcMain/session，
 // 一旦把纯函数留在里面就再也没法在纯 Node 下直测。
-import { anonymousAssetHostingOrigins } from "./catalog/assetLocalization";
+import { PUBLIC_HOST_DOMAINS } from "./catalog/assetIngestionRegistry";
 import { describeNetworkError } from "./systemProxy";
 import { appFetch } from "./appFetch";
 import { ignoreExpectedError } from "./shared/expectedError";
@@ -10,13 +10,13 @@ import { ignoreExpectedError } from "./shared/expectedError";
 const PROBE_TIMEOUT_MS = 8000;
 
 /**
- * 探测目标 = 免配置上传链那两个 host 的 origin，**从声明 derive、不另抄一份地址**。
+ * 探测目标 = 免配置上传链的那几家公共图床，**和上传读同一份名单、同一个先后**。
  * 为什么测它们而不是测某家厂商：本机图 → 公网 URL 这一跳是全链最先断的一环
  *（2026-08-01 实测 tmpfiles.org 国内直连 000、走代理 405），也是最有诊断价值的一环。
  * 厂商能不能连是「那家厂商」的事，图床能不能连是「代理配没配对」的事。
  */
 export function probeTargets(): string[] {
-  return anonymousAssetHostingOrigins();
+  return PUBLIC_HOST_DOMAINS.map((domain) => `https://${domain}`);
 }
 
 type ProxyProbeAttempt = { target: string; ok: boolean; ms: number; error: string };

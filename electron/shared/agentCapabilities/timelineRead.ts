@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { changedFields, checkSeenWrite, stamp, type Edit, type EditReader, type Evidence, type Observation, type Target } from './seenWrite'
-import { DEFAULT_TEXT_FONT_ID, DEFAULT_TEXT_POSITION, framingSchema, resolveCaptionLook, textLayoutSchema, type TextLayoutPatch } from "./timelineVisuals";
+import { DEFAULT_TEXT_FONT_ID, DEFAULT_TEXT_POSITION, framingSchema, previewAspectSchema, resolveCaptionLook, textLayoutSchema, type TextLayoutPatch } from "./timelineVisuals";
 import { TRANSITION_TYPES } from "../timeline/transitionTypes";
 import { timelineOperationSchema } from "../timeline/timelineOperations";
 
 import type { CapabilityContract } from "./capabilityContract";
 import { drawnPictureSchema, filmFindingSchema, noPicture } from "./filmSheet";
 
-export { timelineOperationRequirements, timelineOperationSchema } from "../timeline/timelineOperations";
+export { timelineOperationRequirements } from "../timeline/timelineOperations";
 
 const canonicalIdSchema = z.string().trim().min(1);
 const revisionSchema = canonicalIdSchema.max(64);
@@ -45,7 +45,7 @@ const timelineRangeSchema = z
  * 一个范围的两条跨字段约束：**要么都给要么都不给**、且末端大于起点。
  *
  * 为什么它必须在动词这一层（2026-09-18 扫描 · R17「防线建在最早能拦住的那层」）：宿主的
- * `inspect_source_range` / `read_waveform` 两条都强制这两条约束，而动词把两端各自声明成可选。
+ * `inspect_source_range` 强制这两条约束，而动词把两端各自声明成可选。
  * 模型只给 `startFrame` 时，翻译层过去会替它补一个 `endFrame: 0`，于是宿主回的是
  * 「Number must be greater than 0」——一个模型没写过的字段、一个它看不懂的数字。约束搬到动词上
  * 之后，pi 的校验器在**调用发出之前**就用动词自己的字段名说清哪儿不对，翻译层也不必再编造缺省值。
@@ -103,7 +103,7 @@ const previewFacts = {
   operation: z.literal("preview_timeline"),
   projectId: canonicalIdSchema.max(256),
   revision: revisionSchema,
-  aspectRatio: z.enum(["16:9", "9:16", "1:1", "4:5", "3:4", "4:3", "21:9"]),
+  aspectRatio: previewAspectSchema,
   fps: z.number().finite().positive(),
   /** 实际看的那一截：都不给就是整片，超出片尾的已经夹到片尾。 */
   startFrame: nonNegativeFrameSchema,

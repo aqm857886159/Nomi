@@ -76,8 +76,9 @@ function handleFocusIn(event: Event): void {
 function handlePointerDown(event: Event): void {
   tabbedTo = null
   const pressed = typeof (event.target as Partial<Element> | null)?.closest === 'function' ? event.target as Element : null
-  // 菜单是打开它的那一处的延伸：在里面点一项，不算离开时间轴（否则点完菜单，单个字母和删除键就没反应）。
-  if (!pressed?.closest('[role="menu"]')) {
+  // 菜单是打开它的那一处的延伸，被模态盖住的点击（如点弹层里的取消/关闭，或点区域灯箱内部）也不算离开原编辑面；
+  // 否则关掉确认框后，要求最近按在时间轴里的单键（Delete / S / Q / W / N）全部失效。区域灯箱没盖住的时间轴仍照常接管。
+  if (!pressed?.closest('[role="menu"]') && !(pressed && modalInputLayerCovers(pressed))) {
     lastPressedInRelease = Boolean(pressed?.closest(`[${RELEASES_OUTSIDE_FOCUS_ATTRIBUTE}]`))
     const path: Element[] = []
     for (let element = pressed; element; element = element.parentElement) path.push(element)
@@ -260,7 +261,7 @@ onModalInputLayerOpened((covers) => {
   if (!canvasSurfaceMayHandleInput()) cancelCanvasInputGestures()
 })
 
-/** 仅供单测：回到「还没按过指针」。 */
+/** 仅供单测：回到「还没按过指针」。 @internal 只给测试用 */
 export function resetShortcutSurfaceForTest(): void {
   lastPointerSurface = null
   tabbedTo = null

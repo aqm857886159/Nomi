@@ -50,4 +50,4 @@ VEED [竖片预览](https://mobbin.com/screens/4e69cbfa-7ae3-4cde-a2aa-b9e30cfd4
 
 ## 特征测试
 
-src/workbench/project/projectCoverDerive.test.ts、electron/workspace/thumbnailDerive.equivalence.test.ts 已覆盖导入视频、脏记录、上限。前者新增剪入旧版及无时间轴样本。尚未执行。
+electron/shared/canvas/projectCoverDerive.test.ts 已覆盖导入视频、脏记录、上限。前者新增剪入旧版及无时间轴样本。尚未执行。

@@ -3,7 +3,7 @@ import { NODE_KIND_DEFAULT_SIZE } from '../../../../electron/capabilityCore/node
 import { parseAspectRatioValue } from '../../../../electron/shared/aspectRatioValue'
 import { SEEDREAM_5_PRO_ARCHETYPE } from '../../../../electron/shared/modelArchetypes/seedream5Pro'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { preferredVideoAspect } from '../nodes/aspectRatio'
+import { preferredVideoAspect } from '../../../../electron/shared/aspectRatioValue'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { GENERATION_NODE_PLUGIN_BY_KIND } from '../nodes/registry'
 import { registerCanvasViewMeasure } from './canvasVisibleArea'

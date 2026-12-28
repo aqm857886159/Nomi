@@ -45,6 +45,7 @@ export function attachCanonicalBoneFrames(root: THREE.Object3D, rig: DirectorRig
   })
 }
 
+/** @internal 只给测试用 */
 export function canonicalFrameOf(bone: THREE.Bone): CanonicalFrame | undefined {
   return frames.get(bone)
 }

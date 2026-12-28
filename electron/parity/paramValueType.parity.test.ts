@@ -35,7 +35,8 @@ vi.mock("../capabilityCore/rendererBridge", () => ({
 }));
 
 import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
-import { EVERY_VARIANT, resolveModelArchetype, specializeArchetypeForVendor, type ArchetypeMode, type ModelArchetype } from "../shared/modelArchetypes";
+import { EVERY_VARIANT, resolveModelArchetype, type ArchetypeMode, type ModelArchetype } from "../shared/modelArchetypes";
+import { specializeArchetypeForVendor } from "../shared/modelArchetypes/entry";
 import type { ModelParameterControl } from "../shared/videoCapabilities/types";
 import { admitNumber, admitParamValue } from "../shared/videoCapabilities/paramValue";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
@@ -60,7 +61,7 @@ import { priceRequest } from "../../src/workbench/generationCanvas/spend/useNode
 import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
 import { createEmptyStoryboardPlan, storyboardShotToCreateNodesArgs } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
 import { planModelSelection, updateShotAt } from "../../src/workbench/generationCanvas/agent/storyboardPlanEdits";
-import { buildPlannedNodeMeta } from "../../src/workbench/generationCanvas/agent/plannedNodeMeta";
+import { buildPlannedNodeMeta } from "../shared/canvas/plannedNodeMeta";
 import { projectShotOntoNodeByPlanMode } from "../../src/workbench/creation/storyboard/exec/storyboardProjection";
 import {
   composerEntryIndex,

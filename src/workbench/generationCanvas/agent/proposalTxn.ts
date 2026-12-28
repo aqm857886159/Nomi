@@ -6,7 +6,8 @@ import { isStoryboardOriginal, overriddenShotFields } from '../model/storyboardO
 // 事务包裹在 applyCanvasToolCall 外面(它仍是工具→变更的单一真相源,§8.1b 不动项)。
 // 撤销粒度:整笔提议打一个 barrier(批准是一次用户意志,§6.2);abort 时拔掉事务内 barrier,
 // Cmd+Z 永远撤不出半截态。
-import { applyCanvasToolCall, resolveCanvasToolNodeId } from './applyCanvasToolCall'
+import { applyCanvasToolCall } from './applyCanvasToolCall'
+import { resolveCanvasNodeReference } from './clientIdRegistry'
 import { assertTurnCanWrite, type AgentTurnHandle } from '../../ai/agentTurnLifecycle'
 import { applyCompensationOps, type ProposalReceiptCoordinator } from './proposalUndo'
 import { readGenerationCanvasSnapshot } from './generationCanvasTools'
@@ -77,15 +78,19 @@ function captureStepCompensation(
 ): CompensationOp[] {
   const after = readGenerationCanvasSnapshot()
   const ops: CompensationOp[] = []
+  const resolveBeforeId = (raw: string): string => {
+    const resolved = resolveCanvasNodeReference(raw, before.nodes)
+    return resolved.kind === 'resolved' ? resolved.nodeId : raw
+  }
   if (step.toolName === 'set_node_prompt') {
-    const nodeId = resolveCanvasToolNodeId(String(step.effectiveArgs.nodeId || '').trim())
+    const nodeId = resolveBeforeId(String(step.effectiveArgs.nodeId || '').trim())
     const previous = before.nodes.find((node) => node.id === nodeId)
     const current = after.nodes.find((node) => node.id === nodeId)
     if (previous && current && previous.prompt !== current.prompt)
       ops.push({ kind: 'restore-prompt', nodeId, prompt: previous.prompt || '', ...(isStoryboardOriginal(previous) ? { promptOverridden: overriddenShotFields(previous).includes('prompt') } : {}) })
   }
   if (step.toolName === 'set_node_text') {
-    const nodeId = resolveCanvasToolNodeId(String(step.effectiveArgs.nodeId || '').trim())
+    const nodeId = resolveBeforeId(String(step.effectiveArgs.nodeId || '').trim())
     const previous = before.nodes.find((node) => node.id === nodeId)
     const current = after.nodes.find((node) => node.id === nodeId)
     if (previous && current && previous.contentJson !== current.contentJson) {
@@ -125,7 +130,7 @@ function captureStepCompensation(
  */
 export async function applyProposalBatch(
   steps: ProposalStep[],
-  turn?: Pick<AgentTurnHandle, 'canWrite'>,
+  turn?: AgentTurnHandle,
   receiptCoordinator?: ProposalReceiptCoordinator,
   admission?: ProposalBatchAdmission,
 ): Promise<ProposalOutcome> {
@@ -303,8 +308,11 @@ export async function applyProposalBatch(
       clientIdToNodeId,
       nodes: snapshot.nodes,
       edges: snapshot.edges,
-      // 跨提议 clientId 回退：与执行侧同一个全局 registry（修对账误报「未连接」，bug A）。
-      resolveExternalId: resolveCanvasToolNodeId,
+      // 跨提议 clientId 回退：与执行侧同一个全局 registry + 活画布解析（不猜撞名 / 已删节点）。
+      resolveExternalId: (raw) => {
+        const resolved = resolveCanvasNodeReference(raw, snapshot.nodes)
+        return resolved.kind === 'resolved' ? resolved.nodeId : raw
+      },
       // 地基收口（§1c+§1d）：显示出的数组参考必须有对应已提交边，无边有图的 meta-only 孤儿如实报。
       // snapshot.nodes/edges 是完整 GenerationCanvasNode/Edge（事务后态），findOrphanArrayReferences
       // 需要完整图类型——在此适配 reconcile 的结构化 NodeLike/EdgeLike 注入签名。
@@ -314,7 +322,9 @@ export async function applyProposalBatch(
     const watchIds = new Set<string>(createdNodeIds)
     for (const step of steps) {
       if (step.toolName === 'set_node_prompt') {
-        watchIds.add(resolveCanvasToolNodeId(String(step.effectiveArgs.nodeId || '').trim()))
+        const raw = String(step.effectiveArgs.nodeId || '').trim()
+        const resolved = resolveCanvasNodeReference(raw, snapshot.nodes)
+        watchIds.add(resolved.kind === 'resolved' ? resolved.nodeId : raw)
       }
     }
     const watchNodes: ProposalWatchNode[] = snapshot.nodes

@@ -28,7 +28,7 @@ function measured(card: GenerationNodeKind | PlannedCard) {
   return { ...node, size: occupiedSize(node) }
 }
 
-/** 原点：无已有节点用固定原点；有则落到全体包围盒下方（含节点默认高度 + 间距）。 */
+/** 原点：无已有节点用固定原点；有则落到全体包围盒下方（含节点默认高度 + 间距）。 @internal 只给测试用 */
 export function trajectoryOrigin(existing: readonly ExistingNodeLite[]): { x: number; y: number } {
   return trajectoryOriginWith(footprint, existing.map(measured))
 }

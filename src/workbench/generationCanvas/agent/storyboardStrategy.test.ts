@@ -78,8 +78,8 @@ describe("storyboardStrategy · 拆条采纳", () => {
     const split = splitStoryboardShot(original, "s1", [15, 15, 10]);
     expect(split.shots).toHaveLength(4);
     expect(split.shots[0]).toMatchObject({ shotId: "s1", durationSec: 15, prompt: "长镜", anchorIds: ["a1"], modelKey: "minimax-h3" });
-    expect(split.shots[1]).toMatchObject({ shotId: "s1-2", durationSec: 15 });
-    expect(split.shots[2]).toMatchObject({ shotId: "s1-3", durationSec: 10 });
+    expect(split.shots[1]).toMatchObject({ shotId: "shot-3", durationSec: 15 });
+    expect(split.shots[2]).toMatchObject({ shotId: "shot-4", durationSec: 10 });
     expect(split.shots.map((item) => item.index)).toEqual([1, 2, 3, 4]);
   });
 

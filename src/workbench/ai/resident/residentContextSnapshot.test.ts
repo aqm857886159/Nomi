@@ -3,7 +3,6 @@ import type { DocumentAnchorRef } from '../../../../electron/shared/capabilityTa
 import {
   resolveResidentSelection,
   type ResidentContextCaptureInput,
-  freezeResidentContextSnapshot,
   mergeResidentContextHandles,
 } from './residentContextSnapshot'
 import {
@@ -95,7 +94,6 @@ describe('resident ContextSnapshot', () => {
 
     expect(snapshot.handles[0]?.targetId).toBe('node-a')
     expect(() => (snapshot.handles as unknown as Array<unknown>).push({})).toThrow()
-    expect(() => freezeResidentContextSnapshot(snapshot)).not.toThrow()
   })
 
   it('projects traceability into a bounded transient model context without posters or extensions', () => {

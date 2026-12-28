@@ -21,7 +21,7 @@ import { logInfo } from "../logging/logger";
 import { localSpeechFailure } from "./localSpeechErrors";
 import { ensureLocalSpeechReady } from "./localSpeechInstall";
 import { LocalSpeechServer } from "./localSpeechServer";
-import { chunkWords, parseSilenceLog, planChunks, silenceThreshold, splitChunk, type LocalSpeechWord, type Span } from "./localSpeechSegments";
+import { chunkWords, findSilences, planChunks, splitChunk, type LocalSpeechWord, type Span } from "./localSpeechSegments";
 import { segmentsFromWords, type TimedSegment } from "../catalog/transcriptSegments";
 import { localSpeechEngineForPlatform, type LocalSpeechTier } from "../shared/localSpeech/localSpeechAssets";
 
@@ -97,13 +97,6 @@ function estimateMinutes(durationSeconds: number, tier: LocalSpeechTier, gpuAcce
   return Math.max(1, Math.round(durationSeconds / (factor > 0 ? factor : 1) / 60));
 }
 
-/** 哪里没声音。分块切在这里，引擎也不许在这里「听见」话。多轻算没声音，按这条录音自己的响度定。 */
-async function detectSilences(ffmpegPath: string, filePath: string, durationSeconds: number): Promise<Span[]> {
-  const filter = (af: string) => runFfmpeg(ffmpegPath, ["-hide_banner", "-nostats", "-i", filePath, "-vn", "-af", af, "-f", "null", "-"]);
-  const threshold = silenceThreshold(await filter("volumedetect"));
-  return parseSilenceLog(await filter(`silencedetect=noise=${threshold}dB:d=0.15`), durationSeconds);
-}
-
 /** 一块听不成时最多对半分几次。 */
 const MAX_SPLITS = 2;
 
@@ -129,7 +122,8 @@ export async function transcribeLocally(input: LocalSpeechTranscribeInput): Prom
     onProgress: (progress) => input.onProgress?.({ phase: "downloading", ...progress }),
   });
 
-  const silences = await detectSilences(ffmpegPath, input.audioFilePath, durationSeconds);
+  // 分块切在没声音的地方，引擎也不许在那里「听见」话。
+  const silences = await findSilences((filter) => runFfmpeg(ffmpegPath, ["-hide_banner", "-nostats", "-i", input.audioFilePath, "-vn", "-af", filter, "-f", "null", "-"]), durationSeconds);
   const chunks = planChunks(durationSeconds, silences);
   // 整条都没声音就不起引擎：它在静音上会凭空编话。
   if (!chunks.length) throw localSpeechFailure("empty-result", `${Math.round(durationSeconds)}s`);

@@ -24,6 +24,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
+import { noteShrunk } from './lib/baselineCompare.mjs'
 
 const argValue = (name) => process.argv.slice(2).find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3)
 const repoRoot = path.resolve(argValue('root') ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '..'))
@@ -173,11 +174,7 @@ for (const entry of found) {
   }
 }
 const foundKeys = new Set(found.map(pairKey))
-for (const key of registered.keys()) {
-  if (!foundKeys.has(key)) {
-    failures.push(`${key}: 登记在案但已经不可达这扇写盘门（收敛掉了就把这条删掉——棘轮只减不增）`)
-  }
-}
+noteShrunk('read-path-writes-baseline.json', [...registered.keys()].filter((key) => !foundKeys.has(key)))
 
 if (failures.length) {
   console.error('check:read-path-writes 失败：\n')

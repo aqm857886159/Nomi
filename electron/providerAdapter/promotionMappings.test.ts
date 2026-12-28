@@ -32,7 +32,7 @@ vi.mock("../catalog/catalogStore", () => ({
   normalizeProviderKind: (value: unknown) => value ?? "openai-compatible",
 }));
 
-const { defaultCatalog } = await import("./service");
+const { defaultCatalog } = await import("./serviceCatalog");
 
 const modeFor = (taskKind: ProfileKind, path: string) => ({
   taskKind,

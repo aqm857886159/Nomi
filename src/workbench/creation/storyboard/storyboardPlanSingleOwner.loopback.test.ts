@@ -20,7 +20,8 @@ import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryb
 import type { PlanCandidate } from '../../../../electron/capabilityCore/executionContract'
 import { executeCanvasPlanPatchBatch } from '../../../../electron/capabilityCore/generationPlanPatch'
 import { createModuleRegistry } from '../../../../electron/capabilityCore/moduleRegistry'
-import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from '../../../../electron/capabilityCore/mcpGenerationTools'
+import { createGenerationPlanningHandler } from '../../../../electron/capabilityCore/mcpGenerationTools'
+import { createInMemoryGenerationOperationStore } from '../../../../electron/capabilityCore/mcpGenerationOperationMemoryStore'
 import { createPiGenerationTransportAdapterForTest as createPiGenerationTransportAdapter } from '../../../../electron/capabilityCore/generationPlanning.testkit'
 import { verbToTransportCall } from '../../../../electron/agentLane/laneVerbTransport'
 import { writeVerbs } from '../../../../electron/shared/agentCapabilities/verbs/writeVerbs'
@@ -174,7 +175,7 @@ const LANGS = [
 for (const { lang, t } of LANGS) {
   // 同一次请求内两次写入，验证锚和镜共用一份方案。
   const anchor = (title: string, prompt: string, kind: 'character' | 'scene') =>
-    ({ title, prompt, kind, carrier: 'visual', scope: 'selective' })
+    ({ title, prompt, kind })
   const shot = (title: string, prompt: string) => ({ title, prompt })
 
   const cast = (t: (typeof LANGS)[number]['t']) => ({ model: img, anchors: [
@@ -301,8 +302,8 @@ for (const { lang, t } of LANGS) {
 // 对每一扇门核同三条不变量：镜号只数镜头（1..N）、锚的 id 不在镜号段里、「第 1 镜」（shot-1）落到第一个镜头。
 type Entrance = { id: string; build: (lang: (typeof LANGS)[number]) => Promise<string> }
 const cardsOf = (t: (typeof LANGS)[number]['t']) => ({ model: img, anchors: [
-  { title: t('甲', 'A'), prompt: t('角色甲', 'Character A'), kind: 'character', carrier: 'visual' },
-  { title: t('乙', 'B'), prompt: t('场景乙', 'Scene B'), kind: 'scene', carrier: 'visual' },
+  { title: t('甲', 'A'), prompt: t('角色甲', 'Character A'), kind: 'character' },
+  { title: t('乙', 'B'), prompt: t('场景乙', 'Scene B'), kind: 'scene' },
 ] })
 const scenesOf = (t: (typeof LANGS)[number]['t']) => ({ model: img, media: 'image', shots: [
   { title: t('一', 'One'), prompt: t('第一镜', 'First shot') },

@@ -19,6 +19,7 @@ import { gitPaths, trackedFiles } from './lib/gitPaths.mjs'
 import {
   SELF_WRITTEN_FILE, evaluateSelfWritten, isGatedCodeFile, isTestFilePath, parseNumstatZ, pathMatches, staticPrefixOf,
 } from './self-written-lib.mjs'
+import { noteShrunk } from './lib/baselineCompare.mjs'
 
 const repoRoot = process.env.SELF_WRITTEN_REPO_ROOT
   || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -89,9 +90,10 @@ function exists(file, section) {
     pathMatches(file, name) && fs.lstatSync(path.join(repoRoot, name), { throwIfNoEntry: false })?.isFile()
   ) ?? false
 }
-const { errors, warnings, advisories, violations, enforcing } = evaluateSelfWritten({
+const { errors, warnings, advisories, violations, enforcing, shrunk } = evaluateSelfWritten({
   registry, added, today, exists, isDirectory, baseRegistry, changedFiles, modifiedFiles,
 })
+noteShrunk('自写登记表', shrunk)
 for (const message of warnings) console.warn(`⚠️ [警告期，${registry.enforceFrom} 起阻断] ${message}`)
 for (const advisory of advisories) console.warn(advisory)
 if (errors.length > 0) {

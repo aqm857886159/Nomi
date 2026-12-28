@@ -59,7 +59,7 @@
 ## At a glance
 
 - **What it is:** a pro-grade desktop AI video canvas. Split a story into shots, stage 3D camera moves, generate keyframes and video per shot, arrange clips on a multi-track timeline, and export MP4.
-- **Price:** Nomi itself is free — no Nomi account and no subscription fee. Connect your own API key (BYOK) or pay-as-you-go account (such as built-in APIMart), preview an estimated cost *before* spending (`spendConfirmGrant`), and pay only the model channel you choose.
+- **Price:** Nomi itself is free — no Nomi account and no subscription fee. Connect your own API key (BYOK) or pay-as-you-go account (such as built-in APIMart), preview an estimated cost *before* spending, and pay only the model channel you choose. Every spend needs your OK, and what you approve is exactly what gets sent.
 - **120+ models & custom routing:** 125 built-in models including Seedance 2.5, Kling 3.0 / 4.0, Veo 3.1, Wan 3.0, MiniMax H3 / H3 Max, MAGI-2, HappyWan, Nano Banana 3 & 2, GPT Image 2.6, Seedream 5.0 / 5.5, and Suno V6 — via built-in APIMart, Kie.ai, Volcano Engine, ModelScope, RunningHub, any OpenAI-compatible relay, and local or cloud ComfyUI workflow import.
 - **Agents & MCP:** built-in canvas Agent orchestration plus a local MCP server so Claude Code, Codex, Cursor, Claude Desktop, and WorkBuddy can script shots, inspect projects, and drive workflows safely with per-batch approval.
 - **Local-first & transparent diagnostics:** No Nomi account required; projects, prompts, and encrypted API keys stay local on disk. Basic anonymous crash and health diagnostics are announced in the app before anything is sent (depending on your region they start on or opt-in) and can be turned off any time in **Settings → General → Privacy & diagnostics**. API keys, your files, images, and videos are never collected.
@@ -149,7 +149,7 @@ Sponsors help keep Nomi free and open source. Sponsorship never buys default pla
 
 <img src="docs/assets/readme/en/price.webp" alt="The estimate chip and tooltip next to the send button" width="100%" />
 
-- **Cost preview *before* spending & Sample Mode:** the send button displays a pre-run estimate for supported APIMart models (toggle credits, CNY, or USD; backed by per-batch `spendConfirmGrant` confirmation so nothing spends silently), and **Sample Mode** (such as `Seedance 2.5` Sample mode) lets you test a low-cost 480p draft before upgrading to 1080p HD in one click.
+- **Cost preview *before* spending & Sample Mode:** the send button displays a pre-run estimate for supported APIMart models (toggle credits, CNY, or USD; every spend needs your OK, and what you approve is exactly what gets sent), and **Sample Mode** (such as `Seedance 2.5` Sample mode) lets you test a low-cost 480p draft before upgrading to 1080p HD in one click.
 
 <img src="docs/assets/readme/en/agent.webp" alt="The agent permission menu: Ask first and Auto-run" width="100%" />
 

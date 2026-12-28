@@ -2,7 +2,7 @@ import { checkpointPaidResponse, checkpointProfileCreate } from "./productionRun
 import { profileMediaResponseHandler, profileMediaTaskResult, profileResponseReceipt } from "./capabilityCore/generationOutputMaterializer";
 import crypto from "node:crypto";
 import { assertLocalAssetTransportReady } from "./catalog/assetLocalization";
-import { assertNoReferencesOutsideSubmit, stageSubmitsReferences } from "./catalog/referenceStage";
+import { assertFollowUpReferenceFreeBeforeSpend, assertNoReferencesOutsideSubmit, stageSubmitsReferences } from "./catalog/referenceStage";
 import { assetIngestionResolver, assetLocalizationOptions } from "./catalog/assetTransportRuntime";
 import { readNomiLocalAsset } from "./assets/localAssetFile";
 import { writeGeneratedAsset, writeGeneratedDeterministicAsset } from "./assets/projectAssetStore";
@@ -94,15 +94,12 @@ export {
   clearModelCatalogVendorApiKey,
   upsertModelCatalogModel,
   deleteModelCatalogModel,
-  upsertModelCatalogMapping,
-  deleteModelCatalogMapping,
   exportModelCatalogPackage,
   importModelCatalogPackage,
   extractVendorExtraHeaders,
 } from "./catalog/catalogStore";
 export {
   commitOnboardedModelToCatalog,
-  fetchModelCatalogDocs,
 } from "./catalog/catalogCommit";
 // 请求与工作缓存两份形状住在 ./taskTypes（R9：runtime.ts 是编排层）；re-export 保住既有 import 面。
 export type { CachedTask, TaskRequest } from "./taskTypes";
@@ -341,6 +338,7 @@ async function dispatchTask(
     return runAudioTask({ vendor, model, apiKey, request, kind, taskId, projectId, nodeId, mapping });
   }
   if (mapping) {
+    assertFollowUpReferenceFreeBeforeSpend(mapping);
     await validateProfileRequestBeforeSpend({ vendor, model, apiKey, request, operation: mapping.create });
     if (!mapping.create.multipart && !mapping.create.process) {
       assertLocalAssetTransportReady(

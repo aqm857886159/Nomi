@@ -13,7 +13,6 @@ import { NomiOverflowRow, TooltipProvider, type NomiOverflowRowGroup, type NomiO
 import { toMenuItem } from './editorToolbarMenuItem'
 import { cn } from '../../utils/cn'
 import { useWorkbenchStore } from '../workbenchStore'
-import { takeTypewriterBaseline, typewriterStart } from '../onboarding/journeyTypewriter'
 import { docToPlainText, type TiptapDocShape } from '../../../electron/shared/canvas/textNodeBody'
 import { normalizeWorkbenchContentJson } from '../../../electron/shared/document/documentContent'
 import type { WorkbenchDocument } from '../workbenchTypes'
@@ -128,8 +127,6 @@ function documentBodyOwner(id: string): NomiEditorOwner<JSONContent> {
   return {
     id,
     leftUndo,
-    replayBaseline: () => takeTypewriterBaseline(id) as JSONContent | undefined,
-    externalWriteStart: () => typewriterStart(id),
     subscribe: useWorkbenchStore.subscribe,
     getSnapshot: () => (last = (documentOf(id)?.contentJson as JSONContent | undefined) ?? last),
     write: (contentJson) => {

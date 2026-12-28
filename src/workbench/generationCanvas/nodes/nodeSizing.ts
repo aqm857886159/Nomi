@@ -350,21 +350,51 @@ export function resolvePreviewHeight(opts: {
 // 名义 size 与渲染尺寸有差（character-card 名义宽 300、实渲固定宽 200），连线锚点用名义 size
 // 就会从节点右侧 100px 外的空中起笔，看着「连不上」(本次根因)。
 const DEFAULT_VISUAL_SIZE = { width: 320, height: 360 };
+export const FALLBACK_NODE_VISUAL_SIZE = { width: 320, height: 180 } as const;
 
-export function resolveNodeVisualSize(
+/** 仅在内存里兜底节点坐标，不修改原节点或写回存盘。 */
+export function safeNodePosition(
+    node: { position?: { x?: unknown; y?: unknown } } | null | undefined,
+): { x: number; y: number } {
+    try {
+        const x = node?.position?.x;
+        const y = node?.position?.y;
+        return {
+            x: typeof x === "number" && Number.isFinite(x) ? x : 0,
+            y: typeof y === "number" && Number.isFinite(y) ? y : 0,
+        };
+    } catch {
+        return { x: 0, y: 0 };
+    }
+}
+
+function sanitizeRawNodeSize(
+    rawSize: { width?: unknown; height?: unknown } | null | undefined,
+    fallback: { width: number; height: number },
+): { width: number; height: number } {
+    const width = readFiniteNumber(rawSize?.width) ?? fallback.width;
+    const height = readFiniteNumber(rawSize?.height) ?? fallback.height;
+    return { width, height };
+}
+
+function resolveNodeVisualSizeCore(
     node: Pick<GenerationCanvasNode, "kind" | "size" | "renderKind" | "categoryId" | "meta" | "result">,
 ): { width: number; height: number } {
     // 编组端口节点（model/groupPort.ts）覆盖的是框体 / 折叠卡本身，尺寸就是投影时给的那个，不走卡片规则。
-    if (node.size && readGroupPort(node)) return { width: node.size.width, height: node.size.height };
+    if (node.size && readGroupPort(node)) {
+        const portWidth = readFiniteNumber(node.size.width);
+        const portHeight = readFiniteNumber(node.size.height);
+        if (portWidth && portHeight) return { width: portWidth, height: portHeight };
+    }
     if (node.kind === "shot_table") {
-        const size = node.size ?? GENERATION_NODE_PLUGIN_BY_KIND.shot_table.defaultSize;
+        const size = sanitizeRawNodeSize(node.size, GENERATION_NODE_PLUGIN_BY_KIND.shot_table.defaultSize);
         const bounds = getNodeSizeBounds(node.kind);
         return {
             width: clampNumber(size.width, bounds.minWidth, bounds.maxWidth),
             height: clampNumber(size.height, bounds.minHeight, bounds.maxHeight),
         };
     }
-    const size = node.size || DEFAULT_VISUAL_SIZE;
+    const size = sanitizeRawNodeSize(node.size, DEFAULT_VISUAL_SIZE);
     if (readWhiteboardFrameScale(node)) {
         const frameBounds = getNodeResizeBounds(node);
         return { width: clampNumber(size.width, frameBounds.minWidth, frameBounds.maxWidth), height: clampNumber(size.height, frameBounds.minHeight, frameBounds.maxHeight) };
@@ -389,7 +419,7 @@ export function resolveNodeVisualSize(
     }
     const isImageGridSplitNode = isImageGridSplit(node);
     const storedPreviewHeight =
-        typeof node.meta?.previewHeight === "number" && Number.isFinite(node.meta.previewHeight)
+        typeof node.meta?.previewHeight === "number" && Number.isFinite(node.meta.previewHeight) && node.meta.previewHeight > 0
             ? isImageGridSplitNode
                 ? Math.max(1, Math.round(node.meta.previewHeight))
                 : clampNumber(Math.round(node.meta.previewHeight), bounds.minHeight, bounds.maxHeight)
@@ -409,6 +439,25 @@ export function resolveNodeVisualSize(
         width: cardFixedWidth ?? Math.max(bounds.minWidth, size.width),
         height: previewHeight,
     };
+}
+
+export function resolveNodeVisualSize(
+    node: Pick<GenerationCanvasNode, "kind" | "size" | "renderKind" | "categoryId" | "meta" | "result">,
+): { width: number; height: number } {
+    try {
+        const resolved = resolveNodeVisualSizeCore(node);
+        if (
+            Number.isFinite(resolved.width) &&
+            resolved.width > 0 &&
+            Number.isFinite(resolved.height) &&
+            resolved.height > 0
+        ) {
+            return resolved;
+        }
+    } catch {
+        // 损坏的节点尺寸 / previewHeight 仅在内存里兜底，绝不修改原节点或拖垮画布导航/遮挡计算。
+    }
+    return { ...FALLBACK_NODE_VISUAL_SIZE };
 }
 
 /**

@@ -138,6 +138,7 @@ export function normalizeAiScene(spec: AiSceneSpec, fallbackSceneName: string): 
 
 
 // 固定夹具：单测与开发入口（无文本模型时）复现同一布局——「街角咖啡馆」三组 12 件
+/** @internal 只给测试用 */
 export const AI_SCENE_FIXTURE: AiSceneSpec = {
   sceneName: '街角咖啡馆',
   sceneConfig: { skyColor: '#1f2937', groundOpacity: 0.35 },

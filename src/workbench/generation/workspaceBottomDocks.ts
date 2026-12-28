@@ -66,6 +66,8 @@ function collectBottomDockElements(
   for (const element of Array.from(resolveBottomDockScope(host).querySelectorAll(BOTTOM_DOCK_SELECTOR))) {
     if (exclude && (element === exclude || element.contains(exclude) || exclude.contains(element))) continue
     if (options?.skipAvoiders && element.hasAttribute(BOTTOM_DOCK_AVOIDER_ATTR)) continue
+    // 列表开着时画布藏在下面，它那几条停靠条量得到、看不见，挡不住人。
+    if (element.checkVisibility?.() === false) continue
     const rect = element.getBoundingClientRect()
     if (!(rect.width > 0 && rect.height > 0)) continue
     found.push(element)
@@ -134,6 +136,9 @@ export function resolveUsableBottomAboveDocks(input: Readonly<{
 }
 
 /**
+ * `reveal` is the one thing that must stay clear (a selected row, the shot editor in the list view).
+ * Only docks that cross its width count, and it is measured again whenever it grows.
+ *
  * Sticky docks reserve their own height in flow. Use the same visible edge for
  * browser scrolling and selection reveal. Adding the height again as layout
  * padding would also lift the sticky edge. Bind for the mounted set of docks.
@@ -143,21 +148,22 @@ export function observeBottomDockClearance(scroll: HTMLElement, reveal: HTMLElem
   const options = { skipAvoiders: true }
   const measure = (): void => {
     const viewport = scroll.getBoundingClientRect()
+    const row = reveal && scroll.contains(reveal) ? reveal.getBoundingClientRect() : null
     const bottom = resolveUsableBottomAboveDocks({
       viewport: { top: 0, bottom: viewport.height },
-      span: { left: 0, right: viewport.width },
+      span: row ? { left: row.left - viewport.left, right: row.right - viewport.left } : { left: 0, right: viewport.width },
       docks: collectBottomDockRects(scroll, viewport, null, options),
       clearance: Number.parseFloat(getComputedStyle(scroll).rowGap) || 0,
     })
     scroll.style.scrollPaddingBottom = bottom < viewport.height ? `${viewport.height - bottom}px` : previous
-    if (!reveal || bottom === viewport.height || !scroll.contains(reveal)) return
-    const row = reveal.getBoundingClientRect()
+    if (!row || bottom === viewport.height) return
     const overlap = row.bottom - viewport.top - bottom
     if (row.top < viewport.bottom && overlap > 0) scroll.scrollTop += Math.ceil(overlap)
   }
   measure()
   const observer = new ResizeObserver(measure)
   observer.observe(scroll)
+  if (reveal) observer.observe(reveal)
   for (const dock of collectBottomDockElements(scroll, null, options)) observer.observe(dock, { box: 'border-box' })
   return () => {
     observer.disconnect()

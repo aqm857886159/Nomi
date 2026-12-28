@@ -9,7 +9,6 @@ import { runTaskIpcGuard } from "./taskIpcGuard";
 import { withTaskOwner } from "./localTaskJobs";
 import { antigravityImageJobs } from "../catalog/antigravityImageOperation";
 import { isLocalTaskJobId } from "../shared/contracts/localTaskJobId";
-import { cancelComfyCandidateTest, failComfyCandidateEnvelope, runComfyCandidateTest } from "./comfyCandidateTest";
 import { registerQuitDrain } from "../quitTeardown";
 
 type RuntimeLoader = () => Promise<typeof import("../runtime")>;
@@ -160,40 +159,6 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
       const { fetchTaskResult } = await loadRuntimeModule();
       return withTaskOwner(event.sender.id, () => fetchTaskResult(payload));
     });
-  });
-  ipcMain.handle("nomi:tasks:comfy-candidate-test", async (event, payload) => {
-    assertTrustedSender(event);
-    let ownerDestroyed = false;
-    const envelope = (payload as { candidate?: unknown })?.candidate;
-    const onDestroyed = () => {
-      ownerDestroyed = true;
-      cancelComfyCandidateTest(envelope);
-      failComfyCandidateEnvelope(payload, "candidate_cancelled");
-    };
-    event.sender.once("destroyed", onDestroyed);
-    try {
-      return await runTaskIpcGuard(payload, async () => {
-        const { runTask, fetchTaskResult } = await loadRuntimeModule();
-        if (ownerDestroyed) return failComfyCandidateEnvelope(payload, "candidate_cancelled");
-        return withTaskOwner(event.sender.id, () => runComfyCandidateTest(payload, { runTask: (task) => runTask(task, LOCAL_ONLY_ADMISSION), fetchTaskResult }));
-      });
-    } catch (error) {
-      // 绑住这个 error：空 catch 曾把上游真因（含我们自己的出站策略拒绝）整个丢掉，
-      // 只留一个裸码给界面渲染。真因脱敏后随 params.detail 一起交出去。
-      return failComfyCandidateEnvelope(
-        payload,
-        ownerDestroyed ? "candidate_cancelled" : "provider_failed",
-        ownerDestroyed ? undefined : error,
-      );
-    } finally {
-      event.sender.removeListener("destroyed", onDestroyed);
-    }
-  });
-  ipcMain.handle("nomi:tasks:comfy-candidate-cancel", (event, payload) => {
-    assertTrustedSender(event);
-    const result = cancelComfyCandidateTest(payload);
-    failComfyCandidateEnvelope(payload, "candidate_cancelled");
-    return result;
   });
   ipcMain.handle("nomi:tasks:cancel", (event, taskId: unknown) => {
     assertTrustedSender(event);

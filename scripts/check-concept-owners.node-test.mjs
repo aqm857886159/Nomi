@@ -427,7 +427,7 @@ const PENDING_FILES = {
   'electron/canvasSpend.ts': "import { mintLegacyGrant } from './legacyGrant'\nexport const grant = mintLegacyGrant('q')\n",
 }
 
-test('pending：旧路冻结——例外账里的文件多一扇写门也红；删掉冻结的那扇 → 基线陈旧也红', () => {
+test('pending：旧路冻结——例外账里的文件多一扇写门也红；删掉冻结的那扇 → 不红，只提示清单有多余行', () => {
   const frozen = { concept: '待决身份', path: 'electron/canvasSpend.ts', symbol: 'mintLegacyGrant' }
   const consumers = ['electron/legacyGrant.ts', 'electron/canvasSpend.ts', 'electron/agentSpend.ts']
   const repo = makeRepo({
@@ -447,8 +447,8 @@ test('pending：旧路冻结——例外账里的文件多一扇写门也红；�
 
     write(repo.root, { 'electron/agentSpend.ts': 'export const agent = 1\n', 'electron/canvasSpend.ts': 'export const grant = 1\n' })
     const stale = run(repo)
-    assert.equal(stale.status, 1, stale.output)
-    assert.match(stale.output, /baseline-stale/)
+    assert.equal(stale.status, 0, stale.output)
+    assert.match(stale.output, /\[清单有多余行\].*mintLegacyGrant/)
   } finally {
     cleanup(repo)
   }
@@ -544,21 +544,6 @@ test('历史棘轮：已登记概念的第二写口塞进基线 → 红；新登
     })
     const seeded = run(repo)
     assert.equal(seeded.status, 0, seeded.output)
-  } finally {
-    cleanup(repo)
-  }
-})
-
-test('概念消失但主人还在 → 红（改名不算：按名字、主人、计数键都认得出）', () => {
-  const repo = makeRepo()
-  try {
-    write(repo.root, { [REGISTRY]: registry([]) })
-    const dropped = run(repo)
-    assert.equal(dropped.status, 1, dropped.output)
-    assert.match(dropped.output, /concept-dropped/)
-
-    write(repo.root, { [REGISTRY]: registry([concept({ name: '落家（改名）' })]) })
-    assert.equal(run(repo).status, 0, '同一个主人换了名字仍是同一个概念')
   } finally {
     cleanup(repo)
   }

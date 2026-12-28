@@ -29,6 +29,9 @@
     "timeoutMs": 60000
   },
   "internalGroup": "timeline",
+  "mcpGuidelines": [
+    "Use integer frames at the timeline fps for all positions and durations."
+  ],
   "mcpTransportFields": null,
   "name": "set_clip_properties",
   "nextAction": "none",
@@ -36,10 +39,6 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": [
-    "Use integer frames at the timeline fps for all positions and durations."
-  ],
-  "promptSnippet": "Patch clip length, audio or framing (only supplied fields change).",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

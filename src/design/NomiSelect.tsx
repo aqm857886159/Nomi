@@ -352,6 +352,10 @@ export function NomiSelect({
       {...(iconOnly ? { 'aria-description': selected?.label } : {})}
       disabled={disabled}
       onClick={() => combobox.toggleDropdown()}
+      onKeyDown={(event) => {
+        // Combobox closes the menu on Escape. Do not also dismiss its parent.
+        if (event.key === 'Escape' && combobox.dropdownOpened) event.stopPropagation()
+      }}
       className={cn(
         'inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper',
         'cursor-pointer disabled:cursor-not-allowed disabled:opacity-50',
@@ -422,7 +426,7 @@ export function NomiSelect({
         },
       }}
     >
-      <Combobox.Target>
+      <Combobox.Target withExpandedAttribute>
         {iconOnly ? <TooltipTrigger asChild>{triggerButton}</TooltipTrigger> : triggerButton}
       </Combobox.Target>
 

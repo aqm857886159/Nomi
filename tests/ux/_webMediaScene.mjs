@@ -18,6 +18,7 @@ import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { buildWorld } from './_world.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
 import { createAgentRuntimeFixture } from './agent-runtime-fixture.mjs'
+import { startPreviewExport } from './_previewExport.mjs'
 
 const ffmpeg = createRequire(import.meta.url)('ffmpeg-static')
 export const outDir = walkEvidenceDir()
@@ -25,7 +26,7 @@ export const root = makeTempDir('nomi-export-web-media-')
 export const video = requireRealMediaAssets(['video-canvas-follow-hand-1080p15']).assets.get('video-canvas-follow-hand-1080p15').file
 const music = path.join(root, 'music.m4a')
 execFileSync(ffmpeg, ['-v', 'error', '-y', '-i', video, '-vn', '-c:a', 'copy', music])
-const PICTURE_AT = 7
+export const PICTURE_AT = 7
 export const picture = path.join(root, 'picture.png')
 execFileSync(ffmpeg, ['-v', 'error', '-y', '-ss', String(PICTURE_AT), '-i', video, '-frames:v', '1', picture])
 
@@ -84,9 +85,18 @@ export function measure(file) {
 
 /** 成片这一秒的画面和素材那一秒像不像：1 = 一模一样。 */
 export function likeness(film, at, source, sourceAt) {
-  const log = spawnSync(ffmpeg, ['-hide_banner', '-ss', String(at), '-i', film, '-ss', String(sourceAt), '-i', source, '-frames:v', '1',
-    '-lavfi', '[1:v][0:v]scale2ref[b][a];[a][b]ssim', '-f', 'null', '-'], { encoding: 'utf8' }).stderr
-  return Number(/All:([\d.]+)/.exec(log)?.[1] ?? 0)
+  // -frames:v 1 只限制输出。SSIM 可能已累计后续帧，静图更会被重复使用。先各取一帧、对齐时间，再读这一帧的分数。
+  const frame = 'trim=end_frame=1,settb=AVTB,setpts=PTS-STARTPTS'
+  const filter = `[0:v]${frame}[film];[1:v]${frame}[source];[source][film]scale2ref[b][a];[a][b]ssim=stats_file=-`
+  const result = spawnSync(ffmpeg, ['-v', 'error', '-ss', String(at), '-i', film,
+    ...(sourceAt ? ['-ss', String(sourceAt)] : []), '-i', source,
+    '-an', '-lavfi', filter, '-frames:v', '1', '-f', 'null', '-'], { encoding: 'utf8' })
+  const lines = (result.stdout ?? '').trim().split(/\r?\n/)
+  const score = Number(/^n:\s*1\b.*\bAll:(-?\d+(?:\.\d+)?)(?:\s|$)/.exec(lines[0])?.[1])
+  if (result.error || result.status !== 0 || lines.length !== 1 || !Number.isFinite(score) || Math.abs(score) > 1) {
+    throw new Error(`WALK FAIL: 无法比较导出和素材的单帧（${at}s / ${sourceAt}s，FFmpeg ${result.error?.code ?? result.signal ?? result.status}）`)
+  }
+  return score
 }
 
 export async function until(label, read, operations = 4) {
@@ -182,7 +192,7 @@ export async function scene(name, { locale = 'zh-CN', clips, whileOpening, agent
         self.disconnect()
       }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-export-busy'] })
     })
-    await win.locator('[data-export-busy]').first().click()
+    await startPreviewExport(win)
   }
   const exportEnds = () => win.waitForFunction(
     () => window.__nomiExportWasBusy && document.querySelector('[data-export-busy="false"]'),

@@ -15,7 +15,7 @@ import { ContractCompilationError } from "./executionContract";
 import { issuesFromParameterRejection } from "../shared/agentLane/toolInputIssues";
 import { generationProblemFrom, type GenerationProblem } from "../shared/generationProblem";
 import type { RuntimeToolCall, RuntimeToolDecision } from "../shared/agentCapabilities/transportContracts";
-import { GENERATION_METHODS, GENERATION_METHOD_NAMES, isGenerationMethodName, type GenerationMethodName } from "../shared/agentCapabilities/generation";
+import { GENERATION_METHODS, GENERATION_METHOD_NAMES, type GenerationMethodName } from "../shared/agentCapabilities/generation";
 import { generationPlanInputSchema, generationStatusInputSchema, lanePlanSchemaFor } from "../shared/agentCapabilities/generationPlanSchemas";
 import type { ProjectBinding } from "../shared/projectBinding";
 import type { ProjectLeaseV2 } from "./projectLease";
@@ -76,7 +76,7 @@ export type GenerationTransportAdapterDependencies = Readonly<{
   authorizeGeneration?: NonNullable<DispatchContext["authorizeGeneration"]>;
   rejectGeneration?: (input: { params: Record<string, unknown>; lease: ProjectLeaseV2 }) => unknown | Promise<unknown>;
   markPolicyDecisionFailed?: (input: { params: Record<string, unknown>; lease: ProjectLeaseV2 }) => unknown | Promise<unknown>;
-  confirmGenerationInNomi?: (input: { challengeToken: string }) => Promise<unknown>;
+  confirmGenerationInNomi?: (input: { challengeToken: string }, options?: { signal?: AbortSignal }) => Promise<unknown>;
   approvalReceiptAuthority?: ApprovalReceiptAuthority;
   leaseFor: GenerationLeaseFactory;
   /**
@@ -109,11 +109,6 @@ export type GenerationTransportAdapterDependencies = Readonly<{
 // 方法名再进来；适配器认的是方法，不是动词（根因合同 2026-09-11-agent-generation-second-door）。
 const GENERATION_TOOL_NAMES: ReadonlySet<string> = GENERATION_METHOD_NAMES;
 const GATE_TOOL = GENERATION_METHODS.gateRequest;
-
-/** Stable routing predicate shared by the Host and the transport adapter. */
-export function isPiGenerationToolName(toolName: string): toolName is GenerationMethodName {
-  return isGenerationMethodName(toolName);
-}
 
 /**
  * 我们自己 schema 产生的逐字段拒收理由。**不是**供应商文本：`issue.path` 是我们契约里的字段名。
@@ -205,10 +200,9 @@ for (const branch of [...generationPlanInputSchema.options, ...generationStatusI
   if (operation !== "read" && operation !== "cancel") legacySchemas.set(method, schema.omit({ operation: true }));
 }
 
-function legacyMethodSchema(toolName: string): z.ZodTypeAny {
+export function legacyMethodSchema(toolName: string): z.ZodTypeAny {
   return legacySchemas.get(toolName) ?? byId;
 }
-export { legacyMethodSchema as legacyMethodSchemaForTest };
 
 function canonicalGenerationCall(call: RuntimeToolCall): RuntimeToolCall {
   const semanticSchema = call.toolName === GENERATION_METHODS.plan
@@ -429,7 +423,7 @@ export function createPiGenerationTransportAdapter(
     let gate = await abortable(Promise.resolve(deps.requestGenerationGate({ params: { ...args }, lease: currentLease })), signal);
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const token = generationChallengeTokenOf(gate);
-      const confirmation = await abortable(deps.confirmGenerationInNomi({ challengeToken: token }), signal);
+      const confirmation = await abortable(deps.confirmGenerationInNomi({ challengeToken: token }, { signal }), signal);
       if (confirmed(confirmation)) {
         const receipt = receiptFromConfirmation(confirmation, deps.approvalReceiptAuthority);
         const approved = await abortable(Promise.resolve(deps.authorizeGeneration({
@@ -458,8 +452,11 @@ export function createPiGenerationTransportAdapter(
         gate = await abortable(Promise.resolve(deps.requestGenerationGate({ params: { ...args }, lease: currentLease })), signal);
         continue;
       }
-      await reject(args, currentLease, signal);
-      return { gate, confirmation, nextAction: "revise" };
+      if ((confirmation as { declined?: unknown } | null)?.declined === true) {
+        await reject(args, currentLease, signal);
+        return { gate, confirmation, nextAction: "revise" };
+      }
+      return { gate, confirmation, nextAction: "unconfirmed" };
     }
     throw Object.assign(new Error("generation_approval_required"), { code: "generation_approval_required" });
   };
@@ -529,8 +526,9 @@ export function createPiGenerationTransportAdapter(
         if (canonicalCall.toolName === GATE_TOOL) {
           if (storyboardTarget?.shotIds) refuseArgument("This storyboard selection is confirmed through its own card; do not request a separate generation gate for it.");
           const result = await requestGate(args, currentLease, signal);
-          const denied = result && typeof result === "object" && (result as { nextAction?: unknown }).nextAction === "revise";
-          return denied
+          const next = (result as { nextAction?: unknown }).nextAction;
+          if (next === "unconfirmed") return { ok: false, code: "generation_unconfirmed", message: "Confirmation did not finish. Generation was not started." };
+          return next === "revise"
             ? { ok: false, code: "generation_declined", message: "Generation was not started", denied: true }
             : { ok: true, result, silent: true };
         }

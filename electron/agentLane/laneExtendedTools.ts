@@ -30,31 +30,26 @@ function userAnsweredACard(decision: LaneApprovalDecision | undefined): boolean 
   return decision === 'granted-once' || decision === 'granted-session'
 }
 
-/**
- * 「全自动」档代答之后的那份结果（`generationTransportAdapters.decideByPolicyAfterDraft`）：
- * 封印 → 铸收据 → 决门 → **已经开跑**。认得出它，`generate` 的回执才说得出真话。
- */
+const recordOf = (value: unknown): Record<string, unknown> => value && typeof value === 'object' ? value as Record<string, unknown> : {}
+
 /**
  * 文稿方案那条路的「没得跑」：`presentStoryboardAuthoring` 在范围里一张确认框都没弹过时回它。
  * 它**不是**一个用户决定，所以不走 `GenerateUserDecision`——不给模型编一个他没做过的选择。
  */
-function nothingNeededGenerating(result: unknown): boolean {
-  const record = result && typeof result === 'object' ? result as Record<string, unknown> : {}
-  return record.status === 'nothing_to_generate'
-}
+const nothingNeededGenerating = (result: unknown): boolean => recordOf(result).status === 'nothing_to_generate'
 
-function policyStartedGeneration(result: unknown): boolean {
-  const record = result && typeof result === 'object' ? result as Record<string, unknown> : {}
-  const spend = record.spendDecision
-  return Boolean(spend && typeof spend === 'object' && typeof (spend as { decidedBy?: unknown }).decidedBy === 'string')
-}
+/**
+ * 「全自动」档代答之后的那份结果（`generationTransportAdapters.decideByPolicyAfterDraft`）：
+ * 封印 → 铸收据 → 决门 → **已经开跑**。认得出它，`generate` 的回执才说得出真话。
+ */
+const policyStartedGeneration = (result: unknown): boolean => typeof recordOf(recordOf(result).spendDecision).decidedBy === 'string'
 
+/** 这份结果说的是哪份方案。改镜头的结果按方案分行：只改了一份才说得出，改了两份不点名。 */
 function operationIdOf(result: unknown): string | undefined {
-  const record = result && typeof result === 'object' ? result as Record<string, unknown> : {}
-  const drafted = record.drafted && typeof record.drafted === 'object' ? record.drafted as Record<string, unknown> : record
-  const operation = drafted.operation && typeof drafted.operation === 'object' ? drafted.operation as Record<string, unknown> : undefined
-  if (typeof operation?.operationId === 'string') return operation.operationId
-  return typeof drafted.operationId === 'string' ? drafted.operationId : undefined
+  const record = recordOf(result)
+  if (Array.isArray(record.revised)) return record.revised.length === 1 ? operationIdOf(record.revised[0]) : undefined
+  const drafted = recordOf(record.drafted ?? record)
+  return [recordOf(drafted.operation).operationId, drafted.operationId].find((id): id is string => typeof id === 'string')
 }
 
 /** One receipt for an explicit policy decision that already started generation. */
@@ -100,13 +95,12 @@ function draftNextStep(operationId: string | undefined): string {
  * 让用户去点一张不存在的卡，用户等着、以为 Nomi 坏了（2026-09-12「劈成两半」那次）。
  *
  * 修法不是把那句话改对，是**让它从真实的那个结论派生**（`context.approvalDecision`）——
- * 静态表的下一个动词还会再来一次。`check:announced-card` 的 `hardcoded-card-claim` 规则
- * 把「回执里写死『用户看到卡』」这一族钉在门岗上。
+ * 静态表的下一个动词还会再来一次。
  */
 function nextActionFor(
   verb: string, result: unknown, approvalDecision: LaneApprovalDecision | undefined, generationHeld: boolean,
 ): LaneToolNextAction | undefined {
-  const record = result && typeof result === 'object' ? result as Record<string, unknown> : {}
+  const record = recordOf(result)
   const draftOperationId = operationIdOf(result)
   const confirmed = userAnsweredACard(approvalDecision)
   if (isTimelineTool(verb)) {
@@ -118,9 +112,9 @@ function nextActionFor(
     return { kind: 'none', userSees: 'The timeline edit is applied and marked on the timeline. It is reversible: one undo takes back everything you changed on the timeline this turn.' }
   }
   if (isCurrentShotWrite(verb)) {
-    if (Array.isArray(record.revised)) return { kind: 'none', userSees: record.revised.length
-      ? 'The listed edits were saved. This edit did not start generation or incur a charge.' : 'Nothing changed. Supply the fields to edit in items.' }
-    return { ...draftSavedAction(result, generationHeld), ...(draftOperationId ? { operationId: draftOperationId } : {}) }
+    const saved: LaneToolNextAction = !Array.isArray(record.revised) ? draftSavedAction(result, generationHeld)
+      : { kind: 'none', userSees: record.revised.length ? 'Saved. Nothing was generated or charged.' : 'Nothing changed. Supply the fields to edit in items.' }
+    return { ...saved, ...(draftOperationId ? { operationId: draftOperationId } : {}) }
   }
   switch (verb) {
     case 'generate':

@@ -1,9 +1,8 @@
 // 拖入 / 连线 → 参考 的**纯**路由逻辑（无 React / 无 store / 无 toast，可单测）。
 // 职责：把「拖进来的东西的类型(image/video/audio)」映射出来，并按「放进去之后」现算的方式（modeForInputs）
 // 找到落哪一格、放不放得下（planNodeReferenceAdd）。写入由 nodeAssetWrite 经 appendArchetypeArrayValue 单源完成。
-import type { GenerationCanvasNode, GenerationNodeKind } from './generationCanvasTypes'
+import type { GenerationCanvasNode } from './generationCanvasTypes'
 import { mediaKindFromExtension } from '../../../../electron/assets/mediaTypes'
-import { isImageLikeGenerationNodeKind, isVideoLikeGenerationNodeKind } from './generationNodeKinds'
 import {
   type ArchetypeArraySlot,
   archetypeModeArraySlots,
@@ -48,13 +47,6 @@ const WORKSPACE_KIND: Record<string, AssetDropKind> = { image: 'image', video: '
 /** 项目文件树拖拽 payload.kind → 资产类型（其余字符串视为不可放）。 */
 export function dropKindFromWorkspaceKind(kind: string | undefined | null): AssetDropKind | null {
   return (kind && WORKSPACE_KIND[kind]) || null
-}
-
-/** 画布节点种类 → 该节点产物的资产类型（连线为参考时判断 source 是什么）。 */
-export function dropKindFromNodeKind(kind: GenerationNodeKind): AssetDropKind | null {
-  if (isVideoLikeGenerationNodeKind(kind)) return 'video'
-  if (isImageLikeGenerationNodeKind(kind)) return 'image'
-  return null
 }
 
 const DROP_KINDS: readonly AssetDropKind[] = ['image', 'video', 'audio']

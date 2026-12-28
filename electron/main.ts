@@ -13,7 +13,6 @@ import { registerProjectsIpc } from "./projects/projectsIpc";
 import { registerAssetsIpc } from "./assets/assetsIpc";
 import {
   clearModelCatalogVendorApiKey,
-  deleteModelCatalogMapping,
   deleteModelCatalogModel,
   deleteModelCatalogModels,
   deleteModelCatalogVendor,
@@ -28,7 +27,7 @@ import {
 import { installCatalogBroadcaster } from "./catalog/catalogBroadcast";
 import { projectRendererCatalogModel } from "./catalog/catalogModelAvailability";
 import { projectRendererCatalogMapping } from "./catalog/catalogSnapshotProjection";
-import { importRendererCatalogPackage, upsertRendererCatalogMapping, upsertRendererCatalogModel, upsertRendererCatalogVendor } from "./catalog/rendererCatalogMutation";
+import { importRendererCatalogPackage, upsertRendererCatalogModel, upsertRendererCatalogVendor } from "./catalog/rendererCatalogMutation";
 import { registerAssetTransportIpc } from "./assetTransportIpc";
 import { retypeModelCatalogModel } from "./catalog/modelRetype";
 import { registerTaskIpcHandlers } from "./tasks/taskIpcHandlers";
@@ -427,8 +426,6 @@ function registerIpc(): void {
   registerSyncIpc("nomi:model-catalog:model:retype", retypeModelCatalogModel);
   registerSyncIpc("nomi:model-catalog:model:delete", deleteModelCatalogModel);
   registerSyncIpc("nomi:model-catalog:models:delete", deleteModelCatalogModels);
-  registerSyncIpc("nomi:model-catalog:mapping:upsert", upsertRendererCatalogMapping);
-  registerSyncIpc("nomi:model-catalog:mapping:delete", deleteModelCatalogMapping);
   registerSyncIpc("nomi:model-catalog:export", exportModelCatalogPackage);
   registerSyncIpc("nomi:model-catalog:import", importRendererCatalogPackage);
   // 域 IPC 各住各的模块（给 main.ts 800 行门腾空间；新通道加到对应模块，别回填这里）。comfy 那棵树重 → 惰性 require；素材通道薄 → 顶部静态 import。
@@ -441,11 +438,6 @@ function registerIpc(): void {
   // Skill / Playbook 域在自己的 IPC 模块；ZIP import 异步流式解析，不能阻塞 renderer。
   registerSkillIpc(registerSyncIpc);
 
-  ipcMain.handle("nomi:model-catalog:docs:fetch", async (event, payload) => {
-    assertTrustedSender(event);
-    const { fetchModelCatalogDocs } = await import("./catalog/catalogCommit");
-    return fetchModelCatalogDocs(payload);
-  });
   // 即梦会员（dreamina CLI）：设备码登录/账户检测/安装（异步，spawn 本地 CLI）。
   ipcMain.handle("nomi:dreamina:status", async (event) => {
     assertTrustedSender(event);
@@ -625,11 +617,6 @@ if (hasSingleInstanceLock)
       flushPendingProductionDeepLink();
       setTimeout(
         () => {
-          // 存量中转模型升级会在真实探测前按需解密凭据；首窗完成后再让出一个后台时段调度，
-          // 避免 OS Keychain 阻塞初始窗口或调试握手。动态导入/维护失败均显式消化，不反向拖垮首窗。
-          void import("./catalog/relayNativeWireUpgrade")
-            .then((m) => m.scheduleRelayNativeWireUpgrade())
-            .catch(() => logWarn("catalog", "post-window-maintenance-unavailable"));
           void import("./productionRun/submissionIntent").then((m) => m.forgetSettledAppOrders())
             .catch((error) => logWarn("production-run", "settled-orders-not-swept", {}, error));
           // 全局截图热键：默认关，只有用户在设置里开过才会真注册（见 screenshot/screenshotHotkey.ts）。

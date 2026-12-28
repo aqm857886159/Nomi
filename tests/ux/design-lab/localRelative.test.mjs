@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { PNG } from 'pngjs'
 import { utils } from 'playwright-core/lib/coreBundle'
 import { makeTempDir } from '../../../scripts/_test-temp.mjs'
-import { pairedPass, changedInputs, comparisonPlan, cacheKey, localConfigSource, readRelativeReport, runLocalRelative, withBaselineSource } from './localRelative.mjs'
+import { pairedPass, changedInputs, comparisonPlan, mergesBetween, cacheKey, localConfigSource, readRelativeReport, runLocalRelative, withBaselineSource } from './localRelative.mjs'
 import { pairTolerance } from './pairTolerance.mjs'
 import { preparedLab } from './pairedRuntime.mjs'
 import { partitionTiles, tilesForPart } from './pairedSelection.mjs'
@@ -94,8 +94,11 @@ describe('Linux paired', () => {
     await expect(withBaselineSource({ ...options, commit: 'third', paired }, async () => {})).rejects.toThrow(/Unverified lab artifact/)
   })
 
-  it('keeps real PNGs for changed, removed and new states with the baseline isolated', async () => {
+  it('keeps real PNGs for changed, removed and new states with the baseline isolated; 有一格画不出来，别的格照样有图', async () => {
     const { root, git, write, port } = await relativeRepo()
+    const visual = 'tests/ux/design-lab/design-lab.visual.spec.mjs'
+    write(visual, fs.readFileSync(path.join(root, visual), 'utf8').replace("await page.goto('/')", `$&
+      if (id === 'broken') await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(0, 128, 0)', { timeout: 300 })`))
     const prepared = preparedLab(root)
     fs.symlinkSync(fs.realpathSync('node_modules/vite'), path.join(root, 'node_modules/vite'),
       process.platform === 'win32' ? 'junction' : 'dir')
@@ -117,23 +120,24 @@ describe('Linux paired', () => {
       write(dir + 'playwright.config.mjs', 'export default ' + JSON.stringify({
         testMatch: '**/design-lab.visual.spec.mjs', use: { baseURL: url }, webServer: { command, url },
       }))
-      const commit = snapshot(['one', 'old'], 'green')
-      const head = snapshot(['one', 'new'], 'red')
-      const paired = { commit, head, prepared, passes: 1, parts: 1, selected: new Set(['demo/old', 'demo/one', 'demo/new']), collect: true }
+      const commit = snapshot(['one', 'old', 'broken'], 'green')
+      const head = snapshot(['one', 'new', 'broken'], 'red')
+      const paired = { commit, head, prepared, passes: 1, parts: 1, selected: new Set(['demo/broken', 'demo/old', 'demo/one', 'demo/new']), collect: true }
       const code = await runLocalRelative({ paired, repoRoot: root, resultsDir: path.join(root, 'results'),
         calibration: { viewport: { width: 200, height: 100, deviceScaleFactor: 1 }, colorScheme: 'light' } })
       const packet = path.join(root, 'outputs/design-lab/parts/1')
       const result = JSON.parse(fs.readFileSync(path.join(packet, 'relative.json'), 'utf8'))
       expect({ code, ...result }).toMatchObject({ code: 0, status: 'complete', verdict: 'mismatch', runs: [
-        { compared: 1, changed: [{ name: 'demo/one' }], added: ['demo/new'], removed: ['demo/old'], failures: [] },
+        { compared: 1, changed: [{ name: 'demo/one' }], added: ['demo/new'], removed: ['demo/old'], failures: [{ name: 'demo/broken' }] },
       ] })
       expect(JSON.stringify(result)).not.toContain('actual.png')
-      expect(Object.keys(result.durationMs).sort()).toEqual(['demo/new', 'demo/old', 'demo/one'])
+      expect(Object.keys(result.durationMs).sort()).toEqual(['demo/broken', 'demo/new', 'demo/old', 'demo/one'])
       expect(Object.values(result.durationMs).every(ms => ms > 0)).toBe(true)
       const png = name => PNG.sync.read(fs.readFileSync(path.join(packet, 'demo', name + '.png')))
-      for (const name of ['one-base', 'old-base']) expect([...png(name).data.slice(0, 3)]).toEqual([0, 128, 0])
+      for (const name of ['one-base', 'old-base', 'broken-base']) expect([...png(name).data.slice(0, 3)]).toEqual([0, 128, 0])
       for (const name of ['one-head', 'new-head']) expect([...png(name).data.slice(0, 3)]).toEqual([255, 0, 0])
       expect(png('one-diff').width).toBe(200)
+      expect(fs.existsSync(path.join(packet, 'demo/broken-head.png'))).toBe(false)
       expect(git('worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(1)
     } finally { home.mockRestore() }
   }, 120_000)
@@ -171,13 +175,24 @@ describe('Linux paired', () => {
     expect(() => comparisonPlan({ head: '--help', mode: 'self', git })).toThrow(/SHA/)
   })
   it('只看这一对之间画面会读到的文件；package.json 只加了条检查命令不算，换依赖才算', () => {
-    const files = ['src/App.tsx', 'src/App.test.tsx', 'electron/main.ts', 'package.json', 'docs/plan.md', 'docs/release-notes/v0.25.0.md']
+    const files = ['src/App.tsx', 'electron/main.ts', 'package.json', 'docs/plan.md', 'docs/release-notes/v0.25.0.md']
     const inputs = (before, after) => changedInputs({ commit: 'old', head: 'new' }, (_root, args) =>
       args[0] === 'diff' ? files.join('\0') + '\0' : JSON.stringify(args[1].startsWith('old:') ? before : after))
     const manifest = { dependencies: { react: '1' }, scripts: { build: 'vite build' } }
     const command = { ...manifest, scripts: { ...manifest.scripts, 'check:x': 'node x.mjs' } }
     expect(inputs(manifest, command)).toEqual(['src/App.tsx', 'docs/release-notes/v0.25.0.md'])
     expect(inputs(manifest, { ...manifest, dependencies: { react: '2' } })).toContain('package.json')
+  })
+  it('这段主干上合过哪几份、各改了哪些画面文件；没碰画面的不列，直接提交的用提交号', () => {
+    const [merge, squash, docs, plain] = ['a', 'b', 'c', 'd'].map(letter => letter.repeat(40))
+    const log = [`${merge}\tMerge pull request #12 from o/x\tfix(ui): 换个颜色\n\n第二段`, `${squash}\tfeat: 搬家 (#13)\t`, `${docs}\tMerge pull request #14 from o/y\tdocs`, `${plain}\t直接提交\t`].join('\0\n') + '\0'
+    const files = { [merge]: 'src/a.tsx', [squash]: 'src/b.tsx', [docs]: 'docs/a.md', [plain]: 'public/c.png' }
+    const git = (_root, args) => args[0] === 'log' ? log : files[args.at(-1)] + '\0'
+    expect(mergesBetween({ commit: 'old', head: 'new' }, git)).toEqual([
+      { number: '#12', title: 'fix(ui): 换个颜色', files: ['src/a.tsx'] },
+      { number: '#13', title: 'feat: 搬家 (#13)', files: ['src/b.tsx'] },
+      { number: 'd'.repeat(10), title: '直接提交', files: ['public/c.png'] },
+    ])
   })
   it('reports a moving reference and keeps the following real pixel change on the same machine', () => {
     const baseline = ['settings/one', 'settings/two']

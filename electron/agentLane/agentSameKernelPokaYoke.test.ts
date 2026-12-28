@@ -2,19 +2,23 @@ import { describe, expect, it } from "vitest";
 import { makeStrictJsonSchema } from "@earendil-works/pi-ai/api/constrained-sampling";
 
 import { createModuleRegistry } from "../capabilityCore/moduleRegistry";
-import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from "../capabilityCore/mcpGenerationTools";
+import { createGenerationPlanningHandler } from "../capabilityCore/mcpGenerationTools";
+import { createInMemoryGenerationOperationStore } from "../capabilityCore/mcpGenerationOperationMemoryStore";
+import { installModelNameSourceLookup } from "../shared/modelArchetypes/modelNameSource";
 import { createPiGenerationTransportAdapterForTest as createPiGenerationTransportAdapter } from "../capabilityCore/generationPlanning.testkit";
 import { withFixedCatalog } from "../capabilityCore/generationFixedCatalog.testkit";
 import { setCatalogRowLookup } from "../capabilityCore/modelAdmissionSchema";
 import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION, type ProjectLeaseV2 } from "../capabilityCore/projectLease";
 import { buildVideoModelCandidates } from "../shared/videoCapabilities";
-import { installModelNameSourceLookup } from "../shared/modelArchetypes";
+
 import type { ProjectBinding } from "../shared/projectBinding";
 import { toModelFacingToolSpec } from "../shared/agentCapabilities/modelFacingTools";
 import { VERB_DECLARATIONS } from "../shared/agentCapabilities/verbDeclarations";
-import { toPublishedJsonSchema, resolveSchemaPointer } from "../shared/agentCapabilities/modelVisibleJsonSchema";
-import { summarizeDraftedShotsForModel } from "../shared/agentLane/draftCanvasLanding";
-import { storyboardSubjectFromCandidate } from "../shared/storyboard/storyboardSubjectAdapter";
+import { toPublishedJsonSchema, toRuntimeJsonSchema, resolveSchemaPointer } from "../shared/agentCapabilities/modelVisibleJsonSchema";
+import { issuesFromZod, renderToolInputIssue } from "../shared/agentLane/toolInputIssues";
+import { storyboardPlanSchema } from "../shared/storyboard/storyboardPlanSchema";
+import { SAVED_STORYBOARD_ROWS, summarizeDraftedShotsForModel } from "../shared/agentLane/draftCanvasLanding";
+import { patchStoryboardSubject, storyboardSubjectFromCandidate } from "../shared/storyboard/storyboardSubjectAdapter";
 import { laneInputMessage } from "../shared/agentLane/laneInputMessage";
 import type { LaneComposerContext } from "../shared/agentLane/laneDesktopContracts";
 import type { AgentModelEntry } from "../shared/agentCapabilities/availableModels";
@@ -315,22 +319,20 @@ function createHarness() {
 }
 
 describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜一次报全", () => {
-  it("only includes the saved plan location and model change facts needed to explain the result", () => {
-    const plan = { designId: "doc-2", title: "风中的“船”", opened: false };
+  it("only includes the rows and model change facts needed to explain the result", () => {
     const change = { shotId: "shot-3", used: "m@v", userDefaultName: "Photo", usedName: "Film" };
     const summary = summarizeDraftedShotsForModel({
       operation: { operationId: "doc-2", raw: "not-for-model" },
-      storyboardSaved: { ...plan, openFrom: "Left column", raw: "not-for-model" },
+      storyboardSaved: { designId: "doc-2", opened: true, [SAVED_STORYBOARD_ROWS]: [], raw: "not-for-model" },
       modelDeviatesFromUserDefault: [{ ...change, raw: "not-for-model" }], defaultDeviationNote: "Explain the switch.",
       notice: "Already generating.",
     });
-    expect(summary).toContain("Storyboard: " + JSON.stringify(plan) + "\nLeft column");
     expect(summary).toContain("Model change: " + JSON.stringify(change) + "\nExplain the switch.");
     expect(summary).toContain("Already generating.");
     expect(summary).not.toContain("not-for-model");
   });
 
-  it("图片、视频由 media 和参考推导任务种类，锚点省掉 carrier 也能追加镜头", async () => {
+  it("图片、视频由 media 和参考推导任务种类，写完参考卡还能往同一份方案追加镜头", async () => {
     const { callDraftShots } = createHarness();
     const editRes = await callDraftShots({
       media: "image", model: "seedream-5-5@apimart", modeId: "edit", shots: [{ prompt: "把背景改成极光雪山", references: ["asset-1"] }],
@@ -615,23 +617,16 @@ describe("Slice 2 · 首轮 Ambient Context 补齐（默认模型规格 ≤350 t
 });
 
 describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 + 原生 constrainedSampling", () => {
-  it("add_anchors 不暴露编辑器内部字段，carrier 缺省为 visual，显式 text 原样保留", () => {
-    const draftShotsVerb = INTERNAL_VERBS.find((v) => v.name === "add_anchors")!;
-    const published = toPublishedJsonSchema(draftShotsVerb.schema) as {
-      properties: { anchors: { items: { properties: Record<string, unknown>; required?: string[] } } };
+  it("add_anchors 只造会出图的卡：每一格都真的发得出去，没有风格卡和纯文字卡", () => {
+    const verb = INTERNAL_VERBS.find((v) => v.name === "add_anchors")!;
+    const published = toPublishedJsonSchema(verb.schema) as {
+      properties: { anchors: { items: { properties: Record<string, { enum?: string[] }> } } };
     };
-    const storyboardSchema = published.properties.anchors.items;
-    const storyboardProps = storyboardSchema.properties;
-    expect(storyboardProps).toHaveProperty("carrier");
-    expect(storyboardSchema.required ?? []).not.toContain("carrier");
-    expect(storyboardProps).not.toHaveProperty("referenceBindings");
-    expect(storyboardProps).not.toHaveProperty("promptSegments");
-    expect(storyboardProps).not.toHaveProperty("continuity");
-    expect(storyboardProps).not.toHaveProperty("referenceUrl");
-    expect(storyboardProps).not.toHaveProperty("camIdx");
-    expect(storyboardProps).not.toHaveProperty("durationSec");
+    const card = published.properties.anchors.items.properties;
+    expect(Object.keys(card)).toEqual(["kind", "title", "prompt", "references"]);
+    expect(card.kind!.enum).toEqual(["character", "scene", "prop"]);
 
-    // 1) 宿主分镜适配器在不传 carrier 时自动推导 anchor 的 carrier='visual'
+    // 落进方案就是会出图的卡
     const adaptedVisual = storyboardSubjectFromCandidate(
       {
         shotId: "anchor-1",
@@ -653,32 +648,22 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
     );
     expect(adaptedVisual).toMatchObject({ id: "anchor-1", kind: "character", carrier: "visual" });
 
-    // 2) 显式传入合法 carrier='text'（如 C0 分镜规划纯文本风格锚）经 prepareArguments + schema 后原样保留直达分镜适配器
-    const parsed = draftShotsVerb.schema.parse({
-      anchors: [{ title: "统一色调", prompt: "暖色低对比", kind: "style", carrier: "text", scope: "all" }],
-    });
-    const { kind, carrier, scope } = parsed.anchors[0]!;
-    expect({ kind, carrier, scope }).toEqual({ kind: "style", carrier: "text", scope: "all" });
-    const adaptedText = storyboardSubjectFromCandidate(
-      {
-        shotId: "anchor-style",
-        role: "anchor",
-        title: "统一色调",
-        candidate: {
-          candidateId: "cand-2",
-          revision: 1,
-          moduleId: "generation.single-shot",
-          providerId: "apimart",
-          modelId: "seedream-5-5",
-          mode: "text_to_image",
-          prompt: "暖色低对比",
-          parameters: {},
-          references: [],
-        },
-      },
-      { kind, carrier, scope },
-    );
-    expect(adaptedText).toMatchObject({ id: "anchor-style", kind: "style", carrier: "text", scope: "all" });
+  });
+
+  it("想建风格卡会被拒，拒收里直接说风格写进每一镜的提示词", () => {
+    const verb = INTERNAL_VERBS.find((v) => v.name === "add_anchors")!;
+    const args = { anchors: [{ kind: "style", title: "全片色调", prompt: "暖色胶片感" }] };
+    const result = verb.schema.safeParse(args);
+    if (result.success) throw new Error("风格卡不该收得下");
+    const told = issuesFromZod(result.error.issues as never, args, toRuntimeJsonSchema(verb.schema)).map(renderToolInputIssue).join("\n");
+    expect(told).toContain("anchors.0.kind");
+    expect(told).toContain("write it in every shot's prompt");
+  });
+
+  it("旧项目里的文字卡照样能读、能改名，改完还是原来那张", () => {
+    const old = { id: "a-look", kind: "style" as const, name: "全片风格", description: "暖色低对比", carrier: "text" as const, scope: "all" as const };
+    expect(storyboardPlanSchema.parse({ title: "旧方案", anchors: [old], shots: [] }).anchors[0]).toEqual(old);
+    expect(patchStoryboardSubject({ title: "旧方案", anchors: [old], shots: [] }, "a-look", { title: "暖色" })).toEqual({ ...old, name: "暖色" });
   });
 
   it("工具说明书与 Schema 一致性锁：所有内部动词的 examples 及说明中出现的字段路径/指针 100% 在其发布 Schema 中合法存在", () => {
@@ -737,7 +722,7 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
         verb.describe.useWhen,
         verb.describe.notWhen,
         verb.describe.params,
-        ...(verb.promptGuidelines ?? []),
+        ...(verb.mcpGuidelines ?? []),
       ].join("\n");
 
       // 2) 说明中显式点名的顶层/嵌套数组字段路径（如 actors[].desc、scene.setPieces[].kind、shots[].subject、target.shotId）必须在 schema 上真实存在
@@ -763,7 +748,11 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
       // 3) stage_shot 说明中禁止再残留已移除/错误的字段名，且 JSON pointer 示例路径必须在 plan schema 中存在
       if (verb.name === "stage_shot") {
         const planSchema = (published.properties as Record<string, Record<string, unknown>>).plan!;
-        for (const ptrMatch of prose.matchAll(/\/(shots|actors|scene|blocking)(?:\/([a-zA-Z0-9_<>-]+))+/g)) {
+        // 补丁路径怎么写只在 edits[].path 的字段描述里说一次；`/scene/<field>` 是占位写法，不对应真字段。
+        const pointers = [...JSON.stringify(published.properties).matchAll(/\/(shots|actors|scene|blocking)(?:\/([a-zA-Z0-9_<>-]+))+/g)]
+          .filter((match) => match[0] !== "/scene/<field>");
+        expect(pointers.length).toBeGreaterThan(3);
+        for (const ptrMatch of pointers) {
           const rawPtr = ptrMatch[0]!.replace(/^\/+/, "");
           const parts = rawPtr.split("/").filter((seg) => !seg.startsWith("["));
           // 将具名 id（如 intro / over_student）归一化为 <id> 以沿数组 items 下钻

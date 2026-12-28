@@ -27,7 +27,7 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { TiptapDocJson } from '../model/generationCanvasTypes'
 import { projectConnectedTextInputs, withConnectedTextPrompts } from '../runner/connectedTextPrompt'
 import { readGenerationCanvasSnapshot } from './generationCanvasTools'
-import { resetClientIdRegistry } from './applyCanvasToolCall'
+import { resetClientIdRegistry } from './clientIdRegistry'
 import * as coordinator from './proposalUndo'
 
 const receiptHarness = vi.hoisted(() => ({
@@ -568,14 +568,14 @@ describe('Text visible to the model versus the canonical canvas', () => {
       expect(inputRow.details.target.nodeIds).toEqual([id])
       expect(JSON.stringify(inputRow)).not.toContain(initial)
       expect(before.some(r => r.type === 'compaction')).toBe(false)
-      // The 96k model reserves 16,384 tokens. Cross its actual compaction threshold.
-      http.push(
-        { type: 'text', text: '历史材料。'.repeat(18000), usage: { input: 81000, output: 100 } },
-        // The cut falls within a turn, so pi summarizes history and the turn prefix separately.
-        { type: 'text', text: 'SUMMARY_C19', usage: { input: 1200, output: 40 } },
-        { type: 'text', text: 'PREFIX_C19', usage: { input: 1200, output: 40 } },
-      )
+      // 96k 的模型装到八成才整理，而且要收得回来：先攒一大段旧话，再说一句把它顶过线。
+      http.push({ type: 'text', text: '历史材料。'.repeat(8000), usage: { input: 8000, output: 100 } })
       await lane.execute({ kind: 'prompt', text: '整理与场景无关的资料' })
+      http.push(
+        { type: 'text', text: '收尾材料。'.repeat(3000), usage: { input: 60000, output: 100 } },
+        { type: 'text', text: 'SUMMARY_C19', usage: { input: 1200, output: 40 } },
+      )
+      await lane.execute({ kind: 'prompt', text: '再收个尾' })
       const records = await recordedRows(projectDir)
       expect(records.some(r => r.type === 'compaction' && String(r.summary).includes('SUMMARY_C19'))).toBe(true)
       if (live !== original) store().writeNodeBody(id, tiptapDocFromPlainText(live), { persist: false })
@@ -592,8 +592,9 @@ describe('Text visible to the model versus the canonical canvas', () => {
         expect(receiptHarness.commits).toHaveLength(1)
         return
       }
-      // 摘要带原文、原回执仍在、重新采样均不构成本反例。
-      expect(decision.raw).not.toContain('K19')
+      // 他改字以前的回执和自己写过的那次都收走了；整理时重读的画布现状还在，但不算「看过」，照样先给他看现在的字。
+      expect(decision.raw).not.toContain('c19look')
+      expect(decision.raw).not.toContain('c19own')
       expect(decision.raw).not.toContain('S19')
       expect(decision.raw).not.toContain('selectedText')
       expect.soft(receiptHarness.commits).toHaveLength(already)
@@ -614,11 +615,11 @@ describe('Text visible to the model versus the canonical canvas', () => {
     it(own ? 'C20 新摘要替掉旧回执，仍在请求里的自写全文可接着改'
       : 'C20 新摘要顶替旧工具全文后，不能沿用同值的全文依据', async () => {
       const marker = '留住纸鹤K20'
-      const full = '墙'.repeat(90) + marker
+      const full = '墙'.repeat(1400) + marker
       const id = addTextNode(own ? first : full).id
       const selected = [id]
       store().selectNodes([id])
-      const { http, lane } = await textChat(selected)
+      const { http, lane } = await textChat(selected, 32_000)
       if (own) http.push(write('own20', id, full))
       http.push({ type: 'tool', calls: [{ id: 'full20', name: 'look_at_canvas', arguments: {} }] }, finish)
       await lane.execute({ kind: 'prompt', text: '看画布' })
@@ -628,7 +629,8 @@ describe('Text visible to the model versus the canonical canvas', () => {
       expect(JSON.stringify(oldRead)).toContain(marker)
       selected.length = 0
       store().selectNodes([])
-      http.push({ type: 'tool', calls: [{ id: 'short20', name: 'look_at_canvas', arguments: {} }] }, finish)
+      // 旧读数平时原样留着，过了线才清。
+      http.push({ type: 'tool', calls: [{ id: 'short20', name: 'look_at_canvas', arguments: {} }], usage: { input: 25_500, output: 10 } }, finish)
       await lane.execute({ kind: 'prompt', text: '再看画布' })
       const short = http.requests.at(-1)!.raw
       expect(short).toContain('Earlier look_at_canvas result omitted')

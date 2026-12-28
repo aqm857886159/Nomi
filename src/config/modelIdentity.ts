@@ -105,13 +105,6 @@ function isRecognizedModel(option: ModelOption): boolean {
   return typeof meta.archetypeId === 'string' && meta.archetypeId.trim().length > 0
 }
 
-// 供应商分级与「先走哪家」的比较子都住 `electron/shared/contracts/vendorPreference.ts`：
-// 渲染层的选择器和主进程的执行侧必须是逐字同一把尺，否则「界面显示一家、钱花另一家」。
-// 这里只转出去给渲染层现有的导入方用，本文件不再写第二份表（2026-09-22 总合并）。
-// #831 的「兄弟连接与 root 同档」也在那一份里（`vendorTier` 先 `builtinVendorKeyOfKey` 再查表），
-// 所以两条 lane 改的是同一个函数，不是两份。
-export { vendorTier } from '../../electron/shared/contracts/vendorPreference'
-
 /**
  * 同一个模型挂在**同一家的多条连接**下时，每条连接各自的区分后缀（issue #831）。
  *
@@ -175,37 +168,6 @@ export function dedupeModelOptions(options: ModelOption[]): DedupedModel[] {
     order.push(canonicalId)
   }
   return sortModelsByCatalogLifecycle(order.map((id) => byId.get(id) as DedupedModel))
-}
-
-/**
- * 一条**只记了模型名、没记供应商**的已存选择（旧镜头 / 旧锚 / 旧节点），而目录里有好几家同名——读回哪一家。
- *
- * 这是全仓的**唯一**判定口：分镜/画布的回显（`findModelOptionByIdentifier` → 模型框）与执行
- * （`buildModelEntryIndex` 的裸 key 回落 → 真正发请求的那家）都调它，所以**界面上显示哪家，钱就花在哪家**。
- *
- * 规则（从强到弱）：
- *   1. 用户在设置里排的供应商顺序；
- *   2. `vendorTier`：官方 > 内置中转（apimart/kie/newapi）> 用户自接/未知；
- *   3. 目录原序（纯为稳定）。
- *
- * 为什么不是「目录里第一条」：目录是新接入的在前，用户刚自定义了一个同名模型，它就会悄悄顶掉
- * 原来那家（2026-09-21 群反馈：自定义 gpt-image-2 之后 APIMart 那条「选不上」、钱花去了自定义那家）。
- * 为什么不含 `sortModelProviders` 的「显示名字母序」那一级：执行侧的模型清单没有显示名，
- * 两边必须是逐字同一把尺，否则回显与请求会在同级的两家之间分叉。
- *
- * 只在「没记供应商」时才用得上：记了供应商的选择永远按 (modelKey, vendor) 精确命中，不许经这里换家。
- */
-export function pickImplicitVendorMatch<T>(
-  matches: readonly T[],
-  vendorOf: (match: T) => string | null | undefined,
-  orderedVendorKeys: readonly string[] = [],
-): T | undefined {
-  if (matches.length <= 1) return matches[0]
-  // 前两级（用户排过的顺序 → 供应商分级）住 `electron/shared/contracts/vendorPreference.ts`，
-  // 执行侧用的是同一个比较子；这里只补第三级「目录原序」。
-  const scored = matches.map((match, index) => ({ match, index, vendor: vendorOf(match) }))
-  scored.sort((a, b) => compareVendorLanding(a.vendor, b.vendor, orderedVendorKeys) || (a.index - b.index))
-  return scored[0]!.match
 }
 
 /**
