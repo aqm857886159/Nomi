@@ -187,6 +187,23 @@ describe('asset timeline actions', () => {
     })
   })
 
+  it('回看旧版时明示加入和拖放都不复制外部素材，时间轴也不写', async () => {
+    copyProjectAsset.mockReset()
+    copyProjectAsset.mockRejectedValue(new Error('must not copy while looking back'))
+    const foreign = { ...payload('video'), renderUrl: 'nomi-local://asset/project-b/assets/media.mp4', origin: { source: 'project' as const, projectId: 'project-b', relativePath: 'assets/media.mp4' } }
+    const { timeline, timelineVersionsOpen } = useWorkbenchStore.getState()
+    useWorkbenchStore.setState({ timelineVersionsOpen: { viewed: { id: 'past', timeline, from: 0 } } })
+    try {
+      const project = withProjectAction((issued) => issued)!
+      expect(await addAssetToTimelineEnd(assetRefFromDragPayload(foreign)!, project)).toBe(false)
+      tryAddAssetFromDragData(JSON.stringify(foreign), { fps: 30, startFrame: 0, targetTrackType: 'video', onFailure: vi.fn() })
+      expect(copyProjectAsset).not.toHaveBeenCalled()
+      expect(useWorkbenchStore.getState().timeline).toBe(timeline)
+    } finally {
+      useWorkbenchStore.setState({ timelineVersionsOpen })
+    }
+  })
+
   it('copies a project asset from another project in before the timeline write (was: rejected, so it could not be dragged in)', async () => {
     copyProjectAsset.mockReset()
     copyProjectAsset.mockRejectedValue(new Error('Source project not found'))

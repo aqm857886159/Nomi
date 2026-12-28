@@ -4,7 +4,7 @@
  * 从 src/desktop/bridge.ts 抽出来（R9）。只搬家、不改形状；bridge.ts 用
  * `assets: DesktopAssetsSurface` 组装。
  */
-import type { MediaImportRejection, StorageCapacity } from '../../electron/shared/contracts/mediaImportPolicy'
+import type { MediaImportRejection, MediaImportSurfaceId, StorageCapacity } from '../../electron/shared/contracts/mediaImportPolicy'
 import type { AssetSound, AssetSoundRequest } from '../../electron/shared/agentCapabilities/assetRead'
 import type { AssetLocalizationEvent } from '../../electron/shared/assets/assetLocalizationEvent'
 import type { FirstFilmAssets, FirstFilmLocale } from '../../electron/shared/firstFilm'
@@ -33,6 +33,7 @@ export type DesktopAssetsSurface = {
     projectId: string
     projectBinding?: import('../../electron/shared/projectBinding').ProjectBinding
     url: string
+    surface?: 'agent-composer'
     kind?: string
     fileName?: string
     ownerNodeId?: string | null
@@ -48,6 +49,7 @@ export type DesktopAssetsSurface = {
     contentType?: string
     bytes: ArrayBuffer
     kind?: string
+    surface?: MediaImportSurfaceId
     /** 导入进度广播的收件人：主进程按它把拷贝字节回报给画布上那张卡。 */
     ownerNodeId?: string | null
   }) => Promise<import('../../electron/shared/contracts/assetImportResult').AssetImportResult<DesktopAssetDto>>
@@ -58,6 +60,7 @@ export type DesktopAssetsSurface = {
     fileName: string
     contentType?: string
     kind?: string
+    surface?: MediaImportSurfaceId
   }) => Promise<import('../../electron/shared/contracts/assetImportResult').AssetImportResult<DesktopAssetDto> | null>
   copyFiles?: (payload: { projectId: string; paths: string[] }) => Promise<{
     created: DesktopAssetDto[]

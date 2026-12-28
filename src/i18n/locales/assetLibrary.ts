@@ -120,6 +120,8 @@ export const zhAssetLibrary = {
   selectToDelete: '请先选中要删除的项目素材',
   keptInUse_one: '有 1 个素材还在画布或时间轴上用着，先从那里移除再删',
   keptInUse_other: '有 {{count}} 个素材还在画布或时间轴上用着，先从那里移除再删',
+  keptForVersions_one: '有 1 个素材历史版本还用着，没有删：回到那一版时，画面才不会缺',
+  keptForVersions_other: '有 {{count}} 个素材历史版本还用着，没有删：回到那一版时，画面才不会缺',
   deleteFailed: '删除项目素材失败，请检查文件权限',
   deleteNoProject: '删除失败：当前没有打开的项目',
   failedFiles_one: '{{count}} 个落盘素材删除失败',
@@ -183,7 +185,6 @@ export const zhAssetLibrary = {
   mentionGroupUpload: '上传',
   mentionGroupShotResult: '某镜结果',
   mentionUpload: '上传参考',
-  mentionDropUpload: '松开上传',
   addNamed: '添加{{label}}',
   refRow: {
     addFull: '已放满，先删一张再添加',
@@ -362,6 +363,8 @@ export const enAssetLibrary = {
   selectToDelete: 'Select project assets to delete first',
   keptInUse_one: '1 asset is still used on the canvas or timeline. Remove it there first, then delete.',
   keptInUse_other: '{{count}} assets are still used on the canvas or timeline. Remove them there first, then delete.',
+  keptForVersions_one: '1 asset was kept: an earlier version of your timeline still uses it, so going back won’t leave a gap.',
+  keptForVersions_other: '{{count}} assets were kept: earlier versions of your timeline still use them, so going back won’t leave gaps.',
   deleteFailed: 'Could not delete project assets. Check file permissions.',
   deleteNoProject: 'Delete failed: no project is open',
   failedFiles_one: 'Failed to delete 1 file from disk',
@@ -426,7 +429,6 @@ export const enAssetLibrary = {
   mentionGroupUpload: 'Uploads',
   mentionGroupShotResult: 'Shot results',
   mentionUpload: 'Upload reference',
-  mentionDropUpload: 'Drop Upload',
   addNamed: 'Add {{label}}',
   refRow: {
     addFull: 'Full — remove one to add another',

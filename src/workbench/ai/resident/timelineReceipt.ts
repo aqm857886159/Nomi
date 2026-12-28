@@ -48,7 +48,7 @@ function receiptText(edit: TimelineAgentEdit, t: PlanTranslate): Pick<ToolReceip
   return { ownRow: true, summary: lines.join(' · '), output: lines.map(line => `- ${line}`).join('\n'), ...(count ? { changes: count } : {}) }
 }
 
-/** 「查看」：切到剪辑页，播放头到第一处改动，选中那一段（右边就是它的属性），键盘焦点交给时间轴。 */
+/** 「查看」：切到剪辑页，正在看历史版本就先回到现在这版，播放头到第一处改动，选中那一段（右边就是它的属性），键盘焦点交给时间轴。 */
 export function showTimelineReceiptChange(receiptProposalId: string): void {
   const step = timelineReceiptStep(receiptProposalId)
   if (!step?.edit.states.length) return
@@ -56,6 +56,7 @@ export function showTimelineReceiptChange(receiptProposalId: string): void {
   const changes = changesIn(step.edit)
   const frame = landingFrame(changes, workbench.timeline)
   workbench.setWorkspaceMode('preview')
+  workbench.closeTimelineVersions()
   if (frame !== undefined) workbench.setTimelinePlayhead(frame)
   const here = new Set([...workbench.timeline.tracks.flatMap(track => track.clips), ...workbench.timeline.textClips].map(item => item.id))
   const changed = changes.flatMap(change => change.marks.filter(mark => mark.kind !== 'removed' && here.has(mark.clipId)))[0]

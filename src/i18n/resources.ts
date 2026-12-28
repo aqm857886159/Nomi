@@ -14,6 +14,7 @@ import { enComfyuiWorkflowPage, zhComfyuiWorkflowPage } from './locales/comfyuiW
 import { enLibraries, zhLibraries } from './locales/libraries'
 import { enDirector, zhDirector } from './locales/director'
 import { enTimelineEditor, zhTimelineEditor } from './locales/timelineEditor'
+import { enTimelineVersions, zhTimelineVersions } from './locales/timelineVersions'
 import { enCreationAi, zhCreationAi } from './locales/creationAi'
 import { enStoryboardEditor, zhStoryboardEditor } from './locales/storyboardEditor'
 import { enGenerationCommon, zhGenerationCommon } from './locales/generationCommon'
@@ -535,6 +536,7 @@ export const zhCN = {
   agentLaneError: zhAgentLaneError,
   agentToolFailure: zhAgentToolFailure,
   updateReminder: zhUpdateReminder,
+  timelineVersions: zhTimelineVersions,
 } as const
 
 type TranslationShape<T> = {
@@ -1038,6 +1040,7 @@ export const en = {
   agentLaneError: enAgentLaneError,
   agentToolFailure: enAgentToolFailure,
   updateReminder: enUpdateReminder,
+  timelineVersions: enTimelineVersions,
 } satisfies TranslationShape<typeof zhCN>
 
 export const resources = {

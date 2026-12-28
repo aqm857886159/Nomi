@@ -24,7 +24,7 @@ import { SystemPromptSection } from './systemPrompt/SystemPromptSection'
 import { storyboardLaunchMessage } from '../generationCanvas/agent/storyboardLauncher'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useAgentReferenceMentions } from './resident/useAgentReferenceMentions'
-import { useComposerAttachments, COMPOSER_ATTACHMENT_ACCEPT } from './composer/useComposerAttachments'
+import { useComposerAttachments } from './composer/useComposerAttachments'
 import { useReportResidentActivity, useResidentActivityStore } from './residentActivity'
 import { focusComposerEditor, requestResidentComposerFocus, useResidentComposerFocusRequest } from './residentComposerFocus'
 import { TimelineAgentReceiptEffect } from './resident/TimelineAgentReceiptEffect'
@@ -189,9 +189,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const shotVerifyFeedback = useShotVerifyFeedback(surface, actions.send)
   // 面板据它判断「进了另一条对话」→ 落到那条的最新一条（换项目 / 换面 / 切线程都算）。
   const conversationKey = JSON.stringify([data.snapshot.workspaceId ?? null, surface, data.activeThreadId ?? null])
-  const historyConversation = laneConversationOf(data.snapshot)
-  const historyIdentity = data.snapshot.workspaceId && historyConversation
-    ? JSON.stringify([data.snapshot.workspaceId, historyConversation.laneName, historyConversation.sessionId, surface]) : undefined
+  const historyIdentity = data.snapshot.workspaceId && conversation
+    ? JSON.stringify([data.snapshot.workspaceId, conversation.laneName, conversation.sessionId, surface]) : undefined
   const cancelReferencePick = React.useRef<(() => void) | undefined>(undefined)
   const [pendingReferencePick, setPendingReferencePick] = React.useState<{ projectId:string | null; threadId:string | null } | null>(null)
   const [referenceError, setReferenceError] = React.useState('')
@@ -242,7 +241,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     document.addEventListener('pointerdown', onPointerDown, true)
     return () => document.removeEventListener('pointerdown', onPointerDown, true)
   }, [popover, slashMenu])
-  const attachmentApi = useComposerAttachments({ attachments, setAttachments, settleAttachment: settleProjectAgentAttachment, onError: setReferenceError })
+  const attachmentApi = useComposerAttachments({ surface: 'agent-composer', attachments, setAttachments, settleAttachment: settleProjectAgentAttachment, onError: setReferenceError })
   const conversationId = `${openProjectId}:${data.activeThreadId}`
   const mentions = useAgentReferenceMentions({ projectId: openProjectId, conversationKey: conversationId, attachments, api:attachmentApi, draft, setDraft, onError:setReferenceError })
   // 草稿一个项目一份，换对话照旧跟着；身份带上对话，换了对话撤销从头记，退不出别的对话已经发出去的话。
@@ -395,6 +394,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const submit = React.useCallback((choice: 'primary' | 'secondary' = 'primary') => {
     const text = draft.trim()
     if (!text) return
+    setReferenceError('')
     void actions.send(text, { choice })
   }, [actions, draft])
 
@@ -503,8 +503,6 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   // 选中的就是上面摆着属性的那一段，输入框上不再写一遍它的名字；选了好几段才写。
   const liveChips = useResidentComposerContext(surface, data.skills, data.skillLabel, attachmentApi.removeAttachment)
     .filter((chip) => !card?.side || chip.kind !== 'clip')
-  const attachmentInput = <input ref={attachmentApi.inputRef} type="file" multiple accept={COMPOSER_ATTACHMENT_ACCEPT}
-    className="hidden" tabIndex={-1} aria-hidden="true" onChange={attachmentApi.onInputChange} />
   // 收起 = 外壳把面板收起、入口在顶栏最右（NomiEntryTopbar 板 2026-11-22：收起 / 浮窗 / 停靠三形态，src/ui/app-shell/shell/ShellAgentHost.tsx）。
   // 收起时**不换一棵树**：同一个面板原样挂着，只是外壳把它的 DOM 挪进看不见的容器——待确认卡的勾选与折叠、
   // 滚动、历史分页、线程菜单、草稿都不丢（#1136 评审阻断 1）。时间轴回执、计划预览、附件选择器照常跑。
@@ -519,6 +517,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       data-agent-collapsed={collapsed ? 'true' : undefined}
       data-agent-surface={surface}
       data-agent-approval-mode={actions.permission}
+      {...attachmentApi.dropTarget}
       onKeyDownCapture={(event) => {
         if (event.key === 'Escape' && !isPromptCompositionKey(event.nativeEvent)) {
           const target = event.target as HTMLElement | null
@@ -531,9 +530,9 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     >
       <TimelineAgentReceiptEffect />
       {timelineEditHighlight}
-      {attachmentInput}
       <AgentPanelV4Panel
         conversationKey={conversationKey}
+        receiptOwner={JSON.stringify([data.snapshot.workspaceId, data.snapshot.active.lane, data.activeThreadId])}
         width={size.width}
         height={size.height}
         legacy={data.snapshot.active.legacy}
@@ -603,7 +602,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           onMentionSelect: mentions.onMentionSelect,
           onSubmit: submit,
           onStop: actions.stop,
-          onAddFile: () => attachmentApi.inputRef.current?.click(),
+          ...attachmentApi.composerEntry,
           onAddReference: pickReferenceOnCanvas,
           modelLabel: hasTextModel === false && !data.selectedModel
             ? t('onboardingProviders.entries.modelChipEmpty')

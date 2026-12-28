@@ -50,16 +50,18 @@ export function createLaneEditMemory(binding?: Pick<Scope, 'immutableProjectUuid
     } else ledger.delivered(fields)
   }
   function record(tool: string, details: unknown): void {
-    const { operation, revision, baseRevision, changeId, unchanged } = (details ?? {}) as Partial<Record<string, unknown>>
+    const { operation, revision, baseRevision, changeId, previousCut, unchanged } = (details ?? {}) as Partial<Record<string, unknown>>
     const id = typeof changeId === 'string' && unchanged !== true ? changeId : undefined
     const kind = id && parseChangeId(id)?.kind
     const version = typeof revision === 'string' ? revision : undefined
-    if (kind === 'timeline' || operation === TIMELINE_WRITE_ALIASES.applyPlan) {
+    if ((kind && kind !== 'canvas') || operation === TIMELINE_WRITE_ALIASES.applyPlan) {
       for (const item of pending.values()) delete item.revision
     }
     if (operation === TIMELINE_WRITE_ALIASES.undo) {
       if (id) forget(id)
-      if (kind === 'timeline') seen = version
+      if (kind !== 'canvas') seen = version
+      // 回到留过的一版：换掉的那一版就是最近那处，不点名再撤一次就回到退之前。
+      if (typeof previousCut === 'string') changes.push({ tool, changeId: previousCut })
     } else if (operation === TIMELINE_WRITE_ALIASES.applyPlan) {
       seen = version
       // 同一轮里接着改的，历史里并成一步：后来的编号顶掉前面的，留着前面的下一次撤就报编号无效。

@@ -20,7 +20,8 @@ export function useProjectLeaveAction(leave: () => Promise<void>): () => Promise
 /** A second delete may arrive while persistence or a lock release is in flight. */
 export async function saveBeforeProjectExit(unbind?: (() => Promise<void>) | null) {
   await flushLaneDeletes()
-  const { persistActiveWorkbenchProjectNow } = await import('./workbenchProjectSession')
+  const [{ persistActiveWorkbenchProjectNow }, { settleTimelineVersions }] = await Promise.all([import('./workbenchProjectSession'), import('../timeline/versions/timelineVersionKeeper')])
+  await settleTimelineVersions()
   await persistActiveWorkbenchProjectNow('close')
   await unbind?.()
   await flushLaneDeletes()

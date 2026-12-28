@@ -1,6 +1,8 @@
 import { adoptGenerationNode } from '../adoption/adoptGenerationNode'
 import { reportAdoptionOutcome } from '../adoption/adoptionReceipt'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
+import { useWorkbenchStore } from '../workbenchStore'
+import { refusedWhileLookingBack } from './timelineCommit'
 
 /**
  * 节点素材「点击加入时间轴」的整动作：贴尾追加（免思考串片）+ 展开时间轴让结果立刻可见 + 回执。
@@ -10,6 +12,7 @@ import type { GenerationCanvasNode } from '../generationCanvas/model/generationC
  * 拖拽路径（自选位置）走同一座桥的 `placement: 'frame'`，见 useNodeDragResize。
  */
 export async function addGenerationNodeToTimelineEnd(node: GenerationCanvasNode): Promise<void> {
+  if (refusedWhileLookingBack(useWorkbenchStore.getState())) return
   const outcome = await adoptGenerationNode(node, { placement: { kind: 'append' } })
   reportAdoptionOutcome(outcome)
 }

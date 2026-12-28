@@ -41,6 +41,8 @@ export type AssetRef = {
   name: string
   createdAt?: string
   updatedAt?: string
+  /** 项目索引中的文件大小仅供预检，落盘前重新按真实文件判断。 */
+  sizeBytes?: number
   /** 渲染地址：界面展示用（nomi-local:// 或 http），不保证 vendor 可达。 */
   renderUrl: string
   /** 从哪条网页链接存下来的；片段上写的可能还是它。 */
@@ -201,6 +203,7 @@ export function workspaceNodeToAssetRef(node: WorkspaceFileNode, projectId: stri
     kind: kind as AssetKind,
     name: node.name,
     updatedAt: node.updatedAt,
+    sizeBytes: node.size,
     renderUrl: buildWorkspaceFileUrl(projectId, node.relativePath),
     source: 'project',
     origin: { source: 'project', projectId, relativePath: node.relativePath },

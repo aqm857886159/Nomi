@@ -20,8 +20,12 @@ export type MediaProbeMetadata = {
   height?: number;
   fps?: number;
   videoCodec?: string;
-  /** ffprobe `pix_fmt`（如 rgba / yuv420p10le）；预览派生靠它判断源有没有 alpha。 */
+  /** ffprobe `pix_fmt`（如 rgba / yuv420p10le）；预览派生和导出色彩归一靠它判断。 */
   pixelFormat?: string;
+  colorRange?: string;
+  colorSpace?: string;
+  colorPrimaries?: string;
+  colorTransfer?: string;
   audioCodec?: string;
   hasAudio: boolean;
   sampleRate?: number;
@@ -392,6 +396,10 @@ type FfprobeStream = Record<string, unknown> & {
   codec_type?: unknown;
   codec_name?: unknown;
   pix_fmt?: unknown;
+  color_range?: unknown;
+  color_space?: unknown;
+  color_primaries?: unknown;
+  color_transfer?: unknown;
   width?: unknown;
   height?: unknown;
   avg_frame_rate?: unknown;
@@ -427,6 +435,13 @@ function finitePositiveInteger(value: unknown): number | undefined {
 
 function stringValue(value: unknown): string | undefined {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+const UNKNOWN_COLOR_TAGS = new Set(["unknown", "unspecified", "reserved"]);
+
+function knownColorTag(value: unknown): string | undefined {
+  const tag = stringValue(value)?.toLowerCase();
+  return tag && !UNKNOWN_COLOR_TAGS.has(tag) ? tag : undefined;
 }
 
 function parseRational(value: unknown): number | undefined {
@@ -503,6 +518,10 @@ export function parseFfprobeJson(json: string): MediaProbeMetadata {
   const fps = parseRational(videoStream?.avg_frame_rate) ?? parseRational(videoStream?.r_frame_rate);
   const videoCodec = stringValue(videoStream?.codec_name);
   const pixelFormat = stringValue(videoStream?.pix_fmt);
+  const colorRange = knownColorTag(videoStream?.color_range);
+  const colorSpace = knownColorTag(videoStream?.color_space);
+  const colorPrimaries = knownColorTag(videoStream?.color_primaries);
+  const colorTransfer = knownColorTag(videoStream?.color_transfer);
   const audioCodec = stringValue(audioStream?.codec_name);
   const sampleRate = finitePositiveInteger(audioStream?.sample_rate);
   const channels = finitePositiveInteger(audioStream?.channels);
@@ -524,6 +543,10 @@ export function parseFfprobeJson(json: string): MediaProbeMetadata {
   if (fps !== undefined && kind !== "image") metadata.fps = fps;
   if (videoCodec !== undefined) metadata.videoCodec = videoCodec;
   if (pixelFormat !== undefined) metadata.pixelFormat = pixelFormat;
+  if (colorRange !== undefined) metadata.colorRange = colorRange;
+  if (colorSpace !== undefined) metadata.colorSpace = colorSpace;
+  if (colorPrimaries !== undefined) metadata.colorPrimaries = colorPrimaries;
+  if (colorTransfer !== undefined) metadata.colorTransfer = colorTransfer;
   if (audioCodec !== undefined) metadata.audioCodec = audioCodec;
   if (sampleRate !== undefined) metadata.sampleRate = sampleRate;
   if (channels !== undefined) metadata.channels = channels;

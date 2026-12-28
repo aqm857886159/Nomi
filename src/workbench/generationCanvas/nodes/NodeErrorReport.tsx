@@ -151,7 +151,10 @@ export function NodeErrorReport({
   const handleSwitchModel = React.useCallback(
     (event?: StopEvent) => {
       event?.stopPropagation()
-      if (nodeId) void openNodeModelPickerWhenReady(nodeId, { focus: (id) => useGenerationCanvasStore.getState().selectNode(id) })
+      if (nodeId) void openNodeModelPickerWhenReady(nodeId, {
+        source: rootRef.current,
+        focus: (id) => useGenerationCanvasStore.getState().selectNode(id),
+      })
     },
     [nodeId],
   )

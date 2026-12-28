@@ -8,6 +8,7 @@ import { materializeAssetLibraryItems } from '../assets/assetLibraryMaterialize'
 import { assetToDragPayload } from '../assets/assetLibraryUsage'
 import type { AssetKind, AssetRef } from '../assets/assetTypes'
 import { useWorkbenchStore } from '../workbenchStore'
+import { refusedWhileLookingBack } from './timelineCommit'
 import { trackTimelineAdopted } from '../adoption/adoptGenerationNode'
 import { buildClipFromAssetRef } from './buildClipFromAssetRef'
 import { appendFrame } from './kernel/timelineGeometry'
@@ -92,6 +93,7 @@ class AssetPlacementError extends Error {}
 
 /** 明示加入和拖放仅落点不同。先把素材归到当前项目，再构建整批片段，一次采纳。 */
 async function placeAssets(payloads: AssetLibraryDragPayload[], project: ProjectExecutionContext, drop?: DropTarget): Promise<boolean> {
+  if (refusedWhileLookingBack(useWorkbenchStore.getState())) return false
   const { items, failed } = await materializeAssetLibraryItems(payloads, project)
   if (failed) throw new AssetPlacementError(i18n.t('assetLibrary.copyIntoProjectFailed', { count: failed }))
   if (!isProjectExecutionContextCurrent(project)) return false
@@ -104,6 +106,7 @@ async function placeAssets(payloads: AssetLibraryDragPayload[], project: Project
   }))
   if (!sequence.length || !isProjectExecutionContextCurrent(project)) return false
   const store = useWorkbenchStore.getState()
+  if (refusedWhileLookingBack(store)) return false
   const { clip } = sequence[0]
   // 单件拖放仍找最近空位，整批按勾选顺序插入；按钮只追加到对应轨道的末尾。
   const startFrame = drop?.startFrame ?? appendFrame(store.timeline, clip.type)

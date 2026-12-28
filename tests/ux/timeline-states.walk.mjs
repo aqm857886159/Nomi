@@ -92,8 +92,8 @@ const startRunning = (win, entries) => win.evaluate((nodes) => {
   }
 }, entries)
 const items = ({ tools }) => tools.map((tool) => tool.item).join(' ')
-// 「收起」只在生成页有：预览页的时间轴一直摆着。
-const ALWAYS = (middle, page = 'preview') => ['undo redo split trim-left trim-right delete', middle, 'snap zoom-out zoom-in fit more', page === 'generation' && 'collapse'].filter(Boolean).join(' ')
+// 「收起」只在生成页有：预览页的时间轴一直摆着。「历史版本」只在剪辑页有：画面在眼前才看得出是哪一版。
+const ALWAYS = (middle, page = 'preview') => ['undo redo', page === 'preview' && 'versions', 'split trim-left trim-right delete', middle, 'snap zoom-out zoom-in fit more', page === 'generation' && 'collapse'].filter(Boolean).join(' ')
 
 const { app, win, panel } = await project.open('[data-track-type="video"]', { __nomiE2E: '1' })
 try {
@@ -104,7 +104,7 @@ try {
 
   console.log('\n【工具条】')
   await startRunning(win, [[`node-${REPORTED}`, 46], [`node-${SILENT}`]])
-  await until('一行 40 高，从左到右：撤销 重做 分割 删除 …… 吸附 缩放 看全片 更多；没有三个组名，也没有百分比', now, (seen) => [
+  await until('一行 40 高，从左到右：撤销 重做 历史版本 分割 删除 …… 吸附 缩放 看全片 更多；没有三个组名，也没有百分比', now, (seen) => [
     items(seen) === ALWAYS('failed regenerate') ? '' : items(seen), seen.bar.height === 40 ? '' : `高 ${seen.bar.height}`, /%/.test(seen.bar.text) ? seen.bar.text : '',
   ].filter(Boolean))
   await until('行的次序：字幕、图片、画面、配乐，没有别的行', now, ({ rows }) => (rows.map((row) => row.kind).join(' ') === 'text image video audio' ? [] : [rows.map((row) => row.kind).join(' ')]))
@@ -308,7 +308,7 @@ const narrowProject = timelineProject(NARROW, (projectRoot) => {
   return {
     ...content,
     storyboardDesignsByDocumentId: Object.fromEntries(Object.entries(content.storyboardDesignsByDocumentId).map(([id, designs]) => [id, designs.map((design) => ({ ...design, plan: { ...design.plan, shots: design.plan.shots.slice(0, NUMBERED) } }))])),
-    nodes: content.nodes.map((node, index) => ({ ...node, ...(index >= NUMBERED ? { title: LONG_NAME, meta: { videoWidth: 640, videoHeight: 360 } } : {}), ...(index === 1 || index === 3 ? { status: 'error', error: REFUSED } : {}) })),
+    nodes: content.nodes.map((node, index) => ({ ...node, ...(index >= NUMBERED ? { title: LONG_NAME } : {}), ...(index === 1 || index === 3 ? { status: 'error', error: REFUSED } : {}) })),
   }
 }, [], { width: 1440, height: 900 })
 

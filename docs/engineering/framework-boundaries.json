@@ -667,6 +667,22 @@
               "why": "另建第二个通知 store 会绕开全仓唯一的右上角容器、限流（limit=2）与 occurrence 去重/失效撤回机制。"
             }
           ]
+        },
+        {
+          "id": "attachment-file-selection",
+          "provides": "FileButton 管理隐藏文件输入、原生选择、单选与多选，resetRef 支持重新选择同一个文件。",
+          "evidence": "node_modules/@mantine/core/esm/components/FileButton/FileButton.mjs:25-74 · docs/research/2026-12-27-composer-file-entry.md",
+          "scope": [
+            "src/workbench/ai/",
+            "src/workbench/assets/"
+          ],
+          "forbidden": [
+            {
+              "id": "duplicate-picker",
+              "pattern": "<input\\b[^>]*\\bref=\\{\\s*[\\w$]+\\.inputRef\\s*\\}[^>]*\\btype\\s*=\\s*['\\x22]file['\\x22]",
+              "why": "助手附件和分镜引用共用 FileButton。另挂输入会重新分叉文件筛选、选择数量与复位。"
+            }
+          ]
         }
       ]
     },

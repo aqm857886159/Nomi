@@ -91,6 +91,28 @@ describe('叠化画在后一段开头，占多长画多宽', () => {
     expect(Number.parseFloat(blade()!.style.width)).toBeCloseTo(width)
   })
 
+  it('回看旧版时关掉已开的选择器，接缝和属性栏均不再打开', async () => {
+    const existing: TimelineTransition = { ...dissolve(12), fromClipId: 'b', toClipId: 'c' }
+    await draw([[0, 100], [100, 200], [200, 300]], { inspect: 0, transitions: [existing] })
+    const original = saved()
+    await pressed(seams().at(-1)!)
+    expectEmptyPicker()
+    const { timeline } = useWorkbenchStore.getState()
+    const before = steps()
+    act(() => useWorkbenchStore.setState({ timelineVersionsOpen: { viewed: { id: 'past', timeline, from: 0 } } }))
+    expect(dialog()).toBeNull()
+    // 回看时空接缝的加号已隐藏，仍可见的是已存的转场标记。
+    expect(seams().map(button => button.dataset.timelineSeam)).toEqual(['transition', 'transition'])
+    await pressed(inspectEdge('out'))
+    expect(dialog()).toBeNull()
+    await pressed(seams().at(-1)!)
+    expect(dialog()).toBeNull()
+    act(() => useWorkbenchStore.setState({ timelineVersionsOpen: null }))
+    expect(dialog()).toBeNull()
+    expect(steps()).toBe(before)
+    expect(saved()).toEqual(original)
+  })
+
   it('硬切、没起作用的转场都不画斜线', async () => {
     await draw([[0, 100], [100, 200]], { transitions: [{ fromClipId: 'a', toClipId: 'b', type: 'cut' }] })
     expect(blade()).toBeNull()

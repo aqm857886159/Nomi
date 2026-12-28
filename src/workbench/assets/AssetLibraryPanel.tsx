@@ -42,7 +42,7 @@ import type { FilterValue } from './assetLibraryPanelFilters'
 import { assetProvenanceOf, countAssetProvenance } from './assetProvenance'
 import { useAssetLibraryFilters } from './useAssetLibraryFilters'
 import { filterCanvasLibraryAssets, filterPlayableAssets } from './assetLibrarySources'
-import { deleteAssetResult, type DeleteAssetResultOutcome } from './deleteAssetResult'
+import { deleteAssetResult, notDeletedMessages, type DeleteAssetResultOutcome } from './deleteAssetResult'
 import { readPendingAssetDeletionsVersion, subscribePendingAssetDeletions, withoutFilesAwaitingTrash } from './pendingAssetDeletions'
 import { addAssetToTimelineEnd } from '../timeline/addAssetToTimeline'
 import { useAssetLibraryLocalImport } from './assetLibraryLocalImport'
@@ -400,10 +400,7 @@ export function AssetLibraryContent({
   // 两扇删除门（项目素材多选、全部素材单张）共用这一份回报：删掉的由列表变化回执（不另弹），
   // 只说没删成的——还被别处用着的（说原因和下一步）、进回收站失败的。不再有「一张都没认出来」的兜底话。
   const reportDeletion = React.useCallback((outcomes: readonly DeleteAssetResultOutcome[]): void => {
-    const keptInUse = outcomes.reduce((total, outcome) => total + outcome.keptInUseCount, 0)
-    const failedFiles = outcomes.reduce((total, outcome) => total + outcome.failedFileCount, 0)
-    if (keptInUse > 0) report(t('assetLibrary.keptInUse', { count: keptInUse }), 'warning')
-    if (failedFiles > 0) report(t('assetLibrary.failedFiles', { count: failedFiles }), 'warning')
+    for (const message of notDeletedMessages(outcomes, t)) report(message, 'warning')
   }, [report, t])
 
   const deleteSelectedProjectAssets = React.useCallback(async (): Promise<void> => {

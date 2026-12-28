@@ -1,5 +1,7 @@
 import React from 'react'
 import { create } from 'zustand'
+import { useWorkbenchStore } from '../workbenchStore'
+import { isLookingBack, refusedWhileLookingBack } from './timelineCommit'
 import { workspaceInputSurfaceIsActive } from '../shortcutSurface'
 import { TimelineTransitionPicker } from './TimelineTransitionPicker'
 import type { TimelineTransitionFeedback } from './timelineVisualFeedback'
@@ -14,7 +16,8 @@ function closePicker(id: string): void {
 export function useTransitionPicker(feedback: TimelineTransitionFeedback, fps: number, empty: boolean) {
   const anchorRef = React.useRef<HTMLButtonElement>(null)
   const id = React.useId()
-  const open = usePickerOwner((owner) => owner === id) && (!empty || feedback.reason === null)
+  const lookingBack = useWorkbenchStore(isLookingBack)
+  const open = usePickerOwner((owner) => owner === id) && !lookingBack && (!empty || feedback.reason === null)
   React.useEffect(() => {
     if (open) return () => closePicker(id)
   }, [id, open])
@@ -24,6 +27,7 @@ export function useTransitionPicker(feedback: TimelineTransitionFeedback, fps: n
     'aria-expanded': open,
     onClick(event: React.MouseEvent<HTMLButtonElement>) {
       event.stopPropagation()
+      if (!open && refusedWhileLookingBack(useWorkbenchStore.getState())) return
       usePickerOwner.setState(open ? null : id)
     },
   }
