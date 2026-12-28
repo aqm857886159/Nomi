@@ -115,13 +115,23 @@ export function modelSettingsFocusAction(
   return pageType === 'home' ? 'none' : 'focus-back'
 }
 
-export function useModelSettingsPageFocus(page: ModelSettingsPage, onBack: () => void): React.RefCallback<HTMLButtonElement> {
+export function useModelSettingsPageFocus(page: ModelSettingsPage, onBack: () => void) {
   const pageKey = modelSettingsPageFocusKey(page)
   const currentPageKeyRef = React.useRef(pageKey)
   const pendingTriggerRef = React.useRef<FocusReturnLocator | null>(null)
-  const deferred = React.useRef<((button: HTMLButtonElement) => void) | null>(null)
+  const assistant = React.useRef<{ model: string; restored?: HTMLButtonElement } | null>(null)
+  const release = React.useCallback(() => {
+    assistant.current?.restored?.removeAttribute('data-autofocus')
+    assistant.current = null
+  }, [])
   const registerAssistant = React.useCallback((button: HTMLButtonElement | null) => {
-    if (button) deferred.current?.(button)
+    const pending = assistant.current
+    if (!button || !pending || pending.restored || button.dataset.modelSettingsAssistant !== pending.model) return
+    if (!activeModelSettingsHost()?.contains(button)) return
+    pending.restored = button
+    // 已经挂载时 ref 直接恢复，弹层稍后做初焦时交给 Mantine 同一个目标。
+    button.setAttribute('data-autofocus', 'true')
+    button.focus()
   }, [])
   const savedTriggersRef = React.useRef(new Map<string, FocusReturnLocator>())
 
@@ -159,25 +169,13 @@ export function useModelSettingsPageFocus(page: ModelSettingsPage, onBack: () =>
     // 任务页返回时弹窗会重新挂载。等原模型的助手按钮就绪，别按相同文案或行内位置猜。
     if (savedTrigger?.assistantModel) {
       savedTriggersRef.current.delete(pageKey)
-      let restored: HTMLButtonElement | null = null
-      const release = () => {
-        deferred.current = null
-        restored?.removeAttribute('data-autofocus')
-        document.removeEventListener('pointerdown', release, true)
-        document.removeEventListener('keydown', release, true)
-      }
-      document.addEventListener('pointerdown', release, true)
-      document.addEventListener('keydown', release, true)
-      deferred.current = button => {
-        if (button.dataset.modelSettingsAssistant !== savedTrigger.assistantModel || !activeModelSettingsHost()?.contains(button)) return
-        deferred.current = null
-        restored = button
-        // 已经挂载时 ref 直接恢复，弹层稍后做初焦时交给 Mantine 同一个目标。
-        button.setAttribute('data-autofocus', 'true')
-        button.focus()
-      }
+      assistant.current = { model: savedTrigger.assistantModel }
+      document.addEventListener('pointerdown', release, { capture: true, once: true })
       activeModelSettingsHost()?.querySelectorAll<HTMLButtonElement>('[data-model-settings-assistant]').forEach(registerAssistant)
-      return release
+      return () => {
+        document.removeEventListener('pointerdown', release, true)
+        release()
+      }
     }
     const frame = window.requestAnimationFrame(() => {
       const workspace = activeModelSettingsHost()
@@ -202,6 +200,14 @@ export function useModelSettingsPageFocus(page: ModelSettingsPage, onBack: () =>
       workspace.querySelector<HTMLElement>('[data-model-settings-back]')?.focus({ preventScroll: true })
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [page.type, pageKey, registerAssistant])
-  return registerAssistant
+  }, [page.type, pageKey, registerAssistant, release])
+
+  return {
+    buttonRef: registerAssistant,
+    // 只撤销本页待恢复的焦点。Tab、Escape 仍由现有弹层处理。
+    onKeyDownCapture: release,
+    onFocusCapture: (event: React.FocusEvent<HTMLElement>) => {
+      if (event.target !== assistant.current?.restored) release()
+    },
+  }
 }

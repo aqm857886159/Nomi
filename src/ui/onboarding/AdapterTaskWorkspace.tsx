@@ -10,6 +10,7 @@ import { AiAssistedOnboardingSection } from './AiAssistedOnboardingSection'
 import { useConnectedModelAssistants } from './useConnectedModelAssistants'
 import { adapterRunProgress, isAdapterRunTerminal } from './adapterVerificationViewModel'
 import { ModelSettingsPageHeader } from './ModelSettingsWorkspacePages'
+import type { useModelSettingsPageFocus } from './useModelSettingsPageFocus'
 
 function taskIcon(run: DesktopHttpCertificationRun): JSX.Element {
   if (!isAdapterRunTerminal(run.stage)) return <NomiLoadingMark size={16} />
@@ -96,7 +97,7 @@ export function AdapterTaskWorkspace({
   run,
   savedBaseUrlFor,
   assistedModelKey,
-  assistantButtonRef,
+  assistantFocus,
   onAssistedConnect,
   onBack,
   onDone,
@@ -108,7 +109,7 @@ export function AdapterTaskWorkspace({
   run?: DesktopHttpCertificationRun
   savedBaseUrlFor: (modelKey: string) => string | undefined
   assistedModelKey?: string
-  assistantButtonRef?: React.RefCallback<HTMLButtonElement>
+  assistantFocus?: ReturnType<typeof useModelSettingsPageFocus>
   onAssistedConnect: (modelKey: string) => void
   onBack: () => void
   /** 底部「完成 / 后台运行」：任务成功后带人去模型落脚的那条连接（finishAdapterRunNavigation）；页头返回仍是退一层。 */
@@ -123,7 +124,14 @@ export function AdapterTaskWorkspace({
   const { ref, clients } = useConnectedModelAssistants()
   const task = run && selected && clients.length ? adapterModelRecovery(run, selected, savedBaseUrlFor(selected.modelKey))?.task : undefined
   return (
-    <div ref={ref} className="flex h-full min-h-0 flex-col" data-model-settings-page="verification" data-adapter-run-id={run?.id}>
+    <div
+      ref={ref}
+      className="flex h-full min-h-0 flex-col"
+      data-model-settings-page="verification"
+      data-adapter-run-id={run?.id}
+      onKeyDownCapture={assistantFocus?.onKeyDownCapture}
+      onFocusCapture={assistantFocus?.onFocusCapture}
+    >
       <ModelSettingsPageHeader
         title={run?.vendorName || t('onboardingProviders.workspace.taskMissingTitle')}
         subtitle={task ? t('onboardingProviders.assistedOnboarding.task.title') : undefined}
@@ -144,7 +152,7 @@ export function AdapterTaskWorkspace({
           <AdapterVerificationScreen
             run={run}
             savedBaseUrlFor={savedBaseUrlFor}
-            assistantButtonRef={assistantButtonRef}
+            assistantButtonRef={assistantFocus?.buttonRef}
             onAssistedConnect={clients.length ? onAssistedConnect : undefined}
             onClose={onDone}
             onCancel={onCancel}

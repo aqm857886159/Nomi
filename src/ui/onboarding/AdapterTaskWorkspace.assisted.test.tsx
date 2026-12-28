@@ -50,11 +50,11 @@ const by = (selector: string) => host.querySelector<HTMLElement>(selector)
 
 function Task({ run, address, removed }: { run: DesktopHttpCertificationRun; address: string; removed?: string }) {
   const [selected, select] = React.useState<string>()
-  const assistantButtonRef = useModelSettingsPageFocus({ type: 'verification', runId: run.id, assistedModelKey: selected }, () => select(undefined))
+  const assistantFocus = useModelSettingsPageFocus({ type: 'verification', runId: run.id, assistedModelKey: selected }, () => select(undefined))
   return <AdapterTaskWorkspace
     key={remountTask ? selected ?? 'results' : 'stable'}
     run={run} savedBaseUrlFor={key => key === removed ? undefined : address}
-    assistantButtonRef={assistantButtonRef}
+    assistantFocus={assistantFocus}
     assistedModelKey={selected} onAssistedConnect={select}
     onBack={() => select(undefined)} onCancel={vi.fn()} onDone={vi.fn()} onRetry={vi.fn()}
     onSelfConnect={manual} onRecoverConnection={fix}
@@ -286,7 +286,7 @@ describe('assisted recovery', () => {
     expect(writeText).not.toHaveBeenCalled()
   })
 
-  it.each(['restore', 'user-moved'] as const)('handles a late assistant choice after dialog remount: %s', async mode => {
+  it.each(['restore', 'user-moved', 'focus-only'] as const)('handles a late assistant choice after dialog remount: %s', async mode => {
     remountTask = true
     await render()
     const ask = i18n.t('onboardingProviders.adapterVerification.action.askAssistant')
@@ -305,12 +305,21 @@ describe('assisted recovery', () => {
     expect(next).toBeTruthy()
     if (mode === 'user-moved') {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
-      next.focus()
     }
+    // 辅助技术也能直接移动焦点，不经过按键或指针。
+    if (mode !== 'restore') next.focus()
     await act(async () => { resume(); await pendingUsage })
     await frame()
     expect(buttons(ask)).toHaveLength(2)
-    expect(document.activeElement).toBe(mode === 'user-moved' ? next : buttons(ask)[1])
+    const restored = buttons(ask)[1]
+    expect(document.activeElement).toBe(mode === 'restore' ? restored : next)
+    if (mode === 'restore') {
+      expect(restored.hasAttribute('data-autofocus')).toBe(true)
+      const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+      restored.dispatchEvent(tab)
+      expect(tab.defaultPrevented).toBe(false)
+      expect(restored.hasAttribute('data-autofocus')).toBe(false)
+    }
     expect(manual).not.toHaveBeenCalled()
     expect(writeText).not.toHaveBeenCalled()
   })
