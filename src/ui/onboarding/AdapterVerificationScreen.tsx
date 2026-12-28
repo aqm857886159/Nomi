@@ -151,9 +151,9 @@ export function AdapterVerificationScreen({
           return (
             <div key={model.modelKey} className="rounded-nomi border border-nomi-line bg-nomi-paper px-3 py-2.5">
               <Group justify="space-between" wrap="wrap" align="center" gap={8} className="[container-type:inline-size]">
-                <div className="min-w-0 flex-1 [overflow-wrap:anywhere] [@container_(max-width:330px)]:basis-full">
-                  <div className="truncate text-body-sm font-semibold text-nomi-ink [@container_(max-width:330px)]:whitespace-normal" title={translateModelDisplayText(model.labelZh)}>{translateModelDisplayText(model.labelZh)}</div>
-                  <div className="truncate text-caption text-nomi-ink-60 [@container_(max-width:330px)]:whitespace-normal" title={model.modelKey}>{model.modelKey}</div>
+                <div className="min-w-0 flex-auto whitespace-normal [overflow-wrap:anywhere] [@container_(max-width:330px)]:basis-full">
+                  <div className="text-body-sm font-semibold text-nomi-ink" title={translateModelDisplayText(model.labelZh)}>{translateModelDisplayText(model.labelZh)}</div>
+                  <div className="text-caption text-nomi-ink-60" title={model.modelKey}>{model.modelKey}</div>
                 </div>
                 <span
                   className={cn(

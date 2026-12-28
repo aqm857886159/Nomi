@@ -259,6 +259,33 @@ describe('assisted recovery', () => {
     expect(message).not.toContain('atlas-v1')
   })
 
+  it('keeps the last digits of adjacent model names and their setup actions distinct', async () => {
+    const key = 'atlas-image-pro-illustration-product-photography-ultra-2026'
+    const label = 'Atlas Image Pro · Illustration & Product Photography · 2026.'
+    const first = { ...base.models[0], modelKey: key + '11', labelZh: label + '11' }
+    const second = { ...base.models[1], modelKey: key + '12', labelZh: label + '12' }
+    await render({ ...base, stage: 'partial', selectedModelKeys: [first.modelKey, second.modelKey], models: [
+      first,
+      { ...second, modes: [
+        { taskKind: 'text_to_image', state: 'verified', attempts: 1 },
+        { taskKind: 'image_edit', state: 'failed', attempts: 1, selfCheckReason: 'reference_slot_missing' },
+      ] },
+    ] })
+    const ask = buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))
+    expect(ask.map(button => button.dataset.modelSettingsAssistant)).toEqual([first.modelKey, second.modelKey])
+    for (const item of [first, second]) {
+      expect(host.textContent).toContain(item.labelZh)
+      expect(host.textContent).toContain(item.modelKey)
+    }
+    await click(buttons(i18n.t('onboardingProviders.adapterVerification.action.manualSetup'))[1])
+    expect(manual).toHaveBeenCalledWith(second.modelKey)
+    await click(ask[1])
+    await click(by('[data-assisted-onboarding-preview]'))
+    expect(host.textContent).toContain(second.modelKey)
+    expect(host.textContent).not.toContain(first.modelKey)
+    expect(writeText).not.toHaveBeenCalled()
+  })
+
   it.each(['restore', 'user-moved'] as const)('handles a late assistant choice after dialog remount: %s', async mode => {
     remountTask = true
     await render()
