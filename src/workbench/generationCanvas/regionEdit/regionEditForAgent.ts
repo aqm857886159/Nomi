@@ -32,6 +32,7 @@ export async function editAreaForAgent(data: Record<string, unknown>): Promise<A
     if (!node) return refused('no-node')
     const source = regionEditSourceOf(node)
     if (!source) return refused('no-picture')
+    const initialText = regionDraftOf(node).text
 
     const [options, mappings, size] = await Promise.all([
       loadGenerationModelOptions('image', 'image_edit'), loadChannelMappings(), readImageDimensions(source.url).catch(() => null),
@@ -49,8 +50,14 @@ export async function editAreaForAgent(data: Record<string, unknown>): Promise<A
 
     noteRegionSourceSize(source.url, size)
     openRegionEdit(current.id)
-    updateRegionDraft(current, { text: area.change })
-    if (!regionDraftOf(current).rect) return refused('no-box')
+    const draft = regionDraftOf(current)
+    const userTypedNewer = draft.text !== initialText && draft.text.trim().length > 0
+    if (!draft.rect) {
+      // 无框时仅在草稿为空白才预填；创作者已写下或读图期间新补的内容优先保留，不回退覆盖。
+      if (!draft.text.trim()) updateRegionDraft(current, { text: area.change })
+      return refused('no-box')
+    }
+    if (!userTypedNewer) updateRegionDraft(current, { text: area.change })
     return { status: 'decided', decision: await askRegionEdit({ id: requestId, node: current, options, readMappings }) }
   } finally {
     preparing.delete(requestId)

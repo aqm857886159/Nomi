@@ -66,6 +66,26 @@ describe('助手替他改一块', () => {
     expect(world.run).not.toHaveBeenCalled()
   })
 
+  it('读图期间创作者在无框草稿补写了新内容：较晚输入优先保留，不被较早回复覆盖', async () => {
+    updateRegionDraft(live(), { rect: null, text: '' })
+    const pending = ask()
+    updateRegionDraft(live(), { text: '只变杯身，保留杯柄上的编号' })
+    await expect(pending).resolves.toEqual({ status: 'refused', reason: 'no-box' })
+    expect(isRegionEditOpen('card')).toBe(true)
+    expect(regionDraftOf(live())).toMatchObject({ rect: null, text: '只变杯身，保留杯柄上的编号' })
+    expect(useRegionEditAsks.getState().asks).toHaveLength(0)
+    expect(world.run).not.toHaveBeenCalled()
+  })
+
+  it('无框且草稿里原本已有不同文字：打开编辑入口并如实回告 no-box，不覆盖创作者原句', async () => {
+    updateRegionDraft(live(), { rect: null, text: '先把杯盖去反光' })
+    await expect(ask()).resolves.toEqual({ status: 'refused', reason: 'no-box' })
+    expect(isRegionEditOpen('card')).toBe(true)
+    expect(regionDraftOf(live())).toMatchObject({ rect: null, text: '先把杯盖去反光' })
+    expect(useRegionEditAsks.getState().asks).toHaveLength(0)
+    expect(world.run).not.toHaveBeenCalled()
+  })
+
   it('他换了主图，或助手改口收回：这一问作废，一次都不发，框和字留着', async () => {
     const reply = ask()
     await asked()
