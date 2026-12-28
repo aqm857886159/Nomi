@@ -9,6 +9,7 @@ import { productionTaskAbsenceCode } from '../productionRun/productionRunErrors'
 import { GenerationProviderCapabilityError, GenerationProviderObservationError, GenerationRuntimeBindingError } from './generationRuntimeAdapter';
 import { ProductionGenerationAuthorizationError } from '../productionRun/productionGenerationAuthorization';
 import { z } from "zod";
+import { isJsonRecord, type JsonRecord } from "../jsonUtils";
 import { logWarn } from "../logging/logger";
 import { GENERATION_ARGUMENT_REFUSAL, refuseArgument, safeTransportFailure } from "./transportFailure";
 import { ContractCompilationError } from "./executionContract";
@@ -250,12 +251,9 @@ async function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T
 }
 
 function receiptFromConfirmation(
-  value: unknown,
+  record: JsonRecord,
   authority: ApprovalReceiptAuthority | undefined,
 ): HumanApprovalReceiptV1 {
-  const record = value && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : {};
   const token = typeof record.receiptToken === "string" ? record.receiptToken.trim() : "";
   const receiptId = typeof record.receiptId === "string" ? record.receiptId.trim() : "";
   if (!authority) throw Object.assign(new Error("generation_approval_unavailable"), { code: "generation_approval_unavailable" });
@@ -273,14 +271,12 @@ function draftedOperation(result: unknown) {
     : undefined;
 }
 
-function confirmed(value: unknown): boolean {
-  return Boolean(value && typeof value === "object" && !Array.isArray(value)
-    && (value as { confirmed?: unknown }).confirmed === true);
+function confirmed(value: unknown): value is JsonRecord & { confirmed: true } {
+  return isJsonRecord(value) && value.confirmed === true;
 }
 
 function trialFirst(value: unknown): boolean {
-  return Boolean(value && typeof value === "object" && !Array.isArray(value)
-    && (value as { trialFirst?: unknown }).trialFirst === true);
+  return isJsonRecord(value) && value.trialFirst === true;
 }
 
 /**
@@ -442,11 +438,8 @@ export function createPiGenerationTransportAdapter(
         // pass through the MCP dispatcher, whose normal post-authorize hook
         // consumes the receipt). Consume the one-shot receipt here after the
         // Run-owned gate has been durably approved so a replay cannot reuse it.
-        const confirmationRecord = confirmation && typeof confirmation === "object" && !Array.isArray(confirmation)
-          ? confirmation as Record<string, unknown>
-          : {};
-        const receiptToken = typeof confirmationRecord.receiptToken === "string" && confirmationRecord.receiptToken.trim()
-          ? confirmationRecord.receiptToken.trim()
+        const receiptToken = typeof confirmation.receiptToken === "string" && confirmation.receiptToken.trim()
+          ? confirmation.receiptToken.trim()
           : deps.approvalReceiptAuthority.resolveReceiptToken(receipt.receiptId);
         deps.approvalReceiptAuthority.consumeReceipt(receiptToken);
         // The gate is the only paid boundary. Start immediately after its
