@@ -15,14 +15,23 @@ import type { TimelineDrop } from './timelineDropIn'
 import type { TimelineClip } from './timelineTypes'
 
 /** Before a drop only the MIME type is available. A folder has no declared duration or media type. */
-export function incomingFileKind(data: DataTransfer): TimelineClip['type'] {
-  for (const item of data.items ?? []) {
-    if (item.kind !== 'file') continue
-    if (item.type.startsWith('audio/')) return 'audio'
-    if (item.type.startsWith('image/')) return 'image'
-    break
+export function incomingFileKind(
+  data: { items?: ArrayLike<Pick<DataTransferItem, 'kind' | 'type'>> | null; files?: ArrayLike<Pick<File, 'type'>> | null },
+): TimelineClip['type'] {
+  const fileItems = Array.from(data.items ?? []).filter((item) => item.kind === 'file')
+  const types = fileItems.length > 0
+    ? fileItems.map((item) => item.type)
+    : Array.from(data.files ?? [], (file) => file.type)
+  let sawImage = false
+  let sawAudio = false
+  for (const raw of types) {
+    const type = raw.trim().toLowerCase()
+    if (!type || type.startsWith('video/')) return 'video'
+    if (type.startsWith('image/')) sawImage = true
+    else if (type.startsWith('audio/')) sawAudio = true
   }
-  return 'video'
+  if (sawImage) return 'image'
+  return sawAudio ? 'audio' : 'video'
 }
 
 export type EditingFilePlacement = { placed: number; skipped: string[] } & (
