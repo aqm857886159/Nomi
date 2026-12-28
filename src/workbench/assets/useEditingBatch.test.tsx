@@ -13,6 +13,7 @@ import { EditingImportContext } from './assetEditingImport'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { DesktopAssetsSurface } from '../../desktop/bridgeAssetsSurface'
 import i18n from '../../i18n'
+import { resources } from '../../i18n/resources'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { createProjectSessionTestHarness } from '../project/projectSessionTestHarness'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -395,13 +396,12 @@ it('keeps receipts in Assets without disturbing the cut when the drop target is 
   untouched()
 })
 
-it.each([
-  ['zh-CN', '查看文件名', '重复文件', '不支持的格式', '已入库，未放到时间轴，可从素材栏拖入'],
-  ['en', 'Show filenames', 'Duplicate file', 'Unsupported format', 'In Assets but not on the timeline. Drag from Assets to try again.'],
-])('names the imported file left off the timeline after a partial drop in %s', async (locale, show, duplicate, unsupported, kept) => {
+it.each(['zh-CN', 'en'] as const)('names the imported file left off the timeline after a partial drop in %s', async locale => {
   const language = i18n.language
   await i18n.changeLanguage(locale)
   onTestFinished(async () => { await i18n.changeLanguage(language) })
+  const { batchShow, importDuplicate, importNotSupported, importNotPlaced } = resources[locale].translation.assetLibrary
+  expect(new Set([importDuplicate, importNotSupported, importNotPlaced]).size).toBe(3)
   const { sent, host, read } = await mountBatch('timeline')
   // Only the unknown-duration video needs a metadata probe. This browser cannot decode it.
   const probe = vi.spyOn(HTMLMediaElement.prototype, 'src', 'set').mockImplementation(function (this: HTMLMediaElement) {
@@ -428,9 +428,9 @@ it.each([
   expect(read().value.order?.size).toBe(2)
   const clips = useWorkbenchStore.getState().timeline.tracks.flatMap(track => track.clips)
   expect(clips.map(item => item.sourceNodeId)).toEqual(['asset:assets/imported/A/3.mp4'])
-  const button = host.querySelector<HTMLButtonElement>('button[aria-label="' + show + '"]')
+  const button = host.querySelector<HTMLButtonElement>('button[aria-label="' + batchShow + '"]')
   expect(button).not.toBeNull()
   await act(() => button!.click())
   const rows = [...host.querySelectorAll('li')].map(row => row.textContent)
-  expect(rows).toEqual(['A/3.mp4 · ' + duplicate, '0.xyz · ' + unsupported, 'B/3.mp4 · ' + kept])
+  expect(rows).toEqual(['A/3.mp4 · ' + importDuplicate, '0.xyz · ' + importNotSupported, 'B/3.mp4 · ' + importNotPlaced])
 })
