@@ -33,6 +33,8 @@ import {
   directorWriteReferenceIds,
   directorWriteResultSchema,
   directorWriteSemanticInputSchema,
+  isDirectorWriteInput,
+  isDirectorWriteOperation,
   type DirectorWriteInput,
   type DirectorWriteResult,
 } from '../../../../electron/shared/agentCapabilities/directorWrite'
@@ -254,8 +256,7 @@ export async function executeCanvasWriteTarget(
   if (!parsed.success) throw new SurfacePortWireError('capability_input_invalid')
   const input = parsed.data
   const { operation } = input
-  const director = operation === 'create_director_plan' || operation === 'patch_director_plan'
-  const before = director ? undefined : readSnapshot()
+  const before = isDirectorWriteInput(input) ? undefined : readSnapshot()
   const storyboardTarget = captureStoryboardTarget(input)
   const receipt = createProposalReceiptCoordinator({
     summary: summarizeToolCall(operation, input),
@@ -271,7 +272,7 @@ export async function executeCanvasWriteTarget(
       const expected = { target: request.target, preconditions: request.preconditions }
       if (input.operation === 'delete_canvas_nodes') {
         assertCanvasDeleteAdmissionMatches(captureCanvasDeleteRawEvidence(snapshot, input), input, expected)
-      } else if (input.operation === 'create_director_plan' || input.operation === 'patch_director_plan') {
+      } else if (isDirectorWriteInput(input)) {
         assertDirectorWriteAdmissionMatches(captureDirectorWriteRawEvidence(snapshot, input), expected, directorWriteReferenceIds(input))
       } else {
         // The IPC capture path accepts unknown arguments. Here the transaction already
@@ -319,11 +320,11 @@ export async function executeCanvasWriteTarget(
   const { proposalId } = outcome
   const result = outcome.results[0] ?? null
   const domain = result as Record<string, unknown> | null
-  if (director) {
+  if (isDirectorWriteInput(input)) {
     // Domain refusals commit an empty receipt and retain their revision, without a change id.
     if (!domain) throw new SurfacePortWireError('capability_receipt_unresolved')
     const answer = directorWriteResultSchema.safeParse({
-      ...domain, proposalId, operation, ...(domain.applied === true ? { changeId: makeChangeId('canvas', proposalId) } : {}),
+      ...domain, proposalId, operation: input.operation, ...(domain.applied === true ? { changeId: makeChangeId('canvas', proposalId) } : {}),
     })
     if (!answer.success) throw new SurfacePortWireError('capability_execution_failed')
     return answer.data
@@ -376,5 +377,5 @@ export async function executeCanvasWriteTarget(
   }
   const categoryId = input.categoryId ?? 'shots'
   const affectedNodeIds = after.nodes.filter(node => (node.categoryId ?? 'shots') === categoryId).map(node => node.id)
-  return { ...updated, operation, affectedNodeIds, categoryId, nodeCount: affectedNodeIds.length }
+  return { ...updated, operation: input.operation, affectedNodeIds, categoryId, nodeCount: affectedNodeIds.length }
 }

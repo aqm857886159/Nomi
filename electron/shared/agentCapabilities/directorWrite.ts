@@ -1,12 +1,13 @@
 /**
- * `director.write`：3D-BOX 导演计划写入的**仅内部**契约（方案 §5「契约层换芯，不动对外面」）。
+ * `director.write`：3D-BOX 导演计划写入的**仅内部**契约（方案 §5 + #486 三件扁平工具面）。
  *
- * - `exposure: internal_only`、没有 `aliases.mcp`——对外 MCP 面一个字节都不会因为它而变；内部 `stage_shot`
- *   只有这一份（2026-10-16 起 3D-BOX 是唯一的导演台，`canvas.write` 上的旧附加别名已删）。对外 MCP 的摆位参考 /
- *   运镜参考仍是 `canvas.write` 的两个操作，建出来的导演节点同样在 3D-BOX 导演台里打开。
+ * - `exposure: internal_only`、没有 `aliases.mcp`——对外 MCP 面一个字节都不会因为它而变；内部由
+ *   `stage_scene` / `stage_cast` / `stage_camera` 三个单用途动词共用此契约（2026-12-28 起淘汰单体 `stage_shot`
+ *   与 RFC-6902 `patch_director_plan`）。对外 MCP 的摆位参考 / 运镜参考仍是 `canvas.write` 的两个操作，
+ *   建出来的导演节点同样在 3D-BOX 导演台里打开。
  * - 传输复用画布写的 surface port（capture / execute 两条现成 IPC）、审批、收据、changeId 与撤销日志：
  *   导演工程就住在画布节点 meta 里，它的修订就是画布历史里的一条。preload 的操作白名单在画布写那份之后追加
- *   这两个操作（`surfacePortPreloadBridge.ts`）。
+ *   这三条操作（`surfacePortPreloadBridge.ts`）。
  * - 永不花钱：`reversible_local`。出片只走 `generate`。
  */
 import { z } from "zod";
@@ -14,24 +15,31 @@ import { z } from "zod";
 import type { CapabilityContract } from "./capabilityContract";
 import { DIRECTOR_PREVIEW_STATUSES } from "../director/directorPreviewStatus";
 import { directorPlanSchema } from "../director/directorPlanSchema";
-import { DIRECTOR_PLAN_EDIT_OPS } from "../director/planPatch";
+import { CAMERA_MOVES, DIRECTOR_PLACEMENT_RELATIONS, DIRECTOR_SCENE_TEMPLATES, EVAL_SHOT_SIZES } from "../director/vocab";
 
 const canonicalIdSchema = z.string().trim().min(1).max(512);
 const changeIdSchema = z.string().trim().min(1).max(200);
+const finiteNumber = z.number().finite();
+const windowSchema = z.tuple([finiteNumber.nonnegative(), finiteNumber.nonnegative()])
+  .refine(([a, b]) => b > a, "window end must be greater than start");
+const relationEnum = z.enum(DIRECTOR_PLACEMENT_RELATIONS);
+const environmentEnum = z.enum(["day", "night", "studio"]);
+const templateEnum = z.enum(DIRECTOR_SCENE_TEMPLATES);
+const actorKindEnum = z.enum(["person", "vehicle", "product", "prop"]);
+const anchorNameSchema = z.string().regex(/^[a-z][a-z0-9_]*$/);
+const blockingVerbEnum = z.enum(["walk_to", "run_to", "stop", "sidestep", "turn_to", "hold_pose", "drive_along", "chase", "static"]);
+const moveKindEnum = z.enum([...CAMERA_MOVES, "pan", "tilt", "whip", "rack_focus", "follow", "static"]);
 
-export const DIRECTOR_WRITE_OPERATIONS = ["create_director_plan", "patch_director_plan"] as const;
+export const DIRECTOR_WRITE_OPERATIONS = ["create_director_plan", "upsert_director_cast", "upsert_director_camera"] as const;
 export type DirectorWriteOperation = (typeof DIRECTOR_WRITE_OPERATIONS)[number];
 
 export function isDirectorWriteOperation(value: unknown): value is DirectorWriteOperation {
   return typeof value === "string" && (DIRECTOR_WRITE_OPERATIONS as readonly string[]).includes(value);
 }
 
-const directorPlanEditSchema = z.object({
-  op: z.enum(DIRECTOR_PLAN_EDIT_OPS),
-  path: z.string().trim().min(2).max(240),
-  // 值的形状由补丁应用后的整份计划校验来判（`planPatch.ts`），这里不复制计划 schema 的第二份。
-  value: z.unknown().optional(),
-}).strict();
+export function isDirectorWriteInput(input: { readonly operation: string }): input is DirectorWriteInput {
+  return isDirectorWriteOperation(input.operation);
+}
 
 const createDirectorPlanInputSchema = z.object({
   operation: z.literal("create_director_plan"),
@@ -40,16 +48,89 @@ const createDirectorPlanInputSchema = z.object({
   plan: directorPlanSchema,
 }).strict();
 
-const patchDirectorPlanInputSchema = z.object({
-  operation: z.literal("patch_director_plan"),
+const castActorUpsertSchema = z.object({
+  id: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]*$/),
+  remove: z.boolean().optional(),
+  kind: actorKindEnum.optional(),
+  desc: z.string().min(1).optional(),
+  placement: z.object({ relation: relationEnum, ref: z.string().min(1) }).strict().optional(),
+  anchors: z.record(anchorNameSchema, z.object({ x: finiteNumber, y: finiteNumber, z: finiteNumber }).strict().optional()).optional(),
+}).strict();
+
+const castSetPieceUpsertSchema = z.object({
+  id: z.string().min(1),
+  remove: z.boolean().optional(),
+  kind: z.string().min(1).optional(),
+  relation: z.object({ type: relationEnum, ref: z.string().min(1) }).strict().optional(),
+}).strict();
+
+const castBlockingActionSchema = z.object({
+  verb: blockingVerbEnum,
+  target: z.string().min(1).optional(),
+  window: windowSchema,
+  action: z.string().min(1).optional(),
+}).strict();
+
+const castBlockingUpsertSchema = z.object({
+  actor: z.string().min(1),
+  remove: z.boolean().optional(),
+  actions: z.array(castBlockingActionSchema).optional(),
+}).strict();
+
+const castSceneUpsertSchema = z.object({
+  environment: environmentEnum.optional(),
+  template: templateEnum.optional(),
+  tags: z.array(z.string().min(1)).optional(),
+}).strict();
+
+const upsertDirectorCastInputSchema = z.object({
+  operation: z.literal("upsert_director_cast"),
   directorNodeId: canonicalIdSchema,
   baseRevision: z.string().trim().min(1).max(64),
-  edits: z.array(directorPlanEditSchema).min(1).max(64),
+  actors: z.array(castActorUpsertSchema).min(1).optional(),
+  setPieces: z.array(castSetPieceUpsertSchema).min(1).optional(),
+  blocking: z.array(castBlockingUpsertSchema).min(1).optional(),
+  scene: castSceneUpsertSchema.optional(),
+}).strict();
+
+const cameraMovePartialSchema = z.object({
+  kind: moveKindEnum.optional(),
+  direction: z.enum(["left", "right", "up", "down", "forward", "backward"]).optional(),
+  amount: finiteNumber.positive().optional(),
+  speed: z.enum(["slow", "medium", "fast"]).optional(),
+  easing: z.enum(["linear", "ease_in", "ease_out", "ease_in_out"]).optional(),
+}).strict();
+
+const cameraShotAngleSchema = z.union([
+  z.enum(["front", "three_quarter", "side", "side_rear", "back"]),
+  z.object({ over_shoulder: z.string().min(1) }).strict(),
+  z.object({ pov: z.string().min(1) }).strict(),
+]);
+
+const cameraShotUpsertSchema = z.object({
+  id: z.string().min(1),
+  remove: z.boolean().optional(),
+  window: windowSchema.optional(),
+  transitionIn: z.enum(["cut", "continuous"]).optional(),
+  subject: z.string().min(1).optional(),
+  subjects: z.array(z.string().min(1)).optional(),
+  size: z.enum(EVAL_SHOT_SIZES).optional(),
+  angle: cameraShotAngleSchema.optional(),
+  height: z.enum(["eye", "low", "high", "overhead"]).optional(),
+  move: cameraMovePartialSchema.optional(),
+}).strict();
+
+const upsertDirectorCameraInputSchema = z.object({
+  operation: z.literal("upsert_director_camera"),
+  directorNodeId: canonicalIdSchema,
+  baseRevision: z.string().trim().min(1).max(64),
+  shots: z.array(cameraShotUpsertSchema).min(1),
 }).strict();
 
 export const directorWriteSemanticInputSchema = z.discriminatedUnion("operation", [
   createDirectorPlanInputSchema,
-  patchDirectorPlanInputSchema,
+  upsertDirectorCastInputSchema,
+  upsertDirectorCameraInputSchema,
 ]);
 export type DirectorWriteInput = z.infer<typeof directorWriteSemanticInputSchema>;
 
@@ -79,6 +160,8 @@ const cutSchema = z.object({
 const previewSchema = z.object({
   status: z.enum(DIRECTOR_PREVIEW_STATUSES),
   targetNodeId: canonicalIdSchema.optional(),
+  /** 挂接到的视频镜头标题（回执首行直接点名，不让模型只报节点 id）。 */
+  targetShotTitle: z.string().max(200).optional(),
   /** 渲染好以后怎么挂：模型有参考视频槽 = video_ref；没有 = 只能写进提示词（精度低）。 */
   attach: z.enum(["video_ref", "prompt_only"]).optional(),
   /** ready 时预演在项目素材库里的 id（`add_shots` 的 references 收它）。 */
@@ -93,25 +176,25 @@ const directorWriteAppliedSchema = z.object({
   operation: z.enum(DIRECTOR_WRITE_OPERATIONS),
   directorNodeId: canonicalIdSchema,
   revision: z.string().trim().min(1).max(64),
-  /** 补丁没改变规范化计划：画布、预演都没动。 */
+  /** 本次写入没改变规范化计划：画布、预演都没动。 */
   unchanged: z.boolean(),
-  /** 规范化后的完整计划（Agent 下一次补丁的基准）。 */
+  /** 规范化后的完整计划（Agent 下一次修改的基准）。 */
   plan: z.unknown(),
   issues: z.array(issueSchema).max(200),
   cuts: z.array(cutSchema).max(200),
-  /** 补丁直接改到的计划实体（`shot:<id>` / `actor:<id>` / `setPiece:<id>` / `scene` / `blocking:<actor>`）。 */
+  /** 本次写入直接改到的计划实体（`shot:<id>` / `actor:<id>` / `setPiece:<id>` / `scene` / `blocking:<actor>`）。 */
   touched: z.array(z.string().max(512)).max(200),
-  /** 用户手改里被这次补丁直接改到、因而丢弃的那几条（`<实体 id>.<属性>`，整实体增删写实体 id）；撤销这次补丁即恢复。 */
+  /** 用户手改里被这次写入直接改到、因而丢弃的那几条（`<实体 id>.<属性>`，整实体增删写实体 id）；撤销这次写入即恢复。 */
   reorderedOverrides: z.array(z.string().max(512)).max(200),
-  /** 补丁没有直接点名、但重编译后变了的实体 id（其上的手改照常保留）。 */
+  /** 没有直接点名、但重编译后变了的实体 id（其上的手改照常保留）。 */
   changedEntities: z.array(z.string().max(512)).max(400),
   preview: previewSchema,
 }).strict();
 
 /**
- * 领域拒绝（修订过期 / 补丁不成立 / 编译不过）：渲染端在事务里**什么都不写**、照常提交一条空收据，
+ * 领域拒绝（修订过期 / 改动不成立 / 编译不过）：渲染端在事务里**什么都不写**、照常提交一条空收据，
  * 再把原因交回来；lane 把它翻成模型读得懂的失败（`LaneDomainFailure`）。
- * 不走传输错误码：那是闭合词表，装不下「当前修订号是什么」「哪条路径为什么不对」。
+ * 不走传输错误码：那是闭合词表，装不下「当前修订号是什么」「哪项参数为什么不对」。
  */
 const directorWriteRejectedSchema = z.object({
   applied: z.literal(false),
@@ -128,7 +211,10 @@ export type DirectorWriteResult = z.infer<typeof directorWriteResultSchema>;
 export const DIRECTOR_WRITE_CAPABILITY = {
   id: "director.write",
   version: 1,
-  aliases: { pi: "stage_shot" },
+  aliases: { pi: "stage_scene" },
+  additionalAliases: {
+    pi: Object.freeze(["stage_cast", "stage_camera"]),
+  },
   // 计划 schema 带默认值（输入 ≠ 输出形状），契约类型只认单一形状：解析后的才是语义输入。
   inputSchema: directorWriteSemanticInputSchema as unknown as z.ZodType<DirectorWriteInput>,
   outputSchema: directorWriteResultSchema,
@@ -136,7 +222,8 @@ export const DIRECTOR_WRITE_CAPABILITY = {
   effectClass: "reversible_local",
   operationEffectClasses: Object.freeze({
     create_director_plan: "reversible_local",
-    patch_director_plan: "reversible_local",
+    upsert_director_cast: "reversible_local",
+    upsert_director_camera: "reversible_local",
   }),
   execution: { port: "canvas", availability: "renderer_required" },
   exposure: "internal_only",

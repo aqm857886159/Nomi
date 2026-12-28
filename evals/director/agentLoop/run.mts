@@ -8,7 +8,6 @@
 // 共同参数：--cards <id 或 tier 片段>（同 run.ts），--out <目录>（默认 evals/runs/director-agentloop-<时间>-<mode>）。
 // 密钥只从进程环境读，不写进录音、报告或日志。
 import './bootstrapEnv.mts'
-import '../../../electron/shared/featureFlags/director3dbox'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -56,8 +55,9 @@ async function endpointFor(mode: Mode, card: DirectorCard, recordings: string | 
   if (mode === 'synthetic-oracle') {
     const plan = S1_ORACLE_PLANS[card.id]
     if (!plan) return { skip: 'no oracle plan for this card' }
+    const { dressing: _dropDressing, ...scene } = plan.scene as typeof plan.scene & { dressing?: unknown }
     const http = await createHttpFixture([
-      { type: 'tool', calls: [{ id: 'call-oracle', name: 'stage_shot', arguments: { plan } }] },
+      { type: 'tool', calls: [{ id: 'call-oracle', name: 'stage_scene', arguments: { scene, actors: plan.actors, ...(plan.blocking ? { blocking: plan.blocking } : {}), shots: plan.shots } }] },
       { type: 'text', text: 'Preview staged.' },
     ])
     const model = { kind: 'openai-compatible', providerId: 'nomi-eval', modelId: 'synthetic-oracle', baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture-key' } as NomiModelConfig
@@ -123,7 +123,7 @@ function report(mode: Mode, results: readonly AgentLoopCardResult[], skipped: re
     `Cards: ${summary.cards} · skipped: ${skipped.length}`,
     `Average total: ${summary.averageTotal.toFixed(3)}`,
     `Plan accepted rate: ${(summary.planAcceptedRate * 100).toFixed(1)}%`,
-    `First stage_shot applied: ${(summary.firstAttemptRate * 100).toFixed(1)}%`,
+    `First stage_scene applied: ${(summary.firstAttemptRate * 100).toFixed(1)}%`,
     `Replay stale: ${summary.replayStale}`,
     '',
     '| Card | Attempts | Applied | First ok | Requests | Total | Correspondence | Note |',

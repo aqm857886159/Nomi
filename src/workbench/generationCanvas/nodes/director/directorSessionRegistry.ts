@@ -30,7 +30,7 @@ export function registerDirectorSession(nodeId: string | undefined, session: Ses
   }
 }
 
-/** The single external write door reserved for stage_shot/AI in 3b. */
+/** The single external write door reserved for director.write (stage_scene / stage_cast / stage_camera). */
 export function writeExternalDirectorProject(nodeId: string, project: DirectorProject): boolean {
   const session = sessions.get(nodeId)
   if (!session) return false

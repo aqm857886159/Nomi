@@ -118,6 +118,17 @@ export function selectedBodiesForAgent(result: CanvasReadResult, ids: ReadonlySe
 
 type CanvasCard = CanvasReadResult["nodes"][number];
 
+function formatDirectorSummary(director: NonNullable<CanvasCard["director"]>): string {
+  if (director.manualStage) return " | 3D-BOX manual-stage (create new with stage_scene)";
+  const shots = boundedJoin(director.shots ?? [], 120, ",", (name) => compactHead(name, 40)).text;
+  const actors = boundedJoin(director.actors ?? [], 80, ",", (name) => compactHead(name, 40)).text;
+  const setPieces = director.setPieces?.length ? ` setPieces=${boundedJoin(director.setPieces, 60, ",", (name) => compactHead(name, 40)).text}` : "";
+  const hand = director.handAdjusted ? " handAdjusted" : "";
+  const target = director.previewTargetNodeId ? `→${compactHead(director.previewTargetNodeId, 120)}` : "";
+  const asset = director.previewAssetId ? ` previewAssetId=${compactHead(director.previewAssetId, 120)}` : "";
+  return ` | 3D-BOX revision=${director.revision ?? ""} shots=${shots} actors=${actors}${setPieces}${hand} issues=${director.issueCount ?? 0} preview=${director.preview ?? "none"}${target}${asset}`;
+}
+
 /** 一张卡的身份行；`words` 是提示词和正文那一格，总表放摘要，点名读时整句另起一段。 */
 function cardLine(node: CanvasCard, selected: boolean, words: string, sent?: CanvasResultSubject["canvasResult"]): string {
   const storyboardDesignId = (node as unknown as { meta?: { storyboardDesignId?: unknown } }).meta?.storyboardDesignId;
@@ -146,7 +157,7 @@ function cardLine(node: CanvasCard, selected: boolean, words: string, sent?: Can
     node.shotId ? ` | shotId: ${compactHead(node.shotId, 120)}` : "",
     node.taskRef ? ` | taskRef: ${JSON.stringify(node.taskRef)}` : "",
     node.shotTable ? ` | 分镜表 ${node.shotTable.rowCount} 镜（行见下方）` : "",
-    node.director ? ` | 3D-BOX revision=${node.director.revision} shots=${boundedJoin(node.director.shots, 120, ",", (name) => compactHead(name, 40)).text} actors=${boundedJoin(node.director.actors, 80, ",", (name) => compactHead(name, 40)).text}${node.director.setPieces.length ? ` setPieces=${boundedJoin(node.director.setPieces, 60, ",", (name) => compactHead(name, 40)).text}` : ""} issues=${node.director.issueCount} preview=${node.director.preview}${node.director.previewTargetNodeId ? `→${compactHead(node.director.previewTargetNodeId, 120)}` : ""}${node.director.previewAssetId ? ` previewAssetId=${compactHead(node.director.previewAssetId, 120)}` : ""}` : "",
+    node.director ? formatDirectorSummary(node.director) : "",
   ].join("");
 }
 

@@ -12,6 +12,29 @@ const anchorName = z.string().regex(/^[a-z][a-z0-9_]*$/)
 const move = z.enum(CAMERA_MOVES)
 const extendedMove = z.union([move, z.enum(['pan', 'tilt', 'whip', 'rack_focus'])])
 
+export function validateDirectorPlanReferences(
+  plan: {
+    scene: { setPieces?: ReadonlyArray<{ id: string }> }
+    actors: ReadonlyArray<{ id: string; placement: { ref: string } }>
+    shots: ReadonlyArray<{ id: string; subject: string }>
+  },
+  ctx: z.RefinementCtx,
+): void {
+  const actorIds = new Set(plan.actors.map(a => a.id))
+  const refs = new Set([...actorIds, ...(plan.scene.setPieces ?? []).map(p => p.id)])
+  for (const actor of plan.actors) {
+    if (!refs.has(actor.placement.ref) && !actor.placement.ref.startsWith('s1-')) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['actors', actor.id, 'placement', 'ref'], message: `unknown placement ref ${actor.placement.ref}` })
+    }
+  }
+  for (const shot of plan.shots) {
+    const root = shot.subject.split('.')[0]
+    if (!actorIds.has(root)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['shots', shot.id, 'subject'], message: `unknown subject ${root}` })
+    }
+  }
+}
+
 export const directorPlanSchema = z.object({
   version: z.literal(2).default(2),
   scene: z.object({
@@ -49,15 +72,7 @@ export const directorPlanSchema = z.object({
     height: z.enum(['eye', 'low', 'high', 'overhead']),
     move: z.object({ kind: z.union([extendedMove, z.literal('follow'), z.literal('static')]), direction: z.enum(['left', 'right', 'up', 'down', 'forward', 'backward']).optional(), amount: finite.positive().optional(), speed: z.enum(['slow', 'medium', 'fast']).default('medium'), easing: z.enum(['linear', 'ease_in', 'ease_out', 'ease_in_out']).default('linear') }),
   }).strict()).min(1),
-}).strict().superRefine((plan, ctx) => {
-  const actorIds = new Set(plan.actors.map(a => a.id))
-  const refs = new Set([...actorIds, ...plan.scene.setPieces.map(p => p.id)])
-  for (const actor of plan.actors) if (!refs.has(actor.placement.ref) && !actor.placement.ref.startsWith('s1-')) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['actors', actor.id, 'placement', 'ref'], message: `unknown placement ref ${actor.placement.ref}` })
-  for (const shot of plan.shots) {
-    const root = shot.subject.split('.')[0]
-    if (!actorIds.has(root)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['shots', shot.id, 'subject'], message: `unknown subject ${root}` })
-  }
-})
+}).strict().superRefine(validateDirectorPlanReferences)
 
 export type DirectorPlan = z.infer<typeof directorPlanSchema>
 export type DirectorPlanShot = DirectorPlan['shots'][number]
@@ -190,16 +205,35 @@ const ENUM_ALIASES: Record<string, string> = {
   cut: 'cut', continuous: 'continuous',
 }
 
-function alias(value: unknown): unknown {
+export function normalizeDirectorEnumAlias(value: unknown): unknown {
   if (typeof value !== 'string') return value
   const trimmed = value.trim(), key = trimmed.toLowerCase().replace(/[\s_-]+/g, '')
   return ENUM_ALIASES[trimmed] ?? ENUM_ALIASES[key] ?? trimmed
 }
 
-function normalizeMove(value: unknown): unknown {
+const alias = normalizeDirectorEnumAlias
+
+/** 把角度对象或松散字符串规范成扁平字符串（模型面使用），保留目标角色 id 大小写与连字符。 */
+export function normalizeDirectorAngleString(value: unknown): unknown {
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    const record = value as Record<string, unknown>
+    if (typeof record.over_shoulder === 'string' && record.over_shoulder.trim()) return `over_shoulder:${record.over_shoulder.trim()}`
+    if (typeof record.pov === 'string' && record.pov.trim()) return `pov:${record.pov.trim()}`
+    return value
+  }
+  if (typeof value !== 'string') return value
+  const trimmed = value.trim()
+  const over = trimmed.match(/^(?:over[_ -]?shoulder|overshoulder)\s*[(:]\s*([^)\s]+)\s*\)?$/i)
+  if (over) return `over_shoulder:${over[1]}`
+  const pov = trimmed.match(/^pov\s*[(:]\s*([^)\s]+)\s*\)?$/i)
+  if (pov) return `pov:${pov[1]}`
+  return alias(trimmed.toLowerCase().replace(/[\s-]+/g, '_'))
+}
+
+export function normalizeDirectorMove(value: unknown): unknown {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value
   const move = { ...(value as Record<string, unknown>) }
-  move.kind = alias(move.kind)
+  if (move.kind !== undefined) move.kind = alias(move.kind)
   // `in`/`out` are unambiguous direction shorthands; no camera kind is inferred.
   if (move.direction === 'in') move.direction = 'forward'
   if (move.direction === 'out') move.direction = 'backward'
@@ -240,12 +274,12 @@ export function normalizeDirectorPlan(value: unknown): unknown {
     next.size = alias(next.size)
     next.transitionIn = alias(next.transitionIn)
     if (typeof next.angle === 'string') {
-      const angle = next.angle.trim().toLowerCase().replace(/[\s-]+/g, '_')
-      const over = angle.match(/^(?:over_shoulder|overshoulder)[(:]([^)]*)\)?$/)
-      const pov = angle.match(/^pov[(:]([^)]*)\)?$/)
-      next.angle = over ? { over_shoulder: over[1] } : pov ? { pov: pov[1] } : alias(angle)
+      const trimmed = next.angle.trim()
+      const over = trimmed.match(/^(?:over[_ -]?shoulder|overshoulder)\s*[(:]\s*([^)\s]+)\s*\)?$/i)
+      const pov = trimmed.match(/^pov\s*[(:]\s*([^)\s]+)\s*\)?$/i)
+      next.angle = over ? { over_shoulder: over[1] } : pov ? { pov: pov[1] } : alias(trimmed.toLowerCase().replace(/[\s-]+/g, '_'))
     }
-    next.move = normalizeMove(next.move)
+    next.move = normalizeDirectorMove(next.move)
     return next
   }) : input.shots
   return { ...input, scene, actors, blocking, shots }

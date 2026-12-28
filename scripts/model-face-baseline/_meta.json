@@ -18,7 +18,6 @@
     "arrange_canvas",
     "make_artifact",
     "write_node_text",
-    "stage_shot",
     "add_clips",
     "insert_clips",
     "move_clips",
@@ -44,6 +43,9 @@
     "show_provider_models",
     "cancel_model_setup",
     "try_model",
-    "remove_model_provider"
+    "remove_model_provider",
+    "stage_scene",
+    "stage_cast",
+    "stage_camera"
   ]
 }

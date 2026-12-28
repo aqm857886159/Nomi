@@ -23,12 +23,12 @@ describe('agent-loop recording / replay', () => {
   it('replays the recorded replies in order and points recorded ids at the ids of this run', async () => {
     const recorded = await record(
       ['{"messages":[]}', '{"messages":["node gen-v2-director-old1-aaaa"]}'],
-      ['call stage_shot', 'patch gen-v2-director-old1-aaaa'],
+      ['call stage_scene', 'patch gen-v2-director-old1-aaaa'],
     )
     const stale: string[] = []
     const used: RecordedExchange[] = []
     const fetch = replayFetch(recorded, (why) => stale.push(why), used)
-    expect(await (await fetch('x', json('{"messages":[]}'))).text()).toBe('call stage_shot')
+    expect(await (await fetch('x', json('{"messages":[]}'))).text()).toBe('call stage_scene')
     expect(await (await fetch('x', json('{"messages":["node gen-v2-director-new2-bbbb"]}'))).text()).toBe('patch gen-v2-director-new2-bbbb')
     expect(stale).toEqual([])
     expect(used).toHaveLength(2)

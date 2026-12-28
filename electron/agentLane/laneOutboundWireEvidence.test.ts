@@ -109,9 +109,9 @@ beforeAll(async () => { tools = await declarations() })
 it('accounts for both profiles, native factories, shared verb identities and the group selector', () => {
   const mcp = MCP_TOOL_RESOLVER.list().map(tool => tool.name)
   expect([LANE_MODEL_TOOL_CATALOG.length, LANE_DEFERRED_TOOL_CATALOG.length, LANE_NATIVE_TOOL_CATALOG.length, mcp.length])
-    .toEqual([10, 25, 1, 26])
-  expect(new Set([...published.keys(), ...mcp]).size).toBe(62)
-  expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(71)
+    .toEqual([9, 28, 1, 26])
+  expect(new Set([...published.keys(), ...mcp]).size).toBe(64)
+  expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(73)
   expect(tools.filter(t => !published.has(t.name)).map(t => t.name))
     .toEqual([...LANE_WINDOWS_CODING_TOOL_NAMES, 'nomi_request_tools'])
   expect(tools.filter(t => t.constrainedSampling).map(t => t.name)).toEqual(preferred)
@@ -152,7 +152,7 @@ it('accounts for both profiles, native factories, shared verb identities and the
     'read_script', 'read_timeline', 'read_transcript', 'write_script'])
   expect(new Set(inputs.map(([name]) => name))).toEqual(new Set(published.keys()))
   expect(inputs.filter(row => row[3] === 'normal').map(row => row[0])).toEqual(Object.keys(optional))
-  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(111)
+  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(114)
   for (const name of published.keys()) {
     const samples = inputs.filter(row => row[0] === name)
     expect(new Set(samples.map(row => row[4] === 'ok')), name).toEqual(new Set([true, false]))
@@ -185,7 +185,7 @@ function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
   expect(rows.map(t => t.name).sort()).toEqual(tools.map(t => t.name).sort())
   for (const name of published.keys()) {
     const schema = rows.find(row => row.name === name)!.parameters
-    if (name !== 'stage_shot') {
+    if (name !== 'stage_scene' && name !== 'stage_cast') {
       expect(JSON.stringify(schema), name).not.toMatch(/"\$(?:defs|ref)":/)
       continue
     }
@@ -235,7 +235,7 @@ function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
   // Protocol 3 fills absent top-level required arrays. Pin the exact affected
   // tools so one accidental change cannot cancel out another in a count.
   const filled = protocol === 3 ? [
-    'look_at_canvas', 'read_script', 'read_timeline', 'arrange_canvas', 'stage_shot', 'start_model_setup',
+    'look_at_canvas', 'read_script', 'read_timeline', 'arrange_canvas', 'start_model_setup',
     'preview_timeline', 'look_at_media', 'read_transcript', 'generate', 'undo', 'list_models',
   ] : []
   const expected = new Set([...filled, ...(enabled ? Object.keys(optional) : [])])
@@ -306,9 +306,9 @@ function checkCorpus(rows: WireTool[], enabled: boolean) {
   // Optional scope:null is dropped on normal schemas. In strict mode pi can coerce "" to
   // the null branch of outputName or changeId, but the actual pattern must still reject that string.
   expect(coercions).toEqual(enabled ? ['undo/blank', 'export_video/blank'] : ['read_script/null'])
-  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [111, 22, 23, 10] : [111, 21, 22, 2])
+  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [114, 22, 22, 10] : [114, 21, 21, 2])
   expect(gaps).toEqual({
-    ...(enabled ? { read_script: 1 } : {}), read_timeline: 2, preview_timeline: 2, arrange_canvas: 3, stage_shot: 5, look_at_media: 4,
+    ...(enabled ? { read_script: 1 } : {}), read_timeline: 2, preview_timeline: 2, arrange_canvas: 3, stage_scene: 2, stage_cast: 1, stage_camera: 1, look_at_media: 4,
     read_transcript: 1, move_clips: 1, set_clip_properties: 1, swap_clip_media: 1, update_texts: 1, delete_from_canvas: 1,
   })
 }
@@ -353,7 +353,7 @@ it('distinguishes wire acceptance from validation after local coercion and nativ
     expect(accepted, name + '/' + id).toBe(prepared === 'ok' || (name === 'read_script' && id === 'null'))
     if (!accepted) gap++
   }
-  expect(gap).toBe(22)
+  expect(gap).toBe(21)
 })
 
 it('keeps the native lookup error for a blank model even when the wire rejects it', async () => {
@@ -415,13 +415,16 @@ const inputs: Sample[] = [
   ['write_node_text', 'default', {"nodeId":"n","text":"x"}, 'normal', 'ok', '省略 mode'],
   ['write_node_text', 'append', {"nodeId":"n","text":"x","mode":"append"}, 'both', 'ok', '追加正文'],
   ['write_node_text', 'blank', {"nodeId":"n","text":"","mode":"append"}, 'neither', 'too_small:text', '正文为空'],
-  ['stage_shot', 'edit', {"target":{"directorNodeId":"n"},"baseRevision":"r","edits":[{"op":"replace","path":"/shots/a/window","value":[0,2]}]}, 'both', 'ok', '修改具备目标与版本'],
-  ['stage_shot', 'empty', {}, 'both', 'custom:plan', '计划与修改至少一个'],
-  ['stage_shot', 'revision', {"target":{"directorNodeId":"n"},"edits":[{"op":"replace","path":"/shots/a/window","value":[0,2]}]}, 'both', 'custom:edits', '修改缺版本'],
-  ['stage_shot', 'target', {"target":{"directorNodeId":"n","shotId":"s"},"baseRevision":"r","edits":[{"op":"replace","path":"/shots/a/window","value":[0,2]}]}, 'both', 'custom:target', '目标互斥'],
-  ['stage_shot', 'create', {"plan":{"scene":{"environment":"day","template":"room","tags":["x"]},"actors":[{"id":"a","kind":"person","desc":"x","placement":{"relation":"at","ref":"s1-room-floor"}}],"shots":[{"id":"s","window":[0,2],"transitionIn":"cut","subject":"a","size":"中景","angle":{"over_shoulder":"a"},"height":"eye","move":{"kind":"static"}}]}}, 'both', 'ok', '完整计划'],
-  ['stage_shot', 'reference', {"plan":{"scene":{"environment":"day","template":"room","tags":["x"]},"actors":[{"id":"a","kind":"person","desc":"x","placement":{"relation":"at","ref":"s1-room-floor"}}],"shots":[{"id":"s","window":[0,2],"transitionIn":"cut","subject":"missing","size":"中景","angle":{"over_shoulder":"a"},"height":"eye","move":{"kind":"static"}}]}}, 'both', 'ok', '计划引用未声明角色', 'capability_input_invalid'],
-  ['stage_shot', 'window', {"plan":{"scene":{"environment":"day","template":"room","tags":["x"]},"actors":[{"id":"a","kind":"person","desc":"x","placement":{"relation":"at","ref":"s1-room-floor"}}],"shots":[{"id":"s","window":[2,1],"transitionIn":"cut","subject":"a","size":"中景","angle":{"over_shoulder":"a"},"height":"eye","move":{"kind":"static"}}]}}, 'both', 'custom:plan.shots.0.window', '窗口倒置', 'capability_input_invalid'],
+  ['stage_scene', 'create', {"scene":{"environment":"day","template":"room","tags":["x"]},"actors":[{"id":"a","kind":"person","desc":"x","placement":{"relation":"at","ref":"s1-room-floor"}}],"shots":[{"id":"s","window":[0,2],"transitionIn":"cut","subject":"a","size":"中景","angle":"over_shoulder:a","height":"eye","move":{"kind":"static"}}]}, 'both', 'ok', '新建完整场景'],
+  ['stage_scene', 'reference', {"scene":{"environment":"day","template":"room","tags":["x"]},"actors":[{"id":"a","kind":"person","desc":"x","placement":{"relation":"at","ref":"s1-room-floor"}}],"shots":[{"id":"s","window":[0,2],"transitionIn":"cut","subject":"missing","size":"中景","angle":"over_shoulder:a","height":"eye","move":{"kind":"static"}}]}, 'both', 'custom:shots.s.subject', '计划引用未声明角色', 'capability_input_invalid'],
+  ['stage_scene', 'window', {"scene":{"environment":"day","template":"room","tags":["x"]},"actors":[{"id":"a","kind":"person","desc":"x","placement":{"relation":"at","ref":"s1-room-floor"}}],"shots":[{"id":"s","window":[2,1],"transitionIn":"cut","subject":"a","size":"中景","angle":"over_shoulder:a","height":"eye","move":{"kind":"static"}}]}, 'both', 'custom:shots.0.window', '窗口倒置', 'capability_input_invalid'],
+  ['stage_scene', 'extra-node', {"directorNodeId":"n","scene":{"environment":"day","template":"room","tags":["x"]},"actors":[{"id":"a","kind":"person","desc":"x","placement":{"relation":"at","ref":"s1-room-floor"}}],"shots":[{"id":"s","window":[0,2],"transitionIn":"cut","subject":"a","size":"中景","angle":"front","height":"eye","move":{"kind":"static"}}]}, 'neither', 'unrecognized_keys:', '新建不接受已有节点编号'],
+  ['stage_cast', 'actor', {"directorNodeId":"n","baseRevision":"r","actors":[{"id":"p","kind":"person","desc":"passerby","placement":{"relation":"left_of","ref":"a"}}]}, 'both', 'ok', '增改角色具备目标与版本'],
+  ['stage_cast', 'empty', {"directorNodeId":"n","baseRevision":"r"}, 'both', 'custom:actors', '至少提供一组变更'],
+  ['stage_cast', 'missing-rev', {"directorNodeId":"n","actors":[{"id":"p","remove":true}]}, 'neither', 'invalid_type:baseRevision', '修改缺版本'],
+  ['stage_camera', 'partial-move', {"directorNodeId":"n","baseRevision":"r","shots":[{"id":"s","move":{"speed":"slow"}}]}, 'both', 'ok', '局部合并运镜字段'],
+  ['stage_camera', 'empty-shots', {"directorNodeId":"n","baseRevision":"r","shots":[]}, 'neither', 'too_small:shots', '至少一镜'],
+  ['stage_camera', 'inverted-window', {"directorNodeId":"n","baseRevision":"r","shots":[{"id":"s","window":[3,1]}]}, 'both', 'custom:shots.0.window', '窗口倒置'],
   ['start_model_setup', 'default', {}, 'normal', 'ok', '省略 provider'],
   ['start_model_setup', 'named', {"provider":"p"}, 'both', 'ok', '名称非空'],
   ['start_model_setup', 'blank', {"provider":" "}, 'neither', 'too_small:provider', '名称去空白后为空'],

@@ -13,7 +13,6 @@ import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContrac
 import type { ProjectAgentApprovalPolicy } from '../shared/agentCapabilities/capabilityApprovalPolicy'
 import type { RuntimeToolCall, RuntimeToolDecision } from '../shared/agentCapabilities/transportContracts'
 import type { CanvasWriteResult } from '../shared/agentCapabilities/canvasWrite'
-import { DIRECTOR_WRITE_CAPABILITY, type DirectorWriteResult } from '../shared/agentCapabilities/directorWrite'
 import type { DocumentWriteResult } from '../shared/agentCapabilities/documentWrite'
 import { LaneDomainFailure, type LaneToolExecutionContext, type OpenLaneOptions } from './laneRuntimePort'
 import { laneDecisionFacts, laneFailureFromDecision } from '../shared/agentLane/laneFailureFromDecision'
@@ -108,7 +107,7 @@ export function createDesktopLaneTools(input: {
   const readCanvas = (toolCallId: string, signal: AbortSignal) => canvasRead.tryExecute({
     toolCallId, toolName: CANVAS_READ_CAPABILITY.aliases.pi, args: {},
   }, signal)
-  async function writeCanvas<T extends CanvasWriteResult | DirectorWriteResult>(context: LaneToolExecutionContext, tool: string): Promise<T> {
+  async function writeCanvas<T extends CanvasWriteResult>(context: LaneToolExecutionContext, tool: string): Promise<T> {
     const prepared = preparedCanvases.get(context.toolCallId)
     const approval = approvals.get(context.toolCallId)
     if (!prepared || !approval || !approvedCalls.delete(context.toolCallId)) throw new Error('capability_authority_invalid')
@@ -180,7 +179,6 @@ export function createDesktopLaneTools(input: {
       context: input.context,
       read: async (context) => resultOf(await readCanvas(context.toolCallId, context.signal), 'look_at_canvas'),
       write: (_value, context) => writeCanvas<CanvasWriteResult>(context, 'canvas write'),
-      writeDirector: (_value, context) => writeCanvas<DirectorWriteResult>(context, 'stage_shot'),
     }),
     ...createTimelineLaneTools({ imageInput: input.imageInput, read: async ({ operation, ...args }, context) => resultOf(await timelineRead.tryExecute({
       // The alias transport owns operation binding; its strict args exclude that semantic field.
@@ -212,10 +210,9 @@ export function createDesktopLaneTools(input: {
         }, signal)
         if (!prepared) throw new Error('capability_unsupported')
         preparedDocuments.set(call.toolCallId, prepared)
-      } else if (tool.contractId === DIRECTOR_WRITE_CAPABILITY.id || tool.contractId === 'canvas.write') {
-        const toolName = tool.contractId === 'canvas.write' ? 'nomi_canvas_edit' : DIRECTOR_WRITE_CAPABILITY.id
+      } else if (tool.contractId === 'canvas.write') {
         const args = toSemanticInput(tool, verbArgs as Record<string, unknown>)
-        const prepared = await canvasWrite.prepare({ ...call, toolName, args }, signal)
+        const prepared = await canvasWrite.prepare({ ...call, toolName: 'nomi_canvas_edit', args }, signal)
         if (!prepared) throw new Error('capability_unsupported')
         preparedCanvases.set(call.toolCallId, prepared)
       }

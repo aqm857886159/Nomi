@@ -36,7 +36,6 @@
     "list_models",
     "make_artifact",
     "save_skill",
-    "stage_shot",
     "undo",
     "write_node_text"
   ]

@@ -19,7 +19,7 @@ import {
 } from '../shared/agentLane/laneToolNextAction'
 
 const preserved = [...Object.keys(TIMELINE_TOOLS), 'undo', 'export_video',
-  'make_artifact', 'stage_shot', 'add_shots', 'add_anchors', 'update_shots', 'check_job',
+  'make_artifact', 'stage_scene', 'stage_cast', 'stage_camera', 'add_shots', 'add_anchors', 'update_shots', 'check_job',
   'look_at_media', 'cancel_job', 'delete_from_canvas']
 
 describe('lane extended domain menu', () => {

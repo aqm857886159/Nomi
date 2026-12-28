@@ -3,7 +3,7 @@ import { cancellationVerbs } from "./cancellationVerbs";
 // （write_script / 三个画布写 / start_model_setup）在 `laneDocumentTools.ts` / `laneCanvasTools.ts` /
 // `laneDesktopTools.ts` 各自绑定；延迟组的经 `laneVerbTransport.ts` 翻成传输方法，`laneExtendedDesktopPorts.ts` 执行。
 //
-// 只有 `add_shots` 和 `add_anchors` 能在画布上造出生成类节点；`arrange_canvas` / `make_artifact` / `stage_shot` 收到生成类 kind
+// 只有 `add_shots` 和 `add_anchors` 能在画布上造出生成类节点；`arrange_canvas` / `make_artifact` / `stage_scene` 收到生成类 kind
 // 一律 `wrong_verb` 拒绝并点名 `add_shots`（判据 `electron/shared/canvas/nodeExecutionKinds.ts`，不手写名单）。
 // 只有 `generate` 会把报价卡摆到用户面前；它的返回值是 GitHub MCP `issue_write` 的形状：isError + 明文「不要再调工具」。
 import { z } from "zod";
@@ -21,8 +21,6 @@ import { LaneDomainFailure, wrongVerbFailure } from "../../agentLane/laneToolCon
 import type { VerbDeclaration } from "../verbDeclaration";
 import { DOCUMENT_ID_TRANSPORT_FIELD, READ_GUIDELINES } from "./readVerbs";
 import { canvasWriteInputOf, documentWriteInputOf } from "./verbSemanticInput";
-import { directorStageShotModelSchema, directorWriteInputOf, prepareDirectorStageShotArguments } from "./directorStageShotFace";
-import { DIRECTOR_PLAN_MODEL_GUIDELINES } from "../../director/directorPlanGuidelines";
 import {
   cancelJobModelSchema, exportVideoModelSchema, generateModelSchema,
   saveSkillModelSchema, startModelSetupModelSchema, undoModelSchema,
@@ -165,7 +163,7 @@ export function writeVerbs(): VerbDeclaration[] {
     describe: {
       does: "Draft new shots (stills or clips) in a plan.",
       useWhen: "Creating new shots or splitting text into shots.",
-      notWhen: "Edit existing shots with update_shots. Create recurring subjects first with add_anchors. Not for links/layout (arrange_canvas), artifacts (make_artifact) or staging (stage_shot). Call generate only when asked.",
+      notWhen: "Edit existing shots with update_shots. Create recurring subjects first with add_anchors. Not for links/layout (arrange_canvas), artifacts (make_artifact) or 3D staging (stage_scene). Call generate only when asked.",
       params: "Ordered shots; top-level settings apply to all. A shot sends only its own prompt and pictures: write a shared look in every prompt, same words. Unsupported values snap or drop (report both).",
     },
     examples: [{ when: "Write two new shots that share one look.", arguments: {"media":"video","aspectRatio":"16:9","options":[{"name":"resolution","value":"720p"}],"shots":[{"title":"雨夜街口","prompt":"远景，雨夜街口，镜头缓慢推近一盏路灯。暖色胶片感，细颗粒","durationSec":5},{"title":"推门","prompt":"近景，手推开店门，暖光涌出。暖色胶片感，细颗粒","durationSec":4}]} }],
@@ -176,7 +174,7 @@ export function writeVerbs(): VerbDeclaration[] {
     describe: {
       does: "Create reference cards for recurring characters, places or props.",
       useWhen: "Before add_shots; pass returned ids in anchorIds.",
-      notWhen: "One-offs, styles and colour tones go in add_shots; edit cards with update_shots. Not for arrange_canvas, make_artifact or stage_shot.",
+      notWhen: "One-offs, styles and colour tones go in add_shots; edit cards with update_shots. Not for arrange_canvas, make_artifact or stage_scene.",
       params: "Each card is one picture, made from its prompt alone.",
     },
     examples: [{ when: "Create a recurring character.", arguments: {"anchors":[{"kind":"character","title":"小林","prompt":"二十多岁女生，齐肩黑发，左眉有一颗痣，米色风衣，正面半身，纯色背景"}]} }],
@@ -218,7 +216,7 @@ export function writeVerbs(): VerbDeclaration[] {
     describe: {
       does: "Link existing nodes as references or tidy canvas layout.",
       useWhen: "Connecting nodes or tidying layout.",
-      notWhen: "Cannot create generating nodes (add_shots, add_anchors), artifacts (make_artifact) or 3D staging (stage_shot).",
+      notWhen: "Cannot create generating nodes (add_shots, add_anchors), artifacts (make_artifact) or 3D staging (stage_scene).",
       params: "Give either links[] (ids from look_at_canvas) or tidy: true.",
     },
     mcpGuidelines: [...READ_GUIDELINES, ...CANVAS_WRITE_GUIDELINES],
@@ -254,7 +252,7 @@ export function writeVerbs(): VerbDeclaration[] {
     describe: {
       does: "Add hand-authored SVG, HTML, Markdown, table or text to the canvas.",
       useWhen: "Creating a chart, table, diagram or board without a generation model.",
-      notWhen: "Not for generated media (add_shots, add_anchors), links/layout (arrange_canvas) or 3D staging (stage_shot).",
+      notWhen: "Not for generated media (add_shots, add_anchors), links/layout (arrange_canvas) or 3D staging (stage_scene).",
     },
     mcpGuidelines: CANVAS_WRITE_GUIDELINES,
     schema: z.object({
@@ -284,42 +282,6 @@ export function writeVerbs(): VerbDeclaration[] {
     examples: [{ when: "Rewrite a style note:", arguments: { nodeId: "node-text-1", text: "Warm film grain, soft backlight." } }],
     prepareArguments: modelArgumentTolerance({ fieldAliases: { text: ["content", "body"] } }),
     semanticInputOf: (args) => canvasWriteInputOf("write_node_text", args),
-  };
-
-  // 3D-BOX（2026-10-16 起唯一的导演台）：契约 `director.write`（仅内部，不投影到对外 MCP），新建交整份导演计划，
-  // 修改交按名字寻址的补丁。旧的 canvas.write 版 stage_shot 已随开关删除；对外 MCP 的摆位参考 / 运镜参考仍在 canvas.write 上。
-  const directorStageShot: VerbDeclaration = {
-    name: "stage_shot", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "director.write", effect: "reversible_local", nextAction: "none",
-    effectGroups: ["canvas-node-creation"],
-    describe: {
-      does: "Build or change a 3D-BOX director plan for blocking and camera reference video.",
-      useWhen: "Describing 3D scene blocking/cameras or patching an existing preview.",
-      notWhen: "Not final output (generate), prompt edits (update_shots), shots/cards (add_shots, add_anchors), links (arrange_canvas) or artifacts (make_artifact).",
-      params: `Create: plan (+ target.shotId). Edit: target.directorNodeId, baseRevision and edits. ${DIRECTOR_PLAN_MODEL_GUIDELINES}`,
-    },
-    schema: directorStageShotModelSchema,
-    examples: [
-      {
-        when: "Preview a two-person dialogue for a shot:",
-        arguments: {
-          target: { shotId: "shot-3" },
-          plan: {
-            scene: { environment: "day", template: "room", tags: ["图书馆"] },
-            actors: [
-              { id: "librarian", kind: "person", desc: "管理员", placement: { relation: "at", ref: "s1-room-floor" } },
-              { id: "student", kind: "person", desc: "学生", placement: { relation: "in_front_of", ref: "librarian" } },
-            ],
-            shots: [
-              { id: "over_librarian", window: [0, 3], transitionIn: "cut", subject: "student", size: "中景", angle: { over_shoulder: "librarian" }, height: "eye", move: { kind: "static" } },
-              { id: "over_student", window: [3, 6], transitionIn: "cut", subject: "librarian", size: "中景", angle: { over_shoulder: "student" }, height: "eye", move: { kind: "push_in", speed: "slow" } },
-            ],
-          },
-        },
-      },
-      { when: "Make the second shot a close-up:", arguments: { target: { directorNodeId: "node-director-1" }, baseRevision: "dplan-0123456789abcdef", edits: [{ op: "replace", path: "/shots/over_student/size", value: "特写" }] } },
-    ],
-    prepareArguments: prepareDirectorStageShotArguments,
-    semanticInputOf: (args) => directorWriteInputOf(args),
   };
 
   // 改时间轴的那几个，一个工具一行都在 `timelineTools.ts`；它看到的是哪一版、编号、摘要由宿主填。
@@ -418,5 +380,5 @@ export function writeVerbs(): VerbDeclaration[] {
     prepareArguments: modelArgumentTolerance({}),
   };
 
-  return [writeScript, addShots, addAnchors, updateShots, generate, arrangeCanvas, makeArtifact, writeNodeText, directorStageShot, ...timelineTools, undo, deleteFromCanvas, exportVideo, cancelJob, saveSkill, startModelSetup, ...cancellationVerbs()];
+  return [writeScript, addShots, addAnchors, updateShots, generate, arrangeCanvas, makeArtifact, writeNodeText, ...timelineTools, undo, deleteFromCanvas, exportVideo, cancelJob, saveSkill, startModelSetup, ...cancellationVerbs()];
 }

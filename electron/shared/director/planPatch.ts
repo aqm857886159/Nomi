@@ -1,34 +1,99 @@
 /**
- * 导演计划的**补丁应用与修订号**（方案 §3「计划补丁与差异」的唯一 owner）。
+ * 导演计划的**语义局部合并与修订号**（方案 §3 + #486 扁平工具面的唯一 owner）。
  *
- * 语义参照 RFC 6902（add / remove / replace），但路径按计划里的**名字**寻址，不按数组下标：
- * Agent 说「第二镜改成特写」时手里只有镜头名，下标会随增删漂。路径语法（收窄后的全集）：
+ * 2026-12-28 起淘汰 RFC-6902 路径字符串与 add/replace 分叉，改为两条按名字寻址的扁平 upsert：
+ *   - `applyDirectorCastUpsert`   （`stage_cast`）：增/改/删角色、场景件、走位与布景；
+ *   - `applyDirectorCameraUpsert` （`stage_camera`）：增/改/删镜头，含 `move` 局部合并与 `subjects` 无缝增改，自动按 `window[0]` 维持时间序。
  *
- *   /scene/<field>[/…]                     场景字段（environment / template / tags / dressing）
- *   /scene/setPieces/<id>[/<field>/…]      场景件：整件 add / remove / replace，或改其中一个字段
- *   /actors/<id>[/<field>/…]               角色：同上
- *   /shots/<id>[/<field>/…]                镜头：同上（新增镜头按 window 起点插入时间序）
- *   /blocking/<actorId>                    某个角色的全部走位：add / replace（值是动作数组）/ remove
+ * 应用完再走导演计划自己的无损归一与校验（引用存在、窗口递增…）；任何一条不过 → 整批拒绝，
+ * 不落半截，并列出当前有效实体名或模板锚点。不改变规范化计划 → `unchanged: true`，调用方不写画布、不重编译。
  *
- * 应用完再走导演计划自己的无损归一与校验（引用存在、窗口递增…）；任何一条不过 → 整份补丁拒绝，
- * 不落半截。补丁不改变规范化计划 → `unchanged: true`，调用方不写画布、不重编译。
- *
- * `touched` 列出补丁**直接改到**的计划实体（`shot:<id>` / `actor:<id>` / `setPiece:<id>` / `scene` /
- * `blocking:<actorId>`），3c 的覆盖层用它判断哪条手改让位于新指令。
+ * `touched` 列出直接改到的计划实体（`shot:<id>` / `actor:<id>` / `setPiece:<id>` / `scene` /
+ * `blocking:<actorId>`），3c 覆盖层与未选中手调舞台守卫沿用同一份词表。
  */
 import { stableProjectAgentJson } from '../legacyAgentJson'
 import { synchronousSha256 } from '../synchronousSha256'
-import { parseDirectorPlan, type DirectorPlan } from './directorPlanSchema'
-
-export const DIRECTOR_PLAN_EDIT_OPS = ['add', 'remove', 'replace'] as const
-export type DirectorPlanEditOp = (typeof DIRECTOR_PLAN_EDIT_OPS)[number]
-export type DirectorPlanEdit = Readonly<{ op: DirectorPlanEditOp; path: string; value?: unknown }>
+import { normalizeDirectorMove, parseDirectorPlan, type DirectorPlan } from './directorPlanSchema'
 
 export type DirectorPlanPatchResult =
   | Readonly<{ ok: true; plan: DirectorPlan; unchanged: boolean; touched: readonly string[] }>
   | Readonly<{ ok: false; errors: readonly string[] }>
 
+export type DirectorActorUpsert = Readonly<{
+  id: string
+  remove?: boolean
+  kind?: string
+  desc?: string
+  placement?: Readonly<{ relation: string; ref: string }>
+  anchors?: Readonly<Record<string, Readonly<{ x: number; y: number; z: number }> | undefined>>
+}>
+
+export type DirectorSetPieceUpsert = Readonly<{
+  id: string
+  remove?: boolean
+  kind?: string
+  relation?: Readonly<{ type: string; ref: string }>
+}>
+
+export type DirectorBlockingActionInput = Readonly<{
+  verb: string
+  target?: string
+  window: readonly [number, number] | readonly number[]
+  action?: string
+}>
+
+export type DirectorBlockingUpsert = Readonly<{
+  actor: string
+  remove?: boolean
+  actions?: readonly DirectorBlockingActionInput[]
+}>
+
+export type DirectorSceneUpsert = Readonly<{
+  environment?: string
+  template?: string
+  tags?: readonly string[]
+}>
+
+export type DirectorCastUpsert = Readonly<{
+  actors?: readonly DirectorActorUpsert[]
+  setPieces?: readonly DirectorSetPieceUpsert[]
+  blocking?: readonly DirectorBlockingUpsert[]
+  scene?: DirectorSceneUpsert
+}>
+
+export type DirectorShotMoveUpsert = Readonly<{
+  kind?: string
+  direction?: string
+  amount?: number
+  speed?: string
+  easing?: string
+}>
+
+export type DirectorShotUpsert = Readonly<{
+  id: string
+  remove?: boolean
+  window?: readonly [number, number] | readonly number[]
+  transitionIn?: string
+  subject?: string
+  subjects?: readonly string[]
+  size?: string
+  angle?: string | Readonly<{ over_shoulder: string }> | Readonly<{ pov: string }>
+  height?: string
+  move?: DirectorShotMoveUpsert
+}>
+
+export type DirectorCameraUpsert = Readonly<{
+  shots: readonly DirectorShotUpsert[]
+}>
+
 type Json = Record<string, unknown>
+
+const TEMPLATE_ANCHOR_HINTS: Readonly<Record<string, string>> = Object.freeze({
+  street: 's1-street-ground, s1-street-road-left, s1-street-road-right, s1-street-building-left, s1-street-building-right',
+  room: 's1-room-floor, s1-room-back, s1-room-left',
+  courtyard: 's1-courtyard-ground, s1-courtyard-wall-north, s1-courtyard-wall-east, s1-courtyard-gate, s1-courtyard-tree',
+  product_stage: 's1-product-ground, s1-product-backdrop, s1-product-pedestal',
+})
 
 /** 修订号 = 规范化计划的内容哈希：同一份计划同一个号，撤销回去号也回去（ABA 无害——内容相同）。 */
 export function directorPlanRevision(plan: DirectorPlan): string {
@@ -40,179 +105,276 @@ export function canonicalDirectorPlan(plan: DirectorPlan): DirectorPlan {
   return JSON.parse(JSON.stringify(plan)) as DirectorPlan
 }
 
-function isRecord(value: unknown): value is Json {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-}
-
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
 }
 
-function decodeSegment(segment: string): string {
-  return segment.replace(/~1/g, '/').replace(/~0/g, '~')
-}
-
-function splitPath(path: string): string[] | null {
-  if (typeof path !== 'string' || !path.startsWith('/')) return null
-  const segments = path.slice(1).split('/').map(decodeSegment)
-  return segments.every((segment) => segment.length > 0) ? segments : null
-}
-
-/** 实体内部的字段级 add / remove / replace（RFC 6902 对象成员语义；数组只认整值替换或数字下标替换）。 */
-function applyInside(entity: Json, rest: string[], edit: DirectorPlanEdit, where: string, errors: string[]): void {
-  let parent: unknown = entity
-  for (const key of rest.slice(0, -1)) {
-    const next: unknown = Array.isArray(parent) ? parent[Number(key)] : isRecord(parent) ? parent[key] : undefined
-    if (next === undefined || next === null || typeof next !== 'object') {
-      errors.push(`${edit.path}: ${where} has no field ${key}`)
-      return
-    }
-    parent = next
-  }
-  const last = rest[rest.length - 1]
-  if (Array.isArray(parent)) {
-    const index = Number(last)
-    if (!Number.isInteger(index) || index < 0 || index >= parent.length || edit.op !== 'replace') {
-      errors.push(`${edit.path}: array items can only be replaced by an existing index`)
-      return
-    }
-    parent[index] = clone(edit.value)
-    return
-  }
-  if (!isRecord(parent)) {
-    errors.push(`${edit.path}: ${where} has no field ${last}`)
-    return
-  }
-  const exists = Object.prototype.hasOwnProperty.call(parent, last)
-  if (edit.op === 'remove') {
-    if (!exists) errors.push(`${edit.path}: nothing to remove`)
-    else delete parent[last]
-    return
-  }
-  if (edit.value === undefined) {
-    errors.push(`${edit.path}: ${edit.op} needs a value`)
-    return
-  }
-  if (edit.op === 'replace' && !exists) {
-    errors.push(`${edit.path}: ${where} has no field ${last} to replace; use add`)
-    return
-  }
-  parent[last] = clone(edit.value)
-}
-
-type NamedCollection = Readonly<{ list: Json[]; label: string; touched: (id: string) => string }>
-
-function applyNamed(collection: NamedCollection, id: string, rest: string[], edit: DirectorPlanEdit, errors: string[], ordered?: (list: Json[]) => void): string | null {
-  const index = collection.list.findIndex((item) => item.id === id)
-  if (rest.length > 0) {
-    if (index < 0) {
-      errors.push(`${edit.path}: no ${collection.label} named ${id}`)
-      return null
-    }
-    if (rest[0] === 'id') {
-      errors.push(`${edit.path}: a ${collection.label} id is its name; remove it and add a new one instead`)
-      return null
-    }
-    applyInside(collection.list[index], rest, edit, `${collection.label} ${id}`, errors)
-    return collection.touched(id)
-  }
-  if (edit.op === 'remove') {
-    if (index < 0) errors.push(`${edit.path}: no ${collection.label} named ${id}`)
-    else collection.list.splice(index, 1)
-    return collection.touched(id)
-  }
-  if (!isRecord(edit.value)) {
-    errors.push(`${edit.path}: ${edit.op} needs the whole ${collection.label} object as value`)
-    return null
-  }
-  if (edit.value.id !== undefined && edit.value.id !== id) {
-    errors.push(`${edit.path}: value.id ${String(edit.value.id)} does not match the path name ${id}`)
-    return null
-  }
-  const value = { ...clone(edit.value), id }
-  if (edit.op === 'add') {
-    if (index >= 0) {
-      errors.push(`${edit.path}: ${collection.label} ${id} already exists; use replace`)
-      return null
-    }
-    collection.list.push(value)
-    ordered?.(collection.list)
-  } else {
-    if (index < 0) {
-      errors.push(`${edit.path}: no ${collection.label} named ${id}; use add`)
-      return null
-    }
-    collection.list[index] = value
-  }
-  return collection.touched(id)
+function definedEntries(record: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(record).filter(([, value]) => value !== undefined))
 }
 
 function windowStart(item: Json): number {
   return Array.isArray(item.window) && typeof item.window[0] === 'number' ? item.window[0] : Number.POSITIVE_INFINITY
 }
 
-/** 新增镜头落在时间序里（稳定排序，同起点保持原相对次序）：编译器按数组顺序接「连续镜头」。 */
+/** 新增或调整窗口的镜头落在时间序里（稳定排序，同起点保持原相对次序）：编译器按数组顺序接「连续镜头」。 */
 function orderShotsByStart(list: Json[]): void {
   const sorted = list.map((item, index) => ({ item, index })).sort((a, b) => windowStart(a.item) - windowStart(b.item) || a.index - b.index)
   sorted.forEach((entry, index) => { list[index] = entry.item })
 }
 
-export function applyDirectorPlanEdits(base: DirectorPlan, edits: readonly DirectorPlanEdit[]): DirectorPlanPatchResult {
-  const source = clone(base) as unknown as Json & { scene: Json & { setPieces?: Json[] }; actors: Json[]; shots: Json[]; blocking?: Json[] }
-  const draft = { ...source, scene: { ...source.scene, setPieces: source.scene.setPieces ?? [] }, blocking: source.blocking ?? [] }
-  const errors: string[] = []
-  const touched = new Set<string>()
-  if (edits.length === 0) errors.push('edits: give at least one edit')
-  for (const edit of edits) {
-    if (!DIRECTOR_PLAN_EDIT_OPS.includes(edit.op)) {
-      errors.push(`${edit.path}: unsupported op ${String(edit.op)} (add, remove, replace)`)
-      continue
+function finalizeDraft(base: DirectorPlan, draft: Json & { scene: Json & { setPieces: Json[] }; actors: Json[]; shots: Json[]; blocking: Json[] }, touched: ReadonlySet<string>): DirectorPlanPatchResult {
+  const actorIds = draft.actors.map((actor) => String(actor.id ?? '')).filter(Boolean)
+  const actorSet = new Set(actorIds)
+  const setPieceIds = draft.scene.setPieces.map((piece) => String(piece.id ?? '')).filter(Boolean)
+  const missingBlockingActors = [...new Set(draft.blocking.map((row) => String(row.actor ?? '')).filter((id) => id && !actorSet.has(id)))]
+  if (missingBlockingActors.length) {
+    return {
+      ok: false,
+      errors: missingBlockingActors.map((actor) => `blocking references unknown actor "${actor}"; existing actors: ${actorIds.join(', ') || 'none'}`),
     }
-    const segments = splitPath(edit.path)
-    if (!segments) {
-      errors.push(`${String(edit.path)}: path must look like /shots/<name>/size`)
-      continue
-    }
-    const [head, ...rest] = segments
-    let hit: string | null = null
-    if (head === 'scene' && rest[0] === 'setPieces' && rest.length >= 2) {
-      hit = applyNamed({ list: draft.scene.setPieces, label: 'set piece', touched: (id) => `setPiece:${id}` }, rest[1], rest.slice(2), edit, errors)
-    } else if (head === 'scene' && rest.length >= 1 && rest[0] !== 'setPieces') {
-      applyInside(draft.scene, rest, edit, 'scene', errors)
-      hit = 'scene'
-    } else if (head === 'actors' && rest.length >= 1) {
-      hit = applyNamed({ list: draft.actors, label: 'actor', touched: (id) => `actor:${id}` }, rest[0], rest.slice(1), edit, errors)
-    } else if (head === 'shots' && rest.length >= 1) {
-      hit = applyNamed({ list: draft.shots, label: 'shot', touched: (id) => `shot:${id}` }, rest[0], rest.slice(1), edit, errors, orderShotsByStart)
-    } else if (head === 'blocking' && rest.length === 1) {
-      const actor = rest[0]
-      const others: Json[] = draft.blocking.filter((item) => item.actor !== actor)
-      const had = others.length !== draft.blocking.length
-      if (edit.op === 'remove') {
-        if (!had) errors.push(`${edit.path}: actor ${actor} has no blocking`)
-        draft.blocking = others
-      } else if (!Array.isArray(edit.value) || !edit.value.every(isRecord)) {
-        errors.push(`${edit.path}: value must be the list of ${actor}'s actions`)
-      } else if (edit.op === 'add' && had) {
-        errors.push(`${edit.path}: actor ${actor} already has blocking; use replace`)
-      } else if (edit.op === 'replace' && !had) {
-        errors.push(`${edit.path}: actor ${actor} has no blocking to replace; use add`)
-      } else {
-        const actions = (edit.value as Json[]).map((item) => ({ ...clone(item), actor }))
-        draft.blocking = [...others, ...actions]
-      }
-      hit = `blocking:${actor}`
-    } else {
-      errors.push(`${edit.path}: unsupported path (use /scene/…, /scene/setPieces/<name>, /actors/<name>, /shots/<name>, /blocking/<actorName>)`)
-    }
-    if (hit) touched.add(hit)
   }
-  if (errors.length) return { ok: false, errors }
   const parsed = parseDirectorPlan(draft)
   if (!parsed.success) {
-    return { ok: false, errors: parsed.error.issues.map((issue) => `${issue.path.join('.') || '(plan)'}: ${issue.message}`) }
+    const validRefs = [...actorIds, ...setPieceIds]
+    const template = typeof draft.scene.template === 'string' ? draft.scene.template : undefined
+    const anchorHint = template && TEMPLATE_ANCHOR_HINTS[template] ? `; template "${template}" anchors: ${TEMPLATE_ANCHOR_HINTS[template]}` : ''
+    return {
+      ok: false,
+      errors: parsed.error.issues.map((issue) => {
+        const where = issue.path.join('.') || '(plan)'
+        if (issue.message.startsWith('unknown placement ref ')) {
+          return `${where}: ${issue.message} (valid refs: ${validRefs.join(', ') || 'none'}${anchorHint})`
+        }
+        if (issue.message.startsWith('unknown subject ')) {
+          return `${where}: ${issue.message} (existing actors: ${actorIds.join(', ') || 'none'})`
+        }
+        return `${where}: ${issue.message}`
+      }),
+    }
   }
   const plan = canonicalDirectorPlan(parsed.data)
   const unchanged = stableProjectAgentJson(plan) === stableProjectAgentJson(canonicalDirectorPlan(base))
   return { ok: true, plan, unchanged, touched: unchanged ? [] : [...touched] }
+}
+
+function draftOf(base: DirectorPlan): Json & { scene: Json & { setPieces: Json[] }; actors: Json[]; shots: Json[]; blocking: Json[] } {
+  const source = clone(base) as unknown as Json & { scene: Json & { setPieces?: Json[] }; actors: Json[]; shots: Json[]; blocking?: Json[] }
+  return {
+    ...source,
+    scene: { ...source.scene, setPieces: source.scene.setPieces ?? [] } as Json & { setPieces: Json[] },
+    blocking: source.blocking ?? [],
+  }
+}
+
+/** `stage_cast`：按实体名扁平增/改/删角色、场景件、走位与布景。 */
+export function applyDirectorCastUpsert(base: DirectorPlan, upsert: DirectorCastUpsert): DirectorPlanPatchResult {
+  const draft = draftOf(base)
+  const errors: string[] = []
+  const touched = new Set<string>()
+  const hasScene = Boolean(upsert.scene && Object.values(upsert.scene).some((value) => value !== undefined))
+  if (!upsert.actors?.length && !upsert.setPieces?.length && !upsert.blocking?.length && !hasScene) {
+    return { ok: false, errors: ['provide at least one of actors, setPieces, blocking or scene'] }
+  }
+
+  if (hasScene && upsert.scene) {
+    const { environment, template, tags } = upsert.scene
+    if (environment !== undefined) draft.scene.environment = environment
+    if (template !== undefined) draft.scene.template = template
+    if (tags !== undefined) draft.scene.tags = clone([...tags])
+    touched.add('scene')
+  }
+
+  for (const item of upsert.setPieces ?? []) {
+    const index = draft.scene.setPieces.findIndex((piece) => piece.id === item.id)
+    if (item.remove === true) {
+      if (index < 0) {
+        const names = draft.scene.setPieces.map((piece) => String(piece.id)).join(', ') || 'none'
+        errors.push(`setPieces.${item.id}: set piece "${item.id}" not found (existing setPieces: ${names})`)
+      } else {
+        draft.scene.setPieces.splice(index, 1)
+        touched.add(`setPiece:${item.id}`)
+      }
+      continue
+    }
+    if (index >= 0) {
+      const merged = {
+        ...draft.scene.setPieces[index],
+        ...(item.kind !== undefined ? { kind: item.kind } : {}),
+        ...(item.relation !== undefined ? { relation: clone(item.relation) } : {}),
+      }
+      draft.scene.setPieces[index] = merged
+    } else {
+      if (!item.kind) {
+        errors.push(`setPieces.${item.id}: new set piece "${item.id}" requires kind`)
+        continue
+      }
+      draft.scene.setPieces.push({
+        id: item.id,
+        kind: item.kind,
+        ...(item.relation !== undefined ? { relation: clone(item.relation) } : {}),
+      })
+    }
+    touched.add(`setPiece:${item.id}`)
+  }
+
+  for (const item of upsert.actors ?? []) {
+    const index = draft.actors.findIndex((actor) => actor.id === item.id)
+    if (item.remove === true) {
+      if (index < 0) {
+        const names = draft.actors.map((actor) => String(actor.id)).join(', ') || 'none'
+        errors.push(`actors.${item.id}: actor "${item.id}" not found (existing actors: ${names})`)
+        continue
+      }
+      const referencingShots = draft.shots
+        .filter((shot) => String(shot.subject ?? '').split('.')[0] === item.id)
+        .map((shot) => String(shot.id))
+      if (referencingShots.length) {
+        errors.push(`actors.${item.id}: cannot remove actor "${item.id}" while shot(s) ${referencingShots.join(', ')} use it as subject; update those shots first with stage_camera`)
+        continue
+      }
+      if (draft.actors.length <= 1) {
+        errors.push(`actors.${item.id}: cannot remove the last actor in the scene`)
+        continue
+      }
+      draft.actors.splice(index, 1)
+      draft.blocking = draft.blocking.filter((row) => row.actor !== item.id)
+      for (const shot of draft.shots) {
+        if (Array.isArray(shot.subjects)) {
+          const remaining = shot.subjects.filter((entry) => entry !== item.id)
+          if (remaining.length) shot.subjects = remaining
+          else delete shot.subjects
+        }
+      }
+      touched.add(`actor:${item.id}`)
+      continue
+    }
+    if (index >= 0) {
+      draft.actors[index] = {
+        ...draft.actors[index],
+        ...(item.kind !== undefined ? { kind: item.kind } : {}),
+        ...(item.desc !== undefined ? { desc: item.desc } : {}),
+        ...(item.placement !== undefined ? { placement: clone(item.placement) } : {}),
+        ...(item.anchors !== undefined ? { anchors: clone(item.anchors) } : {}),
+      }
+    } else {
+      const missing = [
+        !item.kind ? 'kind' : null,
+        !item.desc ? 'desc' : null,
+        !item.placement ? 'placement' : null,
+      ].filter(Boolean)
+      if (missing.length) {
+        errors.push(`actors.${item.id}: new actor "${item.id}" requires ${missing.join(', ')}`)
+        continue
+      }
+      draft.actors.push({
+        id: item.id,
+        kind: item.kind,
+        desc: item.desc,
+        placement: clone(item.placement),
+        ...(item.anchors !== undefined ? { anchors: clone(item.anchors) } : {}),
+      })
+    }
+    touched.add(`actor:${item.id}`)
+  }
+
+  for (const item of upsert.blocking ?? []) {
+    const others = draft.blocking.filter((row) => row.actor !== item.actor)
+    if (item.remove === true) {
+      draft.blocking = others
+      touched.add(`blocking:${item.actor}`)
+      continue
+    }
+    if (!Array.isArray(item.actions)) {
+      errors.push(`blocking.${item.actor}: provide actions[] (or remove: true) for actor "${item.actor}"`)
+      continue
+    }
+    const actions = item.actions.map((action) => ({ ...clone(action), actor: item.actor }))
+    draft.blocking = [...others, ...actions]
+    touched.add(`blocking:${item.actor}`)
+  }
+
+  if (errors.length) return { ok: false, errors }
+  return finalizeDraft(base, draft, touched)
+}
+
+/** `stage_camera`：按镜头名扁平增/改/删镜头，含 `move` 局部合并与 `subjects` 无缝增改，自动按 `window[0]` 排序。 */
+export function applyDirectorCameraUpsert(base: DirectorPlan, upsert: DirectorCameraUpsert): DirectorPlanPatchResult {
+  const draft = draftOf(base)
+  const errors: string[] = []
+  const touched = new Set<string>()
+  if (!upsert.shots.length) {
+    return { ok: false, errors: ['shots: provide at least one shot update'] }
+  }
+
+  for (const item of upsert.shots) {
+    const index = draft.shots.findIndex((shot) => shot.id === item.id)
+    if (item.remove === true) {
+      if (index < 0) {
+        const names = draft.shots.map((shot) => String(shot.id)).join(', ') || 'none'
+        errors.push(`shots.${item.id}: shot "${item.id}" not found (existing shots: ${names})`)
+        continue
+      }
+      if (draft.shots.length <= 1) {
+        errors.push(`shots.${item.id}: cannot remove shot "${item.id}" because a 3D-BOX plan must keep at least one shot`)
+        continue
+      }
+      draft.shots.splice(index, 1)
+      touched.add(`shot:${item.id}`)
+      continue
+    }
+    if (index >= 0) {
+      const existing = draft.shots[index]
+      const existingMove = (existing.move && typeof existing.move === 'object' ? existing.move : {}) as Record<string, unknown>
+      const mergedMove = item.move
+        ? normalizeDirectorMove({ ...existingMove, ...definedEntries(clone(item.move) as Record<string, unknown>) })
+        : existing.move
+      draft.shots[index] = {
+        ...existing,
+        ...(item.window !== undefined ? { window: clone([...item.window]) } : {}),
+        ...(item.transitionIn !== undefined ? { transitionIn: item.transitionIn } : {}),
+        ...(item.subject !== undefined ? { subject: item.subject } : {}),
+        ...(item.subjects !== undefined ? { subjects: clone([...item.subjects]) } : {}),
+        ...(item.size !== undefined ? { size: item.size } : {}),
+        ...(item.angle !== undefined ? { angle: clone(item.angle) } : {}),
+        ...(item.height !== undefined ? { height: item.height } : {}),
+        ...(mergedMove !== undefined ? { move: mergedMove } : {}),
+      }
+    } else {
+      const missing = [
+        item.window === undefined ? 'window' : null,
+        item.subject === undefined ? 'subject' : null,
+        item.size === undefined ? 'size' : null,
+        item.angle === undefined ? 'angle' : null,
+        item.height === undefined ? 'height' : null,
+      ].filter(Boolean)
+      if (missing.length) {
+        errors.push(`shots.${item.id}: new shot "${item.id}" requires ${missing.join(', ')}`)
+        continue
+      }
+      const nextMove = item.move
+        ? normalizeDirectorMove(definedEntries(clone(item.move) as Record<string, unknown>)) as Record<string, unknown>
+        : { kind: 'static' }
+      if (!nextMove.kind) {
+        errors.push(`shots.${item.id}.move.kind: new shot "${item.id}" with move must specify move.kind`)
+        continue
+      }
+      draft.shots.push({
+        id: item.id,
+        window: clone([...item.window!]),
+        transitionIn: item.transitionIn ?? 'cut',
+        subject: item.subject,
+        ...(item.subjects !== undefined ? { subjects: clone([...item.subjects]) } : {}),
+        size: item.size,
+        angle: clone(item.angle),
+        height: item.height,
+        move: nextMove,
+      })
+    }
+    touched.add(`shot:${item.id}`)
+  }
+
+  if (errors.length) return { ok: false, errors }
+  orderShotsByStart(draft.shots)
+  return finalizeDraft(base, draft, touched)
 }

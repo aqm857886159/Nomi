@@ -3,6 +3,10 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { validateReferenceEdge, type EdgeSkipReason } from './referenceEdgeCapability'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { storyboardLabelSource } from '../../generation/list/storyboardLabels'
+import { readDirectorSessionProject } from '../nodes/director/directorSessionRegistry'
+import { DIRECTOR_NODE_KIND, DIRECTOR_PLAN_META_KEY, DIRECTOR_PROJECT_META_KEY } from '../nodes/director/model/directorNodeMeta'
+import { normalizeDirectorProject } from '../nodes/director/model/directorProject'
+import { deriveDirectorOverrides, readDirectorCompiledBase } from '../nodes/director/model/planOverrides'
 
 export type CreateGenerationNodeToolInput = {
   kind: GenerationNodeKind
@@ -20,14 +24,30 @@ export function readGenerationCanvasSnapshot() {
   return useGenerationCanvasStore.getState().readSnapshot()
 }
 
+/** 找出当前画布上已有创作者手调覆盖的 3D-BOX 节点（只读，不落盘），与 applyDirectorWrite 用同一套判据。 */
+function readDirectorHandAdjustedIds(nodes: readonly GenerationCanvasNode[]): string[] {
+  const ids: string[] = []
+  for (const node of nodes) {
+    if (node.kind !== DIRECTOR_NODE_KIND) continue
+    const planMeta = node.meta?.[DIRECTOR_PLAN_META_KEY] as { compiledBase?: unknown } | undefined
+    const compiledBase = readDirectorCompiledBase(planMeta?.compiledBase)
+    if (!compiledBase) continue
+    const current = readDirectorSessionProject(node.id) ?? normalizeDirectorProject(node.meta?.[DIRECTOR_PROJECT_META_KEY])
+    if (deriveDirectorOverrides(compiledBase, current).length > 0) ids.push(node.id)
+  }
+  return ids
+}
+
 /**
- * Agent / MCP 的 canvas.read 源：画布快照 + 分镜编号源（`storyboards`）。
+ * Agent / MCP 的 canvas.read 源：画布快照 + 分镜编号源（`storyboards`）+ 3D-BOX 手调标记（`directorHandAdjustedIds`）。
  * 分镜镜头对模型只报分镜号（「<分镜名> · 镜 03」），编号在 canvasRead 投影里按同一个 owner 解析。
  */
 export function readCanvasReadSource() {
+  const snapshot = readGenerationCanvasSnapshot()
   return {
-    ...readGenerationCanvasSnapshot(),
+    ...snapshot,
     storyboards: storyboardLabelSource(useWorkbenchStore.getState().storyboardDesignsByDocumentId),
+    directorHandAdjustedIds: readDirectorHandAdjustedIds(snapshot.nodes),
   }
 }
 

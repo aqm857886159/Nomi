@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { directorWriteSemanticInputSchema, type DirectorWriteInput } from '../../../../../../electron/shared/agentCapabilities/directorWrite'
 import { applyProposalBatch } from '../../../agent/proposalTxn'
 import { applyCompensationOps } from '../../../agent/proposalUndo'
-import { generationCanvasTools } from '../../../agent/generationCanvasTools'
+import { generationCanvasTools, readCanvasReadSource } from '../../../agent/generationCanvasTools'
 import { useGenerationCanvasStore } from '../../../store/generationCanvasStore'
 import { createDirectorEditorPersistence } from '../directorEditorPersistence'
 import { registerDirectorSession } from '../directorSessionRegistry'
@@ -82,7 +82,7 @@ describe('3c 按指令最小改动 + 手改覆盖层', () => {
     handEditClosed(director.directorNodeId, (project) => Object.assign(cameraOf(project, 'shot:wide/camera'), narrowed(cameraOf(project, 'shot:wide/camera'))))
     const before = JSON.stringify(nodeById(director.directorNodeId)?.meta)
     compileCalls.count = 0
-    const { result, compensation } = await run({ operation: 'patch_director_plan', directorNodeId: director.directorNodeId, baseRevision: director.revision, edits: [{ op: 'replace', path: '/shots/close/size', value: '中景' }] })
+    const { result, compensation } = await run({ operation: 'upsert_director_camera', directorNodeId: director.directorNodeId, baseRevision: director.revision, shots: [{ id: 'close', size: '中景' }] })
     expect(result).toMatchObject({ applied: true, unchanged: true, reorderedOverrides: [], changedEntities: [] })
     expect(compileCalls.count).toBe(0)
     expect(JSON.stringify(nodeById(director.directorNodeId)?.meta)).toBe(before)
@@ -99,7 +99,7 @@ describe('3c 按指令最小改动 + 手改覆盖层', () => {
     const handEdited = JSON.stringify(nodeById(director.directorNodeId)?.meta)
     const wideBefore = cameraOf(projectOf(director.directorNodeId), 'shot:wide/camera')
 
-    const { result, compensation, proposalId } = await run({ operation: 'patch_director_plan', directorNodeId: director.directorNodeId, baseRevision: director.revision, edits: [{ op: 'replace', path: '/shots/close/size', value: '特写' }] })
+    const { result, compensation, proposalId } = await run({ operation: 'upsert_director_camera', directorNodeId: director.directorNodeId, baseRevision: director.revision, shots: [{ id: 'close', size: '特写' }] })
     expect(result.applied && result.unchanged).toBe(false)
     if (!result.applied) return
     expect(result.reorderedOverrides).toEqual(expect.arrayContaining(['shot:close/camera.motionTrajectory', 'shot:close/camera.fov']))
@@ -121,7 +121,7 @@ describe('3c 按指令最小改动 + 手改覆盖层', () => {
     handEditClosed(director.directorNodeId, (project) => Object.assign(cameraOf(project, 'shot:close/camera'), narrowed(cameraOf(project, 'shot:close/camera'))))
     const closeHand = cameraOf(projectOf(director.directorNodeId), 'shot:close/camera').motionTrajectory
     // 只改朋友的站位：close 机位拍的是朋友，会被连带重算，但补丁没有直接点名它
-    const { result } = await run({ operation: 'patch_director_plan', directorNodeId: director.directorNodeId, baseRevision: director.revision, edits: [{ op: 'replace', path: '/actors/friend/placement', value: { relation: 'left_of', ref: 'reader' } }] })
+    const { result } = await run({ operation: 'upsert_director_cast', directorNodeId: director.directorNodeId, baseRevision: director.revision, actors: [{ id: 'friend', placement: { relation: 'left_of', ref: 'reader' } }] })
     if (!result.applied) throw new Error(JSON.stringify(result))
     expect(result.touched).toEqual(['actor:friend'])
     expect(result.changedEntities).toContain('shot:close/camera')
@@ -135,7 +135,7 @@ describe('3c 按指令最小改动 + 手改覆盖层', () => {
     const handMeasured = summarizeDirectorShots(projectOf(director.directorNodeId)).find((cut) => cut.cameraId === 'shot:wide/camera')
     const compiledWide = director.cuts.find((cut) => cut.shot === 'wide')
     expect(handMeasured?.shotSize).not.toBe(compiledWide?.shotSize)
-    const { result } = await run({ operation: 'patch_director_plan', directorNodeId: director.directorNodeId, baseRevision: director.revision, edits: [{ op: 'replace', path: '/shots/close/size', value: '特写' }] })
+    const { result } = await run({ operation: 'upsert_director_camera', directorNodeId: director.directorNodeId, baseRevision: director.revision, shots: [{ id: 'close', size: '特写' }] })
     if (!result.applied) throw new Error('patch failed')
     expect(result.cuts.find((cut) => cut.shot === 'wide')?.shotSize).toBe(handMeasured?.shotSize)
   })
@@ -159,7 +159,7 @@ describe('3c 按指令最小改动 + 手改覆盖层', () => {
       store.getState().updateCamera(close.id, narrowed(close))
       expect(sync.isDirty()).toBe(true) // 2 秒自动保存还没到
       useGenerationCanvasStore.setState({ selectedNodeIds: [] }) // 即使画布选区清空，导演台开着仍允许主动覆盖
-      const { result, compensation } = await run({ operation: 'patch_director_plan', directorNodeId: director.directorNodeId, baseRevision: director.revision, edits: [{ op: 'replace', path: '/shots/close/size', value: '特写' }] })
+      const { result, compensation } = await run({ operation: 'upsert_director_camera', directorNodeId: director.directorNodeId, baseRevision: director.revision, shots: [{ id: 'close', size: '特写' }] })
       if (!result.applied) throw new Error('patch failed')
       expect(result.reorderedOverrides).toContain('shot:close/camera.motionTrajectory')
       expect(adopt()).toBe(false) // 节点上的是编辑器自己刚写出去的那份
@@ -182,7 +182,7 @@ describe('3c 按指令最小改动 + 手改覆盖层', () => {
     const { compiledBase: _drop, ...legacyPlanMeta } = meta[DIRECTOR_PLAN_META_KEY] as Record<string, unknown>
     useGenerationCanvasStore.getState().updateNode(director.directorNodeId, { meta: { ...meta, [DIRECTOR_PLAN_META_KEY]: legacyPlanMeta } })
     handEditClosed(director.directorNodeId, (project) => Object.assign(cameraOf(project, 'shot:wide/camera'), narrowed(cameraOf(project, 'shot:wide/camera'))))
-    const { result } = await run({ operation: 'patch_director_plan', directorNodeId: director.directorNodeId, baseRevision: director.revision, edits: [{ op: 'replace', path: '/shots/close/size', value: '特写' }] })
+    const { result } = await run({ operation: 'upsert_director_camera', directorNodeId: director.directorNodeId, baseRevision: director.revision, shots: [{ id: 'close', size: '特写' }] })
     if (!result.applied) throw new Error('patch failed')
     expect(cameraOf(projectOf(director.directorNodeId), 'shot:wide/camera').motionTrajectory?.every((point) => point.fov === 18)).toBe(true)
     expect((nodeById(director.directorNodeId)?.meta?.[DIRECTOR_PLAN_META_KEY] as { compiledBase?: unknown }).compiledBase).toBeTruthy()
@@ -197,40 +197,55 @@ describe('3c 按指令最小改动 + 手改覆盖层', () => {
     const before = JSON.stringify(nodeById(director.directorNodeId)?.meta)
 
     const sceneAttempt = await run({
-      operation: 'patch_director_plan',
+      operation: 'upsert_director_cast',
       directorNodeId: director.directorNodeId,
       baseRevision: director.revision,
-      edits: [{ op: 'replace', path: '/scene/template', value: 'street' }],
+      scene: { template: 'street' },
     })
     expect(sceneAttempt.result).toMatchObject({ applied: false, rejected: 'invalid_patch' })
     if (!sceneAttempt.result.applied) {
       expect(sceneAttempt.result.messages.join(' ')).toMatch(/not selected or open/i)
+      expect(sceneAttempt.result.messages.join(' ')).toMatch(/stage_scene/)
     }
     expect(sceneAttempt.compensation).toEqual([])
     expect(JSON.stringify(nodeById(director.directorNodeId)?.meta)).toBe(before)
 
     const overrideAttempt = await run({
-      operation: 'patch_director_plan',
+      operation: 'upsert_director_camera',
       directorNodeId: director.directorNodeId,
       baseRevision: director.revision,
-      edits: [{ op: 'replace', path: '/shots/close/size', value: '特写' }],
+      shots: [{ id: 'close', size: '特写' }],
     })
     expect(overrideAttempt.result).toMatchObject({ applied: false, rejected: 'invalid_patch' })
     if (!overrideAttempt.result.applied) {
       expect(overrideAttempt.result.messages.join(' ')).toMatch(/hand adjustments/i)
+      expect(overrideAttempt.result.messages.join(' ')).toMatch(/stage_scene/)
     }
     expect(overrideAttempt.compensation).toEqual([])
     expect(JSON.stringify(nodeById(director.directorNodeId)?.meta)).toBe(before)
+  })
+
+  it('readCanvasReadSource 仅对手调过的 3D-BOX 节点标出 directorHandAdjustedIds', async () => {
+    const clean = await created()
+    const tuned = await created()
+    expect(readCanvasReadSource().directorHandAdjustedIds).not.toContain(clean.directorNodeId)
+    expect(readCanvasReadSource().directorHandAdjustedIds).not.toContain(tuned.directorNodeId)
+    handEditClosed(tuned.directorNodeId, (project) => {
+      Object.assign(cameraOf(project, 'shot:close/camera'), narrowed(cameraOf(project, 'shot:close/camera')))
+    })
+    const ids = readCanvasReadSource().directorHandAdjustedIds ?? []
+    expect(ids).toContain(tuned.directorNodeId)
+    expect(ids).not.toContain(clean.directorNodeId)
   })
 
   it('未选中且未打开时：零手调 AI 节点与未碰手调实体的局部补丁照常放行且保留手调', async () => {
     const pureAi = await created()
     useGenerationCanvasStore.setState({ selectedNodeIds: [] })
     const purePatch = await run({
-      operation: 'patch_director_plan',
+      operation: 'upsert_director_camera',
       directorNodeId: pureAi.directorNodeId,
       baseRevision: pureAi.revision,
-      edits: [{ op: 'replace', path: '/shots/close/size', value: '特写' }],
+      shots: [{ id: 'close', size: '特写' }],
     })
     expect(purePatch.result).toMatchObject({ applied: true, unchanged: false, reorderedOverrides: [] })
 
@@ -241,10 +256,10 @@ describe('3c 按指令最小改动 + 手改覆盖层', () => {
     const wideHand = cameraOf(projectOf(handTuned.directorNodeId), 'shot:wide/camera').motionTrajectory
     useGenerationCanvasStore.setState({ selectedNodeIds: [] })
     const safePatch = await run({
-      operation: 'patch_director_plan',
+      operation: 'upsert_director_camera',
       directorNodeId: handTuned.directorNodeId,
       baseRevision: handTuned.revision,
-      edits: [{ op: 'replace', path: '/shots/close/size', value: '特写' }],
+      shots: [{ id: 'close', size: '特写' }],
     })
     expect(safePatch.result).toMatchObject({ applied: true, unchanged: false, reorderedOverrides: [] })
     expect(cameraOf(projectOf(handTuned.directorNodeId), 'shot:wide/camera').motionTrajectory).toEqual(wideHand)
@@ -255,10 +270,10 @@ describe('3c 按指令最小改动 + 手改覆盖层', () => {
     useGenerationCanvasStore.setState({ selectedNodeIds: [] })
     const before = JSON.stringify(nodeById(manual.id)?.meta)
     const { result, compensation } = await run({
-      operation: 'patch_director_plan',
+      operation: 'upsert_director_cast',
       directorNodeId: manual.id,
       baseRevision: 'dplan-0000000000000000',
-      edits: [{ op: 'replace', path: '/scene/template', value: 'street' }],
+      scene: { template: 'street' },
     })
     expect(result).toMatchObject({ applied: false, rejected: 'target_missing' })
     if (!result.applied) expect(result.messages.join(' ')).toMatch(/hand-built or legacy/i)
@@ -291,7 +306,7 @@ describe('遗留 ②：预演时长以镜头时长为准', () => {
     const shot = videoShot(6)
     const { result } = await run({ operation: 'create_director_plan', shotNodeId: shot, plan: plan(6) } as DirectorWriteInput)
     if (!result.applied) throw new Error('create failed')
-    const { result: patched } = await run({ operation: 'patch_director_plan', directorNodeId: result.directorNodeId, baseRevision: result.revision, edits: [{ op: 'replace', path: '/shots/close/window', value: [3, 8] }] })
+    const { result: patched } = await run({ operation: 'upsert_director_camera', directorNodeId: result.directorNodeId, baseRevision: result.revision, shots: [{ id: 'close', window: [3, 8] }] })
     expect(patched).toMatchObject({ applied: false, rejected: 'compile_failed' })
     const free = videoShot()
     const { result: unconstrained } = await run({ operation: 'create_director_plan', shotNodeId: free, plan: plan(8) } as DirectorWriteInput)

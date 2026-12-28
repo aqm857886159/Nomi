@@ -2,7 +2,7 @@
  * [INPUT]: 依赖 ./directorNodeMeta 的 DIRECTOR_NODE_KIND / DIRECTOR_PLAN_META_KEY、../../../model/generationCanvasTypes
  * [OUTPUT]: 对外提供 DirectorPatchNotes、readDirectorPatchNotes、recordDirectorPatchNote（唯一写法：记一笔、只留最近 20 笔）、directorPatchNoteTargets（被覆盖的手调 → 用户认得的对象：镜头 N / 角色名）、
  *           findDirectorPatchNote（按提议 id 在画布上找那一笔补丁覆盖了什么）
- * [POS]: 「这次改动覆盖了你在镜头 2 的手调，可撤销」的数据：stage_shot 补丁（applyDirectorWrite）把每一笔覆盖掉的手调按提议 id
+ * [POS]: 「这次改动覆盖了你在镜头 2 的手调，可撤销」的数据：director.write（applyDirectorWrite）把每一笔覆盖掉的手调按提议 id
  *        记在导演节点的计划 meta 上（patchNotes），Agent 面板在那一笔的工具行下面确定性地说出来——不靠模型复述（真实测试 ④ 里 DeepSeek 一句没提）。
  *        撤销那一笔 = 整份计划 meta 放回去，这条记录随之消失，面板上那句也就不再出现。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md

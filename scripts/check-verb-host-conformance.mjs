@@ -75,6 +75,7 @@ const { assetReadInputForAlias } = await load('electron/shared/agentCapabilities
 const { exportReadInputForAlias, exportWriteInputForAlias } = await load('electron/shared/agentCapabilities/exportCapabilities.ts')
 const { timelineWriteInputForAlias } = await load('electron/shared/agentCapabilities/timelineWrite.ts')
 const { canvasDeleteInputForAlias } = await load('electron/shared/agentCapabilities/canvasDelete.ts')
+const { DIRECTOR_WRITE_CAPABILITY, directorWriteSemanticInputSchema } = await load('electron/shared/agentCapabilities/directorWrite.ts')
 const { librarySearchInputForAlias } = await load('electron/shared/agentCapabilities/librarySearch.ts')
 const { skillWriteInputForAlias } = await load('electron/shared/agentCapabilities/skillWrite.ts')
 const { transcriptReadInputForAlias } = await load('electron/shared/agentCapabilities/transcriptRead.ts')
@@ -92,8 +93,6 @@ const TRANSLATOR_CONSUMED = {
   'read_script/scope': 'scope 是契约的 operation 判别值，翻译成 full/selection 后由方法名承载',
   'write_script/where': '同上：where 翻成 document.write 的 operation（insert/replace/append）',
   'arrange_canvas/tidy': '布尔开关本身就是 operation 判别（tidy:true → tidy_canvas），不作为字段下传',
-  'stage_shot/staging': '包裹对象摊平进 create_staging_reference 的字段',
-  'stage_shot/cameraMove': '包裹对象摊平进 create_camera_move 的字段',
   'make_artifact/fileType': '折进 artifact.fileType（节点内部结构），值仍在 payload 里',
   // 探针拿到的类型总是第一个枚举值 cut；别的类型和长度到没到，`timelineTools.test.ts` 用真内核逐个查。
   'set_transitions/items[].type': 'cut 就是「去掉转场」：折成 transition 的 action:remove，其余类型原样下传',
@@ -121,6 +120,11 @@ function hostBridge(lane, toolName, args) {
       if (!timelineWriteInputForAlias(toolName, args)) throw new Error(`timeline 桥不认 ${toolName}`)
       return
     case 'canvas':
+      if (toolName === DIRECTOR_WRITE_CAPABILITY.id) {
+        const parsed = directorWriteSemanticInputSchema.safeParse(args)
+        if (!parsed.success) throw new Error(issuesOf(parsed.error))
+        return
+      }
       if (!canvasDeleteInputForAlias(toolName, args)) throw new Error(`canvas 桥不认 ${toolName}`)
       return
     case 'librarySearch':
@@ -187,7 +191,7 @@ function instanceFor(schema, requiredOnly) {
 
 /**
  * 从一个合法种子出发，把 schema 允许的每个缺席字段逐个试着补上，保留仍然合法的那些。
- * 跨字段约束（`stage_shot` 的二选一、范围的两端同在）因此天然被尊重——不必在门岗里复述一遍。
+ * 跨字段约束（`stage_cast` 至少给一组变更、范围的两端同在）因此天然被尊重——不必在门岗里复述一遍。
  */
 function saturate(seed, published, verbSchema) {
   let current = clone(seed)
@@ -284,6 +288,8 @@ function hostFieldValues(value, out = []) {
   // 只有到达宿主的 taskKind、参数键能还原 media、options[].name 与 reset[]。
   if (typeof value.taskKind === 'string') out.push(modelKindForTaskKind(value.taskKind))
   if (isRecord(value.parameters)) out.push(...Object.keys(value.parameters))
+  if (typeof value.over_shoulder === 'string') out.push(`over_shoulder:${value.over_shoulder}`)
+  if (typeof value.pov === 'string') out.push(`pov:${value.pov}`)
   for (const item of Object.values(value)) hostFieldValues(item, out)
   return out
 }

@@ -151,12 +151,15 @@ function isAllArtifactDelivery(args: unknown): boolean {
  */
 const LEGACY_VERB_DISPLAY = {
   [LEGACY_SHOT_WRITE]: { name: 'agentResident.toolShotsDraft', summary: 'agentResident.toolShotsDraftSummary' },
+  stage_shot: { name: 'agentResident.toolStageShot', summary: 'agentResident.toolStageShotSummary' },
 } as const satisfies Record<string, { name: TranslationKey; summary: TranslationKey }>
 const VERB_DISPLAY = {
   write_node_text: { name: 'agentResident.toolNodeTextWrite', summary: 'agentResident.toolNodeTextWriteSummary' },
   arrange_canvas: { name: 'agentResident.toolCanvasArrange', summary: 'agentResident.toolCanvasArrangeSummary' },
   make_artifact: { name: 'agentResident.toolCanvasWriteArtifact', summary: 'agentResident.toolCanvasWriteArtifactSummary' },
-  stage_shot: { name: 'agentResident.toolStageShot', summary: 'agentResident.toolStageShotSummary' },
+  stage_scene: { name: 'agentResident.toolStageScene', summary: 'agentResident.toolStageSceneSummary' },
+  stage_cast: { name: 'agentResident.toolStageCast', summary: 'agentResident.toolStageCastSummary' },
+  stage_camera: { name: 'agentResident.toolStageCamera', summary: 'agentResident.toolStageCameraSummary' },
   add_shots: { name: 'agentResident.toolShotsAdd', summary: 'agentResident.toolShotsAddSummary' },
   add_anchors: { name: 'agentResident.toolAnchorsAdd', summary: 'agentResident.toolAnchorsAddSummary' },
   update_shots: { name: 'agentResident.toolShotsUpdate', summary: 'agentResident.toolShotsUpdateSummary' },
@@ -167,8 +170,8 @@ const VERB_DISPLAY = {
   find_transcript: { name: 'agentResident.toolTranscriptFind', summary: 'agentResident.toolTranscriptFindSummary' },
 } as const satisfies Record<string, { name: TranslationKey; summary: TranslationKey }>
 
-/** 只有一个动词的契约：契约 id 与动词说同一句话（审批卡 / 工具条可能拿契约 id 来问）。 */
-const CONTRACT_SOLE_VERB: Readonly<Record<string, keyof typeof VERB_DISPLAY>> = { 'director.write': 'stage_shot' }
+/** 契约 id 兜底到主动词说法（审批卡 / 工具条可能拿契约 id 来问）。 */
+const CONTRACT_SOLE_VERB: Readonly<Record<string, keyof typeof VERB_DISPLAY>> = { 'director.write': 'stage_scene' }
 
 function verbDisplay(name: string) {
   const verb = Object.prototype.hasOwnProperty.call(CONTRACT_SOLE_VERB, name) ? CONTRACT_SOLE_VERB[name] : name

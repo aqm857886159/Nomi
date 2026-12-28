@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseDirectorPlan, type DirectorPlan } from '../../../../../../electron/shared/director/directorPlanSchema'
-import { applyDirectorPlanEdits, type DirectorPlanEdit } from '../../../../../../electron/shared/director/planPatch'
+import { applyDirectorCameraUpsert, applyDirectorCastUpsert, type DirectorCameraUpsert, type DirectorCastUpsert } from '../../../../../../electron/shared/director/planPatch'
 import { compileDirectorPlan } from './compiler/directorPlanCompiler'
 import { createDirectorStore } from './directorStore'
 import { normalizeDirectorProject } from './directorProject'
@@ -27,8 +27,14 @@ function compiled(input: DirectorPlan): DirectorProject {
   return result.project
 }
 
-function patch(base: DirectorPlan, edits: DirectorPlanEdit[]) {
-  const result = applyDirectorPlanEdits(base, edits)
+function patchCamera(base: DirectorPlan, shots: DirectorCameraUpsert['shots']) {
+  const result = applyDirectorCameraUpsert(base, { shots })
+  if (!result.ok) throw new Error(result.errors.join('; '))
+  return result
+}
+
+function patchCast(base: DirectorPlan, input: DirectorCastUpsert) {
+  const result = applyDirectorCastUpsert(base, input)
   if (!result.ok) throw new Error(result.errors.join('; '))
   return result
 }
@@ -52,7 +58,7 @@ describe('planOverrides', () => {
     current.scenes[0].objects.splice(tree, 1)
     current.scenes.push({ ...current.scenes[0], id: 'user-layer', name: '我的图层', objects: [], cameras: [], lights: [] })
     current.outputs.videos.push({ id: 'v1', name: '预演', assetUrl: 'nomi-local://asset/p/v1.mp4', width: 1280, height: 720, duration: 4, createdAt: 1 })
-    const next = patch(before, [{ op: 'replace', path: '/shots/wide/size', value: '中景' }])
+    const next = patchCamera(before, [{ id: 'wide', size: '中景' }])
     const result = overlayDirectorProject({ compiled: compiled(next.plan), current, base: fingerprintDirectorProject(base), touched: next.touched })
     expect(object(result.project, 'user-lamp')?.name).toBe('台灯')
     expect(object(result.project, 's1-courtyard-tree')).toBeUndefined()
@@ -70,7 +76,7 @@ describe('planOverrides', () => {
     group.position = { ...group.position, x: group.position.x + 1.5 }
     const girl = current.scenes[0].objects.find((item) => item.id === 'actor:girl')!
     girl.position = { ...girl.position, z: 0.4 }
-    const next = patch(before, [{ op: 'remove', path: '/actors/letter' }])
+    const next = patchCast(before, { actors: [{ id: 'letter', remove: true }] })
     const result = overlayDirectorProject({ compiled: compiled(next.plan), current, base: fingerprintDirectorProject(base), touched: next.touched })
     expect(object(result.project, 'carry:actor:girl')).toBeUndefined()
     expect(object(result.project, 'actor:girl')?.position.x).toBeCloseTo(group.position.x, 6)
@@ -83,7 +89,7 @@ describe('planOverrides', () => {
     const current = normalizeDirectorProject(base)
     const girl = current.scenes[0].objects.find((item) => item.id === 'actor:girl')!
     girl.position = { ...girl.position, x: girl.position.x - 2 }
-    const next = patch(before, [{ op: 'add', path: '/actors/letter', value: { kind: 'prop', desc: '信', placement: { relation: 'on', ref: 'girl' } } }])
+    const next = patchCast(before, { actors: [{ id: 'letter', kind: 'prop', desc: '信', placement: { relation: 'on', ref: 'girl' } }] })
     const result = overlayDirectorProject({ compiled: compiled(next.plan), current, base: fingerprintDirectorProject(base), touched: next.touched })
     expect(object(result.project, 'carry:actor:girl')?.position.x).toBeCloseTo(girl.position.x, 6)
     expect(object(result.project, 'actor:girl')?.parentId).toBe('carry:actor:girl')
@@ -95,7 +101,7 @@ describe('planOverrides', () => {
     const base = compiled(before)
     const current = normalizeDirectorProject(base)
     current.scenes[0].objects.find((item) => item.id === 'actor:girl')!.color = '#ff0000'
-    const next = patch(before, [{ op: 'replace', path: '/actors/girl/desc', value: '小女孩' }])
+    const next = patchCast(before, { actors: [{ id: 'girl', desc: '小女孩' }] })
     const result = overlayDirectorProject({ compiled: compiled(next.plan), current, base: fingerprintDirectorProject(base), touched: next.touched })
     expect(object(result.project, 'actor:girl')?.color).toBe('#ff0000')
     expect(object(result.project, 'actor:girl')?.name).toBe('小女孩')

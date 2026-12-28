@@ -2,18 +2,18 @@
 //
 // 和 `evals/director/run.ts` 的 s1 方案不同：那条是「规划器直连模型」，模型只看见一段规划提示词、只输出一份计划。
 // 这里走的是用户真实用到的那条链——pi lane（`openLane`，真的循环、真的工具校验）+ 真的工具面（`createCanvasLaneTools`，
-// 开关开时 `stage_shot` = `director.write`，参数先过模型面 schema 与 `prepareArguments`）+ 真的渲染端执行体
+// 开关开时 `stage_scene`/`stage_cast`/`stage_camera` = `director.write`，参数先过模型面 schema 与 `prepareArguments`）+ 真的渲染端执行体
 // （`applyProposalBatch` → `applyDirectorWrite`：编译、覆盖层、实测 cut、问题清单），模型读到的工具结果与产品里一字不差，
 // 可以按问题清单自修几轮。最后一份落地的计划交给现有尺子（`adaptS1Plan` + `scoreCard`）打分。
 //
 // 和产品的差异（如实列出，不冒充）：
 //   · 身份提示词只拼 `buildLanguageRule` + `NOMI_AGENT_IDENTITY`，没有项目记忆；
-//   · 工具面只有画布那一族（look_at_canvas / stage_shot / arrange_canvas…），没有生成、分镜、任务那几族——
+//   · 工具面只有画布那一族（look_at_canvas / stage_scene / stage_cast / stage_camera / arrange_canvas…），没有生成、分镜、任务那几族——
 //     非导演的画布写被拒（领域失败，模型读得懂），出片环节不在本量具里；
 //   · 预演渲染（离屏录制）不跑：结果里预演恒为「渲染中」，与产品里 Agent 刚交完计划那一刻一致。
 //
 // 模型端点三种（都只走 `OpenLaneOptions.fetch` 这一个口子，lane 本身一行不改）：
-//   · synthetic-oracle：本机 HTTP 夹具，第一次请求回一次 stage_shot（题库 oracle 计划），第二次回一句话。零花费，
+//   · synthetic-oracle：本机 HTTP 夹具，第一次请求回一次 stage_scene（题库 oracle 计划），第二次回一句话。零花费，
 //     只证明量具这条链通、分数和 s1-oracle-plan 对得上，**不是模型分数**；
 //   · record：真实 OpenAI 兼容端点（地址 / 模型 / 密钥只从进程环境读），每次请求的原始响应原样录下；
 //   · replay：按录音逐条回放（零花费、可复现），请求体哈希对不上就判这张卡「录音过期」，不硬放。
@@ -50,11 +50,11 @@ export type StageShotCall = Readonly<{ input: DirectorWriteInput; result: Direct
 
 export type AgentLoopCardResult = Readonly<{
   cardId: string
-  /** 模型发出的 stage_shot 调用次数（含没过参数校验、根本没到执行体的那些）。 */
+  /** 模型发出的 3D-BOX 导演写调用次数（stage_scene / stage_cast / stage_camera，含没过参数校验、根本没到执行体的那些）。 */
   stageShotAttempts: number
   /** 到达执行体的调用（过了模型面 schema 与参数整理）。 */
   stageShotCalls: readonly StageShotCall[]
-  /** 第一次 stage_shot 就落地（参数合法、编译通过）。 */
+  /** 第一次 3D-BOX 调用就落地（参数合法、编译通过）。 */
   firstAttemptApplied: boolean
   /** 至少有一份计划落地 = 「计划合格」。 */
   planAccepted: boolean
@@ -82,16 +82,18 @@ async function writeDirector(input: DirectorWriteInput, toolCallId: string): Pro
 }
 
 /**
- * 从最后一次请求回传的整轮历史里，按顺序数出模型发出的每一次 stage_shot 与它的工具结果
+ * 从最后一次请求回传的整轮历史里，按顺序数出模型发出的每一次 3D-BOX 写工具调用（stage_scene / stage_cast / stage_camera）与它的工具结果
  * （最后一次请求带着这一轮全部助手消息与工具结果）。成功回执的固定写法是「revision dplan-…」（`directorReceiptText`）。
  */
+const DIRECTOR_WRITE_TOOL_NAMES = new Set(['stage_scene', 'stage_cast', 'stage_camera'])
+
 function stageShotHistory(lastRequestBody: string): { attempts: number; firstApplied: boolean } {
   if (!lastRequestBody) return { attempts: 0, firstApplied: false }
   try {
     type Message = { role?: string; content?: unknown; tool_call_id?: string; tool_calls?: Array<{ id?: string; function?: { name?: string } }> }
     const messages = (JSON.parse(lastRequestBody) as { messages?: Message[] }).messages ?? []
     const ids = messages.filter((message) => message.role === 'assistant').flatMap((message) => message.tool_calls ?? [])
-      .filter((call) => call.function?.name === 'stage_shot').map((call) => call.id)
+      .filter((call) => call.function?.name ? DIRECTOR_WRITE_TOOL_NAMES.has(call.function.name) : false).map((call) => call.id)
     const first = ids[0]
     const reply = first ? messages.find((message) => message.role === 'tool' && message.tool_call_id === first) : undefined
     const text = typeof reply?.content === 'string' ? reply.content : JSON.stringify(reply?.content ?? '')
@@ -133,7 +135,7 @@ export async function runAgentLoopCard(card: DirectorCard, endpoint: CardEndpoin
         calls.push({ input, result })
         return result
       },
-    })
+    }, { includeDeferred: true })
     lane = await openLane({
       fetch, projectDir, model: endpoint.model, tools,
       systemPrompt: [buildLanguageRule(), NOMI_AGENT_IDENTITY].filter(Boolean).join('\n\n'),
@@ -177,7 +179,7 @@ export type AgentLoopSummary = Readonly<{
   averageTotal: number
   /** 计划合格率：至少一份计划落地的卡占比（门槛 ① 写的 ≥ 95%）。 */
   planAcceptedRate: number
-  /** 首发即合格率：第一次 stage_shot 就落地的卡占比（看提示词 / 工具说明写得清不清）。 */
+  /** 首发即合格率：第一次 3D-BOX 调用就落地的卡占比（看提示词 / 工具说明写得清不清）。 */
   firstAttemptRate: number
   replayStale: number
 }>

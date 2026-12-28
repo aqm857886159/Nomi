@@ -731,38 +731,17 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
         // taskRef.* 来自其他读/生成工具的返回对象，文件名（.md/.json）不是入参路径
         if (rawPath.startsWith("taskRef.") || /\.(md|json)$/i.test(rawPath)) continue;
         const segments = rawPath.split(".");
-        // stage_shot 的 plan 子树字段在说明里相对 plan 书写（如 scene.tags、actors[].desc、scene.setPieces[].kind）
         const okDirect = hasSchemaPropertyPath(published, segments, published);
-        const okUnderPlan = verb.name === "stage_shot" && hasSchemaPropertyPath(
-          (published.properties as Record<string, Record<string, unknown>>).plan!,
-          segments,
-          published,
-        );
         const list = ({ add_shots: "shots", add_anchors: "anchors", update_shots: "items" } as Record<string, string>)[verb.name];
         const okUnderShot = list && hasSchemaPropertyPath(
           (published.properties as Record<string, { items: Record<string, unknown> }>)[list]!.items, segments, published,
         );
-        expect(okDirect || okUnderPlan || okUnderShot, `${verb.name} prose mentions "${rawPath}" which does not exist in its schema`).toBe(true);
+        expect(okDirect || okUnderShot, `${verb.name} prose mentions "${rawPath}" which does not exist in its schema`).toBe(true);
       }
 
-      // 3) stage_shot 说明中禁止再残留已移除/错误的字段名，且 JSON pointer 示例路径必须在 plan schema 中存在
-      if (verb.name === "stage_shot") {
-        const planSchema = (published.properties as Record<string, Record<string, unknown>>).plan!;
-        // 补丁路径怎么写只在 edits[].path 的字段描述里说一次；`/scene/<field>` 是占位写法，不对应真字段。
-        const pointers = [...JSON.stringify(published.properties).matchAll(/\/(shots|actors|scene|blocking)(?:\/([a-zA-Z0-9_<>-]+))+/g)]
-          .filter((match) => match[0] !== "/scene/<field>");
-        expect(pointers.length).toBeGreaterThan(3);
-        for (const ptrMatch of pointers) {
-          const rawPtr = ptrMatch[0]!.replace(/^\/+/, "");
-          const parts = rawPtr.split("/").filter((seg) => !seg.startsWith("["));
-          // 将具名 id（如 intro / over_student）归一化为 <id> 以沿数组 items 下钻
-          const normalizedParts = parts.map((seg, idx) => {
-            if (idx === 1 && (parts[0] === "shots" || parts[0] === "actors" || parts[0] === "blocking")) return "<id>";
-            if (idx === 2 && parts[0] === "scene" && parts[1] === "setPieces") return "<id>";
-            return seg;
-          });
-          expect(hasSchemaPropertyPath(planSchema, normalizedParts, published), `stage_shot pointer "${ptrMatch[0]}" invalid against plan schema`).toBe(true);
-        }
+      // 3) 3D-BOX 三个平坦动词不得再包含 RFC-6902 JSON Pointer 路径或旧字段名
+      if (verb.name === "stage_scene" || verb.name === "stage_cast" || verb.name === "stage_camera") {
+        expect(JSON.stringify(published.properties), `${verb.name} must not advertise RFC-6902 patch paths`).not.toMatch(/\/(shots|actors|scene|blocking)\//);
       }
 
       if (verb.name === "add_shots") {

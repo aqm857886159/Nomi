@@ -663,7 +663,7 @@ describe('generate × 3D-BOX 预演闸', () => {
     expect(outcome.failure?.code).toBe('director_preview_pending')
     expect(outcome.failure?.message).toContain('shot shot-1 is 6s but that shot would be generated as 8s')
     expect(outcome.failure?.message).toContain('update_shots')
-    expect(outcome.failure?.message).toContain('stage_shot')
+    expect(outcome.failure?.message).toContain('stage_camera')
     expect(outcome.failure?.message).toContain('nothing was spent')
   })
 

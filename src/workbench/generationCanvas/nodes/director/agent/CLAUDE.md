@@ -25,7 +25,7 @@
 > StagingCaptureHost.tsx: 常驻 Host（画布壳按 components/directorCaptureHostActivation 懒挂）：扫 stagingAutoCapture → 出一张 → persistDirectorScreenshot → image 节点（stagingComposition 标记）+ director→image(reference) + 经 attachStagingReference 接镜头（composition_ref；接不上不留假边，图留在画布上，经 hostNotice 后台提示 +「定位节点」）→ 截图写回工程 outputs.screenshots → 清标志
 > CameraMoveCaptureHost.tsx: 常驻 Host（运镜小片 + 3D-BOX 整段预演两种请求，同一套重试 / 看门狗 / 落盘）：扫 cameraMoveAutoCapture → 沿机位 1 路径片段区间采 frameCount 帧（720p 封顶）→ persistDirectorFramesVideo 拼 mp4 → 写回 meta.cameraMoveVideo + 工程 outputs.videos → attachCameraMoveForNode 喂目标镜头（挂接提示经 hostNotice：后台档 +「定位节点」对准目标镜头）→ 清标志；看门狗 + 重试（attempt 当挂载 key 整棵重挂）；E2E 桥仅 localStorage 打标时暴露
 > hostNotice.ts: 两个 Host 的唯一提示出口 notifyHostOutcome：notify 后台档 + 「定位节点」（FOCUS_GENERATION_NODE_EVENT 对准提示说的那个节点；图和目标镜头常在视口外）；attachDoors.guard.test.ts 拦 Host 自己 toast / notify / 发定位事件
-> applyDirectorWrite.ts: 3D-BOX stage_shot（director.write）渲染端执行体：新建 = 编译计划建导演节点（工程 + 计划 + 修订号 + 预演标志）；补丁 = 比修订号 → 按名字应用 → 不变则 unchanged 不写 → 重编译走唯一外部写口；领域拒绝原样交回
+> applyDirectorWrite.ts: 3D-BOX `director.write`（`stage_scene` / `stage_cast` / `stage_camera`）渲染端执行体：新建 = 编译计划建导演节点（工程 + 计划 + 修订号 + 预演标志）；局部增改删 = 比修订号 → 按名字合并 → 不变则 unchanged 不写 → 重编译走唯一外部写口；领域拒绝原样交回
 > directorWriteCompensation.ts: director.write 一步的撤销补偿：新建删导演节点、补丁放回导演节点 meta，两者都把要挂预演的视频节点放回提议之前（restore-node-fields）
 > directorPreviewCapture.ts: 3D-BOX 预演出片纯逻辑：整段 24fps 采帧计划（节目机位 + 等动作片段）、挂接写回 ready（唯一挂接核心，沿用提议事务身份）、重试用尽判 failed；修订变了即丢弃
 > *.test.ts: 词表 / builder / 调度 / 重试 / 喂入纯逻辑单测

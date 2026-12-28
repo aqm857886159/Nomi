@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "canvas.write",
-  "description": "Add hand-authored SVG, HTML, Markdown, table or text to the canvas. Creating a chart, table, diagram or board without a generation model. Not for generated media (add_shots, add_anchors), links/layout (arrange_canvas) or 3D staging (stage_shot).",
+  "description": "Add hand-authored SVG, HTML, Markdown, table or text to the canvas. Creating a chart, table, diagram or board without a generation model. Not for generated media (add_shots, add_anchors), links/layout (arrange_canvas) or 3D staging (stage_scene).",
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"
