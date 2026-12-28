@@ -5,7 +5,8 @@
     "read_script",
     "read_timeline",
     "preview_timeline",
-    "look_at_media",
+    "search_media",
+    "inspect_media",
     "list_models",
     "check_job",
     "search_library",
@@ -16,7 +17,7 @@
     "add_anchors",
     "update_shots",
     "generate",
-    "arrange_canvas",
+    "link_canvas_nodes",
     "make_artifact",
     "write_node_text",
     "add_clips",
@@ -31,6 +32,7 @@
     "update_texts",
     "undo",
     "delete_from_canvas",
+    "tidy_canvas",
     "export_video",
     "cancel_job",
     "save_skill",
@@ -107,13 +109,25 @@
     {
       "id": "U04",
       "userSays": "素材库里有雨天视频吗？",
-      "firstTool": "look_at_media",
+      "firstTool": "search_media",
       "proof": [
         "trajectory",
         "answer"
       ],
       "tools": [
-        "look_at_media"
+        "search_media"
+      ]
+    },
+    {
+      "id": "U04b",
+      "userSays": "帮我看看这条素材的时长和有声区间",
+      "firstTool": "inspect_media",
+      "proof": [
+        "trajectory",
+        "answer"
+      ],
+      "tools": [
+        "inspect_media"
       ]
     },
     {
@@ -204,7 +218,20 @@
       ],
       "tools": [
         "look_at_canvas",
-        "arrange_canvas"
+        "link_canvas_nodes"
+      ]
+    },
+    {
+      "id": "U11b",
+      "userSays": "把画布上的节点自动排版整理一下",
+      "firstTool": "tidy_canvas",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "tidy_canvas"
       ]
     },
     {
@@ -471,14 +498,14 @@
       "id": "K09",
       "userSays": "用我上传的那双鞋做个转台展示",
       "skillKey": "brand-promo",
-      "firstTool": "look_at_media",
+      "firstTool": "search_media",
       "proof": [
         "trajectory",
         "skill-injected",
         "skill-visible"
       ],
       "tools": [
-        "look_at_media",
+        "search_media",
         "add_shots"
       ]
     },

@@ -1,6 +1,7 @@
 import {
   assertCanvasWriteAdmissionMatches,
   assertDirectorWriteAdmissionMatches,
+  extractConfirmedTidyCategoryId,
   requestedReferenceIds,
   canvasWriteAmbiguousRawEvidenceSchema,
   canvasWriteBatchRawEvidenceSchema,
@@ -148,6 +149,9 @@ function captureCanvasWriteBatchRawEvidence(
     resolvedReferences,
     ...(ambiguousReferences.length ? { ambiguousReferences } : {}),
     ...(input ? { storyboard: captureStoryboardTarget(input) } : {}),
+    ...(input?.operation === 'tidy_canvas'
+      ? { activeCategoryId: trimmedString(useWorkbenchStore.getState().activeCategoryId) ?? 'shots' }
+      : {}),
   }
   const parsed = canvasWriteBatchRawEvidenceSchema.safeParse(evidence)
   if (!parsed.success) throw new CanvasWriteEvidenceError('capability_input_invalid')
@@ -253,7 +257,15 @@ export async function executeCanvasWriteTarget(
   assertExecutionCurrent(request)
   const parsed = mutationSchema.safeParse(request.input)
   if (!parsed.success) throw new SurfacePortWireError('capability_input_invalid')
-  const input = parsed.data
+  // 整理画布未显式指定分类时，执行与回执统一沿用准入阶段锁定的分类，避免切标签后静默改到另一组。
+  const confirmedTidyCategory =
+    parsed.data.operation === 'tidy_canvas'
+      ? (parsed.data.categoryId ?? extractConfirmedTidyCategoryId(request.preconditions) ?? undefined)
+      : undefined
+  const input =
+    parsed.data.operation === 'tidy_canvas' && confirmedTidyCategory
+      ? { ...parsed.data, categoryId: confirmedTidyCategory }
+      : parsed.data
   const { operation } = input
   const before = isDirectorWriteInput(input) ? undefined : readSnapshot()
   const storyboardTarget = captureStoryboardTarget(input)

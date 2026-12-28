@@ -668,15 +668,15 @@ export const CANVAS_WRITE_CAPABILITY = {
   version: 1,
   // `pi` surface 上只放模型可见的画布写动词（`verbs/writeVerbs.ts`）；operation 值不是别名，
   // 它们是 schema 里的枚举（`CANVAS_WRITE_OPERATIONS`）。
-  // 模型可见动词：arrange_canvas / make_artifact / write_node_text（都不能造生成类节点——那只归 add_shots）。
+  // 模型可见动词：link_canvas_nodes / tidy_canvas / make_artifact / write_node_text（都不能造生成类节点——那只归 add_shots / add_anchors）。
   aliases: {
-    pi: "arrange_canvas",
+    pi: "link_canvas_nodes",
     mcp: "nomi_canvas_edit",
     ui: "nomi_canvas_plan",
   },
   additionalAliases: {
     // 3D-BOX（`stage_scene` / `stage_cast` / `stage_camera`）归 `director.write`；摆位参考 / 运镜参考两个操作只留给对外 MCP。
-    pi: Object.freeze(["make_artifact", "write_node_text"]),
+    pi: Object.freeze(["tidy_canvas", "make_artifact", "write_node_text"]),
   },
   inputSchema: canvasWriteSemanticInputSchema,
   outputSchema: canvasWriteResultSchema,

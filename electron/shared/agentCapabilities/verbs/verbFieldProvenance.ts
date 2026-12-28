@@ -52,8 +52,26 @@ const settings = {
   model: ["from-read:list_models.model"], variantId: ["from-read:list_models.variants"],
   modeId: ["from-read:list_models.modeId"], options: ["from-read:list_models.params"], aspectRatio: ["model-authored"],
 } as const;
-const writable = ["model-authored", "from-read:look_at_media.assetId", "host-resolved"] as const;
+const writable = ["model-authored", "from-read:search_media.id", "host-resolved"] as const;
 const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldProvenance[]>>>> = Object.freeze({
+  search_media: {
+    query: ["model-authored"],
+    kinds: ["model-authored"],
+    limit: ["model-authored"],
+  },
+  inspect_media: {
+    assetId: ["from-read:search_media.id", "from-read:look_at_canvas.id"],
+    startFrame: ["model-authored"],
+    endFrame: ["model-authored"],
+  },
+  link_canvas_nodes: {
+    "links.fromId": ["from-read:look_at_canvas.id"],
+    "links.toId": ["from-read:look_at_canvas.id"],
+    "links.role": ["model-authored"],
+  },
+  tidy_canvas: {
+    categoryId: ["model-authored"],
+  },
   search_library: {
     query: ["model-authored"],
     kind: ["model-authored"],
@@ -73,7 +91,7 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
     endFrame: ["model-authored", "from-read:read_timeline.endFrame"],
   },
   read_transcript: {
-    sourceAssetId: ["from-read:look_at_media.assetId", "from-read:find_transcript.sourceAssetId"],
+    sourceAssetId: ["from-read:search_media.id", "from-read:find_transcript.sourceAssetId"],
     fromFrame: ["model-authored", "from-read:read_transcript.nextFromFrame", "from-read:find_transcript.startFrame"],
     toFrame: ["model-authored", "from-read:find_transcript.endFrame"],
     maxSegments: ["model-authored"],
@@ -81,7 +99,7 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
   },
   find_transcript: {
     query: ["model-authored"],
-    sourceAssetId: ["from-read:look_at_media.assetId"],
+    sourceAssetId: ["from-read:search_media.id"],
     maxMatches: ["model-authored"],
   },
   ...Object.fromEntries(Object.values(TIMELINE_TOOLS).map(({ name, source }) => [name, source])),
@@ -89,7 +107,7 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
   generate: {
     operationId: planRef,
     shotIds: ["from-read:look_at_canvas.id"],
-    area: ["model-authored", "from-read:look_at_canvas.id", "from-read:look_at_canvas.boxedArea"],
+    change: ["model-authored"],
   },
   check_job: { jobId: ["from-read:generate.taskRef.jobId"], domain: ["from-read:generate.taskRef.domain"] },
   cancel_job: { jobId: ["from-read:generate.taskRef.jobId"], domain: ["from-read:generate.taskRef.domain"] },
@@ -134,8 +152,8 @@ export const PROVENANCE_UNVERIFIABLE: Readonly<Record<string, string>> = Object.
  * 这份名单是下一刀的工作量，不是豁免。
  */
 export const NOT_YET_DECLARED: readonly string[] = Object.freeze([
-  "read_script", "read_timeline", "look_at_media", "list_models",
-  "write_script", "arrange_canvas", "make_artifact", "start_model_setup",
+  "read_script", "read_timeline", "list_models",
+  "write_script", "make_artifact", "start_model_setup",
 ]);
 
 function outputFieldNames(verb: string, declarations: readonly VerbDeclaration[]): ReadonlySet<string> | undefined {

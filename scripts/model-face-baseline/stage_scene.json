@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "director.write",
-  "description": "Create a new 3D-BOX preview. Not stage_cast/stage_camera, add_shots, add_anchors, arrange_canvas, make_artifact or generate.",
+  "description": "Create a new 3D-BOX preview. Not stage_cast/stage_camera, add_shots, add_anchors, link_canvas_nodes, tidy_canvas, make_artifact or generate.",
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"

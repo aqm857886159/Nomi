@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "canvas.write",
-  "description": "Add hand-authored SVG/HTML/Markdown/table/text node to canvas. Creating non-generated charts, tables, diagrams or notes. Not for add_shots, add_anchors, arrange_canvas or stage_scene.",
+  "description": "Add hand-authored SVG/HTML/Markdown/table/text node to canvas. Creating non-generated charts, tables, diagrams or notes. Not for add_shots, add_anchors, link_canvas_nodes, tidy_canvas or stage_scene.",
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"

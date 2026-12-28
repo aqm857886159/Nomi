@@ -76,6 +76,7 @@ const { exportReadInputForAlias, exportWriteInputForAlias } = await load('electr
 const { timelineWriteInputForAlias } = await load('electron/shared/agentCapabilities/timelineWrite.ts')
 const { canvasDeleteInputForAlias } = await load('electron/shared/agentCapabilities/canvasDelete.ts')
 const { DIRECTOR_WRITE_CAPABILITY, directorWriteSemanticInputSchema } = await load('electron/shared/agentCapabilities/directorWrite.ts')
+const { canvasWriteSemanticInputSchema } = await load('electron/shared/agentCapabilities/canvasWrite.ts')
 const { librarySearchInputForAlias } = await load('electron/shared/agentCapabilities/librarySearch.ts')
 const { skillWriteInputForAlias } = await load('electron/shared/agentCapabilities/skillWrite.ts')
 const { transcriptReadInputForAlias } = await load('electron/shared/agentCapabilities/transcriptRead.ts')
@@ -92,7 +93,6 @@ const TRANSLATOR_CONSUMED = {
   'look_at_canvas/nodeIds': '读口照旧整张画布一份；laneCanvasTools 拿它决定回执里哪几张给整句提示词，不下传宿主',
   'read_script/scope': 'scope 是契约的 operation 判别值，翻译成 full/selection 后由方法名承载',
   'write_script/where': '同上：where 翻成 document.write 的 operation（insert/replace/append）',
-  'arrange_canvas/tidy': '布尔开关本身就是 operation 判别（tidy:true → tidy_canvas），不作为字段下传',
   'make_artifact/fileType': '折进 artifact.fileType（节点内部结构），值仍在 payload 里',
   // 探针拿到的类型总是第一个枚举值 cut；别的类型和长度到没到，`timelineTools.test.ts` 用真内核逐个查。
   'set_transitions/items[].type': 'cut 就是「去掉转场」：折成 transition 的 action:remove，其余类型原样下传',
@@ -122,6 +122,11 @@ function hostBridge(lane, toolName, args) {
     case 'canvas':
       if (toolName === DIRECTOR_WRITE_CAPABILITY.id) {
         const parsed = directorWriteSemanticInputSchema.safeParse(args)
+        if (!parsed.success) throw new Error(issuesOf(parsed.error))
+        return
+      }
+      if (toolName === 'nomi_canvas_edit') {
+        const parsed = canvasWriteSemanticInputSchema.safeParse(args)
         if (!parsed.success) throw new Error(issuesOf(parsed.error))
         return
       }
@@ -485,6 +490,7 @@ function checkVerb(verb) {
   } else {
     for (const probe of fieldProbes(verb, published, verb.schema.parse(probeBase))) {
       const outcome = checkCall(verb, spec, contract, `R3 逐字段 · ${probe.path}`, probe.args)
+      problems.push(...outcome.problems)
       if (outcome.translated === undefined) continue
       const kept = leafValues(outcome.translated)
       const sent = leafValues(probe.args[probe.field] ?? probe.args)

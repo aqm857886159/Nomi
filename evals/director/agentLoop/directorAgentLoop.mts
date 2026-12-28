@@ -8,7 +8,7 @@
 //
 // 和产品的差异（如实列出，不冒充）：
 //   · 身份提示词只拼 `buildLanguageRule` + `NOMI_AGENT_IDENTITY`，没有项目记忆；
-//   · 工具面只有画布那一族（look_at_canvas / stage_scene / stage_cast / stage_camera / arrange_canvas…），没有生成、分镜、任务那几族——
+//   · 工具面只有画布那一族（look_at_canvas / link_canvas_nodes / tidy_canvas / stage_scene / stage_cast / stage_camera…），没有生成、分镜、任务那几族——
 //     非导演的画布写被拒（领域失败，模型读得懂），出片环节不在本量具里；
 //   · 预演渲染（离屏录制）不跑：结果里预演恒为「渲染中」，与产品里 Agent 刚交完计划那一刻一致。
 //

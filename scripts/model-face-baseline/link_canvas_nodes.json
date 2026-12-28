@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "canvas.write",
-  "description": "Link existing nodes as references or tidy canvas layout. Connecting nodes or tidying layout. Not for add_shots, add_anchors, make_artifact or stage_scene. Give either links[] (ids from look_at_canvas) or tidy: true.",
+  "description": "Link existing canvas nodes as references. Connecting existing canvas cards with reference edges. Not for layout (tidy_canvas), add_shots, add_anchors, make_artifact or stage_scene.",
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"
@@ -30,7 +30,7 @@
     "Local and reversible. Report only what userSees confirms."
   ],
   "mcpTransportFields": null,
-  "name": "arrange_canvas",
+  "name": "link_canvas_nodes",
   "nextAction": "none",
   "profileReason": "mcpHandwrittenTransport",
   "profiles": [
@@ -39,18 +39,13 @@
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
-      "categoryId": {
-        "description": "Tidy only this category.",
-        "pattern": "\\S",
-        "type": "string"
-      },
       "links": {
-        "description": "Links between existing nodes.",
+        "description": "Reference links between existing canvas nodes.",
         "items": {
           "additionalProperties": false,
           "properties": {
             "fromId": {
-              "description": "Source node id.",
+              "description": "Source node id from look_at_canvas.",
               "pattern": "\\S",
               "type": "string"
             },
@@ -67,7 +62,7 @@
               "type": "string"
             },
             "toId": {
-              "description": "Target node id.",
+              "description": "Target node id from look_at_canvas.",
               "pattern": "\\S",
               "type": "string"
             }
@@ -79,13 +74,13 @@
           "type": "object"
         },
         "maxItems": 48,
+        "minItems": 1,
         "type": "array"
-      },
-      "tidy": {
-        "description": "Re-lay out canvas.",
-        "type": "boolean"
       }
     },
+    "required": [
+      "links"
+    ],
     "type": "object"
   }
 }

@@ -150,10 +150,10 @@ describe("capability contract registry", () => {
     const aliases = CAPABILITY_CONTRACTS.flatMap((contract) => Object.values(contract.aliases));
     expect(aliases).toEqual([
       "ask_user",
-      "look_at_media", "nomi_media_query", "get_media",
+      "search_media", "nomi_media_query", "get_media",
       "delete_from_canvas", "nomi_canvas_maintenance", "delete_canvas_nodes",
       "look_at_canvas", "nomi_canvas_read", "nomi_canvas_read",
-      "arrange_canvas", "nomi_canvas_edit", "nomi_canvas_plan",
+      "link_canvas_nodes", "nomi_canvas_edit", "nomi_canvas_plan",
       "read_script", "nomi_document_read", "read_full_text",
       "write_script", "nomi_document_edit", "insert_at_cursor",
       "nomi_export_job", "inspect_export_job", "export_video", "export_timeline",
@@ -177,6 +177,7 @@ describe("capability contract registry", () => {
     expect(CAPABILITY_CONTRACTS.every((contract) => CAPABILITY_EFFECT_CLASSES.includes(contract.effectClass))).toBe(true);
     expect(resolveCapabilityAlias(CANVAS_WRITE_CAPABILITY.aliases.pi)?.contract).toBe(CANVAS_WRITE_CAPABILITY);
     expect(capabilityOperationAliasesFor(CANVAS_WRITE_CAPABILITY.id, "pi")).toEqual([
+      "tidy_canvas",
       "make_artifact",
       "write_node_text",
     ]);

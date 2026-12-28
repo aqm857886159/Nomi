@@ -1,12 +1,13 @@
 import { seenFirstText } from "../shared/agentCapabilities/seenWrite";
 // Agent lane · `canvas.read` / `canvas.write` 的**执行那一半**，以及 3D-BOX `director.write` 唯一共享的回执/拒绝格式化。
 //
-// 说明书那一半是 `verbs/readVerbs.ts` 的 `look_at_canvas`、`verbs/writeVerbs.ts` 的
-// `arrange_canvas` / `make_artifact` / `write_node_text`，以及延迟组 `"director"` 的
-// `stage_scene` / `stage_cast` / `stage_camera`（`verbs/directorVerbs.ts`）。
+// 说明书那一半是 `verbs/readVerbs.ts` 的 `look_at_canvas` 与 `verbs/writeVerbs.ts` 的
+// `link_canvas_nodes` / `make_artifact` / `write_node_text`，以及延迟组 `"maintenance"` 的 `tidy_canvas`
+// 和延迟组 `"director"` 的 `stage_scene` / `stage_cast` / `stage_camera`（`verbs/directorVerbs.ts`）。
 // 延迟组工具默认不在本模块重复装配（统一由 `laneExtendedTools.ts` + `laneExtendedDesktopPorts.ts` 路由）；
 // 独立单测如需直接绑定导演工具，可显式传 `{ includeDeferred: true }`。
-// 造生成类节点的入口**不在这里**——那只归 `add_shots`；画布写动词的 `prepareArguments` 已在 ajv 之前
+// 动词参数 → 契约输入的翻译住在声明上，这里只执行。
+// 造生成类节点的入口**不在这里**——那只归 `add_shots` / `add_anchors`；画布写动词的 `prepareArguments` 已在 ajv 之前
 // 把这种意图按 `wrong_verb` 拒掉。
 import { canvasReadResultSchema, type CanvasReadResult } from "../shared/agentCapabilities/canvasRead";
 import { type CanvasWriteInput, type CanvasWriteResult } from "../shared/agentCapabilities/canvasWrite";
@@ -86,7 +87,7 @@ export function createCanvasLaneTools(
   });
 }
 
-function canvasWriteNextAction(input: CanvasWriteInput, receipt: CanvasWriteResult): { kind: "none"; userSees: string; changeId?: string } {
+export function canvasWriteNextAction(input: CanvasWriteInput, receipt: CanvasWriteResult): { kind: "none"; userSees: string; changeId?: string } {
   if (seenFirstText(receipt)) return { kind: "none", userSees: "Nothing changed on the canvas." };
   if ("cancelled" in receipt) return { kind: "none", userSees: "Nothing changed: the user declined the proposal." };
   const what = input.operation === "connect_canvas_edges" ? "the new reference links"
@@ -94,13 +95,13 @@ function canvasWriteNextAction(input: CanvasWriteInput, receipt: CanvasWriteResu
       : input.operation === "set_node_text" ? "the new text in the node (the node is marked as edited by you in the change card)"
         : input.operation === "create_canvas_nodes" ? "the new artifact node"
           : "the new director reference node next to the shot";
-  return { kind: "none", userSees: `The canvas shows ${what}; the user can undo it with Cmd+Z. Nothing was generated and nothing was spent.`, changeId: receipt.changeId };
+  return { kind: "none", userSees: `The canvas shows ${what}; the user can undo it with Cmd+Z. Nothing was generated and nothing was spent.`, ...(receipt.changeId ? { changeId: receipt.changeId } : {}) };
 }
 
 /**
  * 模型看到的是一张**收据**，不是被写进去的正文——正文它自己刚写的，回显一遍只是在烧上下文。
  */
-function canvasWriteReceiptText(input: CanvasWriteInput, receipt: CanvasWriteResult): string {
+export function canvasWriteReceiptText(input: CanvasWriteInput, receipt: CanvasWriteResult): string {
   const shownFirst = seenFirstText(receipt);
   if (shownFirst) return shownFirst;
   if ("cancelled" in receipt) return `The user declined the ${input.operation} proposal. Nothing changed on the canvas.`;

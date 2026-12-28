@@ -401,3 +401,86 @@ describe('storyboard receipt preparation race', () => {
     expect(receiptHarness.aborts).toEqual([RECEIPT_ID])
   })
 })
+
+describe('tidy_canvas binds the confirmed category across prepare, execute, and receipt', () => {
+  function seedOverlappingTwoCategories() {
+    const store = useGenerationCanvasStore.getState()
+    const shot1 = store.addNode({ kind: 'image', title: 'Shot 1', prompt: 's1', categoryId: 'shots', position: { x: 0, y: 1 } })
+    const shot2 = store.addNode({ kind: 'image', title: 'Shot 2', prompt: 's2', categoryId: 'shots', position: { x: 1, y: 1 } })
+    const cast1 = store.addNode({ kind: 'image', title: 'Cast 1', prompt: 'c1', categoryId: 'cast', position: { x: 0, y: 1 } })
+    const cast2 = store.addNode({ kind: 'image', title: 'Cast 2', prompt: 'c2', categoryId: 'cast', position: { x: 1, y: 1 } })
+    // addNode avoids overlap on creation; restoreSnapshot puts each pair truly overlapping at (0,1) and (1,1).
+    const snapshot = readGenerationCanvasSnapshot()
+    store.restoreSnapshot({
+      ...snapshot,
+      nodes: snapshot.nodes.map((node) => ({
+        ...node,
+        position: node.id === shot2.id || node.id === cast2.id ? { x: 1, y: 1 } : { x: 0, y: 1 },
+      })),
+    })
+    return { shot1, shot2, cast1, cast2 }
+  }
+
+  it('tidies the category confirmed at prepare time (shots) even if the user switches to cast before execution', async () => {
+    const { shot1, shot2, cast1, cast2 } = seedOverlappingTwoCategories()
+    useWorkbenchStore.setState({ activeCategoryId: 'shots' })
+    const request = buildRequest({ operation: 'tidy_canvas' })
+
+    // User switches to cast tab before the approved tidy executes.
+    useWorkbenchStore.setState({ activeCategoryId: 'cast' })
+    const result = await executeCanvasWriteTarget(request, readGenerationCanvasSnapshot)
+
+    expect(canvasWriteResultSchema.parse(result)).toMatchObject({
+      applied: true,
+      operation: 'tidy_canvas',
+      categoryId: 'shots',
+      affectedNodeIds: [shot1.id, shot2.id],
+      nodeCount: 2,
+      reconciliation: { ok: true, deviationCount: 0 },
+    })
+    const byId = new Map(readGenerationCanvasSnapshot().nodes.map((node) => [node.id, node.position]))
+    // Shots were tidied; cast cards must never be silently moved.
+    expect(byId.get(shot2.id)).not.toEqual({ x: 1, y: 1 })
+    expect(byId.get(cast1.id)).toEqual({ x: 0, y: 1 })
+    expect(byId.get(cast2.id)).toEqual({ x: 1, y: 1 })
+  })
+
+  it('captures cast when active at prepare time and tidies cast even after switching back to shots', async () => {
+    const { shot1, shot2, cast1, cast2 } = seedOverlappingTwoCategories()
+    useWorkbenchStore.setState({ activeCategoryId: 'cast' })
+    const request = buildRequest({ operation: 'tidy_canvas' })
+
+    useWorkbenchStore.setState({ activeCategoryId: 'shots' })
+    const result = await executeCanvasWriteTarget(request, readGenerationCanvasSnapshot)
+
+    expect(canvasWriteResultSchema.parse(result)).toMatchObject({
+      applied: true,
+      operation: 'tidy_canvas',
+      categoryId: 'cast',
+      affectedNodeIds: [cast1.id, cast2.id],
+      nodeCount: 2,
+      reconciliation: { ok: true, deviationCount: 0 },
+    })
+    const byId = new Map(readGenerationCanvasSnapshot().nodes.map((node) => [node.id, node.position]))
+    expect(byId.get(cast2.id)).not.toEqual({ x: 1, y: 1 })
+    expect(byId.get(shot1.id)).toEqual({ x: 0, y: 1 })
+    expect(byId.get(shot2.id)).toEqual({ x: 1, y: 1 })
+  })
+
+  it('rejects a tampered category mismatch against confirmed preconditions without mutating either category', async () => {
+    const { shot1, shot2, cast1, cast2 } = seedOverlappingTwoCategories()
+    useWorkbenchStore.setState({ activeCategoryId: 'shots' })
+    const request = buildRequest({ operation: 'tidy_canvas' })
+
+    await expect(
+      executeCanvasWriteTarget({ ...request, input: { operation: 'tidy_canvas', categoryId: 'cast' } }, readGenerationCanvasSnapshot),
+    ).rejects.toMatchObject({ code: 'capability_target_stale' })
+
+    const byId = new Map(readGenerationCanvasSnapshot().nodes.map((node) => [node.id, node.position]))
+    expect(byId.get(shot1.id)).toEqual({ x: 0, y: 1 })
+    expect(byId.get(shot2.id)).toEqual({ x: 1, y: 1 })
+    expect(byId.get(cast1.id)).toEqual({ x: 0, y: 1 })
+    expect(byId.get(cast2.id)).toEqual({ x: 1, y: 1 })
+    expect(receiptHarness.commits).toEqual([])
+  })
+})

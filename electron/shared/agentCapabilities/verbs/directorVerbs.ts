@@ -365,7 +365,7 @@ export function directorVerbs(): VerbDeclaration[] {
     effectGroups: ["canvas-node-creation"],
     describe: {
       does: "Create a new 3D-BOX preview.",
-      notWhen: "Not stage_cast/stage_camera, add_shots, add_anchors, arrange_canvas, make_artifact or generate.",
+      notWhen: "Not stage_cast/stage_camera, add_shots, add_anchors, link_canvas_nodes, tidy_canvas, make_artifact or generate.",
     },
     schema: stageSceneModelSchema,
     examples: [

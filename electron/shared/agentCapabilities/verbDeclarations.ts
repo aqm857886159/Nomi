@@ -12,12 +12,20 @@ import { askVerbs } from "./verbs/askVerbs";
 import { directorVerbs } from "./verbs/directorVerbs";
 import { onboardingVerbs } from "./verbs/onboardingVerbs";
 import { assertVerbFieldProvenance } from "./verbs/verbFieldProvenance";
-import { readVerbs } from "./verbs/readVerbs";
-import { writeVerbs } from "./verbs/writeVerbs";
+import { appendedReadVerbs, readVerbs } from "./verbs/readVerbs";
+import { appendedWriteVerbs, writeVerbs } from "./verbs/writeVerbs";
 
 export const VERB_DECLARATIONS: readonly VerbDeclaration[] = assembleVerbDeclarations({
-  // 模型接入的 7 个动词只投对外 profile，其余投内部面；新增动词追加到末尾以守住 KV-cache 前缀顺序。
-  declarations: [...readVerbs(), ...writeVerbs(), ...askVerbs(), ...onboardingVerbs(), ...directorVerbs()],
+  // 模型接入的 7 个动词只投对外 profile；后来拆分追加的动词挂最末尾，守住既有 prompt / KV-cache 前缀顺序。
+  declarations: [
+    ...readVerbs(),
+    ...writeVerbs(),
+    ...askVerbs(),
+    ...onboardingVerbs(),
+    ...appendedReadVerbs(),
+    ...appendedWriteVerbs(),
+    ...directorVerbs(),
+  ],
   contractById: (id) => CAPABILITY_CONTRACTS.find((contract) => contract.id === id),
   isPaidBoundaryName: isPaidBoundaryAlias,
   // 只投对外 profile 的动词，说明书点名的是对外那一侧的名字（`nomi_read` …）。真相源仍是契约本身。
