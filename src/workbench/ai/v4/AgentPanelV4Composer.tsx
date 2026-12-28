@@ -5,8 +5,7 @@ import { CanvasSelectionChips, FoldedSelectionChips } from './CanvasSelectionChi
 // Agent 面板 v4 · 积木 ⑧ composer（AI Elements PromptInput + MiniMax 底栏）
 //
 // 底栏**逐件**照定稿 Composer 板：`[+] [模型名 ▾] ｜ [Skill] …… [权限 ▾] [↑/■]`
-//   [+]      一个加号（IconPlus）= 系统文件选择器，收**任意**文件。不是回形针——
-//            回形针在用户心智里是「附件」，而这个口还收技能、收选中的片段。
+//   [+]      加号用系统文件选择器，按助手附件的准入规则筛选。
 //   模型名   **纯文字、无 icon**（用户点名，参照 ChatCut），并管图片/视频/音频三类默认预设。
 //   ｜       竖分隔：左边是「这条消息带什么」，右边是「怎么执行」。
 //   Skill    IconPackage + 文字；选中后引用落成**上方那颗 chip**——钮上不再点第二次名
@@ -25,7 +24,7 @@ import type { Editor } from '@tiptap/react'
 import type { NomiEditorOwner } from '../../common/useNomiRichTextEditor'
 import { PromptSuggestionList } from '../../assets/PromptSuggestionPanel'
 import { AgentSuggestionContext, dismissSuggestion, insertSuggestionTrigger, isAnySuggestionOpen, isPromptCompositionKey, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from '../../assets/promptSuggestionMenu'
-import AssetReferenceButton from '../../assets/AssetReferenceButton'
+import AssetReferenceButton, { AssetFileButton } from '../../assets/AssetReferenceButton'
 import { ReferenceNamesContext } from '../../assets/referenceNames'
 import { referenceNameKey, referenceNamesFromKey } from '../../generationCanvas/nodes/canvasReferenceNames'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
@@ -58,6 +57,7 @@ import {
 import type { LaneThinking } from '../../../../electron/shared/agentLane/laneContracts'
 import { V4ModelTrigger } from './AgentPanelV4ModelTrigger'
 import { V4ContextRing, type V4TidyControls } from './AgentPanelV4Context'
+import { AttachmentFace } from './AttachmentFace'
 import { TimelineSelectionChip } from './TimelineSelectionChip'
 import { approvalPolicyForTier, maxComposerHeight, rowsFromContentHeight, useComposerHeight, shouldSubmitComposer } from './agentPanelV4Logic'
 import type { ComposerMode, ComposerPopover, ContextUsage, PermissionTier, V4ComposerReference } from './agentPanelV4Types'
@@ -94,10 +94,7 @@ function ComposerChip({ chip, removeLabel, onRemove = chip.onRemove }: {
       ) : chip.kind === 'prompt' ? (
         <IconBulb size={14} stroke={1.6} className="shrink-0 text-nomi-ink-80" aria-hidden="true" data-v4-chip-icon="prompt" />
       ) : (
-        <span
-          className="h-3.5 w-[18px] shrink-0 rounded-sm bg-nomi-ink-20"
-          aria-hidden="true"
-        />
+        <AttachmentFace chip={chip} />
       )}
       {chip.kind !== 'clip' && <span className="max-w-[150px] truncate">{chip.label}</span>}
       <button
@@ -137,7 +134,11 @@ export type AgentPanelV4ComposerProps = {
   /** Delegate plain Enter in an empty editor to this panel's waiting spend button. */
   onEmptyEnter?: () => void
   onStop?: () => void
-  onAddFile?: () => void
+  onAddFile?: (files: File[]) => void
+  /** 贴进来的是文件时由容器收走（它才知道附件住哪）。 */
+  onPasteCapture?: React.ClipboardEventHandler<HTMLElement>
+  /** 有文件正拖在助手面板上：松手会放进这个框。 */
+  dropping?: boolean
   onAddReference?: () => void
   /** 模型钮上显示的文字。没选模型时由调用方给「去选模型」一类的实话，不写死型号。 */
   modelLabel?: string
@@ -195,6 +196,8 @@ export function AgentPanelV4Composer({
   onEmptyEnter,
   onStop,
   onAddFile,
+  onPasteCapture,
+  dropping = false,
   onAddReference,
   modelLabel,
   modelIcon,
@@ -323,11 +326,14 @@ export function AgentPanelV4Composer({
         focused && 'border-nomi-ink-40',
         dock && 'shadow-nomi-lg',
         card && 'rounded-nomi-lg border-0 bg-nomi-ink-05',
+        dropping && 'ring-2 ring-nomi-ink-30',
       )}
       style={card ? { maxHeight: cap } : { minHeight: height, maxHeight: cap }}
       data-v4-block="composer"
       data-board="slash.agent.enter-guard"
       {...TEXT_ACTION_INTENT_PROPS}
+      onPasteCapture={onPasteCapture}
+      data-dropping={dropping ? 'true' : undefined}
       data-mode={mode}
       data-height={height}
       data-permission={permission}
@@ -452,16 +458,18 @@ export function AgentPanelV4Composer({
       <V4Row as="div" className="h-full [@container_(max-width:379px)]:gap-0.5" data-board="agent.composer.single-tier">
         {onAddReference ? <AssetReferenceButton onClick={onAddReference} iconOnly /> : null}
 
-        <button
-          type="button"
-          aria-label={t('agentPanelV4.addAnyFile')}
-          onClick={onAddFile}
-          data-v4-control="add-file"
-          data-reference-add="true"
-          className="grid size-7 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-80 hover:bg-nomi-ink-05"
-        >
-          <IconPlus size={16} />
-        </button>
+        <AssetFileButton attachment onFiles={onAddFile}>{(open) => (
+          <button
+            type="button"
+            aria-label={t('agentPanelV4.addAnyFile')}
+            onClick={open}
+            data-v4-control="add-file"
+            data-reference-add="true"
+            className="grid size-7 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-80 hover:bg-nomi-ink-05"
+          >
+            <IconPlus size={16} />
+          </button>
+        )}</AssetFileButton>
 
         <V4ModelTrigger modelLabel={modelLabel} modelIcon={modelIcon} thinking={thinking} open={openPopover === 'model'} onToggle={() => onTogglePopover?.('model')} />
         {/* 面板窄到只剩图标时悬停出字：和顶栏「导出 MP4」只留图标时同一个设计系统提示（不用原生 title）。 */}

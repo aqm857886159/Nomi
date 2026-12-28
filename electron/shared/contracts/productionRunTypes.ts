@@ -640,7 +640,7 @@ export type ProductionShotActionFailure =
 /** 返工 / 续拍的结构化结果（appIntegration 编排 → IPC → 渲染层）。declined = 用户在确认框里说了不，不扣费、不报错。 */
 export type ProductionShotActionResult =
   | { ok: true; code: "reworked" | "resumed" }
-  | { ok: false; code: "rework_declined" }
+  | { ok: false; code: "rework_declined" | "rework_unconfirmed" }
   | { ok: false; code: "failed"; failure: ProductionShotActionFailure };
 
 /**

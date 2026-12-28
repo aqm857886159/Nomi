@@ -413,7 +413,7 @@ export function spendWorld(options: SpendWorldOptions = {}) {
   const remainingOn = (shown: PendingSpendConfirm) => shown.shots.filter((shot) => shot.offer === "undecided" || shot.offer === "not_sent").map((shot) => shot.shotId);
 
   return {
-    root, repository, operations, canvasLanding, canvas, renderer, handOver, card, handler, transport, subscribe,
+    root, repository, owner, operations, canvasLanding, canvas, renderer, handOver, card, handler, transport, subscribe,
     vendor: canvas.vendor,
     receipts: canvas.receipts,
     pending,

@@ -3,6 +3,7 @@ import { useStore } from 'zustand'
 import { canvasVersionFocus } from '../../generationCanvas/agent/canvasVersionFocus'
 import type { DocumentAnchorRef, TargetRef } from '../../../../electron/shared/capabilityTargeting'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { dropKindFromFile } from '../../generationCanvas/model/nodeAssetDrop'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { timelineRevision } from '../../timeline/kernel/timelineKernel'
 import { documentStateOnPage } from '../../project/documentSessionPort'
@@ -118,10 +119,13 @@ export function useResidentComposerContext(surface: ResidentSurface, skills: rea
   }
   const timeline = useResidentTimelineReferences(surface, isCurrent)
   const canvas = useCanvasReferences(surface, canvasDraft, isCurrent)
-  const chips: V4ComposerReference[] = attachments.map(attachment => ({
-    id: attachment.id, kind: 'file', label: attachment.fileName, description: attachment.error,
-    onRemove: () => { if (isCurrent()) removeAttachment(attachment.id) },
-  }))
+  const chips: V4ComposerReference[] = attachments.map(attachment => {
+    // 还在传的那会儿先用本地这张，传好了换成项目里的。
+    const url = attachment.url ?? attachment.previewUrl
+    const kind = dropKindFromFile({ type: attachment.contentType, name: attachment.fileName })
+    return { id: attachment.id, kind: 'file', label: attachment.fileName, description: attachment.error, ...(url && kind ? { reference: { url, kind } } : {}),
+      onRemove: () => { if (isCurrent()) removeAttachment(attachment.id) } }
+  })
   if (activeSkill) {
     const skill = skillForKey(skills, activeSkill.key)
     chips.push({ id: `skill:${activeSkill.key}`, kind: 'skill', label: skillLabel(activeSkill.key), cover: skill?.cover, preview: skill?.preview,

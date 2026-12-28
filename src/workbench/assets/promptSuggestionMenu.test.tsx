@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React, { act } from 'react'
+import { HeadlessMantineProvider } from '@mantine/core'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Editor } from '@tiptap/react'
@@ -171,9 +172,9 @@ describe('PromptSlashMenu on live editors', () => {
   it('refreshes an open @ when assets arrive and ignores the previous search finishing late', async () => {
     const owner = { id: 'fixed', getSnapshot: () => draft, subscribe: () => () => {}, write: (next: string) => { draft = next } }
     const item: MentionSuggestionItem = { key: 'cat', label: 'Cat', displayLabel: 'Shot 07 · Cat', url: 'local:cat', group: 'library' }
-    const upload = { openFilePicker: vi.fn(), inputRef: React.createRef<HTMLInputElement>(), onInputChange: vi.fn(), isDragging: false }
+    const upload = { addFiles: vi.fn() }
     const render = (mentionSearch: PromptEditorProps['mentionSearch']) =>
-      root.render(<PromptEditor owner={owner} onReady={instance => { editor = instance }} mentionSearch={mentionSearch} mentionUpload={upload} />)
+      root.render(<HeadlessMantineProvider><PromptEditor owner={owner} onReady={instance => { editor = instance }} mentionSearch={mentionSearch} mentionUpload={upload} /></HeadlessMantineProvider>)
     let finish!: (items: MentionSuggestionItem[]) => void
     await act(async () => render(() => new Promise(resolve => { finish = resolve })))
     await act(async () => { await vi.waitFor(() => expect(editor?.isInitialized && !editor.isDestroyed).toBe(true)) })
@@ -190,6 +191,12 @@ describe('PromptSlashMenu on live editors', () => {
     await act(async () => render(() => []))
     expect(menu()?.querySelector('[role=status]')?.textContent).toBe(i18n.t('assetLibrary.mentionEmpty'))
     expect(menu()?.textContent).toContain(i18n.t('assetLibrary.mentionUpload'))
+    const picker = menu()!.querySelector<HTMLInputElement>('input[type="file"]')!
+    expect(picker.multiple).toBe(false)
+    const file = new File(['cat'], 'cat.png', { type: 'image/png' })
+    Object.defineProperty(picker, 'files', { value: [file] })
+    act(() => { picker.dispatchEvent(new Event('change', { bubbles: true })) })
+    expect(upload.addFiles).toHaveBeenCalledWith([file])
     act(() => render(() => [item]))
     expect(active()).toContain('Cat')
   })

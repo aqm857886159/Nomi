@@ -82,6 +82,14 @@ export type GenerationAuthorizationPreparation = Readonly<{
   authorizationDigest: string;
 }>;
 
+/** The exact pending quote identified by the main process's signed challenge. */
+export type TrialNarrowTarget = Readonly<{
+  projectId: string;
+  operationId: string;
+  gateId: string;
+  authorizationDigest: string;
+}>;
+
 export type GenerationOperationStore = {
   canvasShots?(projectId: string, ids: readonly string[], inspection?: "present"): import("../shared/agentCapabilities/generationPlanSchemas").ShotAddress[];
   // P4 S6.5: `shots` seeds a multi-shot draft (anchor + video shots). Absent → single-shot (unchanged).
@@ -120,5 +128,5 @@ export type GenerationOperationStore = {
   /** 付费卡上「不生成 ×」再点一次：这一镜回到这一次出价里等人决定。 */
   restoreShot?(projectId: string, operationId: string, shotId: string, now: string): GenerationOperation | Promise<GenerationOperation>;
   /** P4 S4 试拍首镜: invalidate the waiting authority and return a narrowed plan to draft for re-seal. */
-  trialNarrow?(projectId: string, operationId: string, now: string): GenerationOperation | Promise<GenerationOperation>;
+  trialNarrow?(target: TrialNarrowTarget, now: string): GenerationOperation | Promise<GenerationOperation>;
 };

@@ -12,6 +12,7 @@ import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { NomiPreviewHost } from './src/design/previewHost'
 import ProjectAgentResidentShell from './src/workbench/ai/ProjectAgentResidentShell'
+import { AgentPanelHeaderSlotContext } from './src/ui/app-shell/shell/agentPanelHeaderSlot'
 import WorkbenchEditor from './src/workbench/creation/WorkbenchEditor'
 import { getDocumentSessionPort } from './src/workbench/project/documentSessionPort'
 import { docToPlainText } from './electron/shared/canvas/textNodeBody'
@@ -84,6 +85,13 @@ window.agentWrites = (operation, content) => {
   port.applyDocumentWrite({ operation, content, target: { kind: 'document', documentId: activeDocumentId, anchor: { kind: 'whole-document' } }, preconditions: { document: { revision, contentHash } } })
 }
 window.writing = () => { const { workbenchDocuments, activeDocumentId } = useWorkbenchStore.getState(); return docToPlainText(workbenchDocuments.find((item) => item.id === activeDocumentId).contentJson) }
+window.openNarrowPanel = () => render(
+  <div style={{ width: 320, height: 620 }}>
+    <AgentPanelHeaderSlotContext.Provider value={{ actions: null }}>
+      <ProjectAgentResidentShell surface="creation" />
+    </AgentPanelHeaderSlotContext.Provider>
+  </div>,
+)
 window.openConversation = (laneName) => laneClient.selectLane(laneName)
 window.draft = () => useWorkbenchStore.getState().projectAgentDraft
 window.fillDraft = (text) => useWorkbenchStore.getState().setProjectAgentDraft(text)
@@ -132,6 +140,28 @@ beforeEach(async () => {
 }, 30_000)
 afterEach(async () => {
   try { expect(await call('window.pageErrors')).toEqual([]) } finally { await page.close() }
+})
+
+it('窄栏从更多打开历史，Esc 只关历史，随后仍能用键盘再开', async () => {
+  await call('window.openNarrowPanel()')
+  const more = page.locator('[data-v4-control="more"]')
+  const history = page.locator('[data-menu-item="history"]')
+  const threads = page.locator('[data-agent-thread-menu="true"]')
+  await more.click()
+  await history.click()
+  await threads.waitFor()
+  const closeHistory = async () => {
+    await page.keyboard.press('Escape')
+    await threads.waitFor({ state: 'detached' })
+    expect(await more.isVisible()).toBe(true)
+    expect(await more.evaluate(button => document.activeElement === button)).toBe(true)
+  }
+  await closeHistory()
+  await page.keyboard.press('Enter')
+  await history.press('Enter')
+  await threads.waitFor()
+  await closeHistory()
+  expect(await call('window.sent')).toEqual([])
 })
 
 describe('助手选择模型', () => {

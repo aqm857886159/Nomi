@@ -6,6 +6,7 @@
 // 两边都没有 → 如实回 surface:'none'（绝不静默放行）。同一 challengeId 的并发确认共享一个 in-flight
 // promise——客户端超时/重连铸不出第二张提示或 nonce。协议层只注入三样依赖（见依赖类型注释），
 // 不 import electron，保持纯逻辑单测边界。
+import { gateDismissal, type GateDismissal } from '../shared/capabilityApplyReply'
 import { desktopT } from '../desktopStrings'
 import type { ResultLocale } from './mcpToolResults'
 import type { AuthenticatedMcpClient } from './security'
@@ -47,10 +48,11 @@ export type GenerationGateConfirmation = {
   receiptToken?: string
   /** 用户决定、客户端故障和超时必须能区分，不能把故障当成用户拒绝。 */
   denial?: DenialReason
+  reason?: GateDismissal
   trialFirst?: boolean // P4 S4 「先试拍第 1 镜」(§6 T3): {confirmed:false,trialFirst:true} → backend narrows plan to shot 1 + re-gates. Never approval.
 }
 
-export type GenerationGateVerificationResult = Pick<GenerationGateConfirmation, 'confirmed' | 'receiptId' | 'receiptToken' | 'trialFirst'> & { declined?: boolean }
+export type GenerationGateVerificationResult = Pick<GenerationGateConfirmation, 'confirmed' | 'receiptId' | 'receiptToken' | 'trialFirst' | 'reason'> & { declined?: boolean }
 
 export type GenerationGateConfirmationDependencies = {
   /** McpTransport 的结构子集——只取本流用到的四项，不 import 回 mcpProtocol（免类型环）。 */
@@ -73,15 +75,25 @@ export type GenerationGateConfirmationDependencies = {
 }
 
 /** 主进程回来的结论只读不判：不是对象就当没批准。 */
-function verdictOf(value: unknown): GenerationGateVerificationResult {
-  if (!value || typeof value !== 'object') return { confirmed: false }
+export function verdictOf(value: unknown): GenerationGateVerificationResult {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { confirmed: false }
   const typed = value as Record<string, unknown>
+  if (typed.confirmed === false) {
+    const reason = gateDismissal(typed.reason)
+    if (typed.trialFirst === true && !typed.declined && typed.reason === undefined) return { confirmed: false, trialFirst: true }
+    return {
+      confirmed: false,
+      ...(reason ? { reason } : {}),
+      ...(typed.declined === true && (!typed.reason || reason === 'declined') ? { declined: true } : {}),
+    }
+  }
+  const id = typeof typed.receiptId === 'string' && typed.receiptId.trim()
+  const token = typeof typed.receiptToken === 'string' && typed.receiptToken.trim()
+  if ((!id && !token) || typed.reason !== undefined || typed.trialFirst === true || typed.declined === true) return { confirmed: false }
   return {
     confirmed: typed.confirmed === true,
-    ...(typeof typed.receiptId === 'string' && typed.receiptId ? { receiptId: typed.receiptId } : {}),
-    ...(typeof typed.receiptToken === 'string' && typed.receiptToken ? { receiptToken: typed.receiptToken } : {}),
-    ...(typed.trialFirst === true ? { trialFirst: true } : {}),
-    ...(typed.declined === true ? { declined: true } : {}),
+    ...(id ? { receiptId: id } : {}),
+    ...(token ? { receiptToken: token } : {}),
   }
 }
 
@@ -207,9 +219,10 @@ export function createGenerationGateConfirmation({ transport, clientSupportsElic
         surface: 'nomi',
         nextAction: confirmed ? 'in_nomi' : 'wait_for_reconciliation',
         ...(!confirmed && fallback.declined === true ? { denial: 'declined' as const } : {}),
+        ...(fallback.reason ? { reason: fallback.reason } : {}),
         ...(fallback.receiptId ? { receiptId: fallback.receiptId } : {}),
         ...(fallback.receiptToken ? { receiptToken: fallback.receiptToken } : {}),
-        ...(fallback.trialFirst === true ? { trialFirst: true } : {}), // P4 S4: carry trial-first so the caller shrinks the plan + re-gates
+        ...(!challenge.trustGrant && fallback.trialFirst === true ? { trialFirst: true } : {}), // P4 S4: carry trial-first so the caller shrinks the plan + re-gates
       }
     }
     return {
@@ -244,6 +257,6 @@ export function generationDenialOutcome(denial: NonNullable<GenerationGateConfir
       : desktopT('spend.stopped', { reason }, locale)
   return {
     text,
-    structuredContent: { nomiOutcome: { denied: true, applied: false, reason: denial, nextAction: timedOut ? 'ask_user' : 'stop' } },
+    structuredContent: { nomiOutcome: { denied: denial === 'declined', applied: false, reason: denial, nextAction: timedOut ? 'ask_user' : 'stop' } },
   }
 }

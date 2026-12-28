@@ -27,13 +27,14 @@ import {
 } from '../../../../../electron/shared/modelArchetypes'
 import type { ImageUrlSlot } from '../../model/parameterReferenceSlots'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
-import { firstFrameLeftEmpty, isImageUploadSlot, listPlacementInputs, normalizeReferenceListMeta, placeUploadedImages, readParkedReferences, readReferenceList, type UploadPlacement } from './referenceList'
+import { isImageUploadSlot, listPlacementInputs, normalizeReferenceListMeta, placeUploadedImages, type UploadPlacement } from './referenceList'
 import { readModePreference, withHumanModePreference } from './modePreference'
 import { isLayerSplitMode, layerSplitModeOf, modeForInputs, type ModeForInputsResult, type ModeInput } from '../../../../../electron/shared/modelArchetypes/modeForInputs'
 import { declaredModeParams, type ModeParamsSelection } from '../../../../../electron/shared/modelArchetypes/modeParams'
-import { EDGE_MODE_SLOTS, isTextPromptEdge, referenceAssetKindForNode } from '../../../../../electron/shared/canvas/edgeAdmission'
+import { EDGE_MODE_SLOTS } from '../../../../../electron/shared/canvas/edgeAdmission'
+import { collectModeInputs, resolveCanvasMode } from '../../../../../electron/shared/canvas/canvasModeInputs'
+export { collectModeInputs } from '../../../../../electron/shared/canvas/canvasModeInputs'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../model/generationCanvasTypes'
-import { findNodeResultUrl } from '../../runner/referenceUrl'
 import { readArchetypeArray } from './archetypeArrayValues'
 export { appendArchetypeArrayValue, archetypeArrayWrite, readArchetypeArray, readArchetypeArrayForWrite } from './archetypeArrayValues'
 import {
@@ -116,55 +117,6 @@ function storedPreferenceMode(archetype: ModelArchetype, meta: Record<string, un
 
 export type ModeGraph = { nodes: readonly GenerationCanvasNode[]; edges: readonly GenerationCanvasEdge[] }
 export type ArchetypeModeResolution = ModeForInputsResult
-export type CollectedModeInputs = { inputs: ModeInput[]; firstFrameEmpty: boolean }
-
-const UPLOAD_SLOTS = EDGE_MODE_SLOTS.reference
-
-/**
- * 这个节点这次实际放进来的东西：画布边（边的角色 × 源素材种类；上游还没出图也算——先跑上游备齐参考）
- * + 节点自己的上传（参考图列表里没「先放一边」的、参考视频 / 音频、源视频）。
- * **不从已解析的参考值收**：解析参考（落哪一格）本身要先知道方式，从那儿收会绕圈。
- */
-export function collectModeInputs(node: Pick<GenerationCanvasNode, 'id' | 'meta' | 'kind'>, graph: ModeGraph): CollectedModeInputs {
-  const meta = (node.meta || {}) as Record<string, unknown>
-  const inputs: ModeInput[] = []
-  const nodesById = nodesByIdOf(graph.nodes)
-  const linked = new Map<string, ModeInput[]>()
-  for (const edge of graph.edges) {
-    if (edge.target !== node.id || edge.targetParamKey) continue
-    const source = nodesById.get(edge.source)
-    if (!source || isTextPromptEdge(source, node as GenerationCanvasNode, edge.mode)) continue
-    const asset = referenceAssetKindForNode(source)
-    if (!asset) continue
-    const slots = EDGE_MODE_SLOTS[edge.mode ?? 'reference']
-    const url = findNodeResultUrl(nodesById, edge.source)
-    const prior = url ? linked.get(url) : undefined
-    // 同一素材的副本连到同一用途只占一次。首尾帧用途不同，待生成的边还没有 URL，各自保留位置。
-    if (prior?.some(input => input.asset === asset && input.slots === slots)) continue
-    const input = { slots, asset }
-    inputs.push(input)
-    if (url) linked.set(url, [...(prior ?? []), input])
-  }
-  // 和落格、发送一样，同一素材既有连线又从素材库选过时，保留边的用途，上传不重复占位。
-  const addUpload = (url: string, asset: ModeInput['asset']) => {
-    if (!linked.get(url.trim())?.some(input => input.asset === asset)) inputs.push({ slots: UPLOAD_SLOTS, asset })
-  }
-  const parked = new Set(readParkedReferences(meta))
-  for (const url of readReferenceList(meta)) if (!parked.has(url)) addUpload(url, 'image')
-  for (const url of readArchetypeArray(meta, 'referenceVideoUrls')) addUpload(url, 'video')
-  for (const url of readArchetypeArray(meta, 'referenceAudioUrls')) addUpload(url, 'audio')
-  if (typeof meta.sourceVideoUrl === 'string' && meta.sourceVideoUrl.trim()) inputs.push({ slots: ['source_video', 'video_ref'], asset: 'video' })
-  return { inputs, firstFrameEmpty: firstFrameLeftEmpty(meta) }
-}
-
-const nodesByIdCache = new WeakMap<readonly GenerationCanvasNode[], Map<string, GenerationCanvasNode>>()
-function nodesByIdOf(nodes: readonly GenerationCanvasNode[]): Map<string, GenerationCanvasNode> {
-  const cached = nodesByIdCache.get(nodes)
-  if (cached) return cached
-  const next = new Map(nodes.map((candidate) => [candidate.id, candidate]))
-  nodesByIdCache.set(nodes, next)
-  return next
-}
 
 const resolutionCache = new WeakMap<readonly GenerationCanvasEdge[], WeakMap<readonly GenerationCanvasNode[], WeakMap<object, Map<ModelArchetype, ArchetypeModeResolution>>>>()
 
@@ -186,9 +138,7 @@ export function effectiveArchetypeMode(
   if (!byArchetype) { byArchetype = new Map(); byNode.set(node, byArchetype) }
   const cached = byArchetype.get(archetype)
   if (cached) return cached
-  const meta = (node.meta || {}) as Record<string, unknown>
-  const collected = collectModeInputs(node, graph)
-  const resolved = modeForInputs(archetype, collected.inputs, readModePreference(archetype, meta), { firstFrameEmpty: collected.firstFrameEmpty })
+  const { resolution: resolved } = resolveCanvasMode(archetype, node, graph)
   byArchetype.set(archetype, resolved)
   return resolved
 }
@@ -209,9 +159,9 @@ function suppliedReferenceInputs(references: SuppliedReferences | undefined): Mo
   const inputs: ModeInput[] = []
   if (references.firstFrameUrl) inputs.push({ slots: EDGE_MODE_SLOTS.first_frame, asset: 'image' })
   if (references.lastFrameUrl) inputs.push({ slots: EDGE_MODE_SLOTS.last_frame, asset: 'image' })
-  for (const url of references.referenceImages ?? []) if (url) inputs.push({ slots: UPLOAD_SLOTS, asset: 'image' })
-  for (const url of references.referenceVideos ?? []) if (url) inputs.push({ slots: UPLOAD_SLOTS, asset: 'video' })
-  for (const url of references.referenceAudios ?? []) if (url) inputs.push({ slots: UPLOAD_SLOTS, asset: 'audio' })
+  for (const url of references.referenceImages ?? []) if (url) inputs.push({ slots: EDGE_MODE_SLOTS.reference, asset: 'image' })
+  for (const url of references.referenceVideos ?? []) if (url) inputs.push({ slots: EDGE_MODE_SLOTS.reference, asset: 'video' })
+  for (const url of references.referenceAudios ?? []) if (url) inputs.push({ slots: EDGE_MODE_SLOTS.reference, asset: 'audio' })
   return inputs
 }
 
@@ -247,7 +197,7 @@ export function effectiveArchetypeModeWithUpload(
   graph: ModeGraph,
   asset: 'image' | 'video' | 'audio',
 ): ArchetypeModeResolution {
-  return effectiveArchetypeModeWithInputs(archetype, node, graph, [{ slots: UPLOAD_SLOTS, asset }])
+  return effectiveArchetypeModeWithInputs(archetype, node, graph, [{ slots: EDGE_MODE_SLOTS.reference, asset }])
 }
 
 /** 再放进几件东西（各带想落的槽）之后的方式——落地回写一组参考前先问「放完之后按什么摆」。 */

@@ -57,7 +57,10 @@ export async function approvedUnknownResultCardJourney(input) {
     await canvas(unknown.id); proxy.dropNextReply(); await page.locator('[data-composer-host="canvas"] [data-bar-segment="generate"]').click()
     await expect.poll(async () => (await nodes()).find(n => n.id === unknown.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('error')
     for (const [name, open] of [['Storyboard', storyboard], ['Canvas', canvas], ['List', list]]) {
-      const surface = await open(unknown.id), card = name === 'Storyboard' ? surface : surface.locator('[role="status"]')
+      const surface = await open(unknown.id)
+      const card = name === 'Storyboard'
+        ? surface
+        : surface.getByRole('status', { name: t('generationCommon.observability.error.submissionUnknown.reason'), exact: true })
       // board:UnknownResultCard/restart.card / board:UnknownResultCard/restart.storyboard-cell
       await expectToken(card, 'background-color', 'nomi-paper'); await expectToken(card, 'border-top-color', 'nomi-line')
       await expectToken(card.locator('svg').first(), 'color', 'nomi-warning-ink')
@@ -124,7 +127,14 @@ export async function approvedUnknownResultCardJourney(input) {
     if (locale === 'zh-CN') await shot('WaitingStoryboard')
     const surface = await canvas(waiting.id)
     // board:UnknownResultCard/waiting.card / board:UnknownResultCard/arrow.opens-card
-    await expect(surface.getByRole('button', { name: t('generationCommon.production.runAction.retry-retrieval'), exact: true })).toBeVisible(); await page.locator('[data-composer-host="canvas"] [data-bar-segment="generate"]').click(); await checkDialog('waiting'); if (locale === 'zh-CN') await shot('WaitingCanvasConfirm'); await dialog.locator('[data-spend-confirm-action="cancel"]').click()
+    await expect(surface.getByRole('button', { name: t('generationCommon.production.runAction.retry-retrieval'), exact: true })).toBeVisible()
+    const postsBeforeResend = proxy.records.length
+    await page.locator('[data-composer-host="canvas"] [data-bar-segment="generate"]').click()
+    await checkDialog('unretrieved')
+    if (locale === 'zh-CN') await shot('WaitingCanvasConfirm')
+    await dialog.locator('[data-spend-confirm-action="cancel"]').click()
+    await expect(dialog).not.toBeVisible()
+    assert.equal(proxy.records.length, postsBeforeResend, 'cancel must not dispatch a second request')
     // board:UnknownResultCard/waiting.retrieve — genuine free query, no extra POST.
     const posts = proxy.records.length; fixture.holdTasks(false); await surface.getByRole('button', { name: t('generationCommon.production.runAction.retry-retrieval'), exact: true }).click(); await expect.poll(async () => (await nodes()).find(n => n.id === waiting.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('success'); assert.equal(proxy.records.length, posts)
     // board:UnknownResultCard/other-failures.red — real provider refusal remains a failure.
@@ -137,11 +147,25 @@ export async function approvedUnknownResultCardJourney(input) {
     const noticeText = [
       uiTextWith(locale, 'generationCommon.batchPlan.failed', { count: 1, tail: '' }),
       uiTextWith(locale, 'generationCommon.batchPlan.openRunsSkipped', { count: 1 }),
-    ].join(' ')
+    ].join(' · ')
     const noticeStartedAt = Date.now()
     assert.equal(await page.evaluate(ids => window.__nomiRunGroupGenerate(ids), [unknown.id, waiting.id]), 'started')
     // 同一家、同一个模型、同一个价已经批过一次的，这一批不再弹卡（11-13 拍板）；弹了就照常确认。
-    await confirmLockExitSpend(page, report, { context: 'batch-notice', until: async () => page.getByText(noticeText, { exact: true }).first().isVisible() })
+    // 先取得这批「查看结果」旁的实文，再逐字核对。文案不符要立刻报实值，不能等到整轮超时。
+    const batchNotice = page.locator('[data-toast-action]').and(page.getByRole('button', {
+      name: t('generationCommon.batchPlan.viewResults'), exact: true,
+    })).locator('..').locator('[data-toast-message]:visible')
+    await confirmLockExitSpend(page, report, {
+      context: 'batch-notice',
+      until: async () => {
+        const texts = await batchNotice.allTextContents()
+        if (!texts.length) return false
+        assert.equal(texts.length, 1)
+        report.noticeText = texts[0]
+        return true
+      },
+    })
+    assert.equal(report.noticeText, noticeText)
     report.noticeVisibleMs = Date.now() - noticeStartedAt
     if (locale === 'zh-CN') await shot('NoticeStoryboard')
     report.checks.completed = true; return report

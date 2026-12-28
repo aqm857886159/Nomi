@@ -1,3 +1,4 @@
+import type { GateDismissal } from '../../../../electron/shared/capabilityApplyReply'
 import { parameterReferenceModelIdentity } from '../../../../electron/shared/contracts/parameterReferenceContract'
 import type { GenerationCanvasNode, GenerationNodeKind } from '../model/generationCanvasTypes'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
@@ -111,7 +112,7 @@ export type SpendConfirmRequest = {
    * - 'reference'         = 参考图门：要花额度出参考图（定妆/场景卡），相机图标。
    * - 'plan'              = 方案门：AI 要往画布落一套节点方案（免费、可撤），分镜图标。
    */
-  kind?: 'generation' | 'reference' | 'plan' | 'contract' | 'anchorCheckpoint'
+  kind?: 'generation' | 'trust' | 'reference' | 'plan' | 'contract' | 'anchorCheckpoint'
   /** Durable production summary shown inside the existing confirmation shell. */
   contract?: ProductionContractView
   /**
@@ -135,16 +136,9 @@ export type SpendConfirmRequest = {
   onDirectionDecision?: (choiceKey: string | null) => void
   /** Recovery for an incomplete contract policy. Closing through this action is not a rejection. */
   onOpenPolicySettings?: () => void
-  /**
-   * P4 S3a 多镜确认卡「先试拍第 1 镜」（T3 拍板）：点它 = 不确认、不铸 grant，把「试拍」信号沿确认链回传
-   * （沿用 onOpenPolicySettings 的「请求对象带回调」模式，不改 boolean 契约）。缩到首镜 + 重封存 + 重发 gate = S4。
-   */
-  onTrialFirst?: () => void
-  /**
-   * P4 S3a 多镜确认卡「返回修改」：卡是只读决策面，改内容的家只有计划编辑器（一功能一个家）。
-   * 点它 = 不确认、把「回去改」信号回传（S3a 边界：回传即可，跳转计划编辑器 = 后续切片）。
-   */
-  onBackToEdit?: () => void
+  /** 主进程发来的那一问。用户的原动作只交还给发起它的卡，不从一个 false 推测。 */
+  challengeId?: string
+  onGateDismissed?: (reason: GateDismissal | 'trial') => void
   /** 明细行（节点 / 模型 / 预估），让用户一眼看懂谁要花钱、花在哪。 */
   details?: Array<{ label: string; value: string }>
   /** 主按钮上印的价（和发送键同一句，钱只印在按钮上、正文不写）。估不出 = 不带，按钮只写字，不印数、不写 0。 */
@@ -161,7 +155,7 @@ export type SpendConfirmRequest = {
 }
 
 /** `cardKey` = 这一张卡是哪一张：换到下一张卡时，上一张卡上的勾选、大图、单选都跟着它走，不留给下一张。 */
-type Pending = SpendConfirmRequest & { cardKey: string; resolve: (ok: boolean) => void }
+type Pending = SpendConfirmRequest & { cardKey: string; resolve: (ok: boolean, reason?: GateDismissal | 'trial') => void }
 
 export type SpendConfirmState = {
   /** 当前显示的确认（队首）。null = 无待确认。对话框只读这一个。 */
@@ -175,7 +169,8 @@ export type SpendConfirmState = {
   /** 弹确认；resolve true/false。要不要弹由调用方先过 spendConfirmationRequirement。已有在显 → 入队等候（不覆盖）。 */
   requestConfirm: (req: SpendConfirmRequest) => Promise<boolean>
   /** 对话框按钮回调：ok=确认。决议队首后自动晋升下一个。 */
-  resolvePending: (ok: boolean) => void
+  resolvePending: (ok: boolean, cardKey?: string, reason?: GateDismissal | 'trial') => void
+  withdrawChallenge: (challengeId: string) => void
   /**
    * 清单行的勾选：显示的状态只来自队首那一份行数据（受控框），调用方的 onPlanToggle 只是观察者。
    * 锁住的行不翻转。所有带清单的确认（画布组框 / 列表分区头 / 分镜批量）共用这一个口。
@@ -188,14 +183,31 @@ export const useSpendConfirmStore = create<SpendConfirmState>()((set, get) => ({
   queue: [],
   requestConfirm: (req) => {
     return new Promise<boolean>((resolve) => {
-      const entry = { ...req, cardKey: globalThis.crypto.randomUUID(), resolve }
+      const entry: Pending = {
+        ...req,
+        cardKey: globalThis.crypto.randomUUID(),
+        resolve: (ok, reason) => {
+          if (!ok) req.onGateDismissed?.(reason ?? 'unshown')
+          resolve(ok)
+        },
+      }
       // 队首空着就直接显；否则排队（根治：绝不覆盖已在等待的 resolve）。
       if (get().pending) set((state) => ({ queue: [...state.queue, entry] }))
       else set({ pending: entry })
     })
   },
-  resolvePending: (ok) => {
+  withdrawChallenge: (challengeId) => {
+    if (!challengeId) return
+    const { pending, queue, resolvePending } = get()
+    if (pending?.challengeId === challengeId) return resolvePending(false, pending.cardKey, 'withdrawn')
+    const waiting = queue.find((entry) => entry.challengeId === challengeId)
+    if (!waiting) return
+    set({ queue: queue.filter((entry) => entry !== waiting) })
+    waiting.resolve(false, 'withdrawn')
+  },
+  resolvePending: (ok, cardKey, reason) => {
     const p = get().pending
+    if (!p || (cardKey !== undefined && cardKey !== p.cardKey)) return
     // 先决议当前队首，再从队列晋升下一个到显示位（空则 null）。
     set((state) => {
       const [next, ...rest] = state.queue
@@ -204,7 +216,7 @@ export const useSpendConfirmStore = create<SpendConfirmState>()((set, get) => ({
         queue: rest,
       }
     })
-    p?.resolve(ok)
+    p.resolve(ok, reason)
   },
   togglePlanRow: (row, checked) => {
     const p = get().pending
