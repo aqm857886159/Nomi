@@ -83,6 +83,7 @@ import { markProjectOpenMoment, markProjectOpenStart, measureProjectOpenStage } 
 import { abandonPendingCanvasWrite } from './generationCanvas/events/canvasWriteBoundary'
 import { SurfacePortWireError } from '../../electron/shared/surfacePortBinding'
 import { FeedbackShareHost } from '../ui/community/FeedbackShareHost'
+import { announceSavedCopy, dismissSavedCopy } from './project/workspaceConflictCopies'
 import { openProjectAgentLane } from './project/projectAgentLaneOpen'
 import { useComposerResidentData } from './generationCanvas/nodes/composerResidentData'
 type AppView = 'library' | 'studio'
@@ -425,7 +426,7 @@ export default function NomiStudioApp(): JSX.Element {
   )
 
   // 创建并打开项目的单一编排点（收口创建入口的重复拼装，P1）：
-  // 落地视图 → 建项目 → 刷新库 → hydrate，按 spec 统一走一遍。落地视图是 spec 必填字段，
+  // 取得项目编号 → 刷新库 → 核对打开顺序 → 落地视图 → hydrate。落地视图是 spec 必填字段，
   // 由调用方显式声明（审计 A11）。
   // 桌面端 createLocalProject 经 IPC 落到 ~/Documents/Nomi Projects 自动文件夹，Web 端落
   // localStorage；要绑定自选目录走「打开文件夹」（openWorkspaceFolder，另一条带 rootPath 的路径）。
@@ -434,9 +435,12 @@ export default function NomiStudioApp(): JSX.Element {
   const createAndOpenProject = React.useCallback(
     (spec: ProjectCreationSpec): Promise<ProjectCreationOutcome> =>
       shareInFlight(creationFlightRef, async () => {
-        useWorkbenchStore.getState().setWorkspaceMode(spec.workspaceMode)
+        const sequence = hydrationSequenceRef.current
         const projectId = await spec.project()
         refreshProjects()
+        // 等创建落盘时用户可能已打开别的项目。保留新卡片，不抢回视图。
+        if (sequence !== hydrationSequenceRef.current) return { projectId, opened: false }
+        useWorkbenchStore.getState().setWorkspaceMode(spec.workspaceMode)
         const opened = await openCreatedProject(() => hydrateProject(projectId))
         return { projectId, opened }
       }),
@@ -445,7 +449,7 @@ export default function NomiStudioApp(): JSX.Element {
 
   const newProject = React.useCallback(() => {
     // 「新建项目」：默认位置建项目，落「创作」区（CTA「从一段文字或想法开始」）。
-    void createAndOpenProject({ workspaceMode: 'creation', project: () => createLocalProject().id }).catch((error) => {
+    void createAndOpenProject({ workspaceMode: 'creation', project: async () => (await createLocalProject()).id }).catch((error) => {
       logRendererError('project-create-failed', error)
       report(null, projectOperationFailureText('create', error, t))
     })
@@ -454,7 +458,9 @@ export default function NomiStudioApp(): JSX.Element {
   // 「冬禾护手霜」：第一屏的「改这行字」和工具条的「新手引导」都到这里。他改过的那份还在就开那份。
   const openFirstFilm = React.useCallback(() => {
     void (async () => {
+      const sequence = hydrationSequenceRef.current
       const { ensureFirstFilmProject, editUntouchedEnding } = await import('./onboarding/firstFilmEntry')
+      if (sequence !== hydrationSequenceRef.current) return
       const { opened } = await createAndOpenProject({
         workspaceMode: 'preview',
         project: () => ensureFirstFilmProject(i18n.language === 'en' ? 'en' : 'zh-CN'),
@@ -551,6 +557,9 @@ export default function NomiStudioApp(): JSX.Element {
       })
   }, [hydrateProject, navigate, routeProjectId])
 
+  const savedProjectId = activeProject?.id
+  React.useEffect(() => () => { if (savedProjectId) dismissSavedCopy(savedProjectId) }, [savedProjectId])
+
   React.useEffect(() => {
     if (!activeProject?.id) return
     let disposed = false
@@ -565,6 +574,7 @@ export default function NomiStudioApp(): JSX.Element {
           setFeedback((previous) => previous?.projectId === saved.id ? null : previous)
           if (activeProjectIdRef.current === activeProject.id) {
             setActiveProject(saved)
+            announceSavedCopy(saved, t, project => createAndOpenProject({ workspaceMode: useWorkbenchStore.getState().workspaceMode, project }))
           } else {
             refreshProjects()
           }
@@ -585,7 +595,7 @@ export default function NomiStudioApp(): JSX.Element {
       }
       void unbind?.().catch(() => undefined) // onSaveError already reports the failure; React cleanup cannot await.
     }
-  }, [activeProject, activeProjectPersistenceKey, ensureProjectPersistenceService, refreshProjects, report, t])
+  }, [activeProject, activeProjectPersistenceKey, createAndOpenProject, ensureProjectPersistenceService, refreshProjects, report, t])
 
   useWorkspaceEvents(view === 'studio' ? activeProject?.id : null, (type) => {
     if (type === 'canvas.updated' || type === 'timeline.updated' || type === 'creation.updated') {

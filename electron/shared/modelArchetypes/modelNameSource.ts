@@ -17,6 +17,12 @@ import type { ModelArchetype } from "./types";
 
 export type ModelNameSource = "archetype" | "row";
 
+/** 连接自己的模型名：与 {{model.modelKey}} 逐字同源。目录特化和最终发送都按别名优先。 */
+export function connectionWireModel(connection: { modelKey?: string | null; modelAlias?: string | null }): string {
+  const text = (value: unknown) => typeof value === "string" ? value.trim() : "";
+  return text(connection.modelAlias) || text(connection.modelKey);
+}
+
 /** 「这家这一行接不接受档案的型号名」的查询口（主进程按目录、渲染层按模型目录缓存各装一个；都只转述目录层算好的结果）。 */
 export type ModelNameSourceLookup = (vendorKey: string, modelKey: string) => ModelNameSource | undefined;
 

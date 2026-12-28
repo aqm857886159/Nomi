@@ -28,7 +28,7 @@
       "symbol": "withoutArchetypeWireModel"
     },
     {
-      "path": "electron/shared/modelArchetypes/wireModelIdentity.ts",
+      "path": "electron/shared/modelArchetypes/modelNameSource.ts",
       "symbol": "connectionWireModel"
     },
     {

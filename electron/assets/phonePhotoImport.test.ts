@@ -93,6 +93,9 @@ describe('手机照片进项目', () => {
     const stored = await importLocalFile({ projectId: projectId(), bytes, fileName: '没有扩展名', contentType: 'application/octet-stream' }) as Stored
     expect(stored.data.contentType).toBe('image/jpeg')
     expect((await corners(stored.data.absolutePath)).size).toBe('480x640')
+    const root = projectDirById(projectId())!
+    const leftovers = fs.readdirSync(root).filter(name => name.startsWith('.nomi-upload-'))
+    expect(leftovers.map(name => fs.readdirSync(path.join(root, name)))).toEqual([])
   })
 
   it('一批里有一张坏的：点名说是哪张，前后两张好的照样进来，项目里不留半成品', async () => {

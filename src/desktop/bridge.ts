@@ -4,7 +4,7 @@ import type { FilmSheetReply, FilmSheetRequest } from '../../electron/shared/age
 import type { DesktopMp4ExportResult } from '../../electron/shared/contracts/exportTypes'
 import type { UpdateEvent, UpdateReminderMemory, UpdateSnapshot } from '../../electron/shared/updateReminder'
 import type { WorkspaceFileListResult } from '../../electron/workspace/workspaceFileIndex'
-import type { WorkspaceSyncInspection } from '../../electron/shared/workspaceSyncContracts'
+import type { WorkspaceOpenInspection, WorkspaceSyncInspection } from '../../electron/shared/workspaceSyncContracts'
 import type { ProjectDeleteIntent } from '../../electron/shared/projectDeleteIntent'
 import type { DesktopMediaBridge, DesktopVideoDepthBridge } from './bridgeMedia'
 import type { DeleteAssetResultOutcome } from '../workbench/assets/deleteAssetResult'
@@ -201,10 +201,13 @@ export type DesktopBridge = DesktopMediaBridge &
       relativePaths: string[]
     }) => Promise<{ ok: boolean; deletedCount: number; failedCount: number }>
     revealProjectFolder: (payload: { projectId: string }) => Promise<{ ok: boolean }>
-    syncInspect?: (payload: string | { projectId: string; adopt?: boolean }) => Promise<WorkspaceSyncInspection>
+    syncInspect?: {
+      (payload: string | { projectId: string; adopt?: true }): Promise<WorkspaceSyncInspection>
+      (payload: string | { projectId: string; adopt?: boolean }): Promise<WorkspaceOpenInspection>
+    }
     /** 项目库卡片批量检查：一次一批、主进程限并发；查不了的项目值是 null。 */
     syncInspectMany?: (projectIds: string[]) => Promise<Record<string, WorkspaceSyncInspection | null>>
-    syncCopyConflict?: (payload: { projectId: string; source?: 'local' | 'remote' }) => Promise<{ path: string }>
+    syncOpenConflict?: (payload: { projectId: string; conflictId: string }) => Promise<{ id: string }>
   }
   /** 系统通知（任务中心：跑完且窗口失焦才发）。声音与系统通知偏好由主进程统一判定。 */
   notifications?: {
@@ -214,7 +217,7 @@ export type DesktopBridge = DesktopMediaBridge &
     onChanged?: (callback: () => void) => () => void
     /** 项目列表摘要：唯一读口，异步（没有同步版）。 */
     listAsync: () => Promise<unknown[]>
-    create: (record: unknown) => unknown
+    create: (record: unknown) => Promise<unknown>
     read: (projectId: string) => unknown | null
     readAsync?: (projectId: string) => Promise<unknown | null>
     /** 把被隔离那一项的原样内容原子写进项目自己的隔离区（`.nomi/quarantine/`）。写不成回失败包络（只带错误码和第几项），这次保存就不覆盖项目文件。 */
