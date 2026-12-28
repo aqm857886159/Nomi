@@ -127,7 +127,7 @@ export function readVerbs(): VerbDeclaration[] {
     semanticInputOf: (args) => ({ operation: "preview_timeline", ...timelineRangeArgs.parse(args) }),
   };
   // 素材读按组延迟披露（与 export_video / cancel_job 同组），拆成「搜库」与「查单条/帧区间」两只平铺动词，
-  // 彻底消灭跨模式 XOR 互斥；对外 MCP `nomi_media_query` 仍按 `assetId` 有无零破坏分派，执行走 `laneVerbTransport` → phase4 读适配器。
+  // 彻底消灭跨模式 XOR 互斥；对外 MCP `nomi_media_query` 按 `assetId` 有无分派到各自 `.strict()` schema（合法搜库/单查保持兼容，混传 `{ query, assetId }` 明确拒收），执行走 `laneVerbTransport` → phase4 读适配器。
   const searchMedia: VerbDeclaration = {
     name: "search_media", contractId: "asset.read", effect: "read", nextAction: "none", internalGroup: "media",
     describe: {

@@ -29,6 +29,7 @@
     "delete_from_canvas",
     "export_video",
     "generate",
+    "link_canvas_nodes",
     "list_models",
     "make_artifact",
     "save_skill",

@@ -37,7 +37,7 @@ import { cleanupTestTemp, makeTempDir } from "../../scripts/_test-temp.mjs";
 const INTERNAL_VERBS = VERB_DECLARATIONS.filter((verb) => (verb.profiles ?? ["internal", "mcp"]).includes("internal"));
 const STRICT_VERBS = [
   "look_at_canvas", "read_script", "list_models", "check_job", "search_library", "write_script",
-  "make_artifact", "write_node_text", "undo", "tidy_canvas", "export_video", "cancel_job", "save_skill", "start_model_setup", "ask_user",
+  "make_artifact", "write_node_text", "undo", "export_video", "cancel_job", "save_skill", "start_model_setup", "ask_user", "tidy_canvas",
 ];
 const BLOCKED_KEYWORDS = [
   "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minLength", "maxLength",

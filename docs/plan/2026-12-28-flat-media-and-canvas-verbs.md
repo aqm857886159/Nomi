@@ -11,11 +11,11 @@
 1. **`look_at_media` → `search_media` + `inspect_media`**（同 commit 删净 `look_at_media`）
    - `search_media`：纯搜索（`query?`, `kinds?`, `limit?`），零 `superRefine`，`assetId` 根本写不出来（`.strict()` 在 wire schema 层直接拦截）。
    - `inspect_media`：纯单素材/帧区间检查（`assetId` 必填，`startFrame?`, `endFrame?`），零搜索字段，只保留 `rangeRefinement("startFrame", "endFrame")` 一条数学范围约束，完整保留画布镜头/版本 ID 诊断引导（`node-d-r1` 等）。
-   - 对外 MCP `nomi_media_query` 100% 保持 wire 兼容（继续接受不带 `verb`/`operation` 的 `{ leaseHandle, query?, kinds?, limit? }` 与 `{ leaseHandle, assetId, startFrame?, endFrame? }`，同时在 `parseDerivedCall` 经各自 `.strict()` schema 拒绝混传 `{ query, assetId }`），`profile-schema-drift = 0`。
+   - 对外 MCP `nomi_media_query` 对合法搜库调用（`{ leaseHandle, query?, kinds?, limit? }`）与合法单素材调用（`{ leaseHandle, assetId, startFrame?, endFrame? }`）保持无 `verb` 判别字段的 wire 兼容，并在 `parseDerivedCall` 经各自 `.strict()` schema 明确拒收混传 `{ query, assetId }` 的旧误用，`profile-schema-drift = 0`。
 2. **`arrange_canvas` → `link_canvas_nodes` + `tidy_canvas`**（同 commit 删净 `arrange_canvas`）
-   - `link_canvas_nodes`：常驻（1 换 1 顶替 `arrange_canvas`，`LANE_MODEL_TOOL_CATALOG.length = 10`，`always-on = 12 ≤ 12`），`links[]` 必填非空，零 `superRefine`，彻底消灭「不给动作 / 同时给 `links` 和 `tidy` / 非 tidy 给 `categoryId`」三类 XOR 误调用；`profileReason: "headlessHost"`。
+   - `link_canvas_nodes`：常驻（1 换 1 顶替 `arrange_canvas`，`LANE_MODEL_TOOL_CATALOG.length = 10`，`always-on = 12 ≤ 12`），`links[]` 必填非空，零 `superRefine`，彻底消灭「不给动作 / 同时给 `links` 和 `tidy` / 非 tidy 给 `categoryId`」三类 XOR 误调用；因对外 `nomi_canvas_edit`（`connect_canvas_edges`）仍走手写传输，如实记为 `profileReason: "mcpHandwrittenTransport"`。
    - `tidy_canvas`：归入延迟组 `internalGroup: "maintenance"`（与 `delete_from_canvas` 同组），仅收 `{ categoryId? }`，零 `superRefine`，**直接解锁原生严格约束采样**（`constrainedSampling: { type: "json_schema", strict: "prefer" }`），走 `laneVerbTransport.ts` → `laneExtendedDesktopPorts.ts`（`lane: "canvas"`, `toolName: "nomi_canvas_edit"`）单一主人路由，并复用 `laneCanvasTools.ts` 的同一份回执文案；`profileReason: "headlessHost"`。
-   - 棘轮净降：`scripts/tool-face-baseline.json` 的 `profile-reason-transitional` 从 **12 → 11**（移除 `arrange_canvas`）。
+   - 棘轮基线：`scripts/tool-face-baseline.json` 的 `profile-reason-transitional` 保持 12 项不增（以 `link_canvas_nodes` 替换被删的 `arrange_canvas`）。
 
 ## ★0 先查别人（出处与逐项对照）
 
@@ -53,7 +53,7 @@
 |---|---|---|---|---|---|---|---|---|
 | `search_media` | `look_at_media`（搜索支） | `asset.read` | `media` | `["internal", "mcp"]`（默认） | `{ query?: string(trim, max 200), kinds?: ("image"\|"video"\|"audio")[](max 3), limit?: int(1..100) }.strict()` | **无** | **0** | `false`（含标准 `maxItems`/`minimum`/`maximum`） |
 | `inspect_media` | `look_at_media`（单素材/帧区间支） | `asset.read` | `media` | `["internal", "mcp"]`（默认） | `{ assetId: string(trim, 1..512), startFrame?: int(>=0), endFrame?: int(>=1) }.strict()` | 仅 `rangeRefinement("startFrame", "endFrame")` | **2**（原 4→2） | `false`（含 `minimum`） |
-| `link_canvas_nodes` | `arrange_canvas`（连边支） | `canvas.write` | 常驻（无） | `["internal"]` / `"headlessHost"` | `{ links: { fromId: string(trim, min 1), toId: string(trim, min 1), role: plannedEdgeSchema.shape.mode }[](min 1, max 48) }.strict()` | **无** | **0**（原 3→0） | `false`（含标准 `maxItems: 48`） |
+| `link_canvas_nodes` | `arrange_canvas`（连边支） | `canvas.write` | 常驻（无） | `["internal"]` / `"mcpHandwrittenTransport"` | `{ links: { fromId: string(trim, min 1), toId: string(trim, min 1), role: plannedEdgeSchema.shape.mode }[](min 1, max 48) }.strict()` | **无** | **0**（原 3→0） | `false`（含标准 `maxItems: 48`） |
 | `tidy_canvas` | `arrange_canvas`（重排支） | `canvas.write` | `maintenance` | `["internal"]` / `"headlessHost"` | `{ categoryId?: string(trim, min 1) }.strict()` | **无** | **0** | **`strict: "prefer"`**（新增！） |
 
 ### 1.2 单一主人与路由（P0 / P1）
@@ -68,7 +68,7 @@
   - `electron/agentLane/laneVerbTransport.ts`：
     - `search_media` / `inspect_media` → `lane: "media"`，由 `assetReadInputOf` / 固定 `ASSET_READ_ALIASES.search` 派发。
     - `tidy_canvas` → `lane: "canvas"`, `toolName: "nomi_canvas_edit"`, `args: canvasWriteInputOf("tidy_canvas", args)`，复用 `laneExtendedDesktopPorts.ts:297,488` 已有的 `lane === "canvas"` `prepare`/`execute` 链路；`laneExtendedTools.ts` 复用 `laneCanvasTools.ts` 导出的同一份 `canvasWriteReceiptText` / `canvasWriteNextAction`，不写第二份回执文案。
-- **外部 MCP `nomi_media_query` 零破坏兼容（`modelFacingTools.ts`）**：
+- **外部 MCP `nomi_media_query` 分派兼容（`modelFacingTools.ts`）**：
   - `projectMcpTool`：`contract.id !== "timeline.read" && contract.id !== "asset.read"` 跳过 `verb` 判别字段，维持 `required: ["leaseHandle"]` 并合并互不相交的 6 个字段。
   - `resolveMcpSpec`：`tool.contractId === "asset.read"` 时按 `args.assetId !== undefined ? "inspect_media" : "search_media"` 选中对应 spec，`parseDerivedCall` 随即执行该 spec 的 `.strict()` schema，MCP 侧混传 `{ query, assetId }` 同样当场拒收。
   - `mcpToolDescription`：对 `asset.read` 生成简洁两行（`Without assetId: ...` / `With assetId: ...`），守住 `check:mcp-payload` 棘轮。
@@ -83,7 +83,7 @@
 
 - **项目存档**：无格式变更，零迁移风险。
 - **旧对话转录回放**：历史消息里可能出现旧名 `look_at_media` / `arrange_canvas`；`residentToolDisplay.ts` 对未知/历史工具名已有优雅回退，且不会触发新调用。
-- **外部 MCP 客户端**：`nomi_media_query` 与 `nomi_canvas_edit` 对外名称、必填字段与语义保持 100% 兼容，零破坏。
+- **外部 MCP 客户端**：`nomi_media_query` 的合法搜库与合法单素材调用及 `nomi_canvas_edit` 对外名称、必填字段与语义保持兼容；按 ID 混带搜索条件的旧误用调用现由 `.strict()` 明确拒收。
 
 ## 3. 验证计划
 

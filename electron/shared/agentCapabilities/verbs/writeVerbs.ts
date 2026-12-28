@@ -213,9 +213,9 @@ export function writeVerbs(): VerbDeclaration[] {
   };
 
   // 拆成「连边（常驻）」与「排版（maintenance 组延迟披露）」两只平铺动词，彻底消灭 links vs tidy XOR；
-  // 对外 MCP 仍由 `nomi_canvas_edit` 统一承载，所以这两个内部拆平动词声明为 `headlessHost`。
+  // 连边对外 MCP `nomi_canvas_edit` (`connect_canvas_edges`) 仍走手写传输，故如实记为 `mcpHandwrittenTransport`。
   const linkCanvasNodes: VerbDeclaration = {
-    name: "link_canvas_nodes", profiles: ["internal"], profileReason: "headlessHost", contractId: "canvas.write", effect: "reversible_local", nextAction: "none",
+    name: "link_canvas_nodes", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "canvas.write", effect: "reversible_local", nextAction: "none",
     effectGroups: ["canvas-node-creation"],
     describe: {
       does: "Link existing canvas nodes as references.",
@@ -413,15 +413,15 @@ export function appendedWriteVerbs(): VerbDeclaration[] {
   const tidyCanvas: VerbDeclaration = {
     name: "tidy_canvas", profiles: ["internal"], profileReason: "headlessHost", contractId: "canvas.write", effect: "reversible_local", nextAction: "none", internalGroup: "maintenance",
     describe: {
-      does: "Tidy canvas layout automatically.",
-      useWhen: "Re-laying out overlapping or messy canvas nodes.",
+      does: "Tidy layout of one canvas category automatically.",
+      useWhen: "Re-laying out overlapping or messy cards in the open or named canvas category.",
       notWhen: "Not for linking nodes (link_canvas_nodes) or deleting nodes (delete_from_canvas).",
     },
     mcpGuidelines: CANVAS_WRITE_GUIDELINES,
     schema: z.object({
-      categoryId: z.string().trim().min(1).optional().describe("Optional canvas category id to tidy alone."),
+      categoryId: z.string().trim().min(1).optional().describe("Canvas category id to tidy (omit for the open category)."),
     }).strict(),
-    examples: [{ when: "Tidy the whole canvas:", arguments: {} }],
+    examples: [{ when: "Tidy the open canvas category:", arguments: {} }],
     prepareArguments: rejectGeneratingNodes("tidy_canvas", modelArgumentTolerance({})),
     semanticInputOf: (args) => canvasWriteInputOf("tidy_canvas", args),
   };

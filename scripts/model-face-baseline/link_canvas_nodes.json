@@ -32,7 +32,7 @@
   "mcpTransportFields": null,
   "name": "link_canvas_nodes",
   "nextAction": "none",
-  "profileReason": "headlessHost",
+  "profileReason": "mcpHandwrittenTransport",
   "profiles": [
     "internal"
   ],
