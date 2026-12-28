@@ -134,7 +134,18 @@ export default function GenerationWorkspace({
           {/* 格子里除灯箱以外的一切都住这一层（不占盒子，布局与命中照旧以格子为准）；灯箱 portal 到格子本身、在它外面，所以盖着时只有它能点。 */}
           <div ref={setPageLayerHost} className="contents" inert={canvasCovered} data-generation-canvas-content>
             {/* 「画布 | 列表」：画布始终挂着（落地宿主跟着它常驻、视口不重算），列表开着时画布只是不可见、不可交互。 */}
-            <div {...workspaceInputAttributes(active && !listOpen)} className={cn('absolute inset-0', !listOpen && '[&_.generation-canvas-v2-toolbar]:[anchor-name:--canvas-add]', listOpen && 'invisible [content-visibility:hidden]')} inert={listOpen} data-generation-canvas-surface>
+            <div
+              {...workspaceInputAttributes(active && !listOpen)}
+              className={cn(
+                'absolute inset-0',
+                !listOpen && '[&_.generation-canvas-v2-toolbar]:[anchor-name:--canvas-add]',
+                // 空态示例随浮窗做容器查询。切列表时让它完成重排，避免 Chromium 在取输入焦点时崩溃。
+                // 有卡的画布仍跳过子树布局；两种画布都保留挂载、不可见且不可交互。
+                listOpen && 'invisible [content-visibility:hidden] has-[[data-canvas-examples]]:[content-visibility:visible]',
+              )}
+              inert={listOpen}
+              data-generation-canvas-surface
+            >
               {canvas}
             </div>
             {listOpen ? (
