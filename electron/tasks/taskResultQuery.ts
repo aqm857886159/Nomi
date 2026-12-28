@@ -242,10 +242,10 @@ export async function executeTaskQuery(
       // Preserve the accepted receipt before any result download; failure only retries this GET.
       admitTask(taskId, { ...cached, mapping, providerMeta: { ...queryProviderMeta, ...normalized.providerMeta } });
       const resultProviderMeta = {
-        ...(cached.providerMeta || {}),
+        ...queryProviderMeta,
         ...normalized.providerMeta,
-        query_id: normalized.providerMeta.query_id || cached.providerMeta?.query_id || taskId,
-        task_id: normalized.providerMeta.task_id || cached.providerMeta?.task_id || taskId,
+        query_id: normalized.providerMeta.query_id || queryProviderMeta.query_id,
+        task_id: normalized.providerMeta.task_id || queryProviderMeta.task_id,
       };
       try {
         // 已经受理，查状态期间连接换过就停在回执，沿用下面的取回错误，不变成重新付费的拒发。
