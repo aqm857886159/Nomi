@@ -1,0 +1,13 @@
+{
+  "release": "v0.25.1",
+  "sourceCommit": "ee69feca7ea48e292b619eb925a3aeb6141ec044",
+  "generator": "generators/zzBuiltinVoiceGen.ts.txt",
+  "projectId": "workspace-dce74990-1967-4660-bd41-030a004922c9",
+  "folder": "project",
+  "cards": {
+    "dubDefault": "gen-v2-audio-loyw3v37-01xz",
+    "dubOnyx": "gen-v2-audio-loyw3v3a-038n",
+    "dubEmpty": "gen-v2-audio-loyw3v3d-04ja",
+    "transcribe": "gen-v2-audio-loyw3v3f-05ty"
+  }
+}

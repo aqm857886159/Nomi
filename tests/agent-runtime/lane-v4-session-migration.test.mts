@@ -17,6 +17,7 @@ import {
 import { applyTraceRedactions, LANE_TRACE_REDACTIONS_NOTE } from '../../electron/agentLane/laneTraceRedaction.mjs';
 import { LANE_APPROVAL_NOTE_TYPE, laneToolTextOf } from '../../electron/shared/agentLane/laneContracts.js';
 import { createLaneFixture } from './laneFixture.mjs';
+import { assertWindowsTree, prepareMainDirectory } from './laneAclFixture.mjs';
 
 const V4_SESSION_ID = '08510000-0000-4000-8000-000000000001';
 const V4_CREATED_AT = 1_700_000_000_000;
@@ -245,8 +246,7 @@ function buildAuthenticV4Transcript(): string {
 test('read-only v4 projection preserves the branch and summary without binding a session directory', async (t) => {
   const fixture = await createLaneFixture(t, []);
   const projectDir = fixture.projectDir;
-  const dir = laneSessionDirectory(projectDir, 'main');
-  await mkdir(dir, { recursive: true });
+  const dir = await prepareMainDirectory(projectDir);
   const filePath = join(dir, `${V4_SESSION_ID}.jsonl`);
   const rawV4 = buildAuthenticV4Transcript();
   await writeFile(filePath, rawV4);
@@ -280,8 +280,7 @@ test('0.85.1 v4 session JSONL (pi.branch.tip + trailing detached nomi.trace) rea
   t.after(() => { process.umask(previousUmask); });
 
   const fixture = await createLaneFixture(t, [{ type: 'text', text: 'V3_FOLLOWUP_ANSWER' }]);
-  const dir = laneSessionDirectory(fixture.projectDir, 'main');
-  await mkdir(dir, { recursive: true });
+  const dir = await prepareMainDirectory(fixture.projectDir);
   const filePath = join(dir, `${V4_SESSION_ID}.jsonl`);
   const rawV4 = buildAuthenticV4Transcript();
   await writeFile(filePath, rawV4, { mode: 0o644 });
@@ -343,7 +342,8 @@ test('0.85.1 v4 session JSONL (pi.branch.tip + trailing detached nomi.trace) rea
     timestamp: new Date(V4_CREATED_AT).toISOString(),
     cwd: '/nomi-lane/main',
   });
-  assert.equal((await stat(filePath)).mode & 0o777, LANE_FILE_MODE, 'upgraded v3 file is hardened to 0o600');
+  if (process.platform === 'win32') assertWindowsTree(fixture.projectDir, [filePath]);
+  else assert.equal((await stat(filePath)).mode & 0o777, LANE_FILE_MODE, 'upgraded v3 file is hardened to 0o600');
 
   // 校验 JSONL 文件中每一条记录的 `parentId` 都在它之前已经出现（严格拓扑父先于子）。
   const seenIds = new Set<string>();
@@ -382,13 +382,13 @@ test('0.85.1 v4 session JSONL (pi.branch.tip + trailing detached nomi.trace) rea
     .map((tool) => tool.function.name);
   assert.deepEqual(wireTools, ['read_script'], 'v4 activeToolNames migrated into nomi.ui.active-tools');
   assert.ok(live.projection().parts.some((part) => part.kind === 'assistant-text' && part.text === 'V3_FOLLOWUP_ANSWER'));
+  if (process.platform === 'win32') assertWindowsTree(fixture.projectDir, [filePath]);
 });
 
 test('header-only v4 file without trailing newline and tip-less v4 file with trailing detached trace both migrate safely', async (t) => {
   const fixture = await createLaneFixture(t, []);
   const projectDir = fixture.projectDir;
-  const dir = laneSessionDirectory(projectDir, 'main');
-  await mkdir(dir, { recursive: true });
+  const dir = await prepareMainDirectory(projectDir);
 
   // Case A: 仅有首行 v4 表头且无末尾 `\n`
   const headerOnlyId = '08510000-0000-4000-8000-000000000002';
@@ -421,4 +421,27 @@ test('header-only v4 file without trailing newline and tip-less v4 file with tra
   assert.equal(openedTipless.session.getTipId(), 'm1');
   assert.ok(JSON.stringify(openedTipless.session.buildSessionContext().messages).includes('TIPLESS_USER_MESSAGE'));
   await openedTipless.release();
+});
+
+test('reading existing v3 history never repairs a missing final newline on disk', async (t) => {
+  const { projectDir } = await createLaneFixture(t, []);
+  const dir = laneSessionDirectory(projectDir, 'main');
+  await mkdir(dir, { recursive: true });
+  const file = join(dir, 'old.jsonl');
+  const timestamp = '2025-01-01T00:00:00.000Z';
+  const raw = [
+    JSON.stringify({ type: 'session', version: 3, id: V4_SESSION_ID, cwd: '/nomi-lane/main', timestamp }),
+    JSON.stringify({ type: 'message', id: 'deadbeef', parentId: null, timestamp,
+      message: { role: 'user', content: 'old input', timestamp: Date.parse(timestamp) } }),
+  ].join('\n');
+  await writeFile(file, raw, { flag: 'wx' });
+  const before = await stat(file, { bigint: true });
+  const lane = await openLaneHistory({ projectDir });
+  try {
+    assert.ok(lane.projection().parts.some(p => p.kind === 'user' && p.text === 'old input'));
+  } finally {
+    await lane.close();
+  }
+  assert.equal(await readFile(file, 'utf8'), raw);
+  assert.equal((await stat(file, { bigint: true })).ino, before.ino);
 });

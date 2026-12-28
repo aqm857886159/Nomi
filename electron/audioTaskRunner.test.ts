@@ -9,7 +9,7 @@ vi.mock("./catalog/profileHttpRequest", async (importOriginal) => ({
     url: "https://api.apimart.ai/v1/audio/speech",
     headers: { Authorization: "Bearer k", "Content-Type": "application/json" },
     query: {},
-    body: { model: "gpt-4o-mini-tts", input: "hi", voice: "alloy", response_format: "wav", speed: 1 },
+    body: { model: "sample-tts", input: "hi", voice: "alloy", response_format: "wav", speed: 1 },
     preview: {},
   })),
 }));
@@ -29,7 +29,7 @@ import { ELEVENLABS_MODELS } from "./catalog/elevenlabs";
 import type { Model, Vendor } from "./catalog/types";
 
 const vendor = { key: "apimart", name: "APIMart", enabled: true, baseUrlHint: "https://api.apimart.ai", authType: "bearer", authHeader: "Authorization", createdAt: "", updatedAt: "" } as Vendor;
-const ttsModel = { modelKey: "gpt-4o-mini-tts", vendorKey: "apimart", labelZh: "TTS", kind: "audio", enabled: true, createdAt: "", updatedAt: "" } as Model;
+const ttsModel = { modelKey: "sample-tts", vendorKey: "apimart", labelZh: "TTS", kind: "audio", enabled: true, createdAt: "", updatedAt: "" } as Model;
 const whisperModel = { modelKey: "whisper-1", vendorKey: "apimart", labelZh: "Whisper", kind: "audio", enabled: true, createdAt: "", updatedAt: "" } as Model;
 
 describe("runAudioTask（音频同步执行路径）", () => {

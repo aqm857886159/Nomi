@@ -221,3 +221,5 @@ export { default as IconLayoutSidebarRight } from '@tabler/icons-react/dist/esm/
 export { default as IconKeyframe } from '@tabler/icons-react/dist/esm/icons/IconKeyframe.mjs'
 export { default as IconPictureInPicture } from '@tabler/icons-react/dist/esm/icons/IconPictureInPicture.mjs'
 export { default as IconArrowsLeftRight } from '@tabler/icons-react/dist/esm/icons/IconArrowsLeftRight.mjs'
+export { default as IconMarquee2 } from '@tabler/icons-react/dist/esm/icons/IconMarquee2.mjs'
+export { default as IconWifiOff } from '@tabler/icons-react/dist/esm/icons/IconWifiOff.mjs'

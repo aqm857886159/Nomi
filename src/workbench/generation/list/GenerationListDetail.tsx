@@ -18,12 +18,15 @@ import { NODE_COMPOSER_WIDTH } from '../../generationCanvas/nodes/nodeSizing'
 import { NodeStageSurface } from '../../generationCanvas/nodes/NodeStageSurface'
 import { getNodeSurfaceContract } from '../../generationCanvas/nodes/nodeSurfaceContract'
 import { isCardRenderKind, nodeHasGenerationComposer, resolveNodeRenderKind } from '../../generationCanvas/nodes/resolveRenderKind'
-import { NodeSampleRow } from '../../generationCanvas/nodes/sampleRow/NodeSampleRow'
+import { NodeBelowFailureStrip, NodeSampleRow } from '../../generationCanvas/nodes/sampleRow/NodeSampleRow'
+import { useWhiteboardSession } from '../../generationCanvas/nodes/whiteboard/whiteboardSession'
+import { useNodeNoticeAutoClear, type NodeInlineFailure } from '../../generationCanvas/nodes/useNodeImageEditing'
 import { nodeVersionEntries } from '../../generationCanvas/nodes/versionCards/nodeVersionEntries'
 import { switchNodeMainVersion } from '../../generationCanvas/nodes/versionCards/switchNodeMainVersion'
 import { docToPlainText } from '../../generationCanvas/runner/textGenerationDocument'
 import { getGenerationNodeExecutionKind } from '../../generationCanvas/model/generationNodeKinds'
 import { resultIdentity } from '../../generationCanvas/model/nodeResultLifecycle'
+import { useRegionEditOpen } from '../../generationCanvas/regionEdit/regionEditSession'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
@@ -184,12 +187,23 @@ export function GenerationListDetail({ card, onBack }: { card: GenerationListCar
   const node = useGenerationCanvasStore((state) => selectCanvasNodeById(state, card.nodeId))
   const queued = useGenerationQueueStore((state) => selectIsNodeQueued(state, card.nodeId))
   const [feedback, setFeedback] = React.useState<string | null>(null)
+  const [inlineFailure, setInlineFailure] = React.useState<NodeInlineFailure | null>(null)
+  const whiteboardOpen = useWhiteboardSession((state) => state.nodeId === card.nodeId)
   const reportFeedback = React.useCallback(
     (message: string) => {
       notify({ identity: `GenerationListDetail:${card.nodeId}`, reason: 'interaction', message, level: 'inline', present: setFeedback })
     },
     [card.nodeId],
   )
+  const regionEditOpen = useRegionEditOpen(card.nodeId ?? '')
+  const dismissFeedback = React.useCallback(() => setFeedback(null), [])
+  const dismissInlineFailure = React.useCallback(() => setInlineFailure(null), [])
+  const clearNotices = React.useCallback(() => {
+    setFeedback(null)
+    setInlineFailure(null)
+  }, [])
+  const hasNotice = Boolean(feedback?.trim() || inlineFailure?.message.trim())
+  useNodeNoticeAutoClear(node, whiteboardOpen, clearNotices, hasNotice)
   const derived = useFollowDerivedNode(node?.id)
   const modelLabel = useNodeModelLabel(node)
   const execution = node ? getGenerationNodeExecutionKind(node.kind) : undefined
@@ -248,7 +262,8 @@ export function GenerationListDetail({ card, onBack }: { card: GenerationListCar
                 {node.kind !== 'text' && !isCardRenderKind(resolveNodeRenderKind(node)) ? (
                   <NodeSampleRow node={node} onFeedback={reportFeedback} flowWidth={DETAIL_STAGE_MAX_WIDTH} />
                 ) : null}
-                {nodeHasGenerationComposer(node.kind) ? (
+                <NodeBelowFailureStrip node={node} failure={inlineFailure} onDismissFailure={dismissInlineFailure} inFlow />
+                {nodeHasGenerationComposer(node.kind) || regionEditOpen ? (
                   <div ref={composerRef} className="mt-3 flex w-full justify-center [&>div]:w-full" data-inspector-composer>
                     <LazyNodeGenerationComposer
                       node={node}
@@ -277,6 +292,8 @@ export function GenerationListDetail({ card, onBack }: { card: GenerationListCar
       visualSize={{ width: DETAIL_STAGE_MAX_WIDTH, height: DETAIL_PREVIEW_MAX_HEIGHT }}
       detailFrameStyle={{ maxWidth: previewWidth, aspectRatio: String(ratio) }}
       onFeedback={reportFeedback}
+      onDismissFeedback={dismissFeedback}
+      onInlineFailure={setInlineFailure}
       onOpenInCanvas={() => viewNodeInCanvas(node.id)}
       renderLayout={renderSection}
     />

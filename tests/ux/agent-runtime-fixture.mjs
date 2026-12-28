@@ -113,6 +113,8 @@ const APIMART_FIXTURE_PRICING = Object.freeze({
   // 「在卡上改一个参数 → 宿主按目录重新算钱」这条只有靠它才取得到证。
   specCosts: [{ specKey: 'resolution:2K', cost: 0.2, enabled: true }],
 })
+/** 本机假供应商听写回的那一句。 */
+export const FIXTURE_TRANSCRIPT = '这是重新听写出来的一句。'
 export const FIXTURE_USAGE = Object.freeze({
   prompt_tokens: 11, completion_tokens: 7, total_tokens: 18,
   prompt_tokens_details: Object.freeze({ cached_tokens: 3 }),
@@ -526,6 +528,7 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
   /** 视频生成的 create 请求（apimart `/v1/videos/generations`）。 */
   const videos = []
   const speeches = []
+  const transcriptions = []
   /** APIMart 参考图上传（`/v1/uploads/images`），每笔带 multipart 里的文件名（uploadFileNames）。 */
   const uploads = []
   let uploadSequence = 0
@@ -596,6 +599,13 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       response.end('<Error><Code>ExpiredToken</Code></Error>')
       return
     }
+    if (record.path === '/fixture/voice.wav') {
+      const bytes = await readFile(path.join(rootDir, 'electron/providerAdapter/__fixtures__/certification-media/valid.wav'))
+      if (!canWrite(response)) return
+      response.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': bytes.length })
+      response.end(bytes)
+      return
+    }
     if (record.path === '/fixture/video.mp4' || record.path === videoResultPath) {
       const bytes = await readVideoBytes()
       if (!canWrite(response)) return
@@ -621,6 +631,10 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       task.polls = (task.polls ?? 0) + 1
       if (task.behavior?.fail) {
         jsonResponse(response, 200, { code: 200, data: { id: taskQuery[1], status: 'failed', error: { message: String(task.behavior.fail.message ?? 'fixture failure') } } })
+        return
+      }
+      if (task.kind === 'audio') {
+        jsonResponse(response, 200, { code: 200, data: { id: taskQuery[1], status: 'completed', result: { audios: [{ url: `${fixtureOrigin}/fixture/voice.wav` }] } } })
         return
       }
       if (task.kind === 'video') {
@@ -661,6 +675,15 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
         await referenceUploadReleasePromise
       }
       jsonResponse(response, 200, { url: record.uploadUrl })
+      return
+    }
+    // 声音转文字（multipart，同步回文字）：只留表单里的模型名，音频字节不留。
+    if (apimartMode && request.method === 'POST' && record.path === '/v1/audio/transcriptions') {
+      const parts = []
+      for await (const chunk of request) parts.push(chunk)
+      record.model = /name="model"\r\n(?:[^\r\n]+\r\n)*\r\n([^\r\n]*)/.exec(Buffer.concat(parts).toString('latin1'))?.[1]
+      transcriptions.push(record)
+      jsonResponse(response, 200, { text: FIXTURE_TRANSCRIPT, segments: [{ id: 0, start: 0, end: 0.4, text: FIXTURE_TRANSCRIPT }] })
       return
     }
     const chunks = []
@@ -728,11 +751,13 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       jsonResponse(response, 200, { code: 200, data: [{ status: 'submitted', task_id: taskId }] })
       return
     }
-    if (apimartMode && record.path === '/v1/audio/speech') {
+    // APIMart 的声音（Seed Audio）和出图同一个样子：先受理、回任务号，声音从查询里拿。
+    if (apimartMode && record.path === '/v1/audios/generations') {
       speeches.push(record)
-      const sample = await readFile(path.join(rootDir, 'electron/providerAdapter/__fixtures__/certification-media/valid.wav'))
-      response.writeHead(200, { 'Content-Type': 'audio/wav' })
-      response.end(sample)
+      const taskId = `agent-runtime-audio-${++taskSequence}`
+      tasks.set(taskId, { body: record.body, kind: 'audio' })
+      record.taskId = taskId
+      jsonResponse(response, 200, { code: 200, data: [{ status: 'submitted', task_id: taskId }] })
       return
     }
     if (apimartMode && record.path === '/v1/videos/generations') {
@@ -857,7 +882,7 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
         if (!freshInstall) throw new Error('installCatalog requires a fresh install fixture')
         await installCatalog(JSON.parse(await readFile(catalogFile, 'utf8')))
       },
-      baseURL, requests, images, videos, speeches, uploads, unexpected, modelListProbes, balanceProbes, accountBalanceProbes, close, generationProvider,
+      baseURL, requests, images, videos, speeches, transcriptions, uploads, unexpected, modelListProbes, balanceProbes, accountBalanceProbes, close, generationProvider,
       /** 已受理的 apimart 图片任务先停在 `processing`（true），放开后下一次轮询照常出图（false）。 */
       holdTasks(on) { holdTasks = Boolean(on) },
       /** 参考图 multipart 上传收到完整请求后停住；由走查显式 release，禁止固定毫秒数掩盖上传窗口。 */

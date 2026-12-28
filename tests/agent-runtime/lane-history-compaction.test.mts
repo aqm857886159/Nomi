@@ -99,9 +99,9 @@ test('R03 paged history remains current-branch-only and original IDs survive reo
   const opened = await openLaneSession({ projectDir: f.projectDir });
   const ids: string[] = [];
   for (let i = 0; i < 175; i++) ids.push(await opened.session.appendMessage({ role: 'user', content: `original ${i}`, timestamp: i }));
-  opened.session.branchTo(ids[2]!);
+  await opened.session.branchTo(ids[2]!);
   await opened.session.appendMessage({ role: 'user', content: 'SIDE_BRANCH_SECRET', timestamp: 1 });
-  opened.session.branchTo(ids.at(-1)!);
+  await opened.session.branchTo(ids.at(-1)!);
   await opened.release();
   const history = await openLaneHistory({ projectDir: f.projectDir });
   f.after(() => history.close());

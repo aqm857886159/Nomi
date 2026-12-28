@@ -134,6 +134,11 @@ export function V4SpendBar({
         // 放不下时账户那一处自己占一行，两颗按钮折到下面，仍是一组、靠右（设计系统决定栏的换行规则）。
         <>
         {data.account ? <V4SpendAccount account={data.account} /> : null}
+        {data.estimate ? (
+          <span className="mr-auto text-caption font-semibold tabular-nums text-nomi-ink" data-v4-block="spend-estimate" data-send-cost-unit={data.estimate.unit}>
+            {data.estimate.text}
+          </span>
+        ) : null}
         <span className="flex max-w-full grow items-center justify-end gap-1.5" data-v4-block="card-actions">
           {dismiss}
           <WorkbenchButton

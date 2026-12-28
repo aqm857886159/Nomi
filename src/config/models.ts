@@ -36,6 +36,8 @@ export interface ModelOption {
   unlisted?: true
   /** 这一行发出的型号名由档案提供还是就是这一行的 key（目录随行下发，见 ModelCatalogModelDto.modelNameSource）。 */
   modelNameSource?: ModelNameSource
+  /** 只在声音卡的模型菜单里标：这一行不出声音，是把声音转成文字的（见 useModelMenuOptions）。菜单把它放最后、行名写明。 */
+  transcribes?: true
   /** 已单独挂了自定义调用脚本的模式 ID（如 modes.layers.script 非空），供能力准入排除结构化回执无法经脚本返回的模式。 */
   customCallScriptModes?: readonly string[]
   meta?: unknown
@@ -75,10 +77,9 @@ const VIDEO_MODELS: ModelOption[] = [
   { value: 'veo_3_1_i2v_s_fast_fl_landscape', label: 'Veo 3.1 i2v (Fast, FL, Landscape)', vendor: 'veo' },
 ]
 
-// 声音模型（apimart 同步族）：合 1 个 catalog 条目，档案两模式（配音 TTS / 转写 Whisper）经 modelEnum
-// 注入真实模型名。meta.archetypeId 指针让档案驱动模式切换 + 参数/槽（仿 HappyHorse）。
+// 目录还没读到时的兜底声音模型。meta.archetypeId 指针让档案驱动模式切换 + 参数/槽（仿 HappyHorse）。
 const AUDIO_MODELS: ModelOption[] = [
-  { value: 'nomi-audio', label: '声音', vendor: 'apimart', modelKey: 'nomi-audio', meta: { archetypeId: 'nomi-audio' } },
+  { value: 'seed-audio-1.5', label: 'Seed Audio 1.5', vendor: 'apimart', modelKey: 'seed-audio-1.5', meta: { archetypeId: 'seed-audio-1.5' } },
 ]
 
 export type NodeKind =

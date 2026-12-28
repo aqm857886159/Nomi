@@ -11,18 +11,16 @@ import { selectCompositionQuality, selectCompositionResolution } from '../timeli
 import { useWorkbenchStore } from '../workbenchStore'
 import { refusedWhileLookingBack } from '../timeline/timelineCommit'
 import { RELEASES_OUTSIDE_FOCUS_ATTRIBUTE } from '../shortcutSurface'
-import type { TimelineClip, TimelineState, TimelineTextClip } from '../timeline/timelineTypes'
+import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
 import { computeTimelineDuration, isTimelineBlank, resolveActiveTextClipsAtFrame, shownFrameAt, toFiniteNonNegativeInteger } from '../timeline/timelineMath'
 import { timelineTimecodePrecise } from '../timeline/timelineTimecode'
 import { frameSize } from '../timeline/kernel/timelineReading'
-import { drawTextBox } from '../timeline/textOverlayCanvas'
-import { resolveTextBox, resolveOverlayTransform } from '../timeline/textLayout'
 import { resolveClipFraming } from '../timeline/clipFraming'
 import { framingOfTarget, resolveFramingTarget } from '../timeline/framingTarget'
 import { PreviewControlBar } from './PreviewControlBar'
 import { framingOffsetFromDrag } from './previewMediaFraming'
 import { fitPreviewStageSize } from './previewStageLayout'
-import OverlaySelectionBox from './OverlaySelectionBox'
+import PreviewTextLayer from './PreviewTextLayer'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 import { PreviewAudioHost } from './PreviewMediaHost'
 import { usePreviewBgmPlayback } from './usePreviewBgmPlayback'
@@ -86,20 +84,8 @@ function PreviewAudioTrack({ clip, playing, playheadFrame, fps, seekEpoch, volum
   )
 }
 
-export function CaptionLayer({ clip, width, height }: { clip: TimelineTextClip; width: number; height: number }): JSX.Element {
-  const ref = React.useRef<HTMLCanvasElement>(null)
-  React.useLayoutEffect(() => {
-    const ctx = ref.current?.getContext('2d')
-    if (!ctx) return
-    ctx.clearRect(0, 0, width, height)
-    drawTextBox(ctx, clip, width, height)
-  }, [clip, width, height])
-  return <canvas ref={ref} width={width} height={height} aria-hidden className="absolute inset-0 h-full w-full pointer-events-none" />
-}
-
 /** 按钮那一排窄于这个数，「文字」收成图标，画幅只写数。1440 的窗口两边都开着时是 668。 */
 const ROOMY_ROW = 660
-
 type TimelinePreviewProps = {
   aspectRatio: PreviewAspectRatio
   fps: number
@@ -130,7 +116,6 @@ export default function TimelinePreview({
   const [exportError, setExportError] = React.useState<{ projectId: string; message: string; failure: ExportFailure } | null>(null)
   const [editingTextId, setEditingTextId] = React.useState('')
   const [editingDraft, setEditingDraft] = React.useState('')
-  const [textSnapGuides, setTextSnapGuides] = React.useState<{ x: number | null; y: number | null }>({ x: null, y: null })
   // P2 播放器手感：音量/静音（clip 本就带音频，之前播放器读不到）+ 全屏（看成片整体）。
   const [volume, setVolume] = React.useState(1)
   const [muted, setMuted] = React.useState(false)
@@ -358,7 +343,7 @@ export default function TimelinePreview({
     })
   }, [visibleMediaClip, visibleFraming.offsetX, visibleFraming.offsetY, framingClipId, setTimelineSelection, startEditSession, stageSize, setTimelineClipFraming])
 
-  // 文字叠加层（字幕/标题卡）：当前帧 active 的文字 clip，按 stage 像素几何摆放。
+  // 文字叠加层（字幕/标题卡）：当前帧 active 的文字 clip。怎么画、放哪见 PreviewTextLayer。
   const activeTextClips = resolveActiveTextClipsAtFrame(timeline, shownFrameAt(timeline, playheadFrame))
   const visibleExportError = exportError && isProjectOpen(exportError.projectId) && exportFailureStands(exportError.failure, timeline) ? exportError : null
   return (
@@ -446,102 +431,21 @@ export default function TimelinePreview({
             muted={muted}
           />
         ))}
-        {/* 文字叠加层（字幕/标题卡）：z 在媒体之上；容器不拦事件，仅文本框可点选/编辑。 */}
         {stageSize && activeTextClips.length > 0 ? (
-          <div className="workbench-preview-player__text-layer absolute inset-0 z-[3] pointer-events-none" aria-hidden="false">
-            {/* 中线吸附引导线（拖动中临时） */}
-            {textSnapGuides.x !== null ? (
-              <div className="absolute top-0 bottom-0 w-px bg-[var(--nomi-accent)] opacity-70 pointer-events-none" style={{ left: `${textSnapGuides.x * stageSize.width}px` }} aria-hidden="true" />
-            ) : null}
-            {textSnapGuides.y !== null ? (
-              <div className="absolute left-0 right-0 h-px bg-[var(--nomi-accent)] opacity-70 pointer-events-none" style={{ top: `${textSnapGuides.y * stageSize.height}px` }} aria-hidden="true" />
-            ) : null}
-            {activeTextClips.map((clip) => {
-              const box = resolveTextBox(clip, stageSize.width, stageSize.height)
-              const transform = resolveOverlayTransform(clip, stageSize.height > stageSize.width)
-              const editing = editingTextId === clip.id
-              const selected = selectedClipIds.includes(clip.id)
-              const contentStyle: React.CSSProperties = {
-                maxWidth: `${box.maxWidthPx}px`,
-                fontSize: `${box.fontSizePx}px`,
-                fontFamily: box.fontFamily,
-                fontWeight: box.fontWeight,
-                lineHeight: String(box.lineHeight),
-                textAlign: 'center',
-                color: filmFrame.text,
-                padding: box.hasBackdrop ? '0.32em 0.7em' : 0,
-                background: editing || box.hasBackdrop ? filmFrame.pill : 'transparent',
-                border: box.hasBackdrop ? `1px solid ${filmFrame.stroke}` : 'none',
-                borderRadius: 'var(--nomi-radius)',
-                whiteSpace: 'pre-wrap',
-                wordBreak: 'break-word',
-              }
-              const centerStyle: React.CSSProperties = {
-                left: `${box.centerX}px`,
-                top: `${box.centerY}px`,
-                transform: 'translate(-50%, -50%)',
-              }
-              if (editing) {
-                return (
-                  <textarea
-                    key={clip.id}
-                    className="workbench-preview-player__text-edit absolute pointer-events-auto resize-none outline-none overflow-hidden"
-                    style={{ ...centerStyle, ...contentStyle, boxShadow: '0 0 0 1px var(--nomi-ink-40)' }}
-                    value={editingDraft}
-                    placeholder={clip.text}
-                    autoFocus
-                    rows={1}
-                    onFocus={(event) => event.currentTarget.select()}
-                    onChange={(event) => setEditingDraft(event.target.value)}
-                    onBlur={() => commitEditText(clip.id)}
-                    onKeyDown={(event) => {
-                      // 拼音还没选完字时的回车和 Esc 归输入法。
-                      if (event.nativeEvent.isComposing) return
-                      if (event.key === 'Enter' && !event.shiftKey) {
-                        event.preventDefault()
-                        event.currentTarget.blur()
-                      }
-                      if (event.key === 'Escape') {
-                        event.preventDefault()
-                        setEditingTextId('')
-                      }
-                    }}
-                  />
-                )
-              }
-              // 原文件保留原 DOM 像素。显式预设按导出分辨率绘制，透明文字只负责命中和选择。
-              const canvas = clip.style === 'caption' && clip.look
-              if (canvas) contentStyle.opacity = 0
-              return <React.Fragment key={clip.id}>
-                {canvas && <CaptionLayer clip={clip} {...frameSize(exportResolution, aspectRatio)} />}
-                {selected ? (
-                  <OverlaySelectionBox
-                    centerNorm={transform.position}
-                    scale={transform.scale}
-                    stageWidth={stageSize.width}
-                    stageHeight={stageSize.height}
-                    onTransform={(patch) => updateTimelineTextClipTransform(clip.id, patch)}
-                    onSnapGuides={setTextSnapGuides}
-                    onDoubleClick={() => beginEditText(clip.id, clip.text)}
-                  >
-                    <div style={contentStyle} title={t('timelinePreview.moveResizeEdit')}>
-                      {clip.text}
-                    </div>
-                  </OverlaySelectionBox>
-                ) : (
-                  <div
-                    className="workbench-preview-player__text-box absolute pointer-events-auto cursor-pointer select-none"
-                    style={{ ...centerStyle, ...contentStyle }}
-                    onPointerDown={(event) => { event.stopPropagation(); selectTimelineClip(clip.id) }}
-                    onDoubleClick={(event) => { event.stopPropagation(); beginEditText(clip.id, clip.text) }}
-                    title={t('timelinePreview.selectEdit')}
-                  >
-                    {clip.text}
-                  </div>
-                )}
-              </React.Fragment>
-            })}
-          </div>
+          <PreviewTextLayer
+            clips={activeTextClips}
+            frame={frameSize(exportResolution, aspectRatio)}
+            stage={stageSize}
+            selectedIds={selectedClipIds}
+            editingId={editingTextId}
+            editingDraft={editingDraft}
+            onDraft={setEditingDraft}
+            onCommit={commitEditText}
+            onCancel={() => setEditingTextId('')}
+            onSelect={selectTimelineClip}
+            onBeginEdit={beginEditText}
+            onTransform={updateTimelineTextClipTransform}
+          />
         ) : null}
       </div>
       </div>

@@ -57,7 +57,9 @@ function isGeneratable(node: GenerationCanvasNode): boolean {
 }
 
 function itemOf(node: GenerationCanvasNode, busy: (node: GenerationCanvasNode) => boolean): ScopeItemFacts {
-  const unretrieved = node.status === 'error' && matchNomiErrorCode(node.error ?? '') === 'custom-script-stalled'
+  const hasError = node.status === 'error'
+  const unretrieved = hasError && matchNomiErrorCode(node.error ?? '') === 'custom-script-stalled'
+  const failed = hasError && !unretrieved
   return {
     id: node.id,
     ...(unretrieved ? { unretrieved } : {}),
@@ -67,7 +69,7 @@ function itemOf(node: GenerationCanvasNode, busy: (node: GenerationCanvasNode) =
     frozen: isAnchorFrozen(node),
     recoverable: node.status === 'recoverable',
     busy: busy(node),
-    failed: node.status === 'error' && !unretrieved,
+    failed,
     settled: node.status === 'success',
     visualAnchor: isVisualAnchorNode(node),
   }

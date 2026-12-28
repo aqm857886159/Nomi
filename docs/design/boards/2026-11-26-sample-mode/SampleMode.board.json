@@ -784,6 +784,14 @@
   ],
   "appearsInExcluded": [
     {
+      "file": "src/workbench/generationCanvas/regionEdit/RegionEditComposer.tsx",
+      "reason": "「改一块」只改图片，模型格里没有视频模型，不会出现样片那一行"
+    },
+    {
+      "file": "src/workbench/generationCanvas/quickActions/useQuickActionHost.ts",
+      "reason": "只取模型显示名，说这次「改一块」用哪个模型；没有模型菜单，不会出现样片那一行"
+    },
+    {
       "file": "src/workbench/generationCanvas/nodes/StoryboardOverrideBadge.tsx",
       "reason": "分镜覆盖徽标只读取模型和供应商的显示名，不渲染模型选择器或样片行。"
     },

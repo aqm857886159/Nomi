@@ -61,6 +61,8 @@ describe('agentLane read-only project open writes zero files until real user int
     try {
       expect(preview.session.manager.getCustomSessionDir()).toBeUndefined()
       expect(preview.sessionId).toBe(options.createSessionId)
+      await expect(preview.session.appendCustomEntry('fixture.blocked', {})).rejects.toThrow('agent_lane_read_only')
+      expect(preview.session.manager.getEntries()).toEqual([])
       expect(await listRelativeFiles(projectDir)).toEqual([])
     } finally {
       await preview.release()
@@ -72,6 +74,40 @@ describe('agentLane read-only project open writes zero files until real user int
       expect(await fs.readFile(live.session.metadata.path, 'utf8')).toContain(preview.sessionId)
     } finally {
       await live.release()
+    }
+  })
+
+  it('previews the final V3 entry without repairing it and persists the next write only in a writable session', async () => {
+    const projectDir = makeTempDir('nomi-lane-readonly-v3-')
+    tempDirs.push(projectDir)
+    const original = await openLaneSession({ projectDir })
+    const options = { projectDir, sessionId: original.sessionId }
+    const file = original.session.metadata.path
+    const first = await original.session.appendCustomEntry('fixture.first', { kept: true })
+    await original.release()
+    // Simulate a complete final JSON object whose trailing newline is missing.
+    const saved = await fs.readFile(file)
+    expect(saved.at(-1)).toBe(10)
+    await fs.truncate(file, saved.length - 1)
+    const preview = await openLaneSession({ ...options, readOnly: true })
+    try {
+      expect(preview.session.manager.isPersisted()).toBe(false)
+      expect(preview.session.getEntry(first)).toBeDefined()
+      await expect(preview.session.appendCustomEntry('fixture.blocked', {})).rejects.toThrow('agent_lane_read_only')
+    } finally {
+      await preview.release()
+    }
+    expect(await fs.readFile(file)).toEqual(saved.subarray(0, -1))
+    const writable = await openLaneSession(options)
+    const second = await writable.session.appendCustomEntry('fixture.second', {})
+    await writable.release()
+    const reopened = await openLaneSession(options)
+    try {
+      expect(reopened.session.manager.getSessionFile()).toBe(file)
+      expect(reopened.session.getEntry(first)).toBeDefined()
+      expect(reopened.session.getEntry(second)).toBeDefined()
+    } finally {
+      await reopened.release()
     }
   })
 

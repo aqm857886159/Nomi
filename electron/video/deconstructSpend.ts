@@ -102,7 +102,7 @@ export async function openDeconstructBatch(input: {
     scope: ["deconstruct", projectId, nodeId], orders, origin: input.origin, projectId, projectName: projectNameOf(projectId), nodeId,
     signal: input.signal, count: input.count,
     run: (payload, admission, options) => payload.request.kind === "transcribe"
-      ? runTranscription(payload, admission, options, input.onSpeechDetail)
+      ? runTranscription(payload, admission, options, { onDetail: input.onSpeechDetail, signal: input.signal })
       : runTask(payload, admission, { ...options, resendTurnedAway: false }),
   });
   return batch && {

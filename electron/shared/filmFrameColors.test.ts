@@ -6,7 +6,7 @@ import { filmFrame } from './filmFrameColors'
 // Count each paint site, including both FFmpeg bases and the video fade cover.
 // An unused import must not make an otherwise theme-bound renderer pass.
 const sites = [
-  ['src/workbench/preview/TimelinePreview.tsx', 'background text pill stroke'],
+  ['src/workbench/preview/TimelinePreview.tsx', 'background'],
   ['src/workbench/preview/PlayheadNotice.tsx', 'gapHint'],
   ['src/workbench/preview/PreviewVideoStage.tsx', 'background'],
   ['src/workbench/preview/TimelineTransitionLayer.tsx', 'background background background'],
