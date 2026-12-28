@@ -78,14 +78,17 @@ const RUN_CREATIVE_KEYS = new Set([
   "title", "titles", "brief", "direction", "manuscript", "screenplay", "dialogue",
   "usersaid", "change", "text", "content", "note", "caption",
 ]);
-const LEDGER_STRING_KEYS = new Set([
-  "kind", "type", "command", "tool", "toolName", "verb", "operation", "action",
-  "status", "state", "outcome", "phase", "code", "errorCode", "reason",
-  "id", "commandId", "turnId", "runId", "operationId",
-  "ts", "t", "timestamp", "createdAt", "updatedAt", "startedAt", "finishedAt",
-]);
-const LEDGER_NUMBER_KEYS = new Set(["ms", "durationMs", "elapsedMs", "attempt", "count", "seq", "index", "exitCode"]);
-const LEDGER_BOOLEAN_KEYS = new Set(["ok", "isError", "applied", "denied", "canceled", "cancelled", "timedOut"]);
+const LEDGER_FIELD_TYPES: Readonly<Record<string, "string" | "number" | "boolean">> = Object.assign(
+  Object.create(null) as Record<string, "string" | "number" | "boolean">,
+  {
+    kind: "string", type: "string", command: "string", tool: "string", toolName: "string", verb: "string", operation: "string", action: "string",
+    status: "string", state: "string", outcome: "string", phase: "string", code: "string", errorCode: "string", reason: "string",
+    id: "string", commandId: "string", turnId: "string", runId: "string", operationId: "string",
+    ts: "string", t: "string", timestamp: "string", createdAt: "string", updatedAt: "string", startedAt: "string", finishedAt: "string",
+    ms: "number", durationMs: "number", elapsedMs: "number", attempt: "number", count: "number", seq: "number", index: "number", exitCode: "number",
+    ok: "boolean", isError: "boolean", applied: "boolean", denied: "boolean", canceled: "boolean", cancelled: "boolean", timedOut: "boolean",
+  },
+);
 const INLINE_CREATIVE_KV = /(["']?(?<![a-z0-9])(?:(?:system|negative|user|first[_ -]?frame)[_ -]?)?prompts?(?:\\*["'])?\s*[:=]\s*|["']?(?<![a-z0-9])(?:custom[_ -]?call[_ -]?)?scripts?(?:\\*["'])?\s*[:=]\s*)(?:(\\+["'])[\s\S]*?(?<!\\)\2|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s"'&,;}，。；、！？（「『【）」』】]+)/gi;
 
 function sanitizeDiagnosticString(value: string): string {
@@ -124,9 +127,9 @@ function redactLogBytes(bytes: Uint8Array): Uint8Array {
 }
 
 /** Agent 命令账本闭合白名单投影：仅保留结构化元数据，提示词、脚本、参数与正文结构上无法进入诊断包。 */
-function projectAgentLedger(bytes: Uint8Array): { status: "ok"; bytes: Uint8Array } | { status: "empty" | "invalid-json" } {
+function projectAgentLedger(bytes: Uint8Array): { bytes: Uint8Array } | { excludeWhy: "empty" | "invalid-json" } {
   const lines = Buffer.from(bytes).toString("utf8").split("\n").map((line) => line.trim()).filter(Boolean);
-  if (!lines.length) return { status: "empty" };
+  if (!lines.length) return { excludeWhy: "empty" };
   const projected: string[] = [];
   for (const line of lines) {
     let parsed: unknown;
@@ -138,18 +141,19 @@ function projectAgentLedger(bytes: Uint8Array): { status: "ok"; bytes: Uint8Arra
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) continue;
     const row: Record<string, string | number | boolean> = Object.create(null);
     for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-      if (LEDGER_STRING_KEYS.has(key) && typeof value === "string") {
+      const expectedType = LEDGER_FIELD_TYPES[key];
+      if (expectedType === "string" && typeof value === "string") {
         row[key] = sanitizeDiagnosticString(value).slice(0, 120);
-      } else if (LEDGER_NUMBER_KEYS.has(key) && typeof value === "number" && Number.isFinite(value)) {
+      } else if (expectedType === "number" && typeof value === "number" && Number.isFinite(value)) {
         row[key] = value;
-      } else if (LEDGER_BOOLEAN_KEYS.has(key) && typeof value === "boolean") {
+      } else if (expectedType === "boolean" && typeof value === "boolean") {
         row[key] = value;
       }
     }
     if (Object.keys(row).length > 0) projected.push(JSON.stringify(row));
   }
-  if (!projected.length) return { status: "invalid-json" };
-  return { status: "ok", bytes: strToU8(projected.join("\n") + "\n") };
+  if (!projected.length) return { excludeWhy: "invalid-json" };
+  return { bytes: strToU8(projected.join("\n") + "\n") };
 }
 
 function isRunCreativeField(key: string, value: unknown): boolean {
@@ -277,10 +281,10 @@ export function buildDiagnosticsBundle(input: DiagnosticsBundleInput): Diagnosti
       excluded.push({ what: "project/commands-v1.jsonl", why: "not-found" });
     } else {
       const projected = projectAgentLedger(ledger);
-      if (projected.status === "ok") {
+      if ("bytes" in projected) {
         add("project/commands-v1.jsonl", projected.bytes, "当前项目的 Agent 命令摘要（仅结构化元数据，已脱敏并剥离提示词、脚本与参数内容）");
       } else {
-        excluded.push({ what: "project/commands-v1.jsonl", why: projected.status });
+        excluded.push({ what: "project/commands-v1.jsonl", why: projected.excludeWhy });
       }
     }
   } else {
