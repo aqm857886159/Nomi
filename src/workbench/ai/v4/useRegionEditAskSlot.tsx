@@ -29,7 +29,7 @@ export function useRegionEditAskSlot(): RegionEditAskSlot | null {
   const ask = useRegionEditAsks((state) => state.asks[0] ?? null)
   const node = useGenerationCanvasStore((state) => (ask ? selectCanvasNodeById(state, ask.nodeId) : undefined)) ?? null
   const draft = useRegionEditSession((state) => (ask ? state.drafts[ask.draftKey] : undefined)) ?? EMPTY_REGION_DRAFT
-  const offer = useRegionEditOffer({ node, draft, options: ask?.options ?? noOptions, readMappings: ask?.readMappings ?? noMappings })
+  const offer = useRegionEditOffer({ node, draft, options: ask?.options ?? noOptions, readMappings: ask?.readMappings ?? noMappings, askId: ask?.id })
   if (!ask) return null
   const { pick, controls, cost, blocked, missing, send } = offer
   const summary = [

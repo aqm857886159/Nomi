@@ -501,23 +501,24 @@ type SingleNodeRunOptions = {
    * 本节点版本栈里已有这条样片出的高清版 → 先弹「再发一次」卡（只换文案、主按钮印价），取消什么都不发。
    */
   sampleFinal?: SampleFinalRequest
-  /** 改一块（图上框好、写好那句话之后的发送键）：照这份冻住的请求改，原位多一版。问不问、怎么记账和单个生成一样。 */
-  regionEdit?: RegionEditRequest
+  /** 改一块（图上框好、写好那句话之后的发送键）：照这份冻住的请求（或异步编码回调）改，原位多一版。问不问、怎么记账和单个生成一样。 */
+  regionEdit?: RegionEditRequest | (() => Promise<RegionEditRequest | GenerationRunOutcome>)
   /** 这一次真的开跑了（运行记录已经落在节点上）：在等结局的那一方到这里就知道，不必等出图。 */
   onStarted?: () => void
 }
 export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptions & GenerationConfirmationGuards): Promise<GenerationRunOutcome> {
-  if (preparingSingleGeneration.has(nodeId)) return 'nothing-to-run'
-  // 点「生成」即动作起点：签发此刻打开的项目。提交前（确认卡）换了项目 = 取消，没花钱；
+  // 点「生成」即动作起点：签发此刻打开的项目。提交前（含异步画圈与确认卡）换了项目 = 取消，没花钱；
   // 一旦提交，运行归原项目（target），之后切页/切项目都不取消它。
   const project = withProjectAction((issued) => issued)
   if (!project) return 'unavailable'
+  const preparingKey = `${project.binding.projectId}\u0000${nodeId}`
+  if (preparingSingleGeneration.has(preparingKey)) return 'nothing-to-run'
   const intent = Symbol()
-  preparingSingleGeneration.set(nodeId, intent)
+  preparingSingleGeneration.set(preparingKey, intent)
   const ready = (preparing = false) => {
-    if (preparing && preparingSingleGeneration.has(nodeId) && preparingSingleGeneration.get(nodeId) !== intent) return false
-    if (preparing) preparingSingleGeneration.set(nodeId, intent)
-    else if (preparingSingleGeneration.get(nodeId) === intent) preparingSingleGeneration.delete(nodeId)
+    if (preparing && preparingSingleGeneration.has(preparingKey) && preparingSingleGeneration.get(preparingKey) !== intent) return false
+    if (preparing) preparingSingleGeneration.set(preparingKey, intent)
+    else if (preparingSingleGeneration.get(preparingKey) === intent) preparingSingleGeneration.delete(preparingKey)
     return true
   }
   let optimisticRunId: string | undefined
@@ -528,6 +529,15 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
     await deliverRunOutcome(project.binding, nodeId, { kind: 'attempt-refused', runId })
   }
   try {
+    let edit: RegionEditRequest | undefined
+    if (typeof opts.regionEdit === 'function') {
+      const prepared = await opts.regionEdit()
+      if (typeof prepared === 'string') return prepared
+      if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
+      edit = prepared
+    } else {
+      edit = opts.regionEdit
+    }
     const projectId = project.binding.projectId
     let assertApprovedInputs = opts.deferredMaterialization
       ? undefined
@@ -535,7 +545,6 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
     const graph = useGenerationCanvasStore.getState()
     const node = opts.deferredMaterialization?.draftNode ?? graph.nodes.find(n => n.id === nodeId)
     // 改一块花的是写字框里那个模型的钱：能不能跑、要不要问、多少钱都按换好输入的那个节点判。
-    const edit = opts.regionEdit
     const spending = node && edit ? regionEditExecutionNode(node, edit) : node
     const spendingGraph = spending && edit ? { nodes: [spending], edges: [] } : graph
     // 直发才需要抢先显示排队。取回和失败卡在裁决期间仍归原运行，确认后由 own.start 接手。
