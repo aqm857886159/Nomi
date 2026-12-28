@@ -8,6 +8,7 @@ import { walkDesignLabScreen } from './design-lab/walkScreen.mjs'
 import { expect as pwExpect } from '@playwright/test'
 import { expectAbsent, proveProbe } from './_assert.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { composerPlaceholder } from './agent-runtime-walk-support.mjs'
 
 const OUT_DIR = path.join(REPO_ROOT, 'tests/ux/shots/design-lab-creation-ai-rewrite')
 const TARGET_ZH = '她盯着纸条看了很久，才慢慢展开。'
@@ -61,9 +62,26 @@ async function liveJourney(page, record) {
   await bar.waitFor({ state: 'visible' })
   const chips = (await bar.locator('button').allInnerTexts()).map((value) => value.trim())
   for (const label of ['改写', '缩短', '扩写', '改语气', '翻译']) expect(record, chips.includes(label), `常用改法缺「${label}」：${chips.join('|')}`)
-  expect(record, chips.some((value) => value.includes('Kasdan')), `用户的写作 Skill 没出现在常用改法后面：${chips.join('|')}`)
+  const skillLabel = uiText('zh-CN', 'creationAi.rewrite.writingSkills')
+  expect(record, chips.indexOf(skillLabel) > chips.indexOf('翻译'), '编剧技能菜单应在常用改法之后')
   expect(record, (await page.locator('.workbench-ai-rewrite-bar input').evaluate((node) => document.activeElement === node)), '打开后焦点没在输入框')
   await shot('live-02-menu')
+  const trigger = bar.getByRole('button', { name: skillLabel, exact: true })
+  await trigger.click()
+  const menu = page.getByRole('menu', { name: skillLabel, exact: true })
+  const kasdan = uiText('zh-CN', 'agentPanelV4.skillKasdan')
+  const skill = menu.getByRole('menuitem', { name: kasdan, exact: true })
+  await pwExpect(skill).toBeVisible()
+  await shot('live-02-writing-skill')
+  await skill.click()
+  await pwExpect(page.locator('[data-rewrite-status="result"]')).toBeVisible()
+  await pwExpect(bar.locator('input')).toHaveValue(kasdan)
+  const rewriteProof = await proveProbe(bar, '编剧技能已返回结果，改写条仍在')
+  await page.keyboard.press('Escape')
+  await expectAbsent(bar, { provenBy: rewriteProof, message: '按 Esc 放弃结果后改写条应关闭' })
+  await pwExpect(page.locator('.workbench-editor__content')).toContainText(TARGET_ZH)
+  await selectParagraph()
+  await page.locator('.workbench-selection-popover__tool--ai').click()
 
   // ③ 点「缩短」→ 原文划线、新字标出来、段尾只有两个小图标。
   await bar.getByRole('button', { name: '缩短' }).click()
@@ -228,9 +246,11 @@ async function expectRewriteState(page, state, record) {
     const present = (selector) => page.locator(selector).first().waitFor({ state: 'visible' }).then(() => true, () => false)
     const hasCount = (selector, n) => pwExpect(page.locator(selector)).toHaveCount(n).then(() => true, () => false)
     if (status === 'empty') {
-      const cue = page.locator('[data-board="u3.creation.empty-starter"]')
-      const text = state.id.includes('-en-') ? 'Write or paste your story…' : '写下或粘贴你的故事…'
-      expect(record, await cue.isVisible() && await cue.textContent() === text, `${state.id} 空稿首行应显示「${text}」`)
+      const editor = page.locator('[data-creation-editor="true"] .tiptap[contenteditable="true"]')
+      const text = uiText(state.id.includes('-en-') ? 'en' : 'zh-CN', 'creationAi.editor.placeholder')
+      const board = '[data-board="u3.creation.empty-starter"]'
+      expect(record, await present(board) && await hasCount(board + ' button[data-example]', 4), state.id + ' 空稿应有四个可用示例入口')
+      expect(record, await editor.locator('p:first-child.is-editor-empty').isVisible() && await composerPlaceholder(editor) === text, state.id + ' 空稿首行应显示「' + text + '」')
     }
     if (status === 'selected') expect(record, await hasCount('.workbench-selection-popover__tool--ai', 1), `${state.id} 浮条上没有 AI 编辑`)
     if (status === 'menu') {

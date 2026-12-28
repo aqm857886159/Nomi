@@ -24,6 +24,7 @@ import type { ProjectAgentAttachmentClaim, ProjectAgentAttachmentRef } from '../
 import type { LaneToolNextAction } from './laneToolNextAction'
 import type { LaneToolPublicFailure } from './laneToolFailureEnvelope'
 import type { LaneDraftIntent } from './laneDesktopContracts'
+import type { AgentContextHandle } from '../agentContextSnapshot'
 
 /** 一段 = 模型一轮回复里的一个小块，或转录里的一条记录。顺序由 `sequence` 唯一决定。 */
 export interface LanePartIdentity {
@@ -113,6 +114,13 @@ export function laneToolTextOf(toolCall: ToolCall): string {
     .join('')
 }
 
+/** Read-only projection of a sent canvas subject. Media stays with the project. */
+export type LaneCanvasReference = Readonly<{
+  targetId: string
+  title: string
+  canvasResult?: AgentContextHandle['canvasResult']
+}>
+
 export type LanePart =
   | (LanePartIdentity & {
       readonly kind: 'error'
@@ -139,6 +147,7 @@ export type LanePart =
       readonly aboutClipId?: string
       /** 发这句话时挂着的附件（顺序 = 用户挂的顺序）。缺席 = 这句话没挂附件。 */
       readonly attachments?: readonly LaneUserAttachment[]
+      readonly canvasReferences?: readonly LaneCanvasReference[]
       readonly skillKey?: string
       /** 主进程确实注入了这份技能的凭据。`name` 是 SKILL.md 的标识（与 skillKey 同值），不是显示名。 */
       readonly skillSnapshot?: { name: string; contentHash: string }
@@ -204,7 +213,7 @@ export interface LaneContextUsage {
   readonly tokens: LaneMetric
   /** 刚整理完、供应商还没报过新的数：这是按字数估的，界面写「≈」。 */
   readonly estimated?: true
-  /** 能装多少（100% 指什么）。模型没写窗口就缺：不画圈，也不拿默认值凑。 */
+  /** 能装多少（100% 指什么）。模型没写窗口就缺：圈画成虚线，也不拿默认值凑。 */
   readonly capacity?: number
   /** 占的那些是什么：片子资料（工具读回来的）、聊过的话、其他（系统提示、工具说明）。加起来等于 `tokens`。 */
   readonly parts?: { readonly film: number; readonly talk: number; readonly other: number }
@@ -390,6 +399,8 @@ export interface LaneSummary {
   readonly createdAt: number
   /** 会话文件的 mtime。列表按它排「最近聊过的在上面」。 */
   readonly updatedAt: number
+  /** 他在这条对话里说的第一句话，列表拿它当名字；只在读列表时从会话文件里读，不另存。 */
+  readonly title?: string
 }
 
 /**

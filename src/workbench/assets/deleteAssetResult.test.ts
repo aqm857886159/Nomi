@@ -34,6 +34,7 @@ import { deleteAssetResult } from './deleteAssetResult'
 import type { ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 import { clearHistory, getHistoryFlags } from '../generationCanvas/events/canvasPatchHistory'
 import { __resetPendingAssetDeletionsForTests, listPersistedAssetDeletions, releaseLoadedProjectAssetDeletions } from './pendingAssetDeletions'
+import { useTimelineVersionStore } from '../timeline/versions/timelineVersionStore'
 import { useWorkbenchStore } from '../workbenchStore'
 import { createDefaultTimeline } from '../timeline/kernel/timelineSavedForm'
 
@@ -93,6 +94,7 @@ describe('deleteAssetResult durability', () => {
     vi.clearAllMocks()
     clearHistory()
     __resetPendingAssetDeletionsForTests()
+    useTimelineVersionStore.setState({ rows: [], files: [] }) // 读过了，一版都没留过
     useWorkbenchStore.getState().setTimeline(createDefaultTimeline())
     const a = image('a', 'nomi-local://asset/project-1/assets/generated/a.png')
     const b = image('b', 'nomi-local://asset/project-1/assets/generated/b.png')

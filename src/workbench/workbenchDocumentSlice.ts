@@ -175,7 +175,7 @@ const planAspect = (plan?: StoryboardPlan) => (plan && !isEmptyStoryboardPlan(pl
 function filmFollowsPlan(state: TimelineHost, plan: StoryboardPlan, before?: StoryboardPlan) {
   const aspectRatio = planAspect(plan)
   if (aspectRatio === planAspect(before) || !isPreviewAspectRatio(aspectRatio)) return null
-  return commitTimelineEdit(state, [{ kind: 'aspect', aspectRatio, authority: 'storyboard' }])
+  return commitTimelineEdit(state, [{ kind: 'aspect', aspectRatio, authority: 'storyboard' }], { byHand: false })
 }
 
 /** 已有方案换上新内容：回到草稿、标题跟着方案走。整份替换和「在最新那份上改」共用。 */

@@ -13,6 +13,7 @@ import { useCanvasNodeActions } from '../reactFlow/generationFlowNodeContext'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { NodeGenerationStatus } from './NodeGenerationStatus'
 import { sampleRowOwnsProgress } from '../model/sampleFacts'
+import { useRegionEditOwnsProgress } from '../regionEdit/regionEditSession'
 import { NodeBelowRowSpace, useNodeOutsideRowsHidden } from './nodeOutsideRows'
 import { ProductionShotOverlays } from './ProductionShotOverlays'
 import { useClearHiddenNodePromptFocus } from './nodePromptFocus'
@@ -20,7 +21,8 @@ import { useShouldMountGenerationComposer } from './generationComposerVisibility
 import { TechnicalReviewBadge } from './TechnicalReviewBadge'
 import { DerivedReadyBadge } from '../quickActions/DerivedReadyBadge'
 import { isDerivedPromptReady } from '../quickActions/deriveFromNode'
-import { NodeSampleRow } from './sampleRow/NodeSampleRow'
+import { NodeBelowFailureStrip, NodeSampleRow } from './sampleRow/NodeSampleRow'
+import { nodePreservedResultFailure } from '../store/nodeRunOutcome'
 import { getNodeResizeBounds, resolveNodeVisualSize } from './nodeSizing'
 import { NodeDerivedCopyBadge } from './NodeDerivedCopyBadge'
 import { NodeLabelRow } from './NodeLabelRow'
@@ -31,6 +33,7 @@ import { NodeInlineImageTitle } from './NodeImagePreviewActions'
 import { hasEmptyCardLabel } from './render/emptyCardLabel'
 import { useNodeVideoPreviewIntent } from './useNodeVideoPreviewIntent'
 import { NodeStageSurface } from './NodeStageSurface'
+import { useNodeNoticeAutoClear, type NodeInlineFailure } from './useNodeImageEditing'
 
 export type BaseGenerationNodeProps = {
   node: GenerationCanvasNode
@@ -50,9 +53,12 @@ function BaseGenerationNodeImpl({
   appear = false,
 }: BaseGenerationNodeProps): JSX.Element {
   const [feedback, setFeedback] = React.useState<string | null>(null)
+  const [inlineFailure, setInlineFailure] = React.useState<NodeInlineFailure | null>(null)
   const reportFeedback = React.useCallback((message: string) => {
     notify({ identity: `BaseGenerationNodeImpl:${node.id}`, reason: 'interaction', message, level: 'inline', present: setFeedback })
   }, [node.id])
+  const dismissFeedback = React.useCallback(() => setFeedback(null), [])
+  const dismissInlineFailure = React.useCallback(() => setInlineFailure(null), [])
   const {
     selectNode,
     captureHistory,
@@ -82,7 +88,6 @@ function BaseGenerationNodeImpl({
     handlePointerUp,
     handleResizePointerDown,
   } = useNodeDragResize({
-    reportFeedback,
     node,
     selected,
     readOnly,
@@ -99,10 +104,19 @@ function BaseGenerationNodeImpl({
   const { x, y } = preview?.position ?? node.position
   const outsideRowsHidden = useNodeOutsideRowsHidden()
   const whiteboardOpen = useWhiteboardSession((state) => state.nodeId === node.id) && !readOnly
+  const regionEditOwnsProgress = useRegionEditOwnsProgress(node)
   const composerWanted = useShouldMountGenerationComposer(selected && !isMultiSelectActive && !readOnly ? node : undefined)
   useClearHiddenNodePromptFocus(node.id, composerWanted, readOnly)
   const composerMounted = React.useDeferredValue(composerWanted)
-  const [belowRowSpace, setBelowRowSpace] = React.useState(0)
+  const [sampleRowSpace, setSampleRowSpace] = React.useState(0)
+  const [failureStripSpace, setFailureStripSpace] = React.useState(0)
+  const belowRowSpace = sampleRowSpace + failureStripSpace
+  const hasBelowNotice = Boolean(feedback?.trim() || inlineFailure?.message.trim() || nodePreservedResultFailure(node))
+  const clearBelowNotices = React.useCallback(() => {
+    setFeedback(null)
+    setInlineFailure(null)
+  }, [])
+  useNodeNoticeAutoClear(node, whiteboardOpen, clearBelowNotices, hasBelowNotice)
   const [hovered, setHovered] = React.useState(false)
   const [focusedWithin, setFocusedWithin] = React.useState(false)
   const showHoverTimelineHandle = !readOnly && (hovered || focusedWithin)
@@ -147,7 +161,6 @@ function BaseGenerationNodeImpl({
       onPointerEnter={videoPreview.onPointerEnter}
       onPointerLeave={videoPreview.onPointerLeave}
     >
-      {feedback ? <p role="status" className="absolute inset-x-0 bottom-0 z-[15] m-0 bg-nomi-paper px-2 py-1 text-caption text-nomi-ink-60">{feedback}</p> : null}
       <NodeLabelRow reserveTimelineHandle={showHoverTimelineHandle && !(selected && !isMultiSelectActive)}>
         <NodeShotLabel node={node} canvas editable={!readOnly}>
           {(!isCardKind && !isTextKind) || hasEmptyCardLabel({ isCardKind, isTextKind, hasResult, contentJson: node.contentJson })
@@ -163,7 +176,7 @@ function BaseGenerationNodeImpl({
           {!whiteboardOpen ? <NodeLayerSplitStatus node={node} /> : null}
           {node.derivedFrom ? <NodeDerivedCopyBadge derivedFrom={node.derivedFrom} /> : null}
         </div>
-        {sampleRowOwnsProgress(node) ? null : <NodeGenerationStatus node={node} summaryInCard />}
+        {sampleRowOwnsProgress(node) || regionEditOwnsProgress ? null : <NodeGenerationStatus node={node} summaryInCard />}
       </div>
 
       <NodeStageSurface
@@ -177,10 +190,22 @@ function BaseGenerationNodeImpl({
         videoPreviewRequested={videoPreview.requested}
         derivedReady={isDerivedPromptReady(node)}
         onFeedback={reportFeedback}
+        onDismissFeedback={dismissFeedback}
+        onInlineFailure={setInlineFailure}
       />
       {!isCardKind && !isTextKind ? (
-        <NodeSampleRow node={node} onFeedback={reportFeedback} readOnly={readOnly} onSpace={composerWanted ? setBelowRowSpace : undefined} />
+        <NodeSampleRow node={node} onFeedback={reportFeedback} readOnly={readOnly} onSpace={composerWanted ? setSampleRowSpace : undefined} />
       ) : null}
+      <NodeBelowFailureStrip
+        node={node}
+        failure={inlineFailure}
+        onDismissFailure={dismissInlineFailure}
+        info={feedback}
+        onDismissInfo={dismissFeedback}
+        readOnly={readOnly}
+        offsetTop={sampleRowSpace}
+        onSpace={composerWanted ? setFailureStripSpace : undefined}
+      />
 
       {showHoverTimelineHandle ? <NodeHoverTimelineHandle nodeId={node.id} readOnly={readOnly} /> : null}
       <ProductionShotOverlays reportFeedback={reportFeedback} node={node} selected={selected && !isMultiSelectActive} />

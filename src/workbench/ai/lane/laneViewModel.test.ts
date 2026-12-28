@@ -7,7 +7,7 @@ import { laneToolPublicFailure } from '../../../../electron/shared/agentLane/lan
 import { laneToolFailureOf } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 
 import type {
-  LaneContextUsage, LaneMetric, LaneMetricUnknownReason, LanePart, LaneProjection, LaneToolMeta, LaneUsage, ToolCall,
+  LaneCanvasReference, LaneContextUsage, LaneMetric, LaneMetricUnknownReason, LanePart, LaneProjection, LaneToolMeta, LaneUsage, ToolCall,
 } from '../../../../electron/shared/agentLane/laneContracts'
 import { LANE_APPROVAL_NOTE_TYPE } from '../../../../electron/shared/agentLane/laneContracts'
 import { projectLaneSnapshot } from '../../../../electron/shared/agentLane/laneProjection'
@@ -103,6 +103,10 @@ describe('laneViewModel', () => {
     expect(laneViewModel(projection([partial]), labels).items).toEqual([
       { kind: 'assistant', text: 'Actual partial', status: 'interrupted', continuationEntryId: 'native-stopped-entry' },
     ])
+    // 他已经往下说了：只留「已停止」，不再给「继续」。
+    const next = part({ kind: 'user', text: 'Something else' })
+    expect(laneViewModel(projection([partial, next]), labels).items[0])
+      .toEqual({ kind: 'assistant', text: 'Actual partial', status: 'interrupted' })
   })
 
   it('shows undo only on the successful tool selected by the durable receipt join', () => {
@@ -126,7 +130,7 @@ describe('laneViewModel', () => {
       return item.kind === 'tool' ? item.receipt.summary : null
     }
     expect(summaryOf({})).toBeUndefined()
-    for (const [undone, summary] of [['canvas', 'agentResident.toolUndoCanvasSummary'], ['timeline', 'agentResident.toolUndoTimelineSummary']] as const) {
+    for (const [undone, summary] of [['canvas', 'agentResident.toolUndoCanvasSummary'], ['timeline', 'agentResident.toolUndoTimelineSummary'], ['version', 'agentResident.toolUndoVersionSummary']] as const) {
       expect(summaryOf({ status: 'completed', text: 'ok', meta: { nextAction: { kind: 'none', userSees: 'Back.', undone } } })).toBe(summary)
     }
   })
@@ -444,6 +448,27 @@ describe('laneViewModel', () => {
     }
   })
 
+  it('keeps each sent version on its own user bubble before the canvas finishes loading', () => {
+    next = 0
+    const refs = [2, 3].map(versionNo => ({
+      targetId: 'second', title: 'Same name', canvasResult: { resultId: 'r' + versionNo, versionNo },
+    }))
+    const sent = projection([
+      ...refs.map(ref => part({ kind: 'user', text: 'Edit this', canvasReferences: [ref] })),
+      part({ kind: 'user', text: 'No selection' }),
+    ])
+    const view = laneViewModel(sent, labels)
+    expect(view.items).toEqual([
+      { kind: 'user', text: 'Edit this', chips: [{ id: 'canvas-node:second', kind: 'node', label: 'Same name', versionNo: 2 }] },
+      { kind: 'user', text: 'Edit this', chips: [{ id: 'canvas-node:second', kind: 'node', label: 'Same name', versionNo: 3 }] },
+      { kind: 'user', text: 'No selection' },
+    ])
+    const media = new Map<LaneCanvasReference, string | null>([[refs[0]!, null], [refs[1]!, 'nomi-local://asset/three']])
+    const restored = laneViewModel(sent, { ...labels, canvasMedia: media })
+    expect(restored.items[0]).toMatchObject({ chips: [{ versionNo: 2, deleted: true }] })
+    expect(restored.items[1]).toMatchObject({ chips: [{ versionNo: 3, cover: 'nomi-local://asset/three' }] })
+  })
+
   it('发出去的用户消息带着附件签；解不出来的文件画「附件不可用」，不消失', () => {
     next = 0
     const display = { url: 'nomi-local://x', fileName: '剧本.txt', contentType: 'text/plain', sizeBytes: 9, kind: 'file' as const }
@@ -637,7 +662,7 @@ describe('laneViewModel', () => {
     const retrying = laneViewModel(projection([
       part({ kind: 'user', text: 'Say something.' }),
     ], { running: true, retry: { attempt: 2, maxAttempts: 4, nextAttemptAt: 1_757_000_000_000 } }), labels)
-    expect(retrying.retry).toBe('[retry 2/4]')
+    expect(retrying.retry).toEqual({ attempt: 2, maxAttempts: 4, nextAttemptAt: 1_757_000_000_000 })
 
     // 阳性对照：**缺失 = 没在重试**，不是重试了 0 次。一个恒存在的「重试 0/4」
     // 会把「一切正常」说成「它在挣扎」，那比不显示更糟。

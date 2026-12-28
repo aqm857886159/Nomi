@@ -35,6 +35,37 @@ describe('version grid layout', () => {
     expect(items[8].kind).toBe('more')
   })
 
+  it('excludes the active version from the grid so it is not duplicated beside the node (#343)', () => {
+    const three = versionGridItems(newestFirst(3), { exclude: (version) => version === 3 })
+    expect(three).toEqual([
+      { kind: 'version', version: 2 },
+      { kind: 'version', version: 1 },
+    ])
+
+    const two = versionGridItems(newestFirst(2), { exclude: (version) => version === 2 })
+    expect(two).toEqual([{ kind: 'version', version: 1 }])
+    expect(versionGridShape(two.length)).toEqual({ columns: 1, rows: 1 })
+
+    // 10 total versions = 1 active on node + 9 older versions → fits 3×3 without "+N"
+    const ten = versionGridItems(newestFirst(10), { exclude: (version) => version === 10 })
+    expect(ten).toHaveLength(9)
+    expect(ten.every((item) => item.kind === 'version' && item.version !== 10)).toBe(true)
+
+    // 11 total versions = 1 active + 10 older → 8 newest older + "+2"
+    const eleven = versionGridItems(newestFirst(11), { exclude: (version) => version === 11 })
+    expect(eleven).toHaveLength(9)
+    expect(eleven.slice(0, 8).map((item) => item.kind === 'version' && item.version)).toEqual([10, 9, 8, 7, 6, 5, 4, 3])
+    expect(eleven[8]).toEqual({ kind: 'more', hidden: [2, 1] })
+
+    // Active version in the middle (user promoted v2) is excluded while v3 and v1 stay in newest-first order
+    const middleActive = versionGridItems(newestFirst(3), { pending: true, exclude: (version) => version === 2 })
+    expect(middleActive).toEqual([
+      { kind: 'pending' },
+      { kind: 'version', version: 3 },
+      { kind: 'version', version: 1 },
+    ])
+  })
+
   it('keeps the newest card next to the node on either side (left placement mirrors)', () => {
     const right = layoutVersionGrid(versionGridItems(newestFirst(4)), NODE, 'right')
     expect(right.cells[0]).toMatchObject({ x: NODE.width + VERSION_GRID_NODE_GAP, y: 0, column: 0, row: 0 })

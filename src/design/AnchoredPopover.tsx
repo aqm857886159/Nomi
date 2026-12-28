@@ -35,7 +35,7 @@ export function trackAnchoredPopover(
  *
  * **为什么按内容分而不是按名字分**：`role="menu"` 不等于菜单。三个活生生的反例——它们名字里带
  * menu、role 也写着 menu，但都属于上表第二行（要读/要填的内容），该走本组件而不是 `WorkbenchMenu`：
- *   · `workbench/ai/ProjectAgentResidentShell.tsx:514` 会话列表——每行两个可聚焦按钮（切换 + 删除）、
+ *   · `workbench/ai/resident/ResidentThreadMenu.tsx` 会话列表（已在本组件里）——每行两个可聚焦按钮（切换 + 删除）、
  *     头部还有「新会话」动作；菜单项的语义是「一项一动作」；
  *   · `workbench/generationCanvas/nodes/NodeGenerationComposer.tsx:179` 提示词选择器——hover 出图文
  *     预览副面板、`max-h-[310px]` 滚动长列表，是 listbox/picker；

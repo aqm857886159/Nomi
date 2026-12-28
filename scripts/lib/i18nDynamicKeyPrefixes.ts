@@ -21,6 +21,9 @@ import { VISUAL_ANCHOR_KINDS } from '../../electron/shared/visualAnchorKind'
 import { EDITING_PANEL_PRESETS } from '../../src/workbench/preview/panelLayout'
 import { TEXT_FONT_IDS } from '../../electron/shared/agentCapabilities/timelineVisuals'
 import { REWRITE_PRESET_INSTRUCTIONS, REWRITE_TONE_INSTRUCTIONS, REWRITE_TRANSLATE_INSTRUCTIONS } from '../../src/workbench/creation/aiRewrite/rewritePrompt'
+import { CANVAS_EXAMPLES, CANVAS_EXAMPLE_MEDIA } from '../../src/workbench/generationCanvas/components/canvasExamplesModel'
+import { WRITING_EXAMPLES } from '../../src/workbench/creation/writingExamplesModel'
+import { EDITING_EXAMPLE_MEDIA, EDITING_EXAMPLES } from '../../src/workbench/preview/editingExamplesModel'
 
 export type DynamicPrefix =
   | { prefix: string; why: string; kind?: 'subtree'; members?: readonly string[] }
@@ -50,7 +53,22 @@ export const DYNAMIC_KEY_PREFIXES: DynamicPrefix[] = [
   // ── timelinePreview ──
   { prefix: 'timelinePreview.previewLayout.presets', members: Object.keys(EDITING_PANEL_PRESETS), why: '动态：「布局」菜单里几种现成的摆法按 id 取名字；枚举来源 panelLayout.ts 的 EDITING_PANEL_PRESETS 的键。' },
   { prefix: 'timelinePreview.textStyle.fonts', members: TEXT_FONT_IDS, why: '动态：文字属性里的五款字体按 id 取名字；枚举来源 electron/shared/agentCapabilities/timelineVisuals.ts 的 TEXT_FONT_IDS。' },
+  {
+    prefix: 'timelinePreview.examples',
+    members: EDITING_EXAMPLES.flatMap(id => [id + '.title', id + '.detail']),
+    why: '空剪辑页按 editingExamplesModel 的 EDITING_EXAMPLES 显示三张卡的标题和说明',
+  },
+  {
+    prefix: 'timelinePreview.examples.media',
+    members: [...EDITING_EXAMPLE_MEDIA],
+    why: '空剪辑页导入自带样片时按 editingExamplesModel 的 EDITING_EXAMPLE_MEDIA 取文件名',
+  },
   // ── creationAi ──
+  {
+    prefix: 'creationAi.editor.examples',
+    members: WRITING_EXAMPLES.flatMap(id => [id + '.title', id + '.detail']),
+    why: '空文稿按 writingExamplesModel 的 WRITING_EXAMPLES 显示每张卡的标题和说明',
+  },
   { prefix: 'creationAi.rewrite.preset', members: Object.keys(REWRITE_PRESET_INSTRUCTIONS), why: '动态: 写作区 AI 编辑条的常用改法按钮（改写 / 缩短 / 扩写）按 id 取标签;枚举来源: rewritePrompt.ts 的 REWRITE_PRESET_INSTRUCTIONS 的键（改语气 / 翻译两个带 ▾ 的标签是静态键）' },
   { prefix: 'creationAi.rewrite.tone', members: Object.keys(REWRITE_TONE_INSTRUCTIONS), why: '动态: 「改语气 ▾」展开的语气选项按 id 取标签;枚举来源: rewritePrompt.ts 的 REWRITE_TONE_INSTRUCTIONS 的键' },
   { prefix: 'creationAi.rewrite.language', members: Object.keys(REWRITE_TRANSLATE_INSTRUCTIONS), why: '动态: 「翻译 ▾」展开的目标语言选项按 id 取标签;枚举来源: rewritePrompt.ts 的 REWRITE_TRANSLATE_INSTRUCTIONS 的键' },
@@ -123,6 +141,16 @@ export const DYNAMIC_KEY_PREFIXES: DynamicPrefix[] = [
   { prefix: 'generationCommon.canvas.controlsHelp.sections', why: '动态: 画布控件帮助分节;枚举来源: CanvasControlsHelpPopover 的 section.id(controlsHelp.sections.* 词条)' },
   { prefix: 'generationCommon.canvas.controlsHelp.actions', why: '动态: 画布控件帮助动作行;枚举来源: CanvasControlsHelpPopover 的 row.actionKey(controlsHelp.actions.* 词条)' },
   { prefix: 'generationCommon.canvas.controlsHelp.shortcuts', why: '动态: 画布控件帮助快捷键行;枚举来源: CanvasControlsHelpPopover 的 row.shortcutKey(controlsHelp.shortcuts.* 词条)' },
+  {
+    prefix: 'generationCommon.canvas.examples',
+    members: CANVAS_EXAMPLES.flatMap(id => [id + '.title', id + '.detail']),
+    why: '空画布根据 canvasExamplesModel 的 CANVAS_EXAMPLES 显示六张卡的标题和说明',
+  },
+  {
+    prefix: 'generationCommon.canvas.examples.media',
+    members: CANVAS_EXAMPLE_MEDIA,
+    why: '导入示例时按 canvasExamplesModel 的 CANVAS_EXAMPLE_MEDIA 给本地文件取名',
+  },
   { prefix: 'generationCommon.canvas.empty.categories', why: '动态: 空画布分类提示;枚举来源: CanvasEmptyState 的 categoryKey(empty.categories.* 词条)' },
   { prefix: 'generationCommon.canvas.edge.modes', why: '动态: 画布连线参考模式;枚举来源: GenerationCanvasReactFlowNodes 的 edge mode(edge.modes.* 词条)' },
   {

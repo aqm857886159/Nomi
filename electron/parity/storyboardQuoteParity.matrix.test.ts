@@ -23,6 +23,14 @@ vi.mock("../../src/workbench/api/modelCatalogApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/workbench/api/modelCatalogApi")>()),
   listWorkbenchModelCatalogModels: async ({ kind }: { kind?: string } = {}) => catalogRows.models.filter((model) => !kind || model.kind === kind),
   listWorkbenchModelCatalogVendors: async () => catalogRows.vendors,
+  getWorkbenchAgentModelSnapshot: async (knownRevision?: number) => {
+    const revision = getCatalogStoreGeneration();
+    if (knownRevision === revision) return { revision };
+    // 常规矩阵走主进程的可用性和模板限制。临时改目录的用例只改了桥上的行，按刷新后的行投影。
+    if (catalogRows.models === catalogModels) return { revision, entries: readLaneAvailableModels() };
+    const options = await Promise.all([preloadModelOptions("image", "any-published"), preloadModelOptions("video", "any-published")]);
+    return { revision, entries: buildAgentModelEntries(options.flat()) };
+  },
   getWorkbenchModelCatalogHealth: async () => ({ ok: true, counts: {}, byKind: [], issues: [] }),
 }));
 vi.mock("../../src/workbench/api/taskApi", async (importOriginal) => ({
@@ -38,7 +46,9 @@ vi.mock("../../src/workbench/generationCanvas/components/batchPlanPreview", asyn
 vi.mock("../../src/workbench/api/vendorPreferenceApi", () => ({ getVendorPreference: async () => ({ schemaVersion: 1, orderedVendorKeys: ["apimart"] }) }));
 
 import { buildWorld } from "../../tests/world";
-import { listModelCatalogModels, listModelCatalogVendors, readCatalog } from "../catalog/catalogStore";
+import { readLaneAvailableModels } from "../agentLane/laneDesktopAvailableModels";
+import { listModelCatalogMappings, listModelCatalogModels, listModelCatalogVendors, readCatalog } from "../catalog/catalogStore";
+import { selectTaskMapping, type ProfileKind } from "../catalog/types";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
 import { summarizeDraftedShotsForModel } from "../shared/agentLane/draftCanvasLanding";
@@ -53,7 +63,8 @@ import { EVERY_VARIANT, rescopeArchetypeVariant, resolveArchetypeVariant, resolv
 import { aspectRatioControlKey, aspectRatioControlsOf } from "../shared/aspectRatioValue";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { variantAllowsMode } from "../shared/videoCapabilities/crossFieldConstraints";
-import { notifyModelOptionsRefresh, preloadModelOptions } from "../../src/config/modelCatalogCache";
+import { getCatalogStoreGeneration, notifyModelOptionsRefresh, preloadModelOptions } from "../../src/config/modelCatalogCache";
+import { buildAgentModelEntries } from "../../src/workbench/generationCanvas/agent/availableModels";
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
 import { applyCanvasToolCall } from "../../src/workbench/generationCanvas/agent/applyCanvasToolCall";
 import { resetClientIdRegistry } from "../../src/workbench/generationCanvas/agent/clientIdRegistry";
@@ -71,6 +82,7 @@ import { createStoryboardActionGuard } from "../../src/workbench/creation/storyb
 import { materializeShotRow, runStoryboardBatch, type RowActionContext } from "../../src/workbench/creation/storyboard/exec/storyboardRowActions";
 import { storyboardBatchDrafts, storyboardBatchPrice } from "../../src/workbench/creation/storyboard/exec/storyboardRowDrafts";
 import { cardPriceKey, shotPriceKey, storyboardRowRequests } from "../../src/workbench/creation/storyboard/exec/storyboardRowPrices";
+import { autoReferenceFromCanvas } from "../../src/workbench/creation/storyboard/exec/storyboardAutoReference";
 import { deriveStoryboardRowRuntimes } from "../../src/workbench/creation/storyboard/exec/storyboardRowStatus";
 import { useWorkbenchStore } from "../../src/workbench/workbenchStore";
 
@@ -79,7 +91,8 @@ const NOW = "2026-12-26T00:00:00.000Z";
 const world = buildWorld({ projects: [], encryptedApiKeys: { [VENDOR]: makeApiKeyRecordFromPlain("test-key", VENDOR, true, NOW, NOW) } });
 const leaveWorld = world.activate();
 const catalogModels = listModelCatalogModels();
-catalogRows.models = [...catalogModels];
+const catalogMappings = listModelCatalogMappings({ vendorKey: VENDOR });
+catalogRows.models = catalogModels;
 catalogRows.vendors = listModelCatalogVendors();
 
 type Row = { modelKey: string; kind: "video" | "image"; archetype: ModelArchetype };
@@ -276,8 +289,8 @@ const SCENARIOS: Scenario[] = [
     sends: ["doubao-seedance-2.0 · t2v · 720p · 9:16 · 5 秒"] },
   { name: "首帧还没出图：先发首帧，镜头按带一张首帧报",
     plan: planOf([seedanceShot({ modeId: "firstlast", keyframe: KEYFRAME })]),
-    card: ["本镜首帧 · GPT Image 2 · 自动 · 1K\nSeedance 2.0 Mini · 9:16 · 480p · 5s"],
-    sends: ["gpt-image-2 · t2i · 1K · auto", "doubao-seedance-2.0 · mini · firstlast · 480p · 9:16 · 5 秒 · 1 张图"] },
+    card: ["本镜首帧 · GPT Image 2 · 9:16 · 1K\nSeedance 2.0 Mini · 9:16 · 480p · 5s"],
+    sends: ["gpt-image-2 · t2i · 1K · 9:16", "doubao-seedance-2.0 · mini · firstlast · 480p · 9:16 · 5 秒 · 1 张图"] },
   { name: "首帧还没出图、画幅跟整片默认",
     plan: planOf([seedanceShot({ modeId: "firstlast", params: { resolution: "480p" }, keyframe: KEYFRAME })]),
     card: ["本镜首帧 · GPT Image 2 · 自动 · 1K\nSeedance 2.0 Mini · 自动 · 480p · 5s"],
@@ -347,7 +360,10 @@ describe("分镜表报价 = 真要发的那一份", () => {
 
   for (const row of rows) {
     for (const mode of row.archetype.modes) {
-      if (!modeTransportFor(mode, row.archetype, VENDOR)) continue;
+      const transport = modeTransportFor(mode, row.archetype, VENDOR);
+      if (!transport) continue;
+      // 与 draftNodeSendParity.test.ts 同口径：用生产 selectTaskMapping 核对目录是否给该模型启用了该方式（如 grok-imagine-2.0-ext 无 image_edit 映射）。
+      if (!selectTaskMapping([...catalogMappings], VENDOR, transport as ProfileKind, row.modelKey, mode.id)) continue;
       const cells = cellsOf(row, mode.id);
       it(`${row.modelKey} · ${mode.id}（${cells.length} 格）`, async () => {
         const wrong: string[] = [];
@@ -407,13 +423,25 @@ describe("分镜表报价 = 真要发的那一份", () => {
     const plan = planOf([seedanceShot({ modeId: "firstlast", keyframe: KEYFRAME })]);
     const [drafts] = [...(await storyboardBatchDrafts(context(plan), { anchors: [], rows: await rowsOf(plan) })).values()];
     await confirmGenerationSpend(drafts.map(({ node }) => node), { project: null, title: "生成", message: "", initiator: "user", price: [], graph: drafts.at(-1)!.graph });
-    expect(details).toEqual([{ label: "GPT Image 2", value: "自动 · 1K" }, { label: "Seedance 2.0 Mini", value: "9:16 · 480p · 5s" }]);
+    expect(details).toEqual([{ label: "GPT Image 2", value: "9:16 · 1K" }, { label: "Seedance 2.0 Mini", value: "9:16 · 480p · 5s" }]);
   }, 60_000);
 
   // 卡上点过头，参考卡先出图，这几十秒里别处改了东西：轮到镜头时，换了就照现在的价再问，没换就不问。
   const THREE = planOf([1, 2, 3].map((index) => seedanceShot({ index, shotId: `shot-${index}`, prompt: "阿泽走进街口", modeId: "omni" })), { anchors: [HERO] });
   const change = (shotId: string, patch: Partial<PlanShot>) => (plan: StoryboardPlan) => ({ ...plan, shots: plan.shots.map((shot) => shot.shotId === shotId ? { ...shot, ...patch } : shot) });
+  const bookstore = planOf([{
+    index: 1, shotId: "shot-1", shotKind: "image", prompt: "林薇走到旧书店窗边", durationSec: 0, anchorIds: ["hero", "store"],
+    modelKey: HERO.modelKey, modelVendor: VENDOR, modeId: "t2i", params: { resolution: "1K", aspect_ratio: "16:9" },
+  }], { anchors: [{ ...HERO, name: "林薇" }, { ...HERO, id: "store", kind: "scene", name: "旧书店" }] });
+  // 报价同时看到两张占位。编辑器先按第一张落图补引用，阶段边界再按真画布补齐。
+  const arrivedFirst = (id: string): Meanwhile => ({ edit: plan => {
+    const first = autoReferenceFromCanvas(plan, "design", [nodeWhere(meta => meta.anchorId === id)], []);
+    expect(first.shots[0].referenceBindings?.image_ref?.map(ref => ref.anchorId)).toEqual([id]);
+    return first;
+  } });
   const WHILE_DRAWING: Array<[string, boolean, StoryboardPlan, Meanwhile, (() => Promise<void>)?]> = [
+    ["短名参考先出图", false, bookstore, arrivedFirst("hero")],
+    ["长名参考先出图", false, bookstore, arrivedFirst("store")],
     ["什么都没改", false, THREE, { edit: (plan) => plan }],
     ["只改了提示词", false, THREE, { edit: change("shot-2", { prompt: "阿泽走出街口" }) }],
     ["没勾的那一镜换了清晰度", false, THREE, { uncheck: ["shot:shot-3"], edit: change("shot-3", { params: { resolution: "720p", aspect_ratio: "9:16" } }) }],
@@ -437,7 +465,7 @@ describe("分镜表报价 = 真要发的那一份", () => {
       const { asked, sent } = await runBatch(plan, undefined, meanwhile);
       expect(sent.length).toBeGreaterThan(1);
       expect(asked).toEqual([false, asksAgain]);
-    } finally { catalogRows.models = [...catalogModels]; }
+    } finally { catalogRows.models = catalogModels; }
   }, 60_000);
 
   // 2026-12-26 真事：创作者说「用 Mini、480p、竖屏」，助手填了，方案里没留住，卡上报的又是第三个数。
@@ -522,7 +550,7 @@ describe("分镜表报价 = 真要发的那一份", () => {
   const propose = async (shot: Record<string, unknown>) => applyCanvasToolCall("propose_storyboard_plan", canvasWriteSemanticInputSchema.parse({
     operation: "propose_storyboard_plan", title: "雨夜", anchors: [], shots: [{ index: 1, shotKind: "video", anchorIds: [], ...SHOTS[0], modelKey: SEEDANCE, ...shot }] }));
   it.each([
-    ["没有的档位", { variantId: "turbo" }, /shots\.0\.variantId: use one of: standard, fast, mini/],
+    ["没有的档位", { variantId: "turbo" }, /shots\.0\.variantId: .*Use one of: standard, fast, mini/],
     ["台词", { dialogue: "林薇：走吧" }, /dialogue/],
     ["字幕", { subtitle: "走吧" }, /subtitle/],
     ["转场", { transition: { type: "fade" } }, /transition/],

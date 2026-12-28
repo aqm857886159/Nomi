@@ -189,7 +189,12 @@
     },
     {
       "id": "tab.plus",
-      "label": "参考那一排只剩一个 +，在最左边；点开和打 @ 是同一张列表，底部从画布点选、上传参考",
+      "label": "参考那一排只剩一个 +，在最后（12-27 从最左挪过来）；点开和打 @ 是同一张列表，底部从画布点选、上传参考",
+      "userDecision": {
+        "quote": "简单，你把那个左边那个上传放到最右边，以后也这样，就是那些东西应该往右侧放，这个应该是一个通用规则。",
+        "date": "2026-12-27",
+        "supersedes": "12-26 这张画的是「在最左边」（preview/ 里的图没重拍，以这一句为准）；只剩一个 + 和点开的列表照旧"
+      },
       "anchor": "[data-board=\"tab.plus\"]",
       "status": "implemented",
       "owner": "feat/tab-connects-reference",
@@ -326,7 +331,7 @@
     {
       "what": "参考那一排的顺序和格子",
       "source": "docs/design/boards/2026-10-12/ReferenceEntry.board.json",
-      "stillValid": "格子、× 和拖入照旧；+ 挪到最左，箭头撤掉。"
+      "stillValid": "格子、× 和拖入照旧；+ 排在所有小图后面（2026-12-27 用户定的通用规则，改了 12-26「挪到最左」那一处），箭头撤掉。"
     }
   ]
 }

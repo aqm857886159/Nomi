@@ -9,19 +9,20 @@ import path from 'node:path'
 import { confirmLockExitSpend } from './_generationLockExitHosting.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
+import { expect } from '@playwright/test'
+import { stationTimeout } from './_station-budget.mjs'
+import { registerTestTemp } from '../../scripts/_test-temp.mjs'
+import { launchNomiApp, closeNomiApp, descendantPids } from './_launchApp.mjs'
+import { newProjectEntry, canvasFitView, closeRailDrawer, collapseAgentPanel, switchWorkspace, switchGenerationView } from './_shell.mjs'
+import { createAgentRuntimeFixture, FIXTURE_APIMART_API_KEY, FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL_LABEL } from './agent-runtime-fixture.mjs'
+import { createGenerationLockExitProxy } from './_generationLockExitProxy.mjs'
+import { prepareLockExitStoryboard } from './_generationLockExitSteps.mjs'
+import { readProject } from './agent-runtime-walk-support.mjs'
+import { openStoryboardEditor } from './_creationResourceTree.mjs'
+import { waitForVisualQuiescence, expectAbsent, proveProbe } from './_assert.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
+
 const ROOT = process.cwd()
-const { expect } = await import(`${ROOT}/node_modules/@playwright/test/index.mjs`)
-const { stationTimeout } = await import(`${ROOT}/tests/ux/_station-budget.mjs`)
-const { registerTestTemp } = await import(`${ROOT}/scripts/_test-temp.mjs`)
-const { launchNomiApp, closeNomiApp, descendantPids } = await import(`${ROOT}/tests/ux/_launchApp.mjs`)
-const { newProjectEntry, canvasFitView, closeRailDrawer, collapseAgentPanel, switchWorkspace, switchGenerationView } = await import(`${ROOT}/tests/ux/_shell.mjs`)
-const { createAgentRuntimeFixture, FIXTURE_APIMART_API_KEY, FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL_LABEL } = await import(`${ROOT}/tests/ux/agent-runtime-fixture.mjs`)
-const { createGenerationLockExitProxy } = await import(`${ROOT}/tests/ux/_generationLockExitProxy.mjs`)
-const { prepareLockExitStoryboard } = await import(`${ROOT}/tests/ux/_generationLockExitSteps.mjs`)
-const { readProject } = await import(`${ROOT}/tests/ux/agent-runtime-walk-support.mjs`)
-const { openStoryboardEditor } = await import(`${ROOT}/tests/ux/_creationResourceTree.mjs`)
-const { waitForVisualQuiescence, expectAbsent, proveProbe } = await import(`${ROOT}/tests/ux/_assert.mjs`)
-const { uiText, uiTextWith } = await import(`${ROOT}/tests/ux/full-walk/invariants.mjs`)
 
 const [modeOrOut, modeOut] = process.argv.slice(2)
 const modePassed = ['sigkill', 'window-close', 'reload'].includes(modeOrOut)

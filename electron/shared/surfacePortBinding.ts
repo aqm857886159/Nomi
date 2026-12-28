@@ -1,3 +1,4 @@
+import type { ToolInputIssue } from "./agentLane/toolInputIssues";
 import type { MediaImportRejection } from "./contracts/mediaImportPolicy";
 import type { ProjectBinding } from "./projectBinding";
 import type { CanvasWriteOperation } from "./agentCapabilities/canvasWrite";
@@ -403,14 +404,20 @@ export const CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODE_SET: ReadonlySet<string> =
 /**
  * `fields`：`capability_input_invalid` 用它说「哪个字段、要什么」，`media_not_found` 用它说「这个编号其实是什么」。
  * 它是**我们自己写的一句话**，不是收到的内容值；限长、剔除控制字符。
+ * `issues`：同一次拒收的清单（哪一格、能选哪几个）。它是失败的一部分，不是挂在错误外面的东西——
+ * 事务、端口会把失败拆开重造，挂在外面的那份到不了外部助手。
  */
-export type SurfacePortFailure = Readonly<{ code: SurfacePortWireErrorCode; reason?: MediaImportRejection["reason"]; fields?: string }>;
+export type SurfacePortFailure = Readonly<{ code: SurfacePortWireErrorCode; reason?: MediaImportRejection["reason"]; fields?: string; issues?: readonly ToolInputIssue[] }>;
 const SURFACE_PORT_FIELDS_MAX_CHARS = 600;
 function safeFields(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   // eslint-disable-next-line no-control-regex -- 剔除控制字符，不让它进模型面。
   const text = value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, SURFACE_PORT_FIELDS_MAX_CHARS);
   return text || undefined;
+}
+/** 只认形状；写成字之前，出口那一处（`issuesFromToolError`）逐格清洗、限条数。 */
+function issueList(value: unknown): readonly ToolInputIssue[] {
+  return Array.isArray(value) ? value.filter((item): item is ToolInputIssue => typeof item?.path === "string" && typeof item.kind === "string") : [];
 }
 export type SurfacePortHandlerResult<T = unknown> =
   | Readonly<{ ok: true; value: T }>
@@ -448,10 +455,12 @@ export function parseSurfacePortFailure(value: unknown): SurfacePortFailure | nu
   if (typeof code !== "string" || !SURFACE_PORT_WIRE_ERROR_CODES.has(code as SurfacePortWireErrorCode)) return null;
   const reason = (value as { reason?: unknown }).reason;
   const fields = code === "capability_input_invalid" || code === "media_not_found" ? safeFields((value as { fields?: unknown }).fields) : undefined;
+  const issues = code === "capability_input_invalid" ? issueList((value as { issues?: unknown }).issues) : [];
   return { code: code as SurfacePortWireErrorCode,
-    ...(code === "capability_execution_failed" && (reason === "unsupported-kind" || reason === "no-disk-space" || reason === "over-hard-cap" || reason === "unreadable-photo")
+    ...(code === "capability_execution_failed" && (reason === "unsupported-kind" || reason === "no-disk-space" || reason === "over-hard-cap" || reason === "unreadable-photo" || reason === "decode-failed")
       ? { reason } : {}),
     ...(fields ? { fields } : {}),
+    ...(issues.length ? { issues } : {}),
   };
 }
 
@@ -490,6 +499,8 @@ export function surfacePortFailureAdvice(failure: SurfacePortFailure): { message
       nextAction: "Free space on the project disk before trying this action again." };
     case "unsupported-kind": return { message: "The artifact format is not accepted by this destination.",
       nextAction: "Choose a format supported by the destination before trying again." };
+    case "decode-failed": return { message: "The selected image could not be decoded.",
+      nextAction: "Ask for a different file or a fresh export of the original image." };
     case "over-hard-cap": return { message: "The artifact exceeds the destination's supported size limit.",
       nextAction: "Reduce the artifact size to the destination's limit before trying again." };
     case "unreadable-photo": return { message: "The phone photo could not be opened, so it was not saved.",
@@ -530,6 +541,7 @@ export class SurfacePortWireError extends Error {
   readonly code: SurfacePortWireErrorCode;
   readonly reason?: SurfacePortFailure["reason"];
   readonly fields?: string;
+  readonly issues?: SurfacePortFailure["issues"];
   constructor(failure: SurfacePortWireErrorCode | SurfacePortFailure) {
     const whole: SurfacePortFailure = typeof failure === "string" ? { code: failure } : failure;
     super(whole.code);
@@ -537,6 +549,7 @@ export class SurfacePortWireError extends Error {
     this.code = whole.code;
     this.reason = whole.reason;
     this.fields = whole.fields;
+    this.issues = whole.issues;
   }
 }
 

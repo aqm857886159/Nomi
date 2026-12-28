@@ -114,6 +114,7 @@ function relayUploadIngestion(relayOrigin, env) {
  */
 export const REHEARSAL_ENDPOINTS = Object.freeze({
   'apimart-text-list-real.paid.mjs': { endsAt: 'vendor-read', why: '文字模型列表对账：只发两条只读 GET（模型列表、余额），本来就不发创建请求' },
+  'ad-structure-skills-real-model.walk.mjs': { endsAt: 'brain', why: '几份广告结构技能换个产品走一遍：停在报价卡，只花大脑模型的文字费' },
   'agent-param-eval-real-model.walk.mjs': { endsAt: 'brain', why: '写参数评测：生成一律停在付费确认卡，只花大脑模型的文字费' },
   'agent-editing-eval.paid.mjs': { endsAt: 'brain', why: '剪辑评测的 3 次小样：Agent 读时间轴、改时间轴、说话，只花文字模型的钱，不生成媒体' },
   'agent-gpt6-responses-real.paid.mjs': { endsAt: 'brain', why: 'GPT-6.1 Sol 走 Responses 的一轮 Agent 任务（3 次大脑请求、2 次工具调用）：只花文字模型的钱，不生成媒体' },
@@ -636,8 +637,8 @@ export async function openPaidWalk(script, name, models, deps = {}) {
         // App 已经关了：项目与截图是证据，先把收据取出来；凭据副本（目录里的 key 密文 + 钥匙）当场删掉。
         // env-key 路：收据读不出来（转录坏了等）也不许挡住收尾——副本里还躺着凭据密文，必须删。
         let spend
-        try { spend = spendReceipt(receiptRoot(walk)) }
-        catch (error) { if (!useEnvKeys) throw error; spend = { media: [], text: null, readError: redact(String(error?.message ?? error), secrets).slice(0, 300) } }
+        try { spend = { ...spendReceipt(receiptRoot(walk)), appOrders: readAppOrders(walk.settingsDir) } }
+        catch (error) { if (!useEnvKeys) throw error; spend = { media: [], text: null, appOrders: [], readError: redact(String(error?.message ?? error), secrets).slice(0, 300) } }
         // 替身拒绝的尝试保留在 spend.media。演练出现供应商任务号或费用就判红，真付费仍按全部提交计数。
         const calls = rehearsal ? spend.media.filter(entry => entry.taskId || entry.providerCost != null) : spend.media
         if (useEnvKeys) await envKeyTeardown()
@@ -754,6 +755,15 @@ export function readProductionRuns(projectRoot) {
   if (!fs.existsSync(dir)) return []
   return fs.readdirSync(dir).map((id) => readJson(path.join(dir, id, 'run.json'))?.run).filter(Boolean)
     .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
+}
+
+/**
+ * 不属于任何项目的单（文本节点写字、提示词翻译优化、试跑脚本、拆片子）：主进程记在资料目录的 `app-executions` 里，形状和项目里的 Run 一样。
+ * 只列真发出去、对方接了的那些；账上不留内容和用量，要对金额去供应商后台按时间看。
+ */
+export function readAppOrders(settingsDir) {
+  return readProductionRuns(path.join(settingsDir, 'app-executions')).flatMap((run) => (run.jobs ?? []).filter((job) => job.providerTaskId)
+    .map((job) => ({ kind: run.generationPlan?.candidate?.mode ?? null, vendor: job.provider, model: job.model, status: job.status, taskId: job.providerTaskId })))
 }
 
 /**

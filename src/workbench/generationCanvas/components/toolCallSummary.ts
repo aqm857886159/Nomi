@@ -9,6 +9,7 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { CAMERA_SPEED_DURATION, type CameraSpeed } from '../nodes/director/agent/cameraMoveVocab'
 import type { CameraMove } from '../../../../electron/shared/director/vocab'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { resolveCanvasNodeReference } from '../agent/clientIdRegistry'
 
 const T = 'generationCommon.assistant.toolCall'
 const tt = (key: string, values?: Record<string, unknown>): string =>
@@ -44,9 +45,12 @@ function cameraMoveLabelOf(move: string): string {
   return i18n.exists(key) ? i18n.t(key) : tt('cameraMoveFallback')
 }
 
-/** id → 节点标题(把 n3/真实 id 这类机器串翻成「镜1」给用户看;查不到返回 null,调用方省略不灌 id)。 */
+/** id → 节点标题(把 n3/真实 id 这类机器串翻成「镜1」给用户看;查不到或撞名返回 null,调用方省略不灌 id)。 */
 function nodeTitleById(id: string): string | null {
-  const node = useGenerationCanvasStore.getState().nodes.find((n) => n.id === id)
+  const nodes = useGenerationCanvasStore.getState().nodes
+  const resolved = resolveCanvasNodeReference(id, nodes)
+  if (resolved.kind !== 'resolved') return null
+  const node = nodes.find((n) => n.id === resolved.nodeId)
   const title = node?.title?.trim()
   return title ? title : null
 }

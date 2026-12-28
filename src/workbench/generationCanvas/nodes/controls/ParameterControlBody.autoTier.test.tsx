@@ -63,7 +63,7 @@ describe('时长控件里的「自动」档', () => {
         expect(i18n.exists(key, { lng: locale, fallbackLng: false }), key).toBe(true)
         return i18n.t(key, { ...values, lng: locale, defaultValue: key })
       },
-      workflowParamCount: undefined, mode: null, sendCost: null,
+      workflowParamCount: undefined, mode: null, sendCost: null, spokenLine: '',
       isImageLike: false, isVideoLike: true, controls, meta: { size: 'adaptive', duration: -1 },
     })
     expect(summary.summaryOverride).toBe(`${ratio} · 720p · ${duration}`)

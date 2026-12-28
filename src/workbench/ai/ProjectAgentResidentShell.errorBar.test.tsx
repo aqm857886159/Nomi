@@ -127,11 +127,15 @@ vi.mock('../workbenchStore', () => ({
   ),
 }))
 
-vi.mock('../generationCanvas/store/generationCanvasStore', () => ({
-  useGenerationCanvasStore: {
-    getState: () => ({ persistRevision: 1, nodes: [], selectedNodeIds: [] }),
-  },
-}))
+vi.mock('../generationCanvas/store/generationCanvasStore', () => {
+  const canvasState = { persistRevision: 1, nodes: [], selectedNodeIds: [] }
+  return {
+    useGenerationCanvasStore: Object.assign(
+      (selector: (state: typeof canvasState) => unknown) => selector(canvasState),
+      { getState: () => canvasState },
+    ),
+  }
+})
 
 vi.mock('../../ui/community/FeedbackButton', () => ({
   openFeedbackFor: hoisted.openFeedbackFor,
@@ -190,7 +194,7 @@ vi.mock('./v4/AgentPanelV4Panel', () => ({
 }))
 
 vi.mock('./resident/TimelineAgentReceiptEffect', () => ({ TimelineAgentReceiptEffect: () => null }))
-vi.mock('./resident/timelineAgentSurface', () => ({ useTimelineAgentEditHighlight: () => null, useResidentTimelineReferences: () => [], useEditingCard: () => undefined }))
+vi.mock('./resident/timelineAgentSurface', () => ({ useTimelineAgentEditHighlight: () => null, useEditingCard: () => undefined }))
 vi.mock('./resident/useAgentReferenceMentions', () => ({
   useAgentReferenceMentions: () => ({
     editorRef: { current: null },
@@ -204,10 +208,9 @@ vi.mock('./resident/useAgentReferenceMentions', () => ({
   }),
 }))
 vi.mock('./composer/useComposerAttachments', () => ({
-  COMPOSER_ATTACHMENT_ACCEPT: '',
   useComposerAttachments: () => ({
-    inputRef: { current: null },
-    onInputChange: vi.fn(),
+    composerEntry: {},
+    dropTarget: {},
     removeAttachment: vi.fn(),
   }),
 }))

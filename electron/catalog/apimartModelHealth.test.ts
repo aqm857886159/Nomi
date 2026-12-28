@@ -14,7 +14,8 @@ describe("APIMart model health inventory", () => {
     expect(entries.length).toBeGreaterThan(0);
     expect(new Set(entries.map((entry) => entry.kind))).toEqual(new Set(["image", "video", "audio"]));
     expect(entries.some((entry) => entry.modelKey === "nomi-audio")).toBe(false);
-    expect(entries.some((entry) => entry.modelKey === "gpt-4o-mini-tts")).toBe(true);
+    expect(entries.some((entry) => entry.modelKey === "gpt-4o-mini-tts")).toBe(false);
+    expect(entries.some((entry) => entry.modelKey === "seed-audio-1.5")).toBe(true);
     expect(entries.every((entry) => entry.contractFingerprint.length === 64)).toBe(true);
     expect(entries.some((entry) => entry.taskKind === "text_to_audio")).toBe(true);
     expect(entries.map((entry) => entry.taskKind)).not.toContain("transcribe");

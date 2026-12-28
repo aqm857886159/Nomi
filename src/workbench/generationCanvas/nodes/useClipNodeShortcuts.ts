@@ -35,7 +35,7 @@ export function useClipNodeShortcuts({
           case 'step': seekPlayheadFrame((frame) => Math.max(0, Math.min(durationFrames, frame + action.frames))); break
           case 'jump': seekPlayheadFrame((frame) => cutFrame(timelineClips, frame, action.to, durationFrames)); break
           case 'split-at-playhead': {
-            const under = clipUnderFrame(timeline.tracks, playheadFrame)
+            const under = clipUnderFrame(timeline, playheadFrame)
             if (under) handleSplitClip(under, playheadFrame)
             break
           }

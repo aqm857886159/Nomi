@@ -19,9 +19,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
-import { flattenRequestText } from './agent-runtime-fixture.mjs'
+import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
   ASSISTANT_MESSAGE,
+  COMPOSER_MODEL,
   CREATION_PANEL,
   DOCUMENT,
   USER_BUBBLE,
@@ -76,17 +77,16 @@ try {
   const popover = win.locator(POPOVER)
   const workspace = win.locator(WORKSPACE)
   const generateButton = (key) => popover.getByRole('button', { name: uiText(locale, key), exact: true })
-  const cue = win.locator('[data-board="u3.creation.empty-starter"]')
   const draft = win.locator('[data-document-storyboard]')
   await expect(draft).toBeDisabled()
-  await expect(cue).toHaveText(locale === 'en' ? 'Write or paste your story…' : '写下或粘贴你的故事…')
-  await expect(cue).toBeVisible()
-  const hint = await cue.boundingBox()
-  await win.mouse.click(hint.x + 8, hint.y + hint.height / 2)
+  const firstLine = doc.locator('p').first()
+  await expect(firstLine).toHaveAttribute('data-placeholder', uiText(locale, 'creationAi.editor.placeholder'))
+  const hint = await firstLine.boundingBox()
+  await clickOrFail(firstLine, '创作正文首行')
   await expect(doc).toBeFocused()
-  await expect(cue).toBeHidden()
   await win.keyboard.type('A')
-  const first = await doc.locator('p').first().boundingBox()
+  await expect(firstLine).toHaveText('A')
+  const first = await firstLine.boundingBox()
   expect(Math.abs(hint.x - first.x)).toBeLessThanOrEqual(2)
   expect(Math.abs(hint.y - first.y)).toBeLessThanOrEqual(1)
   expect(Math.abs(hint.height - first.height)).toBeLessThanOrEqual(1)
@@ -143,9 +143,13 @@ try {
     reply: { type: 'text', text: REPLY },
   })
   await dragSelect()
-  await clickOrFail(generateButton('creationAi.selection.storyboard'), '浮条「拆成镜头」')
-  await recorded(planned.received, '拆成镜头发出的那次请求')
   const panel = win.locator(CREATION_PANEL)
+  const button = generateButton('creationAi.selection.storyboard')
+  await expect(panel.locator(`${COMPOSER_MODEL} [data-v4-model-name]`)).toHaveAttribute('data-v4-model-name', FIXTURE_TEXT_MODEL_LABEL)
+  await expect(button).toBeEnabled()
+  // 这里不导航。用同一句的请求和回复判断完成，与常驻输入框发送一致。
+  await clickOrFail(button, '浮条「拆成镜头」', { noWaitAfter: true })
+  await recorded(planned.received, '拆成镜头发出的那次请求')
   await waitForV4TurnIdle(win, { panel: CREATION_PANEL, settledBy: panel.getByText(REPLY).first() })
   expect(sentenceRequests(), '选中的那句该恰好发给 Agent 一次').toBe(1)
   await expect(workspace, '「拆成镜头」不该把人带离创作面').toHaveAttribute('data-workspace-mode', 'creation')
@@ -186,6 +190,7 @@ try {
     })
     expect(selection).toBe(SENTENCE)
     await switchWorkspace(win, 'generation')
+    await expect(workspace, `查看「${label}」草稿时没切到生成画布`).toHaveAttribute('data-workspace-mode', 'generation')
     await expect.poll(canvasNodes, { message: `点「${label}」后画布上的节点不对（种类 + 提示词，按建出顺序）` })
       .toEqual(expected)
     await walk.snap(`after-${kind}-${locale}`)

@@ -64,7 +64,7 @@ function closeCurrent(plan: ProductionGenerationPlan, now: string, by: Generatio
  * 摆的镜里只要有一镜送过（或者这是一份被删掉的草稿），就必须等之前的每一笔都落定（`hasUnsettledLiability`）：一次新出价
  * 不许把一笔结果未知的提交盖掉。没送过的镜可以在别的镜还在跑的时候摆出来。
  */
-function presentationScope(run: ProductionRun, requested: unknown): string[] {
+export function presentationScope(run: ProductionRun, requested: unknown): string[] {
   const plan = run.generationPlan!;
   const ids = planShotIds(plan);
   const outcome = generationPresentationOutcome(run);
@@ -87,7 +87,10 @@ function presentationScope(run: ProductionRun, requested: unknown): string[] {
  * 一次没点完、还在等人的授权先撤掉。之前的每一笔都落定了 → 这是一次新的请求（计划与 Run 回到草稿，整份解封，点了再开跑）；
  * 还有镜在路上 → 只解封这一次摆的镜，在路上的照常跑。每一次出价换一个报价身份（planVersion + 1）。
  */
-export function presentGenerationPlan(current: ProductionRun, requested: unknown, now: string, policySnapshot?: ProjectAgentApprovalPolicy): ProductionRun {
+export function presentGenerationPlan(
+  current: ProductionRun, requested: unknown, now: string, policySnapshot?: ProjectAgentApprovalPolicy,
+  canvasStamps?: GenerationPresentation["canvasStamps"],
+): ProductionRun {
   if (!current.generationPlan) throw new Error("Generation plan not found");
   let run = revokeWaitingAndUnseal(current, now, "Present");
   const scope = presentationScope(run, requested);
@@ -114,6 +117,8 @@ export function presentGenerationPlan(current: ProductionRun, requested: unknown
         ...(projectPolicyDecisionDeadlineFromOwnerClock(now) ? { policyDecisionDeadlineAt: projectPolicyDecisionDeadlineFromOwnerClock(now) } : {}),
       } : {}),
       shotIds: scope,
+      ...(canvasStamps ? { canvasStamps: Object.fromEntries(Object.entries(canvasStamps)
+        .filter(([id, value]) => inScope.has(id) && typeof value === "string")) } : {}),
       shotRevisions: Object.fromEntries(scope.map((shotId) => [
         shotId,
         (reopened.shots?.find((shot) => shot.shotId === shotId)?.candidate ?? reopened.candidate).revision,

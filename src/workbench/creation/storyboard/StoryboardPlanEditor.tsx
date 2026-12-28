@@ -4,7 +4,8 @@ import { deleteStoryboardRows, restoredStoryboardPlan, restoreStoryboardDeletion
 import { isCanvasTextEditingContext } from '../../generationCanvas/components/useCanvasShortcuts'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { IconMovie, IconPlayerPlay, IconX } from '@tabler/icons-react'
+import StoryboardAnchorFilter from './StoryboardAnchorFilter'
+import { IconMovie, IconPlayerPlay } from '@tabler/icons-react'
 import { WorkbenchButton } from '../../../design'
 import { parseNomiLocalAssetUrl } from '../../../media/nomiLocalAssetUrl'
 import { StoryboardPlanEditorFooter } from './StoryboardPlanEditorFooter'
@@ -336,7 +337,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   }
   /**
    * 「交给 Agent 改」（§2.7）：把选中的镜头挂成常驻 Agent 的引用，用户接着用人话说要改什么。
-   * 改表本身走现役 canonical 工具（`nomi_canvas_plan(operation=patch_shots)`），
+   * 改表本身：软件里的助手走 `update_shots`，外部助手走 `patch_shots`。
    * 「就地预览 + 确认卡」的交互语义在 Agent 侧，本合同只保证入口可见。
    */
   const onAgentHandoff = (runtimes: StoryboardRowRuntime[]): void => {
@@ -466,7 +467,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       <div ref={scrollRef} className="overflow-y-auto p-4 flex flex-col gap-4 [container-name:storyboard] [container-type:inline-size]" data-storyboard-scroll="true">
         {/* 执行计划审阅条（切片 3）：主进程同源 resolve 的合并/拆条建议 + 阻断问题，逐条采纳即改方案。
             同一份 resolve 结果还喂给表格行的行内警示（D1：摩擦在行上，提示就在行上）。 */}
-        <StoryboardPlanStrategyPanel plan={plan} state={strategyState} onChange={editPlan} />
+        <StoryboardPlanStrategyPanel plan={plan} state={strategyState} onChange={editPlan} reservedShotIds={reservedShotIds} />
         <StoryboardAnchorZone
           // 正在写的参考卡只进收起条：它还不能改、不能生成。
           cards={writing && !anchorsExpanded ? [...anchorCards, ...writing.cards] : anchorCards}
@@ -510,20 +511,14 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
               return next
             }} />
           </div>
-          {filterAnchorId ? (() => {
-            const anchor = plan.anchors.find((candidate) => candidate.id === filterAnchorId)
-            const hiddenGenerating = hiddenGeneratingCount(rows, visiblePositions)
-            return (
-              <div className="mb-2 flex items-center gap-2 rounded-nomi-sm border border-nomi-line-soft bg-nomi-ink-05 px-2.5 py-1.5 text-caption text-nomi-ink-60" data-storyboard-filter="true">
-                <span className="min-w-0 truncate">{t('storyboardEditor.filter.active', { name: anchor?.name || t('storyboardEditor.unnamed'), count: visibleRows.length })}</span>
-                {hiddenGenerating > 0 ? <span className="shrink-0 text-nomi-warning">{t('storyboardEditor.filter.hiddenGenerating', { count: hiddenGenerating })}</span> : null}
-                <button type="button" onClick={() => setFilterAnchorId(null)} aria-label={t('storyboardEditor.filter.clear')} className="ml-auto shrink-0 size-5 grid place-items-center rounded-full text-nomi-ink-40 hover:bg-nomi-ink-10 hover:text-nomi-ink-80">
-                  <IconX size={13} stroke={1.8} />
-                </button>
-              </div>
-            )
-          })() : null}
-          {filterAnchorId && visibleRows.length === 0 ? <div className="mb-2 text-caption text-nomi-ink-40">{t('storyboardEditor.filter.empty')}</div> : null}
+          {filterAnchorId ? (
+            <StoryboardAnchorFilter
+              name={plan.anchors.find(anchor => anchor.id === filterAnchorId)?.name}
+              count={visibleRows.length}
+              hiddenGenerating={hiddenGeneratingCount(rows, visiblePositions)}
+              onClear={() => setFilterAnchorId(null)}
+            />
+          ) : null}
           <div className="flex flex-col gap-2">
             {writing && plan.shots.length === 0 ? null : <StoryboardShotTable
               plan={plan}

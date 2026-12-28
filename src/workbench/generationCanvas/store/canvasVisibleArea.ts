@@ -1,5 +1,6 @@
+import { resolveUsableBottomAboveDocks, type BottomDockRect } from '../../generation/workspaceBottomDocks'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { composerHorizontalOverhang, composerInitialFootprint } from '../nodes/composerCanvasPlacement'
+import { composerCanvasPlacement, composerHorizontalOverhang, composerInitialFootprint } from '../nodes/composerCanvasPlacement'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { CANVAS_FOCUS_PADDING } from '../reactFlow/focusViewportRecovery'
 
@@ -27,7 +28,7 @@ type Size = { width: number; height: number }
 export type CanvasRect = { x: number; y: number; width: number; height: number }
 /** 舞台坐标系（左上角 = 舞台左上角）里的一块屏幕矩形。 */
 export type StageRect = { left: number; top: number; width: number; height: number }
-export type CanvasView = { stage: Size; free: StageRect }
+export type CanvasView = { stage: Size; free: StageRect; overlays?: readonly BottomDockRect[] }
 
 let measure: (() => CanvasView) | null = null
 let lastOnScreen: CanvasView = { stage: { width: 0, height: 0 }, free: { left: 0, top: 0, width: 0, height: 0 } }
@@ -45,7 +46,7 @@ export function registerCanvasViewMeasure(fn: () => CanvasView): () => void {
  */
 export function readCanvasView(): CanvasView {
   const now = measure?.()
-  if (now && now.stage.width > 0 && now.stage.height > 0) lastOnScreen = { stage: { ...now.stage }, free: { ...now.free } }
+  if (now && now.stage.width > 0 && now.stage.height > 0) lastOnScreen = { ...now, stage: { ...now.stage }, free: { ...now.free } }
   return lastOnScreen
 }
 
@@ -140,9 +141,18 @@ export function visibleInsertionPoint(
   node?: InsertionSizedNode,
   view: CanvasView = readCanvasView(),
 ): { x: number; y: number } | null {
+  const points = visibleInsertionPoints(categoryId, node, view)
+  return points?.preferred ?? points?.base ?? null
+}
+
+/** 只有原落点正下方的余地可以借用。碰撞后换列，仍在共同空地里找空位。 */
+export function visibleInsertionPoints(categoryId: string, node: InsertionSizedNode | undefined, view: CanvasView): {
+  base: { x: number; y: number }
+  preferred?: { x: number; y: number }
+} | null {
   const area = visibleCanvasRect(categoryId, view)
   if (!area) return null
-  const { zoom } = viewportFor(categoryId)
+  const { zoom, offset } = viewportFor(categoryId)
   const stageRect = toCanvas(categoryId, { left: 0, top: 0, width: view.stage.width, height: view.stage.height })
   const proportional = { x: stageRect.x + stageRect.width * 0.38, y: stageRect.y + stageRect.height * 0.28 }
   const composer = node ? composerInitialFootprint(node.kind) : null
@@ -151,9 +161,25 @@ export function visibleInsertionPoint(
   const pad = CANVAS_FOCUS_PADDING / zoom
   const strip = (node ? visibleInsertionBounds(categoryId, node, visual, area).area : null) ?? area
   const x = Math.max(strip.x + pad, Math.min(proportional.x, strip.x + strip.width - pad - visual.width))
-  const edge = Math.min(pad, Math.max(0, (area.height - blockHeight) / 2))
-  const y = Math.max(area.y + edge, Math.min(proportional.y, area.y + area.height - edge - blockHeight))
-  return { x, y }
+  const atHeight = (height: number) => {
+    const edge = Math.min(pad, Math.max(0, (height - blockHeight) / 2))
+    return { x, y: Math.max(area.y + edge, Math.min(proportional.y, area.y + height - edge - blockHeight)) }
+  }
+  const base = atHeight(area.height)
+  if (!node || !composer || !view.overlays?.length || base.y >= proportional.y) return { base }
+
+  // 节点跟着画布缩放，生成框按屏幕像素居中。两者横跨的并集必须同时避开浮窗和底部工具。
+  const placement = composerCanvasPlacement(visual, zoom, node.kind === 'text' ? 'match-node' : 'standard')
+  const center = (x + placement.left) * zoom + offset.x
+  const half = Math.max(visual.width * zoom, placement.width) / 2
+  const span = { left: center - half, right: center + half }
+  if (span.left < view.free.left || span.right > view.free.left + view.free.width) return { base }
+  const bottom = resolveUsableBottomAboveDocks({
+    viewport: { top: view.free.top, bottom: view.stage.height }, span,
+    docks: view.overlays.map(dock => dock.afterInsertTop === undefined ? dock : { ...dock, top: dock.afterInsertTop }),
+  })
+  const height = (bottom - view.free.top) / zoom
+  return height > area.height && height >= blockHeight ? { base, preferred: atHeight(height) } : { base }
 }
 
 /**

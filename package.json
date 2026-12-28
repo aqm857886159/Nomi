@@ -194,7 +194,7 @@
     "check:test-types": "node --test ./scripts/typecheck.node-test.mjs && node ./scripts/check-test-types.mjs",
     "check:gates-chain": "node --test ./scripts/node-test-discovery.node-test.mjs ./scripts/gate-slimming.node-test.mjs ./scripts/run-gates-contracts.node-test.mjs ./scripts/repair-doc-gates.node-test.mjs && node ./scripts/check-gates-chain.mjs",
     "check:quality-gate-workflow": "node --test ./scripts/validation-policy.node-test.mjs ./scripts/check-quality-gate-workflow.node-test.mjs ./scripts/ci-install-chromium.node-test.mjs ./scripts/nightly-walk-summary.node-test.mjs ./scripts/nightly-build-gate.node-test.mjs ./scripts/nightly-workflow-outputs.node-test.mjs ./scripts/nightly-walk-tree-guard.node-test.mjs ./scripts/nightly-walk-selection.node-test.mjs ./scripts/run-gates-tests.node-test.mjs ./scripts/ci-annotation-hygiene.node-test.mjs ./scripts/test-focused.node-test.mjs ./scripts/real-user-test-gates.node-test.mjs",
-    "check:desktop-rc-workflow": "node --test ./scripts/check-desktop-rc-workflow.node-test.mjs ./scripts/release-rollout.node-test.mjs ./scripts/check-price-snapshot-age.node-test.mjs",
+    "check:desktop-rc-workflow": "node --test ./scripts/check-desktop-rc-workflow.node-test.mjs ./scripts/check-release-please-workflow.node-test.mjs ./scripts/release-rollout.node-test.mjs ./scripts/check-price-snapshot-age.node-test.mjs",
     "check:workflow-script-refs": "node --test ./scripts/check-workflow-script-refs.node-test.mjs && node ./scripts/check-workflow-script-refs.mjs",
     "check:nul-bytes": "node ./scripts/check-source-nul-bytes.mjs",
     "check:git-path-quoting": "node --test ./scripts/check-git-path-quoting.node-test.mjs ./scripts/lib/gitPaths.node-test.mjs && node ./scripts/check-git-path-quoting.mjs",
@@ -219,11 +219,16 @@
     "check:error-surface": "node ./scripts/check-error-surface.mjs",
     "gates:full": "python3 scripts/with-gates-lock.py --command \"pnpm run check:fresh-base && pnpm run gates:contracts && node ./scripts/run-gates-tests.mjs --tier=full && pnpm run build\"",
     "eng:metrics": "node ./scripts/eng-metrics.mjs",
-    "merge:preflight": "node ./scripts/merge-preflight.mjs",
     "eval:director": "tsx evals/director/run.ts",
     "eval:director:judge": "tsx evals/director/judge/run.ts",
     "measure:host-config-commit-window": "node scripts/measure-host-config-commit-window.mjs",
-    "check:test-temp-static": "node --test ./scripts/check-test-temp-static.node-test.mjs ./scripts/_test-temp.node-test.mjs"
+    "check:test-temp-static": "node --test ./scripts/check-test-temp-static.node-test.mjs ./scripts/_test-temp.node-test.mjs",
+    "four-checks:axe": "node tests/ux/fullcheck/report.mjs --axe-only",
+    "four-checks:vlm": "node scripts/vlm-layout-check.mjs",
+    "four-checks:mutation": "node scripts/mutation-check.mjs",
+    "four-checks:unit-merge": "node scripts/merge-unit-reports.mjs",
+    "four-checks:report": "node scripts/four-checks-digest.mjs",
+    "four-checks:run": "node scripts/four-checks-digest.mjs --run-mutation"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "2.16.0",

@@ -51,10 +51,10 @@ for (const kind of ['openai-compatible', 'openai-responses', 'anthropic'] as con
     assert.equal(partial.continuationEntryId, stopped.id)
     assert.deepEqual(inspectFirst.session.getEntry(stopped.id), stopped)
     const activeTip = inspectFirst.session.getTipId()
-    inspectFirst.session.branchTo(null)
+    await inspectFirst.session.branchTo(null)
     const foreignId = await inspectFirst.session.appendMessage(stopped.message)
     assert.ok(inspectFirst.session.getEntry(foreignId), 'A real aborted entry exists outside the active branch.')
-    inspectFirst.session.branchTo(activeTip)
+    await inspectFirst.session.branchTo(activeTip)
     await inspectFirst.release()
 
     const lane = await openLane(options)

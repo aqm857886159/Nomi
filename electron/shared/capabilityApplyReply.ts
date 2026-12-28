@@ -1,3 +1,5 @@
+import { issuesFromToolError, type ToolInputIssue } from './agentLane/toolInputIssues'
+
 /**
  * 窗口替主进程办一件事的结果（窗口 → preload → rendererBridge）。
  *
@@ -7,7 +9,16 @@
 export type CapabilityApplyOutcome =
   | Readonly<{ ok: true; result: unknown }>
   /** `projectNotOpen`：要改的项目此刻没在窗口里打开，窗口一个字都没动。主进程据此换一条路写，不去认文案。 */
-  | Readonly<{ ok: false; error: string; projectNotOpen?: true }>
+  /** `rejected`：窗口拒收了哪几格、每一格能选哪几个。外部助手只读得到过了桥的，漏了它就只剩一句「参数不合法」。 */
+  | Readonly<{ ok: false; error: string; projectNotOpen?: true; rejected?: readonly ToolInputIssue[] }>
+
+// 只有点了明确的否定按钮才是 declined。未显示、关窗、修改、撤回都不替人下决定。
+export type GateDismissal = 'unshown' | 'withdrawn' | 'closed' | 'modify' | 'declined'
+
+export function gateDismissal(value: unknown): GateDismissal | undefined {
+  if (value === 'unshown' || value === 'withdrawn' || value === 'closed' || value === 'modify' || value === 'declined') return value
+  return undefined
+}
 
 export type CapabilityApplyReply = Readonly<{ id?: number }> & (
   | CapabilityApplyOutcome
@@ -25,6 +36,11 @@ export async function settleCapabilityApply(run: () => unknown): Promise<Capabil
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     const code = error && typeof error === 'object' ? (error as { code?: unknown }).code : undefined
-    return { ok: false, error: message, ...(code === PROJECT_NOT_OPEN_IN_WINDOW_CODE ? { projectNotOpen: true as const } : {}) }
+    const rejected = code === 'capability_input_invalid' ? issuesFromToolError(error) : []
+    return {
+      ok: false, error: message,
+      ...(code === PROJECT_NOT_OPEN_IN_WINDOW_CODE ? { projectNotOpen: true as const } : {}),
+      ...(rejected.length ? { rejected } : {}),
+    }
   }
 }

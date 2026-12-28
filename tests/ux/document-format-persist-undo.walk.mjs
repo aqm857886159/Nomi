@@ -9,7 +9,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 红灯语义：落盘文稿缺 mark / 撤销一次后加粗还在，都是真 bug，不是走查脾气。
 // 用法：pnpm run build && node tests/ux/document-format-persist-undo.walk.mjs
 import { launchNomiApp } from './_launchApp.mjs'
-import { expectVisible, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
+import { expect, expectVisible, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { leaveProjectIfOpen } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import fs from 'node:fs'
@@ -20,6 +20,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/document-format-persist-undo')
 fs.mkdirSync(shotsDir, { recursive: true })
 
+const linkHref = 'https://example.test/one'
 const projectId = 'doc-format-0001'
 const projectName = '文稿格式走查'
 const paragraph = (text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })
@@ -141,6 +142,12 @@ async function formatLine(win, text, id) {
     await win.locator('[data-menu-item="code"]').click()
   } else {
     await win.locator('.workbench-selection-popover').getByRole('button', { name: label(`creationAi.selection.${id}`) }).click()
+    if (id === 'link') {
+      const prompt = win.locator('[data-confirm-dialog-surface="prompt"]')
+      await prompt.locator('[data-confirm-dialog-input]').fill(linkHref)
+      await prompt.locator('[data-confirm-dialog-confirm]').click()
+      await expect(line.locator('a')).toHaveAttribute('href', linkHref)
+    }
   }
 }
 
@@ -211,6 +218,7 @@ try {
     const tag = { bold: 'strong', italic: 'em', strike: 's', code: 'code', highlight: 'mark', link: 'a' }[item.id]
     const markEl = win.locator('.workbench-editor__content p', { hasText: item.text }).first().locator(tag)
     await markEl.first().waitFor({ state: 'visible' }).catch(() => {})
+    if (item.id === 'link') await expect(markEl).toHaveAttribute('href', linkHref)
     const count = await markEl.count()
     record(`A 重开·${item.id}`, count > 0, `重开后 <${tag}> ${count} 个`)
   }

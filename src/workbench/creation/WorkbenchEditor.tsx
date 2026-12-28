@@ -10,9 +10,13 @@ import { AiRewriteBar } from './aiRewrite/AiRewriteBar'
 import { toast } from '../../ui/toast'
 import { useAiRewrite } from './aiRewrite/aiRewriteBinding'
 import { WorkbenchButton } from '../../design/actions'
-import { TooltipProvider } from '../../design'
 import { WritingFormats, OutlineNavigation } from './WritingTools'
 import { useWritingOutline, type WritingOutline } from './useWritingOutline'
+import { NOMI_DURATION_MS, readBrowserMotion } from '../../design/motion'
+import { TIPTAP_PLACEHOLDER_CLASSES } from '../assets/tiptapPlaceholderClasses'
+import { WritingExamples } from './WritingExamples'
+import type { WritingExample } from './writingExamplesModel'
+import { TooltipProvider } from '../../design'
 import { cn } from '../../utils/cn'
 import { useWorkbenchStore } from '../workbenchStore'
 import { docToPlainText, type TiptapDocShape } from '../../../electron/shared/canvas/textNodeBody'
@@ -47,7 +51,8 @@ function ToolbarDivider(): JSX.Element {
   return <div className="w-px h-[18px] bg-workbench-border mx-1 shrink-0" aria-hidden="true" />
 }
 
-function WorkbenchEditorToolbar({ editor, outline, storyboardPlannerLauncher }: {
+function WorkbenchEditorToolbar({ editor, outline, storyboardPlannerLauncher, storyboardButton }: {
+  storyboardButton: React.Ref<HTMLButtonElement>
   editor: Editor | null
   outline: WritingOutline
   storyboardPlannerLauncher: ((text: string) => void) | null
@@ -73,6 +78,7 @@ function WorkbenchEditorToolbar({ editor, outline, storyboardPlannerLauncher }: 
           variant="accent"
           className="shrink-0 [@container_(max-width:540px)]:px-2"
           aria-label={t('creationAi.editor.splitDocument')}
+          ref={storyboardButton}
           data-document-storyboard
           title={t('creationAi.editor.splitDocumentTitle')}
           disabled={!storyboardPlannerLauncher || !hasText}
@@ -166,6 +172,7 @@ export default function WorkbenchEditor({ assistantOpen = false }: { assistantOp
 
   const { editor, tools } = useNomiRichTextEditor({
     owner: editorOwner,
+    placeholder: t('creationAi.editor.placeholder'),
     onSelectionChange: handleSelectionChange,
     aiRewrite: true,
     sanitizePaste: true,
@@ -244,6 +251,28 @@ export default function WorkbenchEditor({ assistantOpen = false }: { assistantOp
 
   const rewrite = useAiRewrite(editor, documentId, { onDiscarded: () => toast(t('creationAi.rewrite.documentSwitched'), 'info') })
 
+  const storyboardButton = React.useRef<HTMLButtonElement>(null)
+  const [composing, setComposing] = React.useState(false)
+  const showExamples = isDocumentEmpty && !composing
+  function tryExample(kind: WritingExample) {
+    if (!isEditorReady(editor) || editor.view.composing || !isBlankCreationDoc(editor)) return
+    if (activeDocumentOf(useWorkbenchStore.getState()).id !== documentId) return
+    const text = kind === 'edit' ? t('creationAi.editor.examples.longLine') : t('creationAi.editor.examples.sampleText')
+    const end = tools.applyAtRange(text, { from: 0, to: editor.state.doc.content.size })
+    if (end === null) return
+    const last = editor.state.doc.resolve(end)
+    const select = kind === 'make' || kind === 'edit'
+    editor.commands.setTextSelection(select ? { from: last.start(), to: last.end() } : end)
+    editor.view.focus()
+    if (kind === 'edit') rewrite.controller?.open()
+    if (kind === 'split' && !readBrowserMotion('media-query')?.matches) {
+      storyboardButton.current?.animate?.(
+        [{ boxShadow: '0 0 0 3px var(--nomi-ink-30)' }, { boxShadow: 'none' }],
+        NOMI_DURATION_MS.morph,
+      )
+    }
+  }
+
   // 编辑器挂载时用**增强版**覆盖项目会话层的文稿端口（多了光标/选区锚与选区读），卸载时退回基线。
   // 基线本身随项目在（documentSessionPort），这里不是「有没有文稿能力」的开关。
   React.useEffect(() => {
@@ -320,7 +349,7 @@ export default function WorkbenchEditor({ assistantOpen = false }: { assistantOp
       onKeyDown={(event) => event.stopPropagation()}
       onKeyUp={(event) => event.stopPropagation()}
     >
-      <WorkbenchEditorToolbar editor={editor} outline={outline} storyboardPlannerLauncher={storyboardPlannerLauncher} />
+      <WorkbenchEditorToolbar storyboardButton={storyboardButton} editor={editor} outline={outline} storyboardPlannerLauncher={storyboardPlannerLauncher} />
       {outline.expanded && <OutlineNavigation outline={outline} />}
       <SelectionGeneratePopover
         editor={editor}
@@ -338,14 +367,18 @@ export default function WorkbenchEditor({ assistantOpen = false }: { assistantOp
           'workbench-editor__scroll',
           '[container-type:size] [scrollbar-gutter:stable_both-edges]',
           '[--writing-column:804px] [&_.tiptap]:!max-w-[var(--writing-column)] [&_.tiptap]:!pb-[50cqh]',
-          'group/writing [&_.tiptap>p:only-child]:[anchor-name:--writing-line]',
+          showExamples && TIPTAP_PLACEHOLDER_CLASSES,
           'relative min-w-0 min-h-0 overflow-auto cursor-text',
         )}
         onMouseDownCapture={handleScrollAreaMouseDownCapture}
         onMouseDown={handleScrollAreaMouseDown}
         onClick={handleScrollAreaClick}
       >
-        {editor ? <EditorContent editor={editor} /> : (
+        {editor ? <EditorContent
+          editor={editor}
+          onCompositionStart={() => setComposing(true)}
+          onCompositionEnd={() => setComposing(false)}
+        /> : (
           <div data-document-unread>
             <div className="workbench-editor__content !max-w-[var(--writing-column)] cursor-default select-text whitespace-pre-wrap break-words">
               <p className="select-none text-caption text-nomi-ink-60">{t('generationCommon.textDocument.unread')}</p>
@@ -353,18 +386,7 @@ export default function WorkbenchEditor({ assistantOpen = false }: { assistantOp
             </div>
           </div>
         )}
-        {isDocumentEmpty ? (
-          <span
-            data-board="u3.creation.empty-starter"
-            className={cn(
-              'pointer-events-none select-none absolute group-focus-within/writing:invisible',
-              '[position-anchor:--writing-line] [top:anchor(top)] [left:anchor(left)]',
-              'flex h-[anchor-size(height)] w-[anchor-size(width)] items-center text-title text-workbench-muted',
-            )}
-          >
-            {t('creationAi.editor.placeholder')}
-          </span>
-        ) : null}
+        {showExamples ? <WritingExamples onChoose={tryExample} /> : null}
       </div>
     </section>
   )

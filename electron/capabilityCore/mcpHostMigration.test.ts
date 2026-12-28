@@ -18,7 +18,6 @@ vi.mock('node:os', async (importOriginal) => {
 
 import { installMcp as writeEntry, readMcpInfo, repairStaleMcpConfigs, uninstallMcp as revokeEntry } from './mcpConfig'
 import {
-  listMigratableMcpHosts,
   migrateMcpHostsToHttp as submitBatch,
   readMcpMigrationState,
 } from './mcpHostMigration'
@@ -27,6 +26,8 @@ import { builtinMcpClientConfigPath } from './mcpDetectedClients'
 import { buildMcpHttpHostEntry, MCP_HTTP_DEFAULT_PORT, mcpHttpUrl, writeMcpHttpEndpoint } from './mcpHttpEndpoint'
 import { CAPABILITY_DIR_ENV, MCP_CLIENT_ENV, MCP_CLIENT_PROOF_ENV, ensureToken, signMcpClient, verifyMcpClient } from './security'
 import { BUILTIN_MCP_CLIENTS, type BuiltinMcpClient } from '../shared/mcpClientRegistry'
+
+const listMigratableMcpHosts = () => readMcpMigrationState().hosts.map(({ client }) => client)
 
 // Existing synchronous fixtures perform a complete read + click. Interleaving cases
 // below hold the original observation across the edit and submit it unchanged.

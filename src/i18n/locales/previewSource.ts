@@ -8,9 +8,8 @@ export const zhPreviewSource = {
     captions: '字幕',
   },
   shots: {
-    emptyTitle: '画布还没有出片的镜头',
-    emptyDescription: '去「生成」页生成镜头，这里就能直接拖进成片。',
-    itemHint: '{{name}} · 拖到轨道放这里，点击加到片尾',
+    emptyTitle: '还没有镜头',
+    itemHint: '{{name}} · 点击预览，点「加入」接到片尾，或拖到轨道',
     versions_one: '{{count}} 版', versions_other: '{{count}} 版',
   },
   captions: {
@@ -33,9 +32,8 @@ export const enPreviewSource = {
     captions: 'Captions',
   },
   shots: {
-    emptyTitle: 'No finished shots on the canvas yet',
-    emptyDescription: 'Generate shots on the Generate page and they show up here.',
-    itemHint: '{{name}} · drag onto a track, or click to append',
+    emptyTitle: 'No shots yet',
+    itemHint: '{{name}} · Click to preview, use Add to append, or drag onto a track',
     versions_one: '{{count}} take', versions_other: '{{count}} takes',
   },
   captions: {

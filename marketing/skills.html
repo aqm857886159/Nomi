@@ -28,8 +28,8 @@
 <link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=46Nimo%E4%BD%9C%E5%88%9B%E5%89%A7%E5%8F%B0%E5%90%88%E5%AF%BC%E6%8A%80%E6%8B%A9%E6%9C%AC%E6%B5%81%E6%BC%94%E7%89%88%E7%94%B5%E7%9A%84%E7%A8%8B%E7%BC%96%E8%83%BD%E8%84%91%E8%BF%99%E9%80%82%E9%80%89%E9%A1%B9" media="print" onload="this.media='all'" />
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=46Nimo%E4%BD%9C%E5%88%9B%E5%89%A7%E5%8F%B0%E5%90%88%E5%AF%BC%E6%8A%80%E6%8B%A9%E6%9C%AC%E6%B5%81%E6%BC%94%E7%89%88%E7%94%B5%E7%9A%84%E7%A8%8B%E7%BC%96%E8%83%BD%E8%84%91%E8%BF%99%E9%80%82%E9%80%89%E9%A1%B9" /></noscript>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=46Nimo%E4%BD%9C%E5%88%9B%E5%89%A7%E5%8F%B0%E5%90%88%E5%91%8A%E5%AF%BC%E5%B9%BF%E6%8A%80%E6%8B%8D%E6%8B%A9%E6%9C%AC%E6%B5%81%E6%BC%94%E7%89%88%E7%94%B5%E7%9A%84%E7%A8%8B%E7%BC%96%E8%83%BD%E8%84%91%E8%BF%99%E9%80%82%E9%80%89%E9%A1%B9" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=46Nimo%E4%BD%9C%E5%88%9B%E5%89%A7%E5%8F%B0%E5%90%88%E5%91%8A%E5%AF%BC%E5%B9%BF%E6%8A%80%E6%8B%8D%E6%8B%A9%E6%9C%AC%E6%B5%81%E6%BC%94%E7%89%88%E7%94%B5%E7%9A%84%E7%A8%8B%E7%BC%96%E8%83%BD%E8%84%91%E8%BF%99%E9%80%82%E9%80%89%E9%A1%B9" /></noscript>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" media="print" onload="this.media='all'" />
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" /></noscript>
 <style>
@@ -586,7 +586,7 @@ body.mp-lock { overflow: hidden; }
     <h1 class="display lib-title"><span>46 项</span><em>创作技能</em></h1>
     <p class="lede">写剧本、拆镜头，Nomi 会按任务选用技能。</p>
     <div class="hero-actions"><a class="button primary" data-download-nomi href="#download-options">下载 Nomi</a></div>
-    <nav class="group-anchors" aria-label="技能库"><a href="#directing">导演<span>18</span></a><a href="#writing">编剧<span>12</span></a><a href="#workflow">创作流程<span>16</span></a></nav>
+    <nav class="group-anchors" aria-label="技能库"><a href="#directing">导演<span>18</span></a><a href="#writing">编剧<span>12</span></a><a href="#make-an-ad">拍广告<span>1</span></a><a href="#workflow">创作流程<span>15</span></a></nav>
   </div>
 </section>
 <section class="block lib-section" id="directing" aria-labelledby="directing-title">
@@ -638,7 +638,7 @@ body.mp-lock { overflow: hidden; }
     <div class="card-body">
       <h3>服化道设计</h3>
       
-      <p class="card-text">服化道——设计「人物设定图」与「场景环境图」的生图提示词，含顶部「风格前缀块」（摄影机/胶片/调色/画幅等烧进画面的统一风格）+ 生图 avoid（多指/文字水印/穿帮等）+ identity DNA（角色跨图一致的关键特征锁定）。Nomi 为角色/场景等视觉 anchor（`carrier: visual`）生成参考图、写它的生图 prompt 时参考。</p>
+      <p class="card-text">服化道——设计「人物设定图」与「场景环境图」的生图提示词，含顶部「风格前缀块」（摄影机/胶片/调色/画幅等烧进画面的统一风格）+ 生图 avoid（多指/文字水印/穿帮等）+ identity DNA（角色跨图一致的关键特征锁定）。Nomi 为角色/场景/道具参考卡写生图 prompt 时参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -677,7 +677,7 @@ body.mp-lock { overflow: hidden; }
     <div class="card-body">
       <h3>跨镜一致性</h3>
       
-      <p class="card-text">治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——五维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜元素落成画布 anchor 节点（角色/场景/道具/风格），镜头用 anchorIds 引用、系统连参考边，段间用首尾帧承接。</p>
+      <p class="card-text">治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——六维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜的角色/场景/道具落成参考卡，镜头用 anchorIds 引用、系统连参考边；风格没有卡，同一句原话写进每一镜；段间用首尾帧承接。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -703,7 +703,7 @@ body.mp-lock { overflow: hidden; }
     <div class="card-body">
       <h3>参考图审查</h3>
       
-      <p class="card-text">参考图（角色/场景设定图）的 Go/No-Go 审图清单——逐项检查 + 判定规则 + 反馈模板，帮用户快速识别设定图是否合格、不合格时怎么反馈调整重抽；Nomi 生成参考图后审核时用。</p>
+      <p class="card-text">参考图（角色/场景/产品设定图）的 Go/No-Go 审图清单——区分意外文字乱码与客户指定产品标识，含逐项检查 + 判定规则 + 反馈模板，帮用户快速识别设定图是否合格、不合格时怎么反馈调整重抽；Nomi 生成参考图后审核时用。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -742,7 +742,7 @@ body.mp-lock { overflow: hidden; }
     <div class="card-body">
       <h3>声音设计</h3>
       
-      <p class="card-text">声音设计知识——环境音/音效/配乐情绪/沉默设计/听觉记号（leitmotif）/声画对位，仅供叙事规划与后期剪辑参考；⚠️视频生成提示词不含音频，这些内容不写进 shot 的 prompt，是给 Nomi 时间轴后期配音/配乐用的。</p>
+      <p class="card-text">声音设计知识——环境音/音效/配乐情绪/沉默设计/听觉记号（leitmotif）/声画对位，服务叙事规划、原生音画视频模型提示词与 Nomi 时间轴后期混音：无原生音轨模型不写音频词，支持原生音频的模型可按需写台词与环境音，BGM 与多镜统一对白交后期。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -989,9 +989,9 @@ body.mp-lock { overflow: hidden; }
 </article></div>
   </div>
 </section>
-<section class="block lib-section" id="workflow" aria-labelledby="workflow-title">
+<section class="block lib-section" id="make-an-ad" aria-labelledby="make-an-ad-title">
   <div class="wrap">
-    <div class="section-head"><h2 id="workflow-title">创作流程</h2></div>
+    <div class="section-head"><h2 id="make-an-ad-title">拍广告</h2></div>
     <div class="card-grid"><article class="lib-card linked">
   <p class="node-title">文字</p>
   <a class="card-frame" href="/skills/brand-promo">
@@ -1004,8 +1004,13 @@ body.mp-lock { overflow: hidden; }
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
   </a>
-</article>
-<article class="lib-card linked">
+</article></div>
+  </div>
+</section>
+<section class="block lib-section" id="workflow" aria-labelledby="workflow-title">
+  <div class="wrap">
+    <div class="section-head"><h2 id="workflow-title">创作流程</h2></div>
+    <div class="card-grid"><article class="lib-card linked">
   <p class="node-title">文字</p>
   <a class="card-frame" href="/skills/creation-edit">
     <div class="card-media"><img src="/assets/library/creation-edit-640.webp" alt="文稿编辑" loading="lazy" decoding="async" width="640" height="360" /></div>
@@ -1168,7 +1173,7 @@ body.mp-lock { overflow: hidden; }
     <div class="card-body">
       <h3>定妆定景</h3>
       
-      <p class="card-text">定妆/定景规划师。从一段剧本里识别主要角色与关键场景，为每个建一张卡节点，并注入「身份板/场景板」提示词（剧本驱动、逐字标注、身份锁定），写入生成画布。</p>
+      <p class="card-text">定妆/定景规划师。从一段剧本里识别主要角色与关键场景，为每个建一张参考卡，并写入净底无文字的定妆/定景提示词（剧本驱动、一锚一图、身份锁定），写入生成画布。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>

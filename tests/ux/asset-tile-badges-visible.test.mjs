@@ -139,3 +139,25 @@ test('分镜行内参考条：各画幅、宽窄两档悬停才出 ×，整枚�
     }
   } finally { await page.close() }
 }, 600000)
+
+// 2026-12-27：播放三角原来由调用方报尺寸，40px 的小格漏报就按大图那档画，圆占了格子的四分之三，盖住画面。
+test('视频小图：播放圆不超过格子短边的四成', async () => {
+  const page = await browser.newPage({ viewport: { width: 1100, height: 760 } })
+  try {
+    await page.goto(`${origin}/design-lab.html?screen=node-composer-bar&frame=1&state=mb-k1-omni-max`, { timeout: 90000 })
+    await page.waitForFunction(() => window.__designLabReady === true, null, { timeout: 60000 })
+    await page.addStyleTag({ content: freshTailwindCss() })
+    await assertTailwindApplied(page, 'mb-k1-omni-max')
+    const shares = await page.evaluate(() => [...document.querySelectorAll('[data-asset-tile="video"]')].map((tile) => {
+      const cell = tile.getBoundingClientRect()
+      const circle = tile.querySelector('[data-asset-play]')?.getBoundingClientRect()
+      return circle ? circle.width / Math.min(cell.width, cell.height) : null
+    }))
+    expect(shares.length, '应该量到视频小图').toBeGreaterThan(0)
+    for (const share of shares) {
+      expect(share, '找不到播放圆').not.toBeNull()
+      expect(share).toBeGreaterThan(0.3)
+      expect(share).toBeLessThanOrEqual(0.41)
+    }
+  } finally { await page.close() }
+}, 180000)

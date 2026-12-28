@@ -14,12 +14,18 @@ import { withProjectAction, type ProjectExecutionContext } from '../../../projec
 import WhiteboardDrawingTool, { type WhiteboardDrawingToolHandle } from './WhiteboardDrawingTool'
 import type { WhiteboardResultLibraryItem } from './whiteboardTypes'
 import type { WhiteboardInitialImage, WhiteboardState } from './whiteboardTypes'
-import { readWhiteboardState, serializeWhiteboardState, whiteboardDraftIdentity } from './whiteboardState'
+import { serializeWhiteboardState, whiteboardDraftIdentity } from './whiteboardState'
 import { whiteboardCanvasDimensions, whiteboardHasVisibleContent, whiteboardRasterStateKey } from './whiteboardRasterState'
 import { getCanvasDimensions } from './lib/canvas'
 import { useNodeAttachedPanel } from '../nodeAttachedPanel'
-import { registerWhiteboardFinish } from './whiteboardSession'
-import { computeMediaMetaPatch, mediaNodeSize, resolveNodeVisualSize } from '../nodeSizing'
+import {
+  ensureWhiteboardCancelBaseline,
+  patchWhiteboardCancelBaseline,
+  registerWhiteboardFinish,
+  useWhiteboardSession,
+  type WhiteboardCancelBaseline,
+} from './whiteboardSession'
+import { computeMediaMetaPatch, mediaNodeSize } from '../nodeSizing'
 import i18n from '../../../../i18n'
 
 type InlineWhiteboardProps = {
@@ -69,22 +75,44 @@ export default function InlineWhiteboard({
   const resultItems = useGenerationCanvasStore((state) => getConnectedImageResults(state.nodes, state.edges, nodeId))
   const savingRef = React.useRef(false)
   const [projectLifetime] = React.useState(() => withProjectAction(project => project))
-  const [savedStateRef] = React.useState(() => ({ current: sourceNode?.meta?.whiteboardHasUnsavedChanges === true
-    ? readWhiteboardState({ meta: { whiteboardState: (sourceNode.result?.raw && typeof sourceNode.result.raw === 'object' ? (sourceNode.result.raw as Record<string, unknown>).whiteboardState : undefined) } }) ?? null
-    : initialState ? serializeWhiteboardState(initialState) : null }))
-  const draftIdentityRef = React.useRef(sourceNode ? whiteboardDraftIdentity(sourceNode) : `board:${nodeId}`)
+  const [standaloneBaseline] = React.useState<WhiteboardCancelBaseline | null>(() =>
+    ensureWhiteboardCancelBaseline(nodeId, sourceNode, { initialState, initialImage }),
+  )
+  const [fallbackDimensions] = React.useState(
+    () => initialState?.canvasDimensions ?? getCanvasDimensions(initialState?.activeRatio ?? initialImage?.aspectRatio ?? '16:9', 1280),
+  )
+  const readBaseline = React.useCallback((): WhiteboardCancelBaseline | null => {
+    const sessionBaseline = useWhiteboardSession.getState().cancelBaseline
+    if (sessionBaseline?.nodeId === nodeId) return sessionBaseline
+    return standaloneBaseline
+  }, [nodeId, standaloneBaseline])
+  const patchBaseline = React.useCallback(
+    (patch: Partial<Omit<WhiteboardCancelBaseline, 'nodeId'>>) => {
+      if (useWhiteboardSession.getState().cancelBaseline?.nodeId === nodeId) {
+        patchWhiteboardCancelBaseline(nodeId, patch)
+        return
+      }
+      if (standaloneBaseline) Object.assign(standaloneBaseline, patch)
+    },
+    [nodeId, standaloneBaseline],
+  )
   const lastDraftRef = React.useRef('')
   const pendingDraftRef = React.useRef<WhiteboardState | null>(null)
   const draftTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [initialDimensions] = React.useState(() => initialState?.canvasDimensions ?? getCanvasDimensions(initialState?.activeRatio ?? initialImage?.aspectRatio ?? '16:9', 1280))
-  const hostScaleRef = React.useRef(sourceNode ? resolveNodeVisualSize(sourceNode).width / initialDimensions.width : 1)
+  const abortedRef = React.useRef(false)
 
   React.useEffect(() => {
+    const baseline = readBaseline()
+    if (baseline?.frameInitialized) return
     const latest = useGenerationCanvasStore.getState().nodes.find(node => node.id === nodeId)
     if (!latest) return
-    const size = { width: initialDimensions.width * hostScaleRef.current, height: initialDimensions.height * hostScaleRef.current }
-    updateNode(nodeId, { size, meta: { ...latest.meta, previewHeight: size.height, whiteboardFrameScale: hostScaleRef.current, whiteboardResultIdentity: draftIdentityRef.current } }, { history: false, persist: false, emit: false })
-  }, [initialDimensions, nodeId, updateNode])
+    const dims = baseline?.initialDimensions ?? fallbackDimensions
+    const scale = baseline?.hostScale ?? 1
+    const identity = baseline?.draftIdentity ?? whiteboardDraftIdentity(latest)
+    const size = { width: dims.width * scale, height: dims.height * scale }
+    patchBaseline({ frameInitialized: true })
+    updateNode(nodeId, { size, meta: { ...latest.meta, previewHeight: size.height, whiteboardFrameScale: scale, whiteboardResultIdentity: identity } }, { history: false, persist: false, emit: false })
+  }, [fallbackDimensions, nodeId, patchBaseline, readBaseline, updateNode])
 
   useNodeAttachedPanel(nodeId)
   const persistWhiteboardState = React.useCallback(
@@ -92,7 +120,9 @@ export default function InlineWhiteboard({
       if (projectLifetime?.signal.aborted) return null
       const serializedState = stateOverride ? serializeWhiteboardState(stateOverride) : drawingRef.current?.getState()
       if (!serializedState) return null
-      const signature = JSON.stringify([serializedState, draftIdentityRef.current])
+      const baseline = readBaseline()
+      const draftIdentity = baseline?.draftIdentity ?? `board:${nodeId}`
+      const signature = JSON.stringify([serializedState, draftIdentity])
       if (lastDraftRef.current === signature) return serializedState
       lastDraftRef.current = signature
       const latest = useGenerationCanvasStore.getState().nodes.find((node) => node.id === nodeId)
@@ -101,13 +131,13 @@ export default function InlineWhiteboard({
         meta: {
           ...(latest?.meta || {}),
           whiteboardState: serializedState,
-          whiteboardHasUnsavedChanges: !isSameWhiteboardState(savedStateRef.current ?? undefined, serializedState),
-          whiteboardResultIdentity: draftIdentityRef.current,
+          whiteboardHasUnsavedChanges: !isSameWhiteboardState(baseline?.savedRasterBaseline ?? undefined, serializedState),
+          whiteboardResultIdentity: draftIdentity,
         },
-      }, { history: false })
+      }, { history: false, origin: 'runtime' })
       return serializedState
     },
-    [nodeId, projectLifetime, savedStateRef, updateNode],
+    [nodeId, projectLifetime, readBaseline, updateNode],
   )
 
   const flushDraft = React.useCallback(() => {
@@ -115,9 +145,10 @@ export default function InlineWhiteboard({
     draftTimerRef.current = null
     const draft = pendingDraftRef.current
     pendingDraftRef.current = null
-    if (draft) persistWhiteboardState(draft)
+    if (draft && !abortedRef.current) persistWhiteboardState(draft)
   }, [persistWhiteboardState])
   const scheduleDraft = React.useCallback(() => {
+    if (abortedRef.current) return
     // React detaches child handles before passive cleanup. Capture while the document is still mounted.
     pendingDraftRef.current = drawingRef.current?.getState() ?? null
     if (draftTimerRef.current) clearTimeout(draftTimerRef.current)
@@ -125,16 +156,40 @@ export default function InlineWhiteboard({
   }, [flushDraft])
   React.useEffect(() => flushDraft, [flushDraft])
 
+  const handleAbort = React.useCallback(() => {
+    if (savingRef.current) return
+    abortedRef.current = true
+    if (draftTimerRef.current) clearTimeout(draftTimerRef.current)
+    draftTimerRef.current = null
+    pendingDraftRef.current = null
+    if (!projectLifetime?.signal.aborted) {
+      const latest = useGenerationCanvasStore.getState().nodes.find((node) => node.id === nodeId)
+      const initial = readBaseline()
+      if (latest && initial) {
+        const nextMeta = { ...(latest.meta || {}) }
+        for (const key of ['whiteboardState', 'whiteboardHasUnsavedChanges', 'whiteboardResultIdentity', 'whiteboardFrameScale', 'previewHeight', 'userResized'] as const) {
+          if (initial.meta && key in initial.meta) nextMeta[key] = initial.meta[key]
+          else delete nextMeta[key]
+        }
+        updateNode(nodeId, { ...(initial.position ? { position: initial.position } : {}), size: initial.size, meta: nextMeta }, { history: false, origin: 'runtime' })
+      }
+    }
+    onClose()
+  }, [nodeId, onClose, projectLifetime, readBaseline, updateNode])
+
   const resizeBoard = React.useCallback((dimensions: { width: number; height: number }) => {
-    if (projectLifetime?.signal.aborted) return
+    if (abortedRef.current || projectLifetime?.signal.aborted) return
     const latest = useGenerationCanvasStore.getState().nodes.find(node => node.id === nodeId)
     if (!latest) return
-    const width = dimensions.width * hostScaleRef.current
-    const height = dimensions.height * hostScaleRef.current
-    updateNode(nodeId, { size: { width, height }, meta: { ...latest.meta, userResized: true, previewHeight: height } })
-  }, [nodeId, projectLifetime, updateNode])
+    const scale = readBaseline()?.hostScale ?? 1
+    const width = dimensions.width * scale
+    const height = dimensions.height * scale
+    updateNode(nodeId, { size: { width, height }, meta: { ...latest.meta, userResized: true, previewHeight: height } }, { history: false, origin: 'runtime' })
+  }, [nodeId, projectLifetime, readBaseline, updateNode])
 
-  const setRasterBaseline = React.useCallback((state: WhiteboardState) => { savedStateRef.current = state }, [savedStateRef])
+  const setRasterBaseline = React.useCallback((state: WhiteboardState) => {
+    patchBaseline({ savedRasterBaseline: state })
+  }, [patchBaseline])
 
   const captureFile = React.useCallback(() => {
     const filename = `nomi-whiteboard-${new Date().toISOString().replace(/[:.]/g, '-')}.png`
@@ -154,7 +209,7 @@ export default function InlineWhiteboard({
         options?.skipIfUnchanged &&
         serializedState &&
         sourceAtStart.result?.url &&
-        isSameWhiteboardState(savedStateRef.current ?? undefined, serializedState)
+        isSameWhiteboardState(readBaseline()?.savedRasterBaseline ?? undefined, serializedState)
       ) {
         persistWhiteboardState(serializedState)
         return false
@@ -196,11 +251,17 @@ export default function InlineWhiteboard({
           ...(dimensions ? { previewHeight: snapshotSize?.previewHeight ?? latestSource.meta?.previewHeight } : {}),
         },
       })
-      savedStateRef.current = serializedState
-      draftIdentityRef.current = snapshotResult.id
+      const savedNode = useGenerationCanvasStore.getState().nodes.find((node) => node.id === nodeId)
+      patchBaseline({
+        position: savedNode?.position ? { ...savedNode.position } : undefined,
+        size: savedNode?.size ? { ...savedNode.size } : undefined,
+        meta: savedNode?.meta ? { ...savedNode.meta } : undefined,
+        savedRasterBaseline: serializedState,
+        draftIdentity: snapshotResult.id,
+      })
       return true
     },
-    [captureFile, nodeId, persistWhiteboardState, savedStateRef, t, updateNode],
+    [captureFile, nodeId, patchBaseline, persistWhiteboardState, readBaseline, t, updateNode],
   )
 
   const handleClose = React.useCallback(async (): Promise<boolean> => {
@@ -314,9 +375,11 @@ export default function InlineWhiteboard({
             status: 'success',
             meta: { ...latestSourceAfterCreate?.meta, ...sourceMeta, whiteboardResultIdentity: snapshotResult.id },
           })
-          draftIdentityRef.current = snapshotResult.id
-          // The board's picture now matches this state, so an immediate Done adds no duplicate version.
-          if (currentWhiteboardState) savedStateRef.current = serializeWhiteboardState(currentWhiteboardState)
+          patchBaseline({
+            draftIdentity: snapshotResult.id,
+            // The board's picture now matches this state, so an immediate Done adds no duplicate version.
+            ...(currentWhiteboardState ? { savedRasterBaseline: serializeWhiteboardState(currentWhiteboardState) } : {}),
+          })
         }
         return created.id
       } catch (error) {
@@ -338,9 +401,9 @@ export default function InlineWhiteboard({
     addDerivedOutput,
     captureFile,
     nodeId,
+    patchBaseline,
     persistWhiteboardState,
     saveImageWhiteboardSnapshot,
-    savedStateRef,
     screenshotBusy,
     reportFeedback,
     sourceKind,
@@ -356,7 +419,7 @@ export default function InlineWhiteboard({
         canvasImageItems={canvasImageItems} resultItems={resultItems} screenshotBusy={screenshotBusy}
         screenshotLabel={sourceKind === 'image' ? t('generationCommon.whiteboard.savePrimary') : t('generationCommon.whiteboard.screenshotAndCreateNode')}
         focusResultsOnScreenshot={sourceKind !== 'image'} onScreenshot={() => void handleCreateScreenshotNode()}
-        onDone={() => void handleClose()} onAbort={onClose} feedback={feedback}
+        onDone={() => void handleClose()} onAbort={handleAbort} feedback={feedback}
         onRasterBaseline={setRasterBaseline}
         onDraftChange={scheduleDraft}
         onBoardDimensionsChange={resizeBoard}

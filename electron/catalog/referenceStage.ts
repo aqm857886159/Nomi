@@ -4,7 +4,9 @@
 import { collectLocalAssetUrls } from "./assetLocalization";
 import { describeAssetValue } from "./assetValueScheme";
 import { desktopT } from "../desktopStrings";
+import { PreSendError } from "../shared/generationDefiniteSendRefusal";
 import type { ProfileOperationStage } from "../runtime";
+import type { HttpOperation } from "./types";
 
 /**
  * 参考素材只在「提交」这一步交给供应商。
@@ -15,6 +17,19 @@ import type { ProfileOperationStage } from "../runtime";
  */
 export function stageSubmitsReferences(stage: ProfileOperationStage): boolean {
   return stage === "create";
+}
+
+/** 查任务 / 取结果那一步声明了要传文件：每查一次，参考就重读、重传一遍。 */
+export function followUpUploadsFiles(mode: { query?: HttpOperation | null; result?: HttpOperation | null }): boolean {
+  return [mode.query, mode.result].some((operation) => Boolean(operation?.multipart?.fileSource || operation?.multipart?.imageSource));
+}
+
+/**
+ * 上面那种接入在扣钱之前拒：新接的在接入收件口（providerAdapter/validator）就进不来，这里挡的是以前存下的。
+ * 只在提交前拦，不在查询时拦：钱已经花出去的那几单照旧查到底，不能因为升级就取不回来。
+ */
+export function assertFollowUpReferenceFreeBeforeSpend(mode: { query?: HttpOperation | null; result?: HttpOperation | null }): void {
+  if (followUpUploadsFiles(mode)) throw new PreSendError("connector-invalid", desktopT("tasks.stepReferencesForbidden.create"));
 }
 
 /**

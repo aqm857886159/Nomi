@@ -8,6 +8,7 @@ import ts from 'typescript'
 
 import { repoWriteViolations } from './lib/repoWriteScan.mjs'
 import { scanSystemTempBypasses, systemTempBypasses } from './lib/systemTempScan.mjs'
+import { noteShrunk } from './lib/baselineCompare.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const roots = ['scripts', 'tests']
@@ -45,6 +46,7 @@ const bypasses = scanSystemTempBypasses(repoRoot, roots)
 const baseline = JSON.parse(fs.readFileSync(path.join(repoRoot, BASELINE_FILE), 'utf8'))
 
 test('scripts/ 与 tests/ 里没有新的绕过：直接 mkdtemp(系统临时目录) 的处数不超过基线，没登记的文件一处都不许有', () => {
+  noteShrunk(BASELINE_FILE, Object.entries(baseline).filter(([file, allowed]) => (bypasses.get(file)?.length ?? 0) < allowed).map(([file]) => file))
   const violations = []
   for (const [file, hits] of bypasses) {
     if (Object.hasOwn(SYSTEM_TEMP_EXEMPT, file)) continue
@@ -52,14 +54,6 @@ test('scripts/ 与 tests/ 里没有新的绕过：直接 mkdtemp(系统临时目
     if (hits.length > allowed) violations.push(`${file}（${hits.length} 处，基线 ${allowed}）：${hits.map((hit) => `第 ${hit.line} 行 ${hit.call}`).join('；')}`)
   }
   assert.deepEqual(violations, [], `绕开 scripts/_test-temp.mjs 直接在系统临时目录建目录——这样的目录没有创建者进程号，进程被杀后永远没人回收。改用 makeTempDir / makeTempDirAsync，不要往基线里加：\n${violations.join('\n')}`)
-})
-
-test('基线只减不增：登记过的绕过少了或文件没了，就在同一提交里把基线改小 / 删掉那一行', () => {
-  const stale = Object.entries(baseline).flatMap(([file, allowed]) => {
-    const actual = bypasses.get(file)?.length ?? 0
-    return actual < allowed ? [`${file}：基线 ${allowed} 处，现在只有 ${actual} 处`] : []
-  })
-  assert.deepEqual(stale, [], `${BASELINE_FILE} 里有已经清掉的存量，把它们改小 / 删掉（基线是棘轮，只减不增）：\n${stale.join('\n')}`)
 })
 
 test('基线本身的形状：键是 scripts/ 或 tests/ 下的源码文件，值是正整数，不含永久豁免的文件', () => {

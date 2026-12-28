@@ -11,7 +11,8 @@ import { ensurePlayableAsset, importLocalFile } from "./localFileImport";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { transcodeFileToPlayableMp4IfNeeded } from "./videoImportNormalize";
 import { probeMediaMetadata } from "../export/mediaProbe";
-import { copyProjectAsset, listProjectAssets, writeAsset, writeGeneratedAsset } from "./projectAssetStore";
+import { copyAssetFile, copyProjectAsset, listProjectAssets, writeAsset, writeGeneratedAsset } from "./projectAssetStore";
+import { captureAssetWriteContext } from "./assetWriteContext";
 import { broadcastAssetsUpdated } from "./assetEvents";
 import { localAssetUrl } from "./assetPaths";
 import { collectFilesRecursively } from "./assetBytes";
@@ -99,6 +100,42 @@ function videoPacketMd5(filePath: string): string {
 }
 
 describe("导入归一化（importLocalFile）", () => {
+  it("空 MIME 和通用二进制视频仍生成播放副本，发布时停止保留原片和回执", async () => {
+    const sourcePath = path.join(makeTempDir("nomi-video-picker-"), "shot.mkv");
+    fs.writeFileSync(sourcePath, mkvBytes);
+    for (const input of [{ sourcePath, contentType: "" }, { bytes: mkvBytes, contentType: "application/octet-stream" }]) {
+      const rootPath = makeTempDir("nomi-video-published-");
+      const { id: projectId } = createProject({ rootPath, name: "Published", payload: {} });
+      const stop = new AbortController();
+      vi.mocked(broadcastAssetsUpdated).mockClear().mockImplementationOnce(() => stop.abort());
+      const asset = await importLocalFile({ projectId, fileName: "shot.mkv", ...input },
+        { allowSourcePath: true, signal: stop.signal }) as AssetRecord;
+      expect(stop.signal.aborted).toBe(true);
+      expect(broadcastAssetsUpdated).toHaveBeenCalledExactlyOnceWith(projectId);
+      expect(asset.warning).toBeUndefined();
+      expect(asset.data).toMatchObject({ contentType: "video/mp4", playbackNormalizedFrom: "container:mkv" });
+      const original = path.join(rootPath, asset.data.originalRelativePath!);
+      expect(fs.readFileSync(original).equals(mkvBytes)).toBe(true);
+      expect(videoPacketMd5(asset.data.absolutePath)).toBe(videoPacketMd5(original));
+      expect(fs.readFileSync(sourcePath).equals(mkvBytes)).toBe(true);
+    }
+  });
+
+  it("普通视频复制已发布后停止解码，回执仍指向已入库原片", async () => {
+    const rootPath = makeTempDir("nomi-video-copy-");
+    const { id: projectId } = createProject({ rootPath, name: "Copied", payload: {} });
+    const stop = new AbortController();
+    const context = await captureAssetWriteContext(projectId, undefined, undefined, stop.signal);
+    vi.mocked(broadcastAssetsUpdated).mockClear().mockImplementationOnce(() => stop.abort());
+    const source = path.resolve(REAL_SHOT);
+    const asset = await copyAssetFile(projectId, source, "shot.mp4", "video/mp4", { kind: "upload" }, null, context) as AssetRecord;
+    expect(stop.signal.aborted).toBe(true);
+    expect(broadcastAssetsUpdated).toHaveBeenCalledExactlyOnceWith(projectId);
+    expect(asset.warning).toBeTruthy();
+    expect(listProjectAssets({ projectId }).items.map(item => item.data.absolutePath)).toEqual([asset.data.absolutePath]);
+    expect(fs.readFileSync(asset.data.absolutePath).equals(fs.readFileSync(source))).toBe(true);
+  });
+
   it("#165 cancels during playback hashing without publishing an orphan, then publishes once on retry", async () => {
     const rootPath = makeTempDir("nomi-video-cancel-");
     const { id: projectId } = createProject({ rootPath, name: "Pair", payload: {} });
@@ -228,10 +265,13 @@ describe("导入归一化（importLocalFile）", () => {
     const original = fs.readFileSync(sidecar, "utf8");
     const outside = path.join(makeTempDir("nomi-video-external-"), "outside.avi");
     fs.writeFileSync(outside, aviBytes);
-    fs.symlinkSync(outside, path.join(projectRoot, "escape.avi"));
+    // Windows 普通用户能建目录联接，不能保证能建文件符号链接。两者都必须挡住项目外的原片。
+    const escaped = process.platform === "win32" ? path.join("escape", "outside.avi") : "escape.avi";
+    if (process.platform === "win32") fs.symlinkSync(path.dirname(outside), path.join(projectRoot, "escape"), "junction");
+    else fs.symlinkSync(outside, path.join(projectRoot, escaped));
     fs.writeFileSync(path.join(projectRoot, "fake.avi"), "not a video");
     try {
-      for (const originalRelativePath of [outside, path.relative(projectRoot, outside), "escape.avi"]) {
+      for (const originalRelativePath of [outside, path.relative(projectRoot, outside), escaped]) {
         fs.writeFileSync(sidecar, JSON.stringify({ ...JSON.parse(original), originalRelativePath }));
         await expect(copyProjectAsset(request)).rejects.toThrow(/unsafe|escapes source project/);
       }
@@ -384,18 +424,17 @@ describe("导入归一化（importLocalFile）", () => {
 });
 
 describe("懒自愈（ensurePlayableAsset）", () => {
-  beforeAll(() => {
+  // 每例一份旧项目，避免同字节去重复用上一例的播放副本。直接入库原片，不走新版导入归一化。
+  async function plantLegacyAvi(fileName: string) {
     const rootPath = makeTempDir("nomi-video-legacy-project-");
-    workspaceId = (createProject({ rootPath, name: "Legacy video", payload: {} }) as { id: string }).id;
-  });
+    const { id } = createProject({ rootPath, name: "Legacy video", payload: {} });
+    const asset = await writeAsset(id, aviBytes, fileName, "video/x-msvideo", { kind: "upload" }) as AssetRecord;
+    expect(asset.data.playbackNormalizedFrom).toBeUndefined();
+    return asset;
+  }
+
   it("存量播不了的资产 → 转码出新 MP4 资产；已可播 → null（一次收敛）", async () => {
-    // 用 octet-stream 绕过导入归一化，模拟「归一化上线前落盘的 HEVC/AVI 存量」。
-    const planted = (await importLocalFile({
-      projectId: workspaceId,
-      bytes: aviBytes,
-      contentType: "application/octet-stream",
-      fileName: "stale.avi",
-    })) as AssetRecord;
+    const planted = await plantLegacyAvi("stale.avi");
     expect(planted.data.absolutePath.endsWith("stale.avi")).toBe(true);
     expect(fs.readFileSync(planted.data.absolutePath).equals(aviBytes)).toBe(true);
 
@@ -417,26 +456,23 @@ describe("懒自愈（ensurePlayableAsset）", () => {
     const inputPath = path.join(fixtureDir, "source.mp4");
     fs.writeFileSync(inputPath, mp4Bytes);
     const progress: number[] = [];
-    const result = await transcodeFileToPlayableMp4IfNeeded(inputPath, "source.mp4", fixtureDir, {
+    const result = await transcodeFileToPlayableMp4IfNeeded(inputPath, "source.mp4", {
+      projectRoot: fixtureDir,
       playableCodecs: new Set(),
       onProgress: (ratio) => progress.push(ratio),
-    });
+    }, async ({ outputPath, reason }) => ({ reason, codec: (await probeMediaMetadata(outputPath)).videoCodec }));
     expect(result?.reason).toBe("codec:h264");
     expect(progress.length).toBeGreaterThan(1);
     expect(progress).toEqual([...progress].sort((a, b) => a - b));
-    expect((await probeMediaMetadata(result!.outputPath)).videoCodec).toBe("h264");
+    expect(result?.codec).toBe("h264");
+    expect(fs.readdirSync(fixtureDir)).toEqual(["source.mp4"]);
   }, 60_000)
 
   // 转码进行中的取消 / 退出（按 PID 查进程、查临时目录）在 importTranscodeLifecycle.integration.test.ts。
 
   it("同一份坏资产被多个播放面各触发一次 → 复用同一份转码产物，不重复转码也不堆副本", async () => {
     // 守卫已从画布节点提到各播放面共用（时间轴/大图/预览…），同一份坏资产会被反复触发自愈。
-    const planted = (await importLocalFile({
-      projectId: workspaceId,
-      bytes: aviBytes,
-      contentType: "application/octet-stream",
-      fileName: "shared-across-surfaces.avi",
-    })) as AssetRecord;
+    const planted = await plantLegacyAvi("shared-across-surfaces.avi");
 
     const first = (await ensurePlayableAsset({ url: planted.data.url })) as AssetRecord;
     const second = (await ensurePlayableAsset({ url: planted.data.url })) as AssetRecord;
@@ -444,7 +480,7 @@ describe("懒自愈（ensurePlayableAsset）", () => {
     expect(second.data.url).toBe(first.data.url);
     expect(third.data.url).toBe(first.data.url);
 
-    // 内容身份目录里只落一份 MP4；原名可能来自先前导入的相同内容。
+    // 内容身份目录里只落一份 MP4。
     const producedDir = path.dirname(first.data.absolutePath);
     const copies = fs
       .readdirSync(producedDir)

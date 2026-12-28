@@ -201,11 +201,16 @@ createRoot(document.getElementById('root')).render(
 )
 `
 
+let composerRunIntercepted = false
 /** 发送之后的确认、排队、真模型换成 window.composerRun；按下的入口和写完以后的事都走产品代码。 */
 const FAKE_RUN = {
   name: 'fake-run',
   setup(build: { onLoad: (options: { filter: RegExp }, load: () => { contents: string; loader: string }) => void }) {
-    build.onLoad({ filter: /nodes\/composerRun\.ts$/ }, () => ({ contents: 'export const startGenerationFromComposer = (node) => window.composerRun(node)', loader: 'ts' }))
+    // esbuild 在这里给的是本机文件路径，Windows 上还没有变成浏览器 URL。
+    build.onLoad({ filter: /[\\/]generationCanvas[\\/]nodes[\\/]composerRun\.ts$/ }, () => {
+      composerRunIntercepted = true
+      return { contents: 'export const startGenerationFromComposer = (node) => window.composerRun(node)', loader: 'ts' }
+    })
   },
 }
 
@@ -306,6 +311,7 @@ const pressUntilStill = async (key: string): Promise<string[][]> => {
 
 beforeAll(async () => {
   script = await bundleProduct(HARNESS, { plugins: [FAKE_RUN] })
+  if (!composerRunIntercepted) throw new Error('FAKE_RUN 未接管文字卡的生成入口，停止打开测试页面')
   browser = await chromium.launch()
 }, 120_000)
 afterAll(async () => { await browser?.close() })
@@ -753,13 +759,13 @@ describe('写的时候看得见，没换上的拿得回来', () => {
     expect(content.slice(0, -1)).toMatchObject(expected.content as object[])
   })
 
-  it('断线：错误提示里「重试」后面就是「看结果」；关掉提示，底下那一行接着说', async () => {
+  it('断线：错误提示那一排「看结果」排第一、「重试」在最右；关掉提示，底下那一行接着说', async () => {
     await styled()
     await leftOver('她把旧船票', 'breakOff')
     const alert = page.locator('[data-node] [role="alert"]')
     const see = await run('say18n', 'textDocument.seeResult')
     const names = (await alert.locator('[data-board="retired.fail-footer-overflow"] button').allInnerTexts()).map((name) => name.trim())
-    expect(names.indexOf(see as string)).toBe(1)
+    expect([names[0], names.at(-1)]).toEqual([see, await run('say18n', 'observability.action.retry.main')])
     await alert.locator(SEE.split(' ')[1]).click()
     expect(await page.locator(RESULT).locator('p').allInnerTexts()).toEqual(['她把旧船票'])
     await page.keyboard.press('Escape')

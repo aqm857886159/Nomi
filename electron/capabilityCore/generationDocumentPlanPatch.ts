@@ -56,7 +56,7 @@ function shotNotFoundMessage(shotId: string, reply: { shots?: unknown; anchorHol
 }
 
 export async function patchStoryboardAuthoring(
-  current: { sourceDocumentId?: string; editReader?: EditReader },
+  current: { sourceDocumentId?: string; editReader?: EditReader; turnId?: string },
   params: Record<string, unknown>,
   projectId: string,
   designId: string,
@@ -132,24 +132,30 @@ export async function patchStoryboardAuthoring(
         if (patch.moduleId !== undefined && patch.moduleId !== identity.moduleId) refuseArgument('moduleId follows the model and cannot be set on a storyboard row. Next: name the model instead.', { field: 'moduleId' });
         delete patch.moduleId;
         // 只还原这一行自己写过的画幅，不把整片的默认值写成逐镜覆盖。模型准入用真实键，比较和写回用文稿槽。
-        const controls = shotModeControls({ modelKey: row.modelId, modelVendor: row.providerId, modeId: row.modeId, variantId: row.variantId });
-        const placed = controls && placeAspectRatio(row.parameters, aspectRatioControlsOf(controls));
+        const rowModel = { modelKey: row.modelId, modelVendor: row.providerId, modeId: row.modeId, variantId: row.variantId };
+        const own = foldRatioIntoSlot(row.parameters, rowModel);
+        const { parameters } = placeAspectRatio(own, aspectRatioControlsOf(shotModeControls(rowModel) ?? []));
         const baseCandidate: PlanCandidate = {
           ...identity, modeId: row.modeId, ...(rowVariantId ? { variantId: rowVariantId } : {}), candidateId: entry.shotId, revision: 1, prompt: row.prompt,
-          parameters: placed?.outcome === 'placed' ? placed.parameters : row.parameters, references: assets ?? [],
+          parameters, references: assets ?? [],
         };
         const { storyboard: raw, ...named } = patch;
+        const userPatch = { ...named, references: assets } as Partial<PlanCandidate>;
         const { normalizedPatch, storyboard, ...receipt } = resolvePlanPatch({
           ...catalog, baseCandidate, documentRow: true, role: row.kind,
           storyboard: raw === undefined ? undefined : storyboardAuthorFieldsSchema.parse(raw),
-          userPatch: { ...named, references: assets } as Partial<PlanCandidate>,
+          userPatch,
         });
         if (storyboard) patch.storyboard = storyboard;
         receipts.push({ shotId: entry.shotId, ...receipt });
         if (normalizedPatch.parameters) {
-          const changes = parameterChanges(row.parameters, foldRatioIntoSlot(normalizedPatch.parameters, {
-            modelKey: identity.modelId, modelVendor: identity.providerId, modeId: normalizedPatch.modeId, variantId: normalizedPatch.variantId,
-          }));
+          const model = { modelKey: identity.modelId, modelVendor: identity.providerId, modeId: normalizedPatch.modeId, variantId: normalizedPatch.variantId };
+          // 文稿里记画幅的原话：这次点了名、这个模型也有画幅可选，就记点名的那个；没点名就一个字不动，
+          // 落到新模型的哪一档是发出去那一刻的事。
+          const { aspect_ratio: said } = foldRatioIntoSlot(userPatch.parameters ?? {}, model);
+          const { aspect_ratio: landed, ...rest } = foldRatioIntoSlot(normalizedPatch.parameters, model);
+          const aspect = said === null ? undefined : (landed === undefined ? undefined : said) ?? own.aspect_ratio;
+          const changes = parameterChanges(row.parameters, { ...rest, ...(aspect === undefined ? {} : { aspect_ratio: aspect }) });
           if (changes.length) patch.parameters = Object.fromEntries(changes.map(change => [change.key, change.after ?? null]));
           else delete patch.parameters;
         }
@@ -168,7 +174,7 @@ export async function patchStoryboardAuthoring(
   const ids = prepared.map(row => row.shotId);
   const submit = async (validateOnly = false) => {
     const reply = await request('storyboard.patch-design', {
-      ...target, ...(single ?? { patches: prepared }), ...(validateOnly ? { validateOnly } : {}),
+      ...target, ...(single ?? { patches: prepared }), ...(validateOnly ? { validateOnly } : current.turnId ? { turnId: current.turnId } : {}),
     }, STORYBOARD_RENDERER_TIMEOUT_MS) as {
       status?: unknown; shotId?: unknown; shotIds?: unknown; shots?: unknown; anchorHoldsShotNumber?: unknown;
       failures?: Array<{ index?: unknown; kind?: unknown; shotId?: unknown; shots?: unknown; anchorHoldsShotNumber?: unknown; issues?: Array<{ path?: unknown; problem?: unknown }> }>;

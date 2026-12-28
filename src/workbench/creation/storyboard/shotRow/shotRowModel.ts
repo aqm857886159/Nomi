@@ -4,7 +4,7 @@ import type { ModelOption } from '../../../../config/models'
 import { resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
 import type { ArchetypeMode, ArchetypeReferenceSlot, ModelArchetype } from '../../../../../electron/shared/modelArchetypes/types'
 import type { PlanAnchor, PlanModelChoice, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
-import { defaultCarrierForKind } from '../../../generationCanvas/agent/storyboardPlanEdits'
+import { visualAnchorKindOfPlan } from '../../../../../electron/shared/visualAnchorKind'
 import { slotAsArray } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import { firstFrameEdgeSlot } from '../../../generationCanvas/runner/referenceSlots'
 import { bindingsOf, type ReferenceBindingMap } from './shotReferenceSlots'
@@ -45,7 +45,7 @@ export function shotBindsAnchor(shot: PlanShot, anchorId: string): boolean {
  * 现在 anchorIds 不产生任何作用，等待 / 锁定 / 参考已变这些行状态只认看得见的绑定。
  */
 export function referencedVisualAnchors(shot: PlanShot, anchors: readonly PlanAnchor[]): PlanAnchor[] {
-  return anchors.filter((anchor) => (anchor.carrier ?? defaultCarrierForKind(anchor.kind)) === 'visual' && shotBindsAnchor(shot, anchor.id))
+  return anchors.filter((anchor) => visualAnchorKindOfPlan(anchor) !== null && shotBindsAnchor(shot, anchor.id))
 }
 
 /**

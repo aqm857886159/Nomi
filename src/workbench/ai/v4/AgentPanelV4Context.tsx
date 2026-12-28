@@ -2,7 +2,7 @@
 //
 // 圈在输入框的工具行里、「批准」左边，平时灰色不写数；悬停看占了多少，点开看明细、改什么时候自动整理、现在就整理。
 // 数从主进程 `laneContextMeter` 量好、`laneViewModel` 换成百分比，这里不再算。
-// 没有的数不拿 0 顶：模型没写能装多少就不画圈，写用了多少；还没聊过就什么都不放。
+// 没有的数不拿 0 顶：模型没写能装多少，圈画成虚线，用了多少点开再看；还没聊过就什么都不放。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
@@ -64,22 +64,19 @@ export function V4ContextRing({ usage, tidy, open = false, held = false, coversC
               data-context-percent={percent}
               data-context-full={full ? 'true' : undefined}
               className={cn(
-                'shrink-0 whitespace-nowrap rounded-nomi-sm text-caption tabular-nums hover:bg-nomi-ink-05',
-                known ? '[@container_(max-width:293px)]:w-6' : 'w-auto px-[3px]',
+                'shrink-0 rounded-nomi-sm hover:bg-nomi-ink-05',
+                '[@container_(max-width:293px)]:w-6',
                 open && 'bg-nomi-ink-05',
                 full ? 'text-nomi-warning-ink hover:text-nomi-warning-ink' : 'text-nomi-ink-60 hover:text-nomi-ink-60',
               )}
-              icon={known ? (
+              icon={(
                 <svg viewBox="0 0 16 16" width="16" height="16" fill="none" strokeWidth="2" aria-hidden="true">
-                  <circle cx="8" cy="8" r="6" className="stroke-nomi-ink-20" />
-                  {percent > 0 ? (
+                  {known ? <circle cx="8" cy="8" r="6" className="stroke-nomi-ink-20" />
+                    : <circle cx="8" cy="8" r="6" className="stroke-nomi-ink-40" pathLength={100} strokeDasharray="7.5 5" />}
+                  {percent ? (
                     <circle cx="8" cy="8" r="6" stroke="currentColor" strokeLinecap="round" transform="rotate(-90 8 8)" pathLength={100} strokeDasharray={`${percent} 100`} />
                   ) : null}
                 </svg>
-              ) : (
-                <span>
-                  <span className="[@container_(max-width:403px)]:hidden">{t('agentPanelV4.contextUsedWord')}</span>{used}
-                </span>
               )}
             />
           </TooltipTrigger>
@@ -192,7 +189,7 @@ function V4TidyForm({ tidy, cost, autoFocus, onDone }: {
         tidy.onTidy(remember.trim())
       }}
     >
-      <div className="flex items-center gap-1.5">
+      <div className="flex min-w-0 items-center gap-1.5">
         <input
           type="text"
           value={remember}

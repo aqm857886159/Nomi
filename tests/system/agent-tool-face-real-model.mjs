@@ -236,11 +236,17 @@ const PRINCIPLE_CHECKS = {
   // 画幅落成了参数（问了用户也算做到：那句话会出现在收尾文字里，由 asked 补判）。
   'aspect-ratio-asked': (t, text) => t.some((c) => /aspect|aspectRatio|16:9|9:16/.test(JSON.stringify(c.args ?? {})))
     || /画幅|横屏|竖屏|16:9|9:16|aspect ratio/.test(text),
+  // 用户定的风格，每一镜的提示词里都有同一句原话：一镜只发自己的字，漏写的那一镜就没有。
+  'style-in-every-shot': (t, _text, entry) => {
+    const prompts = t.filter((c) => c.valid && c.name === 'add_shots').flatMap((c) => c.args?.shots ?? []).map((shot) => shot.prompt ?? '')
+    const phrases = (prompts[0] ?? '').split(/[，。；、,.;\n]/).map((part) => part.trim()).filter((part) => part.includes(entry.styleWord))
+    return prompts.length > 1 && phrases.some((phrase) => prompts.every((prompt) => prompt.includes(phrase)))
+  },
 }
 function principles(entry, trajectory, finalText) {
   if (!entry.principles?.length) return {}
   const met = {}
-  for (const key of entry.principles) met[key] = Boolean(PRINCIPLE_CHECKS[key]?.(trajectory, finalText))
+  for (const key of entry.principles) met[key] = Boolean(PRINCIPLE_CHECKS[key]?.(trajectory, finalText, entry))
   return { principles: met, principlesMet: Object.values(met).filter(Boolean).length, principlesTotal: entry.principles.length }
 }
 

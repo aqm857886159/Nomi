@@ -8,8 +8,8 @@ export const canvasDeletePiInputSchema = z
   .object({
     nodeIds: z.array(canonicalIdSchema).min(1).max(24).refine((ids) => new Set(ids).size === ids.length, {
       message: "nodeIds must be unique",
-    }),
-    reason: z.string().trim().max(300).optional(),
+    }).describe("Canvas node ids to delete (from look_at_canvas)."),
+    reason: z.string().trim().max(300).optional().describe("Short reason for deleting these nodes."),
   })
   .strict();
 

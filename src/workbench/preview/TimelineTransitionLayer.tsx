@@ -31,12 +31,12 @@ export function StageImage({ clip, aspectRatio, stageSize, backdrop }: {
   )
 }
 
-// DOM 始终按出片、入片排序。主视频保持入片合成状态稳定，只改变上方停帧和黑幕。
-export function PreviewStageLayer({ resolved, playing, zIndex, outgoingOnTop = false, children }: {
+// DOM 始终按出片、入片排序，一行在上面就排在后面。主行保持入片合成状态稳定，只改变上方停帧和黑幕。
+// 叠在上面的那几行不铺底：两段各按自己的分量相加，没画面的地方一直露着下面，和成片同一个算法。
+export function PreviewStageLayer({ resolved, playing, row, children }: {
   resolved: ResolvedTimelineTransition | null
   playing: boolean
-  zIndex: number
-  outgoingOnTop?: boolean
+  row: 'backdrop' | 'main' | 'over'
   children: React.ReactNode
 }): JSX.Element {
   const layerRef = React.useRef<HTMLDivElement>(null)
@@ -53,14 +53,10 @@ export function PreviewStageLayer({ resolved, playing, zIndex, outgoingOnTop = f
     const apply = (progress: number) => {
       const blend = resolveOpacities(transition.type, progress)
       layer.dataset.transitionProgress = progress.toFixed(3)
-      if (outgoingOnTop) {
-        const overlay = videoStageOverlay(blend)
-        outgoing.style.opacity = String(overlay.outgoing)
-        if (blackRef.current) blackRef.current.style.opacity = String(overlay.black)
-      } else {
-        outgoing.style.opacity = String(blend.outgoingOpacity)
-        incoming.style.opacity = String(blend.incomingOpacity)
-      }
+      const overlay = videoStageOverlay(blend)
+      outgoing.style.opacity = String(row === 'backdrop' ? blend.outgoingOpacity : overlay.outgoing)
+      if (row !== 'main') incoming.style.opacity = String(blend.incomingOpacity)
+      if (blackRef.current) blackRef.current.style.opacity = String(overlay.black)
     }
     // 首次绘制前只写一次。播放时取最新帧，暂停时覆盖上次订阅留在 DOM 上的进度。
     const liveProgress = playing ? progressAt(useWorkbenchStore.getState().timelinePlayheadFrame) : undefined
@@ -71,21 +67,23 @@ export function PreviewStageLayer({ resolved, playing, zIndex, outgoingOnTop = f
       const progress = progressAt(state.timelinePlayheadFrame)
       if (progress !== undefined) apply(progress)
     })
-  }, [playing, resolved, outgoingOnTop])
+  }, [playing, resolved, row])
 
   return (
     <div
       ref={layerRef}
       className={cn(
         'absolute inset-0 overflow-hidden pointer-events-none',
+        row === 'backdrop' ? 'z-[1]' : 'z-[2]',
         resolved && 'workbench-preview-transition',
       )}
       data-transition-type={resolved?.transition.type}
       data-transition-progress={resolved?.progress.toFixed(3)}
-      style={{ zIndex, backgroundColor: resolved ? filmFrame.background : undefined }}
+      data-stage-row={row}
+      style={{ backgroundColor: resolved && row !== 'over' ? filmFrame.background : undefined }}
     >
       {children}
-      {outgoingOnTop && resolved?.backdrop === 'black' && (
+      {row === 'main' && resolved?.backdrop === 'black' && (
         <div ref={blackRef} className="absolute inset-0 z-[1]" style={{ backgroundColor: filmFrame.background }} aria-hidden="true" />
       )}
     </div>
@@ -103,7 +101,7 @@ export function BackdropLayer({ layer, playing, aspectRatio, stageSize }: {
     </div>
   )
   return (
-    <PreviewStageLayer resolved={transition} playing={playing} zIndex={1}>
+    <PreviewStageLayer resolved={transition} playing={playing} row="backdrop">
       {frame(transition.fromClip, transition.outgoingOpacity)}
       {frame(transition.toClip, transition.incomingOpacity)}
     </PreviewStageLayer>

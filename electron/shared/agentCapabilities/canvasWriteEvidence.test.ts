@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   assertCanvasWriteAdmissionMatches,
+  CanvasCollidingClientIdError,
   CanvasWriteEvidenceError,
   buildCanvasWriteAdmission,
   buildCanvasWriteAdmissionForOperation,
@@ -142,5 +143,42 @@ describe("canvas.write raw evidence admission", () => {
       target: admission.target,
       preconditions: { edges: [{ relationHash: "sha256-bad-revision" }] },
     }, input)).toThrowError(expect.objectContaining({ code: "capability_target_stale" }));
+  });
+
+  it("rejects create_canvas_nodes when an external edge endpoint resolves to a batch-local clientId on either side while keeping internal edges", () => {
+    const raw = {
+      nodes: [{ ...evidence().node, id: "anchor-real", position: { x: 0, y: 0 } }],
+      edges: [],
+      groups: [],
+      resolvedReferences: [{ requestedId: "hero-ref", nodeId: "anchor-real" }],
+    };
+    const nodes = [
+      { clientId: "anchor-real", kind: "image" as const, title: "New Anchor", prompt: "a" },
+      { clientId: "new-shot", kind: "video" as const, title: "New Shot", prompt: "b" },
+    ];
+    for (const edge of [
+      { sourceClientId: "hero-ref", targetClientId: "new-shot", mode: "reference" as const },
+      { sourceClientId: "new-shot", targetClientId: "hero-ref", mode: "reference" as const },
+    ]) {
+      expect(() =>
+        buildCanvasWriteAdmissionForOperation(raw, {
+          operation: "create_canvas_nodes",
+          summary: "colliding external edge",
+          nodes,
+          edges: [edge],
+        }),
+      ).toThrowError(CanvasCollidingClientIdError);
+    }
+
+    const internalAdmission = buildCanvasWriteAdmissionForOperation(
+      { ...raw, resolvedReferences: [] },
+      {
+        operation: "create_canvas_nodes",
+        summary: "internal edge only",
+        nodes,
+        edges: [{ sourceClientId: "anchor-real", targetClientId: "new-shot", mode: "reference" }],
+      },
+    );
+    expect(internalAdmission.target).toEqual({ kind: "canvas", nodeIds: [] });
   });
 });

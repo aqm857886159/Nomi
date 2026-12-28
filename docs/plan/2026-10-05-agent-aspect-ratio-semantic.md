@@ -66,7 +66,7 @@ Runway 那一层的比例控件选项是像素串（`1280:720`），按 §1.1 �
 
 | 格 | 结论 | 证据 |
 |---|---|---|
-| ★1 用户怎么用 | 当我在 Agent 对话里说「来一张 16:9 的海边日出」，我想付费卡上、画布节点上、供应商收到的比例都是 16:9，以便这笔钱换来我要的画幅。步骤：①说出比例 ②Agent 调 `draft_shots`，一镜带 `aspectRatio` ③宿主按所选模型翻成它的键 ④卡上显示这个比例 ⑤点生成，请求体带这个比例。模型做不到（Z-Image 要 21:9；图生视频模式没有比例选择）→ 当场拒、附合法值，Agent 换值或问用户，**不会**悄悄按默认出片。**不做**：清晰度（同形，见 §6 后续）、分镜编辑器整片画幅（另一个 owner，见 §5）、对外 MCP 加字段。**已知坑**：改草稿只带 `aspectRatio` 会整份替换 `parameters`（宿主 patch 语义，`durationSec` 今天也是这样）。真实任务：(a) Z-Image「16:9 海边日出」一张；(b) Nano Banana 2「1:1 三镜分镜」；(c)「把第 2 镜改成 9:16」。 | 真任务需真 App + 真付费，本线 `unverified`，交协调会话跑 |
+| ★1 用户怎么用 | 当我在 Agent 对话里说「来一张 16:9 的海边日出」，我想付费卡上、画布节点上、供应商收到的比例都是 16:9，以便这笔钱换来我要的画幅。步骤：①说出比例 ②Agent 调 `draft_shots`，一镜带 `aspectRatio` ③宿主按所选模型翻成它的键 ④卡上显示这个比例 ⑤点生成，请求体带这个比例。模型没有这一档（Z-Image 要 21:9）→ 用同方向最接近的 16:9，回执里写明；没有画幅可选（图生视频模式）→ 当场拒，Agent 换模式或问用户，**不会**悄悄按默认出片。**不做**：清晰度（同形，见 §6 后续）、分镜编辑器整片画幅（另一个 owner，见 §5）、对外 MCP 加字段。**已知坑**：改草稿只带 `aspectRatio` 会整份替换 `parameters`（宿主 patch 语义，`durationSec` 今天也是这样）。真实任务：(a) Z-Image「16:9 海边日出」一张；(b) Nano Banana 2「1:1 三镜分镜」；(c)「把第 2 镜改成 9:16」。 | 真任务需真 App + 真付费，本线 `unverified`，交协调会话跑 |
 | ★2 谁说了算 | 「这一镜的比例落在哪个参数键」唯一 owner = `electron/capabilityCore/semanticAspectRatio.ts` `projectSemanticAspectRatio`；「这个控件是不是比例控件 / 一个值是不是比例」唯一 owner = `electron/shared/aspectRatioValue.ts`（从渲染层搬来）；「这个候选此刻接受哪些参数」唯一 owner = `mcpGenerationVideoResolve.acceptedParameterSchema`（从 `stripParametersNotAccepted` 抽出，清残留与翻译共用）。写入口三扇（多镜 create、单镜 create、改草稿）都经 `normalizeAuthoredCandidate`。 | `node scripts/door-map.mjs normalizeVideoCandidate`（5 扇，见根因合同 doors） |
 | ★3 一致与复用 | 照抄时长先例（`durationSec` → `parameters.duration`，描述「只写这里」）；拒绝复用 `ContractCompilationError` + `parameter_not_in_enum` / `unknown_parameter` 现成码（zh/en 文案与恢复动作已在 `mcpToolErrorResults.ts`），不新增错误码；比例判据搬家不复制。名字与格式照 Vercel AI SDK 的 `aspectRatio: "{w}:{h}"`。 | `git grep -n "optionsAreAspectRatios\|normalizeAspectRatioToWH"` 只剩一处定义 |
 | ★4 全状态 | 不新增界面、不改文案。卡上：要的比例 / 「自动」。被拒：Agent 拿到结构化错误（`details.allowedValues`），不出卡、不扣费。旧草稿里残留的 `aspectRatio`：读时照旧清掉并在 `clearedParameters` 里报给 Agent（既有的残留策略）。 | `check:i18n`（无新文案） |
@@ -95,7 +95,7 @@ Runway 那一层的比例控件选项是像素串（`1280:720`），按 §1.1 �
 | 对外 MCP `nomi_generation_plan`（create / plan）带 `parameters.aspectRatio` | 同一个翻译（宿主载体键就是它） | 不加字段，tools/list 字节不变 |
 | 剧本拟镜 `scriptText` → `draftShotFromStoryboard` | 同一个翻译（走同一个 create 写入口） | — |
 | 文稿方案改一镜 `patchStoryboardAuthoring` | **不并** | 方案正本在渲染层，宿主手里那份候选可能已被用户在编辑器里换过模型，按它翻会翻错键；落画布时渲染层按控件同名过滤。后续与下一行一起做。 |
-| 分镜编辑器 / `propose_storyboard_plan` 顶层 `aspectRatio`、`patch_shots.aspectRatio`、`FILM_DEFAULTS.paramKey = "aspect_ratio"` → `buildPlannedNodeMeta` | **不并（后续）** | 另一个 owner（`electron/shared/storyboard/storyboardShotScope.ts`，有 `check:storyboard-owner` 门岗）。同类缺陷已实查确认：整片 16:9 落到 Z-Image（键 `size`）会被 `buildPlannedNodeMeta` 按「控件不同名」丢掉，表上还标「不支持」。修法是让 `buildPlannedNodeMeta` / `unsupportedFilmDefaultKeys` 调本刀搬到 shared 的同一个判据。交协调会话排期。 |
+| 分镜编辑器 / `propose_storyboard_plan` 顶层 `aspectRatio`、`patch_shots.aspectRatio`、`FILM_DEFAULTS.paramKey = "aspect_ratio"` → `buildPlannedNodeMeta` | **不并（后续）** | 另一个 owner（`electron/shared/storyboard/storyboardShotScope.ts`，有 `check:storyboard-owner` 门岗）。同类缺陷已实查确认：整片 16:9 落到 Z-Image（键 `size`）会被 `buildPlannedNodeMeta` 按「控件不同名」丢掉，表上还标「不支持」。已并：见 `docs/plan/2026-10-05-storyboard-ratio-and-merge.md`（2026-12-27 起没有这一档用最接近的，宿主和分镜同一份 `landAspectRatio`）。 |
 | 对外 `nomi_generate` 别名 `buildGenerateParams` | 删 | 零调用方 |
 | 清晰度（`resolution`，取值 `1K`/`2K`/`720p`/`1080P` 因档案而异） | 后续 | 同形问题，键名统一但取值格式不一；本刀不做。 |
 

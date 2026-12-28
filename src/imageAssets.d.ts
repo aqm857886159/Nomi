@@ -7,3 +7,9 @@ declare module '*.webp' {
   const url: string
   export default url
 }
+
+/** 随包小片（助手第一次打开那三条）。 */
+declare module '*.mp4' {
+  const url: string
+  export default url
+}

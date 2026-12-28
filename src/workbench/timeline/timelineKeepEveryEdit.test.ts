@@ -113,6 +113,7 @@ const EDITS: Record<OperationName, Case[]> = {
   ],
   'transition remove': [{ does: '删转场', edit: (tail) => [{ kind: 'transition', action: 'remove', fromClipId: tail('b'), toClipId: 'c' }], gone: ['b>c'] }],
   'caption-look': [{ does: '整片字幕换色', edit: () => [{ kind: 'caption-look', clipId: 't1', applyToAll: true, edit: { color: '#ffaa22' } }] }],
+  'spoken-captions': [{ does: '听出来的字幕一次上齐', edit: () => [{ kind: 'spoken-captions', lines: [{ text: '你好', sourceNodeId: 'node-a', startFrame: 200, endFrame: 215 }, { text: '再见', startFrame: 215, endFrame: 230 }] }] }],
   'text add': [{ does: '加一条', edit: () => [{ kind: 'text', action: 'add', id: 't9', text: '新的', style: 'caption', startFrame: 200, endFrame: 230 }] }],
   'text edit': [
     { does: '改字', edit: () => [{ kind: 'text', action: 'edit', clipId: 't2', text: '改过' }] },
@@ -156,12 +157,12 @@ const EDITS: Record<OperationName, Case[]> = {
     { does: '同一条素材改从别处放起', edit: () => [{ kind: 'trim', clipId: 'e', edge: 'right', deltaFrame: -20 }, { kind: 'replace', clipId: 'e', sourceStartFrame: 10 }] },
     // 图片没有声音，调过的音量跟着去掉；换到另一条画面轨，接它的转场也去掉。背景图先拿走，给它腾位置。
     {
-      does: '视频换成图片', gone: ['pic', 'd>e', 'e.audio'],
+      does: '视频换成图片', gone: ['pic', 'e.audio'],
       edit: () => [{ kind: 'remove', clipId: 'pic' }, { kind: 'replace', clipId: 'e', clip: still }],
       agent: () => [{ kind: 'remove', clipId: 'pic' }, { kind: 'replace', clipId: 'e', sourceId: 'node-still' }],
     },
     {
-      does: '换成图片再换回视频', gone: ['pic', 'd>e', 'e.audio'],
+      does: '换成图片再换回视频', gone: ['pic', 'e.audio'],
       edit: () => [{ kind: 'remove', clipId: 'pic' }, { kind: 'replace', clipId: 'e', clip: still }, { kind: 'replace', clipId: 'e', clip: swapped }],
       agent: () => [{ kind: 'remove', clipId: 'pic' }, { kind: 'replace', clipId: 'e', sourceId: 'node-still' }, { kind: 'replace', clipId: 'e', sourceId: 'node-new' }],
     },

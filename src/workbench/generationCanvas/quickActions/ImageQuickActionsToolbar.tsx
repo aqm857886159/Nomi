@@ -15,6 +15,7 @@ import {
   IconInfoCircle,
   IconLayoutGrid,
   IconLock,
+  IconMarquee2,
   IconMaximize,
   IconRotate2,
   IconRotateClockwise2,
@@ -52,7 +53,7 @@ import type { QuickActionGuide } from './capabilityGuide'
  *
  *   [生成视频]  [抠图]  [改图 ▾]  [多机位与宫格 ▾]  [⋯ 更多]  [时间轴]
  *
- *   · **改图 ▾**：生成新图（图层分离 / 高清 / 扩图）— 分隔线 — 本机处理（画板 / 裁剪 / 旋转翻转）
+ *   · **改图 ▾**：生成新图（改一块 / 图层分离 / 高清 / 扩图）— 分隔线 — 本机处理（画板 / 裁剪 / 旋转翻转）
  *   · **多机位与宫格 ▾**：多机位与推演（多机位九宫格 / 下一刻 / 前一刻 / 三视图 / 剧情四宫格）— 分隔线 — 切宫格 / 切成 N 张*
  *   · **更多 ⋯**：全屏查看 / 下载原图 — 分隔线 — 生成记录 / 定稿锁定*
  */
@@ -84,7 +85,12 @@ export type ImageQuickActionsToolbarProps = {
   quickActionGuides?: Partial<Record<QuickActionId, QuickActionGuide>>
   onCreateVideo?: () => void
   onQuickAction: (id: QuickActionId) => void
+  /** 「改图 ▾」第一项「改一块」：在这张图上框一块、写一句，原位多一版。 */
+  regionEdit: RegionEditEntry
 }
+
+/** `description` = 菜单第二行（这次换哪个模型、为什么点不了）。 */
+export type RegionEditEntry = Readonly<{ description?: string; disabled?: boolean; onSelect: () => void }>
 
 function quickActionItems(
   actions: readonly QuickActionDefinition[],
@@ -125,7 +131,7 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
   const {
     reportFeedback, node, editGrid, editDraft = null, imageOpBusy, onGridSplit, onCrop, onCancelEdit, onConfirmEdit, onTransform, onRemoveBackground,
     removeBackgroundBusy = false, onPreview, onOpenProvenance, canFreezeShot = false, frozen = false, onToggleFreeze,
-    quickActionBlocked, quickActionGuides, onQuickAction,
+    quickActionBlocked, quickActionGuides, onQuickAction, regionEdit,
   } = props
   const { t } = useTranslation()
   const host = useNodeStageHost()
@@ -161,7 +167,19 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
     openGridPicker: (() => void) | undefined,
     includeWhiteboard = false,
   ): WorkbenchMenuNode[] => [
-    { kind: 'group', id: 'refine-generate', label: t('generationCommon.quickActions.groups.generate'), items: quickActionItems(refines, t, quickActionBlocked, onQuickAction, quickActionGuides) },
+    { kind: 'group', id: 'refine-generate', label: t('generationCommon.quickActions.groups.generate'), items: [
+      {
+        id: 'region-edit',
+        label: t('generationCommon.regionEdit.title'),
+        icon: menuIcon(IconMarquee2),
+        disabled: busy || !imageUrl || regionEdit.disabled,
+        dataAttributes: { 'data-toolbar-action': 'region-edit' },
+        ...(regionEdit.description ? { description: regionEdit.description } : {}),
+        ...(regionEdit.disabled && regionEdit.description ? { disabledReason: regionEdit.description } : {}),
+        onSelect: regionEdit.onSelect,
+      },
+      ...quickActionItems(refines, t, quickActionBlocked, onQuickAction, quickActionGuides),
+    ] },
     { kind: 'separator', id: 'refine-sep' },
     {
       kind: 'group',
@@ -326,6 +344,7 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
         ) : null}
         <ToolbarActionMenu
           id="refine"
+          refineNodeId={node.id}
           dataBoard="u2.image-toolbar.menus"
           icon={<IconAdjustmentsHorizontal size={I.size} stroke={I.stroke} />}
           label={t('generationCommon.quickActions.refine')}

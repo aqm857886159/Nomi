@@ -1,3 +1,5 @@
+import modelSchemaBaseline from '../../scripts/model-schema-baseline.json'
+import toolFaceBaseline from '../../scripts/tool-face-baseline.json'
 import { createLaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs'
 import { createLaneToolInputBoundary } from './laneToolInputBoundary.mjs'
 // 特征测试：`add_shots` 的 25 种错写，逐条过**真 lane**——
@@ -87,14 +89,17 @@ async function runLane(turns: ReadonlyArray<readonly unknown[]>, options: {
   desktopInput?: boolean
   /** 除 add_shots 外一起挂上来的其他工具（测换条路 / 跨工具）。 */
   extraTools?: readonly LaneToolDescriptor[]
+  /** 除 add_shots 外同时从同一个 extended port 启用的延迟工具名（如 update_shots）。 */
+  includeExtendedTools?: readonly string[]
 } = {}) {
   const world = spendWorld({ registry, videoModelCandidates })
   const adapter = world.transport('request')
   let executed = 0
+  const enabledExtended = new Set(['add_shots', ...(options.includeExtendedTools ?? [])])
   const tools: LaneToolDescriptor[] = [
     ...createExtendedLaneTools({
       execute: async (call, signal) => { executed += 1; return adapter.tryExecute(verbToTransportCall(call, LANE_MODELS)!.call, signal) as never },
-    }).filter((tool) => tool.name === 'add_shots'),
+    }).filter((tool) => enabledExtended.has(tool.name)),
     ...(options.extraTools ?? []),
   ]
   let id = 0
@@ -637,7 +642,7 @@ it.each([
   ['改字写错动作', { kind: 'text', action: 'delete', clipId: 'c' }, 'action', 'Use one of: add, edit, style, time, layout, remove.'],
   ['转场写错动作', { kind: 'transition', action: 'add', fromClipId: 'a', toClipId: 'b' }, 'action', 'Use one of: set, remove.'],
   ['没有这种操作：列出全部', { kind: 'caption', action: 'remove', clipId: 'a' }, 'kind', 'Use one of: place, replace, move, remove, split, trim, source-window, ripple, transition, text, clip-audio, clip-framing.'],
-  ['多写一格：只列这种操作能填的', { kind: 'move', clipId: 'a', startFrame: 3, targetTrackId: 'v' }, 'targetTrackId', 'Fields allowed here: kind, clipId, beforeClipId, startFrame.'],
+  ['多写一格：只列这种操作能填的', { kind: 'move', clipId: 'a', startFrame: 3, targetTrackId: 'v' }, 'targetTrackId', 'Fields allowed here: kind, clipId, beforeClipId, startFrame, layer.'],
 ])('%s', (_name, operation, field, says) => {
   const boundary = createLaneToolInputBoundary({ turn: { batch: createLaneRepeatedFailureTracker().forMessage(['edit_plan']), isOver: () => false, end: () => {} }, specs: [] })
   const [tool] = boundary.wrap([{ name: 'edit_plan', parameters: toModelVisibleSchema(timelineEditPlanModelSchema, { toolName: 'edit_plan' }) }] as never)
@@ -670,4 +675,60 @@ it('preserves the caller identity through parsing, preflight, settlement and the
   expect(() => tool!.prepareArguments()).toThrow(/tool_retry_stopped/)
   boundary.endPreparingCall('stopped')
   expect(events.map(event => event.toolCallId)).toEqual(['parse', 'preflight', 'settled', 'stopped'])
+})
+
+describe('options 1-turn self-healing & zeroed schema/tool-face baselines', () => {
+  const SEEDANCE_OPTIONS_LINE = 'Allowed options for doubao-seedance-2.0@apimart (variant=fast) [mode=t2v]: generate_audio: boolean, resolution: "480p"|"720p", seed: number'
+
+  it('unknown options key on add_shots and update_shots returns the exact allowed options table for the resolved model+mode', async () => {
+    const created = await runLane([[params({ foo: 'bar' })]])
+    expect(created.results).toHaveLength(1)
+    expect(created.results[0]!.isError).toBe(false)
+    expect(created.results[0]!.text).toContain('Not used: foo')
+    expect(created.results[0]!.text).toContain(SEEDANCE_OPTIONS_LINE)
+
+    const updated = await runLane([[
+      write(),
+      named('update_shots', { items: [{ shotId: 'shot-1', options: [{ name: 'foo', value: 'bar' }] }] }),
+    ]], { includeExtendedTools: ['update_shots'] })
+    expect(updated.results).toHaveLength(2)
+    expect(updated.results[0]!.isError).toBe(false)
+    expect(updated.results[0]!.text).not.toContain('Allowed options for')
+    expect(updated.results[1]!.isError).toBe(false)
+    expect(updated.results[1]!.text).toContain('Not used: foo')
+    expect(updated.results[1]!.text).toContain(SEEDANCE_OPTIONS_LINE)
+  }, 30_000)
+
+  it('out-of-enum options value (resolution: "8k") returns exact allowed values in receipt, and invalid option type includes allowed options in rejection', async () => {
+    const snapped = await runLane([[params({ resolution: '8k' })]])
+    expect(snapped.results).toHaveLength(1)
+    expect(snapped.results[0]!.isError).toBe(false)
+    expect(snapped.results[0]!.text).toContain('Changed to fit: shot-1 resolution "8k" -> "720p"')
+    expect(snapped.results[0]!.text).toContain(SEEDANCE_OPTIONS_LINE)
+
+    const rejected = await runLane([[params({ generate_audio: 'yes' })]])
+    expect(rejected.results).toHaveLength(1)
+    expect(rejected.results[0]!.isError).toBe(true)
+    expect(rejected.results[0]!.text).toContain('Allowed options: generate_audio: boolean, resolution: "480p"|"720p", seed: number.')
+  }, 30_000)
+
+  it('valid options entry emits zero spurious allowed-options noise', async () => {
+    const { results } = await runLane([[params({ resolution: '720p', generate_audio: false })]])
+    expect(results).toHaveLength(1)
+    expect(results[0]!.isError).toBe(false)
+    expect(results[0]!.text).not.toContain('Allowed options')
+    expect(results[0]!.text).not.toContain('Not used:')
+    expect(results[0]!.text).not.toContain('Changed to fit:')
+  }, 30_000)
+
+  it('keeps both model-schema thin-description and tool-face field-descriptions-complete baselines at 0', () => {
+    const thin = 'thin-description' in modelSchemaBaseline
+      ? (modelSchemaBaseline as { 'thin-description'?: readonly string[] })['thin-description'] ?? []
+      : []
+    const missingDesc = 'field-descriptions-complete' in toolFaceBaseline
+      ? (toolFaceBaseline as { 'field-descriptions-complete'?: readonly string[] })['field-descriptions-complete'] ?? []
+      : []
+    expect(thin).toEqual([])
+    expect(missingDesc).toEqual([])
+  })
 })

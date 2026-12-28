@@ -16,6 +16,7 @@ import { bundleProduct, openProductPage, type ProductBundle } from '../../design
 const HARNESS = `
 import React from 'react'
 import { createRoot } from 'react-dom/client'
+import { flushSync } from 'react-dom'
 import { Notifications } from '@mantine/notifications'
 import { NomiPreviewHost } from './src/design/previewHost'
 import WorkbenchEditor from './src/workbench/creation/WorkbenchEditor'
@@ -127,13 +128,15 @@ window.restoreDraft = async record => {
 window.show()
 `
 
+let rewriteModelIntercepted = false
 /** 改写只有模型的回复是假的：选字、开条、出结果、接受 / 放弃都走产品代码。 */
 const FAKE_REWRITE_MODEL = {
   name: 'fake-rewrite-model',
   setup(build: { onLoad: (options: { filter: RegExp }, load: () => { contents: string; loader: string }) => void }) {
-    build.onLoad({ filter: /aiRewrite\/rewriteModel\.ts$/ }, () => ({
-      contents: `export async function runRewriteModel() { return { ok: true, text: 'Rewritten.' } }`, loader: 'ts',
-    }))
+    build.onLoad({ filter: /[\\/]aiRewrite[\\/]rewriteModel\.ts$/ }, () => {
+      rewriteModelIntercepted = true
+      return { contents: `export async function runRewriteModel() { return { ok: true, text: 'Rewritten.' } }`, loader: 'ts' }
+    })
   },
 }
 
@@ -179,6 +182,7 @@ const rewriteFirstLine = async (): Promise<void> => {
 
 beforeAll(async () => {
   script = await bundleProduct(HARNESS, { plugins: [FAKE_REWRITE_MODEL] })
+  if (!rewriteModelIntercepted) throw new Error('FAKE_REWRITE_MODEL 未接管文稿改写入口，停止打开测试页面')
   browser = await chromium.launch()
 }, 120_000)
 afterAll(async () => { await browser?.close() })

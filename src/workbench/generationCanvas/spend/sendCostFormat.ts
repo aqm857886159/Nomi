@@ -205,12 +205,6 @@ export function priceOrUnknown(price: PriceTotalsPrinted, t: PriceTranslate): st
   return price.amount ?? (price.unknownCount > 0 ? sendCostUnknownPill(t) : null)
 }
 
-/** 花钱的那颗按钮：做什么 · 这一下约多少（「生成 10 条 · 约 9.08 积分」）；不要钱的只写做什么。 */
-export function actionWithPrice(action: string, price: PriceTotalsPrinted, t: PriceTranslate): string {
-  const said = priceOrUnknown(price, t)
-  return said ? `${action} · ${said}` : action
-}
-
 /** 四种口径各写成什么字（`Record<PriceQuoteKind, …>`：加一种口径漏写过不了类型检查）。 */
 const AMOUNT_KEYS = {
   estimate: 'generationCommon.composer.sendCost.amount.about',

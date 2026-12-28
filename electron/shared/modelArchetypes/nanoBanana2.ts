@@ -37,7 +37,9 @@ const opt = (values: string[]): ModelParameterControl["options"] => values.map((
 
 // kie `nanobanana2.md` 的 aspect_ratio 全枚举（15 档，默认 auto）。apimart 的 size 枚举是同一组
 // （auto/1:1/3:2/2:3/4:3/3:4/16:9/9:16/5:4/4:5/21:9/1:4/4:1/1:8/8:1）——两边完全一致，故共用一份。
-const ASPECT_RATIO_VALUES = ["auto", "1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "5:4", "4:5", "21:9", "1:4", "4:1", "1:8", "8:1"];
+const STANDARD_RATIOS = ["auto", "1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "5:4", "4:5", "21:9"];
+const EXTREME_RATIOS = ["1:4", "4:1", "1:8", "8:1"];
+const ASPECT_RATIO_VALUES = [...STANDARD_RATIOS, ...EXTREME_RATIOS];
 
 // kie: resolution 1K(默认)/2K/4K。apimart 多一档 0.5K，但 0.5K 对分镜没用（比预览还小）
 // 且两边取交集才能让同一档案在两个 vendor 都发得出去 → 只暴露 1K/2K/4K。
@@ -56,6 +58,15 @@ const APIMART_PARAMS: ModelParameterControl[] = [
 
 export const NANO_BANANA_2_ARCHETYPE: ModelArchetype = {
   id: "nano-banana-2",
+  // APIMart 同一档案的官方通道不限这四档。Ext 只接受 1K，文生和改图都按两个方向收窄。
+  connectionOptionConstraints: [{
+    vendorKey: "apimart",
+    modelKeys: ["gemini-3.1-flash-image-preview", "nano-banana-2-ext"],
+    byKey: {
+      size: ["2K", "4K"].map((value) => ({ when: { key: "resolution", value }, values: STANDARD_RATIOS })),
+      resolution: EXTREME_RATIOS.map((value) => ({ when: { key: "size", value }, values: ["1K"] })),
+    },
+  }],
   family: "nano-banana",
   label: "Nano Banana 2",
   kind: "image",
@@ -85,11 +96,11 @@ export const NANO_BANANA_2_ARCHETYPE: ModelArchetype = {
         "model=\"nano-banana-2-lite\"；输入图字段名是 **image_urls**（与主款的 image_input 不同名，同族两个名字），**上限 10 张**（非主款的 14）；aspect_ratio 同主款 15 档默认 auto；prompt ≤20000；**无 resolution / output_format 字段**",
     },
     {
-      url: "https://docs.apimart.ai/en/api-reference/images/gemini-3.1-flash/generation.md",
-      checkedAt: "2026-08-26",
+      url: "https://docs.apimart.ai/en/api-reference/images/gemini-3.1-flash/generation",
+      checkedAt: "2026-12-28",
       vendorKey: "apimart",
       covers:
-        "POST /v1/images/generations（扁平 body）；model 取 \"gemini-3.1-flash-image-preview\"（别名 nano-banana-2-ext）或 \"gemini-3.1-flash-image-preview-official\"（别名 nano-banana-2）；size 枚举与 kie 的 aspect_ratio 同 15 档、默认 auto；resolution 0.5K|1K(默认)|2K|4K——本档案不暴露 0.5K（低于预览价值且 kie 无此档，取两 vendor 交集）；image_urls **上限 14 张**（URL 或 base64 DataURI，单张 ≤10MB）触发改图；n 默认 1；响应 data[0].task_id 异步轮询",
+        "POST /v1/images/generations（扁平 body）；model 取 \"gemini-3.1-flash-image-preview\"（别名 nano-banana-2-ext）或 \"gemini-3.1-flash-image-preview-official\"（别名 nano-banana-2）；size 枚举与 kie 的 aspect_ratio 同 15 档、默认 auto；resolution 0.5K|1K(默认)|2K|4K；Ext 的 1:4|4:1|1:8|8:1 只收 1K——本档案不暴露 0.5K（低于预览价值且 kie 无此档，取两 vendor 交集）；image_urls **上限 14 张**（URL 或 base64 DataURI，单张 ≤10MB）触发改图；n 默认 1；响应 data[0].task_id 异步轮询",
     },
   ],
   modes: [

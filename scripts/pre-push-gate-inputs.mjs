@@ -25,17 +25,40 @@ const SOURCE_EXTS = ['ts', 'tsx', 'mts', 'cts']
 export const GATE_INPUTS = Object.freeze({
   // 整库类型检查：不按工程挑，判据只有 TYPECHECK_INPUT 一条（合并树核验用同一条）
   typecheck: { roots: [], exts: [], files: [], match: TYPECHECK_INPUT, entries: ['scripts/typecheck.mjs', 'scripts/check-test-types.mjs'] },
+  // 对齐 CRUISE_TARGETS 和 .dependency-cruiser.mjs 的 exclude，devlab 仍属生产入口。
+  'check:boundaries': {
+    roots: [], exts: [],
+    files: ['package.json', 'pnpm-lock.yaml', 'tsconfig.base.json', '.dependency-cruiser.mjs', 'scripts/boundaries-baseline.json'],
+    entries: ['scripts/check-boundaries.mjs'],
+    match: /^(?!.*(?:node_modules|\.test\.|\.node-test\.|\/testSupport\/|\/dev\/))(?:src|electron|workers)\/(?:.*\.(?:[jt]sx?|[mc][jt]s)|(?:.*\/)?package\.json)$/,
+  },
   // 主题与 Tailwind 令牌门岗：推送前仅在改动主题令牌/Tailwind 配置/基线时触发，全仓扫描由 Cloud CI Contracts 运行
   'check:tokens': { roots: ['src/theme'], exts: ['css', 'ts', 'tsx'], files: ['tailwind.config.ts', 'scripts/overlay-z-baseline.json'], entries: ['scripts/check-design-tokens.mjs'] },
   'check:vocabularies': { roots: ['src', 'electron'], exts: SOURCE_EXTS, files: ['scripts/vocabularies-baseline.json'], entries: ['scripts/check-vocabularies.mjs'] },
-  'check:controls': { roots: [], exts: [], files: ['scripts/control-copy-baseline.json', 'scripts/design-bypass-baseline.json', 'src/design/iconTiers.ts'], entries: ['scripts/check-control-contract.mjs'] },
+  // 对齐 check-control-contract 的界面入口和词典。只选门；按钮、文案等判定仍由原扫描器负责。
+  'check:controls': {
+    roots: [], exts: [],
+    files: ['scripts/control-copy-baseline.json', 'scripts/design-bypass-baseline.json', 'src/design/iconTiers.ts', 'docs/GLOSSARY.md'],
+    entries: ['scripts/check-control-contract.mjs'],
+    match: /^src\/(?!.*\.(?:test|spec)\.tsx?$)(?:.*\.tsx|i18n\/.*\.ts)$/,
+  },
   'test:temp-helper': { roots: ['scripts', 'tests'], exts: ['mjs', 'js', 'cjs', 'ts', 'mts', 'cts', 'tsx', 'jsx'], files: ['scripts/test-temp-bypass-baseline.json'], entries: ['scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs'] },
   // 可见文案与测试抄文案：推送前仅在改动 i18n 词典/桌面文案/基线时触发，全仓扫描由 Cloud CI Contracts 运行
   'check:i18n-visible-text': { roots: ['src/i18n'], exts: ['ts', 'tsx'], files: ['scripts/i18n-electron-baseline.json', 'electron/desktopStrings.ts'], entries: ['scripts/check-i18n-visible-text.mjs'] },
   // 以下几项已折叠进 ESLint w2-folded-guards（由 lint:changed 在同一次 AST 遍历中对所有改动文件即时生效）；独立脚本仅在脚本或基线改动时本地触发，全仓留在 CI
   // check-concept-owners（全仓 TS AST 实测 35.9s）：推送前仅在改动概念登记、根因合同或规则检查脚本时触发，全仓扫描由 Cloud CI Contracts 运行
   'check:concept-owners': { roots: [], exts: [], files: ['scripts/check-rule-aliases.mjs', 'scripts/concept-owners-baseline.json'], entries: ['scripts/check-concept-owners.mjs'], match: /^docs\/(?:fixes\/[^/]+\.root-cause|engineering\/concept-owners\/[^/]+)\.json$/ },
-  'check:test-copy-literals': { roots: ['src/i18n'], exts: ['ts', 'tsx'], files: ['electron/desktopStrings.ts', 'scripts/test-copy-literals-baseline.json'], entries: ['scripts/check-test-copy-literals.mjs'] },
+  // 测试 / 走查文件改动也触发（对齐 check-test-copy-literals.mjs 的 collectTestFiles；本机实测 ~3.5s，避免词典撞词漏到云端 Contracts 红灯）
+  'check:test-copy-literals': {
+    roots: ['src/i18n'],
+    exts: ['ts', 'tsx'],
+    files: ['electron/desktopStrings.ts', 'scripts/test-copy-literals-baseline.json'],
+    entries: ['scripts/check-test-copy-literals.mjs'],
+    match: /^(?:(?:src|electron|scripts|tests|evals|packages)\/.*\.(?:test|spec|node-test)\.[cm]?[jt]sx?|tests\/.*\.(?:[cm]?[jt]sx?|json))$/,
+  },
+  // 只看工具目录生成出来的样子，输入就是入口脚本的 import 闭包。
+  'check:mcp-payload': { roots: [], exts: [], files: ['scripts/mcp-payload-baseline.json', 'scripts/mcp-payload-ledger.json'], entries: ['scripts/check-mcp-payload.ts'] },
+  'check:tool-face': { roots: ['electron/agentLane', 'electron/shared/agentCapabilities', 'electron/shared/agentLane', 'electron/harness'], exts: ['ts', 'mts', 'cts'], files: ['scripts/tool-face-baseline.json'], entries: ['scripts/check-tool-face.ts'] },
   // check:i18n 整道（中英两边键齐不齐、英文带数的有没有单复数、引用的键在不在词典里、文案谈没谈钱）：词典，和引用了文案键的源码。
   // 2026-12-27：剪辑页那份缺单复数和动态键登记，推送前只跑了抄文案一段，云端十五分钟后才红。没碰文案的改动不跑；
   // 按中文字样判错误的写法（check-i18n-fragile-match）出在没引用文案的文件里时，仍由云端拦。
@@ -108,17 +131,11 @@ function importsOf(file, graph) {
   return imports
 }
 
-/** 入口脚本 + 它的相对 import 传递闭包（仓库内文件，正斜杠相对路径）。follow：只往命中的文件里走（见 GATE_INPUTS）。 */
+/** 入口脚本 + 它的相对 import 传递闭包（仓库内文件，正斜杠相对路径），离入口近的在前。follow：只往命中的文件里走（见 GATE_INPUTS）。 */
 export function implementationFiles(entries, root, follow) {
   const graph = root === undefined ? pushGraph : importGraph(root)
-  const seen = new Set()
-  const queue = [...entries]
-  while (queue.length) {
-    const file = queue.pop()
-    if (seen.has(file)) continue
-    seen.add(file)
-    if (!follow || follow.test(file)) queue.push(...importsOf(file, graph))
-  }
+  const seen = new Set(entries)
+  for (const file of seen) if (!follow || follow.test(file)) for (const imported of importsOf(file, graph)) seen.add(imported)
   return seen
 }
 

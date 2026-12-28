@@ -88,7 +88,12 @@ describe('selectStableCanvasNodes — off-canvas subscription boundary', () => {
       expect(renders).toEqual(mounted)
 
       await act(() => useGenerationCanvasStore.getState().updateNode('b', { status: 'running' }, { persist: false, emit: false }))
-      for (const [id, count] of mounted) expect(renders.get(id), id).toBe(count + 1)
+      // ShotTableNode narrows to its own sourceNodeId via selectCanvasNodeById (0 re-renders on unrelated node edits).
+      expect(renders.get('shotTable'), 'shotTable').toBe(mounted.get('shotTable'))
+      for (const [id, count] of mounted) {
+        if (id === 'shotTable') continue
+        expect(renders.get(id), id).toBe(count + 1)
+      }
     } finally {
       await act(() => root.unmount())
       vi.unstubAllGlobals()

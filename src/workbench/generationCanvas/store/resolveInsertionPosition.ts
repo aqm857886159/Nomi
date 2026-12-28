@@ -70,9 +70,15 @@ export function resolveInsertionPosition(
   stageArea?: { x: number; y: number; width: number; height: number } | null,
   /** 未扣生成框左右外伸的原始空地矩形：螺旋回退时按节点本体左右对齐它，避免 78px 外伸留边把第 3/5 张卡直接推到舞台外被视口裁剪。 */
   spiralArea?: { x: number; y: number; width: number; height: number } | null,
+  /** 只在这一列装得下的首选点。按同一足迹判碰撞，不能把这一列的余地放给其他列。 */
+  preferred?: Point,
 ): Point {
   // 已有节点一律按真实占位比：每次调用只算一遍，后面的螺旋 / 可见区扫描反复比的是现成的盒子。
   const occupied = existing.map(withOccupiedSize) as readonly SharedNodeBox[]
+  if (preferred) {
+    const spacing = footprint(newKind, newSize)
+    if (!occupied.some(other => overlaps(preferred, spacing, other.position, footprint(other.kind, other.size)))) return preferred
+  }
   const baseInView = visibleArea
     && base.x >= visibleArea.x && base.x <= visibleArea.x + visibleArea.width
     && base.y >= visibleArea.y && base.y <= visibleArea.y + visibleArea.height

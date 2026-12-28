@@ -20,8 +20,8 @@ export type ArrivalDirection = 'left' | 'right' | 'up' | 'down'
 export type ArrivalHint =
   | { kind: 'direction'; direction: ArrivalDirection; count: number; categoryId: string; nodeIds: string[] }
   | { kind: 'category'; count: number; categoryId: string; nodeIds: string[] }
-  /** 节点自己看得见，只是它的生成框伸出舞台被裁掉（「生成面板在下方」）。停靠条压不住它：停靠条给生成框让位（`useCanvasChromeOcclusion`）。 */
-  | { kind: 'composer'; direction: ArrivalDirection; count: 1; categoryId: string; nodeIds: [string] }
+  /** 生成框伸出舞台，或下方生成框完整、同一张卡变高把原可见的标题顶出上沿。停靠条压不住它：停靠条给生成框让位（`useCanvasChromeOcclusion`）。 */
+  | { kind: 'composer'; direction: ArrivalDirection; cardTop?: boolean; count: 1; categoryId: string; nodeIds: [string] }
 
 const categoryOf = (node: Pick<GenerationCanvasNode, 'categoryId'>): string => node.categoryId || 'shots'
 
@@ -101,23 +101,28 @@ export function arrivalBounds(nodeIds: readonly string[], nodes: readonly Genera
  * 生成框这一类提示（2026-12-20 #2005 第 3 轮，协调按 09-25 拍板定）：生成框钉在节点正下方、被挡就挡，程序也不挪画布；
  * 生成框伸出舞台被裁掉时，同一颗胶囊说「生成面板在下方」，点了才过去。
  *
- * 只盯「程序改了它的位置、用户没动」的两种时刻，用户自己平移 / 缩放 / 拖动之后不冒出来：
+ * 只在下面这些布局变化后检查。用户自己平移 / 缩放 / 拖动之后不冒出来：
  *   - 刚建出来、选中着、且不是派生卡（派生卡建出来时选中露出那条路已经把生成框框进来了，见 `selectionRevealMode`）；
- *   - 选中期间节点自己变了大小（出图落地：方图变成 9:16 竖图，生成框跟着往下掉）。
+ *   - 选中期间节点自己变了大小（出图落地：方图变成 9:16 竖图，生成框跟着往下掉）；
+ *   - 同一张卡选中期间，舞台变窄或变矮（例如展开助手或时间轴）。
  * 换了选中就不再盯。看见了（整块在空地里）或点过提示，由宿主把 `armed` 放下。
  */
-export type ComposerWatch = { id: string; width: number; height: number; armed: boolean }
+export type ComposerWatch = { id: string; width: number; height: number; y: number; grewFromY?: number; armed: boolean }
 
 export function nextComposerWatch(
   previous: ComposerWatch | null,
   selected: GenerationCanvasNode | null,
-  arrivedUnrevealed: boolean,
+  checkVisibility: boolean,
 ): ComposerWatch | null {
   if (!selected) return null
-  const { width, height } = resolveNodeVisualSize(selected)
+  const { width, height, y } = nodeRect(selected)
   const same = previous !== null && previous.id === selected.id
   const resized = same && (previous.width !== width || previous.height !== height)
-  return { id: selected.id, width, height, armed: arrivedUnrevealed || resized || (same && previous.armed) }
+  // 竖图首帧让原卡沿固定底边向上长。保留变高前的位置直到测完，平移视口或拖动卡片不算。
+  const grewFromY = same && height > previous.height && y < previous.y
+    ? previous.y
+    : same && previous.armed && !resized && y === previous.y ? previous.grewFromY : undefined
+  return { id: selected.id, width, height, y, grewFromY, armed: checkVisibility || resized || (same && previous.armed) }
 }
 
 /**

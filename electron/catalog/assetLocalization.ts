@@ -27,8 +27,6 @@ import {
   ingestionAccepts,
   resolveAssetIngestionForKind,
   ANON_UPLOAD_CHAIN,
-  LITTERBOX_INGESTION,
-  TMPFILES_INGESTION,
 } from "./assetIngestionRegistry";
 import { readAssetRelayRuntimeConfig, readDefaultAssetRelayRuntimeConfig } from "./assetRelayRuntimeConfig";
 import { isVendorOfBuiltin } from "../shared/builtinVendorIdentity";
@@ -39,21 +37,6 @@ export { collectLocalAssetUrls } from "./assetValueScheme";
 
 function anonymousHostingEnabled(): boolean {
   return readAutomationPolicySettings().anonymousAssetHosting === "allow";
-}
-
-/** Connectivity probes get origins only; channel definitions stay with the upload loop. */
-export function anonymousAssetHostingOrigins(): string[] {
-  const origins: string[] = [];
-  for (const ingestion of [LITTERBOX_INGESTION, TMPFILES_INGESTION]) {
-    if (ingestion.strategy !== "upload-multipart") continue;
-    try {
-      const origin = new URL(ingestion.endpoint).origin;
-      if (!origins.includes(origin)) origins.push(origin);
-    } catch {
-      // A malformed channel must not break connectivity diagnostics.
-    }
-  }
-  return origins;
 }
 
 export type LocalAsset = {
@@ -724,7 +707,7 @@ export function resolveAssetIngestionWithFallback(
     push(nomiPublicRelay.ingestion, nomiPublicRelay.uploadApiKey, nomiPublicRelay.vendorKey);
   }
   // 5. 匿名上传链：零配置兜底（无 key、收任意文件 → 临时公网直链）。多 host 有序 fallback
-  //    (litterbox → tmpfiles)，单 host 限速/宕机时自动切下一个。走到这里说明上面更优的通道都没命中
+  //    (名单和先后见 PUBLIC_HOSTS)，单 host 限速/宕机时自动切下一个。走到这里说明上面更优的通道都没命中
   //    （图片几乎总有 apimart；视频缺 KIE 时此处接住）。NET：上传零配置"开箱即用"，诚实错误
   //    只在链里**所有** host 都不可达时才触发。
   if (ingestionAccepts(ANON_UPLOAD_CHAIN, mediaKind)) push(ANON_UPLOAD_CHAIN, "", null);

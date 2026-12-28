@@ -9,7 +9,7 @@ import { storyboardAskOf, type StoryboardAsk } from '../../../../electron/shared
 import { isCurrentShotWrite } from '../../../../electron/shared/agentCapabilities/isShotWrite'
 import { MalformedJsonArgumentError, modelArgumentTolerance } from '../../../../electron/shared/agentCapabilities/modelArgumentTolerance'
 import { isUntouchedStarterPlan, type PlanAnchor, type PlanShot, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
-import { ANCHOR_KINDS, defaultCarrierForKind } from '../../generationCanvas/agent/storyboardPlanEdits'
+import { ANCHOR_KINDS } from '../../generationCanvas/agent/storyboardPlanEdits'
 import { laneClient } from '../../ai/lane/laneClient'
 import type { StoryboardDesign } from '../../workbenchTypes'
 import { deriveAnchorCardRuntimes, type AnchorCardRuntime } from './exec/storyboardRowStatus'
@@ -56,8 +56,7 @@ function writtenAnchors(args: Record<string, unknown>): PlanAnchor[] {
     const kind = ANCHOR_KINDS.find((known) => known === card.kind)
     const name = textOf(card.title)
     if (!kind || !name) return []
-    const carrier = card.carrier === 'text' || card.carrier === 'visual' ? card.carrier : defaultCarrierForKind(kind)
-    return [{ id: `writing-${at}`, kind, name, description: textOf(card.prompt), carrier }]
+    return [{ id: `writing-${at}`, kind, name, description: textOf(card.prompt), carrier: 'visual' }]
   })
 }
 

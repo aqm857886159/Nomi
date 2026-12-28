@@ -2,6 +2,7 @@ import { collectCanvasOverlayRects } from '../../generation/workspaceBottomDocks
 import { CANVAS_MIN_ZOOM, unionCanvasFitBounds, type CanvasFitRect } from '../model/canvasFitBounds'
 import { composerCanvasPlacement, composerInitialFootprint } from '../nodes/composerCanvasPlacement'
 import { resolveNodeVisualSize, safeNodePosition } from '../nodes/nodeSizing'
+import { isRegionEditOpen } from '../regionEdit/regionEditSession'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { CANVAS_FOCUS_MAX_ZOOM, CANVAS_FOCUS_PADDING, resolveFreeViewRect, type FocusViewRect } from './focusViewportRecovery'
 
@@ -21,9 +22,15 @@ export function overviewBounds(bounds: CanvasFitRect, nodes: CanvasFitRect): Can
   return unionCanvasFitBounds([bounds, labeledNodes])!
 }
 
-export function editingView(host: HTMLElement): FocusViewRect {
-  const stage = host.getBoundingClientRect()
-  return resolveFreeViewRect(stage, collectCanvasOverlayRects(host, stage))
+export function measureEditingView(host: HTMLElement, editor?: Editor | null, options?: { forInsertion: boolean }) {
+  const rect = host.getBoundingClientRect()
+  const stage = { width: rect.width, height: rect.height }
+  const overlays = collectCanvasOverlayRects(host, rect, options)
+  return { stage, overlays, free: resolveFreeViewRect(stage, overlays, editor?.composer) }
+}
+
+export function editingView(host: HTMLElement, editor?: Editor | null): FocusViewRect {
+  return measureEditingView(host, editor).free
 }
 
 /** 整个舞台（舞台坐标，和 `editingView` 同一套）：生成框伸出这块才真的被裁掉，停靠条会给它让位。 */
@@ -41,7 +48,8 @@ export function composerMounted(host: HTMLElement, id: string): boolean {
 
 export function selectedEditor(host: HTMLElement, node: GenerationCanvasNode | undefined, zoom: number): Editor | null {
   if (!node) return null
-  const footprint = composerInitialFootprint(node.kind)
+  // 素材卡平时没有生成框；「改一块」开着时它下面挂的是同一个位置、同样宽的写字框。
+  const footprint = composerInitialFootprint(node.kind) ?? (isRegionEditOpen(node.id) ? composerInitialFootprint('image') : null)
   if (!footprint) return null
   const size = resolveNodeVisualSize(node)
   const card = host.querySelector(`.react-flow__node[data-id="${CSS.escape(node.id)}"]`)
