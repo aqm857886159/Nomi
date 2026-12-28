@@ -75,7 +75,7 @@ function scenes(reduced: boolean) {
       <>
         {picture(stage)}
         <span ref={play([{ inset: '4% 26% 4% 12%' }, { inset: '12% 35% 6% 31%' }], 1600)}
-          className="absolute inset-[12%_35%_6%_31%] border-2 border-nomi-media-ink shadow-[0_0_0_400px_var(--nomi-ink-30)]" />
+          className="absolute inset-[12%_35%_6%_31%] border-2 border-nomi-media-ink shadow-[0_0_0_400px_oklch(from_var(--nomi-scrim)_l_c_h_/_0.34)]" />
       </>
     ),
     cuts: (
