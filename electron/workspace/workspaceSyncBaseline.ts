@@ -174,10 +174,11 @@ export async function nativeOrigins(settingsRoot: string) {
   }
   return {
     confirmed,
-    async available(id: string, root: string) {
+    async presence(id: string, root: string) {
       const proof = registeredProject(store, id, undefined)?.nativeInstance;
-      if (proof) return proof === await nativeDirectoryInstanceAsync(root);
-      return fs.promises.access(root).then(() => true, () => false);
+      if (!proof) return { missing: !await fs.promises.access(root).then(() => true, () => false), verifiedInstance: undefined };
+      return proof === await nativeDirectoryInstanceAsync(root)
+        ? { missing: false, verifiedInstance: proof } : { missing: true, verifiedInstance: undefined };
     },
     async accepts(id: string, root: string, adding = false) {
       const entry = registeredProject(store, id, undefined);
@@ -225,13 +226,16 @@ function content(entry: WorkspaceSyncBaseline): WorkspaceSyncBaseline {
   return value;
 }
 
-export function readWorkspaceSyncBaseline(settingsRoot: string, projectId: string, rootPath: string, use: "lookup" | "registered" = "lookup") {
+export function readWorkspaceSyncBaseline(settingsRoot: string, projectId: string, rootPath: string, use: "lookup" | "registered" = "lookup", onVerified?: (instance: string) => void) {
   const state = readStore(settingsRoot);
   const id = String(projectId || "").trim();
   const prior = registeredProject(state.store, id, unrecorded.get(publicationKey(baselinePath(settingsRoot), id)));
   // 登记前查询不同位置，旧表不能拿来复用。登记后的检查必须拦住只写成了一半的位置变更。
   if (use === "lookup" && prior && !prior.nativeInstance && !prior.pending && prior.rootPath !== path.resolve(rootPath)) return null;
-  return baselineForRoot(settingsRoot, id, rootPath, state, prior?.nativeInstance ? nativeDirectoryInstance(rootPath) : undefined);
+  const observed = prior?.nativeInstance ? nativeDirectoryInstance(rootPath) : undefined;
+  const baseline = baselineForRoot(settingsRoot, id, rootPath, state, observed);
+  if (observed) onVerified?.(observed);
+  return baseline;
 }
 
 function observeRoot(state: ReturnType<typeof readStore>, id: string, rootPath: string) {
@@ -260,11 +264,12 @@ export function batchWorkspaceSyncReader(settingsRoot: string) {
 }
 
 /** 打开时有目录身份就已确认根存在。旧表和探测失败仍区分“找不到”与“已换入”。 */
-export async function hasWorkspaceReadTarget(settingsRoot: string, id: string, rootPath: string) {
+export async function hasWorkspaceReadTarget(settingsRoot: string, id: string, rootPath: string, onVerified?: (instance: string) => void) {
   const state = await readStoreAsync(settingsRoot).catch(missingStore);
   const observed = await observeRoot(state, id, rootPath);
   if (!observed && !await fs.promises.access(rootPath).then(() => true, () => false)) return false;
   baselineForRoot(settingsRoot, id, rootPath, state, observed);
+  if (observed) onVerified?.(observed);
   return true;
 }
 
@@ -307,7 +312,7 @@ export function writeWorkspaceSyncBaseline(
   return true;
 }
 
-export type WorkspacePublicationKind = "content" | "viewports" | "identity";
+export type WorkspacePublicationKind = "content" | "viewports" | "identity" | "rename";
 
 type WorkspacePublication = {
   beforeHash: string;
@@ -324,6 +329,7 @@ function planPublication(
   confirmed: WorkspaceSyncBaseline,
   writable: boolean,
   publication: WorkspacePublication,
+  recorded: WorkspaceSyncBaseline | undefined,
 ) {
   const { rootPath, revision, contentHash, nativeInstance } = confirmed;
   const { beforeHash, beforeRevision } = publication;
@@ -340,6 +346,11 @@ function planPublication(
     ? { revision: beforeRevision, contentHash: beforeHash } : undefined;
   const prepared = prior && (!divergent || preserved)
     ? { ...prior, pending: { revision, contentHash, ...(preserved ? { preserved } : {}) } } : undefined;
+  // 改名不能顺带采纳外改，未落盘的进程记忆也不是用户确认。
+  if (publication.kind === "rename" && (!writable || divergent || !prepared || !recorded || beforeRevision === undefined
+    || !matches(recorded, { rootPath, revision: beforeRevision, contentHash: beforeHash }))) {
+    throw new Error("project_binding_stale");
+  }
   return { prior, divergent, preserved, prepared };
 }
 
@@ -394,6 +405,7 @@ export async function writeWorkspaceSyncBaselineAsync(
               try {
                 await writeJsonFileAtomicAsync(target, store);
               } catch (error) {
+                if (publication?.kind === "rename" && entry.pending) throw error;
                 if (publication || (inspection && registered) || (operation && "created" in operation)) return false;
                 throw error;
               }
@@ -411,10 +423,14 @@ export async function writeWorkspaceSyncBaselineAsync(
           const confirmed = { rootPath, revision, contentHash, ...proof };
           if (publication) {
             const { beforeHash, beforeRevision } = publication;
-            const { prior, divergent, preserved, prepared } = planPublication(registered, confirmed, writable, publication);
+            const { prior, divergent, preserved, prepared } = planPublication(
+              registered, confirmed, writable, publication,
+              publication.kind === "rename" ? registeredProject(store, id, undefined) : undefined,
+            );
             concurrentSync.delete(id);
             if (divergent) await publication.preserve?.();
             const staged = prepared && await persist(prepared);
+            if (publication.kind === "rename" && !staged) throw new Error("project_binding_stale");
             const finish = async (entry: WorkspaceSyncBaseline) => {
               // 发布过程中若整表已损坏、升级或被别处更新，不用过时的副本作确认或回滚。
               const latest = await readStoreAsync(settingsRoot).catch(() => null);

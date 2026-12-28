@@ -8,7 +8,9 @@ import {
   subscribeWorkbenchProjectPersistence,
   type WorkbenchProjectSaveBaseline,
 } from './workbenchProjectSession'
-import type { WorkbenchProjectPayload, WorkbenchProjectRecordV1 } from './projectRecordSchema'
+import type { ProjectRenameCommand, ProjectRenameReceipt } from '../../../electron/shared/contracts/projectSave'
+import { applyRenameReceipt, sameProjectInstance } from './projectRename'
+import type { WorkbenchProjectRecordV1 } from './projectRecordSchema'
 import { retireStoryboardTableViews } from './storyboardTableRetirement'
 import { migrateProjectRecord, type CategoryMigrationDiagnostic } from './projectCategoryMigration'
 import { migrateProjectV51ToV60 } from './projectV51ToV60Migration'
@@ -79,8 +81,8 @@ function writeLastActiveProjectId(projectId: string): void {
 
 export type WorkbenchProjectPersistenceService = {
   hydrateProject: (projectId: string, guard: ProjectOpening) => Promise<WorkbenchProjectRecordV1 | null>
-  /** 改名 + 把当前内存内容落盘。项目名只在这里（和项目库改名）写；自动保存绝不写名字。 */
-  renameProjectAndPersist: (project: LocalProjectSummary, payload: WorkbenchProjectPayload) => Promise<WorkbenchProjectRecordV1>
+  /** 改名没有正文写权限。撤销也只提交一个改名意图。 */
+  renameInSession: (project: LocalProjectSummary, nextName: string, undoOf?: ProjectRenameCommand['undoOf']) => Promise<ProjectRenameReceipt | null>
   bindProjectPersistence: (input: {
     project: LocalProjectSummary
     isHydrating: () => boolean
@@ -90,22 +92,36 @@ export type WorkbenchProjectPersistenceService = {
   }) => () => Promise<void>
 }
 
-export function createWorkbenchProjectPersistenceService(deps: Dependencies): WorkbenchProjectPersistenceService {
-  let baseline: (WorkbenchProjectSaveBaseline & { readonly expectedRootPath?: string }) | undefined
+type Opening = WorkbenchProjectSaveBaseline & {
+  readonly expectedRootPath?: string
+  pending?: Promise<unknown>
+}
 
-  const renameProjectAndPersist = async (project: LocalProjectSummary, payload: WorkbenchProjectPayload): Promise<WorkbenchProjectRecordV1> => {
-    const owner = baseline
-    const expectedRootPath = owner?.savedRecord.id === project.id ? owner.expectedRootPath : undefined
-    if (expectedRootPath === undefined) await renameLocalProject(project.id, project.name)
-    else await renameLocalProject(project.id, project.name, expectedRootPath)
-    const localSaved = expectedRootPath === undefined ? await saveLocalProject(project.id, payload)
-      : await saveLocalProject(project.id, payload, undefined, { expectedRootPath })
-    if (owner?.savedRecord.id === localSaved.id) owner.savedRecord = localSaved
-    if (deps.isActiveProject(localSaved.id)) {
-      writeLastActiveProjectId(localSaved.id)
-      deps.setActiveProject(localSaved)
-    }
-    return localSaved
+// 同一次打开中，让改名和正文依次接收彼此的回执。空闲时同步发出，保留 pagehide 的最后一次 IPC。
+function writeInOpening<T>(owner: Opening | undefined, write: () => Promise<T>): Promise<T> {
+  if (!owner) return write()
+  const pending = owner.pending ? owner.pending.then(write, write) : write()
+  owner.pending = pending
+  return pending.finally(() => {
+    if (owner.pending === pending) owner.pending = undefined
+  })
+}
+
+export function createWorkbenchProjectPersistenceService(deps: Dependencies): WorkbenchProjectPersistenceService {
+  let baseline: Opening | undefined
+
+  const renameInSession: WorkbenchProjectPersistenceService['renameInSession'] = (target, nextName, undoOf) => {
+    const owner = baseline && sameProjectInstance(baseline.savedRecord, target) ? baseline : undefined
+    return writeInOpening(owner, async () => {
+      if (owner && (owner !== baseline || !deps.isActiveProject(target.id))) return null
+      const receipt = await renameLocalProject(target, nextName, undoOf)
+      // r1 编辑 → 后台交图 r2 → 改名 r3：显示可以跟到 r3，旧稿仍只基于 r1。
+      if (owner && receipt && !receipt.registrationPending && owner.savedRecord.revision === receipt.parentRevision) {
+        const summary = applyRenameReceipt(owner.savedRecord, receipt)
+        if (summary) owner.savedRecord = { ...owner.savedRecord, ...summary }
+      }
+      return receipt
+    })
   }
 
   const bindProjectPersistence = (input: {
@@ -121,14 +137,22 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
       baseline: opened,
       isHydrating: input.isHydrating,
       canPersist: () => (!opened || baseline === opened) && input.canPersist(),
-      saveProject: async (_projectId, payload, saveOptions) => {
-        // 只写内容。名字不是自动保存的字段：input.project 是「打开那一刻」的快照，名字可能早被别的路径改过。
-        const expectedRootPath = opened?.expectedRootPath
-        const localSaved = await saveLocalProject(input.project.id, payload, undefined,
-          expectedRootPath === undefined ? saveOptions : { ...saveOptions, expectedRootPath })
+      saveProject: (_projectId, payload, saveOptions) => writeInOpening(opened, async () => {
+        const expectedRootPath = opened?.expectedRootPath ?? input.project.rootPath
+        const options = saveOptions?.viewportsOnly ? saveOptions : {
+          previousRecord: opened?.savedRecord ?? saveOptions?.previousRecord ?? { ...input.project, version: 1 as const, payload },
+        }
+        const localSaved = await saveLocalProject(input.project.id, payload, undefined, {
+          ...options, ...(expectedRootPath === undefined ? {} : { expectedRootPath }),
+        })
+        if (opened && !saveOptions?.viewportsOnly) {
+          // 保存返回的清单不一定带本机目录身份，必须沿用本轮实际打开的目录。
+          const { rootPath, nativeDirectoryInstance } = opened.savedRecord
+          opened.savedRecord = { ...localSaved, rootPath, nativeDirectoryInstance }
+        }
         if (input.canPersist()) writeLastActiveProjectId(localSaved.id)
-        return localSaved
-      },
+        return opened && !saveOptions?.viewportsOnly ? opened.savedRecord : localSaved
+      }),
       onSaved: (record) => {
         input.onSaved(record)
         announceQuarantine(record.id) // 这次保存另存了被隔离的项 → 提醒一次
@@ -218,7 +242,7 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
 
   return {
     hydrateProject,
-    renameProjectAndPersist,
+    renameInSession,
     bindProjectPersistence,
   }
 }

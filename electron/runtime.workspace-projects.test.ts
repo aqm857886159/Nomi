@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fixtureRename } from "./projects/__tests__/fixtureRename";
 import { createProject, deleteProject, listProjects, readProject, resolveProjectRelativePath, saveProject } from "./runtime";
 import { canCreateSymlink } from "./testSupport/canCreateSymlink";
 import { workspaceProjectFile } from "./workspace/workspacePaths";
@@ -117,9 +118,16 @@ describe("runtime workspace project APIs", () => {
   it("saveProject updates workspace manifest payload", async () => {
     const workspaceRoot = makeTempDir();
     const created = createProject({ rootPath: workspaceRoot, name: "Save Runtime", payload: { draft: 1 } });
+    const rename = fixtureRename(created.id, "Saved Runtime");
     vi.setSystemTime(new Date("2026-05-31T12:30:00Z"));
 
-    const saved = await saveProject(created.id, { name: "Saved Runtime", payload: { draft: 2 } });
+    const receipt = await saveProject(created.id, rename);
+    expect(receipt).toMatchObject({
+      kind: "rename", name: "Saved Runtime", previousName: created.name,
+      parentRevision: created.revision, revision: (created.revision ?? 0) + 1,
+    });
+    expect(readProject(created.id)?.payload).toEqual({ draft: 1 });
+    const saved = await saveProject(created.id, { kind: "content", baseRevision: receipt!.revision, payload: { draft: 2 } });
     const raw = JSON.parse(fs.readFileSync(workspaceProjectFile(workspaceRoot), "utf8"));
 
     expect(saved).toMatchObject({
@@ -127,9 +135,10 @@ describe("runtime workspace project APIs", () => {
       name: "Saved Runtime",
       updatedAt: Date.parse("2026-05-31T12:30:00Z"),
       savedAt: Date.parse("2026-05-31T12:30:00Z"),
-      revision: (created.revision ?? 0) + 1,
+      revision: (created.revision ?? 0) + 2,
       payload: { draft: 2 },
     });
+    expect(raw.name).toBe("Saved Runtime");
     expect(raw.payload).toEqual({ draft: 2 });
   });
 
@@ -264,7 +273,7 @@ describe("runtime workspace project APIs", () => {
   });
 
   it("does not create new fixed-root projects when saving an unknown project id", async () => {
-    await expect(saveProject("missing-id", { name: "Missing", payload: {} })).rejects.toThrow(/workspace project/i);
+    await expect(saveProject("missing-id", { kind: "content", baseRevision: 0, payload: {} })).rejects.toThrow(/workspace project/i);
     expect((await listProjects())).toEqual([]);
   });
 

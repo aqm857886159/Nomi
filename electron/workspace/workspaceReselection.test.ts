@@ -26,11 +26,11 @@ async function fixture(external = false) {
   const next = path.join(base, "new", "春天-终版");
   fs.mkdirSync(path.dirname(next));
   const origin = external ? { source: "folder" as const } : { source: "native" as const, nativeRootPath: defaultProjectsRoot };
-  const { id } = await createWorkspaceProjectAsync({ rootPath: root, origin, record: { name: "春天", payload: { cut: 1 } } }, deps);
+  const { id, revision } = await createWorkspaceProjectAsync({ rootPath: root, origin, record: { name: "春天", payload: { cut: 1 } } }, deps);
   const baseline = path.join(settingsRoot, "workspace-sync-baseline.json");
   const files = () => [recentWorkspacesPath(settingsRoot), baseline].map(file => fs.readFileSync(file));
   const select = (folder: string) => prepareWorkspaceRegistration(deps, folder);
-  return { id, deps, root, next, files, select, baseline };
+  return { id, revision, deps, root, next, files, select, baseline };
 }
 
 const confirm = { confirmed: true as const, isSafe: () => true };
@@ -64,12 +64,12 @@ describe("reselect a project through the desktop registration gate", () => {
     restoreProjectBackup(f.next, f.root);
     expect(await listWorkspaceProjects(f.deps)).toContainEqual(expect.objectContaining({ id: f.id, missing: false }));
     await expect(readWorkspaceProjectAsync(f.id, f.deps)).resolves.toMatchObject({ id: f.id });
-    await expect(saveWorkspaceProject(f.id, { payload: { cut: 0 } }, f.deps)).rejects.toThrow();
+    await expect(saveWorkspaceProject(f.id, { kind: "content", baseRevision: f.revision, payload: { cut: 0 } }, f.deps)).rejects.toThrow();
     expect(f.files()).toEqual(before);
     const choice = await f.select(f.root);
     if (choice.status !== "candidate") throw new Error(choice.status);
     expect(await choice.commit(confirm)).toMatchObject({ status: "committed" });
-    await saveWorkspaceProject(f.id, { payload: { cut: 2 } }, f.deps);
+    await saveWorkspaceProject(f.id, { kind: "content", baseRevision: f.revision, payload: { cut: 2 } }, f.deps);
     expect(JSON.parse(fs.readFileSync(workspaceProjectFile(f.next), "utf8")).payload).toMatchObject({ cut: 1 });
     await removeWorkspaceReference(f.deps.settingsRoot, f.id);
     suppressLegacyProjectRediscovery(f.root);

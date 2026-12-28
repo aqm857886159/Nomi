@@ -3,6 +3,7 @@ import { logWarn } from "../logging/logger";
 import { coverWithoutDamage } from "./canvasLogDamageRepair";
 import { isWorkspaceBoundaryError, readWorkspaceManifest, readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
 import { WorkspaceManifestLockBusyError } from "./workspaceManifestLock";
+import { nativeDirectoryInstanceAsync } from "./workspaceSyncBaseline";
 import { workspaceNomiDirAsync } from "./workspacePaths";
 import { restoredWorkspaceSnapshot } from "./workspaceRegistryRecovery";
 import {
@@ -12,7 +13,10 @@ import {
   type WorkspaceProjectRecordV2,
 } from "./workspaceTypes";
 
-export type WorkspaceProjectSummary = Omit<WorkspaceProjectRecordV2, "payload"> & ProjectCardCover & {
+// 仅本次展示的目录凭据，不进入清单、备份或位置表。
+export type WorkspaceReadRecord = WorkspaceProjectRecordV2 & { nativeDirectoryInstance?: string };
+
+export type WorkspaceProjectSummary = Omit<WorkspaceReadRecord, "payload"> & ProjectCardCover & {
   rootPath: string;
   missing: boolean;
   source: WorkspaceProjectSource;
@@ -45,7 +49,7 @@ function withoutPayload(
 }
 
 export async function readWorkspaceProjectSummary(
-  entry: RecentWorkspaceEntry,
+  entry: RecentWorkspaceEntry & { verifiedInstance?: string },
   settingsRoot: string,
 ): Promise<WorkspaceProjectSummary> {
   const source = persistedProjectSource(entry);
@@ -69,6 +73,7 @@ export async function readWorkspaceProjectSummary(
   // 每一项的读取错误只落在这一张卡上，绝不让一项拖垮整页（V-plibrary N2）：
   // 别的写者正锁着清单 = 暂时的，退回普通登记卡、下次刷新就好；其余读不出来 = 置灰卡，说清原因。
   let manifest: WorkspaceProjectRecordV2 | null;
+  let instance: string | undefined;
   try {
     if (entry.missing) {
       // 目录身份失配也会标 missing。先只查 .nomi 本身的边界，不能把越界当成文件夹丢失。
@@ -78,6 +83,8 @@ export async function readWorkspaceProjectSummary(
         ? withoutPayload({ ...preview, lastKnownRootPath: entry.rootPath }, entry.rootPath, false, "folder")
         : registryCard(true);
     }
+    // 列库时已验证过的目录实例只在这次读取中复用，绝不落进位置表。
+    instance = entry.verifiedInstance ?? await nativeDirectoryInstanceAsync(entry.rootPath);
     manifest = (await readWorkspaceManifestSnapshotAsync(entry.rootPath)) ?? readWorkspaceManifest(entry.rootPath);
   } catch (error) {
     if (error instanceof WorkspaceManifestLockBusyError) return registryCard(false);
@@ -87,5 +94,8 @@ export async function readWorkspaceProjectSummary(
   }
   if (!manifest || manifest.id !== entry.id) return registryCard(false);
   const summary = withoutPayload({ ...manifest, lastKnownRootPath: entry.rootPath }, entry.rootPath, false, source);
+  if (!manifest.immutableProjectUuid && instance && instance === await nativeDirectoryInstanceAsync(entry.rootPath)) {
+    summary.nativeDirectoryInstance = instance;
+  }
   return { ...summary, ...projectCardCover(manifest, coverWithoutDamage(manifest, entry.rootPath)) };
 }

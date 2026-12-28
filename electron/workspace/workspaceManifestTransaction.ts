@@ -30,6 +30,8 @@ export type WorkspaceManifestTransaction = {
   sync?: {
     settingsRoot: string; rootPath: string; id: string; revision: number;
     kind: WorkspacePublicationKind; beforeCommit?: () => Promise<void>;
+    expectedFingerprint?: string;
+    registered?: (confirmed: boolean) => void;
     retained?: (key: string, created: boolean) => void;
   };
   writtenContentHash: (filePath: string) => string | null;
@@ -305,8 +307,19 @@ function createTransaction(
         await assertWorkspaceManifestLockOwnedAsync(lease);
         await this.transaction.sync.beforeCommit();
       }
+      // 只改名时不能先换备份再发现原件或登记已变。等原始字节与登记都核准后，才依次换备份、正本。
+      const rename = this.transaction.sync?.kind === "rename";
+      let backup: Extract<StagedWorkspaceManifestOperation, { type: "replace-json" }> | undefined;
+      if (rename && (initial?.status !== "ok" || !initial.original)) throw new Error("project_binding_stale");
       for (const operation of operations) {
         await assertWorkspaceManifestLockOwnedAsync(lease);
+        if (rename && operation.target !== manifestPath) {
+          if (operation.type !== "replace-json" || backup || operation.target !== canonicalTransactionPath(lease, workspaceProjectBackupFile(lease.canonicalRootPath))) {
+            throw new Error("project_binding_stale");
+          }
+          backup = operation;
+          continue;
+        }
         if (operation.type === "replace-json") {
           const sync = operation.target === manifestPath && this.transaction.sync;
           // 旧内嵌素材和本次编辑都可能暂存正本。只发布最终字节，让预记、备份与实际正本相符。
@@ -327,27 +340,35 @@ function createTransaction(
                 if (side.key !== beforeHash) await retain(side.key, side.bytes);
               }
             }
-            await writeWorkspaceSyncBaselineAsync(settingsRoot, id, { rootPath, revision, contentHash }, {
+            if (kind === "rename" && ((sync.expectedFingerprint !== undefined && beforeHash !== sync.expectedFingerprint)
+              || workspaceFileStamp(await fs.promises.lstat(manifestPath, { bigint: true })) !== stamp)) {
+              throw new Error("project_binding_stale");
+            }
+            const confirmed = await writeWorkspaceSyncBaselineAsync(settingsRoot, id, { rootPath, revision, contentHash }, {
               beforeHash, beforeRevision, kind,
               verifyOwnership: () => assertWorkspaceManifestLockOwnedAsync(lease),
               preserve: retained ? () => retain(beforeHash, bytes) : undefined,
-              publish: () => publish(async () => {
-                if (!retained) return;
-                const current = workspaceFileStamp(await fs.promises.lstat(manifestPath, { bigint: true }));
-                if (current === stamp) return current;
-                const latest = await fs.promises.readFile(await canonicalTransactionPathAsync(lease, manifestPath));
-                const key = workspaceFingerprint(latest);
-                if (key !== beforeHash) {
-                  // Never publish a viewport-only snapshot over a newer story.
-                  if (kind !== "content" || !old || !parseWorkspaceConflict(latest, id, old)) throw new Error("project_binding_stale");
-                  await retain(key, latest);
-                }
-                // While preserving that copy, another delivery may have arrived.
-                await assertWorkspaceManifestLockOwnedAsync(lease);
-                if (workspaceFileStamp(await fs.promises.lstat(manifestPath, { bigint: true })) !== current) throw new Error("project_binding_stale");
-                return current;
-              }),
+              publish: async () => {
+                if (backup) await persistJsonBytesAsync(lease, backup.target, backup.bytes);
+                await publish(async () => {
+                  if (!retained && kind !== "rename") return;
+                  const current = workspaceFileStamp(await fs.promises.lstat(manifestPath, { bigint: true }));
+                  if (current === stamp) return current;
+                  const latest = await fs.promises.readFile(await canonicalTransactionPathAsync(lease, manifestPath));
+                  const key = workspaceFingerprint(latest);
+                  if (key !== beforeHash) {
+                    // Never publish a viewport-only snapshot over a newer story.
+                    if (kind !== "content" || !old || !parseWorkspaceConflict(latest, id, old)) throw new Error("project_binding_stale");
+                    await retain(key, latest);
+                  }
+                  // While preserving that copy, another delivery may have arrived.
+                  await assertWorkspaceManifestLockOwnedAsync(lease);
+                  if (workspaceFileStamp(await fs.promises.lstat(manifestPath, { bigint: true })) !== current) throw new Error("project_binding_stale");
+                  return current;
+                });
+              },
             });
+            sync.registered?.(confirmed);
           } else {
             await publish();
             await assertWorkspaceManifestLockOwnedAsync(lease);

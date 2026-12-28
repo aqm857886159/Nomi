@@ -442,7 +442,7 @@ function createMutationContext(
               images,
             ).value;
       // 改身份等原样搬运保留原件。只有提交新内容时才重新生成兼容字段，先合并外层再清除已删的画幅。
-      const contentChanged = "payload" in nextRaw && nextRaw.payload !== mainRawBaseline?.payload && nextRaw.payload !== backupRawBaseline?.payload;
+      const contentChanged = options.sync?.kind !== "viewports" && "payload" in nextRaw && nextRaw.payload !== mainRawBaseline?.payload && nextRaw.payload !== backupRawBaseline?.payload;
       const value = contentChanged ? protectTimelineAspects(persistedValue, mainRawBaseline, frozenCurrent) : persistedValue;
       const saved = persistValidated(transaction.manifestPath, value, "manifest", authoritativeIdentity);
       if (options.sync) transaction.sync = { ...options.sync, id: saved.record.id, revision: saved.record.revision };

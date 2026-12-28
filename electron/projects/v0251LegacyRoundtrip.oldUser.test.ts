@@ -4,6 +4,7 @@ import { notifications } from '@mantine/notifications'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { buildWorld, seedOldUserData } from '../../tests/world'
+import type { ProjectSaveCommand } from '../shared/contracts/projectSave'
 import { createProject, readProject, readProjectAsync, saveProject } from './repository'
 import { openWorkspaceFolder } from '../workspace/workspaceIpc'
 import type { GenerationCanvasSnapshot } from '../../src/workbench/generationCanvas/model/generationCanvasTypes'
@@ -41,6 +42,7 @@ vi.mock('electron', () => ({
 
 type SavedProject = {
   id: string
+  revision?: number
   payload: Record<string, unknown> & {
     timeline: TimelineState
     generationCanvas: GenerationCanvasSnapshot
@@ -95,7 +97,7 @@ async function saveViaScale(scale: number): Promise<void> {
 
 beforeEach(() => {
   const storage = new Map<string, string>()
-  const save = async (id: string, record: unknown) => ({ ok: true, value: await saveProject(id, structuredClone(record)) })
+  const save = async (id: string, command: ProjectSaveCommand) => ({ ok: true, value: await saveProject(id, structuredClone(command)) })
   vi.stubGlobal('window', {
     nomiDesktop: {
       projects: { read: readProject, readAsync: readProjectAsync, listAsync: async () => [], save },
@@ -153,7 +155,7 @@ describe('v0.25.1 旧项目组合载荷往返（nodes + groups + timeline）', (
     expect(expectedTimeline.textClips).toHaveLength(3)
 
     await saveProject(baseRecord.id, {
-      ...baseRecord,
+      kind: 'content', baseRevision: baseRecord.revision ?? 0,
       payload: {
         ...baseRecord.payload,
         timeline: structuredClone(expectedTimeline),

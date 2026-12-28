@@ -250,7 +250,7 @@ function mutateRegistryAsync<T>(
   });
 }
 
-function sortRecentWorkspaces(entries: RecentWorkspaceEntry[]): RecentWorkspaceEntry[] {
+function sortRecentWorkspaces<T extends RecentWorkspaceEntry>(entries: T[]): T[] {
   return [...entries].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt || a.name.localeCompare(b.name));
 }
 
@@ -276,14 +276,14 @@ export function listRecentWorkspaces(settingsRoot: string): RecentWorkspaceEntry
 export async function listRecentWorkspacesAsync(
   settingsRoot: string,
   limit: <T>(task: () => Promise<T>) => Promise<T>,
-): Promise<RecentWorkspaceEntry[]> {
+): Promise<Array<RecentWorkspaceEntry & { verifiedInstance?: string }>> {
   const entries = readRecentWorkspaceEntries(settingsRoot);
   const origins = await nativeOrigins(settingsRoot);
   const withState = await Promise.all(
     entries.map((entry) =>
       limit(async () => ({
         ...entry,
-        missing: !(await origins.available(entry.id, entry.rootPath)),
+        ...(await origins.presence(entry.id, entry.rootPath)),
       })),
     ),
   );

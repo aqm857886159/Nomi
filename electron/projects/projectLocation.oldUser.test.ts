@@ -212,7 +212,7 @@ it("0.24.1 项目库升级：外盘离线时保留登记，编辑正常项目后
   expect(filesOf(base)).toEqual(original);
 
   const edited = { marker: current.marker, editedAfterUpgrade: true };
-  await saveProject(current.id, { name: current.name, payload: edited });
+  await saveProject(current.id, { kind: "content", baseRevision: readProject(current.id)!.revision ?? 0, payload: edited });
   expect((await startApp()).filter(item => item.missing).map(item => item.id)).toEqual([external.id]);
   expect(registered()).toEqual(expected);
   expect(fs.existsSync(external.folder)).toBe(false);
@@ -264,7 +264,7 @@ describe.each(RELEASES)("老用户的项目库（%s 落的）", (release) => {
     // 渲染层「保存」走的 saveProject：版本加一、新内容落进项目自己的文件夹、读回来是新内容。
     for (const item of old.projects) {
       const before = readProject(item.id);
-      const saved = await saveProject(item.id, { name: item.name, payload: { marker: item.marker, editedAfterUpgrade: true } });
+      const saved = await saveProject(item.id, { kind: "content", baseRevision: before!.revision ?? 0, payload: { marker: item.marker, editedAfterUpgrade: true } });
       expect(saved.revision, item.name).toBe((before?.revision ?? 0) + 1);
       const onDisk = JSON.parse(fs.readFileSync(path.join(item.folder, ".nomi", "project.json"), "utf8")) as { id: string; payload: unknown };
       expect(onDisk, item.name).toMatchObject({ id: item.id, payload: { marker: item.marker, editedAfterUpgrade: true } });
@@ -407,7 +407,7 @@ describe.each(RELEASES)("老用户的项目库（%s 落的）", (release) => {
       expect(opened.id).toBe(item.id);
       expectBoundTo(item.id, movedFolder());
       expect(readProject(item.id)).toMatchObject({ id: item.id, payload: { marker: item.marker } });
-      await saveProject(item.id, { name: item.name, payload: { marker: item.marker, editedAfterMove: true } });
+      await saveProject(item.id, { kind: "content", baseRevision: readProject(item.id)!.revision ?? 0, payload: { marker: item.marker, editedAfterMove: true } });
       expect(JSON.parse(fs.readFileSync(path.join(movedFolder(), ".nomi", "project.json"), "utf8"))).toMatchObject({ payload: { editedAfterMove: true } });
 
       await startApp();
@@ -469,7 +469,7 @@ describe.each(RELEASES)("老用户的项目库（%s 落的）", (release) => {
 
     await startApp();
     expectKeySetsUnchanged("启动列举");
-    for (const item of old.projects) await saveProject(item.id, { name: item.name, payload: { marker: item.marker, step: "save" } });
+    for (const item of old.projects) await saveProject(item.id, { kind: "content", baseRevision: readProject(item.id)!.revision ?? 0, payload: { marker: item.marker, step: "save" } });
     expectKeySetsUnchanged("逐个保存");
 
     const external = project("external");

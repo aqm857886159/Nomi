@@ -38,6 +38,7 @@ import { createProjectGateway } from '../../../electron/capabilityCore/gateway'
 import { setRendererTarget } from '../../../electron/capabilityCore/rendererBridge'
 import { runtimeBridge } from '../../../electron/preload/runtimeBridge'
 import { projectDirById, readProject, saveProject } from '../../../electron/projects/repository'
+import { projectSaveRequestSchema } from '../../../electron/shared/contracts/projectSave'
 import { readProjectForOpening } from '../../../electron/projects/projectOpenRead'
 import { handleDocumentEditConfirmation } from '../../../electron/capabilityCore/mcpDocumentConfirmation'
 import { getWorkspaceRepositoryDeps } from '../../../electron/runtimePaths'
@@ -154,7 +155,8 @@ const MINE = 'shot-1'
 async function projectWithOneShot(name: string): Promise<string> {
   const { id } = createNamedProject(name)
   const record = readProject(id)!
-  await saveProject(id, { ...record, payload: { ...(record.payload as object), generationCanvas: {
+  if (record.revision === undefined) throw new Error('Missing fixture project revision')
+  await saveProject(id, { kind: 'content', baseRevision: record.revision, payload: { ...(record.payload as object), generationCanvas: {
     nodes: [{ id: MINE, kind: 'text', title: '创作者的镜头', prompt: '原来的字', position: { x: 0, y: 0 }, categoryId: 'shots', shotIndex: 1 }], edges: [], groups: [],
   } } })
   return id
@@ -184,7 +186,8 @@ const script = (id: string, content: Block[]): DiskDocument & { version: 1 } => 
 async function projectWithScripts(name: string, payload: Record<string, unknown>): Promise<string> {
   const id = await projectWithOneShot(name)
   const record = readProject(id)!
-  await saveProject(id, { ...record, payload: { ...(record.payload as object), ...payload } })
+  if (record.revision === undefined) throw new Error('Missing fixture project revision')
+  await saveProject(id, { kind: 'content', baseRevision: record.revision, payload: { ...(record.payload as object), ...payload } })
   return id
 }
 const oneScript = (name: string) => projectWithScripts(name, { workbenchDocuments: [script('doc-1', FORMATTED)], activeDocumentId: 'doc-1' })
@@ -207,10 +210,11 @@ beforeEach(() => {
     }) }, projects: {
       readAsync: async (id: string) => structuredClone(readProject(id)),
       listAsync: async () => [],
-      save: async (id: string, record: unknown) => {
-        const saved = structuredClone(record)
+      save: async (id: string, input: unknown) => {
+        const request = structuredClone([id, input])
         await passGate('save')
-        return { ok: true, value: structuredClone(await saveProject(id, saved)) }
+        const [, command] = projectSaveRequestSchema.parse(request)
+        return { ok: true, value: structuredClone(await saveProject(id, command)) }
       },
     } },
     localStorage: { getItem: () => null, setItem: () => {} },
@@ -468,7 +472,11 @@ describe('an outside write into the script', () => {
     const id = await oneScript('两个写者')
     const record = readProject(id)!
     const theirs = [...FORMATTED, paragraph('先存的一段')]
-    const saving = saveProject(id, { ...record, payload: { ...(record.payload as object), workbenchDocuments: [script('doc-1', theirs)] } })
+    if (record.revision === undefined) throw new Error('Missing fixture project revision')
+    const saving = saveProject(id, {
+      kind: 'content', baseRevision: record.revision,
+      payload: { ...(record.payload as object), workbenchDocuments: [script('doc-1', theirs)] },
+    })
     await Promise.all([saving, writeScript(id, '后加的一段')])
     expect(blocksIn(documentsOnDisk(id)[0].contentJson)).toEqual([...theirs, paragraph('后加的一段')])
   })

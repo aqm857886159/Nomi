@@ -94,7 +94,7 @@ describe("legacyProjectDirById（folder rename 自愈）", () => {
     const cast = { zoom: 0.5, offset: { x: -3, y: 4 } };
     const raw = { id: "legacy-views", name: "My/Film", version: 1, payload: { categoryViewports: { shots } } };
     fs.writeFileSync(file, JSON.stringify(raw));
-    await saveProject(raw.id, { viewportsOnly: true, payload: { categoryViewports: { cast } } });
+    await saveProject(raw.id, { kind: "viewports", payload: { categoryViewports: { cast } } });
     expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({ ...raw, payload: { categoryViewports: { shots, cast } } });
   });
 

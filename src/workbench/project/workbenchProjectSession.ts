@@ -226,7 +226,7 @@ function createProjectSaveQueue(input: {
     const cursor = next.cursor()
     if (typeof cursor === 'number') next.payload.generationCanvasLastSeq = cursor
     else if (!next.useLatestReceipt) next.payload.generationCanvasLastSeq = await cursor
-    return next.useLatestReceipt
+    return next.useLatestReceipt || input.receipt.savedRecord
       ? input.saveProject(next.projectId, next.payload, { previousRecord: input.receipt.savedRecord })
       : input.saveProject(next.projectId, next.payload)
   }
@@ -241,6 +241,15 @@ function createProjectSaveQueue(input: {
         try {
           const saved = await write(next)
           if (saved === null) continue
+          if (next.viewportsOnly) {
+            // 视角落盘不代表编辑器已经吸收盘上的其他改动，也不能解除正文写入失败。
+            const prior = input.receipt.savedRecord ?? next.previousRecord
+            input.receipt.savedRecord = {
+              ...prior,
+              payload: { ...prior.payload, categoryViewports: { ...prior.payload.categoryViewports, ...next.payload.categoryViewports } },
+            }
+            continue
+          }
           input.receipt.savedRecord = saved
           failed = false
           if (input.isActive()) input.onSaved(saved)

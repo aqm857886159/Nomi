@@ -262,7 +262,7 @@ describe('MCP semantic operation production-path matrix', () => {
     expect(fallbackDocument.result?.structuredContent).toEqual(expect.objectContaining({ text: expect.any(String) }))
     const currentRecord = readWorkspaceProject(PROJECT_ID, fixture.deps)!
     await saveWorkspaceProject(PROJECT_ID, {
-      ...currentRecord,
+      kind: 'content', baseRevision: currentRecord.revision,
       payload: { ...(currentRecord.payload as Record<string, unknown>), activeDocumentId: 42 },
     }, fixture.deps)
     const noActiveId = await client.call(31, 'nomi_document_read', { leaseHandle, scope: 'full' })
@@ -315,14 +315,14 @@ describe('MCP semantic operation production-path matrix', () => {
       faulty.protocol.dispose()
     }
     await saveWorkspaceProject(PROJECT_ID, {
-      ...(readWorkspaceProject(PROJECT_ID, fixture.deps) as Record<string, unknown>),
+      kind: 'content', baseRevision: readWorkspaceProject(PROJECT_ID, fixture.deps)!.revision,
       payload: { workbenchDocuments: [], activeDocumentId: 'doc-1' },
     }, fixture.deps)
     const missingDocument = await client.call(27, 'nomi_document_read', { leaseHandle, scope: 'full' })
     expect(missingDocument.result?.isError).toBe(true)
     expect(outcomeCode(missingDocument)).toBe('document_not_found')
     await saveWorkspaceProject(PROJECT_ID, {
-      ...((readWorkspaceProject(PROJECT_ID, fixture.deps) as Record<string, unknown>)),
+      kind: 'content', baseRevision: readWorkspaceProject(PROJECT_ID, fixture.deps)!.revision,
       payload: { activeDocumentId: 'doc-1' },
     }, fixture.deps)
     const missingDocumentNoArray = await client.call(33, 'nomi_document_read', { leaseHandle, scope: 'full' })

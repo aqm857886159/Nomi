@@ -7,6 +7,7 @@ import { creationBridge } from "./preload/creationBridge";
 import { mediaBridge } from "./preload/mediaBridge";
 import { modelOnboardingBridge } from "./preload/modelOnboardingBridge";
 import { runtimeBridge } from "./preload/runtimeBridge";
+import type { ProjectRenameNotice, ProjectSaveCommand } from "./shared/contracts/projectSave";
 import type { ProjectDeleteIntent } from "./shared/projectDeleteIntent";
 import type { UserPromptRestoreSnapshot } from "./shared/contracts/promptLibrary";
 
@@ -161,8 +162,9 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
     show: (payload: unknown) => ipcRenderer.invoke("nomi:notifications:show", payload),
   },
   projects: {
-    onChanged: (callback: () => void) => {
-      const notify = () => callback();
+    onChanged: (callback: (change?: ProjectRenameNotice) => void) => {
+      const notify = (_event: Electron.IpcRendererEvent, change?: ProjectRenameNotice) =>
+        change ? callback({ id: change.id, revision: change.revision }) : callback();
       ipcRenderer.on("nomi:projects:changed", notify);
       return () => { ipcRenderer.removeListener("nomi:projects:changed", notify); };
     },
@@ -179,8 +181,8 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
     diagnose: (projectId: string) => ipcRenderer.invoke("nomi:projects:diagnose", projectId),
     recover: (projectId: string) => ipcRenderer.invoke("nomi:projects:recover", projectId),
     // Keep the envelope as ordinary data across contextBridge; renderer unwraps it once.
-    save: (projectId: string, record: unknown) =>
-      ipcRenderer.invoke("nomi:projects:save-async", projectId, record),
+    save: (...args: [projectId: string, command: ProjectSaveCommand]) =>
+      ipcRenderer.invoke("nomi:projects:save-async", ...args),
     applyCanvasNodePatch: (input: { projectId: string; nodeId: string; patch: Record<string, unknown>; expectedBinding?: unknown }) =>
       ipcRenderer.invoke("nomi:projects:apply-canvas-node-patch", input),
     delete: (projectId: string, intent: ProjectDeleteIntent) => ipcRenderer.invoke("nomi:projects:delete", projectId, intent),
