@@ -257,30 +257,32 @@ describe("desktop foreground reads", () => {
     return { click, batch };
   }
 
-  function publishFirstRevisionInChild(
+  function publishRevisionInChild(
     deps: { settingsRoot: string; defaultProjectsRoot: string },
     targets: { id: string; root: string; saveView?: boolean }[],
+    revision = 1,
   ) {
     const child = spawnSync(process.execPath, ["--require", "tsx/cjs", "-e", `
       const { saveWorkspaceProject, drainWorkspacePersistenceWrites } = require(process.argv[1]);
-      const { targets, deps } = JSON.parse(process.argv[2]);
+      const { targets, deps, revision } = JSON.parse(process.argv[2]);
       (async () => {
         for (const { id, root, saveView } of targets) {
           const saved = await saveWorkspaceProject(id, {
-            expectedRootPath: root, payload: { cut: 1 },
+            expectedRootPath: root, payload: { cut: revision },
           }, deps);
-          if (saved.id !== id || saved.revision !== 1) throw new Error("Missing local save");
+          if (saved.id !== id || saved.revision !== revision) throw new Error("Missing local save");
+          if (saved.syncConflictIds?.length) throw new Error("Unexpected conflict with own content");
           if (saveView) {
             const view = await saveWorkspaceProject(id, {
               expectedRootPath: root, viewportsOnly: true,
               payload: { categoryViewports: { cast: { zoom: 0.5, offset: { x: 1, y: 2 } } } },
             }, deps);
-            if (view.syncConflictIds?.length) throw new Error("Unexpected conflict with own view");
+            if (view.syncConflictIds?.length) throw new Error("Unexpected conflict with own view at r" + revision);
           }
         }
         await drainWorkspacePersistenceWrites();
       })().catch(error => { console.error(error); process.exitCode = 1; });
-    `, path.resolve(__dirname, "workspaceRepository.ts"), JSON.stringify({ targets, deps })],
+    `, path.resolve(__dirname, "workspaceRepository.ts"), JSON.stringify({ targets, deps, revision })],
     { encoding: "utf8", timeout: 15_000, windowsHide: true });
     expect(child.error).toBeUndefined();
     expect(child.status, child.stderr).toBe(0);
@@ -298,7 +300,7 @@ describe("desktop foreground reads", () => {
     const mixed = Buffer.from(JSON.stringify(table));
     fs.writeFileSync(baseline, mixed);
     const deps = { settingsRoot: path.dirname(baseline), defaultProjectsRoot: path.dirname(root) };
-    publishFirstRevisionInChild(deps, [{ id, root, saveView: true }, { id: late.id, root: late.lastKnownRootPath }]);
+    publishRevisionInChild(deps, [{ id, root, saveView: true }, { id: late.id, root: late.lastKnownRootPath }]);
     const { click, batch } = libraryChecks();
     const bytes = fs.readFileSync(workspaceProjectFile(root));
     expect(JSON.parse(bytes.toString())).toMatchObject({
@@ -340,6 +342,49 @@ describe("desktop foreground reads", () => {
     });
   });
 
+  it("keeps the exit view of a resumed writer, but preserves a same-length delivery after its edit", async () => {
+    const { baseline } = fixture();
+    const { id, lastKnownRootPath: root } = await rendererCreate({ name: "Resumed", payload: { cut: 0 } });
+    const other = await rendererCreate({ name: "Other" });
+    const changed = await rendererCreate({ name: "Changed", payload: { cut: 0 } });
+    const deps = { settingsRoot: path.dirname(baseline), defaultProjectsRoot: path.dirname(root) };
+    const table = JSON.parse(fs.readFileSync(baseline, "utf8"));
+    table.projects[other.id] = { revision: -1, opaque: "preserve" };
+    const mixed = Buffer.from(JSON.stringify(table));
+    fs.writeFileSync(baseline, mixed);
+    const { click } = libraryChecks();
+    const cast = { zoom: 0.5, offset: { x: 1, y: 2 } };
+    const changedRoot = changed.lastKnownRootPath;
+    publishRevisionInChild(deps, [{ id, root }, { id: changed.id, root: changedRoot }]);
+    await expect(click(id)).resolves.toMatchObject({ status: "ready", observedRevision: 1 });
+
+    // A different writer replaces r2 between the content commit and the view-only exit.
+    const saved = await saveWorkspaceProject(changed.id, { expectedRootPath: changedRoot, payload: { cut: 2 } }, deps);
+    expect(saved.syncConflictIds ?? []).toEqual([]);
+    const file = workspaceProjectFile(changedRoot);
+    const own = fs.readFileSync(file);
+    const foreign = Buffer.from(own.toString().replace(/"cut"\s*:\s*2\b/, part => part.slice(0, -1) + "9"));
+    expect(foreign.length).toBe(own.length);
+    expect(JSON.parse(foreign.toString())).toMatchObject({ id: changed.id, revision: 2, payload: { cut: 9 } });
+    await withWorkspaceManifestStagedTransaction(changedRoot, tx => { tx.writeFile(tx.manifestPath, foreign); });
+    const exit = await saveWorkspaceProject(changed.id, {
+      expectedRootPath: changedRoot, viewportsOnly: true, payload: { categoryViewports: { cast } },
+    }, deps);
+    const key = createHash("sha256").update(foreign).digest("hex");
+    expect(exit.syncConflictIds).toContain(key);
+    expect(fs.readFileSync(workspaceProjectOriginalFile(changedRoot, "sync", key))).toEqual(foreign);
+    await expect(click(changed.id)).resolves.toMatchObject({ status: "external-change" });
+
+    // Neither child shares the library's process-local publication map.
+    publishRevisionInChild(deps, [{ id, root, saveView: true }], 2);
+    const bytes = fs.readFileSync(workspaceProjectFile(root));
+    expect(JSON.parse(bytes.toString())).toMatchObject({ id, revision: 2, payload: { cut: 2, categoryViewports: { cast } } });
+    await expect(click(id)).resolves.toMatchObject({
+      status: "ready", observedRevision: 2, contentHash: createHash("sha256").update(bytes).digest("hex"),
+    });
+    expect(fs.readFileSync(baseline)).toEqual(mixed);
+  });
+
   it("rejects a replacement while confirming a local publication's registered location", async () => {
     const { registry, baseline } = fixture();
     const { id, lastKnownRootPath: root } = await rendererCreate({ name: "F", payload: { cut: 0 } });
@@ -348,7 +393,7 @@ describe("desktop foreground reads", () => {
     table.projects[other.id] = { revision: -1, opaque: "preserve" };
     const mixed = Buffer.from(JSON.stringify(table));
     fs.writeFileSync(baseline, mixed);
-    publishFirstRevisionInChild({ settingsRoot: path.dirname(baseline), defaultProjectsRoot: path.dirname(root) }, [{ id, root }]);
+    publishRevisionInChild({ settingsRoot: path.dirname(baseline), defaultProjectsRoot: path.dirname(root) }, [{ id, root }]);
     const { click } = libraryChecks();
     await expect(click(id)).resolves.toMatchObject({ status: "ready", observedRevision: 1 });
 
@@ -401,7 +446,7 @@ describe("desktop foreground reads", () => {
 
     // Only the child publishes. The project library cannot see the child's unrecorded map.
     const targets = [{ id, root }, ...[d, e].map(row => ({ id: row.id, root: row.lastKnownRootPath }))];
-    publishFirstRevisionInChild(deps, targets);
+    publishRevisionInChild(deps, targets);
     const bytes = fs.readFileSync(manifest);
     const first = await click(id);
     const cards = await batch({} as IpcMainInvokeEvent, [id, b.id]);

@@ -132,7 +132,7 @@ async function readStoreAsync(settingsRoot: string) {
 }
 
 // 预记无法落盘时，仅在本进程内接续已发布的确切字节。原登记变了就不能再用这条依据。
-type LocalPublication = { from: WorkspaceSyncBaseline; to: WorkspaceSyncBaseline };
+type LocalPublication = { from: WorkspaceSyncBaseline; to: WorkspaceSyncBaseline; requiresProof?: true };
 const unrecorded = new Map<string, LocalPublication>();
 const publicationKey = (target: string, id: string) => JSON.stringify([target, id]);
 
@@ -234,7 +234,7 @@ function matches(entry: WorkspaceSyncBaseline, value: WorkspaceSyncBaseline) {
 
 function registeredProject(store: BaselineStore, id: string, local: LocalPublication | undefined) {
   const entry = Object.prototype.hasOwnProperty.call(store.projects, id) ? store.projects[id] : undefined;
-  if (!local || !entry || !matches(entry, local.from)) return entry;
+  if (!local || local.requiresProof || !entry || !matches(entry, local.from)) return entry;
   return entry.nativeInstance ? { ...local.to, nativeInstance: entry.nativeInstance } : local.to;
 }
 
@@ -515,7 +515,7 @@ export async function writeWorkspaceSyncBaselineAsync(
               if (!entry?.nativeInstance || entry.pending || entry.nativeInstance !== observed || entry.rootPath !== rootPath) return;
               if (publication.kind === "content" && revision === before.revision + 1) return entry;
               // 退出时仅接续本进程已存的正文。视角不能认领冷启凭据，也不能跳过保全。
-              if (publication.kind === "viewports" && !divergent && revision === before.revision && localBefore
+              if (publication.kind === "viewports" && revision === before.revision && localBefore
                 && localBefore.to.nativeInstance === observed && matches(entry, localBefore.from)) return entry;
               return undefined;
             };
@@ -525,8 +525,8 @@ export async function writeWorkspaceSyncBaselineAsync(
               && (!local || localBefore)
               && await matchPublication(target, id, evidence, before).catch(() => false)
               && !concurrentSync.has(id);
-            // 仅正文事务持锁核对原件，命中上次完整发布才免留自己的副本。真正替换前的外改仍由事务保全。
-            const continuation = publication.kind === "content" && priorPublished;
+            // 冷启后必须先写过正文，退出视角才可接续本进程那次发布，且仍须重新核验盘上凭据。
+            const continuation = priorPublished && (publication.kind === "content" || localBefore?.requiresProof);
             if (divergent && !continuation) await publication.preserve?.();
             const staged = prepared && await persist(prepared);
             const finish = async (entry: WorkspaceSyncBaseline) => {
@@ -555,19 +555,24 @@ export async function writeWorkspaceSyncBaselineAsync(
                 unrecorded.set(key, { from, to: confirmed });
               }
               const canIssue = priorPublished || (publication.kind === "content" && source && matches(source, before));
-              if (canIssue && evidence && publication.verifyOwnership && !concurrentSync.has(id)) {
+              const issueProof = async (origin: MixedOrigin, verify: () => Promise<void>) => {
                 // 已替换的正本不因旁证失败而重发。保持下方 false，不冒充主表写回，也不吞掉失锁。
-                const verify = publication.verifyOwnership;
                 let verifying = false;
                 try {
-                  await matchPublication(target, id, evidence, confirmed, async () => {
+                  const issued = await matchPublication(target, id, origin, confirmed, async () => {
                     verifying = true;
                     await verify();
                     verifying = false;
                   });
+                  if (issued && continuation && divergent && source && !concurrentSync.has(id)) {
+                    unrecorded.set(key, { from: source, to: confirmed, requiresProof: true });
+                  }
                 } catch (error) {
                   if (verifying) throw error;
                 }
+              };
+              if (canIssue && evidence && publication.verifyOwnership && !concurrentSync.has(id)) {
+                await issueProof(evidence, publication.verifyOwnership);
               }
             }
             return false;
