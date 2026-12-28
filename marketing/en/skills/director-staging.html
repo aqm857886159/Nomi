@@ -253,6 +253,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .prose pre code { background: none; padding: 0; font-size: inherit; }
 .prose table { display: block; width: 100%; overflow-x: auto; border-collapse: collapse; margin-top: 16px; font-size: 15px; }
 .prose th, .prose td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+/* 四列以上的表：字多的列最多按 36 个字宽抢列宽，不把第一列挤到折不折行全看字体。手机上不套。 */
+@media (min-width: 761px) { .prose td:first-child:nth-last-child(n+4) ~ td { max-width: 36em; } }
 .prose th { color: var(--ink); font-weight: 700; }
 .prose blockquote { margin: 16px 0 0; padding: 2px 0 2px 16px; border-left: 3px solid var(--accent); color: var(--ink-3); }
 .prose hr { border: 0; border-top: 1px solid var(--line); margin: 28px 0; }
@@ -748,7 +750,7 @@ C &lt;-
 <li>不要让角色站在几乎相同的位置——AI 可能把两人「融合」。</li>
 </ul>
 <h2 id="多角色的一致性">多角色的一致性</h2>
-<p>同一个人跨多个多人 shot 出现，靠 anchor 机制锁长相（Nomi 的锚/参考图 + 首尾帧承接，细节见 director-consistency，本文不重复）：镜头引用角色锚、<strong>prompt 里不重描外貌</strong>，只写这一刻的站位/朝向/视线/动作。站位模板与视线网络负责的是<strong>空间关系</strong>，anchor 负责的是<strong>身份不漂移</strong>，两者叠加才稳。</p>
+<p>同一个人跨多个多人 shot 出现，靠 anchor 机制锁长相（Nomi 的锚/参考图 + 首尾帧承接，细节见 director-consistency，本文不重复）：镜头引用角色锚，<strong>图连上了就不重描外貌</strong>，写这一刻的站位/朝向/视线/动作，再加全片那句风格（每一镜同一句原话）。站位模板与视线网络负责的是<strong>空间关系</strong>，anchor 负责的是<strong>身份不漂移</strong>，两者叠加才稳。</p>
 <p>站位相关的一致性提醒：</p>
 <ul>
 <li>别让两个角色站几乎同一位置（会融合），拉开前后景或左右距离。</li>

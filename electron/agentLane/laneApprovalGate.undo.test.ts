@@ -73,6 +73,6 @@ it('自动批准只为实际支持撤销的能力标注 undoable', async () => {
   const write = { toolCallId: 'write', toolName: 'write_script', args: { where: 'end', content: 'More.' } }
   expect(await lane.preflight(request, undefined)).toEqual({ allow: true, decision: 'auto-granted', undoable: false })
   expect(await lane.preflight(write, undefined)).toEqual({ allow: true, decision: 'auto-granted', undoable: true })
-  expect(lane.describe(request)).not.toContain('可撤销')
-  expect(lane.describe(write)).toContain('可撤销')
+  // 能不能撤跟用户的设置无关，写在工具自己的说明里；设置那一段不再说第二遍。
+  expect([request, write].map((call) => lane.settingNote(call))).toEqual([undefined, undefined])
 })

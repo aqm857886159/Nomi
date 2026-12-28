@@ -108,6 +108,7 @@ export const ASSET_IMPORT_FAILURE_REASONS = [
   'unsupported-kind',
   'no-disk-space',
   'over-hard-cap',
+  'unreadable-photo',
   'link-expired',
   'link-unreachable',
   'import-failed',
@@ -167,6 +168,7 @@ export const LANE_ERROR_CODES = [
   'project_agent_unavailable',
   /** 面板点进了一条盘上已经没有的对话（列表过期）。 */
   'agent_lane_conversation_missing',
+  'agent_lane_conversation_private_access',
   /** 「新建对话」撞上同名的一条——静默打开旧的会让他以为自己在白纸上开始。 */
   'agent_lane_conversation_exists',
   /** 要删的正是当前这条。 */
@@ -547,6 +549,7 @@ export const PROJECT_TRASH_FAILURE_REASONS = codeKeys(DOMAIN_PROBLEM_CLASSES.tra
 export type JianyingFailureCode = DomainWireCode<'jianying'>
 
 export type GenerationProblemCode = DomainWireCode<'draft'>
+/** @internal 只给测试用 */
 export const GENERATION_PROBLEM_CODE_LIST = codeKeys(DOMAIN_PROBLEM_CLASSES.draft)
 
 export type AdmissionRejectionCode = DomainWireCode<'admission'>
@@ -571,6 +574,7 @@ export const POLICY_CODES: ReadonlySet<PublicToolCode> = new Set<PublicToolCode>
   ...SAFE_CANVAS_READ_CODES, ...MCP_SESSION, ...INTEGRATION_ERROR_CODES, ...MCP_APPROVAL,
   'mcp_connection_unauthenticated', 'legacy_path_forbidden', 'not_ready',
 ])
+/** @internal 只给测试用 */
 export const PUBLIC_ERROR_CODES: readonly PublicToolCode[] = [...codeKeys(DOMAIN_PROBLEM_CLASSES.mcp)].sort()
 
 export const CLOSED_TRAJECTORY_TOOL_FAILURE_CODES: ReadonlySet<string> = new Set<string>([

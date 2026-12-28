@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { compileExecutionContract, type PlanCandidate } from "../capabilityCore/executionContract";
 import { createModuleRegistry } from "../capabilityCore/moduleRegistry";
-import { SubmissionReceiptUnknownError, createProductionGenerationSubmission } from "./productionGenerationSubmission";
+import { createProductionGenerationSubmission } from "./productionGenerationSubmission";
+import { SubmissionReceiptUnknownError } from "./submissionOutbox";
 import { sealAndApproveProductionGeneration } from "./productionGenerationAuthorizationTestUtils";
 import { createProductionRunRepository } from "./productionRunRepository";
 import { landedAdmission } from "./landFirstTestUtils";

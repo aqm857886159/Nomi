@@ -46,6 +46,17 @@ describe('interactive asset IPC publication authority', () => {
     await expect(paste()).rejects.toThrow('access denied')
   })
 
+  it('mention admission: keeps the typed rejection when the file grew after indexing', async () => {
+    registerAssetsIpc(createProjectInteractionCapture({} as CanvasReadSurfaceIpcCapture, () => undefined))
+    mocks.importRemote.mockRejectedValueOnce(new MediaImportRejectedError({
+      reason: 'over-hard-cap', fileBytes: 31, capBytes: 30, because: 'fixture',
+    }, 'long.wav'))
+    const payload = { projectId: 'a', url: 'nomi-local://asset/a/long.wav', surface: 'agent-composer' }
+    await expect(mocks.handlers.get('nomi:assets:import-remote-url')!(event, payload)).resolves.toEqual({
+      ok: false, failure: { code: 'capability_execution_failed', reason: 'over-hard-cap' },
+    })
+  })
+
   it.each(['nomi:assets:import-file', 'nomi:assets:import-native-file'])('preserves real admission reasons in the wire reply: %s', async channel => {
     registerAssetsIpc(createProjectInteractionCapture({} as CanvasReadSurfaceIpcCapture, () => undefined))
     mocks.importFile.mockRejectedValue(new MediaImportRejectedError({

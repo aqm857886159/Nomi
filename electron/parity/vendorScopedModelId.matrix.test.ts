@@ -49,7 +49,7 @@ import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { variantAllowsMode } from "../shared/videoCapabilities/crossFieldConstraints";
 import { toCatalogModelOptions } from "../../src/config/modelOptionMappers";
 import { buildAgentModelEntries } from "../../src/workbench/generationCanvas/agent/availableModels";
-import { buildModelEntryIndex, buildPlannedNodeMeta } from "../../src/workbench/generationCanvas/agent/plannedNodeMeta";
+import { buildModelEntryIndex, buildPlannedNodeMeta } from "../shared/canvas/plannedNodeMeta";
 import { createGenerationNode } from "../../src/workbench/generationCanvas/model/graphOps";
 import { buildCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
 import { resolveGenerationReferences } from "../../src/workbench/generationCanvas/runner/generationReferenceResolver";

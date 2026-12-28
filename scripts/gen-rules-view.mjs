@@ -10,7 +10,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { trackedFiles } from './lib/gitPaths.mjs'
-import { runCli as writeAgentsMirror } from './gen-agents-md.mjs'
+import { writeAgentsMirror } from './gen-agents-md.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const RULES_JSON = 'docs/engineering/rules.json'
@@ -108,7 +108,7 @@ function main() {
     if (next !== text) { fs.writeFileSync(full, next); synced++ }
   }
   console.log(`✅ 已生成 ${RULES_VIEW}（${data.rules.length} 条规则）与 ${RULES_HOST} 常驻段，${synced} 份文件的指路换了题目`)
-  process.exitCode = writeAgentsMirror([])
+  writeAgentsMirror()
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()

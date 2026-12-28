@@ -1,7 +1,7 @@
 // v4 → v5 迁移：存量中转 image 条目补图生图能力（image_edit mapping + supportsReferenceImages +
 // 老标准参数升级成 比例/清晰度）。根治「8c711f0c 之前接入的中转模型必须删了重加」。
 import { describe, expect, it } from "vitest";
-import { migrateRelayImageEditCapability } from "./catalogStore";
+import { migrateRelayImageEditCapability } from "./relayLegacyMigrations";
 import { NEWAPI_IMAGE_EDIT_OP } from "./newapiTransport";
 import { type CatalogState, type Mapping, type Model, type Vendor } from "./types";
 

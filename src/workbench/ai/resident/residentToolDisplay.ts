@@ -5,13 +5,7 @@ import { GENERATION_METHOD_NAMES } from '../../../../electron/shared/agentCapabi
 import { TIMELINE_WRITE_ALIASES } from '../../../../electron/shared/agentCapabilities/timelineWrite'
 import { TIMELINE_TOOLS } from '../../../../electron/shared/timeline/timelineTools'
 import { parseChangeId, type ChangeKind } from '../../../../electron/shared/agentCapabilities/changeId'
-import type { ResidentApprovalDetail, ResidentProposalData } from './residentProposalDisplay'
-import {
-  asRecord,
-  readableParameters,
-  readableParameterSummary,
-  readableProposalParameters,
-} from './residentToolParameterDisplay'
+import { asRecord, readableParameters, readableParameterSummary } from './residentToolParameterDisplay'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
@@ -82,11 +76,11 @@ function canonicalCapabilityId(name: string, args?: unknown): string {
 function undoSurfaceOf(name: string, args?: unknown): ChangeKind | 'unknown' | null {
   if (!toolIdentity(name, args).split(' ').includes(TIMELINE_WRITE_ALIASES.undo)) return null
   const record = args && typeof args === 'object' && !Array.isArray(args) ? args as Record<string, unknown> : {}
-  if (record.undone === 'canvas' || record.undone === 'timeline') return record.undone
+  if (record.undone === 'canvas' || record.undone === 'timeline' || record.undone === 'version') return record.undone
   return (typeof record.changeId === 'string' && parseChangeId(record.changeId)?.kind) || 'unknown'
 }
 
-const UNDO_SUMMARY = { canvas: 'agentResident.toolUndoCanvasSummary', timeline: 'agentResident.toolUndoTimelineSummary' } as const
+const UNDO_SUMMARY = { canvas: 'agentResident.toolUndoCanvasSummary', timeline: 'agentResident.toolUndoTimelineSummary', version: 'agentResident.toolUndoVersionSummary' } as const
 
 function isStoryboardPlanWrite(name: string, args?: unknown): boolean {
   return /(?:^|\s)(?:propose_storyboard_plan|patch_shots)(?:$|\s)/.test(toolIdentity(name, args))
@@ -190,7 +184,7 @@ function verbDisplay(name: string) {
  */
 const BUCKET_NATIVE_VERBS = ['read_timeline', ...Object.keys(TIMELINE_TOOLS), 'undo', 'generate']
 
-/** 测试用：有自己说法的动词名（确切登记 + 桶内原生）。 */
+/** 测试用：有自己说法的动词名（确切登记 + 桶内原生）。 @internal 只给测试用 */
 export const REGISTERED_VERB_DISPLAY_NAMES: readonly string[] = [...Object.keys(VERB_DISPLAY), ...BUCKET_NATIVE_VERBS]
 
 export function isShellCommandToolName(name: string): boolean {
@@ -294,6 +288,9 @@ export function readableToolSummary(t: Translate, name: string, rawArgs?: unknow
   const undoSurface = undoSurfaceOf(name, args)
   if (undoSurface) return undoSurface === 'unknown' ? '' : t(UNDO_SUMMARY[undoSurface])
   if (normalized.includes('timeline.write') || normalized.includes('timeline_edit')) return details ? `${t('agentResident.toolTimelineWriteSummary')} · ${details}` : t('agentResident.toolTimelineWriteSummary')
+  // 只改一张图上的一块：说改成什么，不说「准备生成素材」——他会以为整张重来。
+  const area = isGenerationToolName(name) ? asRecord(record.area) : null
+  if (area) return [t('generationCommon.regionEdit.title'), typeof area.change === 'string' ? area.change.slice(0, 96) : ''].filter(Boolean).join(' · ')
   if (isGenerationToolName(name)) return details ? `${t('agentResident.toolGenerationSummary')} · ${details}` : t('agentResident.toolGenerationSummary')
   return details || t('agentResident.toolPendingSummary')
 }
@@ -354,122 +351,3 @@ function readableToolTarget(t: Translate, name: string, rawArgs?: unknown): stri
   return t('agentResident.targetCurrentScene')
 }
 
-function readableEstimate(t: Translate, record: Record<string, unknown>): string {
-  const raw = record.estimatedCost ?? record.estimated_cost ?? record.cost ?? record.price ?? record.credits
-  if (typeof raw === 'number' && Number.isFinite(raw)) return t('agentResident.proposalEstimateAmount', { amount: raw.toFixed(2) })
-  if (typeof raw === 'string' && raw.trim()) return raw.trim()
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    const amount = (raw as Record<string, unknown>).amount
-    const currency = (raw as Record<string, unknown>).currency
-    if ((typeof amount === 'number' || typeof amount === 'string') && String(amount).trim()) return `${currency ? `${String(currency)} ` : ''}${String(amount)}`
-  }
-  return t('agentResident.costUnknown')
-}
-
-function readableProposalModel(t: Translate, model: string): string {
-  const normalized = model.toLowerCase()
-  const machineId = normalized.includes('agent-runtime') || normalized.includes('/')
-  if (machineId && normalized.includes('image')) return t('agentResident.toolImageModel')
-  if (machineId && normalized.includes('video')) return t('agentResident.toolVideoModel')
-  if (machineId && normalized.includes('text')) return t('agentResident.proposalText')
-  return model
-}
-
-export function proposalForTool(t: Translate, name: string, rawArgs?: unknown): ResidentProposalData | undefined {
-  const args = semanticArgsOf(name, rawArgs)
-  const record = args && typeof args === 'object' && !Array.isArray(args) ? args as Record<string, unknown> : {}
-  const storyboardPlan = isStoryboardPlanWrite(name, record)
-  const generationLike = isGenerationToolName(name) || isCanvasWriteToolName(name, record) || storyboardPlan
-  if (!generationLike) return undefined
-  const nodes = Array.isArray(record.nodes) ? record.nodes.filter((node): node is Record<string, unknown> => Boolean(node && typeof node === 'object' && !Array.isArray(node))) : []
-  const shots = Array.isArray(record.shots) ? record.shots.map(asRecord).filter((shot): shot is Record<string, unknown> => Boolean(shot)) : []
-  const candidate = asRecord(record.candidate)
-  const patch = asRecord(record.patch)
-  const trimmed = (obj: Record<string, unknown> | null | undefined, key: string) =>
-    typeof obj?.[key] === 'string' ? obj[key].trim() : ''
-  const prompts = [
-    trimmed(record, 'prompt'), trimmed(record, 'text'), trimmed(record, 'scriptText'),
-    trimmed(patch, 'prompt'), trimmed(candidate, 'prompt'),
-    ...nodes.map((node) => trimmed(node, 'prompt')),
-    ...shots.map((shot) => trimmed(shot, 'prompt')),
-    ...shots.map((shot) => trimmed(asRecord(shot.candidate), 'prompt')),
-  ].filter(Boolean)
-  const models = [
-    ...['model', 'modelKey', 'modelId', 'variantId'].flatMap((k) => [trimmed(record, k), trimmed(patch, k), trimmed(candidate, k)]),
-    ...nodes.map((node) => trimmed(node, 'model')),
-    ...shots.flatMap((shot) => [trimmed(shot, 'model'), trimmed(shot, 'modelId'), trimmed(shot, 'variantId'), trimmed(asRecord(shot.candidate), 'modelId'), trimmed(asRecord(shot.candidate), 'variantId')]),
-  ].filter(Boolean)
-  const parameterParts = [
-    readableParameterSummary(t, record, true),
-    ...nodes.map((node) => node.params && typeof node.params === 'object' && !Array.isArray(node.params) ? readableProposalParameters(t, node.params as Record<string, unknown>) : ''),
-  ].filter(Boolean)
-  const referenceCount = [
-    record.references,
-    patch?.references,
-    candidate?.references,
-    ...shots.map((shot) => shot.references),
-    ...shots.map((shot) => asRecord(shot.candidate)?.references),
-  ].reduce<number>((count, value) => count + (Array.isArray(value) ? value.length : 0), 0)
-  const fields: ResidentApprovalDetail[] = []
-  if (prompts.length) fields.push({ label: t('agentResident.proposalPrompt'), value: prompts.slice(0, 2).join(' · '), kind: 'prompt' })
-  fields.push({ label: t('agentResident.proposalModel'), value: models.length ? Array.from(new Set(models.map((model) => readableProposalModel(t, model)))).join(' · ') : t('agentResident.modelAuto'), kind: 'model' })
-  fields.push({ label: t('agentResident.proposalParameters'), value: parameterParts.length ? parameterParts.join(' · ') : t('agentResident.proposalParametersPending'), kind: 'parameters' })
-  fields.push({ label: t('agentResident.proposalEstimate'), value: readableEstimate(t, record), kind: 'estimate' })
-  fields.push({ label: t('agentResident.proposalTarget'), value: readableToolTarget(t, name, record), kind: 'target' })
-  if (referenceCount) fields.push({ label: t('agentResident.referencesLabel'), value: t('agentResident.proposalReferences', { count: referenceCount }), kind: 'references' })
-  fields.push({ label: t('agentResident.proposalBoundary'), value: storyboardPlan ? t('agentResident.toolStoryboardWriteSummary') : isCanvasWriteToolName(name, record) ? t('agentResident.boundaryCanvasOnly') : t('agentResident.boundaryGeneration'), kind: 'boundary' })
-  return { fields }
-}
-
-export function readableToolDetailRows(t: Translate, name: string, rawArgs?: unknown): readonly ResidentApprovalDetail[] {
-  const args = semanticArgsOf(name, rawArgs)
-  const normalized = name.toLowerCase()
-  const record = args && typeof args === 'object' ? args as Record<string, unknown> : {}
-  const rows: ResidentApprovalDetail[] = []
-  rows.push({ label: t('agentResident.toolTargetLabel'), value: readableToolTarget(t, name, record), kind: 'target' })
-  if (typeof record.content === 'string' && record.content.trim()) rows.push({ label: t('agentResident.toolContentLabel'), value: record.content.trim(), kind: 'prompt' })
-  const nodes = Array.isArray(record.nodes) ? record.nodes : []
-  if (nodes.length) {
-    const shots = nodes.slice(0, 4).map((node) => {
-      if (!node || typeof node !== 'object') return ''
-      const shot = node as Record<string, unknown>
-      const title = typeof shot.title === 'string' ? shot.title : t('agentResident.untitledShot')
-      const model = typeof shot.modelKey === 'string' ? shot.modelKey : ''
-      const prompt = typeof shot.prompt === 'string' ? shot.prompt : ''
-      const params = shot.params && typeof shot.params === 'object' ? readableParameters(t, shot.params as Record<string, unknown>) : ''
-      return [title, model, params, prompt].filter(Boolean).join(' · ')
-    }).filter(Boolean).join(' | ')
-    if (shots) rows.push({ label: t('agentResident.toolShotLabel'), value: shots, kind: 'target' })
-  }
-  if (Array.isArray(record.edges) && record.edges.length) {
-    const titles = new Map(nodes.map((node) => {
-      const shot = node && typeof node === 'object' ? node as Record<string, unknown> : {}
-      return [typeof shot.clientId === 'string' ? shot.clientId : '', typeof shot.title === 'string' ? shot.title : t('agentResident.untitledShot')] as const
-    }))
-    const relations = record.edges.slice(0, 4).map((edge) => {
-      if (!edge || typeof edge !== 'object') return ''
-      const relation = edge as Record<string, unknown>
-      const source = typeof relation.sourceClientId === 'string' ? relation.sourceClientId : ''
-      const target = typeof relation.targetClientId === 'string' ? relation.targetClientId : ''
-      const mode = relation.mode === 'reference' ? t('agentResident.referenceRelation') : typeof relation.mode === 'string' ? relation.mode : t('agentResident.referenceRelation')
-      return `${titles.get(source) || source || t('agentResident.untitledShot')} → ${titles.get(target) || target || t('agentResident.untitledShot')} · ${mode}`
-    }).filter(Boolean)
-    rows.push({ label: t('agentResident.toolRelationLabel'), value: relations.join(' | ') || t('agentResident.toolRelationCount', { count: record.edges.length }), kind: 'target' })
-  }
-  if (isCanvasWriteToolName(name, args)) rows.push({ label: t('agentResident.toolBoundaryLabel'), value: t('agentResident.toolNoGeneration'), kind: 'boundary' })
-  const patch = asRecord(record.patch)
-  const candidate = asRecord(record.candidate)
-  const modelValues = [record.model, record.modelKey, record.modelId, record.variantId, patch?.model, patch?.modelKey, patch?.modelId, patch?.variantId, candidate?.model, candidate?.modelKey, candidate?.modelId, candidate?.variantId].filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
-  if (modelValues.length) rows.push({ label: t('agentResident.toolModelLabel'), value: Array.from(new Set(modelValues)).join(' · '), kind: 'model' })
-  const promptValues = [record.prompt, record.text, record.scriptText, patch?.prompt, candidate?.prompt].filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
-  if (promptValues.length) rows.push({ label: t('agentResident.toolPromptLabel'), value: Array.from(new Set(promptValues)).join(' · '), kind: 'prompt' })
-  if (!nodes.length && Array.isArray(record.shots) && record.shots.length) rows.push({ label: t('agentResident.toolShotLabel'), value: t('agentResident.targetShotCount', { count: record.shots.length }), kind: 'target' })
-  const parameterEntries = readableParameterSummary(t, record)
-  // 「生成设置」 on a delete card is inherited from the generation path and is plainly wrong there —
-  // nothing is being generated. Label the row for what this tool actually is.
-  if (parameterEntries) rows.push({ label: t(isGenerationToolName(name) ? 'agentResident.toolParametersLabel' : 'agentResident.toolOperationDetailsLabel'), value: parameterEntries, kind: 'parameters' })
-  if (isGenerationToolName(name) || normalized.includes('canvas.write')) rows.push({ label: t('agentResident.proposalEstimate'), value: readableEstimate(t, record), kind: 'estimate' })
-  if (!rows.length && isCanvasDeleteToolName(name, args)) rows.push({ label: t('agentResident.toolTargetLabel'), value: t('agentResident.toolTargetCount', { count: Array.isArray(record.nodeIds) ? record.nodeIds.length : 0 }), kind: 'target' })
-  if (!rows.length) rows.push({ label: t('agentResident.toolDetailLabel'), value: readableToolSummary(t, name, args), kind: 'technical' })
-  return rows
-}

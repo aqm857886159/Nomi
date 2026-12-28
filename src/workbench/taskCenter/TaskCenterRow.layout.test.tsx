@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 任务中心行布局合同：只有失败行换了骨架（模型名独占一行、原因整行、次数跟在「仍要重试」后）；
+// 失败行主列表只保留原因和可用动作，次数不再和操作并列。
 // 运行中 / 已完成行与改前逐格一致——模型名仍在结算行右端，标题行里只有标题和时间。
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -80,19 +80,14 @@ describe('任务中心行布局：只改失败行', () => {
     expect(reason.hasAttribute('title')).toBe(false)
   })
 
-  it('失败行试过多次：次数跟在「仍要重试」同一行，原因行里没有次数', async () => {
+  it('失败主行不展示次数，仍保留可用的重试和完整原因', async () => {
     const row = await mount({
       group: 'needs-attention', outcome: 'error', recoverable: false, phaseText: REASON, attemptCount: 2,
-      action: { kind: 'retry_generation', lead: { kind: 'switch-model', nodeId: 'n1' } },
+      action: { kind: 'retry_generation', nodeId: 'n1', lead: 'switch-model' },
     })
-    const attempts = row.querySelector<HTMLElement>('[data-task-attempt-count]')!
-    const retry = row.querySelector<HTMLElement>('[data-task-action="retry_generation"]')!
-    expect(attempts.textContent).toBe(i18n.t('taskCenter.row.attempts', { count: 2 }))
-    expect(attempts.parentElement).toBe(retry.parentElement)
-    expect(retry.compareDocumentPosition(attempts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    const reason = row.querySelector<HTMLElement>('[data-generation-message]')!
-    expect(reason.textContent).toBe(REASON)
-    expect(reason.parentElement!.contains(attempts)).toBe(false)
+    expect(row.querySelector('[data-task-attempt-count]')).toBeNull()
+    expect(row.querySelector('[data-task-action="retry_generation"]')).not.toBeNull()
+    expect(row.querySelector('[data-generation-message]')?.textContent).toBe(REASON)
   })
 
   it('运行中行重试过：次数仍在结算行（不动）', async () => {

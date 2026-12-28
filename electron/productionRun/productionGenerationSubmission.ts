@@ -1,6 +1,5 @@
 import { readyJobMedia, localizedCanvasResult, isSettledTranscript, artifactFromMaterializationReceipt, type GenerationMaterializationReceipt, catchUpJobToArtifact, GenerationMaterializationUnsupportedError, GenerationMaterializationError, GenerationOutputRetrievalFailedError, deterministicRetrievalFailure, polledJobChange, classifyProviderStatus, isPendingProviderStatus, isSuccessfulProviderStatus, isFailedProviderStatus, type GenerationSubmissionMaterializeResult } from "./productionGenerationMaterialization";
 import { addressedGenerationAttempt, readGenerationExecution, requiredGenerationContract } from "./productionGenerationHistory";
-export { addressedGenerationAttempt } from "./productionGenerationHistory";
 import path from "node:path";
 import { persistLocalProviderWaiter, submitWhenAvailable } from "./providerSubmissionQueue";
 
@@ -24,7 +23,6 @@ import type { ProductionRunRepository } from "./productionRunRepository";
 import { observeSubmissionHandoffs } from "../outboundDispatchEvidence";
 import {
   SubmissionNotDispatchedError,
-  SubmissionReceiptUnknownError,
   SubmissionReconciliationRequiredError,
   createSubmissionOutbox,
   markSubmissionUnconfirmed,
@@ -38,7 +36,7 @@ import { markInterruptedSingleShotUnknown, restoreEnvelopeAcceptance, singleShot
 import { assertShotAdmission, type LandedShotAdmission } from "./shotLandingAdmission";
 import { createProductionShotDispatchGuard } from "./productionShotDispatchGuard";
 
-export { SubmissionReceiptUnknownError, SubmissionReconciliationRequiredError };
+export { SubmissionReconciliationRequiredError };
 
 export type GenerationSubmissionStartInput = {
   projectId: string;

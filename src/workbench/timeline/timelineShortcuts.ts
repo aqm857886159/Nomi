@@ -1,9 +1,10 @@
 import { markNativeCopy, ownsNativePaste } from '../generationCanvas/store/canvasClipboard'
 import { platformModifier, platformShiftKey } from '../../design/platformShortcut'
 import { isShortcutTextTarget, keyboardHoldsControl, pressedInEditingArea, registerHistoryShortcut, shortcutLetter, shortcutSurfaceMayHandle } from '../shortcutSurface'
-import { requestPreviewExport, requestPreviewFullscreen } from '../preview/previewExportRequest'
+import { openPreviewExportCard, requestPreviewFullscreen } from '../preview/previewExportRequest'
 import { useWorkbenchStore } from '../workbenchStore'
 import { clipUnderFrame, primaryClipIdOf } from './kernel/timelineGeometry'
+import { refusedWhileLookingBack, shownTimeline } from './timelineCommit'
 import { computeTimelineDuration } from './timelineMath'
 import type { TimelineClip } from './timelineTypes'
 import { toggleTimelinePlayback } from './useTimelinePlaybackClock'
@@ -32,8 +33,8 @@ type Binding = {
   /** 快捷键面板里归哪一行；同一行的几个绑定并排写。 */
   row: string
   /** 写法 `mod+shift+名字`；`mod` 是 Mac 的 ⌘、Windows 的 Ctrl。`keys` 上面板和提示，`also` 只认不写。 */
-  keys: string[]
-  also?: string[]
+  keys: readonly string[]
+  also?: readonly string[]
   action: TimelineShortcutAction | null
   /** 改片、切工具和开关吸附都要先点时间轴或预览画面。 */
   requiresEditingPress: boolean
@@ -49,7 +50,7 @@ const primary = (context: TimelineShortcutContext) => context.hasPrimaryClip
 const ownsSelection = (context: ShortcutContext) => context.hasPlayer || context.inEditingArea
 
 /** 快捷键面板、按钮提示、右键菜单与分发共用。action 为 null 的键不走 keydown 分发。 */
-const BINDINGS: Binding[] = [
+const BINDINGS = [
   { row: 'play', keys: ['space'], requiresEditingPress: false, action: { type: 'toggle-playback' }, needs: player },
   { row: 'step', keys: ['arrowleft'], requiresEditingPress: false, action: { type: 'step', frames: -1 } },
   { row: 'step', keys: ['arrowright'], requiresEditingPress: false, action: { type: 'step', frames: 1 } },
@@ -88,7 +89,11 @@ const BINDINGS: Binding[] = [
   { row: 'redo', keys: ['mod+shift+z'], requiresEditingPress: false, action: null },
   { row: 'assistant', keys: ['mod+\\'], requiresEditingPress: false, action: null },
   { row: 'help', keys: ['?'], requiresEditingPress: false, action: null },
-]
+] as const satisfies readonly Binding[]
+
+const BINDING_LIST: readonly Binding[] = BINDINGS
+
+export type TimelineShortcutRow = typeof BINDINGS[number]['row']
 
 const CODE_NAMES: Record<string, string> = { BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Digit0: '0', Space: 'space' }
 
@@ -105,7 +110,7 @@ function mayRun(binding: Binding, inEditingArea: boolean): boolean {
 
 export function resolveTimelineShortcut(input: TimelineShortcutInput, context: ShortcutContext): TimelineShortcutAction | null {
   const chord = chordOf(input)
-  const binding = BINDINGS.find(item => item.keys.includes(chord) || item.also?.includes(chord))
+  const binding = BINDING_LIST.find(item => item.keys.includes(chord) || item.also?.includes(chord))
   if (!binding || !mayRun(binding, context.inEditingArea) || binding.needs?.(context) === false) return null
   return binding.action
 }
@@ -182,7 +187,7 @@ export function registerTimelineClipboard(surface: () => Element | null): () => 
     const data = event.clipboardData
     if (event.defaultPrevented || !data || isShortcutTextTarget(event.target)) return
     const panel = surface()
-    const binding = BINDINGS.find(item => item.clipboardEvent === event.type)
+    const binding = BINDING_LIST.find(item => item.clipboardEvent === event.type)
     if (!binding || !shortcutSurfaceMayHandle(panel) || !mayRun(binding, askedByMenu || pressedInEditingArea(panel))) return
     const store = useWorkbenchStore.getState()
     if (event.type === 'paste') {
@@ -198,7 +203,7 @@ export function registerTimelineClipboard(surface: () => Element | null): () => 
     }
     event.preventDefault()
   }
-  const events = BINDINGS.flatMap(binding => binding.clipboardEvent ?? [])
+  const events = BINDING_LIST.flatMap(binding => binding.clipboardEvent ?? [])
   // 捕获阶段认领：菜单点出来的复制不能被画布那边先拿走。
   events.forEach((name) => window.addEventListener(name, handle, true))
   return () => events.forEach((name) => window.removeEventListener(name, handle, true))
@@ -216,9 +221,14 @@ export function cutFrame(clips: readonly Span[], frame: number, to: CutTarget, e
   return later.length ? Math.min(...later) : frame
 }
 
+/** 只是看：在看留过的那一版时也照常。别的都是动手改，先回到那一版。 */
+const ONLY_LOOKS: ReadonlySet<TimelineShortcutAction['type']> = new Set(['toggle-playback', 'step', 'jump', 'zoom', 'fullscreen'])
+
 export function executeTimelinePanelShortcutAction(action: TimelineShortcutAction, { clipId, fit, zoom, toggleSnap, showsCaptions }: { /** 工具条点名的那一段；不给就是选中的那段。 */ clipId?: string; fit: () => void; zoom: (scale: number) => void; toggleSnap: () => void; showsCaptions: boolean }): void {
   const store = useWorkbenchStore.getState()
-  const { timeline, selectedTimelineClipIds: selected, timelinePlayheadFrame: playheadFrame } = store
+  if (!ONLY_LOOKS.has(action.type) && refusedWhileLookingBack(store, action.type === 'export' ? 'export' : 'edit')) return
+  const { selectedTimelineClipIds: selected, timelinePlayheadFrame: playheadFrame } = store
+  const timeline = shownTimeline(store)
   const { tracks, scale } = timeline
   const clips = tracks.flatMap((track) => track.clips)
   const primaryClipId = clipId ?? primaryClipIdOf(selected, tracks)
@@ -253,7 +263,7 @@ export function executeTimelinePanelShortcutAction(action: TimelineShortcutActio
     case 'remove-selection': store.removeTimelineClips(selected, true); break
     case 'remove-keep-gap': store.removeTimelineClips(selected, false); break
     case 'cut-side': store.cutTimelineClipAtPlayhead(action.side, clipId); break
-    case 'export': requestPreviewExport(); break
+    case 'export': openPreviewExportCard(); break
     case 'fullscreen': requestPreviewFullscreen(); break
     // 少接一个动作，类型检查就过不去（删除键曾经认得出、没人执行）。
     default: action satisfies never

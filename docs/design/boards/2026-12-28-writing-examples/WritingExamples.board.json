@@ -1,0 +1,213 @@
+{
+  "$comment": "空文稿里的三张示例卡。点击后交还原本的文稿、选区和改稿菜单，卡片不代替人发出生成请求。",
+  "board": "WritingExamples",
+  "approvedOn": "2026-12-28",
+  "stage": "built",
+  "manifestOnly": true,
+  "brand": {
+    "shows": "none",
+    "why": "文稿上只展示这篇稿子能做的事，折纸小人由右侧助手呈现。"
+  },
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-28",
+    "approver": "用户",
+    "quote": "三张卡并排",
+    "canvas": "文稿空页有一句标题、三张动图与一颗样稿按钮，右边助手仍是唯一的品牌位置。",
+    "source": "nomi-collab#484"
+  },
+  "designIntent": "给刚开空白文稿、想知道下一步怎么拍的人。直接写也可以，选一张图就用三句能修改的正文试一次，不必先输入自己的故事。",
+  "priorArt": "designs/writing/2026-12-27-what-it-does@256aade",
+  "boundarySheet": [
+    {
+      "where": "中英文标题及页宽",
+      "max": "700 像素窗口同时打开助手，正文宽度不足 480 像素",
+      "source": "src/i18n/locales/creationAi.ts",
+      "layout": "三张卡改成三行，样片在左，名称和描述在右。",
+      "board": "WritingExamples",
+      "element": "make"
+    },
+    {
+      "where": "起始文稿",
+      "max": "零段、唯一空段落、有多个空段落、表格或文字",
+      "source": "src/workbench/creation/WorkbenchEditor.tsx",
+      "layout": "只有前两种出现引导，开始输入立即消失。",
+      "board": "WritingExamples",
+      "element": "input"
+    }
+  ],
+  "components": [
+    "src/workbench/creation/WorkbenchEditor.tsx",
+    "src/workbench/creation/WritingExamples.tsx",
+    "src/workbench/common/StarterCards.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "创作区的空白文稿",
+      "files": [
+        "src/workbench/creation/CreationWorkspace.tsx"
+      ],
+      "board": "WritingExamples",
+      "element": "split"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/workbench/generationCanvas/components/CanvasEmptyState.tsx",
+      "reason": "空画布只借用 StarterStage 布局，不展示文稿示例。空态和底栏由 CanvasExamples 设计板登记。"
+    },
+    {
+      "file": "src/workbench/generationCanvas/components/CanvasExamples.tsx",
+      "reason": "空画布共用示例卡片的展示和避让，六项能力及入口由 CanvasExamples 单独登记。"
+    },
+    {
+      "file": "src/devlab/designLab/creationAiRewrite/CreationAiRewriteStage.tsx",
+      "reason": "设计实验室调用同一份文稿编辑器。"
+    },
+    {
+      "file": "src/workbench/preview/EditingExamples.tsx",
+      "reason": "剪辑空页借用同一组展示组件，剪辑示例另有 EditingExamples 设计板。"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "WE-1",
+      "function": "写在这里，或者把剧本粘进来",
+      "before": "只有居中小字",
+      "after": "input",
+      "placement": "direct",
+      "ifRemoved": "不知从哪里写"
+    },
+    {
+      "censusId": "WE-2",
+      "function": "拆成镜头",
+      "before": "顶栏拆成镜头",
+      "after": "split",
+      "placement": "direct",
+      "ifRemoved": "不知道写完可以拍"
+    },
+    {
+      "censusId": "WE-3",
+      "function": "选一句出画面",
+      "before": "选区工具条生成",
+      "after": "make",
+      "placement": "direct",
+      "ifRemoved": "不知道如何出图或视频"
+    },
+    {
+      "censusId": "WE-4",
+      "function": "让 AI 改稿",
+      "before": "选区 AI 编辑",
+      "after": "edit",
+      "placement": "direct",
+      "ifRemoved": "不知道可以只改一句"
+    },
+    {
+      "censusId": "WE-5",
+      "function": "插入样稿",
+      "before": "无试写按钮",
+      "after": "sample",
+      "placement": "direct",
+      "ifRemoved": "必须先准备自己的稿子"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "原来白稿任意空处可点击输入，整篇拆镜头只有一个实际发送入口。",
+      "source": "docs/engineering/concept-owners/creation.empty-starter-cue.json",
+      "stillValid": "按钮之外透传点击。卡片只写样稿，整篇拆分仍从已有工具栏发起。"
+    }
+  ],
+  "elements": [
+    {
+      "id": "input",
+      "region": "文稿首行",
+      "label": "写在这里，或者把剧本粘进来",
+      "change": "added",
+      "states": [
+        "empty",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/creation/WorkbenchEditor.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "输入首字、开始组字或粘贴时让出正文。已有空表格和分隔线不显示示例。"
+      ]
+    },
+    {
+      "id": "split",
+      "region": "左卡",
+      "label": "拆成镜头",
+      "change": "added",
+      "states": [
+        "empty",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/creation/WritingExamples.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "依次出现三个镜头。点后放三段，只提示顶栏拆分，不发请求。"
+      ]
+    },
+    {
+      "id": "make",
+      "region": "中卡",
+      "label": "选一句出画面",
+      "change": "added",
+      "states": [
+        "empty",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/creation/WritingExamples.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "复用一份广告，减少动态只看海报。第三段选中，原选区动作可用。"
+      ]
+    },
+    {
+      "id": "edit",
+      "region": "右卡",
+      "label": "让 AI 改稿",
+      "change": "added",
+      "states": [
+        "empty",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/creation/WritingExamples.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "显示短句对比，点后选中长句，现有 AI 编辑菜单打开，尚未执行改稿。"
+      ]
+    },
+    {
+      "id": "sample",
+      "region": "底部",
+      "label": "插入样稿",
+      "change": "added",
+      "states": [
+        "empty",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/creation/WritingExamples.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "只写三段，撤销一次回空白，未生成任何画面。"
+      ]
+    }
+  ]
+}

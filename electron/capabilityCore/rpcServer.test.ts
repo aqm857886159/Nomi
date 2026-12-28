@@ -1,3 +1,4 @@
+import http from "node:http";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -11,6 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 const capabilityRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-rpc-server-cap-"));
 
 import { startRpcServer, type RpcServerHandle } from "./rpcServer";
+import { MCP_CALL_ID_HEADER, MCP_CALL_TOOL_HEADER } from "./mcpLoopbackRpcRequest";
+import { mcpUsageRegistry } from "./mcpUsageRegistry";
 import { canvasReadSurfaceRuntime } from "./canvasReadSurfaceRuntime";
 import { openAndCommit } from "./canvasReadSurfaceTestSupport";
 import { ensureToken, signMcpClient, type AuthenticatedMcpClient } from "./security";
@@ -102,12 +105,13 @@ async function rpc(
     connectionNonce?: string;
     connectionAttestation?: string;
   },
-  flags: { documentConfirmed?: boolean } = {},
+  flags: { documentConfirmed?: boolean; call?: { tool: string; id: string } } = {},
 ) {
   const res = await fetch(`http://127.0.0.1:${server!.port}/rpc`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
+      ...(flags.call ? { [MCP_CALL_TOOL_HEADER]: flags.call.tool, [MCP_CALL_ID_HEADER]: flags.call.id } : {}),
       ...(auth ? { authorization: `Bearer ${auth}` } : {}),
       ...(identity
         ? {
@@ -368,16 +372,16 @@ describe("capabilityCore/rpcServer", () => {
     const created = await rpc("project.create", { name: "signed-origin" });
     const projectId = (created.body.result as { id: string }).id;
     const codexProof = signMcpClient("codex")!;
+    const leased = await leasedCanvasWriteFixture(projectId, "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD");
     const signed = await rpc(
       "production.start",
-      {
-        projectId,
+      leased.params({
         playbook: "brand.promo",
         host: "cursor",
         brief: { goal: "signed origin" },
-      },
+      }),
       token,
-      { client: "codex", proof: codexProof },
+      leased.connection,
     );
     expect((signed.body.result as { origin: { host: string } }).origin.host).toBe("codex");
 
@@ -426,7 +430,13 @@ describe("capabilityCore/rpcServer", () => {
       connectionAttestation: getMcpConnectionAttestation(context),
     };
 
-    const created = await rpc("project.create", { name: "RPC connection project" }, token, connection);
+    const lastSession = () => mcpUsageRegistry().snapshot().codex?.lastProjectSession;
+    const beforeSession = lastSession();
+    // 冒用工具名也不是会话回执。创建项目和列项目都没有替助手打开它。
+    const created = await rpc("project.create", { name: "RPC connection project" }, token, connection, {
+      call: { tool: "nomi_session_open", id: "mislabelled-create" },
+    });
+    expect(lastSession()).toEqual(beforeSession);
     const createdResult = created.body.result as { id: string; projectSelectionHandle: string };
     expect(createdResult.projectSelectionHandle).toEqual(expect.any(String));
 
@@ -437,6 +447,7 @@ describe("capabilityCore/rpcServer", () => {
       },
       token,
       connection,
+      { call: { tool: "nomi_session_open", id: "real-session" } },
     );
     expect(opened.body.result).toMatchObject({
       protocolVersion: 2,
@@ -452,6 +463,8 @@ describe("capabilityCore/rpcServer", () => {
         "timeline:read",
       ]),
     });
+    const receipt = lastSession();
+    expect(receipt).toEqual({ name: "RPC connection project", at: expect.any(Number) });
     const canonicalRead = await rpc(
       "canvas.read",
       {
@@ -481,9 +494,11 @@ describe("capabilityCore/rpcServer", () => {
         ...connection,
         connectionAttestation: getMcpConnectionAttestation(otherContext),
       },
+      { call: { tool: "nomi_session_open", id: "refused-replay" } },
     );
     expect(replay.status).toBe(403);
     expect(replay.body.ok).toBe(false);
+    expect(lastSession()).toEqual(receipt);
   });
 
   it("rejects a stolen lease replayed by a second same-client transport over the whole RPC boundary", async () => {
@@ -605,6 +620,11 @@ describe("capabilityCore/rpcServer", () => {
     for (const method of ["skills.list", "project.list"]) {
       const missingAttestation = await rpc(method, {}, token, { ...base, proof: "invalid-proof" });
       expect(missingAttestation).toMatchObject({ status: 403, body: { ok: false, error: { code: "mcp_connection_unauthenticated" } } });
+    }
+    // 有效签名但没有连接证明：没有会话，也不许退回内部通道去开别的项目。
+    for (const method of ["asset.import", "production.get"]) {
+      const noConnection = await rpc(method, { projectId: "p1", runId: "r1", path: "/tmp/a.png" }, token, base);
+      expect(noConnection).toMatchObject({ status: 403, body: { ok: false, error: { code: "lease_required" } } });
     }
   });
 
@@ -898,5 +918,71 @@ describe("capabilityCore/rpcServer", () => {
     expect(parsed.ok).toBe(true);
     expect(parsed.result?.name).toBe(name);
     expect(parsed.result?.name).not.toContain("\uFFFD");
+  });
+
+  it("preserves HTTP routing, invalid JSON, 8MB body limit, and preview delegation parity over Hono", async () => {
+    const getRpc = await fetch(`http://127.0.0.1:${server!.port}/rpc`);
+    expect(getRpc.status).toBe(404);
+    expect(await getRpc.json()).toEqual({ ok: false, error: "仅支持 POST /rpc" });
+
+    const wrongPath = await fetch(`http://127.0.0.1:${server!.port}/other`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+      body: "{}",
+    });
+    expect(wrongPath.status).toBe(404);
+    expect(await wrongPath.json()).toEqual({ ok: false, error: "仅支持 POST /rpc" });
+
+    const withQuery = await fetch(`http://127.0.0.1:${server!.port}/rpc?extra=1`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+      body: "{}",
+    });
+    expect(withQuery.status).toBe(404);
+    expect(await withQuery.json()).toEqual({ ok: false, error: "仅支持 POST /rpc" });
+
+    const badJson = await fetch(`http://127.0.0.1:${server!.port}/rpc`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: "{bad",
+    });
+    expect(badJson.status).toBe(400);
+    expect(await badJson.json()).toEqual({ ok: false, error: "请求体非合法 JSON" });
+
+    const oversized = await fetch(`http://127.0.0.1:${server!.port}/rpc`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: "x".repeat(8 * 1024 * 1024 + 16),
+    });
+    expect(oversized.status).toBe(413);
+    expect(await oversized.json()).toMatchObject({ ok: false, error: { code: "capability_input_invalid" } });
+    expect(await rpc("ping")).toMatchObject({ status: 200, body: { ok: true } });
+
+    // 先验钥匙再读正文：无钥匙发超 8MB 请求体必须立回 401，绝不把正文读进内存后报 413。
+    const unauthOversizedStatus = await new Promise<number>((resolve, reject) => {
+      const req = http.request({
+        host: "127.0.0.1",
+        port: server!.port,
+        method: "POST",
+        path: "/rpc",
+        headers: {
+          "content-type": "application/json",
+          "content-length": String(8 * 1024 * 1024 + 64),
+        },
+      }, (res) => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      });
+      req.on("error", (err) => {
+        // 服务端拒 401 后关闭连接时写端可能收到 EPIPE/ECONNRESET，忽略写端错误等响应头。
+        if ((err as NodeJS.ErrnoException).code !== "EPIPE" && (err as NodeJS.ErrnoException).code !== "ECONNRESET") reject(err);
+      });
+      req.write("x".repeat(64 * 1024));
+    });
+    expect(unauthOversizedStatus).toBe(401);
+
+    const preview = await fetch(`http://127.0.0.1:${server!.port}/production-preview?preview=invalid`);
+    expect(preview.status).toBe(404);
+    expect(await preview.text()).toBe("Production preview not found");
   });
 });

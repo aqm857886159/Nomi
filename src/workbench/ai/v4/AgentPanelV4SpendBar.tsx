@@ -110,9 +110,15 @@ export function V4SpendBar({
       ) : reject.open ? (
         <SlotRejectActions reject={reject} labels={labels} size="md" />
       ) : (
-        // 左侧整批预估（共用 `PriceTotalsEstimate`，同价批也看得见合计）；右侧安静次按钮在左、深色主按钮在右。
+        // 左侧单处预估（批量整批预估共用 `PriceTotalsEstimate`，局部改图等单价项走 `data.estimate`，不重复印两份）；右侧安静次按钮在左、深色主按钮在右。
         <>
-          {data.cost ? <PriceTotalsEstimate totals={data.cost} board="cost.batch-card" /> : null}
+          {data.cost ? (
+            <PriceTotalsEstimate totals={data.cost} board="cost.batch-card" />
+          ) : data.estimate ? (
+            <span className="mr-auto inline-flex items-center gap-0.5 text-caption font-semibold tabular-nums text-nomi-ink" data-v4-block="spend-estimate">
+              <SendCostAmount text={data.estimate.text} unit={data.estimate.unit} />
+            </span>
+          ) : null}
           <span className="flex grow items-center justify-end gap-1.5" data-v4-block="card-actions">
             {dismiss}
             <WorkbenchButton

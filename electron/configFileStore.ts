@@ -23,8 +23,8 @@ import path from "node:path";
 
 import { readJsonFile, renameSyncWithRetry, writeJsonFileAtomic, type WriteJsonFileAtomicOptions } from "./jsonFile";
 
-/** 语法损坏（读得到字节、解析不了）与打不开（锁/权限/IO）要分开处置：前者留底，后者别碰。 */
-type ConfigReadFailureReason = "corrupt" | "unreadable";
+/** 语法损坏（读得到字节、解析不了）、结构非法（合法 JSON 但骨架不合规）与打不开（锁/权限/IO）要分开处置：只有语法损坏才改名留底，后两者原地不动。 */
+export type ConfigReadFailureReason = "corrupt" | "unreadable" | "invalid_schema";
 
 export type ConfigFileReadResult<T> =
   | { status: "ok"; value: T }
@@ -72,6 +72,33 @@ export function configQuarantineNotice(filePath: string): ConfigReadFailure | nu
   return quarantines.get(key(filePath)) ?? null;
 }
 
+/** Record a non-parse failure (such as invalid_schema) in the write-ban ledger without quarantining the file. */
+export function recordConfigReadFailure(
+  filePath: string,
+  reason: ConfigReadFailureReason,
+  message: string,
+): ConfigReadFailure {
+  const resolved = key(filePath);
+  const existing = readFailures.get(resolved);
+  const entry: ConfigReadFailure = {
+    filePath: resolved,
+    reason,
+    message,
+    quarantinedPath: reason === "corrupt" ? (existing?.quarantinedPath ?? null) : null,
+    at: existing?.reason === reason ? existing.at : new Date().toISOString(),
+  };
+  readFailures.set(resolved, entry);
+  if (reason !== "corrupt") quarantines.delete(resolved);
+  return entry;
+}
+
+/** Clear read-failure and stale quarantine notices after the file reads cleanly again (external recovery). */
+export function clearConfigReadFailure(filePath: string): void {
+  const resolved = key(filePath);
+  readFailures.delete(resolved);
+  quarantines.delete(resolved);
+}
+
 
 /** Windows 文件名不许有 `:`，ISO 时间戳直接拼上去会写不出来（而且失败得很晚）。 */
 function timestampSuffix(at: Date): string {
@@ -104,23 +131,19 @@ export function configVersionBackupPath(filePath: string, version: number): stri
  */
 export function readConfigFile<T>(filePath: string, isValid?: (value: unknown) => boolean): ConfigFileReadResult<T> {
   const resolved = key(filePath);
-  if (!fs.existsSync(resolved)) return { status: "missing" };
   try {
     const value = readJsonFile(resolved);
     if (isValid && !isValid(value)) throw new SyntaxError(`config file has an unusable shape: ${resolved}`);
     readFailures.delete(resolved);
+    quarantines.delete(resolved);
     return { status: "ok", value: value as T };
   } catch (error) {
+    if ((error as NodeJS.ErrnoException | null | undefined)?.code === "ENOENT") {
+      return { status: "missing" };
+    }
     const reason: ConfigReadFailureReason = error instanceof SyntaxError ? "corrupt" : "unreadable";
     const message = error instanceof Error ? error.message : String(error);
-    const existing = readFailures.get(resolved);
-    readFailures.set(resolved, {
-      filePath: resolved,
-      reason,
-      message,
-      quarantinedPath: existing?.quarantinedPath ?? null,
-      at: existing?.at ?? new Date().toISOString(),
-    });
+    recordConfigReadFailure(resolved, reason, message);
     return { status: "failed", reason, message };
   }
 }

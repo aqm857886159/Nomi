@@ -2,6 +2,7 @@ import type { DispatchContext } from './dispatcher'
 import type { ProjectBinding } from '../shared/projectBinding'
 import { RpcError, type RpcPublicErrorCode } from './rpcError'
 import { readAutomationPolicySettings } from '../settings/automationPolicySettings'
+import { projectMethodScope } from './projectSessionAuthority'
 
 const PROJECT_SESSION_RETRY = 'Open a new project session and retry'
 
@@ -102,6 +103,26 @@ export async function leasedProject(
   } catch (error) {
     throw leasePublicError(error)
   }
+}
+
+/**
+ * The one check that a key opens only its own project, for methods that name a project in their params.
+ * Internal calls carry neither a project session nor MCP identity and keep their own domain gates.
+ * Returns the params without the transport handle and with the verified project id.
+ */
+export async function leasedProjectParams(
+  method: string,
+  params: Record<string, unknown>,
+  ctx: DispatchContext,
+): Promise<Record<string, unknown>> {
+  if (!ctx.projectSession && !ctx.mcpCaller) return params
+  const { leaseHandle: _transport, ...input } = params
+  const binding = await leasedProject(ctx, params, projectMethodScope(method))
+  // verifyLease checks the project hint. Keep projectId mandatory and use only the verified ID downstream.
+  if (typeof input.projectId !== 'string' || input.projectId.trim() !== binding.projectId) {
+    throw new RpcError('Project lease does not authorize this project', 403, { code: 'project_scope_changed' })
+  }
+  return { ...input, projectId: binding.projectId }
 }
 
 export async function openMcpSession(ctx: DispatchContext, params: Record<string, unknown>) {

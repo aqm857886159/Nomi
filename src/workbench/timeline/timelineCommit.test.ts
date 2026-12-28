@@ -34,7 +34,7 @@ const drags: Record<string, (amount: number) => void> = {
   '裁': (amount) => store().resizeTimelineClip('c1', 'right', -amount),
   '拖': (amount) => store().dragTimelineClipTo('c1', 100 + (amount - 6) * 150),
   '几段一起移': (amount) => store().shiftTimelineClips(['c5'], amount),
-  '取景': (amount) => store().setTimelineClipFraming('c1', { scale: 1 + amount / 100 }),
+  '取景': (amount) => store().setTimelineClipFraming(['c1'], { scale: 1 + amount / 100 }),
   '音量': (amount) => store().setTimelineClipAudio(['c1'], { gainDb: -amount }),
   '字幕时间': (amount) => store().retimeTimelineTextClip('t0', 0, 50 + amount),
 }
@@ -102,7 +102,7 @@ describe('手动改：没变就不算改过，上一步真改动还能撤', () =
     ['裁短又拉回', () => gesture(trimmed(-20), trimmed(0))],
     ['音量推走又推回', () => gesture(audio(-9), audio(0))],
     ['音量直接写成同一个值', audio(0)],
-    ['取景写成同一个值', () => store().setTimelineClipFraming('c1', { scale: 1 })],
+    ['取景写成同一个值', () => store().setTimelineClipFraming(['c1'], { scale: 1 })],
     ['同一个转场再点一次', () => store().setTimelineTransition(joined)],
     ['去掉本来就没有的转场', () => store().removeTimelineTransition('c3', 'c4')],
   ])('%s：撤销步数不变，按一下撤掉的是上一步', (_name, act) => {

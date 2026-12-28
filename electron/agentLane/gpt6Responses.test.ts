@@ -220,7 +220,11 @@ describe("协议只写在行声明一处，别的行不被带着变", () => {
     expect(declared, "rows that carry a textProtocol declaration").toEqual([...RESPONSES_ROWS, ...googleNativeRows].sort());
     const reasoning = rows.filter((row) => readModelDeclaration(row.model.meta).reasoning === true)
       .map((row) => `${row.vendor.key}/${row.model.modelKey}`).sort();
-    expect(reasoning).toEqual(["apimart/gpt-6-astra", "apimart/gpt-6-luna", "apimart/gpt-6.1-sol", "apimart/gpt-6.1-terra"]);
+    const expectedReasoning = Object.entries(UPSTREAM_TEXT_MODEL_FACTS)
+      .filter(([, fact]) => fact.declareReasoning)
+      .map(([key]) => `apimart/${key}`)
+      .sort();
+    expect(reasoning).toEqual(expectedReasoning);
     for (const row of rows) {
       const { textProtocol: _declared, ...rest } = (row.model.meta ?? {}) as Record<string, unknown>;
       const connectionDefault = nomiModelConfigFor(row.vendor, { ...row.model, meta: rest }, API_KEY).kind;

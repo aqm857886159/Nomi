@@ -139,10 +139,6 @@ export type FetchWorkbenchTaskResultResponseDto = {
   result: TaskResultDto
 }
 
-export type ComfyCandidateTestResultDto =
-  | { ok: true; revisionId: string; active: { vendorKey: string; modelKey: string }; remoteTaskId?: string }
-  | { ok: false; revisionId: string; reasonCode: string; params: Record<string, string | number | boolean> }
-
 function requireDesktopRuntime(feature: string): DesktopBridge {
   const desktop = getDesktopBridge()
   if (!desktop) throw new Error(`${feature} requires the Electron desktop runtime`)
@@ -337,30 +333,6 @@ export async function consentCanvasShots(input: { projectId: string; shots: Canv
 export function withdrawCanvasShots(input: { projectId: string; runRecordIds: string[]; by: 'removed' | 'user_closed' | 'stopped' }): void {
   if (input.runRecordIds.length === 0) return
   void getDesktopBridge()?.tasks?.canvasWithdraw?.(input)?.catch(() => undefined)
-}
-
-export async function runComfyCandidateTestByVendor(
-  vendor: string,
-  payload: { candidate: { revisionId: string; modelKey: string; taskKind: TaskKind }; request: TaskRequestDto },
-  projectId: TaskProjectIdentity,
-): Promise<ComfyCandidateTestResultDto> {
-  const normalizedVendor = String(vendor || '').trim()
-  if (!normalizedVendor) throw new Error('vendor is required')
-  const desktop = requireDesktopRuntime('ComfyUI candidate certification')
-  if (!desktop.tasks.runComfyCandidateTest) throw new Error('ComfyUI candidate certification is unavailable')
-  return desktop.tasks.runComfyCandidateTest({
-    vendor: normalizedVendor,
-    candidate: payload.candidate,
-    request: withTaskProjectIdentity(payload.request, projectId),
-  })
-}
-
-export async function cancelComfyCandidateTestRevision(candidate: {
-  revisionId: string; modelKey: string; taskKind: TaskKind
-}): Promise<{ ok: boolean }> {
-  const desktop = requireDesktopRuntime('ComfyUI candidate cancellation')
-  if (!desktop.tasks.cancelComfyCandidateTest) throw new Error('ComfyUI candidate cancellation is unavailable')
-  return desktop.tasks.cancelComfyCandidateTest(candidate)
 }
 
 export async function fetchWorkbenchTaskResultByVendor(

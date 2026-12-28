@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { CHARGE_RISK_DISCLOSURE_EXACT, normalizeForScan, scanDictionaries, scanDictionaryKeys, scanSourceStrings, validateNotMoneyEntries } from './check-i18n-no-cost-claims.mjs'
+import { CHARGE_RISK_DISCLOSURE_EXACT, LOCAL_ONLY_NO_COST_EXACT, normalizeForScan, scanDictionaries, scanDictionaryKeys, scanSourceStrings, validateNotMoneyEntries } from './check-i18n-no-cost-claims.mjs'
 
 const dict = (zh, en = {}) => ({ 'zh-CN': zh, en })
 
@@ -73,6 +73,15 @@ test('试跑停止那句：登记的整句绿；「可能」换成「会」、�
   assert.deepEqual(scan(zh, en), [])
   assert.deepEqual(scan(zh.replace('可能', '会'), en.replace('may still', 'will')), ['zh-CN', 'en'])
   assert.deepEqual(scan(zh, en, 'testFailed'), ['zh-CN', 'en'])
+})
+
+test('只在本机做的事可以说「不花钱」：只放行登记键的精确原句，改字、换键都红', () => {
+  const { 'zh-CN': zh, en } = LOCAL_ONLY_NO_COST_EXACT['firstFilm.screen.noAccount']
+  const scan = (zhValue, enValue, leaf = 'noAccount') => scanDictionaries(dict(
+    { firstFilm: { screen: { [leaf]: zhValue } } }, { firstFilm: { screen: { [leaf]: enValue } } })).hits.map((h) => h.locale)
+  assert.deepEqual(scan(zh, en), [])
+  assert.deepEqual(scan('不用注册，不花钱，生成也免费。', en), ['zh-CN'])
+  assert.deepEqual(scan(zh, en, 'lead'), ['zh-CN'])
 })
 
 test('upstream error wording may be explicitly exempted with a reasoned key', () => {

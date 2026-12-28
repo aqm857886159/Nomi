@@ -5,7 +5,6 @@ import {
   ReactFlow,
   SelectionMode,
   ViewportPortal,
-  useViewport,
   useViewportStore,
   type OnConnect,
   type OnConnectEnd,
@@ -141,7 +140,7 @@ function LiveSelectionToolbarHost({
   onSaveWorkflow: () => void
   onClearSelection: () => void
 }): JSX.Element {
-  const viewport = useViewport()
+  const [x, y, zoom] = useViewportStore((state) => state.transform)
   const bottomDockRects = useCanvasBottomDockRects(hostRef, true)
   const placement = resolveSelectionToolbarPlacement(
     expandSelectionBoundsToOwningFrame(
@@ -149,7 +148,7 @@ function LiveSelectionToolbarHost({
       groupBoxes.map((box) => ({ top: box.top, nodeIds: box.group.nodeIds })),
       selectedNodeIds,
     ),
-    viewport,
+    { x, y, zoom },
     stageSize,
     bottomDockRects,
   )

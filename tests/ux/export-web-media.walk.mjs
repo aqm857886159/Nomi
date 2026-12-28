@@ -22,10 +22,10 @@ import fs from 'node:fs'
 import { clickOrFail, expectAbsent, proveProbe } from './_assert.mjs'
 import { switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { CLIP_FRAMES, FPS, check, checkFilm, finish, likeness, local, outDir, passedChecks, picture, scene, until, video, webFilm } from './_webMediaScene.mjs'
+import { CLIP_FRAMES, FPS, PICTURE_AT, check, checkFilm, finish, likeness, local, outDir, passedChecks, picture, scene, until, video, webFilm } from './_webMediaScene.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
-import { APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, COMPOSER_STOP, INTERVENTION_CONFIRM, PREVIEW_PANEL, TOOL_ERROR, TOOL_RECEIPT, chooseAssistantModel, hasToolResult, recorded } from './agent-runtime-walk-support.mjs'
+import { APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, COMPOSER_STOP, INTERVENTION_CONFIRM, PREVIEW_PANEL, PROCESS, PROCESS_FAILED, TOOL_ERROR, TOOL_RECEIPT, chooseAssistantModel, hasToolResult, openProcess, recorded } from './agent-runtime-walk-support.mjs'
 
 const MIN = JSON.parse(fs.readFileSync(new URL('../../electron/shared/mainWindowSize.json', import.meta.url), 'utf8'))
 
@@ -101,6 +101,9 @@ try {
       ['music', 'audio', '配乐', `${origin}/music.m4a`, true, PIECE * 4],
     ],
   }, async ({ web, exportFilm, films, film, taken }) => {
+    // 先用抽图的那一帧校准。若把后面的运动画面也算进来，原图和自己都对不上。
+    const reference = likeness(video, PICTURE_AT, picture, 0)
+    check(reference > 0.9, `原视频抽图那一帧和图片相同（对照 ${reference}）`, reference)
     web(200)
     await exportFilm()
     check(films().length === 1, '图片加同一条视频用三次：导出了成片', films())
@@ -163,7 +166,10 @@ try {
     await clickExport()
     await until('两条都在下', () => taken.length === 2)
     await shot('downloading')
-    await win().locator('[data-export-busy="true"]').first().click()
+    await clickOrFail(win().locator('[data-shell-topbar] [data-shell-export][data-export-busy="true"]:visible'), uiText('zh-CN', 'timelinePreview.exportBusyReason'))
+    // 两条素材都还在下载，未分配主进程作业号。打开任务面板不能顺手取消。
+    const preparing = win().locator('[data-nomi-right-panel="tasks"] [data-preview-export][data-task-id="preview-export"]')
+    await clickOrFail(preparing.locator('[data-task-action="cancel_preview_export"]'), '取消正在准备的这次导出')
     await exportEnds()
     check(films().length === 0 && jobs().length === 0, '下载中取消：没有成片，也没建任务', { films: films(), jobs: jobs() })
     check((await clips()).join() === before.join(), '下载中取消：时间轴一处没变', await clips())
@@ -218,7 +224,7 @@ try {
       await panel.getByText(`WALK_${turn}_DONE`).first().waitFor({ timeout: stationTimeout({ operations: 2 }) })
       return outcome
     }
-    /** 对话里最近那次「准备导出」自己是什么样；红条不用点开就看得见。 */
+    /** 对话里最近那次「准备导出」自己是什么样：收起的那一行写着导出没成，点开是红条。 */
     const step = () => panel.locator(TOOL_RECEIPT).filter({ hasText: uiText('zh-CN', 'agentResident.toolExport') }).last().getAttribute('data-status')
     const reasons = panel.locator(TOOL_ERROR)
     const before = assets()
@@ -228,6 +234,9 @@ try {
     const refused = await askAndHear('dead', '把片子导出来')
     check(['镜头一', '配乐'].every((name) => refused.includes(name)) && refused.includes(uiTextWith('zh-CN', 'runtime.export.media.link-expired', { of: '', kind: '' })), 'Nomi 导出、链接死了：它拿到的是哪几段、为什么', refused)
     check(!refused.includes('The export is running'), 'Nomi 导出、链接死了：不会说「正在导出」', refused)
+    const row = panel.locator(PROCESS).last()
+    check((await row.locator(PROCESS_FAILED).innerText()).includes(uiText('zh-CN', 'agentResident.toolExport')), 'Nomi 导出、链接死了：不用点开，行上就写着导出没成', await row.innerText())
+    await openProcess(row)
     check(await step() === 'output-error' && await reasons.count() === 1 && await reasons.isVisible(), 'Nomi 导出、链接死了：对话里那一步是没做成，不是「完成」', await step())
     const told = refused.slice(0, refused.indexOf('\nNext:')), oneLine = (text) => text.replace(/\s+/g, ' ')
     check(oneLine(await reasons.innerText()).startsWith(oneLine(told)), 'Nomi 导出、链接死了：红条上写的和它拿到的是同一句', { told, line: await reasons.innerText() })

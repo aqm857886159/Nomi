@@ -27,6 +27,7 @@ import React, { type JSX } from 'react'
 import { projectToolOutput } from './agentPanelV4ToolOutput'
 import { AgentPanelV4Markdown } from './AgentPanelV4Markdown'
 import { V4Row, V4Shimmer } from './AgentPanelV4Row'
+import { useReceiptUndo } from './useReceiptUndo'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import { ActionIcon, IconCheck, IconChevronRight, IconX, ToolStatusIcon } from './AgentPanelV4Icons'
@@ -78,8 +79,7 @@ export function V4ToolReceipt({
   onView?: () => void
 }): JSX.Element {
   const expandable = Boolean(receipt.output)
-  const [asked, setAsked] = React.useState(false)
-  if (asked && !receipt.undoHint) setAsked(false)
+  const { hint: undoHint, undo } = useReceiptUndo(receipt, onUndo)
   if (receipt.rereadAfterHandEdit) {
     return (
       <V4Row className="min-h-6 px-0.5 text-caption text-nomi-ink-40" data-v4-block="tool" data-reread-after-hand-edit="true">
@@ -87,8 +87,8 @@ export function V4ToolReceipt({
       </V4Row>
     )
   }
-  const hint = asked && receipt.undoHint
-    ? <p className="m-0 px-0.5 text-micro text-nomi-ink-60" role="status" data-v4-receipt-undo-hint>{receipt.undoHint}</p>
+  const hint = undoHint
+    ? <p className="m-0 px-0.5 text-micro text-nomi-ink-60" role="status" data-v4-receipt-undo-hint>{undoHint}</p>
     : null
   // 答完的反问不红：协议上它是一次 `output-denied`（lane 只有准 / 不准），但用户没有拒绝
   // 任何东西——他回答了一个问题。红色在这条面板上只说一件事「这里出问题了」，
@@ -109,7 +109,7 @@ export function V4ToolReceipt({
         {receipt.undone || receipt.generation?.stopped ? null : receipt.answered ? <IconCheck size={12} aria-hidden="true" /> : <ToolStatusIcon status={receipt.status} />}
         {receipt.trailing ?? statusLabel}
         {receipt.jumpable && viewLabel ? <ReceiptAction label={viewLabel} onPress={() => onView?.()} view /> : null}
-        {receipt.undoable && undoLabel ? <ReceiptAction label={undoLabel} onPress={() => { setAsked(Boolean(receipt.undoHint)); onUndo?.() }} /> : null}
+        {receipt.undoable && undoLabel ? <ReceiptAction label={undoLabel} onPress={undo} /> : null}
         {/* › 只在有展开体时出现：没有内容可看的行不该给用户一个空按钮。 */}
         {expandable ? (
           <IconChevronRight
@@ -120,20 +120,16 @@ export function V4ToolReceipt({
       </span>
     </>
   )
-  if (!expandable) {
-    return (
-      <V4Row
-        className="min-h-6 px-0.5 text-caption text-nomi-ink-40"
-        data-v4-block="tool"
-        data-status={receipt.status}
-        {...(receipt.answered ? { 'data-answered': 'true' } : {})}
-      >
-        {row}
-      </V4Row>
-    )
-  }
-  return (
-    <>
+  const content = !expandable ? (
+    <V4Row
+      className="min-h-6 px-0.5 text-caption text-nomi-ink-40"
+      data-v4-block="tool"
+      data-status={receipt.status}
+      {...(receipt.answered ? { 'data-answered': 'true' } : {})}
+    >
+      {row}
+    </V4Row>
+  ) : (
     <details
       open={receipt.expanded}
       className="group/receipt"
@@ -149,12 +145,11 @@ export function V4ToolReceipt({
         {row}
       </V4Row>
       <div className="ml-1.5 mt-1 border-l border-nomi-line py-0.5 pl-2.5 text-caption text-nomi-ink-60">
-        {receipt.output ? <ReceiptBlock labelKey="agentPanelV4.output" value={receipt.output} markdown /> : null}
+        {receipt.output ? <ReceiptBlock value={receipt.output} markdown /> : null}
       </div>
     </details>
-    {hint}
-    </>
   )
+  return <>{content}{hint}</>
 }
 
 /** 宿主确定性给出的那句提示（ToolReceipt.notice），画在流水行外面、不随过程行收起。 */
@@ -166,12 +161,12 @@ export function V4ReceiptNotice({ text }: { text: string }): JSX.Element {
   )
 }
 
-function ReceiptBlock({ labelKey, value, markdown = false }: { labelKey: string; value: string; markdown?: boolean }): JSX.Element {
+function ReceiptBlock({ value, markdown = false }: { value: string; markdown?: boolean }): JSX.Element {
   const { t } = useTranslation()
   const content = markdown ? projectToolOutput(value) : { technical: value }
   return (
     <div className="mb-1.5 last:mb-0">
-      <div className="mb-0.5 text-micro text-nomi-ink-40">{t(labelKey)}</div>
+      <div className="mb-0.5 text-micro text-nomi-ink-40">{t('agentPanelV4.output')}</div>
       {content.markdown !== undefined ? <AgentPanelV4Markdown text={content.markdown} /> : null}
       {content.technical !== undefined ? <pre className="m-0 whitespace-pre-wrap rounded-nomi-sm bg-nomi-ink-05 px-2 py-1.5 font-nomi-mono text-micro text-nomi-ink-80">
         {content.technical}
@@ -251,16 +246,13 @@ export function V4ToolGroup({
  * 平铺的时候它和最终回答一样宽、一样黑，用户得逐段读完才知道哪一段是给他的。
  */
 export function V4Process({ label, segments, running, elapsed, failed, retryNote, children }: {
-  label: string; segments: readonly string[]; running?: boolean; elapsed?: string; failed?: boolean; retryNote?: string; children?: React.ReactNode
+  label: string; segments: readonly string[]; running?: boolean; elapsed?: string; failed?: string; retryNote?: string; children?: React.ReactNode
 }): JSX.Element {
   const { t } = useTranslation()
   const bodyRef = React.useRef<HTMLDivElement>(null)
   const [long, setLong] = React.useState(false)
   const [expanded, setExpanded] = React.useState(false)
-  // 带着未解决失败的那一段**自己展开**：定稿要求「错误留在它那一行」，而收起的过程行会把
-  // 那一行连同它下面的红条一起藏掉。展开之后用户照样能手动收起（它仍是可控的 details）。
-  const [open, setOpen] = React.useState(Boolean(failed))
-  React.useEffect(() => { if (failed) setOpen(true) }, [failed])
+  const [open, setOpen] = React.useState(false)
   React.useEffect(() => {
     const body = bodyRef.current
     if (!body) return
@@ -278,6 +270,7 @@ export function V4Process({ label, segments, running, elapsed, failed, retryNote
       <V4Row as="summary" className={cn("min-h-6 cursor-pointer list-none px-0.5 text-caption text-nomi-ink-40 transition-colors hover:text-nomi-ink-60 group-open/process:text-nomi-ink-60 [&>svg]:text-nomi-ink-40", SUMMARY_FOCUS)}>
         <ActionIcon action={running ? 'think' : 'document'} />
         <>{running ? <V4Shimmer>{label}</V4Shimmer> : <span className="min-w-0 truncate">{label}</span>}</>
+        {failed ? <><span aria-hidden="true">·</span><span className="max-w-[70%] shrink-0 truncate text-nomi-danger" data-v4-process-failed>{failed}</span></> : null}
         {elapsed ? <span data-process-elapsed className="shrink-0 font-nomi-mono text-micro text-nomi-ink-40">{elapsed}</span> : null}
         <IconChevronRight size={12} className="shrink-0 text-nomi-ink-40 transition-transform group-open/process:rotate-90" />
       </V4Row>

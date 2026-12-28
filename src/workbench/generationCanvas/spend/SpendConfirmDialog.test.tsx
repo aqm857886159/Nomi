@@ -6,6 +6,7 @@ import { MantineProvider } from '@mantine/core'
 import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
+import { handleCapabilityApply } from '../../capability/capabilityApplyHandler'
 import { confirmGenerationGateForAgent } from '../../capability/generationGateConfirm'
 import { SpendConfirmDialog, SpendConfirmHost } from './SpendConfirmDialog'
 import { confirmGenerationResend, useSpendConfirmStore } from './spendConfirm'
@@ -37,7 +38,7 @@ it.each([
       ? '[data-production-action="ignore"]' : '[data-spend-confirm-action="cancel"]')
     expect(cancel?.textContent).toBe(label)
     await act(() => cancel!.click())
-    await expect(first).resolves.toEqual({ confirmed: false, challengeId: 'first' })
+    await expect(first).resolves.toEqual({ confirmed: false, challengeId: 'first', reason: 'declined' })
     const confirm = container.querySelector<HTMLButtonElement>(kind === 'batch'
       ? '[data-production-action="confirm"]' : '[data-spend-confirm-action="confirm"]')
     await act(() => confirm!.click())
@@ -48,6 +49,76 @@ it.each([
     while (useSpendConfirmStore.getState().pending) useSpendConfirmStore.getState().resolvePending(false)
     await i18n.changeLanguage(previous)
     vi.unstubAllGlobals()
+  }
+})
+
+it('信任兜底列出原报价，只让本人改设置，不提供生成或试拍', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const previous = i18n.language
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  try {
+    const shots = [1, 2].map(index => ({
+      shotId: String(index), index, sceneOneLiner: `Shot ${index}`, providerModelText: 'Model',
+      durationSeconds: null, price: { known: true as const, amount: index * 3 }, degradations: [],
+    }))
+    const payload = {
+      purpose: 'trust' as const, challengeId: 'setting', currency: 'CNY', maximumCost: 9,
+      shots: { shots, planHash: 'original', planVersion: 3, currency: 'CNY', specs: { shotCount: 2 } },
+    }
+    for (const locale of ['zh-CN', 'en'] as const) {
+      await act(async () => { await i18n.changeLanguage(locale) })
+      // 卡片正文用收到这次询问时的语言。两种界面各发出一问并实际点完。
+      const result = confirmGenerationGateForAgent(payload)
+      await act(() => root.render(<MantineProvider env="test"><SpendConfirmDialog /></MantineProvider>))
+      const dialog = container.querySelector('[role="dialog"]')
+      const labels = resources[locale].translation.runtime.capability
+      expect(dialog?.textContent).toContain(labels.trustGateMessage)
+      expect(dialog?.textContent).not.toMatch(/生成|试拍|generat|trial/i)
+      expect(dialog?.querySelector('[data-production-action="trial-first"]')).toBeNull()
+      for (const value of [3, 6, 9]) expect(dialog?.textContent).toContain(`CNY ${value}`)
+      const confirm = dialog?.querySelector<HTMLButtonElement>('[data-spend-confirm-action="confirm"]')
+      expect(confirm?.textContent).toBe(labels.trustGateConfirm)
+      await act(() => confirm!.click())
+      await expect(result).resolves.toEqual({ confirmed: true, purpose: 'trust', challengeId: 'setting' })
+      await act(() => root.render(null))
+    }
+  } finally {
+    await act(() => root.unmount())
+    container.remove()
+    while (useSpendConfirmStore.getState().pending) useSpendConfirmStore.getState().resolvePending(false)
+    await i18n.changeLanguage(previous)
+    vi.unstubAllGlobals()
+  }
+})
+
+it('撤回只移除同一张授权卡，迟到按钮不能替下一张点头', async () => {
+  const state = useSpendConfirmStore.getState
+  try {
+    for (const leaving of ['A', 'B']) {
+      const first = confirmGenerationGateForAgent({ challengeId: 'A', model: 'sample' })
+      const second = confirmGenerationGateForAgent({ challengeId: 'B', model: 'sample' })
+      const original = state().pending!
+      await handleCapabilityApply('generation.gate.withdraw', { challengeId: leaving })
+      expect(state().queue).toHaveLength(0)
+      expect(state().pending?.cardKey === original.cardKey).toBe(leaving === 'B')
+      await expect(leaving === 'A' ? first : second).resolves.toMatchObject({
+        confirmed: false, challengeId: leaving, reason: 'withdrawn',
+      })
+      const kept = state().pending!
+      if (leaving === 'A') {
+        state().resolvePending(true, original.cardKey)
+        expect(state().pending).toBe(kept)
+      }
+      state().resolvePending(true, kept.cardKey)
+      await expect(leaving === 'A' ? second : first).resolves.toMatchObject({
+        confirmed: true, challengeId: leaving === 'A' ? 'B' : 'A',
+      })
+    }
+  } finally {
+    while (state().pending) state().resolvePending(false)
   }
 })
 

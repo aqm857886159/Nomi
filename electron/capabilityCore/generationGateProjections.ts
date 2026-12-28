@@ -3,6 +3,7 @@
 // 不碰持久化写入与授权状态机；mcpGenerationTools.ts 单向 import 本模块（无环）。
 import { generationTaskReference } from "../shared/agentCapabilities/taskReference";
 import { projectHandedOverBatchProgress } from "../shared/productionGenerationPresentation";
+import { projectPromptForDisplay } from "../shared/storyboard/promptMentions";
 import type { ExecutionContractV1, PlanCandidate } from "./executionContract";
 import {
   buildMultiShotGateProjection,
@@ -69,6 +70,11 @@ export function gateRowsFor<T extends { role?: "anchor" | "shot"; included?: boo
     : { rows: included, anchorChipShots: [] };
 }
 
+/** 没起标题的一镜在确认里叫什么：他写的那几个字。先去掉引用标记再截，反过来会截出半截内部标记。 */
+function promptAsName(prompt: string, max = 120): string {
+  return projectPromptForDisplay(prompt, []).slice(0, max);
+}
+
 /** Human "provider · model（mode）" string for the card — the renderer never re-joins provider/model. */
 function formatProviderModelText(
   candidate: PlanCandidate,
@@ -107,7 +113,7 @@ export function buildMultiShotGateProjectionFor(
         shotId: shot.shotId,
         // 用户在这一刻要决定花不花钱，每行读到的应该是「日落前的一分钟」，不是被砍断的提示词。
         // 模型没拟标题时才退回提示词前缀（120 与动词 `title` 的上限同源）。
-        sceneOneLiner: shot.title?.trim() || candidate.prompt.slice(0, 120),
+        sceneOneLiner: shot.title?.trim() || promptAsName(candidate.prompt),
         providerModelText: formatProviderModelText(candidate, deps.videoModelCandidates),
         candidate,
         durationSeconds: shotDurationSeconds(candidate),
@@ -123,7 +129,7 @@ export function buildMultiShotGateProjectionFor(
       shotCount: includedVideo.length,
       ...(totalDurationSeconds === undefined ? {} : { durationSeconds: totalDurationSeconds }),
     },
-    anchorChips: anchors.map((anchor) => ({ label: normalized(anchor.candidate).prompt.slice(0, 40), price: deps.resolveShotPrice(normalized(anchor.candidate)) })),
+    anchorChips: anchors.map((anchor) => ({ label: promptAsName(normalized(anchor.candidate).prompt, 40), price: deps.resolveShotPrice(normalized(anchor.candidate)) })),
   });
 }
 

@@ -106,7 +106,7 @@ describe('分镜表：连着改两下，两下都在', () => {
   })
 
   it('文生图的镜头加参考图：模式切过去，图也在', async () => {
-    await row(2).locator('[data-storyboard-ref-add="switch-mode"] [data-asset-add-tile]').click()
+    await row(2).locator('[data-storyboard-ref-add="switch-mode"]').click()
     await page.locator('[data-testid="asset-picker"]').getByRole('button', { name: '陈默' }).click()
     const shot = (await plan()).shots[1]!
     expect(shot.modeId).toBe('edit')
@@ -234,7 +234,7 @@ describe('分镜表：字里多一枚图，参考里跟着多一张；少一枚�
     const full = Array.from({ length: 10 }, (_, index) => ({ url: `https://example.com/${index}.png` }))
     const packed = { ...PLAN, shots: [{ ...PLAN.shots[0]!, referenceBindings: { image_ref: full } }, PLAN.shots[1]!] }
     await open(packed)
-    await row(1).locator('[data-storyboard-ref-add] [data-asset-add-tile]').click()
+    await row(1).locator('[data-storyboard-ref-add]').click()
     await page.locator('[data-testid="asset-picker"]').getByRole('button', { name: '雨夜' }).click()
     const byButton = await said().innerText()
     await open(packed)

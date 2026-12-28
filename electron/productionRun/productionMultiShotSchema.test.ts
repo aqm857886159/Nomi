@@ -7,7 +7,7 @@ import { compileExecutionContract, type PlanCandidate } from "../capabilityCore/
 import type { GenerationProvider } from "../capabilityCore/generationRuntimeAdapter";
 import { createModuleRegistry } from "../capabilityCore/moduleRegistry";
 import { prepareProductionGenerationAuthorization, prepareProductionGenerationReauthorization } from "./prepareProductionGenerationAuthorization";
-import { authorizationGateForJob } from "../shared/productionSpendAuthority";
+import { authorizationGateForJob, waitingAuthorizationGates } from "../shared/productionSpendAuthority";
 import { applyProductionCommand } from "./productionRunReducer";
 import { createProductionGenerationSubmission } from "./productionGenerationSubmission";
 import { sealAndApproveProductionGeneration } from "./productionGenerationAuthorizationTestUtils";
@@ -477,10 +477,12 @@ describe("P4 S1 reducer shot addressing", () => {
     // Trial-first revokes the still-waiting authority because changing the included set changes payload
     // and spend. The narrowed plan must go through prepare -> seal -> gate again.
     const run = sealedTwoShotRun(false);
-    const effect = applyProductionCommand(run, {
-      commandId: "trial", expectedRevision: 5, type: "generation.trial_narrow",
-      payload: { planHash: "plan-hash-trial" }, issuedAt: now,
-    }, now);
+    const [{ gateId, authorizationDigest }] = waitingAuthorizationGates(run);
+    const command = { commandId: "trial", expectedRevision: 5, type: "generation.trial_narrow", issuedAt: now };
+    for (const payload of [{ gateId: "other", authorizationDigest }, { gateId, authorizationDigest: "other" }]) {
+      expect(() => applyProductionCommand(run, { ...command, payload }, now)).toThrow(/must match the waiting multi-shot quote/);
+    }
+    const effect = applyProductionCommand(run, { ...command, payload: { gateId, authorizationDigest } }, now);
 
     const narrowed = effect.run.generationPlan!;
     expect(narrowed.state).toBe("draft");
@@ -542,7 +544,7 @@ describe("P4 S1 reducer shot addressing", () => {
     }, now).run;
     const effect = applyProductionCommand(run, {
       commandId: "trial-anchor", expectedRevision: 4, type: "generation.trial_narrow",
-      payload: { planHash: "plan-hash-trial-anchor" }, issuedAt: now,
+      payload: { gateId: authorization.envelope.gateId, authorizationDigest: authorization.authorizationDigest }, issuedAt: now,
     }, now);
     const narrowed = effect.run.generationPlan!;
     expect(narrowed.shots?.find((s) => s.shotId === "anchor-1")?.included).not.toBe(false); // anchor kept

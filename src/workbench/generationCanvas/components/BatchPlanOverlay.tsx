@@ -9,13 +9,17 @@
 //   F10/F12 被拦可点下一步——⚠ 不再是裸符号：等待类（等上游）走中性色 + 一句人话原因 + 点击聚焦
 //     那张要处理的卡（去生成上游）；真失败/环走 danger 色。
 import React from 'react'
-import { useViewport, ViewportPortal } from '@xyflow/react'
+import { useViewportStore, ViewportPortal } from '@xyflow/react'
 import { useTranslation } from 'react-i18next'
+import { useShallow } from 'zustand/react/shallow'
 import { cn } from '../../../utils/cn'
 import { IconListCheck } from '@tabler/icons-react'
 import { DecisionBar } from '../../../design'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { waveIndexByNode, type GenerationScopeBlockReason } from '../../../../electron/shared/agentCapabilities/generationShotScope'
+import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
+import { selectFlowZoom } from '../reactFlow/canvasViewportScale'
+import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { waveIndexByNode, type GenerationScopeBlockReason, type GenerationScopePlan } from '../../../../electron/shared/agentCapabilities/generationShotScope'
 import { FOCUS_GENERATION_NODE_EVENT } from '../nodes/nodeSizing'
 import { useBatchPlanPreviewStore } from './batchPlanPreview'
 import { useBatchPlanCost } from './useBatchPlanCost'
@@ -27,16 +31,33 @@ function isWaitingReason(reason: GenerationScopeBlockReason): boolean {
 }
 
 export function BatchPlanOverlay() {
-  const { t } = useTranslation()
   const plan = useBatchPlanPreviewStore((state) => state.plan)
+  if (!plan) return null
+  return <BatchPlanOverlayBody plan={plan} />
+}
+
+function BatchPlanOverlayBody({ plan }: { plan: GenerationScopePlan }) {
+  const { t } = useTranslation()
   const cancel = useBatchPlanPreviewStore((state) => state.cancel)
   const confirm = useBatchPlanPreviewStore((state) => state.confirm)
-  const nodes = useGenerationCanvasStore((state) => state.nodes)
+  const planIds = React.useMemo(() => plan.waves.flat(), [plan])
+  const badgeIds = React.useMemo(
+    () => [...new Set([...planIds, ...plan.blocked.map((item) => item.nodeId)])],
+    [plan, planIds],
+  )
+  const nodes = useGenerationCanvasStore(
+    useShallow((state) => {
+      const result: GenerationCanvasNode[] = []
+      for (const id of badgeIds) {
+        const node = selectCanvasNodeById(state, id)
+        if (node) result.push(node)
+      }
+      return result
+    }),
+  )
   // 只读 zoom 给徽标做反向缩放（ViewportPortal 里的东西随缩放变大，徽标要保持定大）；位置交给框架，不再自己算。
-  const { zoom } = useViewport()
-  const planIds = React.useMemo(() => (plan ? plan.waves.flat() : []), [plan])
+  const zoom = useViewportStore(selectFlowZoom)
   const cost = useBatchPlanCost(planIds)
-  if (!plan) return null
 
   const waveByNode = waveIndexByNode(plan)
   const blockedById = new Map(plan.blocked.map((item) => [item.nodeId, item]))

@@ -71,3 +71,13 @@
 - `src/workbench/generationCanvas/agent/sendStoryboardToTimeline.test.ts`
 - `src/workbench/capability/shotsToTimelineEntrances.test.ts`
 - `src/workbench/production/productionRunView.test.ts`
+
+## 2026-12-26 补查 · 提交前删除参考卡
+
+上次核对了有效尝试的身份，验收只查到检查点保持等待、视频没有派发。删除后没有任何任务能让这张卡变成就绪，调度器却只收到了等待状态。重开项目会重复这个判断。直接把所有删除都算成失败还会误伤画布接管和已经付费的任务。
+
+沿用有效作业判据，删掉遇到第一张未就绪卡就返回的路径。检查点一次列出所有提交前被删的参考卡，调度器在可观察任务收尾后写入停因。旧批次重读时走同一路径。不能移除形象确认，也不能根据画布标记重建任务。
+
+2027-01-09 复查以下两组判据，任一不满足就重开。
+- 在另一张待定卡之后删除参考卡，仍应识别删除。返工被拒时保留已有的有效结果。见 `electron/productionRun/batchScheduleDerivation.test.ts`。
+- 已授权未提交时删除，首次静止和重载后均须停下，供应商提交数为零。提交后删除则继续观察至形象确认，总提交数为一。见 `electron/productionRun/multiShotBatchScheduler.test.ts`。

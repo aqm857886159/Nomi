@@ -1,11 +1,10 @@
 // Agent lane · **模型可见工具面的目录**（说明书那一半，无需任何领域 port）。
 //
-// 一份纯数据的清单，三个用户：
+// 一份纯数据的清单，两个用户：
 //   ① `scripts/check-model-schema.ts` —— 存量棘轮，直接 import 就能量「模型看到了什么」；
-//   ② `lanePromptSections.ts` —— 渲染系统提示词的 `Available tools` / `Guidelines` 两段（G-03）；
-//   ③ `tests/agent-runtime/lane-tool-contract.test.mts` —— 逐条把示例喂回自己的 schema。
+//   ② `tests/agent-runtime/lane-tool-contract.test.mts` —— 逐条把示例喂回自己的 schema。
 //
-// ③ 不是形式主义：一个**过不了自己 schema 的示例**比没有示例更糟，它主动教模型写错，
+// ② 不是形式主义：一个**过不了自己 schema 的示例**比没有示例更糟，它主动教模型写错，
 // 而且没有任何别的东西会发现——示例是纯文本，编译器、单测、门岗谁都不看它。
 //
 // **顺序是合同，不是审美**：`verbDeclarations.ts` 已经把「`tools/list` 的确定性顺序」

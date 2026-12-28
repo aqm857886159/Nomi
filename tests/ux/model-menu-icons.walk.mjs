@@ -8,7 +8,7 @@
 // 三个页面（画布节点 / 画布列表详情 / 分镜行）共用同一套模型格和菜单：每个页面真点开模型格，断言同一组锚点
 // （每行都有 `[data-identity-icon]` 方块 + 一行说明；底栏模型格带同一枚图标；最后一行「管理显示与排序」）。
 // 分镜另有「默认模型」操作行，显示设置里的继承结果，未配置默认模型时没有品牌图标。
-// 变体行只在调用方声明「我存得了变体」时出现（画布节点、画布列表）；分镜行没有存变体的字段，不声明、一行都不出。
+// 分镜已存 variantId，按夹具里 Veo 的档案和当前语言逐档核对，不用名字片段猜档位。
 //
 // 用法：node tests/ux/model-menu-icons.walk.mjs        （EVIDENCE=0 只跑断言不截图）
 import { stationTimeout } from './_station-budget.mjs'
@@ -131,7 +131,7 @@ const NODE_STATES = ['mm-a-variants-menu', 'mm-b-two-vendors']
 const SURFACES = [
   { id: 'canvas-node', screen: 'node-composer-bar', state: 'mm-a-variants-menu', opened: true, declaresVariants: true },
   { id: 'canvas-list', screen: 'generation-list', state: 'list-detail-draft', declaresVariants: true },
-  { id: 'storyboard-row', screen: 'storyboard', state: 'sb-row-01-draft-inherited-aspect', declaresVariants: false },
+  { id: 'storyboard-row', screen: 'storyboard', state: 'sb-row-01-draft-inherited-aspect', declaresVariants: true },
 ]
 
 try {
@@ -233,10 +233,23 @@ try {
           check(`同一套 · ${surface.id} 底栏模型格带同一枚图标 · ${tag}`, Boolean(trigger) && trigger.iconW >= 16 && Boolean(trigger.iconFace), JSON.stringify(trigger))
           check(`同一套 · ${surface.id} 最后一行「管理显示与排序」· ${tag}`, ok && menu.buttons.at(-1)?.startsWith(manage), JSON.stringify(menu?.buttons))
           if (ok) {
-            const variantRows = modelRows.filter((row) => /Fast|Mini|快速|轻量|Quality|Lite/i.test(row.label))
-            // 变体行是不是出现，只由「调用方是否声明存得了变体」决定：画布节点 / 列表声明、分镜行不声明。
-            if (surface.declaresVariants) check(`同一套 · ${surface.id} 声明了存变体：变体各占一行 · ${tag}`, variantRows.length > 0 || surface.id === 'canvas-list', JSON.stringify(menu.rows.map((row) => row.label)))
-            else check(`同一套 · ${surface.id} 没声明存变体：每个模型只一行、没有变体行 · ${tag}`, variantRows.length === 0, JSON.stringify(variantRows.map((row) => row.label)))
+            let variantRows
+            if (surface.id === 'storyboard-row' && surface.declaresVariants) {
+              const { base, labels } = await page.evaluate(async language => {
+                const { VEO_3_1_ARCHETYPE: veo } = await import('/electron/shared/videoCapabilities/veo31.ts')
+                const { enModelDisplayText } = await import('/src/i18n/locales/modelDisplayText.ts')
+                return { base: veo.label, labels: veo.variants.map(v => veo.label + ' ' + (language === 'en' ? enModelDisplayText[v.label] : v.label)) }
+              }, locale)
+              variantRows = modelRows.filter(row => row.label === base || row.label.startsWith(base + ' '))
+              const actual = variantRows.map(row => row.label)
+              check(`分镜逐档列出 Veo，每档只一行 · ${tag}`,
+                labels.length > 1 && new Set(actual).size === labels.length && actual.length === labels.length
+                  && labels.every(label => actual.includes(label)), JSON.stringify({ actual, labels }))
+            } else {
+              variantRows = modelRows.filter((row) => /Fast|Mini|快速|轻量|Quality|Lite/i.test(row.label))
+              if (surface.declaresVariants) check(`同一套 · ${surface.id} 声明了存变体：变体各占一行 · ${tag}`, variantRows.length > 0 || surface.id === 'canvas-list', JSON.stringify(menu.rows.map((row) => row.label)))
+              else check(`同一套 · ${surface.id} 没声明存变体：每个模型只一行、没有变体行 · ${tag}`, variantRows.length === 0, JSON.stringify(variantRows.map((row) => row.label)))
+            }
             facts.push({ surface: surface.id, tag, rows: menu.rows.length, variantRows: variantRows.length, labels: menu.rows.slice(0, 6).map((row) => row.label) })
           }
           await shot(page, `surface-${surface.id}-${tag}`)

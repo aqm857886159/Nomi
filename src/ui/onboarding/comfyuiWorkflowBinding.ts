@@ -251,16 +251,6 @@ export function clearRole(binding: WorkflowBinding, role: Exclude<WorkflowRole, 
   }
 }
 
-export function currentRoleOf(binding: WorkflowBinding, nodeId: string): WorkflowRole | null {
-  if (binding.promptNodeId === nodeId) return 'prompt'
-  const media = workflowMediaBindings(binding).filter((item) => item.nodeId === nodeId)
-  if (media.some((item) => item.paramKey === 'first_frame_url')) return 'firstFrame'
-  if (media.some((item) => item.paramKey === 'last_frame_url')) return 'lastFrame'
-  if (media.some((item) => item.paramKey === 'source_video_url')) return 'sourceVideo'
-  if (binding.outputNodeId === nodeId) return 'output'
-  return null
-}
-
 export type RoleChoice = {
   role: WorkflowRole
   inputKey?: string

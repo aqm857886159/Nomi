@@ -335,6 +335,23 @@
       "note": "产品代码里找不到字样「镜06」，初判缺；待真 App 核"
     },
     {
+      "id": "canvas.node.render-error",
+      "label": "节点显示异常兜底卡（单卡错误隔离：标题 / 说明 / 再试一次；删除仍走选中按删除键；外层保留四向连线锚点）",
+      "component": "src/workbench/generationCanvas/reactFlow/CanvasNodeErrorBoundary.tsx",
+      "anchor": "[data-board=\"canvas.node.render-error\"]",
+      "status": "implemented",
+      "assertions": [
+        "board:Main/canvas.node.render-error"
+      ],
+      "states": [
+        "error",
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "单卡双层错误边界（CanvasNodeBodyBoundary + CanvasNodeOuterBoundary）命中时原地展示的兜底卡，只隔离显示异常、不改节点数据，仅提供「再试一次」并保留画布其余节点与连线。"
+    },
+    {
       "id": "canvas.zoom.fit",
       "label": "缩放簇 适应画布",
       "anchor": "未定",

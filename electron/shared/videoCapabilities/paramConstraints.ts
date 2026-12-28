@@ -5,7 +5,7 @@
  * 在仓库里有三个互不认识的答案：
  *   - `recommendation.ts` 有 `numericOptions` / `nearestNumber` 与 duration 的 min-max clamp；
  *   - `planResolver.ts` 又抄了一份 `numericOptionValues` / `nearestEnumValue` / `clampToDurationRange`；
- *   - `src/workbench/generationCanvas/agent/plannedNodeMeta.ts` 的 `isValidParamValue` 用
+ *   - `electron/shared/canvas/plannedNodeMeta.ts` 的 `isValidParamValue` 用
  *     `String(option.value) === String(value)` 判枚举，而 planResolver 用严格 `===`——
  *     于是 `{"duration": "5"}` 这一个输入在两条路径上得到两个不同的答案（一条静默回落默认、
  *     一条报 `param.value`）。

@@ -52,6 +52,7 @@ export function projectTrashFailureReason(error: unknown): ProjectTrashFailureRe
   return cause !== undefined && cause !== error ? projectTrashFailureReason(cause) : null;
 }
 
+/** @internal 只给测试用 */
 export function isProjectTrashFailedError(error: unknown): boolean {
   return projectTrashFailureReason(error) !== null;
 }

@@ -118,7 +118,11 @@ export function narrateGenerationError(
 export function narrateFailureText(text: FailureText): string {
   if ('text' in text) return text.text
   const params = text.params
-    ? Object.fromEntries(Object.entries(text.params).map(([name, value]) => [name, typeof value === 'string' ? value : narrateModelKind(value.modelKind)]))
+    ? Object.fromEntries(Object.entries(text.params).map(([name, value]): [string, string | number] => {
+        // 拒发参数跨进程时都是字符串，i18next 只对数值 count 选择单复数。
+        if (typeof value !== 'string') return [name, narrateModelKind(value.modelKind)]
+        return [name, name === 'count' && /^\d+$/.test(value) ? Number(value) : value]
+      }))
     : undefined
   return i18n.t(text.key as TranslationKey, params)
 }

@@ -1,7 +1,7 @@
 import { deriveStoryboardRowRuntimes, type StoryboardRowRuntime } from './storyboardRowStatus'
 import { autoReferenceFromCanvas, mentionedAnchorImages } from './storyboardAutoReference'
 import { projectAnchorNode, projectShotNode } from './storyboardProjection'
-import { findAnchorNode, findShotKeyframeNode, findShotNode } from './storyboardNodeBinding'
+import { findAnchorNode, findShotKeyframeNode, findShotNode, storedAnchorImage } from './storyboardNodeBinding'
 import { boundUrls } from '../shotRow/shotReferenceSlots'
 import { ignoredShotAnchors, type IgnoredAnchor } from '../../../generationCanvas/agent/storyboardAnchorPolicy'
 import { anchorCarriesOwnMaterial } from '../../../generationCanvas/agent/storyboardPromptCompiler'
@@ -24,7 +24,7 @@ import {
   resolveStoryboardVideoDefault,
 } from '../../../generationCanvas/agent/availableModels'
 import { validateReferenceEdge } from '../../../generationCanvas/agent/referenceEdgeCapability'
-import { buildModelEntryIndex, plannedNodeMetaOf } from '../../../generationCanvas/agent/plannedNodeMeta'
+import { buildModelEntryIndex, plannedNodeMetaOf } from '../../../../../electron/shared/canvas/plannedNodeMeta'
 import { resolveCanvasReferenceConnection } from '../../../generationCanvas/model/canvasReferenceConnection'
 import { connectNodes } from '../../../generationCanvas/model/graphOps'
 import { normalizeParameterEdges, readParameterReferenceSlots } from '../../../generationCanvas/model/parameterReferenceSlots'
@@ -141,7 +141,8 @@ export async function shotRowArgs(ctx: StoryboardRowDraftContext, shot: PlanShot
 
 /** 一张参考卡没建过时随后要落的那份 args；建过的、只有文字的（不出图）→ null。 */
 export async function anchorCardArgs(ctx: StoryboardRowDraftContext, anchor: PlanAnchor): Promise<PlanCreateNodesArgs | null> {
-  if (anchorNodeFor(ctx, canvasState().nodes, anchor)) return null
+  const canvas = useGenerationCanvasStore.getState()
+  if (storedAnchorImage(anchor, canvas.projectId) || anchorNodeFor(ctx, canvas.nodes, anchor)) return null
   return storyboardAnchorToCreateNodesArgs(ctx.plan, anchor, await landingOptions(ctx))
 }
 
@@ -281,7 +282,11 @@ export async function anchorCardDraft(
  *   （方案里的 `anchorIds` 只是写方案的一方记的一笔，早已不决定发不发，按它选卡就会给没人用的卡付钱）。
  *   跟着默认模型走的镜头落到画布才知道收不收参考，这里按「文字里提到了它」算。
  */
-export function afterReferenceWave(ctx: StoryboardRowDraftContext): { plan: StoryboardPlan; cardsFor: (shots: readonly PlanShot[]) => PlanAnchor[] } {
+export function afterReferenceWave(ctx: StoryboardRowDraftContext): {
+  plan: StoryboardPlan
+  cardsFor: (shots: readonly PlanShot[]) => PlanAnchor[]
+  shotsNeeding: (unavailable: ReadonlySet<string>) => string[]
+} {
   const { nodes } = canvasState()
   const drawn = new Map<string, { anchor: PlanAnchor; node: GenerationCanvasNode }>()
   for (const anchor of ctx.plan.anchors) {
@@ -291,15 +296,19 @@ export function afterReferenceWave(ctx: StoryboardRowDraftContext): { plan: Stor
   }
   const plan = autoReferenceFromCanvas(ctx.plan, ctx.designId, [...nodes.filter((node) => !drawn.has(node.id)), ...[...drawn.values()].map((card) => card.node)],
     useGenerationQueueStore.getState().entries)
+  const cards = [...drawn.values()].map(({ anchor, node }) => ({ anchorId: anchor.id, name: anchor.name, url: node.result!.url! }))
+  const names = plan.anchors.map((anchor) => anchor.name)
+  const required = (shot: PlanShot) => {
+    if (!shot.modelKey) return mentionedAnchorImages(shot, cards, names).inserted.map(image => image.key)
+    const urls = boundUrls(shot.referenceBindings)
+    return cards.filter(card => urls.has(card.url)).map(card => card.anchorId)
+  }
   return {
     plan,
+    shotsNeeding: unavailable => plan.shots.filter(shot => required(shot).some(id => unavailable.has(id))).map(stableShotId),
     cardsFor: (shots) => {
       const ids = new Set(shots.map(stableShotId))
-      const cards = [...drawn.values()].map(({ anchor, node }) => ({ anchorId: anchor.id, name: anchor.name, url: node.result!.url! }))
-      const names = plan.anchors.map((anchor) => anchor.name)
-      const wanted = new Set(plan.shots.filter((shot) => ids.has(stableShotId(shot))).flatMap((shot) => shot.modelKey
-        ? cards.filter((card) => boundUrls(shot.referenceBindings).has(card.url)).map((card) => card.anchorId)
-        : mentionedAnchorImages(shot, cards, names).inserted.map((image) => image.key)))
+      const wanted = new Set(plan.shots.filter((shot) => ids.has(stableShotId(shot))).flatMap(required))
       return plan.anchors.filter((anchor) => wanted.has(anchor.id))
     },
   }

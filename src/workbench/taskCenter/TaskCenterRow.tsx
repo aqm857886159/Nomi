@@ -7,6 +7,7 @@ import {
   IconChevronUp,
   IconClock,
   IconCloudDownload,
+  IconFolder,
   IconLock,
   IconPhoto,
   IconVideo,
@@ -113,10 +114,11 @@ function resolveActionLabel(
 ): string {
   const action = row.action
   if (!action) return ''
-  if (action.kind === 'reveal_export_output') return t('taskCenter.exportJob.revealOutput')
+  if (action.kind === 'cancel_export_job' || action.kind === 'cancel_preview_export') return t('taskCenter.row.cancel')
+  if (action.kind === 'reveal_export_output') return t('timelinePreview.showExportedFile')
   if (action.kind === 'return_to_export') return t('taskCenter.exportJob.returnToExport')
   if (action.kind === 'make_sample_hd') return t('generationCommon.sample.makeFinal')
-  if (action.kind === 'retry_generation' || action.kind === 'retry_sample_final') return t('taskCenter.row.retry')
+  if (action.kind === 'retry_generation' || action.kind === 'retry_one_off') return t('taskCenter.row.retry')
   if (action.kind === 'fix_failure') return narrateErrorActionLabel(action.lead, 'primary')
   if (action.kind === 'recover_generation') return t('generationCommon.production.runAction.retry-retrieval')
   return row.cancel === 'free' ? t('taskCenter.row.cancel') : t('taskCenter.row.interrupt')
@@ -129,6 +131,7 @@ export function TaskRow({
   now,
   onReveal,
   onAction,
+  onPlayExport,
   onLead,
   onHistoryAction,
 }: {
@@ -138,6 +141,7 @@ export function TaskRow({
   now?: number
   onReveal?: (row: TaskCenterProjection) => void
   onAction?: () => void
+  onPlayExport?: () => void
   /** 失败行的领头动作（换个模型 / 去模型接入）；付费重跑仍是 onAction，退成行内「仍要重试」。 */
   onLead?: (lead: TaskCenterFailureLead) => void
   onHistoryAction?: (attempt: TaskCenterHistoryAttempt) => void
@@ -145,7 +149,7 @@ export function TaskRow({
   const { t, i18n } = useTranslation()
   const [historyExpanded, setHistoryExpanded] = React.useState(false)
   const failed = row.outcome === 'error' && !row.recoverable
-  const revealable = row.kind !== 'export_job' && Boolean(onReveal)
+  const revealable = (row.kind === 'generation' || row.kind === 'production_run') && Boolean(onReveal)
   const isGeneration = row.kind === 'generation'
   const historyAttempts = isGeneration ? row.historyAttempts : undefined
   const hasHistory = Boolean(historyAttempts && historyAttempts.length > 0)
@@ -162,11 +166,9 @@ export function TaskRow({
 
   // process-feedback 契约：已成功完成的任务行不挂 data-generation-message（仅进行中 / 排队 / 待处理 / 失败行挂它）。
   const showLiveMessageAnchor = isGeneration && (row.group !== 'done' || failed)
-  const attemptsLabel = isGeneration && typeof attemptCount === 'number' && attemptCount >= 2
+  const attemptsLabel = isGeneration && !failed && typeof attemptCount === 'number' && attemptCount >= 2
     ? t('taskCenter.row.attempts', { count: attemptCount })
     : null
-  // 失败行：次数跟在「仍要重试」同一行末尾，原因行只放原因（窄宽英文下不会落出单独一行的碎点）。
-  const attemptsOnActionLine = failed ? attemptsLabel : null
   const isPrimaryAction = row.action?.kind === 'make_sample_hd'
   const leadAction = row.action?.kind === 'retry_generation' || row.action?.kind === 'fix_failure' ? row.action : undefined
   const lead = onLead ? leadAction?.lead : undefined
@@ -180,6 +182,7 @@ export function TaskRow({
 
   return (
     <div
+      data-preview-export={row.kind === 'preview_export' ? 'true' : undefined}
       data-task-id={row.id}
       data-task-node-id={isGeneration ? row.nodeId : undefined}
       data-task-group={row.group}
@@ -215,7 +218,7 @@ export function TaskRow({
           ) : null}
 
           <div
-            data-task-settlement={settledLabel || sampleExpiryLabel || (attemptsLabel && !attemptsOnActionLine) ? 'true' : undefined}
+            data-task-settlement={settledLabel || sampleExpiryLabel || attemptsLabel ? 'true' : undefined}
             className={cn(
               'mt-0.5 flex items-center gap-2 text-micro tabular-nums',
               failed ? 'text-nomi-danger' : 'text-nomi-ink-60',
@@ -232,7 +235,7 @@ export function TaskRow({
                   {row.group === 'running' && typeof row.percent === 'number' ? (
                     <span data-task-progress-percent className="shrink-0">· {Math.round(row.percent)}%</span>
                   ) : null}
-                  {attemptsLabel && !attemptsOnActionLine ? (
+                  {attemptsLabel ? (
                     <>
                       <span aria-hidden="true" className="text-nomi-ink-40">·</span>
                       <span data-task-attempt-count className="text-nomi-ink-60">{attemptsLabel}</span>
@@ -257,9 +260,14 @@ export function TaskRow({
                   ) : null}
                 </>
               ) : row.group === 'running' ? (
-                <span className="truncate">
-                  {[row.phaseText, row.elapsedMs !== undefined ? t('taskCenter.row.elapsed', { time: formatElapsed(row.elapsedMs) }) : ''].filter(Boolean).join(' · ')}
-                </span>
+                <>
+                  <span className="truncate">
+                    {[row.phaseText, row.elapsedMs !== undefined ? t('taskCenter.row.elapsed', { time: formatElapsed(row.elapsedMs) }) : ''].filter(Boolean).join(' · ')}
+                  </span>
+                  {row.kind !== 'production_run' && typeof row.percent === 'number' ? (
+                    <span data-task-progress-percent className="shrink-0">· {Math.round(row.percent)}%</span>
+                  ) : null}
+                </>
               ) : row.kind === 'export_job' && row.outcome === 'success' ? (
                 <span className={cn('min-w-0 break-words', row.checkWarning && 'text-nomi-warning-ink')}>{row.phaseText}</span>
               ) : (
@@ -279,27 +287,19 @@ export function TaskRow({
             </div>
           ) : null}
 
-          {retryBeside || attemptsOnActionLine ? (
+          {retryBeside ? (
             <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5">
-              {retryBeside ? (
-                <WorkbenchButton
-                  size="xs"
-                  variant="text"
-                  data-task-action="retry_generation"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    retryBeside()
-                  }}
-                >
-                  {narrateErrorActionLabel('retry', 'secondary', leadAction?.leadContext ? { context: leadAction.leadContext } : undefined)}
-                </WorkbenchButton>
-              ) : null}
-              {attemptsOnActionLine ? (
-                <>
-                  {retryBeside ? <span aria-hidden="true" className="text-micro text-nomi-ink-40">·</span> : null}
-                  <span data-task-attempt-count className="text-micro text-nomi-ink-60">{attemptsOnActionLine}</span>
-                </>
-              ) : null}
+              <WorkbenchButton
+                size="xs"
+                variant="text"
+                data-task-action="retry_generation"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  retryBeside()
+                }}
+              >
+                {narrateErrorActionLabel('retry', 'secondary', leadAction?.leadContext ? { context: leadAction.leadContext } : undefined)}
+              </WorkbenchButton>
             </div>
           ) : null}
           {row.kind === 'export_job' && row.error ? (
@@ -337,6 +337,26 @@ export function TaskRow({
               >
                 {narrateErrorActionLabel(lead, 'primary', leadAction?.leadContext ? { context: leadAction.leadContext } : undefined)}
               </WorkbenchButton>
+            ) : row.action?.kind === 'reveal_export_output' && onAction && onPlayExport ? (
+              <>
+                <WorkbenchButton size="sm" variant="default" data-task-action="play_export_output" onClick={(event) => {
+                  event.stopPropagation()
+                  onPlayExport()
+                }}>
+                  {t('taskCenter.exportJob.revealOutput')}
+                </WorkbenchButton>
+                <WorkbenchIconButton
+                  icon={<IconFolder />}
+                  size="sm"
+                  iconTier="corner"
+                  label={resolveActionLabel(row, t)}
+                  data-task-action={row.action.kind}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onAction()
+                  }}
+                />
+              </>
             ) : row.action && onAction ? (
               <RowActionHint hint={row.action.kind === 'recover_generation' ? t('taskCenter.row.recoverHint') : undefined}>
                 <WorkbenchButton
@@ -392,12 +412,11 @@ export function TaskRow({
                 className="flex items-center gap-2 text-micro tabular-nums text-nomi-ink-60"
               >
                 <span className={cn('min-w-0 flex-1', attemptFailed ? 'break-words' : 'truncate')}>
-                  {t('taskCenter.row.attemptIndex', { index: attempt.attemptIndex })}
-                  {' · '}
+                  {attempt.attemptIndex !== undefined ? <>{t('taskCenter.row.attemptIndex', { index: attempt.attemptIndex })} · </> : null}
                   <span className={attemptFailed ? 'text-nomi-danger' : undefined}>{attempt.phaseText}</span>
                   {creditText ? ` · ${creditText}` : ''}
                 </span>
-                {attempt.action?.kind === 'retry_sample_final' && onHistoryAction ? (
+                {attempt.action?.kind === 'retry_one_off' && onHistoryAction ? (
                   <WorkbenchButton
                     size="sm"
                     data-task-action={attempt.action.kind}

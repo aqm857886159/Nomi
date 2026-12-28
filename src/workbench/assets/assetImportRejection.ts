@@ -11,7 +11,7 @@
 // 整个命名空间的死键检测（`src/i18n/translationKey.ts` 的理由）。
 import i18n from '../../i18n'
 import type { TranslationKey } from '../../i18n/translationKey'
-import type { AudioImportResult } from './importAudioToLibrary'
+import type { LibraryImportResult } from './importAudioToLibrary'
 import type { GenerationAssetImportResult } from '../generationCanvas/adapters/assetImportAdapter'
 import { mediaImportRejectionMessage, mediaImportRejectionMessages } from './mediaImportMessage'
 import type { MediaImportRejection } from '../../../electron/shared/contracts/mediaImportPolicy'
@@ -97,7 +97,7 @@ export function firstAssetImportRejection(counts: RejectionCounts): AssetImportR
 
 /* ── 导入结果 → 用户看到的那句话 + 失败面那颗钮要的上下文 ──────────────────────────
  *
- * 这两个函数 2026-09-15 从 `AssetLibraryPanel.tsx` 搬过来（那份文件破了 800 行上限）。
+ * 这组函数 2026-09-15 从 `AssetLibraryPanel.tsx` 搬过来（那份文件破了 800 行上限）。
  * 搬到这里不只是为了让门岗绿：它们算的东西（哪个原因挡住了用户、那句人话是哪一条）
  * 本来就是这份 owner 的职责，留在组件里等于把这一族的判据劈成两半。
  *
@@ -114,20 +114,7 @@ export function rejectionOf(rejection: AssetImportRejection, count: number): Ass
 }
 
 export function reportMediaImport(
-  result: GenerationAssetImportResult,
-  present: (message: string) => void,
-  onRejection?: (rejection: AssetImportRejectionReport) => void,
-): void {
-  const skipped: string[] = mediaImportRejectionMessages(result.rejected)
-  if (result.skippedDuplicateCount) skipped.push(i18n.t('assetLibrary.skippedDuplicate', { count: result.skippedDuplicateCount }))
-  if (result.failedCount) skipped.push(i18n.t('assetLibrary.skippedFailed', { count: result.failedCount }))
-  if (skipped.length) present(i18n.t('assetLibrary.skippedSummary', { items: skipped.join(i18n.t('assetLibrary.listSeparator')) }))
-  const blocking = firstAssetImportRejection(result)
-  if (blocking) onRejection?.(blocking)
-}
-
-export function reportAudioImport(
-  result: AudioImportResult,
+  result: GenerationAssetImportResult | LibraryImportResult,
   present: (message: string) => void,
   onRejection?: (rejection: AssetImportRejectionReport) => void,
 ): void {

@@ -59,7 +59,11 @@ export function labHostState(input: {
         inputTokens: usage.promptTokens, outputTokens: usage.completionTokens,
         cacheReadTokens: usage.cachedPromptTokens, cacheWriteTokens: 0, totalTokens: usage.totalTokens,
         cost: { state: 'known' as const, value: usage.costUsd },
-        contextTokens: { state: 'known' as const, value: usage.promptTokens + usage.cachedPromptTokens },
+        context: {
+          tokens: { state: 'known' as const, value: usage.promptTokens + usage.cachedPromptTokens }, capacity: 200_000,
+          parts: { film: 30_000, talk: usage.promptTokens + usage.cachedPromptTokens - 48_000, other: 18_000 },
+          tidyAt: 80 as const, tidyCost: { state: 'known' as const, value: 0.09 },
+        },
         reasoningTokens: { state: 'known' as const, value: usage.reasoningTokens },
       } } : {}),
     },

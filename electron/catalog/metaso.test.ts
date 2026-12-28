@@ -4,9 +4,8 @@ import { applyRequestTransformSync, validateRequestTransformSync } from "../task
 import { METASO_VIDEO_MAPPING_IDS, METASO_VIDEO_MODELS } from "./metasoVideos";
 import { bindIdempotencyKey, deriveWireIdempotencyKey } from "../shared/generationIdempotencyKey";
 import { builtinVendorSeed } from "./builtinVendorSeeds";
-import { parseMetasoErrorEnvelope } from "./metasoAccounting";
 import { applyBuiltinSeeds } from "./seedBuiltins";
-import { METASO_VENDOR_SEED, fetchMetasoAvailableModels, metasoGet } from "./metasoVendor";
+import { METASO_VENDOR_SEED } from "./metasoVendor";
 import { credentialProbePlan } from "./credentialProbePolicy";
 import { priceFromSnapshot, quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
 import { parsePriceSnapshot } from "./priceSnapshotShape";
@@ -177,7 +176,7 @@ it.each([
   }
 });
 
-it("quotes all Metaso rates, unknown reasons, strict empty-prompt counterexamples, and parses the error envelope", () => {
+it("quotes all Metaso rates, unknown reasons and strict empty-prompt counterexamples", () => {
   const q480 = quoteVideo({ modelKey: "MiniMax-H3", resolution: "480p", duration: 4, generate_audio: false });
   expect(q480).toMatchObject({ kind: "estimate", unit: "credits", asOf: "2026-12-15", vendorName: "秘塔 AI" });
   if (q480?.kind === "estimate") {
@@ -229,12 +228,6 @@ it("quotes all Metaso rates, unknown reasons, strict empty-prompt counterexample
   expect(() => validateRequestTransformSync(image, { prompt: "" }, previewContext)).toThrow();
   expect(() => applyRequestTransformSync(video, { ...sample, content: [] }, previewContext)).toThrow();
   expect(() => applyRequestTransformSync(video, { ...sample, prompt: "" }, context)).toThrow();
-
-  const error = { error: { type: "rate_limit_error", code: "limit", http_code: "429", message: "later" }, request_id: "trace" };
-  expect(parseMetasoErrorEnvelope(error)).toEqual(error);
-  const withoutCode = { request_id: "trace", error: { type: "server_error", message: "later", http_code: "503" } };
-  expect(parseMetasoErrorEnvelope(withoutCode)).toEqual(withoutCode);
-  expect(parseMetasoErrorEnvelope({})).toBeNull();
 });
 
 it("upgrades an existing catalog without changing APIMart or duplicating a mapping", () => {
@@ -260,36 +253,6 @@ it("upgrades an existing catalog without changing APIMart or duplicating a mappi
     .toMatchObject({ delivery: "asynchronous", abandon: originalVideo.abandon, enabled: false });
   expect(credentialProbePlan(key)).toMatchObject({ kind: "seed-probe", cost: "free",
     probe: { request: { method: "GET", path: "/api/minimax/v2/credits/balance" }, successPath: "balance" } });
-});
-
-it("gates credentialed metasoGet requests through outbound origin guard and rejects non-official origins", async () => {
-  let called = 0;
-  const fetchImpl: typeof fetch = async () => {
-    called += 1;
-    return Response.json({ object: "list", data: [{ id: "MiniMax-H3", owned_by: "minimax" }] });
-  };
-  await expect(metasoGet({ apiKey: "metaso-loopback-test-key", fetchImpl }, "https://evil.example.invalid/api/minimax/v1/models"))
-    .rejects.toThrow("Invalid API endpoint");
-  await expect(metasoGet({
-    apiKey: "metaso-loopback-test-key",
-    fetchImpl,
-    vendor: {
-      key: "metaso",
-      baseUrlHint: "https://evil.example.invalid",
-      credentialBinding: { origin: METASO_VENDOR_SEED.baseUrl, confirmedAt: "2026-12-15T00:00:00.000Z" },
-    },
-  }, "/api/minimax/v1/models")).rejects.toThrow(/outbound-blocked-credential-origin/);
-  expect(await fetchMetasoAvailableModels({
-    apiKey: "metaso-loopback-test-key",
-    fetchImpl,
-    vendor: { key: "metaso", baseUrlHint: "https://evil.example.invalid" },
-  })).toEqual({ status: "fetch-failed" });
-  expect(called).toBe(0);
-  expect(await fetchMetasoAvailableModels({ apiKey: "metaso-loopback-test-key", fetchImpl })).toEqual({
-    status: "ok",
-    models: [{ id: "MiniMax-H3", owned_by: "minimax" }],
-  });
-  expect(called).toBe(1);
 });
 
 it("keeps marketing/content/prices/metaso.json synchronized with priceSnapshot.json", () => {

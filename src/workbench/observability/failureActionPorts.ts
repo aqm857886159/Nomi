@@ -120,6 +120,7 @@ const REFOCUS_EVERY_FRAMES = 30
 
 type NodeWaitOptions = Readonly<{
   focus: (nodeId: string) => void
+  source?: Element | null
   waitFrame?: () => Promise<void>
   maxAttempts?: number
 }>
@@ -137,7 +138,16 @@ function visibleNode(nodeId: string, stage: Element | null): Element | null {
 /** 把画布带到这个节点（`focus`：切到画布、选中、居中），等要对焦的控件出现；约 2 秒没出现就停在节点上，不编报错。 */
 async function onNodeControlReady(nodeId: string, options: NodeWaitOptions, act: (node: Element | null) => boolean): Promise<boolean> {
   const { focus, waitFrame = nextFrame, maxAttempts = 120 } = options
+  // 列表和隐藏的画布同时保留同一节点。发起操作的详情卸载时，不能转去操作画布副本。
+  const detail = options.source?.closest('[data-list-detail]')
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    if (detail) {
+      if (!options.source?.isConnected || !detail.contains(options.source)) return false
+      if (detail.getAttribute('data-node-id') !== nodeId || detail.closest('[inert]')) return false
+      if (act(detail.querySelector('[data-inspector-composer]'))) return true
+      await waitFrame()
+      continue
+    }
     const stage = document.querySelector('.generation-canvas-v2__stage')
     // A passing card may intersect the stage before its picker arrives. Never restart a live pan.
     const moving = stage?.hasAttribute('data-viewport-animating')

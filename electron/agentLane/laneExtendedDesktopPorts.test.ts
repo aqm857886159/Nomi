@@ -67,7 +67,7 @@ function setup() {
     transcriptRead: { tryExecute: vi.fn(async () => ({ ok: true as const, result: { operation: 'read_transcript' } })), dispose: vi.fn() },
     skillWrite: { prepare: vi.fn(async value => prepared(value) as unknown as PreparedSkillWrite), execute: vi.fn(async () => ({ ok: true as const, result: {} })), dispose: vi.fn() },
     generation: vi.fn(() => undefined), receipts: { read: vi.fn(() => receipt) },
-    spendCard: card.port,
+    spendCard: card.port, areaEdit: { ask: vi.fn(), withdraw: vi.fn() },
   }
   const assembly = createLaneExtendedDesktopPorts(input)
   const record = vi.fn(async (_type: string, data: Record<string, string | number>) => { order.push('record'); records.push(data) })
@@ -293,6 +293,26 @@ describe('deferred desktop domain authority', () => {
       proposal: { proposalId: String(authority.receiptProposalId), hostApprovalId: String(authority.approvalId), hostActionHash: String(authority.actionHash), summary: 'Export', stepLabels: [], compensation: [], watchNodes: [], reconciliationOk: true } })
     expect(await f.execute(value)).toMatchObject({ ok: true })
   })
+  it('add_shots 只把准备时的已发版本送到生成域，选中变动和 @ 都不换图', async () => {
+    const f = setup(), value = call('add_shots', { media: 'image', shots: [{ prompt: 'test shot' }] })
+    const canvasResult = { resultId: 'r2', versionNo: 2 }
+    const node = { kind: 'canvasNode', revision: '41', display: { title: '同名' } } as const
+    f.input.context = () => ({ admissionSurface: 'canvas', target: { kind: 'canvas', nodeIds: ['n2'] },
+      approvalPolicy: { mode: 'request' }, contextSnapshot: { version: 1, handles: [
+        { ...node, id: 'one', targetId: 'n1', intentRole: 'source' },
+        { ...node, id: 'two', targetId: 'n2', intentRole: 'subject', canvasResult, locator: { type: 'canvasSelection', nodeIds: ['n2'] } },
+      ] } })
+    const tryExecute = vi.fn(async () => ({ ok: true as const, result: { operationId: 'run-1' } }))
+    vi.mocked(f.input.generation).mockReturnValue({ tryExecute, dispose: vi.fn() } as never)
+    await f.assembly.toolLifecycle.prepare(value, signal)
+    canvasResult.resultId = 'r3'
+    await f.assembly.toolLifecycle.approved(value, f.record)
+    await f.execute(value)
+    expect(tryExecute).toHaveBeenCalledWith(expect.anything(), signal, expect.objectContaining({
+      canvasSubjects: [{ targetId: 'n2', revision: '41', canvasResult: { resultId: 'r2', versionNo: 2 } }],
+    }))
+  })
+
   it('does not lose a delayed generation owner, and never falls back to another runtime', async () => {
     // 动词名是 20 动词面的 `add_shots`（旧的 `nomi_generation_status` 已退役），它是写动词，
     // 所以先过 prepare/approve 才轮到生成域。
@@ -541,6 +561,21 @@ describe('generate × 3D-BOX 预演闸', () => {
   const generateCall: RuntimeToolCall = { toolName: 'generate', args: { operationId: 'op-1', shotIds: ['shot-1'] }, toolCallId: 'call-generate' }
   const host = { signal, canAskUser: true, waitForUser: () => { throw new Error('must not wait: no card is shown') } }
 
+  it('uses the active desktop reader and host turn for a named generate call', async () => {
+    const f = setup()
+    f.input.memory.modelInput('trusted-session', [])
+    const tryExecute = vi.fn(async () => ({ ok: true as const, result: { nextAction: 'inspect_canvas' } }))
+    vi.mocked(f.input.generation).mockReturnValue({ tryExecute, dispose: vi.fn() } as never)
+    const assembly = createLaneExtendedDesktopPorts(f.input)
+    await assembly.toolLifecycle.prepare(generateCall, signal)
+    await assembly.toolLifecycle.approved(generateCall, f.record, { ...host, turnId: 'trusted-turn' } as never)
+    expect(tryExecute).toHaveBeenCalledWith(expect.anything(), signal, expect.objectContaining({
+      turnId: 'trusted-turn', editReader: expect.objectContaining({ origin: expect.objectContaining({
+        kind: 'desktop', scope: expect.objectContaining({ sessionId: 'trusted-session' }),
+      }) }),
+    }))
+  })
+
   async function run(directorPreviewBlocks: LaneExtendedDesktopPortsInput['directorPreviewBlocks'], presented: Record<string, unknown> = { nextAction: 'await_user' }, candidateReferences: Record<string, string[]> = { 'shot-1': [] }, durationSeconds: Record<string, number> = {}) {
     const f = setup()
     const generation = { tryExecute: vi.fn(async () => ({ ok: true as const, result: presented })), withdrawPresentation: vi.fn(async () => undefined), readPresentationOutcome: vi.fn(async () => undefined), readShotCandidateFacts: vi.fn(async () => ({ references: candidateReferences, durationSeconds })), dispose: vi.fn() }
@@ -551,6 +586,30 @@ describe('generate × 3D-BOX 预演闸', () => {
     const outcome = await assembly.tools.find((tool) => tool.name === 'generate')!.execute(generateCall.args, { toolCallId: generateCall.toolCallId, signal }) as { ok: boolean; failure?: { message: string; code: string } }
     return { outcome, generation }
   }
+
+  it('checks the resolved card and shot before an id-less request can reach a spend card', async () => {
+    const f = setup()
+    const call: RuntimeToolCall = { ...generateCall, args: { shotIds: ['card-3'] } }
+    const offer = vi.fn()
+    const readShotCandidateFacts = vi.fn(async () => ({ references: { 'shot-3': [] }, durationSeconds: {} }))
+    const generation = { readShotCandidateFacts, dispose: vi.fn(),
+      tryExecute: async (_call: unknown, _signal: unknown, context: { checkPresentation?: (id: string, ids: string[]) => Promise<unknown> }) => {
+        const blocked = await context?.checkPresentation?.('op-current', ['shot-3'])
+        if (blocked) return blocked
+        offer()
+        return { ok: true, result: { nextAction: 'inspect_canvas' } }
+      } }
+    vi.mocked(f.input.generation).mockReturnValue(generation as never)
+    const directorPreviewBlocks = vi.fn(async () => [{ nodeId: 'box', shotId: 'shot-3', reason: 'rendering' as const }])
+    const assembly = createLaneExtendedDesktopPorts({ ...f.input, directorPreviewBlocks })
+    await assembly.toolLifecycle.prepare(call, signal)
+    await assembly.toolLifecycle.approved(call, f.record, host as never)
+    const outcome = await assembly.tools.find(tool => tool.name === 'generate')!.execute(call.args, { toolCallId: call.toolCallId, signal })
+    expect(readShotCandidateFacts).toHaveBeenCalledWith('op-current')
+    expect(directorPreviewBlocks).toHaveBeenCalledWith('op-current', ['shot-3'], expect.anything())
+    expect(outcome).toMatchObject({ ok: false, failure: { code: 'director_preview_pending' } })
+    expect(offer).not.toHaveBeenCalled()
+  })
 
   it('preview still rendering → no spend card, nothing spent, the model is told why and when to retry', async () => {
     const blocks = vi.fn(async () => [{ nodeId: 'node-v1', shotId: 'shot-1', reason: 'rendering' as const }])

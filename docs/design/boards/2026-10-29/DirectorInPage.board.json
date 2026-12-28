@@ -167,12 +167,12 @@
     },
     {
       "id": "exit.confirm-on-top",
-      "label": "退出路径不变：← / Esc 弹退出确认；确认框和导演台自己的设置对话框都在导演层、Agent、左栏之上；取消留在导演台；确认后导演层卸载，可再次进入，页格里最多一层",
+      "label": "← / Esc 最后一步保存成功直接回画布，焦点还给入口。录制中或保存失败留在原处。设置对话框仍在导演层、Agent、左栏之上，再进页格最多一层",
       "anchor": "未定",
       "status": "implemented",
       "states": ["zh-en", "dark"],
       "assertions": ["board:DirectorInPage/exit.confirm-on-top"],
-      "stateEvidence": "走查 6.arrow-confirm / 6.esc-confirm / 6.cancel-stays / 6.exit / 6.reopen、5b.settings-on-top、5b.esc-closes-dialog-only"
+      "stateEvidence": "走查 4b.record-stays、5b.settings-on-top、5b.esc-closes-dialog-only、6.arrow-exit / 6.esc-tool / 6.esc-exit / 6.reopen / 6.second-focus；directorEditorPersistence.test.ts 校验保存失败和重试"
     },
     {
       "id": "isolation.canvas-untouched",
@@ -213,12 +213,12 @@
     },
     {
       "id": "copy.unchanged",
-      "label": "文案不变：导演台页面根的名字、退出确认框的标题 / 正文 / 确认钮仍取自词典；i18n 词典零改动",
+      "label": "导演台页面根和返回键的无障碍名称仍取自词典。去掉退出确认，录制未结束和未确认保存时给出提示",
       "anchor": "未定",
       "status": "implemented",
       "states": ["zh-en"],
       "assertions": ["board:DirectorInPage/copy.unchanged"],
-      "stateEvidence": "走查 0.copy-region、6.copy-exit-confirm（按词典取值比对，中英各一遍）；本分支 git diff 不含任何词典文件"
+      "stateEvidence": "走查 0.copy-region、6.copy-exit、4b.record-stays（按词典取值比对，中英各一遍）"
     }
   ],
   "functionCensus": [
@@ -301,10 +301,10 @@
       "disposition": "fixed：藏着时释放，回来重新生效"
     },
     {
-      "function": "← 和 Esc 的退出确认",
+      "function": "← 和 Esc 返回画布",
       "before": "确认后退出，取消留下",
       "after": "exit.confirm-on-top",
-      "disposition": "kept"
+      "disposition": "changed：保存成功直接返回，未完成录制或未确认保存则留下"
     },
     {
       "function": "导演台设置 / 帮助 / 手机连接对话框",

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildHttpRequest, buildTemplateContext } from "../ai/requestPipeline";
-import { EVERY_VARIANT, resolveModelArchetype, rescopeArchetypeVariant, specializeArchetypeForVendor } from "../shared/modelArchetypes";
+import { EVERY_VARIANT, resolveModelArchetype, rescopeArchetypeVariant } from "../shared/modelArchetypes";
+import { specializeArchetypeForVendor } from "../shared/modelArchetypes/entry";
 import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
 import { declaredModeParams } from "../shared/modelArchetypes/modeParams";
 import { modeTransportFor } from "../shared/videoCapabilities";

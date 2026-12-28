@@ -17,6 +17,7 @@ import { confirmGenerationResend, spendCostKind } from '../spend/spendConfirm'
 import { sampleFinalCredits } from '../spend/useSendCost'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationRunOutcome } from './generationRunOutcome'
+import { shouldSuggestRetrieval } from './retrievalRecovery'
 
 /**
  * 这一次追加在提示词后面的字：QA 定向重试的那一句，加上这一镜的台词（模型的当前方式吃台词才有）。
@@ -34,7 +35,7 @@ export function sendPromptSuffix(node: GenerationCanvasNode, graph: Required<Pic
  * 真发（下面的执行器）和批量卡点头（`approveCanvasRequests`）都从这里拿，不各拼一份。
  */
 export function catalogTaskOf(node: GenerationCanvasNode, context: GenerationNodeExecutorContext): { node: GenerationCanvasNode; options: CatalogTaskRunOptions } {
-  const { projectTarget, canvasRun, idempotencyKey, promptSuffix, sampleFinal } = context
+  const { projectTarget, canvasRun, idempotencyKey, promptSuffix, sampleFinal, regionEdit } = context
   // gate = 付费相关透传（单镜 Run 号 + 幂等键），随各付费 action 一路进 buildCatalogTaskRequest 与「交」。
   const gate = { projectTarget, ...(canvasRun ? { canvasRun } : {}), ...(idempotencyKey ? { idempotencyKey } : {}) }
   const executionKind = getGenerationNodeExecutionKind(node.kind)
@@ -48,6 +49,7 @@ export function catalogTaskOf(node: GenerationCanvasNode, context: GenerationNod
       references: resolveGenerationReferences(node, context),
       referenceContext: { nodes: context.nodes, edges: context.edges },
       ...(promptSuffix ? { promptSuffix } : {}),
+      ...(regionEdit ? { regionEdit } : {}),
     },
   }
 }
@@ -70,11 +72,11 @@ export async function resolveSingleNodeResendPrompt(input: {
     const sample = sampleByTaskId(current, sampleFinal.draftTaskId)
     const price = sample && await sampleFinalCredits(sample, sampleFinal.resolution, i18n.language)
     if (!isProjectExecutionContextCurrent(project)) return { outcome: 'unavailable' }
-    secondSampleFinal = { resolution: sampleFinal.resolution, ...(price ? { credits: price.text, unit: price.unit } : {}) }
+    secondSampleFinal = { resolution: sampleFinal.resolution, ...(price ? { credits: price } : {}) }
   }
   const confirmed = await confirmGenerationResend({
     resultUnknown: decision.resultUnknown,
-    unretrieved: decision.unretrieved,
+    unretrieved: shouldSuggestRetrieval(current, decision),
     kind: current ? spendCostKind(current.kind) : 'image',
     secondSampleFinal,
   })

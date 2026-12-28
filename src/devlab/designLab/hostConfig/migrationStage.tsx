@@ -11,11 +11,11 @@ import { SETTINGS_CELL_WIDTH } from '../settings/settingsLabKit'
 // 名单从注册表派生（不另抄一份）：Claude Desktop 走转发口、WorkBuddy 不迁移，舞台只摆写直连的三家。
 const HOSTS = BUILTIN_MCP_CLIENTS
   .filter((client) => client !== 'claude-desktop' && client !== 'workbuddy')
-  .map((client) => ({ client, label: MCP_CLIENT_REGISTRY[client].label }))
+  .map((client) => ({ client, revision: client, label: MCP_CLIENT_REGISTRY[client].label }))
 
 function clientInfo(configPath: string): McpInfo['clients'][string] {
   return {
-    installed: true, appInstalled: true, configPath, snippet: '{}', configState: 'current', launcherKind: 'packaged',
+    installed: true, appInstalled: true, configPath, revision: configPath, snippet: '{}', configState: 'current', launcherKind: 'packaged',
     configuredCommand: '/Applications/Nomi.app/Contents/MacOS/Nomi Helper', configuredSettingsDir: null,
   }
 }

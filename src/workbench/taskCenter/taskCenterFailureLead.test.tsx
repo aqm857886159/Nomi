@@ -191,7 +191,6 @@ describe('任务中心失败行 × 动作表（#15–#20）', () => {
     expect(buttonsNamed(row, label.retryAnyway())).toHaveLength(1)
     expect(buttonsNamed(row, label.rowRetry())).toHaveLength(0)
   })
-
   it('#20 结果不明：没有「换个模型」，也没有付费重跑', async () => {
     const { row } = await mountFailedRow('unknown-result')
     expect(buttonsNamed(row, label.switchModel())).toHaveLength(0)

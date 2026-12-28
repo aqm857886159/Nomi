@@ -82,6 +82,15 @@ async function checkAsset(asset: NomiRenderAsset, signal: AbortSignal | undefine
     ...asset,
     hasAudio: probe.hasAudio,
     ...(probe.durationSeconds !== undefined ? { durationSeconds: probe.durationSeconds } : {}),
+    ...(probe.width !== undefined && asset.width === undefined ? { width: probe.width } : {}),
+    ...(probe.height !== undefined && asset.height === undefined ? { height: probe.height } : {}),
+    ...(probe.fps !== undefined && asset.fps === undefined ? { fps: probe.fps } : {}),
+    ...(probe.videoCodec !== undefined && asset.videoCodec === undefined ? { videoCodec: probe.videoCodec } : {}),
+    ...(probe.pixelFormat !== undefined ? { pixelFormat: probe.pixelFormat } : {}),
+    ...(probe.colorRange !== undefined ? { colorRange: probe.colorRange } : {}),
+    ...(probe.colorSpace !== undefined ? { colorSpace: probe.colorSpace } : {}),
+    ...(probe.colorPrimaries !== undefined ? { colorPrimaries: probe.colorPrimaries } : {}),
+    ...(probe.colorTransfer !== undefined ? { colorTransfer: probe.colorTransfer } : {}),
     ...(probe.audioCodec !== undefined ? { audioCodec: probe.audioCodec } : {}),
   };
 }

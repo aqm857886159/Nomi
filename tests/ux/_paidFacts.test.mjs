@@ -197,7 +197,7 @@ describe('waitForSpendUiOrIdle（假时钟：不靠墙钟，机器再忙也一�
       waitForTimeout: async (ms) => { tick += 1; vi.setSystemTime(Date.now() + ms) },
     }
   }
-  const PANEL = '[data-panel]'
+  const PANEL = 'aside'
   const options = { timeout: 10_000, graceMs: 5_000, pollMs: POLL }
   test('卡在第 2 次轮询出现（早于起飞宽限）→ card；确认框同理 → dialog', async () => {
     expect(await waitForSpendUiOrIdle(win((selector, tick) => (selector.includes('data-kind="spend"') && tick >= 2 ? 1 : 0)), PANEL, options)).toBe('card')

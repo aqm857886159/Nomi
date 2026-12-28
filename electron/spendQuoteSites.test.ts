@@ -65,7 +65,7 @@ const SITES: Record<string, Row[]> = {
   // electron/video/deconstructSpend.ts：转写那一行 extras 是 { language }；读图那几行是 deconstructVideo 的 visionParameters。
   'deconstruct-transcribe': [
     { label: 'ElevenLabs scribe_v2 填了价', vendorKey: 'elevenlabs', modelKey: 'scribe_v2', request: req('transcribe', { language: 'zh' }), parameters: { language: 'zh' }, base: 3, unit: 'credits' },
-    { label: 'APIMart nomi-audio 没填价', vendorKey: 'apimart', modelKey: 'nomi-audio', request: req('transcribe', { language: 'zh' }), parameters: { language: 'zh' }, base: null, unit: null },
+    { label: 'APIMart whisper-1 没填价', vendorKey: 'apimart', modelKey: 'whisper-1', request: req('transcribe', { language: 'zh' }), parameters: { language: 'zh' }, base: null, unit: null },
     { label: '本地 whisper 本机跑', local: true, vendorKey: 'local-speech', modelKey: 'whisper-cpp-local', request: req('transcribe', { language: 'zh' }), parameters: { language: 'zh' }, base: null, unit: null },
   ],
   'deconstruct-vision': [
@@ -143,8 +143,8 @@ describe('表外 5 处报价行：同一组输入，报价金额、单位、封�
     expect(totals).toMatchObject({ unknownCount: 0, includesLowerBound: false, itemCount: 2, subtotals: [{ bucket: `credits:${RELAY}`, unit: 'credits', credits: 5 }] })
     // 印出来的字（批量条、Agent 卡同一个出口）：
     const t = i18n.getFixedT('zh-CN') as unknown as Parameters<typeof priceTotalsText>[3]
-    // · 混着一个 ComfyUI：条上「预估：≈5 点」（估价带 ≈，用户 12-20 拍板），没有「≥」、没有「K 项价未知」。
-    expect(priceTotalsText(totals, 'zh-CN', 'credits', t)).toMatchObject({ amount: '≈5 点', unknownCount: 0, parts: [{ text: '≈5 点', unit: 'credits' }] })
+    // · 混着一个 ComfyUI：条上「预估：约 5 点」（估价写「约」，用户 12-20 拍板），没有「≥」、没有「K 项价未知」。
+    expect(priceTotalsText(totals, 'zh-CN', 'credits', t)).toMatchObject({ amount: '约 5 点', unknownCount: 0, parts: [{ text: '约 5 点', unit: 'credits' }] })
     // · 全是 ComfyUI：没有可印的数也没有估不出的，费用块不出（PriceTotalsEstimate），不印 0、不印「≥」。
     expect(priceTotalsText(sumPricesByUnit([local, local]), 'zh-CN', 'credits', t)).toMatchObject({ amount: null, unknownCount: 0, parts: [] })
     // · Agent 卡逐镜那一格：本机跑不是可印的价，有它的那组不印价格明细（和改前一样）。

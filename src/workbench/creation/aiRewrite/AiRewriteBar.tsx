@@ -3,10 +3,10 @@ import React, { type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/react'
-import { IconArrowUp, IconChevronDown, IconRefresh } from '@tabler/icons-react'
+import { IconArrowUp, IconChevronDown, IconPencil, IconRefresh } from '@tabler/icons-react'
 import { WorkbenchIconButton } from '../../../design/actions'
 import { WorkbenchMenu, WORKBENCH_MENU_TRIGGER_OPEN_CLASS } from '../../../design/menu'
-import { NomiLoadingMark, NomiLogoMark } from '../../../design/identity'
+import { NomiLoadingMark } from '../../../design/identity'
 import { cn } from '../../../utils/cn'
 import { listWorkbenchSkills, type SkillListItemDto } from '../../api/skillApi'
 import { onSkillLibraryChanged } from '../../skillLibrary/skillLibraryChanged'
@@ -168,8 +168,6 @@ export function AiRewriteBar({ editor, rewrite }: { editor: Editor | null; rewri
       className={cn(
         'workbench-ai-rewrite-bar',
         'relative flex w-full flex-col gap-1.5 p-1.5 text-left font-sans',
-        // 条长在写作区的可编辑区里，会跟着「正在输入的字不平衡」。条上是界面文案，把根上的换行规则接回来。
-        '[text-wrap-style:balance]',
         'rounded-nomi-lg border border-workbench-border bg-workbench-overlay',
         'shadow-workbench-pop backdrop-blur-[18px]',
       )}
@@ -178,7 +176,7 @@ export function AiRewriteBar({ editor, rewrite }: { editor: Editor | null; rewri
       data-rewrite-status={session.status}
     >
       <div className="flex h-8 items-center gap-2 rounded-workbench-control bg-workbench-hover pl-2.5 pr-1.5">
-        <NomiLogoMark size={16} />
+        <IconPencil size={16} stroke={1.5} className="shrink-0 text-workbench-muted" aria-hidden="true" />
         <input
           ref={inputRef}
           type="text"

@@ -116,7 +116,7 @@ export function isModelRecentlyAiling(identity: ModelHealthIdentity | null | und
   return record.fails >= AILING_FAILS;
 }
 
-/** 清空记忆（测试/设置重置用）。 */
+/** 清空记忆（测试/设置重置用）。 @internal 只给测试用 */
 export function resetModelHealthMemory(): void {
   writeMap({});
 }

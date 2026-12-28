@@ -119,13 +119,17 @@ function appendDurableJsonLines(filePath: string, values: readonly unknown[]): v
   }
 }
 
-function readOptionalRecord(filePath: string): string | null {
-  try { return fs.readFileSync(filePath, "utf8"); }
+function readOptional<T>(read: () => T): T | null {
+  try { return read(); }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     // Never turn permissions, I/O failure or an inaccessible path into trusted absence.
     throw Object.assign(new Error("Production run storage read failed"), { cause: error });
   }
+}
+
+function readOptionalRecord(filePath: string): string | null {
+  return readOptional(() => fs.readFileSync(filePath, "utf8"));
 }
 
 function readJsonLines<T>(filePath: string, content = readOptionalRecord(filePath)): T[] {
@@ -213,6 +217,12 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
       publish(result.run, previous);
       previous = result.run;
     }
+  }
+
+  function commitInitialRun(paths: ReturnType<typeof productionRunPaths>, run: ProductionRun): ProductionRun {
+    fs.writeFileSync(paths.commands, "", { encoding: "utf8", flag: "a" });
+    commitSnapshot(paths.snapshot, run);
+    return run;
   }
 
   function projectDir(projectId: string): string {
@@ -306,7 +316,12 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
     const paths = productionRunPaths(dir, runId);
     const eventContent = readOptionalRecord(paths.events);
     const snapshotContent = readOptionalRecord(paths.snapshot);
-    if (eventContent === null && snapshotContent === null) return null;
+    if (eventContent === null && snapshotContent === null) {
+      // Windows can report ENOENT for both children when a file occupies the Run directory.
+      const entry = readOptional(() => fs.statSync(paths.dir));
+      if (entry && !entry.isDirectory()) throw new Error("Production run storage read failed");
+      return null;
+    }
     const latestEvent = readEventJournal(paths.events, eventContent).latest();
     const snapshot = validSnapshot(snapshotContent);
     if (snapshot && snapshot.snapshotCursor === (latestEvent?.cursor ?? snapshot.snapshotCursor)) return withReadDefaults(snapshot.run);
@@ -381,9 +396,7 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
       message: "direction",
       payload: { run },
     } satisfies RunEvent);
-    fs.writeFileSync(paths.commands, "", { encoding: "utf8", flag: "a" });
-    commitSnapshot(paths.snapshot, run);
-    return run;
+    return commitInitialRun(paths, run);
   }
 
   /** Create a single-shot generation operation without entering the legacy playbook driver. */
@@ -482,9 +495,7 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
       payload: { run },
     };
     appendDurableJsonLine(paths.events, event);
-    fs.writeFileSync(paths.commands, "", { encoding: "utf8", flag: "a" });
-    commitSnapshot(paths.snapshot, run);
-    return run;
+    return commitInitialRun(paths, run);
   }
 
   /** 已经落过盘的命令（同一个命令号）：原样回放它当时的结果，不再执行一次。 */

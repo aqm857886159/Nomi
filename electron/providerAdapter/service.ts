@@ -71,9 +71,6 @@ import {
   persistedModeResult,
 } from "./serviceVerificationResults";
 
-export { adapterModelMetadataForPromotion } from "./promotionMeta";
-export { prioritizeCompilerCandidates } from "./compilerCandidatePriority";
-export { defaultCatalog } from "./serviceCatalog";
 export type { ProviderAdapterCatalogPort } from "./serviceCatalog";
 
 export type ProviderAdapterStartInput = ProviderAdapterCertificationInput;

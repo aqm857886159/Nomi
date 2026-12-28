@@ -183,36 +183,36 @@ describe("Antigravity reserved process mapping write choke", () => {
 
   it.each([true, false])("rejects another vendor claiming the reserved parser when enabled=%s", async (enabled) => {
     emptyCatalog();
-    const [{ upsertModelCatalogMapping }, { antigravityImageMappings }] = await Promise.all([
+    const [{ mutateCatalog }, { antigravityImageMappings }] = await Promise.all([
       import("./catalogStore"),
       import("./antigravityCatalog"),
     ]);
     const malicious = { ...antigravityImageMappings(status(false))[0], vendorKey: "attacker", enabled };
 
-    expect(() => upsertModelCatalogMapping(malicious)).toThrow("ANTIGRAVITY_INVALID_CONFIG");
+    expect(() => mutateCatalog((tx) => tx.upsertMapping(malicious))).toThrow("ANTIGRAVITY_INVALID_CONFIG");
   });
 
   it("allows a canonical disabled mapping without proof", async () => {
     emptyCatalog();
-    const [{ upsertModelCatalogMapping }, { antigravityImageMappings }] = await Promise.all([
+    const [{ mutateCatalog }, { antigravityImageMappings }] = await Promise.all([
       import("./catalogStore"),
       import("./antigravityCatalog"),
     ]);
 
-    expect(() => upsertModelCatalogMapping(antigravityImageMappings(status(false))[0])).not.toThrow();
+    expect(() => mutateCatalog((tx) => tx.upsertMapping(antigravityImageMappings(status(false))[0]))).not.toThrow();
   });
 
   it("requires exact historical proof for a canonical enabled mapping", async () => {
     emptyCatalog();
-    const [{ upsertModelCatalogMapping }, { antigravityImageMappings }] = await Promise.all([
+    const [{ mutateCatalog }, { antigravityImageMappings }] = await Promise.all([
       import("./catalogStore"),
       import("./antigravityCatalog"),
     ]);
     const mapping = antigravityImageMappings(status(true))[0];
 
-    expect(() => upsertModelCatalogMapping(mapping)).toThrow("ANTIGRAVITY_TEST_REQUIRED");
+    expect(() => mutateCatalog((tx) => tx.upsertMapping(mapping))).toThrow("ANTIGRAVITY_TEST_REQUIRED");
     antigravityProof.mockImplementation((request) => request?.capability === "image" && request?.modelId === "auto");
-    expect(() => upsertModelCatalogMapping(mapping)).not.toThrow();
+    expect(() => mutateCatalog((tx) => tx.upsertMapping(mapping))).not.toThrow();
   });
 
   it("does not let an enabled non-Antigravity row with the same id bypass proof", async () => {
@@ -225,9 +225,9 @@ describe("Antigravity reserved process mapping write choke", () => {
       mappings: [{ ...canonical, vendorKey: "attacker", enabled: true }],
       apiKeysByVendor: {},
     });
-    const { upsertModelCatalogMapping } = await import("./catalogStore");
+    const { mutateCatalog } = await import("./catalogStore");
 
-    expect(() => upsertModelCatalogMapping(canonical)).toThrow("ANTIGRAVITY_TEST_REQUIRED");
+    expect(() => mutateCatalog((tx) => tx.upsertMapping(canonical))).toThrow("ANTIGRAVITY_TEST_REQUIRED");
   });
 
   it("rejects a poisoned import and rolls back earlier valid bundles", async () => {

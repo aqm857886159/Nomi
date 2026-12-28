@@ -1,0 +1,150 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-mcp-stdio-command-failure",
+  "problem_type": "MCP 命令探针丢失异步启动失败的归属",
+  "symptom": "Windows 上配置里的裸命令无法解析，接入卡却说能启动但连不上。普通 stdio 和转发口均受影响。",
+  "direct_cause": "命令解释器先启动，cross-spawn 再经 SDK onerror 投递目标命令的 ENOENT。探针丢弃了该事件，connect 最终只能抛出 ConnectionClosed。",
+  "class_root": "同一次命令启动的事实与协议结束状态分开到达。接入验证只用后者判断故障阶段，无法区分目标未执行和执行后退出。",
+  "affected_population": [
+    "使用命令型配置的创作者，尤其是 Windows 上目标命令不在 PATH 的旧配置和转发口。"
+  ],
+  "scope_paths": [
+    "electron/capabilityCore/mcpVerify.ts"
+  ],
+  "entry_points": [
+    "接入卡经可信 IPC 调用 verifyMcp，读回配置并核对身份，普通 stdio 和转发口都经 probeMcpCommand 做一次握手。"
+  ],
+  "external_sources": [
+    {
+      "kind": "source-code",
+      "url": "https://www.npmjs.com/package/@modelcontextprotocol/client/v/2.5.0",
+      "checked_at": "2026-12-26",
+      "purpose": "核对本机安装包 dist/stdio.mjs 和默认 Client 连接实现。启动、异步错误和关闭分别上报。"
+    },
+    {
+      "kind": "source-code",
+      "url": "https://www.npmjs.com/package/cross-spawn/v/7.1.2",
+      "checked_at": "2026-12-26",
+      "purpose": "核对本机安装包 lib/parse.js 与 lib/enoent.js 对 Windows 未解析命令的结构化报错和原命令归属。"
+    }
+  ],
+  "invariants": [
+    "只有当前命令的启动错误能证明启动失败。已启动程序自己缺文件、协议错误和管道错误不得据此改判，超时单独返回，成功必须取到工具列表。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/capabilityCore/mcpVerify.ts",
+    "tests": [
+      "electron/capabilityCore/mcpVerify.test.ts",
+      "electron/capabilityCore/mcpVerify.stdinError.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-17",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/hostConfig/statusStage.tsx",
+      "symbol": "verifyMcp"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/ConnectAssistantCard.tsx",
+      "symbol": "verifyMcp"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpVerify.ts",
+      "symbol": "probeMcpCommand"
+    },
+    {
+      "kind": "write",
+      "path": "electron/main.ts",
+      "symbol": "verifyMcp"
+    }
+  ],
+  "door_reduction": {
+    "why_not": "命令探针需要接受核验后的配置，可信 IPC 连接桌面，接入卡消费结果，设计样例仍需独立提供示例。两种命令已共用一次探测，修正的是该处证据丢失。",
+    "after": 4,
+    "before": 4
+  },
+  "generality_proof": "按每次探针收到的启动系统调用、路径和错误码识别命令，限定在连接建立前的关闭。配置格式、宿主名字、退出值和本地化文本不参与判断。其他探测和工具枚举不共享这一状态。",
+  "shared_boundaries": [
+    {
+      "path": "electron/capabilityCore/mcpVerify.ts",
+      "symbol": "probeMcpCommand",
+      "responsibility": "把同一次 SDK 启动的错误事件和连接结果合并后归类，并关闭探针。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/mcpVerify.ts",
+      "entry_point": "verifyMcp",
+      "disposition": "enforced",
+      "evidence": "配置的绝对路径缺失在启动前返回 command-missing，核过的普通裸命令进入同一个 probeMcpCommand。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpConfig.ts",
+      "entry_point": "configuredMcpEntry",
+      "disposition": "enforced",
+      "evidence": "读回的转发口也由 verifyMcp 检查脚本、签名和实例归属后交给同一命令探针，原转发口测试要求真实启动一次。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpVerifyHttp.ts",
+      "entry_point": "verifyHttpEntry",
+      "disposition": "not-affected",
+      "evidence": "HTTP 直连无子进程启动，沿用原传输失败分类。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "两个配置入口都能在命令先由解释器接手时丢失目标启动失败的依据。任一命令迁移或移出 PATH 均可重现。",
+    "same_class_scan": [
+      "node scripts/door-map.mjs probeMcpCommand verifyMcp，追至 electron/preload/runtimeBridge.ts、接入卡与 tests/ux/mcp-client-activation.walk.mjs。",
+      "检索 probeMcpCommand、verifyMcp、spawn-failed，核对 mcpConfig.ts 的两种命令入口、HTTP 直连分支和 mcpVerify.stdinError.test.ts 的回写错误。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/capabilityCore/mcpVerify.ts",
+    "invariant": "同一命令连接前的关闭不能抹去已证实的启动失败。只有本次探测的启动事件可以补充这个判据。",
+    "failure_mode": "只有元数据与本次命令一致的异步启动错误才能将握手前关闭归到 spawn-failed，缺证据的关闭仍归握手失败。",
+    "exception_policy": "none",
+    "strategy": "在现有探针统一保存启动证据并在连接结果处消费。2027-01-17 复核两个原缺命令用例、已启动自报缺失、协议仿冒、EPIPE、超时和成功工具数，任一误判即重开。",
+    "artifacts": [
+      "electron/capabilityCore/mcpVerify.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/mcpVerify.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/mcpVerify.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/mcpVerify.ts"
+    ],
+    "rationale": "替换忽略所有 SDK 异步错误的空回调，移除仅凭最终关闭判断命令启动阶段的行为。"
+  },
+  "dependency_lifecycle": {
+    "decision": "retain-with-exit",
+    "rationale": "已装客户端公开异步错误回调并负责进程回收，现有传输提供所需信息。",
+    "current": "@modelcontextprotocol/client 2.5.0 + cross-spawn 7.1.2",
+    "target": "下次升级 MCP 客户端时复核能否由 connect 直接保留目标启动失败。",
+    "exit_criteria": [
+      "若去掉异步记录后两种缺命令仍正确，已启动退出、错误帧、超时、流错误及成功对照均通过，删除额外记录。"
+    ]
+  },
+  "migration": "不改配置、协议或返回枚举。旧条目按读回值继续验证。",
+  "residual_risks": [
+    "本机临时目录和 Node 替身未覆盖外部助手、打包应用、其他平台或中英文实际显示。"
+  ],
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "本机命令启动事件的归类与上下文读取无关。"
+  }
+}

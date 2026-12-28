@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "agent.ask",
-  "description": "Ask 1-3 related questions on one card and wait for answers. Call when: >1 candidate matches after reading; an unreadable fact changes the result; next step spends credit on unspecified scope or is irreversible; or distinct approaches/conflicting asks need user choice. Not when a default works, not for readable facts (look_at_canvas, read_script, list_models), and not to confirm reversible edits or generate price (ask ambiguous scope, not price). Never end a turn with prose questions. 1-3 direct-choice questions in the user's language; 2-4 short labels (<=12 chars, no internal names or cancel/skip/other) or omit for free text. Nothing changes. The turn pauses on a question card in Nomi and this call's result is the user's own answer, so carry on in the same turn once you have it; if he stops the turn instead, you get no answer.",
+  "description": "Ask 1-3 related questions on one card and wait. Ambiguous target after reading, missing unreadable fact, unspecified spend/irreversible scope, or real trade-off/conflict. Not when defaults work, for readable facts (look_at_canvas, read_script, list_models), or reversible edits/price. Never ask in prose. 1-3 user-language questions; 2-4 labels (<=12 chars, no internal/cancel/other) or omit for free text. Nothing changes. The turn pauses on a question card and the result is the user's own answer, so carry on in the same turn; if he stops the turn, you get no answer.",
   "effect": "read",
   "effectGroups": null,
   "examples": [
@@ -64,6 +64,7 @@
     "timeoutMs": 30000
   },
   "internalGroup": null,
+  "mcpGuidelines": null,
   "mcpTransportFields": null,
   "name": "ask_user",
   "nextAction": "user_sees_question_card",
@@ -71,49 +72,45 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": [
-    "When asking with ask_user: combine related questions into one call; name the choice directly with 2-4 non-overlapping user-facing options (never cancel/skip/other, never internal ids or snake_case names)."
-  ],
-  "promptSnippet": "Ask 1-3 related questions on one card and wait for answers.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
       "questions": {
-        "description": "1-3 related questions shown one at a time on one card.",
+        "description": "1-3 questions on one card.",
         "items": {
           "additionalProperties": false,
           "properties": {
             "multiSelect": {
-              "description": "Allow multiple picks (default single).",
+              "description": "Allow multi-pick.",
               "type": "boolean"
             },
             "note": {
-              "description": "Optional brief context.",
+              "description": "Brief context.",
               "pattern": "\\S",
               "type": "string"
             },
             "options": {
-              "description": "2-4 clickable choices; omit for free text.",
+              "description": "2-4 choices (omit for free text).",
               "items": {
                 "additionalProperties": false,
                 "properties": {
                   "description": {
-                    "description": "Short detail; omit if redundant.",
+                    "description": "Brief detail.",
                     "pattern": "\\S",
                     "type": "string"
                   },
                   "id": {
-                    "description": "Optional option id echoed on pick.",
+                    "description": "Option id echoed on pick.",
                     "pattern": "\\S",
                     "type": "string"
                   },
                   "label": {
-                    "description": "Button text returned on pick.",
+                    "description": "Choice text.",
                     "pattern": "\\S",
                     "type": "string"
                   },
                   "recommended": {
-                    "description": "Mark at most one option as recommended.",
+                    "description": "Mark <=1 recommended.",
                     "type": "boolean"
                   }
                 },
@@ -125,7 +122,7 @@
               "type": "array"
             },
             "question": {
-              "description": "One self-contained sentence in the user's language.",
+              "description": "Question in user language.",
               "pattern": "\\S",
               "type": "string"
             }

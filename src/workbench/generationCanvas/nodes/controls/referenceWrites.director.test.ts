@@ -5,7 +5,8 @@ import { archetypeForNode } from '../../agent/referenceEdgeCapability'
 import { applyHumanModeChoice, effectiveArchetypeMode } from './archetypeMeta'
 import { removeFromArray, removeUnusedReference, type ReferenceWriteContext } from './referenceWrites'
 import { attachCameraMoveForNode } from '../director/agent/attachCameraMoveForNode'
-import { CAMERA_MOVE_ATTACHED_URL_KEY, DIRECTOR_PREVIEW_DISMISSED_URL_KEY } from '../director/agent/attachCameraMoveToTarget'
+import { CAMERA_MOVE_ATTACHED_URL_KEY } from '../director/agent/attachCameraMoveToTarget'
+import { DIRECTOR_PREVIEW_DISMISSED_URL_KEY } from '../director/agent/directorPreviewReferenceLifecycle'
 
 const PREVIEW = 'nomi-local://asset/p/preview.mp4'
 const PREVIEW_DIRECTIVE = { kind: 'preview' as const, cuts: [{ start: 0, end: 3, shotSize: '全景', move: 'static' }], notes: [] as string[] }

@@ -2,7 +2,7 @@ import { registerHistoryShortcut, workspaceInputSurfaceIsActive, isShortcutTextT
 import { createStore } from 'zustand/vanilla'
 import { temporal } from 'zundo'
 import type { TimelineReceipt } from '../../../electron/shared/agentCapabilities/timelineWrite'
-import type { EditingPanelLayout } from '../preview/panelLayout'
+import type { EditingLayoutNow } from '../preview/panelLayout'
 import type { KernelTimeline } from '../timeline/kernel/timelineSavedForm'
 
 export type TimelineAgentUndoMetadata = Readonly<{
@@ -156,7 +156,7 @@ export function createTimelineHistory() {
     },
   })
 }
-export const createLayoutHistory = () => createSessionHistory<EditingPanelLayout>(20)
+export const createLayoutHistory = () => createSessionHistory<EditingLayoutNow>(20)
 
 type PreviewHistory = {
   editingPanelHistory: ReturnType<typeof createLayoutHistory>

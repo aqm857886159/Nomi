@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { encodeStructuredErrorMessage, type VendorErrorCategory } from '../vendorFailure'
 import { readGenerationFailureEvidence } from '../generationFailureDetect'
-import { decideProblem, projectDomainProblem, PUBLIC_ERROR_CODES } from './errorTaxonomy'
+import { decideProblem, projectDomainProblem } from './errorTaxonomy'
+import { PUBLIC_ERROR_CODES } from './errorTaxonomyDomains'
 import { captureErrorCode } from '../contracts/browserCaptureError'
 import { confirmPublicError } from '../generationFailureWire'
 

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { DynamicModelControl } from './controls/parameterControlModel'
-import { ASPECT_EXPLICIT_META_KEY } from './aspectExplicit'
+import { ASPECT_EXPLICIT_META_KEY } from '../../../../electron/shared/canvas/aspectExplicit'
 import { applyVideoAspectSeed, videoAspectSeedPatch } from './videoAspectSeed'
 
 const ratioControl = (values: string[], defaultValue?: string): DynamicModelControl => ({

@@ -99,7 +99,7 @@ function covers(modelId: string, aspectKey: "size" | "aspect_ratio", isOfficial:
     `${aspectKey} 14 档比例 + auto(默认，1:1|1:4|1:8|2:3|3:2|3:4|4:1|4:3|4:5|5:4|8:1|9:16|16:9|21:9)；` +
     `resolution 1K(默认)|2K|4K|8K（放大仅收 2K(默认)|4K|8K）；background auto(默认)|transparent|opaque；output_format png|jpeg（transparent 必选 png）；` +
     `thinking_level minimal|medium(默认)|high；media_resolution(改图) low|medium|high(默认)|ultra_high；` +
-    `${isOfficial ? "n 1–4（8K/搜索/放大限 1）；mask_url 无界面蒙版；google_search + google_image_search；" : "google_search + image_search；upscale 走 generation_type=upscale 且省略 prompt；"}` +
+    `${isOfficial ? "n 1–4（8K/搜索/放大限 1）；mask_url 白处改、黑处留（第一张 250,000–4,194,304 像素、不透明，输出保持原尺寸）；google_search + google_image_search；" : "google_search + image_search；upscale 走 generation_type=upscale 且省略 prompt；"}` +
     `nsfw_check 默认 false；${billing}；${imageLimit}；` +
     `未交付：${isOfficial ? "layer_decomposition / " : ""}svg；响应 data[0].task_id 异步轮询。`
   );
@@ -115,7 +115,7 @@ function nanoBanana3(modelId: string, label: string, aspectKey: "size" | "aspect
     transportTaskKind: "text_to_image",
     identifierPatterns: [modelId],
     sources: [{ url: SOURCE_URL, checkedAt: "2026-12-10", vendorKey: "apimart", covers: covers(modelId, aspectKey, isOfficial, billing, imageLimit) }],
-    ...(isOfficial ? { headlessReferenceKeys: ["mask_url"] } : {}),
+    ...(isOfficial ? { regionEdit: { key: "mask_url" as const, paint: "white" as const, minSourcePixels: 250_000, maxSourcePixels: 4_194_304, keepsSourceSize: true as const } } : {}),
     modes: [
       {
         id: "t2i",

@@ -72,11 +72,6 @@
       "count": 4
     }
   },
-  "electron/assets/autoSaveAsset.ts": {
-    "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "electron/assets/downloadAsset.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 2
@@ -89,7 +84,7 @@
   },
   "electron/assets/localFileImport.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 9
+      "count": 4
     }
   },
   "electron/assets/projectAssetStore.ts": {
@@ -115,11 +110,6 @@
   "electron/assets/uploadContentStore.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 11
-    }
-  },
-  "electron/assets/videoImportNormalize.ts": {
-    "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 1
     }
   },
   "electron/capabilityCore/apimartGenerationProvider.ts": {
@@ -187,11 +177,6 @@
       "count": 1
     }
   },
-  "electron/capabilityCore/rpcServer.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "electron/catalog/agnesVideoContract.ts": {
     "complexity": {
       "count": 1
@@ -252,7 +237,7 @@
   },
   "electron/configFileStore.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 8
+      "count": 7
     }
   },
   "electron/durability.ts": {
@@ -330,7 +315,7 @@
   },
   "electron/preload.ts": {
     "renderer-sync-ipc/no-restricted-syntax": {
-      "count": 3
+      "count": 2
     }
   },
   "electron/preload/mediaBridge.ts": {
@@ -340,7 +325,7 @@
   },
   "electron/preload/modelOnboardingBridge.ts": {
     "renderer-sync-ipc/no-restricted-syntax": {
-      "count": 21
+      "count": 17
     }
   },
   "electron/preload/runtimeBridge.ts": {
@@ -466,11 +451,6 @@
       "count": 1
     }
   },
-  "electron/shared/agentLane/toolInputIssues.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "electron/shared/decideShotClaim.ts": {
     "complexity": {
       "count": 1
@@ -548,12 +528,12 @@
   },
   "electron/workspace/workspaceProjectIdentity.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 3
+      "count": 1
     }
   },
   "electron/workspace/workspaceRegistry.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 12
+      "count": 9
     },
     "main-sync-wait/no-restricted-syntax": {
       "count": 1
@@ -562,11 +542,6 @@
   "electron/workspace/workspaceRepository.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 8
-    }
-  },
-  "electron/workspace/workspaceSync.ts": {
-    "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 2
     }
   },
   "evals/director/judge/preregister.ts": {
@@ -650,11 +625,6 @@
       "count": 2
     }
   },
-  "scripts/audit-package.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/browser-live-capture-sweep.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -668,11 +638,6 @@
   "scripts/canvas-image-sharpness-measure.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
-    }
-  },
-  "scripts/canvas-store-subscriptions.test.mjs": {
-    "no-control-regex": {
-      "count": 1
     }
   },
   "scripts/check-app-icons.cjs": {
@@ -698,11 +663,6 @@
       "count": 1
     }
   },
-  "scripts/check-framework-surface.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/check-generation-entrances.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -721,16 +681,6 @@
   "scripts/check-icon-semantics.node-test.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    }
-  },
-  "scripts/check-mcp-tool-references.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/check-model-certification-coverage.mjs": {
-    "no-useless-escape": {
-      "count": 2
     }
   },
   "scripts/check-no-secrets.test.mjs": {
@@ -754,11 +704,6 @@
     }
   },
   "scripts/check-real-media-fixture.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/check-root-cause-contracts.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -882,11 +827,6 @@
       "count": 1
     }
   },
-  "scripts/gates-evidence-approvals.node-test.mjs": {
-    "no-useless-escape": {
-      "count": 1
-    }
-  },
   "scripts/generate-app-icon.cjs": {
     "@typescript-eslint/no-require-imports": {
       "count": 4
@@ -978,11 +918,6 @@
       "count": 1
     }
   },
-  "scripts/new-root-cause-contract.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/package-build-stamp.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -1049,16 +984,6 @@
       "count": 1
     }
   },
-  "scripts/repair-doc-gates.mjs": {
-    "no-irregular-whitespace": {
-      "count": 1
-    }
-  },
-  "scripts/repair-doc-gates.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/self-written-lib.mjs": {
     "no-control-regex": {
       "count": 1
@@ -1089,11 +1014,6 @@
       "count": 1
     }
   },
-  "scripts/validation-policy.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/verify-workflow-ref.mjs": {
     "preserve-caught-error": {
       "count": 1
@@ -1113,16 +1033,6 @@
     }
   },
   "scripts/walkthrough-network-guard.test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/walkthrough-tool-args-lib.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/with-gates-lock.node-test.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -1801,11 +1711,6 @@
       "count": 1
     }
   },
-  "tests/ux/editing-panel-system.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/editing-real-user-pass.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -2082,11 +1987,6 @@
   "tests/ux/smoke.e2e.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
-    }
-  },
-  "tests/ux/spend-confirm-a11y.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "tests/ux/storyboard-anchor-policy.walk.mjs": {

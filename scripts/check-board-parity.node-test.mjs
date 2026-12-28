@@ -796,9 +796,9 @@ describe('R18 品牌规则（一题三问，2026-12-27 起的板必填 brand）'
     assert.match(errors.join('\n'), /spendConfirm.*未在 src\/design\/brandPlaces\.mts 登记/)
   })
 
-  it('例 5（登记表结构）：聊天面板里全身和头分别登记为两档（同一状态互斥推导随 #125 第二步落地）', () => {
-    assert.deepEqual(BRAND_PLACES.panelGreeting, { shows: 'figure', as: 'full', why: '新开一段聊天，还没说话' })
-    assert.deepEqual(BRAND_PLACES.panelHeader, { shows: 'figure', as: 'head', why: '聊起来以后，说明它在做什么' })
+  it('例 5（登记表结构）：聊天面板里没说话时头大、聊起来以后头小，都从一条边后面探头', () => {
+    assert.deepEqual(BRAND_PLACES.panelGreeting, { shows: 'figure', as: 'peek', headWidth: 96, why: '新开一段聊天，还没说话' })
+    assert.deepEqual(BRAND_PLACES.panelHeader, { shows: 'figure', as: 'peek', headWidth: 56, why: '聊起来以后，说明它在做什么' })
   })
 
   it('例 6（绿）：价格页写 none「只讲价钱」→ 绿', () => {
