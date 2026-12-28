@@ -168,7 +168,7 @@ export function createCanvasHandOver(deps: CanvasHandOverDeps) {
           const plan = run.generationPlan;
           const candidate = plan?.shots?.length ? plan.shots.find(shot => shot.shotId === shotId)?.candidate : plan?.candidate;
           if (!candidate || candidate.revision !== quote?.shotRevisions?.[shotId]) {
-            failures.set(shotId, { kind: "not_sent", code: "generation_quote_changed" });
+            failures.set(shotId, { kind: "not_sent", code: "generation_requote_required" });
             return [];
           }
         }

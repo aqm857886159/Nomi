@@ -660,6 +660,7 @@ export const zhAgentPanelV4 = {
     blockedNotice: '{{shot}} 现在发不出去：{{reason}}',
     /** 为什么没发出去 / 为什么发不出去（Nomi 自己的语义码；没登记的码按种类说）。 */
     failure: {
+      generation_requote_required: '镜头已改。关闭卡片后，点名让 Nomi 重新确认。',
       provider_not_reached: '服务暂时不可用。',
       generation_reference_scope_changed: '这一镜在上传参考图期间被改过，没有发出去。',
       project_not_open: '这个项目已经不在前台了。',
@@ -1321,6 +1322,7 @@ export const enAgentPanelV4 = {
     },
     blockedNotice: '{{shot}} can\'t be sent yet: {{reason}}',
     failure: {
+      generation_requote_required: 'Shot changed. Dismiss this card, then ask Nomi to confirm this shot by name.',
       provider_not_reached: 'The service is unavailable right now.',
       generation_reference_scope_changed: 'This shot changed while its reference was uploading, so nothing was sent.',
       project_not_open: 'This project is no longer open.',

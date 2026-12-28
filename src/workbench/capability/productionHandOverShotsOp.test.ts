@@ -91,7 +91,7 @@ describe('handOverShotsOp', () => {
     ]) {
       useGenerationCanvasStore.setState({ nodes: [changed] })
       expect((await handOverShotsOp(input)).skipped).toEqual([
-        { shotId: 's1', failure: { kind: 'not_sent', code: 'generation_quote_changed' } },
+        { shotId: 's1', failure: { kind: 'not_sent', code: 'generation_requote_required' } },
       ])
     }
     expect(world.consents).toHaveLength(0)

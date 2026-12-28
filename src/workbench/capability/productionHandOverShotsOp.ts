@@ -92,7 +92,8 @@ export async function handOverShotsOp(data: Record<string, unknown>): Promise<Ha
     if (target.canvasStamp) {
       const live = canvasOfferTarget(graph.nodes, input.runId, target.shotId)
       if (live?.nodeId !== target.nodeId || stamp(live) !== target.canvasStamp) {
-        skipped.push({ shotId: target.shotId, failure: notSent('generation_quote_changed') })
+        // 出卡时的内容已失效。和下方仅点击后输入变动不同，重按这张卡不会获得新出价。
+        skipped.push({ shotId: target.shotId, failure: notSent('generation_requote_required') })
         return false
       }
     }
