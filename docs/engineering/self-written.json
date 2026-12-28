@@ -2471,6 +2471,10 @@
       "reason": "介入卡的外壳：统一槽位的边框与动作区"
     },
     {
+      "path": "src/workbench/ai/v4/AttachmentFace.tsx",
+      "reason": "附件认人的那一格：图片、视频、声音放自己的小图，文档放文件图标"
+    },
+    {
       "path": "src/workbench/ai/v4/AgentPanelV4Cards*",
       "reason": "面板里的领域卡片：任务卡、候选卡"
     },

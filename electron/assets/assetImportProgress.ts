@@ -12,22 +12,21 @@ export type AssetConversionProgress = (ratio: number) => void;
 
 /**
  * 带进度的文件拷贝：导入中节点的渐显是「已拷贝字节 / 总字节」驱动的，进度只能从真正搬字节的那一层来。
- * 没有 onProgress 的调用方（跨项目复制、生成结果落盘……）走原来的 fs.copyFile，不为它们多绕一次流。
+ * 普通复制交给 copyFile。需要报告进度或检查大小时，共用一条有背压的管线。
  */
-export async function copyFileWithProgress(sourcePath: string, destinationPath: string, onProgress?: AssetCopyProgress): Promise<void> {
-  if (!onProgress) {
-    await fs.promises.copyFile(sourcePath, destinationPath);
-    return;
-  }
-  const totalBytes = (await fs.promises.stat(sourcePath)).size;
-  let copiedBytes = 0;
+export async function copyFileWithProgress(sourcePath: string, destinationPath: string, onProgress?: AssetCopyProgress, checkSize?: (bytes: number) => void): Promise<void> {
+  if (!onProgress && !checkSize) return fs.promises.copyFile(sourcePath, destinationPath);
+  const total = (await fs.promises.stat(sourcePath)).size;
+  checkSize?.(total);
   const source = fs.createReadStream(sourcePath);
-  source.on("data", (chunk) => {
-    copiedBytes += (chunk as Buffer).length;
-    onProgress(copiedBytes, totalBytes);
-  });
-  await pipeline(source, fs.createWriteStream(destinationPath));
-  onProgress(totalBytes, totalBytes);
+  await pipeline(source, async function* (chunks: AsyncIterable<Buffer>) {
+    for await (const chunk of chunks) {
+      checkSize?.(source.bytesRead);
+      if (source.bytesRead < total) onProgress?.(source.bytesRead, total);
+      yield chunk;
+    }
+  }, fs.createWriteStream(destinationPath, { flags: checkSize ? "wx" : "w" }));
+  onProgress?.(source.bytesRead, source.bytesRead);
 }
 
 /**

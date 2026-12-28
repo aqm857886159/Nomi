@@ -183,7 +183,6 @@ export const zhAssetLibrary = {
   mentionGroupUpload: '上传',
   mentionGroupShotResult: '某镜结果',
   mentionUpload: '上传参考',
-  mentionDropUpload: '松开上传',
   addNamed: '添加{{label}}',
   refRow: {
     addFull: '已放满，先删一张再添加',
@@ -426,7 +425,6 @@ export const enAssetLibrary = {
   mentionGroupUpload: 'Uploads',
   mentionGroupShotResult: 'Shot results',
   mentionUpload: 'Upload reference',
-  mentionDropUpload: 'Drop Upload',
   addNamed: 'Add {{label}}',
   refRow: {
     addFull: 'Full — remove one to add another',
