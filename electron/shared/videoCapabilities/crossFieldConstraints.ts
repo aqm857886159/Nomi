@@ -63,7 +63,7 @@ export function constrainParameterControls(
 export function normalizeConditionalParameters(controls: ModelParameterControl[], values: Values, counts?: ReferenceCounts): Values {
   let next = values;
   for (const control of constrainParameterControls(controls, values, counts)) {
-    if (!control.optionConstraints?.length && !control.sharedSlotBudget) continue;
+    if (control.retainUnavailableValue || (!control.optionConstraints?.length && !control.sharedSlotBudget)) continue;
     const value = values[control.key] ?? control.defaultValue;
     if (control.options.some(option => sameValue(option.value, value))) continue;
     next = { ...next, [control.key]: control.defaultValue };
