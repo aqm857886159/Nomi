@@ -62,7 +62,7 @@
               "type": "number"
             },
             "startFrame": {
-              "description": "Start",
+              "description": "Start frame (>=0)",
               "minimum": 0,
               "type": "integer"
             },
@@ -75,7 +75,7 @@
               "type": "string"
             },
             "text": {
-              "description": "Text",
+              "description": "Display text",
               "pattern": "\\S",
               "type": "string"
             },

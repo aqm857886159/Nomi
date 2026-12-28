@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "asset.read",
-  "description": "Search project media, or inspect one asset or frame range: metadata and which source frames have sound. Finding library footage or asset ids (canvas shots go straight into add_clips from look_at_canvas). Never says what is shown or spoken. Not for canvas (look_at_canvas) or timeline (read_timeline). One mode per call: search, assetId, or assetId+range.",
+  "description": "Search project media or inspect an asset/frame range (metadata + sound frames). Finding library assets (canvas shots go directly to add_clips via look_at_canvas). No visuals/speech. Not for canvas (look_at_canvas) or timeline (read_timeline). One mode per call: search, assetId, or assetId+range.",
   "effect": "read",
   "effectGroups": null,
   "examples": [
@@ -46,12 +46,12 @@
     "additionalProperties": false,
     "properties": {
       "assetId": {
-        "description": "ID from media search, canvas or timeline. Never a path or filename.\nmaxLength=512.",
+        "description": "Asset id (never a path/filename).\nmaxLength=512.",
         "pattern": "\\S",
         "type": "string"
       },
       "endFrame": {
-        "description": "Exclusive end source frame.",
+        "description": "Exclusive end frame.",
         "minimum": 1,
         "type": "integer"
       },
@@ -79,7 +79,7 @@
         "type": "string"
       },
       "startFrame": {
-        "description": "Start source frame (with assetId).",
+        "description": "Start frame (with assetId).",
         "minimum": 0,
         "type": "integer"
       }

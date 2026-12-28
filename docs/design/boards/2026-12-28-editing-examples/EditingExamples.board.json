@@ -76,6 +76,14 @@
     {
       "file": "src/workbench/timeline/TimelineMiniPreview.tsx",
       "reason": "生成页画面小窗复用 PlayheadNotice 播报镜头缺图与黑场空隙，不展示空页引导。"
+    },
+    {
+      "file": "src/workbench/generationCanvas/components/CanvasEmptyState.tsx",
+      "reason": "空画布借用 StarterStage 摆放示例和底栏，由 CanvasExamples 设计板覆盖。"
+    },
+    {
+      "file": "src/workbench/generationCanvas/components/CanvasExamples.tsx",
+      "reason": "画布六张示例卡共用 StarterCards，由 CanvasExamples 设计板覆盖。"
     }
   ],
   "functionCensus": [

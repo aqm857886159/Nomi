@@ -929,7 +929,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>擅长（放心写）</strong>：匀速推 / 拉、横摇 / 纵摇（最稳）；跟拍、FPV 贴地推进、指定节奏源的手持震颤、德式斜角、Whip Pan（可靠）。</li>
 <li><strong>容易翻车（改结构绕过，别指望重抽）</strong>：360° 完整环绕（背面时身份漂移→用 180° 半环绕 + 切镜）；垂直螺旋（拆成推 + 升两段）；推 + 摇 + 环绕三连（单条内 ≤2 种运镜）；「镜头穿门进入另一空间」（穿越瞬间易闪烁→改用门框遮挡缝合）；跨 180° 轴线（插中性镜头过渡）。</li>
 <li><strong>单条 15s 运镜变化上限</strong>：对话 / 独白 ≤1 次；一般场景 ≤2 次；动作 / 武打 3–5 次（每段 2–3s）；&gt;5 次拆多条。</li>
-<li><strong>精确文字必乱码</strong>（招牌字 / UI / 书法）：字幕片名一律后期叠，<strong>prompt 不写要渲染的文字</strong>。口型对白同步弱：用侧脸 / 画外 / 不露正脸 + 后期配音。</li>
+<li><strong>精确文字必乱码</strong>（招牌字 / UI / 书法）：字幕片名与非产品区文字一律后期叠，<strong>prompt 不写要渲染的文字</strong>（商业产品自身的真实品牌标识靠挂客户产品原图参考卡保真，见 <code>director-keyframe-review</code>）。口型对白按模型能力分流：无原生音轨模型用侧脸 / 画外 / 不露正脸 + 后期配音；支持原生音画模型可写明台词，但多镜持续对话仍优先统一后期配音（见 <code>director-sound</code>）。</li>
 </ul>
 <blockquote>
 <p>这些边界随模型迭代会变——写「XX 做不到」前，先确认当前接入的模型是不是真做不到。</p>
@@ -948,7 +948,7 @@ body.mp-lock { overflow: hidden; }
     <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-cinematography/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>许可证</dt><dd>AGPL-3.0-only</dd></div>
-    <div><dt>Nomi 做的改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
+    <div><dt>Nomi 做的改动</dt><dd>Nomi adds library presentation metadata and aligns commercial product branding and audio-in-prompt routing with director-keyframe-review and director-sound.</dd></div>
   </dl>
   <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/director-cinematography" target="_blank" rel="noreferrer">在 GitHub 看原文件 ↗</a>
   

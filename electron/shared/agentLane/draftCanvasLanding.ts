@@ -300,6 +300,16 @@ function promptOmissionLines(record: Record<string, unknown>, rows: SavedStorybo
   return lines;
 }
 
+function availableOptionHintLines(record: Record<string, unknown>, result: unknown, show: boolean): string[] {
+  if (!show) return [];
+  const raw = isRecord(record.availableOptions)
+    ? record.availableOptions
+    : isRecord(result) && isRecord(result.availableOptions) ? result.availableOptions : undefined;
+  if (!raw) return [];
+  return Object.entries(raw).flatMap(([modelLabel, spec]) =>
+    typeof spec === "string" && spec ? [`Allowed options for ${modelLabel}: ${spec}`] : []);
+}
+
 /**
  * 给模型看的 写镜头 回执置顶第 1 段：按保存的草稿逐镜写出有效值（方式、参考件数/槽位、
  * 显式传的值、档案补上的默认值、参数确定性吸附记录 `adjustments`、以及纯图生空卡的 `NEEDS_INPUT` 缺口）。
@@ -438,6 +448,7 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
     if (sources.length && sources.every(row => kept.some(edit => edit.shotId === row.shotId && retained(edit, key)))) return [];
     return [`Not used: ${key} (${key === "keyframe" ? "an image has no first frame" : "not available for this shot or model"})`];
   }) : [];
+  const optionHints = availableOptionHintLines(record, result, changed.length > 0 || unused.length > 0);
   const outcomes = effects.filter(edit => edit.effect !== "kept").map(({ shotId, nodeId, effect }) => `${shotId} (${nodeId}): ` + (effect === "withheld"
     ? "The queued request no longer matches and will not be sent. It was not charged. Choose Generate again for this edit."
     : effect === "restored" ? "The original settings are back. The previously approved request is queued again and will be charged when sent."
@@ -451,5 +462,5 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
   }
   lines.push(...promptOmissionLines(record, rows, kept));
   for (const note of [record.note, !kept.length && record.notice, document !== record && document?.notice]) if (typeof note === "string") lines.push(note);
-  return [heading, ...lines, ...changed, ...unused, ...(changed.length || unused.length ? ["Tell the user in one sentence."] : []), ...outcomes].join("\n");
+  return [heading, ...lines, ...changed, ...unused, ...optionHints, ...(changed.length || unused.length ? ["Tell the user in one sentence."] : []), ...outcomes].join("\n");
 }

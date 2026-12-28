@@ -3735,7 +3735,7 @@
     },
     {
       "path": "src/workbench/generationCanvas/nodes/floatingToolbarClamp.ts",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
+      "reason": "React Flow useViewport 60fps 反向缩放节点浮条必须在 useLayoutEffect 同步收敛不动点，防首帧越界闪烁与下拉菜单锚点快照错位（@floating-ui/dom computePosition 异步签名无法同步落位）"
     },
     {
       "path": "src/workbench/generationCanvas/nodes/flowNodeRenderGate.ts",
@@ -4016,6 +4016,10 @@
     {
       "path": "src/workbench/generationCanvas/nodes/versionCards/versionGridLayout.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/videoToolbarModel.ts",
+      "reason": "视频卡片工具栏、子菜单和播放器的动作标识。"
     },
     {
       "path": "src/workbench/generationCanvas/nodes/videoAspectSeed.ts",
@@ -4684,6 +4688,22 @@
     {
       "path": "src/workbench/generationCanvas/components/CanvasControlsHelpPopover.tsx",
       "reason": "画布上的业务组件：批量计划、到达提示等"
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/applyCanvasExample.ts",
+      "reason": "用户点画布示例后的单次画布编辑，复用既有节点工厂、连线校验与撤销。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/canvasExampleAssets.ts",
+      "reason": "将样片导入当前项目，按画布连接、导演台和剪辑卡的输入契约备料。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/CanvasExamples.tsx",
+      "reason": "空画布六个工作样例，交互由共用 StarterCards、文件导入和节点工具栏承载。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/canvasExamplesModel.ts",
+      "reason": "画布新增意图、改图动作和视频工具到六个样例的穷举归属。"
     },
     {
       "path": "src/workbench/generationCanvas/components/CanvasEmptyState.tsx",
