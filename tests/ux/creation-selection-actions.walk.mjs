@@ -127,7 +127,7 @@ try {
 
   // ① 浮条这个探针是活的（刚拖选出来过），「没选中 → 不出」才是测得到的断言。
   await dragSelect()
-  await expect(popover.locator('[data-selection-action="storyboard"]')).toHaveText(locale === 'en' ? 'Split selection into shots' : '拆选段')
+  await expect(popover.locator('[data-selection-action="storyboard"]')).toHaveText(uiText(locale, 'creationAi.selection.storyboard'))
   const tools = await popover.boundingBox()
   for (const p of await doc.locator('p').all()) {
     const line = await p.boundingBox()

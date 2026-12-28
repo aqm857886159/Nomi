@@ -123,10 +123,7 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     expect(next.view.dom.textContent).toBe('下一稿')
   })
 
-  const writingCases = [
-    { locale: 'zh-CN', full: '拆整篇', part: '拆选段', plan: '分镜方案', add: '新建方案' },
-    { locale: 'en', full: 'Split draft', part: 'Split selection into shots', plan: 'Storyboard plan', add: 'New Storyboard' },
-  ]
+  const writingCases = [{ locale: 'zh-CN' }, { locale: 'en' }]
 
   it.each(writingCases)('writing scope: a single first-line cue ($locale)', async ({ locale }) => {
     await i18n.changeLanguage(locale)
@@ -153,7 +150,7 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     expectBlank()
   })
 
-  it.each(writingCases)('writing scope: dense A/B/C keeps both actions usable ($locale)', async ({ locale, full, part }) => {
+  it.each(writingCases)('writing scope: dense A/B/C keeps both actions usable ($locale)', async ({ locale }) => {
     await i18n.changeLanguage(locale)
     const launch = vi.fn()
     useWorkbenchStore.setState({ storyboardPlannerLauncher: launch })
@@ -170,13 +167,14 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     act(() => { editor.commands.setTextSelection({ from: 4, to: 5 }) })
     const draft = container!.querySelector<HTMLButtonElement>('[data-document-storyboard]')!
     const selection = container!.querySelector<HTMLButtonElement>('[data-selection-action="storyboard"]')!
-    expect.soft(draft.textContent).toBe(full)
+    const part = i18n.t('creationAi.selection.storyboard', { lng: locale })
+    expect.soft(draft.textContent).toBe(i18n.t('creationAi.editor.splitDocument', { lng: locale }))
     expect.soft(selection.textContent).toBe(part)
     expect.soft(selection.getAttribute('aria-label')).toBe(part)
-    const fullAction = locale === 'en' ? 'Split draft into shots' : '拆整篇为镜头'
+    const fullAction = i18n.t('creationAi.editor.splitDocumentTitle', { lng: locale })
     expect.soft(draft.title).toBe(fullAction)
     expect.soft(draft.getAttribute('aria-label')).toBe(fullAction)
-    expect.soft(selection.title).toBe(locale === 'en' ? part : '拆选段为镜头')
+    expect.soft(selection.title).toBe(i18n.t('creationAi.selection.storyboardTitle', { lng: locale }))
     expect.soft(draft.querySelector('svg.tabler-icon-layout-rows')).not.toBeNull()
     expect.soft(selection.closest('[data-placement]')?.getAttribute('data-placement')).toBe('dock')
     act(() => { draft.click() })
@@ -239,6 +237,74 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     expect(editor.state.selection).toMatchObject({ from: 2, to: 3 })
   })
 
+  async function selectionBesideAssistant() {
+    const editor = await mountEditor()
+    act(() => { editor.commands.setContent('<p>ABC</p>') })
+    const shell = container!
+    shell.setAttribute('data-shell-content', '')
+    const layer = document.createElement('div')
+    layer.setAttribute('data-shell-agent-layer', '')
+    shell.append(layer)
+    const box = selectionViewport(editor)
+    const resize = new Map<Element, () => void>()
+    globalThis.ResizeObserver = class implements ResizeObserver {
+      readonly notify: () => void
+      constructor(callback: ResizeObserverCallback) { this.notify = () => callback([], this) }
+      observe(el: Element) { resize.set(el, this.notify) }
+      unobserve(el: Element) { resize.delete(el) }
+      disconnect() { resize.forEach((fn, el) => { if (fn === this.notify) resize.delete(el) }) }
+    }
+    const row = editor.view.dom.firstElementChild!
+    row.getBoundingClientRect = () => new DOMRect(20, 50, 660, 660)
+    act(() => { editor.commands.setTextSelection({ from: 2, to: 3 }) })
+    const bar = box.querySelector<HTMLElement>('[data-placement="dock"]')!
+    Object.defineProperties(bar, {
+      offsetWidth: { get: () => bar.style.maxWidth ? 340 : 560 },
+      offsetHeight: { get: () => bar.style.maxWidth ? 74 : 40 },
+    })
+    bar.getBoundingClientRect = () => new DOMRect(70, 716 - bar.offsetHeight, bar.offsetWidth, bar.offsetHeight)
+    bar.querySelector('[data-selection-action="video"]')!.getBoundingClientRect = () => new DOMRect(540, 681, 85, 30)
+    return { bar, editor, layer, resize, row }
+  }
+
+  it('rechecks nearby and docked actions when the same collapsed capsule grows and shrinks', async () => {
+    const { bar, editor, layer, resize, row } = await selectionBesideAssistant()
+    const corner = document.createElement('button')
+    corner.setAttribute('data-shell-agent-collapsed-capsule', '')
+    let width = 36
+    corner.getBoundingClientRect = () => new DOMRect(688 - width, 668, width, 52)
+    row.getBoundingClientRect = () => new DOMRect(20, 50, 660, 592)
+    await act(async () => { layer.append(corner) })
+    expect(bar.dataset.placement).toBe('bottom')
+    width = 330
+    act(() => { resize.get(corner)?.() })
+    expect(bar.dataset.placement).toBe('dock')
+    expect(Number.parseFloat(bar.style.marginBottom)).toBeGreaterThanOrEqual(716 - 668)
+    width = 36
+    act(() => { resize.get(corner)?.() })
+    expect(bar.dataset.placement).toBe('bottom')
+    expect(bar.style.marginBottom).toBe('')
+    expect(editor.state.selection).toMatchObject({ from: 2, to: 3 })
+  })
+
+  it('leaves a wrapped dock when a single row fits above the floating assistant', async () => {
+    const { bar, editor, layer, resize, row } = await selectionBesideAssistant()
+    const panel = document.createElement('section')
+    panel.setAttribute('data-agent-float', 'creation')
+    let top = 152
+    panel.getBoundingClientRect = () => new DOMRect(360, top, 340, 720 - top)
+    await act(async () => { layer.setAttribute('data-agent-form', 'float'); layer.append(panel) })
+    expect(bar.style.maxWidth).toBe('342px')
+    expect(bar.offsetHeight).toBe(74)
+    row.getBoundingClientRect = () => new DOMRect(20, 50, 660, 210)
+    top = 318
+    act(() => { resize.get(panel)?.() })
+    expect(bar.dataset.placement).toBe('bottom')
+    expect(bar.style.maxWidth).toBe('')
+    expect(Number.parseFloat(bar.style.top) + bar.offsetHeight).toBeLessThanOrEqual(top)
+    expect(editor.state.selection).toMatchObject({ from: 2, to: 3 })
+  })
+
   it.each([
     { width: 1024, lines: 3, wrap: 0, origin: 116, placement: 'bottom' },
     { width: 700, lines: 5, wrap: 28, origin: 116, placement: 'bottom' },
@@ -280,19 +346,19 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     expect(launch.mock.calls).toEqual([['B']])
   })
 
-  it.each(writingCases)('writing scope: storyboard drawer uses current UI language ($locale)', async ({ locale, plan, add }) => {
+  it.each(writingCases)('writing scope: storyboard drawer uses current UI language ($locale)', async ({ locale }) => {
     await i18n.changeLanguage(locale)
     const saved = useWorkbenchStore.getState()
     try {
       useWorkbenchStore.getState().addStoryboardDesign({ initiator: 'user', documentId: 'doc-empty-starter-test' })
       await act(async () => { root!.render(<MantineProvider env="test"><DocumentListSidebar /></MantineProvider>) })
       const row = container!.querySelector<HTMLElement>('[data-storyboard-row]')!
-      expect(row.querySelector('[data-storyboard-title]')?.textContent).toBe(plan)
-      expect(container!.querySelector('[data-add-storyboard]')?.textContent).toBe(add)
+      expect(row.querySelector('[data-storyboard-title]')?.textContent).toBe(i18n.t('storyboardEditor.planCard.defaultTitle', { lng: locale }))
+      expect(container!.querySelector('[data-add-storyboard]')?.textContent).toBe(i18n.t('creationAi.documentList.newStoryboard', { lng: locale }))
       const names = Array.from(row.querySelectorAll('[title], [aria-label]'), el =>
         [el.getAttribute('aria-label'), el.getAttribute('title')].join(' '))
       expect(names.length).toBeGreaterThan(2)
-      expect(names.join(' ')).toContain(locale === 'en' ? 'Draft' : '草稿')
+      expect(names.join(' ')).toContain(i18n.t('storyboardEditor.planCard.draft', { lng: locale }))
       if (locale === 'en') expect([row.textContent, ...names].join(' ')).not.toMatch(/\p{Script=Han}/u)
     } finally {
       act(() => { useWorkbenchStore.setState(saved, true) })
@@ -321,6 +387,25 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     expect(readText).not.toHaveBeenCalled()
     await act(async () => { editor.commands.setTextSelection(7); editor.commands.setParagraph() })
     expect(outline()).toBeNull()
+  })
+
+  it('updates the outline text without recreating its scroll observer', async () => {
+    const observed: Element[] = []
+    globalThis.ResizeObserver = class implements ResizeObserver {
+      observe(target: Element) { observed.push(target) }
+      unobserve() {}
+      disconnect() {}
+    }
+    const editor = await mountEditor()
+    const scroll = container!.querySelector<HTMLElement>('.workbench-editor__scroll')!
+    Object.defineProperty(scroll, 'clientWidth', { value: 1250 })
+    await act(async () => { editor.commands.setContent('<h1>A</h1><h2>B</h2><h3>C</h3>') })
+    const registrations = () => observed.filter(node => node === scroll).length
+    const count = registrations()
+    expect(count).toBeGreaterThan(0)
+    await act(async () => { editor.commands.insertContentAt(2, 'BCD') })
+    expect(container!.querySelector('nav[data-writing-outline] button')?.textContent).toBe('ABCD')
+    expect(registrations()).toBe(count)
   })
 
   it('writing layout: jump without changing text, collapse with the assistant and use formats from More', async () => {
@@ -394,6 +479,49 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     expect(item).toBeTruthy()
     await act(async () => { item!.click() })
   }
+
+  it('a context click without pointerup does not block the next selection', async () => {
+    const editor = await mountEditor()
+    const box = selectionViewport(editor)
+    act(() => { editor.commands.setContent('<p>ABC</p>') })
+    act(() => { editor.commands.setTextSelection({ from: 1, to: 2 }) })
+    expect(box.querySelector('[data-selection-action="storyboard"]')).not.toBeNull()
+    act(() => { editor.view.dom.dispatchEvent(new PointerEvent('pointerdown', { button: 2, pointerId: 7, bubbles: true })) })
+    act(() => { editor.commands.setTextSelection({ from: 2, to: 4 }) })
+    expect(box.querySelector('[data-selection-action="storyboard"]')).not.toBeNull()
+  })
+
+  it.each(['pointerup', 'pointercancel'])('only the selecting pointer releases the bar on %s', async end => {
+    const editor = await mountEditor()
+    const box = selectionViewport(editor)
+    act(() => { editor.commands.setContent('<p>ABC</p>') })
+    act(() => { editor.view.dom.dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerId: 7, bubbles: true })) })
+    for (const to of [2, 3]) {
+      act(() => { editor.commands.setTextSelection({ from: 1, to }) })
+      expect(box.querySelector('.workbench-selection-popover')).toBeNull()
+    }
+    act(() => { window.dispatchEvent(new PointerEvent(end, { pointerId: 8 })) })
+    expect(box.querySelector('.workbench-selection-popover')).toBeNull()
+    act(() => { window.dispatchEvent(new PointerEvent(end, { pointerId: 7 })) })
+    expect(box.querySelector('[data-selection-action="storyboard"]')).not.toBeNull()
+  })
+
+  it.each(['pointerdown', 'compositionstart'])('switching drafts during %s releases the next draft without an end event', async start => {
+    const old = await mountEditor()
+    const event = start === 'pointerdown'
+      ? new PointerEvent(start, { button: 0, pointerId: 7, bubbles: true })
+      : new CompositionEvent(start, { bubbles: true })
+    act(() => { old.view.dom.dispatchEvent(event) })
+    if (start === 'compositionstart') expect(container!.querySelector('[data-example]')).toBeNull()
+    await act(async () => { useWorkbenchStore.getState().addWorkbenchDocument() })
+    const next = container!.querySelector<TiptapEditorHTMLElement>('.tiptap')!.editor!
+    expect(next).not.toBe(old)
+    const box = selectionViewport(next)
+    expect.soft(box.querySelector('[data-example]')).not.toBeNull()
+    act(() => { next.commands.setContent('<p>ABC</p>') })
+    act(() => { next.commands.setTextSelection({ from: 1, to: 3 }) })
+    expect(box.querySelector('[data-selection-action="storyboard"]')).not.toBeNull()
+  })
 
   it('writing layout: selected text has local formats and composition suspends the bar', async () => {
     const editor = await mountEditor()

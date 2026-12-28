@@ -6,6 +6,8 @@ const headings = 'h1,h2,h3'
 const topInset = 24
 const columnWidth = 740 + 2 * 32
 const railWidth = 170
+type Heading = { node: HTMLElement; text: string; depth: number }
+const emptyOutline: { items: Heading[]; anchors: HTMLElement[] } = { items: [], anchors: [] }
 
 function changesStructure(record: MutationRecord): boolean {
   if (record.type !== 'childList') return false
@@ -15,18 +17,22 @@ function changesStructure(record: MutationRecord): boolean {
 
 // Tiptap 的标题 DOM 是只读索引。跳转不写锚点属性、不移动插入点、不产生撤销记录。
 export function useWritingOutline(editor: Editor | null, scrollRef: React.RefObject<HTMLElement | null>, assistantOpen: boolean) {
-  const [items, setItems] = React.useState<{ node: HTMLElement; text: string; depth: number }[]>([])
+  const [{ items, anchors }, setOutline] = React.useState(emptyOutline)
   const [current, setCurrent] = React.useState(0)
   const [room, setRoom] = React.useState(false)
 
   React.useLayoutEffect(() => {
-    if (!isEditorReady(editor)) return
+    if (!isEditorReady(editor)) {
+      setOutline(emptyOutline)
+      return
+    }
     const dom = editor.view.dom
     const refresh = () => {
       const nodes = dom.querySelectorAll<HTMLElement>(headings)
-      setItems(nodes.length < 3 ? [] : Array.from(nodes, node => ({
-        node, text: node.textContent.trim(), depth: Number(node.tagName[1]),
-      })))
+      setOutline(nodes.length < 3 ? emptyOutline : {
+        anchors: Array.from(nodes),
+        items: Array.from(nodes, node => ({ node, text: node.textContent.trim(), depth: Number(node.tagName[1]) })),
+      })
     }
     refresh()
     const observer = new MutationObserver(records => {
@@ -41,8 +47,11 @@ export function useWritingOutline(editor: Editor | null, scrollRef: React.RefObj
         const heading = parent?.closest(headings)
         if (heading) edited.add(heading)
       }
-      if (edited.size) setItems(previous => previous.map(item =>
-        edited.has(item.node) ? { ...item, text: item.node.textContent.trim() } : item))
+      if (edited.size) setOutline(previous => ({
+        ...previous,
+        items: previous.items.map(item =>
+          edited.has(item.node) ? { ...item, text: item.node.textContent.trim() } : item),
+      }))
     })
     observer.observe(dom, { childList: true, characterData: true, subtree: true })
     return () => observer.disconnect()
@@ -50,7 +59,7 @@ export function useWritingOutline(editor: Editor | null, scrollRef: React.RefObj
 
   React.useLayoutEffect(() => {
     const scroll = scrollRef.current
-    if (!scroll || !items.length) return
+    if (!scroll || !anchors.length || !isEditorReady(editor)) return
     let frame = 0
     const locate = () => {
       frame = 0
@@ -58,10 +67,10 @@ export function useWritingOutline(editor: Editor | null, scrollRef: React.RefObj
       const atEnd = scroll.scrollTop > 0 && scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 1
       const line = viewport.top + (atEnd ? viewport.height / 2 : topInset) + 1
       let lo = 0
-      let hi = items.length
+      let hi = anchors.length
       while (lo < hi) {
         const mid = (lo + hi) >>> 1
-        if (items[mid].node.getBoundingClientRect().top <= line) lo = mid + 1
+        if (anchors[mid].getBoundingClientRect().top <= line) lo = mid + 1
         else hi = mid
       }
       setCurrent(Math.max(0, lo - 1))
@@ -74,13 +83,14 @@ export function useWritingOutline(editor: Editor | null, scrollRef: React.RefObj
     resize()
     const observer = new ResizeObserver(resize)
     observer.observe(scroll)
+    observer.observe(editor.view.dom)
     scroll.addEventListener('scroll', schedule, { passive: true })
     return () => {
       observer.disconnect()
       scroll.removeEventListener('scroll', schedule)
       cancelAnimationFrame(frame)
     }
-  }, [items, scrollRef])
+  }, [anchors, editor, scrollRef])
 
   React.useEffect(() => {
     const scroll = scrollRef.current
@@ -115,7 +125,7 @@ export function useWritingOutline(editor: Editor | null, scrollRef: React.RefObj
     scroll.scrollTop += target.getBoundingClientRect().top - scroll.getBoundingClientRect().top - topInset
     setCurrent(index)
   }
-  return { items: editor ? items : [], current, jump, expanded: !assistantOpen && room }
+  return { items: isEditorReady(editor) ? items : [], current, jump, expanded: !assistantOpen && room }
 }
 
 export type WritingOutline = ReturnType<typeof useWritingOutline>

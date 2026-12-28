@@ -36,10 +36,10 @@ async function openPlan(locale: string, select = false) {
     await act(async () => { root.render(<MantineProvider env="test"><StoryboardPlanEditor /></MantineProvider>) })
     const panel = container.querySelector<HTMLElement>('[data-storyboard-editor]')!
     expect(panel.querySelectorAll('[data-storyboard-row]')).toHaveLength(2)
-    expect(panel.textContent).toContain(locale === 'en' ? 'To Docs' : '返回文稿')
+    expect(panel.textContent).toContain(i18n.t('storyboardEditor.backToCreation', { lng: locale }))
     const labels = [...panel.querySelectorAll('[aria-label], [title], [placeholder], [data-placeholder]')].flatMap(el =>
       ['aria-label', 'title', 'placeholder', 'data-placeholder'].map(key => el.getAttribute(key)).filter(Boolean))
-    expect(labels).toContain(locale === 'en' ? 'Name this plan' : '给方案起个名字')
+    expect(labels).toContain(i18n.t('storyboardEditor.titlePlaceholder', { lng: locale }))
     if (locale === 'en') expect([panel.textContent, ...labels].filter(label => /\p{Script=Han}/u.test(label ?? ''))).toEqual([])
     if (select) {
       // JSDOM lacks CSS.escape. The generated shot key is used inside a quoted attribute selector.

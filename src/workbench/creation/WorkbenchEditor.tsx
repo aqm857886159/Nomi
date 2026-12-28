@@ -1,7 +1,6 @@
 import React, { type JSX } from 'react'
 import { workspacePanelFrame, workspacePanelHeader } from '../WorkspacePanelFrame'
 import { CreationDocumentSwitcher } from './CreationDocumentSwitcher'
-import { IconLayoutRows } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { EditorContent, type Editor, type JSONContent } from '@tiptap/react'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
@@ -10,7 +9,7 @@ import { AiRewriteBar } from './aiRewrite/AiRewriteBar'
 import { toast } from '../../ui/toast'
 import { useAiRewrite } from './aiRewrite/aiRewriteBinding'
 import { WorkbenchButton } from '../../design/actions'
-import { WritingFormats, OutlineNavigation } from './WritingTools'
+import { WritingFormats, OutlineNavigation, DocumentSplitLabel } from './WritingTools'
 import { useWritingOutline, type WritingOutline } from './useWritingOutline'
 import { NOMI_DURATION_MS, readBrowserMotion } from '../../design/motion'
 import { TIPTAP_PLACEHOLDER_CLASSES } from '../assets/tiptapPlaceholderClasses'
@@ -63,8 +62,8 @@ function WorkbenchEditorToolbar({ editor, outline, storyboardPlannerLauncher, st
     <div
       className={cn(
         'workbench-editor-toolbar',
-        'flex min-w-0 items-center gap-1 [@container_(max-width:360px)]:gap-0 [@container_(max-width:360px)]:px-1',
         workspacePanelHeader,
+        'flex min-w-0 items-center px-1',
       )}
       aria-label={t('creationAi.editor.toolbarAria')}
     >
@@ -76,7 +75,7 @@ function WorkbenchEditorToolbar({ editor, outline, storyboardPlannerLauncher, st
         <WorkbenchButton
           size="sm"
           variant="accent"
-          className="shrink-0 [@container_(max-width:540px)]:px-2"
+          className="min-w-9 justify-start gap-0.5 px-2 [&>svg]:shrink-0"
           aria-label={t('creationAi.editor.splitDocumentTitle')}
           ref={storyboardButton}
           data-document-storyboard
@@ -84,8 +83,7 @@ function WorkbenchEditorToolbar({ editor, outline, storyboardPlannerLauncher, st
           disabled={!storyboardPlannerLauncher || !hasText}
           onClick={() => { if (editor) storyboardPlannerLauncher?.(editor.getText().trim()) }}
         >
-          <IconLayoutRows aria-hidden="true" />
-          <span className="[@container_(max-width:540px)]:hidden">{t('creationAi.editor.splitDocument')}</span>
+          <DocumentSplitLabel />
         </WorkbenchButton>
       </TooltipProvider>
     </div>
@@ -253,6 +251,8 @@ export default function WorkbenchEditor({ assistantOpen = false }: { assistantOp
 
   const storyboardButton = React.useRef<HTMLButtonElement>(null)
   const [composing, setComposing] = React.useState(false)
+  // 换稿时旧输入法可能没有发 compositionend，不能让新空稿一直隐藏示例。
+  React.useLayoutEffect(() => { setComposing(false) }, [editor])
   const showExamples = isDocumentEmpty && !composing
   function tryExample(kind: WritingExample) {
     if (!isEditorReady(editor) || editor.view.composing || !isBlankCreationDoc(editor)) return

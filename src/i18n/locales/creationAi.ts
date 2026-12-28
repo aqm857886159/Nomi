@@ -231,7 +231,7 @@ export const enCreationAi = {
     generate: 'Generate',
     image: 'Image',
     video: 'Video',
-    storyboard: 'Split selection into shots',
+    storyboard: 'Split selection',
     storyboardTitle: 'Split selection into shots',
     bulletList: 'Bulleted list',
     orderedList: 'Numbered list',

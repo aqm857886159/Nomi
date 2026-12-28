@@ -64,6 +64,18 @@ function nearestClearTop(
 }
 
 function resolveSelectionPosition(editor: Editor, root: HTMLElement | null, popover: HTMLElement | null): SelectionPopoverPosition | null {
+  // 底行借用浮窗旁的窄宽度。贴近选区时按编辑器允许的自然宽度重测，仍需停靠就保留原折行。
+  const fitted = popover?.style.maxWidth
+  if (!popover || !fitted) return measureSelectionPosition(editor, root, popover)
+  popover.style.maxWidth = ''
+  try {
+    return measureSelectionPosition(editor, root, popover)
+  } finally {
+    popover.style.maxWidth = fitted
+  }
+}
+
+function measureSelectionPosition(editor: Editor, root: HTMLElement | null, popover: HTMLElement | null): SelectionPopoverPosition | null {
   const width = popover?.offsetWidth || 320
   const height = popover?.offsetHeight || 40
   if (!root) return null
@@ -96,13 +108,13 @@ function resolveSelectionPosition(editor: Editor, root: HTMLElement | null, popo
   }
   const preferredLeft = center - rootRect.left - width / 2
   const left = Math.max(12, Math.min(preferredLeft, Math.max(12, rootRect.width - width - 12)))
-  // 选区在上方、下方留出的空隙也可能被浮窗占用。按候选位置投影按钮，仍优先复用原有空位。
-  const panel = floatIn(root.closest('[data-shell-content]')?.querySelector('[data-shell-agent-layer]') ?? null)?.getBoundingClientRect()
+  // 按候选位置投影按钮，避开浮窗或收起胶囊。
+  const layer = root.closest('[data-shell-content]')?.querySelector('[data-shell-agent-layer]') ?? null
+  const panel = floatIn(layer)?.getBoundingClientRect() ?? capsuleBounds(layer)
   const clear = (top: number | null) => {
     if (top === null || !popover || !panel?.width || !panel.height || top >= panel.bottom || top + height <= panel.top) return top
     const bounds = popover.getBoundingClientRect()
-    // 已在底行折行意味着原宽在两侧都放不下，不拿临时窄宽度反复试放。
-    return popover.style.maxWidth || coversAction(popover, panel, rootRect.left + left - bounds.left, top - bounds.top) ? null : top
+    return coversAction(popover, panel, rootRect.left + left - bounds.left, top - bounds.top) ? null : top
   }
   const above = clear(nearestClearTop(contentBlock(editor, from), selectionTop, viewport.top + 8, height, 'top'))
   // 释放底行后可用的是编辑器底边。比较浮条靠近选区一侧的距离，同距仍优先上方。
@@ -118,6 +130,15 @@ function floatIn(layer: Element | null): Element | null {
   return layer?.matches('[data-agent-form="float"]') ? layer.querySelector('[data-agent-float="creation"]') : null
 }
 
+function capsuleIn(layer: Element | null): Element | null {
+  return layer?.querySelector('[data-shell-agent-collapsed-capsule]') ?? null
+}
+
+function capsuleBounds(layer: Element | null): DOMRect | undefined {
+  const capsule = capsuleIn(layer)
+  return capsule?.checkVisibility?.() === false ? undefined : capsule?.getBoundingClientRect()
+}
+
 function coversAction(bar: HTMLElement, obstacle: DOMRect, dx = 0, dy = 0): boolean {
   return Array.from(bar.querySelectorAll('button')).some(button => {
     const rect = button.getBoundingClientRect()
@@ -128,8 +149,8 @@ function coversAction(bar: HTMLElement, obstacle: DOMRect, dx = 0, dy = 0): bool
 
 // 底行和正文分开排版。先让同一组动作在浮窗较宽的一侧自然折行；最窄的一组也放不下时，
 // 整条暂避但保留占位，防止半截按钮或键盘焦点留在浮窗后面。收起、移开都沿用原选区。
-function fitBesideFloat(bar: HTMLElement, host: DOMRect, panel: DOMRect): void {
-  if (!coversAction(bar, panel)) return
+function fitBesideFloat(bar: HTMLElement, host: DOMRect, panel: DOMRect): boolean {
+  if (!coversAction(bar, panel)) return true
   const left = panel.left - host.left
   const right = host.right - panel.right
   const room = Math.floor(Math.max(left, right) - 12 - 6)
@@ -137,34 +158,29 @@ function fitBesideFloat(bar: HTMLElement, host: DOMRect, panel: DOMRect): void {
   const bounds = bar.getBoundingClientRect()
   if (bounds.width > room || bar.scrollWidth > bar.clientWidth || bounds.height > host.height / 2) {
     bar.style.maxWidth = ''
-    bar.style.visibility = 'hidden'
-    bar.inert = true
-    return
+    return false
   }
   const shift = left >= right ? Math.floor(panel.left - 6 - bounds.right) : Math.ceil(panel.right + 6 - bounds.left)
   bar.style.translate = shift + 'px'
+  return true
 }
 
 function clearDockFit(bar: HTMLElement): void {
   bar.style.translate = ''
   bar.style.marginBottom = ''
   bar.style.maxWidth = ''
-  bar.style.visibility = ''
-  bar.inert = false
 }
 
 // 先量未避让的底行。窄窗换行后，只有背景碰到助手角标时不用挪动按钮。
-function fitDock(bar: HTMLElement, layer: Element | null): number {
+// 返回底行额外抬高的像素数。null 表示浮窗两侧都放不下，保留底行占位。
+function fitDock(bar: HTMLElement, layer: Element | null): number | null {
   clearDockFit(bar)
   const panel = floatIn(layer)?.getBoundingClientRect()
   if (panel?.width && panel.height && bar.parentElement) {
-    fitBesideFloat(bar, bar.parentElement.getBoundingClientRect(), panel)
-    return 0
+    return fitBesideFloat(bar, bar.parentElement.getBoundingClientRect(), panel) ? 0 : null
   }
-  const capsule = layer?.querySelector('[data-shell-agent-collapsed-capsule]')
-  if (!capsule || capsule.checkVisibility?.() === false || !bar.parentElement) return 0
-  const corner = capsule.getBoundingClientRect()
-  if (!corner.width || !corner.height) return 0
+  const corner = capsuleBounds(layer)
+  if (!corner?.width || !corner.height || !bar.parentElement) return 0
   const bounds = bar.getBoundingClientRect()
   if (bounds.right <= corner.left || bounds.bottom <= corner.top) return 0
   if (!coversAction(bar, corner)) return 0
@@ -193,12 +209,13 @@ export default function SelectionGeneratePopover({
   const normalizedText = selectedText.trim()
   const rootRef = React.useRef<HTMLDivElement | null>(null)
   const [position, setPosition] = React.useState<SelectionPopoverPosition | null>(null)
+  const [dockBlocked, setDockBlocked] = React.useState(false)
   const addGenerationNode = useGenerationCanvasStore((state) => state.addNode)
 
   const composing = React.useRef(false)
-  const dragging = React.useRef(false)
+  const dragPointer = React.useRef<number | null>(null)
   const updatePosition = React.useCallback(() => {
-    if (!editor || editor.isDestroyed || !normalizedText || dragging.current || composing.current || editor.view.composing || hidden) {
+    if (!isEditorReady(editor) || !normalizedText || dragPointer.current !== null || composing.current || editor.view.composing || hidden) {
       setPosition(null)
       return
     }
@@ -207,14 +224,18 @@ export default function SelectionGeneratePopover({
     setPosition(resolveSelectionPosition(editor, root, rootRef.current))
   }, [editor, normalizedText, hidden])
 
-  React.useEffect(() => {
+  // 拖动中的选区变化只更新测量内容，手势的生命周期跟着编辑器走。
+  const measureAfterInput = React.useEffectEvent(updatePosition)
+  React.useLayoutEffect(() => {
     if (!isEditorReady(editor)) return
     const dom = editor.view.dom
-    const start = () => { dragging.current = true }
-    const finish = () => {
-      if (!dragging.current) return
-      dragging.current = false
-      updatePosition()
+    const start = (event: PointerEvent) => {
+      if (event.button === 0 && dragPointer.current === null) dragPointer.current = event.pointerId
+    }
+    const finish = (event: PointerEvent) => {
+      if (dragPointer.current !== event.pointerId) return
+      dragPointer.current = null
+      measureAfterInput()
     }
     let frame = 0
     const suspend = () => {
@@ -223,7 +244,8 @@ export default function SelectionGeneratePopover({
     }
     const resume = () => {
       composing.current = false
-      frame = requestAnimationFrame(updatePosition)
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => measureAfterInput())
     }
     dom.addEventListener('compositionstart', suspend)
     dom.addEventListener('compositionend', resume)
@@ -232,13 +254,15 @@ export default function SelectionGeneratePopover({
     window.addEventListener('pointercancel', finish)
     return () => {
       cancelAnimationFrame(frame)
+      dragPointer.current = null
+      composing.current = false
       dom.removeEventListener('compositionstart', suspend)
       dom.removeEventListener('compositionend', resume)
       dom.removeEventListener('pointerdown', start)
       window.removeEventListener('pointerup', finish)
       window.removeEventListener('pointercancel', finish)
     }
-  }, [editor, updatePosition])
+  }, [editor])
 
   React.useLayoutEffect(() => {
     updatePosition()
@@ -253,7 +277,9 @@ export default function SelectionGeneratePopover({
     let previous = 0
     const layout = () => {
       if (placement === 'dock') {
-        const height = bar.offsetHeight + fitDock(bar, layer)
+        const lift = fitDock(bar, layer)
+        setDockBlocked(lift === null)
+        const height = bar.offsetHeight + (lift ?? 0)
         const scroll = root.querySelector('.workbench-editor__scroll')
         // 只补偿底行新增的高度，手动滚动时不把人拉回来。
         if (scroll && height > previous && !editor.isDestroyed) {
@@ -272,17 +298,18 @@ export default function SelectionGeneratePopover({
     observer.observe(bar)
     observer.observe(root)
     // 浮窗只拖动时变的是外层 transform，尺寸和正文都不变。不订阅聊天内容的变化。
-    let panel: Element | null = null
+    let obstacle: Element | null = null
     let frame = 0
     const motion = new MutationObserver(() => {
       if (!frame) frame = requestAnimationFrame(() => { frame = 0; layout() })
     })
     const attach = () => {
       motion.disconnect()
-      if (panel) observer.unobserve(panel)
-      panel = floatIn(layer)
+      if (obstacle) observer.unobserve(obstacle)
+      const panel = floatIn(layer)
+      obstacle = panel ?? capsuleIn(layer)
+      if (obstacle) observer.observe(obstacle)
       if (panel?.parentElement) {
-        observer.observe(panel)
         motion.observe(panel.parentElement, { attributes: true, attributeFilter: ['style'] })
       }
       layout()
@@ -320,6 +347,7 @@ export default function SelectionGeneratePopover({
 
   if (hidden || !normalizedText || !editor || !position) return null
 
+  const blocked = placement === 'dock' && dockBlocked
   const ports: SelectionActionPorts = { addGenerationNode, launchStoryboard }
   const actionButton = (action: SelectionAction) => (
     <WorkbenchButton
@@ -343,8 +371,10 @@ export default function SelectionGeneratePopover({
   return (
     <div
       ref={rootRef}
+      inert={blocked}
       className={cn(
         'workbench-selection-popover',
+        blocked && 'invisible',
         position.placement === 'dock' ? 'order-last justify-self-center my-1' : 'absolute',
         'z-20 inline-flex items-center',
         'w-max max-w-[calc(100%-24px)] min-h-[40px] flex-wrap gap-1 p-1',

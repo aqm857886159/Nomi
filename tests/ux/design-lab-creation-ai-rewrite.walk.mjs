@@ -219,9 +219,9 @@ async function expectSelectionBarState(page, state, record) {
   // board:SelectionStoryboard/bar.storyboard-icon
   expect(record, layout.storyboardIcon.includes('tabler-icon-layout-rows'), `${state.id} 「拆成镜头」图标不是分镜 IconLayoutRows：${layout.storyboardIcon}`)
   // board:SelectionStoryboard/bar.storyboard-name
-  const english = state.id.includes('-en-')
-  const name = english ? 'Split selection into shots' : '拆选段'
-  const title = english ? name : '拆选段为镜头'
+  const locale = state.id.includes('-en-') ? 'en' : 'zh-CN'
+  const name = uiText(locale, 'creationAi.selection.storyboard')
+  const title = uiText(locale, 'creationAi.selection.storyboardTitle')
   expect(record, layout.storyboardText === name && layout.storyboardName === name && layout.storyboardTitle === title, `${state.id} 「拆成镜头」悬停名字不对：${layout.storyboardName} / ${layout.storyboardTitle}`)
   // board:SelectionStoryboard/bar.storyboard-unavailable
   expect(record, layout.storyboardDisabled === (scene === 'unavailable'), `${state.id} 「拆成镜头」置灰状态不对：disabled=${layout.storyboardDisabled}`)

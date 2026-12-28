@@ -164,7 +164,7 @@
       "where": "空白项目「创作」与「预览」空态区域",
       "max": "1440×900 宽屏与窄屏双轨下的空文档 / 空时间轴",
       "source": "src/workbench/creation/WorkbenchEditor.tsx 与 src/workbench/preview/TimelinePreview.tsx",
-      "layout": "创作空文档的提示与首段重合，点击穿透到 Tiptap，聚焦时让位给光标，预览空舞台采用克制浅底居中提示卡片，不堆砌过多控件或噪点纹理。",
+      "layout": "创作空文档在编辑区居中呈现轻量可点击起始卡（不阻断原生 Tiptap 输入与选区），预览空舞台采用克制浅底居中提示卡片，不堆砌过多控件或噪点纹理。",
       "board": "UxU3CrossPage",
       "element": "u3.creation.empty-starter"
     }
@@ -227,7 +227,7 @@
     {
       "id": "u3.creation.empty-starter",
       "artboard": "04-empty-states-dark-en",
-      "label": "空稿首行显示「写下或粘贴你的故事… / Write or paste your story…」，聚焦即隐藏，失焦且结构为空时恢复",
+      "label": "空白项目「创作」居中轻量起始引导卡（点击直入编辑器写作，不遮挡真实内容）",
       "change": "changed",
       "component": "src/workbench/creation/WorkbenchEditor.tsx",
       "anchor": "[data-board=\"u3.creation.empty-starter\"]",

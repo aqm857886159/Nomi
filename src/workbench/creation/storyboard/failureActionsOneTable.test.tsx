@@ -227,7 +227,7 @@ it.each([
   await act(async () => { host.querySelector<HTMLButtonElement>('[data-storyboard-row-menu-trigger]')!.click() })
   const menu = document.querySelector<HTMLElement>('[data-storyboard-row-menu]')!
   const freeze = buttonsNamed(menu, tx('storyboardEditor.frame.freeze'))
-  const release = buttonsNamed(menu, lang === 'en' ? 'Undo finalization' : '取消定稿')
+  const release = buttonsNamed(menu, tx('storyboardEditor.frame.undoFinalize'))
   expect(freeze).toHaveLength(state === 'done' ? 1 : 0)
   expect(release).toHaveLength(state === 'locked' ? 1 : 0)
   if (state === 'empty') return
