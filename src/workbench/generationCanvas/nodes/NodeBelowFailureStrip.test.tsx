@@ -10,6 +10,9 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useWhiteboardSession } from './whiteboard/whiteboardSession'
 import { NodeStageSurface } from './NodeStageSurface'
 import { NodeBelowFailureStrip } from './sampleRow/NodeSampleRow'
+import { copyFailureDetails } from './copyFailureDetails'
+
+vi.mock('./copyFailureDetails', () => ({ copyFailureDetails: vi.fn(async () => false) }))
 
 const openModelAccessMock = vi.hoisted(() => vi.fn())
 const removeBackgroundBlobMock = vi.hoisted(() => vi.fn())
@@ -135,10 +138,12 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
     await i18n.changeLanguage(locale)
     const upstreamMsg = 'The render farm returned an unrecognised state after the third checkpoint.'
     const upstreamCode = 'render_farm_state'
-    const error = encodeStructuredErrorMessage({
-      vendorKey: 'fixture', httpStatus: 404, upstreamMsg, upstreamCode,
-      ...categorizeVendorFailure(404, undefined, { code: upstreamCode, message: upstreamMsg }),
-    }, 'Provider request failed (HTTP 404) at fixture: ' + upstreamMsg)
+    const reply = upstreamMsg + ' team@example.invalid https://example.invalid/job?sig=fixture-only'
+    const encoded = encodeStructuredErrorMessage({
+      vendorKey: 'fixture', httpStatus: 404, upstreamMsg: reply, upstreamCode,
+      ...categorizeVendorFailure(404, undefined, { code: upstreamCode, message: reply }),
+    }, 'Provider request failed (HTTP 404) at fixture POST http://127.0.0.1:1234/v1/chat/completions: ' + reply)
+    const error = `Error invoking remote method 'nomi:tasks:canvas-submit': Error: ${encoded}`
     const node = goodImageNode({ status: 'error', error })
     useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node], edges: [], groups: [], selectedNodeIds: [] })
     await act(async () => {
@@ -154,7 +159,20 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(strip.querySelector('pre')).toBeNull()
     await act(async () => toggle.click())
-    expect(strip.querySelector('pre')?.textContent).toContain(upstreamMsg)
+    const details = strip.querySelector('pre')!.textContent
+    expect(details).toContain(i18n.t('generationCommon.error.providerMessage') + upstreamMsg)
+    expect(details).toContain(upstreamCode)
+    const transportOrSecret = /Error invoking|nomi:tasks:|Provider request failed|127\.0\.0\.1|example\.invalid|fixture-only/
+    expect(strip.textContent).not.toMatch(transportOrSecret)
+    const copy = Array.from(strip.querySelectorAll('button')).find(
+      button => button.textContent?.trim() === i18n.t('generationCommon.error.copyDetails'),
+    )!
+    await act(async () => copy.click())
+    expect(copyFailureDetails).toHaveBeenCalledOnce()
+    const copied = vi.mocked(copyFailureDetails).mock.calls[0]![0]
+    expect(copied).toContain(upstreamMsg)
+    expect(copied).toContain(upstreamCode)
+    expect(copied).not.toMatch(transportOrSecret)
     expect(useGenerationCanvasStore.getState().nodes[0]?.result?.url).toBe(node.result?.url)
     await act(async () => toggle.click())
     expect(strip.querySelector('pre')).toBeNull()

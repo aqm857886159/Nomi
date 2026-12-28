@@ -893,9 +893,9 @@ try {
     expect(railHit, '#50 导演台开着时左栏「文稿」被盖住点不到').toBe(true)
     await shoot(win, 'check-parity2-director')
     await clickOrFail(win.locator('[data-testid="director-exit"]').first(), '#50 导演台左上「退出」')
-    await clickOrFail(win.locator('[data-confirm-dialog-confirm]').first(), '#50 确认退出导演台')
+    // 保存成功直接回画布。导演层未卸载或留下确认框，都没有完成返回。
     const canvasProof = await proveProbe(win.locator('.workbench-generation__canvas'), '画布在（判导演台关掉之前先证探针活着）')
-    await expectAbsent(director, { provenBy: canvasProof, message: '#50 退出导演台后浮层还在' })
+    await expectAbsent(director.or(win.locator('[data-confirm-dialog-surface]')), { provenBy: canvasProof, message: '#50 点一次返回后导演台或确认框还在' })
     parity2.director = directorRect
 
     // #3 顶栏项目菜单改名：Enter 生效、Esc 放弃。

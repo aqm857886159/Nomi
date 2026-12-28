@@ -126,14 +126,13 @@ export function NodeBelowFailureStrip({
     )
   }
 
-  const regenReport = !inlineFailure && regenFailure ? classifyGenerationError(regenFailure) : null
   const successorVoice = retiredVoiceSuccessor(node.meta)?.[i18n.language.startsWith('en') ? 'en' : 'zh']
   const retiredHint = retiredSuccessor
     ? successorVoice
       ? t('generationCommon.observability.error.modelRetired.hintSuccessorVoice', { model: retiredSuccessor.option.label, voice: successorVoice })
       : t('generationCommon.observability.error.modelRetired.hintSuccessor', { model: retiredSuccessor.option.label })
     : null
-  const message = inlineFailure?.message ?? retiredHint ?? regenReport?.reason ?? ''
+  const message = inlineFailure?.message ?? retiredHint ?? regenActions?.reason ?? ''
   const action = readOnly
     ? null
     : inlineFailure
@@ -173,10 +172,10 @@ export function NodeBelowFailureStrip({
       <IconAlertCircle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="mt-0.5 shrink-0" aria-hidden />
       <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         <span>{message}</span>
-        {regenReport?.kind === 'unknown' && regenReport.vendorSide ? (
+        {regenActions?.providerReply ? (
           <>
-            <p className="m-0 text-nomi-ink-60">{regenReport.hint}</p>
-            <ErrorDetailsDisclosure raw={regenReport.raw} />
+            <p className="m-0 text-nomi-ink-60">{regenActions.hint}</p>
+            <ErrorDetailsDisclosure {...regenActions.providerReply} />
           </>
         ) : null}
       </div>

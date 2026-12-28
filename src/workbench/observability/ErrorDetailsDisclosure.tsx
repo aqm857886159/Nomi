@@ -117,23 +117,24 @@ export function TechnicalDetailsToggle({ open, onToggle }: { open: boolean; onTo
   )
 }
 
-type DisclosureProps = { raw: string; primary?: React.ReactNode; children?: React.ReactNode }
+type DisclosureProps = { raw: string; quote?: string; primary?: React.ReactNode; children?: React.ReactNode }
 
 export function ErrorDetailsDisclosure(props: DisclosureProps): JSX.Element {
-  return <Disclosure key={props.raw} {...props} />
+  const copyText = [props.quote, props.raw].filter(Boolean).join('\n')
+  return <Disclosure key={copyText} {...props} copyText={copyText} />
 }
 
-function Disclosure({ raw, primary, children }: DisclosureProps): JSX.Element {
+function Disclosure({ raw, quote, primary, children, copyText }: DisclosureProps & { copyText: string }): JSX.Element {
   const [open, setOpen] = React.useState(false)
   return (
     <div className="min-w-0">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {primary}
-        {raw && <CopyDetailsButton raw={raw} />}
+        {copyText && <CopyDetailsButton raw={copyText} />}
         {children}
-        {raw && <TechnicalDetailsToggle open={open} onToggle={() => setOpen(value => !value)} />}
+        {copyText && <TechnicalDetailsToggle open={open} onToggle={() => setOpen(value => !value)} />}
       </div>
-      {open && <TechnicalDetailsBlock raw={raw} />}
+      {open && <TechnicalDetailsBlock raw={raw} quote={quote} />}
     </div>
   )
 }

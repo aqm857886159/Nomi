@@ -1,5 +1,6 @@
 // 卡 / 大详情上「选了哪个模型」的显示名：和生成框同一个判据，不各读各的。
 import React from 'react'
+import { modelDisplayLabel } from '../../common/useDedupedModelSelect'
 import { useModelOptionsState } from '../../../config/useModelOptions'
 import { findModelOptionByIdentifier, requiredModeForGenerationNode, useGenerationModelOptionsState } from '../../generationCanvas/adapters/modelOptionsAdapter'
 import { nodeSelectedModelAddress } from '../../generationCanvas/nodes/controls/parameterControlModel'
@@ -7,7 +8,8 @@ import type { ModelOption } from '../../../config/models'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 
-function storedModelName(node: GenerationCanvasNode | undefined): string {
+function nodeModelName(node: GenerationCanvasNode | undefined, option: ModelOption | null | undefined): string {
+  if (option?.label) return modelDisplayLabel(option)
   const meta = node?.meta || {}
   return (typeof meta.modelLabel === 'string' && meta.modelLabel.trim()) || nodeSelectedModelAddress(meta).modelKey || ''
 }
@@ -35,7 +37,7 @@ export function useNodeModelOption(): (node: GenerationCanvasNode | undefined) =
  */
 export function useModelLabels(): (node: GenerationCanvasNode | undefined) => string {
   const optionOf = useNodeModelOption()
-  return React.useCallback((node) => optionOf(node)?.label || storedModelName(node), [optionOf])
+  return React.useCallback((node) => nodeModelName(node, optionOf(node)), [optionOf])
 }
 
 /** 大详情头上的模型名：读的就是生成框读的那份选项（同一个 hook、同一个 requiredMode）。 */
@@ -44,5 +46,5 @@ export function useNodeModelLabel(node: GenerationCanvasNode | undefined): strin
   const options = useGenerationModelOptionsState(node?.kind ?? 'image', requiredMode).options
   if (!node) return ''
   const address = nodeSelectedModelAddress(node.meta || {})
-  return findModelOptionByIdentifier(options, address.modelKey, address.vendorKey)?.label || storedModelName(node)
+  return nodeModelName(node, findModelOptionByIdentifier(options, address.modelKey, address.vendorKey))
 }

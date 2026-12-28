@@ -12,7 +12,9 @@ import {
 import { createProjectAsync, listProjects } from "../projects/repository";
 import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTransaction";
 import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
-import { bindWorkspaceLocations, recentWorkspacesPath } from "./workspaceRegistry";
+import { bindWorkspaceLocations, listRegisteredWorkspaceRoots, recentWorkspacesPath } from "./workspaceRegistry";
+import { hasInFlightProductionWork } from "../backgroundLaunch";
+import { createProductionRunRepository } from "../productionRun/productionRunRepository";
 import { prepareWorkspaceRegistration } from "./workspaceRegistryRecovery";
 import { createWorkspaceProject, saveWorkspaceProject } from "./workspaceRepository";
 import { readWorkspaceSyncBaseline } from "./workspaceSyncBaseline";
@@ -150,6 +152,59 @@ describe("workspace folder IPC helpers", () => {
     }
     return { base, deps, original, id, choose, evidence, manifests, copyTo };
   }
+
+  it.each(["idle", "busy", "other busy", "started during confirmation", "old returned", "cancel"] as const)(
+    "checks the selected folder for production work without relaxing the global guard (%s)", async (scenario) => {
+      const f = renameCase();
+      const moved = f.original + "-moved";
+      const body = f.manifests(f.original);
+      fs.renameSync(f.original, moved);
+      function startRun(projectId: string, dir: string) {
+        const repo = createProductionRunRepository({ projectDirResolver: key => key === projectId ? dir : null });
+        repo.create({ projectId, runId: "run-1", playbook: { name: "brand.promo", version: "1.0.0" },
+          origin: { host: "codex" }, brief: { goal: "Check relocation while busy" } });
+        repo.execute(projectId, "run-1", { commandId: "start", type: "run.status", expectedRevision: 0,
+          payload: { status: "running" }, issuedAt: "2026-08-08T08:00:00.000Z" });
+        expect(repo.list(projectId)).toMatchObject([{ status: "running" }]);
+      }
+      if (scenario === "busy") startRun(f.id, moved);
+      if (scenario === "other busy") {
+        const rootPath = path.join(f.base, "other");
+        const other = createWorkspaceProject({ rootPath, record: { name: "Other" } }, f.deps);
+        startRun(other.id, rootPath);
+      }
+      const before = f.evidence();
+      expect(hasInFlightProductionWork(), "global quit / upgrade still sees an unreadable old location").toBe(true);
+      let questions = 0;
+      const picker = createWorkspacePicker({
+        dialog: {
+          showOpenDialog: async () => ({ canceled: false, filePaths: [moved] }),
+          showMessageBox: async options => {
+            if (options.type === "info") return { response: 0 };
+            expect(options.type).toBe("question");
+            expect(options.detail?.split("\n").slice(-2)).toEqual([f.original + " →", moved]);
+            questions += 1;
+            if (scenario === "started during confirmation") startRun(f.id, moved);
+            if (scenario === "old returned") fs.mkdirSync(f.original);
+            return { response: scenario === "cancel" ? 0 : 1 };
+          },
+        },
+        prepare: root => prepareWorkspaceRegistration(f.deps, root),
+        isSafe: (...args) => !hasInFlightProductionWork(...args),
+        createProject: () => { throw new Error("must not initialize"); },
+      });
+      const owner = { mainFrame: {}, isDestroyed: () => false };
+      await picker.select(owner);
+      const result = await picker.open(owner, { rootPath: moved, initialize: false });
+      const ok = scenario === "idle";
+      expect(result).toEqual(ok ? { registeredOnly: true } : { canceled: true });
+      expect(questions).toBe(scenario === "busy" || scenario === "other busy" ? 0 : 1);
+      expect(listRegisteredWorkspaceRoots(f.deps.settingsRoot).get(f.id)).toBe(ok ? moved : f.original);
+      if (!ok) expect(f.evidence()).toEqual(before);
+      expect(f.manifests(moved)).toEqual(body);
+      expect(fs.existsSync(f.original)).toBe(scenario === "old returned");
+    },
+  );
 
   it("spelling-only rename keeps the registered key and uses live directory evidence", async () => {
     const f = renameCase();

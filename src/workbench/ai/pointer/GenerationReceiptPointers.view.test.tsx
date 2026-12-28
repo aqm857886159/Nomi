@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('./revealNodeFromChat', () => ({ revealNodeFromChat: vi.fn(), returnToChat: vi.fn() }))
 
 import i18n from '../../../i18n'
+import { enModelDisplayText } from '../../../i18n/locales/modelDisplayText'
+import { resetCatalogStoreForTests, seedModelCatalogForTests } from '../../../config/modelCatalogCache'
+import { KLING_3_ARCHETYPE } from '../../../../electron/shared/videoCapabilities/kling'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { createReactTestRenderer } from '../v4/testReactRenderer'
@@ -249,6 +252,37 @@ describe('GenerationReceiptPointers · the shots of one generation live in the c
       expect(hosts.some(host => host.props['data-node-pointer-detail'] === '' && host.props.children === i18n.t('nodePointer.deleted'))).toBe(true)
     } finally {
       renderer.close()
+    }
+  })
+
+  it.each(['zh-CN', 'en'])('localizes the receipt model in text and title, not the shot or saved name (%s)', async locale => {
+    await i18n.changeLanguage(locale)
+    const label = KLING_3_ARCHETYPE.label
+    const option = { vendor: 'apimart', value: 'kling-v3', label }
+    seedModelCatalogForTests(
+      { ok: true, counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 0, enabledMappings: 0, enabledApiKeys: 1 }, byKind: [], issues: [] },
+      [
+        { kind: 'video', requiredMode: 'text_to_video', options: [option] },
+        { kind: 'image', requiredMode: 'text_to_image', options: [] },
+        { kind: 'audio', requiredMode: 'text_to_audio', options: [] },
+      ],
+    )
+    const meta = { modelKey: option.value, modelVendor: option.vendor, duration: 5 }
+    closedBatch([
+      { ...video('n0'), title: label, status: 'success', meta },
+      { ...video('n1'), status: 'success', meta: { ...meta, modelVendor: 'other', modelLabel: label } },
+    ])
+    const { renderer, hosts } = mount(<GenerationReceiptPointers operationId="op-1" />, null)
+    try {
+      const expected = (locale === 'en' ? enModelDisplayText[label] : label) + ' · 5s'
+      const details = hosts.filter(host => host.props['data-node-pointer-detail'] === '')
+      expect(details.map(({ props }) => [props.children, props.title])).toEqual([
+        [expected, expected], [label + ' · 5s', label + ' · 5s'],
+      ])
+      expect(hosts.some(host => host.props['data-node-pointer-title'] === '' && host.props.children === label)).toBe(true)
+    } finally {
+      renderer.close()
+      resetCatalogStoreForTests()
     }
   })
 
