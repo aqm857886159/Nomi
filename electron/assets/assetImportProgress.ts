@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { pipeline } from "node:stream/promises";
 
-import { withAssetSource } from "./assetBytes";
+import { assetSourceStat, withAssetSource } from "./assetBytes";
 import { broadcastAssetImportProgress } from "./assetEvents";
 import type { AssetLocalizationEvent, AssetRequestProgress } from "../shared/assets/assetLocalizationEvent";
 
@@ -20,14 +20,21 @@ export type AssetCopyProgress = ((copiedBytes: number, totalBytes: number) => vo
   snapshotReady?: (snapshot: string, signal?: AbortSignal) => Promise<void>;
 };
 
-async function cloneAsset(source: string, target: string, signal?: AbortSignal): Promise<boolean> {
+async function cloneAsset(sourcePath: string, target: string, fd: number, signal?: AbortSignal, expected?: fs.BigIntStats): Promise<boolean> {
   const { COPYFILE_EXCL, COPYFILE_FICLONE_FORCE } = fs.constants;
+  // 本机选中的 POSIX 原件不再按用户路径打开，避免它在进度回调期间变成管道。
+  const source = expected && process.platform !== "win32" ? `/dev/fd/${fd}` : sourcePath;
   try {
     await fs.promises.copyFile(source, target, COPYFILE_EXCL | COPYFILE_FICLONE_FORCE);
     return true;
   } catch (error) {
     signal?.throwIfAborted();
     const code = (error as NodeJS.ErrnoException).code;
+    // 系统可能未提供 /dev/fd。只有已核验的原件仍在原址，才允许从手上的句柄继续。
+    if (code === "ENOENT" && expected) {
+      await assetSourceStat(sourcePath, signal, expected);
+      return false;
+    }
     // 外置盘和云盘可能只拒绝克隆。流仍然独占创建，已有目标、缺件、无空间按原错失败。
     if (!code || !["EXDEV", "ENOSYS", "ENOTSUP", "EOPNOTSUPP", "ENOTTY", "EINVAL", "EPERM"].includes(code)) throw error;
     return false;
@@ -51,10 +58,8 @@ export async function copyFileWithProgress(
     if (total > 0) onProgress?.(0, total);
     signal?.throwIfAborted();
 
-    // 本机选中的 POSIX 原件不再按用户路径打开，避免它在进度回调期间变成管道。
     // 助手附件必须在交给写端之前逐块验收，整文件复制没有这一道回调。
-    const cloneSource = expected && process.platform !== "win32" ? `/dev/fd/${file.fd}` : sourcePath;
-    if (!checkSize && await cloneAsset(cloneSource, destinationPath, signal)) return total;
+    if (!checkSize && await cloneAsset(sourcePath, destinationPath, file.fd, signal, expected)) return total;
 
     signal?.throwIfAborted();
     const target = fs.createWriteStream(destinationPath, { flags: "wx", mode: 0o600 });

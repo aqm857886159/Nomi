@@ -11,7 +11,8 @@ import { ensurePlayableAsset, importLocalFile } from "./localFileImport";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { transcodeFileToPlayableMp4IfNeeded } from "./videoImportNormalize";
 import { probeMediaMetadata } from "../export/mediaProbe";
-import { copyProjectAsset, listProjectAssets, writeAsset, writeGeneratedAsset } from "./projectAssetStore";
+import { copyAssetFile, copyProjectAsset, listProjectAssets, writeAsset, writeGeneratedAsset } from "./projectAssetStore";
+import { captureAssetWriteContext } from "./assetWriteContext";
 import { broadcastAssetsUpdated } from "./assetEvents";
 import { localAssetUrl } from "./assetPaths";
 import { collectFilesRecursively } from "./assetBytes";
@@ -99,6 +100,42 @@ function videoPacketMd5(filePath: string): string {
 }
 
 describe("导入归一化（importLocalFile）", () => {
+  it("空 MIME 和通用二进制视频仍生成播放副本，发布时停止保留原片和回执", async () => {
+    const sourcePath = path.join(makeTempDir("nomi-video-picker-"), "shot.mkv");
+    fs.writeFileSync(sourcePath, mkvBytes);
+    for (const input of [{ sourcePath, contentType: "" }, { bytes: mkvBytes, contentType: "application/octet-stream" }]) {
+      const rootPath = makeTempDir("nomi-video-published-");
+      const { id: projectId } = createProject({ rootPath, name: "Published", payload: {} });
+      const stop = new AbortController();
+      vi.mocked(broadcastAssetsUpdated).mockClear().mockImplementationOnce(() => stop.abort());
+      const asset = await importLocalFile({ projectId, fileName: "shot.mkv", ...input },
+        { allowSourcePath: true, signal: stop.signal }) as AssetRecord;
+      expect(stop.signal.aborted).toBe(true);
+      expect(broadcastAssetsUpdated).toHaveBeenCalledExactlyOnceWith(projectId);
+      expect(asset.warning).toBeUndefined();
+      expect(asset.data).toMatchObject({ contentType: "video/mp4", playbackNormalizedFrom: "container:mkv" });
+      const original = path.join(rootPath, asset.data.originalRelativePath!);
+      expect(fs.readFileSync(original).equals(mkvBytes)).toBe(true);
+      expect(videoPacketMd5(asset.data.absolutePath)).toBe(videoPacketMd5(original));
+      expect(fs.readFileSync(sourcePath).equals(mkvBytes)).toBe(true);
+    }
+  });
+
+  it("普通视频复制已发布后停止解码，回执仍指向已入库原片", async () => {
+    const rootPath = makeTempDir("nomi-video-copy-");
+    const { id: projectId } = createProject({ rootPath, name: "Copied", payload: {} });
+    const stop = new AbortController();
+    const context = await captureAssetWriteContext(projectId, undefined, undefined, stop.signal);
+    vi.mocked(broadcastAssetsUpdated).mockClear().mockImplementationOnce(() => stop.abort());
+    const source = path.resolve(REAL_SHOT);
+    const asset = await copyAssetFile(projectId, source, "shot.mp4", "video/mp4", { kind: "upload" }, null, context) as AssetRecord;
+    expect(stop.signal.aborted).toBe(true);
+    expect(broadcastAssetsUpdated).toHaveBeenCalledExactlyOnceWith(projectId);
+    expect(asset.warning).toBeTruthy();
+    expect(listProjectAssets({ projectId }).items.map(item => item.data.absolutePath)).toEqual([asset.data.absolutePath]);
+    expect(fs.readFileSync(asset.data.absolutePath).equals(fs.readFileSync(source))).toBe(true);
+  });
+
   it("#165 cancels during playback hashing without publishing an orphan, then publishes once on retry", async () => {
     const rootPath = makeTempDir("nomi-video-cancel-");
     const { id: projectId } = createProject({ rootPath, name: "Pair", payload: {} });

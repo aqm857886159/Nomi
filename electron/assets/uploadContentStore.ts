@@ -236,10 +236,16 @@ function commitUpload(context: AssetWriteContext, original: PreparedUpload | Pre
 async function uploadReceipt(stored: StoredAsset, context: AssetWriteContext, original?: DecodeVerdict) {
   const { absolutePath, size, contentType } = stored.data
   if (!contentType.startsWith('video/')) return stored
-  const verdict = original ?? await inspectMediaDecode({ kind: 'video', stagedPath: absolutePath, byteLength: size, contentType, signal: context.signal })
+  // 已发布的原片只补诊断。停止解码不能撤销入库，项目切换和非取消错误仍须拒绝。
+  const { signal } = context
+  const verdict = original ?? await inspectMediaDecode({ kind: 'video', stagedPath: absolutePath, byteLength: size, contentType, signal })
+    .catch(error => {
+      if (!signal?.aborted || error !== signal.reason) throw error
+      return undefined
+    })
   context.assertCurrent()
-  if (verdict.verdict === 'decodable') return stored
-  const message = verdict.verdict === 'unverified' ? 'assets.unverifiedVideo'
+  if (verdict?.verdict === 'decodable') return stored
+  const message = !verdict || verdict.verdict === 'unverified' ? 'assets.unverifiedVideo'
     : verdict.reason === 'incomplete_video' ? 'assets.partialVideo' : 'assets.unreadableVideo'
   return { ...stored, warning: desktopT(message, { name: stored.name }) }
 }
@@ -335,7 +341,8 @@ async function importVideo(
       const derivative = playback ? await prepareSnapshot(playback.outputPath, playableMp4FileName(fileName), 'video/mp4',
         { ...meta, playbackNormalizedFrom: playback.reason }, scoped, { verify: playback.verify }) : undefined
       const { receipt } = await commitUpload(scoped, sourceUpload, derivative)
-      return await uploadReceipt(receipt, scoped, original)
+      // 发布前才受转码取消约束，回执仍核对原项目身份。
+      return await uploadReceipt(receipt, context, original)
     } catch (error) {
       if (signal.aborted) throw new BoundedProcessError('cancelled')
       throw error

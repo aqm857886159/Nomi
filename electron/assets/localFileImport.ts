@@ -7,7 +7,6 @@ import { sameFileIdentity } from "../fileIdentity";
 import { copyAssetFile, writeAsset } from "../runtime";
 import { readAssetSource, withAssetSource } from "./assetBytes";
 import { assetBucketFromMeta, canonicalAssetFileName, extensionFromMime } from "./assetPaths";
-import { resolveContentType } from "./mediaTypes";
 import { assertAdmitted, captureAgentAdmission, MediaImportRejectedError } from "./assetImportAdmission";
 import type { MediaImportSurfaceId } from "../shared/contracts/mediaImportPolicy";
 import { parseLocalAssetUrl } from "../protocol/localProtocol";
@@ -21,7 +20,7 @@ import { logWarn } from "../logging/logger";
 import { isPhonePhoto, phonePhotoToJpeg } from "./phonePhoto";
 import { projectDirById } from "../projects/repository";
 import { createUploadStagingDir, removeScratchAfterUse, writePhotoScratch } from "./scratchCleanup";
-import { contentTypeFromStoredFile } from "./storedAssetFile";
+import { contentTypeFromStoredFile, effectiveContentType } from "./storedAssetFile";
 import { readAssetSidecarMeta } from "./assetSidecar";
 import type { AssetSourceFact } from "./assetSourceEvidence";
 import { attachPublishedImportPreview, attachStoredAssetPreview, boundedPngSize, createStoredAssetPreview, type AssetPreviewOptions, type StoredAssetPreview } from "./assetPreview";
@@ -151,33 +150,28 @@ async function importNativeSourcePath(
   sourcePath: string,
   projectId: string,
   fileName: string,
-  contentType: string,
+  hintedContentType: string,
   context: AssetWriteContext & { nativeSource: NonNullable<AssetWriteContext["nativeSource"]> },
   requestProgress?: NativeImportProgress,
 ): Promise<unknown> {
   const { stat, header } = context.nativeSource;
-  let effectiveContentType = contentType;
+  const contentType = effectiveContentType(fileName, hintedContentType, header);
   const sizeBytes = Number(stat.size) || 0;
-  if (contentType.toLowerCase().split(";")[0] === "application/octet-stream" && (!path.extname(fileName) || path.extname(fileName).toLowerCase() === ".bin")) {
-    effectiveContentType = resolveContentType(fileName, header);
-  }
-  assertAdmitted(projectId, fileName, effectiveContentType, sizeBytes, surfaceFromPayload(raw), header);
+  assertAdmitted(projectId, fileName, contentType, sizeBytes, surfaceFromPayload(raw), header);
   // 扩展名必须补回来再往下走：调用方传进来的常常是**节点标签**（画布导入用的就是去掉扩展名的
   // 文件名）。而「要不要转码」第一步就看容器扩展名——名字里没有 `.mov`，`videoNeedsPlayabilityTranscode`
   // 只能判 `container:unknown` 一律转码，本机能不能原生播就白探了（实测：同一段 10s HEVC，
   // 粘贴进来 <2s 原样落盘，走文件选择器却要转十几秒）。
-  const storedName = canonicalAssetFileName(fileName, effectiveContentType);
+  const storedName = canonicalAssetFileName(fileName, contentType);
   // 本机导入只交来源事实「用户自己的文件」；落盘形状（usageStatus、时间）由素材库定。
   const baseMeta = { kind, originalName: raw.fileName || null, sourceEvidence: USER_SOURCE };
   context.signal?.throwIfAborted();
   context.assertCurrent();
-  const previewType = effectiveContentType.toLowerCase().split(";")[0] === "application/octet-stream"
-    ? resolveContentType(storedName) : effectiveContentType;
-  const feedback = prepareNativeImportFeedback(raw, projectId, previewType, context.root, sizeBytes, requestProgress);
+  const feedback = prepareNativeImportFeedback(raw, projectId, contentType, context.root, sizeBytes, requestProgress);
   try {
-    return await copyAssetFile(projectId, sourcePath, storedName, effectiveContentType, baseMeta, null, context, {
+    return await copyAssetFile(projectId, sourcePath, storedName, contentType, baseMeta, null, context, {
       ...feedback,
-      ...(effectiveContentType.startsWith("video/") ? { videoImport: { onProgress: feedback.onConversionProgress } } : {}),
+      ...(contentType.startsWith("video/") ? { videoImport: { onProgress: feedback.onConversionProgress } } : {}),
     });
   } finally {
     // 缓存命中、失败或撤回时，仍由本次请求收走自己的暂存目录。
@@ -245,9 +239,7 @@ export async function importLocalFile<K extends string = string>(payload: LocalF
   const bytes = bytesFromPayload(raw.bytes);
   if (isPhonePhoto(bytes)) return importPhonePhoto(payload, bytes, context, options);
   const rawFileName = String(raw.fileName || "").trim();
-  const contentType = hintedContentType.toLowerCase().split(";")[0] === "application/octet-stream" && (!path.extname(rawFileName) || path.extname(rawFileName).toLowerCase() === ".bin")
-    ? resolveContentType(rawFileName, bytes)
-    : hintedContentType;
+  const contentType = effectiveContentType(rawFileName, hintedContentType, bytes);
   const ext = extensionFromMime(contentType, "bin");
   const fileName = rawFileName || `asset-${Date.now()}.${ext}`;
   assertAdmitted(projectId, fileName, contentType, bytes.length, surfaceFromPayload(raw), bytes);

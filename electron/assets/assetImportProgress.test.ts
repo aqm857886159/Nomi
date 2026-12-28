@@ -117,6 +117,37 @@ describe('本机素材只读普通原件', () => {
     }
   })
 
+  it('已核验的原件缺少克隆入口时，从同一打开句柄流式复制', async () => {
+    const dir = workdir()
+    const source = path.join(dir, 'source.bin')
+    const target = path.join(dir, 'snapshot')
+    fs.writeFileSync(source, 'picked')
+    const expected = fs.lstatSync(source, { bigint: true })
+    const opened = vi.spyOn(fs.promises, 'open')
+    const missing = Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+    const clone = vi.spyOn(fs.promises, 'copyFile').mockRejectedValueOnce(missing)
+    try {
+      await copyFileWithProgress(source, target, undefined, undefined, undefined, expected)
+      expect(clone).toHaveBeenCalledOnce()
+      expect(opened).toHaveBeenCalledOnce()
+      expect(fs.readFileSync(target, 'utf8')).toBe('picked')
+      expect(fs.readFileSync(source, 'utf8')).toBe('picked')
+      const second = path.join(dir, 'second')
+      clone.mockImplementationOnce(async () => {
+        fs.renameSync(source, path.join(dir, 'original'))
+        fs.writeFileSync(source, 'swapped')
+        throw missing
+      })
+      await expect(copyFileWithProgress(source, second, undefined, undefined, undefined, expected))
+        .rejects.toThrow('source file is unavailable')
+      expect(fs.existsSync(second)).toBe(false)
+      expect(fs.readFileSync(source, 'utf8')).toBe('swapped')
+    } finally {
+      clone.mockRestore()
+      opened.mockRestore()
+    }
+  })
+
   it.each(['EEXIST', 'ENOENT', 'ENOSPC'])('克隆失败 %s 时保留原错，不另开写流', async code => {
     const dir = workdir()
     const source = path.join(dir, 'source.bin')
