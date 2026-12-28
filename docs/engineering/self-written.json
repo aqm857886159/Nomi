@@ -8990,7 +8990,7 @@
     },
     {
       "id": "mcp-client-usage-status",
-      "capability": "AI 助手连接卡的「谁在用 Nomi」：主进程内存里按助手记工具调用与握手（账本）、把变化推给设置卡、卡上的订阅读取，以及工具展示名（中英）",
+      "capability": "记录 MCP 助手在 Nomi 的握手与工具调用，向设置页推送使用情况和工具显示名，在同一设置窗口用管理页验证结果和当前配置筛选可接手模型任务的助手",
       "status": "justified",
       "plan": "docs/plan/2026-10-05-mcp-official-sdk.md",
       "paths": [
@@ -8998,6 +8998,8 @@
         "electron/capabilityCore/mcpUsageIpc.ts",
         "electron/shared/mcpToolDisplayTitles.ts",
         "src/ui/onboarding/useMcpUsage.ts",
+        "src/ui/onboarding/assistantConnectionContext.ts",
+        "src/ui/onboarding/useConnectedModelAssistants.ts",
         "src/devlab/designLab/hostConfig/useLabLocale.ts"
       ],
       "alternativesChecked": [
@@ -9012,10 +9014,22 @@
         {
           "name": "相对时间（刚刚 / N 小时前）：平台自带 Intl.RelativeTimeFormat，已直接使用，没有自写格式化",
           "source": "https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Intl/RelativeTimeFormat"
+        },
+        {
+          "name": "沿用 useMcpUsage 的首读与订阅。使用记录没有配置版本或管理页验证失败的结论。",
+          "source": "src/ui/onboarding/useMcpUsage.ts:10"
+        },
+        {
+          "name": "沿用 React Context 在同一设置窗口共享管理页验证结果。模型页保持挂载，切换页签时不再握手。",
+          "source": "src/workbench/settings/SettingsDialog.tsx:98"
+        },
+        {
+          "name": "实连只由 ConnectAssistantCard 发起。模型页复用结果，不向助手发验证请求。",
+          "source": "src/ui/onboarding/ConnectAssistantCard.tsx:202"
         }
       ],
-      "whyNotIntegrated": "领域约束：「这个助手这次运行里用了哪个 Nomi 工具、几次、还有几个没跑完」是 Nomi 工具面的事实，只有 Nomi 的工具目录与回环 RPC 边界知道；通用的部分（推送、相对时间、协议）都已接现成能力，自写的只剩一本几十行的账与一张展示名表。",
-      "revisitWhen": "MCP SDK 提供跨传输的会话 / 调用观测钩子，或要把使用情况持久化成审计账时（审计走收据，不走这本账）"
+      "whyNotIntegrated": "只有 Nomi 的工具目录与回环 RPC 边界知道每次工具调用归属。助手能否接手还取决于本次设置窗口的验证结果、受管配置是否更换，以及最近握手是否晚于更换时间。协议、事件、订阅和窗口内传值使用现成实现。",
+      "revisitWhen": "主进程提供同时绑定客户端、配置版本和最近有效握手的可用性投影时，移除渲染层的配置变化记录和跨页验证结果传递。SDK 支持跨传输统计或需要持久化审计时复查内存账本。"
     },
     {
       "id": "modal-input-layer",
