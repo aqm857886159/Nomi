@@ -285,6 +285,7 @@ export async function executeCanvasWriteTarget(
       throw wireError(error)
     }
   }
+  let directorAnswer: ReturnType<typeof directorWriteResultSchema.parse> | undefined
   let outcome: Awaited<ReturnType<typeof applyProposalBatch>>
   try {
     outcome = await applyProposalBatch(
@@ -310,24 +311,34 @@ export async function executeCanvasWriteTarget(
             throw new SurfacePortWireError('capability_target_stale')
           }
         },
+        validateStepResult(result, proposalId) {
+          if (!isDirectorWriteInput(input)) return
+          if (!result || typeof result !== 'object' || Array.isArray(result)) {
+            throw new SurfacePortWireError('capability_execution_failed')
+          }
+          const domain = result as Record<string, unknown>
+          const answer = directorWriteResultSchema.safeParse({
+            ...domain,
+            proposalId,
+            operation: input.operation,
+            ...(domain.applied === true ? { changeId: makeChangeId('canvas', proposalId) } : {}),
+          })
+          if (!answer.success) throw new SurfacePortWireError('capability_execution_failed')
+          directorAnswer = answer.data
+        },
       },
     )
   } catch (error) {
     throw wireError(error)
   }
   if (outcome.status !== 'committed') throw wireError(outcome.failure)
-  const { proposalId } = outcome
-  const result = outcome.results[0] ?? null
-  const domain = result as Record<string, unknown> | null
+  const { proposalId, results } = outcome
   if (isDirectorWriteInput(input)) {
-    // Domain refusals commit an empty receipt and retain their revision, without a change id.
-    if (!domain) throw new SurfacePortWireError('capability_receipt_unresolved')
-    const answer = directorWriteResultSchema.safeParse({
-      ...domain, proposalId, operation: input.operation, ...(domain.applied === true ? { changeId: makeChangeId('canvas', proposalId) } : {}),
-    })
-    if (!answer.success) throw new SurfacePortWireError('capability_execution_failed')
-    return answer.data
+    if (!directorAnswer) throw new SurfacePortWireError('capability_receipt_unresolved')
+    return directorAnswer
   }
+  const result = results[0]
+  const domain = result && typeof result === 'object' && !Array.isArray(result) ? result as Record<string, unknown> : undefined
   const after = readSnapshot()
   const committed = { applied: true as const, proposalId, reconciliation: {
     ok: outcome.reconciliation.ok, deviationCount: outcome.reconciliation.deviations.length,

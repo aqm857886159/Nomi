@@ -117,8 +117,8 @@ function canvasWriteReceiptText(input: CanvasWriteInput, receipt: CanvasWriteRes
   return lines.join("\n");
 }
 
-export type DirectorRejected = Extract<DirectorWriteResult, { applied: false }>;
-export type DirectorApplied = Extract<DirectorWriteResult, { applied: true }>;
+type DirectorRejected = Extract<DirectorWriteResult, { applied: false }>;
+type DirectorApplied = Extract<DirectorWriteResult, { applied: true }>;
 
 export function directorNextAction(result: DirectorApplied): { kind: "none"; userSees: string; changeId: string } {
   return {

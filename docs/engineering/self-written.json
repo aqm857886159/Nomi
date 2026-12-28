@@ -8496,7 +8496,7 @@
         },
         {
           "name": "让模型在回复里复述被覆盖的手调（3D-BOX 技能提示词）：真实测试 ④ 里 DeepSeek 一句没提，不能当唯一出口",
-          "source": "skills/director-3dbox/SKILL.md"
+          "source": "electron/shared/agentCapabilities/verbs/directorVerbs.ts"
         }
       ],
       "whyNotIntegrated": "领域约束：镜头焦点来自导演台的计划镜头选择，覆盖提示来自导演计划的手改覆盖层（按稳定 id 的手调差）；两者都是 3D-BOX 独有的事实，文件以 use 开头只因为是 React hook，里面没有通用能力。",

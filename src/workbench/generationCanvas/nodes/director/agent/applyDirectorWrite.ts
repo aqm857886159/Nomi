@@ -16,6 +16,7 @@
 import i18n from '../../../../../i18n'
 import type { DirectorPreviewStatus } from '../../../../../../electron/shared/director/directorPreviewStatus'
 import { parseDirectorPlan, type DirectorPlan } from '../../../../../../electron/shared/director/directorPlanSchema'
+import { compiledBaseOf } from './directorCompiledBase'
 import {
   applyDirectorCameraUpsert,
   applyDirectorCastUpsert,
@@ -39,7 +40,7 @@ import {
 import { normalizeDirectorProject } from '../model/directorProject'
 import { summarizeDirectorShots } from '../model/directorShotSummaries'
 import type { DirectorProject } from '../model/directorTypes'
-import { DIRECTOR_COMPILED_SCENE_ID, deriveDirectorOverrides, fingerprintDirectorProject, overlayDirectorProject, readDirectorCompiledBase, type DirectorCompiledBase } from '../model/planOverrides'
+import { DIRECTOR_COMPILED_SCENE_ID, deriveDirectorOverrides, fingerprintDirectorProject, overlayDirectorProject, type DirectorCompiledBase } from '../model/planOverrides'
 import { readDirectorPatchNotes, recordDirectorPatchNote, type DirectorPatchNotes } from '../model/directorPatchNotes'
 import { modelText } from '../../../../ai/systemPrompt/modelText'
 
@@ -176,14 +177,6 @@ function measuredIssues(compiled: Extract<ReturnType<typeof compileDirectorPlan>
 /** 编辑器开着时它的 store 是唯一写者，手改以 store 为准（meta 最多落后 2 秒）；关着读节点 meta。 */
 function currentDirectorProject(nodeId: string, meta: Record<string, unknown> | undefined): DirectorProject {
   return readDirectorSessionProject(nodeId) ?? normalizeDirectorProject(meta?.[DIRECTOR_PROJECT_META_KEY])
-}
-
-/** 上一次编译的指纹；3b 建的旧节点没有 → 用当前编译器重编旧计划求出来（一次性迁移，之后写回新指纹）。 */
-function compiledBaseOf(planMeta: unknown, plan: DirectorPlan): DirectorCompiledBase {
-  const stored = readDirectorCompiledBase((planMeta as { compiledBase?: unknown } | null)?.compiledBase)
-  if (stored) return stored
-  const recompiled = compileDirectorPlan(plan)
-  return recompiled.ok ? fingerprintDirectorProject(recompiled.project) : { v: 1, entities: {} }
 }
 
 function createPlan(input: Extract<DirectorWriteInput, { operation: 'create_director_plan' }>, context: ApplyDirectorWriteContext): DirectorWriteDomainResult {

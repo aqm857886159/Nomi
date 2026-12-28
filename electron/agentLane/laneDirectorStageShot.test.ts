@@ -5,9 +5,15 @@ import { createCanvasLaneTools } from './laneCanvasTools'
 import { createExtendedLaneTools } from './laneExtendedTools'
 import { verbToTransportCall } from './laneVerbTransport'
 import { LANE_DEFERRED_TOOL_CATALOG, LANE_DEFERRED_TOOL_GROUPS, LANE_MODEL_TOOL_CATALOG } from './laneToolCatalog'
-import { DIRECTOR_WRITE_CAPABILITY, type DirectorWriteInput, type DirectorWriteResult } from '../shared/agentCapabilities/directorWrite'
-import { DIRECTOR_TOOL_NAMES, type DirectorToolName } from '../shared/agentCapabilities/verbs/directorVerbs'
+import { DIRECTOR_WRITE_CAPABILITY, directorWriteSemanticInputSchema, type DirectorWriteInput, type DirectorWriteResult } from '../shared/agentCapabilities/directorWrite'
+import { directorVerbs } from '../shared/agentCapabilities/verbs/directorVerbs'
 import { parseDirectorPlan } from '../shared/director/directorPlanSchema'
+
+const DIRECTOR_TOOL_NAMES = [
+  DIRECTOR_WRITE_CAPABILITY.aliases.pi,
+  ...DIRECTOR_WRITE_CAPABILITY.additionalAliases.pi,
+] as const
+type DirectorToolName = (typeof DIRECTOR_TOOL_NAMES)[number]
 import { applyDirectorCameraUpsert, applyDirectorCastUpsert, directorPlanRevision } from '../shared/director/planPatch'
 
 type DirectorCapabilityDomain =
@@ -282,5 +288,46 @@ describe('stage_camera · partial shot & move merge + subjects add without add/r
       shots: [{ id: 'wide', size: '全景' }],
     }, context)
     expect(unchanged.ok && unchanged.text).toMatch(/^Unchanged: the plan already says this for EXISTING 3D-BOX node node-d1/)
+  })
+
+  it('rejects angle objects with unknown or conflicting keys and oversized entity IDs/batches', () => {
+    const verbs = directorVerbs()
+    const stageScene = verbs.find((verb) => verb.name === 'stage_scene')!
+    const stageCamera = verbs.find((verb) => verb.name === 'stage_camera')!
+    for (const badAngle of [
+      { pov: 'reader', extra: true },
+      { over_shoulder: 'reader', typo: 'friend' },
+      { pov: 'reader', over_shoulder: 'friend' },
+    ]) {
+      const preparedScene = stageScene.prepareArguments!({
+        ...SCENE_ARGS,
+        shots: [{ ...SCENE_ARGS.shots[0], angle: badAngle }],
+      })
+      expect(stageScene.schema.safeParse(preparedScene).success).toBe(false)
+      const preparedCam = stageCamera.prepareArguments!({
+        directorNodeId: 'node-d1',
+        baseRevision: 'dplan-0123456789abcdef',
+        shots: [{ id: 'wide', angle: badAngle }],
+      })
+      expect(stageCamera.schema.safeParse(preparedCam).success).toBe(false)
+    }
+    expect(directorWriteSemanticInputSchema.safeParse({
+      operation: 'upsert_director_camera',
+      directorNodeId: 'node-d1',
+      baseRevision: 'dplan-0123456789abcdef',
+      shots: [{ id: 's'.repeat(504), size: '特写' }],
+    }).success).toBe(false)
+    expect(directorWriteSemanticInputSchema.safeParse({
+      operation: 'upsert_director_cast',
+      directorNodeId: 'node-d1',
+      baseRevision: 'dplan-0123456789abcdef',
+      actors: Array.from({ length: 100 }, (_, i) => ({ id: `a${i}`, desc: 'x' })),
+      setPieces: Array.from({ length: 100 }, (_, i) => ({ id: `p${i}`, kind: 'box' })),
+      scene: { environment: 'night' },
+    }).success).toBe(false)
+    expect(stageScene.schema.safeParse(stageScene.prepareArguments!({
+      ...SCENE_ARGS,
+      blocking: [{ actor: 'ghost', verb: 'static', window: [0, 2] }],
+    })).success).toBe(false)
   })
 })

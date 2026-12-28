@@ -136,4 +136,30 @@ describe('applyDirectorCastUpsert', () => {
     const removed = applyDirectorCastUpsert(added.plan, { blocking: [{ actor: 'lin', remove: true }] })
     expect(removed.ok && removed.plan.blocking).toEqual([])
   })
+
+  it('preserves untouched legacy orphan blocking actors on unrelated edits while rejecting new or touched orphans', () => {
+    const legacy = {
+      ...cafe(),
+      blocking: [{ actor: 'ghost', verb: 'static' as const, window: [0, 2] as [number, number] }],
+    }
+    const camEdit = applyDirectorCameraUpsert(legacy, { shots: [{ id: 'a', size: '特写' }] })
+    expect(camEdit.ok).toBe(true)
+    if (camEdit.ok) expect(camEdit.plan.blocking).toEqual(legacy.blocking)
+
+    const sceneEdit = applyDirectorCastUpsert(legacy, { scene: { environment: 'night' } })
+    expect(sceneEdit.ok).toBe(true)
+
+    const touchedOrphan = applyDirectorCastUpsert(legacy, {
+      blocking: [{ actor: 'ghost', actions: [{ verb: 'walk_to', window: [0, 2] }] }],
+    })
+    expect(touchedOrphan.ok).toBe(false)
+
+    const removedOrphan = applyDirectorCastUpsert(legacy, { blocking: [{ actor: 'ghost', remove: true }] })
+    expect(removedOrphan.ok && removedOrphan.plan.blocking).toEqual([])
+
+    const newOrphan = applyDirectorCastUpsert(cafe(), {
+      blocking: [{ actor: 'ghost', actions: [{ verb: 'static', window: [0, 2] }] }],
+    })
+    expect(newOrphan.ok).toBe(false)
+  })
 })

@@ -14,11 +14,18 @@ import { z } from "zod";
 
 import type { CapabilityContract } from "./capabilityContract";
 import { DIRECTOR_PREVIEW_STATUSES } from "../director/directorPreviewStatus";
-import { directorPlanSchema } from "../director/directorPlanSchema";
+import { directorPlanSchema, validateNewDirectorBlocking } from "../director/directorPlanSchema";
 import { CAMERA_MOVES, DIRECTOR_PLACEMENT_RELATIONS, DIRECTOR_SCENE_TEMPLATES, EVAL_SHOT_SIZES } from "../director/vocab";
+
+const MAX_TOUCHED = 200;
+const MAX_TOUCH_LENGTH = 512;
+const MAX_ENTITY_ID = MAX_TOUCH_LENGTH - "shot:/camera".length;
 
 const canonicalIdSchema = z.string().trim().min(1).max(512);
 const changeIdSchema = z.string().trim().min(1).max(200);
+const entityIdSchema = z.string().min(1).max(MAX_ENTITY_ID);
+const actorIdSchema = entityIdSchema.regex(/^[a-zA-Z][a-zA-Z0-9_-]*$/);
+const touchedSchema = z.array(z.string().max(MAX_TOUCH_LENGTH)).max(MAX_TOUCHED);
 const finiteNumber = z.number().finite();
 const windowSchema = z.tuple([finiteNumber.nonnegative(), finiteNumber.nonnegative()])
   .refine(([a, b]) => b > a, "window end must be greater than start");
@@ -45,11 +52,38 @@ const createDirectorPlanInputSchema = z.object({
   operation: z.literal("create_director_plan"),
   /** 为哪一镜（画布上的视频 / 镜头节点）搭预演；省略 = 独立预演，不挂任何节点。 */
   shotNodeId: canonicalIdSchema.optional(),
-  plan: directorPlanSchema,
+  plan: directorPlanSchema
+    .superRefine(validateNewDirectorBlocking)
+    .superRefine((plan, ctx) => {
+      const groups = [
+        { path: ["actors"], rows: plan.actors },
+        { path: ["scene", "setPieces"], rows: plan.scene.setPieces },
+        { path: ["shots"], rows: plan.shots },
+      ];
+      let count = 0;
+      for (const { path, rows } of groups) {
+        count += rows.length;
+        rows.forEach(({ id }, index) => {
+          if (id.length > MAX_ENTITY_ID) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: [...path, index, "id"],
+              message: `Entity id exceeds ${MAX_ENTITY_ID} characters`,
+            });
+          }
+        });
+      }
+      if (count > MAX_TOUCHED) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `A scene may create at most ${MAX_TOUCHED} entities`,
+        });
+      }
+    }),
 }).strict();
 
 const castActorUpsertSchema = z.object({
-  id: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]*$/),
+  id: actorIdSchema,
   remove: z.boolean().optional(),
   kind: actorKindEnum.optional(),
   desc: z.string().min(1).optional(),
@@ -58,7 +92,7 @@ const castActorUpsertSchema = z.object({
 }).strict();
 
 const castSetPieceUpsertSchema = z.object({
-  id: z.string().min(1),
+  id: entityIdSchema,
   remove: z.boolean().optional(),
   kind: z.string().min(1).optional(),
   relation: z.object({ type: relationEnum, ref: z.string().min(1) }).strict().optional(),
@@ -72,7 +106,7 @@ const castBlockingActionSchema = z.object({
 }).strict();
 
 const castBlockingUpsertSchema = z.object({
-  actor: z.string().min(1),
+  actor: entityIdSchema,
   remove: z.boolean().optional(),
   actions: z.array(castBlockingActionSchema).optional(),
 }).strict();
@@ -87,9 +121,9 @@ const upsertDirectorCastInputSchema = z.object({
   operation: z.literal("upsert_director_cast"),
   directorNodeId: canonicalIdSchema,
   baseRevision: z.string().trim().min(1).max(64),
-  actors: z.array(castActorUpsertSchema).min(1).optional(),
-  setPieces: z.array(castSetPieceUpsertSchema).min(1).optional(),
-  blocking: z.array(castBlockingUpsertSchema).min(1).optional(),
+  actors: z.array(castActorUpsertSchema).min(1).max(MAX_TOUCHED).optional(),
+  setPieces: z.array(castSetPieceUpsertSchema).min(1).max(MAX_TOUCHED).optional(),
+  blocking: z.array(castBlockingUpsertSchema).min(1).max(MAX_TOUCHED).optional(),
   scene: castSceneUpsertSchema.optional(),
 }).strict();
 
@@ -108,7 +142,7 @@ const cameraShotAngleSchema = z.union([
 ]);
 
 const cameraShotUpsertSchema = z.object({
-  id: z.string().min(1),
+  id: entityIdSchema,
   remove: z.boolean().optional(),
   window: windowSchema.optional(),
   transitionIn: z.enum(["cut", "continuous"]).optional(),
@@ -124,14 +158,28 @@ const upsertDirectorCameraInputSchema = z.object({
   operation: z.literal("upsert_director_camera"),
   directorNodeId: canonicalIdSchema,
   baseRevision: z.string().trim().min(1).max(64),
-  shots: z.array(cameraShotUpsertSchema).min(1),
+  shots: z.array(cameraShotUpsertSchema).min(1).max(MAX_TOUCHED),
 }).strict();
 
 export const directorWriteSemanticInputSchema = z.discriminatedUnion("operation", [
   createDirectorPlanInputSchema,
   upsertDirectorCastInputSchema,
   upsertDirectorCameraInputSchema,
-]);
+]).superRefine((input, ctx) => {
+  if (input.operation !== "upsert_director_cast") return;
+  const hasScene = input.scene !== undefined
+    && Object.values(input.scene).some((value) => value !== undefined);
+  const count = (input.actors?.length ?? 0)
+    + (input.setPieces?.length ?? 0)
+    + (input.blocking?.length ?? 0)
+    + Number(hasScene);
+  if (count > MAX_TOUCHED) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: `A cast edit may touch at most ${MAX_TOUCHED} entities`,
+    });
+  }
+});
 export type DirectorWriteInput = z.infer<typeof directorWriteSemanticInputSchema>;
 
 /** 它点名的那一个节点：为哪一镜新建（可省略）/ 改哪个 3D-BOX 节点。主进程准入与渲染端取证用同一份。 */
@@ -183,7 +231,7 @@ const directorWriteAppliedSchema = z.object({
   issues: z.array(issueSchema).max(200),
   cuts: z.array(cutSchema).max(200),
   /** 本次写入直接改到的计划实体（`shot:<id>` / `actor:<id>` / `setPiece:<id>` / `scene` / `blocking:<actor>`）。 */
-  touched: z.array(z.string().max(512)).max(200),
+  touched: touchedSchema,
   /** 用户手改里被这次写入直接改到、因而丢弃的那几条（`<实体 id>.<属性>`，整实体增删写实体 id）；撤销这次写入即恢复。 */
   reorderedOverrides: z.array(z.string().max(512)).max(200),
   /** 没有直接点名、但重编译后变了的实体 id（其上的手改照常保留）。 */

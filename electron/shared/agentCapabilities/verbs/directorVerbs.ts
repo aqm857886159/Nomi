@@ -16,15 +16,17 @@ import {
   normalizeDirectorPlan,
   parseDirectorPlan,
   validateDirectorPlanReferences,
+  validateNewDirectorBlocking,
 } from "../../director/directorPlanSchema";
 import { CAMERA_MOVES, DIRECTOR_PLACEMENT_RELATIONS, DIRECTOR_SCENE_TEMPLATES, EVAL_SHOT_SIZES } from "../../director/vocab";
 import { LaneDomainFailure } from "../../agentLane/laneToolContract";
-import { directorWriteSemanticInputSchema, type DirectorWriteInput } from "../directorWrite";
+import { DIRECTOR_WRITE_CAPABILITY, directorWriteSemanticInputSchema, type DirectorWriteInput } from "../directorWrite";
 import { modelArgumentTolerance } from "../modelArgumentTolerance";
 import type { VerbDeclaration } from "../verbDeclaration";
 
-export const DIRECTOR_TOOL_NAMES = ["stage_scene", "stage_cast", "stage_camera"] as const;
-export type DirectorToolName = (typeof DIRECTOR_TOOL_NAMES)[number];
+type DirectorToolName =
+  | typeof DIRECTOR_WRITE_CAPABILITY.aliases.pi
+  | (typeof DIRECTOR_WRITE_CAPABILITY.additionalAliases.pi)[number];
 
 const nonEmpty = () => z.string().refine((value) => value.trim().length > 0, "must not be blank");
 const actorIdSchema = () => z.string().refine((value) => /^[a-zA-Z][a-zA-Z0-9_-]*$/.test(value), "ASCII id starting with a letter");
@@ -54,15 +56,11 @@ const setPieceModel = z.object({
   relation: z.object({ type: relationModel, ref: nonEmpty().describe("Ref") }).strict().optional().describe("Pos"),
 }).strict();
 
-const anchorNameModel = z.string().refine((value) => /^[a-z][a-z0-9_]*$/.test(value), "anchor name must be lowercase snake_case");
-const vectorModel = z.object({ x: finiteNumber.describe("x"), y: finiteNumber.describe("y"), z: finiteNumber.describe("z") }).strict();
-
 const actorModel = z.object({
   id: actorIdSchema().describe("Id"),
   kind: actorKindModel,
   desc: nonEmpty().describe("Noun"),
   placement: z.object({ relation: relationModel, ref: nonEmpty().describe("Ref") }).strict().describe("Pos"),
-  anchors: z.record(anchorNameModel, vectorModel).optional().describe("Parts"),
 }).strict();
 
 const blockingItemModel = z.object({
@@ -101,7 +99,7 @@ const sceneShotModel = z.object({
   move: sceneMoveModel,
 }).strict();
 
-export const stageSceneModelSchema = z.object({
+const stageSceneModelSchema = z.object({
   shotId: nonEmpty().optional().describe("Shot id"),
   scene: z.object({
     environment: environmentModel,
@@ -114,9 +112,10 @@ export const stageSceneModelSchema = z.object({
   shots: z.array(sceneShotModel).min(1).describe("Shots"),
 }).strict().superRefine((value, ctx) => {
   validateDirectorPlanReferences({ scene: value.scene, actors: value.actors, shots: value.shots }, ctx);
+  validateNewDirectorBlocking({ actors: value.actors, blocking: value.blocking }, ctx);
 });
 
-export const stageCastModelSchema = z.object({
+const stageCastModelSchema = z.object({
   directorNodeId: nonEmpty().describe("Node"),
   baseRevision: nonEmpty().describe("Rev"),
   actors: z.array(actorModel.partial({ kind: true, desc: true, placement: true }).extend({
@@ -154,7 +153,7 @@ export const stageCastModelSchema = z.object({
   }
 });
 
-export const stageCameraModelSchema = z.object({
+const stageCameraModelSchema = z.object({
   directorNodeId: nonEmpty().describe("Node"),
   baseRevision: nonEmpty().describe("Rev"),
   shots: z.array(sceneShotModel.partial({ window: true, transitionIn: true, subject: true, size: true, angle: true, height: true, move: true }).extend({
@@ -199,7 +198,7 @@ function normalizeScenePayloadForModel(record: Record<string, unknown>): Record<
   };
 }
 
-export function prepareStageSceneArguments(args: unknown): Record<string, unknown> {
+function prepareStageSceneArguments(args: unknown): Record<string, unknown> {
   const record = tolerateScene(args);
   const prepared = normalizeScenePayloadForModel(record);
   const parsed = parseDirectorPlan({
@@ -277,7 +276,7 @@ function normalizeCastRecord(record: Record<string, unknown>): Record<string, un
   return next;
 }
 
-export function prepareStageCastArguments(args: unknown): Record<string, unknown> {
+function prepareStageCastArguments(args: unknown): Record<string, unknown> {
   return normalizeCastRecord(tolerateCast(args));
 }
 
@@ -301,7 +300,7 @@ function normalizeCameraRecord(record: Record<string, unknown>, angleMode: "stri
   return next;
 }
 
-export function prepareStageCameraArguments(args: unknown): Record<string, unknown> {
+function prepareStageCameraArguments(args: unknown): Record<string, unknown> {
   return normalizeCameraRecord(tolerateCamera(args), "string");
 }
 

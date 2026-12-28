@@ -77,33 +77,6 @@
         "items": {
           "additionalProperties": false,
           "properties": {
-            "anchors": {
-              "additionalProperties": {
-                "additionalProperties": false,
-                "properties": {
-                  "x": {
-                    "description": "x",
-                    "type": "number"
-                  },
-                  "y": {
-                    "description": "y",
-                    "type": "number"
-                  },
-                  "z": {
-                    "description": "z",
-                    "type": "number"
-                  }
-                },
-                "required": [
-                  "x",
-                  "y",
-                  "z"
-                ],
-                "type": "object"
-              },
-              "description": "Parts",
-              "type": "object"
-            },
             "desc": {
               "description": "Noun",
               "type": "string"

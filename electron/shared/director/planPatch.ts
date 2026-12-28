@@ -13,13 +13,13 @@
  */
 import { stableProjectAgentJson } from '../legacyAgentJson'
 import { synchronousSha256 } from '../synchronousSha256'
-import { normalizeDirectorMove, parseDirectorPlan, type DirectorPlan } from './directorPlanSchema'
+import { normalizeDirectorMove, parseDirectorPlan, unknownBlockingActors, type DirectorPlan } from './directorPlanSchema'
 
 export type DirectorPlanPatchResult =
   | Readonly<{ ok: true; plan: DirectorPlan; unchanged: boolean; touched: readonly string[] }>
   | Readonly<{ ok: false; errors: readonly string[] }>
 
-export type DirectorActorUpsert = Readonly<{
+type DirectorActorUpsert = Readonly<{
   id: string
   remove?: boolean
   kind?: string
@@ -28,40 +28,40 @@ export type DirectorActorUpsert = Readonly<{
   anchors?: Readonly<Record<string, Readonly<{ x: number; y: number; z: number }> | undefined>>
 }>
 
-export type DirectorSetPieceUpsert = Readonly<{
+type DirectorSetPieceUpsert = Readonly<{
   id: string
   remove?: boolean
   kind?: string
   relation?: Readonly<{ type: string; ref: string }>
 }>
 
-export type DirectorBlockingActionInput = Readonly<{
+type DirectorBlockingActionInput = Readonly<{
   verb: string
   target?: string
   window: readonly [number, number] | readonly number[]
   action?: string
 }>
 
-export type DirectorBlockingUpsert = Readonly<{
+type DirectorBlockingUpsert = Readonly<{
   actor: string
   remove?: boolean
   actions?: readonly DirectorBlockingActionInput[]
 }>
 
-export type DirectorSceneUpsert = Readonly<{
+type DirectorSceneUpsert = Readonly<{
   environment?: string
   template?: string
   tags?: readonly string[]
 }>
 
-export type DirectorCastUpsert = Readonly<{
+type DirectorCastUpsert = Readonly<{
   actors?: readonly DirectorActorUpsert[]
   setPieces?: readonly DirectorSetPieceUpsert[]
   blocking?: readonly DirectorBlockingUpsert[]
   scene?: DirectorSceneUpsert
 }>
 
-export type DirectorShotMoveUpsert = Readonly<{
+type DirectorShotMoveUpsert = Readonly<{
   kind?: string
   direction?: string
   amount?: number
@@ -69,7 +69,7 @@ export type DirectorShotMoveUpsert = Readonly<{
   easing?: string
 }>
 
-export type DirectorShotUpsert = Readonly<{
+type DirectorShotUpsert = Readonly<{
   id: string
   remove?: boolean
   window?: readonly [number, number] | readonly number[]
@@ -82,7 +82,7 @@ export type DirectorShotUpsert = Readonly<{
   move?: DirectorShotMoveUpsert
 }>
 
-export type DirectorCameraUpsert = Readonly<{
+type DirectorCameraUpsert = Readonly<{
   shots: readonly DirectorShotUpsert[]
 }>
 
@@ -125,15 +125,7 @@ function orderShotsByStart(list: Json[]): void {
 
 function finalizeDraft(base: DirectorPlan, draft: Json & { scene: Json & { setPieces: Json[] }; actors: Json[]; shots: Json[]; blocking: Json[] }, touched: ReadonlySet<string>): DirectorPlanPatchResult {
   const actorIds = draft.actors.map((actor) => String(actor.id ?? '')).filter(Boolean)
-  const actorSet = new Set(actorIds)
   const setPieceIds = draft.scene.setPieces.map((piece) => String(piece.id ?? '')).filter(Boolean)
-  const missingBlockingActors = [...new Set(draft.blocking.map((row) => String(row.actor ?? '')).filter((id) => id && !actorSet.has(id)))]
-  if (missingBlockingActors.length) {
-    return {
-      ok: false,
-      errors: missingBlockingActors.map((actor) => `blocking references unknown actor "${actor}"; existing actors: ${actorIds.join(', ') || 'none'}`),
-    }
-  }
   const parsed = parseDirectorPlan(draft)
   if (!parsed.success) {
     const validRefs = [...actorIds, ...setPieceIds]
@@ -151,6 +143,15 @@ function finalizeDraft(base: DirectorPlan, draft: Json & { scene: Json & { setPi
         }
         return `${where}: ${issue.message}`
       }),
+    }
+  }
+  const legacyOrphans = new Set(unknownBlockingActors(base.actors, base.blocking))
+  const missingBlockingActors = unknownBlockingActors(parsed.data.actors, parsed.data.blocking)
+    .filter((id) => !legacyOrphans.has(id) || touched.has(`blocking:${id}`))
+  if (missingBlockingActors.length) {
+    return {
+      ok: false,
+      errors: missingBlockingActors.map((actor) => `blocking references unknown actor "${actor}"; existing actors: ${actorIds.join(', ') || 'none'}`),
     }
   }
   const plan = canonicalDirectorPlan(parsed.data)

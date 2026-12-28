@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { parseDirectorPlan, type DirectorPlan } from '../../../../../../electron/shared/director/directorPlanSchema'
-import { applyDirectorCameraUpsert, applyDirectorCastUpsert, type DirectorCameraUpsert, type DirectorCastUpsert } from '../../../../../../electron/shared/director/planPatch'
+import { applyDirectorCameraUpsert, applyDirectorCastUpsert } from '../../../../../../electron/shared/director/planPatch'
+
+type DirectorCastUpsert = Parameters<typeof applyDirectorCastUpsert>[1]
+type DirectorCameraUpsert = Parameters<typeof applyDirectorCameraUpsert>[1]
 import { compileDirectorPlan } from './compiler/directorPlanCompiler'
 import { createDirectorStore } from './directorStore'
 import { normalizeDirectorProject } from './directorProject'

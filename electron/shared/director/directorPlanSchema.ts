@@ -35,6 +35,30 @@ export function validateDirectorPlanReferences(
   }
 }
 
+export function unknownBlockingActors(
+  actors: ReadonlyArray<{ id: string }>,
+  blocking: ReadonlyArray<{ actor: string }> = [],
+): string[] {
+  const ids = new Set(actors.map((a) => a.id))
+  return [...new Set(blocking.map(({ actor }) => actor).filter((id) => !ids.has(id)))]
+}
+
+export function validateNewDirectorBlocking(
+  plan: { actors: ReadonlyArray<{ id: string }>; blocking?: ReadonlyArray<{ actor: string }> },
+  ctx: z.RefinementCtx,
+): void {
+  const missing = new Set(unknownBlockingActors(plan.actors, plan.blocking))
+  plan.blocking?.forEach(({ actor }, index) => {
+    if (missing.has(actor)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['blocking', index, 'actor'],
+        message: `blocking references unknown actor "${actor}"`,
+      })
+    }
+  })
+}
+
 export const directorPlanSchema = z.object({
   version: z.literal(2).default(2),
   scene: z.object({
@@ -68,7 +92,11 @@ export const directorPlanSchema = z.object({
     subject: z.string().min(1),
     subjects: z.array(z.string().min(1)).optional(),
     size: z.enum(EVAL_SHOT_SIZES),
-    angle: z.union([z.enum(['front', 'three_quarter', 'side', 'side_rear', 'back']), z.object({ over_shoulder: z.string().min(1) }), z.object({ pov: z.string().min(1) })]),
+    angle: z.union([
+      z.enum(['front', 'three_quarter', 'side', 'side_rear', 'back']),
+      z.object({ over_shoulder: z.string().min(1) }).strict(),
+      z.object({ pov: z.string().min(1) }).strict(),
+    ]),
     height: z.enum(['eye', 'low', 'high', 'overhead']),
     move: z.object({ kind: z.union([extendedMove, z.literal('follow'), z.literal('static')]), direction: z.enum(['left', 'right', 'up', 'down', 'forward', 'backward']).optional(), amount: finite.positive().optional(), speed: z.enum(['slow', 'medium', 'fast']).default('medium'), easing: z.enum(['linear', 'ease_in', 'ease_out', 'ease_in_out']).default('linear') }),
   }).strict()).min(1),
@@ -77,103 +105,6 @@ export const directorPlanSchema = z.object({
 export type DirectorPlan = z.infer<typeof directorPlanSchema>
 export type DirectorPlanShot = DirectorPlan['shots'][number]
 export type DirectorPlanActor = DirectorPlan['actors'][number]
-
-/** Model projection derives field constraints from the execution contract. */
-const planShape = directorPlanSchema.innerType().shape
-const sceneShape = planShape.scene.shape
-const actorShape = planShape.actors.element.shape
-const blockingShape = planShape.blocking.removeDefault().element.shape
-const shotShape = planShape.shots.element.shape
-const pieceShape = sceneShape.setPieces.removeDefault().element.shape
-const moveShape = shotShape.move.shape
-const vectorModel = z.object({
-  x: finite.describe('X (m).'),
-  y: finite.describe('Y (m).'),
-  z: finite.describe('Z (m).'),
-}).strict().describe('Local offset (m).')
-const dressingElement = aiSceneSchema.shape.groups.element.shape.elements.removeDefault().element
-const dressingShape = dressingElement.shape
-const dressingModel = aiSceneSchema.extend({
-  sceneName: aiSceneSchema.shape.sceneName.describe('User-language name of the setting.'),
-  sceneConfig: aiSceneSchema.shape.sceneConfig.unwrap().extend({
-    skyColor: aiSceneSchema.shape.sceneConfig.unwrap().shape.skyColor.describe('Sky color as #rrggbb.'),
-    groundOpacity: aiSceneSchema.shape.sceneConfig.unwrap().shape.groundOpacity.describe('Ground opacity from 0 to 1.'),
-  }).strict().optional().describe('Optional appearance of the setting.'),
-  groups: z.array(aiSceneSchema.shape.groups.element.extend({
-    name: aiSceneSchema.shape.groups.element.shape.name.describe('Name of this set-piece group.'),
-    elements: z.array(dressingElement.extend({
-      type: dressingShape.type.describe('Primitive geometry type.'),
-      name: dressingShape.name.describe('User noun naming this piece.'),
-      position: dressingShape.position.describe('Center [x,y,z] in meters.'),
-      rotation: dressingShape.rotation.describe('Euler [x,y,z] in degrees.'),
-      scale: dressingShape.scale.describe('Dimensions [x,y,z] in meters.'),
-      color: dressingShape.color.describe('Surface color as #rrggbb.'),
-      roughness: dressingShape.roughness.describe('Surface roughness from 0 to 1.'),
-      metalness: dressingShape.metalness.describe('Metalness from 0 to 1.'),
-      opacity: dressingShape.opacity.describe('Opacity from 0 to 1.'),
-      wireframe: dressingShape.wireframe.describe('Whether to show wireframe geometry.'),
-      flatShading: dressingShape.flatShading.describe('Whether to use flat shading.'),
-    }).strict()).default([]).describe('Primitive objects in this group.'),
-  }).strict()).min(1).describe('Named groups of scene dressing.'),
-}).strict()
-const modelMoveKinds = z.enum([...move.options, 'pan', 'tilt', 'whip', 'rack_focus', 'follow', 'static'])
-
-export const directorPlanModelSchema = directorPlanSchema.innerType().extend({
-  // A numeric singleton range preserves v2 without emitting unsupported const.
-  version: z.number().int().min(2).max(2).default(2).describe('Always 2.'),
-  scene: planShape.scene.extend({
-    tags: sceneShape.tags.describe('Scene nouns from brief.'),
-    environment: sceneShape.environment.describe('Lighting.'),
-    template: sceneShape.template.describe('Scene template.'),
-    dressing: dressingModel.optional().describe('Optional primitive scene dressing.'),
-    setPieces: z.array(sceneShape.setPieces.removeDefault().element.extend({
-      id: pieceShape.id.describe('Piece id.'),
-      kind: pieceShape.kind.describe('Piece noun from brief.'),
-      relation: pieceShape.relation.unwrap().extend({
-        type: pieceShape.relation.unwrap().shape.type.describe('Relation.'),
-        ref: pieceShape.relation.unwrap().shape.ref.describe('Anchor or piece id.'),
-      }).strict().optional().describe('Anchor relation.'),
-    }).strict()).default([]).describe('Named scene objects.'),
-  }).strict().describe('Setting, lighting and set pieces.'),
-  actors: z.array(planShape.actors.element.extend({
-    id: actorShape.id.describe('ASCII id from noun.'),
-    kind: actorShape.kind.describe('Actor kind.'),
-    desc: actorShape.desc.describe('Verbatim noun from brief.'),
-    anchors: z.record(anchorName, vectorModel).optional().describe('Local part offsets (actor.part).'),
-    placement: actorShape.placement.extend({
-      relation: actorShape.placement.shape.relation.describe('Relation.'),
-      ref: actorShape.placement.shape.ref.describe('Anchor, piece or actor id.'),
-    }).strict().describe('Initial placement.'),
-  }).strict()).min(1).describe('Brief subjects.'),
-  blocking: z.array(planShape.blocking.removeDefault().element.extend({
-    actor: blockingShape.actor.describe('Actor id.'),
-    verb: blockingShape.verb.describe('Movement or pose.'),
-    target: blockingShape.target.describe('Target actor or piece id.'),
-    window: blockingShape.window.describe('[start,end] s.'),
-    action: blockingShape.action.describe('Optional action id.'),
-  }).strict()).default([]).describe('Timed actor movement.'),
-  shots: z.array(planShape.shots.element.extend({
-    id: shotShape.id.describe('Shot id.'),
-    window: shotShape.window.describe('[start,end] s.'),
-    transitionIn: shotShape.transitionIn.describe('In transition.'),
-    subject: shotShape.subject.describe('Primary actor or actor.part.'),
-    subjects: shotShape.subjects.describe('Other actors in frame.'),
-    size: shotShape.size.describe('Shot size: "远景".."大特写".'),
-    angle: z.union([
-      shotShape.angle.options[0],
-      shotShape.angle.options[1].extend({ over_shoulder: shotShape.angle.options[1].shape.over_shoulder.describe('Foreground actor.') }).strict(),
-      shotShape.angle.options[2].extend({ pov: shotShape.angle.options[2].shape.pov.describe('Viewpoint actor.') }).strict(),
-    ]).describe('Angle or POV.'),
-    height: shotShape.height.describe('Camera height.'),
-    move: shotShape.move.extend({
-      kind: modelMoveKinds.describe('Move kind.'),
-      direction: moveShape.direction.describe('Direction.'),
-      amount: moveShape.amount.describe('Degrees or meters.'),
-      speed: moveShape.speed.describe('Speed.'),
-      easing: moveShape.easing.describe('Easing.'),
-    }).strict().describe('Camera move.'),
-  }).strict()).min(1).describe('Ordered shots.'),
-}).strict().describe('Director plan v2.')
 
 const ENUM_ALIASES: Record<string, string> = {
   // These Chinese day terms are exact synonyms of the single `day` enum.
@@ -217,9 +148,13 @@ const alias = normalizeDirectorEnumAlias
 export function normalizeDirectorAngleString(value: unknown): unknown {
   if (value && typeof value === 'object' && !Array.isArray(value)) {
     const record = value as Record<string, unknown>
-    if (typeof record.over_shoulder === 'string' && record.over_shoulder.trim()) return `over_shoulder:${record.over_shoulder.trim()}`
-    if (typeof record.pov === 'string' && record.pov.trim()) return `pov:${record.pov.trim()}`
-    return value
+    const keys = Object.keys(record)
+    if (keys.length !== 1) return value
+    const key = keys[0]
+    if (key !== 'over_shoulder' && key !== 'pov') return value
+    const target = record[key]
+    if (typeof target !== 'string' || !target.trim()) return value
+    return `${key}:${target.trim()}`
   }
   if (typeof value !== 'string') return value
   const trimmed = value.trim()

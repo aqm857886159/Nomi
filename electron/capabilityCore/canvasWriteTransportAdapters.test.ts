@@ -441,4 +441,15 @@ describe("director.write Pi transport (3D-BOX)", () => {
     const decision = await test.adapter.execute(prepared!, approval, signal);
     expect(decision).toMatchObject({ ok: true, result: { applied: true, operation: "create_director_plan", directorNodeId: "node-director", changeId: "canvas:v1:receipt-d" } });
   });
+
+  it("projects canonical shotNodeId onto both shotId and shotNodeId approval display args", async () => {
+    const { projectCanonicalCanvasDisplayArgs } = await import("./canvasWriteTransportAdapters");
+    const { directorWriteSemanticInputSchema } = await import("../shared/agentCapabilities/directorWrite");
+    const canonical = directorWriteSemanticInputSchema.parse({ operation: "create_director_plan", shotNodeId: "node-real", plan: PLAN });
+    expect(projectCanonicalCanvasDisplayArgs({ shotId: "shot-8", scene: PLAN.scene }, canonical)).toEqual({
+      shotId: "node-real", scene: PLAN.scene,
+    });
+    expect(projectCanonicalCanvasDisplayArgs({ shotNodeId: "shot-8" }, canonical)).toEqual({ shotNodeId: "node-real" });
+    expect(projectCanonicalCanvasDisplayArgs({ scene: PLAN.scene }, canonical)).toEqual({ scene: PLAN.scene });
+  });
 });

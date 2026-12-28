@@ -6,8 +6,11 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { storyboardLabelSource } from '../../generation/list/storyboardLabels'
 import { readDirectorSessionProject } from '../nodes/director/directorSessionRegistry'
 import { DIRECTOR_NODE_KIND, DIRECTOR_PLAN_META_KEY, DIRECTOR_PROJECT_META_KEY } from '../nodes/director/model/directorNodeMeta'
+import { readDirectorPlanMeta } from '../nodes/director/model/directorPreviewState'
 import { normalizeDirectorProject } from '../nodes/director/model/directorProject'
 import { deriveDirectorOverrides, readDirectorCompiledBase } from '../nodes/director/model/planOverrides'
+import { compiledBaseOf } from '../nodes/director/agent/directorCompiledBase'
+import { parseDirectorPlan } from '../../../../electron/shared/director/directorPlanSchema'
 
 export type CreateGenerationNodeToolInput = {
   kind: GenerationNodeKind
@@ -30,9 +33,15 @@ function readDirectorHandAdjustedIds(nodes: readonly GenerationCanvasNode[]): st
   const ids: string[] = []
   for (const node of nodes) {
     if (node.kind !== DIRECTOR_NODE_KIND) continue
-    const planMeta = node.meta?.[DIRECTOR_PLAN_META_KEY] as { compiledBase?: unknown } | undefined
-    const compiledBase = readDirectorCompiledBase(planMeta?.compiledBase)
-    if (!compiledBase) continue
+    const raw = node.meta?.[DIRECTOR_PLAN_META_KEY] as { compiledBase?: unknown } | undefined
+    let compiledBase = readDirectorCompiledBase(raw?.compiledBase)
+    if (!compiledBase) {
+      const meta = readDirectorPlanMeta(node)
+      if (!meta) continue
+      const parsed = parseDirectorPlan(meta.plan)
+      if (!parsed.success) continue
+      compiledBase = compiledBaseOf(raw, parsed.data)
+    }
     const current = readDirectorSessionProject(node.id) ?? normalizeDirectorProject(node.meta?.[DIRECTOR_PROJECT_META_KEY])
     if (deriveDirectorOverrides(compiledBase, current).length > 0) ids.push(node.id)
   }
