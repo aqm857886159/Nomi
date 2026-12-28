@@ -62,6 +62,8 @@ export type WorkspaceManifestMutationContext = {
 };
 
 export type WorkspaceManifestMutationOptions = {
+  /** 仅显式迁移已打开的旧清单。一般写入只处理 replace 的新内容，空操作不改原件。 */
+  migrateCurrent?: boolean;
   localizeEmbeddedMedia?: boolean;
   sync?: Omit<NonNullable<WorkspaceManifestTransaction["sync"]>, "id" | "revision">;
 };
@@ -306,7 +308,7 @@ function localizeManifestState(
   state: ManifestState | null,
   options: WorkspaceManifestMutationOptions,
 ): ManifestState | null {
-  if (!state || options.localizeEmbeddedMedia === false) return state;
+  if (!state || !options.migrateCurrent) return state;
   const localized = localizeEmbeddedMediaUrls(transaction.canonicalRootPath, state.raw, transaction);
   if (!localized.changed) return state;
   const localizedRaw = toProjectRecordObject(localized.value);
@@ -530,7 +532,8 @@ export function readWorkspaceManifest(
   rootPath: string, options: Pick<WorkspaceManifestMutationOptions, "localizeEmbeddedMedia"> = {},
 ): WorkspaceProjectRecordV2 | null {
   try {
-    return withWorkspaceManifestMutationSync(rootPath, (context) => context.current, {}, options);
+    const migrateCurrent = options.localizeEmbeddedMedia !== false;
+    return withWorkspaceManifestMutationSync(rootPath, (context) => context.current, {}, { migrateCurrent });
   } catch (error) {
     return handleManifestReadError(error);
   }
@@ -547,7 +550,7 @@ export async function readWorkspaceManifestAsync(rootPath: string, media?: {
     return await withWorkspaceManifestStagedTransaction<WorkspaceProjectRecordV2 | null>(rootPath, transaction => {
       const original = transaction.originalManifest;
       const { current } = createMutationContext(transaction, {
-        localizeEmbeddedMedia: !media || !!original && media.accepts(original.contentHash, original.revision),
+        migrateCurrent: !media || !!original && media.accepts(original.contentHash, original.revision),
       });
       if (media && current && transaction.writtenContentHash(transaction.manifestPath)) {
         if (current.id !== media.projectId) throw new WorkspaceProjectIdentityUnavailableError("Media project changed");
@@ -687,7 +690,7 @@ export async function readWorkspaceManifestSnapshotAsync(
 }
 
 export function readWorkspaceManifestSummary(rootPath: string): Omit<WorkspaceProjectRecordV2, "payload"> | null {
-  const manifest = readWorkspaceManifest(rootPath);
+  const manifest = readWorkspaceManifest(rootPath, { localizeEmbeddedMedia: false });
   if (!manifest) return null;
   const { payload: _payload, ...summary } = manifest;
   return summary;

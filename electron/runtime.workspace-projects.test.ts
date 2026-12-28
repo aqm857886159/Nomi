@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { restoreProjectBackup } from "../tests/world/replicateProject";
 import { createProjectAsync, readProjectAsync } from "./projects/repository";
 import { getSettingsRoot } from "./runtimePaths";
+import { initializeWorkspace } from "./workspace/workspaceManifest";
 import { withWorkspaceManifestStagedTransaction } from "./workspace/workspaceManifestTransaction";
 import { bindWorkspaceLocation } from "./workspace/workspaceRegistry";
 import { readWorkspaceProject } from "./workspace/workspaceRepository";
@@ -99,6 +100,29 @@ describe("runtime workspace project APIs", () => {
 
     expect(workspaceRoot.startsWith(defaultRoot)).toBe(false);
     expect(readProject(created.id)).toEqual(created);
+  });
+
+  it.each(["sync", "async"])("binds an existing folder on first %s registration before a same-id replacement", async mode => {
+    const rootPath = path.join(makeTempDir(), "film");
+    const { id } = initializeWorkspace(rootPath, { name: "Existing", payload: {} });
+    const settings = getSettingsRoot();
+    expect(readWorkspaceSyncBaseline(settings, id, rootPath)).toBeNull();
+    const instance = nativeDirectoryInstance(rootPath);
+    expect(instance).toBeTruthy();
+
+    const opened = mode === "sync" ? createProject({ rootPath }) : await createProjectAsync({ rootPath });
+    expect(opened).toMatchObject({ id, nativeDirectoryInstance: instance });
+    const verified = vi.fn();
+    expect(readWorkspaceSyncBaseline(settings, id, rootPath, "registered", verified)).toMatchObject({ rootPath });
+    expect.soft(verified).toHaveBeenCalledWith(instance);
+
+    const parked = rootPath + "-original";
+    fs.renameSync(rootPath, parked);
+    restoreProjectBackup(parked, rootPath);
+    const replacement = nativeDirectoryInstance(rootPath);
+    expect(replacement).toBeTruthy();
+    expect(replacement).not.toBe(instance);
+    expect(() => readProject(id)).toThrow("Workspace folder changed");
   });
 
   it.each(["folder", "native"])("rejects a same-id %s replacement before a synchronous read can rewrite its media", async kind => {

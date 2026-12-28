@@ -20,7 +20,6 @@ import {
   initializeWorkspace,
   initializeWorkspaceAsync,
   readWorkspaceManifest,
-  readWorkspaceManifestAsync,
   readWorkspaceManifestSnapshot,
   readWorkspaceManifestSnapshotAsync,
   recoverWorkspaceManifest,
@@ -154,11 +153,10 @@ function readManifestOrMigrateLegacy(rootPath: string): WorkspaceProjectRecordV2
 }
 
 async function readManifestOrMigrateLegacyAsync(
-  rootPath: string, registered?: { settingsRoot: string; projectId: string; instance?: string },
+  rootPath: string, registered: { settingsRoot: string; projectId: string; instance?: string },
 ): Promise<WorkspaceProjectRecordV2 | null> {
-  const manifest = (await readWorkspaceManifestSnapshotAsync(rootPath)) ?? (registered
-    ? await readRegisteredManifestFallback(rootPath, registered.settingsRoot, registered.projectId, registered.instance)
-    : await readWorkspaceManifestAsync(rootPath));
+  const manifest = (await readWorkspaceManifestSnapshotAsync(rootPath))
+    ?? await readRegisteredManifestFallback(rootPath, registered.settingsRoot, registered.projectId, registered.instance);
   if (manifest) return manifest;
   if (!(await hasLegacyProjectFileAsync(rootPath))) return null;
   return migrateLegacyProjectFolderAsync(rootPath);
@@ -201,15 +199,15 @@ export function createWorkspaceProject(
     }
   } });
   const record = normalizeWorkspaceProjectRecord(initialized);
+  const opened = observed ?? nativeInstance;
   const fallbackOrigin = resolveFallbackOrigin(rootPath, deps.defaultProjectsRoot);
   // 登记的是用户这次打开 / 新建的目录，不是清单里创建时写下的 lastKnownRootPath（改名 / 挪走后它就是旧路径）。
   bindWorkspaceLocation(deps.settingsRoot, { id: record.id, name: record.name, rootPath, origin: input.origin ?? fallbackOrigin });
   const manifestPath = workspaceProjectFile(rootPath);
   if (!prior && fs.existsSync(manifestPath)) {
     const contentHash = crypto.createHash("sha256").update(fs.readFileSync(manifestPath)).digest("hex");
-    writeWorkspaceSyncBaseline(deps.settingsRoot, record.id, { rootPath, revision: record.revision, contentHash, nativeInstance });
+    writeWorkspaceSyncBaseline(deps.settingsRoot, record.id, { rootPath, revision: record.revision, contentHash, nativeInstance: opened });
   }
-  const opened = observed ?? nativeInstance;
   return openedInDirectory(normalizeWorkspaceProjectRecord({ ...record, lastKnownRootPath: rootPath }), opened, opened && nativeDirectoryInstance(rootPath));
 }
 
@@ -242,6 +240,7 @@ export async function createWorkspaceProjectAsync(
       }
     } });
     const record = normalizeWorkspaceProjectRecord(initialized);
+    const opened = observed ?? await instance;
     const fallbackOrigin = resolveFallbackOrigin(rootPath, deps.defaultProjectsRoot);
     await bindWorkspaceLocationAsync(deps.settingsRoot, { id: record.id, name: record.name, rootPath, origin: input.origin ?? fallbackOrigin });
     const manifestPath = workspaceProjectFile(rootPath);
@@ -254,10 +253,9 @@ export async function createWorkspaceProjectAsync(
       const createdStamp = manifestStamp(rootPath);
       rememberResolvedProjectDir(resolvedProjectDirKey(record.id, deps), rootPath, createdStamp, record);
       if (!prior) await writeWorkspaceSyncBaselineAsync(deps.settingsRoot, record.id, {
-        rootPath, revision: record.revision, contentHash, nativeInstance: await instance,
+        rootPath, revision: record.revision, contentHash, nativeInstance: opened,
       }, { created: true });
     }
-    const opened = observed ?? await instance;
     return openedInDirectory(normalizeWorkspaceProjectRecord({ ...record, lastKnownRootPath: rootPath }), opened, opened && await nativeDirectoryInstanceAsync(rootPath));
   })());
 }

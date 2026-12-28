@@ -105,7 +105,7 @@ describe("旧项目里的引导示例图构建地址 → 项目资产", () => {
       target = path.join(canonicalRootPath, decodeURIComponent(kid.result.url.replace("nomi-local://asset/demo-project/", ""))) + suffix;
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, arriving, { flag: "wx" });
-    });
+    }, {}, { migrateCurrent: true });
     await expect(migrating).rejects.toMatchObject({ code: "EEXIST" });
     expect(fs.readFileSync(target)).toEqual(arriving);
     expect(fs.readFileSync(workspaceProjectFile(root))).toEqual(before);
