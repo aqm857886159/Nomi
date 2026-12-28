@@ -2,6 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createPortal } from 'react-dom'
 import { IconDownload, IconLoader2, IconX } from '@tabler/icons-react'
+import { WorkbenchButton } from '../../design/actions'
 import { NomiImage } from '../../design/media'
 import { useModalInputLayer } from '../../design/modalInputLayer'
 import { NOMI_OVERLAY_Z_INDEX } from '../../design/overlayLayers'
@@ -240,10 +241,10 @@ export function AssetPreviewDialog({ asset, onClose, sequence, initialIndex = 0,
       {exportMarkers?.length ? (
         <div className="absolute bottom-3 flex max-w-[90%] gap-2 overflow-x-auto py-1" data-export-markers="">
           {exportMarkers.map(({ at, label }, index) => (
-            <button
+            <WorkbenchButton
               key={index}
-              type="button"
-              className="shrink-0 rounded-full bg-nomi-overlay-chip-strong px-3 py-1.5 text-caption text-nomi-media-ink"
+              size="sm"
+              className="shrink-0 rounded-full"
               onClick={() => {
                 const player = video.current
                 if (!player || at >= player.duration) return
@@ -251,7 +252,7 @@ export function AssetPreviewDialog({ asset, onClose, sequence, initialIndex = 0,
               }}
             >
               {label}
-            </button>
+            </WorkbenchButton>
           ))}
         </div>
       ) : null}
