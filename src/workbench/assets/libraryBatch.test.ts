@@ -60,16 +60,24 @@ it('counts each input once, keeps namesakes and original positions when writes r
   const rows: LibrarySettlement[] = []
   let finish!: (value: ReturnType<typeof receipt>) => void
   const first = new Promise<ReturnType<typeof receipt>>(resolve => { finish = resolve })
+  const inputs = [left, right, left, corrupt, other]
+  let settled!: () => void
+  const others = new Promise<void>(resolve => { settled = resolve })
   const project = context()
   const stop = new AbortController()
   writeFile.mockReset().mockReturnValueOnce(first).mockResolvedValueOnce(receipt(2))
     .mockRejectedValueOnce(new AssetImportError({ code: 'capability_execution_failed', reason: 'decode-failed' }))
-  const run = importFilesToLibrary([left, right, left, corrupt, other], project, {
+  const run = importFilesToLibrary(inputs, project, {
     signal: stop.signal, names: new Map([[left, 'A/1.png'], [right, 'B/1.png'], [corrupt, 'B/2.png']]),
-    onSettled: (item) => rows.push(item),
+    onSettled: item => {
+      rows.push(item)
+      if (rows.length === inputs.length - 1) settled()
+    },
   })
   try {
-    await vi.waitFor(() => expect(rows).toContainEqual({ index: 1, asset: receipt(2) }), { timeout: 800 })
+    // 只有第一笔还被挂起。其余回执都到后检查，避免把第二笔完成等同于第三笔已开始。
+    await Promise.race([others, run])
+    expect(rows).toContainEqual({ index: 1, asset: receipt(2) })
     expect(writeFile).toHaveBeenCalledTimes(3)
     expect(writeFile.mock.calls[0]?.[2]).toMatchObject({ projectBinding: project.binding, signal: stop.signal })
   } finally {
