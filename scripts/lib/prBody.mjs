@@ -77,11 +77,12 @@ export function resolvePullRequestBody({
   }
 
   // CI 的 checkout 是游离 HEAD，`gh pr view` 认不出分支，所以 PR 号由工作流显式传进来。
-  // 一并取 files、headRefOid 与 comments：算不了本地 git 历史时可用 PR 文件列表做底线判定，并核对最新「不通过」留言否决。
+  // 一并取 files、headRefOid、comments 与 url：再按 REST /issues/{num}/comments 取回带可信 updated_at（最后编辑时间）的完整留言，
+  // 防止「编辑旧留言为不通过」在仅按 createdAt 排序时判反（#358）。
   const number = String(env.NOMI_PR_NUMBER ?? '').trim()
   const args = ['pr', 'view']
   if (number) args.push(number)
-  args.push('--json', 'title,body,createdAt,files,headRefOid,comments')
+  args.push('--json', 'title,body,createdAt,files,headRefOid,comments,url')
   try {
     const parsed = JSON.parse(fetchBody(args, cwd))
     const { title, body, createdAt } = parsed
@@ -95,21 +96,43 @@ export function resolvePullRequestBody({
           .map((filePath) => ({ path: filePath, status: 'M' }))
       : undefined
     const headRefOid = typeof parsed.headRefOid === 'string' && parsed.headRefOid.trim() ? parsed.headRefOid.trim() : undefined
-    const comments = Array.isArray(parsed.comments)
-      ? parsed.comments
-          .filter((item) => item && typeof item.body === 'string')
-          .map((item) => ({
-            id: item.id ?? null,
-            author: typeof item.author?.login === 'string' ? item.author.login : null,
-            authorAssociation: typeof item.authorAssociation === 'string'
-              ? item.authorAssociation
-              : (typeof item.author_association === 'string' ? item.author_association : null),
-            body: item.body,
-            createdAt: typeof item.createdAt === 'string'
-              ? item.createdAt
-              : (typeof item.created_at === 'string' ? item.created_at : null),
-          }))
-      : undefined
+    const urlMatch = typeof parsed.url === 'string'
+      ? /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)(?:[/?#]|$)/i.exec(parsed.url.trim())
+      : null
+    const repoSlug = urlMatch?.[1] || String(env.GH_REPO || env.GITHUB_REPOSITORY || '').trim() || null
+    const prNumber = urlMatch?.[2] || (number && /^\d+$/.test(number) ? number : null)
+    const mapComment = (item) => {
+      const created = typeof item.created_at === 'string'
+        ? item.created_at
+        : (typeof item.createdAt === 'string' ? item.createdAt : null)
+      const updated = typeof item.updated_at === 'string'
+        ? item.updated_at
+        : (typeof item.updatedAt === 'string' ? item.updatedAt : null)
+      return {
+        id: item.id ?? null,
+        author: typeof item.user?.login === 'string'
+          ? item.user.login
+          : (typeof item.author?.login === 'string' ? item.author.login : null),
+        authorAssociation: typeof item.author_association === 'string'
+          ? item.author_association
+          : (typeof item.authorAssociation === 'string' ? item.authorAssociation : null),
+        body: item.body,
+        createdAt: created,
+        ...(updated ? { updatedAt: updated } : {}),
+        ...(item.includesCreatedEdit === true ? { includesCreatedEdit: true } : {}),
+      }
+    }
+    let comments
+    if (repoSlug && prNumber) {
+      const rawPages = JSON.parse(fetchBody(['api', '--paginate', '--slurp', `repos/${repoSlug}/issues/${prNumber}/comments?per_page=100`], cwd))
+      if (!Array.isArray(rawPages)) {
+        return { available: false, required: true, reason: 'gh api 留言返回非数组，无法核实评审先后（fail-closed）' }
+      }
+      const flat = Array.isArray(rawPages[0]) ? rawPages.flat() : rawPages
+      comments = flat.filter((item) => item && typeof item.body === 'string').map(mapComment)
+    } else if (Array.isArray(parsed.comments)) {
+      comments = parsed.comments.filter((item) => item && typeof item.body === 'string').map(mapComment)
+    }
     return {
       available: true,
       title,

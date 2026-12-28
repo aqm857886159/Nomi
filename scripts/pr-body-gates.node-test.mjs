@@ -32,7 +32,68 @@ test('正文不再来自事件负载：pull_request 事件里也是现取', () =
   assert.deepEqual(result.comments, [{ id: 'c1', author: 'reviewer', authorAssociation: 'OWNER', body: '通过 abcdef1', createdAt: '2026-09-18T00:05:00Z' }])
   assert.match(result.body, /现在的正文/)
   assert.doesNotMatch(result.body, /旧快照/, '事件负载里的那份正文不许再被读到')
-  assert.deepEqual(calls, [['pr', 'view', '812', '--json', 'title,body,createdAt,files,headRefOid,comments']])
+  assert.deepEqual(calls, [['pr', 'view', '812', '--json', 'title,body,createdAt,files,headRefOid,comments,url']])
+})
+
+test('有 PR 地址或仓名时通过 REST 取回带可信最后编辑时间（updatedAt）的留言，失败则 fail-closed', () => {
+  const calls = []
+  const result = resolvePullRequestBody({
+    env: { GITHUB_EVENT_NAME: 'pull_request', NOMI_PR_NUMBER: '812' },
+    argv: ['node', 'check-pr-judgement.mjs'],
+    fetchBody: (args) => {
+      calls.push(args)
+      if (args[0] === 'pr') {
+        return JSON.stringify({
+          title: 'fix: 含编辑留言',
+          body: '正文',
+          createdAt: '2026-09-18T00:00:00Z',
+          url: 'https://github.com/aqm857886159/Nomi/pull/812',
+          headRefOid: 'abcdef1234567890abcdef1234567890abcdef12',
+          comments: [{ id: 'stale', body: '旧视图缺 updatedAt', createdAt: '2026-09-18T10:00:00Z' }],
+        })
+      }
+      return JSON.stringify([
+        [
+          {
+            id: 101,
+            user: { login: 'reviewer' },
+            author_association: 'OWNER',
+            body: '不通过 abcdef1',
+            created_at: '2026-09-18T10:00:00Z',
+            updated_at: '2026-09-18T10:10:00Z',
+          },
+          {
+            id: 102,
+            user: { login: 'reviewer' },
+            author_association: 'OWNER',
+            body: '通过 abcdef1',
+            created_at: '2026-09-18T10:05:00Z',
+            updated_at: '2026-09-18T10:05:00Z',
+          },
+        ],
+      ])
+    },
+  })
+  assert.equal(result.available, true)
+  assert.deepEqual(calls, [
+    ['pr', 'view', '812', '--json', 'title,body,createdAt,files,headRefOid,comments,url'],
+    ['api', '--paginate', '--slurp', 'repos/aqm857886159/Nomi/issues/812/comments?per_page=100'],
+  ])
+  assert.deepEqual(result.comments, [
+    { id: 101, author: 'reviewer', authorAssociation: 'OWNER', body: '不通过 abcdef1', createdAt: '2026-09-18T10:00:00Z', updatedAt: '2026-09-18T10:10:00Z' },
+    { id: 102, author: 'reviewer', authorAssociation: 'OWNER', body: '通过 abcdef1', createdAt: '2026-09-18T10:05:00Z', updatedAt: '2026-09-18T10:05:00Z' },
+  ])
+
+  const failedComments = resolvePullRequestBody({
+    env: { GITHUB_EVENT_NAME: 'pull_request', NOMI_PR_NUMBER: '812', GH_REPO: 'aqm857886159/Nomi' },
+    argv: ['node', 'check-pr-judgement.mjs'],
+    fetchBody: (args) => {
+      if (args[0] === 'pr') return JSON.stringify({ title: 'fix: 失败对照', body: '正文', comments: [] })
+      throw new Error('gh api 502 bad gateway')
+    },
+  })
+  assert.equal(failedComments.available, false)
+  assert.equal(failedComments.required, true, '取不到带 updated_at 的 REST 留言时不许静默降级为 createdAt 视图')
 })
 
 test('取不到 PR 标题时不能假设非 feat / fix', () => {
@@ -84,7 +145,7 @@ test('本地默认跳过；加 --pr 才查：没有 PR 且没有草稿只是「�
     fetchBody: (args) => { calls.push(args); return '{"title":"feat: 示例","body":"body"}' },
   })
   assert.equal(found.available, true)
-  assert.deepEqual(calls, [['pr', 'view', '--json', 'title,body,createdAt,files,headRefOid,comments']])
+  assert.deepEqual(calls, [['pr', 'view', '--json', 'title,body,createdAt,files,headRefOid,comments,url']])
 })
 
 test('空正文是「查过了而且是空的」，不是「没查成」', () => {

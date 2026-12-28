@@ -1585,3 +1585,106 @@ test('lint:ci compares frozen complexity owners against the Contracts base witho
   assert.equal(disabled.status, 1, disabled.stdout + disabled.stderr)
   assert.match(disabled.stderr, /不能用 eslint-disable 跳过 complexity/)
 })
+
+test('pr-veto.yml 在不通过与重新通过时均确定性重判，取消运行中检查必等到完成且不吞重跑失败', () => {
+  const vetoWorkflow = load(fs.readFileSync(path.join(repoRoot, '.github/workflows/pr-veto.yml'), 'utf8'))
+  const stepRun = vetoWorkflow.jobs.veto.steps[0].run
+  const scriptMatch = stepRun.match(/node -e '([\s\S]+)'\s*$/)
+  assert.ok(scriptMatch, 'pr-veto.yml 应包含内联 node 脚本')
+  const inlineScript = scriptMatch[1]
+
+  const runScenario = ({ commentBody, initialStatus = 'in_progress', pollsUntilCompleted = 2, failRerun = false, autoMerge = true }) => {
+    const tmp = makeTempDir('pr-veto-')
+    const binDir = path.join(tmp, 'bin')
+    fs.mkdirSync(binDir)
+    const stateFile = path.join(tmp, 'state.json')
+    fs.writeFileSync(stateFile, JSON.stringify({ polls: 0, calls: [] }))
+    const fakeGhPath = path.join(binDir, 'gh')
+    fs.writeFileSync(
+      fakeGhPath,
+      `#!${process.execPath}
+const fs = require('node:fs');
+const state = JSON.parse(fs.readFileSync(${JSON.stringify(stateFile)}, 'utf8'));
+const args = process.argv.slice(2);
+state.calls.push(args);
+const save = () => fs.writeFileSync(${JSON.stringify(stateFile)}, JSON.stringify(state));
+if (args[0] === 'pr' && args[1] === 'view') {
+  save();
+  console.log(JSON.stringify({ state: 'OPEN', headRefOid: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', autoMergeRequest: ${autoMerge ? '{ enabledAt: "2026-12-28T00:00:00Z" }' : 'null'} }));
+  process.exit(0);
+}
+if (args[0] === 'pr' && args[1] === 'merge') {
+  save();
+  process.exit(0);
+}
+if (args[0] === 'api' && args[1].includes('/workflows/pr-body.yml/runs')) {
+  save();
+  console.log(JSON.stringify({ workflow_runs: [{ id: 9001, status: ${JSON.stringify(initialStatus)} }] }));
+  process.exit(0);
+}
+if (args[0] === 'run' && args[1] === 'cancel') {
+  save();
+  process.exit(0);
+}
+if (args[0] === 'api' && args[1].endsWith('/actions/runs/9001')) {
+  state.polls += 1;
+  save();
+  const done = state.polls >= ${pollsUntilCompleted};
+  console.log(JSON.stringify({ id: 9001, status: done ? 'completed' : 'in_progress' }));
+  process.exit(0);
+}
+if (args[0] === 'run' && args[1] === 'rerun') {
+  save();
+  if (${failRerun ? 'true' : 'false'}) {
+    console.error('HTTP 403: rerun failed');
+    process.exit(1);
+  }
+  process.exit(0);
+}
+save();
+console.error('unexpected gh args: ' + args.join(' '));
+process.exit(2);
+`,
+      { mode: 0o755 },
+    )
+    const res = spawnSync(process.execPath, ['-e', inlineScript], {
+      cwd: tmp,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        PATH: `${binDir}${path.delimiter}${process.env.PATH}`,
+        GH_REPO: 'aqm857886159/Nomi',
+        PR_NUMBER: '2466',
+        COMMENT_BODY: commentBody,
+        PR_VETO_POLL_MAX: '4',
+        PR_VETO_POLL_MS: '0',
+        PR_VETO_RERUN_RETRIES: '2',
+      },
+    })
+    const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
+    return { status: res.status, stdout: res.stdout, stderr: res.stderr, calls: state.calls }
+  }
+
+  // 1) 不通过：先摘自动合并，取消运行中 PR Body 并轮询等到 completed 后再 rerun
+  const veto = runScenario({ commentBody: '不通过 aaaaaaa，实测有问题', initialStatus: 'in_progress', pollsUntilCompleted: 2 })
+  assert.equal(veto.status, 0, veto.stdout + veto.stderr)
+  assert.ok(veto.calls.some((c) => c[0] === 'pr' && c[1] === 'merge' && c.includes('--disable-auto')))
+  const cancelIdx = veto.calls.findIndex((c) => c[0] === 'run' && c[1] === 'cancel')
+  const rerunIdx = veto.calls.findIndex((c) => c[0] === 'run' && c[1] === 'rerun')
+  assert.ok(cancelIdx >= 0 && rerunIdx > cancelIdx, '必须先取消、等完成后再重跑')
+
+  // 2) 重新通过：不摘自动合并，但确定性重跑 PR Body 解除红灯
+  const repass = runScenario({ commentBody: '通过 aaaaaaa，复核完成', initialStatus: 'completed' })
+  assert.equal(repass.status, 0, repass.stdout + repass.stderr)
+  assert.ok(!repass.calls.some((c) => c.includes('--disable-auto')), '正常通过不摘自动合并')
+  assert.ok(repass.calls.some((c) => c[0] === 'run' && c[1] === 'rerun'), '重新通过必须触发 PR Body 重判')
+
+  // 3) 取消后重跑失败：绝不吞错当成功
+  const rerunFailed = runScenario({ commentBody: '不通过 aaaaaaa', initialStatus: 'in_progress', pollsUntilCompleted: 1, failRerun: true })
+  assert.equal(rerunFailed.status, 1, 'rerun 失败必须非零退出')
+
+  // 4) 取消后迟迟未到 completed：轮询超时 fail-closed，不强跑也不当成功
+  const cancelStuck = runScenario({ commentBody: '不通过 aaaaaaa', initialStatus: 'in_progress', pollsUntilCompleted: 99 })
+  assert.equal(cancelStuck.status, 1, '取消未完成超时必须 fail-closed')
+  assert.ok(!cancelStuck.calls.some((c) => c[0] === 'run' && c[1] === 'rerun'))
+})

@@ -583,8 +583,20 @@ export function checkCommentVeto(comments, { headSha = null, headRelation = unde
   if (!Array.isArray(comments) || comments.length === 0) {
     return { ok: true, applicable: false, lines: [] }
   }
+  const missingEditTimestamp = comments.find(
+    (comment) => comment?.includesCreatedEdit === true && !comment?.updatedAt && !comment?.updated_at,
+  )
+  if (missingEditTimestamp) {
+    return {
+      ok: false,
+      applicable: true,
+      lines: ['✖ PR 留言已被编辑但缺少最后编辑时间 updatedAt，无法核实评审先后（fail-closed）'],
+    }
+  }
+  const effectiveTimestamp = (comment) =>
+    comment?.updatedAt || comment?.updated_at || comment?.createdAt || comment?.created_at || ''
   const ordered = comments
-    .map((comment, index) => ({ comment, index, ts: Date.parse(comment?.createdAt ?? '') }))
+    .map((comment, index) => ({ comment, index, ts: Date.parse(effectiveTimestamp(comment)) }))
     .sort((a, b) => {
       if (Number.isFinite(a.ts) && Number.isFinite(b.ts) && a.ts !== b.ts) return a.ts - b.ts
       return a.index - b.index
@@ -625,7 +637,7 @@ export function checkCommentVeto(comments, { headSha = null, headRelation = unde
   }
 
   if (activeVeto) {
-    const when = activeVeto.comment.createdAt || '最新留言'
+    const when = effectiveTimestamp(activeVeto.comment) || '最新留言'
     return {
       ok: false,
       applicable: true,

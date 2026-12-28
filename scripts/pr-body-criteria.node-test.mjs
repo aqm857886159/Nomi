@@ -955,6 +955,91 @@ test('留言否决：同一头上后写的「不通过」必须拦住正文里�
   })
   assert.equal(missingAssocPassCannotLift.blocked, true)
   assert.equal(missingAssocPassCannotLift.blockers.commentVeto.ok, false)
+
+  // 8) 复现审查发现：10:00 旧留言、10:05 同头「通过」、10:10 把前者编辑成「不通过」→ 按 updatedAt 排在 10:10，必拦
+  const editedOldCommentToVeto = evaluatePrBody({
+    body: bodyApproved,
+    files,
+    comments: [
+      {
+        id: '8110990001',
+        author: 'reviewer',
+        authorAssociation: 'OWNER',
+        createdAt: '2026-12-28T10:00:00Z',
+        updatedAt: '2026-12-28T10:10:00Z',
+        body: `不通过 ${head47}，编辑旧留言为否决`,
+      },
+      {
+        id: '8110990002',
+        author: 'reviewer',
+        authorAssociation: 'OWNER',
+        createdAt: '2026-12-28T10:05:00Z',
+        updatedAt: '2026-12-28T10:05:00Z',
+        body: `通过 ${head47}`,
+      },
+    ],
+    stage: 'merge',
+    evidence: { headSha: head47 },
+  })
+  assert.equal(editedOldCommentToVeto.blocked, true)
+  assert.equal(editedOldCommentToVeto.blockers.commentVeto.ok, false)
+  assert.match(editedOldCommentToVeto.blockers.commentVeto.lines.join('\n'), /2026-12-28T10:10:00Z/)
+
+  // 9) 反方向对照：10:00「不通过」、10:02 留言在 10:10 编辑成同头「通过」→ 按 updatedAt 排在 10:10，解除否决
+  const editedOldCommentToPass = evaluatePrBody({
+    body: bodyApproved,
+    files,
+    comments: [
+      {
+        id: '8110990003',
+        author: 'reviewer',
+        authorAssociation: 'OWNER',
+        createdAt: '2026-12-28T10:00:00Z',
+        updatedAt: '2026-12-28T10:00:00Z',
+        body: `不通过 ${head47}`,
+      },
+      {
+        id: '8110990004',
+        author: 'reviewer',
+        authorAssociation: 'OWNER',
+        createdAt: '2026-12-28T10:02:00Z',
+        updatedAt: '2026-12-28T10:10:00Z',
+        body: `通过 ${head47}`,
+      },
+    ],
+    stage: 'merge',
+    evidence: { headSha: head47 },
+  })
+  assert.equal(editedOldCommentToPass.blocked, false)
+  assert.equal(editedOldCommentToPass.blockers.commentVeto.ok, true)
+
+  // 10) 仅带编辑标记但缺少 updatedAt 时 fail-closed，绝不盲信 createdAt
+  const editedWithoutUpdatedAt = evaluatePrBody({
+    body: bodyApproved,
+    files,
+    comments: [
+      {
+        id: '8110990005',
+        author: 'reviewer',
+        authorAssociation: 'OWNER',
+        createdAt: '2026-12-28T10:00:00Z',
+        includesCreatedEdit: true,
+        body: `不通过 ${head47}`,
+      },
+      {
+        id: '8110990006',
+        author: 'reviewer',
+        authorAssociation: 'OWNER',
+        createdAt: '2026-12-28T10:05:00Z',
+        body: `通过 ${head47}`,
+      },
+    ],
+    stage: 'merge',
+    evidence: { headSha: head47 },
+  })
+  assert.equal(editedWithoutUpdatedAt.blocked, true)
+  assert.equal(editedWithoutUpdatedAt.blockers.commentVeto.ok, false)
+  assert.match(editedWithoutUpdatedAt.blockers.commentVeto.lines.join('\n'), /updatedAt/)
 })
 
 test('阻断 2 只认写着付费那一段里的编号：别处走查的号不顶数，厂商任务号算', () => {
