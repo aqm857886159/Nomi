@@ -1,8 +1,8 @@
 // 项目仓库域的 IPC 注册器（2026-08-26 从 main.ts 抽出：main.ts 顶到 800 行门岗上限，
 // 而这一族本来就是同一个主题——项目记录的增删改查 + 诊断/恢复，放一起比散在巨壳里清楚）。
 //
-// 同步（registerSyncIpc）与异步（ipcMain.handle）两套并存是既有约定：渲染层在启动早期
-// 需要同步读项目清单，其余路径走异步。异步这几条全部经 assertTrustedSender——项目记录
+// 仅单项目读取保留同步入口。新建要与保存共用异步登记队列。
+// 异步这几条全部经 assertTrustedSender——项目记录
 // 是用户数据的真相源，写入口不能对非主窗口内容开放。
 import { ipcMain, type WebContents } from "electron";
 import { lstat } from "node:fs/promises";
@@ -27,7 +27,7 @@ type RegisterSyncIpc = (channel: string, handler: (...args: never[]) => unknown)
 export type ProjectsIpcDeps = {
   registerSyncIpc: RegisterSyncIpc;
   listProjects: () => Promise<unknown>;
-  createProject: (record: unknown) => unknown;
+  createProject: (record: unknown) => Promise<unknown>;
   readProject: (projectId: string) => unknown;
   readProjectAsync: (projectId: string) => Promise<unknown>;
   saveProject: (projectId: string, record: unknown) => unknown;
@@ -126,12 +126,13 @@ export function registerProjectsIpc(deps: ProjectsIpcDeps): void {
     assertTrustedSender(event);
     return readList(event.sender);
   });
-  registerSyncIpc("nomi:projects:create", ((record: unknown) => {
+  ipcMain.handle("nomi:projects:create", async (event, record: unknown) => {
+    assertTrustedSender(event);
     if (record && typeof record === "object" && typeof (record as { rootPath?: unknown }).rootPath === "string") {
       throw new Error("Use nomi:workspace:open-folder to create or open folder-backed projects");
     }
     return createProject(record);
-  }) as (...args: never[]) => unknown);
+  });
   registerSyncIpc("nomi:projects:read", readProject as (...args: never[]) => unknown);
   // 不是打开项目用的：打开项目读盘要先登记，只走 nomi:surface:readProjectForOpening。
   ipcMain.handle("nomi:projects:read-async", (event, projectId: unknown) => {

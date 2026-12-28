@@ -6,7 +6,7 @@
  * 2. 打开的文件夹是另一个项目文件夹的副本：同一个项目 id 已经登记在另一个还在、还装着这个 id 的文件夹上。
  *    不改绑、不往任何一个里写，先拒绝（收敛单不变量 ⑤，协调 2026-10-29）。判定在 electron/workspace/workspaceRegistry.ts。
  *
- * 同步 IPC（新建项目）只带回错误信息文本，invoke 只带回 `类名: 信息`——类与自定义字段都过不来（见 ipcInvokeFailure.ts）。
+ * 新建项目和打开文件夹经 invoke 只带回 `类名: 信息`——类与自定义字段都过不来（见 ipcInvokeFailure.ts）。
  * 所以名字和要给人看的参数都写进信息里：照 ProjectTrashFailedError[原因]: 的写法。零依赖：主进程、渲染层都引它。
  */
 
