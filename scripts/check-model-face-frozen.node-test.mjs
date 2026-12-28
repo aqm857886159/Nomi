@@ -51,11 +51,11 @@ const MUTATIONS = [
   // 阳性对照（第一版真的漏报过，打印出来的是「0 个工具变了」）。
   ['只换目录顺序，一个字段都不改（KV-cache 前缀变了，逐工具比对看不见）', [
     ['electron/shared/agentCapabilities/verbs/readVerbs.ts',
-      'return [lookAtCanvas, readScript, readTimeline, previewTimeline, searchMedia, inspectMedia, listModels, checkJob, searchLibrary, readTranscript, findTranscript];',
-      'return [lookAtCanvas, readScript, readTimeline, previewTimeline, searchMedia, inspectMedia, listModels, searchLibrary, checkJob, readTranscript, findTranscript];'],
+      'return [lookAtCanvas, readScript, readTimeline, previewTimeline, searchMedia, listModels, checkJob, searchLibrary, readTranscript, findTranscript];',
+      'return [lookAtCanvas, readScript, readTimeline, previewTimeline, searchMedia, listModels, searchLibrary, checkJob, readTranscript, findTranscript];'],
   ], /目录\*\*顺序\*\*变了/],
   ['接模型那一族整族没接进装配', [
-    ['electron/shared/agentCapabilities/verbDeclarations.ts', ', ...onboardingVerbs()],', '],'],
+    ['electron/shared/agentCapabilities/verbDeclarations.ts', ', ...onboardingVerbs()', ''],
   ], /- connect_model_provider（.+onboardingVerbs\.ts 里声明了，没装配上）/],
 ]
 
