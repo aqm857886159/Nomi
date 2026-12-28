@@ -137,7 +137,7 @@ test('T02 240 → 90 frames + receipt + undo → PASS in request and direct', ()
 test('A saved cut that only passes once loadTimeline has repaired it → FAIL', () => {
   assert.equal(soundAsSaved(valid.after.timeline), true)
   for (const [name, damage] of Object.entries({
-    'overlapping captions': t => { t.textClips[1].startFrame = t.textClips[0].endFrame - 10 },
+    'unsorted captions': t => { t.textClips.reverse() },
     'duplicate clip id': t => { video(t)[1].id = video(t)[0].id },
     'content it cannot read': t => { t.textClips.push({ text: 'no id' }) },
     'a field from a newer version': t => { video(t)[0].blendMode = 'multiply' },
