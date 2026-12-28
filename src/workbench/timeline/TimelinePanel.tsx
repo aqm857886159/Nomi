@@ -318,7 +318,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
         viewportWidth={contentViewportWidth}
         onRegenerate={handleRegenerate}
         onArrange={handleArrange}
-        onAddMusic={openMusic}
+        onAddMusic={density === 'compact' ? openMusic : undefined}
         onOpenShortcuts={openShortcuts}
         onCollapse={onCollapse}
       />
