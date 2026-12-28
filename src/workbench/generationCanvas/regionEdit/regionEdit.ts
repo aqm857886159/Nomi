@@ -55,8 +55,6 @@ export function boxFromRegion(rect: RegionRect): AreaBox {
   return { left: thousandth(rect.x), top: thousandth(rect.y), right: thousandth(rect.x + rect.width), bottom: thousandth(rect.y + rect.height) }
 }
 
-export const regionFromBox = (box: AreaBox): RegionRect | null => regionFromDrag({ x: box.left, y: box.top }, { x: box.right, y: box.bottom })
-
 /** 框在原图上的像素：向外取整（宁可多圈一个像素，不把边上那一笔字切掉）。 */
 export function regionPixels(rect: RegionRect, size: PixelSize): { x: number; y: number; width: number; height: number } {
   const x = Math.floor(clamp(rect.x, 0, 1) * size.width)

@@ -55,7 +55,7 @@ export function requireOneGenerateTarget(args: unknown): void {
 const REFUSALS: Readonly<Record<AreaEditRefusal, string>> = {
   'no-node': 'No card with that id is on the canvas. Read the canvas again and use the id it shows now.',
   'no-picture': 'That card has no finished picture yet, so there is no area to edit. Generate the picture first, or pick a card that has one.',
-  'no-box': 'He has not boxed an area on that picture. The one-area editor is now open on it with this sentence filled in. Ask him to drag a box over the part to change and press generate there; call this again only if he asks you to.',
+  'no-box': 'He has not boxed an area on that picture. The one-area editor is now open on it. Ask him to check the edit text, drag a box over the part to change and press generate there; call this again only if he asks you to.',
   'no-model': 'None of the image models he has connected can edit one area. Tell him which model he could add; do not regenerate the whole picture unless he asks for that.',
   'too-large': 'That picture has too many pixels for the models that can edit one area. Tell him to crop it smaller first.',
   'too-small': 'That picture has too few pixels for the models that can edit one area. Tell him; do not regenerate the whole picture unless he asks for that.',
