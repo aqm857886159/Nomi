@@ -140,7 +140,7 @@ test('改了代码：选中的每道门都真叫到；一道红就拦，点名�
   assert.match(stderr, /BLOCKED/)
   assert.deepEqual([...new Set(marked(stderr, '✖'))], ['check:filesize'], stderr)
   const selected = selectedOf(stderr)
-  for (const name of ['typecheck', 'test:scan-guards', 'check:boundaries', 'lint:changed', 'check:vocabularies', 'check:i18n']) assert.ok(selected.includes(name), `改了 src 应选中 ${name}`)
+  for (const name of ['typecheck', 'test:scan-guards', 'check:boundaries', 'lint:changed', 'check:vocabularies', 'check:i18n', 'check:test-copy-literals']) assert.ok(selected.includes(name), `改了 src 应选中 ${name}`)
   assert.deepEqual(new Set([...marked(stderr, '✅'), 'check:filesize']), new Set(selected), '选中的门每道都要有结果，不能悄悄少一道')
   for (const name of selected.filter((item) => item.startsWith('check:') && item !== 'check:pr-judgement')) assert.ok(names.has(name), `${name} 选中了却没被叫到`)
   for (const name of ['lint:changed', 'typecheck']) assert.ok(names.has(name), `${name} 选中了却没被叫到`)
@@ -156,7 +156,7 @@ test('只改文档：代码那几道一道不叫；全过就放行', () => {
   const { status, stderr, names } = prePush()
   assert.equal(status, 0, stderr)
   assert.match(stderr, /✅ check:filesize/)
-  for (const name of ['typecheck', 'vitest', 'lint:changed', 'check:vocabularies', 'check:store-lifetime', 'check:i18n']) assert.ok(!names.has(name), `只改文档不该叫 ${name}`)
+  for (const name of ['typecheck', 'vitest', 'lint:changed', 'check:vocabularies', 'check:store-lifetime', 'check:i18n', 'check:test-copy-literals']) assert.ok(!names.has(name), `只改文档不该叫 ${name}`)
   // 输出如实说哪些只在云端跑
   assert.match(stderr, /只在 CI 跑的门共 \d+ 道/)
   assert.match(stderr, /check:site（本机只跑了 check:site-data）/)

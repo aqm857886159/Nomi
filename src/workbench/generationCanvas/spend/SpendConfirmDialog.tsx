@@ -54,7 +54,8 @@ export function SpendConfirmDialog() {
 
 function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState['pending']> }) {
   const { t } = useTranslation()
-  const resolvePending = useSpendConfirmStore((state) => state.resolvePending)
+  const decide = useSpendConfirmStore((state) => state.resolvePending)
+  const resolvePending = (ok: boolean, reason?: Parameters<typeof decide>[2]) => decide(ok, pending.cardKey, reason)
   const togglePlanRow = useSpendConfirmStore((state) => state.togglePlanRow)
   // B1：方向门单选，默认选第一个候选。
   const directionCandidates = pending.directionCandidates ?? []
@@ -91,8 +92,11 @@ function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState[
   }
 
   const width = pending.kind === 'contract' ? 680 : isAnchorCheckpoint ? 560 : 380
-  const close = (): void => resolvePending(false)
-  const agentNotice = isAgent ? t(pending.kind === 'plan' ? 'generationCommon.spend.agentNoticePlan' : 'generationCommon.spend.agentNotice') : null
+  const close = (): void => resolvePending(false, 'closed')
+  const decline = (): void => resolvePending(false, 'declined')
+  const agentNotice = pending.kind === 'trust'
+    ? t('runtime.capability.trustGateNotice')
+    : t(pending.kind === 'plan' ? 'generationCommon.spend.agentNoticePlan' : 'generationCommon.spend.agentNotice')
   // 标题栏：图标 + 名字 + （Agent 发起时）副标。名字元素由外壳给（Modal.Title，对话框的名字就是标题这一句）；
   // 副标在标题栏里紧跟名字（阅读顺序上就在名字后面），不进名字。最外层这一格占的是原来标题元素的位置（铺满关闭键左边）。
   const header: NonNullable<DesignModalProps['header']> = (title, rowAlignment) => (
@@ -182,18 +186,10 @@ function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState[
       list: pending.contract.shotList,
       message: pending.message,
       confirmLabel: pending.confirmLabel,
-      onBackToEdit: () => {
-        const cb = pending.onBackToEdit
-        resolvePending(false)
-        cb?.()
-      },
-      onTrialFirst: () => {
-        const cb = pending.onTrialFirst
-        resolvePending(false)
-        cb?.()
-      },
+      onBackToEdit: () => resolvePending(false, 'modify'),
+      onTrialFirst: () => resolvePending(false, 'trial'),
       cancelLabel,
-      onCancel: close,
+      onCancel: decline,
       onConfirm: () => resolvePending(true),
       t,
     })
@@ -278,7 +274,7 @@ function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState[
     <DecisionBar
       leading={pending.price ? <SpendConfirmEstimate price={pending.price} planRows={pending.planRows} /> : undefined}
       cancelLabel={pending.cancelLabel || cancelLabel}
-      onCancel={close}
+      onCancel={decline}
       cancelProps={{ 'data-spend-confirm-action': 'cancel' }}
       primaryLabel={incompletePolicy
         ? t('generationCommon.production.gate.openProductionPolicy')
@@ -440,7 +436,7 @@ function multiShotCardParts(props: {
  * 确认卡画的时候出错：这一张当「没同意」收掉（不发、不扣），说一句，排在后面的卡照常出。
  * 不收的话，错误一路冒到最外层，整个工作台换成「出错了」；等着这张卡的那次生成也永远停在「等待确认」。
  */
-class SpendCardBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
+class SpendCardBoundary extends React.Component<{ cardKey: string; children: React.ReactNode }, { failed: boolean }> {
   state = { failed: false }
 
   static getDerivedStateFromError(): { failed: boolean } {
@@ -449,7 +445,7 @@ class SpendCardBoundary extends React.Component<{ children: React.ReactNode }, {
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
     logRendererCrash('spend-confirm-boundary', error, info.componentStack, { boundary: 'spend-confirm' })
-    useSpendConfirmStore.getState().resolvePending(false)
+    useSpendConfirmStore.getState().resolvePending(false, this.props.cardKey)
     toast(i18n.t('generationCommon.spend.cardFailed'), 'error')
     this.setState({ failed: false })
   }
@@ -466,7 +462,7 @@ class SpendCardBoundary extends React.Component<{ children: React.ReactNode }, {
  * 渲染仍然按需：没有待确认时不挂卡。
  */
 export function SpendConfirmHost(): JSX.Element | null {
-  const pending = useSpendConfirmStore((state) => Boolean(state.pending))
+  const pending = useSpendConfirmStore((state) => state.pending?.cardKey)
   // E2E 专用桥（照 ConfirmDialogHost 既有写法），全 app 只在这一处挂：仅当 localStorage['__nomiE2E']==='1' 时把**真实**
   // requestConfirm 挂到 window，供走查在真 app 里驱动同一条确认管线（见 tests/ux/spend-confirm-a11y.walk.mjs）。
   // 挂在常驻的宿主上（卡本身只在有待确认时才挂）。生产从不置该标志 → 永不暴露，非并行实现。
@@ -480,5 +476,5 @@ export function SpendConfirmHost(): JSX.Element | null {
       // localStorage 不可用 → 跳过
     }
   }, [])
-  return pending ? <SpendCardBoundary><SpendConfirmDialog /></SpendCardBoundary> : null
+  return pending ? <SpendCardBoundary cardKey={pending}><SpendConfirmDialog /></SpendCardBoundary> : null
 }

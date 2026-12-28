@@ -271,13 +271,14 @@ export function createRendererCanvasWriteVerifiedInvocationFactory(
         throw new CapabilityInvocationError("capability_input_invalid");
       }
       const admission = buildCanvasWriteAdmissionForOperation(rawEvidence, semanticInput);
+      const canonicalInput = deepFreeze(admission.canonicalInput ?? semanticInput);
       const caller = Object.freeze({ kind: "embedded-agent" as const, requestId, toolCallId });
       const verify = async (): Promise<RendererAuthorityEvidence> => rendererEvidence(await registry.verifyProjectSession(session), caller);
       const evidence = await verify();
       return mintCapabilityInvocation({
         capability: CANVAS_WRITE_CAPABILITY,
         policyRevision: CANVAS_WRITE_INVOCATION_POLICY_REVISION,
-        semanticInput,
+        semanticInput: canonicalInput,
         evidence,
         revalidate: verify,
         target: admission.target,
@@ -320,14 +321,15 @@ export function createRendererDirectorWriteVerifiedInvocationFactory(
       } catch {
         throw new CapabilityInvocationError("capability_input_invalid");
       }
-      const admission = buildDirectorWriteAdmission(rawEvidence, directorWriteReferenceIds(semanticInput));
+      const admission = buildDirectorWriteAdmission(rawEvidence, directorWriteReferenceIds(semanticInput), semanticInput);
+      const canonicalInput = deepFreeze(admission.canonicalInput ?? semanticInput);
       const caller = Object.freeze({ kind: "embedded-agent" as const, requestId, toolCallId });
       const verify = async (): Promise<RendererAuthorityEvidence> => rendererEvidence(await registry.verifyProjectSession(session), caller);
       const evidence = await verify();
       return mintCapabilityInvocation({
         capability: DIRECTOR_WRITE_CAPABILITY,
         policyRevision: DIRECTOR_WRITE_INVOCATION_POLICY_REVISION,
-        semanticInput,
+        semanticInput: canonicalInput,
         evidence,
         revalidate: verify,
         target: admission.target,
@@ -364,13 +366,14 @@ export function createRendererCanvasDeleteVerifiedInvocationFactory(
         throw new CapabilityInvocationError("capability_input_invalid");
       }
       const admission = buildCanvasDeleteAdmission(rawEvidence, semanticInput);
+      const canonicalInput = deepFreeze(admission.canonicalInput ?? semanticInput);
       const caller = Object.freeze({ kind: "embedded-agent" as const, requestId, toolCallId });
       const verify = async (): Promise<RendererAuthorityEvidence> => rendererEvidence(await input.registry.verifyProjectSession(input.session), caller);
       const evidence = await verify();
       return mintCapabilityInvocation({
         capability: CANVAS_DELETE_CAPABILITY,
         policyRevision: CANVAS_DELETE_INVOCATION_POLICY_REVISION,
-        semanticInput,
+        semanticInput: canonicalInput,
         evidence,
         revalidate: verify,
         target: admission.target,

@@ -145,7 +145,7 @@ export function NoTextModelRecoveryCard({
 
   return (
     <div data-role="assistant" data-agent-pointer="apimart">
-      <p className="m-0 text-pretty text-body leading-relaxed text-nomi-ink-60">{t('onboardingProviders.entries.agentPointerBody')}</p>
+      <p className="m-0 text-body leading-relaxed text-nomi-ink-60">{t('onboardingProviders.entries.agentPointerBody')}</p>
       <WorkbenchButton variant="primary" className="mt-3.5 h-9 rounded-full px-[18px] text-body" onClick={openConnect} data-agent-pointer-action="apimart">
         <IconPlugConnected />
         {t('onboardingProviders.entries.agentPointerTitle')}

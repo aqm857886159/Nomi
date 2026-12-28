@@ -10,7 +10,7 @@ vi.mock('./availableModels', async (importOriginal) => ({
 }))
 
 import { applyCanvasToolCall, resolveCanvasToolNodeId } from './applyCanvasToolCall'
-import { resetClientIdRegistry } from './clientIdRegistry'
+import { resetClientIdRegistry, resolveCanvasNodeReference } from './clientIdRegistry'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import {
   indexMaterializedNodes,
@@ -100,12 +100,26 @@ describe('create_canvas_nodes idempotency lives in the write boundary', () => {
     const original = structuredClone(useGenerationCanvasStore.getState().nodes[0])
     await applyCanvasToolCall('create_canvas_nodes', row('video'))
     await applyCanvasToolCall('create_canvas_nodes', row('video'))
-    await applyCanvasToolCall('create_canvas_nodes', row('image'))
+    const reusedImage = (await applyCanvasToolCall('create_canvas_nodes', row('image'))) as {
+      clientIdToNodeId: Record<string, string>
+    }
     const nodes = useGenerationCanvasStore.getState().nodes
     expect(nodes).toHaveLength(2)
     expect(nodes.find(node => node.kind === 'image')).toEqual(original)
-    expect(nodes.find(node => node.kind === 'video')?.meta).toMatchObject({ shotId: 's1', storyboardDesignId: 'd' })
-    expect(resolveCanvasToolNodeId('s1')).toBe(original.id)
+    const video = nodes.find(node => node.kind === 'video')
+    expect(video?.meta).toMatchObject({ shotId: 's1', storyboardDesignId: 'd' })
+    expect(reusedImage.clientIdToNodeId.s1).toBe(original.id)
+    expect(resolveCanvasNodeReference('s1', nodes)).toEqual({
+      kind: 'ambiguous',
+      requestedId: 's1',
+      candidates: expect.arrayContaining([
+        expect.objectContaining({ id: original.id }),
+        expect.objectContaining({ id: video!.id }),
+      ]),
+    })
+    if (version === 'current') {
+      expect(resolveCanvasToolNodeId('image:s1', nodes)).toBe(original.id)
+    }
   })
 
   const args = () => ({

@@ -77,15 +77,24 @@ function normalizeEdgeMode(raw: unknown): GenerationCanvasEdgeMode | undefined {
   return typeof raw === 'string' && EDGE_MODES.has(raw) ? (raw as GenerationCanvasEdgeMode) : undefined
 }
 
-/** create 携带边 / connect_canvas_edges 共用的边参数归一（clientId→真实 id + mode 白名单）。 */
+/** create 携带边 / connect_canvas_edges 共用的边参数归一（同批 clientId 优先，再查活画布 + mode 白名单）。 */
 function normalizePlannedEdges(
   rawEdges: unknown[],
+  localClientIdToNodeId?: Readonly<Record<string, string>>,
 ): Array<{ source: string; target: string; mode?: GenerationCanvasEdgeMode; order?: number }> {
+  const liveNodes = readGenerationCanvasSnapshot().nodes
+  const resolveEndpoint = (raw: string): string => {
+    const trimmed = raw.trim()
+    if (!trimmed) return ''
+    const local = localClientIdToNodeId?.[trimmed]
+    if (local) return local
+    return resolveNodeId(trimmed, liveNodes)
+  }
   return rawEdges
     .map((raw) => (raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}))
     .map((edge) => ({
-      source: resolveNodeId(String(edge.sourceClientId || edge.source || '').trim()),
-      target: resolveNodeId(String(edge.targetClientId || edge.target || '').trim()),
+      source: resolveEndpoint(String(edge.sourceClientId || edge.source || '')),
+      target: resolveEndpoint(String(edge.targetClientId || edge.target || '')),
       ...(normalizeEdgeMode(edge.mode) ? { mode: normalizeEdgeMode(edge.mode) } : {}),
       ...(typeof edge.order === 'number' && Number.isFinite(edge.order) ? { order: edge.order } : {}),
     }))
@@ -93,8 +102,8 @@ function normalizePlannedEdges(
 }
 
 /** S6-4 锁求值要把 LLM 口中的 clientId 翻译成真实节点 id 再查锁面(gate 调用方用)。 */
-function resolveNodeId(id: string): string {
-  return resolveCanvasToolNodeId(id)
+function resolveNodeId(id: string, liveNodes = readGenerationCanvasSnapshot().nodes): string {
+  return resolveCanvasToolNodeId(id, liveNodes)
 }
 
 /**
@@ -537,7 +546,7 @@ export async function applyCanvasToolCall(
     let connectedCount = 0
     let skippedEdges: unknown[] = []
     if (rawPlanEdges.length) {
-      const outcome = inCtx(() => generationCanvasTools.connect_nodes(normalizePlannedEdges(rawPlanEdges)))
+      const outcome = inCtx(() => generationCanvasTools.connect_nodes(normalizePlannedEdges(rawPlanEdges, clientIdToNodeId)))
       connectedCount = outcome.connected
       skippedEdges = outcome.skipped
     }
