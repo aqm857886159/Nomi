@@ -8,7 +8,7 @@ import { readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
 import { findRegisteredWorkspaceRootAsync, listRegisteredWorkspaceRootsAsync } from "./workspaceRegistry";
 import { inspectWorkspaceSync } from "./workspaceSync";
 import { openWorkspaceConflict } from "../projects/repository";
-import { batchWorkspaceSyncReader, readWorkspaceSyncBaseline, readWorkspaceSyncBaselineAsync, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
+import { batchWorkspaceSyncReader, nativeDirectoryInstanceAsync, readWorkspaceSyncBaseline, readWorkspaceSyncBaselineAsync, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
 
 type ProjectLookup = (projectId: string) => unknown | Promise<unknown>;
 
@@ -35,6 +35,8 @@ async function inspectProjectSync(
     if (latest === undefined && !fallback) throw unavailable();
     return latest ?? fallback;
   });
+  // 只在首次登记时绑定检查前的目录。写入口会复核实例，不能给旧表用当前副本追补授权。
+  const nativeInstance = baseline === null && intent !== "open" ? await nativeDirectoryInstanceAsync(rootPath) : undefined;
   const inspection = await inspect(rootPath, id, baseline ?? undefined);
   if (intent === "open" && !inspection.manifestExists && !inspection.backupExists) {
     throw new Error("Project folder is unavailable");
@@ -72,7 +74,8 @@ async function inspectProjectSync(
   const repair = baseline && current.contentHash !== baseline.contentHash
     && (inspection.status === "ready" || inspection.status === "missing-assets");
   if (baseline && !adopt && !repair) return inspection;
-  const written = await writeWorkspaceSyncBaselineAsync(settingsRoot, id, current, { inspected: baseline });
+  const written = await writeWorkspaceSyncBaselineAsync(settingsRoot, id,
+    nativeInstance ? { ...current, nativeInstance } : current, { inspected: baseline });
   if (adopt && !written) throw unavailable();
   // 首登或采纳成功后，复读即使暂时读不到表，也只能认刚写成的版本。
   return written && repair && !adopt ? inspection : recheck(written ? current : null);

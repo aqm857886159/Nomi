@@ -1,26 +1,29 @@
-import type { ProjectRenameCommand, ProjectRenameReceipt } from '../../../electron/shared/contracts/projectSave'
+import type { ProjectRenameCommand, ProjectRenameReceipt, RenameIdentity } from '../../../electron/shared/contracts/projectSave'
 import { ProjectNameConflictError } from '../../../electron/shared/contracts/projectSaveFailure'
 import { assertProjectAgentBinding, sameProjectAgentBinding } from '../../../electron/shared/projectBinding'
 import type { WorkbenchProjectSummary as Summary } from './projectRecordSchema'
 
-function projectIdentity(target: Summary) {
-  const { id: projectId, immutableProjectUuid, projectGeneration, nativeDirectoryInstance } = target
-  if (immutableProjectUuid !== undefined || projectGeneration !== undefined) {
-    if (!immutableProjectUuid || !projectGeneration) return null
-    const expectedBinding = { projectId, immutableProjectUuid, projectGeneration }
-    try {
-      assertProjectAgentBinding(expectedBinding)
-      return { expectedBinding }
-    } catch {
-      return null
-    }
+export function openedProjectBinding({ id: projectId, immutableProjectUuid, projectGeneration }: Summary) {
+  if (immutableProjectUuid === undefined && projectGeneration === undefined) return undefined
+  const binding = { projectId, immutableProjectUuid: immutableProjectUuid ?? '', projectGeneration: projectGeneration ?? 0 }
+  assertProjectAgentBinding(binding)
+  return binding
+}
+
+function projectIdentity(target: Summary): RenameIdentity | null {
+  const { id: projectId, nativeDirectoryInstance } = target
+  try {
+    const expectedBinding = openedProjectBinding(target)
+    if (expectedBinding) return { expectedBinding, ...(nativeDirectoryInstance ? { expectedRootInstance: nativeDirectoryInstance } : {}) }
+  } catch {
+    return null
   }
   if (target.rootPath) return nativeDirectoryInstance ? { expectedInstance: nativeDirectoryInstance } : null
   return { expectedInstance: projectId + '/' + target.createdAt }
 }
 
 export function sameProjectInstance(a: Summary, b: Summary): boolean {
-  if (a.id !== b.id || a.rootPath !== b.rootPath) return false
+  if (a.id !== b.id || a.rootPath !== b.rootPath || a.nativeDirectoryInstance !== b.nativeDirectoryInstance) return false
   const left = projectIdentity(a)
   const right = projectIdentity(b)
   if (!left || !right) return false
@@ -62,7 +65,8 @@ export function applyRenameReceipt(summary: Summary, receipt: ProjectRenameRecei
     || (summary.revision === receipt.parentRevision && summary.name !== receipt.previousName)) return null
   const identity = projectIdentity(summary)
   if (!identity || (identity.expectedBinding
-    ? !receipt.expectedBinding || !sameProjectAgentBinding(identity.expectedBinding, receipt.expectedBinding)
+    ? !receipt.expectedBinding || identity.expectedRootInstance !== receipt.expectedRootInstance
+      || !sameProjectAgentBinding(identity.expectedBinding, receipt.expectedBinding)
     : identity.expectedInstance !== receipt.expectedInstance)) return null
   return { ...summary, ...nameFields(receipt), draft: undefined, autoName: undefined }
 }
@@ -106,7 +110,9 @@ export async function renamePreview(
     previousName: current.name, name, updatedAt: now, savedAt: now, lastKnownRootPath: '',
     fingerprint: await fingerprint,
     ...(!indexed ? { registrationPending: true } : {}),
-    ...(command.expectedBinding ? { expectedBinding: command.expectedBinding } : { expectedInstance: command.expectedInstance }),
+    ...(command.expectedBinding
+      ? { expectedBinding: command.expectedBinding, ...(command.expectedRootInstance ? { expectedRootInstance: command.expectedRootInstance } : {}) }
+      : { expectedInstance: command.expectedInstance }),
   }
   if (indexed && JSON.stringify(read()) === JSON.stringify(next)) lastPreviewRename = receipt
   return receipt

@@ -15,7 +15,9 @@ const binding = z.custom<ProjectBinding>((value: unknown) => {
 const token = z.string().min(1).refine(value => value === value.trim())
 const revision = z.number().int().safe().nonnegative()
 const root = z.string().refine(value => value.trim().length > 0)
-const target = { expectedBinding: binding.optional(), expectedRootPath: root.optional() }
+const directory = z.string().regex(/^[0-9a-f]{64}$/)
+// 本次读到的目录是额外约束，不能代替 UUID，也不进入随项目同步的记录。
+const target = { expectedBinding: binding.optional(), expectedRootPath: root.optional(), expectedRootInstance: directory.optional() }
 
 const content = z.object({
   kind: z.literal('content'),
@@ -39,7 +41,8 @@ const rename = z.object({
   kind: z.literal('rename'),
   expectedRootPath: root,
   expectedBinding: binding.optional(),
-  expectedInstance: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  expectedRootInstance: directory.optional(),
+  expectedInstance: directory.optional(),
   expectedName: z.string().trim().min(1),
   nextName: z.string().trim(),
   operationId: token,
@@ -53,9 +56,9 @@ type NoRecord = Partial<Record<
   'projectGeneration' | 'lastKnownRootPath' | 'viewportsOnly', never
 >>
 type NoRename = NoRecord & Partial<Record<'expectedName' | 'nextName' | 'expectedInstance' | 'operationId' | 'undoOf', never>>
-type RenameIdentity =
-  | { expectedBinding: ProjectBinding; expectedInstance?: never }
-  | { expectedInstance: string; expectedBinding?: never }
+export type RenameIdentity =
+  | { expectedBinding: ProjectBinding; expectedRootInstance?: string; expectedInstance?: never }
+  | { expectedInstance: string; expectedBinding?: never; expectedRootInstance?: never }
 
 export type ProjectContentCommand = z.infer<typeof content> & NoRename
 export type ProjectViewportsCommand = z.infer<typeof viewports> & NoRename & { baseRevision?: never; keepOriginal?: never }
@@ -67,7 +70,7 @@ export type ProjectSaveCommand = ProjectContentCommand | ProjectViewportsCommand
 export const projectSaveCommandSchema = z.discriminatedUnion('kind', [content, viewports, rename])
   .refine((command): command is ProjectSaveCommand => command.kind !== 'rename' ||
     (command.expectedBinding !== undefined && !('expectedInstance' in command)) ||
-    (command.expectedInstance !== undefined && !('expectedBinding' in command)))
+    (command.expectedInstance !== undefined && !('expectedBinding' in command) && !('expectedRootInstance' in command)))
 
 export function isProjectRenameNoop(command: ProjectRenameCommand): boolean {
   const nextName = command.nextName.trim()

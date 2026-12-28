@@ -85,7 +85,7 @@ function readSettledWorkspaceProjectIdentity(actualRootPath: string): WorkspaceP
 }
 
 type OpenedWorkspace = Readonly<{ projectId: string; rootPath: string } & (
-  | { binding: ProjectBinding }
+  | { binding: ProjectBinding; instance?: string }
   | { instance: string }
 )>;
 
@@ -100,7 +100,7 @@ function openedWorkspace(projectId: string, opened: unknown): OpenedWorkspace | 
   const binding = { projectId, immutableProjectUuid, projectGeneration };
   try {
     assertProjectAgentBinding(binding);
-    return { projectId, rootPath, binding };
+    return { projectId, rootPath, binding, ...(instance ? { instance } : {}) };
   } catch {
     return null;
   }

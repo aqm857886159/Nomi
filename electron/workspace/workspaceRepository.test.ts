@@ -20,6 +20,7 @@ import { workspaceProjectBackupFile, workspaceProjectFile, workspaceProjectQuara
 import { bindWorkspaceLocation, bindWorkspaceLocations, findRecentWorkspace, recentWorkspacesPath, removeWorkspaceReference } from "./workspaceRegistry";
 import { WorkspaceProjectIdentityUnavailableError } from "./workspaceTypes";
 import { ensureWorkspaceProjectIdentity } from "./workspaceProjectIdentity";
+import { nativeDirectoryInstance } from "./workspaceSyncBaseline";
 import {
   releaseWorkspaceManifestLock,
   tryAcquireWorkspaceManifestLock,
@@ -163,7 +164,10 @@ describe("workspace repository", () => {
 
     const read = readWorkspaceProject(created.id, repoDeps);
 
-    expect(read).toEqual(created);
+    const instance = nativeDirectoryInstance(selectedRoot);
+    expect(instance).toBeTruthy();
+    expect(read).toEqual({ ...created, nativeDirectoryInstance: instance });
+    expect(JSON.parse(fs.readFileSync(workspaceProjectFile(selectedRoot), "utf8"))).not.toHaveProperty("nativeDirectoryInstance");
   });
 
   it("saves payload into .nomi/project.json", async () => {

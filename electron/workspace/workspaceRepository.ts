@@ -4,7 +4,7 @@ import {
   type ProjectContentCommand, type ProjectRenameCommand, type ProjectRenameReceipt,
   type ProjectSaveCommand, type ProjectViewportsCommand,
 } from "../shared/contracts/projectSave";
-import { stageWorkspaceWrite, type RenameTicket, type WorkspaceWrite, type WorkspaceWriteResult } from "./workspaceProjectWrite";
+import { keepOriginalProjectFile, stageWorkspaceWrite, type RenameTicket, type WorkspaceWrite, type WorkspaceWriteResult } from "./workspaceProjectWrite";
 import { availableProjectName } from "../shared/projectNaming";
 import { readRegisteredManifestFallback, readWorkspaceProjectSummary, type WorkspaceProjectSummary, type WorkspaceReadRecord } from "./workspaceProjectSummary";
 import { sameProjectAgentBinding, type ProjectBinding } from "../shared/projectBinding";
@@ -12,7 +12,7 @@ import fs from "node:fs";
 import crypto from "node:crypto";
 import path from "node:path";
 import pLimit from "p-limit";
-import { readJsonFile, writeJsonBytesAtomicAsync } from "../jsonFile";
+import { readJsonFile } from "../jsonFile";
 import { inputPayload, workspaceCreateInitInput } from "./workspaceManifestInit";
 import { legacyProjectFile, hasLegacyProjectFileAsync, migrateLegacyProjectFolder, migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
 import {
@@ -46,7 +46,7 @@ import {
   type WorkspaceOrigin,
   type WorkspaceProjectRecordV2,
 } from "./workspaceTypes";
-import { workspaceFileStamp, workspaceProjectBackupFile, workspaceProjectFile, workspaceProjectOriginalFile } from "./workspacePaths";
+import { workspaceFileStamp, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import { repairCanvasLogDamage } from "./canvasLogDamageRepair";
 import {
   drainWorkspaceSyncBaselines, hasWorkspaceReadTarget, nativeDirectoryInstance, nativeDirectoryInstanceAsync, readWorkspaceSyncBaseline,
@@ -188,7 +188,7 @@ export function createWorkspaceProject(
   if (!existingId && prior) throw new Error("Workspace id is already registered");
   let nativeInstance: string | undefined;
   const initialized = initializeWorkspace(rootPath, { ...initial, onFresh: () => {
-    if (input.origin?.source === "native" && path.dirname(rootPath) === input.origin.nativeRootPath) {
+    if (input.origin?.source === "folder" || (input.origin?.source === "native" && path.dirname(rootPath) === input.origin.nativeRootPath)) {
       nativeInstance = nativeDirectoryInstance(rootPath);
     }
   } });
@@ -226,7 +226,7 @@ export async function createWorkspaceProjectAsync(
     if (!existingId && prior) throw new Error("Workspace id is already registered");
     let instance: Promise<string | undefined> | undefined;
     const initialized = await initializeWorkspaceAsync(rootPath, { ...initial, onFresh: () => {
-      if (input.origin?.source === "native" && path.dirname(rootPath) === input.origin.nativeRootPath) {
+      if (input.origin?.source === "folder" || (input.origin?.source === "native" && path.dirname(rootPath) === input.origin.nativeRootPath)) {
         instance = nativeDirectoryInstanceAsync(rootPath);
       }
     } });
@@ -292,8 +292,8 @@ export function readWorkspaceProject(
     return null;
   }
   const record = normalizeWorkspaceProjectRecord({ ...repairCanvasLogDamage(manifest, entry.rootPath), lastKnownRootPath: entry.rootPath });
-  return !record.immutableProjectUuid && instance && instance === nativeDirectoryInstance(entry.rootPath)
-    ? { ...record, nativeDirectoryInstance: instance } : record;
+  if (instance && instance !== nativeDirectoryInstance(entry.rootPath)) throw new Error("project_binding_stale");
+  return instance ? { ...record, nativeDirectoryInstance: instance } : record;
 }
 
 export async function readWorkspaceProjectAsync(
@@ -318,8 +318,8 @@ export async function readWorkspaceProjectAsync(
     return null;
   }
   const record = normalizeWorkspaceProjectRecord({ ...repairCanvasLogDamage(manifest, rootPath), lastKnownRootPath: rootPath });
-  return !record.immutableProjectUuid && instance && instance === await nativeDirectoryInstanceAsync(rootPath)
-    ? { ...record, nativeDirectoryInstance: instance } : record;
+  if (instance && instance !== await nativeDirectoryInstanceAsync(rootPath)) throw new Error("project_binding_stale");
+  return instance ? { ...record, nativeDirectoryInstance: instance } : record;
 }
 
 const projectSaveLimits = new Map<string, ReturnType<typeof pLimit>>();
@@ -362,27 +362,6 @@ export async function drainWorkspacePersistenceWrites(): Promise<void> {
     await Promise.allSettled([...pendingWorkspaceWrites]);
   }
   await drainWorkspaceSyncBaselines();
-}
-
-/**
- * 渲染层读出「盘上这份里有这一版认不出的内容」时随记录带来 keepOriginal（按域分列）：
- * 第一次覆盖之前把盘上的原字节为每个域各另存一份。名字由原因和那部分内容决定，已经留过就不再写。
- * 写不成就抛，这次不覆盖项目文件。
- */
-async function keepOriginalProjectFile(rootPath: string, keepOriginal: ProjectContentCommand["keepOriginal"]): Promise<void> {
-  if (!keepOriginal?.length) return;
-  let originalBytes: Buffer | null = null;
-  for (const item of keepOriginal) {
-    const contentHash = crypto.createHash("sha256").update(item.content).digest("hex").slice(0, 12);
-    const target = workspaceProjectOriginalFile(rootPath, item.reason, contentHash);
-    try {
-      if ((await fs.promises.stat(target)).size > 0) continue;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
-    }
-    originalBytes ??= await fs.promises.readFile(workspaceProjectFile(rootPath));
-    await writeJsonBytesAtomicAsync(target, originalBytes);
-  }
 }
 
 type WorkspaceSaveRecord = WorkspaceProjectRecordV2 & WorkspaceConflictNotice;
@@ -433,7 +412,10 @@ function writeWorkspaceProject(
 ): Promise<{ record: WorkspaceSaveRecord; receipt?: ProjectRenameReceipt } | null> {
   // 同项目已有写入时，旧库可能尚无持久化目录凭据。交给队列前锁定这一次看见的目录。
   const submittedRoot = submitted?.entry.rootPath;
-  let instance = submitted?.instance;
+  // 入队时看到的目录不能覆盖窗口打开或卡片列出时的凭据。锁内还会再验同一实体。
+  const opened = command.kind === "update" ? undefined : command.expectedRootInstance;
+  if (opened && submitted?.instance && opened !== submitted.instance) throw new Error("project_binding_stale");
+  let instance = opened ?? submitted?.instance;
   if (submitted && !submitted.entry.missing && !instance && projectSaveLimits.has(resolvedProjectDirKey(projectId, deps))) {
     instance = nativeDirectoryInstance(submitted.entry.rootPath);
     if (!instance) throw new Error("project_binding_stale");
@@ -458,11 +440,14 @@ function writeWorkspaceProject(
     const kind = command.kind === "update" ? command.intent : command.kind;
     const checkInstance = () => readWorkspaceSyncBaselineAsync(deps.settingsRoot, projectId, rootPath);
     await checkInstance();
+    if (opened && await findRegisteredWorkspaceRootAsync(deps.settingsRoot, projectId, opened) !== rootPath) {
+      throw new Error("project_binding_stale");
+    }
     // 改名不是打开，不能借它把根目录旧稿迁移成新版。
     if (!hasWorkspaceManifest(rootPath)) {
       if (kind === "rename") throw new Error("project_binding_stale");
       // 迁移本身会建目录、写清单。排队时看见的原件必须在迁移前就核对，不能等到正文提交。
-      if (await findRegisteredWorkspaceRootAsync(deps.settingsRoot, projectId, instance) !== rootPath) {
+      if (!opened && await findRegisteredWorkspaceRootAsync(deps.settingsRoot, projectId, instance) !== rootPath) {
         throw new Error("project_binding_stale");
       }
       await readManifestOrMigrateLegacyAsync(rootPath, { settingsRoot: deps.settingsRoot, projectId, instance });

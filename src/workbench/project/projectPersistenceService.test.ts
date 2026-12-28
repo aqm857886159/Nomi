@@ -150,7 +150,7 @@ describe('v0.24.1 project persistence', () => {
   })
 
   it('remembers each category across a pan-only close without saving content, history or recency', async () => {
-    const { original, readDisk, save, reopen, bytes, originalBytes, rootPath } = await open('A')
+    const { original, hydrated, readDisk, save, reopen, bytes, originalBytes, rootPath } = await open('A')
     const order = async () => (await listLocalProjects()).map(project => project.id)
     const initialOrder = await order()
     expect(initialOrder.length).toBeGreaterThan(1)
@@ -175,7 +175,11 @@ describe('v0.24.1 project persistence', () => {
     expect(saved.updatedAt).toBe(original.updatedAt)
     expect(saved.revision).toBe(original.revision)
     expect(await order()).toEqual(initialOrder)
-    expect(save.mock.calls[0]?.[1]).toEqual({ expectedRootPath: rootPath, kind: 'viewports', payload: { categoryViewports: { shots, cast } } })
+    expect(save.mock.calls[0]?.[1]).toEqual({
+      expectedRootPath: rootPath, expectedRootInstance: hydrated.nativeDirectoryInstance,
+      expectedBinding: { projectId: hydrated.id, immutableProjectUuid: hydrated.immutableProjectUuid, projectGeneration: hydrated.projectGeneration },
+      kind: 'viewports', payload: { categoryViewports: { shots, cast } },
+    })
     expect(saved.payload).toEqual({ ...original.payload, categoryViewports: { shots, cast } })
     expect(save).toHaveBeenCalledTimes(1)
     await dispose?.()
@@ -203,7 +207,7 @@ describe('v0.24.1 project persistence', () => {
   })
 
   it('keeps opening fit out of a node edit and a later cast-only close', async () => {
-    const { readDisk, save, rootPath } = await open('A')
+    const { hydrated, readDisk, save, rootPath } = await open('A')
     workbench().rememberCategoryViewport('shots', { zoom: 0.2, offset: { x: 16, y: 16 }, automatic: true })
     const projected = readCurrentWorkbenchProjectPayload()
     canvas().updateNodePrompt(canvas().nodes[0]!.id, 'manual edit')
@@ -215,7 +219,11 @@ describe('v0.24.1 project persistence', () => {
     workbench().setActiveCategoryId('cast')
     workbench().rememberCategoryViewport('cast', cast)
     await persistActiveWorkbenchProjectNow('close')
-    expect(save.mock.calls[1]?.[1]).toEqual({ expectedRootPath: rootPath, kind: 'viewports', payload: { categoryViewports: { cast } } })
+    expect(save.mock.calls[1]?.[1]).toEqual({
+      expectedRootPath: rootPath, expectedRootInstance: hydrated.nativeDirectoryInstance,
+      expectedBinding: { projectId: hydrated.id, immutableProjectUuid: hydrated.immutableProjectUuid, projectGeneration: hydrated.projectGeneration },
+      kind: 'viewports', payload: { categoryViewports: { cast } },
+    })
     expect(readDisk().payload.categoryViewports).toEqual({ cast })
   })
 

@@ -23,7 +23,7 @@ async function save(id: string, input: unknown) {
 function seedDisk(name: string) {
   const base = createProjectRecord({ id: PROJECT_ID, name, createdAt: 1, updatedAt: 1 })
   disk.set(PROJECT_ID, {
-    ...base, id: PROJECT_ID, name, thumbStyle: 'warm', seedKey: 'seed-a', revision: 1, lastKnownRootPath: root,
+    ...base, id: PROJECT_ID, name, nativeDirectoryInstance: 'a'.repeat(64), thumbStyle: 'warm', seedKey: 'seed-a', revision: 1, lastKnownRootPath: root,
     immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1,
   })
 }
@@ -88,7 +88,10 @@ describe('autosave never owns the project name', () => {
     seedDisk('Old name')
     await openAndAutosaveAfter(null)
     expect(sentToMain).toHaveLength(1)
-    expect(sentToMain[0]).toMatchObject({ kind: 'content', baseRevision: 1, expectedRootPath: root })
+    expect(sentToMain[0]).toMatchObject({
+      kind: 'content', baseRevision: 1, expectedRootPath: root, expectedRootInstance: 'a'.repeat(64),
+      expectedBinding: { projectId: PROJECT_ID, immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1 },
+    })
     expect(sentToMain[0]).not.toHaveProperty('id')
     expect(sentToMain[0]).not.toHaveProperty('name')
   })

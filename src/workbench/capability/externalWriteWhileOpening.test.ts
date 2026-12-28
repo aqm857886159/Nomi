@@ -41,6 +41,7 @@ import { listProjects, projectDirById, readProject, saveProject } from '../../..
 import { projectSaveRequestSchema, type ProjectSaveCommand } from '../../../electron/shared/contracts/projectSave'
 import type { ProjectBinding } from '../../../electron/shared/projectBinding'
 import { registerOnboardingDemoAssetSourceDir } from '../../../electron/onboarding/demoAssetSource'
+import { ensureWorkspaceProjectIdentity } from '../../../electron/workspace/workspaceProjectIdentity'
 import { bindWorkspaceLocation } from '../../../electron/workspace/workspaceRegistry'
 import { inspectWorkspaceSync, workspaceFingerprint } from '../../../electron/workspace/workspaceSync'
 import type { WorkspaceSyncBaseline } from '../../../electron/workspace/workspaceSyncBaseline'
@@ -478,14 +479,18 @@ describe('first opening a project without a UUID', () => {
     expect(trace.saved).toMatchObject({ ...identity, rootPath, revision: disk.revision })
     // NomiStudioApp.acceptSaved 接回执时使用的实例、路径和版本条件。
     expect.soft(sameProjectInstance(active, trace.saved!)).toBe(true)
-    expect.soft(trace.saved!.nativeDirectoryInstance).toBeUndefined()
+    expect.soft(trace.saved!.nativeDirectoryInstance).toBe(trace.before!.nativeDirectoryInstance)
     expect.soft(rejected).toBeUndefined()
     expect.soft(opened).toMatchObject({ ...identity, rootPath, revision })
-    expect.soft(opened.nativeDirectoryInstance).toBeUndefined()
-    expect.soft(sent.find(item => item.kind === 'rename')).toMatchObject({ expectedBinding: binding, expectedRootPath: rootPath })
+    expect.soft(opened.nativeDirectoryInstance).toBe(trace.before!.nativeDirectoryInstance)
+    expect.soft(sent.find(item => item.kind === 'rename')).toMatchObject({
+      expectedBinding: binding, expectedRootPath: rootPath, expectedRootInstance: trace.before!.nativeDirectoryInstance,
+    })
     expect.soft(receipt).toMatchObject({ expectedBinding: binding, parentRevision: revision, revision: revision + 1, name: nextName })
     expect.soft(afterRename).toMatchObject({ ...identity, name: nextName, revision: revision + 1, payload: prepared.payload })
-    expect.soft(sent.find(item => item.kind === 'content')).toMatchObject({ baseRevision: revision + 1, expectedRootPath: rootPath })
+    expect.soft(sent.find(item => item.kind === 'content')).toMatchObject({
+      baseRevision: revision + 1, expectedRootPath: rootPath, expectedBinding: binding, expectedRootInstance: trace.before!.nativeDirectoryInstance,
+    })
     expect(active).toMatchObject({ ...identity, rootPath, name: nextName, revision: revision + 1 })
     expect(disk).toMatchObject({ name: nextName, revision: revision + 2 })
     expect(trace.saved).toMatchObject({ name: nextName, revision: revision + 2 })
@@ -495,6 +500,62 @@ describe('first opening a project without a UUID', () => {
 
   it.each(['v0.20.0-library', mediaExample])('keeps the committed identity through the first rename and autosave (%s)',
     group => firstRename(group))
+
+  it('rejects autosave to a different UUID at the opened path with the same id and revision', async () => {
+    const { id, rootPath, file, backup, revision, read, confirmed } = await registeredOldProject('v0.20.0-library')
+    const trace: OpeningTrace = {}
+    expect(await nomi.open(id, trace)).toBe(true)
+    const binding = trace.binding!
+    expect(binding).toMatchObject({ projectId: id, immutableProjectUuid: expect.any(String), projectGeneration: 1 })
+    const original = { id, revision, immutableProjectUuid: binding.immutableProjectUuid, projectGeneration: 1 }
+    expect(read()).toMatchObject(original)
+    confirmed(revision)
+    const table = path.join(getWorkspaceRepositoryDeps().settingsRoot, 'workspace-sync-baseline.json')
+    const registration = fs.readFileSync(table)
+
+    // 同一旧库独立安装两次，由产品各自补齐身份，不改写清单或登记表。
+    const remote = seedOldUserData('projects/v0.20.0-library')
+    onTestFinished(() => { remote.cleanup() })
+    const other = path.join(remote.rootDir, 'old-user', path.relative(main.root, rootPath))
+    const b = await ensureWorkspaceProjectIdentity(other, { settingsRoot: remote.settingsDir })
+    expect(b.immutableProjectUuid).not.toBe(binding.immutableProjectUuid)
+    const replacement = { ...original, immutableProjectUuid: b.immutableProjectUuid }
+    expect(read(workspaceProjectFile(other))).toMatchObject(replacement)
+
+    // 两个用户独立安装同一旧库，没有手写或修改任何项目文件。
+    const bytes = (root: string) => [file, backup].map(item => fs.readFileSync(path.join(root, path.relative(rootPath, item))))
+    const aBytes = bytes(rootPath), bBytes = bytes(other)
+    const swap = () => {
+      const held = path.join(main.root, 'parked-original')
+      fs.renameSync(rootPath, held)
+      fs.renameSync(other, rootPath)
+      fs.renameSync(held, other)
+    }
+    const state = useWorkbenchStore.getState()
+    const resolution = state.timeline.resolution === '720p' ? '1080p' : '720p'
+    swap()
+    try {
+      expect(read()).toMatchObject(replacement)
+      state.setCompositionResolution(resolution)
+      const refused = await nomi.autosave().then(() => null, (error: unknown) => error)
+      expect.soft(refused).toMatchObject({ message: expect.stringMatching(/^(project_binding_stale|Workspace folder changed)$/) })
+      expect.soft(sent).toHaveLength(1)
+      expect.soft(sent[0]).toMatchObject({
+        kind: 'content', expectedRootPath: rootPath, expectedBinding: binding, baseRevision: revision,
+        payload: { timeline: { resolution } },
+      })
+      expect.soft(trace.saved).toBeUndefined()
+      expect.soft(bytes(other).every((val, i) => val.equals(aBytes[i]))).toBe(true)
+      expect.soft(bytes(rootPath).every((val, i) => val.equals(bBytes[i]))).toBe(true)
+      expect.soft(registration.equals(fs.readFileSync(table))).toBe(true)
+    } finally {
+      swap()
+    }
+    await nomi.autosave()
+    expect(read()).toMatchObject({ ...original, revision: revision + 1, payload: { timeline: { resolution } } })
+    confirmed(revision + 1)
+    expect(bytes(other)).toEqual(bBytes)
+  })
 
   it('v0.18 media listing commits the original bytes before first rename and autosave', () => firstRename(mediaExample, true))
 

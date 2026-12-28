@@ -12,7 +12,7 @@ import {
 import { assertProjectAgentBinding, type ProjectBinding } from '../../../electron/shared/projectBinding'
 import type { ProjectRenameCommand, ProjectRenameReceipt } from '../../../electron/shared/contracts/projectSave'
 import { IpcResultError } from '../../../electron/shared/contracts/ipcResult'
-import { applyRenameReceipt, sameProjectInstance } from './projectRename'
+import { applyRenameReceipt, openedProjectBinding, sameProjectInstance } from './projectRename'
 import type { WorkbenchProjectRecordV1 } from './projectRecordSchema'
 import { retireStoryboardTableViews } from './storyboardTableRetirement'
 import { migrateProjectRecord, type CategoryMigrationDiagnostic } from './projectCategoryMigration'
@@ -122,7 +122,7 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
       throw new IpcResultError('project_binding_stale', { kind: 'binding-stale' })
     }
     const { immutableProjectUuid, projectGeneration } = binding
-    const identity = { immutableProjectUuid, projectGeneration, nativeDirectoryInstance: undefined }
+    const identity = { immutableProjectUuid, projectGeneration }
     if (record.immutableProjectUuid) {
       if (sameProjectInstance(record, { ...hydrated, ...identity })) return hydrated
       throw new IpcResultError('project_binding_stale', { kind: 'binding-stale' })
@@ -166,13 +166,14 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
       saveProject: (_projectId, payload, saveOptions) => writeInOpening(opened, async () => {
         const expectedRootPath = opened.expectedRootPath ?? input.project.rootPath
         const options = saveOptions?.viewportsOnly ? saveOptions : { previousRecord: opened.savedRecord }
-        const localSaved = await saveLocalProject(input.project.id, payload, undefined, {
+        const binding = saveOptions?.viewportsOnly ? undefined : openedProjectBinding(opened.savedRecord)
+        const localSaved = await saveLocalProject(input.project.id, payload, binding, {
           ...options, ...(expectedRootPath === undefined ? {} : { expectedRootPath }),
         })
         if (!saveOptions?.viewportsOnly) {
           // 保存返回的清单不一定带本机目录身份，必须沿用本轮实际打开的目录。
           const { rootPath, nativeDirectoryInstance } = opened.savedRecord
-          opened.savedRecord = { ...localSaved, rootPath, nativeDirectoryInstance: localSaved.immutableProjectUuid ? undefined : nativeDirectoryInstance }
+          opened.savedRecord = { ...localSaved, rootPath, nativeDirectoryInstance }
         }
         if (input.canPersist()) writeLastActiveProjectId(localSaved.id)
         return saveOptions?.viewportsOnly ? localSaved : opened.savedRecord

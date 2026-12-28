@@ -114,7 +114,8 @@ export async function readWorkspaceProjectSummary(
   }
   if (!manifest || manifest.id !== entry.id) return registryCard(false);
   const summary = withoutPayload({ ...manifest, lastKnownRootPath: entry.rootPath }, entry.rootPath, false, source);
-  if (!manifest.immutableProjectUuid && instance && instance === await nativeDirectoryInstanceAsync(entry.rootPath)) {
+  if (instance) {
+    if (instance !== await nativeDirectoryInstanceAsync(entry.rootPath)) return registryCard(true);
     summary.nativeDirectoryInstance = instance;
   }
   return { ...summary, ...projectCardCover(manifest, coverWithoutDamage(manifest, entry.rootPath)) };

@@ -1,4 +1,8 @@
-import type { ProjectRenameCommand, ProjectRenameReceipt, ProjectSaveCommand } from "../shared/contracts/projectSave";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import { writeJsonBytesAtomicAsync } from "../jsonFile";
+import { workspaceProjectFile, workspaceProjectOriginalFile } from "./workspacePaths";
+import type { ProjectContentCommand, ProjectRenameCommand, ProjectRenameReceipt, ProjectSaveCommand } from "../shared/contracts/projectSave";
 import { ProjectNameConflictError } from "../shared/contracts/projectSaveFailure";
 import { sameProjectAgentBinding } from "../shared/projectBinding";
 import { projectNameAfterSave } from "../shared/projectNaming";
@@ -41,6 +45,27 @@ function renameTarget(original: RenameTicket | undefined, command: ProjectRename
       || original.previousName.trim() !== name) throw new Error("project_binding_stale");
   }
   return name;
+}
+
+/**
+ * 渲染层读出「盘上这份里有这一版认不出的内容」时随记录带来 keepOriginal（按域分列）：
+ * 第一次覆盖之前把盘上的原字节为每个域各另存一份。名字由原因和那部分内容决定，已经留过就不再写。
+ * 写不成就抛，这次不覆盖项目文件。
+ */
+export async function keepOriginalProjectFile(rootPath: string, keepOriginal: ProjectContentCommand["keepOriginal"]): Promise<void> {
+  if (!keepOriginal?.length) return;
+  let originalBytes: Buffer | null = null;
+  for (const item of keepOriginal) {
+    const contentHash = crypto.createHash("sha256").update(item.content).digest("hex").slice(0, 12);
+    const target = workspaceProjectOriginalFile(rootPath, item.reason, contentHash);
+    try {
+      if ((await fs.promises.stat(target)).size > 0) continue;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
+    }
+    originalBytes ??= await fs.promises.readFile(workspaceProjectFile(rootPath));
+    await writeJsonBytesAtomicAsync(target, originalBytes);
+  }
 }
 
 function rotateBackup(context: WorkspaceManifestMutationContext, existing: WorkspaceProjectRecordV2, now: number): void {
@@ -102,7 +127,8 @@ export function stageWorkspaceWrite(
         revision: written.revision, previousName: existing.name, name: written.name,
         updatedAt: written.updatedAt, savedAt: written.savedAt, fingerprint, lastKnownRootPath: rootPath,
         ...(command.expectedBinding !== undefined
-          ? { expectedBinding: command.expectedBinding } : { expectedInstance: command.expectedInstance }),
+          ? { expectedBinding: command.expectedBinding, ...(command.expectedRootInstance ? { expectedRootInstance: command.expectedRootInstance } : {}) }
+          : { expectedInstance: command.expectedInstance }),
       },
     };
   }

@@ -1,7 +1,7 @@
 import { withSavedViewports } from '../../../electron/shared/canvas/canvasViewports'
 import type { ProjectRenameCommand, ProjectRenameReceipt } from '../../../electron/shared/contracts/projectSave'
 import { ProjectNameConflictError } from '../../../electron/shared/contracts/projectSaveFailure'
-import { renameCommand, renamePreview } from './projectRename'
+import { openedProjectBinding, renameCommand, renamePreview } from './projectRename'
 import { unwrapIpcResult } from '../../../electron/shared/contracts/ipcResult'
 import { ProjectBindingValidationError, sameProjectAgentBinding, type ProjectBinding } from '../../../electron/shared/projectBinding'
 import type { ProjectDeleteIntent } from '../../../electron/shared/projectDeleteIntent'
@@ -347,7 +347,11 @@ export async function saveProjectRecord(
   if (!id) throw new Error('projectId is required')
   const desktop = getDesktopBridge()
   // 只用这次打开的目录。下方为版本号和旧内容做的预读不能改写它。
-  const origin = options?.expectedRootPath === undefined ? {} : { expectedRootPath: options.expectedRootPath }
+  const instance = options?.previousRecord?.nativeDirectoryInstance
+  const origin = {
+    ...(options?.expectedRootPath === undefined ? {} : { expectedRootPath: options.expectedRootPath }),
+    ...(instance ? { expectedRootInstance: instance } : {}),
+  }
   if (options?.viewportsOnly) {
     if (expectedBinding) throw new ProjectBindingValidationError()
     const quarantined: QuarantinedItem[] = []
@@ -356,7 +360,10 @@ export async function saveProjectRecord(
     if (!categoryViewports || quarantined.length) return options.previousRecord
     const payload = { categoryViewports }
     if (desktop) {
-      const saved = await desktop.projects.save(id, { ...origin, kind: 'viewports', payload })
+      const binding = openedProjectBinding(options.previousRecord)
+      const saved = await desktop.projects.save(id, {
+        ...origin, kind: 'viewports', payload, ...(binding ? { expectedBinding: binding } : {}),
+      })
       return unwrapIpcResult(saved, 'nomi:projects:save-async') as WorkbenchProjectRecordV1
     }
     const raw = readJson(projectRecordKey(id))

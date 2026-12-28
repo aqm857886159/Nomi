@@ -390,7 +390,7 @@ export async function saveProject(projectId: string, input: ProjectSaveCommand):
   const [id, command] = projectSaveRequestSchema.parse([projectId, input]);
   if (command.kind === "rename" && isProjectRenameNoop(command)) return null;
   // 根目录的旧文件要先走原来的发现、登记和打开路径。不能把改名当作正文保存。
-  if (command.kind === "rename" || command.expectedBinding || command.keepOriginal?.length) throw new Error("project_binding_stale");
+  if (command.kind === "rename" || command.expectedBinding || command.expectedRootInstance || command.keepOriginal?.length) throw new Error("project_binding_stale");
   return enqueueProjectWrite(id, deps, async () => {
     const projectDir = legacyProjectDirById(id);
     if (!projectDir) throw new Error("Cannot save unknown workspace project");
