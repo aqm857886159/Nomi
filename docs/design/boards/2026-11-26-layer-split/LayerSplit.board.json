@@ -735,6 +735,10 @@
   ],
   "appearsInExcluded": [
     {
+      "file": "src/workbench/generationCanvas/regionEdit/RegionEditComposer.tsx",
+      "reason": "「改一块」的写字框借用同一条参数栏，只有模型、清晰度、画质；不传图层分离那一格，长相不变"
+    },
+    {
       "file": "src/devlab/designLab/nodeQuickActions/nodeQuickActionsLabKit.tsx",
       "reason": "设计实验室的改图浮条屏直接渲染生产 ImageQuickActionsToolbar + 同一份目录，「图层分离」随目录自动出现，不是创作者看得到的另一处"
     },

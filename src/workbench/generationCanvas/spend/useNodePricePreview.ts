@@ -1,12 +1,15 @@
 import React from 'react'
 import type { VendorPricePreview, VendorPriceRequest } from '../../../../electron/shared/contracts/vendorPricePreview'
+import { spokenLineSeconds } from '../../../../electron/shared/audioCapabilities/seedAudio15WireFacts'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { getGenerationNodeExecutionKind, isGenerationNodeKind } from '../model/generationNodeKinds'
+import { hasUsableModelForGenerationNode } from '../adapters/modelOptionsAdapter'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import { buildCatalogTaskRequest } from '../runner/catalogTaskActions'
 import { resolveGenerationReferences } from '../runner/generationReferenceResolver'
 import { layerSplitComposerState } from '../nodes/layerSplitComposerState'
+import { regionEditExecutionNode, type RegionEditRequest } from '../regionEdit/regionEdit'
 import { sampleByTaskId, type SampleFacts, type SampleFinalRequest } from '../model/sampleFacts'
 import type { PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import type { GenerationCanvasState } from '../store/canvasStoreTypes'
@@ -25,25 +28,29 @@ const LAYER_SPLIT_PRICE_PLACEHOLDER = 'nomi-local://asset/layer-split-price-plac
 
 /**
  * 约价只读发送那一刻的最终请求（交接处 `archetype-panel-request` 的产出，`buildCatalogTaskRequest`），
- * 不另拼一份；提示词清掉再交主进程（价目和提示词无关，也不让正文过 IPC）。只读、不上传、不发。
+ * 不另拼一份；提示词清掉再交主进程（不让正文过 IPC，改一个字也不重问）。只读、不上传、不发。
+ * 只有选了嗓子念台词的，价跟着念多久走：先折成整秒带过去（`spokenLineSeconds`，主进程从真发的报文折的也是它），秒数没变就不重问。
  * 图层分离一次只拆 1 张：还没放图（发送键灰着）时按「放进那一张之后」要发的请求问价——价只随层数 / 清晰度变，
  * 键上的数不因参考被拿掉而消失（板 2026-11-26-layer-split · layers.no-image-hint「价照印」）。
  */
-function generationPriceCandidate(node: GenerationCanvasNode, graph: ComposerGraph, rowId: string): PriceCandidate {
+function generationPriceCandidate(node: GenerationCanvasNode, graph: ComposerGraph, rowId: string, regionEdit?: RegionEditRequest): PriceCandidate {
   // 目录行能带用户填价的媒体节点都问价目主人，由它判断自填价和官方价目是否适用。
   // 按节点登记表的出图 / 出视频 / 出音频种类认，不按 kind 字面：角色卡、场景卡、首帧卡也是出图节点（旧写法只认 image / video，
   // 它们的发送键、确认卡上永远是「价未知」）。
   const execution = isGenerationNodeKind(node.kind) ? getGenerationNodeExecutionKind(node.kind) : undefined
   if (execution !== 'image' && execution !== 'video' && execution !== 'audio') return { rowId, request: null }
+  if (!hasUsableModelForGenerationNode(node, graph)) return { rowId, request: null }
   try {
     const prompted = node.prompt?.trim() ? node : { ...node, prompt: '…' }
     const draft = layerSplitComposerState(node, graph)?.inputCount === 0
       ? { ...prompted, meta: { ...(prompted.meta ?? {}), referenceImageUrls: [LAYER_SPLIT_PRICE_PLACEHOLDER] } }
       : prompted
     const references = resolveGenerationReferences(draft, { nodes: graph.nodes, edges: graph.edges })
-    const { vendor, request, outputCount } = buildCatalogTaskRequest(draft, { references })
+    // 改一块的比例按源图定（建请求时从这张图里读源图尺寸），问价和真发给的是同一张图，约价才不会按方图报。
+    const { vendor, request, outputCount } = buildCatalogTaskRequest(draft, { references, ...(regionEdit ? { regionEdit, referenceContext: graph } : {}) })
+    const spokenSeconds = node.prompt?.trim() && request.extras?.preset_voice ? spokenLineSeconds(request.prompt, request.extras.speech_rate) : null
     return { rowId, ...(outputCount ? { outputCount } : {}),
-      request: { vendorKey: vendor, request: { ...request, prompt: '', negativePrompt: undefined } } }
+      request: { vendorKey: vendor, request: { ...request, prompt: '', negativePrompt: undefined }, ...(spokenSeconds ? { spokenSeconds } : {}) } }
   } catch {
     return { rowId, request: null }
   }
@@ -93,15 +100,20 @@ export type PriceCandidate = Readonly<{ rowId: string; request: VendorPriceReque
 
 /**
  * 一个要发出去的节点的问价单——确认卡唯一的造法（画布批量、列表「生成全部」、单节点、任务中心重试、分镜批量都从这里造）：
- * 普通生成问的是发送键那一份（`priceRequest`）；出高清问的是出高清钮那一份（`sampleFinalPriceRequest`，按样片号）。
+ * 普通生成问的是发送键那一份（`priceRequest`）；出高清问的是出高清钮那一份（`sampleFinalPriceRequest`，按样片号）；
+ * 改一块问的是写字框那一份（带圈图、比例照源图）。
  * `graph` 是这个节点读参考的那张图（还没落到画布上的草稿传草稿图）。
  */
 export function priceCandidateOf(
   node: GenerationCanvasNode,
   graph: ComposerGraph,
-  options: { rowId?: string; sampleFinal?: SampleFinalRequest } = {},
+  options: { rowId?: string; sampleFinal?: SampleFinalRequest; regionEdit?: RegionEditRequest } = {},
 ): PriceCandidate {
   const rowId = options.rowId ?? node.id
+  if (options.regionEdit) {
+    const edited = regionEditExecutionNode(node, options.regionEdit)
+    return generationPriceCandidate(edited, { nodes: [edited], edges: [] }, rowId, options.regionEdit)
+  }
   if (!options.sampleFinal) return generationPriceCandidate(node, graph, rowId)
   const sample = sampleByTaskId(node, options.sampleFinal.draftTaskId)
   return { rowId, request: sample ? sampleFinalPriceRequest(sample, options.sampleFinal.resolution) : null }
@@ -136,7 +148,8 @@ export type NodePricePreview = {
  * 改参数后旧数暂留 `PRICE_HOLD_MS`，新数回来直接替换，中间不闪箭头、不闪 0。
  */
 export function useNodePricePreview(node: GenerationCanvasNode, graph: ComposerGraph): NodePricePreview {
-  return usePricePreview(React.useMemo(() => priceRequest(node, graph), [node, graph]))
+  const usableModel = hasUsableModelForGenerationNode(node, graph)
+  return usePricePreview(React.useMemo(() => (usableModel ? priceRequest(node, graph) : null), [node, graph, usableModel]))
 }
 
 /** 一份约价请求的公开估价（节点发送键、出高清按钮共用这一套暂留 / 防抖 / 防倒灌）。null = 不约价。 */

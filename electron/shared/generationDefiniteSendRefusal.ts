@@ -34,6 +34,16 @@ export class PreSendError extends Error implements ExplainedSendRefusal {
   }
 }
 
+/** 画布组装参考和主进程发送用同一个上限及拒发参数，提示沿用各端现有的翻译。 */
+export function assertReferenceCapacity(
+  context: import("./modelArchetypes/referenceKeys").ReferenceFamily, max: number, count: number,
+  message: (params: { context: string; max: string; count: string }) => string,
+): void {
+  if (count <= max) return;
+  const params = { context, max: String(max), count: String(count) };
+  throw new PreSendError("reference-limit-exceeded", message(params), params);
+}
+
 /** 素材本身不能用：原因码既挂在错误上，也写进消息里跟着过进程边界。 */
 export const invalidAsset = (message: string): PreSendError => new PreSendError("asset-invalid", tagNomiError("asset-invalid", message));
 

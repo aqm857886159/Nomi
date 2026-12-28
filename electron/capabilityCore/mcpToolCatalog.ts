@@ -218,7 +218,7 @@ const ASSET_IMPORT_TOOL = {
   name: 'nomi_asset_import',
   annotations: LOCAL_EDIT_ANNOTATIONS,
   title: '导入本机素材',
-  description: 'Import local image/video (<=64MB; blocks ~/.ssh, ~/.nomi).',
+  description: 'Import a local image/video into the leased project library and return assetId. Requires leaseHandle, projectId, and path (<=64MB; blocks ~/.ssh, ~/.nomi). Local copy; inspect existing assets with nomi_media_query.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -248,7 +248,7 @@ const ARTIFACT_REVIEW_TOOL = {
   name: 'nomi_artifact_review',
   annotations: LOCAL_EDIT_ANNOTATIONS,
   title: '审阅与修订剧本或分镜',
-  description: 'Review or revise latest script/storyboard.',
+  description: 'Review (approve, request_changes, reject) or revise a run script/storyboard artifact. Requires leaseHandle, projectId, runId, artifactId, and exact expectedVersion (rejects stale versions). Local edit; materialize via nomi_run_gate.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -377,7 +377,7 @@ const PROJECT_CREATE_TOOL = {
   name: 'nomi_project_create',
   annotations: LOCAL_EDIT_ANNOTATIONS,
   title: '新建项目',
-  description: 'Create empty project.',
+  description: 'Create an empty local Nomi project (optional name) and return projectId. No lease needed before creation; next call nomi_read(target=projects) and nomi_session_open for a leaseHandle. Free local write.',
   inputSchema: { type: 'object', properties: { name: { type: 'string' } }, additionalProperties: false },
   method: 'project.create',
   build: (a: Record<string, unknown>): Record<string, unknown> => (a.name ? { name: a.name } : {}),

@@ -1,7 +1,7 @@
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
 
-// 豆包语音 2.0 档案（火山原生配音）。与 nomi-audio（OpenAI 兼容）分开是因为：
+// 豆包语音 2.0 档案（火山原生配音）。不套 OpenAI 兼容的同步配音那条路，是因为：
 //   ① 音色集不同（豆包 2.0 用 *_uranus_bigtts，非 OpenAI 的 alloy/echo）；
 //   ② 多一个「情感/语气」自然语言参——这正是走原生而非 OpenAI 兼容的理由：兼容协议没这个字段位。
 //   ③ 本切片只做 TTS，无 transcribe 模式（转写仍走 apimart whisper）。

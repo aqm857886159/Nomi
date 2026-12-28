@@ -8,6 +8,7 @@ import type { LaneToolNextAction } from '../shared/agentLane/laneToolContract'
 import { laneDecisionFacts, laneFailureFromDecision, toolMaySubmitGeneration } from '../shared/agentLane/laneFailureFromDecision'
 import { creatorSentenceOf } from '../shared/agentLane/laneToolFailureEnvelope'
 import { generateUserDecisionOf } from '../shared/agentLane/generateUserDecision'
+import { areaEditReceipt } from './laneAreaEdit'
 import { LANE_DEFERRED_TOOL_CATALOG } from './laneToolCatalog'
 import { bindLaneTool, LaneDomainFailure, type LaneToolDescriptor } from './laneRuntimePort'
 import { parseChangeId } from '../shared/agentCapabilities/changeId'
@@ -178,6 +179,8 @@ function nextActionFor(
 function generateReceipt(result: unknown): LaneToolNextAction {
   const operationId = operationIdOf(result)
   const decision = generateUserDecisionOf(result)
+  const areaEdit = areaEditReceipt(result, decision)
+  if (areaEdit) return areaEdit
   const receipt = generateDecisionAction(result, decision, operationId)
   // 有镜头发不出去时，「开始生成了」这句话不能单独说。
   const stopped = (result as { unavailableShots?: readonly unknown[] } | null)?.unavailableShots?.length

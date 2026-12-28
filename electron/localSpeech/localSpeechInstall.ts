@@ -19,6 +19,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
+import pLimit from "p-limit";
 import {
   ensureVerifiedAssets,
   isVerifiedAssetCached,
@@ -70,13 +71,13 @@ export function isLocalSpeechEngineInstalled(engine: LocalSpeechEnginePlatform):
 
 /** 这次点下去要先下多少字节（开跑前就要能告诉用户「首次使用需下载 ≈ N MB」）。 */
 export function pendingLocalSpeechBytes(tier: LocalSpeechTier, engine: LocalSpeechEnginePlatform | undefined): number {
-  const modelBytes = pendingVerifiedAssetBytes(LOCAL_SPEECH_CACHE_FAMILY, [tier.model]);
+  const modelBytes = pendingVerifiedAssetBytes(LOCAL_SPEECH_CACHE_FAMILY, [tier.model, tier.voiceModel]);
   if (!engine) return modelBytes;
   const engineBytes = isLocalSpeechEngineInstalled(engine) ? 0 : engine.archive.sizeBytes;
   return modelBytes + engineBytes;
 }
 
-/** 识别文件（几百 MB 那一份）在不在盘上。不在就得先告诉创作者要下多大、他点头才下。 */
+/** 识别文件（几百 MB 那一份）在不在盘上。不在就得先告诉创作者要下多大、他点头才下。引擎和人声模型一两 MB，缺了用的时候顺手补。 */
 export function isLocalSpeechModelCached(tier: LocalSpeechTier): boolean {
   return isVerifiedAssetCached(LOCAL_SPEECH_CACHE_FAMILY, tier.model);
 }
@@ -162,14 +163,17 @@ async function installEngine(
   }
 }
 
+type InstallOptions = { onProgress?: (progress: LocalSpeechInstallProgress) => void; signal?: AbortSignal };
+
+/** 一次只装一份：几段一起听时，后到的等前面那次下完，再看一眼已经在盘上，就直接用。 */
+const installing = pLimit(1);
+export const ensureLocalSpeechReady = (tier: LocalSpeechTier, options: InstallOptions = {}) => installing(() => install(tier, options));
+
 /**
- * 确保这一档能跑：引擎装好、权重在盘上。返回可执行文件与权重的绝对路径。
+ * 确保这一档能跑：引擎装好、权重在盘上。返回几份文件的绝对路径。
  * 进度回报的是**这次要下的总字节**里已完成多少——引擎和权重合起来算一根进度条。
  */
-export async function ensureLocalSpeechReady(
-  tier: LocalSpeechTier,
-  options: { onProgress?: (progress: LocalSpeechInstallProgress) => void; signal?: AbortSignal } = {},
-): Promise<{ executablePath: string; modelPath: string }> {
+async function install(tier: LocalSpeechTier, options: InstallOptions): Promise<{ executablePath: string; modelPath: string; voiceModelPath: string }> {
   const engine = localSpeechEngineForPlatform();
   if (!engine) throw localSpeechFailure("unsupported-platform", `${process.platform}-${process.arch}`);
 
@@ -182,7 +186,7 @@ export async function ensureLocalSpeechReady(
   if (totalBytes > 0) options.onProgress?.({ doneBytes: 0, totalBytes });
 
   await installEngine(engine, { onProgress: report, signal: options.signal });
-  const needed = [tier.model].filter((asset) => !isVerifiedAssetCached(LOCAL_SPEECH_CACHE_FAMILY, asset));
+  const needed = [tier.model, tier.voiceModel].filter((asset) => !isVerifiedAssetCached(LOCAL_SPEECH_CACHE_FAMILY, asset));
   if (needed.length > 0) {
     try {
       await ensureVerifiedAssets(LOCAL_SPEECH_CACHE_FAMILY, needed, { onProgress: report, signal: options.signal });
@@ -194,11 +198,12 @@ export async function ensureLocalSpeechReady(
   // 下载那层遇到 abort 会安静返回，不抛——所以这里要自己确认东西真的在盘上，
   // 否则「取消」会伪装成「装好了」，下一步以一个不存在的路径起进程（静默空结果的经典来路）。
   if (!isLocalSpeechEngineInstalled(engine)) throw localSpeechFailure("download-failed", engine.archive.id);
-  for (const asset of [tier.model]) {
+  for (const asset of [tier.model, tier.voiceModel]) {
     if (!isVerifiedAssetCached(LOCAL_SPEECH_CACHE_FAMILY, asset)) throw localSpeechFailure("download-failed", asset.id);
   }
   return {
     executablePath: localSpeechExecutablePath(engine),
     modelPath: verifiedAssetPath(LOCAL_SPEECH_CACHE_FAMILY, tier.model),
+    voiceModelPath: verifiedAssetPath(LOCAL_SPEECH_CACHE_FAMILY, tier.voiceModel),
   };
 }

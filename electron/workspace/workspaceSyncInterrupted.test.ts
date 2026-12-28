@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -14,7 +15,7 @@ import { readProjectForOpening } from "../projects/projectOpenRead";
 import * as syncBaseline from "./workspaceSyncBaseline";
 
 import { createWorkspaceProject, createWorkspaceProjectAsync, readWorkspaceProjectAsync, saveWorkspaceProject } from "./workspaceRepository";
-import { workspaceProjectFile } from "./workspacePaths";
+import { workspaceProjectFile, workspaceProjectOriginalFile } from "./workspacePaths";
 import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTransaction";
 import { inspectProjectsSyncBatch, registerWorkspaceSyncIpc } from "./workspaceSyncIpc";
 import { inspectWorkspaceSync } from "./workspaceSync";
@@ -246,6 +247,286 @@ describe("desktop foreground reads", () => {
       .toMatchObject({ id: created.id, name: "Film (2)", draft: true, autoName: true });
   });
 
+  function libraryChecks() {
+    const handle = vi.spyOn(ipcMain, "handle").mockImplementation(() => undefined);
+    vi.spyOn(senderGuard, "assertTrustedSender").mockImplementation(() => undefined);
+    registerWorkspaceSyncIpc({ readProject: vi.fn() });
+    const inspect = handle.mock.calls.find(([name]) => name === "nomi:workspace:sync-inspect")![1];
+    const batch = handle.mock.calls.find(([name]) => name === "nomi:workspace:sync-inspect-many")![1];
+    const click = (projectId: string) => inspect({} as IpcMainInvokeEvent, { projectId, adopt: false });
+    return { click, batch };
+  }
+
+  function publishRevisionInChild(
+    deps: { settingsRoot: string; defaultProjectsRoot: string },
+    targets: { id: string; root: string; saveView?: boolean }[],
+    revision = 1,
+  ) {
+    const child = spawnSync(process.execPath, ["--require", "tsx/cjs", "-e", `
+      const { saveWorkspaceProject, drainWorkspacePersistenceWrites } = require(process.argv[1]);
+      const { targets, deps, revision } = JSON.parse(process.argv[2]);
+      (async () => {
+        for (const { id, root, saveView } of targets) {
+          const saved = await saveWorkspaceProject(id, {
+            expectedRootPath: root, payload: { cut: revision },
+          }, deps);
+          if (saved.id !== id || saved.revision !== revision) throw new Error("Missing local save");
+          if (saved.syncConflictIds?.length) throw new Error("Unexpected conflict with own content");
+          if (saveView) {
+            const view = await saveWorkspaceProject(id, {
+              expectedRootPath: root, viewportsOnly: true,
+              payload: { categoryViewports: { cast: { zoom: 0.5, offset: { x: 1, y: 2 } } } },
+            }, deps);
+            if (view.syncConflictIds?.length) throw new Error("Unexpected conflict with own view at r" + revision);
+          }
+        }
+        await drainWorkspacePersistenceWrites();
+      })().catch(error => { console.error(error); process.exitCode = 1; });
+    `, path.resolve(__dirname, "workspaceRepository.ts"), JSON.stringify({ targets, deps, revision })],
+    { encoding: "utf8", timeout: 15_000, windowsHide: true });
+    expect(child.error).toBeUndefined();
+    expect(child.status, child.stderr).toBe(0);
+  }
+
+  it("keeps an exiting writer's own view but rejects a delivery during the final publication read", async () => {
+    const { baseline } = fixture();
+    const { id, lastKnownRootPath: root } = await rendererCreate({ name: "View", payload: { cut: 0 } });
+    const late = await rendererCreate({ name: "Late", payload: { cut: 0 } });
+    const other = await rendererCreate({ name: "Other", payload: { cut: 7 } });
+    const otherFile = workspaceProjectFile(other.lastKnownRootPath);
+    const original = fs.readFileSync(otherFile);
+    const table = JSON.parse(fs.readFileSync(baseline, "utf8"));
+    table.projects[other.id] = { revision: -1, opaque: "preserve" };
+    const mixed = Buffer.from(JSON.stringify(table));
+    fs.writeFileSync(baseline, mixed);
+    const deps = { settingsRoot: path.dirname(baseline), defaultProjectsRoot: path.dirname(root) };
+    publishRevisionInChild(deps, [{ id, root, saveView: true }, { id: late.id, root: late.lastKnownRootPath }]);
+    const { click, batch } = libraryChecks();
+    const bytes = fs.readFileSync(workspaceProjectFile(root));
+    expect(JSON.parse(bytes.toString())).toMatchObject({
+      id, revision: 1, payload: { cut: 1, categoryViewports: { cast: { zoom: 0.5, offset: { x: 1, y: 2 } } } },
+    });
+    const first = await click(id);
+    const cards = await batch({} as IpcMainInvokeEvent, [id, other.id]);
+    const resumed = await saveWorkspaceProject(id, { expectedRootPath: root, payload: { cut: 2 } }, deps);
+    expect(resumed.revision).toBe(2);
+
+    const manifest = workspaceProjectFile(late.lastKnownRootPath);
+    await expect(click(late.id)).resolves.toMatchObject({ status: "ready", observedRevision: 1 });
+    const own = fs.readFileSync(manifest);
+    const foreign = Buffer.from(own.toString().replace(/"cut"\s*:\s*1\b/, part => part.slice(0, -1) + "9"));
+    expect(foreign.length).toBe(own.length);
+    expect(JSON.parse(foreign.toString())).toMatchObject({ id: late.id, revision: 1, payload: { cut: 9 } });
+    const read = fs.readFile.bind(fs) as (...args: unknown[]) => void;
+    let reads = 0;
+    const pending = vi.spyOn(fs, "readFile").mockImplementation(((...args: unknown[]) => {
+      if (typeof args[0] !== "string" || !path.basename(args[0]).startsWith("workspace-published-") || ++reads !== 2) {
+        return read(...args);
+      }
+      const done = args.pop() as (...response: unknown[]) => void;
+      read(...args, (...response: unknown[]) => {
+        // Delay only the last real receipt read. The directory, receipt and registration stay untouched.
+        void withWorkspaceManifestStagedTransaction(late.lastKnownRootPath, tx => { tx.writeFile(tx.manifestPath, foreign); })
+          .then(() => done(...response), error => done(error));
+      });
+    }) as typeof fs.readFile);
+    const afterDelivery = await click(late.id);
+    pending.mockRestore();
+    expect(reads).toBe(2);
+    expect(fs.readFileSync(manifest)).toEqual(foreign);
+    expect(fs.readFileSync(baseline)).toEqual(mixed);
+    expect(fs.readFileSync(otherFile)).toEqual(original);
+    const ready = { status: "ready", observedRevision: 1, contentHash: createHash("sha256").update(bytes).digest("hex") };
+    expect({ first, cards, conflicts: resumed.syncConflictIds ?? [], afterDelivery }).toMatchObject({
+      first: ready, cards: { [id]: ready, [other.id]: null }, conflicts: [], afterDelivery: { status: "external-change" },
+    });
+  });
+
+  it("keeps the exit view of a resumed writer, but preserves a same-length delivery after its edit", async () => {
+    const { baseline } = fixture();
+    const { id, lastKnownRootPath: root } = await rendererCreate({ name: "Resumed", payload: { cut: 0 } });
+    const other = await rendererCreate({ name: "Other" });
+    const changed = await rendererCreate({ name: "Changed", payload: { cut: 0 } });
+    const deps = { settingsRoot: path.dirname(baseline), defaultProjectsRoot: path.dirname(root) };
+    const table = JSON.parse(fs.readFileSync(baseline, "utf8"));
+    table.projects[other.id] = { revision: -1, opaque: "preserve" };
+    const mixed = Buffer.from(JSON.stringify(table));
+    fs.writeFileSync(baseline, mixed);
+    const { click } = libraryChecks();
+    const cast = { zoom: 0.5, offset: { x: 1, y: 2 } };
+    const changedRoot = changed.lastKnownRootPath;
+    publishRevisionInChild(deps, [{ id, root }, { id: changed.id, root: changedRoot }]);
+    await expect(click(id)).resolves.toMatchObject({ status: "ready", observedRevision: 1 });
+
+    // A different writer replaces r2 between the content commit and the view-only exit.
+    const saved = await saveWorkspaceProject(changed.id, { expectedRootPath: changedRoot, payload: { cut: 2 } }, deps);
+    expect(saved.syncConflictIds ?? []).toEqual([]);
+    const file = workspaceProjectFile(changedRoot);
+    const own = fs.readFileSync(file);
+    const foreign = Buffer.from(own.toString().replace(/"cut"\s*:\s*2\b/, part => part.slice(0, -1) + "9"));
+    expect(foreign.length).toBe(own.length);
+    expect(JSON.parse(foreign.toString())).toMatchObject({ id: changed.id, revision: 2, payload: { cut: 9 } });
+    await withWorkspaceManifestStagedTransaction(changedRoot, tx => { tx.writeFile(tx.manifestPath, foreign); });
+    const exit = await saveWorkspaceProject(changed.id, {
+      expectedRootPath: changedRoot, viewportsOnly: true, payload: { categoryViewports: { cast } },
+    }, deps);
+    const key = createHash("sha256").update(foreign).digest("hex");
+    expect(exit.syncConflictIds).toContain(key);
+    expect(fs.readFileSync(workspaceProjectOriginalFile(changedRoot, "sync", key))).toEqual(foreign);
+    await expect(click(changed.id)).resolves.toMatchObject({ status: "external-change" });
+
+    // Neither child shares the library's process-local publication map.
+    publishRevisionInChild(deps, [{ id, root, saveView: true }], 2);
+    const bytes = fs.readFileSync(workspaceProjectFile(root));
+    expect(JSON.parse(bytes.toString())).toMatchObject({ id, revision: 2, payload: { cut: 2, categoryViewports: { cast } } });
+    await expect(click(id)).resolves.toMatchObject({
+      status: "ready", observedRevision: 2, contentHash: createHash("sha256").update(bytes).digest("hex"),
+    });
+    expect(fs.readFileSync(baseline)).toEqual(mixed);
+  });
+
+  it("rejects a replacement while confirming a local publication's registered location", async () => {
+    const { registry, baseline } = fixture();
+    const { id, lastKnownRootPath: root } = await rendererCreate({ name: "F", payload: { cut: 0 } });
+    const other = await rendererCreate({ name: "Other" });
+    const table = JSON.parse(fs.readFileSync(baseline, "utf8"));
+    table.projects[other.id] = { revision: -1, opaque: "preserve" };
+    const mixed = Buffer.from(JSON.stringify(table));
+    fs.writeFileSync(baseline, mixed);
+    publishRevisionInChild({ settingsRoot: path.dirname(baseline), defaultProjectsRoot: path.dirname(root) }, [{ id, root }]);
+    const { click } = libraryChecks();
+    await expect(click(id)).resolves.toMatchObject({ status: "ready", observedRevision: 1 });
+
+    const manifest = workspaceProjectFile(root);
+    const own = fs.readFileSync(manifest);
+    const foreign = Buffer.from(own.toString().replace(/"cut"\s*:\s*1\b/, part => part.slice(0, -1) + "9"));
+    expect(foreign.length).toBe(own.length);
+    expect(JSON.parse(foreign.toString())).toMatchObject({ id, revision: 1, payload: { cut: 9 } });
+    const location = fs.readFileSync(registry);
+    const read = fsp.readFile.bind(fsp);
+    let reads = 0;
+    vi.spyOn(fsp, "readFile").mockImplementation(async (...args) => {
+      const bytes = await read(...args);
+      if (args[0] === registry && ++reads === 2) {
+        // Hold the actual location result until a same-revision delivery has replaced the manifest.
+        await withWorkspaceManifestStagedTransaction(root, tx => { tx.writeFile(tx.manifestPath, foreign); });
+      }
+      return bytes;
+    });
+
+    const beforeOpen = await click(id);
+    expect(reads).toBe(2);
+    expect(fs.readFileSync(registry)).toEqual(location);
+    expect(fs.readFileSync(baseline)).toEqual(mixed);
+    expect(fs.readFileSync(manifest)).toEqual(foreign);
+    expect(beforeOpen).toMatchObject({ status: "external-change" });
+  });
+
+  it("recognizes a finished local save after its writer exits, but only for the exact mixed-table project and bytes", async () => {
+    const { baseline } = fixture();
+    const settingsRoot = path.dirname(baseline);
+    const { id, lastKnownRootPath: root } = await rendererCreate({ name: "A", payload: { cut: 0 } });
+    const b = await rendererCreate({ name: "B", payload: { cut: 7 } });
+    const c = await rendererCreate({ name: "C", payload: { cut: 0 } });
+    const d = await rendererCreate({ name: "D", payload: { cut: 0 } });
+    const e = await rendererCreate({ name: "E", payload: { cut: 0 } });
+    const deps = { settingsRoot, defaultProjectsRoot: path.dirname(root) };
+    const intact = fs.readFileSync(baseline);
+    const table = JSON.parse(intact.toString("utf8"));
+    expect(table.projects[id]).toMatchObject({ revision: 0, nativeInstance: expect.any(String) });
+    expect(table.projects[id].pending).toBeUndefined();
+    table.projects[b.id] = { revision: -1, opaque: "preserve" };
+    const mixed = Buffer.from(JSON.stringify(table));
+    fs.writeFileSync(baseline, mixed);
+    const manifest = workspaceProjectFile(root);
+    const bManifest = workspaceProjectFile(b.lastKnownRootPath);
+    const bBytes = fs.readFileSync(bManifest);
+    const { click, batch } = libraryChecks();
+    await expect(click(id)).resolves.toMatchObject({ status: "ready" });
+
+    // Only the child publishes. The project library cannot see the child's unrecorded map.
+    const targets = [{ id, root }, ...[d, e].map(row => ({ id: row.id, root: row.lastKnownRootPath }))];
+    publishRevisionInChild(deps, targets);
+    const bytes = fs.readFileSync(manifest);
+    const first = await click(id);
+    const cards = await batch({} as IpcMainInvokeEvent, [id, b.id]);
+    const saved = await readWorkspaceProjectAsync(id, deps);
+    expect(saved).toMatchObject({ id, revision: 1, payload: { cut: 1 } });
+    expect(fs.readFileSync(baseline)).toEqual(mixed);
+
+    // C's attempt never publishes. Even a later outside write of those exact planned bytes is not ours.
+    const otherRoot = c.lastKnownRootPath;
+    const cFile = workspaceProjectFile(otherRoot);
+    const old = fs.readFileSync(cFile);
+    const candidate = Buffer.from(JSON.stringify({ ...JSON.parse(old.toString()), revision: 1, payload: { cut: 9 } }));
+    const failure = new Error("publication failed");
+    await expect(writeWorkspaceSyncBaselineAsync(settingsRoot, c.id, {
+      rootPath: otherRoot, revision: 1, contentHash: createHash("sha256").update(candidate).digest("hex"),
+    }, {
+      kind: "content", beforeRevision: 0, beforeHash: createHash("sha256").update(old).digest("hex"),
+      verifyOwnership: async () => {}, preserve: async () => {},
+      publish: async () => { throw failure; },
+    })).rejects.toBe(failure);
+    expect(fs.readFileSync(cFile)).toEqual(old);
+    await withWorkspaceManifestStagedTransaction(otherRoot, tx => { tx.writeFile(tx.manifestPath, candidate); });
+    await expect(click(c.id)).resolves.toMatchObject({ status: "external-change" });
+    await expect(click(b.id)).resolves.toMatchObject({ status: "registration-unknown", registrationUnavailable: true });
+    const another = path.join(path.dirname(settingsRoot), "other-installation");
+    fs.cpSync(settingsRoot, another, { recursive: true });
+    vi.stubEnv("NOMI_SETTINGS_DIR", another);
+    await expect(click(id)).resolves.toMatchObject({ status: "external-change" });
+    vi.stubEnv("NOMI_SETTINGS_DIR", settingsRoot);
+    const reselect = await inspectProjectsSyncBatch(settingsRoot, [id], { rootPathOf: () => root, readOnly: true });
+    expect(reselect[id]?.status).toBe("external-change");
+    expect(fs.readFileSync(manifest)).toEqual(bytes);
+
+    // The next edit must survive a cold open without manufacturing a conflict against our own r1.
+    const resumed = await saveWorkspaceProject(id, { expectedRootPath: root, payload: { cut: 2 } }, deps);
+    const second = await click(id);
+    expect(readWorkspaceSyncBaseline(settingsRoot, id, root)?.revision).toBe(0);
+    const savedAgain = fs.readFileSync(manifest);
+    expect(JSON.parse(savedAgain.toString())).toMatchObject({ id, revision: 2, payload: { cut: 2 } });
+    const foreign = Buffer.from(savedAgain.toString().replace(/"cut"\s*:\s*2\b/, token => token.slice(0, -1) + "9"));
+    expect(foreign.length).toBe(savedAgain.length);
+    expect(JSON.parse(foreign.toString())).toMatchObject({ id, revision: 2, payload: { cut: 9 } });
+    await withWorkspaceManifestStagedTransaction(root, tx => { tx.writeFile(tx.manifestPath, foreign); });
+    await expect(click(id)).resolves.toMatchObject({ status: "external-change" });
+    expect(fs.readFileSync(manifest)).toEqual(foreign);
+    const key = createHash("sha256").update(foreign).digest("hex");
+    const edited = await saveWorkspaceProject(id, { expectedRootPath: root, payload: { cut: 3 } }, deps);
+    expect(edited.syncConflictIds).toContain(key);
+    expect(fs.readFileSync(workspaceProjectOriginalFile(root, "sync", key))).toEqual(foreign);
+    await expect(click(id)).resolves.toMatchObject({ status: "external-change" });
+    expect(fs.readFileSync(bManifest)).toEqual(bBytes);
+    expect(fs.readFileSync(baseline)).toEqual(mixed);
+
+    // A cold read does not grant a view-only update permission to claim another version.
+    const viewRoot = e.lastKnownRootPath;
+    const viewKey = createHash("sha256").update(fs.readFileSync(workspaceProjectFile(viewRoot))).digest("hex");
+    const view = await saveWorkspaceProject(e.id, {
+      expectedRootPath: viewRoot, viewportsOnly: true,
+      payload: { categoryViewports: { cast: { zoom: 0.5, offset: { x: 1, y: 2 } } } },
+    }, deps);
+    expect(view.syncConflictIds).toContain(viewKey);
+    await expect(click(e.id)).resolves.toMatchObject({ status: "external-change" });
+
+    // The valid D row never changed. Changing B or restoring a clean table must invalidate D's old receipt.
+    const witness = await click(d.id);
+    table.projects[b.id].opaque = "changed";
+    for (const next of [Buffer.from(JSON.stringify(table)), intact]) {
+      fs.writeFileSync(baseline, next);
+      await expect(click(d.id)).resolves.toMatchObject({ status: "external-change" });
+      expect(fs.readFileSync(baseline)).toEqual(next);
+    }
+    expect({ first, cards, second, witness, conflicts: resumed.syncConflictIds ?? [] }).toMatchObject({
+      witness: { status: "ready", observedRevision: 1 },
+      first: { status: "ready", observedRevision: 1, contentHash: createHash("sha256").update(bytes).digest("hex") },
+      cards: { [id]: { status: "ready" }, [b.id]: null },
+      second: { status: "ready", observedRevision: 2, contentHash: createHash("sha256").update(savedAgain).digest("hex") },
+      conflicts: [],
+    });
+  });
+
   it("preflights a ready card without synchronous registration reads or loading the project", async () => {
     const { registry, baseline } = fixture();
     const { id } = await rendererCreate({ name: "Film" });
@@ -285,6 +566,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
   it.each([
     ["garbage", "{ not json"], ["empty", ""], ["zeroes", "\0".repeat(200)], ["truncated", '{"schemaVersion":1,'],
     ["future", '{"schemaVersion":2,"projects":{"other":{"keep":true}}}'], ["array", '{"schemaVersion":1,"projects":[]}'],
+    ["missing-projects", '{"schemaVersion":1,"future":{"keep":"raw"}}\n'],
     ["directory", null],
   ])("preserves an unavailable table through saving and creation (%s)", async (_name, bytes) => {
     const f = setup();
@@ -712,7 +994,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
     expectTypeOf<ReturnType<NonNullable<Workspace["syncInspectMany"]>>>()
       .toEqualTypeOf<Promise<Record<string, WorkspaceSyncInspection | null>>>();
     expectTypeOf<Extract<WorkspaceOpenInspection, { status: "registration-unknown" }>>()
-      .toEqualTypeOf<{ status: "registration-unknown"; projectId: string; rootPath: string }>();
+      .toEqualTypeOf<{ status: "registration-unknown"; projectId: string; rootPath: string; registrationUnavailable?: true }>();
     expectTypeOf<"registration-unknown">().not.toExtend<WorkspaceSyncInspection["status"]>();
   });
 
@@ -728,9 +1010,18 @@ describe("library after manifest replacement but before local sync acknowledgeme
     const write = vi.spyOn(syncBaseline, "writeWorkspaceSyncBaselineAsync");
     const original = fs.readFileSync(f.baseline);
     const manifest = fs.readFileSync(f.manifest);
+    const unrecognized = '{"schemaVersion":1,"future":{"keep":"raw"}}\n';
+    fs.writeFileSync(f.baseline, unrecognized);
+    expect(await f.inspect()).toBeNull();
+    await expect(check()).resolves.toEqual({
+      status: "registration-unknown", projectId: f.id, rootPath: f.root, registrationUnavailable: true,
+    });
+    expect(fs.readFileSync(f.baseline)).toEqual(Buffer.from(unrecognized));
     fs.writeFileSync(f.baseline, "{ not json");
     expect(await f.inspect()).toBeNull();
-    await expect(check()).resolves.toMatchObject({ status: "registration-unknown", projectId: f.id, rootPath: f.root });
+    await expect(check()).resolves.toEqual({
+      status: "registration-unknown", projectId: f.id, rootPath: f.root, registrationUnavailable: true,
+    });
     expect(readProject).not.toHaveBeenCalled();
     expect(write).not.toHaveBeenCalled();
     await expect(inspect({} as IpcMainInvokeEvent, { projectId: "not-registered", adopt: false }))
@@ -746,7 +1037,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
 
     await expect(check()).resolves.toMatchObject({ status: "external-change" });
     fs.writeFileSync(f.baseline, '{"schemaVersion":1,"projects":{}}');
-    await expect(check()).resolves.toMatchObject({ status: "registration-unknown", projectId: f.id });
+    await expect(check()).resolves.toEqual({ status: "registration-unknown", projectId: f.id, rootPath: f.root });
     expect(write).not.toHaveBeenCalled();
     fs.writeFileSync(f.baseline, "{ not json");
     await f.replace({ ...f.read(), id: "another-project" });

@@ -5,9 +5,6 @@
     "修掉一条必须同步删这里对应一行；新增违规当场报红，不许追加进本文件抬高基线。",
     "归零时点：PR B（20 动词）收编对外面、补齐字段描述、统一前缀。"
   ],
-  "field-descriptions-complete": [
-    "delete_from_canvas#/nodeIds"
-  ],
   "mcp-transport-catalog": [
     "nomi_artifact_review",
     "nomi_asset_import",

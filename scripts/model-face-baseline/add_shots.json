@@ -2,7 +2,11 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
+<<<<<<< HEAD
   "description": "Draft new shots (stills or clips) in a plan. Creating new shots or splitting text into shots. Edit existing shots with update_shots. Create recurring subjects first with add_anchors. Not for links/layout (arrange_canvas), artifacts (make_artifact) or 3D staging (stage_scene). Call generate only when asked. Ordered shots; top-level settings apply to all. A shot sends only its own prompt and pictures: write a shared look in every prompt, same words. Unsupported values snap or drop (report both). Only the user can undo it (Cmd+Z / Ctrl+Z).",
+=======
+  "description": "Draft new shots in a plan. Creating new shots or splitting a script. Edit: update_shots; recurring subjects: add_anchors; links/layout: arrange_canvas; artifacts: make_artifact; staging: stage_shot. Call generate only if asked. Top-level settings apply to all shots. Each shot sends only its own prompt+refs: repeat shared style in every prompt. Unsupported options snap/drop. Only the user can undo it (Cmd+Z / Ctrl+Z).",
+>>>>>>> origin/main
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"
@@ -59,7 +63,7 @@
         "type": "number"
       },
       "firstFrameModel": {
-        "description": "Image model for firstFramePrompt",
+        "description": "Image model for first frame",
         "pattern": "\\S",
         "type": "string"
       },
@@ -72,32 +76,32 @@
         "type": "string"
       },
       "modeId": {
-        "description": "From list_models (default matches refs)",
+        "description": "Mode id (default matches refs)",
         "pattern": "\\S",
         "type": "string"
       },
       "model": {
-        "description": "Full model name (default user's)",
+        "description": "Model id@vendor (default user's)",
         "pattern": "\\S",
         "type": "string"
       },
       "operationId": {
-        "description": "Plan id, or \"new\" (default current plan)\nmaxLength=160.",
+        "description": "Plan id or \"new\" (default current)\nmaxLength=160.",
         "pattern": "\\S",
         "type": "string"
       },
       "options": {
-        "description": "Model options (e.g. resolution)",
+        "description": "Model-specific options from list_models (e.g. resolution)",
         "items": {
           "additionalProperties": false,
           "properties": {
             "name": {
-              "description": "From list_models",
+              "description": "Option key from list_models (never duration or aspectRatio)",
               "pattern": "\\S",
               "type": "string"
             },
             "value": {
-              "description": "String value",
+              "description": "Allowed value as string from list_models",
               "type": "string"
             }
           },
@@ -132,7 +136,7 @@
               "type": "string"
             },
             "prompt": {
-              "description": "Visual, motion & camera prompt (user language)\nmaxLength=8000.",
+              "description": "Visual/motion prompt (user language)\nmaxLength=8000.",
               "pattern": "[\\s\\S]",
               "type": "string"
             },
@@ -151,7 +155,7 @@
               "type": "string"
             },
             "title": {
-              "description": "Short title (user language)\nmaxLength=120.",
+              "description": "Short title\nmaxLength=120.",
               "pattern": "\\S",
               "type": "string"
             }
@@ -166,7 +170,7 @@
         "type": "array"
       },
       "variantId": {
-        "description": "From list_models",
+        "description": "Variant id (list_models)",
         "pattern": "\\S",
         "type": "string"
       }

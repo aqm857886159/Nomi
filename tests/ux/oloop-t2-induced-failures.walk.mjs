@@ -14,7 +14,7 @@
 // 本机解码校验抛出 NOMI_ERR::output-unreadable（零产品代码后门）。
 //
 // 用法：先 pnpm run build，再 node tests/ux/oloop-t2-induced-failures.walk.mjs
-//       EVIDENCE_DIR=<目录> 指定截图与摘要落点（默认 tests/ux/shots/oloop-t2-induced-failures）
+//       默认使用独立临时证据目录。也可用 --out 或 EVIDENCE_DIR 指定仓外空目录。
 import fs from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
@@ -24,6 +24,7 @@ import { fileURLToPath } from 'node:url'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { encryptFixtureKey, launchNomiApp } from './_launchApp.mjs'
 import { buildWorld } from './_world.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 import {
   clickOrFail,
   DEFAULT_TIMEOUT_MS,
@@ -48,12 +49,12 @@ import {
 import { stationTimeout } from './_station-budget.mjs'
 import { COMPOSER_INPUT, COMPOSER_SEND, COMPOSER_STOP } from './agent-runtime-walk-support.mjs'
 import { clickNodeGenerate, zoomOutUntilVisible } from './full-walk/actions.mjs'
+import { classifyEgress, startEgressWatch } from './full-walk/egress.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const evidenceDir = process.env.EVIDENCE_DIR || path.join(repoRoot, 'tests/ux/shots/oloop-t2-induced-failures')
-fs.rmSync(evidenceDir, { recursive: true, force: true })
-fs.mkdirSync(evidenceDir, { recursive: true })
+const evidenceDir = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR, checkouts: [repoRoot] })
+if (fs.readdirSync(evidenceDir).length) throw new Error('请选择空的走查证据目录，不覆盖原有材料')
 
 const INTAKE_TOKEN = 'oloop-t2-walk-token'
 const WRONG_API_KEY = 'sk-wrong-key-t2-fixture-9QhT2mVx7Zb4Lp0'
@@ -534,14 +535,25 @@ async function runLocalePass(locale, scheme) {
   })
 
   let instance
+  let egress
+  let cancelShot = null
   const results = []
+  const passFailures = []
   try {
+    egress = await startEgressWatch({ logFile: path.join(evidenceDir, `${tag}-network.jsonl`) })
     instance = await launchNomiApp({
       name: `oloop-t2-${tag}`,
       world,
+      syntheticCredentialStorage: true,
+      mainRequire: egress.mainRequire,
       hostConfigDir: path.join(tempRoot, 'host-config'),
       viewportSize: { width: 1440, height: 960 },
       env: {
+        ...egress.env,
+        NOMI_WALK_ALLOW_ORIGINS: '',
+        NOMI_WALK_URL_REDIRECTS: '',
+        NOMI_TEST_NETWORK_FIXTURE_ORIGINS: '',
+        NOMI_TEST_NETWORK_REDIRECTS: '',
         NOMI_INTAKE_ENDPOINT: intake.url,
         NOMI_INTAKE_TOKEN: INTAKE_TOKEN,
         NOMI_DISABLE_AUTO_UPDATE: '1',
@@ -555,6 +567,8 @@ async function runLocalePass(locale, scheme) {
         'nomi:canvas-gesture-hint:v1': 'seen',
       },
     })
+    // 本组没有任何获准的外站。先确认主进程与 Chromium 的网络闸全部生效。
+    if (!classifyEgress(egress.read(), new Map()).guardReady) throw new Error('出网闸未就绪，停止走查')
     const { app, win: library } = instance
     await app.evaluate(({ app: electronApp }, dir) => electronApp.setAppLogsPath(dir), logsDir)
     await library.waitForFunction(() => Boolean(window.nomiDesktop?.settings?.telemetry), undefined, { timeout: DEFAULT_TIMEOUT_MS })
@@ -605,7 +619,6 @@ async function runLocalePass(locale, scheme) {
     const seenClasses = new Set()
     const seenCodes = new Set()
     const seenReasons = new Set()
-    const passFailures = []
 
     // 4. 逐个诱发 6 类失败并做三处对账（错误卡 / 出站遥测 / 一键反馈报告）
     for (let index = 0; index < SCENARIOS.length; index += 1) {
@@ -633,10 +646,9 @@ async function runLocalePass(locale, scheme) {
 
         await clickNodeGenerate(win, targetNodeId)
 
-        // 同时等待 role="alert" 或 role="status"（若产品误落进 submission-unknown，仍抓到现场三处值后再报红）
-        const errorSurface = card.locator('[role="alert"], [role="status"]').first()
+        // 仅定位本卡的失败恢复入口。普通进度也有 status，不能拿来判定失败卡的角色。
+        const errorSurface = card.locator('[data-model-access-entry="failure-recovery"]')
         await expectVisible(errorSurface, `${tag}/${scenario.id} 错误卡应当出现`, stationTimeout({ operations: 2 }))
-        const surfaceRole = await errorSurface.getAttribute('role')
 
         const expectedReason = uiText(locale, `generationCommon.observability.error.${scenario.copyKey}.reason`)
         const expectedHint = uiText(locale, `generationCommon.observability.error.${scenario.copyKey}.${scenario.hintPart ?? 'hint'}`)
@@ -648,7 +660,10 @@ async function runLocalePass(locale, scheme) {
         await screenshotSettled(win, { path: shotFile })
 
         const statusBar = card.locator('[data-generation-status]').first()
-        const surfaceAria = (await errorSurface.getAttribute('aria-label')) ?? ''
+        const { surfaceRole, surfaceAria } = await errorSurface.evaluate((el) => ({
+          surfaceRole: el.getAttribute('role'),
+          surfaceAria: el.getAttribute('aria-label') ?? '',
+        }))
         const visibleErrorText = `${await scopedText(statusBar).catch(() => '')} ${await scopedText(errorSurface)}`.trim()
 
         // ② 出站遥测：等待 POST /v1/events 收到本次 generation.completed 与 task.settled
@@ -786,7 +801,6 @@ async function runLocalePass(locale, scheme) {
     }
 
     // 6. 补充验证：真实用户点取消（Agent 面板发起一轮对话并真点停止按钮 → 结算为 cancelled / cancel，不弹误报错误卡）
-    let cancelShot = null
     try {
       const prevCancelSettled = intake.parsedEvents().filter((e) => e.eventName === 'task.settled' && e.props?.task === 'agent.turn' && e.props?.result === 'cancelled').length
       const prevCancelTurn = intake.parsedEvents().filter((e) => e.eventName === 'agent.turn.completed' && e.props?.result === 'cancel').length
@@ -879,15 +893,20 @@ async function runLocalePass(locale, scheme) {
 
     fs.writeFileSync(path.join(evidenceDir, `${tag}-outbound-events.json`), JSON.stringify(intake.parsedEvents(), null, 2))
     fs.writeFileSync(path.join(evidenceDir, `${tag}-outbound-feedback.json`), JSON.stringify(intake.parsedFeedback(), null, 2))
-    if (passFailures.length === 0) {
-      console.log(`✅ [${tag}/${scheme}] 6 类三处对账 + 真点取消 + 隐私扫描全通过`)
-    }
-    return { locale, scheme, results, cancelScreenshot: cancelShot ? path.relative(repoRoot, cancelShot) : null, failures: passFailures }
   } finally {
     await instance?.close?.().catch(() => {})
     provider.close()
     intake.close()
+    await egress?.close()
   }
+  const records = egress.read()
+  if (!records.length || records.some((entry) => entry.kind !== 'guard-loaded')) {
+    passFailures.push(`[${tag}] 网络账本缺失、异常或有非回环请求，检查本轮网络记录`)
+  }
+  if (passFailures.length === 0) {
+    console.log(`✅ [${tag}/${scheme}] 6 类三处对账 + 真点取消 + 隐私扫描全通过`)
+  }
+  return { locale, scheme, results, cancelScreenshot: cancelShot ? path.relative(repoRoot, cancelShot) : null, failures: passFailures }
 }
 
 const summary = []

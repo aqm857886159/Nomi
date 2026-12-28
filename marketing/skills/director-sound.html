@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>声音设计：AI 视频导演技能｜Nomi 技能库</title>
-<meta name="description" content="声音设计知识——环境音/音效/配乐情绪/沉默设计/听觉记号（leitmotif）/声画对位，仅供叙事规划与后期剪辑参考；⚠️视频生成提示词不含音频，这些内容不写进 shot 的 prompt，是给 Nomi 时间轴后期配音/配乐用的。" />
+<meta name="description" content="声音设计知识——环境音/音效/配乐情绪/沉默设计/听觉记号（leitmotif）/声画对位，服务叙事规划、原生音画视频模型提示词与 Nomi 时间轴后期混音：无原生音轨模型不写音频词，支持原生音频的模型可按需写台词与环境音，BGM 与多镜统一对白交后期。" />
 <meta name="robots" content="index,follow,max-image-preview:large" />
 <meta name="theme-color" content="#0b0b0c" />
 <link rel="canonical" href="https://nomiaqm.com/skills/director-sound" />
@@ -15,21 +15,21 @@
 <meta property="og:site_name" content="Nomi" />
 <meta property="og:locale" content="zh_CN" />
 <meta property="og:title" content="声音设计：AI 视频导演技能｜Nomi 技能库" />
-<meta property="og:description" content="声音设计知识——环境音/音效/配乐情绪/沉默设计/听觉记号（leitmotif）/声画对位，仅供叙事规划与后期剪辑参考；⚠️视频生成提示词不含音频，这些内容不写进 shot 的 prompt，是给 Nomi 时间轴后期配音/配乐用的。" />
+<meta property="og:description" content="声音设计知识——环境音/音效/配乐情绪/沉默设计/听觉记号（leitmotif）/声画对位，服务叙事规划、原生音画视频模型提示词与 Nomi 时间轴后期混音：无原生音轨模型不写音频词，支持原生音频的模型可按需写台词与环境音，BGM 与多镜统一对白交后期。" />
 <meta property="og:url" content="https://nomiaqm.com/skills/director-sound" />
 <meta property="og:image" content="https://nomiaqm.com/assets/library/director-sound-1280.webp" />
 <meta property="og:image:alt" content="声音设计" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="声音设计：AI 视频导演技能｜Nomi 技能库" />
-<meta name="twitter:description" content="声音设计知识——环境音/音效/配乐情绪/沉默设计/听觉记号（leitmotif）/声画对位，仅供叙事规划与后期剪辑参考；⚠️视频生成提示词不含音频，这些内容不写进 shot 的 prompt，是给 Nomi 时间轴后期配音/配乐用的。" />
+<meta name="twitter:description" content="声音设计知识——环境音/音效/配乐情绪/沉默设计/听觉记号（leitmotif）/声画对位，服务叙事规划、原生音画视频模型提示词与 Nomi 时间轴后期混音：无原生音轨模型不写音频词，支持原生音频的模型可按需写台词与环境音，BGM 与多镜统一对白交后期。" />
 <meta name="twitter:image" content="https://nomiaqm.com/assets/library/director-sound-1280.webp" />
 <meta name="twitter:image:alt" content="声音设计" />
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://nomiaqm.com/#website","name":"Nomi","url":"https://nomiaqm.com/","inLanguage":["zh-CN","en"],"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"Organization","@id":"https://nomiaqm.com/#organization","name":"Nomi","url":"https://nomiaqm.com/","logo":"https://nomiaqm.com/assets/nomi-logo.svg","sameAs":["https://github.com/aqm857886159/Nomi","https://atomgit.com/aqm857886159/Nomi","https://x.com/sdf297417627618"]},{"@type":"WebPage","@id":"https://nomiaqm.com/skills/director-sound","url":"https://nomiaqm.com/skills/director-sound","name":"声音设计：AI 视频导演技能｜Nomi 技能库","description":"声音设计知识——环境音/音效/配乐情绪/沉默设计/听觉记号（leitmotif）/声画对位，仅供叙事规划与后期剪辑参考；⚠️视频生成提示词不含音频，这些内容不写进 shot 的 prompt，是给 Nomi 时间轴后期配音/配乐用的。","inLanguage":"zh-CN","isPartOf":{"@id":"https://nomiaqm.com/#website"},"about":{"@id":"https://nomiaqm.com/#application"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://nomiaqm.com/assets/library/director-sound-1280.webp"},"breadcrumb":{"@id":"https://nomiaqm.com/skills/director-sound#breadcrumbs"}},{"@type":"SoftwareApplication","@id":"https://nomiaqm.com/#application","name":"Nomi","applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Windows","codeRepository":"https://github.com/aqm857886159/Nomi","license":"https://www.gnu.org/licenses/agpl-3.0.html","url":"https://nomiaqm.com/","softwareVersion":"0.25.1","downloadUrl":"https://github.com/aqm857886159/Nomi/releases/latest","description":"开源 AI 视频画布，不收订阅费：同样的模型价格更低，每一镜点之前就知道大概花多少；接你自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。","screenshot":"https://nomiaqm.com/assets/promo-0.22/still-agent.jpg","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@id":"https://nomiaqm.com/#organization"},"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"BreadcrumbList","@id":"https://nomiaqm.com/skills/director-sound#breadcrumbs","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://nomiaqm.com/"},{"@type":"ListItem","position":2,"name":"技能库","item":"https://nomiaqm.com/skills"},{"@type":"ListItem","position":3,"name":"导演","item":"https://nomiaqm.com/skills#directing"},{"@type":"ListItem","position":4,"name":"声音设计","item":"https://nomiaqm.com/skills/director-sound"}]},{"@type":"SoftwareSourceCode","@id":"https://nomiaqm.com/skills/director-sound#skill","name":"声音设计","description":"声音设计知识——环境音/音效/配乐情绪/沉默设计/听觉记号（leitmotif）/声画对位，仅供叙事规划与后期剪辑参考；⚠️视频生成提示词不含音频，这些内容不写进 shot 的 prompt，是给 Nomi 时间轴后期配音/配乐用的。","license":"AGPL-3.0-only","codeRepository":"https://github.com/aqm857886159/Nomi/tree/main/skills/director-sound","programmingLanguage":"Markdown","runtimePlatform":"Agent Skills (SKILL.md)","author":{"@type":"Organization","name":"Nomi contributors"}}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://nomiaqm.com/#website","name":"Nomi","url":"https://nomiaqm.com/","inLanguage":["zh-CN","en"],"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"Organization","@id":"https://nomiaqm.com/#organization","name":"Nomi","url":"https://nomiaqm.com/","logo":"https://nomiaqm.com/assets/nomi-logo.svg","sameAs":["https://github.com/aqm857886159/Nomi","https://atomgit.com/aqm857886159/Nomi","https://x.com/sdf297417627618"]},{"@type":"WebPage","@id":"https://nomiaqm.com/skills/director-sound","url":"https://nomiaqm.com/skills/director-sound","name":"声音设计：AI 视频导演技能｜Nomi 技能库","description":"声音设计知识——环境音/音效/配乐情绪/沉默设计/听觉记号（leitmotif）/声画对位，服务叙事规划、原生音画视频模型提示词与 Nomi 时间轴后期混音：无原生音轨模型不写音频词，支持原生音频的模型可按需写台词与环境音，BGM 与多镜统一对白交后期。","inLanguage":"zh-CN","isPartOf":{"@id":"https://nomiaqm.com/#website"},"about":{"@id":"https://nomiaqm.com/#application"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://nomiaqm.com/assets/library/director-sound-1280.webp"},"breadcrumb":{"@id":"https://nomiaqm.com/skills/director-sound#breadcrumbs"}},{"@type":"SoftwareApplication","@id":"https://nomiaqm.com/#application","name":"Nomi","applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Windows","codeRepository":"https://github.com/aqm857886159/Nomi","license":"https://www.gnu.org/licenses/agpl-3.0.html","url":"https://nomiaqm.com/","softwareVersion":"0.25.1","downloadUrl":"https://github.com/aqm857886159/Nomi/releases/latest","description":"开源 AI 视频画布，不收订阅费：同样的模型价格更低，每一镜点之前就知道大概花多少；接你自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。","screenshot":"https://nomiaqm.com/assets/promo-0.22/still-agent.jpg","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@id":"https://nomiaqm.com/#organization"},"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"BreadcrumbList","@id":"https://nomiaqm.com/skills/director-sound#breadcrumbs","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://nomiaqm.com/"},{"@type":"ListItem","position":2,"name":"技能库","item":"https://nomiaqm.com/skills"},{"@type":"ListItem","position":3,"name":"导演","item":"https://nomiaqm.com/skills#directing"},{"@type":"ListItem","position":4,"name":"声音设计","item":"https://nomiaqm.com/skills/director-sound"}]},{"@type":"SoftwareSourceCode","@id":"https://nomiaqm.com/skills/director-sound#skill","name":"声音设计","description":"声音设计知识——环境音/音效/配乐情绪/沉默设计/听觉记号（leitmotif）/声画对位，服务叙事规划、原生音画视频模型提示词与 Nomi 时间轴后期混音：无原生音轨模型不写音频词，支持原生音频的模型可按需写台词与环境音，BGM 与多镜统一对白交后期。","license":"AGPL-3.0-only","codeRepository":"https://github.com/aqm857886159/Nomi/tree/main/skills/director-sound","programmingLanguage":"Markdown","runtimePlatform":"Agent Skills (SKILL.md)","author":{"@type":"Organization","name":"Nomi contributors"}}]}</script>
 <link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=%2FBGLMNSdefimnotu%E4%B8%80%E4%B8%8D%E4%B9%90%E4%BB%96%E5%85%88%E5%85%B6%E5%86%99%E5%8A%A9%E5%8F%A5%E5%8F%B0%E5%8F%B7%E5%90%88%E5%90%8C%E5%90%8D%E5%90%8E%E5%90%AC%E5%9C%A8%E5%9C%BA%E5%A2%83%E5%A3%B0%E5%A5%97%E5%B1%82%E6%83%85%E6%88%90%E6%89%8B%E6%8A%80%E6%8B%A9%E6%8F%8F%E6%8F%90%E6%94%B6%E6%97%B6%E6%99%AF%E6%9C%9F%E6%9C%AC%E6%9D%9F%E6%9D%A1%E6%A0%87%E6%AC%A1%E6%AD%A5%E7%89%88%E7%8E%AF%E7%94%9F%E7%94%A8%E7%94%B5%E7%94%BB%E7%9A%84%E7%9F%A5%E7%A4%BA%E7%AD%BE%E7%BB%84%E7%BB%99%E7%BB%AA%E8%83%BD%E8%84%91%E8%89%B2%E8%A7%86%E8%A7%89%E8%A7%92%E8%AE%A1%E8%AE%B0%E8%AE%BE%E8%AF%86%E8%AF%8D%E8%AF%9D%E8%AF%BB%E8%BD%A8%E8%BD%B4%E8%BF%99%E8%BF%9B%E8%BF%B0%E9%80%82%E9%80%89%E9%85%8D%E9%87%8C%E9%97%B4%E9%9F%B3%E9%A2%91%EF%BC%88%EF%BC%89%EF%BC%8C%EF%BC%9A" media="print" onload="this.media='all'" />
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=%2FBGLMNSdefimnotu%E4%B8%80%E4%B8%8D%E4%B9%90%E4%BB%96%E5%85%88%E5%85%B6%E5%86%99%E5%8A%A9%E5%8F%A5%E5%8F%B0%E5%8F%B7%E5%90%88%E5%90%8C%E5%90%8D%E5%90%8E%E5%90%AC%E5%9C%A8%E5%9C%BA%E5%A2%83%E5%A3%B0%E5%A5%97%E5%B1%82%E6%83%85%E6%88%90%E6%89%8B%E6%8A%80%E6%8B%A9%E6%8F%8F%E6%8F%90%E6%94%B6%E6%97%B6%E6%99%AF%E6%9C%9F%E6%9C%AC%E6%9D%9F%E6%9D%A1%E6%A0%87%E6%AC%A1%E6%AD%A5%E7%89%88%E7%8E%AF%E7%94%9F%E7%94%A8%E7%94%B5%E7%94%BB%E7%9A%84%E7%9F%A5%E7%A4%BA%E7%AD%BE%E7%BB%84%E7%BB%99%E7%BB%AA%E8%83%BD%E8%84%91%E8%89%B2%E8%A7%86%E8%A7%89%E8%A7%92%E8%AE%A1%E8%AE%B0%E8%AE%BE%E8%AF%86%E8%AF%8D%E8%AF%9D%E8%AF%BB%E8%BD%A8%E8%BD%B4%E8%BF%99%E8%BF%9B%E8%BF%B0%E9%80%82%E9%80%89%E9%85%8D%E9%87%8C%E9%97%B4%E9%9F%B3%E9%A2%91%EF%BC%88%EF%BC%89%EF%BC%8C%EF%BC%9A" /></noscript>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=%2FBGLMNSdefimnoprtu%E4%B8%80%E4%B8%8D%E4%B9%90%E4%BA%9B%E4%BB%96%E5%85%88%E5%85%B6%E5%86%99%E5%88%86%E5%8A%A9%E5%8E%9F%E5%8F%A5%E5%8F%B0%E5%8F%B7%E5%90%88%E5%90%8C%E5%90%8D%E5%90%8E%E5%90%AC%E5%93%AA%E5%9C%A8%E5%9C%BA%E5%9E%8B%E5%A2%83%E5%A3%B0%E5%B1%82%E6%83%85%E6%88%90%E6%89%80%E6%89%8B%E6%8A%80%E6%8B%A9%E6%8C%89%E6%8F%8F%E6%8F%90%E6%94%B6%E6%97%A0%E6%97%B6%E6%99%AF%E6%9C%9F%E6%9C%AC%E6%9D%9F%E6%9D%A1%E6%A0%87%E6%A8%A1%E6%AC%A1%E6%AD%A5%E6%B5%81%E7%89%88%E7%8E%AF%E7%94%9F%E7%94%A8%E7%94%B5%E7%94%BB%E7%95%99%E7%9A%84%E7%A4%BA%E7%AD%BE%E7%BB%84%E7%BB%AA%E8%83%BD%E8%84%91%E8%89%B2%E8%A7%86%E8%A7%89%E8%A7%92%E8%AE%A1%E8%AE%B0%E8%AE%BE%E8%AF%8D%E8%AF%9D%E8%AF%BB%E8%BD%A8%E8%BD%B4%E8%BF%99%E8%BF%9B%E8%BF%B0%E9%80%82%E9%80%89%E9%85%8D%E9%87%8C%E9%97%B4%E9%9F%B3%E9%A2%91%EF%BC%88%EF%BC%89%EF%BC%8C%EF%BC%9A%EF%BC%9B" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=%2FBGLMNSdefimnoprtu%E4%B8%80%E4%B8%8D%E4%B9%90%E4%BA%9B%E4%BB%96%E5%85%88%E5%85%B6%E5%86%99%E5%88%86%E5%8A%A9%E5%8E%9F%E5%8F%A5%E5%8F%B0%E5%8F%B7%E5%90%88%E5%90%8C%E5%90%8D%E5%90%8E%E5%90%AC%E5%93%AA%E5%9C%A8%E5%9C%BA%E5%9E%8B%E5%A2%83%E5%A3%B0%E5%B1%82%E6%83%85%E6%88%90%E6%89%80%E6%89%8B%E6%8A%80%E6%8B%A9%E6%8C%89%E6%8F%8F%E6%8F%90%E6%94%B6%E6%97%A0%E6%97%B6%E6%99%AF%E6%9C%9F%E6%9C%AC%E6%9D%9F%E6%9D%A1%E6%A0%87%E6%A8%A1%E6%AC%A1%E6%AD%A5%E6%B5%81%E7%89%88%E7%8E%AF%E7%94%9F%E7%94%A8%E7%94%B5%E7%94%BB%E7%95%99%E7%9A%84%E7%A4%BA%E7%AD%BE%E7%BB%84%E7%BB%AA%E8%83%BD%E8%84%91%E8%89%B2%E8%A7%86%E8%A7%89%E8%A7%92%E8%AE%A1%E8%AE%B0%E8%AE%BE%E8%AF%8D%E8%AF%9D%E8%AF%BB%E8%BD%A8%E8%BD%B4%E8%BF%99%E8%BF%9B%E8%BF%B0%E9%80%82%E9%80%89%E9%85%8D%E9%87%8C%E9%97%B4%E9%9F%B3%E9%A2%91%EF%BC%88%EF%BC%89%EF%BC%8C%EF%BC%9A%EF%BC%9B" /></noscript>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" media="print" onload="this.media='all'" />
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" /></noscript>
 <style>
@@ -584,7 +584,7 @@ body.mp-lock { overflow: hidden; }
   <div class="wrap">
     <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能库</a></li><li><a href="/skills#directing">导演</a></li><li><span aria-current="page">声音设计</span></li></ol></nav>
     <h1 class="display lib-title"><span>声音设计</span></h1>
-    <p class="lede">声音设计知识——环境音/音效/配乐情绪/沉默设计/听觉记号（leitmotif）/声画对位，仅供叙事规划与后期剪辑参考；⚠️视频生成提示词不含音频，这些内容不写进 shot 的 prompt，是给 Nomi 时间轴后期配音/配乐用的。</p>
+    <p class="lede">声音设计知识——环境音/音效/配乐情绪/沉默设计/听觉记号（leitmotif）/声画对位，服务叙事规划、原生音画视频模型提示词与 Nomi 时间轴后期混音：无原生音轨模型不写音频词，支持原生音频的模型可按需写台词与环境音，BGM 与多镜统一对白交后期。</p>
     <ul class="chips hero-chips"><li>适用：文字</li><li>许可证：AGPL-3.0-only</li></ul>
     <div class="hero-actions">
       <a class="button primary" data-download-nomi href="#download-options">下载 Nomi</a>
@@ -601,14 +601,24 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#先读这一条-这套知识不写进视频提示词">先读这一条：这套知识不写进视频提示词</a></li><li><a href="#角色声音标签">角色声音标签</a></li><li><a href="#环境音层次设计">环境音层次设计</a></li><li><a href="#场景声音签名">场景声音签名</a></li><li><a href="#听觉记号-sound-motif-leitmotif">听觉记号（Sound Motif / Leitmotif）</a></li><li><a href="#配乐-bgm-情绪">配乐（BGM）情绪</a></li><li><a href="#声画同步">声画同步</a></li><li><a href="#后期配音描述-给-nomi-时间轴音频轨用-不写进生成提示词">后期配音描述（给 Nomi 时间轴音频轨用，不写进生成提示词）</a></li><li><a href="#一句话收束">一句话收束</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#先读这一条-按所选视频模型分流-哪些进-prompt-哪些留后期">先读这一条：按所选视频模型分流（哪些进 prompt，哪些留后期）</a></li><li><a href="#角色声音标签">角色声音标签</a></li><li><a href="#环境音层次设计">环境音层次设计</a></li><li><a href="#场景声音签名">场景声音签名</a></li><li><a href="#听觉记号-sound-motif-leitmotif">听觉记号（Sound Motif / Leitmotif）</a></li><li><a href="#配乐-bgm-情绪">配乐（BGM）情绪</a></li><li><a href="#声画同步">声画同步</a></li><li><a href="#后期配音描述-nomi-时间轴音频轨用-无原生音轨模型不写进生成提示词">后期配音描述（Nomi 时间轴音频轨用；无原生音轨模型不写进生成提示词）</a></li><li><a href="#一句话收束">一句话收束</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose"><h2 id="先读这一条-这套知识不写进视频提示词">先读这一条：这套知识不写进视频提示词</h2>
-<p>视频生成模型的提示词<strong>不含音频</strong>——环境音、音效、配乐、台词都不在画面模型的能力范围里，写进去要么被忽略、要么污染画面。<strong>所以这个技能的产出绝不写进 shot 的 prompt。</strong></p>
-<p>它服务两个阶段：</p>
+      <article class="prose"><h2 id="先读这一条-按所选视频模型分流-哪些进-prompt-哪些留后期">先读这一条：按所选视频模型分流（哪些进 prompt，哪些留后期）</h2>
+<p>不要一刀切禁止或一刀切硬塞音频词，先看当前镜所选模型的能力（以 <code>list_models</code> 返回为准）：</p>
 <ul>
-<li><strong>叙事规划阶段</strong>：给角色建声音标签、给场景设声音签名、规划听觉记号，作为一层薄薄的「听觉设计意图」跟着分镜走。它是规划时的参考，不是要塞进任何生成字段。</li>
-<li><strong>Nomi 时间轴后期阶段</strong>：等画面生成好、进了 Nomi 时间轴，用于<strong>音频轨的后期配音 / 音效 / 配乐规划</strong>——按这套方法给每段画面配底层环境声、中层间歇声、前层动作音效，选配 BGM 情绪曲线。</li>
+<li><strong>无原生音轨的视频模型与静帧/首帧图片模型</strong>：<code>prompt</code> <strong>不写</strong>音频、台词、音效或配乐——模型没有音轨，写进去要么被忽略、要么污染画面，声音设计全部留给 Nomi 时间轴后期音频轨。</li>
+<li><strong>支持原生音频的视频模型</strong>（如原生音画同出或带音频开关的模型）：允许在视频 <code>prompt</code> 中按需写明<strong>本镜台词（写清谁说、什么口气）与关键环境音 / 动作拟音</strong>，驱动口型与硬同步动作声。</li>
+<li><strong>无论选哪种模型，以下两件事一律留给 Nomi 时间轴后期</strong>：<ol>
+<li><strong>全片配乐（BGM）与混音响度</strong>：BGM 属于后期独立工序，不要把整段配乐旋律或 BPM 写进单镜视频 <code>prompt</code>，免得每镜各起一段音乐无法顺滑拼接。</li>
+<li><strong>多人/跨镜持续对话的统一声场</strong>：原生音画模型按镜各自发声，同一角色跨镜或同场双人对话容易声线与空间混响分裂（像不在同一间屋里）；连续多镜对话优先用<strong>统一后期配音 / 旁白（TTS）</strong>，画内只留必要短句或环境拟音。</li>
+</ol>
+</li>
+</ul>
+<p>它服务三个环节：</p>
+<ul>
+<li><strong>叙事规划阶段</strong>：给角色建声音标签、给场景设声音签名、规划听觉记号，作为全片统一的「听觉设计意图」跟着分镜走。</li>
+<li><strong>原生音画模型写镜头阶段</strong>：挑出本镜必需的短句台词或前层动作拟音写进视频 <code>prompt</code>（无原生音轨模型跳过此步）。</li>
+<li><strong>Nomi 时间轴后期阶段</strong>：等画面生成好、进了 Nomi 时间轴，用于<strong>音频轨的后期配音 / 音效 / 配乐与响度混音</strong>——按三层法配齐底层环境声、中层间歇声、前层动作音效，并铺设 BGM 情绪曲线。</li>
 </ul>
 <p>核心理念：<strong>观众闭上眼睛也应该能「听出」这是哪个场景、谁在说话、现在是什么情绪。</strong> 声音不是画面的附属品，是独立的叙事层。</p>
 <h2 id="角色声音标签">角色声音标签</h2>
@@ -742,7 +752,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>反向同步（Counter Sync）</strong> — 声音与画面情绪相反（画面暴力但声音安静，或画面安静但声音紧张）。制造不安、讽刺、超现实感——极强的叙事工具，慎用。</li>
 </ul>
 <p><strong>沉默的使用</strong>：突然的寂静比任何声音都更有力量。用在震惊、顿悟、死亡、时间凝固。原则：寂静之前必须有声音（有对比才有效果），持续一般不超过 2-3 秒。</p>
-<h2 id="后期配音描述-给-nomi-时间轴音频轨用-不写进生成提示词">后期配音描述（给 Nomi 时间轴音频轨用，不写进生成提示词）</h2>
+<h2 id="后期配音描述-nomi-时间轴音频轨用-无原生音轨模型不写进生成提示词">后期配音描述（Nomi 时间轴音频轨用；无原生音轨模型不写进生成提示词）</h2>
 <p>进了 Nomi 时间轴后，按三层给每段画面写配音说明：</p>
 <pre><code>底层：[场景声音签名的底层描述]
 环境：[中层间歇声音]
@@ -755,10 +765,10 @@ body.mp-lock { overflow: hidden; }
 </code></pre>
 <h2 id="一句话收束">一句话收束</h2>
 <ul>
-<li>声音标签 / 场景签名 / 听觉记号都是<strong>规划参考 + 后期指导</strong>，全片保持一致，<strong>不进视频提示词</strong>。</li>
+<li>声音标签 / 场景签名 / 听觉记号是全片统一的<strong>规划参考 + 后期指导</strong>：无原生音轨模型与静帧图一律不写进 <code>prompt</code>；支持原生音频的视频模型可按需写入本镜台词与关键环境/动作拟音。</li>
 <li>场景签名在首次出现该场景时建立；听觉记号与视觉母题并列规划。</li>
 <li>BGM 是后期独立工序，规划只给情绪曲线，落地在 Nomi 时间轴的音频轨。</li>
-<li>AI 视频生成对声音控制力有限——精确的声音设计更多是给 Nomi 后期的指导。</li>
+<li>同场多镜持续对话优先走统一后期配音，避免各镜原生音频声线与声场分裂。</li>
 </ul>
 </article>
       <aside class="attribution" aria-label="出处">
@@ -766,7 +776,7 @@ body.mp-lock { overflow: hidden; }
     <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-sound/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>许可证</dt><dd>AGPL-3.0-only</dd></div>
-    <div><dt>Nomi 做的改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
+    <div><dt>Nomi 做的改动</dt><dd>Nomi adds library presentation metadata and updates audio-in-prompt rules to route by selected video model capability (native-audio vs silent models).</dd></div>
   </dl>
   <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/director-sound" target="_blank" rel="noreferrer">在 GitHub 看原文件 ↗</a>
   

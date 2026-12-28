@@ -163,3 +163,5 @@
 - [2026-12-23-timeline-look-clips](2026-12-23-timeline-look-clips.md)
 - [2026-12-23-timeline-look-states](2026-12-23-timeline-look-states.md)
 - [2026-12-24-canvas-text-blocks](2026-12-24-canvas-text-blocks.md)
+- [2026-12-27-auto-captions](2026-12-27-auto-captions.md)
+- [2026-12-27-return-last-frame](2026-12-27-return-last-frame.md)

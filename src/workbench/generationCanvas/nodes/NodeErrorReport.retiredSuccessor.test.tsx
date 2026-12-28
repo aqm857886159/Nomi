@@ -17,11 +17,13 @@ const HEALTH = { ok: true, counts: { vendors: 1, enabledVendors: 1, models: 2, e
 const option = (modelKey: string, label: string): ModelOption => ({ value: modelKey, label, vendor: 'apimart', modelKey, kind: 'image' } as ModelOption)
 const NANO_BANANA_2 = option('gemini-3.1-flash-image-preview', 'Nano Banana 2')
 const GPT_IMAGE = option('gpt-image-2', 'GPT Image 2')
+const SEED_AUDIO = { ...option('seed-audio-1.5', 'Seed Audio 1.5'), kind: 'audio', meta: { archetypeId: 'seed-audio-1.5' } } as ModelOption
 
 function seed(options: ModelOption[]): void {
   seedModelCatalogForTests(HEALTH as Parameters<typeof seedModelCatalogForTests>[0], [
     { kind: 'image', requiredMode: 'text_to_image', options },
     { kind: 'image', requiredMode: 'image_edit', options },
+    { kind: 'audio', requiredMode: 'text_to_audio', options },
   ])
 }
 
@@ -50,9 +52,9 @@ describe('「已下线」失败卡：换成后继', () => {
     vi.unstubAllGlobals()
   })
 
-  async function render(modelKey: string, options: ModelOption[], onRetry = vi.fn()) {
+  async function render(modelKey: string, options: ModelOption[], onRetry = vi.fn(), card: Partial<GenerationCanvasNode> = {}) {
     seed(options)
-    const seeded = node(modelKey)
+    const seeded = { ...node(modelKey), ...card }
     useGenerationCanvasStore.setState({ nodes: [seeded], edges: [] })
     await act(async () => {
       root.render(
@@ -72,6 +74,21 @@ describe('「已下线」失败卡：换成后继', () => {
     expect(container.textContent).toContain(i18n.t('generationCommon.observability.error.modelRetired.hintSuccessor', { model: 'Nano Banana 2' }))
     await act(async () => primary!.click())
     expect(useGenerationCanvasStore.getState().nodes[0]!.meta).toMatchObject({ modelKey: 'gemini-3.1-flash-image-preview', modelVendor: 'apimart' })
+    expect(onRetry).not.toHaveBeenCalled()
+  })
+
+  it.each(['zh-CN', 'en'] as const)('%s：停用的自带配音 → 换之前就说清换成谁、嗓子换成哪一个；点了音色、语速带过去，台词不动，失败卡收走，不起生成', async (locale) => {
+    await i18n.changeLanguage(locale)
+    const { primary, onRetry } = await render('nomi-audio', [SEED_AUDIO], vi.fn(), {
+      kind: 'audio', prompt: '海风轻拂。', meta: { modelKey: 'nomi-audio', modelVendor: 'apimart', archetype: { id: 'nomi-audio', modeId: 'speech' }, voice: 'onyx', speed: 1.2 },
+    })
+    expect(primary?.textContent).toBe(i18n.t('generationCommon.observability.action.switchSameCapability.main', { model: 'Seed Audio 1.5' }))
+    expect(container.textContent).toContain(i18n.t('generationCommon.observability.error.modelRetired.hintSuccessorVoice', { model: 'Seed Audio 1.5', voice: locale === 'en' ? 'Deep male narrator' : '磁性解说男声' }))
+    await act(async () => primary!.click())
+    const [switched] = useGenerationCanvasStore.getState().nodes
+    expect(switched!.meta).toMatchObject({ modelKey: 'seed-audio-1.5', preset_voice: 'speaker://zh_male_cixingjieshuonan_uranus_bigtts', speech_rate: 20 })
+    expect(switched!.prompt).toBe('海风轻拂。')
+    expect([switched!.status, switched!.error]).toEqual(['idle', undefined])
     expect(onRetry).not.toHaveBeenCalled()
   })
 

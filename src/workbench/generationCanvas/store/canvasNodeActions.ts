@@ -273,17 +273,13 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
   setNodeResultStackOpen: (nodeId, open, side) => {
     const existing = get().nodes.find((node) => node.id === nodeId)
     if (!existing || Boolean(existing.resultStackOpen) === open) return
-    pushUndoSnapshot(get())
     set((state) => {
       const node = state.nodes.find((candidate) => candidate.id === nodeId)
       if (!node) return
       node.resultStackOpen = open
       if (open && side) node.resultStackSide = side
       else delete node.resultStackSide
-      bumpPersistRevision(state)
-      Object.assign(state, getHistoryFlags())
     })
-    emitCanvasGesture([{ type: 'canvas.node.updated', payload: { nodeId, patch: { resultStackOpen: open, resultStackSide: open ? side : undefined } } }])
   },
   setNodeMainResult: (nodeId, identity, meta) => {
     const existing = get().nodes.find((node) => node.id === nodeId)

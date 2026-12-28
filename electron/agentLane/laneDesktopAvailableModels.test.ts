@@ -1,3 +1,5 @@
+import { resetCatalogStoreForTests } from '../../src/config/modelCatalogCache'
+import { listAvailableModelsForAgent } from '../../src/workbench/generationCanvas/agent/availableModels'
 import fs from 'node:fs/promises'
 import fsSync from 'node:fs'
 import path from 'node:path'
@@ -35,7 +37,9 @@ vi.mock('../ipcSenderGuard', () => ({ assertTrustedSender: () => undefined }))
 import { cleanupTestTemp, makeTempDirAsync } from '../../scripts/_test-temp.mjs'
 import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
 import { buildWorld, worldRows } from '../../tests/world'
-import { readCatalog } from '../catalog/catalogStore'
+import { readCatalog, listModelCatalogModels, listModelCatalogVendors } from '../catalog/catalogStore'
+import { projectRendererCatalogModel } from '../catalog/catalogModelAvailability'
+import { plannedNodeIdentity } from '../shared/agentCapabilities/canvasWrite'
 import { agentModelEntriesFromCatalog } from '../catalog/agentModelEntriesFromCatalog'
 import { makeApiKeyRecordFromPlain } from '../catalog/secrets'
 import type { CatalogState } from '../catalog/types'
@@ -43,7 +47,7 @@ import { registerVendorPreferenceIpc } from '../settings/vendorPreferenceIpc'
 import { laneInputMessage } from '../shared/agentLane/laneInputMessage'
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
 import type { RuntimeToolCall } from '../shared/agentCapabilities/transportContracts'
-import { readLaneAvailableModels } from './laneDesktopAvailableModels'
+import { readLaneAgentModelSnapshot, readLaneAvailableModels } from './laneDesktopAvailableModels'
 import { parseLaneComposerContext, createDesktopLaneInput } from './laneDesktopInput'
 import { formatLaneModelDelta, formatLaneModelIndex } from './laneModelContext'
 import { replayLaneInput } from './laneOriginalInput.mjs'
@@ -108,6 +112,56 @@ function setupLargeBuiltinCatalogWorld(overrides?: { modelOverride?: { vendorKey
 }
 
 describe('P0-1: main-process single-owner availableModels eliminates 263KB IPC overflow', () => {
+  it('shares custom model names, modes and vendor order with the canvas without sending scripts', async () => {
+    const modelKey = 'studio/shot-42', modelAlias = 'vendor-shot-a', labelZh = '雨夜运镜'
+    const script = 'return { assets: [] }'
+    const customCapabilityContract = {
+      version: 1, kind: 'video', defaultModeId: 'references', transportTaskKind: 'image_to_video',
+      modes: [{
+        id: 'references', vendorTerm: '雨夜多参考', intent: 'character', hint: '按参考图运镜',
+        promptRequired: true, transportTaskKind: 'image_to_video', params: [],
+        slots: [{ kind: 'image_ref', label: '参考图', min: 0, max: 3 }],
+      }],
+    }
+    const world = buildWorld({ builtinSeeds: false, projects: [], catalog: {
+      vendors: ['relay', 'voice'].map((key) => ({ key, name: key, enabled: true, authType: 'none' })),
+      models: [
+        { vendorKey: 'relay', kind: 'video', modelKey, modelAlias, labelZh, enabled: true,
+          customCall: { script }, meta: { customCapabilityContract } },
+        { vendorKey: 'voice', kind: 'audio', modelKey: 'voice-v1', labelZh: '声音', enabled: true, customCall: { script } },
+        { vendorKey: 'voice', kind: 'audio', modelKey: 'unpublished', labelZh: '未发布', enabled: true },
+      ],
+    } })
+    const restore = world.activate()
+    cleanups.push(() => { restore(); world.cleanup() })
+    const listAgentModels = vi.fn(async (revision?: number) => readLaneAgentModelSnapshot(revision))
+    vi.stubGlobal('window', { nomiDesktop: { modelCatalog: {
+      listAgentModels, listVendors: listModelCatalogVendors,
+      listModels: (params: unknown) => listModelCatalogModels(params).map(projectRendererCatalogModel),
+    } } })
+    cleanups.push(() => { resetCatalogStoreForTests(); vi.unstubAllGlobals() })
+    await setVendorPreferenceViaIpc(['voice', 'relay'])
+    const rows = await listAvailableModelsForAgent()
+    const main = readLaneAvailableModels()
+    expect(rows.map((row) => row.modelId)).toEqual(['voice-v1', modelKey])
+    expect(rows).toEqual(main.map((entry, i) => ({ ...entry, displayName: rows[i]!.displayName })))
+    expect(rows[1]).toMatchObject({ modelId: modelKey, modelAlias, label: labelZh, vendor: 'relay',
+      modes: [{ vendorTerm: '雨夜多参考', slots: [{ kind: 'image_ref', max: 3 }] }] })
+    expect(JSON.stringify(rows)).not.toContain(script)
+    for (const entries of [main, rows]) {
+      for (const written of [modelKey, modelAlias, labelZh]) {
+        expect(plannedNodeIdentity(entries, written)).toEqual({ modelKey, vendor: 'relay' })
+      }
+      expect(plannedNodeIdentity(entries, '雨夜多参考')).toEqual({ modelKey, vendor: 'relay', modeId: 'references' })
+    }
+    expect(listAgentModels).toHaveBeenCalledWith(undefined)
+    const { revision } = readLaneAgentModelSnapshot()
+    expect(readLaneAgentModelSnapshot(revision)).toEqual({ revision })
+    await setVendorPreferenceViaIpc(['relay', 'voice'])
+    expect((await listAvailableModelsForAgent()).map((row) => row.modelId)).toEqual([modelKey, 'voice-v1'])
+    expect(listAgentModels).toHaveBeenLastCalledWith(revision)
+  })
+
   it('resolves full multi-vendor catalog (>263KB) directly in main, memoizes by catalog/vendor preference, and succeeds end-to-end without writing availableModels to pi JSONL', async () => {
     const world = setupLargeBuiltinCatalogWorld()
     const catalog = readCatalog()
@@ -255,7 +309,7 @@ describe('P0-1: main-process single-owner availableModels eliminates 263KB IPC o
       skillWrite: { prepare: vi.fn(), execute: vi.fn(), dispose: vi.fn() },
       generation: () => ({ tryExecute: generationTryExecute, withdrawPresentation: vi.fn(), readPresentationOutcome: vi.fn(), dispose: vi.fn() }),
       receipts: { read: () => null },
-      spendCard: { whenCardCloses: vi.fn() },
+      spendCard: { whenCardCloses: vi.fn() }, areaEdit: { ask: vi.fn(), withdraw: vi.fn() },
       context: () => ({ approvalPolicy: { mode: 'direct' } }),
       availableModels: readLaneAvailableModels,
     }

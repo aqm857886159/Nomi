@@ -17,15 +17,18 @@ import { isLocalProcessingProgressPhase } from '../model/localProcessingPhase'
 import { NodeImportingOverlay } from './NodeImportingOverlay'
 import { useDeferredNodeMediaVisibility } from './deferredNodeMediaQueue'
 import { sampleRowOwnsProgress } from '../model/sampleFacts'
+import { useRegionEditOwnsProgress } from '../regionEdit/regionEditSession'
 
 export function NodeGeneratingOverlay({ node, reportFeedback }: { reportFeedback: (message: string) => void; node: GenerationCanvasNode }): JSX.Element | null {
   const progress = progressViewOf(node)
   const isLocalOp = isLocalProcessingProgressPhase(progress?.phase)
   const isUploading = node.meta?.uploadStatus === 'uploading'
   // 出高清在路上归节点下方那一行（「高清生成中」）：样片照常能看能播，不盖等待面，落地也不放收尾动画。
-  const sampleRowOwns = sampleRowOwnsProgress(node)
+  // 改一块开着时归图上那个框和小条：图照常看得见，不盖等待面。
+  const regionEditOwns = useRegionEditOwnsProgress(node)
+  const saidElsewhere = sampleRowOwnsProgress(node) || regionEditOwns
   const queuedInStore = useGenerationQueueStore((state) => selectIsNodeQueued(state, node.id))
-  const isGenerating = !isLocalOp && !isUploading && !sampleRowOwns
+  const isGenerating = !isLocalOp && !isUploading && !saidElsewhere
     && (queuedInStore || node.status === 'queued' || node.status === 'running')
   const [waiting, setWaiting] = React.useState(isGenerating)
   const finish = React.useCallback(() => setWaiting(false), [])
@@ -33,7 +36,6 @@ export function NodeGeneratingOverlay({ node, reportFeedback }: { reportFeedback
     if (isGenerating) setWaiting(true)
     else if (node.status !== 'success') setWaiting(false)
   }, [isGenerating, node.status])
-
   // Local depth processing has its separately approved top bar; it is not a model generation stage.
   if (isLocalOp) {
     return <LocalProcessingGeneratingOverlay node={node} progress={progress} reportFeedback={reportFeedback} />
@@ -42,7 +44,7 @@ export function NodeGeneratingOverlay({ node, reportFeedback }: { reportFeedback
   // 不套生成等待层——它会连带把生成的状态语义一起带上来。
   if (isUploading) return <NodeImportingOverlay node={node} />
   const completed = !isGenerating && node.status === 'success'
-  if (!isGenerating && !(waiting && completed)) return null
+  if (saidElsewhere || (!isGenerating && !(waiting && completed))) return null
   return <ActiveGeneratingOverlayHost node={node} reportFeedback={reportFeedback} completed={completed} onComplete={finish} />
 }
 

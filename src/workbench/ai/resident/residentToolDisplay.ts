@@ -291,6 +291,9 @@ export function readableToolSummary(t: Translate, name: string, rawArgs?: unknow
   const undoSurface = undoSurfaceOf(name, args)
   if (undoSurface) return undoSurface === 'unknown' ? '' : t(UNDO_SUMMARY[undoSurface])
   if (normalized.includes('timeline.write') || normalized.includes('timeline_edit')) return details ? `${t('agentResident.toolTimelineWriteSummary')} · ${details}` : t('agentResident.toolTimelineWriteSummary')
+  // 只改一张图上的一块：说改成什么，不说「准备生成素材」——他会以为整张重来。
+  const area = isGenerationToolName(name) ? asRecord(record.area) : null
+  if (area) return [t('generationCommon.regionEdit.title'), typeof area.change === 'string' ? area.change.slice(0, 96) : ''].filter(Boolean).join(' · ')
   if (isGenerationToolName(name)) return details ? `${t('agentResident.toolGenerationSummary')} · ${details}` : t('agentResident.toolGenerationSummary')
   return details || t('agentResident.toolPendingSummary')
 }

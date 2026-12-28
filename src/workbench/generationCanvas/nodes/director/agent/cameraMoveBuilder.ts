@@ -1,12 +1,13 @@
 /**
  * [INPUT]: 依赖 ../model/posePresets 的 MANNEQUIN_POSE_PRESETS、./cameraMoveVocab、./cameraMoveFovMath（dollyZoomDistanceScale / zoomFovRamp）、
- *          ./stagingVocab 的 ENV_PRESET、../migration/legacyScene3dTypes、../migration/legacySceneBuilders（createLegacyState / id 工厂 / lookAt / 道具 / 模板）
- * [OUTPUT]: 对外提供 CameraMoveSpec、buildCameraMoveScene
+ *          ./stagingVocab 的 ENV_PRESET、../migration/migrateScene3d 的 migrateScene3DState、../migration/legacyScene3dTypes、../migration/legacySceneBuilders（createLegacyState / id 工厂 / lookAt / 道具 / 模板）
+ * [OUTPUT]: 对外提供 CameraMoveSpec、buildCameraMoveScene、buildCameraMoveProject
  * [POS]: director/agent 的运镜 builder（原 V1 cameraMoveBuilder，切换门入籍）：语义 spec（人话运镜）→ V1 形状场景（主体假人 + 跟拍相机 + 轨迹 + 绑定，
- *        变焦族带 fov 渐变），由 createCameraMoveReferenceNode 经迁移器落成 director 工程（绑定烘成带 fov 的路标）。
+ *        变焦族带 fov 渐变），经迁移器落成 director 工程，供运镜节点与画布示例共用（绑定烘成带 fov 的路标）。
  *        相机注视固定的胸口点（静态 target，不设跟随：主体在运镜里不动）。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+import { migrateScene3DState } from '../migration/migrateScene3d'
 import { MANNEQUIN_POSE_PRESETS } from '../model/posePresets'
 import type { LegacyBinding, LegacyCamera, LegacyObject, LegacyScene3DState, LegacyTrajectory, LegacyVec3 } from '../migration/legacyScene3dTypes'
 import { LEGACY_MANNEQUIN_SCALE } from '../migration/legacyScene3dTypes'
@@ -128,4 +129,9 @@ export function buildCameraMoveScene(spec: CameraMoveSpec): LegacyScene3DState {
     trajectoryBindings: [binding],
     environment: { ...base.environment, backgroundColor: ENV_PRESET.studio.backgroundColor, showGrid: false },
   }
+}
+
+/** 只建可编辑的导演台工程。自动采帧标志只由运镜参考任务的建节点入口设置。 */
+export function buildCameraMoveProject(spec: CameraMoveSpec, sceneName: string) {
+  return migrateScene3DState(buildCameraMoveScene(spec), { sceneName }).project
 }

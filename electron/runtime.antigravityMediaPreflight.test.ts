@@ -49,18 +49,20 @@ const preparedCli = {
 };
 
 async function writeCatalog() {
-  const [{ antigravityImageMappings }, { CURRENT_CATALOG_VERSION }] = await Promise.all([
-    import("./catalog/antigravityCatalog"), import("./catalog/types"),
+  const [{ antigravityImageMappings }, { catalogPath, defaultCatalogState, readCatalogFile }] = await Promise.all([
+    import("./catalog/antigravityCatalog"), import("./catalog/catalogFileAccess"),
   ]);
   const status = { state: "ready" as const, version: "1.1.21", checkedAt: Date.now(), loginCommand: "agy", models: [],
     checks: [{ capability: "edit" as const, modelId: "auto", state: "passed" as const, version: "1.1.21", checkedAt: Date.now() }] };
-  fs.writeFileSync(path.join(userDataRoot, "model-catalog.json"), JSON.stringify({
-    version: CURRENT_CATALOG_VERSION,
+  expect(catalogPath()).toBe(path.join(userDataRoot, "model-catalog.json"));
+  fs.writeFileSync(catalogPath(), JSON.stringify({
+    ...defaultCatalogState(),
     vendors: [{ key: "antigravity-cli", name: "Antigravity CLI", authType: "none", enabled: true, baseUrlHint: "local://antigravity" }],
     models: [{ vendorKey: "antigravity-cli", modelKey: "generate_image", labelZh: "Antigravity image", kind: "image", enabled: true,
       createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString() }],
-    mappings: [antigravityImageMappings(status)[1]], apiKeysByVendor: {},
+    mappings: [antigravityImageMappings(status)[1]],
   }), "utf8");
+  expect(readCatalogFile()).toMatchObject({ kind: "ok", raw: { vendors: [{ key: "antigravity-cli", enabled: true }] } });
 }
 
 const spent = vi.fn();
@@ -73,6 +75,7 @@ async function request(referenceImages: string[]) {
 describe("runTask Antigravity media preflight", () => {
   beforeEach(async () => {
     userDataRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-runtime-antigravity-media-"));
+    vi.stubEnv("NOMI_SETTINGS_DIR", userDataRoot);
     vi.resetModules(); vi.restoreAllMocks(); vi.clearAllMocks();
     mocks.prepareCli.mockResolvedValue(preparedCli); mocks.hasPassed.mockReturnValue(true); mocks.readEvidence.mockReturnValue([]);
     mocks.readLocal.mockReturnValue({ bytes: png, contentType: "image/png" });
@@ -82,6 +85,15 @@ describe("runTask Antigravity media preflight", () => {
   });
   afterEach(() => {
     fs.rmSync(userDataRoot, { recursive: true, force: true });
+  });
+
+  it("does not accept an enabled edit mapping without a passing CLI check", async () => {
+    mocks.hasPassed.mockReturnValue(false);
+    await expect(request(["nomi-local://asset/project/ref.png"])).rejects.toThrow("ANTIGRAVITY_TEST_REQUIRED");
+    expect(mocks.hasPassed).toHaveBeenCalledWith({ capability: "edit", modelId: "auto" }, preparedCli.discovery.version);
+    expect(spent).not.toHaveBeenCalled();
+    expect(mocks.runProcess).not.toHaveBeenCalled();
+    expect(mocks.admitted).not.toHaveBeenCalled();
   });
 
   it.each([

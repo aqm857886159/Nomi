@@ -15,6 +15,7 @@ import test, { type TestContext } from 'node:test';
 
 import { laneSessionsRoot } from '../../electron/agentLane/laneSession.mjs';
 import { LANE_RETIRED_TASK_NOTE } from '../../electron/shared/agentLane/laneLegacyNote.js';
+import { prepareMainDirectory } from './laneAclFixture.mjs';
 import { createLaneFixture, readFixtureNativeEntries } from './laneFixture.mjs';
 
 const RUN_ID = 'run-7f2c';
@@ -33,6 +34,7 @@ async function sessionFile(projectDir: string): Promise<string> {
 }
 
 async function seedRealSession(projectDir: string, transform?: (text: string) => string): Promise<string> {
+  if (process.platform === 'win32') await prepareMainDirectory(projectDir);
   await cp(REAL_SESSIONS, laneSessionsRoot(projectDir), { recursive: true });
   const file = await sessionFile(projectDir);
   if (transform) await writeFile(file, transform(await readFile(file, 'utf8')));

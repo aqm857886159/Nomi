@@ -339,6 +339,10 @@
   ],
   "appearsInExcluded": [
     {
+      "file": "src/workbench/generationCanvas/regionEdit/RegionEditComposer.tsx",
+      "reason": "「改一块」只列此刻还在目录里、能改一块的模型，不传 retiredModel，长相不变"
+    },
+    {
       "file": "src/devlab/designLab/nodeComposerBar/nodeComposerBarLabKit.tsx",
       "reason": "生成框底栏的设计实验室屏，不传 retiredModel，长相不变"
     },
