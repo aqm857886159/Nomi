@@ -1,4 +1,4 @@
-import { ipcMain, shell } from "electron";
+import { ipcMain } from "electron";
 import path from "node:path";
 import { assertTrustedSender } from "../ipcSenderGuard";
 import { getSettingsRoot } from "../settings/settingsRoot";
@@ -138,17 +138,6 @@ export function registerWorkspaceSyncIpc(deps: { readProject: ProjectLookup }): 
     const settingsRoot = getSettingsRoot();
     const roots = await listRegisteredWorkspaceRootsAsync(settingsRoot);
     return inspectProjectsSyncBatch(settingsRoot, ids, { rootPathOf: (id) => roots.get(id) ?? null });
-  });
-
-  ipcMain.handle("nomi:workspace:sync-reveal", async (event, projectId: unknown) => {
-    assertTrustedSender(event);
-    const id = String(projectId || "").trim();
-    if (!id) throw new Error("projectId is required");
-    const project = (await deps.readProject(id)) as { lastKnownRootPath?: unknown } | null;
-    const rootPath = typeof project?.lastKnownRootPath === "string" ? path.resolve(project.lastKnownRootPath) : "";
-    if (!rootPath) throw new Error("Project folder is unavailable");
-    void shell.openPath(rootPath);
-    return { ok: true };
   });
 
   ipcMain.handle("nomi:workspace:sync-open-conflict", async (event, payload: unknown) => {

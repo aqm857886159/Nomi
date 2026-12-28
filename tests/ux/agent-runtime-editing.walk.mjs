@@ -246,7 +246,7 @@ try {
   await clickOrFail(win.getByRole('button', { name: '创作', exact: true }), '创作工作区')
   await expect(win.locator(CREATION_PANEL)).toContainText('F_B_DONE')
   expect(laneMessageText(laneMessages(readLaneTranscripts(projectRoot).find((session) => session.sessionId === b.sessionId)).at(-1))).toContain('F_B_DONE')
-  await selectConversation(win, CREATION_PANEL, '未命名对话')
+  await selectConversation(win, CREATION_PANEL, 'main')
   await expect(win.locator(CREATION_PANEL)).toContainText('F_DOC_DONE')
   await expect(win.locator(DOCUMENT)).toHaveText(ORIGINAL)
   expect(walk.fixture.requests).toHaveLength(requestsBeforeRestart)

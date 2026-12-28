@@ -78,3 +78,29 @@ it('ignores one-way avoiders and docks outside the scroll surface', () => {
   expect(scroll.style.scrollPaddingBottom).toBe(original)
   release()
 })
+
+// nomi-collab#305：700 宽的列表单镜页，右下角收起的助手压住了发送那颗按钮的一半。
+it('keeps the shot editor clear of a corner dock as it grows, and leaves it alone when they do not cross', () => {
+  const { scroll, row, bar, gap, resize } = fixture(540)
+  let editor = { left: 60, right: 640, bottom: 640 }
+  row.getBoundingClientRect = () => new DOMRect(editor.left, 300 - scroll.scrollTop, editor.right - editor.left, editor.bottom - 300)
+  bar.getBoundingClientRect = () => new DOMRect(588, 559, 80, 100)
+  const release = observeBottomDockClearance(scroll, row)
+  expect(row.getBoundingClientRect().bottom).toBeLessThanOrEqual(559 - gap)
+  editor = { ...editor, bottom: 690 }
+  resize(100)
+  expect(row.getBoundingClientRect().bottom).toBeLessThanOrEqual(559 - gap)
+  release()
+
+  scroll.scrollTop = 0
+  editor = { left: 60, right: 560, bottom: 640 }
+  observeBottomDockClearance(scroll, row)()
+  expect(scroll.scrollTop).toBe(0)
+})
+
+it('does not make room for a dock nobody can see', () => {
+  const { scroll, row, bar } = fixture(640, 529)
+  bar.checkVisibility = () => false
+  observeBottomDockClearance(scroll, row)()
+  expect(scroll.scrollTop).toBe(0)
+})

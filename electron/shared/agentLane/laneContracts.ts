@@ -204,7 +204,7 @@ export interface LaneContextUsage {
   readonly tokens: LaneMetric
   /** 刚整理完、供应商还没报过新的数：这是按字数估的，界面写「≈」。 */
   readonly estimated?: true
-  /** 能装多少（100% 指什么）。模型没写窗口就缺：不画圈，也不拿默认值凑。 */
+  /** 能装多少（100% 指什么）。模型没写窗口就缺：圈画成虚线，也不拿默认值凑。 */
   readonly capacity?: number
   /** 占的那些是什么：片子资料（工具读回来的）、聊过的话、其他（系统提示、工具说明）。加起来等于 `tokens`。 */
   readonly parts?: { readonly film: number; readonly talk: number; readonly other: number }
@@ -390,6 +390,8 @@ export interface LaneSummary {
   readonly createdAt: number
   /** 会话文件的 mtime。列表按它排「最近聊过的在上面」。 */
   readonly updatedAt: number
+  /** 他在这条对话里说的第一句话，列表拿它当名字；只在读列表时从会话文件里读，不另存。 */
+  readonly title?: string
 }
 
 /**

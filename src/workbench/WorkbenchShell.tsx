@@ -227,9 +227,10 @@ export default function WorkbenchShell({
     const [generationAgentLayer, setGenerationAgentLayer] = React.useState<HTMLDivElement | null>(null);
     const [generationAgentCorner, setGenerationAgentCorner] = React.useState<HTMLDivElement | null>(null);
     const [previewAgentCorner, setPreviewAgentCorner] = React.useState<HTMLDivElement | null>(null);
-    // Agent 占不占右栏由这一页的形态决定（停靠才占）。
-    const agentForm = useShownForm(agentSurface);
-    const workspaceAiCollapsed = agentForm !== 'dock';
+    // 每一页给不给 Agent 留右栏，只看它自己那一页的形态（停靠才留）。藏着的页也照自己的算好，切过去那一帧就是对的。
+    const creationDocked = useShownForm('creation') === 'dock';
+    const storyboardDocked = useShownForm('storyboard') === 'dock';
+    const generationDocked = useShownForm('generation') === 'dock';
     const railCollapsed = useShellLayoutStore((state) => state.railCollapsed);
     const setRailCollapsed = useShellLayoutStore((state) => state.setRailCollapsed);
     const stepperMeta = useStepperMeta();
@@ -297,17 +298,17 @@ export default function WorkbenchShell({
         <>
             {mountedWorkspaceModes.includes("creation") ? (
                 <WorkspaceSlot active={workspaceMode === "creation"} label={t("workspace.creation")}>
-                    <CreationWorkspace aiCollapsed={workspaceAiCollapsed} agentDockRef={agentDockRefs.creation} />
+                    <CreationWorkspace aiCollapsed={!creationDocked} agentDockRef={agentDockRefs.creation} />
                 </WorkspaceSlot>
             ) : null}
             {mountedWorkspaceModes.includes("storyboard") ? (
                 <WorkspaceSlot active={workspaceMode === "storyboard"} freezeWhenHidden label={t("workspace.storyboard")}>
-                    <StoryboardWorkspace projectId={projectId} aiCollapsed={workspaceAiCollapsed} agentDockRef={agentDockRefs.storyboard} />
+                    <StoryboardWorkspace projectId={projectId} aiCollapsed={!storyboardDocked} agentDockRef={agentDockRefs.storyboard} />
                 </WorkspaceSlot>
             ) : null}
             {mountedWorkspaceModes.includes("generation") ? (
                 <WorkspaceSlot active={generationActive} label={t("workspace.generation")}>
-                    <GenerationWorkspace canvas={generation} active={generationActive} aiCollapsed={workspaceAiCollapsed} agentDockRef={agentDockRefs.generation} agentLayerRef={setGenerationAgentLayer} agentCornerRef={setGenerationAgentCorner} />
+                    <GenerationWorkspace canvas={generation} active={generationActive} aiCollapsed={!generationDocked} agentDockRef={agentDockRefs.generation} agentLayerRef={setGenerationAgentLayer} agentCornerRef={setGenerationAgentCorner} />
                 </WorkspaceSlot>
             ) : null}
             {mountedWorkspaceModes.includes("preview") ? (

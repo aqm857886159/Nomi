@@ -18,7 +18,9 @@ vi.mock('react-dom', async (importOriginal) => ({ ...(await importOriginal<typeo
 
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { EDITING_PANEL_DEFAULTS } from '../../../workbench/preview/panelLayout'
-import { chooseAgentPlacement, collapseAgent, type AgentFormSurface } from './agentFormStore'
+import { useResidentActivityStore } from '../../../workbench/ai/residentActivity'
+import { chooseAgentPlacement, collapseAgent, useAgentFormStore, type AgentFormSurface } from './agentFormStore'
+import { useAgentFormViewStore } from './agentFormViewStore'
 import { ShellAgentHost } from './ShellAgentHost'
 
 /** 够 React DOM 挂几个 div 的最小 DOM（仓库单测是 node 环境、没有 jsdom）。 */
@@ -113,6 +115,18 @@ describe('挂上外壳不让项目落盘（打开项目什么都不点）', () =
       })
     }
   }
+
+  it('正聊着从创作切到画布：对话跟过来，本机那份摆法和项目都不写', async () => {
+    chooseAgentPlacement('creation', 'dock')
+    useAgentFormStore.setState(({ bySurface }) => ({ bySurface: { ...bySurface, generation: { placement: 'dock', collapsed: true, float: null } } }))
+    useAgentFormViewStore.setState(useAgentFormViewStore.getInitialState(), true)
+    useResidentActivityStore.setState({ talking: true })
+    await act(async () => root.render(<ShellAgentHost surface="creation" dockTarget={null} agent={null} />))
+    const before = { stored: useAgentFormStore.getState().bySurface, revision: useWorkbenchStore.getState().persistRevision }
+    await act(async () => root.render(<ShellAgentHost surface="generation" dockTarget={null} agent={null} />))
+    expect(useWorkbenchStore.getState().projectAgentDockCollapsed).toBe(false)
+    expect({ stored: useAgentFormStore.getState().bySurface, revision: useWorkbenchStore.getState().persistRevision }).toEqual(before)
+  })
 
   it('挂着时用户按 ⌘\\ 收起：显示态跟着收，项目照样不落盘', async () => {
     chooseAgentPlacement('preview', 'dock')

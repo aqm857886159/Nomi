@@ -11,6 +11,7 @@ import { getAppLocale, setAppLocale, SUPPORTED_LOCALES, type AppLocale } from '.
 import { ScreenshotHotkeySection } from './ScreenshotHotkeySection'
 import { CanvasGestureSection } from './CanvasGestureSection'
 import { AboutSection } from './AboutSection'
+import { AutoSaveSection } from './AutoSaveSection'
 import { ProjectLocationSection } from './ProjectLocationSection'
 import { AiModelsSection } from './AiModelsSection'
 import { lazyWithChunkBoundary } from '../../ui/chunkBoundary'
@@ -404,8 +405,9 @@ export function SettingsDialog({
                 title={t('settings.file.title')}
                 subtitle={t('settings.file.subtitle')}
               />
-              <div className="min-h-0 flex-1 overflow-y-auto p-4">
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
                 <ProjectLocationSection />
+                <AutoSaveSection />
               </div>
             </div>
           ) : tab === 'ai' ? (

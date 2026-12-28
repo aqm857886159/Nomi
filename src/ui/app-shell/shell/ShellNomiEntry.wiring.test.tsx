@@ -203,7 +203,7 @@ import i18n from '../../../i18n'
 import { openModalInputLayer } from '../../../design/modalInputLayer'
 import { useResidentActivityStore } from '../../../workbench/ai/residentActivity'
 import {
-  focusEditorAtEnd,
+  focusComposerEditor,
   useResidentComposerFocusRequest,
   useResidentComposerFocusStore,
 } from '../../../workbench/ai/residentComposerFocus'
@@ -393,7 +393,8 @@ function createTreeRenderer() {
 type FakeComposerEditor = {
   isDestroyed: boolean
   view: { hasFocus(): boolean; focus(): void }
-  commands: { focus(position: 'end'): boolean }
+  commands: { focus(position: 'end'): boolean; setTextSelection(): boolean }
+  state: { doc: { descendants(): void } }
   blur(): void
   focusCalls: number
 }
@@ -412,15 +413,17 @@ function createComposerEditor(canLandFocus: () => boolean): FakeComposerEditor {
     },
     commands: {
       focus: () => true,
+      setTextSelection: () => true,
     },
+    state: { doc: { descendants: () => undefined } },
     blur: () => { focused = false },
   }
   return editor
 }
 
-/** 真实聚焦接收端：走 residentComposerFocus.ts 的 useResidentComposerFocusRequest + focusEditorAtEnd。 */
+/** 真实聚焦接收端：走 residentComposerFocus.ts 的 useResidentComposerFocusRequest + focusComposerEditor。 */
 function ComposerFocusReceiver({ editor }: { editor: FakeComposerEditor }): React.JSX.Element {
-  const focus = React.useCallback(() => focusEditorAtEnd(editor), [editor])
+  const focus = React.useCallback(() => focusComposerEditor(editor), [editor])
   useResidentComposerFocusRequest(focus)
   return <div data-test-composer />
 }

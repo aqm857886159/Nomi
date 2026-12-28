@@ -48,8 +48,7 @@ const INTENTIONALLY_OUT_OF_CHAIN = new Map([
   ],
   [
     'check:ledger',
-    // 2026-10-02 用户按「能自动修的改成自动修」拍板移出 PR 的 Contracts：交付账本由 docs-autosync 在 main 上重生成并验收。
-    '交付账本记账：由 docs-autosync 在 main 上重生成并验收，不进 PR 的 Contracts',
+    '交付账本按需运行 gen:ledger 和 check:ledger 核对，不进 PR 的 Contracts',
   ],
 ])
 

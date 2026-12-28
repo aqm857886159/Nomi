@@ -231,7 +231,10 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
     expect(onOpenProject).not.toHaveBeenCalled()
     const popover = document.querySelector('[data-sync-popover]')!
     expect(popover.textContent).not.toContain('library.syncOpenConflict')
-    await act(async () => { popover.querySelector('button')!.click() })
+    const recheck = Array.from(popover.querySelectorAll('button'))
+      .find((button) => button.textContent === 'library.syncRecheck')
+    expect(recheck).toBeDefined()
+    await act(async () => { recheck!.click() })
     expect(syncInspect).toHaveBeenCalledExactlyOnceWith({ projectId: 'x', adopt: true })
   })
 
@@ -272,6 +275,16 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
     expectBOpen()
     await act(async () => { finish() })
     expectBOpen()
+    // 当前弹层可以正常收起。关闭动作只属于它自己的项目。
+    act(() => {
+      if (outcome === 'ready') {
+        document.querySelector('[data-sync-popover]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      } else {
+        document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }))
+      }
+    })
+    expect(badge('b').getAttribute('aria-expanded')).toBe('false')
+    expect(document.querySelector('[data-sync-popover]')).toBeNull()
   })
 
   it('focuses the projects tab for a canvas deep link without opening an arbitrary project', () => {
