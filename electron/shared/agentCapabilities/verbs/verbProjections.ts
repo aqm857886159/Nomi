@@ -155,7 +155,6 @@ const exportVideoHostSchema = exportWriteSemanticInputSchema.options[0];
 export const exportVideoModelSchema = exportVideoHostSchema.omit({ operation: true }).extend({
   expectedRevision: exportVideoHostSchema.shape.expectedRevision.describe("The timeline revision from read_timeline."),
   outputName: exportVideoHostSchema.shape.outputName.describe("File name without extension."),
-  aspectRatio: exportVideoHostSchema.shape.aspectRatio.describe("Output aspect ratio."),
   resolution: exportVideoHostSchema.shape.resolution.describe("Output resolution."),
   quality: exportVideoHostSchema.shape.quality.describe("Encoding quality preset."),
 });

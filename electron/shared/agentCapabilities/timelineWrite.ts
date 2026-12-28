@@ -4,6 +4,7 @@ import type { CapabilityContract } from "./capabilityContract";
 import { timelineOperationSchema } from "../timeline/timelineOperations";
 import { TIMELINE_TOOLS } from "../timeline/timelineTools";
 import { timelineEditPlanSchema, timelineTextFields } from "./timelineRead";
+import { previewAspectSchema } from "./timelineVisuals";
 import type { EditReader } from "./seenWrite";
 import type { ModelTimelineOperation } from "../timeline/timelineOperations";
 
@@ -47,6 +48,7 @@ const shiftedSchema = z.array(z.object({ clipId: canonicalIdSchema, startFrame: 
 export const timelineReceiptSchema = z.object({
   timelineId: z.literal("main"),
   totalFrames: frameSchema,
+  aspectRatio: previewAspectSchema.optional(),
   /** 点名改的。删掉的没有起止帧。 */
   changed: z.array(z.object({
     op: z.string(), clipId: canonicalIdSchema, sourceId: canonicalIdSchema.optional(),

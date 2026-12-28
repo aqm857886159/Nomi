@@ -1,7 +1,10 @@
 import equal from 'fast-deep-equal'
+import type { PreviewAspectRatio } from '../../workbenchTypes'
 import { resolveClipAudio } from '../clipAudio'
+import { clipFramingImpact, type ClipFramingImpact } from '../clipFraming'
+import { sameAspects, viewedAspect } from '../composition'
 import { itemsOf, shotsOf, shotUnder, type Item } from '../kernel/timelineFollow'
-import { moveTo } from '../kernel/timelineGeometry'
+import { byStart, moveTo } from '../kernel/timelineGeometry'
 import type { TimelineOperation } from '../kernel/timelineKernel'
 import { shownItem, shownSeams, type Seam } from '../kernel/timelineShown'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
@@ -30,6 +33,7 @@ export type TimelineChange = Readonly<{ at: number; marks: readonly TimelineMark
   /** 一段切成了几段。lost[i] = 第 i 个切口上去掉了几帧。 */
   | { kind: 'cut'; was: TimelineClip; pieces: readonly TimelineClip[]; lost: readonly number[] }
   | { kind: 'seam'; from: TimelineClip; to: TimelineClip; was?: Seam; now?: Seam }
+  | { kind: 'aspect'; fromAspect: PreviewAspectRatio; toAspect: PreviewAspectRatio; impacted: readonly Readonly<{ clip: TimelineClip; impact: ClipFramingImpact }>[] }
 )
 
 export const isClip = (item: Item): item is TimelineClip => 'type' in item
@@ -95,7 +99,12 @@ function compare(was: Item, now: Item, asked?: Asked): Extract<TimelineChange, {
   return [{ kind, was, now, at: now.startFrame, asked, marks: (kind === 'edited' ? asked : asked?.moved) ? [markOf('changed', now)] : [] }]
 }
 
-export function timelineChanges(before: TimelineState, after: TimelineState, operations: readonly TimelineOperation[]): TimelineChange[] {
+export function timelineChanges(
+  before: TimelineState,
+  after: TimelineState,
+  operations: readonly TimelineOperation[],
+  sourceRatios?: ReadonlyMap<string, number>,
+): TimelineChange[] {
   const asked = askedOf(operations)
   const was = new Map(itemsOf(before).map((item) => [item.id, item]))
   const now = new Map(itemsOf(after).map((item) => [item.id, item]))
@@ -182,6 +191,26 @@ export function timelineChanges(before: TimelineState, after: TimelineState, ope
     changes.push({
       kind: 'seam', from, to, was: old, now: current, at: to.startFrame, asked: named ? { op: 'transition' } : undefined,
       marks: named ? [{ kind: !old ? 'added' : current ? 'changed' : 'removed', clipId: to.id, startFrame: to.startFrame, endFrame }] : [],
+    })
+  }
+  const [wasAspect, nowAspect] = [viewedAspect(before), viewedAspect(after)]
+  if (wasAspect !== nowAspect || !sameAspects(before, after)) {
+    const impacted = after.tracks
+      .filter((track) => track.type === 'visual')
+      .flatMap((track) => track.clips)
+      .sort(byStart)
+      .flatMap((clip) => {
+        const impact = clipFramingImpact(clip, nowAspect, sourceRatios?.get(clip.id) ?? clip.sourceAspectRatio)
+        return impact ? [{ clip, impact }] : []
+      })
+    changes.push({
+      kind: 'aspect',
+      fromAspect: wasAspect,
+      toAspect: nowAspect,
+      impacted,
+      at: impacted[0]?.clip.startFrame ?? 0,
+      asked: operations.some((operation) => operation.kind === 'aspect') ? { op: 'aspect' } : undefined,
+      marks: impacted.map(({ clip }) => markOf('changed', clip)),
     })
   }
   return changes.sort((left, right) => left.at - right.at)

@@ -25,8 +25,8 @@ export type TimelinePlacement = { clip: TimelineClip; startFrame: number; trackI
 export type CaptionEdit = { preset: string } | { color: string } | { scale: number } | { y: number } | { fontFamily: TextFontId }
 
 type HostOperations = {
-  /** 换成片画幅。谁换的（创作者、分镜）决定换得动换不动，见 composition.ts。 */
-  aspect: { aspectRatio: PreviewAspectRatio; authority: 'storyboard' | 'explicit' }
+  /** 换成片画幅。谁换的（创作者、分镜）决定换得动换不动，见 composition.ts。模型调用不传 authority，默认按 explicit，且已在目标画幅时原地不动。 */
+  aspect: { aspectRatio: PreviewAspectRatio; authority?: 'storyboard' | 'explicit' }
   /** 不要这种画幅了。 */
   'aspect-away': { aspectRatio: PreviewAspectRatio }
   'caption-look': { clipId: string; applyToAll: boolean; edit: CaptionEdit }
@@ -44,7 +44,7 @@ type HostOperations = {
   /** 换素材：换上备好的一段（从它的 offsetStartFrame 放起），或同一条素材改从第几帧放起。 */
   replace: { clipId: string } & ({ clip: TimelineClip; /** 画布上重新生成的结果：一定换上，放多长见 RULES.replace。 */ regenerated?: true } | { sourceStartFrame: number })
 }
-type TimelineOperationKind = ModelTimelineOperation['kind'] | keyof HostOperations
+export type TimelineOperationKind = ModelTimelineOperation['kind'] | keyof HostOperations
 type OperationOf<K extends TimelineOperationKind> = K extends keyof HostOperations ? { kind: K } & HostOperations[K] : Extract<ModelTimelineOperation, { kind: K }>
 export type TimelineOperation = { [K in TimelineOperationKind]: OperationOf<K> }[TimelineOperationKind]
 
@@ -154,7 +154,9 @@ export const trimAsked = (clip: TimelineClip, operation: OperationOf<'trim'>): {
   'edge' in operation ? operation : { edge: 'right', deltaFrame: operation.durationFrames - clip.endFrame + clip.startFrame }
 
 const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
-  aspect: (timeline, { aspectRatio, authority }) => withAspectChosen(timeline, aspectRatio, authority),
+  aspect: (timeline, { aspectRatio, authority }) => authority === undefined && viewedAspect(timeline) === aspectRatio
+    ? timeline
+    : withAspectChosen(timeline, aspectRatio, authority ?? 'explicit'),
   'aspect-away': (timeline, { aspectRatio }) => withoutAspect(timeline, aspectRatio),
   /** beforeClipId 写 "end" = 排到最后。声音和字幕没有先后，只认第几帧。 */
   move(timeline, { clipId, startFrame, beforeClipId }) {

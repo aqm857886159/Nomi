@@ -8,13 +8,13 @@ import { clampTimelinePlayhead } from '../timelineMath'
 import { clampTimelineScale, normalizeKernelTimeline } from './timelineGeometry'
 import { inspectTimeline, validateTimeline, type Notes, type TimelineDiagnostic } from './timelineInspect'
 import { TimelineRefusal } from './timelineClips'
-import { applyOperationRule, cutSideOperation, gapAt, type TimelineOperation } from './timelineOperationRules'
+import { applyOperationRule, cutSideOperation, gapAt, type TimelineOperation, type TimelineOperationKind } from './timelineOperationRules'
 import { copyOf, cutOf, type TimelineClipboard } from './timelinePaste'
 import type { PlaceInOrder } from './timelineOrder'
 import { looksSame } from './timelineShown'
 
 export { copyOf, cutOf, cutSideOperation, gapAt, itemsOf, validateTimeline }
-export type { PlaceInOrder, TimelineClipboard, TimelineOperation }
+export type { PlaceInOrder, TimelineClipboard, TimelineOperation, TimelineOperationKind }
 
 type TimelineDiffEntry = { path: string; before: unknown; after: unknown }
 export type TimelineDiff = { changed: boolean; entries: TimelineDiffEntry[] }

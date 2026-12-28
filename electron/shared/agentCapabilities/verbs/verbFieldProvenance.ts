@@ -65,7 +65,7 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
   delete_from_canvas: { nodeIds: ["from-read:look_at_canvas.id"], reason: ["model-authored"] },
   export_video: {
     expectedRevision: ["from-read:read_timeline.revision"],
-    outputName: ["model-authored"], aspectRatio: ["model-authored"],
+    outputName: ["model-authored"],
     resolution: ["model-authored"], quality: ["model-authored"],
   },
   preview_timeline: {

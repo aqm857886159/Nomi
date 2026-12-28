@@ -1,4 +1,3 @@
-import { isPreviewAspectRatio } from '../../preview/previewAspectRatios'
 import {
   selectViewedAspect, selectCompositionQuality, selectCompositionResolution,
   type CompositionResolution, type CompositionQuality,
@@ -60,7 +59,7 @@ function requiredString(value: unknown, field: string, maxLength: number): strin
 }
 
 function exportProfile(input: Record<string, unknown>, timeline: TimelineState): ExportProfileInput {
-  const aspectRatio = isPreviewAspectRatio(input.aspectRatio) ? input.aspectRatio : selectViewedAspect({ timeline })
+  const aspectRatio = selectViewedAspect({ timeline })
   const resolution = input.resolution === '720p' || input.resolution === '1080p'
     ? input.resolution : selectCompositionResolution({ timeline })
   const quality = input.quality === 'small' || input.quality === 'standard' || input.quality === 'high'

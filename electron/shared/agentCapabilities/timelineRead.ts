@@ -236,6 +236,7 @@ const projectedContents = {
 } as const;
 const projectedTimelineFields = {
   revision: revisionSchema,
+  aspectRatio: previewAspectSchema,
   fps: z.number().finite().positive(),
   scale: z.number().finite().positive(),
   playheadFrame: nonNegativeFrameSchema,
@@ -319,7 +320,7 @@ function readTextValues(clip: z.infer<typeof projectedTextClipSchema>) {
 }
 
 function sequence(read: Extract<TimelineReadResult, { operation: 'read_timeline' }>) {
-  return stamp([read.fps, read.pictures, read.sounds, read.transitions])
+  return stamp([read.fps, read.aspectRatio, read.pictures, read.sounds, read.transitions])
 }
 
 export function timelineObservation(read: TimelineReadResult): Observation {

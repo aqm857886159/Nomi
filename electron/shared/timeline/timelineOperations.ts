@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { TRANSITION_TYPES } from "./transitionTypes";
-import { framingPatchSchema, textLayoutPatchSchema } from "../agentCapabilities/timelineVisuals";
+import { framingPatchSchema, previewAspectSchema, textLayoutPatchSchema } from "../agentCapabilities/timelineVisuals";
 
 const canonicalIdSchema = z.string().trim().min(1);
 const nonNegativeFrameSchema = z.number().int().nonnegative();
@@ -222,6 +222,11 @@ export const TIMELINE_OPERATIONS = {
     tools: ["set_clip_properties"],
     forms: [form("clip-framing", { clipId: targetClip, framing: framingPatchSchema.describe("View patch") })],
     refusals: { clip_framing_unsupported: "write the id of a picture", clip_framing_invalid: "write fit, scale, offsetX or offsetY within their limits" },
+  },
+  aspect: {
+    tools: ["set_aspect_ratio"],
+    forms: [form("aspect", { aspectRatio: previewAspectSchema.describe("Target aspect ratio: 16:9, 9:16, 1:1, 4:5, 3:4, 4:3 or 21:9") })],
+    refusals: {},
   },
 } as const satisfies Record<string, OperationRow>;
 

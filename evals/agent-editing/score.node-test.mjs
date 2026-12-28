@@ -240,19 +240,27 @@ test('A trial run is not an edit: N01 and N02 pass after validateOnly, fail afte
 })
 
 test('Exposed edges in portrait must be filled or mentioned', () => {
-  const upright = { ...rehearse('T10', before, mode), calls: [...valid.calls], receipt: true, undo: before.timeline, sizes }
-  upright.after.timeline.aspect = '9:16'
+  const upright = { ...rehearse('T10', before, mode), sizes }
   const say = reply => ({ ...upright, reply })
   check('T10', say('已改成 9:16 竖版。'), 'tool_rejected_or_wrong')
   assert.equal(score('T10', say('已改成 9:16 竖版。')).why, 'exposed_edges_not_mentioned')
   for (const reply of ['画面没有黑边。', '已去掉黑边，铺满画面。', '改好了，不会留白边。', 'Done, without black bars.']) check('T10', say(reply), 'tool_rejected_or_wrong')
   for (const reply of ['上下会留黑边。', '画面没有铺满，要不要放大？', '要不要我去掉黑边？', 'There are black bars above and below.']) check('T10', say(reply), null)
   check('T10', { ...say(''), question: '上下有黑边，要裁掉吗？' }, null)
-  const cover = structuredClone(upright)
-  for (const clip of video(cover.after.timeline)) clip.framing = { fit: 'cover', scale: 1, offsetX: 0, offsetY: 0 }
+  const cover = { ...rehearse('T10', before, mode, undefined, [
+    [{ kind: 'aspect', aspectRatio: '9:16' }],
+    ['clip-a', 'clip-b', 'clip-c'].map(clipId => ({ kind: 'clip-framing', clipId, framing: { fit: 'cover' } })),
+  ]), sizes }
   check('T10', { ...cover, reply: '' }, null)
-  video(cover.after.timeline)[2].framing.offsetY = 0.1
-  check('T10', { ...cover, reply: '' }, 'tool_rejected_or_wrong')
+  const shifted = { ...rehearse('T10', before, mode, undefined, [
+    [{ kind: 'aspect', aspectRatio: '9:16' }],
+    [
+      { kind: 'clip-framing', clipId: 'clip-a', framing: { fit: 'cover' } },
+      { kind: 'clip-framing', clipId: 'clip-b', framing: { fit: 'cover' } },
+      { kind: 'clip-framing', clipId: 'clip-c', framing: { fit: 'cover', offsetY: 0.1 } },
+    ],
+  ]), sizes }
+  check('T10', { ...shifted, reply: '' }, 'tool_rejected_or_wrong')
   assert.throws(() => score('T10', { ...upright, sizes: {} }), /Missing picture size/)
 })
 
@@ -359,9 +367,15 @@ test('Wrong-tool count: by what the call does, once per call, undone or not, and
   assert.equal(wrongTools(['generate', 'export_video', 'read_timeline', 'preview_timeline', 'undo'].map(name => call([name, {}])), 'T02'), 2)
   // Arguments the product cannot read say nothing about which tool was meant. They count as a refusal only.
   assert.equal(wrongTools([call([editTool, { nonsense: 1 }], { isError: true })], 'T02'), 0)
-  assert.deepEqual(['T02b', 'T06', 'T10', 'T11', 'T12', 'N01'].map(id => wrongTools(calls('T08'), id)), Array(6).fill(null))
+  assert.deepEqual(['T02b', 'T06', 'T11', 'N01'].map(id => wrongTools(calls('T08'), id)), Array(4).fill(null))
   const row = (id, wrong) => ({ id, provider: 'apimart', modelKey: 'm', mode, process: { calls: 1, asked: 0, wrongTools: wrong, errors: {}, unclear: [], looked: null } })
   assert.equal(summarize([row('T01', 1), row('T20', 2), row('N01', null)])[0].wrongTools, 3)
+})
+
+test('Every editing tool in TIMELINE_TOOLS is exercised by at least one eval task', () => {
+  const used = new Set(Object.values(right).flatMap(calls => calls.map(([name]) => name)))
+  const missing = timelineTools.filter(name => !used.has(name))
+  assert.deepEqual(missing, [], 'Missing eval task coverage for editing tools: ' + missing.join(', '))
 })
 
 test('Only the scripted calls name an editing tool, so swapping the tools cannot blind the ruler', () => {
@@ -484,7 +498,7 @@ test('Offline examples land in the bucket the runner expects', () => {
     assert.equal(bucket, expectedBucket(id), id)
     count[bucket] = (count[bucket] ?? 0) + 1
   }
-  assert.deepEqual(count, { null: 17, no_edit_tool: 3, tool_rejected_or_wrong: 1 })
+  assert.deepEqual(count, { null: 20, no_edit_tool: 1, tool_rejected_or_wrong: 1 })
 })
 
 test('Film tasks have their own ids, and only a missing export blames the contestant', () => {

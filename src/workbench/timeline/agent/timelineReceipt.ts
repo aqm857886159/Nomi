@@ -35,6 +35,7 @@ function receiptLists(changes: readonly TimelineChange[]) {
   const first = (entry: Changed) => { if (!changed.has(entry.clipId)) changed.set(entry.clipId, entry) }
   for (const change of changes) {
     const { kind, asked } = change
+    if (kind === 'aspect') continue
     if (kind === 'added') first(row(asked?.op ?? (isClip(change.now) ? 'split' : 'place'), change.now))
     // 一段名下写最后点到它的那种操作：切开、加转场排在单独改它的后面。
     else if (kind === 'cut') change.pieces.forEach((piece) => first(row('split', piece)))
@@ -160,8 +161,40 @@ function soundPastPicture({ tracks }: TimelineState): { frames: number; clipId?:
   return picture > 0 && last ? { frames: Math.max(0, last.endFrame - picture), clipId: last.id } : { frames: 0 }
 }
 
+/** 改了画幅后给模型的事实：有哪些片段露黑边或被裁边，手工取景已保留。 */
+function aspectNote(change: Extract<TimelineChange, { kind: 'aspect' }>): string {
+  const describe = (clip: TimelineClip) => clip.label && clip.label !== clip.id ? `${clip.id} (${clip.label})` : clip.id
+  const pct = (value: number) => `${Math.round(value * 100)}%`
+  const list = (items: readonly TimelineClip[]) => `${items.slice(0, TIMELINE_RECEIPT_LIMIT).map(describe).join(', ')}${items.length > TIMELINE_RECEIPT_LIMIT ? ', …' : ''}`
+  const parts: string[] = []
+  const bars = (edges: 'top-bottom' | 'left-right' | 'both', label: string) => {
+    const group = change.impacted.filter((entry) => entry.impact.kind === 'bars' && entry.impact.edges === edges)
+    if (group.length === 0) return
+    const maxPct = Math.max(...group.map(({ impact }) => impact.kind === 'bars' ? impact.barRatio : 0))
+    parts.push(`${group.length} ${group.length === 1 ? 'clip shows' : 'clips show'} ${label} black bars (up to ${pct(maxPct)}): ${list(group.map(({ clip }) => clip))}`)
+  }
+  bars('top-bottom', 'top/bottom')
+  bars('left-right', 'left/right')
+  bars('both', 'all-around')
+  const cropped = change.impacted.filter((entry) => entry.impact.kind === 'crop')
+  if (cropped.length > 0) {
+    const maxPct = Math.max(...cropped.map(({ impact }) => impact.kind === 'crop' ? impact.croppedRatio : 0))
+    parts.push(`${cropped.length} ${cropped.length === 1 ? 'clip crops' : 'clips crop'} edges (up to ${pct(maxPct)}): ${list(cropped.map(({ clip }) => clip))}`)
+  }
+  if (parts.length === 0) return `Aspect ratio changed to ${change.toAspect}.`
+  const hasBars = change.impacted.some(({ impact }) => impact.kind === 'bars')
+  return `Aspect ratio changed to ${change.toAspect}. ${parts.join('; ')}. Manual framings were kept${hasBars ? '; use set_clip_properties with fit:"cover" to fill' : ''}.`
+}
+
 /** 照做了、但有话要说的。整批做完再写，说的都是最后的样子：半路上被压短、后来又删掉的字幕不提。 */
-export function timelineNotes(before: TimelineState, operations: readonly TimelineOperation[], { steps, yielded }: Pick<TimelineEditResult, 'steps' | 'yielded'>, changes = timelineChanges(before, steps[steps.length - 1] ?? before, operations)): string[] {
+export function timelineNotes(
+  before: TimelineState,
+  operations: readonly TimelineOperation[],
+  { steps, yielded }: Pick<TimelineEditResult, 'steps' | 'yielded'>,
+  changes?: readonly TimelineChange[],
+  sourceRatios?: ReadonlyMap<string, number>,
+): string[] {
+  const resolvedChanges = changes ?? timelineChanges(before, steps[steps.length - 1] ?? before, operations, sourceRatios)
   const states = [before, ...steps]
   const after = states[steps.length]
   const now = new Map(itemsOf(after).map((item) => [item.id, item]))
@@ -170,7 +203,8 @@ export function timelineNotes(before: TimelineState, operations: readonly Timeli
     const item = now.get(id)
     return item && !landed.has(id) ? [`${id} ${how} to ${item.startFrame}-${item.endFrame}`] : []
   })
-  const cut = changes.flatMap((change) => change.kind === 'seam' && !change.asked && change.was && !change.now ? [change.was] : [])
+  const cut = resolvedChanges.flatMap((change) => change.kind === 'seam' && !change.asked && change.was && !change.now ? [change.was] : [])
+  const aspect = resolvedChanges.flatMap((change) => change.kind === 'aspect' ? [aspectNote(change)] : [])
   const rest = operations.flatMap((operation) => {
     const item = operation.kind === 'replace' && 'clip' in operation ? now.get(operation.clipId) : undefined
     return item && 'offsetEndFrame' in item && item.offsetEndFrame > 0 ? [`${item.id} ${item.offsetEndFrame} frames`] : []
@@ -178,6 +212,7 @@ export function timelineNotes(before: TimelineState, operations: readonly Timeli
   const past = soundPastPicture(after)
   const note = (title: string, said: readonly string[]) => said.length > 0 ? [`${title} (${said.length}): ${said.slice(0, 5).join('; ')}${said.length > 5 ? '; …' : ''}`] : []
   return [
+    ...aspect,
     ...note('Not as asked', [...landed.values()].flatMap((miss) => miss ? [missNote(miss)] : [])),
     ...note('No room at their own place', crowded),
     ...note('Removed with their cut', cut.map((item) => `${item.fromClipId}>${item.toClipId} ${item.type}`)),
@@ -193,21 +228,25 @@ export function timelineReceipt(
   result: Pick<TimelineEditResult, 'steps' | 'yielded'>,
   /** 画布上该进成片的镜头。 */
   shotIds: readonly string[],
+  sourceRatios?: ReadonlyMap<string, number>,
 ): TimelineReceipt {
-  const changes = timelineChanges(before, after, operations)
+  const changes = timelineChanges(before, after, operations, sourceRatios)
   const lists = receiptLists(changes)
   const { changed, pushed, captionsMoved, captionsRemoved } = lists
+  const aspectChange = changes.find((change): change is Extract<TimelineChange, { kind: 'aspect' }> => change.kind === 'aspect')
+  const sameAspect = changes.length === 0 ? operations.find((op): op is Extract<TimelineOperation, { kind: 'aspect' }> => op.kind === 'aspect') : undefined
   const unlisted = Object.values(lists).reduce((sum, list) => sum + Math.max(0, list.length - TIMELINE_RECEIPT_LIMIT), 0)
   const notes = [
-    ...timelineNotes(before, operations, result, changes),
+    ...timelineNotes(before, operations, result, changes, sourceRatios),
     ...(operations.some(({ kind }) => kind === 'place') ? shotFacts(after, shotIds) : []),
-    ...(changes.length === 0 ? ['Nothing on the timeline changed'] : []),
+    ...(changes.length === 0 ? [sameAspect ? `Already ${sameAspect.aspectRatio}; nothing on the timeline changed` : 'Nothing on the timeline changed'] : []),
     ...(unlisted > 0 ? [`${unlisted} more clips are not listed here; read_timeline shows all of them`] : []),
   ]
   const column = <K extends string, T>(key: K, list: T[]) => list.length > 0 ? { [key]: list.slice(0, TIMELINE_RECEIPT_LIMIT) } as { [P in K]: T[] } : {}
   return {
     timelineId: 'main',
     totalFrames: lastEndOf(itemsOf(after)),
+    ...(aspectChange ? { aspectRatio: aspectChange.toAspect } : {}),
     ...column('changed', changed), ...column('pushed', pushed), ...column('captionsMoved', captionsMoved), ...column('captionsRemoved', captionsRemoved),
     ...(notes.length > 0 ? { notes } : {}),
   }
