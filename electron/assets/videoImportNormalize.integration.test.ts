@@ -424,18 +424,17 @@ describe("导入归一化（importLocalFile）", () => {
 });
 
 describe("懒自愈（ensurePlayableAsset）", () => {
-  beforeAll(() => {
+  // 每例一份旧项目，避免同字节去重复用上一例的播放副本。直接入库原片，不走新版导入归一化。
+  async function plantLegacyAvi(fileName: string) {
     const rootPath = makeTempDir("nomi-video-legacy-project-");
-    workspaceId = (createProject({ rootPath, name: "Legacy video", payload: {} }) as { id: string }).id;
-  });
+    const { id } = createProject({ rootPath, name: "Legacy video", payload: {} });
+    const asset = await writeAsset(id, aviBytes, fileName, "video/x-msvideo", { kind: "upload" }) as AssetRecord;
+    expect(asset.data.playbackNormalizedFrom).toBeUndefined();
+    return asset;
+  }
+
   it("存量播不了的资产 → 转码出新 MP4 资产；已可播 → null（一次收敛）", async () => {
-    // 用 octet-stream 绕过导入归一化，模拟「归一化上线前落盘的 HEVC/AVI 存量」。
-    const planted = (await importLocalFile({
-      projectId: workspaceId,
-      bytes: aviBytes,
-      contentType: "application/octet-stream",
-      fileName: "stale.avi",
-    })) as AssetRecord;
+    const planted = await plantLegacyAvi("stale.avi");
     expect(planted.data.absolutePath.endsWith("stale.avi")).toBe(true);
     expect(fs.readFileSync(planted.data.absolutePath).equals(aviBytes)).toBe(true);
 
@@ -473,12 +472,7 @@ describe("懒自愈（ensurePlayableAsset）", () => {
 
   it("同一份坏资产被多个播放面各触发一次 → 复用同一份转码产物，不重复转码也不堆副本", async () => {
     // 守卫已从画布节点提到各播放面共用（时间轴/大图/预览…），同一份坏资产会被反复触发自愈。
-    const planted = (await importLocalFile({
-      projectId: workspaceId,
-      bytes: aviBytes,
-      contentType: "application/octet-stream",
-      fileName: "shared-across-surfaces.avi",
-    })) as AssetRecord;
+    const planted = await plantLegacyAvi("shared-across-surfaces.avi");
 
     const first = (await ensurePlayableAsset({ url: planted.data.url })) as AssetRecord;
     const second = (await ensurePlayableAsset({ url: planted.data.url })) as AssetRecord;
@@ -486,7 +480,7 @@ describe("懒自愈（ensurePlayableAsset）", () => {
     expect(second.data.url).toBe(first.data.url);
     expect(third.data.url).toBe(first.data.url);
 
-    // 内容身份目录里只落一份 MP4；原名可能来自先前导入的相同内容。
+    // 内容身份目录里只落一份 MP4。
     const producedDir = path.dirname(first.data.absolutePath);
     const copies = fs
       .readdirSync(producedDir)

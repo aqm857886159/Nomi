@@ -119,8 +119,9 @@ async function importAssetResult(
           active = false;
         }
       }, requestId);
-      if (done) return done.result;
+      // 用户点停后仍可确认已入库的原片，切换项目后不能把旧回执交给新项目。
       assertCurrent?.();
+      if (done) return done.result;
       if (requestId) throw new SurfacePortWireError('capability_cancelled');
       const { AssetImportCancelledError } = await import('./localFileImport');
       throw new AssetImportCancelledError();

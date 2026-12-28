@@ -84,6 +84,27 @@ describe('interactive asset IPC publication authority', () => {
     await expect(pending).resolves.toMatchObject({ ok: false, failure: { code: 'project_binding_stale' } })
   })
 
+  it.each(['nomi:assets:import-file', 'nomi:assets:import-native-file'])('checks the session again after publication while finishing the preview: %s', async channel => {
+    const session = Object.freeze({})
+    let current = true
+    const capture = {
+      openProjectSession: () => session,
+      assertProjectSession: () => { if (!current) throw new SurfacePortWireError('project_binding_stale') },
+    }
+    registerAssetsIpc(createProjectInteractionCapture(capture as unknown as CanvasReadSurfaceIpcCapture, () => undefined))
+    mocks.importFile.mockImplementationOnce(async (_payload, options) => {
+      options.assertCurrent()
+      const stored = { id: 'published-in-a' }
+      // 预览可以放弃，但此时原片已经落到 A。切到 B 后不能把 A 的回执给 B。
+      await Promise.resolve()
+      current = false
+      return stored
+    })
+    await expect(mocks.handlers.get(channel)!(event, {
+      projectId: 'a', projectBinding: binding, requestId: 'published', bytes: new Uint8Array([1]), sourcePath: '/native',
+    })).resolves.toMatchObject({ ok: false, failure: { code: 'project_binding_stale' } })
+  })
+
   it('registers before loading the importer and stops only the named import of the sending window', async () => {
     registerAssetsIpc(() => undefined)
     const cancel = mocks.handlers.get('nomi:assets:cancel-import')!
