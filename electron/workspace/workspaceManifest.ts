@@ -616,7 +616,7 @@ function snapshotFromRawManifest(
   if (!parsed.success || manifestIdentity(rawRecord).state === "partial") return null;
   // 备份身份冲突必须走加锁读，由它抛出规范的身份错误，不能静默回一份可能不安全的投影。
   if (backup) {
-    if (!backup.raw) return null;
+    if (!backup.raw || backup.raw.id !== parsed.data.id) return null;
     const backupIdentity = manifestIdentity(backup.raw);
     if (backupIdentity.state === "partial") return null;
     const mainIdentity = manifestIdentity(rawRecord);
@@ -701,6 +701,12 @@ export function writeWorkspaceManifest(rootPath: string, record: WorkspaceProjec
   return withWorkspaceManifestMutationSync(rootPath, (context) => context.replace(record));
 }
 
+// 名称等字段坏了也不能把仍可辨认的另一项目当作本项目的损坏清单。
+export function recoveryProjectIdDiffers(raw: unknown, projectId: string): boolean {
+  const id = workspaceProjectRecordSchema.shape.id.safeParse(toProjectRecordObject(raw)?.id);
+  return id.success && id.data !== projectId;
+}
+
 export function recoverWorkspaceManifest(
   rootPath: string,
   projectId: string,
@@ -726,10 +732,10 @@ export function recoverWorkspaceManifest(
       // A syntactically corrupt manifest cannot provide trustworthy structure;
       // recovery therefore relies on the last verified backup below.
     }
-    const parsedCurrent = workspaceProjectRecordSchema.safeParse(currentRaw);
-    if (parsedCurrent.success && parsedCurrent.data.id === projectId) {
-      return normalizeWorkspaceProjectRecord(currentRaw);
+    if (recoveryProjectIdDiffers(currentRaw, projectId)) {
+      throw new WorkspaceProjectIdentityUnavailableError("Workspace project backup belongs to a different project");
     }
+    if (workspaceProjectRecordSchema.safeParse(currentRaw).success) return normalizeWorkspaceProjectRecord(currentRaw);
     const currentIdentity = manifestIdentity(currentRaw);
     if (currentIdentity.state === "partial") {
       throw new WorkspaceProjectIdentityUnavailableError("Workspace project identity is only partially present");
@@ -745,15 +751,9 @@ export function recoverWorkspaceManifest(
         immutableProjectUuid: currentIdentity.immutableProjectUuid,
         projectGeneration: currentIdentity.projectGeneration,
       };
-    } else if (
-      currentIdentity.state === "complete" &&
-      backupIdentity.state === "complete" &&
-      (currentIdentity.immutableProjectUuid !== backupIdentity.immutableProjectUuid ||
-        currentIdentity.projectGeneration !== backupIdentity.projectGeneration)
-    ) {
-      throw new WorkspaceProjectIdentityUnavailableError(
-        "Workspace project backup identity does not match the current manifest",
-      );
+    } else if (currentIdentity.state === "complete" && backupIdentity.state === "complete" &&
+      !sameCompleteIdentity(currentIdentity, backupIdentity)) {
+      throw new WorkspaceProjectIdentityUnavailableError("Workspace project backup identity does not match the current manifest");
     }
     if (fs.existsSync(transaction.manifestPath)) {
       transaction.copyFile(

@@ -23,6 +23,7 @@ import {
   readWorkspaceManifestSnapshot,
   readWorkspaceManifestSnapshotAsync,
   recoverWorkspaceManifest,
+  recoveryProjectIdDiffers,
   withWorkspaceManifestStagedMutation,
 } from "./workspaceManifest";
 import {
@@ -102,12 +103,12 @@ export function diagnoseWorkspaceProject(projectId: string, deps: WorkspaceRepos
     return { projectId: id, rootPath, status: "missing-manifest", recoverable: backupAvailable, backupAvailable };
   }
   try {
-    const parsed = workspaceProjectRecordSchema.safeParse(readJsonFile(manifestPath));
-    if (!parsed.success) {
-      return { projectId: id, rootPath, status: "corrupt-manifest", recoverable: backupAvailable, backupAvailable };
+    const raw = readJsonFile(manifestPath);
+    if (recoveryProjectIdDiffers(raw, id)) {
+      return { projectId: id, rootPath, status: "id-mismatch", recoverable: false, backupAvailable };
     }
-    if (parsed.data.id !== id) {
-      return { projectId: id, rootPath, status: "id-mismatch", recoverable: backupAvailable, backupAvailable };
+    if (!workspaceProjectRecordSchema.safeParse(raw).success) {
+      return { projectId: id, rootPath, status: "corrupt-manifest", recoverable: backupAvailable, backupAvailable };
     }
     return { projectId: id, rootPath, status: "ok", recoverable: false, backupAvailable };
   } catch {

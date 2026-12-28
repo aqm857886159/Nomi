@@ -19,6 +19,7 @@ import { logWarn } from "../logging/logger";
 import {
   discoverLegacyProjectsOnce,
   isLegacyProjectSuppressed,
+  legacyProjectFile,
   renamedNativeForRemoval,
   suppressLegacyProjectRediscovery,
 } from "../workspace/legacyProjectMigration";
@@ -34,7 +35,7 @@ import {
 import { hasTrashReceipt, pendingTrashReceipts, returnedNativeProjects } from "../workspace/workspaceTrashReceipt";
 import { assertUserOwnedLocation } from "../workspace/workspaceLocationPolicy";
 import type { RecentWorkspaceEntry } from "../workspace/workspaceTypes";
-import { createAssetProbe, resolveWorkspaceRelativePath, workspaceFileStamp, workspaceNomiDir } from "../workspace/workspacePaths";
+import { createAssetProbe, resolveWorkspaceRelativePath, workspaceFileStamp, workspaceNomiDir, workspaceProjectFile } from "../workspace/workspacePaths";
 import { availableProjectName, projectNameAfterSave } from "../shared/projectNaming";
 import { prepareWorkspaceConflict, workspaceAssetReferences } from "../workspace/workspaceSync";
 import { hasWorkspaceReadTarget } from "../workspace/workspaceSyncBaseline";
@@ -123,7 +124,7 @@ export function normalizeProjectRecord(input: unknown): ProjectRecord {
   };
 }
 
-export function legacyProjectDirById(projectId: string): string | null {
+function unregisteredProjectById(projectId: string) {
   const root = getProjectsRoot();
   // 只找、不建：默认根不在就是找不到（「项目在哪」收敛单第 3 条）。以前这里先 ensureDir(默认根)，升级清掉安装目录后
   // 素材库、媒体解析、readProject 任何一次查找都把空的默认根建回来，列表随后把整库灰卡当成「用户删了」摘掉。
@@ -137,23 +138,31 @@ export function legacyProjectDirById(projectId: string): string | null {
     if (!entry.isDirectory()) continue;
     const projectDir = path.join(root, entry.name);
     if (isLegacyProjectSuppressed(projectDir)) continue;
-    // 按内容（manifest id）找回项目目录。除了根 project.json（真·legacy），也查
-    // .nomi/project.json（尚无登记时可以找回改名后的目录）。
-    for (const projectFile of [
-      path.join(projectDir, PROJECT_FILE),
-      path.join(projectDir, ".nomi", PROJECT_FILE),
-    ]) {
-      if (!fs.existsSync(projectFile)) continue;
-      const record = readJson<ProjectRecord | null>(projectFile, null);
-      if (record?.id === projectId) {
-        // 旧格式回退不能把已有位置的项目静默切到同号目录。
-        const registered = findRecentWorkspace(getWorkspaceRepositoryDeps().settingsRoot, projectId);
-        if (!registered || path.relative(registered.rootPath, projectDir) === "") return projectDir;
-        return null;
-      }
+    // 和项目库发现按同一顺序。现代清单只定位素材，正文交给登记后的工作区读取。
+    let manifest: string;
+    try {
+      manifest = workspaceProjectFile(projectDir);
+    } catch {
+      continue;
     }
+    const modern = fs.existsSync(manifest);
+    const file = modern ? manifest : legacyProjectFile(projectDir);
+    const record = readJson<ProjectRecord | null>(file, null);
+    if (record?.id !== projectId) continue;
+    // 同一路径也可能已经换了目录。已登记项目的旧格式迁移只能走工作区入口。
+    if (findRecentWorkspace(getWorkspaceRepositoryDeps().settingsRoot, projectId)) return null;
+    return { projectDir, legacy: modern ? null : record };
   }
   return null;
+}
+
+export function legacyProjectDirById(projectId: string): string | null {
+  return unregisteredProjectById(projectId)?.projectDir ?? null;
+}
+
+function readUnregisteredProject(projectId: string): ProjectRecord | null {
+  const record = unregisteredProjectById(projectId)?.legacy;
+  return record ? normalizeProjectRecord(record) : null;
 }
 
 export function projectDirById(projectId: string): string | null {
@@ -344,27 +353,14 @@ export async function createProjectAsync(input: unknown): Promise<ProjectRecord>
 export function readProject(projectId: string): ProjectRecord | null {
   const id = String(projectId || "").trim();
   const workspaceRecord = readWorkspaceProject(id, getWorkspaceRepositoryDeps());
-  if (workspaceRecord) return workspaceRecord;
-
-  const projectDir = legacyProjectDirById(id);
-  if (!projectDir) return null;
-  return normalizeProjectRecord(readJson<ProjectRecord>(path.join(projectDir, PROJECT_FILE), {} as ProjectRecord));
+  return workspaceRecord ?? readUnregisteredProject(id);
 }
 
 export async function readProjectAsync(projectId: string): Promise<ProjectRecord | null> {
   await drainWorkspacePersistenceWrites();
   const id = String(projectId || "").trim();
   const workspaceRecord = await readWorkspaceProjectAsync(id, { settingsRoot: getSettingsRoot() });
-  if (workspaceRecord) return workspaceRecord;
-
-  const projectDir = legacyProjectDirById(id);
-  if (!projectDir) return null;
-  try {
-    const raw = await readJsonFileAsync(path.join(projectDir, PROJECT_FILE), { retrySharingViolation: true });
-    return normalizeProjectRecord(raw ?? ({} as ProjectRecord));
-  } catch {
-    return normalizeProjectRecord({} as ProjectRecord);
-  }
+  return workspaceRecord ?? readUnregisteredProject(id);
 }
 
 export function diagnoseProject(projectId: string) {

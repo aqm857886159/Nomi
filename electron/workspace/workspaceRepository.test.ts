@@ -20,6 +20,7 @@ import { renameCommand } from "../testSupport/workspaceRename.testkit";
 import { workspaceProjectBackupFile, workspaceProjectFile, workspaceProjectQuarantineFile } from "./workspacePaths";
 import { bindWorkspaceLocation, bindWorkspaceLocations, findRecentWorkspace, recentWorkspacesPath, removeWorkspaceReference } from "./workspaceRegistry";
 import { WorkspaceProjectIdentityUnavailableError } from "./workspaceTypes";
+import { recoverWorkspaceManifest } from "./workspaceManifest";
 import { ensureWorkspaceProjectIdentity } from "./workspaceProjectIdentity";
 import { nativeDirectoryInstance } from "./workspaceSyncBaseline";
 import {
@@ -330,6 +331,32 @@ describe("workspace repository", () => {
     expect(recovered.payload).toEqual({ draft: 1 });
     expect(readWorkspaceProject(created.id, repoDeps)?.payload).toEqual({ draft: 1 });
     expect(fs.existsSync(workspaceProjectQuarantineFile(selectedRoot, Date.now()))).toBe(true);
+  });
+
+  it.each(["valid", "missing-name"])("does not replace another project's %s manifest with an old backup", (state) => {
+    const config = deps();
+    const rootPath = makeTempDir();
+    const other = makeTempDir();
+    const a = createWorkspaceProject({ rootPath, record: { name: "A", payload: { story: "old" } } }, config);
+    const b = createWorkspaceProject({ rootPath: other, record: { name: "B", payload: { story: "new" } } }, deps());
+    expect(b.id).not.toBe(a.id);
+    const main = workspaceProjectFile(rootPath);
+    const backup = workspaceProjectBackupFile(rootPath);
+    const { immutableProjectUuid: _uuid, projectGeneration: _generation, ...legacy } = JSON.parse(fs.readFileSync(main, "utf8"));
+    fs.writeFileSync(backup, JSON.stringify(legacy));
+    fs.writeFileSync(main, "{");
+    expect(diagnoseWorkspaceProject(a.id, config)).toMatchObject({ status: "corrupt-manifest", recoverable: true });
+
+    // 同步盘在诊断后送到了另一份主文件。即使名称坏了，编号仍清楚，不能拿 A 的备份覆盖 B。
+    const incoming = fs.readFileSync(workspaceProjectFile(other), "utf8");
+    fs.writeFileSync(main, state === "valid" ? incoming : JSON.stringify({ ...JSON.parse(incoming), name: "" }));
+    const snapshot = () => [main, backup, recentWorkspacesPath(config.settingsRoot)].map((file) => fs.readFileSync(file));
+    const before = snapshot();
+    const diagnostic = diagnoseWorkspaceProject(a.id, config);
+    expect.soft(diagnostic).toMatchObject({ status: "id-mismatch", recoverable: false, backupAvailable: true });
+    expect.soft(() => recoverWorkspaceManifest(rootPath, a.id, Date.now())).toThrow(WorkspaceProjectIdentityUnavailableError);
+    expect.soft(fs.existsSync(workspaceProjectQuarantineFile(rootPath, Date.now()))).toBe(false);
+    expect(snapshot()).toEqual(before);
   });
 
   it("preserves a structurally complete current identity when recovering an old identityless backup", () => {

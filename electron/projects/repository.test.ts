@@ -20,11 +20,15 @@ import {
   legacyProjectDirById,
   listProjects,
   normalizeProjectRecord,
+  projectDirById,
+  readProject,
   readProjectAsync,
   sanitizeName,
   saveProject,
 } from "./repository";
-import { findRecentWorkspace } from "../workspace/workspaceRegistry";
+import { findRecentWorkspace, recentWorkspacesPath } from "../workspace/workspaceRegistry";
+import { workspaceProjectBackupFile, workspaceProjectFile } from "../workspace/workspacePaths";
+import { nativeDirectoryInstance, WorkspaceFolderChangedError } from "../workspace/workspaceSyncBaseline";
 
 describe("sanitizeName", () => {
   it("replaces filesystem-unsafe characters with underscore", () => {
@@ -133,6 +137,79 @@ describe("listProjects 只读：所有登记过的项目都在、不删", () => 
     vi.unstubAllEnvs();
     fs.rmSync(projectsRoot, { recursive: true, force: true });
     fs.rmSync(settingsRoot, { recursive: true, force: true });
+  });
+
+  it("keeps unregistered workspace media discoverable without opening a different root draft", async () => {
+    const current = createProject({ name: "Current" });
+    const fresh = path.join(settingsRoot, "fresh");
+    vi.stubEnv("NOMI_SETTINGS_DIR", fresh);
+    expect(findRecentWorkspace(fresh, current.id)).toBeNull();
+    const folder = projectDirById(current.id)!;
+    expect(JSON.parse(fs.readFileSync(workspaceProjectFile(folder), "utf8")).id).toBe(current.id);
+
+    const legacy = { id: "old-draft", name: "Original", version: 1 };
+    const oldFolder = path.join(projectsRoot, "legacy");
+    fs.mkdirSync(oldFolder);
+    const file = path.join(oldFolder, "project.json");
+    fs.writeFileSync(file, JSON.stringify(legacy));
+    expect(projectDirById(legacy.id)).toBe(oldFolder);
+    expect(readProject(legacy.id)).toMatchObject(legacy);
+    await expect(readProjectAsync(legacy.id)).resolves.toMatchObject(legacy);
+
+    // Move only the old draft into the workspace. Neither project has been registered here.
+    fs.renameSync(file, path.join(folder, "project.json"));
+    for (const id of [legacy.id, current.id]) {
+      expect(findRecentWorkspace(fresh, id)).toBeNull();
+      expect.soft(projectDirById(id), id).toBe(id === current.id ? folder : null);
+      expect.soft(readProject(id), id).toBeNull();
+      expect.soft(await readProjectAsync(id), id).toBeNull();
+    }
+  });
+
+  describe.each(["sync", "async"])("default project folder reused (%s)", (mode) => {
+    const open = async (id: string) => mode === "sync" ? readProject(id) : readProjectAsync(id);
+
+    it.each(["conflicting backup", "legacy shadow", "other project"])("protects the registered project against %s", async (scenario) => {
+      const a = createProject({ name: "Original" });
+      const b = createProject({ name: "Replacement" });
+      const registered = findRecentWorkspace(settingsRoot, a.id)!;
+      const root = registered.rootPath;
+      expect(registered).toMatchObject({ source: "native", nativeRootPath: path.resolve(projectsRoot) });
+      const instance = nativeDirectoryInstance(root);
+      expect(instance).toMatch(/^[a-f0-9]{64}$/);
+      const baseline = path.join(settingsRoot, "workspace-sync-baseline.json");
+      expect(JSON.parse(fs.readFileSync(baseline, "utf8")).projects[a.id].nativeInstance).toBe(instance);
+
+      // Keep A outside the legacy scan. Move a different real directory to the registered path.
+      const original = path.join(settingsRoot, "parked");
+      fs.renameSync(root, original);
+      fs.renameSync(findRecentWorkspace(settingsRoot, b.id)!.rootPath, root);
+      const replacement = nativeDirectoryInstance(root);
+      expect(replacement).toMatch(/^[a-f0-9]{64}$/);
+      expect(replacement).not.toBe(instance);
+      const main = workspaceProjectFile(root);
+      const backup = workspaceProjectBackupFile(root);
+      const legacy = path.join(root, "project.json");
+      const record = JSON.parse(fs.readFileSync(main, "utf8"));
+      expect(record).toMatchObject({ id: b.id, immutableProjectUuid: expect.any(String), projectGeneration: 1 });
+      expect(record.id).not.toBe(a.id);
+      if (scenario === "conflicting backup") {
+        // Same UUID and generation. Only the backup's project id disagrees.
+        fs.writeFileSync(backup, JSON.stringify({ ...record, id: a.id }));
+      } else if (scenario === "legacy shadow") {
+        fs.writeFileSync(legacy, JSON.stringify({ id: a.id, name: "Untrusted draft", version: 1 }), { flag: "wx" });
+      }
+      const files = [workspaceProjectFile(original), workspaceProjectBackupFile(original), main, backup,
+        recentWorkspacesPath(settingsRoot), baseline, ...(scenario === "legacy shadow" ? [legacy] : [])];
+      const snapshot = () => files.map(file => fs.readFileSync(file));
+      const before = snapshot();
+      try {
+        if (scenario === "conflicting backup") await expect(open(a.id)).rejects.toBeInstanceOf(WorkspaceFolderChangedError);
+        else await expect(open(a.id)).resolves.toBeNull();
+      } finally {
+        expect(snapshot()).toEqual(before);
+      }
+    });
   });
 
   it("刚新建、零编辑的空白草稿就在列表里（带 rootPath）；列多少次都不删", async () => {
