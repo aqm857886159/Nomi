@@ -479,10 +479,10 @@ export function createCanvasReadSurfaceRegistry(
       let opened: Awaited<ReturnType<typeof read>>;
       try {
         opened = await read();
-        if (current !== state || state.opening !== opening || state.status !== "suspended") throw new SurfacePortError("surface_port_stale");
+        const superseded = current !== state || state.opening !== opening || state.status !== "suspended";
+        if (superseded || (repeated && opened !== null)) throw new SurfacePortError("surface_port_stale");
         if (opened === null) abandon();
         else {
-          if (repeated) throw new SurfacePortError("surface_port_stale");
           // 只留下主进程由实际读件生成的解析器，不把正文或路径带到窗口的提交请求里。
           const { projectId } = opening;
           const resolve = input.prepareOpenedIdentity?.(projectId, opened) ?? (() => input.resolveProjectIdentity(projectId));

@@ -19,6 +19,7 @@ import { ensureToken, signMcpClient, type AuthenticatedMcpClient } from "./secur
 import { createProjectSessionRuntime } from "./projectSessionRuntime";
 import { createMcpConnectionContext, getMcpConnectionAttestation } from "./mcpConnectionContext";
 import { getWorkspaceRepositoryDeps } from "../runtimePaths";
+import { readProjectAsync } from "../projects/repository";
 import { readWorkspaceProject, resolveWorkspaceProjectDir } from "../workspace/workspaceRepository";
 import { ensureWorkspaceProjectIdentity } from "../workspace/workspaceProjectIdentity";
 import { createMainCapabilityExecutorRegistry } from "./capabilityExecutorRegistry";
@@ -324,9 +325,15 @@ describe("capabilityCore/rpcServer", () => {
 
     // 创作者打开它以后：交给窗口。
     const { registry, ownerAuthority } = canvasReadSurfaceRuntime;
-    const owner = ownerAuthority.capture({ contents: {}, frame: {}, webContentsId: 1, processId: 1, frameRoutingId: 1, origin: "file://", isLive: () => true });
-    const authority = await openAndCommit(registry, owner, { projectId, suspension: registry.suspend(owner, { surfaceInstanceId: "rpc-test-window" }) });
-    onTestFinished(() => registry.release(owner, { authority }));
+    let windowOpen = true;
+    const owner = ownerAuthority.capture({ contents: {}, frame: {}, webContentsId: 1, processId: 1, frameRoutingId: 1, origin: "file://", isLive: () => windowOpen });
+    const suspension = registry.suspend(owner, { surfaceInstanceId: "rpc-test-window" });
+    let authority: Parameters<typeof registry.release>[1]["authority"] = suspension;
+    onTestFinished(() => {
+      try { registry.release(owner, { authority }); }
+      finally { windowOpen = false; }
+    });
+    authority = await openAndCommit(registry, owner, { projectId, suspension }, readProjectAsync);
     const result = await rpc(
       "document.write",
       { leaseHandle: "verified-lease", projectId: binding.projectId, operation: "append", content: "from MCP" },

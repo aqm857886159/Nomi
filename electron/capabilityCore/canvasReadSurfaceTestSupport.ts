@@ -5,8 +5,10 @@ export async function openAndCommit(
   registry: Pick<CanvasReadSurfaceRegistry, "readForOpening" | "commitCanvasRead">,
   owner: Parameters<CanvasReadSurfaceRegistry["commitCanvasRead"]>[0],
   input: Parameters<CanvasReadSurfaceRegistry["commitCanvasRead"]>[1],
+  // 纯注册表测试自己解析身份。使用真实运行时的测试必须传入隔离项目的读盘函数。
+  readProject: (projectId: string) => Promise<unknown> = async () => ({}),
 ): ReturnType<CanvasReadSurfaceRegistry["commitCanvasRead"]> {
   // 等实际读取完成，只有登记还没有原件证据，不能提交。
-  await registry.readForOpening(owner, input, async () => ({}));
+  await registry.readForOpening(owner, input, () => readProject(input.projectId));
   return registry.commitCanvasRead(owner, input);
 }

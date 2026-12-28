@@ -36,7 +36,7 @@ afterEach(() => {
 })
 
 async function mainWindowOnProjects() {
-  const { createProject } = await import('../projects/repository')
+  const { createProject, readProjectAsync } = await import('../projects/repository')
   const { canvasReadSurfaceRuntime } = await import('../capabilityCore/canvasReadSurfaceRuntime')
   const capture = await import('./windowProjectCapture')
   const main = fakeWindow()
@@ -49,7 +49,7 @@ async function mainWindowOnProjects() {
   })
   const hydrate = async (projectId: string) => {
     const suspension = registry.suspend(owner, { surfaceInstanceId: 'canvas' })
-    return openAndCommit(registry, owner, { projectId, suspension })
+    return openAndCommit(registry, owner, { projectId, suspension }, readProjectAsync)
   }
   const byContents = new Map<object, FakeWindow>([[main.webContents, main], [overlay.webContents, overlay]])
   const fromWebContents = (sender: object) => (byContents.get(sender) ?? null) as never
