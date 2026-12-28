@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { configNeverExisted, readConfigFile, readConfigFileOrDefault, writeConfigFileAtomic } from "../configFileStore";
+import { configNeverExisted, configQuarantineNotice, configReadFailure, readConfigFile, readConfigFileOrDefault, writeConfigFileAtomic } from "../configFileStore";
 import {
   DEFAULT_GENERATION_MODEL_DEFAULTS,
   FRESH_INSTALL_GENERATION_MODEL_DEFAULTS,
@@ -21,6 +21,14 @@ export function readGenerationModelDefaults(): GenerationModelDefaults {
   return normalizeGenerationModelDefaults(
     readConfigFileOrDefault<unknown>(generationModelDefaultsSettingsPath(), () => DEFAULT_GENERATION_MODEL_DEFAULTS),
   );
+}
+
+/** 模型解析可以回退到自动，切换直接生成却必须读到实值。隔离后的缺文件也不是首次使用。 */
+export function readConfirmedGenerationModelDefaults(): GenerationModelDefaults {
+  const defaults = readGenerationModelDefaults();
+  const file = generationModelDefaultsSettingsPath();
+  if (configReadFailure(file) || configQuarantineNotice(file)) throw new Error("CONFIG_UNREADABLE_READ_ONLY");
+  return defaults;
 }
 
 export function writeGenerationModelDefaults(value: unknown): GenerationModelDefaults {

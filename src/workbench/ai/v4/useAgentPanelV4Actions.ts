@@ -26,6 +26,7 @@ import { runProposalUndo, getCommittedProposal } from '../../generationCanvas/ag
 import { laneReceiptProposalIds, undoableLaneToolCallId } from '../lane/laneReceiptUndo'
 import { timelineAgentEditOf } from '../../timeline/agent/timelineAgentEdits'
 import { showTimelineReceiptChange, undoTimelineReceipt } from '../resident/timelineReceipt'
+import type { StarterVideoResolution } from '../../generationCanvas/model/generationModelDefaults'
 import type { PermissionTier } from './agentPanelV4Types'
 import { answerToolResult, type V4QuestionReply } from './agentPanelV4Question'
 import { approvalPolicyForTier } from './agentPanelV4Logic'
@@ -111,7 +112,7 @@ export type AgentPanelV4Actions = Readonly<{
   selectedLibraryPrompt: LibraryPrompt | null
   setSelectedLibraryPrompt: (prompt: LibraryPrompt | null) => void
   permission: PermissionTier
-  setPermission: (tier: PermissionTier) => void
+  setPermission: (tier: PermissionTier, expectedResolution?: StarterVideoResolution | null) => void
   setThinkingLevel: (level: LaneThinkingLevel) => void
 }>
 
@@ -221,6 +222,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
   const approvalPolicy = useWorkbenchStore((state) => state.projectAgentApprovalPolicy)
   const setApprovalPolicy = useWorkbenchStore((state) => state.setProjectAgentApprovalPolicy)
   const owner = laneClient.context()
+  const policyIntent = React.useRef(0)
   const visibleConversation = laneConversationOf(data.snapshot)
   // No draft exclusions cross a conversation, project or surface boundary.
   const canvasScope = React.useMemo(() => ({
@@ -512,10 +514,12 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     },
     selectedLibraryPrompt, setSelectedLibraryPrompt,
     permission: approvalPolicy.mode,
-    setPermission: (tier) => run(async () => {
+    setPermission: (tier, expectedResolution) => run(async () => {
+      if (!owner || owner.subscriptionId !== laneClient.context()?.subscriptionId) return
+      const intent = ++policyIntent.current
       const policy = approvalPolicyForTier(tier)
-      await checked(laneClient.setPolicy(policy))
-      setApprovalPolicy(policy)
+      await checked(laneClient.setPolicy(policy, expectedResolution))
+      if (intent === policyIntent.current && owner.subscriptionId === laneClient.context()?.subscriptionId) setApprovalPolicy(policy)
     }),
     setThinkingLevel: (level) => {
       if (!visibleAddress) return

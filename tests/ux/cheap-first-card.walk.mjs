@@ -22,7 +22,8 @@ import {
 } from './agent-runtime-walk-support.mjs'
 import {
   CARD_PARAMS, CARD_PRIMARY, NODE_COMPOSER, SPEND_CARD, armCanvasBridges, createPresenter, creditsAmount, generateOnNode,
-  offerFacts, pointerAway, pointerFace, pressPrimary, pricePhrase, primaryLabel, say, shotGestureReceipts, shotNodes,
+  nodeParams, offerFacts, offerRows, pointerAway, pointerFace, pressPrimary, pricePhrase, primaryLabel, readRun, say,
+  shotGestureReceipts, shotNodes,
 } from './_spendCardWalk.mjs'
 
 /** 供应商 2026-12-27 价目页上的每秒美元价（和产品里那份快照各记各的：对不上就红）。 */
@@ -301,24 +302,54 @@ async function newInstall() {
     await pointerAway(win)
     await expectTierCard(third.card, { locale: 'en', selected: '720p', seconds: 15, count: 3 })
     await clickOrFail(third.card.locator('[data-v4-tier="480p"]'), 'pick 480p')
-    await expectTierCard(third.card, { locale: 'en', selected: '480p', seconds: 15, count: 3 })
+    const picked = { locale: 'en', selected: '480p', seconds: 15, count: 3 }
+    await expectTierCard(third.card, picked)
+    const params = squash(await third.card.locator(CARD_PARAMS).innerText())
+    expect(params).toContain('Seedance 2.0 Mini')
+    const readThird = async () => {
+      const run = await readRun(win, projectId, third.operationId)
+      const offer = run.generationPlan.presentations.at(-1)
+      expect(offer.handOvers ?? [], '原批次没有交给画布生成').toHaveLength(0)
+      expect(run.jobs ?? [], '制作任务未派发作业').toHaveLength(0)
+      return offer
+    }
+    const { presentationId, shotIds, closed } = await readThird()
+    expect(presentationId).toBeTruthy()
+    expect(shotIds).toHaveLength(3)
+    expect(closed).toBeUndefined()
     await walk.snap('new-card-narrow-en-dark')
     await clickOrFail(win.locator(CANVAS_PANEL).locator(COMPOSER_PERMISSION), 'open the permission menu')
     await expect(win.locator(PERMISSION_POPOVER).locator('[data-v4-permission-why="direct"]')).toContainText(credits('480p', 5, 'en'), { timeout: stationTimeout() })
     await walk.snap('new-menu-narrow-en-dark')
-    // 切成「直接生成」：记住的是卡上此刻这一格；卡还开着就照旧等他点，关掉它。
+    // 直接生成只管下一批。当前这张卡和三镜仍须等用户答复。
     await clickOrFail(win.locator(CANVAS_PANEL).locator(permissionTier('direct')), 'switch to auto-run')
     await expect(win.locator(`${CANVAS_PANEL} ${COMPOSER}`)).toHaveAttribute('data-approval-mode', 'direct')
-    if (await third.card.isVisible().catch(() => false)) await closeSpendCard(third.card, 'close the open offer')
+    await expect(third.card, '切成直接生成后原卡仍可见').toBeVisible({ timeout: stationTimeout() })
+    await expect(offerRows(third.card)).toHaveAttribute('data-operation-id', third.operationId)
+    await expectTierCard(third.card, picked)
+    await expect(third.card.locator(CARD_PARAMS)).toHaveText(params, { useInnerText: true })
+    await expect.poll(async () => (await shotNodes(win, projectId, third.operationId)).map(shot => nodeParams(shot.node?.meta)),
+      { message: '原三镜仍是竖屏、每镜 5 秒、480p', timeout: stationTimeout({ operations: 2 }) })
+      .toEqual(Array(3).fill({ aspect: '9:16', duration: 5, resolution: '480p' }))
+    const pending = await readThird()
+    expect(pending).toMatchObject({ presentationId, shotIds })
+    expect(pending.closed, '原报价仍在等答复').toBeUndefined()
+    expect(walk.fixture.videos, '切权限未多发一笔').toHaveLength(sent)
+    const thirdUp = await proveProbe(third.card, '用户关闭前卡还在')
+    await closeSpendCard(third.card, 'close the open offer')
+    await expectAbsent(third.card, { provenBy: thirdUp, message: '显式关闭后原卡退出' })
     await recorded(third.turnDone.received, 'the offer returns once answered')
     await third.waitForTurnEnd()
+    expect(await readThird()).toMatchObject({ presentationId, shotIds, closed: { by: 'user_closed' } })
+    expect(walk.fixture.videos, '直到原回合结束，供应商仍未收到新请求').toHaveLength(sent)
     const auto = await present(walk, win, { locale: 'en', kind: 'video', aspectRatio: '9:16', shots: shots('en'), waitForCard: false })
     await expect.poll(() => walk.fixture.videos.length, { message: 'auto-run sends without asking', timeout: stationTimeout({ operations: 8 }) }).toBe(sent + 3)
-    for (const body of videosSince(walk, sent)) expect(body, 'auto-run uses the tier the menu named').toMatchObject({ resolution: '480p', duration: 5 })
+    for (const body of videosSince(walk, sent)) expect(body, 'auto-run uses the tier the menu named').toMatchObject({ resolution: '480p', duration: 5, size: '9:16' })
     await recorded(auto.turnDone.received, 'auto-run returns')
     walk.report.verified = [
       'fresh-profile-gets-two-tiers', 'prices-from-frozen-rates', 'tier-switch-keeps-card-height', 'cancel-does-not-remember',
-      'vendor-receives-the-tier-on-the-card', 'rows-turn-into-progress-in-place', 'one-ready-one-failed', 'tier-remembered-after-relaunch', 'auto-run-uses-the-tier-in-the-menu',
+      'vendor-receives-the-tier-on-the-card', 'rows-turn-into-progress-in-place', 'one-ready-one-failed', 'tier-remembered-after-relaunch',
+      'direct-keeps-current-offer-pending-until-user-closes', 'auto-run-uses-the-tier-in-the-menu',
     ]
   } catch (error) {
     failure = error

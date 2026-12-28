@@ -18,6 +18,7 @@ import {
   type LaneWorkspaceProjection,
 } from '../../../../electron/shared/agentLane/laneContracts'
 import type { ProjectBinding } from '../../../../electron/shared/projectBinding'
+import type { StarterVideoResolution } from '../../generationCanvas/model/generationModelDefaults'
 import type { LaneComposerContext, LaneConversationAddress, LaneDesktopCommand, LaneDesktopResult, LaneReceiptCommand, LaneSingleShotRequest } from '../../../../electron/shared/agentLane/laneDesktopContracts'
 import { laneConversationOf } from '../../../../electron/shared/agentLane/laneConversation'
 import { laneComposerIntent, type LaneComposerIntent } from '../../../../electron/shared/agentLane/laneComposerIntent'
@@ -75,7 +76,7 @@ export interface LaneClient {
   subscribeConnection(listener: (failure: LaneCommandResult | null) => void): () => void
   connectionFailure(): LaneCommandResult | null
   close(): Promise<void>
-  setPolicy(policy: LaneComposerContext['approvalPolicy']): Promise<LaneCommandResult>
+  setPolicy(policy: LaneComposerContext['approvalPolicy'], expectedResolution?: StarterVideoResolution | null): Promise<LaneCommandResult>
   /** 「装到多少自动整理」：所有项目、所有对话共用这一份。 */
   setTidyAt(at: LaneTidyAt): Promise<LaneCommandResult>
   setModel(model?: LaneComposerContext['model']): Promise<LaneCommandResult>
@@ -340,7 +341,7 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
         publish(EMPTY_LANE_WORKSPACE)
       }
     },
-    setPolicy: (policy) => send({ kind: 'workspace-policy', policy }),
+    setPolicy: (policy, expectedResolution) => send({ kind: 'workspace-policy', policy, expectedResolution }),
     setTidyAt: (at) => send({ kind: 'workspace-tidy-at', at }),
     setModel: (model) => send({ kind: 'workspace-model', ...(model ? { model } : {}) }),
     setThinkingLevel: (level, expected) => send({ kind: 'thinking-level', level }, expected),

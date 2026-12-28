@@ -613,6 +613,8 @@ export const zhAgentPanelV4 = {
   spendActionFailed: '暂时无法确认这一步的结果，请查看任务状态后再操作。',
   spendActionNotStarted: '这一下没成，Nomi 没有发出去。再按一次试试。',
   /** 按下去的那一刻卡上的内容刚变了（Agent 改了稿 / 节点刚被改过）：没发起，看一眼现在的样子再按。 */
+  directTierNotSaved: '无法确认已保存的清晰度，未切换到直接生成。请重试。',
+  spendTierNotSaved: '这批已交给画布，默认清晰度未保存。下次生成前请核对。',
   spendActionCardChanged: '卡上的内容刚变了，Nomi 没有开始生成。看一眼现在的样子再按。',
   /** 这一段已经不在卡上（刚被决定，或卡已关掉）。 */
   spendActionShotGone: '这一段已经不在卡上了，Nomi 没有为它开始生成。',
@@ -1308,6 +1310,8 @@ export const enAgentPanelV4 = {
   spendBatchNoneSentVideo_other: 'None of the {{count}} videos were sent.',
   spendActionFailed: 'The outcome could not be confirmed. Check the task status before trying again.',
   spendActionNotStarted: 'That did not go through, so Nomi sent nothing. Try pressing again.',
+  directTierNotSaved: 'Could not verify the saved resolution. Auto-run was not enabled. Try again.',
+  spendTierNotSaved: 'This batch went to the canvas. The default resolution was not saved. Check it before generating again.',
   spendActionCardChanged: 'The card just changed, so Nomi has not started generating. Check what it shows now, then press again.',
   spendActionShotGone: 'This shot is no longer on the card, so Nomi has not started generating it.',
   spendCard: {

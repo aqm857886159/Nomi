@@ -4,12 +4,12 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildWorld, damageWorldFile, seedOldUserData, type World } from "../../tests/world";
-import { configBackupPath, configNeverExisted } from "../configFileStore";
-import { catalogPath, readCatalogFile } from "./catalogFileAccess";
+import { configBackupPath, configNeverExisted, configQuarantineNotice, configReadFailure } from "../configFileStore";
+import { assertCatalogWritable, catalogPath, modelCatalogReadOnlyStatus, readCatalogFile } from "./catalogFileAccess";
 import { readGenerationModelDefaults } from "../settings/generationModelDefaultsSettings";
-import { ensureBuiltinModelSeeds } from "./catalogStore";
+import { ensureBuiltinModelSeeds, readCatalog } from "./catalogStore";
 
 const DEFAULTS = "generation-model-defaults.json";
 const undo: Array<() => void> = [];
@@ -65,11 +65,43 @@ describe("只有从没装过的人才写下那一档", () => {
     }
   });
 
-  it("老用户的目录坏了、被改名留底：下一次启动看着像没装过，也不当他是新装的", () => {
-    const world = seedOldUserData("v0.24.1-apimart");
+  it.each([
+    { id: "v0.24.1-apimart", hasDefaults: false },
+    { id: "generation-defaults/v0.24.1-four-rows", hasDefaults: true },
+  ])("老用户 $id 的目录损坏：本次只读，留底后重启恢复目录，原有偏好不变", async ({ id, hasDefaults }) => {
+    const world = seedOldUserData(id);
     const { boot, defaults } = enter(world);
-    damageWorldFile(world, "model-catalog.json", "invalid-json");
-    for (let round = 0; round < 3; round += 1) { try { boot(); } catch { /* 读坏那一次照旧往外抛 */ } }
-    expect(defaults()).toBeNull();
+    const before = defaults();
+    expect(before !== null).toBe(hasDefaults);
+    const file = damageWorldFile(world, "model-catalog.json", "invalid-json");
+    const damaged = fs.readFileSync(file);
+
+    // 启动跳过损坏的目录，拒绝写入的错误由写入口抛出。
+    expect(boot).not.toThrow();
+    expect(configReadFailure(file)?.reason).toBe("corrupt");
+    expect(assertCatalogWritable).toThrow(/CATALOG_UNREADABLE_READ_ONLY/);
+    expect(fs.readFileSync(file)).toEqual(damaged);
+    expect(defaults()).toBe(before);
+
+    readCatalog();
+    const kept = configQuarantineNotice(file)?.quarantinedPath;
+    expect(kept).toBeTruthy();
+    expect(boot).not.toThrow();
+    expect(readCatalogFile().kind).toBe("missing");
+    expect(modelCatalogReadOnlyStatus()?.reason).toBe("unreadable_file");
+    expect(configNeverExisted(file)).toBe(false);
+    expect(defaults()).toBe(before);
+
+    // 沿用同一设置目录，重载模块清空内存中的留底记录，只凭盘上的文件识别老用户。
+    vi.resetModules();
+    // eslint-disable-next-line no-restricted-syntax -- 模拟重启，必须取 resetModules 之后的新目录实例
+    const { ensureBuiltinModelSeeds: restart } = await import("./catalogStore");
+    // eslint-disable-next-line no-restricted-syntax -- 核重启后的读写状态，旧模块仍保留同进程只读标记
+    const reopened = await import("./catalogFileAccess");
+    expect(restart).not.toThrow();
+    expect(reopened.readCatalogFile().kind).toBe("ok");
+    expect(reopened.modelCatalogReadOnlyStatus()).toBeNull();
+    expect(fs.readFileSync(kept!)).toEqual(damaged);
+    expect(defaults()).toBe(before);
   });
 });

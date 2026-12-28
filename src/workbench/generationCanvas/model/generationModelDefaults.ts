@@ -6,6 +6,8 @@
 //   新卡默认写「自动 · 实际模型名」，不再跟随上一张卡的手选模型变化。
 // - **`loaded` 仍是关键守卫**：首帧 IPC 尚未返回前不抢挑模型，避免把已设固定默认的用户新卡错写成自动模型。
 
+import pLimit from 'p-limit'
+import { logRendererWarn } from '../../../desktop/rendererLog'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import {
   GENERATION_DEFAULT_MEDIA_KINDS,
@@ -31,6 +33,9 @@ let snapshot: GenerationModelDefaultMap = EMPTY
 let starterResolution: StarterVideoResolution | null = null
 let loadPromise: Promise<GenerationModelDefaultMap> | null = null
 let loaded = false
+let confirmed = false
+// 设置页和确认卡写同一份文件。排到自己时才带上前一笔确认过的另一项偏好。
+const serialize = pLimit(1)
 const listeners = new Set<() => void>()
 
 function emit(): void {
@@ -70,9 +75,10 @@ export function subscribeGenerationModelDefaults(listener: () => void): () => vo
   }
 }
 
-function applySnapshot(next: GenerationModelDefaultMap, starter: StarterVideoResolution | null): GenerationModelDefaultMap {
+function applySnapshot(next: GenerationModelDefaultMap, starter: StarterVideoResolution | null, fromDisk = true): GenerationModelDefaultMap {
   snapshot = next
   starterResolution = starter
+  confirmed = fromDisk
   loaded = true
   emit()
   return snapshot
@@ -100,41 +106,63 @@ export function loadGenerationModelDefaults(): Promise<GenerationModelDefaultMap
   if (loaded) return Promise.resolve(snapshot)
   if (loadPromise) return loadPromise
   const bridge = getDesktopBridge()?.settings?.generationModelDefaults
-  if (!bridge?.get) return Promise.resolve(applySnapshot(EMPTY, null))
+  if (!bridge?.get) return Promise.resolve(applySnapshot(EMPTY, null, false))
   loadPromise = bridge
     .get()
-    .then((value: GenerationModelDefaults | undefined) => applySnapshot(toMap(value), value?.starterVideoResolution ?? null))
-    .catch(() => applySnapshot(EMPTY, null))
+    .then(value => applySnapshot(toMap(value), value?.starterVideoResolution ?? null, Boolean(value)))
+    .catch(() => applySnapshot(EMPTY, null, false))
     .finally(() => {
       loadPromise = null
     })
   return loadPromise
 }
 
-async function store(next: GenerationModelDefaultMap, starter: StarterVideoResolution | null): Promise<GenerationModelDefaultMap> {
-  applySnapshot({ ...next }, starter)
-  const bridge = getDesktopBridge()?.settings?.generationModelDefaults
-  if (!bridge?.set) return snapshot
+/** 回执才是新值。写失败时重读，连读取也失败就保留上次确认的显示值，但不能用于授权。 */
+async function refresh(): Promise<boolean> {
+  confirmed = false
   try {
-    const stored = await bridge.set(toContract(next, starter))
-    return applySnapshot(toMap(stored), stored.starterVideoResolution ?? null)
+    const current = await getDesktopBridge()?.settings?.generationModelDefaults?.get()
+    if (current) applySnapshot(toMap(current), current.starterVideoResolution ?? null)
   } catch {
-    return snapshot
+    return false
   }
+  return confirmed
 }
 
-/** 写盘 + 立即更新本地快照（乐观），让同步 getter 马上看到新值、不用等 IPC 回来。新装的那一档原样带回去。 */
+async function store(next: GenerationModelDefaultMap, starter: StarterVideoResolution | null): Promise<boolean> {
+  try {
+    const stored = await getDesktopBridge()?.settings?.generationModelDefaults?.set(toContract(next, starter))
+    if (stored && (stored.starterVideoResolution ?? null) === starter) {
+      applySnapshot(toMap(stored), starter)
+      return true
+    }
+  } catch (error) {
+    logRendererWarn('generation-defaults-save-failed', undefined, error)
+    // 对端可能写完才断开。即使重读正好是所选档位，本次授权也不能把丢失的回执当成功。
+  }
+  await refresh()
+  return false
+}
+
+/** 保存模型默认值，不覆盖确认卡刚写入的清晰度。 */
 export function saveGenerationModelDefaults(next: GenerationModelDefaultMap): Promise<GenerationModelDefaultMap> {
-  return store(next, starterResolution)
+  return serialize(async () => {
+    await loadGenerationModelDefaults()
+    if (confirmed || await refresh()) await store(next, starterResolution)
+    return snapshot
+  })
 }
 
-/**
- * 记住确认卡停在哪一格：以后「自动」和「直接生成」都按它出。只有两个时刻会调——点「生成」、切成「直接生成」；
- * 换了又取消不调。老用户没有这一档，调了也不写。
- */
-export async function rememberStarterVideoResolution(next: StarterVideoResolution): Promise<void> {
-  if (!starterResolution || starterResolution === next) return
-  await store(snapshot, next)
+/** 切入直接生成时即使没有卡也要排到已有写入之后。老用户和固定视频模型不补写。 */
+export function rememberStarterVideoResolution(next: StarterVideoResolution | null): Promise<boolean> {
+  return serialize(async () => {
+    await loadGenerationModelDefaults()
+    if (!confirmed && !await refresh()) return false
+    const current = getUnpickedVideoResolution()
+    if (next === current) return true
+    if (!next || !current) return false
+    return await store(snapshot, next) && getUnpickedVideoResolution() === next
+  })
 }
 
 /** 仅供单测复位模块级状态。 @internal 只给测试用 */
@@ -144,6 +172,7 @@ export function resetGenerationModelDefaultsForTest(
   snapshot = next.defaults ?? {}
   starterResolution = next.starter ?? null
   loaded = next.loaded ?? false
+  confirmed = loaded
   loadPromise = null
   listeners.clear()
 }

@@ -12,6 +12,7 @@ import { semanticCanvasNodeSnapshotFromGraph } from '../shared/canvas/canvasNode
 import { openWorkspaceFolder } from '../workspace/workspaceIpc'
 import type { GenerationCanvasNode, GenerationCanvasSnapshot } from '../../src/workbench/generationCanvas/model/generationCanvasTypes'
 import { catalogTaskOf } from '../../src/workbench/generationCanvas/runner/canvasNodeTask'
+import { captureCanvasWorkflowTemplate } from '../../src/workbench/generationCanvas/plugins/canvasWorkflowTemplates'
 import { buildCatalogTaskRequest } from '../../src/workbench/generationCanvas/runner/catalogTaskActions'
 import { useGenerationCanvasStore } from '../../src/workbench/generationCanvas/store/generationCanvasStore'
 import { createWorkbenchProjectPersistenceService } from '../../src/workbench/project/projectPersistenceService'
@@ -109,6 +110,36 @@ it('存了再开、再存再开，那句话只有一遍；旧版没存完的那�
   canvas().applyEventTail([{ seq: 1, type: 'canvas.snapshot.restored', payload: { snapshot: raw } }] as unknown as Parameters<ReturnType<typeof canvas>['applyEventTail']>[0])
   expect(canvas().nodes.map((node) => [keyOf(node), node.prompt, node.meta?.subtitle])).toEqual(first)
   expect(canvas().nodes.filter((node) => 'dialogue' in node.meta!)).toEqual([])
+})
+
+it('静音镜头里的单字对白和自写字幕，存盘重开后镜头与模板各保留一份', async () => {
+  await open()
+  const { id, payload } = saved()
+  const { nodes, edges } = payload.generationCanvas
+  const shot = byShot(nodes)['own-caption/video']!
+  shot.prompt = '他走进灯光下'
+  shot.meta = { ...shot.meta, generate_audio: false, dialogue: '走' }
+  const template = captureCanvasWorkflowTemplate(nodes, edges, [shot.id], '静音镜头', 'quiet')!
+  payload.generationCanvas.workflowTemplates = [template]
+  await updateProject(id, record => ({ ...record, payload }))
+  const before = onDisk()
+  await open()
+  expect(onDisk()).toBe(before)
+  await editAndSave('改标题后关闭')
+  await open()
+  const prompt = '他走进灯光下\n\n对白：走'
+  for (const snapshot of [saved().payload.generationCanvas, canvas()]) {
+    const original = byShot(snapshot.nodes)['own-caption/video']!
+    const copy = snapshot.workflowTemplates![0]!.nodes[0]!.node
+    for (const node of [original, copy]) {
+      expect.soft(node).toMatchObject({ prompt, meta: { generate_audio: false, subtitle: '他要找一本地图册' } })
+      expect(node.meta).not.toHaveProperty('dialogue')
+    }
+  }
+  const target = byShot(canvas().nodes)['own-caption/video']!
+  const projectTarget = { projectId: id, immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1 }
+  const task = catalogTaskOf(target, { projectTarget, nodes: canvas().nodes, edges: canvas().edges })
+  expect(buildCatalogTaskRequest(task.node, task.options).request).toMatchObject({ prompt, extras: { generate_audio: false } })
 })
 
 it('会出声的方式：发出去的和 0.25.1 逐字一样，只有本来会说两遍的那句现在说一遍；没存过时，盘上读到的和窗口里是同一份', async () => {

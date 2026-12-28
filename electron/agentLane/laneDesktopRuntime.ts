@@ -14,6 +14,8 @@ import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContrac
 import { LANE_TIDY_AT, type LaneWorkspaceHandle } from '../shared/agentLane/laneContracts'
 import { assertProjectAgentBinding, type ProjectBinding } from '../shared/projectBinding'
 import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY } from '../shared/agentCapabilities/capabilityApprovalPolicy'
+import { readConfirmedGenerationModelDefaults } from '../settings/generationModelDefaultsSettings'
+import { starterVideoResolutionOf } from '../shared/generationAutoPolicy'
 import { readAgentApprovalPolicy, writeAgentApprovalPolicy } from '../settings/agentApprovalPolicySettings';
 import { readAgentTidyAt, writeAgentTidyAt } from '../settings/agentTidySettings'
 import { getSettingsRoot, getWorkspaceRepositoryDeps } from '../runtimePaths'
@@ -292,10 +294,16 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
       current = owner
       return exposed
     },
-    updatePolicy: (event, value, workspace) => {
+    updatePolicy: (event, value, workspace, expectedResolution) => {
       validate(event)
       if (current!.workspace !== workspace) throw new Error('agent_lane_workspace_stale')
-      current!.setPolicy(parseLaneComposerContext({ approvalPolicy: value }).approvalPolicy)
+      const policy = parseLaneComposerContext({ approvalPolicy: value }).approvalPolicy
+      if (policy.mode === 'direct') {
+        // 确认档位到切权限之间，设置页也可能改了默认。与写权限同步完成，不能按另一档免确认发送。
+        const resolution = starterVideoResolutionOf(readConfirmedGenerationModelDefaults())
+        if (resolution !== expectedResolution) throw new Error('agent_lane_invalid_command')
+      }
+      current!.setPolicy(policy)
     },
     updateTidyAt: (event, value, workspace) => {
       validate(event)

@@ -6,6 +6,8 @@
  * 假的只有宿主收「生成」「取消」那一下（它不改档、不算价）。
  */
 import React from "react";
+import { notifications, notificationsStore } from "@mantine/notifications";
+import { useAgentPanelAutoMode } from "../../src/workbench/ai/v4/useAgentPanelAutoMode";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const ipc = vi.hoisted(() => {
@@ -83,10 +85,13 @@ const canvas = () => useGenerationCanvasStore.getState();
 let world: World;
 let leaveWorld = (): void => undefined;
 let card!: AgentPanelSpendCard;
+const grant = vi.fn();
+let choose!: ReturnType<typeof useAgentPanelAutoMode>;
 const closing: Array<() => void> = [];
 
 function Probe({ read }: { read: PendingSpendRead }): null {
   card = useAgentPanelSpendCard(read);
+  choose = useAgentPanelAutoMode("request", grant, card.settleTier);
   return null;
 }
 
@@ -94,14 +99,14 @@ function Probe({ read }: { read: PendingSpendRead }): null {
 const quote = (input: VendorPriceRequest) => ipc.call("nomi:onboarding:vendor-price-preview", input) as Promise<VendorPricePreview | null>;
 const saveDefaults = (next: GenerationModelDefaults) => ipc.call("nomi:settings:generation-model-defaults-set", next) as Promise<GenerationModelDefaults>;
 
-function connectDesktop(): void {
+function connectDesktop(set = saveDefaults): void {
   vi.stubGlobal("window", {
     nomiDesktop: {
       modelCatalog: { listAgentModels: async (revision?: number) => readLaneAgentModelSnapshot(revision) },
       onboarding: { vendorPricePreview: quote },
       settings: { generationModelDefaults: {
         get: () => ipc.call("nomi:settings:generation-model-defaults-get"),
-        set: saveDefaults,
+        set,
       } },
     },
     setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout,
@@ -224,6 +229,8 @@ beforeAll(() => {
 beforeEach(async () => {
   await i18n.changeLanguage("zh-CN");
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+  notifications.clean();
+  grant.mockReset();
   host.handOverSpend.mockReset().mockResolvedValue({ ok: true, code: "handed_over" });
   host.discardSpend.mockReset().mockResolvedValue({ ok: true, code: "discarded" });
   resetSendCostUnitForTest();
@@ -390,6 +397,72 @@ describe("什么时候记住：点「生成」、切到「直接生成」；换�
     const { update } = await openCard();
     for (const step of steps) { press[step](); await update(); }
     expect(readGenerationModelDefaults().starterVideoResolution).toBe(remembered);
+  });
+
+  async function cheaperCard() {
+    await enter(fresh());
+    await saveDefaults({ ...readGenerationModelDefaults(), starterVideoResolution: "720p" });
+    await reopen();
+    await landVideos([{ seconds: 5 }]);
+    const { update } = await openCard();
+    press["480p"]();
+    await update();
+    expect(card.resolution).toBe("480p");
+    return update;
+  }
+
+  it.each(["写失败", "回执仍是旧档"])("直接生成等写盘，%s 不授权，恢复真值后可重试", async problem => {
+    const update = await cheaperCard();
+    connectDesktop(async () => {
+      if (problem === "写失败") throw new Error("disk full");
+      return readGenerationModelDefaults();
+    });
+    choose("direct");
+    await update();
+    expect(grant).not.toHaveBeenCalled();
+    expect(getStarterVideoResolution()).toBe("720p");
+    expect(readGenerationModelDefaults().starterVideoResolution).toBe("720p");
+    expect(notificationsStore.getState().notifications.map(item => item["data-notification-reason"])).toEqual([expect.stringContaining("未切换")]);
+    connectDesktop();
+    choose("direct");
+    await update();
+    expect(grant).toHaveBeenCalledExactlyOnceWith("direct", "480p");
+    expect(readGenerationModelDefaults().starterVideoResolution).toBe("480p");
+    expect(host.handOverSpend).not.toHaveBeenCalled();
+  });
+
+  it.each(["撤回", "切档", "卸载", "连点"])("写入未返回时%s，旧选择不能放权", async action => {
+    const update = await cheaperCard();
+    let release!: () => void;
+    const waiting = new Promise<void>(resolve => { release = resolve; });
+    const write = vi.fn(async (next: GenerationModelDefaults) => { await waiting; return saveDefaults(next); });
+    connectDesktop(write);
+    choose("direct");
+    await update();
+    expect.soft(grant).not.toHaveBeenCalled();
+    expect.soft(getStarterVideoResolution()).toBe("720p");
+    if (action === "撤回") choose("request");
+    if (action === "切档") press["720p"]();
+    if (action === "卸载") closing.pop()!();
+    if (action === "连点") choose("direct");
+    const setting = saveGenerationModelDefaults({ image: { vendorKey: "apimart", modelKey: "gpt-image-2.6-sunburst" } });
+    await settle();
+    expect.soft(write).toHaveBeenCalledTimes(1);
+    release();
+    await setting;
+    await settle();
+    expect(grant.mock.calls.map(([tier]) => tier)).toEqual(action === "撤回" ? ["request"] : action === "连点" ? ["direct"] : []);
+    expect(readGenerationModelDefaults()).toMatchObject({ starterVideoResolution: "480p", byKind: { image: { modelKey: "gpt-image-2.6-sunburst" } } });
+  });
+
+  it("生成已经交接时记档失败只提示一次，不重复交接", async () => {
+    const update = await cheaperCard();
+    connectDesktop(async () => { throw new Error("disk full"); });
+    press.生成();
+    await update();
+    expect(host.handOverSpend).toHaveBeenCalledTimes(1);
+    expect(getStarterVideoResolution()).toBe("720p");
+    expect(notificationsStore.getState().notifications.map(item => item["data-notification-reason"])).toEqual([expect.stringContaining("默认清晰度未保存")]);
   });
 
   it("宿主没收下这一下（没交出去）：不记", async () => {

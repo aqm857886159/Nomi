@@ -1,5 +1,6 @@
 import type { AgentModelEntry } from "../agentCapabilities/availableModels"
 import type { StoryboardRequestTarget } from '../agentCapabilities/generationInvocationContext'
+import type { StarterVideoResolution } from '../contracts/generationModelDefaultsContract'
 import type { ProjectAgentAttachmentRef } from '../workbenchInput'
 import type { ProjectAgentAttachmentClaim } from '../workbenchInput'
 import type { ProjectBinding } from '../projectBinding'
@@ -92,7 +93,7 @@ export type LaneDesktopCommand = (LaneCommand | LaneReceiptCommand
   | { kind: 'single-shot-abort'; requestId: string }
   | { kind: 'workspace-open'; binding: ProjectBinding; model?: LaneComposerContext['model'] }
   | { kind: 'workspace-close' }
-  | { kind: 'workspace-policy'; policy: ProjectAgentApprovalPolicy }
+  | { kind: 'workspace-policy'; policy: ProjectAgentApprovalPolicy; expectedResolution?: StarterVideoResolution | null }
   | { kind: 'workspace-tidy-at'; at: LaneTidyAt }
   | { kind: 'workspace-model'; model?: LaneComposerContext['model'] }
 ) & { workspaceId?: string; expectedLane?: string; expectedSessionId?: string; context?: LaneComposerContext }

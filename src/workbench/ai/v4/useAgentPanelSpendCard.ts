@@ -75,7 +75,7 @@ export type AgentPanelSpendCard = Readonly<{
   /** 卡上此刻停在哪一格；没有两格、或几镜不在同一格上 = null。 */
   resolution: StarterVideoResolution | null
   /** 切成「直接生成」时调：卡上停着的那一格就是他定的那一格。 */
-  settleTier: () => void
+  settleTier: () => Promise<StarterVideoResolution | null | false | undefined>
 }>
 
 /** 卡上这一镜已经交出去了（在交 / 交到了 / 节点上自己拿走了）：卡自己关掉时它在画布上闪一下。 */
@@ -317,7 +317,9 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
     }).then((result) => {
       if (!result.ok) unpress()
       // 点了「生成」才算他定了这一格：以后「自动」和「直接生成」都按它出。换了又取消走不到这里。
-      else if (card.tier?.selected) void rememberStarterVideoResolution(card.tier.selected)
+      else if (card.tier?.selected) void rememberStarterVideoResolution(card.tier.selected).then(saved => {
+        if (!saved) toast(t('agentPanelV4.spendTierNotSaved'), 'error')
+      })
       return result
     }, (error: unknown) => {
       unpress()
@@ -390,9 +392,15 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
   }, [readable, tierKey, tierTargets])
 
   // 他把权限切成「直接生成」的那一刻：卡上停在哪一格，以后就按哪一格出。之后点「取消」只取消这一批，记住的不退。
-  const settleTier = React.useCallback((): void => {
+  const settleTier = React.useCallback(async () => {
+    const owner = tierOwner.current
+    const intent = owner?.intent
     const selected = modelRef.current?.tier?.selected
-    if (selected) void rememberStarterVideoResolution(selected)
+    const expected = selected ?? getUnpickedVideoResolution()
+    const saved = await rememberStarterVideoResolution(expected)
+    // 更新卡片、改选、交接或关闭时，先前菜单上的选择不再代表现在这一批。
+    if (tierOwner.current !== owner || owner?.intent !== intent || selected !== modelRef.current?.tier?.selected || busyRef.current) return
+    return saved ? expected : false
   }, [])
 
   const operationId = pending?.operationId

@@ -5,6 +5,7 @@ import { buildWorld } from '../../tests/world'
 import type { DesktopCanvasReadRuntime } from '../capabilityCore/canvasReadMainRuntime'
 import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from '../capabilityCore/canvasReadSurfaceRegistry'
 import { openAndCommit } from '../capabilityCore/canvasReadSurfaceTestSupport'
+import { readAgentApprovalPolicy } from '../settings/agentApprovalPolicySettings'
 import { desktopT } from '../i18n'
 import { projectDirById } from '../projects/repository'
 import { ensureWorkspaceProjectIdentity } from '../workspace/workspaceProjectIdentity'
@@ -68,7 +69,9 @@ it('用户切到「直接生成」，模型下一轮读到的就是不先问；�
   }
 
   expect(await said(1)).toEqual(['confirmSpend'])
-  desktop.updatePolicy(event, { mode: 'direct' }, workspace)
+  expect(() => desktop.updatePolicy(event, { mode: 'direct' }, workspace, '480p')).toThrow('agent_lane_invalid_command')
+  expect(readAgentApprovalPolicy().mode).toBe('request')
+  desktop.updatePolicy(event, { mode: 'direct' }, workspace, null)
   expect(await said(2)).toEqual(['directSpend'])
   desktop.updatePolicy(event, { mode: 'request' }, workspace)
   // 「直接生成」时打好、还排着队的那条消息这时才轮到：它带的旧档位不许把刚切回来的「请求批准」又改掉。

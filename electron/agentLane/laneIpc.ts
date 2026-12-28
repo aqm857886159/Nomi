@@ -16,7 +16,7 @@ export interface LaneIpcDependencies {
   openWorkspace(event: IpcMainInvokeEvent, request: unknown): Promise<LaneWorkspaceHandle>
   /** Revalidate the stable project session before every operation, including approvals and cancellation. */
   validate(event: IpcMainInvokeEvent): void
-  updatePolicy(event: IpcMainInvokeEvent, policy: unknown, workspace: LaneWorkspaceHandle): void
+  updatePolicy(event: IpcMainInvokeEvent, policy: unknown, workspace: LaneWorkspaceHandle, expectedResolution?: unknown): void
   updateTidyAt(event: IpcMainInvokeEvent, at: unknown, workspace: LaneWorkspaceHandle): void
   updateModel?(event: IpcMainInvokeEvent, model: unknown, workspace: LaneWorkspaceHandle): Promise<void>
   configure(event: IpcMainInvokeEvent, request: unknown, workspace: LaneWorkspaceHandle): Promise<void>
@@ -164,7 +164,8 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
       dependencies.validate(event)
       if (switching) throw new Error('agent_lane_opening')
       if (kind === 'workspace-policy') {
-        dependencies.updatePolicy(event, (wire as { policy?: unknown }).policy, active.workspace)
+        const { policy, expectedResolution } = wire as { policy?: unknown; expectedResolution?: unknown }
+        dependencies.updatePolicy(event, policy, active.workspace, expectedResolution)
         return { ok: true as const }
       }
       if (kind === 'workspace-tidy-at') {
