@@ -144,7 +144,7 @@ export type SubmissionFailureOutcome = "provider_busy" | "not_dispatched" | "pro
 
 /** `anyAttemptMayHaveReached`：这一次之前有没有哪一次尝试可能已被收下——最不确定的那一次说了算（见 submitOnce）。 */
 export function submissionFailureOutcome(error: unknown, anyAttemptMayHaveReached: boolean): SubmissionFailureOutcome {
-  if (error instanceof SubmissionNotDispatchedError) return anyAttemptMayHaveReached ? "unknown" : "not_dispatched";
+  if (error instanceof SubmissionNotDispatchedError) return "not_dispatched";
   if (anyAttemptMayHaveReached) return "unknown";
   // 答过了先于「拒绝」判：落地失败那一刻供应商已经给了结果，取片时碰上的 4xx 不是对这次提交的拒绝。
   if (answeredSubmissionFailure(error)) return "result_landing_failed";
