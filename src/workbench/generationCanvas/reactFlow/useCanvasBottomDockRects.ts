@@ -1,6 +1,7 @@
 import React from 'react'
 import type { StageDockRect } from './selectionToolbarPlacement'
 import {
+  BOTTOM_DOCK_SELECTOR,
   collectBottomDockRects,
   resolveBottomDockScope,
 } from '../../generation/workspaceBottomDocks'
@@ -47,19 +48,51 @@ export function useCanvasBottomDockRects(
     if (typeof ResizeObserver === 'undefined' || typeof MutationObserver === 'undefined') return undefined
     const scope = resolveBottomDockScope(host)
     let frame = 0
+    let scheduled = false
+    const watchedDocks = new Set<Element>()
+    const watchedContainers = new Set<Element>()
     const request = () => {
-      if (frame) return
+      if (scheduled) return
+      scheduled = true
       frame = window.requestAnimationFrame(() => {
+        scheduled = false
         frame = 0
+        sync()
         setLayoutRevision((revision) => revision + 1)
       })
+      if (!scheduled) frame = 0
     }
     const resize = new ResizeObserver(request)
     resize.observe(scope)
     resize.observe(host)
-    const mutation = new MutationObserver(request)
+    const mutation = new MutationObserver(() => {
+      sync()
+      request()
+    })
+    const sync = () => {
+      const currentDocks = new Set(Array.from(scope.querySelectorAll(BOTTOM_DOCK_SELECTOR)))
+      for (const dock of watchedDocks) {
+        if (!currentDocks.has(dock)) {
+          resize.unobserve?.(dock)
+          watchedDocks.delete(dock)
+        }
+      }
+      for (const dock of currentDocks) {
+        if (!watchedDocks.has(dock)) {
+          resize.observe(dock)
+          watchedDocks.add(dock)
+        }
+      }
+      for (const container of Array.from(scope.querySelectorAll('[data-generation-corner-column], [data-canvas-bottom-row]'))) {
+        if (!watchedContainers.has(container)) {
+          mutation.observe(container, { childList: true })
+          watchedContainers.add(container)
+        }
+      }
+    }
     mutation.observe(scope, { childList: true })
     if (scope !== host) mutation.observe(host, { childList: true })
+    sync()
     return () => {
       if (frame) window.cancelAnimationFrame(frame)
       resize.disconnect()
