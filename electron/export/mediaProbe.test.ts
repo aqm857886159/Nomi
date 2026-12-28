@@ -152,6 +152,23 @@ describe("parseFfprobeJson", () => {
     });
   });
 
+  it("parses known video color metadata and omits unknown/unspecified tags", () => {
+    const metadata = parseFfprobeJson(JSON.stringify({
+      streams: [{
+        codec_type: "video", codec_name: "h264", pix_fmt: "yuvj420p", width: 1920, height: 1080,
+        color_range: "pc", color_space: "bt709", color_primaries: "bt709", color_transfer: "unknown",
+      }],
+      format: { duration: "2" },
+    }));
+    expect(metadata).toMatchObject({
+      pixelFormat: "yuvj420p",
+      colorRange: "pc",
+      colorSpace: "bt709",
+      colorPrimaries: "bt709",
+    });
+    expect(metadata.colorTransfer).toBeUndefined();
+  });
+
   it("throws a classified invalid_probe_output error for invalid probe output", () => {
     expect(() => parseFfprobeJson("not json")).toThrow(MediaProbeError);
 

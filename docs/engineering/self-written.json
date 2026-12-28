@@ -9916,6 +9916,9 @@
       "reviewBy": "2027-01-19",
       "paths": [
         "electron/shared/filmFrameColors.ts",
+        "electron/export/colorNormalize.ts",
+        "electron/export/exportSegmentPlan.ts",
+        "electron/export/videoEncoderPolicy.ts",
         "electron/export/renderFilm.ts",
         "electron/export/ffmpegFiltergraph.ts",
         "electron/export/ffmpegGraphPrimitives.ts",

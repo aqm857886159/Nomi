@@ -729,10 +729,17 @@ jobs:
   quality:
     name: Quality Gate
     needs: [scope, contracts, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-orphan, dependency-audit]
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      # 草稿不跑上游检查：不能让 Quality Gate 被跳过（GitHub 把 skipped 算通过，转正式瞬间会误放行未测代码）。
+      - name: Fail closed on draft pull requests
+        id: draft-gate
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}
+        run: |
+          echo "草稿没跑检查，转正式才跑"
+          exit 1
       # 锁定 scope 上传的 ID。缺 ID 时禁止下载全部产物，单独重跑汇总时仍从本次 run 取。
       - uses: actions/download-artifact@v7
         if: needs.scope.outputs.hygiene_artifact != ''
@@ -742,12 +749,13 @@ jobs:
           github-token: ${{ github.token }}
       - name: Audit CI annotations
         id: ci-hygiene
+        if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci-annotation-hygiene.mjs
       - name: Upload CI hygiene evidence
-        if: ${{ always() }}
+        if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
         uses: actions/upload-artifact@v7
         with:
           name: ci-hygiene-evidence
@@ -755,7 +763,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Require every validation surface
-        if: ${{ always() }}
+        if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
         env:
           SCOPE_REASON: ${{ needs.scope.outputs.reason }}
         run: |

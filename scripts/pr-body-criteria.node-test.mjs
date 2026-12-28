@@ -1,5 +1,5 @@
-// scripts/pr-body-criteria.mjs（推送前与合并前共用的 PR 正文判据库）的总入口测试。
-// 单项判据（设计卡格子、独立验收、逃逸合同、报告）的细节测试在 scripts/merge-preflight.node-test.mjs（判据从那里搬过来，测试没丢）。
+// scripts/pr-body-criteria.mjs（推送前与云端「PR Body」合并档共用的 PR 正文判据库）的总入口测试。
+// 核心硬阻断与样张合同/云端治理棘轮判据位于 scripts/lib/prBodyBlockers.mjs 与 scripts/lib/governanceRatchets.mjs。
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -13,10 +13,13 @@ import {
   checkBoardClaim,
   checkBodySecrets,
   checkBottomLineReview,
+  checkCommentVeto,
   checkIndependentAcceptance,
   checkPaidRunId,
   classifyAcceptanceVerdict,
   classifyBottomLine,
+  detectBoardContractChanges,
+  detectGovernanceRatchets,
   englishHeadingHint,
   evaluatePrBody,
   isGrandfathered,
@@ -65,12 +68,277 @@ test('5 行极简正文与旧版长正文：不碰底线时一律放行，不再
   }
 })
 
+test('目录优先底线分类 + 云端治理棘轮回归（正反例全覆盖）', () => {
+  // 1) 反例：扣钱目录与入口（含重命名/搬家场景）未附「通过」→ 必拦
+  for (const filePath of [
+    'src/workbench/generationCanvas/runner/generationRunController.ts',
+    'src/workbench/generationCanvas/runner/renamedRunner.ts',
+    'electron/tasks/taskIpcHandlers.ts',
+    'electron/tasks/anythingMoved.ts',
+    'electron/vendor/apimartClient.ts',
+    'electron/billing/ledger.ts',
+    'electron/capabilityCore/appIntegrationCanvasShot.ts',
+    'electron/capabilityCore/canvasResendDecision.ts',
+    'electron/shared/canvas/canvasResendDecide.ts',
+    'electron/shared/productionDispatchConsent.ts',
+    'src/workbench/capability/storyboardPresent.ts',
+  ]) {
+    const bl = classifyBottomLine([{ path: filePath, status: 'M' }])
+    assert.equal(bl.hit, true, `expected spend hit: ${filePath}`)
+    assert.equal(bl.touchesSpend, true, `expected touchesSpend: ${filePath}`)
+    const blocked = evaluatePrBody({ body: FIVE_LINE, files: [{ path: filePath, status: 'M' }], stage: 'merge', evidence: { headSha: HEAD40 } })
+    assert.equal(blocked.blocked, true, `${filePath} without 通过 must block`)
+    const passed = evaluatePrBody({
+      body: `${FIVE_LINE}\n通过：已核对扣费边界 ${HEAD40.slice(0, 12)}\n`,
+      files: [{ path: filePath, status: 'M' }],
+      stage: 'merge',
+      evidence: { headSha: HEAD40 },
+    })
+    assert.equal(passed.blocked, false, `${filePath} with 通过 should pass\n${passed.lines.join('\n')}`)
+  }
+
+  // 2) 反例：存盘格式目录与入口（含 .mts）未附「通过」→ 必拦
+  const saveProof = '\n4. 碰没碰钱和老项目：老项目迁移跑过 electron/projects/v0251LegacyRoundtrip.oldUser.test.ts'
+  for (const filePath of [
+    'src/workbench/generationCanvas/store/canvasSavedForm.ts',
+    'src/workbench/timeline/timelineTypes.ts',
+    'electron/agentLane/laneSession.mts',
+    'electron/workspace/stateFile.ts',
+    'electron/catalog/modelCatalog.ts',
+    'electron/configFileStore.ts',
+  ]) {
+    const bl = classifyBottomLine([{ path: filePath, status: 'M' }])
+    assert.equal(bl.hit, true, `expected save-format hit: ${filePath}`)
+    assert.equal(bl.touchesSaveFormat, true, `expected touchesSaveFormat: ${filePath}`)
+    const blocked = evaluatePrBody({ body: `${FIVE_LINE}${saveProof}`, files: [{ path: filePath, status: 'M' }], stage: 'merge', evidence: { headSha: HEAD40 } })
+    assert.equal(blocked.blocked, true, `${filePath} without 通过 must block`)
+    const passed = evaluatePrBody({
+      body: `${FIVE_LINE}${saveProof}\n通过：已核对存盘迁移 ${HEAD40.slice(0, 12)}\n`,
+      files: [{ path: filePath, status: 'M' }],
+      stage: 'merge',
+      evidence: { headSha: HEAD40 },
+    })
+    assert.equal(passed.blocked, false, `${filePath} with 通过 should pass\n${passed.lines.join('\n')}`)
+  }
+
+  // 3) 反例：权限放行 / 隐私脱敏 与 动用户文件目录未附「通过」→ 必拦
+  for (const [cat, filePath] of [
+    ['permission', 'electron/preload.ts'],
+    ['permission', 'electron/diagnostics/logRedactor.ts'],
+    ['permission', 'electron/feedback/uploadBundle.ts'],
+    ['user-files', 'electron/assets/mediaStore.ts'],
+    ['user-files', 'electron/export/mp4Exporter.ts'],
+  ]) {
+    const bl = classifyBottomLine([{ path: filePath, status: 'M' }])
+    assert.equal(bl.hit, true, filePath)
+    assert.ok(bl.categories.includes(cat), `${filePath} -> ${bl.categories}`)
+    assert.equal(evaluatePrBody({ body: FIVE_LINE, files: [{ path: filePath, status: 'M' }], stage: 'merge', evidence: { headSha: HEAD40 } }).blocked, true, filePath)
+  }
+
+  // 4) 排除纯测试文件：即使落在底线目录内，也不触发底线审查
+  for (const testFile of [
+    'src/workbench/generationCanvas/runner/generationRunController.test.ts',
+    'electron/tasks/taskIpcHandlers.spec.ts',
+    'electron/agentLane/laneSession.node-test.mts',
+    'src/workbench/generationCanvas/store/canvasSavedForm.test.ts',
+    'electron/export/mp4Exporter.test.ts',
+  ]) {
+    const res = evaluatePrBody({ body: FIVE_LINE, files: [{ path: testFile, status: 'M' }], stage: 'merge', evidence: { headSha: HEAD40 } })
+    assert.equal(res.bottomLine.hit, false, `${testFile} should be excluded`)
+    assert.equal(res.blocked, false, `${testFile} should pass without review`)
+  }
+
+  // 5) 反例：样张合同变更（docs/design/boards/**，只留正文「非作者通过 + 提交号」这一处手续，不进治理棘轮）与三类云端治理棘轮（性能场景政策 / eslint-suppressions 上涨 / 白名单放宽）无「通过」→ 必拦；带非作者「通过 + 提交号」→ 放行；只推进进度或下调 → 零人工放行
+  const baseBoard = { Main: { board: 'Main', stage: 'explored', elements: [{ id: 'btn', label: '确定', status: 'missing', owner: '#1', assertions: [] }] } }
+  const progressOnlyBoard = { Main: { board: 'Main', stage: 'built', elements: [{ id: 'btn', label: '确定', status: 'implemented', owner: '#2', assertions: ['a'] }] } }
+  const contractChangedBoard = { Main: { board: 'Main', stage: 'explored', elements: [{ id: 'btn', label: '改了文案', status: 'missing', owner: '#1', assertions: [] }] } }
+  const boardFiles = [{ path: 'docs/design/boards/2026-12-26/Main.board.json', status: 'M' }]
+
+  // detectGovernanceRatchets 不再包含「拍板清单合同」，只管三类真实棘轮
+  assert.deepEqual(detectGovernanceRatchets({ files: boardFiles, baseBoards: baseBoard, boards: contractChangedBoard }), {
+    hit: false,
+    labels: [],
+    hits: [],
+    lines: [],
+  })
+  assert.equal(detectBoardContractChanges({ files: boardFiles, baseBoards: baseBoard, boards: progressOnlyBoard }).hit, false)
+  const detectedBoardChange = detectBoardContractChanges({ files: boardFiles, baseBoards: baseBoard, boards: contractChangedBoard })
+  assert.equal(detectedBoardChange.hit, true)
+  assert.deepEqual(detectedBoardChange.labels, ['样张合同'])
+  assert.match(detectedBoardChange.lines.join('\n'), /样张合同变更：拍板图 Main/)
+  assert.doesNotMatch(detectedBoardChange.lines.join('\n'), /拍板清单合同|治理棘轮命中/)
+
+  // 拍板进度推进（status/assertions/owner + explored -> built）→ 零人工放行
+  const progressRes = evaluatePrBody({
+    body: FIVE_LINE,
+    files: boardFiles,
+    stage: 'merge',
+    evidence: { headSha: HEAD40, baseBoards: baseBoard, boards: progressOnlyBoard },
+  })
+  assert.equal(progressRes.blocked, false)
+  assert.equal(progressRes.boardContracts.hit, false)
+  assert.equal(progressRes.ratchets.hit, false)
+
+  // 样张合同变更 → 无「通过」必拦（只走样张合同单手续，不再报「治理棘轮命中（拍板清单合同）」），有「通过 + HEAD」放行
+  const boardBlocked = evaluatePrBody({
+    body: FIVE_LINE,
+    files: boardFiles,
+    stage: 'merge',
+    evidence: { headSha: HEAD40, baseBoards: baseBoard, boards: contractChangedBoard },
+  })
+  assert.equal(boardBlocked.blocked, true)
+  assert.equal(boardBlocked.boardContracts.hit, true)
+  assert.equal(boardBlocked.ratchets.hit, false)
+  assert.match(boardBlocked.lines.join('\n'), /样张合同变更：拍板图 Main/)
+  assert.doesNotMatch(boardBlocked.lines.join('\n'), /拍板清单合同|治理棘轮命中/)
+  assert.equal(evaluatePrBody({
+    body: `${FIVE_LINE}\n通过：已核对样张合同 ${HEAD40.slice(0, 12)}\n`,
+    files: boardFiles,
+    stage: 'merge',
+    evidence: { headSha: HEAD40, baseBoards: baseBoard, boards: contractChangedBoard },
+  }).blocked, false)
+
+  // 性能场景政策（tests/perf/scenarios/*.json）预算改动 / 新增 / 删除 → 无「通过」必拦，有「通过 + HEAD」放行；仅改描述/机器日期 → 零人工放行
+  const basePerf = { id: 'canvas-pan', feature: '画布平移', scale: '100 节点', budget: 16, baseline: { median: 10, p95: 14, runs: 5, machine: 'mac', date: '2026-12-01', commit: 'abc1234' } }
+  const descOnlyPerf = { ...basePerf, feature: '画布平移（更新说明）', baseline: { ...basePerf.baseline, date: '2026-12-27', commit: 'def5678' } }
+  const budgetRaisedPerf = { ...basePerf, budget: 32 }
+  const mkScenarios = ({ base = [basePerf], head = [], removedIds = [] }) => ({
+    ids: [...new Set([...base.map((x) => x.id), ...head.map((x) => x.id)])],
+    byId: new Map([...base, ...head].map((x) => [x.id, x])),
+    baseById: new Map(base.map((x) => [x.id, x])),
+    headById: new Map(head.map((x) => [x.id, x])),
+    removedIds,
+    problems: [],
+  })
+  assert.equal(evaluatePrBody({
+    body: FIVE_LINE,
+    files: [{ path: 'tests/perf/scenarios/canvas-pan.json', status: 'M' }],
+    stage: 'merge',
+    scenarios: mkScenarios({ head: [descOnlyPerf] }),
+    evidence: { headSha: HEAD40 },
+  }).blocked, false)
+  assert.equal(evaluatePrBody({
+    body: FIVE_LINE,
+    files: [{ path: 'tests/perf/scenarios/canvas-pan.json', status: 'M' }],
+    stage: 'merge',
+    scenarios: mkScenarios({ head: [budgetRaisedPerf] }),
+    evidence: { headSha: HEAD40 },
+  }).blocked, true)
+  assert.equal(evaluatePrBody({
+    body: `${FIVE_LINE}\n通过：已核对性能预算变更 ${HEAD40.slice(0, 12)}\n`,
+    files: [{ path: 'tests/perf/scenarios/canvas-pan.json', status: 'M' }],
+    stage: 'merge',
+    scenarios: mkScenarios({ head: [budgetRaisedPerf] }),
+    evidence: { headSha: HEAD40 },
+  }).blocked, false)
+  assert.equal(evaluatePrBody({
+    body: FIVE_LINE,
+    files: [{ path: 'tests/perf/scenarios/canvas-pan.json', status: 'D' }],
+    stage: 'merge',
+    scenarios: mkScenarios({ base: [], removedIds: ['canvas-pan'] }),
+    evidence: { headSha: HEAD40 },
+  }).blocked, true)
+
+  // eslint-suppressions.json 上涨 → 无「通过」必拦，有「通过 + HEAD」放行；减少 → 零人工放行
+  const baseSupp = { 'scripts/a.mjs': { 'no-unused-vars': { count: 2 } } }
+  const grownSupp = { 'scripts/a.mjs': { 'no-unused-vars': { count: 3 } } }
+  const shrunkSupp = { 'scripts/a.mjs': { 'no-unused-vars': { count: 1 } } }
+  assert.equal(evaluatePrBody({
+    body: FIVE_LINE,
+    files: [{ path: 'eslint-suppressions.json', status: 'M' }],
+    stage: 'merge',
+    evidence: { headSha: HEAD40, baseSuppressions: baseSupp, suppressions: grownSupp },
+  }).blocked, true)
+  assert.equal(evaluatePrBody({
+    body: `${FIVE_LINE}\n通过：已核对 ESLint 抑制 ${HEAD40.slice(0, 12)}\n`,
+    files: [{ path: 'eslint-suppressions.json', status: 'M' }],
+    stage: 'merge',
+    evidence: { headSha: HEAD40, baseSuppressions: baseSupp, suppressions: grownSupp },
+  }).blocked, false)
+  assert.equal(evaluatePrBody({
+    body: FIVE_LINE,
+    files: [{ path: 'eslint-suppressions.json', status: 'M' }],
+    stage: 'merge',
+    evidence: { headSha: HEAD40, baseSuppressions: baseSupp, suppressions: shrunkSupp },
+  }).blocked, false)
+
+  // 6) 正例：纯 UI 文案改动（src/i18n/locales/... 或非底线组件）+ 5 行正文 + 零人工评论 → 绿
+  for (const uiFile of ['src/i18n/locales/en.json', 'src/i18n/locales/zh-CN.json', 'src/workbench/generationCanvas/nodes/TextNode.tsx']) {
+    const green = evaluatePrBody({ body: FIVE_LINE, files: [{ path: uiFile, status: 'M' }], stage: 'merge', evidence: { headSha: HEAD40 } })
+    assert.equal(green.blocked, false, `${uiFile}\n${green.lines.join('\n')}`)
+    assert.equal(green.bottomLine.hit, false)
+    assert.equal(green.ratchets.hit, false)
+  }
+
+  // 7) 治理棘轮文件不享非产品路径复验免除（验收后偷改棘轮文件必须重新验）
+  for (const ratchetPath of [
+    'docs/design/boards/2026-12-26/Main.board.json',
+    'tests/perf/scenarios/canvas-pan.json',
+    'eslint-suppressions.json',
+    'docs/engineering/generated-allowlist.json',
+  ]) {
+    assert.equal(isNonProductReviewPath(ratchetPath), false, `${ratchetPath} must not bypass review reuse`)
+  }
+
+  // 8) 改 PR Body 工作流 / 判据脚本 / 自动合并入口归「放行权限」，必须有非作者「通过 + 提交号」（测试文件不误拦）
+  for (const govFile of [
+    '.github/workflows/pr-body.yml',
+    '.github/workflows/quality-gate.yml',
+    'scripts/check-pr-judgement.mjs',
+    'scripts/pr-body-criteria.mjs',
+    'scripts/lib/prBodyBlockers.mjs',
+    'scripts/lib/prEvidenceInputs.mjs',
+    'scripts/lib/governanceRatchets.mjs',
+    'scripts/merge-pr.mjs',
+    'scripts/pr-open.mjs',
+  ]) {
+    const bl = classifyBottomLine([{ path: govFile, status: 'M' }])
+    assert.equal(bl.hit, true, `${govFile} should hit permission`)
+    assert.equal(bl.touchesPermission, true, `${govFile} should hit permission`)
+    assert.equal(evaluatePrBody({ body: FIVE_LINE, files: [{ path: govFile, status: 'M' }], stage: 'merge', evidence: { headSha: HEAD40 } }).blocked, true, `${govFile} must require review`)
+    assert.equal(evaluatePrBody({ body: `${FIVE_LINE}\n通过：已核对判据改动 ${HEAD40.slice(0, 12)}\n`, files: [{ path: govFile, status: 'M' }], stage: 'merge', evidence: { headSha: HEAD40 } }).blocked, false, `${govFile} should pass with review`)
+  }
+  assert.equal(classifyBottomLine([{ path: 'scripts/pr-body-criteria.node-test.mjs', status: 'M' }]).hit, false)
+
+  // 9) 云端合并档默认开启 paidStrict：spend-paid-sample 写「未验证」或空「协调豁免：无」必拦；具体运行号或有效豁免理由放行；算不了提交历史时合并档 fail-closed
+  assert.equal(evaluatePrBody({
+    body: `${FIVE_LINE}\n- spend-paid-sample：未验证：待补\n`,
+    files: docsChange,
+    stage: 'merge',
+    evidence: { headSha: HEAD40 },
+  }).blocked, true, 'merge stage must reject unverified paid sample')
+  assert.equal(evaluatePrBody({
+    body: `${FIVE_LINE}\n- spend-paid-sample：协调豁免：无\n`,
+    files: docsChange,
+    stage: 'merge',
+    evidence: { headSha: HEAD40 },
+  }).blocked, true, 'empty waiver must not bypass paidStrict')
+  assert.equal(evaluatePrBody({
+    body: `${FIVE_LINE}\n- spend-paid-sample：协调豁免：只改文案不碰供应商\n`,
+    files: docsChange,
+    stage: 'merge',
+    evidence: { headSha: HEAD40 },
+  }).blocked, false, 'valid waiver should pass')
+  assert.equal(evaluatePrBody({
+    body: `${FIVE_LINE}\n通过：已核对 ${'1'.repeat(40)}\n`,
+    files: [{ path: 'electron/generation/spendLedger.ts', status: 'M' }],
+    stage: 'merge',
+    evidence: { headSha: HEAD40, headRelation: () => ({ unknown: true, reason: '浅克隆' }) },
+  }).blocked, true, 'unknown git ancestry must fail-closed on merge stage')
+})
+
 // 2026-12-27：外部助手进门的五份文件全被判成「没碰底线」（#2490 正文就这么写着）。名单原来靠文件名里有没有 permission 这类词。
 const DOORS = ['rpcServer', 'security', 'mcpConnectionContext', 'projectSessionAuthority', 'localProjectSessionTransportPolicy']
   .map((name) => `electron/capabilityCore/${name}.ts`)
 
 test('权限放行：管谁能进来、能动什么、要不要真人点头的文件都算碰底线，改名单也算', () => {
-  for (const file of [...DOORS, 'electron/shared/agentCapabilities/codingCommandPolicy.ts', BOTTOM_LINE_PATHS_FILE]) {
+  for (const file of [
+    ...DOORS,
+    'electron/shared/agentCapabilities/codingCommandPolicy.ts',
+    'electron/logging/redact.ts',
+    'electron/shared/redaction/redactKernel.ts',
+    BOTTOM_LINE_PATHS_FILE,
+  ]) {
     assert.deepEqual(classifyBottomLine([{ path: file, status: 'M' }]).labels, ['放行权限'], file)
   }
 })
@@ -326,6 +594,18 @@ test('基于内容的验收有效性（验过的东西不因提交号变了重�
   const badTrainRes = checkHeadAncestry({ git: runGit, accepted: reviewedA, head: badTrainHead, acceptedHeads: [reviewedA, reviewedB] })
   assert.equal(badTrainRes.ok, false, JSON.stringify(badTrainRes))
 
+  // 经 evaluatePrBody 端到端验证：旧 SHA 的「通过」在产品代码变动后必拦！
+  const staleReviewBlocked = evaluatePrBody({
+    body: `${FIVE_LINE}\n通过：旧版核对完成 ${reviewedA.slice(0, 12)}\n`,
+    files: [{ path: 'src/workbench/generationCanvas/runner/generationRunController.ts', status: 'M' }],
+    stage: 'merge',
+    evidence: {
+      headSha: headAfterProdEdit,
+      headRelation: (acc, hd, opts) => checkHeadAncestry({ git: runGit, accepted: acc, head: hd, ...opts }),
+    },
+  })
+  assert.equal(staleReviewBlocked.blocked, true, '旧 SHA 通过在产品代码变更后必须拦截')
+
   // 经 checkBottomLineReview / evaluatePrBody 端到端验证合车多提交号放行
   const trainBody = `${FIVE_LINE}\n通过：合车均已核对\n合车验收 HEAD：${reviewedA} ${reviewedB}\n`
   const trainVerdict = checkBottomLineReview(trainBody, {
@@ -532,6 +812,265 @@ test('推送档与合并档执行同一机器产出重量判据，白名单读�
     )
     assert.equal(selfRelaxed.blocked, true, 'PR 不能自行放宽登记表来豁免同 PR 的超标文件')
     assert.match(selfRelaxed.lines.join('\n'), /不能在同一 PR 内自行豁免/)
+  }
+})
+
+test('留言否决：同一头上后写的「不通过」必须拦住正文里已有的「通过」（回放 #2455 两留言）', () => {
+  const head47 = '47ac620fa84cf8fde1f1097a01259f74584a29df'
+  const bodyApproved = [
+    '1. 做了什么：修订单清理',
+    '2. 创作者感觉到什么：不误删',
+    '3. 怎么验的：真窗口',
+    '4. 碰没碰钱和老项目：没花钱，老项目见 electron/projects/v0251LegacyRoundtrip.oldUser.test.ts',
+    '5. 删了什么：无',
+    `通过（Mac 协调）：核对完成 ${head47}`,
+  ].join('\n')
+  const passComment = {
+    id: '8110157064',
+    author: 'aqm857886159',
+    authorAssociation: 'OWNER',
+    createdAt: '2026-12-27T02:48:10Z',
+    body: `通过（Mac 协调）：点头和发出去的是同一份。\n\n验收 HEAD：${head47}`,
+  }
+  const vetoComment = {
+    id: '8110327728',
+    author: 'aqm857886159',
+    authorAssociation: 'OWNER',
+    createdAt: '2026-12-27T02:58:18Z',
+    body: `不通过（Windows，订单清理）。请保留读不出来的草稿回执。\n\n验收 HEAD：${head47}`,
+  }
+  const files = [{ path: 'electron/productionRun/submissionIntent.ts', status: 'M' }]
+
+  // 1) 回放 #2455：先「通过」后「不通过」，即使正文仍写着「通过」，合并档与推送档都必须判红
+  const vetoed = evaluatePrBody({
+    body: bodyApproved,
+    files,
+    comments: [passComment, vetoComment],
+    stage: 'merge',
+    evidence: { headSha: head47 },
+  })
+  assert.equal(vetoed.blocked, true)
+  assert.equal(vetoed.blockers.commentVeto.ok, false)
+  assert.match(vetoed.lines.join('\n'), /未解除的「不通过」.*2026-12-27T02:58:18Z.*不通过（Windows，订单清理）/)
+
+  // 2) 同一头上后续新写「通过 + 提交号」解除否决
+  const relifted = evaluatePrBody({
+    body: bodyApproved,
+    files,
+    comments: [
+      passComment,
+      vetoComment,
+      {
+        id: '8110999999',
+        author: 'aqm857886159',
+        authorAssociation: 'OWNER',
+        createdAt: '2026-12-27T03:30:00Z',
+        body: `通过（复验）：坏回执已保护\n\n验收 HEAD：${head47}`,
+      },
+    ],
+    stage: 'merge',
+    evidence: { headSha: head47 },
+  })
+  assert.equal(relifted.blocked, false)
+  assert.equal(relifted.blockers.commentVeto.ok, true)
+
+  // 3) 干净合主干后产品代码一字未改（headRelation ok），旧头上的「不通过」依然有效
+  const mergedMainHead = '9999999999999999999999999999999999999999'
+  const stillVetoedAfterCleanMerge = evaluatePrBody({
+    body: bodyApproved,
+    files,
+    comments: [passComment, vetoComment],
+    stage: 'merge',
+    evidence: {
+      headSha: mergedMainHead,
+      headRelation: () => ({ ok: true, note: '仅合主干，产品代码未变' }),
+    },
+  })
+  assert.equal(stillVetoedAfterCleanMerge.blocked, true)
+  assert.equal(stillVetoedAfterCleanMerge.blockers.commentVeto.ok, false)
+
+  // 4) 推了真正修复代码的新头（headRelation false），旧头「不通过」不污染新头；新头获「通过」即过
+  const fixedHead = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+  const bodyNewApproved = bodyApproved.replace(head47, fixedHead)
+  const fixedAndApproved = evaluatePrBody({
+    body: bodyNewApproved,
+    files,
+    comments: [passComment, vetoComment],
+    stage: 'merge',
+    evidence: {
+      headSha: fixedHead,
+      headRelation: () => ({ ok: false, reason: '产品代码已修改' }),
+    },
+  })
+  assert.equal(fixedAndApproved.blocked, false)
+  assert.equal(fixedAndApproved.blockers.commentVeto.ok, true)
+
+  // 5) 非仓库成员（authorAssociation: NONE）的「不通过」不能恶意摘停自动合并
+  const untrustedVeto = evaluatePrBody({
+    body: bodyApproved,
+    files,
+    comments: [passComment, { ...vetoComment, authorAssociation: 'NONE' }],
+    stage: 'merge',
+    evidence: { headSha: head47 },
+  })
+  assert.equal(untrustedVeto.blocked, false)
+  assert.equal(untrustedVeto.blockers.commentVeto.ok, true)
+
+  // 6) 修改 .github/workflows/pr-veto.yml 计入「放行权限」底线
+  const vetoWorkflowCheck = evaluatePrBody({
+    body: '1. 改 veto 工作流',
+    files: [{ path: '.github/workflows/pr-veto.yml', status: 'M' }],
+    stage: 'merge',
+    evidence: { headSha: head47 },
+  })
+  assert.equal(vetoWorkflowCheck.blocked, true)
+  assert.ok(vetoWorkflowCheck.bottomLine.touchesPermission)
+
+  // 7) 缺 authorAssociation 时向严边倒：仍能拦「不通过」，但不许解除已有「不通过」
+  const missingAssocVeto = evaluatePrBody({
+    body: bodyApproved,
+    files,
+    comments: [passComment, { ...vetoComment, authorAssociation: '' }],
+    stage: 'merge',
+    evidence: { headSha: head47 },
+  })
+  assert.equal(missingAssocVeto.blocked, true)
+  assert.equal(missingAssocVeto.blockers.commentVeto.ok, false)
+
+  const missingAssocPassCannotLift = evaluatePrBody({
+    body: bodyApproved,
+    files,
+    comments: [
+      passComment,
+      vetoComment,
+      {
+        id: '8110999998',
+        author: 'unknown',
+        authorAssociation: '',
+        createdAt: '2026-12-27T03:35:00Z',
+        body: `通过（无身份字段）：试图解除\n\n验收 HEAD：${head47}`,
+      },
+    ],
+    stage: 'merge',
+    evidence: { headSha: head47 },
+  })
+  assert.equal(missingAssocPassCannotLift.blocked, true)
+  assert.equal(missingAssocPassCannotLift.blockers.commentVeto.ok, false)
+
+  // 8) 复现审查发现：10:00 旧留言、10:05 同头「通过」、10:10 把前者编辑成「不通过」→ 按 updatedAt 排在 10:10，必拦
+  const editedOldCommentToVeto = evaluatePrBody({
+    body: bodyApproved,
+    files,
+    comments: [
+      {
+        id: '8110990001',
+        author: 'reviewer',
+        authorAssociation: 'OWNER',
+        createdAt: '2026-12-28T10:00:00Z',
+        updatedAt: '2026-12-28T10:10:00Z',
+        body: `不通过 ${head47}，编辑旧留言为否决`,
+      },
+      {
+        id: '8110990002',
+        author: 'reviewer',
+        authorAssociation: 'OWNER',
+        createdAt: '2026-12-28T10:05:00Z',
+        updatedAt: '2026-12-28T10:05:00Z',
+        body: `通过 ${head47}`,
+      },
+    ],
+    stage: 'merge',
+    evidence: { headSha: head47 },
+  })
+  assert.equal(editedOldCommentToVeto.blocked, true)
+  assert.equal(editedOldCommentToVeto.blockers.commentVeto.ok, false)
+  assert.match(editedOldCommentToVeto.blockers.commentVeto.lines.join('\n'), /2026-12-28T10:10:00Z/)
+
+  // 9) 反方向对照：10:00「不通过」、10:02 留言在 10:10 编辑成同头「通过」→ 按 updatedAt 排在 10:10，解除否决
+  const editedOldCommentToPass = evaluatePrBody({
+    body: bodyApproved,
+    files,
+    comments: [
+      {
+        id: '8110990003',
+        author: 'reviewer',
+        authorAssociation: 'OWNER',
+        createdAt: '2026-12-28T10:00:00Z',
+        updatedAt: '2026-12-28T10:00:00Z',
+        body: `不通过 ${head47}`,
+      },
+      {
+        id: '8110990004',
+        author: 'reviewer',
+        authorAssociation: 'OWNER',
+        createdAt: '2026-12-28T10:02:00Z',
+        updatedAt: '2026-12-28T10:10:00Z',
+        body: `通过 ${head47}`,
+      },
+    ],
+    stage: 'merge',
+    evidence: { headSha: head47 },
+  })
+  assert.equal(editedOldCommentToPass.blocked, false)
+  assert.equal(editedOldCommentToPass.blockers.commentVeto.ok, true)
+
+  // 10) 仅带编辑标记但缺少 updatedAt 时 fail-closed，绝不盲信 createdAt
+  const editedWithoutUpdatedAt = evaluatePrBody({
+    body: bodyApproved,
+    files,
+    comments: [
+      {
+        id: '8110990005',
+        author: 'reviewer',
+        authorAssociation: 'OWNER',
+        createdAt: '2026-12-28T10:00:00Z',
+        includesCreatedEdit: true,
+        body: `不通过 ${head47}`,
+      },
+      {
+        id: '8110990006',
+        author: 'reviewer',
+        authorAssociation: 'OWNER',
+        createdAt: '2026-12-28T10:05:00Z',
+        body: `通过 ${head47}`,
+      },
+    ],
+    stage: 'merge',
+    evidence: { headSha: head47 },
+  })
+  assert.equal(editedWithoutUpdatedAt.blocked, true)
+  assert.equal(editedWithoutUpdatedAt.blockers.commentVeto.ok, false)
+  assert.match(editedWithoutUpdatedAt.blockers.commentVeto.lines.join('\n'), /updatedAt/)
+
+  // 11) 同秒平手反例（两种创建/数组顺序）：生效时刻 updatedAt 同为 10:10:00Z 时，无法证明通过更晚，两种顺序都必拦
+  const sameSecondVeto = {
+    id: '8110990007',
+    author: 'reviewer-a',
+    authorAssociation: 'OWNER',
+    createdAt: '2026-12-28T10:00:00Z',
+    updatedAt: '2026-12-28T10:10:00Z',
+    body: `不通过 ${head47}，同秒否决`,
+  }
+  const sameSecondPass = {
+    id: '8110990008',
+    author: 'reviewer-b',
+    authorAssociation: 'OWNER',
+    createdAt: '2026-12-28T10:05:00Z',
+    updatedAt: '2026-12-28T10:10:00Z',
+    body: `通过 ${head47}`,
+  }
+  for (const pair of [[sameSecondVeto, sameSecondPass], [sameSecondPass, sameSecondVeto]]) {
+    const directVeto = checkCommentVeto(pair, { headSha: head47 })
+    assert.equal(directVeto.ok, false)
+    const tiedRes = evaluatePrBody({
+      body: bodyApproved,
+      files,
+      comments: pair,
+      stage: 'merge',
+      evidence: { headSha: head47 },
+    })
+    assert.equal(tiedRes.blocked, true)
+    assert.equal(tiedRes.blockers.commentVeto.ok, false)
   }
 })
 
