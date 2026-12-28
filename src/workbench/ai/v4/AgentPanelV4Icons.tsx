@@ -50,7 +50,7 @@ import {
   IconX,
   type Icon,
 } from '@tabler/icons-react'
-import type { V4ActionFamily, V4ToolStatus } from './agentPanelV4Types'
+import type { PermissionTier, V4ActionFamily, V4ToolStatus } from './agentPanelV4Types'
 
 /** 家族 → Tabler 组件。逐项对着定稿样张 `_tabler.json` 的 path 反查得到，不是凭名字猜的。 */
 const ACTION_ICONS: Readonly<Record<V4ActionFamily, Icon>> = {
@@ -80,6 +80,12 @@ export function ActionIcon({ action, size = 14 }: { action: V4ActionFamily; size
   return <Glyph size={size} aria-hidden="true" />
 }
 
+/** 默认档是一只手，只放图标；切到「直接生成」才带上字，一直看得见——这就是它开着的记号，没有别的提醒条。 */
+export function PermissionIcon({ tier }: { tier: PermissionTier }): JSX.Element {
+  const Glyph = tier === 'direct' ? IconBolt : IconHandStop
+  return <Glyph size={16} className="shrink-0" aria-hidden="true" />
+}
+
 /** 定稿 `.spin`：12px 圆环，accent 顶边转。`motion-reduce` 下不转（无障碍）。 */
 export function StatusSpinner({ size = 12 }: { size?: number }): JSX.Element {
   return <IconLoader2 size={size} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
@@ -98,7 +104,6 @@ export {
   IconAlertTriangle,
   IconArrowBackUp,
   IconArrowUp,
-  IconBolt,
   IconBooks,
   IconBulb,
   IconCheck,
@@ -107,7 +112,6 @@ export {
   IconCopy,
   IconExternalLink,
   IconFocus2,
-  IconHandStop,
   IconHistory,
   IconLayoutSidebarRightCollapse,
   

@@ -11,7 +11,7 @@ import { CanvasSelectionChips, FoldedSelectionChips } from './CanvasSelectionChi
 //   Skill    IconPackage + 文字；选中后引用落成**上方那颗 chip**——钮上不再点第二次名
 //            （2026-09-10：一件事两处反馈，用户读成「这个点是另一个状态」）。
 //   圈       这段对话占了多少；点开看明细、整理（AgentPanelV4Context，拍板图 2026-12-26 用量圈）。
-//   权限     文字胶囊（参照 MiniMax「自动 ▾」），三档映射合同 approvalPolicy。
+//   权限     请求批准只显示手掌；直接生成带上文字，常驻提醒当前档。两档映射 approvalPolicy。
 //   ↑        圆形发送；运行中变 ■ 停止，占位文案改「可继续输入，将排队发送」。
 //
 // **没有语音钮**——我们没有语音输入，AI Elements 的 PromptInputSpeechButton 明确不用。
@@ -45,14 +45,13 @@ import {
 } from '../../../design'
 import {
   IconArrowUp,
-  IconBolt,
   IconBooks,
   IconBulb,
   IconCheck,
-  IconHandStop,
   IconPackage,
   IconPlus,
   IconX,
+  PermissionIcon,
 } from './AgentPanelV4Icons'
 import type { LaneThinking } from '../../../../electron/shared/agentLane/laneContracts'
 import { V4ModelTrigger } from './AgentPanelV4ModelTrigger'
@@ -570,12 +569,6 @@ export function V4SkillPopover({ rows, loading, pickerRef, onSelect, onManage }:
   return <PromptSuggestionList key={match.query} host="agent" editor={editor} rows={rows(match.query)} loading={loading}
     ref={pickerRef} onManage={() => { dismissSuggestion(editor); onManage() }}
     onSelect={row => selectSlashRow(editor, match, { host: 'agent', onSelect }, row, [])} />
-}
-
-/** 默认档是一只手，只放图标；切到「直接生成」才带上字，一直看得见——这就是它开着的记号，没有别的提醒条。 */
-function PermissionIcon({ tier }: { tier: PermissionTier }): JSX.Element {
-  const Glyph = tier === 'direct' ? IconBolt : IconHandStop
-  return <Glyph size={16} className="shrink-0" aria-hidden="true" />
 }
 
 /**
