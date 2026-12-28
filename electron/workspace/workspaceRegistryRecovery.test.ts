@@ -100,6 +100,47 @@ describe("explicit location recovery", () => {
     if (failure === "read") fs.writeFileSync(f.file, table);
     expect((await listProjects()).map(project => project.id).sort()).toEqual(["x", "y"]);
   });
+  it.each(process.platform === "win32" ? ["local", "mixed"] : ["local"])(
+    "requires the original folder and confirmation to recover a missing registration name (%s)", async format => {
+    const f = fixture();
+    const rows: { id: string; name?: string; rootPath: string }[] = JSON.parse(fs.readFileSync(f.file, "utf8"));
+    const external = rows.find(row => row.id === "y");
+    if (!external) throw new Error("Missing fixture registration");
+    if (format === "mixed") external.rootPath = path.dirname(f.y) + "/" + path.basename(f.y);
+    const original = { ...external };
+    delete external.name;
+    const damaged = Buffer.from(JSON.stringify(rows));
+    const before = f.files();
+    fs.writeFileSync(f.file, damaged);
+    await expect(async () => { await listWorkspaceProjects(f.deps); }).rejects.toThrow();
+    const state = await inspectWorkspaceRecovery(f.deps);
+    if (state.status !== "damaged") throw new Error(state.status);
+    const confirm = { confirmed: true, backupPath: f.archive, isSafe: () => true } as const;
+    const stats = vi.spyOn(fsp, "lstat");
+    const skipped = await state.preview([]);
+    expect(stats.mock.calls.some(([file]) => file === f.y || String(file).startsWith(f.y + path.sep))).toBe(false);
+    stats.mockRestore();
+    expect(skipped.canCommit).toBe(false);
+    expect((await skipped.commit(confirm)).status).toBe("blocked");
+    fs.renameSync(f.y, f.y + "-moved");
+    expect((await state.preview([f.y + "-moved"])).canCommit).toBe(false);
+    fs.renameSync(f.y + "-moved", f.y);
+    const selected = await state.preview([f.y]);
+    expect(selected.canCommit).toBe(true);
+    expect(selected.items).toContainEqual({ id: "y", name: "y", rootPath: f.y, source: "folder", state: "add" });
+    expect((await selected.commit({ ...confirm, isSafe: () => false })).status).toBe("blocked");
+    expect(fs.readFileSync(f.file)).toEqual(damaged);
+    expect(fs.existsSync(f.archive)).toBe(false);
+    const plan = await state.preview([f.y]);
+    expect((await plan.commit(confirm)).status).toBe("committed");
+    expect(fs.readFileSync(f.archive)).toEqual(damaged);
+    expect(JSON.parse(fs.readFileSync(f.file, "utf8"))).toContainEqual(original);
+    expect((await listWorkspaceProjects(f.deps)).map(row => row.id).sort()).toEqual(["x", "y"]);
+    expect(f.files()).toEqual(before);
+    expect(fs.readFileSync(f.asset(f.y), "utf8")).toBe("image-y");
+    expect(readWorkspaceProject("y", f.deps)?.payload).toMatchObject({ text: "y" });
+  });
+
   it.each(["truncated", "object"])("allows retry, both projects and a new creation after confirmation (%s)", async damage => {
     const f = fixture();
     const original = damage === "truncated" ? fs.readFileSync(f.file).subarray(0, -4) : Buffer.from("{}");

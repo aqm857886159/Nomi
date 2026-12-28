@@ -21,6 +21,7 @@ import {
   bindWorkspaceLocations,
   listRegisteredProjectIds,
   findRecentWorkspace,
+  findWorkspaceForEdit,
   findRegisteredWorkspaceRootAsync,
   registeredProjectNames,
   removeWorkspaceReference,
@@ -372,8 +373,8 @@ export { drainWorkspacePersistenceWrites };
 export async function saveProject(projectId: string, input: unknown): Promise<ProjectRecord & WorkspaceConflictNotice> {
   const id = String(projectId || "").trim();
   const deps = getWorkspaceRepositoryDeps();
-  const target = findRecentWorkspace(deps.settingsRoot, id);
-  if (target) return saveWorkspaceProject(id, input, deps, target.rootPath);
+  const target = findWorkspaceForEdit(deps.settingsRoot, id);
+  if (target) return saveWorkspaceProject(id, input, deps, target);
 
   if (input && typeof input === "object" && "expectedBinding" in input) throw new Error("project_binding_stale");
   return enqueueProjectWrite(id, deps, async () => {
@@ -412,14 +413,14 @@ export async function updateProject(
 ): Promise<ProjectRecord | null> {
   const id = String(projectId || "").trim();
   const deps = getWorkspaceRepositoryDeps();
-  const target = findRecentWorkspace(deps.settingsRoot, id);
+  const target = findWorkspaceForEdit(deps.settingsRoot, id);
   if (target) {
     let before: ProjectRecord | undefined;
     const written = await updateWorkspaceProject(id, (current) => {
       const next = change(current);
       if (next) before = current;
       return next;
-    }, deps, "content", undefined, target.rootPath);
+    }, deps, "content", undefined, target);
     if (before && written) logCanvasChange(id, before, written);
     return written;
   }
