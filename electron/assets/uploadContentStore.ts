@@ -318,10 +318,11 @@ async function importVideo(
         context.assertCurrent()
       },
     }
+    // 拷贝和封面回传期间的中止保留调用方的 signal.reason，不翻译成转码进程失败。
+    if (typeof source === 'string') await stageSource(scoped, source, snapshot, fileName, contentType, onCopyProgress)
+    else await fs.promises.writeFile(snapshot, source, { flag: 'wx', signal })
+    scoped.assertCurrent()
     try {
-      if (typeof source === 'string') await stageSource(scoped, source, snapshot, fileName, contentType, onCopyProgress)
-      else await fs.promises.writeFile(snapshot, source, { flag: 'wx', signal })
-      scoped.assertCurrent()
       const original = await inspectVideoForImport(snapshot, fileName, signal)
       let playback = null
       let keepSource = false
