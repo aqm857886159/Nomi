@@ -372,7 +372,7 @@ function useFailureActions({
   onFeedback,
   anchorRef,
 }: {
-  view: Pick<FailureView, 'primary' | 'secondary' | 'problem' | 'summary'>
+  view: Pick<FailureView, 'primary' | 'secondary' | 'problem' | 'summary'> & { readonly detail?: string }
   onAction?: () => void
   onFeedback?: (problem: NomiProblemIdentity, summary: string) => void
   /** 错误条自己的根：「换个模型」从这里找所在面板的模型选择器。 */
@@ -397,7 +397,7 @@ function useFailureActions({
       return
     }
     if (action === 'top-up') {
-      openVendorTopUp(failureVendorKeyOf({ message: view.detail }))
+      openVendorTopUp(failureVendorKeyOf({ message: view.detail ?? view.summary }))
       return
     }
     if (action === 'switch-model') {
@@ -409,7 +409,7 @@ function useFailureActions({
       return
     }
     runFeedback()
-  }, [anchorRef, onAction, runFeedback, view.detail])
+  }, [anchorRef, onAction, runFeedback, view.detail, view.summary])
   const runPrimary = React.useCallback(() => run(view.primary), [run, view.primary])
   const secondaryAction = view.secondary?.action
   const runSecondary = React.useCallback(() => { if (secondaryAction) run(secondaryAction) }, [run, secondaryAction])

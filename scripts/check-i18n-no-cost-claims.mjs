@@ -124,14 +124,10 @@ export const COST_LABEL_EXACT = Object.freeze({
   'generationCommon.composer.sendCost.unknownShort.notListed': Object.freeze({ 'zh-CN': '价目未收录', en: 'Not listed' }),
   // 同一条样片第二次出高清的确认框（板 SampleMode sample.confirm-second-hd，用户 2026-11-26 拍板原文；正文不印数）：只认这一句。
   'generationCommon.sample.secondFinal.message': Object.freeze({ 'zh-CN': '再出一次会按 {{resolution}} 全价再扣一次。', en: 'Another one charges the full {{resolution}} price again.' }),
-  // 外部工具（MCP）整批确认卡的预估合计与整批上限（#81 v3 拍板）：写明整批合计与「最多花费」，绝不把整批写成单镜上限、算不出不写 ¥0。
+  // 外部工具（MCP）整批确认卡的未估价说明与上限未设状态：不印货币符号、算不出不写 0。
   'generationCommon.production.batch.shotPriceUnknown': Object.freeze({ 'zh-CN': '价未知', en: 'No estimate' }),
-  'generationCommon.production.batch.estimateTotal': Object.freeze({ 'zh-CN': '预估合计 约 ¥{{amount}}', en: 'Est. total ~¥{{amount}}' }),
-  'generationCommon.production.batch.estimateTotalWithUnknown_one': Object.freeze({ 'zh-CN': '预估合计 至少约 ¥{{amount}}（另有 {{count}} 项价未知）', en: 'Est. total at least ~¥{{amount}} (1 without estimate)' }),
-  'generationCommon.production.batch.estimateTotalWithUnknown_other': Object.freeze({ 'zh-CN': '预估合计 至少约 ¥{{amount}}（另有 {{count}} 项价未知）', en: 'Est. total at least ~¥{{amount}} ({{count}} without estimate)' }),
   'generationCommon.production.batch.estimateTotalUnknown_one': Object.freeze({ 'zh-CN': '预估合计 价未知（共 {{count}} 项）', en: 'Est. total unavailable (1 item)' }),
   'generationCommon.production.batch.estimateTotalUnknown_other': Object.freeze({ 'zh-CN': '预估合计 价未知（共 {{count}} 项）', en: 'Est. total unavailable ({{count}} items)' }),
-  'generationCommon.production.batch.maxSpend': Object.freeze({ 'zh-CN': '最多花费 ≤¥{{amount}}', en: 'Max spend ≤¥{{amount}}' }),
   'generationCommon.production.batch.maxSpendUnset': Object.freeze({ 'zh-CN': '最多花费：未设置', en: 'Max spend: not set' }),
   // Agent 付费卡部分有价小计后的未计入说明（#146）：只认这两句。
   'agentPanelV4.spendPriceUnknownMore_one': Object.freeze({ 'zh-CN': '，另有 {{count}} 项没有价格', en: ', {{count}} more without price' }),
