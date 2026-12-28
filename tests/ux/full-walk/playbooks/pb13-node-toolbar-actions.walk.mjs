@@ -7,9 +7,11 @@
 //
 // 零花费：供应商是本机回环夹具；派生类动作只建节点、不开跑，判据里核「供应商一笔都没收到」。
 // 抠图使用 Nomi 官方镜像的原始文件。预先缓存到 .tmp/remove-background-mirror/<版本>/（首次约 56 MB）。
-// Playwright 按原 HTTPS 请求回放静态字节，不把 Worker 改投 HTTP 回环，也不替代推理或放开出网。
+// 网络闸只把指定模型地址改投本机 HTTPS。按本次临时证书核对，不替代 Worker 推理或放开外网。
 // 窗口放屏幕外、不抢焦点；隔离资料目录，不连用户开着的 Nomi。
 import fs from 'node:fs'
+import https from 'node:https'
+import { generate } from 'selfsigned'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { clickOrFail, expect } from '../../_assert.mjs'
@@ -63,12 +65,41 @@ async function ensureMirrorCache() {
   return files
 }
 const mirrorFiles = await ensureMirrorCache()
+const served = new Set()
+// 使用仓内 HTTPS 夹具的生成方式，只在内存保留本次密钥。地址不可由请求参数指定。
+const pems = await generate([{ name: 'commonName', value: '127.0.0.1' }], {
+  keySize: 2048, algorithm: 'sha256', extensions: [{ name: 'subjectAltName', altNames: [{ type: 7, ip: '127.0.0.1' }] }],
+})
+const mirrorServer = https.createServer({ key: pems.private, cert: pems.cert }, (req, res) => {
+  const name = req.url?.slice(1)
+  const file = mirrorFiles.get(name)
+  if (!file || req.headers.host !== '127.0.0.1:' + mirrorServer.address().port) return res.writeHead(404).end()
+  res.setHeader('access-control-allow-origin', '*')
+  if (req.method === 'OPTIONS') {
+    return res.writeHead(204, { 'access-control-allow-methods': 'GET', 'access-control-allow-private-network': 'true' }).end()
+  }
+  if (req.method !== 'GET') return res.writeHead(405).end()
+  const bytes = fs.readFileSync(file)
+  res.once('finish', () => served.add(name))
+  res.writeHead(200, {
+    'content-type': name === 'resources.json' ? 'application/json' : 'application/octet-stream',
+    'content-length': bytes.length,
+    'cross-origin-resource-policy': 'cross-origin',
+  }).end(bytes)
+})
+await new Promise((resolve, reject) => {
+  mirrorServer.once('error', reject)
+  mirrorServer.listen(0, '127.0.0.1', resolve)
+})
+mirrorServer.unref()
+const mirrorLocal = 'https://127.0.0.1:' + mirrorServer.address().port + '/'
 
 const SRC = 'src-image'
 const base = { categoryId: 'shots', references: [], runs: [] }
 const pb = await startPlaybook({
   id: 'pb13-node-toolbar-actions',
   needs: ['loopbackProvider'],
+  env: { NOMI_WALK_URL_REDIRECTS: JSON.stringify([{ from: MIRROR_ROOT, to: mirrorLocal }]) },
   seed: ({ imageResult, imageMeta }) => ({
     nodes: [{
       ...base, id: SRC, kind: 'image', title: 'Harbour', prompt: '', position: { x: 260, y: 260 }, status: 'success',
@@ -287,19 +318,14 @@ try {
   })
   await reselect()
 
-  const served = new Set()
-  await win().context().route((url) => url.href.startsWith(MIRROR_ROOT), async (route) => {
-    const request = route.request()
-    const name = request.url().slice(MIRROR_ROOT.length)
-    const file = mirrorFiles.get(name)
-    if (!file || request.method() !== 'GET') return route.abort('blockedbyclient')
-    await route.fulfill({
-      contentType: name === 'resources.json' ? 'application/json' : 'application/octet-stream',
-      headers: { 'access-control-allow-origin': '*' },
-      body: fs.readFileSync(file),
+  // Electron 的 onBeforeRequest 先于 Playwright route。只在本次走查窗口的 session 内信任这个回环证书。
+  const owner = await smoke.app.browserWindow(win())
+  await owner.evaluate((target, pem) => {
+    target.webContents.session.setCertificateVerifyProc((request, done) => {
+      const matches = request.hostname === '127.0.0.1' && request.certificate?.data?.replace(/\s/g, '') === pem
+      done(matches ? 0 : -2)
     })
-    served.add(name)
-  })
+  }, pems.cert.replace(/\s/g, ''))
 
   const removeStarted = Date.now()
   let removeTook = 0
@@ -319,8 +345,10 @@ try {
       return { ok, actual: `${isCutout ? '当前版换成了抠图结果' : '当前版没换'}，版本 ${was?.versions} → ${now?.versions}，用时约 ${Math.round(removeTook / 1000)} 秒${after.feedback.length ? `；提示「${after.feedback.join(' / ')}」` : ''}` }
     },
   })
+  await owner.evaluate(target => target.webContents.session.setCertificateVerifyProc(null))
   monitor.note({ kind: 'remove-background-mirror', manifest: served.has('resources.json'), files: served.size, expected: mirrorFiles.size })
   await monitor.step('抠图结果是透明底（角上透明）', async () => {
+    expect(served.size, '本次本机镜像已送完清单及全部模型块').toBe(mirrorFiles.size)
     expect(removed?.ok, '已生成并选中新的抠图版本，才能检查其透明度').toBe(true)
     const url = nodeOf(await readPage(), SRC)?.resultUrl
     expect(url, '仍选中这次抠图的结果').toBe(nodeOf(removed.after, SRC)?.resultUrl)
@@ -467,5 +495,6 @@ try {
 } catch (error) {
   harnessError = error
 } finally {
+  mirrorServer.close()
   process.exitCode = await pb.finish(harnessError)
 }

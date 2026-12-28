@@ -64,6 +64,13 @@ export async function offscreenBatchFailure(input) {
   }, failed.id)
   assert.equal(current.status, 'error')
   assert.equal(current.hasResult, false)
+  // The alert reads live state. Establish the same first failures on disk before comparing persisted runs.
+  assert.equal(shots.length, 3)
+  await expect.poll(async () => {
+    const saved = await nodes()
+    return shots.map(({ id }) => saved.find(node => node.id === id)?.runs?.map(run => run.status))
+  }, { message: 'Each shot has exactly one persisted failure before opening the model menu' }).toEqual(shots.map(() => ['error']))
+  assert.equal(proxy.records.length, shots.length)
   assert.ok(proxy.records.every(r => r.rejected && !r.forwarded))
   const postsBeforePicker = proxy.records.length
   const runsBeforePicker = JSON.stringify((await nodes()).find(n => n.id === failed.id).runs)
