@@ -248,12 +248,11 @@ export async function startCapabilityCore(
       onReconciled: () => undefined,
     })
     const operationStore = generation.operations
-    // P4 S4: trialFirst narrows the durable plan to shot 1 and re-seals it.
+    const trialNarrow = operationStore.trialNarrow
     const defaults = createDefaultAuthorities({
-      onTrialFirst: async ({ projectId, operationId }) => {
-        if (!operationStore.trialNarrow) return
-        await operationStore.trialNarrow(projectId, operationId, new Date().toISOString())
-      },
+      onTrialFirst: trialNarrow && (async target => {
+        await trialNarrow(target, new Date().toISOString())
+      }),
     })
     const projectRevisionResolver = authorities.projectRevisionResolver ?? defaults.projectRevisionResolver!
     const liveGenerationRuntime = generation.catalog

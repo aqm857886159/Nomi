@@ -43,10 +43,10 @@ describe('renderer generation gate confirmation', () => {
     }))
   })
 
-  it('returns a decline without minting anything in the renderer', async () => {
+  it('does not invent a refusal if the renderer has no answer', async () => {
     requestConfirm.mockResolvedValue(false)
     await expect(handleCapabilityApply('generation.gate.confirm', { challengeId: 'challenge-1', model: 'model-x', maximumCost: 5, expiresAt: '2026-08-23T01:00:00.000Z' }))
-      .resolves.toEqual({ confirmed: false, challengeId: 'challenge-1' })
+      .resolves.toEqual({ confirmed: false, challengeId: 'challenge-1', reason: 'unshown' })
   })
 })
 
