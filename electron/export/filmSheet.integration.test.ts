@@ -268,6 +268,18 @@ describe("坏在哪里", () => {
     expect(sheet.findings.filter((row) => row.verdict === "unchecked")).toEqual([]);
   }, 60_000);
 
+  it("4K 画面上稀疏的单像素亮点和暗点都算内容", async () => {
+    // 每 40 × 40 仅一个点，密度接近上面的星空。固定位置，避免多个亮点碰巧落进同一缩略像素。
+    const dots = (name: string, paper: number, ink: number) => drawn(name, "black",
+      `geq=lum='if(eq(mod(X,40)+mod(Y,40),0),${ink},${paper})':cb=128:cr=128`, picture1, "3840x2160");
+    const sheet = await look({ manifest: inARow([
+      ["stars", dots("stars.png", 16, 180), 30],
+      ["ink", dots("ink.png", 235, 71), 30],
+    ]) });
+    expect(broken(sheet)).toEqual([]);
+    expect(sheet.findings.filter((row) => row.verdict === "unchecked")).toEqual([]);
+  }, 60_000);
+
   it("真的什么都没有照报：带噪点的全黑全白、噪点很重的全黑、黑了一截又回来、供应商拦下内容后回的全黑全白图片", async () => {
     const noise = "noise=alls=8:allf=t:all_seed=7";
     const sheet = await look({ manifest: inARow([

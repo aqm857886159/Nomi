@@ -17,7 +17,6 @@ import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { sampleExpiry, sampleRowOf, type SampleExpiry, type SampleFacts, type SampleRowFacts } from '../../model/sampleFacts'
 import { confirmAndRunNode } from '../../runner/generationRunController'
 import { useSampleFinalCost, useSendCost, type SendCost } from '../../spend/useSendCost'
-import { SendCostAmount } from '../../spend/SendCostAmount'
 import { useComposerGraph } from '../composerGraphSnapshot'
 import { startGenerationFromComposer } from '../composerRun'
 import { NODE_BELOW_ROW_GAP } from '../nodeSizing'
@@ -179,7 +178,7 @@ const ROW_BUTTON_CLASS = cn(
   'transition-[box-shadow,transform] duration-nomi-micro ease-nomi-out',
 )
 
-/** 钮上的价：和发送键同一个单位（积分带硬币、货币只写 ≈ 数）；估不出 / 忙着 = 不印数、不印 0。 */
+/** 钮上的价：和发送键同一句（「约 8.46 积分」）；估不出 / 忙着 = 不印数、不印 0。 */
 function RowButton({ label, ariaLabel, cost, disabled, onClick, ...attrs }: {
   label: string
   ariaLabel: string
@@ -199,8 +198,8 @@ function RowButton({ label, ariaLabel, cost, disabled, onClick, ...attrs }: {
     >
       {label}
       {cost.credits !== undefined ? (
-        <span data-sample-cost="credits" data-sample-cost-unit={cost.unit ?? 'credits'} className="inline-flex items-center gap-[3px] tabular-nums text-nomi-ink-60">
-          <SendCostAmount text={cost.credits} unit={cost.unit} />
+        <span data-sample-cost="credits" data-sample-cost-unit={cost.unit ?? 'credits'} className="tabular-nums text-nomi-ink-60">
+          {cost.credits}
         </span>
       ) : null}
     </button>

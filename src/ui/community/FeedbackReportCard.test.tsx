@@ -8,6 +8,7 @@
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DecisionBarProps } from '../../design/decisionBar'
 import type { DesignTextareaProps } from '../../design/forms'
 import { createReactTestRenderer, type TestHostNode } from '../../workbench/ai/v4/testReactRenderer'
 import { enFeedbackReport, zhFeedbackReport } from '../../i18n/locales/feedbackReport'
@@ -48,7 +49,7 @@ vi.mock('../../desktop/bridge', () => {
   return { getDesktopBridge: () => bridge }
 })
 vi.mock('../../design', () => ({
-  DesignButton: ({ children, disabled }: { children?: React.ReactNode; disabled?: boolean }) => <button disabled={disabled}>{children}</button>,
+  DecisionBar: ({ primaryLabel, primaryDisabled }: DecisionBarProps) => <button disabled={primaryDisabled}>{primaryLabel}</button>,
   DesignCheckbox: ({ label, description, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label?: React.ReactNode; description?: React.ReactNode }) => (
     <label><input type="checkbox" {...props} />{label}{description}</label>
   ),
@@ -111,6 +112,8 @@ describe('FeedbackReportCard', () => {
       if (!React.isValidElement(child)) return
       const props = child.props as AnyProps
       visit(props)
+      const bar = props as Partial<DecisionBarProps>
+      if (bar.primaryProps) visit({ ...bar.primaryProps, onClick: bar.onPrimary, disabled: bar.primaryDisabled, children: bar.primaryLabel })
       walk(props.children, visit)
     })
   }

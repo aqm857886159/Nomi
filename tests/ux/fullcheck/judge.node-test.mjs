@@ -251,7 +251,7 @@ test('没到达的原因：拖放归手势；清单只在 connected 见过的，
   assert.equal(unreachedReason({ world: 'connected', kind: 'button' }, 'connected'), 'snap 里没有')
 })
 
-test('开系统文件框的「添加任意文件」按 external 记、不真点', () => {
+test('开系统文件框的加号按 external 记、不真点', () => {
   assert.equal(classifyRisk({ aria: zh('agentPanelV4.addAnyFile') }).risk, 'external')
   assert.equal(classifyRisk({ aria: uiText('en', 'agentPanelV4.addAnyFile') }).risk, 'external')
   assert.equal(classifyRisk({ aria: zh('timelinePreview.addText') }).risk, 'none')

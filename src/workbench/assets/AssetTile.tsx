@@ -168,7 +168,7 @@ function RemoveButton({ label, onRemove }: { label: string; onRemove: () => void
 
 // 形态自明的内层渲染,被 56px 参考块和 48px picker 项共用(单一真相源,避免两份渲染逻辑)。
 /** `face`：小方格里认人用，有脸就只取脸；看整张图的地方（素材库、悬停大图）不带。 */
-export function AssetThumb({ asset, playSize = 22, face = false }: { asset: AssetRef; playSize?: number; face?: boolean }): JSX.Element {
+export function AssetThumb({ asset, face = false }: { asset: AssetRef; face?: boolean }): JSX.Element {
   const { t } = useTranslation()
   const faceView = useFaceView(face && asset.kind === 'image' ? asset.thumbUrl || asset.renderUrl : undefined)
   if (asset.kind === 'audio') {
@@ -184,18 +184,19 @@ export function AssetThumb({ asset, playSize = 22, face = false }: { asset: Asse
     return (
       <>
         <AssetVideoCover asset={asset} />
-        <span className={cn('absolute inset-0 flex items-center justify-center z-[1]')} aria-hidden>
+        {/* 三角跟着格子走：圆占短边四成、最大 30px。格子从 16px 到整张大图都用这一颗，调用方不报尺寸，也就报不错。 */}
+        <span className={cn('absolute inset-0 flex items-center justify-center z-[1] [container-type:size]')} aria-hidden>
           {/* 只在三角底下垫一小块深色，画面保持原色。不加 drop-shadow：CSS 滤镜在 Windows（ANGLE/D3D11）上每次启动首次绘制都要现编译着色器，
               实测 @ 列表首次打开那一帧因此多约 70 ms（2026-09-25，trace 见 docs/research/2026-09-25-canvas-follow-hand）。 */}
-          <span className={cn('flex rounded-full bg-[oklch(0.2_0.01_80/0.55)]')} style={{ padding: Math.round(playSize / 5) }}>
-            <IconPlayerPlayFilled size={playSize} className={cn('text-nomi-paper')} />
+          <span data-asset-play="true" className={cn('flex size-[min(30px,40cqmin)] items-center justify-center rounded-full bg-[oklch(0.2_0.01_80/0.55)]')}>
+            <IconPlayerPlayFilled className={cn('size-[72%] text-nomi-paper')} />
           </span>
         </span>
       </>
     )
   }
   if (asset.kind === 'model3d') {
-    return <Icon3dCubeSphere size={playSize + 4} stroke={1.5} className="text-nomi-ink-40" aria-hidden="true" />
+    return <Icon3dCubeSphere stroke={1.5} className="h-auto w-3/5 max-w-[26px] text-nomi-ink-40" aria-hidden="true" />
   }
   return (
     <NomiImage
@@ -229,7 +230,7 @@ export default function AssetTile({ asset, tag, sourceLabel, tipText, removeLabe
           dragProps?.draggable && 'data-[dragover=true]:outline data-[dragover=true]:outline-2 data-[dragover=true]:outline-nomi-ink-40',
           className,
         )}
-        // 稳定走查锚点（同 AssetAddTile 的理由）：按 kind 数 tile 才能验「视频进视频桶、没污染图片桶」。
+        // 稳定走查锚点：按 kind 数 tile 才能验「视频进视频桶、没污染图片桶」。
         data-asset-tile={asset.kind}
         role={clickable ? 'button' : undefined}
         tabIndex={clickable ? 0 : undefined}
@@ -255,19 +256,46 @@ export default function AssetTile({ asset, tag, sourceLabel, tipText, removeLabe
   )
 }
 
-/** 40×40 浅底方块：参考那一排的「+」（图标条档 18 / 1.8，见 §6；无虚线）。 */
-export function AssetActionTile({ selected, className, children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { selected?: boolean }): JSX.Element {
+/** 40×40 浅底「+」方块（图标条档 18 / 1.8，见 §6；无虚线）。不导出：「再加一个」由 AssetRow 画在末尾，空着的首 / 尾帧格是 AssetEmptySlot。 */
+function PlusTile({ selected, className, ...props }: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & { selected?: boolean }): JSX.Element {
   return <button type="button" {...props} className={cn(
     'flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-nomi-sm border-0 bg-nomi-ink-05 p-0 text-nomi-ink-80 hover:bg-nomi-ink-10 disabled:cursor-not-allowed disabled:opacity-50',
     selected && 'bg-nomi-ink-10',
     className,
-  )}>{children}</button>
+  )}><IconPlus size={ICON_TIERS.bar.size} stroke={ICON_TIERS.bar.stroke} aria-hidden /></button>
 }
 
-// 空态/添加块:浅底「+」，点开统一选择器。
-export function AssetAddTile({ label, ...props }: Omit<React.ComponentProps<typeof AssetActionTile>, 'children'> & { label?: string }): JSX.Element {
+/** 名字固定的一格还空着（首帧 / 尾帧 / 源视频）：格子的位置由名字定，不是「再加一个」。 */
+export function AssetEmptySlot({ label, ...props }: Omit<React.ComponentProps<typeof PlusTile>, 'aria-label'> & { label: string }): JSX.Element {
+  return <PlusTile data-asset-add-tile="true" {...props} aria-label={label} />
+}
+
+export type AssetRowAdd = React.ComponentProps<typeof PlusTile> & {
+  /** 走查锚点（`data-asset-add-tile`、`data-reference-entry`……）原样落在「+」上。 */
+  [anchor: `data-${string}`]: string | undefined
+  /** 点开的挑选列表，挂在「+」旁边。 */
+  picker?: React.ReactNode
+  /** 「+」右边的一句，说它为什么点不动（放满时的「9/9」）。 */
+  note?: React.ReactNode
+}
+
+/**
+ * 一排素材小图。「再加一个」永远在最后（用户 2026-12-27：上传、加号这些都放右边）：
+ * 「+」只有 `add` 这一个口子，由这一排自己画在所有小图后面；别处拿不到「+」格，也就放不到前面。
+ */
+export function AssetRow({ add, children, ...props }: React.ComponentPropsWithoutRef<'div'> & { add?: AssetRowAdd | null }): JSX.Element {
   const { t } = useTranslation()
-  return <AssetActionTile data-asset-add-tile="true" aria-label={label ?? t('assetLibrary.addReference')} {...props}>
-    <IconPlus size={ICON_TIERS.bar.size} stroke={ICON_TIERS.bar.stroke} />
-  </AssetActionTile>
+  const { picker, note, ...plus } = add ?? {}
+  return (
+    <div {...props}>
+      {children}
+      {add ? (
+        <span className="relative inline-flex shrink-0" data-asset-row-add="true">
+          <PlusTile aria-label={t('assetLibrary.addReference')} {...plus} />
+          {picker}
+        </span>
+      ) : null}
+      {note}
+    </div>
+  )
 }

@@ -33,7 +33,7 @@ export const zhAgentLaneError = {
   agent_lane_conversation_in_use: '正在用的这条删不掉，先切到另一条。',
   agent_lane_busy_running: '这一轮还在跑，先按停。',
   agent_lane_tidy_nothing: '前面聊的还不长，不用整理。',
-  agent_lane_tidy_failed: '没整理成，原话和草稿都还在。',
+  agent_lane_tidy_failed: '整理失败，原话和草稿都还在。',
   agent_lane_approval_missing: '这张卡已经不在等了，不用再答。',
   agent_lane_execute_failed: '这次没执行成功，再试一次。',
 } as const

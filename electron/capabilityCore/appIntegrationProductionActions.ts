@@ -225,7 +225,7 @@ export function createProductionActionHooks(deps: ActionDeps): {
           ...(shotContract?.references?.length ? { referenceCount: shotContract.references.length } : {}),
         },
       })
-      if (!decision.approved) return { ok: false, code: 'rework_declined' }
+      if (!decision.approved) return { ok: false, code: decision.declined ? 'rework_declined' : 'rework_unconfirmed' }
       // 重做是这一镜的又一份授权（住在它自己那道门上），计划照旧在跑，不需要再「交一次方案」。
       run = decision.run
     } catch (error) {

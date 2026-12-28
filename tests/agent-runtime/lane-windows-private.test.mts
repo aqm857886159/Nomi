@@ -65,6 +65,30 @@ test('a foreign Allow on the second trace stops both exports before any replacem
   assert.deepEqual((await readdir(directory)).sort(), ['trace.jsonl', 'trace.md']);
 });
 
+test('a foreign Allow prevents appending a usage record before Pi persists it', windows, async t => {
+  const projectDir = await project(t);
+  const opened = await openLaneSession({ projectDir });
+  t.after(() => opened.release());
+  const file = opened.session.metadata.path;
+  const before = await readFile(file);
+  const tip = opened.session.getTipId();
+  addFixtureGrant(file);
+  let code: string | undefined;
+  try {
+    await opened.session.appendUsage('summary', { provider: 'fixture', id: 'offline' }, {
+      input: 1, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 1,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    });
+  } catch (error) {
+    code = (error as NodeJS.ErrnoException).code;
+  }
+  assert.deepEqual({
+    code,
+    unchanged: (await readFile(file)).equals(before),
+    sameTip: opened.session.getTipId() === tip,
+  }, { code: 'permission_denied', unchanged: true, sameTip: true });
+});
+
 test('a newly inherited file and its parents give access only to the caller SID and SYSTEM', windows, async t => {
   const projectDir = await project(t);
   const dir = await prepareMainDirectory(projectDir);

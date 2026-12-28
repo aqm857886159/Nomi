@@ -6,7 +6,8 @@
  * 一次已经交给供应商的提交会被说成「没发出」，用户重试 = 第二笔扣费。所以每个这样的口子只有两种合法处置：
  *   · `ledger`：派发账看得见它（目前只有异步子进程：spawn / exec / execFile / fork 都经 `child_process` 诊断通道）；
  *   · `outside-paid-dispatch`：它不在任何付费派发的调用链上，写清为什么。
- * 新加一个出网口没登记 → 红；登记了但代码里已经没有了 → 红（表不许烂）。
+ * 新加一个出网口没登记 → 红；登记了但扫不到了也红。这张表管扣钱和外发，扫描器认不出某种新写法时，
+ * 「登记了却扫不到」是唯一会响的地方，所以不跟其他名单「少了只提示」走。
  *
  * 普通 Node HTTP 只许走 appFetch（`check:network-entry` 管），派发账看得见；但看得见不等于先问过、先记过账。
  * 所以每个伸手去拿发请求函数的文件都登记在 `HTTP_SENDERS`：会下付费单的写明在哪道准入后面，其余写明为什么不花钱。
@@ -16,7 +17,7 @@ import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-type Primitive = "child-process" | "child-process-sync" | "websocket" | "chromium-net" | "raw-socket" | "isolated-runtime" | "ai-sdk";
+type Primitive = "child-process" | "child-process-sync" | "websocket" | "chromium-net" | "inherited-stdin" | "raw-socket" | "isolated-runtime" | "ai-sdk";
 type Entry = { disposition: "ledger" | "outside-paid-dispatch"; reason: string };
 
 const CHILD_ASYNC: Entry = { disposition: "ledger", reason: "异步子进程：每个 ChildProcess 都经 child_process 诊断通道进派发账" };
@@ -30,8 +31,10 @@ const REGISTRY: Record<string, Entry> = {
   "electron/catalog/dreaminaLoginIpc.ts#child-process": { ...CHILD_ASYNC, reason: "即梦登录 / 余额：设置页 IPC，不在付费派发里；即使被调进派发也进账" },
   "electron/catalog/codexCli.ts#child-process": CHILD_ASYNC,
   "electron/agentLane/laneCodingSandbox.mts#child-process": CHILD_ASYNC,
+  "electron/agentLane/laneWindowsAcl.mts#child-process": CHILD_ASYNC,
   "electron/agentHost/acpHost.ts#child-process": { ...CHILD_ASYNC, reason: "外部 ACP Agent 子进程：异步 spawn 经 child_process 诊断通道进派发账，花钱仍由 Nomi 付费卡把关" },
   "electron/agentHost/localAgentDiscovery.ts#child-process": { ...CHILD_ASYNC, reason: "选中后可选的 --version 探测：异步 execFile 经 child_process 诊断通道进派发账，不在付费派发里" },
+  "electron/capabilityCore/mcpHttpForwarder.ts#inherited-stdin": { disposition: "outside-paid-dispatch", reason: "Windows Electron 只读宿主继承的标准输入 fd 0，接收 MCP 请求；供应商派发和记账在活实例执行，不经此管道" },
   "electron/capabilityCore/mcpInstanceBoot.ts#child-process": CHILD_ASYNC,
   "electron/capabilityCore/mcpInstanceBoot.ts#raw-socket": { disposition: "outside-paid-dispatch", reason: "仅连本机 127.0.0.1 探测 MCP 回环端口是否已监听就绪，不出本机、不在任何付费派发调用链上" },
   "electron/attentionSoundPlayer.ts#child-process": CHILD_ASYNC,
@@ -54,6 +57,7 @@ const REGISTRY: Record<string, Entry> = {
   "electron/director/mobileBridgeServer.ts#websocket": { disposition: "outside-paid-dispatch", reason: "手机遥控的本机 WebSocket 服务端，只收不发付费请求" },
   "electron/browser/media/browserViewMedia.ts#chromium-net": { disposition: "outside-paid-dispatch", reason: "内置浏览器里下载网页媒体（用户在浏览器里点的），不是生成提交" },
   "electron/diagnostics/diagnosticsFacts.ts#isolated-runtime": { disposition: "outside-paid-dispatch", reason: "导出诊断包时在 worker 线程里数工程节点数：只读本机工程文件、回传一个数字，不联网、不碰供应商，也不在任何付费派发的调用链上（用户点「导出诊断」才跑）" },
+  "electron/assets/phonePhoto.ts#isolated-runtime": { disposition: "outside-paid-dispatch", reason: "手机照片导入时在 worker 线程里解码：只收本机那张照片的字节、回传像素，不联网、不碰供应商（用户自己放照片才跑）" },
 };
 
 /** 能把请求发出去的函数：统一出口，和它上面几个会替人下付费单、自己不要准入的执行器。 */
@@ -114,7 +118,6 @@ const HTTP_SENDERS: Record<string, HttpSender> = {
   "electron/catalog/dreaminaInputFiles.ts": RESULT_DOWNLOAD,
   "electron/downloads/verifiedAssetCache.ts": RESULT_DOWNLOAD,
   "electron/promptLibrary/promptLibraryStore.ts": PUBLIC_PAGE,
-  "electron/catalog/catalogCommit.ts": PUBLIC_PAGE,
   "electron/providerAdapter/docsDiscovery.ts": PUBLIC_PAGE,
   "electron/providerAdapter/providedDocs.ts": PUBLIC_PAGE,
   "electron/proxyProbe.ts": { free: "测代理通不通，打公开的连通性地址" },
@@ -136,6 +139,19 @@ const ADMISSION = /\b(?:spendGate|placeAppOrder|claimAppTask|assertApprovedPaylo
 const CHILD_MODULES = new Set(["child_process", "node:child_process"]);
 const SYNC_CHILD = new Set(["spawnSync", "execSync", "execFileSync"]);
 const NET_MODULES = new Set(["net", "node:net", "tls", "node:tls"]);
+
+// Windows Electron 沿用宿主的只读 stdin。单独登记，避免同文件以后新增真正的连接时被文件级去重掩盖。
+function isInheritedStdin(node: ts.NewExpression): boolean {
+  if (!ts.isIdentifier(node.expression) || node.expression.text !== "Socket" || node.arguments?.length !== 1) return false;
+  const options = node.arguments[0];
+  if (!ts.isObjectLiteralExpression(options) || options.properties.length !== 3) return false;
+  const fields = new Map<string, string>();
+  for (const field of options.properties) {
+    if (!ts.isPropertyAssignment(field) || !ts.isIdentifier(field.name)) return false;
+    fields.set(field.name.text, field.initializer.getText());
+  }
+  return fields.get("fd") === "0" && fields.get("readable") === "true" && fields.get("writable") === "false";
+}
 
 function moduleOf(node: ts.Node): string | undefined {
   if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && !node.importClause?.isTypeOnly) return node.moduleSpecifier.text;
@@ -176,7 +192,9 @@ export function egressPrimitives(file: string, source: string): Set<Primitive> {
       if (electronNet && target === "net" && (name === "request" || name === "fetch")) found.add("chromium-net");
       if (importsNet && (name === "connect" || name === "createConnection")) found.add("raw-socket");
     }
-    if (ts.isNewExpression(node) && importsNet && /(^|\.)Socket$/.test(node.expression.getText(ast))) found.add("raw-socket");
+    if (ts.isNewExpression(node) && importsNet && /(^|\.)Socket$/.test(node.expression.getText(ast))) {
+      found.add(isInheritedStdin(node) ? "inherited-stdin" : "raw-socket");
+    }
     ts.forEachChild(node, visit);
   };
   visit(ast);
@@ -239,6 +257,14 @@ describe("不经 appFetch 的出网口全部登记（派发账看得见，或不
   it("只有异步子进程能登记成 ledger（只有它有诊断通道替它记账）", () => {
     const wrong = Object.entries(REGISTRY).filter(([key, entry]) => entry.disposition === "ledger" && found.get(key) !== "child-process");
     expect(wrong.map(([key]) => key)).toEqual([]);
+  });
+
+  it("继承标准输入不等于获准联网，同文件另建连接仍要登记", () => {
+    const stdin = `import { Socket } from "node:net"; const input = new Socket({ fd: 0, readable: true, writable: false })`;
+    expect([...egressPrimitives("a.ts", stdin)]).toEqual(["inherited-stdin"]);
+    expect([...egressPrimitives("a.ts", stdin.replace("writable: false", "writable: true"))]).toEqual(["raw-socket"]);
+    expect([...egressPrimitives("a.ts", stdin.replace("fd: 0", "fd: 1"))]).toEqual(["raw-socket"]);
+    expect([...egressPrimitives("a.ts", `${stdin}; input.connect(1234)`)]).toEqual(["inherited-stdin", "raw-socket"]);
   });
 
   it("扫描器认得出每一种出网口（先验它会红）", () => {

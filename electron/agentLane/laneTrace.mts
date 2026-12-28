@@ -181,7 +181,7 @@ export function deriveLaneTrace(entries: readonly LaneEntry[], sessionId: string
         }
       }
     }
-    if ((entry.type === 'compaction' || entry.type === 'branch_summary') && entry.usage) {
+    if ((entry.type === 'compaction' || entry.type === 'branch_summary' || entry.type === 'usage') && entry.usage) {
       for (const key of Object.keys(turn.tokens) as (keyof LaneTraceTurn['tokens'])[]) turn.tokens[key] += entry.usage[key];
       turn.requestInputs.push(entry.usage.input + entry.usage.cacheRead + entry.usage.cacheWrite);
       rawCosts.set(turn.turnId, (rawCosts.get(turn.turnId) ?? 0) + entry.usage.cost.total);

@@ -3,7 +3,7 @@
 //
 // 三种东西分开放：
 //   · 人选的、要存的（每页的摆法 + 收没收起）→ agentFormStore（persist）；
-//   · 此刻怎么显示、不该存的（窄窗档、机器让位）→ 这里；
+//   · 此刻怎么显示、不该存的（窄窗档、机器让位、画布跟着上一页开着）→ 这里；
 //   · 算出来的「此刻显示的形态」→ agentFormStore 的 shownForm，全仓唯一一处算。
 // 这里的东西写不进磁盘（结构测试钉住：这个 store 被 persist 包住就红）；只有 agentFormStore 读写它，别的文件不直接 import。
 import { create } from 'zustand'
@@ -48,6 +48,10 @@ export type AgentFormViewState = {
   narrowBySurface: Record<AgentFormSurface, NarrowShown>
   /** 每页的机器让位。人在这一页做任何动作、跨阈值、离开项目都清掉。 */
   machineBySurface: Record<AgentFormSurface, MachineHold>
+  /** 画布默认收着；从开着、聊过的那一页切过来时，这一次当「开着」算。 */
+  canvasFollows: boolean
+  /** 他在画布上亲手收过：这次打开软件里不再跟着开。 */
+  canvasFollowDeclined: boolean
 }
 
 export const useAgentFormViewStore = create<AgentFormViewState>()(() => ({
@@ -55,6 +59,8 @@ export const useAgentFormViewStore = create<AgentFormViewState>()(() => ({
   narrowMotion: perSurface<NarrowMotion>(null),
   narrowBySurface: perSurface<NarrowShown>(null),
   machineBySurface: perSurface<MachineHold>(null),
+  canvasFollows: false,
+  canvasFollowDeclined: false,
 }))
 
 /** 跨阈值（或启动对齐）：宽窄变了，这几页此刻的覆盖全部作废——宽回来各页是自己存的样子。 */
@@ -79,6 +85,14 @@ export function writeMachineHold(surface: AgentFormSurface, hold: MachineHold): 
   }))
 }
 
+export function writeCanvasFollows(canvasFollows: boolean): void {
+  useAgentFormViewStore.setState((state) => (state.canvasFollows === canvasFollows ? state : { canvasFollows }))
+}
+
+export function declineCanvasFollow(): void {
+  useAgentFormViewStore.setState((state) => (state.canvasFollowDeclined && !state.canvasFollows ? state : { canvasFollows: false, canvasFollowDeclined: true }))
+}
+
 export function clearNarrowMotionView(surface: AgentFormSurface): void {
   useAgentFormViewStore.setState((state) => (state.narrowMotion[surface] === null ? state : { narrowMotion: set<NarrowMotion>(state.narrowMotion, [surface], null) }))
 }
@@ -86,7 +100,8 @@ export function clearNarrowMotionView(surface: AgentFormSurface): void {
 /** @internal 只给测试用 */
 export const agentFormViewStoreLifetime = declareStoreLifetime({
   store: 'useAgentFormViewStore',
-  // 窗宽和窄窗档里的点开 / 收起跟着这个窗口；机器让位只在这个项目里有意义（「回到对话」指着这个项目的节点）。
-  fields: { narrow: 'window', narrowMotion: 'window', narrowBySurface: 'window', machineBySurface: 'project' },
-  releaseProject: () => useAgentFormViewStore.setState({ machineBySurface: perSurface<MachineHold>(null) }),
+  // 窗宽和窄窗档里的点开 / 收起跟着这个窗口；机器让位只在这个项目里有意义（「回到对话」指着这个项目的节点），
+  // 跟着开的是这个项目的那段对话；他亲手收过是对这块画布说的，换项目也算数，关掉软件才忘。
+  fields: { narrow: 'window', narrowMotion: 'window', narrowBySurface: 'window', machineBySurface: 'project', canvasFollows: 'project', canvasFollowDeclined: 'window' },
+  releaseProject: () => useAgentFormViewStore.setState({ machineBySurface: perSurface<MachineHold>(null), canvasFollows: false }),
 })

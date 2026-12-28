@@ -1,7 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconRefresh } from '@tabler/icons-react'
-import { AnchoredPopover } from '../../design'
+import { AnchoredPopover, DecisionBar, WorkbenchButton } from '../../design'
 import { syncFaceOf, SYNC_TONE_CLASS } from './projectSyncFace'
 import { cn } from '../../utils/cn'
 import type { WorkspaceSyncInspection } from '../../../electron/shared/workspaceSyncContracts'
@@ -50,6 +50,7 @@ export default function ProjectSyncBadge({
   const anchorRef = React.useRef<HTMLButtonElement | null>(null)
   const face = syncFaceOf(inspection, t)
   const ready = inspection.status === 'ready'
+  const openFolder = onOpenFolder ? <WorkbenchButton size="sm" onClick={onOpenFolder}>{t('library.syncOpenFolder')}</WorkbenchButton> : null
   return (
     <>
       <button
@@ -77,27 +78,11 @@ export default function ProjectSyncBadge({
             <div className="text-caption font-medium text-nomi-ink">{face.title}</div>
             <div className="mt-1 text-micro leading-relaxed text-nomi-ink-60">{face.hint}</div>
             <div className="mt-2 truncate rounded-nomi-sm bg-nomi-ink-05 px-2 py-1.5 font-mono text-micro text-nomi-ink-60" title={rootPath}>{rootPath}</div>
-            <div className="mt-3 flex items-center gap-2">
-              {!ready ? (
-                <button
-                  type="button"
-                  className="inline-flex h-7 items-center rounded-nomi-sm border-0 bg-nomi-ink px-2.5 text-micro font-medium text-nomi-paper cursor-pointer hover:bg-nomi-accent"
-                  onClick={onRecheck}
-                >
-                  <IconRefresh size={13} stroke={1.8} className="mr-1" aria-hidden="true" />
-                  {t('library.syncRecheck')}
-                </button>
-              ) : null}
-              {onOpenFolder ? (
-                <button
-                  type="button"
-                  className="inline-flex h-7 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2.5 text-micro text-nomi-ink cursor-pointer hover:bg-nomi-ink-05"
-                  onClick={onOpenFolder}
-                >
-                  {t('library.syncOpenFolder')}
-                </button>
-              ) : null}
-            </div>
+            {ready ? (
+              openFolder ? <div className="mt-3 flex justify-end">{openFolder}</div> : null
+            ) : (
+              <DecisionBar className="mt-3" middle={openFolder} primaryLabel={<><IconRefresh aria-hidden="true" />{t('library.syncRecheck')}</>} primaryProps={{ autoFocus: true }} onPrimary={onRecheck} />
+            )}
             {recheckFailed ? (
               <div role="alert" className="mt-2 text-micro leading-relaxed text-nomi-danger">
                 {t('library.syncRecheckFailed')}

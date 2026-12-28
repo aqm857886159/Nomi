@@ -18,7 +18,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { resolveOnboardingDemoAssetSourceDir } from "../onboarding/demoAssetSource";
+import { resolveFirstFilmSourceDir, resolveOnboardingDemoAssetSourceDir } from "../onboarding/demoAssetSource";
+import { FIRST_FILM_RUNTIME_BUNDLE } from "../shared/firstFilm";
 import { videoDepthModelByFileName } from "../shared/canvas/videoDepthModels";
 import { videoDepthModelPath } from "../video/depthVideoModelCache";
 
@@ -37,6 +38,11 @@ const RUNTIME_BUNDLES: Record<string, { resolveDir: () => string; allowedExtensi
     resolveDir: resolveOnboardingDemoAssetSourceDir,
     allowedExtensions: [".jpg", ".jpeg", ".mp4"],
   },
+  /** 第一屏上的那条片子：还没建项目，直接从随包文件放。 */
+  [FIRST_FILM_RUNTIME_BUNDLE]: {
+    resolveDir: resolveFirstFilmSourceDir,
+    allowedExtensions: [".jpg", ".mp4", ".mp3"],
+  },
 };
 
 export type LocalRuntimeTarget = { filePath: string; contentType: string };
@@ -46,6 +52,7 @@ function contentTypeFor(fileName: string): string {
   if (fileName.endsWith(".mjs") || fileName.endsWith(".js")) return "text/javascript";
   if (fileName.endsWith(".jpg") || fileName.endsWith(".jpeg")) return "image/jpeg";
   if (fileName.endsWith(".mp4")) return "video/mp4";
+  if (fileName.endsWith(".mp3")) return "audio/mpeg";
   return "application/octet-stream";
 }
 

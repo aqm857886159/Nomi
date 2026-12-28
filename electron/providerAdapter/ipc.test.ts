@@ -93,14 +93,6 @@ describe("registerProviderAdapterIpc", () => {
       preserveExistingCredential: true,
       models: [{ modelKey: "paint-v2", kind: "image" }],
     });
-    const started = await handlers.get("nomi:integration-certification:http:start")?.(trustedEvent(), {
-      idempotencyKey: "manual-confirm-1",
-      vendorName: "Example",
-      baseUrl: "https://api.example.com/v1",
-      apiKey: "sk-secret",
-      models: [{ modelKey: "paint-v2", kind: "image" }],
-    });
-    const fetched = await handlers.get("nomi:integration-certification:get")?.(trustedEvent(), { runId: "run-1" });
     const cancelled = await handlers.get("nomi:integration-certification:cancel")?.(trustedEvent(), { runId: "run-1" });
     const listed = await handlers.get("nomi:integration-certification:list")?.(trustedEvent(), { vendorKey: "example-com", activeOnly: true, limit: 5 });
 
@@ -109,18 +101,7 @@ describe("registerProviderAdapterIpc", () => {
       catalogVendorKey: expect.anything(),
       preserveExistingCredential: expect.anything(),
     }));
-    expect(service.startHttp).toHaveBeenCalledWith(expect.objectContaining({
-      entryPoint: "manual-ui",
-      idempotencyKey: "manual-confirm-1",
-      connection: expect.not.objectContaining({
-        catalogVendorKey: expect.anything(),
-        preserveExistingCredential: expect.anything(),
-      }),
-    }));
-    expect(started).toEqual({ ok: true, run });
     expect(JSON.stringify(configured)).not.toContain("sk-secret");
-    expect(JSON.stringify(started)).not.toContain("sk-secret");
-    expect(fetched).toEqual({ ok: true, run });
     expect(cancelled).toEqual({ ok: true, run: { ...run, stage: "cancelled" } });
     expect(listed).toEqual({ ok: true, runs: [run] });
     expect(service.list).toHaveBeenCalledWith({ vendorKey: "example-com", activeOnly: true, limit: 5 });
@@ -143,13 +124,11 @@ describe("registerProviderAdapterIpc", () => {
     };
     registerProviderAdapterIpc(service as never);
     const configured = await handlers.get("nomi:integration-certification:http:configure")?.(trustedEvent(), {});
-    const started = await handlers.get("nomi:integration-certification:http:start")?.(trustedEvent(), { idempotencyKey: "same" });
-    const missing = await handlers.get("nomi:integration-certification:get")?.(trustedEvent(), { runId: "missing" });
+    const missing = await handlers.get("nomi:integration-certification:cancel")?.(trustedEvent(), { runId: "missing" });
 
     expect(configured).toEqual({ ok: false, code: "START_FAILED", error: "Connection configuration failed" });
-    expect(started).toEqual({ ok: false, code: "START_FAILED", error: "Certification start failed" });
     expect(missing).toEqual({ ok: false, code: "RUN_NOT_FOUND", error: "Certification run not found" });
-    expect(JSON.stringify([configured, started, missing])).not.toMatch(/sk-secret|provider English/);
+    expect(JSON.stringify([configured, missing])).not.toContain("sk-secret");
   });
 
   it("propagates safe ByteString / local validation messages from http:configure without exposing secrets", async () => {

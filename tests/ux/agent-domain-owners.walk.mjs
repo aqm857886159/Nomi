@@ -255,7 +255,7 @@ try {
   const SHOTS = EN ? ['Morning harbour in the mist', 'A cat on the pier', 'Seagulls past the masts'] : ['清晨的渔港，雾里的小船', '码头上晒太阳的猫', '海鸥掠过桅杆']
   await pb.monitor.step('展开左栏「文稿」树', () => ensureCreationResourceTree(win(), '展开左栏「文稿」树'), { surfaces: ['modal', 'creationSelection'] })
   const listStoryboards = () => win().evaluate(() => ({ ids: [...document.querySelectorAll('[data-storyboard-id]')].map((element) => element.getAttribute('data-storyboard-id')), active: [...document.querySelectorAll('[data-storyboard-id][data-active="true"]')].map((element) => element.getAttribute('data-storyboard-id')) }))
-  await row('storyboard-button', EN ? 'Select text in the document, click "To shots"' : '在文稿里选中文字，点「拆成镜头」', EN ? 'The new plan opens by itself (the user did it); a plan the Agent decides to create does not (next row)' : '新方案自动打开（是用户亲手点的）；Agent 自己决定建的方案不打开（见下一行）', async (record) => {
+  await row('storyboard-button', EN ? 'Select text in the document, click "To shots"' : '在文稿里选中文字，点「拆成镜头」', EN ? 'The new plan opens by itself (the user did it); while the user is on a page with text it does not (next row)' : '新方案自动打开（是用户亲手点的）；他正看着有字的纸时不打开（见下一行）', async (record) => {
     const before = await listStoryboards()
     const turn = scriptTurn(fixture, { label: 'dom-storyboard-button', marker: 'DOM-BTN', steps: [
       { name: 'add_shots', args: { media: 'video', model: `kling-v3@${FIXTURE_APIMART_VENDOR}`,
@@ -281,19 +281,18 @@ try {
     return `新方案 ${created} 已打开（打开的方案 前 ${JSON.stringify(before.active)} 后 ${JSON.stringify(after.active)}）`
   })
 
-  await row('storyboard-not-opened', EN ? 'Ask the Agent to draft a multi-shot storyboard' : '让 Agent 起草多镜头分镜', EN ? 'The storyboard table does not open by itself; the Agent says it is written and where to open it' : '分镜表不会自己打开；Agent 说分镜写好了、在哪打开', async (record) => {
+  await row('storyboard-not-opened', EN ? 'Back on my own page, ask the Agent to draft a multi-shot storyboard' : '回到写着字的纸上，让 Agent 起草多镜头分镜', EN ? 'The storyboard table does not open by itself; the chat has one row that opens it' : '分镜表不会自己打开；聊天里有一条点一下就到的指向', async (record) => {
     const before = await listStoryboards()
     const turn = scriptTurn(fixture, { label: 'dom-storyboard', marker: 'DOM-SB', steps: [
       { name: 'add_shots', args: { media: 'video', model: `kling-v3@${FIXTURE_APIMART_VENDOR}`,
         shots: SHOTS.map((prompt, index) => ({ title: `${EN ? 'Shot' : '镜头'} ${index + 1}`, prompt })) } },
-      { text: ({ previous }) => {
-        const saved = draftFact(previous, 'Storyboard: ')
-        return saved?.designId && saved.opened === false ? (EN ? `The storyboard "${saved.title}" is written. It is in the left column under your document — click it to open.` : `分镜「${saved.title}」写好了，在左栏原稿下面，点它就能打开。`)
-          : (EN ? 'Done.' : '好了。')
-      } },
+      { text: EN ? 'The storyboard is written.' : '分镜写好了。' },
     ] })
-    // 点击抽屉外会收起文稿树。先由用户明确收起，发送和等待期间仍禁止切换正在看的方案。
-    await pb.monitor.step('用户：收起文稿树', () => closeRailDrawer(win(), 'docs'), { surfaces: ['modal', 'creationSelection'] })
+    // 回到自己写着字的那张纸，再收起文稿树：发送和等待期间左边一格都不许动。
+    await pb.monitor.step('用户：点回自己的原稿', async () => {
+      await clickOrFail(win().locator('[data-document-row] button[data-document-id]').first(), '左栏里自己的原稿')
+      await closeRailDrawer(win(), 'docs')
+    }, { surfaces: ['workspaceMode', 'agentPanel', 'rightPanel', 'canvasViewport', 'creationSelection', 'storyboardTable', 'modal'] })
     await pb.monitor.step('用户：请 Agent 起草新方案', () => sendCreation(win(), EN ? 'DOM-SB: draft a three-shot storyboard: harbour, cat, gulls.' : 'DOM-SB：起草一份三镜头分镜：渔港、猫、海鸥。'), { surfaces: [] })
     await turn.done
     await pb.monitor.step('展开左栏「文稿」树核对新方案', () => ensureCreationResourceTree(win(), '展开左栏「文稿」树核对新方案'), { surfaces: ['modal', 'creationSelection'] })
@@ -303,14 +302,14 @@ try {
     const view = await win().evaluate(() => ({
       storyboardVisible: [...document.querySelectorAll('.workbench-storyboard')].some((element) => element.getBoundingClientRect().width > 0 && getComputedStyle(element).visibility !== 'hidden' && getComputedStyle(element).display !== 'none'),
     }))
-    const said = await win().locator(`${CREATION_PANEL} ${ASSISTANT_MESSAGE}`).last().innerText()
+    const pointer = win().locator(`${CREATION_PANEL} [data-v4-block="storyboard-pointer"][data-operation-id="${created}"] button`)
     record.screenshots.push(await shot('storyboard-not-opened'))
     expect(created, '左栏里多出的那一份就是 Agent 新建的').toBeTruthy()
-    expect(after.active, '用户正在看的那份方案没变（新建的没有被设为打开）').toEqual(before.active)
+    expect(after.active, '左栏里选中的仍是原稿，没有一份方案被打开').toEqual([])
     expect(view.storyboardVisible, '分镜表没有自己出现').toBe(false)
-    expect(said, 'Agent 说了分镜写好了、在哪打开').toMatch(EN ? /written[\s\S]*left column/i : /写好了[\s\S]*左栏/)
+    await expect(pointer, '聊天里有一条指着这一份').toHaveCount(1)
     record.createdDesignId = created
-    return `新方案 ${created}；打开的方案 前 ${JSON.stringify(before.active)} 后 ${JSON.stringify(after.active)}；话：${said.slice(0, 100)}`
+    return `新方案 ${created}；打开的方案 ${JSON.stringify(after.active)}`
   })
 
   await row('storyboard-user-open', EN ? 'Click the storyboard myself' : '自己点开分镜', EN ? 'It opens normally' : '正常打开', async (record) => {

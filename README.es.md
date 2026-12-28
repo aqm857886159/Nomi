@@ -59,7 +59,7 @@
 ## En resumen
 
 - **Qué es:** un lienzo de escritorio para video con IA de nivel profesional. Divide una historia en planos, planifica movimientos de cámara 3D, genera fotogramas clave y video por plano, organiza clips en una línea de tiempo multipista y exporta en MP4.
-- **Precio:** Nomi es gratuito: sin cuenta de Nomi ni cuota de suscripción. Conecta tu propia API key (BYOK) o cuenta de pago por uso (como el APIMart integrado), consulta una estimación del costo *antes* de gastar (`spendConfirmGrant`) y paga solo al canal de modelos que elijas.
+- **Precio:** Nomi es gratuito: sin cuenta de Nomi ni cuota de suscripción. Conecta tu propia API key (BYOK) o cuenta de pago por uso (como el APIMart integrado), consulta una estimación del costo *antes* de gastar y paga solo al canal de modelos que elijas. Cada gasto necesita tu visto bueno, y lo que apruebas es exactamente lo que se envía.
 - **Más de 120 modelos y enrutamiento personalizado:** 125 modelos integrados, incluidos Seedance 2.5, Kling 3.0 / 4.0, Veo 3.1, Wan 3.0, MiniMax H3 / H3 Max, MAGI-2, HappyWan, Nano Banana 3 & 2, GPT Image 2.6, Seedream 5.0 / 5.5 y Suno V6 — mediante APIMart integrado, Kie.ai, Volcano Engine, ModelScope, RunningHub, cualquier relay compatible con OpenAI e importación de flujos ComfyUI locales o en la nube.
 - **Agentes y MCP:** orquestación de agente integrada en el lienzo además de un servidor MCP local para que Claude Code, Codex, Cursor, Claude Desktop y WorkBuddy puedan guionizar planos, inspeccionar proyectos y ejecutar flujos de trabajo de forma segura con aprobación por lote.
 - **Local-first y diagnóstico transparente:** No se requiere cuenta de Nomi; los proyectos, prompts y API keys cifradas permanecen localmente en tu disco. Los diagnósticos básicos y anónimos de fallos y estado se anuncian dentro de la aplicación antes de enviar nada (según tu región comienzan activados o mediante opt-in) y pueden desactivarse en cualquier momento en **Settings → General → Privacy & diagnostics**. Nunca se recopilan API keys, archivos, imágenes ni videos.
@@ -149,7 +149,7 @@ Los patrocinadores ayudan a que Nomi siga siendo gratuito y de código abierto. 
 
 <img src="docs/assets/readme/en/price.webp" alt="Etiqueta de estimación y detalle junto al botón de enviar" width="100%" />
 
-- **Vista previa del costo *antes* de gastar y Modo Muestra:** el botón de enviar muestra una estimación previa a la ejecución para los modelos compatibles de APIMart (cambia entre créditos, CNY o USD; respaldado por confirmación por lote `spendConfirmGrant` para que nada gaste en silencio), y el **Modo Muestra (Sample Mode)** (como `Seedance 2.5` Sample mode) te permite probar un borrador económico en 480p antes de pasar a 1080p HD en un clic.
+- **Vista previa del costo *antes* de gastar y Modo Muestra:** el botón de enviar muestra una estimación previa a la ejecución para los modelos compatibles de APIMart (cambia entre créditos, CNY o USD; cada gasto necesita tu visto bueno, y lo que apruebas es exactamente lo que se envía), y el **Modo Muestra (Sample Mode)** (como `Seedance 2.5` Sample mode) te permite probar un borrador económico en 480p antes de pasar a 1080p HD en un clic.
 
 <img src="docs/assets/readme/en/agent.webp" alt="Menú de permisos del agente: Ask first y Auto-run" width="100%" />
 

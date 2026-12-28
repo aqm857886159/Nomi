@@ -6,7 +6,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { setCatalogRowLookup } from '../../electron/capabilityCore/modelAdmissionSchema.ts'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { models, cases, missing, identity, illegal, surface, paramKeysOf, planWrites, samplesOf, planOpens } from './corpus.mjs'
-import { columnsOf, entrances } from './entrances.mjs'
+import { columnsOf, entrances, shotOf } from './entrances.mjs'
+import { shotAspectOverride } from '../../electron/shared/storyboard/storyboardShotScope.ts'
+import { aspectRatioControlsOf, shapeControlKey } from '../../electron/shared/aspectRatioValue.ts'
 import { projectFixture, openProject, adjustmentEvidence, openOperation } from './observation.mjs'
 
 const writePlans = new Map(entrances.map(entrance => [entrance, planWrites(entrance)]))
@@ -49,7 +51,16 @@ function changes(test, output) {
   const targetKeys = paramKeysOf(output.target.mode)
   const input = output.input ?? test.params
   const result = []
+  // 分镜里画幅只有一个家（`aspect_ratio` 那一格），换模型时从旧模型自己的尺寸键收过去。前后各是什么，问产品自己那份换算；
+  // 只有「有画幅、前后一样、换了格子」不算改。变了、没了、冒出来都算；清晰度、时长、声音不走这里。
+  const shape = output.shot && {
+    key: shapeControlKey(aspectRatioControlsOf(test.source.mode.params)),
+    // 旧方式画幅只有「自适应」一档时，产品算「没得选」：那一格原来写着什么，照换完的方式读，一个字没动的就不会报成冒出来。
+    from: shotAspectOverride(shotOf(test.source, input)) ?? shotAspectOverride(shotOf(output.target, input)), to: shotAspectOverride(output.shot),
+  }
+  if (shape && shape.from !== shape.to) result.push({ key: 'aspect_ratio', from: shape.from ?? undefined, to: shape.to ?? undefined })
   for (const key of sourceKeys) {
+    if (shape?.from && shape.from === shape.to && key === shape.key) continue
     if (input[key] !== undefined && String(input[key]) !== String(output.saved?.[key])) {
       result.push({ key, from: input[key], to: output.saved?.[key] })
     }
@@ -223,6 +234,20 @@ describe('C1 parameters / catalog × entrance × three invariants', () => {
       expect(JSON.stringify(raw)).toBe(before)
       if (!canvas) expect(opened.notes.some(note => note.includes('duration') && note.includes('3'))).toBe(true)
     }
+  })
+  it('storyboard ratio: moving to its one home is no change; changed, lost, appeared and any other setting are', { retry: 0 }, () => {
+    const shapeKey = row => shapeControlKey(aspectRatioControlsOf(surface(row).mode.params))
+    const source = surface(models.find(row => row.model.kind === 'image' && shapeKey(row) === 'size' && surface(row).mode.params.some(control => control.key === 'resolution')))
+    const target = surface(models.find(row => row.model.kind === 'image' && shapeKey(row) === 'aspect_ratio'))
+    const seen = (params, landed) => {
+      const shot = shotOf(target, landed)
+      return changes({ source, params }, { target, shot, saved: shot.params }).map(change => change.key)
+    }
+    expect(seen({ size: '4:3', resolution: '2K' }, { aspect_ratio: '4:3', resolution: '2K' })).toEqual([])
+    expect(seen({ size: '4:3' }, { aspect_ratio: '1:1' })).toContain('aspect_ratio')
+    expect(seen({ size: '4:3' }, {})).toContain('aspect_ratio')
+    expect(seen({}, { aspect_ratio: '1:1' })).toContain('aspect_ratio')
+    expect(seen({ size: '4:3', resolution: '2K' }, { aspect_ratio: '4:3', resolution: '4K' })).toEqual(['resolution'])
   })
   // The UI capture callbacks and saved-project.json are shared. Run batches serially.
   for (const [entrance, { batches }] of writePlans) {

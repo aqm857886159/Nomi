@@ -72,11 +72,6 @@
       "count": 4
     }
   },
-  "electron/assets/autoSaveAsset.ts": {
-    "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "electron/assets/downloadAsset.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 2
@@ -345,7 +340,7 @@
   },
   "electron/preload/modelOnboardingBridge.ts": {
     "renderer-sync-ipc/no-restricted-syntax": {
-      "count": 21
+      "count": 17
     }
   },
   "electron/preload/runtimeBridge.ts": {
@@ -467,11 +462,6 @@
     }
   },
   "electron/shared/agentLane/laneProjection.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "electron/shared/agentLane/toolInputIssues.ts": {
     "complexity": {
       "count": 1
     }
@@ -1020,16 +1010,6 @@
     }
   },
   "scripts/release-contract.test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/repair-doc-gates.mjs": {
-    "no-irregular-whitespace": {
-      "count": 1
-    }
-  },
-  "scripts/repair-doc-gates.node-test.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }

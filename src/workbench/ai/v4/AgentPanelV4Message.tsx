@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import { useSpokenClipName, useTimelineClipName } from '../../timeline/useTimelineClipName'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { AttachmentFace } from './AttachmentFace'
 import { AgentPanelV4Markdown } from './AgentPanelV4Markdown'
 import { ActionIcon, IconBooks, IconBulb, IconCheck, IconChevronRight, IconCopy, IconRefresh } from './AgentPanelV4Icons'
 import { Message, MessageActions, MessageResponse } from './vendor/aiElementsPrimitives'
@@ -28,13 +29,10 @@ import type { V4AssistantStatus, V4Chip } from './agentPanelV4Types'
  * （2026-09-10）：他挂技能时在 composer 上看见的是封面，发出去就变成一个色块，
  * 同一颗 chip 长成两副样子。没封面的技能仍落到 `SkillMedia` 自己的图标占位。
  */
-function BubbleChip({ chip, onDark }: { chip: V4Chip; onDark: boolean }): JSX.Element {
+function BubbleChip({ chip }: { chip: V4Chip }): JSX.Element {
   return (
     <span
-      className={cn(
-        'inline-flex h-6 shrink-0 items-center gap-1.5 rounded-nomi-sm px-2 py-0 pl-1 text-micro',
-        onDark ? 'bg-nomi-paper/15' : 'border border-nomi-line text-nomi-ink-80',
-      )}
+      className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-nomi-sm border border-nomi-line px-2 py-0 pl-1 text-micro text-nomi-ink-80"
       data-v4-chip={chip.kind}
     >
       {chip.kind === 'skill' ? (
@@ -43,14 +41,10 @@ function BubbleChip({ chip, onDark }: { chip: V4Chip; onDark: boolean }): JSX.El
           : <IconBooks size={13} stroke={1.6} className="shrink-0" aria-hidden="true" />
       ) : chip.kind === 'prompt' ? (
         <IconBulb size={13} stroke={1.6} className="shrink-0" aria-hidden="true" />
+      ) : chip.kind === 'clip' ? (
+        <span className="h-3 w-4 shrink-0 rounded-sm bg-nomi-track-video" aria-hidden="true" />
       ) : (
-        <span
-          className={cn(
-            'h-3 w-4 shrink-0 rounded-sm',
-            chip.kind === 'clip' ? 'bg-nomi-track-video' : onDark ? 'bg-nomi-paper/40' : 'bg-nomi-ink-20',
-          )}
-          aria-hidden="true"
-        />
+        <AttachmentFace chip={chip} />
       )}
       <span className="truncate">{chip.label}</span>
     </span>
@@ -94,7 +88,7 @@ export function V4UserBubble({
       {visibleChips?.length ? (
         <div className="mb-1.5 flex flex-wrap gap-1.5">
           {visibleChips.map((chip) => (
-            <BubbleChip key={chip.id ?? chip.label} chip={chip} onDark={false} />
+            <BubbleChip key={chip.id ?? chip.label} chip={chip} />
           ))}
         </div>
       ) : null}

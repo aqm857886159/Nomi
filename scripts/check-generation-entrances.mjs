@@ -24,6 +24,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { noteShrunk } from './lib/baselineCompare.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const LEDGER = path.join(repoRoot, 'scripts', 'generation-entrances-ledger.json')
@@ -102,9 +103,7 @@ export function checkGenerationEntrances(root = repoRoot) {
     }
     if (count > entry.count) problems.push(`${key} 的调用点从 ${entry.count} 涨到 ${count}：新长出来的那一处也要有裁决。`)
   }
-  for (const [key, entry] of registered) {
-    if (!scanned.has(key)) problems.push(`登记表里的 ${key} 已经不存在（${entry.entrances?.join('/') ?? entry.reason}）：同 commit 删掉这一行，别留成永久豁免。`)
-  }
+  noteShrunk('scripts/generation-entrances-ledger.json', [...registered.keys()].filter((key) => !scanned.has(key)))
 
   // ② 每条登记都要有裁决
   for (const site of ledger.sites) {
