@@ -217,7 +217,7 @@ describe("起草就判参数：对外 MCP 的各个入口", () => {
 });
 
 describe("起草就判显式吃图方式的必填参考槽（铁律 ⑩：说的 = 摆的）", () => {
-  it("P21 正例 1：显式 modeId=firstlast 且无 references → 当场拒收（mode_input_missing，点名首帧与 look_at_media，0 草稿落地）", async () => {
+  it("P21 正例 1：显式 modeId=firstlast 且无 references → 当场拒收（mode_input_missing，点名首帧与 search_media，0 草稿落地）", async () => {
     const { create, draftShots } = harness();
     const decision = await draftShots({ media: "video", model: "doubao-seedance-2.0@apimart", modeId: "firstlast",
       shots: [{ title: "便利店到小林", prompt: "镜头从深夜便利店亮灯的玻璃门缓缓推近，过渡到小林站在柜台前抬头微笑的特写", durationSec: 5 }] });
@@ -229,8 +229,8 @@ describe("起草就判显式吃图方式的必填参考槽（铁律 ⑩：说的
       fallbackCode: "capability_execution_failed", nextAction: "",
     }));
     expect(text).toContain("first_frame");
-    expect(text.match(/look_at_media/g)).toHaveLength(1);
-    expect(text).toMatch(/Next: Call look_at_media.*shots\[\]\.references/);
+    expect(text.match(/search_media/g)).toHaveLength(1);
+    expect(text).toMatch(/Next: Call search_media.*shots\[\]\.references/);
     expect(create).not.toHaveBeenCalled();
   });
 

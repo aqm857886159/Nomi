@@ -10,7 +10,7 @@ const turn: TrajectoryTurnInput = {
   models: [{ provider: 'apimart', model: 'gpt-5.5' }],
   tokens: { input: 2000, output: 100, cacheRead: 0, cacheWrite: 0 },
   durationMs: 8000, status: 'completed', retryCount: 2, approvals: [], errors: [],
-  tools: [{ name: 'look_at_media', toolCallId: 'id', arguments: { angle: 'overhead',
+  tools: [{ name: 'search_media', toolCallId: 'id', arguments: { angle: 'overhead',
     preview: { type: 'image', mimeType: 'image/png', data: secrets[5] } },
     durationMs: 700, failed: true, failureCode: 'tool_arguments_invalid',
     issues: ['camera.angle'], resultSummary: 'Choose another angle.' }],
@@ -27,7 +27,7 @@ describe('T4 automatic trajectory', () => {
     expect(output.messages?.tools[0].result).toBe('Choose another angle.')
     expect(output).toMatchObject({ model: 'gpt-5.5', outcome: 'completed', retryCount: 2,
       tokenBucket: '1k-16k', durationBucket: '5-30s', truncated: false,
-      steps: [{ tool: 'look_at_media', issues: ['camera.angle'], problem: { code: 'laneTool.tool_arguments_invalid' } }] })
+      steps: [{ tool: 'search_media', issues: ['camera.angle'], problem: { code: 'laneTool.tool_arguments_invalid' } }] })
     expect(output.attachments).toEqual([{ type: 'image', sizeBucket: '<1MiB' }])
     for (const secret of secrets) expect(JSON.stringify(output)).not.toContain(secret)
     const basic = projectTrajectorySubmission(turn, false, [attachment])

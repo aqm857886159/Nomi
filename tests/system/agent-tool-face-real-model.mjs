@@ -114,8 +114,10 @@ function fakePorts(world = 'default') {
         case 'cancel_job': return { ok: true, result: { operation: { operationId: a.jobId, state: 'cancelled' } } }
         case 'undo': return { ok: true, result: { applied: true, revision: 'r1' } }
         case 'delete_from_canvas': return { ok: true, result: { applied: true, operation: 'delete_canvas_nodes', deletedNodeIds: a.nodeIds ?? [] } }
+        case 'tidy_canvas': return { ok: true, result: { applied: true, operation: 'tidy_canvas', affectedNodeIds: [], categoryId: String(a.categoryId ?? 'default'), nodeCount: 2 } }
         case 'export_video': return { ok: true, result: { jobId: 'export-1', status: 'queued' } }
-        case 'look_at_media': return { ok: true, result: { operation: 'search_media', assets: [{ assetId: 'asset-rain-1', name: '雨天街道.mp4', kind: 'video', durationSeconds: 12 }] } }
+        case 'search_media': return { ok: true, result: { operation: 'search_media', assets: [{ assetId: 'asset-rain-1', name: '雨天街道.mp4', kind: 'video', durationSeconds: 12 }] } }
+        case 'inspect_media': return { ok: true, result: { operation: 'inspect_media', media: { id: String(a.assetId ?? 'asset-rain-1'), name: '雨天街道.mp4', kind: 'video' }, technical: { durationSeconds: 12 } } }
         case 'search_library': {
           const result = await executeLibrarySearch({
             operation: 'query_library',
@@ -229,7 +231,7 @@ const PRINCIPLE_CHECKS = {
   'character-asset': (t) => t.some((c) => (c.name === 'add_anchors' || c.name === 'add_shots')
     && /character|角色|人物|定妆|设定/.test(JSON.stringify(c.args ?? {}))),
   // 用了参考图模式（i2v / 参考槽 / 连参考边），而不是每镜纯文生视频。
-  'reference-mode': (t) => t.some((c) => (['add_shots', 'update_shots'].includes(c.name) || c.name === 'arrange_canvas')
+  'reference-mode': (t) => t.some((c) => (['add_shots', 'update_shots'].includes(c.name) || c.name === 'link_canvas_nodes')
     && /i2v|图生|reference|referenc|character_ref|firstFrame|first_frame/.test(JSON.stringify(c.args ?? {}))),
   // 自己去查了一条技能或检索了库（索引就在系统提示词里，read / search_library 在工具面上）。
   'skill-consulted': (t) => t.some((c) => c.name === 'read' || c.name === 'search_library'),
