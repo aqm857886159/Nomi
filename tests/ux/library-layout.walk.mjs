@@ -495,7 +495,7 @@ try {
   await expect(meta).toContainText('内置')
   await expect(meta).toContainText('AGPL-3.0-only')
   await expect(meta.locator('a[href^="https://github.com/"]')).toHaveText('来源')
-  await expect(skillDetail.getByRole('heading', { name: '一、一致性的五个维度', exact: true }), 'board:SkillDetail/skill-detail.body').toBeVisible()
+  await expect(skillDetail.getByRole('heading', { name: '一、一致性的六个维度', exact: true }), 'board:SkillDetail/skill-detail.body').toBeVisible()
   await expect(skillDetail, '正文里漏出了 frontmatter').not.toContainText('metadata:')
   await expect(skillDetail.locator('[data-skill-detail-export]'), 'board:SkillDetail/skill-detail.export').toHaveAttribute('aria-label', zh('libraries.skill.exportPackage'))
   await expectAbsent(skillDetail.locator('[data-skill-detail-delete]'), {

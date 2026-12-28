@@ -9,7 +9,7 @@ import { chromium } from 'playwright'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { ACCEPTANCE_WIDE_VIEWPORT, exitIfWalkSkipped, launchNomiApp } from './_launchApp.mjs'
 import { awaitLiveWin, pickLiveWin, requireLiveWin } from './_liveWindow.mjs'
-import { DEFAULT_TIMEOUT_MS, clickOrFail, expect } from './_assert.mjs'
+import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, waitForVisualQuiescence } from './_assert.mjs'
 import {
   CANVAS_STAGE_SELECTOR,
   findCanvasBlankPoint,
@@ -928,25 +928,10 @@ try {
   }
 
   let stepSeq = 0
-  async function settleVisualTransitions(page) {
-    await page.evaluate(async () => {
-      const anims = document.getAnimations?.() ?? []
-      await Promise.all(
-        anims
-          .filter((a) => {
-            const d = a.effect?.getComputedTiming?.()?.duration
-            return typeof d === 'number' && d > 0 && d <= 1000
-          })
-          .map((a) => a.finished.catch(() => {})),
-      )
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-    })
-  }
-
   async function captureState(slug, title, extraFindings = []) {
     win = await requireLiveWin(app)
     await applyViewport(app, win)
-    await settleVisualTransitions(win)
+    await waitForVisualQuiescence(win)
     const id = `${String(++stepSeq).padStart(2, '0')}-${slug}`
     const screenshot = `${id}.png`
     const feel = await scanFeel(win, { label: id })
@@ -1059,7 +1044,7 @@ try {
   await step(`settings-${tab}`, async () => {
       await openSettings(win, { tab, label: `open settings ${tab}` })
       const dialog = settingsDialog(win)
-      await settleVisualTransitions(win)
+      await waitForVisualQuiescence(win)
       const metrics = await dialog.evaluate((dlg) => {
         const root = dlg.closest('[role="dialog"]') || dlg
         const dRect = root.getBoundingClientRect()
@@ -1212,7 +1197,7 @@ try {
     if (nodeId === 'img-empty') {
       await win.locator('[data-effect-chip]').first().waitFor({ state: 'visible', timeout: 3000 }).catch(() => {})
     }
-    await settleVisualTransitions(win)
+    await waitForVisualQuiescence(win)
 
     const beforeExtra = []
     const orphan = await probeDetachedOrphanButtons(win, nodeId)
@@ -1231,8 +1216,8 @@ try {
     await expect
       .poll(async () => (await promptBox.textContent())?.trim() || '')
       .toContain(sampleChar)
-    await settleVisualTransitions(win)
-    await settleVisualTransitions(win)
+    await waitForVisualQuiescence(win)
+    await waitForVisualQuiescence(win)
     const afterGeom = await measureComposerGeometry(win)
     const afterExtra = []
     if (beforeGeom && afterGeom) {

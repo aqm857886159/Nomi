@@ -140,6 +140,9 @@ async function withProject(point, body) {
   }
 }
 
+const timelineText = (key) => uiText(LOCALE === 'en' ? 'en' : 'zh-CN', key)
+const addSeams = (panel) => panel.locator(`button[data-timeline-seam="add"][aria-label="${timelineText('timelinePreview.previewInspector.addTransition')}"]`)
+
 function makeKit(win, panel, point) {
   const clipLoc = (index) => panel.locator(`[data-testid="timeline-clip"][data-clip-id="clip-${index}"]`)
   const box = (loc) => loc.boundingBox()
@@ -345,16 +348,17 @@ const points = {
     record('handle', '正例：播放头把手拖 240px，播放头跟着走', moved > 100, { movedFrames: Math.round(moved) })
   },
   async seam(kit) {
-    // 正例：接缝圆钮仍能点出转场（PR-B 挪位置后也必须一直绿）。
-    const label = uiText(LOCALE === 'en' ? 'en' : 'zh-CN', 'timelineEditor.transition.addDefault')
-    const seam = kit.panel.locator(`button[aria-label="${label}"]`).first()
+    // 点空接缝只打开选择器，选了叠化才落到这两段之间。
+    const seam = addSeams(kit.panel).first()
     const sb = await kit.box(seam)
     const c = kit.center(sb)
     await kit.win.mouse.move(c.x, c.y)
     await kit.win.mouse.click(c.x, c.y)
+    const picker = kit.win.getByRole('dialog', { name: timelineText('timelineEditor.transition.pickerTitle'), exact: true })
+    await picker.getByRole('button', { name: timelineText('timelineEditor.transition.types.dissolve'), exact: true }).click()
     await kit.win.waitForTimeout(400)
-    const count = await kit.panel.locator('[data-timeline-transition]').count()
-    record('seam', '正例：点接缝圆钮，时间轴上出现转场', count >= 1, { transitions: count })
+    const count = await kit.panel.locator('[data-timeline-transition="ready"][data-transition-from="clip-1"][data-transition-to="clip-2"][data-transition-type="dissolve"]').count()
+    record('seam', '正例：点首个接缝并选叠化，第一、二段间出现生效的转场', count === 1, { transitions: count })
   },
   async zoom(kit) {
     // 正例：手动放大后拖播放头 / 拖片段，松手不会被自动适配弹回（手势结束只在时长或视口真变时才重新适配）。
@@ -380,8 +384,7 @@ const points = {
     await kit.win.mouse.move(b2.x + b2.width, b2.y + b2.height / 2)
     await kit.win.waitForTimeout(300)
     await panelShot(kit, 'hover-track')
-    const label = uiText(LOCALE === 'en' ? 'en' : 'zh-CN', 'timelineEditor.transition.addDefault')
-    const btn = await kit.box(kit.panel.locator(`button[aria-label="${label}"]`).nth(1))
+    const btn = await kit.box(addSeams(kit.panel).nth(1))
     await kit.win.mouse.move(btn.x + btn.width / 2, btn.y + btn.height / 2)
     await kit.win.waitForTimeout(300)
     await panelShot(kit, 'hover-button')
@@ -439,8 +442,7 @@ const points = {
     const heights = []
     let seamsDuring = 0
     let seamsHiddenDuring = true
-    const label = uiText(LOCALE === 'en' ? 'en' : 'zh-CN', 'timelineEditor.transition.addDefault')
-    const seamButtons = kit.panel.locator(`button[aria-label="${label}"]`)
+    const seamButtons = addSeams(kit.panel)
     const seamProof = await proveProbe(seamButtons, '接缝圆钮在没拖动时可见')
     const { lostBeforeUp } = await dragClip(kit, 2, 2.5 * CLIP_FRAMES * ppf, { watchCapture: true, midSample: async () => {
       n += 1

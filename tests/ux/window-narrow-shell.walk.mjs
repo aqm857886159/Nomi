@@ -550,6 +550,7 @@ async function runRound({ locale, scheme, tag, projectName }) {
     }
 
     // ── 用户流程：756 / 960 半屏里来回干活 ──
+    let written = ''
     for (const width of [756, 960]) {
       await resize(width)
       // 生成页：点顶栏 Nomi 入口出浮窗，打一句话（不发），收回。
@@ -587,8 +588,14 @@ async function runRound({ locale, scheme, tag, projectName }) {
       // 创作页：在正文里打字，内容区里没有东西挡字（叫回入口在顶栏）。
       await switchWorkspace(win, 'creation')
       const editor = win.locator('[data-creation-editor] [contenteditable="true"]').first()
-      await editor.click()
-      await win.keyboard.type(locale === 'en' ? ' Half screen draft.' : '半屏里接着写。')
+      await expect(editor, '切回创作页时上次的输入还在').toHaveText(written)
+      await clickOrFail(editor.locator('p').first(), '点进正文首行')
+      await expect(editor).toBeFocused()
+      if (written) await win.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End')
+      const addition = locale === 'en' ? ' Half screen draft.' : '半屏里接着写。'
+      await win.keyboard.type(addition)
+      written += addition
+      await expect(editor, '两次输入都落在正文').toHaveText(written)
       const editorBox = await win.locator('[data-creation-editor]').first().boundingBox()
       const editorInside = Boolean(editorBox) && editorBox.x >= 0 && editorBox.x + editorBox.width <= width + 0.5
       check(`${BOARD.neverYield} ${width} 创作页：正文在窗内`, editorInside, JSON.stringify(editorBox))
