@@ -18,6 +18,7 @@ import { keepTimelineVersion, listTimelineVersions, readTimelineVersion } from "
 import type { ProjectBinding } from "../shared/projectBinding";
 
 import { logError } from '../logging/logger'
+import { isProjectRenameNoop, projectRenameNotice, projectSaveRequestSchema, type ProjectRenameNotice, type ProjectSaveCommand } from '../shared/contracts/projectSave'
 import { projectSaveFailure, type ProjectSaveFailure } from '../shared/contracts/projectSaveFailure'
 import type { IpcResult } from '../shared/contracts/ipcResult'
 import type { TimelineVersionFailure } from '../shared/contracts/timelineVersions'
@@ -30,7 +31,7 @@ export type ProjectsIpcDeps = {
   createProject: (record: unknown) => Promise<unknown>;
   readProject: (projectId: string) => unknown;
   readProjectAsync: (projectId: string) => Promise<unknown>;
-  saveProject: (projectId: string, record: unknown) => unknown;
+  saveProject: (projectId: string, command: ProjectSaveCommand) => unknown;
   /** intent 来自渲染层确认框，未经校验（主进程 deleteProject 自己核，缺失 / 不认识即拒绝）。 */
   deleteProject: (projectId: string, intent: unknown) => Promise<unknown>;
   diagnoseProject: (projectId: string) => unknown;
@@ -47,6 +48,20 @@ function observedProjectList(read: ProjectsIpcDeps["listProjects"]) {
   let stamp: string | null | undefined; // no baseline yet / absent / present
   let readBeforeBaseline = false;
   let unavailable = false;
+
+  function notify(change?: ProjectRenameNotice, sender?: WebContents) {
+    for (const reader of [...readers]) {
+      if (reader === sender || reader.isDestroyed() || !readers.has(reader)) continue;
+      try {
+        if (change) {
+          assertTrustedSender({ sender: reader, senderFrame: reader.mainFrame });
+          reader.send("nomi:projects:changed", change);
+        } else {
+          reader.send("nomi:projects:changed");
+        }
+      } catch { logError("workspace", "project-list-notification-skipped"); }
+    }
+  }
 
   async function check(): Promise<void> {
     const current = lifetime;
@@ -71,11 +86,7 @@ function observedProjectList(read: ProjectsIpcDeps["listProjects"]) {
       const changed = readBeforeBaseline || (stamp !== undefined && stamp !== next);
       stamp = next;
       readBeforeBaseline = false;
-      if (changed) for (const reader of [...readers]) {
-        if (reader.isDestroyed() || !readers.has(reader)) continue;
-        try { reader.send("nomi:projects:changed"); }
-        catch { logError("workspace", "project-list-notification-skipped"); }
-      }
+      if (changed) notify();
     } finally {
       checking = false;
       if (readers.size) {
@@ -85,7 +96,7 @@ function observedProjectList(read: ProjectsIpcDeps["listProjects"]) {
     }
   }
 
-  return async (sender: WebContents) => {
+  const readList = async (sender: WebContents) => {
     const current = lifetime;
     if (!readers.has(sender) && !sender.isDestroyed()) {
       readers.add(sender);
@@ -105,6 +116,7 @@ function observedProjectList(read: ProjectsIpcDeps["listProjects"]) {
       if (current === lifetime && readers.has(sender) && stamp === undefined) readBeforeBaseline = true;
     }
   };
+  return { readList, notify };
 }
 
 export function registerProjectsIpc(deps: ProjectsIpcDeps): void {
@@ -121,7 +133,7 @@ export function registerProjectsIpc(deps: ProjectsIpcDeps): void {
   } = deps;
 
   // 项目列表只有这一条读口，且是异步的：没有同步版（sendSync 会让渲染层干等主进程扫完全库）。
-  const readList = observedProjectList(listProjects);
+  const { readList, notify } = observedProjectList(listProjects);
   ipcMain.handle("nomi:projects:list-async", (event) => {
     assertTrustedSender(event);
     return readList(event.sender);
@@ -147,12 +159,19 @@ export function registerProjectsIpc(deps: ProjectsIpcDeps): void {
     assertTrustedSender(event);
     return recoverProject(String(projectId || ""));
   });
-  ipcMain.handle("nomi:projects:save-async", async (event, projectId: unknown, record: unknown): Promise<IpcResult<unknown, ProjectSaveFailure>> => {
+  ipcMain.handle("nomi:projects:save-async", async (event, ...args: unknown[]): Promise<IpcResult<unknown, ProjectSaveFailure>> => {
     let stage: ProjectSaveFailure['stage'] = 'authorize'
     try {
       assertTrustedSender(event)
       stage = 'save-project'
-      return { ok: true, value: await saveProject(String(projectId || ""), record) }
+      const [id, command] = projectSaveRequestSchema.parse(args)
+      if (command.kind === 'rename' && isProjectRenameNoop(command)) return { ok: true, value: null }
+      const value = await saveProject(id, command)
+      if (command.kind === 'rename') {
+        const notice = projectRenameNotice(id, command, value)
+        if (notice) notify(notice, event.sender)
+      }
+      return { ok: true, value }
     } catch (error) {
       const reason = projectSaveFailure(error, stage)
       logError('workspace', 'project-save-rejected', undefined, { channel: 'nomi:projects:save-async', reason: reason.kind, code: reason.code, errno: reason.errno, syscall: reason.syscall, stage: reason.stage })

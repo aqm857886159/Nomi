@@ -208,7 +208,13 @@ try {
       const plan = { title: '原分镜后台接续验收', anchors: [], shots }
       record.payload.storyboardDesignsByDocumentId = { [documentId]: [{ id: designId, documentId,
         title: plan.title, plan, committed: false, status: 'draft', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 }] }
-      await window.nomiDesktop.projects.save(projectId, record)
+      const result = await window.nomiDesktop.projects.save(projectId, {
+        kind: 'content', baseRevision: record.revision, expectedRootPath: record.lastKnownRootPath, payload: record.payload,
+      })
+      if (!result?.ok || result.value?.id !== projectId || result.value.revision !== record.revision + 1 ||
+        result.value.payload?.storyboardDesignsByDocumentId?.[documentId]?.[0]?.id !== designId) {
+        throw new Error(result?.error || 'Missing storyboard save receipt')
+      }
     }, { projectId: projectA, designId: DESIGN, imageModel: IMAGE_MODEL, videoModel: VIDEO_MODEL, vendor: VENDOR, prompt: PROMPT, firstFrame: mode === 'storyboard-first-frame' })
     await openFromLibrary(win, projectA)
     await clickOrFail(win.getByRole('button', { name: '创作', exact: true }), '原创作工作区')

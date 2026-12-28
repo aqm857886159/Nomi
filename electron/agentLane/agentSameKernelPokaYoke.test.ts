@@ -37,7 +37,7 @@ import { cleanupTestTemp, makeTempDir } from "../../scripts/_test-temp.mjs";
 const INTERNAL_VERBS = VERB_DECLARATIONS.filter((verb) => (verb.profiles ?? ["internal", "mcp"]).includes("internal"));
 const STRICT_VERBS = [
   "look_at_canvas", "read_script", "list_models", "check_job", "search_library", "write_script",
-  "make_artifact", "write_node_text", "undo", "export_video", "cancel_job", "save_skill", "start_model_setup", "ask_user", "tidy_canvas",
+  "make_artifact", "write_node_text", "undo", "export_video", "cancel_job", "save_skill", "start_model_setup", "ask_user", "tidy_canvas", "set_aspect_ratio",
 ];
 const BLOCKED_KEYWORDS = [
   "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minLength", "maxLength",
@@ -858,7 +858,7 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
       for (const tool of strictEnabled) {
         const wire = responses.find(t => t.name === tool.name)!;
         expect(wire.parameters, tool.name).toStrictEqual(makeStrictJsonSchema(tool.parameters));
-        if (tool.name !== "look_at_canvas" && tool.name !== "read_script") {
+        if (tool.name !== "look_at_canvas" && tool.name !== "read_script" && tool.name !== "set_aspect_ratio") {
           expect(JSON.stringify(wire.parameters), tool.name).toContain('"pattern":');
         }
       }

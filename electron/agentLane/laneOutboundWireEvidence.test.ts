@@ -89,7 +89,7 @@ async function capture(protocol: number, enabled: boolean, tools: Tool[]) {
 
 const preferred = [
   'look_at_canvas', 'read_script', 'write_script', 'make_artifact', 'write_node_text', 'start_model_setup',
-  'ask_user', 'check_job', 'search_library', 'undo', 'export_video', 'cancel_job', 'save_skill', 'tidy_canvas',
+  'ask_user', 'check_job', 'search_library', 'undo', 'export_video', 'cancel_job', 'save_skill', 'tidy_canvas', 'set_aspect_ratio',
   'read', 'edit', 'write', 'bash', 'powershell',
 ]
 const optional: Record<string, JsonObject> = {
@@ -101,7 +101,7 @@ const optional: Record<string, JsonObject> = {
   search_library: { kind: null, language: null, model: null },
   undo: { changeId: null },
   tidy_canvas: { categoryId: null },
-  export_video: { outputName: null, aspectRatio: null, resolution: null, quality: null },
+  export_video: { outputName: null, resolution: null, quality: null },
 }
 
 let tools: Tool[]
@@ -110,9 +110,9 @@ beforeAll(async () => { tools = await declarations() })
 it('accounts for both profiles, native factories, shared verb identities and the group selector', () => {
   const mcp = MCP_TOOL_RESOLVER.list().map(tool => tool.name)
   expect([LANE_MODEL_TOOL_CATALOG.length, LANE_DEFERRED_TOOL_CATALOG.length, LANE_NATIVE_TOOL_CATALOG.length, mcp.length])
-    .toEqual([9, 30, 1, 26])
-  expect(new Set([...published.keys(), ...mcp]).size).toBe(66)
-  expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(75)
+    .toEqual([9, 31, 1, 26])
+  expect(new Set([...published.keys(), ...mcp]).size).toBe(67)
+  expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(76)
   expect(tools.filter(t => !published.has(t.name)).map(t => t.name))
     .toEqual([...LANE_WINDOWS_CODING_TOOL_NAMES, 'nomi_request_tools'])
   expect(tools.filter(t => t.constrainedSampling).map(t => t.name)).toEqual(preferred)
@@ -153,7 +153,7 @@ it('accounts for both profiles, native factories, shared verb identities and the
     'read_script', 'read_timeline', 'read_transcript', 'search_media', 'write_script'])
   expect(new Set(inputs.map(([name]) => name))).toEqual(new Set(published.keys()))
   expect(inputs.filter(row => row[3] === 'normal').map(row => row[0])).toEqual(Object.keys(optional))
-  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(119)
+  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(122)
   for (const name of published.keys()) {
     const samples = inputs.filter(row => row[0] === name)
     expect(new Set(samples.map(row => row[4] === 'ok')), name).toEqual(new Set([true, false]))
@@ -313,7 +313,7 @@ function checkCorpus(rows: WireTool[], enabled: boolean) {
   // Optional scope:null is dropped on normal schemas. In strict mode pi can coerce "" to
   // the null branch of outputName or changeId, but the actual pattern must still reject that string.
   expect(coercions).toEqual(enabled ? ['undo/blank', 'export_video/blank'] : ['read_script/null'])
-  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [119, 17, 17, 11] : [119, 16, 16, 2])
+  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [122, 17, 17, 11] : [122, 16, 16, 2])
   expect(gaps).toEqual({
     ...(enabled ? { read_script: 1 } : {}), read_timeline: 2, preview_timeline: 2,
     stage_scene: 2, stage_cast: 1, stage_camera: 1, inspect_media: 2,
@@ -513,8 +513,11 @@ const inputs: Sample[] = [
   ['tidy_canvas', 'category', {"categoryId":"c"}, 'both', 'ok', '按分类重排'],
   ['tidy_canvas', 'links', {"links":[{"fromId":"a","toId":"b"}]}, 'neither', 'unrecognized_keys:', '不接受连边参数'],
   ['export_video', 'minimal', {"expectedRevision":"r"}, 'normal', 'ok', '省略导出选项'],
-  ['export_video', 'full', {"expectedRevision":"r","outputName":"x","aspectRatio":"1:1","resolution":"720p","quality":"high"}, 'both', 'ok', '选项齐全'],
-  ['export_video', 'blank', {"expectedRevision":"r","outputName":"","aspectRatio":"1:1","resolution":"720p","quality":"high"}, 'neither', 'too_small:outputName', '文件名为空'],
+  ['export_video', 'full', {"expectedRevision":"r","outputName":"x","resolution":"720p","quality":"high"}, 'both', 'ok', '选项齐全'],
+  ['export_video', 'blank', {"expectedRevision":"r","outputName":"","resolution":"720p","quality":"high"}, 'neither', 'too_small:outputName', '文件名为空'],
+  ['export_video', 'aspect', {"expectedRevision":"r","aspectRatio":"9:16"}, 'neither', 'unrecognized_keys:', '画幅改走 set_aspect_ratio'],
+  ['set_aspect_ratio', 'portrait', {"aspectRatio":"9:16"}, 'both', 'ok', '切到竖版画幅'],
+  ['set_aspect_ratio', 'bad-ratio', {"aspectRatio":"9x16"}, 'neither', 'invalid_enum_value:aspectRatio', '非合法画幅值'],
   ['cancel_job', 'job', {"domain":"export","jobId":"j"}, 'both', 'ok', '任务号非空'],
   ['cancel_job', 'blank', {"domain":"export","jobId":""}, 'neither', 'too_small:jobId', '任务号为空'],
   ['save_skill', 'save', {"dirName":"d","skillMarkdown":"x"}, 'both', 'ok', '名与正文齐全'],

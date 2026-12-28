@@ -16,6 +16,7 @@ import { ShellTopBar } from '../../ui/app-shell/shell/ShellTopBar'
 import { lazyWithChunkBoundary } from '../../ui/chunkBoundary'
 import { notify } from '../../ui/notificationPolicy'
 import { useLocalProjects } from './localProjectStore'
+import type { RenameProject } from '../project/useProjectRenameInput'
 import type { LocalProjectSummary } from './localProjectStore'
 import type { ProjectTemplateId } from './projectTemplates'
 import { sortByLibraryUsage, useLibraryUsageVersion } from './libraryDiscovery'
@@ -45,7 +46,7 @@ type Props = {
   chooseProjectRef?: React.Ref<() => void>
   onOpenProject: (projectId: string) => void
   onDeleteProject: (project: LocalProjectSummary) => void
-  onRenameProject?: (projectId: string, name: string) => void
+  onRenameProject?: RenameProject
   onNewProject: (templateId?: ProjectTemplateId) => void
   onOpenFolder?: () => void
   onRevealProjectFolder?: (projectId: string) => void
@@ -445,7 +446,7 @@ export default function ProjectLibraryPage({
                     openCheckFailedId === project.id ? t('library.syncBeforeOpenFailed') : undefined,
                   ].filter(Boolean).join(' ')}
                   onOpen={() => openProject(project.id)}
-                  onRename={onRenameProject ? (name) => onRenameProject(project.id, name) : undefined}
+                  onRename={onRenameProject}
                   onRevealFolder={reveal}
                   onDelete={() => onDeleteProject(project)}
                   syncBadge={project.rootPath && !project.unreadableReason && inspection ? (

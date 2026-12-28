@@ -72,7 +72,7 @@ import { projectLocationRejection, workspaceFolderCopy } from "../shared/contrac
 import { resetLegacyDiscoveryGuard } from "../workspace/legacyProjectMigration";
 import { findAppOwnedLocation } from "../workspace/workspaceLocationPolicy";
 import { openWorkspaceFolder } from "../workspace/workspaceIpc";
-import { findRecentWorkspace, listRecentWorkspaces } from "../workspace/workspaceRegistry";
+import { bindWorkspaceLocation, findRecentWorkspace, listRecentWorkspaces } from "../workspace/workspaceRegistry";
 import { rendererCreate } from "./__tests__/rendererCreate";
 import { createProject, deleteProject, diagnoseProject, listProjects, projectDirById, readProject, saveProject } from "./repository";
 
@@ -178,13 +178,19 @@ async function realT(language: "zh-CN" | "en"): Promise<TFunction> {
   return i18n.t.bind(i18n) as TFunction;
 }
 
-it("R185-I 旧库排队中的保存不得写进同址同字节的替换目录", async () => {
+it.each(["同字节", "仅根 project.json"] as const)("R185-I 旧库排队中的保存不得写进同址的替换目录（%s）", async mode => {
   const external = installFixture("v0.24.1-library").projects.find(item => item.key === "external")!;
   const { id, folder } = external;
   const parked = path.join(base, "offline", "External Project");
   fs.mkdirSync(path.dirname(folder), { recursive: true });
   fs.renameSync(parked, folder);
-  expect(readProject(id)).toMatchObject({ lastKnownRootPath: folder, payload: { marker: external.marker } });
+  if (mode === "仅根 project.json") {
+    // 走本机已经打开登记的路径。跨系统分隔符另有投影校验，不应替排队保护挡住这条。
+    bindWorkspaceLocation(userData(), { id, rootPath: folder, name: external.name });
+    expect(findRecentWorkspace(userData(), id)?.rootPath).toBe(folder);
+  }
+  const opened = readProject(id)!;
+  expect(opened).toMatchObject({ lastKnownRootPath: folder, payload: { marker: external.marker } });
   const { immutableProjectUuid, projectGeneration } = JSON.parse(fs.readFileSync(workspaceProjectFile(folder), "utf8"));
   const expectedBinding = { projectId: id, immutableProjectUuid, projectGeneration };
   assertProjectAgentBinding(expectedBinding);
@@ -193,19 +199,41 @@ it("R185-I 旧库排队中的保存不得写进同址同字节的替换目录", 
   const suspended = new Promise<void>(resolve => { resume = resolve; });
   const first = enqueueProjectWrite(id, getWorkspaceRepositoryDeps(), () => suspended);
   const queued = saveProject(id, {
+    kind: "content", baseRevision: opened.revision ?? 0,
     expectedRootPath: folder, expectedBinding, payload: { marker: "old-window" },
   }).then(() => "published", error => error.message);
   let before: ReturnType<typeof filesOf>;
+  let outcome: string;
+  let attempted: string[];
   try {
     fs.renameSync(folder, parked);
-    restoreProjectBackup(parked, folder);
-    expect(filesOf(folder)).toEqual(filesOf(parked));
+    if (mode === "同字节") {
+      restoreProjectBackup(parked, folder);
+      expect(filesOf(folder)).toEqual(filesOf(parked));
+    } else {
+      fs.mkdirSync(folder);
+      fs.copyFileSync(workspaceProjectFile(parked), path.join(folder, "project.json"), fs.constants.COPYFILE_EXCL);
+      expect(fs.readdirSync(folder)).toEqual(["project.json"]);
+    }
     before = filesOf(base);
   } finally {
-    resume();
-    await first;
+    // 旧稿迁移会先建目录。即使失败后删掉了，也不能算拒绝得够早。
+    const mkdir = vi.spyOn(fs.promises, "mkdir");
+    try {
+      resume();
+      await first;
+      outcome = await queued;
+      attempted = mkdir.mock.calls.map(([target]) => String(target))
+        .filter(target => target === folder || target.startsWith(folder + path.sep));
+    } finally {
+      mkdir.mockRestore();
+    }
   }
-  expect.soft(await queued).toBe("project_binding_stale");
+  expect.soft(outcome).toBe("project_binding_stale");
+  if (mode === "仅根 project.json") {
+    expect.soft(attempted).toEqual([]);
+    expect.soft(fs.readdirSync(folder)).toEqual(["project.json"]);
+  }
   expect(filesOf(base)).toEqual(before);
 });
 
@@ -248,8 +276,9 @@ it("0.24.1 项目库升级：外盘离线时保留登记，编辑正常项目后
 
   const edited = { marker: current.marker, editedAfterUpgrade: true };
   const registry = fs.readFileSync(registryFile());
-  expect(readProject(current.id)).toMatchObject({ lastKnownRootPath: current.folder });
-  await saveProject(current.id, { name: current.name, expectedRootPath: current.folder, payload: edited });
+  const opened = readProject(current.id)!;
+  expect(opened).toMatchObject({ lastKnownRootPath: current.folder });
+  await saveProject(current.id, { kind: "content", baseRevision: opened.revision ?? 0, expectedRootPath: current.folder, payload: edited });
   expect(fs.readFileSync(registryFile())).toEqual(registry);
   expect((await startApp()).filter(item => item.missing).map(item => item.id)).toEqual([external.id]);
   expect(registered()).toEqual(expected);
@@ -302,7 +331,7 @@ describe.each(RELEASES)("老用户的项目库（%s 落的）", (release) => {
     // 渲染层「保存」走的 saveProject：版本加一、新内容落进项目自己的文件夹、读回来是新内容。
     for (const item of old.projects) {
       const before = readProject(item.id);
-      const saved = await saveProject(item.id, { name: item.name, payload: { marker: item.marker, editedAfterUpgrade: true } });
+      const saved = await saveProject(item.id, { kind: "content", baseRevision: before!.revision ?? 0, payload: { marker: item.marker, editedAfterUpgrade: true } });
       expect(saved.revision, item.name).toBe((before?.revision ?? 0) + 1);
       const onDisk = JSON.parse(fs.readFileSync(path.join(item.folder, ".nomi", "project.json"), "utf8")) as { id: string; payload: unknown };
       expect(onDisk, item.name).toMatchObject({ id: item.id, payload: { marker: item.marker, editedAfterUpgrade: true } });
@@ -445,7 +474,7 @@ describe.each(RELEASES)("老用户的项目库（%s 落的）", (release) => {
       expect(opened.id).toBe(item.id);
       expectBoundTo(item.id, movedFolder());
       expect(readProject(item.id)).toMatchObject({ id: item.id, payload: { marker: item.marker } });
-      await saveProject(item.id, { name: item.name, payload: { marker: item.marker, editedAfterMove: true } });
+      await saveProject(item.id, { kind: "content", baseRevision: readProject(item.id)!.revision ?? 0, payload: { marker: item.marker, editedAfterMove: true } });
       expect(JSON.parse(fs.readFileSync(path.join(movedFolder(), ".nomi", "project.json"), "utf8"))).toMatchObject({ payload: { editedAfterMove: true } });
 
       await startApp();
@@ -507,7 +536,7 @@ describe.each(RELEASES)("老用户的项目库（%s 落的）", (release) => {
 
     await startApp();
     expectKeySetsUnchanged("启动列举");
-    for (const item of old.projects) await saveProject(item.id, { name: item.name, payload: { marker: item.marker, step: "save" } });
+    for (const item of old.projects) await saveProject(item.id, { kind: "content", baseRevision: readProject(item.id)!.revision ?? 0, payload: { marker: item.marker, step: "save" } });
     expectKeySetsUnchanged("逐个保存");
 
     const external = project("external");

@@ -75,7 +75,7 @@ const SLOW_PUSH_IN_NORMALIZED = {
   shots: [{ id: 'push', window: [0, 3], transitionIn: 'cut', subject: 'reader', size: '中景', angle: 'front', height: 'eye', move: { kind: 'push_in', speed: 'slow', easing: 'linear' } }],
 };
 const emptyCanvas = { nodes: [], edges: [], groups: [], selectedNodeIds: [] };
-const timeline = { operation: 'read_timeline', revision: 'r1', fps: 30, scale: 1,
+const timeline = { operation: 'read_timeline', revision: 'r1', aspectRatio: '16:9', fps: 30, scale: 1,
   playheadFrame: 0, durationFrames: 0, valid: true, pictures: [], sounds: [], textClips: [], transitions: [] };
 const plan = { moves: [{ clipId: 'clip-1', startFrame: 30 }] };
 const settings = { aspectRatio: '16:9', options: [{ name: 'seed', value: '7' }, { name: 'hd', value: 'true' }] };

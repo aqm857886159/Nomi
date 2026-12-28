@@ -64,7 +64,7 @@ describe("项目列表摘要读面", () => {
   it("封面现场从画布节点结果派生，不是持久化字段", async () => {
     const project = createProject({ name: "带封面" });
     await saveProject(project.id, {
-      ...(project as Record<string, unknown>),
+      kind: "content", baseRevision: project.revision ?? 0,
       payload: {
         generationCanvas: {
           nodes: [{ id: "n1", kind: "image", result: { type: "image", url: "https://example.test/a.png" } }],

@@ -46,6 +46,7 @@
     "remove_model_provider",
     "inspect_media",
     "tidy_canvas",
+    "set_aspect_ratio",
     "stage_scene",
     "stage_cast",
     "stage_camera"

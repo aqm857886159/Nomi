@@ -467,13 +467,21 @@ try {
   // projects.save 是 App 自己的异步保存锁路径（manifest 锁收据落地才 resolve），和渲染层自动保存是同一扇门。
   const savedWhileOpen = await win.evaluate(async (id) => {
     const projects = window.nomiDesktop?.projects
-    const current = projects?.read?.(id)
+    const current = await projects?.readAsync?.(id)
     if (!projects?.save || !current) throw new Error('C9 save-while-open probe could not read the isolated project')
-    const before = Number(current.revision)
-    const saved = await projects.save(id, { ...current, name: `${String(current.name || 'C9 project')} saved while confirming` })
-    return { before, receipt: saved }
+    const { revision: before, name: expectedName, immutableProjectUuid, projectGeneration } = current
+    const renameId = globalThis.crypto.randomUUID()
+    const nextName = `${expectedName} saved while confirming`
+    const receipt = await projects.save(id, {
+      kind: 'rename', expectedName, nextName, operationId: renameId, expectedRootPath: current.lastKnownRootPath,
+      expectedBinding: { projectId: id, immutableProjectUuid, projectGeneration },
+    })
+    return { before, renameId, expectedName, nextName, receipt }
   }, c9ProjectId)
   const savedReceipt = unwrapIpcResult(savedWhileOpen.receipt, 'nomi:projects:save-async')
+  check(savedReceipt?.kind === 'rename' && savedReceipt.id === c9ProjectId && savedReceipt.operationId === savedWhileOpen.renameId &&
+    savedReceipt.parentRevision === savedWhileOpen.before && savedReceipt.previousName === savedWhileOpen.expectedName &&
+    savedReceipt.name === savedWhileOpen.nextName && !savedReceipt.registrationPending, 'C9 确认期间收到本次改名的完整回执')
   check(Number.isInteger(savedWhileOpen.before) && Number(savedReceipt?.revision) === savedWhileOpen.before + 1, 'C9 卡开着时项目真实保存一次，revision +1')
   await spendConfirm.click()
 

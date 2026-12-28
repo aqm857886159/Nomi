@@ -97,7 +97,7 @@ export function soundAsSaved(saved) {
 function target(id, before, after, mp4) {
   const t = after.timeline
   if (!soundAsSaved(t) || t.fps !== 30 || clips(t, 'image').length) return false
-  if (t.aspect !== (portrait(id) ? '9:16' : '16:9')) return false
+  if (viewedAspect(loadTimeline(t).timeline) !== (portrait(id) ? '9:16' : '16:9')) return false
   const [a, b, c] = video(before.timeline)
   const d = { sourceNodeId: 'node-d', url: node(before, 'node-d').url, offsetStartFrame: 0 }
   const at = (clip, startFrame, endFrame) => ({ ...clip, startFrame, endFrame })
@@ -114,6 +114,7 @@ function target(id, before, after, mp4) {
     T12: [a, b, at(c, 360, 510), at(d, 510, 900)],
     T20: [at(c, 0, 120), at(a, 120, 360)],
     T21: [a, at(d, 240, 300), at(b, 300, 360), at(c, 360, 480)],
+    T23: a && [at(a, 0, 120), { ...at(a, 120, 240), offsetStartFrame: 120 }, b, c],
   }[id] ?? [a, b, c]
   if (id === 'T06') {
     const url = regeneratedShotUrl(before, after)

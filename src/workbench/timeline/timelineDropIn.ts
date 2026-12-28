@@ -56,7 +56,8 @@ function land(now: Carrying): TimelineDrop {
   const empty = timeline.tracks.every((track) => track.clips.length === 0)
   const pointed = empty ? 0 : clientXToFrame(now.at.clientX, lanes?.getBoundingClientRect().left ?? 0, scale)
   const { start, snap } = !empty && now.snaps(now.at) ? snapEnds(pointed, length, buildSnapPoints(timeline, targets), pixelThresholdToFrames(scale)) : { start: pointed, snap: null }
-  const drop: TimelineDrop = { startFrame: start, ...now.aim(now.carried.kind === 'audio' ? 'sound' : 'picture', now.at.clientY) }
+  const rowKind = now.carried.kind === 'audio' ? 'sound' : 'picture'
+  const drop: TimelineDrop = { startFrame: start, ...now.aim(rowKind, now.at.clientY), rowKind }
   const before = now.shown
   if (before?.timeline === timeline && before.drop.startFrame === drop.startFrame && before.drop.layer === drop.layer && before.drop.insert === drop.insert) return before.drop
   now.shown = { timeline, drop }

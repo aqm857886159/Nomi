@@ -2363,6 +2363,16 @@
     },
     {
       "members": [
+        "cancelled",
+        "empty",
+        "placed",
+        "stale"
+      ],
+      "reason": "剪辑文件入库后的整批放置结果，由 editingFileLanding 交给 useEditingBatch 显示。placed 已放置可用片段，empty 没有可放的片段，stale 松手时的目标不再有效，cancelled 已停止。导入进度只描述复制阶段，ClipStateKind 只描述已有片段，两者都不能判断这批素材是否上轴。写入失败另带错误和恢复结果。",
+      "site": "src/workbench/timeline/editingFileLanding.ts::type:EditingFilePlacement/property:status/type-union"
+    },
+    {
+      "members": [
         "closed",
         "connecting",
         "disconnected",

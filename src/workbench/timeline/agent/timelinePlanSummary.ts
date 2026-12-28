@@ -209,6 +209,23 @@ export function timelinePlanLines(changes: readonly TimelineChange[], misses: re
       case 'seam':
         if (!change.asked && !change.was) along.transitionsAdded += 1
         return seamLines(change)
+      case 'aspect': {
+        const formatGroup = (key: 'aspectBarsTopBottom' | 'aspectBarsLeftRight' | 'aspectBarsBoth' | 'aspectCropped', clips: readonly TimelineClip[]) =>
+          clips.length > 0 ? [say(key, { count: clips.length, clips: clips.map(nameOf).join(say('aspectClipSeparator')) })] : []
+        const topBottom = change.impacted.filter(({ impact }) => impact.kind === 'bars' && impact.edges === 'top-bottom').map(({ clip }) => clip)
+        const leftRight = change.impacted.filter(({ impact }) => impact.kind === 'bars' && impact.edges === 'left-right').map(({ clip }) => clip)
+        const both = change.impacted.filter(({ impact }) => impact.kind === 'bars' && impact.edges === 'both').map(({ clip }) => clip)
+        const cropped = change.impacted.filter(({ impact }) => impact.kind === 'crop').map(({ clip }) => clip)
+        const impacts = [
+          ...formatGroup('aspectBarsTopBottom', topBottom),
+          ...formatGroup('aspectBarsLeftRight', leftRight),
+          ...formatGroup('aspectBarsBoth', both),
+          ...formatGroup('aspectCropped', cropped),
+        ]
+        return [impacts.length > 0
+          ? say('aspectWithImpact', { aspect: change.toAspect, impacts: impacts.join(say('aspectImpactSeparator')) })
+          : say('aspectChanged', { aspect: change.toAspect })]
+      }
       default: {
         const { was, now, asked } = change
         if (isClip(was) && isClip(now)) {

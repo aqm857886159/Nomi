@@ -122,8 +122,8 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   setCompositionAspect: (aspect: PreviewAspectRatio, authority?: 'explicit' | 'storyboard') => void
   /** 不要这种画幅了，它的黑边、大小、位置一起去掉。 */
   dropCompositionAspect: (aspect: PreviewAspectRatio) => void
-  /** 换着看片子留着的几种画幅。只是看，不记撤销。 */
-  viewCompositionAspect: (aspect: PreviewAspectRatio) => void
+  /** 默认切眼前这版的画幅；助手始终切现在这条片子。只是看，不记撤销。 */
+  viewCompositionAspect: (aspect: PreviewAspectRatio, target?: 'shown' | 'master') => void
   setCompositionResolution: (resolution: CompositionResolution) => void
   setCompositionQuality: (quality: CompositionQuality) => void
   timelineHistory: ReturnType<typeof createTimelineHistory>
@@ -433,8 +433,8 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     if (authority === 'explicit') get().viewCompositionAspect(aspectRatio)
   },
   dropCompositionAspect: aspectRatio => set(state => commitTimelineEdit(state, [{ kind: 'aspect-away', aspectRatio }]) ?? state),
-  viewCompositionAspect: viewAspect => set(state => {
-    const viewed = state.timelineVersionsOpen?.viewed
+  viewCompositionAspect: (viewAspect, target = 'shown') => set(state => {
+    const viewed = target === 'shown' ? state.timelineVersionsOpen?.viewed : null
     if (viewed) return { timelineVersionsOpen: { viewed: { ...viewed, timeline: withTimelineView(viewed.timeline, { viewAspect }) } } }
     const timeline = withTimelineView(state.timeline, { viewAspect })
     return timeline === state.timeline ? state : { timeline, persistRevision: state.persistRevision + 1 }

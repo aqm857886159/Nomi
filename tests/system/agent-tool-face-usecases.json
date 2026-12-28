@@ -38,6 +38,7 @@
     "save_skill",
     "start_model_setup",
     "ask_user",
+    "set_aspect_ratio",
     "stage_scene",
     "stage_cast",
     "stage_camera"
@@ -763,6 +764,20 @@
         "read_timeline",
         "set_transitions",
         "update_texts"
+      ]
+    },
+    {
+      "id": "U31",
+      "userSays": "整条片子改成 9:16 竖版",
+      "firstTool": "read_timeline",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "read_timeline",
+        "set_aspect_ratio"
       ]
     }
   ]
