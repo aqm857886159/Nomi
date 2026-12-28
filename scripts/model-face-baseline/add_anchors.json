@@ -56,7 +56,7 @@
               "type": "string"
             },
             "references": {
-              "description": "Asset ids (look_at_media)",
+              "description": "Asset ids from look_at_media",
               "items": {
                 "pattern": "\\S",
                 "type": "string"

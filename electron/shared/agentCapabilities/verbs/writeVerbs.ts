@@ -47,7 +47,7 @@ export const shotModelSettings = {
   aspectRatio: text.optional().describe("e.g. 16:9 or auto"),
   options: z.array(option).optional().describe("Model-specific options from list_models (e.g. resolution)"),
 };
-const references = names.max(30).optional().describe("Asset ids (look_at_media)");
+const references = names.max(30).optional().describe("Asset ids from look_at_media");
 const shotFields = {
   title: title.optional().describe("Short title"),
   prompt: prompt.describe("Visual/motion prompt (user language)"),

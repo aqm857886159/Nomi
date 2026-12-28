@@ -78,7 +78,7 @@ export function readVerbs(): VerbDeclaration[] {
       does: "Read timeline clips, fps and revision (full or frame range).",
       useWhen: "Before timeline edits or inspecting a moment.",
       notWhen: "Not for unplaced canvas shots (look_at_canvas).",
-      params: "Give both startFrame+endFrame or neither. Page via offset=nextOffset (no range); restart if revision changes. Convert seconds via fps.",
+      params: "Give both startFrame+endFrame or neither. Continue with offset=nextOffset, no range. If revision changes, discard pages and restart. Convert seconds via fps.",
     },
     mcpGuidelines: READ_GUIDELINES,
     schema: readTimelineArgs,
