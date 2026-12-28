@@ -24,6 +24,7 @@ import {
   listModelCatalogModels,
   listModelCatalogVendors,
 } from "./catalog/catalogStore";
+import { readLaneAgentModelSnapshot } from "./agentLane/laneDesktopAvailableModels";
 import { installCatalogBroadcaster } from "./catalog/catalogBroadcast";
 import { projectRendererCatalogModel } from "./catalog/catalogModelAvailability";
 import { projectRendererCatalogMapping } from "./catalog/catalogSnapshotProjection";
@@ -413,6 +414,7 @@ function registerIpc(): void {
   // 读目录的 IPC 是**纯读**：种子对账（写盘）只在启动期跑一次。挂在读上时，盘上版本比应用新就会
   // 让每次读都抛 → 设置页全空零报错（判据住 electron/catalogReadChannelsPureRead.test.ts）。
   ipcMain.handle("nomi:model-catalog:vendors:list", (event) => { assertTrustedSender(event); return listModelCatalogVendors(); }); // 目录读一律异步：sendSync 会卡住整个渲染进程
+  ipcMain.handle("nomi:model-catalog:agent-models:list", (event, revision) => { assertTrustedSender(event); return readLaneAgentModelSnapshot(revision); });
   ipcMain.handle("nomi:model-catalog:models:list", (event, params) => { assertTrustedSender(event); return listModelCatalogModels(params).map(projectRendererCatalogModel); });
   ipcMain.handle("nomi:model-catalog:mappings:list", (event, params) => { assertTrustedSender(event); return listModelCatalogMappings(params).map(projectRendererCatalogMapping); });
   ipcMain.handle("nomi:model-catalog:health", (event) => { assertTrustedSender(event); return getModelCatalogHealth(); });

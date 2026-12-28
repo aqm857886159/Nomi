@@ -1,4 +1,4 @@
-import type { ModelCatalogModelDto } from '../workbench/api/modelCatalogApi'
+import type { ModelCatalogModelDto, ModelCatalogVendorDto } from '../workbench/api/modelCatalogApi'
 import type { ModelOption, ModelOptionPricing } from './models'
 import { archetypeParameterControls, isModelNameSource } from '../../electron/shared/modelArchetypes'
 import { customCallPlan } from '../../electron/shared/capabilityModeManifest'
@@ -88,4 +88,14 @@ export function toCatalogModelOptions(items: ModelCatalogModelDto[]): ModelOptio
     })
   }
   return out
+}
+
+export function vendorNameMapFrom(vendors: readonly ModelCatalogVendorDto[]): Map<string, string> {
+  const names = new Map<string, string>()
+  for (const vendor of vendors) {
+    const key = String(vendor?.key || '').trim().toLowerCase()
+    const name = String(vendor?.name || '').trim()
+    if (key && name) names.set(key, name)
+  }
+  return names
 }

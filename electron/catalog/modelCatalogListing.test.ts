@@ -15,6 +15,9 @@ vi.mock("electron", () => ({
   },
 }));
 
+import { modelSpecRow } from "../shared/agentCapabilities/modelSpecProjection";
+import { agentModelEntriesFromCatalog } from "./agentModelEntriesFromCatalog";
+import { CUSTOM_CALL_TEMPLATES } from "./customCallContract";
 import { deriveModelListing, modelReferenceSelection } from "./modelCatalogListing";
 import { apiKeyDecryptStatus } from "./secrets";
 
@@ -355,6 +358,87 @@ describe("deriveModelListing — 参考承载力真话（与 referenceReachabili
     });
     const entry = deriveModelListing(s)[0];
     expect(entry.references).toEqual({ image: true, video: false, audio: false, multiImage: false, referenceModes: ["image_edit"] });
+  });
+});
+
+describe("deriveModelListing — 手填方式的原样模板", () => {
+  const template = (id: string) => CUSTOM_CALL_TEMPLATES.find((item) => item.id === id)!.script;
+  const images = { kind: "image_ref", min: 0, max: 3, label: "参考图" };
+  const videos = { kind: "video_ref", min: 0, max: 1, label: "参考视频" };
+  const first = { kind: "first_frame", min: 1, max: 1, label: "首帧" };
+  const none = { image: false, multiImage: false, video: false, audio: false, referenceModes: [] };
+
+  function projected(kind: "image" | "video", slots: { kind: string; min: number; max?: number; label: string }[], script: string, override?: string) {
+    const taskKind = kind === "video" ? "image_to_video" : "image_edit";
+    const meta = { customCapabilityContract: {
+      version: 1, kind, defaultModeId: "manual", transportTaskKind: taskKind,
+      modes: [{ id: "manual", intent: kind === "video" ? "character" : "edit", vendorTerm: "多参考",
+        hint: "动作", slots, params: [], promptRequired: true }],
+    } };
+    const customCall = { script, updatedAt: "t",
+      ...(override ? { modes: { manual: { script: override, updatedAt: "t" } } } : {}) };
+    const catalog = state({
+      vendors: [vendor({ authType: "none" })],
+      models: [model({ kind, meta, customCall })],
+    });
+    const rows = deriveModelListing(catalog);
+    const agent = agentModelEntriesFromCatalog(catalog);
+    expect(rows).toHaveLength(1);
+    expect(agent).toHaveLength(1);
+    return { references: rows[0]!.references, entry: agent[0]!.entry };
+  }
+
+  function references(...args: Parameters<typeof projected>) {
+    const { references, entry } = projected(...args);
+    const slots = entry.modes.flatMap((mode) => mode.slots);
+    expect(slots.some((slot) => slot.kind === "image_ref" || slot.kind === "first_frame")).toBe(references.image);
+    expect(slots.some((slot) => slot.kind === "video_ref")).toBe(references.video);
+    return references;
+  }
+
+  it("只读首帧的模板不能提供参考图或视频，也不列出空的参考方式", () => {
+    expect(references("video", [images, videos], template("submitPollVideo"))).toEqual(none);
+  });
+
+  it("同一方式保留可发送的首帧，不把另一个可选图片槽算成多图", () => {
+    const { references: support, entry } = projected("video", [first, images, videos], template("submitPollVideo"));
+    expect(entry.modes).toMatchObject([{ modeId: "manual", consumesAnchors: ["firstFrame"], slots: [{ kind: "first_frame", max: 1 }] }]);
+    expect(support).toEqual({
+      ...none, image: true, referenceModes: ["image_to_video"],
+    });
+  });
+
+  it("模板读不到必需的视频时，单送首帧也无法满足该方式", () => {
+    const { references: support, entry } = projected("video", [first, { ...videos, min: 1 }], template("submitPollVideo"));
+    expect(support).toEqual(none);
+    expect(entry).toMatchObject({ modelId: "m", defaultModeId: "", modes: [] });
+  });
+
+  it("首尾同方式以及未限定张数的数组在规格和目录中都支持多图", () => {
+    const last = { ...first, kind: "last_frame", label: "尾帧" };
+    const unlimited = { kind: "image_ref", min: 0, label: "参考图" };
+    for (const slots of [[first, last], [unlimited]]) {
+      const { references: support, entry } = projected("video", slots, "return { assets: [] }");
+      expect(support.multiImage).toBe(true);
+      expect(modelSpecRow(entry).accepts.multiImage).toBe(true);
+    }
+  });
+
+  it("生图模板没有参考输入，方式专用的改图模板按声明保留多图", () => {
+    const generate = template("openaiImage");
+    expect(references("image", [images], generate)).toEqual(none);
+    const edit = template("chatMultimodalEdit");
+    expect(references("image", [images], edit, generate)).toEqual(none);
+    expect(references("image", [images], generate, edit)).toEqual({
+      ...none, image: true, multiImage: true, referenceModes: ["image_edit"],
+    });
+  });
+
+  it("改写的方式优先于原样通用模板，仍按声明列出多图和视频", () => {
+    const script = "return http.post('/manual', { images: references.images, videos: references.videos })";
+    expect(references("video", [images, videos], template("submitPollVideo"), script)).toEqual({
+      ...none, image: true, multiImage: true, video: true, referenceModes: ["image_to_video"],
+    });
   });
 });
 

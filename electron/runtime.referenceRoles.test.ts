@@ -29,8 +29,7 @@ import { guardTestNetworkUrl, TestNetworkBlockedError } from "./testNetworkGuard
 import { applySystemProxy } from "./systemProxy";
 import { CUSTOM_CALL_TEMPLATES } from "./catalog/customCallContract";
 import { buildWorld } from "../tests/world";
-import { mintSpendGrant } from "./spendGrant";
-import { consumeTaskSpend } from "./tasks/taskSpend";
+import { admitApprovedRequest, approvedRequestDigest, type TaskCharge } from "./productionRun/runApprovedAdmission";
 import { runTask } from "./runtime";
 
 // 域单测的 fetch 替身不做重定向。这里单独走真实 appFetch、测试网络闸和回环套接字。
@@ -116,10 +115,16 @@ describe("手填脚本角色与发送形态", () => {
     });
     const restore = world.activate();
     onTestFinished(() => { restore(); world.cleanup(); });
-    const spendGate = vi.fn(consumeTaskSpend);
-    const run = (extras: Record<string, unknown>, grant = true) => runTask({ vendor: vendorKey, request: {
-      kind: "image_to_video", prompt: "move", extras: { ...extras, modelKey, nodeId: "target", grantId: grant ? mintSpendGrant({ nodeIds: ["target"] }) : "" },
-    } }, { spendGate });
+    const spendGate = vi.fn<(charge: TaskCharge) => void>();
+    const run = (extras: Record<string, unknown>, grant = true) => {
+      const payload = { vendor: vendorKey, request: {
+        kind: "image_to_video", prompt: "move", extras: { ...extras, modelKey, nodeId: "target" },
+      } };
+      return runTask(payload, admitApprovedRequest(approvedRequestDigest(payload), (charge) => {
+        spendGate(charge);
+        return grant;
+      }));
+    };
     return { run, spendGate };
   }
 

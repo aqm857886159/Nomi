@@ -54,6 +54,7 @@ import { desktopT } from "./desktopStrings";
 import { PreSendError } from "./shared/generationDefiniteSendRefusal";
 import { runTask } from "./runtime";
 import { approvedSend } from "./tasks/approvedRunTestUtils";
+import { LOCAL_ONLY_ADMISSION } from "./productionRun/runApprovedAdmission";
 
 const META = { archetypeId: "rh-seedream-4.5" };
 
@@ -314,7 +315,7 @@ describe("手填多参考从登记到发送", () => {
   it.each([[1, 0], [2, 0], [1, 1], [3, 1], [0, 1], [0, 0]] as const)("图 %i 张、视频 %i 段全部按连线顺序送达同一次调用", async (n, v) => {
     const { build } = register();
     const { vendor, request } = build(n, v);
-    const result = await runTask({ vendor, request: { ...request, extras: { ...request.extras, grantId: mintSpendGrant({ nodeIds: ["target"] }) } } });
+    const result = await runTask(...approvedSend({ vendor, request }));
     expect(result.status).toBe("succeeded");
     expect(sent).toEqual([{ url: "https://relay.example.com/manual", body: {
       modeId: "default", taskKind: "image_to_video", images: images.slice(0, n), videos: videos.slice(0, v),
@@ -326,7 +327,7 @@ describe("手填多参考从登记到发送", () => {
     const { vendor, request } = build(2, 1);
     expect(request.extras?.referenceImageUrls).toEqual(images.slice(0, 3));
     expect(request.extras?.referenceVideoUrls).toEqual(videos.slice(0, 1));
-    await runTask({ vendor, request: { ...request, extras: { ...request.extras, grantId: mintSpendGrant({ nodeIds: ["target"] }) } } });
+    await runTask(...approvedSend({ vendor, request }));
     expect(sent.map((item) => item.body)).toEqual([expect.objectContaining({ images: images.slice(0, 3), videos: videos.slice(0, 1) })]);
   });
 
@@ -341,7 +342,7 @@ describe("手填多参考从登记到发送", () => {
     const { row, build } = register({ template: false });
     expect(row).toMatchObject({ publishedModes: ["image_to_video"], availability: { usable: true } });
     const { vendor, request } = build(1, 1);
-    await runTask({ vendor, request: { ...request, extras: { ...request.extras, grantId: mintSpendGrant({ nodeIds: ["target"] }) } } });
+    await runTask(...approvedSend({ vendor, request }));
     expect(sent.map((item) => item.body)).toEqual([expect.objectContaining({ images: images.slice(0, 1), videos: videos.slice(0, 1) })]);
   });
 
@@ -370,16 +371,16 @@ describe("手填多参考从登记到发送", () => {
   ] as const)("直调无模板也按同一声明拒发超限 %s，发送前就能读出数量", async (context, refs, max, count) => {
     const { row } = register({ template: false, max: 2 });
     await expect(runTask({ vendor: row.vendorKey, request: { kind: "image_to_video", prompt: "move",
-      extras: { modelKey: row.modelKey, grantId: "", ...refs },
-    } })).rejects.toMatchObject({ refusalCode: "reference-limit-exceeded", refusalParams: { context, max, count } });
+      extras: { modelKey: row.modelKey, ...refs },
+    } }, LOCAL_ONLY_ADMISSION)).rejects.toMatchObject({ refusalCode: "reference-limit-exceeded", refusalParams: { context, max, count } });
     expect(sent).toHaveLength(0);
   });
 
   it("必需两张时，一张仍须拒发", async () => {
     const { row } = register({ template: false, min: 2 });
     await expect(runTask({ vendor: row.vendorKey, request: { kind: "image_to_video", prompt: "move",
-      extras: { modelKey: row.modelKey, grantId: "", referenceImages: images.slice(0, 1) },
-    } })).rejects.toMatchObject({ code: "mode_input_missing" });
+      extras: { modelKey: row.modelKey, referenceImages: images.slice(0, 1) },
+    } }, LOCAL_ONLY_ADMISSION)).rejects.toMatchObject({ code: "mode_input_missing" });
     expect(sent).toHaveLength(0);
   });
 });

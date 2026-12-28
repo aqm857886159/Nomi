@@ -33,7 +33,8 @@ import { replaceCustomCapabilityContractMeta } from "./shared/modelArchetypes";
 import type { GenerationCanvasNode } from "../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { buildCatalogTaskRequest } from "../src/workbench/generationCanvas/runner/catalogTaskActions";
 import { resolveGenerationReferences } from "../src/workbench/generationCanvas/runner/generationReferenceResolver";
-import { mintSpendGrant } from "./spendGrant";
+import { LOCAL_ONLY_ADMISSION } from "./productionRun/runApprovedAdmission";
+import { approvedSend } from "./tasks/approvedRunTestUtils";
 import { runTask } from "./runtime";
 
 // 域单测的 fetch 替身不做重定向。这里单独走真实 appFetch、测试网络闸和回环套接字。
@@ -120,9 +121,12 @@ describe("多参考落格和本机回环", () => {
       id: "target", kind, title: "target", prompt: "move", position: { x: 0, y: 0 },
       meta: replaceCustomCapabilityContractMeta({ modelVendor: vendorKey, modelKey }, meta),
     };
-    const run = (extras: Record<string, unknown>, grant = true) => runTask({ vendor: vendorKey, request: {
-      kind: taskKind, prompt: "move", extras: { ...extras, modelKey, nodeId: target.id, grantId: grant ? mintSpendGrant({ nodeIds: [target.id] }) : "" },
-    } });
+    const run = (extras: Record<string, unknown>, grant = true) => {
+      const payload = { vendor: vendorKey, request: {
+        kind: taskKind, prompt: "move", extras: { ...extras, modelKey, nodeId: target.id },
+      } };
+      return grant ? runTask(...approvedSend(payload)) : runTask(payload, LOCAL_ONLY_ADMISSION);
+    };
     const send = (uploads: Record<string, unknown>, inputs: Array<[string, "image" | "video", "reference" | "first_frame" | "last_frame"]>) => {
       const node = { ...target, meta: { ...target.meta, ...uploads } };
       const sources = inputs.map(([url, type], i): GenerationCanvasNode => ({
