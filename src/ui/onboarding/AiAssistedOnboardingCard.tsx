@@ -47,34 +47,16 @@ export type AiAssistedOnboardingCardProps = {
   onOpenAssistantConnections: () => void
 }
 
-export function AiAssistedOnboardingCard({
-  task,
-  info,
-  progress,
-  onOpenAssistantConnections,
-}: AiAssistedOnboardingCardProps): JSX.Element {
+function useAssistedGuide(
+  host: AssistantClientKey | AssistedOnboardingHost,
+  info: McpInfo | null,
+  task?: ConnectedModelTask,
+) {
   const { t } = useTranslation()
-  const hosts: readonly (AssistantClientKey | AssistedOnboardingHost)[] = task?.clients ?? ASSISTED_ONBOARDING_HOSTS
-  const [chosenHost, setHost] = React.useState<AssistantClientKey | AssistedOnboardingHost>()
-  const host = chosenHost && hosts.includes(chosenHost) ? chosenHost : task ? task.clients[0] : 'claude'
   const copyRevision = React.useRef(0)
   const [copied, setCopied] = React.useState(false)
   const [copyError, setCopyError] = React.useState('')
   const [previewOpen, setPreviewOpen] = React.useState(false)
-  // 容器按会话挂载卡片。返回指引只影响本次展示，不确认交接单或修改任务。
-  const [returnedToGuide, setReturnedToGuide] = React.useState(false)
-
-  function returnToGuide() {
-    // 只预选能确认的宿主。「其它」会带上 MCP 凭证，仍由用户自己选。
-    const owner = ASSISTED_ONBOARDING_HOSTS.find(key =>
-      key !== 'other' && ASSISTED_ONBOARDING_CLIENT_KEYS[key] === progress?.clientKey,
-    )
-    if (owner) setHost(owner)
-    setReturnedToGuide(true)
-  }
-
-  const clientKey = host === 'other' ? null : host
-  const hostLabel = clientKey ? ASSISTANT_CLIENT_LABEL[clientKey] : t('onboardingProviders.assistedOnboarding.otherHost')
   const server = !task && host === 'other' && info?.tokenReady ? info.server : null
   const mcpSnippet = server && genericMcpSnippet(server)
   const prompt = task
@@ -117,10 +99,38 @@ export function AiAssistedOnboardingCard({
     }
   }
 
+  const clientKey = host === 'other' ? null : host
+  const hostLabel = clientKey ? ASSISTANT_CLIENT_LABEL[clientKey] : t('onboardingProviders.assistedOnboarding.otherHost')
   // 这一行只说得起「配置里有没有这条」——**不是**「还连不连得上」。真握手要 spawn 一次，
   // 那件事的家在 ConnectAssistantCard（实连验证），本卡不许再起一份（P1）。
   // 所以文案也只敢说到这个份上：写「已连上」就是在替一次没做过的握手打包票。
   const configured = clientKey && info ? info.clients[clientKey]?.installed === true : null
+
+  return { configured, hostLabel, mcpSnippet, headings, prompt, copied, copyError, handleCopy, previewOpen, setPreviewOpen }
+}
+
+export function AiAssistedOnboardingCard({
+  task,
+  info,
+  progress,
+  onOpenAssistantConnections,
+}: AiAssistedOnboardingCardProps): JSX.Element {
+  const { t } = useTranslation()
+  const hosts: readonly (AssistantClientKey | AssistedOnboardingHost)[] = task?.clients ?? ASSISTED_ONBOARDING_HOSTS
+  const [chosenHost, setHost] = React.useState<AssistantClientKey | AssistedOnboardingHost>()
+  const host = chosenHost && hosts.includes(chosenHost) ? chosenHost : task ? task.clients[0] : 'claude'
+  const { configured, hostLabel, mcpSnippet, headings, prompt, copied, copyError, handleCopy, previewOpen, setPreviewOpen } = useAssistedGuide(host, info, task)
+  // 容器按会话挂载卡片。返回指引只影响本次展示，不确认交接单或修改任务。
+  const [returnedToGuide, setReturnedToGuide] = React.useState(false)
+
+  function returnToGuide() {
+    // 只预选能确认的宿主。「其它」会带上 MCP 凭证，仍由用户自己选。
+    const owner = ASSISTED_ONBOARDING_HOSTS.find(key =>
+      key !== 'other' && ASSISTED_ONBOARDING_CLIENT_KEYS[key] === progress?.clientKey,
+    )
+    if (owner) setHost(owner)
+    setReturnedToGuide(true)
+  }
 
   if (task && !task.clients.length) return <></>
   const Container = task ? 'section' : 'details'

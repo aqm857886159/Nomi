@@ -20,12 +20,13 @@ export function useAssistantSnapshot(active: boolean): AssistantSnapshot {
       const now = Date.now()
       setSnapshot(previous => {
         const changedAt = { ...previous.changedAt }
-        // 同一个名字换绑到别的启动路径后，原先那次已连接的证据失效。
+        // 启动路径、配置版本或归属变更后，等该客户端重新握手。
         if (previous.info) for (const key of ASSISTANT_CLIENT_ORDER) {
           const before = previous.info.clients[key]
           const next = info?.clients[key]
           if (before?.configuredSettingsDir !== next?.configuredSettingsDir || before?.configuredCommand !== next?.configuredCommand
             || before?.configPath !== next?.configPath || before?.configState !== next?.configState
+            || before?.revision !== next?.revision || before?.entryNotOwned !== next?.entryNotOwned
             || before?.installed !== next?.installed || before?.appInstalled !== next?.appInstalled) changedAt[key] = now
         }
         return { info, changedAt }

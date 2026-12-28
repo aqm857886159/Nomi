@@ -34,6 +34,8 @@ let configured = false
 let hasUsage = true
 let clientState = 'current'
 let locationId = 'current-host'
+let revision = 'entry-1'
+let entryNotOwned = false
 let secondClient = false
 const buttons = (label: string) => Array.from(host.querySelectorAll('button')).filter(b => b.textContent?.trim() === label)
 async function click(element: HTMLElement | null | undefined) {
@@ -62,6 +64,8 @@ beforeEach(async () => {
   hasUsage = true
   clientState = 'current'
   locationId = 'current-host'
+  revision = 'entry-1'
+  entryNotOwned = false
   secondClient = false
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: true }))
@@ -72,7 +76,7 @@ beforeEach(async () => {
     mcpInfo: () => ({
     tokenReady: true, rpcRunning: true, trustedHosts: [],
     clients: {
-      codex: { installed: configured, appInstalled: true, configState: configured ? clientState : 'absent', configuredSettingsDir: locationId },
+      codex: { installed: configured, appInstalled: true, configState: configured ? clientState : 'absent', configuredSettingsDir: locationId, revision, entryNotOwned },
       claude: { installed: true, appInstalled: true, configState: secondClient ? 'current' : 'launcher-elsewhere' },
       workbuddy: { installed: true, appInstalled: false, configState: 'current' },
     },
@@ -133,9 +137,10 @@ describe('assisted recovery', () => {
     expect(host.textContent).not.toMatch(/private-proof|local-only|MCP config|Skill file/)
   })
 
-  it.each(['no app', 'no activity'])('review leaves only manual setup with %s and no run statistics', async reason => {
+  it.each(['no app', 'no activity', 'foreign configuration'])('review leaves only manual setup with %s and no run statistics', async reason => {
     configured = reason !== 'no app'
     hasUsage = reason !== 'no activity'
+    entryNotOwned = reason === 'foreign configuration'
     await render()
     expect(buttons('Set up with an assistant')).toHaveLength(0)
     expect(buttons('Set up myself')).toHaveLength(2)
@@ -147,11 +152,13 @@ describe('assisted recovery', () => {
     expect(writeText).not.toHaveBeenCalled()
   })
 
-  it.each(['launcher-elsewhere', 'auth-stale', 'changed-location'])('review drops a prior session on %s', async state => {
+  it.each(['launcher-elsewhere', 'auth-stale', 'changed-location', 'changed-revision', 'entry-not-owned'])('review drops a prior session on %s', async state => {
     await render()
     await click(buttons('Set up with an assistant')[1])
     expect(by('[data-assisted-onboarding-copy]')).toBeTruthy()
     if (state === 'changed-location') locationId = 'another-host'
+    else if (state === 'changed-revision') revision = 'entry-2'
+    else if (state === 'entry-not-owned') entryNotOwned = true
     else clientState = state
     await act(async () => { window.dispatchEvent(new Event('nomi-automation-policy-changed')) })
     expect(by('[data-assisted-onboarding-copy]')).toBeNull()
@@ -188,8 +195,10 @@ describe('assisted recovery', () => {
     await render({ ...base, recovery: { reasonCode: 'submission_unknown', userAction: 'reconcile_or_contact_provider' } })
     expect(buttons('Set up with an assistant')).toHaveLength(0)
     expect(buttons('Retry')).toHaveLength(0)
-    await render({ ...base, certificationOperations: { item: { operationKey: 'operation', submissionState: 'unknown' } } })
-    expect(buttons('Set up with an assistant')).toHaveLength(0)
+    for (const submissionState of ['submitting', 'submitted', 'unknown', 'settled', 'idle'] as const) {
+      await render({ ...base, certificationOperations: { item: { operationKey: 'operation', submissionState } } })
+      expect(buttons('Set up with an assistant')).toHaveLength(submissionState === 'idle' || submissionState === 'settled' ? 2 : 0)
+    }
     for (const vendorKey of ['atlas\nprivate', 'sk-fake-invalid-sentinel', 'a'.repeat(200)]) {
       await render({ ...base, vendorKey })
       expect(buttons('Set up with an assistant')).toHaveLength(0)

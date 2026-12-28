@@ -469,7 +469,7 @@
         "unknown"
       ],
       "reason": "CERTIFICATION_SUBMISSION_STATES 是付费认证单次远端提交的耐久状态机：idle 尚未提交，submitting 已在 create 前落盘，submitted 已取得远端任务标识，unknown 表示受理结果不确定且只准 reconcile，settled 表示该提交已得到确定结果；它是本地防重复花费边界，不等同于 Provider Adapter 展示阶段。",
-      "site": "electron/integrationCertification/types.ts::variable:CERTIFICATION_SUBMISSION_STATES/as-const"
+      "site": "electron/shared/contracts/providerAdapterContract.ts::variable:CERTIFICATION_SUBMISSION_STATES/as-const"
     },
     {
       "members": [

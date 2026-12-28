@@ -11,7 +11,7 @@ import type { AssistantCheckResults } from './assistantConnectionContext'
 import type { AssistedModelTask } from './adapterFailureAdvice'
 import { genericMcpSnippet } from './mcpGenericSnippet'
 import skillMarkdown from '../../../agent-skills/nomi-add-model/SKILL.md?raw'
-import { ASSISTANT_CLIENT_ORDER, resolveAssistantConnection, type AssistantClientKey } from './assistantActivationState'
+import { ASSISTANT_CLIENT_ORDER, resolveAssistantClient, type AssistantClientKey } from './assistantActivationState'
 
 /**
  * 卡上的宿主分段。前三个是 Nomi 能一键写配置、且用户真会带来的宿主（设计定稿 §Main）；
@@ -54,8 +54,8 @@ export function connectedModelAssistants(
     if (!client?.appInstalled || !client.installed || !record?.lastSeenAt) return false
     if (record.lastSeenAt <= (changedAt[target] ?? 0)) return false
     if (!['current', 'development', 'migrated-http', 'migrated-forwarder'].includes(client.configState)) return false
-    return resolveAssistantConnection({
-      target, installed: true, staleShape: false, elsewhere: false,
+    return resolveAssistantClient({
+      target, entry: client,
       verifyPhase: checks[target] ?? null, trustedHosts: info.trustedHosts, usage: record, now,
     }).headerStatus === 'ok'
   })
