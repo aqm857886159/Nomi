@@ -50,6 +50,7 @@ import {
 } from './taskCenterProjection'
 import { buildProductionRunTaskRows, productionRunTaskLabels } from './productionRunTaskCenter'
 import { buildExportJobTaskRows, exportJobTaskLabels, withPreviewExport } from './exportJobTaskCenter'
+import { dismissPreviewExportSuccess } from '../preview/previewExportFeedback'
 import { requestPreviewExportCancel, usePreviewExportState } from '../preview/previewExportRequest'
 import { ProductionRunTaskCard } from '../production/ProductionRunTaskCard'
 import { useProductionStatus } from '../production/useProductionStatus'
@@ -384,6 +385,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
           const next = await loadExportPlayback(row)
           if (ticket !== pendingPlay.current || next === null || next?.signal.aborted) return
           if (!next) throw new Error('Export playback unavailable')
+          if (action.kind === 'reveal_export_output') dismissPreviewExportSuccess(action.projectId, action.relativePath)
           setPlayback(next)
           return
         }

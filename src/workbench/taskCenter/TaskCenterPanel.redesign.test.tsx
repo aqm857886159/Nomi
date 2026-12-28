@@ -2,6 +2,7 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
+import { notifications, notificationsStore } from '@mantine/notifications'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
@@ -11,6 +12,7 @@ import { TaskCenterPanel } from './TaskCenterPanel'
 import { useProductionRunStore } from '../production/productionRunStore'
 import { productionRunApi } from '../production/productionRunApi'
 import type { ProductionRun } from '../../../electron/shared/contracts/productionRunTypes'
+import { reportPreviewExportSuccess } from '../preview/previewExportFeedback'
 import { publishPreviewExportState, registerPreviewExportCancelHandler, requestPreviewExportCancel, resetPreviewExportState } from '../preview/previewExportRequest'
 import { useTaskCenterOverlayStore } from './taskCenterOverlayStore'
 import type { ExportJobSnapshot } from '../../../electron/shared/contracts/exportJobManager'
@@ -110,8 +112,14 @@ describe('TaskCenterPanel Option 2A redesign', () => {
   })
 
   const relativeOutputPath = 'exports/final.mp4'
-  const grade = { contentDecoded: true, width: 90, height: 160, durationSeconds: 4, audio: 'none', audioExpected: false, black: 'some' }
+  const grade = { contentDecoded: true, width: 90, height: 160, durationSeconds: 4, audio: 'none', audioExpected: false, black: 'some' } as const
   const selfCheck = { ...grade, blackRanges: [{ startSeconds: 1, endSeconds: 2 }, { startSeconds: 3, endSeconds: 3.96 }] }
+  const reportFilm = (projectId: string, relativePath: string) =>
+    reportPreviewExportSuccess({ projectId, relativePath, selfCheck, actionLabel: 'Show in folder' })
+  const notices = () => {
+    const { notifications: shown, queue } = notificationsStore.getState()
+    return [...shown, ...queue].map(item => item.id)
+  }
   const receipt = { verified: true, status: 'succeeded', jobId: 'finished', relativeOutputPath, selfCheck }
   const job = {
     id: 'finished', projectId: 'proj-1', status: 'succeeded', result: { relativeOutputPath, selfCheck },
@@ -130,8 +138,14 @@ describe('TaskCenterPanel Option 2A redesign', () => {
     vi.stubGlobal('nomiDesktop', { exports: { verify, showInFolder } })
     const p = await renderPanel([job])
     try {
+      reportFilm('proj-1', relativeOutputPath)
+      reportFilm('proj-2', relativeOutputPath)
+      reportFilm('proj-1', 'exports/other.mp4')
+      expect(notices()).toEqual(['export:proj-1:exports/final.mp4', 'export:proj-2:exports/final.mp4', 'export:proj-1:exports/other.mp4'])
+      expect(verify).not.toHaveBeenCalled()
       expect(document.body.textContent).toContain(i18n.t('timelinePreview.exportCheck.blackRange', { from: 1, to: 2 }))
       await openFilm()
+      expect(notices()).toEqual(['export:proj-2:exports/final.mp4', 'export:proj-1:exports/other.mp4'])
       expect(showInFolder).not.toHaveBeenCalled()
       expect(verify).toHaveBeenCalledWith('finished')
       const video = document.querySelector<HTMLVideoElement>('[data-asset-preview-dialog] video')!
@@ -156,6 +170,7 @@ describe('TaskCenterPanel Option 2A redesign', () => {
       act(() => gap.click())
       expect(document.querySelector<HTMLVideoElement>('[data-asset-preview-dialog] video')!.currentTime).toBe(2)
     } finally {
+      notifications.clean()
       await p.cleanup()
       session.dispose()
       vi.unstubAllGlobals()
@@ -174,6 +189,7 @@ describe('TaskCenterPanel Option 2A redesign', () => {
     vi.stubGlobal('nomiDesktop', { exports: { verify, showInFolder } })
     const p = await renderPanel([job])
     try {
+      reportFilm('proj-1', relativeOutputPath)
       await openFilm()
       expect(document.querySelector('[data-asset-preview-dialog]')).toBeNull()
       await openFilm()
@@ -185,9 +201,11 @@ describe('TaskCenterPanel Option 2A redesign', () => {
         resolve(receipt)
       })
       expect(verify).toHaveBeenCalledTimes(3)
+      expect(notices()).toContain('export:proj-1:exports/final.mp4')
       expect(document.querySelector('[data-asset-preview-dialog]')).toBeNull()
       expect(showInFolder).not.toHaveBeenCalled()
     } finally {
+      notifications.clean()
       await p.cleanup()
       session.dispose()
       vi.unstubAllGlobals()
