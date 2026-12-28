@@ -20,7 +20,7 @@ const { isTimelineTool } = tsxRequire('../../electron/shared/timeline/timelineTo
 
 /** 写入类工具（算「工具写对率」的分母）。generate 是请示卡，不是入参写入，不在里面。 */
 const OTHER_WRITES = new Set([
-  'write_node_text', 'arrange_canvas', 'stage_shot', 'make_artifact',
+  'write_node_text', 'link_canvas_nodes', 'tidy_canvas', 'stage_shot', 'make_artifact',
   'write_script', 'undo', 'delete_from_canvas',
 ])
 /** 「第一个写入动作」的候选：写入类 + generate。 */

@@ -39,7 +39,7 @@ describe("动词声明 · 装配期不变量", () => {
       .toThrow(/implies "read"/);
     expect(() => assemble(mutate("read_timeline", (d) => ({ ...d, nextAction: "user_sees_panel" }))))
       .toThrow(/read-only but promises/);
-    expect(() => assemble(mutate("arrange_canvas", (d) => ({ ...d, operationEffects: { create_canvas_nodes: "read" } } as VerbDeclaration))))
+    expect(() => assemble(mutate("link_canvas_nodes", (d) => ({ ...d, operationEffects: { create_canvas_nodes: "read" } } as VerbDeclaration))))
       .toThrow(/per-operation effects/);
     // 内部 profile 里出现 spend：先绕过契约对账（用一个真的付费契约）也过不了「内部不投 spend」。
     expect(() => assemble([...VERB_DECLARATIONS, {
@@ -58,7 +58,7 @@ describe("动词声明 · 装配期不变量", () => {
     expect(() => assemble(mutate("read_script", (d) => ({ ...d, describe: { ...d.describe, does: `Reads. ${"x".repeat(200)}` } }))))
       .toThrow(/at most 160 characters/);
     // 合法近邻：schema 自己的枚举值可以出现在描述里。
-    expect(() => assemble(mutate("arrange_canvas", (d) => ({ ...d, describe: { ...d.describe, params: `${d.describe.params} links batches nodes.` } }))))
+    expect(() => assemble(mutate("link_canvas_nodes", (d) => ({ ...d, describe: { ...d.describe, params: "links reference nodes." } }))))
       .not.toThrow();
   });
 
@@ -83,14 +83,14 @@ describe("动词声明 · 装配期不变量", () => {
     expect(() => assemble(mutate("read_script", (d) => ({ ...d, mcpGuidelines: ["先读文稿。"] }))))
       .toThrow(/mcpGuidelines\[0\]/);
     expect(proseWithoutQuotedExamples("Display name, in the user's language (e.g. '林夏' / '天台').")).not.toMatch(/[一-鿿]/);
-    expect(() => assemble(mutate("arrange_canvas", (d) => ({ ...d, examples: [{ when: "Create one node:", arguments: { links: [{ fromId: "node-a", toId: "node-b", role: "character_ref" }] } }] }))))
+    expect(() => assemble(mutate("link_canvas_nodes", (d) => ({ ...d, examples: [{ when: "Create one node:", arguments: { links: [{ fromId: "node-a", toId: "node-b", role: "character_ref" }] } }] }))))
       .not.toThrow();
   });
 
   it("A4 · 不与付费边界矛盾：手写的后果句抛；后果句只能由 effect × nextAction 派生", () => {
     expect(() => assemble(mutate("generate", (d) => ({ ...d, describe: { ...d.describe, does: "This host cannot preview or start paid generation." } }))))
       .toThrow(/hand-writes a consequence/);
-    expect(() => assemble(mutate("arrange_canvas", (d) => ({ ...d, describe: { ...d.describe, useWhen: `${d.describe.useWhen} It never generates.` } }))))
+    expect(() => assemble(mutate("link_canvas_nodes", (d) => ({ ...d, describe: { ...d.describe, useWhen: `${d.describe.useWhen} It never generates.` } }))))
       .toThrow(/hand-writes a consequence/);
     const generate = VERB_DECLARATIONS.find((d) => d.name === "generate")!;
     expect(() => verbConsequence({ ...generate, effect: "read" })).toThrow(/inconsistent/);

@@ -37,7 +37,7 @@ import { cleanupTestTemp, makeTempDir } from "../../scripts/_test-temp.mjs";
 const INTERNAL_VERBS = VERB_DECLARATIONS.filter((verb) => (verb.profiles ?? ["internal", "mcp"]).includes("internal"));
 const STRICT_VERBS = [
   "look_at_canvas", "read_script", "list_models", "check_job", "search_library", "write_script",
-  "make_artifact", "write_node_text", "replace_clip_audio", "undo", "export_video", "cancel_job", "save_skill", "start_model_setup", "ask_user",
+  "make_artifact", "write_node_text", "replace_clip_audio", "undo", "export_video", "cancel_job", "save_skill", "start_model_setup", "ask_user", "tidy_canvas",
 ];
 const BLOCKED_KEYWORDS = [
   "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minLength", "maxLength",
@@ -889,5 +889,51 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
       cleanupTestTemp(tempDir2);
       cleanupTestTemp(responsesDir);
     }
+  });
+
+  it("Slice T4 · 拆平后的四只工具（search_media / inspect_media / link_canvas_nodes / tidy_canvas）结构防呆与边界契约", () => {
+    const byName = (name: string) => INTERNAL_VERBS.find((v) => v.name === name)!;
+    expect(INTERNAL_VERBS.some((v) => v.name === "look_at_media" || v.name === "arrange_canvas")).toBe(false);
+
+    // 1) search_media：纯搜库，拒收 assetId（unrecognized_keys）
+    const search = byName("search_media");
+    expect(search.schema.safeParse({ query: "雨夜", kinds: ["video"], limit: 5 }).success).toBe(true);
+    const searchWithAsset = search.schema.safeParse({ assetId: "asset-1" });
+    expect(searchWithAsset.success).toBe(false);
+    if (!searchWithAsset.success) expect(searchWithAsset.error.issues[0]?.code).toBe("unrecognized_keys");
+
+    // 2) inspect_media：必填 assetId，拒收 query/kinds/limit，强制 endFrame > startFrame
+    const inspect = byName("inspect_media");
+    expect(inspect.schema.safeParse({ assetId: "asset-1" }).success).toBe(true);
+    expect(inspect.schema.safeParse({ assetId: "asset-1", startFrame: 0, endFrame: 120 }).success).toBe(true);
+    expect(inspect.schema.safeParse({}).success).toBe(false);
+    for (const mixed of [{ assetId: "asset-1", query: "雨夜" }, { assetId: "asset-1", kinds: ["video"] }, { assetId: "asset-1", limit: 5 }]) {
+      const parsed = inspect.schema.safeParse(mixed);
+      expect(parsed.success).toBe(false);
+      if (!parsed.success) expect(parsed.error.issues[0]?.code).toBe("unrecognized_keys");
+    }
+    expect(inspect.schema.safeParse({ assetId: "asset-1", startFrame: 30 }).success).toBe(false);
+    expect(inspect.schema.safeParse({ assetId: "asset-1", startFrame: 60, endFrame: 30 }).success).toBe(false);
+
+    // 3) link_canvas_nodes：必填非空 links[]，拒收 tidy/categoryId，且在 prepareArguments 拦截生成类 kind（wrong_verb -> add_shots）
+    const link = byName("link_canvas_nodes");
+    expect(link.schema.safeParse({ links: [{ fromId: "node-char", toId: "node-shot-2", role: "character_ref" }] }).success).toBe(true);
+    expect(link.schema.safeParse({ links: [] }).success).toBe(false);
+    expect(link.schema.safeParse({}).success).toBe(false);
+    expect(link.schema.safeParse({ tidy: true }).success).toBe(false);
+    expect(link.schema.safeParse({ links: [{ fromId: "a", toId: "b" }], categoryId: "cat-1" }).success).toBe(false);
+    expect(() => link.prepareArguments!({ kind: "video", links: [{ fromId: "a", toId: "b" }] }))
+      .toThrow(/add_shots/);
+
+    // 4) tidy_canvas：收 {} 或 { categoryId }，拒收 links，且解锁原生 strict constrainedSampling
+    const tidy = byName("tidy_canvas");
+    expect(tidy.internalGroup).toBe("maintenance");
+    expect(tidy.schema.safeParse({}).success).toBe(true);
+    expect(tidy.schema.safeParse({ categoryId: "shots" }).success).toBe(true);
+    const tidyWithLinks = tidy.schema.safeParse({ links: [{ fromId: "a", toId: "b" }] });
+    expect(tidyWithLinks.success).toBe(false);
+    if (!tidyWithLinks.success) expect(tidyWithLinks.error.issues[0]?.code).toBe("unrecognized_keys");
+    const [tidyTool] = createLaneTools([bindLaneTool(toModelFacingToolSpec(tidy), async () => ({ ok: true, text: "ok" }))]);
+    expect(tidyTool!.constrainedSampling).toEqual({ type: "json_schema", strict: "prefer" });
   });
 });

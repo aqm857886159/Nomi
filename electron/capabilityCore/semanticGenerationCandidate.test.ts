@@ -207,7 +207,7 @@ describe("semantic generation candidate", () => {
       resolveAssetReferenceIdentity: () => undefined,
     });
     expect(attempt).toThrow(/asset-ghost/);
-    expect(attempt).toThrow(/look_at_media/);
+    expect(attempt).toThrow(/search_media/);
     // 阳性对照：同一条路在解析得到时是通的，所以上面的红不是「这条路恒抛」。
     expect(() => semanticCandidateFromParams({
       operationId: "op-present",
@@ -326,7 +326,7 @@ describe("semantic generation candidate", () => {
       "panorama-asset-1700000000",
     ])("gives an actionable canvas-version hint when %s has no library asset", (canvasId) => {
       expect(() => pinAssetReference({ assetId: canvasId }, () => undefined)).toThrow(/版本\/结果 id/);
-      expect(() => pinAssetReference({ assetId: canvasId }, () => undefined)).toThrow(/look_at_media/);
+      expect(() => pinAssetReference({ assetId: canvasId }, () => undefined)).toThrow(/search_media/);
     });
 
     it("keeps the shot/node hint for bare canvas node ids and the plain hint for nonexistent ids", () => {

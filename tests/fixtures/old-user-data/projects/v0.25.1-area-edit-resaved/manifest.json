@@ -1,0 +1,8 @@
+{
+  "release": "v0.25.1",
+  "sourceCommit": "ee69feca7ea48e292b619eb925a3aeb6141ec044",
+  "generator": "generators/zzAreaResaveGen.ts.txt",
+  "projectId": "project-1795707276012-f4tys8",
+  "folder": "project",
+  "input": "electron/projects/v0251LegacyRoundtrip.oldUser.test.ts 最后一条第 1 步存下的项目文件夹（底子是 projects/v0.24.1-readonly-open 里的同一个项目）"
+}
