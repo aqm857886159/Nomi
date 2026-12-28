@@ -81,11 +81,6 @@ export async function generationLockExitJourney(input) {
   const submit = async (expectCard = false) => { await page.locator('[data-composer-host="canvas"] [data-bar-segment="generate"]').first().click(); if (expectCard) await expect(page.locator(dialog)).toBeVisible() }
   const settled = async ids => expect.poll(async () => (await state()).filter(n => ids.includes(n.id) && ['success', 'error', 'recoverable'].includes(n.status)).length, { timeout }).toBe(ids.length)
   const success = async id => confirm('single-recovery', async () => (await state()).find(n => n.id === id)?.status === 'success')
-  const release = async () => {
-    await page.getByRole('button', { name: text('generationCommon.observability.action.releaseRegenerate.alt'), exact: true }).click()
-    await shot(`release-${report.stages.length}`)
-    await confirm('restart-release')
-  }
   try {
     await openStoryboardEditor(page, design.id); await collapseAgentPanel(page)
     proxy.setLimit(2)
@@ -182,23 +177,63 @@ export async function generationLockExitJourney(input) {
     const unknown3 = shotNodes.find(n => n.id !== quota3?.id && current.find(c => c.id === n.id)?.status === 'error')
     assert.ok(quota3 && unknown3)
     const beforeListRetry = proxy.records.length
-    await list(quota3.id); await shot('list-quota')
-    assert.ok(!(await page.locator('[data-list-detail]').innerText()).includes('Error invoking remote method'))
-    await page.locator('[data-list-detail-preview]').getByRole('button', { name: text('generationCommon.observability.action.retry.main'), exact: true }).click(); await success(quota3.id); assert.equal(proxy.records.length, beforeListRetry + 1)
-    await list(unknown3.id); await shot('list-unknown'); report.stages.push('list')
-    assert.equal((await state()).find(n => n.id === unknown3.id).status, 'error')
+    const detail = node => page.locator(`[data-list-detail][data-node-id="${node.id}"]`)
+    await list(quota3.id)
+    await expect(detail(quota3)).toBeVisible()
+    await shot('list-quota')
+    assert.ok(!(await detail(quota3).innerText()).includes('Error invoking remote method'))
+    // 这镜有旧图，失败提示和重试在预览下方。只点同镜头的重试。
+    const failed = '[data-node-below-failure-strip="true"]'
+    await detail(quota3).locator(failed).getByRole('button', { name: text('generationCommon.observability.action.retry.main'), exact: true }).click()
+    await success(quota3.id)
+    assert.equal(proxy.records.length, beforeListRetry + 1)
+    await list(unknown3.id)
+    await expect(detail(unknown3)).toBeVisible()
+    await shot('list-unknown'); report.stages.push('list')
+    const pending = async () => {
+      const node = (await state()).find(n => n.id === unknown3.id)
+      assert.equal(node?.meta?.shotId, unknown3.meta.shotId)
+      assert.equal(node.status, 'error')
+      return node
+    }
+    const previous = (await pending()).runs[0].id
+    assert.ok(previous)
 
     page = await restart()
+    const releaseLabel = text('generationCommon.observability.action.releaseRegenerate.alt')
+    const resendEntry = async surface => {
+      const node = await pending()
+      assert.equal(node.runs[0].id, previous)
+      const host = surface === 'storyboard' ? row(node)
+        : surface === 'list' ? detail(node) : page.locator(`[data-node-id="${node.id}"][data-selected="true"]`)
+      if (surface !== 'storyboard') await expect(host).toHaveAttribute('data-node-id', node.id)
+      if (surface === 'storyboard' || !node.result?.url) {
+        return host.getByRole('button', { name: releaseLabel, exact: true })
+      }
+      // 旧图留在预览时，从同镜头的生成框进重发确认。
+      await expect(host.locator(failed)).toBeVisible()
+      const composer = host.locator(`[data-composer-host="${surface === 'list' ? 'inline' : 'canvas'}"]`)
+      return composer.getByRole('button', { name: text('generationCommon.composer.regenerate'), exact: true })
+    }
     for (const surface of ['canvas', 'list', 'storyboard']) {
       if (surface === 'canvas') await canvas(unknown3.id)
       else if (surface === 'list') await list(unknown3.id)
       else await openStoryboardEditor(page, design.id)
-      assert.equal((await state()).find(n => n.id === unknown3.id).status, 'error')
-      await expect(page.getByRole('button', { name: text('generationCommon.observability.action.releaseRegenerate.alt'), exact: true }).first()).toBeVisible()
+      await expect(await resendEntry(surface)).toBeVisible()
       await shot(`restart-${surface}`)
     }
-    await list(unknown3.id); const beforeRelease = proxy.records.length
-    await release(); await success(unknown3.id); assert.equal(proxy.records.length, beforeRelease + 1)
+    await list(unknown3.id)
+    const beforeRelease = proxy.records.length
+    await (await resendEntry('list')).click()
+    await expect(page.locator(dialog)).toContainText(text('generationCommon.spend.resend.unknown'))
+    await expect(page.locator(dialog).getByRole('button', { name: releaseLabel, exact: true })).toBeVisible()
+    await shot(`release-${report.stages.length}`)
+    assert.equal(proxy.records.length, beforeRelease)
+    assert.equal((await pending()).runs[0].id, previous)
+    await confirm('restart-release')
+    await success(unknown3.id)
+    assert.equal(proxy.records.length, beforeRelease + 1)
+    assert.ok((await state()).find(n => n.id === unknown3.id).runs.some(run => run.id === previous))
     await shot('restart-released'); report.stages.push('restart')
     report.observations.referenceRequests = proxy.records.filter(record => record.referenceCount > 0).map(record => ({ sequence: record.sequence, at: record.at, hostingConsentBeforeRequest: report.observations.hostingConsents.some(consent => consent.at <= record.at) }))
     report.imagesForwarded = proxy.records.filter(r => r.forwarded).length
