@@ -557,7 +557,7 @@ describe('set_aspect_ratio（#488 三条必过反例 + 幂等）', () => {
   it('反例 3：已手调过取景的镜头在切画幅后保留原手调参数（不被覆盖）', async () => {
     const manual16x9 = { fit: 'cover' as const, scale: 1.5, offsetX: 0.12, offsetY: -0.08 }
     const manualEvery = { fit: 'cover' as const, scale: 1.25, offsetX: -0.05, offsetY: 0.04 }
-    const framed = editTimeline(timeline(), [{ kind: 'clip-framing', clipId: 'clip-a', framing: manual16x9 }]).timeline
+    const framed = editTimeline(useWorkbenchStore.getState().timeline, [{ kind: 'clip-framing', clipId: 'clip-a', framing: manual16x9 }]).timeline
     useWorkbenchStore.setState({
       timeline: {
         ...framed,
