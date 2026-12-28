@@ -4,7 +4,7 @@ import { useGenerationCanvasStore } from '../../src/workbench/generationCanvas/s
 import { executeTimelineWriteTarget, type TimelineWriteTargetExecution } from '../../src/workbench/timeline/agent/timelineCapabilityTarget'
 import { viewedAspect } from '../../src/workbench/timeline/composition'
 import { editTimeline, timelineRevision } from '../../src/workbench/timeline/kernel/timelineKernel'
-import { loadTimeline } from '../../src/workbench/timeline/kernel/timelineSavedForm'
+import { loadTimeline, saveTimeline } from '../../src/workbench/timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
 import type { z } from 'zod'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
@@ -558,14 +558,17 @@ describe('set_aspect_ratio（#488 三条必过反例 + 幂等）', () => {
     const manual16x9 = { fit: 'cover' as const, scale: 1.5, offsetX: 0.12, offsetY: -0.08 }
     const manualEvery = { fit: 'cover' as const, scale: 1.25, offsetX: -0.05, offsetY: 0.04 }
     const framed = editTimeline(useWorkbenchStore.getState().timeline, [{ kind: 'clip-framing', clipId: 'clip-a', framing: manual16x9 }]).timeline
+    const saved = saveTimeline(framed, null)
     useWorkbenchStore.setState({
-      timeline: {
-        ...framed,
-        tracks: framed.tracks.map((track) => ({
+      timeline: loadTimeline({
+        ...saved,
+        tracks: saved.tracks.map((track) => ({
           ...track,
-          clips: track.clips.map((clip) => clip.id === 'clip-b' ? { ...clip, framings: { every: manualEvery } } : clip),
+          clips: track.clips.map((clip) => (clip as { id?: string }).id === 'clip-b'
+            ? { ...(clip as Record<string, unknown>), framingIn: { every: manualEvery } }
+            : clip),
         })),
-      },
+      }).timeline,
     })
     const lane = await openTimelineLane()
     await edit('set_aspect_ratio', { aspectRatio: '9:16' }, lane)
