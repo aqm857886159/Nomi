@@ -140,6 +140,9 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
         return refuse('position_needs_picture', 'operation.clipId', `${clipId} is ${'type' in clip ? 'sound' : `a ${clip.style}`}, and only pictures have an order`, there)
       }
       const before = beforeClipId === 'end' ? lastEndOf(others) : frameBefore(timeline, others, beforeClipId), blocks = blocksOf(others)
+      if (layer !== undefined && (layer !== 0 || insert)) {
+        return RULES.move(timeline, { kind: 'move', clipId, startFrame: before, layer, insert, withClipIds }, notes)
+      }
       if (layerOf(timeline, requireClip(timeline, clipId).track.id) !== 0) return changeRow(timeline, [clip], before, { layer: 0 }, notes)
       const { stays, at, time } = reorder([clip], blocks, blocks.filter((block) => block.startFrame < before).length, before)
       if (stays) return timeline

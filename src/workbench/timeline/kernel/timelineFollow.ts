@@ -80,7 +80,8 @@ export function shotUnder(shots: Shots, item: Item): TimelineClip | undefined {
   if (speaker) return speaker
   if (!('type' in item)) {
     const start = { startFrame: item.startFrame, endFrame: item.startFrame + 1 }, here = [main, stills, apart].flatMap((lane) => under(lane, start))
-    return here.find((clip) => clip.sourceNodeId === item.sourceNodeId) ?? here[0]
+    return (item.clipId ? here.find((clip) => clip.id === item.clipId) : undefined)
+      ?? here.find((clip) => clip.sourceNodeId === item.sourceNodeId) ?? here[0]
   }
   if (inMain.has(item.id)) return undefined
   const lifted = inSpareSound.has(item.id) ? under(apart, item).find((clip) => overlapOf(clip, item) === lengthOf(item)) : undefined
@@ -89,11 +90,13 @@ export function shotUnder(shots: Shots, item: Item): TimelineClip | undefined {
     && ![shot, ...[...under(main, item), ...under(stills, item)].filter((other) => overlapOf(other, item) * 2 >= lengthOf(other))].some((one, _, all) => all.some((other) => overlapOf(one, other) === 0))
   return under(main, item).find(holds) ?? (inBackdrop.has(item.id) ? undefined : under(stills, item).find(holds))
 }
-/** 这一条跟的是 shot，光看位置却会认成别的镜头（那一刻上下叠着好几段）：记下它跟的那份素材。平时不记；只动这一格，字和长短不碰。 */
+/** 这一条跟的是 shot，光看位置却会认成别的镜头（那一刻上下叠着好几段）：记下它跟的那份素材；同源切开的两段叠着时再记具体哪一段。平时不记；只动归属，字和长短不碰。 */
 export function signed<T extends TimelineTextClip>(shots: Shots, caption: T, shot: TimelineClip): T {
-  if (caption.spoken || shotUnder(shots, caption)?.sourceNodeId === shot.sourceNodeId) return caption
-  const { id, sourceNodeId: _before, ...rest } = caption
-  return { id, sourceNodeId: shot.sourceNodeId, ...rest } as T // 和读进来时一个次序：没改过的片子存出来一字不差
+  if (caption.spoken || shotUnder(shots, caption)?.id === shot.id) return caption
+  const { id, sourceNodeId: _before, clipId: _beforeClip, ...rest } = caption
+  const bySource = { id, sourceNodeId: shot.sourceNodeId, ...rest } as T // 和读进来时一个次序：没改过的片子存出来一字不差
+  if (shotUnder(shots, bySource)?.id === shot.id) return bySource
+  return { id, sourceNodeId: shot.sourceNodeId, clipId: shot.id, ...rest } as T
 }
 /** 现在有几条字幕归这几段：拖着走、拖着复制时，跟它们一起去的就是这些。 */
 export function captionsRidingWith(timeline: TimelineState, clipIds: readonly string[]): number {
@@ -199,6 +202,9 @@ export function followShots(before: TimelineState, { after, time: mapTime = (fra
     const rows = soundRows(timeline), free = rows.findIndex((row, at) => at >= layer && isFree(row, clip))
     return placeInRow(timeline, [clip], { layer: free < 0 ? rows.length : free })
   }, { ...after, tracks: inPlace })
+  // 换了行的声音段已经落回 tracks：按最终轨道重建 now，保证听出来的字幕和转场按真实位置跟过去、不误判已删。
+  now.clear()
+  for (const track of tracks) for (const clip of track.clips) now.set(clip.id, clip)
   const halfSecond = Math.round(after.fps / 2)
   const edge = ({ now: { startFrame }, shot }: Rider<TimelineTextClip>) => shot ? Math.max(shot.startFrame, Math.min(shot.endFrame, startFrame)) : startFrame
   const landed = apart.size > 0 && after.textClips.length > 0 ? shotsOf({ ...after, tracks }) : null

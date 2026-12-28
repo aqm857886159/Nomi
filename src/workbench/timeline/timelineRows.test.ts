@@ -1,5 +1,8 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import { timelineEditOf } from '../../../electron/shared/timeline/timelineTools'
+import { timelineOperationSchema } from '../../../electron/shared/timeline/timelineOperations'
+import { timelineReceipt } from './agent/timelineReceipt'
 import { captionRows } from './kernel/timelineCaptions'
 import { readTimeline } from './kernel/timelineReading'
 import { editTimeline, type TimelineOperation } from './kernel/timelineKernel'
@@ -279,5 +282,65 @@ describe('上面盖住下面，只有一份先后', () => {
       expect([seen(timeline, frame), exported(frame), pictureShownAt(timeline, frame)?.id]).toEqual([stack, stack, stack.at(-1)])
     }
     expect([10, 40, 100, 130].map((frame) => clipUnderFrame(timeline, frame))).toEqual(['a', 'a', 'b', 'c'])
+  })
+})
+
+describe('跨行配音字幕、切分同源归属与按参照层移动回归', () => {
+  const spans = (timeline: KernelTimeline) => drawnRows(timeline).flatMap(({ track, layer }) =>
+    track.clips.map(({ id, startFrame, endFrame }) => [id, layer, startFrame, endFrame]))
+
+  it('提上去的镜头带配音去新声音行时，配音上的识别字幕跟着走并能一起回到原位', () => {
+    const base = loadTimeline({ tracks: [
+      { id: 'videoTrack', type: 'video', clips: [clip('a', 0, 60), clip('b', 60, 120), clip('c', 120, 180)] },
+      { id: 'audioTrack', type: 'audio', clips: [clip('va', 5, 55, 'audio'), clip('vb', 62, 118, 'audio'), clip('vc', 122, 178, 'audio')] },
+    ] }).timeline
+    const line = { text: '第二镜', sourceNodeId: 'node-vb', startFrame: 70, endFrame: 100 }
+    const before = edit(base, { kind: 'spoken-captions', lines: [line] })
+    expect(before.textClips).toMatchObject([{ ...line, spoken: true }])
+    const up = edit(before, { kind: 'move', clipId: 'b', startFrame: 20, layer: 1, insert: true })
+    expect(up.tracks.flatMap((track) => track.clips).filter((item) => item.id === 'vb')).toMatchObject([{ id: 'vb', startFrame: 22, endFrame: 78 }])
+    expect(up.textClips).toMatchObject([{ ...line, id: before.textClips[0].id, spoken: true, startFrame: 30, endFrame: 60 }])
+    const back = edit(up, { kind: 'move', clipId: 'b', startFrame: 60, layer: 0 })
+    expect(back.textClips).toEqual(before.textClips)
+  })
+
+  it('同源镜头切开成两半，前半提上去后删除主行后半，前半的手写字幕留在原处不误删', () => {
+    const base = loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips: [clip('a', 0, 120)] }] }).timeline
+    const split = edit(base, { kind: 'split', clipId: 'a', atFrame: 60, rightClipId: 'b' })
+    const line = { id: 'typed', text: '左段手写字幕', style: 'caption' as const, startFrame: 5, endFrame: 55 }
+    const before = edit(split, { kind: 'text', action: 'add', ...line })
+    const up = edit(before, { kind: 'move', clipId: 'a', startFrame: 0, layer: 1 })
+    expect(spans(up)).toEqual([['a', 1, 0, 60], ['b', 0, 0, 60]])
+    expect(up.textClips).toMatchObject([line])
+    const after = edit(up, { kind: 'remove', clipIds: ['b'], ripple: true })
+    expect(after.tracks.flatMap((track) => track.clips)).toMatchObject([{ id: 'a', startFrame: 0, endFrame: 60 }])
+    expect(after.textClips).toMatchObject([line])
+  })
+
+  it('move_clips 用 beforeClipId 定位并显式指定上层 layer 时，与指定 startFrame 同等停在上层不推长主行', () => {
+    const withUrl = (type: TimelineClip['type'], id: string, startFrame: number, endFrame: number) =>
+      ({ ...clip(id, startFrame, endFrame, type), url: `nomi-local://x/${id}` })
+    const film = loadTimeline({ tracks: [
+      { id: 'imageTrack', type: 'image', clips: [withUrl('image', 'c', 180, 240)] },
+      { id: 'videoTrack', type: 'video', clips: [withUrl('video', 'a', 0, 90), withUrl('video', 'b', 90, 180)] },
+      { id: 'audioTrack', type: 'audio', clips: [withUrl('audio', 'music', 0, 180)] },
+    ], textClips: [] }).timeline
+    const up = edit(film, { kind: 'move', clipId: 'c', startFrame: 30, layer: 1 })
+    const move = (target: { startFrame: number } | { beforeClipId: string }) => {
+      const request = { clipId: 'c', layer: 1, ...target }
+      const parsed = timelineEditOf('move_clips', { moves: [request] })
+      expect(parsed?.operations).toEqual([{ kind: 'move', ...request }])
+      const operation = timelineOperationSchema.parse(parsed?.operations[0])
+      if (operation.kind !== 'move') throw new Error('Expected a move')
+      const result = editTimeline(up, [operation])
+      expect(result.diagnostics).toEqual([])
+      return { spans: spans(result.timeline), receipt: timelineReceipt(up, result.timeline, [operation], result, []) }
+    }
+    const control = move({ startFrame: 90 })
+    expect(control.spans).toContainEqual(['c', 1, 90, 150])
+    expect(control.spans).toContainEqual(['b', 0, 90, 180])
+    const actual = move({ beforeClipId: 'b' })
+    expect(actual.spans).toEqual(control.spans)
+    expect(actual.receipt.changed).toEqual(control.receipt.changed)
   })
 })
