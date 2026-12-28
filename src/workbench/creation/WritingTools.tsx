@@ -1,8 +1,9 @@
 import React, { type JSX } from 'react'
 import type { Editor } from '@tiptap/react'
-import { IconChevronDown, IconListTree, IconTypography } from '@tabler/icons-react'
+import { IconListTree, IconTypography } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
-import { NomiOverflowRow, TooltipProvider, WorkbenchMenu } from '../../design'
+import { NomiOverflowRow, TooltipProvider, WORKBENCH_MENU_TRIGGER_OPEN_CLASS, WorkbenchButton, WorkbenchMenu } from '../../design'
+import { cn } from '../../utils/cn'
 import { useRichTextActions, type RichTextAction } from '../common/richTextActions'
 import { RichTextActionButton } from '../common/RichTextActionButton'
 import { toMenuItem } from './editorToolbarMenuItem'
@@ -11,7 +12,10 @@ import type { WritingOutline } from './useWritingOutline'
 const headingIds = ['h1', 'h2', 'h3']
 const historyIds = ['undo', 'redo']
 const inlineIds = ['bold', 'italic', 'strike', 'highlight', ...headingIds, 'link']
-const triggerClass = 'inline-flex h-[30px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-nomi-sm px-1.5 text-body-sm text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink'
+const triggerClass = cn(
+  'h-[30px] shrink-0 gap-1 rounded-nomi-sm px-1.5 font-normal text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink',
+  WORKBENCH_MENU_TRIGGER_OPEN_CLASS,
+)
 const iconClass = 'workbench-editor-toolbar__button size-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2'
 
 function WritingStyleMenu({ editor, actions, compact = false }: {
@@ -26,13 +30,12 @@ function WritingStyleMenu({ editor, actions, compact = false }: {
   return (
     <WorkbenchMenu
       trigger={(
-        <button type="button" data-writing-style aria-label={active.label} className={triggerClass}>
-          {compact ? <IconTypography size={16} /> : <>
-            <IconTypography size={16} className="hidden [@container_(max-width:399px)]:inline" />
+        <WorkbenchButton variant="text" chevron data-writing-style aria-label={active.label} className={triggerClass}>
+          {compact ? <IconTypography aria-hidden="true" /> : <>
+            <IconTypography aria-hidden="true" className="hidden [@container_(max-width:399px)]:inline" />
             <span className="[@container_(max-width:399px)]:hidden">{active.label}</span>
           </>}
-          <IconChevronDown size={13} />
-        </button>
+        </WorkbenchButton>
       )}
       items={[{
         kind: 'radio', id: 'style', value: active.id,
@@ -102,10 +105,10 @@ export function OutlineNavigation({ outline }: { outline: WritingOutline }): JSX
   if (!expanded) return (
     <WorkbenchMenu
       trigger={(
-        <button type="button" data-writing-outline aria-label={label} className={triggerClass}>
-          <IconListTree size={16} />
+        <WorkbenchButton variant="text" data-writing-outline aria-label={label} className={triggerClass}>
+          <IconListTree aria-hidden="true" />
           <span className="[@container_(max-width:399px)]:hidden">{label}</span>
-        </button>
+        </WorkbenchButton>
       )}
       items={items.map((_, index) => ({
         id: 'heading-' + index, label: title(index), kind: 'checkbox' as const, checked: index === current,
@@ -118,12 +121,12 @@ export function OutlineNavigation({ outline }: { outline: WritingOutline }): JSX
       className="absolute left-[calc(50%+402px)] right-3 top-[72px] bottom-6 z-10 max-w-[220px] overflow-y-auto text-body-sm text-nomi-ink-60">
       <div className="mb-2 text-caption">{label}</div>
       {items.map(({ depth }, index) => (
-        <button key={index} type="button" title={title(index)} onClick={() => jump(index)}
+        <WorkbenchButton key={index} variant="text" title={title(index)} onClick={() => jump(index)}
           aria-current={index === current ? 'location' : undefined}
-          className="block w-full truncate rounded-nomi-sm py-1 text-left hover:text-nomi-ink aria-[current=location]:font-semibold aria-[current=location]:text-nomi-ink"
+          className="block w-full truncate rounded-nomi-sm py-1 text-left font-normal hover:text-nomi-ink aria-[current=location]:font-semibold aria-[current=location]:text-nomi-ink"
           style={{ paddingInlineStart: (depth - 1) * 12 }}>
           {title(index)}
-        </button>
+        </WorkbenchButton>
       ))}
     </nav>
   )

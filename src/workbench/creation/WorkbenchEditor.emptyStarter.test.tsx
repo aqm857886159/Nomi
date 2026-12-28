@@ -107,7 +107,7 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
 
   const writingCases = [
     { locale: 'zh-CN', full: '拆整篇', part: '拆选段', plan: '分镜方案', add: '新建方案' },
-    { locale: 'en', full: 'Split draft into shots', part: 'Split selection into shots', plan: 'Storyboard plan', add: 'New Storyboard' },
+    { locale: 'en', full: 'Split draft', part: 'Split selection into shots', plan: 'Storyboard plan', add: 'New Storyboard' },
   ]
 
   it.each(writingCases)('writing scope: a single first-line cue ($locale)', async ({ locale }) => {
@@ -155,7 +155,9 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     expect.soft(draft.textContent).toBe(full)
     expect.soft(selection.textContent).toBe(part)
     expect.soft(selection.getAttribute('aria-label')).toBe(part)
-    expect.soft(draft.title).toBe(locale === 'en' ? full : '拆整篇为镜头')
+    const fullAction = locale === 'en' ? 'Split draft into shots' : '拆整篇为镜头'
+    expect.soft(draft.title).toBe(fullAction)
+    expect.soft(draft.getAttribute('aria-label')).toBe(fullAction)
     expect.soft(selection.title).toBe(locale === 'en' ? part : '拆选段为镜头')
     expect.soft(draft.querySelector('svg.tabler-icon-layout-rows')).not.toBeNull()
     expect.soft(selection.closest('[data-placement]')?.getAttribute('data-placement')).toBe('dock')

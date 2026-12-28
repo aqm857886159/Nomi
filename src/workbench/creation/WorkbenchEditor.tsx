@@ -77,7 +77,7 @@ function WorkbenchEditorToolbar({ editor, outline, storyboardPlannerLauncher, st
           size="sm"
           variant="accent"
           className="shrink-0 [@container_(max-width:540px)]:px-2"
-          aria-label={t('creationAi.editor.splitDocument')}
+          aria-label={t('creationAi.editor.splitDocumentTitle')}
           ref={storyboardButton}
           data-document-storyboard
           title={t('creationAi.editor.splitDocumentTitle')}

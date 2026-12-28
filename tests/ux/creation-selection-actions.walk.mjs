@@ -94,7 +94,10 @@ try {
   await win.keyboard.type(SENTENCE)
   await win.keyboard.press('Enter')
   await win.keyboard.type('C')
-  await expect(draft).toHaveText(locale === 'en' ? 'Split draft into shots' : '拆整篇')
+  await expect(draft).toHaveText(uiText(locale, 'creationAi.editor.splitDocument'))
+  const draftAction = uiText(locale, 'creationAi.editor.splitDocumentTitle')
+  await expect(draft).toHaveAccessibleName(draftAction)
+  await expect(draft).toHaveAttribute('title', draftAction)
   await expect(draft).toBeEnabled()
 
   /** 用户那一下：先在正文里点一下，再从句首拖到句尾。返回浏览器里真选中的字。 */

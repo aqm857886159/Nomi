@@ -206,7 +206,7 @@ export const enCreationAi = {
     paragraph: 'Paragraph',
     outline: 'Outline',
     untitledHeading: 'Untitled heading {{number}}',
-    splitDocument: 'Split draft into shots',
+    splitDocument: 'Split draft',
     splitDocumentTitle: 'Split draft into shots',
     documentAria: 'Creation document editor',
   },
