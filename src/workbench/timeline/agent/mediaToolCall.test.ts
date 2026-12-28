@@ -238,6 +238,55 @@ describe('project-scoped media Agent tools', () => {
     }
   })
 
+  it('resolves only the sent canvas image version on the addressed card, including after the asset read', async () => {
+    const session = createProjectSessionTestHarness()
+    await session.open('project-1')
+    const picture = (id: string, assetId: string, versionNo: number) => ({
+      id, type: 'image' as const, assetId, versionNo, createdAt: versionNo, url: 'nomi-local://project-1/assets/' + assetId + '.png',
+    })
+    const other = picture('r2', 'other', 2)
+    const selected = picture('r2', 'selected', 2)
+    const main = picture('r3', 'main', 3)
+    const assets = [other, main, selected].map(entry => ({
+      ...videoAsset, id: entry.assetId, data: { mediaType: 'image', contentType: 'image/png', url: entry.url },
+    }))
+    const first = { id: 'first', kind: 'image' as const, title: 'Same', position: { x: 0, y: 0 }, result: other, history: [other] }
+    const second = { ...first, id: 'second', result: main, history: [main, selected] }
+    const current = useGenerationCanvasStore.getState()
+    const store = (history: typeof second.history) => useGenerationCanvasStore.setState({
+      nodes: [first, { ...second, history }], selectedNodeIds: ['first'],
+    })
+    const payload = { projectId: 'project-1', ids: [], canvasSubjects: [
+      { targetId: second.id, revision: '41', canvasResult: { resultId: selected.id, versionNo: 2 } },
+    ] }
+    const read = () => resolveCanvasAssetIdsOp(payload, { listProjectAssets: async () => assets })
+    try {
+      store(second.history)
+      expect(await read()).toEqual({ resolved: { second: 'selected' }, unhosted: [] })
+      const lookup = await resolveCanvasAssetIdsOp({ projectId: 'project-1', ids: ['r3'], includeCanvasSourceIds: true },
+        { listProjectAssets: async () => assets })
+      expect(lookup).toEqual({ resolved: { r3: 'main' }, unhosted: [], canvasSourceIds: { r3: 'second' } })
+      expect(useGenerationCanvasStore.getState().nodes[1]).toEqual(second)
+      expect(useGenerationCanvasStore.getState().selectedNodeIds).toEqual(['first'])
+      store([main, { ...selected, assetId: 'missing' }])
+      expect((await read()).resolved).toEqual({})
+      store([main, { ...selected, versionNo: 4 }])
+      expect((await read()).resolved).toEqual({})
+      store([main, { ...selected, id: 'replacement' }])
+      expect((await read()).resolved).toEqual({})
+      store(second.history)
+      const removed = await resolveCanvasAssetIdsOp(payload, { listProjectAssets: async () => {
+        store([main])
+        return assets
+      } })
+      expect(removed.resolved).toEqual({})
+      expect(useGenerationCanvasStore.getState().nodes[1]?.result).toEqual(main)
+    } finally {
+      useGenerationCanvasStore.setState({ nodes: current.nodes, selectedNodeIds: current.selectedNodeIds })
+      session.dispose()
+    }
+  })
+
   it('resolves canvas version IDs to library asset IDs and reports unhosted versions honestly', async () => {
     const session = createProjectSessionTestHarness()
     await session.open('project-1')

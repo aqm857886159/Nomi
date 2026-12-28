@@ -200,10 +200,12 @@ export function writeVerbs(): VerbDeclaration[] {
       does: "Request generation of drafted shots under the user's approval policy.",
       useWhen: "After add_shots/add_anchors/update_shots when asked to generate, or to run existing drafts (shotIds).",
       notWhen: "Not for prices (look_at_canvas) or when told not to generate. Edit shots first with update_shots.",
+      params: "For canvas cards, copy node ids from look_at_canvas to shotIds and omit operationId. One plan per call.",
     },
     // 模型面 = `generation.plan` 的 `present` 分支减掉 `operation`，只覆写描述（`verbProjections.ts`）。
     schema: generateModelSchema,
-    examples: [{ when: "Ask the user to approve a draft, and learn what he decided:", arguments: { operationId: "op-1" } }],
+    examples: [{ when: "Generate the selected canvas card.", arguments: { shotIds: ["node-3"] } },
+      { when: "Offer the remaining shots.", arguments: { operationId: "op-1" } }],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["shotIds"] }),
   };
 

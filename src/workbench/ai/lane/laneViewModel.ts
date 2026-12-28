@@ -23,6 +23,7 @@ import { parseQuestionSheet } from '../v4/agentPanelV4Question'
 // 终于按发生顺序出现。
 import type {
   LaneApprovalNote,
+  LaneCanvasReference,
   LaneContextUsage,
   LanePart,
   LanePendingApproval,
@@ -118,6 +119,8 @@ export interface LaneViewModelLabels {
    * 这一层同样不持有技能目录，所以由调用方喂。缺席（设计实验室、单测）= 没有封面。
    */
   skillMedia?(skillKey: string): { cover?: string; preview?: { url: string; type: 'image' | 'video' } } | undefined
+  /** Key by sent reference, not by card: a conversation may cite several versions of the same card. */
+  canvasMedia?: ReadonlyMap<LaneCanvasReference, string | null>
 }
 
 /** 三类各占百分之几：加起来必须正好等于圈上那个数，所以零头给零头最大的那几类。 */
@@ -395,7 +398,15 @@ export function laneViewModel(
         ...(mediaReferences.some(reference=>reference.url===attachment.display?.url)
           ? { reference:mediaReferences.find(reference=>reference.url===attachment.display?.url) } : {}),
       }))
-      const chips = [...fileChips, ...(skillChip ? [skillChip] : [])]
+      const canvasChips = (part.canvasReferences ?? []).map((reference): V4Chip => {
+        const cover = labels.canvasMedia?.get(reference)
+        return {
+          id: `canvas-node:${reference.targetId}`, kind: 'node', label: reference.title,
+          ...(reference.canvasResult ? { versionNo: reference.canvasResult.versionNo } : {}),
+          ...(cover === null ? { deleted: true as const } : cover ? { cover } : {}),
+        }
+      })
+      const chips = [...fileChips, ...(skillChip ? [skillChip] : []), ...canvasChips]
       push({ kind: 'user', text: part.text, ...(part.aboutClipId ? { aboutClipId: part.aboutClipId } : {}), ...(chips.length ? { chips } : {}) })
       continue
     }

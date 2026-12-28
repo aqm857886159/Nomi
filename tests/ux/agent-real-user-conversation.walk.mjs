@@ -19,7 +19,7 @@ import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { flattenRequestText } from './agent-runtime-fixture.mjs'
 import { FIXTURE_IMAGE_HANDLE, FIXTURE_TEXT_MODEL_LABEL } from './agent-runtime-fixture.mjs'
 import {
-  APPROVAL_CARD, ASSISTANT_MESSAGE, CANVAS_PANEL, COMPOSER, COMPOSER_INPUT, COMPOSER_PERMISSION,
+  APPROVAL_CARD, ASSISTANT_MESSAGE, CANVAS_PANEL, COMPOSER, COMPOSER_CHIP, COMPOSER_INPUT, COMPOSER_PERMISSION,
   COMPOSER_SEND, CREATION_PANEL, DOCUMENT, HISTORY_BUTTON, INTERVENTION_CONFIRM,
   INTERVENTION_ESCALATE, PERMISSION_POPOVER, PREVIEW_PANEL, PROCESS, PROCESS_FAILED, QUEUE, QUEUE_ROW, THREAD_ROW, threadRow,
   TOOL_RECEIPT, USER_BUBBLE, chooseAssistantModel, createRuntimeWalk,
@@ -558,6 +558,11 @@ try {
   }
   expect(toolResultText(queueWire.body, 'k-queue-d-read'), '没到快装满的时候，发过的读数一个字不改')
     .toBe(toolResultText(queueBWire.body, 'k-queue-d-read'))
+  // 补写的「第一口」仍是当前选中镜头。停止只结束这次回复，不应清掉下一句的引用。
+  const refillIds = (await shotNodeIds()).filter(id => !nodesAfterCreate.includes(id))
+  expect(refillIds).toHaveLength(1)
+  const selectedShot = canvas.locator(`${COMPOSER} ${COMPOSER_CHIP}[data-v4-chip="node"]`)
+  await expect(selectedShot).toHaveAttribute('data-v4-chip-id', `canvas-node:${refillIds[0]}`)
   const stopRequest = walk.fixture.expectText({ label: 'user stops a new actual stream',
     match: (body) => flattenRequestText(body).includes('K_STOP_ONLY'), reply: { type: 'hold', text: '这一步正在继续检查。' } })
   await sendCanvas(win, 'K_STOP_ONLY：再核对一次这些镜头。')
@@ -565,7 +570,11 @@ try {
   await clickOrFail(canvas.locator(`${COMPOSER}[data-mode="running"] ${COMPOSER_SEND}[aria-label="停止"]`), '停止当前流')
   stopRequest.release({ type: 'text', text: '这一句在取消之后到达，不应变成成功。' })
   await expect(canvas.locator(`${ASSISTANT_MESSAGE}[data-status="interrupted"]`).last()).toBeVisible()
-  await expect(canvas.locator(COMPOSER)).toHaveAttribute('data-mode', 'idle')
+  await expect(canvas.locator(COMPOSER)).toHaveAttribute('data-mode', 'reference')
+  await expect(canvas.locator(`${COMPOSER} ${COMPOSER_SEND}[data-v4-send-intent="send"]`)).toBeDisabled()
+  await expect(selectedShot).toHaveAttribute('data-v4-chip-id', `canvas-node:${refillIds[0]}`)
+  await expect(selectedShot).toBeVisible()
+  await expect(selectedShot).toContainText('第一口')
   for (const marker of ['K_T1_DONE', 'K_T3_DONE', 'K_CANVAS2_DONE', 'K_CANVAS3_DONE']) {
     await expect(canvas, `停止后 ${marker} 必须仍在对话里`).toContainText(marker)
   }

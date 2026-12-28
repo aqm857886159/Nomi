@@ -1,6 +1,7 @@
 // 把生成结果（本地 nomi-local 资源 或 远端 http(s) 链接）另存到用户选定位置，默认落「下载」目录。
 // 统一一条下载路径：图片/视频/素材都走这里（按 url 协议取字节，不为不同类型分叉）。从 main.ts 抽出（规则 12 巨壳净减）。
-import { app, dialog } from "electron";
+import { dialog } from "electron";
+import { downloadsDialogDirectory } from "../runtimePaths";
 import path from "node:path";
 import { existsSync, statSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -71,7 +72,7 @@ export async function downloadAssetToDisk(
   if (!suggested) suggested = `nomi-asset${fallbackExt || ".bin"}`;
   else if (!path.extname(suggested) && fallbackExt) suggested += fallbackExt;
   // 默认目录：上次另存到的目录（仍存在）优先，否则系统下载夹——省得每次手动导航（fb-20260724）。
-  const baseDir = pickDownloadDir(getLastDownloadDir(), app.getPath("downloads"), isDirectory);
+  const baseDir = pickDownloadDir(getLastDownloadDir(), downloadsDialogDirectory(), isDirectory);
   // 永不给原生保存对话框传父窗口——这是本文件唯一一条铁律，别再"优化"回去。
   //
   // 根因（2026-08-12「Windows 上改保存名闪退，搜狗输入法必崩、微软拼音不崩」）：Electron 把原生

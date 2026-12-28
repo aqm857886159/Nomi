@@ -2385,6 +2385,19 @@
     },
     {
       "members": [
+        "ambiguous",
+        "missing",
+        "partial",
+        "pending",
+        "protected",
+        "unchanged",
+        "updated"
+      ],
+      "reason": "分镜写入后逐镜记录主卡是否唯一、哪些字段实际同步及哪些受手改保护。文稿保存成功时主卡仍可能缺失或仅部分更新，不能用文稿保存状态或制作任务进度替代。",
+      "site": "electron/shared/storyboard/storyboardSubjectAdapter.ts::type:StoryboardProjection/property:state/type-union"
+    },
+    {
+      "members": [
         "awaiting_user",
         "needs_attention",
         "not_started",

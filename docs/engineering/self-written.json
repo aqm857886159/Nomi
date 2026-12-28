@@ -8965,6 +8965,48 @@
       "revisitWhen": "画板文档尺寸不再跟着画框走（例如画框只做视图缩放、尺寸只由比例和尺寸框决定），或节点外壳把「拖把手结束」交给节点自己处理时，删掉这份判定，改在拖完那一下提交。"
     },
     {
+      "id": "agent-canvas-reference-version",
+      "capability": "助手引用画布结果时，区分本次选择的版本与消息实际发出的版本",
+      "status": "justified",
+      "paths": [
+        "src/workbench/ai/resident/sentCanvasMedia.ts",
+        "src/workbench/ai/v4/CanvasSelectionChips.tsx",
+        "src/workbench/generationCanvas/agent/canvasVersionFocus.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "复用节点结果历史的稳定版本号和媒体列表",
+          "source": "src/workbench/generationCanvas/model/nodeResultLifecycle.ts"
+        },
+        {
+          "name": "复用 V4Chip 的版本、封面与删除标记",
+          "source": "src/workbench/ai/v4/agentPanelV4Types.ts"
+        }
+      ],
+      "whyNotIntegrated": "显式选版只在当前项目的这次选区内有效，不改主图。已发引用按原卡、结果编号和版本号找封面，不能拿后来选中的主图顶替。折叠只影响显示，发送和移除仍按完整选区。订阅与比较复用 Zustand。",
+      "revisitWhen": "画布引用接口能同时提供随选区失效的选版和按已发结果回查的封面时，收回这层接线。"
+    },
+    {
+      "id": "storyboard-present-edits",
+      "capability": "分镜改写后核对原镜头主卡，确定本轮哪些镜头可重新报价",
+      "status": "justified",
+      "paths": [
+        "src/workbench/capability/storyboardPresentEdits.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "复用分镜编辑回执中实际写到主卡的字段",
+          "source": "src/workbench/creation/storyboard/agentStoryboardDesign.ts"
+        },
+        {
+          "name": "复用唯一镜头节点查找与报价目标身份",
+          "source": "src/workbench/creation/storyboard/exec/storyboardNodeBinding.ts"
+        }
+      ],
+      "whyNotIntegrated": "文稿已保存不代表已有结果的主卡已同步。只有本项目、本会话、本轮点名且写入原卡的改动可供重新报价一次，报价时还要核对目标与输入。缓存复用 BoundedCache。",
+      "revisitWhen": "分镜写入回执能直接为同轮报价提供可复核、一次消费的原卡改动时，移除单独记录。"
+    },
+    {
       "id": "agent-inline-reference-admission",
       "capability": "常驻 Agent 的句中媒体引用：把共享 PromptEditor 的原件缩略图与现有项目附件准入、会话寿命和 canonical claim 对齐",
       "status": "justified",

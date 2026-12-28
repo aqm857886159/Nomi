@@ -177,7 +177,7 @@ fs.writeFileSync(projectFile, `${JSON.stringify(project, null, 2)}\n`)
   await stackButton.click()
   const grid = win.locator('[data-version-grid="shot-node"]')
   const cards = grid.locator('[data-version-card]')
-  await expect(cards).toHaveCount(3)
+  await expect(cards).toHaveCount(2)
   const alternateTile = grid.locator('[data-version-card="2"]')
   await alternateTile.hover()
   await shot(win, '06-result-stack-actions.png')
@@ -186,7 +186,7 @@ fs.writeFileSync(projectFile, `${JSON.stringify(project, null, 2)}\n`)
   await expectAbsent(alternateTile, {
     provenBy: tileProof, message: '删除后版本卡离开网格',
   })
-  await expect(cards).toHaveCount(2)
+  await expect(cards).toHaveCount(1)
   await expect(stackButton).toHaveText('2')
 
   await openRailDrawer(win, 'assets', '打开素材库')

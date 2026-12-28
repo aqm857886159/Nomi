@@ -42,6 +42,10 @@ export const zhAgentPanelV4 = {
   message: '给 Nomi 的消息',
   addAnyFile: '添加文件',
   removeChip: '移除',
+  deselectClip: '取消选中第 {{n}} 项',
+  canvasLimit: '已选 {{count}} 个 · 一次最多改 {{limit}} 个',
+  canvasKeep: '只留前 {{limit}} 个',
+  canvasDeleted: '先移除已删除的画布引用',
   send: '发送',
   stop: '停止',
   skill: 'Skill',
@@ -646,6 +650,7 @@ export const zhAgentPanelV4 = {
     pointerNotSentYet: '还没发',
     pointerCannotSend: '发不出去',
     pointerUnclear: '待核对',
+    reconfirmAfterDismiss: '点「{{dismissLabel}}」后，点名让 Nomi 重新确认这一镜。',
     failedTitle: {
       notSent: '{{shot}} 没有发出去',
       rejected: '{{shot}} 参数被拒',
@@ -656,6 +661,7 @@ export const zhAgentPanelV4 = {
     blockedNotice: '{{shot}} 现在发不出去：{{reason}}',
     /** 为什么没发出去 / 为什么发不出去（Nomi 自己的语义码；没登记的码按种类说）。 */
     failure: {
+      generation_requote_required: '镜头已改，请重新确认',
       provider_not_reached: '服务暂时不可用。',
       generation_reference_scope_changed: '这一镜在上传参考图期间被改过，没有发出去。',
       project_not_open: '这个项目已经不在前台了。',
@@ -755,6 +761,10 @@ export const enAgentPanelV4 = {
   message: 'Message Nomi',
   addAnyFile: 'Add files',
   removeChip: 'Remove',
+  deselectClip: 'Deselect item {{n}}',
+  canvasLimit: '{{count}} selected · Edit up to {{limit}} at a time',
+  canvasKeep: 'Keep first {{limit}}',
+  canvasDeleted: 'Remove deleted canvas references first',
   send: 'Send',
   stop: 'Stop',
   skill: 'Skill',
@@ -1305,6 +1315,7 @@ export const enAgentPanelV4 = {
     pointerNotSentYet: 'Not sent yet',
     pointerCannotSend: 'Can\'t send',
     pointerUnclear: 'Check it',
+    reconfirmAfterDismiss: 'Choose “{{dismissLabel}}”, then ask Nomi to reconfirm this shot by name.',
     failedTitle: {
       notSent: '{{shot}} wasn\'t sent',
       rejected: '{{shot}}: settings rejected',
@@ -1313,6 +1324,7 @@ export const enAgentPanelV4 = {
     },
     blockedNotice: '{{shot}} can\'t be sent yet: {{reason}}',
     failure: {
+      generation_requote_required: 'Reconfirm with Nomi',
       provider_not_reached: 'The service is unavailable right now.',
       generation_reference_scope_changed: 'This shot changed while its reference was uploading, so nothing was sent.',
       project_not_open: 'This project is no longer open.',
