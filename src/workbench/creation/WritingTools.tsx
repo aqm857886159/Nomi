@@ -16,6 +16,9 @@ const triggerClass = cn(
   'h-[30px] justify-start [&>svg]:shrink-0 gap-1 rounded-nomi-sm px-1.5 font-normal text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink',
   WORKBENCH_MENU_TRIGGER_OPEN_CLASS,
 )
+// 两种触发按钮收起文字后，正文样式还要容下箭头，大纲只留图标。菜单本身由内容定宽。
+const styleTriggerClass = cn(triggerClass, 'min-w-[45px]')
+const outlineTriggerClass = cn(triggerClass, 'min-w-8')
 const iconClass = 'workbench-editor-toolbar__button size-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2'
 
 // 保留文字的自然宽度，按按钮实际分到的空间决定是否只露图标。隐藏不改槽宽，避免反复收放。
@@ -64,7 +67,7 @@ function WritingStyleMenu({ editor, actions, compact = false }: {
         trigger={(
           <TooltipTrigger asChild>
             <WorkbenchButton variant="text" chevron data-writing-style aria-label={active.label}
-              className={cn(triggerClass, 'min-w-[45px]')}>
+              className={styleTriggerClass}>
               {compact || style.clipped ? <IconTypography aria-hidden="true" className={compact ? undefined : 'absolute left-1.5'} /> : null}
               {style.label}
             </WorkbenchButton>
@@ -144,7 +147,7 @@ export function OutlineNavigation({ outline }: { outline: WritingOutline }): JSX
       <WorkbenchMenu
         trigger={(
           <TooltipTrigger asChild>
-            <WorkbenchButton variant="text" data-writing-outline aria-label={label} className={cn(triggerClass, 'min-w-8')}>
+            <WorkbenchButton variant="text" data-writing-outline aria-label={label} className={outlineTriggerClass}>
               <IconListTree aria-hidden="true" className={outlineLabel.clipped ? 'relative left-1/2 -translate-x-1/2' : undefined} />
               {outlineLabel.label}
             </WorkbenchButton>
