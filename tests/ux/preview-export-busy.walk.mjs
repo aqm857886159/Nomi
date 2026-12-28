@@ -1,20 +1,20 @@
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
-// 导出 MP4 顶栏规格外显与忙态原地取消契约（UX-B1 / U-21）—— R13 零额度真机走查。
+// 导出 MP4 的设置、查看任务和单独取消。R13 零额度真机走查。
 // 用法: node tests/ux/preview-export-busy.walk.mjs
 // 产出: tests/ux/shots/preview-export-busy/*.png（自己 Read 亲眼看）
 //
 // 钉死五件事，每件都带阳性对照：
 //   ① 空闲态：单胶囊可点，可见文字外显「导出 MP4」，同时 aria-label 保持「导出 MP4」，悬停仅一层应用提示带画幅与分辨率。
-//   ② 忙态翻面：点导出后同一颗胶囊原地翻面为可点击的「N% · 取消」（不新增第 2 颗按钮，不 disabled），aria-label 说清阶段、百分比与点击取消。
-//   ③ 真实取消：忙态期间点击该胶囊触发真实取消，不重发第二次导出请求，主进程杀掉编码子进程并清掉没做完的那部（exports 目录 0 产出），不弹红报错。
+//   ② 忙态点原胶囊只打开任务面板，进度留在当次任务行。
+//   ③ 单独点击该行取消，主进程终止编码，清理半成品，不弹红报错。
 //   ④ 恢复与重导：取消完成后立即恢复空闲「导出 MP4」，再次点击完整导出成功产出 1 个非空 MP4。
-//   ⑤ 顶栏动作显示阶段与百分比，运行中的导出任务有进度条，播放条上方不再重复。
+//   ⑤ 顶栏和播放器不重复报进度。
 //   ⑥ 按钮多宽和它在忙什么无关：在「再窄一点顶栏就收起」的那个宽度上，空闲、导出、送剪映（Mac）三种都不让顶栏收放、按钮宽度一像素不变。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
-import { expectVisible, screenshotSettled } from './_assert.mjs'
+import { expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
 import { startPreviewExport } from './_previewExport.mjs'
@@ -137,6 +137,20 @@ const check = (ok, message, detail = '') => {
 
 const EXPORT_BUTTON = '[data-shell-topbar] [data-shell-export]'
 
+async function viewExport(win, button, locale) {
+  await button.click()
+  const row = win.locator('[data-nomi-right-panel="tasks"] [data-preview-export][data-task-id^="export-job:"]')
+  await expectVisible(row, '点查看导出，打开当前已受理的任务')
+  await expectVisible(row.locator('[role="progressbar"][aria-valuenow]'), '进度在任务行')
+  const provenBy = await proveProbe(win.locator('[data-task-center-trigger="true"]:visible'), '任务图标已显示')
+  const message = '任务图标不重复报导出进度'
+  await expectAbsent(win.locator('[data-task-center-ring]'), { provenBy, message })
+  evidence.push(message)
+  const cancel = row.getByRole('button', { name: uiText(locale, 'taskCenter.row.cancel'), exact: true })
+  await expectVisible(cancel, '取消单独一颗')
+  return { row, cancel }
+}
+
 function listExportEntries() {
   const dir = path.join(projectRoot, 'exports')
   if (!fs.existsSync(dir)) return []
@@ -191,7 +205,7 @@ async function widthHolds(locale) {
     env: { NOMI_JIANYING_DRAFTS_DIR: drafts },
     initialLocalStorage: {
       'nomi:locale:v1': locale,
-      'nomi-color-scheme': 'light',
+      'nomi-color-scheme': process.env.NOMI_WALK_SCHEME === 'dark' ? 'dark' : 'light',
       'nomi:splash:v1': 'seen',
       'nomi:journey-tour:v1': 'seen',
       'nomi:canvas-gesture-hint:v1': 'seen',
@@ -245,7 +259,9 @@ async function widthHolds(locale) {
   await busy(true)
   await win.waitForTimeout(600)
   await shot('06-fits-exporting')
-  await button.click()
+  const { cancel } = await viewExport(win, button, locale)
+  await win.screenshot({ path: path.join(shotsDir, `06-fits-tasks-${tag}.png`) })
+  await cancel.click()
   await busy(false)
   await held('空闲、导出、取消')
 
@@ -288,7 +304,7 @@ try {
     viewportSize: { width: 1440, height: 900 },
     initialLocalStorage: {
       'nomi:locale:v1': 'zh-CN',
-      'nomi-color-scheme': 'light',
+      'nomi-color-scheme': process.env.NOMI_WALK_SCHEME === 'dark' ? 'dark' : 'light',
       'nomi:splash:v1': 'seen',
       'nomi:journey-tour:v1': 'seen',
       'nomi:canvas-gesture-hint:v1': 'seen',
@@ -402,12 +418,17 @@ try {
 
   const exportsBefore = countFinalMp4Exports()
 
-  // ── ② 第一次点击导出 → 原地翻面为可点击的「…% · 取消」 → 点击真实取消 ───────────────────
+  // ② 关掉设置不启动，忙态只查看，再点任务行的单独取消。
+  await exportButton.click()
+  await expectVisible(win.locator('[data-export-card] [data-export-start]'), '开始前先让人确认设置')
+  await win.keyboard.press('Escape')
+  await win.locator('[data-export-card]').waitFor({ state: 'detached' })
+  check(await win.evaluate(() => window.__nomiExportRequests === 0), '退出设置未下发导出')
   await startPreviewExport(win)
   await win.waitForFunction(
     (selector) => {
       const el = document.querySelector(selector)
-      return el?.dataset.exportBusy === 'true' && /^\d+% · 取消$/.test(el.querySelector('[data-shell-export-text]')?.textContent ?? '')
+      return el?.dataset.exportBusy === 'true'
     },
     EXPORT_BUTTON,
     { timeout: stationTimeout({ operations: 2 }) },
@@ -424,18 +445,23 @@ try {
   await win.screenshot({ path: path.join(shotsDir, '02-busy-cancellable.png') })
 
   check(
-    busyBeforeCancel.pillCount === 1 && busyBeforeCancel.busy === 'true' && !busyBeforeCancel.disabled && busyBeforeCancel.hasSpinMark,
-    '②忙态单胶囊原地翻面可点击（不新增第 2 颗按钮、不 disabled、带旋转加载图标）',
+    busyBeforeCancel.pillCount === 1 && busyBeforeCancel.busy === 'true' && !busyBeforeCancel.disabled && !busyBeforeCancel.hasSpinMark,
+    '②忙态仍是同一颗可点击按钮，不重复转圈',
     JSON.stringify(busyBeforeCancel),
   )
   check(
-    /^\d+% · 取消$/.test(busyBeforeCancel.text ?? '') && /正在导出（.+ · \d+%）· 点击取消导出/.test(busyBeforeCancel.label ?? ''),
-    '②忙态可见文字为「N% · 取消」，无障碍说明含真实阶段与点击取消提示',
+    busyBeforeCancel.text === uiText('zh-CN', 'timelinePreview.exporting') && busyBeforeCancel.label === uiText('zh-CN', 'timelinePreview.exportBusyReason'),
+    '②顶栏说明查看导出，不是取消',
     JSON.stringify(busyBeforeCancel),
   )
 
+  const { row, cancel } = await viewExport(win, exportButton, 'zh-CN')
+  await row.locator('[data-task-progress-percent]').click()
+  check(await win.evaluate(() => window.__nomiExportRequests === 1 && window.__nomiExportCancelRequests === 0),
+    '③点导出和任务行进度都不取消，也不再导一次')
+  await win.screenshot({ path: path.join(shotsDir, '02-progress-before-cancel.png') })
   const cancelClickStartedAt = Date.now()
-  await exportButton.click()
+  await cancel.click()
 
   await win.waitForFunction(
     (selector) => document.querySelector(selector)?.dataset.exportBusy === 'false',
@@ -461,7 +487,7 @@ try {
 
   check(
     afterCancel.exportRequests === 1 && afterCancel.cancelRequests === 1,
-    '③忙态点击胶囊只发取消请求，不重发第二次导出请求',
+    '③只有点本次任务的取消才发一次请求',
     JSON.stringify(afterCancel),
   )
   check(
@@ -484,7 +510,7 @@ try {
     EXPORT_BUTTON,
     { timeout: stationTimeout({ operations: 2 }) },
   )
-  await win.locator('[data-task-center-trigger="true"]').click()
+  await viewExport(win, exportButton, 'zh-CN')
   await expectVisible(win.locator('[data-nomi-right-panel="tasks"]'), '打开任务列表查看第二次导出')
   await win.waitForFunction(
     (selector) => document.querySelector(selector)?.dataset.exportBusy === 'false',
@@ -517,19 +543,19 @@ try {
   check(mp4Size > 0, '④二次导出的 MP4 文件字节数 > 0', `${mp4Name} (${mp4Size} bytes)`)
 
   const reporting = busySamples.filter(sample => sample.cancelling !== 'true')
+  const busyLabel = uiText('zh-CN', 'timelinePreview.exportBusyReason')
+  const busyFace = uiText('zh-CN', 'timelinePreview.exporting')
   check(
-    reporting.length > 0 && reporting.every(sample => {
-      const label = sample.label?.match(/^正在导出（(准备素材|转码封装) · (\d+)%）· 点击取消导出$/)
-      return label && Number(label[2]) <= 100 && sample.text === label[2] + '% · 取消'
-    }) && reporting.some(sample => sample.label?.includes('转码封装')),
-    '⑤顶栏按钮可见百分比和读屏名一致，阶段含转码封装',
+    reporting.length > 0 && reporting.every(sample => sample.label === busyLabel && sample.text === busyFace && !sample.hasSpinMark),
+    '⑤顶栏始终只提示查看导出，阶段和百分比在任务内',
     JSON.stringify(reporting.at(-1) ?? null),
   )
   const withProgress = busySamples.filter(sample => sample.progressNow !== null)
   check(
     withProgress.length > 0 && withProgress.every(sample => sample.progressNow.trim() !== ''
       && Number(sample.progressNow) >= 0 && Number(sample.progressNow) <= 100)
-      && withProgress.some(sample => /准备素材|规划导出|渲染画面|编码成片|合成音视频|完成导出/.test(sample.stageText ?? '')),
+      && withProgress.some(sample => ['rendering', 'encoding', 'muxing', 'finalizing'].some(stage =>
+        sample.stageText?.includes(uiText('zh-CN', `taskCenter.exportJob.statuses.${stage}`)))),
     '⑤运行中的导出任务有阶段文案和可读进度',
     JSON.stringify(withProgress[0] ?? null),
   )
