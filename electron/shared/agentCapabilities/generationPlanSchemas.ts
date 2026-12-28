@@ -177,9 +177,9 @@ export const generationPlanInputSchema = z.discriminatedUnion("operation", [
   /**
    * `generate` 动词：把已建草稿的报价卡摆到用户面前；`shotIds` 点名摆哪几镜，缺省 = 最近一张卡上还没定的
    * （第一次出价 = 勾着、没送过的；规则只在 `resolveUndecidedGenerationShotScope`）。
-   * `area` = 只改一张图上的一块，和 `operationId` 二选一（lane 在预检期判，`laneAreaEdit.ts`），走画布那条单张的路，不到计划这一层。
+   * 对外 MCP 仍要求 `operationId`；内部 lane 的无计划号卡片寻址与 `area` 局部改图由下方 `lanePresentationFields` 扩展。
    */
-  z.object({ operation: z.literal("present"), operationId: operationId.optional(), shotIds: z.array(z.string().trim().min(1).max(160)).max(40).optional(), area: areaEditSchema.optional() }).strict(),
+  z.object({ operation: z.literal("present"), operationId, shotIds: z.array(z.string().trim().min(1).max(160)).max(40).optional() }).strict(),
   // Strategy resolution is the separate GENERATION_RESOLVE_CAPABILITY owner.
   /**
    * 在一份已有的文稿方案后面补镜头 / 参考卡（写镜头 带 operationId、新镜头不带 shotId）。新行的 id 与
@@ -197,7 +197,10 @@ export const shotRevisionSchema = z.object({
   }).strict()).min(1).max(40),
 }).strict();
 // A lane can name cards instead of a plan, or edit one area of a picture. Public MCP descriptors still require a plan id.
-export const lanePresentationFields = generationPlanInputSchema.options[4].extend({ operationId: operationId.optional() });
+export const lanePresentationFields = generationPlanInputSchema.options[4].extend({
+  operationId: operationId.optional(),
+  area: areaEditSchema.optional(),
+});
 export const hasPresentationAddress = (args: { operationId?: string; shotIds?: string[]; area?: unknown }) =>
   Boolean(args.area) !== (Boolean(args.operationId) || Boolean(args.shotIds?.length));
 const lanePresentation = lanePresentationFields.refine(
