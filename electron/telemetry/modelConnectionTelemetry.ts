@@ -5,6 +5,7 @@ import type { NomiProblemIdentity } from '../shared/observability/errorTaxonomy'
 import { recordTelemetryEvent } from './telemetryOutbox'
 import { recordTaskSettlement } from './taskSettlement'
 import { logWarn } from '../logging/logger'
+import { ignoreExpectedError } from '../shared/expectedError'
 
 export function modelConnectionAttempt(providerClass: ModelClass) {
   const start = Date.now()
@@ -14,7 +15,7 @@ export function modelConnectionAttempt(providerClass: ModelClass) {
     void Promise.resolve().then(() => recordTelemetryEvent({
       eventName: 'onboarding.step', props: { step, providerClass, ...problem },
     }, app.getVersion(), getDesktopLocale())).catch((error) => {
-      try { logWarn('telemetry', 'onboarding-telemetry-record-failed', { step }, error) } catch { /* 卸载/部分 mock 时不把遥测错误升级为未处理拒绝 */ }
+      try { logWarn('telemetry', 'onboarding-telemetry-record-failed', { step }, error) } catch (logError) { ignoreExpectedError('onboarding-telemetry-log-warn-teardown', logError) }
     })
   }
   step('key_submitted')

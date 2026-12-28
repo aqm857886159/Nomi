@@ -6,6 +6,7 @@ import { readJsonFile, writeJsonFileAtomic } from '../jsonFile'
 import { getSettingsRoot } from '../settings/settingsRoot'
 import { registerInflightProbe } from '../inflightProbe'
 import { logWarn } from '../logging/logger'
+import { ignoreExpectedError } from '../shared/expectedError'
 import { intakeConfigured, IntakeHttpError, postIntake } from './intakeClient'
 import { buildTelemetryEnvelope, isTelemetryEnvelope, TELEMETRY_EVENT_MIN_SCOPE, type TelemetryEnvelope, type TelemetryProps } from './telemetryEvents'
 import { cleanTrajectorySubmission, withoutTrajectoryContent } from '../shared/contracts/trajectorySubmission'
@@ -170,7 +171,7 @@ export function flushTelemetry(): Promise<void> {
     flushPromise = Promise.resolve()
       .then(drain)
       .catch((error) => {
-        try { logWarn('telemetry', 'telemetry-outbox-flush-failed', undefined, error) } catch { /* 卸载/部分 mock 时不把遥测日志错误升级为未处理拒绝 */ }
+        try { logWarn('telemetry', 'telemetry-outbox-flush-failed', undefined, error) } catch (logError) { ignoreExpectedError('telemetry-outbox-log-warn-teardown', logError) }
       })
       .finally(() => { flushPromise = null })
   }
