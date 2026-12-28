@@ -7,7 +7,7 @@ import { SPEND_DIALOG, handedOverRuns, readProductionRuns, spendReceipt, watchSp
 import { stationTimeout } from './_station-budget.mjs'
 import { openCanvas, readProject } from './agent-runtime-walk-support.mjs'
 import {
-  CARD_CANCEL, CARD_PARAMS, OFFER_ROWS, ROW, SPEND_CARD, offerFacts, pressPrimary, shotGestureReceipts,
+  CARD_CANCEL, CARD_PARAMS, POINTER, SPEND_CARD, offerFacts, offerRows, pressPrimary, shotGestureReceipts,
 } from './_spendCardWalk.mjs'
 
 const { MCP_TOOL_RESOLVER } = tsxRequire('../../electron/capabilityCore/mcpToolCatalog.ts', import.meta.url)
@@ -85,9 +85,12 @@ export async function confirmExternalImage({ paid, mcp, win, projectId, leaseHan
   const proof = await proveProbe(card, 'Nomi 侧栏出价可见', stationTimeout({ operations: 2 }))
   await expect(card).toHaveCount(1)
   await expectAbsent(win.locator(SPEND_DIALOG), { provenBy: proof, message: '没有第二个确认弹窗' })
-  const rows = win.locator(OFFER_ROWS).locator(ROW)
-  await expect(rows).toHaveCount(1)
-  await expect(rows).toContainText('纸船')
+  // 单镜没有行尾的排除/恢复动作，只有镜头按钮，没有挂动作的外壳。
+  const shot = offerRows(card).locator(POINTER)
+  await expect(shot).toHaveCount(1)
+  await expect(shot).toBeVisible()
+  await expect(shot).toHaveAttribute('data-node-pointer-id', /\S/)
+  await expect(shot).toContainText('纸船')
   const modelLabel = paid.label(model.vendorKey, model.modelKey) || model.modelKey
   await expect(card.locator(CARD_PARAMS)).toContainText(modelLabel)
   await expect(card.locator(CARD_CANCEL)).toBeEnabled()
