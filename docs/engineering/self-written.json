@@ -4090,6 +4090,10 @@
       "reason": "画布节点与连线的领域模型"
     },
     {
+      "path": "src/workbench/generationCanvas/model/localImportState.ts",
+      "reason": "画布本机导入的尝试归属与失败状态。按本次导入和项目寿命收口重开、重选与撤销。"
+    },
+    {
       "path": "src/workbench/generationCanvas/model/localProcessingPhase.ts",
       "reason": "画布节点与连线的领域模型"
     },
@@ -4784,6 +4788,10 @@
     {
       "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
       "reason": "画布上的业务组件：批量计划、到达提示等"
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/useLocalFilePicker.tsx",
+      "reason": "画布导入与原卡换文件共用原生文件选择器，按项目导入策略指定媒体类型和单选、多选。"
     },
     {
       "path": "src/workbench/generationCanvas/components/canvasAddIntentActions.tsx",

@@ -191,6 +191,12 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
       restoreWorkbenchProjectPayload(upgraded.payload, upgraded.id)
       replayCanvasRecoveryTail(upgraded.id, upgraded.payload, tail)
     })
+    if (useGenerationCanvasStore.getState().nodes?.some((node) => node.meta?.interruptedImport === true)) {
+      const { restoreInterruptedLocalImports } = await import('../generationCanvas/adapters/assetImportAdapter')
+      guard.assertCurrent()
+      await restoreInterruptedLocalImports(upgraded.id, () => guard.assertCurrent())
+      guard.assertCurrent()
+    }
     baseline = {
       savedRecord: project,
       expectedRootPath,
