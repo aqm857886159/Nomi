@@ -1958,7 +1958,7 @@ export const zhGenerationCommon = {
       reworkThis: '重做这张',
       unnamed: '主体',
       viewLarge: '查看大图：{{name}}',
-      stillAlt: '{{name}} 的参考样图',
+      stillAlt: '{{name}} 参考样图',
       stillLargeAlt: '参考样图大图',
       // 说明行只写确认后的动作，不呈现预算或金额。
       note_one: '确认后开始生成 {{count}} 镜——都是你已经确认过的。不满意哪张就单独重做哪张。',
