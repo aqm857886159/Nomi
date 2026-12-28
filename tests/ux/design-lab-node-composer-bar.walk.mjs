@@ -214,11 +214,11 @@ await walkDesignLabScreen({
     const isAudio = (await page.locator('.generation-canvas-v2-node[data-kind="audio"]').count()) > 0
     const hasAdvanced = (await page.locator('[data-prompt-tool-cluster="true"] [data-advanced-settings-toggle]').count()) > 0
     const wantedTools = isAudio
-      ? ['mention', 'effects', ...(hasAdvanced ? ['advanced'] : [])]
-      : ['mention', 'effects', 'translate', 'optimize', ...(hasAdvanced ? ['advanced'] : [])]
-    const clusterButtons = await page.locator('[data-prompt-tool-cluster="true"] [data-prompt-tool]').count()
+      ? ['effects', ...(hasAdvanced ? ['advanced'] : [])]
+      : ['effects', 'translate', 'optimize', ...(hasAdvanced ? ['advanced'] : [])]
+    const clusterButtons = await page.locator('[data-prompt-tool-cluster="true"] button').count()
     if (clusterButtons !== wantedTools.length) record(`${state.id} B 簇应有 ${wantedTools.length} 颗 icon（${wantedTools.join(' / ')}），实际 ${clusterButtons}`)
-    // 簇内顺序也是拍板那句话的一部分：引用 → 效果 → 翻译 → 优化（音频无翻译/优化，声明高级设置时尾随高级设置）。
+    // 参考入口已并进参考排的「+」。底栏顺序为效果 → 翻译 → 优化（音频无翻译/优化，声明高级设置时尾随高级设置）。
     const clusterOrder = await page.locator('[data-prompt-tool-cluster="true"] [data-prompt-tool]').evaluateAll(
       (nodes) => nodes.map((node) => node.getAttribute('data-prompt-tool')).join(' → '),
     )

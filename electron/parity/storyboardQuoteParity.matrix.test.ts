@@ -23,6 +23,14 @@ vi.mock("../../src/workbench/api/modelCatalogApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/workbench/api/modelCatalogApi")>()),
   listWorkbenchModelCatalogModels: async ({ kind }: { kind?: string } = {}) => catalogRows.models.filter((model) => !kind || model.kind === kind),
   listWorkbenchModelCatalogVendors: async () => catalogRows.vendors,
+  getWorkbenchAgentModelSnapshot: async (knownRevision?: number) => {
+    const revision = getCatalogStoreGeneration();
+    if (knownRevision === revision) return { revision };
+    // 常规矩阵走主进程的可用性和模板限制。临时改目录的用例只改了桥上的行，按刷新后的行投影。
+    if (catalogRows.models === catalogModels) return { revision, entries: readLaneAvailableModels() };
+    const options = await Promise.all([preloadModelOptions("image", "any-published"), preloadModelOptions("video", "any-published")]);
+    return { revision, entries: buildAgentModelEntries(options.flat()) };
+  },
   getWorkbenchModelCatalogHealth: async () => ({ ok: true, counts: {}, byKind: [], issues: [] }),
 }));
 vi.mock("../../src/workbench/api/taskApi", async (importOriginal) => ({
@@ -38,6 +46,7 @@ vi.mock("../../src/workbench/generationCanvas/components/batchPlanPreview", asyn
 vi.mock("../../src/workbench/api/vendorPreferenceApi", () => ({ getVendorPreference: async () => ({ schemaVersion: 1, orderedVendorKeys: ["apimart"] }) }));
 
 import { buildWorld } from "../../tests/world";
+import { readLaneAvailableModels } from "../agentLane/laneDesktopAvailableModels";
 import { listModelCatalogMappings, listModelCatalogModels, listModelCatalogVendors, readCatalog } from "../catalog/catalogStore";
 import { selectTaskMapping, type ProfileKind } from "../catalog/types";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
@@ -54,7 +63,8 @@ import { EVERY_VARIANT, rescopeArchetypeVariant, resolveArchetypeVariant, resolv
 import { aspectRatioControlKey, aspectRatioControlsOf } from "../shared/aspectRatioValue";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { variantAllowsMode } from "../shared/videoCapabilities/crossFieldConstraints";
-import { notifyModelOptionsRefresh, preloadModelOptions } from "../../src/config/modelCatalogCache";
+import { getCatalogStoreGeneration, notifyModelOptionsRefresh, preloadModelOptions } from "../../src/config/modelCatalogCache";
+import { buildAgentModelEntries } from "../../src/workbench/generationCanvas/agent/availableModels";
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
 import { applyCanvasToolCall } from "../../src/workbench/generationCanvas/agent/applyCanvasToolCall";
 import { resetClientIdRegistry } from "../../src/workbench/generationCanvas/agent/clientIdRegistry";
@@ -442,7 +452,7 @@ describe("分镜表报价 = 真要发的那一份", () => {
       const { asked, sent } = await runBatch(plan, undefined, meanwhile);
       expect(sent.length).toBeGreaterThan(1);
       expect(asked).toEqual([false, asksAgain]);
-    } finally { catalogRows.models = [...catalogModels]; }
+    } finally { catalogRows.models = catalogModels; }
   }, 60_000);
 
   // 2026-12-26 真事：创作者说「用 Mini、480p、竖屏」，助手填了，方案里没留住，卡上报的又是第三个数。
