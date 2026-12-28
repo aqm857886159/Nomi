@@ -9716,6 +9716,31 @@
       "revisitWhen": "对照跨片切换、画幅切换、缩放拖动、空帧及预览快照与导出帧。"
     },
     {
+      "id": "preview-before-timeline-adoption",
+      "capability": "剪辑片库、目录和素材抽屉中的原片预览、焦点恢复与单次加入",
+      "status": "justified",
+      "paths": [
+        "src/workbench/adoption/AddToTimelineButton.tsx",
+        "src/workbench/assets/useAssetPreview.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "WorkbenchButton 已提供原生按钮、键盘激活、可访问名称和紧凑尺寸",
+          "source": "src/design/actions.tsx"
+        },
+        {
+          "name": "AssetPreviewDialog 已提供原片播放、关闭按钮和 Esc，沿用现有弹层",
+          "source": "src/workbench/assets/AssetPreviewDialog.tsx"
+        },
+        {
+          "name": "原有采纳操作负责把镜头或素材放上时间轴、提交历史和失败恢复",
+          "source": "src/workbench/adoption/adoptionApply.ts"
+        }
+      ],
+      "whyNotIntegrated": "镜头、目录与素材抽屉共用同一份原片，普通点击只能预览。关闭时需要识别发起这次预览的卡片，异步删除不能关掉随后点开的另一份。明确加入沿用各自的采纳入口，由同级按钮隔开卡片拖动和第二次点击。复用现有按钮、预览弹层和采纳操作，只连接这几个入口的素材身份、焦点与点击意图。",
+      "revisitWhen": "当镜头和素材入口共用的卡片能直接传递预览来源、删除身份与独立的加入动作时，移除这两处接线。"
+    },
+    {
       "id": "preview-editor-panels",
       "capability": "预览布局、控制条及属性面板",
       "status": "under-review",
