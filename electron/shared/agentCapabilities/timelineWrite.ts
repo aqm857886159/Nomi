@@ -41,6 +41,8 @@ const timelineDiagnosticSchema = z
 
 /** 每一列最多列这么多段；再多就在 notes 里说还有几段、重新读一次。 */
 export const TIMELINE_RECEIPT_LIMIT = 30;
+/** 每条回执说明的字符上限：timelineReceipt.ts 共用同一常量，源头杜绝超出回执校验导致 capability_receipt_unresolved。 */
+export const TIMELINE_RECEIPT_NOTE_MAX_CHARS = 1_000;
 const frameSchema = z.number().int().safe().nonnegative();
 const shiftedSchema = z.array(z.object({ clipId: canonicalIdSchema, startFrame: frameSchema, wasStartFrame: frameSchema }).strict()).max(TIMELINE_RECEIPT_LIMIT).optional();
 /** 改完以后时间轴上哪几段成了什么样。没有内容的列不写。 */
@@ -56,7 +58,7 @@ export const timelineReceiptSchema = z.object({
   pushed: shiftedSchema,
   captionsMoved: shiftedSchema,
   captionsRemoved: z.array(z.object({ clipId: canonicalIdSchema, text: z.string() }).strict()).max(TIMELINE_RECEIPT_LIMIT).optional(),
-  notes: z.array(z.string().max(1_000)).optional(),
+  notes: z.array(z.string().max(TIMELINE_RECEIPT_NOTE_MAX_CHARS)).optional(),
 }).strict();
 export type TimelineReceipt = z.infer<typeof timelineReceiptSchema>;
 

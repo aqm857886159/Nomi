@@ -69,9 +69,12 @@ type OperationRow = {
 
 const sourceRefusals = {
   source_not_found: "read the canvas and copy the id of a shot or of one of its versions, or copy an asset id from the project media",
-  source_not_ready: (finished?: string, firstFrame?: string) => finished ? `write ${finished} to use its last finished version`
-    : firstFrame ? `write ${firstFrame} to hold its place with its first frame, or leave it out and send the rest`
-    : "generate it first, or leave it out and send the rest",
+  source_not_ready: (finished?: string, firstFrame?: string, audioOnly?: boolean) => finished
+    ? (audioOnly ? `write ${finished} if it is a finished sound, or pick an audio asset/shot` : `write ${finished} to use its last finished version`)
+    : audioOnly
+      ? "use a finished audio shot or audio asset, or generate the audio first"
+      : firstFrame ? `write ${firstFrame} to hold its place with its first frame, or leave it out and send the rest`
+      : "generate it first, or leave it out and send the rest",
   source_unreadable: "use another version or source, or leave it out and send the rest",
   source_list_unreadable: "send the same edit once more",
 } as const;
@@ -251,6 +254,7 @@ const INTERNAL_AUDIO_OPERATIONS = {
     refusals: {
       ...audioRefusals,
       replace_needs_video: "use the clipId of a video",
+      replace_audio_ambiguous: (audioIds: readonly string[]) => `use swap_clip_media on ${audioIds.join(", ")} (or remove_clips it first) before replacing audio again`,
     },
   },
 } as const satisfies Record<string, OperationRow>;

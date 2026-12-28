@@ -49,16 +49,18 @@ function readyFirstFrameOf(shot: GenerationCanvasNode, fps: number): string | un
   return nodes.find((node) => frames.has(node.id) && identities.has(node.id) && buildClipFromGenerationNode(node, { fps })?.type === 'image')?.id
 }
 
-function clipOfNode(sourceId: string, node: GenerationCanvasNode, resultId: string | undefined, fps: number): TimelineClip {
+function clipOfNode(sourceId: string, node: GenerationCanvasNode, resultId: string | undefined, fps: number, audioOnly = false): TimelineClip {
   const clip = buildClipFromGenerationNode(node, { fps, resultId })
   if (clip) return clip
   const finished = node.result?.id
   throw finished
-    ? new Unusable('source_not_ready', `${sourceId} is being regenerated or its last run failed`, `${node.id}:${finished}`)
-    : new Unusable('source_not_ready', `${sourceId} has no finished picture, video or sound`, undefined, readyFirstFrameOf(node, fps))
+    ? new Unusable('source_not_ready', `${sourceId} is being regenerated or its last run failed`, `${node.id}:${finished}`, undefined, audioOnly)
+    : audioOnly
+      ? new Unusable('source_not_ready', `${sourceId} has no finished sound`, undefined, undefined, true)
+      : new Unusable('source_not_ready', `${sourceId} has no finished picture, video or sound`, undefined, readyFirstFrameOf(node, fps))
 }
 
-async function sourceOf(sourceId: string, { fps, projectId, signal }: Host): Promise<Source> {
+async function sourceOf(sourceId: string, { fps, projectId, signal }: Host, audioOnly = false): Promise<Source> {
   const canvas = canvasSource(sourceId)
   const saved = clipSource({ sourceNodeId: sourceId })
   const assetId = saved?.kind === 'asset' ? saved.assetId : sourceId
@@ -68,7 +70,7 @@ async function sourceOf(sourceId: string, { fps, projectId, signal }: Host): Pro
   })
   const asset = assets.find((item) => item.id === assetId || item.relativePath === assetId)
   if (!canvas && !asset) throw new Unusable('source_not_found', `No shot or asset is called ${sourceId}`)
-  const clip = canvas ? clipOfNode(sourceId, canvas.node, canvas.resultId, fps)
+  const clip = canvas ? clipOfNode(sourceId, canvas.node, canvas.resultId, fps, audioOnly)
     : asset && buildClipFromAssetRef({ ...asset, id: asset.relativePath || asset.id, source: 'project', origin: { source: 'project', projectId, relativePath: asset.relativePath } }, { fps, startFrame: 0 })
   const measured = clip && await measureClip(clip, fps)
   if (!measured) throw new Unusable('source_unreadable', `The file of ${sourceId} cannot be opened`)
@@ -90,14 +92,16 @@ function audioOf(sourceId: string, clip: TimelineClip): TimelineClip {
   return clip
 }
 
-function placeSound(clip: TimelineClip, startFrame: number): ResolvedOperation {
+function placeSound(clip: TimelineClip, startFrame: number, id = `clip-${crypto.randomUUID()}`): ResolvedOperation {
   return {
     kind: 'place',
     layer: 0,
     startFrame,
-    sequence: [{ clip: { ...clip, id: `clip-${crypto.randomUUID()}` } }],
+    sequence: [{ clip: { ...clip, id } }],
   }
 }
+
+const replacedAudioClipId = (videoClipId: string) => `audio-for-${videoClipId}`
 
 type PendingAudio = { kind: 'pending-audio'; clipId: string; sourceId: string; clip: TimelineClip }
 type Pending = ResolvedOperation | PendingAudio | { kind: 'voiceovers'; placements: (ResolvedOperation | undefined)[] }
@@ -112,19 +116,40 @@ function replaceAudio(timeline: TimelineState, { clipId, sourceId, clip }: Pendi
     throw new Unusable('replace_too_short', `${sourceId} has ${total} frames and ${clipId} needs ${length}: ${length - total} short`, clipId, { length, total, from: 0 })
   }
   const sound = cut(sourceId, clip, { sourceStartFrame: 0, sourceEndFrame: length })
+  const replacementId = replacedAudioClipId(clipId)
+  const owned = findClip(timeline, replacementId)?.clip
+  if (owned && owned.type !== 'audio') {
+    throw new Unusable('replace_audio_ambiguous', `${replacementId} is already used by a ${owned.type} clip`, [owned.id])
+  }
+  if (!owned && target.audio?.muted) {
+    // 视频此前已静音且没有本工具留下的归属标记：若存在与该镜头起止帧完全对齐的独立音频，不按重叠误删，明确点名交由调用方确认改哪段。
+    const exactSpanAudio = timeline.tracks
+      .filter((track) => track.type === 'audio')
+      .flatMap((track) => track.clips)
+      .filter((other) => other.startFrame === target.startFrame && other.endFrame === target.endFrame)
+    if (exactSpanAudio.length > 0) {
+      throw new Unusable(
+        'replace_audio_ambiguous',
+        `${clipId} is already muted and unattributed audio overlaps its exact span (${target.startFrame}-${target.endFrame}): ${exactSpanAudio.map((c) => c.id).join(', ')}`,
+        exactSpanAudio.map((c) => c.id),
+      )
+    }
+  }
   return [
     { kind: 'clip-audio', clipId, audio: { muted: true } },
-    placeSound(sound, target.startFrame),
+    ...(owned ? [{ kind: 'remove' as const, clipIds: [owned.id] }] : []),
+    placeSound(sound, target.startFrame, replacementId),
   ]
 }
 
 export async function resolveTimelinePlan(operations: readonly InAppTimelineOperation[], host: Host): Promise<ResolvedTimelinePlan> {
   const diagnostics: TimelineDiagnostic[] = []
   const found = new Map<string, Promise<Source>>()
-  const use = async <T>(sourceId: string, operationIndex: number, path: string, build: (source: Source) => T): Promise<T | undefined> => {
+  const use = async <T>(sourceId: string, operationIndex: number, path: string, build: (source: Source) => T, audioOnly = false): Promise<T | undefined> => {
     try {
-      const source = found.get(sourceId) ?? sourceOf(sourceId, host)
-      found.set(sourceId, source)
+      const key = `${audioOnly ? 'audio:' : ''}${sourceId}`
+      const source = found.get(key) ?? sourceOf(sourceId, host, audioOnly)
+      found.set(key, source)
       return build(await source)
     } catch (error) {
       if (!(error instanceof Unusable)) throw error
@@ -139,12 +164,13 @@ export async function resolveTimelinePlan(operations: readonly InAppTimelineOper
         operationIndex,
         `items.${index}.sourceId`,
         ({ clip }) => placeSound(cut(item.sourceId, audioOf(item.sourceId, clip), {}), item.startFrame),
+        true,
       )))
       return { kind: 'voiceovers', placements }
     }
     if (operation.kind === 'replace-clip-audio') {
       const { clipId, sourceId } = operation
-      return use(sourceId, operationIndex, 'sourceId', ({ clip }) => ({ kind: 'pending-audio' as const, clipId, sourceId, clip: audioOf(sourceId, clip) }))
+      return use(sourceId, operationIndex, 'sourceId', ({ clip }) => ({ kind: 'pending-audio' as const, clipId, sourceId, clip: audioOf(sourceId, clip) }), true)
     }
     if (operation.kind === 'replace') {
       const { kind, clipId, sourceId, sourceStartFrame = 0 } = operation
