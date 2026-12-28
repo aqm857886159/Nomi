@@ -3,8 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import pLimit from "p-limit";
-import { workspaceEntryStatSync } from "./workspacePaths";
-import { readJsonFile, readJsonFileAsync, writeJsonFileAtomic, writeJsonFileAtomicAsync } from "../jsonFile";
+import { resolveWorkspaceReadFile, workspaceEntryStatSync, workspaceFileStamp } from "./workspacePaths";
+import { workspaceFingerprint } from "./workspaceSync";
+import { readJsonFile, readJsonFileAsync, writeJsonBytesAtomicAsync, writeJsonFileAtomic, writeJsonFileAtomicAsync } from "../jsonFile";
 
 const SCHEMA_VERSION = 1;
 const BASELINE_FILE = "workspace-sync-baseline.json";
@@ -134,6 +135,95 @@ async function readStoreAsync(settingsRoot: string) {
 type LocalPublication = { from: WorkspaceSyncBaseline; to: WorkspaceSyncBaseline };
 const unrecorded = new Map<string, LocalPublication>();
 const publicationKey = (target: string, id: string) => JSON.stringify([target, id]);
+
+const publicationDigest = (value: unknown) => workspaceFingerprint(Buffer.from(JSON.stringify(value)));
+const proofFile = (target: string, id: string) => path.join(path.dirname(target), "workspace-published-" + publicationDigest(id) + ".json");
+
+// 单个设置根内，每项目最多一个摘要。只核对已知候选，不提供项目路径、提交指令或登记内容。
+async function proofStamp(file: string) {
+  const stat = await fs.promises.lstat(file, { bigint: true });
+  if (!stat.isFile() || stat.nlink !== 1n || !stat.ino || !stat.dev) throw new Error("Unverified publication file");
+  return workspaceFileStamp(stat);
+}
+
+async function proofSlot(file: string) {
+  const stat = await fs.promises.lstat(file, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (!stat) return null;
+  if (!stat.isFile() || stat.nlink !== 1n || stat.size > 128n) throw new Error("Invalid publication marker");
+  const value = await readJsonFileAsync(file);
+  if (typeof value !== "string" || !/^nomi-published-1:[0-9a-f]{64}$/.test(value)) throw new Error("Unknown publication marker");
+  return { stamp: workspaceFileStamp(stat), value };
+}
+
+// 混合 v1 中只能使用本行完整且目录身份可信的项目。核对整表，不能把解析后丢字段的本行当作起点。
+async function mixedOrigin(target: string, id: string, from: WorkspaceSyncBaseline) {
+  if (await fs.promises.realpath(path.dirname(target)) !== path.dirname(target)) return;
+  const stamp = await proofStamp(target);
+  const raw = await readJsonFileAsync(target) as Partial<BaselineStore>;
+  const { store, writable } = normalizeStore(raw);
+  const entry = registeredProject(store, id, undefined);
+  if (writable || !entry?.nativeInstance || entry.pending || Object.keys(raw).length !== 2
+    || !isDeepStrictEqual(raw.projects?.[id], entry) || !isDeepStrictEqual(content(entry), from)
+    || entry.nativeInstance !== await nativeDirectoryInstanceAsync(from.rootPath)) return;
+  return {
+    stamp, instance: entry.nativeInstance, key: publicationDigest([target, id, from.rootPath, stamp, raw]),
+    file: proofFile(target, id),
+  };
+}
+
+type MixedOrigin = NonNullable<Awaited<ReturnType<typeof mixedOrigin>>>;
+
+async function matchPublication(target: string, id: string, origin: MixedOrigin, to: WorkspaceSyncBaseline,
+  issue?: () => Promise<void>): Promise<boolean> {
+  const slot = await proofSlot(origin.file);
+  if (!issue && !slot) return false;
+  const manifest = await resolveWorkspaceReadFile(to.rootPath, "manifest");
+  if (!manifest) return false;
+  const stamp = await proofStamp(manifest);
+  const value = "nomi-published-1:" + publicationDigest([origin.key, manifest, to.revision, to.contentHash, stamp]);
+  if (!issue && slot?.value !== value) return false;
+  // 仅异常分支在发布后/冷启命中时核原件。仅有待写字节或成功回调均不足以签发。
+  const bytes = await fs.promises.readFile(manifest);
+  if (workspaceFingerprint(bytes) !== to.contentHash) return false;
+  const doc = JSON.parse(bytes.toString("utf8"));
+  if (doc.id !== id || doc.revision !== to.revision) return false;
+  const sameSlot = async () => isDeepStrictEqual(slot, await proofSlot(origin.file));
+  const sameManifest = async () => origin.stamp === await proofStamp(target)
+    && origin.instance === await nativeDirectoryInstanceAsync(to.rootPath)
+    && manifest === await resolveWorkspaceReadFile(to.rootPath, "manifest")
+    && stamp === await proofStamp(manifest);
+  // 读取以正本为准；写入时则在验锁后、临替换前再核目标。
+  if (!issue) return await sameSlot() && await sameManifest();
+  await writeJsonBytesAtomicAsync(origin.file, Buffer.from(JSON.stringify(value)), {
+    beforeReplace: async () => {
+      await issue();
+      if (!await sameManifest() || !await sameSlot()) throw new Error("Publication changed");
+    },
+  });
+  return true;
+}
+
+// 项目库只读提示。普通登记、采纳、改名、重绑都不能借用该判断。
+export async function matchesLocalPublication(
+  settingsRoot: string, id: string, publication: LocalPublication, stillRegistered: () => Promise<boolean>,
+) {
+  const target = baselinePath(settingsRoot);
+  const { from, to } = publication;
+  if (from.pending || from.rootPath !== to.rootPath || from.revision >= to.revision
+    || activeAsyncBaselineWrites.get(target)?.id === id) return false;
+  try {
+    // 常规外改没有本机收据，不再读一轮登记或正文。
+    await fs.promises.lstat(proofFile(target, id));
+    const origin = await mixedOrigin(target, id, from);
+    // 等位置复核时，原目录里也可能换入另一份正文。先等位置，再核原件并确认没有本项目正在发布。
+    if (!origin || !await stillRegistered()) return false;
+    return await matchPublication(target, id, origin, to) && activeAsyncBaselineWrites.get(target)?.id !== id;
+  } catch {
+    return false;
+  }
+}
 
 function matches(entry: WorkspaceSyncBaseline, value: WorkspaceSyncBaseline) {
   return entry.rootPath === value.rootPath && (
@@ -409,11 +499,35 @@ export async function writeWorkspaceSyncBaselineAsync(
           };
           const proof = nativeInstance ? { nativeInstance } : {};
           const confirmed = { rootPath, revision, contentHash, ...proof };
-          if (publication) {
+          if (!publication) return await persist(confirmed);
+
+          // 仍在同一登记队列内，先保全、预记，再发布。等待确认或回滚结束才释放活动写入标记。
+          const publishManifest = async () => {
             const { beforeHash, beforeRevision } = publication;
             const { prior, divergent, preserved, prepared } = planPublication(registered, confirmed, writable, publication);
             concurrentSync.delete(id);
-            if (divergent) await publication.preserve?.();
+            const before = beforeRevision === undefined ? undefined : { rootPath, revision: beforeRevision, contentHash: beforeHash };
+            const localBefore = local && before && matches(local.to, before) ? local : undefined;
+            // 只在不可写的混合表里查本行。未确认的预记和丢失目录身份的行不参与。
+            const eligibleSource = () => {
+              if (writable || !before || registered?.pending || !publication.verifyOwnership || !publication.preserve) return;
+              const entry = registeredProject(store, id, undefined);
+              if (!entry?.nativeInstance || entry.pending || entry.nativeInstance !== observed || entry.rootPath !== rootPath) return;
+              if (publication.kind === "content" && revision === before.revision + 1) return entry;
+              // 退出时仅接续本进程已存的正文。视角不能认领冷启凭据，也不能跳过保全。
+              if (publication.kind === "viewports" && !divergent && revision === before.revision && localBefore
+                && localBefore.to.nativeInstance === observed && matches(entry, localBefore.from)) return entry;
+              return undefined;
+            };
+            const source = eligibleSource();
+            const evidence = source && await mixedOrigin(target, id, content(source)).catch(() => undefined);
+            const priorPublished = evidence && source && before && before.revision > source.revision
+              && (!local || localBefore)
+              && await matchPublication(target, id, evidence, before).catch(() => false)
+              && !concurrentSync.has(id);
+            // 仅正文事务持锁核对原件，命中上次完整发布才免留自己的副本。真正替换前的外改仍由事务保全。
+            const continuation = publication.kind === "content" && priorPublished;
+            if (divergent && !continuation) await publication.preserve?.();
             const staged = prepared && await persist(prepared);
             const finish = async (entry: WorkspaceSyncBaseline) => {
               // 发布过程中若整表已损坏、升级或被别处更新，不用过时的副本作确认或回滚。
@@ -431,17 +545,34 @@ export async function writeWorkspaceSyncBaselineAsync(
             // 正本已经替换。此时读锁失败要报错并留下预记，不能把登记退回旧稿。
             // 重试会用盘上的版号和摘要核对预记，核不上的外来稿仍要保全。
             await publication.verifyOwnership?.();
-            if ((divergent && !preserved) || concurrentSync.has(id)) return false;
+            if ((divergent && !preserved && !continuation) || concurrentSync.has(id)) return false;
             if (staged) return await finish(confirmed);
             if (!prior && writable) return publication.kind === "content" ? await persist(confirmed) : false;
-            if (beforeRevision !== undefined) {
-              const before = { rootPath, revision: beforeRevision, contentHash: beforeHash };
-              const from = preserved && prior ? prior : local && matches(local.to, before) ? local.from : before;
-              unrecorded.set(key, { from, to: confirmed });
+            if (before) {
+              // 冷启旁证绝不升格为通用登记，保留原有进程内发布依据的范围。
+              if (!divergent || preserved) {
+                const from = preserved && prior ? prior : localBefore?.from ?? before;
+                unrecorded.set(key, { from, to: confirmed });
+              }
+              const canIssue = priorPublished || (publication.kind === "content" && source && matches(source, before));
+              if (canIssue && evidence && publication.verifyOwnership && !concurrentSync.has(id)) {
+                // 已替换的正本不因旁证失败而重发。保持下方 false，不冒充主表写回，也不吞掉失锁。
+                const verify = publication.verifyOwnership;
+                let verifying = false;
+                try {
+                  await matchPublication(target, id, evidence, confirmed, async () => {
+                    verifying = true;
+                    await verify();
+                    verifying = false;
+                  });
+                } catch (error) {
+                  if (verifying) throw error;
+                }
+              }
             }
             return false;
-          }
-          return await persist(confirmed);
+          };
+          return await publishManifest();
         } finally {
           activeAsyncBaselineWrites.delete(target);
         }
