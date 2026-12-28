@@ -87,3 +87,27 @@ describe('encoded failure-reason params (NOMI_ERR::code?…::)', () => {
     expect(safe).toBe('NOMI_ERR::custom-script-failed?<redacted>');
   });
 });
+
+describe('hardened local-url queries, UNC paths and provider token prefixes (#6)', () => {
+  it('masks secret-bearing signed URL query params under urls: local while preserving benign params', () => {
+    const signed = 'https://cdn.example.com/a.mp4?format=mp4&X-Amz-Signature=deadbeef&X-Amz-Security-Token=topsecret&X-Amz-Credential=credval&width=1280';
+    const safe = redactKernel(signed, { urls: 'local' });
+    expect(safe).toBe('https://cdn.example.com/a.mp4?format=mp4&X-Amz-Signature=<redacted>&X-Amz-Security-Token=<redacted>&X-Amz-Credential=<redacted>&width=1280');
+    expect(safe).not.toContain('deadbeef');
+    expect(safe).not.toContain('topsecret');
+    expect(safe).not.toContain('credval');
+  });
+
+  it('redacts UNC paths, home paths, and Google/GitHub/GitLab/HF tokens without damaging benign text', () => {
+    const macHome = ['', 'Users', 'alice', 'Movies', 'clip.mp4'].join('/');
+    const winHome = ['C:', 'Users', 'alice', 'Documents', 'script.txt'].join('\\');
+    const uncPath = '\\\\studio-nas\\share\\alice\\take1.mp4';
+    const googleKey = ['AIza', 'SyA1234567890abcdefghijk'].join('');
+    const ghPat = ['github_pat', '11ABCDEF0123456789'].join('_');
+    expect(redactKernel(`status=502 mac=${macHome}`, { urls: 'origin', pathMask: '<path>' })).toBe('status=502 mac=<path>');
+    expect(redactKernel(`status=502 win=${winHome}`, { urls: 'origin', pathMask: '<path>' })).toBe('status=502 win=<path>');
+    expect(redactKernel(`status=502 unc=${uncPath}`, { urls: 'origin', pathMask: '<path>' })).toBe('status=502 unc=<path>');
+    expect(redactKernel(`status=502 g=${googleKey} gh=${ghPat}`, { urls: 'origin', pathMask: '<path>' })).toBe('status=502 g=<redacted> gh=<redacted>');
+    expect(JSON.parse(redactKernel(JSON.stringify({ path: uncPath, ok: true })))).toEqual({ path: '<path>', ok: true });
+  });
+});

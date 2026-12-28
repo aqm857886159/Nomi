@@ -109,14 +109,16 @@ function redactText(text: string, options: Options): string {
   text = text.replace(/\bfile:\/\/(?=\/)/gi, '').replace(/\b(?:file|nomi-local):\/\/[^\s"'<>]+/gi, path);
   // Quoted paths have an unambiguous end even with spaces in the final filename.
   const pathReplacement = (raw: string) => /^(?:\/(?:Users|home)\/|[A-Za-z]:[\\/]+Users[\\/])/i.test(raw) ? home : path;
-  text = text.replace(/(['"])((?:[A-Za-z]:[\\/]|\/)[^'"\n]*)\1/g,
+  text = text.replace(/(['"])((?:[A-Za-z]:[\\/]|\\{2,}[A-Za-z0-9._-]+\\|\/)[^'"\n]*)\1/g,
     (_, quote: string, raw: string) => quote + pathReplacement(raw) + quote);
   text = text.replace(/(?<![A-Za-z])[A-Za-z]:[\\/]+(?:[^\\/\n"'<>|?*:]*[\\/])*[^\s"'()\\/<>|?*:]*/g, pathReplacement);
+  text = text.replace(/(?<!\\)\\{2}[A-Za-z0-9._-]{2,}\\[^\s"'<>|?*\\]+(?:\\[^\s"'<>|?*]*)*/g, path);
   text = text.replace(/\/(?:Users|home|Volumes|private|tmp|var|Applications|opt|mnt|media|root|srv|etc|data)\/(?:[^/\\\n"'():\]<>]*\/)*[^\s"'():\]<>/\\]*/g, pathReplacement);
   text = text.replace(/(^|[\s"'(=[])(\/[^\s"'):\]]*\/[^\s"'):\]]*)/g, (_, lead: string) => lead + path);
 
   text = text.replace(/(?<![A-Z0-9.!#$%&'*+/=?^_`{|}~-])[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+/gi, mask);
-  text = text.replace(/([?&](?:api[-_]?key|access[-_]?token|token|secret|password|sig|signature|key)=)[^&\s"'<>，。；、！？（「『【）」』】]*/gi, (_, prefix: string) => prefix + mask);
+  text = text.replace(/([?&])([^=&\s"'<>，。；、！？（「『【）」』】]+)(=)[^&\s"'<>，。；、！？（「『【）」』】]*/gi,
+    (match: string, sep: string, name: string, eq: string) => (isSecretFieldName(name) ? sep + name + eq + mask : match));
   text = text.replace(/\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, mask);
   // Keep serialized JSON valid. A JSON string containing JSON has escaped delimiters,
   // and internal escaped quotes have more backslashes than the delimiter.
@@ -125,7 +127,8 @@ function redactText(text: string, options: Options): string {
       const quote = escaped ?? (/^["']/.exec(match.slice(prefix.length))?.[0] ?? '');
       return prefix + quote + mask + quote;
     });
-  text = text.replace(/\b(?:sk|pk|rk|ghp|gho|xox[abps]|token)[-_][A-Za-z0-9._-]{8,}/gi, mask);
+  text = text.replace(/\b(?:sk|pk|rk|gh[pousr]|github_pat|glpat|xox[abps]|token|hf)[-_][A-Za-z0-9._-]{8,}/gi, mask);
+  text = text.replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, mask);
   text = text.replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, mask);
   // A key- prefix is also used by human-readable event names such as key-status-probe-skipped.
   text = text.replace(/(?<![\w-])key[-_](?![a-z]+(?:-[a-z]+)+\b)[A-Za-z0-9._-]{8,}/gi, mask);
