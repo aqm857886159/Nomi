@@ -2,7 +2,7 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProjectRenameCommand, ProjectRenameReceipt } from '../../../electron/shared/contracts/projectSave'
 import { ProjectNameConflictError } from '../../../electron/shared/contracts/projectSaveFailure'
-import { toast } from '../../ui/toast'
+import { toast, useToastStore } from '../../ui/toast'
 import { showUndoToast } from '../../utils/showUndoToast'
 import type { LocalProjectSummary } from '../library/localProjectStore'
 import { projectOperationFailureText } from './projectOperationFailureText'
@@ -35,6 +35,15 @@ export function useProjectRenameInput(
     editRef.current = next
     renderEdit(next)
   }, [])
+  // 只在本处还要用户确认时显示错误。另一张卡可能报同样的错，不能按文案撤回。
+  const noticeId = React.useId()
+  const problem = edit?.pending ? undefined : edit?.problem
+  React.useLayoutEffect(() => {
+    if (!problem) return
+    const notices = useToastStore.getState()
+    const id = notices.push({ id: `project-rename:${noticeId}`, message: problem, type: 'error' })
+    return () => notices.remove(id)
+  }, [noticeId, problem])
   const inputRef = React.useRef<HTMLInputElement>(null)
   const live = React.useRef(project)
   const operation = React.useRef<AbortController | null>(null)
@@ -160,9 +169,10 @@ export function useProjectRenameInput(
         setEdit({ ...draft, pending: false, problem: t('studio.renameChanged') })
         return
       }
-      const problem = projectOperationFailureText('rename', error, t)
-      setEdit({ ...draft, target: conflict ? { ...target, name: error.currentName } : target, pending: false, problem })
-      toast(problem, 'error')
+      setEdit({
+        ...draft, target: conflict ? { ...target, name: error.currentName } : target, pending: false,
+        problem: projectOperationFailureText('rename', error, t),
+      })
     }
   }
 

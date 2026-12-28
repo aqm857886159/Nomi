@@ -3,6 +3,7 @@ import { ProjectNameConflictError } from '../../../electron/shared/contracts/pro
 import type { ProjectRenameReceipt } from '../../../electron/shared/contracts/projectSave'
 import { showUndoToast } from '../../utils/showUndoToast'
 import type { RenameProject } from '../project/useProjectRenameInput'
+import { notifications, notificationsStore } from '@mantine/notifications'
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -116,6 +117,7 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
 
   afterEach(() => {
     act(() => root.unmount())
+    notifications.clean()
     container.remove()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
@@ -152,6 +154,15 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
     expect(input.value.trim()).toBe(receipt.name)
     expect(input.getAttribute('aria-invalid')).toBe('true')
     expect(input.title).toContain(receipt.previousName)
+    const notices = () => {
+      const { notifications: visible, queue } = notificationsStore.getState()
+      return [...visible, ...queue]
+    }
+    expect(notices()).toHaveLength(1)
+    const conflict = notices()[0]!
+    expect(conflict.message).toHaveProperty('props.message', input.title)
+    const unrelated = useToastStore.getState().push({ id: 'other-project', type: 'error', message: input.title })
+    expect(notices()).toHaveLength(2)
     await act(async () => { input.focus(); input.blur() })
     expect(rename).toHaveBeenCalledTimes(1)
     expect(showUndoToast).not.toHaveBeenCalled()
@@ -162,6 +173,9 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
     expect(showUndoToast).toHaveBeenCalledOnce()
     const [undo] = vi.mocked(showUndoToast).mock.calls[0]!
     expect(undo.isUndoable?.()).toBe(true)
+    const remaining = notices().map(item => item.id)
+    expect(remaining).not.toContain(conflict.id)
+    expect(remaining).toContain(unrelated)
     const expired = vi.fn()
     const stop = undo.watchUndoable?.(expired)
     await act(async () => undo.onUndo())
