@@ -233,7 +233,7 @@ export function transcodeFileToPlayableMp4IfNeeded<T>(
   inputPath: string,
   fileName: string,
   options: VideoNormalizeOptions & { projectRoot: string },
-  consume: (copy: { outputPath: string; reason: string }, signal: AbortSignal) => Promise<T>,
+  consume: (copy: NonNullable<Awaited<ReturnType<typeof normalizeToPlayableMp4>>>, signal: AbortSignal) => Promise<T>,
 ): Promise<T | null> {
   return withVideoImportScratchDir(options, options.signal, async (directory, signal) => {
     const source = await inspectVideoForImport(inputPath, fileName, signal);

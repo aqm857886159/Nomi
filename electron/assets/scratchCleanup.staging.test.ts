@@ -21,14 +21,15 @@ const { createUploadStagingDir, createUploadStagingDirSync, reapAbandonedUploadS
 const { readProjectForOpening } = await import("../projects/projectOpenRead");
 
 // A real allocator in another process. Hold its work open until the parent finishes both sweeps.
-async function otherProcess(root: string) {
+async function otherProcess(root: string, prepareVideo = false) {
   const child = spawn(process.execPath, ["--require", "tsx/cjs", "-e", [
-    "const {createUploadStagingDirSync} = require('./electron/assets/scratchCleanup.ts')",
+    "const {createUploadStagingDirSync, prepareVideoOutput} = require('./electron/assets/scratchCleanup.ts')",
     "const dir = createUploadStagingDirSync(process.argv[1])",
     "require('node:fs').writeFileSync(require('node:path').join(dir, 'content'), 'partial')",
-    "process.send(dir)",
+    "const ready = process.argv[2] === 'video' ? prepareVideoOutput(dir) : Promise.resolve()",
+    "ready.then(() => process.send(dir), error => { console.error(error); process.exit(1) })",
     "process.once('message', () => { require('node:fs').appendFileSync(require('node:path').join(dir, 'content'), 'done'); process.disconnect() })",
-  ].join("\n"), root], {
+  ].join("\n"), root, prepareVideo ? "video" : "upload"], {
     stdio: ["ignore", "ignore", "inherit", "ipc"], windowsHide: true,
     env: { ...process.env, ELECTRON_OVERRIDE_DIST_PATH: root },
   });
@@ -38,6 +39,17 @@ async function otherProcess(root: string) {
     exited.then(() => { throw new Error("staging helper exited before allocation"); }),
   ]);
   return { dir, pid: child.pid!, finish: async () => { child.send("finish"); expect((await exited)[0]).toBe(0); } };
+}
+
+// Backdating a directory on APFS can change birthtime and invalidate its real owner tag.
+async function sweepAged(root: string, paths: string[]) {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(Date.now() + 24 * 60 * 60_000);
+    for (const file of paths) expect(Date.now() - fs.lstatSync(file).mtimeMs).toBeGreaterThan(10 * 60_000);
+    reapAbandonedUploadStaging(root);
+    await sweepAbandonedUploadStaging(root);
+  } finally { vi.useRealTimers(); }
 }
 
 function project(): string {
@@ -64,9 +76,7 @@ describe("abandoned upload staging needs proof of ownership and release", () => 
     fs.writeFileSync(forgedFile, "keep");
     unknown.push(forgedFile);
     try {
-      for (const name of [...unknown, own, job.dir]) fs.utimesSync(name, 1, 1);
-      reapAbandonedUploadStaging(root);
-      await sweepAbandonedUploadStaging(root);
+      await sweepAged(root, [...unknown, own, job.dir]);
       for (const name of [...unknown, own, job.dir]) expect(fs.existsSync(name)).toBe(true);
       if (process.env.NOMI_368_TRACE) console.info("staging", mode, "active aged owner", job.pid, "preserved", path.basename(job.dir));
     } finally {
@@ -75,7 +85,7 @@ describe("abandoned upload staging needs proof of ownership and release", () => 
     }
     expect(fs.existsSync(own)).toBe(false);
     expect(fs.readFileSync(path.join(job.dir, "content"), "utf8")).toBe("partialdone");
-    fs.utimesSync(job.dir, new Date(), new Date());
+    expect(Date.now() - fs.lstatSync(job.dir).mtimeMs).toBeLessThan(10 * 60_000);
     const kill = process.kill;
     const unknownOwner = vi.spyOn(process, "kill").mockImplementation((pid, signal) => {
       if (pid === job.pid && signal === 0) throw Object.assign(new Error("unknown"), { code: "EIO" });
@@ -84,6 +94,7 @@ describe("abandoned upload staging needs proof of ownership and release", () => 
     try {
       reapAbandonedUploadStaging(root);
       await sweepAbandonedUploadStaging(root);
+      expect(unknownOwner).toHaveBeenCalledWith(job.pid, 0);
       expect(fs.existsSync(job.dir)).toBe(true);
     } finally { unknownOwner.mockRestore(); }
     if (mode === "open") {
@@ -100,30 +111,50 @@ describe("abandoned upload staging needs proof of ownership and release", () => 
     expect(fs.readFileSync(ordinary, "utf8")).toBe("keep");
   });
 
-  it("does not unlink a video still being written after its allocator exits", async () => {
+  it.each(["marked", "prepared"])("%s: does not unlink a video still being written after its allocator exits", async mode => {
     const root = project();
-    const job = await otherProcess(root);
+    const prepared = mode === "prepared";
+    const job = await otherProcess(root, prepared);
+    const isMarker = (name: string) => name.startsWith(".nomi-owner-");
     const output = path.join(job.dir, "source-playable.mp4");
     // Hold the actual writer open across the allocator's exit, independent of OS delete sharing.
     let writer: number | undefined;
     try {
       try {
+        // The real allocator must withdraw its proof before the encoder even creates the file.
+        expect(fs.readdirSync(job.dir).filter(isMarker)).toHaveLength(prepared ? 0 : 1);
         writer = fs.openSync(output, "wx");
         fs.writeSync(writer, "start");
-        fs.utimesSync(job.dir, 1, 1);
-        reapAbandonedUploadStaging(root);
-        await sweepAbandonedUploadStaging(root);
+        await sweepAged(root, [job.dir]);
         expect(fs.readFileSync(output, "utf8")).toBe("start");
       } finally { await job.finish(); }
+      const children = fs.readdirSync(job.dir);
+      const markers = children.filter(isMarker);
+      expect(markers).toHaveLength(prepared ? 0 : 1);
+      expect(children.sort()).toEqual(["content", path.basename(output), ...markers].sort());
+      const proof = prepared ? null : path.join(job.dir, markers[0]!);
+      const scan = vi.spyOn(fs, "readdirSync");
       const unlink = vi.spyOn(fs, "unlinkSync");
       try {
-        reapAbandonedUploadStaging(root);
-        await sweepAbandonedUploadStaging(root);
-        expect(unlink).not.toHaveBeenCalledWith(output);
-      } finally { unlink.mockRestore(); }
+        for (const sweep of [reapAbandonedUploadStaging, sweepAbandonedUploadStaging]) {
+          scan.mockClear();
+          await sweep(root);
+          // Only clean() scans the validated empty proof. A bad tag must fail this test.
+          if (proof) expect(scan).toHaveBeenCalledWith(proof, { withFileTypes: true });
+          expect(unlink).not.toHaveBeenCalledWith(output);
+          expect(unlink).not.toHaveBeenCalledWith(path.join(job.dir, "content"));
+        }
+      } finally { unlink.mockRestore(); scan.mockRestore(); }
       fs.writeSync(writer, "end");
       expect(fs.readFileSync(output, "utf8")).toBe("startend");
     } finally { if (writer !== undefined) fs.closeSync(writer); }
+    // Same dead owner and directory. With the video moved aside only the marked upload is reclaimable.
+    const retained = path.join(root, "retained.mp4");
+    fs.renameSync(output, retained);
+    await sweepAbandonedUploadStaging(root);
+    expect(fs.existsSync(job.dir)).toBe(prepared);
+    if (prepared) expect(fs.readFileSync(path.join(job.dir, "content"), "utf8")).toBe("partialdone");
+    expect(fs.readFileSync(retained, "utf8")).toBe("startend");
   });
 
   it("ownership recheck preserves a replaced file after a busy release in both sweeps", async () => {

@@ -225,6 +225,44 @@ it("does not create a marker, reuses a valid legacy one and leaves a playable or
   expect(watch.outputs).toHaveLength(1);
 });
 
+it("rejects an equal-length replacement before reading a repaired legacy video", async () => {
+  const video = original("mkv");
+  const before = snapshot(video.dir);
+  const held = path.join(root, "held-before-read.mp4");
+  const assets = path.join(root, "assets");
+  const published = () => !fs.existsSync(assets) ? [] : fs.readdirSync(assets, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile()).map(entry => {
+      const file = path.join(entry.parentPath, entry.name);
+      return [path.relative(assets, file), createHash("sha256").update(fs.readFileSync(file)).digest("hex")];
+    }).sort();
+  const prior = published();
+  const read = fs.promises.readFile;
+  let replacement: fs.BigIntStats | undefined;
+  const swap = vi.spyOn(fs.promises, "readFile").mockImplementation((file, options) => {
+    const output = watch.outputs[0];
+    if (!replacement && output && String(file) === output) {
+      // Same playable bytes, different file. Swap after decoding and immediately before the real read.
+      fs.renameSync(output, held);
+      fs.copyFileSync(held, output, fs.constants.COPYFILE_EXCL);
+      replacement = fs.lstatSync(output, { bigint: true });
+    }
+    return read(file, options);
+  });
+  const [outcome] = await Promise.allSettled([ensurePlayableAsset(video.payload)]).finally(() => swap.mockRestore());
+  expect(watch.plans).toEqual(["copy"]);
+  expect(replacement).toBeDefined();
+  const owned = fs.lstatSync(held, { bigint: true });
+  expect(owned.size).toBeGreaterThan(0n);
+  expect(replacement!.size).toBe(owned.size);
+  expect(replacement!.ino).not.toBe(owned.ino);
+  const output = watch.outputs[0]!;
+  expect(fs.lstatSync(output, { bigint: true }).ino).toBe(replacement!.ino);
+  expect(fs.readFileSync(output).equals(fs.readFileSync(held))).toBe(true);
+  expect(snapshot(video.dir)).toEqual(before);
+  expect(outcome).toMatchObject({ status: "rejected", reason: { message: "Video scratch output changed" } });
+  expect(published()).toEqual(prior);
+}, 30_000);
+
 it("keeps an equal-length replacement between reading the repair and its first cleanup", async () => {
   const video = original("mkv");
   const before = snapshot(video.dir);
