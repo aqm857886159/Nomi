@@ -26,7 +26,7 @@ const { providerConcurrencyBusy, categorizeVendorFailure, encodeStructuredErrorM
 const { extractSseErrorPayload } = tsxRequire('../../electron/ai/modelCallFetch.ts', import.meta.url)
 const { modelCallFailure } = tsxRequire('../../electron/ai/runtimeVendorError.ts', import.meta.url)
 const { describeAgentError } = tsxRequire('../../electron/ai/agentError.ts', import.meta.url)
-const { extractTaskId, looksLikeLogicalError } = tsxRequire('../../electron/ai/requestPipeline.ts', import.meta.url)
+const { hasReturnedTaskId, looksLikeLogicalError } = tsxRequire('../../electron/ai/requestPipeline.ts', import.meta.url)
 const { isJsonRecord, pickUpstreamCode, pickUpstreamMessage, pickUpstreamType } = tsxRequire('../../electron/jsonUtils.ts', import.meta.url)
 
 /** 供应商 key → 它的成品下载域名。写法同闸：精确 origin，或 `*.域名`（含子域）。只放域名。 */
@@ -393,7 +393,7 @@ export function classifyAllowedVendorResponse(entry) {
       try { body = JSON.parse(rawText) } catch { body = rawText }
       const message = isJsonRecord(body) ? pickUpstreamMessage(body, String) : rawText
       const fields = isJsonRecord(body) ? { message, code: pickUpstreamCode(body), type: pickUpstreamType(body) } : { message }
-      if (!extractTaskId(body) && providerConcurrencyBusy(status, fields)) {
+      if (!hasReturnedTaskId(body) && providerConcurrencyBusy(status, fields)) {
         return { kind: 'concurrency_busy', vendorSide: true, providerMessage: message }
       }
     }

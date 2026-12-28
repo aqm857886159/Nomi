@@ -211,7 +211,7 @@ function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }
   const topUpPrimary = failure && generationFailureActions(failure).primary === 'top-up' ? (
     <WorkbenchButton
       type="button"
-      variant="ghost"
+      variant="text"
       size="sm"
       data-sample-failure-top-up=""
       onClick={(event) => {

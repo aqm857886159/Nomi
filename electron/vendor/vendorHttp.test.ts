@@ -36,6 +36,12 @@ describe("paid provider queue eligibility", () => {
     [429, { code: "insufficient_quota", message: busy }, "provider_rejected"],
     [429, { message: "too many requests" }, "provider_rejected"],
     [429, { message: busy, task_id: "already-accepted" }, "unknown"],
+    [429, { message: busy, data: [{ task_id: "t-1" }] }, "unknown"],
+    [429, { message: busy, data: { data: { task_id: "t-nested" } } }, "unknown"],
+    [429, { message: busy, data: [{ id: "t-2" }] }, "unknown"],
+    [429, { message: busy, data: [null, [{ taskId: "t-3" }]] }, "unknown"],
+    [429, { message: busy, data: [{ task_id: " " }] }, "provider_busy"],
+    [429, { message: busy, request_id: "trace-only" }, "provider_busy"],
     [504, { message: busy }, "unknown"],
   ] as const)("classifies HTTP %i %j before deciding whether to requeue", async (status, body, outcome) => {
     stubFetch(() => Response.json(body, { status }));
@@ -43,6 +49,38 @@ describe("paid provider queue eligibility", () => {
       .catch(error => error);
     expect(submissionFailureOutcome(error, false)).toBe(outcome);
     expect(submissionFailureOutcome(error, true)).toBe("unknown");
+  });
+
+  it("honors a mapping's declared taskIdPath (e.g. Higgsfield request_id) on busy 429", async () => {
+    stubFetch(() => Response.json({ message: busy, request_id: "hf-req-1" }, { status: 429 }));
+    const error = await requestJson(vendor, "", "POST", "https://x/v1/jobs", {}, {}, {}, undefined, { fetchImpl: fetch, taskIdPath: "request_id" })
+      .catch(error => error);
+    expect(error).toBeInstanceOf(VendorRequestError);
+    expect(error).toMatchObject({ providerAnswer: { httpStatus: 429, concurrencyBusy: true, taskIdReturned: true } });
+    expect(submissionFailureOutcome(error, false)).toBe("unknown");
+  });
+
+  it("a busy 429 carrying an APIMart task handle cannot authorize another paid POST", async () => {
+    stubFetch(() => Response.json({
+      message: busy,
+      data: [{ task_id: "t-1" }],
+    }, { status: 429 }));
+
+    const error = await requestJson(
+      vendor, "", "POST", "https://x/v1/jobs",
+      {}, {}, {}, undefined, { fetchImpl: fetch },
+    ).catch(error => error);
+
+    expect(error).toBeInstanceOf(VendorRequestError);
+    expect(error).toMatchObject({
+      providerAnswer: {
+        httpStatus: 429,
+        concurrencyBusy: true,
+        taskIdReturned: true,
+      },
+    });
+    expect(submissionFailureOutcome(error, false)).toBe("unknown");
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("never replays an unanswered paid POST even with a bound key", async () => {

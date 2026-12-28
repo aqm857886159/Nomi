@@ -6,6 +6,7 @@ import {
   buildHttpRequest,
   buildTemplateContext,
   extractTaskId,
+  hasReturnedTaskId,
   joinUrl,
   looksLikeLogicalError,
   renderTemplateString,
@@ -38,6 +39,50 @@ describe("extractTaskId", () => {
     expect(extractTaskId({ msg: "no id here" })).toBe("");
     expect(extractTaskId(null)).toBe("");
     expect(extractTaskId("string")).toBe("");
+  });
+
+  it("recognizes array task handles without promoting unrelated asset ids", () => {
+    expect(extractTaskId({
+      data: [{ task_id: "t-1" }],
+    })).toBe("t-1");
+
+    expect(extractTaskId({
+      data: [null, {}, [{ data: [{ taskId: "t-2" }] }]],
+    })).toBe("t-2");
+
+    expect(extractTaskId({
+      data: { data: [[{ jobId: 17 }]] },
+    })).toBe("17");
+
+    expect(extractTaskId({
+      data: { data: { task_id: "t-nested" } },
+    })).toBe("t-nested");
+
+    expect(hasReturnedTaskId({ request_id: "hf-1" }, "request_id")).toBe(true);
+    expect(hasReturnedTaskId({ request_id: "trace-only" })).toBe(false);
+
+    expect(extractTaskId({
+      data: [{ task_id: "implicit", custom: { id: "explicit" } }],
+    }, "data.0.custom.id")).toBe("explicit");
+
+    const ambiguous = { data: [{ id: "t-3" }] };
+    expect(hasReturnedTaskId(ambiguous)).toBe(true);
+    expect(extractTaskId(ambiguous, "data.0.id")).toBe("t-3");
+
+    expect(extractTaskId({
+      data: [{ id: "asset-1", url: "https://example.test/a.png" }],
+    })).toBe("");
+
+    expect(hasReturnedTaskId({
+      data: [
+        null,
+        { task_id: "   " },
+        { taskId: false },
+        { jobId: {} },
+        { assets: [{ id: "asset-1" }] },
+        { metadata: { task_id: "diagnostic" } },
+      ],
+    })).toBe(false);
   });
 });
 

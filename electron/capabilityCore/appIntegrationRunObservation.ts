@@ -11,6 +11,7 @@
  * 旧实例的 epoch 必须作废，不能让上一代的 worker 把过期状态写进新运行时（stop()）。
  */
 import { queuedForProvider, resumeProviderQueue } from '../productionRun/providerSubmissionQueue'
+import { closeExpiredProviderQueue } from './canvasShotHandover'
 import { latestJobForShot } from '../shared/productionShotJobs'
 import { logInfo, logWarn } from '../logging/logger'
 import { hasWorkToWatch, runWantsDriver } from '../productionRun/productionRunLifecycle'
@@ -142,7 +143,14 @@ export function createRunObservationDrivers(deps: {
         if (submission) {
           void resumeProviderQueue(repository, submission, run).then(started => {
             if (started) observeSingleShotRun(submission, projectId, runId)
-          }).catch(error => logWarn('production-run', 'single-shot-queue-stopped', { runId }, error))
+          }).catch(error => {
+            try {
+              closeExpiredProviderQueue(repository, projectId, runId, error, () => new Date().toISOString())
+            } catch (settlementError) {
+              logWarn('production-run', 'single-shot-queue-settlement-failed', { runId }, settlementError)
+            }
+            logWarn('production-run', 'single-shot-queue-stopped', { runId }, error)
+          })
         }
         return
       }

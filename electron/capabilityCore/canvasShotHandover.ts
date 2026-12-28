@@ -361,7 +361,7 @@ export function closeExpiredProviderQueue(
 ): ProductionRun | null {
   const run = repository.read(projectId, runId);
   const job = run && latestJob(run);
-  if (error instanceof DispatchConsentLapsedError && run && job && queuedForProvider(job)) {
+  if (error instanceof DispatchConsentLapsedError && run && job && job.jobId === error.jobId && queuedForProvider(job)) {
     return markProviderRejected(repository, run, job, error.message, now());
   }
   return run;

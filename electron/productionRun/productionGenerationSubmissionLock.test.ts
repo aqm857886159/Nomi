@@ -15,6 +15,11 @@ import { ProviderBusyError } from "../tasks/generationSettlement";
 import { checkpointPaidResponse } from "./paidSubmissionReceipt";
 import { envelopeRefFor } from "./productionGenerationBinding";
 import { productionRunPaths } from "./productionRunPaths";
+import { createRunObservationDrivers } from "../capabilityCore/appIntegrationRunObservation";
+import {
+  DISPATCH_CONSENT_WINDOW_MS,
+  DispatchConsentLapsedError,
+} from "../shared/productionDispatchConsent";
 
 /** 目标：图出得慢也交得到账上；请求出去以后丢了锁，结局只能是「拿到了」或「不知道」，且只交一次。 */
 const roots: string[] = [];
@@ -72,7 +77,7 @@ async function setup(imageReply?: unknown) {
   const outcome = started.then((value) => ({ value, error: null }), (error: unknown) => ({ value: null, error }));
   await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
   const job = () => repository.read("project-1", "op-1")!.jobs[0];
-  return { root, submit, outcome, job, answer: (id = "task-1") => answer({ providerTaskId: id }), fail: (e: Error) => fail(e) };
+  return { root, repository, submission, submit, outcome, job, answer: (id = "task-1") => answer({ providerTaskId: id }), fail: (e: Error) => fail(e) };
 }
 
 const lockFile = (root: string) => productionRunPaths(root, "op-1").lock;
@@ -133,6 +138,83 @@ describe("slow synchronous provider", () => {
     run.answer("accepted-once");
     expect((await run.outcome).value).toMatchObject({ providerTaskId: "accepted-once", attempt: 1 });
     expect(run.job().status).toBe("provider_accepted");
+  });
+
+  it("reopening an expired semantic single-shot queue releases its reservation without paying again", async () => {
+    const run = await setup();
+
+    run.fail(Object.assign(new Error("concurrency limit reached"), {
+      providerAnswer: {
+        httpStatus: 429,
+        taskIdReturned: false,
+        envelopeFailure: false,
+        concurrencyBusy: true,
+      },
+    }));
+
+    await vi.advanceTimersByTimeAsync(100);
+
+    const queued = run.job()!;
+    expect(queued).toMatchObject({
+      status: "authorized",
+      providerBusyCount: 1,
+      attempt: 1,
+    });
+    expect(queued.providerTaskId).toBeFalsy();
+
+    const reservationId = `${input.operationId}:${queued.jobId}:${queued.attempt}`;
+    const reservation = () => run.repository
+      .readBudgetLedger(input.projectId, input.operationId)
+      .reservations[reservationId];
+
+    expect(reservation()?.status).toBe("reserved");
+
+    vi.setSystemTime(Date.now() + DISPATCH_CONSENT_WINDOW_MS);
+    await vi.advanceTimersByTimeAsync(1_100);
+
+    expect((await run.outcome).error)
+      .toBeInstanceOf(DispatchConsentLapsedError);
+    expect(run.submit).toHaveBeenCalledTimes(1);
+    expect(run.job()).toMatchObject({
+      status: "authorized",
+      providerBusyCount: 1,
+    });
+    expect(reservation()?.status).toBe("reserved");
+
+    const drivers = createRunObservationDrivers({
+      repository: run.repository,
+      buildSchedulerForRun: () => null,
+      buildSubmissionForRun: () => run.submission,
+    });
+
+    const start = vi.spyOn(run.submission, "start");
+
+    try {
+      drivers.kickSchedulerForRun(input.projectId, input.operationId);
+
+      await vi.waitFor(() => {
+        expect(start).toHaveBeenCalledTimes(1);
+        expect(run.job()).toMatchObject({
+          status: "needs_attention",
+          errorCode: "provider_rejected",
+          attempt: 1,
+        });
+        expect(reservation()?.status).toBe("released");
+      });
+
+      expect(run.job()!.providerTaskId).toBeFalsy();
+      expect(run.submit).toHaveBeenCalledTimes(1);
+
+      drivers.kickSchedulerForRun(input.projectId, input.operationId);
+      await vi.advanceTimersByTimeAsync(1_100);
+
+      expect(start).toHaveBeenCalledTimes(1);
+      expect(run.submit).toHaveBeenCalledTimes(1);
+      expect(reservation()?.status).toBe("released");
+    } finally {
+      start.mockRestore();
+      drivers.stop();
+    }
   });
 
   it("records an unknown outcome, not a lock error, when the provider itself times out", async () => {

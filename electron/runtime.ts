@@ -201,7 +201,13 @@ export async function executeProfileOperation(input: {
     });
   }
   const maxResponseBytes = vendorResponseLimitForKind(input.model.kind);
-  const submit = { maxResponseBytes, paidSubmit: input.stage === "create" };
+  const rawTaskIdPath = input.operation.response_mapping?.task_id;
+  const taskIdPath = typeof rawTaskIdPath === "string" && rawTaskIdPath.trim() ? rawTaskIdPath.trim() : undefined;
+  const submit = {
+    maxResponseBytes,
+    paidSubmit: input.stage === "create",
+    ...(taskIdPath ? { taskIdPath } : {}),
+  };
   const options = retry ? { ...submit, ...retry } : submit;
   if (input.operation.multipart) return runMultipartProfileOperation(input, (u, h, q, f) => {
     if (catalog) catalogAfterWait(catalog, input.vendor.key);

@@ -19,7 +19,7 @@ import { deriveWireIdempotencyKey, requireBoundIdempotencyKey, type BoundIdempot
 export { type BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
 import { containsHtmlMarkup } from "../shared/generationFailureDetect";
 import { tagNomiError } from "../shared/nomiErrorCodes";
-import { extractTaskId } from "../ai/requestPipeline";
+import { hasReturnedTaskId } from "../ai/requestPipeline";
 import { BoundedResponseError, readBoundedResponseBytes } from "./boundedResponse";
 import { providerDispatcher } from "../providerNetwork";
 import { declaredContentLength } from "../hardenedFetch";
@@ -129,6 +129,8 @@ type VendorRequestBaseOptions = {
   paidSubmit?: boolean;
   idempotencyDeclaration?: HttpOperation["idempotency"];
   logicalSuccessCodes?: readonly (number | string)[];
+  /** 映射声明的 task_id 路径（如 Higgsfield/Fal 的 `request_id`），用于付费重试安全判定。 */
+  taskIdPath?: string;
 };
 
 export type VendorRequestOptions = VendorRequestBaseOptions & (
@@ -456,7 +458,7 @@ async function requestVendor(
     }, {
       httpStatus: response.status,
       envelopeFailure: logicalCode != null,
-      taskIdReturned: Boolean(extractTaskId(record)),
+      taskIdReturned: hasReturnedTaskId(record, options.taskIdPath),
       ...(canRetry && providerConcurrencyBusy(response.status, fields) ? { concurrencyBusy: true } : {}),
     });
   }

@@ -4,7 +4,7 @@ import { writeJsonFileAtomic } from "../jsonFile";
 import path from "node:path";
 import { CANVAS_RUN_PREFIX } from "../shared/canvas/canvasRunIdentity";
 
-export { CANVAS_RUN_PREFIX, canvasRunRecordIdOf } from "../shared/canvas/canvasRunIdentity";
+export { canvasRunRecordIdOf } from "../shared/canvas/canvasRunIdentity";
 
 /**
  * 画布单镜 Run 的身份与「还没收尾的」轻量索引（发动机收敛第一刀，岔路 F1：每点一次 ↑ 建一个单镜 Run）。
