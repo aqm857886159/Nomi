@@ -197,6 +197,29 @@ function stoppedBeforeSend(state: RowState, run: Attempt['run'], error: string |
   return state.outcome === 'error' && !state.recoverable && !run?.taskId && !!error && context.errorInfoFor(error).stoppedHere
 }
 
+function attemptErrorText(attempt: Attempt, outcome: RowState['outcome'], latest: boolean): string | undefined {
+  const { entry, run, node } = attempt
+  return entry?.error || run?.error || (outcome === 'error' && latest && !entry?.draftTaskId && !run?.attempt?.draftTaskId ? node?.error : undefined)
+}
+
+function attemptPromptChanged(
+  node: GenerationCanvasNode | undefined,
+  nodeId: string,
+  state: RowState,
+  latest: boolean,
+  context: RowContext,
+  batch?: GenerationQueueBatch,
+): boolean {
+  const { group, outcome } = state
+  if (!node) return false
+  if (group !== 'queued' && group !== 'running' && !(group === 'done' && outcome === 'success' && latest)) return false
+  return hasPromptChangedSinceApproval(node, {
+    queued: group === 'queued',
+    batchApprovedPrompt: batch?.inspectApproval?.approvedPrompt?.(nodeId),
+    productionRuns: context.productionRuns,
+  })
+}
+
 function rankAttempt(
   attempt: Attempt,
   latest: boolean,
@@ -212,48 +235,48 @@ function rankAttempt(
   const percent = group === 'running'
     ? progressViewOf(run)?.percent ?? (entry || latest ? progressViewOf(node)?.percent : undefined)
     : undefined
-  const error = entry?.error || run?.error || (outcome === 'error' && latest && !entry?.draftTaskId && !run?.attempt?.draftTaskId ? node?.error : undefined)
+  const error = attemptErrorText(attempt, outcome, latest)
   const { sortTime, elapsed } = attemptTiming(attempt, context.now)
   const fallbackLatestResult = latest && outcome === 'success' && (entry !== undefined || !run.resultId)
   const meta = group === 'done'
     ? readSettlementAndSample(node, run, context.getResultsForNode(node), fallbackLatestResult, context.now)
     : {}
   const modelName = modelDisplayName(attempt, meta)
-  const promptChanged = Boolean(node && (group === 'queued' || group === 'running' || (group === 'done' && outcome === 'success' && latest)) && hasPromptChangedSinceApproval(node, {
-    queued: group === 'queued',
-    batchApprovedPrompt: batch?.inspectApproval?.approvedPrompt?.(nodeId),
-    productionRuns: context.productionRuns,
-  }))
+  const promptChanged = attemptPromptChanged(node, nodeId, state, latest, context, batch)
+  const row: RankedRow['row'] = {
+    id: entry ? entry.id : `run:${run.id}`,
+    kind: 'generation',
+    batchId: entry ? entry.batchId : `persisted:${run.id}`,
+    nodeId,
+    title: (node?.title || '').trim() || context.fallbackTitle,
+    group,
+    outcome,
+    recoverable,
+    waveIndex: entry?.waveIndex ?? 0,
+    phaseText: attemptPhaseText(attempt, state, error, context),
+    target: { kind: 'canvas_node', nodeId },
+    ...attemptControls(attempt, state, latest, meta, context.now),
+  }
+  if (batch && batch.total >= 2) {
+    row.isBatchMember = true
+    row.batchTotal = batch.total
+  }
+  if (node?.kind) row.mediaKind = node.kind
+  if (meta.thumbnailUrl) row.thumbnailUrl = meta.thumbnailUrl
+  if (modelName) row.modelName = modelName
+  if (sortTime > 0) row.timestamp = sortTime
+  if (historical) row.historical = true
+  if (typeof percent === 'number') row.percent = percent
+  if (meta.settledCredits !== undefined) row.settledCredits = meta.settledCredits
+  if (meta.sampleExpiry) row.sampleExpiry = meta.sampleExpiry
+  if (promptChanged) row.promptChanged = true
+  if (elapsed !== undefined) row.elapsedMs = elapsed
+  if (error) row.error = error
   return {
     seq,
     sortTime,
     stoppedHere: stoppedBeforeSend(state, run, error, context),
-    row: {
-      id: entry ? entry.id : `run:${run.id}`,
-      kind: 'generation',
-      batchId: entry ? entry.batchId : `persisted:${run.id}`,
-      ...(batch && batch.total >= 2 ? { isBatchMember: true, batchTotal: batch.total } : {}),
-      nodeId,
-      ...(node?.kind ? { mediaKind: node.kind } : {}),
-      ...(meta.thumbnailUrl ? { thumbnailUrl: meta.thumbnailUrl } : {}),
-      ...(modelName ? { modelName } : {}),
-      ...(sortTime > 0 ? { timestamp: sortTime } : {}),
-      title: (node?.title || '').trim() || context.fallbackTitle,
-      group,
-      outcome,
-      recoverable,
-      ...(historical ? { historical: true } : {}),
-      waveIndex: entry?.waveIndex ?? 0,
-      ...(typeof percent === 'number' ? { percent } : {}),
-      ...(meta.settledCredits !== undefined ? { settledCredits: meta.settledCredits } : {}),
-      ...(meta.sampleExpiry ? { sampleExpiry: meta.sampleExpiry } : {}),
-      ...(promptChanged ? { promptChanged: true } : {}),
-      phaseText: attemptPhaseText(attempt, state, error, context),
-      ...(elapsed !== undefined ? { elapsedMs: elapsed } : {}),
-      target: { kind: 'canvas_node', nodeId },
-      ...attemptControls(attempt, state, latest, meta, context.now),
-      ...(error ? { error } : {}),
-    },
+    row,
   }
 }
 
