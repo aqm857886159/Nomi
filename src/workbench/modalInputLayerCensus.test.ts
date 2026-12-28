@@ -131,6 +131,7 @@ const NOT_A_LAYER: Readonly<Record<string, string>> = {
   'src/ui/browser/popover/BrowserAssetPopoverView.tsx': '同上，素材盒主体，外层浏览器对话框已登记',
   'src/ui/app-shell/shell/JianyingReceipt.tsx': '顶栏导出按钮下的锚定回执小卡，非模态，点外面就收',
   'src/workbench/assets/AssetLibraryPanelParts.tsx': '素材库筛选 / 找参考的锚定面板，非模态，点外面就收',
+  'src/workbench/ai/resident/ResidentThreadMenu.tsx': '助手栏顶部的历史对话小窗，AnchoredPopover 处理 Esc 和点外部关闭，工作区仍可操作',
   'src/workbench/ai/v4/AgentPanelV4Context.tsx': '用量圈锚定的非模态详情，AnchoredPopover 处理 Esc 和点外部关闭',
   'src/workbench/generationCanvas/components/CanvasControlsHelpPopover.tsx': '画布操作说明的锚定小卡，非模态',
   'src/workbench/generationCanvas/nodes/ClipNode.tsx': '剪辑节点的浮动导出菜单，非模态，点外面就收',
