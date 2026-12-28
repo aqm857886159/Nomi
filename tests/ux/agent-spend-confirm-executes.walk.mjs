@@ -15,11 +15,11 @@
 //
 // 2026-09-21 那条真 bug 的阳性对照留着：合同编译曾把候选里每个不在 `module.parameterSchema` 的参数整包丢掉，
 // 线缆上跑的是档案默认值（卡上选 2K、供应商收到 1k）。现在参数从节点经画布那一台发出，断言照样钉「不能还是 1k」。
-import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, proveProbe, textLineBoxes } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  CARD_CANCEL, CARD_PRIMARY, MONEY, NODE_COMPOSER, armCanvasBridges, canvasRunsOf, cardFacts, createPresenter, editNodeParameter, offerFacts,
+  CARD_CANCEL, CARD_NOTICE, CARD_PRIMARY, MONEY, NODE_COMPOSER, armCanvasBridges, canvasRunsOf, cardFacts, createPresenter, editNodeParameter, offerFacts,
   pointerAway, pointerFace, pressPrimary, primaryLabel, readRun, say, seenHighlights, shotNodes, watchCanvasHighlights,
 } from './_spendCardWalk.mjs'
 import { createRuntimeWalk, openCanvas, recorded, sendCanvas } from './agent-runtime-walk-support.mjs'
@@ -94,8 +94,25 @@ try {
     hasCanvasRun: Boolean(attempt?.canvasRunId), images: walk.fixture.images.length }
   expect(walk.report.staleQuote).toEqual({ outcome: 'not_sent', code: 'generation_requote_required', hasCanvasRun: false, images: 0 })
   expect(stale.canvasStamps?.[drafted.shotId]).toBeTruthy()
+  const recovery = say(LOCALE, 'agentPanelV4.spendCard.failure.generation_requote_required')
   await expect.poll(async () => (await cardFacts(win))?.rowFailures ?? [],
-    { message: '指出这一镜要重新确认', timeout: stationTimeout() }).toContain(say(LOCALE, 'agentPanelV4.spendCard.failure.generation_requote_required'))
+    { message: '指出这一镜要重新确认', timeout: stationTimeout() }).toContain(recovery)
+  // textContent 读得出省略号后面的内容，还要保证用户不悬停就能看到完整的下一步。
+  const failedRow = pointerFace(card, drafted.nodeId)
+  const detail = failedRow.locator('[data-node-pointer-detail]')
+  await expect(detail).toBeVisible({ timeout: stationTimeout() })
+  await expect(detail).toHaveText(recovery)
+  await expect(detail).toHaveAttribute('title', recovery)
+  expect(await failedRow.getAttribute('aria-label')).toContain(recovery)
+  expect(await textLineBoxes(detail), '恢复提示仍占一行').toBe(1)
+  const width = await detail.evaluate(el => ({ content: el.scrollWidth, available: el.clientWidth }))
+  walk.report.reconfirmWidth = width
+  expect(width.content, '恢复提示末尾不能被省略').toBeLessThanOrEqual(width.available)
+  const guidance = card.locator(CARD_NOTICE)
+  await expect(guidance).toBeVisible({ timeout: stationTimeout() })
+  await expect(guidance).toHaveText(say(LOCALE, 'agentPanelV4.spendCard.reconfirmAfterDismiss', {
+    dismissLabel: (await card.locator(CARD_CANCEL).innerText()).trim(),
+  }))
   await walk.snap('spend-card-reconfirm-edited-shot')
   await watchCanvasHighlights(win)
   await pressPrimary(card, '失效卡的主按钮只带我去看原镜头')

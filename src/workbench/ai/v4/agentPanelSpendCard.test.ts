@@ -315,6 +315,10 @@ describe('付费卡投影 · 失败留在卡里', () => {
   it('旧出价失效只定位原镜头，混合重试也不再交这一镜', () => {
     const stale = shot(1, { offer: 'not_sent', failure: { kind: 'not_sent', code: 'generation_requote_required' } })
     const card = project([stale], [facts(1)])
+    const guidance = [{ tone: 'neutral', text: t('agentPanelV4.spendCard.reconfirmAfterDismiss', { dismissLabel: card.slot.dismissLabel }) }]
+    expect(card.notices).toEqual(guidance)
+    expect(project([stale, shot(2, { offer: 'sent' })], [facts(1), facts(2)]).notices).toEqual(guidance)
+    expect(project([stale, shot(2)], [facts(1), facts(2)]).notices).toEqual([])
     expect(card.pointers[0]!.outcome).toBe('agentPanelV4.spendCard.failure.generation_requote_required')
     expect(card.slot.confirmLabel).toBe('agentPanelV4.spendCard.goCheck(shot=镜 01)')
     expect(card.slot.dismissLabel).toBe('agentPanelV4.spendCard.decline')
@@ -324,6 +328,7 @@ describe('付费卡投影 · 失败留在卡里', () => {
     const changed = shot(2, { offer: 'not_sent', failure: { kind: 'not_sent', code: 'generation_quote_changed' } })
     const mixed = project([stale, changed, shot(3, { offer: 'sent' }), shot(4)], [facts(1), facts(2), facts(3), facts(4)])
     expect(mixed.primary).toEqual({ kind: 'retry', shotIds: ['s2'] })
+    expect(project([stale, changed], [facts(1), facts(2)]).notices, '还可重试别的镜，不能引导关掉整个出价').toEqual([])
   })
 
   it('参数被拒：「先不发了 · 去改镜 N」，点了定位到那个节点（不给「再试一次」：同样的参数再发一次还是被拒）', () => {

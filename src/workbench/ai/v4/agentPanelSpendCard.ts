@@ -316,21 +316,25 @@ export function projectSpendCard(
 
   if (attention) {
     const shown = attentionView(attention, entries, view, t)
+    const dismissLabel = t('agentPanelV4.spendCard.decline')
     const retryEmpty = shown.primary.kind === 'retry' && shown.primary.shotIds.length === 0
-    // 原因只说一遍（用户 2026-11-16）：写在没成的那一行第二行（`outcome`），条上只留标题和两颗按钮，不再摆一行红字原因。
+    // 原因只说一遍（用户 2026-11-16）：写在没成的那一行第二行（`outcome`），条上不再摆一行红字原因。
     return {
       slot: Object.freeze({
         kind: 'spend' as const,
         title: shown.title,
         ...brake,
         failed: true as const,
-        dismissLabel: t('agentPanelV4.spendCard.decline'),
+        dismissLabel,
         confirmLabel: shown.confirmLabel,
         ...(shown.primary.kind === 'locate' ? { confirmIcon: 'locate' as const } : {}),
         ...(view.busy || retryEmpty ? { actionsDisabled: true as const } : {}),
       }),
       pointers,
-      notices: [],
+      // 只在旧卡需要收回时解释操作。还有别的镜可重试或待决定，不引导用户关整张卡。
+      notices: needsRequote(attention) && !entries.some((entry) => entry.shot.offer === 'undecided')
+        ? [{ tone: 'neutral', text: t('agentPanelV4.spendCard.reconfirmAfterDismiss', { dismissLabel }) }]
+        : [],
       primary: shown.primary,
     }
   }
