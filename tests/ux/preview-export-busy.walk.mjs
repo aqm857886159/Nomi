@@ -14,7 +14,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
-import { expectVisible, screenshotSettled } from './_assert.mjs'
+import { expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
 import { startPreviewExport } from './_previewExport.mjs'
@@ -142,7 +142,10 @@ async function viewExport(win, button, locale) {
   const row = win.locator('[data-nomi-right-panel="tasks"] [data-preview-export][data-task-id^="export-job:"]')
   await expectVisible(row, '点查看导出，打开当前已受理的任务')
   await expectVisible(row.locator('[role="progressbar"][aria-valuenow]'), '进度在任务行')
-  check(await win.locator('[data-task-center-ring]').count() === 0, '任务图标不重复报导出进度')
+  const provenBy = await proveProbe(win.locator('[data-task-center-trigger="true"]:visible'), '任务图标已显示')
+  const message = '任务图标不重复报导出进度'
+  await expectAbsent(win.locator('[data-task-center-ring]'), { provenBy, message })
+  evidence.push(message)
   const cancel = row.getByRole('button', { name: uiText(locale, 'taskCenter.row.cancel'), exact: true })
   await expectVisible(cancel, '取消单独一颗')
   return { row, cancel }

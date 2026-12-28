@@ -59,7 +59,7 @@ import { TaskRow } from './TaskCenterRow'
 import type { TaskCenterFailureLead } from './taskCenterProjection'
 import { focusNodeReferencesWhenReady, openModelAccess, openNodeModelPickerWhenReady, customCallTargetOf, openCustomCallScript } from '../observability/failureActionPorts'
 import { viewNodeInCanvas } from '../generation/list/generationListSource'
-import { setTaskCenterOverlayRect, useTaskCenterOverlayStore } from './taskCenterOverlayStore'
+import { useTaskCenterOverlayRect, useTaskCenterOverlayStore } from './taskCenterOverlayStore'
 
 export { TaskRow }
 
@@ -194,34 +194,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
     return () => window.removeEventListener('keydown', handler)
   }, [opened, onClose, playback])
 
-  React.useLayoutEffect(() => {
-    if (!opened || !panelNode) {
-      setTaskCenterOverlayRect(null)
-      return undefined
-    }
-    const syncRect = () => {
-      const box = panelNode.getBoundingClientRect()
-      if (box.width <= 0 || box.height <= 0) {
-        setTaskCenterOverlayRect(null)
-        return
-      }
-      setTaskCenterOverlayRect({
-        top: Math.round(box.top),
-        bottom: Math.round(box.bottom),
-        left: Math.round(box.left),
-        right: Math.round(box.right),
-      })
-    }
-    syncRect()
-    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncRect) : null
-    observer?.observe(panelNode)
-    window.addEventListener('resize', syncRect)
-    return () => {
-      observer?.disconnect()
-      window.removeEventListener('resize', syncRect)
-      setTaskCenterOverlayRect(null)
-    }
-  }, [opened, panelNode])
+  useTaskCenterOverlayRect(opened ? panelNode : null)
 
   const { getFloatingProps } = useFloatingOutsideDismiss({
     open: opened && !playback,

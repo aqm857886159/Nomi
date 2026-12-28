@@ -166,7 +166,7 @@ try {
     await clickExport()
     await until('两条都在下', () => taken.length === 2)
     await shot('downloading')
-    await clickOrFail(win().locator('[data-shell-topbar] [data-shell-export][data-export-busy="true"]:visible'), '查看导出进度')
+    await clickOrFail(win().locator('[data-shell-topbar] [data-shell-export][data-export-busy="true"]:visible'), uiText('zh-CN', 'timelinePreview.exportBusyReason'))
     // 两条素材都还在下载，未分配主进程作业号。打开任务面板不能顺手取消。
     const preparing = win().locator('[data-nomi-right-panel="tasks"] [data-preview-export][data-task-id="preview-export"]')
     await clickOrFail(preparing.locator('[data-task-action="cancel_preview_export"]'), '取消正在准备的这次导出')

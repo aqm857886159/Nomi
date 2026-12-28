@@ -115,7 +115,7 @@ describe('TaskCenterPanel Option 2A redesign', () => {
   const grade = { contentDecoded: true, width: 90, height: 160, durationSeconds: 4, audio: 'none', audioExpected: false, black: 'some' } as const
   const selfCheck = { ...grade, blackRanges: [{ startSeconds: 1, endSeconds: 2 }, { startSeconds: 3, endSeconds: 3.96 }] }
   const reportFilm = (projectId: string, relativePath: string) =>
-    reportPreviewExportSuccess({ projectId, relativePath, selfCheck, actionLabel: 'Show in folder' })
+    reportPreviewExportSuccess({ projectId, relativePath, selfCheck, actionLabel: i18n.t('timelinePreview.showExportedFile') })
   const notices = () => {
     const { notifications: shown, queue } = notificationsStore.getState()
     return [...shown, ...queue].map(item => item.id)
