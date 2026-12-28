@@ -38,6 +38,9 @@ metadata:
       summary:
         zh-CN: 整条都是好看的内容，一句广告不说，产品只在画面里干活，最后两秒半才亮牌子。适合好不好一看就知道的东西。
         en: "A film worth watching on its own: nobody mentions the product, it simply does its job on screen, and the brand shows up in the last two and a half seconds. For things whose quality you can see."
+      creatorSummary:
+        zh-CN: "把广告拍成让人愿意看完的正片：产品只在画面里干活、不口播夸它，最后两秒半才亮牌子。"
+        en: "Make an ad people watch like a real film: let the product work on screen silently, then reveal the brand at the end."
       appliesTo:
         - text
       group:

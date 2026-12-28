@@ -25,6 +25,9 @@ metadata:
       summary:
         zh-CN: 稿子写好、还没花钱出片之前，照十三条过一遍：情节接不接得上，只听懂不懂，只看懂不懂，有没有不能说的话。拍之前再听一遍。
         en: "Go through thirteen checks after the script is written and before any money is spent: does each scene follow from the last, does it hold up with the picture off or the sound off, is there anything you must not say. Then hear it once before you shoot."
+      creatorSummary:
+        zh-CN: "开拍和花钱出片前按十三条过一遍剧本：查前后衔接、只听或只看能不能懂，以及有没有不该说的话。"
+        en: "Run thirteen script checks before shooting: verify scene flow, sound-off/picture-off clarity, and claims before spending."
       appliesTo:
         - text
       group:

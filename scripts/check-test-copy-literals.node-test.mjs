@@ -89,6 +89,7 @@ test('机器术语门岗不误报：面向创作者的正常人话全部放行',
       d: '接入地址',
       e: '参考样图好了——过目后开始生成',
       f: '查看记录',
+      g: '接入地址 {{baseUrl}}',
     }],
   ]
   assert.deepEqual(scanMachineJargon(clean), [])

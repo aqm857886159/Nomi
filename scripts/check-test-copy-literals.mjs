@@ -146,9 +146,10 @@ export function scanMachineJargon(sources, rules = BANNED_LOCALE_JARGON) {
     for (const [name, value] of Object.entries(node ?? {})) {
       const key = `${prefix}${name}`
       if (typeof value === 'string') {
+        const visible = value.replace(/\{\{\s*\w+\s*\}\}/g, '')
         for (const rule of rules) {
           if (rule.allowKeys?.has(key)) continue
-          const found = value.match(rule.pattern)
+          const found = visible.match(rule.pattern)
           if (found) hits.push({ key, ruleId: rule.id, match: found[0], value })
         }
       } else if (value && typeof value === 'object') {

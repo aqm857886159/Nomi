@@ -38,6 +38,9 @@ metadata:
       summary:
         zh-CN: 讲一件大家都想知道答案的事，答案先压着，中间借个动作带出产品。产品和内容不沾边也能拍，三分钟以上。
         en: "Tell a story people want the answer to, hold the answer back, and slip the product in mid-way on a natural move. Works even when the product has nothing to do with the topic. Three minutes or longer."
+      creatorSummary:
+        zh-CN: "先抛一件让人好奇的事压住答案，中间借自然动作带出产品，三分钟以上也能让观众看完。"
+        en: "Hook viewers with a question, hold the answer back, and slip the product in mid-way on a natural beat."
       appliesTo:
         - text
       group:
