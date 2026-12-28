@@ -10,6 +10,7 @@ type FocusReturnLocator = {
   ariaLabel: string
   text: string
   occurrence: number
+  assistantModel: string | null
 }
 
 const WORKSPACE_SELECTOR = '[data-settings-model-workspace]:not([hidden])'
@@ -31,7 +32,7 @@ function normalizedText(element: HTMLElement): string {
   return (element.textContent ?? '').replace(/\s+/g, ' ').trim()
 }
 
-function focusSignature(element: HTMLElement): Omit<FocusReturnLocator, 'path' | 'occurrence'> {
+function focusSignature(element: HTMLElement): Omit<FocusReturnLocator, 'path' | 'occurrence' | 'assistantModel'> {
   return {
     tagName: element.tagName,
     role: element.getAttribute('role') ?? '',
@@ -72,6 +73,7 @@ function createFocusReturnLocator(root: HTMLElement, target: EventTarget | null)
   return {
     ...signature,
     path: elementPath(root, targetElement),
+    assistantModel: targetElement.getAttribute('data-model-settings-assistant'),
     occurrence: Math.max(0, matches.indexOf(targetElement)),
   }
 }
@@ -113,10 +115,14 @@ export function modelSettingsFocusAction(
   return pageType === 'home' ? 'none' : 'focus-back'
 }
 
-export function useModelSettingsPageFocus(page: ModelSettingsPage, onBack: () => void): void {
+export function useModelSettingsPageFocus(page: ModelSettingsPage, onBack: () => void): React.RefCallback<HTMLButtonElement> {
   const pageKey = modelSettingsPageFocusKey(page)
   const currentPageKeyRef = React.useRef(pageKey)
   const pendingTriggerRef = React.useRef<FocusReturnLocator | null>(null)
+  const deferred = React.useRef<((button: HTMLButtonElement) => void) | null>(null)
+  const registerAssistant = React.useCallback((button: HTMLButtonElement | null) => {
+    if (button) deferred.current?.(button)
+  }, [])
   const savedTriggersRef = React.useRef(new Map<string, FocusReturnLocator>())
 
   React.useEffect(() => {
@@ -150,6 +156,29 @@ export function useModelSettingsPageFocus(page: ModelSettingsPage, onBack: () =>
     const savedTrigger = savedTriggersRef.current.get(pageKey)
     const action = modelSettingsFocusAction(page.type, Boolean(savedTrigger))
     if (action === 'none') return
+    // 任务页返回时弹窗会重新挂载。等原模型的助手按钮就绪，别按相同文案或行内位置猜。
+    if (savedTrigger?.assistantModel) {
+      savedTriggersRef.current.delete(pageKey)
+      let restored: HTMLButtonElement | null = null
+      const release = () => {
+        deferred.current = null
+        restored?.removeAttribute('data-autofocus')
+        document.removeEventListener('pointerdown', release, true)
+        document.removeEventListener('keydown', release, true)
+      }
+      document.addEventListener('pointerdown', release, true)
+      document.addEventListener('keydown', release, true)
+      deferred.current = button => {
+        if (button.dataset.modelSettingsAssistant !== savedTrigger.assistantModel || !activeModelSettingsHost()?.contains(button)) return
+        deferred.current = null
+        restored = button
+        // 已经挂载时 ref 直接恢复，弹层稍后做初焦时交给 Mantine 同一个目标。
+        button.setAttribute('data-autofocus', 'true')
+        button.focus()
+      }
+      activeModelSettingsHost()?.querySelectorAll<HTMLButtonElement>('[data-model-settings-assistant]').forEach(registerAssistant)
+      return release
+    }
     const frame = window.requestAnimationFrame(() => {
       const workspace = activeModelSettingsHost()
       if (!workspace) return
@@ -173,5 +202,6 @@ export function useModelSettingsPageFocus(page: ModelSettingsPage, onBack: () =>
       workspace.querySelector<HTMLElement>('[data-model-settings-back]')?.focus({ preventScroll: true })
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [page.type, pageKey])
+  }, [page.type, pageKey, registerAssistant])
+  return registerAssistant
 }

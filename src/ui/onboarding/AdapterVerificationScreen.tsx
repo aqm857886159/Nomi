@@ -38,6 +38,7 @@ function modeTone(mode: DesktopAdapterModeResult): string {
 export function AdapterVerificationScreen({
   run,
   savedBaseUrlFor,
+  assistantButtonRef,
   onAssistedConnect,
   onClose,
   onSelfConnect,
@@ -47,6 +48,7 @@ export function AdapterVerificationScreen({
 }: {
   run: DesktopProviderAdapterRun
   savedBaseUrlFor?: (modelKey: string) => string | undefined
+  assistantButtonRef?: React.RefCallback<HTMLButtonElement>
   onAssistedConnect?: (modelKey: string) => void
   onClose: () => void
   /** 回到该模型详情，继续补齐输入能力与请求方式。 */
@@ -201,7 +203,13 @@ export function AdapterVerificationScreen({
                     <p className="m-0 text-caption leading-4 text-nomi-ink-80">{reason}</p>
                     <Group gap={8} wrap="wrap">
                       {task && onAssistedConnect ? (
-                        <DesignButton size="xs" variant="filled" onClick={() => onAssistedConnect(task.modelKey)}>
+                        <DesignButton
+                          ref={assistantButtonRef}
+                          data-model-settings-assistant={task.modelKey}
+                          size="xs"
+                          variant="filled"
+                          onClick={() => onAssistedConnect(task.modelKey)}
+                        >
                           {t('onboardingProviders.adapterVerification.action.askAssistant')}
                         </DesignButton>
                       ) : null}

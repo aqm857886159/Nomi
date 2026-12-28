@@ -2,6 +2,8 @@
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
+import { useFocusTrap } from '@mantine/hooks'
+import { ModelWorkspacePage } from './ModelSettingsWorkspacePages'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
 import type { DesktopHttpCertificationRun } from '../../desktop/onboardingBridgeTypes'
@@ -30,6 +32,8 @@ const manual = vi.fn()
 const fix = vi.fn()
 let root: Root
 let host: HTMLDivElement
+let pendingUsage: Promise<void> | undefined
+let remountTask = false
 let configured = false
 let hasUsage = true
 let clientState = 'current'
@@ -46,9 +50,11 @@ const by = (selector: string) => host.querySelector<HTMLElement>(selector)
 
 function Task({ run, address, removed }: { run: DesktopHttpCertificationRun; address: string; removed?: string }) {
   const [selected, select] = React.useState<string>()
-  useModelSettingsPageFocus({ type: 'verification', runId: run.id, assistedModelKey: selected }, () => select(undefined))
+  const assistantButtonRef = useModelSettingsPageFocus({ type: 'verification', runId: run.id, assistedModelKey: selected }, () => select(undefined))
   return <AdapterTaskWorkspace
+    key={remountTask ? selected ?? 'results' : 'stable'}
     run={run} savedBaseUrlFor={key => key === removed ? undefined : address}
+    assistantButtonRef={assistantButtonRef}
     assistedModelKey={selected} onAssistedConnect={select}
     onBack={() => select(undefined)} onCancel={vi.fn()} onDone={vi.fn()} onRetry={vi.fn()}
     onSelfConnect={manual} onRecoverConnection={fix}
@@ -60,6 +66,8 @@ async function render(run = base, address = 'https://art.example.invalid/v1', re
 }
 
 beforeEach(async () => {
+  remountTask = false
+  pendingUsage = undefined
   configured = true
   hasUsage = true
   clientState = 'current'
@@ -72,7 +80,10 @@ beforeEach(async () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   const seen = { lastSeenAt: Date.now(), lastCall: null, inFlight: 0, callCount: 0, reportedName: null }
   vi.stubGlobal('nomiDesktop', { capability: {
-    mcpUsage: async () => hasUsage ? { codex: seen, workbuddy: seen, ...(secondClient ? { claude: seen } : {}) } : {},
+    mcpUsage: async () => {
+      if (pendingUsage) await pendingUsage
+      return hasUsage ? { codex: seen, workbuddy: seen, ...(secondClient ? { claude: seen } : {}) } : {}
+    },
     mcpInfo: () => ({
     tokenReady: true, rpcRunning: true, trustedHosts: [],
     clients: {
@@ -246,6 +257,74 @@ describe('assisted recovery', () => {
     expect(message).toContain('atlas-v2')
     expect(message).toContain('image_edit')
     expect(message).not.toContain('atlas-v1')
+  })
+
+  it.each(['restore', 'user-moved'] as const)('handles a late assistant choice after dialog remount: %s', async mode => {
+    remountTask = true
+    await render()
+    const ask = i18n.t('onboardingProviders.adapterVerification.action.askAssistant')
+    const manualLabel = i18n.t('onboardingProviders.adapterVerification.action.manualSetup')
+    const frame = async () => { await act(async () => { await new Promise(requestAnimationFrame) }) }
+    await frame()
+    await click(buttons(ask)[1])
+    await frame()
+    expect(by('[data-assisted-onboarding-copy]')).toBeTruthy()
+    let resume!: () => void
+    pendingUsage = new Promise<void>(resolve => { resume = resolve })
+    await click(by('[data-model-settings-back]'))
+    await frame()
+    expect(buttons(ask)).toHaveLength(0)
+    const next = buttons(manualLabel)[0]
+    expect(next).toBeTruthy()
+    if (mode === 'user-moved') {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+      next.focus()
+    }
+    await act(async () => { resume(); await pendingUsage })
+    await frame()
+    expect(buttons(ask)).toHaveLength(2)
+    expect(document.activeElement).toBe(mode === 'user-moved' ? next : buttons(ask)[1])
+    expect(manual).not.toHaveBeenCalled()
+    expect(writeText).not.toHaveBeenCalled()
+  })
+
+  it('keeps the final Tab in the model dialog with More collapsed or expanded', async () => {
+    const onDelete = vi.fn()
+    function Detail() {
+      const trap = useFocusTrap()
+      return <div ref={trap}>
+        <ModelWorkspacePage
+          model={{ modelKey: 'atlas-v2', vendorKey: base.vendorKey, kind: 'image', labelZh: 'Atlas', enabled: false }}
+          vendorName={base.vendorName} modelKey="atlas-v2" mappings={[]} canUseScript canAutoAdapt
+          hasActiveRun={false} hasTask adaptStarting={false}
+          onOpenScript={vi.fn()} onStartAdapt={vi.fn()} onOpenTask={vi.fn()} onOpenCapability={vi.fn()}
+          onSetEnabled={vi.fn()} onRetype={vi.fn()} onDelete={onDelete} onBack={vi.fn()}
+        />
+      </div>
+    }
+    await act(async () => root.render(<MantineProvider env="test"><Detail /></MantineProvider>))
+    const details = host.querySelector('details:has(> summary)')!
+    const summary = details.querySelector('summary')!
+    const wrap = (last: HTMLElement) => {
+      last.focus()
+      expect(document.activeElement).toBe(last)
+      const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+      last.dispatchEvent(tab)
+      expect(tab.defaultPrevented).toBe(true)
+      expect(document.activeElement).toBe(by('[data-model-settings-back]'))
+    }
+    wrap(summary)
+    expect(details.querySelector('button')).toBeNull()
+    await click(summary)
+    await act(async () => { details.dispatchEvent(new Event('toggle')) })
+    const remove = details.querySelector('button')!
+    expect(remove).toBeTruthy()
+    wrap(remove)
+    await click(summary)
+    await act(async () => { details.dispatchEvent(new Event('toggle')) })
+    expect(details.querySelector('button')).toBeNull()
+    wrap(summary)
+    expect(onDelete).not.toHaveBeenCalled()
   })
 
   it('returns keyboard focus to the clicked second model after leaving the task', async () => {

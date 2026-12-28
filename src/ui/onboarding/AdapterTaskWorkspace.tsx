@@ -96,6 +96,7 @@ export function AdapterTaskWorkspace({
   run,
   savedBaseUrlFor,
   assistedModelKey,
+  assistantButtonRef,
   onAssistedConnect,
   onBack,
   onDone,
@@ -107,6 +108,7 @@ export function AdapterTaskWorkspace({
   run?: DesktopHttpCertificationRun
   savedBaseUrlFor: (modelKey: string) => string | undefined
   assistedModelKey?: string
+  assistantButtonRef?: React.RefCallback<HTMLButtonElement>
   onAssistedConnect: (modelKey: string) => void
   onBack: () => void
   /** 底部「完成 / 后台运行」：任务成功后带人去模型落脚的那条连接（finishAdapterRunNavigation）；页头返回仍是退一层。 */
@@ -142,6 +144,7 @@ export function AdapterTaskWorkspace({
           <AdapterVerificationScreen
             run={run}
             savedBaseUrlFor={savedBaseUrlFor}
+            assistantButtonRef={assistantButtonRef}
             onAssistedConnect={clients.length ? onAssistedConnect : undefined}
             onClose={onDone}
             onCancel={onCancel}
