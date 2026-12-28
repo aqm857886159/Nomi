@@ -1,0 +1,102 @@
+import { randomUUID } from 'node:crypto'
+import { areaEditSchema, type AreaEdit, type AreaEditRefusal, type AreaEditReply } from '../shared/agentCapabilities/areaEdit'
+import type { RuntimeToolDecision } from '../shared/agentCapabilities/transportContracts'
+import { GENERATE_USER_DECISION_KEY, type GenerateUserDecision } from '../shared/agentLane/generateUserDecision'
+import type { LaneToolNextAction } from '../shared/agentLane/laneToolNextAction'
+import { LaneDomainFailure, toolArgumentsRejected } from '../shared/agentLane/laneToolContract'
+import type { OpenLaneOptions } from './laneRuntimePort'
+
+/**
+ * 助手替创作者「改一块」：和他自己在图上框一块走的是同一条路——窗口里的画布主人冻住那一版、画圈图、问价、问他、发。
+ * 主进程这半只做三件事：把话递过去、替这一次等他回答、把他真实的决定说给模型。
+ */
+export interface AreaEditPort {
+  ask(requestId: string, area: AreaEdit): Promise<AreaEditReply>
+  /** 收回这一问（幂等）：他改口了、停下了。已经发出去的收不回，以 `ask` 的答复为准。 */
+  withdraw(requestId: string): Promise<unknown>
+}
+
+type AskingHost = NonNullable<Parameters<NonNullable<OpenLaneOptions['toolLifecycle']>['approved']>[2]>
+
+/** 改哪张、发出去没有：回执只认这一格，不从别处猜。 */
+export type AreaEditOutcome = Readonly<{ nodeId: string; sent: boolean }>
+
+export function areaEditOf(args: unknown): AreaEdit | undefined {
+  const parsed = areaEditSchema.safeParse((args as { area?: unknown } | null)?.area)
+  return parsed.success ? parsed.data : undefined
+}
+
+/** `generate` 只有两种用法：生成一份草稿（或画布上的镜头卡），或改一张图上的一块。两个都给、都不给都不知道该花哪一笔。 */
+export function requireOneGenerateTarget(args: unknown): void {
+  const { operationId, shotIds, area } = (args ?? {}) as { operationId?: unknown; shotIds?: unknown; area?: unknown }
+  const hasShots = Boolean(operationId) || (Array.isArray(shotIds) && shotIds.length > 0)
+  if (Boolean(area) !== hasShots) return
+  throw new LaneDomainFailure(toolArgumentsRejected('generate', [
+    {
+      path: hasShots ? 'area' : 'operationId',
+      kind: hasShots ? 'invalid' : 'missing',
+      expected: 'either operationId / shotIds (generate drafted shots or canvas cards) or area (edit one area of a picture), never both',
+    },
+  ]))
+}
+
+const REFUSALS: Readonly<Record<AreaEditRefusal, string>> = {
+  'no-node': 'No card with that nodeId is on the canvas. Read the canvas again and use the id it shows now.',
+  'no-picture': 'That card has no finished picture yet, so there is no area to edit. Generate the picture first, or pick a card that has one.',
+  'no-box': 'No area is boxed on that picture. Look at the picture and pass area.box yourself, or ask him to drag a box on it.',
+  'box-too-small': 'That box is too small to edit. Give a box that covers the whole thing he wants changed.',
+  'no-model': 'None of the image models he has connected can edit one area. Tell him which model he could add; do not regenerate the whole picture unless he asks for that.',
+  'too-large': 'That picture has too many pixels for the models that can edit one area. Tell him to crop it smaller first.',
+  'too-small': 'That picture has too few pixels for the models that can edit one area. Tell him; do not regenerate the whole picture unless he asks for that.',
+  busy: 'That card is still generating, or he is already being asked about another edit on it. Wait for that to finish, then ask again if he still wants the change.',
+}
+
+const notStarted = (message: string): RuntimeToolDecision => ({ ok: false, code: 'generation_not_started', message })
+
+/** 全部等待都在这里（`before_tool`，不计工具超时），与付费卡那条路同一个闸。 */
+export async function decideAreaEdit(
+  area: AreaEdit, host: AskingHost, port: AreaEditPort, onRedirected: (said: string) => void,
+): Promise<RuntimeToolDecision> {
+  if (!host.canAskUser) {
+    return { ok: false, code: 'generation_approval_unavailable', message: 'This session has no window where the user could approve the spend, so nothing was generated.' }
+  }
+  const requestId = `area-${randomUUID()}`
+  const asked = port.ask(requestId, area).then((reply) => reply, () => undefined)
+  const wait = host.waitForUser()
+  void asked.then(() => { wait.settle({ kind: 'card-closed' }) })
+  const outcome = await wait.outcome
+  const decided = (userDecision: GenerateUserDecision, sent: boolean): RuntimeToolDecision => ({ ok: true, result: {
+    areaEdit: { nodeId: area.nodeId, sent } satisfies AreaEditOutcome, [GENERATE_USER_DECISION_KEY]: userDecision,
+  } })
+  if (outcome.kind === 'cancelled') {
+    // 停下 / 关窗：不等收回做完就把钩子还给 pi（同付费卡那条路）。
+    void port.withdraw(requestId).catch(() => undefined)
+    return { ok: false, code: 'generation_cancelled', message: 'generation_cancelled', denied: true }
+  }
+  if (outcome.kind === 'redirected') {
+    onRedirected(outcome.text)
+    await port.withdraw(requestId).catch(() => undefined)
+  }
+  const reply = await asked
+  const sent = reply?.status === 'decided' && reply.decision === 'started'
+  if (outcome.kind === 'redirected') return decided({ outcome: 'redirected', userSaid: outcome.text }, sent)
+  if (!reply) return notStarted('Nomi\'s window closed or reloaded before he answered.')
+  if (reply.status === 'refused') return notStarted(REFUSALS[reply.reason])
+  if (sent) return decided({ outcome: 'approved' }, true)
+  if (reply.decision === 'declined') return decided({ outcome: 'declined' }, false)
+  return notStarted('The edit did not go out: that picture changed first, or the request could not be sent. Nothing was generated. Read the canvas again, then ask again if he still wants the change.')
+}
+
+/** 回执：这一次没有草稿、没有镜头，不许讲付费卡那套「草稿还在、用 update_shots 改」。 */
+export function areaEditReceipt(result: unknown, decision: GenerateUserDecision | undefined): LaneToolNextAction | undefined {
+  const edit = (result as { areaEdit?: AreaEditOutcome } | null)?.areaEdit
+  if (!edit || !decision) return undefined
+  const running = 'The edit was sent and is being charged. The new version will appear on the same card by itself, the old one stays and he can switch back. Do not call generate again for it and do not tell him to go and check.'
+  const nothingSent = 'Nothing was sent and nothing was spent. The picture is unchanged; the box and the sentence stay on it.'
+  if (decision.outcome === 'redirected') {
+    return { kind: edit.sent ? 'job_running' : 'none',
+      userSees: `While he was being asked to approve the edit, the user wrote: "${decision.userSaid}". ${edit.sent ? running : nothingSent} Do what he wrote; call generate with area again only if he still wants an edit.` }
+  }
+  if (decision.outcome === 'approved') return { kind: 'job_running', userSees: `The user approved. ${running}` }
+  return { kind: 'none', userSees: `The user did not approve the edit. ${nothingSent} Acknowledge it briefly and wait for what he wants; do not ask again on your own.` }
+}

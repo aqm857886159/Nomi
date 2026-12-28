@@ -27,6 +27,7 @@ import { describeSurfaceFailure } from '../../observability/classifyError'
 import { CopyDetailsButton, ProviderQuote, TechnicalDetailsBlock, TechnicalDetailsToggle } from '../../observability/ErrorDetailsDisclosure'
 import { stageForGenerationError } from '../../../ui/community/feedbackTypes'
 import { revealNotificationTarget } from '../../../ui/notificationPolicy'
+import { retiredVoiceSuccessor } from './sameCapabilityAlternative'
 import { useRetiredSuccessor, useSameCapabilityAlternative } from './useSameCapabilityAlternative'
 import { productionMetaOf } from '../model/productionMeta'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
@@ -76,7 +77,7 @@ export function NodeErrorReport({
   /** 失败卡挂在哪个节点上（「换成同能力的另一个」要读它的种类、请求类型和当前模型）。 */
   nodeId?: string
 }): JSX.Element {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const report = generationFailureActions(message, { ...run, productionRunId: productionMetaOf({ meta })?.runId })
   const copy = describeSurfaceFailure(message)
   const genericUnknownReason = t('generationCommon.observability.error.unknown.reason')
@@ -91,7 +92,9 @@ export function NodeErrorReport({
   // 由节点自己算（不靠调用方传），画布 / 列表 / 实验室同一条路；没下架 / 没后继 / 后继不在清单 → 原样「换个模型」。
   const retiredSuccessor = useRetiredSuccessor(report.kind === 'model-retired' ? nodeId : undefined)
   const successorTarget = React.useMemo(() => (retiredSuccessor ? { label: retiredSuccessor.option.label, apply: retiredSuccessor.apply } : null), [retiredSuccessor])
-  const hint = successorTarget ? t('generationCommon.observability.error.modelRetired.hintSuccessor', { model: successorTarget.label }) : report.kind === 'unknown' ? copy.hint : report.bodyQuote?.hint ?? report.hint
+  const successorVoice = retiredVoiceSuccessor(meta)?.[i18n.language.startsWith('en') ? 'en' : 'zh']
+  const hint = successorTarget && successorVoice ? t('generationCommon.observability.error.modelRetired.hintSuccessorVoice', { model: successorTarget.label, voice: successorVoice })
+    : successorTarget ? t('generationCommon.observability.error.modelRetired.hintSuccessor', { model: successorTarget.label }) : report.kind === 'unknown' ? copy.hint : report.bodyQuote?.hint ?? report.hint
   const reportPrimary: GenerationErrorAction = successorTarget ? 'switch-same-capability' : report.primary
   const reportSecondary = report.secondary
   // 自定义调用入口目标：节点当前模型属于「自定义/中转家」才给（内置家各有专属通道，不添噪音）。

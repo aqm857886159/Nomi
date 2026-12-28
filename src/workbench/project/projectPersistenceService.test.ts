@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import fc from 'fast-check'
 import { notifications, notificationsStore } from '@mantine/notifications'
 import { appendEvents, readEvents, readRecoveryTail, resetEventLogStateForTests, setEventLogProjectDirResolverForTests } from '../../../electron/events/eventLogRepository'
 import { ensureLocalAssetPreview } from '../../../electron/assets/localFileImport'
@@ -77,12 +78,12 @@ async function open(letter: 'A' | 'B' | 'C', beforeBind?: () => void, prepare?: 
   }
   const hydrated = await service.hydrateProject(id, guard)
   if (!hydrated) throw new Error('fixture failed to open')
-  const bind = () => service.bindProjectPersistence({
-    project: hydrated, isHydrating: () => false, canPersist: () => true, onSaved: vi.fn(), onSaveError: vi.fn(),
+  const bind = (next?: WorkbenchProjectRecordV1) => service.bindProjectPersistence({
+    project: next ?? hydrated, isHydrating: () => false, canPersist: () => true, onSaved: vi.fn(), onSaveError: vi.fn(),
   })
   beforeBind?.()
   dispose = bind()
-  return { service, hydrated, rootPath: project.rootPath, read, original, originalBytes, readDisk, readAsync, bytes, save, bind, events,
+  return { service, hydrated, guard, projects, rootPath: project.rootPath, read, original, originalBytes, readDisk, readAsync, bytes, save, bind, events,
     reopen: () => service.hydrateProject(id, guard) }
 }
 
@@ -492,6 +493,87 @@ describe('v0.24.1 project persistence', () => {
     await reopen()
     expect(screen()).toStrictEqual(reopened)
     expect(canvas().nodes.find(node => node.id === added.id)?.result).toEqual(result)
+  })
+
+  const actions = ['edit', 'result', 'switch', 'close', 'pagehide', 'beforeunload'] as const
+  const orders = fc.sample(fc.shuffledSubarray([...actions], { minLength: actions.length }), { seed: 204301, numRuns: 3 })
+  it.each(orders.map(steps => ({ steps })))('recovers each published canvas at its own log boundary: $steps', async ({ steps }) => {
+    const { projects, service, guard, bind, save, original } = await open('A')
+    const first = projects.find(p => p.id === original.id)!
+    const other = projects.find(p => p.name.startsWith('项目C'))!
+    let active = first
+    setCanvasEventProjectIdProvider(() => active.id)
+    const screen = (): WorkbenchProjectRecordV1['payload']['generationCanvas'] =>
+      JSON.parse(JSON.stringify(canvas().readDocumentSnapshot()))
+    const screens = new Map<string, ReturnType<typeof screen>>()
+    const points: Array<{
+      disk: WorkbenchProjectRecordV1
+      expected: ReturnType<typeof screen>
+      tail: ReturnType<typeof readRecoveryTail>
+      head: number
+    }> = []
+    const write = save.getMockImplementation()!
+    save.mockImplementation(async (id, input) => {
+      const receipt = await write(id, input)
+      // Keep this revision's actual bytes and tail together. The next gesture may repair a broken prefix.
+      const disk = projects.find(p => p.id === id)!.read()
+      expect(disk.id).toBe(id)
+      expect(disk.revision).toBe(receipt.value.revision)
+      const seq = disk.payload.generationCanvasLastSeq
+      const tail = seq ? readRecoveryTail(id, seq) : []
+      const head = readEvents(id).at(-1)?.seq ?? 0
+      expect(head).toBeGreaterThan(0)
+      points.push({ disk, tail, head, expected: screens.get(id)! })
+      return receipt
+    })
+
+    for (const [index, action] of [...steps, 'switch' as const].entries()) {
+      const owner = active.id
+      const before = save.mock.calls.length
+      const node = canvas().nodes[0]!
+      const token = owner + '-' + index
+      if (action !== 'result') canvas().updateNodePrompt(node.id, token)
+      const next = action === 'switch' ? (active === first ? other : first) : active
+      // Hydration retires the previous binding synchronously. A result can still reach its canvas
+      // before the pending read replaces the store. The outgoing save must keep the matching suffix.
+      const opening = action === 'switch' ? service.hydrateProject(next.id, guard) : undefined
+      if (action === 'result' || action === 'switch') {
+        canvas().addNodeResult(node.id, {
+          type: 'image', id: token, url: 'nomi-local://asset/' + owner + '/' + index + '.png', createdAt: index + 1,
+        })
+        expect(canvas().nodes[0]!.result?.id).toBe(token)
+      }
+      screens.set(owner, screen())
+      if (action === 'pagehide' || action === 'beforeunload') {
+        window.dispatchEvent(new Event(action))
+        expect(save.mock.calls.length).toBeGreaterThan(before)
+      }
+      if (action === 'edit' || action === 'result') {
+        await persistActiveWorkbenchProjectNow()
+      } else {
+        if (!opening) await flushPendingWorkbenchProjectSaves()
+        const switched = await opening
+        await dispose!()
+        const opened = opening ? switched : await service.hydrateProject(next.id, guard)
+        if (!opened || opened.id !== next.id) throw new Error('fixture failed to reopen')
+        active = next
+        if (screens.has(active.id)) expect(screen()).toStrictEqual(screens.get(active.id))
+        dispose = bind(opened)
+      }
+      const writes = save.mock.calls.slice(before)
+      expect(writes.length).toBeGreaterThan(0)
+      for (const [id] of writes) expect(id).toBe(owner)
+    }
+    await dispose!()
+    expect(points).toHaveLength(save.mock.calls.length)
+    expect(new Set(points.map(p => p.disk.id))).toEqual(new Set([first.id, other.id]))
+    expect(points.some(p => p.tail.some(event => event.type === 'canvas.node.run-updated'))).toBe(true)
+    for (const { disk, tail, head, expected } of points) {
+      canvas().restoreSnapshot(disk.payload.generationCanvas, disk.id)
+      canvas().applyEventTail(tail)
+      const label = [disk.id, disk.revision, disk.payload.generationCanvasLastSeq, head].join('/')
+      expect(screen(), label).toStrictEqual(expected)
+    }
   })
 
   it('replaying an add followed by undo never resurrects the card on reopen', async () => {

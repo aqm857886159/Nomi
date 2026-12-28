@@ -41,7 +41,7 @@ test('every conversation is named by the first thing the creator said, whichever
 test('the open conversation gets its name with the first message, and nothing extra is written to disk', async t => {
   const fixture = await createLaneFixture(t, [{ type: 'text', text: 'Fixture reply.' }])
   const workspace = await openLaneWorkspace(fixture.options)
-  t.after(() => workspace.close())
+  fixture.after(() => workspace.close())
   const name = () => workspace.projection().lanes.find(lane => lane.laneName === 'main')
   assert.equal(name()?.title, undefined)
   await workspace.execute({ kind: 'prompt', text: '给这条片子起五个名字' })

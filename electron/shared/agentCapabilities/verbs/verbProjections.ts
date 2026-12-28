@@ -219,9 +219,13 @@ export const UNDO_HOST_FILL: HostFill<typeof undoHostSchema, typeof undoModelSch
 // ── generate · generation.plan（present 分支）────────────────────────────────
 
 export const generateModelSchema = generateHostSchema.omit({ operation: true }).extend({
-  operationId: generateHostSchema.shape.operationId.describe("Plan id for shot ids or the remaining shots. Omit for canvas node ids."),
+  operationId: generateHostSchema.shape.operationId.describe("Plan id for shot ids or the remaining shots. Omit for canvas node ids or area."),
   shotIds: generateHostSchema.shape.shotIds.describe("Canvas node ids from look_at_canvas, or shot ids with their plan id. Omit for the shots still undecided on this plan."),
-}).refine(hasPresentationAddress, "Name canvas cards in shotIds or supply operationId.");
+  area: generateHostSchema.shape.area.describe("Edit one area of a picture instead of operationId/shotIds (box defaults to drawn boxedArea)."),
+}).refine(
+  hasPresentationAddress,
+  "Supply either area (edit one area of a picture) or operationId / shotIds (generate drafted shots), never both.",
+);
 
 /** @internal 只给测试用 */
 export const GENERATE_HOST_FILL: HostFill<typeof generateHostSchema, typeof generateModelSchema> = {

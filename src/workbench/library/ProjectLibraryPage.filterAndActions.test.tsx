@@ -44,6 +44,7 @@ vi.mock('../../ui/onboarding/onboardingModelAvailability', () => ({
   }),
 }))
 
+import { useToastStore } from '../../ui/toast'
 import ProjectLibraryPage from './ProjectLibraryPage'
 import { getLibraryUsageVersion } from './libraryDiscovery'
 
@@ -75,7 +76,7 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
   let onOpenFirstFilm: ReturnType<typeof vi.fn<() => void>>
 
   const chooseProjectRef = React.createRef<() => void>()
-  const renderPage = () => {
+  const renderPage = (revealFolder: (id: string) => void = () => undefined) => {
     act(() => {
       root.render(
         <ProjectLibraryPage
@@ -85,7 +86,7 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
           onRenameProject={() => undefined}
           onNewProject={() => undefined}
           onOpenFirstFilm={onOpenFirstFilm}
-          onRevealProjectFolder={() => undefined}
+          onRevealProjectFolder={revealFolder}
         />,
       )
     })
@@ -107,7 +108,48 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
   afterEach(() => {
     act(() => root.unmount())
     container.remove()
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
+  })
+
+  it('card preflight offers the checked project folder only when its sync registration is unavailable', async () => {
+    const project = makeProject('x')
+    state.projects = [project]
+    const unknown = { status: 'registration-unknown', projectId: 'x', rootPath: project.rootPath }
+    const unavailable = { ...unknown, registrationUnavailable: true }
+    const syncInspect = vi.fn().mockResolvedValueOnce(unknown)
+      .mockResolvedValueOnce({ ...unavailable, rootPath: 'other' })
+      .mockResolvedValueOnce(unavailable)
+      .mockImplementationOnce(async () => {
+        state.inspections = { x: { status: 'external-change' } }
+        return unavailable
+      })
+    vi.stubGlobal('nomiDesktop', { workspace: { syncInspect } })
+    const push = vi.spyOn(useToastStore.getState(), 'push').mockReturnValue('notice')
+    const reveal = vi.fn()
+    renderPage(reveal)
+    const card = container.querySelector<HTMLElement>('[data-project-id="x"]')!
+    await act(async () => { card.click() })
+    await act(async () => { card.click() })
+    expect(onOpenProject).toHaveBeenCalledExactlyOnceWith('x')
+    expect(push).not.toHaveBeenCalled()
+    await act(async () => { card.click() })
+    expect(onOpenProject).toHaveBeenCalledTimes(2)
+    expect(push).toHaveBeenCalledOnce()
+    const [notice] = push.mock.calls[0]!
+    expect(notice).toMatchObject({
+      type: 'warning',
+      message: 'library.syncRegistrationUnavailable:Project x',
+      actionLabel: 'library.syncOpenFolder',
+    })
+    expect(reveal).not.toHaveBeenCalled()
+    notice.onAction?.()
+    expect(reveal).toHaveBeenCalledExactlyOnceWith('x')
+    await act(async () => { card.click() })
+    expect(onOpenProject).toHaveBeenCalledTimes(2)
+    expect(push).toHaveBeenCalledOnce()
+    expect(syncInspect.mock.calls).toEqual(Array(4).fill([{ projectId: 'x', adopt: false }]))
+    expect(state.setInspection).not.toHaveBeenCalled()
   })
 
   it('card preflight opens only the checked folder without caching an unknown registration', async () => {

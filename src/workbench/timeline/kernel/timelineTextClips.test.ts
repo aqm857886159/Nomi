@@ -278,7 +278,7 @@ it('defaults new captions to 01 at 5.6% of the short edge, with an adaptive port
   const base = add(createDefaultTimeline(), 'a', 'caption', 0)
   const clip = base.textClips[0]
   expect(clip.look).toEqual({ preset: 'classic-white-stroke' })
-  expect(resolveTextBox(clip, 1000, 1800)).toMatchObject({ fontSizePx: 56, centerY: 1404, hasBackdrop: false })
+  expect(resolveTextBox(clip, 1000, 1800)).toMatchObject({ fontSizePx: 56, centerY: 1224, hasBackdrop: false })
   expect(resolveTextBox(clip, 1800, 1000)).toMatchObject({ fontSizePx: 56, centerY: 860 })
   const moved = editTimeline(base, [{ kind: 'caption-look', clipId: 'a', applyToAll: false, edit: { y: 0.86 } }])
   expect(resolveTextBox(moved.timeline.textClips[0], 1000, 1800).centerY).toBe(1548)

@@ -329,8 +329,10 @@ export async function ensurePlayableAsset(payload: unknown, options: { signal?: 
   if (existing) return existing;
   return transcodeFileToPlayableMp4IfNeeded(filePath, sourceName, {
     projectRoot: context.root, signal: context.signal,
-  }, async ({ outputPath, reason }, signal) => {
+  }, async ({ outputPath, reason, verify }, signal) => {
+    verify();
     const bytes = await fs.promises.readFile(outputPath, { signal });
+    verify();
     const originalSource = readAssetSidecarMeta(filePath).sourceEvidence;
     signal.throwIfAborted();
     context.assertCurrent();

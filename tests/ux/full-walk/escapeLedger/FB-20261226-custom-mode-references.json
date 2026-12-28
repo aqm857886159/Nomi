@@ -1,0 +1,34 @@
+{
+  "id": "FB-20261226-custom-mode-references",
+  "since": "2026-12-26",
+  "source": "创作者反馈（转述）",
+  "category": "reference-integrity",
+  "problem": "自己接的视频模型已经设好多参考数量，连一张图能生成，连两张图或一张图加一段视频却在发送前被拦下，明明没有超限。",
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "目录读回仍允许三张图和一段视频，发布和派发却各自判断通用调用的适用方式，图生视频走了旧的单图模板。"
+  },
+  "existingInvariants": [],
+  "ironLaws": [
+    "⑩",
+    "⑪",
+    "⑫"
+  ],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "reviewed",
+  "manualReview": "reviewed",
+  "rootCauseContract": "docs/fixes/2026-12-26-custom-mode-references.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "electron/runtime.referenceSelection.test.ts"
+  },
+  "evidence": [
+    "docs/engineering/direction-checks/2026-12-26-declared-media-inputs.md",
+    "electron/runtime.referenceSelection.test.ts",
+    "electron/runtime.referenceLoopback.test.ts"
+  ],
+  "completionCommits": [
+    "1d54079546f2c225a7415e76fb53b28972d74326"
+  ]
+}

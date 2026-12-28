@@ -16,6 +16,7 @@ import type { TimelineClip } from '../timeline/timelineTypes'
 import { useWorkbenchStore } from '../workbenchStore'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 import { PREVIEW_RATIOS, aspectName, previewRatioOf } from './previewAspectRatios'
+import { AutoCaptionsNotice, useAutoCaptionsAction } from './AutoCaptions'
 import { ShotCover } from './ShotCover'
 
 // 画面下面那一排：左边现在几秒、一共几秒，播放在整排正中，右边文字、画幅、音量、全屏。多窄都是一排，放不下的收进「⋯」。
@@ -154,7 +155,11 @@ export const PreviewControlBar = React.memo(function PreviewControlBar({
 }: PreviewControlBarProps): JSX.Element {
   const { t } = useTranslation()
   const { many, ...aspect } = useAspectItem(clip, narrow)
-  const texts = (['caption', 'title'] as const).map((style) => ({ id: style, icon: IconLetterCase, label: t(style === 'caption' ? 'timelinePreview.caption' : 'timelinePreview.titleCard'), onSelect: () => onAddText(style) }))
+  const autoCaptions = useAutoCaptionsAction()
+  const texts: WorkbenchMenuNode[] = [
+    { id: 'auto-captions', icon: IconSubtitles, label: autoCaptions.label, disabled: autoCaptions.disabled, disabledReason: autoCaptions.disabledReason, onSelect: autoCaptions.onSelect },
+    ...(['caption', 'title'] as const).map((style) => ({ id: style, icon: IconLetterCase, label: t(style === 'caption' ? 'timelinePreview.caption' : 'timelinePreview.titleCard'), onSelect: () => onAddText(style) })),
+  ]
   const step = (delta: -1 | 1) => <WorkbenchIconButton size="sm" className="text-nomi-ink-80" label={t(delta < 0 ? 'timelinePreview.previousFrame' : 'timelinePreview.nextFrame')} title={t(delta < 0 ? 'timelinePreview.previousFrameShortcut' : 'timelinePreview.nextFrameShortcut')} icon={delta < 0 ? <IconChevronLeft /> : <IconChevronRight />} onClick={() => onStepFrame(delta)} disabled={isEmpty} />
   const fullscreen = t(isFullscreen ? 'timelinePreview.exitFullscreen' : 'timelinePreview.fullscreen')
   // 放不下时先收「文字」，再收全屏、音量，画幅最后。
@@ -177,7 +182,8 @@ export const PreviewControlBar = React.memo(function PreviewControlBar({
   ]
   return (
     // 左右两格一样宽，播放才在正中。
-    <div className="mt-2 grid flex-none grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center" role="toolbar" aria-label={t('timelinePreview.controls')} data-preview-controls="true">
+    <div className="relative mt-2 grid flex-none grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center" role="toolbar" aria-label={t('timelinePreview.controls')} data-preview-controls="true">
+      <AutoCaptionsNotice className="absolute bottom-full right-2 z-20 mb-1 max-w-[min(420px,calc(100%-1rem))]" />
       <div className="flex min-w-0 items-center">
         <PreviewTimecode fps={fps} totalTime={totalTime} />
         <WorkbenchIconButton size="sm" className="text-nomi-ink-80" label={t('timelinePreview.rewind')} icon={<IconPlayerSkipBack />} onClick={onRewind} disabled={isEmpty} />

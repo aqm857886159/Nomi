@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { notifyModelOptionsRefresh, preloadModelOptions } from '../../../../config/modelCatalogCache'
+import { getCatalogStoreGeneration, notifyModelOptionsRefresh, preloadModelOptions } from '../../../../config/modelCatalogCache'
+import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
 import type { ModelCatalogHealthDto, ModelCatalogModelDto } from '../../../api/modelCatalogApi'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../../project/projectSessionTestHarness'
 import { useWorkbenchStore } from '../../../workbenchStore'
@@ -30,7 +31,14 @@ vi.mock('../../../generationCanvas/runner/approvedCanvasRequest', async importOr
   ...(await import('../../../generationCanvas/runner/approvedCanvasRequestTestUtils')).approvalsForTest,
 }))
 vi.mock('../../../api/modelCatalogApi', () => ({
-  listWorkbenchModelCatalogModels: async ({ kind }: { kind: string }) => models.filter(model => model.kind === kind),
+  listWorkbenchModelCatalogModels: async ({ kind, vendorKey }: { kind?: string; vendorKey?: string } = {}) =>
+    models.filter(model => (!kind || model.kind === kind) && (!vendorKey || model.vendorKey === vendorKey)),
+  getWorkbenchAgentModelSnapshot: async (knownRevision?: number) => {
+    const revision = getCatalogStoreGeneration()
+    if (knownRevision === revision) return { revision }
+    const options = await Promise.all([preloadModelOptions('image', 'any-published'), preloadModelOptions('video', 'any-published')])
+    return { revision, entries: buildAgentModelEntries(options.flat()) }
+  },
   listWorkbenchModelCatalogVendors: async () => [{ key: 'approval-fixture', name: 'Fixture', enabled: true, authType: 'none', createdAt: 't', updatedAt: 't' }],
   getWorkbenchModelCatalogHealth: async () => health,
 }))

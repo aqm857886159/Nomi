@@ -1,4 +1,4 @@
-import { selectShownAspect, shownTimeline } from '../timeline/timelineCommit'
+import { isLookingBack, selectShownAspect, shownTimeline } from '../timeline/timelineCommit'
 import { registerPreviewLayoutHistoryShortcut } from '../history/historyMiddleware'
 import { AssistantPane } from '../AssistantPane'
 import { workspacePanelFrame } from '../WorkspacePanelFrame'
@@ -19,6 +19,10 @@ import { useVersionsStayWithCard } from '../timeline/versions/timelineVersionCar
 import TimelinePreview from './TimelinePreview'
 import PreviewSourcePanel from './PreviewSourcePanel'
 import PreviewInspector from './inspector/PreviewInspector'
+import { EditingExamples } from './EditingExamples'
+import { showEditingExamples } from './editingExamplesModel'
+import { selectCanvasShotSourcesFromStore } from './canvasShotSources'
+import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import {
   EDITING_CARD_GAP,
   EDITING_PANEL_BOUNDS,
@@ -167,6 +171,10 @@ export function PreviewStagePlayer({ timeline, aspectRatio, cornerTaken = false 
 export default function PreviewWorkspace({ active = true, agentDockRef, agentCornerRef }: PreviewWorkspaceProps): JSX.Element {
   const { t } = useTranslation()
   const timeline = useWorkbenchStore(shownTimeline)
+  const lookingBack = useWorkbenchStore(isLookingBack)
+  const canvasShotCount = useGenerationCanvasStore((state) => selectCanvasShotSourcesFromStore(state).length)
+  const hasTimelineContent = timeline.tracks.some((track) => track.clips.length > 0) || timeline.textClips.length > 0
+  const showExamples = active && showEditingExamples({ hasTimelineContent, canvasShotCount, lookingBack })
   // 关掉只管这一次打开：重新打开项目读出来的是另一份，会再说一次。
   const unread = useWorkbenchStore((state) => state.unreadTimelineContent)
   const [dismissedUnread, setDismissedUnread] = React.useState<typeof unread>(null)
@@ -296,6 +304,7 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
                   <Panel id={STAGE_PANEL.preview} minSize={Math.min(frame?.preview ?? EDITING_PANEL_BOUNDS.preview.min, EDITING_PANEL_BOUNDS.preview.min)}>
                     <div className={cn('relative h-full min-w-0', workspacePanelFrame)}>
                       {active && <PreviewStagePlayer timeline={timeline} aspectRatio={previewAspectRatio} cornerTaken={agentForm === 'collapsed'} />}
+                      {showExamples ? <EditingExamples /> : null}
                     </div>
                   </Panel>
                 </Group>

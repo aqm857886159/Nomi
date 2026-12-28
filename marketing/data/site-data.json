@@ -7328,16 +7328,16 @@
       }
     },
     {
-      "slug": "nomi-audio",
-      "canonicalId": "声音",
-      "label": "声音",
+      "slug": "whisper",
+      "canonicalId": "whisper",
+      "label": "Whisper",
       "kind": "audio",
       "lifecycle": "legacy",
       "recognized": true,
       "archetypeIds": [
-        "nomi-audio"
+        "apimart-whisper"
       ],
-      "family": "nomi-audio",
+      "family": "whisper",
       "identityGapWith": null,
       "vendors": [
         {
@@ -7348,11 +7348,9 @@
       ],
       "facts": {
         "intents": [
-          "text",
           "single"
         ],
         "modeTerms": [
-          "配音生成",
           "转写音频"
         ],
         "references": {

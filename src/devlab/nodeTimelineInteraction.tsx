@@ -51,7 +51,7 @@ function MediaCard({ kind, selected, select, append, onDragging }: { kind: Kind;
       event.stopPropagation(); event.dataTransfer.effectAllowed = 'copy'; event.dataTransfer.setData(MIME, kind); onDragging(kind)
     }}
     onDragEnd={() => onDragging(null)}>
-    {selected ? kind === 'image' ? <ImageQuickActionsToolbar reportFeedback={noop} node={node} editGrid={null} imageOpBusy={false} onGridSplit={noop} onCrop={noop} onTransform={noop} onRemoveBackground={noop} onPreview={noop} onOpenProvenance={noop} onQuickAction={noop} /> : <NodeResultDownloadButton reportFeedback={noop} node={node} selected onPreview={noop} onOpenProvenance={noop} /> : null}
+    {selected ? kind === 'image' ? <ImageQuickActionsToolbar reportFeedback={noop} node={node} editGrid={null} imageOpBusy={false} onGridSplit={noop} onCrop={noop} onTransform={noop} onRemoveBackground={noop} onPreview={noop} onOpenProvenance={noop} regionEdit={{ onSelect: noop }} onQuickAction={noop} /> : <NodeResultDownloadButton reportFeedback={noop} node={node} selected onPreview={noop} onOpenProvenance={noop} /> : null}
     <div className={cn('relative aspect-video overflow-hidden rounded-nomi bg-nomi-ink-05 shadow-nomi-md ring-1 ring-nomi-line')}>
       {kind === 'image' ? <img src={IMAGE} draggable={false} alt="图片节点" className="h-full w-full object-cover" /> : <VideoPreview select={select} />}
     </div>

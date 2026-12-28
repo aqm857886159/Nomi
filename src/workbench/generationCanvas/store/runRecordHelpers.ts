@@ -9,7 +9,7 @@ import type {
 } from '../model/generationCanvasTypes'
 
 /** cancel 给 null = 收回这次运行的停的路（开始落地之后停不了了）；不带 = 不动。 */
-type ProgressIdentity = Pick<GenerationNodeProgress, 'runId' | 'taskId' | 'taskKind' | 'draftTaskId'> & {
+type ProgressIdentity = Pick<GenerationNodeProgress, 'runId' | 'taskId' | 'taskKind' | 'draftTaskId' | 'editedFrom'> & {
   cancel?: GenerationNodeProgress['cancel'] | null
   updatedAt?: number
 }
@@ -61,6 +61,7 @@ export function mergeProgress(base: GenerationNodeProgress | undefined, input: N
     taskId: input.taskId ?? prev?.taskId,
     taskKind: input.taskKind ?? prev?.taskKind,
     draftTaskId: input.draftTaskId ?? prev?.draftTaskId,
+    editedFrom: input.editedFrom ?? prev?.editedFrom,
     cancel: input.cancel === null ? undefined : input.cancel ?? prev?.cancel,
     heartbeat: input.heartbeat ? compact({ ...input.heartbeat, updatedAt }) : prev?.heartbeat,
     report,

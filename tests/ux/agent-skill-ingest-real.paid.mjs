@@ -1,15 +1,15 @@
 #!/usr/bin/env node
-// 真模型检查 · 「挂上第三方 skill『Seedance 2 提示词写法』后，真模型是否真的照它写」
+// 真模型检查 · 「挂上第三方 skill『Seedance 2 官方提示词优化』后，真模型是否真的照它写」
 //
 //   免费演练：NOMI_PAID_REHEARSAL=no-key node tests/ux/agent-skill-ingest-real.paid.mjs
 //   真付费  ：NOMI_SPEND_OK=1 node tests/ux/agent-skill-ingest-real.paid.mjs   （只由协调会话跑；只花文字模型的钱，不生成媒体）
 //
-// 流程：新建空白项目 → 开 Agent 面板 → 在技能菜单里选「Seedance 2 提示词写法」（出现 chip）→ 用中文发一句要 10 秒竖版广告提示词的话。
+// 流程：新建空白项目 → 开 Agent 面板 → 在技能菜单里选「Seedance 2 官方提示词优化」（出现 chip）→ 用中文发一句要 10 秒竖版广告提示词的话。
 // 参考图不真上传：句子里的 @图片1 / @图片2 只是引用写法的考题。
 //
 // 四条判据（judge 在 agent-skill-ingest-judge.mjs，开跑前先自测红绿）：
 //   ① 出网请求带着这个 skill 的正文        —— 出网账本（演练时是本机替身记的请求体）
-//   ② 模型顺着指路行读了 references/SKILL.zh-CN.md —— lane 转录里的工具调用（只有真模型才有，演练证不了）
+//   ② 按清单请求读取各份参考 —— lane 转录里的工具调用（只有真模型才有，演练证不了）
 //   ③ 回复里的提示词用 @图片1 / @图片2 并分了时间段
 //   ④ 回复没把 720p / 15 秒说成 Nomi 的上限（那是即梦 App 的限制）
 // 演练只证到「点了发送」+ ① + 判据自测；②③④ 要等真付费那一次。
@@ -26,11 +26,10 @@ import {
   chooseAssistantModel, closeSpendCard, openCanvas, permissionTier, sendCanvas,
 } from './agent-runtime-walk-support.mjs'
 import {
-  judgeNoJimengLimitAsNomi, judgePromptShape, judgeReadChineseReference, judgeRequestCarriesSkill, selfTestJudges,
+  SKILL_KEY, judgeNoJimengLimitAsNomi, judgePromptShape, judgeReadChineseReference, judgeRequestCarriesSkill, selfTestJudges,
 } from './agent-skill-ingest-judge.mjs'
 
-const SKILL_KEY = 'seedance-2-prompt-guide'
-const SKILL_TITLE = 'Seedance 2 提示词写法'
+const SKILL_QUERY = 'Seedance 2'
 const SKILL_CHIP = '[data-v4-chip="skill"]'
 const ASK = '用 Seedance 2.5 给一款手冲咖啡做 10 秒竖版广告，@图片1 是咖啡壶，@图片2 是吧台，写一条能直接用的提示词。'
 
@@ -77,12 +76,12 @@ try {
 
   // 用户的真实操作：技能菜单 → 搜名字 → 点这一行 → composer 上出现 chip。
   await clickOrFail(panel.locator(COMPOSER_SKILL), '技能 / 命令菜单')
-  const menu = await agentSlashMenu(panel, SKILL_TITLE)
-  const row = menu.locator(`[data-v4-command="skill:${SKILL_KEY}"]`).first()
-  await expect(row, `技能菜单里没有「${SKILL_TITLE}」`).toHaveCount(1)
+  const menu = await agentSlashMenu(panel, SKILL_QUERY)
+  const row = menu.locator(`[data-v4-command="skill:${SKILL_KEY}"]`)
+  await expect(row, `技能菜单里没有「${SKILL_QUERY}」`).toHaveCount(1)
   await expect(row).toBeVisible()
-  await clickOrFail(row, `挂上技能「${SKILL_TITLE}」`)
-  const chip = panel.locator(`${COMPOSER} ${SKILL_CHIP}`).first()
+  await clickOrFail(row, `挂上技能「${SKILL_QUERY}」`)
+  const chip = panel.locator(`${COMPOSER} ${SKILL_CHIP}[data-v4-chip-id="skill:${SKILL_KEY}"]`)
   await expect(chip, '挂上后 composer 上出现技能 chip').toBeVisible()
   await walk.snap('chip-attached')
 

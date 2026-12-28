@@ -360,6 +360,30 @@ test('Gemini missing or malformed usageMetadata charges full reservation and sto
   }
 })
 
+test('meter stops Gemini tool media before the upstream sees it', async () => {
+  const upstream = await vendor(res => res.writeHead(200, { 'content-type': 'text/event-stream' }).end(geminiSse({
+    candidates: [{ finishReason: 'STOP' }],
+    usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 2, totalTokenCount: 12 },
+  })))
+  const run = await geminiRelay(upstream.origin, budget('full', '.30', '.90'))
+  const tool = { name: 'inspect', response: { output: 'ok' } }
+  const body = fn => geminiBody({ contents: [
+    { role: 'user', parts: [{ text: 'inspect the clip' }] },
+    { role: 'model', parts: [{ functionCall: { name: 'inspect', args: {} } }] },
+    { role: 'user', parts: [{ functionResponse: fn }] },
+  ] })
+  const send = fn => run.send(geminiPath + '?alt=sse', { body: body(fn) })
+  assert.ok(quote(geminiRates, geminiModel, body({ ...tool, parts: [] }), 'gemini').upper > 0)
+  run.it.start()
+  assert.equal((await send(tool)).status, 200)
+  assert.deepEqual([upstream.seen.length, run.ledger.calls], [1, 1])
+  const before = run.ledger.spent
+  const data = fs.readFileSync(new URL('../../tests/ux/fixtures/test-upload.png', import.meta.url)).toString('base64')
+  const reply = await send({ ...tool, parts: [{ inlineData: { mimeType: 'image/png', data } }] })
+  assert.deepEqual([reply.status, upstream.seen.length, run.ledger.calls, run.ledger.spent], [403, 1, 1, before])
+  assert.throws(() => run.it.check(), /Unquoted request/)
+})
+
 test('Gemini enforces text-only quoting, invalid cache counts, redaction, and shared single-owner budget caps', async t => {
   assert.throws(() => normalizeUsage('gemini', { promptTokenCount: 0, candidatesTokenCount: 1 }), /Missing usage/)
   const badCache = normalizeUsage('gemini', { promptTokenCount: 100, cachedContentTokenCount: 150, candidatesTokenCount: 5, totalTokenCount: 105 })

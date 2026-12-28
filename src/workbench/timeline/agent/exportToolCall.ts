@@ -229,7 +229,8 @@ export async function applyExportToolCall(
   if (toolName === 'verify_render') {
     // 与 inspect/cancel 同族：作业归属必须先过项目闸，否则一条 lease 能验别的项目的渲染产物。
     await scopedJob(runtime, jobId, input.projectId)
-    const { selfCheck, ...verification } = await runtime.verifyJob(jobId)
+    // The local player needs the output path and inferred gaps. The assistant gets only the verified receipt.
+    const { selfCheck, relativeOutputPath: _localFile, pictureGaps: _timelineHints, ...verification } = await runtime.verifyJob(jobId)
     return { operation: toolName, ...verification, ...(selfCheck ? exportCheckReceipt(selfCheck) : {}) }
   }
   const snapshot = await scopedJob(runtime, jobId, input.projectId)

@@ -10,6 +10,8 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { getActiveCanvasGestureContext } from '../events/canvasGestureContext'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { shouldMountGenerationComposer } from '../nodes/generationComposerVisibility'
+import { nodeHasGenerationComposer } from '../nodes/resolveRenderKind'
+import { useRegionEditSession } from '../regionEdit/regionEditSession'
 import { nodeSelectedModelAddress } from '../nodes/controls/parameterControlModel'
 import { CANVAS_FOCUS_MAX_ZOOM } from './focusViewportRecovery'
 import { composerMounted, editingBoundsFitInView, editingView, fitEditingBounds, overviewBounds, revealEditor, selectedEditor, selectionRevealMode } from './selectionComposerViewport'
@@ -109,6 +111,12 @@ export function useSelectionComposerPan(
       if (!id || state.selectedNodeIds.length !== 1 || dragging.current || pointerDownOnPane || (host && hasMarqueeSelection(host))) return
       scheduleReveal(id)
     })
+    // 素材卡平时没有生成框，选中那一下没给它让过位：「改一块」替它挂出写字框时补这一次。别的卡打开时镜头不动。
+    const unsubscribeRegionEdit = useRegionEditSession.subscribe(({ open }, { open: before }) => {
+      const { selectedNodeIds: [id], nodes } = useGenerationCanvasStore.getState()
+      if (open === before || !id || !(id in open) || id in before) return
+      if (!nodeHasGenerationComposer(nodes.find(node => node.id === id)?.kind ?? '')) scheduleReveal(id)
+    })
     // Fit View or panel resizes can push an already-selected editor off-screen; clicking the card reveals it again.
     const handleClick = (event: Event) => {
       const pressed = pressedSelection
@@ -129,6 +137,7 @@ export function useSelectionComposerPan(
       win?.removeEventListener('pointerup', clearPanePointer, true)
       win?.removeEventListener('pointercancel', clearPanePointer, true)
       unsubscribe()
+      unsubscribeRegionEdit()
       stop()
     }
   }, [hostRef, renderedNodesRef, dragging, getViewport, animate, cancel, cancelPending, flowStore, readOnly])

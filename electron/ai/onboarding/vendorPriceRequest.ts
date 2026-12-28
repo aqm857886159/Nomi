@@ -10,7 +10,7 @@ import { applyRequestTransformSync } from '../../tasks/requestTransforms'
 import { isJsonRecord } from '../../jsonUtils'
 import type { PriceUnknownReason, VendorPriceQuery, VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
 import { projectChannelFacts, resolveModelArchetype } from '../../shared/modelArchetypes'
-import { SEED_AUDIO_15_MODEL, seedAudioBillingTier, seedAudioReserveSeconds } from '../../shared/audioCapabilities/seedAudio15WireFacts'
+import { SEED_AUDIO_15_MODEL, seedAudioBillingTier, seedAudioReserveSeconds, seedAudioSpeaksOneVoice, spokenLineSeconds } from '../../shared/audioCapabilities/seedAudio15WireFacts'
 import { sampleBillingRequest } from '../../shared/videoCapabilities/sampleMode'
 import { autoTierCeiling } from '../../shared/videoCapabilities/paramConstraints'
 import { modelKindForTaskKind } from '../../shared/capabilityModeManifest'
@@ -30,7 +30,7 @@ function resolveSnapshot(vendorKey: string, snapshot?: VendorPriceSnapshot | nul
  */
 export const PRICE_QUERY_KEYS: ReadonlySet<string> = new Set([
   'model', 'n', 'count', 'quality', 'resolution', 'duration', 'size', 'audio', 'generate_audio',
-  'image_urls', 'images', 'content', 'first_frame_image', 'last_frame_image', 'image_with_roles',
+  'image_urls', 'images', 'content', 'first_frame_image', 'last_frame_image', 'image_with_roles', 'mask_url',
   'layer_decomposition', 'layer_decomposition_options',
 ])
 /** 任何模型上都不改价、约价时直接忽略的键（内容本身、随机种子、水印、比例）。 */
@@ -67,8 +67,9 @@ export const PRICE_IGNORED_KEYS_BY_WIRE_MODEL: Readonly<Record<string, ReadonlyS
   // /images/gemini-nano-banana-3/generation.md：Ext 按分辨率逐张计费，搜索开关单独查价。
   'gemini-nano-banana-3-ext': new Set(['output_format', 'thinking_level']),
   // 计费说明：complexity 无单独费用；output_format (png/jpeg/webp 静态图) 与 moderation (low/auto) 不在 size_quality_token_formula 计费因子里。
-  'gpt-image-2.6-flare': new Set(['complexity', 'output_format', 'moderation']),
-  'gpt-image-2.6-sunburst': new Set(['complexity', 'output_format', 'moderation']),
+  // markup_url：同页「The overlay incurs no image tokens, but the request may still incur additional text tokens」（2026-12-27 核）；文字 token 每千个 0.004 美元。
+  'gpt-image-2.6-flare': new Set(['complexity', 'output_format', 'moderation', 'markup_url']),
+  'gpt-image-2.6-sunburst': new Set(['complexity', 'output_format', 'moderation', 'markup_url']),
 }
 /** 尚未核清计费方式的键。禁止常规报价，能确认基础输出档的请求只供粗估。 */
 export const PRICE_UNQUOTABLE_KEYS: Readonly<Record<string, string>> = {
@@ -95,8 +96,7 @@ export const PRICE_UNQUOTABLE_KEYS: Readonly<Record<string, string>> = {
   enhance_prompt: '提示词增强路由至其他通道，当前公开价目未列出单独定价',
   moderation: '内容审核严格度（除已核无单独费用模型外其余模型未核过计费页）',
   complexity: '规划复杂度（除已核无单独费用模型外其余模型未核过计费页）',
-  mask_url: '局部重绘蒙版输入计入图像输入 token 且按像素面积结算',
-  markup_url: '涂抹标注叠加层可能额外产生文本 token 消耗',
+  markup_url: '除已核计费页的模型外未核过标注图是否计费',
 }
 
 /** 视频参考键：触发 hasVideoInput 与 hasVideoReference。 */
@@ -207,16 +207,28 @@ const SEED_AUDIO_QUOTE_KEYS = new Set([
   'model', 'task_type', 'prompt', 'output_format', 'watermark', 'audio_urls', 'image_urls', 'video_urls', 'audio_config', 'include', 'dubbing_config',
 ])
 
-/** 生成档用产品页六分钟上限做预扣。分离和配音没有公布时长上限，不编一个时长，答「价目里没有这组选项」。 */
-function seedAudioPriceOutcome(vendorKey: string, body: Record<string, unknown>): PriceQueryOutcome {
+/** 念几秒：真发的那份从创作者写的台词折（报文里那句已经加了「用谁的嗓子」）；问价时台词清空了，用界面折好的那个数。两边是同一个函数。 */
+function spokenSecondsOf(body: Record<string, unknown>, line: string, fromComposer: unknown): number | null {
+  if (!seedAudioSpeaksOneVoice(body)) return null
+  if (line.trim()) return spokenLineSeconds(line, isJsonRecord(body.audio_config) ? body.audio_config.speech_rate : undefined)
+  return typeof fromComposer === 'number' && Number.isSafeInteger(fromComposer) && fromComposer > 0 ? fromComposer : null
+}
+
+/**
+ * 生成档按产品页的六分钟上限预扣；一个嗓子念台词的另带「大约念几秒」，价按它报「约」。
+ * 分离和配音没有公布时长上限，不编一个时长，答「价目里没有这组选项」。
+ */
+function seedAudioPriceOutcome(vendorKey: string, body: Record<string, unknown>, line: string, fromComposer: unknown): PriceQueryOutcome {
   if (body.model !== SEED_AUDIO_15_MODEL || !Object.keys(body).every(key => SEED_AUDIO_QUOTE_KEYS.has(key))) return { reason: 'not-listed' }
   const audioTier = seedAudioBillingTier(body)
   const durationSec = seedAudioReserveSeconds(audioTier)
   if (!audioTier || durationSec == null) return { reason: 'not-listed' }
+  const spokenSeconds = spokenSecondsOf(body, line, fromComposer)
   return {
     query: {
       vendorKey, modelId: SEED_AUDIO_15_MODEL, kind: 'audio', count: 1, referenceCount: 0,
       audioTier, durationSec, hasVideoInput: Array.isArray(body.video_urls) && body.video_urls.length > 0,
+      ...(spokenSeconds && spokenSeconds < durationSec ? { spokenSeconds } : {}),
     },
   }
 }
@@ -383,12 +395,14 @@ type SnapshotOnlyPriceRequest = Pick<FinalPriceRequest, 'vendorKey' | 'modelId' 
  * 能报价的请求：文生图 / 文生视频、图生视频（带参考图）、改图（带输入图），以及图层分离。
  * 输入图张数和音视频标记交给快照决定档位。仅可粗估的选项随询价标记，无法解析的字段给 `not-listed`。
  */
-export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOnlyPriceRequest, snapshot?: VendorPriceSnapshot | null): PriceQueryOutcome {
+export function priceQueryFromFinalRequest(
+  final: FinalPriceRequest | SnapshotOnlyPriceRequest, snapshot?: VendorPriceSnapshot | null, spokenSeconds?: number,
+): PriceQueryOutcome {
   const { vendorKey, modelId, kind, body } = final
   const rendered = 'model' in final ? final : null
   if (kind === 'audio') {
     return rendered && !rendered.roughOnlyTransform && modelId === body.model
-      ? seedAudioPriceOutcome(vendorKey, body) : { reason: 'not-listed' }
+      ? seedAudioPriceOutcome(vendorKey, body, rendered.request.prompt, spokenSeconds) : { reason: 'not-listed' }
   }
   const resolvedSnapshot = resolveSnapshot(vendorKey, snapshot)
   // 常规报价只允许「会进查询」或「核过不改价」的键。
@@ -459,6 +473,8 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
     + frameCount
     + (Array.isArray(roleImages) ? roleImages.length : 0)
     + contentImages
+    // 蒙版也算一张输入图：Nano Banana 3 官方写明「The mask and base image each count toward image input tokens」；没写明的按同一口径，宁高不低。
+    + (hasMediaValue(body.mask_url) ? 1 : 0)
 
   const layerMax = layerSplitMaxImages(body)
   if (layerMax === null) return { reason: 'not-listed' }
@@ -472,12 +488,14 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
   const autoCeiling = archetype && body.duration != null ? autoTierCeiling(archetype.modes, 'duration', body.duration) : undefined
   const defaults = rendered && row?.billing === 'per-unit' ? row : undefined
   const duration = autoCeiling ?? (body.duration === undefined ? channelFacts?.fixedOutput?.durationSeconds ?? defaults?.defaultDurationSec : body.duration)
+  // 带蒙版改图、报文里不发清晰度的模型（Nano Banana 3）成图和原图一样大，按像素面积落 1K / 2K 档：档位由发起方照原图写在参数里。
+  const maskedResolution = hasMediaValue(body.mask_url) ? rendered?.request.extras?.resolution : undefined
   // 视频编辑模式省略 duration 时输出长度取决于源视频，绝不按硬编码 5s 误报。
   if (kind === 'video' && duration === undefined && body.omni_reference_task_type === 'edit') {
     return { reason: 'auto-param' }
   }
   const resolution = body.resolution === undefined
-    ? (roughOnly ? body.mode : defaults?.defaultResolution)
+    ? maskedResolution ?? (roughOnly ? body.mode : defaults?.defaultResolution)
     : body.resolution
   // 2026-12-25 核 /en/api-reference/videos/happywan/generation.md：
   // dynamic_range 仅 happywan-prime 支持，且 hdr 须显式配 body.resolution="4K"（排除 body.mode 兜底）。
@@ -525,5 +543,5 @@ export function priceQueryFromRequest(
 ): PriceQueryOutcome | null {
   const final = renderFinalPriceRequest(payload, catalog, snapshot)
   if (!final) return null
-  return 'reason' in final ? final : priceQueryFromFinalRequest(final, snapshot)
+  return 'reason' in final ? final : priceQueryFromFinalRequest(final, snapshot, payload.spokenSeconds)
 }

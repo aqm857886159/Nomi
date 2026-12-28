@@ -17,6 +17,7 @@ import { pollTaskToTerminal } from "../pollTaskToTerminal";
 import { isTerminalTaskStatus } from "../../shared/taskStatus";
 import { resultOnlyLandsAsProjectFile } from "../../tasks/projectFileResult";
 import { resolveCustomCallExecution } from "../../catalog/customCallMode";
+import { customCallPlan } from "../../shared/capabilityModeManifest";
 import { billableRequests, noBlast, unverified, type OnboardingFailure, type OnboardingResult } from "./envelope";
 
 /**
@@ -205,7 +206,13 @@ export async function tryModel(
   const declaredKinds = catalog.mappings
     .filter((mapping) => mapping.enabled && mapping.vendorKey === vendorKey && mapping.modelKey === modelKey)
     .map((mapping) => mapping.taskKind);
-  const taskKind = (text(args.taskKind) || declaredKinds[0] || "") as ProfileKind;
+  // 手填调用没有映射也能发布。未指定方式时仍先用原来的映射，否则只尝试声明中的默认方式。
+  const plan = customCallPlan(model);
+  const fallback = plan?.manifest?.declared ? plan.modes.get(plan.manifest.defaultModeId) : undefined;
+  const taskKind = (text(args.taskKind) || declaredKinds[0] || fallback?.taskKind || "") as ProfileKind;
+  if (plan?.manifest?.declared) {
+    for (const call of plan.modes.values()) if (!declaredKinds.includes(call.taskKind)) declaredKinds.push(call.taskKind);
+  }
   if (!taskKind) {
     return {
       ok: false, code: "needs_input",
@@ -215,13 +222,6 @@ export async function tryModel(
     };
   }
   const mapping = selectTaskMapping(catalog.mappings, vendorKey, taskKind, modelKey);
-  if (!mapping) {
-    return {
-      ok: false, code: "not_found",
-      message: `${modelKey} has no enabled ${taskKind} mode on ${vendorKey}. Declared modes: ${declaredKinds.join(", ") || "none"}.`,
-      nextAction: "Pass one of the declared taskKinds, or add that mode to the card and submit it again.",
-    };
-  }
   const params = (args.params && typeof args.params === "object" && !Array.isArray(args.params))
     ? { ...(args.params as Record<string, unknown>) } : {};
   // Only the main process can set transport identity or select a staged certification revision.
@@ -230,7 +230,15 @@ export async function tryModel(
   // 试跑不在任何项目里。结果只能写成项目文件的模式（配音 / 音乐 / 音效、文件流视频、脚本存文件、本机进程）在开单、
   // 问人之前就说清楚：发出去钱就花了、结果没处放（2026-11-07）。判据与 runtime.runTask 发请求前那道同一处
   // （tasks/projectFileResult）；走脚本的模型用 runTask 同一个解析函数拿到这次会跑的脚本。
-  const customCallScript = resolveCustomCallExecution(model, { kind: taskKind, prompt: "", extras: { ...params, modelKey } }, mapping)?.script;
+  const call = resolveCustomCallExecution(model, { kind: taskKind, prompt: "", extras: { ...params, modelKey } }, mapping);
+  if (!mapping && !call?.declared) {
+    return {
+      ok: false, code: "not_found",
+      message: `${modelKey} has no enabled ${taskKind} mode on ${vendorKey}. Declared modes: ${declaredKinds.join(", ") || "none"}.`,
+      nextAction: "Pass one of the declared taskKinds, or add that mode to the card and submit it again.",
+    };
+  }
+  const customCallScript = call?.script;
   if (resultOnlyLandsAsProjectFile(taskKind, mapping, customCallScript)) {
     return {
       ok: false, code: "needs_input",
