@@ -61,7 +61,10 @@ const PROBES: ReadonlyArray<readonly [string, () => void | Promise<void>]> = [
   ['退出 / 返回画布', () => {
     expect(VIEW).toContain('<ExitButton onExit={onExit} />')
     expect(TOPBAR).toContain('<ExitButton onExit={onExit} />')
-    expect(EDITOR).toMatch(/const handleExit = [\s\S]*?confirmDialog\([\s\S]*?persistence\.saveNow\(\)/)
+    expect(EDITOR).not.toMatch(/confirmDialog|exitConfirm/)
+    expect(EDITOR).toMatch(/const handleExit = [\s\S]*?await persistence\.saveForExit\([\s\S]*?if \(!saved\)[\s\S]*?return[\s\S]*?onClose\('exit'\)/)
+    expect(EDITOR).toContain('void handleExit()')
+    expect(read('DirectorNode.tsx')).toContain('flushProject={flushProject}')
     expect(typeof createDirectorEditorPersistence).toBe('function')
   }],
   ['打开导演台默认进入全套编辑器', () => {

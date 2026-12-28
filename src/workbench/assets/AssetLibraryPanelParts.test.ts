@@ -43,6 +43,83 @@ describe('AssetGridCell compact presentation', () => {
   })
 })
 
+describe('Editing project asset preview', () => {
+  const asset: AssetRef = {
+    id: 'image-2', kind: 'image', name: '2.png', source: 'project',
+    renderUrl: 'nomi-local://asset/p/assets/2.png',
+    origin: { source: 'project', projectId: 'p', relativePath: 'assets/2.png' },
+  }
+
+  it('adds once with a separate button and leaves the draggable card for preview', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const host = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(host)
+    const onAddToTimeline = vi.fn()
+    const onSelect = vi.fn()
+    const onDragStartAsset = vi.fn()
+    const props = { asset, compact: true, onSelect, onDragStartAsset, onAddToTimeline }
+    try {
+      act(() => root.render(React.createElement(TooltipProvider, null,
+        React.createElement(AssetGridCell, props))))
+      const card = host.querySelector<HTMLElement>('[role="button"][draggable="true"]')!
+      const add = host.querySelector<HTMLButtonElement>('button[data-add-to-timeline]')
+      expect(card.getAttribute('aria-haspopup')).toBe('dialog')
+      expect(add).not.toBeNull()
+      expect(add!.type).toBe('button')
+      expect(add!.getAttribute('aria-label')).toBe('timelineEditor.addNamed:2.png')
+      expect(add!.closest('[role="button"],[draggable="true"]')).toBeNull()
+      expect(add!.tabIndex).toBe(0)
+      expect(add!.draggable).toBe(false)
+      act(() => add!.focus())
+      expect(document.activeElement).toBe(add)
+      // jsdom does not synthesize native button clicks. The keys must reach the browser unconsumed.
+      for (const key of ['Enter', ' ']) {
+        expect(add!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))).toBe(true)
+      }
+      act(() => {
+        add!.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }))
+        add!.dispatchEvent(new MouseEvent('click', { detail: 2, bubbles: true }))
+      })
+      expect(onAddToTimeline).toHaveBeenCalledOnce()
+      expect(onAddToTimeline).toHaveBeenCalledWith(asset)
+      expect(onSelect).not.toHaveBeenCalled()
+      expect(onDragStartAsset).not.toHaveBeenCalled()
+
+      act(() => {
+        card.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }))
+        card.dispatchEvent(new MouseEvent('click', { detail: 2, bubbles: true }))
+        card.dispatchEvent(new MouseEvent('dblclick', { detail: 2, bubbles: true }))
+        card.dispatchEvent(new Event('dragstart', { bubbles: true, cancelable: true }))
+      })
+      expect(onSelect.mock.calls.map(([, event]) => event.detail)).toEqual([1, 2])
+      expect(onDragStartAsset).toHaveBeenCalledWith(asset, expect.anything())
+      expect(onAddToTimeline).toHaveBeenCalledOnce()
+    } finally {
+      act(() => root.unmount())
+      host.remove()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('keeps the existing project selection double-click separate from the editing control', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    const onPreview = vi.fn()
+    try {
+      act(() => root.render(React.createElement(TooltipProvider, null,
+        React.createElement(AssetGridCell, { asset, compact: true, selectable: true, onSelect: vi.fn(), onPreview }))))
+      expect(host.querySelector('button[aria-haspopup="dialog"]')).toBeNull()
+      host.querySelector('[role="button"]')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+      expect(onPreview).toHaveBeenCalledWith(asset)
+      expect(onPreview).toHaveBeenCalledOnce()
+    } finally {
+      act(() => root.unmount())
+      vi.unstubAllGlobals()
+    }
+  })
+})
+
 describe('AssetGridCell selection tick', () => {
   const asset: AssetRef = {
     id: 'hero',

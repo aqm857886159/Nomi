@@ -7,7 +7,7 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { editingLayoutNow } from './editingPanelLayoutSlice'
 import { EDITING_PANEL_PRESETS, editingLayoutPreset, type EditingPanelPreset } from './panelLayout'
 
-// 顶栏「布局」菜单：左右两张卡的开关、几种现成的摆法、恢复默认。
+// 顶栏「布局」菜单：左右两张卡的开关、默认和专注剪辑。
 const PANELS = [['source', 'timelinePreview.previewLayout.panels.source'], ['rightCard', 'timelinePreview.previewLayout.panels.rightCard']] as const
 
 export default function EditingLayoutMenu(): JSX.Element {
@@ -17,7 +17,7 @@ export default function EditingLayoutMenu(): JSX.Element {
   const now = editingLayoutNow({ editingPanelLayout: useWorkbenchStore((state) => state.editingPanelLayout) })
   const toggle = useWorkbenchStore((state) => state.toggleEditingPanel)
   const setPreset = useWorkbenchStore((state) => state.setEditingPanelPreset)
-  const reset = useWorkbenchStore((state) => state.resetEditingPanelLayout)
+  const legacyCustom = useWorkbenchStore((state) => state.editingLegacyCustom)
   const targetLayout = () => useWorkbenchStore.getState().editingPanelHistory.activate()
   const items: WorkbenchMenuNode[] = [
     { kind: 'group', id: 'panels', label: t('timelinePreview.previewLayout.panelsTitle'), items: PANELS.map(([panel, label]) => ({
@@ -25,9 +25,8 @@ export default function EditingLayoutMenu(): JSX.Element {
       kind: 'checkbox', id: panel, closeOnSelect: false, label: t(label), checked: now.visibility[panel], onCheckedChange: () => { targetLayout(); toggle(panel) },
     })) },
     { kind: 'separator', id: 'presets-line' },
-    { kind: 'radio', id: 'presets', label: t('timelinePreview.previewLayout.presetsTitle'), value: editingLayoutPreset(now) ?? '', onValueChange: (preset) => { targetLayout(); setPreset(preset as EditingPanelPreset) },
+    { kind: 'radio', id: 'presets', label: t('timelinePreview.previewLayout.presetsTitle'), value: editingLayoutPreset(now, legacyCustom), onValueChange: (preset) => { targetLayout(); setPreset(preset as EditingPanelPreset) },
       options: (Object.keys(EDITING_PANEL_PRESETS) as EditingPanelPreset[]).map((preset) => ({ id: preset, value: preset, label: t(`timelinePreview.previewLayout.presets.${preset}`) })) },
-    { id: 'reset', label: t('timelinePreview.previewLayout.reset'), onSelect: () => { targetLayout(); reset() } },
   ]
   return (
     <WorkbenchMenu

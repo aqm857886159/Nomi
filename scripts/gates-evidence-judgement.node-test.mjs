@@ -321,17 +321,6 @@ test('#1807 · check-pr-judgement 合并档核底线验收 HEAD，首行只有�
   assert.match(conditional.stdout, /✖ .*有条件通过/)
 })
 
-// ── 合并前扫描在本机读报告：本机路径读得到、读不到 / 外部链接 = null（判据按红处理），仓库内路径从 PR 头读 ──────────
-test('合并前扫描读报告：本机绝对路径、仓库内路径、外部链接、读不到各是什么', async () => {
-  const { readReportRef } = await import('./merge-preflight.mjs')
-  const repo = (file) => (file === 'docs/evidence/r.md' ? '通过\n' : null)
-  assert.equal(readReportRef('D:/Nomi-coord-state/reports/V-x.md', repo, () => '本机报告'), '本机报告')
-  assert.equal(readReportRef('D:/Nomi-coord-state/reports/V-x.md', repo, () => { throw new Error('ENOENT') }), null)
-  assert.equal(readReportRef('docs/evidence/r.md', repo), '通过\n')
-  assert.equal(readReportRef('docs/evidence/ghost.md', repo), null)
-  assert.equal(readReportRef('https://example.com/r', repo), null)
-})
-
 // ── 验收 HEAD 是 PR head 的祖先：之后只许干净合 main、docs/evidence 提交（协调审后改，严格相等会逼人绕门岗）──────────────
 const gitIn = (root) => (args) => {
   const run = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })

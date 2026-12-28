@@ -47,7 +47,9 @@ export const zhTimelineEditor = {
   } },
   ruler: '时间刻度',
   dragPlayhead: '拖动播放头',
-  dragToTimeline: '加入时间轴（点击贴尾 · 拖拽自选位置）',
+  addNamed: '将「{{name}}」加入时间轴',
+  addToCut: '加入',
+  dragToTimeline: '点击预览，点「加入」接到片尾，或拖到轨道',
   addedToEnd: '已加入时间轴末尾',
   addedAtPosition: '已加入时间轴指定位置',
   adoption: {
@@ -147,7 +149,7 @@ export const zhTimelineEditor = {
     why_neighbour: '碰到{{clips}}了',
   },
   transition: {
-    pickerTitle: '转场', close: '关闭转场选择器', addDefault: '加叠化', durationLabel: '时长', durationShorter: '转场调短一帧', durationLonger: '转场调长一帧', remove: '删除转场', fpsHint: '{{fps}} fps',
+    pickerTitle: '转场', close: '关闭转场选择器', durationLabel: '时长', durationShorter: '转场调短一帧', durationLonger: '转场调长一帧', remove: '删除转场', fpsHint: '{{fps}} fps',
     types: {
       cut: '硬切',
       dissolve: '叠化',
@@ -247,7 +249,9 @@ export const enTimelineEditor = {
   } },
   ruler: 'Time ruler',
   dragPlayhead: 'Drag playhead',
-  dragToTimeline: 'Add to timeline (click appends · drag to place)',
+  addNamed: 'Add {{name}} to timeline',
+  addToCut: 'Add',
+  dragToTimeline: 'Click to preview, use Add to append, or drag onto a track',
   addedToEnd: 'Added to the end of the timeline',
   addedAtPosition: 'Added to the timeline where you dropped it',
   adoption: {
@@ -346,7 +350,7 @@ export const enTimelineEditor = {
     why_neighbour: 'blocked by {{clips}}',
   },
   transition: {
-    pickerTitle: 'Transition', close: 'Close transition picker', addDefault: 'Add dissolve', durationLabel: 'Duration', durationShorter: 'One frame shorter', durationLonger: 'One frame longer', remove: 'Remove transition', fpsHint: '{{fps}} fps',
+    pickerTitle: 'Transition', close: 'Close transition picker', durationLabel: 'Duration', durationShorter: 'One frame shorter', durationLonger: 'One frame longer', remove: 'Remove transition', fpsHint: '{{fps}} fps',
     types: {
       cut: 'Cut',
       dissolve: 'Dissolve',

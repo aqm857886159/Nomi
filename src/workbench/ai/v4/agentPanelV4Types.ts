@@ -383,6 +383,8 @@ export type V4PanelCard = Readonly<{
   /** 头右边那颗「×」：选中好几段时退回整条片子。 */
   close?: Readonly<{ label: string; onClose: () => void }>
   side?: ReactNode
+  /** 下面那一问一答只露这张卡打开以后说的。 */
+  onlyNewTalk?: boolean
   placeholder: string
 }>
 
