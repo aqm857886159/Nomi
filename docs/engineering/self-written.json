@@ -3743,7 +3743,7 @@
     },
     {
       "path": "src/workbench/generationCanvas/nodes/floatingToolbarClamp.ts",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
+      "reason": "React Flow useViewport 60fps 反向缩放节点浮条必须在 useLayoutEffect 同步收敛不动点，防首帧越界闪烁与下拉菜单锚点快照错位（@floating-ui/dom computePosition 异步签名无法同步落位）"
     },
     {
       "path": "src/workbench/generationCanvas/nodes/flowNodeRenderGate.ts",

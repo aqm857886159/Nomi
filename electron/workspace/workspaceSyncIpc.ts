@@ -8,12 +8,28 @@ import { readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
 import { findRegisteredWorkspaceRootAsync, listRegisteredWorkspaceRootsAsync } from "./workspaceRegistry";
 import { inspectWorkspaceSync } from "./workspaceSync";
 import { openWorkspaceConflict } from "../projects/repository";
-import { batchWorkspaceSyncReader, nativeDirectoryInstanceAsync, readWorkspaceSyncBaseline, readWorkspaceSyncBaselineAsync, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
+import {
+  type WorkspaceSyncBaseline,
+  batchWorkspaceSyncReader,
+  matchesLocalPublication,
+  nativeDirectoryInstanceAsync,
+  readWorkspaceSyncBaseline,
+  readWorkspaceSyncBaselineAsync,
+  writeWorkspaceSyncBaselineAsync,
+} from "./workspaceSyncBaseline";
 
 type ProjectLookup = (projectId: string) => unknown | Promise<unknown>;
 
 /** 批量检查同时在飞的项目数。每个项目内部还有素材探测（workspaceSync 里另有进程级上限）。 */
 export const SYNC_INSPECT_BATCH_CONCURRENCY = 2;
+
+function registrationChanged(initial: WorkspaceSyncBaseline | null, latest: WorkspaceSyncBaseline) {
+  return !initial || latest.contentHash !== initial.contentHash || latest.pending?.contentHash !== initial.pending?.contentHash;
+}
+
+function confirmedInspection(inspection: WorkspaceSyncInspection): WorkspaceSyncInspection {
+  return { ...inspection, status: inspection.missingAssetCount ? "missing-assets" : "ready" };
+}
 
 /**
  * 查一个项目的同步状态；单个「重新检查」与批量共用这一份（含「首次检查记下基线 / 用户确认时采纳新版本」）。
@@ -23,6 +39,7 @@ async function inspectProjectSync(
   id: string,
   rootPath: string,
   intent: "inspect" | "open" | "adopt",
+  purpose: "library" | "registration" = "registration",
   inspect: typeof inspectWorkspaceSync = inspectWorkspaceSync,
   initial?: ReturnType<typeof readWorkspaceSyncBaselineAsync>,
 ): Promise<WorkspaceOpenInspection> {
@@ -63,11 +80,15 @@ async function inspectProjectSync(
       if (baseline && !adopt) return inspection;
       throw unavailable();
     }
-    if (latest?.revision === current.revision && latest.contentHash === current.contentHash) {
-      return { ...inspection, status: inspection.missingAssetCount ? "missing-assets" : "ready" };
+    if (latest) {
+      if (latest.revision === current.revision && latest.contentHash === current.contentHash) return confirmedInspection(inspection);
+      if (registrationChanged(baseline, latest)) return recheck(latest);
+      if (purpose === "library" && !adopt && inspection.status === "external-change"
+        && !inspection.syncConflictIds?.length && await matchesLocalPublication(settingsRoot, id, { from: latest, to: current },
+          async () => await findRegisteredWorkspaceRootAsync(settingsRoot, id) === rootPath)) {
+        return confirmedInspection(inspection);
+      }
     }
-    if (latest && (!baseline || latest.contentHash !== baseline.contentHash
-      || latest.pending?.contentHash !== baseline.pending?.contentHash)) return recheck(latest);
   }
   // 点卡只读。首登和补记由原有后台检查处理，采纳只来自明确的重新检查。
   if (intent === "open") return inspection;
@@ -94,6 +115,8 @@ export async function inspectProjectsSyncBatch(
     concurrency?: number;
     /** 重选同一目录的另一种拼写只核对原登记，不借机首登或补记。 */
     readOnly?: boolean;
+    /** 仅项目库显示和普通打开。重选目录、采纳和其他登记检查不读取临时发布线索。 */
+    libraryView?: true;
   },
 ): Promise<Record<string, WorkspaceSyncInspection | null>> {
   const limit = pLimit(deps.concurrency ?? SYNC_INSPECT_BATCH_CONCURRENCY);
@@ -105,7 +128,8 @@ export async function inspectProjectsSyncBatch(
         const rootPath = deps.rootPathOf(id);
         if (!rootPath) return [id, null];
         try {
-          const result = await inspectProjectSync(settingsRoot, id, rootPath, deps.readOnly ? "open" : "inspect", deps.inspect, initial(id, rootPath));
+          const result = await inspectProjectSync(settingsRoot, id, rootPath, deps.readOnly ? "open" : "inspect",
+            deps.libraryView ? "library" : "registration", deps.inspect, initial(id, rootPath));
           return [id, result.status === "registration-unknown" ? null : result];
         } catch {
           return [id, null];
@@ -128,7 +152,7 @@ export function registerWorkspaceSyncIpc(deps: { readProject: ProjectLookup }): 
     if (adopt === false) {
       const rootPath = await findRegisteredWorkspaceRootAsync(settingsRoot, id);
       if (!rootPath) throw new Error("Project folder is unavailable");
-      return inspectProjectSync(settingsRoot, id, rootPath, "open");
+      return inspectProjectSync(settingsRoot, id, rootPath, "open", "library");
     }
     const project = (await deps.readProject(id)) as { lastKnownRootPath?: unknown } | null;
     const rootPath = typeof project?.lastKnownRootPath === "string" ? path.resolve(project.lastKnownRootPath) : "";
@@ -141,7 +165,7 @@ export function registerWorkspaceSyncIpc(deps: { readProject: ProjectLookup }): 
     const ids = Array.isArray(projectIds) ? projectIds.map((id) => String(id || "")) : [];
     const settingsRoot = getSettingsRoot();
     const roots = await listRegisteredWorkspaceRootsAsync(settingsRoot);
-    return inspectProjectsSyncBatch(settingsRoot, ids, { rootPathOf: (id) => roots.get(id) ?? null });
+    return inspectProjectsSyncBatch(settingsRoot, ids, { libraryView: true, rootPathOf: (id) => roots.get(id) ?? null });
   });
 
   ipcMain.handle("nomi:workspace:sync-open-conflict", async (event, payload: unknown) => {

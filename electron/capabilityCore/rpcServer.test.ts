@@ -1,3 +1,4 @@
+import http from "node:http";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -924,5 +925,71 @@ describe("capabilityCore/rpcServer", () => {
     expect(parsed.ok).toBe(true);
     expect(parsed.result?.name).toBe(name);
     expect(parsed.result?.name).not.toContain("\uFFFD");
+  });
+
+  it("preserves HTTP routing, invalid JSON, 8MB body limit, and preview delegation parity over Hono", async () => {
+    const getRpc = await fetch(`http://127.0.0.1:${server!.port}/rpc`);
+    expect(getRpc.status).toBe(404);
+    expect(await getRpc.json()).toEqual({ ok: false, error: "仅支持 POST /rpc" });
+
+    const wrongPath = await fetch(`http://127.0.0.1:${server!.port}/other`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+      body: "{}",
+    });
+    expect(wrongPath.status).toBe(404);
+    expect(await wrongPath.json()).toEqual({ ok: false, error: "仅支持 POST /rpc" });
+
+    const withQuery = await fetch(`http://127.0.0.1:${server!.port}/rpc?extra=1`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+      body: "{}",
+    });
+    expect(withQuery.status).toBe(404);
+    expect(await withQuery.json()).toEqual({ ok: false, error: "仅支持 POST /rpc" });
+
+    const badJson = await fetch(`http://127.0.0.1:${server!.port}/rpc`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: "{bad",
+    });
+    expect(badJson.status).toBe(400);
+    expect(await badJson.json()).toEqual({ ok: false, error: "请求体非合法 JSON" });
+
+    const oversized = await fetch(`http://127.0.0.1:${server!.port}/rpc`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: "x".repeat(8 * 1024 * 1024 + 16),
+    });
+    expect(oversized.status).toBe(413);
+    expect(await oversized.json()).toMatchObject({ ok: false, error: { code: "capability_input_invalid" } });
+    expect(await rpc("ping")).toMatchObject({ status: 200, body: { ok: true } });
+
+    // 先验钥匙再读正文：无钥匙发超 8MB 请求体必须立回 401，绝不把正文读进内存后报 413。
+    const unauthOversizedStatus = await new Promise<number>((resolve, reject) => {
+      const req = http.request({
+        host: "127.0.0.1",
+        port: server!.port,
+        method: "POST",
+        path: "/rpc",
+        headers: {
+          "content-type": "application/json",
+          "content-length": String(8 * 1024 * 1024 + 64),
+        },
+      }, (res) => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      });
+      req.on("error", (err) => {
+        // 服务端拒 401 后关闭连接时写端可能收到 EPIPE/ECONNRESET，忽略写端错误等响应头。
+        if ((err as NodeJS.ErrnoException).code !== "EPIPE" && (err as NodeJS.ErrnoException).code !== "ECONNRESET") reject(err);
+      });
+      req.write("x".repeat(64 * 1024));
+    });
+    expect(unauthOversizedStatus).toBe(401);
+
+    const preview = await fetch(`http://127.0.0.1:${server!.port}/production-preview?preview=invalid`);
+    expect(preview.status).toBe(404);
+    expect(await preview.text()).toBe("Production preview not found");
   });
 });
