@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "canvas.write",
-  "description": "Link existing nodes as references or tidy canvas layout. Connecting nodes or tidying layout. Cannot create generating nodes (add_shots, add_anchors), artifacts (make_artifact) or 3D staging (stage_scene). Give either links[] (ids from look_at_canvas) or tidy: true.",
+  "description": "Link existing nodes as references or tidy canvas layout. Connecting nodes or tidying layout. Not for add_shots, add_anchors, make_artifact or stage_scene. Give either links[] (ids from look_at_canvas) or tidy: true.",
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"
@@ -40,12 +40,12 @@
     "additionalProperties": false,
     "properties": {
       "categoryId": {
-        "description": "With tidy: only this canvas category.",
+        "description": "Tidy only this category.",
         "pattern": "\\S",
         "type": "string"
       },
       "links": {
-        "description": "Reference links between existing nodes.",
+        "description": "Links between existing nodes.",
         "items": {
           "additionalProperties": false,
           "properties": {
@@ -82,7 +82,7 @@
         "type": "array"
       },
       "tidy": {
-        "description": "Re-lay out the canvas.",
+        "description": "Re-lay out canvas.",
         "type": "boolean"
       }
     },

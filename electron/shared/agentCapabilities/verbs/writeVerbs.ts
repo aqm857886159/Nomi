@@ -287,45 +287,6 @@ export function writeVerbs(): VerbDeclaration[] {
     semanticInputOf: (args) => canvasWriteInputOf("write_node_text", args),
   };
 
-<<<<<<< HEAD
-=======
-  // 3D-BOX（2026-10-16 起唯一的导演台）：契约 `director.write`（仅内部，不投影到对外 MCP），新建交整份导演计划，
-  // 修改交按名字寻址的补丁。旧的 canvas.write 版 stage_shot 已随开关删除；对外 MCP 的摆位参考 / 运镜参考仍在 canvas.write 上。
-  const directorStageShot: VerbDeclaration = {
-    name: "stage_shot", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "director.write", effect: "reversible_local", nextAction: "none",
-    effectGroups: ["canvas-node-creation"],
-    describe: {
-      does: "Create or patch a 3D-BOX blocking/camera reference plan.",
-      useWhen: "Staging 3D blocking/cameras or patching a preview.",
-      notWhen: "Not for generate, update_shots, add_shots, add_anchors, arrange_canvas, make_artifact.",
-      params: `Create: plan (+ target.shotId). Edit: target.directorNodeId, baseRevision and edits. ${DIRECTOR_PLAN_MODEL_GUIDELINES}`,
-    },
-    schema: directorStageShotModelSchema,
-    examples: [
-      {
-        when: "Preview a two-person dialogue for a shot:",
-        arguments: {
-          target: { shotId: "shot-3" },
-          plan: {
-            scene: { environment: "day", template: "room", tags: ["图书馆"] },
-            actors: [
-              { id: "librarian", kind: "person", desc: "管理员", placement: { relation: "at", ref: "s1-room-floor" } },
-              { id: "student", kind: "person", desc: "学生", placement: { relation: "in_front_of", ref: "librarian" } },
-            ],
-            shots: [
-              { id: "over_librarian", window: [0, 3], transitionIn: "cut", subject: "student", size: "中景", angle: { over_shoulder: "librarian" }, height: "eye", move: { kind: "static" } },
-              { id: "over_student", window: [3, 6], transitionIn: "cut", subject: "librarian", size: "中景", angle: { over_shoulder: "student" }, height: "eye", move: { kind: "push_in", speed: "slow" } },
-            ],
-          },
-        },
-      },
-      { when: "Make the second shot a close-up:", arguments: { target: { directorNodeId: "node-director-1" }, baseRevision: "dplan-0123456789abcdef", edits: [{ op: "replace", path: "/shots/over_student/size", value: "特写" }] } },
-    ],
-    prepareArguments: prepareDirectorStageShotArguments,
-    semanticInputOf: (args) => directorWriteInputOf(args),
-  };
-
->>>>>>> origin/main
   // 改时间轴的那几个，一个工具一行都在 `timelineTools.ts`；它看到的是哪一版、编号、摘要由宿主填。
   const timelineTools = Object.values(TIMELINE_TOOLS).map(({ name, describe, schema, example }): VerbDeclaration => ({
     name, profiles: ["internal"], profileReason: "headlessHost", contractId: "timeline.write", effect: "reversible_local", nextAction: "none", internalGroup: "timeline",
