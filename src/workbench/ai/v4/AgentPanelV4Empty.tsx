@@ -69,11 +69,11 @@ function FirstTime({ tight, short, connect, onStarter }: Pick<EmptyProps, 'onSta
   const use = (word?: string): void => onStarter(parts.map((part) => part.text).join(''), word ?? parts.find((part) => part.swap)?.text)
   return (
     <div className="text-center" data-v4-first-film={film.id}>
-      <h2 className={cn('m-0 text-balance break-keep font-semibold leading-tight', tight ? 'text-h2' : 'text-h1')}>{t('agentPanelV4.firstFilmTitle')}</h2>
+      <h2 className={cn('m-0 break-keep font-semibold leading-tight', tight ? 'text-h2' : 'text-h1')}>{t('agentPanelV4.firstFilmTitle')}</h2>
       <div className={cn('grid items-center text-left', short ? 'mt-2 grid-cols-[96px_minmax(0,1fr)] gap-4' : tight ? 'mt-4 grid-cols-[42%_minmax(0,1fr)] gap-3.5' : 'mt-5 grid-cols-[44%_minmax(0,1fr)] gap-[18px]')}>
         <FilmFrame key={film.id} film={film.film} still={film.still} />
         <div>
-          <p className={cn('m-0 text-pretty font-medium leading-relaxed', tight ? 'text-title' : 'text-h2')}>
+          <p className={cn('m-0 font-medium leading-relaxed', tight ? 'text-title' : 'text-h2')}>
             {parts.map((part) => (part.swap
               ? <u key={part.text} className="cursor-text font-semibold decoration-nomi-accent decoration-2 underline-offset-4" onClick={() => use(part.text)}>{part.text}</u>
               : <React.Fragment key={part.text}>{part.text}</React.Fragment>))}
@@ -157,7 +157,7 @@ function NewTalk({ glance, narrow, short, connect, onStarter }: Pick<EmptyProps,
         {shots.length > room ? <span className="grid aspect-[9/16] place-items-center rounded-nomi-sm bg-nomi-ink-05 text-caption font-semibold tabular-nums text-nomi-ink-60">+{shots.length - shown.length}</span> : null}
       </div>
       {storyboard ? <p className="m-0 mt-3 truncate text-body-sm text-nomi-ink-60">{storyboard}</p> : null}
-      <h2 className={cn('m-0 text-balance break-keep font-semibold leading-tight', storyboard ? 'mt-0.5' : short ? 'mt-2.5' : 'mt-4', narrow ? 'text-title' : 'text-h2')}>
+      <h2 className={cn('m-0 break-keep font-semibold leading-tight', storyboard ? 'mt-0.5' : short ? 'mt-2.5' : 'mt-4', narrow ? 'text-title' : 'text-h2')}>
         {t(missing.length === 0 ? 'agentPanelV4.talkAllDone' : done === 0 ? 'agentPanelV4.talkNoneDone' : 'agentPanelV4.talkSomeDone', { count: done || shots.length, left: missing.length })}
       </h2>
       <p className="m-0 mt-1 text-body-sm text-nomi-ink-60">{clips ? t('agentPanelV4.talkTimeline', { count: clips, seconds }) : t('agentPanelV4.talkTimelineEmpty')}</p>
