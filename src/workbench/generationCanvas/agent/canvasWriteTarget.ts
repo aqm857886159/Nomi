@@ -34,7 +34,6 @@ import {
   directorWriteResultSchema,
   directorWriteSemanticInputSchema,
   isDirectorWriteInput,
-  isDirectorWriteOperation,
   type DirectorWriteInput,
   type DirectorWriteResult,
 } from '../../../../electron/shared/agentCapabilities/directorWrite'
