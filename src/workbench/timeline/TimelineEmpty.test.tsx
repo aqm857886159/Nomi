@@ -55,7 +55,7 @@ describe('有出片的镜头（图 30 半透明待排）', () => {
     show([node(1), node(2), notYet(3)])
     expect(kind()).toBe('ready')
     expect(ghosts().map((el) => el.dataset.timelineEmptyGhost)).toEqual(['node-1', 'node-2'])
-    expect(buttons().map((button) => button.textContent)).toEqual(['按序排上'])
+    expect(buttons().map((button) => button.textContent)).toEqual([i18n.t('timelineEditor.empty.arrangeInOrder')])
     act(() => buttons()[0].click())
     expect(arrange).toHaveBeenCalledTimes(1)
   })
@@ -72,7 +72,7 @@ describe('有出片的镜头（图 30 半透明待排）', () => {
     show(many, false, 360)
     expect(ghosts().length).toBeGreaterThan(0)
     expect(ghosts().length).toBeLessThan(12)
-    expect(buttons().map((button) => button.textContent)).toEqual(['按序排上'])
+    expect(buttons().map((button) => button.textContent)).toEqual([i18n.t('timelineEditor.empty.arrangeInOrder')])
   })
 })
 
