@@ -545,15 +545,14 @@ export function convertV4SessionContentToV3(content: string, laneName?: string):
 }
 
 export async function upgradeV4SessionFileIfNeeded(filePath: string, laneName?: string): Promise<boolean> {
-  const current = await readPrivateLaneFile(filePath);
-  if (!current) throw new Error('agent_lane_conversation_missing');
-  const content = current.data;
+  const content = await readPrivateLaneFile(filePath);
+  if (content === undefined) throw new Error('agent_lane_conversation_missing');
   const firstNewline = content.indexOf('\n');
   const firstLine = (firstNewline === -1 ? content : content.slice(0, firstNewline)).replace(/\r$/, '');
   const header = parseAnyLaneSessionHeader(firstLine);
   if (!header || header.format !== 'v4') return false;
   const converted = convertV4SessionContentToV3(content, laneName);
   if (!converted.migrated) return false;
-  await replacePrivateLaneFile(filePath, converted.v3Content, current.identity);
+  await replacePrivateLaneFile(filePath, converted.v3Content, content);
   return true;
 }

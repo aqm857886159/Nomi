@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { ignoreExpectedError } from '../shared/expectedError';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -5,7 +6,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 // （docs/fixes/2026-09-03-windows-directory-fsync-barrier.root-cause.json；electron/durability.test.ts 的类级测试拦新副本）
 import { fsyncDirectoryIfDurable, fsyncIfDurable } from '../durability';
 import { lstatIfPresent as stat, sameFileAtPath as sameIdentity, readRegularFile as readRegular } from '../fileIdentity';
-import { writeJsonFileAtomic } from '../jsonFile';
+import { renameSyncOnce, writeJsonFileAtomic } from '../jsonFile';
 import type { LegacyArchiveProtection } from '../shared/agentLane/laneLegacyMigrationContract';
 
 function fail(): never { throw new Error('legacy-file-identity-or-content-changed'); }
@@ -14,11 +15,7 @@ function fail(): never { throw new Error('legacy-file-identity-or-content-change
 export function createLegacyFileAccess(inputRoots: readonly string[], protectArchive: LegacyArchiveProtection<fs.BigIntStats, Buffer>) {
   const roots = inputRoots.map(root => resolve(root));
   const directories = new Map<string, fs.BigIntStats>();
-  for (const root of roots) {
-    const identity = stat(root);
-    if (!identity?.isDirectory() || identity.isSymbolicLink()) fail();
-    directories.set(root, identity);
-  }
+  // A user-selected root may be a mounted link. Pin only the directories inside it.
   function check(): void {
     for (const [path, identity] of directories) {
       const current = stat(path);
@@ -54,7 +51,13 @@ export function createLegacyFileAccess(inputRoots: readonly string[], protectArc
   function read(path: string): ReturnType<typeof readRegular> {
     path = resolve(path);
     if (!directory(dirname(path))) return;
-    const result = readRegular(path); check(); return result;
+    // Old builds could stop between linking the archive and removing its staging name.
+    // The migration reads this exact pair for its manifest hash check before archive() resumes.
+    const inArchive = !path.endsWith('.partial') && roots.some(root => dirname(dirname(path)) === join(root, '.nomi', 'legacy-archive'));
+    const published = inArchive ? stat(path) : undefined;
+    const paired = published?.nlink === 2n && sameIdentity(published, stat(path + '.partial'));
+    const result = readRegular(path, paired ? 2 : 1);
+    check(); return result;
   }
   async function archive(path: string, bytes: Buffer): Promise<void> {
     path = resolve(path);
@@ -62,19 +65,15 @@ export function createLegacyFileAccess(inputRoots: readonly string[], protectArc
     await protectArchive.directory(dirname(path));
     if (!directory(dirname(path))) fail();
     const partial = `${path}.partial`;
-    const published = await protectArchive.file(path, stat(path));
-    const temporary = await protectArchive.file(partial, stat(partial));
-    check();
-    // link publishes without overwriting. If the process died between link and
-    // unlink, finish removing its second name only after byte/identity proof.
-    if (published?.nlink === 2n && temporary && sameIdentity(published, temporary)) {
-      if (!readRegular(path, 2)?.bytes.equals(bytes)) fail();
-      check(); fs.unlinkSync(partial); fsyncDirectoryIfDurable(dirname(path));
-    }
+    await protectArchive.file(path, stat(path));
+    await protectArchive.file(partial, stat(partial));
     const existing = read(path);
     if (existing) {
-      if (!existing.bytes.equals(bytes)
-        || (process.platform !== 'win32' && (existing.identity.mode & 0o077n) !== 0n)) fail();
+      if (!existing.bytes.equals(bytes)) fail();
+      if (existing.identity.nlink === 2n) {
+        if (!sameIdentity(existing.identity, stat(partial))) fail();
+        fs.unlinkSync(partial); fsyncDirectoryIfDurable(dirname(path));
+      }
       return;
     }
     const abandoned = read(partial);
@@ -83,15 +82,18 @@ export function createLegacyFileAccess(inputRoots: readonly string[], protectArc
       if (!bytes.subarray(0, abandoned.bytes.length).equals(abandoned.bytes)) fail();
       check(); if (!sameIdentity(abandoned.identity, stat(partial))) fail(); fs.unlinkSync(partial);
     }
-    const opened = await protectArchive.stage(partial, bytes, check);
-    if (!sameIdentity(opened, stat(partial))) fail();
-    check(); fs.linkSync(partial, path); fs.unlinkSync(partial); fsyncDirectoryIfDurable(dirname(path));
+    await protectArchive.stage(partial, bytes, check);
+    // Under the migration lock, keep the last destination check and rename synchronous.
+    // exFAT cannot hard-link and may renumber a file as it is written or renamed.
+    if (!read(partial)?.bytes.equals(bytes) || stat(path)) fail();
+    renameSyncOnce(partial, path); fsyncDirectoryIfDurable(dirname(path));
     if (!read(path)?.bytes.equals(bytes)) fail();
   }
   async function remove(path: string, archivedPath: string, bytes: Buffer): Promise<void> {
     path = resolve(path); archivedPath = resolve(archivedPath);
     if (!directory(dirname(archivedPath)) || !await protectArchive.file(archivedPath, stat(archivedPath))) fail();
-    if (path === archivedPath || !read(archivedPath)?.bytes.equals(bytes)) fail();
+    const archived = read(archivedPath);
+    if (path === archivedPath || archived?.identity.nlink !== 1n || !archived.bytes.equals(bytes)) fail();
     const source = read(path);
     if (!source) return;
     if (!source.bytes.equals(bytes)) fail();
@@ -128,15 +130,17 @@ export async function withLegacyMigrationLock<T>(access: ReturnType<typeof creat
   }
   // No await between stale-owner comparison, removal and O_EXCL acquisition.
   // The app's single-instance owner and this process's admission serialize recovery.
+  const owner = Buffer.from(JSON.stringify({ pid: process.pid, nonce: randomUUID() }));
   const fd = fs.openSync(lock, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL, 0o600);
-  const identity = fs.fstatSync(fd, { bigint: true });
+  let written = false;
   try {
-    fs.writeFileSync(fd, JSON.stringify({ pid: process.pid })); fsyncIfDurable(fd);
+    try { fs.writeFileSync(fd, owner); written = true; fsyncIfDurable(fd); }
+    finally { fs.closeSync(fd); }
     return await run();
   } finally {
-    try {
-      access.check(); if (!sameIdentity(identity, stat(lock))) fail();
+    if (written) {
+      if (!access.read(lock)?.bytes.equals(owner)) fail();
       fs.unlinkSync(lock); fsyncDirectoryIfDurable(dirname(lock));
-    } finally { fs.closeSync(fd); }
+    }
   }
 }

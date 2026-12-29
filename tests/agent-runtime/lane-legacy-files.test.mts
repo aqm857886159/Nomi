@@ -16,6 +16,45 @@ async function fixture(t: TestContext) {
   return { root, access };
 }
 
+test('legacy migration accepts a linked project root but rejects links inside it', async t => {
+  const { root } = await fixture(t);
+  const project = join(root, 'project'); const alias = join(root, 'opened');
+  const kind = process.platform === 'win32' ? 'junction' : 'dir';
+  fs.mkdirSync(project); fs.symlinkSync(project, alias, kind);
+  const access = createLegacyFileAccess([alias], protectLegacyArchive);
+  await withLegacyMigrationLock(access, alias, async () => {
+    const source = join(alias, '.nomi', 'source.json');
+    const bytes = Buffer.from('saved before upgrade');
+    fs.writeFileSync(source, bytes);
+    const target = join(alias, '.nomi', 'legacy-archive', 'tx', 'copy');
+    await access.archive(target, bytes);
+    await access.remove(source, target, bytes);
+    assert.deepEqual(fs.readFileSync(join(project, '.nomi', 'legacy-archive', 'tx', 'copy')), bytes);
+    assert.equal(fs.existsSync(source), false);
+    fs.symlinkSync(join(root, '.nomi'), join(alias, '.nomi', 'outside'), kind);
+    await assert.rejects(() => access.archive(join(alias, '.nomi', 'outside', 'copy'), bytes));
+    assert.deepEqual(fs.readdirSync(join(root, '.nomi')), []);
+  });
+});
+
+test('archive checks staged bytes and a late destination before publication', async t => {
+  const { root } = await fixture(t);
+  const target = join(root, '.nomi', 'legacy-archive', 'tx', 'source.json');
+  const bytes = Buffer.from('original');
+  const access = createLegacyFileAccess([root], {
+    ...protectLegacyArchive,
+    async stage(partial, data, check) {
+      const ready = await protectLegacyArchive.stage(partial, partial === target + '.partial' ? data : Buffer.from('modified'), check);
+      if (partial === target + '.partial') fs.writeFileSync(target, 'arrived', { flag: 'wx' });
+      return ready;
+    },
+  });
+  await assert.rejects(() => access.archive(target + '.bad', bytes));
+  assert.equal(fs.existsSync(target + '.bad'), false);
+  await assert.rejects(() => access.archive(target, bytes));
+  assert.equal(fs.readFileSync(target, 'utf8'), 'arrived');
+});
+
 test('source admission rejects symlink, hardlink and replaced parent directories without reading outside roots', { skip: process.platform === 'win32' ? 'Windows symlink privilege is not guaranteed for this POSIX identity fixture' : false }, async t => {
   const { root, access } = await fixture(t);
   const file = join(root, '.nomi', 'source.json'); const other = join(root, 'private.json');
@@ -33,6 +72,7 @@ test('source admission rejects symlink, hardlink and replaced parent directories
 
 test('archive preserves exact bytes, refuses conflicts, and source removal rechecks bytes', async t => {
   const { root, access } = await fixture(t);
+  t.mock.method(fs, 'linkSync', () => { throw Object.assign(new Error('no hard links'), { code: 'ENOTSUP' }); });
   const source = join(root, '.nomi', 'source.json'); const target = join(root, '.nomi', 'legacy-archive', 'tx', 'source.json');
   const bytes = Buffer.from('original\0bytes'); fs.writeFileSync(source, bytes);
   await access.archive(target, bytes);
@@ -78,11 +118,19 @@ test('archive resumes interrupted writes and publication, and never adopts unrel
   fs.writeFileSync(`${partialWrite}.partial`, bytes.subarray(0, 5));
   await access.archive(partialWrite, bytes);
   assert.deepEqual(fs.readFileSync(partialWrite), bytes);
-  const partialPublish = join(directory, 'linked.json');
-  fs.writeFileSync(`${partialPublish}.partial`, bytes, { mode: 0o400 }); fs.linkSync(`${partialPublish}.partial`, partialPublish);
-  await access.archive(partialPublish, bytes);
-  assert.equal(fs.statSync(partialPublish).nlink, 1);
-  assert.equal(fs.existsSync(`${partialPublish}.partial`), false);
+  await t.test('old interrupted hard-link publication is readable before it resumes', async st => {
+    const target = join(directory, 'linked.json');
+    fs.writeFileSync(target + '.partial', bytes, { mode: 0o400 });
+    try { fs.linkSync(target + '.partial', target); }
+    catch (error) {
+      if (!['ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'ENOSYS'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
+      return st.skip('The old hard-link pair cannot exist on this volume');
+    }
+    assert.deepEqual(access.read(target)?.bytes, bytes);
+    await access.archive(target, bytes);
+    assert.equal(fs.statSync(target).nlink, 1);
+    assert.equal(fs.existsSync(target + '.partial'), false);
+  });
   const foreign = join(directory, 'foreign.json'); fs.writeFileSync(`${foreign}.partial`, 'not ours');
   await assert.rejects(() => access.archive(foreign, bytes));
   assert.equal(fs.readFileSync(`${foreign}.partial`, 'utf8'), 'not ours');
