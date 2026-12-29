@@ -222,13 +222,15 @@ export function isWorkspaceMode(value: unknown): value is WorkspaceMode {
 }
 
 function travelTimeline(state: WorkbenchState, direction: HistoryDirection): Partial<WorkbenchState> {
-  const traveled = state.timelineHistory.travel(liveTimeline(state), direction)
+  const traveled = state.timelineHistory.travelWithUnread(liveTimeline(state), direction, state.unreadTimelineContent)
   if (!traveled) return state
-  const timeline = inPresentView(state.timeline, traveled)
+  const timeline = inPresentView(state.timeline, traveled.value)
+  const unread = traveled.unread !== undefined ? { unreadTimelineContent: traveled.unread } : {}
   // 看着留过的一版时助手撤了一步：退的是现在这条，眼前不动。
-  if (isLookingBack(state)) return { timeline, persistRevision: state.persistRevision + 1 }
+  if (isLookingBack(state)) return { timeline, ...unread, persistRevision: state.persistRevision + 1 }
   return {
     timeline,
+    ...unread,
     timelinePlayheadFrame: timeline.playheadFrame,
     timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
     selectedTimelineClipIds: stillThere(timeline, state.selectedTimelineClipIds),
@@ -452,7 +454,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   },
   captureTimelineUndo: () => {
     const state = get()
-    const token = state.timelineHistory.capture(liveTimeline(state))
+    const token = state.timelineHistory.capture(liveTimeline(state), state.unreadTimelineContent)
     set({})
     return token
   },

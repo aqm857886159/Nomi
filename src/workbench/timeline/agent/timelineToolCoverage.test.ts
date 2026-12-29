@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { TIMELINE_OPERATIONS } from '../../../../electron/shared/timeline/timelineOperations'
+import { IN_APP_TIMELINE_OPERATIONS } from '../../../../electron/shared/timeline/timelineOperations'
 import { TIMELINE_TOOLS, type TimelineToolName } from '../../../../electron/shared/timeline/timelineTools'
 import type { TimelineOperation } from '../kernel/timelineKernel'
 
-type TimelineOperationKind = TimelineOperation['kind']
+type TimelineOperationKind = TimelineOperation['kind'] | 'place-voiceovers' | 'replace-clip-audio'
 
 type TimelineOperationCoverage =
   | readonly [TimelineToolName, ...TimelineToolName[]]
@@ -25,6 +25,8 @@ const TIMELINE_OPERATION_TOOL_COVERAGE: Readonly<Record<TimelineOperationKind, T
   'clip-audio': ['set_clip_properties'],
   'clip-framing': ['set_clip_properties'],
   aspect: ['set_aspect_ratio'],
+  'place-voiceovers': ['add_voiceovers'],
+  'replace-clip-audio': ['replace_clip_audio'],
   'spoken-captions': {
     omit: 'UI auto-captions transcription action from speech audio; assistant reads transcripts via read_transcript/find_transcript and adds or edits captions via add_texts and update_texts.',
   },
@@ -61,13 +63,13 @@ describe('TIMELINE_OPERATION_TOOL_COVERAGE', () => {
   it('agrees with TIMELINE_OPERATIONS and TIMELINE_TOOLS with zero drift or empty omit rationale', () => {
     const exposedTools = new Set<TimelineToolName>()
     for (const [kind, entry] of Object.entries(TIMELINE_OPERATION_TOOL_COVERAGE)) {
-      const spec = (TIMELINE_OPERATIONS as Record<string, { tools: readonly string[] } | undefined>)[kind]
+      const spec = (IN_APP_TIMELINE_OPERATIONS as Record<string, { tools: readonly string[] } | undefined>)[kind]
       if ('omit' in entry) {
         expect(entry.omit.trim().length, `${kind} omission rationale must be non-empty`).toBeGreaterThanOrEqual(10)
-        expect(spec?.tools ?? [], `${kind} is marked omit but still lists tools in TIMELINE_OPERATIONS`).toEqual([])
+        expect(spec?.tools ?? [], `${kind} is marked omit but still lists tools in IN_APP_TIMELINE_OPERATIONS`).toEqual([])
       } else {
-        expect(spec, `${kind} declared as exposed in TIMELINE_OPERATION_TOOL_COVERAGE must exist in TIMELINE_OPERATIONS`).toBeDefined()
-        expect([...entry].sort(), `${kind} tool list must match TIMELINE_OPERATIONS.${kind}.tools`).toEqual([...(spec?.tools ?? [])].sort())
+        expect(spec, `${kind} declared as exposed in TIMELINE_OPERATION_TOOL_COVERAGE must exist in IN_APP_TIMELINE_OPERATIONS`).toBeDefined()
+        expect([...entry].sort(), `${kind} tool list must match IN_APP_TIMELINE_OPERATIONS.${kind}.tools`).toEqual([...(spec?.tools ?? [])].sort())
         for (const tool of entry) {
           expect(TIMELINE_TOOLS[tool], `${tool} must exist in TIMELINE_TOOLS`).toBeDefined()
           exposedTools.add(tool)

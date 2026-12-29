@@ -50,7 +50,10 @@ type HostOperations = {
 }
 type TimelineOperationKind = ModelTimelineOperation['kind'] | keyof HostOperations
 /** 模型那张表里也有的操作，我们自己另外多填的。 */
-type HostFields = { move: Pick<TimelineRowTarget, 'insert'> & { /** 选中的几段一起挪，clipId 是手里那一段。 */ withClipIds?: readonly string[] } }
+type HostFields = {
+  move: Pick<TimelineRowTarget, 'insert'> & { /** 选中的几段一起挪，clipId 是手里那一段。 */ withClipIds?: readonly string[] }
+  'clip-audio': Pick<TimelineClip, 'audioPairClipId'>
+}
 type OperationOf<K extends TimelineOperationKind> = K extends keyof HostOperations ? { kind: K } & HostOperations[K]
   : Extract<ModelTimelineOperation, { kind: K }> & (K extends keyof HostFields ? HostFields[K] : unknown)
 export type TimelineOperation = { [K in TimelineOperationKind]: OperationOf<K> }[TimelineOperationKind]
@@ -314,7 +317,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     if (!patch.data.fit && next.scale === current.scale && next.offsetX === current.offsetX && next.offsetY === current.offsetY) return timeline
     return withClip(timeline, at, withFramingAt(at.clip, aspect, next))
   },
-  'clip-audio'(timeline, { clipId, audio }) {
+  'clip-audio'(timeline, { clipId, audio, audioPairClipId }) {
     const at = requireClip(timeline, clipId), { clip } = at
     if (clip.type === 'image') refuse('clip_audio_unsupported', 'operation.audio', `${clipId} is a still picture and has no sound`)
     const { gainDb, fadeInFrames, fadeOutFrames } = audio
@@ -325,7 +328,8 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     }
     const merged = { ...clip.audio, ...written(audio) }
     if ((merged.fadeInFrames ?? 0) + (merged.fadeOutFrames ?? 0) > durationFrames) refuse('clip_audio_fade_overlap', 'operation.audio', `Both fades add up to ${(merged.fadeInFrames ?? 0) + (merged.fadeOutFrames ?? 0)} frames and ${clipId} is ${durationFrames} long`, durationFrames)
-    return withClip(timeline, at, { ...clip, audio: resolveClipAudio(merged, durationFrames) })
+    const paired = audioPairClipId ? choose(clip, 'audioPairClipId', audioPairClipId) : clip
+    return withClip(timeline, at, { ...paired, audio: resolveClipAudio(merged, durationFrames) })
   },
 
   duplicate(timeline, { clipId, clipIds }, notes) {

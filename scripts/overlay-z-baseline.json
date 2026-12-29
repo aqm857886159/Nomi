@@ -30,9 +30,5 @@
   "src/workbench/onboarding/HandbookPanel.tsx": {
     "count": 1,
     "reason": "手册面板（Portal，fixed inset-0，行内 4000）：接管整屏的查看器，该进 applicationModal 档；现与 floatingPanel 同数，留待以后迁"
-  },
-  "src/workbench/preview/EditingLayoutMenu.tsx": {
-    "count": 1,
-    "reason": "预览页布局菜单（absolute，130，开在顶栏的层叠上下文里）：局部层，迁移时降成组件内小数字，不上刻度"
   }
 }

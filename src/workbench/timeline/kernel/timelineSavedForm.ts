@@ -144,6 +144,7 @@ function readClip(input: unknown, fallbackType: TimelineClipType): SavedClip | n
     ...(trimmed(raw.thumbnailUrl) ? { thumbnailUrl: trimmed(raw.thumbnailUrl) } : {}),
     ...(type !== 'audio' && typeof raw.sourceAspectRatio === 'number' &&
       Number.isFinite(raw.sourceAspectRatio) && raw.sourceAspectRatio > 0 ? { sourceAspectRatio: raw.sourceAspectRatio } : {}),
+    ...(type !== 'image' && trimmed(raw.audioPairClipId) ? { audioPairClipId: trimmed(raw.audioPairClipId) } : {}),
     ...(type !== 'image' && asRecord(raw.audio)
       ? { audio: resolveClipAudio(raw.audio as TimelineClipAudio, endFrame - startFrame) }
       : {}),

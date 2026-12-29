@@ -1,6 +1,7 @@
 import { backfillShotIndexes } from '../model/shotNumbering'
 import { isCanvasRunActiveInSession, isNodeSubmitInFlight } from '../runner/nodeSubmitInFlight'
 import { hasLocalRedoFacts } from '../model/localProcessingPhase'
+import { settleLocalImport } from '../model/localImportState'
 import { localProcessingError } from '../../observability/localProcessingError'
 import i18n from '../../../i18n'
 // 画布快照归一化 + 种子节点。从 generationCanvasStore.ts 抽出。
@@ -44,6 +45,7 @@ import { nodeRunOutcomePatch, projectNodeDisplay, retrievalReopenedPatch } from 
  * 窗口重开期间 Run 的每次变化都由跟随者投影过来。
  */
 function convergeStuckMidFlightNode<T extends Omit<GenerationCanvasNode, 'categoryId'>>(node: T): T {
+  if (node.meta?.source === 'local-drop' && node.meta.uploadStatus === 'uploading') return settleLocalImport(node)
   if (node.status === 'recoverable') {
     const converged = convergeRecoverableDisplay(node)
     return converged.status === 'recoverable' ? converged : convergeStuckMidFlightNode(converged)

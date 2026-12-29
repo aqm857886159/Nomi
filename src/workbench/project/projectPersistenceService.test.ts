@@ -5,6 +5,8 @@ import fc from 'fast-check'
 import { notifications, notificationsStore } from '@mantine/notifications'
 import { readEvents, readRecoveryTail } from '../../../electron/events/eventLogRepository'
 import { ensureLocalAssetPreview } from '../../../electron/assets/localFileImport'
+import { listProjectAssets, writeAsset } from '../../../electron/assets/projectAssetStore'
+import { unverifiedLocalUploads } from '../../../electron/assets/localAssetFile'
 import { applyCanvasNodePatch } from '../../../electron/projects/projectCanvasWrite'
 import { getCanvasEventLastSeq, setCanvasEventProjectIdProvider, settleCanvasEventAppends } from '../generationCanvas/events/canvasEventEmitter'
 import { initResultMediaBackfillBridge } from '../generationCanvas/resultMediaBackfillBridge'
@@ -608,6 +610,56 @@ describe('v0.24.1 project persistence', () => {
       const label = [disk.id, disk.revision, disk.payload.generationCanvasLastSeq, head].join('/')
       expect(screen(), label).toStrictEqual(expected)
     }
+  })
+
+  it('keeps a restored upload through a metadata-only edit and a second log-only reopen', async () => {
+    const { original, bytes, events, readDisk, reopen } = await open('A', undefined, record => {
+      record.payload.generationCanvas = { nodes: [], edges: [], groups: [] }
+      delete record.payload.generationCanvasLastSeq
+    })
+    const projectId = original.id
+    const image = fs.readFileSync(path.join(__dirname, '../../../electron/providerAdapter/__fixtures__/certification-media/valid.jpg'))
+    const fileName = 'frame.jpg'
+    const importAttemptId = crypto.randomUUID()
+    const { id } = canvas().addNode({
+      kind: 'asset', title: fileName, position: { x: 0, y: 0 }, exactPosition: true,
+      meta: { source: 'local-drop', uploadStatus: 'uploading', sourceKind: 'image', sourceBytes: image.length, fileName, importAttemptId },
+    })
+    // Only the placeholder and its cursor made it into the manifest before the upload landed.
+    await dispose!()
+    dispose = undefined
+    await writeAsset(projectId, image, fileName, 'image/jpeg', { kind: 'upload', ownerNodeId: id, importAttemptId })
+    const cursor = readDisk().payload.generationCanvasLastSeq ?? 0
+    expect(cursor).toBeGreaterThan(0)
+    const manifest = bytes()
+    const list = vi.fn(async (input: unknown) => listProjectAssets(input))
+    Object.assign(window.nomiDesktop!, { assets: {
+      list,
+      missingFiles: ({ urls, verifyUploadContent }: { urls: string[]; verifyUploadContent: { projectId: string } }) =>
+        unverifiedLocalUploads(verifyUploadContent.projectId, urls),
+    } })
+    await reopen()
+    const restored = canvas().nodes[0]!
+    expect(restored).toMatchObject({ id, status: 'success', result: { type: 'image', url: expect.any(String) } })
+    expect(canvas().canUndo).toBe(false)
+    expect(getCanvasEventLastSeq()).toBe(cursor)
+    const technicalReview = { verdict: 'ok', checks: [], checkedAt: 123 }
+    canvas().updateNode(id, { meta: { ...restored.meta, technicalReview } })
+    await settleCanvasEventAppends(projectId)
+    const tail = readRecoveryTail(projectId, cursor)
+    expect(tail.map(event => event.type)).toEqual(['canvas.snapshot.restored', 'canvas.node.updated'])
+    expect(bytes()).toBe(manifest)
+    // No save subscription is bound. Open the same on-disk snapshot with only the durable log after it.
+    await reopen()
+    expect(events.recoveryTail).toHaveBeenLastCalledWith(projectId, cursor)
+    expect(canvas().nodes).toHaveLength(1)
+    expect(canvas().nodes[0]).toMatchObject({
+      id, status: 'success', result: { id: restored.result!.id, url: restored.result!.url, assetId: restored.result!.assetId },
+      history: [{ id: restored.result!.id }], meta: { technicalReview, interruptedImport: false, retryableImport: false },
+    })
+    expect(list).toHaveBeenCalledOnce()
+    expect(getCanvasEventLastSeq()).toBe(tail.at(-1)!.seq)
+    expect(bytes()).toBe(manifest)
   })
 
   it('replaying an add followed by undo never resurrects the card on reopen', async () => {

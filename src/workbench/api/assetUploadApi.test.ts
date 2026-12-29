@@ -48,7 +48,8 @@ describe('local asset upload transport', () => {
     const importFile = vi.fn(async () => ({ ok: true, asset }))
     const assets = { [method]: importFile }
     Object.defineProperty(globalThis, 'window', { configurable: true, value: { nomiDesktop: { assets } } })
-    const result = await importWorkbenchLocalAssetFile(new File(['x'], 'shot.mp4'), 'shot.mp4', { ...issued('p'), ownerNodeId: 'node' })
+    const result = await importWorkbenchLocalAssetFile(new File(['x'], 'shot.mp4'), 'shot.mp4', { ...issued('p'), ownerNodeId: 'node', importAttemptId: 'attempt-1' })
+    expect(importFile.mock.calls[0]?.at(-1)).toMatchObject({ ownerNodeId: 'node', importAttemptId: 'attempt-1' })
     expect(result).toBe(asset)
     expect(reportCanvasFeedback).toHaveBeenCalledWith(warning, 'warning', expect.objectContaining({ projectId: 'p', nodeIds: ['node'] }))
   })
