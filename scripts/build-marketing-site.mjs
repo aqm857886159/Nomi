@@ -38,9 +38,13 @@ if (!checkOnly) {
   }
 }
 
+const liveDemoDir = path.join(siteDir, 'assets', 'demo')
+
 function collectMediaSizes(dir = siteDir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name)
+    // 活演示是 build:site 现打包的、不进仓，文件名每次都变：算进来就成了本机一份、云端一份。
+    if (full === liveDemoDir) return []
     if (entry.isDirectory()) return collectMediaSizes(full)
     if (entry.name.startsWith('_')) return []
     if (!MEDIA_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) return []
