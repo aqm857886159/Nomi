@@ -49,8 +49,8 @@
       "media": {
         "aspectRatio": "16/10",
         "alt": {
-          "zh": "第 03 镜产品镜头已移到开头。时间轴顺序变成 03、01、02，右侧列出改动和撤销按钮。",
-          "en": "The product shot, 03, now comes first. The timeline reads 03, 01, 02. The panel on the right lists the change and offers Undo."
+          "zh": "产品镜头已移到开头。时间轴顺序变成产品、相遇、日落，右侧列出改动和撤销按钮。",
+          "en": "The product shot now comes first. The timeline reads Bot, Meet, Sunset. The panel on the right lists the change and offers Undo."
         },
         "kind": "image",
         "src": "v0.25.2/{locale}/assistant-edit.webp"
