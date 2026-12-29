@@ -256,10 +256,12 @@ describe("APIMart observe-only generation provider", () => {
       catalogReader: () => ({ ...base, mappings: withZeroParamBody({ image_urls: ["https://cdn.example/orphan.png"] }) }),
       fetchImpl,
     });
-    expect(() => defaultParamProvider.buildRequest(input({
+    const buildWithReference = vi.fn(() => defaultParamProvider.buildRequest(input({
       references: [reference],
       referenceUrls: approvedUrls([[reference, "https://cdn.example/orphan.png"]]),
-    }))).toThrow(/发不出：参考图[\s\S]*没有声明图片参考位，请在调用里写明参数名。/);
+    })));
+    expect(buildWithReference).toThrow(/发不出：参考图[\s\S]*没有声明图片参考位，请在调用里写明参数名。/);
+    expect(explainedRefusalOf(buildWithReference.mock.results[0]?.value)?.refusalCode).toBe("reference-unsendable");
     expect(fetchImpl).not.toHaveBeenCalled();
 
     // 3) Pure text control: zero-param body with NO references sends 1 HTTP call normally.

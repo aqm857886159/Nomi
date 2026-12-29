@@ -12,6 +12,7 @@ import { deriveMappingCapabilities } from "../catalog/mappingCapabilities";
 import { providerReferenceValueValidator } from "./generationProviderReferenceValue";
 import type { GenerationProviderCancelResult, GenerationProvider, GenerationProviderRequestInputV1, GenerationProviderTaskContext } from "./generationRuntimeAdapter";
 import { classifyUpstreamTaskStatus } from "../shared/taskStatus";
+import { RETRIEVAL_UNAVAILABLE_MESSAGE } from "../shared/nomiErrorCodes";
 import { appFetch } from "../appFetch";
 import { VendorRequestError } from "../vendor/vendorHttp";
 import { requireBoundIdempotencyKey, type BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
@@ -29,7 +30,7 @@ import { derivePublishedExecution } from "../shared/modelPublication";
 import { assertNoReferencesOutsideSubmit } from "../catalog/referenceStage";
 import { buildProfileHttpRequest, compileProfileOperation, profileBodySnapshot, sendProfileJson, transformProfileBodySync, type BuiltProfileHttpRequest, type ProfileRequestBody, type ProfileTransport } from "../catalog/profileHttpRequest";
 import { applyHeadlessParamDefaults } from "../catalog/taskParams";
-import { imageEditGuardError } from "../catalog/taskParamsGuard";
+import { imageEditGuardRefusal } from "../catalog/taskParamsGuard";
 import { modelReferenceSelection } from "../catalog/modelCatalogListing";
 import { resolveCustomCallExecution } from "../catalog/customCallMode";
 import { extractVendorExtraHeaders } from "../catalog/catalogStore";
@@ -223,7 +224,7 @@ function projectionRequest(
     throw new CatalogGenerationProviderError(`${vendorKey} model ${selection.model.modelKey} runs through a custom call script this executor cannot execute`);
   }
   // 七项引擎差异之四：图生图/图生视频**一张参考都没带**时，引擎 A 在付费前就拒发
-  // （`runtime.ts` 的 imageEditGuardError）；引擎 B 此前照发不误 —— 用户意图「拿图改」，
+  // （`runtime.ts` 的 imageEditGuardRefusal）；引擎 B 此前照发不误 —— 用户意图「拿图改」，
   // 结果静默退化成纯文生，钱照扣、拿回来的东西跟参考图毫无关系。同一把尺子收在这里。
   // 引擎 B 的参考住在合同里（`input.references` + 授权时封存的 URL 表），这把共享尺子读「headless extras 带了哪些参考」——
   // 所以把封存的 URL 按它认得的标准键喂进去，不在这里另写一份判据（那就成了同一个问题的第二个答案）。
@@ -234,14 +235,14 @@ function projectionRequest(
     // 合同里显式写死的 canonical 参数（付款卡直接给 `image_urls` 的那条路）同样算数。
     ...resolvedReferenceUrls(defaulted, isDeliverable),
   ])];
-  const guardError = imageEditGuardError(
+  const guardError = imageEditGuardRefusal(
     selection.mapping.taskKind,
     { extras: { ...defaulted, ...(approvedReferenceUrls.length ? { referenceImages: approvedReferenceUrls } : {}) } },
     true,
     selection.model.labelZh || selection.model.modelKey,
     selection.mapping.create.body,
   );
-  if (guardError) throw new CatalogGenerationProviderError(guardError);
+  if (guardError) throw new CatalogGenerationProviderError(guardError.message, { cause: guardError });
   let built: ReturnType<typeof buildProfileHttpRequest>;
   try {
     built = buildProfileHttpRequest({
@@ -412,8 +413,24 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     vendorKey, catalogReader, networkVendor, select, assertDirectKeyContract, selectionByTaskId,
   });
 
-  const observe = async (taskId: string, target: Target, operation: HttpOperation, action: "query" | "cancel") => {
-    const providerMeta = { task_id: taskId, query_id: taskId, id: taskId };
+  const observe = async (
+    taskId: string, target: Target, operation: HttpOperation, action: "query" | "cancel",
+    receipt?: GenerationProviderTaskContext["acceptance"],
+  ) => {
+    const providerMeta: JsonRecord = { task_id: taskId, query_id: taskId, id: taskId };
+    // 仅恢复查询声明中与受理号同源的别名。通用 id 可能是另一个号码，未签的 rawReceipt 不是受理凭证。
+    const { create } = target.mapping;
+    if (action === "query" && create.provider_meta_mapping) {
+      for (const [key, source] of Object.entries(create.provider_meta_mapping)) {
+        if (key in providerMeta || typeof source !== "string" || source !== create.response_mapping?.task_id) continue;
+        if (!Object.values(operation.query ?? {}).includes(`{{providerMeta.${key}}}`)) continue;
+        if (receipt?.source !== "catalog" || receipt.remoteTaskId !== taskId ||
+          profileAcceptanceIdentity(receipt.rawAcceptance, create, "").providerMeta[key] !== taskId) {
+          throw new CatalogGenerationProviderError(RETRIEVAL_UNAVAILABLE_MESSAGE);
+        }
+        providerMeta[key] = taskId;
+      }
+    }
     const request = transportTaskRequest(target, "", providerMeta);
     const apiKey = requireApiKey(target.vendor);
     const { vendor, check } = transportFor(target);
@@ -436,7 +453,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     const target = taskTargetFor(taskId, context, "query");
     if (!target) throw new CatalogGenerationProviderError(`${vendorKey} cannot poll task ${taskId} without the model it was submitted with`);
     if (!target.mapping.query) throw new CatalogGenerationProviderError(`${vendorKey} catalog mapping ${target.mapping.id} declares no task query`);
-    return observe(taskId, target, target.mapping.query, "query");
+    return observe(taskId, target, target.mapping.query, "query", receipt);
   };
 
   const cancelTask = async (providerTaskId: string, context?: GenerationProviderTaskContext): Promise<GenerationProviderCancelResult> => {
