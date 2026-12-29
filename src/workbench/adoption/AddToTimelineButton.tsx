@@ -36,6 +36,8 @@ export function AddToTimelineButton({ name, onAdd, className }: {
   )
 }
 
+const CHIP = cn('inline-flex h-[18px] items-center rounded-field px-[5px] text-micro leading-[18px] tabular-nums', MEDIA_OVERLAY_CHIP_CLASS)
+
 /**
  * 片库与素材库共用的素材格：
  * - 同库每格同宽同高（16:9 或 9:16），画面居中按原比例整张放，不裁不拉；
@@ -46,9 +48,10 @@ export function AddToTimelineButton({ name, onAdd, className }: {
 export function MediaLibraryTile({
   portrait,
   media,
+  shotNumber,
   topLeft,
   topRight,
-  bottomLeft,
+  versionsLabel,
   duration,
   caption,
   captionTitle,
@@ -61,9 +64,10 @@ export function MediaLibraryTile({
 }: {
   portrait: boolean
   media: ReactNode
+  shotNumber?: string
   topLeft?: ReactNode
   topRight?: ReactNode
-  bottomLeft?: ReactNode
+  versionsLabel?: string
   duration?: ReactNode
   caption: ReactNode
   captionTitle?: string
@@ -86,9 +90,9 @@ export function MediaLibraryTile({
       style={{ aspectRatio: mediaGridAspectCss(portrait) }}
     >
       {media}
-      {topLeft ? (
+      {shotNumber || topLeft ? (
         <span className="pointer-events-none absolute left-[5px] top-[5px] z-[2] flex items-center gap-1">
-          {topLeft}
+          {shotNumber ? <b className={cn(CHIP, 'font-semibold')}>{shotNumber}</b> : topLeft}
         </span>
       ) : null}
       {topRight ? (
@@ -96,9 +100,9 @@ export function MediaLibraryTile({
           {topRight}
         </span>
       ) : null}
-      {bottomLeft ? (
+      {versionsLabel ? (
         <span className="pointer-events-none absolute bottom-[5px] left-[5px] z-[2] flex items-center gap-1">
-          {bottomLeft}
+          <span className={CHIP}>{versionsLabel}</span>
         </span>
       ) : null}
       {duration ? (

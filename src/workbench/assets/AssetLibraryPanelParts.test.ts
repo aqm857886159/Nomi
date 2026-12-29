@@ -6,7 +6,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { isAssetGridActivationKey } from './assetLibraryUsage'
 import { AssetGridCell } from './AssetLibraryPanelParts'
 import { TooltipProvider } from '../../design'
-import { assetPixelRatio, mediaGridIsPortrait, type AssetRef } from './assetTypes'
+import i18n from '../../i18n'
+import { buildNomiLocalAssetUrl } from '../../media/nomiLocalAssetUrl'
+import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
+import { assetCaption, assetShotNames } from './assetShotNames'
+import { assetPixelRatio, canvasNodeToAssetRefs, mediaGridIsPortrait, type AssetRef } from './assetTypes'
 
 vi.mock('react-i18next', async (original) => ({
   ...await original<typeof import('react-i18next')>(),
@@ -220,6 +224,34 @@ describe('AssetGridCell selection tick', () => {
 })
 
 describe('素材卡片的镜名和媒体标识', () => {
+  it.each(['en', 'zh-CN'])('剪辑竖格的镜号不挤占镜名，悬停和操作仍用全称 (%s)', lng => {
+    const node: GenerationCanvasNode = {
+      id: 'n', kind: 'video', categoryId: 'shots', shotIndex: 2, title: lng === 'en' ? 'Entry' : '入场',
+      position: { x: 0, y: 0 },
+      result: { type: 'video', id: 'r', createdAt: 1, durationSeconds: 3.5, url: buildNomiLocalAssetUrl('p', 'assets/generated/entry.mp4') },
+    }
+    const asset = canvasNodeToAssetRefs(node)[0]
+    const caption = assetCaption(asset, assetShotNames('p', [node], new Map(), []), (key, values) => i18n.t(key, { ...values, lng }))
+    const render = (editing: boolean) => {
+      const html = renderToStaticMarkup(React.createElement(TooltipProvider, null,
+        React.createElement(AssetGridCell, {
+          asset, caption, compact: true, gridPortrait: true, showDuration: editing,
+          onSelect: vi.fn(), onAddToTimeline: editing ? vi.fn() : undefined,
+        })))
+      return new DOMParser().parseFromString(html, 'text/html')
+    }
+    const cell = render(true)
+    expect(cell.querySelector('[data-media-caption] bdi')?.textContent).toBe(node.title)
+    expect(cell.querySelector('[data-media-frame] b')?.textContent).toBe('02')
+    expect(cell.querySelector('bdi')?.title).toBe(caption.title)
+    expect(cell.querySelector('[aria-haspopup="dialog"]')?.getAttribute('aria-label')).toContain(caption.full)
+    expect(cell.querySelector('[data-add-to-timeline]')?.getAttribute('aria-label')).toContain(caption.full)
+    expect(cell.querySelector('time')?.title).toBe('0:03.50')
+    const other = render(false)
+    expect(other.querySelector('bdi')?.textContent).toBe(caption.title)
+    expect(other.querySelector('[data-media-frame] b')).toBeNull()
+  })
+
   it.each([true, false])('compact=%s 时显示镜名和版本，视频只保留播放三角', compact => {
     const asset: AssetRef = {
       id: 'movie', kind: 'video', name: 'video-123.mp4', source: 'project',

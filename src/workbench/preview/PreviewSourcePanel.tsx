@@ -4,7 +4,7 @@ import { IconLayoutSidebarLeftCollapse, IconMovie, IconPhoto, IconSubtitles } fr
 import { PanelRail } from './PanelRail'
 import { MediaLibraryTile } from '../adoption/AddToTimelineButton'
 import { AssetPreviewDialog } from '../assets/AssetPreviewDialog'
-import { canvasNodeToAssetRefs, MEDIA_OVERLAY_CHIP_CLASS, mediaGridColumnsClass, mediaGridIsPortrait } from '../assets/assetTypes'
+import { canvasNodeToAssetRefs, mediaGridColumnsClass, mediaGridIsPortrait } from '../assets/assetTypes'
 import { useAssetPreview } from '../assets/useAssetPreview'
 import { cn } from '../../utils/cn'
 import { DesignEmptyState, WorkbenchIconButton } from '../../design'
@@ -32,8 +32,6 @@ import { fullClipName } from '../timeline/timelineClipFace'
  *  - 「字幕」= 片子里的每一句字，点一句就跳过去并选中它。
  * 选别的素材（配乐、导入的）在最左边那一列的「素材」，这里不放第二份。
  */
-const CHIP = cn('inline-flex h-[18px] items-center rounded-field px-[5px] text-micro leading-[18px] tabular-nums', MEDIA_OVERLAY_CHIP_CLASS)
-
 const ShotCard = React.memo(function ShotCard({ source, seconds, portrait, on, revealAdd = false, onPreview }: {
   source: CanvasShotSource
   seconds: string
@@ -54,8 +52,8 @@ const ShotCard = React.memo(function ShotCard({ source, seconds, portrait, on, r
       active={on}
       revealAdd={revealAdd}
       media={<ShotCover type={source.mediaType} url={source.url} thumbnailUrl={source.thumbnailUrl} fit="contain" />}
-      topLeft={name.number ? <b className={cn(CHIP, 'font-semibold')}>{name.number}</b> : undefined}
-      bottomLeft={source.versions > 1 ? <span className={CHIP}>{t('previewSource.shots.versions', { count: source.versions })}</span> : undefined}
+      shotNumber={name.number}
+      versionsLabel={source.versions > 1 ? t('previewSource.shots.versions', { count: source.versions }) : undefined}
       duration={seconds ? t('timelinePreview.seconds', { value: seconds }) : undefined}
       caption={name.title || name.shot}
       captionStrong={on}

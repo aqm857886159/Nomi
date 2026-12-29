@@ -27,14 +27,6 @@ const KIND_ICON: Record<Exclude<AssetKind, 'video'>, typeof IconPhoto> = {
   model3d: Icon3dCubeSphere,
 }
 
-function AssetTileCaption({ asset, caption }: {
-  asset: AssetRef
-  caption?: AssetCaption
-}): JSX.Element {
-  const name = caption?.title ?? asset.name
-  return <ImportFileLabel name={name} title={caption?.full ?? name} version={caption?.version} />
-}
-
 function AssetKindBadge({ kind, compact = false, iconOnly = false, inline = false }: { kind: AssetKind; compact?: boolean; iconOnly?: boolean; inline?: boolean }): JSX.Element | null {
   const { t } = useTranslation()
   if (kind === 'video') return null // AssetThumb 已有播放三角。
@@ -292,6 +284,17 @@ function assetDurationBadge(asset: AssetRef, showDuration: boolean): JSX.Element
   return <MeasuredDuration seconds={seconds} className="pointer-events-auto" />
 }
 
+// 警告占用角标位置时仍在原行保留完整镜名。悬停、读屏和操作始终用全称。
+function assetTileLabel(asset: AssetRef, caption: AssetCaption | undefined, separateNumber: boolean) {
+  const displayName = caption?.full ?? asset.name
+  const shot = separateNumber ? caption?.videoShot : undefined
+  return {
+    displayName,
+    shotNumber: shot?.number,
+    captionLine: <ImportFileLabel name={caption?.title ?? asset.name} title={displayName} version={caption?.version} visibleName={shot?.title} />,
+  }
+}
+
 export const AssetGridCell = React.memo(function AssetGridCell({
   asset,
   caption,
@@ -334,12 +337,11 @@ export const AssetGridCell = React.memo(function AssetGridCell({
   onDelete?: (asset: AssetRef) => void
 }): JSX.Element {
   const { t } = useTranslation()
-  const displayName = caption?.full ?? asset.name
-  const thumb = caption ? { ...asset, name: displayName } : asset
-  const captionLine = <AssetTileCaption asset={asset} caption={caption} />
   const durationBadge = compact ? assetDurationBadge(asset, showDuration) : undefined
   const warning = useImportNotice(asset.renderUrl)
   const notice = warning && <IconAlertTriangle role="img" aria-label={warning} className={cn(!compact && 'absolute left-1.5 top-1.5', 'rounded-nomi-sm bg-nomi-paper text-nomi-warning-ink')} {...ICON_TIERS.tool} />
+  const { displayName, shotNumber, captionLine } = assetTileLabel(asset, caption, compact && !!onAddToTimeline && !notice)
+  const thumb = caption ? { ...asset, name: displayName } : asset
   const canDrag = draggable && asset.kind !== 'model3d'
   const handleDragStart = React.useCallback((event: React.DragEvent<HTMLDivElement>) => {
     if (!canDrag || !onDragStartAsset) {
@@ -447,6 +449,7 @@ export const AssetGridCell = React.memo(function AssetGridCell({
         active={selected}
         revealAdd={revealAdd}
         media={compactMedia}
+        shotNumber={shotNumber}
         topLeft={notice ?? <AssetKindBadge kind={asset.kind} compact iconOnly={!!onAddToTimeline} inline />}
         topRight={!onAddToTimeline ? (check ?? deleteButton) : undefined}
         duration={durationBadge}

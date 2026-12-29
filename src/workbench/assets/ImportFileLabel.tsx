@@ -12,8 +12,9 @@ export function MeasuredDuration({ seconds, className }: { seconds: number; clas
 }
 
 /** 只读实测秒数。文件名用 `<bdi>` 隔离方向并支持截短悬停读全名；传了时长则留在同一行。 */
-export function ImportFileLabel({ name, title, version, durationSeconds }: {
+export function ImportFileLabel({ name, visibleName, title, version, durationSeconds }: {
   name: string
+  visibleName?: string
   title?: string
   version?: string
   durationSeconds?: number
@@ -22,7 +23,7 @@ export function ImportFileLabel({ name, title, version, durationSeconds }: {
     ? durationSeconds : undefined
   return (
     <span className="flex min-w-0 items-baseline gap-1" title={title ?? name}>
-      <bdi title={name} className={cn('min-w-0 truncate', seconds !== undefined && 'flex-1')}>{name}</bdi>
+      <bdi title={name} className={cn('min-w-0 truncate', seconds !== undefined && 'flex-1')}>{visibleName ?? name}</bdi>
       {version && <span className="shrink-0">{version}</span>}
       {seconds !== undefined && <MeasuredDuration seconds={seconds} className="shrink-0 tabular-nums" />}
     </span>
