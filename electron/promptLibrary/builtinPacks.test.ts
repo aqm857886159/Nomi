@@ -117,7 +117,7 @@ describe("builtin expression pack", () => {
     const firstExpressionIndex = builtin.findIndex((p) => p.sourceId === "builtin-expressions");
     const lastCuratedIndex = builtin.reduce((last, p, index) => (p.sourceId === "builtin-curated-effects" ? index : last), -1);
     expect(firstNonAdIndex).toBeGreaterThan(0);
-    expect(builtin.slice(0, firstNonAdIndex).every((p) => p.curation?.group.en === "Advertising")).toBe(true);
+    expect(firstNonAdIndex).toBe(builtin.filter((p) => p.curation?.group.en === "Advertising").length);
     expect(lastCuratedIndex).toBeGreaterThanOrEqual(firstNonAdIndex - 1);
     expect(firstExpressionIndex).toBeGreaterThan(lastCuratedIndex);
     expect(builtin.slice(firstExpressionIndex).every((p) => p.sourceId === "builtin-expressions")).toBe(true);

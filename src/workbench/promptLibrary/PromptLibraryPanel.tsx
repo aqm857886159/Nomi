@@ -118,6 +118,11 @@ export function PromptLibraryContent({ host, toolbarHost, className }: PromptLib
     if (category !== LIBRARY_CATEGORY_ALL && !sections.some((section) => section.id === category)) setCategory(LIBRARY_CATEGORY_ALL)
   }, [category, sections])
 
+  // 从靠后的分组展开时，沿用首页的滚动位置会跳过该分类的前几排。
+  React.useLayoutEffect(() => {
+    if (scrollElementRef.current) scrollElementRef.current.scrollTop = 0
+  }, [category])
+
   const spec = PROMPT_GRID[host]
   const width = useElementWidth(scrollElementRef, 'content') ?? 0
   const columns = libraryColumns(width, { minCardWidth: spec.minCardWidth, gap: spec.columnGap, max: spec.maxColumns })

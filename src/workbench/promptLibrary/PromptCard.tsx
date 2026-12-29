@@ -38,7 +38,7 @@ export const PromptCard = React.memo(function PromptCard({ prompt, size, onOpen,
   const withActions = mine && onEdit && onDelete
   const TypeIcon = prompt.mediaType === 'video' ? IconVideo : IconPhoto
   return (
-    <div className="group relative min-w-0" data-prompt-card={prompt.id} data-board={size === 'drawer' ? 'prompts-drawer.card' : undefined}>
+    <div className="group relative min-w-0 self-start" data-prompt-card={prompt.id} data-board={size === 'drawer' ? 'prompts-drawer.card' : undefined}>
       <button
         type="button"
         title={title}

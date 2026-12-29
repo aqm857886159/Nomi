@@ -93,6 +93,17 @@ const toolbar = (tab) => win.locator(`[data-library-toolbar="${tab}"]`)
 const box = async (locator) => locator.boundingBox()
 const opacity = (locator) => locator.evaluate((element) => getComputedStyle(element).opacity)
 const middle = (rect) => rect.y + rect.height / 2
+const expectActionsAtTitle = async (card) => {
+  const actions = card.locator('[data-prompt-card-actions]')
+  const image = card.locator('img[data-skill-media="image"]')
+  await expect.poll(() => image.evaluate((img) => img.naturalWidth > img.naturalHeight &&
+    Math.abs(img.clientHeight - img.clientWidth * img.naturalHeight / img.naturalWidth) < 1),
+  { message: '横版封面没有按原图比例显示' }).toBe(true)
+  await expect.poll(async () => {
+    const [title, buttons] = await Promise.all([box(card.locator('[data-prompt-card-title]')), box(actions)])
+    return Boolean(title && buttons && middle(buttons) >= title.y && middle(buttons) <= title.y + title.height)
+  }, { message: '同排有更高的卡时，编辑和删除也应留在本卡标题行' }).toBe(true)
+}
 
 // 实心主按钮：背景不透明且很暗（ink 底）。§1.8 一屏一个实心：库页 0 个，详情各 1 个。只在亮色下数。
 const solidButtons = (locator) => locator.evaluate((root) => {
@@ -178,7 +189,7 @@ try {
   const loadingProof = await proveProbe(loading, '重试时正在加载提示词')
   await shot('states-loading-zh-light')
   await readGate('pass')
-  await expect(page.locator('[data-library-section="builtin:source:builtin-expressions"]'), '放行之后内置没读出来').toBeVisible()
+  await expect(page.locator('[data-library-section="builtin:category:Advertising"]'), '放行之后内置没读出来').toBeVisible()
   await Promise.all([
     expectAbsent(error, { provenBy: errorProof, message: '重试成功后仍显示错误' }),
     expectAbsent(loading, { provenBy: loadingProof, message: '重试成功后仍在加载' }),
@@ -247,6 +258,8 @@ try {
     expressionsMounted = (await expressions.count()) > 0
     if (!moved) break
   }
+  await expressions.scrollIntoViewIfNeeded()
+  await expect(expressions, '滚动后表情预设组不可见').toBeInViewport()
   await expect(expressions, 'board:PromptLibrary/prompt-lib.group').toContainText('表情预设')
   const more = expressions.locator('[data-library-show-all]')
   await expect(more, 'board:PromptLibrary/prompt-lib.group-more').toContainText('全部 25')
@@ -333,6 +346,7 @@ try {
   const actions = qcard.locator('[data-prompt-card-actions]')
   expect(await opacity(actions), '编辑 / 删除平时就露着').toBe('0')
   await qcard.hover()
+  await expectActionsAtTitle(qcard)
   await expect.poll(() => opacity(actions), { message: '悬停没有露出编辑 / 删除' }).toBe('1')
   await win.mouse.move(720, 20)
   await expect.poll(() => opacity(actions)).toBe('0')
@@ -615,6 +629,12 @@ try {
   })
   expect(clampedInside, '抽屉里的文字封面：正文该被截断、且截断后不露半行').toEqual({ clamped: true, inside: true })
   await shot('drawer-prompt-zh-light')
+  await drawerQcard.locator('button').first().focus()
+  await win.keyboard.press('Tab')
+  const drawerActions = drawerQcard.locator('[data-prompt-card-actions]')
+  await expect(drawerActions.locator('button').first()).toBeFocused()
+  await expect.poll(() => opacity(drawerActions)).toBe('1')
+  await expectActionsAtTitle(drawerQcard)
   await clickOrFail(promptFilter, '提示词「分类 ▾」')
   await clickOrFail(win.getByTestId('library-category-menu').getByRole('menuitemradio', { name: '视频', exact: true }), '菜单里选「视频」')
   await expect(promptFilter).toHaveText('我的 · 视频')
