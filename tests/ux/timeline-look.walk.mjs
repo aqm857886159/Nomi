@@ -413,14 +413,14 @@ async function workOnLongFilm({ win, panel, now, clipAt }) {
 }
 
 /** 3 镜的项目，布局是上一版存下来的样子。 */
-const threeShots = (id, timelineHeight) => timelineProject(id, (projectRoot) => ({
+const threeShots = (id, timelineHeight, preset) => timelineProject(id, (projectRoot) => ({
   ...longTimeline({ projectId: id, projectRoot, locale: LOCALE, shotCount: 3 }),
-  editingPanelLayout: { sourceWidth: 292, inspectorWidth: 200, assistantWidth: 390, timelineHeight, visibility: { source: true, inspector: true, assistant: true }, preset: 'custom' },
+  editingPanelLayout: { sourceWidth: 292, inspectorWidth: 200, assistantWidth: 390, timelineHeight, visibility: { source: true, inspector: true, assistant: true }, preset },
 }), [], VIEWPORT)
 
 async function lookAtThreeShots() {
-  // 老用户的项目：存着上一版的默认高度，只收过侧栏（布局因此记成「自定义」），没拖过时间轴。
-  const { app, win, panel } = await threeShots('timeline-look-three', 260).open('[data-track-type="video"]')
+  // 上一版默认高度 260 随内容适配；明确标为 custom 的旧尺寸由 keepOldHeight 验。
+  const { app, win, panel } = await threeShots('timeline-look-three', 260, 'default').open('[data-track-type="video"]')
   try {
     console.log('\n【只有 3 镜】')
     await everyRowShows(win, panel)
@@ -442,7 +442,7 @@ async function lookAtThreeShots() {
 }
 
 async function keepOldHeight() {
-  const { app, win, panel } = await threeShots('timeline-look-dragged', 210).open('[data-track-type="video"]')
+  const { app, win, panel } = await threeShots('timeline-look-dragged', 210, 'custom').open('[data-track-type="video"]')
   try {
     console.log('\n【上一版拖过高度的项目】')
     await until('还是他拖的 210，露不全的行往下滚得到', async () => ({ ...await readPanel(panel), height: (await panel.boundingBox()).height }), ({ height, view }) => (Math.abs(height - 210) <= 1.5 && view.scrollHeight > view.clientHeight ? [] : [`高 ${height}`]))

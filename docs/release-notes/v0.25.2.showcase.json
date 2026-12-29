@@ -1,0 +1,162 @@
+{
+  "version": "0.25.2",
+  "releasedAt": "2026-12-29",
+  "hero": {
+    "media": {
+      "aspectRatio": "16/9",
+      "alt": {
+        "zh": "工作台上的小机器人从横版全景切到竖版近景。调整取景后，导出面板同时勾选了横版和竖版。",
+        "en": "A wide shot of a robot on a workbench switches to a vertical close-up. The shot is reframed, then both versions appear selected for export."
+      },
+      "kind": "video",
+      "src": "v0.25.2/{locale}/hero.mp4",
+      "poster": "v0.25.2/{locale}/hero.webp"
+    },
+    "zh": {
+      "badge": "新版本亮点",
+      "headline": "一条片子，横竖两版各自取景",
+      "summary": "横竖各调各的取景，勾上几种一次导出。Mac 要 macOS 13 或更新。"
+    },
+    "en": {
+      "badge": "What’s new",
+      "headline": "One edit, two ways to frame it",
+      "summary": "Frame each version separately and export both together. Nomi for Mac requires macOS 13 or later."
+    }
+  },
+  "highlights": [
+    {
+      "media": {
+        "aspectRatio": "16/10",
+        "alt": {
+          "zh": "杯子已被框选，输入框里写着“把杯子改成红色，保留底座的灯光”。",
+          "en": "The mug is selected. The prompt reads “Make the mug red. Keep the light on the base.”"
+        },
+        "kind": "image",
+        "src": "v0.25.2/{locale}/area-edit.webp"
+      },
+      "zh": {
+        "badge": "改图",
+        "headline": "只改图上的一块",
+        "summary": "客户说杯子换成红的，框住杯子写一句，只改那儿，出来和原图对照。框外也可能略有变化。"
+      },
+      "en": {
+        "badge": "Image editing",
+        "headline": "Edit one part of an image",
+        "summary": "Your client wants the cup in red. Draw a box around it, describe the change in a sentence, then compare the result with the original. The area outside the box may change slightly, too."
+      }
+    },
+    {
+      "media": {
+        "aspectRatio": "16/10",
+        "alt": {
+          "zh": "产品镜头已移到开头。时间轴顺序变成产品、相遇、日落，右侧列出改动和撤销按钮。",
+          "en": "The product shot now comes first. The timeline reads Bot, Meet, Sunset. The panel on the right lists the change and offers Undo."
+        },
+        "kind": "image",
+        "src": "v0.25.2/{locale}/assistant-edit.webp"
+      },
+      "zh": {
+        "badge": "助手剪辑",
+        "headline": "让助手动手剪",
+        "summary": "说一句「把产品镜头挪到最前面」，它直接改时间轴。改了哪几处看得到，不满意一次撤销。"
+      },
+      "en": {
+        "badge": "Assistant edits",
+        "headline": "Let the assistant edit your video",
+        "summary": "Say “Move the product shot to the start” and the assistant edits the timeline for you. Review the changes and undo them all in one step."
+      }
+    },
+    {
+      "media": {
+        "aspectRatio": "16/10",
+        "alt": {
+          "zh": "竖版预览旁的导出面板同时勾选了横版 16:9 和竖版 9:16，分辨率为 720p。",
+          "en": "Next to the portrait preview, the export panel shows both landscape 16:9 and portrait 9:16 selected at 720p."
+        },
+        "kind": "image",
+        "src": "v0.25.2/{locale}/framing.webp"
+      },
+      "zh": {
+        "badge": "画幅",
+        "headline": "一条片子，横的竖的一起出",
+        "summary": "横竖各调各的取景，勾上几种一次导出。"
+      },
+      "en": {
+        "badge": "Framing",
+        "headline": "Export landscape and portrait versions together",
+        "summary": "Adjust the framing for each aspect ratio separately, then select the versions you want and export them in one go."
+      }
+    },
+    {
+      "media": {
+        "aspectRatio": "16/10",
+        "alt": {
+          "zh": "Mac 版的导出面板可以把当前画幅的时间轴送到剪映。",
+          "en": "The export panel on Mac lets you send the timeline to Jianying in the current aspect ratio."
+        },
+        "kind": "image",
+        "src": "v0.25.2/{locale}/jianying.webp"
+      },
+      "zh": {
+        "badge": "剪映",
+        "headline": "送到剪映接着剪（仅 Mac）",
+        "summary": "当前画幅整条带过去，转场、字体对不上的会列给你看。"
+      },
+      "en": {
+        "badge": "Jianying",
+        "headline": "Keep editing in Jianying (Mac only)",
+        "summary": "Send the entire video to Jianying in the current aspect ratio. You’ll see a list of any transitions or fonts that couldn’t be matched."
+      }
+    }
+  ],
+  "improvements": {
+    "zh": [
+      {
+        "heading": "也变好了",
+        "items": [
+          "片里的话自动写成字幕。",
+          "剪坏了能回到以前那一版。",
+          "提示词写到名字按 Tab 就连上参考图。",
+          "空画布、空时间轴有能直接试的例子。",
+          "截图能直接粘给助手。",
+          "生成按钮上写着大约多少积分。",
+          "新出的图和视频能自动另存到你选的文件夹。",
+          "另外修好 131 项。"
+        ]
+      },
+      {
+        "heading": "升级前要知道",
+        "items": [
+          "Mac 要 macOS 13 或更新。",
+          "升级后和助手聊的话，退回 0.25.1 时只看得见助手的回答；回到新版就都在。"
+        ]
+      }
+    ],
+    "en": [
+      {
+        "heading": "Other improvements",
+        "items": [
+          "Turn speech in your video into captions automatically.",
+          "Go back to an earlier version if an edit doesn’t work out.",
+          "Type the image’s name in your prompt and press Tab to link it as a reference.",
+          "Try the built-in examples on an empty canvas or timeline.",
+          "Paste screenshots directly into the assistant chat.",
+          "See the estimated cost in credits on the Generate button.",
+          "Save an extra copy of newly generated images and videos automatically in a folder you choose.",
+          "We also fixed 131 issues."
+        ]
+      },
+      {
+        "heading": "Before you upgrade",
+        "items": [
+          "Nomi for Mac requires macOS 13 or later.",
+          "If you go back to 0.25.1, you’ll see only the assistant’s replies in chats you had after upgrading. Return to the new version to see the full conversations again."
+        ]
+      }
+    ]
+  },
+  "telemetryFixes": {
+    "zh": [],
+    "en": []
+  }
+}

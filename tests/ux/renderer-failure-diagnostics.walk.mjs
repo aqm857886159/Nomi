@@ -77,8 +77,11 @@ try {
 
   // ── 3. 真编辑 → 自动保存 → 失败提示出现在界面上 ──────────────────────────────
   // 三格预算：自动保存的防抖 + 主进程按「锁忙」重试到放弃（约 5s）+ 回到界面。
-  await win.locator(DOCUMENT).click()
-  await win.keyboard.type('雨夜里一只猫回头看镜头')
+  const firstLine = win.locator(DOCUMENT).locator('p').first()
+  const sentence = '雨夜里一只猫回头看镜头'
+  await clickOrFail(firstLine, '创作正文首行')
+  await win.keyboard.type(sentence)
+  await expect(firstLine, '真实键入已落到正文').toHaveText(sentence)
   await expectVisible(win.getByText(UI.inUse, { exact: true }).first(), `界面上的保存失败提示「${UI.inUse}」`, stationTimeout({ operations: 3 }))
   await screenshotSettled(win, { path: path.join(shotsDir, '01-save-failed.png') })
 

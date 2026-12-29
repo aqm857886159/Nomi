@@ -46,10 +46,12 @@ export interface LaneToolNextAction {
   readonly undone?: ChangeKind;
 }
 
-/** 信封 → 模型看到的尾行。**唯一渲染点**，与失败正文的 `Next:` 行同一形状。 */
+/** 信封 → 模型看到的尾行。**唯一渲染点**，`User sees:` 不夹带内部编号，后续工具参数另起一行给程序用。 */
 export function renderLaneToolNextAction(next: LaneToolNextAction): string {
   const refs = LANE_TOOL_NEXT_ACTION_REFS.flatMap((key) => (next[key] ? [`${key}=${next[key]!}`] : []));
-  return `User sees: ${next.userSees}${refs.length > 0 ? ` (${refs.join(", ")})` : ""}`;
+  return refs.length > 0
+    ? `User sees: ${next.userSees}\nTool arguments for follow-up calls (internal, not shown in UI): ${refs.join(", ")}`
+    : `User sees: ${next.userSees}`;
 }
 
 /**

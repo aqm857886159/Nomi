@@ -85,7 +85,7 @@ export async function startPlaybook({ id, seed = null, needs, locale = 'zh-CN', 
       extras: {
         mainRequire: [...egress.mainRequire],
         env: { ...egress.env, ...relay.env, ...env },
-        needsOptions: { fixture: { usage: 'measured', ...fixtureOptions } },
+        needsOptions: { fixture: { usage: 'measured', ...fixtureOptions, locale: effectiveLocale } },
       },
     })
   } catch (error) {

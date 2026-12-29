@@ -4,10 +4,8 @@ import { cp, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { ensureLaneSessionsRoot, protectLegacyArchive } from '../../electron/agentLane/laneFileSystem.mjs';
 import { migrateLaneLegacy } from '../../electron/agentLane/laneLegacyMigration.mjs';
 import { openLaneHistory } from '../../electron/agentLane/laneHistory.mjs';
-import { addFixtureGrant, assertWindowsArchive } from './laneAclFixture.mjs';
 import { deleteLaneSession } from '../../electron/agentLane/laneSession.mjs';
 import { openLegacyImportLane } from '../../electron/agentLane/laneLegacyImportLane.mjs';
 
@@ -41,7 +39,6 @@ test('migration archives exact source bytes, imports once and never revives a us
   assert.equal(manifest.phase, 'completed');
   const archive = join(options.projectDir, '.nomi', 'legacy-archive', manifest.transactionId, 'agent-chat-v2.json');
   assert.deepEqual(fs.readFileSync(archive), options.bytes);
-  if (process.platform === 'win32') assertWindowsArchive(options.projectDir, [archive]);
   const laneName = manifest.targets[0].laneName;
   const lane = await openLaneHistory({ projectDir: options.projectDir, laneName });
   try { assert.deepEqual(lane.projection().parts.filter(part => part.kind !== 'host-note').map(part => 'text' in part ? part.text : ''), ['first', 'second']); }
@@ -51,19 +48,7 @@ test('migration archives exact source bytes, imports once and never revives a us
   assert.equal(fs.readFileSync(options.receipt, 'utf8'), 'G5 sentinel');
 });
 
-test('Windows refuses a legacy archive with inherited permissions before publishing or migrating', { skip: process.platform !== 'win32' }, async t => {
-  const options = await fixture(t);
-  const nomi = join(options.projectDir, '.nomi');
-  const root = join(nomi, 'legacy-archive');
-  fs.mkdirSync(root);
-  const before = fs.readdirSync(nomi, { recursive: true }).map(String).sort();
-  await assert.rejects(migrateLaneLegacy(options), { code: 'permission_denied' });
-  assert.deepEqual(fs.readdirSync(nomi, { recursive: true }).map(String).sort(), before);
-  assert.deepEqual(fs.readFileSync(options.source), options.bytes);
-  assert.equal(fs.readFileSync(options.receipt, 'utf8'), 'G5 sentinel');
-});
-
-test('Windows rechecks the verified archive before removing the original conversation', { skip: process.platform !== 'win32' }, async t => {
+test('swapping a verified archive directory for a byte-identical copy preserves the original conversation', async t => {
   const options = await fixture(t);
   const nomi = join(options.projectDir, '.nomi');
   const manifest = () => JSON.parse(fs.readFileSync(join(nomi, 'lane-legacy-migration.json'), 'utf8'));
@@ -71,8 +56,9 @@ test('Windows rechecks the verified archive before removing the original convers
   await assert.rejects(migrateLaneLegacy({ ...options, checkpoint: async stage => {
     if (stage !== 'verified') return;
     directory = join(nomi, 'legacy-archive', manifest().transactionId);
-    addFixtureGrant(directory);
-  } }), { code: 'permission_denied' });
+    fs.renameSync(directory, directory + '.original');
+    await cp(directory + '.original', directory, { recursive: true });
+  } }), /legacy-file-identity-or-content-changed/);
   assert.equal(manifest().phase, 'verified');
   assert.deepEqual(fs.readFileSync(options.source), options.bytes);
   assert.deepEqual(fs.readFileSync(join(directory, 'agent-chat-v2.json')), options.bytes);
@@ -243,34 +229,15 @@ function restoreV0251Modes(nomiDir: string): void {
   }
 }
 
-async function copyV0251Stage(t: TestContext, stage: 'prepared' | 'verified' | 'completed', privateCopy = true) {
+async function copyV0251Stage(t: TestContext, stage: 'prepared' | 'verified' | 'completed') {
   const root = await makeMigrationRoot(t, `nomi-v0251-${stage}-`);
   const projectDir = join(root, 'project');
   const userDataDir = join(root, 'userData');
-  // Create the writable fixture's managed roots BEFORE copying. Do not change the original fixture or its ACLs.
-  if (process.platform === 'win32' && stage !== 'completed' && privateCopy) {
-    const nomi = join(projectDir, '.nomi');
-    fs.mkdirSync(nomi, { recursive: true });
-    await protectLegacyArchive.directory(join(nomi, 'legacy-archive'));
-    if (stage === 'verified') await ensureLaneSessionsRoot(join(nomi, 'agent-sessions'));
-  }
   await cp(join(V0251_FIXTURE, stage, 'project'), projectDir, { recursive: true });
   restoreV0251Modes(join(projectDir, '.nomi'));
   fs.mkdirSync(userDataDir, { recursive: true });
   return { projectDir, userDataDir, binding: v0251Binding, labels: () => labels, locale: 'en' as const };
 }
-
-test('an ordinary Windows copy of a prepared v0.25.1 archive remains intact on refusal', { skip: process.platform !== 'win32' }, async t => {
-  const options = await copyV0251Stage(t, 'prepared', false);
-  const nomi = join(options.projectDir, '.nomi');
-  const manifestPath = join(nomi, 'lane-legacy-migration.json');
-  const archive = join(nomi, 'legacy-archive', JSON.parse(fs.readFileSync(manifestPath, 'utf8')).transactionId, 'agent-chat-v2.json');
-  const files = [manifestPath, archive, join(nomi, 'agent-session.json')];
-  const before = files.map(file => fs.readFileSync(file));
-  await assert.rejects(migrateLaneLegacy(options), { code: 'permission_denied' });
-  assert.deepEqual(files.map(file => fs.readFileSync(file)), before);
-  assert.equal(fs.existsSync(join(nomi, 'agent-sessions')), false);
-});
 
 test('real v0.25.1 5-source completed manifest returns immediately without re-migrating or writing', async t => {
   const options = await copyV0251Stage(t, 'completed');

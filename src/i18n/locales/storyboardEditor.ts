@@ -1,5 +1,7 @@
+import { UI_ACTION_LABELS } from '../../../electron/shared/contracts/uiActionLabels'
+
 export const zhStoryboardEditor = {
-  placeOnCanvas: '放入画布', viewOnCanvas: '查看画布',
+  placeOnCanvas: UI_ACTION_LABELS.placeOnCanvas['zh-CN'], viewOnCanvas: UI_ACTION_LABELS.viewOnCanvas['zh-CN'],
   anchorPolicy: {
     ignoredReason: '模式 {{mode}} 没有对应的参考槽，这张参考图不会被使用',
     switchMode: '第 {{index}} 镜按 {{mode}} 生成，行上的参考图「{{anchors}}」不会被使用；要使用它们，请换同模型的 {{alternative}} 模式，或去掉这些参考图。',
@@ -334,7 +336,7 @@ type TranslationShape<T> = {
 }
 
 export const enStoryboardEditor = {
-  placeOnCanvas: 'Place on canvas', viewOnCanvas: 'View canvas',
+  placeOnCanvas: UI_ACTION_LABELS.placeOnCanvas.en, viewOnCanvas: UI_ACTION_LABELS.viewOnCanvas.en,
   anchorPolicy: {
     catalogMissing: 'Shot {{index}} has no matching available model for character references. Choose an available model and retry.',
     capacityExceeded: 'Shot {{index}} cannot fit the character references or is missing required inputs. Adjust the references or model and retry.',

@@ -1,3 +1,5 @@
+import { UI_ACTION_LABELS } from '../../../electron/shared/contracts/uiActionLabels'
+
 export const zhGenerationCommon = {
   // 节点/素材的默认标题:用户没给名字时显示的那几个词(建节点、拖素材、粘贴网页图都用这一份)。
   defaultTitles: {
@@ -71,6 +73,9 @@ export const zhGenerationCommon = {
     selected: '已框 {{width}} × {{height}}',
     whole: '整屏 {{width}} × {{height}}',
     nodeTitle: '屏幕截图',
+    reselect: '请重新拖选一块区域',
+    unreadable: '截图打不开，请关闭后重新截图',
+    saveFailed: '没能保存截图。请重试或取消。',
     denied: 'macOS 还没给 Nomi「屏幕录制」权限，抓不到画面。去「设置 · 通用」里按指引开一下。',
     noProject: '先打开一个项目，截图才有地方放',
     failed: '这次没抓到画面，再按一次试试',
@@ -917,7 +922,7 @@ export const zhGenerationCommon = {
     placeholderAgain: '还要改就再拖一块',
     outsideMayShift: '框外也可能微变',
     onlyThese: '只有这些能改一块',
-    send: '改这一块',
+    send: UI_ACTION_LABELS.regionEditSend['zh-CN'],
     needBox: '先在图上拖一块',
     needText: '先写这一块改成什么',
     boxLabel: '要改的那一块',
@@ -2303,6 +2308,9 @@ export const enGenerationCommon = {
     selected: 'Selected {{width}} × {{height}}',
     whole: 'Whole screen {{width}} × {{height}}',
     nodeTitle: 'Screenshot',
+    reselect: 'Drag again to select an area',
+    unreadable: 'Close this preview and take another screenshot.',
+    saveFailed: 'Couldn’t save the screenshot. Try again or cancel.',
     denied: 'macOS has not granted Nomi Screen Recording permission, so nothing could be captured. Enable it from Settings · General.',
     noProject: 'Open a project first so the screenshot has somewhere to land',
     failed: 'Nothing was captured this time — try the hotkey again',
@@ -3121,7 +3129,7 @@ export const enGenerationCommon = {
     placeholderAgain: 'Drag another box to keep editing',
     outsideMayShift: 'Outside the box may shift slightly',
     onlyThese: 'Only these can edit one area',
-    send: 'Edit this area',
+    send: UI_ACTION_LABELS.regionEditSend.en,
     needBox: 'Drag a box on the image first',
     needText: 'Say what this area should become first',
     boxLabel: 'Area to edit',

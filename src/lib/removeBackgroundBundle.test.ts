@@ -11,6 +11,8 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
+import { runInNewContext } from 'node:vm'
+import { precompileImglyViews } from '../../scripts/imglyWorkerViews'
 import { describe, expect, it } from 'vitest'
 
 const require = createRequire(import.meta.url)
@@ -21,6 +23,31 @@ function readImglyBundle(): string {
 }
 
 describe('@imgly/background-removal 打包前提', () => {
+  it('正式 Worker 不允许动态编译时仍能按上游方法读写图像和四维推理张量', () => {
+    const dir = path.dirname(require.resolve('@imgly/background-removal'))
+    const source = readFileSync(path.join(dir, 'index.mjs'), 'utf8')
+    const compiled = precompileImglyViews(source)
+    const exercise = (code: string) => {
+      // Only the self-contained upstream ndarray portion, no network, model or browser.
+      const end = code.indexOf('var freeGlobal = ')
+      expect(end).toBeGreaterThan(0)
+      return runInNewContext(code.slice(0, end) + `
+        const view = require_ndarray()
+        const rgba = view(new Uint8Array(2 * 3 * 4), [2, 3, 4])
+        rgba.set(1, 2, 3, 217)
+        const mask = view(new Float32Array(4), [1, 1, 2, 2])
+        mask.set(0, 0, 1, 1, 0.75)
+        ;[rgba.dtype, rgba.index(1, 2, 3), rgba.pick(1, 2, null).get(3),
+          mask.dtype, mask.order.join(','), mask.pick(0, 0, null, null).get(1, 1),
+          mask.pick(0, 0, 1, 1).get()]
+      `, Object.create(null), { contextCodeGeneration: { strings: false, wasm: false } })
+    }
+    expect(() => exercise(source)).toThrow(/code generation from strings disallowed/i)
+    expect(exercise(compiled)).toEqual(['uint8', 23, 217, 'float32', '3,2,0,1', 0.75, 0.75])
+    expect(compiled).not.toMatch(/\b(?:Function|eval)\s*\(/)
+    expect(() => precompileImglyViews(source + ' ')).toThrow(/Recheck @imgly/)
+  })
+
   it('镜像的 WASM 与抠图库实际加载的 ONNX 运行时满足同一版本约束', () => {
     const entry = require.resolve('@imgly/background-removal')
     const runtime = createRequire(entry).resolve('onnxruntime-web')
