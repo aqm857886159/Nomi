@@ -5,7 +5,7 @@
 //
 // 串的是生产里真走的那几段，不起界面、不起 Electron、不花钱：
 //   界面「在用」  = resolveReferenceSlots（参考区真用的函数）
-//   换方式 / 换模型 = applyHumanModeChoice（底栏方式菜单）/ buildNodeModelChangePatch + ensureArchetypeNodeMeta（main 上的真入口）
+//   换方式 / 换模型 = applyHumanModeChoice（底栏方式菜单）/ buildNodeModelChangePatch（真入口）
 //   渲染层发送    = resolveGenerationReferences → buildCatalogTaskRequest
 //   主进程        = 和 runtime.runTask 同顺序：assertNoReferenceResidueBeforeSend（拒发）→ applyHeadlessParamDefaults → buildProfileHttpRequest
 //                  （通用中转用 NEWAPI_* op，APIMart 用 APIMART_*_MODELS 的 mapping，「内置」用 applyBuiltinSeeds 种下的全部供应商真 mapping）
@@ -57,7 +57,7 @@ import { GENERIC_REFERENCE_KEYS } from '../../../../electron/shared/modelArchety
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { createGenerationNode } from '../model/graphOps'
 import { buildNodeModelChangePatch } from '../nodes/buildNodeModelChangePatch'
-import { applyHumanModeChoice, ensureArchetypeNodeMeta } from '../nodes/controls/archetypeMeta'
+import { applyHumanModeChoice } from '../nodes/controls/archetypeMeta'
 import { computeReferenceRowModel } from '../nodes/controls/referenceRowModel'
 import { archetypeModeArraySlots, effectiveArchetypeMode, referenceSlotStorage } from '../nodes/controls/archetypeMeta'
 import { modeWrittenInMeta } from '../nodes/controls/modeTestHelpers'
@@ -97,7 +97,7 @@ function switchMode(graph: Graph, archetype: ModelArchetype, modeId: string): Gr
 const option = (modelKey: string, vendor: string): ModelOption =>
   ({ value: modelKey, modelKey, vendor, label: modelKey, kind: 'video' } as ModelOption)
 
-/** 换模型：模型菜单的 buildNodeModelChangePatch + 界面 effect 紧接着做的 ensureArchetypeNodeMeta。 */
+/** 换模型：模型菜单的 buildNodeModelChangePatch 同时落档案记录。 */
 function swapModel(graph: Graph, toModelKey: string, vendor: string): { graph: Graph; archetype: ModelArchetype } {
   const from = String(graph.node.meta?.modelKey)
   const { meta } = buildNodeModelChangePatch({
@@ -105,8 +105,7 @@ function swapModel(graph: Graph, toModelKey: string, vendor: string): { graph: G
     modelOptions: [option(from, vendor), option(toModelKey, vendor)], value: toModelKey, vendor,
   })
   const archetype = resolveModelArchetype({ modelKey: toModelKey, vendorKey: vendor, meta: {} }, { variant: EVERY_VARIANT })!
-  const ensured = ensureArchetypeNodeMeta(meta, archetype) ?? meta
-  const node = { ...graph.node, meta: ensured }
+  const node = { ...graph.node, meta }
   return { graph: { ...graph, node, nodes: graph.nodes.map((n) => (n.id === node.id ? node : n)) }, archetype }
 }
 

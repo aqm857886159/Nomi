@@ -2,7 +2,6 @@ import {
   analyzeComfyWorkflowTextSmart,
   importComfyWorkflowToCatalog,
   updateComfyWorkflowInCatalog,
-  reconcileComfyWorkflowText,
   type AnalyzeWorkflowResult,
   type ImportWorkflowResult,
 } from "../catalog/comfyuiWorkflowImportStore";
@@ -41,15 +40,8 @@ export type ComfyWorkflowPreparation = {
 
 export type ComfyUiConnectorDependencies = {
   analyzeSmart?: typeof analyzeComfyWorkflowTextSmart;
-  reconcile?: typeof reconcileComfyWorkflowText;
   importWorkflow?: typeof importComfyWorkflowToCatalog;
   updateWorkflow?: typeof updateComfyWorkflowInCatalog;
-  /** Injected by the canonical run owner; absent in pure parse/stage usage. */
-  runCandidate?: (input: {
-    vendor: string;
-    candidate: { revisionId: string; modelKey: string; taskKind: string };
-    request: { kind: string; prompt: string; extras?: Record<string, unknown> };
-  }) => Promise<unknown>;
 };
 
 export type ComfyProductionRequest = {
@@ -86,26 +78,17 @@ function asApiText(value: unknown): string {
 export class ComfyUiConnector {
   private readonly analyzeSmart: typeof analyzeComfyWorkflowTextSmart;
   private readonly importWorkflow: typeof importComfyWorkflowToCatalog;
-  private readonly reconcileWorkflow: typeof reconcileComfyWorkflowText;
   private readonly updateWorkflow: typeof updateComfyWorkflowInCatalog;
-  private readonly runCandidate?: ComfyUiConnectorDependencies["runCandidate"];
 
   constructor(dependencies: ComfyUiConnectorDependencies = {}) {
     this.analyzeSmart = dependencies.analyzeSmart || analyzeComfyWorkflowTextSmart;
-    this.reconcileWorkflow = dependencies.reconcile || reconcileComfyWorkflowText;
     this.importWorkflow = dependencies.importWorkflow || importComfyWorkflowToCatalog;
     this.updateWorkflow = dependencies.updateWorkflow || updateComfyWorkflowInCatalog;
-    this.runCandidate = dependencies.runCandidate;
   }
 
   /** Analyze API or UI Save workflow through the existing smart conversion. */
   analyze(text: unknown, vendorKey?: unknown): Promise<AnalyzeWorkflowResult> {
     return this.analyzeSmart(text, vendorKey);
-  }
-
-  /** Reconcile node/enum requirements against the selected native server. */
-  reconcile(text: unknown, vendorKey?: unknown) {
-    return this.reconcileWorkflow(text, vendorKey);
   }
 
   /** Build the canonical API prompt and explicit binding; never reads widget positions. */
@@ -307,15 +290,5 @@ export class ComfyUiConnector {
     });
     if (!result.ok) throw new Error(result.error);
     return result;
-  }
-
-  /** Delegate the real production test to the canonical Comfy candidate runner. */
-  certify(input: {
-    vendor: string;
-    candidate: { revisionId: string; modelKey: string; taskKind: string };
-    request: { kind: string; prompt: string; extras?: Record<string, unknown> };
-  }): Promise<unknown> {
-    if (!this.runCandidate) throw new Error("ComfyUI certification runner is unavailable");
-    return this.runCandidate(input);
   }
 }
