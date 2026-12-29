@@ -1,5 +1,5 @@
 // gates:contracts（CI 的 Contracts job）里每一道门，在推送前钩子这边的去向：只有两种，必须明说——
-//   · 推送前跑：它的名字在 pre-push-contracts.mjs 的 PRE_PUSH_GATES / SCAN_TESTS 里（或在下面 PRE_PUSH_ALIASES 里写明由哪个推送前门岗覆盖）；
+//   · 推送前跑：它的名字在本表的 PRE_PUSH_GATES 或 pre-push-contracts.mjs 的 SCAN_TESTS 里（或在下面 PRE_PUSH_ALIASES 里写明由哪个推送前门岗覆盖）；
 //   · 只在 CI 跑：必须出现在下面 CI_ONLY，并写明理由。每道门恰好声明一次。
 //
 // 原则（2026-10-09 协调会话定）：推送前钩子是加速器，CI 才是最终裁判。
@@ -8,9 +8,69 @@
 //
 // 为什么要这张表（2026-10-09 实证）：#1135 / #1133 / #1137 三个 PR 推送前钩子全绿、CI 才红（icon-semantics、store-lifetime、整库 typecheck），
 // 每次多一轮约 40 分钟——这些门当时「悄悄只在 CI 跑」，没人声明过。新登记进 gates:contracts 的门若没在这里表态，
-// scripts/pre-push-contracts.node-test.mjs 的结构测试直接红（解析 gates:contracts 的完整门列表，不做名字前缀过滤）。
+// scripts/pre-push-structure.node-test.mjs 的结构测试直接红（解析 gates:contracts 的完整门列表，不做名字前缀过滤）。
 //
 // 理由里的耗时来自 2026-10-09 在 Windows 本机逐项实测（pnpm run 单项，机器有其它负载时偏高）。
+
+import { touchesGateInputs } from './pre-push-gate-inputs.mjs'
+import { SOURCE_FILE } from './pre-push-related-tests.mjs'
+
+/**
+ * 放进推送前的门岗。name 必须是 package.json gates:contracts 里的 check，命令取它的 package.json 脚本（见 pre-push-contracts.mjs 的 gateCommands）。
+ * when: 什么改动才需要跑（null = 总跑）。选的依据是「这道门看哪片地」：
+ *   filesize / self-written / prior-art 看的是登记表与全仓体积，改什么都可能碰到 → 总跑；
+ *   test-waits / ipc-sender-binding 只看代码，且各自只看一片地 → 该片地没动就不跑。
+ */
+export const PRE_PUSH_GATES = Object.freeze([
+  { name: 'check:filesize', when: null, draftWhen: (files) => touchesGateInputs('check:filesize', files) },
+  { name: 'check:board-parity', when: null },
+  { name: 'check:no-evidence-binaries', when: null },
+  { name: 'check:self-written', when: null, draftWhen: (files) => touchesGateInputs('check:self-written', files) },
+  { name: 'check:test-waits', when: (files) => files.some((file) => SOURCE_FILE.test(file)) },
+  { name: 'check:ipc-sender-binding', when: (files) => files.some((file) => file.startsWith('electron/')) },
+  // 2026-10-09 加：10-09 上午 #1133 / #1135 / #1128 / #1137 推送前全绿、CI Contracts 各红好几处，全是下面这几道（本机 Windows 实测 7–13 秒）
+  // 2026-11-23 T-8 与 2026-11-28 SM-gates-B2 收口：纯语法 / 模块边门岗已迁入 eslint.config.mjs 与 .dependency-cruiser.mjs，推送前由 lint:changed 覆盖。
+  { name: 'check:tokens', when: (files) => touchesGateInputs('check:tokens', files) },
+  { name: 'check:vocabularies', when: (files) => touchesGateInputs('check:vocabularies', files) },
+  { name: 'check:controls', docsToo: true, when: (files) => touchesGateInputs('check:controls', files) },
+  { name: 'check:store-lifetime', when: (files) => touchesGateInputs('check:store-lifetime', files) },
+  { name: 'check:icon-semantics', when: (files) => touchesGateInputs('check:icon-semantics', files) },
+  { name: 'check:error-registries', when: (files) => touchesGateInputs('check:error-registries', files) },
+  { name: 'check:error-surface', when: (files) => touchesGateInputs('check:error-surface', files) },
+  { name: 'check:heavy-path', when: (files) => touchesGateInputs('check:heavy-path', files) },
+  { name: 'check:read-path-writes', when: (files) => touchesGateInputs('check:read-path-writes', files) },
+  { name: 'check:no-default-overwrite', when: (files) => touchesGateInputs('check:no-default-overwrite', files) },
+  { name: 'check:storyboard-owner', when: (files) => touchesGateInputs('check:storyboard-owner', files) },
+  { name: 'check:walkthroughs', when: (files) => touchesGateInputs('check:walkthroughs', files) },
+  // 全仓登记一致性类的小门岗（本机 Windows 实测每项 1–5 秒、main 上是绿的）：它们看的是登记表 / 文档 / 工作流 / 清单，几乎任何改动都可能碰到 → 总跑（和 filesize / self-written 同一口径）
+  { name: 'check:gates-chain', when: null },
+  { name: 'check:desktop-rc-workflow', when: null },
+  { name: 'check:workflow-script-refs', when: null },
+  { name: 'check:icons', when: null },
+  { name: 'check:supply-chain-pins', when: null },
+  { name: 'check:escape-ledger', when: null },
+  // 2026-10-11：性能场景登记表结构（纯 node，亚秒级）
+  { name: 'check:perf-scenarios', when: null },
+  { name: 'check:skills-format', when: null },
+  { name: 'check:model-facts', when: null },
+  { name: 'check:rule-aliases', when: null },
+  { name: 'check:push-bypass', when: null },
+  { name: 'check:full-walk-catalog', when: null },
+  { name: 'check:real-media-fixture', when: null },
+  { name: 'check:framework-boundary', when: null, draftWhen: (files) => touchesGateInputs('check:framework-boundary', files) },
+  { name: 'check:tikhub-search', when: null },
+  { name: 'check:nul-bytes', when: null },
+  { name: 'check:git-path-quoting', when: null },
+  { name: 'check:boundaries', when: (files) => touchesGateInputs('check:boundaries', files) },
+  // 2026-12-17：下面几道是大门里本机十几秒内能跑完的「检查本体」，按改动碰到的输入挑（输入范围见 GATE_INPUTS）。
+  // check:i18n-visible-text 是从 check:i18n 拆出的整库可见文案扫描（1–2 秒）；概念登记的单测套件照 gateCommands 的规矩，改到它们自己的文件才带。
+  // docsToo：登记本身就是 docs 下的 json，纯文档 diff 也要跑（#2026 是纯文档 diff 在 CI 才红）
+  { name: 'check:i18n-visible-text', when: (files) => touchesGateInputs('check:i18n-visible-text', files) },
+  { name: 'check:concept-owners', docsToo: true, when: (files) => touchesGateInputs('check:concept-owners', files) },
+])
+
+/** 草稿原本只查公开证据。转正式不会再触发 Git，这里先检查与改动有关的规则。 */
+export const DRAFT_GATES = Object.freeze(['check:no-evidence-binaries'])
 
 /** gates:contracts 的项 → 完整覆盖它的推送前门岗名（部分覆盖的不在这里，见 PARTIAL_LOCAL）。 */
 export const PRE_PUSH_ALIASES = Object.freeze({

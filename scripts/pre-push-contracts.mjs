@@ -4,8 +4,8 @@
 // 为什么要它（10-08 晚一小时实据）：#1129 / #1131 / #1114 / #1094 在 CI 的 Contracts 上白耗了好几轮（每轮约 40 分钟），
 // 撞的全是本机几秒就能跑完的门岗——filesize、prior-art、self-written、test-waits、mjs-parse、
 // ipc-sender-binding、pr-judgement、lint。子 agent 的自述是「任务书没写要跑哪些」。靠任务书写是最弱的补法，
-// 所以改成推送时自动跑：门岗清单与命令来自 package.json 的 gates:contracts（只此一份，不另抄命令），本文件只存「哪些快、
-// 在哪些改动下才需要跑」。
+// 所以改成自动跑，门岗命令取自 package.json 的 gates:contracts（只此一份，不另抄命令）。
+// 哪些门适合本地跑、什么改动要跑，见 pre-push-gate-table.mjs 和本文件的扫描测试。
 //
 // 三条边界（写死，别靠猜）：
 //   · 没有绕过开关，也没有任何让门岗集合变小的参数：入口只认 --list，以及 git 钩子传入的 <remote名> <url> 两个位置参数
@@ -13,8 +13,8 @@
 //   · 只有作为钩子被调用（分发器设的 NOMI_GIT_HOOK_DISPATCH=pre-push 标记 + 收到 <remote名> <url>，缺一不可）才读 stdin 的 ref 行；手动跑（无参数）不读 stdin、按「推当前 HEAD」检查——
 //     子 agent 的 shell 里 stdin 是永不关闭的管道，读它会一直挂（2026-10-09 挂了 600–1700 秒）。
 //   · 取不到 origin/main = 全部门岗都跑（宁可多跑，不拿算不出来当通过）。
-//   · 请求还是草稿、或还没开请求：按 selectDraftGates 检查证据、测试等待、分层与控件。是不是草稿只从 GitHub 读（lib/pushRound.mjs 的 onlyDrafts），没有参数能指定。
-//   · 超过 60 秒的门岗不放进推送前（见 SLOW_GATES），它们仍在 CI 的 Contracts 里；清单和理由写在下面。
+//   · 请求还是草稿、或还没开请求：由 selectDraftGates 按改动选门。是不是草稿只从 GitHub 读（lib/pushRound.mjs 的 onlyDrafts），没有参数能指定。
+//   · 超过 60 秒的门岗不放进推送前，它们仍在 CI 的 Contracts 里；清单和理由见 pre-push-gate-table.mjs。
 //
 // 用法（钩子自动调；手动重跑同一套）：
 //   node scripts/pre-push-contracts.mjs [--list]          手动跑；正文用 NOMI_PR_BODY / NOMI_PR_BODY_FILE，都没给则 gh 现取（有超时）
@@ -29,13 +29,14 @@ import { reclaimNote, terminateAndReclaim } from './_test-temp.mjs'
 import { recordBlockEvent } from './lib/blockEvents.mjs'
 import { datedDebtWarnings } from './lib/datedDebts.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
+import { INCREMENTAL_DIR, TEST_TYPES_JOB as draftTypes } from './lib/typecheckProjects.mjs'
 import { isWaitTestPath } from './lib/testWaitInputs.mjs'
 import { parsePushRefs, pushDecision } from './lib/pushRound.mjs'
 import { resolvePullRequestBody } from './lib/prBody.mjs'
 import { processTreeSpawnOptions, startTreeGuard } from './lib/processTree.mjs'
 import { TEST_FILE } from './lib/scanGuardDetect.mjs'
-import { GATE_INPUTS, implementationFiles, touchesGateInputs } from './pre-push-gate-inputs.mjs'
-import { CI_ONLY, PARTIAL_LOCAL } from './pre-push-gate-table.mjs'
+import { GATE_INPUTS, implementationFiles, touchesDraftTestTypes, touchesGateInputs } from './pre-push-gate-inputs.mjs'
+import { CI_ONLY, DRAFT_GATES, PARTIAL_LOCAL, PRE_PUSH_GATES } from './pre-push-gate-table.mjs'
 import { RELATED_TESTS_GATE, SOURCE_FILE, relatedTests, runRelatedTests } from './pre-push-related-tests.mjs'
 import { failedGuardSummary, SCAN_GUARDS, SCAN_GUARDS_GATE, SCAN_MODULES, moduleScanGuards, touchesScanGuard } from './pre-push-scan-guards.mjs'
 import { classifyValidationPolicy } from './validation-policy.mjs'
@@ -49,80 +50,29 @@ export const CONCURRENCY = Math.min(6, Math.max(3, os.availableParallelism() - 2
 /** 多进程检查与全库依赖图共用重门岗并发上限，避免挤占相关单测的预算。 */
 export const MAX_HEAVY_CONCURRENCY = 2
 /** 按优先顺序排：test:related 排首位最先起，避免在 5 份 tsc + 批量 vitest 夹击下超时。 */
-export const HEAVY_GATES = Object.freeze([RELATED_TESTS_GATE.name, 'test:node-scan-guards', SCAN_GUARDS_GATE, 'typecheck', 'check:boundaries'])
+// 草稿只查测试工程，沿用 typecheck 同一入口和增量缓存。
+export const HEAVY_GATES = Object.freeze([RELATED_TESTS_GATE.name, 'test:node-scan-guards', SCAN_GUARDS_GATE, 'typecheck', draftTypes.name, 'check:boundaries'])
 /** 失败时回放每个门岗输出的最后几行——够定位，不灌屏。 */
 export const FAILURE_TAIL_LINES = 25
 
-const CODE_FILE = /^(?:src|electron|evals|scripts|tests)\/.*\.(?:[cm]?[jt]sx?)$/
-
-/**
- * 放进推送前的门岗。name 必须是 package.json gates:contracts 里的 check，命令取它的 package.json 脚本（见 gateCommands）。
- * when: 什么改动才需要跑（null = 总跑）。选的依据是「这道门看哪片地」：
- *   filesize / self-written / prior-art 看的是登记表与全仓体积，改什么都可能碰到 → 总跑；
- *   test-waits / ipc-sender-binding 只看代码，且各自只看一片地 → 该片地没动就不跑。
- */
-export const PRE_PUSH_GATES = Object.freeze([
-  { name: 'check:filesize', when: null },
-  { name: 'check:board-parity', when: null },
-  { name: 'check:no-evidence-binaries', when: null },
-  { name: 'check:self-written', when: null },
-  { name: 'check:test-waits', when: (files) => files.some((file) => CODE_FILE.test(file)) },
-  { name: 'check:ipc-sender-binding', when: (files) => files.some((file) => file.startsWith('electron/')) },
-  // 2026-10-09 加：10-09 上午 #1133 / #1135 / #1128 / #1137 推送前全绿、CI Contracts 各红好几处，全是下面这几道（本机 Windows 实测 7–13 秒）
-  // 2026-11-23 T-8 与 2026-11-28 SM-gates-B2 收口：纯语法 / 模块边门岗已迁入 eslint.config.mjs 与 .dependency-cruiser.mjs，推送前由 lint:changed 覆盖。
-  { name: 'check:tokens', when: (files) => touchesGateInputs('check:tokens', files) },
-  { name: 'check:vocabularies', when: (files) => touchesGateInputs('check:vocabularies', files) },
-  { name: 'check:controls', docsToo: true, when: (files) => touchesGateInputs('check:controls', files) },
-  { name: 'check:store-lifetime', when: (files) => touchesGateInputs('check:store-lifetime', files) },
-  { name: 'check:icon-semantics', when: (files) => touchesGateInputs('check:icon-semantics', files) },
-  { name: 'check:error-registries', when: (files) => touchesGateInputs('check:error-registries', files) },
-  { name: 'check:error-surface', when: (files) => touchesGateInputs('check:error-surface', files) },
-  { name: 'check:heavy-path', when: (files) => touchesGateInputs('check:heavy-path', files) },
-  { name: 'check:read-path-writes', when: (files) => touchesGateInputs('check:read-path-writes', files) },
-  { name: 'check:no-default-overwrite', when: (files) => touchesGateInputs('check:no-default-overwrite', files) },
-  { name: 'check:storyboard-owner', when: (files) => touchesGateInputs('check:storyboard-owner', files) },
-  { name: 'check:walkthroughs', when: (files) => touchesGateInputs('check:walkthroughs', files) },
-  // 全仓登记一致性类的小门岗（本机 Windows 实测每项 1–5 秒、main 上是绿的）：它们看的是登记表 / 文档 / 工作流 / 清单，几乎任何改动都可能碰到 → 总跑（和 filesize / self-written 同一口径）
-  { name: 'check:gates-chain', when: null },
-  { name: 'check:desktop-rc-workflow', when: null },
-  { name: 'check:workflow-script-refs', when: null },
-  { name: 'check:icons', when: null },
-  { name: 'check:supply-chain-pins', when: null },
-  { name: 'check:escape-ledger', when: null },
-  // 2026-10-11：性能场景登记表结构（纯 node，亚秒级）
-  { name: 'check:perf-scenarios', when: null },
-  { name: 'check:skills-format', when: null },
-  { name: 'check:model-facts', when: null },
-  { name: 'check:rule-aliases', when: null },
-  { name: 'check:push-bypass', when: null },
-  { name: 'check:full-walk-catalog', when: null },
-  { name: 'check:real-media-fixture', when: null },
-  { name: 'check:framework-boundary', when: null },
-  { name: 'check:tikhub-search', when: null },
-  { name: 'check:nul-bytes', when: null },
-  { name: 'check:git-path-quoting', when: null },
-  { name: 'check:boundaries', when: (files) => touchesGateInputs('check:boundaries', files) },
-  // 2026-12-17：下面几道是大门里本机十几秒内能跑完的「检查本体」，按改动碰到的输入挑（输入范围见 GATE_INPUTS）。
-  // check:i18n-visible-text 是从 check:i18n 拆出的整库可见文案扫描（1–2 秒）；概念登记的单测套件照 gateCommands 的规矩，改到它们自己的文件才带。
-  // docsToo：登记本身就是 docs 下的 json，纯文档 diff 也要跑（#2026 是纯文档 diff 在 CI 才红）
-  { name: 'check:i18n-visible-text', when: (files) => touchesGateInputs('check:i18n-visible-text', files) },
-  { name: 'check:concept-owners', docsToo: true, when: (files) => touchesGateInputs('check:concept-owners', files) },
-])
-
-/** 草稿原本只查公开证据。转正式不会再触发 Git，这里先检查与改动有关的规则。 */
-export const DRAFT_GATES = Object.freeze(['check:no-evidence-binaries'])
+export { DRAFT_GATES, PRE_PUSH_GATES }
 
 export function useChangedWaits(files) {
   return files !== null && !files.some(file => file === 'scripts/station-waits-baseline.json' || file === 'scripts/vi-waitfor-timeout-baseline.json')
     && !touchesImplementation('check:test-waits', files)
 }
 
-export function selectDraftGates(files) {
+export function selectDraftGates(changed) {
+  const files = changed === null ? null : changed.map(file => file.replaceAll('\\', '/'))
   const selected = [...DRAFT_GATES]
   if (files === null || files.some(isWaitTestPath) || !useChangedWaits(files)) selected.push('check:test-waits')
-  for (const name of ['check:boundaries', 'check:controls']) {
+  for (const { name, draftWhen } of PRE_PUSH_GATES) {
+    if (draftWhen && (files === null || draftWhen(files))) selected.push(name)
+  }
+  for (const name of ['check:boundaries', 'check:controls', 'check:test-copy-literals']) {
     if (files === null || touchesGateInputs(name, files)) selected.push(name)
   }
+  if (files === null || touchesDraftTestTypes(files)) selected.push(draftTypes.name)
   return selected
 }
 
@@ -565,7 +515,7 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
 
   if (files === null) console.error('[pre-push] 算不出 origin/main...HEAD 的改动（本地没有 origin/main？）——全部门岗都跑')
   const selected = new Set(decision.draft ? selectDraftGates(files) : [...selectGates(files), ...BODY_GATES])
-  if (decision.draft) console.error('[pre-push] 请求还是草稿（或还没开），本机按文件查公开证据、测试等待、分层与控件；转正式时云端全跑。想现在就全查：node scripts/pre-push-contracts.mjs')
+  if (decision.draft) console.error('[pre-push] 请求还是草稿（或还没开），本机按文件挑检查，实际清单见下一行；转正式时云端全跑。想现在就全查：node scripts/pre-push-contracts.mjs')
   const changed = files ?? []
   console.error(`[pre-push] 改动 ${files === null ? '（未知）' : `${files.length} 个文件`}，跑：${[...selected].join('、')}`)
 
@@ -603,6 +553,12 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
       return { ...result, output: [result.output, failedGuardSummary(result.output, argv.slice(2))].join('\n') }
     }
     entries.push({ name: scan.name, run })
+  }
+  if (decision.draft && selected.has(draftTypes.name)) {
+    const { name, script } = draftTypes
+    entries.push({ name, run: async () => ({
+      name, ...(await runNode([script], { NOMI_TSC_BUILDINFO_DIR: INCREMENTAL_DIR }, { name })),
+    }) })
   }
   if (selected.has(RELATED_TESTS_GATE.name)) {
     entries.push({ name: RELATED_TESTS_GATE.name, run: () => runRelatedGate(files, selected) })
