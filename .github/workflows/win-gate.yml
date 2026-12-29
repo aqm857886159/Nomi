@@ -116,7 +116,51 @@ jobs:
           retention-days: 7
 
 
+  blank-volume:
+    name: Create a blank regular file for the disposable macOS run
+    if: github.repository == 'aqm857886159/Nomi' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/confirm-upgrade-conversation-windows' && inputs.ref == '3b82ace06b5dc2bb07702a5b92fe20be235dacc5'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions: {}
+    outputs:
+      digest: ${{ steps.blank.outputs.digest }}
+    steps:
+      - name: Prepare and verify a blank 256 MiB file with Ubuntu exfatprogs
+        id: blank
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          folder="$(mktemp -d "$RUNNER_TEMP/blank.XXXXXXXX")"
+          cd "$folder"
+          if command -v mkfs.exfat >/dev/null && command -v fsck.exfat >/dev/null; then
+            tool="$(command -v mkfs.exfat)"
+            inspector="$(command -v fsck.exfat)"
+          else
+            apt-get download exfatprogs
+            dpkg-deb -x ./exfatprogs_*.deb ./local
+            tool="$(find ./local -type f -name mkfs.exfat -print -quit)"
+            inspector="$(find ./local -type f -name fsck.exfat -print -quit)"
+          fi
+          set -o noclobber
+          file="$folder/empty.img"
+          : > "$file"
+          test -f "$file" && test ! -L "$file" && test "$(stat -c %h "$file")" = 1 || exit 1
+          truncate -s 268435456 "$file"
+          "$tool" -L NOMIBLANK "$file"
+          "$inspector" -n "$file"
+          test "$(stat -c %s "$file")" = 268435456
+          echo "digest=$(sha256sum "$file" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          gzip -n -c "$file" > "$RUNNER_TEMP/empty.img.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: temporary-blank-volume
+          path: ${{ runner.temp }}/empty.img.gz
+          retention-days: 1
+          if-no-files-found: error
+
   macos-conversation:
+    needs: blank-volume
     name: Reopen a conversation and migrate older history on macOS exFAT
     if: github.repository == 'aqm857886159/Nomi' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/confirm-upgrade-conversation-windows' && inputs.ref == '3b82ace06b5dc2bb07702a5b92fe20be235dacc5'
     runs-on: macos-26-intel
@@ -141,8 +185,13 @@ jobs:
       - name: Install the pinned candidate without postinstall scripts
         run: |
           pnpm --dir .tmp/current install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: temporary-blank-volume
+          path: ${{ runner.temp }}/blank-input
       - name: Verify the pinned build on an isolated temporary disk image
         working-directory: .tmp/current
         env:
+          NOMI_BLANK_SHA256: ${{ needs.blank-volume.outputs.digest }}
           NOMI_RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: python3 -I -B "$GITHUB_WORKSPACE/tests/agent-runtime/upgrade-evidence/macos/macproof.py"

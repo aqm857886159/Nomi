@@ -1,4 +1,6 @@
 """Single-use proof in an ephemeral hosted macOS job. No input path/device parameters."""
+import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -62,17 +64,32 @@ def main():
     run(node, '--import', 'tsx', '-e', 'require.resolve("electron")')
     proof['node'] = v
 
-    # No disk enumeration, existing device argument, formatting command, overwrite or fallback.
-    image = base / 'proof.dmg'
-    label = 'N' + token[:9].upper()
+    # Exactly one job-generated blank raw image. No host drive selection or device writes.
+    image = base / 'proof.img'
+    label = 'NOMIBLANK'
     local_dev = base.stat().st_dev
-    stage = 'create-256MiB'
-    run(HDI, 'create', '-size', '256m', '-layout', 'NONE', '-format', 'UDRW',
-        '-fs', 'ExFAT', '-volname', label, image, limit=90)
+    stage = 'verify-blank'
+    packed = parent / 'blank-input' / 'empty.img.gz'
+    digest = os.environ['NOMI_BLANK_SHA256']
+    size = 256 * 1024 * 1024
+    require(packed.resolve(strict=True) == packed and packed.is_file() and packed.stat().st_nlink == 1)
+    require(packed.stat().st_size <= 4 * 1024 * 1024 and re.fullmatch(r'[a-f0-9]{64}', digest))
+    content = hashlib.sha256()
+    with gzip.open(packed, 'rb') as source, image.open('xb') as output:
+        written = 0
+        while part := source.read(1024 * 1024):
+            if not written:
+                require(part[3:11] == b'EXFAT   ')
+            written += len(part)
+            require(written <= size)
+            output.write(part)
+            content.update(part)
+    require(written == size and content.hexdigest() == digest)
+    proof['verifiedBlank'] = True
     require(image.is_file() and not image.is_symlink() and image.stat().st_nlink == 1)
     require(mount.resolve(strict=True) == mount and not any(mount.iterdir()) and mount.stat().st_dev == local_dev)
     stage = 'attach'
-    result = run(HDI, 'attach', '-nobrowse', '-noautoopen', '-readwrite', '-mountpoint', mount, '-plist', image)
+    result = run(HDI, 'attach', '-imagekey', 'diskimage-class=CRawDiskImage', '-nobrowse', '-noautoopen', '-readwrite', '-mountpoint', mount, '-plist', image)
     stage = 'attach-identity'
     entries = [e for e in plistlib.loads(result.stdout)['system-entities'] if e.get('mount-point')]
     require(len(entries) == 1 and entries[0]['mount-point'] == str(mount))
@@ -125,5 +142,7 @@ if __name__ == '__main__':
         proof['error'] = type(exc).__name__
         if isinstance(exc, subprocess.CalledProcessError):
             proof['exit'] = exc.returncode
+            if stage in ('attach', 'detach', 'verify-volume'):
+                proof['detail'] = re.sub(r'/[^\\s]+', '<path>', exc.stderr.decode('utf8', 'replace'))[:180]
     print(json.dumps(dict(proof, stage=stage)), flush=True)
     sys.exit(0 if proof['ok'] else 1)
