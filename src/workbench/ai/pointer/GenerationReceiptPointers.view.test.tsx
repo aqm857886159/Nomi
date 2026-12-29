@@ -18,6 +18,7 @@ import { useGenerationQueueStore } from '../../generationCanvas/runner/generatio
 import { generationFeedback } from '../../observability/generationFeedback'
 import { revealNodeFromChat } from './revealNodeFromChat'
 import { GenerationReceiptPointers } from './GenerationReceiptPointers'
+import { NodePointer } from './NodePointer'
 
 let host: HTMLDivElement
 let root: Root
@@ -263,7 +264,7 @@ describe('GenerationReceiptPointers · the shots of one generation live in the c
     expect(gone()).toBe(`${i18n.t('generationList.shot', { index: '02' })}|${i18n.t('nodePointer.deleted')}`)
   })
 
-  it.each(['zh-CN', 'en'])('localizes the receipt model in text and title, not the shot or saved name (%s)', async locale => {
+  it.each(['zh-CN', 'en'])('keeps receipt shot names literal and localizes only catalog models in card text and title (%s)', async locale => {
     await i18n.changeLanguage(locale)
     const label = KLING_3_ARCHETYPE.label
     const option = { vendor: 'apimart', value: 'kling-v3', label }
@@ -280,16 +281,27 @@ describe('GenerationReceiptPointers · the shots of one generation live in the c
       { ...video('n0'), title: label, status: 'success', meta },
       { ...video('n1'), status: 'success', meta: { ...meta, modelVendor: 'other', modelLabel: label } },
     ])
-    const { renderer, hosts } = mount(<GenerationReceiptPointers operationId="op-1" />, null)
     try {
+      await mount('op-1', null)
+      const [shot] = rows()
+      expect(shot.querySelector('[data-line-said]')?.textContent).toContain(label)
+      expect(shot.title.split('\n')[0]).toBe(label)
+
+      // 紧凑回执只列镜头。模型和时长由同一节点的指向卡片展示。
+      await act(async () => root.render(<>
+        <NodePointer subject={{ nodeId: 'n0' }} />
+        <NodePointer subject={{ nodeId: 'n1' }} />
+      </>))
       const expected = (locale === 'en' ? enModelDisplayText[label] : label) + ' · 5s'
-      const details = hosts.filter(host => host.props['data-node-pointer-detail'] === '')
-      expect(details.map(({ props }) => [props.children, props.title])).toEqual([
+      const cards = all('[data-node-pointer="card"]')
+      expect(cards.map(card => {
+        const detail = card.querySelector<HTMLElement>(':scope > span[title]:last-child')
+        return [detail?.textContent, detail?.title]
+      })).toEqual([
         [expected, expected], [label + ' · 5s', label + ' · 5s'],
       ])
-      expect(hosts.some(host => host.props['data-node-pointer-title'] === '' && host.props.children === label)).toBe(true)
+      expect(cards[0].querySelector('[data-node-pointer-title]')?.textContent).toBe(label)
     } finally {
-      renderer.close()
       resetCatalogStoreForTests()
     }
   })
