@@ -28,8 +28,8 @@ function retiredTerms() {
 }
 
 const terms = retiredTerms()
-// marketing/assets/demo/ 是 build:site 现打包的官网活演示（整个应用的打包脚本，不进仓库）：它的界面文案归应用词典与 check:i18n 管，不算官网写的字。
-const publicFiles = globSync(['README*.md', 'marketing/**/*', 'marketing-docs/src/content/docs/**/*', 'docs/help/**/*'], { cwd: root, exclude: ['marketing/assets/demo/**'] })
+// marketing/assets/demo/ 是 build:site 现打包的官网活演示；marketing/skills/*/files/ 是第三方上游技能的附属参考原文（noindex），两者都不是 Nomi 自写界面文案。
+const publicFiles = globSync(['README*.md', 'marketing/**/*', 'marketing-docs/src/content/docs/**/*', 'docs/help/**/*'], { cwd: root, exclude: ['marketing/assets/demo/**', 'marketing/skills/*/files/**'] })
 for (const file of publicFiles) {
   const absolute = path.join(root, file)
   if (!lstatSync(absolute).isFile()) continue
