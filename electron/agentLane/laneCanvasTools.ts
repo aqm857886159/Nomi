@@ -13,7 +13,7 @@ import { canvasReadResultSchema, type CanvasReadResult } from "../shared/agentCa
 import { type CanvasWriteInput, type CanvasWriteResult } from "../shared/agentCapabilities/canvasWrite";
 import { specsForCapability } from "../shared/agentCapabilities/modelFacingToolRegistry";
 import { projectsToProfile, toSemanticInput } from "../shared/agentCapabilities/modelFacingTools";
-import { projectCanvasForAgent } from "../shared/agentCapabilities/canvasReadCompact";
+import { projectCanvasForAgent, type AgentPricedOverview } from "../shared/agentCapabilities/canvasReadCompact";
 import { bindLaneTool, type LaneToolDescriptor, type LaneToolExecutionContext } from "./laneRuntimePort";
 import { DIRECTOR_WRITE_CAPABILITY, type DirectorWriteInput, type DirectorWriteResult } from "../shared/agentCapabilities/directorWrite";
 import { LaneDomainFailure } from "../shared/agentLane/laneToolContract";
@@ -25,6 +25,7 @@ import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContrac
 export interface CanvasLanePort {
   context?(): Pick<LaneComposerContext, 'target' | 'contextSnapshot'>;
   read(context: LaneToolExecutionContext): Promise<unknown>;
+  readPricedOverview?(context: LaneToolExecutionContext): Promise<AgentPricedOverview | null>;
   write(input: CanvasWriteInput, context: LaneToolExecutionContext): Promise<CanvasWriteResult>;
   /**
    * 3D-BOX：同一个渲染端写口，契约 `director.write`。仅在显式 `includeDeferred: true` 的独立测试夹具使用；
@@ -60,7 +61,8 @@ export function createCanvasLaneTools(
           }
           result.selectedNodeIds = [...sent.ids].filter(id => nodes.has(id));
         }
-        const projection = projectCanvasForAgent(result, (args as { nodeIds?: string[] }).nodeIds, sent?.subjects);
+        const priced = port.readPricedOverview ? await port.readPricedOverview(context).catch(() => null) : null;
+        const projection = projectCanvasForAgent(result, (args as { nodeIds?: string[] }).nodeIds, sent?.subjects, priced);
         return { ok: true, text: projection.text, observed: projection.observed, details: { nodeCount: result.nodes.length, selection: projection.selection } };
       });
     }

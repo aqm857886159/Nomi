@@ -35,15 +35,15 @@ const planId = text.max(160);
 const newPlan = planId.optional().describe("Plan id or \"new\" (default current)");
 const media = z.enum(["image", "video"]);
 const option = z.object({
-  name: text.describe("Option key from list_models (never duration or aspectRatio)"),
-  value: z.string().describe("Allowed value as string from list_models"),
+  name: text.describe("list_models key, never duration/aspectRatio"),
+  value: z.string().describe("list_models value as string"),
 }).strict();
 export const shotModelSettings = {
-  model: text.optional().describe("Model id@vendor (default user's)"),
-  variantId: text.optional().describe("Variant id (list_models)"),
-  modeId: text.optional().describe("Mode id (default matches refs)"),
+  model: text.optional().describe("id@vendor (default user's)"),
+  variantId: text.optional().describe("list_models variant"),
+  modeId: text.optional().describe("Defaults to matching refs"),
   aspectRatio: text.optional().describe("e.g. 16:9 or auto"),
-  options: z.array(option).optional().describe("Model-specific options from list_models (e.g. resolution)"),
+  options: z.array(option).optional().describe("Via list_models (e.g. resolution)"),
 };
 const references = names.max(30).optional().describe("Asset ids from search_media");
 const shotFields = {
@@ -61,12 +61,13 @@ export const addShotsSchema = z.object({
   durationSec: shotFields.durationSec,
   ...shotModelSettings,
   firstFrameModel: text.optional().describe("Image model for first frame"),
+  beforeShotId: text.optional().describe("Insert before id"),
   operationId: newPlan,
 }).strict();
 export const addAnchorsSchema = z.object({
   anchors: z.array(z.object({
     // 没有「风格」这一种：卡上的字不会替你写进镜头，写错时这句说明随拒收一起回给模型。
-    kind: authoredPlanAnchorSchema.shape.kind.describe("What the picture shows. A style or colour tone has no card: write it in every shot's prompt"),
+    kind: authoredPlanAnchorSchema.shape.kind.describe("Depicted subject. Repeat style/color in every shot prompt."),
     title: title.describe("Name"),
     prompt: prompt.describe("Full look (face, clothes, marks), no action"),
     references,
@@ -77,6 +78,7 @@ export const updateShotsSchema = z.object({
   items: z.array(z.object({
     shotId: text.describe("Shot, card or node id"),
     title: title.optional().describe("Title"),
+    kind: authoredPlanAnchorSchema.shape.kind.optional().describe("Card kind"),
     prompt: prompt.optional().describe("Prompt"),
     durationSec: shotFields.durationSec,
     references: references.describe("Replaces list"),
@@ -90,6 +92,19 @@ export const updateShotsSchema = z.object({
   }).strict()).min(1).max(40).describe("One per shot"),
   operationId: planId.optional().describe("Plan id (omit for canvas ids)"),
 }).strict();
+export const arrangeShotsSchema = z.object({
+  operationId: planId.optional().describe("Plan id"),
+  remove: names.max(40).optional().describe("Remove ids"),
+  move: z.object({
+    shotId: text.describe("Id"),
+    toPosition: z.number().int().min(1).describe("Row"),
+  }).strict().optional().describe("Move"),
+  duplicate: text.optional().describe("Copy id"),
+  title: title.optional().describe("Title"),
+}).strict().refine(
+  (value) => Boolean(value.remove?.length || value.move || value.duplicate || value.title),
+  "Supply remove, move, duplicate or title.",
+);
 
 /**
  * 三个画布写动词的共同前置：模型想借它们造生成类节点 → `wrong_verb` 拒绝并点名 `add_shots`。
@@ -218,9 +233,9 @@ export function writeVerbs(): VerbDeclaration[] {
     name: "generate", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "generation.plan", effect: "reversible_local", nextAction: "user_sees_spend_card", internalGroup: "generation",
     describe: {
       does: "Run drafted shots or edit one boxed picture area under user approval.",
-      useWhen: "After add_shots/add_anchors/update_shots when asked to generate, for canvas cards (shotIds), or for his boxed area edit (shotIds + change).",
+      useWhen: "On request after add_shots/add_anchors/update_shots, for cards or boxed edits.",
       notWhen: "Not for prices (look_at_canvas) or when told not to generate. Edit shots first with update_shots.",
-      params: "For canvas cards, pass node ids from look_at_canvas in shotIds without operationId. For one picture area, pass one node id in shotIds plus change (without operationId); he draws the box.",
+      params: "Canvas: shotIds from look_at_canvas, no operationId. User-drawn box: one picture id + change.",
     },
     // 模型面 = `generation.plan` 的 `present` 分支减掉 `operation`，只覆写描述（`verbProjections.ts`）。
     schema: generateModelSchema,
@@ -239,7 +254,6 @@ export function writeVerbs(): VerbDeclaration[] {
     effectGroups: ["canvas-node-creation"],
     describe: {
       does: "Link existing canvas nodes as references.",
-      useWhen: "Connecting existing canvas cards with reference edges.",
       notWhen: "Not for layout (tidy_canvas), add_shots, add_anchors, make_artifact or stage_scene.",
     },
     mcpGuidelines: [...READ_GUIDELINES, ...CANVAS_WRITE_GUIDELINES],
@@ -248,7 +262,7 @@ export function writeVerbs(): VerbDeclaration[] {
         fromId: z.string().trim().min(1).describe("Source node id from look_at_canvas."),
         toId: z.string().trim().min(1).describe("Target node id from look_at_canvas."),
         role: plannedEdgeSchema.shape.mode,
-      }).strict()).min(1).max(48).describe("Reference links between existing canvas nodes."),
+      }).strict()).min(1).max(48).describe("Reference links"),
     }).strict(),
     examples: [{ when: "Use the character sheet as a reference for a shot:", arguments: { links: [{ fromId: "node-char", toId: "node-shot-2", role: "character_ref" }] } }],
     prepareArguments: rejectGeneratingNodes("link_canvas_nodes", modelArgumentTolerance({ arrayFields: ["links"] })),
@@ -260,7 +274,6 @@ export function writeVerbs(): VerbDeclaration[] {
     effectGroups: ["canvas-node-creation"],
     describe: {
       does: "Add hand-authored SVG/HTML/Markdown/table/text node to canvas.",
-      useWhen: "Creating non-generated charts, tables, diagrams or notes.",
       notWhen: "Not for add_shots, add_anchors, link_canvas_nodes, tidy_canvas or stage_scene.",
     },
     mcpGuidelines: CANVAS_WRITE_GUIDELINES,
@@ -279,7 +292,6 @@ export function writeVerbs(): VerbDeclaration[] {
     name: "write_node_text", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "canvas.write", effect: "reversible_local", nextAction: "none",
     describe: {
       does: "Replace or append text in an existing text node.",
-      useWhen: "Editing a text node.",
       notWhen: "Not for shots (add_shots, add_anchors, update_shots), script (write_script) or new nodes (make_artifact).",
     },
     mcpGuidelines: CANVAS_WRITE_GUIDELINES,
@@ -394,16 +406,32 @@ export function appendedWriteVerbs(): VerbDeclaration[] {
     name: "tidy_canvas", profiles: ["internal"], profileReason: "headlessHost", contractId: "canvas.write", effect: "reversible_local", nextAction: "none", internalGroup: "maintenance",
     describe: {
       does: "Tidy layout of one canvas category automatically.",
-      useWhen: "Re-laying out overlapping or messy cards in the open or named canvas category.",
+      useWhen: "Overlapping or messy cards.",
       notWhen: "Not for linking nodes (link_canvas_nodes) or deleting nodes (delete_from_canvas).",
     },
     mcpGuidelines: CANVAS_WRITE_GUIDELINES,
     schema: z.object({
-      categoryId: z.string().trim().min(1).optional().describe("Canvas category id to tidy (omit for the open category)."),
+      categoryId: z.string().trim().min(1).optional().describe("Category id (default: open)."),
     }).strict(),
     examples: [{ when: "Tidy the open canvas category:", arguments: {} }],
     prepareArguments: rejectGeneratingNodes("tidy_canvas", modelArgumentTolerance({})),
     semanticInputOf: (args) => canvasWriteInputOf("tidy_canvas", args),
   };
   return [tidyCanvas];
+}
+
+/** 分镜结构性编辑（删镜/删参考卡、挪镜、复制镜、改方案名）挂在 `VERB_DECLARATIONS` 最末尾，不挪动既有前缀缓存。 */
+export function appendedStoryboardVerbs(): VerbDeclaration[] {
+  const arrangeShots: VerbDeclaration = {
+    name: "arrange_shots", profiles: ["internal"], profileReason: "headlessHost", contractId: "generation.plan",
+    effect: "reversible_local", nextAction: "none", internalGroup: "generation",
+    describe: {
+      does: "Remove shots/cards, move/copy a shot, or rename plan.",
+      notWhen: "Add: add_shots; edit/kind: update_shots; canvas: delete_from_canvas.",
+    },
+    schema: arrangeShotsSchema,
+    examples: [],
+    prepareArguments: modelArgumentTolerance({ arrayFields: ["remove"] }),
+  };
+  return [arrangeShots];
 }

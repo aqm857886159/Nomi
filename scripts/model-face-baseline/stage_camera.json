@@ -52,7 +52,7 @@
           "additionalProperties": false,
           "properties": {
             "angle": {
-              "description": "front|three_quarter|side|side_rear|back|over_shoulder:id|pov:id",
+              "description": "Angle or (over_shoulder|pov):id",
               "type": "string"
             },
             "height": {

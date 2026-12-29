@@ -1,0 +1,72 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "generation.plan",
+  "description": "Remove shots/cards, move/copy a shot, or rename plan. Add: add_shots; edit/kind: update_shots; canvas: delete_from_canvas. Only the user can undo it (Cmd+Z / Ctrl+Z).",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "generation",
+  "mcpGuidelines": null,
+  "mcpTransportFields": null,
+  "name": "arrange_shots",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "duplicate": {
+        "description": "Copy id",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "move": {
+        "additionalProperties": false,
+        "description": "Move",
+        "properties": {
+          "shotId": {
+            "description": "Id",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "toPosition": {
+            "description": "Row",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "shotId",
+          "toPosition"
+        ],
+        "type": "object"
+      },
+      "operationId": {
+        "description": "Plan id\nmaxLength=160.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "remove": {
+        "description": "Remove ids",
+        "items": {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "maxItems": 40,
+        "type": "array"
+      },
+      "title": {
+        "description": "Title\nmaxLength=120.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  }
+}

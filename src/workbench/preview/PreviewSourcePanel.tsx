@@ -186,7 +186,7 @@ function CaptionList(): JSX.Element {
             >
               <AspectThumb aspect={aspect} clip={cover} height={width > height ? 34 : 49} />
               <span className="min-w-0">
-                <span className={cn('block truncate text-body font-medium leading-5', on && 'font-semibold')}>{line.text}</span>
+                <span className={cn('block truncate text-body font-medium leading-5', on && 'font-semibold')}>{line.text || t('timelineEditor.textTrack.empty')}</span>
                 <span className="block text-caption leading-[18px] tabular-nums text-nomi-ink-60">{timelineTimecodePrecise(line.startFrame, fps)}</span>
               </span>
             </button>

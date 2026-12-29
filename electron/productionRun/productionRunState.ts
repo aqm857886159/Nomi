@@ -42,7 +42,13 @@ const scriptWritesUnconfirmed: JobEdgeCondition = (job, patch) =>
   job.scriptWritesAnswered !== true && patch?.scriptWritesAnswered === false
   && patch.errorCode === "script_writes_unconfirmed" && patch.providerTaskId === "";
 
+/** 供应商并发槽位占满（尚未拿到外部任务号），退回已授权态并在本机排队等待下一次自动重交。 */
+const providerBusyQueued: JobEdgeCondition = (job, patch) =>
+  !job.providerTaskId && !patch?.providerTaskId
+  && patch?.providerBusyCount === (job.providerBusyCount ?? 0) + 1;
+
 const CONDITIONAL_JOB_TRANSITIONS: Partial<Record<ProductionJobStatus, Partial<Record<ProductionJobStatus, JobEdgeCondition>>>> = {
+  submitting: { authorized: providerBusyQueued },
   provider_accepted: { submission_unknown: scriptWritesUnconfirmed },
   polling: { submission_unknown: scriptWritesUnconfirmed },
   needs_attention: { submission_unknown: (job, patch) => jobAwaitsRetrieval(job) && scriptWritesUnconfirmed(job, patch) },

@@ -1,6 +1,6 @@
 import { generationFailureActions } from '../../../observability/generationFailureActions'
 import { pickFailureButtons } from '../../../../../electron/shared/generationFailureCopy'
-import { FAILURE_ACTION_ICON, focusReferencesIn, openModelAccess, openModelPickerIn, customCallTargetOf, openCustomCallScript } from '../../../observability/failureActionPorts'
+import { FAILURE_ACTION_ICON, failureVendorKeyOf, focusReferencesIn, openModelAccess, openModelPickerIn, openVendorTopUp, customCallTargetOf, openCustomCallScript } from '../../../observability/failureActionPorts'
 import { narrateErrorActionLabel, type GenerationErrorAction } from '../../../observability/narrate'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import { productionMetaOf } from '../../../generationCanvas/model/productionMeta'
@@ -164,6 +164,7 @@ export function StoryboardFailureActions({ message, node, busy = false, onRetry,
     ...(onRetry ? { retry: onRetry } : {}),
     'switch-model': () => { openModelPickerIn(rootRef.current?.closest('[data-storyboard-row], [data-storyboard-anchor-row]')) },
     'open-model-access': openModelAccess,
+    'top-up': () => { openVendorTopUp(failureVendorKeyOf({ message: message ?? undefined, attemptVendorKey: node?.runs?.[0]?.attempt?.vendorKey, meta: node?.meta })) },
     ...(scriptTarget ? { 'open-script': () => openCustomCallScript(scriptTarget) } : {}),
     'edit-references': () => { focusReferencesIn(rootRef.current?.closest('[data-storyboard-row], [data-storyboard-anchor-row]')) },
   }

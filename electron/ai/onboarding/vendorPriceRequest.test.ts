@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { applyBuiltinSeeds } from '../../catalog/seedBuiltins'
+import { OPENAI_MULTIPART_IMAGE_EDIT_OP } from '../../catalog/newapiTransport'
 import { buildProfileHttpRequest } from '../../catalog/profileHttpRequest'
 import { classifyPriceKey, priceQueryFromFinalRequest, priceQueryFromRequest, renderFinalPriceRequest, selectPriceRequest } from './vendorPriceRequest'
 import { quoteFinalRequest, quoteReferenceSpec, resolveCatalogShotPrice } from './vendorPricePreview'
@@ -375,6 +376,13 @@ describe('Kling 4.5 Preview and Seedance 2.6: every default request of every mod
   })
 })
 
+it('classifies Agnes Videos billing aliases only in the verified model contract', () => {
+  for (const key of ['seconds', 'first_frame', 'last_frame', 'videos']) {
+    expect(classifyPriceKey('agnes-video-2.5', key)).toBe('query')
+    expect(classifyPriceKey('unverified-video-model', key)).toBe('unclassified')
+  }
+})
+
 it.each([['wan2.7-image', 4], ['gemini-nano-banana-2.1-ext', 1]] as const)(
   'uses the count rendered by %s for catalog prices and authorization', (modelKey, count) => {
     const catalog = seeded()
@@ -387,6 +395,39 @@ it.each([['wan2.7-image', 4], ['gemini-nano-banana-2.1-ext', 1]] as const)(
     expect(resolveCatalogShotPrice(payload, catalog)).toEqual({ known: true, amount: 3 * count })
   },
 )
+
+it.each([
+  { n: '3', expected: 6 },
+  { n: undefined, expected: 2 },
+])('prices multipart image edit outputs (n=$n -> $expected) in both preview and authorization', ({ n, expected }) => {
+  const catalog = seeded()
+  const vendorKey = 'apimart', modelKey = 'gemini-3-pro-image-preview'
+  catalog.models.find(m => m.vendorKey === vendorKey && m.modelKey === modelKey)!.pricing =
+    { enabled: true, cost: 2, specCosts: [] }
+  catalog.mappings.find(m => m.vendorKey === vendorKey && m.modelKey === modelKey && m.taskKind === 'image_edit')!.create =
+    OPENAI_MULTIPART_IMAGE_EDIT_OP
+  const payload: VendorPriceRequest = {
+    vendorKey,
+    request: {
+      kind: 'image_edit',
+      prompt: 'landscape',
+      extras: { modelKey, ...(n ? { n } : {}), reference_image_urls: ['https://example.invalid/ref.png'] },
+    },
+  }
+  expect(quoteFinalRequest(payload, catalog)).toMatchObject({ origin: 'catalog', credits: expected })
+  expect(resolveCatalogShotPrice(payload, catalog)).toEqual({ known: true, amount: expected })
+})
+
+it('refuses to fall back to raw snapshot pricing when a seeded catalog model is disabled', () => {
+  const catalog = seeded()
+  const model = catalog.models.find(row => row.vendorKey === 'apimart' && row.modelKey === 'wan2.7-image')!
+  model.enabled = false
+  const node = createGenerationNode({ id: 'disabled-image', kind: 'image', prompt: 'landscape' })
+  node.meta = { modelVendor: 'apimart', modelKey: 'wan2.7-image', n: 4 }
+  const payload = priceRequest(node, { nodes: [node], edges: [] })!
+  expect(quoteFinalRequest(payload, catalog)).toMatchObject({ kind: 'unknown', reason: 'not-listed' })
+  expect(resolveCatalogShotPrice(payload, catalog)).toEqual({ known: false })
+})
 
 it('prices every rendered Runway output in both the catalog preview and authorization', () => {
   const catalog = seeded()
@@ -427,6 +468,36 @@ it('counts all outputs on the confirmation for one 14-image upscale, just as its
     quote: { kind: 'rough', usd: expect.closeTo(0.27216 * 14 + 14 * (1120 * 1.2) / 1e6, 6) },
     confirmedImages: 14,
   })
+})
+
+it('prices unmapped custom-priced image models by the same output_count / n as the confirmation count', () => {
+  const catalog = seeded()
+  catalog.vendors.push({ key: 'custom-relay', name: 'Custom Relay', enabled: true, baseUrlHint: 'https://relay.example.invalid' } as never)
+  catalog.models.push({
+    vendorKey: 'custom-relay', modelKey: 'relay-multi-image', kind: 'image', enabled: true,
+    customCall: { enabled: true }, pricing: { enabled: true, cost: 3, specCosts: [] },
+  } as never)
+  const node = createGenerationNode({ id: 'custom-multi', kind: 'image', prompt: 'poster' })
+  node.meta = { modelVendor: 'custom-relay', modelKey: 'relay-multi-image', output_count: 4 }
+  const candidate = priceCandidateOf(node, { nodes: [node], edges: [] })
+  expect(candidate.outputCount).toBe(4)
+  expect(quoteFinalRequest(candidate.request!, catalog)).toMatchObject({ origin: 'catalog', credits: 12 })
+  expect(resolveCatalogShotPrice(candidate.request!, catalog)).toEqual({ known: true, amount: 12 })
+})
+
+it('prices a custom-unit-price 14-image upscale identically in preview, authorization, and confirmation', () => {
+  const catalog = seeded()
+  const modelKey = 'gemini-nano-banana-3'
+  const model = catalog.models.find(row => row.vendorKey === 'apimart' && row.modelKey === modelKey)!
+  model.pricing = { enabled: true, cost: 2.5, specCosts: [] }
+  const refs = Array.from({ length: 14 }, (_, i) => 'nomi-local://asset/ref-' + i + '.png')
+  const node = createGenerationNode({ id: 'custom-upscale-14', kind: 'image', prompt: 'studio' })
+  node.meta = { modelVendor: 'apimart', vendor: 'apimart', modelKey,
+    archetype: { id: modelKey, modeId: 'upscale' }, referenceImageUrls: refs, resolution: '8K' }
+  const candidate = priceCandidateOf(node, { nodes: [node], edges: [] })
+  expect(candidate.outputCount).toBe(14)
+  expect(quoteFinalRequest(candidate.request!, catalog)).toMatchObject({ origin: 'catalog', credits: 35 })
+  expect(resolveCatalogShotPrice(candidate.request!, catalog)).toEqual({ known: true, amount: 35 })
 })
 
 it.each(['text_to_image', 'image_edit'] as const)('renders the same priced %s request through the Pro Ext catalog alias', (kind) => {

@@ -78,6 +78,10 @@
     {
       "path": "electron/capabilityCore/canvasShotHandover.ts",
       "symbol": "handOverFailureOf"
+    },
+    {
+      "path": "electron/shared/canvas/canvasRunIdentity.ts",
+      "symbol": "canvasRunRecordIdOf"
     }
   ],
   "forbidden_derivations": [],

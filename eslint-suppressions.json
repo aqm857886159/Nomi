@@ -92,11 +92,6 @@
       "count": 12
     }
   },
-  "electron/assets/providerMediaFetch.ts": {
-    "generic-map-eviction/no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "electron/assets/scratchCleanup.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 5
@@ -115,11 +110,6 @@
   "electron/capabilityCore/apimartGenerationProvider.ts": {
     "generic-map-eviction/no-restricted-syntax": {
       "count": 5
-    }
-  },
-  "electron/capabilityCore/appIntegrationCanvasShot.ts": {
-    "complexity": {
-      "count": 1
     }
   },
   "electron/capabilityCore/dispatcher.ts": {
@@ -355,11 +345,6 @@
   },
   "electron/productionRun/productionGenerationAuthorizationState.ts": {
     "complexity": {
-      "count": 1
-    }
-  },
-  "electron/productionRun/productionGenerationHistory.ts": {
-    "generic-map-eviction/no-restricted-syntax": {
       "count": 1
     }
   },

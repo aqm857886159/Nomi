@@ -1,6 +1,16 @@
 {
   "schema": 1,
   "vendors": {
+    "agnes": {
+      "asOf": "2026-12-24",
+      "unit": "usd",
+      "coverage": "listed-models",
+      "requestShape": {"allowedTransforms":["agnes-video-2.5"],"endpoints":{"video":["/v1/videos"]},"ignoredKeys":["mode","audios"]},
+      "source": {"list":"https://agnes-ai.com/zh-Hans/docs/pricing","model":"https://agnes-ai.com/zh-Hans/docs/agnes-video-25"},
+      "models": {
+        "agnes-video-2.5": {"billing":"per-unit","category":"video","unitRates":{"720p":0.025,"1080p":0.04,"1k":0.04,"2k":0.055},"defaultResolution":"720p","defaultDurationSec":5,"hasInputTier":false,"imageRefKeepsTier":true,"tokenSettledTiers":[],"inputImagePricing":{"freeCount":5,"ratePerExtra":0.005}}
+      }
+    },
     "apimart": {
       "asOf": "2026-12-25",
       "unit": "usd",

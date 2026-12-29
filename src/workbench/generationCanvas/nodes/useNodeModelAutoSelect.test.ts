@@ -5,8 +5,11 @@ import i18n from '../../../i18n'
 import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
 import { useNodeModelAutoSelect } from './useNodeModelAutoSelect'
 import { nodeRecoveryToastId } from './nodeRecoveryNotice'
-import { resolveArchetypeForOption } from './nodeModelArchetype'
+import { resolveArchetypeForOption, resolveRenderedControls } from './nodeModelArchetype'
 import { effectiveArchetypeMode } from './controls/archetypeMeta'
+import { composerHeadlineSummary } from './composerHeadlineSummary'
+import { buildCatalogTaskRequest } from '../runner/catalogTaskActions'
+import { priceRequest } from '../spend/useNodePricePreview'
 
 const mocks = vi.hoisted(() => ({
   effects: [] as Array<() => unknown>,
@@ -59,6 +62,36 @@ const failedCard = (overrides: Partial<GenerationCanvasNode> = {}): GenerationCa
 // 测试直接驱动这个 hook（React 原语已被 mock 成同步桩，见文件顶部）。别名不以 use 开头，rules-of-hooks 才不会把
 // 「在 mount 这个普通函数里调用」当成组件外调用——基线里各条用例是在 it 回调里直接调它的，这里抽成一个 mount 助手。
 const driveHook = useNodeModelAutoSelect
+
+it.each([['960P', '960P → 720P', '720P'], ['1080P', '1080P', '1080P']])(
+  'hydrates an old Agnes node with size %s while keeping its summary and request consistent',
+  (size, headline, effectiveSize) => {
+    const modelKey = 'agnes-video-2.5'
+    const option: ModelOption = { value: modelKey, modelKey, vendor: 'agnes', label: 'Agnes Video 2.5' }
+    const node: GenerationCanvasNode = {
+      id: 'old-video', kind: 'video', title: 'Video', position: { x: 0, y: 0 }, prompt: 'Waves',
+      meta: { modelKey, modelVendor: 'agnes', size },
+    }
+    const archetype = resolveArchetypeForOption(option, { variantId: undefined, modelId: modelKey })!
+    mocks.nodes = [node]
+    const updateNode = vi.fn((_id: string, patch: Partial<GenerationCanvasNode>) => {
+      mocks.nodes = [{ ...mocks.nodes[0], ...patch }]
+    })
+    driveHook({ node, modelOptions: [option], selectedModelValue: modelKey, selectedModelOption: option,
+      archetype, isGenerationNode: true, isImageLike: false, isVideoLike: true, updateNode })
+    for (const effect of mocks.effects) effect()
+    const hydrated = mocks.nodes[0]
+    const meta = hydrated.meta!
+    expect(meta.archetype).toMatchObject({ id: modelKey, modeId: 'text' })
+    const graph = { nodes: [hydrated], edges: [] }
+    const controls = resolveRenderedControls(option, meta, false, true, { node: hydrated, graph })
+    expect(composerHeadlineSummary({ isImageLike: false, isVideoLike: true, controls, meta,
+      formatSeconds: value => `${value}s`, autoLabel: 'Auto', autoDurationLabel: 'Auto duration' })).toContain(headline)
+    expect(meta.size).toBe(size)
+    expect(buildCatalogTaskRequest(hydrated).request.extras?.size).toBe(effectiveSize)
+    expect(priceRequest(hydrated, graph)?.request.extras?.size).toBe(effectiveSize)
+  },
+)
 
 it.each(['queued', 'running'] as const)('skips model initialization when the node becomes %s before the effect runs', status => {
   const node = failedCard({ status: 'idle', error: undefined, runs: [] })

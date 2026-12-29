@@ -19,21 +19,32 @@ import { V4Row } from './AgentPanelV4Row'
 import { SlotContent, SlotRejectActions, slotTitle, useSlotReject, V4SlotShell } from './AgentPanelV4SlotShell'
 import type { InterventionData } from './agentPanelV4Types'
 import { SendCostAmount, SendCostTotalsAmount } from '../../generationCanvas/spend/SendCostAmount'
+import { PriceTotalsEstimate } from '../../generationCanvas/spend/PriceTotalsEstimate'
 
 /**
  * 逐镜价格折叠（SpendCardQ1 板 card.per-shot，D5）。
  *
- * 只在已知镜价不同、或混有算不出价的镜时出现（投影定的）：折叠口一句「逐镜」，展开每镜一行「镜号 · 模型 · 比例 · 时长」+ 那一镜的价，
- * 以及底行仅含已知项的小计（复用 `SendCostTotalsAmount`；混有未知项时接「，另有 N 项没有价格」，不写成总价）。
+ * 只在已知镜价不同、或混有算不出价的镜时出现（投影定的）：折叠口常显「逐镜 · 已知小计」（复用 `SendCostTotalsAmount`；
+ * 混有未知项时接「，另有 N 项没有价格」，不写成总价），不用额外点开就能先看小计；展开每镜一行「镜号 · 模型 · 比例 · 时长」+ 那一镜的价。
  * 那一镜的价就是它发送键上那一格（同一个 `SendCostAmount` 写法：积分带硬币，人民币 / 美元写 ≈ 数，未知印 `—` 无硬币）。
  * 全部算不出价或仅本机跑的那一档投影根本不给这一块——不是印 `¥0`。
  */
 function V4PriceRow({ price }: { price: NonNullable<InterventionData['price']> }): JSX.Element {
   return (
     <details className="group" data-v4-block="price-per-item" data-board="card.per-shot">
-      <summary className="flex cursor-pointer list-none items-center gap-1 text-micro text-nomi-ink-40">
-        <IconChevronRight size={12} className="group-open:rotate-90" aria-hidden="true" />
-        {price.perItemLabel}
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-1 gap-y-0.5 text-micro text-nomi-ink-40 [&::-webkit-details-marker]:hidden">
+        <span className="inline-flex shrink-0 items-center gap-1">
+          <IconChevronRight size={12} className="shrink-0 group-open:rotate-90" aria-hidden="true" />
+          {price.perItemLabel}
+        </span>
+        <span aria-hidden="true">·</span>
+        <span className="inline-flex flex-wrap items-center" data-v4-price-subtotal>
+          <span className="mr-1">{price.subtotal.label}</span>
+          <span className="inline-flex items-center gap-1 tabular-nums text-nomi-ink-60" data-v4-price-subtotal-amount>
+            <SendCostTotalsAmount parts={price.subtotal.parts} />
+          </span>
+          {price.summary ? <span data-v4-price-unknown-summary>{price.summary}</span> : null}
+        </span>
       </summary>
       <div className="mt-1 flex flex-col gap-0.5">
         {price.perItem.map((item) => (
@@ -42,13 +53,6 @@ function V4PriceRow({ price }: { price: NonNullable<InterventionData['price']> }
             <span className="inline-flex shrink-0 items-center gap-0.5 tabular-nums" data-v4-price-amount={item.unit}><SendCostAmount text={item.amount} unit={item.unit} /></span>
           </V4Row>
         ))}
-      </div>
-      <div className="mt-1 flex flex-wrap items-center text-micro text-nomi-ink-40" data-v4-price-subtotal>
-        <span className="mr-1">{price.subtotal.label}</span>
-        <span className="inline-flex items-center gap-1 tabular-nums text-nomi-ink-60" data-v4-price-subtotal-amount>
-          <SendCostTotalsAmount parts={price.subtotal.parts} />
-        </span>
-        {price.summary ? <span data-v4-price-unknown-summary>{price.summary}</span> : null}
       </div>
     </details>
   )
@@ -109,31 +113,35 @@ export function V4SpendBar({
       ) : reject.open ? (
         <SlotRejectActions reject={reject} labels={labels} size="md" />
       ) : (
-        // 安静次按钮在左、深色主按钮在右；否定钮是这一组最左的文字「取消」（设计系统 §1.9.1，右上角没有 ×）。
-        <span className="flex grow items-center justify-end gap-1.5" data-v4-block="card-actions">
-          {data.estimate ? (
+        // 左侧单处预估（批量整批预估共用 `PriceTotalsEstimate`，局部改图等单价项走 `data.estimate`，不重复印两份）；右侧安静次按钮在左、深色主按钮在右。
+        <>
+          {data.cost ? (
+            <PriceTotalsEstimate totals={data.cost} board="cost.batch-card" />
+          ) : data.estimate ? (
             <span className="mr-auto inline-flex items-center gap-0.5 text-caption font-semibold tabular-nums text-nomi-ink" data-v4-block="spend-estimate">
               <SendCostAmount text={data.estimate.text} unit={data.estimate.unit} />
             </span>
           ) : null}
-          {dismiss}
-          <WorkbenchButton
-            ref={waiting ? confirmRef : undefined}
-            variant="primary"
-            size="md"
-            onClick={onConfirm}
-            disabled={data.actionsDisabled === true}
-            data-v4-control="confirm"
-            // 单动作最小宽 72px（agent 专章 §8.2），阶梯上没有 72，取上一档 80（`min-w-20`）。加粗是板上 `.b1` 的 600。
-            className="min-w-20 shrink-0 font-semibold"
-          >
-            {/* 「去改镜 N」「去看镜 N」：这一下是去画布上那个节点，前面是全仓「定位」那一个图形（设计系统 §6）。 */}
-            {data.confirmIcon === 'locate' ? <IconFocus2 size={14} stroke={1.8} aria-hidden="true" className="shrink-0" /> : null}
-            {data.confirmLabel ?? labels.confirm}
-            {/* 板上 `.b1 span`：回车记号不跟着加粗。 */}
-            <span aria-hidden="true" className="text-micro font-normal opacity-70">⏎</span>
-          </WorkbenchButton>
-        </span>
+          <span className="flex grow items-center justify-end gap-1.5" data-v4-block="card-actions">
+            {dismiss}
+            <WorkbenchButton
+              ref={waiting ? confirmRef : undefined}
+              variant="primary"
+              size="md"
+              onClick={onConfirm}
+              disabled={data.actionsDisabled === true}
+              data-v4-control="confirm"
+              // 单动作最小宽 72px（agent 专章 §8.2），阶梯上没有 72，取上一档 80（`min-w-20`）。加粗是板上 `.b1` 的 600。
+              className="min-w-20 shrink-0 font-semibold"
+            >
+              {/* 「去改镜 N」「去看镜 N」：这一下是去画布上那个节点，前面是全仓「定位」那一个图形（设计系统 §6）。 */}
+              {data.confirmIcon === 'locate' ? <IconFocus2 size={14} stroke={1.8} aria-hidden="true" className="shrink-0" /> : null}
+              {data.confirmLabel ?? labels.confirm}
+              {/* 板上 `.b1 span`：回车记号不跟着加粗。 */}
+              <span aria-hidden="true" className="text-micro font-normal opacity-70">⏎</span>
+            </WorkbenchButton>
+          </span>
+        </>
       )}
     </V4Row>
   )

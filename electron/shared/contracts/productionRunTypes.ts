@@ -186,6 +186,8 @@ export type ProductionJob = {
   model: string;
   idempotencyKey: string;
   providerTaskId?: string;
+  /** Capacity refusals within this approval. Zero means queued locally behind a busy sibling. */
+  providerBusyCount?: number;
   /** Known only at the end of the original script attempt. A saved first reply alone is not proof. */
   scriptWritesAnswered?: boolean;
   /** Last provider status observed through the provider's query/reconcile capability. */

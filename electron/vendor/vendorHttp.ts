@@ -19,7 +19,7 @@ import { deriveWireIdempotencyKey, requireBoundIdempotencyKey, type BoundIdempot
 export { type BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
 import { containsHtmlMarkup } from "../shared/generationFailureDetect";
 import { tagNomiError } from "../shared/nomiErrorCodes";
-import { extractTaskId } from "../ai/requestPipeline";
+import { hasReturnedTaskId } from "../tasks/responseParsing";
 import { BoundedResponseError, readBoundedResponseBytes } from "./boundedResponse";
 import { providerDispatcher } from "../providerNetwork";
 import { declaredContentLength } from "../hardenedFetch";
@@ -28,8 +28,8 @@ import { createFreshConnectionDispatcher, leaveTimingToCaller } from "../systemP
 import { VENDOR_SUBMIT_TIMEOUT_MS } from "../shared/vendorSubmitTimeout";
 import type { Dispatcher } from "undici";
 import { authorizeSubmitDestination } from "./vendorOutboundGuard";
-import { isTransportLevelFailure, outboundRequestWasNeverWritten } from "../outboundDispatchEvidence";
-import { VendorRequestError, categorizeVendorFailure } from "../shared/vendorFailure";
+import { insidePaidSubmission, isTransportLevelFailure, outboundRequestWasNeverWritten } from "../outboundDispatchEvidence";
+import { VendorRequestError, categorizeVendorFailure, providerConcurrencyBusy } from "../shared/vendorFailure";
 // 失败的结构化事实（错误类、类别查表、穿 IPC 的编码）住 shared/vendorFailure：它不碰网络，pi 岛也要引；这里照旧转出去，已有的 import 不用改。
 export { VendorRequestError, categorizeVendorFailure, encodeStructuredErrorMessage, encodeVendorErrorMessage } from "../shared/vendorFailure";
 export type { VendorErrorCategory, VendorErrorStructured } from "../shared/vendorFailure";
@@ -129,6 +129,8 @@ type VendorRequestBaseOptions = {
   paidSubmit?: boolean;
   idempotencyDeclaration?: HttpOperation["idempotency"];
   logicalSuccessCodes?: readonly (number | string)[];
+  /** Same operation used to decode a successful provider acceptance. */
+  acceptanceOperation?: Pick<HttpOperation, "response_mapping" | "provider_meta_mapping">;
 };
 
 export type VendorRequestOptions = VendorRequestBaseOptions & (
@@ -244,9 +246,13 @@ async function requestVendor(
   }
   const dispatcher = providerDispatcher(vendor);
   const canRetry = upperMethod !== "GET" && upperMethod !== "HEAD";
+  const submission = options.paidSubmit ?? (upperMethod === "POST");
+  const transportEvidence = submission ? { reasonCode: "submission_transport" as const } : {};
   let response: Response;
   let bytes: Buffer;
   let attempt = 0;
+  let allAttemptsNeverSent = true;
+  let firstAmbiguousError: unknown;
   try {
     while (true) {
       let received: Response | undefined;
@@ -286,13 +292,17 @@ async function requestVendor(
       } catch (error: unknown) {
         const cancellation = callerCancellation(signal);
         if (cancellation) throw cancellation;
+        const notWritten = !received && outboundRequestWasNeverWritten(error);
+        if (!notWritten) {
+          allAttemptsNeverSent = false;
+          firstAmbiguousError ??= error;
+        }
         // A server rejection is final even when its response stream breaks.
         if (attempt === 0 && canRetry && (!received || received.ok)) {
-          const notWritten = !received && outboundRequestWasNeverWritten(error);
           const isTimeoutAbort = controller.signal.aborted && controller.signal.reason?.name === "TimeoutError";
           if ((options.retryOnNotWritten && notWritten)
             || (options.retryOnIdempotentFailure
-              && (notWritten || isTransportLevelFailure(error) || isTimeoutAbort))) {
+              && (notWritten || (!insidePaidSubmission() && (isTransportLevelFailure(error) || isTimeoutAbort))))) {
             attempt++;
             continue;
           }
@@ -322,10 +332,12 @@ async function requestVendor(
             url: diagnosticUrl,
             upstreamMsg,
             category: "network",
+            neverSent: allAttemptsNeverSent,
+            ...transportEvidence,
             retryable: true,
           },
             // 出站证据（建连前失败 / 写出后失败）只存在于 cause 链里；丢了它，`outboundRequestWasNeverWritten` 永远答「不知道」。
-            undefined, { cause: error });
+            undefined, { cause: allAttemptsNeverSent ? error : (firstAmbiguousError ?? error) });
         }
         if (received.status === 409) {
           throw new VendorRequestError("Provider request failed (HTTP 409)", {
@@ -357,8 +369,9 @@ async function requestVendor(
             url: diagnosticUrl,
             upstreamMsg,
             category: "timeout",
+            neverSent: false,
             retryable: true,
-            reasonCode: "response_timeout",
+            reasonCode: submission ? "submission_transport" : "response_timeout",
           });
         }
         if (error instanceof BoundedResponseError && error.code === "response_too_large") {
@@ -382,6 +395,8 @@ async function requestVendor(
           url: diagnosticUrl,
           upstreamMsg,
           category: "network",
+          neverSent: false,
+          ...transportEvidence,
           retryable: true,
         });
       } finally {
@@ -427,8 +442,8 @@ async function requestVendor(
     // and status so the failure is diagnosable instead of opaque.
     const detail = rawUpstream && rawUpstream !== "No message available" ? rawUpstream : `(no detail from provider)`;
     const upstreamCode = pickUpstreamCode(record);
-    const { category, retryable } = categorizeVendorFailure(response.ok ? undefined : response.status, logicalCode ?? undefined,
-      { code: upstreamCode, type: pickUpstreamType(record), message: rawUpstream });
+    const fields = { code: upstreamCode, type: pickUpstreamType(record), message: rawUpstream };
+    const { category, retryable } = categorizeVendorFailure(response.ok ? undefined : response.status, logicalCode ?? undefined, fields);
     throw new VendorRequestError(`Provider request failed (${statusLabel}) at ${vendor.key} ${upperMethod} ${diagnosticUrl}: ${detail}`, {
       vendorKey: vendor.key,
       method: upperMethod,
@@ -440,7 +455,12 @@ async function requestVendor(
       ...(upstreamCode ? { upstreamCode } : {}),
       category,
       retryable,
-    }, { httpStatus: response.status, envelopeFailure: logicalCode != null, taskIdReturned: Boolean(extractTaskId(record)) });
+    }, {
+      httpStatus: response.status,
+      envelopeFailure: logicalCode != null,
+      taskIdReturned: hasReturnedTaskId(json, options.acceptanceOperation),
+      ...(canRetry && providerConcurrencyBusy(response.status, fields) ? { concurrencyBusy: true } : {}),
+    });
   }
   return responseKind === "binary" ? { bytes, contentType } : json;
 }

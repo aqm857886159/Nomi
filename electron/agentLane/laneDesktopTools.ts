@@ -7,7 +7,7 @@ import type { ProjectSurfaceSession } from '../capabilityCore/canvasReadSurfaceR
 import type { ProjectBinding } from '../shared/projectBinding'
 import type { OwnWrites } from '../shared/agentCapabilities/seenWrite'
 import { checkCanvasBody } from '../shared/agentCapabilities/canvasWriteEvidence'
-import { canvasBody, selectedBodiesForAgent } from '../shared/agentCapabilities/canvasReadCompact'
+import { canvasBody, selectedBodiesForAgent, type AgentPricedOverview } from '../shared/agentCapabilities/canvasReadCompact'
 import { CANVAS_READ_CAPABILITY, canvasReadResultSchema, MAX_CANVAS_TEXT_NODE_CHARACTERS } from '../shared/agentCapabilities/canvasRead'
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
 import type { ProjectAgentApprovalPolicy } from '../shared/agentCapabilities/capabilityApprovalPolicy'
@@ -179,6 +179,10 @@ export function createDesktopLaneTools(input: {
     ...createCanvasLaneTools({
       context: input.context,
       read: async (context) => resultOf(await readCanvas(context.toolCallId, context.signal), 'look_at_canvas'),
+      readPricedOverview: async () => requestRenderer('storyboard.read-priced', {
+        projectId: input.binding.projectId,
+        ...(input.context().documentId ? { documentId: input.context().documentId } : {}),
+      }, 15_000) as Promise<AgentPricedOverview | null>,
       write: (_value, context) => writeCanvas<CanvasWriteResult>(context, 'canvas write'),
     }),
     ...createTimelineLaneTools({ imageInput: input.imageInput, read: async ({ operation, ...args }, context) => resultOf(await timelineRead.tryExecute({

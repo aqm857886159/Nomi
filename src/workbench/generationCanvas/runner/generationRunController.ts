@@ -1,7 +1,5 @@
 import { productionMetaOf } from '../model/productionMeta'
-import { productionRunApi } from '../../production/productionRunApi'
-import { reportCanvasFeedback } from '../components/canvasFeedback'
-import { releaseUnknownSubmission, synchronizeCanvasOpenRuns } from '../../production/releaseUnknownSubmission'
+import { synchronizeCanvasOpenRuns } from '../../production/releaseUnknownSubmission'
 import { isGenerationNodeBusy, normalizeCanvasBatchConcurrency } from '../components/canvasProductionScope'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
 import { logRendererWarn } from '../../../desktop/rendererLog'
@@ -19,9 +17,9 @@ import { isProjectExecutionContextCurrent, withProjectAction } from '../../proje
 import { canvasOpenRuns, canvasResendDecide, releaseCanvasShotRun, withdrawCanvasShots } from '../../api/taskApi'
 import type { CanvasResendDecision } from '../../../../electron/shared/canvas/canvasResendDecide'
 import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
-import { confirmGenerationResend, confirmGenerationSpend, generationSpendsCredits, spendConfirmationRequirement, generationNodeLedger, spendCostKind, describeGenerationCost, generationCostContextForNode, withGenerationEtaStats, type SpendInitiator } from '../spend/spendConfirm'
+import { confirmGenerationSpend, generationSpendsCredits, spendConfirmationRequirement, generationNodeLedger, spendCostKind, describeGenerationCost, generationCostContextForNode, withGenerationEtaStats, type SpendInitiator } from '../spend/spendConfirm'
 import { generationNodeExecutor, type GenerationNodeExecutor } from './generationNodeExecutor'
-import { sendPromptSuffix } from './canvasNodeTask'
+import { resolveSingleNodeResendPrompt, sendPromptSuffix } from './canvasNodeTask'
 import { autoSaveGenerated } from './autoSaveGenerated'
 import { trackActiveCanvasRun } from './nodeSubmitInFlight'
 import { requiresResendConfirmation } from '../../../../electron/shared/generationFailureDetect'
@@ -34,7 +32,7 @@ import { createRunOwnOutcomes, nextRunStartedAt, queuedRunProgress } from './run
 import { deliverRunOutcome, captureApprovedGenerationInputs, isRunTargetLoaded, readRunGraph, whenRunTargetLoaded, type ReadApproval, type RunGraph, type RunProjectTarget } from './runProjectDelivery'
 import { readTaskSettlementErrorMeta } from './catalogTaskResultParse'
 import { isRecoverableTimeoutError } from './recoverableTimeout'
-import { hasRecoveryCard, recoveryTaskId, retrievalRecoverableMessage, shouldSuggestRetrieval } from './retrievalRecovery'
+import { hasRecoveryCard, recoveryTaskId, retrievalRecoverableMessage } from './retrievalRecovery'
 import { describeOpaqueFailure } from '../../observability/opaqueFailure'
 import { recordNodeModelFailure, recordNodeModelSuccess } from './nodeModelHealth'
 import {
@@ -53,10 +51,9 @@ import { stampUpstreamRefSnapshot } from './refSnapshotStamp'
 import { dispatchedAttempt } from './catalogTaskResolve'
 import type { ApprovedRequest } from '../../../../electron/shared/canvas/approvedRequest'
 import type { CanvasConsents } from './approvedCanvasRequest'
-import { failedSampleFinalOf, finalsMadeFrom, sampleByTaskId, sampleFinalExecutionNode, type SampleFinalRequest } from '../model/sampleFacts'
+import { failedSampleFinalOf, sampleByTaskId, sampleFinalExecutionNode, type SampleFinalRequest } from '../model/sampleFacts'
 import { regionEditExecutionNode, type RegionEditRequest } from '../regionEdit/regionEdit'
 import { failedRegionEditOf } from '../regionEdit/regionEditRuns'
-import { sampleFinalCredits } from '../spend/useSendCost'
 import { priceCandidateOf, type PriceCandidate } from '../spend/useNodePricePreview'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import i18n from '../../../i18n'
@@ -190,6 +187,14 @@ export async function runGenerationNode(
   // 出高清、改一块只走单发（confirmAndRunNode 不传 batchId），自建批次那一行带上样片号 / 那份请求：任务中心按它认、重试照它再发。
   const batchId = options.batchId ?? beginSingletonBatch(id, target.projectId, { ...(sample ? { draftTaskId: sample.draftTaskId } : {}), ...(edit ? { regionEdit: edit } : {}) })
   const queue = useGenerationQueueStore.getState()
+  if (ownsBatch) {
+    const inspect = options.assertApprovedInputs?.inspect
+    const approvedPrompt = inspect?.approvedPrompt ?? ((candidateId: string) => (candidateId === id ? initialNode.prompt : undefined))
+    queue.attachCanvasConsent(batchId, undefined, Object.assign(
+      (graph: RunGraph, candidateId: string, plan?: import('../agent/storyboardPlan').StoryboardPlan) => inspect?.(graph, candidateId, plan),
+      { approvedPrompt },
+    ))
+  }
   for (const entry of queue.entries) {
     if (entry.nodeId === id && entry.batchId !== batchId && entry.state === 'queued'
       && queue.batches[entry.batchId]?.projectId === target.projectId) queue.cancelEntry(entry.batchId, id)
@@ -586,29 +591,9 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
     if (opts.prepareDependencies?.()) return 'nothing-to-run'
     let resendDecisionId: string | undefined
     const askToResend = async (decision: Extract<CanvasResendDecision, { action: 'ask' }>): Promise<GenerationRunOutcome | null> => {
-      if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
-      synchronizeCanvasOpenRuns(projectId, decision.open)
-      const current = useGenerationCanvasStore.getState().nodes.find(value => value.id === nodeId) ?? node
-      const final = opts.sampleFinal
-      let secondSampleFinal: Parameters<typeof confirmGenerationResend>[0]['secondSampleFinal']
-      if (final && current && !decision.resultUnknown && !decision.open.length && finalsMadeFrom(current, final.draftTaskId).length) {
-        const sample = sampleByTaskId(current, final.draftTaskId)
-        const price = sample && await sampleFinalCredits(sample, final.resolution, i18n.language)
-        if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
-        secondSampleFinal = { resolution: final.resolution, ...(price ? { credits: price } : {}) }
-      }
-      const confirmed = await confirmGenerationResend({ resultUnknown: decision.resultUnknown, unretrieved: shouldSuggestRetrieval(current, decision), kind: current ? spendCostKind(current.kind) : 'image', secondSampleFinal })
-      if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
-      if (!confirmed) return 'declined'
-      try {
-        // 只放行主进程这一次列出的那几笔；卡开着时新冒出来的不在号里，主进程照旧拒。
-        for (const entry of decision.release) await releaseUnknownSubmission(projectId, entry.runId, entry.jobId, productionRunApi, decision.decisionId)
-        project.assertCurrent()
-      } catch {
-        reportCanvasFeedback(i18n.t('generationCommon.observability.releaseConfirm.failed'), 'error', { identity: `node:${nodeId}`, reason: 'release-failed', projectId, nodeIds: [nodeId] })
-        return 'unavailable'
-      }
-      resendDecisionId = decision.decisionId
+      const resolved = await resolveSingleNodeResendPrompt({ project, nodeId, fallbackNode: node, decision, sampleFinal: opts.sampleFinal })
+      if ('outcome' in resolved) return resolved.outcome
+      resendDecisionId = resolved.decisionId
       return null
     }
     const resending = first.action === 'ask'

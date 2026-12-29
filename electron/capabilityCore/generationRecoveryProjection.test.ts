@@ -8,7 +8,7 @@ describe('projectGenerationRecovery', () => {
       state: 'submission_unknown',
       profile: 'observe_only',
       title: desktopT('recovery.uncertain', {}, 'zh-CN'),
-      message: '供应商任务 task-1 可能已经接受；Nomi 可以继续查询，不会自动重提。',
+      message: '可继续查询任务 task-1。',
       nextAction: 'reconcile',
       allowAutomaticRetry: false,
       allowNewAttempt: true,
@@ -18,6 +18,7 @@ describe('projectGenerationRecovery', () => {
 
   it('does not invent a provider reference for submit-only providers', () => {
     const projection = projectGenerationRecovery({ state: 'submission_unknown', profile: 'submit_only' })
+    expect(projection.message).toContain('可能扣费')
     expect(projection.nextAction).toBe('manual_review')
     expect(projection.allowAutomaticRetry).toBe(false)
     expect(projection.allowNewAttempt).toBe(true)

@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "timeline.read",
-  "description": "Render a 6-12 frame contact sheet and measured clip/gap findings. After edits before finishing, or to inspect a stretch. Not for clip ids/revision (read_timeline). Both startFrame+endFrame or neither. findings are measured facts (broken/usable/unchecked); let user decide fixes. If no image returned, do not claim you saw it.",
+  "description": "Render a 6-12 frame contact sheet and measured clip/gap findings. After edits before finishing, or range review. Not for clip ids/revision (read_timeline). Both startFrame+endFrame or neither. Measured findings (broken/usable/unchecked). User decides fixes. No image, no visual claims.",
   "effect": "read",
   "effectGroups": null,
   "examples": [
