@@ -1,10 +1,9 @@
 // 30 秒 AI 广告片预算拆解与计算器单价真源（只读 electron/catalog/priceSnapshot.json，不手写金额与日期）。
 // 供 /tools/ai-video-cost-calculator 与 /en/tools/ai-video-cost-calculator 渲染，并向
 // scripts/marketing/prices.mjs 与 scripts/check-site-pricing.mjs 导出唯一单价集合与核对日期。
-import { readFileSync } from 'node:fs'
+// 当数据引入：文档站会把这个文件打包挪位置，按文件路径去读会找不着。
+import rawSnapshot from '../../electron/catalog/priceSnapshot.json' with { type: 'json' }
 
-const SNAPSHOT_FILE = new URL('../../electron/catalog/priceSnapshot.json', import.meta.url)
-const rawSnapshot = JSON.parse(readFileSync(SNAPSHOT_FILE, 'utf8'))
 const apimart = rawSnapshot.vendors?.apimart
 if (!apimart?.asOf || !apimart?.models) {
   throw new Error('electron/catalog/priceSnapshot.json 缺少 vendors.apimart.asOf 或 models')
