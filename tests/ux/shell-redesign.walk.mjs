@@ -968,26 +968,41 @@ try {
     parity2.docs = { newDoc: true, renameDoc: true, deleteDoc: true, duplicatePlan: true, renamePlan: true, deletePlan: true, newPlan: true }
     if (await docs.isVisible().catch(() => false)) await clickOrFail(win.locator('[data-shell-rail-item="docs"]'), '#22 收起文稿抽屉')
 
-    // #37 剪辑页面板布局 Cmd+Z：切掉一个面板，Cmd+Z 回来。
+    // #37 只改一次布局。关闭菜单后不能再点舞台左上角，那里是展开片库的按钮。
     await clickOrFail(win.locator('.nomi-stepper__step[data-mode="preview"]'), '#37 切到剪辑页')
-    await win.waitForTimeout(800)
-    const layoutTrigger = win.locator('[data-shell-topbar] button[aria-label="布局"]').first()
-    const layoutMenu = win.locator('[role="menu"][aria-label="布局"]:visible')
+    const sourcePanel = win.locator('[data-testid="editing-surface-source"]')
+    const layoutTitle = uiText(locale, 'timelinePreview.previewLayout.title')
+    const layoutTrigger = win.locator('[data-shell-topbar]').getByRole('button', { name: layoutTitle, exact: true }).first()
+    const layoutMenu = win.getByRole('menu', { name: layoutTitle, exact: true })
+    const toggle = layoutMenu.getByRole('menuitemcheckbox', { name: uiText(locale, 'timelinePreview.previewLayout.panels.source'), exact: true })
     await clickOrFail(layoutTrigger, '#37 打开布局菜单')
-    const toggle = layoutMenu.locator('[role="menuitemcheckbox"]').first()
-    const checked0 = await toggle.getAttribute('aria-checked')
-    await clickOrFail(toggle, '#37 切掉一个面板')
+    await expect(toggle, '#37 初始片库应已勾选').toHaveAttribute('aria-checked', 'true')
+    await clickOrFail(toggle, '#37 收起片库')
+    await expect(toggle, '#37 片库菜单项应已取消勾选').toHaveAttribute('aria-checked', 'false')
     await win.keyboard.press('Escape')
-    await win.locator('[data-testid="editing-surface-stage"]').first().click({ position: { x: 20, y: 20 } })
-    // 布局撤销绑的是 metaKey（现役：PreviewWorkspace 只认 Cmd+Z；Windows 上 Ctrl+Z 归时间轴撤销，main 上同样如此）。
-    await win.keyboard.press('Meta+z')
+    await expect(layoutTrigger, '#37 布局菜单还没关').toHaveAttribute('aria-expanded', 'false')
+    await expect(sourcePanel.locator('.workbench-panel-rail'), '#37 片库未收成窄条').toBeVisible()
+    await win.keyboard.press('ControlOrMeta+z')
+    await expect(sourcePanel.locator('[data-preview-source-collapse]'), '#37 一次撤销后片库没有展开').toBeVisible()
     await clickOrFail(layoutTrigger, '#37 再开布局菜单看')
-    await expect(layoutMenu.locator('[role="menuitemcheckbox"]').first(), '#37 Cmd+Z 没撤回面板布局').toHaveAttribute('aria-checked', checked0 ?? 'true')
+    await expect(toggle, '#37 撤销后布局菜单未恢复勾选').toHaveAttribute('aria-checked', 'true')
     await win.keyboard.press('Escape')
-    parity2.layoutUndo = 'toggle → cmd+z restored'
+    parity2.layoutUndo = 'source open → collapsed → Mod+Z restored'
 
     // #33 播放控件：播放 / 暂停、逐帧、静音、全屏。
+    await expect(layoutTrigger, '#33 再看布局后菜单仍未收起').toHaveAttribute('aria-expanded', 'false')
     const bar = win.locator('[data-preview-controls]').first()
+    // 单跑 check-parity2 时没经过 #32 的「加入」。从刚恢复的片库加入种子成图一次，不重加已有片段。
+    const movieClips = win.locator('.workbench-preview [data-testid="timeline-clip"]')
+    const beforePlay = await movieClips.count()
+    if (!beforePlay) {
+      const shot = sourcePanel.locator('[data-testid="preview-source-shot"][data-node-id="shot-1"]')
+      await expect(shot, '#33 片库没有原项目里已出图的第 1 镜').toBeVisible()
+      await clickOrFail(shot.locator('..').locator('button[data-add-to-timeline]'), '#33 加入第 1 镜')
+      await expect(movieClips, '#33 点一次加入应恰好落一段').toHaveCount(1, { timeout: stationTimeout() })
+    }
+    parity2.playbackClips = { before: beforePlay, after: await movieClips.count() }
+    await expect(bar.locator('[data-preview-play]'), '#33 有片段后播放仍不可用').toBeEnabled()
     await clickOrFail(bar.getByRole('button', { name: '播放' }), '#33 播放')
     await expect(bar.getByRole('button', { name: '暂停' }), '#33 播放后没变暂停').toBeVisible({ timeout: stationTimeout() })
     await clickOrFail(bar.getByRole('button', { name: '暂停' }), '#33 暂停')
@@ -1011,8 +1026,12 @@ try {
     parity2.player = { timeBeforeStep: t0, timeAfterStep: await timeText() }
 
     // #34 文字层：加一条字幕、在画面上拖动、双击改字。
-    await clickOrFail(bar.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.addText') }), '#34 打开「文字」')
-    await clickOrFail(win.getByRole('menuitem', { name: '字幕' }), '#34 加字幕')
+    // 预览条窄时文字组移入更多，里面同时有「自动字幕」和手动字幕。只点手动那一项。
+    const textTrigger = await bar.locator('[data-overflow-item="text"][data-overflowing]').count()
+      ? bar.locator('[data-overflow-trigger]')
+      : bar.getByRole('button', { name: uiText(locale, 'timelinePreview.addText'), exact: true })
+    await clickOrFail(textTrigger, '#34 打开「文字」')
+    await clickOrFail(win.getByRole('menuitem', { name: uiText(locale, 'timelinePreview.caption'), exact: true }), '#34 加字幕')
     // 新加的字幕直接进编辑态（现役：addText 后立刻 setEditingTextId），先写一句再拖。
     const firstEditor = win.locator('.workbench-preview-player textarea').first()
     await expect(firstEditor, '#34 加字幕后没进编辑').toBeVisible({ timeout: stationTimeout() })
@@ -1038,6 +1057,7 @@ try {
     await expect(textEditor, '#34 双击文字层没进编辑').toBeVisible({ timeout: stationTimeout() })
     await textEditor.fill('走查字幕')
     await textEditor.press('Enter')
+    await expect(selectedText, '#34 画面上的已提交字幕没有改成新内容').toHaveAttribute('data-text-lines', '走查字幕')
     await expect(win.locator('.workbench-preview-player').getByText('走查字幕').first(), '#34 改字没生效').toBeVisible({ timeout: stationTimeout() })
     await shoot(win, 'check-parity2-preview-text')
     parity2.textLayer = { moved: { dx: Math.round((box1?.x ?? 0) - box0.x), dy: Math.round((box1?.y ?? 0) - box0.y) }, edited: '走查字幕' }

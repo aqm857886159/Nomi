@@ -4,7 +4,7 @@ import { clickOrFail, DEFAULT_TIMEOUT_MS, expect, screenshotSettled } from './_a
 import { AGENT_PANEL, backToLibrary, createBlankProject, ensureAgentPanelOpen } from './_shell.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { uiText } from './full-walk/invariants.mjs'
-import { HISTORY_BUTTON, newConversation, THREAD_MENU, THREAD_ROW, threadRow } from './agent-runtime-walk-support.mjs'
+import { HISTORY_BUTTON, newConversation, THREAD_DELETED, THREAD_ROW, threadRow } from './agent-runtime-walk-support.mjs'
 import { readLaneTranscripts } from './agent-lane-observer.mjs'
 
 // The normal E2E launcher skips close confirmation. Exercise the production
@@ -51,7 +51,7 @@ export async function walkLaneDeleteBoundary(boundary) {
     await shot('before')
     if (boundary === 'workspace-switch') {
       const laneOrder = () => rows.evaluateAll(items => items.map(item => item.dataset.agentThreadRow))
-      const menu = win.locator(THREAD_MENU)
+      const menu = win.getByRole('menu').filter({ has: row })
       await expect(menu).toBeVisible()
       const originalMenu = await menu.innerText()
       const lanes = await laneOrder()
@@ -64,6 +64,7 @@ export async function walkLaneDeleteBoundary(boundary) {
       await expect(selected).toBeVisible()
       expect(await rows.allTextContents(), '撤回来的那条还在原来的位置').toEqual(order)
       await expect(undo).toBeHidden()
+      await expect(win.locator(THREAD_DELETED)).toHaveCount(0)
       await expect(menu, '撤回后列表与删除前一致，没有残留占位').toHaveText(originalMenu, { useInnerText: true })
       expect(await laneOrder()).toEqual(lanes)
       expect(transcripts()).toHaveLength(2)

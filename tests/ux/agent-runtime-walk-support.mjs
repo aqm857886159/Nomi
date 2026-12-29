@@ -38,10 +38,11 @@ export const PANEL_ERROR = '[data-agent-error="true"]'
 export const THREAD_MENU = '[data-agent-thread-menu="true"]'
 /**
  * 对话列表里「一条对话」那一行，值是它的 laneName（main = 项目自带的第一条）。行上写的名字是创作者说的第一句话，
- * 换一句就变，所以认行不认字。
+ * 换一句就变，所以认行不认字。删掉还能撤的那几秒，这一行原地换成 THREAD_DELETED。
  */
 export const THREAD_ROW = `${THREAD_MENU} [data-agent-thread-row]`
 export const threadRow = (laneName) => `${THREAD_MENU} [data-agent-thread-row="${laneName}"]`
+export const THREAD_DELETED = `${THREAD_MENU} [data-agent-thread-deleted]`
 
 /**
  * 创作文档的正文。认的是编辑器自带的 `data-creation-editor` 锚，不是无障碍名：无障碍名跟着界面语言变
