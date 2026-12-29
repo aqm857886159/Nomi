@@ -14,7 +14,7 @@ if (!$IsWindows -or ![Environment]::Is64BitProcess -or $env:GITHUB_ACTIONS -cne 
     $env:RUNNER_ARCH -cne 'X64' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or
     $env:GITHUB_RUN_ATTEMPT -cne '1' -or $env:GITHUB_RUN_ID -notmatch '^[1-9][0-9]+$' -or
     $env:GITHUB_REPOSITORY -cne 'aqm857886159/Nomi' -or $env:CI -cne 'true' -or
-    $env:ImageOS -ine 'win25') { throw 'Expected a fresh windows-2025 manual hosted job.' }
+    $env:ImageOS -notin @('win25','win25-vs2026')) { throw 'Expected a fresh windows-2025 manual hosted job.' }
 foreach ($key in 'GH_TOKEN','GITHUB_TOKEN','NODE_OPTIONS','NODE_PATH','ELECTRON_RUN_AS_NODE','ELECTRON_OVERRIDE_DIST_PATH','NOMI_SPEND_OK') {
     if ([Environment]::GetEnvironmentVariable($key)) { throw 'Refusing ambient credentials or launch overrides.' }
 }
@@ -165,7 +165,7 @@ $oldProof = Join-Path $Stage 'old.json'
 $repoManifest = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\package.json'))
 Assert-LocalItem $repoManifest
 $node = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
-if ((& $node -p 'process.versions.node.split(".")[0]') -ne '24' -or $LASTEXITCODE -ne 0) { throw 'Node 24 required.' }
+if ((& $node -p 'parseInt(process.versions.node, 10)') -ne '24' -or $LASTEXITCODE -ne 0) { throw 'Node 24 required.' }
 
 if ($Phase -eq 'pre') {
     if ($PublishedSha256 -cne $targetHash -or $NewPid -or (Test-Path -LiteralPath $Stage)) {

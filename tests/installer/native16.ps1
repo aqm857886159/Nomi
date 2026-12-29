@@ -5,7 +5,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or
     $env:GITHUB_REPOSITORY -cne 'aqm857886159/Nomi' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or
-    $env:GITHUB_RUN_ATTEMPT -cne '1' -or $env:ImageOS -ine 'win25' -or $env:RUNNER_ARCH -ne 'X64' -or
+    $env:GITHUB_RUN_ATTEMPT -cne '1' -or $env:ImageOS -notin @('win25','win25-vs2026') -or $env:RUNNER_ARCH -ne 'X64' -or
     $Stage -ne (Join-Path $env:RUNNER_TEMP 'stable-upgrade-0251') -or
     (Get-Item -LiteralPath $Stage).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Hosted runner required.' }
 $old = Get-Content -Raw -LiteralPath (Join-Path $Stage 'old.json') -Encoding UTF8 | ConvertFrom-Json
@@ -58,7 +58,7 @@ $event = $null
 while ([DateTime]::UtcNow -lt $deadline) {
     Start-Sleep -Milliseconds 500
     if (!(Test-Path -LiteralPath $uiEvents)) { continue }
-    try { $rows = @(Get-Content -LiteralPath $uiEvents -Encoding UTF8 | ConvertFrom-Json) }
+    try { $rows = @(Get-Content -LiteralPath $uiEvents -Encoding UTF8 | ForEach-Object { $_ | ConvertFrom-Json }) }
     catch { continue } # Last line may still be appending.
     $actions = @($rows | Where-Object stage -eq 'restart-intent')
     if (!$actions.Count) {

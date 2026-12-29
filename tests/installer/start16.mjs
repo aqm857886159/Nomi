@@ -25,7 +25,7 @@ const done = status => fs.writeFileSync(result, JSON.stringify({phase, status}),
 async function run() {
   const env=process.env
   requireHosted()
-  assert.ok(process.versions.node.startsWith('24.') && env.CI==='true' && /^win25$/i.test(env.ImageOS))
+  assert.ok(process.versions.node.startsWith('24.') && env.CI==='true' && /^win25(?:-vs2026)?$/i.test(env.ImageOS))
   assert.ok(process.argv.length===4 && process.argv[2]==='--stage')
   const stage=local(process.argv[3])
   assert.equal(normalize(path.dirname(stage)),normalize(local(env.RUNNER_TEMP)))
