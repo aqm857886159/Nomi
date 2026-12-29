@@ -80,7 +80,7 @@ function mountActions(
     actions = useAgentPanelV4Actions(surface, {
       context: { full: fixture.full },
       running: fixture.running,
-      snapshot: { workspaceId: 'workspace-a', lanes: [{ laneName: 'main', sessionId: 'session-main' }], active: { lane: 'main', queues: [{ entryId: 'queued-1' }], ...active } },
+      snapshot: { workspaceId: 'workspace-a', lanes: [{ laneName: fixture.projection.lane, sessionId: 'session-main' }], active: { lane: fixture.projection.lane, queues: [{ entryId: 'queued-1' }], ...active } },
       ...more,
     } as unknown as AgentPanelV4Data, onFull)
     if (latest) latest.current = actions

@@ -118,4 +118,11 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
   'useRegionEditAsks': {
     asks: { none: '助手发起的区域改图待确认项：只存节点 id、draftKey、模型目录与回调，源图在节点本身（已在 content 里）' },
   },
+  'useFirstFilmProgress': {
+    projectId: UI_STATE,
+    exported: UI_STATE,
+    swapped: { none: '刚换完照片那一刻对 timeline.tracks / textClips 的引用比对，用来判断此后有没有再动过；文件引用已在 timeline（content）里' },
+    importing: UI_STATE,
+    trouble: UI_STATE,
+  },
 }

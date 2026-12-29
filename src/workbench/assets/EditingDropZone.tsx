@@ -39,7 +39,7 @@ export function EditingDropZone({ region, rail, children, className, ...props }:
     if (!enabled || !batch || !event.currentTarget.contains(event.target as Node) || !isEditingFileDrag(event.dataTransfer)) return
     if (region === 'stage') {
       const types = event.type === 'drop'
-        ? Array.from(event.dataTransfer.files, (file) => file.type)
+        ? Array.from(event.dataTransfer.files ?? [], (file) => file.type)
         : Array.from(event.dataTransfer.items ?? [], (item) => item.type)
       if (photosWanted(types)) return
     }

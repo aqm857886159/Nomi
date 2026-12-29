@@ -190,9 +190,9 @@ vi.mock('./v4/AgentPanelV4Panel', () => ({
     errorBanner?: React.ReactNode
     flowHandlers?: { onErrorAction?: (index: number) => void }
     flowTail?: React.ReactNode
-    emptyOverride?: React.ReactNode
+    empty?: React.ReactNode
   }) => {
-    hoisted.setTail(hoisted.getFlow().length ? props.flowTail : props.emptyOverride)
+    hoisted.setTail(hoisted.getFlow().length ? props.flowTail : props.empty)
     composer = props.composer
     hoisted.setSubmit(props.composer?.onSubmit)
     hoisted.setFlowHandlers(props.flowHandlers)

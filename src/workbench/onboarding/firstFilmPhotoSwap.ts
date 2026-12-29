@@ -69,7 +69,7 @@ export function useFirstFilmPhotoDrop(tell: (message: string) => void): {
       },
       onDrop: (event) => {
         setOver(false)
-        const files = Array.from(event.dataTransfer.files)
+        const files = Array.from(event.dataTransfer.files ?? [])
         if (!files.length || event.defaultPrevented || !photosWanted(files.map((file) => file.type))) return
         event.preventDefault()
         swapPhotos(files, tell)
