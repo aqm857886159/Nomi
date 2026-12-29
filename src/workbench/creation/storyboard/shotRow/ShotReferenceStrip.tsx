@@ -130,6 +130,37 @@ function stripGeometry(layout: Props['layout'], narrow: boolean): { size: number
   return { size, width: layout.placement === 'below' ? scaled(layout.width) : 0, height: 0 }
 }
 
+function renderDisabledAddTile(tileClass: string, ariaLabel: string, reason?: string): JSX.Element {
+  return (
+    <span className="inline-flex shrink-0" title={reason}>
+      <button
+        type="button"
+        disabled
+        aria-label={reason || ariaLabel}
+        data-storyboard-ref-add="disabled"
+        className={cn(
+          tileClass,
+          'grid cursor-not-allowed place-items-center rounded-nomi-sm border border-dashed border-nomi-line bg-nomi-ink-05 text-nomi-ink-30 opacity-60',
+        )}
+      >
+        <IconPlus size={13} stroke={1.8} aria-hidden />
+      </button>
+    </span>
+  )
+}
+
+function isStripEmpty(parts: {
+  tileCount: number
+  canAdd: boolean
+  showDisabledAdd: boolean
+  planned: Props['planned']
+  mentionEntry: Props['mention']
+  noticeMessage: string | null
+  bindingError: string
+}): boolean {
+  return parts.tileCount === 0 && !parts.canAdd && !parts.showDisabledAdd && !parts.planned && !parts.mentionEntry && !parts.noticeMessage && !parts.bindingError
+}
+
 export default function ShotReferenceStrip({
   mode, archetype, bindings, onEdit, onRemove, onInsertMention, mention, canSwitchMode, notice, planned, layout, requireAll, alwaysShowAdd, disabledAddReason,
 }: Props): JSX.Element | null {
@@ -158,7 +189,7 @@ export default function ShotReferenceStrip({
   const bindingError = keyframeBindingError(mode, bindings, requireAll)
   const mentionEntry = !mode && !archetype ? mention : undefined
   const showDisabledAdd = Boolean(alwaysShowAdd && !canAdd && !mentionEntry)
-  if (tiles.length === 0 && !canAdd && !showDisabledAdd && !planned && !mentionEntry && !notice.message && !bindingError) return null
+  if (isStripEmpty({ tileCount: tiles.length, canAdd, showDisabledAdd, planned, mentionEntry, noticeMessage: notice.message, bindingError })) return null
 
   const place = (asset: { url: string; kind: AssetKind; name?: string; sourceNodeId?: string }): boolean => {
     const tried: { refused?: RefusedReference; error?: string } = {}
@@ -292,22 +323,7 @@ export default function ShotReferenceStrip({
           </span>
         ) : null}
         {shown.map(renderTile)}
-        {showDisabledAdd ? (
-          <span className="inline-flex shrink-0" title={disabledAddReason}>
-            <button
-              type="button"
-              disabled
-              aria-label={disabledAddReason || t('storyboardEditor.row.atRefAria')}
-              data-storyboard-ref-add="disabled"
-              className={cn(
-                tileClass,
-                'grid cursor-not-allowed place-items-center rounded-nomi-sm border border-dashed border-nomi-line bg-nomi-ink-05 text-nomi-ink-30 opacity-60',
-              )}
-            >
-              <IconPlus size={13} stroke={1.8} aria-hidden />
-            </button>
-          </span>
-        ) : null}
+        {showDisabledAdd ? renderDisabledAddTile(tileClass, t('storyboardEditor.row.atRefAria'), disabledAddReason) : null}
         {fold && hidden > 0 ? (
           <button
             ref={overflowRef}

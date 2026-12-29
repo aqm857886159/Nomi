@@ -28,7 +28,7 @@ const ARROW_CHROME_WIDTH = 56
  * - 全部卡片 + 行尾按钮放得下 → 不出箭头、不限宽；
  * - 放不下 → 两头出箭头，视口宽度锁到「恰好装下整数张卡片」，永不切半张。
  */
-export function computeFrameStripLayout(input: {
+function computeFrameStripLayout(input: {
   availableWidth: number | null
   totalCount: number
   thumbWidth: number

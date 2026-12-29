@@ -62,6 +62,50 @@ type Props = {
   generating?: boolean
 }
 
+function resolveActiveFrameModel(
+  plan: ReturnType<typeof frameImagePlanFromSource> | null,
+  defaultImageModel: PlanModelChoice | undefined,
+  imageModelOptions: readonly ModelOption[],
+  orderedVendorKeys: readonly string[],
+) {
+  // 档案单一入口（docs/plan/2026-11-15-archetype-single-entry.md）：经 resolveShotArchetypeMode → resolveModelArchetype(model, { variant })
+  const effectiveModelOption = plan
+    ? findModelOptionByIdentifier(
+      imageModelOptions,
+      plan.modelKey ?? defaultImageModel?.modelKey,
+      plan.modelVendor ?? defaultImageModel?.modelVendor,
+      orderedVendorKeys,
+    )
+    : null
+  const effectiveVariantId = plan?.modelKey ? plan.variantId : defaultImageModel?.variantId
+  const effectiveModeId = plan?.modeId ?? defaultImageModel?.modeId
+  const resolvedArchetypeMode = resolveShotArchetypeMode(effectiveModelOption, {
+    modeId: effectiveModeId,
+    variantId: effectiveVariantId,
+  })
+  const archetype = resolvedArchetypeMode?.archetype ?? null
+  let resolvedMode = null
+  if (archetype) {
+    const inputs: ModeInput[] = Object.keys(plan?.referenceBindings ?? {}).flatMap((key) => {
+      const kind = key as ArchetypeReferenceSlotKind
+      const asset = SLOT_ACCEPTS[kind]?.[0]
+      return asset ? bindingsOf(plan?.referenceBindings, key).map(() => ({ slots: [kind], asset })) : []
+    })
+    resolvedMode = modeForInputs(archetype, inputs, effectiveModeId ? { modeId: effectiveModeId, chosenBy: 'unknown' } : null).mode
+  }
+  return {
+    effectiveModelOption,
+    resolved: {
+      modelKey: effectiveModelOption?.modelKey ?? effectiveModelOption?.value ?? plan?.modelKey ?? defaultImageModel?.modelKey,
+      modelVendor: effectiveModelOption?.vendor ?? plan?.modelVendor ?? defaultImageModel?.modelVendor,
+      modeId: resolvedMode?.id ?? effectiveModeId,
+      variantId: effectiveVariantId,
+      archetype,
+      mode: resolvedMode,
+    },
+  }
+}
+
 export default function ShotActiveFrameEditor({
   shot,
   shotKey,
@@ -90,42 +134,10 @@ export default function ShotActiveFrameEditor({
   const frameEditorRef = React.useRef<Editor | null>(null)
   const carryFrameHistory = usePromptHistoryCarry(`${shotKey}:frame:${frame.id}`)
   const plan = frame.source.kind === 'generate' ? frameImagePlanFromSource(frame.source) : null
-  // 档案单一入口（docs/plan/2026-11-15-archetype-single-entry.md）：经 resolveShotArchetypeMode → resolveModelArchetype(model, { variant })
-  const effectiveModelOption = React.useMemo(
-    () => (plan
-      ? findModelOptionByIdentifier(
-        imageModelOptions,
-        plan.modelKey ?? defaultImageModel?.modelKey,
-        plan.modelVendor ?? defaultImageModel?.modelVendor,
-        orderedVendorKeys,
-      )
-      : null),
-    [imageModelOptions, orderedVendorKeys, plan, defaultImageModel?.modelKey, defaultImageModel?.modelVendor],
+  const { effectiveModelOption, resolved } = React.useMemo(
+    () => resolveActiveFrameModel(plan, defaultImageModel, imageModelOptions, orderedVendorKeys),
+    [plan, defaultImageModel, imageModelOptions, orderedVendorKeys],
   )
-  const effectiveVariantId = plan?.modelKey ? plan.variantId : defaultImageModel?.variantId
-  const effectiveModeId = plan?.modeId ?? defaultImageModel?.modeId
-  const resolvedArchetypeMode = resolveShotArchetypeMode(effectiveModelOption, {
-    modeId: effectiveModeId,
-    variantId: effectiveVariantId,
-  })
-  const resolvedMode = React.useMemo(() => {
-    const archetype = resolvedArchetypeMode?.archetype ?? null
-    if (!archetype) return null
-    const inputs: ModeInput[] = Object.keys(plan?.referenceBindings ?? {}).flatMap((key) => {
-      const kind = key as ArchetypeReferenceSlotKind
-      const asset = SLOT_ACCEPTS[kind]?.[0]
-      return asset ? bindingsOf(plan?.referenceBindings, key).map(() => ({ slots: [kind], asset })) : []
-    })
-    return modeForInputs(archetype, inputs, effectiveModeId ? { modeId: effectiveModeId, chosenBy: 'unknown' } : null).mode
-  }, [resolvedArchetypeMode?.archetype, plan?.referenceBindings, effectiveModeId])
-  const resolved = {
-    modelKey: effectiveModelOption?.modelKey ?? effectiveModelOption?.value ?? plan?.modelKey ?? defaultImageModel?.modelKey,
-    modelVendor: effectiveModelOption?.vendor ?? plan?.modelVendor ?? defaultImageModel?.modelVendor,
-    modeId: resolvedMode?.id ?? effectiveModeId,
-    variantId: effectiveVariantId,
-    archetype: resolvedArchetypeMode?.archetype ?? null,
-    mode: resolvedMode,
-  }
   const row: ReferenceRow = {
     mode: resolved.mode,
     archetype: resolved.archetype,
