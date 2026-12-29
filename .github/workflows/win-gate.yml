@@ -336,82 +336,31 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  preset-proof:
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'aqm857886159/Nomi' && github.ref == 'refs/heads/test/windows-assistant-scenarios' && inputs.ref == 'e1849da22156df4ae87562410dc669c295f54f21'
+  selection-proof:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'aqm857886159/Nomi' && github.ref == 'refs/heads/test/windows-assistant-scenarios' && inputs.ref == '659c518c187c82ef7eda3211e901d5d930f51198'
     runs-on: windows-2025
-    timeout-minutes: 35
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
-      - name: Enable Windows long paths before either checkout
+      - name: Enable long paths for the checkout
         run: git config --global core.longpaths true
-      - name: Check out only the verifier and workflow
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
           persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /.github/
-            /scripts/testing/capture-area-docks.mjs
-      - name: Check out the application independently
-        uses: actions/checkout@v4
-        with:
-          ref: e1849da22156df4ae87562410dc669c295f54f21
-          path: source
-          persist-credentials: false
+          ref: 659c518c187c82ef7eda3211e901d5d930f51198
       - uses: pnpm/action-setup@v6
-        with:
-          package_json_file: source/package.json
       - uses: actions/setup-node@v7
         with:
-          node-version-file: source/mise.toml
+          node-version-file: mise.toml
           package-manager-cache: false
-      - name: Install and build the pinned application
-        working-directory: source
+      - name: Exercise three in-memory isolated selection scenarios with native session permissions
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD) -ne 'e1849da22156df4ae87562410dc669c295f54f21') { throw 'Unexpected application revision' }
-          git config --local core.longpaths true
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ((git rev-parse HEAD) -ne '659c518c187c82ef7eda3211e901d5d930f51198' -or $env:NOMI_SPEND_OK) { throw 'Unexpected setup' }
           pnpm.cmd install --frozen-lockfile
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          pnpm.cmd run check:electron-install
+          python scripts/with-gates-lock.py -- node node_modules/vitest/vitest.mjs run --maxWorkers=1 --retry=0 --reporter=verbose --reporter=json --outputFile.json="$env:RUNNER_TEMP/summary.json" electron/agentLane/laneSelectionOnly.test.ts
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          pnpm.cmd run build
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Read five saved layout variants with real menus and verify the saved values
-        working-directory: source
-        shell: pwsh
-        run: |
-          $log = Join-Path $env:RUNNER_TEMP 'layout-session.log'
-          python scripts/with-gates-lock.py -- node ../scripts/testing/capture-area-docks.mjs --sha e1849da22156df4ae87562410dc669c295f54f21 --presets *> $log
-          if ($LASTEXITCODE) { throw 'Capture failed. Check the sanitized report.' }
-          if (!(Test-Path -LiteralPath "$env:RUNNER_TEMP/preset-proof/report.json")) { throw 'Missing capture report' }
-          $proof = Get-Content -Raw -LiteralPath (Join-Path $env:RUNNER_TEMP 'preset-proof/report.json') | ConvertFrom-Json
-          if (!$proof.guard.mainProcessMatched -or !$proof.preserved -or $proof.layouts.Count -ne 5 -or $proof.captures.Count -ne 5 -or $proof.result -ne 'passed' -or !$proof.closed -or $proof.head -ne 'e1849da22156df4ae87562410dc669c295f54f21' -or $proof.verifier -ne $env:GITHUB_SHA) { throw 'Incomplete geometry proof' }
-      - name: Record an interrupted setup without copying logs
-        if: failure()
-        shell: pwsh
-        run: |
-          $dir = Join-Path $env:RUNNER_TEMP 'preset-proof'
-          $report = Join-Path $dir 'report.json'
-          if (!(Test-Path -LiteralPath $report)) {
-            [IO.Directory]::CreateDirectory($dir) | Out-Null
-            [IO.File]::WriteAllText($report, '{"result":"failed","phase":"before-report"}')
-          }
-      - name: Upload only saved-layout measurements and original captures
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: preset-proof-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/preset-proof/report.json
-            ${{ runner.temp }}/preset-proof/01-result.png
-            ${{ runner.temp }}/preset-proof/02-portrait.png
-            ${{ runner.temp }}/preset-proof/03-reset.png
-            ${{ runner.temp }}/preset-proof/04-default.png
-            ${{ runner.temp }}/preset-proof/05-unknown-fixture.png
-            ${{ runner.temp }}/preset-proof/failure.png
-          if-no-files-found: warn
-          retention-days: 7
+          $proof = Get-Content -Raw -LiteralPath (Join-Path $env:RUNNER_TEMP 'summary.json') | ConvertFrom-Json
+          if (!$proof.success -or $proof.numTotalTests -ne 3 -or $proof.numPassedTests -ne 3) { throw 'All three cases are required' }
