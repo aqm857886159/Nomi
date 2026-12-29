@@ -21,6 +21,10 @@ on:
         description: Branch, tag, or commit to verify
         required: true
         default: main
+      capture_quotes:
+        description: Also capture the quotation screenshots
+        type: boolean
+        default: false
   # 合入 main 后即可在 Actions UI 里按 ref 手动跑（workflow_dispatch 要求本文件在默认分支上）。
   # 验证期曾临时挂过 push: [claude/win-gate-*] 以便合入前拿结论，结论已出（计划书 §9.8），故移除。
 
@@ -116,7 +120,7 @@ jobs:
           retention-days: 7
 
   visual-dimensions:
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'aqm857886159/Nomi' && github.ref == 'refs/heads/test/windows-assistant-scenarios' && inputs.ref == '20b010939d062ecab5a90740d4e2ae14f7bd7406'
+    if: inputs.capture_quotes && github.event_name == 'workflow_dispatch' && github.repository == 'aqm857886159/Nomi' && github.ref == 'refs/heads/test/windows-assistant-scenarios' && inputs.ref == '20b010939d062ecab5a90740d4e2ae14f7bd7406'
     runs-on: windows-2025
     timeout-minutes: 35
     permissions:
