@@ -252,7 +252,7 @@ try {
 
   // ── ② 正在纸上写字 ───────────────────────────────────────────────────────────────
   await freshProject()
-  await clickOrFail(win.locator(DOCUMENT), '点进纸里')
+  await clickOrFail(win.locator(`${DOCUMENT} p`).first(), '点进纸里那行灰字（中间摆着三张卡）')
   const lines = Array.from({ length: 40 }, (_, at) => `第 ${at + 1} 段，下午在咖啡馆随手记的，先不管通不通。`)
   for (const line of lines) { await win.keyboard.insertText(line); await win.keyboard.press('Enter') }
   const busy = expectDraft({ label: '正在写字', held: true })
@@ -330,7 +330,7 @@ try {
   // ── ⑤ 「拆成镜头」，一口气写完 ──────────────────────────────────────────────────────
   await freshProject()
   await switchWorkspace(win, 'creation', '回创作页')
-  await clickOrFail(win.locator(DOCUMENT), '点进纸里')
+  await clickOrFail(win.locator(`${DOCUMENT} p`).first(), '点进纸里那行灰字（中间摆着三张卡）')
   await win.keyboard.insertText('清晨她在窗边拧开护手霜，慢慢推开，举起手看了看光。')
   await watchLeft()
   const split = expectDraft({ label: '拆这篇稿子', pace: {} })
