@@ -174,6 +174,7 @@ export type InterruptedUpload = {
   importAttemptId?: string
   sourceBytes?: number
   receiptId?: string
+  sharedOriginal?: { nodeId: string; contentHash: string; url: string }
 }
 
 function matchesOriginal(row: WorkbenchAssetDto, claim: InterruptedUpload): boolean {
@@ -228,7 +229,14 @@ export async function recoverImportedWorkbenchLocalAssetFile(
       const copies = rows.filter((row) => row.data.originalRelativePath === original.data.relativePath)
       if (copies.length > 1 || (copies.length && claim.kind !== 'video')) return []
       const files = [original, ...copies]
-      if (files.some((file) => !isStoredUpload(file, claim) || used.has(file.id) || used.has(hostedAssetUrl(file)))) return []
+      if (files.some((file) => !isStoredUpload(file, claim))) return []
+      const shared = claim.sharedOriginal
+      if (shared) {
+        // The v1 proof names a completed sibling, never a playback derivative or another attempt.
+        if (files.length !== 1 || original.data.ownerNodeId || claim.importAttemptId ||
+            original.data.contentHash !== shared.contentHash || hostedAssetUrl(original) !== shared.url ||
+            !used.has(original.id) || !used.has(shared.url)) return []
+      } else if (files.some((file) => used.has(file.id) || used.has(hostedAssetUrl(file)))) return []
       return [{ claim, files }]
     })
     const urls = [...new Set(pending.flatMap(({ files }) => files.map(hostedAssetUrl)))]

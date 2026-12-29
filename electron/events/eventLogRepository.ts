@@ -9,6 +9,10 @@
 //  - 恢复事件(`canvas.*`,v2):项目数据。原样写,一个字不改;重开项目时由 readRecoveryTail 接回画布;
 //  - 记录(其余,v1):给人看的。落盘前去掉上游原话(diskSafePayload,只留结构事实)再 redactDeep(评测安全铁律)。
 // 失败策略:事件落盘是旁路观察,任何 IO 失败只记一条日志(logging/logger),绝不打断产品主流程。
+import { isDeepStrictEqual } from "node:util";
+import { z } from "zod";
+import { legacyUploadAsset, type LegacyUploadReceipt } from "../shared/canvas/canvasLegacyUpload";
+import { isDamaged } from "../shared/canvas/canvasLogDamage";
 import { createInterface } from "node:readline";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -359,6 +363,115 @@ export function readRecoveryTail(projectId: string, afterSeq: number): CanvasRec
     logError("events", "recovery-tail-unreadable", error);
     return [];
   }
+}
+
+const added = z.object({
+  kind: z.literal("asset"), status: z.literal("idle"), title: z.string(),
+  position: z.object({ x: z.number(), y: z.number() }),
+  history: z.array(z.never()), result: z.undefined().optional(),
+});
+const started = z.object({
+  status: z.literal("idle"), result: z.undefined().optional(), history: z.undefined().optional(),
+  meta: z.object({
+    source: z.literal("local-drop"), uploadStatus: z.literal("uploading"),
+    fileName: z.string().min(1).regex(/^[^\\/:]+$/),
+    importAttemptId: z.undefined().optional(), serverAssetId: z.undefined().optional(),
+  }),
+});
+const completed = z.object({
+  status: z.literal("success"),
+  meta: z.object({
+    source: z.literal("asset-upload"), uploadStatus: z.literal("uploaded"),
+    fileName: z.string(), serverAssetId: z.string(), importAttemptId: z.undefined().optional(),
+  }),
+  result: z.object({
+    type: z.enum(["image", "video"]), id: z.string(), assetId: z.string(), raw: legacyUploadAsset,
+  }),
+  history: z.tuple([z.unknown()]),
+});
+
+function matchLegacyDrop(projectId: string, nodeId: string, rows: NomiEvent[], cursor: number) {
+  const [create, start, finish] = rows;
+  if (rows.length !== 3 || !create || !start || !finish || start.seq > cursor ||
+      create.type !== "canvas.node.added" || start.type !== "canvas.node.updated" || finish.type !== "canvas.node.updated" ||
+      !create.txnId?.startsWith("asset-import-") || create.txnId !== start.txnId || create.txnId !== finish.txnId) return null;
+  const node = added.safeParse(create.payload.node);
+  const initial = started.safeParse(start.payload.patch);
+  const patch = finish.payload.patch;
+  if (!patch || typeof patch !== "object" || !("result" in patch) || !("history" in patch) ||
+      !Array.isArray(patch.history) || !isDeepStrictEqual(patch.result, patch.history[0])) return null;
+  const final = completed.safeParse(patch);
+  if (!node.success || !initial.success || !final.success) return null;
+  const fileName = initial.data.meta.fileName;
+  const { result, meta } = final.data;
+  const { asset } = result.raw;
+  const { contentHash, size, contentType, contentHashSize } = asset.data;
+  if (isDamaged(fileName) || node.data.title !== fileName || meta.fileName !== fileName ||
+      asset.projectId !== projectId || asset.id !== result.assetId || asset.id !== meta.serverAssetId ||
+      result.id !== `asset-${nodeId}-${asset.id}` || !contentType.startsWith(result.type + "/") ||
+      (contentHashSize !== undefined && contentHashSize !== size)) return null;
+  return { nodeId, fileName, position: node.data.position, kind: result.type, assetId: asset.id,
+    contentHash, size, txn: create.txnId, seq: finish.seq };
+}
+
+// A v1 batch is evidence only, never a replay. Require the entire history of each
+// node since the checkpoint. A second start, removal, or replacement invalidates it.
+function legacyUploadReceipts(projectId: string, cursor: number, checkpoint: NomiEvent, rows: NomiEvent[]): LegacyUploadReceipt[] {
+  const before = z.object({ nodes: z.array(z.object({ id: z.string() })) }).safeParse(checkpoint.payload.snapshot);
+  if (!before.success || checkpoint.seq >= cursor) return [];
+  const existing = new Set(before.data.nodes.map(node => node.id));
+  const byNode = new Map<string, NomiEvent[]>();
+  let seq = checkpoint.seq;
+  for (const row of rows) {
+    if (row.seq !== ++seq) return [];
+    const { node, nodeId } = row.payload;
+    const id = row.type === "canvas.node.added" && node && typeof node === "object" && "id" in node
+      ? node.id : row.type === "canvas.node.updated" ? nodeId : null;
+    if (typeof id !== "string" || !/^[\w-]+$/.test(id)) return [];
+    const batch = byNode.get(id) ?? [];
+    batch.push(row);
+    byNode.set(id, batch);
+  }
+  const receipts = Array.from(byNode, ([id, batch]) => existing.has(id) ? null : matchLegacyDrop(projectId, id, batch, cursor));
+  // The first completed sibling is only evidence for this exact batch and these bytes.
+  const originals = new Map<string, string>();
+  const key = (row: NonNullable<(typeof receipts)[number]>) =>
+    JSON.stringify([row.txn, row.assetId, row.kind, row.contentHash, row.size]);
+  for (const item of receipts) {
+    if (!item || item.seq > cursor) continue;
+    const identity = key(item);
+    if (!originals.has(identity)) originals.set(identity, item.nodeId);
+  }
+  return receipts.flatMap(row => {
+    if (!row || row.seq <= cursor) return [];
+    const sharedNodeId = originals.get(key(row));
+    if (!sharedNodeId) return [];
+    const { nodeId, fileName, position, kind, assetId, contentHash, size } = row;
+    return [{ nodeId, fileName, position, kind, assetId, contentHash, size, sharedNodeId }];
+  });
+}
+
+/** 最后一个完整的 v1 导入批次，只交出可核对的结构凭据。不能跳过坏行或按日志里的路径取文件。 */
+export function readLegacyUploadReceipts(projectId: string, afterSeq: number): LegacyUploadReceipt[] {
+  if (!projectId || !Number.isSafeInteger(afterSeq) || afterSeq <= 0) return [];
+  try {
+    const dir = eventLogDir(projectId);
+    if (!dir) return [];
+    const rows: NomiEvent[] = [];
+    for (const index of listSegments(dir).reverse()) {
+      const entries = parseEntries(segmentPath(dir, index));
+      if (!entries.length) return [];
+      for (const event of entries.reverse()) {
+        if (event?.v !== 1 || !Number.isSafeInteger(event.seq) || event.seq <= 0) return [];
+        if (event.type === "canvas.snapshot.restored") return legacyUploadReceipts(projectId, afterSeq, event, rows.reverse());
+        if (event.source !== "user" || (event.type !== "canvas.node.added" && event.type !== "canvas.node.updated")) return [];
+        rows.push(event);
+      }
+    }
+  } catch {
+    // Missing or unreadable proof leaves the existing reselect action in place.
+  }
+  return [];
 }
 
 /** 读事件(全部段按 seq 升序,截断字段经 sidecar 还原),供轨迹查看/评测/统计消费。接回画布不走这里,走 readRecoveryTail。 */

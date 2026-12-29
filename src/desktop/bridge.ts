@@ -19,6 +19,7 @@ import type { DesktopProductionRunBridge } from './productionRunBridgeTypes'
 import type { CanvasReadSurfaceBridge } from '../../electron/shared/surfacePortBinding'
 import type { CapabilityApplyOutcome } from '../../electron/shared/capabilityApplyReply'
 import type { CanvasAdmission } from '../../electron/shared/canvas/canvasResendDecide'
+import type { LegacyUploadReceipt } from '../../electron/shared/canvas/canvasLegacyUpload'
 import type { CanvasRecoveryEvent } from '../../electron/shared/canvas/canvasRecoveryEvent'
 import type { CanvasScopeStamp } from '../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import type { ApprovedRequest, ApprovedRequestFill } from '../../electron/shared/canvas/approvedRequest'
@@ -287,6 +288,7 @@ export type DesktopBridge = DesktopMediaBridge &
   events?: {
     append: (projectId: string, events: unknown[]) => Promise<{ ok: boolean; count: number; lastSeq: number }>
     recoveryTail: (projectId: string, afterSeq: number) => Promise<CanvasRecoveryEvent[]>
+    legacyUploadReceipts?: (projectId: string, afterSeq: number) => Promise<LegacyUploadReceipt[]>
     generationEtaStats?: (projectId: string) => Promise<{ ok: boolean; stats: unknown[] }>
   }
   /** 提示词库:主进程聚合公开仓库提示词(图/视频)+1h 缓存,renderer 取全量后本地过滤。
