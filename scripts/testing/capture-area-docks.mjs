@@ -76,7 +76,7 @@ const helper = name => import(pathToFileURL(path.join(ux,name+'.mjs')).href)
 const { launchNomiApp } = await helper('_launchApp')
 const { buildWorld } = await helper('_world')
 const { expect, clickOrFail, expectHittable, screenshotSettled } = await helper('_assert')
-const { waitForCanvasViewportSettled, readCanvasViewport, sameCanvasViewport, CANVAS_VIEWPORT_TOLERANCE: tolerance } = await helper('_canvasHit')
+const { findCanvasBlankPoint, waitForCanvasViewportSettled, readCanvasViewport, sameCanvasViewport, CANVAS_VIEWPORT_TOLERANCE: tolerance } = await helper('_canvasHit')
 const { initialPreferences } = await helper('uiDriverOptions')
 const { requireLiveWin } = await helper('_liveWindow')
 const { resizeWindow } = await helper('_timelineProject')
@@ -266,11 +266,11 @@ async function inspect(win,card){
   assert.equal(await outer.locator('[data-composer-host="canvas"]').count(),0)
   await capture(win,'01-open')
   assert.equal(await outer.locator('[data-composer-host="canvas"]').count(),0)
-  // Never wait for pan stability between selecting the card and pressing the menu.
   // Record only trusted events, not parameters, content, IDs, local URLs or selectors from the user.
   const taps=await node.evaluateHandle(el=>{
     const log=[]
     document.addEventListener('pointerdown',event=>{
+      if(event.isTrusted && event.button===1) log.pan={x:event.clientX,y:event.clientY,cardBottom:el.getBoundingClientRect().bottom}
       if(!event.isTrusted || event.button!==0) return
       const target=event.target
       const k=target.closest('[data-toolbar-action-menu="refine"]')?'refine':
@@ -280,10 +280,36 @@ async function inspect(win,card){
     },true)
     return log
   })
-  save('rapid-select')
+  save('select-card')
   await expectHittable(node,'选中竖图')
   await win.mouse.click(box.x+box.width/2,box.y+box.height/2)
   const menu=win.locator('[data-toolbar-action-menu="refine"]:visible').first()
+  // Recreate the remembered position with one real middle drag, independent of the selection animation.
+  const composer=outer.locator('[data-composer-host="canvas"]')
+  await expect(composer).toHaveCount(1,{timeout})
+  await expect(menu).toBeVisible({timeout})
+  const selected=await waitForCanvasViewportSettled(win)
+  const bottom=()=>node.evaluate(el=>el.getBoundingClientRect().bottom)
+  const target=box.y+box.height, from=await bottom(), dy=target-from
+  proof.reposition={selected,target,from,dy}
+  save('restore-card')
+  assert.ok(Math.abs(target-497)<=tolerance.px && dy>tolerance.px,'expected selection to raise this card')
+  const start=await findCanvasBlankPoint(win,{inset:48+Math.ceil(dy)})
+  assert.ok(start,'no blank pane for the full gesture')
+  proof.reposition.start=start
+  await win.mouse.move(start.x,start.y)
+  await win.mouse.down({button:'middle'})
+  try { await win.mouse.move(start.x,start.y+dy,{steps:8}) }
+  finally { await win.mouse.up({button:'middle'}) }
+  const restored=await waitForCanvasViewportSettled(win)
+  proof.reposition.press=await taps.evaluate(log=>log.pan)
+  proof.reposition.restored=restored
+  proof.reposition.bottom=await bottom()
+  save('verify-restored')
+  assert.ok(proof.reposition.press && Math.abs(proof.reposition.press.cardBottom-from)<=tolerance.px,'missing middle drag at rest')
+  assert.ok(sameCanvasViewport(restored,proof.before),'drag did not restore the remembered viewport')
+  assert.ok(Math.abs(proof.reposition.bottom-target)<=tolerance.px,'card moved relative to the canvas')
+  await expect(composer).toHaveCount(1,{timeout})
   await expectHittable(menu,'改图')
   const r=await menu.boundingBox()
   await win.mouse.click(r.x+r.width/2,r.y+r.height/2)
@@ -292,6 +318,7 @@ async function inspect(win,card){
   await taps.dispose()
   save('edited')
   assert.deepEqual(proof.opens.map(t=>t.k),['image','refine','area'])
+  assert.ok(proof.opens.every(t=>Math.abs(t.cardBottom-target)<=tolerance.px),'card drifted before activation')
   await expect(old).toHaveAttribute('data-region-before','false',{timeout})
   await expect.poll(()=>old.evaluate(el=>el.complete && el.naturalWidth===480 && el.naturalHeight===832),{timeout}).toBe(true)
   await expect(button('text')).toBeVisible({timeout})
