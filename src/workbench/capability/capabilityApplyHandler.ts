@@ -43,7 +43,7 @@ import { projectSavedForReceipt } from './projectSavedForReceipt'
 import { handleMcpHostSurfaceOp } from './mcpHostSurfaceOps'
 import { presentStoryboard } from './storyboardPresent'
 import { directorPreviewBlocksOp } from './directorPreviewBlocksOp'
-import { takeApartVideoOp } from './takeApartVideoOp'
+import { agentTakingApart, takeApartVideoOp } from './takeApartVideoOp'
 import { TAKE_APART_VIDEO_OP } from '../../../electron/shared/agentCapabilities/takeApartVideo'
 import { resolveCanvasAssetIdsOp } from '../timeline/agent/mediaToolCall'
 import { handOverShotsOp } from './productionHandOverShotsOp'
@@ -86,6 +86,8 @@ type SpendConfirmPayload = {
    * 只给一个总价，他无从知道自己刚批掉的是 1 次还是 13 次。
    */
   callCount?: number
+  /** 仅本批待读的镜头，不含转写。 */
+  shotCount?: number
   /** 一次动作分几条腿（拆解 = 读图 + 转写）：给了就每条腿一行，取代单独那一行「模型」。 */
   legs?: ReadonlyArray<{ role: 'vision' | 'transcribe'; vendor: string; modelKey: string }>
 }
@@ -209,6 +211,9 @@ async function confirmSpendFromMainProcess(info: SpendConfirmPayload): Promise<{
     confirmLabel: i18n.t(isDeconstruct ? 'runtime.capability.confirmDeconstruct' : 'runtime.capability.confirmGenerate'),
     source: isDeconstruct ? 'user' : 'agent',
     ...(info.quote?.lines?.length ? { quoted: info.quote.lines } : {}),
+    ...(isDeconstruct && info.projectId && info.shotCount && Number.isInteger(info.shotCount)
+      && info.shotCount > 0 && info.shotCount <= callCount && info.quote?.lines?.length === callCount && agentTakingApart(info.nodeId)
+      ? { agentDeconstruction: { projectId: info.projectId, shots: info.shotCount } } : {}),
     details: [
       // 批量确认必须报出「这一下批掉几次调用」，用户才看得出批量有多大。
       ...(callCount ? [{ label: i18n.t('runtime.capability.callCount'), value: String(callCount) }] : []),

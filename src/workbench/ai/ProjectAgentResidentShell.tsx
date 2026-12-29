@@ -49,6 +49,7 @@ import { openAgentPanelFeedback, projectActionFailure, useAgentPanelV4Actions } 
 import { LaneCommandFailure } from './lane/laneCommandFailure'
 import { AgentPanelV4SpendCardBody } from './v4/AgentPanelV4SpendCardBody'
 import { assertAnnouncedCardRendered } from './v4/missingInterventionCard'
+import { useSpendConfirmStore } from '../generationCanvas/spend/spendConfirm'
 import { useRegionEditAskSlot } from './v4/useRegionEditAskSlot'
 import { V4ComposerBanner } from './v4/AgentPanelV4SandboxNotice'
 import { useShotVerifyFeedback } from './resident/useShotVerifyFeedback'
@@ -129,6 +130,15 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
     ? { slot: spend.slot, body: spendBody, handlers: { onConfirm: spend.primary, onReject: spend.discard } }
     : areaAsk
   const activeSlot = paidSlot?.slot ?? data.slot
+  // 同一张确认卡只换展示位置。收起、切项目或别的决定占用此处时，立即还给共用弹窗。
+  const showQuoteHere = React.useCallback((element: HTMLDivElement | null) => {
+    if (!element || !openProjectId) return
+    const agentOutlet = { projectId: openProjectId, element }
+    useSpendConfirmStore.setState({ agentOutlet })
+    return () => {
+      if (useSpendConfirmStore.getState().agentOutlet === agentOutlet) useSpendConfirmStore.setState({ agentOutlet: undefined })
+    }
+  }, [openProjectId])
   // 三条 announce 面各自都说得出「我这里有没有一条在等」。任何一条说有、而槽里最终什么都没画，
   // 在开发/测试里当场抛（`missingInterventionCard.ts`）；打包版里那条链已各自渲成会说话的卡。
   // 它拦的是**下一条**静默分支：新接一个 announce 面而忘了接渲染，CI 当场红。
@@ -525,6 +535,7 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
         {...(projectName ? { filmName: projectName } : {})}
         card={card}
         slot={activeSlot}
+        quoteOutlet={!collapsed && !activeSlot ? showQuoteHere : undefined}
         {...(paidSlot?.body ? { slotBody: paidSlot.body } : {})}
         {...(panelErrorBanner ? { errorBanner: panelErrorBanner } : {})}
         composerBanner={<V4ComposerBanner data={data} actions={actions} written={draft.trim() !== ''} contextOpen={popover === 'context'} />}

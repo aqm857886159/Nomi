@@ -1,4 +1,11 @@
 import React, { type JSX } from 'react'
+import { createPortal } from 'react-dom'
+import { V4SpendBar } from '../../ai/v4/AgentPanelV4SpendBar'
+import { useV4Labels } from '../../ai/v4/agentPanelV4Labels'
+import { balanceOf } from '../../ai/v4/spendCardMoney'
+import { useVendorBalance } from './useVendorBalance'
+import { useSendCostUnit } from './sendCostUnitStore'
+import { resolveQuoteVendorDisplayName } from './useSendCost'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import i18n from '../../../i18n'
@@ -52,6 +59,61 @@ export function SpendConfirmDialog() {
   return pending ? <SpendConfirmCard key={pending.cardKey} pending={pending} /> : null
 }
 
+
+/** #462 图 01。用工作台这次问好的价和原队首的两个动作，助手只提供位置和条形外观。 */
+function DeconstructionBar({ pending, shots, confirm, decline }: {
+  pending: NonNullable<SpendConfirmState['pending']>
+  shots: number
+  confirm: () => void
+  decline: () => void
+}) {
+  const { t, i18n } = useTranslation()
+  const labels = useV4Labels()
+  const [unit] = useSendCostUnit()
+  const lines = pending.quoted ?? []
+  const totals = priceTotalsForDisplay(lines)
+  const first = lines[0]?.vendorKey
+  const vendor = first && totals.unknownCount === 0 && lines.every(line => line.vendorKey === first)
+    ? first : undefined
+  const balance = useVendorBalance(vendor)
+  const vendorName = vendor && resolveQuoteVendorDisplayName(vendor, undefined)
+  const payee = vendor && vendorName ? { vendorKey: vendor, vendorName, balance, topUpUrl: null } : undefined
+  const funds = balanceOf(totals, { locale: i18n.language, unit, payee }, t)
+  const cancel = t('generationCommon.spend.cancel')
+  const amount = funds && payee ? t('agentPanelV4.spendCard.account.balance', { vendor: payee.vendorName, amount: funds.left }) : null
+  return (
+    <section aria-label={pending.title} className="px-2.5 pb-1" onKeyDownCapture={(event) => {
+      if (event.key === 'Enter' && !isConfirmEnter(event)) event.preventDefault()
+      if (event.key === 'Escape' && !event.repeat) {
+        event.preventDefault()
+        event.stopPropagation()
+        decline()
+      }
+    }}>
+      <V4SpendBar
+        data={{ kind: 'spend', title: '', dismissLabel: cancel, confirmLabel: t('runtime.capability.readShots', { count: shots }) }}
+        labels={labels.intervention}
+        body={(
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-caption text-nomi-ink-80 [overflow-wrap:anywhere]">
+            {pending.details?.map(({ label, value }) => (
+              <span className="min-w-0" key={label}><span className="text-nomi-ink-60">{label} </span><bdi>{value}</bdi></span>
+            ))}
+          </div>
+        )}
+        estimate={(
+          <span className="mr-auto flex min-w-0 flex-col">
+            <PriceTotalsEstimate totals={totals} board="cost.batch-card" />
+            {amount ? <span className="text-micro text-nomi-ink-60">{amount}</span> : null}
+          </span>
+        )}
+        onConfirm={confirm}
+        onReject={decline}
+        onPlanToggle={() => {}}
+      />
+    </section>
+  )
+}
+
 function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState['pending']> }) {
   const { t, i18n: activeI18n } = useTranslation()
   const decide = useSpendConfirmStore((state) => state.resolvePending)
@@ -94,6 +156,15 @@ function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState[
   const width = pending.kind === 'contract' ? 680 : isAnchorCheckpoint ? 560 : 380
   const close = (): void => resolvePending(false, 'closed')
   const decline = (): void => resolvePending(false, 'declined')
+  const outlet = useSpendConfirmStore((state) => state.agentOutlet)
+  const agent = pending.agentDeconstruction
+  if (agent && outlet?.projectId === agent.projectId && outlet.element.isConnected) {
+    return createPortal(
+      <DeconstructionBar pending={pending} shots={agent.shots} confirm={primaryAction} decline={decline} />,
+      outlet.element,
+      pending.cardKey,
+    )
+  }
   const agentNotice = pending.kind === 'trust'
     ? t('runtime.capability.trustGateNotice')
     : t(pending.kind === 'plan' ? 'generationCommon.spend.agentNoticePlan' : 'generationCommon.spend.agentNotice')

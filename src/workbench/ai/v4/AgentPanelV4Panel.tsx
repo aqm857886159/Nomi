@@ -67,6 +67,7 @@ export type AgentPanelV4PanelProps = {
   /** 片子剪好那张卡上写的片名（就是项目名）。 */
   filmName?: string
   slot?: InterventionData
+  quoteOutlet?: React.Ref<HTMLDivElement>
   /**
    * 介入槽的**卡体**。付费卡放指向元素 + 一行只读摘要 + 说明行（`AgentPanelV4SpendCardBody`，SpendCardQ1 板）。
    * 其余 kind 不传 = 槽照旧渲染它自己的摘要与参数 chip。
@@ -235,6 +236,7 @@ export function AgentPanelV4Panel({
   empty,
   filmName,
   slot,
+  quoteOutlet,
   slotBody,
   slotWaiting,
   errorBanner,
@@ -580,6 +582,7 @@ export function AgentPanelV4Panel({
           drawRow={drawRow}
           onUndo={(toolCallId) => stableFlowHandlers?.onUndoTool?.(toolCallId)}
         />
+        {quoteOutlet ? <div ref={quoteOutlet} className="shrink-0 empty:hidden" /> : null}
         <V4InterventionSlot
           slot={slot}
           slotBody={slotBody}

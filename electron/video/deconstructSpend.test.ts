@@ -104,7 +104,7 @@ describe("问几次", () => {
     expect(sent()).toEqual(upTo(shots, audio));
     expect(fs.readdirSync(ledgerDir())).toHaveLength(shots + (audio ? 1 : 0));
     if (!asked) return;
-    expect(cards()[0]).toMatchObject({ intent: "deconstruct", projectName: "雨夜", nodeId: "table-1", callCount: sent().length,
+    expect(cards()[0]).toMatchObject({ intent: "deconstruct", projectName: "雨夜", nodeId: "table-1", callCount: sent().length, shotCount: shots,
       legs: [{ role: "vision", vendor: "reader", modelKey: "eyes-1" }, ...(audio ? [{ role: "transcribe", vendor: "reader", modelKey: "ears-1" }] : [])] });
     expect(cards()[0].quote.lines).toHaveLength(sent().length);
   });
@@ -150,7 +150,7 @@ describe("断了重来，不重买", () => {
     answer = reading;
     const table = await deconstruct({ origin: { kind: "remote" } });
     expect(sent()).toEqual([5, 6]);
-    expect(cards().at(-1)).toMatchObject({ callCount: 2 });
+    expect(cards().at(-1)).toMatchObject({ callCount: 2, shotCount: 2 });
     expect(table.shots.map((shot) => shot.visual)).toEqual(upTo(6).map((nth) => `第 ${nth} 镜`));
     expect(table.shots[0].dialogue).toBe("你好");
 
@@ -176,7 +176,7 @@ describe("断了重来，不重买", () => {
     expect(await deconstruct()).toMatchObject({ failedShotIndexes: [2] });
     answer = reading;
     expect(await deconstruct({ origin: { kind: "remote" } })).toMatchObject({ failedShotIndexes: [] });
-    expect(cards()).toMatchObject([{ callCount: 1 }]);
+    expect(cards()).toMatchObject([{ callCount: 1, shotCount: 1 }]);
     expect(sent()).toEqual([1, 2, 2, 3]);
   });
 

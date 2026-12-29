@@ -113,7 +113,8 @@ export async function askForAppBatch(input: {
       projectId: input.projectId, projectName: input.projectName, nodeId: input.nodeId,
       intent: "deconstruct", vendor: first.vendorKey, modelKey: first.modelKey, prompt: "",
       quote: { quoteId: randomUUID(), lines, totals: sumPricesByUnit(lines) },
-      callCount: lines.length, legs,
+      // 只报这次还要读的镜头。已读过的已被滤掉，转写另算一次调用。
+      callCount: lines.length, shotCount: input.lines.filter((line) => line.role === "vision").length, legs,
     }) as { confirmed?: boolean } | null;
     if (reply?.confirmed !== true) return null;
   }
