@@ -73,6 +73,7 @@ describe('regionEditFirstDemo（图 32：图上框一块第一次）', () => {
     surfaceHost?.remove()
     surfaceHost = null
     vi.useRealTimers()
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
@@ -176,8 +177,8 @@ describe('regionEditFirstDemo（图 32：图上框一块第一次）', () => {
     const rect = { x: 0.2, y: 0.2, width: 0.4, height: 0.4 }
 
     // 1) 未画框但有 demo 时：渲染 data-region-demo-box 与 data-region-demo-cursor，且无真实 data-region-box。
-    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 300 })
-    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 400 })
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(300)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400)
     await act(async () => {
       root!.render(
         <ImageCropGridOverlay
@@ -204,7 +205,7 @@ describe('regionEditFirstDemo（图 32：图上框一块第一次）', () => {
     expect(host.querySelector('[data-region-demo-cursor]')).not.toBeNull()
     expect(host.querySelector('[data-region-box]')).toBeNull()
 
-    // 2) 已有框时，按下未拖动（<=4px）或 pointercancel 不触发 onDrawn。
+    // 2) 已有框时，手抖不改框。画出同一新框后，只有正常松手才把光标交给写字框。
     await act(async () => {
       root!.render(
         <ImageCropGridOverlay
@@ -228,18 +229,30 @@ describe('regionEditFirstDemo（图 32：图上框一块第一次）', () => {
       )
     })
     const layer = host.querySelector<HTMLDivElement>('[data-region-edit="edit"]')!
+    // jsdom 没有布局。拖动按实际图片矩形折算，不按外层容器的 clientWidth/Height 折算。
+    const stage = layer.querySelector<HTMLElement>('[data-crop-stage]')!
+    stage.getBoundingClientRect = () => new DOMRect(20, 10, 300, 400)
     layer.setPointerCapture = () => undefined
     await act(async () => {
       layer.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 50, clientY: 50 }))
-      layer.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 51, clientY: 50 }))
+      layer.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 54, clientY: 50 }))
+      layer.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 54, clientY: 50 }))
     })
+    expect(onRect).not.toHaveBeenCalled()
     expect(onDrawn).not.toHaveBeenCalled()
 
-    await act(async () => {
-      layer.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 50, clientY: 50 }))
-      layer.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 150, clientY: 160 }))
-      layer.dispatchEvent(new MouseEvent('pointercancel', { bubbles: true, clientX: 150, clientY: 160 }))
-    })
-    expect(onDrawn).not.toHaveBeenCalled()
+    const end = { bubbles: true, clientX: 170, clientY: 210 }
+    for (const finish of ['pointercancel', 'pointerup']) {
+      onRect.mockClear()
+      await act(async () => {
+        layer.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 50, clientY: 50 }))
+        layer.dispatchEvent(new MouseEvent('pointermove', end))
+      })
+      expect(onRect).toHaveBeenCalledTimes(1)
+      expect(onRect).toHaveBeenCalledWith({ x: 0.1, y: 0.1, width: 0.4, height: 0.4 })
+      expect(onDrawn).not.toHaveBeenCalled()
+      await act(async () => { layer.dispatchEvent(new MouseEvent(finish, end)) })
+      expect(onDrawn).toHaveBeenCalledTimes(finish === 'pointercancel' ? 0 : 1)
+    }
   })
 })
