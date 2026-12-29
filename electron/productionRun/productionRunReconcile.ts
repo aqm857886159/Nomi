@@ -2,6 +2,7 @@
 // 覆盖三条人工核对路径：user_checked_abandon（兼容 submission_unknown 与 reconciling，原子释放 unsettled/reserved 预留）、
 // not_found（仅 submission_unknown）与 found（仅 submission_unknown，切 reconciling 并触发后台查单）。
 
+import { desktopT } from '../desktopStrings'
 import { productionJobOpenAs } from '../shared/productionJobOpenAs'
 import type { ProductionRunRepository } from './productionRunRepository'
 import type { ProductionRun, RunCommand, RunCommandResult } from './productionRunTypes'
@@ -60,7 +61,7 @@ export function applyJobReconcile(
     })
   }
   if (outcome !== 'found') throw new Error('Invalid production reconciliation outcome')
-  if (!job.providerTaskId) throw new Error('尚未收到供应商任务标识，不能自动恢复；请保持暂停并联系供应商核对')
+  if (!job.providerTaskId) throw new Error(desktopT('production.resume.noTaskId'))
   const result = repository.execute(projectId, runId, {
     ...runCommand,
     type: 'job.status',
