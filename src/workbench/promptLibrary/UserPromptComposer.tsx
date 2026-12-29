@@ -4,6 +4,11 @@ import { cn } from '../../utils/cn'
 import { DecisionBar } from '../../design'
 import type { LibraryPrompt, PromptMediaType } from '../api/promptLibraryApi'
 import type { UserPromptDraft } from './useUserPrompts'
+import {
+  clearUnsavedPromptComposerSession,
+  readUnsavedPromptComposerSession,
+  writeUnsavedPromptComposerSession,
+} from './userPromptList'
 
 type Props = {
   /** 传入则为编辑态(预填),否则新建态。 */
@@ -14,22 +19,8 @@ type Props = {
 
 const TYPE_OPTIONS: PromptMediaType[] = ['image', 'video']
 
-export type UnsavedPromptComposerSession =
-  | { mode: 'create'; title: string; prompt: string; promptType: PromptMediaType }
-  | { mode: 'edit'; editing: LibraryPrompt; title: string; prompt: string; promptType: PromptMediaType }
-
-let unsavedComposerSession: UnsavedPromptComposerSession | null = null
-
-export function readUnsavedPromptComposerSession(): UnsavedPromptComposerSession | null {
-  return unsavedComposerSession
-}
-
-export function clearUnsavedPromptComposerSession(): void {
-  unsavedComposerSession = null
-}
-
 function restoredDraft(initial?: LibraryPrompt | null): { title: string; prompt: string; promptType: PromptMediaType } {
-  const saved = unsavedComposerSession
+  const saved = readUnsavedPromptComposerSession()
   if (saved && (initial ? saved.mode === 'edit' && saved.editing.id === initial.id : saved.mode === 'create')) {
     return { title: saved.title, prompt: saved.prompt, promptType: saved.promptType }
   }
@@ -58,14 +49,15 @@ export function UserPromptComposer({ initial, onSubmit, onCancel }: Props): JSX.
       ? title !== (initial.title ?? '') || prompt !== initial.prompt || promptType !== initial.promptType
       : Boolean(title.trim() || prompt.trim())
     if (!dirty) {
-      if (unsavedComposerSession && (initial ? unsavedComposerSession.mode === 'edit' && unsavedComposerSession.editing.id === initial.id : unsavedComposerSession.mode === 'create')) {
-        unsavedComposerSession = null
+      const saved = readUnsavedPromptComposerSession()
+      if (saved && (initial ? saved.mode === 'edit' && saved.editing.id === initial.id : saved.mode === 'create')) {
+        clearUnsavedPromptComposerSession()
       }
       return
     }
-    unsavedComposerSession = initial
+    writeUnsavedPromptComposerSession(initial
       ? { mode: 'edit', editing: initial, title, prompt, promptType }
-      : { mode: 'create', title, prompt, promptType }
+      : { mode: 'create', title, prompt, promptType })
   }, [initial, title, prompt, promptType])
 
   const cancel = () => {

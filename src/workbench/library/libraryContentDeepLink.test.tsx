@@ -14,7 +14,7 @@ import {
   setContentDeepLinkDeferred,
   useContentDeepLinkHost,
 } from './libraryContentDeepLink'
-import { clearUnsavedPromptComposerSession } from '../promptLibrary/UserPromptComposer'
+import { clearUnsavedPromptComposerSession } from '../promptLibrary/userPromptList'
 
 const mockState = vi.hoisted(() => ({
   toasts: [] as Array<{ message: string; id?: string }>,
@@ -266,6 +266,8 @@ describe('libraryContentDeepLink', () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, 'Unsaved ad prompt draft')
       textarea.dispatchEvent(new Event('input', { bubbles: true }))
     })
+    // Clicking New again while already composing must keep the saved draft intact.
+    act(() => toolbar.querySelector<HTMLButtonElement>('[data-prompt-new]')!.click())
 
     // Simulate switching away to Skills (unmounting PromptLibraryContent).
     await act(async () => root.render(<SkillLibraryContent host="page" toolbarHost={null} />))

@@ -22,11 +22,8 @@ import { isBuiltinPromptSourceId } from '../../../electron/shared/contracts/prom
 import { usePromptLibrary } from './usePromptLibrary'
 import { useUserPrompts } from './useUserPrompts'
 import { PromptCard } from './PromptCard'
-import {
-  clearUnsavedPromptComposerSession,
-  readUnsavedPromptComposerSession,
-  UserPromptComposer,
-} from './UserPromptComposer'
+import { UserPromptComposer } from './UserPromptComposer'
+import { clearUnsavedPromptComposerSession, readUnsavedPromptComposerSession } from './userPromptList'
 import { PromptPreviewOverlay } from './PromptPreviewOverlay'
 import { promptDisplayTitle } from './promptDisplay'
 import { markLibraryUsed, sortByLibraryUsage, useLibraryUsageVersion } from '../library/libraryDiscovery'
@@ -156,14 +153,15 @@ export function PromptLibraryContent({ host, toolbarHost, className }: PromptLib
   }, [t])
 
   const handleNew = React.useCallback(() => {
-    clearUnsavedPromptComposerSession()
+    if (readUnsavedPromptComposerSession()?.mode !== 'create') clearUnsavedPromptComposerSession()
     setEditing(null)
     setComposing(true)
     setCategory(LIBRARY_SECTION_MINE)
     setQuery('')
   }, [])
   const handleEdit = React.useCallback((prompt: LibraryPrompt) => {
-    clearUnsavedPromptComposerSession()
+    const saved = readUnsavedPromptComposerSession()
+    if (saved?.mode !== 'edit' || saved.editing.id !== prompt.id) clearUnsavedPromptComposerSession()
     setSelected(null)
     setComposing(false)
     setEditing(prompt)
