@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { workspaceNodeToAssetRef } from './assetTypes'
+import { assetAspectRatio, canvasNodeToAssetRefs, workspaceNodeToAssetRef } from './assetTypes'
 import { assetToDragPayload } from './assetLibraryUsage'
 import type { DesktopAssetDto } from '../../desktop/bridge'
 import { assetRefFromDesktopAsset, kindFromDesktopAsset, mergeProjectLibraryAssets, parseProjectNames } from './useAllProjectAssets'
@@ -45,6 +45,32 @@ describe('useAllProjectAssets display metadata', () => {
       origin: { source: 'project', projectId: 'project-2', relativePath: 'assets/imported/portrait.png' },
     })
     expect(ref?.origin).not.toHaveProperty('projectName')
+  })
+
+  it('projects each canvas version at its own aspect ratio after switching back to the first image', () => {
+    const projectId = 'project-2'
+    const relativePath = 'assets/imported/rotated.png'
+    const receipt = assetRefFromDesktopAsset(desktopAsset({
+      data: { relativePath, mediaType: 'image', width: 256, height: 288 },
+    }))!
+    const original = { id: 'original', type: 'image' as const, url: 'nomi-local://asset/project-2/assets/imported/original.png', createdAt: 1 }
+    const rotated = { id: 'rotated', type: 'image' as const, url: receipt.renderUrl, createdAt: 2 }
+    const canvas = canvasNodeToAssetRefs({
+      id: 'shot', title: 'Shot', kind: 'image', position: { x: 0, y: 0 },
+      result: original, history: [rotated, original], meta: { imageWidth: 288, imageHeight: 256 },
+    })
+    expect(canvas.map(assetAspectRatio)).toEqual([288 / 256, undefined])
+    const library = { projectId, byUrl: new Map([[receipt.renderUrl, receipt]]), usageContext: 'canvas' as const }
+    const cards = mergeProjectLibraryAssets(canvas, [receipt], [], library)
+    expect(cards.map(asset => [asset.ownerResultId, assetAspectRatio(asset)])).toEqual([
+      ['rotated', 256 / 288], ['original', 288 / 256],
+    ])
+    expect(assetToDragPayload(cards[0])).toMatchObject({
+      renderUrl: receipt.renderUrl, dimensions: { width: 256, height: 288 }, origin: canvas[1].origin,
+    })
+    expect(mergeProjectLibraryAssets(canvas, [], [], { ...library, projectId: 'other' })[0].dimensions).toBeUndefined()
+    const preview = { ...canvas[1], thumbUrl: receipt.renderUrl }
+    expect(mergeProjectLibraryAssets([preview], [], [], library)[0]).toBe(preview)
   })
 
   it('reads an existing ratio when a DTO has no complete dimension pair', () => {

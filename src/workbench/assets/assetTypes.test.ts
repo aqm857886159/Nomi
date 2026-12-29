@@ -49,9 +49,10 @@ describe('canvasNodeToAssetRefs', () => {
   })
 
   it('includes non-primary history results once', () => {
-    const first = { id: 'r1', type: 'image', url: 'a.png', createdAt: 1 } as never
-    const second = { id: 'r2', type: 'image', url: 'b.png', createdAt: 2 } as never
-    const refs = canvasNodeToAssetRefs(canvasNode({ result: first, history: [first, second] }))
+    const first = { id: 'r1', type: 'image', url: 'a.png', createdAt: 1 } as const
+    const second = { id: 'r2', type: 'image', url: 'b.png', createdAt: 2, raw: { width: 256, height: 288 } } as const
+    const refs = canvasNodeToAssetRefs(canvasNode({ result: first, history: [first, second], meta: { imageWidth: 288, imageHeight: 256 } }))
+    expect(refs.map(assetAspectRatio)).toEqual([288 / 256, 256 / 288])
     expect(refs.map((ref) => ref.ownerResultId)).toEqual(['r1', 'r2'])
   })
 

@@ -153,7 +153,8 @@ export function AssetLibraryContent({
     return withoutFilesAwaitingTrash(assets)
   }, [canvasAssets, pendingDeletionVersion])
   const { allSourceAssets, projectSourceAssets } = useProjectLibraryAssets({
-    projectId: usageContext === 'timeline' ? projectId : null,
+    projectId: usageContext === 'timeline' || sourceFilter === 'project' ? projectId : null,
+    usageContext,
     allProjectAssets, canvasAssets, workspaceProjectAssets, order, listedFiles,
     filter: includeAudio ? filterPlayableAssets : filterCanvasLibraryAssets,
   })

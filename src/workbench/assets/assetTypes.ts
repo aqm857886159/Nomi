@@ -156,26 +156,25 @@ export function assetAspectRatio(asset: Pick<AssetRef, 'dimensions' | 'aspectRat
   return finiteAspectRatio(fromDimensions ?? asset.aspectRatio)
 }
 
-/** 这份结果存着多长：生成时记在结果上；上传、播放时量到的记在节点上，只算当前这一份。 */
-function storedDurationSeconds(node: GenerationCanvasNode, result: GenerationNodeResult): number | undefined {
-  const measured = result.url === node.result?.url ? node.meta?.[result.type === 'audio' ? 'durationSec' : 'videoDuration'] : undefined
-  return [result.durationSeconds, measured].find((value): value is number => typeof value === 'number' && value > 0)
-}
-
 /** 画布节点 → 全部媒体 AssetRef；主结果与 history 去重展开，同一节点多图不再只露主图。 */
 export function canvasNodeToAssetRefs(node: GenerationCanvasNode): AssetRef[] {
   return listNodeMediaResults(node).filter(isAssetResult).map((result) => {
     const identity = resultIdentity(result)
     const renderUrl = String(result.url || result.thumbnailUrl || '').trim()
     const thumbUrl = String(result.thumbnailUrl || '').trim()
-    const mediaMetadata = assetMetadataFieldsFromMetadata(node.meta, result.type)
+    // 节点量到的是当前原件。历史版本只取自己的结果或素材登记，不能沿用另一版的画幅。
+    const current = node.result?.type === result.type
+      && (result.url ? result.url === node.result.url : identity === resultIdentity(node.result))
+    const measured = current ? node.meta : undefined
+    const mediaMetadata = assetMetadataFieldsFromMetadata(measured, result.type)
     const resultMetadata = assetMetadataFieldsFromMetadata(result, result.type)
     const rawMetadata = assetMetadataFieldsFromMetadata(result.raw, result.type)
     const dimensions = mediaMetadata.dimensions ?? resultMetadata.dimensions ?? rawMetadata.dimensions
     const aspectRatio = dimensions
       ? dimensions.width / dimensions.height
       : mediaMetadata.aspectRatio ?? resultMetadata.aspectRatio ?? rawMetadata.aspectRatio
-    const durationSeconds = storedDurationSeconds(node, result)
+    const durationSeconds = [result.durationSeconds, measured?.[result.type === 'audio' ? 'durationSec' : 'videoDuration']]
+      .find((value): value is number => typeof value === 'number' && value > 0)
     return {
       id: `${node.id}:${identity}`,
       kind: result.type,
