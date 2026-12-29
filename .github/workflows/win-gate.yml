@@ -117,7 +117,7 @@ jobs:
 
   windows-conversation:
     name: Conversation upgrade on Windows
-    if: github.repository == 'aqm857886159/Nomi' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/confirm-upgrade-conversation-windows' && inputs.ref == '771a11260f0676033446ad24567ec3a35c38f195'
+    if: github.repository == 'aqm857886159/Nomi' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/confirm-upgrade-conversation-windows' && inputs.ref == '7abff33225a04d0c1074fe9bb22fb67128bfea5e'
     runs-on: windows-2025
     timeout-minutes: 15
     permissions:
@@ -142,7 +142,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v7
         with:
-          ref: '771a11260f0676033446ad24567ec3a35c38f195'
+          ref: '7abff33225a04d0c1074fe9bb22fb67128bfea5e'
           path: .tmp/current
           persist-credentials: false
       - name: Install each pinned version without postinstall scripts
@@ -164,7 +164,7 @@ jobs:
           $env:LOCALAPPDATA = Join-Path $base 'local'
           Set-Location .tmp/current
           $probe = [uri]::new((Join-Path $fixture 'observe-self.mjs')).AbsoluteUri
-          & node --import tsx --import $probe (Join-Path $fixture 'lane-upgrade.mjs') --legacy ../old --current . --head '771a11260f0676033446ad24567ec3a35c38f195' 2>&1 | Tee-Object -FilePath $out
+          & node --import tsx --import $probe (Join-Path $fixture 'lane-upgrade.mjs') --legacy ../old --current . --head '7abff33225a04d0c1074fe9bb22fb67128bfea5e' 2>&1 | Tee-Object -FilePath $out
           $code = $LASTEXITCODE
           $lines = Get-Content -LiteralPath $out | Where-Object { $_.StartsWith('{') } | ForEach-Object { ConvertFrom-Json -InputObject $_ }
           $proof = @($lines | Where-Object { $_.kind -eq 'process-elevation' })
