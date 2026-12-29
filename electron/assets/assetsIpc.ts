@@ -219,6 +219,14 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
   ipcMain.handle("nomi:assets:missing-files", async (event, payload) => {
     assertTrustedSender(event);
     const urls = (payload as { urls?: unknown } | null)?.urls;
+    if (payload?.verifyUploadContent !== undefined) {
+      const projectId = payload.verifyUploadContent?.projectId;
+      if (typeof projectId !== "string" || !Array.isArray(urls) || urls.length > 500 || !urls.every((url) => typeof url === "string")) {
+        throw new Error("Invalid upload verification request");
+      }
+      const { unverifiedLocalUploads } = await import("./localAssetFile");
+      return unverifiedLocalUploads(projectId, urls);
+    }
     const { missingLocalAssets } = await import("./localAssetFile");
     return missingLocalAssets(Array.isArray(urls) ? urls.filter((url): url is string => typeof url === "string") : []);
   });
