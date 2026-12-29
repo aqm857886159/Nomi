@@ -10,7 +10,7 @@ import { isVisualAnchor } from '../../../generationCanvas/agent/storyboardPrompt
 import { isAnchorFrozen } from '../../../../../electron/shared/canvas/anchorBible'
 import { hasUsableResult, storyboardRowScopeItem } from '../../../generationCanvas/runner/generationScopeFacts'
 import { classifyGenerationScope } from '../../../../../electron/shared/agentCapabilities/generationShotScope'
-import { missingRequiredSlots, plannedFirstFrameSlot, referencedVisualAnchors, resolveShotArchetypeMode, shotBindsAnchor, shotModelChoice } from '../shotRow/shotRowModel'
+import { missingRequiredSlots, referencedVisualAnchors, resolveShotArchetypeMode, shotBindsAnchor, shotModelChoice } from '../shotRow/shotRowModel'
 import { findAnchorNode, findShotFrameNode, findShotKeyframeNode, findShotNode, storedAnchorImage } from './storyboardNodeBinding'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
 import { peekVendorPreferenceOrder } from '../../../common/useVendorPreference'
@@ -36,11 +36,6 @@ import { peekVendorPreferenceOrder } from '../../../common/useVendorPreference'
  */
 export const SHOT_ROW_STATUSES = ['ready', 'anchor-ignored', 'missing-required', 'generating', 'failed', 'recoverable', 'done', 'locked'] as const
 export type ShotRowStatus = (typeof SHOT_ROW_STATUSES)[number]
-
-export type PlannedFirstFrame = {
-  slotKind: ArchetypeReferenceSlot['kind']
-  url: string | null
-}
 
 /** 单张画面的执行态（停在原格展示进度、结果或失败原因与单独重试）。 */
 export type ShotFrameExecState = {
@@ -74,11 +69,6 @@ export type ShotRowExec = {
    * **参考列的红格**都读这一份——参考列不再自己拿「必填 + 没绑定」另判一遍（0.22.0 误报）。
    */
   missingSlots: ArchetypeReferenceSlot[]
-  /**
-   * 计划首帧：生成时首帧图落进的那个槽 + 首帧图已出来时的缩略图（还没出来 = null）。
-   * 参考列把它画进那一格——那一格生成时本来就会被首帧填上。没开首帧 / 本模式收不下 → null。
-   */
-  plannedFirstFrame: PlannedFirstFrame | null
   /**
    * 参考已变（v5 §v3-3）：本行产物生成时用的参考图版本（吃参考节点的 meta.refSnapshot，
    * 提交时由 runner 打戳）与锚节点**当前** result 不一致的锚。done 态才亮
@@ -210,10 +200,6 @@ export function deriveShotRowExec(input: {
   const ignoredAnchors = ignoredShotAnchors(plan, shot, mode)
 
   const missingSlots = missingRequiredSlots(mode, shot, plan.anchors)
-  const plannedSlot = plannedFirstFrameSlot(mode, shot)
-  const plannedFirstFrame: PlannedFirstFrame | null = plannedSlot
-    ? { slotKind: plannedSlot.kind, url: keyframeNode && hasUsableResult(keyframeNode) ? resultDisplayUrl(keyframeNode) : null }
-    : null
   const locked = Boolean(node && isAnchorFrozen(node) && hasUsableResult(node))
   const generating = isNodeActive(node) || Boolean(activeFrameNode)
   const failedNode = isNodeFailed(node) ? node : failedFrameNode
@@ -252,7 +238,6 @@ export function deriveShotRowExec(input: {
     failedNode,
     ignoredAnchors,
     missingSlots,
-    plannedFirstFrame,
     changedRefs,
     resultUrl: resultDisplayUrl(node),
     progressPercent: typeof percent === 'number' && Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : null,
@@ -337,7 +322,6 @@ export function deriveNodeRowExec(
     failedNode,
     ignoredAnchors: [],
     missingSlots: [],
-    plannedFirstFrame: null,
     changedRefs: [],
     resultUrl: resultDisplayUrl(node),
     progressPercent: typeof percent === 'number' && Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : null,

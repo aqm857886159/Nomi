@@ -184,7 +184,6 @@ export const zhStoryboardEditor = {
   },
   slot: {
     plannedFirstFrame: '本镜首帧',
-    plannedFirstFrameTitle: '{{label}}：生成时用这一镜的首帧图填这一格',
     moreAria_one: '还有 {{count}} 个参考槽，点开看全部',
     moreAria_other: '还有 {{count}} 个参考槽，点开看全部',
   },
@@ -572,7 +571,6 @@ export const enStoryboardEditor = {
   },
   slot: {
     plannedFirstFrame: 'First frame',
-    plannedFirstFrameTitle: '{{label}}: filled with the first-frame image of this shot at generation',
     moreAria_one: '1 more reference field — open to see it',
     moreAria_other: '{{count}} more reference fields — open to see them all',
   },

@@ -538,7 +538,6 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
                   mention={mentionSearch ? { search: mentionSearch, upload: mentionUpload, start: startMention } : undefined}
                   canSwitchMode={referenceRow.canSwitchMode}
                   notice={referenceNotice}
-                  planned={exec?.plannedFirstFrame ?? null}
                   layout={{ placement: 'above' }}
                 />
                 <ReferenceNamesContext.Provider value={referenceChipNames}>

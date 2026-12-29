@@ -304,7 +304,6 @@ describe('deriveStoryboardBatch（批量分桶 = footer 同一份）', () => {
       recoverableNode: null, failedNode: null,
       ignoredAnchors: [],
       missingSlots: [],
-      plannedFirstFrame: null,
       changedRefs: [],
       resultUrl: null,
       progressPercent: null,

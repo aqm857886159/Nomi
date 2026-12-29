@@ -25,8 +25,8 @@ vi.mock('../../../generationCanvas/nodes/DeferredNodeMedia', () => ({
  * 「缺必填参考」只有一份判据（exec.missingSlots）——0.22.0 误报的第二半。
  *
  * APIMart Seedance 2.0 图生视频只有一个 image_ref 槽（min 1）。开了首帧的行在生成时把首帧图发进这个槽：
- * 生成前、生成后都**不算缺**；视觉列的参考条里最前面是一格只读的「本镜首帧」（出图前是虚线占位，出图后就是那张图）。
- * 2026-10-06 起参考在视觉列（`ShotReferenceStrip`），「缺」的红只在预览框（`missing-required`）上说一次。
+ * 生成前、生成后都**不算缺**；首帧本身已经在上方的画面条（`data-shot-frame-position="1"`）里呈现，
+ * 不再在参考条里重复画一格只读占位（`data-storyboard-ref-planned`）。
  */
 
 const DESIGN = 'design-1'
@@ -62,13 +62,6 @@ function renderRow(shot: PlanShot, nodes: GenerationCanvasNode[] = []): string {
   })))
 }
 
-/** 视觉列里的参考条（从 data-storyboard-refs 起到内容列开始）。 */
-function referenceStrip(html: string): string {
-  const start = html.indexOf('data-storyboard-refs=')
-  expect(start, 'row renders the reference strip').toBeGreaterThan(-1)
-  const end = html.indexOf('data-storyboard-content-column', start)
-  return html.slice(start, end === -1 ? undefined : end)
-}
 const missingFrame = (html: string): boolean => html.includes('data-storyboard-frame="missing-required"')
 
 /** 组件测试用的固定 owner：值写死、编辑不写回。设计实验室那份（src/devlab/designLab/fixedEditorOwner.ts）只给实验室用，
@@ -78,27 +71,29 @@ function fixedEditorOwner<V>(value: V): NomiEditorOwner<V> {
 }
 
 describe('分镜行视觉列 × 计划首帧（APIMart Seedance 2.0 图生视频）', () => {
-  it('生成前：不算缺（预览框不红），参考条最前面是「本镜首帧」占位', () => {
+  it('生成前：不算缺（预览框不红），不再在参考条里画多余的计划首帧占位格', () => {
     const html = renderRow(shotOf())
     expect(missingFrame(html)).toBe(false)
-    expect(referenceStrip(html)).toContain('data-storyboard-ref-planned="first-frame"')
+    expect(html).toContain('data-shot-frame-position="1"')
+    expect(html).not.toContain('data-storyboard-ref-planned')
   })
 
-  it('首帧图出来之后：参考条里那一格就是那张首帧图', () => {
+  it('首帧图出来之后：不算缺，画面条第 1 张就是那张首帧图', () => {
     const html = renderRow(shotOf(), [keyframeNode('nomi-local://asset/kf-1.png')])
     expect(missingFrame(html)).toBe(false)
-    expect(referenceStrip(html)).toContain('src="nomi-local://asset/kf-1.png"')
+    expect(html).toContain('data-shot-frame-position="1"')
+    expect(html).toContain('src="nomi-local://asset/kf-1.png"')
+    expect(html).not.toContain('data-storyboard-ref-planned')
   })
 
   it('整镜生成完之后：仍不红（此前生成后照样画成红色必填）', () => {
     const html = renderRow(shotOf(), [keyframeNode('nomi-local://asset/kf-1.png'), videoNode()])
     expect(missingFrame(html)).toBe(false)
-    expect(referenceStrip(html)).toContain('src="nomi-local://asset/kf-1.png"')
+    expect(html).toContain('src="nomi-local://asset/kf-1.png"')
   })
 
-  it('对照：没开首帧 → 这一镜确实缺，预览框红，参考条里没有计划首帧', () => {
+  it('对照：没开首帧 → 这一镜确实缺，预览框红', () => {
     const html = renderRow(shotOf({ frames: undefined }))
     expect(missingFrame(html)).toBe(true)
-    expect(html).not.toContain('data-storyboard-ref-planned')
   })
 })

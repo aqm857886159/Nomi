@@ -18,8 +18,7 @@ import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import { assertKeyframeReferenceBindings, bindingsOf, type ReferenceBindingMap } from './shotReferenceSlots'
 import { modeTakingReferences, placeReference, type ReferenceOwner, type RefusedReference } from './shotReferencePlacement'
 import type { ReferenceNotice } from './shotReferenceEdits'
-import type { PlannedFirstFrame } from '../exec/storyboardRowStatus'
-import { IconPhoto, IconPlus } from '../../../../vendor/tablerIcons'
+import { IconPlus } from '../../../../vendor/tablerIcons'
 import { useStoryboardRowNarrow } from './storyboardRowDensity'
 import { cn } from '../../../../utils/cn'
 import { densityBox } from './shotFrameGeometry'
@@ -62,11 +61,6 @@ type Props = {
   canSwitchMode: boolean
   /** 图没放进去时说的那句话，一行一份：提示词里 @、粘贴放不下，说在同一个地方。 */
   notice: ReferenceNotice
-  /**
-   * 计划首帧（图片+视频镜：生成时先出首帧图、再把它发进这一槽）。排在最前面，没有 ×、没有序号——
-   * 它不是用户摆的参考（删不掉也换不了），也不是提示词里的芯片；还没出图时是一格虚线占位。
-   */
-  planned?: PlannedFirstFrame | null
   requireAll?: boolean
   /** 始终保留「+」加参考入口；模型真不收参考图时置灰并悬停说明原因。 */
   alwaysShowAdd?: boolean
@@ -153,16 +147,15 @@ function isStripEmpty(parts: {
   tileCount: number
   canAdd: boolean
   showDisabledAdd: boolean
-  planned: Props['planned']
   mentionEntry: Props['mention']
   noticeMessage: string | null
   bindingError: string
 }): boolean {
-  return parts.tileCount === 0 && !parts.canAdd && !parts.showDisabledAdd && !parts.planned && !parts.mentionEntry && !parts.noticeMessage && !parts.bindingError
+  return parts.tileCount === 0 && !parts.canAdd && !parts.showDisabledAdd && !parts.mentionEntry && !parts.noticeMessage && !parts.bindingError
 }
 
 export default function ShotReferenceStrip({
-  mode, archetype, bindings, onEdit, onRemove, onInsertMention, mention, canSwitchMode, notice, planned, layout, requireAll, alwaysShowAdd, disabledAddReason,
+  mode, archetype, bindings, onEdit, onRemove, onInsertMention, mention, canSwitchMode, notice, layout, requireAll, alwaysShowAdd, disabledAddReason,
 }: Props): JSX.Element | null {
   const { t } = useTranslation()
   const projectId = useOpenProjectId()
@@ -189,7 +182,7 @@ export default function ShotReferenceStrip({
   const bindingError = keyframeBindingError(mode, bindings, requireAll)
   const mentionEntry = !mode && !archetype ? mention : undefined
   const showDisabledAdd = Boolean(alwaysShowAdd && !canAdd && !mentionEntry)
-  if (isStripEmpty({ tileCount: tiles.length, canAdd, showDisabledAdd, planned, mentionEntry, noticeMessage: notice.message, bindingError })) return null
+  if (isStripEmpty({ tileCount: tiles.length, canAdd, showDisabledAdd, mentionEntry, noticeMessage: notice.message, bindingError })) return null
 
   const place = (asset: { url: string; kind: AssetKind; name?: string; sourceNodeId?: string }): boolean => {
     const tried: { refused?: RefusedReference; error?: string } = {}
@@ -262,7 +255,7 @@ export default function ShotReferenceStrip({
   // 窄档只排一行：放得下几格（含「+」）就放几张，其余收进「+N」。宽档折行，全摆。
   const perRow = Math.max(1, Math.floor((width + GAP) / (size + GAP)))
   const perColumn = right ? Math.max(1, Math.floor((height + GAP) / (size + GAP))) : 0
-  const reserved = (canAdd ? 1 : 0) + (planned ? 1 : 0)
+  const reserved = canAdd ? 1 : 0
   // 放得下的格数：竖版 = 右边那条带的列数 × 行数；横版窄档 = 一行；横版宽档折行不限。
   const capacity = above ? Number.POSITIVE_INFINITY : right ? perRow * perColumn : narrow ? perRow : Number.POSITIVE_INFINITY
   const fold = tiles.length + reserved > capacity
@@ -308,20 +301,6 @@ export default function ShotReferenceStrip({
           ) : null,
         } : null}
       >
-        {planned ? (
-          <span title={t('storyboardEditor.slot.plannedFirstFrameTitle', { label: translateModelDisplayText(declared.get(planned.slotKind)?.label ?? '') })} data-storyboard-ref-planned="first-frame">
-            {planned.url ? (
-              <AssetTile
-                className={tileClass}
-                asset={{ id: planned.url, kind: 'image', name: t('storyboardEditor.slot.plannedFirstFrame'), renderUrl: planned.url, source: 'project', origin: { source: 'project', projectId: '', relativePath: '' } }}
-              />
-            ) : (
-              <span className="grid place-items-center rounded-nomi-sm border border-dashed border-nomi-ink-20 bg-nomi-ink-05 text-nomi-ink-30" style={{ width: size, height: size }} aria-hidden>
-                <IconPhoto size={14} stroke={1.6} />
-              </span>
-            )}
-          </span>
-        ) : null}
         {shown.map(renderTile)}
         {showDisabledAdd ? renderDisabledAddTile(tileClass, t('storyboardEditor.row.atRefAria'), disabledAddReason) : null}
         {fold && hidden > 0 ? (
