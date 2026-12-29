@@ -34,6 +34,17 @@ export async function openStoryboardEditor(win, target = { pick: 'first' }, wher
   const rows = typeof target === 'string'
     ? tree.locator(`[data-storyboard-row="${target}"]`)
     : tree.locator('[data-storyboard-row]')
+  if ((await rows.count()) === 0) {
+    const starterTrigger = typeof target === 'string'
+      ? tree.locator(`[data-starter-storyboard-id="${target}"]`).first()
+      : tree.locator('[data-starter-storyboard-id]').first()
+    if ((await starterTrigger.count()) > 0) {
+      await starterTrigger.locator('xpath=ancestor::*[@data-document-row][1]').hover()
+      await clickOrFail(starterTrigger, `${label}：打开空项目自带的分镜方案`)
+      await expectVisible(win.locator('.workbench-storyboard:visible').first(), `${label}：点了起始分镜入口，分镜编辑器没有出现`)
+      return
+    }
+  }
   const row = typeof target === 'string' ? rows.first() : target.pick === 'last' ? rows.last() : rows.first()
   await expectVisible(row, `${label}：左栏里没有这份分镜方案`)
   // 点方案行里真正的按钮（行容器的正中间在悬停探头 / 更多操作按钮出现时可能落在别的东西上）。

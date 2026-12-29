@@ -25,6 +25,9 @@ export const zhCreationAi = {
     rename: '重命名',
     duplicateStoryboard: '复制方案',
     keepOneDocument: '项目至少需要保留一篇文稿',
+    blankSheetPrompt: '写第一句，或者整篇贴进来',
+    shotCount_one: '{{count}} 镜',
+    shotCount_other: '{{count}} 镜',
   },
   editor: {
     placeholder: '贴入产品文案、广告需求，或写下脚本与故事。选中一段可拆成镜头，拆整篇点右上「拆成镜头」。',
@@ -183,6 +186,9 @@ export const enCreationAi = {
     rename: 'Rename',
     duplicateStoryboard: 'Duplicate Storyboard',
     keepOneDocument: 'A project must keep at least one document',
+    blankSheetPrompt: 'Write a line, or paste the whole script',
+    shotCount_one: '{{count}} shot',
+    shotCount_other: '{{count}} shots',
   },
   editor: {
     placeholder: 'Paste a product brief, ad copy, or script. Select a passage to turn into shots, or click “To shots” at the top right for the whole draft.',

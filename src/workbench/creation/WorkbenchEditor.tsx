@@ -32,6 +32,7 @@ import {
   type DocumentTextReader,
 } from './documentWriteTarget'
 import { documentSessionState, overrideDocumentSessionPort, type DocumentSessionPort } from '../project/documentSessionPort'
+import { useCreationEditorFocusRequest } from './creationEditorFocus'
 import { sameDocumentContent } from './sameDocumentContent'
 
 // 工具栏分组：格式按语义分 4 簇（文字 / 标题段落 / 列表 / 插入）靠左，历史（撤销/重做）推到右端。
@@ -220,6 +221,13 @@ export default function WorkbenchEditor(): JSX.Element {
     },
     [editor],
   )
+
+  const creationEditorVisible = useWorkbenchStore((state) => state.workspaceMode === 'creation' && state.activeStoryboardId === null)
+  const focusEditorForDrawer = React.useCallback(() => {
+    focusEditorFromGutter()
+    return Boolean(editor && !editor.isDestroyed && typeof document !== 'undefined' && document.activeElement === editor.view.dom)
+  }, [editor, focusEditorFromGutter])
+  useCreationEditorFocusRequest(documentId, Boolean(creationEditorVisible && isEditorReady(editor)), focusEditorForDrawer)
 
   const handleScrollAreaMouseDownCapture = React.useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {

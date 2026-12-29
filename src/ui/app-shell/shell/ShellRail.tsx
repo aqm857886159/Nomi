@@ -18,6 +18,7 @@ import { cn } from '../../../utils/cn'
 import { lazyWithChunkBoundary } from '../../chunkBoundary'
 import type { CategoryTreeActions } from '../../../workbench/sidebar/CategoryTree'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
+import { createAndOpenCreationDocument, useCreationEditorFocusStore } from '../../../workbench/creation/creationEditorFocus'
 import DocumentListSidebar from '../../../workbench/creation/DocumentListSidebar'
 import { SHELL_ASSET_DRAWER_WIDTH, SHELL_DRAWER_WIDTH, SHELL_RAIL_WIDTH, SHELL_TOPBAR_HEIGHT } from '../shellGeometry'
 import { useShellLayoutStore, type ShellDrawerItem } from './shellLayoutStore'
@@ -190,7 +191,6 @@ export function ShellRail({ projectId }: { projectId: string | null }): JSX.Elem
   const collapsed = useShellLayoutStore((state) => state.railCollapsed)
   const setCollapsed = useShellLayoutStore((state) => state.setRailCollapsed)
   const drawerWidths = useShellLayoutStore((state) => state.drawerWidth)
-  const addWorkbenchDocument = useWorkbenchStore((state) => state.addWorkbenchDocument)
   const [open, setOpen] = React.useState<ShellDrawerItem | null>(null)
   const categoryActions = React.useRef<CategoryTreeActions>(null)
   const [railNode, setRailNode] = React.useState<HTMLElement | null>(null)
@@ -222,6 +222,7 @@ export function ShellRail({ projectId }: { projectId: string | null }): JSX.Elem
   const activeDocumentId = useWorkbenchStore((state) => state.activeDocumentId)
   const activeStoryboardId = useWorkbenchStore((state) => state.activeStoryboardId)
   const workspaceMode = useWorkbenchStore((state) => state.workspaceMode)
+  const editorFocusSeq = useCreationEditorFocusStore((state) => state.request?.seq ?? 0)
   const selectionKey = `${activeDocumentId ?? ''}|${activeStoryboardId ?? ''}|${workspaceMode}`
   const lastSelectionKey = React.useRef(selectionKey)
   React.useEffect(() => {
@@ -229,6 +230,12 @@ export function ShellRail({ projectId }: { projectId: string | null }): JSX.Elem
     lastSelectionKey.current = selectionKey
     setOpen(null)
   }, [selectionKey])
+  const lastEditorFocusSeq = React.useRef(editorFocusSeq)
+  React.useEffect(() => {
+    if (editorFocusSeq <= 0 || editorFocusSeq === lastEditorFocusSeq.current) return
+    lastEditorFocusSeq.current = editorFocusSeq
+    setOpen(null)
+  }, [editorFocusSeq])
 
   // 切项目 = 收起抽屉（旧探索栏「切项目收起左栏」那一条的新家）。
   React.useEffect(() => { setOpen(null) }, [projectId])
@@ -269,7 +276,7 @@ export function ShellRail({ projectId }: { projectId: string | null }): JSX.Elem
   const toggle = (item: ShellDrawerItem) => setOpen((current) => (current === item ? null : item))
   const width = open ? drawerWidths[open] ?? (open === 'assets' ? SHELL_ASSET_DRAWER_WIDTH : SHELL_DRAWER_WIDTH) : SHELL_DRAWER_WIDTH
   const headerAction = open === 'docs'
-    ? <WorkbenchIconButton icon={<IconPlus size={16} stroke={1.5} />} label={t('creationAi.documentList.newDocumentAria')} size="sm" onClick={() => addWorkbenchDocument()} />
+    ? <WorkbenchIconButton icon={<IconPlus size={16} stroke={1.5} />} label={t('creationAi.documentList.newDocumentAria')} size="sm" onClick={() => createAndOpenCreationDocument()} />
     : open === 'catalog'
       ? <WorkbenchIconButton icon={<IconPlus size={16} stroke={1.5} />} label={t('sidebar.newGroup')} size="sm" onClick={() => categoryActions.current?.startCategory()} />
       : null
