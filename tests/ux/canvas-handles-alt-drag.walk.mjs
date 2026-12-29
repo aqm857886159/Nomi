@@ -10,48 +10,45 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //
 // 驱动：真实 Electron + 真实鼠标 / 键盘（Playwright mouse / keyboard，Alt 由 keyboard.down 按住，
 // 与真人按住 Option 拖动同一种输入）。项目以磁盘上的 project.json 打开（与用户打开自己的项目同一路径），
-// 媒体用登记表里的真实 4K HEVC 视频派生：两张 4K PNG 帧 + 一段 4 秒原码流切片（不转码，仍是 10-bit HEVC）。
+// 媒体用仓库自带的已登记真实素材（video-ai-shot-640x360 + deriveRegisteredFrames 抽帧），夜跑每晚可跑。
 //
 // 用法：
-//   export NOMI_REAL_MEDIA_DIR="$HOME/Desktop/视频/"
 //   pnpm run build && node tests/ux/canvas-handles-alt-drag.walk.mjs [zh-CN|en] [label]
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
-import ffmpegPath from 'ffmpeg-static'
-import { launchNomiApp, repoRoot } from './_launchApp.mjs'
+import { launchNomiApp } from './_launchApp.mjs'
 import { expect, expectAbsent, proveProbe, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
 import { findCanvasBlankPoint, findFrameDragHandlePoint, findNodeHitPoint, CANVAS_FRAME_SELECTOR, CANVAS_STAGE_SELECTOR } from './_canvasHit.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
+import { deriveRegisteredFrames, requireRealMediaAssets } from './fixtures/realMedia.mjs'
 import { createCanvasPerformanceFixture } from './fixtures/canvas-performance-fixture.mjs'
-import { canvasControlsHelpDialog, canvasControlsHelpTrigger, collapseAgentPanel, openCanvasControlsHelp } from './_shell.mjs'
+import { canvasControlsHelpDialog, canvasControlsHelpTrigger, canvasZoomInAboveDetailLine, collapseAgentPanel, openCanvasControlsHelp } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const LOCALE = process.argv[2] === 'en' ? 'en' : 'zh-CN'
-const LABEL = process.argv[3] || 'run'
-const shotsDir = path.join(repoRoot, 'tests/ux/shots/canvas-handles-alt-drag', `${LABEL}-${LOCALE}`)
-fs.rmSync(shotsDir, { recursive: true, force: true })
-fs.mkdirSync(shotsDir, { recursive: true })
+const LABEL = process.argv[3] && !process.argv[3].startsWith('-') ? process.argv[3] : 'run'
+const shotsDir = walkEvidenceDir()
 
-// ── 真实素材（缺即红，不退回合成素材）。
-const { assets } = requireRealMediaAssets(['video-4k-hevc-10bit', 'image-4k-png'])
-const sourceVideo = assets.get('video-4k-hevc-10bit').file
-const derivedSpec = assets.get('image-4k-png').spec
+// ── 随仓真实素材（缺即红，不退回合成素材；不依赖本机私有目录，夜跑可直接运行）。
+const { assets } = requireRealMediaAssets(['video-ai-shot-640x360'])
+const sourceVideo = assets.get('video-ai-shot-640x360')
 const temp = makeTempDir('nomi-handles-alt-')
 const PROJECT_ID = 'project-handles-alt-drag'
 const fixture = createCanvasPerformanceFixture({ projectsDir: path.join(temp, 'projects'), scale: 'empty', projectId: PROJECT_ID, projectName: 'Alt 拖动复制验收' })
 const mediaDir = path.join(fixture.projectRoot, 'assets', 'imported')
 fs.mkdirSync(mediaDir, { recursive: true })
-for (const [name, at] of [['frame-a.png', '00:00:05'], ['frame-b.png', '00:00:40']]) {
-  const file = path.join(mediaDir, name)
-  execFileSync(ffmpegPath, ['-y', '-ss', at, '-i', sourceVideo, '-frames:v', '1', file], { stdio: 'pipe' })
-  if (fs.statSync(file).size < derivedSpec.minBytes) throw new Error(`抽帧 ${name} 过小，多半黑帧`)
-}
-execFileSync(ffmpegPath, ['-y', '-ss', '00:00:10', '-i', sourceVideo, '-t', '4', '-c', 'copy', '-an', path.join(mediaDir, 'clip.mov')], { stdio: 'pipe' })
+deriveRegisteredFrames('image-ai-shot-frame-png', mediaDir, [
+  { at: '0.5', name: 'frame-a.png' },
+  { at: '2.5', name: 'frame-b.png' },
+])
+fs.copyFileSync(sourceVideo.file, path.join(mediaDir, 'clip.mp4'))
 const url = (name) => `nomi-local://asset/${PROJECT_ID}/assets/imported/${name}`
 const imageResult = (id, name) => ({ id, type: 'image', url: url(name), thumbnailUrl: url(name), createdAt: 1 })
-const IMAGE_META = { imageWidth: 3840, imageHeight: 2160, imageAspectRatio: 16 / 9 }
+const IMAGE_META = {
+  imageWidth: sourceVideo.spec.width,
+  imageHeight: sourceVideo.spec.height,
+  imageAspectRatio: sourceVideo.spec.width / sourceVideo.spec.height,
+}
 
 // ── 画布：每一种节点各一张（GENERATION_NODE_KINDS 全表，走查按 kind 逐个选中验「+」圈），
 // 一张带两个版本的图片卡（结果堆叠），一个装着两张图的框，一条从 A 连到 B 的边（B 未选中时边要点得到）。
@@ -87,7 +84,7 @@ const nodes = KINDS.map((kind, index) => {
   // 分镜表的卡面由表格文档驱动（meta.shotTable 必填）；这是 createDeconstructionShotTable 产出的空表原样。
   if (kind === 'shot_table') node.meta = { shotTable: SHOT_TABLE }
   if (kind === 'video') {
-    const result = { id: 'video-r1', type: 'video', url: url('clip.mov'), createdAt: 1 }
+    const result = { id: 'video-r1', type: 'video', url: url('clip.mp4'), createdAt: 1 }
     Object.assign(node, { result, history: [result], status: 'success' })
   }
   return node
@@ -283,6 +280,16 @@ async function undoOnce() {
   await win.keyboard.press(`${MOD}+z`)
   await waitForVisualQuiescence(win)
 }
+/** 延后媒体加载（DeferredNodeImage）在两帧壳绘 + requestIdleCallback 后才挂 <img>，用 Playwright 定位器等它真正上屏再读 src。 */
+async function waitNodeImageSrc(id) {
+  const img = win.locator(`${sel(id)} img`).first()
+  try {
+    await expect(img).toBeVisible({ timeout: stationTimeout() })
+    return await img.getAttribute('src')
+  } catch {
+    return null
+  }
+}
 async function stageBlankTarget(avoid = []) {
   // 舞台里一个离所有卡都远的空白点，用作「松手点」。
   const stage = await rectOf(CANVAS_STAGE_SELECTOR)
@@ -456,6 +463,9 @@ try {
     await shot('03-edge-beside-unselected-card-clickable')
   }
 
+  // ═══ B 组前放大到细节线以上：模拟创作者正常编辑缩放，避免失选卡退回轻量档、同时消除低缩放下阈值步长放大 ═══
+  await canvasZoomInAboveDetailLine(win, 'B 组前放大到细节线以上')
+
   // ═══ B1 Alt/⌥ 拖节点 → 副本落在松手处、原件不动、⌘Z 一次撤掉 ═══
   {
     const grab = await selectNode('kind-image')
@@ -476,12 +486,22 @@ try {
     const added = (await nodeIds()).filter((id) => !before.includes(id))
     const copy = added[0] ? await nodePosition(added[0]) : null
     const originalAfter = await nodePosition('kind-image')
-    // 抓点在卡上的相对位置保持不变 → 副本左上 = 原件左上 + (松手 - 抓点)。
+    // 抓点在卡上的相对位置保持不变 → 副本左上 = 原件左上 + (松手 - 抓点)；
+    // React Flow 拖动阈值按屏幕像素吃掉起步 2px，所以同时核「相对普通拖动一致（≤2 画布 px）」与「屏幕落点偏差 ≤3 px」。
     const expected = { x: originalBefore.x + (targetCanvas.x - grabCanvas.x), y: originalBefore.y + (targetCanvas.y - grabCanvas.y) }
     const deviation = copy ? { dx: Math.round(copy.x - expected.x), dy: Math.round(copy.y - expected.y) } : null
-    results.altDragNode = { added, deviation, originalMoved: { dx: Math.round(originalAfter.x - originalBefore.x), dy: Math.round(originalAfter.y - originalBefore.y) } }
+    const vsPlainDrag = copy && moved ? { dx: Math.round(copy.x - moved.x), dy: Math.round(copy.y - moved.y) } : null
+    const screenDeviation = copy ? { dx: Math.round((copy.x - expected.x) * vp.zoom), dy: Math.round((copy.y - expected.y) * vp.zoom) } : null
+    const copyImgUrl = added[0] ? await waitNodeImageSrc(added[0]) : null
+    results.altDragNode = { added, deviation, vsPlainDrag, screenDeviation, copyImgUrl, originalMoved: { dx: Math.round(originalAfter.x - originalBefore.x), dy: Math.round(originalAfter.y - originalBefore.y) } }
     check(added.length === 1, 'B1·Alt 拖节点多出一张副本', added)
-    check(deviation && Math.abs(deviation.dx) <= 2 && Math.abs(deviation.dy) <= 2, 'B1·副本落在松手处（抓点偏差 ≤2 画布 px）', deviation)
+    check(
+      vsPlainDrag && Math.abs(vsPlainDrag.dx) <= 2 && Math.abs(vsPlainDrag.dy) <= 2
+        && screenDeviation && Math.abs(screenDeviation.dx) <= 3 && Math.abs(screenDeviation.dy) <= 3,
+      'B1·副本落在松手处（与普通拖动一致 ≤2 画布 px，屏幕偏差 ≤3 px）',
+      { vsPlainDrag, screenDeviation, deviation },
+    )
+    check(Boolean(copyImgUrl && copyImgUrl.includes('frame-a.png')), 'B1·副本保留原卡画面', { copyImgUrl })
     check(results.altDragNode.originalMoved.dx === 0 && results.altDragNode.originalMoved.dy === 0, 'B1·原件原地不动', results.altDragNode.originalMoved)
     await shot('04-alt-drag-node')
     await undoOnce()
@@ -553,7 +573,7 @@ try {
     await humanDrag(grab2, target2, { alt: true })
     const added = (await nodeIds()).filter((id) => !before.includes(id))
     const copy = added[0] ? await rectOf(sel(added[0])) : null
-    const copyUrl = added[0] ? await win.evaluate((s) => document.querySelector(s)?.querySelector('img')?.getAttribute('src') ?? null, sel(added[0])) : null
+    const copyUrl = added[0] ? await waitNodeImageSrc(added[0]) : null
     const deviation = copy ? { dx: Math.round(copy.cx - target2.x), dy: Math.round(copy.cy - target2.y) } : null
     const versionCards = await grid.locator('[data-version-identity]').count()
     results.altDragResult = { added, deviation, copyUrl, versionCards }
@@ -588,6 +608,8 @@ try {
     await shot('08-paste-at-pointer')
 
     // 鼠标离开舞台（移到窗口左上角外沿）→ 落在舞台中央。
+    // 放大到细节线以上后原卡在舞台中央附近，先平移到空白处避免触发重叠避让偏移。
+    await bringIntoView({ x: 3000, y: 3000 })
     const before2 = await nodeIds()
     await win.mouse.move(2, 2, { steps: 4 })
     await win.keyboard.press(`${MOD}+v`)
