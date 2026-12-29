@@ -288,7 +288,7 @@ export function prepareHeadlessTaskParams(
   return { extras: accepted, checkedVideoMode };
 }
 
-/** 不派发的调用方只读取参数。 */
+/** @internal 只给测试用。保留只读取参数的断言入口，发送和计价都用 prepareHeadlessTaskParams。 */
 export function applyHeadlessParamDefaults(...args: Parameters<typeof prepareHeadlessTaskParams>): Record<string, unknown> | undefined {
   return prepareHeadlessTaskParams(...args).extras;
 }
