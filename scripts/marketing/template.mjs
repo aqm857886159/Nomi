@@ -1,6 +1,5 @@
 import { PLAY_TRIANGLE_SVG, renderFilmFrame, siteMediaExists } from './films.mjs'
 import { localizedRoutes } from './routes.mjs'
-import fs from 'node:fs'
 import { formatExpiry, fillTemplate, versionedAsset } from './community-qr.mjs'
 import { contentByLocale, homeShot } from './content.mjs'
 import { renderDownloadBand } from './library/common.mjs'
