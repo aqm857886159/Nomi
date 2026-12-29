@@ -196,7 +196,7 @@ export function pinnedCatalogSelection(
   const registered = rows[0]
   const kindMismatch = !matching.length && registered?.enabled && registered.kind !== kind
     && canDiagnoseKindMismatch(registered.availability, vendor)
-  return { rows, registered, usable: matching.find((row) => row.availability.usable), kindMismatch }
+  return { rows, matching, registered, usable: matching.find((row) => row.availability.usable), kindMismatch }
 }
 
 export async function resolveExecutableNodeFromCatalog(
@@ -223,7 +223,7 @@ export async function resolveExecutableNodeFromCatalog(
   const pinnedVendor = vendors.find((row) => row.key === vendor)
   if (modelKey && pinnedVendor?.enabled) {
     try {
-      const { rows, registered, usable, kindMismatch } = pinnedCatalogSelection(
+      const { rows, matching, registered, usable, kindMismatch } = pinnedCatalogSelection(
         await listCatalogModels({ vendorKey: vendor }), pinnedVendor, modelKey, catalogKindForNode(node),
       )
       if (usable) return { ...node, meta: projectCatalogExecutionMeta(node.meta || {}, usable.meta) }
