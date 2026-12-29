@@ -109,11 +109,77 @@ function emitTools(receipts: readonly ToolReceipt[], unresolved: ReadonlySet<Too
   return out
 }
 
+type FlowTiming = {
+  turns: readonly { turnId: string; createdAt: string; updatedAt: string }[]
+  liveTurnId?: string
+  elapsedSeconds: number
+}
+
+function isStretchRunning(
+  stretch: readonly V4FlowItem[],
+  receipts: readonly ToolReceipt[],
+  turn: FlowTiming['turns'][number] | undefined,
+  timing: FlowTiming | undefined,
+  live: boolean | undefined,
+  awaitingUser: boolean | undefined,
+  index: number,
+  end: number,
+  lastUserIndex: number,
+  flowLength: number,
+): boolean {
+  if (turn) return timing?.liveTurnId === turn.turnId
+  if (live === false) return false
+  const tail = stretch[stretch.length - 1]
+  const stretchSettledByAssistant = stretch.some(item => item.kind === 'assistant' && item.status === 'interrupted')
+    || (tail?.kind === 'assistant' && tail.status !== 'streaming')
+  const inLiveTail = live === true && !awaitingUser && index > lastUserIndex
+    && end === flowLength && !stretchSettledByAssistant
+  if (inLiveTail) return true
+  if (awaitingUser || (live !== undefined && index <= lastUserIndex)) return false
+  return receipts.some(receipt => receipt.status === 'input-streaming' || receipt.status === 'input-available')
+    || stretch.some(item => item.kind === 'thinking'
+      ? item.streaming === true
+      : item.kind === 'assistant' && item.status === 'streaming')
+}
+
+function countActiveRetries(attempts: readonly ToolReceipt[], currentActive: ToolReceipt | undefined): number {
+  if (!currentActive || currentActive.rereadAfterHandEdit) return 0
+  const activeIndex = attempts.lastIndexOf(currentActive)
+  const activeKey = retryKey(currentActive)
+  let currentRetries = 0
+  for (let i = activeIndex - 1; i >= 0; i -= 1) {
+    const prior = attempts[i]!
+    if (retryKey(prior) !== activeKey) continue
+    if (prior.status === 'output-error') currentRetries += 1
+    else break
+  }
+  return currentRetries
+}
+
+function resolveProcessLabel(params: {
+  running: boolean
+  activeProgress: string | undefined
+  attempt: number
+  currentActive: ToolReceipt | undefined
+  streamingAssistant: boolean
+  streamingThoughtLabel: string | undefined
+  summaryLabel: string
+  t: Translate
+}): string {
+  const { running, activeProgress, attempt, currentActive, streamingAssistant, streamingThoughtLabel, summaryLabel, t } = params
+  if (!running) return summaryLabel
+  if (activeProgress) return activeProgress
+  if (attempt > 0) return t('agentPanelV4.processAttempt', { count: attempt })
+  if (currentActive) return currentActive.label
+  if (streamingAssistant) return summaryLabel
+  return streamingThoughtLabel || t('agentPanelV4.thinkingLabel')
+}
+
 /** One process per work stretch. Assistant text remains visible even before a call. */
 export function collapseV4Flow(
   flow: readonly V4FlowItem[],
   t: Translate,
-  timing?: { turns: readonly { turnId: string; createdAt: string; updatedAt: string }[]; liveTurnId?: string; elapsedSeconds: number },
+  timing?: FlowTiming,
   live?: boolean,
   awaitingUser?: boolean,
 ): readonly V4FlowItem[] {
@@ -132,20 +198,7 @@ export function collapseV4Flow(
     if (!receipts.length) { out.push(...stretch); index = end; continue }
     const last = receipts[receipts.length - 1]!
     const turn = timing?.turns.find(entry => entry.turnId === last.turnId)
-    const tail = stretch[stretch.length - 1]
-    const stretchSettledByAssistant = stretch.some(item => item.kind === 'assistant' && item.status === 'interrupted')
-      || (tail?.kind === 'assistant' && tail.status !== 'streaming')
-    const inLiveTail = live === true && !awaitingUser && index > lastUserIndex
-      && end === flow.length && !stretchSettledByAssistant
-    const running = turn
-      ? timing?.liveTurnId === turn.turnId
-      : live === false
-        ? false
-        : inLiveTail
-          || (!awaitingUser && (live === undefined || index > lastUserIndex)
-            && (receipts.some(receipt => receipt.status === 'input-streaming' || receipt.status === 'input-available')
-              || stretch.some(item => item.kind === 'thinking' ? item.streaming === true
-                : item.kind === 'assistant' && item.status === 'streaming')))
+    const running = isStretchRunning(stretch, receipts, turn, timing, live, awaitingUser, index, end, lastUserIndex, flow.length)
     const work = stretch.filter(item => item.kind !== 'assistant')
     const attempts = receipts.filter(receipt => !receipt.rereadAfterHandEdit)
     // An unsuccessful attempt counts as a retry only if the same operation was attempted again.
@@ -179,17 +232,7 @@ export function collapseV4Flow(
     })
     const activeReceipts = receipts.filter(receipt => receipt.status === 'input-streaming' || receipt.status === 'input-available')
     const currentActive = activeReceipts.at(-1)
-    let currentRetries = 0
-    if (running && currentActive && !currentActive.rereadAfterHandEdit) {
-      const activeIndex = attempts.lastIndexOf(currentActive)
-      const activeKey = retryKey(currentActive)
-      for (let i = activeIndex - 1; i >= 0; i -= 1) {
-        const prior = attempts[i]!
-        if (retryKey(prior) !== activeKey) continue
-        if (prior.status === 'output-error') currentRetries += 1
-        else break
-      }
-    }
+    const currentRetries = running ? countActiveRetries(attempts, currentActive) : 0
     // 回合中说重试（2026-09-21 用户拍板②）：摘要一句「第 N 次尝试」，展开才见那句灰字。
     const attempt = currentRetries > 0 ? currentRetries + 1 : 0
     const activeProgress = activeReceipts.filter(receipt => receipt.progress).at(-1)?.progress
@@ -206,16 +249,16 @@ export function collapseV4Flow(
       // 展开才见的那句灰字。**不做成一条 thinking 明细**：明细里的 kind 有各自的契约
       // （C77：跑着的过程行不摆思考明细），借它的壳说别的话迟早撞车。
       ...(attempt > 0 ? { retryNote: t('agentPanelV4.processRetryingDetail') } : {}),
-      label: running
-        ? activeProgress
-          ?? (attempt > 0
-            ? t('agentPanelV4.processAttempt', { count: attempt })
-            : currentActive
-              ? currentActive.label
-              : streamingAssistant
-                ? summaryLabel
-                : streamingThought?.label || t('agentPanelV4.thinkingLabel'))
-        : summaryLabel,
+      label: resolveProcessLabel({
+        running,
+        activeProgress,
+        attempt,
+        currentActive,
+        streamingAssistant,
+        streamingThoughtLabel: streamingThought?.label,
+        summaryLabel,
+        t,
+      }),
       ...(elapsed ? { elapsed } : {}), details,
       segments: work.flatMap(item => item.kind === 'thinking' ? [item.meta || item.label] : []),
     })
