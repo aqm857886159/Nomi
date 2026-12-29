@@ -9,9 +9,14 @@ import {
   registerProjectCanvasReadSurfaceCoordinator,
   type ProjectCanvasReadSurfaceCoordinator,
 } from '../../../workbench/project/projectCanvasReadSurface'
+import {
+  shareProjectCreation,
+  type InFlightSlot,
+  type ProjectCreationOutcome,
+} from '../../../workbench/project/projectCreationFlight'
 import { createTimelineHistory } from '../../../workbench/history/historyMiddleware'
 import { commitTimelineEdit, shownTimeline } from '../../../workbench/timeline/timelineCommit'
-import { useWorkbenchStore } from '../../../workbench/workbenchStore'
+import { useWorkbenchStore, type WorkspaceMode } from '../../../workbench/workbenchStore'
 import { executeHelpTutorial } from './ShellHelpTutorials'
 
 const { write, readImageAspectRatio, readVideoMetadata } = vi.hoisted(() => ({
@@ -238,5 +243,101 @@ describe('ShellHelpTutorials runtime invariants（#2639 review regressions）', 
     expect(useGenerationViewStore.getState().inspectorKey).toBeNull()
     expect(useGenerationCanvasStore.getState().nodes).toHaveLength(1)
     expect(useGenerationCanvasStore.getState().nodes[0]?.result?.type).toBe('image')
+  })
+
+  it('普通新建仍在落盘时从项目库点教程：复用真实单飞槽位，只建一个普通项目且绝不写入样片', async () => {
+    const slot: InFlightSlot<ProjectCreationOutcome> = { current: null }
+    const createdProjects: string[] = []
+    let releaseNormalCreate!: (projectId: string) => void
+    const normalCreateGate = new Promise<string>((resolve) => {
+      releaseNormalCreate = resolve
+    })
+
+    const createAndOpenProject = (spec: { workspaceMode: WorkspaceMode; project: () => Promise<string> }) =>
+      shareProjectCreation(slot, async () => {
+        const projectId = await spec.project()
+        createdProjects.push(projectId)
+        useWorkbenchStore.getState().setWorkspaceMode(spec.workspaceMode)
+        await openProject(projectId)
+        return { projectId, opened: true }
+      })
+
+    // 第一笔：普通「新建项目」先占住真实 shareInFlight 单飞槽位，落盘尚未返回。
+    const normalFlight = createAndOpenProject({
+      workspaceMode: 'creation',
+      project: () => normalCreateGate,
+    })
+
+    // 第二笔：在第一笔挂起期间，从项目库问号点「剪一条片子」。
+    const createTutorialProject = vi.fn(async () => 'proj-tutorial')
+    const tutorialFlight = executeHelpTutorial('cut-film', {
+      inProject: false,
+      openFirstFilm: vi.fn(),
+      createAndOpenProject,
+      createProject: createTutorialProject,
+      setWorkspaceMode: (mode) => useWorkbenchStore.getState().setWorkspaceMode(mode),
+      setActiveCategoryId: (categoryId) => useWorkbenchStore.getState().setActiveCategoryId(categoryId),
+      t: i18n.t,
+    })
+
+    releaseNormalCreate('proj-normal')
+    const [normalOutcome] = await Promise.all([normalFlight, tutorialFlight])
+
+    expect(normalOutcome).toEqual({ projectId: 'proj-normal', opened: true })
+    expect(createdProjects).toEqual(['proj-normal'])
+    expect(createTutorialProject).not.toHaveBeenCalled()
+    expect(write).not.toHaveBeenCalled()
+    expect(useWorkbenchStore.getState().workspaceMode).toBe('creation')
+    expect(shownTimeline(useWorkbenchStore.getState()).tracks.every((track) => track.clips.length === 0)).toBe(true)
+  })
+
+  it('两条不同教程并发点击：单飞去重只建一个项目，且只让最先启动的那条写入教程内容', async () => {
+    const slot: InFlightSlot<ProjectCreationOutcome> = { current: null }
+    const createdProjects: string[] = []
+    let releaseFirstTutorial!: (projectId: string) => void
+    const firstTutorialGate = new Promise<string>((resolve) => {
+      releaseFirstTutorial = resolve
+    })
+
+    const createAndOpenProject = (spec: { workspaceMode: WorkspaceMode; project: () => Promise<string> }) =>
+      shareProjectCreation(slot, async () => {
+        const projectId = await spec.project()
+        createdProjects.push(projectId)
+        useWorkbenchStore.getState().setWorkspaceMode(spec.workspaceMode)
+        await openProject(projectId)
+        return { projectId, opened: true }
+      })
+
+    const firstCreateProject = vi.fn(() => firstTutorialGate)
+    const secondCreateProject = vi.fn(async () => 'proj-change-area')
+
+    const firstTutorial = executeHelpTutorial('cut-film', {
+      inProject: false,
+      openFirstFilm: vi.fn(),
+      createAndOpenProject,
+      createProject: firstCreateProject,
+      setWorkspaceMode: (mode) => useWorkbenchStore.getState().setWorkspaceMode(mode),
+      setActiveCategoryId: (categoryId) => useWorkbenchStore.getState().setActiveCategoryId(categoryId),
+      t: i18n.t,
+    })
+    const secondTutorial = executeHelpTutorial('change-area', {
+      inProject: false,
+      openFirstFilm: vi.fn(),
+      createAndOpenProject,
+      createProject: secondCreateProject,
+      setWorkspaceMode: (mode) => useWorkbenchStore.getState().setWorkspaceMode(mode),
+      setActiveCategoryId: (categoryId) => useWorkbenchStore.getState().setActiveCategoryId(categoryId),
+      t: i18n.t,
+    })
+
+    releaseFirstTutorial('proj-cut')
+    await Promise.all([firstTutorial, secondTutorial])
+
+    expect(createdProjects).toEqual(['proj-cut'])
+    expect(firstCreateProject).toHaveBeenCalledTimes(1)
+    expect(secondCreateProject).not.toHaveBeenCalled()
+    expect(useWorkbenchStore.getState().workspaceMode).toBe('preview')
+    expect(shownTimeline(useWorkbenchStore.getState()).tracks.some((track) => track.clips.length > 0)).toBe(true)
+    expect(useGenerationCanvasStore.getState().nodes).toHaveLength(0)
   })
 })

@@ -80,7 +80,7 @@ import { SpendConfirmHost } from './generationCanvas/spend/SpendConfirmDialog'
 import { runAssetSurfaceMigrations } from './assets/assetSurfaceMigration'
 import { ProductionCanvasLandingHost } from './production/ProductionCanvasLandingHost'
 import { ProjectHydrationSupersededError, createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSurface, type ProjectHydrationEpoch } from './project/projectCanvasReadSurface'
-import { openCreatedProject, shareInFlight, type ProjectCreationOutcome } from './project/projectCreationFlight'
+import { openCreatedProject, shareProjectCreation, type ProjectCreationOutcome } from './project/projectCreationFlight'
 import { hydrateWorkbenchProjectWithRecovery } from './project/projectHydrationRecovery'
 import { markProjectOpenMoment, markProjectOpenStart, measureProjectOpenStage } from './project/projectOpenTimeline'
 import { abandonPendingCanvasWrite } from './generationCanvas/events/canvasWriteBoundary'
@@ -451,7 +451,7 @@ export default function NomiStudioApp(): JSX.Element {
   const creationFlightRef = React.useRef<Promise<ProjectCreationOutcome> | null>(null)
   const createAndOpenProject = React.useCallback(
     (spec: ProjectCreationSpec): Promise<ProjectCreationOutcome> =>
-      shareInFlight(creationFlightRef, async () => {
+      shareProjectCreation(creationFlightRef, async () => {
         const sequence = hydrationSequenceRef.current
         const projectId = await spec.project()
         refreshProjects()

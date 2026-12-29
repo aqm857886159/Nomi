@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ProjectHydrationSupersededError } from './projectCanvasReadSurface'
-import { openCreatedProject, shareInFlight, type InFlightSlot } from './projectCreationFlight'
+import { openCreatedProject, shareInFlight, shareProjectCreation, type InFlightSlot, type ProjectCreationOutcome } from './projectCreationFlight'
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -47,5 +47,28 @@ describe('openCreatedProject', () => {
   it('still surfaces real failures to the entry that reports them', async () => {
     await expect(openCreatedProject(() => Promise.reject(new Error('lane closed')))).rejects.toThrow('lane closed')
     await expect(openCreatedProject(() => Promise.resolve(true))).resolves.toBe(true)
+  })
+})
+
+describe('shareProjectCreation', () => {
+  it('deduplicates concurrent creations and grants opened=true only to the caller whose creation ran', async () => {
+    const slot: InFlightSlot<ProjectCreationOutcome> = { current: null }
+    const gate = deferred<ProjectCreationOutcome>()
+    const firstStart = vi.fn(() => gate.promise)
+    const secondStart = vi.fn(async () => ({ projectId: 'p2', opened: true }))
+
+    const first = shareProjectCreation(slot, firstStart)
+    const second = shareProjectCreation(slot, secondStart)
+    await Promise.resolve()
+    expect(firstStart).toHaveBeenCalledOnce()
+    expect(secondStart).not.toHaveBeenCalled()
+
+    gate.resolve({ projectId: 'p1', opened: true })
+    await expect(first).resolves.toEqual({ projectId: 'p1', opened: true })
+    await expect(second).resolves.toEqual({ projectId: 'p1', opened: false })
+
+    const thirdStart = vi.fn(async () => ({ projectId: 'p3', opened: true }))
+    await expect(shareProjectCreation(slot, thirdStart)).resolves.toEqual({ projectId: 'p3', opened: true })
+    expect(thirdStart).toHaveBeenCalledOnce()
   })
 })
