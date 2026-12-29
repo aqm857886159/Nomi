@@ -13,8 +13,9 @@ import { nodeIdOfJob, releaseUnknownSubmission } from './releaseUnknownSubmissio
 import { canvasResendDecide } from '../api/taskApi'
 import { executeProductionRunCommand, isNothingToResume } from './productionRunCommands'
 import { buildProductionPolicySettingsTarget, isProductionPolicyError } from './productionPolicyRecovery'
+import { productionJobOpenAs } from '../../../electron/shared/productionJobOpenAs'
 import { useProductionRunStore } from './productionRunStore'
-import { buildProductionRunView, gateKindOf, type ProductionRunPrimaryAction } from './productionRunView'
+import { buildProductionRunView, gateKindOf, isUnknownJobCanvasDetached, type ProductionRunPrimaryAction } from './productionRunView'
 import { useActiveProductionRun } from './useActiveProductionRun'
 
 function localizedGateCopy(
@@ -66,6 +67,28 @@ function localizedGateCopy(
   return { title: gate.title, message: gate.summary }
 }
 
+type UnknownCanvasTarget =
+  | { kind: 'live'; nodeId: string }
+  | { kind: 'deleted' }
+  | { kind: 'unbound' }
+  | { kind: 'unready' }
+
+/** 投影与点击共用同一份画布节点归属判定：绝不把未水合/跨项目画布误判成已删卡，也不把从未绑卡的任务谎称已删卡。 */
+function resolveUnknownCanvasTarget(
+  run: ReturnType<typeof useActiveProductionRun>['run'],
+  job: NonNullable<ReturnType<typeof useActiveProductionRun>['run']>['jobs'][number] | undefined,
+  canvas: { isReady: boolean; projectId: string | null; nodes: ReadonlyArray<{ id: string }> },
+): UnknownCanvasTarget {
+  if (!run || !job) return { kind: 'unbound' }
+  if (isUnknownJobCanvasDetached(run, job)) return { kind: 'deleted' }
+  const nodeId = nodeIdOfJob(run, job)
+  if (!nodeId) return { kind: 'unbound' }
+  if (!canvas.isReady || canvas.projectId !== run.projectId) return { kind: 'unready' }
+  return canvas.nodes.some((candidate) => candidate.id === nodeId)
+    ? { kind: 'live', nodeId }
+    : { kind: 'deleted' }
+}
+
 export function useProductionStatus(options: { enabled?: boolean } = {}) {
   const { t } = useTranslation()
   const production = useActiveProductionRun(undefined, options)
@@ -79,7 +102,17 @@ export function useProductionStatus(options: { enabled?: boolean } = {}) {
       present: (message) => setFailure({ identity, message }),
     })
   }, [identity, t])
-  const view = React.useMemo(() => (production.run ? buildProductionRunView(production.run) : null), [production.run])
+  const unknownJob = React.useMemo(
+    () => production.run?.jobs.find((job) => productionJobOpenAs(job.status) === 'needs_reconcile'),
+    [production.run],
+  )
+  const targetNodeMissing = useGenerationCanvasStore(
+    (state) => resolveUnknownCanvasTarget(production.run, unknownJob, state).kind === 'deleted',
+  )
+  const view = React.useMemo(
+    () => (production.run ? buildProductionRunView(production.run, undefined, { targetNodeMissing }) : null),
+    [production.run, targetNodeMissing],
+  )
   const executeCommand = React.useCallback(
     (projectId: string, runId: string, command: Parameters<typeof productionRunApi.command>[2]) =>
       executeProductionRunCommand(projectId, runId, command, {
@@ -175,24 +208,33 @@ export function useProductionStatus(options: { enabled?: boolean } = {}) {
           }
           return
         }
-        if (action === 'release-unknown') {
+        if (action === 'abandon-unknown' || action === 'release-unknown') {
           if (!targetJob) return
-          const nodeId = nodeIdOfJob(run, targetJob)
-          const node = useGenerationCanvasStore.getState().nodes.find(value => value.id === nodeId)
-          if (node) {
-            useGenerationCanvasStore.getState().selectNode(node.id)
-            useWorkbenchStore.getState().setWorkspaceMode('generation')
-            const { confirmAndRunNode } = await import('../generationCanvas/runner/generationRunController')
-            await confirmAndRunNode(node.id, { initiator: 'user', resend: true })
-          } else {
-            // 没有节点：一样只报「我想再发一次」和那一笔是谁，问不问、放哪几笔由主进程定。
+          const dismissUnknownRecord = async (nodeDeleted: boolean) => {
             try {
               const decision = await canvasResendDecide({ projectId: run.projectId, resend: true, initiator: 'user', resultUnknown: true, production: { runId: run.runId, jobId: targetJob.jobId } })
-              if (decision.action !== 'ask' || !await confirmGenerationResend({ resultUnknown: decision.resultUnknown, kind: 'other' })) return
+              if (decision.action !== 'ask' || !await confirmGenerationResend({ resultUnknown: decision.resultUnknown, kind: 'other', nodeDeleted })) return
               for (const entry of decision.release) await releaseUnknownSubmission(run.projectId, entry.runId, entry.jobId, productionRunApi, decision.decisionId)
               await useProductionRunStore.getState().loadRun(run.projectId, run.runId)
             } catch (error) { reportFailure(error, 'generationCommon.observability.releaseConfirm.failed') }
           }
+          const target = resolveUnknownCanvasTarget(run, targetJob, useGenerationCanvasStore.getState())
+          if (action === 'abandon-unknown') {
+            if (target.kind !== 'deleted') return
+            await dismissUnknownRecord(true)
+            return
+          }
+          if (target.kind === 'live') {
+            useGenerationCanvasStore.getState().selectNode(target.nodeId)
+            useWorkbenchStore.getState().setWorkspaceMode('generation')
+            const { confirmAndRunNode } = await import('../generationCanvas/runner/generationRunController')
+            await confirmAndRunNode(target.nodeId, { initiator: 'user', resend: true })
+          } else if (target.kind === 'deleted') {
+            await dismissUnknownRecord(true)
+          } else if (target.kind === 'unbound') {
+            await dismissUnknownRecord(false)
+          }
+          // target.kind === 'unready'：画布未水合或当前处于另一项目，不误判删卡也不跨项目重发。
           return
         }
         if (action === 'reconcile') {

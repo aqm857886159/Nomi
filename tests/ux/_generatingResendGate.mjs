@@ -14,19 +14,23 @@ const DICT_LOCALE = { zh: 'zh-CN', 'zh-CN': 'zh-CN', en: 'en' }
  * 按一下生成中节点的 ↑：问「再发一次」，取消，供应商收到的笔数不变。
  * `countRequests`：返回这一镜供应商此刻收到几笔。`locale`：zh / zh-CN / en（界面此刻的语言）。
  */
-export async function expectGeneratingUpAsksBeforeResend(win, button, { label, countRequests, locale, kind = 'image', renderedBusy = true }) {
+export async function expectGeneratingUpAsksBeforeResend(win, button, {
+  label, countRequests, locale, kind = 'image', renderedBusy = true,
+  timeout = stationTimeout({ operations: 2 }), onQuestion,
+}) {
   await proveProbe(button, `${label}：生成钮在屏上`)
-  // renderedBusy:false = 窗口重载过，渲染层不记得它在生成（钮不转圈），在途只有主进程的账记着。
+  // 重载或提交结果未知后，钮已不转圈，是否仍需确认看主进程的账。
   if (renderedBusy) expect(await button.getAttribute('aria-busy'), `${label}：钮标着生成中（aria-busy）`).toBe('true')
   const before = countRequests()
   await button.click({ noWaitAfter: true })
   const dialog = win.locator(SPEND_DIALOG).first()
-  await dialog.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
+  await dialog.waitFor({ state: 'visible', timeout })
   const L = DICT_LOCALE[locale]
   await expect(dialog, `${label}：问的是「再发一次」`).toContainText(uiText(L, `generationCommon.spend.resend.title.${kind}`))
   await expect(dialog, `${label}：说可能再扣一次钱`).toContainText(uiText(L, 'generationCommon.spend.resend.waiting').split('\n')[1])
   expect(countRequests(), `${label}：没确认之前供应商一笔都没多收`).toBe(before)
+  await onQuestion?.(dialog)
   await dialog.locator('[data-spend-confirm-action="cancel"]').click({ noWaitAfter: true })
-  await dialog.waitFor({ state: 'hidden', timeout: stationTimeout({ operations: 2 }) })
+  await dialog.waitFor({ state: 'hidden', timeout })
   expect(countRequests(), `${label}：取消之后供应商仍是原来的笔数`).toBe(before)
 }

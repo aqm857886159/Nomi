@@ -92,6 +92,7 @@ async function launch(world, run, fake) {
     syntheticCredentialStorage: true,
     mainRequire: [path.join(repoRoot, 'scripts/walkthrough-network-guard.cjs')],
     initialLocalStorage: {
+      __nomiE2E: '1', // 与付费走查共用画布只读断言，切主图仍用真实按钮。
       'nomi:locale:v1': run.locale,
       'nomi-color-scheme': run.scheme,
       'nomi:splash:v1': 'seen',
@@ -311,16 +312,21 @@ async function setVersionsSpread(win, nodeId, spread) {
   await expect(badge).toHaveAttribute('aria-pressed', String(spread))
 }
 
-async function setPrimary(win, nodeId, versionNo) {
+async function returnToSample(win, nodeId, locale, { sampleTaskId, finalTaskId }, message, screenshot) {
+  const node = nodeById(win, nodeId)
   await setVersionsSpread(win, nodeId, true)
-  const card = win.locator(`[data-version-grid="${nodeId}"] [data-version-card="${versionNo}"]`).first()
-  if ((await card.getAttribute('data-primary')) !== 'true') {
-    const keep = nodeById(win, nodeId).locator('.generation-canvas-v2-node__preview').first()
-    await onCanvas(win, card, `hover v${versionNo}`, { hover: true, keep })
-    await onCanvas(win, card.locator('[data-toolbar-action="set-primary"]').first(), `set v${versionNo} primary`, { keep })
-  }
-  await expect(card, `v${versionNo} is primary`).toHaveAttribute('data-primary', 'true')
+  const check = primary => expectFinalVersionCards(node, locale, { message, sampleTaskId, finalTaskId, primary })
+  const ids = await check(2)
+  if (screenshot) await screenshotSettled(win, { path: screenshot })
+  const card = node.locator('[data-version-grid] [data-version-card="1"]')
+  const keep = node.locator('.generation-canvas-v2-node__preview').first()
+  await onCanvas(win, card, 'hover v1', { hover: true, keep })
+  await onCanvas(win, card.locator('[data-toolbar-action="set-primary"]'), 'set v1 primary', { keep })
+  const after = await check(1)
+  expect(after, `${message}：切主图保留两版身份`).toEqual(ids)
+  await expectFont(node.locator('[data-version-card="2"] [data-version-card-number]'), 'micro', message)
   await setVersionsSpread(win, nodeId, false)
+  return ids
 }
 
 async function station(name, run, fn) {
@@ -488,7 +494,7 @@ for (const run of RUNS) {
       assert.deepEqual(Object.keys(sent).sort(), SAMPLE_FINAL_KEYS, `出高清请求体键集合：${JSON.stringify(sent)}`)
       assert.equal(sent.draft_task_id, ctx.sampleTaskId, '出高清带的是这条样片的任务号')
       assert.equal(sent.resolution, '1080p', '出高清目标清晰度 1080p')
-      await nthVideoCreate(fake, before + 1, 'HD task created')
+      ctx.finalTaskId = (await nthVideoCreate(fake, before + 1, 'HD task created')).taskId
       // 在路上：样片照常可见、可播，下方写「高清生成中」。
       await expect(row, 'board:SampleMode/sample.hd-progress').toHaveAttribute('data-sample-state', 'final-active')
       const rowShown = await proveProbe(node.locator('[data-sample-row]'), '出高清在路上时样片那一行在')
@@ -510,12 +516,7 @@ for (const run of RUNS) {
       await expectAbsent(node.locator('[data-sample-row]'), { provenBy: rowShown, message: '高清版当主图：下方没有样片行' })
       assert.equal(videoCreates(fake), before + 1, '出高清只建 1 个任务')
       assert.equal(videoPosts(fake), postsBefore + 1, '出高清只 POST 1 次')
-      await setVersionsSpread(win, ctx.sampleNodeId, true)
-      const grid = win.locator(`[data-version-grid="${ctx.sampleNodeId}"]`).first()
-      await expectFinalVersionCards(grid, locale)
-      await expectFont(grid.locator('[data-version-card="2"] [data-version-card-number]'), 'micro', 'board:SampleMode/sample.version-hd')
-      await screenshotSettled(win, { path: shot('05-versions') })
-      await setPrimary(win, ctx.sampleNodeId, 1)
+      ctx.ids = await returnToSample(win, ctx.sampleNodeId, locale, ctx, 'board:SampleMode/sample.version-hd', shot('05-versions'))
       await expect(node.locator('[data-sample-row]').first(), '切回第 1 版，那一行回来').toHaveAttribute('data-sample-state', 'ready')
     })
 
@@ -562,10 +563,9 @@ for (const run of RUNS) {
       await clickOrFail(dialog.locator('[data-spend-confirm-action="confirm"]').first(), 'confirm second HD')
       await expectAbsent(node.locator('[data-sample-row]'), { provenBy: rowSeen, message: '确认后高清重新成为主图，样片行收起' }, LONG)
       await expect(node.locator('[data-version-badge]')).toHaveText('2')
-      await setVersionsSpread(win, ctx.sampleNodeId, true)
-      await expectFinalVersionCards(win.locator(`[data-version-grid="${ctx.sampleNodeId}"]`).first(), locale, { message: 'board:SampleMode/sample.second：再出高清确认后' })
+      const ids = await returnToSample(win, ctx.sampleNodeId, locale, ctx, 'board:SampleMode/sample.second：再出高清确认后')
+      expect(ids, '再确认取回原来的样片和高清版').toEqual(ctx.ids)
       assert.equal(videoPosts(fake), postsBefore, '切回已出过高清的样片再确认，POST 计数不增加')
-      await setPrimary(win, ctx.sampleNodeId, 1)
     })
 
     await station('plain', run, async () => {
@@ -828,9 +828,7 @@ for (const run of RUNS) {
       assert.deepEqual(hd.body, { model: 'seedance-2.5', draft_task_id: draft.taskId, resolution: '1080p' })
       await interrupt(hd.taskId, () => node().locator('[data-version-badge]'))
       await expect(node().locator('[data-version-badge]')).toHaveText('2')
-      await setVersionsSpread(win, id, true)
-      await expectFinalVersionCards(win.locator(`[data-version-grid="${id}"]`).first(), locale, { message: 'board:SampleMode/sample.recovery：取回的高清版' })
-      await setPrimary(win, id, 1)
+      await returnToSample(win, id, locale, { sampleTaskId: draft.taskId, finalTaskId: hd.taskId }, 'board:SampleMode/sample.recovery：取回的高清版')
       await assertSampleReady()
       assert.equal(videoPosts(fake) - beforeFinal, 1, '高清重启取回只下原单')
       console.log(`  recovery 1080p POST ${beforeFinal} → ${videoPosts(fake)}（+1）`)

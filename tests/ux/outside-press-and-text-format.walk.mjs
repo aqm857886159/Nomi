@@ -148,7 +148,7 @@ try {
   const creation = win.locator('[data-creation-editor="true"]').first()
   const creationEditor = creation.locator('.ProseMirror').first()
   const creationButton = (key) => creation.locator('.workbench-editor-toolbar').getByRole('button', { name: label(key), exact: true })
-  await clickOrFail(creationEditor, '点进创作区正文')
+  await clickOrFail(creationEditor.locator('p').first(), '点进创作区正文首行')
   await win.keyboard.type('Rainy platform at night')
   await win.keyboard.press('ControlOrMeta+A')
   await check('创作区选区浮条：选中第一行不盖顶部工具栏', async () => {

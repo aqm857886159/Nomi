@@ -7,7 +7,6 @@ import { fauxAssistantMessage } from '@earendil-works/pi-ai'
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import { convertToLlm, SessionManager } from '@earendil-works/pi-coding-agent'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
-import { prepareMainDirectory } from '../../tests/agent-runtime/laneAclFixture.mjs'
 import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
 import { LANE_APPROVAL_NOTE_TYPE } from '../shared/agentLane/laneContracts'
 import { isLaneInputMessage, laneInputMessage } from '../shared/agentLane/laneInputMessage'
@@ -52,7 +51,7 @@ async function projectWith(content: string | undefined) {
   const projectDir = oldProjectDirectory()
   const file = path.join(projectDir, LANE_DIR, path.basename(V3))
   if (content !== undefined) {
-    await prepareMainDirectory(projectDir)
+    await fs.promises.mkdir(path.dirname(file), { recursive: true })
     fs.writeFileSync(file, content)
   }
   return { projectDir, file, open: () => openLaneSession({ projectDir, laneName: 'main' }) }

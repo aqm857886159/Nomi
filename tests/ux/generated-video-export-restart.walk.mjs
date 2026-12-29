@@ -13,6 +13,7 @@ import { newProjectEntry, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { startPreviewExport } from './_previewExport.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 
 const repoRoot = process.cwd()
 const shotsDir = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR })
@@ -182,8 +183,18 @@ try {
   await snap(win, 'generated-video-node')
 
   // The generated-node affordance appends the real node result to the video track and probes duration.
-  const timelineHandle = node.locator('[aria-label*="加入时间轴"]').first()
+  const videoNode = win.locator(`article.generation-canvas-v2-node[data-node-id="${nodeId}"]`)
+  if (await videoNode.getAttribute('data-selected') !== 'true') {
+    const box = await videoNode.boundingBox()
+    check(box, '生成的视频节点可见')
+    await videoNode.click({ position: { x: box.width / 2, y: box.height / 5 } })
+  }
+  await expect(videoNode).toHaveAttribute('data-selected', 'true')
+  const timelineHandle = videoNode.locator('[data-node-floating-toolbar] [data-toolbar-action="add-to-timeline"]')
   await timelineHandle.waitFor({ state: 'visible', timeout: stationTimeout() })
+  const timelineLabel = uiText('zh-CN', 'agentResident.toolTimelineAdd')
+  await expect(timelineHandle).toHaveAccessibleName(timelineLabel)
+  await expect(timelineHandle).toHaveAttribute('title', timelineLabel)
   await timelineHandle.click()
   const videoClip = win.locator('[data-track-type="video"] .workbench-timeline-clip').first()
   // Adding a video probes its real duration asynchronously; wait for the clip

@@ -3,11 +3,11 @@
 // 只有**远端模型**是假的（复用 `httpFixture.mts` 那个真 HTTP 服务器）。pi 的循环、
 // 会话落盘、工具校验、闸全部是真的跑——把它们也 mock 掉，这套测试就只能证明
 // 「我写的 mock 和我写的断言一致」。
-import { mkdtemp, rm, readdir, readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, readdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
-import { laneSessionsRoot, openLaneSession, type LaneSession } from '../../electron/agentLane/laneSession.mjs';
+import { laneSessionDirectory, laneSessionsRoot, openLaneSession, type LaneSession } from '../../electron/agentLane/laneSession.mjs';
 import { openLane } from '../../electron/agentLane/laneHost.mjs';
 
 import { createDocumentLaneTools, type DocumentLanePort } from '../../electron/agentLane/laneDocumentTools.js';
@@ -147,6 +147,13 @@ async function allocateProjectDir(t?: TestContext): Promise<{
   };
   if (t) registerFixtureCleanup(t, cleanup);
   return { projectDir, after, cleanup };
+}
+
+/** Existing releases wrote to an ordinary directory, before any current session writer runs. */
+export async function prepareMainDirectory(projectDir: string): Promise<string> {
+  const dir = laneSessionDirectory(projectDir, 'main');
+  await mkdir(dir, { recursive: true });
+  return dir;
 }
 
 export async function createLaneFixture(

@@ -1,5 +1,5 @@
 import React from 'react'
-import { peekCatalogModelOptions, preloadModelOptions } from '../../../config/modelCatalogCache'
+import { getCatalogStoreState, peekCatalogModelOptions, preloadModelOptions } from '../../../config/modelCatalogCache'
 import {
   deriveModelCatalogStatus,
   findModelOptionByIdentifier as findCatalogModelOptionByIdentifier,
@@ -13,7 +13,7 @@ import type { GenerationCanvasEdge, GenerationCanvasNode, GenerationNodeKind } f
 import { getGenerationNodeCatalogKind } from '../model/generationNodeKinds'
 import { retiredModelFor } from '../../../../electron/shared/modelRetirement'
 import { resolveGenerationReferences } from '../runner/generationReferenceResolver'
-import { resolveTaskKind } from '../runner/catalogTaskResolve'
+import { pinnedCatalogSelection, resolveTaskKind } from '../runner/catalogTaskResolve'
 import { nodeSelectedModelAddress } from '../nodes/controls/parameterControlModel'
 
 export function findModelOptionByIdentifier(
@@ -122,22 +122,58 @@ export function hasUsableModelForGenerationNode(
 }
 
 /**
+ * 放弃未决在途单（`submission_unknown` / `reconciling`）重发前，原节点钉住的型号是否已被明确判定不可按原型号提交：
+ * - 静态下架表（`retiredModelFor`）命中 → `'retired'`（即使冷开目录尚未载入 `peek === null` 或仅后继型号可用，执行层 `findExecutableModel` 也必拒且绝不默换后继）；
+ * - 尝试水合后目录清单仍未拿到（`peekGenerationNodeModelOptions === null`）→ `'catalog-unloaded'`（无法确认原型号是否启用，绝不放掉旧单预占，留待重试）；
+ * - 目录已载入但当前原型号不在可用清单中（`!hasUsableModelForGenerationNode`）→ `'unavailable'`；
+ * - 其余情形（清单已拿到且原型号确认可用）→ `null`。
+ */
+export function originalModelReleaseBlock(
+  node: GenerationCanvasNode,
+  context: { nodes?: GenerationCanvasNode[]; edges?: GenerationCanvasEdge[] } = {},
+): 'retired' | 'catalog-unloaded' | 'unavailable' | null {
+  const { vendorKey, modelKey } = nodeSelectedModelAddress(node.meta || {})
+  if (retiredModelFor(vendorKey, modelKey)) return 'retired'
+  const options = peekGenerationNodeModelOptions(node, context)
+  if (options === null) return 'catalog-unloaded'
+  if (!hasUsableModelForGenerationNode(node, context)) return 'unavailable'
+  return null
+}
+
+/**
  * 画布单镜生成框与控制器是否允许点「生成」：
- * - 现役且已连接可用（`hasUsableModelForGenerationNode` 为真）→ `true`；
+ * - 现役且已连接可用（`hasUsableModelForGenerationNode` 为真）→ 正常尝试；
  * - 节点存着下架表（`retiredModelFor`）里**登记了接替模型（`successor`）**的已下线模型，且该接替模型此刻就在可用清单里
  *   （与 `pickRetiredSuccessor` 同一口径）→ 渲染层不置灰抢答（与 `retiredRowParity` `renderer: "defer"` 对齐），交由执行侧
  *   `findExecutableModel` 零出站落成 `Model is retired: …` 失败卡 / 下方条，露出「换成 〈后继〉」；
- * - 供应商断连、当前类型无任何可用模型，或下架且**无接替**（`successor: null`）→ `false`（置灰报 `modelUnavailable` 并指向模型钮）。
+ * - 原连接仍在但同一型号登记成别的类型 → 保留执行前诊断入口，不能据此计价；
+ * - 供应商断连、其他缺模型或下架且无接替 → 置灰报 `modelUnavailable` 并指向模型钮。
  */
+export function generationNodeModelAttempt(
+  node: GenerationCanvasNode,
+  context: { nodes?: GenerationCanvasNode[]; edges?: GenerationCanvasEdge[] } = {},
+): 'allow' | 'kind-mismatch' | 'unavailable' {
+  if (hasUsableModelForGenerationNode(node, context)) return 'allow'
+  const { vendorKey, modelKey } = nodeSelectedModelAddress(node.meta || {})
+  const retired = retiredModelFor(vendorKey, modelKey)
+  if (retired) {
+    const successor = retired.successor
+    return successor && peekGenerationNodeModelOptions(node, context)?.some(
+      (option) => option.vendor === successor.vendorKey && option.modelKey === successor.modelKey,
+    ) ? 'allow' : 'unavailable'
+  }
+  const state = getCatalogStoreState()
+  if (!vendorKey || !modelKey || state.status !== 'ready' || !state.data.fullModelsLoaded) return 'unavailable'
+  const vendor = state.data.vendors.find((row) => row.key === vendorKey)
+  if (!vendor?.enabled) return 'unavailable'
+  const selection = pinnedCatalogSelection(state.data.models, vendor, modelKey, getGenerationNodeCatalogKind(node.kind))
+  return selection.kindMismatch ? 'kind-mismatch' : 'unavailable'
+}
+
 export function canAttemptModelForGenerationNode(
   node: GenerationCanvasNode,
   context: { nodes?: GenerationCanvasNode[]; edges?: GenerationCanvasEdge[] } = {},
 ): boolean {
-  if (hasUsableModelForGenerationNode(node, context)) return true
-  const options = peekGenerationNodeModelOptions(node, context)
-  if (!options || options.length === 0) return false
-  const { vendorKey, modelKey } = nodeSelectedModelAddress(node.meta || {})
-  const successor = retiredModelFor(vendorKey, modelKey)?.successor
-  return Boolean(successor && options.some((option) => option.vendor === successor.vendorKey && option.modelKey === successor.modelKey))
+  return generationNodeModelAttempt(node, context) !== 'unavailable'
 }
 
