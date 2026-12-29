@@ -1,11 +1,12 @@
 // New Windows conversations inherit the project directory's access rules, just like project.json.
-// Keep existing permissions. POSIX transcripts and directories use 0600 and 0700.
+// Keep existing permissions. POSIX transcripts and directories request 0600 and 0700.
 import { randomUUID } from 'node:crypto';
 import { constants, type BigIntStats } from 'node:fs';
 import { chmod, lstat, mkdir, open, rm } from 'node:fs/promises';
-import { basename, dirname } from 'node:path';
+import { dirname } from 'node:path';
 import { fsyncIfDurable } from '../durability.js';
-import { assertPlainDirectories, sameFileIdentity } from '../fileIdentity.js';
+import { ignoreExpectedError } from '../shared/expectedError.js';
+import { sameFileIdentity } from '../fileIdentity.js';
 import { renameWithRetry } from '../jsonFile.js';
 import type { LegacyArchiveProtection } from '../shared/agentLane/laneLegacyMigrationContract.js';
 
@@ -30,47 +31,35 @@ export function rethrowLaneAccessFailure(cause: unknown): void {
   if (code === 'EACCES' || code === 'EPERM' || code === 'ELOOP') throw new LaneSessionPermissionError(cause);
 }
 
-function checkParents(directory: string, root: 'agent-sessions' | 'legacy-archive'): void {
-  const chain = [directory];
-  let top = directory;
-  while (basename(top) !== root) {
-    // A lane and its trace folder, or a single archive batch, live below the managed root.
-    if (chain.length > (root === 'agent-sessions' ? 2 : 1)) throw new LaneSessionPermissionError();
-    top = dirname(top);
-    chain.unshift(top);
-  }
-  const nomi = dirname(top);
-  if (basename(nomi) !== '.nomi') throw new LaneSessionPermissionError();
-  assertPlainDirectories(dirname(nomi), nomi, ...chain);
+// Some volumes allow normal reads and writes but cannot apply a POSIX mode.
+function modeUnavailable(error: unknown): void {
+  ignoreExpectedError('lane-optional-permission-mode', error);
 }
 
 // Recovery can find two names for one archive. The caller still proves the exact pair and its bytes.
 export const protectLegacyArchive = {
   async directory(path) {
-    if (process.platform === 'win32') await ensureDirectory(path, 'legacy-archive');
+    if (process.platform === 'win32') await ensureDirectory(path);
   },
   async file(path, expected) {
     if (!expected || process.platform !== 'win32') return expected;
-    checkParents(dirname(path), 'legacy-archive');
     const current = await lstat(path, { bigint: true });
     if (!current.isFile() || !sameFileIdentity(expected, current) || current.nlink !== expected.nlink
       || current.size !== expected.size || current.mtimeMs !== expected.mtimeMs) throw new LaneSessionPermissionError();
     return current;
   },
-  stage: (path, bytes, check) => createPrivateFile(path, bytes, check),
+  stage: (path, bytes, check) => createPrivateFile(path, bytes, { archiveGuard: check }),
 } satisfies LegacyArchiveProtection<BigIntStats, Buffer>;
 
 export function ensureLaneSessionsRoot(directory: string): Promise<void> {
-  return ensureDirectory(directory, 'agent-sessions');
+  return ensureDirectory(directory);
 }
 
-async function ensureDirectory(directory: string, root: 'agent-sessions' | 'legacy-archive'): Promise<void> {
+async function ensureDirectory(directory: string): Promise<void> {
   try {
-    if (process.platform === 'win32') checkParents(directory, root);
     await mkdir(directory, { recursive: true, mode: LANE_DIR_MODE });
-    if (process.platform === 'win32') return checkParents(directory, root);
     if (!(await lstat(directory)).isDirectory()) throw new LaneSessionPermissionError();
-    await chmod(directory, LANE_DIR_MODE);
+    if (process.platform !== 'win32') await chmod(directory, LANE_DIR_MODE).catch(modeUnavailable);
   } catch (cause) {
     throw new LaneSessionPermissionError(cause);
   }
@@ -93,7 +82,6 @@ async function verifyIdentity(path: string, expected: BigIntStats): Promise<void
 }
 
 async function checkLaneSessionFile(path: string): Promise<BigIntStats> {
-  if (process.platform === 'win32') checkParents(dirname(path), 'agent-sessions');
   const current = await namedFile(path);
   const held = openSessionPaths.get(path);
   if (!current || (held && !sameFileIdentity(held, current))) throw new LaneSessionPermissionError();
@@ -108,12 +96,8 @@ export async function verifyLaneSource(path: string): Promise<void> {
 export async function hardenLaneSessionFile(path: string): Promise<BigIntStats | undefined> {
   const info = await checkLaneSessionFile(path);
   if (process.platform === 'win32') return info;
-  try {
-    await chmod(path, LANE_FILE_MODE);
-    await chmod(dirname(path), LANE_DIR_MODE);
-  } catch (cause) {
-    throw new LaneSessionPermissionError(cause);
-  }
+  await chmod(path, LANE_FILE_MODE).catch(modeUnavailable);
+  await chmod(dirname(path), LANE_DIR_MODE).catch(modeUnavailable);
 }
 
 async function discardOwned(path: string, owned: BigIntStats): Promise<void> {
@@ -125,8 +109,11 @@ export function createPrivateLaneFile(path: string, contents: string): Promise<B
   return createPrivateFile(path, contents);
 }
 
-async function createPrivateFile(path: string, contents: string | Buffer, archiveGuard?: () => void): Promise<BigIntStats> {
-  if (process.platform === 'win32') checkParents(dirname(path), archiveGuard ? 'legacy-archive' : 'agent-sessions');
+async function createPrivateFile(
+  path: string,
+  contents: string | Buffer,
+  { archiveGuard, replace }: { archiveGuard?: () => void; replace?: { path: string; prior: BigIntStats | undefined } } = {},
+): Promise<BigIntStats> {
   const file = await open(path, 'wx', LANE_FILE_MODE).catch((error) => {
     rethrowLaneAccessFailure(error);
     throw error;
@@ -136,7 +123,7 @@ async function createPrivateFile(path: string, contents: string | Buffer, archiv
   let complete = false;
   try {
     owned = await file.stat({ bigint: true });
-    if (process.platform !== 'win32') await file.chmod(LANE_FILE_MODE);
+    if (process.platform !== 'win32') await file.chmod(LANE_FILE_MODE).catch(modeUnavailable);
     if (archiveGuard) {
       if (owned.nlink !== 1n || owned.size !== 0n) throw new LaneSessionPermissionError();
       await protectLegacyArchive.file(path, owned);
@@ -145,10 +132,18 @@ async function createPrivateFile(path: string, contents: string | Buffer, archiv
     } else if (!sameFileIdentity(owned, await checkLaneSessionFile(path))) throw new LaneSessionPermissionError();
     await file.writeFile(contents);
     if (archiveGuard) {
-      await file.chmod(0o400);
+      await file.chmod(0o400).catch(modeUnavailable);
       fsyncIfDurable(file.fd);
     }
+    if (replace?.prior) {
+      if (!sameFileIdentity(replace.prior, await checkLaneSessionFile(replace.path))) throw new LaneSessionPermissionError();
+    } else if (replace && await namedFile(replace.path)) throw new LaneSessionPermissionError();
     await verifyIdentity(path, owned);
+    if (replace) {
+      // exFAT may assign a new file ID on rename. Follow our still-open handle across publication.
+      await renameWithRetry(path, replace.path);
+      await verifyIdentity(replace.path, await file.stat({ bigint: true }));
+    }
     complete = true;
     return owned;
   } finally {
@@ -177,16 +172,5 @@ export async function readPrivateLaneFile(path: string): Promise<{ data: string;
 
 export async function replacePrivateLaneFile(path: string, contents: string, prior?: BigIntStats): Promise<void> {
   const temporary = `${path}.${randomUUID()}.tmp`;
-  const owned = await createPrivateLaneFile(temporary, contents);
-  try {
-    if (prior) {
-      if (!sameFileIdentity(prior, await checkLaneSessionFile(path))) throw new LaneSessionPermissionError();
-    } else if (await namedFile(path)) throw new LaneSessionPermissionError();
-    await verifyIdentity(temporary, owned);
-    await renameWithRetry(temporary, path);
-  } catch (error) {
-    await discardOwned(temporary, owned);
-    throw error;
-  }
-  await verifyIdentity(path, owned);
+  await createPrivateFile(temporary, contents, { replace: { path, prior } });
 }
