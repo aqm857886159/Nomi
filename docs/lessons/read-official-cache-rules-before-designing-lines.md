@@ -29,4 +29,4 @@
 
 **怎么量**：看子线转录里 assistant 消息的 `usage`（`cache_read_input_tokens`、`cache_creation.ephemeral_5m_input_tokens`、`ephemeral_1h_input_tokens`），压缩看 `compact_boundary` 的 `preTokens`；**按 API 消息 id 去重**。
 
-**出处**：[`agent-orchestration-playbook.md` §20](../engineering/agent-orchestration-playbook.md)（省 token 第 7 条）；官方文档 [Claude Code 缓存](https://code.claude.com/docs/en/prompt-caching)、[子 agent](https://code.claude.com/docs/en/sub-agents)、[模型与压缩窗口](https://code.claude.com/docs/en/model-config)、[价格](https://platform.claude.com/docs/en/about-claude/pricing)。
+**出处**：官方文档 [Claude Code 缓存](https://code.claude.com/docs/en/prompt-caching)、[子 agent](https://code.claude.com/docs/en/sub-agents)、[模型与压缩窗口](https://code.claude.com/docs/en/model-config)、[价格](https://platform.claude.com/docs/en/about-claude/pricing)。

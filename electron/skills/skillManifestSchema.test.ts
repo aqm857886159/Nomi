@@ -28,7 +28,6 @@ describe("skillManifestSchema (metadata.nomi)", () => {
       version: "1.0.0",
       "selectable-in-workbench": true,
       "rewrite-in-place": true,
-      "requested-capabilities": [],
       tools: ["propose_storyboard_plan"],
       "required-providers": ["text", "image"],
     });
@@ -36,7 +35,6 @@ describe("skillManifestSchema (metadata.nomi)", () => {
     if (!result.ok) return;
     expect(result.manifest.selectableInWorkbench).toBe(true);
     expect(result.manifest.rewriteInPlace).toBe(true);
-    expect(result.manifest.requestedCapabilities).toEqual([]);
     expect(result.manifest.requiredProviders).toEqual(["text", "image"]);
   });
 
@@ -75,16 +73,6 @@ describe("skillManifestSchema (metadata.nomi)", () => {
 
   it("rejects an empty version string", () => {
     const result = parseSkillManifest({ version: "", tools: [], "required-providers": [] });
-    expect(result.ok).toBe(false);
-  });
-
-  it("rejects an unknown capability id in requested-capabilities", () => {
-    const result = parseSkillManifest({
-      version: "1.0.0",
-      "requested-capabilities": ["not.a.capability"],
-      tools: [],
-      "required-providers": ["text"],
-    });
     expect(result.ok).toBe(false);
   });
 

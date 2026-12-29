@@ -12,7 +12,6 @@
       "disease": "agent 默认爱造轮子；通用能力被写成供应商专用",
       "enforcement": [
         "gate:check:self-written(新增未认领模块 + 评估到期真拦、最多续一次 + 已替换要删登记)",
-        "gate:scripts/check-direction-trailer.mjs(自写登记 30 天内第 2 个 fix 要带点名该登记的复盘)",
         "coordinator-tool:scripts/self-written-review.mjs(排版本计划时跑，到期清单给用户看)",
         "gate:check:pr-judgement(先查别人：新增或改动自写登记表必查 ≥3 条出处)",
         "hook:self-check(先查别人块)"

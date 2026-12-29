@@ -1,4 +1,4 @@
 {
-  "pre-commit": [["scripts/gen-agents-md.mjs"], ["scripts/check-no-secrets.mjs"], ["scripts/check-no-evidence-binaries.mjs"]],
+  "pre-commit": [["scripts/gen-agents-md.mjs"], ["scripts/check-no-secrets.mjs"], ["scripts/check-no-evidence-binaries.mjs"], ["scripts/check-test-copy-literals.mjs"]],
   "pre-push": [["scripts/check-no-secrets.mjs"], ["scripts/pre-push-contracts.mjs"]]
 }
