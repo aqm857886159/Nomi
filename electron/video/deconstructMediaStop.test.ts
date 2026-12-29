@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mock = vi.hoisted(() => ({
-  spawns: [] as Array<{ signal?: AbortSignal; finish: (stdout?: string) => void }>,
+  spawns: [] as Array<{ signal?: AbortSignal; finish: (stdout?: string | Buffer) => void }>,
   probeSignals: [] as Array<AbortSignal | undefined>,
   resolveSignals: [] as Array<AbortSignal | undefined>,
   cacheWrites: [] as string[],
@@ -14,10 +14,10 @@ const mock = vi.hoisted(() => ({
 // 子进程替身照 Node 的样子：abort 即杀，先 `error`（AbortError）再 `close`；finish = ffmpeg 正常写完。
 vi.mock('node:child_process', async (importOriginal) => ({ ...await importOriginal<typeof import('node:child_process')>(), spawn: (_bin: string, args: string[], options?: { signal?: AbortSignal }) => {
   const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() })
-  const finish = (stdout = '') => {
+  const finish = (stdout: string | Buffer = '') => {
     const out = args[args.length - 1]
     if (out && out !== '-') fs.writeFileSync(out, 'bytes')
-    if (stdout) child.stdout.emit('data', stdout)
+    if (stdout && (typeof stdout === 'string' ? stdout.length > 0 : stdout.byteLength > 0)) child.stdout.emit('data', stdout)
     child.emit('close', 0)
   }
   options?.signal?.addEventListener('abort', () => {
@@ -48,8 +48,18 @@ import { extractAudioTrack } from './extractAudioTrack'
 import { detectShotCuts } from './detectShotCuts'
 
 const payload = { videoUrl: 'nomi-local://isolated/clip.mp4', projectId: 'isolated' }
-// 真实 ffmpeg 输出形状（同 detectShotCuts.test.ts 的样本）：2 秒处一刀。
-const DETECT_STDOUT = 'frame:0    pts:20480   pts_time:2\nlavfi.scene_score=0.673689\n'
+// 模拟 Pass 1 输出的 96×54 RGB24 原始帧（25fps：前 50 帧纯红，后 25 帧纯蓝 → 2 秒处 1 刀）。
+function makeTwoShotRgbStream(): Buffer {
+  const frameBytes = 96 * 54 * 3
+  const red = Buffer.alloc(frameBytes)
+  const blue = Buffer.alloc(frameBytes)
+  for (let i = 0; i < frameBytes; i += 3) {
+    red[i] = 210; red[i + 1] = 30; red[i + 2] = 30
+    blue[i] = 30; blue[i + 1] = 60; blue[i + 2] = 220
+  }
+  return Buffer.concat([...Array.from({ length: 50 }, () => red), ...Array.from({ length: 25 }, () => blue)])
+}
+const DETECT_STDOUT = makeTwoShotRgbStream()
 const untilSpawned = (count: number) => vi.waitFor(() => expect(mock.spawns.length).toBeGreaterThanOrEqual(count))
 
 beforeEach(() => {

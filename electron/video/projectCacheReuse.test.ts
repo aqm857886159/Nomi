@@ -20,7 +20,16 @@ vi.mock("node:child_process", async (importOriginal) => ({
     setTimeout(() => {
       const out = args[args.length - 1];
       if (mock.fail) return void child.emit("close", 1);
-      if (out === "-") child.stdout.emit("data", "frame:0    pts:20480   pts_time:2\nlavfi.scene_score=0.673689\n");
+      if (out === "-") {
+        const frameBytes = 96 * 54 * 3;
+        const red = Buffer.alloc(frameBytes);
+        const blue = Buffer.alloc(frameBytes);
+        for (let i = 0; i < frameBytes; i += 3) {
+          red[i] = 210; red[i + 1] = 30; red[i + 2] = 30;
+          blue[i] = 30; blue[i + 1] = 60; blue[i + 2] = 220;
+        }
+        child.stdout.emit("data", Buffer.concat([...Array.from({ length: 50 }, () => red), ...Array.from({ length: 25 }, () => blue)]));
+      }
       else fs.writeFileSync(out, `made from ${fs.readFileSync(args[args.indexOf("-i") + 1], "utf8")}`);
       child.emit("close", 0);
     }, 5);
