@@ -15,6 +15,8 @@ import { generationFeedback } from '../../observability/generationFeedback'
 import { revealNodeFromChat } from './revealNodeFromChat'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { GenerationReceiptPointers } from './GenerationReceiptPointers'
+import { receiptLine, receiptNodeForLine, receiptShots } from './generationReceiptFacts'
+import { canvasRunRecordIdOf } from '../../../../electron/shared/canvas/canvasRunIdentity'
 
 type Host = { type: string; props: Record<string, unknown> }
 
@@ -159,6 +161,26 @@ describe('照一条片子拍自己的：同一单先出人物图、再拍一镜'
     expect(blocks(['s1', 's2'], { canvasRunId: 'canvas-this', ...unknown })).not.toContain('remake-take')
     expect(blocks(['s1', 's2'], unknown)).not.toContain('remake-take')
     expect(blocks(['s1'], { settled: { at, outcome: 'accepted' } })).not.toContain('remake-take')
+  })
+
+  it('停下时有一镜没发出去、节点上还留着旧片：算没成，不算这一回做好的；运行号都缺时仍按「段」数', () => {
+    const at = '2026-12-27T00:00:00Z'
+    const film = (id: string, runId: string): GenerationCanvasNode => ({ ...video(id), status: 'success', runs: [{ id: canvasRunRecordIdOf(runId), status: 'success', startedAt: 0, updatedAt: 1 }] })
+    const nodes = [film('s1', 'canvas-this'), film('s2', 'canvas-older')]
+    const line = (handOvers: Record<string, unknown>[]) => {
+      const runs = { film: { runId: 'film', gates: [], jobs: [], generationPlan: {
+        operationId: 'op-1', shots: ['s1', 's2'].map((id) => ({ shotId: id, nodeId: id })), presentations: [{
+          presentationId: 'r1', shotIds: ['s1', 's2'], fromGate: 0, openedAt: at, closed: { at, by: 'stopped' },
+          handOvers: handOvers.map((handOver) => ({ by: 'gesture', at, ...handOver })),
+        }],
+      } } } as never
+      return receiptLine(receiptShots(runs, 'op-1', { presentationId: 'r1', stopped: true }).map((shot) => receiptNodeForLine(shot, nodes.find(({ id }) => id === shot.nodeId), false)))
+    }
+    const accepted = { shotId: 's1', canvasRunId: 'canvas-this', settled: { at, outcome: 'accepted' } }
+    const notSent = { shotId: 's2', settled: { at, outcome: 'not_sent' } }
+    expect(line([accepted, notSent])).toMatchObject({ phase: 'partial', total: 2, completed: 1, failed: 1 })
+    expect(line([notSent])).toMatchObject({ unit: 'video', completed: 0 })
+    expect(line([{ ...accepted, canvasRunId: undefined }])).toMatchObject({ unit: 'video', completed: 0 })
   })
 
   it('同一单两回确认，第二回停下了：第一回的收据不变、第二回说「停下了」且不出成片卡', () => {
