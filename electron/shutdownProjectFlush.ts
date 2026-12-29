@@ -14,7 +14,6 @@ interface ShutdownProjectFlushDependencies {
   /** Subscribes to renderer receipts; payload is whatever the renderer sent. */
   onResponse(listener: (payload: unknown) => void): void;
   onError(stage: string, error: unknown): void;
-  newRequestId?: () => string;
 }
 
 function parseResponse(payload: unknown): { requestId: string; ok: boolean } | null {
@@ -38,7 +37,7 @@ export function installShutdownProjectFlush(deps: ShutdownProjectFlushDependenci
   });
   registerQuitDrain("renderer-project-flush", async () => {
     const receipts = deps.windows().map((window) => new Promise<boolean>((resolve) => {
-      const requestId = (deps.newRequestId ?? randomUUID)();
+      const requestId = randomUUID();
       pending.set(requestId, resolve);
       try {
         window.send(SHUTDOWN_FLUSH_REQUEST_CHANNEL, { requestId });

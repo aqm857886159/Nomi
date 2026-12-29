@@ -1,5 +1,5 @@
 import type { ProductionRunRuntimeEnvelopeStore, RuntimeEnvelopeSealInput } from "./productionRunRuntimeEnvelope";
-import { SubmissionReceiptUnknownError, createSubmissionOutbox, type ProviderDispatchInput, type ProviderDispatchResult, type SubmissionOutboxDependencies, type SubmissionOutboxRequest } from "./submissionOutbox";
+import { SubmissionReceiptUnknownError, createSubmissionOutbox, type SubmissionOutboxDependencies, type SubmissionOutboxRequest } from "./submissionOutbox";
 
 export type RunOwnedGenerationSubmissionInput = {
   request: SubmissionOutboxRequest;
@@ -8,7 +8,6 @@ export type RunOwnedGenerationSubmissionInput = {
 
 export type RunOwnedGenerationSubmissionDependencies = Omit<SubmissionOutboxDependencies, "afterDispatch"> & {
   envelopeFor: (input: { runId: string; jobId: string }) => ProductionRunRuntimeEnvelopeStore;
-  afterProviderAccepted?: (result: ProviderDispatchResult, input: ProviderDispatchInput) => void | Promise<void>;
 };
 
 export function createRunOwnedGenerationSubmission(deps: RunOwnedGenerationSubmissionDependencies) {
@@ -17,9 +16,8 @@ export function createRunOwnedGenerationSubmission(deps: RunOwnedGenerationSubmi
     persistAcceptance: (receipt, input) => {
       deps.envelopeFor({ runId: input.run.runId, jobId: input.job.jobId }).markProviderAccepted({ providerTaskId: receipt.taskId, acceptance: receipt });
     },
-    afterDispatch: async (result, input) => {
+    afterDispatch: (result, input) => {
       deps.envelopeFor({ runId: input.run.runId, jobId: input.job.jobId }).markProviderAccepted({ providerTaskId: result.providerTaskId, rawReceipt: result });
-      await deps.afterProviderAccepted?.(result, input);
     },
   });
 

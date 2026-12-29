@@ -44,8 +44,6 @@ type ClipNodeTimelineProps = {
   onMoveClip: (clipId: string, startFrame: number) => void
   onResizeClip: (clipId: string, edge: 'left' | 'right', deltaFrame: number) => void
   onScrubPlayhead?: (frame: number) => void
-  /** 拖手柄的每一帧：当前预览的入点 / 出点（松手或被打断 = null）。读数（「入点 0:06.0」）跟着它走，不去读 DOM。 */
-  onResizeLive?: (live: { edge: 'left' | 'right'; startFrame: number; endFrame: number } | null) => void
   onAddMaterial?: () => void
   /** 素材（画布节点 / 素材库）落在轴上：boundaryFrame 是插入指示画的那一帧，也是松手要插的那一帧。 */
   onDropMedia?: (payload: ClipDropPayload, boundaryFrame: number) => void
@@ -407,7 +405,6 @@ export default function ClipNodeTimeline({
   onMoveClip,
   onResizeClip,
   onScrubPlayhead,
-  onResizeLive,
   onAddMaterial,
   onDropMedia,
   emptyState,
@@ -606,10 +603,7 @@ export default function ClipNodeTimeline({
                   onAdmitGesture={onAdmitGesture}
                   onMoveClip={onMoveClip}
                   onResizeClip={onResizeClip}
-                  onPreview={(next) => {
-                    setPreview(next)
-                    onResizeLive?.(next && 'edge' in next ? { edge: next.edge, startFrame: next.clip.startFrame, endFrame: next.clip.endFrame } : null)
-                  }}
+                  onPreview={setPreview}
                 />
               )
             })}
