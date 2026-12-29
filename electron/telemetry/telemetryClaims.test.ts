@@ -4,6 +4,7 @@
 //   3. 告知文案里的每一句「收 / 不收 / 不做 / 关掉以后 / 脱敏与 30 天删除」列成显式对账表，
 //      每行指向兑现它的真实测试；文案多出一句无测试对应承诺 → 红，测试删了但文案还在 → 红，中英逐句对等；
 //   4. 附带「什么都不做」与「全部拦下」两个反例自验，证明两个反例都会让 T8 红。
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -376,14 +377,40 @@ describe('遥测告知口径与 T8 承诺对账', () => {
     const marketingFiles = [
       'scripts/marketing/faq-page.mjs',
       'scripts/marketing/features.mjs',
-      'marketing/faq.html',
-      'marketing/en/faq.html',
-      'marketing/features.html',
-      'marketing/en/features.html',
-      'marketing/llms-full.txt',
+      'scripts/marketing/llms.mjs',
     ]
+    const legacyOptInPattern = /默认完全不上报|默认不发送任何遥测|No telemetry is sent by default|Telemetry is off by default|strictly opt-in/i
     for (const file of marketingFiles) {
-      expect(read(file), file).not.toMatch(/默认完全不上报|默认不发送任何遥测|No telemetry is sent by default|Telemetry is off by default|strictly opt-in/i)
+      expect(read(file), file).not.toMatch(legacyOptInPattern)
+    }
+    // 官网生成产物不入库（#434），直接在内存中渲染 FAQ / Features / llms-full 校验最终对外文案。
+    const renderedOutputs = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          `
+            import { shared } from './scripts/marketing/content.mjs'
+            import { renderFaqPage } from './scripts/marketing/faq-page.mjs'
+            import { renderFeatures } from './scripts/marketing/features.mjs'
+            import { loadSiteData } from './scripts/marketing/library/data.mjs'
+            import { renderLlmsFullTxt } from './scripts/marketing/llms.mjs'
+            const data = loadSiteData()
+            console.log(JSON.stringify({
+              'faq.html': renderFaqPage('zh-CN', shared),
+              'en/faq.html': renderFaqPage('en', shared),
+              'features.html': renderFeatures('zh-CN', shared),
+              'en/features.html': renderFeatures('en', shared),
+              'llms-full.txt': renderLlmsFullTxt(data, shared),
+            }))
+          `,
+        ],
+        { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
+      ).trim().split(/\r?\n/).at(-1) ?? '{}',
+    ) as Record<string, string>
+    for (const [label, body] of Object.entries(renderedOutputs)) {
+      expect(body, label).not.toMatch(legacyOptInPattern)
     }
     expect(read('scripts/marketing/faq-page.mjs')).toContain('中国大陆默认开启基础匿名使用数据')
     expect(read('scripts/marketing/faq-page.mjs')).toContain('Basic anonymous usage diagnostics')

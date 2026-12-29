@@ -12,7 +12,8 @@ import {
   templateCanProduce,
 } from './lib/ariaLabelLiterals.mjs'
 import { findPositionalProjectOpens } from './lib/positionalProjectOpen.mjs'
-import { findDeadDataAttributes } from './lib/deadDataAttributes.mjs'
+import { collectRenderText, countDeadDataAttributesAtRevision, findDeadDataAttributes } from './lib/deadDataAttributes.mjs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { execFileSync, spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -138,6 +139,41 @@ describe('dead-data-attr：data 属性锚点存活', () => {
 
   it('阳性对照：属性还在、但写死的枚举值已无人渲染 → 报出来', () => {
     assert.deepEqual(dead(`document.querySelector('[data-v4-control="dock-open"]')`), ['[data-v4-control="dock-open"]'])
+  })
+
+  it('官网模板在干净检出和 Git 树上都能判活，旧页面、查询和测试不能续命', async () => {
+    const dir = makeTempDir('nomi-data-anchors-')
+    try {
+      const put = (name, text) => {
+        const file = path.join(dir, name)
+        mkdirSync(path.dirname(file), { recursive: true })
+        writeFileSync(file, text)
+      }
+      const selectors = '[data-live] [data-via-js] [data-auto] [data-switched="download"] [data-switched="gone"] [data-retired] [data-read] [data-old] [data-fake]'
+      put('tests/ux/site.visual.mjs', `page.locator('${selectors}')`)
+      put('scripts/marketing/section/template.mjs', 'export const html = `<a data-live data-switched="download">`')
+      put('scripts/marketing/client.mjs', [
+        "node.toggleAttribute('data-via-js', yes)",
+        "node.dataset.auto = 'ready'",
+        "document.querySelector('[data-retired]')",
+        "node.getAttribute('data-read')",
+        "// node.setAttribute('data-fake', 'yes')",
+      ].join('\n'))
+      put('scripts/marketing/example.node-test.mjs', 'const example = "<b data-fake>"')
+      const missing = (source) => findDeadDataAttributes(selectors, source).map((hit) => hit.text)
+      const expected = ['[data-switched="gone"]', '[data-retired]', '[data-read]', '[data-old]', '[data-fake]']
+      assert.deepEqual(missing(collectRenderText(dir)), expected)
+      put('marketing/index.html', '<a data-old>')
+      const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+      git('init', '-q')
+      git('add', '-f', '--', 'scripts', 'tests', 'marketing')
+      const tree = git('write-tree')
+      put('scripts/marketing/section/template.mjs', 'export const html = ""')
+      assert.deepEqual(missing(collectRenderText(dir)), ['[data-live]', '[data-switched="download"]', ...expected])
+      assert.equal(await countDeadDataAttributesAtRevision(dir, tree), expected.length)
+    } finally {
+      cleanupTestTemp(dir)
+    }
   })
 
   it('活着的属性名 / 枚举值不报', () => {

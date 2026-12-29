@@ -205,3 +205,29 @@ docs/design/boards/**/source/support.js
 
 # 官网活演示：上线时由 build:site 现打包（vite.siteDemo.config.ts），产物不进仓库
 marketing/assets/demo/
+
+# 官网生成产物（#434）：由 build:site 在发布（Cloudflare Workers Builds）和检查（check:site）时现生成，不入库。
+# 源码与静态输入保留在仓库：marketing/_headers、_redirects、content/、docs-media/、
+# assets/（不含 demo/、community/current.json、video/watch/*.vtt）、
+# data/{site-data,site-media,release-dates}.json。
+marketing/*.html
+marketing/alternatives/
+marketing/docs/
+marketing/en/
+marketing/ja/
+marketing/models/
+marketing/prompts/
+marketing/skills/
+marketing/tools/
+marketing/watch/
+marketing/_astro/
+marketing/pagefind/
+marketing/data/docs-pages.json
+marketing/data/page-dates.json
+marketing/sitemap.xml
+marketing/robots.txt
+marketing/llms.txt
+marketing/llms-full.txt
+marketing/nomiaqm-indexnow-public-key.txt
+marketing/assets/community/current.json
+marketing/assets/video/watch/*.vtt
