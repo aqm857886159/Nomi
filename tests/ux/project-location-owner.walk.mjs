@@ -21,6 +21,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { launchNomiApp } from './_launchApp.mjs'
+import { desktopT } from './_desktopStrings.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { MIN_WINDOW } from './_minWindow.mjs'
 import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe, readComputedColorChannels, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
@@ -47,7 +48,12 @@ const external = seedFinishedJourneyProject({
   projectId: `location-walk-${tag}`,
   projectName: tag === 'en' ? 'Location walk: robot short' : '走查：小机器人短片',
 })
-const shotIds = JSON.parse(fs.readFileSync(path.join(external.projectRoot, '.nomi', 'project.json'), 'utf8')).payload.generationCanvas.nodes.map((node) => node.id)
+// 这次选的是带完整主备身份的外部项目，尚未登记到本机。
+const metadata = path.join(external.projectRoot, '.nomi')
+const record = JSON.parse(fs.readFileSync(path.join(metadata, 'project.json'), 'utf8'))
+const bytes = JSON.stringify({ ...record, immutableProjectUuid: crypto.randomUUID(), projectGeneration: 1 }, null, 1)
+for (const file of ['project.json', 'project.backup.json']) fs.writeFileSync(path.join(metadata, file), bytes)
+const shotIds = record.payload.generationCanvas.nodes.map((node) => node.id)
 const renamedExternal = `${external.projectRoot}-${tag === 'en' ? 'renamed' : '改名'}`
 const copyOfExternal = path.join(diskDir, tag === 'en' ? 'Backup' : '备份', `${path.basename(external.projectRoot)}-${tag === 'en' ? 'copy' : '副本'}`)
 const missingLabel = uiText(locale, 'library.folderUnavailable')
@@ -100,6 +106,7 @@ async function launch(round) {
   const launched = await launchNomiApp({
     name: `project-location-owner-${round}-${tag}`,
     userDataDir, settingsDir, projectsDir, settleMs: 0, initialLocalStorage,
+    requireSingleInstance: true,
   })
   await launched.app.evaluate(({ app }, documents) => app.setPath('documents', documents), documentsDir)
   launched.win.setDefaultTimeout(stationTimeout())
@@ -118,6 +125,45 @@ async function answerNextFolderPicker(app, folder) {
       return { canceled: false, filePaths: [selected] }
     }
   }, folder)
+}
+
+async function registerAndOpenExternal(app, win, folder, label) {
+  expect(await app.evaluate(({ app }) => app.hasSingleInstanceLock()), '登记前必须独占隔离项目库').toBe(true)
+  const before = treeHash(folder)
+  await answerNextFolderPicker(app, folder)
+  // 一次性原生对话框替身只答所选项目的「仅加入」，不替其他请求作决定。
+  const confirmation = await app.evaluateHandle(({ dialog }, expected) => {
+    const original = dialog.showMessageBox
+    const state = { accepted: false, restore: () => { dialog.showMessageBox = original } }
+    dialog.showMessageBox = async (...args) => {
+      state.restore()
+      const { type, message, detail, buttons, cancelId, defaultId } = args.at(-1)
+      if (type !== 'question' || message !== expected.message || defaultId !== 0 || cancelId !== 0 ||
+          buttons?.length !== 2 || buttons[0] !== expected.cancel || buttons[1] !== expected.only ||
+          !detail?.split('\n')[0].endsWith(' · ' + expected.name) || detail.split('\n').at(-1) !== expected.folder) {
+        throw new Error('Unexpected folder registration dialog')
+      }
+      state.accepted = true
+      return { response: 1 }
+    }
+    return state
+  }, {
+    folder, name: external.projectName, message: desktopT('workspace.recovery.register', {}, locale),
+    cancel: desktopT('common.cancel', {}, locale), only: desktopT('workspace.recovery.only', {}, locale),
+  })
+  const target = card(win, external.projectId)
+  try {
+    await clickOpenFolder(win, label)
+    await expect(target, '登记完成，原编号的卡片可以打开').toHaveAttribute('role', 'button')
+    expect(await confirmation.evaluate(state => state.accepted), '必须先确认仅加入').toBe(true)
+    expect(entryOf(external.projectId)?.rootPath, '登记所选的目录').toBe(folder)
+    expect(app.windows().some(page => /[?&]projectId=/.test(page.url())), '仅加入时不打开项目').toBe(false)
+    expect(treeHash(folder), '仅加入时整个项目目录不变').toBe(before)
+  } finally {
+    await confirmation.evaluate(state => state.restore())
+    await confirmation.dispose()
+  }
+  await clickOrFail(target, '从项目库打开刚登记的外部项目')
 }
 
 async function waitForProject(win, id, label) {
@@ -173,8 +219,7 @@ try {
   app = session.app
   let win = session.win
 
-  await answerNextFolderPicker(app, external.projectRoot)
-  await clickOpenFolder(win, '项目库：打开文件夹（外部盘上带图的项目）')
+  await registerAndOpenExternal(app, win, external.projectRoot, '项目库：打开文件夹（外部盘上带图的项目）')
   await waitForProject(win, external.projectId, '外部项目打开，进的是它自己的 id')
   check('登记 = 选的那个文件夹', entryOf(external.projectId)?.rootPath === external.projectRoot, entryOf(external.projectId)?.rootPath)
   await backToLibrary(win, { label: '外部项目打开后，从顶栏项目菜单回到项目库' })
@@ -261,8 +306,7 @@ try {
   check('再重启后：文件夹和清单都还在', fs.existsSync(path.join(renamedNativeAgain, '.nomi', 'project.json')))
 
   // ── 「打开文件夹」选改名后的目录 ─────────────────────────────────
-  await answerNextFolderPicker(app, renamedExternal)
-  await clickOpenFolder(win, '项目库：打开文件夹（改名后的外部项目）')
+  await registerAndOpenExternal(app, win, renamedExternal, '项目库：打开文件夹（改名后的外部项目）')
   await waitForProject(win, external.projectId, '接上的是原来那个项目（同一个 id）')
   check('登记换成改名后的目录', entryOf(external.projectId)?.rootPath === renamedExternal, entryOf(external.projectId)?.rootPath)
   check('登记里这个 id 只有一条', registry().filter((entry) => entry.id === external.projectId).length === 1)

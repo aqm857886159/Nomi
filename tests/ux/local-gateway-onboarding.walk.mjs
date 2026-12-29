@@ -35,9 +35,11 @@ const PNG_1X1 = Buffer.from(
 )
 const MP4_STUB = Buffer.from('AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDE=', 'base64')
 const videoTasks = new Map()
+let gatewayPosts = 0
 
 const gateway = http.createServer((req, res) => {
   const url = req.url || ''
+  if (req.method === 'POST') gatewayPosts += 1
   const chunks = []
   req.on('data', (c) => chunks.push(c))
   req.on('end', () => {
@@ -122,7 +124,7 @@ async function snap(win, name) {
 }
 
 // 统一启动器（tests/ux/_launchApp.mjs）：必需 env 由它钉死，手抄样板漏一条就是静默挂死。
-const env = { NOMI_WALK_ALLOW_ORIGINS: '', NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: gatewayBase }
+const env = { NOMI_TEST_NETWORK_GUARD: '1', NOMI_WALK_ALLOW_ORIGINS: '', NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: gatewayBase }
 const { app, win, tempRoot, settingsDir, userDataDir } = await launchNomiApp({
   name: 'local-gateway-onboarding', userDataDir: userData, env,
 })
@@ -184,10 +186,17 @@ await win.getByRole('button', { name: copy('onboardingProviders.modelControls.ad
 const videoId = 'kling-v2-master'
 const resultPage = win.locator('[data-model-settings-page="verification"]')
 const verificationCopy = (key, values) => copy(`onboardingProviders.adapterVerification.${key}`, values)
-await expect(resultPage.getByText(verificationCopy('availabilitySummary', { verified: 3, pending: 1 }), { exact: true })).toBeVisible()
-const klingRow = resultPage.locator('div.border-nomi-line').filter({ has: win.getByText(videoId, { exact: true }) })
-await expect(klingRow.getByText(verificationCopy('why.noGenericContract'), { exact: true })).toBeVisible()
+// The progress summary disappears on partial completion. Check all four rows at the terminal stage.
+await expect(resultPage.getByText(verificationCopy('stage.partial'), { exact: true })).toBeVisible()
+const modelRow = id => resultPage.locator('div.border-nomi-line').filter({ has: win.getByText(id, { exact: true }) })
+for (const id of MODELS.filter(id => id !== videoId)) {
+  await expect(modelRow(id).getByText(verificationCopy('modelState.verified'), { exact: true })).toBeVisible()
+}
+const klingRow = modelRow(videoId)
+await expect(klingRow.getByText(verificationCopy('failedBadge'), { exact: true })).toBeVisible()
+await expect(klingRow.getByText(verificationCopy('privateTarget'), { exact: true })).toBeVisible()
 await expect(klingRow.getByRole('button', { name: verificationCopy('action.manualSetup'), exact: true })).toBeEnabled()
+expect(gatewayPosts, '接入只查请求格式，不能调用生成接口').toBe(0)
 await snap(win, 'video-needs-protocol')
 
 // ── 断言：屏幕上不许再出现 Invalid URL ──
@@ -246,6 +255,7 @@ await connection.getByText(videoId, { exact: true }).last().click()
 await expect(win.locator(`[data-model-settings-model="${videoId}"] [data-model-status="ready"]`)).toBeVisible()
 await snap(win, 'declared-video-ready')
 const catalog = await readGatewayModels()
+expect(gatewayPosts, '声明视频协议不能发起生成').toBe(0)
 fs.writeFileSync(path.join(shotsDir, 'catalog.json'), JSON.stringify(catalog, null, 2))
 
 const failedImage = catalog.models.find((model) => model.modelKey === 'gpt-image-2')

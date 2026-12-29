@@ -1,10 +1,14 @@
 import { app, BrowserWindow } from "electron";
+import fs from "node:fs";
+import path from "node:path";
 
 import { createBackgroundIdleExit, setBackgroundIdleExitOwner, type BackgroundIdleExit } from "./backgroundIdleExit";
 import { hasInFlightTasks } from "./tasks/taskCache";
 import { activeExportCount } from "./export/exportJobs";
 import { getWorkspaceRepositoryDeps } from "./runtimePaths";
-import { listRegisteredProjectIds } from "./workspace/workspaceRegistry";
+import { listRegisteredProjectIds, listRegisteredWorkspaceRoots } from "./workspace/workspaceRegistry";
+import { nativeDirectoryInstance, type WorkspaceRelocation } from "./workspace/workspaceSyncBaseline";
+import { createProductionRunRepository } from "./productionRun/productionRunRepository";
 import { getProductionRunService } from "./productionRun/productionRunRuntime";
 import { isBackgroundDesktopLaunch } from "./productionRun/desktopLaunchIntent";
 
@@ -42,12 +46,27 @@ export function installBackgroundLifecycle(deps: {
   setBackgroundIdleExitOwner(idleExit);
 }
 
-export function hasInFlightProductionWork(): boolean {
+export function hasInFlightProductionWork(move?: WorkspaceRelocation): boolean {
   try {
     const service = getProductionRunService();
-    return hasInFlightTasks() || activeExportCount() > 0 || listRegisteredProjectIds(getWorkspaceRepositoryDeps().settingsRoot).some((projectId) => service.repository.list(projectId).some((run) =>
-      ["ready", "running", "exporting", "pausing"].includes(String(run.status)),
-    ));
+    if (hasInFlightTasks() || activeExportCount() > 0) return true;
+    const { settingsRoot } = getWorkspaceRepositoryDeps();
+    const active = (run: { status: string }) => ["ready", "running", "exporting", "pausing"].includes(run.status);
+    if (!move) return listRegisteredProjectIds(settingsRoot).some(id => service.repository.list(id).some(active));
+
+    // 本轮显式选回且原址失联。仍在旧址登记，只有这一项改读复核过的新位置，任何不确定都拦。
+    const { id, prior, rootPath, instance } = move;
+    const roots = listRegisteredWorkspaceRoots(settingsRoot);
+    if (roots.get(id) !== prior.rootPath || fs.lstatSync(prior.rootPath, { throwIfNoEntry: false })
+      || !fs.lstatSync(path.dirname(prior.rootPath)).isDirectory()
+      || !instance || nativeDirectoryInstance(rootPath) !== instance) return true;
+    const selected = createProductionRunRepository({
+      projectDirResolver: key => key === id ? rootPath : null, unregistered: true,
+    });
+    for (const key of roots.keys()) {
+      if ((key === id ? selected : service.repository).list(key).some(active)) return true;
+    }
+    return false;
   } catch {
     // Unknown durable state must keep the process alive rather than risk
     // terminating a provider job that the owner has not finished observing.

@@ -21,7 +21,7 @@ export type ArrivalHint =
   | { kind: 'direction'; direction: ArrivalDirection; count: number; categoryId: string; nodeIds: string[] }
   | { kind: 'category'; count: number; categoryId: string; nodeIds: string[] }
   /** 生成框伸出舞台，或下方生成框完整、同一张卡变高把原可见的标题顶出上沿。停靠条压不住它：停靠条给生成框让位（`useCanvasChromeOcclusion`）。 */
-  | { kind: 'composer'; direction: ArrivalDirection; cardTop?: boolean; count: 1; categoryId: string; nodeIds: [string] }
+  | { kind: 'composer'; direction: ArrivalDirection; cardTop?: boolean; deconstruct?: boolean; count: 1; categoryId: string; nodeIds: [string] }
 
 const categoryOf = (node: Pick<GenerationCanvasNode, 'categoryId'>): string => node.categoryId || 'shots'
 

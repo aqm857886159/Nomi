@@ -54,7 +54,7 @@ import { catalogSecretsProvider } from "./events/secretsProvider";
 import { registerOnboardingIpc } from "./ai/onboarding/onboardingIpc";
 import { registerProviderAdapterIpc } from "./providerAdapter/ipc";
 import { registerExistingConnectionIpc } from "./providerAdapter/existingConnectionIpc";
-import { isProductionWorkBusy, registerUpdaterIpc, startAutoUpdateCheck } from "./update/autoUpdater";
+import { isProductionWorkBusy, isWorkspacePickerBusy, registerUpdaterIpc, startAutoUpdateCheck } from "./update/autoUpdater";
 import { setRendererTarget } from "./capabilityCore/rendererBridge";
 import { readMcpInfo, installMcp, uninstallMcp } from "./capabilityCore/mcpConfig";
 import { registerNomiProtocolClient } from "./protocolRegistration";
@@ -384,7 +384,7 @@ function registerIpc(): void {
   const picker = createWorkspacePicker({
     dialog, createProject: createProjectAsync,
     prepare: (root) => prepareWorkspaceRegistration(getWorkspaceRepositoryDeps(), root),
-    isSafe: () => !hadProject && exclusiveDesktop() && mainWindowPhase() === "open" && !isProductionWorkBusy(),
+    isSafe: move => !hadProject && exclusiveDesktop() && mainWindowPhase() === "open" && !isWorkspacePickerBusy(move),
   });
   // Static app-main Surface authority: registered before createWindow and
   // independent from the delayed/optional external capability core.

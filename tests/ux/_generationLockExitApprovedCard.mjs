@@ -10,21 +10,7 @@ import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { canvasFitView, closeRailDrawer, collapseAgentPanel, switchGenerationView, switchWorkspace } from './_shell.mjs'
 import { prepareLockExitStoryboard } from './_generationLockExitSteps.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
-
-export async function expectCssColor(locator, property, value) {
-  const colors = await locator.evaluate((element, { property, value }) => {
-    const probe = document.createElement('div'); probe.style.setProperty(property, value); element.append(probe)
-    const expected = getComputedStyle(probe).getPropertyValue(property), actual = getComputedStyle(element).getPropertyValue(property)
-    probe.remove()
-    const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1
-    const context = canvas.getContext('2d')
-    const rgba = color => { context.clearRect(0, 0, 1, 1); context.fillStyle = color; context.fillRect(0, 0, 1, 1); return Array.from(context.getImageData(0, 0, 1, 1).data) }
-    return { actual: rgba(actual), expected: rgba(expected) }
-  }, { property, value })
-  assert.deepEqual(colors.actual, colors.expected, `${property}: ${value}`)
-}
-
-export function expectToken(locator, property, token) { return expectCssColor(locator, property, `var(--${token})`) }
+import { expectToken, expectRetainedFailure } from './_generationFailureSurface.mjs'
 
 /** Real discarded reply and accepted slow task; only the supplier is a fixture. */
 export async function approvedUnknownResultCardJourney(input) {
@@ -139,7 +125,15 @@ export async function approvedUnknownResultCardJourney(input) {
     const posts = proxy.records.length; fixture.holdTasks(false); await surface.getByRole('button', { name: t('generationCommon.production.runAction.retry-retrieval'), exact: true }).click(); await expect.poll(async () => (await nodes()).find(n => n.id === waiting.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('success'); assert.equal(proxy.records.length, posts)
     // board:UnknownResultCard/other-failures.red — real provider refusal remains a failure.
     await expect.poll(async () => (await nodes()).find(n => n.id === waiting.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('success')
-    const ordinary = (await nodes()).find(n => n.id === waiting.id); proxy.setLimit(0); await canvas(ordinary.id); await page.locator('[data-composer-host="canvas"] [data-bar-segment="generate"]').click(); await confirmLockExitSpend(page, report, { shot, until: async () => (await nodes()).find(n => n.id === ordinary.id)?.status === 'error' }); await expect.poll(async () => (await nodes()).find(n => n.id === ordinary.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('error'); await expect(page.locator(`[data-node-id="${ordinary.id}"] [role="alert"]`)).toBeVisible()
+    const ordinary = (await nodes()).find(n => n.id === waiting.id)
+    proxy.setLimit(0)
+    await canvas(ordinary.id)
+    const target = page.locator(`[data-node-id="${ordinary.id}"][data-kind]`)
+    await page.locator('[data-composer-host="canvas"] [data-bar-segment="generate"]').click()
+    await confirmLockExitSpend(page, report, { shot, until: async () => (await nodes()).find(n => n.id === ordinary.id)?.status === 'error' })
+    await expect.poll(async () => (await nodes()).find(n => n.id === ordinary.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('error')
+    assert.deepEqual(proxy.records.slice(posts).map(r => r.rejected), [true])
+    await expectRetainedFailure(target, ordinary, (await nodes()).find(n => n.id === ordinary.id), locale)
     await storyboard(unknown.id)
     // board:UnknownResultCard/notice.skipped
     // 「生成整组」的真入口：组里一张上一次还没结束（主进程还开着，不上卡、确认后算「跳过」），一张刚失败的（默认勾上）；确认后报「跳过了 1 张」。

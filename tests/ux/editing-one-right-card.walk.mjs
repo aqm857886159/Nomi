@@ -49,7 +49,16 @@ const shot = (number) => win.locator(`.workbench-preview [data-track-type="video
 const measure = () => win.evaluate(({ card, gap }) => {
   const box = (selector) => document.querySelector(selector)?.getBoundingClientRect()
   const right = document.querySelector(card)
+  const group = document.querySelector('#editing-surface-stage-row')
+  const row = group?.parentElement
+  const viewport = row?.parentElement
   return {
+    verticalTravel: viewport ? viewport.scrollHeight - viewport.clientHeight : null,
+    widths: {
+      window: window.innerWidth, client: document.documentElement.clientWidth, workspace: box('.workbench-preview')?.width,
+      row: row?.getBoundingClientRect().width, rowClient: row?.clientWidth, group: group?.getBoundingClientRect().width,
+      separator: box('#editing-surface-stage-row > [role="separator"]')?.width, rightWithGap: right?.getBoundingClientRect().width ?? 0,
+    },
     source: Math.round(box('[data-testid="editing-surface-source"]')?.width ?? -1),
     preview: Math.round(box('[data-testid="editing-surface-preview"]')?.width ?? -1),
     card: right ? Math.round(right.getBoundingClientRect().width - gap) : 'away',
@@ -89,7 +98,14 @@ async function expectRow(label, [source, preview, right]) {
   const near = (actual, wanted) => (wanted === 'away' || actual === 'away' ? actual === wanted : Math.abs(actual - wanted) <= 1)
   const holds = () => near(m.source, source) && near(m.preview, preview) && near(m.card, right) && m.reopen === (source === GONE)
   await expect.poll(async () => { m = await measure(); return holds() }, { timeout: stationTimeout({ operations: 1 }) }).toBe(true).catch(() => {})
-  check(`${label}：${source} / ${preview} / ${right}`, holds(), `实际 ${said(m)}`)
+  const ok = holds()
+  let detail = `实际 ${said(m)}`
+  if (!ok) {
+    const layout = await saved().catch(() => null)
+    detail += ` ${JSON.stringify({ ...m.widths, sourceOpen: layout?.visibility?.source ?? null, sourceWidth: layout?.sourceWidth ?? null })}`
+  }
+  check(`${label}：${source} / ${preview} / ${right}`, ok, detail)
+  check(`${label}：片库和预览这一排不产生纵向滚动`, m.verticalTravel === 0, `可滚动 ${m.verticalTravel}px`)
   for (const [name, selector] of [['片库', '[data-testid="editing-surface-source"]'], ['片子', '[data-testid="editing-surface-preview"]'], ['右边那张卡', CARD]]) {
     const cut = await cutOff(selector)
     check(`${label}：${name}里没有东西出边`, cut.length === 0, cut.join('、'))
@@ -124,7 +140,11 @@ const aspectMenu = async (aspect, label) => {
   if (await win.locator(`[data-aspect="${aspect}"]`).isVisible()) await win.keyboard.press('Escape')
   if (await card.locator('[data-inspector-close]').isVisible()) await clickOrFail(card.locator('[data-inspector-close]'), `${label}：回到对话`)
 }
-const saved = async () => (await win.evaluate(() => window.__nomiCapabilityApply('layout.read', {}))).layout
+const saved = async (page = win) => (await page.evaluate(() => window.__nomiCapabilityApply('layout.read', {}))).layout
+async function expectCardPreference(page, label, width) {
+  const { rightCardWidth } = await saved(page)
+  check(`${label}：本机右卡宽 ${width ?? '未指定'}`, rightCardWidth === width, `实际 ${rightCardWidth}`)
+}
 async function expectSaved(label, wanted) {
   const now = await saved()
   const actual = { sourceWidth: now.sourceWidth, source: now.visibility.source }
@@ -220,6 +240,7 @@ try {
   console.log('\n── 五档窗口宽（两种画幅都留着，那一排最挤） ──')
   await resizeWindow(app, win, 1200)
   await expectRow('1200', ROWS[1200])
+  await expectCardPreference(win, '初次变窄', null)
   await snapTo(win, '05-1200')
   for (const [width, opened] of [[1000, [GONE, 624, 300]], [850, [GONE, 474, 300]], [700, [GONE, 324, 300]]]) {
     await resizeWindow(app, win, width)
@@ -243,6 +264,7 @@ try {
   }
   await clickOrFail(win.locator('[data-testid="editing-surface-preview"] [data-preview-source-expand]').first(), '700：点开片库')
   await expectRow('700 · 点开片库', [240, 384, 'away'])
+  await snapTo(win, '06-700-source')
   await resizeWindow(app, win, 1440)
   await expectRow('宽回 1440', ROWS[1440])
   await aspectMenu('9:16', '竖的不要了')
@@ -279,6 +301,7 @@ try {
   console.log('\n── 亲手拖 ──')
   await drag(card.locator('[data-assistant-resize]'), -40)
   await expectRow('右边那张卡拖宽 40', [332, 652, 372])
+  await expectCardPreference(win, '拖宽右卡', 372)
   await expectSaved('拖了右边那张卡', untouched)
   await drag(win.locator('#editing-surface-stage-row > [role="separator"]').first(), 60)
   await expectRow('片库拖宽 60', [392, 592, 372])
@@ -297,11 +320,13 @@ try {
   await expectSaved('恢复片库的宽度', untouched)
   await drag(card.locator('[data-assistant-resize]'), 40)
   await expectRow('布局恢复以后', ROWS[1440])
+  await expectCardPreference(win, '亲手拖回', 332)
 
   console.log('\n── 页面藏着时改窗口宽 ──')
-  for (const [from, to] of [[1200, 1440], [1000, 850]]) {
+  // 右卡手动拖回 332 仍是指定过宽度。1200 时片库 240、右卡 332，片子还有 544，足以保留指定宽。
+  for (const [from, to, before] of [[1200, 1440, [240, 544, 332]], [1000, 850, ROWS[1000]]]) {
     await resizeWindow(app, win, from)
-    await expectRow(`${from}`, ROWS[from])
+    await expectRow(`拖回后 ${from}`, before)
     await switchWorkspace(win, 'creation')
     await resizeWindow(app, win, to)
     await switchWorkspace(win, 'preview')
@@ -338,6 +363,7 @@ try {
   await app.close()
   reopened = await project.open('[data-track-type="video"]', { __nomiE2E: '1' })
   await resizeWindow(reopened.app, reopened.win, 1440)
+  await expectCardPreference(reopened.win, '关掉重开', 332)
   check('关掉重开：还是三种画幅', (await reopened.win.locator('[data-aspect-view]:visible').count()) === 3)
   await clickOrFail(third(reopened.win), '重开后点第 3 镜')
   await expectLook(reopened.win, '关掉重开')

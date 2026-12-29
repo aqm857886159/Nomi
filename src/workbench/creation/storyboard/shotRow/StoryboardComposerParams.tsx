@@ -146,7 +146,8 @@ export default function StoryboardComposerParams({
   }
 
   // 最窄一档（行宽 < 520，E1a 的 320）：模型钮和摘要钮整颗换行、不截字。
-  const compact = useStoryboardRowDensity() === 'compact'
+  const density = useStoryboardRowDensity()
+  const compact = density === 'compact'
   // 目录还没到时跟画布同一份状态：生成位留发送钮（置灰），不要先摆「连接模型」。
   const catalogState = useModelOptionsState(kind, 'any-published')
   // 「默认模型」那一行：和别的行同一个排法（品牌图 + 名字 + 一句说明）。点它 = 这一镜不存模型、跟随默认
@@ -203,6 +204,7 @@ export default function StoryboardComposerParams({
           connectTooltip: kind === 'image'
             ? t('onboardingProviders.entries.composerTooltipImage')
             : t('onboardingProviders.entries.composerTooltipVideo'),
+          hostDensity: density,
           wrap: compact,
           attrs: { ...footer.attrs, 'data-storyboard-composer-params': kind },
         }}

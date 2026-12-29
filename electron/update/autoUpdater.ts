@@ -11,6 +11,7 @@ import { recordTaskSettlement } from "../telemetry/taskSettlement";
 import type { TelemetryResult } from "../shared/contracts/telemetry";
 import { AUTO_CHECK_FIRST_DELAY_MS, classifyUpdateError, createAutoCheckScheduler, createVersionNotifyGate, describeUpdateFailure } from "./autoCheck";
 import { hasInFlightProductionWork } from "../backgroundLaunch";
+import type { WorkspaceRelocation } from "../workspace/workspaceSyncBaseline";
 import { markMainWindowQuitting } from "../mainWindowPresence";
 import { createInstallGate, type UpdaterInstaller } from "./installGate";
 import { createInstallOnQuit } from "./installOnQuit";
@@ -100,6 +101,10 @@ const busyGate = createUpdateBusyGate({ hasMainBusy: hasInFlightProductionWork }
  * 关窗藏 / 退（mainWindowPresence）、后台冷启空闲退出、退出时装更新都读这一份，不另数。
  */
 export const isProductionWorkBusy = (): boolean => busyGate.isBusyAtQuit();
+
+// 只给原生选目录的复核。关窗、后台退出和升级始终使用上面的全局判断。
+export const isWorkspacePickerBusy = (move?: WorkspaceRelocation): boolean =>
+  move ? busyGate.hasRendererWork() || hasInFlightProductionWork(move) : isProductionWorkBusy();
 
 const installOnQuit = createInstallOnQuit({
   registerDrain: registerQuitDrain,
