@@ -44,6 +44,7 @@ function readStoredScheme(): CanvasGestureScheme {
 
 let store = createStore<CanvasGestureScheme>()(readStoredScheme)
 
+/** @internal 只给测试用 */
 export function getCanvasGestureScheme(): CanvasGestureScheme {
   return store.getState()
 }
@@ -58,6 +59,7 @@ export function setCanvasGestureScheme(scheme: CanvasGestureScheme): void {
   store.setState(scheme, true)
 }
 
+/** @internal 只给测试用 */
 export function subscribeCanvasGestureScheme(listener: () => void): () => void {
   return store.subscribe(listener)
 }
