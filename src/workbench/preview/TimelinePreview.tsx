@@ -7,6 +7,7 @@ import equal from 'fast-deep-equal'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../utils/cn'
 import { useTimelineEditSession } from '../timeline/timelineGesture'
+import { useFirstFilmPhotoDrop } from '../onboarding/firstFilmPhotoSwap'
 import { selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
 import { useWorkbenchStore } from '../workbenchStore'
 import { refusedWhileLookingBack } from '../timeline/timelineCommit'
@@ -21,6 +22,7 @@ import { PreviewControlBar } from './PreviewControlBar'
 import { framingOffsetFromDrag } from './previewMediaFraming'
 import { fitPreviewStageSize } from './previewStageLayout'
 import PreviewTextLayer from './PreviewTextLayer'
+import { FirstFilmHint } from '../onboarding/FirstFilmHint'
 import { drawnTextClips } from '../timeline/textOverlayCanvas'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 import { PreviewAudioHost } from './PreviewMediaHost'
@@ -251,6 +253,15 @@ export default function TimelinePreview({
     setEditingTextId('')
   }, [editingDraft, updateTimelineTextClip])
 
+  // 没放成的那几个文件点一次名；片子再动一下，或者他放了一遍，就收掉。
+  const [dropNote, setDropNote] = React.useState<Pick<TimelineState, 'tracks' | 'textClips'> & { text: string } | null>(null)
+  const tellDrop = React.useCallback((text: string) => {
+    const { tracks, textClips } = useWorkbenchStore.getState().timeline
+    setDropNote({ text, tracks, textClips })
+  }, [])
+  React.useEffect(() => { if (playing) setDropNote(null) }, [playing])
+  const fileDrop = useFirstFilmPhotoDrop(tellDrop)
+
   const activeExportAbortRef = React.useRef<AbortController | null>(null)
   /** 勾了几种画幅就一条条导：同一个项目一次只能导一条，排队排在这里。哪条没导出来不耽误后面的；取消了，剩下的不再开始。 */
   const handleExport = React.useCallback(async (aspects: readonly PreviewAspectRatio[]) => {
@@ -287,7 +298,7 @@ export default function TimelinePreview({
           })
           // 上手清单第 4 步「导出成片」打勾（导出 fire-and-forget 无持久历史，靠这里标记）。
           markChecklistStep('exported')
-          reportPreviewExportSuccess({ projectId, relativePath: result.relativePath, selfCheck: result.selfCheck, actionLabel: t('timelinePreview.showExportedFile') })
+          reportPreviewExportSuccess({ projectId, relativePath: result.relativePath, selfCheck: result.selfCheck, actionLabel: t('timelinePreview.showExportedFile'), page: playerRef.current })
         } catch (error) {
           if (controller.signal.aborted || isExportCancelledError(error)) return
           // 已经写好哪一段、为什么、去哪改的，原样给创作者看；归类会把它吃成「生成失败」。
@@ -369,7 +380,7 @@ export default function TimelinePreview({
         </div>
       ) : null}
       {/* 按钮一排在画面下面，剩下的都归画面。 */}
-      <div ref={playerRef} className={cn(
+      <div ref={playerRef} {...fileDrop.handlers} className={cn(
         'workbench-preview-player__stage-area relative flex w-full min-w-0 flex-1 flex-col p-3',
         visibleExportError?.failure.sentence ? 'min-h-52' : 'min-h-0',
       )}>
@@ -381,7 +392,9 @@ export default function TimelinePreview({
           'relative max-w-full max-h-full grid place-items-center overflow-hidden rounded-field',
           'cursor-default touch-none',
           hasMedia && 'cursor-grab active:cursor-grabbing',
+          fileDrop.over && 'outline outline-2 outline-offset-2 outline-nomi-ink',
         )}
+        data-drop-valid={fileDrop.over ? 'true' : undefined}
         {...{ [RELEASES_OUTSIDE_FOCUS_ATTRIBUTE]: true }}
         data-aspect-ratio={activeRatio.value}
         data-fit-mode={framing.fit}
@@ -442,6 +455,7 @@ export default function TimelinePreview({
             selectedIds={selectedClipIds}
             editingId={editingTextId}
             editingDraft={editingDraft}
+            playing={playing}
             onDraft={setEditingDraft}
             onCommit={commitEditText}
             onCancel={() => setEditingTextId('')}
@@ -452,6 +466,8 @@ export default function TimelinePreview({
         ) : null}
       </div>
       </div>
+      <FirstFilmHint room={playerRef} editing={editingTextId} tell={tellDrop} />
+      {dropNote?.text && dropNote.tracks === timeline.tracks && dropNote.textClips === timeline.textClips ? <p role="status" data-preview-drop-note className="pointer-events-none absolute bottom-14 left-1/2 z-[4] m-0 w-max max-w-[calc(100%-24px)] -translate-x-1/2 rounded-nomi-sm bg-nomi-ink px-2 py-[3px] text-caption leading-[18px] text-nomi-paper">{dropNote.text}</p> : null}
       <PreviewControlBar
         narrow={room.width > 0 && room.width < ROOMY_ROW}
         cornerTaken={cornerTaken}

@@ -7,9 +7,9 @@ import { createGenerationPlanningHandler, type GenerationPlanningHandlerDependen
 import { createPiGenerationTransportAdapterForTest } from "../../electron/capabilityCore/generationPlanning.testkit";
 import type { ProjectLeaseV2 } from "../../electron/capabilityCore/projectLease";
 import { verbToTransportCall } from "../../electron/agentLane/laneVerbTransport";
-import { writeVerbs } from "../../electron/shared/agentCapabilities/verbs/writeVerbs";
+import { appendedStoryboardVerbs, writeVerbs } from "../../electron/shared/agentCapabilities/verbs/writeVerbs";
 import type { StoryboardRequestTarget } from "../../electron/shared/agentCapabilities/generationInvocationContext";
-import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, upsertAgentStoryboardDesign } from "../../src/workbench/creation/storyboard/agentStoryboardDesign";
+import { extendAgentStoryboardDesign, arrangeAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, upsertAgentStoryboardDesign } from "../../src/workbench/creation/storyboard/agentStoryboardDesign";
 import { withStoryboardRowCosts } from "../../src/workbench/creation/storyboard/exec/storyboardReceiptCosts";
 import { useWorkbenchStore } from "../../src/workbench/workbenchStore";
 
@@ -20,6 +20,7 @@ const renderer = async (op: string, payload: unknown): Promise<unknown> => {
   if (op === "storyboard.upsert-design") return withStoryboardRowCosts(data, upsertAgentStoryboardDesign(data));
   if (op === "storyboard.patch-design") return withStoryboardRowCosts(data, patchAgentStoryboardDesign(data));
   if (op === "storyboard.extend-design") return withStoryboardRowCosts(data, extendAgentStoryboardDesign(data));
+  if (op === "storyboard.arrange-design") return withStoryboardRowCosts(data, arrangeAgentStoryboardDesign(data));
   throw new Error(`unexpected renderer op ${op}`);
 };
 
@@ -47,9 +48,12 @@ export function agentStoryboardLane(options: {
     const target: StoryboardRequestTarget = { projectId, sourceDocumentId: documentId, sourceDocumentRevision: 1,
       sourceDocumentContentHash: "hash", targetKind: "storyboard", requestId, plans };
     return async (args: Record<string, unknown>): Promise<AgentStoryboardReply> => {
-      const toolName = "items" in args ? "update_shots" : "add_shots";
-      const verb = writeVerbs().find((entry) => entry.name === toolName)!;
-      const admitted = verb.schema.parse(verb.prepareArguments ? verb.prepareArguments(args) : args);
+      const { toolName: explicitTool, ...rest } = args;
+      const toolName = typeof explicitTool === "string"
+        ? explicitTool
+        : "items" in rest ? "update_shots" : "anchors" in rest ? "add_anchors" : "add_shots";
+      const verb = [...writeVerbs(), ...appendedStoryboardVerbs()].find((entry) => entry.name === toolName)!;
+      const admitted = verb.schema.parse(verb.prepareArguments ? verb.prepareArguments(rest) : rest);
       const translated = verbToTransportCall({ toolCallId: `call-${++seq}`, toolName, args: admitted }, models)!;
       return adapter.tryExecute(translated.call, new AbortController().signal, {
         storyboardTarget: target, sourceDocument: { documentId, revision: 1, contentHash: "hash" },

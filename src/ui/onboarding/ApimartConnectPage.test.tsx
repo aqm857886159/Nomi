@@ -14,7 +14,6 @@ import { buildNomiTheme } from '../../theme/nomiTheme'
 import type { VendorReportedBalance } from '../../../electron/shared/contracts/vendorAccountBalance'
 import * as sharedDomains from '../../../electron/shared/vendorDomains'
 import { ApimartConnectPage } from './ApimartConnectPage'
-import { ApimartFineprintPopover } from './ApimartFineprintPopover'
 import {
   APIMART_CONNECTED_EVENT,
   APIMART_MIRROR_DOMAINS,
@@ -87,29 +86,6 @@ describe('T-5 E0+S7b 首屏主卡与连接 APIMart 整窗大页', () => {
     expect(events).toEqual([NOMI_OPEN_APIMART_CONNECT_EVENT])
   })
 
-  it('「数字怎么来的」浮层包含全部五条口径出处与实时分类模型数', async () => {
-    const counts = { total: 88, image: 25, video: 30, audio: 9, text: 24 }
-    const zhMarkup = renderToStaticMarkup(
-      <ApimartFineprintPopover counts={counts} open onOpenChange={() => undefined} />,
-    )
-    expect(zhMarkup).toContain('data-apimart-fineprint-popover')
-    expect(stripTags(zhMarkup)).toContain(i18n.t('onboardingProviders.apimartConnect.fineprint.modelsHeading', { total: 88 }))
-    expect(stripTags(zhMarkup)).toContain(i18n.t('onboardingProviders.apimartConnect.fineprint.modelsBody', counts))
-    expect(stripTags(zhMarkup)).toContain(i18n.t('onboardingProviders.apimartConnect.fineprint.latestHeading'))
-    expect(stripTags(zhMarkup)).toContain(i18n.t('onboardingProviders.apimartConnect.fineprint.savingsHeading'))
-    expect(stripTags(zhMarkup)).toContain(i18n.t('onboardingProviders.apimartConnect.fineprint.costHeading'))
-    expect(stripTags(zhMarkup)).toContain(i18n.t('onboardingProviders.apimartConnect.fineprint.refundHeading'))
-    expect(stripTags(zhMarkup)).toContain('2026-11-07')
-
-    await i18n.changeLanguage('en')
-    const enMarkup = renderToStaticMarkup(
-      <ApimartFineprintPopover counts={counts} open onOpenChange={() => undefined} />,
-    )
-    expect(stripTags(enMarkup)).toContain(i18n.t('onboardingProviders.apimartConnect.fineprint.modelsHeading', { total: 88 }))
-    expect(stripTags(enMarkup)).toContain(i18n.t('onboardingProviders.apimartConnect.fineprint.modelsBody', counts))
-    expect(stripTags(enMarkup)).toContain(i18n.t('onboardingProviders.apimartConnect.fineprint.savingsHeading'))
-  })
-
   it('连接 APIMart 大页遵守 400/600 字重、密码框不外泄明文、不静默挂 focus 读剪贴板、且保存传 enabled: false', () => {
     const pageSource = fs.readFileSync(
       path.join(process.cwd(), 'src/ui/onboarding/ApimartConnectPage.tsx'),
@@ -140,9 +116,9 @@ describe('T-5 E0+S7b 首屏主卡与连接 APIMart 整窗大页', () => {
     expect(markup).toContain('type="password"')
     expect(stripTags(markup)).toContain(origin)
     expect(stripTags(markup)).toContain(i18n.t('onboardingProviders.apimartConnect.pageTitle'))
-    expect(stripTags(markup)).toContain(i18n.t('onboardingProviders.apimartConnect.claimTitle'))
+    expect(stripTags(markup)).toContain(String(i18n.t('onboardingProviders.apimartConnect.title')).replace('\n', ' '))
     expect(stripTags(markup)).toContain(i18n.t('onboardingProviders.apimartConnect.openSite'))
-    expect(stripTags(markup)).toContain(i18n.t('onboardingProviders.apimartConnect.worries'))
+    expect(stripTags(markup)).toContain(i18n.t('onboardingProviders.apimartConnect.inviteNote'))
   })
 })
 

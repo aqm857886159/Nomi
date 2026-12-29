@@ -18,19 +18,6 @@ export function buildApimartMirrorUrl(domain: (typeof APIMART_MIRROR_DOMAINS)[nu
   return url.href
 }
 
-export const ONBOARDING_DEMO_RUNTIME_URLS = {
-  seedanceVideo: 'nomi-local://runtime/onboarding-demo/seedance-2.0.mp4',
-  seedancePoster: 'nomi-local://runtime/onboarding-demo/seedance-2.0-poster.jpg',
-  nanoBanana2: 'nomi-local://runtime/onboarding-demo/nano-banana-2.jpg',
-  nanoBanana: 'nomi-local://runtime/onboarding-demo/shot-4.jpg',
-} as const
-
-export const ONBOARDING_DEMO_WORKS = [
-  { id: 'seedance', modelLabel: 'Seedance 2.0', imageUrl: ONBOARDING_DEMO_RUNTIME_URLS.seedancePoster },
-  { id: 'nano-banana-2', modelLabel: 'Nano Banana 2', imageUrl: ONBOARDING_DEMO_RUNTIME_URLS.nanoBanana2 },
-  { id: 'nano-banana', modelLabel: 'Nano Banana', imageUrl: ONBOARDING_DEMO_RUNTIME_URLS.nanoBanana },
-] as const
-
 /** 打开「连接 APIMart」整窗大页（E0 唯一入口事件；已打开时只聚焦，不开第二个）。 */
 export function openApimartConnect(): void {
   if (!readChecklist().model) trackOnboardingStep({ step: 'setup_opened', providerClass: 'builtin' })

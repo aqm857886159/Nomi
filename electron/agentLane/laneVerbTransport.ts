@@ -43,7 +43,7 @@ import {
 import { cancelJobGenerationArgs, checkJobGenerationArgs } from '../shared/agentCapabilities/verbs/verbDualDomain'
 import { projectShotWrite, type DraftShotModelDefaults, type ResolvedModelName } from '../shared/agentCapabilities/verbs/draftShotsProjection'
 import { isCurrentShotWrite } from '../shared/agentCapabilities/isShotWrite'
-import type { ShotRevision } from '../shared/agentCapabilities/generationPlanSchemas'
+import type { ShotArrangement, ShotRevision } from '../shared/agentCapabilities/generationPlanSchemas'
 import type { ModelHandleRow } from '../shared/agentCapabilities/modelHandle'
 
 type Args = Record<string, unknown>
@@ -68,6 +68,7 @@ type Args = Record<string, unknown>
 type GenerationTransportArgs =
   | z.infer<typeof generationPlanInputSchema>
   | ShotRevision
+  | ShotArrangement
   | z.infer<typeof lanePresentationFields>
   | z.infer<typeof generationStatusInputSchema>
 

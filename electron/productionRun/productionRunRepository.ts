@@ -16,7 +16,6 @@ import { settleRunLifecycle } from "./productionRunLifecycle";
 import { settlePresentation } from "./productionGenerationPresentationEdits";
 import { normalizeLegacySpendAuthority } from "../shared/productionSpendAuthority";
 import { normalizeLegacyPresentation, projectPolicyDecisionDeadlineFromOwnerClock } from "../shared/productionGenerationPresentation";
-import { draftHiddenFromTasks } from "./productionPendingSpend";
 import { normalizeLegacyStopReason } from "../shared/productionRunStop";
 import {
   applyBudgetEntry,
@@ -48,7 +47,7 @@ import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY, type ProjectAgentApprovalPolicy 
 import { generationShotEnvelopeOf } from "../shared/generationShotEnvelope";
 import { logWarn } from "../logging/logger";
 import { isCanvasRunId, canvasOpenDir, openCanvasRuns, openCanvasRunsForRecovery } from "./canvasShotRunIndex";
-import { buildProductionRunDraftSummary } from "./productionRunDraftSummary";
+import { buildProductionRunSummary } from "./productionRunDraftSummary";
 
 type SnapshotEnvelope = {
   schemaVersion: number;
@@ -183,36 +182,13 @@ function validSnapshot(content: string | null): SnapshotEnvelope | null {
   }
 }
 
-function summarize(run: ProductionRun): ProductionRunSummary {
-  const draft = buildProductionRunDraftSummary(run);
-  return {
-    ...(draft ? { draft } : {}),
-    ...(run.authoring ? { authoring: run.authoring } : {}),
-    ...(run.generationPlan ? {
-      generationPlan: {
-        state: run.generationPlan.state,
-        ...(draftHiddenFromTasks(run) ? { cardHidden: true } : {}),
-      },
-    } : {}),
-    runId: run.runId,
-    projectId: run.projectId,
-    revision: run.revision,
-    status: run.status,
-    stageId: run.stageId,
-    playbook: run.playbook,
-    origin: run.origin,
-    budget: run.budget,
-    updatedAt: run.updatedAt,
-  };
-}
-
 export function createProductionRunRepository(deps: ProductionRunRepositoryDeps = {}) {
   const resolveProjectDir = deps.projectDirResolver ?? ((projectId: string) =>
     resolveWorkspaceProjectDir(projectId, getWorkspaceRepositoryDeps()));
   const now = deps.now ?? (() => new Date().toISOString());
   const randomId = deps.randomId ?? (() => crypto.randomUUID());
   const repositoryOwnerId = `production-repository-${process.pid}-${randomId()}`;
-  const { onListChange, publish } = createRunListPublisher(summarize);
+  const { onListChange, publish } = createRunListPublisher(buildProductionRunSummary);
 
   function commitSnapshot(file: string, run: ProductionRun, previous?: ProductionRun, batch?: RunCommandResult[]) {
     writeJsonFileAtomic(file, envelopeFor(run));
@@ -720,7 +696,7 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
   }
 
   function list(projectId: string): ProductionRunSummary[] {
-    return listRuns(projectId).map(summarize);
+    return listRuns(projectId).map(buildProductionRunSummary);
   }
 
   return withHostSubmissions({ create, createGenerationDraft, read, list, listRuns, listRunsForRecovery, onListChange, execute, executeBatch, readEvents, readEventsReverse, readApprovals, readBudgetLedger, rebuild });

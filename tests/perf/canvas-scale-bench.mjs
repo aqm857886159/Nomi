@@ -41,6 +41,7 @@ import { findCanvasBlankPoint, readCanvasFreeArea } from '../ux/_canvasHit.mjs'
 import { autoPanSafeArea } from '../ux/canvas-perf/gestureGeometry.mjs'
 import { canvasFitViewButton } from '../ux/_shell.mjs'
 import { DOCUMENT_TYPING_SIZES, WORKBENCH_SCENARIOS, prepareWorkbenchLaunch, runWorkbenchScenario } from './canvas-scale/workbenchScenarios.mjs'
+import { FIRST_FILM_SCENARIOS } from './canvas-scale/firstFilm.mjs'
 import { FAR_DENSE_LAUNCH_ARGS, FAR_DENSE_LAUNCH_ENV, FAR_DENSE_SAMPLE_KEYS, FAR_DENSE_SCALES, FAR_DENSE_SCENARIOS, countLayers, createFarDenseFixture, farDenseStructureViolations, runFarDensePan, tileOomCounter } from './canvas-scale/farDense.mjs'
 import { IPC_PROBE_MODULE, startDiagnostics } from './canvas-scale/diagnostics.mjs'
 import {
@@ -406,7 +407,7 @@ async function fitView(page, { expectZoomBelow = 0.9 } = {}) {
 }
 
 /** 不在画布上量的工作台场景：每次采样前不做「适应视图」（那颗钮在创作 / 预览页上不存在）。 */
-const OFF_CANVAS_SCENARIOS = new Set([...Object.keys(DOCUMENT_TYPING_SIZES), 'creation-toolbar-resize', 'creation-ai-rewrite-result', 'timeline-play', 'preview-select-clip', 'preview-play-switch-card', 'preview-version-look', 'timeline-scrub', 'timeline-trim-history', 'timeline-long-scrub', 'timeline-long-zoom', 'library-skill-open', 'library-prompt-open', 'library-prompt-scroll', 'library-prompt-search', 'chat-send-visible', 'chat-send-visible-10', 'chat-send-visible-50-tools', 'chat-send-visible-1000', 'chat-scroll-500', 'chat-scroll-500-cpu4x', 'window-narrow-drag', 'topbar-yield-resize', 'onboarding-connect-open'])
+const OFF_CANVAS_SCENARIOS = new Set([...Object.keys(DOCUMENT_TYPING_SIZES), 'creation-toolbar-resize', 'creation-ai-rewrite-result', 'timeline-play', 'preview-select-clip', 'preview-play-switch-card', 'preview-version-look', 'timeline-scrub', 'timeline-trim-history', 'timeline-long-scrub', 'timeline-long-zoom', 'library-skill-open', 'library-prompt-open', 'library-prompt-scroll', 'library-prompt-search', 'chat-send-visible', 'chat-send-visible-10', 'chat-send-visible-50-tools', 'chat-send-visible-1000', 'chat-scroll-500', 'chat-scroll-500-cpu4x', 'window-narrow-drag', 'topbar-yield-resize', 'onboarding-connect-open', ...FIRST_FILM_SCENARIOS])
 /**
  * 在「工作缩放」（约 100%）下量的场景：点卡出生成框是在正常干活的缩放下发生的，不是缩到全图。
  * 适应视图之后在舞台中间滚轮放大到 ≥0.95：10 / 100 / 200 三档的视口里都是同样大小的卡，差别只剩画布上一共有多少个节点。
