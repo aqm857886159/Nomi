@@ -239,6 +239,11 @@ jobs:
             ConvertTo-Json | Set-Content -Encoding utf8NoBOM "$env:PROOF/install.json"
           "APP_FILE=$($receipt.app)" >> $env:GITHUB_ENV
           "OLD_FILE=$($receipt.legacy)" >> $env:GITHUB_ENV
+      # Start the previous release first, right after the installer proved that no application was left open.
+      - name: Open an isolated project in the previous and installed versions
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        shell: pwsh
+        run: node tests/installer/installed-upgrade.mjs --repo "$PWD" --app "$env:APP_FILE" --legacy "$env:OLD_FILE" --stamp "$env:CHECKED_TREE" --out "$env:PROOF/upgrade"
       - name: Exercise region selection and retain the original in both languages
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         shell: pwsh
@@ -247,10 +252,6 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         shell: pwsh
         run: node tests/installer/installed-cards.mjs --repo "$PWD" --app "$env:APP_FILE" --stamp "$env:CHECKED_TREE" --out "$env:PROOF/cards"
-      - name: Open an isolated project in the previous and installed versions
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        shell: pwsh
-        run: node tests/installer/installed-upgrade.mjs --repo "$PWD" --app "$env:APP_FILE" --legacy "$env:OLD_FILE" --stamp "$env:CHECKED_TREE" --out "$env:PROOF/upgrade"
       - name: Bind all three reports to the verified installation
         shell: pwsh
         run: |

@@ -396,6 +396,29 @@ async function openCard(app,win,label){
   },{timeout}).toBe(true)
   assert.equal((await readBridge(current)).id,projectId)
 }
+// The launch helper can reject before it returns a session. Only copy bounded
+// categories from this leg's two private journals, never the error text or URLs.
+function seen(file, key, allowed) {
+  try {
+    const rows = jsonl(file)
+    return [...new Set(rows.map(row => row?.[key]).filter(value => allowed.includes(value)))]
+  } catch (error) {
+    return error?.code === 'ENOENT' ? 'absent' : 'unreadable'
+  }
+}
+function failureKind(error) {
+  const message = String(error?.message ?? '')
+  if (error?.code === 'ERR_ASSERTION') return 'assertion'
+  if (message.includes('require before main failed')) return 'preload'
+  if (message.includes('main entry never paused')) return 'main-entry'
+  if (message.includes('inspector socket failed') || message.includes('never came up')) return 'inspector'
+  if (message.includes('Process failed to launch!')) return 'launch-handshake-failed'
+  if (error?.name === 'TimeoutError' || /Timeout .*exceeded/.test(message)) return 'timeout'
+  if (/Target.*closed|Execution context was destroyed/.test(message)) return 'target-lost'
+  if (message.includes('electron.launch')) return 'electron-launch'
+  if (['ENOENT','EACCES','EPERM','EBUSY','EADDRINUSE','ECONNREFUSED'].includes(error?.code)) return error.code
+  return 'other'
+}
 async function run(label, fn) {
   receipt.stage = label
   const old = label === 'old' || label === 'origin'
@@ -404,7 +427,7 @@ async function run(label, fn) {
   const events = label + '-events.jsonl'
   const result = {label,cleanExit:false}
   receipt.windows.push(result)
-  receipt.position='start'
+  receipt.position='launch'
   const session = await launchNomiApp({
     name:'installed-roundtrip-'+label, executablePath, world, isolate:true, syntheticCredentialStorage:true,
     waitForWindow:false,
@@ -418,15 +441,20 @@ async function run(label, fn) {
       NOMI_TEST_NETWORK_GUARD:'1', NOMI_TEST_NETWORK_FIXTURE_ORIGINS:'', NOMI_WALK_NET_LOG:path.join(scratch,label + '-network.jsonl'),
       NOMI_NATIVE_EVENTS:path.join(scratch,events) },
   })
+  receipt.position='process-handle'
   const child = session.app.process()
   current = session.win
   try {
+    receipt.position='first-window'
     current = await session.app.firstWindow({timeout})
+    receipt.position='dom-ready'
     await current.waitForLoadState("domcontentloaded")
+    receipt.position='main-state'
     const state = await session.app.evaluate(({ app }) => ({
       pid:process.pid, parent:process.ppid, exe:process.execPath, version:app.getVersion(),
       appPath:app.getAppPath(),packaged:app.isPackaged, user:app.getPath('userData'), quiet:!!globalThis.__nomiQuietWalk,
     }))
+    receipt.position='binary-and-profile'
     assert.equal(state.packaged,true)
     assert(state.quiet && (state.pid === child.pid || (state.parent === child.pid && /cmd[.]exe$/i.test(child.spawnfile))))
     assert.equal(state.version, old ? '0.25.1' : '0.25.2')
@@ -438,7 +466,9 @@ async function run(label, fn) {
     result.pathAndProfileMatched=true
     result.pid = state.pid
     result.version = state.version
+    receipt.position='network-guard'
     checkGuard(label)
+    receipt.position='file-url'
     await current.waitForURL(/^file:/, { timeout })
     receipt.position='open-project'
     await openCard(session.app,current,label)
@@ -446,12 +476,17 @@ async function run(label, fn) {
     result.readOnlyHash=prior
     await fn(current, world)
   } catch (error) {
+    result.firstError = { at: receipt.position, kind: failureKind(error) }
     if (current && !current.isClosed()) await current.screenshot({ path:evidence(label + '-failed.png') }).catch(() => {})
     throw error
   } finally {
+    result.closing = 'shutdown'
     await session.shutdown()
+    result.closing = 'guard-journal'
     result.network = checkGuard(label)
+    result.closing = 'lifecycle-journal'
     const journal = jsonl(events)
+    result.closing = 'verify-exit'
     assert.equal(result.network.blockedAttempts,0)
     if(sink)assert.equal(sink.hits(),0)
     assert(journal.some(e=>e.pid===result.pid && e.event==='boundary'))
@@ -460,6 +495,7 @@ async function run(label, fn) {
     result.cleanExit = child.exitCode === 0 && !child.signalCode && journal.some(e => e.pid === result.pid && e.event === 'quit' && e.code === 0)
     delete result.pid
     assert(result.cleanExit && !journal.some(e => ['foreground','clipboard-blocked','unexpected-dialog'].includes(e.event)), 'unclean close or unsupported interaction')
+    delete result.closing
   }
 }
 
@@ -715,6 +751,15 @@ try {
   }
   receipt.machineChecksPassed=true
 } catch(error) {
+  const row = receipt.windows.at(-1)
+  if (row && row.label === receipt.stage) {
+    row.stop = {
+      at: row.closing ?? receipt.position,
+      kind: failureKind(error),
+      guard: seen(row.label + '-network.jsonl', 'kind', ['guard-loaded','guard-error','blocked','allowed-request','redirected']),
+      native: seen(row.label + '-events.jsonl', 'event', ['boundary','ready','window','exception','child-gone','will-quit','quit','process-exit']),
+    }
+  }
   receipt.error=error?.code==='ERR_ASSERTION'?'assertion':'journey-incomplete'
   process.exitCode=1
   console.error('Installed upgrade stopped during',receipt.stage,receipt.position ?? 'seed',receipt.error)

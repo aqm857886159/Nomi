@@ -187,8 +187,13 @@ export async function capture(ctx){
     receipt.initial=await waitOrder([0,1,2])
     assert.deepEqual(receipt.initial.aspects,['16:9'])
     const data={...ctx,fixture,win,advance,expect,clickOrFail,capture,state,waitOrder,shell,uiText,zh,scene,clips,stage,timeout,stationTimeout,framing,folder,media,waitForVisualQuiescence}
-    if(assistant)await moveAndUndo(data)
-    else await exportTwo(data)
+    if(assistant){
+      const task={...data,session}
+      try{await moveAndUndo(task)}
+      finally{
+        if(task.trace)await task.trace().catch(()=>{receipt.assistant.probe.incomplete=true})
+      }
+    }else await exportTwo(data)
     for(const [i,file] of media.entries())assert.equal(digest(regular(file)),receipt.scene[i].sha256)
     checkNetwork()
     actionsComplete=true
@@ -217,9 +222,72 @@ export async function capture(ctx){
   }
 }
 
-async function moveAndUndo({advance,fixture,win,expect,clickOrFail,capture,waitOrder,shell,uiText,zh,scene,clips,timeout,locale,receipt,ux,sha}){
-  const {FIXTURE_TEXT_MODEL_LABEL,flattenRequestText}=await ux('agent-runtime-fixture')
-  const {PREVIEW_PANEL,COMPOSER_INPUT,APPROVAL_CARD,chooseAssistantModel,hasToolResult,recorded,toolNames,sendPreview}=await ux('agent-runtime-walk-support')
+// Observe the installed path. No command interception, request bodies, error text, paths or URLs in evidence.
+async function traceAssistant({win,session,fixture,receipt,uiText,locale},support,models,prompt,label){
+  const {PREVIEW_PANEL,COMPOSER_MODEL,USER_BUBBLE,ERROR_BAR,PANEL_ERROR,APPROVAL_CARD,QUEUE}=support
+  const panel=win.locator(PREVIEW_PANEL)
+  const flags={phase:'setup'}
+  receipt.assistant.probe=flags
+  const shown=await panel.locator(COMPOSER_MODEL).first().getAttribute('aria-label')
+  flags.fixtureSelected=shown===label||Boolean(shown?.startsWith(label+' · '))
+  // Same passive signals as _apimartTextChecks and _storyboardAgentBulkSteps.
+  const wire=await session.app.evaluateHandle((_,origin)=>{
+    const dc=process.getBuiltinModule('node:diagnostics_channel')
+    const out={created:0,headers:0,errors:0}
+    const hooks=['create','headers','error'].map((event,i)=>{
+      const channel=dc.channel('undici:request:'+event)
+      const read=({request})=>{
+        if(request?.method==='POST'&&String(request.origin)===origin)
+          out[['created','headers','errors'][i]]++
+      }
+      channel.subscribe(read)
+      return ()=>channel.unsubscribe(read)
+    })
+    return ()=>{for(const stop of hooks)stop();return out}
+  },fixture.baseURL)
+  const lane=await win.evaluateHandle(({prompt,model,vendor})=>{
+    const out={events:0,user:false,running:false,model:false,tools:0,errors:0,retrying:false,pending:false}
+    const off=window.nomiDesktop.agentLane.onProjection(({active})=>{
+      if(!active)return
+      out.events++
+      out.model ||= active.model?.provider===vendor&&active.model?.modelId===model
+      out.user ||= active.parts.some(p=>p.kind==='user'&&p.text===prompt)
+      out.running ||= active.running
+      out.retrying ||= Boolean(active.retry)
+      out.pending ||= Boolean(active.pending)
+      out.tools=Math.max(out.tools,active.parts.filter(p=>p.kind==='tool').length)
+      out.errors=Math.max(out.errors,active.parts.filter(p=>p.kind==='error').length)
+    })
+    return ()=>{off();return out}
+  },{prompt,model:models.FIXTURE_TEXT_MODEL,vendor:models.FIXTURE_VENDOR})
+  return async()=>{
+    flags.wire=await wire.evaluate(stop=>stop())
+    flags.lane=await lane.evaluate(stop=>stop())
+    flags.matched=['read-before-moving','move-product-shot','move-tool-receipt'].map(name=>fixture.requests.filter(r=>r.expectation===name).length)
+    if(receipt.assistant.undo)return
+    const error=panel.locator(ERROR_BAR+':visible').first()
+    flags.ui={}
+    for(const [key,selector] of Object.entries({user:USER_BUBBLE,panelError:PANEL_ERROR,error:ERROR_BAR,approval:APPROVAL_CARD,queue:QUEUE}))
+      flags.ui[key]=await panel.locator(selector+':visible').count()
+    const reasons=['agent_lane_conversation_private_access','agent_lane_workspace_stale','agent_lane_closed',
+      'agent_lane_opening','agent_lane_execute_failed','project_binding_stale','project_identity_unavailable',
+      'lane-model-reconfigure-fallback','ERR_MODULE_NOT_FOUND','MODULE_NOT_FOUND','Cannot find module',
+      'Cannot find package','EACCES','EPERM','ENOENT','ECONNREFUSED','ENOTFOUND','fetch failed',
+      'selected text model is unavailable','credential_locked','ERR_UNSUPPORTED_ESM_URL_SCHEME','ERR_PACKAGE_PATH_NOT_EXPORTED','@earendil-works/pi-coding-agent','@anthropic-ai/sandbox-runtime','Failed to find Git Bash']
+    flags.logCodes=reasons.filter(code=>session.mainLogTail().some(line=>line.includes(code)))
+    // Only the disclosure, never retry, approve, copy or submit.
+    const toggle=error.getByRole('button',{name:uiText(locale,'generationCommon.error.technicalDetails'),exact:true})
+    if(await toggle.isVisible()&&await toggle.getAttribute('aria-expanded')==='false')await toggle.click({timeout:1000})
+    flags.uiCodes=await error.evaluateAll((nodes,known)=>known.filter(code=>nodes.some(node=>node.textContent.includes(code))),reasons)
+  }
+}
+
+async function moveAndUndo(ctx){
+  const {advance,fixture,win,expect,clickOrFail,capture,waitOrder,shell,uiText,zh,scene,clips,timeout,locale,receipt,ux,sha}=ctx
+  const models=await ux('agent-runtime-fixture')
+  const support=await ux('agent-runtime-walk-support')
+  const {FIXTURE_TEXT_MODEL_LABEL,flattenRequestText}=models
+  const {PREVIEW_PANEL,COMPOSER_INPUT,APPROVAL_CARD,chooseAssistantModel,hasToolResult,recorded,toolNames,sendPreview}=support
   const prompt=zh?'把产品镜头挪到最前面':'Move the product shot to the very beginning.'
   const last=clips[2],first=clips[0]
   const label=zh?FIXTURE_TEXT_MODEL_LABEL:'Fixture Text'
@@ -235,6 +303,14 @@ async function moveAndUndo({advance,fixture,win,expect,clickOrFail,capture,waitO
   await shell.ensureAgentPanelOpen(win)
   await expect(agent.locator(COMPOSER_INPUT)).toBeVisible({timeout})
   await chooseAssistantModel(win,label,PREVIEW_PANEL)
+  advance('confirm-selected-model')
+  // The model picker saves asynchronously. Use the same visible trigger as the creator.
+  const trigger=agent.locator(support.COMPOSER_MODEL)
+  await expect.poll(async()=>{
+    const shown=await trigger.getAttribute('aria-label')
+    return shown===label||Boolean(shown?.startsWith(label+' · '))
+  },{timeout}).toBe(true)
+  await expect(agent.locator(COMPOSER_INPUT)).toBeEditable({timeout})
   const readCall=fixture.expectText({label:'read-before-moving',
     match:b=>flattenRequestText(b).includes(prompt)&&!hasToolResult(b,readId),
     reply:{type:'tool',id:readId,name:'read_timeline',args:{}}})
@@ -242,26 +318,39 @@ async function moveAndUndo({advance,fixture,win,expect,clickOrFail,capture,waitO
     match:b=>hasToolResult(b,readId)&&!hasToolResult(b,editId),reply:{type:'hold'}})
   const done=fixture.expectText({label:'move-tool-receipt',match:b=>hasToolResult(b,editId),reply:{type:'hold'}})
   await capture('before')
+  ctx.trace=await traceAssistant(ctx,support,models,prompt,label)
+  const phase=value=>{receipt.assistant.probe.phase=value}
   advance('read-live-timeline')
+  phase('click-send')
   await sendPreview(win,prompt)
+  phase('wait-first-post')
   const request=await recorded(readCall.received,'loopback read_timeline')
+  phase('check-first-tools')
   for(const tool of ['read_timeline','move_clips','undo'])assert(toolNames(request.body).includes(tool),tool)
+  phase('wait-read-result')
   const input=pick((await recorded(moveCall.received,'live clip ids')).body,readId)
+  phase('check-read-result')
   for(const s of scene)assert(input.includes(s.id),'read_timeline did not return '+s.id)
   assert(input.includes(last.label),'The last shot was not identified as the product shot')
   receipt.assistant.readHash=sha(input)
   advance('apply-one-move')
   const args={moves:[{clipId:last.id,beforeClipId:first.id}]}
   receipt.assistant.tool={name:'move_clips',args}
+  phase('release-one-edit')
   moveCall.release({type:'tool',id:editId,name:'move_clips',args})
+  phase('wait-edit-result')
   const edited=pick((await recorded(done.received,'applied move_clips receipt')).body,editId)
+  phase('check-edit-result')
   assert(/"applied"\s*:\s*true/.test(edited)&&edited.includes('The timeline edit is applied'),'No applied tool receipt')
   receipt.assistant.applied=true
   receipt.assistant.resultHash=sha(edited)
   const note=zh?'本地剪辑演练。':'Local editing rehearsal.'
+  phase('release-note')
   done.release({type:'text',text:note})
+  phase('moved-order')
   receipt.moved=await waitOrder([2,0,1])
   await expect(win.locator(APPROVAL_CARD+':visible')).toHaveCount(0)
+  phase('chat')
   const editing=win.locator('#editing-surface-assistant')
   const inspectorUndo=agent.locator('[data-v4-changes-undo]')
   const close=agent.locator('[data-inspector-close]')
@@ -271,11 +360,13 @@ async function moveAndUndo({advance,fixture,win,expect,clickOrFail,capture,waitO
   }
   await expect(editing).toHaveAttribute('data-editing-side','chat',{timeout})
   await expect(agent).toContainText(note,{timeout})
+  phase('chat-receipt')
   const entry=agent.locator('[data-v4-block="tool"]:visible').filter({has:win.locator('[data-v4-receipt-view]')})
   await expect(entry).toHaveCount(1,{timeout})
   const undo=entry.getByRole('button',{name:uiText(locale,'common.undo'),exact:true})
   await expect(undo).toBeVisible()
   if(await entry.evaluate(e=>e.tagName==='DETAILS'&&!e.open))await clickOrFail(entry.locator('summary').first(),'Review the actual changes')
+  phase('list-changes')
   const changed=entry.locator('li:visible')
   await expect(changed.first()).toBeVisible({timeout})
   const details=(await changed.allTextContents()).map(x=>x.trim())
@@ -284,17 +375,22 @@ async function moveAndUndo({advance,fixture,win,expect,clickOrFail,capture,waitO
   await expect(agent).toContainText(prompt)
   await capture('assistant-edit',true)
   advance('review-one-undo')
+  phase('jump-to-edit')
   await clickOrFail(entry.locator('[data-v4-receipt-view]'),'View edit on the timeline')
   await expect(win.locator('.workbench-preview [data-plan-preview-band][data-plan-preview-clip-id="'+last.id+'"]').first()).toBeVisible({timeout})
   await expect(inspectorUndo).toBeVisible({timeout})
   await capture('review')
+  phase('click-undo')
   await clickOrFail(inspectorUndo,'Undo once')
+  phase('restored-order')
   receipt.undone=await waitOrder([0,1,2])
   assert.deepEqual(receipt.undone.sequence,receipt.initial.sequence)
   assert.deepEqual(receipt.undone.frames,receipt.initial.frames)
+  phase('undo-receipt')
   const undone=uiText(locale,'agentPanelV4.receiptUndone')
   await expect(agent).toContainText(undone,{timeout})
   await capture('undone')
+  phase('done')
   receipt.assistant.undo=true
 }
 
