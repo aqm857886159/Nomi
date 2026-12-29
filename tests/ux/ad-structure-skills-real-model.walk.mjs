@@ -30,7 +30,7 @@ import { createCardDriver } from './agent-param-eval-cards.mjs'
 import { evaluationImage, evaluationModels, evaluationVideo } from './agent-param-eval-catalog.mjs'
 import { lastAssistantText, readDraftPlans, readRunJsons } from './agent-param-eval-collect.mjs'
 import { planShotsFromRuns } from './agent-param-eval-judge.mjs'
-import { flattenRequestText, measuredFixtureUsage, sendReply } from './agent-runtime-fixture.mjs'
+import { answerRehearsalChat, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
   AGENT_PANEL, COMPOSER, COMPOSER_CHIP, COMPOSER_INPUT, COMPOSER_PERMISSION, COMPOSER_SEND, COMPOSER_SKILL,
   agentSlashMenu, chooseAssistantModel, createRuntimeWalk, expandResidentPanel, permissionTier,
@@ -105,10 +105,7 @@ function rehearsedReply(body) {
 let launchEnv
 const paid = await openPaidWalk(SCRIPT, 'ad-structure-skills', evaluationModels({ vendorKey, modelKey }), {
   createWalk: (name, options) => { launchEnv = options.env; return createRuntimeWalk(name, { env: launchEnv }) },
-  startStandIn: (options) => startRehearsalStandIn({ ...options, answerChat: (body, response) => {
-    const reply = rehearsedReply(body)
-    sendReply({ response, model: body.model, id: 'ad-structure-rehearsal', usage: () => measuredFixtureUsage(body, reply) }, reply)
-  } }),
+  startStandIn: (options) => startRehearsalStandIn({ ...options, answerChat: answerRehearsalChat('ad-structure-rehearsal', modelKey, rehearsedReply) }),
   recordAllowedBodies: true, judgesBodyInRehearsal: true, standInWithRealKey: true,
 })
 const { walk } = paid

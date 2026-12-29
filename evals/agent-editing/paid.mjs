@@ -5,7 +5,7 @@ import path from 'node:path'
 import { assertNoSecretOnDisk, paidCredentialSource } from '../../tests/ux/_paidEnvKey.mjs'
 import { startRehearsalStandIn } from '../../tests/ux/_paidNetwork.mjs'
 import { readRealCatalog } from '../../tests/ux/_realProfile.mjs'
-import { measuredFixtureUsage, sendReply } from '../../tests/ux/agent-runtime-fixture.mjs'
+import { answerRehearsalChat } from '../../tests/ux/agent-runtime-fixture.mjs'
 import { createRuntimeWalk } from '../../tests/ux/agent-runtime-walk-support.mjs'
 import { chatRelay } from './chat.mjs'
 import { observe, openPreview } from './desktop.mjs'
@@ -51,10 +51,9 @@ async function sawModelList(trial) {
   throw Error('The rehearsal never saw the startup model-list check')
 }
 
-function answer(id, body, response) {
+function answer(id, body) {
   const plain = content => Array.isArray(content) ? content.map(part => part.text ?? '').join('') : content
-  const reply = loopback(id, { ...body, messages: body.messages.map(m => ({ ...m, content: plain(m.content) })) })
-  sendReply({ response, model: body.model, id: 'a0-' + id, usage: () => measuredFixtureUsage(body, reply) }, reply)
+  return loopback(id, { ...body, messages: body.messages.map(m => ({ ...m, content: plain(m.content) })) })
 }
 
 async function trial(context, vendorKey, rehearsal) {
@@ -64,7 +63,7 @@ async function trial(context, vendorKey, rehearsal) {
   let launchEnv, relay, evidence, failure
   const paid = await door.open([{ vendorKey, modelKey: model.modelKey }], {
     createWalk: (name, options) => { launchEnv = options.env; return createRuntimeWalk(name, { env: launchEnv, profileDir: tempRoot }) },
-    startStandIn: options => startRehearsalStandIn({ ...options, answerChat: (body, response) => answer(id, body, response) }),
+    startStandIn: options => startRehearsalStandIn({ ...options, answerChat: answerRehearsalChat('a0-' + id, model.modelKey, body => answer(id, body)) }),
     // The rehearsal must play the whole task out, so it may not stop at the first request.
     recordAllowedBodies: true, judgesBodyInRehearsal: true, rehearsalShots: 2,
     // The relay needs an upstream on this machine in the real-key rehearsal too. It forwards nothing.
