@@ -323,7 +323,7 @@ export default function ShotFrameStrip({
                   data-shot-frame-item={frame.id}
                   data-shot-frame-position={position}
                   data-shot-frame-badge={effectiveBadge ?? 'none'}
-                  data-shot-frame-status={frameState?.status ?? (thumbUrl ? 'done' : 'idle')}
+                  data-shot-frame-status={frameState?.status ?? (thumbUrl ? 'done' : 'ready')}
                   style={{ width: thumbWidth, height: thumbHeight }}
                   onClick={(event) => {
                     event.stopPropagation()

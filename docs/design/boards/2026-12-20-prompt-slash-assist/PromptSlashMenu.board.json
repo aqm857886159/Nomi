@@ -297,6 +297,14 @@
       "reason": "分镜首帧提示词框复用 PromptEditor 的 @ 参考图选择，未传 slashMenu，不显示本板的 / 菜单。"
     },
     {
+      "file": "src/workbench/creation/storyboard/shotRow/ShotActiveFrameEditor.tsx",
+      "reason": "单帧静态画面提示词框复用 PromptEditor 的 @ 参考图选择，未传 slashMenu，不显示本板的 / 菜单。"
+    },
+    {
+      "file": "src/workbench/creation/storyboard/shotRow/ShotTransitionEditor.tsx",
+      "reason": "多帧段间过渡提示词框只复用 PromptEditor 的文本编辑与撤销，未传 slashMenu 或 mentionSearch，不显示本板的 / 菜单或 @ 浮层。"
+    },
+    {
       "file": "src/devlab/designLab/v4/states/02-composer.tsx",
       "reason": "设计实验室用生产列表展示同一个 Agent 浮层样例，没有独立的产品入口。"
     },

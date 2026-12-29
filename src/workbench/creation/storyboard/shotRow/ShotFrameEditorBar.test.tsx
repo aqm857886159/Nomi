@@ -44,6 +44,11 @@ function lookupLocale(dict: Record<string, unknown>, path: string, params?: Reco
   return node.replace(/\{\{(\w+)\}\}/g, (_, k: string) => String(params?.[k] ?? ''))
 }
 
+const zhCopy = (path: string, params?: Record<string, unknown>) =>
+  lookupLocale(zhStoryboardEditor as unknown as Record<string, unknown>, path, params)
+const enCopy = (path: string, params?: Record<string, unknown>) =>
+  lookupLocale(enStoryboardEditor as unknown as Record<string, unknown>, path, params)
+
 vi.mock('react-i18next', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-i18next')>()),
   useTranslation: () => ({
@@ -163,11 +168,11 @@ describe('分镜多帧计数与单帧底栏收口', () => {
       )
     })
     const zhCount = container!.querySelector('[data-storyboard-frame-count="1"]')!
-    expect(zhCount.textContent?.trim()).toBe('只发 2 张')
-    expect(zhCount.getAttribute('title')).toBe('已有 5 张画面，这个模型一次最多收 2 张（本次发 2 张）')
+    expect(zhCount.textContent?.trim()).toBe(zhCopy('frames.countDowngraded', { sent: 2, total: 5 }))
+    expect(zhCount.getAttribute('title')).toBe(zhCopy('frames.countDowngradedTooltip', { count: 5, max: 2, sent: 2 }))
     const zhPrev = container!.querySelector('[data-shot-frame-prev-tail="true"]')!
-    expect(zhPrev.textContent?.trim()).toBe('取上镜尾帧')
-    expect(zhPrev.getAttribute('aria-description')).toBe('用上一镜的最后一帧')
+    expect(zhPrev.textContent?.trim()).toBe(zhCopy('frames.usePreviousTail'))
+    expect(zhPrev.getAttribute('aria-description')).toBe(zhCopy('frames.usePreviousTailTooltip'))
 
     // 英文
     currentLocale = 'en'
@@ -195,11 +200,11 @@ describe('分镜多帧计数与单帧底栏收口', () => {
       )
     })
     const enCount = container!.querySelector('[data-storyboard-frame-count="1"]')!
-    expect(enCount.textContent?.trim()).toBe('Sends 2 of 5')
-    expect(enCount.getAttribute('title')).toBe('5 frames authored; this model accepts up to 2 at once (2 sent)')
+    expect(enCount.textContent?.trim()).toBe(enCopy('frames.countDowngraded', { sent: 2, total: 5 }))
+    expect(enCount.getAttribute('title')).toBe(enCopy('frames.countDowngradedTooltip', { count: 5, max: 2, sent: 2 }))
     const enPrev = container!.querySelector('[data-shot-frame-prev-tail="true"]')!
-    expect(enPrev.textContent?.trim()).toBe('From previous shot')
-    expect(enPrev.getAttribute('aria-description')).toBe('Use the last frame of the previous shot')
+    expect(enPrev.textContent?.trim()).toBe(enCopy('frames.usePreviousTail'))
+    expect(enPrev.getAttribute('aria-description')).toBe(enCopy('frames.usePreviousTailTooltip'))
   })
 
   it('英文窄底栏永远不折行：放不下时选已有图与取上镜尾帧一起收成纯图标，悬停与读屏保留全名', async () => {
@@ -239,10 +244,10 @@ describe('分镜多帧计数与单帧底栏收口', () => {
     expect(prevBtn.hasAttribute('data-icon-only')).toBe(true)
     expect(chooseBtn.textContent?.trim()).toBe('')
     expect(prevBtn.textContent?.trim()).toBe('')
-    expect(chooseBtn.getAttribute('aria-label')).toBe('Choose image')
-    expect(chooseBtn.getAttribute('aria-description')).toBe('Choose image')
-    expect(prevBtn.getAttribute('aria-label')).toBe('From previous shot')
-    expect(prevBtn.getAttribute('aria-description')).toBe('Use the last frame of the previous shot')
+    expect(chooseBtn.getAttribute('aria-label')).toBe(enCopy('frames.chooseImage'))
+    expect(chooseBtn.getAttribute('aria-description')).toBe(enCopy('frames.chooseImage'))
+    expect(prevBtn.getAttribute('aria-label')).toBe(enCopy('frames.usePreviousTail'))
+    expect(prevBtn.getAttribute('aria-description')).toBe(enCopy('frames.usePreviousTailTooltip'))
 
     // 宽底栏（行宽 1050px → 内容列约 748px）：两颗按钮一起展开显示完整文字
     await act(async () => {
@@ -273,7 +278,7 @@ describe('分镜多帧计数与单帧底栏收口', () => {
     const widePrev = container!.querySelector<HTMLElement>('[data-shot-frame-prev-tail="true"]')!
     expect(wideChoose.hasAttribute('data-icon-only')).toBe(false)
     expect(widePrev.hasAttribute('data-icon-only')).toBe(false)
-    expect(wideChoose.textContent?.trim()).toBe('Choose image')
-    expect(widePrev.textContent?.trim()).toBe('From previous shot')
+    expect(wideChoose.textContent?.trim()).toBe(enCopy('frames.chooseImage'))
+    expect(widePrev.textContent?.trim()).toBe(enCopy('frames.usePreviousTail'))
   })
 })

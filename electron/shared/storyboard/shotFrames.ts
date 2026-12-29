@@ -101,14 +101,14 @@ export type LegacyKeyframeInput = z.infer<typeof legacyKeyframeSchema>
 
 /** 冻结的外部助手整稿面（`propose_storyboard_plan`）沿用的入参形状，入库即迁为 `frames`。 */
 export const legacyKeyframeWholeAskSchema = z.object({
-  enabled: z.boolean().optional().describe('Only for image-plus-video. Generate first frame first.'),
-  prompt: z.string().optional().describe('Still composition, light, pose and setting.'),
-  modelKey: z.string().optional().describe('Image model key. Omit for saved default.'),
+  enabled: z.boolean().optional().describe('Image+video: generate first frame.'),
+  prompt: z.string().optional().describe('Still composition, light, pose, setting.'),
+  modelKey: z.string().optional().describe('Image model key (omit for default).'),
   modelVendor: z.string().optional().describe('Its provider.'),
-  modeId: z.string().optional().describe('Image mode. Prefer reference/edit for visual anchors.'),
+  modeId: z.string().optional().describe('Image mode (prefer reference/edit for anchors).'),
   variantId: z.string().optional().describe('Such as pro.'),
-  params: z.record(generationParamValueSchema).optional().describe('Declared image model parameters.'),
-}).strict().optional().describe("This shot's first-frame plan.")
+  params: z.record(generationParamValueSchema).optional().describe('Image model parameters.'),
+}).strict().optional().describe('First-frame plan.')
 
 export type ShotFrameFields = {
   shotKind?: 'image' | 'video'

@@ -37,9 +37,9 @@ import { peekVendorPreferenceOrder } from '../../../common/useVendorPreference'
 export const SHOT_ROW_STATUSES = ['ready', 'anchor-ignored', 'missing-required', 'generating', 'failed', 'recoverable', 'done', 'locked'] as const
 export type ShotRowStatus = (typeof SHOT_ROW_STATUSES)[number]
 
-/** 单张画面的执行态（停在原格展示进度、结果或失败原因与单独重试）。 */
+/** 单张画面的执行态（派生自 `ShotRowStatus`，停在原格展示进度、结果或失败原因与单独重试）。 */
 export type ShotFrameExecState = {
-  status: 'idle' | 'generating' | 'done' | 'failed' | 'recoverable'
+  status: Extract<ShotRowStatus, 'ready' | 'generating' | 'done' | 'failed' | 'recoverable'>
   nodeId: string | null
   resultUrl: string | null
   progressPercent: number | null
@@ -123,7 +123,7 @@ function deriveShotFrameStates(
   for (const item of display.items) {
     if (item.frame.source.kind !== 'generate') {
       const url = item.frame.source.binding.url || null
-      frameStates[item.frame.id] = { status: url ? 'done' : 'idle', nodeId: null, resultUrl: url, progressPercent: null, errorMessage: null }
+      frameStates[item.frame.id] = { status: url ? 'done' : 'ready', nodeId: null, resultUrl: url, progressPercent: null, errorMessage: null }
       continue
     }
     const frameNode = findShotFrameNode(nodes, designId, shot, item.frame.id)
@@ -133,7 +133,7 @@ function deriveShotFrameStates(
     const frameDone = Boolean(frameNode && hasUsableResult(frameNode))
     const framePercent = frameActive ? progressViewOf(frameNode)?.percent : undefined
     frameStates[item.frame.id] = {
-      status: frameActive ? 'generating' : frameFailed ? 'failed' : frameRecoverable ? 'recoverable' : frameDone ? 'done' : 'idle',
+      status: frameActive ? 'generating' : frameFailed ? 'failed' : frameRecoverable ? 'recoverable' : frameDone ? 'done' : 'ready',
       nodeId: frameNode?.id ?? null,
       resultUrl: resultDisplayUrl(frameNode),
       progressPercent: typeof framePercent === 'number' && Number.isFinite(framePercent) ? Math.max(0, Math.min(100, framePercent)) : null,
