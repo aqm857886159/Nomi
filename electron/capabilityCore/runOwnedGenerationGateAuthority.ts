@@ -9,7 +9,7 @@ import { gateDismissal, type GateDismissal } from "../shared/capabilityApplyRepl
 import { trustGrantCostScope } from "../productionRun/productionRunGateIdentity";
 import { reservationMaximumForDisplay } from "./approvalReceipt";
 import { spendAuthorizationGates, waitingAuthorizationGates } from "../shared/productionSpendAuthority";
-import { ignoreExpectedError } from "../shared/expectedError";
+import { waitForGenerationGateAnswer } from "./generationGateWait";
 import type { ApprovalDecisionRecord, ApprovalDecisionRef } from "./approvalReceiptDecision";
 import type {
   ApprovalReceiptAuthority,
@@ -126,25 +126,8 @@ export function createGenerationGateAnswers(deps: Readonly<{
       if (error instanceof Error && error.name === "RendererUnavailableError") return null;
       throw error;
     }) as Promise<{ challengeId?: unknown; purpose?: unknown; confirmed?: unknown; trialFirst?: unknown; reason?: unknown } | null>;
-    const ABANDONED = Symbol("abandoned");
-    let stopWatching = () => {};
-    const result = signal
-      ? await Promise.race([
-          asked,
-          new Promise<typeof ABANDONED>((resolve) => {
-            const onAbort = () => resolve(ABANDONED);
-            if (signal.aborted) onAbort();
-            else signal.addEventListener("abort", onAbort, { once: true });
-            stopWatching = () => signal.removeEventListener("abort", onAbort);
-          }),
-        ]).finally(() => stopWatching())
-      : await asked;
-    if (result === ABANDONED || signal?.aborted) {
-      // 同一通道按序送达。撤回只认这一张，不能把刚晋升的下一张当成它。
-      void deps.requestRendererDecision("generation.gate.withdraw", { challengeId: challenge.challengeId })
-        .catch((error) => ignoreExpectedError("generation-gate-withdraw-unavailable", error));
-      return { ...notConfirmed, reason: "withdrawn" };
-    }
+    const result = await waitForGenerationGateAnswer(asked, signal, challenge.challengeId, deps.requestRendererDecision);
+    if (signal?.aborted) return { ...notConfirmed, reason: "withdrawn" };
     if (!result || (result.challengeId !== undefined && result.challengeId !== challenge.challengeId)
       || (result.purpose !== undefined && result.purpose !== purpose)
       || (trust && (result.purpose !== purpose || result.challengeId !== challenge.challengeId))) return unshown;

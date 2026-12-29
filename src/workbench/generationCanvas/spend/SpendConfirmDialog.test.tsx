@@ -94,6 +94,29 @@ it('信任兜底列出原报价，只让本人改设置，不提供生成或试�
   }
 })
 
+it.each(['A', 'B'])('同一张表先后两次拆解，停止 %s 只撤本次的报价', async (leaving) => {
+  const state = useSpendConfirmStore.getState
+  const request = (quoteId: string) => handleCapabilityApply('spend.confirm', {
+    projectId: 'film', nodeId: 'table', intent: 'deconstruct', vendor: 'reader', modelKey: 'eyes',
+    callCount: 31, shotCount: 31, quote: { quoteId, lines: Array.from({ length: 31 }, () => ({ vendorKey: 'reader', modelKey: 'eyes', price: null })) },
+  })
+  try {
+    const first = request('A')
+    const next = request('B')
+    await vi.waitFor(() => expect(state().queue).toHaveLength(1))
+    const [a, b] = [state().pending!, state().queue[0]!]
+    await handleCapabilityApply('generation.gate.withdraw', { challengeId: leaving })
+    expect(state().queue).toHaveLength(0)
+    const kept = leaving === 'A' ? b : a
+    expect(state().pending).toBe(kept)
+    await expect(leaving === 'A' ? first : next).resolves.toEqual({ confirmed: false })
+    state().resolvePending(true, kept.cardKey)
+    await expect(leaving === 'A' ? next : first).resolves.toEqual({ confirmed: true })
+  } finally {
+    while (state().pending) state().resolvePending(false)
+  }
+})
+
 it('撤回只移除同一张授权卡，迟到按钮不能替下一张点头', async () => {
   const state = useSpendConfirmStore.getState
   try {

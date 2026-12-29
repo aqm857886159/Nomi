@@ -80,7 +80,7 @@ type SpendConfirmPayload = {
   modelKey?: string
   prompt?: string
   /** 主进程逐单问好的价。 */
-  quote?: { lines?: readonly SpendQuoteLine[] }
+  quote?: { quoteId?: string; lines?: readonly SpendQuoteLine[] }
   /**
    * 这一张卡覆盖几次付费调用（批量确认）。>1 时卡上必须显示——用户点的是「这一批」，
    * 只给一个总价，他无从知道自己刚批掉的是 1 次还是 13 次。
@@ -211,6 +211,7 @@ async function confirmSpendFromMainProcess(info: SpendConfirmPayload): Promise<{
     confirmLabel: i18n.t(isDeconstruct ? 'runtime.capability.confirmDeconstruct' : 'runtime.capability.confirmGenerate'),
     source: isDeconstruct ? 'user' : 'agent',
     ...(info.quote?.lines?.length ? { quoted: info.quote.lines } : {}),
+    ...(isDeconstruct && info.quote?.quoteId ? { challengeId: info.quote.quoteId } : {}),
     ...(isDeconstruct && info.projectId && info.shotCount && Number.isInteger(info.shotCount)
       && info.shotCount > 0 && info.shotCount <= callCount && info.quote?.lines?.length === callCount && agentTakingApart(info.nodeId)
       ? { agentDeconstruction: { projectId: info.projectId, shots: info.shotCount } } : {}),

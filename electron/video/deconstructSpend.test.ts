@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reply, startTextUpstream, type UpstreamReply, type UpstreamRequest } from "../../tests/fixtures/textTasks/textUpstream";
 import { FIXTURE_PNG } from "../../tests/fixtures/textTasks/textTaskCallerState";
 import { buildWorld, type World } from "../../tests/world";
+import * as bridge from "../capabilityCore/rendererBridge";
 import { desktopT } from "../i18n";
 import { DECONSTRUCT_ASK_ABOVE_CALLS, type DeconstructionReading, type DeconstructionShot } from "../shared/canvas/shotTable";
 
@@ -195,6 +196,32 @@ describe("断了重来，不重买", () => {
 });
 
 describe("点停与连点", () => {
+  it("拆解报价未答就停止：只撤这一问，不等用户点，迟到的同意不发单", async () => {
+    stand.shots = DECONSTRUCT_ASK_ABOVE_CALLS + 1;
+    const stop = new AbortController();
+    let answerLater: ((value: unknown) => void) | undefined;
+    const ask = vi.spyOn(bridge, "requestRendererDecision")
+      .mockImplementationOnce(() => new Promise((resolve) => { answerLater = resolve; }))
+      .mockResolvedValueOnce({ ok: true });
+    const ended = deconstruct({ signal: stop.signal }).then(() => null, (error: unknown) => error);
+    try {
+      await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1), 20_000);
+      const [channel, card] = ask.mock.calls[0]!;
+      expect(channel).toBe("spend.confirm");
+      const { quote: { quoteId } } = card as { quote: { quoteId: string } };
+      expect(quoteId).toBeTruthy();
+      stop.abort();
+      await vi.waitFor(() => expect(ask).toHaveBeenNthCalledWith(2, "generation.gate.withdraw", { challengeId: quoteId }));
+      await expect(ended).resolves.toMatchObject({ name: "DeconstructCancelledError" });
+    } finally {
+      stop.abort();
+      answerLater?.({ confirmed: true });
+      await ended;
+      ask.mockRestore();
+    }
+    expect(sent()).toEqual([]);
+  });
+
   it("连点两下：每镜还是只发一次，两边都拿到结果", async () => {
     const tables = await Promise.all([deconstruct(), deconstruct()]);
     expect(tables).toMatchObject([{ failedShotIndexes: [] }, { failedShotIndexes: [] }]);
