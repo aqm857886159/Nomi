@@ -89,7 +89,7 @@ function videoGraph(content, shared, locale, poster, pageUrl) {
     thumbnailUrl: `${shared.siteUrl}${poster.src}`,
     contentUrl: `${shared.siteUrl}${shared.promoFilm[locale]}`,
     embedUrl: `${pageUrl}#film`,
-    uploadDate: '2026-12-09T00:00:00Z',
+    uploadDate: '2026-12-29T00:00:00Z',
     duration: 'PT1M30S',
     inLanguage: locale === 'ja' ? 'en' : locale,
   }

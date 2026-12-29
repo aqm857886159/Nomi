@@ -35,10 +35,10 @@ export const zhCN = {
     macInstallHelp: '查看步骤',
     filmLabel: '宣传片',
     liveDemoTitle: 'Nomi 画布在线演示：示例项目「修好一个小机器人」，可以直接点',
-    posterAlt: 'Nomi 宣传片结尾画面：平台级的做片流程，APIMart 已连接，发送前显示这一镜的约价',
+    posterAlt: 'Nomi 向驾驶员歪头。女儿问妈妈，明早谁叫她起床。',
     play: '观看 90 秒完整宣传片（有声）',
-    filmMetaTitle: 'Nomi 90 秒宣传片 — 不收订阅费的商业级 AI 视频画布',
-    filmMetaDesc: '从分镜脚本、多角色参考到画布双视图与成片导出的商业级 AI 视频画布。直连自有 API Key、中转站或本地 ComfyUI，每镜发送前明示预估费用，全程无需订阅。',
+    filmMetaTitle: '双重驾驶 · Nomi 90 秒宣传片',
+    filmMetaDesc: '“妈，明早谁叫我起床？”妈妈要上太空，女儿只担心这一件事。首航广告的导演在 Nomi 里改了剧本，又把第三镜的点火重拍了一遍。',
   },
   price: {
     titleLines: ['同样的模型，', '价格更低。'],

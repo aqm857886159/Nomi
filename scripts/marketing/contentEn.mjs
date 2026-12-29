@@ -34,10 +34,10 @@ export const english = {
     macInstallHelp: 'See the steps',
     filmLabel: 'Film',
     liveDemoTitle: 'Live Nomi canvas demo: the example project “Fixing a Little Robot”, ready to click',
-    posterAlt: 'The Nomi generation view: a shot on the canvas, with the cost estimate shown before sending',
+    posterAlt: 'Nomi tilts its head toward the astronaut as her daughter asks who will wake her up.',
     play: 'Watch 90s full film (with sound)',
-    filmMetaTitle: 'Nomi 90s Film — Pro-grade AI video canvas. No subscription.',
-    filmMetaDesc: 'Pro-grade AI video canvas from script and storyboard to timeline export. Connect your own API key, relay, or local ComfyUI with per-shot cost estimates before sending.',
+    filmMetaTitle: 'Dual Control · A 90-second film by Nomi',
+    filmMetaDesc: '“Mom, who’ll wake me up tomorrow?” An astronaut has a promise to keep. Follow the director of a launch film from a rewrite in Nomi to a second take of shot three.',
   },
   price: {
     titleLines: ['Same models,', 'lower prices.'],
