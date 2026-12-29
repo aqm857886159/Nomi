@@ -94,7 +94,9 @@ describe('Editing project asset preview', () => {
       expect(add!.className).toContain('opacity-0')
       expect(add!.className).toContain('group-hover/asset:opacity-100')
       expect(add!.className).toContain('group-focus-within/asset:opacity-100')
-      expect(add!.className).toContain('bottom-[30px]')
+      expect(add!.className).toContain('bottom-[6px]')
+      expect(add!.closest('[data-asset-add-anchor="true"]')?.className).toContain('top-px')
+      expect(add!.closest('[data-reveal-add], .group\\/asset')?.className).toContain('self-start')
       expect(add!.getAttribute('aria-label')).toBe('timelineEditor.addNamed:2.png')
       expect(add!.closest('[role="button"],[draggable="true"]')).toBeNull()
       expect(add!.tabIndex).toBe(0)
@@ -215,5 +217,26 @@ describe('素材卡片的镜名和媒体标识', () => {
     expect(html).toContain('>Version 3</span>')
     expect(html).not.toContain('assetLibrary.video')
     expect(html.match(/<svg\b/g)).toHaveLength(1)
+  })
+
+  it('横向视频放在网格里时，「+」贴着视频画面右下角（跟画面比例走，不跟被撑高的格子走）', () => {
+    const landscape: AssetRef = {
+      id: 'wide-video',
+      kind: 'video',
+      name: 'street.mp4',
+      durationSeconds: 4.8,
+      dimensions: { width: 1280, height: 720 },
+      renderUrl: 'nomi-local://asset/p/assets/street.mp4',
+      thumbUrl: 'nomi-local://asset/p/assets/street.jpg',
+      source: 'project',
+      origin: { source: 'project', projectId: 'p', relativePath: 'assets/street.mp4' },
+    }
+    const html = renderToStaticMarkup(React.createElement(TooltipProvider, null,
+      React.createElement(AssetGridCell, { asset: landscape, compact: true, showDuration: true, onSelect: () => undefined, onAddToTimeline: () => undefined })))
+    expect(html).toContain('self-start')
+    expect(html).toContain('data-asset-add-anchor="true"')
+    expect(html).toContain(`aspect-ratio:${1280 / 720}`)
+    expect(html).toContain('bottom-[6px]')
+    expect(html).not.toContain('bottom-[30px]')
   })
 })

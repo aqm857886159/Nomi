@@ -293,6 +293,48 @@ export function NewFolderInput({
   )
 }
 
+function AssetAddOverlay({
+  asset,
+  compact,
+  mediaAspectRatio,
+  displayName,
+  onAdd,
+}: {
+  asset: AssetRef
+  compact: boolean
+  mediaAspectRatio: number | undefined
+  displayName: string
+  onAdd: () => void
+}): JSX.Element {
+  const fallbackHeight = asset.kind === 'video'
+    ? 'h-[96px] min-h-[86px]'
+    : asset.kind !== 'image'
+      ? 'h-[92px]'
+      : 'bottom-[25px]'
+  return (
+    <div
+      data-asset-add-anchor="true"
+      className={cn(
+        'pointer-events-none absolute',
+        compact ? cn('inset-x-px top-px min-h-9', !mediaAspectRatio && fallbackHeight) : 'inset-x-0 top-0 aspect-square',
+      )}
+      style={compact && mediaAspectRatio ? { aspectRatio: mediaAspectRatio } : undefined}
+    >
+      <AddToTimelineButton
+        className={cn(
+          'pointer-events-auto absolute right-[6px] z-[2]',
+          compact ? 'bottom-[6px]' : 'bottom-[28px]',
+          'opacity-0 transition-opacity duration-nomi-fast',
+          'group-hover/asset:opacity-100 group-focus-within/asset:opacity-100 focus-visible:opacity-100',
+          'group-data-[reveal-add=true]/asset:opacity-100',
+        )}
+        name={displayName}
+        onAdd={onAdd}
+      />
+    </div>
+  )
+}
+
 export const AssetGridCell = React.memo(function AssetGridCell({
   asset,
   caption,
@@ -435,8 +477,8 @@ export const AssetGridCell = React.memo(function AssetGridCell({
           <div
             {...interaction}
             className={cn(
-              'group relative inline-block w-full overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper align-top',
-              !onAddToTimeline && 'mb-2.5',
+              'group relative w-full overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper align-top',
+              onAddToTimeline ? 'block' : 'mb-2.5 inline-block',
               'shadow-nomi-sm transition-[border-color,box-shadow,transform] duration-nomi-fast ease-nomi-fast',
               'hover:border-nomi-ink-20 hover:shadow-nomi-md',
               canDrag ? 'cursor-grab active:cursor-grabbing' : onPreview || selectable ? 'cursor-pointer' : 'cursor-default',
@@ -500,19 +542,15 @@ export const AssetGridCell = React.memo(function AssetGridCell({
   if (!onAddToTimeline) return cell
   return (
     <div
-      className={cn('group/asset relative inline-block w-full break-inside-avoid align-top', compact && 'mb-2.5')}
+      className={cn('group/asset relative inline-block w-full self-start break-inside-avoid align-top', compact && 'mb-2.5')}
       data-reveal-add={revealAdd ? 'true' : undefined}
     >
       {cell}
-      <AddToTimelineButton
-        className={cn(
-          'absolute right-[6px] z-[2]',
-          compact ? 'bottom-[30px]' : 'bottom-[28px]',
-          'opacity-0 transition-opacity duration-nomi-fast',
-          'group-hover/asset:opacity-100 group-focus-within/asset:opacity-100 focus-visible:opacity-100',
-          'group-data-[reveal-add=true]/asset:opacity-100',
-        )}
-        name={displayName}
+      <AssetAddOverlay
+        asset={asset}
+        compact={compact}
+        mediaAspectRatio={mediaAspectRatio}
+        displayName={displayName}
         onAdd={() => onAddToTimeline(asset)}
       />
     </div>

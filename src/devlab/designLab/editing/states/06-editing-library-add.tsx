@@ -109,7 +109,6 @@ function AssetCellStage({ hover }: { hover: boolean }): JSX.Element {
           asset={LAB_ASSET_PORTRAIT}
           compact
           showDuration
-          revealAdd={hover}
           onSelect={NOOP}
           onAddToTimeline={NOOP}
         />

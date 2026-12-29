@@ -293,6 +293,7 @@ function useEditingReceiptFlow(variant: 'done' | 'open' | 'undone' | 'failed'): 
 function EditingReceiptPanel({ variant }: { variant: 'done' | 'open' | 'undone' | 'failed' }): JSX.Element {
   const { t } = useTranslation()
   const flow = useEditingReceiptFlow(variant)
+  const draft = React.useMemo(() => fixedEditorOwner(''), [])
   const hostRef = React.useRef<HTMLDivElement>(null)
   React.useLayoutEffect(() => {
     if (variant !== 'open') return
@@ -308,7 +309,7 @@ function EditingReceiptPanel({ variant }: { variant: 'done' | 'open' | 'undone' 
         flowHandlers={EDITING_FLOW_HANDLERS}
         slotHandlers={V4_LAB_SLOT_HANDLERS}
         onHistory={() => undefined}
-        composer={{ draft: fixedEditorOwner(''), draftReadOnly: true }}
+        composer={{ draft }}
         card={{
           title: t('timelinePreview.rightCard.wholeFilm'),
           detail: t('timelinePreview.seconds', { value: '56.03' }),
@@ -324,6 +325,7 @@ function EditingComposerPanel({ state }: { state: 'idle' | 'focused' | 'typing' 
   const draftText = state === 'typing'
     ? (i18n.language === 'en' ? 'Trim 1s off the end and lower rain volume' : '结尾剪掉 1 秒，雨声压低一点')
     : ''
+  const draft = React.useMemo(() => fixedEditorOwner(draftText), [draftText])
   return (
     <AgentPanelV4Panel
       width={RIGHT_CARD_DEFAULT_WIDTH}
@@ -333,8 +335,7 @@ function EditingComposerPanel({ state }: { state: 'idle' | 'focused' | 'typing' 
       onHistory={() => undefined}
       composer={{
         focused: state === 'focused' || state === 'typing',
-        draft: fixedEditorOwner(draftText),
-        draftReadOnly: true,
+        draft,
         onAddFile: () => undefined,
         onAddReference: () => undefined,
       }}

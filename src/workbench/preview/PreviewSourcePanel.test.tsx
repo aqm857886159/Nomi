@@ -94,6 +94,16 @@ describe('片库', () => {
     await act(async () => useGenerationCanvasStore.setState({ nodes: [sized('one', 480, 832, 1), sized('two', 1280, 720, 2)] }))
     expect(cells()).toEqual(['1:1 2'])
     expect([...document.querySelectorAll('[data-shot-cell] img')].map((image) => image.className)).toEqual([expect.stringContaining('object-contain'), expect.stringContaining('object-contain')])
+    // 横竖混排时每一格的「+」都贴着画面本身右下角，停上去时画面里的时长让开。
+    for (const card of cards()) {
+      const cell = card.parentElement as HTMLElement
+      expect(cell.className).toContain('self-start')
+      const anchor = cell.querySelector<HTMLElement>('[data-shot-add-anchor="true"]')
+      expect(anchor?.className).toContain('top-0')
+      expect(anchor?.style.aspectRatio).toBe('1 / 1')
+      expect(anchor?.querySelector('button[data-add-to-timeline]')?.className).toContain('bottom-[5px]')
+      expect(card.querySelector<HTMLElement>('[data-shot-duration]')?.className).toContain('group-hover/shot:opacity-0')
+    }
   })
 
   it('字幕那一页：点一句就跳过去并选中它', async () => {

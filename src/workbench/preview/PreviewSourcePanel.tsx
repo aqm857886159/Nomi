@@ -51,7 +51,7 @@ const ShotCard = React.memo(function ShotCard({ source, seconds, cell, on, revea
   const nodeNow = () => useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === source.nodeId)
   return (
     <div
-      className="group/shot relative min-w-0 snap-start scroll-mt-1"
+      className="group/shot relative min-w-0 self-start snap-start scroll-mt-1"
       data-reveal-add={revealAdd ? 'true' : undefined}
     >
       <button
@@ -94,7 +94,7 @@ const ShotCard = React.memo(function ShotCard({ source, seconds, cell, on, revea
         </span>
         <span className={cn('mt-1 block truncate text-caption leading-[18px] text-nomi-ink-80', on && 'font-semibold text-nomi-ink')}>{name.title || name.shot}</span>
       </button>
-      <span className="pointer-events-none absolute inset-x-0 top-0" style={{ aspectRatio: ratio.css }}>
+      <span className="pointer-events-none absolute inset-x-0 top-0" style={{ aspectRatio: ratio.css }} data-shot-add-anchor="true">
         <AddToTimelineButton
           className={cn(
             'pointer-events-auto absolute bottom-[5px] right-[5px] z-[2]',
