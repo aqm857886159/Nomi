@@ -265,20 +265,26 @@ function groupReferences(refs, locale) {
   return groups
 }
 
-function tocTitleForLocale(ref, locale) {
-  if (locale !== 'ja') return ref.title
-  const sanitized = ref.title
+function sanitizeJaTitle(raw) {
+  return raw
     .replaceAll('常见问题', 'FAQ')
     .replaceAll('快速上手', 'クイックスタート')
     .replaceAll('开始使用', 'はじめ方')
     .replaceAll('使用教程', '使い方ガイド')
     .replaceAll('查看全部', 'すべて表示')
+}
+
+function tocTitleForLocale(ref, locale) {
+  if (locale !== 'ja') return ref.title
+  const sanitized = sanitizeJaTitle(ref.title)
   return KANA_RE.test(sanitized) ? sanitized : `${sanitized}（原文ガイド）`
 }
 
 function selectOptionLabel(ref, locale) {
-  const full = tocTitleForLocale(ref, locale)
-  return full.length > 42 ? `${full.slice(0, 41)}…` : full
+  const base = locale === 'ja' ? sanitizeJaTitle(ref.title) : ref.title
+  const clipped = base.length > 36 ? `${base.slice(0, 35)}…` : base
+  if (locale === 'ja' && !KANA_RE.test(clipped)) return `${clipped}（原文ガイド）`
+  return clipped
 }
 
 /**
