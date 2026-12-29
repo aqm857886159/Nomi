@@ -47,9 +47,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Check the two fixtures on the frozen application tree
+      - name: Check the whiteboard fixture on the frozen application tree
         env:
-          EXPECTED_WALKS: oloop-t2-induced-failures.walk.mjs agent-lane-delete-boundaries.walk.mjs
+          EXPECTED_WALKS: remove-background.walk.mjs
           SELECTED_WALKS: ${{ inputs.walks }}
         run: |
           set -euo pipefail
@@ -60,7 +60,7 @@ jobs:
           candidate=771a11260f0676033446ad24567ec3a35c38f195
           git switch --detach "$candidate"
           test -z "$(git status --porcelain)"
-          fixtures=(tests/ux/_laneDeleteBoundary.mjs tests/ux/_oloopT2Offline.cjs tests/ux/oloop-t2-induced-failures.walk.mjs)
+          fixtures=(tests/ux/remove-background.walk.mjs)
           git restore --worktree --source="$GITHUB_SHA" -- "${fixtures[@]}"
           diff -u <(printf '%s\n' "${fixtures[@]}" | LC_ALL=C sort) <(git diff --name-only HEAD | LC_ALL=C sort)
           git diff --check
@@ -147,16 +147,14 @@ jobs:
           BATCH: ${{ matrix.batch }}
           BATCH_RESULT: ${{ job.status }}
         run: node scripts/nightly-walk-summary.mjs --finish nightly-walks "$BATCH"
-      - name: Preserve the two isolated diagnostic records
+      - name: Preserve the whiteboard evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: target-frames-${{ matrix.batch }}
           path: |
             ${{ runner.temp }}/target-sources.txt
-            ${{ runner.temp }}/target-frames/*.png
-            ${{ runner.temp }}/target-frames/*-network.jsonl
-            ${{ runner.temp }}/target-frames/summary.json
+            tests/ux/shots/remove-background/*.png
           if-no-files-found: error
           retention-days: 7
       - name: Upload nightly batch evidence
