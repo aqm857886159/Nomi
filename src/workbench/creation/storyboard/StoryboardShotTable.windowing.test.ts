@@ -45,6 +45,7 @@ vi.mock('../../assets/useAssetPool', () => {
 })
 
 const { default: StoryboardShotTable } = await import('./StoryboardShotTable')
+const row = await import('./shotRow/StoryboardShotRow')
 
 const VIDEO_MODELS = [
   { value: 'veo-3-1', label: 'Veo 3.1', vendor: 'kie', vendorName: 'kie', modelKey: 'veo-3.1', kind: 'video' },
@@ -60,9 +61,9 @@ function planOf(count: number): StoryboardPlan {
 
 const NOOP = (): void => {}
 
-function renderTable(count: number): { rows: number; editors: number } {
+function renderTable(count: number, nodes: Parameters<typeof deriveStoryboardRowRuntimes>[0]['nodes'] = []): { rows: number; editors: number } {
   const plan = planOf(count)
-  const rows = deriveStoryboardRowRuntimes({ plan, designId: 'design-1', imageModelOptions: [], videoModelOptions: VIDEO_MODELS, nodes: [] })
+  const rows = deriveStoryboardRowRuntimes({ plan, designId: 'design-1', imageModelOptions: [], videoModelOptions: VIDEO_MODELS, nodes })
   const html = renderToStaticMarkup(React.createElement(MantineProvider, null, React.createElement(StoryboardShotTable, {
     plan, planSource: fixedEditorOwner<StoryboardPlan | null>(plan), rows, anchorCards: [], imageModelOptions: [], videoModelOptions: VIDEO_MODELS,
     emptyPromptShots: new Set<number>(), onChange: () => null,
@@ -87,6 +88,32 @@ function fixedEditorOwner<V>(value: V): NomiEditorOwner<V> {
 }
 
 describe('打开分镜方案：挂载量只随视口，不随镜头总数', () => {
+  it('只把上镜视频实际返回的尾帧交给下一镜，不把封面或视频当图片', async () => {
+    const observe = vi.spyOn(row, 'default')
+    const video = {
+      id: 'video', kind: 'video' as const, status: 'success' as const, title: '前镜', position: { x: 0, y: 0 },
+      meta: { storyboardDesignId: 'design-1', shotId: 'shot-1' },
+    }
+    const read = (url: string | null, thumbnailUrl?: string) => {
+      observe.mockClear()
+      renderTable(2, [{ ...video, result: {
+        id: 'result', type: 'video', createdAt: 1, url: 'video.mp4', thumbnailUrl, lastFrame: { url },
+      } }])
+      const next = observe.mock.calls.find(([props]) => props.shot.shotId === 'shot-2')
+      expect(next).toBeDefined()
+      return next![0].previousShotTail
+    }
+    try {
+      expect(read('tail.png', 'poster.png')).toMatchObject({
+        shotId: 'shot-1', nodeId: 'video', resultId: 'result', url: 'tail.png',
+      })
+      expect(read(null, 'poster.png')).toBeNull()
+      expect(read(null)).toBeNull()
+    } finally {
+      observe.mockRestore()
+    }
+  })
+
   it('320 镜：只挂首屏 + 缓冲的行与编辑器', () => {
     const { rows, editors } = renderTable(320)
     expect(rows).toBeGreaterThan(0)

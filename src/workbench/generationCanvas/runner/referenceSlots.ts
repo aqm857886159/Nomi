@@ -1,4 +1,6 @@
 import { remainingReferenceCapacity } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
+import { isOrderedKeyframeSlot } from '../../../../electron/shared/storyboard/shotFrameResolver'
+import { LEGACY_KEYFRAME_FRAME_ID } from '../../../../electron/shared/storyboard/shotFrames'
 // 能力驱动的参考槽解析 —— **唯一真相源**（方案 docs/plan/2026-06-14-connection-reference-capability-model.md）。
 //
 // 一个函数把「目标当前模式声明的槽」+「指向它的画布边」+「meta 里手动上传的值」解析成
@@ -160,7 +162,7 @@ export function resolveReferencePlacement(
   nodes: GenerationCanvasNode[],
   edges: GenerationCanvasEdge[],
   options: ReferencePlacementOptions = {},
-): { slots: ResolvedReferenceSlot[]; unused: string[]; parked: string[] } {
+): { slots: ResolvedReferenceSlot[]; unused: string[]; parked: string[]; orderedKeyframes?: string[] } {
   const meta = (target.meta || {}) as Record<string, unknown>
   // 参考行按这次真发的摆法摆（显示的 = 发的）。模型自己放不下的那几张落不进格子，留在 unused（淡显「不会发」）。
   const mode = options.layout ?? referenceLayoutOf(target, { nodes, edges })
@@ -246,7 +248,9 @@ export function resolveReferencePlacement(
     for (const url of urls) placeAt(slotIndex, { url, status: 'resolved', origin: { type: 'upload' } })
   })
 
+  const orderedKeyframes = storyboardSequence(meta, positionsBySlot, nodesById, inputs.list, mode, options)
   return {
+    ...(orderedKeyframes ? { orderedKeyframes } : {}),
     unused: placement.unused,
     parked: placement.parked,
     slots: slots.map((slot, slotIndex) => ({
@@ -259,6 +263,39 @@ export function resolveReferencePlacement(
       fills: positionsBySlot[slotIndex].filter((cell): cell is ReferenceFill => cell !== null),
     })),
   }
+}
+
+function storyboardSequence(
+  meta: Record<string, unknown>,
+  fills: (ReferenceFill | null)[][],
+  nodes: Map<string, GenerationCanvasNode>,
+  uploads: readonly string[],
+  mode: ReferenceLayout,
+  options: ReferencePlacementOptions,
+): string[] | undefined {
+  const order = meta.storyboardFrameOrder
+  if (!Array.isArray(order) || !order.length || !meta.shotId || !meta.storyboardDesignId) return
+  const index = mode.slots.findIndex(isOrderedKeyframeSlot)
+  const slot = mode.slots[index]
+  if (!slot || order.length > Math.min(slot.max ?? Infinity, options.capOf?.(slot) ?? Infinity)) return
+  const otherCount = fills.reduce((n, row, i) => i === index ? n : n + row.filter(Boolean).length, 0)
+  if (mode.maxTotalReferences !== undefined && order.length + otherCount > mode.maxTotalReferences) return
+  // 只重排已经准入的图。上传序号认当前规范列表，生成图认本方案、本镜、同帧的连线。
+  const byKey = new Map<string | number, ReferenceFill>()
+  for (const fill of fills[index]) {
+    if (!fill) continue
+    const upload = fill.url ? uploads.indexOf(fill.url) : -1
+    if (upload >= 0) byKey.set(upload, fill)
+    if (fill.origin.type !== 'edge') continue
+    const source = nodes.get(fill.origin.sourceNodeId)?.meta
+    if (!source || source.storyboardDesignId !== meta.storyboardDesignId || source.shotId !== meta.shotId) continue
+    const id = source.storyboardFrameId ?? (source.storyboardKeyframe === true ? LEGACY_KEYFRAME_FRAME_ID : null)
+    if (typeof id === 'string') byKey.set(id, fill)
+  }
+  const sequence = order.map((key) => byKey.get(key))
+  if (!sequence.every((fill): fill is ReferenceFill => Boolean(fill)) || new Set(sequence).size !== fills[index].length) return
+  fills[index] = sequence.map((fill, position) => ({ ...fill, position }))
+  return sequence.every((fill) => fill.url) ? sequence.map((fill) => fill.url!) : undefined
 }
 
 /**
