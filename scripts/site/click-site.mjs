@@ -3,10 +3,10 @@
 // node scripts/site/click-site.mjs [网址，默认线上] [--links-only]   有一处打不开就退出码 1。上线走 go-live.sh，它会来叫这里。
 // 只从页面出发找地址，不从源码猜；相对地址、锚点、站内绝对地址全按浏览器的规则算。
 import path from 'node:path'
+import { refs } from './settled.mjs'
 const a = process.argv.slice(2), base = new URL(a.find((x) => /^https?:/.test(x)) ?? 'https://nomiaqm.com')
 const seen = new Map(), from = new Map(), ids = new Map(), hashes = [], queue = [], long = new Map()
 const push = (u, page) => { const k = u.pathname + u.search; if (!from.has(k)) { from.set(k, page); queue.push(k) } }
-export const refs = (html) => [...html.replace(/<script\b[\s\S]*?<\/script>|<!--[\s\S]*?-->/g, '').matchAll(/<(a|img|source|video|link|script)\b[^>]*?\s(?:href|src|poster)="([^"]*)"/g)].map((m) => [m[1], m[2].replace(/&amp;/g, '&')])
 async function visit(k) {
   for (let n = 0; ; n++) try {
     const page = !path.extname(k.split('?')[0]) || /\.(html|md)$/.test(k)
