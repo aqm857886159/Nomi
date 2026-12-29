@@ -34,7 +34,10 @@ const receipt = (name: string) => ({
   data: { relativePath: name, url: `nomi-local://asset/p/${name}` },
   ...(name.endsWith('.mp4') ? { warning: 'Only the first part plays. Choose another file.' } : {}),
 })
-const { confirmCopy } = vi.hoisted(() => ({ confirmCopy: vi.fn() }))
+const { confirmCopy, readDuration } = vi.hoisted(() => ({
+  confirmCopy: vi.fn(),
+  readDuration: vi.fn(async (url: string) => url.endsWith('short.wav') ? 2 : 7),
+}))
 vi.mock('../assets/confirmEditingCopy', () => ({ confirmEditingCopy: confirmCopy }))
 vi.mock('../generationCanvas/components/canvasFeedback', async original => ({
   ...await original<typeof import('../generationCanvas/components/canvasFeedback')>(), reportCanvasFeedback: vi.fn(),
@@ -60,7 +63,7 @@ function desktopFiles() {
 vi.mock('../assets/storageCapacitySnapshot', () => ({ readStorageCapacitySnapshot: async () => null }))
 vi.mock('../../media/audioDurationProbe', async original => ({
   ...await original<typeof import('../../media/audioDurationProbe')>(),
-  readAudioDurationSeconds: async (url: string) => url.endsWith('short.wav') ? 2 : 7,
+  readAudioDurationSeconds: readDuration,
 }))
 
 let previous: ReturnType<typeof useWorkbenchStore.getState>
@@ -211,8 +214,14 @@ function openLayeredTimeline(drawer?: HTMLDivElement) {
 
 it('replaces the right-clicked sound row only, with the same trim, gain, fades and one undo', async () => {
   const before = openLayeredTimeline()
-  desktopFiles()
+  const { importNativeFile } = desktopFiles()
+  const measured = receipt('long.wav')
+  importNativeFile.mockResolvedValueOnce({ ok: true, asset: {
+    ...measured, data: { ...measured.data, durationSeconds: 7 },
+  } })
+  readDuration.mockClear()
   await choose('long.wav')
+  expect(readDuration).not.toHaveBeenCalledWith(measured.data.url)
   const { timeline, timelineHistory } = useWorkbenchStore.getState()
   expect(findClip(timeline, 'other')?.clip).toEqual(findClip(before, 'other')?.clip)
   expect(findClip(timeline, 'music')).toMatchObject({

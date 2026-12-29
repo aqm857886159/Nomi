@@ -6,11 +6,10 @@ import { EditingImportContext, useEditingImport } from '../assets/assetEditingIm
 import { confirmEditingCopy } from '../assets/confirmEditingCopy'
 import { importFilesToLibrary, type LibrarySettlement } from '../assets/importAudioToLibrary'
 import { mediaImportRejectionMessage, mediaImportRejectionMessages } from '../assets/mediaImportMessage'
-import { assetRefFromDesktopAsset } from '../assets/useAllProjectAssets'
 import { dropKindFromFile } from '../generationCanvas/model/nodeAssetDrop'
 import { isProjectExecutionContextCurrent, isProjectImportCancellation, type ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../workbenchStore'
-import { buildAssetTimelineClip } from './addAssetToTimeline'
+import { clipFromReceipt } from './editingFileLanding'
 import { matchesFileTarget } from './clipSource'
 import { refusedWhileLookingBack } from './timelineCommit'
 import type { TimelineClip } from './timelineTypes'
@@ -71,9 +70,7 @@ export function TimelineFileInput({ inputRef, take, report }: {
       const { asset: receipt } = row
       if (receipt.projectId !== project.binding.projectId) return failed()
       if (receipt.warning) return report(t('timelineEditor.fileNotVerified', { warning: receipt.warning }))
-      const asset = assetRefFromDesktopAsset(receipt)
-      if (!asset || asset.kind !== clip.type || asset.origin.source !== 'project') return failed()
-      const next = await buildAssetTimelineClip({ ...asset, id: asset.origin.relativePath }, { fps, startFrame: clip.startFrame })
+      const next = await clipFromReceipt(receipt, fps, clip)
       if (signal.aborted || unavailable()) return
       if (!next) return failed()
       // 原片从哪一帧入点就从哪一帧接。保留剪点，缺素材不偷偷回零或缩短。
