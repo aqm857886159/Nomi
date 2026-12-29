@@ -4,10 +4,10 @@ import { deleteStoryboardRows, useStoryboardDeletionFocus, withoutStoryboardRows
 import { isCanvasTextEditingContext } from '../../generationCanvas/components/useCanvasShortcuts'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { IconMovie, IconPlayerPlay } from '@tabler/icons-react'
+import { IconMovie, IconPlayerPlay, IconPlus } from '@tabler/icons-react'
 import { WorkbenchButton } from '../../../design'
 import { parseNomiLocalAssetUrl } from '../../../media/nomiLocalAssetUrl'
-import { StoryboardPlanEditorFooter } from './StoryboardPlanEditorFooter'
+import { StoryboardBatchButton, StoryboardPlanEditorFooter } from './StoryboardPlanEditorFooter'
 import { notify } from '../../../ui/notificationPolicy'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
@@ -462,8 +462,11 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       data-storyboard-editor="true"
       data-storyboard-design={designId}
     >
-      <header className="flex items-center justify-between gap-3 h-12 px-4 border-b border-nomi-line">
-        <div className="flex items-center gap-2 min-w-0">
+      <header className="flex flex-wrap items-center justify-between gap-2 min-h-12 px-4 py-1.5 border-b border-nomi-line" data-storyboard-plan-header="true">
+        <div className="flex items-center gap-2 min-w-0 grow basis-40">
+          <WorkbenchButton variant="default" className="shrink-0" size="sm" onClick={() => { setActiveStoryboardId(null); setWorkspaceMode('creation') }}>
+            {t('storyboardEditor.backToCreation')}
+          </WorkbenchButton>
           <IconMovie size={16} stroke={1.5} className="text-nomi-ink-60 shrink-0" />
           <input
             value={plan.title}
@@ -474,10 +477,15 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
           />
           <StoryboardShotCount writing={writing} count={plan.shots.length} />
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+          <WorkbenchButton size="sm" onClick={onAddShot} data-storyboard-add-shot="true">
+            <IconPlus />
+            {t('storyboardEditor.addShot')}
+          </WorkbenchButton>
           <WorkbenchButton size="sm" disabled={busy || rows.length === 0} onClick={onPlaceOnCanvas} data-place-storyboard={designId}>
             {t(placed ? 'storyboardEditor.viewOnCanvas' : 'storyboardEditor.placeOnCanvas')}
           </WorkbenchButton>
+          <StoryboardBatchButton label={batchMode.generateLabel} disabled={busy || batch.runnable.length === 0} onGenerate={onRunBatch} />
         </div>
       </header>
 
@@ -605,12 +613,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
         failed={batch.countByStatus.failed}
         progress={excludedReasons.length > 0 ? `${excludedReasons.join(t('storyboardEditor.footer.reasonSeparator'))}${t('storyboardEditor.footer.excludedSuffix')}` : ''}
         issueLabel={visibleIssues.length > 0 ? t('storyboardEditor.issuesSummary', { count: visibleIssues.length, issue: firstIssueLabel(visibleIssues[0]) }) : undefined}
-        onBack={() => { setActiveStoryboardId(null); setWorkspaceMode('creation') }}
-        onAddShot={onAddShot}
-        onGenerate={onRunBatch}
-        busy={busy}
-        runnableCount={batch.runnable.length}
-        generateLabel={batchMode.generateLabel}
+        summary={batchMode.summary}
       />
       {/* 只占中间那一行：「回到对话」浮在镜头上面，不压底栏。 */}
       <NodePointerReturnDock surface="storyboard" className="row-start-2 row-end-3" />

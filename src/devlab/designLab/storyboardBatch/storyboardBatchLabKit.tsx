@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { V4Intervention } from '../../../workbench/ai/v4/AgentPanelV4Cards'
 import { useV4Labels } from '../../../workbench/ai/v4/agentPanelV4Labels'
 import type { InterventionData, PlanRow } from '../../../workbench/ai/v4/agentPanelV4Types'
-import { StoryboardPlanEditorFooter } from '../../../workbench/creation/storyboard/StoryboardPlanEditorFooter'
+import { StoryboardBatchButton, StoryboardPlanEditorFooter } from '../../../workbench/creation/storyboard/StoryboardPlanEditorFooter'
 import StoryboardSelectionToolbar from '../../../workbench/creation/storyboard/StoryboardSelectionToolbar'
 import StoryboardFilmAspect from '../../../workbench/creation/storyboard/StoryboardFilmAspect'
 import type { PlanShot, StoryboardPlan } from '../../../workbench/generationCanvas/agent/storyboardPlan'
@@ -186,16 +186,18 @@ export function BatchFooter({ phase, width }: { phase: FooterPhase; width: numbe
   }[phase]
   return (
     <ReuseStage width={width}>
+      <div className="flex justify-end px-4 py-1.5">
+        <StoryboardBatchButton
+          onGenerate={NOOP}
+          disabled={phase !== 'stopped'}
+          label={phase === 'done' ? t('storyboardEditor.batch.allDone') : t('storyboardEditor.batch.generateRemaining', { count: phase === 'stopped' ? 4 : 6 })}
+        />
+      </div>
       <StoryboardPlanEditorFooter
         progress={progress}
         done={phase === 'done' ? 6 : phase === 'shots' ? 4 : 2}
         failed={0}
         issueLabel={phase === 'stopped' ? progress : undefined}
-        onBack={NOOP}
-        onGenerate={NOOP}
-        busy={phase === 'anchors' || phase === 'shots' || phase === 'done'}
-        runnableCount={phase === 'done' ? 0 : phase === 'stopped' ? 4 : 6}
-        generateLabel={phase === 'done' ? t('storyboardEditor.batch.allDone') : undefined}
       />
     </ReuseStage>
   )
