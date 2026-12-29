@@ -13,11 +13,12 @@
 // 约束与安全边界：
 //   · 全程假供应商（本地 loopback + 断网闸），不花钱、不发真实外网请求；
 //   · 助手模型显示名为「DeepSeek V4」，画面里不出现 Fixture / 演练 / test / take 等字样；
-//   · 唯一夹具项目：「牙膏 30 秒广告」/「30s Toothpaste Ad」（6 镜），画面与产品图全部取自仓库自带示例片
+//   · 唯一夹具项目：「护手霜 30 秒广告」/「30s Hand Cream Ad」（6 镜），画面与产品图全部取自仓库自带示例片
 //     resources/first-film/{product.jpg,still-1.jpg,still-2.jpg,still-3.jpg,ending.jpg,1.mp4,2.mp4,3.mp4,music.mp3}；
+//     六镜各自从三段原片按真画面截取并放慢到 5.056 秒（30fps、同尺寸），镜 03 两版分别用冬青窗台与纯阳光窗台，配乐循环补足 30 秒；
 //   · 两阶段各开一次软件推进同一项目以保持状态自洽：
 //     - 阶段 A（脚本/素材前期，拍 01–02）：项目素材里只有 4 张产品原图（正面/斜侧/瓶盖细节/上手），无分镜/画布/时间轴；
-//     - 阶段 B（分镜/生成/剪辑成片，拍 03–09）：2 张已锁定参考卡 + 6 镜全成片 + 6 段视频时间轴 + 2 条历史版本；
+//     - 阶段 B（分镜/生成/剪辑成片，拍 03–09）：2 张已锁定参考卡 + 6 镜全成片 + 6 段视频时间轴（停在 375 帧）+ 2 条历史版本；
 //   · 亮色主题、1280×800 @ 2x（2560×1600）、转 WebP 且每张 ≤ 300 KB，写入 NOMI_AD_GUIDES_OUT 或 marketing/assets/ad-guides-2026-12-29/；
 //   · 拍「去剪映」回执时通过 NOMI_JIANYING_DRAFTS_DIR 指到本次临时目录，绝不碰本机真实剪映草稿目录；
 //   · 每张拍前自检四项（无数据反馈卡、无新版 Nomi 未识别蓝条、无缺/未生成、无 Fixture/演练/test/take），
@@ -76,13 +77,18 @@ const OUT_DIR = process.env.NOMI_AD_GUIDES_OUT ?? path.join(repoRoot, 'marketing
 const FIRST_FILM_DIR = path.join(repoRoot, 'resources', 'first-film')
 const VIEWPORT = Object.freeze({ width: 1280, height: 800 })
 const MAX_WEBP_BYTES = 300 * 1024
-const PROJECT_ID = 'ad-toothpaste-30s'
+const PROJECT_ID = 'ad-hand-cream-30s'
 const DOC_ID = 'doc-script-30s'
-const SB_ID = 'sb-toothpaste'
+const SB_ID = 'sb-hand-cream'
 const FROZEN_AT = 1735430400000
 const SEEDANCE_MODEL_KEY = 'doubao-seedance-2.0'
 const SEEDREAM_MODEL_KEY = 'seedream-5-5'
-const BGM_SOURCE_NODE_ID = 'asset:assets/imported/bgm.mp3'
+const MUSIC_SOURCE_NODE_ID = 'asset:assets/imported/music.mp3'
+const TARGET_CLIP_SEC = 5.056
+const TIMELINE_FPS = 30
+const CLIP_FRAMES = 150 // 每镜 5 秒，6 镜合计 30 秒（900 帧）
+const TOTAL_FRAMES = CLIP_FRAMES * 6
+const PLAYHEAD_FRAME = 375 // 第 3 镜正中（12.5 秒），07/08/09 预览都停在能看清护手霜的一帧
 
 const PHASE_A_SHOTS = ['01-assets-four-angles', '02-script-by-second']
 const PHASE_B_SHOTS = [
@@ -137,7 +143,7 @@ function probeMedia(file) {
   return {
     width: Number(stream?.width) || 496,
     height: Number(stream?.height) || 864,
-    durationSeconds: Number(parsed.format?.duration) || 5,
+    durationSeconds: Number(parsed.format?.duration) || TARGET_CLIP_SEC,
   }
 }
 
@@ -147,6 +153,51 @@ function ensureFirstFilmAssets() {
     const src = path.join(FIRST_FILM_DIR, name)
     if (!fs.existsSync(src)) throw new Error(`找不到仓库自带示例素材：${path.relative(repoRoot, src)}`)
   }
+}
+
+/** 从原视频截取 [startSec, endSec] 并匀速放慢到 5.056 秒（30fps、496×864）。 */
+function cutSlowClip(srcFile, startSec, endSec, outFile) {
+  const segDur = endSec - startSec
+  const ptsFactor = (TARGET_CLIP_SEC / segDur).toFixed(6)
+  execFileSync(FFMPEG, [
+    '-hide_banner', '-loglevel', 'error', '-y',
+    '-ss', String(startSec),
+    '-t', segDur.toFixed(3),
+    '-i', srcFile,
+    '-an',
+    '-vf', `setpts=${ptsFactor}*(PTS-STARTPTS),fps=${TIMELINE_FPS},scale=496:864`,
+    '-t', TARGET_CLIP_SEC.toFixed(3),
+    '-c:v', 'libx264',
+    '-pix_fmt', 'yuv420p',
+    '-crf', '20',
+    '-movflags', '+faststart',
+    outFile,
+  ])
+}
+
+/** 从一段视频的指定时刻抽一张清晰封面帧。 */
+function extractFrame(videoFile, atSec, outJpg) {
+  execFileSync(FFMPEG, [
+    '-hide_banner', '-loglevel', 'error', '-y',
+    '-ss', atSec.toFixed(3),
+    '-i', videoFile,
+    '-frames:v', '1',
+    '-q:v', '2',
+    outJpg,
+  ])
+}
+
+/** 把 14.2 秒示例配乐按原音量循环拼接并裁到 30.1 秒，铺满整条 30 秒时间轴。 */
+function buildThirtySecondMusic(srcMp3, outMp3) {
+  execFileSync(FFMPEG, [
+    '-hide_banner', '-loglevel', 'error', '-y',
+    '-stream_loop', '2',
+    '-i', srcMp3,
+    '-t', '30.100',
+    '-c:a', 'libmp3lame',
+    '-q:a', '2',
+    outMp3,
+  ])
 }
 
 function productAngleNames(locale) {
@@ -190,51 +241,78 @@ function materializePreShootMedia(projectRoot, locale) {
   }
 }
 
-/** 阶段 B 素材：在 4 张产品原图基础上补齐 6 镜静帧、第 3 镜新版对比图、3 段示例视频和配乐。 */
+/**
+ * 阶段 B 素材：六镜各自从随包三段原片截真画面并放慢到 5.056 秒（30fps、496×864），封面全从各自那一段里抽：
+ *   · 镜 01 窗边的手：1.mp4 0.0–2.9
+ *   · 镜 02 挤在手背：2.mp4 0.9–2.9（首帧/尾帧取该段头一帧和末一帧）
+ *   · 镜 03 冬青光影：3.mp4 0.0–2.6（第 2 版用 2.mp4 0.0–0.8，纯阳光窗台、无冬青）
+ *   · 镜 04 伸手拿起：1.mp4 3.1–5.0
+ *   · 镜 05 轻轻抹开：2.mp4 3.0–3.9
+ *   · 镜 06 结尾定版：3.mp4 2.6–5.0
+ *   · 配乐循环接足 30 秒（music.mp3）。
+ */
 function materializeProductionMedia(projectRoot, locale) {
   const pre = materializePreShootMedia(projectRoot, locale)
   const importedDir = path.join(projectRoot, 'assets', 'imported')
   const generatedDir = path.join(projectRoot, 'assets', 'generated')
   fs.mkdirSync(generatedDir, { recursive: true })
 
+  const src1 = path.join(FIRST_FILM_DIR, '1.mp4')
+  const src2 = path.join(FIRST_FILM_DIR, '2.mp4')
+  const src3 = path.join(FIRST_FILM_DIR, '3.mp4')
+  const srcMusic = path.join(FIRST_FILM_DIR, 'music.mp3')
+
   const files = {
-    still1: { rel: 'assets/generated/shot-01-still.jpg', file: path.join(generatedDir, 'shot-01-still.jpg') },
-    still2: { rel: 'assets/generated/shot-02-still.jpg', file: path.join(generatedDir, 'shot-02-still.jpg') },
-    still3: { rel: 'assets/generated/shot-03-still.jpg', file: path.join(generatedDir, 'shot-03-still.jpg') },
-    still4: { rel: 'assets/generated/shot-04-still.jpg', file: path.join(generatedDir, 'shot-04-still.jpg') },
-    still5: { rel: 'assets/generated/shot-05-still.jpg', file: path.join(generatedDir, 'shot-05-still.jpg') },
-    still6: { rel: 'assets/generated/shot-06-still.jpg', file: path.join(generatedDir, 'shot-06-still.jpg') },
-    shot3Alt: { rel: 'assets/generated/shot-03-v2.jpg', file: path.join(generatedDir, 'shot-03-v2.jpg') },
     v1: { rel: 'assets/generated/shot-01.mp4', file: path.join(generatedDir, 'shot-01.mp4') },
     v2: { rel: 'assets/generated/shot-02.mp4', file: path.join(generatedDir, 'shot-02.mp4') },
     v3: { rel: 'assets/generated/shot-03.mp4', file: path.join(generatedDir, 'shot-03.mp4') },
-    music: { rel: 'assets/imported/bgm.mp3', file: path.join(importedDir, 'bgm.mp3') },
+    v3Alt: { rel: 'assets/generated/shot-03-v2.mp4', file: path.join(generatedDir, 'shot-03-v2.mp4') },
+    v4: { rel: 'assets/generated/shot-04.mp4', file: path.join(generatedDir, 'shot-04.mp4') },
+    v5: { rel: 'assets/generated/shot-05.mp4', file: path.join(generatedDir, 'shot-05.mp4') },
+    v6: { rel: 'assets/generated/shot-06.mp4', file: path.join(generatedDir, 'shot-06.mp4') },
+    still1: { rel: 'assets/generated/shot-01-still.jpg', file: path.join(generatedDir, 'shot-01-still.jpg') },
+    still2: { rel: 'assets/generated/shot-02-still.jpg', file: path.join(generatedDir, 'shot-02-still.jpg') },
+    shot2First: { rel: 'assets/generated/shot-02-first.jpg', file: path.join(generatedDir, 'shot-02-first.jpg') },
+    shot2Last: { rel: 'assets/generated/shot-02-last.jpg', file: path.join(generatedDir, 'shot-02-last.jpg') },
+    still3: { rel: 'assets/generated/shot-03-still.jpg', file: path.join(generatedDir, 'shot-03-still.jpg') },
+    shot3Alt: { rel: 'assets/generated/shot-03-v2.jpg', file: path.join(generatedDir, 'shot-03-v2.jpg') },
+    still4: { rel: 'assets/generated/shot-04-still.jpg', file: path.join(generatedDir, 'shot-04-still.jpg') },
+    still5: { rel: 'assets/generated/shot-05-still.jpg', file: path.join(generatedDir, 'shot-05-still.jpg') },
+    still6: { rel: 'assets/generated/shot-06-still.jpg', file: path.join(generatedDir, 'shot-06-still.jpg') },
+    music: { rel: 'assets/imported/music.mp3', file: path.join(importedDir, 'music.mp3') },
   }
 
-  fs.copyFileSync(path.join(FIRST_FILM_DIR, 'still-1.jpg'), files.still1.file)
-  fs.copyFileSync(path.join(FIRST_FILM_DIR, 'still-2.jpg'), files.still2.file)
-  fs.copyFileSync(path.join(FIRST_FILM_DIR, 'still-3.jpg'), files.still3.file)
-  fs.copyFileSync(path.join(FIRST_FILM_DIR, 'ending.jpg'), files.still6.file)
-  fs.copyFileSync(path.join(FIRST_FILM_DIR, '1.mp4'), files.v1.file)
-  fs.copyFileSync(path.join(FIRST_FILM_DIR, '2.mp4'), files.v2.file)
-  fs.copyFileSync(path.join(FIRST_FILM_DIR, '3.mp4'), files.v3.file)
-  fs.copyFileSync(path.join(FIRST_FILM_DIR, 'music.mp3'), files.music.file)
+  cutSlowClip(src1, 0.0, 2.9, files.v1.file)
+  cutSlowClip(src2, 0.9, 2.9, files.v2.file)
+  cutSlowClip(src3, 0.0, 2.6, files.v3.file)
+  cutSlowClip(src2, 0.0, 0.8, files.v3Alt.file)
+  cutSlowClip(src1, 3.1, 5.0, files.v4.file)
+  cutSlowClip(src2, 3.0, 3.9, files.v5.file)
+  cutSlowClip(src3, 2.6, 5.0, files.v6.file)
+  buildThirtySecondMusic(srcMusic, files.music.file)
 
-  // 从示例视频里抽干净的帧做中段镜头与第 3 镜新版对比图
-  execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', '1.8', '-i', files.v1.file, '-frames:v', '1', '-q:v', '2', files.still4.file])
-  execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', '2.5', '-i', files.v2.file, '-frames:v', '1', '-q:v', '2', files.still5.file])
-  execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', '3.4', '-i', files.v3.file, '-frames:v', '1', '-q:v', '2', files.shot3Alt.file])
+  // 每镜封面取自各自那一段，镜 02 首尾帧直接取镜 02 的头一帧与末一帧。
+  extractFrame(files.v1.file, 1.8, files.still1.file)
+  extractFrame(files.v2.file, 2.8, files.still2.file)
+  extractFrame(files.v2.file, 0.05, files.shot2First.file)
+  extractFrame(files.v2.file, 4.85, files.shot2Last.file)
+  extractFrame(files.v3.file, 2.2, files.still3.file)
+  extractFrame(files.v3Alt.file, 2.2, files.shot3Alt.file)
+  extractFrame(files.v4.file, 3.2, files.still4.file)
+  extractFrame(files.v5.file, 2.4, files.still5.file)
+  extractFrame(files.v6.file, 3.0, files.still6.file)
 
   const videoInfo = probeMedia(files.v1.file)
   return {
     names: pre.names,
+    files,
     urls: {
       ...pre.urls,
       ...Object.fromEntries(Object.entries(files).map(([k, v]) => [k, localUrl(v.rel)])),
     },
     videoInfo,
-    fps: 30,
-    clipFrames: 150, // 每镜 5 秒，6 镜合计 30 秒
+    fps: TIMELINE_FPS,
+    clipFrames: CLIP_FRAMES,
   }
 }
 
@@ -242,56 +320,57 @@ function buildLocaleCopy(locale) {
   const zh = locale === 'zh-CN'
   const t = (a, b) => (zh ? a : b)
   return {
-    projectName: t('牙膏 30 秒广告', '30s Toothpaste Ad'),
+    projectName: t('护手霜 30 秒广告', '30s Hand Cream Ad'),
     docTitle: t('30 秒逐秒脚本', '30s Beat Script'),
-    sbTitle: t('牙膏 30 秒分镜', '30s Ad Storyboard'),
+    sbTitle: t('护手霜 30 秒分镜', '30s Ad Storyboard'),
+    musicLabel: t('配乐', 'Music'),
     scriptLines: [
       t('片长：30 秒（9:16 竖屏） · 6 镜 × 5 秒', 'Runtime: 30s (9:16 vertical) · 6 shots × 5s'),
-      t('00–05 秒｜镜 01 晨光台面：清晨柔光落在洗漱台，手拿起哑光白管牙膏。旁白：「早起第一件事，刷出清爽感。」', '00–05s | Shot 1 Morning sink: Soft daylight hits the vanity as a hand picks up the matte white toothpaste tube. VO: "Start every morning fresh."'),
-      t('05–10 秒｜镜 02 挤出膏体：近景特写，旋开深绿瓶盖，挤出细腻膏体。旁白：「细腻微泡，入口温和不辣口。」', '05–10s | Shot 2 Squeeze paste: Close-up unscrewing the dark green cap and squeezing smooth paste onto bristles. VO: "Fine micro-foam, gentle on enamel."'),
-      t('10–15 秒｜镜 03 窗边光影：牙膏管斜放在浅木窗台，阳光勾出磨砂质感。旁白：「草本清香，留住一整天的好口气。」', '10–15s | Shot 3 Window light: Matte tube resting on a sunlit ledge, highlighting clean surface texture. VO: "Clean herbal finish that lasts."'),
-      t('15–20 秒｜镜 04 轻刷特写：柔和侧光下轻刷动作，水珠微反光。旁白：「刷完干净不紧绷，细节经得起近看。」', '15–20s | Shot 4 Brush detail: Soft side-lit macro motion with fresh water droplets. VO: "Polished clean without harshness."'),
-      t('20–25 秒｜镜 05 清新水雾：清澈水流滑过陶瓷杯沿，画面明亮通透。旁白：「每天两分钟，清爽不将就。」', '20–25s | Shot 5 Fresh rinse: Clear water glides past the ceramic cup in bright morning light. VO: "Two minutes a day, effortlessly crisp."'),
-      t('25–30 秒｜镜 06 结尾定版：牙膏管居中静立柔光桌面，留白放字卡。旁白：「温和护龈，早晚安心。」', '25–30s | Shot 6 Hero end: Toothpaste tube centered on a bright vanity with clean space for copy. VO: "Gentle daily care, morning and night."'),
+      t('00–05 秒｜镜 01 窗边的手：冬日清晨窗边，柔光落在一双轻搓着取暖的手上。旁白：「天冷了，手比天气先起风。」', '00–05s | Shot 1 Hands by window: Winter morning light falls on hands warming gently by the window. VO: "When the air turns cold, your hands feel it right away."'),
+      t('05–10 秒｜镜 02 挤在手背：近景特写，旋开深绿瓶盖，挤出一小滴乳白霜体在手背。旁白：「出门前，挤一点在手背。」', '05–10s | Shot 2 Cream on hand: Close-up squeezing a small dollop of white cream onto the back of the hand. VO: "Before heading out, a small drop on the back of your hand."'),
+      t('10–15 秒｜镜 03 冬青光影：冬禾护手霜立在暖光窗台，身后冬青红果微晃，镜头轻推。旁白：「细润不黏，留一点淡淡木香。」', '10–15s | Shot 3 Holly light: Hand cream tube standing on a warm sill beside holly berries, gentle push-in. VO: "Smooth without stickiness, with a light woody scent."'),
+      t('15–20 秒｜镜 04 伸手拿起：阳光斜照木桌上的护手霜，一只手自然伸过来稳稳拿起。旁白：「顺手放包里，随时拿起来用。」', '15–20s | Shot 4 Reaching for tube: Sunlight slants across the wooden table as a hand reaches in to pick up the tube. VO: "Easy to keep in your bag and reach for anytime."'),
+      t('20–25 秒｜镜 05 轻轻抹开：指腹顺着皮肤纹理把手背上的乳霜轻轻抹匀，清爽不油。旁白：「几秒就推开，摸手机也不留印。」', '20–25s | Shot 5 Smoothing in: Fingertips gently smooth the cream across the hand until light and even. VO: "Blends in quickly, leaving a clean dry touch."'),
+      t('25–30 秒｜镜 06 结尾定版：冬禾护手霜居中静立窗台暖光中，瓶盖放一旁，留出字卡空间。旁白：「冬禾护手霜，陪你过这一季。」', '25–30s | Shot 6 Hero end: Hand cream tube centered on the sunlit sill beside its cap with clean space for copy. VO: "Donghe Hand Cream, made for the season."'),
     ],
     userAsk: t(
-      '帮我检查这版 30 秒逐秒脚本，前 10 秒卖点够不够靠前？',
-      'Can you review this 30s beat script and check if the main benefit lands early enough?',
+      '帮我看看这版 30 秒逐秒脚本，前 10 秒进产品够不够快？',
+      'Can you check this 30s beat script and see if the product enters early enough?',
     ),
     agentReply: t(
-      '6 镜踩满 30 秒节奏很稳。建议把镜 02「细腻微泡、不辣口」提前到第 6 秒说完，这样客户审片时前 10 秒就能直接看到产品和核心卖点，后面 4 镜顺着给足质感与使用画面即可。',
-      'The 6-shot pacing fits 30 seconds cleanly. I recommend moving the gentle micro-foam line up to 00:06 in Shot 2 so clients see both the product and core benefit inside the first 10 seconds.',
+      '6 镜刚好踩满 30 秒。镜 01 用窗边双手带出冬日场景，镜 02 第 6 秒就给到挤在手背的近景，产品和质地在前 10 秒内已经亮出来；后面 4 镜顺着给冬青光影、伸手拿起、轻轻抹开和结尾定版，节奏很顺。',
+      'The 6-shot pacing fits 30 seconds smoothly. Shot 1 sets the winter window mood and Shot 2 lands the close-up cream dollop at 00:06, so both product and texture appear within 10 seconds before moving into holly light, pickup, smoothing, and hero end.',
     ),
-    agentReplySnippet: t('前 10 秒', 'first 10 seconds'),
+    agentReplySnippet: t('前 10 秒', '10 seconds'),
     anchors: [
       {
         id: 'anchor-tube',
         kind: 'prop',
-        name: t('哑光牙膏管', 'Matte tube'),
-        description: t('纯白哑光软管搭配深绿螺旋盖，管身简约干净，均匀柔和自然光，无强反光。', 'Matte white squeeze tube with a dark green screw cap, clean minimalist body, soft even daylight, no harsh glare.'),
+        name: t('冬禾护手霜', 'Donghe hand cream'),
+        description: t('米白哑光软管搭配深绿螺旋盖，管身印「冬禾」二字，暖木桌面与柔和窗光，无强反光。', 'Matte off-white squeeze tube with a dark green screw cap on warm wood in soft window light, no harsh glare.'),
       },
       {
-        id: 'anchor-sink',
+        id: 'anchor-window',
         kind: 'scene',
-        name: t('晨光洗漱台', 'Morning sink'),
-        description: t('浅米色台面配柔和清晨侧窗光，背景素净留白，通透暖白影调，贯穿全片。', 'Warm off-white bathroom vanity with soft morning window light and a clean uncluttered background.'),
+        name: t('窗边晨光', 'Morning window'),
+        description: t('冬日浅木窗台配白色薄纱帘，清晨自然侧光洒在桌面与双手上，暖白柔和影调贯穿全片。', 'Pale wooden sill with sheer white curtains, soft winter morning side light across hands and table throughout the film.'),
       },
     ],
     // 软件会自动拼「镜 01 · 」/「Shot 1 · 」，标题本身只留干净的镜头名（不重复带镜号）。
     shots: [
-      { id: 'shot-1', title: t('晨光台面', 'Morning sink'), prompt: t('清晨柔光洗漱台，手自然拿起哑光白管牙膏，轻微推进，干净通透。', 'Soft morning vanity light, hand picks up matte white toothpaste tube, subtle push-in, clean framing.') },
-      { id: 'shot-2', title: t('挤出膏体', 'Squeeze paste'), prompt: t('近景特写，手稳稳挤出一段细腻白色牙膏膏体，柔和侧光，固定机位。', 'Close-up macro shot, hand squeezes smooth white toothpaste cleanly, soft side light, locked camera.') },
-      { id: 'shot-3', title: t('窗边光影', 'Window light'), prompt: t('哑光牙膏管立在明亮窗台，晨光缓慢掠过磨砂管身，镜头轻移。', 'Matte toothpaste tube standing on a bright windowsill, soft sunlight sweeping across the surface, gentle pan.') },
-      { id: 'shot-4', title: t('轻刷特写', 'Brush detail'), prompt: t('柔和自然光下的细节特写，干净水珠微反光，画面稳定不晃。', 'Soft natural-light macro detail with crisp water droplets, steady framing.') },
-      { id: 'shot-5', title: t('清新水雾', 'Fresh rinse'), prompt: t('浅色洗漱台旁清澈水流缓落，晨光通透，轻缓升格。', 'Clear water pouring beside a bright vanity in morning light, subtle slow motion.') },
-      { id: 'shot-6', title: t('结尾定版', 'Hero end'), prompt: t('哑光牙膏管居中静立浅色桌面，柔和漫射光，顶部留出字卡空间。', 'Matte toothpaste tube centered on a bright vanity table, soft diffused light, clean headroom for end card.') },
+      { id: 'shot-1', title: t('窗边的手', 'Hands by window'), prompt: t('冬日清晨窗边柔光，一双手轻搓着迎向暖光，浅色针织袖口，画面干净柔和。', 'Soft winter morning window light, hands warming gently in pale knit sleeves, calm clean framing.') },
+      { id: 'shot-2', title: t('挤在手背', 'Cream on hand'), prompt: t('近景特写，旋开深绿瓶盖，将一小滴乳白护手霜挤在手背上，柔和自然光，固定机位。', 'Close-up squeezing a small dollop of white hand cream onto the back of a hand in soft daylight, locked camera.') },
+      { id: 'shot-3', title: t('冬青光影', 'Holly light'), prompt: t('冬禾护手霜立在暖光木窗台，背景垂着冬青红果与针织毯，镜头轻缓靠近。', 'Matte hand cream tube standing on a sunlit wooden sill beside holly berries and a knit throw, slow push-in.') },
+      { id: 'shot-4', title: t('伸手拿起', 'Reaching for tube'), prompt: t('阳光斜照木桌上的冬禾护手霜，一只手自然伸过来稳稳拿起管身，光影清晰。', 'Sunlight slanting across the hand cream tube on a wooden table as a hand reaches in and picks it up.') },
+      { id: 'shot-5', title: t('轻轻抹开', 'Smoothing in'), prompt: t('手背特写，指腹顺着皮肤纹理将乳霜轻轻抹匀，自然柔光下显出清爽光泽。', 'Close-up of fingertips gently smoothing the cream across the back of the hand in soft morning light.') },
+      { id: 'shot-6', title: t('结尾定版', 'Hero end'), prompt: t('冬禾护手霜居中静立窗台暖光中，瓶盖放一旁，镜头缓缓推至近景定格留白。', 'Hand cream tube centered on the sunlit sill beside its dark green cap, gentle push-in with clean space for copy.') },
     ],
     refNodeTitle: t('产品参考', 'Product ref'),
     firstFrameTitle: t('首帧', 'First frame'),
     lastFrameTitle: t('尾帧', 'Last frame'),
-    caption1: t('早起第一件事，刷出清爽感，温和泡沫细致洁净不刺激', 'Start every morning fresh with fine gentle micro-foam that cleans softly'),
-    caption2: t('温和护龈，早晚安心', 'Gentle daily care, morning and night'),
-    historySaid: t('把镜 03 换成光影更稳的新版', 'Swapped Shot 3 to the steadier window-light version'),
+    caption1: t('天冷了，出门前挤一点在手背，细润不黏、几秒就推开', 'When the air turns cold, a small drop blends in quickly with a clean dry touch'),
+    caption2: t('冬禾护手霜，陪你过这一季', 'Donghe Hand Cream, made for the season'),
+    historySaid: t('把镜 03 换成冬青光影版', 'Swapped Shot 3 to the holly-light version'),
   }
 }
 
@@ -326,7 +405,7 @@ export function seedPreShootProject({ projectsDir, locale }) {
   const workbenchDocument = buildWorkbenchDocument(c)
   const timeline = {
     version: 1,
-    fps: 30,
+    fps: TIMELINE_FPS,
     aspect: '9:16',
     aspectAuthority: 'explicit',
     resolution: '1080p',
@@ -347,7 +426,7 @@ export function seedPreShootProject({ projectsDir, locale }) {
     groups: [],
   }
   const categoryViewports = {
-    shots: { zoom: 0.72, offset: { x: 40, y: 24 } },
+    shots: { zoom: 0.72, offset: { x: 20, y: 20 } },
   }
   const payload = {
     workbenchDocuments: [workbenchDocument],
@@ -378,7 +457,7 @@ export function seedPreShootProject({ projectsDir, locale }) {
   return { projectRoot, copy: c, productNames: Object.values(pre.names) }
 }
 
-/** 阶段 B 项目：2 张已定妆锁定参考卡 + 6 镜全部已绑定且出片 + 6 段视频时间轴 + 2 条历史版本。 */
+/** 阶段 B 项目：2 张已定妆锁定参考卡 + 6 镜全部已绑定且出片 + 6 段真画面视频时间轴 + 30 秒配乐 + 2 条历史版本。 */
 export function seedProductionProject({ projectsDir, locale }) {
   const c = buildLocaleCopy(locale)
   const projectRoot = path.join(projectsDir, PROJECT_ID)
@@ -401,8 +480,9 @@ export function seedProductionProject({ projectsDir, locale }) {
     shotId,
   })
 
-  // 两张参考卡放在 'shots' 画布分类中（通过 meta.referenceSheet: true 保持不占镜号），
-  // 保证切到生成页时 anchor-tube 与首尾帧、镜 02 同屏渲染且连线完整可见。
+  // 第一排（y=60）横向排开，互不压（卡片实际画出来约 245×425，72% 缩放下一屏宽约 1660）：
+  //   · 冬禾护手霜参考卡 x=40，首帧 x=330，尾帧 x=620，镜 02 x=910，镜 03 x=1250；
+  //   · 镜 02 下方弹出约价输入框不盖任何卡片；其余卡（窗边晨光参考卡 + 镜 01/04/05/06）排在 y=1260。
   const anchorNodes = [
     {
       id: 'anchor-tube',
@@ -413,15 +493,15 @@ export function seedProductionProject({ projectsDir, locale }) {
       status: 'success',
       references: [],
       runs: [],
-      position: { x: 40, y: 120 },
-      size: { width: 180, height: 242 },
+      position: { x: 40, y: 60 },
+      size: { width: 245, height: 330 },
       result: { id: 'anchor-tube-r1', type: 'image', url: u.front, thumbnailUrl: u.front, createdAt: 10 },
       history: [{ id: 'anchor-tube-r1', type: 'image', url: u.front, thumbnailUrl: u.front, createdAt: 10 }],
       meta: {
         imageWidth: 1045,
         imageHeight: 1400,
         imageAspectRatio: 1045 / 1400,
-        previewHeight: 242,
+        previewHeight: 330,
         storyboardDesignId: SB_ID,
         anchorId: 'anchor-tube',
         anchorKind: 'prop',
@@ -434,7 +514,7 @@ export function seedProductionProject({ projectsDir, locale }) {
       },
     },
     {
-      id: 'anchor-sink',
+      id: 'anchor-window',
       kind: 'image',
       categoryId: 'shots',
       title: c.anchors[1].name,
@@ -442,17 +522,17 @@ export function seedProductionProject({ projectsDir, locale }) {
       status: 'success',
       references: [],
       runs: [],
-      position: { x: 40, y: 1120 },
-      size: { width: 180, height: 312 },
-      result: { id: 'anchor-sink-r1', type: 'image', url: u.still1, thumbnailUrl: u.still1, createdAt: 11 },
-      history: [{ id: 'anchor-sink-r1', type: 'image', url: u.still1, thumbnailUrl: u.still1, createdAt: 11 }],
+      position: { x: 40, y: 1260 },
+      size: { width: 245, height: 425 },
+      result: { id: 'anchor-window-r1', type: 'image', url: u.still1, thumbnailUrl: u.still1, createdAt: 11 },
+      history: [{ id: 'anchor-window-r1', type: 'image', url: u.still1, thumbnailUrl: u.still1, createdAt: 11 }],
       meta: {
-        imageWidth: 258,
-        imageHeight: 448,
-        imageAspectRatio: 258 / 448,
-        previewHeight: 312,
+        imageWidth: media.videoInfo.width,
+        imageHeight: media.videoInfo.height,
+        imageAspectRatio: media.videoInfo.width / media.videoInfo.height,
+        previewHeight: 425,
         storyboardDesignId: SB_ID,
-        anchorId: 'anchor-sink',
+        anchorId: 'anchor-window',
         anchorKind: 'scene',
         referenceSheet: true,
         frozen: { at: FROZEN_AT, by: 'user' },
@@ -464,11 +544,6 @@ export function seedProductionProject({ projectsDir, locale }) {
     },
   ]
 
-  // 画布两行紧凑布局（1280×800 @ zoom=0.72, offset={x:40, y:24}）：
-  // · 第一行（y: 20..560, x: 40..1130）：anchor-tube → 首帧 + 尾帧 → shot-2（带约价发送栏），右侧同屏放 shot-3（两版对比）；
-  // · 第二行（y: 1120）：anchor-sink + shot-1/4/5/6，落在第一屏下方，不挤占 05/06 画面，也不把全画布拉宽压低缩放。
-  // · shot-2-first / shot-2-last 标 meta.storyboardKeyframe: true，按 shotNumbering.ts:29 不领镜号，不混入片库编号镜头组。
-  // · shot-1..6 显式标 shotIndex: 1..6，保证片库按 01..06 顺序整齐排列。
   const canvasNodes = [
     ...anchorNodes,
     {
@@ -480,15 +555,15 @@ export function seedProductionProject({ projectsDir, locale }) {
       status: 'success',
       references: [],
       runs: [],
-      position: { x: 270, y: 20 },
-      size: { width: 150, height: 260 },
-      result: { id: 'shot-2-first-r1', type: 'image', url: u.still2, thumbnailUrl: u.still2, createdAt: 13 },
-      history: [{ id: 'shot-2-first-r1', type: 'image', url: u.still2, thumbnailUrl: u.still2, createdAt: 13 }],
+      position: { x: 330, y: 60 },
+      size: { width: 245, height: 425 },
+      result: { id: 'shot-2-first-r1', type: 'image', url: u.shot2First, thumbnailUrl: u.shot2First, createdAt: 13 },
+      history: [{ id: 'shot-2-first-r1', type: 'image', url: u.shot2First, thumbnailUrl: u.shot2First, createdAt: 13 }],
       meta: {
-        imageWidth: 258,
-        imageHeight: 448,
-        imageAspectRatio: 258 / 448,
-        previewHeight: 260,
+        imageWidth: media.videoInfo.width,
+        imageHeight: media.videoInfo.height,
+        imageAspectRatio: media.videoInfo.width / media.videoInfo.height,
+        previewHeight: 425,
         storyboardKeyframe: true,
       },
     },
@@ -497,19 +572,19 @@ export function seedProductionProject({ projectsDir, locale }) {
       kind: 'image',
       categoryId: 'shots',
       title: c.lastFrameTitle,
-      prompt: c.shots[2].prompt,
+      prompt: c.shots[1].prompt,
       status: 'success',
       references: [],
       runs: [],
-      position: { x: 270, y: 300 },
-      size: { width: 150, height: 260 },
-      result: { id: 'shot-2-last-r1', type: 'image', url: u.still3, thumbnailUrl: u.still3, createdAt: 14 },
-      history: [{ id: 'shot-2-last-r1', type: 'image', url: u.still3, thumbnailUrl: u.still3, createdAt: 14 }],
+      position: { x: 620, y: 60 },
+      size: { width: 245, height: 425 },
+      result: { id: 'shot-2-last-r1', type: 'image', url: u.shot2Last, thumbnailUrl: u.shot2Last, createdAt: 14 },
+      history: [{ id: 'shot-2-last-r1', type: 'image', url: u.shot2Last, thumbnailUrl: u.shot2Last, createdAt: 14 }],
       meta: {
-        imageWidth: 258,
-        imageHeight: 448,
-        imageAspectRatio: 258 / 448,
-        previewHeight: 260,
+        imageWidth: media.videoInfo.width,
+        imageHeight: media.videoInfo.height,
+        imageAspectRatio: media.videoInfo.width / media.videoInfo.height,
+        previewHeight: 425,
         storyboardKeyframe: true,
       },
     },
@@ -523,13 +598,13 @@ export function seedProductionProject({ projectsDir, locale }) {
       status: 'success',
       references: [],
       runs: [],
-      position: { x: 480, y: 60 },
-      size: { width: 210, height: 364 },
+      position: { x: 910, y: 60 },
+      size: { width: 245, height: 425 },
       result: { id: 'shot-2-v1', type: 'video', url: u.v2, thumbnailUrl: u.still2, createdAt: 15, versionNo: 1 },
       history: [{ id: 'shot-2-v1', type: 'video', url: u.v2, thumbnailUrl: u.still2, createdAt: 15, versionNo: 1 }],
-      meta: videoMetaBase('shot-2', 'firstlast', 364),
+      meta: videoMetaBase('shot-2', 'firstlast', 425),
     },
-    // Shot 06：单镜两版并排对比（当前主图为第 1 版，展开第 2 版供悬停「设为主图」条）
+    // Shot 06：单镜两版并排对比（v1=冬青窗台 3.mp4 0-2.6，v2=纯阳光窗台 2.mp4 0-0.8，画面明显不同）
     {
       id: 'shot-3',
       kind: 'video',
@@ -540,14 +615,14 @@ export function seedProductionProject({ projectsDir, locale }) {
       status: 'success',
       references: [],
       runs: [],
-      position: { x: 920, y: 60 },
-      size: { width: 210, height: 364 },
+      position: { x: 1250, y: 60 },
+      size: { width: 245, height: 425 },
       result: { id: 'shot-3-v1', type: 'video', url: u.v3, thumbnailUrl: u.still3, createdAt: 20, versionNo: 1 },
       history: [
         { id: 'shot-3-v1', type: 'video', url: u.v3, thumbnailUrl: u.still3, createdAt: 20, versionNo: 1 },
-        { id: 'shot-3-v2', type: 'video', url: u.v3, thumbnailUrl: u.shot3Alt, createdAt: 21, versionNo: 2 },
+        { id: 'shot-3-v2', type: 'video', url: u.v3Alt, thumbnailUrl: u.shot3Alt, createdAt: 21, versionNo: 2 },
       ],
-      meta: videoMetaBase('shot-3', 'i2v', 364),
+      meta: videoMetaBase('shot-3', 'i2v', 425),
     },
     {
       id: 'shot-1',
@@ -559,11 +634,11 @@ export function seedProductionProject({ projectsDir, locale }) {
       status: 'success',
       references: [],
       runs: [],
-      position: { x: 270, y: 1120 },
-      size: { width: 180, height: 312 },
+      position: { x: 330, y: 1260 },
+      size: { width: 245, height: 425 },
       result: { id: 'shot-1-v1', type: 'video', url: u.v1, thumbnailUrl: u.still1, createdAt: 16, versionNo: 1 },
       history: [{ id: 'shot-1-v1', type: 'video', url: u.v1, thumbnailUrl: u.still1, createdAt: 16, versionNo: 1 }],
-      meta: videoMetaBase('shot-1', 'i2v', 312),
+      meta: videoMetaBase('shot-1', 'i2v', 425),
     },
     {
       id: 'shot-4',
@@ -575,11 +650,11 @@ export function seedProductionProject({ projectsDir, locale }) {
       status: 'success',
       references: [],
       runs: [],
-      position: { x: 490, y: 1120 },
-      size: { width: 180, height: 312 },
-      result: { id: 'shot-4-v1', type: 'video', url: u.v1, thumbnailUrl: u.still4, createdAt: 17, versionNo: 1 },
-      history: [{ id: 'shot-4-v1', type: 'video', url: u.v1, thumbnailUrl: u.still4, createdAt: 17, versionNo: 1 }],
-      meta: videoMetaBase('shot-4', 'i2v', 312),
+      position: { x: 620, y: 1260 },
+      size: { width: 245, height: 425 },
+      result: { id: 'shot-4-v1', type: 'video', url: u.v4, thumbnailUrl: u.still4, createdAt: 17, versionNo: 1 },
+      history: [{ id: 'shot-4-v1', type: 'video', url: u.v4, thumbnailUrl: u.still4, createdAt: 17, versionNo: 1 }],
+      meta: videoMetaBase('shot-4', 'i2v', 425),
     },
     {
       id: 'shot-5',
@@ -591,11 +666,11 @@ export function seedProductionProject({ projectsDir, locale }) {
       status: 'success',
       references: [],
       runs: [],
-      position: { x: 710, y: 1120 },
-      size: { width: 180, height: 312 },
-      result: { id: 'shot-5-v1', type: 'video', url: u.v2, thumbnailUrl: u.still5, createdAt: 18, versionNo: 1 },
-      history: [{ id: 'shot-5-v1', type: 'video', url: u.v2, thumbnailUrl: u.still5, createdAt: 18, versionNo: 1 }],
-      meta: videoMetaBase('shot-5', 'i2v', 312),
+      position: { x: 910, y: 1260 },
+      size: { width: 245, height: 425 },
+      result: { id: 'shot-5-v1', type: 'video', url: u.v5, thumbnailUrl: u.still5, createdAt: 18, versionNo: 1 },
+      history: [{ id: 'shot-5-v1', type: 'video', url: u.v5, thumbnailUrl: u.still5, createdAt: 18, versionNo: 1 }],
+      meta: videoMetaBase('shot-5', 'i2v', 425),
     },
     {
       id: 'shot-6',
@@ -607,11 +682,11 @@ export function seedProductionProject({ projectsDir, locale }) {
       status: 'success',
       references: [],
       runs: [],
-      position: { x: 930, y: 1120 },
-      size: { width: 180, height: 312 },
-      result: { id: 'shot-6-v1', type: 'video', url: u.v3, thumbnailUrl: u.still6, createdAt: 19, versionNo: 1 },
-      history: [{ id: 'shot-6-v1', type: 'video', url: u.v3, thumbnailUrl: u.still6, createdAt: 19, versionNo: 1 }],
-      meta: videoMetaBase('shot-6', 'i2v', 312),
+      position: { x: 1200, y: 1260 },
+      size: { width: 245, height: 425 },
+      result: { id: 'shot-6-v1', type: 'video', url: u.v6, thumbnailUrl: u.still6, createdAt: 19, versionNo: 1 },
+      history: [{ id: 'shot-6-v1', type: 'video', url: u.v6, thumbnailUrl: u.still6, createdAt: 19, versionNo: 1 }],
+      meta: videoMetaBase('shot-6', 'i2v', 425),
     },
   ]
 
@@ -622,7 +697,7 @@ export function seedProductionProject({ projectsDir, locale }) {
   ]
 
   const tubeRef = { url: u.front, name: c.anchors[0].name, sourceNodeId: 'anchor-tube', anchorId: 'anchor-tube' }
-  const sinkRef = { url: u.still1, name: c.anchors[1].name, sourceNodeId: 'anchor-sink', anchorId: 'anchor-sink' }
+  const windowRef = { url: u.still1, name: c.anchors[1].name, sourceNodeId: 'anchor-window', anchorId: 'anchor-window' }
   const shotParams = { size: '9:16', resolution: '720p', duration: 5, generate_audio: true }
 
   const storyboardPlan = {
@@ -642,7 +717,7 @@ export function seedProductionProject({ projectsDir, locale }) {
         referenceSourceNodeId: 'anchor-tube',
       },
       {
-        id: 'anchor-sink',
+        id: 'anchor-window',
         kind: 'scene',
         name: c.anchors[1].name,
         description: c.anchors[1].description,
@@ -651,53 +726,53 @@ export function seedProductionProject({ projectsDir, locale }) {
         modelVendor: FIXTURE_APIMART_VENDOR,
         referenceUrl: u.still1,
         referenceKind: 'image',
-        referenceSourceNodeId: 'anchor-sink',
+        referenceSourceNodeId: 'anchor-window',
       },
     ],
     shots: [
       {
         index: 1, shotId: 'shot-1', title: c.shots[0].title, prompt: c.shots[0].prompt, durationSec: 5, shotKind: 'video',
-        anchorIds: ['anchor-tube', 'anchor-sink'], modelKey: SEEDANCE_MODEL_KEY, modelVendor: FIXTURE_APIMART_VENDOR, modeId: 'i2v', variantId: 'standard',
-        params: shotParams, referenceBindings: { image_ref: [tubeRef, sinkRef] },
+        anchorIds: ['anchor-window'], modelKey: SEEDANCE_MODEL_KEY, modelVendor: FIXTURE_APIMART_VENDOR, modeId: 'i2v', variantId: 'standard',
+        params: shotParams, referenceBindings: { image_ref: [windowRef] },
       },
       {
         index: 2, shotId: 'shot-2', title: c.shots[1].title, prompt: c.shots[1].prompt, durationSec: 5, shotKind: 'video',
         anchorIds: ['anchor-tube'], modelKey: SEEDANCE_MODEL_KEY, modelVendor: FIXTURE_APIMART_VENDOR, modeId: 'firstlast', variantId: 'standard',
         params: shotParams,
         referenceBindings: {
-          first_frame: [{ url: u.still2, name: c.firstFrameTitle, sourceNodeId: 'shot-2-first' }],
-          last_frame: [{ url: u.still3, name: c.lastFrameTitle, sourceNodeId: 'shot-2-last' }],
+          first_frame: [{ url: u.shot2First, name: c.firstFrameTitle, sourceNodeId: 'shot-2-first' }],
+          last_frame: [{ url: u.shot2Last, name: c.lastFrameTitle, sourceNodeId: 'shot-2-last' }],
         },
       },
       {
         index: 3, shotId: 'shot-3', title: c.shots[2].title, prompt: c.shots[2].prompt, durationSec: 5, shotKind: 'video',
-        anchorIds: ['anchor-tube', 'anchor-sink'], modelKey: SEEDANCE_MODEL_KEY, modelVendor: FIXTURE_APIMART_VENDOR, modeId: 'i2v', variantId: 'standard',
-        params: shotParams, referenceBindings: { image_ref: [tubeRef, sinkRef] },
+        anchorIds: ['anchor-tube', 'anchor-window'], modelKey: SEEDANCE_MODEL_KEY, modelVendor: FIXTURE_APIMART_VENDOR, modeId: 'i2v', variantId: 'standard',
+        params: shotParams, referenceBindings: { image_ref: [tubeRef, windowRef] },
       },
       {
         index: 4, shotId: 'shot-4', title: c.shots[3].title, prompt: c.shots[3].prompt, durationSec: 5, shotKind: 'video',
-        anchorIds: ['anchor-sink'], modelKey: SEEDANCE_MODEL_KEY, modelVendor: FIXTURE_APIMART_VENDOR, modeId: 'i2v', variantId: 'standard',
-        params: shotParams, referenceBindings: { image_ref: [sinkRef] },
+        anchorIds: ['anchor-tube', 'anchor-window'], modelKey: SEEDANCE_MODEL_KEY, modelVendor: FIXTURE_APIMART_VENDOR, modeId: 'i2v', variantId: 'standard',
+        params: shotParams, referenceBindings: { image_ref: [tubeRef, windowRef] },
       },
       {
         index: 5, shotId: 'shot-5', title: c.shots[4].title, prompt: c.shots[4].prompt, durationSec: 5, shotKind: 'video',
-        anchorIds: ['anchor-sink'], modelKey: SEEDANCE_MODEL_KEY, modelVendor: FIXTURE_APIMART_VENDOR, modeId: 'i2v', variantId: 'standard',
-        params: shotParams, referenceBindings: { image_ref: [sinkRef] },
+        anchorIds: ['anchor-window'], modelKey: SEEDANCE_MODEL_KEY, modelVendor: FIXTURE_APIMART_VENDOR, modeId: 'i2v', variantId: 'standard',
+        params: shotParams, referenceBindings: { image_ref: [windowRef] },
       },
       {
         index: 6, shotId: 'shot-6', title: c.shots[5].title, prompt: c.shots[5].prompt, durationSec: 5, shotKind: 'video',
-        anchorIds: ['anchor-tube', 'anchor-sink'], modelKey: SEEDANCE_MODEL_KEY, modelVendor: FIXTURE_APIMART_VENDOR, modeId: 'i2v', variantId: 'standard',
-        params: shotParams, referenceBindings: { image_ref: [tubeRef, sinkRef] },
+        anchorIds: ['anchor-tube', 'anchor-window'], modelKey: SEEDANCE_MODEL_KEY, modelVendor: FIXTURE_APIMART_VENDOR, modeId: 'i2v', variantId: 'standard',
+        params: shotParams, referenceBindings: { image_ref: [tubeRef, windowRef] },
       },
     ],
   }
 
   // 严格对照 0.25.2 timelineSavedForm.ts（loadTimeline）正式结构：
   // · 主画幅键为 `aspect`（非 `aspectRatio`），并显式带 `aspectAuthority` / `resolution` / `quality`；
-  // · `audioTrack` 片段带正式 `sourceNodeId`（`asset:assets/imported/bgm.mp3`）；
-  // · `textClips` 用 `style: 'caption'`（无非正式 `row`）；
-  // · `transitions` 只写 `{ fromClipId, toClipId, type, durationFrames }`（无非正式 `id`）。
-  const clipDur = media.clipFrames // 150 frames = 5s（示例 mp4 实长 5.056s，不会触发缺帧定格）
+  // · `playheadFrame = 375`（第 3 镜正中），07/08/09 预览画面都停在护手霜清晰可见的一帧；
+  // · `audioTrack` 片段名为「配乐 / Music」，循环补足 30 秒（900 帧），带正式 `sourceNodeId`；
+  // · `textClips` 用 `style: 'caption'`；`transitions` 只写 `{ fromClipId, toClipId, type, durationFrames }`。
+  const clipDur = media.clipFrames
   const timeline = {
     version: 1,
     fps: media.fps,
@@ -706,7 +781,7 @@ export function seedProductionProject({ projectsDir, locale }) {
     resolution: '1080p',
     quality: 'standard',
     scale: 1.4,
-    playheadFrame: 150,
+    playheadFrame: PLAYHEAD_FRAME,
     tracks: [
       { id: 'imageTrack', type: 'image', label: '图片轨', clips: [] },
       {
@@ -716,10 +791,10 @@ export function seedProductionProject({ projectsDir, locale }) {
         clips: [
           { id: 'clip-1', type: 'video', sourceNodeId: 'shot-1', label: c.shots[0].title, startFrame: 0, endFrame: clipDur, frameCount: clipDur, offsetStartFrame: 0, offsetEndFrame: clipDur, url: u.v1, thumbnailUrl: u.still1 },
           { id: 'clip-2', type: 'video', sourceNodeId: 'shot-2', label: c.shots[1].title, startFrame: clipDur, endFrame: clipDur * 2, frameCount: clipDur, offsetStartFrame: 0, offsetEndFrame: clipDur, url: u.v2, thumbnailUrl: u.still2 },
-          { id: 'clip-3', type: 'video', sourceNodeId: 'shot-3', label: c.shots[2].title, startFrame: clipDur * 2, endFrame: clipDur * 3, frameCount: clipDur, offsetStartFrame: 0, offsetEndFrame: clipDur, url: u.v3, thumbnailUrl: u.shot3Alt },
-          { id: 'clip-4', type: 'video', sourceNodeId: 'shot-4', label: c.shots[3].title, startFrame: clipDur * 3, endFrame: clipDur * 4, frameCount: clipDur, offsetStartFrame: 0, offsetEndFrame: clipDur, url: u.v1, thumbnailUrl: u.still4 },
-          { id: 'clip-5', type: 'video', sourceNodeId: 'shot-5', label: c.shots[4].title, startFrame: clipDur * 4, endFrame: clipDur * 5, frameCount: clipDur, offsetStartFrame: 0, offsetEndFrame: clipDur, url: u.v2, thumbnailUrl: u.still5 },
-          { id: 'clip-6', type: 'video', sourceNodeId: 'shot-6', label: c.shots[5].title, startFrame: clipDur * 5, endFrame: clipDur * 6, frameCount: clipDur, offsetStartFrame: 0, offsetEndFrame: clipDur, url: u.v3, thumbnailUrl: u.still6 },
+          { id: 'clip-3', type: 'video', sourceNodeId: 'shot-3', label: c.shots[2].title, startFrame: clipDur * 2, endFrame: clipDur * 3, frameCount: clipDur, offsetStartFrame: 0, offsetEndFrame: clipDur, url: u.v3, thumbnailUrl: u.still3 },
+          { id: 'clip-4', type: 'video', sourceNodeId: 'shot-4', label: c.shots[3].title, startFrame: clipDur * 3, endFrame: clipDur * 4, frameCount: clipDur, offsetStartFrame: 0, offsetEndFrame: clipDur, url: u.v4, thumbnailUrl: u.still4 },
+          { id: 'clip-5', type: 'video', sourceNodeId: 'shot-5', label: c.shots[4].title, startFrame: clipDur * 4, endFrame: clipDur * 5, frameCount: clipDur, offsetStartFrame: 0, offsetEndFrame: clipDur, url: u.v5, thumbnailUrl: u.still5 },
+          { id: 'clip-6', type: 'video', sourceNodeId: 'shot-6', label: c.shots[5].title, startFrame: clipDur * 5, endFrame: clipDur * 6, frameCount: clipDur, offsetStartFrame: 0, offsetEndFrame: clipDur, url: u.v6, thumbnailUrl: u.still6 },
         ],
       },
       {
@@ -728,15 +803,15 @@ export function seedProductionProject({ projectsDir, locale }) {
         label: '音频轨',
         clips: [
           {
-            id: 'bgm-1',
+            id: 'music-1',
             type: 'audio',
-            sourceNodeId: BGM_SOURCE_NODE_ID,
-            label: 'BGM',
+            sourceNodeId: MUSIC_SOURCE_NODE_ID,
+            label: c.musicLabel,
             startFrame: 0,
-            endFrame: 420,
-            frameCount: 420,
+            endFrame: TOTAL_FRAMES,
+            frameCount: TOTAL_FRAMES,
             offsetStartFrame: 0,
-            offsetEndFrame: 420,
+            offsetEndFrame: TOTAL_FRAMES,
             url: u.music,
             audio: { gainDb: -8, muted: false, fadeInFrames: 15, fadeOutFrames: 30 },
           },
@@ -759,9 +834,9 @@ export function seedProductionProject({ projectsDir, locale }) {
     groups: [],
   }
 
-  // 持久化 shots 分类视口（0.72 缩放、第一行居中），让 useAutoFitOnLoad 记住视口，不再把整张画布缩到 28%。
+  // 持久化 shots 分类视口（0.72 缩放、第一排 5 张卡全部落在 1280×800 首屏内、互不遮挡）。
   const categoryViewports = {
-    shots: { zoom: 0.72, offset: { x: 40, y: 24 } },
+    shots: { zoom: 0.72, offset: { x: 20, y: 20 } },
   }
 
   const workbenchDocument = buildWorkbenchDocument(c)
@@ -807,12 +882,15 @@ export function seedProductionProject({ projectsDir, locale }) {
 
   writeProjectFiles(projectRoot, record)
 
-  // 种两条真实的历史版本文件（.nomi/timeline-versions/*.json.gz），两版都明确带 `aspect: '9:16'`，
-  // 这样点开旧版预览时维持竖屏 9:16，不会退回默认 16:9 出现左右黑边，也不会触发未识别蓝条。
+  // 种两条真实的历史版本文件（.nomi/timeline-versions/*.json.gz）：
+  // · 较早一版：镜 03 用纯阳光窗台版（shot-03-v2.mp4 / shot-03-v2.jpg），无转场，停在 375 帧；
+  // · 当前一版：镜 03 换成冬青光影版（shot-03.mp4 / shot-03-still.jpg），带叠化转场，停在 375 帧；
+  // 两版都带 `aspect: '9:16'`，07 切回旧版时画面肉眼可见从冬青版换成纯阳光版且维持 9:16。
   const earlierTimeline = structuredClone(timeline)
-  earlierTimeline.tracks[1].clips[2].thumbnailUrl = u.still3
+  earlierTimeline.tracks[1].clips[2].url = u.v3Alt
+  earlierTimeline.tracks[1].clips[2].thumbnailUrl = u.shot3Alt
   delete earlierTimeline.transitions
-  const versionFiles = [u.v1, u.v2, u.v3, u.music]
+
   const writeTimelineVersion = (stamp, contentHex, payloadObj) => {
     const gz = zlib.gzipSync(JSON.stringify(payloadObj))
     fs.writeFileSync(path.join(projectRoot, '.nomi', 'timeline-versions', `${stamp}-${contentHex}.json.gz`), gz)
@@ -828,7 +906,7 @@ export function seedProductionProject({ projectsDir, locale }) {
     by: 'you',
     done: [{ what: 'opened', count: 6 }],
     seconds: 30,
-    files: versionFiles,
+    files: [u.v1, u.v2, u.v3Alt, u.v4, u.v5, u.v6, u.music],
     timeline: earlierTimeline,
   })
   writeTimelineVersion(stampOf(twoMinAgo), '5555666677778888', {
@@ -838,19 +916,19 @@ export function seedProductionProject({ projectsDir, locale }) {
     said: c.historySaid,
     done: [{ what: 'swapped', clip: { number: '3', title: c.shots[2].title } }],
     seconds: 30,
-    files: versionFiles,
+    files: [u.v1, u.v2, u.v3, u.v4, u.v5, u.v6, u.music],
     timeline,
   })
 
-  return { projectRoot, copy: c, timeline, earlierTimeline }
+  return { projectRoot, copy: c, timeline, earlierTimeline, files: media.files }
 }
 
 /**
  * 改写目录显示名与价目：
  * · 助手模型显示「DeepSeek V4」，全界面不出现 Fixture / Loopback；
  * · 照 tests/ux/agent-spend-priced-card.walk.mjs 的 APIMART_FIXTURE_PRICING 给 APIMart Seedance 2.0
- *   和 Seedream 5.5 配上真实快照同量级的目录价（Seedance 2.0 720p×5s = 7.1 积分，Seedream 5.5 2K = 0.28 积分），
- *   确保选中 shot-2 时发送键稳定印出「约 N 积分」。
+ *   和 Seedream 5.5 配上真实快照同量级的目录价（Seedance 2.0 720p×5s = 7.1 点，Seedream 5.5 2K = 0.28 点），
+ *   确保选中 shot-2 时发送键稳定印出约价。
  */
 function configureCatalogForGuides(settingsDir) {
   const catalogPath = path.join(settingsDir, 'model-catalog.json')
@@ -1190,7 +1268,7 @@ async function recordLocale(locale, phaseShots) {
           await settle(700)
         }
         await win.locator('[data-storyboard-anchor-row="anchor-tube"]').first().waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
-        await win.locator('[data-storyboard-anchor-row="anchor-sink"]').first().waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
+        await win.locator('[data-storyboard-anchor-row="anchor-window"]').first().waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
         const anchorZoneText = await win.locator('[data-storyboard-anchors="true"]').first().innerText()
         if (/默认模型|Default model/i.test(anchorZoneText)) {
           throw new Error(`04-consistency-anchors 参考卡仍显示默认模型：${anchorZoneText.replace(/\s+/g, ' ').slice(0, 120)}`)
@@ -1212,8 +1290,8 @@ async function recordLocale(locale, phaseShots) {
 
       await runShot('05-canvas-refs-and-cost', async () => {
         await ensureGenerationReady()
-        // 先把参考卡挪到左缘清晰可见位置，再校验同屏四张卡（参考图、首帧、尾帧、镜 02）都在视野里。
-        await panCanvasToNode(win, 'anchor-tube', { targetScreenX: 70, searchDx: 320 })
+        // 第一排五张卡（参考卡、首帧、尾帧、镜 02、镜 03）同屏排开，互不压；先把参考卡靠左对齐。
+        await panCanvasToNode(win, 'anchor-tube', { targetScreenX: 50, searchDx: 320 })
         for (const nodeId of ['anchor-tube', 'shot-2-first', 'shot-2-last', 'shot-2']) {
           await win.locator(`[data-node-id="${nodeId}"]`).first().waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
         }
@@ -1222,8 +1300,8 @@ async function recordLocale(locale, phaseShots) {
         const costBadge = win.locator('[data-send-cost="credits"]').first()
         await costBadge.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
         const costText = (await costBadge.innerText()).trim()
-        if (!/积分|credits/i.test(costText)) {
-          throw new Error(`05-canvas-refs-and-cost 发送键未显示约多少积分，实际为：「${costText}」`)
+        if (!/\d.*(点|积分|credits)/i.test(costText)) {
+          throw new Error(`05-canvas-refs-and-cost 发送键未显示约多少点数，实际为：「${costText}」`)
         }
         await panCanvasUntilInside(win, costBadge).catch(() => undefined)
         await settle(700)
