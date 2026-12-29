@@ -29,6 +29,14 @@ export const zhShotTable = {
     selectedCount_other: '已选 {{count}} 镜', clearSelection: '取消选择',
     farUnread: '{{count}} 镜没读出',
   },
+  firstDemo: {
+    aria: '拆片子示范',
+    question: '拆成一镜一镜，再换成你的产品？',
+    split: '拆开',
+    splitWithPrice: '拆开 · {{price}}',
+    connect: '连接模型',
+    shotLabel: '第 {{index}} 镜',
+  },
 }
 export const enShotTable = {
   factsEmpty: 'Deconstruct again to read this reference video',
@@ -59,5 +67,13 @@ export const enShotTable = {
     selectedCount_one: '1 shot selected',
     selectedCount_other: '{{count}} shots selected', clearSelection: 'Clear selection',
     farUnread: '{{count}} not read',
+  },
+  firstDemo: {
+    aria: 'Video split preview',
+    question: 'Split it shot by shot, then swap in your product?',
+    split: 'Split',
+    splitWithPrice: 'Split · {{price}}',
+    connect: 'Connect models',
+    shotLabel: 'Shot {{index}}',
   },
 }

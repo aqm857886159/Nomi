@@ -21,7 +21,12 @@ import NodeShotCutPanel from './NodeShotCutPanel'
 import NodeVideoClipPanel from './NodeVideoClipPanel'
 import { startVideoTrim } from './trimVideoToNode'
 import NodeDepthActionButton from '../videoDepth/NodeDepthActionButton'
+import { readShotTable } from '../../../../electron/shared/canvas/shotTable'
+import { markVideoSplitFirstDemoSeen } from '../../onboarding/onboardingState'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { ensureDeconstructionShotTable } from './shotTable/factBridge'
+import { dismissVideoSplitFirstDemo, maybeStartVideoSplitFirstDemo, useVideoSplitFirstDemoForNode } from './shotTable/videoSplitFirstDemo'
+import { VideoSplitFirstDemoStrip } from './shotTable/VideoSplitFirstDemoStrip'
 import type { WorkbenchMenuIcon } from '../../../design/menu'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 
@@ -54,7 +59,33 @@ export default function NodeVideoFrameToolbar({ reportFeedback, node, downloadin
   const clock = useNodeVideoClock(session.player)
   const [shotCutOpen, setShotCutOpen] = React.useState(false)
   const [clipOpen, setClipOpen] = React.useState(false)
-  const openCuts = () => { setClipOpen(false); setShotCutOpen(true) }
+  const hasExistingShotTable = useGenerationCanvasStore((state) => state.nodes.some((candidate) => {
+    if (candidate.kind !== 'shot_table') return false
+    const table = readShotTable(candidate.meta)
+    return table?.source.kind === 'deconstruction' && table.source.sourceNodeId === node.id
+  }))
+  const splitDemoEligible = node.kind === 'asset'
+    && node.result?.type === 'video'
+    && !inListDetail
+    && !busy
+    && !clipOpen
+    && !shotCutOpen
+    && !hasExistingShotTable
+  const splitDemo = useVideoSplitFirstDemoForNode(node.id, splitDemoEligible)
+  React.useEffect(() => {
+    if (!splitDemoEligible) {
+      dismissVideoSplitFirstDemo(node.id)
+      return
+    }
+    maybeStartVideoSplitFirstDemo(node.id)
+    return () => { dismissVideoSplitFirstDemo(node.id) }
+  }, [node.id, splitDemoEligible])
+  const openCuts = () => {
+    markVideoSplitFirstDemoSeen()
+    dismissVideoSplitFirstDemo(node.id)
+    setClipOpen(false)
+    setShotCutOpen(true)
+  }
   useNodePromptFocusRequest(node.id, busy || inListDetail ? null : () => {
     openCuts()
     return true
@@ -63,6 +94,13 @@ export default function NodeVideoFrameToolbar({ reportFeedback, node, downloadin
   return (
     <>
 
+    {splitDemo ? (
+      <VideoSplitFirstDemoStrip
+        node={node}
+        demo={splitDemo}
+        reportFeedback={reportFeedback}
+      />
+    ) : null}
     {clipOpen ? (
       <NodeVideoClipPanel
         node={node}
@@ -92,7 +130,12 @@ export default function NodeVideoFrameToolbar({ reportFeedback, node, downloadin
           if (clipOpen) {
             const range = session.selection.current
             if (range && startVideoTrim(node, { startSeconds: range.start, endSeconds: range.end }, reportFeedback)) setClipOpen(false)
-          } else { setShotCutOpen(false); setClipOpen(true) }
+          } else {
+            markVideoSplitFirstDemoSeen()
+            dismissVideoSplitFirstDemo(node.id)
+            setShotCutOpen(false)
+            setClipOpen(true)
+          }
         }}
       />
       <ToolbarActionMenu
@@ -109,7 +152,11 @@ export default function NodeVideoFrameToolbar({ reportFeedback, node, downloadin
             label: t('generationCommon.videoToolbar.shotTable'),
             description: t('generationCommon.videoToolbar.deconstructHint'),
             // 只建表并选中它，不开拆（2026-10-18 拆解前选模型）：读图 / 转写模型在表下方的拆解栏里选好，点「拆解」才走报价卡、才花钱。
-            onSelect: () => { ensureDeconstructionShotTable(node.id) },
+            onSelect: () => {
+              markVideoSplitFirstDemoSeen()
+              dismissVideoSplitFirstDemo(node.id)
+              ensureDeconstructionShotTable(node.id)
+            },
           },
         ]}
       />
