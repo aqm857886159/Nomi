@@ -16,8 +16,8 @@ export function analyzeShotBoundaries(track: FrameTrack, signal?: AbortSignal): 
     const worker = new Worker(__filename, {
       workerData: { task: TASK, track },
       transferList: buffers.filter(buffer => buffer instanceof ArrayBuffer),
-      // 开发工具直接装载 TS。安装包使用编译好的 CommonJS，不依赖 tsx。
-      execArgv: __filename.endsWith(".ts") ? ["--require", require.resolve("tsx/cjs")] : [],
+      // 源码走查从本模块定位开发入口，不能依赖调用方的工作目录。安装包直接运行编译好的 JS。
+      execArgv: __filename.endsWith(".ts") ? ["--require", require.resolve("../../scripts/register-shot-boundary-worker.mjs")] : [],
     });
     let result: DetectedShotBoundary[] | undefined;
     let failure: Error | undefined;
