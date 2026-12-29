@@ -5,6 +5,7 @@ import path from 'node:path'
 import { crc32, deflateSync } from 'node:zlib'
 
 import { encryptFixtureKey } from './_launchApp.mjs'
+import { IMAGE_TOKENS } from '../../evals/agent-editing/budget.mjs'
 
 
 /**
@@ -135,7 +136,6 @@ export function estimateFixtureTokens(text) {
   return cjk + Math.ceil((value.length - cjk) / 4)
 }
 
-const FIXTURE_IMAGE_TOKENS = 1290
 const DATA_IMAGE_BASE64_RE = /^data:image\/[\w.+-]+;base64,/i
 
 function stripInlineImagesForTokens(value, state) {
@@ -160,7 +160,7 @@ function promptTokensOf(body) {
     { messages: body?.messages ?? body?.input ?? body?.contents ?? [], tools: body?.tools ?? [] },
     state,
   )
-  return estimateFixtureTokens(JSON.stringify(payload)) + state.images * FIXTURE_IMAGE_TOKENS
+  return estimateFixtureTokens(JSON.stringify(payload)) + state.images * IMAGE_TOKENS
 }
 
 export function measuredFixtureUsage(body, reply) {

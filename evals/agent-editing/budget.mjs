@@ -92,7 +92,7 @@ const isAllowedGeminiContent = (content, image) =>
 
 // One caller sends product photos and asks for a whole film in one reply. It opts in on `model`; everyone else keeps text only and 4096.
 // Replace only canonical base64 payload bytes (bounded to <= 5.6 MB base64) with one allowance per image.
-const IMAGE_TOKENS = 4096
+export const IMAGE_TOKENS = 4096
 const MAX_IMAGE_BASE64_CHARS = 5_600_000
 
 export function quote(rates, model, body, protocol = 'openai') {
