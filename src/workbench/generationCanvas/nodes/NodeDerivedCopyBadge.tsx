@@ -2,7 +2,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconCopy } from '@tabler/icons-react'
-import { getBuiltinCategoryById } from '../../project/projectCategories'
+import { categoryDisplayName, getBuiltinCategoryById } from '../../project/projectCategories'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { selectCanvasNodeById, selectCanvasNodeExists } from '../store/canvasNodeGenerationIndex'
 import { FOCUS_GENERATION_NODE_EVENT } from './nodeSizing'
@@ -33,7 +33,8 @@ export function NodeDerivedCopyBadge({ derivedFrom }: { derivedFrom: string }): 
   )
   // 2026-09-05：这几条的 zh+en 词条一直都在，只是渲染处写死了中文（英文界面恒显中文），现接回词条。
   const sourceNodeLabel = sourceNodeTitle || (derivedFrom && !sourceNodeExists ? t('generationCommon.node.sourceMissing') : derivedFrom || '')
-  const sourceCategoryName = sourceNodeCategoryId ? getBuiltinCategoryById(sourceNodeCategoryId)?.name : null
+  const sourceCategory = sourceNodeCategoryId ? getBuiltinCategoryById(sourceNodeCategoryId) : null
+  const sourceCategoryName = sourceCategory ? categoryDisplayName(sourceCategory) : null
   const independentCopyLabel =
     sourceCategoryName && sourceNodeExists
       ? t('generationCommon.node.copyFromCategory', { category: sourceCategoryName, source: sourceNodeLabel })

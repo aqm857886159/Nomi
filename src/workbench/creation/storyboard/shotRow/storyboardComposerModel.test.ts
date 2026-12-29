@@ -33,10 +33,10 @@ describe('storyboardComposerMeta：面板显示 = 落画布的 meta', () => {
   })
 
   it('只靠目录元数据（archetypeId）认档案的模型：用目录项建索引，meta 照样有模型与档案（不现拼）', () => {
-    const relay = { value: 'relay-image', label: 'Relay Image', vendor: 'my-relay', modelKey: 'relay-image', kind: 'image', meta: { archetypeId: 'agnes-image' } } as ModelOption
+    const relay = { value: 'relay-image', label: 'Relay Image', vendor: 'my-relay', modelKey: 'relay-image', kind: 'image', meta: { archetypeId: 'agnes-image-2.1' } } as ModelOption
     const meta = storyboardComposerMeta({ modelKey: 'relay-image', modelVendor: 'my-relay' }, composerEntryIndex(relay))
     expect(meta.modelKey).toBe('relay-image')
-    expect((meta.archetype as { id: string }).id).toBe('agnes-image')
+    expect((meta.archetype as { id: string }).id).toBe('agnes-image-2.1')
   })
 })
 

@@ -17,6 +17,9 @@ metadata:
       summary:
         zh-CN: Google Cloud 官方 Veo 视频提示词结构：主体、动作、场景、运镜、光学、光影、节奏、原生音频与负面提示。
         en: Official Google Cloud Veo video prompting guide covering anatomy, camera, optics, lighting, timing, audio, and negative prompts.
+      creatorSummary:
+        zh-CN: "Google Veo 官方视频提示词指南：主体、动作、运镜、光学、光影、节奏与原生音频。"
+        en: "Official Google Veo video guide covering subject, motion, optics, lighting, pacing, and native audio."
       appliesTo:
         - video
       group:

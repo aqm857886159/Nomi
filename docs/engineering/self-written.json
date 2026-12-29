@@ -5074,14 +5074,6 @@
       "reason": "创作：文稿与分镜的编辑与编译"
     },
     {
-      "path": "src/workbench/creation/assetMasterPrompt.en.ts",
-      "reason": "创作：文稿与分镜的编辑与编译"
-    },
-    {
-      "path": "src/workbench/creation/assetMasterPrompt.ts",
-      "reason": "创作：文稿与分镜的编辑与编译"
-    },
-    {
       "path": "src/workbench/creation/creation*",
       "reason": "创作：文稿与分镜的编辑与编译"
     },

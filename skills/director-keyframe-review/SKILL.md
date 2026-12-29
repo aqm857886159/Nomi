@@ -12,6 +12,9 @@ metadata:
       summary:
         zh-CN: 参考图（角色/场景/产品设定图）的 Go/No-Go 审图清单——区分意外文字乱码与客户指定产品标识，含逐项检查 + 判定规则 + 反馈模板，帮用户快速识别设定图是否合格、不合格时怎么反馈调整重抽；Nomi 生成参考图后审核时用。
         en: Review character, location and product references before generating shots.
+      creatorSummary:
+        zh-CN: "生成镜头前先给参考图把关：逐项检查构图、细节与一致性，不合格直接给出修改意见。"
+        en: "Review character, product, and scene reference images before generating shots and spot fixes early."
       appliesTo:
       - text
       group:

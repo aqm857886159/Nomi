@@ -111,7 +111,6 @@ export const RUNWAY_IMAGE_SPECS: RunwayImageSpec[] = [
   { modelKey: "gpt_image_2", labelZh: "Runway GPT Image 2", archetypeId: "gpt-image-2", editModeId: "i2i", referenceKey: "input_urls", allowReferences: true, outputCount: true },
   { modelKey: "seedream5_pro", labelZh: "Runway Seedream 5 Pro", archetypeId: "seedream-5-pro", editModeId: "edit", referenceKey: "image_urls", allowReferences: true, outputCount: true },
   { modelKey: "seedream5_lite", labelZh: "Runway Seedream 5 Lite", archetypeId: "kie-seedream-5-lite", editModeId: "edit", referenceKey: "image_urls", allowReferences: true, outputCount: true },
-  { modelKey: "gemini_2.5_flash", labelZh: "Runway Gemini 2.5 Flash Image", archetypeId: "nano-banana", editModeId: "edit", referenceKey: "image_urls", allowReferences: true },
   // ── 仓里尚无档案主人的产品：本轮各建一个**单产品**档案（runwayNativeImage.ts）──
   { modelKey: "muse_image", labelZh: "Runway Muse Image", archetypeId: "runway-muse-image", editModeId: "i2i", referenceKey: "reference_image_urls", allowReferences: true, outputCount: true },
   { modelKey: "grok_imagine_image_2", labelZh: "Runway Grok Imagine Image 2", archetypeId: "grok-imagine-image-2", editModeId: "i2i", referenceKey: "reference_image_urls", allowReferences: true, outputCount: true },

@@ -9,7 +9,7 @@ import { parseToolResult } from './_mcpJourney.mjs'
 import { ensureAgentPanelOpen } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
-export const TRIAL_MODEL = { vendorKey: 'apimart', modelKey: 'gemini-3.1-flash-image-preview' }
+export const TRIAL_MODEL = { vendorKey: 'apimart', modelKey: 'gemini-nano-banana-2.1-ext' }
 const args = { ...TRIAL_MODEL, prompt: 'A single red apple on a plain white table, soft daylight', taskKind: 'text_to_image', params: { size: '1:1', resolution: '1K' } }
 const CREATE_PATH = '/images/generations'
 

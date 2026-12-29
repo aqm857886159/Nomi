@@ -31,6 +31,9 @@ metadata:
       summary:
         zh-CN: 规划图片和视频节点及其提示词，由用户决定何时开始生成。
         en: Plan image and video canvas nodes before generating media.
+      creatorSummary:
+        zh-CN: "把想法整理成画布上的参考卡、镜头卡和连线，等你确认后再开始生成。"
+        en: "Lay out reference cards, shots, and connections on the canvas and wait for your go-ahead to generate."
       appliesTo:
       - text
       group:

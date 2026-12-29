@@ -20,7 +20,7 @@ describe("Runway 图像：一个模型一个档案主人，能力面与 wire 同
   const imageRows = RUNWAY_OFFICIAL_MODELS.filter((m) => m.kind === "image");
 
   it("每一行都挂在**模型专属**档案上（没有跨产品共享的平台档案）", () => {
-    expect(imageRows.length).toBe(10);
+    expect(imageRows.length).toBe(9);
     const owners = new Map<string, string[]>();
     for (const row of imageRows) {
       owners.set(row.archetypeId!, [...(owners.get(row.archetypeId!) ?? []), row.modelKey]);

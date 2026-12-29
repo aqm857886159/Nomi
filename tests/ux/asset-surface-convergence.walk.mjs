@@ -193,7 +193,7 @@ try {
   if (overlayWin) {
     await overlayWin.waitForLoadState('domcontentloaded').catch(() => {})
     await overlayWin.waitForTimeout(900)
-    check('托盘标注「捕捞收件箱」', await overlayWin.getByText('捕捞收件箱', { exact: false }).first().waitFor({ state: 'visible' }).then(() => true, () => false))
+    check('托盘标注「网页素材」', await overlayWin.getByText('网页素材', { exact: false }).first().waitFor({ state: 'visible' }).then(() => true, () => false))
     check('托盘可见捕捞素材', await overlayWin.getByText('捕捞样例一', { exact: false }).first().waitFor({ state: 'visible' }).then(() => true, () => false))
     const inboxProof = await proveProbe(overlayWin.getByText('捕捞样例一', { exact: false }), '独立托盘已渲染捕捞样例')
     await expectAbsent(overlayWin.getByText('提示词库', { exact: true }), { provenBy: inboxProof, message: '托盘无「提示词库」tab' })

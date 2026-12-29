@@ -1,7 +1,7 @@
 {
  "summary": {
-  "samples": 222,
-  "archetypes": 40,
+  "samples": 218,
+  "archetypes": 39,
   "samplesWithLeaks": {
    "canvas": 0,
    "run": 0,
@@ -15,17 +15,11 @@
    "run": 0,
    "emptyValue": 0
   },
-  "pathsDiffer": 47
+  "pathsDiffer": 46
  },
  "pathDifferences": [
   {
    "id": "agnes-image-2.1|agnes|agnes-image-2.1-flash|t2i->edit",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "agnes-image|agnes|agnes-image-2.0-flash|t2i->edit",
    "kind": "one-refused",
    "canvasStatus": "sent",
    "runStatus": "refused:apimart_provider_error"
@@ -304,8 +298,6 @@
  "sampleIds": [
   "agnes-image-2.1|agnes|agnes-image-2.1-flash|edit->t2i",
   "agnes-image-2.1|agnes|agnes-image-2.1-flash|t2i->edit",
-  "agnes-image|agnes|agnes-image-2.0-flash|edit->t2i",
-  "agnes-image|agnes|agnes-image-2.0-flash|t2i->edit",
   "agnes-video-2.5-flash|agnes|agnes-video-2.5-flash|keyframe->reference",
   "agnes-video-2.5-flash|agnes|agnes-video-2.5-flash|keyframe->text",
   "agnes-video-2.5-flash|agnes|agnes-video-2.5-flash|reference->keyframe",
@@ -518,8 +510,6 @@
   "volcengine-seedance-2|volcengine|doubao-seedance-2-0-260128|t2v->omni",
   "volcengine-seedream-5-pro|volcengine|doubao-seedream-5-0-pro-260628|edit->t2i",
   "volcengine-seedream-5-pro|volcengine|doubao-seedream-5-0-pro-260628|t2i->edit",
-  "volcengine-seedream|volcengine|doubao-seedream-4-0-250828|edit->t2i",
-  "volcengine-seedream|volcengine|doubao-seedream-4-0-250828|t2i->edit",
   "volcengine-seedream|volcengine|doubao-seedream-4-5-251128|edit->t2i",
   "volcengine-seedream|volcengine|doubao-seedream-4-5-251128|t2i->edit",
   "volcengine-seedream|volcengine|doubao-seedream-5-0-260128|edit->t2i",
@@ -528,23 +518,6 @@
  "samples": [
   {
    "id": "agnes-image-2.1|agnes|agnes-image-2.1-flash|t2i->edit",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "agnes-image|agnes|agnes-image-2.0-flash|t2i->edit",
    "canvas": {
     "status": "sent",
     "statusWithParams": "sent",

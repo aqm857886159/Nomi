@@ -1,14 +1,14 @@
 ---
-model: suno v6
-name: Suno V6
+model: suno v6.1
+name: Suno V6.1
 maker: Suno
-checkedAt: 2026-12-07
-headline: Suno V6 音乐生成模型，支持用自然语言描述生成完整歌曲或纯音乐配乐，在 Nomi 里直接落进时间轴音轨。
+checkedAt: 2026-12-27
+headline: Suno V6.1 音乐生成模型，支持用自然语言描述生成完整歌曲或纯音乐配乐，在 Nomi 里直接落进时间轴音轨。
 sources:
   - title: Suno 音乐生成接口文档（APIMart）
-    url: https://docs.apimart.ai/en/api-reference/audios/suno/generation.md
+    url: https://docs.apimart.ai/en/api-reference/audios/music/generation.md
   - title: Suno 价格与模型页（APIMart）
-    url: https://apimart.ai/zh/model/suno
+    url: https://apimart.ai/zh/model/music-api
 ---
 
 ## 新在哪
