@@ -230,21 +230,25 @@ export function V4Thinking({ label, meta, text, streaming, retry }: {
     return () => window.clearInterval(timer)
   }, [streaming])
   // 秒表每秒重画一次，倒计时跟着它走；到点以后这一行说「正在重试」。
-  const wait = retry ? Math.ceil((retry.nextAttemptAt - Date.now()) / 1000) : 0
+  const activeRetry = streaming === false ? undefined : retry
+  const wait = activeRetry ? Math.ceil((activeRetry.nextAttemptAt - Date.now()) / 1000) : 0
+  const trailing = activeRetry ? null : seconds === undefined ? meta : t('agentPanelV4.thinkingSeconds', { count: seconds })
   const row = (
     <>
-      <span className="shrink-0">{retry ? <IconRefresh size={14} aria-hidden="true" /> : <ActionIcon action="think" />}</span>
+      <span className="shrink-0">{activeRetry ? <IconRefresh size={14} aria-hidden="true" /> : <ActionIcon action="think" />}</span>
       {streaming === false ? <span className="min-w-0 truncate">{t('agentPanelV4.thinkingDone')}</span>
-        : retry ? <span className="min-w-0 tabular-nums">{wait > 0 ? t('agentPanelV4.retryingIn', { ...retry, seconds: wait }) : t('agentPanelV4.retrying', { ...retry })}</span>
+        : activeRetry ? <span className="min-w-0 tabular-nums">{wait > 0 ? t('agentPanelV4.retryingIn', { ...activeRetry, seconds: wait }) : t('agentPanelV4.retrying', { ...activeRetry })}</span>
           : <V4Shimmer>{label}</V4Shimmer>}
-      <span className="shrink-0 whitespace-nowrap font-nomi-mono text-micro text-nomi-ink-40">
-        {retry ? null : seconds === undefined ? meta : t('agentPanelV4.thinkingSeconds', { count: seconds })}
-      </span>
+      {trailing ? (
+        <span className="shrink-0 whitespace-nowrap font-nomi-mono text-micro text-nomi-ink-40">
+          {trailing}
+        </span>
+      ) : null}
       {text ? <IconChevronRight size={12} className="shrink-0 transition-transform group-open:rotate-90" /> : null}
     </>
   )
   return (
-    <div className="min-w-0 text-caption text-nomi-ink-60" data-v4-block="thinking" data-streaming={streaming} data-retrying={retry ? 'true' : undefined}>
+    <div className="min-w-0 text-caption text-nomi-ink-60" data-v4-block="thinking" data-streaming={streaming} data-retrying={activeRetry ? 'true' : undefined}>
       {text ? (
         <details className="group">
           <V4Row as="summary" className="min-h-7 cursor-pointer list-none [&::-webkit-details-marker]:hidden">{row}</V4Row>

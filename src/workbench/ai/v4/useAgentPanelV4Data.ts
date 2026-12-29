@@ -292,18 +292,19 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
   }, undoableToolCallId, timelineReceiptFacts(laneReceiptProposalIds(snapshot.active.parts), timelineStep?.metadata.receiptProposalId, t)) },
   [snapshot.active, skills, skillLabel, t, toolDisplayCache, undoableToolCallId, timelineStep, timelineHead, canvasMedia])
   useLogUnclassifiedProviderFailures(view.items)
+  const awaitingUser = Boolean(primaryPending || spend.pending || spend.slot)
   const flow = React.useMemo(() => {
     const items = [...view.items]
     const last = items.at(-1)
-    if (showsLaneWaitingRow(last, view, Boolean(primaryPending))) {
+    if (showsLaneWaitingRow(last, view, awaitingUser)) {
       // `streaming` = 用组件自带的秒表；固定的 identity 让「正在想」换成「正在重试」时还是同一行、秒数不归零。
       items.push({ kind: 'thinking', identity: 'lane-waiting', label: t('agentPanelV4.thinkingLabel'), meta: '', streaming: true, retry: view.retry })
     }
-    const next = collapseV4Flow(items, t, undefined, view.running)
+    const next = collapseV4Flow(items, t, undefined, view.running, awaitingUser)
     const shared = shareFlowItems(previousFlowRef.current, next)
     previousFlowRef.current = shared
     return shared
-  }, [view, primaryPending, t])
+  }, [view, awaitingUser, t])
   const [planState, setPlanState] = React.useState<{ forCallId: string | null; unchecked: ReadonlySet<string>; collapsed: boolean }>(
     { forCallId: null, unchecked: new Set(), collapsed: false },
   )
