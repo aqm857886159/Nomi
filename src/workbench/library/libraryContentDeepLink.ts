@@ -58,6 +58,7 @@ export function consumeContentDeepLink(requestId: number): void {
   emit()
 }
 
+/** @internal 只给测试用 */
 export function resetContentDeepLinkForTest(): void {
   pendingRequest = null
   deferredDepth = 0
