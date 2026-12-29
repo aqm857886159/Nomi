@@ -36,9 +36,14 @@ for (const scenario of ['redo', 'consumed', 'hidden', 'later-edit', 'outside', '
     await page.keyboard.press(scenario === 'redo' ? 'Meta+Shift+z' : 'Meta+z')
     if (['redo', 'consumed', 'hidden', 'outside', 'input'].includes(scenario)) {
       await expect(editor.locator('[data-storyboard-row]')).toHaveCount(1)
+    } else if (scenario === 'later-edit') {
+      // 统一撤销栈按先后顺序退：第一次 ⌘Z 先退回后做的标题修改，第二次 ⌘Z 再退回更早的删镜。
+      await expect(editor.locator('[data-storyboard-row]')).toHaveCount(1)
+      await expect(editor.locator('header input')).not.toHaveValue('Keep later title')
+      await page.keyboard.press('Meta+z')
+      await expect(editor.locator('[data-storyboard-row]')).toHaveCount(2)
     } else {
       await expect(editor.locator('[data-storyboard-row]')).toHaveCount(2)
-      if (scenario === 'later-edit') await expect(editor.locator('header input')).toHaveValue('Keep later title')
     }
   } finally { await page.close() }
 })

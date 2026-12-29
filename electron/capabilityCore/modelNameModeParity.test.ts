@@ -466,6 +466,7 @@ describe("外部生成工具表逐字节不变", () => {
     // 2026-12-27：参考卡没有 kind=style、carrier、scope 了（那种卡的字不会发给出片的模型，风格写进每一镜的提示词）；
     // 整稿里每一镜多了一格 variantId（档位），外部助手能照创作者说的换「Mini / Fast」。
     // 2026-12-28 (T3)：补齐外部生成工具 nomi_operation_preview / nomi_operation_execute 过短的描述（入参表逐字节不变），model-schema-baseline 与 field-descriptions-complete 同步归零。
-    expect(createHash("sha256").update(JSON.stringify(face)).digest("hex")).toBe("4e6ac9e9383726b7eb4c00ac1001d66ffa4b3abda8b053bd882f17b091aa312c");
+    // 2026-12-29 (#464)：nomi_operation_plan 的 create / extend 分支增加可选 beforeShotId（插入到指定镜头前）。
+    expect(createHash("sha256").update(JSON.stringify(face)).digest("hex")).toBe("f6de57ea797deae3168c25d6468040911794651d1599af9644fe854706892836");
   });
 });
