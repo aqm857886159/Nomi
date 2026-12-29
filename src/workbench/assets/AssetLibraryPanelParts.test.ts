@@ -35,6 +35,7 @@ describe('AssetGridCell compact presentation', () => {
     )
     const row = markup(file)
     expect(row).toContain('take 01.mp4')
+    expect(row).toContain('<bdi title="take 01.mp4"')
     expect(row).toContain('title="0:04.25"')
     expect(row).toContain('>0:04</time>')
     expect(markup({ ...file, kind: 'audio', durationSeconds: 0.25 })).toContain('>0:00.25</time>')

@@ -10,20 +10,15 @@ import type { GenerationCanvasNode } from '../../../../workbench/generationCanva
 import { ShotGrid } from '../../../../workbench/preview/PreviewSourcePanel'
 import { workspacePanelFrame } from '../../../../workbench/WorkspacePanelFrame'
 import { cn } from '../../../../utils/cn'
-import { VIDEO } from '../../videoNodeNext/videoNodeNextFixtures'
+import { LANDSCAPE_STILLS, PORTRAIT_STILLS, VIDEO } from '../../videoNodeNext/videoNodeNextFixtures'
 import type { LabState } from '../../labScreen'
 import { NOOP, useLabTimeline } from '../editingLabKit'
 
 const SOURCE = 'peers/ChatCut/素材格/01-鼠标停在一格上.png（实看 2026-12-29）· peers/剪映/播放器和素材格/02-素材格.png · #509'
 
-// 真实长宽一致的样张素材：横图全部 480×270（16:9），竖图用仓库现有真实竖画面（258×448 与 496×864）。
-const LANDSCAPE_1 = new URL('../../videoNodeNext/fixtures/seg1.jpg', import.meta.url).href
-const LANDSCAPE_2 = new URL('../../videoNodeNext/fixtures/seg2.jpg', import.meta.url).href
-const LANDSCAPE_3 = new URL('../../videoNodeNext/fixtures/seg3.jpg', import.meta.url).href
-const PORTRAIT_1 = new URL('../../../../../resources/first-film/still-1.jpg', import.meta.url).href
-const PORTRAIT_2 = new URL('../../../../../resources/first-film/still-2.jpg', import.meta.url).href
-const PORTRAIT_3 = new URL('../../../../../resources/first-film/still-3.jpg', import.meta.url).href
-const PORTRAIT_ENDING = new URL('../../../../../resources/first-film/ending.jpg', import.meta.url).href
+// 真实长宽一致的样张素材（统一由 videoNodeNextFixtures 暴露）：横图 480×270（16:9），竖图 258×448 与 496×864。
+const [LANDSCAPE_1, LANDSCAPE_2, LANDSCAPE_3] = LANDSCAPE_STILLS
+const { still1: PORTRAIT_1, still2: PORTRAIT_2, still3: PORTRAIT_3, ending: PORTRAIT_ENDING } = PORTRAIT_STILLS
 
 const LANDSCAPE_DIM = { width: 480, height: 270 } as const
 const PORTRAIT_STILL_DIM = { width: 258, height: 448 } as const

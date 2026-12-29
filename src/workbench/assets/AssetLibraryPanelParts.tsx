@@ -2,13 +2,12 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Icon3dCubeSphere, IconAlertTriangle, IconCheck, IconEye, IconEyeOff, IconFolder, IconMusic, IconPhoto, IconTrash } from '@tabler/icons-react'
 import { useImportNotice } from './importFileNotice'
-import { ImportFileLabel } from './ImportFileLabel'
+import { ImportFileLabel, MeasuredDuration } from './ImportFileLabel'
 import type { AssetCaption } from './assetShotNames'
 import { cn } from '../../utils/cn'
 import { NomiImage } from '../../design/media'
 import { DesignEmptyState, ICON_TIERS, Tooltip, TooltipContent, TooltipTrigger, WorkbenchButton } from '../../design'
 import { MediaLibraryTile } from '../adoption/AddToTimelineButton'
-import { timelineTimecodePrecise } from '../timeline/timelineTimecode'
 import type { ReferencePlatform } from '../../../electron/shared/contracts/referenceSearch'
 import { AssetThumb } from './AssetTile'
 import { assetPixelRatio, mediaGridColumnsClass, mediaGridIsPortrait, type AssetKind, type AssetRef } from './assetTypes'
@@ -28,21 +27,12 @@ const KIND_ICON: Record<Exclude<AssetKind, 'video'>, typeof IconPhoto> = {
   model3d: Icon3dCubeSphere,
 }
 
-function AssetTileCaption({ asset, caption, showDuration }: {
+function AssetTileCaption({ asset, caption }: {
   asset: AssetRef
   caption?: AssetCaption
-  showDuration: boolean
 }): JSX.Element {
   const name = caption?.title ?? asset.name
-  if (showDuration && (asset.kind === 'audio' || asset.kind === 'video')) {
-    return <ImportFileLabel name={name} version={caption?.version} durationSeconds={asset.durationSeconds} />
-  }
-  return (
-    <span className="flex min-w-0 items-center gap-1" title={caption?.full ?? name}>
-      <span className="truncate">{name}</span>
-      {caption?.version && <span className="shrink-0">{caption.version}</span>}
-    </span>
-  )
+  return <ImportFileLabel name={name} title={caption?.full ?? name} version={caption?.version} />
 }
 
 function AssetKindBadge({ kind, compact = false, iconOnly = false, inline = false }: { kind: AssetKind; compact?: boolean; iconOnly?: boolean; inline?: boolean }): JSX.Element | null {
@@ -299,11 +289,7 @@ function assetDurationBadge(asset: AssetRef, showDuration: boolean): JSX.Element
   if (!showDuration || (asset.kind !== 'audio' && asset.kind !== 'video')) return undefined
   const seconds = asset.durationSeconds
   if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0) return undefined
-  return (
-    <time title={timelineTimecodePrecise(seconds, 1)} dateTime={`PT${seconds}S`}>
-      {timelineTimecodePrecise(seconds, 1, seconds >= 1)}
-    </time>
-  )
+  return <MeasuredDuration seconds={seconds} />
 }
 
 export const AssetGridCell = React.memo(function AssetGridCell({
@@ -350,7 +336,7 @@ export const AssetGridCell = React.memo(function AssetGridCell({
   const { t } = useTranslation()
   const displayName = caption?.full ?? asset.name
   const thumb = caption ? { ...asset, name: displayName } : asset
-  const captionLine = <AssetTileCaption asset={asset} caption={caption} showDuration={false} />
+  const captionLine = <AssetTileCaption asset={asset} caption={caption} />
   const durationBadge = compact ? assetDurationBadge(asset, showDuration) : undefined
   const warning = useImportNotice(asset.renderUrl)
   const notice = warning && <IconAlertTriangle role="img" aria-label={warning} className={cn(!compact && 'absolute left-1.5 top-1.5', 'rounded-nomi-sm bg-nomi-paper text-nomi-warning-ink')} {...ICON_TIERS.tool} />
