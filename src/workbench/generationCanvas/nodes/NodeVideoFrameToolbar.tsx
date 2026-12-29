@@ -25,8 +25,8 @@ import { readShotTable } from '../../../../electron/shared/canvas/shotTable'
 import { markVideoSplitFirstDemoSeen } from '../../onboarding/onboardingState'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { ensureDeconstructionShotTable } from './shotTable/factBridge'
-import { dismissVideoSplitFirstDemo, maybeStartVideoSplitFirstDemo, useVideoSplitFirstDemoForNode } from './shotTable/videoSplitFirstDemo'
-import { VideoSplitFirstDemoStrip } from './shotTable/VideoSplitFirstDemoStrip'
+import { dismissVideoSplitFirstDemo, maybeStartVideoSplitFirstDemo, useVideoSplitFirstDemoForNode } from './shotTable/shotTableFirstDemo'
+import { ShotTableFirstDemoStrip } from './shotTable/ShotTableFirstDemoStrip'
 import type { WorkbenchMenuIcon } from '../../../design/menu'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 
@@ -95,7 +95,7 @@ export default function NodeVideoFrameToolbar({ reportFeedback, node, downloadin
     <>
 
     {splitDemo ? (
-      <VideoSplitFirstDemoStrip
+      <ShotTableFirstDemoStrip
         node={node}
         demo={splitDemo}
         reportFeedback={reportFeedback}

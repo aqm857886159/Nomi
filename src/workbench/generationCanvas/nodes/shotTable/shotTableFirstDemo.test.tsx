@@ -10,7 +10,6 @@ import {
   VIDEO_SPLIT_DEMO_COUNT,
   VIDEO_SPLIT_DEMO_OPACITIES,
   computeFilmstripTileIndex,
-  computeVideoSplitTileSize,
   computeVideoSplitVisibleCount,
   dismissVideoSplitFirstDemo,
   estimateDeconstructShotCount,
@@ -19,8 +18,8 @@ import {
   resolveVideoSplitPrimaryAction,
   resolveVisionPreclickEstimate,
   useVideoSplitFirstDemoStore,
-} from './videoSplitFirstDemo'
-import { VideoSplitFirstDemoStrip } from './VideoSplitFirstDemoStrip'
+} from './shotTableFirstDemo'
+import { ShotTableFirstDemoStrip } from './ShotTableFirstDemoStrip'
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -123,7 +122,7 @@ describe('videoSplitFirstDemo（图 33：拆片子第一次）', () => {
     vi.unstubAllGlobals()
   })
 
-  it('纯函数：逐格递增、reduced-motion 直接定格、tile 映射与画幅尺寸计算正确', () => {
+  it('纯函数：逐格递增、reduced-motion 直接定格、tile 映射与时长镜数估算正确', () => {
     expect(computeVideoSplitVisibleCount(0, false)).toBe(1)
     expect(computeVideoSplitVisibleCount(600, false)).toBeGreaterThan(1)
     expect(computeVideoSplitVisibleCount(1200, false)).toBe(VIDEO_SPLIT_DEMO_COUNT)
@@ -132,8 +131,6 @@ describe('videoSplitFirstDemo（图 33：拆片子第一次）', () => {
     expect(computeFilmstripTileIndex(8, 9, 16)).toBe(15)
     expect(estimateDeconstructShotCount(27)).toBe(9)
     expect(estimateDeconstructShotCount(undefined)).toBe(9)
-    expect(computeVideoSplitTileSize(9 / 16)).toEqual({ width: 88, height: 156 })
-    expect(computeVideoSplitTileSize(16 / 9).width).toBe(112)
   })
 
   it('纯函数：仅在目录有正数单价时给出预估积分，绝不编造写死价', () => {
@@ -185,7 +182,7 @@ describe('videoSplitFirstDemo（图 33：拆片子第一次）', () => {
     root = createRoot(host)
     await act(async () => root!.render(
       <MantineProvider>
-        <VideoSplitFirstDemoStrip
+        <ShotTableFirstDemoStrip
           node={sampleVideoNode}
           demo={{ nodeId: sampleVideoNode.id, visibleCount: 9, settled: true }}
           reportFeedback={() => {}}
@@ -229,7 +226,7 @@ describe('videoSplitFirstDemo（图 33：拆片子第一次）', () => {
     root = createRoot(host)
     await act(async () => root!.render(
       <MantineProvider>
-        <VideoSplitFirstDemoStrip
+        <ShotTableFirstDemoStrip
           node={sampleVideoNode}
           demo={{ nodeId: sampleVideoNode.id, visibleCount: 9, settled: true }}
           reportFeedback={() => {}}

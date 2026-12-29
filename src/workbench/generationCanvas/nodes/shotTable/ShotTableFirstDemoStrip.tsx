@@ -9,6 +9,7 @@ import { useFilmstrip } from '../../../../media/useFilmstrip'
 import { openApimartConnect } from '../../../../ui/onboarding/apimartConnectRoute'
 import { cn } from '../../../../utils/cn'
 import { withProjectAction } from '../../../project/projectCanvasReadSurface'
+import { useGenerationPageLayerState } from '../../../generation/pageLayerContext'
 import { workspaceInputSurfaceIsActive } from '../../../shortcutSurface'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { CANVAS_LAYER } from '../../reactFlow/canvasLayerOrder'
@@ -27,7 +28,7 @@ import {
   resolveVideoSplitPrimaryAction,
   resolveVisionPreclickEstimate,
   type VideoSplitFirstDemoView,
-} from './videoSplitFirstDemo'
+} from './shotTableFirstDemo'
 
 type Props = {
   node: GenerationCanvasNode
@@ -46,14 +47,15 @@ function clampedTileAspect(aspectRatio: number | undefined): number {
 
 /**
  * 「拆片子第一次」（引导清单图 33）：画布底部居中 9 格编号缩略条（尾部淡出）+ 单句提问 + 主操作胶囊。
- * Portal 到 `.workbench-generation__canvas`（与 `NodeShotCutPanel` 同宿主），居中停在底部缩放/加节点条上方，
+ * 通过 `useGenerationPageLayerState()` 拿到生成页画布格宿主挂载，居中停在底部缩放/加节点条上方，
  * 避免源视频靠边或 700×720 窄窗时裁掉缩略条或主按钮；复用现有 `useFilmstrip` 真帧缓存（零额外模型/费用）。
  */
-export function VideoSplitFirstDemoStrip({ node, demo, reportFeedback }: Props): JSX.Element {
+export function ShotTableFirstDemoStrip({ node, demo, reportFeedback }: Props): JSX.Element | null {
   const { t, i18n } = useTranslation()
   const panelRef = React.useRef<HTMLDivElement>(null)
+  const { host, active } = useGenerationPageLayerState()
   useNodeAttachedPanel(node.id)
-  useModalEscapeHandler(true, {
+  useModalEscapeHandler(active, {
     canHandle: () => workspaceInputSurfaceIsActive(panelRef.current),
     onEscape: () => dismissVideoSplitFirstDemo(node.id),
   })
@@ -85,9 +87,7 @@ export function VideoSplitFirstDemoStrip({ node, demo, reportFeedback }: Props):
       ).text
     : undefined
   const fallbackPoster = node.result?.thumbnailUrl
-  const canvasViewport = typeof document === 'undefined'
-    ? null
-    : document.querySelector<HTMLElement>('.workbench-generation__canvas')
+  if (host && !active) return null
 
   const handleConnect = (): void => {
     dismissVideoSplitFirstDemo(node.id)
@@ -113,7 +113,7 @@ export function VideoSplitFirstDemoStrip({ node, demo, reportFeedback }: Props):
         'nodrag nokey generation-canvas-react-flow__no-pan',
         'pointer-events-auto flex w-[min(868px,calc(100%-32px))] flex-col items-center',
         'rounded-nomi-lg border border-nomi-line-soft bg-nomi-paper/95 px-3.5 py-3 shadow-nomi-md backdrop-blur-sm',
-        canvasViewport ? 'absolute bottom-[74px] left-1/2 -translate-x-1/2' : 'mx-auto',
+        host ? 'absolute bottom-[74px] left-1/2 -translate-x-1/2' : 'mx-auto',
       )}
       style={{ zIndex: CANVAS_LAYER.selectionToolbar }}
       onPointerDown={(event) => event.stopPropagation()}
@@ -210,5 +210,5 @@ export function VideoSplitFirstDemoStrip({ node, demo, reportFeedback }: Props):
     </div>
   )
 
-  return canvasViewport ? createPortal(content, canvasViewport) : content
+  return host ? createPortal(content, host) : content
 }

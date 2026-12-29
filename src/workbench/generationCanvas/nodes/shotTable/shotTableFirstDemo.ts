@@ -69,23 +69,6 @@ export function estimateDeconstructShotCount(durationSeconds: number | undefined
   return Math.max(1, Math.min(20, Math.round(durationSeconds / 3)))
 }
 
-/** 纯函数：按源视频宽高比算单格缩略图尺寸（9:16 贴合拍板稿 88×156，横屏自适应不裁切变形）。 */
-export function computeVideoSplitTileSize(aspectRatio: number | undefined): Readonly<{ width: number; height: number }> {
-  if (typeof aspectRatio !== 'number' || !Number.isFinite(aspectRatio) || aspectRatio <= 0) {
-    return { width: 88, height: 156 }
-  }
-  if (aspectRatio <= 0.75) {
-    const height = Math.max(118, Math.min(156, Math.round(88 / Math.max(aspectRatio, 9 / 16))))
-    return { width: 88, height }
-  }
-  if (aspectRatio >= 1.25) {
-    const width = 112
-    const height = Math.max(62, Math.min(90, Math.round(width / Math.min(aspectRatio, 16 / 9))))
-    return { width, height }
-  }
-  return { width: 92, height: 92 }
-}
-
 export type VisionPreclickEstimate =
   | Readonly<{ known: true; credits: number }>
   | Readonly<{ known: false }>

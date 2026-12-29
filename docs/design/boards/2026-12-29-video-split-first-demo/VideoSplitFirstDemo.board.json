@@ -22,7 +22,7 @@
     {
       "where": "首次选中导入视频（已接模型 / 没接模型，1280×800 与 700×720 中英双轨）",
       "max": "9 格编号帧条（1–6 实显、7–9 渐隐）+ 单行提问 + 唯一主按钮（「拆开」或「连接模型」）",
-      "source": "src/workbench/generationCanvas/nodes/shotTable/VideoSplitFirstDemoStrip.tsx",
+      "source": "src/workbench/generationCanvas/nodes/shotTable/ShotTableFirstDemoStrip.tsx",
       "layout": "Portal 到画布视口底部居中（位于缩放与加节点条上方）并登记 useNodeAttachedPanel 互斥；9 格响应式自适应 1280×800 与 700×720 窄窗不裁切，播放零花费，按 Esc / 切工具 / 取消选中立即收起，跨会话只演一次。",
       "board": "VideoSplitFirstDemo",
       "element": "video-split-demo.shot-strip"
@@ -30,15 +30,15 @@
     {
       "where": "减少动态效果（prefers-reduced-motion）",
       "max": "直接定格完整 9 格缩略条与主按钮，不跑逐格动画",
-      "source": "src/workbench/generationCanvas/nodes/shotTable/videoSplitFirstDemo.ts",
+      "source": "src/workbench/generationCanvas/nodes/shotTable/shotTableFirstDemo.ts",
       "layout": "直接呈现终帧，交互与按钮路径与正常模式一致。",
       "board": "VideoSplitFirstDemo",
       "element": "video-split-demo.cta"
     }
   ],
   "components": [
-    "src/workbench/generationCanvas/nodes/shotTable/videoSplitFirstDemo.ts",
-    "src/workbench/generationCanvas/nodes/shotTable/VideoSplitFirstDemoStrip.tsx",
+    "src/workbench/generationCanvas/nodes/shotTable/shotTableFirstDemo.ts",
+    "src/workbench/generationCanvas/nodes/shotTable/ShotTableFirstDemoStrip.tsx",
     "src/workbench/generationCanvas/nodes/shotTable/ShotTableComposer.tsx"
   ],
   "appearsIn": [
@@ -101,7 +101,7 @@
         "zh-en",
         "dark"
       ],
-      "component": "src/workbench/generationCanvas/nodes/shotTable/VideoSplitFirstDemoStrip.tsx",
+      "component": "src/workbench/generationCanvas/nodes/shotTable/ShotTableFirstDemoStrip.tsx",
       "status": "implemented",
       "anchor": "[data-board=\"video-split-demo.shot-strip\"]",
       "assertions": [
@@ -119,7 +119,7 @@
         "zh-en",
         "dark"
       ],
-      "component": "src/workbench/generationCanvas/nodes/shotTable/VideoSplitFirstDemoStrip.tsx",
+      "component": "src/workbench/generationCanvas/nodes/shotTable/ShotTableFirstDemoStrip.tsx",
       "status": "implemented",
       "anchor": "[data-board=\"video-split-demo.question\"]",
       "assertions": [
@@ -136,7 +136,7 @@
         "zh-en",
         "dark"
       ],
-      "component": "src/workbench/generationCanvas/nodes/shotTable/VideoSplitFirstDemoStrip.tsx",
+      "component": "src/workbench/generationCanvas/nodes/shotTable/ShotTableFirstDemoStrip.tsx",
       "status": "implemented",
       "anchor": "[data-board=\"video-split-demo.cta\"]",
       "assertions": [
