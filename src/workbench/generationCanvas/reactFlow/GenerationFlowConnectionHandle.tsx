@@ -16,11 +16,11 @@ import {
   type ConnectionHandlePlacement,
   type GenerationFlowConnectionAffordance,
   type MagneticHandleNodeRect,
+  type NodeHoverChannel,
 } from './generationCanvasReactFlowVisualContract'
 import { measuredRectFromInternalNode } from './canvasMeasuredNodeRect'
 
 const MAGNETIC_HANDLE_ICON_RADIUS = 14.5
-const HOVER_HANDLE_LEAVE_GRACE_MS = 160
 
 function clampMagneticHandlePosition(value: number, max: number): number {
   return Math.min(
@@ -46,60 +46,6 @@ function resetMagneticHandlePosition(event: React.PointerEvent<HTMLSpanElement>)
   hitArea.style.setProperty('--connection-handle-x', hitArea.dataset.homeX || '50%')
   hitArea.style.setProperty('--connection-handle-y', '50%')
   hitArea.removeAttribute('data-following')
-}
-
-export type NodeHoverChannel = {
-  subscribe: (listener: () => void) => () => void
-  getSnapshot: () => boolean
-  enter: () => void
-  leave: () => void
-  dispose: () => void
-}
-
-/**
- * 局部悬停通道（每张卡一份，不进 React state）：
- * 指针进出卡面只通知本卡处于 `hover` 档的把手组件重画，整张卡壳与节点内容零重渲染；
- * 离开后留 160ms 缓冲（同边中点「×」），从卡角斜移到「+」圈中间不断。
- */
-export function createNodeHoverChannel(): NodeHoverChannel {
-  let hovered = false
-  let leaveTimer: ReturnType<typeof setTimeout> | null = null
-  const listeners = new Set<() => void>()
-  const emit = () => {
-    for (const listener of listeners) listener()
-  }
-  return {
-    subscribe: (listener) => {
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
-    },
-    getSnapshot: () => hovered,
-    enter: () => {
-      if (leaveTimer) {
-        clearTimeout(leaveTimer)
-        leaveTimer = null
-      }
-      if (hovered) return
-      hovered = true
-      emit()
-    },
-    leave: () => {
-      if (leaveTimer) clearTimeout(leaveTimer)
-      leaveTimer = setTimeout(() => {
-        leaveTimer = null
-        if (!hovered) return
-        hovered = false
-        emit()
-      }, HOVER_HANDLE_LEAVE_GRACE_MS)
-    },
-    dispose: () => {
-      if (leaveTimer) {
-        clearTimeout(leaveTimer)
-        leaveTimer = null
-      }
-      hovered = false
-    },
-  }
 }
 
 type GenerationFlowConnectionHandleProps = {

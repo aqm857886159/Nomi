@@ -45,14 +45,14 @@ import { useNodeOutsideRowsHidden } from '../nodes/nodeOutsideRows'
 import { useCanvasPickNodeState } from '../store/canvasPickMode'
 import { readGroupPort } from '../model/groupPort'
 import { sameGenerationFlowEdgeRender, sameGenerationFlowNodeRender } from '../nodes/flowNodeRenderGate'
-import { resolveGenerationFlowConnectionAffordance } from './generationCanvasReactFlowVisualContract'
+import {
+  createNodeHoverChannel,
+  resolveGenerationFlowConnectionAffordance,
+  type NodeHoverChannel,
+} from './generationCanvasReactFlowVisualContract'
 import { edgeLabelTransform, useCanvasLiveZoom } from './canvasViewportScale'
 import { CanvasNodeBodyBoundary, CanvasNodeOuterBoundary, ReadOnlyEdgeAnchorHandle } from './CanvasNodeErrorBoundary'
-import {
-  GenerationFlowConnectionHandle,
-  createNodeHoverChannel,
-  type NodeHoverChannel,
-} from './GenerationFlowConnectionHandle'
+import { GenerationFlowConnectionHandle } from './GenerationFlowConnectionHandle'
 import type { CanvasPluginNodeState } from '../plugins/canvasPluginTypes'
 
 /**
