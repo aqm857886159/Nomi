@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createLaneExtendedDesktopPorts, type LaneExtendedDesktopPortsInput } from '../../../../electron/agentLane/laneExtendedDesktopPorts'
 import { createLaneEditMemory } from '../../../../electron/agentLane/laneEditMemory'
+import { timelineReadInputForAlias } from '../../../../electron/shared/agentCapabilities/timelineRead'
+import { timelineWriteInputForAlias } from '../../../../electron/shared/agentCapabilities/timelineWrite'
 import { LaneDomainFailure, renderLaneToolFailure } from '../../../../electron/shared/agentLane/laneToolContract'
 import { createInMemoryGenerationOperationStore } from '../../../../electron/capabilityCore/mcpGenerationOperationMemoryStore'
 import { createGenerationPlanningHandler } from '../../../../electron/capabilityCore/mcpGenerationTools'
@@ -13,7 +15,11 @@ import { withFixedCatalog } from '../../../../electron/capabilityCore/generation
 import type { ProjectLeaseV2 } from '../../../../electron/capabilityCore/projectLease'
 import { VERB_DECLARATIONS } from '../../../../electron/shared/agentCapabilities/verbDeclarations'
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
+import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { timelineRevision } from '../../timeline/kernel/timelineKernel'
+import { executeTimelineReadTarget, executeTimelineWriteTarget } from '../../timeline/agent/timelineCapabilityTarget'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { deriveStoryboardRowRuntimes } from './exec/storyboardRowStatus'
 import {
   arrangeAgentStoryboardDesign,
   extendAgentStoryboardDesign,
@@ -113,10 +119,45 @@ function guardedLane() {
   const memory = createLaneEditMemory(binding)
   let seq = 0
   let turn = 1
+  const timelineRead: LaneExtendedDesktopPortsInput['timelineRead'] = {
+    async tryExecute(call) {
+      const input = timelineReadInputForAlias(call.toolName, call.args)
+      if (!input || input.operation === 'preview_timeline' || input.operation === 'propose_edit_plan') return null
+      return { ok: true, result: executeTimelineReadTarget(input), silent: true }
+    },
+    dispose() {},
+  }
+  const timelineWrite: LaneExtendedDesktopPortsInput['timelineWrite'] = {
+    async prepare(call) {
+      const input = timelineWriteInputForAlias(call.toolName, call.args)
+      if (!input) return null
+      return { call, invocation: { input } as never }
+    },
+    async execute(prepared, approval, execSignal) {
+      const revision = timelineRevision(useWorkbenchStore.getState().timeline)
+      const result = await executeTimelineWriteTarget({
+        projectId: binding.projectId,
+        input: prepared.invocation.input,
+        target: { kind: 'timeline', clipIds: [] },
+        preconditions: { timeline: { revision } },
+        receiptProposalId: approval.receiptProposalId,
+        approvalId: approval.approvalId,
+        actionHash: approval.actionHash,
+        signal: execSignal,
+        assertCurrent: () => undefined,
+      })
+      return result.ok
+        ? { ok: true, result }
+        : { ok: false, code: result.code ?? 'undo_conflict', message: result.code ?? 'undo_conflict' }
+    },
+    dispose() {},
+  }
   const ports = createLaneExtendedDesktopPorts({
     binding,
     memory,
     generation: () => generation,
+    timelineRead,
+    timelineWrite,
     context: () => ({
       approvalPolicy: { mode: 'direct' },
       admissionSurface: 'document',
@@ -180,6 +221,7 @@ beforeEach(() => {
   const store = useWorkbenchStore.getState()
   store.hydrateWorkbenchDocuments([{ id: 'doc', version: 1, title: 'Doc', updatedAt: 1, contentJson: { type: 'doc', content: [] } }], 'doc')
   store.hydrateStoryboardDesigns({})
+  useGenerationCanvasStore.setState({ nodes: [], edges: [], groups: [] })
 })
 
 describe('助手对分镜表的结构性操作（带 seen 记忆的真路径，#464 条 6）', () => {
@@ -394,6 +436,164 @@ describe('助手对分镜表的结构性操作（带 seen 记忆的真路径，#
       expect(removed, removed.text).toMatchObject({ ok: true })
       expect(removed.text).not.toContain('You have not seen this yet')
       expect(planOf(designId).anchors.map((a) => a.id)).toEqual(['anchor-1'])
+    } finally {
+      lane.dispose()
+    }
+  })
+
+  it('撤销删镜：助手删中间一镜后撤销一次，三镜原样回来（提示词、模型、参考图、首帧、已生成的结果都在）', async () => {
+    const lane = guardedLane()
+    try {
+      const designId = await lane.draftThree()
+      const refUrl = 'nomi-local://project-1/ref-handcream.png'
+      const videoUrl = 'nomi-local://project-1/shot-2-done.mp4'
+      const keyframe = { enabled: true, prompt: '首帧：清晨窗光下的乳霜特写', modelKey: 'doc-img', modelVendor: 'acme' }
+      // 给第二镜补全参考图、首帧设定，并在画布上挂一条已生成好的视频结果。
+      byHand(designId, (plan) => ({
+        ...plan,
+        shots: plan.shots.map((shot) => (shot.shotId === 'shot-2'
+          ? { ...shot, referenceBindings: { references: [{ url: refUrl }] }, keyframe }
+          : shot)),
+      }))
+      useGenerationCanvasStore.setState({
+        nodes: [{
+          id: 'node-shot-2',
+          kind: 'video',
+          title: '第二镜',
+          x: 0,
+          y: 0,
+          width: 320,
+          height: 180,
+          prompt: '第二镜：揉开吸收',
+          status: 'success',
+          result: { id: 'res-shot-2', type: 'video', url: videoUrl, createdAt: 1 },
+          meta: { storyboardDesignId: designId, shotId: 'shot-2' },
+        }] as never,
+      })
+
+      lane.nextTurn()
+      // 第二镜刚补了参考图和首帧，先看过现状再删（走真实 seen 路径）。
+      const seenFirst = await lane.call('arrange_shots', { operationId: designId, remove: ['shot-2'] })
+      expect(seenFirst.text).toContain('You have not seen this yet')
+      expect(planOf(designId).shots).toHaveLength(3)
+      const removed = await lane.call('arrange_shots', { operationId: designId, remove: ['shot-2'] })
+      expect(removed, removed.text).toMatchObject({ ok: true })
+      expect(removed.text).not.toContain('You have not seen this yet')
+      expect(planOf(designId).shots.map((s) => s.shotId)).toEqual(['shot-1', 'shot-3'])
+
+      // 对助手说「撤回刚才那步」：走同一条撤销栈，一次把第二镜原样找回来。
+      lane.nextTurn()
+      const undone = await lane.call('undo', {})
+      expect(undone, undone.text).toMatchObject({ ok: true })
+
+      const restoredPlan = planOf(designId)
+      expect(restoredPlan.shots.map((s) => [s.index, s.shotId, s.prompt])).toEqual([
+        [1, 'shot-1', '第一镜：挤出护手霜'],
+        [2, 'shot-2', '第二镜：揉开吸收'],
+        [3, 'shot-3', '第三镜：产品定格'],
+      ])
+      expect(restoredPlan.shots[1]).toMatchObject({
+        shotId: 'shot-2',
+        prompt: '第二镜：揉开吸收',
+        modelKey: 'doc-video',
+        modelVendor: 'acme',
+        referenceBindings: { references: [{ url: refUrl }] },
+        keyframe,
+      })
+      const runtimes = deriveStoryboardRowRuntimes({
+        plan: restoredPlan,
+        designId,
+        imageModelOptions: [],
+        videoModelOptions: [],
+        nodes: useGenerationCanvasStore.getState().nodes,
+      })
+      expect(runtimes[1]?.exec).toMatchObject({ status: 'done', resultUrl: videoUrl })
+
+      // ⌘⇧Z 重做回到两镜，再 ⌘Z 又回到三镜。
+      const store = useWorkbenchStore.getState()
+      expect(store.redoStoryboardPlan('doc', designId)).toBe(true)
+      expect(planOf(designId).shots.map((s) => s.shotId)).toEqual(['shot-1', 'shot-3'])
+      expect(store.undoStoryboardPlan('doc', designId)).toBe(true)
+      expect(planOf(designId).shots.map((s) => s.shotId)).toEqual(['shot-1', 'shot-2', 'shot-3'])
+    } finally {
+      lane.dispose()
+    }
+  })
+
+  it('手工与助手交替撤销：手改一镜、助手挪一镜、撤销两次依次退回', async () => {
+    const lane = guardedLane()
+    try {
+      const designId = await lane.draftThree()
+      const handPrompt = '第一镜：创作者自己改过的开场'
+      const edited = useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'doc', designId }, (latest) => ({
+        ...latest,
+        shots: latest.shots.map((shot, idx) => (idx === 0 ? { ...shot, prompt: handPrompt } : shot)),
+      }))
+      expect(edited).toBeTruthy()
+
+      lane.nextTurn()
+      const moved = await lane.call('arrange_shots', { operationId: designId, move: { shotId: 'shot-2', toPosition: 3 } })
+      expect(moved, moved.text).toMatchObject({ ok: true })
+      expect(planOf(designId).shots.map((s) => [s.shotId, s.prompt])).toEqual([
+        ['shot-1', handPrompt],
+        ['shot-3', '第三镜：产品定格'],
+        ['shot-2', '第二镜：揉开吸收'],
+      ])
+
+      const store = useWorkbenchStore.getState()
+      // 第一次撤销：退回助手的挪镜，创作者手改的第一镜保留。
+      expect(store.undoStoryboardPlan('doc', designId)).toBe(true)
+      expect(planOf(designId).shots.map((s) => [s.shotId, s.prompt])).toEqual([
+        ['shot-1', handPrompt],
+        ['shot-2', '第二镜：揉开吸收'],
+        ['shot-3', '第三镜：产品定格'],
+      ])
+
+      // 第二次撤销：退回创作者自己的手改，回到最初三镜。
+      expect(store.undoStoryboardPlan('doc', designId)).toBe(true)
+      expect(planOf(designId).shots.map((s) => [s.shotId, s.prompt])).toEqual([
+        ['shot-1', '第一镜：挤出护手霜'],
+        ['shot-2', '第二镜：揉开吸收'],
+        ['shot-3', '第三镜：产品定格'],
+      ])
+
+      // 重做两次：先恢复手改，再恢复挪镜。
+      expect(store.redoStoryboardPlan('doc', designId)).toBe(true)
+      expect(planOf(designId).shots.map((s) => [s.shotId, s.prompt])).toEqual([
+        ['shot-1', handPrompt],
+        ['shot-2', '第二镜：揉开吸收'],
+        ['shot-3', '第三镜：产品定格'],
+      ])
+      expect(store.redoStoryboardPlan('doc', designId)).toBe(true)
+      expect(planOf(designId).shots.map((s) => s.shotId)).toEqual(['shot-1', 'shot-3', 'shot-2'])
+
+      // 旧版 update_shots / add_shots 也走同一条撤销栈，且助手 undo 不会越过创作者后做的手改。
+      lane.nextTurn()
+      const patched = await lane.call('update_shots', { operationId: designId, items: [{ shotId: 'shot-3', prompt: '第三镜：助手改过' }] })
+      expect(patched, patched.text).toMatchObject({ ok: true })
+      const appended = await lane.call('add_shots', {
+        media: 'video',
+        model: 'doc-video@acme',
+        operationId: designId,
+        shots: [{ prompt: '第四镜：新补镜头', durationSec: 5 }],
+      })
+      expect(appended, appended.text).toMatchObject({ ok: true })
+      expect(planOf(designId).shots).toHaveLength(4)
+      expect(await lane.call('undo', {})).toMatchObject({ ok: true })
+      expect(planOf(designId).shots).toHaveLength(3)
+      // 创作者在助手改镜之后手改：助手再调 undo 必须拒收，不能静默覆盖创作者手改。
+      useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'doc', designId }, (latest) => ({
+        ...latest,
+        shots: latest.shots.map((shot) => (shot.shotId === 'shot-3' ? { ...shot, prompt: '第三镜：创作者手改定稿' } : shot)),
+      }))
+      const stale = await lane.call('undo', {})
+      expect(stale.ok).toBe(false)
+      expect(planOf(designId).shots.find((s) => s.shotId === 'shot-3')?.prompt).toBe('第三镜：创作者手改定稿')
+      // 创作者自己按两次 ⌘Z 依次退回自己的手改与助手的 update_shots。
+      expect(store.undoStoryboardPlan('doc', designId)).toBe(true)
+      expect(planOf(designId).shots.find((s) => s.shotId === 'shot-3')?.prompt).toBe('第三镜：助手改过')
+      expect(store.undoStoryboardPlan('doc', designId)).toBe(true)
+      expect(planOf(designId).shots.find((s) => s.shotId === 'shot-3')?.prompt).toBe('第三镜：产品定格')
     } finally {
       lane.dispose()
     }

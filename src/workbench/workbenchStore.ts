@@ -261,7 +261,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   ...createWorkbenchDocumentSlice(set, get, store, design => applyStoryboardPlanProjection(
     () => get().storyboardDesignsByDocumentId[design.documentId]?.find(current => current.id === design.id),
     useGenerationCanvasStore.getState,
-  ), design => copyStoryboardPlan(design, useGenerationCanvasStore.getState())),
+  ), design => copyStoryboardPlan(design, useGenerationCanvasStore.getState()), () => useGenerationCanvasStore.getState()),
   persistRevision: 0,
   workspaceMode: 'generation',
   activeCategoryId: 'shots',

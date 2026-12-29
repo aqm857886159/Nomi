@@ -228,6 +228,15 @@ try {
   await expectRows([PROMPTS[0], PROMPTS[2]], '删第三镜')
   await walk.snap('1-删第三镜')
 
+  // 撤销与重做：在分镜表上按 ⌘Z，刚删掉的第三镜回来；再按 ⌘⇧Z 回到两镜，再接着走后面的复制。
+  await win.locator(EDITOR).focus()
+  await win.keyboard.press('Meta+z')
+  await expectThreeRows([PROMPTS[0], PROMPTS[2], NIGHT], '按 ⌘Z 撤回删第三镜')
+  await walk.snap('1-撤回删第三镜')
+  await win.keyboard.press('Meta+Shift+z')
+  await expectRows([PROMPTS[0], PROMPTS[2]], '按 ⌘⇧Z 重做删第三镜')
+  await walk.snap('1-重做删第三镜')
+
   // 复制第一镜，改成夜景：同回合先复制第一镜拿到新 shotId，再把新镜改成夜景，一次就成（不因未看过被拒）。
   walk.fixture.expectText({ label: '复制第一镜', reply: { type: 'tool', id: 'see-dup', name: 'arrange_shots', args: { duplicate: shotIds[0] } } })
   const dupThenEdit = walk.fixture.expectText({ label: '复制后改夜景', match: (body) => hasToolResult(body, 'see-dup'), reply: { type: 'hold' } })
@@ -355,7 +364,7 @@ try {
   expect(walk.fixture.videos, '忙的时候再按一下，不多发').toHaveLength(1)
 
   walk.report.verified = ['left-grows-shot-by-shot-while-writing', 'edit-one-shot-lands-first-try', 'ask-price-matches-button',
-    'move-shot-reorders-table-and-save', 'delete-shot-removes-row-and-keeps-others', 'duplicate-shot-then-edit-first-try', 'typing-is-never-interrupted',
+    'move-shot-reorders-table-and-save', 'delete-shot-removes-row-and-keeps-others', 'undo-and-redo-assistant-delete-with-shortcuts', 'duplicate-shot-then-edit-first-try', 'typing-is-never-interrupted',
     'pointer-opens-that-plan', 'return-pill-clears-the-bottom-bar', 'canvas-page-stays-and-points-at-cards', 'split-button-receipt-is-true', 'focus-stays-on-generate']
 } catch (error) {
   failure = error

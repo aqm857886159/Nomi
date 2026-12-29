@@ -21,11 +21,13 @@ export const STORYBOARD_RENDERER_TIMEOUT_MS = 15_000;
 
 // Keep the renderer’s committed rows out of external MCP JSON and out of the stored Run.
 export function documentReceipt(reply: unknown, ids: readonly string[]): DocumentRowReceipt {
-  const response = reply as { savedRows?: SavedStoryboardRows; open?: unknown; editEffects?: unknown; notice?: string } | null;
+  const response = reply as { savedRows?: SavedStoryboardRows; open?: unknown; editEffects?: unknown; notice?: string; changeId?: unknown } | null;
   const allowed = new Set(ids);
   const rows = response?.savedRows;
   const effects = readEditEffects(response?.editEffects, allowed);
+  const changeId = typeof response?.changeId === 'string' && response.changeId ? response.changeId : undefined;
   return { [SAVED_STORYBOARD_ROWS]: Array.isArray(rows) ? rows.filter(row => allowed.has(row.shotId)) : [], opened: response?.open === true,
+    ...(changeId ? { changeId } : {}),
     ...(response?.notice ? { notice: response.notice } : {}),
     ...(effects.length ? { editEffects: effects } : {}) };
 }

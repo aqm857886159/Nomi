@@ -1,4 +1,5 @@
 import type { ShotAddress } from '../../../../electron/shared/agentCapabilities/generationPlanSchemas'
+import { makeChangeId } from '../../../../electron/shared/agentCapabilities/changeId'
 import { storyboardAskSchema } from '../../../../electron/shared/agentCapabilities/generationInvocationContext'
 import { generationShotEnvelopeOf } from '../../../../electron/shared/generationShotEnvelope'
 import { canvasOfferTarget, landedNodeLive } from '../../capability/landedShotIntent'
@@ -278,7 +279,7 @@ export function readAgentStoryboardDesign(data: Record<string, unknown>) {
 }
 
 /** 建或整份替换一份 Agent 方案。替换只在模型**指名**了已有 id 时发生。 */
-export function upsertAgentStoryboardDesign(data: Record<string, unknown>): ({ status: 'saved'; designId: string } & OnScreen & SavedRows) | StoryboardRejectedReply | ChangedReply {
+export function upsertAgentStoryboardDesign(data: Record<string, unknown>): ({ status: 'saved'; designId: string; changeId?: string } & OnScreen & SavedRows) | StoryboardRejectedReply | ChangedReply {
   const { documentId, designId, seen } = targetDocument(data)
   const ask = data.ask === undefined ? undefined : storyboardAskSchema.parse(data.ask)
   const parsedPlan = storyboardPlanSchema.safeParse(data.plan)
@@ -292,13 +293,15 @@ export function upsertAgentStoryboardDesign(data: Record<string, unknown>): ({ s
   const createdPlan = existing ? plan : withDefaultStoryboardAspect(plan, defaultAspectOfWrittenPlan(store, documentId))
   const result = rowChanges(documentId, designId, createdPlan, seen, existing?.plan)
   if (result.status === 'changed') return result
+  const changeId = makeChangeId('storyboard', crypto.randomUUID())
   const saved = existing
-    ? store.setStoryboardPlan(plan, documentId, designId, true)
-    : store.addStoryboardDesign({ initiator: 'agent', documentId, source: createdPlan, identity: { id: designId, title: createdPlan.title } })
+    ? store.setStoryboardPlan(plan, documentId, designId, true, false, { changeId })
+    : store.addStoryboardDesign({ initiator: 'agent', documentId, source: createdPlan, identity: { id: designId, title: createdPlan.title }, changeId })
   if (!saved) return saveFailure(plan)
   if (saved.id !== designId) throw new Error('storyboard_design_save_rejected')
   store.followStoryboardWrite(documentId, designId)
-  return { status: 'saved', designId, open: isOnScreen(designId), ...result.receipt }
+  const recorded = useWorkbenchStore.getState().storyboardHistoryByDesignId[designId]?.past.at(-1)?.changeId === changeId
+  return { status: 'saved', designId, ...(recorded ? { changeId } : {}), open: isOnScreen(designId), ...result.receipt }
 }
 
 /** 改一镜时按 id 没找到那一行：回给主进程真实的镜头清单，由它如实告诉模型（不是一个看不懂的异常）。 */
@@ -306,7 +309,7 @@ type ShotNotFoundReply = { status: 'shot-not-found'; shotId: string; shots: Read
 type BatchPatchFailureItem =
   | ({ index: number } & Omit<ShotNotFoundReply, 'status'> & { kind: 'shot-not-found' })
   | { index: number; shotId: string; kind: 'rejected'; issues: SchemaFieldIssue[] }
-type EditReceipt = OnScreen & SavedRows & { editEffects?: ReturnType<typeof generationEditEffects> }
+type EditReceipt = OnScreen & SavedRows & { changeId?: string; editEffects?: ReturnType<typeof generationEditEffects> }
 type BatchPatchFailure = { status: 'batch-failed'; failures: BatchPatchFailureItem[] }
 type PatchRefusal = ShotNotFoundReply | StoryboardRejectedReply | ChangedReply | BatchPatchFailure | { status: 'validated' }
 
@@ -324,9 +327,10 @@ function saveAgentEdit<R extends object>(
   documentId: string,
   designId: string,
   edit: (latest: LatestStoryboardPlan) => CheckedEdit | { reply: R },
-): (CheckedEdit & OnScreen & { saved: StoryboardDesign }) | { reply: R | StoryboardRejectedReply } {
+): (CheckedEdit & OnScreen & { saved: StoryboardDesign; changeId?: string }) | { reply: R | StoryboardRejectedReply } {
   const outcome: { step?: ReturnType<typeof edit> } = {}
-  const saved = useWorkbenchStore.getState().editStoryboardPlan({ documentId, designId, syncSource: true }, latest => {
+  const changeId = makeChangeId('storyboard', crypto.randomUUID())
+  const saved = useWorkbenchStore.getState().editStoryboardPlan({ documentId, designId, syncSource: true, changeId }, latest => {
     const step = edit(latest)
     outcome.step = step
     return 'next' in step ? step.next : latest
@@ -336,7 +340,8 @@ function saveAgentEdit<R extends object>(
   if ('reply' in step) return step
   if (!saved) return { reply: saveFailure(step.next) }
   useWorkbenchStore.getState().followStoryboardWrite(documentId, designId)
-  return { saved, open: isOnScreen(designId), ...step }
+  const recorded = useWorkbenchStore.getState().storyboardHistoryByDesignId[designId]?.past.at(-1)?.changeId === changeId
+  return { saved, ...(recorded ? { changeId } : {}), open: isOnScreen(designId), ...step }
 }
 
 function applyOneStoryboardPatch<P extends StoryboardPlan>(
@@ -415,12 +420,12 @@ export function patchAgentStoryboardDesign(data: Record<string, unknown>): (({ s
   const after = useGenerationCanvasStore.getState()
   const savedRows = projectedRows(result.receipt.savedRows, designId, result.before, result.saved.plan, graph, after)
   recordStoryboardEdit({ before: graph, after, documentId, designId, plan: result.saved.plan, rows: savedRows, seen, turnId: data.turnId })
-  const receipt = { open: result.open, ...result.receipt, savedRows, ...(editEffects.length ? { editEffects } : {}) }
+  const receipt = { open: result.open, ...result.receipt, savedRows, ...(result.changeId ? { changeId: result.changeId } : {}), ...(editEffects.length ? { editEffects } : {}) }
   return batch ? { status: 'saved', shotIds, ...receipt } : { status: 'saved', shotId: shotIds[0]!, ...receipt }
 }
 
 // 补镜只由实时方案发号。回传新增行的写入依据和整份方案的预览快照。
-export function extendAgentStoryboardDesign(data: Record<string, unknown>): (ReturnType<typeof storyboardSnapshot> & { status: 'saved'; added: AppendedStoryboardSubject[] } & OnScreen & SavedRows) | ShotNotFoundReply | StoryboardRejectedReply | ChangedReply {
+export function extendAgentStoryboardDesign(data: Record<string, unknown>): (ReturnType<typeof storyboardSnapshot> & { status: 'saved'; added: AppendedStoryboardSubject[]; changeId?: string } & OnScreen & SavedRows) | ShotNotFoundReply | StoryboardRejectedReply | ChangedReply {
   const { documentId, designId, seen } = targetDocument(data)
   if (!Array.isArray(data.subjects) || data.subjects.length === 0) throw new Error('storyboard_subjects_required')
   const beforeShotId = typeof data.beforeShotId === 'string' && data.beforeShotId.trim() ? data.beforeShotId.trim() : undefined
@@ -452,11 +457,11 @@ export function extendAgentStoryboardDesign(data: Record<string, unknown>): (Ret
     return { next: plan, before: latest, ...checked }
   })
   if ('reply' in result) return result.reply
-  return { status: 'saved', open: result.open, ...storyboardSnapshot(result.saved), added, ...result.receipt }
+  return { status: 'saved', open: result.open, ...(result.changeId ? { changeId: result.changeId } : {}), ...storyboardSnapshot(result.saved), added, ...result.receipt }
 }
 
 /** 分镜表的结构性编辑（删镜/删参考卡、挪镜、复制镜、改方案名）：复用编辑器同一组纯函数，一次落盘、原子校验。 */
-export function arrangeAgentStoryboardDesign(data: Record<string, unknown>): (ReturnType<typeof storyboardSnapshot> & { status: 'saved' } & OnScreen & SavedRows) | ShotNotFoundReply | StoryboardRejectedReply | ChangedReply {
+export function arrangeAgentStoryboardDesign(data: Record<string, unknown>): (ReturnType<typeof storyboardSnapshot> & { status: 'saved'; changeId?: string } & OnScreen & SavedRows) | ShotNotFoundReply | StoryboardRejectedReply | ChangedReply {
   const { documentId, designId, seen } = targetDocument(data)
   const arrange = data.arrange && typeof data.arrange === 'object' && !Array.isArray(data.arrange)
     ? data.arrange as { remove?: unknown; move?: unknown; duplicate?: unknown; title?: unknown }
@@ -523,5 +528,5 @@ export function arrangeAgentStoryboardDesign(data: Record<string, unknown>): (Re
     return { next: plan, before: latest, ...checked }
   })
   if ('reply' in result) return result.reply
-  return { status: 'saved', open: result.open, ...storyboardSnapshot(result.saved), ...result.receipt }
+  return { status: 'saved', open: result.open, ...(result.changeId ? { changeId: result.changeId } : {}), ...storyboardSnapshot(result.saved), ...result.receipt }
 }
