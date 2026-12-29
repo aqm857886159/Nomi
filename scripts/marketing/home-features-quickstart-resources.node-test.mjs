@@ -4,6 +4,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { renderFeatures } from './features.mjs'
+import { FILMS, filmAssets } from './films.mjs'
+import { siteFilmById } from './site-films-manifest.mjs'
 import { renderHomepage, renderQuickstart } from './template.mjs'
 import { contentByLocale, homeShot, macFloorForElectron, shared } from './content.mjs'
 import { h1TextOf, jsonLdBlocks, tagAttributes, visibleText } from './html-scan.mjs'
@@ -248,6 +250,89 @@ test('llms.txt reports the same model count as the models page', () => {
   const listed = Number(routeHtml.get('/models').match(/"numberOfItems":(\d+)/)[1])
   const reported = Number(renderLlmsTxt(siteData, shared).match(/\((\d+) models indexed\)/)[1])
   assert.equal(reported, listed)
+})
+
+test('all nine standalone films and homepage promo are served via R2 /clips/ manifest with action headlines and no decorative chrome', () => {
+  const manifest = siteFilmById(repoRoot)
+  const placements = [
+    { key: 'river', route: '/features', sectionId: 'script-rewrite', locales: ['zh-CN', 'en', 'ja'] },
+    { key: 'kite', route: '/features', sectionId: 'storyboard-table', locales: ['zh-CN', 'en', 'ja'] },
+    { key: 'pelagic', route: '/features', sectionId: 'canvas-versions', locales: ['zh-CN', 'en', 'ja'] },
+    { key: 'apex', route: '/features', sectionId: 'director-stage', locales: ['zh-CN', 'en', 'ja'] },
+    { key: 'ember', route: '/features', sectionId: 'canvas-sample-mode', locales: ['zh-CN', 'en', 'ja'] },
+    { key: 'roast', route: '/features', sectionId: 'assets-mention-reference', locales: ['zh-CN', 'en', 'ja'] },
+    { key: 'polar', route: '/features', sectionId: 'timeline-send-to', locales: ['zh-CN', 'en', 'ja'] },
+    { key: 'tempo', route: '/features', sectionId: 'timeline-audio', locales: ['zh-CN', 'en', 'ja'] },
+    { key: 'ember', route: '/pricing', sectionId: 'look-test', locales: ['zh-CN', 'en', 'ja'] },
+    { key: 'relay', route: '/skills', sectionId: 'same-beat', locales: ['zh-CN', 'en'] },
+    { key: 'roast', route: '/prompts', sectionId: 'recall-preset', locales: ['zh-CN', 'en'] },
+  ]
+  assert.deepEqual(
+    [...new Set(placements.map((item) => item.key))].sort(),
+    Object.keys(FILMS).sort(),
+    'every one of the nine standalone films is placed on at least one page',
+  )
+  // 首页四条片子也登记在同一份 R2 清单里，不再放在 marketing/assets/video/。
+  for (const promoId of ['nomi-promo-zh', 'nomi-promo-en', 'nomi-promo-loop', 'nomi-promo-loop-en']) {
+    assert.ok(manifest.has(promoId), `site-films.json registers homepage promo ${promoId}`)
+    assert.equal(fs.existsSync(path.join(repoRoot, `marketing/assets/video/${promoId}.mp4`)), false, `${promoId}.mp4 is moved out of git`)
+  }
+  for (const [key, film] of Object.entries(FILMS)) {
+    const zhTitleChars = [...film.copy['zh-CN'].title.replace(/\s+/g, '')].length
+    assert.ok(zhTitleChars <= 14, `${key} zh title must be <= 14 chars (got ${zhTitleChars}: ${film.copy['zh-CN'].title})`)
+    for (const locale of ['zh-CN', 'en']) {
+      const assets = filmAssets(key, locale)
+      assert.ok(assets.loop.startsWith('/clips/') && assets.full.startsWith('/clips/'), `${key} (${locale}) videos route through /clips/`)
+      const loopMeta = manifest.get(assets.loopId)
+      const fullMeta = manifest.get(assets.fullId)
+      assert.ok(loopMeta && loopMeta.bytes > 0 && loopMeta.bytes <= 2_000_000, `${assets.loopId} in site-films.json must be <= 2 MB`)
+      assert.ok(fullMeta && fullMeta.bytes > 0 && fullMeta.bytes <= 24_000_000, `${assets.fullId} in site-films.json must be <= 24 MB`)
+      assert.equal(fs.existsSync(path.join(repoRoot, `marketing/assets/video/${assets.loopId}.mp4`)), false, `${assets.loopId}.mp4 stays out of git`)
+      assert.equal(fs.existsSync(path.join(repoRoot, `marketing/assets/video/${assets.fullId}.mp4`)), false, `${assets.fullId}.mp4 stays out of git`)
+      assert.ok(fs.statSync(path.join(repoRoot, 'marketing', assets.poster)).size > 0, `${assets.poster} stays in repo`)
+    }
+  }
+  const internalLeak = /best_aivideo|Nomi-Evidence\.zip|Nomi-Web\.zip|Nomi-Scenes\.zip|Nomi-One-More-Change|content-nomi-2026-12-27/i
+  for (const { key, route, sectionId, locales } of placements) {
+    for (const locale of locales) {
+      const fullRoute = localizedPath(locale, route)
+      const html = routeHtml.get(fullRoute)
+      assert.ok(html, `${fullRoute} renders`)
+      const assets = filmAssets(key, locale)
+      const frameId = `film-${sectionId}`
+      assert.ok(html.includes(`id="${sectionId}"`), `${fullRoute} contains section #${sectionId}`)
+      assert.ok(html.includes(`id="${frameId}" data-film-frame data-film-src="${assets.full}"`), `${fullRoute} mounts ${key} full film (${assets.full}) on #${frameId}`)
+      assert.ok(html.includes(`<video class="film-loop" data-film-loop src="${assets.loop}" muted loop playsinline preload="none"`), `${fullRoute} mounts ${key} muted lazy loop (${assets.loop})`)
+      assert.ok(html.includes(`src="${assets.poster}"`), `${fullRoute} mounts ${key} WebP poster (${assets.poster})`)
+      assert.ok(html.includes(`data-watch-film data-film-target="${frameId}" href="${assets.full}"`), `${fullRoute} offers an external watch-full-film link targeting #${frameId}`)
+      assert.ok(!html.includes('film-play'), `${fullRoute} has no overlay button inside the video frame`)
+      assert.ok(!html.includes('feature-kicker'), `${fullRoute} strips numbered small kicker labels above headlines`)
+      assert.ok(!html.includes('rgb(125 180 255 / 0.14)'), `${fullRoute} strips decorative blue outer glow around film frames`)
+      assert.ok(!internalLeak.test(html), `${fullRoute} leaks no section-7 internal index strings`)
+    }
+  }
+  for (const [route, wantVoice, wantEarth] of [
+    ['/features', true, true],
+    ['/en/features', true, true],
+    ['/ja/features', true, true],
+    ['/pricing', false, false],
+    ['/en/pricing', false, false],
+    ['/ja/pricing', false, false],
+    ['/skills', true, false],
+    ['/en/skills', true, false],
+    ['/prompts', true, false],
+    ['/en/prompts', true, false],
+  ]) {
+    const html = routeHtml.get(route)
+    assert.ok(html.includes('class="attribution film-disclosure"'), `${route} carries the required demo disclosure`)
+    assert.equal(/合成语音|synthetic voice|合成音声/.test(html), wantVoice, `${route} synthetic voice disclosure matches its films`)
+    assert.equal(html.includes('svs.gsfc.nasa.gov/3615') && html.includes('the-blue-marble-true-color-global-imagery-at-1km-resolution'), wantEarth, `${route} Earth imagery credit presence`)
+  }
+  for (const retired of ['storyboard-table', 'storyboard-anchors', 'canvas-versions', 'canvas-sample-mode', 'assets-mention-reference', 'timeline-send-to']) {
+    for (const lang of ['zh', 'en']) {
+      assert.equal(fs.existsSync(path.join(repoRoot, `marketing/assets/features-2026-12-07/${retired}-${lang}.webp`)), false, `replaced screenshot ${retired}-${lang}.webp is removed`)
+    }
+  }
 })
 
 test('IndexNow: the public key file matches the key, and the payload only lists site URLs that changed', () => {

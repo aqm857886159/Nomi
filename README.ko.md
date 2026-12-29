@@ -44,8 +44,8 @@
 
 <p align="center">
   <a href="https://nomiaqm.com/en/?film=1#film"><b>▶ 90초 전체 소개 영상 보기 (01:30 · 사운드 포함)</b></a> ·
-  <a href="https://nomiaqm.com/assets/video/nomi-promo-en.mp4">MP4 바로 보기</a> ·
-  <a href="https://nomiaqm.com/?film=1#film">중국어판 (中文版)</a> (<a href="https://nomiaqm.com/assets/video/nomi-promo-zh.mp4">MP4</a>)
+  <a href="https://nomiaqm.com/clips/nomi-promo-en.mp4">MP4 바로 보기</a> ·
+  <a href="https://nomiaqm.com/?film=1#film">중국어판 (中文版)</a> (<a href="https://nomiaqm.com/clips/nomi-promo-zh.mp4">MP4</a>)
 </p>
 
 <p align="center">
@@ -53,7 +53,7 @@
     <img src="docs/assets/nomi-overview-en.gif" alt="Nomi v0.25.0 애니메이션 개요: 모델 가격 비교, 전송 버튼 옆 샷별 예상 비용, 캔버스 워크플로 및 타임라인" width="100%" />
   </a>
   <br />
-  <sub><b>v0.25.0 한눈에 보기</b> — 클릭해서 <a href="https://nomiaqm.com/en/?film=1#film">사운드 포함 90초 전체 영상</a>을 보거나 <a href="https://nomiaqm.com/assets/video/nomi-promo-en.mp4">MP4를 바로 스트리밍</a>하세요.</sub>
+  <sub><b>v0.25.0 한눈에 보기</b> — 클릭해서 <a href="https://nomiaqm.com/en/?film=1#film">사운드 포함 90초 전체 영상</a>을 보거나 <a href="https://nomiaqm.com/clips/nomi-promo-en.mp4">MP4를 바로 스트리밍</a>하세요.</sub>
 </p>
 
 ## 한눈에 보기

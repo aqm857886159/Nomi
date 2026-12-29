@@ -1,6 +1,7 @@
 // 技能库：库首页（按分组）与单个技能页（正文全文 + 目录 + 怎么用 + 出处）。
 // 方法类（导演、编剧、流程）和配方类（广告、角色与场景）共用一个模板：配方类多一张效果图。
 import { contentByLocale } from '../content.mjs'
+import { filmShowcaseCss, renderFilmDisclosure, renderFilmShowcase } from '../films.mjs'
 import { buildMetadata } from '../metadata.mjs'
 import { fitDescription } from '../seo-limits.mjs'
 import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
@@ -77,7 +78,9 @@ export function renderSkillIndex(locale, runtimeFacts, data) {
       crumbs,
       locale,
     }),
+    renderFilmShowcase({ filmKey: 'relay', locale, id: 'same-beat', eager: true }),
     sections,
+    renderFilmDisclosure(locale, { hasSyntheticVoice: true, includeEarthCredits: false }),
     renderDownloadBand(locale),
   ].join('\n')
   const path = localizedPath(locale, libraryPaths.skills)
@@ -97,7 +100,7 @@ export function renderSkillIndex(locale, runtimeFacts, data) {
       itemListElement: items.map((item, index) => ({ '@type': 'ListItem', position: index + 1, name: localized(locale, item.title), url: `${runtimeFacts.siteUrl}${localizedPath(locale, libraryPaths.skill(item.name))}` })),
     }],
   }, runtimeFacts)
-  return renderDocument({ locale, pageKey: 'skills', runtimeFacts, metadata, css: libraryCss(), main, alternateHref: localizedPath(otherLocale(locale), libraryPaths.skills) })
+  return renderDocument({ locale, pageKey: 'skills', runtimeFacts, metadata, css: libraryCss() + filmShowcaseCss, main, alternateHref: localizedPath(otherLocale(locale), libraryPaths.skills) })
 }
 
 export function renderSkillDetail(locale, runtimeFacts, data, group, item) {

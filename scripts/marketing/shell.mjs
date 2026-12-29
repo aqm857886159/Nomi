@@ -267,6 +267,7 @@ export function renderDocument({
     })
     .join('')
   const home = pageKey === 'home'
+  const hasFilms = home || main.includes('data-film-frame')
   const content = contentByLocale[locale]
   if (!content) throw new Error(`Unknown marketing locale: ${locale}`)
   const localeCss = (metadata.alternates.some(({ lang }) => lang === 'ja') ? multilingualNavCss : '')
@@ -279,7 +280,7 @@ ${locale === 'ja' ? main.replace(/^[ \t]+$/gm, '') : main}
 ${renderFooter(content, runtimeFacts, locale, alternateHref, pageKey)}
 ${renderDialogs(content)}
 ${renderNoScriptDownload(content)}
-<script>${homepageClientJs(downloadUrls, { home })}</script>${extraScriptTags}`
+<script>${homepageClientJs(downloadUrls, { home, hasFilms })}</script>${extraScriptTags}`
   return `<!doctype html>
 <html lang="${escapeAttr(content.htmlLang)}">
 <head>

@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url'
 import { shared } from './marketing/content.mjs'
 import { canonicalOf, htmlLangOf, isFile, jsonLdBlocks, listIndexableHtmlFiles, readRelative, rootFromArgs, splitReference } from './marketing/html-scan.mjs'
 import { fileCandidatesForPath } from './marketing/routes.mjs'
+import { siteFilmIds } from './marketing/site-films-manifest.mjs'
 
 const PAGE_TYPES = new Set(['WebPage', 'CollectionPage'])
 const SITE_URL_KEYS = new Set(['url', 'item', '@id', 'contentUrl'])
@@ -29,7 +30,7 @@ function* walk(value) {
   }
 }
 
-export function findSchemaProblems({ pages, siteUrl, fileExists }) {
+export function findSchemaProblems({ pages, siteUrl, fileExists, clipIds = new Set() }) {
   const problems = []
   for (const [file, html] of pages) {
     const blocks = jsonLdBlocks(html)
@@ -103,6 +104,8 @@ export function findSchemaProblems({ pages, siteUrl, fileExists }) {
           if (typeof value !== 'string' || !(value === siteUrl || value.startsWith(`${siteUrl}/`)) || checked.has(value)) continue
           checked.add(value)
           const { pathname } = splitReference(value.slice(siteUrl.length) || '/')
+          const clip = /^\/clips\/([^/.]+)(?:\.preview)?\.(?:mp4|webp)$/.exec(pathname)
+          if (clip && clipIds.has(clip[1])) continue
           if (!fileCandidatesForPath(pathname).some((candidate) => fileExists(candidate))) problems.push(`${file}: 结构化数据里的 ${key} ${value} 指向的页面或文件不存在`)
         }
       }
@@ -114,7 +117,7 @@ export function findSchemaProblems({ pages, siteUrl, fileExists }) {
 export function main({ root = rootFromArgs(), log = console.log, error = console.error } = {}) {
   const files = listIndexableHtmlFiles(root)
   const pages = new Map(files.map((file) => [file, readRelative(root, file)]))
-  const problems = findSchemaProblems({ pages, siteUrl: shared.siteUrl, fileExists: (relativePath) => isFile(root, relativePath) })
+  const problems = findSchemaProblems({ pages, siteUrl: shared.siteUrl, fileExists: (relativePath) => isFile(root, relativePath), clipIds: siteFilmIds(root) })
   if (problems.length) {
     error(`✖ 结构化数据门岗未通过：${problems.length} 处`)
     for (const problem of problems) error(`  - ${problem}`)

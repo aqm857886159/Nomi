@@ -44,8 +44,8 @@
 
 <p align="center">
   <a href="https://nomiaqm.com/en/?film=1#film"><b>▶ Watch 90s full film (01:30 · with sound)</b></a> ·
-  <a href="https://nomiaqm.com/assets/video/nomi-promo-en.mp4">Direct MP4</a> ·
-  <a href="https://nomiaqm.com/?film=1#film">中文版宣传片</a> (<a href="https://nomiaqm.com/assets/video/nomi-promo-zh.mp4">MP4</a>)
+  <a href="https://nomiaqm.com/clips/nomi-promo-en.mp4">Direct MP4</a> ·
+  <a href="https://nomiaqm.com/?film=1#film">中文版宣传片</a> (<a href="https://nomiaqm.com/clips/nomi-promo-zh.mp4">MP4</a>)
 </p>
 
 <p align="center">
@@ -53,7 +53,7 @@
     <img src="docs/assets/nomi-overview-en.gif" alt="Nomi v0.25.0 animated overview: model pricing comparison, per-shot cost preview beside Send, canvas workflow, and timeline" width="100%" />
   </a>
   <br />
-  <sub><b>v0.25.0 at a glance</b> — Click to watch the <a href="https://nomiaqm.com/en/?film=1#film">90s full film with sound</a> or stream the <a href="https://nomiaqm.com/assets/video/nomi-promo-en.mp4">direct MP4</a>.</sub>
+  <sub><b>v0.25.0 at a glance</b> — Click to watch the <a href="https://nomiaqm.com/en/?film=1#film">90s full film with sound</a> or stream the <a href="https://nomiaqm.com/clips/nomi-promo-en.mp4">direct MP4</a>.</sub>
 </p>
 
 ## At a glance

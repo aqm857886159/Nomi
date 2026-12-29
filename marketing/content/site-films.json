@@ -1,0 +1,326 @@
+{
+  "bucket": "nomi-site-clips",
+  "prefix": "clips/",
+  "items": [
+    {
+      "id": "film-apex-en",
+      "bytes": 23203071,
+      "sha256": "ab2531a30e467b1c3a87d24c6e8f1015c36f2b8eb22cb0b929758d23123268f3",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 90.0
+    },
+    {
+      "id": "film-apex-loop-en",
+      "bytes": 949347,
+      "sha256": "f4997d175ce8bb09033f040cae8f9b049e23c21593558f9d27bdb80db13b5cf7",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 13.5
+    },
+    {
+      "id": "film-apex-loop-zh",
+      "bytes": 938235,
+      "sha256": "aac424f6120e1695575cf476df3ee0da62cd2e8de1c47443a6baac86147a6b66",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 13.5
+    },
+    {
+      "id": "film-apex-zh",
+      "bytes": 23138412,
+      "sha256": "4332a73eb5fdb23dcb79e43e37872b61fa5a26f8a0501ebf77fcf188713032e6",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 90.0
+    },
+    {
+      "id": "film-ember-en",
+      "bytes": 14836185,
+      "sha256": "44e1560b2d5c56a321a99561a9e665916ce220c8bbc6b5ccb093d42fd8b226aa",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 90.0
+    },
+    {
+      "id": "film-ember-loop-en",
+      "bytes": 824655,
+      "sha256": "9ba058226ea41ccec5f6370024fc62b96045d62b40f8aad88cd9a51a5d00fab6",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 15.0
+    },
+    {
+      "id": "film-ember-loop-zh",
+      "bytes": 818687,
+      "sha256": "88b05ae8e3e2292898b6946ed2ddb59576ab7c5c9f6745fb8ca47e39c1382836",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 15.0
+    },
+    {
+      "id": "film-ember-zh",
+      "bytes": 14817804,
+      "sha256": "8bc04b7fb8febd441f0380512b9ed6dc43ef1346eac88c5a794008f7f446b5a0",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 90.0
+    },
+    {
+      "id": "film-kite-en",
+      "bytes": 13380329,
+      "sha256": "324384cd3a4031e441ac134b25e5cc916d2431857ec4455275c117c2f862a754",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 90.0
+    },
+    {
+      "id": "film-kite-loop-en",
+      "bytes": 983116,
+      "sha256": "93b7c7afaf6e950ee5565f7384581b0da0ae7ccd91f72a6cfcac1d7f7e994daa",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 19.0
+    },
+    {
+      "id": "film-kite-loop-zh",
+      "bytes": 971484,
+      "sha256": "f57b98ce7e216042d601110f9bebb0f37a6dedbafaf25474b93b63acc94910d3",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 19.0
+    },
+    {
+      "id": "film-kite-zh",
+      "bytes": 13306402,
+      "sha256": "62eaa2ea2ade135125d88f5b601ace1b50d0a843536895a9f11bc81456bf1431",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 90.0
+    },
+    {
+      "id": "film-pelagic-en",
+      "bytes": 13392015,
+      "sha256": "56fee8cdcb33acc42d0d15d24931c88ee6cf9baad7fb8288b8fc9d48a7916dd9",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 90.0
+    },
+    {
+      "id": "film-pelagic-loop-en",
+      "bytes": 398309,
+      "sha256": "e587d652fcd9cb16b9df2ec0550f2d846f35266ff7bee583061903bcb6a894f3",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 12.0
+    },
+    {
+      "id": "film-pelagic-loop-zh",
+      "bytes": 396637,
+      "sha256": "a8729530036a1c10ce517f12ab1b3589d1db2304f11eb7ef860d32d16c4c2169",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 12.0
+    },
+    {
+      "id": "film-pelagic-zh",
+      "bytes": 13353466,
+      "sha256": "b3ef037acbd126bed40c5ad2a8eb8723b8e603368ae74d34a6e39462001e879b",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 90.0
+    },
+    {
+      "id": "film-polar-en",
+      "bytes": 13373423,
+      "sha256": "ee5fd98c4df99c031498e76f5989322745dc2eaf456d5c96b51b2b6f5d71725b",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 90.0
+    },
+    {
+      "id": "film-polar-loop-en",
+      "bytes": 1628062,
+      "sha256": "9bdb592de8ae5dbe961aad81c7aca7e4ff31b24779f0d1f3d98227a36ece32a2",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 18.0
+    },
+    {
+      "id": "film-polar-loop-zh",
+      "bytes": 1622432,
+      "sha256": "6226bcad4d1d8edaad93682c686da9b5e2adb031bb75f2fadf7856087c328c83",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 18.0
+    },
+    {
+      "id": "film-polar-zh",
+      "bytes": 13347150,
+      "sha256": "e240e96bd7ffd78b609e3fddf30a2060a8fe348769fc4106f41b143d48adc076",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 90.0
+    },
+    {
+      "id": "film-relay-en",
+      "bytes": 17614757,
+      "sha256": "d076e60815a146554593fb50431da0fcf53eb2ea3ab11bd4d99458cac7c7a015",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 120.0
+    },
+    {
+      "id": "film-relay-loop-en",
+      "bytes": 1187984,
+      "sha256": "e006d9af97ad34151fe1711649e670e4d1c030fb363134b358ba7a4004c546c8",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 14.71
+    },
+    {
+      "id": "film-relay-loop-zh",
+      "bytes": 1179520,
+      "sha256": "54e87aa4ec4741ddf914bf218662d5bc6905a468df79fbbf36a9e84916f19acd",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 14.71
+    },
+    {
+      "id": "film-relay-zh",
+      "bytes": 17562922,
+      "sha256": "3000c532702537b1fb1352800cc4ec990b4c405a034a0d25450c18ee99941675",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 120.0
+    },
+    {
+      "id": "film-river-en",
+      "bytes": 18114344,
+      "sha256": "ef0bcf16d96679ffa30b0deea53f60f139f2f75f78849b7ce379080405ec87d8",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 90.0
+    },
+    {
+      "id": "film-river-loop-en",
+      "bytes": 500628,
+      "sha256": "36d78e69c22462f520cfa50678d073cd23734e4b2df85a31fc50499b63bfd84c",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 11.58
+    },
+    {
+      "id": "film-river-loop-zh",
+      "bytes": 423979,
+      "sha256": "e6ec2a8c2fb5a107c0dd60556dcee088984d746715d9cab2c4141d85e9130560",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 11.58
+    },
+    {
+      "id": "film-river-zh",
+      "bytes": 17956598,
+      "sha256": "2f8aeeac7d630521da37b9d21ffc8bb1e78b6f1b92ef9d1293c3c839f2567cef",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 90.0
+    },
+    {
+      "id": "film-roast-en",
+      "bytes": 9823608,
+      "sha256": "eb21b50f308ffb886ee3ebf6967dd072447c15a23c87428b9ca79969e197a664",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 90.0
+    },
+    {
+      "id": "film-roast-loop-en",
+      "bytes": 313553,
+      "sha256": "6003a8bc7367f1d0bcd5dfdc449a4ee9142bf9d64506aadeb8e13ec2a44fdd29",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 16.0
+    },
+    {
+      "id": "film-roast-loop-zh",
+      "bytes": 322289,
+      "sha256": "e6503895cff6b4c0e33897742772fe0d8ed45b556756e27c479dab48f2880de5",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 16.0
+    },
+    {
+      "id": "film-roast-zh",
+      "bytes": 9830746,
+      "sha256": "ffc8e70083d9f5cf1e73e9fdff43c44ace5d63b5acbb51ed2ee157b6c1a63073",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 90.0
+    },
+    {
+      "id": "film-tempo-en",
+      "bytes": 19894255,
+      "sha256": "7357eebaa28d2f6b99a3b03f6ee4b4cf1268b3d47a55c6f08771844d0db4190a",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 90.0
+    },
+    {
+      "id": "film-tempo-loop-en",
+      "bytes": 1709564,
+      "sha256": "01ce39682a8bf966b9bc1328d05ba3dfc85c3a54e0ef5bc40c2f6b81488b22ce",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 19.0
+    },
+    {
+      "id": "film-tempo-loop-zh",
+      "bytes": 1695210,
+      "sha256": "f178594e8f2eb328c96569675565623f0e89fbb1f36a24d4ad0d56af9bf83f46",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 19.0
+    },
+    {
+      "id": "film-tempo-zh",
+      "bytes": 19606227,
+      "sha256": "6f622c512c7c183c56881ebfdb4c684cceea6f30753b0642918921e1c2b6310c",
+      "width": 1280,
+      "height": 720,
+      "durationSec": 90.0
+    },
+    {
+      "id": "nomi-promo-en",
+      "bytes": 24589995,
+      "sha256": "c8406c6b00634cc5c3f2182f8d4d919a12efaaf33955b6f53ddf5761c4c55475",
+      "width": 1920,
+      "height": 1080,
+      "durationSec": 90.0
+    },
+    {
+      "id": "nomi-promo-loop-en",
+      "bytes": 3506886,
+      "sha256": "e05b1a080c18b072b7f2e8248eed8613099b20cc59e17f94d5b90a0812ff7b61",
+      "width": 1920,
+      "height": 1080,
+      "durationSec": 15.0
+    },
+    {
+      "id": "nomi-promo-loop",
+      "bytes": 3523883,
+      "sha256": "299ba988b76740c1415a1019f4dcd020ecac343f93150b6c638fd845eaa3bb62",
+      "width": 1920,
+      "height": 1080,
+      "durationSec": 15.0
+    },
+    {
+      "id": "nomi-promo-zh",
+      "bytes": 23898911,
+      "sha256": "cf9432fc2b3357178642e9e0de2c2fdb2057fd6cc13e4eb1093d6e576c8b34d5",
+      "width": 1920,
+      "height": 1080,
+      "durationSec": 90.0
+    }
+  ]
+}

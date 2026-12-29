@@ -44,8 +44,8 @@
 
 <p align="center">
   <a href="https://nomiaqm.com/en/?film=1#film"><b>▶ 90-Sekunden-Film ansehen (01:30 · mit Ton)</b></a> ·
-  <a href="https://nomiaqm.com/assets/video/nomi-promo-en.mp4">MP4 direkt öffnen</a> ·
-  <a href="https://nomiaqm.com/?film=1#film">Chinesische Version (中文版)</a> (<a href="https://nomiaqm.com/assets/video/nomi-promo-zh.mp4">MP4</a>)
+  <a href="https://nomiaqm.com/clips/nomi-promo-en.mp4">MP4 direkt öffnen</a> ·
+  <a href="https://nomiaqm.com/?film=1#film">Chinesische Version (中文版)</a> (<a href="https://nomiaqm.com/clips/nomi-promo-zh.mp4">MP4</a>)
 </p>
 
 <p align="center">
@@ -53,7 +53,7 @@
     <img src="docs/assets/nomi-overview-en.gif" alt="Animierte Übersicht zu Nomi v0.25.0: Modellpreisvergleich, Kostenvorschau pro Einstellung neben Senden, Canvas-Workflow und Timeline" width="100%" />
   </a>
   <br />
-  <sub><b>v0.25.0 auf einen Blick</b> — Klicken, um den <a href="https://nomiaqm.com/en/?film=1#film">90-Sekunden-Film mit Ton</a> anzusehen oder die <a href="https://nomiaqm.com/assets/video/nomi-promo-en.mp4">MP4 direkt zu streamen</a>.</sub>
+  <sub><b>v0.25.0 auf einen Blick</b> — Klicken, um den <a href="https://nomiaqm.com/en/?film=1#film">90-Sekunden-Film mit Ton</a> anzusehen oder die <a href="https://nomiaqm.com/clips/nomi-promo-en.mp4">MP4 direkt zu streamen</a>.</sub>
 </p>
 
 ## Auf einen Blick

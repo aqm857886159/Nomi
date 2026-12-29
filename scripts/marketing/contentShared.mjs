@@ -1,6 +1,7 @@
 import siteData from '../../marketing/data/site-data.json' with { type: 'json' }
 import { readSiteRelease } from '../site/released-version.mjs'
 import { agentPermissions } from './agent-permissions.mjs'
+import { siteFilmSrc } from './site-films-manifest.mjs'
 
 // https://www.electronjs.org/docs/latest/breaking-changes — 38 起要求 12，44 起要求 13。
 // 越过已核对的主版本时先查支持范围，不能继续向下载者承诺旧系统。
@@ -36,10 +37,10 @@ export const shared = Object.freeze({
   authorQr: '/assets/community/maintainer-qr.png',
   quickstartUrl: '/quickstart',
   mcpGuideUrl: 'https://github.com/aqm857886159/Nomi/blob/main/docs/guide/capability-core-cli-mcp.md',
-  // 首屏宣传片位：文件到了才出播放键 / 循环底片，没到只放海报，页面不缺东西、不报 404。
-  // 中英文站分别对应各自语言 90 秒完整宣传片与 15 秒无声循环底片。
-  promoFilm: { 'zh-CN': '/assets/video/nomi-promo-zh.mp4', en: '/assets/video/nomi-promo-en.mp4', ja: '/assets/video/nomi-promo-en.mp4' },
-  promoLoop: { 'zh-CN': '/assets/video/nomi-promo-loop.mp4', en: '/assets/video/nomi-promo-loop-en.mp4', ja: '/assets/video/nomi-promo-loop-en.mp4' },
+  // 首屏宣传片位：视频托管在 R2（nomi-site-clips，走 /clips/*，登记在 marketing/content/site-films.json），
+  // 登记存在才出看片入口 / 循环底片，没登记时只放海报，页面不缺东西、不报 404。
+  promoFilm: { 'zh-CN': siteFilmSrc('nomi-promo-zh'), en: siteFilmSrc('nomi-promo-en'), ja: siteFilmSrc('nomi-promo-en') },
+  promoLoop: { 'zh-CN': siteFilmSrc('nomi-promo-loop'), en: siteFilmSrc('nomi-promo-loop-en'), ja: siteFilmSrc('nomi-promo-loop-en') },
 })
 
 export const promoStill = (id) => `/assets/promo-0.22/still-${id}.webp`

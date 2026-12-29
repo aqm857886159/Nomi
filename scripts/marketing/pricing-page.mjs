@@ -1,6 +1,7 @@
 // 价格页：先答「拍一条大概多少钱」，再给一张单价表。所有金额只由 prices.mjs 渲染，出处和核对日期收在表下。
 import { localizedRoutes } from './routes.mjs'
 import { contentByLocale } from './content.mjs'
+import { filmShowcaseCss, renderFilmDisclosure, renderFilmShowcase } from './films.mjs'
 import { renderDownloadBand, renderLibraryHero } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
 import { buildMetadata } from './metadata.mjs'
@@ -94,6 +95,7 @@ export function renderPricingPage(locale, runtimeFacts) {
     <a class="pricing-more" data-board="pricing.calculator-link" href="${escapeAttr(localizedPath(locale, '/tools/ai-video-cost-calculator'))}">${escapeText(page.calculator)} →</a>
   </div>
 </section>
+${renderFilmShowcase({ filmKey: 'ember', locale, id: 'look-test' })}
 <section class="pricing-section">
   <div class="wrap">
     <h2>${escapeText(page.tableTitle)}</h2>
@@ -104,6 +106,7 @@ export function renderPricingPage(locale, runtimeFacts) {
     </details>
   </div>
 </section>
+${renderFilmDisclosure(locale, { hasSyntheticVoice: false, includeEarthCredits: false })}
 ${renderDownloadBand(locale)}`
   const metadata = buildMetadata(locale, {
     path: page.path,
@@ -118,7 +121,7 @@ ${renderDownloadBand(locale)}`
     pageKey: 'pricing',
     runtimeFacts,
     metadata,
-    css: libraryCss() + pricingCss,
+    css: libraryCss() + filmShowcaseCss + pricingCss,
     main,
     alternateHref: byLocale[otherLocale(locale)].path,
   })

@@ -1,6 +1,6 @@
 {
   "/": {
-    "hash": "b8c0bb62933d87fa",
+    "hash": "1d34887a4976e889",
     "date": "2026-12-29"
   },
   "/alternatives/libtv": {
@@ -48,7 +48,7 @@
     "date": "2026-12-27"
   },
   "/en/": {
-    "hash": "ef8bb5a22260ec31",
+    "hash": "90706c8d727d0ec8",
     "date": "2026-12-29"
   },
   "/en/alternatives/libtv": {
@@ -100,7 +100,7 @@
     "date": "2026-12-27"
   },
   "/en/features": {
-    "hash": "23c478bfebeb8176",
+    "hash": "a49a51111c33c61f",
     "date": "2026-12-29"
   },
   "/en/models": {
@@ -312,12 +312,12 @@
     "date": "2026-12-27"
   },
   "/en/pricing": {
-    "hash": "dd7eb55738cc315e",
-    "date": "2026-12-28"
+    "hash": "0368b8afbcaca450",
+    "date": "2026-12-29"
   },
   "/en/prompts": {
-    "hash": "4127084899664c63",
-    "date": "2026-12-27"
+    "hash": "21c1001b82a21008",
+    "date": "2026-12-29"
   },
   "/en/prompts/advertising": {
     "hash": "76f3408a286b7e0d",
@@ -372,8 +372,8 @@
     "date": "2026-12-29"
   },
   "/en/skills": {
-    "hash": "5ba214461c4773a1",
-    "date": "2026-12-28"
+    "hash": "944add123aac1496",
+    "date": "2026-12-29"
   },
   "/en/skills/brand-promo": {
     "hash": "7628491f4f9a6882",
@@ -580,11 +580,11 @@
     "date": "2026-12-27"
   },
   "/features": {
-    "hash": "f441fb506d7d5d8b",
+    "hash": "196bac29bf4e805f",
     "date": "2026-12-29"
   },
   "/ja/": {
-    "hash": "769c62fdca0721a8",
+    "hash": "fe7ac7b4a7514abb",
     "date": "2026-12-29"
   },
   "/ja/docs": {
@@ -596,16 +596,16 @@
     "date": "2026-12-27"
   },
   "/ja/features": {
-    "hash": "c49fdfe0f5904326",
-    "date": "2026-12-27"
+    "hash": "06c09be982d7b8e8",
+    "date": "2026-12-29"
   },
   "/ja/models": {
     "hash": "2d2b37f8294f5bc4",
     "date": "2026-12-28"
   },
   "/ja/pricing": {
-    "hash": "ffdbc75aa4e53a4a",
-    "date": "2026-12-28"
+    "hash": "9791375089646ed3",
+    "date": "2026-12-29"
   },
   "/ja/quickstart": {
     "hash": "01baab8c9834f890",
@@ -820,12 +820,12 @@
     "date": "2026-12-27"
   },
   "/pricing": {
-    "hash": "d35500704b278043",
-    "date": "2026-12-28"
+    "hash": "51f222d4da282133",
+    "date": "2026-12-29"
   },
   "/prompts": {
-    "hash": "0bd16059779ed5d1",
-    "date": "2026-12-27"
+    "hash": "01e5aad88dd56455",
+    "date": "2026-12-29"
   },
   "/prompts/advertising": {
     "hash": "d27e5432096edae1",
@@ -880,8 +880,8 @@
     "date": "2026-12-29"
   },
   "/skills": {
-    "hash": "f9b1826fb7fc476d",
-    "date": "2026-12-28"
+    "hash": "d90da42f67d6101b",
+    "date": "2026-12-29"
   },
   "/skills/brand-promo": {
     "hash": "bb3ec75c929d4201",

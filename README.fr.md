@@ -44,8 +44,8 @@
 
 <p align="center">
   <a href="https://nomiaqm.com/en/?film=1#film"><b>▶ Voir le film complet de 90s (01:30 · avec son)</b></a> ·
-  <a href="https://nomiaqm.com/assets/video/nomi-promo-en.mp4">MP4 direct</a> ·
-  <a href="https://nomiaqm.com/?film=1#film">Version chinoise (中文版)</a> (<a href="https://nomiaqm.com/assets/video/nomi-promo-zh.mp4">MP4</a>)
+  <a href="https://nomiaqm.com/clips/nomi-promo-en.mp4">MP4 direct</a> ·
+  <a href="https://nomiaqm.com/?film=1#film">Version chinoise (中文版)</a> (<a href="https://nomiaqm.com/clips/nomi-promo-zh.mp4">MP4</a>)
 </p>
 
 <p align="center">
@@ -53,7 +53,7 @@
     <img src="docs/assets/nomi-overview-en.gif" alt="Aperçu animé de Nomi v0.25.0 : comparaison des tarifs des modèles, estimation du coût par plan à côté de Envoyer, workflow sur canevas et timeline" width="100%" />
   </a>
   <br />
-  <sub><b>v0.25.0 en un coup d'œil</b> — Cliquez pour regarder le <a href="https://nomiaqm.com/en/?film=1#film">film complet de 90s avec son</a> ou lire le <a href="https://nomiaqm.com/assets/video/nomi-promo-en.mp4">MP4 direct</a>.</sub>
+  <sub><b>v0.25.0 en un coup d'œil</b> — Cliquez pour regarder le <a href="https://nomiaqm.com/en/?film=1#film">film complet de 90s avec son</a> ou lire le <a href="https://nomiaqm.com/clips/nomi-promo-en.mp4">MP4 direct</a>.</sub>
 </p>
 
 ## En un coup d'œil

@@ -1,3 +1,4 @@
+import { PLAY_TRIANGLE_SVG, renderFilmFrame, siteMediaExists } from './films.mjs'
 import { localizedRoutes } from './routes.mjs'
 import fs from 'node:fs'
 import { formatExpiry, fillTemplate, versionedAsset } from './community-qr.mjs'
@@ -18,8 +19,8 @@ import { compareEntry, lessonEntry } from './watch-pages.mjs'
 /** 某个页面在某种语言下的地址：唯一来源是 content.mjs 里的 path（hreflang 互指、语言切换都从这里读）。 */
 const pagePath = (pageKey, locale) => (pageKey === 'home' ? contentByLocale[locale].path : contentByLocale[locale].quickstart.path)
 
-/** 官网静态文件在不在仓库里（宣传片位按它决定出不出看片入口 / 循环底片）。 */
-const siteFileExists = (publicPath) => fs.existsSync(new URL(`../../marketing${publicPath}`, import.meta.url))
+/** 官网静态文件或在 R2 清单里登记的影片在不在（宣传片位按它决定出不出看片入口 / 循环底片）。 */
+const siteFileExists = siteMediaExists
 
 // 标题的手动分行用块级 span、不用 <br>：Chromium 对带强制断行的块不做 text-wrap: balance，每行各自成块才各自平衡。
 const lines = (parts) => parts.map((part) => `<span class="title-line">${escapeText(part)}</span>`).join('')
@@ -32,7 +33,7 @@ const installHelp = (content, html) => content.htmlLang === 'ja' ? `<p class="bo
 function renderHero(content, shared, filmSrc) {
   const hero = content.hero
   const watchFilm = filmSrc
-    ? `\n      <a class="button quiet" data-watch-film href="${escapeAttr(filmSrc)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>${escapeText(hero.play)}</a>`
+    ? `\n      <a class="button quiet" data-watch-film href="${escapeAttr(filmSrc)}">${PLAY_TRIANGLE_SVG}${escapeText(hero.play)}</a>`
     : ''
   const macHelp = `${escapeText(hero.macNotice)} <a href="#download-options" data-open-dialog="download-dialog">${escapeText(hero.macInstallHelp)}</a> · <a data-github-hero href="${escapeAttr(shared.repositoryUrl)}" ${externalAttrs}>${escapeText(hero.github)}</a>`
   return `<section class="hero" id="top">
@@ -66,16 +67,18 @@ function liveDemoAttrs(demo, locale, title) {
 function renderFilm(content, shared, locale, poster, fileExists) {
   const film = shared.promoFilm[locale]
   const loopSrc = typeof shared.promoLoop === 'string' ? shared.promoLoop : shared.promoLoop?.[locale]
-  const loop = loopSrc && fileExists(loopSrc)
-    ? `<video class="film-loop" data-film-loop src="${escapeAttr(loopSrc)}" muted loop playsinline preload="none" width="${poster.width}" height="${poster.height}" aria-hidden="true"></video>`
-    : ''
-  const hasFilm = Boolean(film && fileExists(film))
-  const interactive = hasFilm
-    ? ` data-film-src="${escapeAttr(film)}" role="button" tabindex="0" aria-label="${escapeAttr(content.hero.play)}"`
-    : ''
+  const frame = renderFilmFrame({
+    poster,
+    alt: content.hero.posterAlt,
+    loopSrc,
+    filmSrc: film,
+    ariaLabel: content.hero.play,
+    eager: true,
+    fileExists,
+  })
   return `<section class="film-slot" id="film" aria-label="${escapeAttr(content.hero.filmLabel)}">
   <div class="wrap">
-    <div class="film-frame" data-film-frame${interactive}>${shotImg(poster, content.hero.posterAlt, { eager: true })}${loop}</div>
+    ${frame}
   </div>
 </section>`
 }

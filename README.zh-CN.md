@@ -46,8 +46,8 @@
 
 <p align="center">
   <a href="https://nomiaqm.com/?film=1#film"><b>▶ 观看 90 秒完整宣传片（01:30 · 有声完整版）</b></a> ·
-  <a href="https://nomiaqm.com/assets/video/nomi-promo-zh.mp4">直接播放 MP4</a> ·
-  <a href="https://nomiaqm.com/en/?film=1#film">English 90s film</a> (<a href="https://nomiaqm.com/assets/video/nomi-promo-en.mp4">MP4</a>)
+  <a href="https://nomiaqm.com/clips/nomi-promo-zh.mp4">直接播放 MP4</a> ·
+  <a href="https://nomiaqm.com/en/?film=1#film">English 90s film</a> (<a href="https://nomiaqm.com/clips/nomi-promo-en.mp4">MP4</a>)
 </p>
 
 <p align="center">
@@ -55,7 +55,7 @@
     <img src="docs/assets/nomi-overview-zh.gif" alt="Nomi v0.25.0 动态总览：同模型公开价对照、发送键旁单镜预估花费、画布工作流与时间轴" width="100%" />
   </a>
   <br />
-  <sub><b>v0.25.0 一眼看懂</b> —— 点击观看 <a href="https://nomiaqm.com/?film=1#film">90 秒有声完整宣传片</a>，或 <a href="https://nomiaqm.com/assets/video/nomi-promo-zh.mp4">直接播放 MP4</a>。</sub>
+  <sub><b>v0.25.0 一眼看懂</b> —— 点击观看 <a href="https://nomiaqm.com/?film=1#film">90 秒有声完整宣传片</a>，或 <a href="https://nomiaqm.com/clips/nomi-promo-zh.mp4">直接播放 MP4</a>。</sub>
 </p>
 
 ## 一览

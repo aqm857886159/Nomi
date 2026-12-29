@@ -2,10 +2,117 @@ import { EXPIRES_AT_SUFFIX } from './community-qr.mjs'
 import { resolveDownloadRequest, selectDownload } from './downloads.mjs'
 
 /**
- * 页面脚本。home 为真时才带上首页独有的两段：宣传片位、「点一下打开弹窗」的触发器
- * （其它页没有这两样东西，带上就是死代码——评审指出）。
+ * 页面脚本。home 为真时带上首页独有的语言提示条、活演示、弹窗触发器与群码过期计时；
+ * hasFilms 为真时带上首页与各功能/价格/技能/提示词页共用的短循环与「看整片」播放逻辑（全站只写这一份）。
  */
-export function homepageClientJs(downloadUrls, { home = true } = {}) {
+export function homepageClientJs(downloadUrls, { home = true, hasFilms = home } = {}) {
+  const filmJs = hasFilms ? `  // 短循环与「看整片」：全站共用这一份（首页首屏 + 功能/价格/技能/提示词各单片）。
+  // 封面一直在；手机（<760px）、减少动态或省流量只看封面；桌面滚进视口才加载并播无声循环，滚走暂停。
+  // 画面外「看整片」链接不开脚本时直达 MP4；开了脚本点它或点画面，就地换成带播放条的有声整片。
+  const filmFrames = Array.from(document.querySelectorAll('[data-film-frame]'))
+  if (filmFrames.length) {
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const allowLoops = !reduceMotion && !navigator.connection?.saveData && window.matchMedia('(min-width: 760px)').matches
+    const scrollToFrame = (frame) => {
+      const target = frame.closest('section, article') || frame
+      target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' })
+    }
+    const openFilm = (frame, focusPlayer, { scroll = false } = {}) => {
+      const src = frame?.dataset.filmSrc || frame?.querySelector('video.film-video')?.getAttribute('src')
+      if (!frame || !src) return
+      if (scroll) scrollToFrame(frame)
+      for (const other of document.querySelectorAll('video.film-video')) {
+        if (other.closest('[data-film-frame]') !== frame) other.pause()
+      }
+      const existing = frame.querySelector('video.film-video')
+      if (existing) {
+        existing.play().catch(() => {})
+        if (focusPlayer) existing.focus()
+        return
+      }
+      const player = document.createElement('video')
+      player.className = 'film-video'
+      player.src = src
+      player.controls = true
+      player.playsInline = true
+      player.preload = 'auto'
+      const posterSrc = frame.querySelector('img')?.getAttribute('src')
+      if (posterSrc) player.poster = posterSrc
+      player.setAttribute('aria-label', frame.getAttribute('aria-label') || '')
+      frame.querySelector('video[data-film-loop]')?.remove()
+      delete frame.dataset.filmSrc
+      frame.removeAttribute('role')
+      frame.removeAttribute('tabindex')
+      frame.removeAttribute('aria-label')
+      frame.append(player)
+      player.play().catch(() => {})
+      if (focusPlayer) player.focus()
+    }
+    const resolveTarget = (trigger) => {
+      const targetId = trigger.dataset.filmTarget
+      return targetId ? document.getElementById(targetId) : filmFrames[0]
+    }
+    document.querySelectorAll('[data-watch-film]').forEach((trigger) => {
+      trigger.addEventListener('click', (event) => {
+        const frame = resolveTarget(trigger)
+        if (!frame) return
+        event.preventDefault()
+        const rect = frame.getBoundingClientRect()
+        const inView = rect.top >= 0 && rect.bottom <= window.innerHeight
+        openFilm(frame, true, { scroll: !inView })
+      })
+    })
+    for (const frame of filmFrames) {
+      if (!frame.dataset.filmSrc) continue
+      frame.addEventListener('click', () => {
+        if (!frame.querySelector('video.film-video')) openFilm(frame, true)
+      })
+      frame.addEventListener('keydown', (event) => {
+        if (event.target !== frame || frame.querySelector('video.film-video')) return
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          openFilm(frame, true)
+        }
+      })
+    }
+    const params = new URLSearchParams(window.location.search)
+    const firstFrame = filmFrames[0]
+    const wantFilm = firstFrame && firstFrame.dataset.filmSrc && (params.get('film') === '1' || window.location.hash === '#film')
+    if (wantFilm) {
+      requestAnimationFrame(() => scrollToFrame(firstFrame))
+      openFilm(firstFrame, false)
+    }
+    if (allowLoops) {
+      const loops = filmFrames.map((frame) => frame.querySelector('video[data-film-loop]')).filter(Boolean)
+      const activateLoop = (loop) => {
+        if (!loop.isConnected) return
+        if (loop.preload !== 'auto') {
+          loop.preload = 'auto'
+          loop.addEventListener('playing', () => loop.classList.add('playing'), { once: true })
+        }
+        loop.play().catch(() => {})
+      }
+      const startObserving = () => {
+        if ('IntersectionObserver' in window) {
+          const observer = new IntersectionObserver((entries) => {
+            for (const entry of entries) {
+              const loop = entry.target
+              if (!loop.isConnected) { observer.unobserve(loop); continue }
+              if (entry.isIntersecting) activateLoop(loop)
+              else loop.pause()
+            }
+          }, { rootMargin: '120px 0px', threshold: 0.15 })
+          loops.forEach((loop) => observer.observe(loop))
+        } else {
+          loops.forEach(activateLoop)
+        }
+      }
+      if (document.readyState === 'complete') startObserving()
+      else window.addEventListener('load', startObserving, { once: true })
+    }
+  }
+
+` : ''
   const homeOnly = home ? `  // 语言提示条：存过选择就只看选择，没存过才看浏览器语言；从不自动跳转。
   const localeHint = document.querySelector('[data-locale-hint]')
   if (localeHint) {
@@ -28,75 +135,6 @@ export function homepageClientJs(downloadUrls, { home = true } = {}) {
     localeHint.querySelector('[data-locale-hint-close]')?.addEventListener('click', () => {
       try { localStorage.setItem(localeKey, localeHint.dataset.currentLocale) } catch {}
       localeHint.hidden = true
-    })
-  }
-
-  // 宣传片位：海报一直在（首屏最大的图）。循环底片等整页加载完才开始下、播起来再淡入；
-  // 减少动效偏好或省流量模式下不播。标题下的「看片子」按钮不开脚本时是指向 MP4 的链接，开了脚本或点画面就地换成有声播放器。
-  const filmFrame = document.querySelector('[data-film-frame]')
-  const filmLoop = filmFrame?.querySelector('video[data-film-loop]')
-  const filmTrigger = document.querySelector('[data-watch-film]')
-  const filmSrc = filmFrame?.dataset.filmSrc || filmTrigger?.getAttribute('href')
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const scrollToFilm = () => {
-    const scrollTarget = document.getElementById('film') || filmFrame
-    scrollTarget?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' })
-  }
-  const openFilm = (focusPlayer, { scroll = false } = {}) => {
-    if (!filmFrame || !filmSrc) return
-    if (scroll) scrollToFilm()
-    const existing = filmFrame.querySelector('video.film-video')
-    if (existing) {
-      existing.play().catch(() => {})
-      if (focusPlayer) existing.focus()
-      return
-    }
-    const player = document.createElement('video')
-    player.className = 'film-video'
-    player.src = filmSrc
-    player.controls = true
-    player.playsInline = true
-    player.preload = 'auto'
-    const posterSrc = filmFrame.querySelector('img')?.getAttribute('src')
-    if (posterSrc) player.poster = posterSrc
-    player.setAttribute('aria-label', filmFrame.getAttribute('aria-label') || filmTrigger?.textContent?.trim() || '')
-    filmLoop?.remove()
-    delete filmFrame.dataset.filmSrc
-    filmFrame.removeAttribute('role')
-    filmFrame.removeAttribute('tabindex')
-    filmFrame.removeAttribute('aria-label')
-    filmFrame.append(player)
-    player.play().catch(() => {})
-    if (focusPlayer) player.focus()
-  }
-  const params = new URLSearchParams(window.location.search)
-  const wantFilm = params.get('film') === '1' || window.location.hash === '#film'
-  if (filmFrame && filmSrc && wantFilm) {
-    requestAnimationFrame(() => scrollToFilm())
-    openFilm(false)
-  } else if (filmLoop && !reduceMotion && !navigator.connection?.saveData) {
-    const startLoop = () => {
-      filmLoop.preload = 'auto'
-      filmLoop.addEventListener('playing', () => filmLoop.classList.add('playing'), { once: true })
-      filmLoop.play().catch(() => {})
-    }
-    if (document.readyState === 'complete') startLoop()
-    else window.addEventListener('load', startLoop, { once: true })
-  }
-  filmTrigger?.addEventListener('click', (event) => {
-    event.preventDefault()
-    openFilm(true, { scroll: true })
-  })
-  if (filmFrame && filmSrc) {
-    filmFrame.addEventListener('click', () => {
-      if (!filmFrame.querySelector('video.film-video')) openFilm(true)
-    })
-    filmFrame.addEventListener('keydown', (event) => {
-      if (event.target !== filmFrame || filmFrame.querySelector('video.film-video')) return
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault()
-        openFilm(true)
-      }
     })
   }
 
@@ -204,7 +242,7 @@ export function homepageClientJs(downloadUrls, { home = true } = {}) {
     }
   }))
 
-${homeOnly}  document.querySelectorAll('dialog').forEach((dialog) => {
+${filmJs}${homeOnly}  document.querySelectorAll('dialog').forEach((dialog) => {
     dialog.querySelector('.dialog-close')?.addEventListener('click', () => dialog.close())
     dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close() })
     dialog.addEventListener('close', () => {

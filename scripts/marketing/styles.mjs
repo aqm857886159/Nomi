@@ -177,6 +177,50 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 @media (max-width: 768px) { .pair { grid-template-columns: 1fr; gap: 40px; } .pair.flip > :first-child { order: 0; } }
 `
 
+/** 首页与各单片展示页共用的画面壳 CSS（纯色底 + 1px 细线，无装饰外光；不包含在 quickstart 的 baseCss 中）。 */
+export const filmFrameCss = `
+.film-frame { position: relative; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; background: var(--ground); border: 1px solid var(--line); }
+.film-frame[data-film-src] { cursor: pointer; }
+@media (max-width: 560px) { .film-frame { border-radius: 12px; } }
+.film-frame img, .film-frame video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.film-frame video.film-video { object-fit: contain; background: #0b0b0c; }
+.film-loop { opacity: 0; transition: opacity 400ms; }
+.film-loop.playing { opacity: 1; }
+`
+
+/** 单片全宽展示块与开放画布演示说明样式（供 /features、/pricing、/skills、/prompts 共用）。 */
+export const filmShowcaseCss = `${filmFrameCss}
+.film-showcase { padding-block: 80px; border-bottom: 1px solid var(--line-soft); }
+@media (max-width: 768px) { .film-showcase { padding-block: 48px; } }
+.film-showcase-copy { margin-top: 28px; max-width: 46rem; display: flex; flex-direction: column; gap: 12px; }
+.film-showcase-copy h2 { margin: 0; font-size: clamp(28px, 3.2vw, 44px); line-height: 1.18; letter-spacing: -0.018em; }
+html[lang="en"] .film-showcase-copy h2 { line-height: 1.12; letter-spacing: -0.025em; }
+.film-showcase-copy .body { margin: 0; color: var(--ink-2); font-size: 17px; line-height: 1.8; max-width: 42em; }
+html[lang="en"] .film-showcase-copy .body { line-height: 1.65; }
+.film-showcase-actions { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+.film-showcase-actions .feature-link, .film-showcase-actions .feature-link + .feature-link { margin-top: 0; }
+.film-watch {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px;
+  padding: 10px 18px; border: 1px solid var(--line-strong); border-radius: 999px;
+  font-family: var(--font-ui); font-size: 14px; font-weight: 500; line-height: 1.2;
+  color: var(--ink); text-decoration: none;
+  transition: transform 100ms ease-out, border-color 160ms ease, color 160ms ease;
+}
+.film-watch:hover { border-color: var(--accent); color: var(--accent); }
+.film-watch:active { transform: scale(0.97); }
+@media (prefers-reduced-motion: reduce) { .film-watch:active { transform: none; } }
+.film-watch svg { flex: none; }
+.film-disclosure-band { padding-block: 16px 36px; }
+.film-disclosure { margin-top: 40px; padding: 20px 0 0; border: 0; border-top: 1px solid var(--line-soft); border-radius: 0; background: none; }
+.film-disclosure-band .film-disclosure { margin-top: 0; }
+.film-disclosure p { margin: 0; font-size: 15px; line-height: 1.65; color: var(--ink-3); }
+.film-earth-credits { margin-top: 12px; font-size: 15px; color: var(--ink-3); }
+.film-earth-credits summary { cursor: pointer; font-size: 14px; color: var(--ink-2); }
+.film-earth-credits ul { margin: 8px 0 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.film-earth-credits p { margin-top: 8px; }
+.film-earth-credits a { color: var(--ink-2); }
+`
+
 /** 只有首页用：首屏、宣传片位、01 价格 / 02 是你的 / 03 好用三段、社区。 */
 const homeCss = `
 .locale-hint { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 40; display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 16px; background: var(--paper); border: 1px solid var(--line-strong); border-radius: 999px; box-shadow: var(--shadow-window); font-size: 14px; }
@@ -193,16 +237,10 @@ const homeCss = `
 .hero .note { margin-top: -8px; }
 .film-slot { padding-bottom: 120px; }
 @media (max-width: 760px) { .film-slot { padding-bottom: 72px; } }
-.film-frame { position: relative; aspect-ratio: 16 / 9; border-radius: 20px; overflow: hidden; background: var(--paper); box-shadow: 0 0 0 1px var(--line), 0 40px 120px rgb(125 180 255 / 0.14); }
-.film-frame[data-film-src] { cursor: pointer; }
-@media (max-width: 560px) { .film-frame { border-radius: 12px; } }
-.film-frame img, .film-frame video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.film-frame video.film-video { object-fit: contain; background: #0b0b0c; }
-.film-loop { opacity: 0; transition: opacity 400ms; }
+${filmFrameCss}
 .live-slot { position: relative; }
 [data-live-demo] > iframe.live-demo { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity 400ms; }
 [data-live-demo] > iframe.live-demo.ready { opacity: 1; }
-.film-loop.playing { opacity: 1; }
 .section-label { margin: 0; font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.14em; color: var(--accent); }
 .shot { margin: 0; border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); background: var(--paper); }
 .shot img { width: 100%; height: auto; }

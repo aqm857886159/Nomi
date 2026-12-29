@@ -44,8 +44,8 @@
 
 <p align="center">
   <a href="https://nomiaqm.com/en/?film=1#film"><b>▶ 90 saniyelik tam filmi izle (01:30 · sesli)</b></a> ·
-  <a href="https://nomiaqm.com/assets/video/nomi-promo-en.mp4">Doğrudan MP4</a> ·
-  <a href="https://nomiaqm.com/?film=1#film">Çince sürüm (中文版)</a> (<a href="https://nomiaqm.com/assets/video/nomi-promo-zh.mp4">MP4</a>)
+  <a href="https://nomiaqm.com/clips/nomi-promo-en.mp4">Doğrudan MP4</a> ·
+  <a href="https://nomiaqm.com/?film=1#film">Çince sürüm (中文版)</a> (<a href="https://nomiaqm.com/clips/nomi-promo-zh.mp4">MP4</a>)
 </p>
 
 <p align="center">
@@ -53,7 +53,7 @@
     <img src="docs/assets/nomi-overview-en.gif" alt="Nomi v0.25.0 animasyonlu genel bakış: model fiyat karşılaştırması, Gönder yanında çekim başına maliyet önizlemesi, tuval iş akışı ve zaman çizelgesi" width="100%" />
   </a>
   <br />
-  <sub><b>Bir bakışta v0.25.0</b> — <a href="https://nomiaqm.com/en/?film=1#film">Sesli 90 saniyelik tam filmi</a> izlemek veya <a href="https://nomiaqm.com/assets/video/nomi-promo-en.mp4">doğrudan MP4</a>'ü oynatmak için tıklayın.</sub>
+  <sub><b>Bir bakışta v0.25.0</b> — <a href="https://nomiaqm.com/en/?film=1#film">Sesli 90 saniyelik tam filmi</a> izlemek veya <a href="https://nomiaqm.com/clips/nomi-promo-en.mp4">doğrudan MP4</a>'ü oynatmak için tıklayın.</sub>
 </p>
 
 ## Bir bakışta

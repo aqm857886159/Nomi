@@ -29,8 +29,8 @@
 <link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=%2C.4%40ACDFIKMNOPSTUWabcdefghijklmnopqrstuvwxy%E2%80%94%E2%80%99" media="print" onload="this.media='all'" />
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=%2C.4%40ACDFIKMNOPSTUWabcdefghijklmnopqrstuvwxy%E2%80%94%E2%80%99" /></noscript>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=%2C.%2F3%3BBCDFHIKNORSTUWabcdefghijklmnopqrstuvwy%E2%80%99" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=%2C.%2F3%3BBCDFHIKNORSTUWabcdefghijklmnopqrstuvwy%E2%80%99" /></noscript>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" media="print" onload="this.media='all'" />
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" /></noscript>
 <style>
@@ -558,30 +558,57 @@ body.mp-lock { overflow: hidden; }
   .mp-sources { padding-inline: 20px; }
 }
 
+.film-frame { position: relative; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; background: var(--ground); border: 1px solid var(--line); }
+.film-frame[data-film-src] { cursor: pointer; }
+@media (max-width: 560px) { .film-frame { border-radius: 12px; } }
+.film-frame img, .film-frame video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.film-frame video.film-video { object-fit: contain; background: #0b0b0c; }
+.film-loop { opacity: 0; transition: opacity 400ms; }
+.film-loop.playing { opacity: 1; }
+
+.film-showcase { padding-block: 80px; border-bottom: 1px solid var(--line-soft); }
+@media (max-width: 768px) { .film-showcase { padding-block: 48px; } }
+.film-showcase-copy { margin-top: 28px; max-width: 46rem; display: flex; flex-direction: column; gap: 12px; }
+.film-showcase-copy h2 { margin: 0; font-size: clamp(28px, 3.2vw, 44px); line-height: 1.18; letter-spacing: -0.018em; }
+html[lang="en"] .film-showcase-copy h2 { line-height: 1.12; letter-spacing: -0.025em; }
+.film-showcase-copy .body { margin: 0; color: var(--ink-2); font-size: 17px; line-height: 1.8; max-width: 42em; }
+html[lang="en"] .film-showcase-copy .body { line-height: 1.65; }
+.film-showcase-actions { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+.film-showcase-actions .feature-link, .film-showcase-actions .feature-link + .feature-link { margin-top: 0; }
+.film-watch {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px;
+  padding: 10px 18px; border: 1px solid var(--line-strong); border-radius: 999px;
+  font-family: var(--font-ui); font-size: 14px; font-weight: 500; line-height: 1.2;
+  color: var(--ink); text-decoration: none;
+  transition: transform 100ms ease-out, border-color 160ms ease, color 160ms ease;
+}
+.film-watch:hover { border-color: var(--accent); color: var(--accent); }
+.film-watch:active { transform: scale(0.97); }
+@media (prefers-reduced-motion: reduce) { .film-watch:active { transform: none; } }
+.film-watch svg { flex: none; }
+.film-disclosure-band { padding-block: 16px 36px; }
+.film-disclosure { margin-top: 40px; padding: 20px 0 0; border: 0; border-top: 1px solid var(--line-soft); border-radius: 0; background: none; }
+.film-disclosure-band .film-disclosure { margin-top: 0; }
+.film-disclosure p { margin: 0; font-size: 15px; line-height: 1.65; color: var(--ink-3); }
+.film-earth-credits { margin-top: 12px; font-size: 15px; color: var(--ink-3); }
+.film-earth-credits summary { cursor: pointer; font-size: 14px; color: var(--ink-2); }
+.film-earth-credits ul { margin: 8px 0 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.film-earth-credits p { margin-top: 8px; }
+.film-earth-credits a { color: var(--ink-2); }
+
 .features-body { padding-block: 24px 56px; }
-.flow ol { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; counter-reset: flow; }
-.flow li { counter-increment: flow; display: flex; align-items: center; gap: 6px; }
+.flow ol { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.flow li { display: flex; align-items: center; }
 .flow a {
-  display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px;
+  display: inline-flex; align-items: center; padding: 7px 14px;
   border: 1px solid var(--line); border-radius: 999px; background: var(--paper);
   font-family: var(--font-ui); font-size: 13px; text-decoration: none; color: var(--ink-2);
   transition: border-color .16s ease, color .16s ease, background .16s ease;
 }
-.flow a::before {
-  content: counter(flow, decimal-leading-zero);
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 11px; color: var(--accent); letter-spacing: 0.04em;
-}
 .flow a:hover { border-color: var(--accent); color: var(--ink); background: var(--bg-soft, #1A1A1D); }
-.feature-row { padding-block: 56px; border-bottom: 1px solid var(--line-soft); }
-@media (max-width: 768px) { .feature-row { padding-block: 36px; } }
-.feature-kicker {
-  margin: 0; font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase;
-  color: var(--ink-3);
-}
-.feature-kicker .kicker-num { color: var(--accent); font-weight: 500; }
-.feature-row h2 { margin-top: 10px; font-size: clamp(24px, 2.6vw, 32px); line-height: 1.2; }
+.feature-row { padding-block: 64px; border-bottom: 1px solid var(--line-soft); }
+@media (max-width: 768px) { .feature-row { padding-block: 40px; } }
+.feature-row h2 { margin: 0; font-size: clamp(24px, 2.6vw, 32px); line-height: 1.2; }
 .feature-row .body { margin-top: 12px; color: var(--ink-2); }
 .feature-points { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 9px; }
 .feature-points li { position: relative; padding-left: 22px; color: var(--ink-2); font-size: 15px; line-height: 1.55; }
@@ -598,8 +625,7 @@ body.mp-lock { overflow: hidden; }
 .feature-link + .feature-link { display: flex; width: fit-content; margin-top: 12px; }
 .feature-shot {
   margin: 0; border-radius: var(--radius-lg); overflow: hidden;
-  border: 1px solid var(--line); background: var(--paper);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.52), 0 0 80px rgba(125, 180, 255, 0.08);
+  border: 1px solid var(--line); background: var(--ground);
 }
 .feature-shot img { width: 100%; height: auto; display: block; }
 .feature-limits { margin-top: 52px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
@@ -657,40 +683,41 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block features-body">
   <div class="wrap">
-    <nav class="flow" aria-label="Index of Nomi’s 10 core capabilities"><ol><li><a href="#storyboard-table">Storyboard table</a></li><li><a href="#storyboard-anchors">Character &amp; scene anchors</a></li><li><a href="#canvas-versions">Multi-version canvas</a></li><li><a href="#canvas-list-view">List view</a></li><li><a href="#canvas-sample-mode">Sample mode &amp; cost estimate</a></li><li><a href="#agent-ask-cards">Agent ask cards</a></li><li><a href="#agent-permission">Agent permissions</a></li><li><a href="#agent-connect-assistant">External assistants &amp; ComfyUI</a></li><li><a href="#assets-mention-reference">Project folder &amp; @ mentions</a></li><li><a href="#timeline-send-to">Timeline &amp; MP4 export</a></li></ol></nav>
-    <article class="pair feature-row" id="storyboard-table">
-  <div class="feature-copy">
-    <p class="feature-kicker"><span class="kicker-num">01</span> / Storyboard table</p>
-    <h2>One row per shot — edit prompts, models, and duration in place</h2>
-    <p class="body">Break a story into a structured table where every shot shows its prompt, first frame, model channel, aspect ratio, and clip length side by side.</p>
-    <ul class="feature-points"><li>Fine-tune prompts and parameters row by row without modal hunting</li><li>Switch text-to-video, first-frame, or reference modes per shot</li><li>Select rows to send straight to the agent or run in batches</li></ul>
-    <a class="feature-link" href="/en/skills">Browse directing skills →</a><a class="feature-link" href="/en/watch/camera-angle">Watch 112s · Make distance visible →</a>
+    <nav class="flow" aria-label="Index of Nomi’s core capabilities"><ol><li><a href="#script-rewrite">Script rewrite</a></li><li><a href="#storyboard-table">Canvas layer editing</a></li><li><a href="#canvas-versions">References &amp; versions</a></li><li><a href="#director-stage">3D Director Stage</a></li><li><a href="#canvas-list-view">List view</a></li><li><a href="#canvas-sample-mode">Look-test stills</a></li><li><a href="#agent-ask-cards">Agent ask cards</a></li><li><a href="#agent-permission">Agent permissions</a></li><li><a href="#agent-connect-assistant">External assistants &amp; ComfyUI</a></li><li><a href="#assets-mention-reference">Prompt presets &amp; / recall</a></li><li><a href="#timeline-send-to">Aspect ratios &amp; timeline</a></li><li><a href="#timeline-audio">Audio timing edit</a></li></ol></nav>
+    <article class="film-showcase" id="script-rewrite">
+  <div class="film-frame" id="film-script-rewrite" data-film-frame data-film-src="/clips/film-river-en.mp4" role="button" tabindex="0" aria-label="Watch 90s full film"><img src="/assets/video/film-river-poster-en.webp" alt="Script workspace rewriting scene two so the river lanterns wait until after the stone bridge" width="1280" height="720" fetchpriority="high" decoding="async" /><video class="film-loop" data-film-loop src="/clips/film-river-loop-en.mp4" muted loop playsinline preload="none" width="1280" height="720" aria-hidden="true"></video></div>
+  <div class="film-showcase-copy">
+    <h2>Highlight a line to rewrite it</h2>
+    <p class="body">Scene two is rewritten in the script so the river lights wait until the fish lantern clears the bridge.</p>
+    <div class="film-showcase-actions"><a class="film-watch" data-watch-film data-film-target="film-script-rewrite" href="/clips/film-river-en.mp4"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>Watch 90s full film</a><a class="feature-link" href="/en/quickstart">Walk through quickstart →</a></div>
   </div>
-  <figure class="feature-shot"><img src="/assets/features-2026-12-07/storyboard-table-en.webp" alt="One row per shot — edit prompts, models, and duration in place" width="1200" height="750" loading="eager" decoding="async" /></figure>
 </article>
-<article class="pair feature-row flip" id="storyboard-anchors">
-  <div class="feature-copy">
-    <p class="feature-kicker"><span class="kicker-num">02</span> / Character &amp; scene anchors</p>
-    <h2>Keep outfits, props, and visual atmosphere aligned across shots</h2>
-    <p class="body">Set character, prop, and location reference cards at the top of the storyboard before generating shots, keeping style and wardrobe consistent as the story progresses.</p>
-    <ul class="feature-points"><li>Pin character and environment sheets in the consistency strip</li><li>Expand anytime to inspect descriptions or regenerate look-dev frames</li><li>Shared directly with canvas reference nodes in the same project folder</li></ul>
-    <a class="feature-link" href="/en/docs/guides/consistent-product-character">Keep product &amp; talent consistent across shots →</a>
+<article class="film-showcase" id="storyboard-table">
+  <div class="film-frame" id="film-storyboard-table" data-film-frame data-film-src="/clips/film-kite-en.mp4" role="button" tabindex="0" aria-label="Watch 90s full film"><img src="/assets/video/film-kite-poster-en.webp" alt="Separated ship layer nudged and scaled left on the poster to reveal the full 10.18 date" width="1280" height="720" loading="lazy" decoding="async" /><video class="film-loop" data-film-loop src="/clips/film-kite-loop-en.mp4" muted loop playsinline preload="none" width="1280" height="720" aria-hidden="true"></video></div>
+  <div class="film-showcase-copy">
+    <h2>Split into layers; move one part</h2>
+    <p class="body">A sail covers the festival date; separating the ship onto its own layer lets you nudge and scale it left while keeping the rest intact.</p>
+    <div class="film-showcase-actions"><a class="film-watch" data-watch-film data-film-target="film-storyboard-table" href="/clips/film-kite-en.mp4"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>Watch 90s full film</a><a class="feature-link" href="/en/skills">Browse directing skills →</a><a class="feature-link" href="/en/watch/camera-angle">Watch 112s · Make distance visible →</a></div>
   </div>
-  <figure class="feature-shot"><img src="/assets/features-2026-12-07/storyboard-anchors-en.webp" alt="Keep outfits, props, and visual atmosphere aligned across shots" width="1200" height="750" loading="lazy" decoding="async" /></figure>
 </article>
-<article class="pair feature-row" id="canvas-versions">
-  <div class="feature-copy">
-    <p class="feature-kicker"><span class="kicker-num">03</span> / Multi-version canvas</p>
-    <h2>Keep every take on the node and promote your best cut</h2>
-    <p class="body">Every shot node stores its generation history so you never overwrite a promising image while iterating on motion or composition.</p>
-    <ul class="feature-points"><li>Compare takes side by side and switch active output per node</li><li>Capture frames, trim clips, or download individual assets on the canvas</li><li>Branch new downstream nodes for image-to-video or keyframe transitions</li></ul>
-    <a class="feature-link" href="/en/docs/guides/redo-one-shot">Redo only one shot without breaking the edit →</a>
+<article class="film-showcase" id="canvas-versions">
+  <div class="film-frame" id="film-canvas-versions" data-film-frame data-film-src="/clips/film-pelagic-en.mp4" role="button" tabindex="0" aria-label="Watch 90s full film"><img src="/assets/video/film-pelagic-poster-en.webp" alt="Canvas version history comparing takes and restoring version 1 with three amber lights as primary" width="1280" height="720" loading="lazy" decoding="async" /><video class="film-loop" data-film-loop src="/clips/film-pelagic-loop-en.mp4" muted loop playsinline preload="none" width="1280" height="720" aria-hidden="true"></video></div>
+  <div class="film-showcase-copy">
+    <h2>Keep every take; switch back anytime</h2>
+    <p class="body">Tag the creature and sub with @, then pull the earlier take with three amber lights back as primary.</p>
+    <div class="film-showcase-actions"><a class="film-watch" data-watch-film data-film-target="film-canvas-versions" href="/clips/film-pelagic-en.mp4"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>Watch 90s full film</a><a class="feature-link" href="/en/docs/guides/redo-one-shot">Redo only one shot without breaking the edit →</a></div>
   </div>
-  <figure class="feature-shot"><img src="/assets/features-2026-12-07/canvas-versions-en.webp" alt="Keep every take on the node and promote your best cut" width="1200" height="496" loading="lazy" decoding="async" /></figure>
 </article>
-<article class="pair feature-row flip" id="canvas-list-view">
+<article class="film-showcase" id="director-stage">
+  <div class="film-frame" id="film-director-stage" data-film-frame data-film-src="/clips/film-apex-en.mp4" role="button" tabindex="0" aria-label="Watch 90s full film"><img src="/assets/video/film-apex-poster-en.webp" alt="3D Director Stage nudging the final camera position past a bridge pillar to clear sunrise sightlines" width="1280" height="720" loading="lazy" decoding="async" /><video class="film-loop" data-film-loop src="/clips/film-apex-loop-en.mp4" muted loop playsinline preload="none" width="1280" height="720" aria-hidden="true"></video></div>
+  <div class="film-showcase-copy">
+    <h2>Block the camera in 3D before rolling</h2>
+    <p class="body">A bridge pillar blocks sunrise on the rear badge; nudging the final camera in 3D clears the sightline before rendering.</p>
+    <div class="film-showcase-actions"><a class="film-watch" data-watch-film data-film-target="film-director-stage" href="/clips/film-apex-en.mp4"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>Watch 90s full film</a></div>
+  </div>
+</article>
+<article class="pair feature-row" id="canvas-list-view">
   <div class="feature-copy">
-    <p class="feature-kicker"><span class="kicker-num">04</span> / List view</p>
     <h2>Toggle smoothly between spatial canvas and clean shot overview</h2>
     <p class="body">Arrange camera flow freely on the infinite canvas, or switch to List view to scan dozens of shots, captions, and assigned models in one screen.</p>
     <ul class="feature-points"><li>Backed by the exact same shot graph — switches stay synchronized</li><li>Open any card to tweak prompts or rerun individual clips</li><li>Create new shots or launch remaining clips from the top bar</li></ul>
@@ -698,19 +725,16 @@ body.mp-lock { overflow: hidden; }
   </div>
   <figure class="feature-shot"><img src="/assets/features-2026-12-07/canvas-list-view-en.webp" alt="Toggle smoothly between spatial canvas and clean shot overview" width="1200" height="496" loading="lazy" decoding="async" /></figure>
 </article>
-<article class="pair feature-row" id="canvas-sample-mode">
-  <div class="feature-copy">
-    <p class="feature-kicker"><span class="kicker-num">05</span> / Sample mode &amp; cost estimate</p>
-    <h2>Preview drafts fast and inspect APIMart public estimates before running</h2>
-    <p class="body">Use low-cost sample mode to verify framing and pacing before committing to final renders; hover the billing capsule to see a pre-run estimate based on public APIMart rates.</p>
-    <ul class="feature-points"><li>Shows pre-run estimates at public APIMart rates; billed at actual channel charge</li><li>Validate camera motion cheaply before switching to high-res output</li><li>Built-in hover toolbar for frame capture, trim, and shot breakdown</li></ul>
-    <a class="feature-link" href="/en/tools/ai-video-cost-calculator">Estimate a 30-second AI ad cost →</a>
+<article class="film-showcase" id="canvas-sample-mode">
+  <div class="film-frame" id="film-canvas-sample-mode" data-film-frame data-film-src="/clips/film-ember-en.mp4" role="button" tabindex="0" aria-label="Watch 90s full film"><img src="/assets/video/film-ember-poster-en.webp" alt="Three perfume look-test stills across glacier, desert, and volcano before animating the winning take" width="1280" height="720" loading="lazy" decoding="async" /><video class="film-loop" data-film-loop src="/clips/film-ember-loop-en.mp4" muted loop playsinline preload="none" width="1280" height="720" aria-hidden="true"></video></div>
+  <div class="film-showcase-copy">
+    <h2>Compare stills first; animate the winner</h2>
+    <p class="body">One perfume bottle is pitched across glacier, desert, and volcano stills; once approved, only the volcano shot becomes video.</p>
+    <div class="film-showcase-actions"><a class="film-watch" data-watch-film data-film-target="film-canvas-sample-mode" href="/clips/film-ember-en.mp4"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>Watch 90s full film</a><a class="feature-link" href="/en/tools/ai-video-cost-calculator">Estimate a 30-second AI ad cost →</a></div>
   </div>
-  <figure class="feature-shot"><img src="/assets/features-2026-12-07/canvas-sample-mode-en.webp" alt="Preview drafts fast and inspect APIMart public estimates before running" width="1200" height="496" loading="lazy" decoding="async" /></figure>
 </article>
 <article class="pair feature-row flip" id="agent-ask-cards">
   <div class="feature-copy">
-    <p class="feature-kicker"><span class="kicker-num">06</span> / Agent ask cards</p>
     <h2>Structured questions and plan checks before running batches</h2>
     <p class="body">Nomi reads your script, storyboard, and active canvas nodes, using structured ask cards in the right-hand sidebar to confirm plans when decisions branch.</p>
     <ul class="feature-points"><li>Understands existing shots so it continues rather than restarts</li><li>Pick your own reasoning model and custom workflow skills</li><li>Supports re-fetching completed upstream jobs if a connection drops</li></ul>
@@ -720,7 +744,6 @@ body.mp-lock { overflow: hidden; }
 </article>
 <article class="pair feature-row" id="agent-permission">
   <div class="feature-copy">
-    <p class="feature-kicker"><span class="kicker-num">07</span> / Agent permissions</p>
     <h2>Decide when Nomi asks before spending credits</h2>
     <p class="body">Toggle the permission tier right inside the Agent composer so irreversible actions follow your exact comfort level.</p>
     <ul class="feature-points"><li>Ask first (default) — Undoable edits like rewriting text or placing nodes happen directly. Anything that generates, or cannot be undone, waits for your confirmation first.</li><li>Auto-run — Generation starts right away, with no confirmation each time. If one shot keeps failing, or a generation falls outside the plan, it stops and asks you. You can press Stop at any time. Generating from a storyboard plan in your document still asks once per batch. In this mode, irreversible actions are still confirmed every time.</li></ul>
@@ -730,7 +753,6 @@ body.mp-lock { overflow: hidden; }
 </article>
 <article class="pair feature-row flip" id="agent-connect-assistant">
   <div class="feature-copy">
-    <p class="feature-kicker"><span class="kicker-num">08</span> / External assistants &amp; ComfyUI</p>
     <h2>Connect your keys, custom relays, local ComfyUI, and coding agents</h2>
     <p class="body">One settings hub links APIMart, Kie.ai, Volcano Engine Ark, ModelScope, Jimeng membership, OpenAI-compatible relays, or local/cloud ComfyUI — plus MCP integration for Claude Code or Codex.</p>
     <ul class="feature-points"><li>API keys are entered in Nomi and stored encrypted locally via OS keychain</li><li>Paste ComfyUI workflow.json or API JSON exports directly</li><li>External assistants drive canvas tools without seeing your raw API keys</li></ul>
@@ -738,30 +760,38 @@ body.mp-lock { overflow: hidden; }
   </div>
   <figure class="feature-shot"><img src="/assets/features-2026-12-07/agent-connect-assistant-en.webp" alt="Connect your keys, custom relays, local ComfyUI, and coding agents" width="1200" height="919" loading="lazy" decoding="async" /></figure>
 </article>
-<article class="pair feature-row" id="assets-mention-reference">
-  <div class="feature-copy">
-    <p class="feature-kicker"><span class="kicker-num">09</span> / Project folder &amp; @ mentions</p>
-    <h2>Manage local assets in folders and cite them inline with @</h2>
-    <p class="body">Scripts, folders, media assets, and workflows live in the left project sidebar; type @ inside prompts or chat to bind reference images or clips directly.</p>
-    <ul class="feature-points"><li>Media stays inside your own folder on disk — no Nomi cloud lock-in</li><li>Split written scripts directly into editable storyboard rows</li><li>Consistent asset index across docs, storyboard, and canvas</li></ul>
-    <a class="feature-link" href="/en/quickstart">Walk through quickstart →</a><a class="feature-link" href="/en/watch/ai-unboxing">Watch 41s · An unboxing in four photos →</a>
+<article class="film-showcase" id="assets-mention-reference">
+  <div class="film-frame" id="film-assets-mention-reference" data-film-frame data-film-src="/clips/film-roast-en.mp4" role="button" tabindex="0" aria-label="Watch 90s full film"><img src="/assets/video/film-roast-poster-en.webp" alt="Typing a slash in the composer to recall the saved First Cup prompt preset" width="1280" height="720" loading="lazy" decoding="async" /><video class="film-loop" data-film-loop src="/clips/film-roast-loop-en.mp4" muted loop playsinline preload="none" width="1280" height="720" aria-hidden="true"></video></div>
+  <div class="film-showcase-copy">
+    <h2>Save proven prompts; recall with /</h2>
+    <p class="body">Type / in the composer to recall last week’s six-shot preset, then adjust only the roast and lighting notes.</p>
+    <div class="film-showcase-actions"><a class="film-watch" data-watch-film data-film-target="film-assets-mention-reference" href="/clips/film-roast-en.mp4"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>Watch 90s full film</a><a class="feature-link" href="/en/prompts">Explore prompts &amp; presets →</a><a class="feature-link" href="/en/watch/ai-unboxing">Watch 41s · An unboxing in four photos →</a></div>
   </div>
-  <figure class="feature-shot"><img src="/assets/features-2026-12-07/assets-mention-reference-en.webp" alt="Manage local assets in folders and cite them inline with @" width="1200" height="708" loading="lazy" decoding="async" /></figure>
 </article>
-<article class="pair feature-row flip" id="timeline-send-to">
-  <div class="feature-copy">
-    <p class="feature-kicker"><span class="kicker-num">10</span> / Timeline &amp; MP4 export</p>
-    <h2>Push approved shots to the timeline and export local MP4</h2>
-    <p class="body">Send finished frames and clips straight into multi-track image, video, music, and caption lanes, preview end-to-end, and export an MP4 to your project folder.</p>
-    <ul class="feature-points"><li>Image, video, music volume, and text/caption tracks in one view</li><li>Configurable aspect ratio and 1080p export presets</li><li>Exports directly into your project’s local exports/ directory</li></ul>
-    <a class="feature-link" href="/en/docs/guides/send-to-jianying">Send AI shots to Jianying for final polish →</a><a class="feature-link" href="/en/watch/sound-bridge">Watch 22s · A landing across a cut →</a>
+<article class="film-showcase" id="timeline-send-to">
+  <div class="film-frame" id="film-timeline-send-to" data-film-frame data-film-src="/clips/film-polar-en.mp4" role="button" tabindex="0" aria-label="Watch 90s full film"><img src="/assets/video/film-polar-poster-en.webp" alt="The Polar Night Express reframed vertically with the locomotive centered in snow" width="1280" height="720" loading="lazy" decoding="async" /><video class="film-loop" data-film-loop src="/clips/film-polar-loop-en.mp4" muted loop playsinline preload="none" width="1280" height="720" aria-hidden="true"></video></div>
+  <div class="film-showcase-copy">
+    <h2>Reframe landscape and portrait together</h2>
+    <p class="body">A straight phone crop cuts off the locomotive; reframing for vertical brings the train back into center view.</p>
+    <div class="film-showcase-actions"><a class="film-watch" data-watch-film data-film-target="film-timeline-send-to" href="/clips/film-polar-en.mp4"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>Watch 90s full film</a><a class="feature-link" href="/en/docs/guides/send-to-jianying">Send AI shots to Jianying for final polish →</a><a class="feature-link" href="/en/watch/sound-bridge">Watch 22s · A landing across a cut →</a></div>
   </div>
-  <figure class="feature-shot"><img src="/assets/features-2026-12-07/timeline-send-to-en.webp" alt="Push approved shots to the timeline and export local MP4" width="1200" height="687" loading="lazy" decoding="async" /></figure>
+</article>
+<article class="film-showcase" id="timeline-audio">
+  <div class="film-frame" id="film-timeline-audio" data-film-frame data-film-src="/clips/film-tempo-en.mp4" role="button" tabindex="0" aria-label="Watch 90s full film (sound on)"><img src="/assets/video/film-tempo-poster-en.webp" alt="Timeline audio track shifting the heartbeat Foley click by half a second to lock with the watch gears" width="1280" height="720" loading="lazy" decoding="async" /><video class="film-loop" data-film-loop src="/clips/film-tempo-loop-en.mp4" muted loop playsinline preload="none" width="1280" height="720" aria-hidden="true"></video></div>
+  <div class="film-showcase-copy">
+    <h2>Slide an audio track to lock the beat</h2>
+    <p class="body">The watch click lands half a beat early; sliding only the Foley track back 0.5s locks it to the gear without touching a frame.</p>
+    <div class="film-showcase-actions"><a class="film-watch" data-watch-film data-film-target="film-timeline-audio" href="/clips/film-tempo-en.mp4"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>Watch 90s full film (sound on)</a></div>
+  </div>
 </article>
     <div class="feature-limits">
       <div><h2>What Nomi doesn’t support yet</h2><ul><li>Precise lip-sync / mouth synchronization: not supported yet.</li><li>macOS build is not notarized by Apple yet: use right-click → Open on first launch, and install updates manually.</li></ul></div>
       <div><h2>Files, projects, and keys stay on your disk</h2><p>No Nomi account required. Projects, media, and encrypted keys stay on your disk; basic anonymous diagnostics are on by default in Mainland China and the US with clear notice (Agent conversations stay separate and opt-in outside the US, scrubbed locally before upload and deleted after 30 days), ask-first in consent-required regions, and toggleable in one click under Settings. Every project is a plain folder on your drive, and the full codebase is open source under AGPL-3.0.</p></div>
     </div>
+    <aside class="attribution film-disclosure" aria-label="Production &amp; imagery credits">
+    <p>Filmed with Nomi desktop components and prepared projects, including selected assistant replies and generated assets. Waiting times are condensed. Selected approvals, estimates and export states are illustrative. Features, pricing and processing depend on the software version, provider and settings. The production combines 3D rendering, compositing and AI-assisted imagery. The closing brand name uses a synthetic voice.</p>
+    <details class="film-earth-credits"><summary>Earth imagery credits</summary><ul><li>Greg Shirah, <a href="https://svs.gsfc.nasa.gov/3615" target="_blank" rel="noreferrer">NASA Goddard Scientific Visualization Studio, 3615</a>. Blue Marble Next Generation by Reto Stöckli. Cloud composite by NOAA CPC.</li><li>NASA Goddard Space Flight Center, Reto Stöckli and Robert Simmon, <a href="https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/" target="_blank" rel="noreferrer">The Blue Marble, 2002</a>.</li></ul><p>Credits do not imply participation, sponsorship or endorsement.</p></details>
+  </aside>
   </div>
 </section>
 <div class="wrap library-download"><a class="button primary" data-download-nomi href="#download-options">Free download</a></div>
@@ -879,6 +909,112 @@ body.mp-lock { overflow: hidden; }
       selection?.addRange(range)
     }
   }))
+
+  // 短循环与「看整片」：全站共用这一份（首页首屏 + 功能/价格/技能/提示词各单片）。
+  // 封面一直在；手机（<760px）、减少动态或省流量只看封面；桌面滚进视口才加载并播无声循环，滚走暂停。
+  // 画面外「看整片」链接不开脚本时直达 MP4；开了脚本点它或点画面，就地换成带播放条的有声整片。
+  const filmFrames = Array.from(document.querySelectorAll('[data-film-frame]'))
+  if (filmFrames.length) {
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const allowLoops = !reduceMotion && !navigator.connection?.saveData && window.matchMedia('(min-width: 760px)').matches
+    const scrollToFrame = (frame) => {
+      const target = frame.closest('section, article') || frame
+      target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' })
+    }
+    const openFilm = (frame, focusPlayer, { scroll = false } = {}) => {
+      const src = frame?.dataset.filmSrc || frame?.querySelector('video.film-video')?.getAttribute('src')
+      if (!frame || !src) return
+      if (scroll) scrollToFrame(frame)
+      for (const other of document.querySelectorAll('video.film-video')) {
+        if (other.closest('[data-film-frame]') !== frame) other.pause()
+      }
+      const existing = frame.querySelector('video.film-video')
+      if (existing) {
+        existing.play().catch(() => {})
+        if (focusPlayer) existing.focus()
+        return
+      }
+      const player = document.createElement('video')
+      player.className = 'film-video'
+      player.src = src
+      player.controls = true
+      player.playsInline = true
+      player.preload = 'auto'
+      const posterSrc = frame.querySelector('img')?.getAttribute('src')
+      if (posterSrc) player.poster = posterSrc
+      player.setAttribute('aria-label', frame.getAttribute('aria-label') || '')
+      frame.querySelector('video[data-film-loop]')?.remove()
+      delete frame.dataset.filmSrc
+      frame.removeAttribute('role')
+      frame.removeAttribute('tabindex')
+      frame.removeAttribute('aria-label')
+      frame.append(player)
+      player.play().catch(() => {})
+      if (focusPlayer) player.focus()
+    }
+    const resolveTarget = (trigger) => {
+      const targetId = trigger.dataset.filmTarget
+      return targetId ? document.getElementById(targetId) : filmFrames[0]
+    }
+    document.querySelectorAll('[data-watch-film]').forEach((trigger) => {
+      trigger.addEventListener('click', (event) => {
+        const frame = resolveTarget(trigger)
+        if (!frame) return
+        event.preventDefault()
+        const rect = frame.getBoundingClientRect()
+        const inView = rect.top >= 0 && rect.bottom <= window.innerHeight
+        openFilm(frame, true, { scroll: !inView })
+      })
+    })
+    for (const frame of filmFrames) {
+      if (!frame.dataset.filmSrc) continue
+      frame.addEventListener('click', () => {
+        if (!frame.querySelector('video.film-video')) openFilm(frame, true)
+      })
+      frame.addEventListener('keydown', (event) => {
+        if (event.target !== frame || frame.querySelector('video.film-video')) return
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          openFilm(frame, true)
+        }
+      })
+    }
+    const params = new URLSearchParams(window.location.search)
+    const firstFrame = filmFrames[0]
+    const wantFilm = firstFrame && firstFrame.dataset.filmSrc && (params.get('film') === '1' || window.location.hash === '#film')
+    if (wantFilm) {
+      requestAnimationFrame(() => scrollToFrame(firstFrame))
+      openFilm(firstFrame, false)
+    }
+    if (allowLoops) {
+      const loops = filmFrames.map((frame) => frame.querySelector('video[data-film-loop]')).filter(Boolean)
+      const activateLoop = (loop) => {
+        if (!loop.isConnected) return
+        if (loop.preload !== 'auto') {
+          loop.preload = 'auto'
+          loop.addEventListener('playing', () => loop.classList.add('playing'), { once: true })
+        }
+        loop.play().catch(() => {})
+      }
+      const startObserving = () => {
+        if ('IntersectionObserver' in window) {
+          const observer = new IntersectionObserver((entries) => {
+            for (const entry of entries) {
+              const loop = entry.target
+              if (!loop.isConnected) { observer.unobserve(loop); continue }
+              if (entry.isIntersecting) activateLoop(loop)
+              else loop.pause()
+            }
+          }, { rootMargin: '120px 0px', threshold: 0.15 })
+          loops.forEach((loop) => observer.observe(loop))
+        } else {
+          loops.forEach(activateLoop)
+        }
+      }
+      if (document.readyState === 'complete') startObserving()
+      else window.addEventListener('load', startObserving, { once: true })
+    }
+  }
 
   document.querySelectorAll('dialog').forEach((dialog) => {
     dialog.querySelector('.dialog-close')?.addEventListener('click', () => dialog.close())

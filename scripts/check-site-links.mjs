@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url'
 import { elementIds, internalReferences, isFile, listHtmlFiles, readRelative, rootFromArgs, splitReference } from './marketing/html-scan.mjs'
 import fs from 'node:fs'
 import { TRAILING_SLASH_ROUTES, fileCandidatesForPath } from './marketing/routes.mjs'
+import { siteFilmIds } from './marketing/site-films-manifest.mjs'
 
 /**
  * @param pages `Map<相对仓库根的页面路径, HTML 全文>`
@@ -22,14 +23,15 @@ import { TRAILING_SLASH_ROUTES, fileCandidatesForPath } from './marketing/routes
  * @param clipIds 清单里登记的转存片段 id（`/clips/<id>.mp4|webp` 靠它放行）
  */
 /** 清单里全部片段 id（页面里 /clips/<id>.mp4|webp 的引用靠它认：文件在 R2 里，不在仓库里）。 */
-function listClipIds(clipsDir) {
-  if (!fs.existsSync(clipsDir)) return new Set()
-  return new Set(
-    fs
-      .readdirSync(clipsDir)
-      .filter((name) => name.endsWith('.json') && !name.startsWith('_'))
-      .flatMap((name) => (JSON.parse(fs.readFileSync(path.join(clipsDir, name), 'utf8')).clips ?? []).map((clip) => clip.id)),
-  )
+function listClipIds(root) {
+  const clipsDir = path.join(root, 'marketing/content/clips')
+  const ids = new Set(siteFilmIds(root))
+  if (fs.existsSync(clipsDir)) {
+    for (const name of fs.readdirSync(clipsDir).filter((n) => n.endsWith('.json') && !n.startsWith('_'))) {
+      for (const clip of JSON.parse(fs.readFileSync(path.join(clipsDir, name), 'utf8')).clips ?? []) ids.add(clip.id)
+    }
+  }
+  return ids
 }
 
 export function findLinkProblems({ pages, fileExists, clipIds = new Set() }) {
@@ -73,7 +75,7 @@ export function main({ root = rootFromArgs(), log = console.log, error = console
   const files = listHtmlFiles(root)
   const pages = new Map(files.map((file) => [file, readRelative(root, file)]))
   const referenceCount = [...pages.values()].reduce((sum, html) => sum + internalReferences(html).length, 0)
-  const problems = findLinkProblems({ pages, fileExists: (relativePath) => isFile(root, relativePath), clipIds: listClipIds(path.join(root, 'marketing/content/clips')) })
+  const problems = findLinkProblems({ pages, fileExists: (relativePath) => isFile(root, relativePath), clipIds: listClipIds(root) })
   if (problems.length) {
     error(`✖ 站内链接门岗未通过：${problems.length} 处`)
     for (const problem of problems) error(`  - ${problem}`)

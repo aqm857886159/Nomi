@@ -7,6 +7,7 @@ import { tagAttributes } from '../../scripts/marketing/html-scan.mjs'
 import { formatExpiry, groupQrExpiredForBuild } from '../../scripts/marketing/community-qr.mjs'
 import { contentByLocale, macFloorForElectron, shared } from '../../scripts/marketing/content.mjs'
 import { PRICE_ESTIMATE_LABELS, PRICE_NOTES } from '../../scripts/marketing/prices.mjs'
+import { isRegisteredSiteFilmPath } from '../../scripts/marketing/site-films-manifest.mjs'
 import { serifSubset } from '../../scripts/marketing/shell.mjs'
 import { renderHomepage } from '../../scripts/marketing/template.mjs'
 
@@ -119,8 +120,8 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
   expect(html.includes(`<link rel="preload" as="image" href="${posterSrc}" fetchpriority="high" />`), 'the head preloads the film-slot poster')
   const localFilm = shared.promoFilm[locale]
   const localLoop = shared.promoLoop[locale]
-  const filmOnDisk = Boolean(localFilm) && fs.existsSync(path.join(root, 'marketing', localFilm))
-  const loopOnDisk = Boolean(localLoop) && fs.existsSync(path.join(root, 'marketing', localLoop))
+  const filmOnDisk = Boolean(localFilm) && (isRegisteredSiteFilmPath(localFilm, root) || fs.existsSync(path.join(root, 'marketing', localFilm)))
+  const loopOnDisk = Boolean(localLoop) && (isRegisteredSiteFilmPath(localLoop, root) || fs.existsSync(path.join(root, 'marketing', localLoop)))
   const framePattern = filmOnDisk
     ? `<div class="film-frame" data-film-frame data-film-src="${localFilm}" role="button" tabindex="0" aria-label="[^"]+"><img src="${posterSrc}" alt="[^"]+" width="1600" height="900" fetchpriority="high"`
     : `<div class="film-frame" data-film-frame><img src="${posterSrc}" alt="[^"]+" width="1600" height="900" fetchpriority="high"`
@@ -347,7 +348,7 @@ for (const entry of readmeLocales) {
   expect(!content.includes('spctl --master-disable'), `${label} never disables Gatekeeper globally`)
   const isZhReadme = file === 'README.zh-CN.md'
   const expectedPlayerUrl = isZhReadme ? 'https://nomiaqm.com/?film=1#film' : 'https://nomiaqm.com/en/?film=1#film'
-  const expectedMp4Url = isZhReadme ? 'https://nomiaqm.com/assets/video/nomi-promo-zh.mp4' : 'https://nomiaqm.com/assets/video/nomi-promo-en.mp4'
+  const expectedMp4Url = isZhReadme ? 'https://nomiaqm.com/clips/nomi-promo-zh.mp4' : 'https://nomiaqm.com/clips/nomi-promo-en.mp4'
   expect(content.includes(expectedPlayerUrl), `${label} links the 90s film player at ${expectedPlayerUrl}`)
   expect(content.includes(expectedMp4Url), `${label} links the 90s promo MP4 at ${expectedMp4Url}`)
   expect(!content.includes('nomi-0.22-film') && !content.includes('promo-0.22'), `${label} drops retired 0.22 promo assets and links`)

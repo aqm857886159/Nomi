@@ -8,13 +8,14 @@ import { expectAbsent, proveProbe } from './_assert.mjs'
 
 import { isExpired } from '../../scripts/marketing/community-qr.mjs'
 import { shared } from '../../scripts/marketing/content.mjs'
+import { isRegisteredSiteFilmPath } from '../../scripts/marketing/site-films-manifest.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const marketingRoot = path.join(repoRoot, 'marketing')
 const shotsDir = path.join(repoRoot, 'tests/ux/_marketing')
 fs.mkdirSync(shotsDir, { recursive: true })
-// 宣传片位（D-1207-site-style-a）：片子文件进了仓库才有播放键 / 循环底片，没进就只有海报。
-const onDisk = (publicPath) => Boolean(publicPath) && fs.existsSync(path.join(marketingRoot, publicPath))
+// 宣传片位（D-1207-site-style-a）：片子登记在 R2 清单或落在仓库里才有看片入口 / 循环底片，没到就只有海报。
+const onDisk = (publicPath) => Boolean(publicPath) && (isRegisteredSiteFilmPath(publicPath, repoRoot) || fs.existsSync(path.join(marketingRoot, publicPath)))
 // 看得见的码卡：群码未到期时是 [群码, 维护者码]，到期后只剩 [维护者码]（构建时或页面脚本换，同一个 data-expired 标记）。
 const visibleQrSources = (scope) => scope.locator('.qr-card img').evaluateAll((images) => images.filter((image) => image.offsetParent).map((image) => image.getAttribute('src') || ''))
 const qrSourcesMatch = (sources, expired) => {

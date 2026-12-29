@@ -1,6 +1,7 @@
 // 提示词库：库首页、效果分类页（一类一页，每条带锚点）、表情预设、开源合集。
 // 一条只有一句话的效果不单独成页（方案 §4：薄页），合集也不拆成一条一页（原文早已公开，是重复内容）。
 import { contentByLocale } from '../content.mjs'
+import { filmShowcaseCss, renderFilmDisclosure, renderFilmShowcase } from '../films.mjs'
 import { note } from '../note.mjs'
 import { buildMetadata } from '../metadata.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
@@ -86,9 +87,11 @@ export function renderPromptIndex(locale, runtimeFacts, data) {
       crumbs,
       locale,
     }),
+    renderFilmShowcase({ filmKey: 'roast', locale, id: 'recall-preset', eager: true }),
     `<section class="block lib-section" id="effects"><div class="wrap"><div class="section-head"><h2>${escapeText(copy.prompts.sections.effects)}</h2></div><div class="card-grid">${effectCards}</div></div></section>`,
     `<section class="block lib-section" id="expressions"><div class="wrap"><div class="section-head"><h2>${escapeText(copy.prompts.sections.expressions)}</h2></div><div class="card-grid">${expressionCard}</div></div></section>`,
     `<section class="block lib-section" id="collections"><div class="wrap"><div class="section-head"><h2>${escapeText(copy.prompts.sections.collections)}</h2></div><div class="card-grid">${collectionCards}</div></div></section>`,
+    renderFilmDisclosure(locale, { hasSyntheticVoice: true, includeEarthCredits: false }),
     renderDownloadBand(locale),
   ].join('\n')
   const metadata = metadataFor(locale, runtimeFacts, {
@@ -99,7 +102,7 @@ export function renderPromptIndex(locale, runtimeFacts, data) {
     crumbs,
     pageType: 'CollectionPage',
   })
-  return renderDocument({ locale, pageKey: 'prompts', runtimeFacts, metadata, css: libraryCss(), main, alternateHref: localizedPath(otherLocale(locale), libraryPaths.prompts) })
+  return renderDocument({ locale, pageKey: 'prompts', runtimeFacts, metadata, css: libraryCss() + filmShowcaseCss, main, alternateHref: localizedPath(otherLocale(locale), libraryPaths.prompts) })
 }
 
 /**

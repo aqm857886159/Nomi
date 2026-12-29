@@ -44,8 +44,8 @@
 
 <p align="center">
   <a href="https://nomiaqm.com/en/?film=1#film"><b>▶ 90秒フル紹介映像を見る（01:30 · 音声付き）</b></a> ·
-  <a href="https://nomiaqm.com/assets/video/nomi-promo-en.mp4">MP4 を直接再生</a> ·
-  <a href="https://nomiaqm.com/?film=1#film">中国語版（中文版）</a>（<a href="https://nomiaqm.com/assets/video/nomi-promo-zh.mp4">MP4</a>）
+  <a href="https://nomiaqm.com/clips/nomi-promo-en.mp4">MP4 を直接再生</a> ·
+  <a href="https://nomiaqm.com/?film=1#film">中国語版（中文版）</a>（<a href="https://nomiaqm.com/clips/nomi-promo-zh.mp4">MP4</a>）
 </p>
 
 <p align="center">
@@ -53,7 +53,7 @@
     <img src="docs/assets/nomi-overview-en.gif" alt="Nomi v0.25.0 アニメーション概要：モデル料金比較、送信ボタン横のカット単位コスト予測、キャンバスワークフロー、タイムライン" width="100%" />
   </a>
   <br />
-  <sub><b>v0.25.0 をひと目で</b> — クリックして <a href="https://nomiaqm.com/en/?film=1#film">音声付き 90 秒フル紹介映像</a>を見るか、<a href="https://nomiaqm.com/assets/video/nomi-promo-en.mp4">MP4 を直接再生</a>してください。</sub>
+  <sub><b>v0.25.0 をひと目で</b> — クリックして <a href="https://nomiaqm.com/en/?film=1#film">音声付き 90 秒フル紹介映像</a>を見るか、<a href="https://nomiaqm.com/clips/nomi-promo-en.mp4">MP4 を直接再生</a>してください。</sub>
 </p>
 
 ## 概要
