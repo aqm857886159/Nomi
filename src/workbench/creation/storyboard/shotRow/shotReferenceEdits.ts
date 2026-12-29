@@ -6,7 +6,14 @@ import { notify } from '../../../../ui/notificationPolicy'
 import { clipReferenceName, dedupeChipNames } from '../../../assets/referenceNames'
 import { referenceSlotAccept } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
-import { openingGeneratedFramePlan, patchOpeningGeneratedFrame, type FrameImagePlan } from '../../../../../electron/shared/storyboard/shotFrames'
+import {
+  frameImagePlanFromSource,
+  openingGeneratedFramePlan,
+  patchGeneratedFramePlanById,
+  patchOpeningGeneratedFrame,
+  shotFrameById,
+  type FrameImagePlan,
+} from '../../../../../electron/shared/storyboard/shotFrames'
 import type { PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import { followMentions, modeTakingReferences, type ReferenceOwner, type ReferenceRow, type RefusedReference } from './shotReferencePlacement'
 import { assertKeyframeReferenceBindings, orderedReferenceUrls, removeReferenceWithMention, type ReferenceBindingMap, type ShotReferencePick } from './shotReferenceSlots'
@@ -78,19 +85,31 @@ export function referenceChipNamesOf(bindings: ReferenceBindingMap | undefined):
   return Object.fromEntries(entries.map((binding, index) => [binding.url, names[index]!]))
 }
 
-/** 首帧图参考条与提示词的共用写回与校验（与视频提示词同一条 `followMentions` 路径，叠加 `requireAll` 校验）。 */
+/** 生成帧参考条与提示词的共用写回与校验（支持按帧 ID 写入，沿用同一条 `followMentions` + `requireAll` 路径）。 */
 export function useKeyframeReferenceHandlers(input: {
+  frameId?: string | undefined
   row: ReferenceRow
   resolvedModel: { modelKey?: string; modelVendor?: string }
   referenceByUrl: (url: string) => ShotReferencePick
   onUpdate: (edit: PlanShotEdit) => PlanShot | null
 }) {
   const notice = useReferenceNotice()
+  const currentPlanOf = (shot: PlanShot): FrameImagePlan => {
+    if (input.frameId) {
+      const frame = shotFrameById(shot, input.frameId)
+      if (frame?.source.kind === 'generate') return frameImagePlanFromSource(frame.source)
+      return { prompt: '' }
+    }
+    return openingGeneratedFramePlan(shot) ?? { prompt: '' }
+  }
   const editKeyframe = (edit: (latestKeyframe: FrameImagePlan) => Partial<FrameImagePlan>) =>
     input.onUpdate((latest) => {
-      const current: FrameImagePlan = openingGeneratedFramePlan(latest) ?? { prompt: '' }
+      const current = currentPlanOf(latest)
       const patch = edit(current)
-      return Object.keys(patch).length ? patchOpeningGeneratedFrame(latest, patch) : {}
+      if (!Object.keys(patch).length) return {}
+      return input.frameId
+        ? patchGeneratedFramePlanById(latest, input.frameId, patch)
+        : patchOpeningGeneratedFrame(latest, patch)
     })
   const withModel = (latestKeyframe: FrameImagePlan, patch: Partial<FrameImagePlan>) =>
     Object.keys(patch).length && input.resolvedModel.modelKey && !latestKeyframe.modelKey
@@ -135,7 +154,7 @@ export function useKeyframeReferenceHandlers(input: {
     refusedMentions: (nextPrompt: string) => {
       const latest = input.onUpdate(() => ({}))
       if (!latest) return []
-      const outcome = evaluateMentions(openingGeneratedFramePlan(latest) ?? { prompt: '' }, nextPrompt)
+      const outcome = evaluateMentions(currentPlanOf(latest), nextPrompt)
       if (outcome.errorMessage) {
         queueMicrotask(() => notice.show(outcome.errorMessage))
         return outcome.errorUrls

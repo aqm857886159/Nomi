@@ -18,7 +18,7 @@ import {
   type Icon,
 } from '../../../../vendor/tablerIcons'
 import { cn } from '../../../../utils/cn'
-import { AnchoredPopover, DesignSwitch } from '../../../../design'
+import { AnchoredPopover } from '../../../../design'
 import type { MentionSuggestionItem, MentionUploadControls } from '../../../assets/AssetMentionSuggestionList'
 import { stableShotId, type PlanAnchor, type PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { NO_SCENE_VALUE, type PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
@@ -26,7 +26,7 @@ import { findModelOptionByIdentifier } from '../../../../config/modelOptionResol
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import type { StoryboardProfile } from '../../../generationCanvas/agent/storyboardPlan'
 import type { ModelOption } from '../../../../config/models'
-import { keyframePromptId, modelChoiceOnNode, resolveKeyframeModel, resolveShotArchetypeMode } from './shotRowModel'
+import { modelChoiceOnNode, resolveKeyframeModel, resolveShotArchetypeMode } from './shotRowModel'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import { isPortraitBox, visualColumnWidth, type FrameMediaBox } from './shotFrameGeometry'
 import type { ShotRowExec } from '../exec/storyboardRowStatus'
@@ -37,21 +37,23 @@ import StoryboardShotFrame from './StoryboardShotFrame'
 import StoryboardFrameActions from './StoryboardFrameActions'
 import StoryboardVariantsDrawer from './StoryboardVariantsDrawer'
 import ShotReferenceStrip from './ShotReferenceStrip'
+import ShotFrameStrip from './ShotFrameStrip'
+import ShotActiveFrameEditor from './ShotActiveFrameEditor'
+import { ShotHeadingBar, ShotTransitionEditor } from './ShotTransitionEditor'
+import type { PreviousShotTailSource } from './ShotFrameEditorBar'
+import { useShotFrameEditing } from './useShotFrameEditing'
 import { modeDisplayLabel, referenceCapableSibling } from './shotReferenceCells'
 import { orderedReferenceUrls, referenceFromAddress, removeReferenceWithMention, type ShotReferencePick } from './shotReferenceSlots'
 import { followMentions, type ReferenceRow } from './shotReferencePlacement'
-import { referenceChipNamesOf, useKeyframeReferenceHandlers, useReferenceEdits, useReferenceNotice } from './shotReferenceEdits'
+import { referenceChipNamesOf, useReferenceEdits, useReferenceNotice } from './shotReferenceEdits'
 import { ReferenceNamesContext } from '../../../assets/referenceNames'
-import PromptEditor from '../../../assets/PromptEditor'
 import type { useShotMentionSource } from './useShotMentionSource'
-import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
 import ShotComposerBar from './ShotComposerBar'
 import ShotSentAspectNote from './ShotSentAspectNote'
 import { storyboardSentAspect } from './storyboardComposerModel'
 import PromptSkeletonSegments from './PromptSkeletonSegments'
 import type { NomiEditorSource } from '../../../common/useNomiRichTextEditor'
 import type { ShotVariant } from './shotVariants'
-import { hasOpeningGeneratedFrame, openingGeneratedFramePlan, setOpeningGeneratedFrameEnabled } from '../../../../../electron/shared/storyboard/shotFrames'
 import { usePromptHistoryCarry } from './promptHistoryCarry'
 import { isClickOnOwnSurface } from '../../../../design/ownSurfaceClick'
 
@@ -71,8 +73,15 @@ type Props = {
   /** 这一镜提示词的 owner 读口（store 里此刻的值）：提示词框出生时按它读。设计实验室交 `fixedEditorOwner(提示词)`。 */
   promptSource: NomiEditorSource<string>
   keyframePromptSource?: NomiEditorSource<string>
+  framePromptSourceOf?: (frameId: string) => NomiEditorSource<string>
+  transitionPromptSourceOf?: (fromFrameId: string, toFrameId: string) => NomiEditorSource<string>
   keyframeDefaultModel?: Parameters<typeof resolveKeyframeModel>[1]
   keyframeMentions?: ReturnType<typeof useShotMentionSource>
+  projectId?: string | null
+  imageModelOptions?: ModelOption[]
+  frameImageUrls?: Readonly<Record<string, string>>
+  previousShotTail?: PreviousShotTailSource | null
+  onFrameUploadAsset?: (frameId: string, file: File) => void
   anchors: PlanAnchor[]
   modelOptions?: ModelOption[]
   exec?: ShotRowExec | undefined
@@ -193,26 +202,11 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
   const actionsTriggerRef = React.useRef<HTMLButtonElement | null>(null)
   const [variantsOpen, setVariantsOpen] = React.useState(false)
   const editorRef = React.useRef<Editor | null>(null)
-  const keyframeEditorRef = React.useRef<Editor | null>(null)
-  const keyframe = openingGeneratedFramePlan(shot) ?? { prompt: '' }
-  const keyframeEnabled = hasOpeningGeneratedFrame(shot)
-  const keyframeResolved = resolveKeyframeModel(shot, props.keyframeDefaultModel)
-  const keyframeMention = props.keyframeMentions
-  const keyframeRow: ReferenceRow = {
-    mode: keyframeResolved.mode,
-    archetype: keyframeResolved.archetype,
-    canSwitchMode: !hasUsableResult(exec?.keyframeNode) && exec?.status !== 'generating',
-  }
-  const keyframeNames = React.useMemo(() => referenceChipNamesOf(keyframe.referenceBindings), [keyframe.referenceBindings])
-  const keyframeHandlers = useKeyframeReferenceHandlers({
-    row: keyframeRow,
-    resolvedModel: keyframeResolved,
-    referenceByUrl: keyframeMention?.referenceByUrl ?? referenceByUrl,
-    onUpdate,
-  })
+  const shotKey = stableShotId(shot)
+  const isImageShot = shot.shotKind === 'image'
 
-  // 窗口化后这一行会随滚动卸载 / 重挂：编辑器的撤销历史按镜头 id 存在表里，重挂时接回（promptHistoryCarry）。
-  const carryPromptHistory = usePromptHistoryCarry(stableShotId(shot))
+  // 窗口化后这一行会随滚动卸载 / 重挂：编辑器的撤销历史按目标存在表里，重挂或切目标时接回（promptHistoryCarry）。
+  const carryPromptHistory = usePromptHistoryCarry(shotKey)
   // 点参考缩略图 = 在提示词光标处插一枚指向它的 @（画布节点同一手势、同一条 editor 命令）。
   const insertMention = React.useCallback((url: string) => {
     const editor = editorRef.current
@@ -230,12 +224,26 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
   const portrait = isPortraitBox(frameBox)
   const compactRow = useStoryboardRowDensity() === 'compact'
 
-  const isImageShot = shot.shotKind === 'image'
   // 档案按 (modelKey, modelVendor) 取：同名两家的档案/参数可以不同，按名字取会拿到另一家的模式表。
   const modelOption = findModelOptionByIdentifier(modelOptions ?? [], shot.modelKey, shot.modelVendor, orderedVendorKeys)
   const { variantId } = modelChoiceOnNode(shot, exec?.node)
   const resolved = resolveShotArchetypeMode(modelOption, { modeId: shot.modeId, variantId })
   const resolvedMode = resolved?.mode ?? null
+  const resolvedImageModels = React.useMemo(
+    () => props.imageModelOptions ?? (modelOptions ?? []).filter((option) => option.kind === 'image'),
+    [props.imageModelOptions, modelOptions],
+  )
+  const frameEditing = useShotFrameEditing({
+    shot,
+    isImageShot,
+    archetype: resolved?.archetype ?? null,
+    mode: resolvedMode,
+    modelOption,
+    frameImageUrls: props.frameImageUrls,
+    keyframeResultUrl: exec?.keyframeNode?.result?.url,
+    onUpdate,
+  })
+  const { activeFrame, activeFrameIndex, frameDisplay, activeTransition, pickingPair } = frameEditing
   const sentAspect = storyboardSentAspect(aspect, { ...shot, variantId }, modelOption, resolvedMode)
   // 当前模式用不上的参考图：一句话点名（模式名与下拉同一个出口；换哪个模式才带得上也说出来）。
   // 行上摆着的、想从提示词里放进来的，说的是同一句；模型认不出方式时说模型。
@@ -357,15 +365,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
             </>
           ) : null}
           {props.onLocateInCanvas ? <MenuItem icon={<IconFocus2 size={13} stroke={1.8} />} label={t('storyboardEditor.rowMenu.locateInCanvas')} onClick={() => { props.onLocateInCanvas?.(); closeMenus() }} /> : null}
-          <span className="my-0.5 h-px bg-nomi-line-soft" aria-hidden />
-          {shot.shotKind !== 'image' ? (
-            <DesignSwitch
-              checked={keyframeEnabled}
-              label={t('storyboardEditor.keyframeFirst')}
-              onChange={(event) => { const enabled = event.currentTarget.checked; onUpdate((latest) => setOpeningGeneratedFrameEnabled(latest, enabled)) }}
-            />
-          ) : null}
-          {/* 画幅不再住这里：参数面板里「比例」那一组就是它的家（选回整片默认 = 收回覆盖）。 */}
+          {/* 画幅不再住这里：参数面板里「比例」那一组就是它的家；首帧总开关已移到分镜表表头。 */}
           {onToggleFrozen ? <MenuItem icon={<IconLock size={13} stroke={1.8} />} label={t('storyboardEditor.frame.freeze')} onClick={() => { onToggleFrozen(); closeMenus() }} /> : null}
           <span className="my-0.5 h-px bg-nomi-line-soft" aria-hidden />
           <MenuItem icon={<IconTrash size={13} stroke={1.8} />} label={t('storyboardEditor.rowMenu.deleteUndoable')} danger onClick={() => { onRemove(); closeMenus() }} />
@@ -444,129 +444,169 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
         </span>
       ) : null}
 
-      {/* 图片+视频镜：首帧图提示词在视频提示词之前（v5 已有，v6 不动这块的语义）。 */}
-      {keyframeEnabled ? (
-        <>
-          <div className="text-micro text-nomi-ink-40">{t('storyboardEditor.keyframePrompt')}</div>
-          <div className="rounded-nomi-sm border border-nomi-line bg-nomi-paper" data-storyboard-keyframe-block>
-            <ShotReferenceStrip
-              mode={keyframeResolved.mode}
-              archetype={keyframeResolved.archetype}
-              bindings={keyframe.referenceBindings}
-              requireAll
-              onEdit={keyframeHandlers.onEdit}
-              onRemove={keyframeHandlers.onRemove}
-              onInsertMention={url => keyframeEditorRef.current?.chain().focus().insertAssetMention(url, (keyframeMention?.currentReferenceUrls.indexOf(url) ?? -1) + 1 || undefined).run()}
-              canSwitchMode={keyframeRow.canSwitchMode}
-              notice={keyframeHandlers.notice}
-              layout={{ placement: 'above' }}
-            />
-            <ReferenceNamesContext.Provider value={keyframeNames}>
-              <PromptEditor
-                owner={{
-                  ...(props.keyframePromptSource ?? { id: keyframePromptId(stableShotId(shot)), subscribe: () => () => {}, getSnapshot: () => keyframe.prompt ?? '' }),
-                  write: keyframeHandlers.writePrompt,
-                }}
-                ariaLabel={t('storyboardEditor.keyframePromptAria', { index: shot.index })}
-                placeholder={t('storyboardEditor.keyframePromptPlaceholder')}
-                className="px-2 py-2 text-body-sm leading-normal [&_.ProseMirror]:min-h-[42px]"
-                mentionCandidates={keyframeMention?.currentReferenceUrls}
-                mentionSearch={keyframeMention?.mentionSearch}
-                refusedMentions={keyframeHandlers.refusedMentions}
-                onMentionSelect={keyframeMention?.onMentionSelect}
-                mentionUpload={keyframeMention?.mentionUpload}
-                onReady={editor => { keyframeEditorRef.current = editor }}
-              />
-            </ReferenceNamesContext.Provider>
-          </div>
-          <div className="text-micro text-nomi-ink-40">{t('storyboardEditor.videoPrompt')}</div>
-        </>
+      {!isImageShot ? <ShotHeadingBar shot={shot} display={frameDisplay} /> : null}
+
+      {/* 单行画面条：点哪张改哪张，点「视频」回动作与运镜；张数多时只滚缩略图区，行尾两颗按钮常驻可见。 */}
+      {!isImageShot ? (
+        <ShotFrameStrip
+          shotIndex={shot.index}
+          display={frameDisplay}
+          activeTarget={activeFrame ? { kind: 'frame', frameId: activeFrame.id } : { kind: 'video' }}
+          frameImageUrls={frameEditing.mergedFrameImageUrls}
+          hasInactiveDraft={Boolean(shot.inactiveFirstFrameDraft)}
+          pickingPair={pickingPair}
+          onSelectVideo={frameEditing.selectVideo}
+          onSelectFrame={frameEditing.selectFrame}
+          onTogglePairPick={frameEditing.togglePairPick}
+          onAddFrame={frameEditing.addFrame}
+          onRestoreDraft={frameEditing.restoreDraft}
+          onMoveFrame={frameEditing.moveFrame}
+        />
       ) : null}
 
-      {/* composer：提示词 + 底栏，一个框，撑满内容列剩余高度——底栏和「生成」因此永远在右下角、每行同一位置。 */}
-      <div className={cn('flex min-h-0 flex-1 flex-col rounded-nomi-sm border', promptInvalid ? 'border-workbench-danger bg-nomi-paper' : 'border-nomi-line-soft bg-nomi-ink-05/35 focus-within:border-nomi-line focus-within:bg-nomi-paper')}>
-        {sourceSegment ? (
-          <div className="flex items-center gap-1.5 border-b border-nomi-line-soft px-2.5 py-1.5" data-storyboard-source-segment={sourceSegment.id} data-storyboard-prompt-origin={sourceSegment.edited ? 'script-edited' : 'script-derived'}>
-            {sourceSegment.onClick ? (
-              <button type="button" onClick={sourceSegment.onClick} className="rounded-pill bg-nomi-accent-soft px-1.5 py-0.5 text-micro text-nomi-accent hover:underline">
-                {sourceSegment.id}
-              </button>
+      {/* 单一提示词框：全镜永远只有这一个框，视频态改运镜/过渡、点缩略图原地切为改那张画面。 */}
+      <div
+        data-storyboard-single-editor={activeFrame ? `frame:${activeFrame.id}` : 'video'}
+        className={cn('flex min-h-0 flex-1 flex-col rounded-nomi-sm border', promptInvalid && !activeFrame ? 'border-workbench-danger bg-nomi-paper' : 'border-nomi-line-soft bg-nomi-ink-05/35 focus-within:border-nomi-line focus-within:bg-nomi-paper')}
+      >
+        {activeFrame ? (
+          <ShotActiveFrameEditor
+            shot={shot}
+            shotKey={shotKey}
+            frame={activeFrame}
+            frameIndex={activeFrameIndex}
+            frameCount={frameDisplay.totalCount}
+            aspect={aspect}
+            projectId={props.projectId ?? null}
+            exec={exec}
+            imageModelOptions={resolvedImageModels}
+            defaultImageModel={props.keyframeDefaultModel}
+            keyframeMention={props.keyframeMentions}
+            referenceByUrl={referenceByUrl}
+            framePromptSource={
+              props.framePromptSourceOf
+                ? props.framePromptSourceOf(activeFrame.id)
+                : activeFrameIndex === 0
+                  ? props.keyframePromptSource
+                  : undefined
+            }
+            previousShotTail={props.previousShotTail}
+            onUpdate={onUpdate}
+            onUploadAsset={props.onFrameUploadAsset ? (file) => props.onFrameUploadAsset?.(activeFrame.id, file) : undefined}
+            onMoveLeft={() => frameEditing.moveFrame(activeFrame.id, activeFrameIndex - 1)}
+            onMoveRight={() => frameEditing.moveFrame(activeFrame.id, activeFrameIndex + 1)}
+            onDeleteFrame={() => frameEditing.deleteFrame(activeFrame.id)}
+            onGenerateImage={activeFrameIndex === 0 && !statusTag ? onGenerate : undefined}
+            generating={props.actionBusy || exec?.status === 'generating'}
+          />
+        ) : (
+          <>
+            {sourceSegment ? (
+              <div className="flex items-center gap-1.5 border-b border-nomi-line-soft px-2.5 py-1.5" data-storyboard-source-segment={sourceSegment.id} data-storyboard-prompt-origin={sourceSegment.edited ? 'script-edited' : 'script-derived'}>
+                {sourceSegment.onClick ? (
+                  <button type="button" onClick={sourceSegment.onClick} className="rounded-pill bg-nomi-ink-10 px-1.5 py-0.5 text-micro text-nomi-ink hover:underline">
+                    {sourceSegment.id}
+                  </button>
+                ) : (
+                  <span className="rounded-pill bg-nomi-ink-10 px-1.5 py-0.5 text-micro text-nomi-ink">{sourceSegment.id}</span>
+                )}
+                <span className="text-micro text-nomi-ink-40">
+                  {sourceSegment.edited ? t('storyboardEditor.scriptProvenance.edited') : t('storyboardEditor.scriptProvenance.original')}
+                </span>
+              </div>
+            ) : null}
+
+            {!isImageShot && frameDisplay.supportsTransitions && activeTransition ? (
+              <ShotTransitionEditor
+                shot={shot}
+                shotKey={shotKey}
+                pairs={frameDisplay.transitionPairs}
+                active={activeTransition}
+                onSelectPair={frameEditing.setSelectedTransitionKey}
+                sourceOf={props.transitionPromptSourceOf}
+                onUpdate={onUpdate}
+              />
             ) : (
-              <span className="rounded-pill bg-nomi-accent-soft px-1.5 py-0.5 text-micro text-nomi-accent">{sourceSegment.id}</span>
+              <>
+                <ShotReferenceStrip
+                  mode={referenceRow.mode}
+                  archetype={referenceRow.archetype}
+                  bindings={shot.referenceBindings}
+                  onEdit={editReferences}
+                  onRemove={(slotKey, url) => {
+                    referenceNotice.clear()
+                    editReferences((latest) => {
+                      const next = removeReferenceWithMention(latest.prompt, latest.referenceBindings, slotKey, url)
+                      return next ? { referenceBindings: next.bindings, ...(next.prompt !== latest.prompt ? { prompt: next.prompt } : {}) } : {}
+                    })
+                  }}
+                  onInsertMention={mentionSearch ? insertMention : undefined}
+                  mention={mentionSearch ? { search: mentionSearch, upload: mentionUpload, start: startMention } : undefined}
+                  canSwitchMode={referenceRow.canSwitchMode}
+                  notice={referenceNotice}
+                  planned={exec?.plannedFirstFrame ?? null}
+                  layout={{ placement: 'above' }}
+                />
+                <ReferenceNamesContext.Provider value={referenceChipNames}>
+                <PromptSkeletonSegments
+                  promptSource={promptSource}
+                  profile={storyboardProfile}
+                  ranges={shot.promptSegments}
+                  onChange={(edit) => {
+                    referenceNotice.clear()
+                    editReferences((latest) => {
+                      const { prompt: nextPrompt, ranges } = edit(latest)
+                      return { prompt: nextPrompt, promptSegments: ranges, ...followMentions(referenceRow, latest, nextPrompt, referenceByUrl).patch }
+                    })
+                  }}
+                  editorProps={{
+                    ariaLabel: t('storyboardEditor.promptAria', { index: shot.index }),
+                    placeholder: isImageShot ? t('storyboardEditor.imagePromptPlaceholder') : t('storyboardEditor.videoPromptPlaceholder'),
+                    // 至少两行、最多约五行，超出在框里滚动——行高由视觉列定，提示词不把行撑高。
+                    className: 'flex-1 px-2.5 py-2 text-body-sm leading-normal [&_.ProseMirror]:min-h-[42px] [&_.ProseMirror]:max-h-[105px] [&_.ProseMirror]:overflow-y-auto',
+                    mentionCandidates: currentRefUrls,
+                    mentionSearch,
+                    refusedMentions: (nextPrompt) => {
+                      const latest = onUpdate(() => ({}))
+                      const refused = latest ? followMentions(referenceRow, latest, nextPrompt, referenceByUrl).refused : []
+                      const [first] = refused
+                      // 去掉图的这一笔马上也会走到 onChange，那里先清掉上一句；说话排在它后面。
+                      if (first) queueMicrotask(() => {
+                        if (first.status === 'no-slot') referenceNotice.show(unusedReferenceText(first.name || t('storyboardEditor.unnamed')))
+                        else referenceNotice.showRefused(first)
+                      })
+                      return refused.map((reference) => reference.url)
+                    },
+                    onMentionSelect,
+                    mentionUpload,
+                    onReady: (editor) => { editorRef.current = editor; carryPromptHistory(editor) },
+                  }}
+                />
+                </ReferenceNamesContext.Provider>
+              </>
             )}
-            <span className="text-micro text-nomi-ink-40">
-              {sourceSegment.edited ? t('storyboardEditor.scriptProvenance.edited') : t('storyboardEditor.scriptProvenance.original')}
-            </span>
-          </div>
-        ) : null}
-        <ShotReferenceStrip
-          mode={referenceRow.mode}
-          archetype={referenceRow.archetype}
-          bindings={shot.referenceBindings}
-          onEdit={editReferences}
-          onRemove={(slotKey, url) => {
-            referenceNotice.clear()
-            editReferences((latest) => {
-              const next = removeReferenceWithMention(latest.prompt, latest.referenceBindings, slotKey, url)
-              return next ? { referenceBindings: next.bindings, ...(next.prompt !== latest.prompt ? { prompt: next.prompt } : {}) } : {}
-            })
-          }}
-          onInsertMention={mentionSearch ? insertMention : undefined}
-          mention={mentionSearch ? { search: mentionSearch, upload: mentionUpload, start: startMention } : undefined}
-          canSwitchMode={referenceRow.canSwitchMode}
-          notice={referenceNotice}
-          planned={exec?.plannedFirstFrame ?? null}
-          layout={{ placement: 'above' }}
-        />
-        <ReferenceNamesContext.Provider value={referenceChipNames}>
-        <PromptSkeletonSegments
-          promptSource={promptSource}
-          profile={storyboardProfile}
-          ranges={shot.promptSegments}
-          onChange={(edit) => {
-            referenceNotice.clear()
-            editReferences((latest) => {
-              const { prompt: nextPrompt, ranges } = edit(latest)
-              return { prompt: nextPrompt, promptSegments: ranges, ...followMentions(referenceRow, latest, nextPrompt, referenceByUrl).patch }
-            })
-          }}
-          editorProps={{
-            ariaLabel: t('storyboardEditor.promptAria', { index: shot.index }),
-            placeholder: isImageShot ? t('storyboardEditor.imagePromptPlaceholder') : t('storyboardEditor.videoPromptPlaceholder'),
-            // 至少两行、最多约五行，超出在框里滚动——行高由视觉列定，提示词不把行撑高。
-            className: 'flex-1 px-2.5 py-2 text-body-sm leading-normal [&_.ProseMirror]:min-h-[42px] [&_.ProseMirror]:max-h-[105px] [&_.ProseMirror]:overflow-y-auto',
-            mentionCandidates: currentRefUrls,
-            mentionSearch,
-            refusedMentions: (nextPrompt) => {
-              const latest = onUpdate(() => ({}))
-              const refused = latest ? followMentions(referenceRow, latest, nextPrompt, referenceByUrl).refused : []
-              const [first] = refused
-              // 去掉图的这一笔马上也会走到 onChange，那里先清掉上一句；说话排在它后面。
-              if (first) queueMicrotask(() => {
-                if (first.status === 'no-slot') referenceNotice.show(unusedReferenceText(first.name || t('storyboardEditor.unnamed')))
-                else referenceNotice.showRefused(first)
-              })
-              return refused.map((reference) => reference.url)
-            },
-            onMentionSelect,
-            mentionUpload,
-            onReady: (editor) => { editorRef.current = editor; carryPromptHistory(editor) },
-          }}
-        />
-        </ReferenceNamesContext.Provider>
-        <ShotComposerBar
-          shot={shot}
-          variantId={variantId}
-          modelOptions={modelOptions}
-          aspect={aspect}
-          onChangeAspect={onChangeAspect}
-          onUpdate={onUpdate}
-          onGenerate={statusTag ? undefined : onGenerate}
-          generating={props.actionBusy || exec?.status === 'generating'}
-          generateDisabled={missingRequired}
-          generateDisabledReason={missingRequiredTitle}
-          statusTag={statusTag}
-        />
+            <ShotComposerBar
+              shot={shot}
+              variantId={variantId}
+              modelOptions={modelOptions}
+              aspect={aspect}
+              onChangeAspect={onChangeAspect}
+              onUpdate={onUpdate}
+              onGenerate={statusTag ? undefined : onGenerate}
+              generating={props.actionBusy || exec?.status === 'generating'}
+              generateDisabled={missingRequired}
+              generateDisabledReason={missingRequiredTitle}
+              statusTag={statusTag}
+              changePair={frameDisplay.canChangePair ? {
+                picking: pickingPair !== null,
+                pickedCount: pickingPair?.length ?? 0,
+                onStart: frameEditing.startPairPick,
+                onCancel: frameEditing.cancelPairPick,
+                onConfirm: frameEditing.confirmPairPick,
+              } : null}
+            />
+          </>
+        )}
       </div>
 
       {/* 参考已变警示行：只报事实 + 给一键补跑，绝不自动跑。 */}

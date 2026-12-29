@@ -22,6 +22,8 @@ import { CANVAS_FRAME_CELL_HEIGHT, CANVAS_FRAME_CELL_WIDTH } from './canvasFrame
 import { CANVAS_ADD_CELL_HEIGHT, CANVAS_ADD_CELL_WIDTH } from './canvasAddMenu/canvasAddMenuLabKit'
 import { EDITING_STATES } from './editing/editingStates'
 import { STORYBOARD_STATES } from './storyboard/storyboardStates'
+import { STORYBOARD_FRAMES_STATES } from './storyboardFrames/storyboardFramesStates'
+import { FRAMES_STAGE_HEIGHT, FRAMES_STAGE_WIDTH } from './storyboardFrames/storyboardFramesLabKit'
 import { STORYBOARD_REUSE_STATES } from './storyboardReuse/storyboardReuseStates'
 import { STORYBOARD_BATCH_STATES } from './storyboardBatch/storyboardBatchStates'
 import { STAGE_HEIGHT, STAGE_WIDTH } from './storyboard/storyboardLabKit'
@@ -104,6 +106,12 @@ export const LAB_SCREENS: readonly LabScreen[] = [
     label: '分镜表 v6',
     states: STORYBOARD_STATES,
     cell: { width: STAGE_WIDTH, height: STAGE_HEIGHT + 120 },
+  },
+  {
+    id: 'storyboard-frames',
+    label: '分镜 · 多画面单框（#99）',
+    states: STORYBOARD_FRAMES_STATES,
+    cell: { width: FRAMES_STAGE_WIDTH, height: FRAMES_STAGE_HEIGHT },
   },
   {
     id: 'storyboard-reuse',

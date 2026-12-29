@@ -62,13 +62,16 @@ describe('分镜行：参数与参考复用画布那一套，不许再造第二�
     expect(row).toContain("placement: 'above'")
   })
 
-  it('keyframe has its own shared reference strip before the video prompt', () => {
-    const block = row.slice(row.indexOf('data-storyboard-keyframe-block'), row.indexOf("t('storyboardEditor.videoPrompt')"))
-    expect(block).toContain('<ShotReferenceStrip')
-    expect(block).toContain('bindings={keyframe.referenceBindings}')
-    expect(block).toContain('mode={keyframeResolved.mode}')
-    expect(block).toContain('<PromptEditor')
-    expect(row.match(/<ShotReferenceStrip\b/g)).toHaveLength(2)
+  it('一镜只有一个提示词框：单行画面条切换编辑目标，旧上下叠放的首帧框与行内首帧开关已删', () => {
+    expect(row).toContain('<ShotFrameStrip')
+    expect(row).toContain('<ShotActiveFrameEditor')
+    expect(row).not.toContain('data-storyboard-keyframe-block')
+    expect(row).not.toContain('keyframeFirst')
+    expect(row).not.toContain('DesignSwitch')
+    const activeFrameEditor = stripComments(read('src/workbench/creation/storyboard/shotRow/ShotActiveFrameEditor.tsx'))
+    expect(activeFrameEditor).toContain('<ShotReferenceStrip')
+    expect(activeFrameEditor).toContain('<PromptEditor')
+    expect(row.match(/<ShotReferenceStrip\b/g)).toHaveLength(1)
   })
 
   it('旧的参考列 / 让位表 / 宽窄参考列整套已删，不许复活', () => {

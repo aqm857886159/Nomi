@@ -27,8 +27,7 @@ import {
   type WorkspaceProjectRecordV2,
 } from "./workspaceTypes";
 import { logWarn } from "../logging/logger";
-import { protectTimelineAspects } from "./workspaceTimelineAspects";
-import { protectStoryboardFrames } from "./workspaceStoryboardFrames";
+import { protectManifestSidecars } from "./workspaceStoryboardFrames";
 import { mayContainBuildArtifactUrl } from "../shared/buildArtifactUrl";
 import { collectBuildArtifactUrls, createBuildArtifactRewriter, keepBuildArtifactUrl, rejectNewBuildArtifactUrl } from "./buildArtifactMigration";
 import { applyInitializeWorkspace, workspaceSubdirs, ensureWorkspaceFoldersAsync, type InitializeWorkspaceInput } from "./workspaceManifestInit";
@@ -408,9 +407,7 @@ function createMutationContext(
       assertProjectId(normalizeWorkspaceProjectRecord(inputRecord), "backup");
       const identity = effectiveIdentity();
       assertCandidateIdentity(inputRecord, identity, "backup");
-      const initial = !mainRawBaseline && !backupRawBaseline
-        ? protectStoryboardFrames(protectTimelineAspects(inputRecord))
-        : inputRecord;
+      const initial = !mainRawBaseline && !backupRawBaseline ? protectManifestSidecars(inputRecord) : inputRecord;
       const saved = persistValidated(workspaceProjectBackupFile(transaction.canonicalRootPath), initial, "backup", identity);
       // 打开项目只补备份时不会调用 replace，仍需在真正写盘前核对原目录。
       if (options.sync?.kind === "identity" && frozenCurrent) {
@@ -451,13 +448,7 @@ function createMutationContext(
             ).value;
       // 改身份等原样搬运保留原件。只有提交新内容时才重新生成兼容字段，先合并外层再清除已删的画幅。
       const contentChanged = options.sync?.kind !== "viewports" && "payload" in nextRaw && nextRaw.payload !== mainRawBaseline?.payload && nextRaw.payload !== backupRawBaseline?.payload;
-      const value = contentChanged
-        ? protectStoryboardFrames(
-            protectTimelineAspects(persistedValue, mainRawBaseline, frozenCurrent),
-            mainRawBaseline,
-            frozenCurrent,
-          )
-        : persistedValue;
+      const value = contentChanged ? protectManifestSidecars(persistedValue, mainRawBaseline, frozenCurrent) : persistedValue;
       const saved = persistValidated(transaction.manifestPath, value, "manifest", authoritativeIdentity);
       if (options.sync) transaction.sync = { ...options.sync, id: saved.record.id, revision: saved.record.revision };
       manifestReplaced = true;

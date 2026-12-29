@@ -9,8 +9,10 @@ import type { ArchetypeMode, ArchetypeReferenceSlot, ModelArchetype } from '../.
 import type { PlanAnchor, PlanModelChoice, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import {
   collectShotFrameBindings,
+  frameImagePlanFromSource,
   hasOpeningGeneratedFrame,
   openingFramePlanOrDraft,
+  shotFrameById,
   type FrameImagePlan,
 } from '../../../../../electron/shared/storyboard/shotFrames'
 import { visualAnchorKindOfPlan } from '../../../../../electron/shared/visualAnchorKind'
@@ -47,22 +49,40 @@ export function keyframePromptId(shotKey: string): string {
   return `keyframe:${shotKey}`
 }
 
+export function framePromptId(shotKey: string, frameId: string): string {
+  return `frame:${shotKey}:${frameId}`
+}
+
+export function transitionPromptId(shotKey: string, fromFrameId: string, toFrameId: string): string {
+  return `transition:${shotKey}:${fromFrameId}:${toFrameId}`
+}
+
 type KeyframeModelTarget = Pick<FrameImagePlan, 'modelKey' | 'modelVendor' | 'modeId' | 'variantId'>
 
-/** Resolve the image prerequisite independently of the video's model. */
-export function resolveKeyframeModel(shot: PlanShot, defaults: KeyframeModelTarget = {}) {
-  const keyframe = openingFramePlanOrDraft(shot) ?? undefined
-  const target = keyframe?.modelKey ? keyframe : defaults
-  const modeId = keyframe?.modeId ?? target.modeId
-  const variantId = keyframe?.modelKey ? keyframe.variantId : target.variantId
+function resolveFrameImagePlanModel(plan: FrameImagePlan | undefined, defaults: KeyframeModelTarget = {}) {
+  const target = plan?.modelKey ? plan : defaults
+  const modeId = plan?.modeId ?? target.modeId
+  const variantId = plan?.modelKey ? plan.variantId : target.variantId
   const archetype = resolveModelArchetype({ modelKey: target.modelKey ?? '', vendorKey: target.modelVendor }, { variant: { variantId, modelId: target.modelKey } })
-  const inputs: ModeInput[] = Object.keys(keyframe?.referenceBindings ?? {}).flatMap(key => {
+  const inputs: ModeInput[] = Object.keys(plan?.referenceBindings ?? {}).flatMap(key => {
     const kind = key as ArchetypeReferenceSlotKind
     const asset = SLOT_ACCEPTS[kind]?.[0]
-    return asset ? bindingsOf(keyframe?.referenceBindings, key).map(() => ({ slots: [kind], asset })) : []
+    return asset ? bindingsOf(plan?.referenceBindings, key).map(() => ({ slots: [kind], asset })) : []
   })
   const mode = archetype ? modeForInputs(archetype, inputs, modeId ? { modeId, chosenBy: 'unknown' } : null).mode : null
   return { modelKey: target.modelKey, modelVendor: target.modelVendor, modeId: mode?.id ?? modeId, variantId, archetype, mode }
+}
+
+/** Resolve the image prerequisite independently of the video's model. */
+export function resolveKeyframeModel(shot: PlanShot, defaults: KeyframeModelTarget = {}) {
+  return resolveFrameImagePlanModel(openingFramePlanOrDraft(shot) ?? undefined, defaults)
+}
+
+/** Resolve the image model for any generated frame by ID. */
+export function resolveFrameModel(shot: PlanShot, frameId: string, defaults: KeyframeModelTarget = {}) {
+  const frame = shotFrameById(shot, frameId)
+  const plan = frame?.source.kind === 'generate' ? frameImagePlanFromSource(frame.source) : undefined
+  return resolveFrameImagePlanModel(plan, defaults)
 }
 
 export function keyframeNodeModel(node: GenerationCanvasNode | null | undefined): KeyframeModelTarget {

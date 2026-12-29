@@ -396,6 +396,29 @@ describe('分镜多画面存盘：旧项目迁移与 0.25.1 往返', () => {
     const reopenedNode = findShotFrameNode(useGenerationCanvasStore.getState().nodes, manifest.designId, reopenedShot1, 'frame-1')
     expect(reopenedNode?.result).toEqual(adoptedFrameNode.result)
     expect(reopenedNode?.history).toEqual(adoptedFrameNode.history)
+
+    // 4. 回到 0.25.1 又在同一镜（shot-1）新开/改了首帧再保存：两样都不丢，0.25.1 那张放成第一张画面，
+    //    原来的 5 张按原顺序跟在后面，编号不撞且原过渡词与首尾选择保留
+    simulateV0251EditAndSave(folder, (shots) =>
+      shots.map((shot) => (shot.shotId === 'shot-1'
+        ? { ...shot, keyframe: { enabled: true, prompt: '在 0.25.1 新开的首帧', modelKey: 'gpt-image-2' } }
+        : shot)),
+    )
+    await openAt(folder, manifest.projectId)
+    const reopenedAfterBoth = useWorkbenchStore.getState().storyboardDesignsByDocumentId[manifest.documentId]
+      ?.find((item) => item.id === manifest.designId)
+    const mergedShot1 = reopenedAfterBoth!.plan.shots[0]
+    expect(mergedShot1.frames).toHaveLength(frames.length + 1)
+    expect(mergedShot1.frames?.[0].source).toEqual({
+      kind: 'generate',
+      prompt: '在 0.25.1 新开的首帧',
+      modelKey: 'gpt-image-2',
+    })
+    expect(mergedShot1.frames?.slice(1)).toEqual(frames)
+    const mergedIds = (mergedShot1.frames ?? []).map((frame) => frame.id)
+    expect(new Set(mergedIds).size).toBe(mergedIds.length)
+    expect(mergedShot1.frameTransitions).toEqual(frameTransitions)
+    expect(mergedShot1.endpointChoice).toEqual(endpointChoice)
   })
 
   it('0.25.1 删镜、串项目外层副本或清空画面后绝不误回填，普通新版编辑保存仍正常', async () => {

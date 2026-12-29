@@ -30,6 +30,7 @@ import { isPreviewAspectRatio } from '../../preview/previewAspectRatios'
 import { planDefaultAspect } from '../../generationCanvas/agent/storyboardShotScope'
 import StoryboardAnchorZone from './anchorZone/StoryboardAnchorZone'
 import StoryboardFilmAspect from './StoryboardFilmAspect'
+import StoryboardFilmFirstFrameSwitch from './StoryboardFilmFirstFrameSwitch'
 import { NodePointerReturnDock } from '../../ai/pointer/NodePointerReturnDock'
 import { requestResidentComposerFocus } from '../../ai/residentComposerFocus'
 import StoryboardShotTable from './StoryboardShotTable'
@@ -336,6 +337,11 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
     const running = batch.runnable
     void guardMaterialize(running, context => runStoryboardBatch(context, running))
   }
+  const onGenerateSelected = (selected: StoryboardRowRuntime[]): void => {
+    const running = deriveStoryboardBatch(selected).runnable
+    if (running.length === 0) return
+    void guardMaterialize(running, (context) => runStoryboardBatch(context, running))
+  }
   /**
    * 「交给 Agent 改」（§2.7）：把选中的镜头挂成常驻 Agent 的引用，用户接着用人话说要改什么。
    * 改表本身：软件里的助手走 `update_shots`，外部助手走 `patch_shots`。
@@ -511,6 +517,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
               if (isPreviewAspectRatio(aspect)) useWorkbenchStore.getState().setCompositionAspect(aspect, 'storyboard')
               return next
             }} />
+            <StoryboardFilmFirstFrameSwitch plan={plan} onChange={editPlan} />
           </div>
           {filterAnchorId ? (() => {
             const anchor = plan.anchors.find((candidate) => candidate.id === filterAnchorId)
@@ -544,6 +551,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
               onStoryboardShotSelect={onStoryboardShotSelect}
               onAgentHandoff={onAgentHandoff}
               onGenerateRow={onGenerateRow}
+              onGenerateSelected={onGenerateSelected}
               onRegenerateRow={onRegenerateRow}
               onRecoverRow={onRecoverRow}
               onToggleFrozenRow={onToggleFrozenRow}

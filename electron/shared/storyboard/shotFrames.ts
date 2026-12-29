@@ -250,6 +250,55 @@ export function migrateLegacyShotKeyframeInput(raw: unknown): unknown {
   return rest
 }
 
+/**
+ * 同一镜同时存在新版外层归档（`storyboardFramesV1`）与旧版写回的 `keyframe`（用户回到 0.25.1
+ * 新开或改了首帧）时，两样都不丢：旧版那张放成第一张画面，原归档画面按原顺序紧跟在后，编号不撞。
+ */
+export function mergeLegacyKeyframeWithArchivedFrames(
+  legacyKeyframe: unknown,
+  archived: {
+    frames?: readonly ShotFrame[]
+    frameTransitions?: readonly FrameTransition[]
+    endpointChoice?: ShotEndpointChoice
+    inactiveFirstFrameDraft?: FrameImagePlan
+  },
+): {
+  frames?: ShotFrame[]
+  frameTransitions?: FrameTransition[]
+  endpointChoice?: ShotEndpointChoice
+  inactiveFirstFrameDraft?: FrameImagePlan
+} | null {
+  const parsed = legacyKeyframeSchema.passthrough().safeParse(legacyKeyframe)
+  if (!parsed.success) return null
+  const plan = cleanImagePlan(parsed.data)
+  const existingFrames = archived.frames ? (structuredClone(archived.frames) as ShotFrame[]) : []
+  const transitions = archived.frameTransitions ? (structuredClone(archived.frameTransitions) as FrameTransition[]) : undefined
+  const endpointChoice = archived.endpointChoice ? (structuredClone(archived.endpointChoice) as ShotEndpointChoice) : undefined
+  const inactiveDraft = archived.inactiveFirstFrameDraft ? (structuredClone(archived.inactiveFirstFrameDraft) as FrameImagePlan) : undefined
+
+  if (parsed.data.enabled === true || hasAuthoredFramePlan(plan)) {
+    const id = existingFrames.some((frame) => frame.id === LEGACY_KEYFRAME_FRAME_ID)
+      ? nextShotFrameId(existingFrames)
+      : LEGACY_KEYFRAME_FRAME_ID
+    const legacyFrame: ShotFrame = {
+      id,
+      source: { kind: 'generate', ...plan },
+    }
+    return {
+      frames: [legacyFrame, ...existingFrames],
+      ...(transitions ? { frameTransitions: transitions } : {}),
+      ...(endpointChoice ? { endpointChoice } : {}),
+      ...(inactiveDraft ? { inactiveFirstFrameDraft: inactiveDraft } : {}),
+    }
+  }
+  return {
+    ...(existingFrames.length > 0 ? { frames: existingFrames } : {}),
+    ...(transitions ? { frameTransitions: transitions } : {}),
+    ...(endpointChoice ? { endpointChoice } : {}),
+    ...(inactiveDraft ? { inactiveFirstFrameDraft: inactiveDraft } : {}),
+  }
+}
+
 /** 该镜已记录的全部画面（保持原始顺序；无则空数组）。 */
 export function shotFramesOf(shot: Pick<ShotFrameFields, 'frames'>): readonly ShotFrame[] {
   return shot.frames ?? []
@@ -393,6 +442,140 @@ export function patchShotFrameById(
   const updated = edit(existing[index]!)
   if (updated === existing[index]) return {}
   return { frames: existing.map((frame, i) => (i === index ? updated : frame)) }
+}
+
+/** 在指定生成帧上合并更新图片草稿字段（提示词、模型、参数、#2300 角色图与 autoReferenced）。 */
+export function patchGeneratedFramePlanById(
+  shot: ShotFrameFields,
+  frameId: string,
+  patch: Partial<FrameImagePlan>,
+): Pick<ShotFrameFields, 'frames'> {
+  return patchShotFrameById(shot, frameId, (frame) => {
+    if (frame.source.kind !== 'generate') return frame
+    const nextPlan = cleanImagePlan({ ...frameImagePlanFromSource(frame.source), ...patch })
+    return { ...frame, source: { kind: 'generate', ...nextPlan } }
+  })
+}
+
+/** 在末尾追加一张空白生成画面，不自动触发生成；返回补丁与新帧 ID。 */
+export function appendEmptyGeneratedFrame(
+  shot: ShotFrameFields,
+  reserved?: ReadonlySet<string>,
+): { patch: Pick<ShotFrameFields, 'frames'>; frameId: string } {
+  const existing = shot.frames ?? []
+  const frameId = nextShotFrameId(existing, reserved)
+  const created: GeneratedShotFrame = { id: frameId, source: { kind: 'generate', prompt: '' } }
+  return {
+    frameId,
+    patch: { frames: [...existing, created] },
+  }
+}
+
+/** 删除指定画面并清理指向它的首尾选择与过渡词；返回下一焦点帧（优先后一帧，再前一帧，空则回视频）。 */
+export function removeShotFrameById(
+  shot: ShotFrameFields,
+  frameId: string,
+): { patch: ShotFramePatch; nextFocusFrameId: string | null } {
+  const existing = shot.frames ?? []
+  const index = existing.findIndex((frame) => frame.id === frameId)
+  if (index < 0) return { patch: {}, nextFocusFrameId: null }
+  const nextFrames = existing.filter((frame) => frame.id !== frameId)
+  const remainingIds = new Set(nextFrames.map((frame) => frame.id))
+  const nextFocusFrameId = nextFrames[index]?.id ?? nextFrames[index - 1]?.id ?? null
+  return {
+    nextFocusFrameId,
+    patch: {
+      frames: nextFrames.length > 0 ? nextFrames : undefined,
+      ...pruneDependentFrameRefs(shot, remainingIds),
+    },
+  }
+}
+
+/** 按稳定帧 ID 重排画面顺序；保留已有 `endpointChoice` 的帧身份（按新序推导首尾）。 */
+export function moveShotFrameById(
+  shot: ShotFrameFields,
+  frameId: string,
+  toIndex: number,
+): ShotFramePatch {
+  const existing = shot.frames ?? []
+  const fromIndex = existing.findIndex((frame) => frame.id === frameId)
+  if (fromIndex < 0) return {}
+  const clamped = Math.max(0, Math.min(existing.length - 1, toIndex))
+  if (clamped === fromIndex) return {}
+  const next = [...existing]
+  const [moved] = next.splice(fromIndex, 1)
+  next.splice(clamped, 0, moved!)
+  // 如果存在手动首尾选择，把两枚帧 ID 归一到新序下的 [前, 后]，确保展示与存储一致。
+  let nextEndpoint = shot.endpointChoice
+  if (nextEndpoint) {
+    const a = next.findIndex((frame) => frame.id === nextEndpoint!.frameIds[0])
+    const b = next.findIndex((frame) => frame.id === nextEndpoint!.frameIds[1])
+    if (a >= 0 && b >= 0 && a > b) {
+      nextEndpoint = { ...nextEndpoint, frameIds: [nextEndpoint.frameIds[1], nextEndpoint.frameIds[0]] }
+    }
+  }
+  return {
+    frames: next,
+    ...(nextEndpoint !== shot.endpointChoice ? { endpointChoice: nextEndpoint } : {}),
+  }
+}
+
+/** 切换某张画面的来源（保留稳定帧 ID 与角色）。 */
+export function setShotFrameSourceById(
+  shot: ShotFrameFields,
+  frameId: string,
+  source: ShotFrame['source'],
+): Pick<ShotFrameFields, 'frames'> {
+  return patchShotFrameById(shot, frameId, (frame) => ({ ...frame, source }))
+}
+
+/** 写入手动首尾选择，按镜内顺序把两枚不同帧 ID 排成 [先, 后]。 */
+export function setShotEndpointChoice(
+  shot: ShotFrameFields,
+  choice: ShotEndpointChoice | undefined,
+): Pick<ShotFrameFields, 'endpointChoice'> {
+  if (!choice) return { endpointChoice: undefined }
+  const frames = shot.frames ?? []
+  const [firstRaw, secondRaw] = choice.frameIds
+  if (!firstRaw || !secondRaw || firstRaw === secondRaw) return {}
+  const idxA = frames.findIndex((frame) => frame.id === firstRaw)
+  const idxB = frames.findIndex((frame) => frame.id === secondRaw)
+  if (idxA < 0 || idxB < 0) return {}
+  const ordered: [string, string] = idxA < idxB ? [firstRaw, secondRaw] : [secondRaw, firstRaw]
+  return {
+    endpointChoice: {
+      modelKey: choice.modelKey,
+      modeId: choice.modeId,
+      frameIds: ordered,
+    },
+  }
+}
+
+/** 读取相邻两张画面之间的过渡提示词。 */
+export function shotFrameTransitionPrompt(
+  shot: Pick<ShotFrameFields, 'frameTransitions'>,
+  fromFrameId: string,
+  toFrameId: string,
+): string {
+  return shot.frameTransitions?.find(
+    (item) => item.fromFrameId === fromFrameId && item.toFrameId === toFrameId,
+  )?.prompt ?? ''
+}
+
+/** 写入相邻两张画面之间的过渡提示词（仅写存在的不同帧 ID 对）。 */
+export function setShotFrameTransitionPrompt(
+  shot: ShotFrameFields,
+  fromFrameId: string,
+  toFrameId: string,
+  prompt: string,
+): Pick<ShotFrameFields, 'frameTransitions'> {
+  if (!fromFrameId || !toFrameId || fromFrameId === toFrameId) return {}
+  const frames = shot.frames ?? []
+  if (!frames.some((frame) => frame.id === fromFrameId) || !frames.some((frame) => frame.id === toFrameId)) return {}
+  const existing = shot.frameTransitions ?? []
+  const rest = existing.filter((item) => !(item.fromFrameId === fromFrameId && item.toFrameId === toFrameId))
+  const next = prompt.length > 0 ? [...rest, { fromFrameId, toFrameId, prompt }] : rest
+  return { frameTransitions: next.length > 0 ? next : undefined }
 }
 
 /** 把助手旧格式 `keyframe` 补丁翻译为规范的 `frames` / `inactiveFirstFrameDraft` 补丁。 */

@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   frameImagePlanSchema,
   frameTransitionSchema,
+  mergeLegacyKeyframeWithArchivedFrames,
   shotEndpointChoiceSchema,
   shotFrameSchema,
   type FrameImagePlan,
@@ -11,6 +12,7 @@ import {
   type ShotFrame,
 } from "../shared/storyboard/shotFrames";
 import { stableShotId } from "../shared/storyboard/storyboardSubjectIdentity";
+import { protectTimelineAspects } from "./workspaceTimelineAspects";
 
 // 0.25.1 存盘时按旧 planShotSchema 重建 payload（剥掉不认得的新键），却会保留清单外层字段
 // （workspaceManifest.ts:407 `merged = { ...(mainRawBaseline ?? {}), ...nextRaw }`）。
@@ -113,6 +115,11 @@ export function protectStoryboardFrames(record: Row, raw?: Row | null, opened?: 
   return rest;
 }
 
+/** 合并写入清单全部兼容外层字段（时间轴画幅 + 分镜多画面），供清单提交点单步调用。 */
+export function protectManifestSidecars(record: Row, raw?: Row | null, opened?: Row | null): Row {
+  return protectStoryboardFrames(protectTimelineAspects(record, raw, opened), raw, opened);
+}
+
 function applyBundle(shot: Row, bundle: ShotBundle): Row {
   return {
     ...shot,
@@ -147,11 +154,21 @@ export function restoreStoryboardFrames(input: unknown, payload: unknown): unkno
       let designChanged = false;
       const nextShots = plan.shots.map((shot) => {
         if (!isRow(shot)) return shot;
-        // payload 已有规范字段或旧版显式写回了 keyframe 时，以 payload 为准。
-        if (hasCanonicalFrameData(shot) || shot.keyframe !== undefined) return shot;
+        // payload 已有规范字段时，以 payload 为准。
+        if (hasCanonicalFrameData(shot)) return shot;
         const shotKey = shotKeyOf(shot);
         const bundle = shotKey ? designArchive[shotKey] : undefined;
         if (!bundle) return shot;
+        // 同一镜既有外层归档又有旧版写回的 keyframe（回到 0.25.1 新开或改了首帧）：
+        // 两样都不丢——旧版首帧放第一位、原归档画面按原序跟在后面、编号不撞。
+        if (shot.keyframe !== undefined) {
+          const merged = mergeLegacyKeyframeWithArchivedFrames(shot.keyframe, bundle);
+          if (!merged) return shot;
+          designChanged = true;
+          changed = true;
+          const { keyframe: _legacy, ...shotRest } = shot;
+          return { ...shotRest, ...merged };
+        }
         designChanged = true;
         changed = true;
         return applyBundle(shot, bundle);

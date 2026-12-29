@@ -1,0 +1,211 @@
+import React, { type JSX } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { Editor } from '@tiptap/react'
+import type { ModelOption } from '../../../../config/models'
+import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
+import type { PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
+import type { ShotRowExec } from '../exec/storyboardRowStatus'
+import type { NomiEditorSource } from '../../../common/useNomiRichTextEditor'
+import type { useShotMentionSource } from './useShotMentionSource'
+import {
+  frameImagePlanFromSource,
+  patchGeneratedFramePlanById,
+  setShotFrameSourceById,
+  type ShotFrame,
+} from '../../../../../electron/shared/storyboard/shotFrames'
+import { ReferenceNamesContext } from '../../../assets/referenceNames'
+import PromptEditor from '../../../assets/PromptEditor'
+import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
+import ShotReferenceStrip from './ShotReferenceStrip'
+import ShotFrameEditorBar, { type PreviousShotTailSource } from './ShotFrameEditorBar'
+import { framePromptId, resolveFrameModel, type resolveKeyframeModel } from './shotRowModel'
+import { referenceChipNamesOf, useKeyframeReferenceHandlers } from './shotReferenceEdits'
+import type { ReferenceRow } from './shotReferencePlacement'
+import type { ShotReferencePick } from './shotReferenceSlots'
+import { usePromptHistoryCarry } from './promptHistoryCarry'
+
+/**
+ * 单镜内选中某张画面后的原地编辑器（住在同一只提示词框里，替换视频提示词区）：
+ * - 生成图：#2300 角色参考条 + 静态画面提示词框 + 图片模型/来源/移动/删除底栏；
+ * - 选已有图 / 上镜尾帧：已绑图片摘要 + 来源切换与帧菜单底栏。
+ */
+
+type Props = {
+  shot: PlanShot
+  shotKey: string
+  frame: ShotFrame
+  frameIndex: number
+  frameCount: number
+  aspect: string
+  projectId?: string | null
+  exec?: ShotRowExec | undefined
+  imageModelOptions: readonly ModelOption[]
+  defaultImageModel?: Parameters<typeof resolveKeyframeModel>[1]
+  keyframeMention?: ReturnType<typeof useShotMentionSource>
+  referenceByUrl: (url: string) => ShotReferencePick
+  framePromptSource?: NomiEditorSource<string>
+  previousShotTail?: PreviousShotTailSource | null
+  onUpdate: (edit: PlanShotEdit) => PlanShot | null
+  onUploadAsset?: (file: File) => void
+  onMoveLeft: () => void
+  onMoveRight: () => void
+  onDeleteFrame: () => void
+  onGenerateImage?: (() => void) | undefined
+  generating?: boolean
+}
+
+export default function ShotActiveFrameEditor({
+  shot,
+  shotKey,
+  frame,
+  frameIndex,
+  frameCount,
+  aspect,
+  projectId = null,
+  exec,
+  imageModelOptions,
+  defaultImageModel,
+  keyframeMention,
+  referenceByUrl,
+  framePromptSource,
+  previousShotTail,
+  onUpdate,
+  onUploadAsset,
+  onMoveLeft,
+  onMoveRight,
+  onDeleteFrame,
+  onGenerateImage,
+  generating = false,
+}: Props): JSX.Element {
+  const { t } = useTranslation()
+  const frameEditorRef = React.useRef<Editor | null>(null)
+  const carryFrameHistory = usePromptHistoryCarry(`${shotKey}:frame:${frame.id}`)
+  const plan = frame.source.kind === 'generate' ? frameImagePlanFromSource(frame.source) : null
+  const resolved = resolveFrameModel(shot, frame.id, defaultImageModel)
+  const row: ReferenceRow = {
+    mode: resolved.mode,
+    archetype: resolved.archetype,
+    canSwitchMode: !hasUsableResult(exec?.keyframeNode) && exec?.status !== 'generating',
+  }
+  const chipNames = React.useMemo(() => referenceChipNamesOf(plan?.referenceBindings), [plan?.referenceBindings])
+  const handlers = useKeyframeReferenceHandlers({
+    frameId: frame.id,
+    row,
+    resolvedModel: resolved,
+    referenceByUrl: keyframeMention?.referenceByUrl ?? referenceByUrl,
+    onUpdate,
+  })
+
+  return (
+    <>
+      {frame.source.kind === 'generate' ? (
+        plan ? (
+        <>
+          <ShotReferenceStrip
+            mode={resolved.mode}
+            archetype={resolved.archetype}
+            bindings={plan.referenceBindings}
+            requireAll
+            onEdit={handlers.onEdit}
+            onRemove={handlers.onRemove}
+            onInsertMention={(url) => frameEditorRef.current?.chain().focus().insertAssetMention(url, (keyframeMention?.currentReferenceUrls.indexOf(url) ?? -1) + 1 || undefined).run()}
+            canSwitchMode={row.canSwitchMode}
+            notice={handlers.notice}
+            layout={{ placement: 'above' }}
+          />
+          <ReferenceNamesContext.Provider value={chipNames}>
+            <PromptEditor
+              key={frame.id}
+              owner={{
+                ...(framePromptSource ?? {
+                  id: framePromptId(shotKey, frame.id),
+                  subscribe: () => () => {},
+                  getSnapshot: () => plan.prompt ?? '',
+                }),
+                write: handlers.writePrompt,
+              }}
+              ariaLabel={t('storyboardEditor.frames.framePromptAria', { index: shot.index, position: frameIndex + 1 })}
+              placeholder={t('storyboardEditor.frames.framePromptPlaceholder')}
+              className="flex-1 px-2.5 py-2 text-body-sm leading-normal [&_.ProseMirror]:min-h-[42px] [&_.ProseMirror]:max-h-[105px] [&_.ProseMirror]:overflow-y-auto"
+              mentionCandidates={keyframeMention?.currentReferenceUrls}
+              mentionSearch={keyframeMention?.mentionSearch}
+              refusedMentions={handlers.refusedMentions}
+              onMentionSelect={keyframeMention?.onMentionSelect}
+              mentionUpload={keyframeMention?.mentionUpload}
+              onReady={(editor) => { frameEditorRef.current = editor; carryFrameHistory(editor) }}
+            />
+          </ReferenceNamesContext.Provider>
+        </>
+        ) : null
+      ) : (
+        <div className="flex min-h-[58px] items-center gap-2.5 px-2.5 py-2" data-shot-frame-source={frame.source.kind}>
+          {frame.source.binding.url ? (
+            <img
+              src={frame.source.binding.url}
+              alt={frame.source.binding.name ?? ''}
+              className="h-10 w-16 shrink-0 rounded-nomi-sm border border-nomi-line object-cover"
+            />
+          ) : null}
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-body-sm font-medium text-nomi-ink">
+              {frame.source.binding.name || t('storyboardEditor.frames.sourceAssetLabel')}
+            </div>
+            <div className="truncate text-micro text-nomi-ink-60">
+              {frame.source.kind === 'previous-tail'
+                ? t('storyboardEditor.frames.sourcePreviousTailLabel', { index: Math.max(1, shot.index - 1) })
+                : t('storyboardEditor.frames.sourceAssetLabel')}
+            </div>
+          </div>
+        </div>
+      )}
+      <ShotFrameEditorBar
+        frame={frame}
+        frameIndex={frameIndex}
+        frameCount={frameCount}
+        aspect={aspect}
+        projectId={projectId}
+        imageModelOptions={imageModelOptions}
+        defaultImageModel={defaultImageModel}
+        previousShotTail={previousShotTail}
+        onPatchGeneratedPlan={(patch) => {
+          onUpdate((latest) => patchGeneratedFramePlanById(latest, frame.id, patch))
+        }}
+        onPickAsset={(asset) => {
+          onUpdate((latest) => setShotFrameSourceById(latest, frame.id, {
+            kind: 'asset',
+            binding: {
+              url: asset.renderUrl,
+              ...(asset.name ? { name: asset.name } : {}),
+              ...(asset.origin.source === 'canvas' ? { sourceNodeId: asset.origin.nodeId } : {}),
+            },
+          }))
+        }}
+        onUploadAsset={onUploadAsset}
+        onUsePreviousTail={(tail) => {
+          onUpdate((latest) => setShotFrameSourceById(latest, frame.id, {
+            kind: 'previous-tail',
+            sourceShotId: tail.shotId,
+            sourceNodeId: tail.nodeId,
+            sourceResultId: tail.resultId,
+            binding: {
+              url: tail.url,
+              ...(tail.name ? { name: tail.name } : {}),
+              sourceNodeId: tail.nodeId,
+            },
+          }))
+        }}
+        onSwitchToGenerate={() => {
+          onUpdate((latest) => setShotFrameSourceById(latest, frame.id, {
+            kind: 'generate',
+            prompt: '',
+          }))
+        }}
+        onMoveLeft={onMoveLeft}
+        onMoveRight={onMoveRight}
+        onDeleteFrame={onDeleteFrame}
+        onGenerateImage={onGenerateImage}
+        generating={generating}
+      />
+    </>
+  )
+}
