@@ -115,6 +115,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+
   windows-conversation:
     name: Conversation upgrade on Windows
     if: github.repository == 'aqm857886159/Nomi' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/confirm-upgrade-conversation-windows' && inputs.ref == '7abff33225a04d0c1074fe9bb22fb67128bfea5e'
@@ -137,43 +138,17 @@ jobs:
           package-manager-cache: 'false'
       - uses: actions/checkout@v7
         with:
-          ref: ee69feca7ea48e292b619eb925a3aeb6141ec044
-          path: .tmp/old
-          persist-credentials: false
-      - uses: actions/checkout@v7
-        with:
           ref: '7abff33225a04d0c1074fe9bb22fb67128bfea5e'
           path: .tmp/current
           persist-credentials: false
-      - name: Install each pinned version without postinstall scripts
+      - name: Install the pinned candidate without postinstall scripts
         run: |
-          pnpm --dir .tmp/old install --frozen-lockfile --ignore-scripts
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           pnpm --dir .tmp/current install --frozen-lockfile --ignore-scripts
-      - name: Write once in 0.25.1 then continue both copies and start a fresh chat
+      - name: Verify two messages across reopens on a directory junction and exFAT
         shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $fixture = Join-Path $PWD 'tests/agent-runtime/upgrade-evidence'
-          $base = Join-Path $env:RUNNER_TEMP ('chat-' + [Guid]::NewGuid().ToString('N'))
-          $out = Join-Path $env:RUNNER_TEMP 'conversation.log'
-          foreach ($dir in 'home','tmp','app','local') { [void][IO.Directory]::CreateDirectory((Join-Path $base $dir)) }
-          $env:USERPROFILE = $env:HOME = Join-Path $base 'home'
-          $env:TMP = $env:TEMP = Join-Path $base 'tmp'
-          $env:APPDATA = Join-Path $base 'app'
-          $env:LOCALAPPDATA = Join-Path $base 'local'
-          Set-Location .tmp/current
-          $probe = [uri]::new((Join-Path $fixture 'observe-self.mjs')).AbsoluteUri
-          & node --import tsx --import $probe (Join-Path $fixture 'lane-upgrade.mjs') --legacy ../old --current . --head '7abff33225a04d0c1074fe9bb22fb67128bfea5e' 2>&1 | Tee-Object -FilePath $out
-          $code = $LASTEXITCODE
-          $lines = Get-Content -LiteralPath $out | Where-Object { $_.StartsWith('{') } | ForEach-Object { ConvertFrom-Json -InputObject $_ }
-          $proof = @($lines | Where-Object { $_.kind -eq 'process-elevation' })
-          if ($proof.Count -ne 1 -or !$proof[0].elevated -or $proof[0].service) { throw 'No elevated test process observed' }
-          foreach ($step in '0.25.1','original','copy','fresh') {
-            $rows = @($lines | Where-Object { $_.phase -eq $step -and $_.pid -eq $proof[0].pid })
-            if ($rows.Count -ne 1) { throw "Missing result for $step" }
-          }
-          exit $code
+        env:
+          NOMI_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: ./tests/agent-runtime/upgrade-evidence/storage.ps1
       - uses: actions/upload-artifact@v7
         if: always()
         with:
