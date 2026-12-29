@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "releasedVersion": "0.25.1",
-  "releasedElectronVersion": "43.4.1",
+  "releasedVersion": "0.25.2",
+  "releasedElectronVersion": "45.8.1",
   "models": [
     {
       "slug": "gpt-image-2",

@@ -20,13 +20,13 @@
 import path from "node:path";
 
 /**
- * 把 `.../app.asar/...` 指到 `.../app.asar.unpacked/...`；路径里没有 `app.asar` 时原样返回。
+ * 把 `.../app.asar/...` 指到 `.../app.asar.unpacked/...`；路径里没有独立 `app.asar` 段时原样返回。
  *
- * `(?!\.unpacked)` 是防重入：已经改写过的路径再进来一次，不会变成 `app.asar.unpacked.unpacked`。
+ * 按完整路径段边界匹配：既防止已经改写过的 `app.asar.unpacked` 重复改写，也不会误伤 `/opt/app.asar-backup/...` 这类前缀相似的上级目录名。
  */
 export function asarUnpackedPath(candidate: string): string {
   if (!candidate.includes("app.asar")) return candidate;
-  return candidate.replace(/app\.asar(?!\.unpacked)/g, "app.asar.unpacked");
+  return candidate.replace(/(^|[\\/])app\.asar(?=[\\/]|$)/g, "$1app.asar.unpacked");
 }
 
 /**
