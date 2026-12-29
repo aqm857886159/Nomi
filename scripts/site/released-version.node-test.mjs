@@ -256,6 +256,42 @@ test('本地不复建，只有 CI 和显式发布检查才复建', () => {
   assert.equal(shouldVerifyRebuild({}, ['--verify-rebuild']), true)
 })
 
+test('Wrangler 上传前检查这次的成品，开发和生成类型无需先建站', async (t) => {
+  const config = JSON.parse(fs.readFileSync(path.join(root, 'wrangler.json'), 'utf8'))
+  const command = config.build?.command?.split(' ')
+  assert.deepEqual(command, ['node', 'scripts/site/check-shallow-site-build.mjs', '--wrangler'])
+  const cwd = makeTempDir('site-deploy-')
+  t.after(() => cleanupTestTemp(cwd))
+  const run = (action) => spawnSync(process.execPath, [path.join(root, command[1]), command[2]], {
+    cwd, encoding: 'utf8', env: { ...process.env, WRANGLER_COMMAND: action },
+  })
+  // 干净检出的 marketing/ 里已有静态输入，不能只检查目录存在。
+  const site = path.join(cwd, config.assets.directory)
+  fs.mkdirSync(site)
+  fs.writeFileSync(path.join(site, 'paused-features.json'), '{}')
+  for (const action of ['dev', 'types']) assert.equal(run(action).status, 0)
+  for (const action of ['deploy', 'versions upload', '']) {
+    const result = run(action)
+    assert.equal(result.status, 1, action)
+    assert.match(result.stderr, /marketing\/index\.html/)
+  }
+  const { REQUIRED_BUILT_FILES } = await import('./check-shallow-site-build.mjs')
+  for (const rel of REQUIRED_BUILT_FILES) {
+    const target = path.join(cwd, rel)
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.writeFileSync(target, 'built')
+  }
+  assert.equal(run('deploy').status, 0)
+  fs.truncateSync(path.join(site, 'sitemap.xml'), 0)
+  const homepage = path.join(site, 'en/index.html')
+  fs.unlinkSync(homepage)
+  fs.mkdirSync(homepage)
+  const partial = run('deploy')
+  assert.equal(partial.status, 1)
+  assert.match(partial.stderr, /marketing\/en\/index\.html/)
+  assert.match(partial.stderr, /marketing\/sitemap\.xml/)
+})
+
 test('发布模拟保留页面逐份校验，教程、页面和站点地图各执行两遍', () => {
   const build = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts['build:site']
   const steps = build.split('&&').map((step) => step.trim().replace(/^node\s+/, ''))
