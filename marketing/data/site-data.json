@@ -7316,8 +7316,8 @@
       },
       "groupId": "directing",
       "title": {
-        "zh-CN": "运镜与灰模预演指南",
-        "en": "Camera Control & Previs Guide"
+        "zh-CN": "运镜",
+        "en": "Camera moves"
       },
       "summary": {
         "zh-CN": "纯 Markdown 运镜控制与 3D 灰模预演方法论：137 张模板目录、提示词解剖学、静帧 QA、失败阶梯与机位物理规则（不含大体积视频）。",
@@ -7356,8 +7356,8 @@
       },
       "groupId": "workflow",
       "title": {
-        "zh-CN": "文稿编辑",
-        "en": "Document editing"
+        "zh-CN": "改稿子",
+        "en": "Edit the script"
       },
       "summary": {
         "zh-CN": "读取当前文稿，追加或改写内容，并保留分镜列表格式。",
@@ -9417,8 +9417,8 @@
       },
       "groupId": "directing",
       "title": {
-        "zh-CN": "3D-BOX 预演",
-        "en": "3D-BOX previs"
+        "zh-CN": "先看站位",
+        "en": "Block it first"
       },
       "summary": {
         "zh-CN": "一句话搭白盒场景、走位和多镜机位，看实测预演、按名字改，满意后把预演当参考视频去出片。",
@@ -11872,8 +11872,8 @@
       },
       "groupId": "directing",
       "title": {
-        "zh-CN": "H3 四区微表情表演配方",
-        "en": "H3 FACS acting recipes"
+        "zh-CN": "人物表情设计",
+        "en": "Facial expressions"
       },
       "summary": {
         "zh-CN": "面向 MiniMax H3 短剧的四区肌肉表演配方（眉/眼/口/颌，30 种高频情绪）、听戏五步链、群戏波浪反应与台词标点身体化指南。",
@@ -11983,8 +11983,8 @@
       },
       "groupId": "workflow",
       "title": {
-        "zh-CN": "漫剧老李 V9 工业化套件",
-        "en": "Manju Laoli V9 Industrial Suite"
+        "zh-CN": "短剧与漫剧制作",
+        "en": "Short-drama production"
       },
       "summary": {
         "zh-CN": "整合 1 总控 + 10 子引擎的短剧/漫剧工业化知识库：剧本、资产模板、空间调度、打戏、FACS 与投喂质检规约（纯知识层）。",
@@ -12062,8 +12062,8 @@
       },
       "groupId": "directing",
       "title": {
-        "zh-CN": "Open Film 22 项影视技能",
-        "en": "Open Film Skills (22 Consolidated)"
+        "zh-CN": "拍摄与分镜参考",
+        "en": "Filmmaking & storyboard guides"
       },
       "summary": {
         "zh-CN": "Apache-2.0 影视全流程 22 项技能合集：导演分镜、资产合同、8 大类型视觉、人像美学、短剧控制、古风/硬科幻/白模预演。",
@@ -12174,8 +12174,8 @@
       },
       "groupId": "writing",
       "title": {
-        "zh-CN": "短剧合规、题材与钩子",
-        "en": "Short-Drama Compliance & Hooks"
+        "zh-CN": "短剧开头",
+        "en": "Short drama hooks"
       },
       "summary": {
         "zh-CN": "纯 Markdown 微短剧编剧指南：13 种题材（含出海）、5 秒开篇钩子、付费卡点、爽点矩阵、4 层反派与合规审核清单。",
@@ -12497,8 +12497,8 @@
       },
       "groupId": "writing",
       "title": {
-        "zh-CN": "改编顾问",
-        "en": "Adaptation"
+        "zh-CN": "改编",
+        "en": "Adapt a story"
       },
       "summary": {
         "zh-CN": "改编顾问——原著分析 / 改编策略 / 戏剧点提炼 / 结构映射 / 人物迁移。Nomi 创作区把小说/原著改编成剧本时参考。",
@@ -12763,7 +12763,7 @@
       },
       "groupId": "writing",
       "title": {
-        "zh-CN": "专业编剧",
+        "zh-CN": "剧本创作",
         "en": "Screenwriting"
       },
       "summary": {
