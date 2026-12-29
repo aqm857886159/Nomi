@@ -158,8 +158,6 @@ export type WorkbenchDocumentSlice = {
   setStoryboardPlan: (plan: StoryboardPlan | null, documentId?: string, storyboardId?: string, syncSource?: boolean, createNew?: false | StoryboardInitiator) => StoryboardDesign | null
   /** 首次行内/批量生成把方案「落进画布」后调用：方案保留、转已落画布（卡片留痕）。按 documentId 索引；缺省回退 activeDocumentId。 */
   commitStoryboardPlan: (documentId?: string, storyboardId?: string) => void
-  /** 丢弃方案：清空该文档的方案（卡片随之消失）。按 documentId 索引；缺省回退 activeDocumentId。 */
-  discardStoryboardPlan: (documentId?: string) => void
   /** 项目载入专用：恢复整套方案映射，不标脏。 */
   hydrateStoryboardDesigns: (entries: Record<string, StoryboardDesign[]>) => void
 }
@@ -561,18 +559,6 @@ export const createWorkbenchDocumentSlice = (
         storyboardDesignsByDocumentId: { ...state.storyboardDesignsByDocumentId, [target]: nextDesigns },
         persistRevision: state.persistRevision + 1,
       }
-    })
-  },
-  discardStoryboardPlan: (documentId) => {
-    const target = resolveTargetDocumentId(documentId, get)
-    if (!target) return
-    set((state) => {
-      const designs = state.storyboardDesignsByDocumentId[target] ?? []
-      const active = findDesign(state, state.activeStoryboardId, target) ?? designs[0]
-      const nextDesigns = active ? designs.filter((design) => design.id !== active.id) : []
-      const deletingVisibleDesign = state.activeDocumentId === target && state.activeStoryboardId === active?.id
-      const nextActive = deletingVisibleDesign ? nextDesigns[0]?.id ?? null : state.activeStoryboardId
-      return { storyboardDesignsByDocumentId: { ...state.storyboardDesignsByDocumentId, [target]: nextDesigns }, activeStoryboardId: nextActive, persistRevision: state.persistRevision + 1 }
     })
   },
   hydrateStoryboardDesigns: (entries) => {

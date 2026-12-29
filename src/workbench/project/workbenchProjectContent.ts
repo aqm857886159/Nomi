@@ -74,11 +74,9 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
   },
   'useGenerationCanvasStore': {
     nodes: 'content', edges: 'content', groups: 'content', unreadCanvasContent: 'content',
-    generationAiDraft: 'pending', heldNodeOutcomes: 'pending',
-    generationAiMessages: { none: '画布 AI 已发出的对话记录：记的是过去说过什么，同助手对话历史' },
+    heldNodeOutcomes: 'pending',
     projectId: UI_STATE, isReady: UI_STATE, selectedNodeIds: UI_STATE, pendingConnectionSourceId: UI_STATE,
     pendingConnectionSourceSide: UI_STATE, pendingConnectionSourceKind: UI_STATE, canUndo: UI_STATE, canRedo: UI_STATE, hasClipboard: UI_STATE,
-    generationAiCollapsed: UI_STATE,
   },
   'useAgentFormViewStore': { machineBySurface: UI_STATE, canvasFollows: UI_STATE },
   'useNodePromptFocusStore': { request: UI_STATE },

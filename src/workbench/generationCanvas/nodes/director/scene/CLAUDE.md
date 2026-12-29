@@ -19,7 +19,7 @@
 > TrajectoryVisuals.tsx: 路径曲线与可点路标通过完整父组矩阵挂图层变换组；与求值共用采样；画笔/逐点 ghost 保持世界空间
 > SelectionOutline.tsx: EffectComposer + OutlinePass 半分辨率描边；接管 R3F 渲染出口
 > LabelProjector.tsx: 复用 characterLabel 的真实头顶世界锚点和祖先可见性；投影差 >0.5px 才通知 DOM
-> useTimelinePlayback.ts: 每帧吃 pendingSeek、推进播放头，对象按路径求值，机位按 特写（目标当前位姿）> 路径 > 静止 再叠 rig/看向，写到 Object3D / evaluatedPoses；录制中的机位跳过
+> useTimelinePlayback.ts: 每帧推进播放头，对象按路径求值，机位按 特写（目标当前位姿）> 路径 > 静止 再叠 rig/看向，写到 Object3D / evaluatedPoses；录制中的机位跳过
 > environment/: 天空、网格、地面、基础环境光（S5 加全景球与 Spark 泼溅），见 environment/CLAUDE.md
 > entities/: 各类实体的 three 物化（几何体 / 角色 / 灯 / 机位 / 树装配），见 entities/CLAUDE.md
 > creation/: 放置角色与画框两种创建模式的 hook + 幽灵体，见 creation/CLAUDE.md

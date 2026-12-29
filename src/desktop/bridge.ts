@@ -154,7 +154,6 @@ export type DesktopBridge = DesktopMediaBridge &
     onZoomShortcut?: (cb: (direction: -1 | 1) => void) => () => void
   }
   app?: {
-    reopenLibraryWindow: () => void
     hardReloadWindow?: () => void
     /** 深链三形状：工程级只有 projectId；节点级带 nodeId；Run 级带 runId(+artifactId)。 */
     onProductionDeepLink?: (cb: (payload: { projectId: string; runId?: string; nodeId?: string; artifactId?: string }) => void) => () => void
