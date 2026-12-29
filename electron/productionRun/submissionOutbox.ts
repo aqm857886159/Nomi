@@ -1,3 +1,4 @@
+import { isStoppedRunStatus } from "../shared/productionRunStop";
 import { AnsweredScriptStall, definitiveAnsweredFailure, receiptQueryMapping, withPaidReceiptWriter, type PaidSubmissionReceipt } from "./paidSubmissionReceipt";
 import { CustomCallScriptError } from "../catalog/customCallScriptError";
 import { dedupeSubmission } from "../submissionLedger";
@@ -518,7 +519,15 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
           response = await dispatch();
         } catch (error) {
           if (durableId || !(error instanceof SubmissionNotDispatchedError) || error.reason !== "connect_failed" || deps.safeRetryLimit === 0) throw error;
-          assertOwned(); // 锁在第一次连接时丢了、别人接走了：不再自己补发。
+          assertOwned();
+          // A lease can remain valid after cancellation. Re-read the same attempt before
+          // reconnecting. Preserve the known pre-send failure to release its reservation.
+          const latest = requiredRun(deps.repository, request.projectId, request.runId);
+          const pending = requiredJob(latest, request.jobId);
+          if (pending.attempt !== job.attempt || pending.providerTaskId || pending.providerBusyCount !== job.providerBusyCount) {
+            throw new SubmissionReconciliationRequiredError();
+          }
+          if (isStoppedRunStatus(latest.status) || pending.status !== "submitting") throw error;
           response = await dispatch();
         }
         if (durableId) response = { ...response, providerTaskId: durableId };
@@ -529,6 +538,8 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
         return { ...response, run };
       } catch (error) {
         assertOwned();
+        // A superseded attempt cannot settle or release the new attempt.
+        if (error instanceof SubmissionReconciliationRequiredError) throw error;
         const outcome = submissionFailureOutcome(error, false);
         // 同步供应商先落盘受理收据（防崩溃/网络中断时重复下单）后，若同一份回话再取一次结果一样（坏图、脚本停不下来），
         // 不能因已有 durableId 吞错并返回 queued；暂时性下载中断仍走下方 durableId 恢复路，保住零重扣。

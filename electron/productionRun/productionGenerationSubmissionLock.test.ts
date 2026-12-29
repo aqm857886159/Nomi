@@ -264,6 +264,41 @@ describe("slow synchronous provider", () => {
     expect(reservation()?.status).toBe(before);
   });
 
+  it("does not reconnect a busy retry after the user cancelled its run", async () => {
+    const run = await setup();
+    const read = () => run.repository.read(input.projectId, input.operationId)!;
+    run.fail(Object.assign(new Error("concurrency limit reached"), {
+      providerAnswer: { httpStatus: 429, taskIdReturned: false, envelopeFailure: false, concurrencyBusy: true },
+    }));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(run.job()).toMatchObject({ status: "authorized", providerBusyCount: 1 });
+    expect(fs.existsSync(lockFile(run.root))).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(run.submit).toHaveBeenCalledTimes(2);
+    expect(run.job()!.status).toBe("submitting");
+    const current = read();
+    const reservationId = [current.runId, run.job()!.jobId, run.job()!.attempt].join(":");
+    const budget = () => run.repository.readBudgetLedger(input.projectId, input.operationId).reservations[reservationId]?.status;
+    applyRunControl(run.repository, input.projectId, input.operationId, current, {
+      commandId: "cancel-during-reconnect",
+      expectedRevision: current.revision,
+      type: "run.control",
+      payload: { action: "cancel" },
+      issuedAt: new Date().toISOString(),
+    });
+    expect(read().status).toBe("cancelled");
+    expect(budget()).toBe("reserved");
+    // 连接尚无结果时保留预留。确定未写出后，撤销应使这次重连失去许可。
+    const cause = Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:9"), { code: "ECONNREFUSED", syscall: "connect" });
+    run.fail(Object.assign(new TypeError("fetch failed"), { cause }));
+    await vi.advanceTimersByTimeAsync(100);
+    const calls = run.submit.mock.calls.length;
+    if (calls > 2) run.answer("accepted-after-cancel"); // 收尾意外的第三次假提交，避免挂住 Run 锁。
+    await run.outcome;
+    expect({ calls, status: read().status, budget: budget(), taskId: run.job()!.providerTaskId || null })
+      .toEqual({ calls: 2, status: "cancelled", budget: "released", taskId: null });
+  });
+
   it("releases a busy refusal arriving after cancellation", async () => {
     const run = await setup();
     const current = run.repository.read(input.projectId, input.operationId)!;

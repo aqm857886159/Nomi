@@ -221,7 +221,7 @@ export function buildMultiShotGateReceipt(params: {
     // enforces the real cap = min(this, policy.maxSpend) at reserve time (§3.3).
     shots: {
       ...multiShot,
-      hardLimit: knownSubtotal,
+      hardLimit: allUnknown ? null : knownSubtotal,
       ...coldstartEtaForGate(outputKinds, multiShot.shots.length || 1, DEFAULT_BATCH_CONCURRENCY),
       frozenItems: ["shots", "models", "references", "price"],
       expiresAt,
