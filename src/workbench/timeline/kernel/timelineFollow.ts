@@ -30,6 +30,8 @@ export type ShotsChanged = {
   rearranged?: boolean
   /** 留空当删、换素材：别的都不动，只有听出来的字幕跟着它的话走。 */
   wordsOnly?: boolean
+  /** 原位找回缺件。剪点和入点都没变，口播只随所属片段换来源。 */
+  relinkedClipId?: string
 }
 
 const lengthOf = (span: Span) => span.endFrame - span.startFrame
@@ -74,6 +76,14 @@ export function shotsOf(timeline: TimelineState): Shots {
 /** 听出来的字幕归说这句话的那一段（配音也算）。一句话被切在两段里，占得多的排前面。 */
 const speakersOf = ({ main, apart, sounds }: Shots, item: Item): TimelineClip[] => 'type' in item || !item.spoken ? []
   : [main, apart, sounds].flatMap((lane) => under(lane, item)).filter((clip) => clip.sourceNodeId === item.sourceNodeId).sort((left, right) => overlapOf(right, item) - overlapOf(left, item))
+
+/** 原位换文件不删片段，排在首位的说话者就是 followShots 会认的那一段。 */
+export function hasSpokenCaptions(timeline: TimelineState, clip: TimelineClip): boolean {
+  if (clip.type === 'image' || !timeline.textClips.length) return false
+  const shots = shotsOf(timeline)
+  return timeline.textClips.some(caption => speakersOf(shots, caption)[0]?.id === clip.id)
+}
+
 /** 归哪一镜。听出来的字幕见上一条；别的字幕看开头落在哪，那一刻上下有好几段时，认它自己记着的那份素材（见 signed），没记就是主行那一镜。别的行上的归它压着一半以上的那一镜；把「它压着一半以上的那一镜」和「它盖住一半或以上的镜头」放在一起，里面只要有两镜前后不重叠，就算铺底，不跟着任何一镜走。主行自己就是镜头，从不归谁；垫在底下的图片只归主行。第一行以外的声音，整段在上面下面另外放的那一段里，就归那一段：提上去的镜头带着自己的配音。 */
 export function shotUnder(shots: Shots, item: Item): TimelineClip | undefined {
   const { main, stills, apart, inMain, inBackdrop, inSpareSound } = shots, [speaker] = speakersOf(shots, item)
@@ -159,7 +169,7 @@ const recordYielded = (notes: Notes, item: Item, own: Item) => {
   else if ((item.startFrame !== own.startFrame || item.endFrame !== own.endFrame) && !notes.yielded.has(item.id)) notes.yielded.set(item.id, 'moved')
 }
 /** 别的轨跟着镜头走，唯一的入口。没有要挪的轨原样返回，引用不变。镜头离开主行，它的配音也去别的声音行：留在第一行就得推开别人的配音，全都对不上。放回主行，配音也回第一行。 */
-export function followShots(before: TimelineState, { after, time: mapTime = (frame) => frame, rearranged, wordsOnly }: KeptShots, notes: Notes): KeptTimeline {
+export function followShots(before: TimelineState, { after, time: mapTime = (frame) => frame, rearranged, wordsOnly, relinkedClipId }: KeptShots, notes: Notes): KeptTimeline {
   const shots = shotsOf(before)
   const stills = idsOf(shots.stills.clips), [mainRow, ...overlays] = pictureRows(after)
   const settled = idsOf(mainRow?.clips), apart = idsOf([...overlays, ...underRows(after)].flatMap((track) => track.clips))
@@ -175,6 +185,10 @@ export function followShots(before: TimelineState, { after, time: mapTime = (fra
     // 镜头删了，它的字幕、配音和老项目垫底的图一起删；上面下面另外放的是单独一段，留着，它自己被删也不带走手写的字幕。
     if (owner && !shot && !apart.has(item.id) && (shots.all.includes(owner) || speakers.length > 0)) return []
     if (owner && shot && speakers.length > 0) {
+      if (relinkedClipId) {
+        const caption = owner.id === relinkedClipId ? { ...item, sourceNodeId: shot.sourceNodeId } : item
+        return [{ was: old, now: caption, owner, shot }]
+      }
       // 换了素材、重新生成了：原来那些话已经没人说了。
       const next = shot.sourceNodeId === owner.sourceNodeId && shot.url === owner.url && followWords(item, owner, shot, playedThrough(speakers, owner), playedThrough([...now.values()], shot), after.fps)
       return next ? [{ was: old, now: next, owner, shot }] : []

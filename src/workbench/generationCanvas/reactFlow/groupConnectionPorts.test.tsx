@@ -48,7 +48,7 @@ function projectSelection(members: GenerationCanvasNode[], options: { collapsed?
 function magneticOwners(flowNodes: GenerationFlowNode[]) {
   const sides = ['left', 'right'] as const
   return flowNodes.filter(({ data }) => sides.some((side) =>
-    resolveGenerationFlowConnectionAffordance(data.generationNode, side, data.primarySelection, '') === 'magnetic',
+    resolveGenerationFlowConnectionAffordance(data.generationNode, side, data.primarySelection, '', Boolean(data.ownedByGroupPort)) === 'magnetic',
   )).map(({ id }) => id)
 }
 
@@ -86,7 +86,7 @@ function renderHandles(flowNodes: GenerationFlowNode[]) {
     const sidesFor = (affordance: string) => captured
       .filter(({ props }) => props['data-affordance'] === affordance)
       .map(({ props }) => props['data-side']).sort()
-    return { magnetic: sidesFor('magnetic'), dots: sidesFor('dot') }
+    return { magnetic: sidesFor('magnetic'), hover: sidesFor('hover'), hidden: sidesFor('hidden') }
   } finally {
     renderer.close()
   }
@@ -116,21 +116,21 @@ describe('group connection handles across the entire React Flow projection', () 
     expect.soft(flowNodes.filter(({ data }) => readGroupPort(data.generationNode))).toEqual([])
     expect.soft(magneticOwners(flowNodes)).toEqual(['a'])
     expect(handles.magnetic).toEqual(sides)
-    expect(handles.dots).toEqual([])
+    expect(handles.hover).toEqual([])
   })
 
-  it('keeps both rings on the selected expanded group and dots on both members', () => {
+  it('keeps both rings on the selected expanded group and hides member handles so the group port owns + exclusively', () => {
     const flowNodes = projectSelection([member('a', 'image'), member('b', 'image', 500)])
     const ports = flowNodes.map(({ data }) => readGroupPort(data.generationNode)).filter(Boolean)
     expect(ports).toEqual([{ groupId: 'g', selected: true }])
     expect(magneticOwners(flowNodes)).toEqual(['g'])
-    expect(renderHandles(flowNodes)).toEqual({ magnetic: ['left', 'right'], dots: ['left', 'left', 'right', 'right'] })
+    expect(renderHandles(flowNodes)).toEqual({ magnetic: ['left', 'right'], hover: [], hidden: ['left', 'left', 'right', 'right'] })
   })
 
   it('keeps the selected collapsed proxy as the only port when its sole member is hidden', () => {
     const flowNodes = projectSelection([member('a', 'image')], { collapsed: true })
     expect(flowNodes.map(({ data }) => readGroupPort(data.generationNode))).toEqual([{ groupId: 'g', selected: true }])
     expect(magneticOwners(flowNodes)).toEqual(['g'])
-    expect(renderHandles(flowNodes)).toEqual({ magnetic: ['left', 'right'], dots: [] })
+    expect(renderHandles(flowNodes)).toEqual({ magnetic: ['left', 'right'], hover: [], hidden: [] })
   })
 })

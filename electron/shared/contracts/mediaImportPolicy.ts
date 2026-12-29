@@ -23,6 +23,7 @@ import { acceptAttrForKinds, mediaKindFromContentType, mediaKindFromExtension, t
  * 拿着它却够不到它的类型，调用方只能自己抄一份联合，那才是真正的第二份真相源。
  */
 export type { MediaKind }
+export { acceptAttrForKinds }
 
 /** 文件预检和入库共用。先认扩展名，未知才看 MIME。入库前由主进程按实际字节校正文件名。 */
 export function mediaKindForImport(fileName: string, contentType: string): MediaKind | null {

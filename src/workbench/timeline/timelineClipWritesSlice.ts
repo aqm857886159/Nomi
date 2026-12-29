@@ -1,7 +1,8 @@
 import type { StateCreator } from 'zustand'
 import type { GenerationNodeResult } from '../generationCanvas/model/generationCanvasTypes'
 import { applyRegeneratedResultToClip } from '../generationCanvas/model/buildClipFromGenerationNode'
-import type { TimelineClipAudio } from './timelineTypes'
+import { matchesFileTarget } from './clipSource'
+import type { TimelineClip, TimelineClipAudio } from './timelineTypes'
 import { keepFilled, resolveClipFraming, type ClipFraming } from './clipFraming'
 import { clampClipGainDb, resolveClipAudio, resolveClipsMaxGainDb } from './clipAudio'
 import { spokenLines, type HeardFilm } from './spokenCaptions'
@@ -11,6 +12,7 @@ import type { TimelineOperation } from './kernel/timelineKernel'
 
 /** 属性面板里改一个值（取景、音频），自动字幕上齐，以及拖动手势的收尾。从 workbenchStore 拆出来守 R9/R12 巨壳门。 */
 export type TimelineClipWritesSlice = {
+  replaceTimelineFile: (expected: TimelineClip, replacement: TimelineClip, fps: number, trackId: string, relink: boolean) => 'changed' | 'stale' | 'short' | 'unchanged'
   /** 改这几段在正在看的那种画幅里怎么摆（黑边 · 大小 · 位置），几段一起改算一次。铺满的画面挪到自己的边上就停。 */
   setTimelineClipFraming: (clipIds: readonly string[], patch: Partial<ClipFraming>) => void
   /** 写入 clip.audio（音量 · 静音 · 淡入淡出），几段一起改算一次；越界由内核拒绝，图片片段没有声音，直接忽略。 */
@@ -32,6 +34,20 @@ export type TimelineClipWritesSlice = {
 type ClipWritesHostState = TimelineHost & TimelineClipWritesSlice & { selectedTimelineClipIds: string[]; timelinePlaying: boolean }
 
 export const createTimelineClipWritesSlice: StateCreator<ClipWritesHostState, [['zustand/subscribeWithSelector', never]], [], TimelineClipWritesSlice> = (set, get) => ({
+  replaceTimelineFile: (expected, replacement, fps, trackId, relink) => {
+    let result: ReturnType<TimelineClipWritesSlice['replaceTimelineFile']> = 'stale'
+    set((state) => {
+      // 选择器或探测期间，片段可能被剪开、移走或再次换源。只交还给发起时的那一段。
+      if (state.timelineHistory.gestureBase() !== undefined || !matchesFileTarget(state.timeline, expected, trackId, fps)) return state
+      result = 'unchanged'
+      const edit = commitTimelineEdit(state, [{ kind: 'replace', clipId: expected.id, clip: replacement, relink }], {
+        onRefused: code => { if (code === 'replace_too_short') result = 'short' },
+      })
+      if (edit) result = 'changed'
+      return edit ?? state
+    })
+    return result
+  },
   setTimelineClipFraming: (clipIds, framing) =>
     set((state) => {
       const from = state.timelineHistory.gestureBase() ?? state.timeline, aspect = viewedAspect(from)
