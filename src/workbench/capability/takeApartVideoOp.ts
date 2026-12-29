@@ -15,6 +15,12 @@ import type { ProjectExecutionContext } from '../project/projectCanvasReadSurfac
 /** 刚起拆、表上还没写成「在拆」的那一小会儿。少了它，头一眼看到的是上一次的「失败了」。 */
 const starting = new Map<string, Promise<unknown>>()
 
+/** 助手发起的同一张拆解表才在对话里报价。手动拆片仍在工作台确认。 */
+export function agentTakingApart(tableId: string | undefined): boolean {
+  const source = tableId && filmNodeId(tableId)
+  return Boolean(source && starting.has(source) && tableOf(source)?.nodeId === tableId)
+}
+
 export function takeApartVideoOp(data: Readonly<Record<string, unknown>>, project: ProjectExecutionContext | null): TakeApartVideoState {
   const nodeId = typeof data.nodeId === 'string' ? data.nodeId : ''
   const filmId = filmNodeId(nodeId)

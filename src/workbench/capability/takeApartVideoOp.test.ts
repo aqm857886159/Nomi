@@ -3,7 +3,7 @@ import type { DeconstructionProgress } from '../../../electron/shared/canvas/sho
 import { abandonPendingCanvasWrite } from '../generationCanvas/events/canvasWriteBoundary'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import type { ProjectExecutionContext } from '../project/projectCanvasReadSurface'
-import { takeApartVideoOp } from './takeApartVideoOp'
+import { agentTakingApart, takeApartVideoOp } from './takeApartVideoOp'
 
 const bridge = { deconstruct: vi.fn(), cancelDeconstruct: vi.fn(async () => undefined), onDeconstructionProgress: vi.fn() }
 vi.mock('../ai/resolveUsableAssistantModelPref', () => ({ resolveUsableAssistantModelPref: async () => undefined }))
@@ -45,6 +45,9 @@ it('走的是「拆成镜头表」那一条路：一条片子一张表、一次�
   await called()
   const { requestId, projectId } = bridge.deconstruct.mock.calls[0]![0] as { requestId: string; projectId: string }
 
+  const table = ask('look').tableNodeId
+  expect(agentTakingApart(table)).toBe(true)
+  expect(agentTakingApart('another-table')).toBe(false)
   // 拆到一半又叫一次：不另起，也不另建一张表。
   expect(ask('start')).toMatchObject({ status: 'running' })
   report({ requestId, projectId, reading: { cut: [{ index: 1, startSeconds: 0, endSeconds: 2 }, { index: 2, startSeconds: 2, endSeconds: 4 }] } })
@@ -56,6 +59,7 @@ it('走的是「拆成镜头表」那一条路：一条片子一张表、一次�
 
   const tables = useGenerationCanvasStore.getState().nodes.filter((node) => node.kind === 'shot_table')
   expect(tables).toHaveLength(1)
+  expect(agentTakingApart(table)).toBe(false)
   expect(ask('look').tableNodeId).toBe(tables[0]!.id)
   expect(ask('start', tables[0]!.id)).toMatchObject({ status: 'ready' })
   expect(bridge.deconstruct).toHaveBeenCalledTimes(1)

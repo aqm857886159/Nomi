@@ -126,7 +126,7 @@ export function spendCardTierNote(shot: SpendCardMoneyShot, shots: readonly Spen
 type SpendAccount = NonNullable<InterventionData['account']>
 
 /** 这一批都在一家出、余额读得到、又换算得出来时：余额按他选的单位怎么写、够不够、还差多少。 */
-function balanceOf(totals: PriceTotals, options: SpendCardMoneyOptions, t: Translate): { left: string; short: string | null } | null {
+export function balanceOf(totals: PriceTotals, options: SpendCardMoneyOptions, t: Translate): { left: string; short: string | null } | null {
   const balance = options.payee?.balance
   const subtotal = totals.subtotals.length === 1 ? totals.subtotals[0]! : null
   if (!balance || balance.unlimited || balance.remainCredits === null || !Number.isFinite(balance.remainCredits)) return null
