@@ -471,14 +471,6 @@ export async function trackMenu(lab, trackName, itemLabel) {
   await clickOrFail(lab.page.getByRole('menuitem', { name: itemLabel, exact: true }), `轨道菜单·${itemLabel}`)
 }
 
-/** 右键副轨行（「动作」「视线」「骨骼帧」…按家族文案找，调用方保证时间轴里只有一条该家族副轨）→ 菜单项。 */
-export async function subTrackMenu(lab, familyLabel, itemLabel) {
-  const row = lab.page.getByTestId('director-timeline-tracks').getByText(familyLabel, { exact: true }).first()
-  await expectVisible(row, `时间轴上没有「${familyLabel}」副轨`)
-  await row.click({ button: 'right' })
-  await clickOrFail(lab.page.getByRole('menuitem', { name: itemLabel, exact: true }), `副轨菜单·${itemLabel}`)
-}
-
 /** 在地面上从世界点 a 拖到 b（画路径 / 画方块底面都用它）。 */
 export async function dragGround(lab, a, b, steps = 12) {
   const { page } = lab

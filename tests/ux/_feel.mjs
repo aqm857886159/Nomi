@@ -738,8 +738,6 @@ export async function scanFeel(root, { rules = {}, label = 'page' } = {}) {
   }, { config: { ...DEFAULT_RULES, ...rules }, label })
 }
 
-export const formatFeelFindings = (result) => JSON.stringify(result, null, 2)
-
 /** Disclosure text hierarchy: computed OKLCH lightness and weight, never token names.
  * Callers declare semantic exceptions (status, timestamps, icons) explicitly.
  */

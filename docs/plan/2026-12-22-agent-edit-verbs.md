@@ -18,10 +18,10 @@
 
 ## 0. 一页看完
 
-1. **不加新工具名，33 个变 31 个。** 放素材、换素材、改画幅、按说话加字幕都是 `edit_timeline` 里的一种操作；看素材并进 `look_at_media`，退役 `read_transcript` 和 `find_transcript`；看成片用 `preview_timeline`。一个工具包办是**暂定**：还没有一个真模型数字，`place` 那个 PR 要带着首次写对率来过关（★9）。**2026-12-24 起被取代：应用内换成十个平铺小工具，见 [2026-12-24-agent-timeline-tools-flat.md](2026-12-24-agent-timeline-tools-flat.md)；外部仍是一个。**
+1. **不加新工具名，33 个变 31 个。** 放素材、换素材、改画幅、按说话加字幕都是 `edit_timeline` 里的一种操作；看素材并进 `look_at_media`，退役 `read_transcript` 和 `find_transcript`；看成片用 `preview_timeline`。一个工具包办是**暂定**：还没有一个真模型数字，`place` 那个 PR 要带着首次写对率来过关（★9）。**2026-12-24 起被取代（2026-12-28 核实）：应用内已直接落地平铺小工具 `electron/shared/timeline/timelineTools.ts`（原 10 个，#488 补第 11 个 `set_aspect_ratio`；`2026-12-24-agent-timeline-tools-flat.md` 未入仓）；外部 MCP 仍是一个 `nomi_timeline_edit`（同源推导自 `TIMELINE_OPERATIONS`）。**
 2. **操作表是唯一真源。** 参数正本已经在 `timelineRead.ts:124` 的 `timelineOperationSchema`，内核类型、应用内模型、外部客户端都从它推导。这张卡改的就是这一张表，不另写一份给模型看的。内核线会把它搬到 `timelineOperations.ts`，写法已经定了，我们往里填（§2.8）。多数操作内核直接做；`place`、`replace`、按说话加字幕要先弄清来源，由宿主查好再交给内核。以后工具怎么拆怎么并，只改「哪几种操作归哪个工具」一行，内核不动。
 3. **模型不算帧。** 插到哪里说「放在哪一段之前」，不说「第几帧」；画面不写位置就接在最后。插入时后面的顺移，绝不盖掉别的片段，被顺带推走的列进回执。这一条也是**暂定**，同一道关口。
-4. **不问就改，前提是三条都做到**：改完高亮、说清改了哪几处、一键撤销（§3.2 逐个操作对过）。只有「改画幅」今天撤不回来，补上之前它不能上线（由 `place` 那个 PR 补，§6 第 2 条）。另有一条在内核：字幕要跟着镜头走，做到了才去掉「先问」（§6 第 14 条）。
+4. **不问就改，前提是三条都做到**：改完高亮、说清改了哪几处、一键撤销（§3.2 逐个操作对过）。**2026-12-28 核实**：多画幅模型（`aspects` / `viewAspect` / 分画幅 `framings`）与内核 `RULES.aspect` 已入主线并进单步撤销（`commitTimelineEdit`、`workbenchStore.ts:456-460`、`inPresentView`），原「画幅不进撤销」已过时；但还缺：① 切回 `aspects` 里已有画幅时 `withAspectChosen` 未更新 `viewAspect`；② `timelineChanges` / 回执 / 高亮未计入 `aspect` 且老/评测片段缺 `sourceAspectRatio`；③ `read_timeline` 未返回 `aspectRatio`。这三项随 #488 一次补齐。另有一条在内核：字幕要跟着镜头走，做到了才去掉「先问」（§6 第 14 条）。
 5. **撤销按 Agent 的一轮算。** 一轮里改了几次，撤一次全退。创作者后来自己动过手，就不退，告诉他按 ⌘Z（§3.4）。
 6. **不写死只有一条时间轴。** 回执从第一天起就写明改的是哪一条；参数里留好 `timelineId`，默认当前打开的那条（§2.2）。
 7. **放得下。** 现状 9930 / 10000 token。`place` 那个 PR 之后是 9791，看素材、看成片也换完是 9497，多轨、多条成片的参数全加上是 9647。
@@ -88,7 +88,7 @@
 | 定剪法 | 技能里一段，不做工具 | 剪得差 | T13、T19 | 能 |
 | 动手 | `place` 放素材 | **剪不成** | T01、T09、T12、T13、T13b、T17、T18、T19、T20、T28 | 能。画面接在最后，声音从头开始 |
 | 动手 | `replace` 换素材 | **剪不成** | T05、T06、T20、T23 | 能 |
-| 动手 | `aspect` 改画幅 | **剪不成**（竖版平台不收横片） | T10、T12、T16、T21 | 能，`place` 那个 PR 先让它进撤销 |
+| 动手 | `aspect` 改画幅 | **剪不成**（竖版平台不收横片） | T10、T12、T16、T21 | 能；2026-12-28 核实内核 `RULES.aspect` 与手动改画幅已进单步撤销，由 #488 补 `set_aspect_ratio` 工具、已有画幅切换、回执高亮与 `read_timeline.aspectRatio` |
 | 动手 | `move` 加「放在哪段之前」 | 剪得差（现在要自己算四个位置） | T03 | 能 |
 | 动手 | `trim` 加「合拢」 | 剪得差（现在要两步，还得算后面挪多少） | T27（30 秒收到 15 秒）和四条整片题 | 能 |
 | 动手 | `text` 的「按说话加」 | 剪得差（今天要模型自己一句句算起止帧） | 新增题「给口播加字幕」（§7.2） | 能 |
@@ -141,7 +141,7 @@ edit_timeline {
 3. **`sourceId` 一种写法到处通用**：画布镜头编号、素材编号，或 `镜头编号:版本编号`。只写镜头 = 放这一镜现在的主版本；带版本 = **现在放这一版**。两种都只管这一次放什么，以后切主版本、重新生成，片段按 §5.3 的规则走。工具说明里不许写「固定」「锁定」「以后不变」。写法沿用 `referenceUrl.ts:43-45` 已有的 `节点:版本`。
 4. **`replace` 位置和长度都不动。** 不写 `sourceId` 就是同一条素材换一段，这时必须写 `sourceStartFrame`；两个都不写会被拒。新素材不够长就拒绝并报差几帧，不悄悄变短。
 5. **`clipId` 可以自己起名。** `place` 里写 `clipId:"vo"`，同一批后面的操作就能用 `vo` 指它。真编号由宿主发，回执里给对照。`split.rightClipId`、`text add.id` 照旧，是同一个办法。
-6. **改画幅不动取景。** 手调过的位置原样留着；回执列出会露边或裁掉主体的片段和比例，要铺满就在同一批里加 `clip-framing`。
+6. **改画幅不动取景。**（2026-12-28 按主线多画幅模型更新）切到新画幅时把目标画幅记入 `aspects` 并切换 `viewAspect`，原有各画幅下以及共用的 `clip.framings` 一格不动，切回原画幅或一步撤销都无损还原；回执用 `computeFramedRect` 同一公式列出会露边或裁切主体的片段和比例，要铺满就用 `set_clip_properties` 改 `fit:"cover"`。
 7. **图片放上去默认 3 秒。** 其他素材默认整条。
 8. **镜头自带的字幕和转场跟着上轨**，和面板上「排到时间轴」按钮同一条规则，并写进回执。
 9. **漏放和放重都说出来。** 回执带两条事实：画布上还有哪几镜已生成但没上轨；哪一镜在轨上出现了两次。排序由模型按分镜号写，这两条用来自己核对。
@@ -269,12 +269,12 @@ preview_timeline { startFrame?: int, endFrame?: int }   // 都不写 = 整片
 
 | 改动 | 谁在用 | 怎么过 |
 |---|---|---|
-| **改操作表本身**：`text` 的 `edit/style/time/layout` 对应用内并成 `edit`；`move` 去掉 `targetTrackId`；加 `place`、`replace`、`aspect`（这几样由 `place` 那个 PR 改）；加 `from-speech`（由按说话加字幕那个 PR 改） | 内核（按表逐行对应，少实现一种编译不过）；宿主查来源和展开那一步；应用内 Agent；外部客户端（`mcpCapabilityProjection.ts:246` 用的是同一张表）；`electron/agentLane/laneOutboundWireEvidence.test.ts:456-459`；`writeVerbs.ts:411-435` 的说明 | 三面一起变，没有第二份。外部客户端每次连接都重新读工具说明，不用迁移。已经发出去的旧字幕写法照样收，见下一行（12-23 改）；`move.targetTrackId` 和 `ripple` 的 `trackId`、`includeText` 不再收，回话里列出现在能写的字段 |
+| **改操作表本身**：`text` 的 `edit/style/time/layout` 对应用内并成 `edit`；`move` 去掉 `targetTrackId`；加 `place`、`replace`、`aspect`（`place`/`replace` 已合，`aspect` 由 #488 补齐）；加 `from-speech`（由按说话加字幕那个 PR 改） | 内核（按表逐行对应，少实现一种编译不过，加上 #488 新增的 `TIMELINE_OPERATION_TOOL_COVERAGE` 穷尽表）；宿主查来源和展开那一步；应用内 Agent（`timelineTools.ts` + `writeVerbs.ts:324-332`）；外部客户端（`mcpCapabilityProjection.ts:246` 用的是同一张表）；`electron/agentLane/laneOutboundWireEvidence.test.ts` | 三面一起变，没有第二份。外部客户端每次连接都重新读工具说明，不用迁移。已经发出去的旧字幕写法照样收，见下一行（12-23 改）；`move.targetTrackId` 和 `ripple` 的 `trackId`、`includeText` 不再收，回话里列出现在能写的字段 |
 | 应用内模型不再看到 `ripple`、`source-window`、`text` 的 `style`、`time`、`layout`、`remove` | 应用内 Agent | 表里还在，按行筛掉。外部客户端照旧能用：0.25.1 说明里的五种字幕写法各发一次，结果和当时一样，由 `timelineTextClips.test.ts` 守着。老对话里的旧写法也因此照样能逐条显示 |
 | `undo` 去掉 `expectedRevision` | `verbProjections.ts:208-211`、`writeVerbs.ts:441` 一带的说明 | 它是多余的：宿主自己知道这一轮改完时的版本，对不上就拒。少一个模型会填错的参数 |
 | `look_at_media` 的 `assetId` 改 `assetIds`，去掉 `waveform` | `assetRead.ts`、`verbSemanticInput.ts:32-40`、`readVerbs.ts:129-179`、`mediaToolCall.ts:240、380、459`、`capabilityApplyHandler.ts:447-456`、`mcpToolCatalog.ts:80`、`verbFieldProvenance.ts:64-71、110-112`、`agentUserContent.ts:84` | 外部面同步改；`agentUserContent.ts:84` 写着它「只读技术事实」，要一起改 |
 | 退役 `read_transcript`、`find_transcript` | `readVerbs.ts:242、256` 的声明和执行；`residentToolDisplay.ts:162-163` 的显示名；界面上的文稿面板不走这两个工具 | 进 `scripts/retired-tool-names.json`；老对话里的调用记录照样能显示，所以显示名留着 |
-| `export_video` 去掉 `aspectRatio` | `verbProjections.ts:157`、`exportToolCall.ts:54` | 今天它只改导出、不改预览，等于看到的和导出的不一样。画幅只剩一个家 |
+| `export_video` 去掉 `aspectRatio` | `exportCapabilities.ts:15`、`verbProjections.ts:155-161`、`verbFieldProvenance.ts:68`、`exportToolCall.ts:62`（2026-12-28 核实：外部 MCP 仅暴露读口 `nomi_export_job`，老对话渲染不重校验旧参数，无迁移负担） | 今天它只改导出、不改预览，等于看到的和导出的不一样。画幅只剩一个家 |
 | `nomi_read` 去掉 `frame`，加 `target: "timeline_picture"`（由看成片那条线改） | 外部客户端；应用内靠「有没有 `frame`」认是哪个动作的几处，清单在它的设计卡里 | 每次连接都重新读说明，不用迁移 |
 | **删除** `arrange_storyboard_to_timeline` 这个操作（留 `place`） | `canvasWrite.ts:256、466、498、517、618、656、667、698`、`canvasWriteEvidence.ts:176`、`mcpPlanTrust.ts:42`、`surfacePortPreloadBridge.ts:115`、`canvasWriteTarget.ts:114、411`、`applyCanvasToolCall.ts:715-721`、`toolCallSummary.ts:93`、`residentToolDisplay.ts:196`；`tests/agent-runtime/stage3-probe-p5-real.electron.mts:52` 的用例；注释两处 `storyboardTimelinePlan.ts:7`、`sendStoryboardToTimeline.ts:91`。它的名字早就在 `scripts/retired-tool-names.json:11` 里，操作却还活着 | 外部客户端改用 `nomi_timeline_edit` 的 `place`。界面按钮和制作流程用的**函数** `sendStoryboardToTimeline.ts:95` 留着，改成调内核同一个放片段；新手引导 `journeyTourStore.ts:133` 改成直接调函数 |
 | **删除** `send_to_timeline` | `generationCanvasTools.ts:44、132、187`，没有别的调用方 | 直接删 |
@@ -308,7 +308,7 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 
 拆成两个工具就是把这一行变两行，内核和外部面都不动。现在手写在 `writeVerbs.ts:419` 的那段「有哪些操作、各要什么参数」改成从表导出，仓库里已有先例：`timelineTextRequirements` 就是从 schema 算出来的说明。
 
-**2026-12-24 起被取代：不等这条线，直接换成平铺小工具，见 [2026-12-24-agent-timeline-tools-flat.md](2026-12-24-agent-timeline-tools-flat.md)。** 什么时候拆：先看 `place` 那个 PR 的首次写对率（★9）。没达标就试拆；达标以后，再出现下面任一条也试拆。拆完没高出 10 个百分点就并回来。
+**2026-12-24 起被取代（2026-12-28 核实）：应用内已换成 `electron/shared/timeline/timelineTools.ts` 平铺小工具（10 个 + #488 的 `set_aspect_ratio`）。** 什么时候拆：先看 `place` 那个 PR 的首次写对率（★9）。没达标就试拆；达标以后，再出现下面任一条也试拆。拆完没高出 10 个百分点就并回来。
 
 1. 模型常把参数写到别的操作上，单看这一类错误超过全部失败的三分之一。
 2. 某一种操作连错，把整个 `edit_timeline` 挡住。现在的熔断按「工具」计，同样的错两次、换着错五次就停这个工具，字幕写错会连累裁剪。
@@ -334,7 +334,7 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 |---|---|---|---|
 | `place` | 能，新增色带 | 「放上『备选』：0:16 到 0:19」；多段时「放上 6 段，共 28 秒」 | 能 |
 | `replace` | **要补**：现在判断「变没变」只看位置、取景、音量，不看来源，换了素材不会亮（`timelinePlanPreview.ts` 的 `clipSettings`） | 「『近景』换成『备选』，位置和时长没动」；素材更长时加一句「多出 2 秒没放进来」 | 能 |
-| `aspect` | 没有单独一段可亮。改为亮起会露边或裁切明显的几段；一段都没有就只靠预览变形状 | 「画幅改成 9:16。2 段上下露黑边：开场、回望」（边定为黑色，预览和导出一样） | **今天不能**：画幅不进撤销。`place` 那个 PR 补上，人在预览页手动改画幅也一样能撤 |
+| `aspect` | 没有单独一段可亮。改为亮起会露边或裁切明显的几段；一段都没有就只靠预览变形状 | 「画幅改成 9:16。2 段上下露黑边：开场、回望」（边定为黑色，预览和导出一样） | **2026-12-28 核实已进撤销**：新加画幅在手动（`setCompositionAspect`）与 Agent 两条路都进单步撤销，`inPresentView` 一次还原画幅、视角与取景；#488 补齐切回已有画幅的 `viewAspect` 切换与同画幅空操作 |
 | `move` | 能 | 「『回望』挪到『开场』之前」+ 顺带挪了哪几段、几条字幕 | 能 |
 | `trim` | 能 | 「『开场』结尾收紧 5 秒，后面往前合拢」 | 能 |
 | `remove` | 能，移除色带 | 「删掉『近景』，后面往前合拢。1 条字幕跟着挪；字幕「灯亮了」跟着删了」 | 能，字幕一起回来 |
@@ -576,7 +576,7 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 | # | 内核线现在的写法 | 这张卡要的 | 定了什么，谁做 |
 |---|---|---|---|
 | 1 | 这个 PR 里「操作名和参数一个字不变」，真源搬到 `timelineOperations.ts` | 操作表本身要改：`text` 四种修改并成 `edit`，`move` 去掉 `targetTrackId`，加 `place`、`replace`、`aspect`、按说话加字幕 | 同意。内核 PR 原样先合，再由 `place` 那个 PR 在新位置改这一张表，内核、应用内、外部一起变。按说话加字幕那一种由它自己的 PR 加 |
-| 2 | 改画幅「不记撤销，项目设置，维持现状」 | 不问就改的前提是能撤 | 同意，进撤销，人手动改也一样。`place` 那个 PR 做，连提交口一起改：现在每次提交都会用旧画幅盖掉计划里的新画幅（`composition.ts` 的 `visual-commit`，由 `adoptionStorePorts.ts:26` 调用） |
+| 2 | 改画幅「不记撤销，项目设置，维持现状」 | 不问就改的前提是能撤 | **2026-12-28 核实已落地**：主线已演进为多画幅 `aspects` + `viewAspect` 并接入 `commitTimelineEdit` / `inPresentView` 单步撤销，旧 `visual-commit` 已移除；#488 补齐 `withAspectChosen` 切回已有画幅、`set_aspect_ratio` 工具、回执高亮与穷尽表门岗 |
 | 3 | 挪动按「中心越过邻居中点」猜第几位 | 模型说「放在哪段之前」 | 跟着第 9 条，`place` 那个 PR 做：`insertInOrder` 拆两步，算第几位（只有手拖用）、插到第 i 位（两边共用）。今天照帧数写，挪的那段比目标段长就会落到目标段**后面** |
 | 4 | 放片段撞上占用，统一处理，没分画面和声音 | 画面顺移；声音不推别人 | 同意，`place` 那个 PR 做。只有一条声音轨时，声音撞上就拒绝 |
 | 5 | 「换结果」照搬现状：新的更长就往后拉长到下一段 | 位置和长度都不动 | 同意。更短时，Agent 的拒绝，重新生成的照换、缩短并说清空了多少；更长时说一句多出几秒（§5.3；重新生成的放多长 2026-12-23 改定，也在那里） |

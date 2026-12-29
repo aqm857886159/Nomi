@@ -37,6 +37,7 @@ export const mediaBridge = {
       getPathForFile: (nativeFile) => webUtils.getPathForFile(nativeFile),
       invoke: (channel, request) => ipcRenderer.invoke(channel, request),
     }),
+    cancelImport: (payload: { requestId: string }) => ipcRenderer.invoke("nomi:assets:cancel-import", { requestId: payload.requestId }),
     copyFiles: (payload: unknown) => ipcRenderer.invoke("nomi:assets:copy-files", payload),
     storageCapacity: (payload: unknown) => ipcRenderer.invoke("nomi:assets:storage-capacity", payload),
     reportVideoCodecs: (payload: unknown) => ipcRenderer.invoke("nomi:assets:report-video-codecs", payload),

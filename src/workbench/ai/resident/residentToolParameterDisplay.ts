@@ -28,7 +28,9 @@ const READABLE_PARAMETER_LABELS = {
 type ParameterLabelKey = (typeof READABLE_PARAMETER_LABELS)[keyof typeof READABLE_PARAMETER_LABELS]
 
 const TOOL_CONTEXT_KEYS = new Set([
-  ...Object.values(TIMELINE_TOOLS).flatMap(({ source }) => Object.keys(source)),
+  ...Object.values(TIMELINE_TOOLS)
+    .flatMap(({ source }) => Object.keys(source))
+    .filter((key) => !(key in READABLE_PARAMETER_LABELS)),
   'model', 'modelKey', 'modelId', 'providerId', 'moduleId', 'variantId', 'prompt', 'text', 'content',
   'nodes', 'edges', 'nodeIds', 'clientId', 'title', 'kind', 'summary', 'parameters', 'candidate', 'patch',
   'shots', 'references', 'scriptText', 'operationId', 'taskKind', 'mode', 'modeId', 'leaseHandle', 'operation',

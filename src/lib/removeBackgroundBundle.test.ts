@@ -86,4 +86,16 @@ describe('深度视频 worker 的 ort 入口', () => {
     expect(workerSource).toContain("executionProviders: [\"webgpu\"]")
     expect(workerSource).not.toContain('executionProviders: ["wasm"]')
   })
+
+  it('随包裁剪只丢未用变体：主进程解析入口与 jsep wasm 仍在，browser bundle 不引用非 jsep wasm', () => {
+    const ortEntry = require.resolve('onnxruntime-web')
+    const ortDistDir = path.dirname(ortEntry)
+    const browserBundle = readFileSync(path.join(ortDistDir, 'ort.bundle.min.mjs'), 'utf8')
+    expect(browserBundle).toContain('ort-wasm-simd-threaded.jsep.wasm')
+    expect(browserBundle).not.toContain('ort-wasm-simd-threaded.wasm')
+    const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { build: { files: string[] } }
+    expect(pkg.build.files).toContain('!**/node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.{wasm,mjs}')
+    expect(path.basename(ortEntry)).toBe('ort.node.min.js')
+    expect(pkg.build.files.some((pattern) => pattern.includes('jsep') || pattern.includes('ort.node'))).toBe(false)
+  })
 })

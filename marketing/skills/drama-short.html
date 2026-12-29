@@ -616,7 +616,7 @@ body.mp-lock { overflow: hidden; }
 </ul>
 <h2 id="流程规划">流程规划</h2>
 <ol>
-<li><p><strong>script 剧本审阅</strong> —— 先把故事写成编号、可拍摄的剧本，明确角色关系、场景事实、对白和钩子。用户应用或拒绝写入卡片，未确认的候选不能进入后续分镜。前后接不上，或者他拿不准能不能拍，可以先照 <code>skill://pre-shoot-check/SKILL.md</code> 过一遍，不是每次都要。</p>
+<li><p><strong>script 剧本审阅</strong> —— 先把故事写成编号、可拍摄的剧本，明确角色关系、场景事实、对白和钩子；每场须承接前因（无纯「然后」场）、对白像真人口语，交稿前照 <code>skill://pre-shoot-check/SKILL.md</code> 过一遍第 3 条因果与口语检查。用户应用或拒绝写入卡片，未确认的候选不能进入后续分镜。</p>
 </li>
 <li><p><strong>storyboard 立圣经 + 拆镜头</strong> —— 基于已确认剧本，从故事里拎出主要角色，为每个角色写<strong>圣经</strong>：</p>
 <ul>
@@ -629,12 +629,12 @@ body.mp-lock { overflow: hidden; }
 <p>然后按「钩子 → 升级 → 反转」切镜。用 <code>add_anchors</code> 建反复出现的角色与场景，拿到卡号后用 <code>add_shots</code> 写分镜。用户要求修改时用 <code>update_shots</code> 改已有镜头。</p>
 <ol start="3">
 <li><p><strong>build 落画布 + 定妆</strong> —— 用户确认方案后落节点：角色/场景定妆卡在前、镜头在后，
-每镜用 <code>arrange_canvas</code> 连上它引用的角色卡（<code>character_ref</code>）。定妆卡出图后<strong>请用户看过脸、在卡上点「定妆」</strong>，
+每镜用 <code>link_canvas_nodes</code> 连上它引用的角色卡（<code>character_ref</code>）。定妆卡出图后<strong>请用户看过脸、在卡上点「定妆」</strong>，
 引用它的镜头才放行。系统提示镜头在等参考卡定妆，就是差这一步，等用户点完再往下走。
 风格、色调没有卡：定一句原话，一字不改地写进每一镜的提示词，系统不会替你带过去。</p>
 </li>
 <li><p><strong>generate 生成</strong> —— 用 <code>generate</code> 按波次跑：先出定妆卡、请用户定妆，再逐镜从定妆图生成。
-出来以后用 <code>look_at_media</code> 逐镜看身份、构图、和上一镜接不接得上。不对的说清是哪一镜、哪里不对，用户同意了再重出那一镜。
+出来以后用 <code>inspect_media</code> 核对文件技术信息，并请用户确认画面身份、构图、和上一镜接不接得上。不对的说清是哪一镜、哪里不对，用户同意了再重出那一镜。
 <strong>这一步花额度</strong>，确认后才跑。</p>
 </li>
 <li><p><strong>assemble 排时间轴</strong> —— 做法照 <code>workbench-generation</code> 的「排片到时间轴」。这类片子的要求：开场 3 秒留钩子，对白说完再切，结尾停在悬念上。</p>

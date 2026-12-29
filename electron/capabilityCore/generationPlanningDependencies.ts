@@ -74,7 +74,7 @@ export type GenerationPlanningCoreDependencies = {
   assertReferencesResolvable?: AssertReferencesResolvable;
   /**
    * assetId → 可引用身份（内容哈希 + 版本）。生产装配点绑 `resolveProjectAssetReferenceIdentity`。
-   * 模型只知道 assetId（`look_at_media` 返回的就是它），身份归项目素材库管——这条 seam 就是
+   * 模型只知道 assetId（`search_media` 返回的就是它），身份归项目素材库管——这条 seam 就是
    * 2026-09-18「宿主要求动词给不出的字段」那一类的解法，与多镜候选合成同一条纪律。
    */
   resolveAssetReferenceIdentity?: (projectId: string, assetId: string) => AssetReferenceIdentity | undefined;

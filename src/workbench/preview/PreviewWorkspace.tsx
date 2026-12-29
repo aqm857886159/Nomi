@@ -6,6 +6,9 @@ import { useEditingSide } from '../ai/resident/timelineAgentSurface'
 import { chooseAgentPlacement, previewCardShown, useAgentFormStore, useAgentNarrow, useShownForm } from '../../ui/app-shell/shell/agentFormStore'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import { EditingImportContext } from '../assets/assetEditingImport'
+import { EditingDropZone } from '../assets/EditingDropZone'
+import { ImportBatchFeedback } from '../assets/ImportBatchFeedback'
 import { IconInfoCircle, IconX } from '@tabler/icons-react'
 import { Group, Panel, Separator, useGroupRef, usePanelRef, type GroupImperativeHandle, type Layout, type LayoutChangedMeta } from 'react-resizable-panels'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -127,6 +130,8 @@ export function PreviewStagePlayer({ timeline, aspectRatio, cornerTaken = false 
   const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
   useWorkbenchStore((state) => buildPreviewStageRenderKey({ timeline: shownTimeline(state), playheadFrame: state.timelinePlayheadFrame, seekEpoch: state.timelinePlayheadSeekEpoch, playing: state.timelinePlaying }))
   const { timelinePlayheadFrame: stagePlayheadFrame, timelinePlayheadSeekEpoch: seekEpoch } = useWorkbenchStore.getState()
+  // 正裁着一头：看裁到的那一帧，松手回到播放头那一帧。
+  const trimFrame = useWorkbenchStore((state) => state.timelinePlaying ? null : state.timelineTrimFrame)
   const mediaClockRef = React.useRef(createPreviewVideoMediaClockBridge())
   const durationFrame = React.useMemo(() => computeTimelineDuration(timeline), [timeline])
   const onPlaybackTick = React.useCallback((frame: number) => {
@@ -159,7 +164,7 @@ export function PreviewStagePlayer({ timeline, aspectRatio, cornerTaken = false 
     <TimelinePreview
       aspectRatio={aspectRatio}
       fps={timeline.fps}
-      playheadFrame={stagePlayheadFrame}
+      playheadFrame={trimFrame ?? stagePlayheadFrame}
       seekEpoch={seekEpoch}
       mediaClockRef={mediaClockRef}
       timeline={timeline}
@@ -177,6 +182,8 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
   const showExamples = active && showEditingExamples({ hasTimelineContent, canvasShotCount, lookingBack })
   // 关掉只管这一次打开：重新打开项目读出来的是另一份，会再说一次。
   const unread = useWorkbenchStore((state) => state.unreadTimelineContent)
+  const batch = React.useContext(EditingImportContext)
+  const sourceTab = useWorkbenchStore((state) => state.previewSourceTab)
   const [dismissedUnread, setDismissedUnread] = React.useState<typeof unread>(null)
   const previewAspectRatio = useWorkbenchStore(selectShownAspect)
   const layout = useWorkbenchStore((state) => state.editingPanelLayout)
@@ -219,7 +226,9 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
     alignedRef.current = true
   }, [fits, setRightCardFits])
   useApplyGroupLayout(stageGroupRef, stageWidth, frame ? [[STAGE_PANEL.source, frame.source.width], [STAGE_PANEL.preview, frame.preview]] : null)
-  const timelineHeight = columnHeight > 0 ? resolveEditingTimelineHeight(columnHeight, layout.timelineHeight, timelineHeightForRows(timeline)) : 0
+  const landing = useWorkbenchStore((state) => state.timelineLanding)
+  const captionRowsHeld = useWorkbenchStore((state) => state.timelineCaptionRowsHeld)
+  const timelineHeight = columnHeight > 0 ? resolveEditingTimelineHeight(columnHeight, layout.timelineHeight, timelineHeightForRows(timeline, landing, captionRowsHeld)) : 0
   useApplyGroupLayout(columnGroupRef, columnHeight, timelineHeight > 0 ? [
     [COLUMN_PANEL.stage, columnHeight - timelineHeight],
     [COLUMN_PANEL.timeline, timelineHeight],
@@ -266,6 +275,11 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
           （2026-11-07 窄窗拍板 F2 / preview.grid-rows；四个工作区根网格同一条，见 workspaceRootGrid.structure.test.ts）。 */}
       <div className="grid h-full w-full min-w-0" id="editing-surface-root" style={{ gridTemplateColumns: 'minmax(0,1fr)', gridTemplateRows: 'minmax(0,1fr)' }}>
         <div className="flex min-h-0 min-w-0 flex-col" id="editing-surface-main">
+          {batch?.feedback && (
+            <div className="max-h-[25%] min-w-0 shrink-0 overflow-y-auto overscroll-contain">
+              <ImportBatchFeedback key={batch.value.batchId} {...batch.feedback} />
+            </div>
+          )}
           {unread?.unrecognized && unread !== dismissedUnread ? (
             <div
               role="status"
@@ -292,20 +306,20 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
                     groupResizeBehavior="preserve-pixel-size"
                     onResize={(size) => setSourceDrawnOpen(size.inPixels >= EDITING_PANEL_BOUNDS.source.min - 0.5)}
                   >
-                    <div className={cn('h-full min-w-0', workspacePanelFrame)}>
+                    <EditingDropZone className={cn('h-full min-w-0', workspacePanelFrame)} region={active && (!sourceDrawnOpen || sourceTab === 'shots') ? 'source' : null} rail={!sourceDrawnOpen}>
                       <PreviewSourcePanel
                         collapsed={!sourceDrawnOpen}
                         onExpand={() => showEditingPanel('source', true)}
                         onCollapse={() => showEditingPanel('source', false)}
                       />
-                    </div>
+                    </EditingDropZone>
                   </Panel>
                   <SplitHandle vertical />
                   <Panel id={STAGE_PANEL.preview} minSize={Math.min(frame?.preview ?? EDITING_PANEL_BOUNDS.preview.min, EDITING_PANEL_BOUNDS.preview.min)}>
-                    <div className={cn('relative h-full min-w-0', workspacePanelFrame)}>
+                    <EditingDropZone className={cn('relative h-full min-w-0', workspacePanelFrame)} region={active ? 'stage' : null}>
                       {active && <PreviewStagePlayer timeline={timeline} aspectRatio={previewAspectRatio} cornerTaken={agentForm === 'collapsed'} />}
                       {showExamples ? <EditingExamples /> : null}
-                    </div>
+                    </EditingDropZone>
                   </Panel>
                 </Group>
                 {frame?.rightCard.shown ? (
@@ -346,7 +360,7 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
               maxSize={columnHeight > 0 ? editingTimelineHeightMax(columnHeight) : EDITING_PANEL_BOUNDS.timeline.max}
               groupResizeBehavior="preserve-pixel-size"
             >
-              <div className={cn('relative h-full min-h-0 min-w-0', workspacePanelFrame)}>
+              <div className={cn('relative h-full min-h-0 min-w-0', workspacePanelFrame)} data-editing-import="timeline">
                 <TimelinePanel
                   density="full"
                   regionLabel={t('timelinePreview.timelineRegion')}

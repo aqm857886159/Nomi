@@ -123,7 +123,7 @@ vi.mock('../../workbenchStore', () => ({
 }))
 
 vi.mock('../../generationCanvas/store/generationCanvasStore', () => {
-  const canvasState = { persistRevision: 1, nodes: [], selectedNodeIds: [], activeProjectId: 'proj-heal' }
+  const canvasState = { persistRevision: 1, nodes: [], edges: [], selectedNodeIds: [], activeProjectId: 'proj-heal' }
   return {
     useGenerationCanvasStore: Object.assign(
       (selector: (state: typeof canvasState) => unknown) => selector(canvasState),
@@ -178,7 +178,7 @@ vi.mock('../../generationCanvas/agent/proposalUndo', () => ({
   runProposalUndo: vi.fn(),
 }))
 
-import { resetCatalogStoreForTests } from '../../../config/modelCatalogCache'
+import { hydrateModelCatalog, notifyModelOptionsRefresh, resetCatalogStoreForTests } from '../../../config/modelCatalogCache'
 import { useAgentPanelV4Data, type AgentPanelV4Data } from './useAgentPanelV4Data'
 import { useAgentPanelV4Actions, type AgentPanelV4Actions } from './useAgentPanelV4Actions'
 
@@ -315,8 +315,10 @@ describe('Addendum C: saved assistantModelPref self-heals cleanly before send()'
     expect(latestData?.selectedModel?.modelKey).toBe('deepseek-v4-pro')
 
     // Trigger two rapid catalog-changed reloads; the newer one disables deepseek-v4-pro, then the stale one resolves late.
-    latestData!.reloadModels()
-    latestData!.reloadModels()
+    for (let reload = 0; reload < 2; reload += 1) {
+      notifyModelOptionsRefresh('all')
+      void hydrateModelCatalog({ force: true })
+    }
     await flush()
 
     staleReload.resolve([primary, fallback])
@@ -343,5 +345,80 @@ describe('Addendum C: saved assistantModelPref self-heals cleanly before send()'
     pendingText.resolve([textModel('apimart', 'gemini-3.8-flash', true)])
     await flush()
     expect(getAssistantModelPref()).toBeNull()
+  })
+
+  it('#387: suppresses duplicate waiting/running indicators while a spend confirmation card awaits user action', async () => {
+    const originalWorkspace = hoisted.workspace
+    hoisted.listModels.mockImplementation(async (query) => (!query?.kind || query.kind === 'text' ? [textModel('apimart', 'gemini-3.8-flash', true)] : []))
+    const pendingSpend = {
+      surface: 'ready' as const,
+      rows: [{
+        projectId: 'proj-heal',
+        runId: 'run-spend',
+        operationId: 'op-spend',
+        planVersion: 1,
+        quoteId: 'quote-spend',
+        handOverRevision: 0,
+        currency: 'CNY',
+        shots: [{
+          shotId: 's1',
+          nodeId: 'n1',
+          index: 1,
+          kind: 'video' as const,
+          draftedModel: { providerId: 'apimart', modelId: 'seedance-2.0' },
+          offer: 'undecided' as const,
+        }],
+      }],
+    }
+    try {
+      hoisted.workspace = {
+        ...originalWorkspace,
+        active: {
+          ...originalWorkspace.active,
+          running: true,
+          parts: [{ kind: 'user', sequence: 0, entrySeq: 1, contentIndex: 0, text: 'run-spend-a' }],
+        },
+        spend: pendingSpend,
+      }
+      renderer = createReactTestRenderer()
+      renderer.render(React.createElement(Harness))
+      await flush()
+
+      expect(latestData?.spend.pending?.operationId).toBe('op-spend')
+      expect(latestData?.flow.some((item) => item.kind === 'thinking' && item.identity === 'lane-waiting')).toBe(false)
+
+      hoisted.workspace = {
+        ...originalWorkspace,
+        active: {
+          ...originalWorkspace.active,
+          running: true,
+          parts: [
+            { kind: 'user', sequence: 0, entrySeq: 1, contentIndex: 0, text: 'run-spend-b' },
+            {
+              kind: 'tool',
+              sequence: 1,
+              entrySeq: 2,
+              contentIndex: 0,
+              toolCall: {
+                toolCallId: 'tc-spend',
+                title: 'propose_generation_plan',
+                name: 'propose_generation_plan',
+                kind: 'other',
+                status: 'completed',
+                rawInput: {},
+              },
+            },
+          ],
+        },
+        spend: pendingSpend,
+      }
+      renderer.render(React.createElement(Harness))
+      await flush()
+
+      expect(latestData?.flow.some((item) => item.kind === 'thinking' && item.identity === 'lane-waiting')).toBe(false)
+      expect(latestData?.flow.find((item) => item.kind === 'process')).toMatchObject({ kind: 'process', running: false })
+    } finally {
+      hoisted.workspace = originalWorkspace
+    }
   })
 })

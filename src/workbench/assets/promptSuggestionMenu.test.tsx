@@ -83,13 +83,12 @@ function Agent({ owner, ready }: { owner: PromptEditorProps['owner']; ready(edit
       curation: { kind: 'skill', title: { 'zh-CN': row.name, en: row.name }, summary: { 'zh-CN': row.desc, en: row.desc } },
     } as unknown as SkillListItemDto)),
     promptItems: [], userPromptItems: [], selectedPromptId: null, activeSkillKey: null,
-    getDraft: owner.getSnapshot, clearSlashDraft: () => { throw Error('whole draft cleared') }, focusComposer: vi.fn(),
   })
   return <AgentPanelV4Composer draft={{ ...owner, write(next, previous, mapping) { owner.write(next, previous, mapping); source.handleDraftWrite(next) } }}
     onEditorReady={ready} onSubmit={submit} openPopover={popover} onTogglePopover={source.togglePopover}
     onPopoverKeyDown={source.handleComposerKeyDown}
-    popover={popover === 'skill' && <V4SkillPopover rows={source.commandRows} loading={false} autoFocus={false}
-      pickerRef={source.pickerRef} onSelect={source.selectRow} onClose={source.dismissPopover} onManage={manage} />}
+    popover={popover === 'skill' && <V4SkillPopover rows={source.commandRows} loading={false}
+      pickerRef={source.pickerRef} onSelect={source.selectRow} onManage={manage} />}
     mentionSearch={() => [{ key: 'cat', label: 'Cat', url: 'local:cat', group: 'current' }]} onMentionSelect={() => 1} />
 }
 

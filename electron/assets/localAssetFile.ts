@@ -61,6 +61,40 @@ export async function missingLocalAssets(urls: readonly string[]): Promise<strin
   return urls.filter((_, index) => files[index]?.state === "missing");
 }
 
+/** Reopen recovery requires a positive byte check, unlike a timeline existence probe.
+ * The only accepted inputs are project-local, content-addressed original upload URLs. */
+export async function unverifiedLocalUploads(projectId: string, urls: string[]): Promise<string[]> {
+  if (!projectId || /[\\/\0]/.test(projectId) || projectId === "." || projectId === ".." || urls.length > 500) {
+    throw new Error("Invalid project upload probe");
+  }
+  const { withAssetSource, hashSnapshot } = await import("./assetBytes");
+  const probe = await openProjectProbe(projectId);
+  const unverified: string[] = [];
+  for (const url of urls) {
+    const address = readLocalAssetAddress(url);
+    const match = address?.projectId === projectId && /^assets\/imported\/sha256\/([a-f0-9]{64})\/([^/\\]+)$/.exec(address.relativePath);
+    if (!match || !address || match[2].endsWith(".meta")) { unverified.push(url); continue; }
+    try {
+      const file = await probe(address.relativePath);
+      if (file.state !== "present") { unverified.push(url); continue; }
+      const valid = await withAssetSource(file.absolutePath, undefined, undefined, async (handle, stat) => {
+        if (stat.size <= 0n) return false;
+        const png = /\.png$/i.test(file.absolutePath);
+        const { hash, checkFrame } = await hashSnapshot(handle, undefined, png);
+        if (hash !== match[1]) return false;
+        if (!checkFrame) return true;
+        const { inspectMediaDecode } = await import("./generatedMediaDecode");
+        const result = await inspectMediaDecode({ kind: "image", stagedPath: file.absolutePath, byteLength: Number(stat.size), contentType: "image/png" });
+        return result.verdict !== "undecodable";
+      });
+      if (!valid) unverified.push(url);
+    } catch {
+      unverified.push(url);
+    }
+  }
+  return unverified;
+}
+
 /** R1：把 nomi-local URL(自带 projectId)读成字节 + contentType + 文件名,供 assetLocalization 上传/内联。
  *  同时读 sidecar `.meta` 文件里的 originalUrl（生成素材落盘时写入），
  *  供 assetLocalization 优先直接使用公网 URL 而无需转 base64 或调供应商上传 API。 */

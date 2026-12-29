@@ -125,7 +125,7 @@ const EDITS: Record<OperationName, Case[]> = {
   'text remove': [{ does: '删字幕', edit: () => [{ kind: 'text', action: 'remove', clipId: 't2' }], gone: ['t2'] }],
   'clip-audio': [{ does: '改声音', edit: () => [{ kind: 'clip-audio', clipId: 'a', audio: { gainDb: -3 } }, { kind: 'clip-audio', clipId: 'voice', audio: { muted: true } }] }],
   'clip-framing': [{ does: '改取景', edit: () => [{ kind: 'clip-framing', clipId: 'a', framing: { scale: 2 } }, { kind: 'clip-framing', clipId: 'pic', framing: { fit: 'contain' } }] }],
-  aspect: [{ does: '换画幅', edit: () => [{ kind: 'aspect', aspectRatio: '9:16', authority: 'explicit' }] }],
+  aspect: [{ does: '换画幅', edit: () => [{ kind: 'aspect', aspectRatio: '9:16', authority: 'explicit' }], agent: () => [{ kind: 'aspect', aspectRatio: '9:16' }] }],
   'aspect-away': [{ does: '加两种画幅再去掉一种', edit: () => [{ kind: 'aspect', aspectRatio: '9:16', authority: 'explicit' }, { kind: 'aspect', aspectRatio: '1:1', authority: 'explicit' }, { kind: 'aspect-away', aspectRatio: '1:1' }] }],
   'close-gap': [{
     does: '挪开末镜再收掉空当', edit: () => [{ kind: 'move', clipId: 'e', startFrame: 500 }, { kind: 'close-gap', atFrame: 260 }], gone: ['d>e'],
@@ -157,12 +157,12 @@ const EDITS: Record<OperationName, Case[]> = {
     { does: '同一条素材改从别处放起', edit: () => [{ kind: 'trim', clipId: 'e', edge: 'right', deltaFrame: -20 }, { kind: 'replace', clipId: 'e', sourceStartFrame: 10 }] },
     // 图片没有声音，调过的音量跟着去掉；换到另一条画面轨，接它的转场也去掉。背景图先拿走，给它腾位置。
     {
-      does: '视频换成图片', gone: ['pic', 'd>e', 'e.audio'],
+      does: '视频换成图片', gone: ['pic', 'e.audio'],
       edit: () => [{ kind: 'remove', clipId: 'pic' }, { kind: 'replace', clipId: 'e', clip: still }],
       agent: () => [{ kind: 'remove', clipId: 'pic' }, { kind: 'replace', clipId: 'e', sourceId: 'node-still' }],
     },
     {
-      does: '换成图片再换回视频', gone: ['pic', 'd>e', 'e.audio'],
+      does: '换成图片再换回视频', gone: ['pic', 'e.audio'],
       edit: () => [{ kind: 'remove', clipId: 'pic' }, { kind: 'replace', clipId: 'e', clip: still }, { kind: 'replace', clipId: 'e', clip: swapped }],
       agent: () => [{ kind: 'remove', clipId: 'pic' }, { kind: 'replace', clipId: 'e', sourceId: 'node-still' }, { kind: 'replace', clipId: 'e', sourceId: 'node-new' }],
     },

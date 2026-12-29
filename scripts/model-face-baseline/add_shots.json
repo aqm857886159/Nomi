@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Draft new shots in a plan. Creating new shots or splitting a script. Edit: update_shots; recurring subjects: add_anchors; links/layout: arrange_canvas; artifacts: make_artifact; staging: stage_shot. Call generate only if asked. Top-level settings apply to all shots. Each shot sends only its own prompt+refs: repeat shared style in every prompt. Unsupported options snap/drop. Only the user can undo it (Cmd+Z / Ctrl+Z).",
+  "description": "Draft new shots in a plan. Creating new shots or splitting a script. Edit: update_shots; recurring subjects: add_anchors; links: link_canvas_nodes; artifacts: make_artifact; staging: stage_shot. Call generate only if asked. Top-level settings apply to all shots. Each shot sends only its own prompt+refs: repeat shared style in every prompt. Unsupported options snap/drop. Only the user can undo it (Cmd+Z / Ctrl+Z).",
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"
@@ -137,7 +137,7 @@
               "type": "string"
             },
             "references": {
-              "description": "Asset ids from look_at_media",
+              "description": "Asset ids from search_media",
               "items": {
                 "pattern": "\\S",
                 "type": "string"

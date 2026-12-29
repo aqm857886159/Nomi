@@ -7,7 +7,8 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { seedOldUserData } from '../../tests/world'
 const dirs = vi.hoisted(() => ({ root: '' }))
 vi.mock('electron', () => ({ app: { isPackaged: false, getPath: (name: string) => path.join(dirs.root, name), getAppPath: () => process.cwd(), getName: () => 'Nomi', getVersion: () => '0.21.0', on: () => undefined } }))
-import { createProject, readProject, readProjectAsync, saveProject, updateProject } from './repository'
+import { createProject, listProjects, readProject, readProjectAsync, saveProject, updateProject } from './repository'
+import type { ProjectSaveCommand } from '../shared/contracts/projectSave'
 import { readProjectForOpening } from './projectOpenRead'
 import { appendEvents, readRecoveryTail, resetEventLogStateForTests } from '../events/eventLogRepository'
 import { semanticCanvasNodeSnapshotFromGraph } from '../shared/canvas/canvasNodeScopeSnapshot'
@@ -18,10 +19,10 @@ import { captureCanvasWorkflowTemplate } from '../../src/workbench/generationCan
 import { buildCatalogTaskRequest } from '../../src/workbench/generationCanvas/runner/catalogTaskActions'
 import { useGenerationCanvasStore } from '../../src/workbench/generationCanvas/store/generationCanvasStore'
 import { createWorkbenchProjectPersistenceService } from '../../src/workbench/project/projectPersistenceService'
-import { renameLocalProject } from '../../src/workbench/project/projectRepository'
+import { listLocalProjects, renameLocalProject } from '../../src/workbench/project/projectRepository'
 import { persistActiveWorkbenchProjectNow } from '../../src/workbench/project/workbenchProjectSession'
 
-type Saved = { id: string; payload: { generationCanvas: GenerationCanvasSnapshot } }
+type Saved = { id: string; revision: number; payload: { generationCanvas: GenerationCanvasSnapshot } }
 type Release = () => Promise<void>
 let folder = ''
 const undo: Array<() => void> = []
@@ -31,7 +32,7 @@ const saved = () => JSON.parse(onDisk()) as Saved
 const canvas = () => useGenerationCanvasStore.getState()
 const keyOf = (node: Pick<GenerationCanvasNode, 'kind' | 'meta'>) => `${String(node.meta?.shotId)}/${node.kind}`
 const byShot = <T extends Pick<GenerationCanvasNode, 'kind' | 'meta'>>(nodes: readonly T[]) => Object.fromEntries(nodes.map((node) => [keyOf(node), node]))
-const save = vi.fn(async (id: string, record: unknown) => ({ ok: true, value: await saveProject(id, structuredClone(record)) }))
+const save = vi.fn(async (id: string, command: ProjectSaveCommand) => ({ ok: true, value: await saveProject(id, structuredClone(command)) }))
 
 async function open() {
   for (const release of releases.splice(0)) await release()
@@ -57,7 +58,7 @@ beforeEach(() => {
   undo.push(world.activate(), world.cleanup)
   const storage = new Map<string, string>()
   vi.stubGlobal('window', {
-    nomiDesktop: { projects: { read: readProject, readAsync: readProjectAsync, listAsync: async () => [], save }, events: { recoveryTail: readRecoveryTail } },
+    nomiDesktop: { projects: { read: readProject, readAsync: readProjectAsync, listAsync: listProjects, save }, events: { recoveryTail: readRecoveryTail } },
     localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) },
     setTimeout, clearTimeout, dispatchEvent: () => true, addEventListener: () => {}, removeEventListener: () => {},
   })
@@ -118,7 +119,7 @@ it('存了再开、再存再开，那句话只有一遍；旧版没存完的那�
 
 it.each(['直接打开', '后台更新', '项目库改名'])('旧快照只改提示词的恢复尾巴不能丢独立台词，手动删掉后不再补回（%s）', async (entry) => {
   await open()
-  const { id, payload } = saved()
+  const { id, revision, payload } = saved()
   const shot = byShot(payload.generationCanvas.nodes)['own-caption/video']!
   const dialogue = '小周：我找一本地图册。'
   const subtitle = '他要找一本地图册'
@@ -126,7 +127,7 @@ it.each(['直接打开', '后台更新', '项目库改名'])('旧快照只改提
   // 旧快照配上真写口产生的 v2 日志。旧版 v1 可能遮过字，不能用来重放。
   const [base] = appendEvents(id, [{ id: 'snapshot', source: 'runtime', type: 'canvas.snapshot.restored', payload: { snapshot: payload.generationCanvas } }])
   expect(base?.v).toBe(2)
-  await saveProject(id, { payload: { ...payload, generationCanvasLastSeq: base!.seq } })
+  await saveProject(id, { kind: 'content', baseRevision: revision, payload: { ...payload, generationCanvasLastSeq: base!.seq } })
   const restored = () => byShot(canvas().nodes)['own-caption/video']!
   const atCursor = onDisk()
   await open()
@@ -138,7 +139,8 @@ it.each(['直接打开', '后台更新', '项目库改名'])('旧快照只改提
   if (entry === '后台更新') await updateProject(id, current => ({ ...current, name: entry }))
   if (entry === '项目库改名') {
     for (const release of releases.splice(0)) await release()
-    expect(await renameLocalProject(id, entry, folder)).toMatchObject({ name: entry })
+    const target = (await listLocalProjects()).find(project => project.id === id)
+    expect(await renameLocalProject(target!, entry)).toMatchObject({ name: entry })
     expect(saved()).toMatchObject({ name: entry })
   }
   expect(readRecoveryTail(id, base!.seq)).toEqual([{ seq: base!.seq + 1, type: 'canvas.node.prompt-changed', payload: { nodeId: shot.id, prompt } }])

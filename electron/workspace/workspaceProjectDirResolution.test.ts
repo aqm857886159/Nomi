@@ -16,6 +16,7 @@ import {
 } from "./workspaceRepository";
 import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import { recentWorkspacesPath } from "./workspaceRegistry";
+import { renameCommand } from "../testSupport/workspaceRename.testkit";
 import { WorkspaceProjectIdentityUnavailableError } from "./workspaceTypes";
 
 const tempRoots: string[] = [];
@@ -83,7 +84,7 @@ describe("resolveWorkspaceProjectDir remembers the folder it already verified", 
     expect(resolvedWorkspaceProjectName({ ...binding, projectGeneration: binding.projectGeneration + 1 }, repoDeps)).toBeNull();
     expect(resolvedWorkspaceProjectName({ ...binding, immutableProjectUuid: "e1086570-010e-4495-830a-77b193329fd2" }, repoDeps)).toBeNull();
     expect(resolvedWorkspaceProjectName(binding, deps())).toBeNull();
-    await saveWorkspaceProject(created.id, { name: "Revised", payload: {} }, repoDeps);
+    await saveWorkspaceProject(created.id, renameCommand(created, "Revised"), repoDeps);
     expect(resolveWorkspaceProjectDir(created.id, repoDeps)).toBe(path.resolve(root));
     expect(resolvedWorkspaceProjectName(binding, repoDeps)).toBe("Revised");
     expect(reads()).toBe(0);
@@ -95,7 +96,7 @@ describe("resolveWorkspaceProjectDir remembers the folder it already verified", 
     const created = createWorkspaceProject({ rootPath: root, record: { name: "Saved", payload: {} } }, repoDeps);
     expect(resolveWorkspaceProjectDir(created.id, repoDeps)).toBe(path.resolve(root));
 
-    await saveWorkspaceProject(created.id, { name: "Saved", payload: { scenes: [1] } }, repoDeps);
+    await saveWorkspaceProject(created.id, { kind: "content", baseRevision: created.revision, payload: { scenes: [1] } }, repoDeps);
     const reads = countManifestReads();
     for (let index = 0; index < 10; index += 1) expect(resolveWorkspaceProjectDir(created.id, repoDeps)).toBe(path.resolve(root));
 
@@ -186,7 +187,7 @@ describe("resolveWorkspaceProjectDir remembers the folder it already verified", 
     const otherRoot = makeTempDir();
     const repoDeps = deps();
     const created = createWorkspaceProject({ rootPath: root, record: { name: "Original", payload: {} } }, repoDeps);
-    await saveWorkspaceProject(created.id, { name: "Original", payload: { saved: 1 } }, repoDeps);
+    await saveWorkspaceProject(created.id, { kind: "content", baseRevision: created.revision, payload: { saved: 1 } }, repoDeps);
     createWorkspaceProject({ rootPath: otherRoot, record: { name: "Someone else", payload: {} } }, repoDeps);
     expect(resolveWorkspaceProjectDir(created.id, repoDeps)).toBe(path.resolve(root));
 

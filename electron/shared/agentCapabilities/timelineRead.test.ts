@@ -138,6 +138,7 @@ describe("timeline.read capability contract", () => {
       operation: "read_timeline" as const,
       revision: "deadbeef",
       fps: 30,
+      aspectRatio: "16:9" as const,
       scale: 1,
       playheadFrame: 0,
       durationFrames: 24,

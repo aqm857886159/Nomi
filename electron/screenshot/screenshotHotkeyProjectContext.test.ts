@@ -67,7 +67,7 @@ afterEach(() => {
 })
 
 async function openWindowOnProject() {
-  const { createProject, projectDirById } = await import('../projects/repository')
+  const { createProject, projectDirById, readProjectAsync } = await import('../projects/repository')
   const { listProjectAssets } = await import('../assets/projectAssetStore')
   const { canvasReadSurfaceRuntime } = await import('../capabilityCore/canvasReadSurfaceRuntime')
   const screenshot = await import('./screenshotHotkey')
@@ -81,7 +81,7 @@ async function openWindowOnProject() {
   })
   const hydrate = async (projectId: string) => {
     const suspension = registry.suspend(owner, { surfaceInstanceId: 'canvas' })
-    return openAndCommit(registry, owner, { projectId, suspension })
+    return openAndCommit(registry, owner, { projectId, suspension }, readProjectAsync)
   }
   const bindingA = await hydrate(a.id)
   const assets = (projectId: string) => listProjectAssets({ projectId }).items

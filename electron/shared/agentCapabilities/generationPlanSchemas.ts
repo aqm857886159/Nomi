@@ -1,7 +1,7 @@
 import { authoredPlanAnchorSchema, planShotSchema } from '../storyboard/storyboardPlanSchema'
 import type { GenerationShotEnvelope } from '../generationShotEnvelope'
 import { z } from "zod";
-import { areaEditSchema } from "./areaEdit";
+import { areaChangeSchema } from "./areaEdit";
 
 export const GENERATION_RECONCILE_OUTCOMES = ["found", "not_found"] as const;
 
@@ -177,7 +177,7 @@ export const generationPlanInputSchema = z.discriminatedUnion("operation", [
   /**
    * `generate` 动词：把已建草稿的报价卡摆到用户面前；`shotIds` 点名摆哪几镜，缺省 = 最近一张卡上还没定的
    * （第一次出价 = 勾着、没送过的；规则只在 `resolveUndecidedGenerationShotScope`）。
-   * 对外 MCP 仍要求 `operationId`；内部 lane 的无计划号卡片寻址与 `area` 局部改图由下方 `lanePresentationFields` 扩展。
+   * 对外 MCP 仍要求 `operationId`；内部 lane 的无计划号卡片寻址与 `change` 局部改图由下方 `lanePresentationFields` 扩展。
    */
   z.object({ operation: z.literal("present"), operationId, shotIds: z.array(z.string().trim().min(1).max(160)).max(40).optional() }).strict(),
   // Strategy resolution is the separate GENERATION_RESOLVE_CAPABILITY owner.
@@ -196,16 +196,18 @@ export const shotRevisionSchema = z.object({
     patch: candidatePatch.extend({ title: createFields.shots.unwrap().element.shape.title }).strict(),
   }).strict()).min(1).max(40),
 }).strict();
-// A lane can name cards instead of a plan, or edit one area of a picture. Public MCP descriptors still require a plan id.
+// A lane can name cards instead of a plan, or edit one area he boxed on a picture. Public MCP descriptors still require a plan id.
 export const lanePresentationFields = generationPlanInputSchema.options[4].extend({
   operationId: operationId.optional(),
-  area: areaEditSchema.optional(),
+  change: areaChangeSchema.optional(),
 });
-export const hasPresentationAddress = (args: { operationId?: string; shotIds?: string[]; area?: unknown }) =>
-  Boolean(args.area) !== (Boolean(args.operationId) || Boolean(args.shotIds?.length));
+export const hasPresentationAddress = (args: { operationId?: string; shotIds?: string[]; change?: unknown }) =>
+  args.change !== undefined
+    ? !args.operationId && Array.isArray(args.shotIds) && args.shotIds.length === 1
+    : Boolean(args.operationId) || Boolean(args.shotIds?.length);
 const lanePresentation = lanePresentationFields.refine(
   hasPresentationAddress,
-  "Supply either area (edit one area of a picture) or operationId / shotIds (generate drafted shots), never both.",
+  "Supply either change with one card id in shotIds (edit one area he boxed) or operationId / shotIds (generate drafted shots or canvas cards), never both.",
 );
 export function lanePlanSchemaFor(args: unknown) {
   if (args && typeof args === "object") {

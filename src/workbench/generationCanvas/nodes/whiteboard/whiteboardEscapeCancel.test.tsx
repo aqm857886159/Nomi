@@ -78,6 +78,9 @@ vi.mock('./WhiteboardEditingToolbar', () => ({
     React.createElement('div', null,
       React.createElement('button', { type: 'button', 'data-testid': 'open-layers', onClick: () => onPanelChange('layers') }, 'layers'),
       React.createElement('button', { type: 'button', 'data-testid': 'resize-board', onClick: () => onDimensionsChange?.({ width: 1024, height: 1024 }) }, 'resize'),
+      React.createElement('input', { type: 'range', 'data-testid': 'wb-brush-size', min: 1, max: 50, defaultValue: 10 }),
+      React.createElement('input', { type: 'color', 'data-testid': 'wb-color-picker', defaultValue: '#2563eb' }),
+      React.createElement('input', { type: 'text', 'data-testid': 'wb-text-input', defaultValue: '' }),
       React.createElement('button', { type: 'button', 'data-testid': 'wb-done', onClick: onDone }, 'done'),
     ),
 }))
@@ -95,6 +98,7 @@ import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
 import { clearHistory as __resetGenerationCanvasHistoryForTests } from '../../events/canvasPatchHistory'
 import { toGenerationFlowNode, type GenerationFlowNode } from '../../reactFlow/generationCanvasReactFlowAdapter'
 import { GenerationFlowNodeView } from '../../reactFlow/GenerationCanvasReactFlowNodes'
+import { isEditableKeyboardTarget } from './whiteboardCanvasGeometry'
 import WhiteboardDrawingTool from './WhiteboardDrawingTool'
 import InlineWhiteboard from './InlineWhiteboard'
 
@@ -155,6 +159,49 @@ describe('Whiteboard Escape cancel with BODY focus & real-store undo integrity (
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
     })
     expect(onAbort).toHaveBeenCalledOnce()
+    expect(onDone).not.toHaveBeenCalled()
+  })
+
+  it('allows Escape abort when focus stays on non-text toolbar inputs (range/color), while preserving Escape suppression in text inputs', async () => {
+    const onDone = vi.fn()
+    const onAbort = vi.fn()
+    await act(async () => {
+      root.render(
+        <WhiteboardDrawingTool
+          ownerNodeId="n1"
+          initialState={createDefaultWhiteboardState('16:9')}
+          onDone={onDone}
+          onAbort={onAbort}
+        />,
+      )
+    })
+
+    const slider = container.querySelector<HTMLInputElement>('[data-testid="wb-brush-size"]')!
+    const color = container.querySelector<HTMLInputElement>('[data-testid="wb-color-picker"]')!
+    const textInput = container.querySelector<HTMLInputElement>('[data-testid="wb-text-input"]')!
+    expect(isEditableKeyboardTarget(slider)).toBe(false)
+    expect(isEditableKeyboardTarget(color)).toBe(false)
+    expect(isEditableKeyboardTarget(textInput)).toBe(true)
+
+    // Positive contrast: text input keeps Escape suppressed.
+    textInput.focus()
+    await act(async () => {
+      textInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    })
+    expect(onAbort).not.toHaveBeenCalled()
+
+    // Non-text brush slider & color picker must NOT deadlock Escape.
+    slider.focus()
+    await act(async () => {
+      slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    })
+    expect(onAbort).toHaveBeenCalledTimes(1)
+
+    color.focus()
+    await act(async () => {
+      color.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    })
+    expect(onAbort).toHaveBeenCalledTimes(2)
     expect(onDone).not.toHaveBeenCalled()
   })
 

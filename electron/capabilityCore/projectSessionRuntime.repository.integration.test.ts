@@ -113,7 +113,7 @@ describe("production project-session runtime with the real workspace repository"
 
     const after = await saveWorkspaceProject(
       PROJECT_ID,
-      { name: before.name, payload: structuredClone(before.payload) },
+      { kind: "content", baseRevision: before.revision, payload: structuredClone(before.payload) as Record<string, unknown> },
       harness.deps,
     );
 

@@ -42,9 +42,9 @@ import { taskDomainSchema } from '../taskReference';
 //     声明映射。（这两个动词的模型面本身仍是投影——投在**导出域**上，那一半零 rename。）
 //   · **结构有损**（`add_shots, add_anchors or update_shots`）：嵌套层级变了、嵌套被拍平、参考素材的身份由宿主补
 //     → `draftShotsProjection.ts` 的显式变换，每个模型字段都解构、剩下的落进 `Record<string, never>`。
-//   · **模型面是构造出来的**（6 个）：`write_script` 的 `where`→`operation` 是**值**重映射；
-//     `read_timeline` / `look_at_media` 按「给了哪些参数」派生走宿主的哪一支；
-//     `arrange_canvas` / `make_artifact` / `stage_shot` 拼出整只节点结构。投影没有「改值」「选分支」
+//   · **模型面是构造出来的**：`write_script` 的 `where`→`operation` 是**值**重映射；
+//     `read_timeline` / `search_media` / `inspect_media` 构造宿主的对应分支；
+//     `link_canvas_nodes` / `tidy_canvas` / `make_artifact` / `stage_shot` 拼出画布写结构。投影没有「改值」「选分支」
 //     「拼结构」这三个动作 → 它们仍住 `verbSemanticInput.ts`，由 `check:verb-host-conformance` 看着。
 //   · **宿主没有形状**（`look_at_canvas` / `list_models`：契约 `inputSchema` 是 `z.unknown()`）→ 没有可投影的
 //     东西。下一刀先把那两个契约的输入形状收出来，它们才谈得上投影。
@@ -155,7 +155,6 @@ const exportVideoHostSchema = exportWriteSemanticInputSchema.options[0];
 export const exportVideoModelSchema = exportVideoHostSchema.omit({ operation: true }).extend({
   expectedRevision: exportVideoHostSchema.shape.expectedRevision.describe("The timeline revision from read_timeline."),
   outputName: exportVideoHostSchema.shape.outputName.describe("File name without extension."),
-  aspectRatio: exportVideoHostSchema.shape.aspectRatio.describe("Output aspect ratio."),
   resolution: exportVideoHostSchema.shape.resolution.describe("Output resolution."),
   quality: exportVideoHostSchema.shape.quality.describe("Encoding quality preset."),
 });
@@ -219,12 +218,12 @@ export const UNDO_HOST_FILL: HostFill<typeof undoHostSchema, typeof undoModelSch
 // ── generate · generation.plan（present 分支）────────────────────────────────
 
 export const generateModelSchema = generateHostSchema.omit({ operation: true }).extend({
-  operationId: generateHostSchema.shape.operationId.describe("Plan id for shot ids or the remaining shots. Omit for canvas node ids or area."),
-  shotIds: generateHostSchema.shape.shotIds.describe("Canvas node ids from look_at_canvas, or shot ids with their plan id. Omit for the shots still undecided on this plan."),
-  area: generateHostSchema.shape.area.describe("Edit one area of a picture instead of operationId/shotIds (box defaults to drawn boxedArea)."),
+  operationId: generateHostSchema.shape.operationId.describe("Plan id for shot ids or remaining shots. Omit for canvas node ids or change."),
+  shotIds: generateHostSchema.shape.shotIds.describe("Canvas node ids from look_at_canvas, or shot ids with operationId. Pass one picture node id with change."),
+  change: generateHostSchema.shape.change.describe("Edit only his boxedArea on picture shotIds[0] (omit operationId)."),
 }).refine(
   hasPresentationAddress,
-  "Supply either area (edit one area of a picture) or operationId / shotIds (generate drafted shots), never both.",
+  "Supply either change with one card id in shotIds (edit one area he boxed) or operationId / shotIds (generate drafted shots or canvas cards), never both.",
 );
 
 /** @internal 只给测试用 */

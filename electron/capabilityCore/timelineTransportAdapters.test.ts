@@ -52,6 +52,7 @@ async function setup() {
     return {
       operation: "read_timeline",
       revision: "deadbeef",
+      aspectRatio: "16:9",
       fps: 30,
       scale: 1,
       playheadFrame: 0,

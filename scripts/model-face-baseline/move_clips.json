@@ -40,6 +40,10 @@
               "pattern": "\\S",
               "type": "string"
             },
+            "layer": {
+              "description": "Row: 0 = main, higher covers lower",
+              "type": "integer"
+            },
             "startFrame": {
               "description": "Start frame (>=0)",
               "minimum": 0,

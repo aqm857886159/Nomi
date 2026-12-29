@@ -1,4 +1,7 @@
 import equal from 'fast-deep-equal'
+import { projectSaveFailure, projectSaveReason } from '../../../electron/shared/contracts/projectSaveFailure'
+import { replayCanvasEvents } from '../generationCanvas/events/canvasEventReducer'
+import { sameProjectInstance } from './projectRename'
 import { persistableCategoryViewports } from '../../../electron/shared/canvas/canvasViewports'
 import { logRendererWarn } from '../../desktop/rendererLog'
 import type { SaveProjectRecordOptions } from './projectRepository'
@@ -78,10 +81,37 @@ type ActiveWorkbenchProjectSaveTarget = {
   projectId: string
   canPersist: () => boolean
   persist: (reason?: 'close') => Promise<WorkbenchProjectRecordV1 | null>
+  rejectedDraft?: (reopened: WorkbenchProjectRecordV1) => WorkbenchProjectPayload | undefined
 }
 
 let activeWorkbenchProjectSaveTarget: ActiveWorkbenchProjectSaveTarget | null = null
 const projectSaveOwners = new Map<ActiveWorkbenchProjectSaveTarget, ActiveWorkbenchProjectSaveTarget['persist']>()
+// 在恢复后的第一笔新输入前交接。只认同一目录、同一实例、同一条已落盘的末事件。
+// 新图可以在合入时替换旧快照里的图，所以用原始事件重放核对旧稿，文稿和时间轴等则必须与重开的内容相同。
+export function releaseRecoveredProjectWrites(reopened: WorkbenchProjectRecordV1, tail: readonly CanvasRecoveryEvent[]): void {
+  if (tail[0]?.type !== 'canvas.snapshot.restored') return
+  for (const owner of projectSaveOwners.keys()) {
+    if (owner.projectId !== reopened.id) continue
+    const draft = owner.rejectedDraft?.(reopened)
+    if (!draft || draft.generationCanvasLastSeq !== tail.at(-1)?.seq) continue
+    const recovered = readCurrentWorkbenchProjectPayload()
+    // 游标和运行期身份不属于正文。对比与日志相同的 JSON 表示，忽略保存时会省略的 undefined。
+    const expected = {
+      ...recovered,
+      generationCanvas: { ...recovered.generationCanvas, ...replayCanvasEvents(tail) },
+      generationCanvasLastSeq: draft.generationCanvasLastSeq,
+      generationCanvasScopeStamp: draft.generationCanvasScopeStamp,
+      categoryViewports: draft.categoryViewports,
+    }
+    try {
+      if (equal(JSON.parse(JSON.stringify(expected)), JSON.parse(JSON.stringify(draft)))) projectSaveOwners.delete(owner)
+    } catch (error) {
+      // 无法证明已恢复，就保留旧稿和退出保护，不妨碍本次打开。
+      logRendererWarn('project-recovery-comparison-failed', { projectId: reopened.id }, error)
+    }
+  }
+}
+
 const activeWorkbenchProjectSaveTargetListeners = new Set<() => void>()
 const ACTIVE_PROJECT_SAVE_TARGET_WAIT_MS = 5_000
 
@@ -203,7 +233,7 @@ function createProjectSaveQueue(input: {
   let running = false
   let pending: QueuedWorkbenchProjectSave | null = null
   let completion = Promise.resolve()
-  let failed = false
+  let failed: QueuedWorkbenchProjectSave | undefined
   let failure: unknown
   const idleWaiters: Array<() => void> = []
 
@@ -226,7 +256,7 @@ function createProjectSaveQueue(input: {
     const cursor = next.cursor()
     if (typeof cursor === 'number') next.payload.generationCanvasLastSeq = cursor
     else if (!next.useLatestReceipt) next.payload.generationCanvasLastSeq = await cursor
-    return next.useLatestReceipt
+    return next.useLatestReceipt || input.receipt.savedRecord
       ? input.saveProject(next.projectId, next.payload, { previousRecord: input.receipt.savedRecord })
       : input.saveProject(next.projectId, next.payload)
   }
@@ -241,11 +271,20 @@ function createProjectSaveQueue(input: {
         try {
           const saved = await write(next)
           if (saved === null) continue
+          if (next.viewportsOnly) {
+            // 视角落盘不代表编辑器已经吸收盘上的其他改动，也不能解除正文写入失败。
+            const prior = input.receipt.savedRecord ?? next.previousRecord
+            input.receipt.savedRecord = {
+              ...prior,
+              payload: { ...prior.payload, categoryViewports: { ...prior.payload.categoryViewports, ...next.payload.categoryViewports } },
+            }
+            continue
+          }
           input.receipt.savedRecord = saved
-          failed = false
+          failed = undefined
           if (input.isActive()) input.onSaved(saved)
         } catch (error: unknown) {
-          failed = true
+          failed = next
           failure = error
           if (input.isActive()) input.onSaveError?.(error)
         }
@@ -258,7 +297,12 @@ function createProjectSaveQueue(input: {
 
   return {
     hasPending(): boolean { return running || pending !== null },
-    hasFailed(): boolean { return failed },
+    hasFailed(): boolean { return !!failed },
+    rejectedDraft() {
+      if (!failed || running || pending || failed.viewportsOnly) return
+      const reason = projectSaveReason(failure) ?? projectSaveFailure(failure, 'save-project').kind
+      return reason === 'binding-stale' ? failed.payload : undefined
+    },
     enqueue(save: QueuedWorkbenchProjectSave): void {
       pending = save
       if (!running) completion = drain()
@@ -386,6 +430,13 @@ export function subscribeWorkbenchProjectPersistence(options: WorkbenchProjectPe
     projectId: options.projectId,
     canPersist: () => !disposed && ownsRuntime(),
     persist: flushOwned,
+    rejectedDraft(reopened) {
+      const prior = receipt.savedRecord
+      if (!disposed || !prior || !sameProjectInstance(prior, reopened)
+        || prior.nativeDirectoryInstance !== reopened.nativeDirectoryInstance
+        || prior.revision === undefined || reopened.revision === undefined || reopened.revision <= prior.revision) return
+      return saveQueue.rejectedDraft()
+    },
   }
   if (baseline && (baseline.workbenchRevision !== useWorkbenchStore.getState().persistRevision
     || baseline.canvasRevision !== useGenerationCanvasStore.getState().persistRevision)) saveIfReady()

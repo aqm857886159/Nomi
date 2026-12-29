@@ -57,7 +57,7 @@ async function draw(ranges: ReadonlyArray<readonly [number, number]>, { scale = 
 async function redraw(inspect = -1) {
   const track = videoTrack()
   const timeline = useWorkbenchStore.getState().timeline
-  const row = <TimelineTrack track={track} transitionFeedback={resolveTimelineTransitionFeedback(timeline.tracks, timeline.transitions)} onFeedback={() => {}} />
+  const row = <TimelineTrack track={track} role="main" layer={0} transitionFeedback={resolveTimelineTransitionFeedback(timeline.tracks, timeline.transitions)} onFeedback={() => {}} />
   await act(async () => root.render(
     <MantineProvider><TooltipProvider>
       {inspect >= 0 ? <section hidden data-workspace-input-active="false">{row}</section> : null}

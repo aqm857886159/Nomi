@@ -142,6 +142,9 @@ function frameRateRational(fps: number): string {
   return `${numerator / divisor}/${denominator / divisor}`;
 }
 
+/** 叠在主行上面的转场多带一层透明度，先乘进颜色里：同一条算式连透明度一起混，没画面的地方一直露着下面那行，不闪黑。 */
+const CLEAR_BLEND_FORMAT = "gbrap";
+
 /** 构造精确帧数的合法 BT.709 黑场段（用 `len + 1` 生成再 `trim=end_frame=len` 杜绝 29.97fps 取整少帧）。 */
 export function emitExactBlackSegment(options: {
   width: number;
@@ -159,6 +162,24 @@ export function emitExactBlackSegment(options: {
     buildBlackFrameSource(width, height, fps, formatSeconds(secondsFromFrames(frames + 1, fps)), raw, backgroundColor),
   );
   filters.push(`[${raw}]trim=end_frame=${frames},settb=${tb},setpts=N[${label}]`);
+}
+
+/** 构造精确帧数的全透明 RGBA 段（用于叠在主行上面的 `over` 视觉轨，不遮挡下层画面）。 */
+export function emitExactClearSegment(options: {
+  width: number;
+  height: number;
+  fps: number;
+  frames: number;
+  label: string;
+  backgroundColor: string;
+  filters: string[];
+}): void {
+  const { width, height, fps, frames, label, backgroundColor, filters } = options;
+  const tb = frameTimebase(fps);
+  filters.push(
+    `color=${backgroundColor}@0:size=${width}x${height}:rate=${fps}:duration=${formatSeconds(secondsFromFrames(frames + 1, fps))},` +
+      `format=rgba,trim=end_frame=${frames},settb=${tb},setpts=N[${label}]`,
+  );
 }
 
 /** 将已落位的片段流（`segmentLabel`）归一成精确 `W×H`、`yuv420p`、BT.709 `tv`、时基 `tb`、从第 0 帧起排的整幅画面。 */
@@ -236,9 +257,27 @@ export function emitSeamTransition(options: {
   seamKey: string;
   outLabel: string;
   filters: string[];
+  /** 叠在主行上面的转场：保留透明通道并在预乘 `gbrap` 混合，避免过黑闪黑或遮挡下层。 */
+  clear?: boolean;
 }): void {
-  const { fromTailLabel, toHeadLabel, transition, durationFrames, fps, profile, backgroundColor, seamKey, outLabel, filters } = options;
+  const { fromTailLabel, toHeadLabel, transition, durationFrames, fps, profile, backgroundColor, seamKey, outLabel, filters, clear = false } = options;
   const tb = frameTimebase(fps);
+
+  if (clear) {
+    const fromPre = labelForClip(seamKey, "clear_from");
+    const toPre = labelForClip(seamKey, "clear_to");
+    const duration = formatSeconds(secondsFromFrames(durationFrames, fps));
+    // Escape the expression commas because they are filtergraph separators.
+    const progress = `max(0\\,min(1\\,T/${duration}))`;
+    const blend = transition.type === "fade"
+      ? `if(lt(${progress}\\,0.5)\\,A*(1-2*${progress})\\,B*(2*${progress}-1))`
+      : `A*(1-${progress})+B*${progress}`;
+    filters.push(`[${fromTailLabel}]format=${CLEAR_BLEND_FORMAT},premultiply=inplace=1,settb=${tb},setpts=N[${fromPre}]`);
+    filters.push(`[${toHeadLabel}]format=${CLEAR_BLEND_FORMAT},premultiply=inplace=1,settb=${tb},setpts=N[${toPre}]`);
+    // 混完把颜色还原成没乘过透明度的：overlay 按亮度色度叠已经乘过的，会把整幅压暗一截。
+    filters.push(`[${fromPre}][${toPre}]blend=all_expr='${blend}':eof_action=repeat:shortest=0,unpremultiply=inplace=1,format=rgba,settb=${tb},setpts=N[${outLabel}]`);
+    return;
+  }
 
   if (transition.type === "fade") {
     const halfOut = Math.ceil(durationFrames / 2);
@@ -455,8 +494,9 @@ export function emitSequentialPlanStream<TClip extends SegmentClipRef>(options: 
   prefix: string;
   outLabel: string;
   filters: string[];
+  clear?: boolean;
 }): void {
-  const { plan, placeClip, fps, profile, backgroundColor, prefix, outLabel, filters } = options;
+  const { plan, placeClip, fps, profile, backgroundColor, prefix, outLabel, filters, clear = false } = options;
   const tb = frameTimebase(fps);
 
   const clipConsumerCount = new Map<string, number>();
@@ -494,7 +534,8 @@ export function emitSequentialPlanStream<TClip extends SegmentClipRef>(options: 
     const len = segment.endFrame - segment.startFrame;
 
     if (segment.kind === "gap") {
-      emitExactBlackSegment({ width: profile.width, height: profile.height, fps, frames: len, label: segLabel, backgroundColor, filters });
+      const emitGap = clear ? emitExactClearSegment : emitExactBlackSegment;
+      emitGap({ width: profile.width, height: profile.height, fps, frames: len, label: segLabel, backgroundColor, filters });
       segmentLabels.push(segLabel);
       return;
     }
@@ -530,6 +571,7 @@ export function emitSequentialPlanStream<TClip extends SegmentClipRef>(options: 
       seamKey: `${prefix}seam_${segIndex}`,
       outLabel: segLabel,
       filters,
+      clear,
     });
     segmentLabels.push(segLabel);
   });

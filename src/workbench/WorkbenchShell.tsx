@@ -1,3 +1,5 @@
+import type { RenameProject } from './project/useProjectRenameInput'
+import type { LocalProjectSummary } from './library/localProjectStore'
 import { workspaceInputAttributes } from './shortcutSurface'
 import React, { type JSX } from "react";
 import { WorkspacePanelFrameContext } from "./WorkspacePanelFrame";
@@ -18,6 +20,7 @@ import { timelineTimecodePrecise } from "./timeline/timelineTimecode";
 import { lazyWithChunkBoundary } from "../ui/chunkBoundary";
 import ProjectAgentResidentShell from './ai/ProjectAgentResidentShell';
 import { useGenerationCanvasStore } from './generationCanvas/store/generationCanvasStore';
+import { EditingBatchProvider } from './assets/EditingDropZone';
 import { ShellFrame } from '../ui/app-shell/shell/ShellFrame';
 import { ShellTopBar } from '../ui/app-shell/shell/ShellTopBar';
 import { ShellRail } from '../ui/app-shell/shell/ShellRail';
@@ -51,7 +54,8 @@ type WorkbenchShellProps = {
     projectName?: string;
     onBackToLibrary?: () => void;
     onOpenSettings?: () => void;
-    onRenameProject?: (name: string) => void;
+    renameTarget?: LocalProjectSummary | null;
+    onRenameProject?: RenameProject;
     /** 顶栏项目菜单：最近项目 / 新建。 */
     onOpenProject?: (projectId: string) => void;
     onNewProject?: () => void;
@@ -178,6 +182,7 @@ export default function WorkbenchShell({
     projectName,
     onBackToLibrary,
     onOpenSettings,
+    renameTarget,
     onRenameProject,
     onOpenProject,
     onNewProject,
@@ -311,6 +316,7 @@ export default function WorkbenchShell({
 
     // 10-08 外壳重设计：一条 40px 顶栏 + 60px 左栏（抽屉浮在内容上）+ Agent 三形态（收起到顶栏入口 / 浮窗 / 停靠）。
     return (
+        <EditingBatchProvider active={workspaceMode === "preview"}>
         <WorkspacePanelFrameContext.Provider value={workspaceModeCarriesCreationResourceTree(workspaceMode)}>
             <div
                 className={cn("workbench-shell", "w-full h-full min-h-0", "bg-nomi-chrome text-workbench-ink", 'font-nomi-sans [font-feature-settings:"cv02","cv03","cv04","tnum"]')}
@@ -326,6 +332,7 @@ export default function WorkbenchShell({
                             onBackToLibrary={onBackToLibrary}
                             onOpenProject={onOpenProject}
                             onNewProject={onNewProject}
+                            renameTarget={renameTarget}
                             onRenameProject={onRenameProject}
                             onOpenSettings={onOpenSettings}
                             viewSwitcher={<GenerationViewSwitcher />}
@@ -354,5 +361,6 @@ export default function WorkbenchShell({
                 </ShellFrame>
             </div>
         </WorkspacePanelFrameContext.Provider>
+        </EditingBatchProvider>
     );
 }

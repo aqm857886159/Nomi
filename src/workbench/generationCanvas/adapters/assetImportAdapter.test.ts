@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearPendingRetryImports, importLocalMediaFilesToGenerationCanvas, retryLocalAssetImport } from './assetImportAdapter'
+import { clearPendingRetryImports, importLocalMediaFilesToGenerationCanvas, retryLocalAssetImport, restoreInterruptedLocalImports } from './assetImportAdapter'
+import { throughDisk } from '../store/testSupport/canvasEventDisk'
+import { normalizeStoreSnapshot } from '../store/canvasSnapshotNormalizer'
+import { classifyUploadFiles } from '../../assets/uploadClassification'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { clearHistory as __resetGenerationCanvasHistoryForTests } from '../events/canvasPatchHistory'
-import type { WorkbenchAssetDto } from '../../api/assetUploadApi'
+import type { WorkbenchAssetDto, UploadWorkbenchAssetMeta } from '../../api/assetUploadApi'
 import { createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSurfaceCoordinator, withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import type { CanvasReadSurfaceBridge } from '../../../../electron/shared/surfacePortBinding'
 import * as capacitySnapshot from '../../assets/storageCapacitySnapshot'
@@ -128,6 +131,45 @@ describe('importLocalMediaFilesToGenerationCanvas', () => {
     })).resolves.toMatchObject({ cancelled: true, created: [], failedCount: 0 })
     expect(recoverFile).not.toHaveBeenCalled()
     expect(useGenerationCanvasStore.getState().nodes[0].result).toBeUndefined()
+  })
+
+  it('never treats a rejected PNG as a stored data URL, even for a tiny file', async () => {
+    const recoverFile = vi.fn(async () => null)
+    const result = await importLocalMediaFilesToGenerationCanvas([makeImageFile('incomplete.png', 24)], {
+      projectContext: currentProject(), basePosition: { x: 0, y: 0 }, capacity: null,
+      createObjectUrl: () => 'blob:test', revokeObjectUrl: vi.fn(), readImageDimensions: async () => null,
+      uploadFile: async () => { throw new AssetImportError({ code: 'capability_execution_failed', reason: 'decode-failed' }) },
+      recoverFile,
+    })
+    expect(result).toMatchObject({
+      created: [], succeededNodeIds: [], failedCount: 0,
+      rejected: [{ fileName: 'incomplete.png', rejection: { reason: 'decode-failed' } }],
+    })
+    expect(recoverFile).not.toHaveBeenCalled()
+    const nodes = useGenerationCanvasStore.getState().nodes
+    expect(nodes).toHaveLength(1)
+    expect(nodes[0]).toMatchObject({ status: 'error', meta: { uploadStatus: 'failed', retryableImport: true } })
+    expect(nodes[0]?.result?.url).toBeFalsy()
+    expect(nodes[0]?.history ?? []).toHaveLength(0)
+    expect(result.decodeNotice?.isValid()).toBe(true)
+    useGenerationCanvasStore.getState().undo()
+    expect(result.decodeNotice?.isValid()).toBe(false)
+  })
+
+  it('ends a retried copy when the decoder can finally report a damaged PNG', async () => {
+    await importLocalMediaFilesToGenerationCanvas([makeImageFile('broken.png', 600 * 1024)], {
+      projectContext: currentProject(), basePosition: { x: 0, y: 0 }, capacity: null,
+      createObjectUrl: () => 'blob:test', revokeObjectUrl: vi.fn(), readImageDimensions: async () => null,
+      uploadFile: async () => { throw new Error('copy failed') }, recoverFile: async () => null,
+    })
+    const [node] = useGenerationCanvasStore.getState().nodes
+    expect(node.meta?.retryableImport).toBe(true)
+    const importNativeFile = async () => ({ ok: false, failure: { code: 'capability_execution_failed', reason: 'decode-failed' } })
+    vi.stubGlobal('window', { nomiDesktop: { assets: { importNativeFile } } })
+    await expect(retryLocalAssetImport(node.id)).resolves.toBe(false)
+    const [settled] = useGenerationCanvasStore.getState().nodes
+    expect(settled).toMatchObject({ id: node.id, status: 'error', meta: { uploadStatus: 'failed', retryableImport: true } })
+    expect(settled.error).toContain('broken.png')
   })
 
   it('打不开的手机照片点名、不留空卡，好的照样进来，也不叠在一起', async () => {
@@ -282,7 +324,8 @@ describe('importLocalMediaFilesToGenerationCanvas', () => {
     const node = useGenerationCanvasStore.getState().nodes[0]
     expect(result.failedCount).toBe(1)
     expect(node.status).toBe('error')
-    expect(node.error).toContain('重试导入')
+    expect(node.error).toContain('没导进来')
+    expect(node.error).toContain('clip.mp4')
     expect(node.meta?.retryableImport).toBe(true)
   })
 })
@@ -352,6 +395,114 @@ describe('拖多少进多少（2026-12-24）', () => {
       createObjectUrl: () => 'blob:test', revokeObjectUrl: vi.fn(), readImageDimensions: async () => null,
       uploadFile: uploadFile as never, ...extra,
     })
+
+  const state = () => useGenerationCanvasStore.getState()
+  const receipt = (file: File, index: number, identity: Record<string, unknown>) => {
+    const contentHash = index.toString(16).padStart(64, '0')
+    const relativePath = 'assets/imported/sha256/' + contentHash + '/' + file.name
+    return {
+      ...asset, projectId: 'project-a', id: 'receipt-' + index, name: file.name,
+      data: { ...identity, kind: 'upload', originalName: file.name, size: file.size, contentType: file.type,
+        contentHash, relativePath, url: 'nomi-local://asset/project-a/' + relativePath },
+    }
+  }
+  const fromDisk = (items: WorkbenchAssetDto[], invalid: string[] = []) => ({
+    list: vi.fn(async () => ({ items, cursor: null })), missingFiles: vi.fn(async () => invalid),
+  })
+
+  it('45 张卡重开，只接回自己的三份落盘回执，快照和事件尾巴都要收口，正常重开不查不改', async () => {
+    const files = [...many(28), ...Array.from({ length: 14 }, (_, n) => makeVideoFile('v' + n + '.mp4')),
+      makeImageFile('a.png'), makeImageFile('b.png'), makeVideoFile('last.mp4')]
+    const sound = new File([new Uint8Array(128)], 'music.wav', { type: 'audio/wav' })
+    const mixed = classifyUploadFiles([...files, sound], 'canvas')
+    expect(mixed.libraryFiles).toEqual([sound])
+    const gate = deferred<null>()
+    const rows: WorkbenchAssetDto[] = []
+    const pending = run(mixed.canvasFiles, vi.fn(async (file: File, _label: string, meta: UploadWorkbenchAssetMeta) => {
+      const index = files.indexOf(file)
+      rows[index] = receipt(file, index, { ownerNodeId: meta.ownerNodeId, importAttemptId: meta.importAttemptId })
+      if (index >= 42) await gate.promise
+      return rows[index]!
+    }), { readVideoDuration: async () => 2 })
+    await vi.waitFor(() => {
+      expect(state().nodes.filter((n) => n.status === 'success')).toHaveLength(42)
+      expect(rows.filter(Boolean)).toHaveLength(45)
+    })
+    const saved = structuredClone(state().nodes)
+    expect(normalizeStoreSnapshot({ nodes: saved }).nodes.filter((n) => n.meta?.uploadStatus === 'uploading')).toHaveLength(3)
+    gate.resolve(null)
+    await pending
+    const assets = fromDisk(rows)
+    const reopen = () => restoreInterruptedLocalImports('project-a', currentProject().assertCurrent, assets)
+    const rowsAfterCompletion = state().nodes
+    state().restoreSnapshot({ nodes: saved, edges: [], groups: [], selectedNodeIds: [] }, 'project-a')
+    expect(state().nodes.slice(42).map(node => [node.status, node.meta?.uploadStatus])).toEqual(Array(3).fill(['error', 'failed']))
+    state().restoreSnapshot({ nodes: rowsAfterCompletion, edges: [], groups: [], selectedNodeIds: [] }, 'project-a')
+    await reopen()
+    expect(state().nodes.filter((n) => n.status === 'success')).toHaveLength(45)
+    expect(assets.list).not.toHaveBeenCalled()
+    state().restoreSnapshot({ nodes: saved.slice(0, 44), edges: [], groups: [], selectedNodeIds: [] }, 'project-a')
+    state().applyEventTail(throughDisk([{ type: 'canvas.node.added', payload: { node: { ...saved[44]!, categoryId: 'shots' } } }]))
+    const before = state().persistRevision
+    await reopen()
+    expect(state().nodes.map((n) => [n.id, n.status, n.result?.url])).toEqual(saved.map((n, i) => [n.id, 'success', rows[i]!.data.url]))
+    expect(state().nodes.filter((n) => n.meta?.uploadStatus === 'uploading')).toHaveLength(0)
+    expect(assets.list).toHaveBeenCalledTimes(1)
+    expect(assets.missingFiles).toHaveBeenCalledWith({
+      urls: rows.slice(42).map((row) => row.data.url), verifyUploadContent: { projectId: 'project-a' },
+    })
+    expect([state().persistRevision, state().canUndo]).toEqual([before, false])
+  })
+
+  it('坏图与中断共用原卡换文件，孤立同名、重名、旧轮次、损坏和无效选择都不占位成功', async () => {
+    const bad = makeImageFile('bad.png')
+    const recoverFile = vi.fn(async () => asset)
+    const mixed = await run([bad, makeVideoFile()], vi.fn(async (file: File) => {
+      if (file === bad) throw new AssetImportError({ code: 'capability_execution_failed', reason: 'decode-failed' })
+      return asset
+    }), { recoverFile, readVideoDuration: async () => 1 })
+    expect(recoverFile).not.toHaveBeenCalled()
+    expect(mixed.rejected).toEqual([{ fileName: 'bad.png', rejection: { reason: 'decode-failed' } }])
+    expect(state().nodes).toHaveLength(2)
+    expect(mixed.succeededNodeIds).toEqual([state().nodes[1]!.id])
+    const failed = state().nodes[0]!
+    expect(failed).toMatchObject({ status: 'error', meta: { uploadStatus: 'failed', retryableImport: true } })
+    expect(failed.result?.url).toBeFalsy()
+    const uploading = { source: 'local-drop', uploadStatus: 'uploading', fileName: bad.name }
+    const exact = { ownerNodeId: failed.id, importAttemptId: 'this-drop' }
+    const candidate = receipt(bad, 1, exact)
+    for (const { meta, assets } of [
+      { meta: uploading, assets: fromDisk([receipt(bad, 1, {})]) },
+      { meta: { ...uploading, serverAssetId: candidate.id }, assets: fromDisk([receipt(bad, 1, {})]) },
+      { meta: uploading, assets: fromDisk([receipt(bad, 1, {}), receipt(bad, 2, {})]) },
+      { meta: { ...uploading, importAttemptId: 'new-drop' }, assets: fromDisk([candidate]) },
+      { meta: { ...uploading, importAttemptId: 'this-drop' }, assets: fromDisk([candidate, receipt(bad, 2, exact)]) },
+      { meta: { ...uploading, importAttemptId: 'this-drop' }, assets: fromDisk([candidate], [candidate.data.url]) },
+    ]) {
+      state().restoreSnapshot({ nodes: [{ ...failed, status: 'idle', error: undefined, meta }], edges: [], groups: [], selectedNodeIds: [] }, 'project-a')
+      await restoreInterruptedLocalImports('project-a', currentProject().assertCurrent, assets)
+      expect(state().nodes[0]).toMatchObject({ id: failed.id, status: 'error', error: failed.error, meta: { retryableImport: true, uploadStatus: 'failed' } })
+      expect(state().nodes[0]!.result?.url).toBeFalsy()
+    }
+    vi.spyOn(capacitySnapshot, 'readStorageCapacitySnapshot').mockResolvedValue(null)
+    const context = currentProject()
+    const uploadFile = vi.fn(async () => asset)
+    const before = state().nodes[0]
+    expect(await retryLocalAssetImport(failed.id, { context, file: new File(['x'], 'notes.txt'), uploadFile })).toBe(false)
+    expect(uploadFile).not.toHaveBeenCalled()
+    expect(state().nodes[0]).toBe(before)
+    expect(await retryLocalAssetImport(failed.id, { context, file: makeImageFile('new.png'), uploadFile })).toBe(true)
+    expect(state().nodes).toHaveLength(1)
+    expect(state().nodes[0]).toMatchObject({ id: failed.id, status: 'success', position: failed.position, result: { url: asset.data.url } })
+    state().undo()
+    expect(state().nodes[0]).toMatchObject({ id: failed.id, status: 'error', meta: { retryableImport: true } })
+    expect(state().nodes[0]!.error).toBe(failed.error)
+    expect(state().nodes[0]!.result?.url).toBeFalsy()
+    state().redo()
+    expect(state().nodes[0]).toMatchObject({ id: failed.id, status: 'success' })
+    expect(state().nodes[0]!.error).toBeUndefined()
+    expect(state().nodes[0]!.result?.url).toBe(asset.data.url)
+  })
 
   it('45 个素材进 45 张卡，读尺寸和存文件都不超过 4 路并发，卡片在第一个文件存好之前就全部占位', async () => {
     const gate = deferred<null>()

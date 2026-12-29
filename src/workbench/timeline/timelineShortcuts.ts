@@ -1,5 +1,5 @@
 import { markNativeCopy, ownsNativePaste } from '../generationCanvas/store/canvasClipboard'
-import { platformModifier, platformShiftKey } from '../../design/platformShortcut'
+import { platformAltGlyph, platformModifier, platformShiftKey } from '../../design/platformShortcut'
 import { isShortcutTextTarget, keyboardHoldsControl, pressedInEditingArea, registerHistoryShortcut, shortcutLetter, shortcutSurfaceMayHandle } from '../shortcutSurface'
 import { openPreviewExportCard, requestPreviewFullscreen } from '../preview/previewExportRequest'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -13,7 +13,7 @@ export type TimelineShortcutAction =
   | { type: 'toggle-playback' } | { type: 'exit-split-mode' } | { type: 'set-split-mode'; on: boolean }
   | { type: 'step'; frames: number } | { type: 'jump'; to: CutTarget } | { type: 'select'; which: 'all' | 'left' | 'right' }
   | { type: 'split-at-playhead' } | { type: 'split-primary' } | { type: 'duplicate-selection' }
-  | { type: 'nudge-selection'; delta: -1 | 1 } | { type: 'remove-selection' } | { type: 'remove-keep-gap' }
+  | { type: 'nudge-selection'; delta: -1 | 1 } | { type: 'change-row'; way: 'up' | 'down' } | { type: 'remove-selection' } | { type: 'remove-keep-gap' }
   | { type: 'cut-side'; side: 'left' | 'right' } | { type: 'toggle-snap' } | { type: 'zoom'; direction: 'in' | 'out' | 'fit' }
   | { type: 'export' } | { type: 'fullscreen' }
 
@@ -78,6 +78,8 @@ const BINDINGS = [
   { row: 'trimRight', keys: ['w'], requiresEditingPress: true, action: { type: 'cut-side', side: 'right' } },
   { row: 'nudge', keys: ['shift+<'], requiresEditingPress: true, action: { type: 'nudge-selection', delta: -1 }, needs: selection },
   { row: 'nudge', keys: ['shift+>'], requiresEditingPress: true, action: { type: 'nudge-selection', delta: 1 }, needs: selection },
+  { row: 'rowUp', keys: ['alt+arrowup'], requiresEditingPress: true, action: { type: 'change-row', way: 'up' }, needs: primary },
+  { row: 'rowDown', keys: ['alt+arrowdown'], requiresEditingPress: true, action: { type: 'change-row', way: 'down' }, needs: primary },
   { row: 'snap', keys: ['n'], requiresEditingPress: true, action: { type: 'toggle-snap' } },
   { row: 'zoom', keys: ['mod+-', '-'], also: ['shift+-', 'shift+_'], requiresEditingPress: false, action: { type: 'zoom', direction: 'out' } },
   { row: 'zoom', keys: ['mod+=', '='], also: ['+', 'shift+=', 'shift++', 'mod+shift+='], requiresEditingPress: false, action: { type: 'zoom', direction: 'in' } },
@@ -124,7 +126,7 @@ function chordLabel(chord: string, platform: string): string {
   const mod = platformModifier(platform)
   const parts = chord.split('+')
   const name = parts.pop() as string
-  const held = [parts.includes('shift') && platformShiftKey(platform), parts.includes('mod') && mod].filter(Boolean)
+  const held = [parts.includes('alt') && platformAltGlyph(platform), parts.includes('shift') && platformShiftKey(platform), parts.includes('mod') && mod].filter(Boolean)
   return [...held, KEY_GLYPHS[name] ?? name.toUpperCase()].join(mod === '⌘' ? '' : '+')
 }
 
@@ -245,7 +247,7 @@ export function executeTimelinePanelShortcutAction(action: TimelineShortcutActio
     }
     case 'split-at-playhead': {
       // 不需要先选中。
-      const target = clipUnderFrame(tracks, playheadFrame, primaryClipId)
+      const target = clipUnderFrame(timeline, playheadFrame, primaryClipId)
       if (target) store.splitTimelineClip(target, playheadFrame)
       break
     }
@@ -255,6 +257,7 @@ export function executeTimelinePanelShortcutAction(action: TimelineShortcutActio
       if (selected.length === 1 && primaryClipId) store.nudgeTimelineClip(primaryClipId, action.delta)
       else store.shiftTimelineClips(selected, action.delta)
       break
+    case 'change-row': if (primaryClipId) store.moveTimelineClipByRow(primaryClipId, action.way); break
     case 'toggle-snap': toggleSnap(); break
     case 'zoom':
       if (action.direction === 'fit') fit()
