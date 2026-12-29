@@ -6,8 +6,7 @@ import { renderBreadcrumbs } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
 import { buildMetadata } from './metadata.mjs'
 import {
-  PRICE_CHECKED,
-  SNAPSHOT_COST_AS_OF,
+  CALCULATOR_CHECKED,
   calculatorClientData,
   formatCalculatorDuration,
   renderAdCostBreakdown,
@@ -29,17 +28,16 @@ const zhCN = {
   workflowTitle: '点生成前怎么把花费控在预算内？',
   workflowSteps: [
     '先在脚本和关键帧阶段定画面，不要一上来直接用高清视频模型试构图。',
-    '在画布输入框里先选 480p 或样片模式试动作；发送键旁会按 APIMart 公开价提前显示这一镜的预估消耗，超过预算先调时长或清晰度。',
-    '动作和节奏通过后，再切到 720p 或 1080p 出正片，不满意的只重跑那一镜。',
+    '在画布输入框里先选 480p 或 Seedance 2.5（样片模式）试动作；发送键旁会按 APIMart 公开价提前显示这一镜约多少积分，超过预算先调时长或清晰度。',
+    '动作和节奏通过后，普通模型再切到 720p 或 1080p 重跑成片，Seedance 2.5（样片模式）可直接点「出高清」照着样片升 1080p，不满意的只重跑那一镜。',
   ],
   workflowShot: {
-    src: '/assets/features-2026-12-07/canvas-sample-mode-zh.webp',
-    alt: 'Nomi 画布发送按钮旁的预估消耗提示',
-    width: 1200,
-    height: 496,
-    label: '画布发任务前会先显示这一镜的预估消耗，确认后再点发送。',
+    src: '/assets/ad-guides-2026-12-29/05-canvas-refs-and-cost-zh.webp',
+    alt: 'Nomi 画布上参考图和首尾帧接好后，发送键旁显示这一镜约多少积分',
+    width: 1280,
+    height: 800,
+    label: '画布发任务前，发送键旁会先显示这一镜约多少积分，确认后再点发送。',
   },
-  missingShot: '〔缺图：在画布节点里先切 480p 试跑、定稿后再切 1080p 重跑同一镜的界面对比〕',
   caseTitle: '我们自己做过的一条实测片：为什么重做预算不能按 1 次算',
   caseBody: '我们做过一条 22.25 秒的雪夜车站短片，最后成片只用了 2 镜（1 条远景接 1 条已有近景）。就为了远景里四只小鸟落位不乱，那一轮 MiniMax H3 跑了 8 次有效生成才挑出第 7 条，而且第 56 帧还是多飞进来一只鸟，最后在第 53 帧切走并用落地声接上。',
   caseNote: '这条片子说明两件事：普通过场镜按 2 次算够用，但多主体或主角近景要预留 3 次以上的重做额度，否则客户一挑毛病就会倒贴。',
@@ -57,10 +55,10 @@ const zhCN = {
   howItems: [
     { head: '视频', body: '镜头数 × 每镜秒数 × 平均生成几次 × 每秒单价' },
     { head: '关键帧', body: '镜头数 × 平均生成几次 × 每张单价' },
-    { head: '配乐', body: '首数 × 每首单价' },
+    { head: '配乐与配音', body: '按所选音频模型单独计算，不摊进每镜单价' },
   ],
-  sourceTitle: '两份单价各自从哪来',
-  sourceBody: `上面 30 秒拆解表直接读仓内 electron/catalog/priceSnapshot.json 的 APIMart 快照（${SNAPSHOT_COST_AS_OF}）；在线计算器用核对过的 APIMart 公开价（${PRICE_CHECKED}），完整出处都在价格页。`,
+  sourceTitle: '价格从哪来',
+  sourceBody: `本页 30 秒拆解表与计算器均按 APIMart ${CALCULATOR_CHECKED} 的公开价算，实际以扣费为准。更多模型与厂商官方价对照可以看价格页。`,
   sourceLink: '看价格页与出处 →',
   nextTitle: '预算算清了，下一步看什么',
   nextLinks: [
@@ -84,17 +82,16 @@ const english = {
   workflowTitle: 'How do you keep a client shoot under budget?',
   workflowSteps: [
     'Lock the script and keyframes first instead of burning video renders to test framing.',
-    'Run motion drafts at 480p or sample mode; check the live APIMart pre-run estimate next to the send button before submitting each clip.',
-    'Once timing and camera motion are approved, switch only the winning shots to 720p or 1080p for the final export.',
+    'Run motion drafts at 480p or in Seedance 2.5 (Draft mode); check the live credit estimate next to the send button before submitting each clip.',
+    'Once timing and camera motion are approved, re-run standard models at 720p or 1080p — or click Make HD on a Seedance 2.5 draft — and only re-roll shots that miss.',
   ],
   workflowShot: {
-    src: '/assets/features-2026-12-07/canvas-sample-mode-en.webp',
-    alt: 'Nomi canvas composer showing a pre-run APIMart cost estimate next to the send button',
-    width: 1200,
-    height: 496,
-    label: 'The canvas composer shows a pre-run estimate before you submit a shot.',
+    src: '/assets/ad-guides-2026-12-29/05-canvas-refs-and-cost-en.webp',
+    alt: 'Nomi canvas showing reference and start/end frames wired to a shot with the pre-run credit estimate next to Send',
+    width: 1280,
+    height: 800,
+    label: 'The canvas shows the estimated credits next to the send button before you submit a shot.',
   },
-  missingShot: '[Screenshot needed: switching a single shot on the canvas from a 480p draft pass to a 1080p final render]',
   caseTitle: 'A real short we built: why 1-take budgets fail in practice',
   caseBody: 'In our 22.25-second snow-station short, the final edit uses just 2 shots (one wide shot cut into an existing close-up). Getting the wide shot clean took 8 completed MiniMax H3 takes before we picked take 7 — and an extra bird still entered at frame 56, so we cut away at frame 53 and landed the fourth thump over the close-up.',
   caseNote: 'That single shot is why freelance quotes need a 2× baseline retake buffer and 3× on hero product or multi-subject clips.',
@@ -112,10 +109,10 @@ const english = {
   howItems: [
     { head: 'Video', body: 'shots × seconds per shot × average takes × unit rate per second' },
     { head: 'Keyframes', body: 'shots × average takes × unit rate per image' },
-    { head: 'Music', body: 'tracks × unit rate per track' },
+    { head: 'Music & VO', body: 'billed separately by whichever audio model you pick' },
   ],
   sourceTitle: 'Where the numbers come from',
-  sourceBody: `The 30-second tables above read directly from the APIMart snapshot in electron/catalog/priceSnapshot.json (${SNAPSHOT_COST_AS_OF}). The interactive calculator uses verified APIMart public rates (${PRICE_CHECKED}), linked in full on the pricing page.`,
+  sourceBody: `Both the 30-second tables and the interactive calculator above are based on APIMart public rates (${CALCULATOR_CHECKED}); actual billing is determined by your provider. Full model tables live on the pricing page.`,
   sourceLink: 'View pricing & sources →',
   nextTitle: 'What to read next once the quote is approved',
   nextLinks: [
@@ -270,7 +267,6 @@ export function renderCalculatorPage(locale, runtimeFacts) {
         <img src="${escapeAttr(page.workflowShot.src)}" alt="${escapeAttr(page.workflowShot.alt)}" width="${page.workflowShot.width}" height="${page.workflowShot.height}" loading="lazy" decoding="async" />
         <figcaption class="ad-cost-media-text">${escapeText(page.workflowShot.label)}</figcaption>
       </figure>
-      <p class="ad-cost-missing">${escapeText(page.missingShot)}</p>
     </section>
 
     <section class="ad-cost-section" aria-labelledby="case-title">

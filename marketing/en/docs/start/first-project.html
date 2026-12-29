@@ -139,53 +139,51 @@
 <ol role="list" class="sl-steps">
 <li>
 <p><strong>Brief: lock specs before touching any model</strong></p>
-<p>Collect five things up front: target length, aspect ratio (9:16 for TikTok/Reels or 16:9 for YouTube/landing pages), ad placement, clean multi-angle product photos, and deadline. Open a fresh project folder and drop the client’s raw product shots into your local assets directory so every prompt pulls from the same source files.</p>
-<p><img src="/docs-media/en/library.png" alt="Project library with the New project button"></p>
-<p>[Screenshot needed: dragging client-supplied product reference photos into the local project Assets sidebar]</p>
+<p>Collect five things up front: target length, aspect ratio (9:16 for TikTok/Reels or 16:9 for YouTube/landing pages), ad placement, clean multi-angle product photos, and deadline. Open a fresh project and drop four clean product angles into the left <strong>Assets</strong> panel so every prompt pulls from the same local files.</p>
+<p><img src="/assets/ad-guides-2026-12-29/01-assets-four-angles-en.webp" alt="Project Assets panel holding four clean angles of the product"></p>
 </li>
 <li>
 <p><strong>Script: lock the hook and claims on paper</strong></p>
-<p>Draft the voiceover and visual beats in <strong>Create</strong> — opening 3-second hook, product demo beats, and closing CTA. Paper edits cost nothing; get the client to approve the script before breaking it into shots.</p>
-<p><img src="/assets/features-2026-12-07/assets-mention-reference-en.webp" alt="Create workspace with script editor and right-hand agent panel"></p>
+<p>Draft the voiceover and visual beats second by second in <strong>Create</strong> — opening 3-second hook, product demo beats, and closing CTA. Paper edits cost nothing; get the client to approve the script before breaking it into shots.</p>
+<p><img src="/assets/ad-guides-2026-12-29/02-script-by-second-en.webp" alt="Create workspace showing a beat-by-beat 30-second ad script and right-hand assistant"></p>
 </li>
 <li>
 <p><strong>Storyboard: one row per shot, cut redundant beats</strong></p>
-<p>Turn the approved script into a shot table with framing, action, clip length, and aspect ratio on each row. Read the rows top to bottom and cut any consecutive shots that say the same thing — cutting a weak shot here saves hours later.</p>
-<p><img src="/assets/features-2026-12-07/storyboard-table-en.webp" alt="Storyboard table showing one row per shot with prompt, model, aspect ratio, and duration"></p>
+<p>Turn the approved script into a shot table with framing, action, clip length, and aspect ratio on each row. Read the rows top to bottom and drop consecutive shots that repeat the same beat before spending any render credits.</p>
+<p><img src="/assets/ad-guides-2026-12-29/03-storyboard-table-en.webp" alt="Storyboard table showing six shots, one row per shot"></p>
 </li>
 <li>
 <p><strong>Look-dev lock: freeze talent, product, and setting as stills</strong></p>
-<p>Generate static reference cards in the consistency strip at the top of the storyboard before running any video model. Send those stills to the client for approval so wardrobe, face, and packaging are locked. For exact photo setups and text pitfalls, read <a href="/en/docs/guides/consistent-product-character">How to keep your product and talent consistent across every shot</a>.</p>
-<p><img src="/assets/features-2026-12-07/storyboard-anchors-en.webp" alt="Storyboard consistency strip with locked character and subject reference cards"></p>
+<p>Generate static reference cards in the <strong>Keep consistent</strong> strip at the top of the storyboard before running any video model. Send those stills to the client for approval so wardrobe, face, and packaging are locked. For exact photo setups and text pitfalls, read <a href="/en/docs/guides/consistent-product-character">How to keep your product and talent consistent across every shot</a>.</p>
+<p><img src="/assets/ad-guides-2026-12-29/04-consistency-anchors-en.webp" alt="Storyboard Keep consistent area showing two locked reference cards"></p>
 </li>
 <li>
 <p><strong>Shot generation: test motion cheap, then render HD</strong></p>
-<p>On the <strong>Generate</strong> canvas, run motion drafts at lower resolution first to verify pacing and camera moves. Check the pre-run estimate next to the send button before submitting, then render only the winning prompts at high resolution. To work out the exact budget for a 30-second ad, see <a href="/en/tools/ai-video-cost-calculator">How much does a 30-second AI ad cost</a>.</p>
-<p><img src="/assets/features-2026-12-07/canvas-sample-mode-en.webp" alt="Generation canvas showing a selected shot node and its pre-run cost estimate"></p>
+<p>On the <strong>Generate</strong> canvas, wire your references plus start and end frames to each shot, and run low-res drafts first to verify pacing and camera moves. Check the estimated credits next to the send button before submitting, then render winners at high resolution. To work out the exact budget for a 30-second ad, see <a href="/en/tools/ai-video-cost-calculator">How much does a 30-second AI ad cost</a>.</p>
+<p><img src="/assets/ad-guides-2026-12-29/05-canvas-refs-and-cost-en.webp" alt="Generation canvas with reference and start/end frames wired to a shot and estimated credits next to Send"></p>
 <p>When letting the agent run clips for you, set the spend guardrail in the bottom-right composer:</p>
 <p><strong>Ask first (default)</strong> — Undoable edits like rewriting text or placing nodes happen directly. Anything that generates, or cannot be undone, waits for your confirmation first.</p>
 <p><strong>Auto-run</strong> — Generation starts right away, with no confirmation each time. If one shot keeps failing, or a generation falls outside the plan, it stops and asks you. You can press Stop at any time. Generating from a storyboard plan in your document still asks once per batch. In this mode, irreversible actions are still confirmed every time.</p>
 </li>
 <li>
 <p><strong>Picks &#x26; fixes: keep every take and isolate revisions</strong></p>
-<p>Never overwrite a decent take while chasing a better one. Keep versions on the shot node so you can compare takes side by side and switch back if a new roll drifts. When a client flags a single beat, follow <a href="/en/docs/guides/redo-one-shot">How to redo only one shot when a client says “fix this clip”</a>.</p>
-<p><img src="/assets/features-2026-12-07/canvas-versions-en.webp" alt="Six-shot canvas overview showing numbered shot nodes"></p>
-<p>[Screenshot needed: single shot node version strip comparing multiple takes side by side]</p>
+<p>Never overwrite a decent take while chasing a better one. Open the take count badge on a shot node to compare two versions side by side and switch to the better take without deleting the old one. When a client flags a single beat, follow <a href="/en/docs/guides/redo-one-shot">How to redo only one shot when a client says “fix this clip”</a>.</p>
+<p><img src="/assets/ad-guides-2026-12-29/06-canvas-two-takes-en.webp" alt="Canvas shot expanded side by side with two takes and the Set as main bar visible"></p>
 </li>
 <li>
 <p><strong>Edit &#x26; audio: assemble, tighten cuts, add sound and captions</strong></p>
-<p>Switch to <strong>Preview</strong>, arrange your winning clips in storyboard order, trim dead frames at the heads and tails, and balance captions with music. If you finish graphics or color in an external editor, see <a href="/en/docs/guides/send-to-jianying">How to send AI shots to Jianying (and external editors)</a>.</p>
-<p><img src="/assets/features-2026-12-07/timeline-send-to-en.webp" alt="Preview timeline with ordered shots, music volume, aspect ratio, and MP4 export confirmation"></p>
+<p>Switch to <strong>Preview</strong>, arrange your winning clips in storyboard order, trim dead frames at the heads and tails, and balance captions with music. Saved cuts stay in <strong>Version history</strong> so you can always step back. If you finish graphics or color in Jianying, see <a href="/en/docs/guides/send-to-jianying">How to send AI shots to Jianying (and external editors)</a>.</p>
+<p><img src="/assets/ad-guides-2026-12-29/07-timeline-history-en.webp" alt="Preview timeline with the Version history panel listing saved cuts"></p>
 </li>
 <li>
 <p><strong>Review &#x26; delivery: collect timecoded notes and export locally</strong></p>
-<p>Play the full timeline once to catch black gaps, typos, or clipped audio, then click <strong>Export MP4</strong> to write the finished file to your project’s <code dir="auto">exports/</code> folder. Ask the client for timecoded feedback (“at 0:08, hand moves too fast”) so revisions map straight back to one shot.</p>
-<p><img src="/docs-media/en/preview-export.png" alt="Preview workspace highlighting the top-right Export MP4 button"></p>
+<p>Play the full timeline once to catch black gaps, typos, or clipped audio, then open <strong>Export MP4</strong> to write the finished file to <code dir="auto">exports/</code> or send the timeline to Jianying. Ask the client for timecoded feedback (“at 0:08, hand moves too fast”) so revisions map straight back to one shot.</p>
+<p><img src="/assets/ad-guides-2026-12-29/08-export-card-jianying-en.webp" alt="Export popover open from the Preview top bar showing aspect options and To Jianying"></p>
 </li>
 </ol>
 <div class="sl-heading-wrapper level-h2"><h2 id="a-real-short-we-made-where-our-own-storyboard-had-to-be-rewritten">A real short we made: where our own storyboard had to be rewritten</h2><a class="sl-anchor-link" href="#a-real-short-we-made-where-our-own-storyboard-had-to-be-rewritten"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “A real short we made: where our own storyboard had to be rewritten”</span></a></div>
 <p>In our birthday-cake short (112-second English edit), the first storyboard gave the waiting scene 20 full seconds across three separate shots — a clock, rain on the window, and dripping wax. Once assembled, all three shots repeated the same idea, so we cut 17 seconds and kept only the opening 3 seconds showing two plates and an empty chair.</p>
-<p>We also had to rework two shots specifically: moving the camera from the doorway to the side of the table so the distance was readable, and rewriting the final prompt after “blow out the candle together” made both characters grow extra mouths — switching the action to making a wish let the open-door breeze blow out the candle instead.</p>
+<p>After the edit, we mocked up the room in Nomi to compare two camera angles — from the doorway the table looked right next to the shell, whereas moving round to the side made the long floor distance obvious at a glance. On the final shot, prompting “blow out the candle together” made both characters grow extra mouths, so we rewrote the prompt to making a wish and let the open-door breeze blow out the candle instead.</p>
 <p><img src="/assets/video/watch/camera-angle-en.jpg" alt="Frame from the birthday short edit breakdown showing the 17-second trim and camera staging"></p>
 <p>Watch the full side-by-side breakdown in <a href="/en/watch/camera-angle">How can a camera angle make a wait feel longer?</a>.</p>
 <div class="sl-heading-wrapper level-h2"><h2 id="where-should-you-go-next">Where should you go next?</h2><a class="sl-anchor-link" href="#where-should-you-go-next"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Where should you go next?”</span></a></div>

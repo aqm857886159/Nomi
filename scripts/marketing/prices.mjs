@@ -28,10 +28,17 @@ export {
 } from './model-pricing.mjs'
 export {
   SNAPSHOT_BREAKDOWN_ALLOWED_AMOUNTS,
-  SNAPSHOT_BREAKDOWN_SOURCE_LINES,
+  SNAPSHOT_CALCULATOR_ROWS,
   SNAPSHOT_COST_AS_OF,
+  SNAPSHOT_COST_DISCLAIMER,
   SNAPSHOT_COST_SUMMARY,
   renderAdCostBreakdown,
+} from './snapshot-cost-breakdown.mjs'
+import {
+  SNAPSHOT_BREAKDOWN_ALLOWED_AMOUNTS,
+  SNAPSHOT_CALCULATOR_ROWS,
+  SNAPSHOT_COST_AS_OF,
+  SNAPSHOT_COST_DISCLAIMER,
 } from './snapshot-cost-breakdown.mjs'
 import { note } from './note.mjs'
 
@@ -271,7 +278,7 @@ export function renderModelPriceCard(slug, locale) {
 }
 
 // ---------------------------------------------------------------------------
-// AI 视频成本计算器（唯一价格与算术真源：所有选项、预设与默认金额全部从此派生）
+// AI 视频成本计算器（与 30 秒广告片拆解表共用 electron/catalog/priceSnapshot.json 唯一来源）
 // ---------------------------------------------------------------------------
 
 export const ALL_PRICING_ROWS = Object.freeze([
@@ -279,13 +286,16 @@ export const ALL_PRICING_ROWS = Object.freeze([
   ...REFERENCE_ONLY_ROWS,
 ])
 
+/** 计算器核对日期：直接读自 electron/catalog/priceSnapshot.json，页面只剩这一份日期。 */
+export const CALCULATOR_CHECKED = SNAPSHOT_COST_AS_OF
+
 export function parseUsdRate(amount) {
   const match = /^\$\s*(\d+(?:\.\d+)?)$/.exec(String(amount ?? '').trim())
   if (!match) return Number.NaN
   return Number(match[1])
 }
 
-export function buildCalculatorCatalog(rows = ALL_PRICING_ROWS) {
+export function buildCalculatorCatalog(rows = SNAPSHOT_CALCULATOR_ROWS) {
   const toEntry = (row) => {
     const rate = parseUsdRate(row.apimart)
     if (!Number.isFinite(rate) || rate <= 0) return null
@@ -304,10 +314,11 @@ export function buildCalculatorCatalog(rows = ALL_PRICING_ROWS) {
   return Object.freeze({ videos, images, music })
 }
 
-export const CALCULATOR_CATALOG = buildCalculatorCatalog()
+export const CALCULATOR_CATALOG = buildCalculatorCatalog(SNAPSHOT_CALCULATOR_ROWS)
 
 export const CALCULATOR_PRESETS = Object.freeze([
   Object.freeze({ id: 'p15', shots: 3, secs: 5, label: Object.freeze({ 'zh-CN': '15 秒广告', en: '15s ad', ja: '15秒の広告' }) }),
+  Object.freeze({ id: 'p30', shots: 6, secs: 5, label: Object.freeze({ 'zh-CN': '30 秒广告', en: '30s ad', ja: '30秒の広告' }) }),
   Object.freeze({ id: 'p60', shots: 12, secs: 5, label: Object.freeze({ 'zh-CN': '60 秒产品片', en: '60s product video', ja: '60秒の商品動画' }) }),
   Object.freeze({ id: 'p180', shots: 36, secs: 5, label: Object.freeze({ 'zh-CN': '3 分钟漫剧一集', en: '3-min episode', ja: '3分のドラマ1話' }) }),
   Object.freeze({ id: 'custom', shots: null, secs: null, label: Object.freeze({ 'zh-CN': '自定义', en: 'Custom' }) }),
@@ -316,13 +327,13 @@ export const CALCULATOR_PRESETS = Object.freeze([
 export const CALCULATOR_MUSIC_TRACKS = 3
 
 export const CALCULATOR_DEFAULT_STATE = Object.freeze({
-  preset: 'p60',
-  shots: 12,
+  preset: 'p30',
+  shots: 6,
   secs: 5,
   takes: 2,
-  video: CALCULATOR_CATALOG.videos[0]?.id ?? '',
-  image: CALCULATOR_CATALOG.images[0]?.id ?? 'none',
-  music: Boolean(CALCULATOR_CATALOG.music),
+  video: 'kling-3-720p',
+  image: 'seedream-5-5-2k',
+  music: false,
   musicTracks: CALCULATOR_MUSIC_TRACKS,
 })
 
@@ -375,10 +386,10 @@ export function computeCalculatorEstimate(input, catalog = CALCULATOR_CATALOG) {
 
 export const CALCULATOR_DEFAULT_ESTIMATE = Object.freeze(computeCalculatorEstimate(CALCULATOR_DEFAULT_STATE))
 
-/** 计算器块内允许出现的金额集合：单价表金额 ∪ 默认预设由 prices.mjs 现算出的静态合计数。 */
+/** 计算器与 30 秒广告拆解表公用的允许金额集合：全部来自 electron/catalog/priceSnapshot.json 现算。 */
 export const CALCULATOR_ALLOWED_AMOUNTS = Object.freeze([
   ...new Set([
-    ...PRICE_AMOUNTS,
+    ...SNAPSHOT_BREAKDOWN_ALLOWED_AMOUNTS,
     CALCULATOR_DEFAULT_ESTIMATE.formatted.total,
     CALCULATOR_DEFAULT_ESTIMATE.formatted.perSecond,
     CALCULATOR_DEFAULT_ESTIMATE.formatted.videoCost,
@@ -387,13 +398,26 @@ export const CALCULATOR_ALLOWED_AMOUNTS = Object.freeze([
   ]),
 ])
 
-/** 价格页「拍一条大概多少钱」：三种片型套用计算器的默认算法，不另写数。 */
-export const PRICE_EXAMPLES = Object.freeze(CALCULATOR_PRESETS.filter((preset) => preset.shots).map((preset) => Object.freeze({
-  id: preset.id,
-  label: preset.label,
-  shots: preset.shots,
-  total: computeCalculatorEstimate({ ...CALCULATOR_DEFAULT_STATE, shots: preset.shots, secs: preset.secs }).formatted.total,
-})))
+/** 价格页「拍一条大概多少钱」：只供 /pricing 使用，保持与价格页单价表（PRICE_CHECKED）同源。 */
+const PRICING_PAGE_CATALOG = buildCalculatorCatalog(ALL_PRICING_ROWS)
+const PRICING_PAGE_EXAMPLE_STATE = Object.freeze({
+  shots: 12,
+  secs: 5,
+  takes: 2,
+  video: PRICING_PAGE_CATALOG.videos[0]?.id ?? '',
+  image: PRICING_PAGE_CATALOG.images[0]?.id ?? 'none',
+  music: Boolean(PRICING_PAGE_CATALOG.music),
+  musicTracks: CALCULATOR_MUSIC_TRACKS,
+})
+const PRICING_PAGE_PRESET_IDS = new Set(['p15', 'p60', 'p180'])
+export const PRICE_EXAMPLES = Object.freeze(
+  CALCULATOR_PRESETS.filter((preset) => PRICING_PAGE_PRESET_IDS.has(preset.id)).map((preset) => Object.freeze({
+    id: preset.id,
+    label: preset.label,
+    shots: preset.shots,
+    total: computeCalculatorEstimate({ ...PRICING_PAGE_EXAMPLE_STATE, shots: preset.shots, secs: preset.secs }, PRICING_PAGE_CATALOG).formatted.total,
+  })),
+)
 
 const PRICE_EXAMPLE_COPY = {
   'zh-CN': { shots: (n) => `${n} 个镜头`, note: (model, takes) => `预估：${model}，每个镜头出 ${takes} 次，含首帧图和配乐` },
@@ -404,10 +428,10 @@ const PRICE_EXAMPLE_COPY = {
 export function renderPriceExamples(locale) {
   const copy = PRICE_EXAMPLE_COPY[locale]
   if (!copy) throw new Error(`Unknown price-example locale: ${locale}`)
-  const model = VERIFIED_PRICING_ROWS.find((row) => row.id === CALCULATOR_DEFAULT_STATE.video).label[locale]
+  const model = VERIFIED_PRICING_ROWS.find((row) => row.id === PRICING_PAGE_EXAMPLE_STATE.video).label[locale]
   return `<section class="price-examples" data-price-examples data-checked="${PRICE_CHECKED}" data-board="pricing.examples">
   <ul>${PRICE_EXAMPLES.map((item) => `<li><span class="price-example-name">${escapeHtml(item.label[locale])}</span><strong>${escapeHtml(item.total)}</strong><span class="price-example-shots">${escapeHtml(copy.shots(item.shots))}</span></li>`).join('')}</ul>
-  <p>${escapeHtml(copy.note(model, CALCULATOR_DEFAULT_STATE.takes))}</p>
+  <p>${escapeHtml(copy.note(model, PRICING_PAGE_EXAMPLE_STATE.takes))}</p>
 </section>`
 }
 
@@ -435,7 +459,7 @@ const CALCULATOR_COPY = {
     videoLine: (shots, secs, takes) => `视频 ${shots} 镜 × ${secs} 秒 × ${takes} 次`,
     imageLine: (shots, takes) => `关键帧 ${shots} 张 × ${takes} 次`,
     musicLine: (tracks) => `配乐 ${tracks} 首`,
-    disclaimer: `按 APIMart 公开价（${PRICE_CHECKED}）预估，实际扣费以服务商后台为准。`,
+    disclaimer: `预估金额，${SNAPSHOT_COST_DISCLAIMER['zh-CN']}`,
     downloadCta: '免费下载 Nomi',
     pricesCta: '看单价与出处',
   },
@@ -463,16 +487,13 @@ const CALCULATOR_COPY = {
     videoLine: (shots, secs, takes) => `Video ${shots} shots × ${secs}s × ${takes} takes`,
     imageLine: (shots, takes) => `Keyframes ${shots} images × ${takes} takes`,
     musicLine: (tracks) => `Music ${tracks} tracks`,
-    disclaimer: `Estimated at APIMart public rates (${PRICE_CHECKED}); actual billing is determined by your provider.`,
+    disclaimer: `Estimates only. ${SNAPSHOT_COST_DISCLAIMER.en}`,
     downloadCta: 'Free download Nomi',
     pricesCta: 'See rates & sources',
   },
 }
 
-export const CALCULATOR_ESTIMATE_NOTES = Object.freeze({
-  'zh-CN': CALCULATOR_COPY['zh-CN'].disclaimer,
-  en: CALCULATOR_COPY.en.disclaimer,
-})
+export const CALCULATOR_ESTIMATE_NOTES = SNAPSHOT_COST_DISCLAIMER
 
 export function formatCalculatorDuration(seconds, locale) {
   if (locale === 'zh-CN') {
@@ -548,7 +569,7 @@ export function renderPriceCalculator(locale, { catalog = CALCULATOR_CATALOG, st
     .map((line) => `<div class="calc-line"><span class="calc-line-what">${escapeHtml(line.what)}</span><span class="calc-line-cost">${escapeHtml(line.cost)}</span></div>`)
     .join('')
   const perSecondSuffix = copy.perSecondSuffix ? escapeHtml(copy.perSecondSuffix) : ''
-  return `<section class="calc-section" aria-label="${escapeHtml(copy.ariaLabel)}" data-price-calculator data-checked="${PRICE_CHECKED}" data-board="calculator.panel">
+  return `<section class="calc-section" aria-label="${escapeHtml(copy.ariaLabel)}" data-price-calculator data-checked="${CALCULATOR_CHECKED}" data-board="calculator.panel">
   <div class="calc-grid">
     <div class="calc-controls">
       <fieldset class="calc-group" data-board="calculator.presets">

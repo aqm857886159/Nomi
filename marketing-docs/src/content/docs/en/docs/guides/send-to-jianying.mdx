@@ -19,23 +19,17 @@ The handoff is one-way: **edits made in Jianying do not sync back to Nomi**. Jia
 
    In **Preview**, put your approved shots in storyboard order, trim obvious head/tail glitches, and confirm no clip shows a missing or unreadable media warning. Nomi verifies every local source file before building the draft.
 
-   ![Preview timeline with ordered shots, music volume, and export settings](/assets/features-2026-12-07/timeline-send-to-en.webp)
-
 2. **Pick the exact aspect ratio and resolution you want to hand off**
 
-   Switch Preview to the aspect ratio you want to finish (9:16 for TikTok/Reels or 16:9 for YouTube) and pick 720p or 1080p in the Export card. When a project holds multiple aspect ratios, **To Jianying** sends only the **currently viewed** ratio. Need both 9:16 and 16:9? Switch aspect ratio and click **To Jianying** again — it creates a second timestamped draft without overwriting the first.
+   Switch Preview to the aspect ratio you want to finish (9:16 for TikTok/Reels or 16:9 for YouTube), open the Export card to choose 720p or 1080p, and click **To Jianying** at the bottom. When a project holds multiple aspect ratios, **To Jianying** sends only the **currently viewed** ratio. Need both 9:16 and 16:9? Switch aspect ratio and click **To Jianying** again — it creates a second timestamped draft without overwriting the first.
 
-   ![Preview top bar highlighting the Export MP4 card entry](/docs-media/en/preview-export.png)
+   ![Export popover open from the Preview top bar showing aspect options and To Jianying](/assets/ad-guides-2026-12-29/08-export-card-jianying-en.webp)
 
-   [Screenshot needed: Export popover showing aspect-ratio checkboxes above the "To Jianying" button and the "Edits made there don't come back to Nomi" notice]
+3. **Check the draft name and difference receipt, then open Jianying**
 
-3. **Click To Jianying, scan the difference receipt, and open the draft**
+   Nomi creates a new draft folder named `ProjectName MM-DD HHMM` with self-contained media copies and never touches your existing drafts. When it finishes, the top-bar receipt lists the draft name and any items that were approximated or dropped; click **Open Jianying** to jump straight in.
 
-   Nomi creates a new draft folder named `ProjectName MM-DD HHMM` with self-contained media copies and never touches your existing drafts. When it finishes, the top-bar receipt lists any items that were approximated or dropped; click **Open Jianying** to jump straight in.
-
-   [Screenshot needed: top-bar Jianying receipt showing the draft name, list of differences, and the Open Jianying button]
-
-   [Screenshot needed: newly created draft opened inside Jianying Pro showing video, audio, and text tracks]
+   ![Top-bar Jianying receipt showing the new draft name, differences list, and Open Jianying button](/assets/ad-guides-2026-12-29/09-jianying-receipt-en.webp)
 
 </Steps>
 
@@ -57,13 +51,15 @@ Checked directly against the current handoff implementation:
 - **Need multi-aspect rough cuts ready for final overlays**: check every aspect ratio you need in Nomi's Export card to batch-export MP4s straight into your project's `exports/` folder.
 - **Need every individual shot in an NLE bin**: open your project's local `assets/` folder — every generated video, keyframe, and audio file sits right on disk with zero re-downloading.
 
-## A real short we timed before moving to final sound
+## Five real edge cases we hit building the Jianying handoff (and solved for you)
 
-In our 22.25-second snow-station short (2 shots at 24 fps), a stray fifth bird entered the wide shot at frame 56. Locking the cut at frame 53 into an existing close-up on the timeline first — and placing the fourth landing sound 10 frames (0.42s) after the cut on its own audio track — meant we never had to hunt through 8 unlabelled takes inside an external editor.
+Turning a timeline into a native Jianying draft turned up five concrete failure modes on real macOS machines that the converter now handles automatically:
 
-![Snow-station short frame showing the frame-53 cut and timed landing sound](/assets/video/watch/sound-bridge-en.jpg)
-
-Watch the full edit breakdown in [How do you cut an extra bird out of an AI video?](/en/watch/sound-bridge).
+- **Long captions overflowing off-screen**: after testing 10 draft encodings, we found Jianying only wraps long lines by width when `force_apply_line_max_width` is set to `true`. Nomi now enables width wrapping natively instead of baking hard line breaks.
+- **Invisible caption colors**: Nomi's default caption style is white text with a dark outline and no bar; an earlier handoff hardcoded dark ink and made text vanish against dark footage. Preview, MP4 export, and Jianying handoff now read from the same paint model for text color, outline, and backdrop.
+- **Clips shorter than their timeline slot**: whenever a video source runs shorter than its slot (or its audio extends more than half a second past the picture), Nomi extracts and holds the final frame as a still photo so the draft matches MP4 export; short standalone audio simply goes silent.
+- **Magnetic main-track collapse**: Jianying's magnetic main track closes empty gaps and shifts every downstream clip left. Nomi pads every gap on the main track with a canvas-sized black image (`nomi-black.png`) so sync stays locked.
+- **Never touching or overwriting existing drafts**: each draft is staged in a sibling temp folder, rewritten to final paths, verified for exact segment count and local files, and atomically renamed into a freshly claimed timestamped folder — using APFS file cloning on the same macOS volume so media doesn't double your disk usage.
 
 ## Where should you go next?
 

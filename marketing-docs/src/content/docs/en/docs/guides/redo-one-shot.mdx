@@ -26,27 +26,23 @@ Asking "what don't you like?" usually brings back another vague reply. Send four
 
    Scrub 10–20 frames into the head and tail on the timeline first. Many AI glitches happen only in the last half-second (an extra finger, a stray object entering frame) — trimming those frames out is faster and safer than re-rolling.
 
-2. **Grab a bridge frame from the neighboring shot**
+2. **Wire your reference and bridge frames before re-rolling**
 
-   On the canvas, select the shot right before it and use **Capture frame** on the node toolbar to pull its final frame, then wire that image as the start frame of the shot you are redoing. If the exit cut matters more, wire the next shot's opening frame as your end frame so lighting and position stay locked across the edit.
+   On the canvas, wire your product reference plus the neighboring start and end frames straight into the shot you are redoing. Shared boundary frames lock lighting and subject position across the cut, and the send button previews the estimated credits before you submit.
 
-   ![Canvas hover toolbar showing frame capture, trim, and shot breakdown controls](/assets/features-2026-12-07/canvas-sample-mode-en.webp)
+   ![Canvas view wiring a reference image and start/end frames into one shot with estimated credits next to Send](/assets/ad-guides-2026-12-29/05-canvas-refs-and-cost-en.webp)
 
 3. **Change one variable on that shot alone**
 
-   Open that row in the storyboard table — or select the clip on the timeline and click **Regenerate** — and edit only the single dimension the client flagged. Changing camera, lighting, and action all at once makes it impossible to tell what broke if the next take misses.
+   Open that row in the storyboard table — or open that node's composer on the canvas — and edit only the single dimension the client flagged. If you just want another roll with the same prompt from Preview, select the clip and click **New take** under **Takes** in the right-hand inspector. Changing camera, lighting, and action all at once makes it impossible to tell what broke if the next take misses.
 
-   ![Storyboard table for editing a single shot's prompt, model, or duration in place](/assets/features-2026-12-07/storyboard-table-en.webp)
+   ![Storyboard table for editing a single shot's prompt, model, or duration in place](/assets/ad-guides-2026-12-29/03-storyboard-table-en.webp)
 
-   [Screenshot needed: timeline toolbar displaying the single-clip Regenerate Shot button when one clip is selected]
+4. **Compare takes side by side before switching to the new take**
 
-4. **Compare takes side by side before swapping the timeline slot**
+   Every rerun stays attached to that shot node without deleting earlier takes. Click the version badge on the node to spread takes side by side, hover the better take, and click **Set as main** so the timeline slot stays in place.
 
-   Every rerun stays attached to that shot node without deleting earlier takes. Pick the winning take as the active output and swap it into the timeline — its slot position and duration stay untouched so downstream audio and captions do not drift.
-
-   ![Six-shot canvas overview where each shot node can be revised independently](/assets/features-2026-12-07/canvas-versions-en.webp)
-
-   [Screenshot needed: single shot node version switcher comparing old and new takes side by side]
+   ![Canvas shot node expanded with two takes side by side and Set as main bar visible](/assets/ad-guides-2026-12-29/06-canvas-two-takes-en.webp)
 
 </Steps>
 
@@ -54,18 +50,18 @@ Asking "what don't you like?" usually brings back another vague reply. Send four
 
 Clients routinely review three new options and say "actually, go back to v1." Two safety nets keep rollbacks instant:
 
-- **Per-shot take history**: every generated take stays on the canvas node, so switching back to take 1 is one click with zero hunting through local folders.
-- **Full-cut version history**: before you swap clips on the timeline, **Version history** snapshots the edit; restoring an older cut saves the current cut first, so you can flip back and forth like undo.
+- **Per-shot take history**: every generated take stays on the canvas node and in the Preview inspector's **Takes** strip, so switching back to take 1 is one click with zero hunting through local folders.
+- **Full-cut version history**: Preview's **Version history** panel saves earlier cuts of the whole timeline; preview any saved cut first, and restoring it snapshots your current cut automatically so you can flip back and forth.
 
-[Screenshot needed: Preview timeline Version history panel showing saved cuts with one-click restore]
+![Preview timeline Version history panel listing saved cuts with restore controls](/assets/ad-guides-2026-12-29/07-timeline-history-en.webp)
 
 ## Two real shorts we fixed without starting over
 
-In our 22.25-second snow-station short (2 shots at 24 fps), we ran 8 completed MiniMax H3 takes for the wide shot and picked take 7 — yet an extra fifth bird still crept into the left edge at frame 56. Rather than throwing the take away, we cut to our existing four-bird close-up right after frame 53 and placed the fourth landing thump 10 frames (0.42s) into the close-up.
+In our 22.25-second snow-station short (2 shots at 24 fps), we ran 8 completed MiniMax H3 takes for the wide shot and picked take 7 — yet an extra fifth bird still crept into the left edge at frame 56. After checking both shots on the Nomi timeline to verify four chicks on each side of the cut, we kept take 7, cut to the existing close-up right after frame 53, and placed the fourth landing thump 10 frames (0.42s) into the close-up in the final code-edited sound mix.
 
 ![Frame from the snow-station short where cutting at frame 53 removed the extra fifth bird](/assets/video/watch/sound-bridge-en.jpg)
 
-In our 40.5-second paper-lamp unboxing short (4 photos paired into 3 shots), sharing photo 2 as both the end frame of the unwrap and the start frame of the lift locked continuity across the cut. Testing three trim points (cutting 2 seconds, 1 second, or keeping the full lift) showed that keeping the frames where the thumbs release the tissue paper prevented the hand from jumping.
+In our 40.5-second paper-lamp unboxing short (4 photos paired into 3 shots in Nomi), sharing photo 2 as both the end frame of the unwrap and the start frame of the lift locked continuity across the cut. Testing three trim points (cutting 2 seconds, 1 second, or keeping the full lift) showed that keeping the frames where the thumbs release the tissue paper prevented the hand from jumping.
 
 ![Shared bridge frame from the paper-lamp unboxing showing thumbs still holding the wrapping tissue](/assets/video/watch/reach-0.jpg)
 

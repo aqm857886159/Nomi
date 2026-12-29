@@ -1,11 +1,11 @@
 ---
 title: "How to keep your product and talent consistent in AI ads"
-description: "How many reference photos to shoot, how to wire them into every shot, and how to dodge things AI video always breaks like tiny packaging text and logos."
+description: "How many reference photos to shoot, how to wire them into every shot, and how to work around details AI video most often gets wrong like tiny label text."
 ---
 
 import { Steps } from '@astrojs/starlight/components';
 
-Writing a 200-word description will not stop a product bottle or UGC creator's face from mutating between cuts. Lock clean, multi-angle static reference photos before generating video, wire only the active references into each shot, and bridge consecutive actions with shared start/end frames — while designing around packaging text that video models still scramble.
+Writing a 200-word description will not stop a product bottle or UGC creator's face from mutating between cuts. Lock clean, multi-angle static reference photos before generating video, wire only the active references into each shot, and bridge consecutive actions with shared start/end frames — while designing around packaging text that video models most often scramble.
 
 ## How many reference photos do you need, and how should you shoot them?
 
@@ -17,7 +17,7 @@ You do not need twenty photos; you need three or four clean ones without visual 
 | Talent | 2–3 photos | Eye-level front portrait, waist-up showing outfit, side profile | Same outfit and hair across all photos, neutral daylight, no sunglasses |
 | Hero location | 1–2 photos | Wide establishing frame, close-up of the table or surface | Consistent light direction — never mix midday and night refs |
 
-[Screenshot needed: a clean 4-angle product reference set — front, 45-degree, side, and material detail — loaded into the project Assets sidebar]
+![Project Assets panel loaded with four clean angles of the product](/assets/ad-guides-2026-12-29/01-assets-four-angles-en.webp)
 
 ## How do you feed those references into every shot?
 
@@ -25,17 +25,15 @@ You do not need twenty photos; you need three or four clean ones without visual 
 
 1. **Lock reference cards in the consistency strip first**
 
-   Create one card each for your talent, hero product, and main location at the top of the storyboard. Drop the client's real product photos straight into the product card; for original talent, generate stills until the client signs off, then lock the card before touching video.
+   Create one card each for your hero product, talent, or main location at the top of the storyboard. Drop the client's real product photos straight into the product card; for original talent, generate stills until the client signs off, then lock the card before touching video.
 
-   ![Storyboard consistency strip with locked character and subject cards](/assets/features-2026-12-07/storyboard-anchors-en.webp)
+   ![Storyboard Keep consistent area with two locked reference cards](/assets/ad-guides-2026-12-29/04-consistency-anchors-en.webp)
 
 2. **Attach only the cards that actually appear in that shot**
 
-   Each video call sees only its own prompt and the reference images wired to it. Do not attach a talent card to a pure product macro shot or a stray face may creep into the frame. Let the wired cards carry appearance while the prompt focuses on action, framing, and camera move; reuse the exact same lighting and style phrase on every shot.
+   Each video call sees only its own prompt and the reference images wired to it. Do not attach a talent card to a pure product macro shot or a stray face may creep into the frame. Wire the reference image plus start and end frames on the canvas so the prompt stays focused on action, framing, and camera move; reuse the exact same lighting and style phrase on every shot.
 
-   ![Create workspace and project asset sidebar for organized cross-shot references](/assets/features-2026-12-07/assets-mention-reference-en.webp)
-
-   [Screenshot needed: canvas view wiring character and product reference cards into a video node with start and end frames assigned]
+   ![Canvas view wiring a reference image and start/end frames into one shot with estimated credits next to Send](/assets/ad-guides-2026-12-29/05-canvas-refs-and-cost-en.webp)
 
 3. **Bridge tight sequences by reusing the last frame as the next start frame**
 
@@ -43,11 +41,11 @@ You do not need twenty photos; you need three or four clean ones without visual 
 
 </Steps>
 
-## What will AI video reliably get wrong — and how do you work around it?
+## What does AI video get wrong most often — and how do you work around it?
 
-Consistency still depends on the model you pick; no video model guarantees zero drift. Plan around four guaranteed failure modes during storyboarding:
+Consistency still depends on the model you pick; no video model today guarantees identical frames across every shot. Plan around four common failure modes during storyboarding:
 
-- **Tiny packaging copy, ingredient lists, and barcodes**: text warps into gibberish as soon as the bottle moves. Workaround: shoot hero movement from 45-degree angles or medium lifestyle shots, and use a clean static real photo with a subtle push-in (or composited text in your NLE) for the legible label beat.
+- **Tiny packaging copy, ingredient lists, and barcodes**: text often warps into gibberish once the bottle moves. Workaround: shoot hero movement from 45-degree angles or medium lifestyle shots, and use a clean static real photo with a subtle push-in (or composited text in your NLE) for the legible label beat.
 - **Intricate logos and fine embossing**: thin emblems melt during 360-degree spins. Workaround: keep front-facing logo shots to 1.5–2 seconds with a slow locked push instead of wide orbital moves.
 - **Clear bottles and liquid pours**: liquid levels jump or change color mid-pour. Workaround: isolate the pour into its own macro shot anchored by a clean start frame and keep the camera still.
 - **Hands crossing in front of the face**: covering and uncovering a face triggers identity drift. Workaround: have hands enter from the bottom or side edge of frame so the talent's face stays unobstructed.

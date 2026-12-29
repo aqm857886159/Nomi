@@ -29,35 +29,33 @@ To take a paid AI ad from a one-line client brief to delivery without burning yo
 
 1. **Brief: lock specs before touching any model**
 
-   Collect five things up front: target length, aspect ratio (9:16 for TikTok/Reels or 16:9 for YouTube/landing pages), ad placement, clean multi-angle product photos, and deadline. Open a fresh project folder and drop the client's raw product shots into your local assets directory so every prompt pulls from the same source files.
+   Collect five things up front: target length, aspect ratio (9:16 for TikTok/Reels or 16:9 for YouTube/landing pages), ad placement, clean multi-angle product photos, and deadline. Open a fresh project and drop four clean product angles into the left **Assets** panel so every prompt pulls from the same local files.
 
-   ![Project library with the New project button](/docs-media/en/library.png)
-
-   [Screenshot needed: dragging client-supplied product reference photos into the local project Assets sidebar]
+   ![Project Assets panel holding four clean angles of the product](/assets/ad-guides-2026-12-29/01-assets-four-angles-en.webp)
 
 2. **Script: lock the hook and claims on paper**
 
-   Draft the voiceover and visual beats in **Create** — opening 3-second hook, product demo beats, and closing CTA. Paper edits cost nothing; get the client to approve the script before breaking it into shots.
+   Draft the voiceover and visual beats second by second in **Create** — opening 3-second hook, product demo beats, and closing CTA. Paper edits cost nothing; get the client to approve the script before breaking it into shots.
 
-   ![Create workspace with script editor and right-hand agent panel](/assets/features-2026-12-07/assets-mention-reference-en.webp)
+   ![Create workspace showing a beat-by-beat 30-second ad script and right-hand assistant](/assets/ad-guides-2026-12-29/02-script-by-second-en.webp)
 
 3. **Storyboard: one row per shot, cut redundant beats**
 
-   Turn the approved script into a shot table with framing, action, clip length, and aspect ratio on each row. Read the rows top to bottom and cut any consecutive shots that say the same thing — cutting a weak shot here saves hours later.
+   Turn the approved script into a shot table with framing, action, clip length, and aspect ratio on each row. Read the rows top to bottom and drop consecutive shots that repeat the same beat before spending any render credits.
 
-   ![Storyboard table showing one row per shot with prompt, model, aspect ratio, and duration](/assets/features-2026-12-07/storyboard-table-en.webp)
+   ![Storyboard table showing six shots, one row per shot](/assets/ad-guides-2026-12-29/03-storyboard-table-en.webp)
 
 4. **Look-dev lock: freeze talent, product, and setting as stills**
 
-   Generate static reference cards in the consistency strip at the top of the storyboard before running any video model. Send those stills to the client for approval so wardrobe, face, and packaging are locked. For exact photo setups and text pitfalls, read [How to keep your product and talent consistent across every shot](/en/docs/guides/consistent-product-character).
+   Generate static reference cards in the **Keep consistent** strip at the top of the storyboard before running any video model. Send those stills to the client for approval so wardrobe, face, and packaging are locked. For exact photo setups and text pitfalls, read [How to keep your product and talent consistent across every shot](/en/docs/guides/consistent-product-character).
 
-   ![Storyboard consistency strip with locked character and subject reference cards](/assets/features-2026-12-07/storyboard-anchors-en.webp)
+   ![Storyboard Keep consistent area showing two locked reference cards](/assets/ad-guides-2026-12-29/04-consistency-anchors-en.webp)
 
 5. **Shot generation: test motion cheap, then render HD**
 
-   On the **Generate** canvas, run motion drafts at lower resolution first to verify pacing and camera moves. Check the pre-run estimate next to the send button before submitting, then render only the winning prompts at high resolution. To work out the exact budget for a 30-second ad, see [How much does a 30-second AI ad cost](/en/tools/ai-video-cost-calculator).
+   On the **Generate** canvas, wire your references plus start and end frames to each shot, and run low-res drafts first to verify pacing and camera moves. Check the estimated credits next to the send button before submitting, then render winners at high resolution. To work out the exact budget for a 30-second ad, see [How much does a 30-second AI ad cost](/en/tools/ai-video-cost-calculator).
 
-   ![Generation canvas showing a selected shot node and its pre-run cost estimate](/assets/features-2026-12-07/canvas-sample-mode-en.webp)
+   ![Generation canvas with reference and start/end frames wired to a shot and estimated credits next to Send](/assets/ad-guides-2026-12-29/05-canvas-refs-and-cost-en.webp)
 
    When letting the agent run clips for you, set the spend guardrail in the bottom-right composer:
 
@@ -67,23 +65,21 @@ To take a paid AI ad from a one-line client brief to delivery without burning yo
 
 6. **Picks & fixes: keep every take and isolate revisions**
 
-   Never overwrite a decent take while chasing a better one. Keep versions on the shot node so you can compare takes side by side and switch back if a new roll drifts. When a client flags a single beat, follow [How to redo only one shot when a client says "fix this clip"](/en/docs/guides/redo-one-shot).
+   Never overwrite a decent take while chasing a better one. Open the take count badge on a shot node to compare two versions side by side and switch to the better take without deleting the old one. When a client flags a single beat, follow [How to redo only one shot when a client says "fix this clip"](/en/docs/guides/redo-one-shot).
 
-   ![Six-shot canvas overview showing numbered shot nodes](/assets/features-2026-12-07/canvas-versions-en.webp)
-
-   [Screenshot needed: single shot node version strip comparing multiple takes side by side]
+   ![Canvas shot expanded side by side with two takes and the Set as main bar visible](/assets/ad-guides-2026-12-29/06-canvas-two-takes-en.webp)
 
 7. **Edit & audio: assemble, tighten cuts, add sound and captions**
 
-   Switch to **Preview**, arrange your winning clips in storyboard order, trim dead frames at the heads and tails, and balance captions with music. If you finish graphics or color in an external editor, see [How to send AI shots to Jianying (and external editors)](/en/docs/guides/send-to-jianying).
+   Switch to **Preview**, arrange your winning clips in storyboard order, trim dead frames at the heads and tails, and balance captions with music. Saved cuts stay in **Version history** so you can always step back. If you finish graphics or color in Jianying, see [How to send AI shots to Jianying (and external editors)](/en/docs/guides/send-to-jianying).
 
-   ![Preview timeline with ordered shots, music volume, aspect ratio, and MP4 export confirmation](/assets/features-2026-12-07/timeline-send-to-en.webp)
+   ![Preview timeline with the Version history panel listing saved cuts](/assets/ad-guides-2026-12-29/07-timeline-history-en.webp)
 
 8. **Review & delivery: collect timecoded notes and export locally**
 
-   Play the full timeline once to catch black gaps, typos, or clipped audio, then click **Export MP4** to write the finished file to your project's `exports/` folder. Ask the client for timecoded feedback ("at 0:08, hand moves too fast") so revisions map straight back to one shot.
+   Play the full timeline once to catch black gaps, typos, or clipped audio, then open **Export MP4** to write the finished file to `exports/` or send the timeline to Jianying. Ask the client for timecoded feedback ("at 0:08, hand moves too fast") so revisions map straight back to one shot.
 
-   ![Preview workspace highlighting the top-right Export MP4 button](/docs-media/en/preview-export.png)
+   ![Export popover open from the Preview top bar showing aspect options and To Jianying](/assets/ad-guides-2026-12-29/08-export-card-jianying-en.webp)
 
 </Steps>
 
@@ -91,7 +87,7 @@ To take a paid AI ad from a one-line client brief to delivery without burning yo
 
 In our birthday-cake short (112-second English edit), the first storyboard gave the waiting scene 20 full seconds across three separate shots — a clock, rain on the window, and dripping wax. Once assembled, all three shots repeated the same idea, so we cut 17 seconds and kept only the opening 3 seconds showing two plates and an empty chair.
 
-We also had to rework two shots specifically: moving the camera from the doorway to the side of the table so the distance was readable, and rewriting the final prompt after "blow out the candle together" made both characters grow extra mouths — switching the action to making a wish let the open-door breeze blow out the candle instead.
+After the edit, we mocked up the room in Nomi to compare two camera angles — from the doorway the table looked right next to the shell, whereas moving round to the side made the long floor distance obvious at a glance. On the final shot, prompting "blow out the candle together" made both characters grow extra mouths, so we rewrote the prompt to making a wish and let the open-door breeze blow out the candle instead.
 
 ![Frame from the birthday short edit breakdown showing the 17-second trim and camera staging](/assets/video/watch/camera-angle-en.jpg)
 
