@@ -124,6 +124,7 @@ export interface LaneInputMessage {
   customType: 'nomi.input'
   content: string
   display: true
-  details: LaneComposerContext
+  /** A negative recovery marker only. Selection authority is never replayed. */
+  details: LaneComposerContext & { selectionOnly?: true }
   timestamp: number
 }

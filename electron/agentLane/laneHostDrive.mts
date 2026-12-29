@@ -32,7 +32,7 @@ import { keepThinkingChoice } from './laneThinkingStart.mjs';
 import { createLaneTidying } from './laneTidying.mjs';
 import { createLaneToolHooks } from './laneToolHooks.mjs';
 import type { createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
-import { checkedExecutableTools, type LaneExecutableTool } from './laneTools.mjs';
+import { checkedExecutableTools, createLaneTools, type LaneExecutableTool } from './laneTools.mjs';
 import type { LaneTraceRun } from './laneTrace.mjs';
 import type { attachLaneTrace } from './laneTraceRecorder.mjs';
 import type { createLaneTurnBudget } from './laneTurnBudget.mjs';
@@ -40,7 +40,7 @@ import type { createLaneTurnBudget } from './laneTurnBudget.mjs';
 export { interruptedToolCalls };
 export type { LiveLaneOperation, QueuedMessageRecord };
 
-type LaneInput = Pick<QueuedMessageRecord, 'message' | 'submittedAt'>;
+type LaneInput = Pick<QueuedMessageRecord, 'message' | 'submittedAt'> & Pick<LiveLaneOperation, 'canvasQuestion'>;
 
 export function createLaneHostDrive(deps: {
   laneName: string;
@@ -105,15 +105,41 @@ export function createLaneHostDrive(deps: {
 
   const openPi = (op: LiveLaneOperation): Promise<AgentSession> => opening ??= (async () => {
     await keepThinkingChoice(session);
+    const question = op.canvasQuestion;
+    let turnTools = tools;
+    if (question) {
+      const owner = deps.executableTools().find(tool => tool.name === question.tool.name);
+      if (!owner || owner.executionPolicy.kind !== 'pure_read') throw new Error('agent_lane_invalid_command');
+      // Keep the registered argument/budget boundary, but never bind the ordinary price/full-canvas reader.
+      const [reader] = createLaneTools([question.tool]);
+      if (!reader) throw new Error('agent_lane_invalid_command');
+      turnTools = wrapTimedExecutableTools(() => checkedExecutableTools([
+        { ...reader, prepareArguments: owner.prepareArguments },
+      ]), trace)();
+    }
     const opened = await openLanePiSession({
-      manager: session.manager, provider: deps.provider, credentials: deps.credentials, model, tools,
-      systemPrompt: (await deps.systemPromptForRun(op.id)).prompt,
-      thinkingLevel: deps.getThinkingLevel(), compaction: tidying.settings, retry: deps.retryPolicy,
-      send: createLaneStreamFn(models, options),
-      beforeTool: ({ toolCallId, toolName, args }, signal) => toolHooks.beforeTool(toolCallId, toolName, args, signal),
+      manager: session.manager, provider: deps.provider, credentials: deps.credentials, model, tools: turnTools,
+      systemPrompt: question ? question.tool.description : (await deps.systemPromptForRun(op.id)).prompt,
+      thinkingLevel: deps.getThinkingLevel(),
+      compaction: question ? () => ({ ...tidying.settings(), enabled: false }) : tidying.settings,
+      retry: question ? { ...deps.retryPolicy, enabled: false } : deps.retryPolicy,
+      send: createLaneStreamFn(models, options, question ? { rewritePayload: false } : undefined),
+      beforeTool: ({ toolCallId, toolName, args }, signal) => question && liveOperation !== op
+        ? Promise.resolve({ block: true as const })
+        : toolHooks.beforeTool(toolCallId, toolName, args, signal),
       composeRequest: async (messages) => {
         const op = liveOperation;
-        if (!op || isOver(op)) return undefined;
+        if (!op || isOver(op) || op.canvasQuestion !== question) return undefined;
+        if (question && op.lastAssistant) {
+          const calls = op.lastAssistant.content.filter(part => part.type === 'toolCall');
+          const last = messages.at(-1);
+          if (!question.received() || calls.length !== 1 || calls[0]?.name !== question.tool.name
+            || last?.role !== 'toolResult' || last.toolName !== question.tool.name || last.isError
+            || last.toolCallId !== calls[0]?.id || (last.details && typeof last.details === 'object' && 'truncation' in last.details)) {
+            op.abortRequested = true;
+            return undefined;
+          }
+        }
         const isRetry = op.nextRequestIsRetry;
         op.nextRequestIsRetry = false;
         if (isRetry) trace.onBeforeRetry(op.id);
@@ -123,9 +149,9 @@ export function createLaneHostDrive(deps: {
           return undefined;
         }
         trace.phase?.request();
-        return composer.compose(op, messages);
+        return composer.compose(op, messages, turnTools);
       },
-      summarize: tidying.summarize,
+      summarize: question ? async () => { throw new Error('agent_lane_invalid_command'); } : tidying.summarize,
       onSummaryFailed: (error) => {
         if (liveOperation) liveOperation.tidyError = error;
         logWarn('agent', 'lane-compaction-failed', { lane: laneName }, error);
@@ -250,11 +276,12 @@ export function createLaneHostDrive(deps: {
         }
         if (message.role === 'assistant') {
           // pi emits the complete assistant message before preparing any of its calls.
-          turn.beginToolBatch(message.content.filter((part) => part.type === 'toolCall'), registeredToolNames);
+          turn.beginToolBatch(message.content.filter((part) => part.type === 'toolCall'),
+            op.canvasQuestion ? new Set([op.canvasQuestion.tool.name]) : registeredToolNames);
           trace.onAssistantMessageEnd(op.id, message);
         }
         history.append(entry);
-        if (message.role === 'assistant' || message.role === 'toolResult') await tidying.afterMessage();
+        if (!op.canvasQuestion && (message.role === 'assistant' || message.role === 'toolResult')) await tidying.afterMessage();
         if (message.role === 'toolResult') stamp = trace.phase?.persisted(message.toolCallId);
         if (message.role === 'assistant') {
           op.retry = undefined;
@@ -262,7 +289,7 @@ export function createLaneHostDrive(deps: {
           op.lastAssistant = message;
           // 等第一个字等到超时的，每次都是整份上下文重发、上游可能照样算钱：只再发一次。
           const resendAgain = !isLaneNoAnswerTimeout(message.errorMessage) || op.noAnswerResends < LANE_NO_ANSWER_MAX_RESENDS;
-          pi?.setAutoRetryEnabled(deps.retryPolicy.enabled && resendAgain);
+          pi?.setAutoRetryEnabled(!op.canvasQuestion && deps.retryPolicy.enabled && resendAgain);
         }
         publish(stamp);
         return;
@@ -311,12 +338,12 @@ export function createLaneHostDrive(deps: {
   let overflowGaveUp = false;
 
   async function sendToPi(op: LiveLaneOperation, trigger: LaneInput | undefined): Promise<void> {
-    if (overflowGaveUp) disposePi();
+    if (op.canvasQuestion || overflowGaveUp) disposePi();
     overflowGaveUp = false;
     const live = await openPi(op);
     if (isOver(op)) return;
     live.refreshContext();
-    live.setAutoRetryEnabled(deps.retryPolicy.enabled);
+    live.setAutoRetryEnabled(!op.canvasQuestion && deps.retryPolicy.enabled);
     live.agent.clearAllQueues();
     for (const item of pendingSteer) live.agent.steer(item.message);
     for (const item of pendingFollowUp) live.agent.followUp(item.message);
@@ -336,6 +363,7 @@ export function createLaneHostDrive(deps: {
     const recovering = start.recoveringFrom !== undefined;
     const op = newOperation('run', start.recoveringFrom ?? session.getTipId(), recovering);
     const trigger = inputs.at(-1);
+    op.canvasQuestion = trigger?.canvasQuestion;
     op.onAccepted = start.onAccepted;
     op.submittedAt = trigger?.submittedAt;
     liveOperation = op;
@@ -376,6 +404,7 @@ export function createLaneHostDrive(deps: {
       }
     } finally {
       const endedAt = Date.now();
+      if (op.canvasQuestion) disposePi();
       composer.changeInput();
       liveOperation = null;
       await flushDeferredNotes();
@@ -438,6 +467,7 @@ export function createLaneHostDrive(deps: {
   }
 
   function enqueue(kind: QueuedMessageRecord['kind'], input: LaneInput): string {
+    if (input.canvasQuestion || liveOperation?.canvasQuestion) throw new Error('agent_lane_busy_running');
     const item: QueuedMessageRecord = { ...input, entryId: randomUUID(), kind };
     if (kind === 'steer') {
       pendingSteer.push(item);
@@ -492,6 +522,9 @@ export function createLaneHostDrive(deps: {
     cancelQueued,
     /** 说一句话并等这一轮跑完。正忙着就排进去，话不会丢。 */
     say: async (input: LaneInput, onAccepted?: () => void): Promise<void> => {
+      if (input.canvasQuestion && (active || pendingSteer.length || pendingFollowUp.length)) {
+        throw new Error('agent_lane_busy_running');
+      }
       if (active) {
         enqueue('steer', input);
         onAccepted?.();

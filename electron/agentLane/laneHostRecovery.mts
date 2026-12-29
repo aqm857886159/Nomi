@@ -10,6 +10,7 @@ import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import type { LaneRunningToolSnapshot, LaneSnapshot } from '../shared/agentLane/laneSnapshotTypes.js';
 import type { createLaneApprovalGate } from './laneApprovalGate.js';
 import type { openLaneHistoryPage } from './laneHistoryPage.mjs';
+import type { CanvasQuestionTurn } from './laneCanvasQuestion.js';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
 import { dropOldestPictures } from './laneContextBudget.mjs';
@@ -37,6 +38,7 @@ export interface LiveLaneOperation {
   /** `run` = 在回答一句话；`tidy` = 创作者自己点了整理。 */
   readonly kind: 'run' | 'tidy';
   readonly isRestartRecovery?: boolean;
+  canvasQuestion?: CanvasQuestionTurn;
   /** 这一轮的编号（发话那条记录）。时间轴用它把同一轮的改动收成一步撤销。没有 = 那句话还没写进对话文件。 */
   turnId?: string;
   readonly startedAt: number;
@@ -237,11 +239,15 @@ export async function replayInterruptedToolCalls(input: {
 }): Promise<void> {
   const { laneName, session, history, interrupted, executableTools, toolInput, runBeforeToolHook, flushDeferredNotes, publish, driveOperation, signal } = input;
   const fromTipId = session.getTipId();
+  const source = continuationTurnId(id => session.getEntry(id), fromTipId);
+  const entry = source ? session.getEntry(source) : undefined;
+  // Close interrupted slots with the existing cancelled result. Do not replay or resume with the ordinary registry.
+  const question = entry?.type === 'message' && isLaneInputMessage(entry.message) && entry.message.details.selectionOnly;
   async function replay() {
     for (const call of interrupted.unpairedCalls) {
       if (signal.aborted) break;
       const tool = executableTools().find((t) => t.name === call.name);
-      const replayable = tool?.executionPolicy.kind === 'pure_read' && tool.executionPolicy.replay === 'safe' && tool.replay === 'safe';
+      const replayable = !question && tool?.executionPolicy.kind === 'pure_read' && tool.executionPolicy.replay === 'safe' && tool.replay === 'safe';
       const blocked = replayable ? await runBeforeToolHook(call.id, call.name, call.arguments, signal) : undefined;
       let content: Extract<AgentMessage, { role: 'toolResult' }>['content'];
       let details: unknown = {};
@@ -312,7 +318,7 @@ export async function replayInterruptedToolCalls(input: {
     await replay().finally(toolInput.finishBatch);
     await flushDeferredNotes();
     publish();
-    if (!signal.aborted) {
+    if (!signal.aborted && !question) {
       await driveOperation(fromTipId);
     }
   } catch (error: unknown) {
