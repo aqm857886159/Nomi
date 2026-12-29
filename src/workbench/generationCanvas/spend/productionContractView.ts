@@ -9,6 +9,7 @@ import type {
   MultiShotGateShot,
   ShotPrice,
 } from '../../../../electron/productionRun/shotPricing'
+import { summarizeMultiShotPrices } from '../../../../electron/shared/contracts/shotPricingRule'
 
 /**
  * P4 S3a — 多镜确认卡的逐镜行（只读决策面）。真相源是 electron 的 {@link MultiShotGateShot}（跨层单一形状，
@@ -21,10 +22,14 @@ export type MultiShotContractProjection = {
   shots: MultiShotContractShot[]
   /** 有提醒（降级）的镜数 → 汇总行「M 镜有提醒」。 */
   reminderShotCount: number
-  /** 已知单价合计（S2 knownSubtotal）。 */
+  /** 已知单价合计（镜头 + 主角形象，`summarizeMultiShotPrices` 单源算出）。 */
   knownSubtotal: number
+  /** 已知单价项数（镜头 + 主角形象）。0 且 unknownCount > 0 时卡上写价未知，绝不印 ¥0。 */
+  knownCount: number
   /** 未知价镜数（诚实「有 N 镜估不出价」）。 */
   unknownShotCount: number
+  /** 未知价总项数（镜头 + 主角形象）。 */
+  unknownCount: number
   currency: string
   /** 硬上限（≤¥X）；null = 未设。 */
   hardLimit: number | null
@@ -143,20 +148,22 @@ const EMPTY_POLICY: ProductionPolicyReadiness = {
  */
 export function buildMultiShotContractView(payload: MultiShotGatePayload): ProductionContractView {
   const shots = Array.isArray(payload.shots) ? payload.shots : []
+  const anchorChips = Array.isArray(payload.anchorChips) ? payload.anchorChips : []
   const currency = payload.currency?.trim() || 'CNY'
-  const knownSubtotal = shots.reduce((sum, shot) => (shot.price.known ? sum + shot.price.amount : sum), 0)
-  const unknownShotCount = shots.reduce((count, shot) => (shot.price.known ? count : count + 1), 0)
+  const summary = summarizeMultiShotPrices(shots, anchorChips)
   const reminderShotCount = shots.reduce((count, shot) => (shot.degradations.length ? count + 1 : count), 0)
   const hardLimit = finiteNonNegative(payload.hardLimit)
 
   const shotList: MultiShotContractProjection = {
     shots,
     reminderShotCount,
-    knownSubtotal,
-    unknownShotCount,
+    knownSubtotal: summary.knownSubtotal,
+    knownCount: summary.knownCount,
+    unknownShotCount: summary.unknownShotCount,
+    unknownCount: summary.unknownCount,
     currency,
     hardLimit,
-    anchorChips: Array.isArray(payload.anchorChips) ? payload.anchorChips : [],
+    anchorChips,
     waitSeconds: finiteNonNegative(payload.waitSeconds),
     frozenItems: Array.isArray(payload.frozenItems) ? payload.frozenItems : [],
     expiresAt: typeof payload.expiresAt === 'string' && payload.expiresAt.trim() ? payload.expiresAt : null,
@@ -178,11 +185,11 @@ export function buildMultiShotContractView(payload: MultiShotGatePayload): Produ
     policy: EMPTY_POLICY,
     maxAttemptsPerJob: 0,
     cost: {
-      // 多镜卡的费用块从 shotList 读（knownSubtotal / hardLimit），这里维持诚实：有已知镜价即视为已知。
-      known: shots.length > 0 && unknownShotCount === 0,
+      // 多镜卡的费用块从 shotList 读（knownSubtotal / hardLimit），这里维持诚实：全部项有已知价即视为已知。
+      known: summary.knownCount > 0 && summary.unknownCount === 0,
       currency,
-      minimum: knownSubtotal,
-      maximum: knownSubtotal,
+      minimum: summary.knownCount > 0 ? summary.knownSubtotal : null,
+      maximum: summary.knownCount > 0 ? summary.knownSubtotal : null,
       hardLimit,
     },
     requiresSeparateIrreversibleApproval: true,

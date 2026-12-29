@@ -10,6 +10,7 @@ import {
   type MultiShotGateProjection,
   type ShotPrice,
 } from "../productionRun/shotPricing";
+import { summarizeMultiShotPrices } from "../shared/contracts/shotPricingRule";
 import {
   candidateHasCharacterReference,
   modelSupportsReferenceImage,
@@ -194,9 +195,9 @@ export function buildMultiShotGateReceipt(params: {
   readiness: ProviderReadinessResult;
 }): Record<string, unknown> {
   const { sealed, operationId, projectId, contract, multiShotSeal, multiShot, outputKinds, expiresAt, readiness } = params;
-  const knownSubtotal = multiShot.shots.reduce((sum, shot) => (shot.price.known ? sum + shot.price.amount : sum), 0)
-    + (multiShot.anchorChips ?? []).reduce((sum, chip) => (chip.price.known ? sum + chip.price.amount : sum), 0);
-  const allUnknown = multiShot.shots.every((shot) => !shot.price.known);
+  const summary = summarizeMultiShotPrices(multiShot.shots, multiShot.anchorChips);
+  const { knownSubtotal } = summary;
+  const allUnknown = summary.knownCount === 0;
   return {
     operation: sealed,
     operationId,
@@ -210,8 +211,8 @@ export function buildMultiShotGateReceipt(params: {
     costScope: sealed.authorization?.envelope.costScope ?? `generation.multi-shot:${operationId}`,
     // 一批**全部**算不出价：没有任何已知金额可报，如实回 null（不是 0）。
     maximumCost: allUnknown ? null : sealed.authorization?.envelope.budget.maximum ?? knownSubtotal,
-    costKnown: multiShot.shots.every((shot) => shot.price.known),
-    unknownShotCount: multiShot.shots.reduce((count, shot) => (shot.price.known ? count : count + 1), 0),
+    costKnown: summary.unknownCount === 0 && summary.knownCount > 0,
+    unknownShotCount: summary.unknownShotCount,
     currency: "CNY",
     expiresAt,
     shotSummary: multiShot.shots[0]?.sceneOneLiner ?? contract.prompt.slice(0, 120),
@@ -220,7 +221,7 @@ export function buildMultiShotGateReceipt(params: {
     // enforces the real cap = min(this, policy.maxSpend) at reserve time (§3.3).
     shots: {
       ...multiShot,
-      hardLimit: knownSubtotal,
+      hardLimit: allUnknown ? null : knownSubtotal,
       ...coldstartEtaForGate(outputKinds, multiShot.shots.length || 1, DEFAULT_BATCH_CONCURRENCY),
       frozenItems: ["shots", "models", "references", "price"],
       expiresAt,

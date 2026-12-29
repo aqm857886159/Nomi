@@ -19,6 +19,7 @@ import { TimelineEmpty } from './TimelineEmpty'
 import { TimelineRuler } from './TimelineRuler'
 import { createTimelineViewport, TimelineViewportContext, useHiddenLeft, visibleLanes } from './timelineViewport'
 import { readTimelineIncoming } from './timelineDragPayload'
+import { photosWanted, swapPhotos } from '../onboarding/firstFilmPhotoSwap'
 import { createEditingFileLanding, incomingFileKind } from './editingFileLanding'
 import { carryOverTimeline, dropDataOnTimeline, dropOnTimeline, leaveTimeline } from './timelineDropIn'
 import { landedIn, landingOn, rowsOnScreen, timelineOnScreen } from './timelineLanding'
@@ -333,6 +334,18 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
   const batch = React.useContext(EditingImportContext)
   const handleCarry = (event: React.DragEvent<HTMLElement>) => {
     const data = event.dataTransfer
+    // 随包片子等着换画面时，拖照片进来就是换掉原来那三段，不预告落在哪一格。
+    const dragTypes = event.type === 'drop'
+      ? Array.from(data.files ?? [], (file) => file.type)
+      : Array.from(data.items ?? [], (item) => item.type)
+    if (density === 'full' && isEditingFileDrag(data) && photosWanted(dragTypes)) {
+      event.preventDefault()
+      event.stopPropagation()
+      leaveTimeline()
+      if (event.type === 'drop') swapPhotos(Array.from(data.files ?? []), setFeedback)
+      else data.dropEffect = 'copy'
+      return
+    }
     const files = density === 'full' && isEditingFileDrag(data) ? batch : null
     const carried = files ? { kind: incomingFileKind(data) } : readTimelineIncoming(data.types)
     if (!carried) return

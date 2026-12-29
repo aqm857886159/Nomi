@@ -147,8 +147,8 @@ export default function GenerationWorkspace({
             {/* 只把加节点条右边的空当给纸人。小画面窗始终在上面，宽度不跟空当一起缩。 */}
             <div className="pointer-events-none absolute right-3 bottom-0 z-[8] left-[anchor(--canvas-add_right,0px)] flex flex-col items-end gap-2 [&>button]:w-max" data-generation-corner-column>
               {active && !timelineCollapsed ? <TimelineMiniPreview active={active} /> : null}
-              {/* 底边保留工具条的 16 + 40 高和 8 间隙。纸人连同状态文字放不下时整体往上让，工具条不动。 */}
-              <div ref={agentCornerRef} className="flex w-full flex-wrap-reverse items-start justify-end gap-y-2 before:h-14 before:w-2 before:flex-none before:content-[''] [&>button]:w-max [&>button]:flex-none" data-generation-agent-corner-slot />
+              {/* 底边保留工具条的 16 + 40 高（空画布 16 + 54 高）和 8 间隙。纸人连同状态文字放不下时整体往上让，工具条不动。 */}
+              <div ref={agentCornerRef} className="flex w-full flex-wrap-reverse items-start justify-end gap-y-2 before:h-14 before:w-2 before:flex-none before:content-[''] [[data-generation-canvas-surface]:not([inert]):has([data-empty-canvas-tasks])~[data-generation-corner-column]_&]:before:h-[70px] [&>button]:w-max [&>button]:flex-none" data-generation-agent-corner-slot />
             </div>
             {/* Agent 浮窗挂在独立层，收起后由顶栏或右下角纸人叫回。 */}
             <div ref={agentLayerRef} className="pointer-events-none absolute inset-0 z-[60]" data-generation-agent-layer />

@@ -67,6 +67,5 @@ export function createCanvasPluginRegistry(options: RegistryOptions): CanvasPlug
     },
     resolve: (typeId) => options.enabled ? nodes.get(typeId) : undefined,
     getManifest: (pluginId) => options.enabled ? manifests.get(pluginId)?.manifest : undefined,
-    listManifests: () => options.enabled ? Array.from(manifests.values(), (plugin) => plugin.manifest) : [],
   }
 }

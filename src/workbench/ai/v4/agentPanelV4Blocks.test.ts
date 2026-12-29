@@ -520,6 +520,45 @@ describe('⑤ 介入槽 · 八种内容体', () => {
     expect(primaryClass(approval, 'slot-dismiss')).toContain('h-7')
   })
 
+  it('#81: 付费确认条左侧经共用 PriceTotalsEstimate 渲染整批预估合计（同价批与全未知都诚实、绝不印 0）', () => {
+    const uniformMarkup = html(el(V4Intervention, {
+      ...NO_HANDLERS,
+      data: {
+        kind: 'spend',
+        title: '',
+        confirmLabel: '生成 6 段',
+        cost: {
+          subtotals: [{ bucket: 'usd', unit: 'usd', usd: 0.42, credits: 4.2, creditsConversionAsOf: '2026-11-23' }],
+          unknownCount: 0,
+          includesLowerBound: false,
+          itemCount: 6,
+        },
+      },
+      labels: slotLabels,
+    }))
+    expect(uniformMarkup).toContain('data-batch-plan-cost')
+    expect(uniformMarkup).toContain('4.2')
+
+    const unknownMarkup = html(el(V4Intervention, {
+      ...NO_HANDLERS,
+      data: {
+        kind: 'spend',
+        title: '',
+        confirmLabel: '生成 2 段',
+        cost: {
+          subtotals: [],
+          unknownCount: 2,
+          includesLowerBound: false,
+          itemCount: 2,
+        },
+      },
+      labels: slotLabels,
+    }))
+    expect(unknownMarkup).toContain('data-batch-plan-cost')
+    expect(unknownMarkup).toContain('价未知')
+    expect(unknownMarkup).not.toMatch(/¥0|\$0|≈0/)
+  })
+
   it('选项是整行可点的 radio 行——没有方框，也没有一排宽度参差的药丸', () => {
     const markup = html(el(V4Intervention, { ...NO_HANDLERS,
       data: { kind: 'question', title: '用什么画幅？', options: QUESTION_OPTIONS },
@@ -636,6 +675,38 @@ describe('⑤ 介入槽 · 八种内容体', () => {
     expect(markup).not.toContain('⏎')
     const spendBar = readFileSync(new URL('./AgentPanelV4SpendBar.tsx', import.meta.url), 'utf8')
     expect(spendBar).toContain('useSlotReject(data, onReject)')
+  })
+
+  it('付费条逐镜小计与缺价提示常显在 summary 内，明细行仍折在 details 内', () => {
+    const markup = html(el(V4Intervention, { ...NO_HANDLERS,
+      data: {
+        kind: 'spend',
+        title: '',
+        confirmLabel: zhAgentPanelV4.spendCard.generateAll,
+        price: {
+          perItemLabel: zhAgentPanelV4.spendParamsPerItem,
+          perItem: [
+            { label: 'S1 · Model · 16:9', amount: '~0.7', unit: 'credits' },
+            { label: 'S2 · Model · 16:9', amount: '—', unit: 'none' },
+          ],
+          subtotal: { label: 'est:', parts: [{ text: '~0.7', unit: 'credits' }] },
+          summary: ', +1',
+        },
+      },
+      labels: slotLabels,
+    }))
+    const summaryMatch = /<details[^>]*data-v4-block="price-per-item"[^>]*>\s*<summary[^>]*>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/.exec(markup)
+    expect(summaryMatch).not.toBeNull()
+    const [, summaryHtml, bodyHtml] = summaryMatch!
+    expect(summaryHtml).toContain(zhAgentPanelV4.spendParamsPerItem)
+    expect(summaryHtml).toContain('data-v4-price-subtotal')
+    expect(summaryHtml).toContain('data-v4-price-subtotal-amount')
+    expect(summaryHtml).toContain('data-v4-price-unknown-summary')
+    expect(bodyHtml).toContain('data-v4-price-amount="credits"')
+    expect(bodyHtml).toContain('data-v4-price-amount="none"')
+    expect(bodyHtml).not.toContain('data-v4-price-subtotal')
+    expect(markup).toContain('data-v4-control="confirm"')
+    expect(markup).toContain('data-v4-control="slot-dismiss"')
   })
 })
 

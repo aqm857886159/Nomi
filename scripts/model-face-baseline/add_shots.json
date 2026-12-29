@@ -54,6 +54,11 @@
         "pattern": "\\S",
         "type": "string"
       },
+      "beforeShotId": {
+        "description": "Insert before id",
+        "pattern": "\\S",
+        "type": "string"
+      },
       "durationSec": {
         "description": "Seconds",
         "type": "number"

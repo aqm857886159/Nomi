@@ -1,4 +1,5 @@
 import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../../i18n'
 import i18n from '../../i18n'
@@ -74,6 +75,8 @@ const hoisted = vi.hoisted(() => {
   let capturedPanelHeight: number | undefined
   let capturedHasErrorBanner = false
   let renderErrorBanner = true
+  const textModel = { connected: true }
+  let capturedTail: React.ReactNode = null
   let mockConnectionFailure: { ok: false; code: string; diagnostic: string } | null = null
   return {
     say,
@@ -82,6 +85,9 @@ const hoisted = vi.hoisted(() => {
     workspace,
     owner,
     storeState,
+    textModel,
+    getTail: () => capturedTail,
+    setTail: (tail: React.ReactNode) => { capturedTail = tail },
     getSubmit: () => capturedSubmit,
     setSubmit: (fn: ((choice?: 'primary' | 'secondary') => void) | undefined) => { capturedSubmit = fn },
     getFlowHandlers: () => capturedFlowHandlers,
@@ -150,7 +156,7 @@ vi.mock('../project/useOpenProjectId', () => ({
 }))
 
 vi.mock('../library/useHasTextModel', () => ({
-  useHasTextModel: () => ({ hasTextModel: true }),
+  useHasTextModel: () => ({ hasTextModel: hoisted.textModel.connected }),
 }))
 
 vi.mock('./v4/useAgentPanelV4Data', () => ({
@@ -183,7 +189,10 @@ vi.mock('./v4/AgentPanelV4Panel', () => ({
     composer?: typeof composer & { onSubmit?: (choice?: 'primary' | 'secondary') => void }
     errorBanner?: React.ReactNode
     flowHandlers?: { onErrorAction?: (index: number) => void }
+    flowTail?: React.ReactNode
+    empty?: React.ReactNode
   }) => {
+    hoisted.setTail(hoisted.getFlow().length ? props.flowTail : props.empty)
     composer = props.composer
     hoisted.setSubmit(props.composer?.onSubmit)
     hoisted.setFlowHandlers(props.flowHandlers)
@@ -266,6 +275,8 @@ beforeEach(() => {
   hoisted.setHasErrorBanner(false)
   hoisted.setRenderErrorBanner(true)
   hoisted.setConnectionFailure(null)
+  hoisted.textModel.connected = true
+  hoisted.storeState.projectAgentRecoveredDrafts = []
   useResidentComposerFocusStore.setState({ request: null })
 })
 
@@ -537,5 +548,42 @@ describe('P0-2: ProjectAgentResidentShell preserves real LaneCommandFailure in V
     })
     expect(hoisted.say).toHaveBeenCalledOnce()
     expect(useResidentComposerFocusStore.getState().request).not.toBeNull()
+  })
+})
+
+describe('没连模型时他按了发送', () => {
+  const mount = () => {
+    renderer = createReactTestRenderer<NodeTree>({ createInstance: (type, props) => ({ type, props }), commitUpdate: (instance, props) => { instance.props = props } })
+    return () => { renderer!.render(React.createElement(ProjectAgentResidentShell, { surface: 'generation' })); renderer!.flushPassiveEffects() }
+  }
+  const said = () => renderToStaticMarkup(React.createElement(React.Fragment, null, hoisted.getTail()))
+
+  it('不发、不弹红的：他的话照气泡留在对话里；连上的那一刻替他发一次', async () => {
+    hoisted.say.mockResolvedValue({ ok: true })
+    hoisted.textModel.connected = false
+    const draw = mount()
+    draw()
+    hoisted.getSubmit()!('primary')
+    draw()
+    expect(hoisted.say).not.toHaveBeenCalled()
+    expect(hoisted.getHasErrorBanner()).toBe(false)
+    expect(hoisted.storeState.projectAgentDraft).toBe('')
+    expect(said()).toContain('帮我做一个镜头')
+
+    hoisted.textModel.connected = true
+    draw()
+    await vi.waitFor(() => expect(hoisted.say).toHaveBeenCalledOnce())
+    expect(JSON.stringify(hoisted.say.mock.calls[0])).toContain('帮我做一个镜头')
+    expect(hoisted.storeState.projectAgentRecoveredDrafts).toEqual([])
+    draw()
+    expect(hoisted.say).toHaveBeenCalledOnce()
+  })
+
+  it('连着模型：照旧直接发，不留气泡', async () => {
+    hoisted.say.mockResolvedValue({ ok: true })
+    mount()()
+    hoisted.getSubmit()!('primary')
+    await vi.waitFor(() => expect(hoisted.say).toHaveBeenCalledOnce())
+    expect(hoisted.storeState.projectAgentRecoveredDrafts).toEqual([])
   })
 })

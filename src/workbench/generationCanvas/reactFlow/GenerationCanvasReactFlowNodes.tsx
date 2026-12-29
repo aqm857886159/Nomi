@@ -338,9 +338,9 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
         width: size.width,
         height: size.height,
         pointerEvents: groupPort ? 'none' : undefined,
-        ...selectionOutline(outlineZoom),
+        ...selectionOutline(outlineZoom, { halo: !data.externalHighlight }),
         '--generation-flow-node-height': `${size.height}px`,
-      } as React.CSSProperties}
+      } as React.CSSProperties & Record<'--generation-flow-node-height', string>}
       aria-hidden={groupPort || undefined}
     >
       {/* 缩放把手只给「唯一选中」的那张卡：多选时每张卡各挂 8 个把手（全选 180 张 = 1440 个），每个都被浏览器
