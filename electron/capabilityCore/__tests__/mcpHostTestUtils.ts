@@ -15,7 +15,6 @@ export function createTestMcpHost(
     confirmGenerationInNomi: async () => ({ confirmed: false }),
     getLocale: () => 'zh-CN',
     onClientDetected: () => {},
-    onClientConnected: null,
     ...overrides,
   }
 }

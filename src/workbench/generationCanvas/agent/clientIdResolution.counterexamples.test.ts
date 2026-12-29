@@ -76,7 +76,7 @@ async function createLiveHarness() {
       if ('nodeId' in request && typeof request.nodeId === 'string') {
         return captureCanvasWriteRawEvidence(snapshot, request.nodeId)
       }
-      if (request.operation === 'create_director_plan' || request.operation === 'patch_director_plan') {
+      if (request.operation === 'create_director_plan' || request.operation === 'upsert_director_cast' || request.operation === 'upsert_director_camera') {
         throw new Error('Unexpected director operation in canvas test harness')
       }
       return captureCanvasWriteRawEvidence(snapshot, { operation: request.operation, input: request.input })

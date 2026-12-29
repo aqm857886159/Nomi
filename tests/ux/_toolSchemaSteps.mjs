@@ -105,7 +105,9 @@ export async function runToolSchemaJourney(paid, brain, locale = 'zh-CN', image 
   const schemaFailures = []
   for (const record of wire) {
     assert.ok(record.status >= 200 && record.status < 300, `Gateway HTTP ${record.status}`)
-    assert.ok(record.tools.some(tool => tool.function?.name === 'stage_shot'), 'Actual full catalog must include stage_shot')
+    for (const directorTool of ['stage_scene', 'stage_cast', 'stage_camera']) {
+      assert.ok(record.tools.some(tool => tool.function?.name === directorTool), `Actual full catalog must include ${directorTool}`)
+    }
     for (const tool of record.tools) collectStandardSchemaFailures(tool.function.parameters, tool.function.name, schemaFailures)
   }
   assert.deepEqual(schemaFailures, [])

@@ -21,7 +21,6 @@ import { createProjectGateway } from './gateway'
 import { requestRenderer, requestRendererDecision } from './rendererBridge'
 import { resolveMcpOrigin, verifyToken } from './security'
 import { MCP_CALL_ID_HEADER, MCP_CALL_TOOL_HEADER } from './mcpLoopbackRpcRequest'
-import { MCP_VERIFY_PROBE_NAME } from './mcpHttpEndpoint'
 import { mcpUsageRegistry } from './mcpUsageRegistry'
 import { MCP_PROJECT_SESSION_TOOL } from './mcpProjectSessionTool'
 import { getProductionRunService } from '../productionRun/productionRunRuntime'
@@ -51,7 +50,6 @@ import type { ProjectBinding } from '../shared/projectBinding'
 import type { ProjectAgentProposalReceiptService } from './projectAgentProposalReceiptStore'
 import { executeMcpDocumentWriteWithReceipt } from './mcpDocumentWriteReceipt'
 import { timelineEditNeedsConfirmation } from './mcpTimelineConfirmation'
-import { getDesktopLocale } from '../desktopLocale'
 
 export type RpcServerOptions = {
   /** Called after an authenticated MCP RPC reaches the desktop boundary. */
@@ -219,9 +217,8 @@ function createRpcApp(
   const app = new Hono<RpcAppEnv>()
 
   async function tryHandleControlMethod(method: string, params: Record<string, unknown>, verifiedClient: string | null, signal: AbortSignal) {
-    if (method !== 'nomi_confirm_generation_gate' && method !== 'nomi_verify_client_generation_gate' && method !== 'nomi_get_locale') return NOT_HANDLED
+    if (method !== 'nomi_confirm_generation_gate' && method !== 'nomi_verify_client_generation_gate') return NOT_HANDLED
     if (!verifiedClient) throw new RpcError('Registered MCP client proof is required', 403, { code: 'mcp_connection_unauthenticated' })
-    if (method === 'nomi_get_locale') return { locale: getDesktopLocale() }
     const challengeToken = typeof params.challengeToken === 'string' ? params.challengeToken.trim() : ''
     if (!challengeToken) throw new RpcError('Generation challenge is required', 400)
     if (method === 'nomi_confirm_generation_gate') {
@@ -346,14 +343,6 @@ function createRpcApp(
       const method = String(parsed.method || '')
       const params = (parsed.params && typeof parsed.params === 'object' ? parsed.params : {}) as Record<string, unknown>
       const identity = resolveRequestMcpIdentity((name) => c.req.header(name))
-
-      // 握手只更新连接状态，不计作工具调用，也不延长后台空闲时间。
-      if (method === 'nomi_mcp_client_connected') {
-        if (!identity.verifiedClient) throw new RpcError('Registered MCP client proof is required', 403, { code: 'mcp_connection_unauthenticated' })
-        const reportedName = typeof params.reportedName === 'string' ? params.reportedName.trim() : undefined
-        if (reportedName !== MCP_VERIFY_PROBE_NAME) mcpUsageRegistry().connected(identity.verifiedClient, reportedName)
-        return c.json({ ok: true, result: {} })
-      }
 
       options.onRpcActivity?.()
       // 只记身份已验证的客户端；工具名与调用号是传输随请求头带来的记账标签，不参与授权。

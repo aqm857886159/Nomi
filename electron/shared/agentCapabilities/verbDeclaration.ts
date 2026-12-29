@@ -31,7 +31,7 @@ type AnyCapabilityContract = CapabilityContract<unknown, unknown>;
 
 /** 两个 profile。名字与 `check:model-schema` 的 profile 列、方案 §3.1 的表头逐字一致。 */
 export type ToolProfile = "internal" | "mcp";
-export type LaneDomainToolGroup = "timeline" | "generation" | "media" | "maintenance" | "models" | "skills" | "context";
+export type LaneDomainToolGroup = "timeline" | "generation" | "media" | "maintenance" | "models" | "skills" | "context" | "director";
 
 /**
  * **全仓唯一的效果词表**（设计正本 §3）。
