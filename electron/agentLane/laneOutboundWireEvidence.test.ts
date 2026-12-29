@@ -113,7 +113,7 @@ it('accounts for both profiles, native factories, shared verb identities and the
   expect([LANE_MODEL_TOOL_CATALOG.length, LANE_DEFERRED_TOOL_CATALOG.length, LANE_NATIVE_TOOL_CATALOG.length, mcp.length])
     .toEqual([10, 32, 1, 26])
   expect(new Set([...published.keys(), ...mcp]).size).toBe(69)
-  expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(77)
+  expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(78)
   expect(tools.filter(t => !published.has(t.name)).map(t => t.name))
     .toEqual([...LANE_WINDOWS_CODING_TOOL_NAMES, 'nomi_request_tools'])
   expect(tools.filter(t => t.constrainedSampling).map(t => t.name)).toEqual(preferred)
