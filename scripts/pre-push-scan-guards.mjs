@@ -55,6 +55,10 @@ export const SCAN_GUARDS = Object.freeze([
  */
 export const SCAN_GUARD_CI_ONLY = Object.freeze([
   {
+    reason: '扫描全部工作流以防文档修补器恢复自动提交。quality-gate.yml 的 Autosync publication regression 单独直跑，不重复占用推送前的底线守卫。',
+    files: ['docs/fixes/docs-autosync.node-test.mjs'],
+  },
+  {
     reason: 'Bucket-3 全仓扫描型守卫：由 Cloud CI Unit/Contracts 完整执行；本地 pre-push 仅保留 <=8 条快速底线守卫（<4s）以守住 <=25s 推送预算',
     files: [
       'scripts/model-status-one-home.test.mjs',
@@ -105,6 +109,7 @@ export const SCAN_GUARD_CI_ONLY = Object.freeze([
       'electron/capabilityCore/projectAgentProposalReceiptStore.test.ts',
       'electron/skills/builtinSkills.test.ts',
       'electron/skills/skillFrontmatter.test.ts',
+      'electron/skills/skillRuleConsistency.test.ts',
       'electron/catalog/curatedVideoSharedContracts.test.ts',
       'src/ui/input/resizeSeparatorGesture.structure.test.ts',
       'src/bundleAssetUrlBoundary.test.ts',
@@ -208,6 +213,7 @@ export const NOT_SOURCE_SCANS = Object.freeze({
   'tests/ux/uiDriverOptions.test.mjs': '测常驻驱动启动参数：readdirSync 只拷一份点名的旧项目库夹具进 makeTempDir 建的临时根；electron-build-artifacts 是经 _launchApp 间接 import 进来的，测试里不调用',
   'evals/t-text/t-text.node-test.mjs': '测 T-text Tier 1 消融夹具：arms.mjs 的 globSync 只收集沙箱夹具共用的 A0 指令与 hooks 列表，check-board-parity.mjs 经 scorers -> pr-body-criteria 间接引入且 checkDesignCard 不调用其 readdirSync，不对仓库源码做全集断言',
   'evals/t-text/tier2.node-test.mjs': '测 T-text Tier 2 演练与双熔断：同 t-text.node-test 经 arms.mjs 与 scorers.mjs 间接命中，只在临时沙箱夹具上判分，不对仓库源码做全集断言（单跑约 47s）',
+  'evals/lib/causal-chain.node-test.mjs': '测剧本因果链离线评分与格式校验纯函数：仅用 evals/datasets/causal-chain.mjs 内联夹具单测，经 evals/lib/judge.mjs 间接引入 readdirSync，不对仓库源码做全集断言',
 })
 
 /**

@@ -12,6 +12,14 @@ export type CapabilityApplyOutcome =
   /** `rejected`：窗口拒收了哪几格、每一格能选哪几个。外部助手只读得到过了桥的，漏了它就只剩一句「参数不合法」。 */
   | Readonly<{ ok: false; error: string; projectNotOpen?: true; rejected?: readonly ToolInputIssue[] }>
 
+// 只有点了明确的否定按钮才是 declined。未显示、关窗、修改、撤回都不替人下决定。
+export type GateDismissal = 'unshown' | 'withdrawn' | 'closed' | 'modify' | 'declined'
+
+export function gateDismissal(value: unknown): GateDismissal | undefined {
+  if (value === 'unshown' || value === 'withdrawn' || value === 'closed' || value === 'modify' || value === 'declined') return value
+  return undefined
+}
+
 export type CapabilityApplyReply = Readonly<{ id?: number }> & (
   | CapabilityApplyOutcome
   /** 界面没有挂好处理器：没执行。 */

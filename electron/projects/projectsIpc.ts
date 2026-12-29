@@ -1,8 +1,8 @@
 // 项目仓库域的 IPC 注册器（2026-08-26 从 main.ts 抽出：main.ts 顶到 800 行门岗上限，
 // 而这一族本来就是同一个主题——项目记录的增删改查 + 诊断/恢复，放一起比散在巨壳里清楚）。
 //
-// 同步（registerSyncIpc）与异步（ipcMain.handle）两套并存是既有约定：渲染层在启动早期
-// 需要同步读项目清单，其余路径走异步。异步这几条全部经 assertTrustedSender——项目记录
+// 仅单项目读取保留同步入口。新建要与保存共用异步登记队列。
+// 异步这几条全部经 assertTrustedSender——项目记录
 // 是用户数据的真相源，写入口不能对非主窗口内容开放。
 import { ipcMain, type WebContents } from "electron";
 import { lstat } from "node:fs/promises";
@@ -14,21 +14,24 @@ import { assertTrustedSender } from "../ipcSenderGuard";
 import { projectDirById } from "./repository";
 import { applyCanvasNodePatch } from "./projectCanvasWrite";
 import { quarantineWriteResult, type QuarantineWriteFailure, type QuarantineWriteOutcome } from "./projectQuarantine";
+import { keepTimelineVersion, listTimelineVersions, readTimelineVersion } from "./timelineVersions";
 import type { ProjectBinding } from "../shared/projectBinding";
 
 import { logError } from '../logging/logger'
+import { isProjectRenameNoop, projectRenameNotice, projectSaveRequestSchema, type ProjectRenameNotice, type ProjectSaveCommand } from '../shared/contracts/projectSave'
 import { projectSaveFailure, type ProjectSaveFailure } from '../shared/contracts/projectSaveFailure'
 import type { IpcResult } from '../shared/contracts/ipcResult'
+import type { TimelineVersionFailure } from '../shared/contracts/timelineVersions'
 
 type RegisterSyncIpc = (channel: string, handler: (...args: never[]) => unknown) => void;
 
 export type ProjectsIpcDeps = {
   registerSyncIpc: RegisterSyncIpc;
   listProjects: () => Promise<unknown>;
-  createProject: (record: unknown) => unknown;
+  createProject: (record: unknown) => Promise<unknown>;
   readProject: (projectId: string) => unknown;
   readProjectAsync: (projectId: string) => Promise<unknown>;
-  saveProject: (projectId: string, record: unknown) => unknown;
+  saveProject: (projectId: string, command: ProjectSaveCommand) => unknown;
   /** intent 来自渲染层确认框，未经校验（主进程 deleteProject 自己核，缺失 / 不认识即拒绝）。 */
   deleteProject: (projectId: string, intent: unknown) => Promise<unknown>;
   diagnoseProject: (projectId: string) => unknown;
@@ -45,6 +48,20 @@ function observedProjectList(read: ProjectsIpcDeps["listProjects"]) {
   let stamp: string | null | undefined; // no baseline yet / absent / present
   let readBeforeBaseline = false;
   let unavailable = false;
+
+  function notify(change?: ProjectRenameNotice, sender?: WebContents) {
+    for (const reader of [...readers]) {
+      if (reader === sender || reader.isDestroyed() || !readers.has(reader)) continue;
+      try {
+        if (change) {
+          assertTrustedSender({ sender: reader, senderFrame: reader.mainFrame });
+          reader.send("nomi:projects:changed", change);
+        } else {
+          reader.send("nomi:projects:changed");
+        }
+      } catch { logError("workspace", "project-list-notification-skipped"); }
+    }
+  }
 
   async function check(): Promise<void> {
     const current = lifetime;
@@ -69,11 +86,7 @@ function observedProjectList(read: ProjectsIpcDeps["listProjects"]) {
       const changed = readBeforeBaseline || (stamp !== undefined && stamp !== next);
       stamp = next;
       readBeforeBaseline = false;
-      if (changed) for (const reader of [...readers]) {
-        if (reader.isDestroyed() || !readers.has(reader)) continue;
-        try { reader.send("nomi:projects:changed"); }
-        catch { logError("workspace", "project-list-notification-skipped"); }
-      }
+      if (changed) notify();
     } finally {
       checking = false;
       if (readers.size) {
@@ -83,7 +96,7 @@ function observedProjectList(read: ProjectsIpcDeps["listProjects"]) {
     }
   }
 
-  return async (sender: WebContents) => {
+  const readList = async (sender: WebContents) => {
     const current = lifetime;
     if (!readers.has(sender) && !sender.isDestroyed()) {
       readers.add(sender);
@@ -103,6 +116,7 @@ function observedProjectList(read: ProjectsIpcDeps["listProjects"]) {
       if (current === lifetime && readers.has(sender) && stamp === undefined) readBeforeBaseline = true;
     }
   };
+  return { readList, notify };
 }
 
 export function registerProjectsIpc(deps: ProjectsIpcDeps): void {
@@ -119,17 +133,18 @@ export function registerProjectsIpc(deps: ProjectsIpcDeps): void {
   } = deps;
 
   // 项目列表只有这一条读口，且是异步的：没有同步版（sendSync 会让渲染层干等主进程扫完全库）。
-  const readList = observedProjectList(listProjects);
+  const { readList, notify } = observedProjectList(listProjects);
   ipcMain.handle("nomi:projects:list-async", (event) => {
     assertTrustedSender(event);
     return readList(event.sender);
   });
-  registerSyncIpc("nomi:projects:create", ((record: unknown) => {
+  ipcMain.handle("nomi:projects:create", async (event, record: unknown) => {
+    assertTrustedSender(event);
     if (record && typeof record === "object" && typeof (record as { rootPath?: unknown }).rootPath === "string") {
       throw new Error("Use nomi:workspace:open-folder to create or open folder-backed projects");
     }
     return createProject(record);
-  }) as (...args: never[]) => unknown);
+  });
   registerSyncIpc("nomi:projects:read", readProject as (...args: never[]) => unknown);
   // 不是打开项目用的：打开项目读盘要先登记，只走 nomi:surface:readProjectForOpening。
   ipcMain.handle("nomi:projects:read-async", (event, projectId: unknown) => {
@@ -144,12 +159,19 @@ export function registerProjectsIpc(deps: ProjectsIpcDeps): void {
     assertTrustedSender(event);
     return recoverProject(String(projectId || ""));
   });
-  ipcMain.handle("nomi:projects:save-async", async (event, projectId: unknown, record: unknown): Promise<IpcResult<unknown, ProjectSaveFailure>> => {
+  ipcMain.handle("nomi:projects:save-async", async (event, ...args: unknown[]): Promise<IpcResult<unknown, ProjectSaveFailure>> => {
     let stage: ProjectSaveFailure['stage'] = 'authorize'
     try {
       assertTrustedSender(event)
       stage = 'save-project'
-      return { ok: true, value: await saveProject(String(projectId || ""), record) }
+      const [id, command] = projectSaveRequestSchema.parse(args)
+      if (command.kind === 'rename' && isProjectRenameNoop(command)) return { ok: true, value: null }
+      const value = await saveProject(id, command)
+      if (command.kind === 'rename') {
+        const notice = projectRenameNotice(id, command, value)
+        if (notice) notify(notice, event.sender)
+      }
+      return { ok: true, value }
     } catch (error) {
       const reason = projectSaveFailure(error, stage)
       logError('workspace', 'project-save-rejected', undefined, { channel: 'nomi:projects:save-async', reason: reason.kind, code: reason.code, errno: reason.errno, syscall: reason.syscall, stage: reason.stage })
@@ -173,6 +195,25 @@ export function registerProjectsIpc(deps: ProjectsIpcDeps): void {
     }
     return result;
   });
+  // 片子的每一版：留一版、列出来、读一版。只往项目自己的 .nomi/timeline-versions 写；失败回包络，里面只有系统错误码。
+  const versions = <T>(channel: string, run: (projectDir: string, input: unknown) => Promise<T>) =>
+    ipcMain.handle(channel, async (event, projectId: unknown, input: unknown): Promise<IpcResult<T, TimelineVersionFailure>> => {
+      let stage: ProjectSaveFailure["stage"] = "authorize";
+      try {
+        assertTrustedSender(event);
+        stage = "save-project";
+        const projectDir = typeof projectId === "string" && projectId ? projectDirById(projectId) : null;
+        if (!projectDir) throw Object.assign(new Error("project folder not found"), { code: "ENOENT" });
+        return { ok: true, value: await run(projectDir, input) };
+      } catch (error) {
+        const reason = projectSaveFailure(error, stage);
+        logError("workspace", "timeline-version-failed", undefined, { channel, reason: reason.kind, code: reason.code, syscall: reason.syscall });
+        return { ok: false, error: "timeline-version-failed", reason };
+      }
+    });
+  versions("nomi:projects:timeline-version-keep", keepTimelineVersion);
+  versions("nomi:projects:timeline-version-list", (projectDir) => listTimelineVersions(projectDir));
+  versions("nomi:projects:timeline-version-read", readTimelineVersion);
   ipcMain.handle("nomi:projects:apply-canvas-node-patch", (event, input: unknown) => {
       assertTrustedSender(event);
       if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Invalid canvas node patch");

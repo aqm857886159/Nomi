@@ -13,11 +13,12 @@ import {
   saveWorkspaceProject,
   updateWorkspaceProject,
 } from "./workspaceRepository";
+import { renameCommand } from "../testSupport/workspaceRename.testkit";
 import { releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from "./workspaceManifestLock";
 import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import { recentWorkspacesPath } from "./workspaceRegistry";
 import { readWorkspaceSyncBaseline } from "./workspaceSyncBaseline";
-import { inspectWorkspaceSync } from "./workspaceSync";
+import { inspectWorkspaceSync, workspaceFingerprint } from "./workspaceSync";
 import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTransaction";
 
 const realSetTimeout = globalThis.setTimeout;
@@ -78,7 +79,7 @@ describe("project save on view-only close", () => {
       fs.writeFileSync(workspaceProjectFile(projectRoot), JSON.stringify(updated));
     }
     const cast = { zoom: 0.5, offset: { x: 33, y: 44 } };
-    const saved = await saveWorkspaceProject(created.id, { viewportsOnly: true, payload: { categoryViewports: { cast } } }, deps);
+    const saved = await saveWorkspaceProject(created.id, { kind: "viewports", payload: { categoryViewports: { cast } } }, deps);
     if (external) expect(baseline()).toEqual(before);
     expect(saved.payload).toMatchObject({ categoryViewports: external ? { shots, cast } : { cast } });
     const sync = await inspectWorkspaceSync(projectRoot, created.id, baseline());
@@ -89,13 +90,15 @@ describe("project save on view-only close", () => {
     const { created, deps, bytes } = fixture();
     const shots = { zoom: 1, offset: { x: 11, y: 22 } };
     const cast = { zoom: 0.5, offset: { x: 33, y: 44 } };
+    const renamed = await saveWorkspaceProject(created.id, renameCommand(created, "outside edit"), deps);
+    expect(renamed).toMatchObject({ revision: created.revision + 1, name: "outside edit" });
     const edit = updateWorkspaceProject(created.id, () => ({
-      name: "outside edit", payload: { version: 1, categoryViewports: { shots } },
+      payload: { version: 1, categoryViewports: { shots } },
     }), deps);
-    const close = saveWorkspaceProject(created.id, { viewportsOnly: true, payload: { categoryViewports: { cast } } }, deps);
+    const close = saveWorkspaceProject(created.id, { kind: "viewports", payload: { categoryViewports: { cast } } }, deps);
     await drainWorkspacePersistenceWrites();
     const [edited, saved] = await Promise.all([edit, close]);
-    expect(edited).toMatchObject({ name: "outside edit", revision: created.revision + 1 });
+    expect(edited).toMatchObject({ name: "outside edit", revision: renamed!.revision + 1 });
     expect(saved).toEqual({ ...edited, payload: { version: 1, categoryViewports: { shots, cast } } });
     expect(JSON.parse(bytes()[1])).toMatchObject(saved);
   });
@@ -111,7 +114,7 @@ describe("project save ownership", () => {
     const failure = new Error("rejected staged payload");
     const first = withWorkspaceManifestStagedTransaction(f.projectRoot, () => { order.push("first"); throw failure; }).catch(error => error);
     const second = withWorkspaceManifestStagedTransaction(`${f.projectRoot}${path.sep}.`, () => { order.push("second"); return 2; });
-    await expect(saveWorkspaceProject(other.created.id, { payload: { version: 9 } }, other.deps)).resolves.toMatchObject({ payload: { version: 9 } });
+    await expect(saveWorkspaceProject(other.created.id, { kind: "content", baseRevision: other.created.revision, payload: { version: 9 } }, other.deps)).resolves.toMatchObject({ payload: { version: 9 } });
     expect(order).toEqual([]);
     releaseWorkspaceManifestLock(held);
     await pumpTimers(10);
@@ -124,7 +127,8 @@ describe("project save ownership", () => {
   it("reads the latest revision only after acquiring ownership and rejects a mismatched project id", async () => {
     const f = fixture();
     const held = tryAcquireWorkspaceManifestLock(f.projectRoot);
-    const saving = saveWorkspaceProject(f.created.id, { payload: { version: 1 } }, f.deps);
+    // This request is based on the owner's pending r41. It cannot validate until that writer releases.
+    const saving = saveWorkspaceProject(f.created.id, { kind: "content", baseRevision: 41, payload: { version: 1 } }, f.deps);
     await pumpTimers(5);
     const file = workspaceProjectFile(f.projectRoot);
     const updated = { ...JSON.parse(fs.readFileSync(file, "utf8")), revision: 41 };
@@ -134,7 +138,7 @@ describe("project save ownership", () => {
     await expect(saving).resolves.toMatchObject({ revision: 42, immutableProjectUuid: f.created.immutableProjectUuid });
     fs.writeFileSync(file, JSON.stringify({ ...updated, id: "different-project" }));
     const before = f.bytes();
-    await expect(saveWorkspaceProject(f.created.id, { payload: {} }, f.deps)).rejects.toThrow();
+    await expect(saveWorkspaceProject(f.created.id, { kind: "content", baseRevision: updated.revision, payload: {} }, f.deps)).rejects.toThrow();
     expect(f.bytes()).toEqual(before);
   });
 
@@ -143,7 +147,7 @@ describe("project save ownership", () => {
     const held = tryAcquireWorkspaceManifestLock(f.projectRoot);
     const before = f.bytes();
     let acknowledged = false;
-    const saving = Promise.resolve().then(() => saveWorkspaceProject(f.created.id, { payload: { version: 1 } }, f.deps)).then(record => { acknowledged = true; return record; });
+    const saving = Promise.resolve().then(() => saveWorkspaceProject(f.created.id, { kind: "content", baseRevision: f.created.revision, payload: { version: 1 } }, f.deps)).then(record => { acknowledged = true; return record; });
     await pumpTimers(20);
     expect(acknowledged).toBe(false);
     expect(f.bytes()).toEqual(before);
@@ -159,7 +163,7 @@ describe("project save ownership", () => {
   it("preserves request order when newer saves arrive after an external owner releases", async () => {
     const f = fixture();
     const held = tryAcquireWorkspaceManifestLock(f.projectRoot);
-    const save = (version: number) => saveWorkspaceProject(f.created.id, { payload: { version } }, f.deps);
+    const save = (version: number) => saveWorkspaceProject(f.created.id, { kind: "content", baseRevision: f.created.revision + version - 1, payload: { version } }, f.deps);
     const first = Promise.resolve().then(() => save(1));
     const second = Promise.resolve().then(() => save(2));
     await pumpTimers(5);
@@ -181,7 +185,7 @@ describe("project save ownership", () => {
       return rename(from, to);
     });
     const saving = waitWithFakeTimers(
-      Promise.resolve().then(() => saveWorkspaceProject(f.created.id, { payload: { version: 1 } }, f.deps)),
+      Promise.resolve().then(() => saveWorkspaceProject(f.created.id, { kind: "content", baseRevision: f.created.revision, payload: { version: 1 } }, f.deps)),
       10,
     );
     await expect(saving).resolves.toMatchObject({ payload: { version: 1 } });
@@ -189,7 +193,7 @@ describe("project save ownership", () => {
     const before = f.bytes();
     spy.mockImplementation(async (from, to) => { if (isPublish(from, to)) throw denied; return rename(from, to); });
     const failure = waitWithFakeTimers(
-      Promise.resolve().then(() => saveWorkspaceProject(f.created.id, { payload: { version: 2 } }, f.deps)),
+      Promise.resolve().then(() => saveWorkspaceProject(f.created.id, { kind: "content", baseRevision: f.created.revision + 1, payload: { version: 2 } }, f.deps)),
       5_010,
     ).catch((error: unknown) => error);
     expect(await failure).toMatchObject({ code: "workspace_manifest_publish_failed", cause: denied });
@@ -209,7 +213,7 @@ describe("project save ownership", () => {
       return rename(from, to);
     });
     const saving = waitWithFakeTimers(
-      Promise.resolve().then(() => saveWorkspaceProject(f.created.id, { payload: { version: 1 } }, f.deps)),
+      Promise.resolve().then(() => saveWorkspaceProject(f.created.id, { kind: "content", baseRevision: f.created.revision, payload: { version: 1 } }, f.deps)),
       10,
     );
     await expect(saving).resolves.toMatchObject({ payload: { version: 1 } });
@@ -224,32 +228,41 @@ describe("project save I/O", () => {
     const f = fixture();
     const before = f.bytes();
     const cyclic: { nested?: unknown } = {}; cyclic.nested = cyclic;
-    await expect(Promise.resolve().then(() => saveWorkspaceProject(f.created.id, { payload: cyclic }, f.deps))).rejects.toThrow();
+    await expect(Promise.resolve().then(() => saveWorkspaceProject(f.created.id, { kind: "content", baseRevision: f.created.revision, payload: cyclic }, f.deps))).rejects.toThrow();
     expect(f.bytes()).toEqual(before);
   });
 
   it.each(["direct", "busy once"])("allows snapshot and async project reads while saveWorkspaceProject holds manifest-transaction.lock (%s)", async (mode) => {
     const f = fixture();
     const manifest = workspaceProjectFile(f.projectRoot);
+    // Pause the staged write before the final sync check. The checked publish
+    // uses fs.promises.rename and must recheck after a sharing violation.
+    const stagePrefix = path.join(path.dirname(manifest), "." + path.basename(manifest) + ".");
     const realRename = fs.rename.bind(fs);
     const paused = new Promise<() => void>((resolve) => {
       let intercepted = false;
       vi.spyOn(fs, "rename").mockImplementation(((from: fs.PathLike, to: fs.PathLike, cb: fs.NoParamCallback) => {
-        if (String(to) !== manifest || intercepted) return realRename(from, to, cb);
+        if (intercepted || !String(to).startsWith(stagePrefix) || !String(to).endsWith(".tmp")) return realRename(from, to, cb);
         intercepted = true;
-        resolve(() => {
-          if (mode === "busy once") cb(Object.assign(new Error("manifest briefly in use"), { code: "EBUSY" }));
-          else realRename(from, to, cb);
-        });
+        resolve(() => realRename(from, to, cb));
       }) as typeof fs.rename);
     });
+    const publish = fs.promises.rename.bind(fs.promises);
+    let attempts = 0;
+    vi.spyOn(fs.promises, "rename").mockImplementation(async (from, to) => {
+      if (String(to) === manifest && ++attempts === 1 && mode === "busy once") {
+        throw Object.assign(new Error("manifest briefly in use"), { code: "EBUSY" });
+      }
+      return publish(from, to);
+    });
 
-    const saving = saveWorkspaceProject(f.created.id, { payload: { version: 2 } }, f.deps);
+    const saving = saveWorkspaceProject(f.created.id, { kind: "content", baseRevision: f.created.revision, payload: { version: 2 } }, f.deps);
     const release = await Promise.race([
       paused,
       saving.then(() => { throw new Error("Save finished without publishing the manifest"); }),
     ]);
     let queuedAsyncRead: ReturnType<typeof readWorkspaceProjectAsync>;
+    let external: Buffer;
     try {
       expect(fs.existsSync(path.join(path.dirname(manifest), "manifest-transaction.lock"))).toBe(true);
       const previous = { id: f.created.id, revision: 0, payload: { version: 0 } };
@@ -258,7 +271,8 @@ describe("project save I/O", () => {
 
       // Embedded media makes the snapshot ineligible, so this read needs the queued manifest transaction.
       const rawOnDisk = JSON.parse(fs.readFileSync(manifest, "utf8"));
-      fs.writeFileSync(manifest, JSON.stringify({ ...rawOnDisk, payload: { image: "data:image/png;base64,aGVsbG8=" } }));
+      external = Buffer.from(JSON.stringify({ ...rawOnDisk, payload: { image: "data:image/png;base64,aGVsbG8=" } }));
+      fs.writeFileSync(manifest, external);
       queuedAsyncRead = readWorkspaceProjectAsync(f.created.id, f.deps);
     } finally {
       release();
@@ -266,6 +280,8 @@ describe("project save I/O", () => {
     const latest = { id: f.created.id, revision: 1, payload: { version: 2 } };
     await expect(saving).resolves.toMatchObject(latest);
     await expect(queuedAsyncRead).resolves.toMatchObject(latest);
+    expect(attempts).toBe(mode === "busy once" ? 2 : 1);
+    expect((await inspectWorkspaceSync(f.projectRoot, f.created.id)).syncConflictIds).toContain(workspaceFingerprint(external));
     expect(readWorkspaceSyncBaseline(f.deps.settingsRoot, f.created.id, f.projectRoot)?.revision).toBe(latest.revision);
   });
 
@@ -286,8 +302,8 @@ describe("project save I/O", () => {
       }) as typeof fs.rename);
     });
 
-    const saving = saveWorkspaceProject(f.created.id, { name: "saved-updated", payload: { version: 1 } }, f.deps);
-    await registryRenamePaused;
+    const saving = saveWorkspaceProject(f.created.id, renameCommand(f.created, "saved-updated"), f.deps);
+    await Promise.race([registryRenamePaused, saving.then(() => { throw new Error("Missing registry update"); })]);
 
     const syncRoot = path.join(f.deps.defaultProjectsRoot, "sync-created");
     const asyncRoot = path.join(f.deps.defaultProjectsRoot, "async-created");
@@ -303,14 +319,14 @@ describe("project save I/O", () => {
     releaseRegistryRename?.();
     const [saved, asyncCreated, listedDuring] = await Promise.all([saving, asyncCreating, listingWhileLocked]);
     expect(waitSpy).not.toHaveBeenCalled();
-    expect(saved.name).toBe("saved-updated");
+    expect(saved).toMatchObject({ kind: "rename", name: "saved-updated", parentRevision: f.created.revision });
     expect(listedDuring.map((item) => item.id)).toEqual(expect.arrayContaining([f.created.id, syncCreated.id]));
 
     const finalListed = await listWorkspaceProjects(f.deps);
     expect(finalListed.map((item) => item.id).sort()).toEqual([f.created.id, syncCreated.id, asyncCreated.id].sort());
     const persistedRegistry = JSON.parse(fs.readFileSync(registryFile, "utf8")) as Array<{ id: string }>;
     expect(persistedRegistry.map((item) => item.id).sort()).toEqual([f.created.id, syncCreated.id, asyncCreated.id].sort());
-    expect(readWorkspaceSyncBaseline(f.deps.settingsRoot, f.created.id, f.projectRoot)?.revision).toBe(saved.revision);
+    expect(readWorkspaceSyncBaseline(f.deps.settingsRoot, f.created.id, f.projectRoot)?.revision).toBe(saved!.revision);
     expect(readWorkspaceSyncBaseline(f.deps.settingsRoot, syncCreated.id, syncRoot)?.revision).toBe(0);
     expect(readWorkspaceSyncBaseline(f.deps.settingsRoot, asyncCreated.id, asyncRoot)?.revision).toBe(0);
   });
@@ -331,8 +347,8 @@ describe("project save I/O", () => {
       }) as typeof fs.rename);
     });
 
-    const first = saveWorkspaceProject(f.created.id, { payload: { version: 1 } }, f.deps);
-    const second = saveWorkspaceProject(f.created.id, { payload: { version: 2 } }, f.deps);
+    const first = saveWorkspaceProject(f.created.id, { kind: "content", baseRevision: f.created.revision, payload: { version: 1 } }, f.deps);
+    const second = saveWorkspaceProject(f.created.id, { kind: "content", baseRevision: f.created.revision + 1, payload: { version: 2 } }, f.deps);
 
     await baselinePaused;
 

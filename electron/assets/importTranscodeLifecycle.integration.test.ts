@@ -176,11 +176,12 @@ describe("导入转码的生命周期", () => {
   it("发起方中止（窗口没了 / 换项目）：转码进行中停下 → ffmpeg 进程没了、半成品删了、以取消结束", async () => {
     const outputDir = makeTempDir("nomi-import-lifecycle-cancel-");
     const controller = new AbortController();
-    const pending = transcodeFileToPlayableMp4IfNeeded(legacyAviPath, "legacy.avi", outputDir, {
+    const pending = transcodeFileToPlayableMp4IfNeeded(legacyAviPath, "legacy.avi", {
+      projectRoot: outputDir,
       signal: controller.signal,
       // 第一份带比例的进度 = ffmpeg 真在编码了，这时候停。
       onProgress: (ratio) => { if (ratio > 0) controller.abort(); },
-    });
+    }, async () => { throw new Error("cancelled conversion was published"); });
     await expect(pending).rejects.toMatchObject({ code: "cancelled" });
     const [pid] = await harness.whenRunning(1);
     expect(processGone(pid!)).toBe(true);
@@ -221,7 +222,7 @@ describe("导入转码的生命周期", () => {
 
   it("退出开始以后，任何一扇门都不再起新的导入转码（连探测都不起）", async () => {
     expect(await stopVideoImportTranscodes()).toBe(0);
-    await expect(transcodeFileToPlayableMp4IfNeeded(legacyAviPath, "legacy.avi", makeTempDir("nomi-import-lifecycle-closed-")))
+    await expect(transcodeFileToPlayableMp4IfNeeded(legacyAviPath, "legacy.avi", { projectRoot: makeTempDir("nomi-import-lifecycle-closed-") }, async () => null))
       .rejects.toMatchObject({ code: "cancelled" });
     expect(harness.spawned).toEqual([]);
   }, 60_000);

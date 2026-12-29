@@ -127,7 +127,7 @@ async function framesOf(win, clip, side) {
 const startFrameOf = (win, clip) => framesOf(win, clip, 'left')
 const framesLongOf = (win, clip) => framesOf(win, clip, 'width')
 const timelineMime = 'application/x-tapcanvas-generation-node'
-async function nativeToolbarDrag(win, source, target, { targetPosition, alt = false }) {
+async function nativeToolbarDrag(win, source, target, { targetPosition }) {
   const sourceTransform = () => source.evaluate((el) => el.closest('.react-flow__node')?.style.transform)
   const before = await sourceTransform()
   assert.ok(before, 'Native toolbar drag must start from an actual canvas node')
@@ -152,10 +152,8 @@ async function nativeToolbarDrag(win, source, target, { targetPosition, alt = fa
   })
   let events
   try {
-    if (alt) await win.keyboard.down('Alt')
     await source.dragTo(target, { targetPosition })
   } finally {
-    if (alt) await win.keyboard.up('Alt')
     events = await win.evaluate(() => {
       const probe = window.__nomiTimelineNativeDragProbe
       probe.stop()
@@ -169,7 +167,7 @@ async function nativeToolbarDrag(win, source, target, { targetPosition, alt = fa
   assert.equal(await sourceTransform(), before, 'Dragging the toolbar action must leave its source node in place')
   return events
 }
-async function freeImageTrackPoint(win, track) {
+async function freeMainRowPoint(win, track) {
   const baseline = timeline(win).locator('[data-clip-id="baseline"]')
   await expect(baseline).toBeVisible()
   const baselineRect = await baseline.boundingBox()
@@ -406,28 +404,18 @@ try {
 
       // Observe real native events: a canvas-node pointer drag can also adopt, but is a different path.
       const source = await select(win, 'image')
-      const imageTrack = timeline(win).locator('[data-track-type="image"] .workbench-timeline-track__clips')
-      const defaultDrop = await freeImageTrackPoint(win, imageTrack)
-      const appendEvents = await nativeToolbarDrag(win, source, imageTrack, defaultDrop)
-      await expectLatestResult()
-      assert.equal(await startFrameOf(win, latest), 60, 'Default native drag must use track-tail placement')
-      const defaultDragProof = await proveProbe(latest, 'default native drag produced the latest-result timeline clip')
-      await shot(win, `${locale}-native-drag-global-timeline-append`)
-      await undo(win, locale)
-      await expectAbsent(latest, { provenBy: defaultDragProof, message: 'One UI Undo removes default native drag adoption' })
-      record(`${locale} Latest main result: default native icon drag appends, source stays still, one UI Undo restores baseline`, { nativeEvents: appendEvents })
-      const freeDrop = await freeImageTrackPoint(win, imageTrack)
-      const dragButton = await select(win, 'image')
       const selectedImageProof = await proveProbe(node(win, 'image').locator('[data-node-floating-toolbar]'), 'Selected image shows a floating toolbar')
-      const positionEvents = await nativeToolbarDrag(win, dragButton, imageTrack, { ...freeDrop, alt: true })
+      const mainRow = timeline(win).locator('[data-track-id="videoTrack"] .workbench-timeline-track__clips')
+      const freeDrop = await freeMainRowPoint(win, mainRow)
+      const dragEvents = await nativeToolbarDrag(win, source, mainRow, freeDrop)
       await expectLatestResult()
-      assert.equal(await startFrameOf(win, latest), freeDrop.frame, 'Alt native drag must use the requested legal frame beyond the tail')
+      assert.equal(await startFrameOf(win, latest), freeDrop.frame, 'Native drag must land on the frame under the pointer')
       const draggedProof = await proveProbe(latest, 'native drag produced the latest-result timeline clip')
       await expect(win.getByText(uiText(locale, 'timelineEditor.addedAtPosition'), { exact: true }).first()).toBeVisible()
       await shot(win, `${locale}-native-drag-global-timeline`)
       await undo(win, locale)
       await expectAbsent(latest, { provenBy: draggedProof, message: 'One UI Undo removes the native dragged clip' })
-      record(`${locale} Latest main result: Alt native icon drag reaches frame 75, source stays still, one UI Undo restores baseline`, { nativeEvents: positionEvents })
+      record(`${locale} Latest main result: native icon drag lands under the pointer (frame 75), source stays still, one UI Undo restores baseline`, { nativeEvents: dragEvents })
       // 用户 10-12 拍板「悬停也能拖」：未选中（浮条不在）的节点，悬停就能把它拖进时间轴。
       await clearSelection(win)
       await expectAbsent(win.locator('article.generation-canvas-v2-node[data-selected="true"]'), {
@@ -452,17 +440,17 @@ try {
       const hoverShot = path.join(output, `${locale}-hover-handle-unselected.png`)
       await win.screenshot({ path: hoverShot })
       receipt.screenshots.push(hoverShot)
-      const hoverDrop = await freeImageTrackPoint(win, imageTrack)
+      const hoverDrop = await freeMainRowPoint(win, mainRow)
       // 截图与量落点之间鼠标可能被挪开；真实用户是先悬停节点再抓把手，这里同样先回到节点上。
       await node(win, 'image').hover({ position: { x: hoverRect.width / 2, y: hoverRect.height / 2 } })
-      const hoverEvents = await nativeToolbarDrag(win, hoverSource, imageTrack, hoverDrop)
+      const hoverEvents = await nativeToolbarDrag(win, hoverSource, mainRow, hoverDrop)
       await expectLatestResult()
-      assert.equal(await startFrameOf(win, latest), 60, 'Hover native drag must use track-tail placement')
+      assert.equal(await startFrameOf(win, latest), hoverDrop.frame, 'Hover native drag must land on the frame under the pointer')
       const hoverProof = await proveProbe(latest, 'hover native drag produced the latest-result timeline clip')
       await shot(win, `${locale}-hover-drag-global-timeline`)
       await undo(win, locale)
       await expectAbsent(latest, { provenBy: hoverProof, message: 'One UI Undo removes the hover-dragged clip' })
-      record(`${locale} Unselected node: hover shows the drag handle, native drag appends, source stays still, one UI Undo restores baseline`, { nativeEvents: hoverEvents })
+      record(`${locale} Unselected node: hover shows the drag handle, native drag lands under the pointer, source stays still, one UI Undo restores baseline`, { nativeEvents: hoverEvents })
       await collapseTimeline(win)
       const clipTarget = node(win, 'clip').locator('[data-testid="clip-node-axis-content"]')
       const clipEvents = await nativeToolbarDrag(win, await select(win, 'image'), clipTarget, { targetPosition: { x: 120, y: 70 } })

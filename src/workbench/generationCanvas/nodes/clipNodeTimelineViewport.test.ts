@@ -24,11 +24,11 @@ const timeline = (endFrame: number): TimelineState => ({
 })
 
 describe('clip node infinite timeline viewport', () => {
-  it('keeps the initial viewport at 30 seconds and puts the add slot before frame zero', () => {
+  it('keeps the initial viewport at 30 seconds and starts the film at the left edge', () => {
     const viewport = resolveClipNodeTimelineViewport({ viewportWidth: 420, timeline: timeline(780) })
 
     expect(viewport.axisEndSeconds).toBe(30)
-    expect(viewport.frameToPixel(0)).toBe(viewport.leadingSlotWidth + viewport.axisInset)
+    expect(viewport.frameToPixel(0)).toBe(viewport.axisInset)
     expect(viewport.frameToPixel(900)).toBeLessThanOrEqual(viewport.contentWidth - viewport.axisInset)
     expect(viewport.contentWidth).toBeGreaterThanOrEqual(420)
   })

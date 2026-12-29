@@ -1,6 +1,31 @@
-import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
 
-import { parseDataUrl } from "./assetBytes";
+import { contentHashForFile, hashSnapshot, parseDataUrl, PNG_END, PNG_HEADER } from "./assetBytes";
+
+it("checks a PNG snapshot in the same pass as its original content hash", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-png-snapshot-"));
+  const file = path.join(root, "local.png");
+  const read = vi.spyOn(fs, "createReadStream");
+  try {
+    // The terminator crosses a 64 KiB chunk boundary. The markers alone never prove a good frame.
+    const prefix = Buffer.concat([PNG_HEADER, Buffer.alloc(65536 - PNG_HEADER.length - 5)]);
+    fs.writeFileSync(file, Buffer.concat([prefix, PNG_END]));
+    const snapshot = await hashSnapshot(file, undefined, true);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(snapshot.checkFrame).toBe(false);
+    expect(snapshot.hash).toBe(await contentHashForFile(file));
+    fs.writeFileSync(file, prefix.subarray(0, 24));
+    expect((await hashSnapshot(file, undefined, true)).checkFrame).toBe(true);
+    expect((await hashSnapshot(file)).checkFrame).toBe(false);
+    await expect(hashSnapshot(file, AbortSignal.abort(), true)).rejects.toMatchObject({ name: "AbortError" });
+  } finally {
+    read.mockRestore();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
 
 describe("parseDataUrl", () => {
   it("decodes a base64 data URL", () => {

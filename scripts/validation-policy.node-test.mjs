@@ -643,7 +643,7 @@ test('合入主干那一遍不收窄：两道按收窄之前的规矩开，认�
 })
 
 test('只有静态检查读的清单不让合并请求开全套；主干照旧全开，混了产品改动就按产品改动算', () => {
-  for (const file of ['eslint-suppressions.json', 'dependency-exceptions.json', '.dependency-cruiser.mjs', 'site-demo.html', '.github/pull_request_template.md', '.github/dependabot.yml']) {
+  for (const file of ['eslint-suppressions.json', 'dependency-exceptions.json', '.dependency-cruiser.mjs', 'site-demo.html', 'release-please-config.json', '.release-please-manifest.json', '.github/pull_request_template.md', '.github/dependabot.yml']) {
     assert.deepEqual(surfaces(classifyValidationPolicy([file])), focusedOnly, file)
     assert.equal(classifyValidationPolicy([file], { eventName: 'push' }).failClosed, true, file)
   }
@@ -699,12 +699,17 @@ test('画布显示的主人，单独改一个文件也要 full 画布验收（el
 test('generationCanvas 的每个子目录都必须明确归档：产出画布显示的 → full，只管手势/样式的 → critical（新目录没表态就红）', () => {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'workbench', 'generationCanvas')
   const dirs = fs.readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
-  const full = new Set(['reactFlow', 'nodes', 'spend', 'store', 'runner', 'model', 'agent', 'events', 'adapters', 'quickActions'])
+  const full = new Set(['reactFlow', 'nodes', 'spend', 'store', 'runner', 'model', 'agent', 'events', 'adapters', 'quickActions', 'regionEdit', 'assets'])
   const criticalOnly = new Set(['components', 'hooks', 'styles', 'textEdit', 'videoDepth', 'fixation', 'plugins'])
   for (const dir of dirs) {
     assert.ok(full.has(dir) || criticalOnly.has(dir), `src/workbench/generationCanvas/${dir} 没有在分类器里表态（full 还是 critical）`)
     const level = classifyValidationPolicy([`src/workbench/generationCanvas/${dir}/x.ts`]).canvas
     assert.equal(level, full.has(dir) ? 'full' : 'critical', dir)
+  }
+  for (const eventName of ['push', 'merge_group']) {
+    const result = classifyValidationPolicy(['src/workbench/generationCanvas/assets/sample-cuts.mp4'], { eventName })
+    assert.equal(result.canvas, 'full', eventName)
+    assert.equal(result.popup, true, eventName)
   }
 })
 

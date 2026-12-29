@@ -53,8 +53,16 @@ export function DesignSegmentedControl({
   return <SegmentedControl {...props} className={cn('text-body-sm', className)} radius={radius} />
 }
 
+/** 开着 = 实底：浅色近黑、深色近白。跟着主题主色走的话，深色下开和关是两档几乎一样的灰，只能靠圆点在哪边认。 */
 export function DesignSwitch({ className, ...props }: DesignSwitchProps): JSX.Element {
-  return <Switch {...props} className={cn('text-body-sm', className)} />
+  return (
+    <Switch
+      color="var(--nomi-ink)"
+      {...props}
+      className={cn('text-body-sm', className)}
+      classNames={{ track: '[input:checked+&]:[--switch-thumb-bg:var(--nomi-paper)]' }}
+    />
+  )
 }
 
 /** 刚被改过的数：原来的划掉，新的写在后面，淡蓝底。 */

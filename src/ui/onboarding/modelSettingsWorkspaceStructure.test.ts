@@ -203,13 +203,14 @@ describe('model settings workspace structure', () => {
     expect(editor).toContain('setScriptForMode(selectedModeId, savedScriptForSelectedScope)')
   })
 
-  it('turns terminal models without an automatic contract into a manual-script exit', () => {
+  it('keeps manual setup beside the assistant for terminal models without a mode', () => {
     const verification = read('src/ui/onboarding/AdapterVerificationScreen.tsx')
     const viewModel = read('src/ui/onboarding/adapterVerificationViewModel.ts')
     expect(viewModel).toContain("return runTerminal ? 'needs_attention' : 'working'")
     expect(verification).toContain("adapterVerification.noContract")
     expect(verification).toContain('onSelfConnect(model.modelKey, model.labelZh)')
     expect(verification).toContain('adapterVerification.action.manualSetup')
+    expect(verification).toContain('adapterVerification.action.askAssistant')
   })
 
   it('routes URL and key failures to the exact editable connection field', () => {

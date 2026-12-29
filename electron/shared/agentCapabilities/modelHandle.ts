@@ -30,6 +30,8 @@ export type ModelHandleRow = Readonly<{
   vendor: string | null;
   modelId: string;
   modelAlias?: string | null;
+  /** 目录原名，不把界面翻译当作另一份模型身份。 */
+  label?: string | null;
   archetypeId?: string;
 }>;
 
@@ -81,6 +83,15 @@ function onlyMatchOf<T extends ModelHandleRow>(rows: readonly T[], via: "handle"
   return { ok: false, reason: "ambiguous", handles, rows };
 }
 
+/** 只在已投影方式的自接模型里认方式原词。宿主登记的传输类型数组不是模型别名。 */
+function declaredModeNames(row: ModelHandleRow, wanted: string): string[] {
+  if (!row.archetypeId?.startsWith("custom-capability:") || !("modes" in row) || !Array.isArray(row.modes)) return [];
+  const modes: readonly unknown[] = row.modes;
+  return modes.flatMap((mode) => mode && typeof mode === "object"
+    && "vendorTerm" in mode && mode.vendorTerm === wanted && "modeId" in mode && typeof mode.modeId === "string"
+    ? [mode.modeId] : []);
+}
+
 function wireSelectionFor(row: ModelHandleRow, wanted: string): ModelWireSelection | undefined {
   const profile = resolveModelArchetype({
     modelKey: row.modelId,
@@ -117,9 +128,8 @@ function userDefaultNote(lookup: Readonly<{ handle: string; among?: readonly str
  *
  *  ① 完整名字整串相等（再试一次大小写不敏感）；
  *  ② 只写了模型 id / 别名（大小写不敏感）：一家 → 放行（`via:"model_id"`）；多家 → 歧义；
- *  ③ 近似写法：模型 id 按全仓唯一的近似键折法（`foldKey`：大小写、`-` `_` `.` 空白）相等；
- *     光秃秃没带前缀时也认末段（`seedance-2` ↔ `bytedance/seedance-2`）：一行 → 放行；多行 → 歧义；
- *  ④ 唯一目录行拥有的变体或模式线上名：带回明确的选择。
+ *  ③ 目录原名、自接方式原词只认完整原文。撞到另一行或另一方式须点全名，用户偏好不能消除这种歧义；
+ *  ④ 没有原名命中时，型号按 foldKey 比较，裸名也认末段；仍认不出再看变体或方式线上名。
  *  ⑤ 都不是：给最像的 ≤3 个。档案身份识别（`archetypeIdForModel`，背后是 `catalogFacts.identityPatternsOf`）
  *     认出同一个档案的排前面——`seedance-2-turbo` 认得出是 Seedance 2 一族，但那是另一个价钱，只进「最像的」不放行。
  */
@@ -135,16 +145,35 @@ export function resolveModelHandle<T extends ModelHandleRow>(rows: readonly T[],
   // 写的东西里带了别的前缀（`apimart/…`、`…@kie`）就只比整串：那是 Agent 点了「哪一家」，
   // 近似层不许把它悄悄落到另一家（11-15 那 13 次拒收正是「id 对、家错」）。只有光秃秃的末段才按末段比。
   const bare = !wanted.includes("/") && !wanted.includes(SEPARATOR);
-  const near = onlyMatchOf(rows.filter((row) => foldKey(row.modelId) === foldKey(wanted)
-    || (bare && foldKey(lastSegment(row.modelId)) === foldKey(wanted))), "model_id", options);
-  if (near) return near;
-  const wireMatches = rows.flatMap(row => {
+  const names = bare ? rows.flatMap((row) => {
+    const ids = declaredModeNames(row, wanted);
+    return row.label === wanted || ids.length ? [{ row, ids }] : [];
+  }) : [];
+  const folded = foldKey(wanted);
+  const near = rows.filter((row) => foldKey(row.modelId) === folded || (bare && foldKey(lastSegment(row.modelId)) === folded));
+  if (!names.length) {
+    const bySpelling = onlyMatchOf(near, "model_id", options);
+    if (bySpelling) return bySpelling;
+  }
+  const wires = rows.flatMap(row => {
     const selection = wireSelectionFor(row, wanted);
     return selection ? [{ row, selection }] : [];
   });
-  const wire = onlyMatchOf(wireMatches.map(match => match.row), "model_id", {});
-  if (wire) return wire.ok ? { ...wire, ...wireMatches[0]!.selection } : wire;
-  return unknownHandle(rows, wanted);
+  // 按原目录顺序提示重名，绝不能因显示名碰巧相同，就把另一个价钱档落成基础款。
+  const hits = new Set(wires.map(({ row }) => row));
+  if (names.length) {
+    for (const { row } of names) hits.add(row);
+    for (const row of near) hits.add(row);
+  }
+  const hit = onlyMatchOf(rows.filter((row) => hits.has(row)), "model_id", {});
+  if (!hit) return unknownHandle(rows, wanted);
+  if (!hit.ok) return hit;
+  const ids = names[0]?.ids;
+  if (ids?.length) {
+    if (ids.length !== 1 || wires.length) return { ok: false, reason: "ambiguous", handles: [hit.handle], rows: [hit.row] };
+    return { ...hit, modeId: ids[0]! };
+  }
+  return wires.length ? { ...hit, ...wires[0]!.selection } : hit;
 }
 
 function unknownHandle<T extends ModelHandleRow>(rows: readonly T[], wanted: string): ModelHandleLookup<T> {

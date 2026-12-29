@@ -123,10 +123,12 @@ describe('拖片库那条缝，写回什么', () => {
   })
 })
 
-describe('四种布局', () => {
-  it('专注只留右边那张卡，看成片两边都收；摆的正好是哪一种，菜单就勾哪一种', () => {
+describe('剪辑布局', () => {
+  it('只有默认与专注；旧的两边都收和窄片库按自定义，位置不动', () => {
     expect(EDITING_PANEL_PRESETS.focus.visibility).toEqual({ source: false, rightCard: true })
-    expect(EDITING_PANEL_PRESETS.result.visibility).toEqual({ source: false, rightCard: false })
+    expect(Object.keys(EDITING_PANEL_PRESETS)).toEqual(['default', 'focus'])
+    expect(editingLayoutPreset({ ...EDITING_PANEL_PRESETS.default, visibility: { source: false, rightCard: false } })).toBe('custom')
+    expect(editingLayoutPreset({ ...EDITING_PANEL_PRESETS.default, sourceWidth: 240, timelineHeight: 240 })).toBe('custom')
     for (const [name, preset] of Object.entries(EDITING_PANEL_PRESETS)) expect(editingLayoutPreset(preset)).toBe(name)
     expect(editingLayoutPreset({ ...EDITING_PANEL_PRESETS.default, sourceWidth: 400 })).toBe('custom')
   })
@@ -157,7 +159,7 @@ describe('时间轴高度 — 窗口变矮不改存下的高度', () => {
   const clips = (count: number) => Array.from({ length: count }, (_, index) => ({ id: `c${index}` }))
   /** 画面两段、配乐一段、图片一段、字幕一句：每种都有。 */
   const everyRow = {
-    tracks: [{ id: 'imageTrack', type: 'media', clips: clips(1) }, { id: 'videoTrack', type: 'media', clips: clips(2) }, { id: 'audioTrack', type: 'audio', clips: clips(1) }],
+    tracks: [{ id: 'imageTrack', type: 'visual', clips: clips(1) }, { id: 'videoTrack', type: 'visual', clips: clips(2) }, { id: 'audioTrack', type: 'audio', clips: clips(1) }],
     textClips: [{ id: 't' }],
   } as unknown as Parameters<typeof timelineHeightForRows>[0]
   const onlyVideo = { tracks: [everyRow.tracks[1]], textClips: [] }
@@ -168,7 +170,7 @@ describe('时间轴高度 — 窗口变矮不改存下的高度', () => {
     const drawn = (timeline: typeof everyRow, preset: { timelineHeight: number } = EDITING_PANEL_DEFAULTS) => resolveEditingTimelineHeight(848, preset.timelineHeight, timelineHeightForRows(timeline))
     expect(drawn(onlyVideo)).toBe(chrome + 84)
     expect(drawn(everyRow)).toBe(chrome + 24 + 44 + 84 + 44 + 3 * 2)
-    expect(drawn(everyRow, EDITING_PANEL_PRESETS.portrait)).toBe(drawn(everyRow))
+    expect(drawn(everyRow, { timelineHeight: 240 })).toBe(drawn(everyRow))
     expect(drawn({ tracks: [], textClips: [] })).toBe(300)
     // 窗口矮到放不下就停在一半，剩下的在轨道区里滚。
     expect(resolveEditingTimelineHeight(524, EDITING_PANEL_DEFAULTS.timelineHeight, timelineHeightForRows(everyRow))).toBe(262)

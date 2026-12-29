@@ -148,6 +148,13 @@ const INSTALL_SOURCE = `(() => {
       return visible(head) && head.getAttribute('data-object-type') !== 'film' && head.textContent !== before
         && [...document.querySelectorAll('.workbench-preview aside [role="slider"]')].some(visible)
     },
+    // 历史版本：点开看得见留过的几行；点一行，时间轴上面换成「在看哪一版」。
+    versionListReady(count) {
+      return [...document.querySelectorAll('[data-version-row]')].filter(visible).length >= count
+    },
+    versionShown() {
+      return visible(document.querySelector('[data-version-bar]')) && visible(document.querySelector('[data-version-go-back]'))
+    },
     // 内联画板能操作：编辑器挂上、画布在、全部可见图层图片已解码并完成首帧绘制、初始图导入完（「导入图片」钮从禁用变可用）。
     whiteboardEditorReady() {
       const editor = document.querySelector('[data-nomi-inline-whiteboard="true"]')

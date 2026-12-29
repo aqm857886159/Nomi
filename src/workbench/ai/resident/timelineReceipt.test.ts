@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { rememberTimelineAgentEdit } from '../../timeline/agent/timelineAgentEdits'
 import type { ResolvedOperation } from '../../timeline/agent/resolveTimelinePlan'
@@ -19,7 +20,11 @@ describe('聊天里的时间轴回执', () => {
   const history = useWorkbenchStore.getState().timelineHistory
   const step = (state: 'latest' | 'buried' | 'undone') => ({ state, changeIds: ['timeline:v1:receipt-a'] })
   const stepOf = vi.spyOn(history, 'stepOf').mockReturnValue(step('buried'))
-  afterEach(() => stepOf.mockReturnValue(step('buried')))
+  afterEach(() => {
+    stepOf.mockReturnValue(step('buried'))
+    useGenerationCanvasStore.setState({ nodes: [], edges: [] })
+    useWorkbenchStore.setState({ storyboardDesignsByDocumentId: {} })
+  })
 
   remember('receipt-a', before, [{ kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -15 }])
   const ids = new Map([['call-a', 'receipt-a'], ['call-old', 'receipt-from-last-session']])
@@ -28,8 +33,10 @@ describe('聊天里的时间轴回执', () => {
     const live = timelineReceiptFacts(ids, 'receipt-a', t)('call-a')
     expect(live).toMatchObject({ jumpable: true, undoable: true, expanded: true })
     expect(live?.summary).toContain('近景')
+    expect(live?.output).toBeUndefined()
     const past = timelineReceiptFacts(ids, undefined, t)('call-a')
     expect(past?.summary).toContain('近景')
+    expect(past?.output).toBeUndefined()
     expect(past).not.toHaveProperty('undoable')
   })
 
@@ -40,7 +47,7 @@ describe('聊天里的时间轴回执', () => {
     const facts = timelineReceiptFacts(new Map([['call-b', 'receipt-b']]), 'receipt-b', t)('call-b')
     expect(facts?.summary).toContain('missLonger')
     expect(facts?.summary).toContain('why_source_end')
-    expect(facts?.output).toBe(`- ${facts?.summary}`)
+    expect(facts?.output).toBeUndefined()
   })
 
   it('改完创作者又手改过：撤销钮和「完成」照旧，带一句「按 ⌘Z」', () => {
@@ -93,11 +100,36 @@ describe('聊天里的时间轴回执', () => {
     expect(editTimeline(full, operations).timeline.textClips.map(clip => clip.id)).toEqual(['later'])
     remember('receipt-a', full, operations)
     const facts = timelineReceiptFacts(ids, 'receipt-a', t)('call-a')!
+    expect(facts.summary).toBeUndefined()
     const along = facts.output!.split('\n').find(line => line.includes('removedAlong'))
     expect(along).toContain('归途')
     expect(along).toContain('旧字幕')
     expect(along).not.toContain('回望')
     expect(along).not.toContain('开场')
+  })
+
+  it('画布分镜编号镜头：回执直接显示镜号而不是旧标题或节点 ID', () => {
+    useGenerationCanvasStore.setState({
+      nodes: [{
+        id: 'node-shot-3', kind: 'video', categoryId: 'shots', shotIndex: 3, title: '镜头 3',
+        prompt: '', position: { x: 0, y: 0 }, status: 'success',
+      }] as never,
+      edges: [],
+    })
+    const numbered = loadTimeline({
+      tracks: [{
+        id: 'videoTrack', type: 'video',
+        clips: [{ id: 'clip-shot-3', type: 'video', sourceNodeId: 'node-shot-3', label: 'node-shot-3', startFrame: 0, endFrame: 60, frameCount: 60, offsetStartFrame: 0, offsetEndFrame: 0 }],
+      }],
+      textClips: [],
+    }).timeline
+    remember('receipt-shot', numbered, [{ kind: 'trim', clipId: 'clip-shot-3', edge: 'right', deltaFrame: -30 }])
+    stepOf.mockReturnValue({ state: 'latest', changeIds: ['timeline:v1:receipt-shot'] })
+    const facts = timelineReceiptFacts(new Map([['call-shot', 'receipt-shot']]), 'receipt-shot', t)('call-shot')!
+    expect(facts.summary).toContain(JSON.stringify('generationList.shot({"index":"03"})'))
+    expect(facts.summary).not.toContain('node-shot-3')
+    expect(facts.summary).not.toContain('镜头 3')
+    expect(facts.output).toBeUndefined()
   })
 
   it('这次会话之外的旧回执不编内容', () => {

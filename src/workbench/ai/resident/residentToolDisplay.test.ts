@@ -17,6 +17,14 @@ const translate = (key: string, options?: Record<string, unknown>): string => {
 }
 
 describe('resident tool display projection', () => {
+  it('describes add_shots without claiming placement before the canvas has received it', () => {
+    expect(readableToolSummary(translate, 'add_shots')).toBe('agentResident.toolShotsAddSummary')
+    for (const locale of [zhAgentResident, enAgentResident]) {
+      expect(locale.toolShotsAddSummary).not.toMatch(/画布|canvas/i)
+      expect(locale.toolShotsAddSummary).toMatch(/不生成|without generating/i)
+    }
+  })
+
   it('names every current lane tool and preserves operation-specific effects', () => {
     expect(modelFacingToolSpecs('internal').filter(spec => readableToolName(translate, spec.name) === 'agentResident.toolGeneric')
       .map(spec => spec.name)).toEqual([])
@@ -91,6 +99,7 @@ describe('resident tool display projection', () => {
     expect(readableToolSummary(translate, 'undo', { changeId: 'canvas:v1:receipt-1' })).toBe('agentResident.toolUndoCanvasSummary')
     expect(readableToolPreview(translate, 'undo', { changeId: 'canvas:v1:receipt-1' })).toBe('agentResident.toolUndoCanvasSummary')
     expect(readableToolSummary(translate, 'undo', { changeId: 'timeline:v1:receipt-2' })).toBe('agentResident.toolUndoTimelineSummary')
+    expect(readableToolSummary(translate, 'undo', { changeId: 'version:v1:20261227T044012Z-0a1b2c3d4e5f6071' })).toBe('agentResident.toolUndoVersionSummary')
     // 没点名：撤的是哪一面等结果说；还不知道就不说，不猜成时间线。
     expect(readableToolSummary(translate, 'undo', {})).toBe('')
     expect(readableToolPreview(translate, 'undo', {})).toBe('agentResident.toolUndo')

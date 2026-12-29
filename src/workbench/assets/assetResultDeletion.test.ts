@@ -28,7 +28,7 @@ describe('asset result deletion', () => {
       result: a, history: [a, b], status: 'success',
     } as GenerationCanvasNode
     const asset = canvasAsset(node.id, 'b', b.url!)
-    const plan = planAssetDeletion(asset, { projectId: 'project-1', nodes: [node], rest: {} })
+    const plan = planAssetDeletion(asset, { projectId: 'project-1', nodes: [node], rest: {}, versions: [] })
     expect(plan.matches).toHaveLength(1)
     expect(plan.file).toEqual({ target: { projectId: 'project-1', relativePath: 'assets/b.png' }, fate: 'trash' })
 
@@ -48,7 +48,7 @@ describe('asset result deletion', () => {
       renderUrl: result.url!, source: 'project',
       origin: { source: 'project', projectId: 'project-2', relativePath: 'assets/generated.png' },
     }
-    expect(planAssetDeletion(asset, { projectId: 'project-2', nodes: [node], rest: {} }).matches[0]?.resultIds).toEqual(['generated'])
+    expect(planAssetDeletion(asset, { projectId: 'project-2', nodes: [node], rest: {}, versions: [] }).matches[0]?.resultIds).toEqual(['generated'])
   })
 })
 
@@ -67,11 +67,11 @@ describe('editable document asset references', () => {
   })
   it('deleting the original version cannot schedule deletion of an edited version’s source layers', () => {
     const node = { id: 'node', kind: 'image', position: { x: 0, y: 0 }, result: edited, history: [original, edited] } as GenerationCanvasNode
-    const plan = planAssetDeletion(canvasAsset(node.id, original.id!, original.url!), { projectId: 'project-1', nodes: [node], rest: {} })
+    const plan = planAssetDeletion(canvasAsset(node.id, original.id!, original.url!), { projectId: 'project-1', nodes: [node], rest: {}, versions: [] })
     expect(plan.matches).toHaveLength(1)
     expect(plan.file).toEqual({ target, fate: 'keep' })
     const remaining = applyAssetResultDeletion([node], plan.matches)
-    const final = planAssetDeletion(canvasAsset(node.id, edited.id!, edited.url!), { projectId: 'project-1', nodes: remaining, rest: {} })
+    const final = planAssetDeletion(canvasAsset(node.id, edited.id!, edited.url!), { projectId: 'project-1', nodes: remaining, rest: {}, versions: [] })
     expect(final.file).toEqual({ target: { projectId: 'project-1', relativePath: 'assets/edited.png' }, fate: 'trash' })
     expect(isProjectFileReferenced(target, refs(applyAssetResultDeletion(remaining, final.matches)))).toBe(false)
   })

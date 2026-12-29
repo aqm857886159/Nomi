@@ -61,7 +61,7 @@ it.each(["unverified", "failed", "verified"])("all entry points send without pre
   store.upsertModelCatalogVendor({ key: "relay", name: "Loopback", enabled: true, authType: "bearer", providerKind: "openai-compatible", baseUrlHint: baseUrl });
   store.upsertModelCatalogVendorApiKey("relay", { apiKey: "fixture-key", enabled: true });
   for (const kind of ["image", "text"] as const) store.upsertModelCatalogModel({ vendorKey: "relay", modelKey: kind, kind, enabled: true, meta: { adapter: { state } } });
-  store.upsertModelCatalogMapping({ vendorKey: "relay", modelKey: "image", taskKind: "text_to_image", name: "local image", create: { method: "POST", path: "/images/generations", body: { model: "{{model.modelKey}}", prompt: "{{request.prompt}}" }, response_mapping: { status: "status" } } });
+  store.mutateCatalog((tx) => tx.upsertMapping({ vendorKey: "relay", modelKey: "image", taskKind: "text_to_image", name: "local image", create: { method: "POST", path: "/images/generations", body: { model: "{{model.modelKey}}", prompt: "{{request.prompt}}" }, response_mapping: { status: "status" } } }));
   const saved = store.readCatalog();
   (saved.apiKeysByVendor.relay as unknown as Record<string, unknown>).verificationPending = true;
   fs.writeFileSync(catalogPath(), JSON.stringify(saved));

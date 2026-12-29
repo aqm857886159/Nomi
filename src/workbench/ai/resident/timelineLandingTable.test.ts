@@ -72,7 +72,7 @@ async function agentEdit(operations: readonly unknown[]): Promise<string> {
 function receiptLine(receipt: string, locale: 'zh-CN' | 'en'): string {
   const fixed = i18n.getFixedT(locale)
   const facts = timelineReceiptFacts(new Map([['call', receipt]]), receipt, (key, values) => String(fixed(key as never, values as never)))('call')!
-  return facts.output!.split('\n')[0]
+  return (facts.summary ?? facts.output ?? '').split('\n')[0]
 }
 
 describe.each(FILMS.map((name, column) => ({ name, column })))('$name', ({ name, column }) => {

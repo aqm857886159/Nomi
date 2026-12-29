@@ -90,7 +90,7 @@ const EXCLUDED_FILES = new Set([
   'src/workbench/library/projectTemplates.ts', // getProjectTemplate selects localized template data
   'src/siteDemo/kit/robotStoryboard.ts', // explicitly contains parallel zh-CN/en authored demo data
   'src/workbench/onboarding/handbookContent.ts', // handbookContentForLocale selects parallel localized content
-  'src/workbench/timeline/timelineTypes.ts', // persisted stable labels; TimelineTrack displays by type key
+  'src/workbench/timeline/kernel/timelineSavedForm.ts', // persisted stable labels; TimelineTrackHead displays by row kind
   'electron/catalog/comfyuiLocal.ts', // translated by renderer model display-text boundary
   'electron/catalog/newapiTransport.ts', // translated by renderer model display-text boundary
   'electron/harness/tools/generationDescriptors.ts', // agent-facing generation tool schemas/descriptions (LLM protocol text, not UI copy)

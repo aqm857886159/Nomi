@@ -20,6 +20,7 @@ import {
   sweepPersistedAssetDeletions,
   withoutFilesAwaitingTrash,
 } from './pendingAssetDeletions'
+import { useTimelineVersionStore } from '../timeline/versions/timelineVersionStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
 import { clearHistory } from '../generationCanvas/events/canvasPatchHistory'
@@ -76,7 +77,8 @@ function spellings(projectId: string, relativePath: string, root: string): Array
 beforeEach(() => {
   mocks.deleteFiles.mockReset()
   mocks.deleteFiles.mockImplementation(async ({ relativePaths }: { relativePaths: string[] }) => ({ deletedPaths: relativePaths, failed: [] }))
-  __resetPendingAssetDeletionsForTests(); clearHistory()
+  __resetPendingAssetDeletionsForTests()
+  useTimelineVersionStore.setState({ rows: [], files: [] }); clearHistory() // 读过了，一版都没留过
   useWorkbenchStore.setState({ storyboardDesignsByDocumentId: {}, workbenchDocuments: [], projectAgentAttachments: [], projectAgentReferences: [], projectAgentRecoveredDrafts: [], timelineHistory: createTimelineHistory(), detachedTimelineClips: {} } as never)
   useWorkbenchStore.getState().setTimeline(createDefaultTimeline())
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [] }, P)
@@ -201,7 +203,7 @@ describe('读不全一律保留', () => {
     try {
       expect(readLoadedProjectLivenessContent(P, 'alive')).toBeNull()
       const node = { id: 'n', kind: 'image', position: { x: 0, y: 0 }, result: image('a'), history: [image('a')] } as GenerationCanvasNode
-      const plan = planAssetDeletion(canvasAsset('n', 'a'), { projectId: P, nodes: [node], rest: null })
+      const plan = planAssetDeletion(canvasAsset('n', 'a'), { projectId: P, nodes: [node], rest: null, versions: [] })
       expect(plan.file?.fate).toBe('keep')
     } finally { spy.mockRestore() }
   })
@@ -284,7 +286,7 @@ describe('对照：真实落地的结果删掉后照旧回收（扫描不能把�
     const landed = useGenerationCanvasStore.getState().nodes[0]
     expect(landed.result?.id).toBe('a')
     const live = readLoadedProjectLivenessContent(P, 'alive')!
-    const plan = planAssetDeletion(canvasAsset('n', 'a'), { projectId: P, nodes: useGenerationCanvasStore.getState().nodes, rest: live.rest })
+    const plan = planAssetDeletion(canvasAsset('n', 'a'), { projectId: P, nodes: useGenerationCanvasStore.getState().nodes, rest: live.rest, versions: live.versions })
     expect(plan.file).toEqual({ target, fate: 'trash' })
   })
 })

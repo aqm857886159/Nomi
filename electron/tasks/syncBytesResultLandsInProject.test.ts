@@ -150,6 +150,7 @@ function catalog(): CatalogState {
     models: [
       ...seeded.models,
       { vendorKey: "relay-tts", modelKey: "seed-tts-2.0", labelZh: "中转配音", kind: "audio", enabled: true, ...stamp },
+      { vendorKey: "relay-tts", modelKey: "wav-tts", labelZh: "中转 WAV 配音", kind: "audio", enabled: true, ...stamp },
       { vendorKey: "bare-tts", modelKey: "tts-1", labelZh: "无映射配音", kind: "audio", enabled: true, ...stamp },
       { vendorKey: "relay-video", modelKey: "sora-2", labelZh: "中转视频", kind: "video", enabled: true, ...stamp },
       { vendorKey: "script-relay", modelKey: "script-tts", labelZh: "脚本配音", kind: "audio", enabled: true, customCall: { script: SAVE_AUDIO_SCRIPT, updatedAt: NOW }, ...stamp },
@@ -163,6 +164,7 @@ function catalog(): CatalogState {
     mappings: [
       ...seeded.mappings,
       { id: "relay-tts-text_to_audio", vendorKey: "relay-tts", modelKey: "seed-tts-2.0", taskKind: "text_to_audio", name: "中转配音", enabled: true, create: NEWAPI_AUDIO_TTS_OP, ...stamp },
+      { id: "relay-tts-wav-text_to_audio", vendorKey: "relay-tts", modelKey: "wav-tts", taskKind: "text_to_audio", name: "中转 WAV 配音", enabled: true, create: { ...NEWAPI_AUDIO_TTS_OP, audioResponse: { type: "binary", contentType: "audio/wav", extension: "wav" } }, ...stamp },
       { id: "relay-video-text_to_video", vendorKey: "relay-video", modelKey: "sora-2", taskKind: "text_to_video", name: "中转视频", enabled: true, create: video.create, query: video.query, result: video.result, statusMapping: video.statusMapping, ...stamp },
       { id: "script-tts-text_to_audio", vendorKey: "script-relay", modelKey: "script-tts", taskKind: "text_to_audio", name: "脚本配音", enabled: true, create: SCRIPT_DECLARED_OP, ...stamp },
       { id: "script-video-text_to_video", vendorKey: "script-relay", modelKey: "script-video", taskKind: "text_to_video", name: "脚本视频", enabled: true, create: SCRIPT_DECLARED_OP, ...stamp },

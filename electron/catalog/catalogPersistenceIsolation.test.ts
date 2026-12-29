@@ -130,14 +130,14 @@ describe("PersistedCatalogState vs ProjectedCatalogState isolation", () => {
       kind: "image",
       enabled: true,
     });
-    const mappingB = store.upsertModelCatalogMapping({
+    store.mutateCatalog((tx) => tx.upsertMapping({
       vendorKey: "vendor-b",
       modelKey: "model-b1",
       taskKind: "text_to_image",
       name: "B1 Image",
       enabled: true,
       create: { method: "POST", path: "/images/generations" },
-    });
+    }));
     store.upsertModelCatalogVendorApiKey("vendor-b", { apiKey: "sk-vendor-b-key-222" });
     store.upsertModelCatalogCustomCallConfig("vendor-b", { entries: [{ name: "region", value: "us-east" }] });
     store.importModelCatalogPackage({
@@ -154,7 +154,7 @@ describe("PersistedCatalogState vs ProjectedCatalogState isolation", () => {
       });
     });
     store.clearModelCatalogVendorApiKey("vendor-b");
-    store.deleteModelCatalogMapping(mappingB.id);
+    store.mutateCatalog((tx) => tx.deleteModelMappings("vendor-b", "model-b1"));
 
     // 1. Main file raw bytes: zero plaintext proxyUrl or extraHeaders on disk.
     const rawAfter = readRawDisk();
@@ -419,12 +419,12 @@ describe("PersistedCatalogState vs ProjectedCatalogState isolation", () => {
     expect(importRes.errors.length).toBeGreaterThan(0);
 
     expect(() =>
-      store.upsertModelCatalogMapping({
+      store.mutateCatalog((tx) => tx.upsertMapping({
         vendorKey: "vendor-a",
         taskKind: "text_to_image",
         name: "Broken Direct",
         create: { method: "POST" },
-      }),
+      })),
     ).toThrow(/create operation is required/i);
 
     // 4-outcome check: raw bytes unchanged, .bak untouched, 0 broadcasts, next read stays healthy (not invalid_schema).

@@ -90,7 +90,7 @@ function Journey({ visible = true, failedImage = false }: { visible?: boolean; f
     <WhiteboardCardBody node={board} />
   </NodeEmptyStateContext.Provider><ImageQuickActionsToolbar node={image} editGrid={null} imageOpBusy={false}
     reportFeedback={() => {}} onGridSplit={() => {}} onCrop={() => {}} onTransform={() => {}} onPreview={() => {}}
-    onOpenProvenance={() => {}} onQuickAction={() => {}} />
+    onOpenProvenance={() => {}} regionEdit={{ onSelect: () => {} }} onQuickAction={() => {}} />
     {visible && node ? <InlineWhiteboard key={node.id} nodeId={node.id} sourceKind={node.kind === 'whiteboard' ? 'whiteboard' : 'image'}
       initialImage={failedImage ? { url: 'nomi-local://unavailable', aspectRatio: '16:9' } : undefined}
       initialState={failedImage ? undefined : node.meta?.whiteboardState as ReturnType<typeof createDefaultWhiteboardState> | undefined}

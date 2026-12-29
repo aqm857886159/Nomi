@@ -485,7 +485,7 @@ try {
     const trayHandles = await handleState('stack')
     check(trayHandles.every((s) => s.affordance === 'magnetic' && s.iconVisible && s.onTop), 'B3·版本卡片铺开时左右「+」圈仍在最上层（不被版本卡盖住）', trayHandles.map((s) => ({ side: s.side, onTop: s.onTop })))
     const cardBox = async () => {
-      const box = await grid.locator('[data-version-identity]').nth(1).boundingBox()
+      const box = await grid.locator('[data-version-identity]').nth(0).boundingBox()
       return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
     }
     const grab = await cardBox()
@@ -511,7 +511,7 @@ try {
     check(added.length === 1, 'B3·Alt 拖第 2 张版本卡 → 多出一张独立卡', added)
     check(deviation && Math.abs(deviation.dx) <= 3 && Math.abs(deviation.dy) <= 3, 'B3·新卡中心落在松手点（屏幕 px 偏差 ≤3）', deviation)
     check(Boolean(copyUrl && copyUrl.includes('frame-b.png')), 'B3·新卡是第 2 张版本卡那张图', { copyUrl })
-    check(versionCards === 2, 'B3·原节点仍是 2 个版本', { versionCards })
+    check(versionCards === 1, 'B3·原节点仍是 2 个版本（主图在节点上，宫格 1 张旧版）', { versionCards })
     await shot('07-alt-drag-result-version')
     await undoOnce()
     check((await nodeIds()).length === before.length, 'B3·⌘Z 一次撤掉那张卡', { before: before.length, now: (await nodeIds()).length })

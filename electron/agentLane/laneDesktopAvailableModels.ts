@@ -2,8 +2,9 @@ import { agentModelEntriesFromCatalog } from '../catalog/agentModelEntriesFromCa
 import { catalogRevisionToken, readCatalog } from '../catalog/catalogStore'
 import { readVendorPreferenceSettings } from '../settings/vendorPreferenceSettings'
 import { orderByVendorPreference } from '../shared/contracts/vendorPreference'
-import type { AgentModelEntry } from '../shared/agentCapabilities/availableModels'
+import type { AgentModelEntry, AgentModelSnapshot } from '../shared/agentCapabilities/availableModels'
 
+let revision = 0
 let cachedAvailableModels: {
   catalogToken: object
   orderedVendorKeys: readonly string[]
@@ -38,10 +39,17 @@ export function readLaneAvailableModels(): readonly AgentModelEntry[] {
   const entries = Object.freeze(
     orderByVendorPreference(usable, orderedVendorKeys, (entry) => entry.vendor),
   )
+  revision += 1
   cachedAvailableModels = {
     catalogToken,
     orderedVendorKeys: [...orderedVendorKeys],
     entries,
   }
   return entries
+}
+
+/** 按需读取，偏好顺序变化也算新版本。只返回已过滤和投影的条目，不往会话上下文写目录。 */
+export function readLaneAgentModelSnapshot(knownRevision?: unknown): AgentModelSnapshot {
+  const entries = readLaneAvailableModels()
+  return knownRevision === revision ? { revision } : { revision, entries }
 }

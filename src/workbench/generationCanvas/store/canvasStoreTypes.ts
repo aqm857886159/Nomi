@@ -70,8 +70,7 @@ export type CanvasNodeActions = {
   /** Apply many user edits with one undo barrier and one persist revision. */
   updateNodes: (updates: readonly { nodeId: string; patch: Partial<Omit<GenerationCanvasNode, 'contentJson'>> }[]) => void
   updateNodePrompt: (nodeId: string, prompt: string, promptOverridden?: boolean) => void
-  /** 版本卡片铺开 / 收起（按节点存进项目，可撤销，同编组折叠）。 */
-  /** 铺开 / 收起版本卡片。铺开时带上往哪边铺（点开那一刻量的），收起时清掉。一步撤销。 */
+  /** 铺开 / 收起版本卡片（纯视图态，不占撤销步）。铺开时带上往哪边铺（点开那一刻量的），收起时清掉。 */
   setNodeResultStackOpen: (nodeId: string, open: boolean, side?: 'left' | 'right') => void
   /** 用户把某一版设为主图：一个撤销步；meta 是这一版的媒体尺寸（调用方读素材侧车算好，可省）。 */
   setNodeMainResult: (nodeId: string, resultIdentity: string, meta?: Record<string, unknown>) => void

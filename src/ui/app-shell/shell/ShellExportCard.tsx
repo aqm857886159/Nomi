@@ -6,7 +6,8 @@ import { getDesktopBridge } from '../../../desktop/bridge'
 import { cn } from '../../../utils/cn'
 import { startJianyingHandoff } from '../../../workbench/export/jianying/jianyingHandoff'
 import { primaryAspect, selectCompositionQuality, selectCompositionResolution, selectViewedAspect, type CompositionQuality, type CompositionResolution } from '../../../workbench/timeline/composition'
-import { clipUnderFrame } from '../../../workbench/timeline/kernel/timelineGeometry'
+import { pictureShownAt } from '../../../workbench/timeline/timelineMath'
+import { pictureStack } from '../../../workbench/timeline/timelineTypes'
 import { usePlayableClip } from '../../../workbench/timeline/timelinePlaybackUrl'
 import { AspectThumb } from '../../../workbench/preview/PreviewControlBar'
 import { aspectName, previewRatioOf } from '../../../workbench/preview/previewAspectRatios'
@@ -29,9 +30,7 @@ export function ShellExportCard({ anchorRef, projectName, onClose }: { anchorRef
   const picked = aspects.filter((aspect) => !left.includes(aspect))
   const jianyingAvailable = shellChromePlatform() === 'mac' && Boolean(getDesktopBridge()?.exports?.sendToJianying)
   const [frame] = React.useState(() => useWorkbenchStore.getState().timelinePlayheadFrame)
-  const pictures = timeline.tracks.filter((track) => track.type !== 'audio')
-  const shown = clipUnderFrame(pictures, frame)
-  const clip = usePlayableClip(pictures.flatMap((track) => track.clips).find((item) => !shown || item.id === shown))
+  const clip = usePlayableClip(pictureShownAt(timeline, frame) ?? pictureStack(timeline).reverse().flatMap((track) => track.clips)[0])
   // 四种以上收紧一行，七种也不用滚。
   const [row, box, tall] = aspects.length > 3 ? ['h-[38px]', 44, 28] : ['h-[62px]', 64, 44]
   const thumbHeight = (aspect: PreviewAspectRatio): number => {

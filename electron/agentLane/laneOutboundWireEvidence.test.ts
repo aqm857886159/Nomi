@@ -89,7 +89,7 @@ async function capture(protocol: number, enabled: boolean, tools: Tool[]) {
 
 const preferred = [
   'look_at_canvas', 'read_script', 'write_script', 'make_artifact', 'write_node_text', 'start_model_setup',
-  'ask_user', 'check_job', 'search_library', 'undo', 'export_video', 'cancel_job', 'save_skill',
+  'ask_user', 'check_job', 'search_library', 'undo', 'export_video', 'cancel_job', 'save_skill', 'tidy_canvas', 'set_aspect_ratio',
   'read', 'edit', 'write', 'bash', 'powershell',
 ]
 const optional: Record<string, JsonObject> = {
@@ -100,7 +100,8 @@ const optional: Record<string, JsonObject> = {
   ask_user: { questions: [{ question: 'x', options: null, multiSelect: null, note: null }] },
   search_library: { kind: null, language: null, model: null },
   undo: { changeId: null },
-  export_video: { outputName: null, aspectRatio: null, resolution: null, quality: null },
+  tidy_canvas: { categoryId: null },
+  export_video: { outputName: null, resolution: null, quality: null },
 }
 
 let tools: Tool[]
@@ -109,9 +110,9 @@ beforeAll(async () => { tools = await declarations() })
 it('accounts for both profiles, native factories, shared verb identities and the group selector', () => {
   const mcp = MCP_TOOL_RESOLVER.list().map(tool => tool.name)
   expect([LANE_MODEL_TOOL_CATALOG.length, LANE_DEFERRED_TOOL_CATALOG.length, LANE_NATIVE_TOOL_CATALOG.length, mcp.length])
-    .toEqual([10, 25, 1, 26])
-  expect(new Set([...published.keys(), ...mcp]).size).toBe(62)
-  expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(71)
+    .toEqual([10, 28, 1, 26])
+  expect(new Set([...published.keys(), ...mcp]).size).toBe(65)
+  expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(74)
   expect(tools.filter(t => !published.has(t.name)).map(t => t.name))
     .toEqual([...LANE_WINDOWS_CODING_TOOL_NAMES, 'nomi_request_tools'])
   expect(tools.filter(t => t.constrainedSampling).map(t => t.name)).toEqual(preferred)
@@ -148,11 +149,11 @@ it('accounts for both profiles, native factories, shared verb identities and the
     'nomi_remove_provider'
   ])
   const shared = mcpProfileTools().flatMap(t => t.specs.filter(s => published.has(s.name)).map(s => s.name))
-  expect(shared.sort()).toEqual(['find_transcript', 'look_at_canvas', 'look_at_media', 'preview_timeline',
-    'read_script', 'read_timeline', 'read_transcript', 'write_script'])
+  expect(shared.sort()).toEqual(['find_transcript', 'inspect_media', 'look_at_canvas', 'preview_timeline',
+    'read_script', 'read_timeline', 'read_transcript', 'search_media', 'write_script'])
   expect(new Set(inputs.map(([name]) => name))).toEqual(new Set(published.keys()))
   expect(inputs.filter(row => row[3] === 'normal').map(row => row[0])).toEqual(Object.keys(optional))
-  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(111)
+  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(119)
   for (const name of published.keys()) {
     const samples = inputs.filter(row => row[0] === name)
     expect(new Set(samples.map(row => row[4] === 'ok')), name).toEqual(new Set([true, false]))
@@ -198,7 +199,7 @@ function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
       expect(refs.filter(ref => ref.endsWith('/' + key + '"')).length, name).toBeGreaterThan(1)
     }
   }
-  let identical = 0
+  const changed: string[] = []
   for (const tool of tools) {
     const { name } = tool
     const row = rows.find(t => t.name === name)!
@@ -222,7 +223,7 @@ function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
         })
       }
     }
-    if (isDeepStrictEqual(row.parameters, original)) identical++
+    if (!isDeepStrictEqual(row.parameters, original)) changed.push(name)
     // Independently pin the permitted edits, including every nested constraint in the old branch.
     const source = published.get(name)!
     const normal = protocol === 3 ? { ...source, required: source.required ?? [] } : source
@@ -232,7 +233,29 @@ function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
     expect(wireAccepts(rows.find(t => t.name === 'move_clips')!, { moves: [{ clipId: value, startFrame: 0 }] })).toBe(false)
     expect(wireAccepts(rows.find(t => t.name === 'update_texts')!, { items: [{ clipId: 'c', text: value }] })).toBe(false)
   }
-  expect(identical).toBe(protocol === 3 ? (enabled ? 21 : 25) : (enabled ? 28 : 36))
+  // Protocol 3 fills absent top-level required arrays. Pin the exact affected
+  // tools so one accidental change cannot cancel out another in a count.
+  const filled = protocol === 3 ? [
+    'look_at_canvas', 'read_script', 'read_timeline', 'stage_shot', 'start_model_setup',
+    'preview_timeline', 'search_media', 'read_transcript', 'generate', 'undo', 'tidy_canvas', 'list_models',
+  ] : []
+  const expected = new Set([...filled, ...(enabled ? Object.keys(optional) : [])])
+  expect(changed.sort()).toEqual([...expected].sort())
+
+  const generate = rows.find(row => row.name === 'generate')!
+  const card = { shotIds: ['node-1'] }
+  const area = { shotIds: ['node-1'], change: '杯子换成红的' }
+  expect(wireAccepts(generate, card)).toBe(true)
+  expect(wireAccepts(generate, area)).toBe(true)
+  expect(wireAccepts(generate, { shotIds: [' '] })).toBe(false)
+  const spec = catalog.find(t => t.name === 'generate')!
+  expect(declarationVerdict(spec, card, true)).toBe('ok')
+  expect(declarationVerdict(spec, area, true)).toBe('ok')
+  expect(declarationVerdict(spec, { shotIds: ['node-1', 'node-2'], change: '杯子换成红的' }, true)).toBe('custom:')
+  expect(declarationVerdict(spec, { operationId: 'op-1', ...area }, true)).toBe('custom:')
+  expect(declarationVerdict(spec, { change: '杯子换成红的' }, true)).toBe('custom:')
+  expect(declarationVerdict(spec, {}, true)).toBe('custom:')
+  expect(declarationVerdict(spec, { shotIds: [] }, true)).toBe('custom:')
 }
 
 function wireAccepts(tool: WireTool, args: JsonObject): boolean {
@@ -290,9 +313,9 @@ function checkCorpus(rows: WireTool[], enabled: boolean) {
   // Optional scope:null is dropped on normal schemas. In strict mode pi can coerce "" to
   // the null branch of outputName or changeId, but the actual pattern must still reject that string.
   expect(coercions).toEqual(enabled ? ['undo/blank', 'export_video/blank'] : ['read_script/null'])
-  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [111, 22, 23, 10] : [111, 21, 22, 2])
+  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [119, 17, 18, 11] : [119, 16, 17, 2])
   expect(gaps).toEqual({
-    ...(enabled ? { read_script: 1 } : {}), read_timeline: 2, preview_timeline: 2, arrange_canvas: 3, stage_shot: 5, look_at_media: 4,
+    ...(enabled ? { read_script: 1 } : {}), read_timeline: 2, preview_timeline: 2, stage_shot: 5, inspect_media: 2,
     read_transcript: 1, move_clips: 1, set_clip_properties: 1, swap_clip_media: 1, update_texts: 1, delete_from_canvas: 1,
   })
 }
@@ -337,7 +360,7 @@ it('distinguishes wire acceptance from validation after local coercion and nativ
     expect(accepted, name + '/' + id).toBe(prepared === 'ok' || (name === 'read_script' && id === 'null'))
     if (!accepted) gap++
   }
-  expect(gap).toBe(22)
+  expect(gap).toBe(17)
 })
 
 it('keeps the native lookup error for a blank model even when the wire rejects it', async () => {
@@ -358,12 +381,17 @@ it('captures tools/list and reconciles every frozen finding by identity', async 
     const listed = reply.result.tools
     const fields = ({ name, inputSchema, description }: Listed) => ({ name, inputSchema, description })
     expect(listed.map(fields)).toStrictEqual(MCP_TOOL_RESOLVER.list().map(fields))
+    expect(listed.find(row => row.name === 'nomi_operation_gate')!.inputSchema.required)
+      .toEqual(['leaseHandle', 'operationId', 'phase'])
     const identities = (rows: Listed[]) => rows.map(t => 'mcp/' + t.name).sort()
     const thin = identities(listed.filter(t => saidAbout({ description: t.description, schema: t.inputSchema }) < 120))
     const missing = identities(listed.filter(t => Object.keys(t.inputSchema.properties as object).length >= 10
       && !/\{[\s\S]*"[\w-]+"\s*:/.test(t.description)))
-    expect([thin, missing]).toEqual([baseline['thin-description'], []])
-    expect([thin.length, missing.length, new Set([...thin, ...missing]).size]).toEqual([7, 0, 7])
+    const frozenThin = 'thin-description' in baseline
+      ? (baseline as { 'thin-description'?: string[] })['thin-description'] ?? []
+      : []
+    expect([thin, missing]).toEqual([frozenThin, []])
+    expect([thin.length, missing.length, new Set([...thin, ...missing]).size]).toEqual([0, 0, 0])
   } finally {
     await protocol.cancelAllInFlight('done')
   }
@@ -387,11 +415,10 @@ const inputs: Sample[] = [
   ['write_script', 'end', {"where":"end","content":"x"}, 'both', 'ok', '正文非空'],
   ['write_script', 'blank', {"where":"end","content":""}, 'neither', 'too_small:content', '正文至少一字'],
   ['write_script', 'alias', {"where":"end","body":"x"}, 'neither', 'invalid_type:content', '预处理接受别名 body', 'ok'],
-  ['arrange_canvas', 'tidy', {"tidy":true}, 'both', 'ok', '单独重排'],
-  ['arrange_canvas', 'link', {"links":[{"fromId":"a","toId":"b"}]}, 'both', 'ok', '单独连边'],
-  ['arrange_canvas', 'neither', {}, 'both', 'custom:links', '缺少动作'],
-  ['arrange_canvas', 'both', {"tidy":true,"links":[{"fromId":"a","toId":"b"}]}, 'both', 'custom:links', '两动作互斥'],
-  ['arrange_canvas', 'category', {"categoryId":"c","links":[{"fromId":"a","toId":"b"}]}, 'both', 'custom:categoryId', '类别仅用于重排'],
+  ['link_canvas_nodes', 'link', {"links":[{"fromId":"a","toId":"b"}]}, 'both', 'ok', '单条连边'],
+  ['link_canvas_nodes', 'empty', {"links":[]}, 'neither', 'too_small:links', '至少一条边'],
+  ['link_canvas_nodes', 'missing', {}, 'neither', 'invalid_type:links', '缺连边列表'],
+  ['link_canvas_nodes', 'tidy', {"tidy":true}, 'neither', 'invalid_type:links', '不接受重排参数'],
   ['make_artifact', 'text', {"fileType":"text","title":"t","content":"x"}, 'both', 'ok', '内容与标题齐全'],
   ['make_artifact', 'blank', {"fileType":"text","title":" ","content":"x"}, 'neither', 'too_small:title', '标题去空白后为空'],
   ['write_node_text', 'default', {"nodeId":"n","text":"x"}, 'normal', 'ok', '省略 mode'],
@@ -414,12 +441,15 @@ const inputs: Sample[] = [
   ['preview_timeline', 'negative', {"startFrame":-1,"endFrame":1}, 'neither', 'too_small:startFrame', '帧号非负'],
   ['preview_timeline', 'half', {"startFrame":1}, 'both', 'custom:endFrame', '缺右端'],
   ['preview_timeline', 'reverse', {"startFrame":2,"endFrame":1}, 'both', 'custom:endFrame', '范围倒置'],
-  ['look_at_media', 'search', {"query":"x"}, 'both', 'ok', '搜索'],
-  ['look_at_media', 'frames', {"assetId":"a","startFrame":0,"endFrame":1}, 'both', 'ok', '有效素材区间'],
-  ['look_at_media', 'asset', {"startFrame":0,"endFrame":1}, 'both', 'custom:assetId', '帧区间缺素材'],
-  ['look_at_media', 'half', {"assetId":"a","startFrame":1}, 'both', 'custom:endFrame', '帧缺右端'],
-  ['look_at_media', 'reverse', {"assetId":"a","startFrame":2,"endFrame":1}, 'both', 'custom:endFrame', '帧区间倒置'],
-  ['look_at_media', 'mix', {"query":"x","assetId":"a","startFrame":0,"endFrame":1}, 'both', 'custom:assetId', '搜索与帧区间互斥'],
+  ['search_media', 'query', {"query":"x"}, 'both', 'ok', '搜索'],
+  ['search_media', 'asset', {"assetId":"a"}, 'neither', 'unrecognized_keys:', '搜索不接受素材号'],
+  ['search_media', 'limit', {"limit":101}, 'neither', 'too_big:limit', '超上限'],
+  ['inspect_media', 'asset', {"assetId":"a"}, 'both', 'ok', '单素材元数据'],
+  ['inspect_media', 'frames', {"assetId":"a","startFrame":0,"endFrame":1}, 'both', 'ok', '有效素材区间'],
+  ['inspect_media', 'missing', {"startFrame":0,"endFrame":1}, 'neither', 'invalid_type:assetId', '缺素材号'],
+  ['inspect_media', 'half', {"assetId":"a","startFrame":1}, 'both', 'custom:endFrame', '帧缺右端'],
+  ['inspect_media', 'reverse', {"assetId":"a","startFrame":2,"endFrame":1}, 'both', 'custom:endFrame', '帧区间倒置'],
+  ['inspect_media', 'query', {"assetId":"a","query":"x"}, 'neither', 'unrecognized_keys:', '检查不接受搜索词'],
   ['check_job', 'job', {"domain":"generation","jobId":"a"}, 'both', 'ok', '任务号非空'],
   ['check_job', 'blank', {"domain":"generation","jobId":""}, 'neither', 'too_small:jobId', '任务号为空'],
   ['search_library', 'query', {"query":"x"}, 'normal', 'ok', '仅给关键词'],
@@ -475,9 +505,15 @@ const inputs: Sample[] = [
   ['undo', 'blank', {"changeId":""}, 'neither', 'too_small:changeId', '变更号为空'],
   ['delete_from_canvas', 'unique', {"nodeIds":["a","b"]}, 'both', 'ok', '节点唯一'],
   ['delete_from_canvas', 'duplicate', {"nodeIds":["a","a"]}, 'both', 'custom:nodeIds', '节点重复'],
+  ['tidy_canvas', 'all', {}, 'normal', 'ok', '省略 categoryId 重排全画布'],
+  ['tidy_canvas', 'category', {"categoryId":"c"}, 'both', 'ok', '按分类重排'],
+  ['tidy_canvas', 'links', {"links":[{"fromId":"a","toId":"b"}]}, 'neither', 'unrecognized_keys:', '不接受连边参数'],
   ['export_video', 'minimal', {"expectedRevision":"r"}, 'normal', 'ok', '省略导出选项'],
-  ['export_video', 'full', {"expectedRevision":"r","outputName":"x","aspectRatio":"1:1","resolution":"720p","quality":"high"}, 'both', 'ok', '选项齐全'],
-  ['export_video', 'blank', {"expectedRevision":"r","outputName":"","aspectRatio":"1:1","resolution":"720p","quality":"high"}, 'neither', 'too_small:outputName', '文件名为空'],
+  ['export_video', 'full', {"expectedRevision":"r","outputName":"x","resolution":"720p","quality":"high"}, 'both', 'ok', '选项齐全'],
+  ['export_video', 'blank', {"expectedRevision":"r","outputName":"","resolution":"720p","quality":"high"}, 'neither', 'too_small:outputName', '文件名为空'],
+  ['export_video', 'aspect', {"expectedRevision":"r","aspectRatio":"9:16"}, 'neither', 'unrecognized_keys:', '画幅改走 set_aspect_ratio'],
+  ['set_aspect_ratio', 'portrait', {"aspectRatio":"9:16"}, 'both', 'ok', '切到竖版画幅'],
+  ['set_aspect_ratio', 'bad-ratio', {"aspectRatio":"9x16"}, 'neither', 'invalid_enum_value:aspectRatio', '非合法画幅值'],
   ['cancel_job', 'job', {"domain":"export","jobId":"j"}, 'both', 'ok', '任务号非空'],
   ['cancel_job', 'blank', {"domain":"export","jobId":""}, 'neither', 'too_small:jobId', '任务号为空'],
   ['save_skill', 'save', {"dirName":"d","skillMarkdown":"x"}, 'both', 'ok', '名与正文齐全'],

@@ -37,11 +37,12 @@ export const COLLAPSED_DOCK = NOMI_ENTRY_COLLAPSED
 export const PANEL_ERROR = '[data-agent-error="true"]'
 export const THREAD_MENU = '[data-agent-thread-menu="true"]'
 /**
- * 对话列表里「一条对话」那一行。菜单的直接子 `div` 不全是对话：第一格是表头（「对话 · 新对话」），
- * 414bf19a9（2026-09-10）起末尾还多一格「查看轨迹」——数 `> div` 会把它也数进去。
- * 认行的判据是这一行自己带的那颗「删除对话」钮。
+ * 对话列表里「一条对话」那一行，值是它的 laneName（main = 项目自带的第一条）。行上写的名字是创作者说的第一句话，
+ * 换一句就变，所以认行不认字。删掉还能撤的那几秒，这一行原地换成 THREAD_DELETED。
  */
-export const THREAD_ROW = `${THREAD_MENU} > div:has(> button[aria-label="删除对话"])`
+export const THREAD_ROW = `${THREAD_MENU} [data-agent-thread-row]`
+export const threadRow = (laneName) => `${THREAD_MENU} [data-agent-thread-row="${laneName}"]`
+export const THREAD_DELETED = `${THREAD_MENU} [data-agent-thread-deleted]`
 
 /**
  * 创作文档的正文。认的是编辑器自带的 `data-creation-editor` 锚，不是无障碍名：无障碍名跟着界面语言变
@@ -57,10 +58,9 @@ export const V4_FLOW = '[data-v4-flow="true"]'
 export const USER_BUBBLE = '[data-v4-block="user"]'
 export const ASSISTANT_MESSAGE = '[data-v4-block="assistant"]'
 export const THINKING_LINE = '[data-v4-block="thinking"]'
-export const SUGGESTION = '[data-v4-block="suggestion"]'
 export const TOOL_RECEIPT = '[data-v4-block="tool"]'
-/** 没做成的那一步下面的红条：说为什么。 */
-export const TOOL_ERROR = '[data-v4-block="tool-error"]'
+/** 没做成的那一步自己那一行上写的原因：写全、只写一次。 */
+export const TOOL_ERROR = '[data-v4-tool-reason]'
 /**
  * 过程行：一段工作（工具调用 + 思考）折成的那一块 `<details>`，**默认收起**
  * （33b30b851，2026-09-09「One process per work stretch」——单个工具调用也折）。
@@ -73,8 +73,10 @@ export const ERROR_BAR = '[data-v4-block="errorbar"]'
 export const QUEUE = '[data-v4-block="queue"]'
 export const QUEUE_ROW = `${QUEUE} > div[data-status]`
 export const CONTEXT_RING = '[data-v4-control="context"]'
-/** 空态：只在对话流为空时存在；`data-v4-starter` 是它那三颗起手 chip。 */
-export const EMPTY_STATE = '[data-v4-block="empty"]'
+/** 还没说过话的新对话：纸人站在输入框上（画布空着时只有它，上面什么都不写）。 */
+export const EMPTY_STATE = '[data-v4-panel-greeting]'
+/** 新对话上面那一格：第一次打开的三条短片，或者拍到哪了、接着做哪一步；`data-v4-starter` 是会往输入框里填一句话的那几颗。 */
+export const EMPTY_CONTENT = '[data-v4-block="empty"]'
 export const EMPTY_STARTER = '[data-v4-starter]'
 
 /**
@@ -91,10 +93,7 @@ export const INTERVENTION_CONFIRM = '[data-v4-control="confirm"]'
  */
 export const INTERVENTION_REJECT = '[data-v4-control="slot-dismiss"]'
 export const INTERVENTION_CONFIRM_REJECT = '[data-v4-control="confirm-reject"]'
-export const INTERVENTION_CANCEL_REJECT = '[data-v4-control="cancel-reject"]'
 export const INTERVENTION_ESCALATE = '[data-v4-control="escalate"]'
-export const INTERVENTION_ALTERNATE = '[data-v4-control="alternate"]'
-export const INTERVENTION_REJECT_REASON = '[data-v4-control="reject-reason"]'
 
 /** composer 与它底栏的五个控件。发送与停止是**同一颗钮**（`send`），由 aria-label 区分。 */
 export const COMPOSER = '[data-v4-block="composer"]'
@@ -178,7 +177,6 @@ export async function agentSlashMenu(scope, query = '') {
 
 export const PERMISSION_POPOVER = '[data-v4-popover="permission"]'
 export const permissionTier = (tier) => `${PERMISSION_POPOVER} [data-tier="${tier}"]`
-export const ACTIVE_PERMISSION_TIER = `${PERMISSION_POPOVER} [data-tier][data-active="true"]`
 
 /** 头部两个图标钮。 */
 export const HISTORY_BUTTON = '[data-v4-control="history"]'
@@ -461,36 +459,15 @@ export async function sendPreview(win, text) {
   await sendThrough(win, PREVIEW_PANEL, text, '发送当前 Agent 剪辑指令')
 }
 
-export async function newConversation(win, panel) {
+export async function newConversation(win, panel, locale = 'zh-CN') {
+  const { uiText } = await import('./full-walk/invariants.mjs')
   await clickOrFail(win.locator(`${panel} ${HISTORY_BUTTON}`), '当前 Agent 会话列表')
-  await clickOrFail(win.locator(THREAD_MENU).getByRole('button', { name: '新对话', exact: true }), '当前 Agent 新对话')
+  await clickOrFail(win.locator(THREAD_MENU).getByRole('button', { name: uiText(locale, 'agentResident.newThread'), exact: true }), '当前 Agent 新对话')
 }
 
-export async function selectConversation(win, panel, title) {
+export async function selectConversation(win, panel, laneName) {
   await clickOrFail(win.locator(`${panel} ${HISTORY_BUTTON}`), '当前 Agent 会话列表')
-  await clickOrFail(win.locator(THREAD_MENU).getByRole('button', { name: title, exact: true }), `恢复当前 Agent 会话 ${title}`)
-}
-
-/** Select the actual rendered lane row when its title is intentionally empty. */
-export async function selectConversationAt(win, panel, index) {
-  await clickOrFail(win.locator(`${panel} ${HISTORY_BUTTON}`), '当前 Agent 会话列表')
-  // 菜单第一行是「历史会话 / 新对话」那条头，线程行从第二个 div 起。
-  const rows = win.locator(`${THREAD_MENU} > div`)
-  await clickOrFail(rows.nth(index + 1).getByRole('button').first(), `恢复当前 Agent 第 ${index + 1} 个会话`)
-}
-
-/**
- * 介入槽的「不要」是**两下**（渐进披露）：第一下摊开拒绝原因，第二下「确认不要」才回给宿主。
- * 一次点击就否掉一个提案，手滑的成本是整回合重来——所以走查也必须走这两下。
- */
-export async function rejectPendingIntervention(win, panel, reason) {
-  const slot = win.locator(`${panel} ${APPROVAL_CARD}`)
-  await expect(slot).toBeVisible()
-  await clickOrFail(slot.locator(INTERVENTION_REJECT), '介入槽「不要」')
-  const reasonInput = slot.locator(INTERVENTION_REJECT_REASON)
-  await expect(reasonInput).toBeVisible()
-  if (reason) await reasonInput.fill(reason)
-  await clickOrFail(slot.locator(INTERVENTION_CONFIRM_REJECT), '介入槽「确认不要」')
+  await clickOrFail(win.locator(threadRow(laneName)).getByRole('button').first(), `恢复当前 Agent 会话 ${laneName}`)
 }
 
 export async function approvePendingIntervention(win, panel) {

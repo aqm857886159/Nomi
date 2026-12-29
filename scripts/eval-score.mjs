@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gradeCase, aggregateTrials, createdNodes } from "../evals/lib/grading.mjs";
-import { loadJudgeConfig, loadFewshots, judgeOne, QUALITY_DIMENSIONS } from "../evals/lib/judge.mjs";
+import { loadJudgeConfig, loadFewshots, judgeOne, judgeChain, QUALITY_DIMENSIONS } from "../evals/lib/judge.mjs";
 import { summarizeIntent } from "../evals/lib/intentGrading.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -20,7 +20,8 @@ function latestRunDir() {
   return dirs.length ? path.join(runsRoot, dirs[dirs.length - 1]) : null;
 }
 
-const runDir = process.argv[2] ? path.resolve(process.argv[2]) : latestRunDir();
+const runDirArg = process.argv.slice(2).find((arg) => !arg.startsWith("-"));
+const runDir = runDirArg ? path.resolve(runDirArg) : latestRunDir();
 if (!runDir || !fs.existsSync(path.join(runDir, "output.jsonl"))) {
   console.error("找不到 run 目录(或缺 output.jsonl)。先 pnpm eval:run <dataset>");
   process.exit(1);
@@ -55,7 +56,12 @@ const outputs = fs
 // --judge:显式开关才烧 judge 额度(评分段默认零额度);未校准(P/R<0.8)时
 // judge 判决只随报告展示,绝不计入 pass(critique-shadowing 铁律)。
 const useJudge = process.argv.includes("--judge");
+const useChain = process.argv.includes("--causal-chain");
+if (useChain && !useJudge) {
+  throw new Error("--causal-chain requires --judge");
+}
 const judgeCfg = useJudge ? loadJudgeConfig() : null;
+if (useChain && !judgeCfg) throw new Error("Missing causal judge configuration");
 if (useJudge && !judgeCfg) console.error("⚠ --judge 但缺 evals/judge.config.json,跳过 judge");
 const calibrationPath = path.join(repoRoot, "evals", "judge-calibration.json");
 const calibrated = fs.existsSync(calibrationPath) && JSON.parse(fs.readFileSync(calibrationPath, "utf8")).calibrated === true;
@@ -78,6 +84,20 @@ for (const output of outputs) {
       }
     } catch (error) {
       grade.judge = { error: error instanceof Error ? error.message : String(error) };
+    }
+    if (useChain && evalCase.causalChain === true) {
+      try {
+        const beats = createdNodes(output).map((n) => n.prompt || "");
+        grade.causalChain = {
+          ...(await judgeChain(judgeCfg, beats)),
+          countsTowardPass: false,
+        };
+      } catch (error) {
+        grade.causalChain = {
+          error: error instanceof Error ? error.message : String(error),
+          countsTowardPass: false,
+        };
+      }
     }
   }
   if (!byCase.has(output.caseId)) byCase.set(output.caseId, []);
@@ -154,6 +174,7 @@ const scores = {
       reason: t.grade.reason,
       failureReason: t.grade.failureReason,
       judge: t.grade.judge ?? null,
+      causalChain: t.grade.causalChain ?? null,
       tokens: t.output.metrics?.tokens?.totalTokens ?? null,
       artifacts: t.output.eventsRef,
     })),

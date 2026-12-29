@@ -15,6 +15,8 @@ import {
   useLocalProjects,
   type LocalProjectSummary,
 } from './library/localProjectStore'
+import type { RenameProject } from './project/useProjectRenameInput'
+import { applyListedProjectName, applyRenameReceipt, sameProjectInstance } from './project/projectRename'
 import type { WorkbenchProjectPersistenceService } from './project/projectPersistenceService'
 import {
   releaseProjectSession, saveBeforeProjectExit, suspendProjectSession, useProjectLeaveAction, useProjectWindowLifecycle,
@@ -83,6 +85,7 @@ import { markProjectOpenMoment, markProjectOpenStart, measureProjectOpenStage } 
 import { abandonPendingCanvasWrite } from './generationCanvas/events/canvasWriteBoundary'
 import { SurfacePortWireError } from '../../electron/shared/surfacePortBinding'
 import { FeedbackShareHost } from '../ui/community/FeedbackShareHost'
+import { announceSavedCopy, dismissSavedCopy } from './project/workspaceConflictCopies'
 import { openProjectAgentLane } from './project/projectAgentLaneOpen'
 import { useComposerResidentData } from './generationCanvas/nodes/composerResidentData'
 type AppView = 'library' | 'studio'
@@ -144,7 +147,7 @@ export default function NomiStudioApp(): JSX.Element {
   const [view, setView] = React.useState<AppView>('library')
   const [feedback, setFeedback] = React.useState<{ projectId: string | null; message: string } | null>(null)
   const report = React.useCallback((projectId: string | null, message: UserText) => notify({ identity: `project:${projectId ?? 'library'}`, reason: 'operation', level: 'inline', message, type: 'error', present: (value) => setFeedback({ projectId, message: value }) }), [])
-  const { refreshProjects } = useLocalProjects()
+  const { projects, refreshProjects } = useLocalProjects()
   const [activeProject, setActiveProject] = React.useState<LocalProjectSummary | null>(null)
   const settingsDialogController = useSettingsDialogController()
   const [handbookOpened, setHandbookOpened] = React.useState(false)
@@ -163,7 +166,18 @@ export default function NomiStudioApp(): JSX.Element {
   const projectPersistenceUnbindRef = React.useRef<(() => Promise<void>) | null>(null)
   const browserOpenedRef = React.useRef(false)
   const routeProjectId = React.useMemo(() => readProjectIdFromSearch(location.search), [location.search])
-  const activeProjectPersistenceKey = activeProject ? `${activeProject.id}\u0000${activeProject.name}` : ''
+  const [bindingEpoch, bindAgain] = React.useReducer((epoch: number) => epoch + 1, 0)
+  const projectId = activeProject?.id
+  const currentProject = React.useRef(activeProject)
+  React.useLayoutEffect(() => { currentProject.current = activeProject }, [activeProject])
+
+  // 桌面通知和聚焦均由项目库的 SWR 订阅复查。显示新名称不能授权旧草稿跨过一次正文写入。
+  React.useEffect(() => {
+    if (!projectId) return
+    const listed = projects.find(item => item.id === projectId)
+    if (!listed || listed.missing || listed.unreadableReason) return
+    setActiveProject(previous => applyListedProjectName(previous, listed))
+  }, [bindingEpoch, projectId, projects])
   const [projectSurface] = React.useState(() =>
     createProjectCanvasReadSurfaceCoordinator({
       getSurfaceBridge: () => getDesktopBridge()?.surface ?? null,
@@ -319,11 +333,12 @@ export default function NomiStudioApp(): JSX.Element {
           return false
         }
         surfaceEpoch.assertCurrent()
-        activeProjectIdRef.current = hydrated.id
-        setActiveProject(hydrated)
-        surfaceEpoch.assertCurrent()
         const committedBinding = await measureProjectOpenStage('canvas-read-commit', () => surfaceEpoch.commitCanvasRead(hydrated.id))
         surfaceEpoch.assertCurrent()
+        const opened = committedBinding ? service.adoptCommittedBinding(hydrated, committedBinding.binding) : hydrated
+        activeProjectIdRef.current = opened.id
+        setActiveProject(opened)
+        bindAgain()
         if (committedBinding) {
           await openProjectAgentLane(committedBinding.binding, {
             open: (binding) => measureProjectOpenStage('agent-lane-open', () => laneClient.open(binding)),
@@ -425,7 +440,7 @@ export default function NomiStudioApp(): JSX.Element {
   )
 
   // 创建并打开项目的单一编排点（收口创建入口的重复拼装，P1）：
-  // 落地视图 → 建项目 → 刷新库 → hydrate，按 spec 统一走一遍。落地视图是 spec 必填字段，
+  // 取得项目编号 → 刷新库 → 核对打开顺序 → 落地视图 → hydrate。落地视图是 spec 必填字段，
   // 由调用方显式声明（审计 A11）。
   // 桌面端 createLocalProject 经 IPC 落到 ~/Documents/Nomi Projects 自动文件夹，Web 端落
   // localStorage；要绑定自选目录走「打开文件夹」（openWorkspaceFolder，另一条带 rootPath 的路径）。
@@ -434,9 +449,12 @@ export default function NomiStudioApp(): JSX.Element {
   const createAndOpenProject = React.useCallback(
     (spec: ProjectCreationSpec): Promise<ProjectCreationOutcome> =>
       shareInFlight(creationFlightRef, async () => {
-        useWorkbenchStore.getState().setWorkspaceMode(spec.workspaceMode)
+        const sequence = hydrationSequenceRef.current
         const projectId = await spec.project()
         refreshProjects()
+        // 等创建落盘时用户可能已打开别的项目。保留新卡片，不抢回视图。
+        if (sequence !== hydrationSequenceRef.current) return { projectId, opened: false }
+        useWorkbenchStore.getState().setWorkspaceMode(spec.workspaceMode)
         const opened = await openCreatedProject(() => hydrateProject(projectId))
         return { projectId, opened }
       }),
@@ -445,7 +463,7 @@ export default function NomiStudioApp(): JSX.Element {
 
   const newProject = React.useCallback(() => {
     // 「新建项目」：默认位置建项目，落「创作」区（CTA「从一段文字或想法开始」）。
-    void createAndOpenProject({ workspaceMode: 'creation', project: () => createLocalProject().id }).catch((error) => {
+    void createAndOpenProject({ workspaceMode: 'creation', project: async () => (await createLocalProject()).id }).catch((error) => {
       logRendererError('project-create-failed', error)
       report(null, projectOperationFailureText('create', error, t))
     })
@@ -454,7 +472,9 @@ export default function NomiStudioApp(): JSX.Element {
   // 「冬禾护手霜」：第一屏的「改这行字」和工具条的「新手引导」都到这里。他改过的那份还在就开那份。
   const openFirstFilm = React.useCallback(() => {
     void (async () => {
+      const sequence = hydrationSequenceRef.current
       const { ensureFirstFilmProject, editUntouchedEnding } = await import('./onboarding/firstFilmEntry')
+      if (sequence !== hydrationSequenceRef.current) return
       const { opened } = await createAndOpenProject({
         workspaceMode: 'preview',
         project: () => ensureFirstFilmProject(i18n.language === 'en' ? 'en' : 'zh-CN'),
@@ -504,23 +524,6 @@ export default function NomiStudioApp(): JSX.Element {
     [navigate, projectSurface, refreshProjects, report, t],
   )
 
-  // 列表页「双击改名」：只改名不动内容；若改的正是当前打开的项目，同步顶栏显示名（activeProject）。
-  const renameLibraryProject = React.useCallback(
-    async (projectId: string, name: string) => {
-      setFeedback(null)
-      try {
-        const record = await renameLocalProject(projectId, name)
-        if (record && activeProjectIdRef.current === projectId) {
-          setActiveProject((prev) => (prev && prev.id === projectId ? { ...prev, name: record.name } : prev))
-        }
-      } catch (error: unknown) {
-        logRendererError('project-rename-failed', error)
-        report(projectId, projectNotice(t, 'studio.renameFailed'))
-      }
-    },
-    [report, t],
-  )
-
   React.useEffect(() => {
     if (initialHydrationAttemptedRef.current) return
     initialHydrationAttemptedRef.current = true
@@ -551,27 +554,44 @@ export default function NomiStudioApp(): JSX.Element {
       })
   }, [hydrateProject, navigate, routeProjectId])
 
+  React.useEffect(() => () => { if (projectId) dismissSavedCopy(projectId) }, [projectId])
+
+  // 只随打开实例绑定。标题、列表回执、语言变化都不能触发解绑时的正文冲刷。
+  const acceptSaved = React.useEffectEvent((saved: LocalProjectSummary) => {
+    const current = currentProject.current
+    if (!current || !sameProjectInstance(current, saved) || (current.revision !== undefined
+      && (saved.revision === undefined || saved.revision < current.revision ||
+        (saved.revision === current.revision && saved.name !== current.name)))) {
+      refreshProjects()
+      return
+    }
+    setFeedback(previous => previous?.projectId === saved.id ? null : previous)
+    setActiveProject(previous => previous === current ? saved : previous)
+    announceSavedCopy(saved, t, project => createAndOpenProject({ workspaceMode: useWorkbenchStore.getState().workspaceMode, project }))
+  })
+  const reportSaveError = React.useEffectEvent((id: string, error: unknown) => {
+    logRendererError('project-save-failed', error, { trigger: 'autosave' })
+    report(id, projectOperationFailureText('save', error, t))
+  })
   React.useEffect(() => {
-    if (!activeProject?.id) return
+    const opened = currentProject.current
+    if (!opened || opened.id !== projectId) return
+    const opening = hydrationSequenceRef.current
     let disposed = false
+    const current = () => !disposed && opening === hydrationSequenceRef.current && activeProjectIdRef.current === opened.id
     let unbind: (() => Promise<void>) | undefined
     void ensureProjectPersistenceService().then(({ service }) => {
-      if (disposed || activeProjectIdRef.current !== activeProject.id) return
+      if (!current()) return
       const rawUnbind = service.bindProjectPersistence({
-        project: activeProject,
+        project: opened,
         isHydrating: () => hydratingProjectRef.current,
-        canPersist: () => activeProjectIdRef.current === activeProject.id,
+        canPersist: () => activeProjectIdRef.current === opened.id,
         onSaved: (saved) => {
-          setFeedback((previous) => previous?.projectId === saved.id ? null : previous)
-          if (activeProjectIdRef.current === activeProject.id) {
-            setActiveProject(saved)
-          } else {
-            refreshProjects()
-          }
+          if (current()) acceptSaved(saved)
+          else refreshProjects()
         },
         onSaveError: (error) => {
-          logRendererError('project-save-failed', error, { trigger: 'autosave' })
-          report(activeProject.id, projectOperationFailureText('save', error, t))
+          if (current()) reportSaveError(opened.id, error)
         },
       })
       let unbound: Promise<void> | undefined
@@ -585,7 +605,7 @@ export default function NomiStudioApp(): JSX.Element {
       }
       void unbind?.().catch(() => undefined) // onSaveError already reports the failure; React cleanup cannot await.
     }
-  }, [activeProject, activeProjectPersistenceKey, ensureProjectPersistenceService, refreshProjects, report, t])
+  }, [bindingEpoch, ensureProjectPersistenceService, projectId, refreshProjects])
 
   useWorkspaceEvents(view === 'studio' ? activeProject?.id : null, (type) => {
     if (type === 'canvas.updated' || type === 'timeline.updated' || type === 'creation.updated') {
@@ -600,7 +620,7 @@ export default function NomiStudioApp(): JSX.Element {
     try {
       await saveBeforeProjectExit(unbindPersistence)
     } catch (error: unknown) {
-      setActiveProject((project) => project ? { ...project } : project)
+      if (projectPersistenceUnbindRef.current === unbindPersistence) bindAgain()
       throw error
     }
     if (projectPersistenceUnbindRef.current === unbindPersistence) projectPersistenceUnbindRef.current = null
@@ -621,34 +641,25 @@ export default function NomiStudioApp(): JSX.Element {
   }, [navigate, projectSurface, refreshProjects])
   const backToLibrary = useProjectLeaveAction(leaveProject)
 
-  const handleRenameProject = React.useCallback(
-    (newName: string) => {
-      if (!activeProject) return
-      const trimmed = newName.trim() || t('appBar.untitledProject')
-      if (trimmed === activeProject.name) return
-      setFeedback(null)
-      const renamed: LocalProjectSummary = {
-        ...activeProject,
-        name: trimmed,
-      }
-      // Update React state so AppBar reflects the new name immediately
-      setActiveProject(renamed)
-      // Persist the new name with the current in-memory canvas/timeline/document
-      // state (NOT a re-read from disk — that would be stale). This updates the
-      // project file on disk AND publishes the new summary so the project library
-      // card refreshes via SWR.
-      void ensureProjectPersistenceService()
-        .then(async ({ service }) => {
-          const { readCurrentWorkbenchProjectPayload } = await import('./project/workbenchProjectSession')
-          return service.renameProjectAndPersist(renamed, readCurrentWorkbenchProjectPayload())
-        })
-        .catch((error: unknown) => {
-          logRendererError('project-save-failed', error, { trigger: 'rename' })
-          report(renamed.id, projectNotice(t, 'studio.renameFailed'))
-        })
-    },
-    [activeProject, ensureProjectPersistenceService, report, t],
-  )
+  const handleRenameProject: RenameProject = async (target, name, undoOf) => {
+    const opening = hydrationSequenceRef.current
+    const current = () => opening === hydrationSequenceRef.current && !hydratingProjectRef.current
+      && activeProjectIdRef.current === target.id && currentProject.current && sameProjectInstance(currentProject.current, target)
+    const service = projectPersistenceServiceRef.current
+    if (!service || !current()) {
+      refreshProjects()
+      return null
+    }
+    const receipt = await service.renameInSession(target, name, undoOf)
+    if (!receipt) return null
+    const latest = currentProject.current
+    if (!current() || !latest || !applyRenameReceipt(latest, receipt)) {
+      refreshProjects()
+      return null
+    }
+    setActiveProject(previous => previous ? applyRenameReceipt(previous, receipt) ?? previous : previous)
+    return receipt
+  }
 
   const globalBrowserDialog =
     browserOpened || browserMounted ? (
@@ -676,7 +687,7 @@ export default function NomiStudioApp(): JSX.Element {
         projectFeedback={feedback}
         onOpenProject={openProject}
         onDeleteProject={deleteProject}
-        onRenameProject={renameLibraryProject}
+        onRenameProject={renameLocalProject}
         onNewProject={() => void newProject()}
         onOpenFolder={() => void openWorkspaceFolder()}
         onRevealProjectFolder={revealProjectFolder}
@@ -702,6 +713,7 @@ export default function NomiStudioApp(): JSX.Element {
           }
           projectId={activeProject?.id ?? null}
           projectName={activeProject?.name}
+          renameTarget={activeProject}
           onBackToLibrary={backToLibrary}
           onOpenSettings={settingsDialogController.openDefaultSettings}
           onRenameProject={handleRenameProject}

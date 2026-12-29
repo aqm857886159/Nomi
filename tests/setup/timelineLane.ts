@@ -6,7 +6,8 @@ import { createPiTimelineReadTransportAdapter, createPiTimelineWriteTransportAda
 import type { GenerationCanvasNode } from '../../src/workbench/generationCanvas/model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../../src/workbench/generationCanvas/store/generationCanvasStore'
 import { createTimelineHistory } from '../../src/workbench/history/historyMiddleware'
-import { executeTimelineReadTarget, executeTimelineWriteTarget, type TimelineWriteTargetExecution } from '../../src/workbench/timeline/agent/timelineCapabilityTarget'
+import { executeTimelineWriteTarget, type TimelineWriteTargetExecution } from '../../src/workbench/timeline/agent/timelineCapabilityTarget'
+import { readTimelineSurface } from '../../src/workbench/timeline/agent/timelineFilm'
 import { loadTimeline } from '../../src/workbench/timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
 import { createLaneEditMemory } from '../../electron/agentLane/laneEditMemory'
@@ -52,9 +53,9 @@ export async function openTimelineLane(beside: readonly LaneToolDescriptor[] = [
   const { binding } = await openAndCommit(registry, owner, { projectId: 'project-a', suspension: registry.suspend(owner, { surfaceInstanceId: 'surface' }) })
   const executor = createMainCapabilityExecutorRegistry({
     resolveCanvasReadPort: async () => ({ read: async () => ({}) }),
-    resolveTimelineReadPort: async () => ({ read: async ({ input }) => {
+    resolveTimelineReadPort: async () => ({ read: async ({ input, signal }) => {
       if (!readable) throw new Error('读不到')
-      return executeTimelineReadTarget(input as Parameters<typeof executeTimelineReadTarget>[0])
+      return readTimelineSurface({ input: input as Parameters<typeof readTimelineSurface>[0]['input'], projectId: 'project-a', signal })
     } }),
     resolveTimelineWritePort: async () => ({ write: async (request) => executeTimelineWriteTarget({ ...request, projectId: 'project-a', assertCurrent: () => undefined } as unknown as TimelineWriteTargetExecution) }),
   })

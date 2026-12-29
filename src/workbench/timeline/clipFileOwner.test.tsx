@@ -63,7 +63,7 @@ function Watched({ children }: { children: React.ReactNode }): React.ReactNode {
 }
 const Track = () => {
   const clips = useWorkbenchStore((state) => state.timeline.tracks).flatMap((track) => track.clips)
-  return <TooltipProvider>{clips.map((clip) => <TimelineClip key={clip.id} clip={clip} />)}</TooltipProvider>
+  return <TooltipProvider>{clips.map((clip) => <TimelineClip key={clip.id} clip={clip} role="main" />)}</TooltipProvider>
 }
 const Stage = () => <PreviewStagePlayer timeline={useWorkbenchStore((state) => state.timeline)} aspectRatio="16:9" />
 

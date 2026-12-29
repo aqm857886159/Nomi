@@ -8,12 +8,20 @@ import {
   admitMediaImport,
   diskLimitBytes,
   formatMediaBytes,
+  mediaKindForImport,
   type MediaImportSurfaceId,
 } from './mediaImportPolicy'
 
 const SURFACES = Object.keys(MEDIA_IMPORT_SURFACES) as MediaImportSurfaceId[]
 
 describe('媒体导入准入 owner', () => {
+  it('预检与入库按已知后缀认格式，未知时才用 MIME，不把未知文件当图片', () => {
+    expect(mediaKindForImport('scene.GLB', 'image/png')).toBe('model3d')
+    expect(mediaKindForImport('story.md', '')).toBe('text')
+    expect(mediaKindForImport('无后缀', 'application/pdf; charset=utf-8')).toBe('document')
+    expect(mediaKindForImport('unknown.bin', 'application/octet-stream')).toBeNull()
+  })
+
   it('project storage accepts document artifacts without expanding media library placement', () => {
     for (const kind of ['text', 'document'] as const) {
       expect(admitMediaImport('project-storage' as MediaImportSurfaceId, { kind, sizeBytes: 100 }, null).ok).toBe(true)

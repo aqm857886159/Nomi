@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { LaneCommandFailure, laneFailureText, providerFailureText, providerFailureIsUnclassified, takeUnclassifiedProviderFailures, LANE_ERROR_TEXT_KEY, assistantFaultProblem } from './laneCommandFailure'
 import { classifyGenerationError } from '../../observability/classifyError'
 import { leaksInternals } from '../resident/residentToolText'
+import { laneErrorCodeOf } from '../../../../electron/shared/agentLane/laneErrorCodes'
 import { LANE_ERROR_CODES } from '../../../../electron/shared/observability/errorTaxonomy'
 import { zhAgentLaneError, enAgentLaneError } from '../../../i18n/locales/agentLaneError'
 import i18n from '../../../i18n'
@@ -20,6 +21,15 @@ import { modelCallFailure } from '../../../../electron/ai/runtimeVendorError'
 const key = (k: string) => k
 
 describe('lane failure → 界面文案', () => {
+  it('explains private storage failures without exposing the path', () => {
+    const code = laneErrorCodeOf(Object.assign(new Error('agent_lane_conversation_private_access'), { code: 'permission_denied' }))
+    expect(code).toBe('agent_lane_conversation_private_access')
+    const shown = laneFailureText(new LaneCommandFailure(code, 'secret/project/path'), key)
+    expect(shown).toBe(LANE_ERROR_TEXT_KEY.agent_lane_conversation_private_access)
+    expect(zhAgentLaneError.agent_lane_conversation_private_access).toContain('权限')
+    expect(enAgentLaneError.agent_lane_conversation_private_access).toContain('permissions')
+  })
+
   it('报障现场：正在打开对话时的拒绝，出的是码的文案，不是主进程那句英文', () => {
     const shown = laneFailureText(
       new LaneCommandFailure('agent_lane_opening', 'The agent is opening a conversation. Try again after it opens.'),

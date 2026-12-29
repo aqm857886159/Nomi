@@ -484,7 +484,7 @@ describe("Run-owned paid generation authorization", () => {
       commandPrefix: "test-authority",
       display: { model: "fixture-model" },
       now: () => NOW,
-      confirm: async () => ({ confirmed: false }),
+      confirm: async () => ({ confirmed: false, declined: true }),
     });
 
     expect(decision.approved).toBe(false);

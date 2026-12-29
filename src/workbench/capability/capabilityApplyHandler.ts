@@ -36,7 +36,7 @@ import { handleMultiShotCanvasLandingOp } from './multiShotCanvasLanding'
 import { isCanvasDocument } from '../../../electron/shared/canvas/externalCanvasWrite'
 import { readTimelineSurface } from '../timeline/agent/timelineFilm'
 import { timelineReadSemanticInputSchema } from '../../../electron/shared/agentCapabilities/timelineRead'
-import { executeTimelineReadTarget, executeTimelineWriteTarget, previewTimelineEditPlan } from '../timeline/agent/timelineCapabilityTarget'
+import { executeTimelineWriteTarget, previewTimelineEditPlan } from '../timeline/agent/timelineCapabilityTarget'
 import { executeAssetReadTarget, executeExportReadTarget } from '../timeline/agent/phase4CapabilityTargets'
 import { executeCanonicalCanvasPlanPatch } from './canonicalCanvasPlanPatch'
 import { projectSavedForReceipt } from './projectSavedForReceipt'
@@ -45,6 +45,8 @@ import { presentStoryboard } from './storyboardPresent'
 import { directorPreviewBlocksOp } from './directorPreviewBlocksOp'
 import { resolveCanvasAssetIdsOp } from '../timeline/agent/mediaToolCall'
 import { handOverShotsOp } from './productionHandOverShotsOp'
+import { AREA_EDIT_OP, AREA_EDIT_WITHDRAW_OP } from '../../../electron/shared/agentCapabilities/areaEdit'
+import { editAreaForAgent, withdrawAreaEdit } from '../generationCanvas/regionEdit/regionEditForAgent'
 import { CANVAS_SHOTS_WITHDRAWN_OP, HAND_OVER_SHOTS_OP, type CanvasShotsWithdrawnNotice } from '../../../electron/shared/contracts/canvasHandOver'
 import { settleWithdrawnShots } from '../generationCanvas/runner/generationQueueStore'
 import { CANVAS_SHOT_SETTLED_OP, parseCanvasShotSettledNotice } from '../../../electron/shared/canvas/canvasShotSettled'
@@ -296,25 +298,14 @@ function externalGraphPatch(data: CapabilityData) {
 }
 
 async function readTimeline(data: CapabilityData, projectId: string, loaded: ProjectExecutionContext | null) {
-  if (data.operation === 'preview_timeline') {
-    if (!loaded || loaded.binding.projectId !== projectId) throw new SurfacePortWireError('project_binding_stale')
-    const input = timelineReadSemanticInputSchema.parse({ operation: data.operation, startFrame: data.startFrame, endFrame: data.endFrame })
-    const result = await readTimelineSurface({ input, projectId, signal: loaded.signal })
-    loaded.assertCurrent()
-    return result
-  }
-  return executeTimelineReadTarget(
-    data.operation === 'inspect_timeline_range'
-      ? {
-          operation: 'inspect_timeline_range',
-          startFrame: data.startFrame,
-          endFrame: data.endFrame,
-        } as Parameters<typeof executeTimelineReadTarget>[0]
-      : timelineReadSemanticInputSchema.parse({
-          operation: 'read_timeline',
-          ...(data.offset !== undefined ? { offset: data.offset } : {}),
-        }) as Parameters<typeof executeTimelineReadTarget>[0],
-  )
+  const { operation, startFrame, endFrame, offset } = data
+  const preview = operation === 'preview_timeline'
+  if (preview && loaded?.binding.projectId !== projectId) throw new SurfacePortWireError('project_binding_stale')
+  const input = timelineReadSemanticInputSchema.parse(preview || operation === 'inspect_timeline_range'
+    ? { operation, startFrame, endFrame } : { operation: 'read_timeline', offset })
+  const result = await readTimelineSurface({ input, projectId, signal: loaded?.signal ?? new AbortController().signal })
+  if (preview) loaded?.assertCurrent()
+  return result
 }
 
 function timelineEditRequest(data: CapabilityData, plan: CapabilityData) {
@@ -450,6 +441,9 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
   if (op === 'canvas.resolve-asset-ids') return resolveCanvasAssetIdsOp(data)
   // Agent 付费卡 / 「直接生成」档把几镜交给画布（D2 第③步）：主进程记了交接、落好了节点，这里开同意并照画布批量那条路发。
   if (op === HAND_OVER_SHOTS_OP) return handOverShotsOp(data)
+  // 助手替他「改一块」：填好图上那份草稿、开口问，等他点头；改口了就收回。
+  if (op === AREA_EDIT_OP) return editAreaForAgent(data)
+  if (op === AREA_EDIT_WITHDRAW_OP) return withdrawAreaEdit(data)
   if (op === 'storyboard.has-design') return hasAgentStoryboardDesign(data)
   if (op === 'storyboard.read-design') return readAgentStoryboardDesign(data)
   if (op === 'storyboard.upsert-design') return withStoryboardRowCosts(data, upsertAgentStoryboardDesign(data))
@@ -509,6 +503,9 @@ async function dispatchBoundCapability(op: string, data: CapabilityData, context
       return confirmSpendFromMainProcess(data as SpendConfirmPayload)
     case 'generation.gate.confirm':
       return confirmGenerationGateForAgent(data as GenerationGateConfirmPayload)
+    case 'generation.gate.withdraw':
+      if (typeof data.challengeId === 'string') useSpendConfirmStore.getState().withdrawChallenge(data.challengeId)
+      return { ok: true }
     case 'plan.confirm':
       return confirmPlanForAgent(data as PlanConfirmPayload)
     case 'provider.remove.confirm':

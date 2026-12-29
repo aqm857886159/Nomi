@@ -3,7 +3,7 @@
 // 替身只有 Electron 的两段管道：IPC（来回各拷一份）和 contextBridge（错误只剩一句话），好让测试把某一次往返停在半路。
 import fs from 'node:fs'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { makeTempDir } from '../../../scripts/_test-temp.mjs'
 
 const main = vi.hoisted(() => ({ root: '', askCreator: async (): Promise<boolean> => true }))
@@ -37,7 +37,19 @@ import { canvasReadSurfaceRuntime } from '../../../electron/capabilityCore/canva
 import { createProjectGateway } from '../../../electron/capabilityCore/gateway'
 import { setRendererTarget } from '../../../electron/capabilityCore/rendererBridge'
 import { runtimeBridge } from '../../../electron/preload/runtimeBridge'
-import { projectDirById, readProject, saveProject } from '../../../electron/projects/repository'
+import { listProjects, projectDirById, readProject, saveProject } from '../../../electron/projects/repository'
+import { projectSaveRequestSchema, type ProjectSaveCommand } from '../../../electron/shared/contracts/projectSave'
+import type { ProjectBinding } from '../../../electron/shared/projectBinding'
+import { registerOnboardingDemoAssetSourceDir } from '../../../electron/onboarding/demoAssetSource'
+import { ensureWorkspaceProjectIdentity } from '../../../electron/workspace/workspaceProjectIdentity'
+import { bindWorkspaceLocation } from '../../../electron/workspace/workspaceRegistry'
+import { inspectWorkspaceSync, workspaceFingerprint } from '../../../electron/workspace/workspaceSync'
+import type { WorkspaceSyncBaseline } from '../../../electron/workspace/workspaceSyncBaseline'
+import { inspectProjectsSyncBatch } from '../../../electron/workspace/workspaceSyncIpc'
+import { seedOldUserData } from '../../../tests/world'
+import { replicateProject } from '../../../tests/world/replicateProject'
+import type { WorkbenchProjectSummary } from '../project/projectRecordSchema'
+import { applyRenameReceipt, sameProjectInstance } from '../project/projectRename'
 import { readProjectForOpening } from '../../../electron/projects/projectOpenRead'
 import { handleDocumentEditConfirmation } from '../../../electron/capabilityCore/mcpDocumentConfirmation'
 import { getWorkspaceRepositoryDeps } from '../../../electron/runtimePaths'
@@ -70,6 +82,15 @@ async function passGate(step: Step): Promise<void> {
   await gate.released
 }
 
+type OpeningTrace = {
+  onHydrated?: () => void
+  before?: WorkbenchProjectSummary
+  binding?: ProjectBinding
+  active?: WorkbenchProjectSummary
+  saved?: WorkbenchProjectSummary
+}
+const sent: ProjectSaveCommand[] = []
+
 function createWindow() {
   // 关掉的窗口不再算数：一条测试没收拾好，不连累下一条。
   let live = true
@@ -101,7 +122,7 @@ function createWindow() {
   const service = createWorkbenchProjectPersistenceService({ setActiveProject: (project) => { activeId = project?.id ?? null }, isActiveProject: (id) => id === activeId })
   return {
     /** 次序照 NomiStudioApp 的 hydrateProject：先存完上一个再交接 → 登记并读盘 → 提交 → 接上自动保存。 */
-    async open(projectId: string): Promise<boolean> {
+    async open(projectId: string, trace?: OpeningTrace): Promise<boolean> {
       hydrating = true
       let opening: Awaited<ReturnType<typeof suspendProjectSession>> | null = null
       try {
@@ -109,11 +130,19 @@ function createWindow() {
         activeId = null
         const project = await service.hydrateProject(projectId, opening)
         if (!project) return false
-        activeId = project.id
-        await opening.commitCanvasRead(project.id)
+        if (trace) trace.before = { ...project }
+        trace?.onHydrated?.()
+        const committed = await opening.commitCanvasRead(project.id)
+        const active = committed ? service.adoptCommittedBinding(project, committed.binding) : project
+        activeId = active.id
+        if (trace) {
+          trace.binding = committed?.binding
+          trace.active = active
+        }
         await passGate('autosaveOn') // 真窗口要等 React 下一次提交才接上自动保存
         const bound = service.bindProjectPersistence({
-          project, isHydrating: () => hydrating, canPersist: () => activeId === project.id, onSaved: () => {}, onSaveError: (error) => { throw error },
+          project: active, isHydrating: () => hydrating, canPersist: () => activeId === project.id,
+          onSaved: (saved) => { if (trace) trace.saved = saved }, onSaveError: (error) => { throw error },
         })
         let unbound: Promise<void> | undefined
         unbind = () => (unbound ??= bound())
@@ -140,6 +169,7 @@ function createWindow() {
       setWorkbenchDocument({ ...current, contentJson: { type: 'doc', content: [...blocksIn(current.contentJson), paragraph(text)] }, updatedAt: Date.now() })
     },
     autosave: persistActiveWorkbenchProjectNow,
+    rename: service.renameInSession,
     dispose(): void { live = false; unregister() },
   }
 }
@@ -154,7 +184,8 @@ const MINE = 'shot-1'
 async function projectWithOneShot(name: string): Promise<string> {
   const { id } = createNamedProject(name)
   const record = readProject(id)!
-  await saveProject(id, { ...record, payload: { ...(record.payload as object), generationCanvas: {
+  if (record.revision === undefined) throw new Error('Missing fixture project revision')
+  await saveProject(id, { kind: 'content', baseRevision: record.revision, payload: { ...(record.payload as object), generationCanvas: {
     nodes: [{ id: MINE, kind: 'text', title: '创作者的镜头', prompt: '原来的字', position: { x: 0, y: 0 }, categoryId: 'shots', shotIndex: 1 }], edges: [], groups: [],
   } } })
   return id
@@ -184,7 +215,8 @@ const script = (id: string, content: Block[]): DiskDocument & { version: 1 } => 
 async function projectWithScripts(name: string, payload: Record<string, unknown>): Promise<string> {
   const id = await projectWithOneShot(name)
   const record = readProject(id)!
-  await saveProject(id, { ...record, payload: { ...(record.payload as object), ...payload } })
+  if (record.revision === undefined) throw new Error('Missing fixture project revision')
+  await saveProject(id, { kind: 'content', baseRevision: record.revision, payload: { ...(record.payload as object), ...payload } })
   return id
 }
 const oneScript = (name: string) => projectWithScripts(name, { workbenchDocuments: [script('doc-1', FORMATTED)], activeDocumentId: 'doc-1' })
@@ -194,6 +226,7 @@ const textOf = (blocks: Block[]) => JSON.stringify(blocks)
 
 let nomi: ReturnType<typeof createWindow>
 beforeEach(() => {
+  sent.length = 0
   main.root = makeTempDir('nomi-external-while-opening-')
   main.askCreator = async () => true
   fs.mkdirSync(path.join(main.root, 'userData'), { recursive: true })
@@ -207,10 +240,12 @@ beforeEach(() => {
     }) }, projects: {
       readAsync: async (id: string) => structuredClone(readProject(id)),
       listAsync: async () => [],
-      save: async (id: string, record: unknown) => {
-        const saved = structuredClone(record)
+      save: async (id: string, input: unknown) => {
+        const request = structuredClone([id, input])
         await passGate('save')
-        return { ok: true, value: structuredClone(await saveProject(id, saved)) }
+        const [, command] = projectSaveRequestSchema.parse(request)
+        sent.push(command)
+        return { ok: true, value: structuredClone(await saveProject(id, command)) }
       },
     } },
     localStorage: { getItem: () => null, setItem: () => {} },
@@ -229,6 +264,343 @@ afterEach(async () => {
   setMainWindow(null)
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
+})
+
+describe('first opening a project without a UUID', () => {
+  it('refuses to commit a byte-identical v0.20 copy substituted at the same path after reading', async () => {
+    const world = seedOldUserData('projects/v0.20.0-library')
+    onTestFinished(() => { world.cleanup() })
+    main.root = path.join(world.rootDir, 'old-user')
+    vi.stubEnv('NOMI_SETTINGS_DIR', world.settingsDir)
+    vi.stubEnv('NOMI_PROJECTS_DIR', world.projectsDir)
+    const parent = path.join(main.root, 'home', 'Documents', 'Nomi Projects')
+    const temp = fs.realpathSync(world.rootDir)
+    expect(fs.realpathSync(parent)).toBe(path.join(temp, 'old-user', 'home', 'Documents', 'Nomi Projects'))
+    const files = fs.readdirSync(parent, { recursive: true, encoding: 'utf8' })
+      .filter(file => file.endsWith(path.join('.nomi', 'project.json')))
+    expect(files).toHaveLength(1)
+    const file = path.join(parent, files[0]!)
+    const rootPath = path.dirname(path.dirname(file))
+    const backup = path.join(rootPath, '.nomi', 'project.backup.json')
+    expect(fs.realpathSync(rootPath)).toBe(path.join(temp, path.relative(world.rootDir, rootPath)))
+    for (const item of fs.readdirSync(rootPath, { recursive: true, encoding: 'utf8' })) {
+      expect(fs.lstatSync(path.join(rootPath, item)).isSymbolicLink()).toBe(false)
+    }
+    const first = fs.readFileSync(file)
+    const spare = fs.existsSync(backup) ? fs.readFileSync(backup) : null
+    const old = JSON.parse(first.toString('utf8'))
+    const { id, name, revision } = old
+    expect(old).not.toHaveProperty('immutableProjectUuid')
+    expect(old).not.toHaveProperty('projectGeneration')
+    if (spare) expect(JSON.parse(spare.toString('utf8'))).not.toHaveProperty('immutableProjectUuid')
+    bindWorkspaceLocation(world.settingsDir, { id, name, rootPath })
+
+    // A 和 B 故意逐字节相同，旧目录仍保留，文件号不能复用。副本不进默认项目库。
+    const held = path.join(temp, 'read-original-A')
+    const copy = path.join(temp, 'replacement-B')
+    fs.mkdirSync(copy)
+    const inode = (dir: string) => fs.statSync(dir, { bigint: true }).ino
+    const a = inode(rootPath)
+    const b = inode(copy)
+    expect(b).not.toBe(a)
+    const same = (source: string, bytes: Buffer | null) =>
+      bytes === null ? !fs.existsSync(source) : fs.existsSync(source) && bytes.equals(fs.readFileSync(source))
+    const trace: OpeningTrace = {}
+    const openReply = holdNext('openReply')
+    const opening = nomi.open(id, trace).then(
+      opened => ({ opened, error: undefined }),
+      (error: unknown) => ({ opened: undefined, error }),
+    )
+    let result: Awaited<typeof opening>
+    try {
+      await Promise.race([openReply.reached, opening.then(() => { throw new Error('open ended before its read reply') })])
+      expect(presence(id)).toBe('opening')
+      expect(same(file, first)).toBe(true)
+      fs.renameSync(rootPath, held)
+      fs.renameSync(copy, rootPath)
+      // 保持整份原件和 .nomi 目录实例不动，只替换外层目录。
+      for (const name of fs.readdirSync(held)) fs.renameSync(path.join(held, name), path.join(rootPath, name))
+      expect(inode(held)).toBe(a)
+      expect(inode(rootPath)).toBe(b)
+      expect(same(file, first)).toBe(true)
+      expect(same(backup, spare)).toBe(true)
+    } finally {
+      openReply.release()
+      result = await opening
+    }
+    // 即使旧实现错误地发了凭据，也要在 afterEach 收窗前留下 B 是否被补写的证据。
+    expect.soft(same(file, first), 'replacement project.json unchanged').toBe(true)
+    expect.soft(same(backup, spare), 'replacement backup unchanged, including absence').toBe(true)
+    expect.soft(trace.before).toMatchObject({ id, rootPath, revision, nativeDirectoryInstance: expect.any(String) })
+    expect.soft(trace.before?.immutableProjectUuid).toBeUndefined()
+    expect.soft(trace.before?.projectGeneration).toBeUndefined()
+    expect.soft(result.opened).toBeUndefined()
+    const refusal = result.error instanceof Error && 'code' in result.error ? result.error.code : result.error
+    expect.soft(String(refusal)).toMatch(/\b(project_identity_unavailable|surface_port_stale)\b/)
+    expect.soft(trace.binding).toBeUndefined()
+    expect.soft(trace.active).toBeUndefined()
+    expect.soft(presence(id)).toBe('closed')
+    expect.soft(sent).toEqual([])
+  })
+
+  const mediaExample = 'v0.18.0-robot-example'
+  async function registeredOldProject(group: string) {
+    const world = seedOldUserData('projects/' + group)
+    onTestFinished(() => {
+      registerOnboardingDemoAssetSourceDir(null)
+      world.cleanup()
+    })
+    main.root = path.join(world.rootDir, 'old-user')
+    vi.stubEnv('NOMI_SETTINGS_DIR', world.settingsDir)
+    vi.stubEnv('NOMI_PROJECTS_DIR', world.projectsDir)
+    if (group === mediaExample) registerOnboardingDemoAssetSourceDir(() => path.resolve('resources/onboarding-demo'))
+    const parent = group === 'v0.20.0-library' ? path.join(main.root, 'home', 'Documents', 'Nomi Projects') : world.projectsDir
+    const files = fs.readdirSync(parent, { recursive: true, encoding: 'utf8' })
+      .filter(file => file.endsWith(path.join('.nomi', 'project.json')))
+    expect(files).toHaveLength(1)
+    const file = path.join(parent, files[0])
+    const rootPath = path.dirname(path.dirname(file))
+    const backup = path.join(path.dirname(file), 'project.backup.json')
+    const read = (source = file) => JSON.parse(fs.readFileSync(source, 'utf8'))
+    const old = read()
+    const { id, name, revision } = old
+    expect(old).not.toHaveProperty('immutableProjectUuid')
+    expect(old).not.toHaveProperty('projectGeneration')
+    if (fs.existsSync(backup)) expect(read(backup)).not.toHaveProperty('immutableProjectUuid')
+    bindWorkspaceLocation(world.settingsDir, { id, name, rootPath })
+    // 首登和实际库卡片一样，先核真实清单。否则「没有登记」也会单独挡住改名。
+    const cards = await inspectProjectsSyncBatch(world.settingsDir, [id], { rootPathOf: () => rootPath })
+    expect(cards[id]?.observedRevision).toBe(revision)
+    expect(read()).toEqual(old)
+
+    // 查磁盘原件，不能用会补记或采纳 pending 的检查代替。
+    const registered = (): WorkspaceSyncBaseline =>
+      read(path.join(world.settingsDir, 'workspace-sync-baseline.json')).projects[id]
+    const hash = () => workspaceFingerprint(fs.readFileSync(file))
+    function confirmed(atRevision: number) {
+      const entry = registered()
+      expect(entry).toMatchObject({ rootPath, revision: atRevision, contentHash: hash() })
+      expect(entry).not.toHaveProperty('pending')
+      return entry
+    }
+    return { id, name, rootPath, file, backup, old, revision, read, registered, hash, confirmed }
+  }
+
+  type OldProject = Awaited<ReturnType<typeof registeredOldProject>>
+
+  /** 沿 workspaceSyncConflict.test 的 beforeStage，在写正本临时文件前读取已经落盘的预记。 */
+  async function listMediaProject(project: OldProject, replaceBeforePublish?: () => void) {
+    const { id, revision, rootPath, file, registered, hash } = project
+    const a = project.confirmed(1)
+    const canonical = fs.realpathSync(file)
+    const prefix = path.join(path.dirname(canonical), '.' + path.basename(canonical) + '.')
+    const open = fs.open.bind(fs) as (...args: unknown[]) => void
+    const observations: { before: string; prior: WorkspaceSyncBaseline }[] = []
+    const observer = vi.spyOn(fs, 'open').mockImplementation(((...args: unknown[]) => {
+      if (observations.length || !String(args[0]).startsWith(prefix)) return open(...args)
+      void Promise.resolve().then(() => {
+        observations.push({ before: hash(), prior: registered() })
+        replaceBeforePublish?.()
+      }).then(() => open(...args), args.at(-1) as (error: Error) => void)
+    }) as typeof fs.open)
+    try {
+      const card = (await listProjects()).find(item => item.id === id)
+      expect(card).toMatchObject({ id, rootPath, missing: false })
+      if (!replaceBeforePublish) expect(card).toMatchObject({ revision, nativeDirectoryInstance: expect.any(String) })
+    } finally {
+      observer.mockRestore()
+    }
+    expect(observations).toHaveLength(1)
+    const { before, prior } = observations[0]!
+    expect(before).toBe(a.contentHash)
+    const staged = prior.pending?.contentHash
+    expect(staged).toMatch(/^[a-f0-9]{64}$/)
+    expect(staged).not.toBe(before)
+    expect(prior).toEqual({ ...a, pending: { revision, contentHash: staged } })
+    return staged
+  }
+
+  async function firstRename(group: string, fromLibrary = false) {
+    const project = await registeredOldProject(group)
+    const { id, name, rootPath, revision, read, old, backup, confirmed } = project
+    let listed: WorkspaceSyncBaseline | undefined
+    if (fromLibrary) {
+      const staged = await listMediaProject(project)
+      listed = confirmed(1)
+      expect(listed.contentHash).toBe(staged)
+      expect(read()).not.toHaveProperty('immutableProjectUuid')
+      expect(read()).not.toHaveProperty('projectGeneration')
+      const media = await inspectWorkspaceSync(rootPath, id, listed)
+      expect(media).toMatchObject({ status: 'ready', missingAssetCount: 0 })
+      expect(media.referencedAssetCount).toBeGreaterThan(0)
+    }
+
+    // 直接打开和先列库都要得到同一份已迁媒体、尚无 UUID 的 B。
+    let prepared: ReturnType<typeof read>
+    const trace: OpeningTrace = { onHydrated: () => {
+      prepared = read()
+      if (listed) expect(confirmed(1)).toEqual(listed)
+    } }
+    expect(await nomi.open(id, trace)).toBe(true)
+    expect(prepared).toMatchObject({ id, name, revision })
+    expect(prepared).not.toHaveProperty('immutableProjectUuid')
+    if (group === 'v0.20.0-library') expect(prepared).toEqual(old)
+    else {
+      const originalPayload = JSON.stringify(old.payload)
+      expect(originalPayload).toContain('file:///Applications/Nomi.app')
+      const migratedPayload = JSON.stringify(prepared.payload)
+      expect(migratedPayload).toContain('nomi-local://asset/')
+      expect(migratedPayload).not.toContain('file:///Applications/Nomi.app')
+    }
+    expect(trace.before).toMatchObject({ id, rootPath, revision, nativeDirectoryInstance: expect.any(String) })
+    expect(trace.before?.immutableProjectUuid).toBeUndefined()
+    expect(trace.before?.projectGeneration).toBeUndefined()
+    const binding = trace.binding!
+    expect(binding).toMatchObject({ projectId: id, immutableProjectUuid: expect.any(String), projectGeneration: 1 })
+    const identity = { id, immutableProjectUuid: binding.immutableProjectUuid, projectGeneration: binding.projectGeneration }
+    expect(read()).toMatchObject({ ...identity, name, revision, payload: prepared.payload })
+    expect(read(backup)).toMatchObject(identity)
+    if (listed) expect(confirmed(1).contentHash).not.toBe(listed.contentHash)
+
+    // 即使旧窗口第一笔改名失败，也让下一笔正文真正落盘，证明到底丢的是哪一份回执。
+    const nextName = name + ' B1'
+    const opened = trace.active!
+    let rejected: unknown
+    const receipt = await nomi.rename(opened, nextName).catch((error: unknown) => { rejected = error; return null })
+    const afterRename = read()
+    if (listed) confirmed(2)
+    const active = receipt ? applyRenameReceipt(opened, receipt)! : opened
+    const state = useWorkbenchStore.getState()
+    const resolution = state.timeline.resolution === '720p' ? '1080p' : '720p'
+    state.setCompositionResolution(resolution)
+    await nomi.autosave()
+    const disk = read()
+    expect(disk).toMatchObject({ ...identity, payload: { timeline: { resolution } } })
+    expect(trace.saved).toMatchObject({ ...identity, rootPath, revision: disk.revision })
+    // NomiStudioApp.acceptSaved 接回执时使用的实例、路径和版本条件。
+    expect.soft(sameProjectInstance(active, trace.saved!)).toBe(true)
+    expect.soft(trace.saved!.nativeDirectoryInstance).toBe(trace.before!.nativeDirectoryInstance)
+    expect.soft(rejected).toBeUndefined()
+    expect.soft(opened).toMatchObject({ ...identity, rootPath, revision })
+    expect.soft(opened.nativeDirectoryInstance).toBe(trace.before!.nativeDirectoryInstance)
+    expect.soft(sent.find(item => item.kind === 'rename')).toMatchObject({
+      expectedBinding: binding, expectedRootPath: rootPath, expectedRootInstance: trace.before!.nativeDirectoryInstance,
+    })
+    expect.soft(receipt).toMatchObject({ expectedBinding: binding, parentRevision: revision, revision: revision + 1, name: nextName })
+    expect.soft(afterRename).toMatchObject({ ...identity, name: nextName, revision: revision + 1, payload: prepared.payload })
+    expect.soft(sent.find(item => item.kind === 'content')).toMatchObject({
+      baseRevision: revision + 1, expectedRootPath: rootPath, expectedBinding: binding, expectedRootInstance: trace.before!.nativeDirectoryInstance,
+    })
+    expect(active).toMatchObject({ ...identity, rootPath, name: nextName, revision: revision + 1 })
+    expect(disk).toMatchObject({ name: nextName, revision: revision + 2 })
+    expect(trace.saved).toMatchObject({ name: nextName, revision: revision + 2 })
+    expect(trace.saved!.revision).toBeGreaterThan(active.revision!)
+    if (listed) confirmed(3)
+  }
+
+  it.each(['v0.20.0-library', mediaExample])('keeps the committed identity through the first rename and autosave (%s)',
+    group => firstRename(group))
+
+  it('rejects autosave to a different UUID at the opened path with the same id and revision', async () => {
+    const { id, rootPath, file, backup, revision, read, confirmed } = await registeredOldProject('v0.20.0-library')
+    const trace: OpeningTrace = {}
+    expect(await nomi.open(id, trace)).toBe(true)
+    const binding = trace.binding!
+    expect(binding).toMatchObject({ projectId: id, immutableProjectUuid: expect.any(String), projectGeneration: 1 })
+    const original = { id, revision, immutableProjectUuid: binding.immutableProjectUuid, projectGeneration: 1 }
+    expect(read()).toMatchObject(original)
+    confirmed(revision)
+    const table = path.join(getWorkspaceRepositoryDeps().settingsRoot, 'workspace-sync-baseline.json')
+    const registration = fs.readFileSync(table)
+
+    // 同一旧库独立安装两次，由产品各自补齐身份，不改写清单或登记表。
+    const remote = seedOldUserData('projects/v0.20.0-library')
+    onTestFinished(() => { remote.cleanup() })
+    const other = path.join(remote.rootDir, 'old-user', path.relative(main.root, rootPath))
+    const b = await ensureWorkspaceProjectIdentity(other, { settingsRoot: remote.settingsDir })
+    expect(b.immutableProjectUuid).not.toBe(binding.immutableProjectUuid)
+    const replacement = { ...original, immutableProjectUuid: b.immutableProjectUuid }
+    expect(read(workspaceProjectFile(other))).toMatchObject(replacement)
+
+    // 两个用户独立安装同一旧库，没有手写或修改任何项目文件。
+    const bytes = (root: string) => [file, backup].map(item => fs.readFileSync(path.join(root, path.relative(rootPath, item))))
+    const aBytes = bytes(rootPath), bBytes = bytes(other)
+    const swap = () => {
+      const held = path.join(main.root, 'parked-original')
+      fs.renameSync(rootPath, held)
+      fs.renameSync(other, rootPath)
+      fs.renameSync(held, other)
+    }
+    const state = useWorkbenchStore.getState()
+    const resolution = state.timeline.resolution === '720p' ? '1080p' : '720p'
+    swap()
+    try {
+      expect(read()).toMatchObject(replacement)
+      state.setCompositionResolution(resolution)
+      const refused = await nomi.autosave().then(() => null, (error: unknown) => error)
+      expect.soft(refused).toMatchObject({ message: expect.stringMatching(/^(project_binding_stale|Workspace folder changed)$/) })
+      expect.soft(sent).toHaveLength(1)
+      expect.soft(sent[0]).toMatchObject({
+        kind: 'content', expectedRootPath: rootPath, expectedBinding: binding, baseRevision: revision,
+        payload: { timeline: { resolution } },
+      })
+      expect.soft(trace.saved).toBeUndefined()
+      expect.soft(bytes(other).every((val, i) => val.equals(aBytes[i]))).toBe(true)
+      expect.soft(bytes(rootPath).every((val, i) => val.equals(bBytes[i]))).toBe(true)
+      expect.soft(registration.equals(fs.readFileSync(table))).toBe(true)
+    } finally {
+      swap()
+    }
+    await nomi.autosave()
+    expect(read()).toMatchObject({ ...original, revision: revision + 1, payload: { timeline: { resolution } } })
+    confirmed(revision + 1)
+    expect(bytes(other)).toEqual(bBytes)
+  })
+
+  it('v0.18 media listing commits the original bytes before first rename and autosave', () => firstRename(mediaExample, true))
+
+  it.each(['before listing', 'during publication'])('v0.18 media listing rejects a same-revision replacement %s', async when => {
+    const project = await registeredOldProject(mediaExample)
+    const { id, name, file, rootPath, read, confirmed, registered } = project
+    const a = confirmed(1)
+    // 第二份是真实旧库的另一份安装。ID、版号和正文都相同，展开后只有原库地址不同。
+    const remote = seedOldUserData('projects/' + mediaExample)
+    onTestFinished(() => { remote.cleanup() })
+    const from = path.join(remote.projectsDir, path.basename(rootPath))
+    const source = workspaceProjectFile(from)
+    const replacement = read(source)
+    expect(replacement.lastKnownRootPath).not.toBe(project.old.lastKnownRootPath)
+    expect(replacement).toEqual({ ...project.old, lastKnownRootPath: replacement.lastKnownRootPath })
+    const external = fs.readFileSync(source)
+    expect(workspaceFingerprint(external)).not.toBe(a.contentHash)
+    let delivered = false
+    const deliver = () => {
+      replicateProject(from, rootPath)
+      delivered = true
+    }
+    if (when === 'during publication') {
+      await listMediaProject(project, deliver)
+    } else {
+      deliver()
+      expect((await listProjects()).find(card => card.id === id)).toMatchObject({ id, revision: 1, rootPath, missing: false })
+    }
+    expect(delivered).toBe(true)
+    expect(fs.readFileSync(file)).toEqual(external)
+    expect(registered()).toEqual(a)
+    expect((await inspectWorkspaceSync(rootPath, id, a)).status).toBe('external-change')
+    if (when === 'during publication') return
+
+    // 补身份允许读出外稿，不授权改名，也不能把它登记为本机写入。
+    const trace: OpeningTrace = {}
+    expect(await nomi.open(id, trace)).toBe(true)
+    expect(trace.active).toMatchObject({ id, rootPath, revision: 1, immutableProjectUuid: expect.any(String) })
+    expect(read()).toMatchObject({ id, name, revision: 1, payload: replacement.payload })
+    const beforeRename = fs.readFileSync(file)
+    await expect(nomi.rename(trace.active!, name + ' blocked')).rejects.toThrow('project_binding_stale')
+    expect(sent.find(item => item.kind === 'rename')).toMatchObject({ expectedBinding: trace.binding, expectedRootPath: rootPath })
+    expect(fs.readFileSync(file)).toEqual(beforeRename)
+    expect(registered()).toEqual(a)
+  })
 })
 
 describe('an outside write that meets the creator opening the same project', () => {
@@ -304,7 +676,7 @@ describe('an outside write that meets the creator opening the same project', () 
     const opening = app.slice(app.indexOf('const hydrateProject = '), app.indexOf('[ensureProjectPersistenceService, navigate, projectSurface'))
     const steps = [
       'await suspendProjectSession(projectSurface,', 'projectPersistenceUnbindRef.current)', 'await hydrateWorkbenchProjectWithRecovery(',
-      'commitCanvasRead(hydrated.id)', '} finally {', 'await opening?.releaseUnlessCommitted()',
+      'commitCanvasRead(hydrated.id)', 'service.adoptCommittedBinding(hydrated, committedBinding.binding)', 'setActiveProject(opened)', '} finally {', 'await opening?.releaseUnlessCommitted()',
     ].map((step) => opening.indexOf(step))
     expect(steps).not.toContain(-1)
     expect(steps).toEqual([...steps].sort((a, b) => a - b))
@@ -468,7 +840,11 @@ describe('an outside write into the script', () => {
     const id = await oneScript('两个写者')
     const record = readProject(id)!
     const theirs = [...FORMATTED, paragraph('先存的一段')]
-    const saving = saveProject(id, { ...record, payload: { ...(record.payload as object), workbenchDocuments: [script('doc-1', theirs)] } })
+    if (record.revision === undefined) throw new Error('Missing fixture project revision')
+    const saving = saveProject(id, {
+      kind: 'content', baseRevision: record.revision,
+      payload: { ...(record.payload as object), workbenchDocuments: [script('doc-1', theirs)] },
+    })
     await Promise.all([saving, writeScript(id, '后加的一段')])
     expect(blocksIn(documentsOnDisk(id)[0].contentJson)).toEqual([...theirs, paragraph('后加的一段')])
   })

@@ -27,8 +27,8 @@ const film = (): TimelineState => loadTimeline({
 }).timeline
 const placeOf = ({ startFrame, endFrame }: { startFrame: number; endFrame: number }) => `${startFrame}-${endFrame}`
 /** 这一条说的是现在时间轴上的哪几段；was 是原来的哪一段（切开只留后半的，编号换了）。 */
-const nowIn = (change: TimelineChange) => change.kind === 'cut' ? [...change.pieces] : change.kind === 'seam' || change.kind === 'removed' ? [] : [change.now]
-const wasIn = (change: TimelineChange) => change.kind === 'seam' || change.kind === 'added' ? [] : [change.was]
+const nowIn = (change: TimelineChange) => change.kind === 'cut' ? [...change.pieces] : change.kind === 'seam' || change.kind === 'removed' || change.kind === 'aspect' ? [] : [change.now]
+const wasIn = (change: TimelineChange) => change.kind === 'seam' || change.kind === 'added' || change.kind === 'aspect' ? [] : [change.was]
 
 describe('改动名单', () => {
   it('随机改一两步：名单空 = 内核说没变；动了的都在上面，没动的一个不提；那一行有话、没有编号', () => {
@@ -150,5 +150,28 @@ describe('放上去、换上去停在哪', () => {
     lands([place([x], 'b')], 'x', 100, afterInsert)
     lands([swap], 'c', 200)
     if (end === 300) lands([{ kind: 'remove', clipIds: ['c'], ripple: true }, place([x])], 'x', 200)
+  })
+})
+
+describe('改画幅的改动名单和创作者摘要', () => {
+  it('点出露黑边的镜头名，并高亮会受影响的几段', () => {
+    const clip = (id: string, label: string, startFrame: number, sourceAspectRatio: number): TimelineClip => ({
+      id, type: 'video', sourceNodeId: `node-${id}`, label, startFrame, endFrame: startFrame + 60,
+      frameCount: 60, offsetStartFrame: 0, offsetEndFrame: 0, sourceAspectRatio,
+    })
+    const before = loadTimeline({
+      aspect: '16:9',
+      tracks: [{
+        id: 'videoTrack',
+        type: 'video',
+        clips: [clip('a', '开场', 0, 16 / 9), clip('b', '竖镜', 60, 9 / 16), clip('c', '回望', 120, 16 / 9)],
+      }],
+    }).timeline
+    const operations: ResolvedOperation[] = [{ kind: 'aspect', aspectRatio: '9:16' }]
+    const { timeline: after } = editTimeline(before, operations)
+    const changes = timelineChanges(before, after, operations)
+    expect(changes).toMatchObject([{ kind: 'aspect', fromAspect: '16:9', toAspect: '9:16' }])
+    expect(changes[0]?.marks.map((mark) => mark.clipId)).toEqual(['a', 'c'])
+    expect(timelinePlanLines(changes, [], after, zh)).toEqual(['画幅改成 9:16。2 段上下露黑边：开场、回望'])
   })
 })

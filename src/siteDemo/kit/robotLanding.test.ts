@@ -13,7 +13,7 @@ import { useGenerationCanvasStore } from '../../workbench/generationCanvas/store
 import { resetClientIdRegistry } from '../../workbench/generationCanvas/agent/clientIdRegistry'
 import { arrangeStoryboardToTimeline } from '../../workbench/generationCanvas/agent/sendStoryboardToTimeline'
 import { deriveGenerationList } from '../../workbench/generation/list/generationListModel'
-import { countArrangeableShots } from '../../workbench/timeline/arrangeableShots'
+import { arrangeScope, countArrangeableShots } from '../../workbench/timeline/arrangeableShots'
 import { attachDemoImages, landDemoStoryboard, registerDemoStoryboard } from './robotLanding'
 
 function listNow() {
@@ -59,7 +59,7 @@ describe('demo project lands on the canvas bound to its storyboard', () => {
   it('8 镜按顺序排进时间轴，三张定妆图不进去', async () => {
     const map = await landDemoStoryboard(registerDemoStoryboard()!)
     attachDemoImages(map, Object.fromEntries(Object.keys(map).map((clientId) => [clientId, `nomi-local://demo/${clientId}.jpg`])))
-    expect(countArrangeableShots(useGenerationCanvasStore.getState(), useWorkbenchStore.getState())).toEqual({ count: 8 })
+    expect(countArrangeableShots(useGenerationCanvasStore.getState(), arrangeScope(useWorkbenchStore.getState()))).toEqual({ count: 8 })
 
     await arrangeStoryboardToTimeline()
 

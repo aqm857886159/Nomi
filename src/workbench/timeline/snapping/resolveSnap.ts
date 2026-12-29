@@ -35,6 +35,13 @@ export function resolveSnap(
   return best
 }
 
+/** 一段的头和尾都能吸，吸近的那一头。start = 吸完从第几帧开始。 */
+export function snapEnds(start: number, length: number, points: readonly SnapPoint[], thresholdFrames: number): { start: number; snap: SnapResult | null } {
+  const head = resolveSnap(start, points, thresholdFrames), tail = resolveSnap(start + length, points, thresholdFrames)
+  if (head && (!tail || Math.abs(head.deltaFrame) <= Math.abs(tail.deltaFrame))) return { start: Math.max(0, head.frame), snap: head }
+  return tail ? { start: Math.max(0, tail.frame - length), snap: tail } : { start, snap: null }
+}
+
 /**
  * 改完以后吸附线还亮不亮、写谁：片段的边真停在那一帧才亮，写的是那一帧上现在是谁。
  * 换了位，后一段的头那里就成了它的尾；那里什么都没有了，就不亮。

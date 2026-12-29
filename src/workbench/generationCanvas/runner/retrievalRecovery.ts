@@ -1,3 +1,4 @@
+import type { CanvasResendDecision } from '../../../../electron/shared/canvas/canvasResendDecide'
 import { isRetrievalStageCode, matchNomiErrorCode } from '../../../../electron/shared/nomiErrorCodes'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { asTrimmedString } from './catalogTaskResolve'
@@ -9,6 +10,20 @@ export function recoveryTaskId(node: GenerationCanvasNode): string {
 
 export function hasRecoveryCard(node: GenerationCanvasNode): boolean {
   return node.status === 'recoverable' || node.runs?.[0]?.status === 'recoverable'
+}
+
+/**
+ * 仅为重发确认选文案。轮询超时的原单仍在途，两边认同一笔、有取回凭据，才提示先取回。
+ * 是否要问、放行哪几笔仍由主进程决定。
+ */
+export function shouldSuggestRetrieval(
+  node: GenerationCanvasNode | undefined,
+  decision: Extract<CanvasResendDecision, { action: 'ask' }>,
+): boolean {
+  if (decision.unretrieved) return true
+  if (!node || !hasRecoveryCard(node) || !recoveryTaskId(node) || decision.release.length) return false
+  return decision.open.some(entry => entry.reason === 'in_flight' && entry.hasTaskId &&
+    entry.nodeId === node.id && entry.runRecordId === node.runs?.[0]?.id)
 }
 
 /**

@@ -13,6 +13,8 @@ import {
   auditDmgAssets,
   backgroundStamp,
   badgePng,
+  dmgLayoutProblems,
+  hintTopFromBackground,
   itemsOutsideVisibleArea,
   readPngText,
   withPngText,
@@ -216,6 +218,24 @@ test('图标或文件名落进 macOS 26 看不见的底部 32pt、或出了窗�
   assert.match(itemsOutsideVisibleArea(at(200, 40), 720, 440).join(), /顶出了窗口上沿/)
   const low = { ...DMG, contents: [{ ...DMG.contents[0], y: 330 }, DMG.contents[1]] }
   assert.throws(() => auditDmgAssets(fixtureRepo(low)), /看不全/)
+})
+
+test('图标重叠、文件名压进底部提示区、或缺 /Applications 替身：拦', () => {
+  assert.deepEqual(dmgLayoutProblems(DMG, 720, 440, { hintTop: 322 }), [])
+  assert.equal(hintTopFromBackground('<style>.hint { position: absolute; top: 322px; }</style>'), 322)
+  assert.equal(hintTopFromBackground(BACKGROUND_HTML), null)
+  const overlapped = { ...DMG, contents: [{ x: 200, y: 180, type: 'file' }, { x: 320, y: 180, type: 'link', path: '/Applications' }] }
+  assert.match(dmgLayoutProblems(overlapped, 720, 440).join(), /区域重叠/)
+  assert.throws(() => auditDmgAssets(fixtureRepo(overlapped)), /区域重叠/)
+  const collidesHint = { ...DMG, contents: [{ x: 200, y: 240, type: 'file' }, { x: 520, y: 180, type: 'link', path: '/Applications' }] }
+  assert.match(dmgLayoutProblems(collidesHint, 720, 440, { hintTop: 322 }).join(), /压进了底部提示区/)
+  const rootWithHint = fixtureRepo(collidesHint)
+  editFile(rootWithHint, 'build/dmg/background.html', (html) => `${html}<style>.hint { top: 322px; }</style>`)
+  renderBackground(rootWithHint)
+  assert.throws(() => auditDmgAssets(rootWithHint), /压进了底部提示区/)
+  const noApplications = { ...DMG, contents: [{ x: 200, y: 180, type: 'file' }] }
+  assert.match(dmgLayoutProblems(noApplications, 720, 440).join(), /缺少 \/Applications/)
+  assert.throws(() => auditDmgAssets(fixtureRepo(noApplications)), /缺少 \/Applications/)
 })
 
 test('戳写进合法的 tEXt 块：CRC 对，同 key 重盖只留一块', () => {

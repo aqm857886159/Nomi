@@ -34,7 +34,7 @@ const PARAMS: ModelParameterControl[] = [
 const LAYER_PARAMS: ModelParameterControl[] = [
   {
     key: LAYER_COUNT_KEY, label: "拆成几层", type: "number", options: [], defaultValue: 30, min: 2, max: 100, step: 1,
-    presets: [8, 16, 30], note: "默认 30 层，含底图。是上限，可能拆得更少。",
+    presets: [8, 16, 30].map((value) => ({ value, label: String(value) })), note: "默认 30 层，含底图。是上限，可能拆得更少。",
   },
   {
     key: LAYER_SIZE_KEY, label: "清晰度", type: "select", options: [{ value: "auto", label: "自动" }, ...opt(["1K", "1.5K", "2K"])], defaultValue: "auto",

@@ -248,12 +248,11 @@ export async function startCapabilityCore(
       onReconciled: () => undefined,
     })
     const operationStore = generation.operations
-    // P4 S4: trialFirst narrows the durable plan to shot 1 and re-seals it.
+    const trialNarrow = operationStore.trialNarrow
     const defaults = createDefaultAuthorities({
-      onTrialFirst: async ({ projectId, operationId }) => {
-        if (!operationStore.trialNarrow) return
-        await operationStore.trialNarrow(projectId, operationId, new Date().toISOString())
-      },
+      onTrialFirst: trialNarrow && (async target => {
+        await trialNarrow(target, new Date().toISOString())
+      }),
     })
     const projectRevisionResolver = authorities.projectRevisionResolver ?? defaults.projectRevisionResolver!
     const liveGenerationRuntime = generation.catalog
@@ -372,7 +371,7 @@ export async function startCapabilityCore(
       buildSubmission,
       // 回包只经唯一解析认：认不得的挡住原因按挡处理（fail-closed），不再白名单过滤成「放行」
       previewBlock: async (projectId, nodeId) => parseDirectorPreviewBlockReply(await requestRenderer('director.preview-blocks', { projectId, nodeIds: [nodeId] }, 10_000)),
-      quote: (input) => ledgerShotPriceOf(quoteSpendLine(input, readCatalog()).price),
+      quote: (input) => ledgerShotPriceOf(quoteSpendLine(input, readCatalog("shared")).price),
       observe: observeSingleShotRun,
       notifySettled: (notice) => requestRenderer(CANVAS_SHOT_SETTLED_OP, notice, 60_000),
       notifyWithdrawn: (notice) => requestRenderer(CANVAS_SHOTS_WITHDRAWN_OP, notice, 10_000),

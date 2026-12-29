@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -8,7 +10,8 @@ vi.mock('../../desktop/rendererLog', () => ({ logRendererWarn: vi.fn(), logRende
 
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { DesktopBridge } from '../../desktop/bridge'
-import { quarantineOfRecord } from './projectNormalize'
+import { projectSaveRequestSchema, type ProjectRenameReceipt } from '../../../electron/shared/contracts/projectSave'
+import { normalizeSummary, quarantineOfRecord } from './projectNormalize'
 import { openLocalProject, readLocalProjectAsync, renameLocalProject, saveProjectRecord, takeQuarantineNotice } from './projectRepository'
 import { createDefaultWorkbenchProjectPayload } from './projectRecordSchema'
 import { quarantineWriteResult } from '../../../electron/projects/projectQuarantine'
@@ -28,13 +31,33 @@ const qbodies = () => (fs.existsSync(qdir()) ? fs.readdirSync(qdir()).map(name =
 function installBridge() {
   const read = () => (fs.existsSync(file()) ? JSON.parse(fs.readFileSync(file(), 'utf8')) : null)
   const order: string[] = []
-  const save = vi.fn(async (_id: string, record: unknown) => {
+  const save = vi.fn(async (id: string, input: unknown) => {
+    const [, command] = projectSaveRequestSchema.parse([id, structuredClone(input)])
+    const previous = read()
+    if (!previous || previous.id !== id) throw new Error('Missing project')
+    if (command.kind === 'viewports') throw new Error('Invalid view reached the writer')
+    if (command.kind === 'content' && command.baseRevision !== previous.revision) throw new Error('project_binding_stale')
+    if (command.kind === 'rename') {
+      expect(command.expectedRootPath).toBe(dir)
+      expect(command.expectedName).toBe(previous.name)
+      expect(command.expectedBinding).toEqual({
+        projectId: id, immutableProjectUuid: previous.immutableProjectUuid, projectGeneration: previous.projectGeneration,
+      })
+    }
+    const change = command.kind === 'rename' ? { name: command.nextName } : { payload: command.payload }
+    const next = { ...previous, ...change, revision: previous.revision + 1, updatedAt: Date.now(), savedAt: Date.now() }
     order.push('project.json')
-    const previous = read() ?? {}
-    const tmp = `${file()}.tmp`
-    fs.writeFileSync(tmp, JSON.stringify({ name: previous.name ?? 'P', ...(structuredClone(record) as object) }))
+    const tmp = file() + '.tmp'
+    fs.writeFileSync(tmp, JSON.stringify(next))
     fs.renameSync(tmp, file())
-    return { ok: true as const, value: read() }
+    if (command.kind === 'content') return { ok: true, value: read() }
+    const receipt: ProjectRenameReceipt = {
+      kind: 'rename', id, operationId: command.operationId, expectedBinding: command.expectedBinding!,
+      previousName: previous.name, name: next.name, parentRevision: previous.revision, revision: next.revision,
+      updatedAt: next.updatedAt, savedAt: next.savedAt, lastKnownRootPath: dir,
+      fingerprint: createHash('sha256').update(fs.readFileSync(file())).digest('hex'),
+    }
+    return { ok: true, value: receipt }
   })
   const quarantineWrite = vi.fn(async (_id: string, items: unknown) => {
     order.push('quarantine')
@@ -54,8 +77,27 @@ const design = (id: string, title: string, prompt: string, over: Record<string, 
 const withDesigns = (list: unknown[]) => ({ ...base, storyboardDesignsByDocumentId: { [documentId]: list } })
 const record = (payload: unknown, revision = 1) => ({ id: projectId, name: 'P', createdAt: 1, updatedAt: 1, revision, version: 1, payload })
 const designIdsOnDisk = () => ((readDisk().payload.storyboardDesignsByDocumentId?.[documentId] ?? []) as Array<{ id: string }>).map(d => d.id)
-const lockQuarantine = () => { fs.mkdirSync(qdir(), { recursive: true }); fs.chmodSync(qdir(), 0o500) }
-const unlockQuarantine = () => fs.chmodSync(qdir(), 0o755)
+// Windows 的目录只读标志不拦截新建子文件。只在本例刚创建的临时目录禁写文件，不继承给子项。
+let locked = false
+function setQuarantineLocked(deny: boolean) {
+  const target = qdir()
+  if (process.platform === 'win32') {
+    const exe = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'icacls.exe')
+    const args = deny ? ['/deny', '*S-1-1-0:(WD)'] : ['/remove:d', '*S-1-1-0']
+    execFileSync(exe, [target, ...args], { windowsHide: true })
+  } else {
+    fs.chmodSync(target, deny ? 0o500 : 0o755)
+  }
+  locked = deny
+}
+function lockQuarantine() {
+  fs.mkdirSync(qdir(), { recursive: true })
+  setQuarantineLocked(true)
+  expect(() => fs.writeFileSync(path.join(qdir(), 'must-fail'), '', { flag: 'wx' })).toThrow(/EACCES|EPERM/)
+}
+function unlockQuarantine() {
+  if (locked) setQuarantineLocked(false)
+}
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-no-lost-work-'))
@@ -64,7 +106,7 @@ beforeEach(() => {
   vi.mocked(getDesktopBridge).mockReset()
 })
 afterEach(() => {
-  try { unlockQuarantine() } catch { /* not created */ }
+  unlockQuarantine()
   fs.rmSync(dir, { recursive: true, force: true })
 })
 
@@ -73,7 +115,8 @@ describe('saving with one unsavable item', () => {
     fs.writeFileSync(file(), JSON.stringify(record(withDesigns([design('good', 'G', 'G')]), 4)))
     const { order } = installBridge()
     const nodes = [{ id: 'n1', kind: 'image', title: 'new', position: { x: 0, y: 0 } }]
-    const saved = await saveProjectRecord(projectId, { ...withDesigns([design('good', 'G', 'G'), design('bad', '私有标题', 'NEW-BAD', { status: 'x' })]), generationCanvas: { ...base.generationCanvas, nodes } } as never)
+    const previousRecord = (await readLocalProjectAsync(projectId))!
+    const saved = await saveProjectRecord(projectId, { ...withDesigns([design('good', 'G', 'G'), design('bad', '私有标题', 'NEW-BAD', { status: 'x' })]), generationCanvas: { ...base.generationCanvas, nodes } } as never, undefined, { previousRecord })
     expect(readDisk().revision).toBe(5)
     expect(readDisk().payload.generationCanvas.nodes).toEqual(nodes)
     expect(designIdsOnDisk()).toEqual(['good'])
@@ -98,7 +141,8 @@ describe('saving with one unsavable item', () => {
   it('a project with nothing wrong never touches quarantine', async () => {
     fs.writeFileSync(file(), JSON.stringify(record(base)))
     const { quarantineWrite } = installBridge()
-    await saveProjectRecord(projectId, base)
+    const previousRecord = (await readLocalProjectAsync(projectId))!
+    await saveProjectRecord(projectId, base, undefined, { previousRecord })
     expect(quarantineWrite).not.toHaveBeenCalled()
   })
 
@@ -107,12 +151,13 @@ describe('saving with one unsavable item', () => {
     installBridge()
     lockQuarantine()
     const before = fs.readFileSync(file(), 'utf8')
-    const error = await saveProjectRecord(projectId, withDesigns([design('good', 'G', 'G'), design('bad', 'B', 'NEW-BAD', { status: 'x' })]) as never).then(() => null, (e: unknown) => e)
+    const previousRecord = (await readLocalProjectAsync(projectId))!
+    const error = await saveProjectRecord(projectId, withDesigns([design('good', 'G', 'G'), design('bad', 'B', 'NEW-BAD', { status: 'x' })]) as never, undefined, { previousRecord }).then(() => null, (e: unknown) => e)
     expect((error as { reason?: { kind?: string } })?.reason?.kind).toBe('write-denied')
     expect(fs.readFileSync(file(), 'utf8')).toBe(before)
     // 杀毒放手后下一次保存照常：内容进隔离区，项目文件才写。
     unlockQuarantine()
-    await saveProjectRecord(projectId, withDesigns([design('good', 'G', 'G'), design('bad', 'B', 'NEW-BAD', { status: 'x' })]) as never)
+    await saveProjectRecord(projectId, withDesigns([design('good', 'G', 'G'), design('bad', 'B', 'NEW-BAD', { status: 'x' })]) as never, undefined, { previousRecord })
     expect(qbodies().some(b => b.includes('NEW-BAD'))).toBe(true)
   })
 
@@ -120,12 +165,13 @@ describe('saving with one unsavable item', () => {
     fs.writeFileSync(file(), JSON.stringify(record(withDesigns([]))))
     installBridge()
     const bad = (prompt: string) => withDesigns([design('bad', 'B', prompt, { status: 'x' })]) as never
-    await saveProjectRecord(projectId, bad('v1'))
+    let previousRecord = (await readLocalProjectAsync(projectId))!
+    previousRecord = await saveProjectRecord(projectId, bad('v1'), undefined, { previousRecord })
     expect(takeQuarantineNotice(projectId)).toHaveLength(1)
-    await saveProjectRecord(projectId, bad('v1'))
-    await saveProjectRecord(projectId, bad('v1'))
+    previousRecord = await saveProjectRecord(projectId, bad('v1'), undefined, { previousRecord })
+    previousRecord = await saveProjectRecord(projectId, bad('v1'), undefined, { previousRecord })
     expect(takeQuarantineNotice(projectId)).toEqual([])
-    await saveProjectRecord(projectId, bad('v2'))
+    await saveProjectRecord(projectId, bad('v2'), undefined, { previousRecord })
     expect(takeQuarantineNotice(projectId).map(n => n.origin)).toEqual(['save'])
   })
 })
@@ -166,7 +212,7 @@ describe('opening a project whose script is not in a shape this version knows', 
   const typeAndSave = async (opened: Awaited<ReturnType<typeof readLocalProjectAsync>>) => {
     const [script] = opened!.payload.workbenchDocuments!
     const { content } = script.contentJson as { content: unknown[] }
-    await saveProjectRecord(projectId, { ...opened!.payload, workbenchDocuments: [{ ...script, contentJson: { type: 'doc', content: [...content, paragraph('打开后加的')] } }] })
+    await saveProjectRecord(projectId, { ...opened!.payload, workbenchDocuments: [{ ...script, contentJson: { type: 'doc', content: [...content, paragraph('打开后加的')] } }] }, undefined, { previousRecord: opened! })
   }
 
   it.each([['the whole script', later, 'document'], ['one block in it', mixed, 'documentPart']] as const)(
@@ -241,7 +287,7 @@ describe('opening a project that already holds a bad item', () => {
     fs.writeFileSync(file(), JSON.stringify(record(withDesigns(list))))
     installBridge()
     const opened = await readLocalProjectAsync(projectId)
-    await saveProjectRecord(projectId, opened!.payload)
+    await saveProjectRecord(projectId, opened!.payload, undefined, { previousRecord: opened! })
     const q = qbodies().join('\n')
     expect(list.filter((_, i) => q.includes(`BAD-${i}-END`))).toHaveLength(25)
   })
@@ -252,14 +298,15 @@ describe('opening a project that already holds a bad item', () => {
     lockQuarantine()
     const opened = await readLocalProjectAsync(projectId)
     expect(opened).toBeTruthy() // 隔离区写不进不挡打开
-    await expect(saveProjectRecord(projectId, opened!.payload)).rejects.toBeTruthy()
+    await expect(saveProjectRecord(projectId, opened!.payload, undefined, { previousRecord: opened! }))
+      .rejects.toMatchObject({ reason: { kind: 'write-denied' } })
     expect(fs.readFileSync(file(), 'utf8')).toContain('OLD-BAD')
     // 关窗（保存失败时关窗被取消，见 useProjectWindowLifecycle）→ 重开：盘上那一份还在。
     await readLocalProjectAsync(projectId)
     expect(fs.readFileSync(file(), 'utf8')).toContain('OLD-BAD')
     unlockQuarantine()
     const reopened = await readLocalProjectAsync(projectId)
-    await saveProjectRecord(projectId, reopened!.payload)
+    await saveProjectRecord(projectId, reopened!.payload, undefined, { previousRecord: reopened! })
     expect(fs.readFileSync(file(), 'utf8')).not.toContain('OLD-BAD')
     expect(qbodies().some(b => b.includes('OLD-BAD'))).toBe(true)
   })
@@ -271,7 +318,7 @@ describe('opening a project that already holds a bad item', () => {
     const opened = await readLocalProjectAsync(projectId)
     unlockQuarantine()
     order.length = 0
-    await saveProjectRecord(projectId, opened!.payload)
+    await saveProjectRecord(projectId, opened!.payload, undefined, { previousRecord: opened! })
     expect(order).toEqual(['quarantine', 'project.json'])
     expect(qbodies().some(b => b.includes('OLD-BAD'))).toBe(true)
   })
@@ -289,8 +336,11 @@ describe('a timeline that is not in the shape this version can read', () => {
     expect(opened).toBeTruthy()
     expect(qbodies().some(b => b.includes('OLD-BAD'))).toBe(true)
     expect(takeQuarantineNotice(projectId).map(n => [n.origin, n.item.container, n.item.field])).toEqual([['open', 'timeline', field]])
-    await saveProjectRecord(projectId, opened!.payload)
-    await saveProjectRecord(projectId, { ...opened!.payload, timeline: { ...opened!.payload.timeline, tracks: [{ id: 'videoTrack', type: 'video', clips: [clip] }] } })
+    const previousRecord = await saveProjectRecord(projectId, opened!.payload, undefined, { previousRecord: opened! })
+    await saveProjectRecord(projectId, {
+      ...previousRecord.payload,
+      timeline: { ...previousRecord.payload.timeline, tracks: [{ id: 'videoTrack', type: 'video', clips: [clip] }] },
+    }, undefined, { previousRecord })
     expect(readDisk().payload.timeline.tracks.flatMap((track: { clips: Array<{ id: string }> }) => track.clips.map(c => c.id))).toEqual(['c1'])
     expect(takeQuarantineNotice(projectId)).toEqual([])
     expect(qbodies().filter(b => b.includes('OLD-BAD'))).toHaveLength(1)
@@ -299,10 +349,18 @@ describe('a timeline that is not in the shape this version can read', () => {
 
 describe('renaming from the project library', () => {
   it('a bad storyboard on disk survives a rename byte for byte (rename does not rewrite content)', async () => {
-    fs.writeFileSync(file(), JSON.stringify(record(withDesigns([design('g', 'G', 'G'), design('d1', '旧坏项', 'OLD-BAD', { status: 'x' })]))))
-    installBridge()
+    const original = {
+      ...record(withDesigns([design('g', 'G', 'G'), design('d1', '旧坏项', 'OLD-BAD', { status: 'x' })])),
+      lastKnownRootPath: dir, immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1,
+    }
+    fs.writeFileSync(file(), JSON.stringify(original))
+    const { save, quarantineWrite } = installBridge()
     const payloadBefore = JSON.stringify(readDisk().payload)
-    await renameLocalProject(projectId, '新名字')
+    const receipt = await renameLocalProject(normalizeSummary(original)!, '新名字')
+    expect(save).toHaveBeenCalledOnce()
+    expect(quarantineWrite).not.toHaveBeenCalled()
+    expect(receipt).toMatchObject({ kind: 'rename', previousName: 'P', name: '新名字', revision: 2 })
+    expect(receipt).not.toHaveProperty('payload')
     expect(readDisk().name).toBe('新名字')
     expect(readDisk().revision).toBe(2)
     expect(JSON.stringify(readDisk().payload)).toBe(payloadBefore)

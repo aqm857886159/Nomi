@@ -1,5 +1,5 @@
 import type { GenerationNodeRunRecord } from '../model/generationCanvasTypes'
-import { landedRecord, nodeProgressChangesRecovery, nodeRunOutcomePatch, projectNodeDisplay, type LandedNodeOutcome } from './nodeRunOutcome'
+import { dismissedFailure, landedRecord, nodeProgressChangesRecovery, nodeRunOutcomePatch, projectNodeDisplay, type LandedNodeOutcome } from './nodeRunOutcome'
 import { createRunId } from './canvasIds'
 import { bumpPersistRevision } from './canvasGuards'
 import { getRunDurationSeconds, mergeRunRecord } from './runRecordHelpers'
@@ -46,8 +46,7 @@ export const createCanvasRunActions: CanvasSliceCreator<CanvasRunActions> = (set
     set((state) => {
       const node = state.nodes.find((candidate) => candidate.id === nodeId)
       if (!node || node.status !== 'error') return
-      node.status = node.result ? 'success' : 'idle'
-      node.error = undefined
+      Object.assign(node, dismissedFailure(node))
       bumpPersistRevision(state)
     })
     emitRunUpdated(nodeId)

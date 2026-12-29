@@ -10,6 +10,18 @@ import type { AddressInfo } from "node:net";
 
 export type UpstreamProtocol = "openai-compatible" | "openai-responses" | "anthropic";
 
+/** 两个 IPC 入口共用同一条测试连接。选择、别名解析和等待后的连接复核都由真实执行器完成。 */
+export function textUpstreamCatalog(baseUrlHint: string) {
+  const key = "fixture-text";
+  const stamp = { createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString() };
+  return {
+    vendors: [{ ...stamp, key, name: "fixture", enabled: true, baseUrlHint, providerKind: "openai-compatible", authType: "bearer" }],
+    models: [{ ...stamp, vendorKey: key, modelKey: "fixture-model", modelAlias: "fixture-alias", labelZh: "fixture-model", kind: "text", enabled: true }],
+    mappings: [],
+    apiKeysByVendor: { [key]: { ...stamp, vendorKey: key, enabled: true, enc: "safeStorage", apiKey: Buffer.from("sk-fixture-key").toString("base64") } },
+  };
+}
+
 /** 一段回法。`afterMs` = 发这一段之前先等多久（真墙钟，用来造「想得久」「出字中途停」）。 */
 export type UpstreamStep =
   | { kind: "reasoning"; text: string; afterMs?: number }

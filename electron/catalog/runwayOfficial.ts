@@ -174,6 +174,24 @@ function normalizeRunwayVideoContract(body: unknown, _context?: RequestTransform
   // 内联 `startsWith` 链 = 第二个作者，正是本轮修的病）。
   const ratio = String(input.ratio || "").trim();
   const family = runwayVideoFamilyForModel(model);
+  // 画布按顺序合入 image_urls，外部调用也可显式指定帧。旧单图入口会把仅有的尾帧
+  // 映射到 image_url，故有帧资料时必须先核对角色，不能拿单图兜底补缺失的首帧。
+  if (family === "veo" && (input.image_urls !== undefined || input.first_frame_url || input.last_frame_url)) {
+    const { image_urls: combined, first_frame_url: first, last_frame_url: last } = input;
+    const ordered = combined ?? (last ? [first, last] : [first]);
+    const frames = runwayUriArray(ordered);
+    if (!Array.isArray(ordered) || frames.length !== ordered.length || frames.length < 1 || frames.length > 2
+      || (first && first !== frames[0]) || (last && last !== frames[1]) || (input.promptImage && input.promptImage !== frames[0])) {
+      throw new Error(desktopT("runway.veoFrames"));
+    }
+    delete input.image_urls;
+    delete input.first_frame_url;
+    delete input.last_frame_url;
+    input.promptImage = frames.length === 1 ? frames[0] : [
+      { uri: frames[0], position: "first" },
+      { uri: frames[1], position: "last" },
+    ];
+  }
   if (family && ratio) {
     const mapped = normalizeRunwayVideoRatio(model, ratio);
     if (mapped) input.ratio = mapped;
@@ -554,7 +572,7 @@ const RUNWAY_VIDEO_SPECS: RunwayVideoSpec[] = [
 ];
 
 /**
- * `withImage` 只对**单图**角色为真：多图参考角色走 `POST /v1/text_to_video`（PR #342 —— Runway 的
+ * `withImage` 只对首帧（含可选尾帧）角色为真：多图参考角色走 `POST /v1/text_to_video`（PR #342 —— Runway 的
  * reference 联合体印在文生端点上，此前误发 image_to_video 且把参考数组塞进 `promptImage`）。
  * 故 `withImage` 与 `withReferences` 互斥，端点由前者决定。
  */
@@ -564,6 +582,11 @@ function runwayVideoCreate(spec: RunwayVideoSpec, role: RunwayVideoWireRole): Ht
   const body: Record<string, unknown> = {
     promptText: "{{request.prompt}}",
     ...(withImage ? { promptImage: "{{request.params.image_url}}" } : {}),
+    ...(withImage && spec.fields === "veo" ? {
+      image_urls: "{{request.params.image_urls}}",
+      first_frame_url: "{{request.params.first_frame_url}}",
+      last_frame_url: "{{request.params.last_frame_url}}",
+    } : {}),
     model: spec.modelKey,
   };
   if (spec.fields === "seedance") Object.assign(body, { audio: "{{request.params.generate_audio}}", duration: "{{request.params.duration}}", ratio: "{{request.params.aspect_ratio}}" });
@@ -573,16 +596,12 @@ function runwayVideoCreate(spec: RunwayVideoSpec, role: RunwayVideoWireRole): Ht
   if (spec.fields === "veo") Object.assign(body, { audio: "{{request.params.generate_audio}}", duration: "{{request.params.duration}}", ratio: "{{request.params.aspect_ratio}}" });
   if (spec.fields === "happyhorse") Object.assign(body, { duration: "{{request.params.duration}}", ...(withImage ? {} : { ratio: "{{request.params.aspect_ratio}}" }) });
   if (spec.fields === "gemini") Object.assign(body, { ratio: "{{request.params.aspect_ratio}}", duration: "{{request.params.duration}}" });
-  if (withReferences) {
-    // veo/gemini：OpenAPI 未印 reference 联合体，但 2026-09-02 实测（B 班）参考图上传 wire 校验通过
-    // （文档与实测冲突以实测为准并注明日期）；仅开图参考键，视频/音频参考仍限文档确认过的族。
-    if (spec.fields === "seedance" || spec.fields === "wan" || spec.fields === "hailuo" || spec.fields === "grok" || spec.fields === "veo" || spec.fields === "gemini") {
-      Object.assign(body, {
-        reference_image_urls: "{{request.params.reference_image_urls}}",
-        ...(spec.fields === "seedance" || spec.fields === "wan" || spec.fields === "hailuo" ? { reference_video_urls: "{{request.params.reference_video_urls}}" } : {}),
-        ...(spec.fields === "veo" || spec.fields === "gemini" ? {} : { reference_audio_urls: "{{request.params.reference_audio_urls}}" }),
-      });
-    }
+  if (withReferences && RUNWAY_FAMILIES_WITH_IMAGE_REFS.includes(spec.fields)) {
+    Object.assign(body, {
+      reference_image_urls: "{{request.params.reference_image_urls}}",
+      ...(RUNWAY_FAMILIES_WITH_VIDEO_REFS.includes(spec.fields) ? { reference_video_urls: "{{request.params.reference_video_urls}}" } : {}),
+      reference_audio_urls: "{{request.params.reference_audio_urls}}",
+    });
   }
   const drops = spec.fields === "grok"
     ? [...(withImage ? ["aspect_ratio"] : []), "generate_audio"]

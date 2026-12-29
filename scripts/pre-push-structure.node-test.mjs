@@ -19,6 +19,8 @@ import { hasCopyReference } from './lib/i18nCopyReference.mjs'
 import { GATE_INPUTS, implementationFiles, touchesGateInputs } from './pre-push-gate-inputs.mjs'
 import { CI_ONLY, PARTIAL_LOCAL, PRE_PUSH_ALIASES, declarationProblems, parseContractGates } from './pre-push-gate-table.mjs'
 import {
+  selectDraftGates,
+  useChangedWaits,
   BODY_GATES,
   HEAVY_GATES,
   LINT_GATE,
@@ -61,6 +63,11 @@ const DIRECT_KILL_EXCEPTIONS = Object.freeze({
 
 /** 每道门岗的扫描器「实际会读」的样例路径：新增 / 改动任何一个，选择器都必须选中它。改扫描范围不改 GATE_INPUTS，这条就红。 */
 const SCANNER_READS = {
+  'check:boundaries': [
+    'src/ui/A.tsx', 'src/devlab/Lab.tsx', 'electron/main.ts', 'electron/agentLane/loader.cts', 'electron/bridge.mts',
+    'workers/nomi-asset-relay/src/index.mjs', '.dependency-cruiser.mjs', 'scripts/check-boundaries.mjs',
+    'scripts/lib/baselineCompare.mjs', 'scripts/boundaries-baseline.json', 'tsconfig.base.json', 'package.json', 'pnpm-lock.yaml',
+  ],
   'check:store-lifetime': ['src/workbench/x/useXStore.ts', 'src/ui/Y.tsx', 'scripts/check-store-lifetime.mjs'],
   'check:icon-semantics': ['scripts/check-icon-semantics.mjs', 'scripts/icon-semantics-baseline.json', 'scripts/design-bypass-baseline.json', 'scripts/lib/designBypassScan.mjs', 'docs/design/nomi-design-system.md'],
   'check:error-registries': ['scripts/check-error-registries.mjs'],
@@ -75,11 +82,11 @@ const SCANNER_READS = {
   typecheck: ['src/a.ts', 'src/ui/A.tsx', 'electron/a.mts', 'electron/a.cts', 'tests/setup/a.ts', 'src/data.json', 'electron/tsconfig.pi.json', 'package.json', 'pnpm-lock.yaml', 'scripts/test-types-baseline.json', 'scripts/typecheck.mjs'],
   'check:tokens': ['src/theme/nomi-tokens.css', 'tailwind.config.ts', 'scripts/check-design-tokens.mjs', 'scripts/lib/colorMixHue.mjs', 'scripts/lib/scopedTokenScan.mjs', 'scripts/lib/overlayZScan.mjs', 'scripts/overlay-z-baseline.json', 'scripts/lib/gitPaths.mjs'],
   'check:vocabularies': ['src/a.ts', 'src/a.tsx', 'src/a.mts', 'src/a.cts', 'electron/b.cts', 'electron/b.mts', 'scripts/check-vocabularies.mjs', 'scripts/check-vocabularies-scan.mjs', 'scripts/vocabularies-baseline.json'],
-  'check:controls': ['scripts/check-control-contract.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/control-copy-baseline.json', 'scripts/design-bypass-baseline.json', 'scripts/lib/designBypassScan.mjs', 'src/design/iconTiers.ts'],
+  'check:controls': ['src/workbench/ai/v4/AgentPanelV4Row.tsx', 'src/i18n/locales/agentResident.ts', 'docs/GLOSSARY.md', 'scripts/check-control-contract.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/control-copy-baseline.json', 'scripts/design-bypass-baseline.json', 'scripts/lib/designBypassScan.mjs', 'src/design/iconTiers.ts'],
   'test:temp-helper': ['scripts/x.node-test.mjs', 'tests/ux/y.walk.mjs', 'tests/ux/z.probe.mjs', 'tests/ux/_helper.mjs', 'tests/agent-runtime/a.test.mts', 'scripts/b.test.cjs', 'tests/ux/c.tsx', 'scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs', 'scripts/_test-temp.mjs', 'scripts/lib/systemTempScan.mjs', 'scripts/test-temp-bypass-baseline.json'],
   'check:i18n-visible-text': ['src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/i18n-electron-baseline.json', 'scripts/check-i18n-visible-text.mjs'],
   'check:concept-owners': ['docs/fixes/2026-12-17-x.root-cause.json', 'docs/engineering/concept-owners/canvas.view.json', 'scripts/check-concept-owners.mjs', 'scripts/check-rule-aliases.mjs'],
-  'check:test-copy-literals': ['src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/test-copy-literals-baseline.json', 'scripts/check-test-copy-literals.mjs'],
+  'check:test-copy-literals': ['src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/test-copy-literals-baseline.json', 'scripts/check-test-copy-literals.mjs', 'src/workbench/generationCanvas/agent/clientIdResolution.counterexamples.test.ts', 'electron/foo.test.ts', 'tests/ux/a.walk.mjs'],
   'check:mcp-payload': ['electron/capabilityCore/mcpToolCatalog.ts', 'scripts/mcp-payload-baseline.json', 'scripts/mcp-payload-ledger.json', 'scripts/check-mcp-payload.ts'],
   'check:tool-face': ['electron/capabilityCore/mcpToolCatalog.ts', 'electron/harness/x.ts', 'electron/agentLane/y.mts', 'scripts/tool-face-baseline.json', 'scripts/check-tool-face.ts'],
   'check:i18n': ['src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'electron/harness/context/agentContext.ts', 'src/config/knownVendors.ts', 'scripts/i18n-fragile-match-baseline.json', 'scripts/check-i18n-key-refs.ts', 'scripts/check-i18n-count-plural-lib.mjs', 'scripts/lib/i18nCopyReference.mjs', 'tests/ux/full-walk/outcomeText.mjs', 'electron/shared/visualAnchorKind.ts'],
@@ -168,6 +175,27 @@ test('推送汇总保留通过门岗的逐笔到期警告', () => {
   assert.doesNotMatch(text, /普通日志/)
 })
 
+test('推送汇总回放 check:pr-judgement 推送档的 ⚠ 提醒与紧跟的 → 提示，不吞掉自写净增和新依赖警告', () => {
+  const bodyOutput = [
+    'PR 正文判据（推送档，正文取自 gh pr view）：底线命中 = 放行权限',
+    '✅ 碰底线验收：通过',
+    '⚠ 自写登记范围里的行数多了 18 行，正文没有写比过谁。加一行「自写多 18 行：比过谁，为什么接不了」，或把行数删回去（推送档只提醒，合并档必过）',
+    '⚠ 新引进的库 foo 没有「新依赖 foo：」这一行（推送档只提醒，合并档必过）',
+    '  → 一个库一行：「新依赖 甲：甲 12,951 星（网址）…」',
+    '普通通过说明',
+  ].join('\n')
+  const { text, failed } = formatSummary([
+    { name: 'check:pr-judgement', status: 0, output: bodyOutput, ms: 120 },
+    { name: 'check:filesize', status: 0, output: '⚠ 非正文门岗的普通提示不应混入', ms: 40 },
+  ])
+  assert.deepEqual(failed, [])
+  assert.match(text, /\[pre-push\] ⚠ 自写登记范围里的行数多了 18 行/)
+  assert.match(text, /\[pre-push\] ⚠ 新引进的库 foo/)
+  assert.match(text, /\[pre-push\] {3}→ 一个库一行/)
+  assert.doesNotMatch(text, /普通通过说明/)
+  assert.doesNotMatch(text, /非正文门岗的普通提示/)
+})
+
 test('汇总：失败项一次全部列出（不是第一项红就停），并给出只重跑失败项的命令', () => {
   const { text, failed } = formatSummary([
     { name: 'check:filesize', status: 1, output: 'a\nb', ms: 1000 },
@@ -201,13 +229,13 @@ test('必红：单文件 .mts / .cts 改动必须触发 lint:changed（与 lint-
   assert.equal(LINT_GATE.when(['docs/engineering/x.md']), false, '纯文档不该触发 LINT_GATE')
 })
 
-test('判据库被两边共用：推送前入口（check-pr-judgement）与合并前扫描（merge-preflight）都从 pr-body-criteria.mjs 判，谁也没有自己的设计卡实现', () => {
-  for (const file of ['scripts/check-pr-judgement.mjs', 'scripts/merge-preflight.mjs']) {
-    assert.match(read(file), /from '\.\/pr-body-criteria\.mjs'/, `${file} 没有 import 判据库`)
-    assert.doesNotMatch(read(file), /function (?:checkDesignCard|checkIndependentAcceptance|checkEscapeContract|cellFilled|ledgerChanges)\b/, `${file} 里又长出了自己的判据实现`)
-  }
+test('判据库入口：check-pr-judgement 从 pr-body-criteria.mjs 判，没有自己的设计卡实现，且旧 merge-preflight 已删除', () => {
+  const file = 'scripts/check-pr-judgement.mjs'
+  assert.match(read(file), /from '\.\/pr-body-criteria\.mjs'/, `${file} 没有 import 判据库`)
+  assert.doesNotMatch(read(file), /function (?:checkDesignCard|checkIndependentAcceptance|checkEscapeContract|cellFilled|ledgerChanges)\b/, `${file} 里又长出了自己的判据实现`)
   assert.match(read('scripts/pr-body-criteria.mjs'), /export function checkDesignCard/)
   assert.ok(!fs.existsSync(path.join(repoRoot, 'scripts/check-pr-body-gates.mjs')), '旧的正文门岗入口应已并入 pre-push-contracts.mjs（P1）')
+  assert.ok(!fs.existsSync(path.join(repoRoot, 'scripts/merge-preflight.mjs')), '旧本机合并前扫描应已删除（改由云端 PR Body + Auto-Merge 把关）')
 })
 
 test('钩子入口：pre-push 由分发入口 git-hook.mjs 指向 pre-push-contracts.mjs，钩子文件里不写脚本名，也没有绕过开关', () => {
@@ -244,6 +272,58 @@ test('按改动路径选门岗：只改 docs 不跑代码门岗；改 tests/ 跑
   assert.ok(selectGates(['electron/quitTeardown.ts']).includes('test:quit-lifecycle-guard'))
   assert.ok(selectGates(['scripts/control-contract-copy.mjs']).includes('test:control-contract'))
   assert.ok(selectGates(null).includes('test:control-contract'), '算不出改动 = 全跑')
+})
+
+
+test('草稿也在本机拦等待与越层引用，纯文档不排全库扫描', () => {
+  const evidence = 'check:no-evidence-binaries'
+  const waits = 'check:test-waits'
+  const boundaries = 'check:boundaries'
+  const unit = 'src/workbench/generationCanvas/runner/autoSaveGenerated.test.ts'
+  const feature = 'src/workbench/ai/v4/useComposerAttachments.ts'
+  const names = files => selectDraftGates(files).sort()
+  assert.deepEqual(names([unit]), [evidence, waits])
+  assert.deepEqual(names([feature]), [boundaries, evidence])
+  assert.deepEqual(names([unit, feature, 'docs/使用说明.md']), [boundaries, evidence, waits])
+  for (const paths of [[], ['docs/使用说明.md'], ['src/animation.css'], ['marketing/index.html']]) {
+    assert.deepEqual(names(paths), [evidence])
+  }
+  for (const item of ['tests/ux/real.walk.mjs', 'electron\\demo.test.ts', 'evals/abc.spec.ts', 'tests/helpers/fixture.ts', 'scripts/sweep/worker.js']) {
+    assert.ok(names([item]).includes(waits), item)
+  }
+  for (const paths of [null, ['scripts/check-test-waits.mjs'], ['scripts/vi-waitfor-timeout-baseline.json'], ['scripts/station-waits-baseline.json']]) {
+    assert.ok(names(paths).includes(waits))
+    assert.equal(useChangedWaits(paths), false)
+  }
+  assert.equal(useChangedWaits([unit]), true)
+  assert.ok(selectGates([unit]).includes(waits))
+  assert.ok(names(null).includes(boundaries))
+})
+
+test('真实控件路径和改名在草稿与正式推送都检查，测试替身和无关改动不触发', () => {
+  const row = 'src/workbench/ai/v4/AgentPanelV4Row.tsx'
+  const gate = 'check:controls'
+  for (const pick of [selectDraftGates, selectGates]) {
+    for (const files of [null, [row], [row.replaceAll('/', '\\')], ['docs/old.md', row], [row, 'docs/old.md'],
+      ['src/i18n/locales/agentResident.ts'], ['scripts/lib/designBypassScan.mjs'], ['docs/GLOSSARY.md']]) {
+      assert.ok(pick(files).includes(gate), JSON.stringify(files))
+    }
+    for (const files of [[], ['docs/guide.md'], ['src/row.test.tsx'], ['src/a.spec.tsx'], ['electron/storage.ts'], ['src/x.css']]) {
+      assert.ok(!pick(files).includes(gate), JSON.stringify(files))
+    }
+  }
+})
+
+test('check:boundaries 按改动路径选择，删除和跨目录改名看旧路径，未知差异保守全开', () => {
+  const name = 'check:boundaries'
+  assert.ok(!selectGates([]).includes(name))
+  for (const file of ['docs/guide.md', 'src/theme/a.css', 'marketing/en/index.html', 'src/dev/X.ts', 'src/A.test.tsx', 'electron/testSupport/a.ts', 'electron/x.node-test.mjs', 'worker/index.ts', 'scripts/foo.mjs', 'knip.jsonc']) {
+    assert.ok(!selectGates([file]).includes(name), file)
+  }
+  for (const files of [null, ['electron/removed.mts'], ['src/old.tsx', 'docs/moved.md'], ['docs/from.md', 'src/new.ts']]) {
+    assert.ok(selectGates(files).includes(name), JSON.stringify(files))
+  }
+  assert.ok(touchesGateInputs(name, ['electron\\agentLane\\loader.cts']))
 })
 
 test('契约：每道按路径选的新门岗都在 GATE_INPUTS 里登记，且扫描器会读的样例路径（css / mts / cts / 依赖脚本 / 基线）都选得中', () => {
@@ -469,7 +549,7 @@ test('必红：按真正的模块引用匹配，裸词 main 不再命中 origin/
   assert.equal(tokenReferences('../Foo/index', 'src/x/a.test.tsx', 'src/Foo/index.ts'), true)
   const selection = relatedTests(['src/main.tsx'], { root: repoRoot })
   const all = [...selection.vitest, ...selection.node]
-  for (const file of ['scripts/merge-preflight.node-test.mjs', 'scripts/git-delivery.node-test.mjs', 'electron/logging/logger.test.ts', 'electron/quitLifecycleGuard.test.ts']) {
+  for (const file of ['scripts/git-delivery.node-test.mjs', 'electron/logging/logger.test.ts', 'electron/quitLifecycleGuard.test.ts']) {
     assert.ok(!all.includes(file), `${file} 只写了 'origin/main' 之类字样，不该被 src/main.tsx 选中`)
   }
 })
@@ -975,7 +1055,7 @@ test('批量守卫红了：失败输出只回放最后 25 行，所以红的守�
 
 test('必红：重门岗并发上限为 2，test:related 排在最前，轻门岗继续填满 CONCURRENCY 剩余槽位', async () => {
   assert.equal(MAX_HEAVY_CONCURRENCY, 2)
-  assert.deepEqual([...HEAVY_GATES].sort(), ['test:node-scan-guards', 'test:related', 'test:scan-guards', 'typecheck'])
+  assert.deepEqual([...HEAVY_GATES].sort(), ['check:boundaries', 'test:node-scan-guards', 'test:related', 'test:scan-guards', 'typecheck'])
   assert.equal(HEAVY_GATES[0], RELATED_TESTS_GATE.name, 'test:related 必须排在重门岗队列首位')
 
   const gates = {}

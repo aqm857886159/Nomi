@@ -11,6 +11,7 @@ import { newerTimeline } from '../timeline/kernel/timelineNewerFile.testkit'
 import { MAIN_PROCESS_RECORDS_NOT_LIVE, readLoadedProjectLivenessContent } from './projectLivenessContent'
 import { collectProjectFileReferences, isProjectFileReferenced } from './assetResultDeletion'
 import { useWorkbenchStore } from '../workbenchStore'
+import { useTimelineVersionStore } from '../timeline/versions/timelineVersionStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import type { ProjectAgentAttachmentClaim } from '../../../electron/shared/workbenchInput'
 import { PROJECT_SESSION_FIELD_ROLES, readCurrentWorkbenchProjectContent } from '../project/workbenchProjectContent'
@@ -40,7 +41,8 @@ type AddressVerdicts<S> = Record<AddressFields<S>, true | string>
 const WORKBENCH_ADDRESS_FIELDS: AddressVerdicts<ReturnType<typeof useWorkbenchStore.getState>> = {
   timeline: true, unreadTimelineContent: true, storyboardDesignsByDocumentId: true, projectAgentDraftIntent: true, selectedLibraryPrompt: true,
   projectAgentAttachments: true,
-  timelineHistory: true, detachedTimelineClips: true, timelineClipboard: true,
+  timelineHistory: true, detachedTimelineClips: true, timelineClipboard: true, timelineLanding: true,
+  timelineVersionsOpen: '正在看的那一版从盘上的历史版本读出来，它用着的文件已经记在 useTimelineVersionStore.files',
   projectAgentRecoveredDrafts: true, // 窗口寿命，不在归类表里；装配口单独读它（recoveredAgentDrafts）
 }
 const CANVAS_ADDRESS_FIELDS: AddressVerdicts<ReturnType<typeof useGenerationCanvasStore.getState>> = {
@@ -59,6 +61,7 @@ function probeLike(current: unknown, url: string): unknown {
 /** 写盘时按固定形状拆开的字段，照真实形状放：这里是文件里有、程序认不出的一条轨。 */
 const SHAPED_PROBES: Record<string, (url: string) => unknown> = {
   unreadTimelineContent: (url) => loadTimeline({ version: 2, tracks: [{ id: 'fxTrack', type: 'effect', clips: [{ url }] }] }).unread,
+  files: (url) => [url],
   unreadCanvasContent: (url) => loadCanvas({ nodes: [{ id: 'future-1', kind: 'future-custom-kind', result: { url } }], edges: [], groups: [] }).unread,
 }
 
@@ -121,7 +124,7 @@ describe('存活判定的项目内容普查', () => {
     const projectId = 'census-project'
     const fileRef = { projectId, relativePath: 'assets/generated/census probe.png' }
     const url = `nomi-local://asset/${projectId}/assets/generated/census%20probe.png`
-    const stores = { useWorkbenchStore, useGenerationCanvasStore } as const
+    const stores = { useWorkbenchStore, useGenerationCanvasStore, useTimelineVersionStore } as const
     const failures: string[] = []
     for (const [storeName, roles] of Object.entries(PROJECT_SESSION_FIELD_ROLES)) {
       for (const [field, role] of Object.entries(roles)) {
@@ -133,7 +136,7 @@ describe('存活判定的项目内容普查', () => {
         store.setState({ [field]: SHAPED_PROBES[field]?.(url) ?? probeLike(before, url) } as never)
         const found = (moment: 'alive' | 'ending') => {
           const content = readLoadedProjectLivenessContent(projectId, moment)
-          return content ? isProjectFileReferenced(fileRef, collectProjectFileReferences(content.nodes, content.rest)) : null
+          return content ? isProjectFileReferenced(fileRef, collectProjectFileReferences(content.nodes, [content.rest, content.versions])) : null
         }
         const expected = { alive: true, ending: role !== 'session-undo' }
         const actual = { alive: found('alive'), ending: found('ending') }

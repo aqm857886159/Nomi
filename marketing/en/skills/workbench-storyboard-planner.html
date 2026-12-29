@@ -641,6 +641,7 @@ body.mp-lock { overflow: hidden; }
 <li>若故事内容超过本次条目预算能覆盖，<strong>在调用前那句说明里如实告诉用户本次覆盖的段落和镜头数，建议分批继续</strong>，绝不默默砍剧情。</li>
 </ul>
 <p>每个镜头一段可直接生成的画面。</p>
+<p>剧情类故事若前后接不上、出现纯「然后」断场，或用户拿不准能不能拍，拆之前先照 <code>skill://pre-shoot-check/SKILL.md</code> 过一遍，把断在哪一场和改法告诉他（不擅改原文）；纯独立画面或风格蒙太奇免查。</p>
 <h2 id="第-2-步-识别-跨镜头要一致的-anchors">第 2 步 · 识别「跨镜头要一致的」= anchors</h2>
 <p>通读全部镜头，理清到底有几个角色/场景/道具，再给整片定一句风格原话：</p>
 <p><strong>一镜发给模型的只有它自己的提示词和连上的图。</strong> 连上的卡管长相，不用重写脸和衣服；没有图的，把认得出它的几处写进这一镜。风格、色调、画质没有卡，用同一句原话写进每一镜。</p>
@@ -708,7 +709,7 @@ body.mp-lock { overflow: hidden; }
 </blockquote>
 <h3 id="生成约束-硬-vs-软-决定-换结构-还是-多抽">§生成约束（硬 vs 软 · 决定「换结构」还是「多抽」）</h3>
 <ul>
-<li><strong>硬约束 = 物理限制，重抽无用，必须结构性绕过</strong>：① 单条时长上限 → 拆条/首尾帧；② 跨镜一致性漂移 → 参考图锚 + 首尾帧 + anchor 引用（见 §一致性）；③ 跨片段帧对不齐 → 创意转场/遮挡缝合，交后期；④ 精确文字（招牌字/UI/书法）必乱码 → 字幕片名一律后期叠，<strong>prompt 不写要渲染的文字</strong>；⑤ 口型对白同步 → 侧脸/画外/不露正脸 + 后期配音；⑥ 精确计数/精确物理因果 → 简化或道具特写单独锁。命中这些<strong>先想结构、别指望重抽</strong>。</li>
+<li><strong>硬约束 = 物理限制，重抽无用，必须结构性绕过</strong>：① 单条时长上限 → 拆条/首尾帧；② 跨镜一致性漂移 → 参考图锚 + 首尾帧 + anchor 引用（见 §一致性）；③ 跨片段帧对不齐 → 创意转场/遮挡缝合，交后期；④ 精确文字（招牌字/UI/书法）必乱码 → 字幕片名与非产品区文字一律后期叠，<strong>prompt 不写要渲染的文字</strong>（商业产品自身的真实品牌标识靠挂产品参考卡保真，见 <code>director-keyframe-review</code>）；⑤ 口型对白与音频分流 → 无原生音轨模型不写音频词、用侧脸/画外/不露正脸 + 后期配音，支持原生音画模型可按需写台词与环境音，BGM 与多镜持续对话仍交后期（见 <code>director-sound</code>）；⑥ 精确计数/精确物理因果 → 简化或道具特写单独锁。命中这些<strong>先想结构、别指望重抽</strong>。</li>
 <li><strong>软约束 = 抽卡不稳定</strong>（复杂运镜 dolly zoom/360/子弹时间等）：照给 + 提示多抽，<strong>不预设做不出、不擅自降级替换</strong>。</li>
 </ul>
 <h3 id="一致性要点-跨镜别换脸-换景-换物">§一致性要点（跨镜别换脸 / 换景 / 换物）</h3>
@@ -825,19 +826,6 @@ body.mp-lock { overflow: hidden; }
     <div class="section-head"><h2 id="related-title">More in this group</h2></div>
     <div class="card-grid"><article class="lib-card linked">
   <p class="node-title">text</p>
-  <a class="card-frame" href="/en/skills/brand-promo">
-    <div class="card-media"><img src="/assets/library/brand-promo-640.webp" alt="Brand promo" loading="lazy" decoding="async" width="640" height="360" /></div>
-    <div class="card-body">
-      <h3>Brand promo</h3>
-      
-      <p class="card-text">Product promo film. For ads that explain first, use Explain-first ad.</p>
-      
-      <p class="card-meta">AGPL-3.0-only</p>
-    </div>
-  </a>
-</article>
-<article class="lib-card linked">
-  <p class="node-title">text</p>
   <a class="card-frame" href="/en/skills/creation-edit">
     <div class="card-media"><img src="/assets/library/creation-edit-640.webp" alt="Document editing" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
@@ -896,6 +884,19 @@ body.mp-lock { overflow: hidden; }
       <h3>Manju Laoli V9 Industrial Suite</h3>
       
       <p class="card-text">Consolidated V9.0.0 industrial short-drama &amp; manju suite (1 master + 10 engines): script, asset templates, blocking, combat, FACS &amp; QC rules.</p>
+      
+      <p class="card-meta">MIT</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">video · image</p>
+  <a class="card-frame" href="/en/skills/minimax-media-official-guide">
+    <div class="card-media"><img src="/assets/library/minimax-media-official-guide-640.webp" alt="MiniMax media official guide" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>MiniMax media official guide</h3>
+      
+      <p class="card-text">Official MiniMax media guide for Hailuo bracket camera commands, H3-Image multi-ref editing, asset presets, and Music 3 prompting.</p>
       
       <p class="card-meta">MIT</p>
     </div>

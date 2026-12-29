@@ -12,7 +12,8 @@ import { buildPreviewStageRenderKey } from './previewStageSnapshot'
 import { useWorkbenchStore } from '../workbenchStore'
 import type { TimelineClip } from '../timeline/timelineTypes'
 import * as previewMediaFraming from './previewMediaFraming'
-import TimelinePreview, { CaptionLayer } from './TimelinePreview'
+import TimelinePreview from './TimelinePreview'
+import { TextFrameCanvas } from './PreviewTextLayer'
 import { renderTextOverlays } from '../export/textOverlayPng'
 import { CAPTION_PRESETS } from '../timeline/textLayout'
 import { PreviewAudioHost } from './PreviewMediaHost'
@@ -348,9 +349,7 @@ describe('preview iGPU playback clock sync and render isolation', () => {
       const [expected] = transitions.resolveTimelineTransitionsAtFrame(timeline, frame)
       expect(layer.dataset.transitionProgress).toBe(expected.progress.toFixed(3))
       const opacities = [...layer.children].map(child => Number((child as HTMLElement).style.opacity))
-      expect(opacities).toEqual(kind === 'video'
-        ? [expected.outgoingOpacity, 1, 1 - expected.incomingOpacity]
-        : [expected.outgoingOpacity, expected.incomingOpacity])
+      expect(opacities).toEqual([expected.outgoingOpacity * (1 - expected.incomingOpacity), 1, ...(type === 'fade' ? [1 - expected.incomingOpacity] : [])])
       if (kind === 'video') expect(layer.querySelectorAll('video')[1].volume).toBe(expected.progress)
     }
     render.mockClear()
@@ -375,10 +374,15 @@ describe('preview iGPU playback clock sync and render isolation', () => {
     act(() => useWorkbenchStore.getState().setTimelinePlaying(true))
     tick(42)
     expect(host.querySelector('[data-transition-type]')).toBeNull()
-    expect(host.contains(layer)).toBe(kind === 'video')
+    expect(host.contains(layer)).toBe(true)
   })
 
   it('isolates PreviewTimecode updates so PreviewStagePlayer skips per-frame re-renders and avoids redundant video.volume writes', () => {
+      // jsdom 没有画布：字的范围是量出来的，给一把假尺子。
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(new Proxy({ measureText: (text: string) => ({ width: text.length * 30 }) }, {
+        get: (target, key) => Reflect.get(target, key) ?? (() => {}),
+        set: () => true,
+      }) as never)
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1)
     vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined)
     vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(692)
@@ -564,6 +568,26 @@ describe('preview iGPU playback clock sync and render isolation', () => {
   })
 })
 
+describe.each([[1920, 1080], [1080, 1920]])('title and plain subtitle preview and MP4 at %i × %i', (width, height) => {
+  it.each(['title', 'caption'] as const)('%s without a look produces the same canvas commands in both paths', (style) => {
+    const commands: unknown[][] = []
+    const context = new Proxy({ clearRect() {}, measureText: (s: string) => ({ width: s.length * 30 }) }, {
+      get: (target, key) => Reflect.get(target, key) ?? ((...args: unknown[]) => { commands.push([key, ...args]) }),
+      set: (_, key, value) => { commands.push([key, value]); return true },
+    })
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,YQ==')
+    const clip = { id: 'test', style, text: 'Sub', startFrame: 10, endFrame: 70 }
+    const root = createRoot(host)
+    act(() => root.render(<TextFrameCanvas clip={clip} width={width} height={height} />))
+    const preview = commands.splice(0)
+    act(() => root.unmount())
+    renderTextOverlays(makeTimeline({ textClips: [clip] }), width, height)
+    expect(commands).toEqual(preview)
+    expect(commands.some(([name]) => name === 'fillText')).toBe(true)
+  })
+})
+
 describe.each([[1920, 1080], [1080, 1920]])('caption preview and MP4 at %i × %i', (width, height) => {
   it.each(CAPTION_PRESETS)('$preset produces the same canvas commands in both paths', ({ preset, outline, weight }) => {
     const commands: unknown[][] = []
@@ -579,7 +603,7 @@ describe.each([[1920, 1080], [1080, 1920]])('caption preview and MP4 at %i × %i
     vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,YQ==')
     const clip = { id: 'test', style: 'caption' as const, text: 'Sub', look: { preset }, startFrame: 10, endFrame: 70 }
     const root = createRoot(host)
-    act(() => root.render(<CaptionLayer clip={clip} width={width} height={height} />))
+    act(() => root.render(<TextFrameCanvas clip={clip} width={width} height={height} />))
     const preview = commands.splice(0)
     act(() => root.unmount())
     expect(renderTextOverlays(makeTimeline({ textClips: [clip] }), width, height)).toMatchObject([{ startFrame: 10, endFrame: 70 }])
