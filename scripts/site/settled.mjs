@@ -5,9 +5,24 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { parse } from 'parse5'
 import { routeFromOutputPath } from '../marketing/routes.mjs'
-// 只从页面里找地址，不从源码猜
-export const refs = (html) => [...html.replace(/<script\b[\s\S]*?<\/script>|<!--[\s\S]*?-->/g, '').matchAll(/<(a|img|source|video|link|script)\b[^>]*?\s(?:href|src|poster)="([^"]*)"/g)].map((m) => [m[1], m[2].replace(/&amp;/g, '&')])
+
+// 只读标签属性，脚本正文和注释里的 HTML 示例不是资源。保留外链脚本、锚点和视频的两个地址。
+export function refs(html) {
+  const result = []
+  function visit(node) {
+    if (['a', 'img', 'source', 'video', 'link', 'script'].includes(node.tagName)) {
+      for (const name of ['href', 'src', 'poster']) {
+        const attr = node.attrs.find((item) => item.name === name)
+        if (attr) result.push([node.tagName, attr.value])
+      }
+    }
+    for (const child of node.content?.childNodes ?? node.childNodes ?? []) visit(child)
+  }
+  visit(parse(html, { scriptingEnabled: false }))
+  return result
+}
 export const print = (html) => refs(html).map((r) => r.join(' ')).filter((r) => !/cdn-cgi|mailto:/.test(r)).join('\n')
 export const pageUrl = (file) => routeFromOutputPath(file.split(path.sep).join('/'))
 export async function same(base, root, files) {

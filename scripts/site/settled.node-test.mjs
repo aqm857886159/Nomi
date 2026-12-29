@@ -20,6 +20,15 @@ test('铺到一半认得出来：新页还没有、旧页还是旧的，都算�
     assert.deepEqual(await same(base, root, files), ['/', '/files/a'])
     live = { '/': page('/new') }; assert.deepEqual(await same(base, root, files), ['/files/a'])
     live = { '/': page('/new'), '/files/a': page('/b') }; assert.deepEqual(await same(base, root, files), [])
+
+    const media = (video, script) => `<video poster="/same.jpg" src="${video}"></video><script src="${script}"></script>`
+    fs.writeFileSync(path.join(root, 'index.html'), media('/new.mp4', '/new.js'))
+    live['/'] = media('/old.mp4', '/new.js')
+    assert.deepEqual(await same(base, root, files), ['/'])
+    live['/'] = media('/new.mp4', '/old.js')
+    assert.deepEqual(await same(base, root, files), ['/'])
+    live['/'] = media('/new.mp4', '/new.js')
+    assert.deepEqual(await same(base, root, files), [])
   } finally { server.close(); fs.rmSync(root, { recursive: true, force: true }) }
 })
 
