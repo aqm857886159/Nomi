@@ -147,3 +147,18 @@ it('reports no project without capturing the screen when no project surface is c
   expect(mock.getSources).not.toHaveBeenCalled()
   expect(mock.send).toHaveBeenCalledWith('nomi:screenshot:failed', { reason: 'no-project' })
 })
+
+it('does not let a late capture replace the newer preview for the same project', async () => {
+  const { screenshot, a, assets } = await openWindowOnProject()
+  const first = deferred<unknown[]>()
+  const oldImage = { ...thumbnail, toPNG: vi.fn(() => PNG) }
+  mock.getSources.mockReturnValueOnce(first.promise).mockResolvedValueOnce([{ display_id: '1', thumbnail }])
+  const earlier = screenshot.captureScreenToCanvas()
+  await vi.waitFor(() => expect(mock.getSources).toHaveBeenCalledOnce())
+  await screenshot.captureScreenToCanvas()
+  first.resolve([{ display_id: '1', thumbnail: oldImage }])
+  await earlier
+  expect(oldImage.toPNG).not.toHaveBeenCalled()
+  expect(mock.send.mock.calls.filter(([name]) => name === 'nomi:screenshot:captured')).toHaveLength(1)
+  expect(assets(a.id)).toEqual([])
+})

@@ -76,6 +76,7 @@ export type ScreenshotHotkeyStatus = {
 
 /** 当前已注册的那一组键——改键时要先撤掉旧的，否则会越积越多。 */
 let registeredAccelerator = "";
+let captureSequence = 0;
 
 export function screenAccessStatus(): string {
   if (process.platform !== "darwin") return "granted";
@@ -132,6 +133,7 @@ export function isScreenshotHotkeyRegistered(accelerator: string): boolean {
 }
 
 function disposeScreenshotHotkey(): void {
+  captureSequence++;
   unregisterCurrent();
   try {
     globalShortcut.unregisterAll();
@@ -184,6 +186,7 @@ async function captureScreenshotProject(): Promise<ScreenshotProjectContext | nu
  */
 export async function captureScreenToCanvas(): Promise<void> {
   if (mainWindowPhase() !== "open") return;
+  const sequence = ++captureSequence;
 
   const access = screenAccessStatus();
   if (access !== "granted") {
@@ -203,6 +206,7 @@ export async function captureScreenToCanvas(): Promise<void> {
     if (code !== "project_identity_unavailable" && !code.startsWith("surface_")) throw error;
     project = null;
   }
+  if (sequence !== captureSequence) return;
   if (!project) {
     sendToMainWindow("nomi:screenshot:failed", { reason: "no-project" });
     revealMainWindow("screenshot");
@@ -220,6 +224,8 @@ export async function captureScreenToCanvas(): Promise<void> {
         height: Math.round(display.size.height * scale),
       },
     });
+    // Native capture cannot be cancelled. A newer hotkey owns the preview.
+    if (sequence !== captureSequence) return;
     project.write.assertCurrent();
     const source =
       sources.find((candidate) => String(candidate.display_id) === String(display.id)) ?? sources[0];

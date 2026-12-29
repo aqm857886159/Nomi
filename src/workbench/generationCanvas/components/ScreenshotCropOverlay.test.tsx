@@ -70,10 +70,10 @@ function loaded() {
   frame().setPointerCapture = vi.fn()
 }
 
-function point(type: string, x: number, y: number) {
+function point(type: string, x: number, y: number, target = frame()) {
   const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y })
   Object.defineProperties(event, { isPrimary: { value: true }, pointerId: { value: 1 } })
-  act(() => { frame().dispatchEvent(event) })
+  act(() => { target.dispatchEvent(event) })
 }
 
 function narrow() {
@@ -110,7 +110,9 @@ it('locks the narrow region at pointerup, saving just those pixels once before c
   expect(calls.draw).toHaveBeenCalledWith(image(), 250, 125, 5, 250, 0, 0, 5, 250)
   expect(calls.persist).toHaveBeenCalledOnce()
   expect(calls.persist.mock.calls[0][0].size).toBe(selected.size)
-  expect(calls.persist.mock.calls[0][2].signal).toBe(controller.signal)
+  const context = calls.persist.mock.calls[0][2]
+  expect(context.binding).toMatchObject({ projectId: 'a', immutableProjectUuid: 'uuid-a', projectGeneration: 1 })
+  expect(context.signal.aborted).toBe(false)
   expect(calls.persist).toHaveBeenCalledBefore(calls.add)
   expect(calls.add).toHaveBeenCalledOnce()
   expect(calls.update).toHaveBeenCalledWith('new', expect.objectContaining({
@@ -151,6 +153,37 @@ it.each(['encode', 'disk'])('does not publish or close a replacement project whe
   else calls.persist.mockImplementationOnce(async () => { controller.abort(); return { url: 'nomi-local://old' } })
   await act(async () => { commit().click() })
   if (phase === 'encode') expect(calls.persist).not.toHaveBeenCalled()
+  else expect(calls.persist.mock.calls[0][2].signal.aborted).toBe(true)
+  expect(calls.add).not.toHaveBeenCalled()
+  expect(calls.update).not.toHaveBeenCalled()
+  expect(calls.close).not.toHaveBeenCalled()
+})
+
+it('requires a fresh selection when a drag starts in the letterbox', async () => {
+  loaded()
+  point('pointerdown', 165, 120, frame().parentElement!)
+  point('pointermove', 200, 270)
+  point('pointerup', 400, 350)
+  expect(commit().disabled).toBe(true)
+  await act(async () => { commit().click() })
+  expect(calls.persist).not.toHaveBeenCalled()
+  narrow()
+  expect(commit().disabled).toBe(false)
+})
+
+it('aborts only the pending import when a second hotkey or read-only mode removes the overlay', async () => {
+  loaded()
+  let finish!: () => void
+  calls.persist.mockReturnValueOnce(new Promise(resolve => {
+    finish = () => resolve({ url: 'nomi-local://late' })
+  }))
+  await act(async () => { commit().click() })
+  const { signal } = calls.persist.mock.calls[0][2]
+  expect(signal.aborted).toBe(false)
+  act(() => root.render(null))
+  expect(signal.aborted).toBe(true)
+  expect(controller.signal.aborted).toBe(false)
+  await act(async () => { finish() })
   expect(calls.add).not.toHaveBeenCalled()
   expect(calls.update).not.toHaveBeenCalled()
   expect(calls.close).not.toHaveBeenCalled()

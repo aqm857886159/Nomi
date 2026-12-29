@@ -36,27 +36,28 @@ export function ScreenshotCropOverlay({ capture, project, basePosition, category
   const { t } = useTranslation()
   const frame = useElementSize()
   const image = React.useRef<HTMLImageElement>(null)
-  const [url, setUrl] = React.useState<string>()
+  const [preview, setPreview] = React.useState<{ url: string; signal: AbortSignal }>()
   const [size, setSize] = React.useState<{ width: number; height: number } | null>(null)
-  const [drag, setDrag] = React.useState<Drag | null>(null)
+  const [selection, setSelection] = React.useState<Drag | 'whole' | 'reselect'>('whole')
+  const drag = typeof selection === 'object' ? selection : null
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<'unreadable' | 'saveFailed' | null>(null)
   const committing = React.useRef(false)
-  const disposed = React.useRef(false)
-  React.useEffect(() => {
-    const preview = URL.createObjectURL(capture)
-    disposed.current = false
-    setUrl(preview)
+  React.useLayoutEffect(() => {
+    // A new hotkey or read-only view can retire the crop without closing the project.
+    const lifetime = new AbortController()
+    const url = URL.createObjectURL(capture)
+    setPreview({ url, signal: AbortSignal.any([project.signal, lifetime.signal]) })
     return () => {
-      disposed.current = true
-      URL.revokeObjectURL(preview)
+      lifetime.abort()
+      URL.revokeObjectURL(url)
     }
-  }, [capture])
+  }, [capture, project.signal])
 
   const stage = containedImageBox(frame, size)
   // Only an untouched preview means "whole". A click, interrupted drag or invalid crop stays blocked.
   const pixels = drag && size ? selectionToPixelRect(normalizeSelectionRect(drag.start, drag.end), size.width, size.height) : null
-  const allowed = size && (!drag || (drag.pointer === null && pixels))
+  const allowed = size && (selection === 'whole' || (drag?.pointer === null && pixels))
   const canvasViewport = typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.workbench-generation__canvas')
   const cancel = () => { if (!committing.current) onClose() }
   useModalInputLayer(Boolean(canvasViewport), canvasViewport, {
@@ -66,21 +67,22 @@ export function ScreenshotCropOverlay({ capture, project, basePosition, category
   })
 
   const commit = async (): Promise<void> => {
-    if (!allowed || !size || !image.current || committing.current || disposed.current) return
+    if (!allowed || !size || !image.current || committing.current || !preview || preview.signal.aborted) return
+    const { signal } = preview
     committing.current = true
     setBusy(true)
     setError(null)
     try {
       project.assertCurrent()
       const blob = pixels ? await cropScreenshotRegion(image.current, pixels) : capture
-      if (disposed.current) return
+      if (signal.aborted) return
       project.assertCurrent()
       if (!blob?.size) { setError('saveFailed'); return }
       const createdAt = Date.now()
       const file = new File([blob], `screenshot-${createdAt}.png`, { type: 'image/png' })
-      const media = await persistNodeMediaFile(file, undefined, project)
+      const media = await persistNodeMediaFile(file, undefined, { ...project, signal })
       project.assertCurrent()
-      if (disposed.current) return
+      if (signal.aborted) return
       if (!media) { setError('saveFailed'); return }
 
       const store = useGenerationCanvasStore.getState()
@@ -98,9 +100,9 @@ export function ScreenshotCropOverlay({ capture, project, basePosition, category
       }, { history: false })
       onClose()
     } catch (cause) {
-      if (!disposed.current && !project.signal.aborted && !isProjectImportCancellation(cause)) setError('saveFailed')
+      if (!signal.aborted && !isProjectImportCancellation(cause)) setError('saveFailed')
     } finally {
-      if (!disposed.current && !project.signal.aborted) {
+      if (!signal.aborted) {
         committing.current = false
         setBusy(false)
       }
@@ -128,7 +130,15 @@ export function ScreenshotCropOverlay({ capture, project, basePosition, category
           <IconX size={16} stroke={1.8} />
         </button>
       </div>
-      <div ref={frame.ref} className="relative h-[70%] min-h-0 w-full max-w-[900px]">
+      <div
+        ref={frame.ref}
+        className="relative h-[70%] min-h-0 w-full max-w-[900px]"
+        onPointerDown={(event) => {
+          if (event.target === event.currentTarget && !busy && event.button === 0 && event.isPrimary) {
+            setSelection('reselect')
+          }
+        }}
+      >
         <div
           className="absolute touch-none cursor-crosshair select-none overflow-hidden rounded-nomi shadow-nomi-lg"
           style={stage}
@@ -138,22 +148,22 @@ export function ScreenshotCropOverlay({ capture, project, basePosition, category
             event.currentTarget.setPointerCapture(event.pointerId)
             const start = pointOnImage(event)
             setError(null)
-            setDrag({ pointer: event.pointerId, start, end: start })
+            setSelection({ pointer: event.pointerId, start, end: start })
           }}
           onPointerMove={(event) => {
-            if (drag?.pointer === event.pointerId) setDrag({ ...drag, end: pointOnImage(event) })
+            if (drag?.pointer === event.pointerId) setSelection({ ...drag, end: pointOnImage(event) })
           }}
           onPointerUp={(event) => {
-            if (drag?.pointer === event.pointerId) setDrag({ ...drag, pointer: null, end: pointOnImage(event) })
+            if (drag?.pointer === event.pointerId) setSelection({ ...drag, pointer: null, end: pointOnImage(event) })
           }}
           onLostPointerCapture={(event) => {
             const id = event.pointerId
-            setDrag((prev) => prev?.pointer === id ? { ...prev, pointer: null, end: prev.start } : prev)
+            setSelection((prev) => typeof prev === 'object' && prev.pointer === id ? 'reselect' : prev)
           }}
         >
           <img
             ref={image}
-            src={url}
+            src={preview?.url}
             alt=""
             draggable={false}
             className="block size-full"
@@ -182,7 +192,7 @@ export function ScreenshotCropOverlay({ capture, project, basePosition, category
         <span className="rounded-full bg-nomi-overlay-chip px-3 py-1 text-body-sm text-nomi-media-ink empty:hidden" role="status">
           {error ? t(`generationCommon.screenshot.${error}`)
             : pixels ? t('generationCommon.screenshot.selected', { width: pixels.sw, height: pixels.sh })
-              : drag ? t('generationCommon.screenshot.reselect')
+              : selection !== 'whole' ? t('generationCommon.screenshot.reselect')
                 : size ? t('generationCommon.screenshot.whole', size) : null}
         </span>
         <button
