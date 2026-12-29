@@ -6,7 +6,7 @@ import type { UnavailableModelChip } from '../generationCanvas/nodes/retiredMode
 import { modelDisplayLabel, type DedupedModelSelectView } from './useDedupedModelSelect'
 
 /** 下架/暂停模型那一行的下拉值：不能是空串（空串 = 「跟随默认 / 自动」首项），也不会和任何目录行的值撞上。 */
-export const SAVED_MODEL_VALUE = '__nomi-saved-model__'
+const SAVED_MODEL_VALUE = '__nomi-saved-model__'
 
 export type ModelPickerLeadingOption = {
   label: string
@@ -41,18 +41,6 @@ export type ModelPickerProps = {
   className?: string
 }
 
-/** 计算模型触发器当前选中的下拉值（不可用已存模型 > 强制首项 > 去重后的当前行）。 */
-export function resolveModelPickerValue(input: {
-  modelValue: string
-  unavailableModel?: UnavailableModelChip | undefined
-  leadingOption?: ModelPickerLeadingOption | null
-  forceLeadingSelected?: boolean
-}): string {
-  if (input.unavailableModel) return SAVED_MODEL_VALUE
-  if (input.forceLeadingSelected && input.leadingOption) return ''
-  return input.modelValue
-}
-
 /**
  * 全仓唯一的模型选择框：封装 `NomiSelect`、「跟随默认 / 自动」首项、供应商小标签（含 `+N` 展开）、
  * 底部「隐藏/管理模型」入口、以及已下架 / 已暂停的触发器角标与置灰行。
@@ -75,12 +63,11 @@ export default function ModelPicker({
   className,
 }: ModelPickerProps): JSX.Element {
   const { t } = useTranslation()
-  const modelSelectValue = resolveModelPickerValue({
-    modelValue: modelSelect.modelValue,
-    unavailableModel,
-    leadingOption,
-    forceLeadingSelected,
-  })
+  const modelSelectValue = unavailableModel
+    ? SAVED_MODEL_VALUE
+    : forceLeadingSelected && leadingOption
+      ? ''
+      : modelSelect.modelValue
   const retiredLabel = t('generationCommon.parameters.retired')
   // 选着的模型被名单停住：名字留着、后面跟「暂时停用」，整句在点开的菜单里。换一个就好；已经发出去的不受影响。
   const pausedSentence = unavailableModel?.paused ? t('common.modelPaused') : undefined

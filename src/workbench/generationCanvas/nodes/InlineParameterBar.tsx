@@ -15,7 +15,7 @@ import { nomiSelectTriggerText } from '../../../design/NomiSelect'
 import { ComposerSendButton, COMPOSER_SEND_FRAME } from './ComposerSendButton'
 import { COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerBarLines, composerRuler as ruler, composerRulerOrder, composerYieldPick, modeCollapseDelta, modeHasIcon, sameComposerYieldStep, statusTagMeasure, type ComposerBarMeasure, type ComposerRulerSlots, type ComposerYieldStep } from './composerBarYield'
 import { useDedupedModelSelect, type ModelVariantMenu } from '../../common/useDedupedModelSelect'
-import ModelPicker, { resolveModelPickerValue, type ModelPickerLeadingOption } from '../../common/ModelPicker'
+import ModelPicker, { type ModelPickerLeadingOption } from '../../common/ModelPicker'
 import { AdvancedSettingsIconButton, AdvancedSettingsSection } from './controls/AdvancedSettings'
 import { NodePromptToolCluster } from './NodePromptToolCluster'
 import { revealInScrollParent, useParameterPanelPlacement } from './parameterPanelPlacement'
@@ -170,13 +170,8 @@ export default function InlineParameterBar({
   })
   const noUsableModels = modelOptions.length === 0
   const emptyCatalog = noUsableModels && !unavailableModel
-  const modelSelectValue = resolveModelPickerValue({
-    modelValue: modelSelect.modelValue,
-    unavailableModel,
-    leadingOption: leadingModelOption,
-    forceLeadingSelected: forceLeadingModelSelected,
-  })
-  const neverTruncateModel = Boolean(leadingModelOption?.neverTruncate && modelSelectValue === '')
+  const leadingSelected = !unavailableModel && Boolean(leadingModelOption) && (forceLeadingModelSelected || modelSelect.modelValue === '')
+  const neverTruncateModel = Boolean(leadingModelOption?.neverTruncate && leadingSelected)
   // 选着的模型被名单停住：名字留着、后面跟「暂时停用」，整句在点开的菜单里，发送键灰着（价钱照印）。换一个就好；已经发出去的不受影响。
   const pausedSentence = unavailableModel?.paused ? t('common.modelPaused') : undefined
   const panelControls = footer ? renderedControls.filter((control) => parameterPlacement(control) === 'panel') : renderedControls
