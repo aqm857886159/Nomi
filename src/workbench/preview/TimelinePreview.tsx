@@ -96,6 +96,9 @@ type TimelinePreviewProps = {
   mediaClockRef?: React.MutableRefObject<PreviewVideoMediaClockBridge>
   /** 右下角站着纸人头。 */
   cornerTaken?: boolean
+  /** 片库收着时，在播放栏最左边放一颗展开钮。 */
+  onExpandSource?: () => void
+  expandSourceButtonRef?: React.Ref<HTMLButtonElement>
 }
 
 export default function TimelinePreview({
@@ -106,6 +109,8 @@ export default function TimelinePreview({
   seekEpoch = 0,
   mediaClockRef,
   cornerTaken = false,
+  onExpandSource,
+  expandSourceButtonRef,
 }: TimelinePreviewProps): JSX.Element {
   const { t } = useTranslation()
   const playerRef = React.useRef<HTMLDivElement | null>(null)
@@ -470,6 +475,8 @@ export default function TimelinePreview({
         isFullscreen={isFullscreen}
         onToggleFullscreen={toggleFullscreen}
         onAddText={addText}
+        onExpandSource={onExpandSource}
+        expandSourceButtonRef={expandSourceButtonRef}
       />
       </div>
     </section>

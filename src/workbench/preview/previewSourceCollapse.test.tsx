@@ -16,7 +16,7 @@ import PreviewWorkspace from './PreviewWorkspace'
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 
 vi.mock('../timeline/TimelinePanel', () => ({ default: () => <div data-track /> }))
-vi.mock('./TimelinePreview', () => ({ default: () => <div data-stage /> }))
+vi.mock('./PreviewVideoStage', () => ({ PreviewVideoStage: () => <div data-stage /> }))
 vi.mock('./inspector/PreviewInspector', () => ({ default: () => <div data-inspector /> }))
 vi.mock('../AssistantPane', () => ({ AssistantPane: () => null }))
 
@@ -167,11 +167,12 @@ describe('剪辑页片库收起：整个消失，原地展开，焦点往返，�
 
   const collapseButton = () => host.querySelector<HTMLButtonElement>('[data-preview-source-collapse="true"]')
   const expandButton = () => host.querySelector<HTMLButtonElement>('[data-preview-source-expand="true"]')
+  const controlBar = () => host.querySelector<HTMLElement>('[data-preview-controls="true"]')
   const sourcePanel = () => host.querySelector<HTMLElement>('#editing-surface-source')
   const previewPanel = () => host.querySelector<HTMLElement>('#editing-surface-preview')
   const stageRowSeparator = () => host.querySelector<HTMLElement>('#editing-surface-stage-row > [role="separator"]')
 
-  it('真宽度下按收起再按展开：不抛错、页面都在；收起后片库宽 0 且不留边框底色、分隔线隐藏禁用、无片库落点；焦点往返', async () => {
+  it('真宽度下按收起再按展开：不抛错、页面都在；收起后片库宽 0 且不留边框底色、分隔线隐藏禁用、无片库落点；打开钮在播放栏最左边、开着时没有；焦点往返', async () => {
     await renderWorkspace()
     expect(sourcePanel()).not.toBeNull()
     expect(sourcePanel()!.querySelector('.workbench-preview-source')).not.toBeNull()
@@ -180,6 +181,8 @@ describe('剪辑页片库收起：整个消失，原地展开，焦点往返，�
     expect(stageRowSeparator()!.getAttribute('aria-hidden')).toBeNull()
     expect(stageRowSeparator()!.getAttribute('aria-disabled')).toBeNull()
     expect(expandButton()).toBeNull()
+    expect(controlBar()!.querySelector('[data-preview-source-expand]')).toBeNull()
+    expect(controlBar()!.querySelector('div')?.firstElementChild).toBe(controlBar()!.querySelector('[data-preview-timecode]'))
     expect(host.querySelector('[data-editing-import="source"]')).not.toBeNull()
     expect(host.querySelector('[data-editing-import="stage"]')).not.toBeNull()
 
@@ -207,13 +210,17 @@ describe('剪辑页片库收起：整个消失，原地展开，焦点往返，�
     expect(host.querySelector('[data-editing-import="stage"]')).not.toBeNull()
 
     const expand = expandButton()
+    const bar = controlBar()
     expect(expand).not.toBeNull()
-    expect(expand!.closest('[data-editing-import="stage"]')).not.toBeNull()
+    expect(bar).not.toBeNull()
+    expect(expand!.closest('[data-preview-controls="true"]')).toBe(bar)
+    expect(bar!.querySelector('button')).toBe(expand)
+    expect(expand!.nextElementSibling).toBe(bar!.querySelector('[data-preview-timecode]'))
     expect(expand!.getAttribute('aria-label')).toBe(locale.t('previewSource.expand'))
     expect(expand!.getAttribute('title')).toBe(locale.t('previewSource.expand'))
-    expect(expand!.className).toContain('left-3')
-    expect(expand!.className).toContain('top-3')
-    expect(expand!.className).toContain('bg-nomi-paper')
+    expect(expand!.className).toContain('size-7')
+    expect(expand!.className).not.toContain('bg-nomi-paper')
+    expect(expand!.className).not.toContain('absolute')
     expect(document.activeElement).toBe(expand)
 
     await act(async () => expand!.click())
@@ -224,6 +231,7 @@ describe('剪辑页片库收起：整个消失，原地展开，焦点往返，�
     expect(stageRowSeparator()!.getAttribute('aria-hidden')).toBeNull()
     expect(stageRowSeparator()!.getAttribute('aria-disabled')).toBeNull()
     expect(expandButton()).toBeNull()
+    expect(controlBar()!.querySelector('div')?.firstElementChild).toBe(controlBar()!.querySelector('[data-preview-timecode]'))
     expect(document.activeElement).toBe(collapseButton())
   })
 

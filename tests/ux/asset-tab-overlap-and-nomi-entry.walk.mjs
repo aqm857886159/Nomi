@@ -1,7 +1,7 @@
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // R13 验收走查（「素材标签页重叠 + 重复的 Nomi 重新打开入口」）。
 //   ① 剪辑页左边那张卡拉到最窄（240px）：「镜头 / 字幕」两个标签的字不越出自己的按钮、不压到旁边的收起钮；
-//      再往左拖过最小宽度：卡变成收起条（不再把整块面板挤进 32px）；从收起条拖开：面板回来；
+//      再往左拖过最小宽度：那张卡整个收走（一条都不留），播放栏最左边出现打开钮，点它面板回来；
 //   ② 生成页侧栏拉到最窄：同上；
 //   ③ 剪辑页收起 Nomi：顶栏开关和右下胶囊都能叫回 Nomi，且只有这两处。
 // zh / en 各跑一遍（英文标签长 1.5–2 倍，截断只有真截图看得出）。
@@ -128,27 +128,29 @@ try {
   await snap(win, '02-editing-source-min-width')
   check('① 剪辑页左边那张卡最窄（240）：标签的字不越出按钮、不压旁边的收起钮', editing.found && editing.rows.every((row) => !row.spills && !row.coversNext), `width=${widthAtMin} ${JSON.stringify(editing)}`)
 
-  // 再往左拖过最小宽度 → 面板库把栏吸成收起条：内容也要换成收起条，而不是整块面板挤进 32px。
+  // 再往左拖过最小宽度 → 那张卡整个收走，一条都不留；播放栏最左边出现打开钮。
   // 基线：同一个探针在收起前找得到左栏里的标签栏，后面「收起后没有它」才不是空话。
   const sourceTablists = win.locator('#editing-surface-source [role="tablist"]')
   const tablistProof = await proveProbe(sourceTablists, '展开的卡里有镜头 / 字幕标签栏')
   await dragHandle(win, handle, -300)
-  const railVisible = await win.locator('#editing-surface-source .workbench-panel-rail').isVisible()
+  const reopenButton = win.locator('#editing-surface-preview [data-preview-source-expand]').first()
+  const gone = { width: await win.evaluate(() => Math.round(document.querySelector('#editing-surface-source')?.getBoundingClientRect().width ?? 0)), reopen: await reopenButton.isVisible() }
   await snap(win, '03-editing-source-drag-collapsed')
-  check('① 拖过最小宽度：左边那张卡变成收起条', railVisible)
+  check('① 拖过最小宽度：左边那张卡整个收走，打开钮在播放栏最左边', gone.width === 0 && gone.reopen, JSON.stringify(gone))
   try {
-    await expectAbsent(sourceTablists, { provenBy: tablistProof, message: '收起后不该还在 32px 里画整块面板（标签栏）' })
-    check('① 拖过最小宽度：没有把面板内容挤进窄条', true)
+    await expectAbsent(sourceTablists, { provenBy: tablistProof, message: '收起后不该还画着面板（标签栏）' })
+    check('① 拖过最小宽度：没有留下挤扁的面板内容', true)
   } catch (error) {
-    check('① 拖过最小宽度：没有把面板内容挤进窄条', false, String(error?.message || error).split('\n')[0])
+    check('① 拖过最小宽度：没有留下挤扁的面板内容', false, String(error?.message || error).split('\n')[0])
   }
-  await dragHandle(win, handle, 300)
+  await reopenButton.click()
+  await win.waitForTimeout(600)
   const reopened = await win.evaluate(() => {
     const panel = document.querySelector('#editing-surface-source')
-    return { width: Math.round(panel?.getBoundingClientRect().width ?? -1), rail: Boolean(panel?.querySelector('.workbench-panel-rail')) }
+    return { width: Math.round(panel?.getBoundingClientRect().width ?? -1), reopen: Boolean(document.querySelector('#editing-surface-preview [data-preview-source-expand]')) }
   })
   await snap(win, '04-editing-source-drag-reopened')
-  check('① 从收起条拖开：面板完整回来', !reopened.rail && reopened.width >= 240, JSON.stringify(reopened))
+  check('① 点打开钮：面板完整回来', !reopened.reopen && reopened.width >= 240, JSON.stringify(reopened))
 
   // —— ③ 剪辑页收起后，两处叫回入口分别能打开面板 ——
   await ensureAgentPanelOpen(win)

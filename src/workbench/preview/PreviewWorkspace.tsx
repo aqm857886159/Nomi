@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { EditingImportContext } from '../assets/assetEditingImport'
 import { EditingDropZone } from '../assets/EditingDropZone'
 import { ImportBatchFeedback } from '../assets/ImportBatchFeedback'
-import { IconInfoCircle, IconLayoutSidebarLeftExpand, IconX } from '@tabler/icons-react'
+import { IconInfoCircle, IconX } from '@tabler/icons-react'
 import { Group, Panel, Separator, useGroupRef, usePanelRef, type GroupImperativeHandle, type Layout, type LayoutChangedMeta } from 'react-resizable-panels'
 import { useWorkbenchStore } from '../workbenchStore'
 import { cn } from '../../utils/cn'
@@ -130,7 +130,19 @@ function useApplyGroupLayout(group: React.RefObject<GroupImperativeHandle | null
   }, [group, signature])
 }
 
-export function PreviewStagePlayer({ timeline, aspectRatio, cornerTaken = false }: { timeline: ReturnType<typeof useWorkbenchStore.getState>['timeline']; aspectRatio: ReturnType<typeof selectShownAspect>; cornerTaken?: boolean }): JSX.Element {
+export function PreviewStagePlayer({
+  timeline,
+  aspectRatio,
+  cornerTaken = false,
+  onExpandSource,
+  expandSourceButtonRef,
+}: {
+  timeline: ReturnType<typeof useWorkbenchStore.getState>['timeline']
+  aspectRatio: ReturnType<typeof selectShownAspect>
+  cornerTaken?: boolean
+  onExpandSource?: () => void
+  expandSourceButtonRef?: React.Ref<HTMLButtonElement>
+}): JSX.Element {
   const playing = useWorkbenchStore((state) => state.timelinePlaying)
   const setTimelinePlaying = useWorkbenchStore((state) => state.setTimelinePlaying)
   const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
@@ -175,6 +187,8 @@ export function PreviewStagePlayer({ timeline, aspectRatio, cornerTaken = false 
       mediaClockRef={mediaClockRef}
       timeline={timeline}
       cornerTaken={cornerTaken}
+      onExpandSource={onExpandSource}
+      expandSourceButtonRef={expandSourceButtonRef}
     />
   )
 }
@@ -339,18 +353,15 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
                   <SplitHandle vertical hidden={!sourceOpen} />
                   <Panel id={STAGE_PANEL.preview} minSize={Math.min(frame?.preview ?? EDITING_PANEL_BOUNDS.preview.min, EDITING_PANEL_BOUNDS.preview.min)}>
                     <EditingDropZone className={cn('relative h-full min-w-0', workspacePanelFrame)} region={active ? 'stage' : null}>
-                      {!sourceOpen ? (
-                        <WorkbenchIconButton
-                          ref={expandSourceButtonRef}
-                          size="sm"
-                          icon={<IconLayoutSidebarLeftExpand />}
-                          label={t('previewSource.expand')}
-                          onClick={expandSourceFromButton}
-                          data-preview-source-expand="true"
-                          className="absolute left-3 top-3 z-10 bg-nomi-paper hover:bg-nomi-ink-05"
+                      {active && (
+                        <PreviewStagePlayer
+                          timeline={timeline}
+                          aspectRatio={previewAspectRatio}
+                          cornerTaken={agentForm === 'collapsed'}
+                          onExpandSource={sourceOpen ? undefined : expandSourceFromButton}
+                          expandSourceButtonRef={expandSourceButtonRef}
                         />
-                      ) : null}
-                      {active && <PreviewStagePlayer timeline={timeline} aspectRatio={previewAspectRatio} cornerTaken={agentForm === 'collapsed'} />}
+                      )}
                       {showExamples ? <EditingExamples /> : null}
                     </EditingDropZone>
                   </Panel>
