@@ -1,4 +1,5 @@
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
+import { desktopT } from "../desktopStrings";
 import { detectShotBoundaries, type DetectedShotBoundary } from "./shotBoundaryDetect";
 import type { FrameTrack } from "./shotTrack";
 
@@ -29,7 +30,7 @@ export function analyzeShotBoundaries(track: FrameTrack, signal?: AbortSignal): 
       signal?.removeEventListener("abort", cancel);
       if (signal?.aborted) return reject(signal.reason);
       if (failure) return reject(failure);
-      if (code !== 0 || !result) return reject(new Error("镜头切点检测失败"));
+      if (code !== 0 || !result) return reject(new Error(desktopT("deconstruct.cutDetectionFailed")));
       resolve(result);
     });
   });
