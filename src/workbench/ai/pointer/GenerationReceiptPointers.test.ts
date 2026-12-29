@@ -178,7 +178,7 @@ describe('one receipt per operation, with the original row indices', () => {
   })
 
   it('places only the active offer under its own record, or once at the tail when still unrecorded', () => {
-    const positions = (id: string) => flowWithReceipts(flow, { operationId: id }).map(row => 'item' in row ? row.index : row.operationId)
+    const positions = (id: string) => flowWithReceipts(flow, { operationId: id }).map(row => 'item' in row ? row.index : 'operationId' in row ? row.operationId : 'storyboard')
     expect(positions('two')).toEqual([0, 1, 2, 3, 'one', 4, 5, 'two', 6])
     expect(positions('new')).toEqual([0, 1, 2, 3, 'one', 4, 5, 6, 'two', 'new'])
   })
@@ -191,11 +191,36 @@ describe('one receipt per operation, with the original row indices', () => {
   it('同一单分几回问：每一回摆在自己那一轮；开着的那一回还没记录，先放在最后', () => {
     const talk = [user, tool('film', 'round-1'), reply, user, tool('film', 'round-2'), reply]
     const where = (flowNow: V4FlowItem[], open?: string) => flowWithReceipts(flowNow, open ? { operationId: 'film', presentationId: open } : undefined)
-      .map(row => 'item' in row ? row.index : row.presentationId)
+      .map(row => 'item' in row ? row.index : 'operationId' in row ? row.presentationId : 'storyboard')
     expect(where(talk)).toEqual([0, 1, 2, 'round-1', 3, 4, 5, 'round-2'])
     expect(where(talk, 'round-3')).toEqual([0, 1, 2, 'round-1', 3, 4, 5, 'round-2', 'round-3'])
     // 他只点了几次头、一句话没说，几回都在同一轮里：前一回的摆在下一回问之前，不全堆到最后。
     expect(where([user, tool('film', 'round-1'), reply, tool('film', 'round-2'), reply])).toEqual([0, 1, 2, 'round-1', 3, 4, 'round-2'])
+  })
+})
+
+describe('一份分镜在对话里只有一条', () => {
+  const user: V4FlowItem = { kind: 'user', text: '第二镜改成夜景' }
+  const reply: V4FlowItem = { kind: 'assistant', status: 'complete', text: '好了' }
+  const wrote = (operationId: string): V4FlowItem => ({ kind: 'tool', receipt: { label: '写分镜', action: 'write', status: 'output-available', storyboard: { operationId, documentId: 'doc' } } } as V4FlowItem)
+  const sent = (operationId: string): V4FlowItem => ({ kind: 'tool', receipt: { label: '生成', action: 'video', status: 'output-available', generation: { operationId } } } as V4FlowItem)
+  const pointers = (flow: V4FlowItem[], offerId?: string) => flowWithReceipts(flow, offerId ? { operationId: offerId } : undefined).flatMap((row, at) => ('storyboard' in row ? [{ at, id: row.storyboard.operationId, handedOver: row.handedOver }] : []))
+
+  it('一句话里写了几次也只有一条，摆在这一轮的话后面', () => {
+    expect(pointers([user, wrote('op-1'), wrote('op-1'), reply])).toEqual([{ at: 4, id: 'op-1', handedOver: false }])
+  })
+
+  it('后来又改过：跟到最后改它的那一轮，前面那条不留', () => {
+    expect(pointers([user, wrote('op-1'), reply, user, wrote('op-1'), reply])).toEqual([{ at: 6, id: 'op-1', handedOver: false }])
+  })
+
+  it('两份就是两条，按写的先后', () => {
+    expect(pointers([user, wrote('op-1'), wrote('op-2'), reply]).map(({ id }) => id)).toEqual(['op-1', 'op-2'])
+  })
+
+  it('交去生成、或正等他点头的那一份标出来：画布上的卡已经有人指着', () => {
+    expect(pointers([user, wrote('op-1'), sent('op-1'), reply])).toMatchObject([{ handedOver: true }])
+    expect(pointers([user, wrote('op-1'), reply], 'op-1')).toMatchObject([{ handedOver: true }])
   })
 })
 

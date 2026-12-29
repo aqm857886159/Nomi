@@ -22,7 +22,7 @@
 import type { z } from 'zod'
 
 import type { RuntimeToolCall } from '../shared/agentCapabilities/transportContracts'
-import { generationPlanInputSchema, generationStatusInputSchema } from '../shared/agentCapabilities/generationPlanSchemas'
+import { generationPlanInputSchema, generationStatusInputSchema, lanePresentationFields } from '../shared/agentCapabilities/generationPlanSchemas'
 import { GENERATION_METHODS, type GenerationMethodName } from '../shared/agentCapabilities/generation'
 import { TIMELINE_WRITE_ALIASES, type inAppTimelineEditPlanSchema, type undoTimelineEditInputBaseSchema } from '../shared/agentCapabilities/timelineWrite'
 import { timelineEditOf } from '../shared/timeline/timelineTools'
@@ -35,7 +35,7 @@ import {
   findTranscriptPiInputSchema,
   readTranscriptPiInputSchema,
 } from '../shared/agentCapabilities/transcriptRead'
-import { assetReadInputOf } from '../shared/agentCapabilities/verbs/verbSemanticInput'
+import { assetReadInputOf, canvasWriteInputOf, searchMediaInputOf } from '../shared/agentCapabilities/verbs/verbSemanticInput'
 import {
   cancelJobModelSchema, checkJobModelSchema, exportVideoModelSchema, generateModelSchema, searchLibraryModelSchema, saveSkillModelSchema,
   undoModelSchema, type CancelJobModelArgs,
@@ -62,13 +62,13 @@ type Args = Record<string, unknown>
  *
  * 其余几条 lane **没有一起收**，理由是如实的而不是省事：它们的载荷是投影 `.parse()` 的直接产物
  * （模型面 = 宿主面减 `operation`），中间没有任何拼装，收窄只会把同一份类型换一个名字写两遍；
- * 而 `media` 那条同时装着 `asset.read` 四支与 `export.read` 两支，一个联合类型在这里表达不出
- * 「哪个动词走哪一支」——那条要等 `look_at_media` 也变成投影（今天它是**构造**，见
- * `verbSemanticInput.assetReadInputOf`）。
+ * 而 `media` 那条同时装着 `asset.read`（`search_media` / `inspect_media`）与 `export.read`，
+ * 翻译住在 `verbSemanticInput` 里。
  */
 type GenerationTransportArgs =
   | z.infer<typeof generationPlanInputSchema>
   | ShotRevision
+  | z.infer<typeof lanePresentationFields>
   | z.infer<typeof generationStatusInputSchema>
 
 type PlanInput = z.infer<typeof inAppTimelineEditPlanSchema>
@@ -117,8 +117,11 @@ export function verbToTransportCall(call: RuntimeToolCall, models: readonly (Mod
     case 'cancel_job':
       if (cancelJobModelSchema.parse(args).domain === 'export') return { lane: 'export', call: exportJobTransportCall(call) }
       return generationCall(base, GENERATION_METHODS.status, { operation: 'cancel', ...cancelJobGenerationArgs(cancelJobModelSchema.parse(args)) })
-    case 'look_at_media': {
-      // 四合一读 → 契约四个方法之一（`assetReadInputOf`，与对外 MCP 同一张表）；方法名就是 phase4 读适配器认的别名。
+    case 'search_media': {
+      const { operation, ...methodArgs } = searchMediaInputOf(args) as { operation: string } & Args
+      return { lane: 'media', call: { ...base, toolName: operation, args: methodArgs } }
+    }
+    case 'inspect_media': {
       const { operation, ...methodArgs } = assetReadInputOf(args) as { operation: string } & Args
       return { lane: 'media', call: { ...base, toolName: operation, args: methodArgs } }
     }
@@ -131,6 +134,8 @@ export function verbToTransportCall(call: RuntimeToolCall, models: readonly (Mod
     // 下面三条都是投影：模型面就是各自宿主面减掉 `operation`，字段名逐字相同，没有可执行的对应关系。
     case 'delete_from_canvas':
       return { lane: 'canvas', call: { ...base, toolName: CANVAS_DELETE_ALIAS, args: canvasDeletePiInputSchema.parse(args) } }
+    case 'tidy_canvas':
+      return { lane: 'canvas', call: { ...base, toolName: 'nomi_canvas_edit', args: canvasWriteInputOf('tidy_canvas', args) } }
     case 'export_video':
       return { lane: 'export', call: { ...base, toolName: EXPORT_WRITE_ALIASES.start, args: exportVideoModelSchema.parse(args) } }
     case 'search_library':

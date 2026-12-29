@@ -29,6 +29,7 @@ import type { InterventionData, PlanRow, V4InterventionKind } from './agentPanel
 import { useTranslation } from 'react-i18next'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
+import { resolveCanvasNodeReference } from '../../generationCanvas/agent/clientIdRegistry'
 import { formatStoryboardShotLabel, storyboardLabelSource } from '../../generation/list/storyboardLabels'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { resolveStoryboardShotLabel } from '../../../../electron/shared/canvas/storyboardShotLabel'
@@ -202,13 +203,7 @@ export function projectV4Intervention(
   // 可点的 chip——那个槽的出口是确认 / 不要，多一排能点的东西等于多一个说不清的答案。
   const options: readonly V4QuestionOption[] = ask?.options ?? []
   const badge = capabilitySupportsUndo(source.toolName, source.args) && (kind === 'approval-irreversible' || kind === 'approval-reversible') ? labels.reversible : badgeOf(kind, labels)
-  const command = isCommand
-    ? Object.freeze({
-      text: typeof record.command === 'string' ? record.command : '',
-      toggleLabel: t('agentPanelV4.commandShow'),
-      disclaimer: t('agentPanelV4.commandReferenceOnly'),
-    })
-    : undefined
+  const command = isCommand && typeof record.command === 'string' ? record.command : ''
   const base = {
     kind,
     title: titleOf(kind, source, labels, t),
@@ -233,7 +228,8 @@ export function projectV4Intervention(
     // 两边动同一行，口径必须一样，否则合并时会变成一次谁都没打算做的行为改动。
     ...(kind === 'plan' || kind === 'question'
       ? {}
-      : { scope: !isCommand && canStopAskingFor(source.effectClass) ? labels.scopeCapability : labels.scopeOnce }),
+      : { scope: isCommand ? t('agentPanelV4.commandScope') : canStopAskingFor(source.effectClass) ? labels.scopeCapability : labels.scopeOnce }),
+    ...(isCommand ? { confirmLabel: t('agentPanelV4.commandRun') } : {}),
   }
   if (kind === 'credential') {
     return Object.freeze({ ...base, confirmLabel: labels.credentialConfirm, alternateLabel: labels.credentialAlternate })
@@ -323,7 +319,10 @@ export function useDeleteTargetSummary(toolName: string | undefined, args: unkno
     if (!toolName || !isCanvasDeleteToolName(toolName, args)) return undefined
     const ids = (args as { nodeIds?: unknown } | null)?.nodeIds
     if (!Array.isArray(ids) || !ids.length) return undefined
-    const nodes = ids.slice(0, NAMED).map((id) => selectCanvasNodeById(state, String(id)))
+    const nodes = ids.slice(0, NAMED).map((id) => {
+      const resolved = resolveCanvasNodeReference(String(id), state.nodes)
+      return resolved.kind === 'resolved' ? selectCanvasNodeById(state, resolved.nodeId) : undefined
+    })
     // 画布上读不到（项目还没载完、id 不存在）时退回原来的个数句，不编名字。
     if (nodes.some((node) => !node)) return undefined
     const names = nodes.map((node) => {

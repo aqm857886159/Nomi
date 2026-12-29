@@ -47,6 +47,7 @@ function useLocale(locale: AppLocale): AppLocale {
 const NOOP = (): void => undefined
 const NO_POINTER = (): boolean => false
 const CREATION = {
+  readOnly: false, startPlacement: NOOP, captureCamera: NOOP,
   placement: { active: false, gender: null, crowd: null, headingDeg: 0, ghostRef: { current: null }, start: NOOP, cancel: NOOP, onPointerDown: NO_POINTER, onPointerMove: NO_POINTER, onPointerUp: NO_POINTER, onPointerLeave: NOOP },
   boxDraw: { active: false, step: 'idle', dimensions: { width: 1, depth: 1, height: 1 }, ghostRef: { current: null }, start: NOOP, cancel: NOOP, onPointerDown: NO_POINTER, onPointerMove: NO_POINTER, onPointerUp: NO_POINTER },
 } as unknown as CreationModeApi

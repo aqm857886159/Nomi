@@ -1,14 +1,14 @@
 import fs from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, afterEach, describe, expect, it, vi } from "vitest";
 import { getDurabilityMode, setDurabilityMode } from "../durability";
 import { createWorkspaceProject, saveWorkspaceProject } from "./workspaceRepository";
-import { workspaceProjectRecordSchema } from "./workspaceTypes";
+import { workspaceProjectRecordSchema, type WorkspaceProjectRecordV2 } from "./workspaceTypes";
 import { isDeepStrictEqual } from "node:util";
 import { workspaceProjectFile } from "./workspacePaths";
+import { bundleColdProcess } from "../testSupport/coldProcess.testkit";
 
 const ERRNOS = ["EBUSY", "EPERM", "EACCES", "ENOSPC", "EEXIST"] as const;
 const OPERATIONS = ["open", "write", "fsync", "rename", "remove", "mkdir", "read"] as const;
@@ -85,24 +85,12 @@ function workspaceScope(file: string, prefixes: Record<Scope, string>): Scope | 
   return undefined;
 }
 
-const coldDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nomi-save-cold-")));
-const coldProcess = path.join(coldDir, "save-fault-restart.mjs");
-afterAll(() => native.rmSync(coldDir, { recursive: true, force: true }));
-
-/** 冷进程的代码只打一次包。每轮现编现载的话，存盘那条线多连进来一个模块，就要乘上五百多轮，直到撞上单条 30 秒。 */
-async function bundleColdProcess() {
-  const { build } = createRequire(createRequire(import.meta.url).resolve("vite/package.json"))("esbuild");
-  const noElectron = path.join(coldDir, "electron.cjs"); // 裸 Node 里本来就没有 electron 的 app，存盘不碰它
-  fs.writeFileSync(noElectron, "module.exports = {};");
-  await build({
-    entryPoints: [path.resolve(import.meta.dirname, "../../tests/fixtures/save-fault-restart.mjs")],
-    bundle: true, platform: "node", format: "esm", outfile: coldProcess, logLevel: "error", alias: { electron: noElectron },
-    banner: { js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);' },
-  });
-}
+/** 存盘这条线在裸 Node 里跑，不碰 electron。 */
+let cold: Awaited<ReturnType<typeof bundleColdProcess>>;
+afterAll(() => cold?.dispose());
 
 function restartSave(root: string, id: string, mode: string, nowMs: number) {
-  const child = spawnSync(process.execPath, [coldProcess, JSON.stringify({ root, id, mode, nowMs })], {
+  const child = spawnSync(process.execPath, [cold.file, JSON.stringify({ root, id, mode, nowMs })], {
     encoding: "utf8", timeout: 30_000,
     env: { ...process.env, VITEST: undefined, VITEST_WORKER_ID: undefined },
   });
@@ -308,9 +296,9 @@ async function save(fault?: Fault, large = false, coldOwnerControl = false) {
     if (handle !== undefined) activeAttemptTimers?.delete(handle);
     return fakeClearTimeout(handle);
   }) as unknown as typeof clearTimeout);
-  const attempt = async (text: string) => {
+  const attempt = async (text: string, baseRevision: number) => {
     let error: unknown;
-    let saved: Awaited<ReturnType<typeof saveWorkspaceProject>> | undefined;
+    let saved: WorkspaceProjectRecordV2 | undefined;
     let settled = false;
     let pumpScheduled = false;
     let pumping = false;
@@ -349,7 +337,7 @@ async function save(fault?: Fault, large = false, coldOwnerControl = false) {
     activeAttemptTimers = attemptTimers;
     onFakeTimerScheduled = schedulePump;
     try {
-      const pending = saveWorkspaceProject(created.id, { payload: { text } }, deps)
+      const pending = saveWorkspaceProject(created.id, { kind: "content", baseRevision, payload: { text } }, deps)
         .then((value) => { saved = value; settled = true; }, (reason: unknown) => { error = reason; settled = true; });
       await Promise.race([pending, turnBoundExceeded]);
     } finally {
@@ -361,7 +349,7 @@ async function save(fault?: Fault, large = false, coldOwnerControl = false) {
   };
   let result;
   try {
-    const first = await attempt(large ? payload.text + "after" : "after");
+    const first = await attempt(large ? payload.text + "after" : "after", created.revision);
     active = false;
     injecting = false;
     const after = JSON.parse(fs.readFileSync(manifest, "utf8"));
@@ -373,7 +361,7 @@ async function save(fault?: Fault, large = false, coldOwnerControl = false) {
     const truthful = !first.saved || (isDeepStrictEqual(after, nextExpected) && isDeepStrictEqual(after, JSON.parse(JSON.stringify(first.saved))));
     let recovery;
     if (fault && injected > 0) {
-      const outcome = await attempt("recovered");
+      const outcome = await attempt("recovered", after.revision);
       const persisted = JSON.parse(fs.readFileSync(manifest, "utf8"));
       recovery = { ...outcome, residual: leftovers(root), truthful: Boolean(outcome.saved) && persisted.revision === after.revision + 1 && persisted.payload?.text === "recovered" && isDeepStrictEqual(persisted, JSON.parse(JSON.stringify(outcome.saved))) };
     }
@@ -401,7 +389,7 @@ const cases = OPERATIONS.flatMap((operation) => (["project", "settings"] as cons
 
 describe("saveWorkspaceProject deterministic I/O fault sweep", () => {
   beforeAll(async () => {
-    await bundleColdProcess();
+    cold = await bundleColdProcess("save-fault-restart.mjs");
     const control = await save(undefined, false, true);
     expect(control.deadOwner?.exit, JSON.stringify(control.deadOwner)).toBe(0);
     expect(control.deadOwner?.ownerLeft).toBe(true);

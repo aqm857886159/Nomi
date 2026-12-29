@@ -41,10 +41,11 @@ export type NomiSegmentedProps = {
    * column = **一项一行**、文字左对齐——标签本身就长（文件名、长枚举）时用：
    *   挤在等宽格子里只会各自 truncate 成一排读不出的省略号，那时「摊开」等于没摊开
    *   （2026-09-11 参数面板去下拉：≤8 项一律摊平，短标签一排、长标签一列）。
+   * pairs = 一行两项——标签比等宽小格长、又远不到一整行（音色名）：两列都读得全，也不用滚。
    * 为什么要分：auto-fit 列数靠「父容器的确定宽度」算，父级是 flex 项或 shrink-to-fit 容器时宽度不定，
    * 浏览器按 min-content 只排出一列 → 四个工具竖着叠成一根柱子（2026-09-02 导演台顶栏栽过）。
    */
-  fit?: 'fill' | 'content' | 'column'
+  fit?: 'fill' | 'content' | 'column' | 'pairs'
   /** 设置页切换控件沿用 aria-pressed；默认 radio 使用 aria-checked。 */
   selectionRole?: 'radio' | 'toggle'
 }
@@ -52,6 +53,7 @@ export type NomiSegmentedProps = {
 const FILL_STYLE: React.CSSProperties = { gridTemplateColumns: 'repeat(auto-fit, minmax(56px, 1fr))' }
 const CONTENT_STYLE: React.CSSProperties = { gridAutoFlow: 'column', gridAutoColumns: '1fr', width: 'max-content' }
 const COLUMN_STYLE: React.CSSProperties = { gridTemplateColumns: 'minmax(0, 1fr)' }
+const PAIRS_STYLE: React.CSSProperties = { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }
 
 export function NomiSegmented({
   value,
@@ -74,7 +76,7 @@ export function NomiSegmented({
     // 尺寸走 inline style 不用任意值类：dev 的 tailwind 生成缓存可能缺新类 → 布局静默塌（栽过两次）。
     <div
       className={cn('grid rounded-nomi bg-nomi-ink-05 p-1 gap-1', className)}
-      style={fit === 'content' ? CONTENT_STYLE : fit === 'column' ? COLUMN_STYLE : FILL_STYLE}
+      style={fit === 'content' ? CONTENT_STYLE : fit === 'column' ? COLUMN_STYLE : fit === 'pairs' ? PAIRS_STYLE : FILL_STYLE}
       role={isToggle ? 'group' : 'radiogroup'}
       aria-label={ariaLabel}
     >

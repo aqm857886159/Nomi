@@ -92,7 +92,7 @@ function FinishedTake({ node, shot }: { node: GenerationCanvasNode & { result: G
   const nameOf = useModelLabels()
   const tracks = useWorkbenchStore((state) => state.timeline.tracks)
   const say = useWorkbenchStore((state) => state.remakeLauncher)
-  const price = useNodesPricePreview(React.useMemo(() => [node.id], [node.id]))?.[0]
+  const price = useNodesPricePreview(React.useMemo(() => [node.id], [node.id])).items?.[0]
   const [, redraw] = React.useReducer((count: number) => count + 1, 0)
   const [opened, setOpened] = React.useState<AssetRef | null>(null)
   const choice = takeChoice(node, { tracks })

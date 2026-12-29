@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { describe, expect, it, vi } from 'vitest'
 
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
+import { gitPaths, trackedFiles } from '../../scripts/lib/gitPaths.mjs'
 
 import {
   PAID_WALKS_WITHOUT_OPEN_PAID_WALK, PRODUCT_SOURCE_DIRS, REHEARSAL_FAKE_KEY, rehearsalFreeAnswers, assertPaidBuildReady, handedOverRuns, printRehearsalReminder, rehearsalReminder, jobVendor, openPaidWalk, packagedBuildIdentity,
@@ -32,8 +33,8 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
  * （2026-10-24：composer-b3-reference.paid.mjs 经一层包装调 openPaidWalk，提交前没被覆盖核对看见）。
  */
 function walkScripts() {
-  return execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'tests/ux'], { cwd: repoRoot, encoding: 'utf8' })
-    .split('\n').filter((file) => /\.mjs$/.test(file) && !/\.test\.mjs$/.test(file) && fs.existsSync(path.join(repoRoot, file)))
+  return trackedFiles({ cwd: repoRoot, roots: ['tests/ux'] })
+    .filter((file) => /\.mjs$/.test(file) && !/\.test\.mjs$/.test(file))
 }
 const repoPaidWalks = () => walkScripts().filter((file) => /\.paid\.mjs$/.test(file))
 const repoRehearsalAndLoopbackWalks = () => walkScripts().filter((file) => /\.walk\.mjs$/.test(file))
@@ -378,10 +379,11 @@ describe('openPaidWalk · 接入先于开项目，不靠走查记得顺序', () 
   })
 })
 
+const PRODUCT_FILES = [...PRODUCT_SOURCE_DIRS, ':(exclude)*.test.*', ':(exclude)**/__tests__/**']
 /** 产品源码里（src/、electron/，不含测试文件）有没有这句原文：git grep 搜工作树（含还没 add 的新文件）。 */
 function inProductSource(text) {
   try {
-    execFileSync('git', ['grep', '--untracked', '-q', '-F', '-e', text, '--', ...PRODUCT_SOURCE_DIRS, ':(exclude)*.test.*', ':(exclude)**/__tests__/**'], { cwd: repoRoot, stdio: 'pipe' })
+    execFileSync('git', ['grep', '--untracked', '-I', '-q', '-F', '-e', text, '--', ...PRODUCT_FILES], { cwd: repoRoot, stdio: 'pipe' })
     return true
   } catch (error) {
     if (error.status === 1) return false
@@ -390,11 +392,47 @@ function inProductSource(text) {
 }
 const MARKER_DEPS = { sourceIncludes: inProductSource, uiTextOf: uiText }
 
+// 一次 grep 只筛候选路径。多行标记取最长一行筛，仍须在同一文件内逐字命中整段。
+function scanBuildMarkers(scripts, cwd = repoRoot) {
+  const missing = new Set()
+  const check = (sourceIncludes) => paidBuildMarkerProblems(
+    [...scripts.keys()], (file) => scripts.get(file), { sourceIncludes, uiTextOf: uiText },
+  )
+  const problems = check((text) => { missing.add(text); return true })
+  if (!missing.size) return problems
+  const root = makeTempDir('nomi-build-markers-')
+  try {
+    const patterns = path.join(root, 'patterns.txt')
+    const lines = [...missing].map((text) => text.split(/[\r\n]+/).reduce((a, b) => a.length >= b.length ? a : b))
+    fs.writeFileSync(patterns, lines.join('\n') + '\n')
+    let files
+    try {
+      files = gitPaths(['grep', '--untracked', '-I', '--no-color', '-l', '-F', '-f', patterns, '--', ...PRODUCT_FILES], { cwd, stdio: 'pipe' })
+    } catch (error) {
+      if (error.status !== 1 || error.signal || error.code || error.stderr?.length) throw error
+      files = []
+    }
+    for (const file of files) {
+      const source = fs.readFileSync(path.join(cwd, file))
+      for (const text of missing) if (source.includes(text)) missing.delete(text)
+      if (!missing.size) break
+    }
+    // 搜索去重，报错不去重，仍按脚本和标记的原始顺序给出全部问题。
+    return check((text) => !missing.has(text))
+  } finally {
+    cleanupTestTemp(root)
+  }
+}
+
 describe('build markers stay in product source (zero cost, before any paid day)', () => {
   it('every buildMarkers entry under tests/ux reads statically and appears verbatim in src/ or electron/ (tests excluded)', () => {
-    const files = walkScripts().filter((file) => /\bbuildMarkers\s*:\s*\[/.test(read(file)))
-    expect(files).toContain('tests/ux/_composerB3ReferenceSteps.mjs')
-    expect(paidBuildMarkerProblems(files, read, MARKER_DEPS)).toEqual([])
+    const scripts = new Map()
+    for (const file of walkScripts()) {
+      const code = read(file)
+      if (/\bbuildMarkers\s*:\s*\[/.test(code)) scripts.set(file, code)
+    }
+    expect(scripts.has('tests/ux/_composerB3ReferenceSteps.mjs')).toBe(true)
+    expect(scanBuildMarkers(scripts)).toEqual([])
   })
 
   it('goes red for the marker B3 removed from the main-process guard (strip → reject), naming the file and the marker', () => {
@@ -404,6 +442,37 @@ describe('build markers stay in product source (zero cost, before any paid day)'
     expect(problems[0]).toContain('tests/ux/old.paid.mjs')
     expect(problems[0]).toContain('reference residue stripped before send')
     expect(paidBuildMarkerProblems(['tests/ux/new.paid.mjs'], () => old.replace('stripped', 'rejected'), MARKER_DEPS)).toEqual([])
+    expect(scanBuildMarkers(new Map([
+      ['tests/ux/old.paid.mjs', old], ['tests/ux/new.paid.mjs', old.replace('stripped', 'rejected')],
+    ]))).toEqual(problems)
+  })
+
+  it('keeps untracked sources, excludes ignored and test files, and reports every missing occurrence', () => {
+    const cwd = makeTempDir('nomi-marker-repo-')
+    try {
+      execFileSync('git', ['init', '-q'], { cwd })
+      fs.mkdirSync(path.join(cwd, 'src', '__tests__'), { recursive: true })
+      fs.writeFileSync(path.join(cwd, '.gitignore'), 'ignored.ts\n')
+      fs.writeFileSync(path.join(cwd, 'src', '新 文件.ts'), '-同一行\n上半段')
+      fs.writeFileSync(path.join(cwd, 'src', 'other.ts'), '下半段')
+      fs.writeFileSync(path.join(cwd, 'src', 'ignored.ts'), 'ignored')
+      fs.writeFileSync(path.join(cwd, 'src', 'guard.test.ts'), 'test-only')
+      fs.writeFileSync(path.join(cwd, 'src', '__tests__', 'only.ts'), 'in-tests')
+      fs.writeFileSync(path.join(cwd, 'src', 'image.dat'), Buffer.from('\0binary-only'))
+      const scripts = new Map([
+        ['a.mjs', "run({ buildMarkers: ['-同一行', '同一', '下半段', 'ignored', 'test-only', 'in-tests'] })"],
+        ['b.mjs', "run({ buildMarkers: [`上半段\n下半段`, 'ignored', 'binary-only'] })"],
+      ])
+      const expected = paidBuildMarkerProblems([...scripts.keys()], (file) => scripts.get(file), {
+        sourceIncludes: (text) => ['-同一行', '同一', '下半段'].includes(text), uiTextOf: uiText,
+      })
+      expect(expected).toHaveLength(6)
+      expect(scanBuildMarkers(scripts, cwd)).toEqual(expected)
+      fs.writeFileSync(path.join(cwd, 'src', 'valid.ts'), '上半段\n下半段\nbinary-only\nignored\ntest-only\nin-tests')
+      expect(scanBuildMarkers(scripts, cwd)).toEqual([])
+    } finally {
+      cleanupTestTemp(cwd)
+    }
   })
 
   it('reads a literal, a same-file const, a uiText call and a plain template; commented-out lists do not count', () => {

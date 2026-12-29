@@ -8,23 +8,15 @@ import { projectDirById, resolveProjectRelativePath } from "../projects/reposito
 import { getWorkspaceRepositoryDeps } from "../runtimePaths";
 import { createAssetProbe, type WorkspaceFile } from "../workspace/workspacePaths";
 import { listRecentWorkspaces } from "../workspace/workspaceRegistry";
+import { readLocalAssetAddress } from "./assetPaths";
 import { resolveContentType } from "./mediaTypes";
 import { VendorRequestError, categorizeVendorFailure } from "../vendor/vendorHttp";
 import { isJsonRecord, pickUpstreamCode, pickUpstreamMessage, pickUpstreamType } from "../jsonUtils";
 import { maybeResolveVendorBase, rewriteVendorUrl } from "../vendor/vendorBaseFallback";
+import { PUBLIC_HOST_DOMAINS } from "../catalog/assetIngestionRegistry";
 import type { LocalAsset } from "../catalog/assetLocalization";
 
-/** nomi-local 地址里写着的：哪个项目、项目里的哪个文件；不是本机素材的地址就是 null。 */
-export function readLocalAssetAddress(url: unknown): { projectId: string; relativePath: string } | null {
-  const [, projectId, relativePath] = (typeof url === "string" && /^nomi-local:\/\/asset\/([^/]+)\/([^?#]+)/.exec(url)) || [];
-  if (!projectId || !relativePath) return null;
-  try {
-    return { projectId: decodeURIComponent(projectId), relativePath: relativePath.split("/").map(decodeURIComponent).join("/") };
-  } catch {
-    return null;
-  }
-}
-
+export { readLocalAssetAddress };
 /** nomi-local URL → 项目内文件绝对路径(校验 projectId 一致 + 是真实文件);否则 null。 */
 export function absolutePathFromLocalAssetUrl(url: unknown, projectId: string): string | null {
   const address = readLocalAssetAddress(url);
@@ -68,6 +60,40 @@ const ASSET_ANSWER_MS = 3_000;
 export async function missingLocalAssets(urls: readonly string[]): Promise<string[]> {
   const files = await Promise.race([locateLocalAssets(urls), sleep(ASSET_ANSWER_MS, [] as WorkspaceFile[], { ref: false })]);
   return urls.filter((_, index) => files[index]?.state === "missing");
+}
+
+/** Reopen recovery requires a positive byte check, unlike a timeline existence probe.
+ * The only accepted inputs are project-local, content-addressed original upload URLs. */
+export async function unverifiedLocalUploads(projectId: string, urls: string[]): Promise<string[]> {
+  if (!projectId || /[\\/\0]/.test(projectId) || projectId === "." || projectId === ".." || urls.length > 500) {
+    throw new Error("Invalid project upload probe");
+  }
+  const { withAssetSource, hashSnapshot } = await import("./assetBytes");
+  const probe = await openProjectProbe(projectId);
+  const unverified: string[] = [];
+  for (const url of urls) {
+    const address = readLocalAssetAddress(url);
+    const match = address?.projectId === projectId && /^assets\/imported\/sha256\/([a-f0-9]{64})\/([^/\\]+)$/.exec(address.relativePath);
+    if (!match || !address || match[2].endsWith(".meta")) { unverified.push(url); continue; }
+    try {
+      const file = await probe(address.relativePath);
+      if (file.state !== "present") { unverified.push(url); continue; }
+      const valid = await withAssetSource(file.absolutePath, undefined, undefined, async (handle, stat) => {
+        if (stat.size <= 0n) return false;
+        const png = /\.png$/i.test(file.absolutePath);
+        const { hash, checkFrame } = await hashSnapshot(handle, undefined, png);
+        if (hash !== match[1]) return false;
+        if (!checkFrame) return true;
+        const { inspectMediaDecode } = await import("./generatedMediaDecode");
+        const result = await inspectMediaDecode({ kind: "image", stagedPath: file.absolutePath, byteLength: Number(stat.size), contentType: "image/png" });
+        return result.verdict !== "undecodable";
+      });
+      if (!valid) unverified.push(url);
+    } catch {
+      unverified.push(url);
+    }
+  }
+  return unverified;
 }
 
 /** R1：把 nomi-local URL(自带 projectId)读成字节 + contentType + 文件名,供 assetLocalization 上传/内联。
@@ -246,7 +272,9 @@ export async function postMultipartForAssetUpload(
       // present.  Other multipart providers accept either order, so this shared
       // ordering is safe and keeps the presigned path generic.
       form.append(fileField, new Blob([arrayBuffer], { type: contentType }), fileName);
-      return appFetch(wireUrl, { method: "POST", headers: restHeaders, body: form });
+      // 公共图床叫它转去别的域名时不跟：他点头的是名单上那几个域名，跟过去就是把文件发给没同意过的第三方。
+      const redirect = PUBLIC_HOST_DOMAINS.includes(new URL(wireUrl).hostname) ? { redirect: "error" as const } : {};
+      return appFetch(wireUrl, { method: "POST", headers: restHeaders, body: form, ...redirect });
     },
     { onNetworkError: async (error) => { await maybeResolveVendorBase(wireUrl, error); } },
   );

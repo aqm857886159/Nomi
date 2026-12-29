@@ -89,23 +89,26 @@ export function dockStatusLabel(status: V4DockStatus, pendingCount: number, labe
  * 掐表在这个 hook 里、判断在 `resolveDockStatuses` 里：前者只有真实运行时才有意义，后者是纯函数、有单测。
  */
 export function useV4DockStatus({
+  conversation,
   running,
   pendingCount,
   failed,
 }: {
+  /** 说的是哪一段对话：「刚做完」只属于跑完的那一段，切到别的对话不带过去。 */
+  conversation: string
   running: boolean
   pendingCount: number
   failed: boolean
 }): V4DockStatuses {
-  const [justFinished, setJustFinished] = React.useState(false)
-  const wasRunning = React.useRef(running)
+  const [finishedIn, setFinishedIn] = React.useState<string | null>(null)
+  const runningIn = React.useRef(running ? conversation : null)
   React.useEffect(() => {
-    const finished = wasRunning.current && !running
-    wasRunning.current = running
+    const finished = runningIn.current === conversation && !running
+    runningIn.current = running ? conversation : null
     if (!finished) return undefined
-    setJustFinished(true)
-    const timer = setTimeout(() => setJustFinished(false), V4_DOCK_DONE_HOLD_MS)
+    setFinishedIn(conversation)
+    const timer = setTimeout(() => setFinishedIn(null), V4_DOCK_DONE_HOLD_MS)
     return () => clearTimeout(timer)
-  }, [running])
-  return resolveDockStatuses({ running, pendingCount, failed, justFinished })
+  }, [conversation, running])
+  return resolveDockStatuses({ running, pendingCount, failed, justFinished: finishedIn === conversation })
 }

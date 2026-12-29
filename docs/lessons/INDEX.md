@@ -234,7 +234,7 @@
 > 另见 playbook [§14 门岗验「没变坏」，不验「做到了」](../engineering/agent-orchestration-playbook.md#14-门岗验没变坏不验做到了把-p3-机器化进派工合同)——派下去的活「36 门全绿」不等于规格达成；派工要绑验收物、收货先验规格再看门岗。
 - [两个各自绿的 PR 合到一起会红](two-green-prs-merge-red.md) — 连合同一区域 PR 前先 update-branch 等 CI；分类器 skip 的门不算绿
 - [合并收据只认 main 的 tip](merge-receipts-need-exact-tip.md) — 合一个等 CI 记一个再合下一个；probe worktree 分离 HEAD 跑 verify-merged
-- [Docs Gate Autosync 必须有正式 CI](docs-autosync-cannot-push-protected-main.md) — GH006 与跳过 CI 是写回链故障；固定 action PR + 默认 token 防循环，CI 批准边界明确
+- [文档自动回写的历史教训](docs-autosync-cannot-push-protected-main.md) — 受保护分支、CI 检查与已停用的文档 PR
 - [样张两条硬纪律：真字形、真比例](mockups-need-real-glyphs-and-true-proportions.md) — 图标从 @tabler 包抽真实路径；布局线框按 1680×842 真比例并自己看过
 
 - [省额度：重复的事写脚本，有界的机械活给 Codex，要判断的才用最贵的模型](save-quota-script-the-repeats-codex-the-mechanical.md) — 派工前三问（做过吗·有界有判官吗·上下文是不是太大了）；Codex 外发姿势与四条硬约束；哪些验收绝不能省
@@ -255,7 +255,7 @@
 
 ## 🤖 自动收录（待人工归位）
 
-> 这些链接由 `.github/workflows/docs-autosync.yml` 在 main 上自动补登，只保证「能被搜到」，
+> 这里只补登链接，方便查找，
 > 不代表已归好类。顺手把某一行挪进上面对应主题的表里即可——挪走后本区自然变短。
 
 - [2026-09-09-feel-regression](2026-09-09-feel-regression.md)

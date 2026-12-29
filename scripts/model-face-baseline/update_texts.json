@@ -31,7 +31,7 @@
           "additionalProperties": false,
           "properties": {
             "clipId": {
-              "description": "Target",
+              "description": "Clip id (read_timeline)",
               "pattern": "\\S",
               "type": "string"
             },
@@ -41,7 +41,7 @@
               "type": "string"
             },
             "endFrame": {
-              "description": "End",
+              "description": "Exclusive end frame",
               "minimum": 0,
               "type": "integer"
             },
@@ -67,7 +67,7 @@
               "type": "number"
             },
             "startFrame": {
-              "description": "Start",
+              "description": "Start frame (>=0)",
               "minimum": 0,
               "type": "integer"
             },
@@ -80,7 +80,7 @@
               "type": "string"
             },
             "text": {
-              "description": "Text",
+              "description": "Display text",
               "pattern": "\\S",
               "type": "string"
             },

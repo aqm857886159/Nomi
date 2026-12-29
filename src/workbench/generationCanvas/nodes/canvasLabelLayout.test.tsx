@@ -3,6 +3,8 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import i18n from '../../../i18n'
+import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
+import { failedLocalImport } from '../model/localImportState'
 import { ShotNumberPill } from '../../generation/list/CanvasListLinks'
 import { CanvasArrivalHint } from '../components/CanvasArrivalHint'
 import { NodeErrorReport } from './NodeErrorReport'
@@ -21,6 +23,27 @@ it('wraps a long unbroken failure in the direct error-card message host', () => 
   expect(message.textContent).toBeTruthy()
   expect(message.classList.contains('min-w-0')).toBe(true)
   expect(message.classList.contains('[overflow-wrap:anywhere]')).toBe(true)
+})
+
+it.each(['zh-CN', 'en'])('%s names the import alert without announcing a failed generation', async (locale) => {
+  const previous = i18n.language
+  try {
+    await i18n.changeLanguage(locale)
+    const failure = failedLocalImport({ source: 'local-drop', fileName: '02-cut.png' })
+    const local = render(<NodeErrorReport message={failure.error} meta={failure.meta} summaryVisible={false} onRetry={() => {}} />)
+    expect(local.querySelector('[role="alert"]')?.getAttribute('aria-label')).toBe(i18n.t('generationCommon.localProcessing.importIncomplete'))
+    expect(local.textContent).toContain(i18n.t('generationCommon.localProcessing.replaceFile'))
+
+    const generation = render(<NodeErrorReport message="429 concurrency limit exceeded" onRetry={() => {}} />)
+    const reason = generation.querySelector('[data-generation-message]')?.textContent ?? ''
+    expect(reason).toBeTruthy()
+    expect(generation.querySelector('[role="alert"]')?.getAttribute('aria-label')).toBe(i18n.t('generationCommon.error.failedAria', { reason }))
+
+    const unknown = render(<NodeErrorReport message={tagNomiError('submission-unknown', 'not confirmed')} onRetry={() => {}} />)
+    expect(unknown.querySelector('[role="status"]')?.getAttribute('aria-label')).toBe(i18n.t('generationCommon.observability.error.submissionUnknown.reason'))
+  } finally {
+    await i18n.changeLanguage(previous)
+  }
 })
 
 it('bounds an English arrival hint and truncates only its label', async () => {

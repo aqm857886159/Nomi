@@ -13,7 +13,7 @@ import { runGenerationNode, runGenerationNodesBatch, type RunGenerationNodeOptio
 import { resetCatalogStoreForTests, seedModelCatalogForTests } from '../../../config/modelCatalogCache'
 import { toCatalogModelOptions } from '../../../config/modelOptionMappers'
 import { buildAgentModelEntries } from '../agent/availableModels'
-import { buildModelEntryIndex, buildPlannedNodeMeta } from '../agent/plannedNodeMeta'
+import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../../../electron/shared/canvas/plannedNodeMeta'
 import { readNodeAspectRatio } from '../nodes/aspectRatio'
 import { captureApprovedGenerationInputs } from './runProjectDelivery'
 import { generationEditEffects } from './generationEditEffects'

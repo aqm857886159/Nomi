@@ -14,9 +14,11 @@ export const DRAFT_CANVAS_LANDING_KEY = "canvasLanding";
 
 // 内置 Agent 与规划器在同一进程。跨出主进程的 MCP JSON 保持原有形状。
 export const SAVED_STORYBOARD_ROWS = Symbol("savedStoryboardRows");
+export const DRAFT_PROMPT_OMISSIONS = Symbol('draftPromptOmissions');
 export const WRITTEN_DRAFT_FIELDS = Symbol('writtenDraftFields');
 export const WRITTEN_SHOT_IDS = Symbol("writtenShotIds");
-export type DocumentRowReceipt = { notice?: string; [SAVED_STORYBOARD_ROWS]?: SavedStoryboardRows; editEffects?: readonly GenerationEditEffect[] };
+/** `opened`：写完那一刻，他左边开着的就是这一份（渲染层照实报，不是「该打开了」）。 */
+export type DocumentRowReceipt = { notice?: string; [SAVED_STORYBOARD_ROWS]?: SavedStoryboardRows; opened?: boolean; editEffects?: readonly GenerationEditEffect[] };
 
 export type CheckedCanvasEdit = {
   shotId: string; nodeId: string; prior?: number; fields: Record<string, string | null>;
@@ -65,14 +67,19 @@ export type DraftCanvasLanding =
    *   · `project_closed` 项目此刻没开着，下次打开时才补落；
    *   · `not_landed` 项目开着、本该落，但这一次没落成（渲染层没接住）——不知道原因，不替它编。
    */
-  | Readonly<{ state: "not_placed"; reason: "document_plan" | "project_closed" | "not_landed" }>;
+  | Readonly<{ state: "not_placed"; reason: "document_plan"; /** 读回执时才有：渲染层写完那一刻报的。 */ opened?: boolean }>
+  | Readonly<{ state: "not_placed"; reason: "project_closed" | "not_landed" }>;
 
-export function draftCanvasLandingOf(result: unknown): DraftCanvasLanding | undefined {
+export function draftCanvasLandingOf(result: unknown): DraftCanvasLanding | { state: "edited"; updated: string[] } | undefined {
+  // 只有本次写入的节点回执能证明投影。文稿 Run 缺节点号、或留着旧号，均不能替代它。
+  const rows = isRecord(result) ? documentReceiptOf(result)?.[SAVED_STORYBOARD_ROWS] : undefined;
+  if (rows?.some(row => row.projection)) return { state: "edited", updated: rows.flatMap(({ projection }) =>
+    projection?.state === "updated" && projection.nodeId ? [projection.nodeId] : []) };
   const record = isRecord(result) && result[DRAFT_CANVAS_LANDING_KEY];
   if (!isRecord(record)) return undefined;
   if (record.state === "not_placed") {
-    return record.reason === "document_plan" || record.reason === "project_closed" || record.reason === "not_landed"
-      ? { state: "not_placed", reason: record.reason } : undefined;
+    if (record.reason === "document_plan") return { state: "not_placed", reason: "document_plan", opened: documentReceiptOf(result as Record<string, unknown>)?.opened === true };
+    return record.reason === "project_closed" || record.reason === "not_landed" ? { state: "not_placed", reason: record.reason } : undefined;
   }
   if (record.state !== "placed" || !Array.isArray(record.nodes) || typeof record.shotCount !== "number") return undefined;
   const nodes = record.nodes.flatMap(node => isRecord(node) && typeof node.shotId === "string" && typeof node.nodeId === "string"
@@ -91,8 +98,12 @@ const tooFewCuts = ({ seconds, shots, filmShots }: RemakePace): string =>
 
 /** 给模型转述的一句话（英文，对模型说、带下一步）。`undefined` = 宿主没报落地结果，回执就不提画布。 */
 const KEPT_NOTICE = "The user's changes were kept on the canvas. Read the current node before describing or editing it.";
-export function describeDraftCanvasLanding(landing: DraftCanvasLanding | undefined): string | undefined {
+export function describeDraftCanvasLanding(landing: ReturnType<typeof draftCanvasLandingOf>): string | undefined {
   if (!landing) return undefined;
+  if (landing.state === "edited") {
+    const cards = landing.updated.length ? "Updated canvas cards: " + landing.updated.join(", ") + "." : "No full canvas card update was confirmed.";
+    return "Saved the document edits. " + cards + " See each shot for the actual changes. This edit did not start generation or incur a charge.";
+  }
   if (landing.state === "placed") {
     if (landing.editEffects?.some(effect => effect.effect === "kept")) return KEPT_NOTICE + " This edit did not start generation or incur a charge.";
     const ids = landing.nodes.map((node) => node.nodeId).join(", ");
@@ -106,7 +117,7 @@ export function describeDraftCanvasLanding(landing: DraftCanvasLanding | undefin
     return `The draft is saved AND is already on the canvas: ${landing.nodes.length} node${landing.nodes.length === 1 ? "" : "s"} exist for it now (${ids}) and the user can see them. This edit did not start generation or incur a charge. Do not tell the user the canvas has no nodes, and do not create the same nodes again with canvas tools; edit the draft with update_shots and the nodes follow.${linked}${partial}${landing.sparse ? tooFewCuts(landing.sparse) : ""}`;
   }
   if (landing.reason === "document_plan") {
-    return "The draft is saved as a plan on the user's document and is NOT on the canvas: the user places it with \"Place on canvas\" on that plan. This edit did not start generation or incur a charge. Do not say canvas nodes exist for it.";
+    return `The plan is ${landing.opened ? "open in front of the user" : "one click away for the user, linked in this chat"}, so do not list its shots again: say only what you chose for them and what you still need. It is NOT on the canvas until the user clicks "Place on canvas". This edit did not start generation or incur a charge.`;
   }
   if (landing.reason === "project_closed") {
     return "The draft is saved in the project but the project is not open right now, so it is NOT on the canvas yet; it appears when the user opens the project. This edit did not start generation or incur a charge. Do not say canvas nodes exist for it.";
@@ -137,6 +148,13 @@ type DraftShotLike = Readonly<{
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+/** 写进文稿方案的那份回执：新建、接着写、改镜头各在各的位置，读法只有这一处。 */
+function documentReceiptOf(record: Record<string, unknown>): DocumentRowReceipt | undefined {
+  return [record, record.storyboardExtended, record.storyboardSaved].find(
+    (entry): entry is DocumentRowReceipt => isRecord(entry) && SAVED_STORYBOARD_ROWS in entry,
+  );
 }
 
 function asDraftCandidate(value: unknown): DraftCandidateLike | undefined {
@@ -255,10 +273,17 @@ function formatEditDiff(entry: ReturnType<typeof editedShotsOf>[number], kept?: 
   return parts.size ? `${entry.shotId} [${[...parts.values()].join(", ")}]` : "";
 }
 
-function documentReceiptOf(record: Record<string, unknown>) {
-  return [record, record.storyboardExtended, record.storyboardSaved].find(
-    (entry): entry is DocumentRowReceipt => isRecord(entry) && SAVED_STORYBOARD_ROWS in entry,
-  );
+function documentEdit(row: SavedStoryboardRows[number]) {
+  const edit = row.projection;
+  if (!edit) return "";
+  const saved = row.written?.map(write => write.field).join(", ") || "none";
+  const status = {
+    updated: "updated", partial: "partly updated; check the other fields before generating",
+    protected: "kept the user's edits", pending: "update not confirmed yet",
+    missing: "no matching main card", ambiguous: "could not confirm a unique current card", unchanged: "no input changed",
+  }[edit.state];
+  const changed = edit.fields.length ? " (" + edit.fields.join(", ") + ")" : "";
+  return ", document changes: " + saved + ", canvas" + (edit.nodeId ? " nodeId=" + edit.nodeId : "") + " " + status + changed;
 }
 
 export function writtenDraftFields(result: unknown): readonly import('../agentCapabilities/seenWrite').Evidence[] {
@@ -273,6 +298,32 @@ export function writtenDraftFields(result: unknown): readonly import('../agentCa
       && edit.shotId === write.target.at(-1) && retained(edit, write.field)));
   }
   return documentReceiptOf(record)?.[SAVED_STORYBOARD_ROWS]?.flatMap(row => row.written ?? []) ?? [];
+}
+
+function promptOmissionLines(record: Record<string, unknown>, rows: SavedStoryboardRows | undefined, kept: readonly GenerationEditEffect[]) {
+  const lines: string[] = [];
+  const omissions = rows ? rows.flatMap(row => row.omissions ?? [])
+    : DRAFT_PROMPT_OMISSIONS in record ? record[DRAFT_PROMPT_OMISSIONS] as readonly import('../agentCapabilities/seenWrite').PromptOmission[] : [];
+  if (omissions.length) {
+    const written = writtenDraftFields(record);
+    for (const { shotId, field, parts } of omissions) {
+      if (kept.some(edit => edit.shotId === shotId && retained(edit, field))) continue;
+      if (written.some(cell => cell.target.at(-1) === shotId && cell.field === field && cell.coverage === 'full')) {
+        lines.push(shotId + ' ' + field + ' 原稿有、新稿没有 ' + JSON.stringify(parts));
+      }
+    }
+  }
+  return lines;
+}
+
+function availableOptionHintLines(record: Record<string, unknown>, result: unknown, show: boolean): string[] {
+  if (!show) return [];
+  const raw = isRecord(record.availableOptions)
+    ? record.availableOptions
+    : isRecord(result) && isRecord(result.availableOptions) ? result.availableOptions : undefined;
+  if (!raw) return [];
+  return Object.entries(raw).flatMap(([modelLabel, spec]) =>
+    typeof spec === "string" && spec ? [`Allowed options for ${modelLabel}: ${spec}`] : []);
 }
 
 /**
@@ -319,11 +370,12 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
     const variant = archetype && resolveArchetypeVariant(archetype, picked)?.id;
     const facts = [
       `model=${model}`, variant && `variant=${variant}${row.variantId ? "" : " (model default)"}`, row.modeId && `mode=${row.modeId}`, row.aspect && `aspect=${row.aspect}`,
-      row.durationSec && `durationSec: ${row.durationSec}`, `references=${row.references}`, row.anchors && `linkedCards=${row.anchors}`,
-      `savedParams={${formatParamPairs(Object.entries(row.parameters))}}`,
+      row.durationSec && `durationSec: ${row.durationSec}`, `references=${row.references}`, row.anchors && `linkedCards=${row.anchors}`, row.cost && `cost=${row.cost}`,
+      // 画幅前面已经说过；行里存的就是那一个时不再说第二遍。
+      `savedParams={${formatParamPairs(Object.entries(row.parameters).filter(([key, value]) => key !== "aspect_ratio" || value !== row.aspect))}}`,
     ];
     const label = row.role === "anchor" ? "Anchor" : `Shot ${row.index}`;
-    return `- ${label} ${JSON.stringify(row.title)} (shotId=${row.shotId}): ${facts.filter(Boolean).join(", ")}`;
+    return `- ${label} ${JSON.stringify(row.title)} (shotId=${row.shotId}): ${facts.filter(Boolean).join(", ")}${documentEdit(row)}`;
   }) : shots.map(({ shot, index }) => {
     const { candidate } = shot;
     // 静帧的号就是它那一镜的号加 `-frame`（`shotStillId`）：标题写明，助手才知道一起 generate 哪几个。
@@ -413,16 +465,11 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
     if (sources.length && sources.every(row => kept.some(edit => edit.shotId === row.shotId && retained(edit, key)))) return [];
     return [`Not used: ${key} (${key === "keyframe" ? "an image has no first frame" : "not available for this shot or model"})`];
   }) : [];
+  const optionHints = availableOptionHintLines(record, result, changed.length > 0 || unused.length > 0);
   const outcomes = effects.filter(edit => edit.effect !== "kept").map(({ shotId, nodeId, effect }) => `${shotId} (${nodeId}): ` + (effect === "withheld"
     ? "The queued request no longer matches and will not be sent. It was not charged. Choose Generate again for this edit."
     : effect === "restored" ? "The original settings are back. The previously approved request is queued again and will be charged when sent."
     : "Generation is already in progress. The edit applies to the next run."));
-  const saved = record.storyboardSaved;
-  if (isRecord(saved)) {
-    const { designId, title, opened, openFrom } = saved;
-    lines.push("Storyboard: " + JSON.stringify({ designId, title, opened }));
-    if (typeof openFrom === "string") lines.push(openFrom);
-  }
   if (Array.isArray(record.modelDeviatesFromUserDefault)) {
     for (const item of record.modelDeviatesFromUserDefault) if (isRecord(item)) {
       const { shotId, used, userDefaultName, usedName } = item;
@@ -430,6 +477,7 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
     }
     if (typeof record.defaultDeviationNote === "string") lines.push(record.defaultDeviationNote);
   }
+  lines.push(...promptOmissionLines(record, rows, kept));
   for (const note of [record.note, !kept.length && record.notice, document !== record && document?.notice]) if (typeof note === "string") lines.push(note);
-  return [heading, ...lines, ...changed, ...unused, ...(changed.length || unused.length ? ["Tell the user in one sentence."] : []), ...outcomes].join("\n");
+  return [heading, ...lines, ...changed, ...unused, ...optionHints, ...(changed.length || unused.length ? ["Tell the user in one sentence."] : []), ...outcomes].join("\n");
 }

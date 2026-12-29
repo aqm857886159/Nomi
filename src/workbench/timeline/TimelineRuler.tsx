@@ -1,6 +1,8 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { AssetKind } from '../assets/assetTypes'
 import { timelineRulerStep } from './kernel/timelineGeometry'
+import { TimelineAddMenu } from './TimelineAddMenu'
 import { TIMELINE_RULER_HEIGHT } from './timelinePanelBounds'
 import { timelineTimecodePrecise } from './timelineTimecode'
 import { useVisibleSlice } from './timelineViewport'
@@ -10,12 +12,13 @@ const LABEL_ROOM = 50
 const MINOR_TICK_HEIGHT = 4
 
 /** 时间标尺：上下滚时钉在顶上，只画看得见的那一截。在上面按下就能拖播放头。 */
-export const TimelineRuler = React.memo(function TimelineRuler({ contentRef, width, fps, scale, onBeginScrub }: {
+export const TimelineRuler = React.memo(function TimelineRuler({ contentRef, width, fps, scale, onBeginScrub, onAdd }: {
   contentRef: React.RefObject<HTMLDivElement | null>
   width: number
   fps: number
   scale: number
   onBeginScrub: (event: React.PointerEvent<HTMLElement>) => void
+  onAdd: (kinds: readonly AssetKind[]) => void
 }): JSX.Element {
   const { t } = useTranslation()
   const { from, to } = useVisibleSlice(0, width)
@@ -31,7 +34,9 @@ export const TimelineRuler = React.memo(function TimelineRuler({ contentRef, wid
       style={{ height: TIMELINE_RULER_HEIGHT }}
       data-timeline-ruler
     >
-      <div className="workbench-timeline__ruler-spacer sticky left-0 z-10 w-[var(--workbench-timeline-label-width)] flex-none bg-workbench-surface-solid" aria-hidden="true" />
+      <div className="workbench-timeline__ruler-spacer sticky left-0 z-10 flex w-[var(--workbench-timeline-label-width)] flex-none items-center bg-workbench-surface-solid pl-1.5">
+        <TimelineAddMenu onAdd={onAdd} />
+      </div>
       <div
         ref={contentRef}
         className="workbench-timeline__ruler-content relative h-full w-[var(--workbench-timeline-content-width)] flex-none cursor-pointer touch-none text-nomi-ink-20"

@@ -40,14 +40,13 @@ const catalog: { vendors: Array<{ key: string; enabled: boolean; authType: strin
   models: [
     { vendorKey: 'moonshot', modelKey: 'kimi-k2', kind: 'text', enabled: true },
     { vendorKey: 'kie', modelKey: 'suno-v6', kind: 'audio', enabled: true },
-    { vendorKey: 'apimart', modelKey: 'nomi-audio', kind: 'audio', enabled: true },
+    { vendorKey: 'apimart', modelKey: 'whisper-1', kind: 'audio', enabled: true },
     { vendorKey: 'elevenlabs', modelKey: 'scribe_v2', kind: 'audio', enabled: true },
     { vendorKey: 'local-speech', modelKey: 'whisper-cpp-local', kind: 'audio', enabled: true },
   ],
   mappings: [
     { vendorKey: 'kie', modelKey: 'suno-v6', taskKind: 'text_to_audio', enabled: true },
-    { vendorKey: 'apimart', modelKey: 'nomi-audio', taskKind: 'text_to_audio', enabled: true },
-    { vendorKey: 'apimart', modelKey: 'nomi-audio', taskKind: 'transcribe', enabled: true },
+    { vendorKey: 'apimart', modelKey: 'whisper-1', taskKind: 'transcribe', enabled: true },
     { vendorKey: 'elevenlabs', modelKey: 'scribe_v2', taskKind: 'transcribe', enabled: true },
     { vendorKey: 'local-speech', modelKey: 'whisper-cpp-local', taskKind: 'transcribe', enabled: true, create: { localEngine: { kind: 'whisper-cpp', tierParam: 'local_tier' } } },
   ],
@@ -87,7 +86,7 @@ describe('转写腿的模型解析（按模式，不按 kind）', () => {
   it('报告的那一例：偏好把只出音乐的 Suno 排第一，自动也绝不拿它转写', async () => {
     preference.orderedVendorKeys = ['kie', 'apimart']
     const { resolveTranscribeLeg } = await import('./understanding')
-    expect(resolveTranscribeLeg()).toEqual({ ok: true, vendorKey: 'apimart', modelKey: 'nomi-audio' })
+    expect(resolveTranscribeLeg()).toEqual({ ok: true, vendorKey: 'apimart', modelKey: 'whisper-1' })
   })
 
   it('类：任何供应商顺序下，自动挑出来的都在转写候选里，且候选里没有一行不发布 transcribe', async () => {
@@ -103,7 +102,7 @@ describe('转写腿的模型解析（按模式，不按 kind）', () => {
     }
     // 没钥匙的 Scribe 不在候选里（chip 也不列它）；只出音乐的 Suno 也不在。
     const keys = modeCandidates('transcribe').map((row) => `${row.vendorKey}/${row.modelKey}`)
-    expect(keys).toEqual(['apimart/nomi-audio', 'local-speech/whisper-cpp-local'])
+    expect(keys).toEqual(['apimart/whisper-1', 'local-speech/whisper-cpp-local'])
   })
 
   it('不绑在文本大脑那一家上（2026-09-17 回归）', async () => {
@@ -130,7 +129,7 @@ describe('转写腿的模型解析（按模式，不按 kind）', () => {
     preference.orderedVendorKeys = ['local-speech']
     const { resolveTranscribeLeg } = await import('./understanding')
     expect(resolveTranscribeLeg()).toMatchObject({ ok: true, vendorKey: 'local-speech' })
-    expect(resolveTranscribeLeg('cloud')).toEqual({ ok: true, vendorKey: 'apimart', modelKey: 'nomi-audio' })
+    expect(resolveTranscribeLeg('cloud')).toEqual({ ok: true, vendorKey: 'apimart', modelKey: 'whisper-1' })
     const apimart = catalog.apiKeysByVendor.apimart
     delete catalog.apiKeysByVendor.apimart
     try {
@@ -169,11 +168,11 @@ describe('转写腿点名不可用：与读图腿同一条规矩（编排本体�
         : { choices: [{ message: { content: '{"shotSize":"特写","visual":"一只狗"}' } }] } }))
   })
 
-  async function run(transcribe?: unknown) {
+  async function run(transcribe?: unknown, onPhase?: (phase: number, detail?: string) => void) {
     const { deconstructVideo } = await import('./deconstructVideo')
     const result = await deconstructVideo(
       { videoUrl: 'nomi-local://asset/p/v.mp4', projectId: 'p', framesPerShot: 1, vision: { vendorKey: 'moonshot', modelKey: 'kimi-k2' }, ...(transcribe ? { transcribe } : {}) } as never,
-      { origin: { kind: 'remote' }, signal: new AbortController().signal },
+      { origin: { kind: 'remote' }, signal: new AbortController().signal, ...(onPhase ? { onPhase } : {}) },
     ).catch((error: unknown) => error as Error)
     return { result }
   }
@@ -200,6 +199,24 @@ describe('转写腿点名不可用：与读图腿同一条规矩（编排本体�
     const transcribeCalls = runTask.mock.calls.filter(([call]) => call.request.kind === 'transcribe')
     expect(transcribeCalls.map(([call]) => [call.vendor, call.request.extras.modelKey])).toEqual([['local-speech', 'whisper-cpp-local']])
     expect((result as { shots: Array<{ dialogue: string }> }).shots[0].dialogue).toBe('你好。')
+  })
+
+  it('本机转写：下到哪、听到哪说给他听；按「停」的那个信号引擎也拿得到', async () => {
+    const { emitLocalSpeechProgress, localSpeechStopSignal } = await import('../localSpeech/localSpeechProgressBus')
+    const answer = runTask.getMockImplementation()!
+    let stop: AbortSignal | undefined
+    runTask.mockImplementation(async (payload: { request: { kind: string; extras: { nodeId?: string } } }) => {
+      if (payload.request.kind === 'transcribe') {
+        const key = String(payload.request.extras.nodeId || '')
+        stop = localSpeechStopSignal(key)
+        emitLocalSpeechProgress(key, { phase: 'downloading', doneBytes: 12_000_000, totalBytes: 574_000_000 } as never)
+      }
+      return answer(payload)
+    })
+    const told: string[] = []
+    await run({ vendorKey: 'local-speech', modelKey: 'whisper-cpp-local' }, (_phase, detail) => { if (detail) told.push(detail) })
+    expect(stop).toBeInstanceOf(AbortSignal)
+    expect(told.join()).toMatch(/12.*574/)
   })
 
   it('自动挑不到（none）→ 画面照拆、不报转写那一行，顶上一行说「没有可用的转写模型」', async () => {

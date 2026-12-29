@@ -120,7 +120,7 @@ async function fixture(
   const capture = () => { captures += 1; return registry.captureProjectSessionPort(session) }
   const executor = createMainCapabilityExecutorRegistry({ resolveCanvasReadPort: async () => ({ read: async () => ({}) }),
     resolveDocumentWritePort: async () => documentPort, resolveCanvasWritePort: async () => { capture(); return canvasPort },
-    resolveTimelineReadPort: async () => ({ read: async () => ({ operation: 'read_timeline', revision: 'timeline-now', fps: 30, scale: 1,
+    resolveTimelineReadPort: async () => ({ read: async () => ({ operation: 'read_timeline', revision: 'timeline-now', aspectRatio: '16:9', fps: 30, scale: 1,
       playheadFrame: 0, durationFrames: 0, valid: true, pictures: [], sounds: [], textClips: [], transitions: [] }) }),
     resolveTimelineWritePort: async () => ({ write: async ({ input }) => { timelineWrites.push(input); throw new Error('recorded') } }) })
   const surface = { executor, surfaceCapture: {},

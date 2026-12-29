@@ -1,0 +1,92 @@
+/**
+ * 目标（创作者视角）：老项目打开再存，分镜一个字不少；更新的版本给一镜加了一格内容，他用这一版打开、改几处再存，那一格还在。
+ *
+ * 走的是真的读盘、写口和存盘：`normalizePayload`（读盘、存盘共用的唯一入口）和 store 的 `editStoryboardPlan`。
+ * 老项目是仓库里真从 0.24.1 / 0.25.1 导出的样本，不手写。
+ */
+import fs from 'node:fs'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { listOldProjectFiles } from '../../../../tests/world/oldUserData.mjs'
+import { normalizePayload } from '../../project/projectNormalize'
+import type { StoryboardDesign } from '../../workbenchTypes'
+import { useWorkbenchStore } from '../../workbenchStore'
+import { applySplitSuggestion } from '../../generationCanvas/agent/storyboardStrategy'
+import { editShot, insertShotAt } from '../../generationCanvas/agent/storyboardPlanEdits'
+import { parseStoryboardPlan, storyboardPlanSchema } from '../../../../electron/shared/storyboard/storyboardPlanSchema'
+import { patchAgentStoryboardDesign } from './agentStoryboardDesign'
+
+vi.mock('../../project/projectCanvasReadSurface', () => ({
+  withProjectAction: (action: (value: unknown) => unknown) => action({
+    binding: { projectId: 'p' }, signal: new AbortController().signal, assertCurrent: () => {},
+  }),
+}))
+
+type SavedPayload = Record<string, unknown> & { storyboardDesignsByDocumentId?: Record<string, StoryboardDesign[]> }
+const oldProjects = listOldProjectFiles()
+  .map(({ name, file }) => ({ name, payload: (JSON.parse(fs.readFileSync(file, 'utf8')) as { payload: SavedPayload }).payload }))
+  .filter(({ payload }) => Object.values(payload.storyboardDesignsByDocumentId ?? {}).flat().some((design) => design.plan?.shots.length))
+
+describe('老项目打开再存，分镜一个字不少', () => {
+  it('样本里真有 0.24.1 和 0.25.1 的分镜', () => {
+    expect(oldProjects.map(({ name }) => name.split('-')[0])).toEqual(expect.arrayContaining(['v0.24.1', 'v0.25.1']))
+  })
+
+  it.each(oldProjects)('$name', ({ payload }) => {
+    const saved = normalizePayload(structuredClone(payload)).storyboardDesignsByDocumentId
+    expect(JSON.stringify(saved)).toBe(JSON.stringify(payload.storyboardDesignsByDocumentId))
+  })
+})
+
+describe('这一版不认得的格子，改了别处再存还在', () => {
+  const source = oldProjects.find(({ name }) => name.startsWith('v0.24.1-storyboard'))!.payload
+  const NEWER = { futureNote: { photo: 'p-1' }, title: '推门' }
+  const [documentId, [design]] = Object.entries(source.storyboardDesignsByDocumentId!)[0] as [string, StoryboardDesign[]]
+  const at = { documentId, designId: design!.id }
+
+  /** 更新的版本存下的同一个项目：每一镜多了一格，首帧图里也多了一格。 */
+  const newer = (): SavedPayload => {
+    const payload = structuredClone(source)
+    const target = payload.storyboardDesignsByDocumentId![documentId]![0]!
+    target.plan.shots = target.plan.shots.map((shot) => ({ ...shot, ...NEWER, keyframe: { ...shot.keyframe, enabled: true, newerCell: 1 } }))
+    return payload
+  }
+  const shotsSaved = () => normalizePayload({ ...structuredClone(source), storyboardDesignsByDocumentId: useWorkbenchStore.getState().storyboardDesignsByDocumentId })
+    .storyboardDesignsByDocumentId![documentId]![0]!.plan.shots
+
+  beforeEach(() => {
+    const opened = normalizePayload(newer())
+    const store = useWorkbenchStore.getState()
+    store.hydrateWorkbenchDocuments(opened.workbenchDocuments!, documentId)
+    store.hydrateStoryboardDesigns(opened.storyboardDesignsByDocumentId!)
+  })
+
+  const ids = design!.plan.shots.map((shot) => shot.shotId!)
+  const everyShotKeepsIt = () => {
+    for (const shot of shotsSaved().filter((row) => ids.includes(row.shotId!))) {
+      expect(shot).toMatchObject({ ...NEWER, keyframe: { newerCell: 1 } })
+    }
+  }
+
+  it.each([
+    ['他在表里改这一镜的画面', () => useWorkbenchStore.getState().editStoryboardPlan(at, (latest) => editShot(latest, ids[0]!, () => ({ prompt: '改一句' })))],
+    ['助手改这一镜的画面', () => patchAgentStoryboardDesign({ projectId: 'p', ...at, shotId: ids[0], patch: { prompt: '改一句' } })],
+    ['在它后面插一镜', () => useWorkbenchStore.getState().editStoryboardPlan(at, (latest) => insertShotAt(latest, 1))],
+    ['把它拆成两镜', () => useWorkbenchStore.getState().editStoryboardPlan(at, (latest) => applySplitSuggestion(latest, {
+      shotId: ids[0], pieces: [{ durationSec: 3 }, { durationSec: 2 }] } as never))],
+  ])('%s', (_name, edit) => {
+    const before = JSON.stringify(shotsSaved())
+    edit()
+    expect(JSON.stringify(shotsSaved())).not.toBe(before)
+    everyShotKeepsIt()
+  })
+
+  it('助手交来的整份方案照旧不留不认得的格子，也不收镜名', () => {
+    const plan = parseStoryboardPlan(newer().storyboardDesignsByDocumentId![documentId]![0]!.plan)
+    for (const shot of plan.shots) {
+      expect(shot).not.toHaveProperty('futureNote')
+      expect(shot).not.toHaveProperty('title')
+      expect(shot.keyframe).not.toHaveProperty('newerCell')
+    }
+    expect(storyboardPlanSchema.parse(design!.plan)).toEqual(design!.plan)
+  })
+})

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TooltipProvider } from '../../design/tooltip'
 import { createTimelineHistory } from '../history/historyMiddleware'
 import { useWorkbenchStore } from '../workbenchStore'
-import { PREVIEW_TEXT_EDIT_EVENT } from '../preview/previewExportRequest'
+import { PREVIEW_TEXT_EDIT_EVENT, takePreviewTextEdit } from '../preview/previewExportRequest'
 import { installShortcutSurfaceTracker, resetShortcutSurfaceForTest } from '../shortcutSurface'
 import { createDefaultTimeline } from './kernel/timelineSavedForm'
 import { dispatchTimelineShortcut } from './timelineShortcuts'
@@ -136,7 +136,7 @@ describe('timeline viewport', () => {
   it('double-clicking a caption asks the preview to edit it', () => {
     const host = mount(true)
     const asked: string[] = []
-    const listen = (event: Event) => asked.push((event as CustomEvent<string>).detail)
+    const listen = () => { asked.push(takePreviewTextEdit()) }
     window.addEventListener(PREVIEW_TEXT_EDIT_EVENT, listen)
     act(() => { host.querySelector('[data-text-clip-id="t1"]')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })) })
     window.removeEventListener(PREVIEW_TEXT_EDIT_EVENT, listen)

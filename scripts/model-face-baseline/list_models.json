@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.context.read",
-  "description": "Read connected models: modes, allowed parameter values and reference slots. Before picking a model or setting in add_shots, add_anchors or update_shots. Cannot connect providers (start_model_setup). Never invent a model name.",
+  "description": "List connected models or inspect one model's modes, options and slots. Before picking model/options in add_shots, add_anchors, update_shots. Cannot connect providers (start_model_setup); never invent names.",
   "effect": "read",
   "effectGroups": null,
   "examples": [
@@ -31,7 +31,7 @@
     "additionalProperties": false,
     "properties": {
       "kind": {
-        "description": "Only models that produce this kind of media.",
+        "description": "Filter by output kind.",
         "enum": [
           "image",
           "video",
@@ -40,7 +40,7 @@
         "type": "string"
       },
       "model": {
-        "description": "Full model name (id@vendor) to inspect in full.",
+        "description": "Full id@vendor for full spec.",
         "pattern": "\\S",
         "type": "string"
       }

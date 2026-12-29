@@ -52,6 +52,18 @@ const LAYER_SPLIT_RESERVE_TIER: Readonly<Record<string, Readonly<Record<string, 
  */
 const ONE_IMAGE_READING_TOKENS = { input: 1178, output: 1160 } as const;
 
+/**
+ * 按 token 结算的图片模型，快照里只有出图那部分；每张输入图（含蒙版）另收。数 = 官方每张预扣 token × 价目接口 image_input 折后价，2026-12-27 核：
+ * GPT Image 2.5 / 2.6 每张 1536 × 6.4 美元 / 百万（/en/api-reference/images/gpt-image-2.6/generation.md「The reservation estimates 1536 image input tokens per reference image」）；
+ * Nano Banana 3 每张 1120 × 1.2 美元 / 百万（/en/api-reference/images/gemini-nano-banana-3/generation.md，media_resolution 默认 high）。
+ */
+const GPT_IMAGE_INPUT_USD = (1536 * 6.4) / 1e6;
+const INPUT_IMAGE_USD: Readonly<Record<string, number>> = {
+  "gpt-image-2.5-flare": GPT_IMAGE_INPUT_USD, "gpt-image-2.5-sunburst": GPT_IMAGE_INPUT_USD,
+  "gpt-image-2.6-flare": GPT_IMAGE_INPUT_USD, "gpt-image-2.6-sunburst": GPT_IMAGE_INPUT_USD,
+  "gemini-nano-banana-3": (1120 * 1.2) / 1e6,
+};
+
 function snapshotAmount(amount: number, vendor: VendorPriceSnapshot): VendorPriceQuoteAmount | null {
   if (!Number.isFinite(amount) || amount <= 0) return null;
   if (vendor.unit === "usd") {
@@ -159,7 +171,7 @@ function layerSplitPrice(
  * 口径：
  * - `estimate`：公开价 × 数量 × 时长（含声明的时长倍率、超出免费张数的输入图费用与布尔标志加价）；
  * - `output-estimate`：只有显式尺寸 + 质量时的官方 token 估算；
- * - `upper-bound`：图层分离按层数上限预扣；时长「自动」档 / Seed Audio 生成按最长秒数上限估（`auto-duration`）；
+ * - `upper-bound`：图层分离按层数上限预扣；时长「自动」档 / 估不出念多久的 Seed Audio 生成按最长秒数上限估（`auto-duration`）；
  * - `lower-bound`：带**图片**参考且无完整 `inputImagePricing` 时只算出片部分——出片按秒 / 按张恒计费、图片参考只加不减，所以出片价是下限。
  */
 function snapshotAsOf(vendor: VendorPriceSnapshot, modelId?: string): string {
@@ -182,6 +194,7 @@ type SnapshotPriceContext = {
   hasImageRefs: boolean;
   hasVideoInput: boolean;
   hasVideoReference: boolean;
+  inputImages: number;
   none: (reason: PriceUnknownReason) => SnapshotPricePreview;
   rough: (basis: RoughPriceBasis, amount: number, multiplier?: DurationMultiplierNotice) => SnapshotPricePreview;
 };
@@ -270,7 +283,7 @@ function priceTokenOrTiered(
     : 1;
   const rate = resolveTokenTieredRate(row.roughEstimate, ctx, callSeconds);
   if (rate === null) return ctx.none("not-listed");
-  const price = ctx.rough(basis, rate * (perCall ? 1 : callSeconds) * ctx.query.count);
+  const price = ctx.rough(basis, rate * (perCall ? 1 : callSeconds) * ctx.query.count + ctx.inputImages);
   return perCall && price.kind === "rough" ? { ...price, perCall } : price;
 }
 
@@ -293,7 +306,7 @@ function priceSizeQuality(
     : rawQuality;
   const estimate = rates[quality];
   if (estimate === undefined) return ctx.none("not-listed");
-  const amount = estimate * ctx.query.count;
+  const amount = estimate * ctx.query.count + ctx.inputImages;
   if (ctx.hasImageRefs || ctx.hasVideoInput) return ctx.rough("input-media-assumed", amount);
   // size-quality 是按 token 结算的输出表。auto 比例由上游决定，不能把参考比例当成实发尺寸。
   if (rawSize === "auto") return ctx.rough("official-token", amount);
@@ -415,19 +428,24 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
     const rate = query.audioTier ? row.usdPerMinute[query.audioTier] : undefined;
     // 生成档的 durationSec 来自 seedAudioReserveSeconds，未公布上限的档不推算时长。
     if (vendor.unit !== "usd" || rate === undefined || !validDuration) return none("not-listed");
-    return buildSnapshotQuote({ kind: "upper-bound", bound: { by: "auto-duration", seconds: duration } }, (duration / 60) * rate, vendor, source, undefined, vendorName) ?? none("not-listed");
+    const quoteOf = (kind: PriceQuoteKindFields, seconds: number) => buildSnapshotQuote(kind, (seconds / 60) * rate, vendor, source, undefined, vendorName);
+    const most = quoteOf({ kind: "upper-bound", bound: { by: "auto-duration", seconds: duration } }, duration);
+    const spoken = query.spokenSeconds ? quoteOf({ kind: "estimate" }, query.spokenSeconds) : null;
+    return (spoken && most ? { ...spoken, ...(most.credits === undefined ? {} : { heldCredits: most.credits }) } : most) ?? none("not-listed");
   }
   const defaultSec = row.billing === "per-unit" && row.defaultDurationSec ? row.defaultDurationSec : 5;
   const seconds = video ? (validDuration ? duration : defaultSec) : 1;
   const selectedResolution = query.resolution ?? (video ? query.quality : undefined);
   const resolution = typeof selectedResolution === "string" ? selectedResolution.trim().toLowerCase() : "";
   const hasVideoInput = query.hasVideoInput === true;
+  // 一次请求的输入图只收一遍，和出几张无关。
   const ctx: SnapshotPriceContext = {
     query, vendor, asOf, source, vendorName, video, duration, validDuration, seconds, resolution,
     autoResolution: !resolution || resolution === "auto",
     hasImageRefs: query.referenceCount > 0,
     hasVideoInput,
     hasVideoReference: query.hasVideoReference ?? hasVideoInput,
+    inputImages: query.referenceCount * (INPUT_IMAGE_USD[modelId] ?? 0),
     none,
     rough: (basis, amount, multiplier) =>
       buildSnapshotRoughQuote(row.category, basis, amount, { ...vendor, asOf }, source, multiplier, vendorName) ?? none(ROUGH_REASONS[basis]),
@@ -556,7 +574,7 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
     if ((row.billing === "token" || row.billing === "tiered") && !row.roughEstimate) return unknown(row.billing, id);
   }
   // 只有快照的请求也读同一份字段。解析给出的未知原因（特别是样片转成片）不能被粗估覆盖。
-  const outcome = priceQueryFromFinalRequest(rendered ?? { vendorKey: payload.vendorKey, modelId: id, kind: requestKind, body }, snapshot);
+  const outcome = priceQueryFromFinalRequest(rendered ?? { vendorKey: payload.vendorKey, modelId: id, kind: requestKind, body }, snapshot, payload.spokenSeconds);
   if ("reason" in outcome) return unknown(outcome.reason, id);
   return priceFromSnapshot(outcome.query, snapshot, vendorName);
 }

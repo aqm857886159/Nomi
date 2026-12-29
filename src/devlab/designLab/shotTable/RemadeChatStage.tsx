@@ -11,7 +11,7 @@ import type { FilmAspects, TimelineClip } from '../../../workbench/timeline/time
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { LabLocaleGate } from '../labLocaleGate'
 import { holdDesignLabReady } from '../labReadyHold'
-import { useV4Fixtures, V4_LAB_SLOT_HANDLERS, V4_PANEL_WIDTH } from '../v4/agentPanelV4LabKit'
+import { V4_LAB_SLOT_HANDLERS, V4_PANEL_WIDTH } from '../v4/agentPanelV4LabKit'
 import { installRemadePrices, seedRemade, type RemadeLabScene } from './RemadeStage'
 
 const PROJECT = 'design-lab-remade'
@@ -114,7 +114,6 @@ function useWaitForPrices(root: React.RefObject<HTMLDivElement | null>, ready: b
 }
 
 function Chat({ scene, width, height }: { scene: RemadeChatScene; width: number; height: number }): JSX.Element {
-  const fx = useV4Fixtures()
   const spend = useAgentPanelSpendCard(React.useMemo(() => pendingRead(scene.asking), [scene]))
   const flow = React.useMemo(() => flowOf(scene), [scene])
   return <AgentPanelV4Panel
@@ -122,7 +121,6 @@ function Chat({ scene, width, height }: { scene: RemadeChatScene; width: number;
     slotHandlers={{ ...V4_LAB_SLOT_HANDLERS, onConfirm: spend.primary, onReject: spend.discard }}
     {...(spend.slot ? { slot: spend.slot } : {})}
     {...(spend.slot && spend.body ? { slotBody: <AgentPanelV4SpendCardBody {...spend.body} narrow={width <= 320} /> } : {})}
-    context={{ ...fx.context, used: 36000 }}
     width={width}
     height={height}
     {...(scene.filmName ? { filmName: scene.filmName } : {})}

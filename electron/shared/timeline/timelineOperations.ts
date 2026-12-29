@@ -1,23 +1,25 @@
 import { z } from "zod";
 import { TRANSITION_TYPES } from "./transitionTypes";
-import { framingPatchSchema, textLayoutPatchSchema } from "../agentCapabilities/timelineVisuals";
+import { framingPatchSchema, previewAspectSchema, textLayoutPatchSchema } from "../agentCapabilities/timelineVisuals";
 
 const canonicalIdSchema = z.string().trim().min(1);
 const nonNegativeFrameSchema = z.number().int().nonnegative();
 const positiveFrameSchema = z.number().int().positive();
 const integerFrameSchema = z.number().int();
 
-const targetClip = canonicalIdSchema.describe("Target");
-const startFrame = nonNegativeFrameSchema.describe("Start");
+const targetClip = canonicalIdSchema.describe("Clip id (read_timeline)");
+const startFrame = nonNegativeFrameSchema.describe("Start frame (>=0)");
 const deltaFrame = integerFrameSchema.describe("Frames, minus = earlier");
 const ripple = z.boolean().optional().describe("Later shots follow");
-const editAction = <T extends string>(action: T) => z.enum([action]).describe("Mode");
+const editAction = <T extends string>(action: T) => z.enum([action]).describe("Op action");
 
 /** 放在哪一处的两种说法：排在哪一段前面，或从第几帧起。不能都写。 */
 const landing = {
   beforeClipId: canonicalIdSchema.optional().describe("Insert before"),
   startFrame: startFrame.optional(),
 };
+/** 叠在第几层：0 是一镜接一镜的主行，往上盖住下面的，负数垫在主行下面；声音从上往下数。不写就不换行。 */
+export const layer = z.number().int().optional().describe("Row: 0 = main, higher covers lower");
 const oneLanding = (value: { beforeClipId?: string; startFrame?: number }) => value.beforeClipId === undefined || value.startFrame === undefined;
 export const exactlyOneLanding = [(value: { beforeClipId?: string; startFrame?: number }) => oneLanding(value) && (value.beforeClipId ?? value.startFrame) !== undefined,
   { message: "write exactly one of beforeClipId and startFrame" }] as const;
@@ -30,28 +32,28 @@ const sourceId = canonicalIdSchema.describe("Shot, shot:version or asset");
 const sourceStartFrame = nonNegativeFrameSchema.optional().describe("Source in");
 
 /** 一种填法。 */
-const form = <K extends string, F extends z.ZodRawShape>(kind: K, fields: F) => z.object({ kind: z.enum([kind]).describe("Edit") }).extend(fields).strict();
+const form = <K extends string, F extends z.ZodRawShape>(kind: K, fields: F) => z.object({ kind: z.enum([kind]).describe("Timeline op kind") }).extend(fields).strict();
 
 const removal = { clipIds: z.array(canonicalIdSchema).min(1).describe("Clips and captions"), ripple: z.boolean().optional().describe("Close gap") };
 
-const transitionEndpoints = { fromClipId: canonicalIdSchema.describe("Outgoing"), toClipId: canonicalIdSchema.describe("Incoming") };
+const transitionEndpoints = { fromClipId: canonicalIdSchema.describe("Outgoing clip id"), toClipId: canonicalIdSchema.describe("Incoming clip id") };
 
 const textFields = {
-  text: z.string().trim().min(1).describe("Text"),
+  text: z.string().trim().min(1).describe("Display text"),
   style: z.enum(["caption", "title"]).describe("caption: bottom; title: centered"),
   startFrame,
-  endFrame: nonNegativeFrameSchema.describe("End"),
+  endFrame: nonNegativeFrameSchema.describe("Exclusive end frame"),
 };
 const textPatch = { ...z.object(textFields).partial().shape, ...textLayoutPatchSchema.shape };
-const textEdit = <A extends [string, ...string[]]>(...actions: A) => form("text", { clipId: targetClip, action: z.enum(actions as A).describe("Mode"), ...textPatch })
+const textEdit = <A extends [string, ...string[]]>(...actions: A) => form("text", { clipId: targetClip, action: z.enum(actions as A).describe("Op action"), ...textPatch })
   .refine(...atLeastOne(textPatch));
 
 /** 只写要改的几项。音量和淡入淡出的范围由内核定，不在这里再写一份。 */
 const audioPatch = z.object({
   gainDb: z.number().finite().optional().describe("Gain in dB"),
-  muted: z.boolean().optional().describe("Silence"),
-  fadeInFrames: nonNegativeFrameSchema.optional().describe("Fade in"),
-  fadeOutFrames: nonNegativeFrameSchema.optional().describe("Fade out"),
+  muted: z.boolean().optional().describe("Mute audio"),
+  fadeInFrames: nonNegativeFrameSchema.optional().describe("Fade-in frames"),
+  fadeOutFrames: nonNegativeFrameSchema.optional().describe("Fade-out frames"),
 }).strict().refine((value) => Object.keys(value).length > 0, { message: "audio patch requires at least one field" });
 
 /** 下一步怎么办。带数字的，由拒绝的那一处把数字递进来。 */
@@ -67,9 +69,12 @@ type OperationRow = {
 
 const sourceRefusals = {
   source_not_found: "read the canvas and copy the id of a shot or of one of its versions, or copy an asset id from the project media",
-  source_not_ready: (finished?: string, firstFrame?: string) => finished ? `write ${finished} to use its last finished version`
-    : firstFrame ? `write ${firstFrame} to hold its place with its first frame, or leave it out and send the rest`
-    : "generate it first, or leave it out and send the rest",
+  source_not_ready: (finished?: string, firstFrame?: string, audioOnly?: boolean) => finished
+    ? (audioOnly ? `write ${finished} if it is a finished sound, or pick an audio asset/shot` : `write ${finished} to use its last finished version`)
+    : audioOnly
+      ? "use a finished audio shot or audio asset, or generate the audio first"
+      : firstFrame ? `write ${firstFrame} to hold its place with its first frame, or leave it out and send the rest`
+      : "generate it first, or leave it out and send the rest",
   source_unreadable: "use another version or source, or leave it out and send the rest",
   source_list_unreadable: "send the same edit once more",
 } as const;
@@ -101,10 +106,11 @@ export const TIMELINE_OPERATIONS = {
         clipId: canonicalIdSchema.optional().describe("New clip"),
       }).strict()).min(1).max(PLACE_MOST).describe("Play order"),
       ...landing,
+      layer,
     }).refine(oneLanding, { message: "write beforeClipId or startFrame, not both" })],
     refusals: {
       ...sourceRefusals, ...windowRefusals, ...orderRefusals,
-      place_occupied: (free: number) => `put it at frame ${free}, or shorten or remove that sound first`,
+      place_occupied: (free: number) => `put it at frame ${free}, write layer 1 to play both, or shorten or remove that sound first`,
       clip_id_duplicate: "give the new clip an id that is not on the timeline yet, or none",
       end_frame_invalid: "use a source with at least one frame",
     },
@@ -124,7 +130,7 @@ export const TIMELINE_OPERATIONS = {
   },
   move: {
     tools: ["move_clips"],
-    forms: [form("move", { clipId: targetClip, ...landing, beforeClipId: landing.beforeClipId.describe('"end" = last') })
+    forms: [form("move", { clipId: targetClip, ...landing, beforeClipId: landing.beforeClipId.describe('"end" = last'), layer })
       .refine(...exactlyOneLanding)],
     refusals: {
       ...orderRefusals,
@@ -176,8 +182,8 @@ export const TIMELINE_OPERATIONS = {
     forms: [
       form("transition", {
         ...transitionEndpoints, action: editAction("set"),
-        type: z.enum(TRANSITION_TYPES).describe("Effect"),
-        durationFrames: positiveFrameSchema.optional().describe("Length"),
+        type: z.enum(TRANSITION_TYPES).describe("Transition type"),
+        durationFrames: positiveFrameSchema.optional().describe("Transition frames"),
       }),
       form("transition", { ...transitionEndpoints, action: editAction("remove") }),
     ],
@@ -223,15 +229,50 @@ export const TIMELINE_OPERATIONS = {
     forms: [form("clip-framing", { clipId: targetClip, framing: framingPatchSchema.describe("View patch") })],
     refusals: { clip_framing_unsupported: "write the id of a picture", clip_framing_invalid: "write fit, scale, offsetX or offsetY within their limits" },
   },
+  aspect: {
+    tools: ["set_aspect_ratio"],
+    forms: [form("aspect", { aspectRatio: previewAspectSchema.describe("Target aspect ratio: 16:9, 9:16, 1:1, 4:5, 3:4, 4:3 or 21:9") })],
+    refusals: {},
+  },
+} as const satisfies Record<string, OperationRow>;
+
+const audioSourceId = canonicalIdSchema.describe("Audio id");
+const audioRefusals = { source_not_audio: "use the sourceId of an audio file" } as const;
+
+const INTERNAL_AUDIO_OPERATIONS = {
+  "place-voiceovers": {
+    tools: ["add_voiceovers"],
+    forms: [form("place-voiceovers", {
+      items: z.array(z.object({
+        sourceId: audioSourceId,
+        startFrame,
+      }).strict()).min(1).max(PLACE_MOST).describe("Voiceovers"),
+    })],
+    refusals: audioRefusals,
+  },
+  "replace-clip-audio": {
+    tools: ["replace_clip_audio"],
+    forms: [form("replace-clip-audio", {
+      clipId: targetClip,
+      sourceId: audioSourceId,
+    })],
+    refusals: {
+      ...audioRefusals,
+      replace_needs_video: "use the clipId of a video",
+      replace_audio_ambiguous: (audioIds?: readonly string[]) => `swap or remove the existing audio clip${Array.isArray(audioIds) && audioIds.length ? ` (${audioIds.join(", ")})` : ""} before replacing audio again`,
+    },
+  },
 } as const satisfies Record<string, OperationRow>;
 
 type Rows = typeof TIMELINE_OPERATIONS;
+export const IN_APP_TIMELINE_OPERATIONS = { ...TIMELINE_OPERATIONS, ...INTERNAL_AUDIO_OPERATIONS } as const;
+type RefusalRows = typeof IN_APP_TIMELINE_OPERATIONS;
 type Together<T> = (T extends unknown ? (each: T) => void : never) extends (all: infer A) => void ? A : never;
 /** 同一个码写在两行里，下一步也得一样，否则编译不过。 */
-type Refusals = typeof COMMON_REFUSALS & Together<Rows[keyof Rows]["refusals"]>;
+type Refusals = typeof COMMON_REFUSALS & Together<RefusalRows[keyof RefusalRows]["refusals"]>;
 export type RefusalCode = keyof Refusals;
 export type RefusalFacts<C extends RefusalCode> = Refusals[C] extends (...facts: infer F) => string ? F : [];
-const NEXT_STEPS: Record<string, NextStep> = Object.assign({}, COMMON_REFUSALS, ...Object.values(TIMELINE_OPERATIONS).map(({ refusals }) => refusals));
+const NEXT_STEPS: Record<string, NextStep> = Object.assign({}, COMMON_REFUSALS, ...Object.values(IN_APP_TIMELINE_OPERATIONS).map(({ refusals }) => refusals));
 export const TIMELINE_REFUSAL_CODES: readonly string[] = Object.keys(NEXT_STEPS);
 /** 拒绝的整句：事实，加上表里那句下一步。 */
 export const refusalText = <C extends RefusalCode>(code: C, fact: string, ...facts: RefusalFacts<C>): string => {
@@ -267,3 +308,10 @@ for (const [name, required] of requiredByKind) {
 const kindNames = (kinds: ReadonlyMap<string, readonly string[]>) => [...kinds].map(([kind, actions]) => [kind, actions.join("/")].filter(Boolean).join(" ")).join(", ");
 export const timelineOperationRequirements = `Needs: ${[...kindsByRequired].map(([required, kinds]) => `${kindNames(kinds)}: ${required}`).join("; ")}`;
 export type ModelTimelineOperation = z.infer<ModelOperationSchema>;
+
+export const inAppTimelineOperationSchema = z.union([
+  timelineOperationSchema,
+  INTERNAL_AUDIO_OPERATIONS["place-voiceovers"].forms[0],
+  INTERNAL_AUDIO_OPERATIONS["replace-clip-audio"].forms[0],
+]);
+export type InAppTimelineOperation = z.infer<typeof inAppTimelineOperationSchema>;

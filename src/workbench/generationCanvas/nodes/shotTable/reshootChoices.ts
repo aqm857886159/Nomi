@@ -1,7 +1,8 @@
 // 「重拍」菜单里摆哪几档：最便宜的一档先试，往下每个型号给它能出的最清楚的那一档。全从这个节点自己的模型档案里算，不写型号名。
 import { archetypeForMeta } from '../../../../../electron/shared/canvas/edgeAdmission'
 import { rescopeArchetypeVariant } from '../../../../../electron/shared/modelArchetypes'
-import { sumPricesByUnit, type PricedItem } from '../../../../../electron/shared/contracts/vendorPriceTotals'
+import type { PricedItem } from '../../../../../electron/shared/contracts/vendorPriceTotals'
+import { priceTotalsForDisplay } from '../../spend/sendCostFormat'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import type { ComposerGraph } from '../composerGraphSnapshot'
 import { applyArchetypeVariantSwitch, archetypeVariantChoices, currentArchetypeVariant, effectiveArchetypeMode } from '../controls/archetypeMeta'
@@ -63,7 +64,7 @@ export function reshootCandidates(node: GenerationCanvasNode, graph: ComposerGra
 export type OfferedReshoot = ReshootChoice & Readonly<{ price: PricedItem | undefined }>
 
 function amountOf(price: PricedItem | undefined): number | null {
-  const subtotals = price ? sumPricesByUnit([price], { countRough: true }).subtotals : []
+  const subtotals = price ? priceTotalsForDisplay([price]).subtotals : []
   const only = subtotals[0]
   return only ? (only.unit === 'usd' ? only.usd : only.credits) : null
 }

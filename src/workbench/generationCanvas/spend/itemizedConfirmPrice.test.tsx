@@ -53,7 +53,7 @@ import { planCanvasGenerationScope } from '../runner/generationScopeFacts'
 import { handleCapabilityApply } from '../../capability/capabilityApplyHandler'
 import { SpendConfirmHost } from './SpendConfirmDialog'
 import { useSpendConfirmStore } from './spendConfirm'
-import { priceTotalsText, sendCostUnknownPill } from './sendCostFormat'
+import { priceTotalsForDisplay, priceTotalsText, sendCostUnknownPill } from './sendCostFormat'
 import { getSendCostUnit } from './sendCostUnitStore'
 
 const quote = (credits: number): VendorPricePreview => ({
@@ -182,7 +182,7 @@ describe('逐项勾选的「开始生成」卡上有价，跟着勾选变', () =
     const { host } = await openCard([quote(4), null, quote(10)])
     const known = expectedAmount([4, 10].map((credits) => ({ vendorKey: 'apimart', price: quote(credits) })))
     await cardShows(host, () => costText(host).includes(i18n.t('generationCommon.batchPlan.estCostUnknownCount', { count: 1 })))
-    // 有估不出的那一项时，合计前面是「≥」（下限口径）——数还是那两项的和，没把未知算成 0 混进去。
+    // 有估不出的那一项时，合计前面写「至少」（下限口径）——数还是那两项的和，没把未知算成 0 混进去。
     const atLeast = priceTotalsText(sumPricesByUnit([{ vendorKey: 'apimart', price: quote(4) }, { vendorKey: 'apimart', price: null }, { vendorKey: 'apimart', price: quote(10) }]), i18n.language, getSendCostUnit(), i18n.t.bind(i18n)).amount
     expect(atLeast).not.toBe(known)
     expect(costText(host)).toContain(atLeast!)
@@ -216,7 +216,7 @@ describe('逐项勾选的「开始生成」卡上有价，跟着勾选变', () =
     const lines = Array.from({ length: 66 }, () => ({ vendorKey: 'apimart', modelKey: 'eyes', price: { ...quote(0.04), kind: 'rough', mediaKind: 'image', basis: 'official-token', sourceReason: 'token' } as VendorPricePreview }))
     void handleCapabilityApply('spend.confirm', { intent: 'deconstruct', vendor: 'apimart', modelKey: 'eyes', callCount: 66, legs: [{ role: 'vision', vendor: 'apimart', modelKey: 'eyes' }], quote: { lines } })
     await cardShows(host, () => host.querySelector('[data-spend-confirm-dialog]') !== null)
-    const { amount } = priceTotalsText(sumPricesByUnit(lines, { countRough: true }), i18n.language, getSendCostUnit(), i18n.t.bind(i18n))
+    const { amount } = priceTotalsText(priceTotalsForDisplay(lines), i18n.language, getSendCostUnit(), i18n.t.bind(i18n))
     expect(amount).not.toBeNull()
     expect(costText(host)).toContain(amount!)
   })

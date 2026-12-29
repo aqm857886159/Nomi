@@ -77,10 +77,11 @@ function ModelLevelCell({ modelLabel, modelKey, thinking, width, locale = 'zh-CN
   locale?: 'zh-CN' | 'en'
 }): JSX.Element {
   const ready = useV4Locale(locale)
+  const fx = useV4Fixtures()
   if (!ready) return <Piece width={width}><div /></Piece>
   return (
     <Piece width={width}>
-      <AgentPanelV4Composer panelHeight={620} mode="idle" permission="request" draft={fixedEditorOwner('')} draftReadOnly
+      <AgentPanelV4Composer panelHeight={620} mode="idle" permission="request" draft={fixedEditorOwner('')} draftReadOnly context={fx.context}
         onAddReference={() => undefined} onAddFile={() => undefined}
         modelLabel={modelLabel}
         modelIcon={chatModelBrandIcon({ label: modelLabel, modelKey })}
@@ -194,7 +195,7 @@ export const V4_COMPOSER_STATES: readonly LabState[] = [
   },
   {
     id: 'v4-composer-model-level-longest',
-    name: 'composer · 最长名 + 最长档「Claude Sonnet 5.5 · 超高」（面板 340）：家族名放不下「两个字 + …」就整段不画，读作「Sonnet 5.5 · 超高」',
+    name: 'composer · 最长名 + 最长档「Claude Sonnet 5.5 · 超高」（面板 340）：放不下全名就不写家族名，读作「Sonnet 5.5 · 超高」',
     source: 'docs/design/boards/2026-12-05-agent-model-thinking · 边界表',
     coverage: 'component-only',
     render: () => <ModelLevelCell modelLabel="Claude Sonnet 5.5" modelKey="claude-sonnet-5-5" thinking={{ supportedLevels: ['off', 'low', 'medium', 'high', 'xhigh', 'max'], level: 'xhigh', canTurnOff: true }} width={PANEL_340} />,
@@ -215,7 +216,7 @@ export const V4_COMPOSER_STATES: readonly LabState[] = [
   },
   {
     id: 'v4-composer-model-narrow',
-    name: 'composer · 最窄面板 300「GPT-6.1 Terra 超高」：去「·」、名字家族名先让',
+    name: 'composer · 最窄面板 300「GPT-6.1 Terra 超高」：去「·」、放不下全名就不写家族名',
     source: 'docs/design/boards/2026-12-05-agent-model-thinking · 边界表',
     coverage: 'component-only',
     render: () => <ModelLevelCell modelLabel="GPT-6.1 Terra" modelKey="gpt-6.1-terra" thinking={{ supportedLevels: GPT6_LEVELS, level: 'xhigh', canTurnOff: false }} width={PANEL_300} />,

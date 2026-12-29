@@ -31,6 +31,21 @@ import { ShotTableFarCard } from './ShotTableFarCard'
 import { readNodeMediaAspectRatio, resolveNodeVisualSize } from '../nodeSizing'
 import { knownDurationOf } from '../extractVideoFrameToNode'
 
+type ShotTableSourceFacts = {
+  readonly available: boolean
+  readonly thumbnailUrl: string | undefined
+  readonly seconds: number | undefined
+}
+const EMPTY_SOURCE: ShotTableSourceFacts = Object.freeze({ available: false, thumbnailUrl: undefined, seconds: undefined })
+function selectShotTableSourceFacts(
+  state: Pick<ReturnType<typeof useGenerationCanvasStore.getState>, 'nodes' | 'edges'>,
+  sourceNodeId: string | undefined,
+): ShotTableSourceFacts {
+  const candidate = selectCanvasNodeById(state, sourceNodeId)
+  if (!candidate) return EMPTY_SOURCE
+  return { available: Boolean(candidate.result?.url), thumbnailUrl: candidate.result?.thumbnailUrl, seconds: knownDurationOf(candidate) }
+}
+
 type NodeProps = { node: unknown; selected: boolean; readOnly?: boolean }
 export default function ShotTableNode(props: NodeProps): JSX.Element {
   const managed = useGenerationFlowNodeManagedDrag()
@@ -54,6 +69,7 @@ function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensi
   const rows = React.useMemo(() => table ? selectShotTableRows(table) : [], [table])
   const remade = React.useMemo(() => selectRemadeShots(node.id, rows, nodes, edges), [node.id, rows, nodes, edges])
   const source = table?.source
+  const sourceFacts = useGenerationCanvasStore(useShallow(state => selectShotTableSourceFacts(state, source?.sourceNodeId)))
   const totalSeconds = React.useMemo(() => shotTableTotalSeconds(rows), [rows])
   const summary = React.useMemo(() => summarizeRemake(rows, remade), [rows, remade])
   const remadeTotal = remade.length ? t('shotTable.remade.total', { count: summary.shots, duration: summary.seconds }) : undefined
@@ -75,7 +91,7 @@ function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensi
   const reading = running ? beingRead : undefined
   const listedSeconds = React.useMemo(() => reading ? shotTableTotalSeconds(reading.map(shot => ({ duration: shot.endSeconds - shot.startSeconds }))) : totalSeconds, [reading, totalSeconds])
   const sourceNode = source === undefined ? undefined : nodes.find(candidate => candidate.id === source.sourceNodeId)
-  const sourceAvailable = Boolean(sourceNode?.result?.url)
+  const sourceAvailable = sourceFacts.available
   const selectedIds = (table?.view.selectedRowIds ?? []).filter(id => rows.some(row => row.id === id))
   const selectRow = (id: string) => {
     const latest = useGenerationCanvasStore.getState().nodes.find(candidate => candidate.id === node.id)
@@ -131,7 +147,7 @@ function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensi
     {/* 浮条管的是显示哪些列、行高多少；新旧挨着看的那一屏只有三列，没有可管的。 */}
     {engaged && facts && !remade.length && <ShotTableToolbar nodeId={node.id} table={facts} />}
     {engaged && facts && <ShotTableComposer nodeId={node.id} table={facts} visualSize={resolveNodeVisualSize(node)} sourceAvailable={sourceAvailable}
-      sourceThumbnail={sourceNode?.result?.thumbnailUrl} sourceSeconds={(sourceNode && knownDurationOf(sourceNode)) ?? source?.durationSeconds}
+      sourceThumbnail={sourceFacts.thumbnailUrl} sourceSeconds={sourceFacts.seconds ?? source?.durationSeconds}
       hasRows={rows.length > 0} selectedRowIds={selectedIds} onError={setError} />}
   </>
 }

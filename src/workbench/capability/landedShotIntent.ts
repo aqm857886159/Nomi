@@ -6,20 +6,23 @@ import type { CanvasLandingEdit } from '../../../electron/shared/agentLane/draft
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { shotAuthorFields, type ShotAuthorFields } from '../../../electron/shared/generationShotEnvelope'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { buildPlannedNodeMeta, resolvePlannedParams, MODEL_IDENTITY_META_KEYS, nodeModelSelection, replacePlannedModel } from '../generationCanvas/agent/plannedNodeMeta'
+import { buildPlannedNodeMeta, resolvePlannedParams, MODEL_IDENTITY_META_KEYS, nodeModelSelection, replacePlannedModel } from '../../../electron/shared/canvas/plannedNodeMeta'
 import { archetypeForNode, edgeModeForReferenceRole } from '../generationCanvas/agent/referenceEdgeCapability'
 import type { AgentModelEntry } from '../generationCanvas/agent/availableModels'
-import { CANDIDATE_META_KEYS, plannedInputFromCandidate, type LandedShotCandidate } from '../generationCanvas/agent/candidateNodeMeta'
+import { plannedInputFromCandidate, type LandedShotCandidate } from '../../../electron/shared/canvas/materializeShotCandidate'
+import { CANDIDATE_META_KEYS } from '../generationCanvas/agent/candidateNodeMeta'
 import { generationCanvasTools } from '../generationCanvas/agent/generationCanvasTools'
 import { resolveReferenceSlots } from '../generationCanvas/runner/referenceSlots'
 import { planReferenceProjection, type CandidateReferenceInput } from '../generationCanvas/model/referenceInputSlots'
 import { readReferenceList, withReferenceList } from '../generationCanvas/nodes/controls/referenceList'
+import { presentationTarget } from '../creation/storyboard/exec/storyboardNodeBinding'
+import { hasUsableResult } from '../generationCanvas/runner/generationScopeFacts'
 import { resultUrl } from '../generationCanvas/runner/referenceUrl'
-import { ASPECT_EXPLICIT_META_KEY } from '../generationCanvas/nodes/aspectExplicit'
+import { ASPECT_EXPLICIT_META_KEY } from '../../../electron/shared/canvas/aspectExplicit'
 import { ASPECT_RATIO_ALIAS_KEY, isAspectRatioControl } from '../generationCanvas/nodes/controls/parameterControlModel'
 import { stableHash } from '../adoption/adoptionProposalKey'
 import { resolveMentionReference } from '../generationCanvas/model/canvasReferenceConnection'
-import { isVisualAnchorNode } from '../generationCanvas/model/anchorBibleKeys'
+import { isVisualAnchorNode } from '../../../electron/shared/canvas/anchorBible'
 import { isShotStillNode } from '../../../electron/shared/visualAnchorKind'
 
 /** 一镜从起草写进节点的那一份意图：候选（模型身份 / 方式 / 变体 / 参数 / 参考）+ 提示词 + 标题。 */
@@ -122,6 +125,15 @@ function referenceOwnership(previous: readonly string[], { local, connected }: R
   if (available.some(edge => owned.some(item => item.url === edge.url))) matches = false
   if (connected.filter(edge => ordered.includes(edge)).some((edge, i) => edge !== ordered[i])) matches = false
   return { matches: matches && fieldStamp(uploads) === fieldStamp(local), owned, remaining }
+}
+
+// A retake belongs to one current original. The candidate revision may advance even when the user kept their prompt.
+export function canvasOfferTarget(nodes: readonly GenerationCanvasNode[], operationId: string, shotId: string) {
+  const matches = nodes.filter(item => item.meta?.productionRunId === operationId && item.meta.productionShotId === shotId
+    && !item.meta.storyboardDesignId && !item.meta.storyboardKeyframe && !item.regeneratedFrom && !item.derivedFrom)
+  if (matches.length !== 1) return
+  const node = matches[0]!
+  return { ...presentationTarget(shotId, node), hasResult: hasUsableResult(node), promptStamp: fieldStamp(node.prompt ?? '') ?? undefined }
 }
 
 export function inspectLandedReferences(node: GenerationCanvasNode) {

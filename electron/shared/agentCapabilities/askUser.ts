@@ -44,16 +44,16 @@ export const askUserOptionSchema = z.object({
    * 留着它是因为答案要带一个结构化的「他点的是哪一颗」，而 `label` 会重复。
    */
   id: z.string().trim().min(1).optional()
-    .describe("Optional option id echoed on pick."),
+    .describe("Option id echoed on pick."),
   label: z.string().trim().min(1)
-    .describe("Button text returned on pick."),
+    .describe("Choice text."),
   description: z.string().trim().min(1).optional()
-    .describe("Short detail; omit if redundant."),
+    .describe("Brief detail."),
   // `z.literal(true)` 生成的是 `const`，而 Google 的 OpenAPI 3.03 路径不认它
   // （`check:model-schema` 的 `const-instead-of-enum`：这一族只有真模型会用一次失败告诉你）。
   // 所以这里是真 boolean，`false` 与缺席同义——「这一项我不特别推荐」本来就没有第三种意思。
   recommended: z.boolean().optional()
-    .describe("Mark at most one option as recommended."),
+    .describe("Mark <=1 recommended."),
 }).strict();
 
 export type AskUserOption = z.infer<typeof askUserOptionSchema>;
@@ -67,13 +67,13 @@ export type AskUserOption = z.infer<typeof askUserOptionSchema>;
  */
 export const askUserQuestionSchema = z.object({
   question: z.string().trim().min(1)
-    .describe("One self-contained sentence in the user's language."),
+    .describe("Question in user language."),
   options: z.array(askUserOptionSchema).optional()
-    .describe("Clickable choices."),
+    .describe("2-4 choices (omit for free text)."),
   multiSelect: z.boolean().optional()
-    .describe("Allow multiple picks (default single)."),
+    .describe("Allow multi-pick."),
   note: z.string().trim().min(1).optional()
-    .describe("Optional brief context."),
+    .describe("Brief context."),
 }).strict();
 
 export type AskUserQuestion = z.infer<typeof askUserQuestionSchema>;
@@ -92,7 +92,7 @@ export const ASK_USER_QUESTION_RANGE = Object.freeze({ min: 1, max: 3 });
 
 export const askUserInputSchema = z.object({
   questions: z.array(askUserQuestionSchema).min(1)
-    .describe("Shown one at a time."),
+    .describe("1-3 questions on one card."),
 }).strict();
 
 type AskUserInput = z.infer<typeof askUserInputSchema>;

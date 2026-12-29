@@ -1,9 +1,9 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconArrowsLeftRight, IconPlus } from '@tabler/icons-react'
+import { IconArrowsLeftRight } from '@tabler/icons-react'
 import { ICON_TIERS } from '../../design'
 import { cn } from '../../utils/cn'
-import AssetTile, { AssetActionTile } from './AssetTile'
+import AssetTile, { AssetEmptySlot, AssetRow } from './AssetTile'
 import AssetPicker from './AssetPicker'
 import AssetPickerPopover from './AssetPickerPopover'
 import type { AssetKind, AssetRef } from './assetTypes'
@@ -170,34 +170,30 @@ export default function AssetReference({
     {/* 滚动口按「图排成一行要多宽」要位置（flex: 0 1 auto），最多占满一整行；外扩 1.5rem 给悬停才出的 × 留地方。 */}
     <div data-reference-scroll="true" className={cn('min-w-0 max-w-[calc(100%+1.5rem)] flex-[0_1_auto]', scrollClassName)}>
     {/* 这一排所有格按顶对齐（items-start）；首尾帧的名字在格下面，所以只有那一排会比 40px 高。 */}
-    <div data-reference-row="true" data-reference-row-disabled={disabled ? 'true' : undefined} className="flex min-h-10 flex-wrap items-start gap-2">
-      {showPlus ? <div className="relative shrink-0">
-        <AssetActionTile
-          data-reference-entry="true"
-          data-reference-add-entry="true"
-          data-board="tab.plus"
-          aria-label={t('assetLibrary.refRow.addMenu')}
-          title={disabled ? disabledReason : !plusOpens ? capacityMessage || t('assetLibrary.refRow.addFull') : t('assetLibrary.refRow.addMenu')}
-          disabled={disabled || !plusOpens}
-          selected={Boolean(plusKey) && openSlotKey === plusKey}
-          onClick={onOpenMentions ?? (() => plusKey && onTogglePicker(plusKey))}
-        >
-          <IconPlus size={ICON_TIERS.bar.size} stroke={ICON_TIERS.bar.stroke} aria-hidden />
-        </AssetActionTile>
-        {plusKey === MERGED_ARRAY_KEY && openSlotKey === MERGED_ARRAY_KEY ? (
-          <AssetPickerPopover onClose={() => onTogglePicker(MERGED_ARRAY_KEY)}>
-            <AssetPicker
-              projectId={projectId}
-              accept={addEntry ? [...addEntry.accept] : arrayAccepts}
-              uploading={addEntry ? uploadingSlotKey === MERGED_ARRAY_KEY : arrayUploading}
-              onPick={(asset) => (addEntry ? addEntry.onAsset(asset) : onPick(routeByKind(asset.kind), asset))}
-              onUpload={(file) => (addEntry ? addEntry.onUpload(file) : onUpload(routeByKind(kindFromFile(file)), file))}
-              onBrowseAll={onBrowseAll}
-              atLimitKinds={addEntry ? [] : atLimitKinds}
-            />
-          </AssetPickerPopover>
-        ) : null}
-      </div> : null}
+    <AssetRow data-reference-row="true" data-reference-row-disabled={disabled ? 'true' : undefined} className="flex min-h-10 flex-wrap items-start gap-2" add={showPlus ? {
+      'data-reference-entry': 'true', 'data-reference-add-entry': 'true', 'data-board': 'tab.plus',
+      'aria-label': t('assetLibrary.refRow.addMenu'),
+      title: disabled ? disabledReason : !plusOpens ? capacityMessage || t('assetLibrary.refRow.addFull') : t('assetLibrary.refRow.addMenu'),
+      disabled: disabled || !plusOpens,
+      selected: Boolean(plusKey) && openSlotKey === plusKey,
+      onClick: onOpenMentions ?? (() => plusKey && onTogglePicker(plusKey)),
+      // 紧跟首 / 尾帧时多留一截：前面的格有名字，「+」没有，别让人当成又一帧。
+      className: cn(singleSlots.length > 0 && arrayTiles.length === 0 && 'ml-3'),
+      note: fullMark ? <span data-board="tab.full-mark" title={capacityMessage ?? t('assetLibrary.refRow.addFull')} className="ml-1 flex h-10 items-center text-caption tabular-nums text-nomi-ink-60">{fullMark}</span> : null,
+      picker: plusKey === MERGED_ARRAY_KEY && openSlotKey === MERGED_ARRAY_KEY ? (
+        <AssetPickerPopover onClose={() => onTogglePicker(MERGED_ARRAY_KEY)}>
+          <AssetPicker
+            projectId={projectId}
+            accept={addEntry ? [...addEntry.accept] : arrayAccepts}
+            uploading={addEntry ? uploadingSlotKey === MERGED_ARRAY_KEY : arrayUploading}
+            onPick={(asset) => (addEntry ? addEntry.onAsset(asset) : onPick(routeByKind(asset.kind), asset))}
+            onUpload={(file) => (addEntry ? addEntry.onUpload(file) : onUpload(routeByKind(kindFromFile(file)), file))}
+            onBrowseAll={onBrowseAll}
+            atLimitKinds={addEntry ? [] : atLimitKinds}
+          />
+        </AssetPickerPopover>
+      ) : null,
+    } : null}>
       {/* 单帧槽(首/尾帧、源视频):横排并列,各一个方块;≥2 时(首尾帧)名字在格下面，中间一颗对调钮 */}
       {singleSlots.map((slot, slotIndex) => {
         const raw = valuesByKey[slot.key]
@@ -220,11 +216,10 @@ export default function AssetReference({
                 <IconArrowsLeftRight size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden />
               </button>
             ) : null}
-            <div data-asset-slot={slot.key} className={cn('relative flex min-w-10 shrink-0 flex-col items-start gap-1', slotIndex === 0 && 'ml-3')}>
+            <div data-asset-slot={slot.key} className="relative flex min-w-10 shrink-0 flex-col items-start gap-1">
               {url
                 ? <AssetTile {...tileProps(url, slot.accept, slot.label)} onRemove={() => onRemove(slot, 0)} dimmed={disabled} />
-                : <AssetActionTile data-asset-add-tile="true" aria-label={t('assetLibrary.addNamed', { label: slot.label })} selected={isOpen} disabled={disabled}
-                  onClick={() => onTogglePicker(slot.key)}><IconPlus size={ICON_TIERS.bar.size} stroke={ICON_TIERS.bar.stroke} aria-hidden /></AssetActionTile>}
+                : <AssetEmptySlot label={t('assetLibrary.addNamed', { label: slot.label })} selected={isOpen} disabled={disabled} onClick={() => onTogglePicker(slot.key)} />}
               {labelSingles ? <span data-asset-slot-label="true" className="whitespace-nowrap text-caption leading-4 text-nomi-ink-60">{label}</span> : null}
               {isOpen ? (
                 <AssetPickerPopover onClose={() => onTogglePicker(slot.key)}>
@@ -243,9 +238,9 @@ export default function AssetReference({
         )
       })}
 
-      {/* 数组参考:合并成一排小图（「+」已经是行首的工具钮）。没有序号、没有组标签。
-          这一组不自成一块（display: contents）：小图直接接在「+」后面排、满了折行（边界样张 K1），
-          自成一块时放不下一行就整组掉到「+」下面，第一行只剩两颗工具钮。 */}
+      {/* 数组参考:合并成一排小图。没有序号、没有组标签。
+          这一组不自成一块（display: contents）：小图和前后的格接着排、满了折行（边界样张 K1），
+          自成一块时放不下一行就整组掉到下一行，第一行空着。 */}
       {arraySlots.length > 0 ? (
         <div data-asset-slot-group="array" className="contents">
           {arrayTiles.map(({ slot, url, index }) => (
@@ -275,7 +270,6 @@ export default function AssetReference({
           ))}
         </div>
       ) : null}
-      {fullMark ? <span data-board="tab.full-mark" title={capacityMessage ?? t('assetLibrary.refRow.addFull')} className="ml-1 flex h-10 items-center text-caption tabular-nums text-nomi-ink-60">{fullMark}</span> : null}
       {/* 模型自己放不下的那几张：只变淡，不逐张写字（行尾一句话说清；生成照常能点，不挡路）。悬停写「名字 · 不会发」。
           旧工程里以前藏着的图（先放一边）也在这里：悬停写「名字 · 没在用，点一下用上」，点一下放回在用。 */}
       {(unusedUrls ?? []).map((url) => {
@@ -291,7 +285,7 @@ export default function AssetReference({
         </div>
         )
       })}
-    </div>
+    </AssetRow>
     </div>
       {tailContent ? (
         // 整句不折、不缩（whitespace-nowrap，按内容宽要位置、不收）：放不下就整句换到下一行；再吃满剩余宽、字靠右（justify-end）。

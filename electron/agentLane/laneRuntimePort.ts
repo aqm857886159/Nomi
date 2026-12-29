@@ -16,7 +16,7 @@ import { LaneDomainFailure, laneFailureOfThrown, safeLaneFailure } from '../shar
 import type { LaneToolFailureShape, LaneToolNextAction, LaneToolSpec } from '../shared/agentLane/laneToolContract';
 import type { RuntimeToolCall } from '../shared/agentCapabilities/transportContracts'
 import type { LaneComposerContext, LaneInputMessage } from '../shared/agentLane/laneDesktopContracts'
-import type { LaneHoldOutcome } from '../shared/agentLane/laneContracts'
+import type { LaneHoldOutcome, LaneTidyAt } from '../shared/agentLane/laneContracts'
 import type { NomiModelConfig } from '../shared/agentLane/laneModelConfig'
 import type { ProjectAgentApprovalPolicy, ProjectAgentWorkMode } from '../shared/agentCapabilities/capabilityApprovalPolicy';
 import type { LaneApprovalSubjectResolver } from '../shared/agentLane/laneApproval'
@@ -240,6 +240,8 @@ export interface OpenLaneOptions {
     settled(call: RuntimeToolCall): void
     /** `prepare` 过的这一次调用是不是什么都撤不回（主进程账本说的，不看模型参数）。是 → 闸不出确认卡。缺席 = 照旧问。 */
     nothingToRevoke?(toolCallId: string): boolean
+    /** `prepare` 换算完真实目标编号后，给审批确认卡显示的规范化参数（与执行共用同一次换算结果）。 */
+    displayArgs?(toolCallId: string): unknown
   }
   /**
    * 这条 lane 看得见的技能索引（name + description + SKILL.md 绝对路径）。
@@ -259,6 +261,8 @@ export interface OpenLaneOptions {
    * 下一次模型请求的索引就该跟上。不传 = 索引里没有默认那一段（影子夹具 / 没有设置的宿主）。
    */
   modelDefaults?: () => LaneDeclaredDefaults
+  /** 创作者选的「装到多少自动整理」。给函数不给快照：开着的对话当场照新的来。一秒会问几十次，别在里面读盘。 */
+  tidyAt?: () => LaneTidyAt
   /**
    * 传输层看门狗的两个预算（毫秒）。缺省是 `laneProviderGuard` 的 `LANE_STREAM_WATCHDOG`。
    *

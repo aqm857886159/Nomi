@@ -6,6 +6,7 @@ import type { DesktopLocale } from '../desktopLocale'
 import { readCatalog } from '../catalog/catalogStore'
 import type { CatalogState } from '../catalog/types'
 import { setCatalogRowLookup } from './modelAdmissionSchema'
+import { pickImplicitVendorMatch } from '../shared/contracts/vendorPreference'
 import { currentCatalogFingerprint } from './modelOnboarding/dispatch'
 import { agentModelEntriesFromCatalog } from '../catalog/agentModelEntriesFromCatalog'
 import { resolveModelHandle, resolveModelIdentity } from "../shared/agentCapabilities/modelHandle"
@@ -74,9 +75,12 @@ export function requireModelSpecDetail(modelId: string, vendor: unknown, state: 
 export function installCatalogRowLookup(): void {
   setCatalogRowLookup(() => {
     const { models } = readCatalog()
-    return (providerId, modelId) => {
-      const model = models.find((row) => row.vendorKey === providerId && row.modelKey === modelId)
-      return model ? { modelAlias: model.modelAlias ?? null, meta: model.meta } : undefined
+    return (providerId, modelId, source) => {
+      const implicit = source === 'saved-video-aspect' && !providerId
+      const model = implicit
+        ? pickImplicitVendorMatch(models.filter(row => row.kind === 'video' && row.enabled && !row.unlisted && row.modelKey === modelId), row => row.vendorKey)
+        : models.find((row) => row.vendorKey === providerId && row.modelKey === modelId)
+      return model ? { modelAlias: model.modelAlias ?? null, meta: model.meta, ...(implicit ? { vendorKey: model.vendorKey } : {}) } : undefined
     }
   })
 }

@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Edit existing shots or reference cards. Changing any field of a shot or card. New shots: add_shots; links/layout: arrange_canvas; text nodes: write_node_text. Patch only supplied fields per item; shotId from look_at_canvas or last reply. reset restores defaults; prompts/lists replace; options merge by name. Only the user can undo it (Cmd+Z / Ctrl+Z).",
+  "description": "Edit existing shots or reference cards. Changing prompt, title, duration, ratio, model, options or refs. New shots: add_shots; links: link_canvas_nodes; text nodes: write_node_text. Patches supplied fields; shotId from look_at_canvas/last reply. reset clears; lists replace; options merge. Repeat style. Only the user can undo it (Cmd+Z / Ctrl+Z).",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -44,7 +44,7 @@
           "additionalProperties": false,
           "properties": {
             "anchorIds": {
-              "description": "Replacement list",
+              "description": "Replaces list",
               "items": {
                 "pattern": "\\S",
                 "type": "string"
@@ -52,48 +52,9 @@
               "type": "array"
             },
             "aspectRatio": {
-              "description": "e.g. 16:9 or auto",
+              "description": "e.g. 16:9/auto",
               "pattern": "\\S",
               "type": "string"
-            },
-            "card": {
-              "additionalProperties": false,
-              "description": "Card fields only",
-              "properties": {
-                "carrier": {
-                  "description": "Image or text-only",
-                  "enum": [
-                    "visual",
-                    "text"
-                  ],
-                  "type": "string"
-                },
-                "dynamicFeatures": {
-                  "description": "Clothes/state",
-                  "type": "string"
-                },
-                "scope": {
-                  "description": "All or named shots",
-                  "enum": [
-                    "all",
-                    "selective"
-                  ],
-                  "type": "string"
-                },
-                "staticFeatures": {
-                  "description": "Unchanging features",
-                  "type": "string"
-                },
-                "variants": {
-                  "description": "Other looks",
-                  "items": {
-                    "pattern": "\\S",
-                    "type": "string"
-                  },
-                  "type": "array"
-                }
-              },
-              "type": "object"
             },
             "durationSec": {
               "description": "Seconds",
@@ -118,27 +79,27 @@
               "type": "string"
             },
             "modeId": {
-              "description": "From list_models (default matches refs)",
+              "description": "Mode id",
               "pattern": "\\S",
               "type": "string"
             },
             "model": {
-              "description": "Full model name (default user's)",
+              "description": "id@vendor (default user's)",
               "pattern": "\\S",
               "type": "string"
             },
             "options": {
-              "description": "Model options (e.g. resolution)",
+              "description": "Model options (list_models)",
               "items": {
                 "additionalProperties": false,
                 "properties": {
                   "name": {
-                    "description": "From list_models",
+                    "description": "Option key (not duration/aspectRatio)",
                     "pattern": "\\S",
                     "type": "string"
                   },
                   "value": {
-                    "description": "String value",
+                    "description": "Allowed string (list_models)",
                     "type": "string"
                   }
                 },
@@ -151,12 +112,12 @@
               "type": "array"
             },
             "prompt": {
-              "description": "New prompt\nmaxLength=8000.",
+              "description": "Prompt\nmaxLength=8000.",
               "pattern": "[\\s\\S]",
               "type": "string"
             },
             "references": {
-              "description": "Replacement list",
+              "description": "Replaces list",
               "items": {
                 "pattern": "\\S",
                 "type": "string"
@@ -183,12 +144,12 @@
               "type": "string"
             },
             "title": {
-              "description": "New title\nmaxLength=120.",
+              "description": "Title\nmaxLength=120.",
               "pattern": "\\S",
               "type": "string"
             },
             "variantId": {
-              "description": "From list_models",
+              "description": "Variant id",
               "pattern": "\\S",
               "type": "string"
             }
@@ -203,7 +164,7 @@
         "type": "array"
       },
       "operationId": {
-        "description": "Plan id (omit for canvas node ids)",
+        "description": "Plan id (omit for canvas ids)\nmaxLength=160.",
         "pattern": "\\S",
         "type": "string"
       }

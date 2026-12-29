@@ -51,7 +51,7 @@ const SHOTS = [
 ]
 const SCRIPT = '# 照着拍的新剧本\n一支会变色的牙膏：刷够时间，泡沫才变白。'
 
-const walk = await createRuntimeWalk('remake-from-film', { generationProvider: 'apimart', trustFixtureOrigin: true, officialVendorOrigin: true })
+const walk = await createRuntimeWalk('remake-from-film', { generationProvider: 'apimart', trustFixtureOrigin: true, officialAddress: true })
 standingBackgroundResponders(walk.fixture)
 const reads = readFilmFrames(walk.fixture)
 const seen = {}

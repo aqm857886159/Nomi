@@ -1,4 +1,3 @@
-import { isPreviewAspectRatio } from '../../preview/previewAspectRatios'
 import {
   selectViewedAspect, selectCompositionQuality, selectCompositionResolution,
   type CompositionResolution, type CompositionQuality,
@@ -60,7 +59,7 @@ function requiredString(value: unknown, field: string, maxLength: number): strin
 }
 
 function exportProfile(input: Record<string, unknown>, timeline: TimelineState): ExportProfileInput {
-  const aspectRatio = isPreviewAspectRatio(input.aspectRatio) ? input.aspectRatio : selectViewedAspect({ timeline })
+  const aspectRatio = selectViewedAspect({ timeline })
   const resolution = input.resolution === '720p' || input.resolution === '1080p'
     ? input.resolution : selectCompositionResolution({ timeline })
   const quality = input.quality === 'small' || input.quality === 'standard' || input.quality === 'high'
@@ -229,7 +228,8 @@ export async function applyExportToolCall(
   if (toolName === 'verify_render') {
     // 与 inspect/cancel 同族：作业归属必须先过项目闸，否则一条 lease 能验别的项目的渲染产物。
     await scopedJob(runtime, jobId, input.projectId)
-    const { selfCheck, ...verification } = await runtime.verifyJob(jobId)
+    // The local player needs the output path and inferred gaps. The assistant gets only the verified receipt.
+    const { selfCheck, relativeOutputPath: _localFile, pictureGaps: _timelineHints, ...verification } = await runtime.verifyJob(jobId)
     return { operation: toolName, ...verification, ...(selfCheck ? exportCheckReceipt(selfCheck) : {}) }
   }
   const snapshot = await scopedJob(runtime, jobId, input.projectId)

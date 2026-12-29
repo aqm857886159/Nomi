@@ -2,6 +2,7 @@ import pLimit from "p-limit";
 import { LRUCache } from "lru-cache";
 import { withVideoImportScratchDir } from "./videoImportNormalize";
 import fs from "node:fs";
+import { PNG_HEADER, PNG_END, withAssetSource } from "./assetBytes";
 import { nativeImage } from "electron";
 import path from "node:path";
 import { renameSyncOnce, renameSyncWithRetry } from "../jsonFile";
@@ -119,37 +120,34 @@ function throwIfCancelled(signal: AbortSignal | undefined): void {
 }
 
 /** 派生的取消信号（可选）：一路传到 ffprobe / ffmpeg 子进程，取消即杀进程（runBoundedProcess）。 */
-export type AssetPreviewOptions = { signal?: AbortSignal; localImport?: boolean };
+export type AssetPreviewOptions = { signal?: AbortSignal; localImport?: boolean; onEmptyPng?: () => void };
 
-const PNG_HEADER = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
-const PNG_END = Buffer.from("0000000049454e44ae426082", "hex");
-const boundedPngBytes = (size: number) => size >= 45 && size <= PREVIEW_LONG_EDGE_PX ** 2 * 4;
+export const boundedPngBytes = (size: number) => size >= 45 && size <= PREVIEW_LONG_EDGE_PX ** 2 * 4;
 
 /** 只在本机导入时检查原件。先限制读入量和解码像素，再让 Electron 核实，动画和方向信息仍交给媒体探测。 */
-export function boundedPngSize(bytes: Buffer): { width: number; height: number } | undefined {
+export function boundedPngSize(bytes: Buffer): { width: number; height: number } | "empty" | undefined {
   if (!boundedPngBytes(bytes.length) || !bytes.subarray(0, 16).equals(PNG_HEADER)
     || !bytes.subarray(-12).equals(PNG_END) || bytes.includes("acTL") || bytes.includes("eXIf")) return;
   const width = bytes.readUInt32BE(16);
   const height = bytes.readUInt32BE(20);
   if (!isBoundedImage(width, height)) return;
   try {
-    const decoded = nativeImage.createFromBuffer(bytes).getSize();
+    const image = nativeImage.createFromBuffer(bytes);
+    if (image.isEmpty?.()) return "empty";
+    const decoded = image.getSize();
     if (decoded.width === width && decoded.height === height) return { width, height };
   } catch { /* 解码器不可用时照常走媒体探测。 */ }
 }
 
-async function readBoundedPngSize(filePath: string, signal?: AbortSignal) {
-  const file = await fs.promises.open(filePath, "r");
-  try {
-    const { size } = await file.stat();
+export async function readBoundedPngSize(filePath: string, signal?: AbortSignal) {
+  return withAssetSource(filePath, signal, undefined, async (file, stat) => {
+    const size = Number(stat.size);
     if (!boundedPngBytes(size)) return;
     const bytes = Buffer.allocUnsafe(size);
     if ((await file.read(bytes)).bytesRead !== size) return;
     throwIfCancelled(signal);
     return boundedPngSize(bytes);
-  } finally {
-    await file.close();
-  }
+  });
 }
 
 async function runFfmpegPreview(args: string[], signal?: AbortSignal): Promise<boolean> {
@@ -168,14 +166,13 @@ async function runFfmpegPreview(args: string[], signal?: AbortSignal): Promise<b
  * 为一份图片/视频派生画布预览，视频和声音顺带量出时长（文件多长只有这里量）。拿不到预览就返回不带 previewPath 的结果；唯一会抛的是取消
  * （options.signal 已中止：杀掉子进程、删掉没写完的产物，抛 AssetPreviewCancelledError）。
  *
- * `previewOwnerPath` 让预览落在「源以外的地方」：本地导入在**拷贝开始前**就要先出一帧，
- * 而那一刻素材还没落盘、内容寻址路径还不知道，预览只能先落在项目内的暂存位置
- * （绝不写进用户自己的目录）；拷完由 attachStoredAssetPreview 认领过去，不重派生第二次。
+ * 本机导入从核验过的私有暂存件派生。正式路径尚未确定时由 `previewOwnerPath`
+ * 指定项目内的预览暂存位置，发布后认领同一帧，不在用户原件旁写文件。
  */
 export async function createStoredAssetPreview(
   absolutePath: string,
   contentType: string,
-  options: { previewOwnerPath?: string } & AssetPreviewOptions = {},
+  options: { previewOwnerPath?: string; onMetadata?: (facts: Omit<StoredAssetPreview, "previewPath">) => void } & AssetPreviewOptions = {},
 ): Promise<StoredAssetPreview> {
   const { signal } = options;
   throwIfCancelled(signal);
@@ -187,7 +184,11 @@ export async function createStoredAssetPreview(
   if (options.localImport && contentType === "image/png") {
     const size = await readBoundedPngSize(absolutePath, signal).catch(() => undefined);
     throwIfCancelled(signal);
-    if (size) return size;
+    if (size === "empty") options.onEmptyPng?.();
+    else if (size) {
+      options.onMetadata?.(size);
+      return size;
+    }
   }
   try {
     probe = await probeMediaMetadata(absolutePath, signal ? { signal } : {});
@@ -199,6 +200,8 @@ export async function createStoredAssetPreview(
   throwIfCancelled(signal);
   const dimensions = probe.width && probe.height ? { width: probe.width, height: probe.height } : {};
   const duration = kind !== "image" && probe.durationSeconds ? { durationSeconds: probe.durationSeconds } : {};
+  // 同一次探测先交时长和尺寸，首帧可能还要等 ffmpeg。
+  if (dimensions.width || duration.durationSeconds) options.onMetadata?.({ ...dimensions, ...duration });
   if (kind === "audio") return duration;
   if (kind === "image" && (!probe.width || !probe.height || Math.max(probe.width, probe.height) <= PREVIEW_LONG_EDGE_PX)) {
     return { ...dimensions };
@@ -280,6 +283,16 @@ type StoredAssetPreviewFields = {
   durationSeconds?: number;
 };
 export type WithStoredAssetPreview<T> = T extends { data?: infer D } ? Omit<T, "data"> & { data: D & StoredAssetPreviewFields } : T;
+
+// 只在入库已经成功时调用。停止后不再补预览，仍把已发布的回执交给导入批次。
+export async function attachPublishedImportPreview<T>(record: T, prepared?: StoredAssetPreview, options: AssetPreviewOptions = {}) {
+  try {
+    return await attachStoredAssetPreview(record, prepared, options);
+  } catch (error) {
+    if (options.signal?.aborted && isAssetPreviewCancelled(error)) return record;
+    throw error;
+  }
+}
 
 /**
  * 给 writeAsset / copyAssetFile 返回的记录补上 `thumbnailRelativePath` / `thumbnailUrl` / `width` / `height`，

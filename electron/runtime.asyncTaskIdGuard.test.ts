@@ -26,7 +26,7 @@ afterEach(() => {
   fs.rmSync(userDataRoot, { recursive: true, force: true });
 });
 
-async function seedAsyncVendor(): Promise<void> {
+async function seedAsyncVendor(queryUpload?: { multipart: { fileField: string; fileSource: string } }): Promise<void> {
   const store = await import("./catalog/catalogStore");
   store.upsertModelCatalogVendor({
     key: "missing-id-provider",
@@ -42,7 +42,7 @@ async function seedAsyncVendor(): Promise<void> {
     kind: "video",
     enabled: true,
   });
-  store.upsertModelCatalogMapping({
+  store.mutateCatalog((tx) => tx.upsertMapping({
     vendorKey: "missing-id-provider",
     modelKey: "async-video",
     taskKind: "text_to_video",
@@ -57,8 +57,9 @@ async function seedAsyncVendor(): Promise<void> {
       method: "GET",
       path: "/tasks/{{providerMeta.task_id}}",
       response_mapping: { status: "status" },
+      ...queryUpload,
     },
-  });
+  }));
 }
 
 describe("async provider request-id guard", () => {
@@ -81,5 +82,22 @@ describe("async provider request-id guard", () => {
     expect(result.error).toMatch(/task ID|任务编号/);
     expect(fetchFn).toHaveBeenCalledTimes(1);
     expect(String(fetchFn.mock.calls[0]?.[0])).toContain("/create");
+  });
+
+  // 以前存下的自配接法，查询步写成了上传文件：每查一次就把参考重传一遍。拦在扣钱之前。
+  it("refuses before spending when the saved query step uploads files", async () => {
+    await seedAsyncVendor({ multipart: { fileField: "file", fileSource: "{{request.params.image_url}}" } });
+    const fetchFn = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ id: "task-1", status: "IN_QUEUE" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchFn);
+
+    const { runTask } = await import("./runtime");
+    const admitted = vi.fn();
+    await expect(runTask(...approvedSend({
+      vendor: "missing-id-provider",
+      request: { kind: "text_to_video", prompt: "no request at all", extras: { modelKey: "async-video" } },
+    }, admitted))).rejects.toMatchObject({ refusalCode: "connector-invalid" });
+
+    expect(admitted).not.toHaveBeenCalled();
+    expect(fetchFn).not.toHaveBeenCalled();
   });
 });

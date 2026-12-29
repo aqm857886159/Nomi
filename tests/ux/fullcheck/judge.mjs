@@ -154,7 +154,7 @@ export function riskPolicy(risk, world, item = {}) {
 export function queueRank(item, risk = classifyRisk(item).risk, drifters = null, leaveNames = []) {
   const name = [item.aria, item.text].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim()
   if (/^(项目菜单|project menu)|^(回项目库|新建项目|back to (the )?library|new project)$/i.test(name)) return 3
-  // leaveNames：调用方按词典在当前语言下取的「会建项目 / 放新手引导」入口名，按前缀认（卡片的可读名是「标题 + 说明」连在一起）。
+  // leaveNames：调用方按词典在当前语言下取的「会建项目 / 打开随包片子」入口名，按前缀认。
   if (leaveNames.some((leave) => leave && name.startsWith(leave))) return 3
   if (risk === 'destructive') return 2
   if (drifters?.has(item.key)) return 1

@@ -65,7 +65,6 @@ export function getNodeSizeBounds(kind: GenerationCanvasNode["kind"]): NodeSizeB
         maxHeight: MAX_NODE_HEIGHT,
     };
 }
-export const TIMELINE_TRACK_CLIPS_SELECTOR = ".workbench-timeline-track__clips";
 
 export const FOCUS_GENERATION_NODE_EVENT = "nomi-focus-generation-node";
 
@@ -482,7 +481,6 @@ export function buildAspectRatioNodePatch(
         position: anchorNodePosition(node.position, current, size),
     };
 }
-
 /**
  * 计划里已经写明画幅的图 / 视频卡，一落地就是那个形状，和他自己在卡上选完这个比例一样大。
  * 不给 = 按缺省的横版落：占位和框都照横版算，出片变成竖版以后，框（只长不缩）右边就空出一大块。
@@ -493,25 +491,4 @@ export function plannedNodeSize(
     if (node.kind !== "image" && node.kind !== "video") return undefined;
     const blank = { kind: node.kind, position: { x: 0, y: 0 }, size: GENERATION_NODE_PLUGIN_BY_KIND[node.kind].defaultSize } as GenerationCanvasNode;
     return buildAspectRatioNodePatch(blank, {}, readNodeAspectRatio({ ...blank, meta: node.meta })).size;
-}
-
-export function findTimelineDropTarget(
-    clientX: number,
-    clientY: number,
-): HTMLElement | null {
-    // v0.7.3 fix: elementsFromPoint (plural) 返回所有重叠元素，
-    // 跳过被拖动的卡片本身（topmost）找下方的时间轴。
-    // 单数版 elementFromPoint 只返回最顶层，拖动时永远是被拖卡片，永远找不到 timeline。
-    if (typeof document.elementsFromPoint === "function") {
-        const elements = document.elementsFromPoint(clientX, clientY);
-        for (const el of elements) {
-            const target = el.closest(TIMELINE_TRACK_CLIPS_SELECTOR);
-            if (target instanceof HTMLElement) return target;
-        }
-        return null;
-    }
-    // 兜底：老浏览器
-    const element = document.elementFromPoint(clientX, clientY);
-    if (!element) return null;
-    return element.closest(TIMELINE_TRACK_CLIPS_SELECTOR) as HTMLElement | null;
 }

@@ -38,7 +38,8 @@ vi.mock("electron", () => ({
 import { buildOpenAiCompatibleDraft } from "./builtinOpenAiCompatibleDraft";
 import { newapiTransportFor } from "../catalog/newapiTransport";
 import { PROFILE_KIND_REFERENCE_CHANNEL } from "../shared/contracts/modelAccessCapabilities";
-import { AUDIO_ARCHETYPE } from "../shared/modelArchetypes/audioArchetype";
+import { APIMART_WHISPER_ARCHETYPE } from "../shared/modelArchetypes/audioArchetype";
+import { DOUBAO_TTS_ARCHETYPE } from "../shared/modelArchetypes/doubaoTtsArchetype";
 import { archetypeModeIsVisible } from "../../src/workbench/generationCanvas/nodes/controls/channelModeReach";
 import { selectTaskMapping, type Mapping } from "../catalog/types";
 
@@ -111,8 +112,8 @@ describe("自建中转一致性台架 · 转写不可达（钉住缺口，不是
       return mapping ? { body: mapping.create?.body ?? null, wireParamKeys: [] as string[] } : null;
     };
 
-    const speech = AUDIO_ARCHETYPE.modes.find((mode) => mode.id === "speech");
-    const transcribe = AUDIO_ARCHETYPE.modes.find((mode) => mode.id === "transcribe");
+    const speech = DOUBAO_TTS_ARCHETYPE.modes.find((mode) => mode.id === "speech");
+    const transcribe = APIMART_WHISPER_ARCHETYPE.modes.find((mode) => mode.id === "transcribe");
     expect(speech && transcribe, "声音档案的模式改名了 —— 本用例的前提失效，请重读档案再改断言").toBeTruthy();
 
     expect(

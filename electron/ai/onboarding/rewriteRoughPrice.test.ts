@@ -3,7 +3,7 @@ import { applyBuiltinSeeds } from "../../catalog/seedBuiltins";
 import type { CatalogState } from "../../catalog/types";
 import type { VendorPriceRequest } from "../../shared/contracts/vendorPricePreview";
 import { sumPricesByUnit, type PricedItem } from "../../shared/contracts/vendorPriceTotals";
-import { priceTotalsText, sendCostAmountText, sendCostPrinted } from "../../../src/workbench/generationCanvas/spend/sendCostFormat";
+import { priceTotalsText, sendCostPrinted, sendCostRoughPrinted } from "../../../src/workbench/generationCanvas/spend/sendCostFormat";
 import { priceRequest } from "../../../src/workbench/generationCanvas/spend/useNodePricePreview";
 import { createGenerationNode } from "../../../src/workbench/generationCanvas/model/graphOps";
 import i18n from "../../../src/i18n";
@@ -16,7 +16,7 @@ const rewrite = (modelKey: string, prompt = "雨夜的站台", kind = "prompt_re
   ({ vendorKey, request: { kind: kind as VendorPriceRequest["request"]["kind"], prompt, extras: { modelKey } } });
 const row = (modelKey: string) => catalog.models.find((m) => m.vendorKey === "apimart" && m.modelKey === modelKey)!;
 
-const translator = (locale: string) => i18n.getFixedT(locale) as unknown as Parameters<typeof sendCostAmountText>[1];
+const translator = (locale: string) => i18n.getFixedT(locale) as unknown as Parameters<typeof sendCostRoughPrinted>[3];
 const zh = translator("zh-CN");
 const en = translator("en");
 /** 同一台 APIMart 上，发送键要报的那一份。 */
@@ -33,8 +33,8 @@ describe("帮写、改写一次约多少", () => {
     if (price?.kind !== "rough" || price.unit !== "usd") throw new Error("应当是美元粗估");
     expect(price.usd).toBeCloseTo(usd, 10);
     expect(price.credits).toBeCloseTo(usd * 10, 10);
-    expect(sendCostAmountText(price, zh, "zh-CN", "credits")).toBe("≈0.36 积分");
-    expect(sendCostAmountText(price, en, "en", "credits")).toBe("≈0.36 Credits");
+    expect(sendCostRoughPrinted(price, "zh-CN", "credits", zh).text).toBe("约 0.36 积分");
+    expect(sendCostRoughPrinted(price, "en", "credits", en).text).toBe("about 0.36 credits");
   });
 
   it("本机真扣过费的那 8 次，哪次都不比约价贵出一成", () => {
@@ -60,11 +60,11 @@ describe("帮写、改写一次约多少", () => {
     const tip = quoteFinalRequest(rewrite("gemini-4-neon"), catalog);
     if (sent?.kind !== "estimate" || tip?.kind !== "rough") throw new Error("应当一份约价、一份粗估");
     for (const [locale, t] of [["zh-CN", zh], ["en", en]] as const) {
-      // 积分在键上画成硬币（unit = credits），气泡只能放字，写出来。
-      for (const [unit, mark] of [["credits", t("generationCommon.composer.sendCost.unitCredits")], ["cny", "¥"], ["usd", "$"]] as const) {
+      // 按钮和气泡都把单位写在金额后面，跟随同一个单位选择。
+      for (const [unit, mark] of [["credits", locale === "zh-CN" ? "积分" : "credits"], ["cny", "¥"], ["usd", "$"]] as const) {
         expect(sendCostPrinted(sent, locale, unit, t).unit).toBe(unit);
-        expect(sendCostAmountText(tip, t, locale, unit)).toContain(mark);
-        if (unit !== "credits") expect(sendCostPrinted(sent, locale, unit, t).text).toContain(mark);
+        expect(sendCostRoughPrinted(tip, locale, unit, t).text).toContain(mark);
+        expect(sendCostPrinted(sent, locale, unit, t).text).toContain(mark);
       }
     }
   });

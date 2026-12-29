@@ -97,7 +97,6 @@
     {
       "place": "Agent 面板助手消息",
       "files": [
-        "src/workbench/ai/v4/AgentPanelV4FlowRow.tsx",
         "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
       ],
       "board": "P0U1FailureYield",

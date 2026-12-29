@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import * as THREE from 'three'
 import { createDirectorStore, type DirectorStore } from '../model/directorStore'
 import { DEFAULT_VIEW_SETTINGS, FREE_CAMERA_HOME } from './viewSettings'
@@ -14,7 +16,14 @@ vi.mock('@react-three/fiber', () => ({ createPortal: (children: unknown) => chil
 vi.mock('@react-three/drei', () => ({ OrbitControls: 'orbit-controls', TransformControls: 'transform-controls' }))
 // 生成页那一格看不看得见（2026-10-29）：导演台藏着时窗口级键盘监听必须摘掉；测试里由 runtime.layerActive 控制
 vi.mock('../../../../generation/pageLayerContext', () => ({ useGenerationPageLayerActive: () => runtime.layerActive }))
-vi.mock('../DirectorEditorContext', () => ({ useDirectorStoreApi: () => runtime.store, useDirectorStore: (select: (state: ReturnType<DirectorStore['getState']>) => unknown) => select(runtime.store.getState()) }))
+vi.mock('../DirectorEditorContext', async (original) => {
+  const actual = await original<typeof import('../DirectorEditorContext')>()
+  return {
+    ...actual,
+    useDirectorStoreApi: () => runtime.store,
+    useDirectorStore: (select: (state: ReturnType<DirectorStore['getState']>) => unknown) => select(runtime.store.getState()),
+  }
+})
 vi.mock('./ViewportApiContext', () => ({ useViewportApi: () => runtime.api }))
 vi.mock('./SceneRegistryContext', () => ({ useSceneRegistry: () => runtime.registry }))
 vi.mock('./entities/CharacterEntity', () => ({ CHARACTER_HEIGHT: 1.75 }))
@@ -48,6 +57,12 @@ function key(code: string, fields: Partial<KeyboardEvent> = {}) {
   const event = { code, key: code.startsWith('Key') ? code.slice(3).toLowerCase() : code, target: documentState.activeElement, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, preventDefault: vi.fn(), stopImmediatePropagation: vi.fn(), ...fields } as unknown as KeyboardEvent
   handlers.get('keydown')?.forEach((fn) => fn(event))
   return event
+}
+
+// 交给 React 读取真实卡片上下文。这里只注册帧回调，按需取帧另见 PipRenderer.test.ts。
+function registerPipFrame() {
+  const rectRef = { current: { x: 0, y: 0, width: 40, height: 40 } }
+  renderToStaticMarkup(createElement(PipRenderer, { rectRef }))
 }
 
 function setup() {
@@ -273,7 +288,7 @@ describe('camera world/local rendering agreement', () => {
     const { expected } = cameraFixture(); const render = vi.fn()
     runtime.registry = createSceneRefRegistry()
     runtime.three = { scene: new THREE.Scene(), size: { width: 100, height: 100 }, gl: { getViewport: vi.fn(), getScissor: vi.fn(), getScissorTest: () => false, setViewport: vi.fn(), setScissor: vi.fn(), setScissorTest: vi.fn(), render } }
-    PipRenderer({ rectRef: { current: { x: 0, y: 0, width: 40, height: 40 } } })
+    registerPipFrame()
     runtime.frames.forEach((fn) => fn(null, 0.1))
     const camera = render.mock.calls[0][1] as THREE.Camera
     expect(camera.position.distanceTo(expected)).toBeLessThan(1e-6)
@@ -283,7 +298,7 @@ describe('camera world/local rendering agreement', () => {
     runtime.registry = createSceneRefRegistry()
     const gl = { getViewport: (target: THREE.Vector4) => target.set(1, 2, 90, 80), getScissor: (target: THREE.Vector4) => target.set(3, 4, 50, 60), getScissorTest: () => true, setViewport: vi.fn(), setScissor: vi.fn(), setScissorTest: vi.fn(), render: () => { throw new Error('context lost') } }
     runtime.three = { scene, size: { width: 100, height: 100 }, gl }
-    PipRenderer({ rectRef: { current: { x: 0, y: 0, width: 40, height: 40 } } })
+    registerPipFrame()
     expect(() => runtime.frames[0](null, 0.1)).toThrow('context lost')
     expect(helper.visible).toBe(true)
     expect(gl.setViewport.mock.calls.at(-1)![0]).toEqual(new THREE.Vector4(1, 2, 90, 80))

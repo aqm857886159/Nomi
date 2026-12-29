@@ -6,9 +6,7 @@ import { enPreviewSource, zhPreviewSource } from '../../i18n/locales/previewSour
 import { enTimelineEditor, zhTimelineEditor } from '../../i18n/locales/timelineEditor'
 import { enTimelinePreview, zhTimelinePreview } from '../../i18n/locales/timelinePreview'
 import type { TimelineState } from '../timeline/timelineTypes'
-import { TOUR_BEATS } from '../onboarding/journeyTour'
 import { PanelRail } from './PanelRail'
-import { PreviewControlBar } from './PreviewControlBar'
 import PreviewInspector from './inspector/PreviewInspector'
 
 const mockState = vi.hoisted(() => ({
@@ -82,31 +80,12 @@ function renderInspector(locale: 'en' | 'zh' = 'en', timeline = SAMPLE_TIMELINE)
   return renderToStaticMarkup(<MantineProvider><PreviewInspector /></MantineProvider>)
 }
 
-describe('「60 秒看 Nomi 怎么出片」讲加字幕那一步', () => {
-  it.each(['en', 'zh'] as const)('%s：指着的就是片子下面那颗「添加文字」', (locale) => {
-    mockState.locale = locale
-    mockState.timeline = SAMPLE_TIMELINE
-    const nothing = () => {}
-    const markup = renderToStaticMarkup(
-      <MantineProvider>
-        <PreviewControlBar
-          narrow={false} cornerTaken={false} clip={null}
-          playing={false} isEmpty={false} onTogglePlayback={nothing} onStepFrame={nothing} onRewind={nothing} totalTime="0:15.00"
-          muted={false} onMutedChange={nothing} volume={1} onVolumeChange={nothing} isFullscreen={false} onToggleFullscreen={nothing} onAddText={nothing}
-        />
-      </MantineProvider>,
-    )
-    const [target] = TOUR_BEATS.find(({ id }) => id === 'captions')!.selectors!
-    const button = (markup.match(/<button[^>]*>/g) ?? []).filter((tag) => tag.includes(target.slice(1, -1)))
-    expect(button).toHaveLength(1)
-    expect(button[0]).toContain(locale === 'en' ? 'aria-label="Add text"' : 'aria-label="添加文字"')
-  })
-})
-
 describe('preview and timeline copy', () => {
-  it('points to both paths for adding a shot', () => {
-    expect(zhTimelinePreview.emptyHint).toMatch(/点左侧镜头.*拖入轨道/)
-    expect(enTimelinePreview.emptyHint).toMatch(/Click a shot on the left .* drag onto a track/)
+  it('points to preview, add, and drag paths on shot cards while removing duplicate empty stage hints', () => {
+    expect(zhPreviewSource.shots.itemHint).toMatch(/预览.*加入.*拖到轨道/)
+    expect(enPreviewSource.shots.itemHint).toMatch(/preview.*Add.*drag onto a track/)
+    expect('emptyHint' in zhTimelinePreview).toBe(false)
+    expect('emptyHint' in enTimelinePreview).toBe(false)
   })
 
   it('gives the collapsed clip library a distinct label and fits Latin text upright', () => {
@@ -139,11 +118,11 @@ describe('preview and timeline copy', () => {
 
   it('uses parallel track labels in both languages', () => {
     const labels = (locale: typeof enTimelineEditor | typeof zhTimelineEditor) => [
-      locale.track.railImageLabel, locale.track.railVideoLabel, locale.textTrack.title,
+      locale.track.railMainLabel, locale.track.railBackdropLabel, locale.textTrack.title,
       locale.track.railAudioLabel, locale.textTrack.caption,
     ]
-    expect(labels(zhTimelineEditor)).toEqual(['图片', '视频', '文字', '配乐', '字幕'])
-    expect(labels(enTimelineEditor)).toEqual(['Images', 'Videos', 'Text', 'Music', 'Caption'])
+    expect(labels(zhTimelineEditor)).toEqual(['画面', '底图', '文字', '配乐', '字幕'])
+    expect(labels(enTimelineEditor)).toEqual(['Visuals', 'Backdrop', 'Text', 'Music', 'Caption'])
   })
 
   it('shows time and audio controls for selected audio clips while hiding framing and transitions', () => {

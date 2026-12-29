@@ -77,6 +77,8 @@ before(() => {
   calls = path.join(home, 'calls.txt')
   const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim()
   execFileSync('git', ['clone', '-q', '--shared', '--no-checkout', repoRoot, work])
+  // 只有这个临时副本要在系统临时目录的深路径下检出旧项目夹具，不动开发者的 Git 设置。
+  if (process.platform === 'win32') git('config', '--local', 'core.longpaths', 'true')
   git('sparse-checkout', 'set', '--no-cone', '/*', '!/marketing/', '!/skills/', '!/docs/design/') // 素材 300 MB，挑门用不到，不落盘
   git('checkout', '-q', '--detach', head)
   fakeEveryGate()
@@ -138,12 +140,15 @@ test('改了代码：选中的每道门都真叫到；一道红就拦，点名�
   assert.match(stderr, /BLOCKED/)
   assert.deepEqual([...new Set(marked(stderr, '✖'))], ['check:filesize'], stderr)
   const selected = selectedOf(stderr)
-  for (const name of ['typecheck', 'test:scan-guards', 'test:related', 'lint:changed', 'check:vocabularies', 'check:i18n']) assert.ok(selected.includes(name), `改了 src 应选中 ${name}`)
+  for (const name of ['typecheck', 'test:scan-guards', 'check:boundaries', 'lint:changed', 'check:vocabularies', 'check:i18n', 'check:test-copy-literals']) assert.ok(selected.includes(name), `改了 src 应选中 ${name}`)
   assert.deepEqual(new Set([...marked(stderr, '✅'), 'check:filesize']), new Set(selected), '选中的门每道都要有结果，不能悄悄少一道')
   for (const name of selected.filter((item) => item.startsWith('check:') && item !== 'check:pr-judgement')) assert.ok(names.has(name), `${name} 选中了却没被叫到`)
   for (const name of ['lint:changed', 'typecheck']) assert.ok(names.has(name), `${name} 选中了却没被叫到`)
-  assert.ok(called.some((line) => line.startsWith('vitest ') && line.includes('src/prepushProbe.test.ts')), '相关单测要带上同名的那份')
-  assert.ok(names.has('node-probe'), '提到改动文件的脚本测试也要真叫到')
+  // Windows 的正式推送只少相关测试。平台选择和两个真实分发出口都要对上。
+  const related = process.platform !== 'win32'
+  assert.equal(selected.includes('test:related'), related)
+  assert.equal(called.some((line) => line.startsWith('vitest ') && line.includes('src/prepushProbe.test.ts')), related)
+  assert.equal(names.has('node-probe'), related)
 })
 
 test('只改文档：代码那几道一道不叫；全过就放行', () => {
@@ -151,7 +156,7 @@ test('只改文档：代码那几道一道不叫；全过就放行', () => {
   const { status, stderr, names } = prePush()
   assert.equal(status, 0, stderr)
   assert.match(stderr, /✅ check:filesize/)
-  for (const name of ['typecheck', 'vitest', 'lint:changed', 'check:vocabularies', 'check:store-lifetime', 'check:i18n']) assert.ok(!names.has(name), `只改文档不该叫 ${name}`)
+  for (const name of ['typecheck', 'vitest', 'lint:changed', 'check:vocabularies', 'check:store-lifetime', 'check:i18n', 'check:test-copy-literals']) assert.ok(!names.has(name), `只改文档不该叫 ${name}`)
   // 输出如实说哪些只在云端跑
   assert.match(stderr, /只在 CI 跑的门共 \d+ 道/)
   assert.match(stderr, /check:site（本机只跑了 check:site-data）/)

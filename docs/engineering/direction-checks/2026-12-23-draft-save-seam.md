@@ -88,7 +88,8 @@
 ## 5. 该由谁说了算，哪些可以合掉
 
 - **owner（可直接填）**：「项目文件里有什么，应当只由 `workbenchProjectContent.ts` 的投影加 `projectNormalize.ts` 的归一定；怎么落盘，应当只由 `workspaceRepository.ts` 的 `saveWorkspaceProject` 定。」
-- **现在绕开它的**：主进程的画布补丁（`E/projectCanvasWrite.ts:55`）、磁盘网关（`C/gateway.ts:79`）、文稿直写（`C/documentSurface.ts:63`）；改名原样整份存（`P/projectRepository.ts:391-408`，这条无害）。
+- **原审计列出的其他写入点**包括主进程的画布补丁（`E/projectCanvasWrite.ts:55`）、磁盘网关（`C/gateway.ts:79`）和文稿直写（`C/documentSurface.ts:63`）。
+- **改名时保住后台刚交付的内容。** 读完整份项目后只改名字再整份存，仍可能把两步之间收到的图盖掉。桌面端 `P/projectRepository.ts` 的 `renameLocalProject` 只提交改名命令。`electron/workspace/workspaceProjectWrite.ts` 的 `stageWorkspaceWrite` 在锁内核对目标和原名，在当前记录上更新名称、草稿标记及提交元数据。正文保存另核所依据的修订号。
 - **可以合掉**：
   1. 字段清单收成一张表，投影、类型、骨架、归一都从它来。做完，漏抄这一类就写不出来。
   2. 主进程只留一个「锁内读—改—写」入口，上面三处都走它，并取代画布那把锁。做完，旧的盖新的这一类就写不出来。

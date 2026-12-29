@@ -14,7 +14,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconPhoto, IconTrendingUp, IconExternalLink, IconPlus } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
-import { DesignSearchInput } from '../../design'
+import { DecisionBar, DesignSearchInput, WorkbenchButton } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { toast } from '../../ui/toast'
 import { tikhubErrorKindOf } from '../../../electron/shared/contracts/tikhubErrorKinds'
@@ -214,22 +214,13 @@ export function FindReferencePanel({
           <div className="mt-1 text-caption leading-relaxed text-nomi-ink-60">
             {t('assetLibrary.findReference.noResultBody', { platform: platformName })}
           </div>
-          <div className="mt-2.5 flex gap-2">
-            <button
-              type="button"
-              className="h-8 rounded-nomi-sm bg-nomi-ink px-3 text-body-sm font-medium text-nomi-paper hover:bg-nomi-accent"
-              onClick={() => void runSearch(180)}
-            >
-              {t('assetLibrary.findReference.widen')}
-            </button>
-            <button
-              type="button"
-              className="h-8 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-3 text-body-sm font-medium text-nomi-ink-80 hover:bg-nomi-ink-05"
-              onClick={focusKeyword}
-            >
-              {t('assetLibrary.findReference.changeTerm')}
-            </button>
-          </div>
+          <DecisionBar
+            size="md"
+            className="mt-2.5"
+            middle={<WorkbenchButton onClick={focusKeyword}>{t('assetLibrary.findReference.changeTerm')}</WorkbenchButton>}
+            primaryLabel={t('assetLibrary.findReference.widen')}
+            onPrimary={() => void runSearch(180)}
+          />
         </div>
       ) : result ? (
         <div className="grid grid-cols-3 gap-2 px-3 pb-3">

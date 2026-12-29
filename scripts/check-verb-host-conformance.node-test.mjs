@@ -42,7 +42,7 @@ const MUTATIONS = [
       '    semanticInputOf: (args) => ({ scope: (args as { scope?: DocumentReadInput["scope"] }).scope ?? READ_SCRIPT_SCOPE_DEFAULT }),\n', ''],
   ]],
   ['C 类 · 时长落在一个**存在但语义不对**的宿主字段上（类型看不出来，喂真值才红）', [
-    ['electron/shared/agentCapabilities/verbs/draftShotsProjection.ts', "      parameters.duration = durationSec;",
+    ['electron/shared/agentCapabilities/verbs/draftShotsProjection.ts', "      parameters.duration = film?.clipSeconds ?? durationSec;",
       "      void durationSec;"],
     ['electron/shared/agentCapabilities/verbs/draftShotsProjection.ts', "...identity, ...(modeId && { modeId })",
       "...identity, ...(durationSec !== undefined && { mode: String(durationSec) }), ...(modeId && { modeId })"],
@@ -65,7 +65,7 @@ const MUTATIONS = [
       "export const addShotsSchema = z.object({\n  cameraLens: text.optional().describe(\"Lens note.\"),"],
   ]],
   ['来源 · 声明成来自一个不返回这个字段的读动词（模型连拿到的机会都没有）', [
-    ['electron/shared/agentCapabilities/verbs/verbFieldProvenance.ts', "\"from-read:look_at_media.assetId\", \"host-resolved\"] as const;",
+    ['electron/shared/agentCapabilities/verbs/verbFieldProvenance.ts', "\"from-read:search_media.id\", \"host-resolved\"] as const;",
       "\"from-read:look_at_canvas.contentHash\", \"host-resolved\"] as const;"],
   ]],
   ['来源 · 指向一个返回形状根本没声明的动词，且没具名登记', [
@@ -137,5 +137,5 @@ test('来源棘轮 · 总数不变也不能偷换身份', () => {
   ], runGate)
   assert.equal(outcome.red, true)
   assert.match(outcome.output, /棘轮禁止新增身份：generate/)
-  assert.match(outcome.output, /基线有陈旧身份：list_models/)
+  assert.match(outcome.output, /\[清单有多余行\].*list_models/)
 })

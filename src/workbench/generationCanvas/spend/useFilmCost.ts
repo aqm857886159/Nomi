@@ -34,7 +34,7 @@ export function useFilmCost(film: readonly FilmShot[], reading: FilmReading): Fi
   const sources = React.useMemo(() => [...new Set(film.flatMap((shot) => shot.pictures))], [film])
   const painted = useGenerationCanvasStore(useShallow((state) => sources.map((id) => selectCanvasNodeById(state, id)).filter(isPaintedReference)))
   const nodes = React.useMemo(() => [...film.map((shot) => shot.node), ...painted], [film, painted])
-  const prices = useNodesPricePreview(React.useMemo(() => nodes.map((node) => node.id), [nodes]))
+  const { items: prices } = useNodesPricePreview(React.useMemo(() => nodes.map((node) => node.id), [nodes]))
   const perShot = usePricePreview(reading.request)
   const readingPending = perShot.pending && !perShot.quote
   return React.useMemo(() => {

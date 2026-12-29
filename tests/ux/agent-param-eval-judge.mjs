@@ -16,16 +16,18 @@ import { annotateRetries } from './askback-trajectory.mjs'
 const { resolveModelArchetype, EVERY_VARIANT, canonicalArchetypeVariantId, resolveArchetypeVariant } =
   tsxRequire('../../electron/shared/modelArchetypes/index.ts', import.meta.url)
 const { foldRatioIntoSlot } = tsxRequire('../../electron/shared/storyboard/storyboardShotScope.ts', import.meta.url)
+const { isTimelineTool } = tsxRequire('../../electron/shared/timeline/timelineTools.ts', import.meta.url)
 
 /** 写入类工具（算「工具写对率」的分母）。generate 是请示卡，不是入参写入，不在里面。 */
 const OTHER_WRITES = new Set([
-  'write_node_text', 'arrange_canvas', 'stage_shot', 'make_artifact',
+  'write_node_text', 'link_canvas_nodes', 'tidy_canvas', 'stage_shot', 'make_artifact',
   'write_script', 'undo', 'delete_from_canvas',
   'add_clips', 'insert_clips', 'move_clips', 'remove_clips', 'split_clips',
   'set_clip_properties', 'swap_clip_media', 'set_transitions', 'add_texts', 'update_texts',
+  'add_voiceovers', 'replace_clip_audio', 'set_aspect_ratio',
 ])
 /** 「第一个写入动作」的候选：写入类 + generate。 */
-const isWrite = (name) => isShotWrite(name) || OTHER_WRITES.has(name)
+const isWrite = (name) => isShotWrite(name) || isTimelineTool(name) || OTHER_WRITES.has(name)
 const isFirstWrite = (name) => isWrite(name) || name === 'generate'
 const matches = (expected, name) => expected === name || (isShotWrite(expected) && isShotWrite(name))
 

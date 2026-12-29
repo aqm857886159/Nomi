@@ -206,10 +206,7 @@ test('rejects malformed allowlist expiry instead of creating a permanent warning
   )
 })
 
-test('advisory 文档门的 warning 委派给 docs-autosync，而不是当成意外警告', () => {
-  // gates:contracts 把 check:docs-index / doc-status / ledger 的失败降成一条注解
-  // （标题固定 docs-autosync），补齐由 main 上的 docs-autosync 工作流做。
-  // 它有真实 owner，所以不该出现在 unexpected 里逼作者去修——那样等于 advisory 白降。
+test('旧收据仍识别当时的 docs-autosync 委派，其他无路径警告照常报告', () => {
   const annotations = [
     {
       jobName: 'Contracts',

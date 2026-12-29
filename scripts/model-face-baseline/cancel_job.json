@@ -4,7 +4,7 @@
     "generation.control"
   ],
   "contractId": "export.write",
-  "description": "Cancel a running generation or export job. Only when the user asks. Not for drafts (delete_from_canvas). Inspect first with check_job; spent credit is not refunded. The user always sees a confirmation card first. It cannot be undone in Nomi.",
+  "description": "Cancel a running generation or export job. Only when the user asks. Not for drafts (delete_from_canvas); check first with check_job (spent credit not refunded). Copy domain+jobId from taskRef (never node ids). The user always sees a confirmation card first. It cannot be undone in Nomi.",
   "effect": "irreversible",
   "effectGroups": [
     "job-status-cancel"
@@ -42,7 +42,7 @@
         "type": "string"
       },
       "jobId": {
-        "description": "From taskRef.\nmaxLength=160.",
+        "description": "The job to cancel.\nmaxLength=160.",
         "pattern": "\\S",
         "type": "string"
       }

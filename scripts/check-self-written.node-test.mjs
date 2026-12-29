@@ -126,13 +126,14 @@ test('登记表自己写坏了永远红（不分警告期）：缺理由、缺�
   assert.match(noReason.errors.join('\n'), /reason 必须写清/)
 })
 
-test('陈旧登记（路径不存在）：警告期是警告，阻断期是红', () => {
+test('陈旧登记（路径不存在）：警告期和阻断期都只提示', () => {
   const reg = registry({ entries: [ENTRY] })
   const warn = evaluateSelfWritten({ registry: reg, added: [], today: '2026-10-02', exists: () => false })
   assert.equal(warn.errors.length, 0)
-  assert.ok(warn.warnings.some((message) => /陈旧登记/.test(message)))
+  assert.ok(warn.shrunk.some((message) => /陈旧登记/.test(message)))
   const hard = evaluateSelfWritten({ registry: reg, added: [], today: '2026-10-09', exists: () => false })
-  assert.ok(hard.errors.some((message) => /陈旧登记/.test(message)))
+  assert.equal(hard.errors.length, 0)
+  assert.ok(hard.shrunk.some((message) => /陈旧登记/.test(message)))
 })
 
 test('registryChanges：新增 / 修改 entry 或扩大 domainRoots 算「新增通用能力」，只删不算', () => {
@@ -401,7 +402,7 @@ test('端到端：新建一个同类文件，警告期放行并出警告，阻�
   write('electron/productionRun/removedSpend.test.ts', 'export const testOnly = 1\n')
   const stale = run('2026-10-20')
   assert.equal(stale.status, 1)
-  assert.match(stale.stderr, /removedSpend.*陈旧登记/)
+  assert.match(stale.stdout, /removedSpend.*陈旧登记/)
 })
 
 test('端到端：新增文件路径带中文时门岗仍然认得出（git 默认会把中文路径转义成八进制串，按行读会漏判）', (t) => {
@@ -461,14 +462,13 @@ test('续期：往后推 reviewBy 必须同时加 renewed 记录，续后仍 ≤
   assert.match(sloppy.errors.join(), /renewed 必须是/)
 })
 
-test('to-replace 的 paths 已经全部不存在 → 红（已替换，请删登记）；还有一个在就不红', () => {
+test('to-replace 的 paths 已经全部不存在 → 只提示；还有一个在就连提示也没有', () => {
   const entry = { ...ENTRY, id: 'gone', status: 'to-replace', plan: 'docs/plan/x.md', paths: ['electron/a.ts', 'electron/b.ts'] }
   const none = validateRegistry(registry({ entries: [entry] }), { exists: () => false })
-  assert.match(none.errors.join(), /已替换，请删这条登记/)
+  assert.match(none.stale.join(), /已替换，可以删这条登记/)
   const some = validateRegistry(registry({ entries: [entry] }), { exists: (file) => file === 'electron/b.ts' })
-  assert.deepEqual(some.errors.filter((message) => /已替换/.test(message)), [])
-  // 阻断期前也是红（不进警告期分档）
-  assert.ok(evaluateSelfWritten({ registry: registry({ entries: [entry] }), added: [], today: '2026-10-01', exists: () => false }).errors.some((m) => /已替换/.test(m)))
+  assert.deepEqual(some.stale.filter((message) => /已替换/.test(message)), [])
+  assert.deepEqual(evaluateSelfWritten({ registry: registry({ entries: [entry] }), added: [], today: '2026-10-01', exists: () => false }).errors.filter((message) => /已替换/.test(message)), [])
 })
 
 test('端到端：过期的 under-review 条目，改动碰它的文件时 CLI 退出 1，没碰时退出 0，改成 to-replace 后退出 0', (t) => {

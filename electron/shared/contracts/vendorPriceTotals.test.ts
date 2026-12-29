@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { VendorPricePreview } from "./vendorPricePreview";
-import { sumPricesByUnit, type PriceTotals } from "./vendorPriceTotals";
+import { priceBucketAmount, sumPricesByUnit, type PriceTotals } from "./vendorPriceTotals";
 
 const usd = (amount: number, extra: Partial<Extract<VendorPricePreview, { unit: "usd" }>> = {}): VendorPricePreview => ({
   kind: "estimate", origin: "snapshot", asOf: "2026-12-14", unit: "usd", usd: amount, source: "t", ...extra,
@@ -20,16 +20,10 @@ describe("sumPricesByUnit — 不同单位永不相加", () => {
       { vendorKey: "a", price: { ...tag, unit: "usd", usd: 3, credits: 30, creditsConversionAsOf: "2026-12-01" } },
       { vendorKey: "b", price: { ...tag, unit: "credits", credits: 7, usd: 2, usdConversionAsOf: "2026-12-01" } },
     ] as const;
+    for (const item of rough) expect(priceBucketAmount(item)).toBeNull();
     expect(sumPricesByUnit(rough)).toEqual({ subtotals: [], unknownCount: 2, includesLowerBound: false, itemCount: 2 });
     const firm = [{ vendorKey: "a", price: usdWithCredits(1, 10) }, { vendorKey: "b", price: credits(4) }];
     expect(sumPricesByUnit([...rough, ...firm])).toEqual({ ...sumPricesByUnit(firm), itemCount: 4, unknownCount: 2 });
-  });
-
-  it("预算行自己写着「约」，说了 countRough 才把粗估加进来；真的估不出的照旧占一个名额", () => {
-    const rough = { ...usdWithCredits(3, 30), kind: "rough", mediaKind: "video", basis: "input-media-assumed", sourceReason: "input-media" } as VendorPricePreview;
-    const items = [{ vendorKey: "a", price: rough }, { vendorKey: "a", price: usdWithCredits(1, 10) }, { vendorKey: "a", price: unknown }];
-    expect(sumPricesByUnit(items)).toMatchObject({ subtotals: [{ usd: 1, credits: 10 }], unknownCount: 2 });
-    expect(sumPricesByUnit(items, { countRough: true })).toMatchObject({ subtotals: [{ usd: 4, credits: 40 }], unknownCount: 1 });
   });
 
   it("美元和某家的点数分成两个桶，美元在前", () => {
@@ -79,6 +73,8 @@ describe("sumPricesByUnit — 不同单位永不相加", () => {
   });
 
   it("估不出的和没价目的（null）只计个数，不当 0、不丢", () => {
+    expect(priceBucketAmount({ vendorKey: "relay", price: null })).toBeNull();
+    expect(priceBucketAmount({ vendorKey: "apimart", price: unknown })).toBeNull();
     const totals = sumPricesByUnit([
       { vendorKey: "apimart", price: usd(0.03) },
       { vendorKey: "apimart", price: unknown },
@@ -87,6 +83,64 @@ describe("sumPricesByUnit — 不同单位永不相加", () => {
     expect(totals.unknownCount).toBe(2);
     expect(totals.itemCount).toBe(3);
     expect(totals.subtotals).toHaveLength(1);
+  });
+
+  it("本地免费（local）既不进任何金钱桶，也不计入 unknownCount", () => {
+    const localPrice = { kind: "local", asOf: "2026-12-14", source: "comfyui" } as unknown as VendorPricePreview;
+    const totals = sumPricesByUnit([
+      { vendorKey: "local-comfy", price: localPrice },
+      { vendorKey: "apimart", price: usd(0.05) },
+    ]);
+    expect(totals).toEqual({
+      subtotals: [{ bucket: "usd", unit: "usd", usd: 0.05 }],
+      unknownCount: 0,
+      includesLowerBound: false,
+      itemCount: 2,
+    });
+  });
+
+  it("点数桶带美元换算：全部同家同日才给 usd 换算，任一项缺换算或混入异日后永久保持 mixed 不再恢复", () => {
+    const creditsWithUsd = (amount: number, usdVal: number, asOf = "2026-12-14"): VendorPricePreview => ({
+      kind: "estimate",
+      origin: "snapshot",
+      asOf: "2026-12-14",
+      unit: "credits",
+      credits: amount,
+      usd: usdVal,
+      usdConversionAsOf: asOf,
+      vendorName: "秘塔",
+      source: "t",
+    });
+
+    const unified = sumPricesByUnit([
+      { vendorKey: "metaso", price: creditsWithUsd(10, 0.1, "2026-12-14") },
+      { vendorKey: "metaso", price: creditsWithUsd(20, 0.2, "2026-12-14") },
+    ]);
+    expect(unified.subtotals).toHaveLength(1);
+    expect(unified.subtotals[0]).toMatchObject({
+      bucket: "credits:metaso",
+      unit: "credits",
+      credits: 30,
+      usdConversionAsOf: "2026-12-14",
+      vendorKey: "metaso",
+      vendorName: "秘塔",
+    });
+    expect(unified.subtotals[0]!.usd).toBeCloseTo(0.3);
+
+    // 首项无换算（current === null）、次项有换算 -> 整桶不给换算
+    const nullThenConverted = sumPricesByUnit([
+      { vendorKey: "metaso", price: credits(10, "秘塔") },
+      { vendorKey: "metaso", price: creditsWithUsd(20, 0.2, "2026-12-14") },
+    ]);
+    expect(nullThenConverted.subtotals[0]).not.toHaveProperty("usd");
+
+    // 前两项因不同日期变成 mixed 后，第 3 项即使带换算也必须维持 mixed 不得覆盖回来
+    const mixedSticky = sumPricesByUnit([
+      { vendorKey: "apimart", price: usdWithCredits(0.1, 1, "2026-11-01") },
+      { vendorKey: "apimart", price: usdWithCredits(0.2, 2, "2026-12-01") },
+      { vendorKey: "apimart", price: usdWithCredits(0.3, 3, "2026-12-01") },
+    ]);
+    expect(mixedSticky.subtotals[0]).not.toHaveProperty("credits");
   });
 
   it("下限口径照加，但记下「含下限」", () => {

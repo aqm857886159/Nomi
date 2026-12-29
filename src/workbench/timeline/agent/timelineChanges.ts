@@ -1,7 +1,11 @@
 import equal from 'fast-deep-equal'
+import type { PreviewAspectRatio } from '../../workbenchTypes'
 import { resolveClipAudio } from '../clipAudio'
+import { clipFramingImpact, type ClipFramingImpact } from '../clipFraming'
+import { sameAspects, viewedAspect } from '../composition'
+import { layerOf } from '../kernel/timelineClips'
 import { itemsOf, shotsOf, shotUnder, type Item } from '../kernel/timelineFollow'
-import { moveTo } from '../kernel/timelineGeometry'
+import { byStart, moveTo } from '../kernel/timelineGeometry'
 import type { TimelineOperation } from '../kernel/timelineKernel'
 import { shownItem, shownSeams, type Seam } from '../kernel/timelineShown'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
@@ -23,19 +27,21 @@ export type TimelineMark = { kind: 'removed' | 'added' | 'changed'; clipId: stri
 
 /** 名单上的一条，说一件事。marks 空着的是被带着动的，不标。 */
 export type TimelineChange = Readonly<{ at: number; marks: readonly TimelineMark[]; asked?: Asked; /** 它变短、没了或变长以后，后面的镜头正好跟着合拢或让开。 */ follow?: 'closed' | 'opened' }> & (
-  | { kind: 'added'; now: Item }
+  /** layer：新来的，放在主行以外时写第几层；原来就有的，点名换了行才写，换到第几层。 */
+  | { kind: 'added'; now: Item; layer?: number }
   | { kind: 'removed'; was: Item }
   /** part = 切开以后的第几段。 */
-  | { kind: 'edited' | 'moved'; was: Item; now: Item; part?: number }
+  | { kind: 'edited' | 'moved'; was: Item; now: Item; part?: number; layer?: number }
   /** 一段切成了几段。lost[i] = 第 i 个切口上去掉了几帧。 */
   | { kind: 'cut'; was: TimelineClip; pieces: readonly TimelineClip[]; lost: readonly number[] }
   | { kind: 'seam'; from: TimelineClip; to: TimelineClip; was?: Seam; now?: Seam }
+  | { kind: 'aspect'; fromAspect: PreviewAspectRatio; toAspect: PreviewAspectRatio; impacted: readonly Readonly<{ clip: TimelineClip; impact: ClipFramingImpact }>[] }
 )
 
 export const isClip = (item: Item): item is TimelineClip => 'type' in item
 export const lengthOf = ({ startFrame, endFrame }: Pick<Item, 'startFrame' | 'endFrame'>) => endFrame - startFrame
 const sourceEnd = (clip: TimelineClip) => clip.frameCount - clip.offsetEndFrame
-const markOf = (kind: TimelineMark['kind'], { id, startFrame, endFrame }: Item): TimelineMark => ({ kind, clipId: id, startFrame, endFrame })
+export const markOf = (kind: TimelineMark['kind'], { id, startFrame, endFrame }: Item): TimelineMark => ({ kind, clipId: id, startFrame, endFrame })
 
 /** 这个操作点名了哪几段。 */
 function namedBy(operation: TimelineOperation): (string | undefined)[] {
@@ -89,16 +95,27 @@ function justCut(whole: TimelineClip, pieces: readonly TimelineClip[], index: nu
 }
 
 /** 同一段改之前和改之后：没变的不上名单，只挪了位置的另算一种。 */
-function compare(was: Item, now: Item, asked?: Asked): Extract<TimelineChange, { kind: 'edited' | 'moved' }>[] {
-  if (equal(shownItem(was), shownItem(now))) return []
+function compare(was: Item, now: Item, asked?: Asked, layer?: number): Extract<TimelineChange, { kind: 'edited' | 'moved' }>[] {
+  if (layer === undefined && equal(shownItem(was), shownItem(now))) return []
   const kind = equal(shownItem({ ...moveTo(was, now.startFrame), id: now.id }), shownItem(now)) ? 'moved' : 'edited'
-  return [{ kind, was, now, at: now.startFrame, asked, marks: (kind === 'edited' ? asked : asked?.moved) ? [markOf('changed', now)] : [] }]
+  return [{ kind, was, now, at: now.startFrame, asked, ...(layer === undefined ? {} : { layer }), marks: (kind === 'edited' ? asked : asked?.moved) ? [markOf('changed', now)] : [] }]
 }
 
-export function timelineChanges(before: TimelineState, after: TimelineState, operations: readonly TimelineOperation[]): TimelineChange[] {
+/** 每一段在第几层。字幕不分层；老项目垫底的那一行当主行说，助手从来不知道有它。 */
+const layersIn = (timeline: TimelineState) => new Map(timeline.tracks.flatMap((track) => track.clips.map((clip): [string, number] => [clip.id, layerOf(timeline, track.id) ?? 0])))
+
+export function timelineChanges(
+  before: TimelineState,
+  after: TimelineState,
+  operations: readonly TimelineOperation[],
+  sourceRatios?: ReadonlyMap<string, number>,
+): TimelineChange[] {
   const asked = askedOf(operations)
   const was = new Map(itemsOf(before).map((item) => [item.id, item]))
   const now = new Map(itemsOf(after).map((item) => [item.id, item]))
+  const [rowsBefore, rowsAfter] = [layersIn(before), layersIn(after)]
+  /** 点名换了行的，换到第几层。别的行收掉了、层数跟着变的不算。 */
+  const newRow = (wasId: string, nowId: string) => asked.get(nowId)?.moved && rowsBefore.get(wasId) !== rowsAfter.get(nowId) ? rowsAfter.get(nowId) : undefined
 
   // 先认出切开的：原来那一段 → 现在的几段，按素材里的先后排。
   const cut = [...was.values()].filter(isClip).filter(({ id }) => operations.some((operation) => operation.kind === 'split' && operation.clipId === id))
@@ -140,7 +157,10 @@ export function timelineChanges(before: TimelineState, after: TimelineState, ope
     return shift === 0 || shift !== end - endFrame ? undefined : shift < 0 ? 'closed' : 'opened'
   }
 
-  const changes: TimelineChange[] = added.map((item) => ({ kind: 'added', now: item, at: item.startFrame, asked: asked.get(item.id), marks: [markOf('added', item)] }))
+  const changes: TimelineChange[] = added.map((item) => {
+    const layer = rowsAfter.get(item.id)
+    return { kind: 'added', now: item, ...(layer ? { layer } : {}), at: item.startFrame, asked: asked.get(item.id), marks: [markOf('added', item)] }
+  })
   for (const item of was.values()) {
     const pieces = piecesOf.get(item.id)
     const head = headOf(item.id)
@@ -149,7 +169,7 @@ export function timelineChanges(before: TimelineState, after: TimelineState, ope
       changes.push({ kind: 'removed', was: item, at, asked: asked.get(item.id), follow: followOf(item, at), marks: [{ kind: 'removed', clipId: item.id, startFrame: at, endFrame: at + 1 }] })
     } else if (!isClip(item) || !pieces || pieces.length === 1) {
       // 切开以后只留下一段，编号不是原来那个：也是点名切的。
-      changes.push(...compare(item, head, asked.get(head.id) ?? (head.id === item.id ? undefined : { op: 'split' })).map((change) => lengthOf(head) === lengthOf(item) ? change : { ...change, follow: followOf(item, head.endFrame) }))
+      changes.push(...compare(item, head, asked.get(head.id) ?? (head.id === item.id ? undefined : { op: 'split' }), newRow(item.id, head.id)).map((change) => lengthOf(head) === lengthOf(item) ? change : { ...change, follow: followOf(item, head.endFrame) }))
     } else {
       const lost = pieces.slice(1).map((piece, index) => item.type === 'image' ? 0 : Math.max(0, piece.offsetStartFrame - sourceEnd(pieces[index])))
       const shorter = lost.some((frames) => frames > 0)
@@ -159,7 +179,7 @@ export function timelineChanges(before: TimelineState, after: TimelineState, ope
         marks: pieces.map((piece) => markOf(piece.id === item.id ? 'changed' : 'added', piece)),
       })
       // 切完又单独动过其中一段的，另说；没点名、只是被带着挪了的不说。
-      changes.push(...pieces.flatMap((piece, index) => compare(justCut(item, pieces, index), piece, asked.get(piece.id))
+      changes.push(...pieces.flatMap((piece, index) => compare(justCut(item, pieces, index), piece, asked.get(piece.id), newRow(item.id, piece.id))
         .filter((change) => change.kind === 'edited' || change.asked?.moved)
         .map((change) => ({ ...change, part: index + 1, marks: [], ...(!shorter && index === pieces.length - 1 ? { follow } : {}) }))))
     }
@@ -182,6 +202,26 @@ export function timelineChanges(before: TimelineState, after: TimelineState, ope
     changes.push({
       kind: 'seam', from, to, was: old, now: current, at: to.startFrame, asked: named ? { op: 'transition' } : undefined,
       marks: named ? [{ kind: !old ? 'added' : current ? 'changed' : 'removed', clipId: to.id, startFrame: to.startFrame, endFrame }] : [],
+    })
+  }
+  const [wasAspect, nowAspect] = [viewedAspect(before), viewedAspect(after)]
+  if (wasAspect !== nowAspect || !sameAspects(before, after)) {
+    const impacted = after.tracks
+      .filter((track) => track.type === 'visual')
+      .flatMap((track) => track.clips)
+      .sort(byStart)
+      .flatMap((clip) => {
+        const impact = clipFramingImpact(clip, nowAspect, sourceRatios?.get(clip.id) ?? clip.sourceAspectRatio)
+        return impact ? [{ clip, impact }] : []
+      })
+    changes.push({
+      kind: 'aspect',
+      fromAspect: wasAspect,
+      toAspect: nowAspect,
+      impacted,
+      at: impacted[0]?.clip.startFrame ?? 0,
+      asked: operations.some((operation) => operation.kind === 'aspect') ? { op: 'aspect' } : undefined,
+      marks: impacted.map(({ clip }) => markOf('changed', clip)),
     })
   }
   return changes.sort((left, right) => left.at - right.at)

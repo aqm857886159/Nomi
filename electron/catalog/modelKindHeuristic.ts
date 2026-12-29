@@ -1,3 +1,5 @@
+import { resolveModelArchetype } from "../shared/modelArchetypes";
+
 // 从模型 id 猜「图片/视频/配音/文本」类型（Issue #8 中转拉取式接入用）。
 //
 // 为什么需要：从中转 `/v1/models` 拉到的只有模型 id 字符串，不带类型。要把它们分门别类
@@ -23,7 +25,7 @@ const MODEL3D_PATTERNS = [
 // 视频词优先级高于图片，因为视频更"重"、判错代价大）。
 const VIDEO_PATTERNS = [
   "video", "kling", "sora", "veo", "runway", "gen-3", "gen3", "luma", "ray",
-  "cogvideo", "hailuo", "minimax-hailuo", "seedance", "wan2", "wanx", "mochi",
+  "cogvideo", "hailuo", "minimax-hailuo", "seedance", "mochi",
   "pika", "vidu", "ltx", "hunyuan-video", "jimeng-video", "i2v", "t2v",
   // MiniMax 视频族：hailuo 之外还有 H3（图生视频，用户 2026-08-11 反馈想接但被分进文本桶）。
   "minimax-h3", "hailuo",
@@ -54,7 +56,7 @@ function idContains(id: string, patterns: string[]): boolean {
   return patterns.some((p) => id.includes(p));
 }
 
-/** 从模型 id 猜类型。默认 text（最安全：文本模型不需要 mapping，判错也只是多一个能聊天的条目）。
+/** 先认已有档案的输出类型。认不出的 id 才按词根猜，最终保留自建聊天别名的 text 缺省。
  *  判定顺序 model3d → video → audio → image → text：3D 词表最具体（命中即几乎确定）故最先；
  *  再按视频最重、判错代价最大优先；音频独立词表先于 image/text 命中，避免「speech/voice」类被吞进文本。
  *
@@ -63,9 +65,14 @@ function idContains(id: string, patterns: string[]): boolean {
 export function guessModelKind(modelId: string): GuessableModelKind {
   const id = String(modelId || "").toLowerCase().trim();
   if (!id) return "text";
+  const profile = resolveModelArchetype({ modelKey: modelId, vendorKey: null }, { variant: { modelId, variantId: undefined } });
+  if (profile) return profile.kind;
   if (idContains(id, MODEL3D_PATTERNS)) return "model3d";
   if (idContains(id, VIDEO_PATTERNS)) return "video";
   if (idContains(id, AUDIO_PATTERNS)) return "audio";
   if (idContains(id, IMAGE_PATTERNS)) return "image";
+  // 万相同时做图和视频。先认明确的输出词，再认模型名开头的版本，供应商名和 swan 等子串不算。
+  const modelName = id.slice(id.lastIndexOf("/") + 1);
+  if (/^wanx?[-_ ]?v?\d+(?:$|[._-])/.test(modelName)) return "video";
   return "text";
 }

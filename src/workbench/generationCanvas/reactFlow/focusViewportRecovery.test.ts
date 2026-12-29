@@ -57,6 +57,24 @@ describe('focus keeps the node and its composer in the visible area', () => {
   const agentFloat = { left: 860, top: 420, right: 1260, bottom: 920 }
   const zoomBar = { left: 16, top: 880, right: 220, bottom: 925 }
 
+  it('keeps the fixed-width composer above the paper figure and its preview when the wider free area is shorter', () => {
+    // Measured at a 644px canvas with a saved workflow, preview folded and timeline open.
+    const stage = { width: 644, height: 539 }
+    const docks = [
+      { left: 16, top: 483, right: 299, bottom: 523 },
+      { left: 307, top: 483, right: 580, bottom: 523 },
+      { left: 531.53125, top: 398, right: 632, bottom: 475 },
+      { left: 547, top: 359.5, right: 632, bottom: 390 },
+    ]
+    const composer = { width: NODE_COMPOSER_WIDTH, height: 216 }
+    expect(resolveFreeViewRect(stage, docks, composer)).toEqual({ left: 0, top: 0, width: 644, height: 359.5 })
+    // A smaller editor and an overview still get the larger area left of the overlays.
+    expect(resolveFreeViewRect(stage, docks, { ...composer, width: 480 })).toEqual(resolveFreeViewRect(stage, docks))
+    // A full-height side panel cannot be avoided by picking a sliver above it.
+    const panel = [{ left: 490, top: 1, right: 644, bottom: 539 }]
+    expect(resolveFreeViewRect(stage, panel, composer)).toEqual({ left: 0, top: 0, width: 490, height: 539 })
+  })
+
   it('the 3D shot node: the submit arrow is inside the free area and not covered by any overlay', () => {
     const view = resolveFreeViewRect(stage, [agentFloat, zoomBar])
     const box = { x: 900, y: 600, width: 320, height: 180 }

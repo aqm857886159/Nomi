@@ -40,15 +40,16 @@ const NOOP = (): void => {}
 const SOURCE_TITLE = '镜头 1 · 推门走进来'
 const DERIVED_TITLE = '镜头 1 · 深度'
 
-/** 喂给现役浮条的源节点。真组件读的就是 result.type/url 与 title，所以这里给全。 */
-const SOURCE_NODE = {
+/** 浮条按节点 id 认领拆镜请求，result.id 只标识视频产物。 */
+const SOURCE_NODE: GenerationCanvasNode = {
+  id: 'depth-action-source',
   kind: 'video',
   title: SOURCE_TITLE,
   position: { x: 0, y: 0 },
   status: 'success',
   categoryId: 'shots',
   result: { id: 'src-r', type: 'video', url: 'nomi-local://asset/demo.mp4', createdAt: 1 },
-} as unknown as GenerationCanvasNode
+}
 
 /** 单卡布局（第一格）：卡居中，浮条比卡宽得多，居中才不会被取景框裁掉一头。 */
 const SOLO_LEFT = Math.round((DEPTH_ACTION_CELL_WIDTH - DEPTH_CARD.width) / 2)

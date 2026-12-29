@@ -57,6 +57,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { importLocal, repoRoot } from './lib/repoPaths.mjs'
+import { extrasOverBaseline } from './lib/baselineCompare.mjs'
 
 const load = (relative) => importLocal(relative)
 
@@ -74,6 +75,7 @@ const { assetReadInputForAlias } = await load('electron/shared/agentCapabilities
 const { exportReadInputForAlias, exportWriteInputForAlias } = await load('electron/shared/agentCapabilities/exportCapabilities.ts')
 const { timelineWriteInputForAlias } = await load('electron/shared/agentCapabilities/timelineWrite.ts')
 const { canvasDeleteInputForAlias } = await load('electron/shared/agentCapabilities/canvasDelete.ts')
+const { canvasWriteSemanticInputSchema } = await load('electron/shared/agentCapabilities/canvasWrite.ts')
 const { librarySearchInputForAlias } = await load('electron/shared/agentCapabilities/librarySearch.ts')
 const { skillWriteInputForAlias } = await load('electron/shared/agentCapabilities/skillWrite.ts')
 const { transcriptReadInputForAlias } = await load('electron/shared/agentCapabilities/transcriptRead.ts')
@@ -93,7 +95,6 @@ const TRANSLATOR_CONSUMED = {
   'look_at_canvas/nodeIds': '读口照旧整张画布一份；laneCanvasTools 拿它决定回执里哪几张给整句提示词，不下传宿主',
   'read_script/scope': 'scope 是契约的 operation 判别值，翻译成 full/selection 后由方法名承载',
   'write_script/where': '同上：where 翻成 document.write 的 operation（insert/replace/append）',
-  'arrange_canvas/tidy': '布尔开关本身就是 operation 判别（tidy:true → tidy_canvas），不作为字段下传',
   'stage_shot/staging': '包裹对象摊平进 create_staging_reference 的字段',
   'stage_shot/cameraMove': '包裹对象摊平进 create_camera_move 的字段',
   'make_artifact/fileType': '折进 artifact.fileType（节点内部结构），值仍在 payload 里',
@@ -123,6 +124,11 @@ function hostBridge(lane, toolName, args) {
       if (!timelineWriteInputForAlias(toolName, args)) throw new Error(`timeline 桥不认 ${toolName}`)
       return
     case 'canvas':
+      if (toolName === 'nomi_canvas_edit') {
+        const parsed = canvasWriteSemanticInputSchema.safeParse(args)
+        if (!parsed.success) throw new Error(issuesOf(parsed.error))
+        return
+      }
       if (!canvasDeleteInputForAlias(toolName, args)) throw new Error(`canvas 桥不认 ${toolName}`)
       return
     case 'librarySearch':
@@ -393,6 +399,8 @@ function fieldProbes(verb, published, minimal) {
         parent[key] = instanceFor(child, false)
         // 首帧模型只传给要求画首帧的镜头。在探针里实际要一张，才能检验模型有没有传下去。
         if (verb.name === 'add_shots' && key === 'firstFrameModel') attempt.shots[0].firstFramePrompt = 'still'
+        // 拆解表的行号归属于那张表：给一个表号，探针才检验得出 filmRowIds 真的落进了 storyboard.learnedFrom.rowIds。
+        if (verb.name === 'add_shots' && key === 'filmRowIds') attempt.filmTableId = 'table-1'
         const parsed = verb.schema.safeParse(attempt)
         if (parsed.success) probes.push({ path: pathLabel, field: key, args: parsed.data })
       } else if (isRecord(child) && child.type === 'object') {
@@ -481,6 +489,7 @@ function checkVerb(verb) {
   } else {
     for (const probe of fieldProbes(verb, published, verb.schema.parse(probeBase))) {
       const outcome = checkCall(verb, spec, contract, `R3 逐字段 · ${probe.path}`, probe.args)
+      problems.push(...outcome.problems)
       if (outcome.translated === undefined) continue
       const kept = leafValues(outcome.translated)
       const sent = leafValues(probe.args[probe.field] ?? probe.args)
@@ -595,23 +604,25 @@ async function envelopeRebuildFailures() {
         const missing = keys.filter((key) => !assigned.includes(key))
         if (!missing.length) continue
         const line = text.slice(0, match.index).split('\n').length
-        if (ENVELOPE_REBUILD_ALLOWED[`${file}:${line}`]) continue
+        if (ENVELOPE_REBUILD_ALLOWED[`${file} {${assigned.join(', ')}}`]) continue
         problems.push(`R5 手抄信封：${file}:${line} 用 {${assigned.join(', ')}} 重建了${owner.what}，漏掉 ${missing.join(', ')}`
-          + `\n        → 改成 spread ${owner.helper}(shot)；真要只搬一部分，就在 ENVELOPE_REBUILD_ALLOWED 里按 file:line 登记并写清为什么`)
+          + `\n        → 改成 spread ${owner.helper}(shot)；真要只搬一部分，就在 ENVELOPE_REBUILD_ALLOWED 里按「文件 {搬的字段}」登记并写清为什么`)
       }
     }
   }
   return problems
 }
 
-/** R5 的具名登记：**有意**只搬一部分的地方，以及为什么。同样是声明，不是豁免。 */
+/**
+ * R5 的具名登记：**有意**只搬一部分的地方，以及为什么。同样是声明，不是豁免。
+ * 按「文件 {搬的字段}」认，不按行号：同文件上面加一行，登记就对不上，两条各自绿的分支合到一起会把主线弄红。
+ */
+const PLAN_SHOT_ANCHOR_IDS = '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf'
 const ENVELOPE_REBUILD_ALLOWED = {
-  'src/devlab/designLab/generationList/generationListLabKit.tsx:61': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
-  'src/devlab/designLab/generationList/generationListLabKit.tsx:62': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
-  'src/devlab/designLab/generationList/generationListLabKit.tsx:63': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
-  'electron/shared/storyboard/storyboardSubjectAdapter.ts:91': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
-  'src/workbench/creation/storyboard/agentStoryboardDesign.ts:71': 'inspectTargets 只返回 ShotAddress（方案、行号、标题、节点），用于消歧，不传候选或重建信封',
-  'electron/shared/agentCapabilities/generationPlanSchemas.ts:80': '这不是信封重建：对象是 Zod 的 planShotSchema.omit(...) 剥离掩码，用于从分镜计划派生 authorShape，不构造或传递镜头信封',
+  'src/devlab/designLab/generationList/generationListLabKit.tsx {shotId, anchorIds}': PLAN_SHOT_ANCHOR_IDS,
+  'electron/shared/storyboard/storyboardSubjectAdapter.ts {shotId, anchorIds}': PLAN_SHOT_ANCHOR_IDS,
+  'src/workbench/creation/storyboard/agentStoryboardDesign.ts {shotId, title}': 'inspectTargets 只返回 ShotAddress（方案、行号、标题、节点），用于消歧，不传候选或重建信封',
+  'electron/shared/agentCapabilities/generationPlanSchemas.ts {shotId, title, keyframe}': '这不是信封重建：对象是 Zod 的 planShotSchema.omit(...) 剥离掩码，用于从分镜计划派生 authorShape，不构造或传递镜头信封',
 }
 
 function sourceFiles() {
@@ -630,7 +641,7 @@ function sourceFiles() {
   return out
 }
 
-// 来源缺口按动词身份做棘轮，不能删 A 加 B 偷换名额；删掉缺口必须同时缩小基线。
+// 来源缺口按动词身份做棘轮，不能删 A 加 B 偷换名额；删掉缺口不用动基线。
 // 沿用 contracts 现有入口和变异自检，不另建一条会被忘记接线的验证链。
 function provenanceRatchetFailures() {
   const baseline = JSON.parse(fs.readFileSync(path.join(repoRoot, 'scripts/provenance-unverifiable-baseline.json'), 'utf8'))
@@ -638,13 +649,9 @@ function provenanceRatchetFailures() {
     return ['PROVENANCE_UNVERIFIABLE 棘轮基线必须是无重复的动词身份数组']
   }
   const current = Object.keys(PROVENANCE_UNVERIFIABLE)
-  const added = current.filter((name) => !baseline.includes(name))
-  const stale = baseline.filter((name) => !Object.hasOwn(PROVENANCE_UNVERIFIABLE, name))
-  const problems = [
-    ...added.map((name) => `PROVENANCE_UNVERIFIABLE 棘轮禁止新增身份：${name}`),
-    ...stale.map((name) => `PROVENANCE_UNVERIFIABLE 基线有陈旧身份：${name}；请随修复删掉，不能留给下次回涨`),
-  ]
-  if (!problems.length) console.log(`✅ PROVENANCE_UNVERIFIABLE 棘轮：${current.length} 条，身份基线一致`)
+  const problems = extrasOverBaseline('provenance-unverifiable-baseline.json', current, baseline)
+    .map(({ id }) => `PROVENANCE_UNVERIFIABLE 棘轮禁止新增身份：${id}`)
+  if (!problems.length) console.log(`✅ PROVENANCE_UNVERIFIABLE 棘轮：${current.length} 条，没有新增`)
   return problems
 }
 

@@ -115,12 +115,12 @@ describe("retypeModelCatalogModel", () => {
   it("只增不删：改走 image 后，同 vendor 别的模型在用的通道不受影响", async () => {
     seedCatalog();
     const { retypeModelCatalogModel } = await import("./modelRetype");
-    const { listModelCatalogMappings, upsertModelCatalogMapping } = await import("./catalogStore");
+    const { listModelCatalogMappings, mutateCatalog } = await import("./catalogStore");
     // 同 vendor 已有一条别人在用的 generic 视频通道。
-    upsertModelCatalogMapping({
+    mutateCatalog((tx) => tx.upsertMapping({
       vendorKey: "relay", taskKind: "text_to_video", name: "video", enabled: true,
       create: { method: "POST", path: "/video/generations" },
-    });
+    }));
     retypeModelCatalogModel({ vendorKey: "relay", modelKey: "seedream-4-0", kind: "image" });
     expect(selectTaskMapping([...listModelCatalogMappings()], "relay", "text_to_video")).toBeTruthy();
   });

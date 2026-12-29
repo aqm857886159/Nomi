@@ -27,7 +27,7 @@ import { WorkbenchButton, WorkbenchIconButton } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { PlanRows } from '../../shared/PlanRows'
 import { AgentPanelV4Markdown } from './AgentPanelV4Markdown'
-import { IconArrowUp, IconChevronRight, IconX } from './AgentPanelV4Icons'
+import { IconChevronRight, IconX } from './AgentPanelV4Icons'
 import { V4Row } from './AgentPanelV4Row'
 import type { InterventionData, V4InterventionKind, V4PagerState } from './agentPanelV4Types'
 
@@ -303,16 +303,8 @@ export function SlotContent({ data, body, reject, planCollapsed, onPlanToggle, c
     <>
       {data.summary ? <AgentPanelV4Markdown text={data.summary} /> : null}
       {data.command ? (
-        <details className="group/command" data-v4-block="slot-command">
-          <summary className="flex cursor-pointer list-none items-center gap-1 text-micro text-nomi-ink-60 hover:text-nomi-ink">
-            <IconChevronRight size={12} className="shrink-0 transition-transform group-open/command:rotate-90" aria-hidden="true" />
-            <span>{data.command.toggleLabel}</span>
-          </summary>
-          <div className="mt-1 flex flex-col gap-1">
-            <pre className="m-0 max-h-40 overflow-auto whitespace-pre-wrap rounded-nomi-sm bg-nomi-ink-05 px-2 py-1.5 font-nomi-mono text-micro text-nomi-ink-80 [overflow-wrap:anywhere]" data-v4-command-text="true">{data.command.text}</pre>
-            <p className="m-0 text-micro text-nomi-ink-60">{data.command.disclaimer}</p>
-          </div>
-        </details>
+        // 要运行的原文一直摆着，约三行高，更长的在里面滚：摘要是模型写的，点「运行」之前看得到真正会跑的那一句。
+        <pre className="m-0 max-h-16 overflow-auto whitespace-pre-wrap rounded-nomi-sm bg-nomi-ink-05 px-2 py-1.5 font-nomi-mono text-micro text-nomi-ink-80 [overflow-wrap:anywhere]" data-v4-command-text="true">{data.command}</pre>
       ) : null}
       {body ?? (data.params?.length ? (
         <div className="flex flex-wrap gap-1">
@@ -351,150 +343,24 @@ export function SlotContent({ data, body, reject, planCollapsed, onPlanToggle, c
   )
 }
 
-export type RejectFollowUpState = { conversationKey: string | undefined; fromSlot: InterventionData } | null
-
-/** 拒绝（无理由）后是否展示追问输入框，以及剥离 `onRejectFollowUp` 后的介入槽处理器。 */
-// eslint-disable-next-line react-refresh/only-export-components -- 追问状态归介入槽外壳管，与 V4RejectFollowUp 同处一文件。
-export function resolveSlotWithRejectFollowUp<
-  T extends { onReject?: (reason?: string) => void; onRejectFollowUp?: (note: string) => void },
->(
-  slot: InterventionData | undefined,
-  slotHandlers: T | undefined,
-  rejectFollowUp: RejectFollowUpState,
-  conversationKey: string | undefined,
-  setRejectFollowUp: React.Dispatch<React.SetStateAction<RejectFollowUpState>>,
-): {
-  onRejectFollowUp: ((note: string) => void) | undefined
-  effectiveSlotHandlers: Omit<T, 'onRejectFollowUp'>
-  showRejectFollowUp: boolean
-} {
-  if (!slotHandlers) {
-    return {
-      onRejectFollowUp: undefined,
-      effectiveSlotHandlers: {} as Omit<T, 'onRejectFollowUp'>,
-      showRejectFollowUp: false,
-    }
-  }
-  const { onRejectFollowUp, ...interventionHandlers } = slotHandlers
-  const canOfferRejectFollowUp = Boolean(
-    slot && onRejectFollowUp
-      && slot.kind !== 'spend' && slot.kind !== 'question' && slot.kind !== 'missing-card' && slot.kind !== 'reject-reason',
-  )
-  return {
-    onRejectFollowUp,
-    effectiveSlotHandlers: canOfferRejectFollowUp && slot
-      ? {
-        ...interventionHandlers,
-        onReject: (reason?: string) => {
-          interventionHandlers.onReject?.(reason)
-          if (!reason) setRejectFollowUp({ conversationKey, fromSlot: slot })
-        },
-      }
-      : interventionHandlers,
-    showRejectFollowUp: Boolean(!slot && rejectFollowUp && rejectFollowUp.conversationKey === conversationKey && onRejectFollowUp),
-  }
-}
-
-export function V4RejectFollowUp({
-  placeholder,
-  submitLabel,
-  dismissLabel,
-  onSubmit,
-  onDismiss,
-}: {
-  placeholder: string
-  submitLabel: string
-  dismissLabel: string
-  onSubmit: (text: string) => void
-  onDismiss: () => void
-}): JSX.Element {
-  const [text, setText] = React.useState('')
-  return (
-    <div
-      className="flex items-center gap-1 rounded-nomi border border-nomi-line bg-nomi-paper px-2 py-1.5"
-      data-v4-block="reject-follow-up"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && !event.nativeEvent.isComposing) onDismiss()
-      }}
-    >
-      <div className="min-w-0 flex-1">
-        <V4SlotInput value={text} placeholder={placeholder} control="reject-follow-up" onChange={setText} onSubmit={onSubmit} submitLabel={submitLabel} autoFocus />
-      </div>
-      <WorkbenchIconButton size="sm" icon={<IconX size={14} aria-hidden="true" />} label={dismissLabel} onClick={onDismiss} data-v4-control="reject-follow-up-dismiss" />
-    </div>
-  )
-}
-
-/**
- * 槽里那一条输入。**一份长相，两个用处**：拒绝原因（渐进披露出来的那一行）和反问卡里
- * 用户自己作答的最后一行。
- *
- * 两处各写一份的代价已经算过一次了（同一种 chip 两份 className，R14.1 横扫的东西）：
- * 同一个槽里出现第二种输入写法，改一次圆角就得改两处，而其中一处永远会被忘掉。
- * 所以自由作答那一行**不是新造的样式**——它就是这一件，只多了右端那颗 ↑。
- */
-function V4SlotInput({
-  value,
-  placeholder,
-  control,
-  onChange,
-  onSubmit,
-  submitLabel,
-  autoFocus = false,
-}: {
+/** 付费条「不要」之后摊开的那一行原因：自己不提交，由底栏的「确认不要」收尾。 */
+function V4SlotInput({ value, placeholder, control, onChange }: {
   value: string
   placeholder: string
   control: string
   onChange: (value: string) => void
-  /** 缺席 = 这一行不自己提交（拒绝原因那一档由底栏的「确认不要」收尾）。 */
-  onSubmit?: (value: string) => void
-  /** 右端那颗 ↑ 的无障碍名。给了才画那颗钮。 */
-  submitLabel?: string
-  autoFocus?: boolean
 }): JSX.Element {
-  const inputRef = React.useRef<HTMLInputElement | null>(null)
-  // 卡一出现，光标就落在卡内这一行——这一刻在等你的东西只有它（拍板细则）。
-  // 下面的 composer 没被禁用，点一下焦点就过去，卡原样留着。
-  React.useEffect(() => {
-    if (autoFocus) inputRef.current?.focus()
-  }, [autoFocus])
   return (
-    <div className="flex items-center gap-1.5">
-      <input
-        ref={inputRef}
-        type="text"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-          // **空的时候回车什么都不做**：不提交，也不把这次回车漏给别人。
-          // `preventDefault` 是那条规则的后半句——这一行住在一张卡里，卡又住在面板里，
-          // 不拦住的话这次回车会被外层当成「发出去」，于是要么发出一条空消息、
-          // 要么把上一条草稿误发（拍板细则原话）。
-          event.preventDefault()
-          if (!onSubmit) return
-          const text = value.trim()
-          if (text) onSubmit(text)
-        }}
-        placeholder={placeholder}
-        aria-label={placeholder}
-        data-v4-control={control}
-        className="h-7 min-w-0 flex-1 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 text-caption text-nomi-ink placeholder:text-nomi-ink-40"
-      />
-      {onSubmit && submitLabel ? (
-        <button
-          type="button"
-          aria-label={submitLabel}
-          title={submitLabel}
-          // ↑ 和回车是**同一个动作**，不是第二个出口——所以它和回车共用同一条空值判据。
-          onClick={() => { const text = value.trim(); if (text) onSubmit(text) }}
-          data-v4-control={`${control}-submit`}
-          className="grid size-7 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-60 hover:bg-nomi-ink-05 disabled:opacity-40"
-          disabled={!value.trim()}
-        >
-          <IconArrowUp size={14} aria-hidden="true" />
-        </button>
-      ) : null}
-    </div>
+    <input
+      type="text"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      // 回车不提交，也不漏给外层（外层会当成「发出去」，把草稿误发）。
+      onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault() }}
+      placeholder={placeholder}
+      aria-label={placeholder}
+      data-v4-control={control}
+      className="h-7 w-full min-w-0 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 text-caption text-nomi-ink placeholder:text-nomi-ink-40"
+    />
   )
 }

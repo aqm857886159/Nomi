@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Draft new shots (stills or clips) in a plan. New shots, or text split into shots. Edit existing shots with update_shots. Create recurring subjects first with add_anchors. Not for links/layout (arrange_canvas), artifacts (make_artifact) or staging (stage_shot). Call generate only when asked. Top-level settings apply to all. Unsupported values snap or drop (report both). Only the user can undo it (Cmd+Z / Ctrl+Z).",
+  "description": "Draft new shots in a plan. Creating new shots or splitting a script. Edit: update_shots; recurring subjects: add_anchors; links: link_canvas_nodes; artifacts: make_artifact; staging: stage_shot. Call generate only if asked. Top-level settings apply to all. Each shot sends only its own prompt+refs; repeat shared style. Unsupported options drop. Only the user can undo it (Cmd+Z / Ctrl+Z).",
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"
@@ -12,20 +12,26 @@
       "arguments": {
         "aspectRatio": "16:9",
         "media": "video",
+        "options": [
+          {
+            "name": "resolution",
+            "value": "720p"
+          }
+        ],
         "shots": [
           {
             "durationSec": 5,
-            "prompt": "远景，雨夜街口，镜头缓慢推近一盏路灯",
-            "title": "雨夜街口"
+            "prompt": "远景，雨夜街口推近路灯，暖色胶片感",
+            "title": "街口"
           },
           {
             "durationSec": 4,
-            "prompt": "近景，手推开店门，暖光涌出",
+            "prompt": "近景，推开店门暖光涌出，暖色胶片感",
             "title": "推门"
           }
         ]
       },
-      "when": "Write two new shots."
+      "when": "Write two shots:"
     }
   ],
   "execution": {
@@ -44,7 +50,7 @@
     "additionalProperties": false,
     "properties": {
       "aspectRatio": {
-        "description": "e.g. 16:9 or auto",
+        "description": "e.g. 16:9/auto",
         "pattern": "\\S",
         "type": "string"
       },
@@ -53,17 +59,17 @@
         "type": "number"
       },
       "filmNote": {
-        "description": "2 lines: what was cut; biggest change",
+        "description": "2 lines: cut; main change",
         "pattern": "\\S",
         "type": "string"
       },
       "filmTableId": {
-        "description": "Shot table of the film followed",
+        "description": "Source shot table",
         "pattern": "\\S",
         "type": "string"
       },
       "firstFrameModel": {
-        "description": "Image model for firstFramePrompt",
+        "description": "Image model for first frame",
         "pattern": "\\S",
         "type": "string"
       },
@@ -76,32 +82,32 @@
         "type": "string"
       },
       "modeId": {
-        "description": "From list_models (default matches refs)",
+        "description": "Mode id",
         "pattern": "\\S",
         "type": "string"
       },
       "model": {
-        "description": "Full model name (default user's)",
+        "description": "id@vendor (default user's)",
         "pattern": "\\S",
         "type": "string"
       },
       "operationId": {
-        "description": "Plan id, or \"new\" (default current plan)",
+        "description": "Plan id or \"new\" (default current)\nmaxLength=160.",
         "pattern": "\\S",
         "type": "string"
       },
       "options": {
-        "description": "Model options (e.g. resolution)",
+        "description": "Model options (list_models)",
         "items": {
           "additionalProperties": false,
           "properties": {
             "name": {
-              "description": "From list_models",
+              "description": "Option key (not duration/aspectRatio)",
               "pattern": "\\S",
               "type": "string"
             },
             "value": {
-              "description": "String value",
+              "description": "Allowed string (list_models)",
               "type": "string"
             }
           },
@@ -144,12 +150,12 @@
               "type": "string"
             },
             "prompt": {
-              "description": "Visual, motion & camera prompt (user language)\nmaxLength=8000.",
+              "description": "Visual/motion prompt (user language)\nmaxLength=8000.",
               "pattern": "[\\s\\S]",
               "type": "string"
             },
             "references": {
-              "description": "Asset ids from look_at_media",
+              "description": "Asset ids from search_media",
               "items": {
                 "pattern": "\\S",
                 "type": "string"
@@ -163,7 +169,7 @@
               "type": "string"
             },
             "title": {
-              "description": "Short title (user language)\nmaxLength=120.",
+              "description": "Short title\nmaxLength=120.",
               "pattern": "\\S",
               "type": "string"
             }
@@ -178,7 +184,7 @@
         "type": "array"
       },
       "variantId": {
-        "description": "From list_models",
+        "description": "Variant id",
         "pattern": "\\S",
         "type": "string"
       }

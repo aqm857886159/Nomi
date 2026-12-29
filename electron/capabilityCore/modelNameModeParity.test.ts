@@ -464,6 +464,10 @@ describe("外部生成工具表逐字节不变", () => {
     const face = MCP_GENERATION_TOOL_CATALOG.map((tool) => ({ name: tool.name, title: tool.title, description: tool.description, inputSchema: tool.inputSchema }));
     // 2026-12-27：每一镜多一格 learnedFrom（学的是哪张拆解表的哪几行、片子里占几秒、怎么改的，可不填）；去掉这一格就是原来那串，别的一字没变。
     // #170: nomi_operation_plan adds a schema-valid JSON example and nomi_operation_control meets the 120-char floor; redundant external tool prose trimmed to stay under 47174B.
-    expect(createHash("sha256").update(JSON.stringify(face)).digest("hex")).toBe("1b5c91f0c0719e4c77f1e948d32303e005e426d42e585ad4093740e8a414a9d8");
+    // 2026-12-27：参考卡没有 kind=style、carrier、scope 了（那种卡的字不会发给出片的模型，风格写进每一镜的提示词）；
+    // 整稿里每一镜多了一格 variantId（档位），外部助手能照创作者说的换「Mini / Fast」。
+    // 2026-12-28 (T3)：补齐外部生成工具 nomi_operation_preview / nomi_operation_execute 过短的描述（入参表逐字节不变），model-schema-baseline 与 field-descriptions-complete 同步归零。
+    // 2026-12-29：每一镜多一格 learnedFrom（学的是哪张拆解表的哪几行、片子里占几秒、怎么改的，可不填）；去掉这一格就是原来那串，别的一字没变。
+    expect(createHash("sha256").update(JSON.stringify(face)).digest("hex")).toBe("c84b76bde6b929dc5e101683f6d7970e098c88f0a38a479411f74c6c309bf503");
   });
 });

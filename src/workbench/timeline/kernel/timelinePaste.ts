@@ -1,6 +1,6 @@
-import { trackForClipType, type TimelineClip, type TimelineState } from '../timelineTypes'
-import { bringIn, placeAudioClip, refuse, requireClip, requireFrame, takenIds, withTrackClips, type KeptTimeline } from './timelineClips'
-import { dropBrokenSeams, followShots, itemsOf, shotsOf, shotUnder, type Item } from './timelineFollow'
+import { BACKDROP_TRACK_ID, pictureRows, trackForClipType, underRows, UNDER_TRACK_ID, type TimelineClip, type TimelineState } from '../timelineTypes'
+import { bringIn, layerOf, placeInRow, refuse, requireClip, requireFrame, takenIds, withTrackClips, type KeptTimeline } from './timelineClips'
+import { dropBrokenSeams, followShots, itemsOf, shotsOf, shotUnder, signed, type Item } from './timelineFollow'
 import { nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
 import { freeId, type Notes } from './timelineInspect'
 import { placeInOrder, type PlaceInOrder } from './timelineOrder'
@@ -31,9 +31,10 @@ export function copyOf(timeline: TimelineState, ids: readonly string[]): Timelin
       const { fromClipId: _from, toClipId: _to, ...transition } = seam
       return { clip, transition }
     }),
-    riders: picked.filter((item) => !isShot.has(item.id)).map((item) => {
+    // 字幕排在最后：上面那几行的镜头、配音先落定，归它们的字幕才知道跟到哪。
+    riders: picked.filter((item) => !isShot.has(item.id)).sort((left, right) => Number('type' in right) - Number('type' in left)).map((item) => {
       const shot = shotUnder(shots, item)
-      const owner = shot && pictures.some((clip) => clip.id === shot.id) ? shot : undefined
+      const owner = shot && picked.some((clip) => clip.id === shot.id) ? shot : undefined
       const trackId = 'type' in item ? trackOf.get(item.id) : undefined
       return { item, shotId: owner?.id, offset: item.startFrame - (owner ?? picked[0]).startFrame, ...(trackId ? { trackId } : {}) }
     }),
@@ -64,19 +65,22 @@ export function paste(timeline: KeptTimeline, { pictures, riders }: TimelineClip
     next = dropBrokenSeams(timeline, followShots(timeline, placed, notes), renamed)
   }
   for (const { item, shotId, offset, trackId } of riders) {
-    const from = shotId ? requireClip(next, renamed.get(shotId)!).clip.startFrame : atFrame
+    const shot = shotId ? requireClip(next, renamed.get(shotId)!).clip : undefined, from = shot?.startFrame ?? atFrame
     const desiredStart = Math.max(0, from + offset)
     const length = item.endFrame - item.startFrame
     const landing = (lane: readonly Span[]) => nearestLegalStart(shotId ? lane : [...lane, { startFrame: 0, endFrame: notBefore }], length, desiredStart)
     if (!('type' in item)) {
-      next = { ...next, textClips: [...next.textClips, withClipStartFrame(bringIn({ ...item, id: rename(item.id) }), landing(next.textClips))] }
+      const caption = withClipStartFrame(bringIn({ ...item, id: rename(item.id) }), shot ? desiredStart : landing(next.textClips))
+      next = { ...next, textClips: [...next.textClips, shot ? signed(shotsOf(next), caption, shot) : caption] }
       continue
     }
-    if (item.type === 'audio') {
-      next = placeAudioClip(next, bringIn({ ...item, id: rename(item.id) }), desiredStart, trackId, 'operation.clipboard')
+    // 主行以外的贴回它那一层，那一层已经收掉了就放到同一边的最外面；声音回原来那一行。老项目垫底的图片还垫回底下。
+    if (trackId !== BACKDROP_TRACK_ID) {
+      const outside = item.type === 'audio' ? 0 : trackId?.startsWith(UNDER_TRACK_ID) ? -1 - underRows(next).length : pictureRows(next).length
+      next = placeInRow(next, [withClipStartFrame(bringIn({ ...item, id: rename(item.id) }), desiredStart)], { layer: layerOf(next, trackId) ?? outside }, 'operation.clipboard')
       continue
     }
-    const track = trackForClipType(next, item.type) ?? refuse('track_not_found', 'operation.clipboard', `No track takes ${item.type} clips`)
+    const track = next.tracks.find((candidate) => candidate.id === BACKDROP_TRACK_ID) ?? trackForClipType(next, item.type) ?? refuse('track_not_found', 'operation.clipboard', `No track takes ${item.type} clips`)
     next = withTrackClips(next, track.id, [...track.clips, withClipStartFrame(bringIn({ ...item, id: rename(item.id) }), landing(track.clips))])
   }
   return next

@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { changedFields, checkSeenWrite, stamp, type Edit, type EditReader, type Evidence, type Observation, type Target } from './seenWrite'
-import { DEFAULT_TEXT_FONT_ID, DEFAULT_TEXT_POSITION, framingSchema, resolveCaptionLook, textLayoutSchema, type TextLayoutPatch } from "./timelineVisuals";
+import { DEFAULT_TEXT_FONT_ID, DEFAULT_TEXT_POSITION, framingSchema, previewAspectSchema, resolveCaptionLook, textLayoutSchema, type TextLayoutPatch } from "./timelineVisuals";
 import { TRANSITION_TYPES } from "../timeline/transitionTypes";
-import { timelineOperationSchema } from "../timeline/timelineOperations";
+import { timelineOperationSchema, type InAppTimelineOperation } from "../timeline/timelineOperations";
 
 import type { CapabilityContract } from "./capabilityContract";
 import { drawnPictureSchema, filmFindingSchema, noPicture } from "./filmSheet";
@@ -103,7 +103,7 @@ const previewFacts = {
   operation: z.literal("preview_timeline"),
   projectId: canonicalIdSchema.max(256),
   revision: revisionSchema,
-  aspectRatio: z.enum(["16:9", "9:16", "1:1", "4:5", "3:4", "4:3", "21:9"]),
+  aspectRatio: previewAspectSchema,
   fps: z.number().finite().positive(),
   /** 实际看的那一截：都不给就是整片，超出片尾的已经夹到片尾。 */
   startFrame: nonNegativeFrameSchema,
@@ -206,6 +206,8 @@ const projectedClipSchema = z
     audio: projectedClipAudioSchema.optional(),
     framing: framingSchema.optional(),
     text: z.string().optional(),
+    /** 不在主行（声音的第一行）上的才写。填回 move_clips 的 layer 就是同一行。 */
+    layer: z.number().int().optional(),
     sourceAvailable: z.boolean(),
   })
   .strict();
@@ -228,7 +230,7 @@ const projectedTransitionSchema = z
     durationFrames: z.number().int().safe().positive().optional(),
   })
   .strict();
-/** 给模型看的只有画面、声音、文字三列，各按先后排。没有轨道编号和轨道名：写操作里也没有地方填。 */
+/** 给模型看的只有画面、声音、文字三列，各按先后排，叠着的写在第几层。没有轨道编号和轨道名：写操作里也没有地方填。 */
 const projectedContents = {
   pictures: z.array(projectedClipSchema),
   sounds: z.array(projectedClipSchema),
@@ -236,6 +238,7 @@ const projectedContents = {
 } as const;
 const projectedTimelineFields = {
   revision: revisionSchema,
+  aspectRatio: previewAspectSchema,
   fps: z.number().finite().positive(),
   scale: z.number().finite().positive(),
   playheadFrame: nonNegativeFrameSchema,
@@ -255,6 +258,8 @@ export const timelineReadResultSchema = z.discriminatedUnion("operation", [
     ...projectedTimelineFields,
     remainingCount: nonNegativeFrameSchema.optional(),
     nextOffset: nonNegativeFrameSchema.optional(),
+    /** 最近留过的几版，一行一版：几点、谁、做了什么、编号。一版都没留过就没有这一项。 */
+    versions: z.object({ how: z.string(), recent: z.array(z.string()).min(1) }).strict().optional(),
   }).strict(),
   z
     .object({
@@ -317,7 +322,7 @@ function readTextValues(clip: z.infer<typeof projectedTextClipSchema>) {
 }
 
 function sequence(read: Extract<TimelineReadResult, { operation: 'read_timeline' }>) {
-  return stamp([read.fps, read.pictures, read.sounds, read.transitions])
+  return stamp([read.fps, read.aspectRatio, read.pictures, read.sounds, read.transitions])
 }
 
 export function timelineObservation(read: TimelineReadResult): Observation {
@@ -330,7 +335,7 @@ export function timelineObservation(read: TimelineReadResult): Observation {
 
 /** A removal can name both media and text. Locate the ids in the live projection
  * before deciding which fields the model needs to have seen. */
-export function timelineTextTargets(operations: TimelineEditPlanInput['operations']) {
+export function timelineTextTargets(operations: readonly InAppTimelineOperation[]) {
   type Patch = Record<string, unknown> & Pick<TextLayoutPatch, 'look'>
   const targets = new Map<string, Patch[] | 'remove'>()
   for (const op of operations) {

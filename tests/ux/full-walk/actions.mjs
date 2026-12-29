@@ -2,7 +2,7 @@
 // 判据不在这里：这里只负责「点到了没有」，点完之后对不对由监视器按铁律判。
 import { clickOrFail, expect, waitForVisualQuiescence } from '../_assert.mjs'
 import { stationTimeout } from '../_station-budget.mjs'
-import { findCanvasBlankPoint, findConnectionStartPoint, findEdgeHitPoint, findNodeHitPoint, panCanvasUntilInside, waitForCanvasViewportSettled } from '../_canvasHit.mjs'
+import { findCanvasBlankPoint, findEdgeHitPoint, findNodeHitPoint, panCanvasUntilInside, pressConnectionStart, waitForCanvasViewportSettled } from '../_canvasHit.mjs'
 import { canvasFitViewButton } from '../_shell.mjs'
 
 export const nodeSelector = (id) => `.react-flow__node[data-id="${id}"]`
@@ -55,11 +55,9 @@ export async function fitCanvasView(win) {
 export async function connectNodes(win, sourceId, targetId, readEdges) {
   const before = (await readEdges()).length
   await selectNode(win, sourceId)
-  const start = await findConnectionStartPoint(win, { handleSelector: `${nodeSelector(sourceId)} .generation-canvas-react-flow__handle--source[data-side="right"]` })
+  await pressConnectionStart(win, { handleSelector: `${nodeSelector(sourceId)} .generation-canvas-react-flow__handle--source[data-side="right"]` })
   const target = await win.locator(nodeSelector(targetId)).first().boundingBox()
-  if (!start || !target) throw new Error(`连线起点或目标找不到：${JSON.stringify({ start, target })}`)
-  await win.mouse.move(start.x, start.y)
-  await win.mouse.down()
+  if (!target) throw new Error(`连线目标找不到：${targetId}`)
   await win.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 14 })
   await win.mouse.up()
   await expect.poll(async () => (await readEdges()).length, { message: `${sourceId} → ${targetId} 连上了`, timeout: stationTimeout() }).toBeGreaterThan(before)

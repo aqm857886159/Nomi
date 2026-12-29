@@ -24,6 +24,28 @@ const requestedScreen = process.env.NOMI_DESIGN_LAB_SCREEN
 // 比样张里写着的日期都晚，不然「3 天前」会变成还没到。
 const LAB_NOW = new Date('2026-12-27T00:00:00Z')
 
+// 画面里的视频都停在定好的那一帧，并且屏幕上真是那一帧，才拍。
+//
+// currentTime、seeked、VideoFrame 都不够：停着的视频换一帧，Chromium 只往屏幕上送一次；前一帧还没被收下时，
+// 这一次直接丢掉，以后也不补（160.0.8195.19 的 video_frame_submitter.cc，SubmitFrame 里 waiting_for_compositor_ack_ 那句）。
+// 于是页面说跳到了第 1 秒，屏幕一直停在第 0 秒，约五百次撞上一次（2026-12-27，vn-06、vn-07、vn-16）。
+// 登记 requestVideoFrameCallback 会让它把当前这一帧再送一次，已经送到的不重复送。所以先拍一张丢掉，
+// 等前一帧被收下，再登记一次把可能丢了的补上。
+async function holdVideoFrames(page, playingStopsAt) {
+  const videos = page.locator('video')
+  if (await videos.count() === 0) return
+  await videos.evaluateAll((all, at) => {
+    for (const video of all) if (!video.paused) { video.pause(); video.currentTime = at }
+  }, playingStopsAt)
+  await expect.poll(() => videos.evaluateAll((all) => all
+    .filter((video) => !video.paused || video.seeking || (video.networkState === HTMLMediaElement.NETWORK_LOADING && video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA))
+    .map((video) => video.currentSrc)), { message: '这几段视频没停住，或没解出要拍的那一帧', timeout: 12_000 }).toEqual([])
+  await page.screenshot()
+  await videos.evaluateAll((all) => {
+    for (const video of all) video.cancelVideoFrameCallback(video.requestVideoFrameCallback(() => {}))
+  })
+}
+
 for (const screen of LAB_SCREEN_IDS) {
   if (requestedScreen && screen !== requestedScreen) continue
   const states = readLabStates(screen)
@@ -132,20 +154,12 @@ for (const screen of LAB_SCREEN_IDS) {
             return settled
           }).toBe(true)
         }
-        if (warm && state.id.startsWith('vn-05-clip-preview-')) {
-          const preview = shot.locator('[data-edit-source] video')
-          // 原样张自动播放 1–4 秒。保留真实解码、工具条和胶片，固定在可见的片段起点。
-          await expect.poll(() => preview.evaluate(video => video.readyState >= 2 && !video.paused)).toBe(true)
-          await preview.evaluate(video => { video.pause(); video.currentTime = 1 })
-          await expect.poll(() => preview.evaluate(video => video.paused && !video.seeking && video.readyState >= 2 && video.currentTime === 1)).toBe(true)
-        }
+        // 等真视频盖过占位图，不能拿没加载完的样子通过。
         if (screen === 'update-reminder' && /^release-showcase-(zh|en)-(light|dark)$/.test(state.id)) {
-          // 等真视频出画再停回第一帧，不能拿未加载的占位图通过。
-          const hero = page.locator('[data-showcase-media] video')
-          await expect(hero).toHaveCSS('opacity', '1')
-          await hero.evaluate(video => { video.pause(); video.currentTime = 0 })
-          await expect.poll(() => hero.evaluate(video => video.paused && !video.seeking && video.readyState >= 2 && video.currentTime === 0)).toBe(true)
+          await expect(page.locator('[data-showcase-media] video')).toHaveCSS('opacity', '1')
         }
+        // vn-05 预览的是第 1 到 4 秒那一段，停在这一段的起点；别的停在开头。
+        await holdVideoFrames(page, state.id.startsWith('vn-05-clip-preview-') ? 1 : 0)
         // 格子里的画布节点卡必须以格子内的元素为定位祖先（2026-10-18）：生产里卡在 React Flow 外壳里是 relative；
         // 实验室裸放时会吃到全局的 absolute，去找格子外的祖先、撑出格子，截出来的不是真样子却照样能通过对照
         // （拆解表就这样丢了底栏）。宿主用 src/devlab/designLab/labCanvasViewport.tsx 的 LabCanvasNodeHost。

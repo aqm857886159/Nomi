@@ -51,6 +51,7 @@ vi.mock('../../generation/list/generationListModelLabels', () => {
 })
 
 import i18n from '../../../i18n'
+import { sendCostPrinted } from '../../generationCanvas/spend/sendCostFormat'
 import type { PendingSpendConfirm, PendingSpendRead, PendingSpendShot } from '../../../desktop/productionRunBridgeTypes'
 import type { ProductionActionResult } from '../../production/productionRunApi'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
@@ -282,6 +283,46 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
     expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({ shotIds: ['s1', 's2'] })
   })
 
+  it.each(['reference', 'resolution'] as const)('付费卡换输入时只承认眼前这份价，更新后只交一次 %s', async change => {
+    const quote = (credits: number) => ({ kind: 'estimate', origin: 'catalog', unit: 'usd', usd: credits / 10,
+      credits, creditsConversionAsOf: '2026-11-23', source: 'catalog:acme/img-model' } as const)
+    const replacement = deferred<ReturnType<typeof quote>>()
+    const vendorPricePreview = vi.fn().mockResolvedValueOnce(quote(2)).mockResolvedValueOnce(quote(3))
+      .mockReturnValueOnce(replacement.promise).mockResolvedValueOnce(quote(3))
+    vi.stubGlobal('window', { nomiDesktop: { onboarding: { vendorPricePreview } } })
+    const view = mount(ready(offer([shot(1), shot(2)])))
+    await view.settle()
+    const prices = (first: number) => ({ price: { perItem: [first, 3].map(credits => ({
+      amount: sendCostPrinted(quote(credits), 'zh-CN', 'credits', i18n.t).text,
+      unit: 'credits',
+    })) } })
+    expect(api.slot).toMatchObject(prices(2))
+
+    if (change === 'reference') {
+      // 换参考图，模型、提示词和 meta 都不变。画布已更新，卡还没重渲。
+      useGenerationCanvasStore.setState(({ nodes }) => ({
+        nodes: nodes.map(n => n.id === 'n1' ? { ...n, references: ['https://fixture.invalid/new.png'] } : n),
+      }))
+    } else {
+      editNode('n1', { resolution: '2K' })
+      view.flush() // 已重渲，新价没回来，仍印着上次的数。
+    }
+    expect(api.slot).toMatchObject(prices(2))
+    api.primary()
+    expect(host.handOverSpend).not.toHaveBeenCalled()
+    expect(host.toast).toHaveBeenCalledWith(i18n.t('agentPanelV4.spendActionCardChanged'), 'error')
+
+    view.flush()
+    expect(vendorPricePreview).toHaveBeenCalledTimes(4)
+    replacement.resolve(quote(7))
+    await view.settle()
+    expect(api.slot).toMatchObject(prices(7))
+    api.primary()
+    expect(host.handOverSpend).toHaveBeenCalledTimes(1)
+    const digest = expect.stringMatching(/^sha256-[a-f0-9]{64}$/)
+    expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({ shotIds: ['s1', 's2'], inputStamps: { s1: digest, s2: digest } })
+  })
+
   it('确认条的共同参数读节点：节点上改了比例，条上那一行和那一镜那一行跟着变（不等宿主再推一份）', () => {
     const view = mount(ready(offer([shot(1), shot(2)])))
     expect(api.body?.summary).toContain('16:9')
@@ -309,15 +350,36 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
     expect(api.body?.pointers[1]?.note).toContain('9:16')
   })
 
-  it.each([
-    { canvas: '画布载入完，镜 2 的节点被删了 → 主按钮不交它', isReady: true, expected: ['s1', 's3'] },
-    { canvas: '画布还没载入完 → 不知道就不说已删除（按「在」算，交接那一步再判）', isReady: false, expected: ['s1', 's2', 's3'] },
-  ])('$canvas', ({ isReady, expected }) => {
-    seedCanvas([node('n1'), node('n3')], { ready: isReady })
+  it('画布载入完，镜 2 的节点被删了，主按钮不交它', () => {
+    seedCanvas([node('n1'), node('n3')])
     mount(ready(offer([shot(1), shot(2), shot(3)])))
     api.primary()
     expect(host.handOverSpend).toHaveBeenCalledTimes(1)
-    expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({ shotIds: expected })
+    expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({ shotIds: ['s1', 's3'] })
+  })
+
+  it('画布载入时保留三镜但不交，等画布就绪后可按原顺序确认', () => {
+    seedCanvas([node('n1'), node('n3')], { ready: false })
+    const view = mount(ready(offer([shot(1), shot(2), shot(3)])))
+    expect(api.body?.pointers).toHaveLength(3)
+    expect(api.slot).toMatchObject({ actionsDisabled: true, confirmLabel: i18n.t('studio.generationCanvasLoading') })
+    api.primary()
+    expect(host.handOverSpend).not.toHaveBeenCalled()
+
+    seedCanvas([node('n1'), node('n2'), node('n3')])
+    view.flush()
+    expect(api.slot?.actionsDisabled).not.toBe(true)
+    api.primary()
+    expect(host.handOverSpend).toHaveBeenCalledTimes(1)
+    expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({ shotIds: ['s1', 's2', 's3'],
+      inputStamps: { s1: expect.any(String), s2: expect.any(String), s3: expect.any(String) } })
+  })
+
+  it('画布已切到另一个项目但卡还没重绘，节点同名也不交', () => {
+    mount(ready(offer([shot(1)])))
+    useGenerationCanvasStore.setState({ projectId: 'different-project' })
+    api.primary()
+    expect(host.handOverSpend).not.toHaveBeenCalled()
   })
 
   it('本机判得出发不出去的那一镜主按钮不数它；一段能发的都没有时主按钮是「去改镜 N」（定位到节点，不交）', async () => {

@@ -1,5 +1,5 @@
 {
-  "name": "新建的分镜方案要不要替用户打开（谁发起的）",
+  "name": "写进分镜方案之后左边跟不跟过去（谁发起的、他此刻在用左边没有）",
   "subject": "workbench.storyboard-activation",
   "lifecycle": "live-interaction",
   "authority_kind": "decision",
@@ -24,5 +24,5 @@
     "src/workbench/generationCanvas/nodes/shotTable/shotTableActions.ts"
   ],
   "since": "2026-09-30",
-  "notes": "新建方案之后用户正在看的那份（activeStoryboardId / activeDocumentId）变不变，只由 activationAfterCreate 按显式的 StoryboardInitiator 决定：'user' 才打开，'agent' 只入列表。发起人是 addStoryboardDesign / setStoryboardPlan(createNew) 的必填输入，没有默认值；打开 / 切换永远是用户的动作（与「程序不挪画布」同一条）。"
+  "notes": "新建方案之后用户正在看的那份变不变，只由 activationAfterCreate 按显式的 StoryboardInitiator 决定：'user' 打开；'agent' 交给同文件的 followAssistant，左边空着（创作页、纸上没字、光标也不在纸上）才打开，他在写字、在看别的、在画布或剪辑页一律不动，只在聊天里留指向。助手开始写那一刻判一次就记住（storyboardFollow，不存盘），同一句话里不再改判。2026-09-30 定的是「助手写的一律不打开」，2026-12-27 换成这一条：那时要守的是「不打断他正在做的事」，左边空着就没有东西可打断。发起人没有默认值。真窗口判据：tests/ux/see-storyboard.walk.mjs。"
 }

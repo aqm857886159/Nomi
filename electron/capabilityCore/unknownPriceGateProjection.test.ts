@@ -4,13 +4,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const decisions: Array<Record<string, unknown>> = []
-let rendererAnswer: { confirmed?: boolean; trialFirst?: boolean } | null = { confirmed: false }
+let rendererAnswer: { confirmed: boolean; reason?: 'declined'; trialFirst?: boolean } | null = null
 let previewForChallenge: { currency: string; maximum: number; unknownJobCount?: number } = { currency: 'CNY', maximum: 0, unknownJobCount: 1 }
 
 vi.mock('./rendererBridge', () => ({
   requestRendererDecision: vi.fn(async (_channel: string, payload: Record<string, unknown>) => {
     decisions.push(payload)
-    return rendererAnswer
+    return rendererAnswer && { challengeId: payload.challengeId, purpose: payload.purpose, ...rendererAnswer }
   }),
   rendererTargetIdentity: () => ({ webContentsId: 1 }),
 }))
@@ -19,6 +19,11 @@ vi.mock('./approvalReceiptRuntime', () => ({
   getApprovalReceiptAuthority: () => ({
     verifyChallenge: () => ({
       challengeId: 'c-1',
+      gateId: 'g-1',
+      contractHash: 'digest-1',
+      projectId: 'p-1',
+      runId: 'r-1',
+      costScope: 'generation.multi-shot:r-1',
       expiresAt: '2026-10-17T00:00:00.000Z',
       display: { projectName: '短片', shotSummary: '一镜', model: 'm-x', referenceCount: 0 },
       reservationPreview: previewForChallenge,
@@ -42,11 +47,20 @@ beforeEach(() => {
 describe('确认卡的回答：拒绝与没人答分得开', () => {
   it('用户点「取消」→ declined:true，渲染端无应答和试拍首镜均没有 declined', async () => {
     previewForChallenge = { currency: 'CNY', maximum: 5 }
+    rendererAnswer = { confirmed: false, reason: 'declined' }
     expect(await createDefaultAuthorities().confirmGenerationInNomi!({ challengeToken: 't' })).toMatchObject({ confirmed: false, declined: true })
+    rendererAnswer = { confirmed: false }
+    expect(await createDefaultAuthorities().confirmGenerationInNomi!({ challengeToken: 't' })).not.toHaveProperty('declined')
     rendererAnswer = null
     expect(await createDefaultAuthorities().confirmGenerationInNomi!({ challengeToken: 't' })).not.toHaveProperty('declined')
     rendererAnswer = { confirmed: false, trialFirst: true }
-    expect(await createDefaultAuthorities().confirmGenerationInNomi!({ challengeToken: 't' })).not.toHaveProperty('declined')
+    const onTrialFirst = vi.fn()
+    const trial = await createDefaultAuthorities({ onTrialFirst }).confirmGenerationInNomi!({ challengeToken: 't' })
+    expect(trial).not.toHaveProperty('declined')
+    expect(trial).toMatchObject({ confirmed: false, trialFirst: true })
+    expect(onTrialFirst).toHaveBeenCalledExactlyOnceWith({
+      projectId: 'p-1', operationId: 'r-1', gateId: 'g-1', authorizationDigest: 'digest-1',
+    })
   })
 })
 

@@ -36,12 +36,16 @@
               "type": "string"
             },
             "clipId": {
-              "description": "Target",
+              "description": "Clip id (read_timeline)",
               "pattern": "\\S",
               "type": "string"
             },
+            "layer": {
+              "description": "Row: 0 = main, higher covers lower",
+              "type": "integer"
+            },
             "startFrame": {
-              "description": "Start",
+              "description": "Start frame (>=0)",
               "minimum": 0,
               "type": "integer"
             }

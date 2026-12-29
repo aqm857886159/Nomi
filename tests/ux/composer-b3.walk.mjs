@@ -119,7 +119,7 @@ try {
     const card = await page.evaluate((sel) => { const el = document.querySelector(sel); if (!el) return null; const s = getComputedStyle(el); return { radius: parseFloat(s.borderTopLeftRadius), shadow: s.boxShadow !== 'none', width: Math.round(el.getBoundingClientRect().width) } }, CARD)
     check('board:ComposerB3/node.card', Boolean(card) && card.radius >= 9 && card.radius <= 12 && card.shadow && card.width === NODE_COMPOSER_WIDTH, JSON.stringify(card))
     // 2026-12-26：画布点选钮并进「+」，参考入口只剩这一颗。
-    const plus = await box(page, '[data-reference-entry]')
+    const plus = await box(page, `${CARD} [data-node-composer-references] [data-reference-entry]`)
     const entries = await count(page, `${CARD} :is([data-reference-entry], [data-reference-add-entry], [data-asset-add-tile])`)
     check('board:ComposerB3/ref.tool.add', plus?.w === 40 && plus?.h === 40 && entries === 1, JSON.stringify({ plus, entries }))
     check('board:ComposerB3/prompt.editor', (await count(page, `${CARD} [data-prompt-box]`)) === 1)
@@ -145,11 +145,12 @@ try {
     const variant = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} [data-bar-segment="model-params"] button`)].map((b) => b.textContent?.trim()), FOOTER)
     check('board:ComposerB3/params.group.variant', variant.length === 2 && /快速/.test(variant[0] ?? '') && !variant.some((label) => label === '变体'), JSON.stringify(variant))
     const tools = await page.evaluate(() => [...document.querySelectorAll('[data-prompt-tool]')].map((el) => el.getAttribute('data-prompt-tool')))
-    check('board:ComposerB3/bar.tool.presets', tools.join() === 'mention,effects,translate,optimize', JSON.stringify(tools))
+    check('board:ComposerB3/bar.tool.presets', tools.join() === 'effects,translate,optimize', JSON.stringify(tools))
     check('board:ComposerB3/bar.tool.translate', tools.includes('translate'), JSON.stringify(tools))
     check('board:ComposerB3/bar.tool.optimize', tools.includes('optimize'), JSON.stringify(tools))
-    const mark = await page.evaluate(() => { const svg = document.querySelector('[data-prompt-tool="optimize"] svg'); return svg ? svg.querySelectorAll('rect, polygon').length : 0 })
-    check('board:ComposerB3/bar.optimize.mark', mark >= 3, String(mark))
+    // 帮写的现役图标是铅笔。按发送箭头同样的 Tabler 标识核对，不把任意 SVG 当成铅笔。
+    const pencil = await box(page, `${FOOTER} [data-prompt-tool="optimize"][data-board="write.n"] svg.tabler-icon-pencil`)
+    check('board:ComposerB3/bar.optimize.mark', pencil?.w > 0 && pencil?.h > 0, JSON.stringify(pencil))
     const send = await page.evaluate(() => {
       const button = document.querySelector('[data-bar-segment="generate"]')
       if (!button) return null

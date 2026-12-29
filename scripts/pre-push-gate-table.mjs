@@ -37,20 +37,17 @@ export const CI_ONLY = Object.freeze([
       'check:packaged-deps', // 约 47 秒
       'check:git-delivery', // 约 43 秒
       'check:secrets', // 约 32 秒（提交时 pre-commit 已扫暂存区）
-      'check:boundaries', // 约 24 秒
       'check:deadcode-knip', // Knip 全库扫描约 15 秒，含 node-test 约 18 秒；只在 CI 的 gates:contracts 跑
       'check:quality-gate-workflow', // 约 13 秒，且只在改 .github / 校验策略时有意义
       'lint:ci', // 全库 eslint；推送前只查改动文件，见 PARTIAL_LOCAL
     ],
   },
   {
-    reason: '要 tsx 运行器（`pnpm exec tsx`）：推送前入口目前只认 node 命令；单项 3–15 秒，是下一批最该接的候选（接法：gateCommands 认 tsx + 在 GATE_INPUTS 里登记各自的输入范围）',
+    reason: '要 tsx 运行器；单项 3–15 秒，云端红得少，没接进推送前。要接就照 check:mcp-payload：SCAN_TESTS 里用 `node --import tsx` 起，输入范围登记进 GATE_INPUTS',
     gates: [
       'check:orphan-cables',
-      'check:mcp-payload',
       'check:mcp-scope-reachable',
       'check:credential-origin',
-      'check:tool-face',
       'check:reference-contract',
       'check:model-schema',
       'check:release-notes',

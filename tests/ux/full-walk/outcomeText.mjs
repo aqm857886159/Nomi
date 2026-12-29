@@ -106,6 +106,14 @@ export const CHARGE_RISK_DISCLOSURE_KEYS = Object.freeze([
   'assetLibrary.pasteLink.errUpstream',
   'runtime.modelTrial.scriptOrderMessage',
 ])
+/**
+ * 只在他电脑上做的事：改字、换照片不发任何请求，不经过任何供应商，「不花钱」是 Nomi 自己能保证的事实。
+ * 只登记这种事，一句一键；精确原句锁在 check:i18n 的 LOCAL_ONLY_NO_COST_EXACT。会发请求的事照旧不许写。
+ * 图在 docs/design/boards/2026-12-27-first-film/。
+ */
+export const LOCAL_ONLY_NO_COST_KEYS = Object.freeze([
+  'firstFilm.screen.noAccount',
+])
 /** 非金钱同形词：这些 key 的 free 只描述空间、方向、视图或惯用语，不表达费用。 */
 export const NON_MONEY_KEYS = Object.freeze([
   'director.aspect.free',
@@ -126,7 +134,7 @@ const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
  * 代价写明：单词值（如画幅 `Free`）抹掉的是屏上每一个大写的独立 `Free`；词典侧有 `check:i18n` 按键把关，监视器这一侧只能按字认。
  */
 export function compileExemptions(dictionaries) {
-  const keys = [...Object.keys(NOT_MONEY), ...NON_MONEY_KEYS, ...CHARGE_RISK_DISCLOSURE_KEYS]
+  const keys = [...Object.keys(NOT_MONEY), ...NON_MONEY_KEYS, ...CHARGE_RISK_DISCLOSURE_KEYS, ...LOCAL_ONLY_NO_COST_KEYS]
   const patterns = []
   for (const dictionary of Object.values(dictionaries ?? {})) {
     for (const key of keys) {

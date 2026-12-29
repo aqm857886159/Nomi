@@ -26,7 +26,7 @@ const hoisted = vi.hoisted(() => {
         cacheReadTokens: 0,
         cacheWriteTokens: 0,
         totalTokens: 0,
-        contextTokens: { state: 'unknown', reason: 'no-settled-turn' },
+        context: { tokens: { state: 'unknown', reason: 'no-settled-turn' }, tidyAt: 80, tidyCost: 'nothing' },
         reasoningTokens: { state: 'unknown', reason: 'no-settled-turn' },
         cost: { state: 'unknown', reason: 'no-settled-turn' },
       },
@@ -59,6 +59,8 @@ const hoisted = vi.hoisted(() => {
     setProjectAgentApprovalPolicy: vi.fn(),
     setStoryboardPlannerLauncher: vi.fn(),
     setRemakeLauncher: vi.fn(),
+    beginStoryboardWriting: vi.fn(),
+    endStoryboardWriting: vi.fn(),
     timeline: null,
     activeDocumentId: 'doc-1',
     storyboardDesignsByDocumentId: {},
@@ -126,11 +128,15 @@ vi.mock('../workbenchStore', () => ({
   ),
 }))
 
-vi.mock('../generationCanvas/store/generationCanvasStore', () => ({
-  useGenerationCanvasStore: {
-    getState: () => ({ persistRevision: 1, nodes: [], selectedNodeIds: [] }),
-  },
-}))
+vi.mock('../generationCanvas/store/generationCanvasStore', () => {
+  const canvasState = { persistRevision: 1, nodes: [], selectedNodeIds: [] }
+  return {
+    useGenerationCanvasStore: Object.assign(
+      (selector: (state: typeof canvasState) => unknown) => selector(canvasState),
+      { getState: () => canvasState },
+    ),
+  }
+})
 
 vi.mock('../../ui/community/FeedbackButton', () => ({
   openFeedbackFor: hoisted.openFeedbackFor,
@@ -189,7 +195,7 @@ vi.mock('./v4/AgentPanelV4Panel', () => ({
 }))
 
 vi.mock('./resident/TimelineAgentReceiptEffect', () => ({ TimelineAgentReceiptEffect: () => null }))
-vi.mock('./resident/timelineAgentSurface', () => ({ useTimelineAgentEditHighlight: () => null, useResidentTimelineReferences: () => [], useEditingCard: () => undefined }))
+vi.mock('./resident/timelineAgentSurface', () => ({ useTimelineAgentEditHighlight: () => null, useEditingCard: () => undefined }))
 vi.mock('./resident/useAgentReferenceMentions', () => ({
   useAgentReferenceMentions: () => ({
     editorRef: { current: null },
@@ -203,10 +209,9 @@ vi.mock('./resident/useAgentReferenceMentions', () => ({
   }),
 }))
 vi.mock('./composer/useComposerAttachments', () => ({
-  COMPOSER_ATTACHMENT_ACCEPT: '',
   useComposerAttachments: () => ({
-    inputRef: { current: null },
-    onInputChange: vi.fn(),
+    composerEntry: {},
+    dropTarget: {},
     removeAttachment: vi.fn(),
   }),
 }))
@@ -218,6 +223,7 @@ vi.mock('./resident/ResidentComposerContext', () => ({
     context: { target: { kind: 'canvas', nodeIds: [] } },
   }),
 }))
+vi.mock('./followStoryboardWriting', () => ({ useFollowStoryboardWriting: () => undefined }))
 vi.mock('./v4/useDirectorPatchNotices', () => ({ useDirectorPatchNotices: (flow: unknown) => flow }))
 vi.mock('../generationCanvas/nodes/director/panels/shotStrip/useShotFocusTag', () => ({ useShotFocusTag: () => null }))
 vi.mock('./resident/useShotVerifyFeedback', () => ({ useShotVerifyFeedback: () => null }))
@@ -244,6 +250,7 @@ type NodeTree = { type: string; props: Record<string, unknown> }
 let renderer: ReturnType<typeof createReactTestRenderer> | undefined
 
 beforeEach(() => {
+  vi.stubGlobal('document', new EventTarget())
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   vi.stubGlobal('requestAnimationFrame', () => 0)
   vi.stubGlobal('cancelAnimationFrame', () => undefined)
@@ -272,7 +279,6 @@ afterEach(() => {
 describe('P0-2: ProjectAgentResidentShell preserves real LaneCommandFailure in V4ErrorBar and wires projectId to feedback', () => {
   it.each([{ isComposing: true }, { keyCode: 229 }])('keeps / open for IME Escape %o until normal Escape', nativeEvent => {
     vi.stubGlobal('HTMLInputElement', class {})
-    vi.stubGlobal('document', { addEventListener: vi.fn(), removeEventListener: vi.fn() })
     let shell: NodeTree | undefined
     renderer = createReactTestRenderer<NodeTree>({
       createInstance(type, props) {

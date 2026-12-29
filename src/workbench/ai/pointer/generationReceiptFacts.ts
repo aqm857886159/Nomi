@@ -5,7 +5,7 @@ import type { GenerationCanvasNode } from '../../generationCanvas/model/generati
 import { getGenerationNodeExecutionKind } from '../../generationCanvas/model/generationNodeKinds'
 import { generationPresentationOutcome, offerShots, sentShotsPerOffer, shotDetached } from '../../../../electron/shared/productionGenerationPresentation'
 import { productionNodeIdForShot } from '../../../../electron/shared/productionShotPhase'
-import type { GenerationOffer, V4FlowItem } from '../v4/agentPanelV4Types'
+import type { GenerationOffer, V4FlowItem, WrittenStoryboard } from '../v4/agentPanelV4Types'
 import { sameOffer } from '../v4/spendCardOfferRows'
 
 /** 落地 store 此刻持有的那几份 Run（渲染层不伸手进主进程的类型：形状跟着 store 走）。 */
@@ -53,6 +53,12 @@ export function receiptShots(runs: LandingRuns, operationId: string, presentatio
       ...(title ? { title } : {}),
     }]
   })
+}
+
+/** 在画布 / 剪辑页写出来的那几镜：这份计划此刻落在画布上的草稿卡。 */
+export function draftShotNodeIds(runs: LandingRuns, operationId: string): readonly string[] {
+  const plan = Object.values(runs).find((run) => run.generationPlan?.operationId === operationId)?.generationPlan
+  return (plan?.shots ?? []).flatMap((shot) => (shot.nodeId ? [shot.nodeId] : []))
 }
 
 /** @internal 只给测试用 */
@@ -120,18 +126,37 @@ export function flowItemGenerations(item: V4FlowItem): GenerationOffer[] {
   return []
 }
 
-type FlowRow = { item: V4FlowItem; index: number } | GenerationOffer
+/** 同一处的写分镜（和生成一样，收起的过程行里的也算）。 */
+function flowItemStoryboards(item: V4FlowItem): WrittenStoryboard[] {
+  if (item.kind === 'tool') return item.receipt.storyboard ? [item.receipt.storyboard] : []
+  if (item.kind === 'tool-group') return item.receipts.flatMap((receipt) => (receipt.storyboard ? [receipt.storyboard] : []))
+  if (item.kind === 'process') return (item.details ?? []).flatMap((detail) => flowItemStoryboards(detail.item))
+  return []
+}
+
+type FlowRow = { item: V4FlowItem; index: number } | GenerationOffer | { storyboard: WrittenStoryboard; handedOver: boolean }
 
 /** 每轮以用户消息为界，那几组摆在这一轮末尾；同一单在一轮里又问了一回，前一回的就摆在那之前。仅移动指向组，保留所有消息原文、动作索引和组的 React 身份。 */
 export function flowWithReceipts(flow: readonly V4FlowItem[], open: GenerationOffer | undefined): FlowRow[] {
   const rows: FlowRow[] = []
   const seen: GenerationOffer[] = []
   const pending: GenerationOffer[] = []
-  const endTurn = () => rows.push(...pending.splice(0))
+  // 一份分镜只有一条，跟着最后写它的那一回合走。
+  const lastWrite = new Map(flow.flatMap((item, index) => flowItemStoryboards(item).map(({ operationId }) => [operationId, index] as const)))
+  const generated = new Set(flow.flatMap(flowItemGenerations).map((offer) => offer.operationId))
+  const written: WrittenStoryboard[] = []
+  const endTurn = () => {
+    for (const storyboard of written) rows.push({ storyboard, handedOver: generated.has(storyboard.operationId) || storyboard.operationId === open?.operationId })
+    written.length = 0
+    rows.push(...pending.splice(0))
+  }
   flow.forEach((item, index) => {
     const offers = flowItemGenerations(item)
     if (item.kind === 'user' || pending.some((earlier) => offers.some((offer) => offer.operationId === earlier.operationId && !sameOffer(offer, earlier)))) endTurn()
     rows.push({ item, index })
+    for (const storyboard of flowItemStoryboards(item)) {
+      if (lastWrite.get(storyboard.operationId) === index && !written.some(({ operationId }) => operationId === storyboard.operationId)) written.push(storyboard)
+    }
     for (const offer of offers) {
       if (seen.some((other) => sameOffer(other, offer))) continue
       seen.push(offer)

@@ -1,15 +1,16 @@
+import type { VendorMappingsReader } from '../../../generationCanvas/nodes/controls/useChannelCreateBody'
 import type { ModelOption } from '../../../../config/models'
 import type { ModelParameterControl } from '../../../../config/modelCatalogMeta'
 import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
-import { buildModelEntryIndex, buildPlannedNodeMeta, reconcileModeSwitchParams } from '../../../generationCanvas/agent/plannedNodeMeta'
+import { buildModelEntryIndex, buildPlannedNodeMeta, reconcileModeSwitchParams } from '../../../../../electron/shared/canvas/plannedNodeMeta'
 import type { AgentModelEntry } from '../../../../../electron/shared/agentCapabilities/availableModels'
 import type { PlanModelChoice, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { planModelSelection } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import { resolveArchetypeForOption, resolveRenderedControls } from '../../../generationCanvas/nodes/nodeModelArchetype'
 import { isParameterControl, type DynamicModelControl } from '../../../generationCanvas/nodes/controls/parameterControlModel'
 import { admitNumber, parseControlInput } from '../../../../../electron/shared/videoCapabilities/paramValue'
-import { aspectRatioControlKey, aspectRatioControlsOf } from '../../../../../electron/shared/aspectRatioValue'
-import { archetypeChoiceInMeta } from '../../../../../electron/shared/modelArchetypes'
+import { aspectRatioControlsOf, authoredRatioOf, placeAspectRatio, readAspectRatioGeometry, shapeControlKey } from '../../../../../electron/shared/aspectRatioValue'
+import { archetypeChoiceInMeta, type ArchetypeMode } from '../../../../../electron/shared/modelArchetypes'
 
 /**
  * 分镜行（镜头 / 参考卡）复用画布节点底栏（`InlineParameterBar`）时的**数据适配层**——只做两件事：
@@ -57,6 +58,21 @@ export function storyboardComposerMeta(target: ComposerTarget, entries: Readonly
 }
 
 /**
+ * 说了一个画幅，这一行（镜头 / 参考卡）会出来哪个——画面框、角标、行上那句话都读这一个，自己不再判。
+ * 有这一档 = 说的那个；没有 = 会发的那个，从落画布那份 meta 里读；`null` = 由模型自己定，说不准。
+ * 没有画幅可选、但带图的方式跟着图走，首帧图本来就按这一行的画幅出，算说的那个。
+ */
+export function storyboardSentAspect(said: string, row: ComposerTarget, option: ModelOption | null, mode: ArchetypeMode | null): string | null {
+  if (!mode || !readAspectRatioGeometry(said)) return said
+  const controls = aspectRatioControlsOf(mode.params)
+  const key = shapeControlKey(controls)
+  if (!key) return mode.slots.some((slot) => slot.kind !== 'audio_ref') ? said : null
+  if (placeAspectRatio({ aspect_ratio: said }, controls).outcome === 'placed') return said
+  const sent = authoredRatioOf(storyboardComposerMeta({ ...row, params: { ...row.params, aspect_ratio: said } }, composerEntryIndex(option))[key], controls)
+  return typeof sent === 'string' && readAspectRatioGeometry(sent) ? sent : null
+}
+
+/**
  * 底栏要渲染的控件：画布节点同一个函数（`resolveRenderedControls`）。分镜行还没有输入可算，参数按方案写明的方式
  * （面板顶上那组分镜方式），不按「没放图就是文生」现算——否则行头写着首帧、参数却是文生的（2026-11-12）。
  */
@@ -64,10 +80,11 @@ export function storyboardComposerControls(
   option: ModelOption | null,
   meta: Record<string, unknown>,
   kind: 'image' | 'video',
+  readMappings?: VendorMappingsReader,
 ): DynamicModelControl[] {
   if (!option) return []
   const plannedModeId = archetypeChoiceInMeta(meta).modeId
-  const controls = resolveRenderedControls(option, meta, kind === 'image', kind === 'video', { plannedModeId: typeof plannedModeId === 'string' ? plannedModeId : undefined })
+  const controls = resolveRenderedControls(option, meta, kind === 'image', kind === 'video', { plannedModeId: typeof plannedModeId === 'string' ? plannedModeId : undefined, readMappings })
   // 分镜行的时长住 durationSec（合计时长、时间轴都按它排，只收正秒数）：时长的「自动」档（-1）只在画布节点上出，
   // 分镜行的时长控件里没有这一档——点不出来，durationSec 就写不进 -1（D-1220-duration-auto）。
   return controls.map((control) => {
@@ -84,15 +101,15 @@ export type ComposerChange =
   | Readonly<{ kind: 'param'; key: string; value: string | number | boolean | null }>
 
 /**
- * 控件 → 分镜字段。比例控件按「这个模式唯一的比例控件」判（`aspectRatioControlKey`，落地那一层同一把尺），
- * 不按键名猜：Z-Image 的比例叫 `size`，Agnes 叫 `ratio`。
+ * 控件 → 分镜字段。定画面形状的那个控件按选项判（`shapeControlKey`，落地那一层同一把尺），
+ * 不按键名猜：Z-Image 的比例叫 `size`，Agnes 叫 `ratio`，Seedream 选 `1440x2560` 也就是选了竖屏。
  */
 export function storyboardComposerChange(
   control: Pick<ModelParameterControl, 'key' | 'type' | 'options'>,
   raw: string,
   controls: readonly DynamicModelControl[],
 ): ComposerChange {
-  const ratioKey = aspectRatioControlKey(aspectRatioControlsOf(controls.filter(isParameterControl)))
+  const ratioKey = shapeControlKey(aspectRatioControlsOf(controls.filter(isParameterControl)))
   if (control.key === ratioKey) return { kind: 'aspect', value: raw }
   const value = control.type ? parseControlInput(control as ModelParameterControl, raw) : raw
   // 视频时长只有一个家 durationSec：值过门（admitNumber），读得出秒数就写那里，不按 typeof 分流——

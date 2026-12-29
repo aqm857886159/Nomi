@@ -129,9 +129,11 @@ describe("transcript.read capability & MCP/Lane projection", () => {
 
   it("executes both read_transcript and find_transcript through the shared Lane/MCP adapter", async () => {
     const project = world!.projects[0] as { id: string };
+    const opened = readProject(project.id)!;
     await saveProject(project.id, {
+      kind: "content", baseRevision: opened.revision ?? 0,
       payload: {
-        ...((readProject(project.id)?.payload ?? {}) as Record<string, unknown>),
+        ...((opened.payload ?? {}) as Record<string, unknown>),
         timeline: { fps: 30, tracks: [] },
       },
     });
@@ -155,8 +157,8 @@ describe("transcript.read capability & MCP/Lane projection", () => {
           raw: {
             language: "en",
             segments: [
-              { start: 0, end: 2, text: "First hook sentence" },
-              { start: 2, end: 4, text: "Discount price offer" },
+              { start: 0, end: 2, text: "First hook sentence", words: [{ start: 0, end: 2, text: "First hook sentence" }] },
+              { start: 2, end: 4, text: "Discount price offer", words: [{ start: 2, end: 4, text: "Discount price offer" }] },
             ],
           },
         },

@@ -180,15 +180,24 @@ export function NomiAgentFigure({ place, pose = 'idle', facing = 'right', classN
   const { width, height, fullHeight } = resolveBrandFigureSize(place, pose)
   const look = FIGURE_POSES[pose]
   const move = cn('transition-transform ease-nomi-morph motion-reduce:transition-none', pose === 'failed' ? 'duration-nomi-fast' : 'duration-nomi-spatial')
-  const paper = <img src={brandFigureBodyUrl} alt="" draggable={false} className="block size-full max-w-none select-none" />
   const mask = `url("${brandFigureBodyUrl}")`
+  // 身子和耳朵各带各的暗边（贴着那条边暗下去一点：纸是插在边后面的，不是搁在线上）：耳朵收拢时，暗边跟着收，不在空处留一块灰。
+  const paper = (
+    <>
+      <img src={brandFigureBodyUrl} alt="" draggable={false} className="block size-full max-w-none select-none" />
+      <span
+        className="absolute inset-0 block"
+        style={{ background: `linear-gradient(transparent ${height * 0.8}px, rgba(0,0,0,.28) ${height}px)`, maskImage: mask, WebkitMaskImage: mask, maskSize: '100% 100%', WebkitMaskSize: '100% 100%' }}
+      />
+    </>
+  )
   return (
     <span
       aria-hidden="true"
       data-nomi-agent-face={pose}
       data-nomi-brand-place={place}
       data-board="figure.peek"
-      data-persona-stage={place === 'libraryFirstRun' ? undefined : 'live'}
+      data-persona-stage="live"
       className={cn('nomi-agent-figure', 'pointer-events-none relative block shrink-0 [clip-path:inset(-60px_-90px_0)]', className)}
       style={{ width, height }}
     >
@@ -196,19 +205,14 @@ export function NomiAgentFigure({ place, pose = 'idle', facing = 'right', classN
         <span className={cn('absolute bottom-0 left-0 block dark:brightness-[.88]', move)} style={{ width, height: fullHeight, transform: `translateY(${fullHeight - height}px)` }}>
           <span className={cn('absolute inset-0 block [transform-origin:55%_36%]', move)} style={{ transform: `rotate(${look.tilt}deg) scale(${look.stretch.join(',')})` }}>
             <span className="absolute inset-0 block drop-shadow-[0_2px_5px_rgba(70,48,26,.2)] dark:drop-shadow-[0_2px_5px_rgba(0,0,0,.5)]">
-              <span className="block size-full" style={{ clipPath: FIGURE_BASE_CLIP }}>{paper}</span>
+              <span className="relative block size-full" style={{ clipPath: FIGURE_BASE_CLIP }}>{paper}</span>
             </span>
             <span className={cn('absolute inset-0 block', move)} style={{ transformOrigin: FIGURE_EAR_ORIGIN, transform: `rotate(-14.5deg) scaleX(${look.ear}) rotate(14.5deg)` }}>
-              <span className="block size-full" style={{ clipPath: FIGURE_EAR_CLIP }}>{paper}</span>
+              <span className="relative block size-full" style={{ clipPath: FIGURE_EAR_CLIP }}>{paper}</span>
             </span>
             <svg viewBox={FIGURE_BODY_VIEWBOX} className="absolute inset-0 block size-full">
               {FIGURE_EYES.map((eye) => <FigureEye key={eye.x} eye={eye} pose={look} />)}
             </svg>
-            {/* 贴着那条边暗下去一点：纸是插在边后面的，不是搁在线上。 */}
-            <span
-              className="absolute inset-0 block"
-              style={{ background: `linear-gradient(transparent ${height * 0.8}px, rgba(0,0,0,.28) ${height}px)`, maskImage: mask, WebkitMaskImage: mask, maskSize: '100% 100%', WebkitMaskSize: '100% 100%' }}
-            />
           </span>
         </span>
       </span>

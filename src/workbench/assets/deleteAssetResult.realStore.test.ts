@@ -20,6 +20,7 @@ vi.mock('../project/workbenchProjectSession', () => ({
 import { deleteAssetResult } from './deleteAssetResult'
 import { removeAssetVersion } from './removeAssetVersion'
 import { __resetPendingAssetDeletionsForTests, listPersistedAssetDeletions, MAX_DELETE_ATTEMPTS, isAssetFileAwaitingTrash, releaseLoadedProjectAssetDeletions, sweepPersistedAssetDeletions } from './pendingAssetDeletions'
+import { useTimelineVersionStore } from '../timeline/versions/timelineVersionStore'
 
 const realFetch = globalThis.fetch
 beforeAll(async () => {
@@ -57,9 +58,10 @@ function setCanvas(result: GenerationNodeResult, history: GenerationNodeResult[]
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node(result, history)], edges: [], groups: [], selectedNodeIds: [] }, 'project-1')
 }
 
-function toggleGesture(): void {
+let editStepCounter = 0
+function editGesture(): void {
   const store = useGenerationCanvasStore.getState()
-  store.setNodeResultStackOpen('node-1', !store.nodes[0]?.resultStackOpen)
+  store.updateNodes([{ nodeId: 'node-1', patch: { title: `step-${++editStepCounter}` } }])
 }
 
 async function waitForEvictionWork(): Promise<void> {
@@ -70,6 +72,7 @@ describe('deleteAssetResult with the real canvas store', () => {
   beforeEach(async () => {
     setCanvas(image('a', 'nomi-local://asset/project-1/assets/generated/a.png'), [])
     __resetPendingAssetDeletionsForTests()
+    useTimelineVersionStore.setState({ rows: [], files: [] }) // 读过了，一版都没留过
     clearHistory()
     mocks.deleteFiles.mockReset()
     mocks.persistNow.mockReset()
@@ -81,12 +84,12 @@ describe('deleteAssetResult with the real canvas store', () => {
     const a = image('a', 'nomi-local://asset/project-1/assets/generated/a.png')
     const b = image('b', 'nomi-local://asset/project-1/assets/generated/b.png')
     setCanvas(a, [a, b])
-    for (let index = 0; index < 80; index += 1) toggleGesture()
+    for (let index = 0; index < 80; index += 1) editGesture()
 
     await deleteAssetResult(projectAsset('a'), loaded('project-1'))
     const oldestBeforeGesture = getOldestReachableUndoPosition()
     // An undo-creating gesture: it evicts an older step (not B's) from the full history.
-    toggleGesture()
+    editGesture()
     await waitForEvictionWork()
     expect(getOldestReachableUndoPosition()).toBeGreaterThan(oldestBeforeGesture)
     expect(mocks.deleteFiles).not.toHaveBeenCalled()
@@ -101,15 +104,15 @@ describe('deleteAssetResult with the real canvas store', () => {
     const a = image('a', 'nomi-local://asset/project-1/assets/generated/a.png')
     const b = image('b', 'nomi-local://asset/project-1/assets/generated/b.png')
     setCanvas(a, [a, b])
-    for (let index = 0; index < 80; index += 1) toggleGesture()
+    for (let index = 0; index < 80; index += 1) editGesture()
 
     await deleteAssetResult(projectAsset('a'), loaded('project-1'))
     // 79 more steps evict every step before B's; B's own step is now the oldest reachable one.
-    for (let index = 0; index < 79; index += 1) toggleGesture()
+    for (let index = 0; index < 79; index += 1) editGesture()
     await waitForEvictionWork()
     expect(mocks.deleteFiles).not.toHaveBeenCalled()
 
-    toggleGesture()
+    editGesture()
     await waitForEvictionWork()
     expect(mocks.deleteFiles).toHaveBeenCalledWith({ projectId: 'project-1', relativePaths: ['assets/generated/a.png'] })
   })
@@ -118,15 +121,15 @@ describe('deleteAssetResult with the real canvas store', () => {
     const a = image('a', 'nomi-local://asset/project-1/assets/generated/a.png')
     const b = image('b', 'nomi-local://asset/project-1/assets/generated/b.png')
     setCanvas(a, [a, b])
-    for (let index = 0; index < 80; index += 1) toggleGesture()
+    for (let index = 0; index < 80; index += 1) editGesture()
     pushUndoSnapshot()
 
     await deleteAssetResult(projectAsset('a'), loaded('project-1'))
-    for (let index = 0; index < 79; index += 1) toggleGesture()
+    for (let index = 0; index < 79; index += 1) editGesture()
     await waitForEvictionWork()
     expect(mocks.deleteFiles).not.toHaveBeenCalled()
 
-    toggleGesture()
+    editGesture()
     await waitForEvictionWork()
     expect(mocks.deleteFiles).toHaveBeenCalledWith({ projectId: 'project-1', relativePaths: ['assets/generated/a.png'] })
   })
@@ -157,13 +160,14 @@ describe('deleteAssetResult with the real canvas store', () => {
     const a = image('a', 'nomi-local://asset/project-1/assets/generated/a.png')
     const b = image('b', 'nomi-local://asset/project-1/assets/generated/b.png')
     setCanvas(a, [a, b])
-    toggleGesture()
+    editGesture()
+    const titleBeforeDelete = useGenerationCanvasStore.getState().nodes[0].title
     await deleteAssetResult(projectAsset('a'), loaded('project-1'))
     useGenerationCanvasStore.getState().undo()
     const node = useGenerationCanvasStore.getState().nodes[0]
     expect(node.history?.map((entry) => entry.id)).toEqual(['a', 'b'])
-    // 前一步（铺开）还在：撤销只退了删除这一步。
-    expect(node.resultStackOpen).toBe(true)
+    // 前一步（真实编辑）还在：撤销只退了删除这一步。
+    expect(node.title).toBe(titleBeforeDelete)
   })
 
   it('opening the project sweeps files left behind by an abrupt exit, but never one the canvas still shows', async () => {
@@ -216,10 +220,10 @@ describe('deleteAssetResult with the real canvas store', () => {
     const a = image('a', 'nomi-local://asset/project-1/assets/generated/a.png')
     const b = image('b', 'nomi-local://asset/project-1/assets/generated/b.png')
     setCanvas(a, [a, b])
-    for (let index = 0; index < 80; index += 1) toggleGesture()
+    for (let index = 0; index < 80; index += 1) editGesture()
     await deleteAssetResult(projectAsset('a'), loaded('project-1'))
     mocks.deleteFiles.mockRejectedValueOnce(new Error('EBUSY'))
-    for (let index = 0; index < 80; index += 1) toggleGesture()
+    for (let index = 0; index < 80; index += 1) editGesture()
     await waitForEvictionWork()
     expect(mocks.deleteFiles).toHaveBeenCalledTimes(1)
     expect(listPersistedAssetDeletions()).toEqual([{ source: 'asset-library', relativePath: 'assets/generated/a.png', failedAttempts: 1 }])
@@ -232,13 +236,13 @@ describe('deleteAssetResult with the real canvas store', () => {
   it('does not retry a failed library deletion on every later undo eviction', async () => {
     const a = image('a', 'nomi-local://asset/project-1/assets/generated/a.png')
     setCanvas(a, [a])
-    for (let index = 0; index < 80; index += 1) toggleGesture()
+    for (let index = 0; index < 80; index += 1) editGesture()
     await deleteAssetResult(projectAsset('a'), loaded('project-1'))
     mocks.deleteFiles.mockRejectedValueOnce(new Error('EBUSY'))
-    for (let index = 0; index < 80; index += 1) toggleGesture()
+    for (let index = 0; index < 80; index += 1) editGesture()
     await waitForEvictionWork()
     expect(mocks.deleteFiles).toHaveBeenCalledTimes(1)
-    toggleGesture()
+    editGesture()
     await waitForEvictionWork()
     expect(mocks.deleteFiles).toHaveBeenCalledTimes(1)
     expect(listPersistedAssetDeletions()).toEqual([{ source: 'asset-library', relativePath: 'assets/generated/a.png', failedAttempts: 1 }])
@@ -254,6 +258,7 @@ describe('version removal keeps the original file independently of references', 
     const a = image('a', 'nomi-local://asset/project-1/assets/generated/a.png')
     const b = image('b', 'nomi-local://asset/project-1/assets/generated/b.png')
     __resetPendingAssetDeletionsForTests()
+    useTimelineVersionStore.setState({ rows: [], files: [] }) // 读过了，一版都没留过
     clearHistory()
     setCanvas(a, [a, b])
     mocks.deleteFiles.mockReset()
@@ -274,7 +279,7 @@ describe('version removal keeps the original file independently of references', 
 
   it('keeps an unreferenced original after its undo step is evicted and the project closes', async () => {
     await removeVersion()
-    for (let index = 0; index < 90; index += 1) toggleGesture()
+    for (let index = 0; index < 90; index += 1) editGesture()
     await waitForEvictionWork()
     await releaseLoadedProjectAssetDeletions()
     expect(mocks.deleteFiles).not.toHaveBeenCalled()
@@ -294,6 +299,7 @@ describe('version removal keeps the original file independently of references', 
 describe('library deletion preserves a version while undo can restore it', () => {
   beforeEach(() => {
     __resetPendingAssetDeletionsForTests()
+    useTimelineVersionStore.setState({ rows: [], files: [] }) // 读过了，一版都没留过
     clearHistory()
     const a = image('a', 'nomi-local://asset/project-1/assets/generated/a.png')
     const b = image('b', 'nomi-local://asset/project-1/assets/generated/b.png')
@@ -330,7 +336,7 @@ describe('library deletion preserves a version while undo can restore it', () =>
     store.undo()
     const deletion = await deleteAssetResult(projectAsset('a'), loaded('project-1'))
     expect(deletion.deferredFileCount).toBe(1)
-    toggleGesture()
+    editGesture()
     await waitForEvictionWork()
     if (older) {
       expect(mocks.deleteFiles).not.toHaveBeenCalled()
@@ -371,7 +377,7 @@ describe('library deletion preserves a version while undo can restore it', () =>
 
   it('recycles once when the retaining step is evicted', async () => {
     await removeThenDelete()
-    for (let index = 0; index < 90; index += 1) toggleGesture()
+    for (let index = 0; index < 90; index += 1) editGesture()
     await waitForEvictionWork()
     expect(mocks.deleteFiles).toHaveBeenCalledExactlyOnceWith({ projectId: target.projectId, relativePaths: [target.relativePath] })
     await releaseLoadedProjectAssetDeletions()

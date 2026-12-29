@@ -19,19 +19,21 @@ import { LaneDomainFailure, type LaneToolExecutionContext, type OpenLaneOptions 
 import { laneDecisionFacts, laneFailureFromDecision } from '../shared/agentLane/laneFailureFromDecision'
 import { createDocumentLaneTools } from './laneDocumentTools'
 import { createCanvasLaneTools } from './laneCanvasTools'
+import { sentCanvasSelection } from './laneModelContext'
 import { createTimelineLaneTools } from './laneTimelineTools'
 import type { DesktopCanvasReadRuntime } from '../capabilityCore/canvasReadMainRuntime'
 import { canvasReadSurfaceRuntime } from '../capabilityCore/canvasReadSurfaceRuntime'
 import { createPiCanvasReadTransportAdapter } from '../capabilityCore/canvasReadTransportAdapters'
 import { createPiDocumentReadTransportAdapter } from '../capabilityCore/documentReadTransportAdapters'
 import { createPiDocumentWriteTransportAdapter, type PreparedDocumentWrite } from '../capabilityCore/documentWriteTransportAdapters'
-import { createPiCanvasWriteTransportAdapter, type PreparedCanvasWrite, } from '../capabilityCore/canvasWriteTransportAdapters'
+import { createPiCanvasWriteTransportAdapter, projectCanonicalCanvasDisplayArgs, type PreparedCanvasWrite, } from '../capabilityCore/canvasWriteTransportAdapters'
 import { createPiTimelineReadTransportAdapter, createPiTimelineWriteTransportAdapter } from '../capabilityCore/timelineTransportAdapters'
 import { createPiPhase4SurfaceTransportAdapter } from '../capabilityCore/phase4SurfaceTransportAdapters'
 import { createPiTranscriptReadTransportAdapter } from '../capabilityCore/transcriptReadTransportAdapters'
 import { createPiLibrarySearchTransportAdapter } from '../capabilityCore/skillSearchTransportAdapters'
 import { createPiSkillWriteTransportAdapter } from '../capabilityCore/skillWriteTransportAdapters'
-import { requestRenderer } from '../capabilityCore/rendererBridge'
+import { AREA_EDIT_OP, AREA_EDIT_WITHDRAW_OP, type AreaEditReply } from '../shared/agentCapabilities/areaEdit'
+import { requestRenderer, requestRendererDecision } from '../capabilityCore/rendererBridge'
 import type { PiGenerationTransportAdapter, ShotCandidateFacts } from '../capabilityCore/generationTransportAdapters'
 import { createLaneEditMemory } from './laneEditMemory'
 import { createLaneExtendedDesktopPorts, type LaneExtendedDesktopPortsInput } from './laneExtendedDesktopPorts'
@@ -180,6 +182,7 @@ export function createDesktopLaneTools(input: {
       },
     }),
     ...createCanvasLaneTools({
+      context: input.context,
       read: async (context) => resultOf(await readCanvas(context.toolCallId, context.signal), 'look_at_canvas'),
       write: (_value, context) => writeCanvas<CanvasWriteResult>(context, 'canvas write'),
       writeDirector: (_value, context) => writeCanvas<DirectorWriteResult>(context, 'stage_shot'),
@@ -250,6 +253,10 @@ export function createDesktopLaneTools(input: {
       }
       if (prepared || preparedDocuments.has(call.toolCallId)) approvedCalls.add(call.toolCallId)
     },
+    displayArgs: (toolCallId) => {
+      const prepared = preparedCanvases.get(toolCallId)
+      return prepared ? projectCanonicalCanvasDisplayArgs(prepared.call.args, prepared.invocation.input) : undefined
+    },
   }
   let installedFactory: ResidentGenerationAdapterFactory['factory'] | undefined
   let generation: PiGenerationTransportAdapter | undefined
@@ -265,6 +272,10 @@ export function createDesktopLaneTools(input: {
       }
       return generation
     }, context: input.context, modelDefaults: input.modelDefaults, availableModels: input.availableModels,
+    areaEdit: {
+      ask: (requestId, area) => requestRendererDecision(AREA_EDIT_OP, { projectId: input.binding.projectId, requestId, area }) as Promise<AreaEditReply>,
+      withdraw: (requestId) => requestRenderer(AREA_EDIT_WITHDRAW_OP, { projectId: input.binding.projectId, requestId }, 10_000),
+    },
     // 3D-BOX 花钱闸：generate 出卡前问渲染端唯一判据。
     directorPreviewBlocks: async (operationId: string, shotIds: readonly string[] | undefined, candidate: ShotCandidateFacts) => {
       const reply = await requestRenderer("director.preview-blocks", { projectId: input.binding.projectId, operationId, ...(shotIds ? { shotIds } : {}), candidateReferences: candidate.references, candidateDurations: candidate.durationSeconds }, 10_000) as { blocks?: unknown } | null
@@ -278,10 +289,8 @@ export function createDesktopLaneTools(input: {
       async modelInput(id, messages, captureSelection) {
         memory.modelInput(id, messages)
         if (!captureSelection) return
-        const { target, contextSnapshot } = input.context()
-        const ids = new Set(target?.kind === 'canvas' ? target.nodeIds : [])
-        for (const handle of contextSnapshot?.handles ?? []) if (handle.kind === 'canvasNode') ids.add(handle.targetId)
-        if (!ids.size) return
+        const ids = sentCanvasSelection(input.context())?.ids
+        if (!ids?.size) return
         const read = await readCanvas(randomUUID(), new AbortController().signal)
         if (!read?.ok) return
         const selected = selectedBodiesForAgent(canvasReadResultSchema.parse(read.result), ids)
@@ -291,6 +300,7 @@ export function createDesktopLaneTools(input: {
       approved: async (call, record, host) => { await toolLifecycle.approved(call, record, host); await extended.toolLifecycle.approved(call, record, host) },
       settled: (call) => { toolLifecycle.settled(call); extended.toolLifecycle.settled(call) },
       nothingToRevoke: (toolCallId) => extended.toolLifecycle.nothingToRevoke(toolCallId),
+      displayArgs: (toolCallId) => toolLifecycle.displayArgs?.(toolCallId) ?? extended.toolLifecycle.displayArgs(toolCallId),
     } satisfies Required<NonNullable<OpenLaneOptions['toolLifecycle']>>,
     dispose: () => {
       extended.dispose(); generation?.dispose()

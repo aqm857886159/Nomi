@@ -27,6 +27,10 @@ export class AssetImportError extends Error {
   }
 }
 
+export function isAssetDecodeRejection(error: unknown): error is AssetImportError & { readonly reason: 'decode-failed' } {
+  return error instanceof AssetImportError && error.code === 'capability_execution_failed' && error.reason === 'decode-failed'
+}
+
 export function unwrapAssetImportResult<T>(result: AssetImportResult<T>): T {
   if (!result || typeof result !== 'object' || Array.isArray(result) || typeof result.ok !== 'boolean') {
     throw new AssetImportError({ code: 'capability_execution_failed', reason: 'import-failed' })

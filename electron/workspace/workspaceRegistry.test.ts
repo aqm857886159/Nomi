@@ -160,6 +160,7 @@ describe("workspace registry", () => {
       ]),
     );
     const existsSpy = vi.spyOn(fs, "existsSync");
+    const readSpy = vi.spyOn(fs, "readFileSync");
 
     const entry = findRecentWorkspace(settingsRoot, "target-project");
 
@@ -168,33 +169,35 @@ describe("workspace registry", () => {
       rootPath: path.resolve(targetRoot),
       missing: false,
     });
-    expect(existsSpy).toHaveBeenCalledWith(registryPath);
+    expect(existsSpy).not.toHaveBeenCalledWith(registryPath);
+    expect(readSpy).toHaveBeenCalledWith(registryPath);
     expect(existsSpy).toHaveBeenCalledWith(path.resolve(targetRoot));
     expect(existsSpy).not.toHaveBeenCalledWith(path.resolve(slowRoot));
     existsSpy.mockRestore();
+    readSpy.mockRestore();
   });
 
-  it("removes a workspace reference without deleting the folder", () => {
+  it("removes a workspace reference without deleting the folder", async () => {
     const settingsRoot = makeTempDir();
     const workspaceRoot = makeTempDir();
     fs.writeFileSync(path.join(workspaceRoot, "script.md"), "hello");
     bindWorkspaceLocation(settingsRoot, binding("project-1", workspaceRoot, "Keep Folder"));
 
-    const entries = removeWorkspaceReference(settingsRoot, "project-1");
+    const entries = await removeWorkspaceReference(settingsRoot, "project-1");
 
     expect(entries).toEqual([]);
     expect(fs.existsSync(path.join(workspaceRoot, "script.md"))).toBe(true);
   });
 
-  it("rejects bindings without an explicit rootPath (the registry never copies a manifest's lastKnownRootPath)", () => {
+  it("rejects bindings without an explicit rootPath (the registry never copies a manifest's lastKnownRootPath)", async () => {
     const settingsRoot = makeTempDir();
 
     expect(() => bindWorkspaceLocation(settingsRoot, binding("project-1", ""))).toThrow(/rootPath/i);
-    expect(() => bindWorkspaceLocations(settingsRoot, [binding("project-1", "  ")])).toThrow(/rootPath/i);
+    await expect(bindWorkspaceLocations(settingsRoot, [binding("project-1", "  ")])).rejects.toThrow(/rootPath/i);
     expect(listRecentWorkspaces(settingsRoot)).toEqual([]);
   });
 
-  it("refuses to rebind an id whose registered folder still holds it (a copy), in single and batch form", () => {
+  it("refuses to rebind an id whose registered folder still holds it (a copy), in single and batch form", async () => {
     const settingsRoot = makeTempDir();
     const original = makeTempDir();
     const copy = makeTempDir();
@@ -210,7 +213,7 @@ describe("workspace registry", () => {
       thrown = error;
     }
     expect(workspaceFolderCopy(thrown)).toEqual({ projectName: "原片", originalRootPath: path.resolve(original) });
-    const batch = bindWorkspaceLocations(settingsRoot, [binding("project-1", copy, "原片")]);
+    const batch = await bindWorkspaceLocations(settingsRoot, [binding("project-1", copy, "原片")]);
     expect(batch.conflicts).toEqual([expect.objectContaining({ boundRootPath: path.resolve(original) })]);
     expect(fs.readFileSync(recentWorkspacesPath(settingsRoot), "utf8")).toBe(before);
   });
@@ -230,23 +233,23 @@ describe("workspace registry", () => {
 });
 
 describe("registry lock release under a transient Windows sharing violation", () => {
-  it("retries removing the lock directory instead of leaving it for the next call to spin on", () => {
+  it("retries removing the lock marker instead of leaving it for the next call to spin on", () => {
     const settingsRoot = makeTempDir();
     const lockDir = `${recentWorkspacesPath(settingsRoot)}.lock`;
-    const realRmdir = fs.rmdirSync.bind(fs);
+    const remove = fs.unlinkSync.bind(fs);
     let failures = 2;
-    const rmdirSpy = vi.spyOn(fs, "rmdirSync").mockImplementation(((target: fs.PathLike, options?: fs.RmDirOptions) => {
+    const release = vi.spyOn(fs, "unlinkSync").mockImplementation(target => {
       if (path.resolve(String(target)) === path.resolve(lockDir) && failures > 0) {
         failures -= 1;
-        throw Object.assign(new Error(`EPERM: operation not permitted, rmdir '${lockDir}'`), { code: "EPERM" });
+        throw Object.assign(new Error(`EPERM: operation not permitted, unlink '${lockDir}'`), { code: "EPERM" });
       }
-      return realRmdir(target, options);
-    }) as typeof fs.rmdirSync);
+      return remove(target);
+    });
 
     bindWorkspaceLocation(settingsRoot, binding("project-1", makeTempDir()));
 
     expect(failures).toBe(0);
     expect(fs.existsSync(lockDir)).toBe(false);
-    rmdirSpy.mockRestore();
+    release.mockRestore();
   });
 });

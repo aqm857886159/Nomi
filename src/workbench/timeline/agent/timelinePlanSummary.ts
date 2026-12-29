@@ -40,7 +40,7 @@ function trimmed(was: TimelineClip, now: TimelineClip): Record<Extract<Miss, { k
  * 聊天回执里那几句，说给人看，不出帧数和编号。只念改动名单和「没照要求」那几处，不看操作：
  * 名单上没有的不说，说出来的位置、秒数、段数都是时间轴上现在的。
  */
-export function timelinePlanLines(changes: readonly TimelineChange[], misses: readonly Miss[], { fps, aspects = DEFAULT_TIMELINE_PROFILE.aspects }: Pick<TimelineState, 'fps' | 'aspects'>, t: PlanTranslate): string[] {
+export function timelinePlanLines(changes: readonly TimelineChange[], misses: readonly Miss[], { fps, aspects = DEFAULT_TIMELINE_PROFILE.aspects }: Pick<TimelineState, 'fps' | 'aspects'>, t: PlanTranslate, clipLabel?: (clip: TimelineClip) => string): string[] {
   const say = (suffix: Sentence, values?: Record<string, unknown>) => t(`timelineEditor.agentPlan.${suffix}`, values)
   const seconds = (frames: number) => timelineSeconds(frames, fps)
   const time = (frame: number) => timelineTimecodePrecise(frame, fps)
@@ -49,13 +49,18 @@ export function timelinePlanLines(changes: readonly TimelineChange[], misses: re
   // 叫它原来的名字；没名字的不拿编号顶。切开过的说是第几段。
   const known = new Map(changes.flatMap((change): [string, Item][] => 'was' in change && change.kind !== 'seam' ? [[change.was.id, change.was]] : []))
   const partOf = new Map(changes.flatMap((change) => change.kind === 'cut' ? change.pieces.map((piece, index): [string, number] => [piece.id, index + 1]) : []))
+  const clipText = (clip: TimelineClip): string => (clipLabel ? clipLabel(clip) : clip.label).trim()
   const wholeName = (item: Item): string => {
     const old = known.get(item.id) ?? item
-    return (isClip(old) ? old.label : old.text) || say('untitled')
+    return (isClip(old) ? clipText(old) : old.text) || say('untitled')
   }
   const nameOf = (item: Item): string => partOf.has(item.id) ? say('part', { clip: wholeName(item), number: partOf.get(item.id) }) : wholeName(item)
   const names = (items: readonly Item[]) => items.map((item) => say('named', { clip: nameOf(item) })).join('')
   const followed = (line: string, follow: TimelineChange['follow']) => follow ? say(follow === 'closed' ? 'thenClose' : 'thenOpen', { change: line }) : line
+
+  /** 换到了哪一行，接在挪、放那一句后面。 */
+  const onRow = (line: string, sound: boolean, layer: number | undefined): string => layer === undefined ? line
+    : sound ? say('rowSound', { change: line, number: layer + 1 }) : say(layer === 0 ? 'rowMain' : layer > 0 ? 'rowOver' : 'rowUnder', { change: line })
 
   const missed = new Map(misses.map((miss) => [`${miss.item.id} ${miss.kind}`, miss]))
   const missLine = (miss: Miss): string => {
@@ -112,12 +117,12 @@ export function timelinePlanLines(changes: readonly TimelineChange[], misses: re
 
   // 重拍的还叫原来的名字：写「X」换成「X」，看不出换没换。
   const swapLine = (was: TimelineClip, now: TimelineClip): string => {
-    const [clip, source] = [nameOf(now), now.label || say('untitled')]
+    const [clip, source] = [nameOf(now), clipText(now) || say('untitled')]
     if (was.sourceNodeId && was.sourceNodeId === now.sourceNodeId) return say('replaceRetake', { clip })
     return clip === source ? say('replaceNamesake', { clip }) : say('replace', { clip, source })
   }
 
-  const clipEdited = ({ was, now, asked, follow }: Change<'edited' | 'moved'> & { was: TimelineClip; now: TimelineClip }): string[] => {
+  const clipEdited = ({ was, now, asked, follow, layer }: Change<'edited' | 'moved'> & { was: TimelineClip; now: TimelineClip }): string[] => {
     const clip = nameOf(now)
     const swapped = !sameSource(was, now)
     const cut = trimmed(was, now)
@@ -148,7 +153,7 @@ export function timelinePlanLines(changes: readonly TimelineChange[], misses: re
     return [
       ...(swapped ? [kept(swapLine(was, now))] : []),
       ...(slid ? [kept(say('replaceWindow', { clip, seconds: seconds(now.offsetStartFrame) }))] : trims(was, now, follow)),
-      ...(miss ? [missLine(miss)] : asked?.moved && now.startFrame !== was.startFrame ? [say('move', { clip, time: time(now.startFrame) })] : []),
+      ...(miss ? [missLine(miss)] : asked?.moved && (now.startFrame !== was.startFrame || layer !== undefined) ? [onRow(say('move', { clip, time: time(now.startFrame) }), now.type === 'audio', layer)] : []),
       ...(sound.length > 0 ? [say('audio', { clip, changes: sound.join(' · ') })] : []),
       ...picture,
     ]
@@ -197,9 +202,10 @@ export function timelinePlanLines(changes: readonly TimelineChange[], misses: re
         }
         const placed = items.flatMap((one) => takeMiss(one, 'place') ?? []).map(missLine)
         const trimmedAfter = items.flatMap((one) => takeMiss(one, 'length') ?? []).map(missLine)
-        const line = items.length > 1 ? [say('placeMany', { count: items.length, seconds: seconds(items.reduce((sum, one) => sum + lengthOf(one), 0)) })]
+        const landed = (line: string) => onRow(line, item.type === 'audio', change.layer)
+        const line = items.length > 1 ? [landed(say('placeMany', { count: items.length, seconds: seconds(items.reduce((sum, one) => sum + lengthOf(one), 0)) }))]
           // 停在哪、要的是哪，一句话说完。
-          : placed.length > 0 ? [] : [say('place', { clip: nameOf(item), start: time(item.startFrame), end: time(item.endFrame) })]
+          : placed.length > 0 ? [] : [landed(say('place', { clip: nameOf(item), start: time(item.startFrame), end: time(item.endFrame) }))]
         return [...line, ...placed, ...trimmedAfter]
       }
       case 'removed': {
@@ -211,6 +217,23 @@ export function timelinePlanLines(changes: readonly TimelineChange[], misses: re
       case 'seam':
         if (!change.asked && !change.was) along.transitionsAdded += 1
         return seamLines(change)
+      case 'aspect': {
+        const formatGroup = (key: 'aspectBarsTopBottom' | 'aspectBarsLeftRight' | 'aspectBarsBoth' | 'aspectCropped', clips: readonly TimelineClip[]) =>
+          clips.length > 0 ? [say(key, { count: clips.length, clips: clips.map(nameOf).join(say('aspectClipSeparator')) })] : []
+        const topBottom = change.impacted.filter(({ impact }) => impact.kind === 'bars' && impact.edges === 'top-bottom').map(({ clip }) => clip)
+        const leftRight = change.impacted.filter(({ impact }) => impact.kind === 'bars' && impact.edges === 'left-right').map(({ clip }) => clip)
+        const both = change.impacted.filter(({ impact }) => impact.kind === 'bars' && impact.edges === 'both').map(({ clip }) => clip)
+        const cropped = change.impacted.filter(({ impact }) => impact.kind === 'crop').map(({ clip }) => clip)
+        const impacts = [
+          ...formatGroup('aspectBarsTopBottom', topBottom),
+          ...formatGroup('aspectBarsLeftRight', leftRight),
+          ...formatGroup('aspectBarsBoth', both),
+          ...formatGroup('aspectCropped', cropped),
+        ]
+        return [impacts.length > 0
+          ? say('aspectWithImpact', { aspect: change.toAspect, impacts: impacts.join(say('aspectImpactSeparator')) })
+          : say('aspectChanged', { aspect: change.toAspect })]
+      }
       default: {
         const { was, now, asked } = change
         if (isClip(was) && isClip(now)) {

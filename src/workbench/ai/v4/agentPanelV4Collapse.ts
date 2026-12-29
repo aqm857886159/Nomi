@@ -77,25 +77,37 @@ function toolGroupFor(receipts: readonly ToolReceipt[], t: Translate): V4FlowIte
   }
 }
 
-/** 相邻同名的收据切成若干段；只有 ≥2 的那段才折。 */
-function emitTools(receipts: readonly ToolReceipt[], t: Translate, out: V4FlowItem[]): void {
-  let run: ToolReceipt[] = []
-  const flush = (): void => {
+/**
+ * 相邻同名的收据切成若干段；只有 ≥2 的那段才折。
+ *
+ * 一轮落定后还没做成的那一次自己占一行，原因就写在这一行上、只写一次（2026-12-27：此前行上一句、底下红条又一句，
+ * 两处都截断）。整段都没成 = 同一堵墙的复读，并进这一行计数，原因取第一次撞上的那句。
+ * 说不出原因的仍是普通收据：行尾已经写着「失败」。
+ */
+function emitTools(receipts: readonly ToolReceipt[], unresolved: ReadonlySet<ToolReceipt>, t: Translate): V4FlowItem[] {
+  const out: V4FlowItem[] = []
+  const flush = (run: readonly ToolReceipt[]): void => {
     if (!run.length) return
-    if (run.length === 1) out.push({ kind: 'tool', receipt: run[0]! })
-    else out.push(toolGroupFor(run, t))
-    run = []
+    const last = run[run.length - 1]!
+    const allFailed = run.every((receipt) => receipt.status === 'output-error')
+    const told = unresolved.has(last) ? (allFailed ? run.find((receipt) => receipt.summary) : last.summary ? last : undefined) : undefined
+    if (told) {
+      if (!allFailed) flush(run.slice(0, -1))
+      out.push({ kind: 'tool-failed', receipt: { ...told, summary: told.summary! }, count: allFailed ? run.length : 1 })
+    } else out.push(run.length === 1 ? { kind: 'tool', receipt: last } : toolGroupFor(run, t))
   }
+  let run: ToolReceipt[] = []
   for (const receipt of receipts) {
     if (receipt.rereadAfterHandEdit) {
-      flush()
+      flush(run); run = []
       out.push({ kind: 'tool', receipt })
       continue
     }
-    if (run.length && groupKey(run[0]!) !== groupKey(receipt)) flush()
+    if (run.length && groupKey(run[0]!) !== groupKey(receipt)) { flush(run); run = [] }
     run.push(receipt)
   }
-  flush()
+  flush(run)
+  return out
 }
 
 /** 他自己叫停、或关了软件停下的那一步。不是没成：收起的那一行写停在哪、怎么接着来，不挂红条。 */
@@ -108,7 +120,7 @@ function unfinishedLine(unfinished: readonly ToolReceipt[], t: Translate): { lab
   const failed = unfinished.filter(receipt => !stoppedByUser(receipt))
   if (!failed.length) return {}
   const name = failed[0]!.label
-  return { failed: failed.length === 1 ? t('agentPanelV4.processFailed', { name }) : t('agentPanelV4.processFailedMany', { count: failed.length, name }) }
+  return { failed: failed.length === 1 ? t('agentPanelV4.processFailed', { name }) : t('agentPanelV4.processFailedMore', { count: failed.length, name }) }
 }
 
 /** One process per work stretch. Assistant text remains visible even before a call. */
@@ -145,19 +157,6 @@ export function collapseV4Flow(
               || stretch.some(item => item.kind === 'thinking' ? item.streaming === true
                 : item.kind === 'assistant' && item.status === 'streaming')))
     const work = stretch.filter(item => item.kind !== 'assistant')
-    // Thinking is one process-level disclosure, never a receipt between tools.
-    // Keep original receipt indices for actions; merging thoughts must not reindex tools.
-    const grouped: V4FlowItem[] = []
-    emitTools(receipts, t, grouped)
-    const details = grouped.map(item => ({ item, index: index + stretch.findIndex(entry =>
-      item.kind === 'tool-group' ? entry.kind === 'tool' && entry.receipt === item.receipts[0]
-        : item.kind === 'tool' && entry.kind === 'tool' && entry.receipt === item.receipt) }))
-    const thoughts = stretch.filter(item => item.kind === 'thinking')
-    const text = thoughts.map(item => item.text).filter(Boolean).join('\n\n')
-    if (!running && text) details.unshift({
-      item: { kind: 'thinking', label: t('agentPanelV4.thinkingDone'), meta: '', text, streaming: false },
-      index: index + stretch.findIndex(item => item.kind === 'thinking'),
-    })
     const attempts = receipts.filter(receipt => !receipt.rereadAfterHandEdit)
     // An unsuccessful attempt counts as a retry only if the same operation was attempted again.
     const retried = attempts.filter((receipt, at) => receipt.status === 'output-error'
@@ -173,29 +172,22 @@ export function collapseV4Flow(
       && !attempts.slice(at + 1).some(next => retryKey(next) === retryKey(receipt)))
     const duration = turn ? (running ? timing!.elapsedSeconds : (Date.parse(turn.updatedAt) - Date.parse(turn.createdAt)) / 1000) : undefined
     const elapsed = duration !== undefined && Number.isFinite(duration) ? `${Math.max(0, Math.round(duration))}s` : undefined
-    // 终态失败的红条**挂在出错那一行下面**，不在对话流里另起一块
-    // （定稿 #4「失败留原行不弹窗」；组件自己的契约注释也写着「它跟着收据或任务卡走，不是独立积木」）。
-    // 过程行一直收着（2026-12-27：一轮十几个工具里有一步没成，整段自己摊开，把回答挤下去一屏）；
-    // 是哪一步没成，写在收起的那一行上，点开才是红条和重来。
-    const unresolvedSet = new Set(unfinished.filter(receipt => !stoppedByUser(receipt)))
-    const withErrors: { item: V4FlowItem; index: number }[] = []
-    for (const detail of details) {
-      withErrors.push(detail)
-      const owned = detail.item.kind === 'tool' ? (unresolvedSet.has(detail.item.receipt) ? [detail.item.receipt] : [])
-        : detail.item.kind === 'tool-group' ? detail.item.receipts.filter(receipt => unresolvedSet.has(receipt))
-          : []
-      // 一组里只挂**第一条**没解决的：后面几次是同一堵墙的复读，把同一句话抄 N 遍不是信息。
-      // 一行只说**一句**：折成一组的那几次里，说的是这一行自己印着的那个原因（第一条失败——
-      // 后面几次是同一堵墙的复读）。行上印一句、行下再印另一句，会让人以为是两件事。
-      const spoken = detail.item.kind === 'tool-group' ? detail.item.reason : undefined
-      // 先问「这一行有没有**没解决**的失败」，再问「说得出原因吗」。反过来会让一组里
-      // 那条已经被后继解决掉的失败原因（行上印着的那句）在回合中途又变出一条红条。
-      const reason = owned.length > 0 ? (spoken || owned[0]!.summary) : undefined
-      const failure = owned[0]?.failure
-      // **没有原因就不挂这一条**：行尾已经写着「失败」，再挂一条只复述行标签的红条
-      // （「停止任务」）等于把一个动作名说成一个原因——一句没有行动价值的话（R2）。
-      if (reason) withErrors.push({ item: { kind: 'error', reason, ...(failure ? { failure } : {}) }, index: detail.index })
+    // Thinking is one process-level disclosure, never a receipt between tools.
+    // Keep original receipt indices for actions; merging thoughts must not reindex tools.
+    const unresolved = unfinished.filter(receipt => !stoppedByUser(receipt))
+    const details: { item: V4FlowItem; index: number }[] = []
+    let taken = 0
+    for (const item of emitTools(receipts, new Set(unresolved), t)) {
+      const first = receipts[taken]!
+      details.push({ item, index: index + stretch.findIndex(entry => entry.kind === 'tool' && entry.receipt === first) })
+      taken += item.kind === 'tool-group' || item.kind === 'tool-failed' ? item.count : 1
     }
+    const thoughts = stretch.filter(item => item.kind === 'thinking')
+    const text = thoughts.map(item => item.text).filter(Boolean).join('\n\n')
+    if (!running && text) details.unshift({
+      item: { kind: 'thinking', label: t('agentPanelV4.thinkingDone'), meta: '', text, streaming: false },
+      index: index + stretch.findIndex(item => item.kind === 'thinking'),
+    })
     // 回合中说重试（2026-09-21 用户拍板②）：摘要一句「第 N 次尝试」，展开才见那句灰字。
     const attempt = running && retried.length > 0 ? retried.length + 1 : 0
     out.push({
@@ -210,7 +202,7 @@ export function collapseV4Flow(
           ? t('agentPanelV4.processSummaryWithRetries', { count: retried.length, tools: receipts.length })
           : t('agentPanelV4.processSummary', { count: receipts.length }),
       ...unfinishedLine(unfinished, t),
-      ...(elapsed ? { elapsed } : {}), details: withErrors,
+      ...(elapsed ? { elapsed } : {}), details,
       segments: work.flatMap(item => item.kind === 'thinking' ? [item.meta || item.label] : []),
     })
     out.push(...stretch.filter(item => item.kind === 'assistant'))

@@ -5,7 +5,7 @@ import { createTimelineExportManifest } from '../export/exportApi'
 import type { LocalTimeline } from '../export/timelineMedia'
 import { normalizePayload } from '../project/projectNormalize'
 import { readCurrentWorkbenchProjectPayload, restoreWorkbenchProjectPayload } from '../project/workbenchProjectSession'
-import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
+import { pictureRows, type TimelineClip, type TimelineState } from '../timeline/timelineTypes'
 import { useWorkbenchStore } from '../workbenchStore'
 import { workbenchStoreLifetime } from '../workbenchStoreLifetime'
 import { selectCompositionResolution, selectCompositionQuality, selectViewedAspect, withFirstVisualAspect } from '../timeline/composition'
@@ -17,6 +17,7 @@ function clip(type: TimelineClip['type'], sourceAspectRatio?: number): TimelineC
 }
 
 const store = useWorkbenchStore.getState
+const mainRow = () => pictureRows(store().timeline)[0].clips
 const commit = (item: TimelineClip) => {
   expect(applyAdoption(createWorkbenchAdoptionPorts(), { kind: 'place', clips: [{ clip: item, startFrame: 0 }] }).ok).toBe(true)
 }
@@ -30,7 +31,7 @@ describe('first visual clip sets the project preview and export aspect', () => {
       shots: [{ index: 1, durationSec: 1, anchorIds: [], prompt: 'A square still' }],
     })).not.toBeNull()
     commit({ ...clip('image', 1), url: 'opening.png' })
-    expect(store().timeline.tracks[0].clips.map(item => item.id)).toEqual(['image'])
+    expect(mainRow().map(item => item.id)).toEqual(['image'])
     const { manifest } = createTimelineExportManifest({
       projectId: 'w1-e', timeline: store().timeline as TimelineState as LocalTimeline, aspectRatio: selectViewedAspect(store()),
       resolution: selectCompositionResolution(store()), quality: selectCompositionQuality(store()),
@@ -48,7 +49,7 @@ describe('first visual clip sets the project preview and export aspect', () => {
     ['video', 16 / 9, '16:9'],
   ] as const)('matches the first %s with source ratio %s to %s', (type, sourceRatio, expected) => {
     commit(clip(type, sourceRatio))
-    expect(store().timeline.tracks.find(track => track.id === `${type}Track`)?.clips).toHaveLength(1)
+    expect(mainRow()).toHaveLength(1)
     expect(selectViewedAspect(store())).toBe(expected)
     expect(store().timeline.aspectAuthority).toBe('auto-first-visual')
   })
@@ -86,7 +87,7 @@ describe('first visual clip sets the project preview and export aspect', () => {
     restoreWorkbenchProjectPayload(saved)
     commit(clip('image', 1))
     expect(selectViewedAspect(store())).toBe('16:9')
-    expect(store().timeline.tracks[0].clips).toHaveLength(1)
+    expect(mainRow()).toHaveLength(1)
   })
 
   it('restores the matched ratio after reopening without matching a legacy timeline on load', () => {

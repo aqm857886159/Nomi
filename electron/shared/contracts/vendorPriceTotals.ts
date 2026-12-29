@@ -77,10 +77,17 @@ function bucketLabel(bucket: Bucket): string {
 }
 
 /**
- * `countRough`：把粗估也加进来，只给印给人看、自己就写着「约」的地方用：这条片子拍完大约多少、拆一条长片先问他的那张卡。
- * 判断和扣减都不传它——粗估在那里照旧算估不出。
+ * 一份报价落进哪个桶、按原生单位是多少（不换算）。粗估 / 估不出 / 没价目 → null。
  */
-export function sumPricesByUnit(items: readonly PricedItem[], options: { countRough?: true } = {}): PriceTotals {
+export function priceBucketAmount(item: PricedItem): { bucket: PriceBucketKey; amount: number } | null {
+  const price = item.price;
+  if (!price || price.kind === "unknown" || price.kind === "rough") return null;
+  return price.unit === "usd"
+    ? { bucket: "usd", amount: price.usd }
+    : { bucket: `credits:${item.vendorKey}`, amount: price.credits };
+}
+
+export function sumPricesByUnit(items: readonly PricedItem[]): PriceTotals {
   const buckets = new Map<PriceBucketKey, Bucket>();
   let unknownCount = 0;
   let includesLowerBound = false;
@@ -88,12 +95,12 @@ export function sumPricesByUnit(items: readonly PricedItem[], options: { countRo
     const price = item.price;
     // 本机跑（本地 ComfyUI）：已知不要钱——不进任何单位的桶（不让 0 美元搅乱换算），也不算「估不出」。
     if (price?.kind === "local") continue;
-    if (!price || price.kind === "unknown" || (price.kind === "rough" && !options.countRough)) {
+    if (!price || price.kind === "unknown" || price.kind === "rough") {
       unknownCount += 1;
       continue;
     }
     if (price.kind === "lower-bound") includesLowerBound = true;
-    const key: PriceBucketKey = price.unit === "usd" ? "usd" : `credits:${item.vendorKey}`;
+    const key = priceBucketAmount(item)!.bucket;
     const existing = buckets.get(key);
     const bucket: Bucket = existing ?? {
       key,

@@ -1,0 +1,24 @@
+{
+  "name": "自定义助手登记表按键合并与手填优先",
+  "subject": "mcp.custom-profile-registry",
+  "lifecycle": "host",
+  "authority_kind": "writer",
+  "trust_domain": "main",
+  "fact_kind": "durable",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/capabilityCore/mcpCustomProfiles.ts",
+    "symbol": "updateProfile"
+  },
+  "write_api": [
+    {
+      "path": "electron/capabilityCore/mcpCustomProfiles.ts",
+      "symbol": "updateProfile"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "parity_test": "electron/capabilityCore/mcpConfig.test.ts",
+  "since": "2026-12-26",
+  "notes": "updateProfile 在同一租约内重读原始数组，只按键注册或移除。检测只补缺，监听只观察。读取失败不能按空表覆盖，展示投影不能回写。 合同 docs/fixes/2026-12-26-mcp-profile-registry.root-cause.json。"
+}

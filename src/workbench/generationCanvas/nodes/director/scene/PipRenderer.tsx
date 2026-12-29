@@ -1,7 +1,8 @@
 /**
- * [INPUT]: 依赖 react、three、@react-three/fiber 的 useThree/useFrame、@sparkjsdev/spark 的 SparkRenderer、../DirectorEditorContext 的 useDirectorStoreApi、./SceneRegistryContext、
+ * [INPUT]: 依赖 react、three、@react-three/fiber 的 useThree/useFrame、@sparkjsdev/spark 的 SparkRenderer、../DirectorEditorContext 的 useDirectorStoreApi / DirectorCardFrameContext、./SceneRegistryContext、
  *          ./sceneRefs 的 isEditorOnly、./cameraMath（cameraQuaternion / THREE_CAMERA_FLIP）、./pipCamera（PipRect / pipCameraIdOf）、./environment/SparkHost 的 DIRECTOR_SPARK_RENDERER_NAME、
  *          ../model/cameraCoordinateSpace / sceneObjectGraph 的机位世界变换；临时可见性、SparkRenderer.autoUpdate 与渲染器状态在 finally 恢复
+ *          退出时用 fitPreviewStageSize 限定尺寸，在原场景经 captureFrame 按小窗机位取一帧，不改变调度
  * [OUTPUT]: 对外提供 PipRenderer：每帧在主画布的一块剪裁矩形里用目标机位再渲染一遍场景（editor-only 与辅助物体不画）
  * [POS]: director/scene 的画中画渲染（清单 §2.5 V7）：同一个 WebGL 上下文、同一份场景图，scissor + viewport 内嵌渲染，
  *        不另起渲染器；矩形由 DOM 侧 PipViewport 量好写进 ref。播放/录制中与导演视图（followProgram）跟节目机位，精修停止时显示预览机位；没有机位 → 不画（DOM 盖黑场）。
@@ -11,7 +12,9 @@ import React from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { SparkRenderer } from '@sparkjsdev/spark'
-import { useDirectorStoreApi } from '../DirectorEditorContext'
+import { fitPreviewStageSize } from '../../../../preview/previewStageLayout'
+import { DirectorCardFrameContext, useDirectorStoreApi } from '../DirectorEditorContext'
+import { exportAspectRatio } from '../model/cameraLens'
 import { DIRECTOR_SPARK_RENDERER_NAME } from './environment/SparkHost'
 import { cameraQuaternion, THREE_CAMERA_FLIP } from './cameraMath'
 import { pipCameraIdOf, type PipRect } from './pipCamera'
@@ -27,6 +30,22 @@ export function PipRenderer({ rectRef, followProgram = false }: { rectRef: React
   const pipCamera = React.useMemo(() => new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 2000), [])
   const previousViewport = React.useMemo(() => new THREE.Vector4(), [])
   const previousScissor = React.useMemo(() => new THREE.Vector4(), [])
+
+  const card = React.useContext(DirectorCardFrameContext)
+  React.useImperativeHandle(card, () => async () => {
+    const state = store.getState()
+    const cameraId = pipCameraIdOf(state, { followProgram })
+    if (!cameraId) return null
+    // 小窗量到的画幅优先。收起时仍按小窗的导出画幅使用同一机位。
+    const rect = rectRef.current
+    const edge = 480
+    const ratio = rect && rect.width > 0 && rect.height > 0
+      ? rect.width / rect.height
+      : (exportAspectRatio(state.project.exportRatio) ?? 16 / 9)
+    const size = fitPreviewStageSize({ containerWidth: edge, containerHeight: edge, ratioWidth: ratio * edge, ratioHeight: edge })
+    const frame = await registry.captureFrame({ cameraId, ...size, burnLabels: false })
+    return frame?.dataUrl ?? null
+  }, [followProgram, rectRef, registry, store])
 
   useFrame(() => {
     const rect = rectRef.current

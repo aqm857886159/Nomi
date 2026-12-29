@@ -47,7 +47,92 @@ function agentRevision(): DirectorProject {
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
 
+const acceptingProject = (receipt: () => Promise<boolean>) =>
+  async (writeNode: () => boolean) => writeNode() && receipt()
+
 describe('director editor persistence is one rule for every layout', () => {
+  it('does not write or clear a dirty edit if the project has already lost ownership', async () => {
+    const editor = openEditor()
+    try {
+      handEdit(editor.store)
+      expect(await editor.persistence.saveForExit({ readOnly: false, flushProject: async () => false })).toBe(false)
+      expect(editor.written).toHaveLength(0)
+      expect(editor.persistence.isDirty()).toBe(true)
+    } finally { editor.close() }
+  })
+
+  it('exits after a clean read or a successful save, without writing the node twice', async () => {
+    const editor = openEditor()
+    const flushProject = vi.fn(acceptingProject(async () => true))
+    try {
+      expect(await editor.persistence.saveForExit({ readOnly: true, flushProject })).toBe(true)
+      expect(flushProject).not.toHaveBeenCalled()
+      expect(await editor.persistence.saveForExit({ readOnly: false, flushProject })).toBe(true)
+      expect(editor.written).toHaveLength(0)
+      handEdit(editor.store)
+      expect(await editor.persistence.saveForExit({ readOnly: true, flushProject })).toBe(false)
+      expect(editor.written).toHaveLength(0)
+      expect(await editor.persistence.saveForExit({ readOnly: false, flushProject })).toBe(true)
+      vi.advanceTimersByTime(DIRECTOR_AUTOSAVE_IDLE_MS)
+      expect(editor.written).toHaveLength(1)
+      expect(flushProject).toHaveBeenCalledTimes(2)
+    } finally { editor.close() }
+  })
+
+  it('keeps a failed node write dirty, then retries a missing or rejected project receipt without another history entry', async () => {
+    const editor = openEditor()
+    const flushProject = vi.fn(async () => true).mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('disk'))
+    const exit = () => editor.persistence.saveForExit({ readOnly: false, flushProject: acceptingProject(flushProject) })
+    try {
+      handEdit(editor.store)
+      vi.spyOn(editor.written, 'push').mockImplementationOnce(() => { throw new Error('node') })
+      await expect(exit()).rejects.toThrow('node')
+      expect(editor.persistence.isDirty()).toBe(true)
+      expect(flushProject).not.toHaveBeenCalled()
+      expect(await exit()).toBe(false)
+      await expect(exit()).rejects.toThrow('disk')
+      expect(await exit()).toBe(true)
+      expect(editor.written).toHaveLength(1)
+      expect(cameraCount(editor.written[0]!)).toBe(1)
+    } finally { editor.close() }
+  })
+
+  it('an older receipt cannot close over a later edit even after the idle save has cleared dirty', async () => {
+    const editor = openEditor()
+    try {
+      handEdit(editor.store)
+      let release!: (ok: boolean) => void
+      const receipt = new Promise<boolean>((resolve) => { release = resolve })
+      const pending = editor.persistence.saveForExit({ readOnly: false, flushProject: acceptingProject(() => receipt) })
+      expect(editor.written).toHaveLength(1)
+      handEdit(editor.store)
+      vi.advanceTimersByTime(DIRECTOR_AUTOSAVE_IDLE_MS)
+      expect(editor.persistence.isDirty()).toBe(false)
+      release(true)
+      expect(await pending).toBe(false)
+      expect(await editor.persistence.saveForExit({ readOnly: false, flushProject: acceptingProject(async () => true) })).toBe(true)
+      expect(editor.written.map(cameraCount)).toEqual([1, 2])
+    } finally { editor.close() }
+  })
+
+  it('keeps an unfinished motion or video recording open, including one started while saving', async () => {
+    const editor = openEditor()
+    try {
+      handEdit(editor.store)
+      const state = editor.store.getState()
+      expect(state.startRecording(state.activeScene().cameras[0]!.id)).toBe(true)
+      const flushProject = vi.fn(acceptingProject(async () => true))
+      expect(await editor.persistence.saveForExit({ readOnly: false, flushProject })).toBe(false)
+      expect(flushProject).not.toHaveBeenCalled()
+      state.cancelRecording()
+      const pending = editor.persistence.saveForExit({ readOnly: false, flushProject })
+      state.setVideoRecording({ current: 0, total: 10 })
+      expect(await pending).toBe(false)
+      state.setVideoRecording(null)
+      expect(await editor.persistence.saveForExit({ readOnly: false, flushProject })).toBe(true)
+    } finally { editor.close() }
+  })
+
   it('an Agent write that lands while the editor is open is persisted once and never overwritten by the idle save', () => {
     const editor = openEditor()
     handEdit(editor.store)

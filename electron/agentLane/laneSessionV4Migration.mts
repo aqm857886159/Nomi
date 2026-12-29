@@ -13,9 +13,7 @@
 //      `nomi.ui.trace`）与主对话叶节点解耦，并以父先于子的拓扑顺序输出 `SessionManager` v3 内容；
 //   3. `upgradeV4SessionFileIfNeeded(filePath, laneName)`：活动会话打开时原子替换成标准 `SessionManager` v3 文件并收紧 `0o600`。
 import { randomUUID } from 'node:crypto';
-import { readFile, rm, writeFile } from 'node:fs/promises';
-import { renameWithRetry } from '../jsonFile.js';
-import { hardenLaneSessionFile, LANE_FILE_MODE } from './laneFileSystem.mjs';
+import { readPrivateLaneFile, replacePrivateLaneFile } from './laneFileSystem.mjs';
 import { LANE_TRACE_REDACTIONS_NOTE } from './laneTraceRedaction.mjs';
 
 export const LANE_TRACE_CUSTOM_TYPES: ReadonlySet<string> = new Set([
@@ -547,20 +545,15 @@ export function convertV4SessionContentToV3(content: string, laneName?: string):
 }
 
 export async function upgradeV4SessionFileIfNeeded(filePath: string, laneName?: string): Promise<boolean> {
-  const content = await readFile(filePath, 'utf8');
+  const current = await readPrivateLaneFile(filePath);
+  if (!current) throw new Error('agent_lane_conversation_missing');
+  const content = current.data;
   const firstNewline = content.indexOf('\n');
   const firstLine = (firstNewline === -1 ? content : content.slice(0, firstNewline)).replace(/\r$/, '');
   const header = parseAnyLaneSessionHeader(firstLine);
   if (!header || header.format !== 'v4') return false;
   const converted = convertV4SessionContentToV3(content, laneName);
   if (!converted.migrated) return false;
-  const tempPath = `${filePath}.${randomUUID()}.v3.tmp`;
-  try {
-    await writeFile(tempPath, converted.v3Content, { mode: LANE_FILE_MODE, flag: 'wx' });
-    await renameWithRetry(tempPath, filePath);
-    await hardenLaneSessionFile(filePath);
-  } finally {
-    await rm(tempPath, { force: true }).catch(() => undefined);
-  }
+  await replacePrivateLaneFile(filePath, converted.v3Content, current.identity);
   return true;
 }
