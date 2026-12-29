@@ -40,6 +40,37 @@
 
 ---
 
+## 2026-12-29 增补 · sandbox-runtime 0.0.83 静态接口对照
+
+仅此节描述当前接入。原文 §2、§3 的示例、平台结论与实测属于 0.0.75。`package.json:235–237` 锁定 sandbox-runtime 0.0.83 和 pi-coding-agent 1.10.0。后者不再附原 sandbox 示例，改查 `dist/core/tools/bash.d.ts:38,75–83` 及 `bash.js:290` 的 operations 委托。下文 M、T、C 分别为已装 `@anthropic-ai/sandbox-runtime/dist/sandbox/` 下的 `sandbox-manager.js`、`sandbox-manager.d.ts`、`sandbox-config.js`。L 为 `electron/agentLane/laneCodingSandbox.mts`，同目录文件以下用文件名。
+
+### 四列表
+
+| 它提供 | 我们用了 | 我们另写了 | 我们拆散了 |
+|---|---|---|---|
+| 平台识别、初始化和重置（T:156–158,269） | `laneNativeDesktop.mts:36–65` 向 L:205–247 注入正式管理器 | 项目目录及审批状态由宿主决定（L:89–118） | 未另写初始化器 |
+| 命令字符串包装、参数数组包装和可选进程接口（T:182–186,240–245） | Bash 只取字符串包装（L:258–286） | 宿主管理命令超时、输出与取消（L:263–293） | Windows 接口未接，见下表 |
+| 目录和网络策略（C:584–835） | L:218–226 传项目策略与随包资源 | 宿主区分项目数据和其他文件（L:106–117） | 沿用运行时的系统策略和代理 |
+
+### 参考实现逐层对照
+
+| 层 | 它怎么做 | 我们怎么做 | 判定 | 若没想到补在哪个阶段前 |
+|---|---|---|---|---|
+| 工具 | [0.0.75](https://github.com/anthropics/sandbox-runtime/blob/v0.0.75/src/sandbox/sandbox-manager.ts#L1641-L1651) 和 [0.0.83](https://github.com/anthropics/sandbox-runtime/blob/v0.0.83/src/sandbox/sandbox-manager.ts#L2936-L2946) 均在 Windows 拒绝字符串包装。默认后端用 `wrapWithSandboxArgv`（M:2269–2276,2303–2310） | Windows 仍注册 Bash（`laneCodingTools.mts:16–23,184–197`）。若初始化成功且获准的 Bash 到达 L:261，包装会在 L:263 启动子进程前报错 | 没想到，旧版已有的条件性缺口 | Windows 沙箱 Bash 对接或宣称支持前。尚未补，不能以 active 或 PowerShell 通过代签 |
+| 控制流 | M:813–850,916–928,1394–1401,2766–2779 区分平台支持、依赖可用和关闭 | L:214–247 区分不支持与初始化失败，成功后关闭调用 reset。`laneNativeDesktop.mts:62–65` 也清理组装失败 | 一致 | — |
+| 观测与测试 | T:240–266 提供状态查询与诊断 | `laneNativeDesktop.mts:42,60–61` 和 `laneHost.mts:310` 分离日志与界面原因码。`tests/agent-runtime/lane-native-desktop.test.mts:48–75` 覆盖 PowerShell 审批与组装失败清理 | 有意不同，给创作者显示原因码对应的操作提示，底层诊断留本机 | — |
+| 安全 | C:807–835,904–916 定义文件策略和后端 | `laneNativeApproval.ts:21–40` 仅给 Bash 传沙箱状态。PowerShell 不借用 Bash 的状态，按现有策略拒绝或逐次确认 | 有意不同，原生工具需按实际执行环境审批 | — |
+
+裁剪同登记。此处只核受控命令执行，不涉及对话转录、会话存储、模型上下文、费用和宿主扩展注册。未启动沙箱，未改权限，也未把历史测试当成当前实测。
+
+### 逐字段裁决
+
+- L:123–126,214–235、T:47–65,86–109,157–158,182,269。`isSupportedPlatform()` 与 `reset()` 无入参。`initialize` 只传 `runtimeConfig`，不传 `sandboxAskCallback`，`enableLogMonitor` 默认 false；不传额外读取例外、Windows 授权进度回调或 `windowsMxcSdk`。`wrapWithSandbox` 只传原命令，未传 `binShell/customConfig/abortSignal/options`，不用 `commandId/commandText`。L:282 监听的是子进程取消，不能据此推断包装期间也被取消。
+- L:89–118,218–226、C:60–66,807–835。`filesystem.allowWrite` 取项目目录和 `/tmp`，`denyRead` 取设置及敏感目录，`denyWrite` 含工程内部目录和敏感文件，使用上游仍接受的字符串形式。不传 `allowRead/disabled/allowGitConfig`。
+- L:117,219、C:584–799。`network.allowedDomains` 来自调用方，缺省空列表。`deniedDomains` 固定空列表，不另加域名规则。以下均不传，沿 SDK 默认处理。`deniedDomainReasons/strictAllowlist/deniedResolvedAddresses`、`allowUnixSockets/allowAllUnixSockets/allowLocalBinding/allowMachLookup`、`httpProxyPort/socksProxyPort/mitmProxy/parentProxy`、`filterRequest/allowPlaintextHeaderSet/stripResponseHeaders/refuseOpaqueTunnels/requireHostMatch/ambiguousRequestTarget/tlsTerminate`。
+- L:161–194、C:883–958,1003–1071。只在对应文件存在时提供 `javaAgentJarPath`、Linux 的 `seccomp.applyPath` 或 Windows 的 `windows.srtWin.path`。不传 `windows.backend`，沿用 srt-win；不用 `sandboxUser/sublayerGuid/wfpSublayerGuid/proxyPortRange`。不传 `credentials/ignoreViolations/ripgrep/mandatoryDenySearchDepth/allowPty/bwrapPath/socatPath/git`，不启用 `enableWeakerNestedSandbox/allowNestedUserNamespaces/enableWeakerNetworkIsolation/allowAppleEvents`。
+- 其余管理接口（T:159–181,183–268）未进入生产适配面。未另接依赖检查、配置热更、单命令网络列表、诊断存储或进程后端。`getProxyPort` 用于测试关闭状态（`tests/agent-runtime/lane-close-resources.test.mts:19`）。[0.0.82 的 MXC](https://github.com/anthropics/sandbox-runtime/releases/tag/v0.0.82) 和 [0.0.83 的 SDK 注入](https://github.com/anthropics/sandbox-runtime/releases/tag/v0.0.83) 均为可选能力，当前未选用。
+
 ## 2. R29 四列表 · `@anthropic-ai/sandbox-runtime`
 
 **先说实查结论**（R5，2026-09-07 从 npm registry 与解包实核）：

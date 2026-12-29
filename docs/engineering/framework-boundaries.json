@@ -361,7 +361,7 @@
       ],
       "version": "0.0.75",
       "fourColumnTable": "docs/research/2026-09-07-pi-coding-tools-layer.md",
-      "why": "2026-09-07 用户拍板：「沙箱机制它肯定有设计，权限设计里肯定有，直接把它抄过来应该就够了」。pi 自带的 sandbox 示例用的就是这个包（examples/extensions/sandbox/index.ts），所以 OS 级沙箱不自研——我们只出策略（allowWrite / denyRead / allowedDomains），一行 seatbelt/bwrap 参数都不写。",
+      "why": "2026-09-07 用户拍板：「沙箱机制它肯定有设计，权限设计里肯定有，直接把它抄过来应该就够了」。历史 pi 示例采用此包，当前改查 pi 的 BashOperations 插槽与运行时源码，所以 OS 级沙箱不自研——我们只出策略（allowWrite / denyRead / allowedDomains），一行 seatbelt/bwrap 参数都不写。",
       "referenceConformance": {
         "doc": "docs/research/2026-09-07-pi-coding-tools-layer.md",
         "upstreamVersion": "0.0.75",
@@ -372,13 +372,13 @@
           "观测与测试",
           "安全"
         ],
-        "note": "参考实现 = pi 自带的 sandbox 示例（examples/extensions/sandbox/index.ts，它 pin 的是 0.0.26）与 sandbox-runtime 0.0.75 的公共面。九层里裁掉转录渲染/会话/上下文/模型与花费/扩展 API 五层：那个包不碰它们（裁剪写死在 layers，不是省略）。逐层对照见文档 §3。"
+        "note": "0.0.75 是上次登记基准。0.0.83 静态对照见同文 2026-12-29 增补，Windows 已初始化时的 Bash 参数数组接口尚未接入，保留版本提醒。沿用工具、控制流、观测与测试、安全四层。"
       },
       "capabilities": [
         {
           "id": "os-level-sandbox",
-          "provides": "OS 级文件系统与网络围栏：macOS sandbox-exec、Linux bubblewrap、Windows（alpha）srt-win + WFP。SandboxManager.initialize / wrapWithSandbox / reset 是全部公共面。",
-          "evidence": "@anthropic-ai/sandbox-runtime@0.0.75 dist/index.d.ts:1 `export { SandboxManager }`；dist/sandbox/sandbox-manager.d.ts:36-80 `ISandboxManager`；README §Platform Support（macOS sandbox-exec / Linux bubblewrap / Windows alpha）",
+          "provides": "SandboxManager 提供操作系统级文件和网络隔离。Nomi 使用 isSupportedPlatform / initialize / wrapWithSandbox / reset。字符串包装只适用 macOS 和 Linux，Windows 的参数数组接口未接入。",
+          "evidence": "@anthropic-ai/sandbox-runtime@0.0.83 dist/index.d.ts:1；dist/sandbox/sandbox-manager.d.ts:156-186,240-269；dist/sandbox/sandbox-manager.js:2269-2276；electron/agentLane/laneCodingSandbox.mts:205-235,258-263",
           "scope": [
             "electron/agentLane/"
           ],
@@ -479,12 +479,12 @@
       "packages": [
         "@modelcontextprotocol/server"
       ],
-      "version": "2.3.0",
-      "fourColumnTable": "docs/plan/2026-10-05-mcp-official-sdk.md",
+      "version": "2.5.0",
+      "fourColumnTable": "docs/research/2026-12-29-mcp-server-reference-conformance.md",
       "referenceConformance": {
-        "doc": "docs/research/2026-12-12-mcp-server-reference-conformance.md",
-        "verifiedAt": "2026-12-17",
-        "upstreamVersion": "2.3.0",
+        "doc": "docs/research/2026-12-29-mcp-server-reference-conformance.md",
+        "verifiedAt": "2026-12-29",
+        "upstreamVersion": "2.5.0",
         "layers": [
           "工具",
           "会话",
@@ -495,14 +495,14 @@
           "观测与测试",
           "安全"
         ],
-        "note": "参考实现 = @modelcontextprotocol/server@2.3.0（Server / McpServer / StdioServerTransport / createMcpHandler / serveStdio / fromJsonSchema / validateHostHeader）+ @modelcontextprotocol/node@2.1.1（NodeStreamableHTTPServerTransport / localhostHostValidation / localhostOriginValidation）+ @modelcontextprotocol/client@2.3.0。九层裁掉「转录渲染」（服务端 SDK 只定义协议消息与结果契约，不负责 UI/终端转录渲染；MCP App HTML widget 归「扩展 API」与「上下文」资源）；「模型与花费」聚焦服务端采样、elicitation 与付费授权边界。另单节实核 2.3.0 已内含 2026-07-28 无状态 Streamable HTTP 而 SEP-2640 Skills 为 2.4.0 新增、OTel/outputSchema 自动序列化为 2.5.0 新增，并检出 12 类「没想到」缺口绑定后续阶段前置门。"
+        "note": "以 server、client 与 core 2.5.0、node 2.1.2 安装包源码映射及上游 v2.5.0 变更为据。按八层核对，服务端不承担转录渲染。新发现 Protocol.use 可承接部分请求级胶合，须先保住连接认证、领域审批、错误码与取消。不将技能扩展、2026-07-28 或 OpenTelemetry 计为已启用。"
       },
-      "why": "2026-10-05 MCP 协议重做（docs/plan/2026-10-05-mcp-official-sdk.md）：协议握手、版本协商、JSON-RPC 路由/分帧、StdioServerTransport / StreamableHTTPServerTransport、Server Instructions 与 Elicitation 均归官方 TypeScript SDK（@modelcontextprotocol/server@2.3.0）；Skills (SEP-2640) 等 2.5.0+ 新能力记入升级债。Nomi 只写工具目录投影、审批闸与领域投影，禁止在 mcpProtocol.ts / mcpHttpServer.ts 之外手写原始 JSON-RPC 分帧；除边界正则外，跨文件底层协议导出限制以 TS 边界与 mcpProtocol.ts 唯一宿主为准。",
+      "why": "官方 Server 与 Transport 管握手、协商、分帧、路由和取消。Nomi 保留同一动态目录、宿主签名、项目租约、审批与结果投影。禁止在 mcpProtocol.ts / mcpHttpServer.ts 之外手写协议分帧，低层协议导出仍由 TS 边界与 mcpProtocol.ts 唯一宿主约束。原始接入设计见 docs/plan/2026-10-05-mcp-official-sdk.md。",
       "capabilities": [
         {
           "id": "protocol-and-jsonrpc-framing",
           "provides": "Server / McpServer (@modelcontextprotocol/server) owns JSON-RPC 2.0 handshake, capability/version negotiation, request routing, id correlation, cancellation, and ServerOptions.instructions; raw custom JSON-RPC framing is forbidden outside mcpProtocol.ts / mcpHttpServer.ts.",
-          "evidence": "https://modelcontextprotocol.io/specification; @modelcontextprotocol/server@2.3.0 dist/index.d.cts (Server, McpServer, ServerOptions.instructions); electron/capabilityCore/mcpProtocol.ts#createNomiMcpServer; electron/capabilityCore/mcpHttpServer.ts#startMcpHttpServer",
+          "evidence": "https://github.com/modelcontextprotocol/typescript-sdk/blob/v2.5.0/packages/server/src/server/server.ts; @modelcontextprotocol/server@2.5.0 Server.setRequestHandler / Server.projectCallToolResult; electron/capabilityCore/mcpProtocol.ts#createNomiMcpServer; electron/capabilityCore/mcpPassiveDiscovery.ts#catalogServerOptions",
           "scope": [
             "electron/capabilityCore/"
           ],
@@ -511,7 +511,7 @@
               "id": "raw-custom-jsonrpc-framing",
               "pattern": "(?:Content-Length:|createInterface\\([^)]*stdin|mcpStdioLine|mcpArgValidation|mcpRequestRegistry|JSON\\.stringify\\(\\{\\s*jsonrpc|\\bjsonrpc\\s*:\\s*['\"]2\\.0['\"])",
               "capacityFile": "scripts/mcp-jsonrpc-literal-cap.json",
-              "why": "在官方 SDK 之外手写原始 JSON-RPC 分帧、Content-Length 解析、自研请求账本或新增 jsonrpc: '2.0' 字面量，会绕过 SDK Server / Transport 的版本协商、取消传播与读缓冲上限。存量 17 处生产字面量受 scripts/mcp-jsonrpc-literal-cap.json 容量上限严格只减不增约束。"
+              "why": "在官方 SDK 之外手写原始 JSON-RPC 分帧、Content-Length 解析、自研请求账本或新增 jsonrpc: '2.0' 字面量，会绕过 SDK Server / Transport 的版本协商、取消传播与读缓冲上限。mcpAppWidget.ts 中的 3 处生产字面量受 scripts/mcp-jsonrpc-literal-cap.json 容量上限严格只减不增约束。"
             },
             {
               "id": "hand-rolled-jsonrpc-method-dispatch",
@@ -522,8 +522,8 @@
         },
         {
           "id": "stdio-and-streamable-http-transports",
-          "provides": "StdioServerTransport (@modelcontextprotocol/server/stdio), StreamableHTTPServerTransport / NodeStreamableHTTPServerTransport (@modelcontextprotocol/node), and createMcpHandler own transport framing and localhost Host/Origin validation.",
-          "evidence": "https://modelcontextprotocol.io/specification/2025-11-25/basic/transports; @modelcontextprotocol/server@2.3.0 dist/stdio.d.cts (StdioServerTransport); @modelcontextprotocol/server@2.3.0 dist/index.d.cts (ServerOptions, createMcpHandler, validateHostHeader, validateOriginHeader)",
+          "provides": "StdioServerTransport (@modelcontextprotocol/server/stdio) and NodeStreamableHTTPServerTransport (@modelcontextprotocol/node) own framing. The Node adapter provides explicit localhostHostValidation and localhostOriginValidation middleware.",
+          "evidence": "https://github.com/modelcontextprotocol/typescript-sdk/blob/v2.5.0/packages/middleware/node/src/streamableHttp.ts; @modelcontextprotocol/node@2.1.2, @modelcontextprotocol/server@2.5.0/stdio, @modelcontextprotocol/client@2.5.0; electron/capabilityCore/mcpHttpServer.ts:96-98,120-149; electron/capabilityCore/mcpHttpForwarder.ts:29-31,65-69",
           "scope": [
             "electron/capabilityCore/"
           ],
@@ -543,7 +543,7 @@
         {
           "id": "elicitation-and-server-instructions",
           "provides": "Official MCP Elicitation (elicitation/create form & URL modes) and ServerOptions.instructions standardize HITL prompts and server guidance across clients.",
-          "evidence": "https://modelcontextprotocol.io/specification; @modelcontextprotocol/server@2.3.0 dist/index.d.cts (ElicitRequestParams, ServerOptions.instructions); electron/capabilityCore/mcpElicitation.ts#createElicitationClient",
+          "evidence": "https://github.com/modelcontextprotocol/typescript-sdk/blob/v2.5.0/packages/server/src/server/server.ts; @modelcontextprotocol/server@2.5.0 Server.elicitInput / ServerOptions.instructions; electron/capabilityCore/mcpElicitation.ts#createElicitationClient; electron/capabilityCore/mcpPassiveDiscovery.ts#catalogServerOptions",
           "scope": [
             "electron/capabilityCore/"
           ],

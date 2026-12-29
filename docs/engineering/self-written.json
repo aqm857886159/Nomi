@@ -7997,8 +7997,8 @@
       ],
       "alternativesChecked": [
         {
-          "name": "pi 没有旧格式迁移的需要，也没有导入旧转录的接口",
-          "source": "docs/research/2026-09-07-pi-reference-implementation-conformance.md"
+          "name": "pi 1.10 的 SessionManager 迁移自己的 v1、v2 会话条目。Nomi 的旧转录另按消息和自定义条目导入",
+          "source": "node_modules/@earendil-works/pi-coding-agent/dist/core/session-manager.js:75"
         }
       ],
       "whyNotIntegrated": "领域约束：用户有旧版本落下的对话历史，不能丢。这是一次性代码，迁移窗口结束后整体删除，登记成待替换（实为待删）以免被当成长期自写。",
@@ -8023,8 +8023,8 @@
           "source": "electron/agentLane/laneTrace.mts:1"
         },
         {
-          "name": "pi 的遥测 span 契约（默认关，不是运行日志）",
-          "source": "docs/research/2026-09-07-pi-reference-implementation-conformance.md"
+          "name": "pi-ai 1.10 的 span 在未传 telemetry 时使用空上下文。Nomi 的轨迹从会话条目重建",
+          "source": "node_modules/@earendil-works/pi-ai/dist/telemetry.js:129"
         }
       ],
       "whyNotIntegrated": "视图不是第二个写者：原始 pi 消息仍是唯一文本权威；脱敏与回执关联是领域约束（隐私承诺、画布写入回执与撤销）。",
@@ -8130,8 +8130,8 @@
           "source": "infra/feedback-worker/src/worker.mjs:3"
         },
         {
-          "name": "OpenTelemetry error.type 等通行字段（字段命名已对齐，未引入 SDK）",
-          "source": "docs/plan/2026-10-01-generation-result-reasons.md"
+          "name": "参考 OpenTelemetry error.type 的分类语义。生成失败事件使用限定的 class 和 code，未引入该 SDK",
+          "source": "docs/engineering/direction-checks/2026-12-06-error-taxonomy-one-owner.md:42"
         },
         {
           "name": "浏览器标准 Event Timing（INP 同口径）与 Long Animation Frames：采集直接用，没有自写剖析器；分档表与告知范围版本是我们的领域约束",
@@ -8164,8 +8164,8 @@
           "source": "https://nx.dev/docs/features/ci-features/affected"
         },
         {
-          "name": "分类器为什么按概念表对照而不是补文件名",
-          "source": "docs/audit/2026-10-01-scripts-validation-judgement-structure-review.md"
+          "name": "画布显示改动按概念登记中的实现文件和写入口选完整验收，新增子目录另核归类",
+          "source": "scripts/validation-policy.mjs:317"
         },
         {
           "name": "Git 两端 name-status diff（供给文件与增删改名状态，现已接入）",
@@ -8237,8 +8237,8 @@
           "source": "https://www.electronjs.org/docs/latest/api/web-request"
         },
         {
-          "name": "为什么是一个文件而不是各层各写：评审 B1 就是各写造成的（连接层少判端口）",
-          "source": "docs/engineering/direction-checks/2026-10-10-walk-network-allowlist.md"
+          "name": "历史方案（2026-10-10）B1 记录连接层曾漏判端口，用于说明为何共用一套放行判断",
+          "source": "https://github.com/aqm857886159/Nomi/blob/e298514816299bf02b2ef6d4aa80a5ee7817e648/docs/engineering/direction-checks/2026-10-10-walk-network-allowlist.md#L7-L19"
         }
       ],
       "whyNotIntegrated": "领域约束：付费走查的放行语义由「授权供应商的 API 基址 + 成品下载域名」决定，要在 Node 的 fetch / http(s) / 连接层与 Chromium 同时执行同一个答案；现成匹配器只覆盖其中一层。判定只有 30 行，不值得再引入依赖。",
@@ -8256,7 +8256,7 @@
       ],
       "alternativesChecked": [
         {
-          "name": "官方 MCP TypeScript SDK v2（@modelcontextprotocol/server 2.3.0、@modelcontextprotocol/client 2.3.0、@modelcontextprotocol/node 2.1.1：Server、StdioServerTransport、Client、StdioClientTransport、StreamableHTTPClientTransport、NodeStreamableHTTPServerTransport）",
+          "name": "官方 MCP TypeScript SDK v2（@modelcontextprotocol/server 2.5.0、@modelcontextprotocol/client 2.5.0、@modelcontextprotocol/node 2.1.2：Server、StdioServerTransport、Client、StdioClientTransport、StreamableHTTPClientTransport、NodeStreamableHTTPServerTransport）",
           "source": "https://ts.sdk.modelcontextprotocol.io/v2/"
         },
         {
@@ -8282,7 +8282,7 @@
       ],
       "alternativesChecked": [
         {
-          "name": "官方 MCP TypeScript SDK v2（@modelcontextprotocol/server 2.3.0、@modelcontextprotocol/client 2.3.0：Server、StdioServerTransport、StreamableHTTPClientTransport）",
+          "name": "官方 MCP TypeScript SDK v2（@modelcontextprotocol/server 2.5.0、@modelcontextprotocol/client 2.5.0：Server、StdioServerTransport、StreamableHTTPClientTransport）",
           "source": "https://ts.sdk.modelcontextprotocol.io/v2/"
         },
         {
@@ -8294,8 +8294,8 @@
           "source": "https://github.com/geelen/mcp-remote"
         }
       ],
-      "whyNotIntegrated": "SDK 没有、只有 Nomi 需要：（1）mcpProtocol.ts（0 处原始 jsonrpc: '2.0' 字面量，共用 jsonRpcErrorResponse 复用 SDK JSONRPC_VERSION）已将握手、路由与通知交给官方 SDK Server，仅在其外保留动态 zh/en 工具目录与标题（catalogServerOptions）、校验前参数容忍与信封校验（guardMcpTransport / tolerateToolArguments，须在 SDK 强制要求对象 arguments 前运行）、连接级认证门（-32001）、唯一付费确认入口（createGenerationGateConfirmation / dispatchMcpToolCall）与跨工具/资源/提示的在途计数（SessionServer._wrapHandler / inFlightCount）；（2）mcpInstanceBoot.ts（432 行；PR #2246 已删 createLauncherLocale / runWithLiveInstance）负责裸 Node 库指纹发现（instance.json / instance-<hash>.json）、跨库/心跳陈旧/旧版 v1 的 ≤10s 快速失败、单一安装根判定（nomiInstallRoot / isSameNomiInstall）、缺省启动命令解析（resolveDefaultAppCommand）与后台冷启单飞/退避/熔断（MAX_FAILED_EXITS=3、CIRCUIT_COOLDOWN_MS=30s），SDK 传输层默认服务端已可达且不处理桌面项目库隔离；（3）mcpHttpForwarder.ts（唯一受控转发入口）直接组合官方 StdioServerTransport 与 StreamableHTTPClientTransport，仅补齐客户端签名 proof 校验（verifyMcpClient；未签名/伪造立即回 -32001，不拉起、不挂起）、严格目标 URL 护栏（ForwarderTargetRefused + redirect: 'error'）、关闭头/体超时的 undici 回环 dispatcher、POST connection: close（防复用已死 keep-alive socket）与离线被动发现（answerPassiveRequest）。",
-      "revisitWhen": "官方 MCP SDK 原生提供校验前参数钩子、统一付费审批拦截或全部调用方迁至 ProtocolError 后可移除 jsonRpcErrorResponse；或各外部宿主不再需要 stdio 转发壳与库指纹冷启发现时复查删除对应模块"
+      "whyNotIntegrated": "2.5.0 的实验性 Protocol.use 可以逐方法在参数校验前介入，尚不能覆盖所有入站请求的身份校验或替代领域审批。现有职责与可收敛处见 docs/research/2026-12-29-mcp-server-reference-conformance.md。（1）mcpProtocol.ts（0 处原始 jsonrpc: '2.0' 字面量，共用 jsonRpcErrorResponse 复用 SDK JSONRPC_VERSION）已将握手、路由与通知交给官方 SDK Server，仅在其外保留动态 zh/en 工具目录与标题（catalogServerOptions）、校验前参数容忍与信封校验（guardMcpTransport / tolerateToolArguments，须在 SDK 强制要求对象 arguments 前运行）、连接级认证门（-32001）、唯一付费确认入口（createGenerationGateConfirmation / dispatchMcpToolCall）与跨工具/资源/提示的在途计数（SessionServer._wrapHandler / inFlightCount）；（2）mcpInstanceBoot.ts（432 行；PR #2246 已删 createLauncherLocale / runWithLiveInstance）负责裸 Node 库指纹发现（instance.json / instance-<hash>.json）、跨库/心跳陈旧/旧版 v1 的 ≤10s 快速失败、单一安装根判定（nomiInstallRoot / isSameNomiInstall）、缺省启动命令解析（resolveDefaultAppCommand）与后台冷启单飞/退避/熔断（MAX_FAILED_EXITS=3、CIRCUIT_COOLDOWN_MS=30s），SDK 传输层默认服务端已可达且不处理桌面项目库隔离；（3）mcpHttpForwarder.ts（唯一受控转发入口）直接组合官方 StdioServerTransport 与 StreamableHTTPClientTransport，仅补齐客户端签名 proof 校验（verifyMcpClient；未签名/伪造立即回 -32001，不拉起、不挂起）、严格目标 URL 护栏（ForwarderTargetRefused + redirect: 'error'）、关闭头/体超时的 undici 回环 dispatcher、POST connection: close（防复用已死 keep-alive socket）与离线被动发现（answerPassiveRequest）。",
+      "revisitWhen": "下次改请求入口或升级 SDK 前，比较 Protocol.use 能否承接逐方法参数容忍及在途计数，保留入站认证和错误语义。官方 MCP SDK 原生提供统一付费审批拦截或全部调用方迁至 ProtocolError 后可移除 jsonRpcErrorResponse；或各外部宿主不再需要 stdio 转发壳与库指纹冷启发现时复查删除对应模块"
     },
     {
       "id": "mcp-domain-glue",
@@ -8320,7 +8320,7 @@
       ],
       "alternativesChecked": [
         {
-          "name": "官方 MCP TypeScript SDK v2（@modelcontextprotocol/server 2.3.0 / @modelcontextprotocol/client 2.3.0：fromJsonSchema、ResourceNotFoundError、Client + StdioClientTransport / StreamableHTTPClientTransport）",
+          "name": "官方 MCP TypeScript SDK v2（@modelcontextprotocol/server 2.5.0 / @modelcontextprotocol/client 2.5.0：fromJsonSchema、ResourceNotFoundError、Client + StdioClientTransport / StreamableHTTPClientTransport）",
           "source": "https://ts.sdk.modelcontextprotocol.io/v2/"
         },
         {
@@ -8540,8 +8540,8 @@
           "source": "https://knip.dev"
         },
         {
-          "name": "门岗账本：每道门岗红过几次、真问题 / 纸面 / 误报各占多少",
-          "source": "docs/audit/2026-10-01-gate-ledger.md"
+          "name": "历史方案（2026-10-01）50 个已合并 PR 的门岗失败统计，按修复提交分类，仅限这批样本",
+          "source": "https://github.com/aqm857886159/Nomi/blob/fa58ab4d409b4cee80d01405e11c69809498d0b2/docs/audit/2026-10-01-gate-ledger.md#L5-L35"
         }
       ],
       "whyNotIntegrated": "规则内容是 Nomi 自己的领域合同（交付、花钱、数据安全、设计系统），自写理由成立；检查引擎按用户 10-22 批的方向（docs/audit/2026-10-22-gate-family-direction.md）逐步换成现成工具（TypeScript / ESLint / dependency-cruiser / node:test）。替换进度由门岗退役线 SM-gates 的 B1–B3 批次和 12-06 新开的 T-text 线（规则转门岗 + 消融）驱动，不再靠本登记到期来催。协调 12-06 复评（2026-11-30 到期复评结论：justified）。",
@@ -8803,8 +8803,8 @@
           "source": "https://github.com/charkour/zundo"
         },
         {
-          "name": "逐项结论",
-          "source": "docs/plan/2026-10-07-canvas-landing-direction-check.md"
+          "name": "历史方案（2026-10-07）比较 Yjs、tldraw、zundo 与 Immer 的撤销范围，另需保留撤销前写入的付费结果",
+          "source": "https://github.com/aqm857886159/Nomi/blob/fa58ab4d409b4cee80d01405e11c69809498d0b2/docs/plan/2026-10-07-canvas-landing-direction-check.md#L108-L126"
         }
       ],
       "whyNotIntegrated": "Immer owns the reversible patches. Nomi owns paid-result container retention, run facts and the canvas write boundary.",
@@ -9705,12 +9705,12 @@
       ],
       "alternativesChecked": [
         {
-          "name": "rc-overflow / React Spectrum ActionGroup / Primer UnderlineNav / pretext",
-          "source": "docs/plan/2026-11-17-bar-yield-measure-drawn.md#先查别人"
+          "name": "历史方案（2026-11-17）比较 rc-overflow、React Spectrum ActionGroup、Primer 和 pretext 的测宽与收起方式",
+          "source": "https://github.com/aqm857886159/Nomi/blob/fa58ab4d409b4cee80d01405e11c69809498d0b2/docs/plan/2026-11-17-bar-yield-measure-drawn.md#L8-L11"
         },
         {
-          "name": "Fluent UI @fluentui/priority-overflow",
-          "source": "docs/engineering/direction-checks/2026-11-21-bar-yield-r3.md#5-p0哪些是我们独有的现成方案有哪些"
+          "name": "历史方案（2026-11-21）当时的 Fluent UI priority-overflow 在首项放不下时停步，底栏需要跳过该项继续补位",
+          "source": "https://github.com/aqm857886159/Nomi/blob/e298514816299bf02b2ef6d4aa80a5ee7817e648/docs/engineering/direction-checks/2026-11-21-bar-yield-r3.md#L52-L57"
         },
         {
           "name": "CSS flex-wrap（整组折行的合法性交浏览器）",
@@ -10285,8 +10285,8 @@
           "source": "https://ffmpeg.org/ffmpeg.html"
         },
         {
-          "name": "仓库剪辑引擎评审",
-          "source": "docs/plan/2026-08-28-editing-engine-review.md"
+          "name": "LTX Desktop 与 FFmpeg 的导出能力对照，项目内的任务、进度、取消与结果核验仍待复查",
+          "source": "docs/plan/2026-12-20-self-written-narrowing.md:16"
         }
       ],
       "whyNotIntegrated": "FFmpeg 已负责编码。任务还须绑定提交时的项目，项目切换和重启后不能把别的任务投到当前项目。",
@@ -10315,8 +10315,8 @@
           "source": "https://www.mltframework.org/docs/framework/"
         },
         {
-          "name": "仓库剪辑引擎评审",
-          "source": "docs/plan/2026-08-28-editing-engine-review.md"
+          "name": "OpenTimelineIO 与 MLT 的清单对照，同一节点多版素材与转场的往返尚待核验",
+          "source": "docs/engineering/direction-checks/2026-12-23-web-media-landing.md:124"
         }
       ],
       "whyNotIntegrated": "清单要区分同一节点的不同产物，并能从审计记录追到实际渲染输入。候选表示与本地清单的往返尚未验证。",
