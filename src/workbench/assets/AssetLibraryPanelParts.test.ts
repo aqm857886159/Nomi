@@ -241,7 +241,7 @@ describe('素材卡片的镜名和媒体标识', () => {
       id: 'wide-video',
       kind: 'video',
       name: 'street.mp4',
-      durationSeconds: 4.8,
+      durationSeconds: 7.25,
       dimensions: { width: 1280, height: 720 },
       renderUrl: 'nomi-local://asset/p/assets/street.mp4',
       thumbUrl: 'nomi-local://asset/p/assets/street.jpg',
@@ -254,6 +254,9 @@ describe('素材卡片的镜名和媒体标识', () => {
     expect(html).toContain('aspect-ratio:16 / 9')
     expect(html).toContain('object-contain')
     expect(html).toContain('data-media-duration="true"')
+    const duration = new DOMParser().parseFromString(html, 'text/html').querySelector('time')
+    expect(duration?.title).toBe('0:07.25')
+    expect(duration?.classList.contains('pointer-events-auto')).toBe(true)
     expect(html).toContain('bottom-[5px] right-[5px]')
     expect(html).toContain('size-6 rounded-full bg-nomi-paper/90')
     expect(html).toContain('right-[5px] top-[5px]')

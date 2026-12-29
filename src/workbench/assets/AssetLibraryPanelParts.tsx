@@ -289,7 +289,7 @@ function assetDurationBadge(asset: AssetRef, showDuration: boolean): JSX.Element
   if (!showDuration || (asset.kind !== 'audio' && asset.kind !== 'video')) return undefined
   const seconds = asset.durationSeconds
   if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0) return undefined
-  return <MeasuredDuration seconds={seconds} />
+  return <MeasuredDuration seconds={seconds} className="pointer-events-auto" />
 }
 
 export const AssetGridCell = React.memo(function AssetGridCell({
