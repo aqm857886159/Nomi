@@ -73,7 +73,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
   const page = host === 'page'
   const [category, setCategory] = React.useState<string>(LIBRARY_CATEGORY_ALL)
   const [query, setQuery] = React.useState('')
-  const [selected, setSelected] = React.useState<SkillGalleryEntry | null>(null)
+  const [selectedId, setSelectedId] = React.useState<string | null>(null)
   const [feedback, setFeedback] = React.useState<Record<string, string>>({})
   const report = React.useCallback((identity: string, message: string) => notify({ identity: `skill-library:${identity}`, reason: 'operation', level: 'inline', message, present: (value) => setFeedback((old) => ({ ...old, [identity]: value })) }), [])
   const fileInputRef = React.useRef<HTMLInputElement>(null)
@@ -84,14 +84,17 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
 
   const { items, loaded = true, loading = false, error = null, remove, importPackage, exportPackage } = useWorkbenchSkills(true)
   const pendingDeepLink = usePendingContentDeepLink()
+  const allEntries = React.useMemo(() => galleryEntries(items, i18n.language), [items, i18n.language])
+  const selected = React.useMemo(
+    () => (selectedId ? allEntries.find((entry) => entry.id === selectedId) ?? null : null),
+    [allEntries, selectedId],
+  )
   const blocked = useWorkbenchStore(s => selected ? skillConflict(s, selected.skill.name) : undefined)
   const authorBlocked = useWorkbenchStore(s => skillConflict(s, SKILL_AUTHOR_KEY))
 
   // 项目库页上没有打开的项目：「放进对话」「用 AI 新建」挂的芯片没有对话可去，会漏进下一个新建的项目（真机 J-01）。
   // 这两颗在页上禁用并说原因（C1），在项目里的抽屉里照常。
   const needsProjectReason = page ? t('libraries.layout.needsProject') : undefined
-
-  const allEntries = React.useMemo(() => galleryEntries(items, i18n.language), [items, i18n.language])
 
   React.useEffect(() => {
     if (!pendingDeepLink || pendingDeepLink.kind !== 'skill' || !loaded || loading) return
@@ -105,7 +108,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
     )
     consumeContentDeepLink(requestId)
     if (matched) {
-      setSelected(matched)
+      setSelectedId(matched.id)
     } else if (!error) {
       showInfoToast(t('libraries.skill.deepLinkNotFound', { slug }), `skill-deep-link:${slug}`)
     }
@@ -125,11 +128,18 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
   const width = useElementWidth(scrollElementRef, 'content') ?? 0
   const columns = libraryColumns(width, { minCardWidth: spec.minCardWidth, gap: spec.columnGap, max: spec.maxColumns })
   const trimmedQuery = query.trim()
+  const mineEmpty = category === LIBRARY_SECTION_MINE
+    && !trimmedQuery
+    && !sections.find((section) => section.id === LIBRARY_SECTION_MINE)?.items.length
+  // 图 13：「我的」空着时在抽屉里直接露出现成的技能，避免把整页遮成空态。
+  const revealReadyMade = !page && loaded && !loading && !error && mineEmpty
+    && sections.some((section) => section.segment === 'builtin' && section.items.length > 0)
+  const effectiveCategory = revealReadyMade ? LIBRARY_CATEGORY_ALL : category
   const views = React.useMemo(() => librarySectionsView(sections, {
-    category,
+    category: effectiveCategory,
     match: trimmedQuery ? (entry) => matchesGalleryQuery(entry, trimmedQuery) : undefined,
     homeCount: libraryHomeCount(columns),
-  }), [sections, category, trimmedQuery, columns])
+  }), [sections, effectiveCategory, trimmedQuery, columns])
 
   const putInChat = (key: string): boolean => {
     const state = useWorkbenchStore.getState()
@@ -143,7 +153,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
   const handleAddToChat = (skill: SkillListItemDto) => {
     if (!putInChat(skill.name)) return
     markLibraryUsed('skill', skill.directoryName)
-    setSelected(null)
+    setSelectedId(null)
   }
 
   const handleNewWithAi = () => { putInChat(SKILL_AUTHOR_KEY) }
@@ -292,9 +302,16 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
   )
 
   const receipts = Object.entries(feedback).filter(([, message]) => message)
-  const mineEmpty = category === LIBRARY_SECTION_MINE && !trimmedQuery && !sections.find((section) => section.id === LIBRARY_SECTION_MINE)?.items.length
   const nothing = !views.some((view) => view.items.length > 0)
-  const emptyState = mineEmpty ? (
+  const emptyState = revealReadyMade ? (
+    <div
+      className="mb-3 rounded-nomi border border-nomi-line bg-nomi-ink-05/40 px-3 py-2 text-caption text-nomi-ink-60"
+      data-library-mine-empty
+      data-board="skills-drawer.mine-empty-hint"
+    >
+      {t('libraries.skill.mineEmptyInline')}
+    </div>
+  ) : mineEmpty ? (
     <div className="flex min-h-full items-center justify-center" data-library-mine-empty>
       <DesignEmptyState
         icon={<span className="grid size-11 place-items-center rounded-panel bg-nomi-ink-05 text-nomi-ink-40"><IconPackage size={20} stroke={1.5} /></span>}
@@ -313,7 +330,13 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
   ) : null
 
   const renderCard = React.useCallback((entry: SkillGalleryEntry) => (
-    <LibraryStripCard size={host} onOpen={() => setSelected(entry)} data-skill-card={entry.id} title={entry.title}>
+    <LibraryStripCard
+      size={host}
+      onOpen={() => setSelectedId(entry.id)}
+      data-skill-card={entry.id}
+      data-board={page ? undefined : 'skills-drawer.card'}
+      title={entry.title}
+    >
       <LibraryEntryFace
         size={host}
         title={entry.title}
@@ -323,7 +346,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
         )}
       />
     </LibraryStripCard>
-  ), [host])
+  ), [host, page])
   const keyOf = React.useCallback((entry: SkillGalleryEntry) => entry.id, [])
 
   const list = (
@@ -336,7 +359,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
       keyOf={keyOf}
       renderItem={renderCard}
       onShowAll={setCategory}
-      showCounts={category !== LIBRARY_CATEGORY_ALL || Boolean(trimmedQuery)}
+      showCounts={effectiveCategory !== LIBRARY_CATEGORY_ALL || Boolean(trimmedQuery)}
       scrollRef={setScrollElement}
       className={page ? 'pb-8 pr-1' : 'px-3 pb-3 pt-1'}
     >
@@ -388,10 +411,10 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
         <SkillDetail
           entry={selected}
           addToChatBlockedReason={needsProjectReason ?? (blocked ? t(blocked) : undefined)}
-          onClose={() => setSelected(null)}
+          onClose={() => setSelectedId(null)}
           onAddToChat={() => handleAddToChat(selected.skill)}
           onExport={() => { void handleExport(selected.skill) }}
-          onDelete={selected.skill.origin === 'user' ? () => { void handleDelete(selected.skill); setSelected(null) } : undefined}
+          onDelete={selected.skill.origin === 'user' ? () => { void handleDelete(selected.skill); setSelectedId(null) } : undefined}
         />
       ) : null}
 
