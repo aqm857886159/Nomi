@@ -432,8 +432,11 @@ try {
   await expect(taskButton).toHaveAccessibleName(uiText('zh-CN', 'taskCenter.title'))
   await expect(taskButton).toHaveAttribute('data-task-center-tone', 'busy')
   await expect(taskButton).toHaveAttribute('data-task-center-pending', '2')
-  const progressRing = taskButton.locator('[data-task-center-ring="true"]')
-  assert(await progressRing.isVisible(), '有活跃任务时顶栏按钮渲染 D2b 进度环（无旧数字徽标）')
+  const busyProof = await proveProbe(taskButton, '普通画布队列一跑一等，任务按钮已显示')
+  await expectAbsent(taskButton.locator('[data-task-center-ring], [data-task-center-count]'), {
+    provenBy: busyProof, message: '普通画布队列不显示制作环或旧数字徽标',
+  })
+  await expect(taskButton, '待处理数只留在属性里').toHaveText('')
 
   const darkTopbar = getWin().locator('[data-shell-topbar]').first()
   await snap('01-dark-topbar.png', darkTopbar)

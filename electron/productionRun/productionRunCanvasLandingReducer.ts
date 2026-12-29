@@ -99,7 +99,7 @@ export function detachShotNodes(current: ProductionRun, command: RunCommand, now
     delete (nextPlan as { nodeId?: string }).nodeId;
     const jobs = current.jobs.map((job) => {
       if (job.stageId !== "generate" || !job.nodeId) return job;
-      const next = { ...job, updatedAt: now };
+      const next = { ...job };
       const cancelled = isUnsubmittedJobStatus(job.status)
         ? { ...transitionJob(job, "detached", now), errorCode: "canvas_detached", errorMessage: "Canvas node detached", updatedAt: now }
         : next;
@@ -125,7 +125,7 @@ export function detachShotNodes(current: ProductionRun, command: RunCommand, now
     changed = true;
     const next = isUnsubmittedJobStatus(job.status)
       ? { ...transitionJob(job, "detached", now), errorCode: "canvas_detached", errorMessage: "Canvas node detached", updatedAt: now }
-      : { ...job, updatedAt: now };
+      : { ...job };
     delete (next as { nodeId?: string }).nodeId;
     return next;
   });

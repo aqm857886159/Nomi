@@ -48,8 +48,11 @@ export async function resolveSingleNodeResendPrompt(input: {
   fallbackNode: GenerationCanvasNode | undefined
   decision: Extract<CanvasResendDecision, { action: 'ask' }>
   sampleFinal?: SampleFinalRequest
+  precheckBeforeRelease?: (
+    releasing: ReadonlyArray<{ readonly runId: string; readonly jobId: string }>,
+  ) => Promise<string | null> | string | null
 }): Promise<{ outcome: GenerationRunOutcome } | { decisionId: string }> {
-  const { project, nodeId, fallbackNode, decision, sampleFinal } = input
+  const { project, nodeId, fallbackNode, decision, sampleFinal, precheckBeforeRelease } = input
   const projectId = project.binding.projectId
   if (!isProjectExecutionContextCurrent(project)) return { outcome: 'unavailable' }
   synchronizeCanvasOpenRuns(projectId, decision.open)
@@ -69,6 +72,18 @@ export async function resolveSingleNodeResendPrompt(input: {
   })
   if (!isProjectExecutionContextCurrent(project)) return { outcome: 'unavailable' }
   if (!confirmed) return { outcome: 'declined' }
+  // 活卡写放弃前重读当前节点并跑同一套生成准备检查：模型断连/缺输入时保留可追踪状态与旧单预占，直接呈现原因。
+  const precheckError = await precheckBeforeRelease?.(decision.release)
+  if (!isProjectExecutionContextCurrent(project)) return { outcome: 'unavailable' }
+  if (precheckError) {
+    if (precheckError !== 'node not found') {
+      const feedbackMessage = decision.release.length > 0
+        ? i18n.t('generationCommon.observability.releaseConfirm.blockedKeepOpen', { reason: precheckError })
+        : precheckError
+      reportCanvasFeedback(feedbackMessage, 'error', { identity: `node:${nodeId}`, reason: 'generation-precheck-failed', projectId, nodeIds: [nodeId] })
+    }
+    return { outcome: 'unavailable' }
+  }
   try {
     // 只放行主进程这一次列出的那几笔；卡开着时新冒出来的不在号里，主进程照旧拒。
     for (const entry of decision.release) await releaseUnknownSubmission(projectId, entry.runId, entry.jobId, productionRunApi, decision.decisionId)

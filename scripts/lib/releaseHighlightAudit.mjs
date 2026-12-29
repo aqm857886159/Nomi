@@ -218,6 +218,32 @@ function versionSources(repoRoot, ref) {
   return { skills, locales, readFile }
 }
 
+// Interpret only the data projection Object.fromEntries(Object.values(rows).map(r => [r.key, r.label])).
+// Never execute a callback or import tagged source as a live module.
+function projectedEntries(node, value) {
+  const receiver = (call, method) => ts.isCallExpression(call) && call.arguments.length === 1 &&
+    ts.isPropertyAccessExpression(call.expression) && call.expression.name.text === method && call.expression.expression
+  const from = receiver(node, 'fromEntries')
+  if (!from || !ts.isIdentifier(from) || from.text !== 'Object') return
+  const map = node.arguments[0]
+  const list = receiver(map, 'map')
+  const values = list && receiver(list, 'values')
+  if (!values || !ts.isIdentifier(values) || values.text !== 'Object') return
+  const fn = map.arguments[0]
+  if (!ts.isArrowFunction(fn) || fn.modifiers || fn.parameters.length !== 1) return
+  const [param] = fn.parameters
+  const pair = unwrapExpression(fn.body)
+  if (!ts.isIdentifier(param.name) || param.initializer || param.dotDotDotToken ||
+      !ts.isArrayLiteralExpression(pair) || pair.elements.length !== 2) return
+  if (!pair.elements.every((field) => ts.isPropertyAccessExpression(field) &&
+      ts.isIdentifier(field.expression) && field.expression.text === param.name.text)) return
+  const fields = pair.elements.map((field) => field.name.text)
+  return Object.fromEntries(Object.values(value(list.arguments[0])).map((row) => fields.map((key) => {
+    if (!Object.hasOwn(row, key)) throw new Error(`Unknown dictionary field: ${key}`)
+    return row[key]
+  })))
+}
+
 // Evaluate the exported data, never execute code from an arbitrary release ref.
 // A new expression form must be handled explicitly, not silently counted as deleted text.
 function dictionaryWords({ locales, readFile }) {
@@ -266,6 +292,8 @@ function dictionaryWords({ locales, readFile }) {
         const parts = value(node.expression.expression)
         if (Array.isArray(parts)) return parts.join(node.arguments.length ? value(node.arguments[0]) : undefined)
       }
+      const projected = projectedEntries(node, value)
+      if (projected) return projected
       throw new Error(`Unsupported dictionary expression in ${file}: ${node.getText(source).slice(0, 100)}`)
     }
     const mod = { source, resolve }

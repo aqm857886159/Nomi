@@ -9,7 +9,7 @@ import { chromium } from 'playwright'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { ACCEPTANCE_WIDE_VIEWPORT, exitIfWalkSkipped, launchNomiApp } from './_launchApp.mjs'
 import { awaitLiveWin, pickLiveWin, requireLiveWin } from './_liveWindow.mjs'
-import { DEFAULT_TIMEOUT_MS, clickOrFail, expect } from './_assert.mjs'
+import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, waitForVisualQuiescence } from './_assert.mjs'
 import {
   CANVAS_STAGE_SELECTOR,
   findCanvasBlankPoint,
@@ -62,6 +62,7 @@ const { generationCanvasNodeSchema, generationCanvasSnapshotSchema } = tsxRequir
   import.meta.url,
 )
 const { localAssetUrl } = tsxRequire('../../electron/assets/assetPaths.ts', import.meta.url)
+const { SEED_AUDIO_15_MODEL } = tsxRequire('../../electron/shared/audioCapabilities/seedAudio15WireFacts.ts', import.meta.url)
 
 const ERGONOMICS_PRIORITY_RULES = new Set([
   'toolbar-density-overload',
@@ -185,7 +186,12 @@ function seedAuditWorld(tempRoot) {
     || enabledModels.find((m) => m.kind === 'image')
   const videoModel = enabledModels.find((m) => m.kind === 'video' && /seedance-2[-.]5/i.test(m.modelKey))
     || enabledModels.find((m) => m.kind === 'video')
-  const audioModel = enabledModels.find((m) => m.kind === 'audio')
+  // 这里量配音框敲下第一个字时的高度。转写也属于 audio，却只收声音，没有台词框。
+  const audioModel = enabledModels.find((m) => m.kind === 'audio' && m.modelKey === SEED_AUDIO_15_MODEL)
+  if (!audioModel || !catalog.mappings?.some((m) => m.enabled && m.vendorKey === audioModel.vendorKey
+    && m.modelKey === audioModel.modelKey && m.taskKind === 'text_to_audio' && m.modeId === 'generate')) {
+    throw new Error('Seeded catalog missing enabled APIMart Seed Audio speech generation for aud-empty')
+  }
   if (!imageModel || !videoModel) {
     throw new Error('Seeded catalog missing apimart image or video model')
   }
@@ -301,9 +307,7 @@ function seedAuditWorld(tempRoot) {
       prompt: '',
       position: { x: 440, y: 560 },
       status: 'idle',
-      meta: audioModel
-        ? { modelVendor: audioModel.vendorKey, modelKey: audioModel.modelKey }
-        : {},
+      meta: { modelVendor: audioModel.vendorKey, modelKey: audioModel.modelKey },
     },
     {
       id: 'img-failed',
@@ -928,25 +932,10 @@ try {
   }
 
   let stepSeq = 0
-  async function settleVisualTransitions(page) {
-    await page.evaluate(async () => {
-      const anims = document.getAnimations?.() ?? []
-      await Promise.all(
-        anims
-          .filter((a) => {
-            const d = a.effect?.getComputedTiming?.()?.duration
-            return typeof d === 'number' && d > 0 && d <= 1000
-          })
-          .map((a) => a.finished.catch(() => {})),
-      )
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-    })
-  }
-
   async function captureState(slug, title, extraFindings = []) {
     win = await requireLiveWin(app)
     await applyViewport(app, win)
-    await settleVisualTransitions(win)
+    await waitForVisualQuiescence(win)
     const id = `${String(++stepSeq).padStart(2, '0')}-${slug}`
     const screenshot = `${id}.png`
     const feel = await scanFeel(win, { label: id })
@@ -1059,7 +1048,7 @@ try {
   await step(`settings-${tab}`, async () => {
       await openSettings(win, { tab, label: `open settings ${tab}` })
       const dialog = settingsDialog(win)
-      await settleVisualTransitions(win)
+      await waitForVisualQuiescence(win)
       const metrics = await dialog.evaluate((dlg) => {
         const root = dlg.closest('[role="dialog"]') || dlg
         const dRect = root.getBoundingClientRect()
@@ -1212,7 +1201,7 @@ try {
     if (nodeId === 'img-empty') {
       await win.locator('[data-effect-chip]').first().waitFor({ state: 'visible', timeout: 3000 }).catch(() => {})
     }
-    await settleVisualTransitions(win)
+    await waitForVisualQuiescence(win)
 
     const beforeExtra = []
     const orphan = await probeDetachedOrphanButtons(win, nodeId)
@@ -1231,8 +1220,8 @@ try {
     await expect
       .poll(async () => (await promptBox.textContent())?.trim() || '')
       .toContain(sampleChar)
-    await settleVisualTransitions(win)
-    await settleVisualTransitions(win)
+    await waitForVisualQuiescence(win)
+    await waitForVisualQuiescence(win)
     const afterGeom = await measureComposerGeometry(win)
     const afterExtra = []
     if (beforeGeom && afterGeom) {

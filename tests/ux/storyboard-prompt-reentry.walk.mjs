@@ -24,6 +24,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { copyOldUserData, OLD_USER_ROOT_PLACEHOLDER } from '../world/oldUserData.mjs'
 import { clickOrFail, expect } from './_assert.mjs'
 import { findCanvasBlankPoint } from './_canvasHit.mjs'
 import { closeNomiApp, launchNomiApp } from './_launchApp.mjs'
@@ -32,7 +33,6 @@ import { uiText } from './full-walk/invariants.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const FIXTURE = path.join(repoRoot, 'tests/fixtures/old-user-data/projects/v0.24.1-storyboard/project')
-const PLACEHOLDER = '__OLD_USER_ROOT__'
 const NETWORK_GUARD = path.join(repoRoot, 'scripts/walkthrough-network-guard.cjs')
 const SAVE_SETTLE_MS = 3000
 const BOX = (index) => `[data-storyboard-row="${index}"] [data-prompt-box="true"] [contenteditable="true"]`
@@ -56,12 +56,8 @@ function prepare(id) {
   const base = path.join(root, id)
   const settingsDir = path.join(base, 'settings')
   fs.mkdirSync(settingsDir, { recursive: true })
-  const projectRoot = JSON.parse(fs.readFileSync(path.join(FIXTURE, '.nomi', 'project.json'), 'utf8')).lastKnownRootPath.replace(PLACEHOLDER, base)
-  fs.cpSync(FIXTURE, projectRoot, { recursive: true })
-  for (const file of fs.readdirSync(path.join(projectRoot, '.nomi'))) {
-    const target = path.join(projectRoot, '.nomi', file)
-    if (file.endsWith('.json')) fs.writeFileSync(target, fs.readFileSync(target, 'utf8').split(PLACEHOLDER).join(base))
-  }
+  const projectRoot = JSON.parse(fs.readFileSync(path.join(FIXTURE, '.nomi', 'project.json'), 'utf8')).lastKnownRootPath.replace(OLD_USER_ROOT_PLACEHOLDER, () => base)
+  copyOldUserData(FIXTURE, projectRoot, JSON.stringify(base).slice(1, -1))
   const projectFile = path.join(projectRoot, '.nomi', 'project.json')
   const project = JSON.parse(fs.readFileSync(projectFile, 'utf8'))
   fs.writeFileSync(path.join(settingsDir, 'recent-workspaces.json'), JSON.stringify([{ id: project.id, name: project.name, rootPath: projectRoot, lastOpenedAt: 1793527268200, missing: false, source: 'folder' }], null, 2))
@@ -197,7 +193,7 @@ async function creationLeg() {
   await openCard(win, machine)
   await switchWorkspace(win, 'creation', '去创作页')
   const editor = () => win.locator(DOC_EDITOR).first()
-  await clickOrFail(editor(), '点进文稿正文')
+  await clickOrFail(editor().locator('p').first(), '点进文稿正文首行')
   await win.keyboard.type(TYPED.doc)
   await expect(editor(), '敲完文稿里是这句').toContainText(TYPED.doc)
 

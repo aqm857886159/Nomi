@@ -166,11 +166,13 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
       const binding = request.binding!
       assertProjectAgentBinding(binding)
       const session = surface.surfaceCapture.openProjectSession(event, binding)
-      const projectDir = resolveWorkspaceProjectDir(binding.projectId, getWorkspaceRepositoryDeps())
-      if (!projectDir) throw new Error('project_identity_unavailable')
-      const identity = await measureProjectOpenMainStage('lane-identity', () => ensureWorkspaceProjectIdentity(projectDir))
+      const registeredDir = resolveWorkspaceProjectDir(binding.projectId, getWorkspaceRepositoryDeps())
+      if (!registeredDir) throw new Error('project_identity_unavailable')
+      const identity = await measureProjectOpenMainStage('lane-identity', () => ensureWorkspaceProjectIdentity(registeredDir))
       if (identity.projectId !== binding.projectId || identity.immutableProjectUuid !== binding.immutableProjectUuid
         || identity.projectGeneration !== binding.projectGeneration) throw new Error('project_binding_stale')
+      // Keep migration, receipts and tools on the root whose identity we just validated, even through a junction.
+      const projectDir = identity.canonicalRootPath
       const { migrateLaneLegacy } = createRequire(__filename)('./laneNativeLoader.cjs') as { migrateLaneLegacy: MigrateLaneLegacy }
       await measureProjectOpenMainStage('lane-legacy-migration', () => migrateLaneLegacy({ projectDir, userDataDir: getSettingsRoot(), binding, locale: getDesktopLocale(),
         labels: (locale) => ({ summaryPrefix: desktopT('agent.legacySummary', {}, locale),
