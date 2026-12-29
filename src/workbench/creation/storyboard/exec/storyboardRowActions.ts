@@ -39,6 +39,7 @@ import {
   canvasState,
   currentShotRows,
   existingRowBindings,
+  isStoryboardRowPlaced,
   lazyModelEntryIndex,
   liveModelEntryIndex,
   shotRowArgs,
@@ -471,10 +472,8 @@ export async function runStoryboardBatch(
   const firstFramesOnly = landing?.firstFramesOnly === true
   const targetRows = firstFramesOnly ? rowsNeedingOpeningFrame(ctx, rows) : rows
   if (targetRows.length === 0 && !landing?.placementOnly) return 'nothing-to-run'
-  if (landing?.placementOnly && targetRows.every(row => {
-    const bound = existingRowBindings(ctx, row.shot)
-    return bound.shotNode && (!hasOpeningGeneratedFrame(row.shot) || bound.keyframeNode)
-  }) && ctx.plan.anchors.every(anchor => !isVisualAnchor(anchor) || anchorCarriesOwnMaterial(anchor) || anchorNodeFor(ctx, canvasState().nodes, anchor))) return 'nothing-to-run'
+  if (landing?.placementOnly && targetRows.every(row => isStoryboardRowPlaced(row, existingRowBindings(ctx, row.shot)))
+    && ctx.plan.anchors.every(anchor => !isVisualAnchor(anchor) || anchorCarriesOwnMaterial(anchor) || anchorNodeFor(ctx, canvasState().nodes, anchor))) return 'nothing-to-run'
   const project = withProjectAction<ProjectExecutionContext | null>(issued => issued, () => null)
   const projectId = project?.binding.projectId
   const existingNodeIds = new Set(canvasState().nodes.map(node => node.id))
@@ -566,7 +565,7 @@ export async function runStoryboardBatch(
   for (const row of currentRows) {
     if (ctx.gesture?.canWrite && !ctx.gesture.canWrite()) throw new Error('Canvas changed before storyboard batch')
     if (firstFramesOnly) {
-      const frameNodeId = await materializeOpeningFrameOnly(ctx, row.shot)
+      const frameNodeId = await materializeOpeningFrameOnly(ctx, row)
       if (!frameNodeId) continue
       const frameNode = canvasState().nodes.find((candidate) => candidate.id === frameNodeId) ?? null
       if (frameNode && !hasUsableResult(frameNode)) {

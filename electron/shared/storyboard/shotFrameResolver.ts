@@ -64,7 +64,7 @@ export type ResolvedShotFrameDisplay = {
 
 const ORDERED_KEYFRAME_INPUT_KEYS = new Set(['mf_images', 'keyframe_images'])
 
-function isOrderedKeyframeSlot(slot: ArchetypeMode['slots'][number]): boolean {
+export function isOrderedKeyframeSlot(slot: ArchetypeMode['slots'][number]): boolean {
   if (slot.kind !== 'image_ref') return false
   if (slot.inputKey && ORDERED_KEYFRAME_INPUT_KEYS.has(slot.inputKey)) return true
   return slot.inputKey === 'image_urls' && slot.label === '关键帧'

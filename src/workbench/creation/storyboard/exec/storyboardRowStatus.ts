@@ -3,7 +3,7 @@ import { progressViewOf } from '../../../generationCanvas/model/progressView'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { ArchetypeMode, ArchetypeReferenceSlot } from '../../../../../electron/shared/modelArchetypes/types'
 import type { ModelOption } from '../../../../config/models'
-import { type PlanAnchor, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import { stableShotId, type PlanAnchor, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import { hasOpeningGeneratedFrame } from '../../../../../electron/shared/storyboard/shotFrames'
 import { resolveShotFramesForModel } from '../../../../../electron/shared/storyboard/shotFrameResolver'
 import { isVisualAnchor } from '../../../generationCanvas/agent/storyboardPromptCompiler'
@@ -11,7 +11,7 @@ import { isAnchorFrozen } from '../../../../../electron/shared/canvas/anchorBibl
 import { hasUsableResult, storyboardRowScopeItem } from '../../../generationCanvas/runner/generationScopeFacts'
 import { classifyGenerationScope } from '../../../../../electron/shared/agentCapabilities/generationShotScope'
 import { missingRequiredSlots, referencedVisualAnchors, resolveShotArchetypeMode, shotBindsAnchor, shotModelChoice } from '../shotRow/shotRowModel'
-import { findAnchorNode, findShotFrameNode, findShotKeyframeNode, findShotNode, storedAnchorImage } from './storyboardNodeBinding'
+import { findAnchorNode, findShotFrameNode, findShotKeyframeNode, findShotNode, reservedFrameIdsByShot, storedAnchorImage } from './storyboardNodeBinding'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
 import { peekVendorPreferenceOrder } from '../../../common/useVendorPreference'
 
@@ -47,6 +47,7 @@ export type ShotFrameExecState = {
 }
 
 export type ShotRowExec = {
+  reservedFrameIds?: ReadonlySet<string>
   status: ShotRowStatus
   /** 该行绑定的画布节点（未 materialize 则 null）。 */
   node: GenerationCanvasNode | null
@@ -347,8 +348,10 @@ export function deriveStoryboardRowRuntimes(input: {
   imageModelOptions: readonly ModelOption[]
   videoModelOptions: readonly ModelOption[]
   nodes: readonly GenerationCanvasNode[]
+  past?: readonly { before: StoryboardPlan }[]
 }): StoryboardRowRuntime[] {
   const { plan, designId, imageModelOptions, videoModelOptions, nodes } = input
+  const reserved = reservedFrameIdsByShot(designId, nodes, input.past)
   return plan.shots.map((shot) => {
     const options = shot.shotKind === 'image' ? imageModelOptions : videoModelOptions
     const node = findShotNode(nodes, designId, shot)
@@ -356,7 +359,10 @@ export function deriveStoryboardRowRuntimes(input: {
     // 与模型框回显、报价和执行落地同一个判定口（modeForInputs 单一主人）。
     const modelOption = findModelOptionByIdentifier(options, choice.modelKey, choice.modelVendor, peekVendorPreferenceOrder())
     const mode = resolveShotArchetypeMode(modelOption, { ...shot, ...choice })?.mode ?? null
-    return { shot, mode, exec: deriveShotRowExec({ plan, shot, designId, nodes, mode }) }
+    const exec = deriveShotRowExec({ plan, shot, designId, nodes, mode })
+    const ids = reserved.get(stableShotId(shot))
+    if (ids) exec.reservedFrameIds = ids
+    return { shot, mode, exec }
   })
 }
 

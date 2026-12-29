@@ -1,7 +1,6 @@
 import { stripNomiErrorCode } from '../../../../../electron/shared/nomiErrorCodes'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction } from '../../../project/projectCanvasReadSurface'
 import { useOpenProjectId } from '../../../project/useOpenProjectId'
 import { AnchoredPopover, WorkbenchIconButton } from '../../../../design'
 import AssetTile, { AssetRow } from '../../../assets/AssetTile'
@@ -10,14 +9,12 @@ import AssetPickerPopover from '../../../assets/AssetPickerPopover'
 import { PromptMentionPicker } from '../../../assets/PromptSuggestionPanel'
 import type { MentionSuggestionItem, MentionUploadControls } from '../../../assets/AssetMentionSuggestionList'
 import type { AssetKind, AssetRef } from '../../../assets/assetTypes'
-import { importWorkbenchLocalAssetFile } from '../../../api/assetUploadApi'
-import { assetUrl } from '../../../generationCanvas/nodes/controls/parameterControlModel'
 import { referenceSlotAccept } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import type { ArchetypeMode, ArchetypeReferenceSlot, ModelArchetype } from '../../../../../electron/shared/modelArchetypes/types'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import { assertKeyframeReferenceBindings, bindingsOf, type ReferenceBindingMap } from './shotReferenceSlots'
 import { modeTakingReferences, placeReference, type ReferenceOwner, type RefusedReference } from './shotReferencePlacement'
-import type { ReferenceNotice } from './shotReferenceEdits'
+import { useShotReferenceUpload, type ReferenceNotice } from './shotReferenceEdits'
 import { IconPlus } from '../../../../vendor/tablerIcons'
 import { useStoryboardRowNarrow } from './storyboardRowDensity'
 import { cn } from '../../../../utils/cn'
@@ -165,7 +162,7 @@ export default function ShotReferenceStrip({
   const [insertMention, setInsertMention] = React.useState<((item: MentionSuggestionItem) => void) | null>(null)
   const closeMention = (): void => setInsertMention(null)
   const [overflowOpen, setOverflowOpen] = React.useState(false)
-  const [uploading, setUploading] = React.useState(false)
+  const { uploading, upload } = useShotReferenceUpload(projectId, notice)
   const overflowRef = React.useRef<HTMLButtonElement>(null)
   // 序号 = 这张在「所有绑定按槽展开」那份有序列表里的位置——与提示词芯片编号同一份列表。
   const declared = new Map((mode?.slots ?? []).map((slot) => [slot.kind as string, slot]))
@@ -201,26 +198,6 @@ export default function ShotReferenceStrip({
     }
     notice.clear()
     return true
-  }
-
-  const upload = async (file: File): Promise<void> => {
-    await withProjectAction(async (context) => {
-      setUploading(true)
-      try {
-        const kind: AssetKind = file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'audio' : 'image'
-        const uploaded = await importWorkbenchLocalAssetFile(file, file.name, {
-          projectBinding: context.binding, assertCurrent: context.assertCurrent,
-          ...(kind === 'image' ? { taskKind: 'image_edit' as const } : {}),
-        })
-        context.assertCurrent()
-        if (place({ url: assetUrl(uploaded), kind, name: uploaded.name || file.name })) setPickerOpen(false)
-      } catch (cause) {
-        if (!isProjectExecutionContextCurrent(context) || isProjectImportCancellation(cause)) return
-        notice.show(cause instanceof Error ? cause.message : String(cause))
-      } finally {
-        if (isProjectExecutionContextCurrent(context)) setUploading(false)
-      }
-    })
   }
 
   const tileClass = narrow || above ? 'w-7 h-7' : 'w-9 h-9'
@@ -291,7 +268,7 @@ export default function ShotReferenceStrip({
                 onPick={(asset: AssetRef) => {
                   if (place({ url: asset.renderUrl, kind: asset.kind, name: asset.name, ...(asset.origin.source === 'canvas' ? { sourceNodeId: asset.origin.nodeId } : {}) })) setPickerOpen(false)
                 }}
-                onUpload={(file) => { void upload(file) }}
+                onUpload={(file) => upload(file, asset => { if (place(asset)) setPickerOpen(false) })}
                 onBrowseAll={() => { setPickerOpen(false); window.dispatchEvent(new CustomEvent('nomi-open-files-panel')) }}
               />
             </AssetPickerPopover>

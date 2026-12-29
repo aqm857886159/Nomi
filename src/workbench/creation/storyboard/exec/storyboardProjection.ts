@@ -117,6 +117,8 @@ export function projectShotNode(
   }
   if (mode !== undefined) {
     Object.assign(meta, shotReferenceMetaPatch(mode, compiled.referenceBindings, isFramePart))
+    if (compiled.frameOrder) meta.storyboardFrameOrder = compiled.frameOrder
+    else delete meta.storyboardFrameOrder
   }
   for (const field of fields) {
     if (field === 'prompt') continue

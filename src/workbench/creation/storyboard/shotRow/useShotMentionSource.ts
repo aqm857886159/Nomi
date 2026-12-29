@@ -22,7 +22,6 @@ import { useAssetPool, type AssetPool } from '../../../assets/useAssetPool'
 import type { MentionSuggestionItem } from '../../../assets/AssetMentionSuggestionList'
 import type { AnchorCardRuntime } from '../exec/storyboardRowStatus'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
-import { openingGeneratedFramePlan } from '../../../../../electron/shared/storyboard/shotFrames'
 import { shotBindsAnchor } from './shotRowModel'
 import { orderedReferenceUrls, referenceFromAddress, type ShotReferencePick } from './shotReferenceSlots'
 import { useComposerAttachments } from '../../../ai/composer/useComposerAttachments'
@@ -223,15 +222,7 @@ export function useShotRowMentions(
   anchorCards: readonly AnchorCardRuntime[],
   pool: ShotMentionPool,
 ) {
-  const keyframe = openingGeneratedFramePlan(shot) ?? { prompt: '' }
-  const keyframeMentionShot: PlanShot = {
-    ...shot,
-    ...keyframe,
-    frames: undefined,
-    referenceBindings: keyframe.referenceBindings,
-    prompt: keyframe.prompt ?? '',
-  }
-  const keyframeMentions = useShotMentionSource(keyframeMentionShot, anchorCards, pool)
+  // 画面选择由单框持有。这里只把共用池传下去，不能在选中之前就把第二套候选固定在首张。
   const shotMentions = useShotMentionSource({ ...shot, frames: undefined }, anchorCards, pool)
-  return { ...shotMentions, keyframeMentions }
+  return { ...shotMentions, frameMentionInput: { anchorCards, pool } }
 }

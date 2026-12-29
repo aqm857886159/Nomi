@@ -7,7 +7,7 @@ import {
   storyboardAnchorToCreateNodesArgs,
   storyboardShotToCreateNodesArgs,
 } from '../../../generationCanvas/agent/storyboardPlan'
-import { designCommittedNow, findAnchorNode, findShotKeyframeNode, findShotNode, materializedShotIds } from './storyboardNodeBinding'
+import { designCommittedNow, findAnchorNode, findShotKeyframeNode, findShotNode, materializedShotIds, shotPromptOfNode } from './storyboardNodeBinding'
 import {
   deriveAnchorCardRuntimes,
   deriveShotRowExec,
@@ -102,6 +102,16 @@ describe('storyboardNodeBinding（表 ↔ 节点）', () => {
     expect(findShotNode(nodes, DESIGN, shotOf())?.id).toBe('n-shot')
     expect(findShotKeyframeNode(nodes, DESIGN, shotOf())?.id).toBe('n-kf')
     expect(findShotNode(nodes, 'other-design', shotOf())).toBeNull()
+  })
+
+  it('画布卡读分镜词按画面编号定位，移到第一格或删掉都不借用别张的词', () => {
+    const b = { id: 'frame-2', source: { kind: 'generate' as const, prompt: '树下' } }
+    const a = { id: 'frame-1', source: { kind: 'generate' as const, prompt: '湖边' } }
+    const card = nodeOf({ id: 'second', kind: 'image', meta: { ...kfNode.meta, storyboardFrameId: b.id } })
+    const designs = (frames: PlanShot['frames']) => [{ id: DESIGN, plan: planOf([shotOf({ frames })]) }]
+    expect(shotPromptOfNode(card, designs([a, b]))).toBe('树下')
+    expect(shotPromptOfNode(kfNode, designs([b, a]))).toBe('湖边')
+    expect(shotPromptOfNode(card, designs([a]))).toBe('')
   })
 
   it('变体复制（regeneratedFrom）不抢行身份：优先原节点', () => {

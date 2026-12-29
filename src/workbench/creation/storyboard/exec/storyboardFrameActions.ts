@@ -1,4 +1,4 @@
-import { hasOpeningGeneratedFrame, openingGeneratedFrame, shotFrameById } from '../../../../../electron/shared/storyboard/shotFrames'
+import { hasOpeningGeneratedFrame, shotFrameById } from '../../../../../electron/shared/storyboard/shotFrames'
 import { applyCanvasToolCall } from '../../../generationCanvas/agent/applyCanvasToolCall'
 import { shotFrameClientId, type PlanCreateNodesArgs, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import { withCanvasGestureContext, type CanvasGestureContext } from '../../../generationCanvas/events/canvasGestureContext'
@@ -15,6 +15,7 @@ import {
   afterReferenceWave,
   anchorRowId,
   canvasState,
+  includedOpeningFrame,
   lazyModelEntryIndex,
   liveModelEntryIndex,
   rowMadeWith,
@@ -121,7 +122,7 @@ export function rowsNeedingOpeningFrame(
 ): StoryboardRowRuntime[] {
   const { nodes } = canvasState()
   return rows.filter((row) => {
-    const opening = openingGeneratedFrame(row.shot)
+    const opening = includedOpeningFrame(row)
     if (!opening) return false
     const existing = findShotFrameNode(nodes, ctx.designId, row.shot, opening.id)
     return !hasUsableResult(existing)
@@ -131,9 +132,10 @@ export function rowsNeedingOpeningFrame(
 /** 「先出首帧」批次落盘：只建或同步这一镜的首帧图节点，绝不建视频节点。 */
 export async function materializeOpeningFrameOnly(
   ctx: RowActionContext,
-  shot: PlanShot,
+  row: StoryboardRowRuntime,
 ): Promise<string | null> {
-  const opening = openingGeneratedFrame(shot)
+  const { shot } = row
+  const opening = includedOpeningFrame(row)
   if (!opening) return null
   const existing = findShotFrameNode(canvasState().nodes, ctx.designId, shot, opening.id)
   if (existing) {

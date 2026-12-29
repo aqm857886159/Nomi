@@ -29,6 +29,7 @@ export function useShotFrameEditing(input: {
   modelOption: ModelOption | null | undefined
   frameImageUrls?: Readonly<Record<string, string>>
   frameStates?: Readonly<Record<string, ShotFrameExecState>>
+  reservedFrameIds?: ReadonlySet<string>
   keyframeResultUrl?: string
   onUpdate: (edit: PlanShotEdit) => PlanShot | null
 }) {
@@ -106,7 +107,7 @@ export function useShotFrameEditing(input: {
     let createdId: string | null = null
     const clearTextOnlyMode = Boolean(mode && mode.slots.length === 0 && (shot.frames?.length ?? 0) === 0 && shot.modeId)
     onUpdate((latest) => {
-      const appended = appendEmptyGeneratedFrame(latest)
+      const appended = appendEmptyGeneratedFrame(latest, input.reservedFrameIds)
       createdId = appended.frameId
       return clearTextOnlyMode ? { ...appended.patch, modeId: undefined } : appended.patch
     })
@@ -119,7 +120,7 @@ export function useShotFrameEditing(input: {
     if (!shot.inactiveFirstFrameDraft || frameDisplay.isAtCapacity) return
     let restoredId: string | null = null
     onUpdate((latest) => {
-      const patch = restoreInactiveFirstFrameDraft(latest)
+      const patch = restoreInactiveFirstFrameDraft(latest, input.reservedFrameIds)
       restoredId = patch.frames?.[0]?.id ?? null
       return patch
     })

@@ -418,6 +418,7 @@ function buildShotRowNodes(
         options.storyboardDesignId,
       ),
       ...(options.mode ? shotReferenceMetaPatch(options.mode, outbound.referenceBindings) : {}),
+      ...(outbound.frameOrder ? { storyboardFrameOrder: outbound.frameOrder } : {}),
     },
   })
   return { nodes, edges }

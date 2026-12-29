@@ -251,7 +251,7 @@ export function migrateLegacyShotKeyframeInput(raw: unknown): unknown {
 
 /**
  * 同一镜同时存在新版外层归档（`storyboardFramesV1`）与旧版写回的 `keyframe`（用户回到 0.25.1
- * 新开或改了首帧）时，两样都不丢：旧版那张放成第一张画面，原归档画面按原顺序紧跟在后，编号不撞。
+ * 新开或改了首帧）时，仅启用的首帧排到归档画面之前。关闭的改动和单独读旧盘一样只作草稿。
  */
 export function mergeLegacyKeyframeWithArchivedFrames(
   legacyKeyframe: unknown,
@@ -275,7 +275,7 @@ export function mergeLegacyKeyframeWithArchivedFrames(
   const endpointChoice = archived.endpointChoice ? (structuredClone(archived.endpointChoice) as ShotEndpointChoice) : undefined
   const inactiveDraft = archived.inactiveFirstFrameDraft ? (structuredClone(archived.inactiveFirstFrameDraft) as FrameImagePlan) : undefined
 
-  if (parsed.data.enabled === true || hasAuthoredFramePlan(plan)) {
+  if (parsed.data.enabled === true) {
     const id = existingFrames.some((frame) => frame.id === LEGACY_KEYFRAME_FRAME_ID)
       ? nextShotFrameId(existingFrames)
       : LEGACY_KEYFRAME_FRAME_ID
@@ -290,11 +290,12 @@ export function mergeLegacyKeyframeWithArchivedFrames(
       ...(inactiveDraft ? { inactiveFirstFrameDraft: inactiveDraft } : {}),
     }
   }
+  const draft = hasAuthoredFramePlan(plan) ? plan : inactiveDraft
   return {
     ...(existingFrames.length > 0 ? { frames: existingFrames } : {}),
     ...(transitions ? { frameTransitions: transitions } : {}),
     ...(endpointChoice ? { endpointChoice } : {}),
-    ...(inactiveDraft ? { inactiveFirstFrameDraft: inactiveDraft } : {}),
+    ...(draft ? { inactiveFirstFrameDraft: draft } : {}),
   }
 }
 
@@ -369,14 +370,14 @@ function pruneDependentFrameRefs(
 }
 
 /** 显式开关活动生成首帧：打开时恢复可恢复草稿或建空帧，关闭时把手写内容留到 `inactiveFirstFrameDraft`。 */
-export function setOpeningGeneratedFrameEnabled(shot: ShotFrameFields, enabled: boolean): ShotFramePatch {
+export function setOpeningGeneratedFrameEnabled(shot: ShotFrameFields, enabled: boolean, reserved?: ReadonlySet<string>): ShotFramePatch {
   const existing = shot.frames ?? []
   const currentFirst = existing[0]?.source.kind === 'generate' ? (existing[0] as GeneratedShotFrame) : null
   if (enabled) {
     if (currentFirst) return {}
     const restored = shot.inactiveFirstFrameDraft ? cleanImagePlan(shot.inactiveFirstFrameDraft) : { prompt: '' }
-    const id = existing.some((frame) => frame.id === LEGACY_KEYFRAME_FRAME_ID)
-      ? nextShotFrameId(existing)
+    const id = reserved?.has(LEGACY_KEYFRAME_FRAME_ID) || existing.some((frame) => frame.id === LEGACY_KEYFRAME_FRAME_ID)
+      ? nextShotFrameId(existing, reserved)
       : LEGACY_KEYFRAME_FRAME_ID
     const created: GeneratedShotFrame = { id, source: { kind: 'generate', ...restored } }
     return {
@@ -396,9 +397,16 @@ export function setOpeningGeneratedFrameEnabled(shot: ShotFrameFields, enabled: 
 }
 
 /** 显式恢复已保存的未启用首帧草稿（供后续界面「+ 画面 → 恢复画面草稿」使用）。 */
-export function restoreInactiveFirstFrameDraft(shot: ShotFrameFields): ShotFramePatch {
+export function restoreInactiveFirstFrameDraft(shot: ShotFrameFields, reserved?: ReadonlySet<string>): ShotFramePatch {
   if (!shot.inactiveFirstFrameDraft) return {}
-  return setOpeningGeneratedFrameEnabled(shot, true)
+  if (!openingGeneratedFrame(shot)) return setOpeningGeneratedFrameEnabled(shot, true, reserved)
+  // 用户在关掉首帧后又手动加了画面，显式恢复要另给草稿一格。
+  const existing = shot.frames ?? []
+  const restored: GeneratedShotFrame = {
+    id: nextShotFrameId(existing, reserved),
+    source: { kind: 'generate', ...cleanImagePlan(shot.inactiveFirstFrameDraft) },
+  }
+  return { frames: [restored, ...existing], inactiveFirstFrameDraft: undefined }
 }
 
 /** 更新当前活动生成首帧（若尚未开启则以草稿为基础开启并写入补丁），其余帧原样不动。 */

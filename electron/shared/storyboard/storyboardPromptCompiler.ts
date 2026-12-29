@@ -1,7 +1,7 @@
 import type { ArchetypeMode, ModelArchetype } from '../modelArchetypes/types'
 import type { PlanAnchor, PlanReferenceBinding, PlanShot } from './storyboardPlan'
 import { frameImagePlanFromSource, openingGeneratedFramePlan, shotFrameById, type ShotFrame } from './shotFrames'
-import { isLegacySingleKeyframeShot, resolveShotFramesForModel } from './shotFrameResolver'
+import { isLegacySingleKeyframeShot, isOrderedKeyframeSlot, resolveShotFramesForModel } from './shotFrameResolver'
 import { visualAnchorKindOfPlan } from '../visualAnchorKind'
 
 /**
@@ -117,6 +117,8 @@ export type ShotOutbound = Readonly<{
   prompt: string
   /** 按槽种类分桶的有序绑定；只留有地址的。投影进节点 meta 由行的参考槽层（shotReferenceMetaPatch）按当前模式做。 */
   referenceBindings: Record<string, PlanReferenceBinding[]>
+  /** 仅有序关键帧。生成图存帧 ID，上传图存规范列表中的下标，绝不另存一套地址。 */
+  frameOrder?: readonly (string | number)[]
 }>
 
 export type CompileShotOutboundPart = 'shot' | 'keyframe' | { kind: 'frame'; frameId: string }
@@ -232,8 +234,12 @@ export function compileShotOutbound(
   }
 
   const display = resolveShotFramesForModel(shot, { archetype: options?.archetype, mode: options?.mode })
-  return {
-    prompt: compileTransitionPrompt(shot, basePrompt, display),
-    referenceBindings: compileFrameBindings(baseBindings, display, options),
-  }
+  const referenceBindings = compileFrameBindings(baseBindings, display, options)
+  const outbound = { prompt: compileTransitionPrompt(shot, basePrompt, display), referenceBindings }
+  if (!options?.mode?.slots.some(isOrderedKeyframeSlot) || options.frameUrls) return outbound
+  const uploads = [...new Set(referenceBindings.image_ref?.map((binding) => binding.url))]
+  const frameOrder = display.items.filter((item) => item.included).map(({ frame }) =>
+    frame.source.kind === 'generate' ? frame.id : uploads.indexOf(frame.source.binding.url.trim()),
+  )
+  return { ...outbound, frameOrder }
 }

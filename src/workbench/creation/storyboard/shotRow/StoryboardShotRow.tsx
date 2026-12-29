@@ -48,7 +48,7 @@ import { orderedReferenceUrls, referenceFromAddress, removeReferenceWithMention,
 import { followMentions, type ReferenceRow } from './shotReferencePlacement'
 import { referenceChipNamesOf, useReferenceEdits, useReferenceNotice } from './shotReferenceEdits'
 import { ReferenceNamesContext } from '../../../assets/referenceNames'
-import type { useShotMentionSource } from './useShotMentionSource'
+import type { useShotRowMentions } from './useShotMentionSource'
 import ShotComposerBar from './ShotComposerBar'
 import ShotSentAspectNote from './ShotSentAspectNote'
 import { storyboardSentAspect } from './storyboardComposerModel'
@@ -77,12 +77,11 @@ type Props = {
   framePromptSourceOf?: (frameId: string) => NomiEditorSource<string>
   transitionPromptSourceOf?: (fromFrameId: string, toFrameId: string) => NomiEditorSource<string>
   keyframeDefaultModel?: Parameters<typeof resolveKeyframeModel>[1]
-  keyframeMentions?: ReturnType<typeof useShotMentionSource>
+  frameMentionInput?: ReturnType<typeof useShotRowMentions>['frameMentionInput']
   projectId?: string | null
   imageModelOptions?: ModelOption[]
   frameImageUrls?: Readonly<Record<string, string>>
   previousShotTail?: PreviousShotTailSource | null
-  onFrameUploadAsset?: (frameId: string, file: File) => void
   anchors: PlanAnchor[]
   modelOptions?: ModelOption[]
   exec?: ShotRowExec | undefined
@@ -224,6 +223,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
     modelOption,
     frameImageUrls: props.frameImageUrls,
     frameStates: exec?.frameStates,
+    reservedFrameIds: exec?.reservedFrameIds,
     keyframeResultUrl: exec?.keyframeNode?.result?.url,
     onUpdate,
   })
@@ -469,7 +469,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
             frameState={exec?.frameStates?.[activeFrame.id]}
             imageModelOptions={resolvedImageModels}
             defaultImageModel={effectiveImageDefault}
-            keyframeMention={props.keyframeMentions}
+            frameMentionInput={props.frameMentionInput}
             referenceByUrl={referenceByUrl}
             framePromptSource={
               props.framePromptSourceOf
@@ -480,7 +480,6 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
             }
             previousShotTail={props.previousShotTail}
             onUpdate={onUpdate}
-            onUploadAsset={props.onFrameUploadAsset ? (file) => props.onFrameUploadAsset?.(activeFrame.id, file) : undefined}
             onMoveLeft={() => frameEditing.moveFrame(activeFrame.id, activeFrameIndex - 1)}
             onMoveRight={() => frameEditing.moveFrame(activeFrame.id, activeFrameIndex + 1)}
             onDeleteFrame={() => frameEditing.deleteFrame(activeFrame.id)}

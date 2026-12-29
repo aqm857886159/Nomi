@@ -7,6 +7,9 @@ import { KLING_4_ARCHETYPE } from '../../../../../electron/shared/videoCapabilit
 import { FLUX_3_VIDEO_ARCHETYPE } from '../../../../../electron/shared/videoCapabilities/museFluxVideo'
 import { DREAMINA_MULTIFRAME_ARCHETYPE } from '../../../../../electron/shared/videoCapabilities/dreaminaMultiframe'
 import { splitTransitionLines } from '../../../../../electron/catalog/dreaminaCodec'
+import { awaitedMediaToken } from '../../../../../electron/shared/canvas/approvedRequest'
+import { buildCatalogTaskRequest } from '../../../generationCanvas/runner/catalogTaskActions'
+import { resolveGenerationReferences } from '../../../generationCanvas/runner/generationReferenceResolver'
 import { resolveModelArchetype, EVERY_VARIANT } from '../../../../../electron/shared/modelArchetypes'
 import { setShotEndpointChoice, type ShotFrame } from '../../../../../electron/shared/storyboard/shotFrames'
 import { compileShotOutbound } from '../../../generationCanvas/agent/storyboardPromptCompiler'
@@ -253,6 +256,37 @@ describe('分镜多画面接上生成：出站、报价、批次与老项目一�
     const drafts = await shotRowDrafts(ctx, twentyShot, prepared, lazyModelEntryIndex())
     expect(drafts).toHaveLength(3)
     expect(drafts.slice(0, 2).map((d) => d.node.meta?.storyboardFrameId)).toEqual(['frame-19', 'frame-20'])
+
+    // 同一镜在报价时使用占位，取回两张生成图后用真实结果。两条链都必须保住原来的 20 个位置。
+    const video = drafts.at(-1)!
+    const expected = outbound.referenceBindings.image_ref!.map((item) => item.url)
+    const pending = drafts.slice(0, 2)
+    const quoted = [...expected.slice(0, 18), ...pending.map(({ node }) => awaitedMediaToken(node.id, 'image'))]
+    const nodes = video.graph.nodes.map((node) => {
+      const index = pending.findIndex((draft) => draft.node.id === node.id)
+      if (index === -1) return node
+      const url = expected[18 + index]!
+      return { ...node, result: { id: url, type: 'image' as const, url, createdAt: 1 } }
+    })
+    const references = resolveGenerationReferences(video.node, { nodes, edges: video.graph.edges })
+    const { request } = buildCatalogTaskRequest(video.node, { references })
+    expect.soft(request.extras?.archetypeInput).toMatchObject({ mf_images: expected })
+    expect.soft(request.extras?.referenceImages).toEqual(expected)
+    expect.soft(video.price.request?.request.extras?.archetypeInput).toMatchObject({ mf_images: quoted })
+    expect.soft(video.price.request?.request.extras?.referenceImages).toEqual(quoted)
+
+    // A → B → A 指的是三个时间点，即使首尾是同一份素材，仍需向多帧接口投递三次。
+    const loop = {
+      ...twentyShot,
+      frames: [frames[0]!, frames[1]!, { ...frames[0]!, id: 'frame-3' }],
+      frameTransitions: frameTransitions.slice(0, 2),
+    }
+    const loopCtx = { ...ctx, plan: { ...plan, shots: [loop] } }
+    const loopArgs = await shotRowArgs(loopCtx, loop, DREAMINA_MF)
+    const [loopDraft] = await shotRowDrafts(loopCtx, loop, loopArgs, lazyModelEntryIndex())
+    const loopRefs = resolveGenerationReferences(loopDraft!.node, loopDraft!.graph)
+    const loopRequest = buildCatalogTaskRequest(loopDraft!.node, { references: loopRefs }).request
+    expect(loopRequest.extras?.archetypeInput).toMatchObject({ mf_images: [expected[0], expected[1], expected[0]] })
   })
 
   it('没点过头绝不发请求；单帧生成只出该帧；先出首帧只出缺的首帧且跳过已出好的', async () => {
@@ -321,6 +355,44 @@ describe('分镜多画面接上生成：出站、报价、批次与老项目一�
     expect(dispatchedNode.meta?.shotId).toBe('shot-2')
     expect(dispatchedNode.meta?.storyboardFrameId).toBe('frame-1')
     expect(dispatchedNode.kind).toBe('image')
+  })
+
+  it('已落首图和视频后再加第二张，只补尾图并接回原视频，重复放置不生成', async () => {
+    const canvas = useGenerationCanvasStore.getState
+    const place = async (frames: ShotFrame[]) => {
+      const shot: PlanShot = {
+        index: 1, shotId: 'shot-1', shotKind: 'video', durationSec: 5, anchorIds: [],
+        modelKey: 'kling-v4', modelVendor: 'apimart', modeId: 'i2v', prompt: '镜一', frames,
+      }
+      const plan: StoryboardPlan = { title: '末班车', anchors: [], shots: [shot] }
+      const ctx = { initiator: 'user' as const, documentId: 'doc', designId: 'design', plan }
+      const exec = deriveShotRowExec({ plan, shot, designId: ctx.designId, nodes: canvas().nodes, mode: KLING_I2V })
+      await runStoryboardBatch(ctx, [{ shot, mode: KLING_I2V, exec }], { placementOnly: true, groupTitle: plan.title })
+    }
+    await place(generatedFrames(1))
+    const opening = canvas().nodes.find(node => node.meta?.storyboardFrameId === 'frame-1')!
+    const video = canvas().nodes.find(node => node.kind === 'video')!
+    canvas().updateNodePrompt(opening.id, '在画布上改过的首图')
+    canvas().updateNodePrompt(video.id, '在画布上改过的视频')
+    await place(generatedFrames(2))
+    expect(canvas().nodes).toHaveLength(3)
+    const closing = canvas().nodes.find(node => node.meta?.storyboardFrameId === 'frame-2')!
+    expect(closing.kind).toBe('image')
+    expect(canvas().nodes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: opening.id, prompt: '在画布上改过的首图' }),
+      expect.objectContaining({ id: video.id, prompt: '在画布上改过的视频' }),
+    ]))
+    expect(canvas().edges).toHaveLength(2)
+    expect(canvas().edges).toEqual(expect.arrayContaining([
+      expect.objectContaining({ source: opening.id, target: video.id, mode: 'first_frame' }),
+      expect.objectContaining({ source: closing.id, target: video.id, mode: 'last_frame' }),
+    ]))
+    const before = structuredClone({ nodes: canvas().nodes, edges: canvas().edges, groups: canvas().groups })
+    await place(generatedFrames(2))
+    expect({ nodes: canvas().nodes, edges: canvas().edges, groups: canvas().groups }).toEqual(before)
+    expect(calls.confirm).not.toHaveBeenCalled()
+    expect(calls.consent).not.toHaveBeenCalled()
+    expect(calls.execute).not.toHaveBeenCalled()
   })
 
   it('少于两张的老项目（0 张与 1 张首帧）：出站、落画布与草稿请求与改前一字不差', async () => {

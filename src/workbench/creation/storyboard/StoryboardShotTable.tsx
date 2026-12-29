@@ -113,7 +113,7 @@ function ShotRowWithMention({
   anchorCards: AnchorCardRuntime[]
   pool: ShotMentionPool
 }): JSX.Element {
-  const { mentionSearch, onMentionSelect, referenceByUrl, currentReferenceUrls, mentionUpload, keyframeMentions } =
+  const { mentionSearch, onMentionSelect, referenceByUrl, currentReferenceUrls, mentionUpload, frameMentionInput } =
     useShotRowMentions(rowProps.shot, anchorCards, pool)
   return (
     <StoryboardShotRow
@@ -123,7 +123,7 @@ function ShotRowWithMention({
       referenceByUrl={referenceByUrl}
       currentRefUrls={currentReferenceUrls}
       mentionUpload={mentionUpload}
-      keyframeMentions={keyframeMentions}
+      frameMentionInput={frameMentionInput}
     />
   )
 }
@@ -458,13 +458,14 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
     const previousRuntime = pos > 0 ? rows[pos - 1] : undefined
     const previousNode = previousRuntime?.exec.node
     const previousResult = previousNode?.result
-    const previousShotTail = previousRuntime && previousNode && previousResult?.url
+    const tailUrl = previousResult?.lastFrame?.url?.trim()
+    const previousShotTail = previousRuntime && previousNode && previousResult?.type === 'video' && tailUrl
       ? {
         shotId: stableShotId(previousRuntime.shot),
         shotIndex: previousRuntime.shot.index,
         nodeId: previousNode.id,
         resultId: previousResult.id,
-        url: previousResult.thumbnailUrl || previousResult.url,
+        url: tailUrl,
         name: previousRuntime.shot.title?.trim() || undefined,
       }
       : null

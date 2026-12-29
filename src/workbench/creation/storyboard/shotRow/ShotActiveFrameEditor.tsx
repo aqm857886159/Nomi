@@ -14,11 +14,12 @@ import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import type { PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import type { ShotFrameExecState, ShotRowExec } from '../exec/storyboardRowStatus'
 import type { NomiEditorSource } from '../../../common/useNomiRichTextEditor'
-import type { useShotMentionSource } from './useShotMentionSource'
+import { useShotMentionSource, type useShotRowMentions } from './useShotMentionSource'
 import {
   frameImagePlanFromSource,
   patchGeneratedFramePlanById,
   setShotFrameSourceById,
+  shotFrameById,
   type ShotFrame,
 } from '../../../../../electron/shared/storyboard/shotFrames'
 import { ReferenceNamesContext } from '../../../assets/referenceNames'
@@ -52,12 +53,11 @@ type Props = {
   frameState?: ShotFrameExecState | undefined
   imageModelOptions: readonly ModelOption[]
   defaultImageModel?: Parameters<typeof resolveKeyframeModel>[1]
-  keyframeMention?: ReturnType<typeof useShotMentionSource>
+  frameMentionInput?: ReturnType<typeof useShotRowMentions>['frameMentionInput']
   referenceByUrl: (url: string) => ShotReferencePick
   framePromptSource?: NomiEditorSource<string>
   previousShotTail?: PreviousShotTailSource | null
   onUpdate: (edit: PlanShotEdit) => PlanShot | null
-  onUploadAsset?: (file: File) => void
   onMoveLeft: () => void
   onMoveRight: () => void
   onDeleteFrame: () => void
@@ -124,12 +124,11 @@ export default function ShotActiveFrameEditor({
   frameState,
   imageModelOptions,
   defaultImageModel,
-  keyframeMention,
+  frameMentionInput,
   referenceByUrl,
   framePromptSource,
   previousShotTail,
   onUpdate,
-  onUploadAsset,
   onMoveLeft,
   onMoveRight,
   onDeleteFrame,
@@ -141,6 +140,12 @@ export default function ShotActiveFrameEditor({
   const frameEditorRef = React.useRef<Editor | null>(null)
   const carryFrameHistory = usePromptHistoryCarry(`${shotKey}:frame:${frame.id}`)
   const plan = frame.source.kind === 'generate' ? frameImagePlanFromSource(frame.source) : null
+  const mentions = useShotMentionSource(
+    { ...shot, frames: undefined, referenceBindings: plan?.referenceBindings },
+    frameMentionInput?.anchorCards ?? [],
+    frameMentionInput?.pool ?? { canvasAssets: [], projectAssets: [] },
+  )
+  const keyframeMention = frameMentionInput ? mentions : undefined
   const { effectiveModelOption, resolved } = React.useMemo(
     () => resolveActiveFrameModel(plan, defaultImageModel, imageModelOptions, orderedVendorKeys),
     [plan, defaultImageModel, imageModelOptions, orderedVendorKeys],
@@ -219,8 +224,8 @@ export default function ShotActiveFrameEditor({
               {frame.source.binding.name || t('storyboardEditor.frames.sourceAssetLabel')}
             </div>
             <div className="truncate text-micro text-nomi-ink-60">
-              {frame.source.kind === 'previous-tail'
-                ? t('storyboardEditor.frames.sourcePreviousTailLabel', { index: Math.max(1, shot.index - 1) })
+              {frame.source.kind === 'previous-tail' && previousShotTail?.shotId === frame.source.sourceShotId
+                ? t('storyboardEditor.frames.sourcePreviousTailLabel', { index: previousShotTail.shotIndex })
                 : t('storyboardEditor.frames.sourceAssetLabel')}
             </div>
           </div>
@@ -238,6 +243,7 @@ export default function ShotActiveFrameEditor({
       ) : null}
 
       <ShotFrameEditorBar
+        key={frame.id}
         frame={frame}
         frameIndex={frameIndex}
         frameCount={frameCount}
@@ -250,16 +256,21 @@ export default function ShotActiveFrameEditor({
           onUpdate((latest) => patchGeneratedFramePlanById(latest, frame.id, patch))
         }}
         onPickAsset={(asset) => {
-          onUpdate((latest) => setShotFrameSourceById(latest, frame.id, {
-            kind: 'asset',
-            binding: {
-              url: asset.renderUrl,
-              ...(asset.name ? { name: asset.name } : {}),
-              ...(asset.origin.source === 'canvas' ? { sourceNodeId: asset.origin.nodeId } : {}),
-            },
-          }))
+          const updated = onUpdate((latest) => {
+            // 等待文件时，原格可能已删除、改写或切成了图片镜。迟到的结果不能盖掉新稿。
+            if (latest.shotKind === 'image' || shotFrameById(latest, frame.id)?.source !== frame.source) return {}
+            return setShotFrameSourceById(latest, frame.id, {
+              kind: 'asset',
+              binding: {
+                url: asset.renderUrl,
+                ...(asset.name ? { name: asset.name } : {}),
+                ...(asset.origin?.source === 'canvas' ? { sourceNodeId: asset.origin.nodeId } : {}),
+              },
+            })
+          })
+          const source = updated && shotFrameById(updated, frame.id)?.source
+          return source?.kind === 'asset' && source.binding.url === asset.renderUrl
         }}
-        onUploadAsset={onUploadAsset}
         onUsePreviousTail={(tail) => {
           onUpdate((latest) => setShotFrameSourceById(latest, frame.id, {
             kind: 'previous-tail',

@@ -3,7 +3,7 @@ import { autoReferenceFromCanvas, autoReferencedMode, mentionedAnchorImages } fr
 import { projectAnchorNode, projectShotNode } from './storyboardProjection'
 import { findAnchorNode, findShotFrameNode, findShotKeyframeNode, findShotNode, storedAnchorImage } from './storyboardNodeBinding'
 import { frameImagePlanFromSource, hasOpeningGeneratedFrame, openingGeneratedFrame, openingGeneratedFramePlan, shotFrameById } from '../../../../../electron/shared/storyboard/shotFrames'
-import { resolveShotFramesForModel } from '../../../../../electron/shared/storyboard/shotFrameResolver'
+import { isLegacySingleKeyframeShot, resolveShotFramesForModel } from '../../../../../electron/shared/storyboard/shotFrameResolver'
 import { assertKeyframeReferenceBindings, boundUrls } from '../shotRow/shotReferenceSlots'
 import { keyframeNodeModel, resolveFrameModel, resolveKeyframeModel } from '../shotRow/shotRowModel'
 import { ignoredShotAnchors, type IgnoredAnchor } from '../../../generationCanvas/agent/storyboardAnchorPolicy'
@@ -114,6 +114,22 @@ export function existingRowBindings(ctx: StoryboardRowDraftContext, shot: PlanSh
   }
 }
 
+function includedGeneratedFrameIds(shot: PlanShot, mode?: ArchetypeMode | null): string[] {
+  return resolveShotFramesForModel(shot, { mode }).items
+    .filter((item) => item.included && item.frame.source.kind === 'generate')
+    .map((item) => item.frame.id)
+}
+
+/** 放置按钮看当前行；执行前用活画布复核。与 buildShotRowNodes 一致，素材和本次排除的画面不建卡。 */
+export function isStoryboardRowPlaced(
+  { shot, mode, exec }: StoryboardRowRuntime,
+  bound?: ReturnType<typeof existingRowBindings>,
+): boolean {
+  if (!(bound ? bound.shotNode : exec.node)) return false
+  if (isLegacySingleKeyframeShot(shot)) return Boolean(bound ? bound.keyframeNode : exec.keyframeNode)
+  return includedGeneratedFrameIds(shot, mode).every(id => bound ? bound.frameNodes[id] : exec.frameStates?.[id]?.nodeId)
+}
+
 function hasKeyframe(shot: PlanShot): boolean {
   return hasOpeningGeneratedFrame(shot)
 }
@@ -130,12 +146,7 @@ export function switchedOffKeyframeEdges(
 ): string[] {
   const target = findShotNode(graph.nodes, ctx.designId, shot)
   if (!target) return []
-  const display = resolveShotFramesForModel(shot, { mode })
-  const includedGeneratedIds = new Set(
-    display.items
-      .filter((item) => item.included && item.frame.source.kind === 'generate')
-      .map((item) => item.frame.id),
-  )
+  const includedGeneratedIds = new Set(includedGeneratedFrameIds(shot, mode))
   const shotId = stableShotId(shot)
   const excludedSourceIds = new Set<string>()
   for (const node of graph.nodes) {
@@ -191,10 +202,7 @@ export async function shotRowArgs(ctx: StoryboardRowDraftContext, shot: PlanShot
     shot = normalized
   }
   const ignoredAnchors = ignoredShotAnchors(ctx.plan, shot, mode)
-  const display = resolveShotFramesForModel(shot, { mode })
-  const includedFrameIds = display.items
-    .filter((item) => item.included && item.frame.source.kind === 'generate')
-    .map((item) => item.frame.id)
+  const includedFrameIds = includedGeneratedFrameIds(shot, mode)
   for (const frameId of includedFrameIds) {
     const existingFrameNode = existing.frameNodes[frameId] ?? null
     if (!hasUsableResult(existingFrameNode)) {
@@ -224,6 +232,12 @@ export async function shotRowArgs(ctx: StoryboardRowDraftContext, shot: PlanShot
     }))
   }
   return { args, shot, existing, ignoredAnchors, keyframeEnabled, includedFrameIds, mode }
+}
+
+/** 页脚先出图也服从这一行选定的方式与首尾，手动单张出图仍由其自己的按钮决定。 */
+export function includedOpeningFrame({ shot, mode }: Pick<StoryboardRowRuntime, 'shot' | 'mode'>) {
+  const opening = openingGeneratedFrame(shot)
+  return opening && resolveShotFramesForModel(shot, { mode }).includedIds.has(opening.id) ? opening : null
 }
 
 /** 单张画面的 materialize 参数（不建视频节点或其他画面）；已建过或非生成帧返回 null。 */
@@ -545,7 +559,7 @@ export async function storyboardBatchDrafts(
     const row = rows.find((candidate) => stableShotId(candidate.shot) === stableShotId(shot))
     if (!row) return [rowId, []]
     if (options?.firstFramesOnly) {
-      const opening = openingGeneratedFrame(row.shot)
+      const opening = includedOpeningFrame(row)
       if (!opening) return [rowId, []]
       const existingOpening = findShotFrameNode(canvasState().nodes, ctx.designId, row.shot, opening.id)
       if (hasUsableResult(existingOpening)) return [rowId, []]

@@ -55,6 +55,7 @@ import {
   toggleNodeFrozen,
   type RowActionContext,
 } from './exec/storyboardRowActions'
+import { isStoryboardRowPlaced } from './exec/storyboardRowDrafts'
 import { resolveStoryboardBatchPlanMode } from './exec/storyboardFrameActions'
 import { StoryboardRowPricesProvider } from './StoryboardRowPricesProvider'
 import { recoverNodeResult } from '../../generationCanvas/runner/recoverTaskActions'
@@ -167,8 +168,8 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
 
   // 行执行态：plan × 画布节点的实时 derive（F2：组头/标题/footer 计数同一份，禁静态快照）。
   const rows = React.useMemo(
-    () => (plan ? deriveStoryboardRowRuntimes({ plan, designId, imageModelOptions, videoModelOptions, nodes: canvasNodes }) : []),
-    [plan, designId, imageModelOptions, videoModelOptions, canvasNodes],
+    () => (plan ? deriveStoryboardRowRuntimes({ plan, designId, imageModelOptions, videoModelOptions, nodes: canvasNodes, past: storyboardHistory?.past }) : []),
+    [plan, designId, imageModelOptions, videoModelOptions, canvasNodes, storyboardHistory?.past],
   )
   const batch = React.useMemo(() => deriveStoryboardBatch(rows), [rows])
   // 参考卡执行态（B3 图卡）：与行同一份 derive（生成态 / 是否出图）。
@@ -313,8 +314,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       reference,
     ])
   }
-  const placed = rows.length > 0 && rows.every(row => row.exec.node &&
-    (!hasOpeningGeneratedFrame(row.shot) || row.exec.keyframeNode)) &&
+  const placed = rows.length > 0 && rows.every(row => isStoryboardRowPlaced(row)) &&
     anchorCards.every(card => card.anchor.carrier === 'text' || card.anchor.referenceUrl || card.anchor.referenceSourceNodeId || card.node)
   const onPlaceOnCanvas = (): void => {
     if (placed) {
@@ -533,7 +533,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
               if (isPreviewAspectRatio(aspect)) useWorkbenchStore.getState().setCompositionAspect(aspect, 'storyboard')
               return next
             }} />
-            <StoryboardFilmFirstFrameSwitch plan={plan} onChange={editPlan} />
+            <StoryboardFilmFirstFrameSwitch plan={plan} rows={rows} onChange={editPlan} />
           </div>
           {filterAnchorId ? (
             <StoryboardAnchorFilterBar

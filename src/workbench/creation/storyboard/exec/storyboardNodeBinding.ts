@@ -1,12 +1,12 @@
 import type { PresentationTarget } from '../../../../../electron/shared/agentCapabilities/generationPlanSchemas'
 import { CANDIDATE_META_KEYS } from '../../../generationCanvas/agent/candidateNodeMeta'
 import { LEGACY_OMITTED_SHOT_KIND } from '../../../../../electron/shared/storyboard/storyboardPlan'
-import { LEGACY_KEYFRAME_FRAME_ID, openingGeneratedFrame } from '../../../../../electron/shared/storyboard/shotFrames'
+import { LEGACY_KEYFRAME_FRAME_ID, openingGeneratedFrame, shotFrameById } from '../../../../../electron/shared/storyboard/shotFrames'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { PlanAnchor, PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
-import { isVisualAnchor } from '../../../generationCanvas/agent/storyboardPromptCompiler'
+import { compileShotOutbound, isVisualAnchor } from '../../../generationCanvas/agent/storyboardPromptCompiler'
 import { parseNomiLocalAssetUrl } from '../../../../media/nomiLocalAssetUrl'
-import { renderShotKeyframePrompt, renderShotNodePrompt, stableShotId } from '../../../generationCanvas/agent/storyboardPlan'
+import { renderShotNodePrompt, stableShotId } from '../../../generationCanvas/agent/storyboardPlan'
 
 /**
  * 分镜表 ↔ 画布节点的**绑定层**（纯函数，v5 B）：表是节点的表格表示版，绑定键落在节点 meta 里
@@ -79,6 +79,31 @@ export function presentationTarget(shotId: string, node: GenerationCanvasNode): 
     ...(node.result?.versionNo !== undefined ? { versionNo: node.result.versionNo } : {}) }
 }
 
+/** 一次收齐本方案仍有结果、进度或撤销记录的画面编号。删格不等于删画布卡。 */
+export function reservedFrameIdsByShot(
+  designId: string, nodes: readonly GenerationCanvasNode[], past: readonly { before: StoryboardPlan }[] = [],
+): ReadonlyMap<string, ReadonlySet<string>> {
+  const result = new Map<string, Set<string>>()
+  const reserve = (shotId: string, id: string) => {
+    const ids = result.get(shotId) ?? new Set<string>()
+    ids.add(id)
+    result.set(shotId, ids)
+  }
+  for (const node of nodes) {
+    if (!belongsToDesign(node, designId)) continue
+    const { shotId, storyboardFrameId, storyboardKeyframe } = metaOf(node)
+    if (typeof shotId !== 'string') continue
+    if (typeof storyboardFrameId === 'string') reserve(shotId, storyboardFrameId)
+    else if (storyboardKeyframe === true) reserve(shotId, LEGACY_KEYFRAME_FRAME_ID)
+  }
+  for (const entry of past) {
+    for (const shot of entry.before.shots) {
+      for (const frame of shot.frames ?? []) reserve(stableShotId(shot), frame.id)
+    }
+  }
+  return result
+}
+
 /** 按 `storyboardDesignId × shotId × storyboardFrameId` 绑定该镜某张生成画面的画布节点；兼容无 `storyboardFrameId` 的旧首帧节点。 */
 export function findShotFrameNode(
   nodes: readonly GenerationCanvasNode[],
@@ -92,8 +117,8 @@ export function findShotFrameNode(
     return belongsToDesign(node, designId) && meta.shotId === shotId && meta.storyboardFrameId === frameId
   }))
   if (byFrameId) return byFrameId
-  const openingId = openingGeneratedFrame(shot)?.id ?? LEGACY_KEYFRAME_FRAME_ID
-  if (frameId !== openingId && frameId !== LEGACY_KEYFRAME_FRAME_ID) return null
+  // 旧首帧读入时已固定为 frame-1。调序或删后再加不能把旧节点转给第一格的新主人。
+  if (frameId !== LEGACY_KEYFRAME_FRAME_ID) return null
   return preferOriginal(nodes.filter((node) => {
     const meta = metaOf(node)
     return belongsToDesign(node, designId) && meta.shotId === shotId
@@ -126,7 +151,12 @@ export function shotOfNode<Design extends { id: string; plan: StoryboardPlan }>(
 export function shotPromptOfNode(node: GenerationCanvasNode, designs: readonly { id: string; plan: StoryboardPlan }[]): string {
   const bound = shotOfNode(node, designs)
   if (!bound) return ''
-  return (metaOf(node).storyboardKeyframe === true ? renderShotKeyframePrompt : renderShotNodePrompt)(bound.design.plan, bound.shot)
+  const { storyboardFrameId, storyboardKeyframe } = metaOf(node)
+  const id = typeof storyboardFrameId === 'string' ? storyboardFrameId
+    : storyboardKeyframe === true ? LEGACY_KEYFRAME_FRAME_ID : null
+  if (!id) return renderShotNodePrompt(bound.design.plan, bound.shot)
+  if (shotFrameById(bound.shot, id)?.source.kind !== 'generate') return ''
+  return compileShotOutbound(bound.shot, { kind: 'frame', frameId: id }).prompt
 }
 
 /** 该参考卡绑定的画布节点（B 起按 meta.anchorId；旧项目回退 referenceSheet + 同名匹配）。 */

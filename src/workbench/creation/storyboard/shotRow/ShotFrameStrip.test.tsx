@@ -4,8 +4,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MantineProvider } from '@mantine/core'
 import type { ModelOption } from '../../../../config/models'
-import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
-import type { PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
+import type { PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import { applyPlanEdit, type PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import { DREAMINA_MULTIFRAME_ARCHETYPE } from '../../../../../electron/shared/videoCapabilities/dreaminaMultiframe'
 import { FLUX_3_VIDEO_ARCHETYPE } from '../../../../../electron/shared/videoCapabilities/museFluxVideo'
 import { KLING_4_ARCHETYPE } from '../../../../../electron/shared/videoCapabilities/kling4'
@@ -14,6 +14,7 @@ import {
   hasOpeningGeneratedFrame,
   moveShotFrameById,
   removeShotFrameById,
+  restoreInactiveFirstFrameDraft,
   setOpeningGeneratedFrameEnabled,
   setShotEndpointChoice,
   setShotFrameTransitionPrompt,
@@ -23,7 +24,14 @@ import {
 import { resolveShotFrameDisplay, resolveTemporalFrameCapability } from '../../../../../electron/shared/storyboard/shotFrameResolver'
 import { deriveShotRowExec } from '../exec/storyboardRowStatus'
 import StoryboardShotRow from './StoryboardShotRow'
+import StoryboardFilmFirstFrameSwitch from '../StoryboardFilmFirstFrameSwitch'
 import ShotFrameStrip from './ShotFrameStrip'
+import { deriveStoryboardRowRuntimes } from '../exec/storyboardRowStatus'
+import * as uploadApi from '../../../api/assetUploadApi'
+import { createProjectSessionTestHarness } from '../../../project/projectSessionTestHarness'
+import * as assetPickerPopover from '../../../assets/AssetPickerPopover'
+import * as assetPool from '../../../assets/useAssetPool'
+import { useShotRowMentions } from './useShotMentionSource'
 import { StoryboardRowWidthContext } from './storyboardRowDensity'
 import StoryboardSelectionToolbar from '../StoryboardSelectionToolbar'
 
@@ -38,9 +46,10 @@ vi.mock('../../../generationCanvas/nodes/DeferredNodeMedia', () => ({
   DeferredNodeVideo: ({ src }: { src: string }) => React.createElement('video', { src }),
 }))
 vi.mock('../../../assets/PromptEditor', () => ({
-  default: ({ ariaLabel, owner }: { ariaLabel?: string; owner: { id: string; getSnapshot: () => string; write: (v: string) => void } }) =>
+  default: ({ ariaLabel, owner, mentionCandidates }: { ariaLabel?: string; mentionCandidates?: string[]; owner: { id: string; getSnapshot: () => string; write: (v: string) => void } }) =>
     React.createElement('textarea', {
       'data-mock-prompt-editor': owner.id,
+      'data-references': JSON.stringify(mentionCandidates),
       'aria-label': ariaLabel,
       defaultValue: owner.getSnapshot(),
       onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => owner.write(event.target.value),
@@ -102,6 +111,47 @@ afterEach(async () => {
 })
 
 describe('分镜多画面单框界面与状态解析', () => {
+  it('删掉已出图的末张后点加画面，新格不继承原图、旧首帧也不串到新位置', async () => {
+    const original: PlanShot = {
+      index: 1, shotId: 's1', shotKind: 'video', durationSec: 5, anchorIds: [], prompt: '沿街走',
+      modelKey: 'flux-3-video', modelVendor: 'apimart', modeId: 'i2v', frames: makeFrames(2),
+    }
+    const shot = { ...original, ...removeShotFrameById(original, 'frame-2').patch }
+    const node = {
+      id: 'old', kind: 'image' as const, position: { x: 0, y: 0 }, title: '旧图', status: 'success' as const,
+      result: { id: 'result', type: 'image' as const, url: 'old.png', createdAt: 1 },
+      meta: { storyboardDesignId: 'design', shotId: 's1', storyboardKeyframe: true, storyboardFrameId: 'frame-2' },
+    }
+    const legacy = { ...node, id: 'legacy', meta: { ...node.meta, storyboardFrameId: undefined } }
+    const rows = (item: PlanShot) => deriveStoryboardRowRuntimes({
+      designId: 'design', plan: { title: '街景', anchors: [], shots: [item] }, nodes: [node, legacy],
+      imageModelOptions: [MODELS[2]!], videoModelOptions: [MODELS[0]!],
+    })
+    expect(rows(original)[0].exec.frameStates?.['frame-2']?.nodeId).toBe('old')
+    let next: PlanShot = shot
+    await act(async () => {
+      root!.render(
+        <MantineProvider>
+          <StoryboardShotRow
+            shot={shot}
+            promptSource={{ id: 's1', subscribe: () => () => {}, getSnapshot: () => shot.prompt }}
+            anchors={[]} modelOptions={MODELS} imageModelOptions={[MODELS[2]!]} exec={rows(shot)[0].exec}
+            aspect="16:9" frameBox={{ width: 240, height: 135 }}
+            onUpdate={edit => { next = { ...shot, ...edit(shot) }; return next }}
+            onChangeAspect={() => {}} onRemove={() => {}}
+          />
+        </MantineProvider>,
+      )
+    })
+    await act(async () => { container!.querySelector<HTMLButtonElement>('[data-shot-frame-add]')!.click() })
+    const fresh = next.frames![1]!.id
+    expect(fresh).not.toBe('frame-2')
+    const reordered = { ...next, ...moveShotFrameById(next, fresh, 0) }
+    const states = rows(reordered)[0].exec.frameStates
+    expect(states?.[fresh]).toMatchObject({ status: 'ready', nodeId: null, resultUrl: null })
+    expect(states?.['frame-1']?.nodeId).toBe('legacy')
+  })
+
   it('按模型真实档案推导 0/1/2/5/5→2/20 画面展示与增删移/改首尾/过渡词写回', () => {
     const fluxCap = resolveTemporalFrameCapability(FLUX_3_VIDEO_ARCHETYPE)
     const klingCap = resolveTemporalFrameCapability(KLING_4_ARCHETYPE)
@@ -148,6 +198,82 @@ describe('分镜多画面单框界面与状态解析', () => {
     const removed = removeShotFrameById({ ...fiveShot, ...moved }, 'frame-6')
     expect(removed.patch.frames).toHaveLength(5)
     expect(removed.nextFocusFrameId).toBe('frame-1')
+  })
+
+  it('选已有图→本地上传只放到点中的格；上传中手改或切项目都不让旧图盖回来', async () => {
+    const session = createProjectSessionTestHarness()
+    const popover = vi.spyOn(assetPickerPopover, 'default')
+      .mockImplementation(({ children }) => <>{children}</>)
+    const pool = vi.spyOn(assetPool, 'useAssetPool')
+      .mockReturnValue({ assets: [], canvasAssets: [], projectAssets: [], loading: false, refresh: () => {} })
+    const upload = vi.spyOn(uploadApi, 'importWorkbenchLocalAssetFile')
+    const url = 'nomi-local://asset/project-a/assets/sky.png'
+    const receipt = {
+      id: 'sky', projectId: 'project-a', userId: 'local', name: 'sky.png', createdAt: '', updatedAt: '',
+      data: { url, contentType: 'image/png' },
+    }
+    let edits = 0
+    let shot: PlanShot = {
+      index: 1, shotId: 's1', shotKind: 'video', durationSec: 5, anchorIds: [], prompt: '街景',
+      modelKey: 'flux-3-video', modelVendor: 'apimart', modeId: 'i2v', frames: makeFrames(2),
+    }
+    const select = async (id: string) => {
+      await act(async () => { container!.querySelector<HTMLButtonElement>(`[data-shot-frame-item="${id}"]`)!.click() })
+      await act(async () => { container!.querySelector<HTMLButtonElement>('[data-shot-frame-choose-image]')!.click() })
+    }
+    const choose = async () => {
+      const input = container!.querySelector<HTMLInputElement>('[data-testid="asset-picker"] input[type="file"]')!
+      Object.defineProperty(input, 'files', { configurable: true, value: [new File(['png'], 'sky.png', { type: 'image/png' })] })
+      await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })) })
+    }
+    try {
+      const binding = await session.open('project-a')
+      await act(async () => {
+        root!.render(
+          <MantineProvider>
+            <StoryboardShotRow
+              shot={shot} projectId="project-a"
+              promptSource={{ id: 's1', subscribe: () => () => {}, getSnapshot: () => shot.prompt }}
+              anchors={[]} modelOptions={MODELS} imageModelOptions={[MODELS[2]!]}
+              aspect="16:9" frameBox={{ width: 240, height: 135 }}
+              onUpdate={edit => { edits += 1; shot = { ...shot, ...edit(shot) }; return shot }}
+              onChangeAspect={() => {}} onRemove={() => {}}
+            />
+          </MantineProvider>,
+        )
+      })
+      upload.mockResolvedValueOnce(receipt)
+      await select('frame-2')
+      await choose()
+      expect(upload).toHaveBeenCalledWith(expect.any(File), 'sky.png', expect.objectContaining({ projectBinding: binding }))
+      expect(shot.frames![1].source).toEqual({ kind: 'asset', binding: { url, name: 'sky.png' } })
+      expect(shot.frames![0]).toEqual(makeFrames(1)[0])
+
+      await select('frame-1')
+      const written: ShotFrame = { id: 'frame-1', source: { kind: 'generate', prompt: '改成落日' } }
+      upload.mockImplementationOnce(async () => {
+        shot = { ...shot, frames: [written, shot.frames![1]] }
+        return receipt
+      })
+      await choose()
+      expect(upload).toHaveBeenCalledTimes(2)
+      expect(shot.frames![0]).toEqual(written)
+
+      const beforeSwitch = edits
+      upload.mockImplementationOnce(async () => {
+        await session.open('project-b')
+        return receipt
+      })
+      await choose()
+      expect(upload).toHaveBeenCalledTimes(3)
+      expect(edits).toBe(beforeSwitch)
+      expect(shot.frames![0]).toEqual(written)
+    } finally {
+      upload.mockRestore()
+      pool.mockRestore()
+      popover.mockRestore()
+      session.dispose()
+    }
   })
 
   it('真分镜行点图换框、回视频、更换首尾（取消在左/确认在右）、键盘调序与 + 画面全部写入 PlanShot', async () => {
@@ -235,6 +361,34 @@ describe('分镜多画面单框界面与状态解析', () => {
     expect(latestShot.frames?.map((frame) => frame.id).slice(0, 2)).toEqual(['frame-2', 'frame-1'])
   })
 
+  it('点第二张时 @ 候选只按这一张的参考编号，再点第一张不串格', async () => {
+    const shot: PlanShot = {
+      index: 1, shotId: 's1', shotKind: 'video', durationSec: 5, anchorIds: [], prompt: '街景',
+      modelKey: 'flux-3-video', modelVendor: 'apimart', modeId: 'i2v',
+      frames: ['a.png', 'b.png'].map((url, index) => ({
+        id: `frame-${index + 1}`,
+        source: { kind: 'generate', prompt: '街景', referenceBindings: { image_ref: [{ url }] } },
+      })),
+    }
+    function Row() {
+      const mentions = useShotRowMentions(shot, [], { projectAssets: [], canvasAssets: [] })
+      return (
+        <StoryboardShotRow
+          {...mentions} shot={shot}
+          promptSource={{ id: 's1', subscribe: () => () => {}, getSnapshot: () => shot.prompt }}
+          anchors={[]} modelOptions={MODELS} imageModelOptions={[MODELS[2]!]}
+          aspect="16:9" frameBox={{ width: 240, height: 135 }}
+          onUpdate={() => null} onChangeAspect={() => {}} onRemove={() => {}}
+        />
+      )
+    }
+    await act(async () => { root!.render(<MantineProvider><Row /></MantineProvider>) })
+    for (const [id, expected] of [['frame-2', 'b.png'], ['frame-1', 'a.png']]) {
+      await act(async () => { container!.querySelector<HTMLButtonElement>(`[data-shot-frame-item="${id}"]`)!.click() })
+      expect(container!.querySelector('[data-mock-prompt-editor]')?.getAttribute('data-references')).toBe(JSON.stringify([expected]))
+    }
+  })
+
   it('勾选工具栏第一颗按钮是「生成」，整片表头「先出首帧」开关只作用于视频镜且保留草稿', async () => {
     const onGenerate = vi.fn()
     await act(async () => {
@@ -271,6 +425,38 @@ describe('分镜多画面单框界面与状态解析', () => {
     const disabledVideo = { ...enabledVideo, ...setOpeningGeneratedFrameEnabled(enabledVideo, false) }
     expect(hasOpeningGeneratedFrame(disabledVideo)).toBe(false)
     expect(disabledVideo.inactiveFirstFrameDraft).toEqual({ prompt: '保留的首帧草稿' })
+  })
+
+  it('整片只开关单首帧，不挤掉手编的分镜序列，也不覆盖另存的草稿', async () => {
+    const single: PlanShot = { index: 1, shotId: 'single', shotKind: 'video', durationSec: 5, anchorIds: [], prompt: '远景', frames: makeFrames(1) }
+    const sequence: PlanShot = {
+      ...single, index: 2, shotId: 'sequence', frames: makeFrames(2),
+      frameTransitions: [{ fromFrameId: 'frame-1', toFrameId: 'frame-2', prompt: '推近' }],
+    }
+    const pending: PlanShot = { ...single, index: 3, shotId: 'pending', inactiveFirstFrameDraft: { prompt: '老稿' } }
+    let plan: StoryboardPlan = { title: '街景', anchors: [], shots: [single, sequence, pending] }
+    const render = () => root!.render(
+      <MantineProvider>
+        <StoryboardFilmFirstFrameSwitch plan={plan} onChange={edit => {
+          plan = applyPlanEdit(plan, edit)
+          return plan
+        }} />
+      </MantineProvider>,
+    )
+    const toggle = () => container!.querySelector<HTMLInputElement>('[data-storyboard-film-first-frame] input')!
+    await act(async () => { render() })
+    await act(async () => { toggle().click(); render() })
+    expect(plan.shots[0].inactiveFirstFrameDraft?.prompt).toBe('画面 1')
+    expect(plan.shots.slice(1)).toEqual([sequence, pending])
+    expect(toggle().checked).toBe(false)
+    await act(async () => { toggle().click(); render() })
+    expect(plan.shots[0].frames).toEqual(single.frames)
+    expect(plan.shots.slice(1)).toEqual([sequence, pending])
+
+    const restored = restoreInactiveFirstFrameDraft(pending)
+    expect(restored.frames?.map(frame => frame.source)).toEqual([{ kind: 'generate', prompt: '老稿' }, pending.frames![0].source])
+    expect(new Set(restored.frames?.map(frame => frame.id)).size).toBe(2)
+    expect(restored.inactiveFirstFrameDraft).toBeUndefined()
   })
 
   it('单帧失败或生成中不影响左侧视频框：左侧只反映视频自身状态，失败只在缩略图和单框里出现一次', async () => {

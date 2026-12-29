@@ -18,6 +18,7 @@ import { useWorkbenchStore } from '../../../workbenchStore'
 import { deriveStoryboardRowRuntimes } from './storyboardRowStatus'
 import { lazyModelEntryIndex, shotRowArgs, shotRowDrafts } from './storyboardRowDrafts'
 import { shotPriceKey, storyboardRowRequests } from './storyboardRowPrices'
+import { resolveStoryboardBatchPlanMode, rowsNeedingOpeningFrame } from './storyboardFrameActions'
 
 const fixtureModels: ModelCatalogModelDto[] = [
   {
@@ -267,5 +268,10 @@ describe('分镜行模式、报价、真发请求三处单一主人对拍', () =
     expect(outbound.request.kind).toBe('text_to_video')
     expect((outbound.request.extras?.archetype as { modeId?: string } | undefined)?.modeId).toBe('t2v')
     expect(countVideoImages(outbound.request.extras)).toBe(0)
+
+    // 页脚用同一行作决定，不能为已明确排除的首张追加独立图片任务。
+    const runnable = [row!]
+    expect.soft(resolveStoryboardBatchPlanMode(plan, ctx.designId, runnable, (key) => key).firstFramesOnly).toBe(false)
+    expect(rowsNeedingOpeningFrame(ctx, runnable)).toHaveLength(0)
   })
 })

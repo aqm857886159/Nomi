@@ -34,6 +34,7 @@ import type { FrameMediaBox } from './shotFrameGeometry'
 import { storyboardContentColumnWidth, useStoryboardRowDensity, useStoryboardRowWidth } from './storyboardRowDensity'
 import AssetPicker from '../../../assets/AssetPicker'
 import AssetPickerPopover from '../../../assets/AssetPickerPopover'
+import { useReferenceNotice, useShotReferenceUpload } from './shotReferenceEdits'
 import type { AssetRef } from '../../../assets/assetTypes'
 import { useStoryboardDefaultModel } from './useStoryboardDefaultModel'
 import { storyboardModelPick } from './storyboardComposerModel'
@@ -70,8 +71,7 @@ type Props = {
     variantId?: string
     params?: Record<string, unknown>
   }) => void
-  onPickAsset: (asset: AssetRef) => void
-  onUploadAsset?: (file: File) => void
+  onPickAsset: (asset: Pick<AssetRef, 'renderUrl' | 'name'> & { origin?: AssetRef['origin'] }) => boolean | void
   onUsePreviousTail: (tail: PreviousShotTailSource) => void
   onSwitchToGenerate: () => void
   onMoveLeft: () => void
@@ -207,7 +207,6 @@ export default function ShotFrameEditorBar({
   previousShotTail,
   onPatchGeneratedPlan,
   onPickAsset,
-  onUploadAsset,
   onUsePreviousTail,
   onSwitchToGenerate,
   onMoveLeft,
@@ -222,6 +221,16 @@ export default function ShotFrameEditorBar({
   const density = useStoryboardRowDensity()
   const rowWidth = useStoryboardRowWidth()
   const [pickerOpen, setPickerOpen] = React.useState(false)
+  const notice = useReferenceNotice()
+  const pick = (asset: Parameters<Props['onPickAsset']>[0]): void => {
+    if (onPickAsset(asset) === false) {
+      notice.show(t('storyboardEditor.exec.actionFailed'))
+      return
+    }
+    notice.clear()
+    setPickerOpen(false)
+  }
+  const { uploading, upload } = useShotReferenceUpload(projectId, notice)
   const pickerAnchorRef = React.useRef<HTMLButtonElement | null>(null)
 
   const plan = frame.source.kind === 'generate' ? frameImagePlanFromSource(frame.source) : null
@@ -397,15 +406,11 @@ export default function ShotFrameEditorBar({
               <AssetPicker
                 projectId={projectId}
                 accept={['image']}
-                onPick={(asset) => {
-                  onPickAsset(asset)
-                  setPickerOpen(false)
-                }}
-                onUpload={(file) => {
-                  onUploadAsset?.(file)
-                  setPickerOpen(false)
-                }}
+                onPick={pick}
+                uploading={uploading}
+                onUpload={file => upload(file, ({ url, name }) => pick({ renderUrl: url, name }), true)}
               />
+              {notice.message ? <span className="block max-w-[300px] break-words text-micro text-workbench-danger" role="alert">{notice.message}</span> : null}
             </AssetPickerPopover>
           ) : null}
         </div>

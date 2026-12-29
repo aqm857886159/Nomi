@@ -1,20 +1,19 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconPlayerPlay } from '../../../vendor/tablerIcons'
-import { DesignSwitch, WorkbenchButton } from '../../../design'
+import { WorkbenchButton } from '../../../design'
 import { LabLocaleGate } from '../labLocaleGate'
 import { fixedEditorOwner } from '../fixedEditorOwner'
 import { AutoClick } from '../storyboard/storyboardLabKit'
 import { StoryboardRowsBox } from '../../../workbench/creation/storyboard/shotRow/storyboardRowDensity'
 import StoryboardShotRow from '../../../workbench/creation/storyboard/shotRow/StoryboardShotRow'
+import StoryboardFilmFirstFrameSwitch from '../../../workbench/creation/storyboard/StoryboardFilmFirstFrameSwitch'
 import StoryboardSelectionToolbar from '../../../workbench/creation/storyboard/StoryboardSelectionToolbar'
 import { frameMediaBox } from '../../../workbench/creation/storyboard/shotRow/shotFrameGeometry'
 import { effectiveShotAspect } from '../../../workbench/generationCanvas/agent/storyboardShotScope'
 import { stableShotId, type PlanShot, type StoryboardPlan } from '../../../workbench/generationCanvas/agent/storyboardPlan'
-import type { PlanShotEdit } from '../../../workbench/generationCanvas/agent/storyboardPlanEdits'
+import { applyPlanEdit, type PlanShotEdit } from '../../../workbench/generationCanvas/agent/storyboardPlanEdits'
 import {
-  hasOpeningGeneratedFrame,
-  setOpeningGeneratedFrameEnabled,
   shotFrameById,
   shotFrameTransitionPrompt,
 } from '../../../../electron/shared/storyboard/shotFrames'
@@ -164,8 +163,6 @@ function SixShotTableContent({ width }: { width: number }): JSX.Element {
   const initial = React.useMemo(() => buildSixShotBatch(lang), [lang])
   const [plan, setPlan] = React.useState<StoryboardPlan>(initial.plan)
   const [selectedIds, setSelectedIds] = React.useState<ReadonlySet<string>>(new Set())
-  const videoShots = plan.shots.filter((shot) => shot.shotKind !== 'image')
-  const allFirstFrame = videoShots.length > 0 && videoShots.every(hasOpeningGeneratedFrame)
 
   const updateShot = (shotId: string, edit: PlanShotEdit): PlanShot | null => {
     let updated: PlanShot | null = null
@@ -191,21 +188,10 @@ function SixShotTableContent({ width }: { width: number }): JSX.Element {
           <span className="min-w-0 truncate text-body-sm font-medium text-nomi-ink">
             {plan.title}
           </span>
-          <div className="shrink-0" data-storyboard-film-first-frame="true">
-            <DesignSwitch
-              checked={allFirstFrame}
-              label={t('storyboardEditor.filmFirstFrame')}
-              onChange={(event) => {
-                const enabled = event.currentTarget.checked
-                setPlan((current) => ({
-                  ...current,
-                  shots: current.shots.map((shot) => (
-                    shot.shotKind === 'image' ? shot : { ...shot, ...setOpeningGeneratedFrameEnabled(shot, enabled) }
-                  )),
-                }))
-              }}
-            />
-          </div>
+          <StoryboardFilmFirstFrameSwitch plan={plan} onChange={edit => {
+            setPlan(current => applyPlanEdit(current, edit))
+            return null
+          }} />
         </div>
         <WorkbenchButton size="sm" variant="primary" iconTier="corner" onClick={NOOP} className="shrink-0">
           <IconPlayerPlay aria-hidden />

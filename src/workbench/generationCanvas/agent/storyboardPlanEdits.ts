@@ -340,5 +340,7 @@ export function shotKindPatch(shot: PlanShot, next: ShotTypeValue): PlanShotPatc
       ...cleared,
     }
   }
+  // 图片镜只是暂存原视频序列。切回视频不等于用户手动关闭首帧。
+  if (shot.shotKind === 'image') return { shotKind: 'video', durationSec, ...cleared }
   return { shotKind: 'video', ...setOpeningGeneratedFrameEnabled(shot, false), durationSec, ...cleared }
 }

@@ -1,4 +1,7 @@
 import React from 'react'
+import { hostedAssetUrl, importWorkbenchLocalAssetFile } from '../../../api/assetUploadApi'
+import { dropKindFromFile, dropKindFromMime, type AssetDropKind } from '../../../generationCanvas/model/nodeAssetDrop'
+import { isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction } from '../../../project/projectCanvasReadSurface'
 import { useTranslation } from 'react-i18next'
 import { stripNomiErrorCode } from '../../../../../electron/shared/nomiErrorCodes'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
@@ -30,6 +33,43 @@ export type ReferenceNotice = {
   /** 有格子、但这一格收不了或满了。 */
   showRefused: (refused: Exclude<RefusedReference, { status: 'no-slot' }>) => void
   clear: () => void
+}
+
+
+/** 参考条与单画面选择器共用同一次项目授权，具体落在哪一格由调用方复核。 */
+export function useShotReferenceUpload(projectId: string | null | undefined, notice: ReferenceNotice) {
+  const { t } = useTranslation()
+  const [uploading, setUploading] = React.useState(false)
+  const upload = (file: File, place: (asset: { url: string; kind: AssetDropKind; name: string }) => void, imageOnly = false) => {
+    if (uploading) return
+    const unavailable = () => notice.show(t('storyboardEditor.exec.actionFailed'))
+    const kind = dropKindFromFile(file)
+    if (imageOnly && kind !== 'image') return notice.show(t('generationCommon.parameters.imageOnly'))
+    if (!kind) return unavailable()
+    void withProjectAction(async (context) => {
+      if (context.binding.projectId !== projectId) return unavailable()
+      notice.clear()
+      setUploading(true)
+      try {
+        const asset = await importWorkbenchLocalAssetFile(file, file.name, {
+          projectBinding: context.binding, assertCurrent: context.assertCurrent, signal: context.signal,
+          ...(kind === 'image' ? { taskKind: 'image_edit' as const } : {}),
+        })
+        context.assertCurrent()
+        const url = hostedAssetUrl(asset)
+        if (!url || asset.projectId !== projectId) return unavailable()
+        const actual = dropKindFromMime(typeof asset.data.contentType === 'string' ? asset.data.contentType : null)
+        if (imageOnly && actual !== 'image') return notice.show(t('generationCommon.parameters.imageOnly'))
+        place({ url, kind: actual ?? kind, name: asset.name || file.name })
+      } catch (error) {
+        if (!isProjectExecutionContextCurrent(context) || isProjectImportCancellation(error)) return
+        notice.show(error instanceof Error ? error.message : String(error))
+      } finally {
+        if (isProjectExecutionContextCurrent(context)) setUploading(false)
+      }
+    }, async () => unavailable())
+  }
+  return { uploading, upload }
 }
 
 /** 参考条底下那一行话：图没放进去是因为什么。「+」、@、粘贴说的是同一句。 */

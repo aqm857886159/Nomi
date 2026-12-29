@@ -419,6 +419,21 @@ describe('分镜多画面存盘：旧项目迁移与 0.25.1 往返', () => {
     expect(new Set(mergedIds).size).toBe(mergedIds.length)
     expect(mergedShot1.frameTransitions).toEqual(frameTransitions)
     expect(mergedShot1.endpointChoice).toEqual(endpointChoice)
+
+    // 原归档里有五个时间点。旧版手写了提示词后又关掉首帧，新稿仍只恢复那五张。
+    const disabled = { prompt: '留作备选，不出图', modelKey: 'gpt-image-2' }
+    simulateV0251EditAndSave(folder, (shots) =>
+      shots.map((shot) => (shot.shotId === 'shot-1'
+        ? { ...shot, keyframe: { ...disabled, enabled: false } }
+        : shot)),
+    )
+    await openAt(folder, manifest.projectId)
+    const disabledShot = useWorkbenchStore.getState().storyboardDesignsByDocumentId[manifest.documentId]
+      ?.find((item) => item.id === manifest.designId)?.plan.shots[0]
+    expect(disabledShot?.frames).toEqual(frames)
+    expect(disabledShot?.inactiveFirstFrameDraft).toEqual(disabled)
+    expect(disabledShot?.frameTransitions).toEqual(frameTransitions)
+    expect(disabledShot?.endpointChoice).toEqual(endpointChoice)
   })
 
   it('0.25.1 删镜、串项目外层副本或清空画面后绝不误回填，普通新版编辑保存仍正常', async () => {
