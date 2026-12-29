@@ -33,7 +33,7 @@
       "symbol": "slotsOmittedByExcludes"
     },
     {
-      "path": "electron/catalog/taskParams.ts",
+      "path": "electron/catalog/taskParamsReferences.ts",
       "symbol": "withoutOmittedReferenceSlots"
     }
   ],
