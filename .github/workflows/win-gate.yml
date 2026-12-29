@@ -270,3 +270,68 @@ jobs:
             ${{ runner.temp }}/provider-journey/shot-*.png
           if-no-files-found: error
           retention-days: 7
+
+  synthetic-switch:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'aqm857886159/Nomi' && github.ref == 'refs/heads/test/windows-assistant-scenarios' && inputs.ref == '5ab7fd251a0a11662fc2f6eeedec2833f9d451dc'
+    runs-on: windows-2025
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    env:
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.longpaths
+      GIT_CONFIG_VALUE_0: 'true'
+    steps:
+      - name: Check out only the verifier and workflow
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/
+            /scripts/testing/synthetic-switch/
+      - name: Check out the application independently
+        uses: actions/checkout@v4
+        with:
+          ref: 5ab7fd251a0a11662fc2f6eeedec2833f9d451dc
+          path: source
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: source/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: source/mise.toml
+          package-manager-cache: false
+      - name: Install and build the pinned application
+        working-directory: source
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne '5ab7fd251a0a11662fc2f6eeedec2833f9d451dc') { throw 'Unexpected application revision' }
+          pnpm.cmd install --frozen-lockfile
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm.cmd run check:electron-install
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm.cmd run build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Exercise project switching with synthetic pixels and one loopback response
+        working-directory: source
+        shell: pwsh
+        env:
+          CHECKED_REF: ${{ inputs.ref }}
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'synthetic-switch-private.log'
+          node ../scripts/testing/synthetic-switch/run.mjs *> $log
+          if ($LASTEXITCODE) { throw 'Synthetic project switch failed. See the sanitized summary.' }
+          $r = Get-Content -Raw -LiteralPath "$env:RUNNER_TEMP/synthetic-switch/summary.json" | ConvertFrom-Json
+          if ($r.source -ne $env:CHECKED_REF -or $r.verifier -ne $env:GITHUB_SHA -or $r.result -ne 'passed' -or
+              !$r.closed -or !$r.networkClean -or !$r.releaseAfterSwitch -or $r.captureReply -ne 'ok') { throw 'Incomplete receipt' }
+      - name: Keep only the sanitized summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-switch-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/synthetic-switch/summary.json
+          if-no-files-found: error
+          retention-days: 7
