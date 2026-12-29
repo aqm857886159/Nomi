@@ -1,3 +1,5 @@
+const zhSplitDocument = '拆整篇'
+
 export const zhCreationAi = {
   workspace: {
     aria: '创作区',
@@ -27,7 +29,7 @@ export const zhCreationAi = {
     keepOneDocument: '项目至少需要保留一篇文稿',
   },
   editor: {
-    placeholder: '贴入产品文案、广告需求，或写下脚本与故事。选中一段可拆成镜头，拆整篇点右上「拆成镜头」。',
+    placeholder: `贴入产品文案、广告需求，或写下脚本与故事。选中一段可拆成镜头，或点右上「${zhSplitDocument}」。`,
     examples: {
       title: '写在这里，写完就能拍',
       split: { title: '拆成镜头', detail: '一句一镜，每镜接着出图、出视频' },
@@ -43,7 +45,7 @@ export const zhCreationAi = {
     paragraph: '正文',
     outline: '大纲',
     untitledHeading: '未命名标题 {{number}}',
-    splitDocument: '拆整篇',
+    splitDocument: zhSplitDocument,
     splitDocumentTitle: '拆整篇为镜头',
     documentAria: '创作文档编辑区',
   },
@@ -163,6 +165,8 @@ type TranslationShape<T> = {
   [K in keyof T]: T[K] extends string ? string : TranslationShape<T[K]>
 }
 
+const enSplitDocument = 'Split draft'
+
 export const enCreationAi = {
   workspace: {
     aria: 'Creation workspace',
@@ -190,7 +194,7 @@ export const enCreationAi = {
     keepOneDocument: 'A project must keep at least one document',
   },
   editor: {
-    placeholder: 'Paste a product brief, ad copy, or script. Select a passage to turn into shots, or click “To shots” at the top right for the whole draft.',
+    placeholder: `Paste a product brief, ad copy, or script. Select a passage to turn into shots, or click “${enSplitDocument}” at the top right for the whole draft.`,
     examples: {
       title: 'Write it here, then shoot it',
       split: { title: 'Split into shots', detail: 'One line, one shot. Then make each one' },
@@ -206,7 +210,7 @@ export const enCreationAi = {
     paragraph: 'Paragraph',
     outline: 'Outline',
     untitledHeading: 'Untitled heading {{number}}',
-    splitDocument: 'Split draft',
+    splitDocument: enSplitDocument,
     splitDocumentTitle: 'Split draft into shots',
     documentAria: 'Creation document editor',
   },
