@@ -963,7 +963,7 @@ async function dismissConsentCard(win) {
   const button = consent.locator('[data-v4-consent-accept], [data-v4-consent-decline]').first()
   if (await button.isVisible().catch(() => false)) {
     await button.click()
-    await consent.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => undefined)
+    await consent.waitFor({ state: 'hidden' }).catch(() => undefined)
     await win.waitForTimeout(300)
   }
 }
@@ -973,7 +973,7 @@ async function ensureAgentCollapsed(win) {
   const panel = win.locator(AGENT_PANEL).first()
   if (await panel.isVisible().catch(() => false)) {
     await collapseAgentPanel(win, '收起右侧 Agent 面板')
-    await panel.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => undefined)
+    await panel.waitFor({ state: 'hidden' }).catch(() => undefined)
     await win.waitForTimeout(300)
   }
 }
