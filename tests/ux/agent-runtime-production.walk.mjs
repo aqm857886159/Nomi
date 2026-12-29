@@ -8,13 +8,14 @@ import { createHash } from 'node:crypto'
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { FIXTURE_IMAGE_HANDLE, FIXTURE_IMAGE_MODEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  APPROVAL_CARD, COMPOSER_SEND, CREATION_PANEL, DOCUMENT, TOOL_RECEIPT,
+  AGENT_PANEL, APPROVAL_CARD, COMPOSER_SEND, CREATION_PANEL, DOCUMENT, STORYBOARD_PANEL, TOOL_RECEIPT,
   createRuntimeWalk, hasToolResult,
   openCanvas, readProject, recorded, sendCreation, waitForV4TurnIdle,
   toolNames,
 } from './agent-runtime-walk-support.mjs'
 import { laneDiskSnapshot, laneMessages, laneMessageText, readLaneTranscripts } from './agent-lane-observer.mjs'
 import { residentToolNames } from './agent-runtime-walk-support.mjs'
+import { closeRailDrawer } from './_shell.mjs'
 import { ensureCreationResourceTree, openStoryboardEditor } from './_creationResourceTree.mjs'
 
 const STORY = 'F_INLINE_STORY：清晨，一位创作者来到咖啡馆。她将红色杯子放到白桌正中央，然后坐在窗边整理相机。镜头保持正面中景，自然光照亮杯沿，背景不要多余物件。画面只需要表现拍摄开始前安静的准备时刻。'
@@ -76,6 +77,8 @@ try {
   await document.selectText()
   const selectionStoryboardButton = win.locator('.workbench-selection-popover').getByRole('button', { name: '拆成镜头', exact: true })
   await expect(selectionStoryboardButton).toBeEnabled()
+  await expect(win.locator('[data-workspace-mode="creation"]')).toBeVisible()
+  const panelProof = await proveProbe(win.locator(CREATION_PANEL), '主动拆分前的创作区 Agent 面板')
   await clickOrFail(selectionStoryboardButton, '在创作区就地拆镜头')
   const plannerWire = await recorded(planner.received, 'inline planner request')
   expect(toolNames(plannerWire.body)).toEqual(residentToolNames())
@@ -83,16 +86,14 @@ try {
     && flattenRequestText({ messages: [message] }).includes(PARENT)),
   'Planning must retain the parent lane context in the provider request').toBe(true)
   // AgentPermissionTiers 拍板：可撤销的本地分镜写入直接执行、不弹审批卡，并保留撤销入口；真正不可逆/付费才停。
-  await expectAbsent(win.locator(`${CREATION_PANEL} ${APPROVAL_CARD}`), {
-    provenBy: await proveProbe(win.locator(CREATION_PANEL), '创作区 Agent 面板'), message: '可撤销的本地分镜草稿不弹审批卡',
+  await expectAbsent(win.locator(`${AGENT_PANEL} ${APPROVAL_CARD}`), {
+    provenBy: panelProof, message: '可撤销的本地分镜草稿不弹审批卡',
   })
   await recorded(plannerDone.received, 'inline planner result')
-  // 方案落成后，用户看得见的那条「有一个分镜方案在这」= 左侧栏的分镜条目。
-  // 2026-09-06 v4 接线删掉了 Agent 面板里的分镜收据行（data-agent-storyboard-receipt），
-  // 侧栏条目现在是它唯一的可见落点，也是进分镜页那条路的入口。
+  // 亲手点了「拆成镜头」且没有改稿，方案应在点左栏之前就已打开，对话随之移到分镜页。
+  await expect(win.locator('[data-workspace-mode="storyboard"]')).toBeVisible()
+  await expect(win.locator(STORYBOARD_PANEL)).toBeVisible()
   await ensureCreationResourceTree(win, '展开左栏文稿树查看新建的分镜方案')
-  await expect(win.locator('[data-storyboard-id]').first()).toBeVisible()
-  await expect(win.locator('[data-workspace-mode="creation"]')).toBeVisible()
   let fDesignId
   await expect.poll(async () => {
     const payload = (await readProject(win, projectId)).payload
@@ -102,6 +103,11 @@ try {
     return (found?.title || found?.plan?.title || '').trim()
   },
     { timeout: stationTimeout() }).toBe('F镜头')
+  expect(fDesignId).toBeTruthy()
+  const activeDesign = win.locator('[data-storyboard-id][data-active="true"]')
+  await expect(activeDesign).toBeVisible()
+  await expect(activeDesign).toHaveAttribute('data-storyboard-id', fDesignId)
+  await expect(win.locator('[data-storyboard-editor]:visible')).toHaveAttribute('data-storyboard-design', fDesignId)
   const draft = (await readProject(win, projectId)).payload
   const fDesign = (draft.storyboardDesignsByDocumentId?.[draft.activeDocumentId] ?? []).find((d) => d.id === fDesignId)
   expect(fDesign?.committed).toBe(false)
@@ -115,9 +121,9 @@ try {
   expect(plannerContext.laneName, 'Inline planning must stay in the initiating lane').toBe('main')
   expect(plannerContext.sessionId, 'Inline planning must keep the exact initiating session').toBe(parentThreadId)
   expect(readLaneTranscripts(projectRoot)).toHaveLength(1)
-  await waitForV4TurnIdle(win, { panel: CREATION_PANEL,
-    settledBy: win.locator(CREATION_PANEL).getByText('F_PLAN_DONE：请先审阅，再落到画布。', { exact: true }) })
-  const planReceipt = win.locator(`${CREATION_PANEL} ${TOOL_RECEIPT}`).last()
+  await waitForV4TurnIdle(win, { panel: STORYBOARD_PANEL,
+    settledBy: win.locator(STORYBOARD_PANEL).getByText('F_PLAN_DONE：请先审阅，再落到画布。', { exact: true }) })
+  const planReceipt = win.locator(`${STORYBOARD_PANEL} ${TOOL_RECEIPT}`).last()
   await expect(planReceipt).toContainText('添加镜头卡')
   await expect(planReceipt).toContainText('只新增镜头卡，不生成素材')
   await expect(planReceipt, 'Saving an uncommitted storyboard must not claim canvas cards were created')
@@ -125,8 +131,9 @@ try {
   await walk.snap('inline-plan-awaits-human')
 
   // v5 执行面：没有「确认落画布」——进分镜页，footer「生成未生成的 N 镜」按需 materialize + 批量。
-  // 入口是侧栏那条分镜条目（onClick 直接 setWorkspaceMode('storyboard')，DocumentListSidebar.tsx:110-114）。
-  await openStoryboardEditor(win, fDesignId ?? { pick: 'last' }, '从侧栏分镜条目进入分镜页')
+  // 已核对自动打开，再核对从左栏点进同一份。
+  await openStoryboardEditor(win, fDesignId, '从侧栏分镜条目进入分镜页')
+  await closeRailDrawer(win, 'docs')
   await expect(win.getByRole('textbox', { name: '方案标题', exact: true })).toHaveValue('F镜头')
   const beforeBatch = laneDiskSnapshot(projectRoot)
   // 点之前零生图：规划/保存分镜方案都不许偷偷调生图供应商。

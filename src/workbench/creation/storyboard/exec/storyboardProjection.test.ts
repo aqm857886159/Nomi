@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { projectShotNode, projectStoryboardDesign } from './storyboardProjection'
+import { projectShotNode, projectShotOntoNodeByPlanMode, projectStoryboardDesign } from './storyboardProjection'
 import type { StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import { ASPECT_EXPLICIT_META_KEY } from '../../../../../electron/shared/canvas/aspectExplicit'
@@ -157,4 +157,48 @@ it('disabled keyframe drafts never project into a stored keyframe node', () => {
   plan.shots[2] = { ...plan.shots[2], frames: undefined, inactiveFirstFrameDraft: { prompt: 'retained', modelKey: 'old-image-model', params: { aspect_ratio: '1:1' } } }
   expect(projectShotNode(plan, plan.shots[2], nodeOf(), 'keyframe', new Map())).toEqual({})
   expect(plan.shots[2].inactiveFirstFrameDraft?.prompt).toBe('retained')
+})
+
+it('projectShotOntoNodeByPlanMode preserves stored modelLabel when mode switches on shot and frame nodes', () => {
+  const plan: StoryboardPlan = {
+    title: 't',
+    anchors: [],
+    shots: [{
+      index: 1,
+      shotId: 'shot-1',
+      shotKind: 'video',
+      durationSec: 5,
+      anchorIds: [],
+      prompt: '镜一',
+      modelKey: 'gpt-image-2',
+      modelVendor: 'apimart',
+      modeId: 'i2i',
+      frames: [{
+        id: 'frame-1',
+        source: {
+          kind: 'generate',
+          prompt: '首帧',
+          modelKey: 'gpt-image-2',
+          modelVendor: 'apimart',
+          modeId: 'i2i',
+        },
+      }],
+    }],
+  }
+  const existingNode = {
+    ...nodeOf(),
+    kind: 'image',
+    meta: {
+      modelKey: 'gpt-image-2',
+      modelVendor: 'apimart',
+      modelLabel: 'GPT Image 2',
+      archetype: { id: 'gpt-image-2', modeId: 't2i' },
+    },
+  } as unknown as GenerationCanvasNode
+
+  const shotPatch = projectShotOntoNodeByPlanMode(plan, { ...plan.shots[0], shotKind: 'image' }, existingNode, 'shot')
+  expect(shotPatch.meta?.modelLabel).toBe('GPT Image 2')
+
+  const framePatch = projectShotOntoNodeByPlanMode(plan, plan.shots[0], existingNode, { kind: 'frame', frameId: 'frame-1' })
+  expect(framePatch.meta?.modelLabel).toBe('GPT Image 2')
 })

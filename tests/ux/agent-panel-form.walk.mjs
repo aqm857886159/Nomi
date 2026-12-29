@@ -8,7 +8,7 @@ import { uiText } from './full-walk/invariants.mjs'
 import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
 import { FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  CREATION_PANEL, DOCUMENT, PROCESS_FAILED, chooseAssistantModel,
+  COMPOSER_INPUT, CREATION_PANEL, DOCUMENT, PROCESS_FAILED, chooseAssistantModel,
   createRuntimeWalk, hasToolResult, recorded, sendCreation, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 
@@ -293,17 +293,32 @@ try {
   }
   // 最小的窗口：面板浮在画布上，画布和列表两种视图里发送键都点得到。
   await walk.resizeWindow(MIN_WINDOW.width, MIN_WINDOW.height)
+  const draft = 'B2C_FORM_DRAFT: keep the red cup'
+  const input = panel.locator(COMPOSER_INPUT)
   for (const view of ['canvas', 'list']) {
     await switchWorkspace(page, 'generation')
     await switchGenerationView(page, view, `最小窗切到 ${view}`)
     await ensureAgentPanelOpen(page, `最小窗 ${view}`)
+    if (view === 'list') {
+      await expect(page.locator('[data-generation-list]')).toBeVisible()
+      await expect(page.locator('[data-generation-canvas-surface]')).toBeHidden()
+    }
     const look = await measureLook(panel)
     receipt.looks[`min-${view}`] = look
     console.log(`[样子] min-${view} ${JSON.stringify(look)}`)
     await shot(`look-min-window-${view}`)
     expect(look.sendUncovered, `最小窗 ${view}：发送键没被压住`).toBe(true)
     expect(look.figures, `最小窗 ${view}：顶上还是纸人的头`).toBe(1)
+    if (view === 'canvas') {
+      await expect(page.locator('[data-canvas-examples]')).toBeVisible()
+      await input.fill(draft)
+    }
+    await expect(input, `最小窗 ${view}：保留未发送的草稿`).toHaveText(draft)
   }
+  await switchGenerationView(page, 'canvas', '从列表回到画布')
+  await expect(page.locator('[data-canvas-examples]')).toBeVisible()
+  await expect(input, '切回画布后草稿仍可继续写').toHaveText(draft)
+  await expect(input).toBeEditable()
 
   expect(walk.fixture.images).toHaveLength(0)
   expect(walk.fixture.videos).toHaveLength(0)

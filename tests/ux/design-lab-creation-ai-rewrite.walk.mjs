@@ -1,15 +1,14 @@
 // 设计实验室 · 写作区「选中文字 → AI 编辑」走查。零额度：纯本地渲染，模型一头是假桌面桥。
-// 产出：`tests/ux/shots/design-lab-creation-ai-rewrite/<state>.png` + `_contact-sheet.png`。
+// 产出：证据目录里的 `<state>.png` + `_contact-sheet.png`（NOMI_WALK_OUT 或 --out 可改）。
 // 其中 `rewrite-live-zh-light` 那一格由 Playwright 真选字、真点、真敲（见 expectRewriteState）。
-import fs from 'node:fs'
 import path from 'node:path'
-import { REPO_ROOT } from './design-lab/labStates.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { walkDesignLabScreen } from './design-lab/walkScreen.mjs'
 import { expect as pwExpect } from '@playwright/test'
 import { expectAbsent, proveProbe } from './_assert.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
-const OUT_DIR = path.join(REPO_ROOT, 'tests/ux/shots/design-lab-creation-ai-rewrite')
+const OUT_DIR = walkEvidenceDir({ configured: process.env.NOMI_WALK_OUT })
 const TARGET_ZH = '她盯着纸条看了很久，才慢慢展开。'
 const REWRITTEN_ZH = '慢慢展开纸条。'
 
@@ -175,8 +174,6 @@ async function liveJourney(page, record) {
   await shot('live-07-switched')
 }
 
-fs.mkdirSync(OUT_DIR, { recursive: true })
-
 /**
  * 选区浮条「拆成镜头」的位置与长相（样张 B，用户 2026-11-12 拍板；清单 SelectionStoryboard）。
  * 读的是浮条真 DOM 的从左到右顺序，不读截图：「放回生成组」「换回胶片」「AI 编辑不在时丢了分隔线」都会在这里红。
@@ -245,7 +242,7 @@ async function expectRewriteState(page, state, record) {
     if (status === 'menu') {
       expect(record, await hasCount('.workbench-ai-rewrite-bar input', 1), `${state.id} 没有输入框`)
       expect(record, await present('.nomi-ai-rewrite-pending'), `${state.id} 待改的字没有被标出来`)
-      expect(record, await present('.workbench-ai-rewrite-bar .nomi-agent-figure[data-nomi-brand-place="aiRewrite"]'), `${state.id} 输入框前没有 Nomi 助手小图标`)
+      expect(record, await present('.workbench-ai-rewrite-bar svg.tabler-icon-pencil:has(+ input)'), `${state.id} 输入框前没有改写铅笔图标`)
       expect(record, (await page.locator('.workbench-ai-rewrite-bar input').getAttribute('placeholder') ?? '').length > 0, `${state.id} 输入框占位文字不对`)
       expect(record, await present('.workbench-ai-rewrite-bar button[aria-label]'), `${state.id} 菜单态没有发送钮`)
     }
@@ -259,6 +256,7 @@ async function expectRewriteState(page, state, record) {
 
 await walkDesignLabScreen({
   screen: 'creation-ai-rewrite',
+  outDir: OUT_DIR,
   title: '写作区 AI 编辑 ',
   role: 'walk-creation-ai-rewrite',
   // liveJourney dynamically imports /src/workbench/workbenchStore.ts via Vite dev server.

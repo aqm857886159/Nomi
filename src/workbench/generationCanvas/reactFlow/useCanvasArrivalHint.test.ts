@@ -2,7 +2,8 @@ import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createReactTestRenderer } from '../../ai/v4/testReactRenderer'
 import { composerOverflowSide } from '../components/canvasArrivalModel'
-import { buildAspectRatioNodePatch } from '../nodes/nodeSizing'
+import { buildAspectRatioNodePatch, NODE_COMPOSER_WIDTH, resolveNodeVisualSize } from '../nodes/nodeSizing'
+import { ensureDeconstructionShotTable } from '../nodes/shotTable/factBridge'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { composerScreenRect, stageView } from './selectionComposerViewport'
@@ -77,7 +78,10 @@ describe('useCanvasArrivalHint shell selection isolation', () => {
     useGenerationCanvasStore.setState({ nodes, edges: [], selectedNodeIds: [initial.id] })
     const getViewport = () => viewport
     const animateViewportTo = vi.fn()
-    const composer = { getBoundingClientRect: () => ({ width: 600, height: 216 }) }
+    const composer = {
+      getBoundingClientRect: () => ({ width: NODE_COMPOSER_WIDTH, height: 216 }),
+      getAttribute: (name: string) => name === 'data-shot-table-composer' ? 'deconstruct' : null,
+    }
     const shell = { querySelector: (selector: string) => selector === '[data-composer-host="canvas"]' ? composer : null }
     const hostRef = { current: {
       getBoundingClientRect: () => size,
@@ -90,7 +94,7 @@ describe('useCanvasArrivalHint shell selection isolation', () => {
     let current!: ReturnType<typeof useCanvasArrivalHint>
     function Host({ tick }: { tick: number }) {
       current = useCanvasArrivalHint({
-        ready: true, allNodes: nodes, activeCategoryId: 'shots', getViewport,
+        ready: true, allNodes: useGenerationCanvasStore.getState().nodes, activeCategoryId: 'shots', getViewport,
         viewportSettleVersion: tick, stageSize: size, animateViewportTo, hostRef,
       })
       return null
@@ -108,6 +112,42 @@ describe('useCanvasArrivalHint shell selection isolation', () => {
     }
     return { render, animateViewportTo, go: () => current.goToArrivals(), close: () => renderer.close() }
   }
+
+  it('offers one voluntary reveal when a derived shot table is seen but its deconstruct button is clipped', () => {
+    const source: GenerationCanvasNode = {
+      id: 'reference', kind: 'video', title: 'Reference', categoryId: 'shots',
+      position: { x: 120, y: 160 }, size: { width: 420, height: 236 },
+      result: { id: 'clip', type: 'video', url: 'nomi-local://isolated-project/reference.mp4', createdAt: 1 },
+    }
+    const viewport = { x: 0, y: 0, zoom: 1 }
+    const stage = { width: 1212, height: 845 }
+    const { render, animateViewportTo, go, close } = mountCard(source, stage, viewport)
+    try {
+      expect(render(stage.width)).toBeNull()
+      const id = ensureDeconstructionShotTable(source.id)!
+      const { nodes, edges, selectedNodeIds } = useGenerationCanvasStore.getState()
+      expect(selectedNodeIds).toEqual([id])
+      expect(edges.some(edge => edge.source === source.id && edge.target === id)).toBe(true)
+      const table = nodes.find(node => node.id === id)!
+      const center = table.position.x + resolveNodeVisualSize(table).width / 2
+      expect(center).toBeLessThan(stage.width)
+      expect(center + NODE_COMPOSER_WIDTH / 2).toBeGreaterThan(stage.width)
+      expect(render(stage.width)).toMatchObject({ kind: 'composer', direction: 'right', deconstruct: true, nodeIds: [id] })
+      expect(animateViewportTo).not.toHaveBeenCalled()
+      go()
+      expect(animateViewportTo).toHaveBeenCalledTimes(1)
+      const [zoom, offset] = animateViewportTo.mock.calls[0]!
+      expect(zoom).toBeLessThanOrEqual(viewport.zoom)
+      expect(center * zoom + offset.x + NODE_COMPOSER_WIDTH / 2).toBeLessThanOrEqual(stage.width)
+      expect(center * zoom + offset.x - NODE_COMPOSER_WIDTH / 2).toBeGreaterThanOrEqual(0)
+      viewport.x += 100
+      expect(render(stage.width)).toBeNull()
+      expect(animateViewportTo).toHaveBeenCalledTimes(1)
+    } finally {
+      close()
+      vi.unstubAllGlobals()
+    }
+  })
 
   it('offers a single reveal when the assistant makes an already selected composer unreachable, without moving the canvas', () => {
     const { render, animateViewportTo, go, close } = mountCard(

@@ -2,6 +2,7 @@
 //
 // 身份和回复语言在系统提示里，一个工具的事只在它自己的说明里；哪天拼装的地方挪了、漏了，
 // 不报错，只是助手忘了导演台、提问卡那几条规矩。这里走桌面真的那套装配，把发出去的请求和写着这些话的源头逐句对。
+import { rename, symlink } from 'node:fs/promises'
 import type { IpcMainInvokeEvent } from 'electron'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
@@ -24,7 +25,9 @@ vi.mock('../ai/textBrainResolver', async (original) => ({ ...await original<obje
   model: { modelKey: 'fixture', vendorKey: 'fixture', labelZh: 'Fixture', kind: 'text', enabled: true }, apiKey: 'fixture' }) }))
 vi.mock('node:module', async (original) => {
   const actual = await original<typeof import('node:module')>()
-  const bridge = { migrateLaneLegacy: async () => undefined,
+  const bridge = {
+    migrateLaneLegacy: async (options: Parameters<typeof import('./laneLegacyMigration.mjs')['migrateLaneLegacy']>[0]) =>
+      (await import('./laneLegacyMigration.mjs')).migrateLaneLegacy(options),
     openDesktopLaneWorkspace: async (options: Parameters<typeof import('./laneWorkspace.mjs')['openLaneWorkspace']>[0]) =>
       (await import('./laneWorkspace.mjs')).openLaneWorkspace(options) }
   const createRequire = (from: string) => (id: string) => id === './laneNativeLoader.cjs' ? bridge : actual.createRequire(from)(id)
@@ -40,6 +43,12 @@ it('开口第一轮：身份、回复语言、每个工具的整段说明都在�
   const deactivate = world.activate()
   desktopWorld.userData = world.userDataDir
   const root = projectDirById((world.projects[0] as { id: string }).id)!
+  // The registry keeps the original path when a Windows creator moves the project and leaves a junction.
+  if (process.platform === 'win32') {
+    const moved = root + '-moved'
+    await rename(root, moved)
+    await symlink(moved, root, 'junction')
+  }
   const http = await createHttpFixture([
     { type: 'tool', calls: [{ id: 'call-1', name: 'nomi_request_tools', arguments: { group: 'coding' } }] },
     { type: 'text', text: '好。' }, { type: 'text', text: '好的。' }, { type: 'text', text: '多余的一次。' }] as never)

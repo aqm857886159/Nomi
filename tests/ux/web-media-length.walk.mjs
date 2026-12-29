@@ -21,10 +21,10 @@ import { clickOrFail, expect, expectAbsent, expectText, expectVisibleText, prove
 import { ENDLESS_SECONDS } from './_longTimeline.mjs'
 import { soundVideos } from './_soundVideos.mjs'
 import { EXPORT_GATE_ID, writeAwaitingExportRun } from './_awaitingExportRun.mjs'
-import { findCanvasBlankPoint } from './_canvasHit.mjs'
-import { openRailDrawer, switchWorkspace } from './_shell.mjs'
+import { findCanvasBlankPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
+import { canvasFitView, openRailDrawer, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { FPS, ID, check, checkFilm, finish, local, outDir, passedChecks, scene, until } from './_webMediaScene.mjs'
+import { FPS, ID, check, checkFilm, finish, local, outDir, passedChecks, scene, shotLabel, until } from './_webMediaScene.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 
 const LONG = 15
@@ -41,8 +41,11 @@ const clipsOn = (payload, type) => payload.timeline.tracks.find((track) => track
 async function timelineButton(win, id) {
   const blank = await findCanvasBlankPoint(win, { inset: 40 })
   await win.mouse.click(blank.x, blank.y)
-  const box = await node(win, id).boundingBox()
-  await node(win, id).click({ position: { x: box.width / 2, y: box.height / 5 } })
+  const target = node(win, id)
+  await expect(target, '画布上能看到待放入的素材 ' + id).toBeVisible()
+  const box = await target.boundingBox()
+  if (!box?.width || !box.height) throw new Error('画布素材没有可点的面积 ' + id)
+  await target.click({ position: { x: box.width / 2, y: box.height / 5 } })
   const button = node(win, id).locator('[data-node-floating-toolbar] [data-toolbar-action="add-to-timeline"]')
   await button.waitFor({ timeout: stationTimeout({ operations: 1 }) })
   return button
@@ -172,6 +175,12 @@ try {
       const add = async (label) => clickOrFail(await timelineButton(win(), 'music'), label)
       await win().locator('[data-timeline-strip]').click()
       const lane = win().locator('.workbench-generation__timeline [data-testid="timeline-track"][data-track-type="audio"]')
+      await expect(lane).toBeVisible()
+      // 这组配乐在第三列，展开时间轴后先用底栏把所有素材收进画布。
+      await canvasFitView(win(), '适应画布，找到正在存的第三列配乐')
+      await waitForCanvasViewportSettled(win())
+      await expect(node(win(), 'music')).toBeVisible()
+      check(!saved(), '操作前配乐仍在存')
       const steps = {
         点: async () => add('还在存就点「加入时间轴」'),
         拖: async () => (await timelineButton(win(), 'music')).dragTo(lane, { targetPosition: { x: 520, y: 20 } }),
@@ -288,7 +297,7 @@ try {
     change: (payload, origin) => { emptyTimeline(payload); payload.generationCanvas.nodes.push(clipNode([inClipNode('video', '镜头一', `${origin}/video.mp4`)])) },
   }, async ({ win, web, taken, films, film, jobs, shot }) => {
     await exportFromClipNode(win())
-    await expectText(clipNodeSays(win()), /「镜头一」的视频链接已失效/, '剪辑节点点名')
+    await expectText(clipNodeSays(win()), `0:00 处的「${shotLabel('zh-CN', 1)} · 镜头一」的视频链接已失效，这次没有开始。到画布重新生成或换掉，再来一次。`, '剪辑节点点名')
     check(films().length === 0 && jobs().length === 0, '剪辑节点导出、链接死了没存过：点名，不出片、不建任务', { films: films(), jobs: jobs() })
     await shot('named')
     web(200)
@@ -424,8 +433,8 @@ try {
   })
 
   const DEAD = {
-    'zh-CN': '0:10 处的「海边3」的视频链接已失效，这次没有开始。到画布重新生成或换掉，再来一次。',
-    en: "\"海边3\" at 0:10: the video link has expired, so this didn't start. Regenerate or replace on the canvas, then try again.",
+    'zh-CN': `0:10 处的「${shotLabel('zh-CN', 3)} · 海边3」的视频链接已失效，这次没有开始。到画布重新生成或换掉，再来一次。`,
+    en: `"${shotLabel('en', 3)} · 海边3" at 0:10: the video link has expired, so this didn't start. Regenerate or replace on the canvas, then try again.`,
   }
   for (const locale of ['zh-CN', 'en']) {
     await run(`run-dead-${locale}`, { locale, whileOpening: 503 }, async ({ web, approve, ends, openTasks, tasks, status, films, shot }) => {

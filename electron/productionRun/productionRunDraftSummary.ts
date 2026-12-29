@@ -4,7 +4,8 @@
 // 它修的是这个用户可见缺口：agent 建完草稿，任务面板上只有一句「等待开始」——
 // 模型是哪个、提示词是什么、几个镜，结构上就投影不出来（Summary 里根本没有 generationPlan）。
 import { withoutAwaitedWords } from "../shared/canvas/approvedRequest";
-import type { ProductionRun, ProductionRunDraftSummary } from "./productionRunTypes";
+import { draftHiddenFromTasks } from "./productionPendingSpend";
+import type { ProductionRun, ProductionRunDraftSummary, ProductionRunSummary } from "./productionRunTypes";
 
 /**
  * 画幅比例参数在各模型档案里叫法不同（gpt-image 系叫 size，seedance 系叫 aspect_ratio，
@@ -51,5 +52,28 @@ export function buildProductionRunDraftSummary(run: ProductionRun): ProductionRu
     promptLine: promptFirstLine(withoutAwaitedWords(candidate.prompt ?? "")),
     ...(aspect ? { aspectRatio: aspect } : {}),
     shotCount: included.length > 0 ? included.length : 1,
+  };
+}
+
+export function buildProductionRunSummary(run: ProductionRun): ProductionRunSummary {
+  const draft = buildProductionRunDraftSummary(run);
+  return {
+    ...(draft ? { draft } : {}),
+    ...(run.authoring ? { authoring: run.authoring } : {}),
+    ...(run.generationPlan ? {
+      generationPlan: {
+        state: run.generationPlan.state,
+        ...(draftHiddenFromTasks(run) ? { cardHidden: true } : {}),
+      },
+    } : {}),
+    runId: run.runId,
+    projectId: run.projectId,
+    revision: run.revision,
+    status: run.status,
+    stageId: run.stageId,
+    playbook: run.playbook,
+    origin: run.origin,
+    budget: run.budget,
+    updatedAt: run.updatedAt,
   };
 }

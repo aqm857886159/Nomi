@@ -9,6 +9,7 @@ import { createWorkspaceProject, listWorkspaceProjects, readWorkspaceProject } f
 import { bindWorkspaceLocation, recentWorkspacesPath } from "./workspaceRegistry";
 import { legacyProjectDirById, listProjects, projectDirById } from "../projects/repository";
 import { localAssetUrl } from "../assets/assetPaths";
+import { workspaceFolderCopy } from "../shared/contracts/projectLocation";
 import { inspectWorkspaceRecovery, prepareWorkspaceRegistration } from "./workspaceRegistryRecovery";
 import { inspectProjectsSyncBatch } from "./workspaceSyncIpc";
 import { releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from "./workspaceManifestLock";
@@ -278,6 +279,44 @@ describe("explicit location recovery", () => {
     expect(fs.readFileSync(f.file, "utf8")).toBe('{"version":4,');
   });
 
+  it("does not name an unverified original for an external folder without local identity", async () => {
+    const f = fixture();
+    const copy = path.join(f.base, "copy");
+    restoreProjectBackup(f.y, copy);
+    const before = [f.file, workspaceProjectFile(copy), workspaceProjectBackupFile(copy)].map(file => fs.readFileSync(file));
+    const originals = f.files();
+    const choice = await prepareWorkspaceRegistration(f.deps, copy);
+    if (choice.status !== "blocked") throw new Error(choice.status);
+    expect(choice).not.toHaveProperty("copyError");
+    expect([f.file, workspaceProjectFile(copy), workspaceProjectBackupFile(copy)].map(file => fs.readFileSync(file))).toEqual(before);
+    expect(f.files()).toEqual(originals);
+  });
+
+  it("names the original only after confirming its moved folder and preserves both copies", async () => {
+    const f = fixture();
+    const moved = path.join(path.dirname(f.y), "Y-renamed");
+    fs.renameSync(f.y, moved);
+    const registration = await prepareWorkspaceRegistration(f.deps, moved);
+    if (registration.status !== "candidate") throw new Error(registration.status);
+    expect(registration.item.previousRoot).toBe(f.y);
+    const result = await registration.commit({ confirmed: true, isSafe: () => true });
+    if (result.status !== "committed") throw new Error(result.status);
+    expect([...result.ids].sort()).toEqual(["x", "y"]);
+
+    const copy = path.join(f.base, "copy");
+    restoreProjectBackup(moved, copy);
+    const paths = [f.file, f.sync, ...[f.x, moved, copy].flatMap(root => [
+      workspaceProjectFile(root), workspaceProjectBackupFile(root),
+    ])];
+    const files = () => paths.map(file => fs.readFileSync(file));
+    const before = files();
+    const choice = await prepareWorkspaceRegistration(f.deps, copy);
+    if (choice.status !== "blocked") throw new Error(choice.status);
+    expect(workspaceFolderCopy(choice.copyError)).toEqual({ projectName: "y", originalRootPath: moved });
+    expect(files()).toEqual(before);
+    expect(fs.existsSync(f.y)).toBe(false);
+  });
+
   it("retains a healthy offline record but never replaces it with a same-id copy", async () => {
     const f = fixture();
     const entries = JSON.parse(fs.readFileSync(f.file, "utf8"));
@@ -305,7 +344,9 @@ describe("explicit location recovery", () => {
     // back to the registered address invalidates that proposal without publishing.
     restoreProjectBackup(moved, f.y);
     expect((await candidate.commit({ confirmed: true, isSafe: () => true })).status).toBe("changed");
-    expect((await prepareWorkspaceRegistration(f.deps, moved)).status).toBe("blocked");
+    const blocked = await prepareWorkspaceRegistration(f.deps, moved);
+    expect(blocked.status).toBe("blocked");
+    expect(blocked).not.toHaveProperty("copyError");
     expect(fs.readFileSync(f.file)).toEqual(after);
   });
 

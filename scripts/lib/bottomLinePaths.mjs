@@ -28,6 +28,7 @@ export const PERMISSION_FILES = Object.freeze([
   'electron/agentLane/laneNativeDesktop.mts',
   'electron/agentLane/laneToolHooks.mts',
   'electron/agentLane/laneWindowsAcl.mts',
+  'electron/agentLane/laneFileSystem.mts',
   'electron/browser/core/browserViews.ts',
   'electron/capabilityCore/importAssetGuard.ts',
   'electron/capabilityCore/localProjectSessionTransportPolicy.ts',

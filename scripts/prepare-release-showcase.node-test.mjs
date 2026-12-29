@@ -209,6 +209,10 @@ test('highlight audit finds bundled and closed PRs by their own commits and comp
     "export const zh = { renamed: '保留', nested: { word: `新${copy.zh}` }, duplicate: '新增' } as const")
   write('electron/shared/copy.ts', "export const copy = { zh: '增' }")
   write('src/i18n/locales/fake.test.ts', "export const zh = { test: '测试文案' }")
+  write('electron/shared/voices.ts', "export const voices = { a: { name: '甲', label: '旧值' }, b: { name: '甲', label: '新名' }, c: { name: '乙', label: 'Other' } }")
+  const dictionary = (pair) => "import { voices as presets } from '../../../electron/shared/voices'\n" +
+    `export const en = { ...Object.fromEntries(Object.values(presets).map((v) => [v.name, ${pair}])) }`
+  write('src/i18n/locales/voices.ts', dictionary('v.label'))
   const bundled = commit()
   fs.unlinkSync(path.join(tempRepo, 'skills/old/SKILL.md'))
   write('skills/added/SKILL.md', 'New skill')
@@ -225,8 +229,12 @@ test('highlight audit finds bundled and closed PRs by their own commits and comp
   assert.deepEqual(Object.values(report.commits).flat().map((item) => item.pr).sort((a, b) => a - b), [2, 2438, 2465, 2469])
   assert.deepEqual(report.commits.internal.map((item) => item.pr), [2])
   assert.deepEqual(report.commits.product.map(({ pr, whole }) => [pr, whole]), [[2438, false], [2465, true], [2469, true]])
-  assert.deepEqual(report.uiText, { before: 2, after: 2, added: { after: ['新增'] }, removed: { before: ['删除'] } })
+  assert.deepEqual(report.uiText, { before: 2, after: 3, added: { after: ['新增'], voices: ['新名'] }, removed: { before: ['删除'] } })
   assert.deepEqual(report.skills, { before: 1, after: 1, added: ['added'], removed: ['old'] })
+  write('src/i18n/locales/voices.ts', dictionary('globalThis.doNotRun(v)'))
+  const unsafe = commit()
+  assert.throws(() => auditReleaseHighlights({ repoRoot: tempRepo, prevTag, targetRef: unsafe, pullRequests: [] }),
+    /Unsupported dictionary expression in src\/i18n\/locales\/voices\.ts/)
 })
 
 test('highlight audit replays the real v0.25.0..v0.25.1 Metaso miss and passes when covered or omitted', (t) => {

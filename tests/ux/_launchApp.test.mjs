@@ -434,6 +434,14 @@ describe('buildNomiLaunchEnv', () => {
     expect(env.NOMI_E2E_ALLOW_MULTI_INSTANCE).toBe('1')
   })
 
+  test('真实单实例锁只给隔离走查，额外环境变量不能抢回多实例', () => {
+    const options = { requireSingleInstance: true, baseEnv: {}, extraEnv: { NOMI_E2E_ALLOW_MULTI_INSTANCE: '1' } }
+    expect(() => buildNomiLaunchEnv(options)).toThrow(/isolated Nomi profile/)
+    expect(buildNomiLaunchEnv({ ...dirs, ...options })).toMatchObject({
+      NOMI_E2E: '1', NOMI_E2E_ALLOW_MULTI_INSTANCE: '0', NOMI_ELECTRON_USER_DATA_DIR: dirs.userDataDir,
+    })
+  })
+
   // 2026-12-17：shell 里带着真供应商密钥，免费走查起的 App 不许继承（用明显的假值验：什么都不做就会原样漏进去）。
   test('shell 继承来的供应商密钥进不了被测 App；App 自己的 NOMI_ 变量和调用方显式给的夹具值照留', () => {
     const shell = { FAKE_PROVIDER_API_KEY: 'fake-shell-secret-1', FAKE_VENDOR_TOKEN: 'fake-shell-token-2', FAKE_SERVICE_SECRET: 'fake-3', NOMI_ASSET_RELAY_TOKEN: 'nomi-own-token', PATH: '/usr/bin' }

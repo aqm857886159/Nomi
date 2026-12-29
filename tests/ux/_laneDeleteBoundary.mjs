@@ -4,7 +4,7 @@ import { clickOrFail, DEFAULT_TIMEOUT_MS, expect, screenshotSettled } from './_a
 import { AGENT_PANEL, backToLibrary, createBlankProject, ensureAgentPanelOpen } from './_shell.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { uiText } from './full-walk/invariants.mjs'
-import { HISTORY_BUTTON, newConversation, THREAD_DELETED, THREAD_ROW, threadRow } from './agent-runtime-walk-support.mjs'
+import { HISTORY_BUTTON, newConversation, THREAD_DELETED, THREAD_MENU, THREAD_ROW, threadRow } from './agent-runtime-walk-support.mjs'
 import { readLaneTranscripts } from './agent-lane-observer.mjs'
 
 // The normal E2E launcher skips close confirmation. Exercise the production
@@ -46,9 +46,16 @@ export async function walkLaneDeleteBoundary(boundary) {
     const remove = row.getByRole('button', { name: label('agentResident.removeThread'), exact: true })
     const undo = win.locator(THREAD_DELETED).getByRole('button', { name: label('common.undo'), exact: true })
     const selected = row.locator('[aria-current="true"]')
+    await expect(row).toHaveCount(1)
     await expect(selected).toBeVisible()
     await shot('before')
     if (boundary === 'workspace-switch') {
+      const entries = rows.or(win.locator(THREAD_DELETED))
+      const laneOrder = () => entries.evaluateAll(items => items.map(item => item.dataset.agentThreadRow))
+      const menu = win.getByRole('menu').and(win.locator(THREAD_MENU))
+      await expect(menu).toBeVisible()
+      const originalMenu = await menu.innerText()
+      const lanes = await laneOrder()
       const order = await rows.allTextContents()
       await clickOrFail(remove, 'Delete active conversation')
       await expect(rows).toHaveCount(1)
@@ -58,6 +65,8 @@ export async function walkLaneDeleteBoundary(boundary) {
       await expect(selected).toBeVisible()
       expect(await rows.allTextContents(), '撤回来的那条还在原来的位置').toEqual(order)
       await expect(undo).toBeHidden()
+      await expect(menu, '撤回后列表与删除前一致，没有残留占位').toHaveText(originalMenu, { useInnerText: true })
+      expect(await laneOrder()).toEqual(lanes)
       expect(transcripts()).toHaveLength(2)
     }
 

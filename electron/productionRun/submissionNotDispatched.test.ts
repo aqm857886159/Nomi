@@ -17,7 +17,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import type { Session } from "electron";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { compileExecutionContract, type PlanCandidate } from "../capabilityCore/executionContract";
 import { createModuleRegistry } from "../capabilityCore/moduleRegistry";
@@ -387,6 +387,236 @@ describe("宿主级：真实 socket 上付费提交的重发规则", () => {
     expect(calls).toHaveLength(1);
     const ledger = repository.readBudgetLedger("project-1", "op-batch");
     expect(Object.values(ledger.reservations).every((reservation) => reservation.status !== "unsettled")).toBe(true);
+  });
+
+  it("核对中（reconciling）的镜也可由用户核对后放行并释放占用", async () => {
+    const fx = await fixture("destroy-after-read");
+    const calls: string[] = [];
+    const { root, repository } = setup([shotEntry("shot-1", "a")]);
+    await scheduler(root, repository, loopbackProvider(fx, calls, { idempotent: false })).runToQuiescence();
+    const run = () => repository.read("project-1", "op-batch")!;
+    const job = () => run().jobs.find((candidate) => candidate.metadata?.shotId === "shot-1")!;
+    expect(job().status).toBe("submission_unknown");
+    repository.execute("project-1", "op-batch", {
+      commandId: "seed-reconciling",
+      expectedRevision: run().revision,
+      type: "job.status",
+      payload: { jobId: job().jobId, status: "reconciling", patch: { providerTaskId: "task-reconciling-1" } },
+      issuedAt: "2026-10-02T12:00:00.000Z",
+    });
+    expect(job().status).toBe("reconciling");
+
+    const service = createProductionRunService({ repository, projectRootResolver: () => root });
+    const releaseBase = {
+      commandId: "release-reconciling",
+      expectedRevision: run().revision,
+      type: "job.reconcile" as const,
+      payload: { jobId: job().jobId, outcome: "user_checked_abandon" as const },
+      issuedAt: "2026-10-02T12:01:00.000Z",
+    };
+    await expect(service.command("project-1", "op-batch", releaseBase)).rejects.toThrow(/user gesture/);
+    expect(job().status).toBe("reconciling");
+
+    const postsBefore = fx.posts.length;
+    const batches: number[] = [];
+    const spyingRepo = {
+      ...repository,
+      executeBatch: (...args: Parameters<typeof repository.executeBatch>) => {
+        batches.push(args[3].length);
+        return repository.executeBatch(...args);
+      },
+    };
+    const spyingService = createProductionRunService({ repository: spyingRepo, projectRootResolver: () => root });
+    await spyingService.command("project-1", "op-batch", { ...releaseBase, humanGesture: true });
+    expect(job()).toMatchObject({ status: "needs_attention", errorCode: "user_checked_abandoned" });
+    expect(decideShotClaim(run(), "shot-1", "canvas")).toMatchObject({ granted: true });
+    expect(fx.posts.length).toBe(postsBefore);
+    const reservationId = `op-batch:${job().jobId}:${job().attempt}`;
+    const ledger = repository.readBudgetLedger("project-1", "op-batch");
+    expect(ledger.reservations[reservationId]?.status).toBe("released");
+    expect(batches).toEqual([2]);
+  });
+
+  it("对账（found）期间并发 user_checked_abandon 或无关修订前进都不会覆盖放弃或误报 reconcile_error", async () => {
+    const fx = await fixture("destroy-after-read");
+    const calls: string[] = [];
+    const { root, repository } = setup([shotEntry("shot-1", "a")]);
+    await scheduler(root, repository, loopbackProvider(fx, calls, { idempotent: false })).runToQuiescence();
+    const run = () => repository.read("project-1", "op-batch")!;
+    const job = () => run().jobs.find((candidate) => candidate.metadata?.shotId === "shot-1")!;
+    repository.execute("project-1", "op-batch", {
+      commandId: "patch-task-id-1",
+      expectedRevision: run().revision,
+      type: "job.patch",
+      payload: { jobId: job().jobId, patch: { providerTaskId: "task-reconciling-1" } },
+      issuedAt: "2026-10-02T12:00:00.000Z",
+    });
+
+    let resolvePoll!: (value: { status: string }) => void;
+    let reconcilePolls = 0;
+    const service = createProductionRunService({
+      repository,
+      projectRootResolver: () => root,
+      reconcileProviderTask: () => {
+        reconcilePolls += 1;
+        return new Promise((resolve) => { resolvePoll = resolve; });
+      },
+    });
+    await service.command("project-1", "op-batch", {
+      commandId: "start-found",
+      expectedRevision: run().revision,
+      type: "job.reconcile",
+      payload: { jobId: job().jobId, outcome: "found" },
+      issuedAt: "2026-10-02T12:00:30.000Z",
+    });
+    expect(job().status).toBe("reconciling");
+    await vi.waitFor(() => expect(reconcilePolls).toBe(1));
+
+    // 对账请求在途时用户确认放弃：随后供应商返回 running 绝不许覆盖放弃态或把修订冲突写成 reconcile_error。
+    await service.command("project-1", "op-batch", {
+      commandId: "concurrent-abandon",
+      expectedRevision: run().revision,
+      type: "job.reconcile",
+      payload: { jobId: job().jobId, outcome: "user_checked_abandon" },
+      humanGesture: true,
+      issuedAt: "2026-10-02T12:00:45.000Z",
+    });
+    resolvePoll({ status: "running" });
+    await new Promise<void>((resolve) => queueMicrotask(() => queueMicrotask(resolve)));
+    expect(job()).toMatchObject({ status: "needs_attention", errorCode: "user_checked_abandoned" });
+
+    // 另一笔：对账在途发生无关修订推进，随后返回 running 时按最新修订平滑推进到 polling，不误报 reconcile_error。
+    const fx2 = await fixture("destroy-after-read");
+    const calls2: string[] = [];
+    const second = setup([shotEntry("shot-1", "a")]);
+    await scheduler(second.root, second.repository, loopbackProvider(fx2, calls2, { idempotent: false })).runToQuiescence();
+    const run2 = () => second.repository.read("project-1", "op-batch")!;
+    const job2 = () => run2().jobs.find((candidate) => candidate.metadata?.shotId === "shot-1")!;
+    second.repository.execute("project-1", "op-batch", {
+      commandId: "patch-task-id-2",
+      expectedRevision: run2().revision,
+      type: "job.patch",
+      payload: { jobId: job2().jobId, patch: { providerTaskId: "task-reconciling-2" } },
+      issuedAt: "2026-10-02T12:00:00.000Z",
+    });
+    let resolvePoll2!: (value: { status: string }) => void;
+    let polls2 = 0;
+    const service2 = createProductionRunService({
+      repository: second.repository,
+      projectRootResolver: () => second.root,
+      sleep: () => new Promise(() => {}),
+      reconcileProviderTask: () => {
+        polls2 += 1;
+        return new Promise((resolve) => { resolvePoll2 = resolve; });
+      },
+    });
+    await service2.command("project-1", "op-batch", {
+      commandId: "start-found-2",
+      expectedRevision: run2().revision,
+      type: "job.reconcile",
+      payload: { jobId: job2().jobId, outcome: "found" },
+      issuedAt: "2026-10-02T12:00:30.000Z",
+    });
+    await vi.waitFor(() => expect(polls2).toBe(1));
+    second.repository.execute("project-1", "op-batch", {
+      commandId: "unrelated-rev-bump",
+      expectedRevision: run2().revision,
+      type: "policy.set",
+      payload: { policy: run2().policy },
+      issuedAt: "2026-10-02T12:00:35.000Z",
+    });
+    resolvePoll2({ status: "running" });
+    await vi.waitFor(() => expect(job2().status).toBe("polling"));
+    expect(job2().errorCode).not.toBe("reconcile_error");
+  });
+
+  it("reconciling 拒绝 not_found/found 越权路径；reserved 中间态预留也能随 user_checked_abandon 原子释放；旧 job 进 reconciling 保留原时间戳", async () => {
+    const fx = await fixture("destroy-after-read");
+    const calls: string[] = [];
+    const { root, repository } = setup([shotEntry("shot-1", "a")]);
+    await scheduler(root, repository, loopbackProvider(fx, calls, { idempotent: false })).runToQuiescence();
+    const run = () => repository.read("project-1", "op-batch")!;
+    const job = () => run().jobs.find((candidate) => candidate.metadata?.shotId === "shot-1")!;
+    const unknownAt = job().submissionUnknownAt;
+    expect(unknownAt).toBeTruthy();
+
+    repository.execute("project-1", "op-batch", {
+      commandId: "seed-reconciling-391c",
+      expectedRevision: run().revision,
+      type: "job.status",
+      payload: { jobId: job().jobId, status: "reconciling", patch: { providerTaskId: "task-reconciling-391c" } },
+      issuedAt: "2026-10-02T12:30:00.000Z",
+    });
+    expect(job().status).toBe("reconciling");
+    expect(job().submissionUnknownAt).toBe(unknownAt);
+
+    const service = createProductionRunService({ repository, projectRootResolver: () => root });
+    // reconciling 下 not_found 与 found 均保持拒绝，绝不绕过 resendDecisionCovers 释放预留。
+    await expect(service.command("project-1", "op-batch", {
+      commandId: "not-found-on-reconciling",
+      expectedRevision: run().revision,
+      type: "job.reconcile",
+      payload: { jobId: job().jobId, outcome: "not_found" },
+      humanGesture: true,
+      issuedAt: "2026-10-02T12:31:00.000Z",
+    })).rejects.toThrow(/not awaiting reconciliation/);
+    await expect(service.command("project-1", "op-batch", {
+      commandId: "found-on-reconciling",
+      expectedRevision: run().revision,
+      type: "job.reconcile",
+      payload: { jobId: job().jobId, outcome: "found" },
+      humanGesture: true,
+      issuedAt: "2026-10-02T12:31:30.000Z",
+    })).rejects.toThrow(/not awaiting reconciliation/);
+    expect(job().status).toBe("reconciling");
+
+    // 另一笔：模拟重启恢复中断在「job=submission_unknown、预留仍停在 reserved」的中间态，以及老数据缺 submissionUnknownAt 进 reconciling 保留原 updatedAt。
+    const fx2 = await fixture("closed");
+    const { root: root2, repository: repo2 } = setup([shotEntry("shot-1", "a")]);
+    const run2 = () => repo2.read("project-1", "op-batch")!;
+    const job2Id = "job-reserved-midstate";
+    repo2.execute("project-1", "op-batch", {
+      commandId: "add-job-reserved",
+      expectedRevision: run2().revision,
+      type: "job.add",
+      payload: {
+        job: {
+          jobId: job2Id, stageId: "generate", status: "submission_unknown", attempt: 1,
+          provider: "p", model: "m", idempotencyKey: "k-reserved", providerTaskId: "t-legacy",
+          createdAt: "2026-10-01T08:00:00.000Z", updatedAt: "2026-10-01T08:05:00.000Z",
+        },
+      },
+      issuedAt: "2026-10-01T08:05:00.000Z",
+    });
+    const resId2 = `op-batch:${job2Id}:1`;
+    repo2.execute("project-1", "op-batch", {
+      commandId: "reserve-only",
+      expectedRevision: run2().revision,
+      type: "budget.entry",
+      payload: { entry: { billingEntryId: `${resId2}:reserve`, kind: "reserve", reservationId: resId2, jobId: job2Id, amount: 5, occurredAt: "2026-10-01T08:05:00.000Z" } },
+      issuedAt: "2026-10-01T08:05:00.000Z",
+    });
+    // 老数据（无 submissionUnknownAt）进入 reconciling 后，保留原 2026-10-01T08:05:00.000Z。
+    repo2.execute("project-1", "op-batch", {
+      commandId: "legacy-to-reconciling",
+      expectedRevision: run2().revision,
+      type: "job.status",
+      payload: { jobId: job2Id, status: "reconciling" },
+      issuedAt: "2026-10-02T11:30:00.000Z",
+    });
+    expect(run2().jobs.find((j) => j.jobId === job2Id)?.submissionUnknownAt).toBe("2026-10-01T08:05:00.000Z");
+
+    const service2 = createProductionRunService({ repository: repo2, projectRootResolver: () => root2 });
+    await service2.command("project-1", "op-batch", {
+      commandId: "abandon-reserved-midstate",
+      expectedRevision: run2().revision,
+      type: "job.reconcile",
+      payload: { jobId: job2Id, outcome: "user_checked_abandon" },
+      humanGesture: true,
+      issuedAt: "2026-10-02T12:00:00.000Z",
+    });
+    expect(repo2.readBudgetLedger("project-1", "op-batch").reservations[resId2]?.status).toBe("released");
+    expect(fx2.posts).toHaveLength(0);
   });
 
   it("② 端口拒连：没有请求到达，状态「没发出去」，最多重试 1 次", async () => {

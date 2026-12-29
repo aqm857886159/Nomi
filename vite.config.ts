@@ -7,6 +7,7 @@ import { createLogger, defineConfig, type ConfigEnv, type Logger, type Plugin, t
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { resolve } from 'node:path'
 import { CROSS_ORIGIN_ISOLATION_HEADERS } from './electron/shared/crossOriginIsolation'
+import { imglyWorkerViews } from './scripts/imglyWorkerViews'
 
 const NOMI_TAILWIND_CSS_PATH = '/tailwind.generated.css'
 const NOMI_TAILWIND_CSS_FILE = resolve(__dirname, 'public', 'tailwind.generated.css')
@@ -351,6 +352,8 @@ export default defineConfig(async ({ command, mode }: ConfigEnv): Promise<UserCo
     build: {
       outDir: resolve(__dirname, 'dist'),
       emptyOutDir: true,
+      // macOS CI 会在写完产物后并发 gzip 统计时耗尽堆。保留原始体积和大块告警。
+      reportCompressedSize: false,
       modulePreload: {
         resolveDependencies(_filename: string, deps: string[]) {
           return deps.filter((dep) => !shouldDeferModulePreload(dep))
@@ -371,7 +374,7 @@ export default defineConfig(async ({ command, mode }: ConfigEnv): Promise<UserCo
       // worker 是独立的 Rollup 构建：顶层 plugins 不会自动进来，而 onnxruntime-web 的
       // 两个入口（抠图 worker、深度视频推理 worker）都在 worker 链上，
       // 所以摘死 wasm 的插件必须挂在这里。
-      plugins: () => [nomiDropDeadOrtWasmAsset()],
+      plugins: () => [nomiDropDeadOrtWasmAsset(), imglyWorkerViews()],
     },
   }
 })

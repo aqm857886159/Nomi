@@ -143,10 +143,18 @@ export function projectShotOntoNodeByPlanMode(
     const resolved = typeof part === 'object'
       ? resolveFrameModel(shot, part.frameId, keyframeNodeModel(node))
       : resolveKeyframeModel(shot, keyframeNodeModel(node))
-    const entries = buildModelEntryIndex(buildAgentModelEntries(resolved.modelKey ? [{ value: resolved.modelKey, label: resolved.modelKey, vendor: resolved.modelVendor, kind: 'image' }] : []))
+    // 参考图就绪可能切换模式。这里没有实时目录，别用模型号覆盖同款节点上已经报过价的显示名。
+    const entries = buildModelEntryIndex(buildAgentModelEntries(resolved.modelKey ? [{
+      value: resolved.modelKey, label: storedModelName([node], resolved.modelVendor, resolved.modelKey) ?? resolved.modelKey,
+      vendor: resolved.modelVendor, kind: 'image',
+    }] : []))
     return projectShotNode(plan, shot, node, part, entries, resolved.mode)
   }
-  const entries = buildModelEntryIndex(buildAgentModelEntries(shot.modelKey ? [{ value: shot.modelKey, label: shot.modelKey, vendor: shot.modelVendor, kind: shot.shotKind ?? 'video' }] : []))
+  // 参考图就绪可能切换模式。这里没有实时目录，别用模型号覆盖同款节点上已经报过价的显示名。
+  const entries = buildModelEntryIndex(buildAgentModelEntries(shot.modelKey ? [{
+    value: shot.modelKey, label: storedModelName([node], shot.modelVendor, shot.modelKey) ?? shot.modelKey,
+    vendor: shot.modelVendor, kind: shot.shotKind ?? 'video',
+  }] : []))
   const profile = resolveModelArchetype({ modelKey: shot.modelKey ?? '', vendorKey: shot.modelVendor }, { variant: { variantId: shot.variantId, modelId: shot.modelKey } })
   const mode = resolveShotModeFromInputs(profile, shot).mode
   return projectShotNode(plan, shot, node, 'shot', entries, mode, { archetype: profile, ...outboundOptions })
