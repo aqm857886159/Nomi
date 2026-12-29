@@ -169,7 +169,8 @@ function projectEditingTurn(turn: readonly FlowRow[]): EditingRow[] {
     }
     const { item, index } = row
     const baseKey = item.identity ?? `${item.kind}-${index}`
-    if (item.kind === 'tool' && item.receipt.action === 'timeline') {
+    // 旧投影没有能力标记，仍能从时间轴自己的独立回执行读到改动。
+    if (item.kind === 'tool' && item.receipt.status === 'output-available' && (item.receipt.timelineEdit || item.receipt.ownRow)) {
       if (item.receipt.changes) {
         trailingChanges.push({ kind: 'changes', key: `changes-${item.receipt.toolCallId ?? baseKey}`, receipt: item.receipt })
         for (const [pos, notice] of flowItemNotices(item).entries()) body.push({ kind: 'notice', key: `${baseKey}-n-${pos}`, text: notice })

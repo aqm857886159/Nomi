@@ -3,6 +3,21 @@ import { MantineProvider } from '@mantine/core'
 import React, { act, type JSX } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { LanePart } from '../../../../electron/shared/agentLane/laneContracts'
+import { LANE_RECEIPT_AUTHORITY_NOTE } from '../../../../electron/shared/agentLane/laneReceiptAuthority'
+import { timelineEditOf } from '../../../../electron/shared/timeline/timelineTools'
+import { laneViewTestLabels } from '../../../../tests/fixtures/laneViewTestLabels'
+import { zhTimelineEditor } from '../../../i18n/locales/timelineEditor'
+import { liveTimelineAgentStep } from '../../timeline/agent/timelineAgentEdits'
+import { executeTimelineWriteTarget } from '../../timeline/agent/timelineCapabilityTarget'
+import { timelineRevision } from '../../timeline/kernel/timelineKernel'
+import { EMPTY_LANE_PROJECTION } from '../lane/laneClient'
+import { laneReceiptProposalIds } from '../lane/laneReceiptUndo'
+import { laneToolFailureDetail, laneToolFailureSummary } from '../lane/laneToolFailureText'
+import { laneViewModel } from '../lane/laneViewModel'
+import { collapseV4Flow } from '../v4/agentPanelV4Collapse'
+import { readableToolName, readableToolSummary } from './residentToolDisplay'
+import { timelineReceiptFacts, undoTimelineReceipt } from './timelineReceipt'
 import i18n from '../../../i18n'
 import unbalancedText from '../../../design/unbalancedText.json'
 import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
@@ -27,6 +42,23 @@ const FLOW: V4FlowItem[] = [
   { kind: 'tool', receipt: { action: 'timeline', label: '改时间轴', status: 'output-available', toolCallId: 'call-1', summary: '收紧 1.00 秒 · 音量 -6 dB', undoable: true, changes: 2, ownRow: true } },
   { kind: 'assistant', text: '剪短了，声音也小了一半', status: 'complete' },
 ] as V4FlowItem[]
+
+// 和 useAgentPanelV4Data 一样，从传输层的工具名和宿主凭据拿到实改清单，不预填图标或改动数。
+const at = (n: number) => ({ sequence: n + 1, entrySeq: n + 1, contentIndex: 0 })
+function projected(parts: LanePart[]): V4FlowItem[] {
+  const t = (key: string, options?: Record<string, unknown>) => String(i18n.t(key as never, options as never))
+  const view = laneViewModel({ ...EMPTY_LANE_PROJECTION, parts: [
+    { ...at(-1), kind: 'user', text: '改片' }, ...parts,
+    { ...at(parts.length), kind: 'assistant-text', text: '回复', streaming: false },
+  ] }, {
+    ...laneViewTestLabels,
+    toolLabel: (name, args) => readableToolName(t, name, args),
+    toolSummary: (name, args) => readableToolSummary(t, name, args),
+    toolFailure: (_, failure) => failure && laneToolFailureSummary(t, failure),
+    toolFailureDetail: failure => laneToolFailureDetail(t, failure),
+  }, undefined, timelineReceiptFacts(laneReceiptProposalIds(parts), liveTimelineAgentStep()?.metadata.receiptProposalId, t))
+  return [...collapseV4Flow(view.items, t, undefined, false)]
+}
 
 const undone = vi.fn()
 let mode: 'idle' | 'running' = 'running'
@@ -318,36 +350,71 @@ describe('剪辑页右边那张卡', () => {
     expect(canvasChat.querySelector('[data-v4-changes-undo]')).toBeNull()
   })
 
-  it('剪辑页没做成：包在过程里的失败直接摊开看得见，不印过程行与调整时间线', async () => {
-    const failedFlow: V4FlowItem[] = [
-      { kind: 'user', text: '把这镜挪到最前面' },
-      {
-        kind: 'process',
-        label: i18n.t('agentPanelV4.processSummary', { count: 2 }),
-        failed: i18n.t('agentPanelV4.processFailed', { name: zhAgentResident.toolTimelineWrite }),
-        segments: [],
-        details: [
-          {
-            index: 1,
-            item: {
-              kind: 'tool-failed',
-              count: 1,
-              receipt: {
-                action: 'timeline',
-                label: zhAgentResident.toolTimelineWrite,
-                status: 'output-error',
-                summary: zhAgentPanelV4.capErrMoveOverlapSummary,
-                failure: { code: 'move_overlap', recoveryAction: 'refresh-state', targetSurface: 'preview' },
-              },
-            },
-          },
-        ],
-      },
-    ]
-    await draw(failedFlow)
+  it.each([
+    ['片尾收紧一秒', [['set_clip_properties', { clipId: 'b', durationFrames: 105 }]], 1],
+    ['同轮三处', [
+      ['set_transitions', { fromClipId: 'a', toClipId: 'b', type: 'dissolve', durationFrames: 15 }],
+      ['update_texts', { clipId: 'line', text: '往前走' }],
+      ['set_clip_properties', { clipId: 'b', gainDb: -6, fadeOutFrames: 15 }],
+    ], 3],
+    ['部分成功', [['set_clip_properties', { clipId: 'b', durationFrames: 180 }]], zhTimelineEditor.agentPlan.why_source_end],
+    ['没有变化', [['set_clip_properties', { clipId: 'b', durationFrames: 135 }]], zhTimelineEditor.agentPlan.unchanged],
+  ] as const)('工具回执到剪辑页：%s', async (turnId, edits, expected) => {
+    const before = timelineRevision(useWorkbenchStore.getState().timeline)
+    const parts: LanePart[] = []
+    for (const [name, item] of edits) {
+      const rawInput = { items: [item] }
+      const baseRevision = timelineRevision(useWorkbenchStore.getState().timeline)
+      const toolCallId = `call-${parts.length}`
+      const planId = crypto.randomUUID()
+      const authority = { receiptProposalId: planId, approvalId: planId, actionHash: 'a'.repeat(64) }
+      const result = await executeTimelineWriteTarget({
+        projectId: 'project-a', ...authority, turnId, signal: new AbortController().signal, assertCurrent: () => {},
+        input: { operation: 'apply_edit_plan', planId, summary: turnId, baseRevision, ...timelineEditOf(name, rawInput)! },
+        target: { kind: 'timeline', clipIds: [] }, preconditions: { timeline: { revision: baseRevision } },
+      })
+      expect(result).toMatchObject({ ok: true, applied: expected !== zhTimelineEditor.agentPlan.unchanged })
+      parts.push({ ...at(parts.length), kind: 'tool', toolCall: { name, title: name, toolCallId, rawInput, status: 'completed' } })
+      parts.push({ ...at(parts.length), kind: 'host-note', noteType: LANE_RECEIPT_AUTHORITY_NOTE, data: { ...authority, toolCallId } })
+    }
+    await select('b')
+    await draw(projected(parts))
+    const exchange = one('[data-v4-last-exchange]')!
+    expect(exchange.textContent).not.toContain(zhAgentResident.toolTimelineWrite)
+    const undo = exchange.querySelector<HTMLButtonElement>('[data-v4-changes-undo]')
+    if (typeof expected === 'number') {
+      expect(undo?.textContent).toBe(i18n.t('agentPanelV4.undoChanges', { count: expected }))
+      expect(exchange.querySelectorAll('[data-v4-changes-row]')).toHaveLength(1)
+      expect(exchange.querySelector('[data-v4-changes-details-toggle]')?.textContent).toBe(zhAgentPanelV4.viewChanges)
+    } else {
+      expect(undo).toBeNull()
+      expect(exchange.textContent).toContain(expected)
+      if (expected === zhTimelineEditor.agentPlan.unchanged) {
+        expect(exchange.querySelector('button')).toBeNull()
+        return
+      }
+    }
+    undone.mockImplementationOnce(id => undoTimelineReceipt(laneReceiptProposalIds(parts).get(id)!))
+    await act(async () => (undo ?? exchange.querySelector<HTMLButtonElement>('[data-v4-editing-timeline-notice] button')!).click())
+    expect(timelineRevision(useWorkbenchStore.getState().timeline)).toBe(before)
+    await select('b')
+    await draw(projected(parts))
+    expect(one('[data-v4-last-exchange] [data-v4-changes-undone]')?.textContent).toBe(zhAgentPanelV4.receiptUndone)
+  })
+
+  it.each([
+    ['move_clips', undefined], ['edit_timeline', undefined], ['apply_edit_plan', undefined],
+    ['read_timeline', zhAgentResident.toolTimelineRead], ['undo', zhAgentResident.toolUndo],
+  ] as const)('工具回执到剪辑页：%s 失败只收起剪辑动作名，保留原因', async (name, keepLabel) => {
+    const failure = { code: 'move_overlap', recoveryAction: 'refresh-state', targetSurface: 'preview' }
+    await draw(projected([{ ...at(0), kind: 'tool', toolCall: {
+      toolCallId: 'failed', name, title: name, rawInput: {}, status: 'failed', _meta: { nomi: { failure } },
+    } }]))
     const chat = one('[data-v4-flow]')!
     expect(chat.querySelector('[data-v4-block="process"]')).toBeNull()
     expect(chat.textContent).not.toContain(zhAgentResident.toolTimelineWrite)
-    expect(chat.querySelector('[data-v4-tool-failed="true"]')?.textContent).toContain(zhAgentPanelV4.capErrMoveOverlapSummary)
+    const row = chat.querySelector('[data-v4-tool-failed="true"]')!
+    expect(row.textContent).toContain(zhAgentPanelV4.capErrMoveOverlapSummary)
+    if (keepLabel) expect(row.textContent).toContain(keepLabel)
   })
 })

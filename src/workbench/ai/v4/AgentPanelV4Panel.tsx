@@ -315,7 +315,7 @@ export function AgentPanelV4Panel({
     <V4ToolFailureRow
       receipt={item.receipt}
       count={item.count}
-      hideLabel={item.receipt.action === 'timeline'}
+      hideLabel={item.receipt.timelineEdit}
       onAction={stableFlowHandlers?.onErrorAction ? () => stableFlowHandlers.onErrorAction?.(index) : undefined}
       onFeedback={stableFlowHandlers?.onFeedback ? (problem, summary) => stableFlowHandlers.onFeedback?.(index, summary, problem, item.receipt.turnId) : undefined}
     />

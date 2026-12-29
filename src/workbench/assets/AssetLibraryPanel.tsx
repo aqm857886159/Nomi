@@ -627,7 +627,7 @@ export function AssetLibraryContent({
             }}
           />
         ) : (
-        <div ref={setScrollEl} className={cn('flex-1 overflow-y-auto', compact ? 'px-3 pb-3' : 'px-3.5 pb-4')}>
+        <div ref={setScrollEl} className={cn('flex-1 overflow-y-auto', compact ? 'px-2.5 pb-3' : 'px-3.5 pb-4')}>
           {sourceFilter === 'all' && allProjectAssetsPartial ? (
             <div className="mb-2 rounded-nomi-sm border border-nomi-warning/25 bg-nomi-warning-soft px-2.5 py-2 text-micro text-nomi-warning" role="status">
               {t('assetLibrary.partialResults')}
