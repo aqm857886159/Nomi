@@ -30,11 +30,12 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //   node tests/ux/windows-freeze-sweep.walk.mjs --label rc-0.22.1
 // 产出：tests/ux/shots/windows-freeze-sweep/<label>/report.json + 截图（自己 Read 亲眼看）
 import fs from 'node:fs'
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
 import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { assertForegroundAllowed, exitIfWalkSkipped, launchNomiApp, repoRoot } from './_launchApp.mjs'
-import { writeClipboardImage } from './_nativeClipboard.mjs'
 import { CANVAS_STAGE_SELECTOR, findCanvasBlankPoint, revealArrivals } from './_canvasHit.mjs'
 import { addCanvasNodeFromRail } from './_canvasRail.mjs'
 import { placeCharacter } from './_directorLab.mjs'
@@ -54,7 +55,12 @@ const FOREGROUND = '失焦再聚焦那一步要真焦点，安静模式下 focus
 try { assertForegroundAllowed(FOREGROUND) } catch (error) { exitIfWalkSkipped(error) }
 const FREEZE_MS = 1000
 const outDir = path.join(repoRoot, 'tests/ux/shots/windows-freeze-sweep', label)
-fs.rmSync(outDir, { recursive: true, force: true })
+assert.equal(process.platform, 'win32')
+assert.equal(process.env.SWEEP_SHA, 'ee69feca7ea48e292b619eb925a3aeb6141ec044')
+assert.equal(process.env.SWEEP_RUNNER, 'windows-2025-hosted')
+assert.equal(label, held ? 'published-held' : 'published')
+assert(path.isAbsolute(process.env.SWEEP_EXE) && fs.statSync(process.env.SWEEP_EXE).size === 235533824)
+assert(!fs.existsSync(outDir))
 fs.mkdirSync(outDir, { recursive: true })
 
 const tempRoot = makeTempDir('nomi-windows-sweep-')
@@ -80,12 +86,19 @@ fs.writeFileSync(notMedia, 'not media')
 
 const { app, win: firstWin, mainLogTail } = await launchNomiApp({
   name: 'windows-freeze-sweep',
+  executablePath: process.env.SWEEP_EXE,
+  syntheticCredentialStorage: true,
+  mainRequire: [path.join(repoRoot, 'scripts/walkthrough-network-guard.cjs')],
   tempRoot,
   settingsDir,
   projectsDir,
   settleMs: 0,
   foreground: FOREGROUND,
-  env: { NOMI_DISABLE_AUTO_UPDATE: '1' },
+  env: {
+    NOMI_DISABLE_AUTO_UPDATE: '1', NOMI_TEST_NETWORK_GUARD: '1', NOMI_WALK_NET_LOG: path.join(outDir, 'guard.jsonl'),
+    NOMI_WALK_ALLOW_ORIGINS: '', NOMI_TEST_NETWORK_FIXTURE_ORIGINS: '', NOMI_TEST_NETWORK_REDIRECTS: '',
+    NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: fixture.origin,
+  },
   // 被别的窗口挡住时 Chromium 会把 rAF 降到 1Hz、懒加载停摆——那是测试环境的假卡顿，不是 Nomi。
   args: ['--no-proxy-server', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'],
   initialLocalStorage: {
@@ -97,6 +110,36 @@ const { app, win: firstWin, mainLogTail } = await launchNomiApp({
   },
 })
 let win = firstWin
+const proof = (name, value) => fs.writeFileSync(path.join(outDir, name + '.json'), JSON.stringify(value, null, 2), { flag: 'wx' })
+const focusPairs = []
+let confirmedHolds = 0
+let holderError = ''
+const timeline = []
+const steps = []
+try {
+  const identity = await app.evaluate(({ app }) => ({
+    packaged: app.isPackaged, version: app.getVersion(), exe: process.execPath,
+    guard: process.env.NOMI_TEST_NETWORK_GUARD, e2e: process.env.NOMI_E2E, user: app.getPath('userData'),
+    gpu: app.getGPUFeatureStatus(), electron: process.versions.electron,
+  }))
+  assert.equal(identity.packaged, true)
+  assert.equal(identity.version, '0.25.1')
+  assert.equal(identity.guard, '1')
+  assert.equal(identity.e2e, '1')
+  assert.equal(fs.realpathSync.native(identity.exe).toLowerCase(), fs.realpathSync.native(process.env.SWEEP_EXE).toLowerCase())
+  assert(!path.relative(tempRoot, identity.user).startsWith('..') && !path.isAbsolute(path.relative(tempRoot, identity.user)))
+  assert.equal(await firstWin.evaluate(() => localStorage.getItem('__nomiE2E')), '1')
+  proof('identity', { ...identity, exe: path.basename(identity.exe), user: 'isolated', sha: process.env.SWEEP_SHA })
+  // Reuse the original rAF observer for pages opened after project selection as well.
+  await firstWin.context().addInitScript(startMeter)
+  await firstWin.context().exposeBinding('__closedSweepFrame', ({ frame, page }, value) => {
+    if (frame === page.mainFrame()) timeline.push({ step: steps.length + 1, ...value })
+  })
+} catch (error) {
+  await app.close().catch(() => {})
+  await fixture.close()
+  throw error
+}
 await app.evaluate(({ app: electronApp }) => {
   globalThis.__sweepGone = []
   electronApp.on('child-process-gone', (_event, details) => globalThis.__sweepGone.push({ type: details.type, reason: details.reason, exitCode: details.exitCode }))
@@ -106,14 +149,18 @@ const watch = (page) => page.on('pageerror', (error) => pageErrors.push(String(e
 watch(win)
 app.on('window', watch)
 
+function startMeter() {
+  if (window.top !== window || window.__sweepProbe) return
+  const probe = { max: 0, last: performance.now(), frames: 0 }
+  const tick = (now) => { probe.max = Math.max(probe.max, now - probe.last); probe.last = now; probe.frames++; requestAnimationFrame(tick) }
+  requestAnimationFrame(tick)
+  window.__sweepProbe = probe
+  window.addEventListener('pagehide', () => {
+    window.__closedSweepFrame?.({ gap: probe.max, frames: probe.frames, at: performance.timeOrigin + probe.last }).catch(() => {})
+  }, { once: true })
+}
 async function installFrameProbe() {
-  await win.evaluate(() => {
-    if (window.__sweepProbe) return
-    const probe = { max: 0, last: performance.now() }
-    const tick = (now) => { probe.max = Math.max(probe.max, now - probe.last); probe.last = now; requestAnimationFrame(tick) }
-    requestAnimationFrame(tick)
-    window.__sweepProbe = probe
-  }).catch(() => {})
+  await win.evaluate(startMeter)
 }
 
 let current = null
@@ -127,13 +174,12 @@ const sampler = (async () => {
   }
 })()
 
-const steps = []
 /** 产品报错的地方：项目横幅、节点错误、导入反馈都挂 role=alert|status。 */
 const liveRegions = () => win.locator('[role="alert"], [role="status"]')
 let bannerProof = null
 async function step(name, run, settleMs = 1500) {
   await installFrameProbe()
-  await win.evaluate(() => { const probe = window.__sweepProbe; if (probe) { probe.max = 0; probe.last = performance.now() } }).catch(() => {})
+  await win.evaluate(() => { const probe = window.__sweepProbe; if (probe) { probe.max = 0; probe.last = performance.now(); probe.frames = 0 } })
   current = { maxMain: 0 }
   const started = Date.now()
   let error = null
@@ -143,8 +189,13 @@ async function step(name, run, settleMs = 1500) {
     error = String(caught?.message || caught).split('\n')[0].slice(0, 240)
   }
   await new Promise((resolve) => setTimeout(resolve, settleMs))
-  const frameGap = await win.evaluate(() => Math.round(window.__sweepProbe?.max ?? -1)).catch(() => null)
-  const gpuGone = await app.evaluate(() => globalThis.__sweepGone.splice(0)).catch(() => [])
+  const reading = await win.evaluate(() => {
+    const p = window.__sweepProbe
+    return p ? { gap: p.max, frames: p.frames, at: performance.timeOrigin + p.last } : null
+  }).catch(() => null)
+  const closed = timeline.filter(v => v.step === steps.length + 1)
+  const frameGap = reading?.frames > 0 ? Math.round(Math.max(reading.gap, ...closed.map(v => v.gap))) : null
+  const gpuGone = await app.evaluate(() => globalThis.__sweepGone.splice(0)).catch(() => [{ type: 'observer-failed' }])
   // 失败只从提示区读（项目横幅 / 节点错误 / 导入反馈都是 role=alert|status），不扫整页文字——
   // 整页里有用户自己的提示词、文件名，扫它会把「文稿里写着失败」也算成失败（check:walkthroughs）。
   // 「没看到失败」要有基线：bannerProof 由第一步里那次「导入不认得的文件」证过探针看得见真实的失败提示。
@@ -153,8 +204,8 @@ async function step(name, run, settleMs = 1500) {
     ? await expectAbsent(failureBanners, { provenBy: bannerProof, message: `「${name}」之后不该有失败横幅` }).then(
       () => [], () => failureBanners.allInnerTexts().then((texts) => texts.slice(0, 3), () => ['（横幅在，但读不到文字）']))
     : ['（失败横幅检查没有基线：第一步的阳性对照没成立）']
-  const result = { name, ms: Date.now() - started, frameGap, maxMain: current.maxMain, gpuGone, banners, error }
-  result.ok = !error && gpuGone.length === 0 && banners.length === 0 && frameGap !== null && frameGap <= FREEZE_MS
+  const result = { name, reading, closed, ms: Date.now() - started, frameGap, maxMain: current.maxMain, gpuGone, banners, error }
+  result.ok = !error && gpuGone.length === 0 && banners.length === 0 && frameGap !== null && frameGap > 0 && frameGap <= FREEZE_MS
   steps.push(result)
   const shot = `${String(steps.length).padStart(2, '0')}.png`
   await win.screenshot({ path: path.join(outDir, shot) }).catch(() => {})
@@ -205,8 +256,10 @@ let holder = null
 function startHandleHolder(root) {
   // 同步盘 / 杀毒的共享方式：新文件一出现就以「只许别人读、不许删除或改名」打开 300ms。
   const script = `$ErrorActionPreference='SilentlyContinue'; $root='${root.replace(/'/g, "''")}'; $seen=@{}
-while ($true) { Get-ChildItem -LiteralPath $root -Recurse -Force | ForEach-Object { $key=$_.FullName + '|' + $_.LastWriteTimeUtc.Ticks; if (-not $seen.ContainsKey($key)) { $seen[$key]=1; if (-not $_.PSIsContainer) { try { $handle=[System.IO.File]::Open($_.FullName,'Open','Read','Read'); Start-Sleep -Milliseconds 300; $handle.Close() } catch {} } } }; Start-Sleep -Milliseconds 40 }`
-  holder = spawn('powershell.exe', ['-NoProfile', '-Command', script], { stdio: 'ignore' })
+while ($true) { Get-ChildItem -LiteralPath $root -Recurse -Force | ForEach-Object { $key=$_.FullName + '|' + $_.LastWriteTimeUtc.Ticks; if (-not $seen.ContainsKey($key)) { $seen[$key]=1; if (-not $_.PSIsContainer) { try { $handle=[System.IO.File]::Open($_.FullName,'Open','Read','Read'); Start-Sleep -Milliseconds 300; $handle.Close(); [Console]::Out.WriteLine('held') } catch {} } } }; Start-Sleep -Milliseconds 40 }`
+  holder = spawn('powershell.exe', ['-NoProfile', '-Command', script], { windowsHide: true, stdio: ['ignore','pipe','ignore'] })
+  holder.stdout.on('data', buf => { confirmedHolds += (String(buf).match(/held/g) || []).length })
+  holder.on('error', err => { holderError = err.code || 'failed' })
 }
 
 try {
@@ -230,6 +283,10 @@ try {
   if (held) startHandleHolder(projectsDir)
   const box = await win.locator(CANVAS_STAGE_SELECTOR).first().boundingBox()
   let landed = 0
+  const localAssets = () => win.evaluate(() => window.__nomiCanvasStore.getState().nodes
+    .filter(n => /^nomi-local:/.test(String(n.result?.url)) && n.meta?.uploadStatus !== 'uploading')
+    .map(n => [n.id, n.result.url]).sort(([a], [b]) => a.localeCompare(b)))
+  let originalAssets, allAssets
   await step('拖入 4 张图（逐张 1.2s）', async () => {
     for (let index = 0; index < 4; index += 1) { await dropFile(images[index], { x: Math.round(box.x + 140 + index * 160), y: Math.round(box.y + 180) }); await win.waitForTimeout(1200) }
     await waitLanded(landed += 4)
@@ -241,15 +298,19 @@ try {
     await waitLanded(landed += 2)
   }, 3000)
   await step('复制图片 → Ctrl+V 粘贴', async () => {
-    await app.evaluate(writeClipboardImage, images[6])
     const blank = await findCanvasBlankPoint(win)
     await win.mouse.click(blank.x, blank.y)
+    const owner = await app.browserWindow(win)
+    assert(await owner.evaluate(page => page.isVisible() && page.isFocused()) && await win.evaluate(() => document.hasFocus()))
+    await app.evaluate(({ clipboard, nativeImage }, file) => clipboard.writeImage(nativeImage.createFromPath(file)), images[6])
     await win.keyboard.press('Control+V')
     await waitLanded(landed += 1)
   }, 3000)
   await step('拖入 2 段视频', async () => {
     for (let index = 0; index < videos.length; index += 1) { await dropFile(videos[index], { x: Math.round(box.x + 160 + index * 170), y: Math.round(box.y + 360) }); await win.waitForTimeout(1500) }
     await waitLanded(landed += videos.length)
+    originalAssets = await localAssets()
+    assert.equal(originalAssets.length, 9)
   }, 4000)
   let generatedId = null
   await step('新建图片节点 → 生成（等待动效在跑）', async () => {
@@ -272,6 +333,8 @@ try {
     await node.click({ position: { x: 40, y: 15 } })
     await win.locator('[contenteditable=true]:visible').first().fill('傍晚河边，一位女孩望向远处的桥，电影画面。')
     const jobsBefore = fixture.jobs.length
+    assert.equal(jobsBefore, 0)
+    assert.equal(fixture.postEvents.length, 0)
     await win.getByRole('button', { name: '生成素材', exact: true }).click()
     // 用户自己点的单份生成不弹付费确认卡（2026-09-25 拍板，判据按份数不按入口）；若中间弹卡而不点，
     // 请求永远发不出去——下面假供应商收到这一单（fixture.jobs +1）就是证据。
@@ -288,6 +351,10 @@ try {
       if (status === 'success') break
       await new Promise((resolve) => setTimeout(resolve, 300))
     }
+    assert.equal(await win.evaluate(id => window.__nomiCanvasStore?.getState().nodes.find(n => n.id === id)?.status, generatedId), 'success')
+    allAssets = await localAssets()
+    assert.equal(allAssets.length, 10)
+    assert.deepEqual(allAssets.filter(([id]) => id !== generatedId), originalAssets)
     await win.locator(`article[data-node-id="${generatedId}"] [data-generation-waiting]`).waitFor({ state: 'detached', timeout: stationTimeout({ operations: 1 }) })
   }, 3000)
   await step('进入 3D 导演台 → 放一个角色 → 退出', async () => {
@@ -318,11 +385,32 @@ try {
   await step('重新打开这个项目', async () => {
     await win.locator('[data-project-card]').first().click()
     await win.locator(CANVAS_STAGE_SELECTOR).first().waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
-    await waitLanded(landed)
+    await waitLanded(10)
+    assert.deepEqual(await localAssets(), allAssets)
   }, 3000)
   await step('窗口失焦再聚焦（触发项目清单重读）', async () => {
     const browserWindow = await app.browserWindow(win)
-    for (let index = 0; index < 3; index += 1) { await browserWindow.evaluate((target) => { target.blur(); target.focus() }); await win.waitForTimeout(400) }
+    for (let index = 0; index < 3; index += 1) {
+      focusPairs.push(await browserWindow.evaluate(async target => {
+        if (!target.isVisible() || !target.isFocused()) throw new Error('No initial focus')
+        const change = name => new Promise((resolve, reject) => {
+          const timer = setTimeout(() => {
+            target.off(name, record)
+            reject(new Error('No window event ' + name))
+          }, 400)
+          function record() { clearTimeout(timer); resolve(name) }
+          target.once(name, record)
+          target[name]()
+        })
+        const first = await change('blur')
+        if (target.isFocused()) throw new Error('Window did not lose focus')
+        const second = await change('focus')
+        if (!target.isFocused()) throw new Error('Window did not regain focus')
+        return [first, second]
+      }))
+      await win.waitForTimeout(400)
+    }
+    assert.deepEqual(focusPairs, Array.from({ length: 3 }, () => ['blur', 'focus']))
   })
   await step('回库 → 新建第二个项目 → 切回第一个', async () => {
     await backToLibrary(win, { label: '回库', timeout: stationTimeout({ operations: 2 }) })
@@ -332,12 +420,20 @@ try {
     await win.locator('[data-project-card]').nth(1).click({ timeout: stationTimeout({ operations: 2 }) })
     await win.getByRole('button', { name: '生成', exact: true }).first().click({ timeout: stationTimeout({ operations: 2 }) })
     await win.locator(CANVAS_STAGE_SELECTOR).first().waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
+    await waitLanded(10)
+    assert.deepEqual(await localAssets(), allAssets)
   }, 3000)
 } finally {
   sampling = false
   await sampler
-  if (holder) holder.kill()
+  if (holder && holder.exitCode === null && holder.pid) {
+    const stopped = once(holder, 'exit')
+    holder.kill()
+    await stopped
+  }
+  proof('observers', { held, confirmedHolds, holderError, focusPairs, timeline, jobs: fixture.jobs.length })
   // 占用结束后项目目录里不许残留锁：它会被同步盘带到另一台电脑，挡住那边保存。
+  assert(fs.existsSync(projectsDir))
   const leftoverLocks = []
   for (const root of fs.existsSync(projectsDir) ? fs.readdirSync(projectsDir) : []) {
     const nomiDir = path.join(projectsDir, root, '.nomi')
@@ -349,6 +445,17 @@ try {
   fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 2))
   await app.close().catch(() => {})
   await fixture.close()
+  const posts = fixture.postEvents.map(({ recorded, jobId, url }) => ({ recorded, jobId, url }))
+  proof('dispatch', { posts, inFlight: fixture.inFlightPosts(), jobs: fixture.jobs.map(({id, queries, done}) => ({id, queries, done})) })
+  assert.equal(fixture.inFlightPosts(), 0)
+  assert.equal(fixture.jobs.length, 1)
+  assert.deepEqual(posts, [{ recorded: true, jobId: fixture.jobs[0].id, url: '/jobs' }])
+  assert(fixture.jobs[0].queries > 0 && fixture.jobs[0].done)
+  const guards = fs.readFileSync(path.join(outDir, 'guard.jsonl'), 'utf8').trim().split(/\r?\n/).map(JSON.parse)
+  assert(guards.some(e => e.kind === 'guard-loaded' && e.processType === 'browser'
+    && ['http','https','socket','fetch','chromium'].every(k => e.layers.includes(k))))
+  assert(guards.every(e => e.kind === 'guard-loaded'))
+  assert.equal(pageErrors.length, 0)
   console.log(`\n${failed.length === 0 && leftoverLocks.length === 0 ? '✅' : '✖'} ${steps.length} 步，红 ${failed.length} 步，残留锁 ${leftoverLocks.length} 个 · 报告 ${path.relative(repoRoot, path.join(outDir, 'report.json'))}`)
-  if (failed.length > 0 || leftoverLocks.length > 0 || steps.length < 12) process.exitCode = 1
+  if (holderError || held !== (confirmedHolds > 0) || failed.length > 0 || leftoverLocks.length > 0 || steps.length !== 12) process.exitCode = 1
 }

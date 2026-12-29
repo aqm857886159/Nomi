@@ -28,7 +28,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: win-gate-${{ inputs.ref || github.ref }}
+  group: win-gate-${{ github.ref == 'refs/heads/test/windows-release-sweep-0251' && github.ref || inputs.ref || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -38,6 +38,7 @@ env:
 
 jobs:
   win-walkthrough:
+    if: github.ref != 'refs/heads/test/windows-release-sweep-0251'
     name: Windows Walkthrough
     runs-on: windows-2025
     timeout-minutes: 60
@@ -84,6 +85,7 @@ jobs:
           retention-days: 7
 
   win-package:
+    if: github.ref != 'refs/heads/test/windows-release-sweep-0251'
     name: Windows NSIS Package
     runs-on: windows-2025
     timeout-minutes: 60
@@ -112,3 +114,73 @@ jobs:
           path: release/*.exe
           if-no-files-found: error
           retention-days: 7
+
+  published-window-sweep:
+    if: github.ref == 'refs/heads/test/windows-release-sweep-0251' && inputs.ref == 'ee69feca7ea48e292b619eb925a3aeb6141ec044' && github.event_name == 'workflow_dispatch'
+    name: Published Windows app, two isolated desktop sweeps
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      SWEEP_SHA: ee69feca7ea48e292b619eb925a3aeb6141ec044
+    steps:
+      - name: Require a disposable interactive session
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_ARCH -ne 'X64' -or ![Environment]::UserInteractive -or [Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0) {
+            throw 'No isolated interactive desktop'
+          }
+          git config --global core.longpaths true
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+            tests/ux
+      - uses: actions/checkout@v4
+        with:
+          path: source
+          ref: ${{ env.SWEEP_SHA }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-env
+        with:
+          pnpm: 'false'
+          package-manager-cache: 'false'
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: source/package.json
+      - name: Use the tag's dependencies and registered media
+        working-directory: source
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:SWEEP_SHA) { throw 'Release tag checkout changed' }
+          if ("pnpm@$(pnpm --version)" -ne (Get-Content -Raw package.json | ConvertFrom-Json).packageManager) { throw 'Unexpected pnpm version' }
+          pnpm install --frozen-lockfile
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm run check:electron-install
+      - name: Verify and unpack the published binary without installing it
+        shell: pwsh
+        run: |
+          $file = Join-Path $env:RUNNER_TEMP 'published-installer.exe'
+          $pkg = Join-Path $env:RUNNER_TEMP 'published-package'
+          if ((Test-Path -LiteralPath $file) -or (Test-Path -LiteralPath $pkg)) { throw 'Unexpected package directory' }
+          curl.exe --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --output $file https://github.com/aqm857886159/Nomi/releases/download/v0.25.1/Nomi-win-x64.exe
+          if ($LASTEXITCODE -or (Get-Item -LiteralPath $file).Length -ne 235458577 -or (Get-FileHash -LiteralPath $file).Hash -ne 'a0b517070cbcc684ea574aec674d41c2a85717fd8e7481574e67d1842c58a683') {
+            throw 'Unexpected installer'
+          }
+          7z.exe x -t7z -y -bd -bso0 "-o$pkg" $file
+          if ($LASTEXITCODE -notin 0,1 -or !(Test-Path -LiteralPath "$pkg/resources/app.asar") -or (Get-Item -LiteralPath "$pkg/Nomi.exe").Length -ne 235533824) { throw 'Unpack failed' }
+          Write-Output 'Verified release package'
+          exit 0
+      - name: Run the two foreground scenarios against the verified package
+        run: node tests/ux/_publishedWindowsSweep.mjs
+      - name: Preserve screenshots and receipts for inspection
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: published-windows-sweep
+          retention-days: 3
+          if-no-files-found: error
+          path: |
+            source/tests/ux/shots/windows-freeze-sweep/*/*.png
+            source/tests/ux/shots/windows-freeze-sweep/*/*.json
+            source/tests/ux/shots/windows-freeze-sweep/*/guard.jsonl
