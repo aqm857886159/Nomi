@@ -16,7 +16,8 @@ permissions:
 
 concurrency:
   group: desktop-rc-${{ inputs.version }}
-  cancel-in-progress: false
+  # 同一个版本来了新的候选，旧的那份没人会发了：自动停，别让新的干等。
+  cancel-in-progress: true
 
 env:
   # 拉代码连着 60 秒不到 100 KB/s 就断开，actions/checkout 自己重来（最多三次）；没有它，网络挂死会等满整个作业。
