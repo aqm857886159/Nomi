@@ -3,7 +3,7 @@
 import { shotLearnedFrom } from '../../../../electron/shared/canvas/remake'
 import type { GenerationCanvasEdge, GenerationCanvasNode, GenerationNodeResult } from '../../generationCanvas/model/generationCanvasTypes'
 import { listNodeResultVersions, resultIdentity } from '../../generationCanvas/model/nodeResultLifecycle'
-import { selectRemadeShots, type RemadeShot } from '../../generationCanvas/nodes/shotTable/remadeShots'
+import { isReferencePicture, selectRemadeShots, type RemadeShot } from '../../generationCanvas/nodes/shotTable/remadeShots'
 import { splitSpokenLines } from '../../generationCanvas/nodes/shotTable/remadeText'
 import { clipSourceNode, clipTake } from '../../timeline/clipSource'
 import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
@@ -36,7 +36,7 @@ export function selectFilmPictures(nodeIds: readonly string[], nodes: Nodes, edg
   if (!mine.length || !mine.every((node) => node?.status === 'success' && node.result?.type === 'image' && node.result.url)) return null
   for (const tableId of filmTables(nodes)) {
     const used = new Map(filmOf(tableId, nodes, edges).filter((shot) => !shot.dropped).flatMap((shot) => shot.references)
-      .flatMap((reference) => (reference.kind === 'image' && reference.sourceNodeId ? [[reference.sourceNodeId, reference] as const] : [])))
+      .flatMap((reference) => (isReferencePicture(reference) && reference.sourceNodeId ? [[reference.sourceNodeId, reference] as const] : [])))
     if (!nodeIds.every((nodeId) => used.get(nodeId)?.given === false)) continue
     const all = [...used].map(([nodeId, reference]) => ({ nodeId, name: reference.name ?? '', given: reference.given }))
     const whole = all.every((picture) => picture.given || nodeIds.includes(picture.nodeId))
