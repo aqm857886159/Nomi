@@ -5,6 +5,7 @@ import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
 import { createEmptyStoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
+import { editShot } from '../generationCanvas/agent/storyboardPlanEdits'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -319,5 +320,26 @@ describe('DocumentListSidebar（图 12：文稿抽屉）', () => {
     expect(host!.querySelector('[data-docs-blank-sheet]')).toBeNull()
     expect(host!.querySelector('[data-document-excerpt="true"]')?.textContent).toBe('主推 50ml，画面要干净。')
     expect(host!.querySelectorAll('[data-storyboard-row]')).toHaveLength(0)
+
+    // 只改时长、不写提示词也已经开始创作。回画布后旧方案须可见，新建另开一份。
+    await act(async () => {
+      const store = useWorkbenchStore.getState()
+      store.openStoryboardDesign(starter.id, blankDoc.id)
+      const saved = store.editStoryboardPlan(
+        { documentId: blankDoc.id, designId: starter.id },
+        (latest) => editShot(latest, 'shot-1', () => ({ durationSec: 8 })),
+      )
+      expect(saved?.plan.shots[0]?.durationSec).toBe(8)
+      store.setWorkspaceMode('generation')
+    })
+    expect(host!.querySelector('[data-storyboard-row]')?.getAttribute('data-storyboard-row')).toBe(starter.id)
+    const add = host!.querySelector<HTMLButtonElement>('[data-add-storyboard]')!
+    expect(add.hasAttribute('data-starter-storyboard-id')).toBe(false)
+    await act(async () => { add.click() })
+    const state = useWorkbenchStore.getState()
+    const plans = state.storyboardDesignsByDocumentId[blankDoc.id]!
+    expect(plans).toHaveLength(2)
+    expect(plans.find((plan) => plan.id === starter.id)?.plan.shots[0]?.durationSec).toBe(8)
+    expect(state.activeStoryboardId).toBe(plans[1]!.id)
   })
 })

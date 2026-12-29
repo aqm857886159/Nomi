@@ -355,7 +355,7 @@ export default function DocumentListSidebar(): JSX.Element {
               className={cn(
                 'flex min-w-0 flex-1 cursor-pointer items-center border-0 bg-transparent p-0 text-left',
                 isInlineStrip
-                  ? 'gap-1'
+                  ? 'gap-1 group-hover/design:pr-[76px] group-focus-within/design:pr-[76px]'
                   : cn(
                       'gap-2 text-caption leading-tight',
                       designActive ? 'pr-[76px] text-nomi-ink' : 'text-nomi-ink-80 group-hover/design:pr-[76px] group-focus-within/design:pr-[76px]',
@@ -371,21 +371,23 @@ export default function DocumentListSidebar(): JSX.Element {
             >
               {isInlineStrip && inlinePreview ? (
                 <>
-                  {inlinePreview.thumbnailUrls.map((url, idx) => (
-                    <span
-                      key={`${design.id}-thumb-${idx}`}
-                      className="h-[44px] w-[32px] shrink-0 overflow-hidden rounded-nomi-sm bg-nomi-ink-05"
-                    >
-                      <img
-                        src={url}
-                        alt=""
-                        draggable={false}
-                        loading="lazy"
-                        decoding="async"
-                        className="size-full object-cover"
-                      />
-                    </span>
-                  ))}
+                  <span className="flex h-[44px] min-w-0 flex-wrap content-start gap-1 overflow-hidden">
+                    {inlinePreview.thumbnailUrls.map((url, idx) => (
+                      <span
+                        key={`${design.id}-thumb-${idx}`}
+                        className="h-[44px] w-[32px] shrink-0 overflow-hidden rounded-nomi-sm bg-nomi-ink-05"
+                      >
+                        <img
+                          src={url}
+                          alt=""
+                          draggable={false}
+                          loading="lazy"
+                          decoding="async"
+                          className="size-full object-cover"
+                        />
+                      </span>
+                    ))}
+                  </span>
                   <span className="ml-1.5 shrink-0 text-caption tabular-nums text-nomi-ink-60" data-document-shot-count="true">
                     {shotCountLabel}
                   </span>

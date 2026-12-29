@@ -1,5 +1,5 @@
 import { docToPlainText, type TiptapDocShape } from '../../../electron/shared/canvas/textNodeBody'
-import { isEmptyStoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
+import { isUntouchedStarterPlan } from '../generationCanvas/agent/storyboardPlan'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import type { STORYBOARD_DESIGN_STATUSES, StoryboardDesign, WorkbenchDocument } from '../workbenchTypes'
 import { isEmptyDocument } from './sameDocumentContent'
@@ -14,7 +14,7 @@ export function isUntouchedStarterStoryboard(design: StoryboardDesign): boolean 
   return design.id.startsWith('starter-')
     && design.title.trim().length === 0
     && !design.committed
-    && isEmptyStoryboardPlan(design.plan)
+    && isUntouchedStarterPlan(design.plan)
 }
 
 /**
