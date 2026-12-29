@@ -1013,10 +1013,8 @@ async function assertCleanShotFrame(win, baseName) {
     },
   ]
   for (const rule of rules) {
-    const hit = win.getByText(rule.pattern).filter({ visible: true }).first()
-    if (await hit.count() === 0) continue
-    const said = (await hit.innerText()).replace(/\s+/g, ' ').trim().slice(0, 60)
-    throw new Error(`${baseName} 自检未过：${rule.label}（画面上写着「${said}」）`)
+    const [said] = await win.getByText(rule.pattern).filter({ visible: true }).allInnerTexts()
+    if (said) throw new Error(`${baseName} 自检未过：${rule.label}（画面上写着「${said.replace(/\s+/g, ' ').trim().slice(0, 60)}」）`)
   }
 }
 
