@@ -82,7 +82,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
   const setScrollElement = React.useCallback((element: HTMLDivElement | null) => { scrollElementRef.current = element }, [])
   const usageVersion = useLibraryUsageVersion()
 
-  const { items, loaded = true, error = null, remove, importPackage, exportPackage } = useWorkbenchSkills(true)
+  const { items, loaded = true, loading = false, error = null, remove, importPackage, exportPackage } = useWorkbenchSkills(true)
   const pendingDeepLink = usePendingContentDeepLink()
   const blocked = useWorkbenchStore(s => selected ? skillConflict(s, selected.skill.name) : undefined)
   const authorBlocked = useWorkbenchStore(s => skillConflict(s, SKILL_AUTHOR_KEY))
@@ -94,7 +94,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
   const allEntries = React.useMemo(() => galleryEntries(items, i18n.language), [items, i18n.language])
 
   React.useEffect(() => {
-    if (!pendingDeepLink || pendingDeepLink.kind !== 'skill' || !loaded) return
+    if (!pendingDeepLink || pendingDeepLink.kind !== 'skill' || !loaded || loading) return
     const { slug, requestId } = pendingDeepLink
     const matched = allEntries.find(
       (entry) =>
@@ -109,7 +109,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
     } else if (!error) {
       showInfoToast(t('libraries.skill.deepLinkNotFound', { slug }), `skill-deep-link:${slug}`)
     }
-  }, [pendingDeepLink, loaded, error, allEntries, t])
+  }, [pendingDeepLink, loaded, loading, error, allEntries, t])
 
   const sections = React.useMemo(() => {
     // The usage hook is the same-window invalidation signal for recency.

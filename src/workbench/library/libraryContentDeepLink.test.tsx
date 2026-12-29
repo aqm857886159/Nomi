@@ -11,12 +11,14 @@ import {
   getPendingContentDeepLink,
   requestContentDeepLink,
   resetContentDeepLinkForTest,
+  setContentDeepLinkDeferred,
   useContentDeepLinkHost,
 } from './libraryContentDeepLink'
+import { clearUnsavedPromptComposerSession } from '../promptLibrary/UserPromptComposer'
 
 const mockState = vi.hoisted(() => ({
   toasts: [] as Array<{ message: string; id?: string }>,
-  skills: { items: [] as SkillListItemDto[], loaded: false, error: null as string | null },
+  skills: { items: [] as SkillListItemDto[], loaded: false, loading: false, error: null as string | null },
   prompts: { items: [] as LibraryPrompt[], loading: false, loaded: false, failed: false, error: null as string | null },
   userPrompts: { items: [] as LibraryPrompt[], loading: false, loaded: false, error: null as string | null },
 }))
@@ -40,6 +42,7 @@ vi.mock('../skillLibrary/useWorkbenchSkills', () => ({
   useWorkbenchSkills: () => ({
     items: mockState.skills.items,
     loaded: mockState.skills.loaded,
+    loading: mockState.skills.loading,
     error: mockState.skills.error,
     reload: vi.fn(),
     remove: vi.fn(() => ({ ok: true })),
@@ -111,8 +114,9 @@ describe('libraryContentDeepLink', () => {
     }))
     Element.prototype.animate = (() => ({ finished: Promise.resolve(), cancel() {}, onfinish: null })) as unknown as typeof Element.prototype.animate
     resetContentDeepLinkForTest()
+    clearUnsavedPromptComposerSession()
     mockState.toasts.length = 0
-    mockState.skills = { items: [], loaded: false, error: null }
+    mockState.skills = { items: [], loaded: false, loading: false, error: null }
     mockState.prompts = { items: [], loading: false, loaded: false, failed: false, error: null }
     mockState.userPrompts = { items: [], loading: false, loaded: false, error: null }
     container = document.createElement('div')
@@ -125,6 +129,7 @@ describe('libraryContentDeepLink', () => {
     container.remove()
     document.body.innerHTML = ''
     resetContentDeepLinkForTest()
+    clearUnsavedPromptComposerSession()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
@@ -181,6 +186,7 @@ describe('libraryContentDeepLink', () => {
     mockState.skills = {
       items: [{ origin: 'builtin', name: 'ad-hook', directoryName: 'ad-hook', neededProviders: [] } as unknown as SkillListItemDto],
       loaded: true,
+      loading: false,
       error: null,
     }
     act(() => root.render(<SkillLibraryContent host="drawer" toolbarHost={null} />))
@@ -191,7 +197,7 @@ describe('libraryContentDeepLink', () => {
   })
 
   it('distinguishes unknown skill slug from skill load error', () => {
-    mockState.skills = { items: [], loaded: true, error: null }
+    mockState.skills = { items: [], loaded: true, loading: false, error: null }
     requestContentDeepLink({ kind: 'skill', slug: 'missing-skill' })
     act(() => root.render(<SkillLibraryContent host="page" toolbarHost={null} />))
     expect(getPendingContentDeepLink()).toBeNull()
@@ -200,11 +206,83 @@ describe('libraryContentDeepLink', () => {
     ])
 
     mockState.toasts.length = 0
-    mockState.skills = { items: [], loaded: true, error: 'disk offline' }
+    mockState.skills = { items: [], loaded: true, loading: false, error: 'disk offline' }
     requestContentDeepLink({ kind: 'skill', slug: 'broken-load' })
     act(() => root.render(<SkillLibraryContent host="page" toolbarHost={null} />))
     expect(getPendingContentDeepLink()).toBeNull()
     expect(mockState.toasts).toEqual([])
+  })
+
+  it('defers deep-link consumption during hydration and waits for in-flight skill reload', () => {
+    mockState.skills = {
+      items: [{ origin: 'builtin', name: 'ad-hook', directoryName: 'ad-hook', neededProviders: [] } as unknown as SkillListItemDto],
+      loaded: true,
+      loading: false,
+      error: null,
+    }
+    setContentDeepLinkDeferred(true)
+    requestContentDeepLink({ kind: 'skill', slug: 'ad-hook' })
+    act(() => root.render(<SkillLibraryContent host="page" toolbarHost={null} />))
+    expect(container.querySelector('[data-skill-detail]')).toBeNull()
+    expect(getPendingContentDeepLink()).toBeNull()
+
+    // Hydration finishes -> deferred request becomes visible and opens cleanly.
+    act(() => { setContentDeepLinkDeferred(false) })
+    expect(container.querySelector('[data-skill-detail]')?.getAttribute('data-skill-detail')).toBe('ad-hook')
+
+    // In-flight skill reload does not falsely report newly imported skill as missing.
+    mockState.skills = { items: [], loaded: true, loading: true, error: null }
+    act(() => { requestContentDeepLink({ kind: 'skill', slug: 'fresh-import' }) })
+    act(() => root.render(<SkillLibraryContent host="page" toolbarHost={null} />))
+    expect(mockState.toasts).toEqual([])
+    expect(getPendingContentDeepLink()?.slug).toBe('fresh-import')
+
+    mockState.skills = {
+      items: [{ origin: 'user', name: 'fresh-import', directoryName: 'fresh-import', neededProviders: [] } as unknown as SkillListItemDto],
+      loaded: true,
+      loading: false,
+      error: null,
+    }
+    act(() => root.render(<SkillLibraryContent host="page" toolbarHost={null} />))
+    expect(getPendingContentDeepLink()).toBeNull()
+    expect(container.querySelector('[data-skill-detail]')?.getAttribute('data-skill-detail')).toBe('fresh-import')
+    expect(mockState.toasts).toEqual([])
+  })
+
+  it('preserves unsaved prompt composer draft across unmount and clears on cancel', async () => {
+    mockState.prompts = { items: [], loading: false, loaded: true, failed: false, error: null }
+    mockState.userPrompts = { items: [], loading: false, loaded: true, error: null }
+    const toolbar = document.createElement('div')
+    await act(async () => root.render(
+      <MantineProvider>
+        <PromptLibraryContent host="page" toolbarHost={toolbar} />
+      </MantineProvider>,
+    ))
+
+    act(() => toolbar.querySelector<HTMLButtonElement>('[data-prompt-new]')!.click())
+    const textarea = container.querySelector('textarea') as HTMLTextAreaElement
+    expect(textarea).not.toBeNull()
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, 'Unsaved ad prompt draft')
+      textarea.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+    // Simulate switching away to Skills (unmounting PromptLibraryContent).
+    await act(async () => root.render(<SkillLibraryContent host="page" toolbarHost={null} />))
+    // Returning to Prompts restores the open composer and exact draft text.
+    await act(async () => root.render(
+      <MantineProvider>
+        <PromptLibraryContent host="page" toolbarHost={toolbar} />
+      </MantineProvider>,
+    ))
+    const restored = container.querySelector('textarea') as HTMLTextAreaElement
+    expect(restored?.value).toBe('Unsaved ad prompt draft')
+
+    // Explicit cancel clears the saved draft.
+    const cancelBtn = [...container.querySelectorAll('button')].find((b) => b.textContent === 'libraries.prompt.composer.cancel')
+    expect(cancelBtn).toBeDefined()
+    act(() => cancelBtn!.click())
+    expect(container.querySelector('textarea')).toBeNull()
   })
 
   it('waits for prompt sources, opens PromptPreviewOverlay without originRect, and supports rapid A -> B switching', async () => {

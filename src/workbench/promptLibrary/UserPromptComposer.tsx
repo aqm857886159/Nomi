@@ -14,19 +14,65 @@ type Props = {
 
 const TYPE_OPTIONS: PromptMediaType[] = ['image', 'video']
 
+export type UnsavedPromptComposerSession =
+  | { mode: 'create'; title: string; prompt: string; promptType: PromptMediaType }
+  | { mode: 'edit'; editing: LibraryPrompt; title: string; prompt: string; promptType: PromptMediaType }
+
+let unsavedComposerSession: UnsavedPromptComposerSession | null = null
+
+export function readUnsavedPromptComposerSession(): UnsavedPromptComposerSession | null {
+  return unsavedComposerSession
+}
+
+export function clearUnsavedPromptComposerSession(): void {
+  unsavedComposerSession = null
+}
+
+function restoredDraft(initial?: LibraryPrompt | null): { title: string; prompt: string; promptType: PromptMediaType } {
+  const saved = unsavedComposerSession
+  if (saved && (initial ? saved.mode === 'edit' && saved.editing.id === initial.id : saved.mode === 'create')) {
+    return { title: saved.title, prompt: saved.prompt, promptType: saved.promptType }
+  }
+  return { title: initial?.title ?? '', prompt: initial?.prompt ?? '', promptType: initial?.promptType ?? 'image' }
+}
+
 // 我的库新建/编辑表单(内联在画廊顶部)。标题选填、提示词必填、图/视频自选。
 export function UserPromptComposer({ initial, onSubmit, onCancel }: Props): JSX.Element {
   const { t } = useTranslation()
-  const [title, setTitle] = React.useState(initial?.title ?? '')
-  const [prompt, setPrompt] = React.useState(initial?.prompt ?? '')
-  const [promptType, setPromptType] = React.useState<PromptMediaType>(initial?.promptType ?? 'image')
+  const seed = React.useMemo(() => restoredDraft(initial), [initial])
+  const [title, setTitle] = React.useState(seed.title)
+  const [prompt, setPrompt] = React.useState(seed.prompt)
+  const [promptType, setPromptType] = React.useState<PromptMediaType>(seed.promptType)
   const [saving, setSaving] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const promptRef = React.useRef<HTMLTextAreaElement>(null)
+  const finalizedRef = React.useRef(false)
 
   React.useEffect(() => {
     promptRef.current?.focus()
   }, [])
+
+  React.useEffect(() => {
+    if (finalizedRef.current) return
+    const dirty = initial
+      ? title !== (initial.title ?? '') || prompt !== initial.prompt || promptType !== initial.promptType
+      : Boolean(title.trim() || prompt.trim())
+    if (!dirty) {
+      if (unsavedComposerSession && (initial ? unsavedComposerSession.mode === 'edit' && unsavedComposerSession.editing.id === initial.id : unsavedComposerSession.mode === 'create')) {
+        unsavedComposerSession = null
+      }
+      return
+    }
+    unsavedComposerSession = initial
+      ? { mode: 'edit', editing: initial, title, prompt, promptType }
+      : { mode: 'create', title, prompt, promptType }
+  }, [initial, title, prompt, promptType])
+
+  const cancel = () => {
+    finalizedRef.current = true
+    clearUnsavedPromptComposerSession()
+    onCancel()
+  }
 
   const submit = async () => {
     const trimmed = prompt.trim()
@@ -39,6 +85,8 @@ export function UserPromptComposer({ initial, onSubmit, onCancel }: Props): JSX.
     setError(null)
     try {
       await onSubmit({ title: title.trim() || undefined, prompt: trimmed, promptType })
+      finalizedRef.current = true
+      clearUnsavedPromptComposerSession()
     } catch (e) {
       setError(e instanceof Error ? e.message : t('libraries.prompt.composer.saveFailed'))
       setSaving(false)
@@ -107,7 +155,7 @@ export function UserPromptComposer({ initial, onSubmit, onCancel }: Props): JSX.
         className="mt-2.5"
         leading={error ? <span className={cn('min-w-0 text-micro text-nomi-danger')}>{error}</span> : undefined}
         cancelLabel={t('libraries.prompt.composer.cancel')}
-        onCancel={onCancel}
+        onCancel={cancel}
         primaryLabel={initial ? t('libraries.prompt.composer.save') : t('libraries.prompt.composer.saveToMine')}
         onPrimary={() => void submit()}
         primaryDisabled={saving}

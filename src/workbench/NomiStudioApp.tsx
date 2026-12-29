@@ -58,7 +58,7 @@ import { setCanvasEventProjectIdProvider } from './generationCanvas/events/canva
 import { handleCapabilityApply, registerCapabilityApplyHandler } from './capability/capabilityApplyHandler'
 import { cn } from '../utils/cn'
 import { notify } from '../ui/notificationPolicy'
-import { useProjectNotificationTarget } from './project/useProjectNotificationTarget'
+import { setContentDeepLinkDeferred, useProjectNotificationTarget } from './project/useProjectNotificationTarget'
 import { getDesktopBridge } from '../desktop/bridge'
 import { toast } from '../ui/toast'
 import { logRendererError, logRendererWarn } from '../desktop/rendererLog'
@@ -311,6 +311,7 @@ export default function NomiStudioApp(): JSX.Element {
       markProjectOpenStart()
       const hydrationSequence = ++hydrationSequenceRef.current
       hydratingProjectRef.current = true
+      setContentDeepLinkDeferred(true)
       openingProjectIdRef.current = projectId
       // The old/new Canvas must not accept user writes between disk hydration
       // and receipt recovery. React unmounts the studio before the first await;
@@ -380,6 +381,7 @@ export default function NomiStudioApp(): JSX.Element {
           hydratingProjectRef.current = false
           openingProjectIdRef.current = null
         }
+        setContentDeepLinkDeferred(false)
         await opening?.releaseUnlessCommitted().catch((error: unknown) => logRendererWarn('project-opening-release-failed', undefined, error))
       }
       return true

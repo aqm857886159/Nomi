@@ -19,6 +19,7 @@ type ContentDeepLinkEventDetail = {
 }
 
 let pendingRequest: ContentDeepLinkRequest | null = null
+let deferredDepth = 0
 let nextRequestId = 0
 const listeners = new Set<() => void>()
 
@@ -32,7 +33,14 @@ function subscribe(listener: () => void): () => void {
 }
 
 export function getPendingContentDeepLink(): ContentDeepLinkRequest | null {
-  return pendingRequest
+  return deferredDepth > 0 ? null : pendingRequest
+}
+
+export function setContentDeepLinkDeferred(deferred: boolean): void {
+  const next = deferred ? deferredDepth + 1 : Math.max(0, deferredDepth - 1)
+  if (next === deferredDepth) return
+  deferredDepth = next
+  emit()
 }
 
 export function requestContentDeepLink(target: { kind: RoutableContentDeepLinkKind; slug: string }): ContentDeepLinkRequest {
@@ -52,6 +60,7 @@ export function consumeContentDeepLink(requestId: number): void {
 
 export function resetContentDeepLinkForTest(): void {
   pendingRequest = null
+  deferredDepth = 0
   nextRequestId = 0
   emit()
 }

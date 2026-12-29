@@ -22,7 +22,11 @@ import { isBuiltinPromptSourceId } from '../../../electron/shared/contracts/prom
 import { usePromptLibrary } from './usePromptLibrary'
 import { useUserPrompts } from './useUserPrompts'
 import { PromptCard } from './PromptCard'
-import { UserPromptComposer } from './UserPromptComposer'
+import {
+  clearUnsavedPromptComposerSession,
+  readUnsavedPromptComposerSession,
+  UserPromptComposer,
+} from './UserPromptComposer'
 import { PromptPreviewOverlay } from './PromptPreviewOverlay'
 import { promptDisplayTitle } from './promptDisplay'
 import { markLibraryUsed, sortByLibraryUsage, useLibraryUsageVersion } from '../library/libraryDiscovery'
@@ -66,8 +70,11 @@ export function PromptLibraryContent({ host, toolbarHost, className }: PromptLib
   const [type, setType] = React.useState<PromptCategory>('all')
   const [query, setQuery] = React.useState('')
   const [selected, setSelected] = React.useState<Selected | null>(null)
-  const [composing, setComposing] = React.useState(false)
-  const [editing, setEditing] = React.useState<LibraryPrompt | null>(null)
+  const [composing, setComposing] = React.useState(() => readUnsavedPromptComposerSession()?.mode === 'create')
+  const [editing, setEditing] = React.useState<LibraryPrompt | null>(() => {
+    const saved = readUnsavedPromptComposerSession()
+    return saved?.mode === 'edit' ? saved.editing : null
+  })
   const scrollElementRef = React.useRef<HTMLDivElement | null>(null)
   const setScrollElement = React.useCallback((element: HTMLDivElement | null) => { scrollElementRef.current = element }, [])
   const usageVersion = useLibraryUsageVersion()
@@ -149,12 +156,14 @@ export function PromptLibraryContent({ host, toolbarHost, className }: PromptLib
   }, [t])
 
   const handleNew = React.useCallback(() => {
+    clearUnsavedPromptComposerSession()
     setEditing(null)
     setComposing(true)
     setCategory(LIBRARY_SECTION_MINE)
     setQuery('')
   }, [])
   const handleEdit = React.useCallback((prompt: LibraryPrompt) => {
+    clearUnsavedPromptComposerSession()
     setSelected(null)
     setComposing(false)
     setEditing(prompt)

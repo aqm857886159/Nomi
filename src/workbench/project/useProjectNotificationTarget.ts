@@ -9,7 +9,8 @@ import { focusCanvasNodeWhenReady } from '../deepLinkFocus'
 import { useProductionRunStore } from '../production/productionRunStore'
 import { ProjectHydrationSupersededError } from './projectCanvasReadSurface'
 import { logRendererError } from '../../desktop/rendererLog'
-import { CONTENT_DEEP_LINK_EVENT, useContentDeepLinkHost } from '../library/libraryContentDeepLink'
+import { CONTENT_DEEP_LINK_EVENT, setContentDeepLinkDeferred, useContentDeepLinkHost } from '../library/libraryContentDeepLink'
+export { setContentDeepLinkDeferred }
 
 type Target = NotificationTarget & { artifactId?: string }
 type Navigation = {
