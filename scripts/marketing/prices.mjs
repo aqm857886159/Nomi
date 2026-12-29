@@ -26,6 +26,13 @@ export {
   primaryNonVideoPriceStat,
   renderModelDetailPriceTable,
 } from './model-pricing.mjs'
+export {
+  SNAPSHOT_BREAKDOWN_ALLOWED_AMOUNTS,
+  SNAPSHOT_BREAKDOWN_SOURCE_LINES,
+  SNAPSHOT_COST_AS_OF,
+  SNAPSHOT_COST_SUMMARY,
+  renderAdCostBreakdown,
+} from './snapshot-cost-breakdown.mjs'
 import { note } from './note.mjs'
 
 export const PRICE_CHECKED = '2026-12-12'

@@ -6,7 +6,9 @@ import {
   ALL_PRICING_ROWS,
   PRICE_CHECKED,
   PRICE_EXAMPLES,
+  SNAPSHOT_COST_AS_OF,
   estimateVideo10s1080p,
+  renderAdCostBreakdown,
   renderModelDetailPriceTable,
   renderPriceCalculator,
   renderPriceExamples,
@@ -266,5 +268,24 @@ test('价格页先答「拍一条大概多少钱」，单价只有一张表（�
     const answer = html.slice(at, tables[0].index)
     for (const { total } of PRICE_EXAMPLES) assert.ok(answer.includes(`<strong>${total}</strong>`), `${file}: 表前缺片型预估 ${total}`)
     assert.equal(tables[0][0].match(/class="price-apimart"/g)?.length, ALL_PRICING_ROWS.length, `${file}: 单价表行数不对`)
+  }
+})
+
+test('30s ad cost breakdown from priceSnapshot.json passes cleanly and rejects stale date or fabricated amounts', () => {
+  for (const locale of ['zh-CN', 'en']) {
+    const block = renderAdCostBreakdown(locale)
+    const html = page(block)
+    assert.deepEqual(priceBlockProblems(html), [], locale)
+    assert.deepEqual(findPriceMentions(pageText(html)), [], locale)
+    assert.ok(block.includes(SNAPSHOT_COST_AS_OF), `${locale}: includes priceSnapshot.json asOf date`)
+    assert.ok(
+      priceBlockProblems(page(block.replace(`data-checked="${SNAPSHOT_COST_AS_OF}"`, 'data-checked="2026-01-01"'))).length > 0,
+      `${locale}: stale snapshot date fails`,
+    )
+    const sampleAmount = /\$\d+\.\d{2}/.exec(block)[0]
+    assert.ok(
+      priceBlockProblems(page(block.replace(sampleAmount, '$99.99'))).some((p) => p.includes('$99.99')),
+      `${locale}: fabricated amount fails`,
+    )
   }
 })

@@ -39,8 +39,35 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/docs" />
   </url>
   <url>
+    <loc>https://nomiaqm.com/docs/guides/consistent-product-character</loc>
+    <lastmod>2026-12-29</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/docs/guides/consistent-product-character" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/docs/guides/consistent-product-character" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/docs/guides/consistent-product-character" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/docs/guides/redo-one-shot</loc>
+    <lastmod>2026-12-29</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/docs/guides/redo-one-shot" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/docs/guides/redo-one-shot" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/docs/guides/redo-one-shot" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/docs/guides/send-to-jianying</loc>
+    <lastmod>2026-12-29</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/docs/guides/send-to-jianying" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/docs/guides/send-to-jianying" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/docs/guides/send-to-jianying" />
+  </url>
+  <url>
     <loc>https://nomiaqm.com/docs/mcp/before-you-connect</loc>
-    <lastmod>2026-12-27</lastmod>
+    <lastmod>2026-12-29</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/docs/mcp/before-you-connect" />
@@ -67,7 +94,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/docs/start/first-project</loc>
-    <lastmod>2026-12-27</lastmod>
+    <lastmod>2026-12-29</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/docs/start/first-project" />
@@ -76,7 +103,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/docs/start/what-is-nomi</loc>
-    <lastmod>2026-12-27</lastmod>
+    <lastmod>2026-12-29</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/docs/start/what-is-nomi" />
@@ -122,8 +149,35 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/docs" />
   </url>
   <url>
+    <loc>https://nomiaqm.com/en/docs/guides/consistent-product-character</loc>
+    <lastmod>2026-12-29</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/docs/guides/consistent-product-character" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/docs/guides/consistent-product-character" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/docs/guides/consistent-product-character" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/en/docs/guides/redo-one-shot</loc>
+    <lastmod>2026-12-29</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/docs/guides/redo-one-shot" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/docs/guides/redo-one-shot" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/docs/guides/redo-one-shot" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/en/docs/guides/send-to-jianying</loc>
+    <lastmod>2026-12-29</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/docs/guides/send-to-jianying" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/docs/guides/send-to-jianying" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/docs/guides/send-to-jianying" />
+  </url>
+  <url>
     <loc>https://nomiaqm.com/en/docs/mcp/before-you-connect</loc>
-    <lastmod>2026-12-27</lastmod>
+    <lastmod>2026-12-29</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/docs/mcp/before-you-connect" />
@@ -150,7 +204,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/en/docs/start/first-project</loc>
-    <lastmod>2026-12-27</lastmod>
+    <lastmod>2026-12-29</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/docs/start/first-project" />
@@ -159,7 +213,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/en/docs/start/what-is-nomi</loc>
-    <lastmod>2026-12-27</lastmod>
+    <lastmod>2026-12-29</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/docs/start/what-is-nomi" />
@@ -1217,7 +1271,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/en/tools/ai-video-cost-calculator</loc>
-    <lastmod>2026-12-27</lastmod>
+    <lastmod>2026-12-29</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/tools/ai-video-cost-calculator" />
@@ -2372,7 +2426,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/tools/ai-video-cost-calculator</loc>
-    <lastmod>2026-12-27</lastmod>
+    <lastmod>2026-12-29</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/tools/ai-video-cost-calculator" />

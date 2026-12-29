@@ -1,70 +1,105 @@
 ---
-title: "Make your first piece in ten minutes"
-description: "Create a project, connect a model, write a story, generate shots, arrange them in Preview and export an MP4. A step-by-step first run in Nomi."
+title: "How to make an AI ad from client brief to final cut (8 steps)"
+description: "The 8-step workflow for freelance AI UGC and product ads: deliverables, client sign-off points, revision traps, and a real short breakdown."
 ---
 
 import { agentPermissions } from '../../../../../../../scripts/marketing/agent-permissions.mjs';
-import { Steps, Aside } from '@astrojs/starlight/components';
+import { Steps } from '@astrojs/starlight/components';
 
 export const permission = agentPermissions.en;
 
-This page takes you from an empty project to an exported MP4. Most of the time is spent waiting for generations, not clicking.
+To take a paid AI ad from a one-line client brief to delivery without burning your margin, run eight steps in order: **Brief → Script → Storyboard → Look-dev lock → Shot generation → Picks & fixes → Edit & audio → Review & delivery**. Lock client sign-off on the script, storyboard, and look-dev stills before you render a single video clip.
 
-## Before you start
+## The 8-step map: deliverables, sign-offs, and revision traps
 
-- Nomi is installed.
-- You have a key from a model provider (get it on the provider's website; if you have none, **Let AI connect it for me** in step 2 lets an AI assistant you already use do the connecting).
+| Step | What you deliver | Client sign-off? | Where rework usually hits |
+| --- | --- | --- | --- |
+| 1. Brief | Runtime, aspect ratio, channel, product photos, deadline | Yes (written scope) | Delivering 16:9 when the paid media buyer needs 9:16 Reels |
+| 2. Script | Opening hook, product demo, closing voiceover | Yes (lock copy first) | Packing 30 seconds of talking points into a 15-second ad |
+| 3. Storyboard | Shot list: framing, action, clip length | Yes (lock shot count) | Repeating three shots that communicate the exact same beat |
+| 4. Look-dev lock | Static stills for talent, product, and hero setting | Yes (lock faces & pack) | Jumping straight to video and watching the product mutate |
+| 5. Shot generation | Low-res motion drafts first, HD renders on winners | No need per take | Rendering full HD on try one and wasting retries on bad motion |
+| 6. Picks & fixes | All takes kept; single-shot revisions | Internal cull first | Re-rolling a shot and breaking continuity with its neighbors |
+| 7. Edit & audio | Sequence, tight trims, VO, music, captions | Optional rough-cut check | Captions covering the product label or music burying the VO |
+| 8. Review & delivery | Final MP4 (or NLE handoff for polish) | Yes (timecoded notes) | Getting "feels off" notes without knowing which shot to fix |
 
-## Steps
+## How do you run each step without rework?
 
 <Steps>
 
-1. **Create a project.** Open Nomi and click **New project** at the top right of the project library (when the library is empty, click **New blank project**).
+1. **Brief: lock specs before touching any model**
 
-   ![The project library: the New project button and the connect-model banner](/docs-media/en/library.png)
+   Collect five things up front: target length, aspect ratio (9:16 for TikTok/Reels or 16:9 for YouTube/landing pages), ad placement, clean multi-angle product photos, and deadline. Open a fresh project folder and drop the client's raw product shots into your local assets directory so every prompt pulls from the same source files.
 
-   If the top of the library says no model is connected to the creative assistant, you have not connected a model yet. The next step handles it.
+   ![Project library with the New project button](/docs-media/en/library.png)
 
-2. **Connect a model.** Click the gear in the top bar to open Settings, then choose **Models**. Under **Add model service**, the first two need only a key: APIMart and Kie.ai. Click **Enter key** on one of them and paste the key you got from the provider.
+   [Screenshot needed: dragging client-supplied product reference photos into the local project Assets sidebar]
 
-   ![Settings, Models page: Connect APIMart](/docs-media/en/settings-models.png)
+2. **Script: lock the hook and claims on paper**
 
-   You can also use **Let AI connect it for me** at the top of the page: an assistant such as Claude Code or Codex connects the new model for you, and you still paste the key yourself inside Nomi.
+   Draft the voiceover and visual beats in **Create** — opening 3-second hook, product demo beats, and closing CTA. Paper edits cost nothing; get the client to approve the script before breaking it into shots.
 
-3. **Write the story.** Switch to **Create** in the top bar. Write your story, script or copy in the editor. The Agent panel on the right can write a script, split it into shots and edit the document.
+   ![Create workspace with script editor and right-hand agent panel](/assets/features-2026-12-07/assets-mention-reference-en.webp)
 
-   ![The Create page: editor and the Agent panel on the right](/docs-media/en/creation.png)
+3. **Storyboard: one row per shot, cut redundant beats**
 
-4. **Generate shots.** Switch to **Generate**. Click Image or Video on the toolbar at the bottom of the canvas to put a node on the canvas, write the prompt, connect reference images to the video node and generate. You can also just tell the Agent what you want to shoot.
+   Turn the approved script into a shot table with framing, action, clip length, and aspect ratio on each row. Read the rows top to bottom and cut any consecutive shots that say the same thing — cutting a weak shot here saves hours later.
 
-   ![The Agent panel on the Generate page: input, model picker and level](/docs-media/en/agent-panel.png)
+   ![Storyboard table showing one row per shot with prompt, model, aspect ratio, and duration](/assets/features-2026-12-07/storyboard-table-en.webp)
+
+4. **Look-dev lock: freeze talent, product, and setting as stills**
+
+   Generate static reference cards in the consistency strip at the top of the storyboard before running any video model. Send those stills to the client for approval so wardrobe, face, and packaging are locked. For exact photo setups and text pitfalls, read [How to keep your product and talent consistent across every shot](/en/docs/guides/consistent-product-character).
+
+   ![Storyboard consistency strip with locked character and subject reference cards](/assets/features-2026-12-07/storyboard-anchors-en.webp)
+
+5. **Shot generation: test motion cheap, then render HD**
+
+   On the **Generate** canvas, run motion drafts at lower resolution first to verify pacing and camera moves. Check the pre-run estimate next to the send button before submitting, then render only the winning prompts at high resolution. To work out the exact budget for a 30-second ad, see [How much does a 30-second AI ad cost](/en/tools/ai-video-cost-calculator).
+
+   ![Generation canvas showing a selected shot node and its pre-run cost estimate](/assets/features-2026-12-07/canvas-sample-mode-en.webp)
+
+   When letting the agent run clips for you, set the spend guardrail in the bottom-right composer:
 
    **{permission.defaultLabel}** — {permission.requestWhy}
 
    **{permission.direct}** — {permission.directWhy}
 
-5. **Arrange and export.** Switch to **Preview**. **Shots** on the left lists the videos already generated on the canvas. Put them on the timeline, check the pacing, and add captions and music if you need them. When you are happy, click **Export MP4** at the top right.
+6. **Picks & fixes: keep every take and isolate revisions**
 
-   ![The Preview page: timeline and the Export MP4 button](/docs-media/en/preview-export.png)
+   Never overwrite a decent take while chasing a better one. Keep versions on the shot node so you can compare takes side by side and switch back if a new roll drifts. When a client flags a single beat, follow [How to redo only one shot when a client says "fix this clip"](/en/docs/guides/redo-one-shot).
 
-   When the export finishes, the film is in the `exports/` folder of the project.
+   ![Six-shot canvas overview showing numbered shot nodes](/assets/features-2026-12-07/canvas-versions-en.webp)
+
+   [Screenshot needed: single shot node version strip comparing multiple takes side by side]
+
+7. **Edit & audio: assemble, tighten cuts, add sound and captions**
+
+   Switch to **Preview**, arrange your winning clips in storyboard order, trim dead frames at the heads and tails, and balance captions with music. If you finish graphics or color in an external editor, see [How to send AI shots to Jianying (and external editors)](/en/docs/guides/send-to-jianying).
+
+   ![Preview timeline with ordered shots, music volume, aspect ratio, and MP4 export confirmation](/assets/features-2026-12-07/timeline-send-to-en.webp)
+
+8. **Review & delivery: collect timecoded notes and export locally**
+
+   Play the full timeline once to catch black gaps, typos, or clipped audio, then click **Export MP4** to write the finished file to your project's `exports/` folder. Ask the client for timecoded feedback ("at 0:08, hand moves too fast") so revisions map straight back to one shot.
+
+   ![Preview workspace highlighting the top-right Export MP4 button](/docs-media/en/preview-export.png)
 
 </Steps>
 
-<Aside type="note">
-While the canvas has no finished shots, **Shots** on the Preview page is empty and tells you to generate shots on the Generate page. Finish step 4 first.
-</Aside>
+## A real short we made: where our own storyboard had to be rewritten
 
-## What you should see
+In our birthday-cake short (112-second English edit), the first storyboard gave the waiting scene 20 full seconds across three separate shots — a clock, rain on the window, and dripping wax. Once assembled, all three shots repeated the same idea, so we cut 17 seconds and kept only the opening 3 seconds showing two plates and an empty chair.
 
-- Nodes with pictures on the Generate page, with reference nodes connected to the video node by lines.
-- A video segment on the Preview timeline.
-- An MP4 file in the project's `exports/` folder.
+We also had to rework two shots specifically: moving the camera from the doorway to the side of the table so the distance was readable, and rewriting the final prompt after "blow out the candle together" made both characters grow extra mouths — switching the action to making a wish let the open-door breeze blow out the candle instead.
 
-## Quick check before you export
+![Frame from the birthday short edit breakdown showing the 17-second trim and camera staging](/assets/video/watch/camera-angle-en.jpg)
 
-- A model is connected: the **Models** page in Settings lists the provider you added.
-- With **{permission.request}**, before a generation that spends money, a confirmation shows up in the Agent panel or on the node, and the request is only submitted after you confirm.
-- Play the whole film once in Preview before exporting.
+Watch the full side-by-side breakdown in [How can a camera angle make a wait feel longer?](/en/watch/camera-angle).
 
-**Next:** to let another AI assistant operate Nomi, read [Before you connect](/en/docs/mcp/before-you-connect).
+## Where should you go next?
+
+- Quote a 30-second job before starting: [How much does a 30-second AI ad cost](/en/tools/ai-video-cost-calculator)
+- Lock product packaging and talent appearance: [Keep your product and talent consistent across every shot](/en/docs/guides/consistent-product-character)
+- Handle a client rejection on a single clip: [Redo only one shot without breaking the edit](/en/docs/guides/redo-one-shot)
+- Move your rough cut into Jianying or an external NLE: [Send AI shots to Jianying for final polish](/en/docs/guides/send-to-jianying)

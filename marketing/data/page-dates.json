@@ -15,9 +15,21 @@
     "hash": "f8d627d87d2d34fb",
     "date": "2026-12-27"
   },
+  "/docs/guides/consistent-product-character": {
+    "hash": "31fa8562e4b6114b",
+    "date": "2026-12-29"
+  },
+  "/docs/guides/redo-one-shot": {
+    "hash": "42d2772ec89825a5",
+    "date": "2026-12-29"
+  },
+  "/docs/guides/send-to-jianying": {
+    "hash": "6b592c1764977036",
+    "date": "2026-12-29"
+  },
   "/docs/mcp/before-you-connect": {
-    "hash": "a8892162bfcc490b",
-    "date": "2026-12-27"
+    "hash": "64489bd8921f6284",
+    "date": "2026-12-29"
   },
   "/docs/mcp/connect-clients": {
     "hash": "503fc48956fe4210",
@@ -28,12 +40,12 @@
     "date": "2026-12-27"
   },
   "/docs/start/first-project": {
-    "hash": "931a85be96decd73",
-    "date": "2026-12-27"
+    "hash": "18326eabee2cd52f",
+    "date": "2026-12-29"
   },
   "/docs/start/what-is-nomi": {
-    "hash": "46836a1baac6bdd5",
-    "date": "2026-12-27"
+    "hash": "e5b87b3f6ea6d44e",
+    "date": "2026-12-29"
   },
   "/en/": {
     "hash": "92d8193afa82e7f2",
@@ -51,9 +63,21 @@
     "hash": "3357c55069eb7a18",
     "date": "2026-12-27"
   },
+  "/en/docs/guides/consistent-product-character": {
+    "hash": "9e12dff11732b85b",
+    "date": "2026-12-29"
+  },
+  "/en/docs/guides/redo-one-shot": {
+    "hash": "bd1f4fd60315317d",
+    "date": "2026-12-29"
+  },
+  "/en/docs/guides/send-to-jianying": {
+    "hash": "e045f3a45e60c85d",
+    "date": "2026-12-29"
+  },
   "/en/docs/mcp/before-you-connect": {
-    "hash": "edf449914a21a30c",
-    "date": "2026-12-27"
+    "hash": "7cd27de0cf3d917c",
+    "date": "2026-12-29"
   },
   "/en/docs/mcp/connect-clients": {
     "hash": "8de92f5959a62217",
@@ -64,12 +88,12 @@
     "date": "2026-12-27"
   },
   "/en/docs/start/first-project": {
-    "hash": "e0de0dc22ec64765",
-    "date": "2026-12-27"
+    "hash": "1773074734fc34d3",
+    "date": "2026-12-29"
   },
   "/en/docs/start/what-is-nomi": {
-    "hash": "bf80a49916c2b083",
-    "date": "2026-12-27"
+    "hash": "69bfac0a9800ba7c",
+    "date": "2026-12-29"
   },
   "/en/faq": {
     "hash": "7e1f01bf93eb2952",
@@ -536,8 +560,8 @@
     "date": "2026-12-28"
   },
   "/en/tools/ai-video-cost-calculator": {
-    "hash": "43776b0a3df99d78",
-    "date": "2026-12-27"
+    "hash": "2a62ff54cd2645a7",
+    "date": "2026-12-29"
   },
   "/en/watch/ai-unboxing": {
     "hash": "304b80c41d2eb920",
@@ -1044,8 +1068,8 @@
     "date": "2026-12-28"
   },
   "/tools/ai-video-cost-calculator": {
-    "hash": "5d11b4cdfc1d2559",
-    "date": "2026-12-27"
+    "hash": "b59e074e94360060",
+    "date": "2026-12-29"
   },
   "/watch/ai-unboxing": {
     "hash": "5e649991b57e570c",

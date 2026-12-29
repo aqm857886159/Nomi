@@ -1,14 +1,16 @@
-// AI 视频成本计算器独立页（/tools/ai-video-cost-calculator 与 /en/tools/ai-video-cost-calculator）。
-// 所有价格、预设与默认算术结果只来自 scripts/marketing/prices.mjs（renderPriceCalculator + calculatorClientData）；
-// 本文件不写任何价格数字。无 JS 时直接输出默认预设的静态计算结果，开 JS 后原地响应交互。
+// AI 视频成本计算器与 30 秒 AI 广告片预算拆解页（/tools/ai-video-cost-calculator 与 /en/tools/ai-video-cost-calculator）。
+// 所有价格、预设与默认算术结果只来自 scripts/marketing/prices.mjs（renderPriceCalculator + renderAdCostBreakdown）；
+// 本文件不写任何价格数字。无 JS 时直接输出默认预设与 30 秒广告片快照算例，开 JS 后计算器原地响应交互。
 import { contentByLocale } from './content.mjs'
 import { renderBreadcrumbs } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
 import { buildMetadata } from './metadata.mjs'
 import {
   PRICE_CHECKED,
+  SNAPSHOT_COST_AS_OF,
   calculatorClientData,
   formatCalculatorDuration,
+  renderAdCostBreakdown,
   renderPriceCalculator,
 } from './prices.mjs'
 import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from './shell.mjs'
@@ -16,45 +18,111 @@ import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } fr
 const zhCN = {
   path: '/tools/ai-video-cost-calculator',
   meta: {
-    title: 'AI 视频成本计算器：按片型与模型预估整条片花费｜Nomi',
-    description: '选片型、镜头数、重抽次数与视频、关键帧和配乐模型，按 APIMart 公开价在线预估一整条 AI 视频花费。开源免费的 Nomi 在每镜点生成前也显示同口径预估。',
-    imageAlt: 'Nomi AI 视频成本计算器',
+    title: '一条 30 秒 AI 广告片要花多少钱？按镜数清晰度算清楚｜Nomi',
+    description: '接单拍一条 30 秒 AI 广告片，按 6 镜 × 5 秒写出低清试拍、高清出片与重做次数的完整算式，附在线成本计算器与真实实测片消耗参考。',
+    imageAlt: '30 秒 AI 广告片成本拆解与在线计算器',
   },
   crumbHome: '首页',
-  crumbSelf: 'AI 视频成本计算器',
-  title: 'AI 视频成本计算器',
-  lede: '选片型和模型，按 APIMart 公开价估一整条片要花多少。到了 Nomi 里，每一镜点生成之前也会显示这个数。',
-  howTitle: '怎么算的',
+  crumbSelf: '30 秒 AI 广告片成本与计算器',
+  title: '一条 30 秒的 AI 广告片要花多少钱？',
+  lede: '按 6 镜 × 每镜 5 秒算，真正把预算拉开差距的不是软件，而是清晰度和重做次数。先用低清试动作、定稿后再出高清正片，视频开销能压到全程直出高清的一半以下。',
+  workflowTitle: '点生成前怎么把花费控在预算内？',
+  workflowSteps: [
+    '先在脚本和关键帧阶段定画面，不要一上来直接用高清视频模型试构图。',
+    '在画布输入框里先选 480p 或样片模式试动作；发送键旁会按 APIMart 公开价提前显示这一镜的预估消耗，超过预算先调时长或清晰度。',
+    '动作和节奏通过后，再切到 720p 或 1080p 出正片，不满意的只重跑那一镜。',
+  ],
+  workflowShot: {
+    src: '/assets/features-2026-12-07/canvas-sample-mode-zh.webp',
+    alt: 'Nomi 画布发送按钮旁的预估消耗提示',
+    width: 1200,
+    height: 496,
+    label: '画布发任务前会先显示这一镜的预估消耗，确认后再点发送。',
+  },
+  missingShot: '〔缺图：在画布节点里先切 480p 试跑、定稿后再切 1080p 重跑同一镜的界面对比〕',
+  caseTitle: '我们自己做过的一条实测片：为什么重做预算不能按 1 次算',
+  caseBody: '我们做过一条 22.25 秒的雪夜车站短片，最后成片只用了 2 镜（1 条远景接 1 条已有近景）。就为了远景里四只小鸟落位不乱，那一轮 MiniMax H3 跑了 8 次有效生成才挑出第 7 条，而且第 56 帧还是多飞进来一只鸟，最后在第 53 帧切走并用落地声接上。',
+  caseNote: '这条片子说明两件事：普通过场镜按 2 次算够用，但多主体或主角近景要预留 3 次以上的重做额度，否则客户一挑毛病就会倒贴。',
+  caseShot: {
+    src: '/assets/video/watch/sound-bridge-zh.jpg',
+    alt: '雪夜车站四只小鸟短片画面',
+    width: 864,
+    height: 1080,
+    linkLabel: '看这条 22 秒短片的完整复盘 →',
+    linkPath: '/watch/sound-bridge',
+  },
+  calcHeading: '换你自己的镜数和模型算一遍',
+  calcIntro: '把你这一单的镜头数、每镜秒数和重抽次数填进去，直接看预估总额。',
+  howTitle: '计算器里的算式',
   howItems: [
     { head: '视频', body: '镜头数 × 每镜秒数 × 平均生成几次 × 每秒单价' },
     { head: '关键帧', body: '镜头数 × 平均生成几次 × 每张单价' },
     { head: '配乐', body: '首数 × 每首单价' },
   ],
-  sourceTitle: '单价从哪来',
-  sourceBody: `只用核对过的 APIMart 公开价（${PRICE_CHECKED}），出处都在价格页。没公开单价的模型不进计算器，也不编数。`,
+  sourceTitle: '两份单价各自从哪来',
+  sourceBody: `上面 30 秒拆解表直接读仓内 electron/catalog/priceSnapshot.json 的 APIMart 快照（${SNAPSHOT_COST_AS_OF}）；在线计算器用核对过的 APIMart 公开价（${PRICE_CHECKED}），完整出处都在价格页。`,
   sourceLink: '看价格页与出处 →',
+  nextTitle: '预算算清了，下一步看什么',
+  nextLinks: [
+    { label: '按八步把这条 AI 广告片从一句话做到交片', path: '/docs/start/first-project' },
+    { label: '客户只说「这一镜不行」，怎么只改那一镜不白花预算', path: '/docs/guides/redo-one-shot' },
+    { label: '怎么让产品和人物每一镜都一样，少走返工', path: '/docs/guides/consistent-product-character' },
+  ],
 }
 
 const english = {
   path: '/en/tools/ai-video-cost-calculator',
   meta: {
-    title: 'AI Video Cost Calculator: Estimate Full Project Spend | Nomi',
-    description: 'Estimate an AI video project by shots, duration, retakes, and video, keyframe, and music models at verified APIMart public rates.',
-    imageAlt: 'Nomi AI Video Cost Calculator',
+    title: 'How Much Does a 30-Second AI Ad Cost? Full Formula & Calculator | Nomi',
+    description: 'Calculate a 30-second AI UGC or product ad by shot count, clip length, resolution, and retakes using verified APIMart snapshot rates plus a live calculator.',
+    imageAlt: '30-second AI ad cost breakdown and live calculator',
   },
   crumbHome: 'Home',
-  crumbSelf: 'AI Video Cost Calculator',
-  title: 'AI Video Cost Calculator',
-  lede: 'Pick a format and models to estimate a full video project at APIMart public rates. Inside Nomi, the same estimate appears before every shot.',
-  howTitle: 'How the estimate works',
+  crumbSelf: '30s AI Ad Cost & Calculator',
+  title: 'How much does a 30-second AI ad actually cost?',
+  lede: 'For a 6-shot × 5-second ad, resolution and retake count drive almost the entire bill. Testing motion at 480p first and rendering winners once at 1080p cuts video spend by more than half.',
+  workflowTitle: 'How do you keep a client shoot under budget?',
+  workflowSteps: [
+    'Lock the script and keyframes first instead of burning video renders to test framing.',
+    'Run motion drafts at 480p or sample mode; check the live APIMart pre-run estimate next to the send button before submitting each clip.',
+    'Once timing and camera motion are approved, switch only the winning shots to 720p or 1080p for the final export.',
+  ],
+  workflowShot: {
+    src: '/assets/features-2026-12-07/canvas-sample-mode-en.webp',
+    alt: 'Nomi canvas composer showing a pre-run APIMart cost estimate next to the send button',
+    width: 1200,
+    height: 496,
+    label: 'The canvas composer shows a pre-run estimate before you submit a shot.',
+  },
+  missingShot: '[Screenshot needed: switching a single shot on the canvas from a 480p draft pass to a 1080p final render]',
+  caseTitle: 'A real short we built: why 1-take budgets fail in practice',
+  caseBody: 'In our 22.25-second snow-station short, the final edit uses just 2 shots (one wide shot cut into an existing close-up). Getting the wide shot clean took 8 completed MiniMax H3 takes before we picked take 7 — and an extra bird still entered at frame 56, so we cut away at frame 53 and landed the fourth thump over the close-up.',
+  caseNote: 'That single shot is why freelance quotes need a 2× baseline retake buffer and 3× on hero product or multi-subject clips.',
+  caseShot: {
+    src: '/assets/video/watch/sound-bridge-en.jpg',
+    alt: 'Snow station short film frame with four pale blue chicks flying toward a bench',
+    width: 864,
+    height: 1080,
+    linkLabel: 'Watch the 22s edit breakdown →',
+    linkPath: '/watch/sound-bridge',
+  },
+  calcHeading: 'Run the numbers for your own brief',
+  calcIntro: 'Adjust shot count, clip length, retakes, and models below to estimate your next client job.',
+  howTitle: 'Formulas used in the calculator',
   howItems: [
     { head: 'Video', body: 'shots × seconds per shot × average takes × unit rate per second' },
     { head: 'Keyframes', body: 'shots × average takes × unit rate per image' },
     { head: 'Music', body: 'tracks × unit rate per track' },
   ],
-  sourceTitle: 'Where the rates come from',
-  sourceBody: `Only verified APIMart public rates (${PRICE_CHECKED}), with full vendor links on the pricing page. Models without a published unit rate are left out rather than guessed.`,
+  sourceTitle: 'Where the numbers come from',
+  sourceBody: `The 30-second tables above read directly from the APIMart snapshot in electron/catalog/priceSnapshot.json (${SNAPSHOT_COST_AS_OF}). The interactive calculator uses verified APIMart public rates (${PRICE_CHECKED}), linked in full on the pricing page.`,
   sourceLink: 'View pricing & sources →',
+  nextTitle: 'What to read next once the quote is approved',
+  nextLinks: [
+    { label: 'Follow the 8-step workflow from client brief to final delivery', path: '/docs/start/first-project' },
+    { label: 'Client rejected one shot? How to redo only that shot without blowing the budget', path: '/docs/guides/redo-one-shot' },
+    { label: 'Keep your product and talent consistent across every shot to cut retakes', path: '/docs/guides/consistent-product-character' },
+  ],
 }
 
 const byLocale = { 'zh-CN': zhCN, en: english }
@@ -183,14 +251,46 @@ export function renderCalculatorPage(locale, runtimeFacts) {
   const howList = page.howItems
     .map((item) => `<li><span class="calc-how-head">${escapeText(item.head)}</span> = ${escapeText(item.body)}</li>`)
     .join('')
+  const workflowList = page.workflowSteps.map((step) => `<li>${escapeText(step)}</li>`).join('')
+  const nextList = page.nextLinks
+    .map((item) => `<li><a href="${escapeAttr(localizedPath(locale, item.path))}">${escapeText(item.label)} →</a></li>`)
+    .join('')
   const main = `<section class="calc-hero">
   <div class="wrap">
     ${renderBreadcrumbs(crumbs, locale)}
     <h1 class="display calc-title" data-board="calculator.hero">${escapeText(page.title)}</h1>
     <p class="lede">${escapeText(page.lede)}</p>
-    <div class="calc-wrap">
-      ${renderPriceCalculator(locale)}
-    </div>
+
+    ${renderAdCostBreakdown(locale)}
+
+    <section class="ad-cost-section" aria-labelledby="workflow-title">
+      <h2 id="workflow-title">${escapeText(page.workflowTitle)}</h2>
+      <ol class="ad-cost-steps">${workflowList}</ol>
+      <figure class="ad-cost-figure">
+        <img src="${escapeAttr(page.workflowShot.src)}" alt="${escapeAttr(page.workflowShot.alt)}" width="${page.workflowShot.width}" height="${page.workflowShot.height}" loading="lazy" decoding="async" />
+        <figcaption class="ad-cost-media-text">${escapeText(page.workflowShot.label)}</figcaption>
+      </figure>
+      <p class="ad-cost-missing">${escapeText(page.missingShot)}</p>
+    </section>
+
+    <section class="ad-cost-section" aria-labelledby="case-title">
+      <h2 id="case-title">${escapeText(page.caseTitle)}</h2>
+      <p class="ad-cost-body">${escapeText(page.caseBody)}</p>
+      <p class="ad-cost-body">${escapeText(page.caseNote)}</p>
+      <figure class="ad-cost-figure ad-cost-figure-portrait">
+        <img src="${escapeAttr(page.caseShot.src)}" alt="${escapeAttr(page.caseShot.alt)}" width="${page.caseShot.width}" height="${page.caseShot.height}" loading="lazy" decoding="async" />
+        <figcaption class="ad-cost-media-text"><a href="${escapeAttr(localizedPath(locale, page.caseShot.linkPath))}">${escapeText(page.caseShot.linkLabel)}</a></figcaption>
+      </figure>
+    </section>
+
+    <section class="ad-cost-section" id="calculator" aria-labelledby="calc-heading">
+      <h2 id="calc-heading">${escapeText(page.calcHeading)}</h2>
+      <p class="ad-cost-body">${escapeText(page.calcIntro)}</p>
+      <div class="calc-wrap">
+        ${renderPriceCalculator(locale)}
+      </div>
+    </section>
+
     <section class="calc-explain" id="prices" aria-labelledby="how-title" data-board="calculator.explain">
       <div class="calc-explain-col">
         <h2 id="how-title">${escapeText(page.howTitle)}</h2>
@@ -201,6 +301,11 @@ export function renderCalculatorPage(locale, runtimeFacts) {
         <p class="calc-explain-body">${escapeText(page.sourceBody)}</p>
         <a class="calc-source-link" href="${escapeAttr(localizedPath(locale, '/pricing'))}">${escapeText(page.sourceLink)}</a>
       </div>
+    </section>
+
+    <section class="ad-cost-section ad-cost-next" aria-labelledby="next-title">
+      <h2 id="next-title">${escapeText(page.nextTitle)}</h2>
+      <ul class="ad-cost-next-list">${nextList}</ul>
     </section>
   </div>
 </section>`
@@ -227,7 +332,32 @@ export function renderCalculatorPage(locale, runtimeFacts) {
 const calculatorCss = `
 .calc-hero { padding-block: 32px 96px; }
 .calc-title { font-size: clamp(36px, 4.8vw, 60px); line-height: 1.15; }
-.calc-wrap { margin-top: 40px; }
+.calc-wrap { margin-top: 24px; }
+.ad-cost-breakdown, .ad-cost-section { margin-top: 56px; max-width: 820px; }
+.ad-cost-section#calculator { max-width: none; }
+.ad-cost-breakdown h2, .ad-cost-section h2 { margin: 0 0 14px; font-size: clamp(24px, 3vw, 32px); line-height: 1.25; }
+.ad-cost-breakdown h3 { margin: 32px 0 10px; font-size: 20px; line-height: 1.35; }
+.ad-cost-body { margin: 0 0 14px; font-size: 16px; line-height: 1.75; color: var(--ink-2); }
+.ad-cost-source { margin: 16px 0 0; font-size: 15px; line-height: 1.65; color: var(--ink-3); }
+.ad-cost-missing { margin: 16px 0 0; padding: 14px 16px; border: 1px dashed var(--line-strong); border-radius: var(--radius); background: var(--paper); font-size: 15px; line-height: 1.6; color: var(--ink-3); }
+.ad-cost-table-wrap { margin: 18px 0 8px; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.ad-cost-table-wrap table { width: 100%; border-collapse: collapse; text-align: left; font-size: 15px; }
+.ad-cost-table-wrap th, .ad-cost-table-wrap td { padding: 12px 14px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+.ad-cost-table-wrap tbody tr:last-child th, .ad-cost-table-wrap tbody tr:last-child td { border-bottom: 0; }
+.ad-cost-table-wrap thead th { font-size: 14px; color: var(--ink-3); font-weight: 500; }
+.ad-cost-table-wrap tbody th { color: var(--ink); font-weight: 500; }
+.ad-cost-table-wrap tbody td { font-family: var(--font-mono); color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ad-cost-list, .ad-cost-steps { margin: 0 0 16px; padding-left: 1.3em; display: flex; flex-direction: column; gap: 10px; font-size: 16px; line-height: 1.7; color: var(--ink-2); }
+.ad-cost-figure { margin: 22px 0 0; }
+.ad-cost-figure img { display: block; width: 100%; height: auto; border-radius: var(--radius-lg); border: 1px solid var(--line); background: var(--paper); }
+.ad-cost-figure-portrait { max-width: 380px; }
+.ad-cost-media-text { margin-top: 10px; font-size: 15px; line-height: 1.6; color: var(--ink-3); }
+.ad-cost-media-text a { color: var(--accent); text-decoration: none; }
+.ad-cost-media-text a:hover { text-decoration: underline; }
+.ad-cost-next { border-top: 1px solid var(--line); padding-top: 36px; }
+.ad-cost-next-list { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 10px; font-size: 16px; line-height: 1.65; }
+.ad-cost-next-list a { color: var(--accent); text-decoration: none; }
+.ad-cost-next-list a:hover { text-decoration: underline; }
 .calc-grid { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
 .calc-controls {
   flex: 999 1 560px; min-width: 0;
@@ -292,10 +422,10 @@ const calculatorCss = `
 .calc-line-cost { font-family: var(--font-mono); color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .calc-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .calc-explain {
-  margin-top: 80px; border-top: 1px solid var(--line); padding-top: 40px;
+  margin-top: 64px; border-top: 1px solid var(--line); padding-top: 40px;
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 48px;
 }
-@media (max-width: 760px) { .calc-explain { grid-template-columns: 1fr; margin-top: 56px; gap: 32px; } }
+@media (max-width: 760px) { .calc-explain { grid-template-columns: 1fr; margin-top: 48px; gap: 32px; } }
 .calc-explain-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .calc-explain-col h2 { margin: 0; font-size: clamp(26px, 3vw, 32px); line-height: 1.25; }
 .calc-how-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 16px; color: var(--ink-2); }

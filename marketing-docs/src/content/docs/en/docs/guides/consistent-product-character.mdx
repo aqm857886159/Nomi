@@ -1,0 +1,71 @@
+---
+title: "How to keep your product and talent consistent in AI ads"
+description: "How many reference photos to shoot, how to wire them into every shot, and how to dodge things AI video always breaks like tiny packaging text and logos."
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+Writing a 200-word description will not stop a product bottle or UGC creator's face from mutating between cuts. Lock clean, multi-angle static reference photos before generating video, wire only the active references into each shot, and bridge consecutive actions with shared start/end frames — while designing around packaging text that video models still scramble.
+
+## How many reference photos do you need, and how should you shoot them?
+
+You do not need twenty photos; you need three or four clean ones without visual noise. Busy backgrounds and colored rim lights bleed straight onto your product and wardrobe.
+
+| Subject | Photo count | Angles to capture | Non-negotiable rules |
+| --- | --- | --- | --- |
+| Product | 3–4 photos | Straight-on front, 45-degree angle, side/back, texture close-up | Plain background, even soft light, no harsh glare, no hands covering edges |
+| Talent | 2–3 photos | Eye-level front portrait, waist-up showing outfit, side profile | Same outfit and hair across all photos, neutral daylight, no sunglasses |
+| Hero location | 1–2 photos | Wide establishing frame, close-up of the table or surface | Consistent light direction — never mix midday and night refs |
+
+[Screenshot needed: a clean 4-angle product reference set — front, 45-degree, side, and material detail — loaded into the project Assets sidebar]
+
+## How do you feed those references into every shot?
+
+<Steps>
+
+1. **Lock reference cards in the consistency strip first**
+
+   Create one card each for your talent, hero product, and main location at the top of the storyboard. Drop the client's real product photos straight into the product card; for original talent, generate stills until the client signs off, then lock the card before touching video.
+
+   ![Storyboard consistency strip with locked character and subject cards](/assets/features-2026-12-07/storyboard-anchors-en.webp)
+
+2. **Attach only the cards that actually appear in that shot**
+
+   Each video call sees only its own prompt and the reference images wired to it. Do not attach a talent card to a pure product macro shot or a stray face may creep into the frame. Let the wired cards carry appearance while the prompt focuses on action, framing, and camera move; reuse the exact same lighting and style phrase on every shot.
+
+   ![Create workspace and project asset sidebar for organized cross-shot references](/assets/features-2026-12-07/assets-mention-reference-en.webp)
+
+   [Screenshot needed: canvas view wiring character and product reference cards into a video node with start and end frames assigned]
+
+3. **Bridge tight sequences by reusing the last frame as the next start frame**
+
+   For unboxing, pouring, or hand-to-camera UGC beats, generate your key stills in sequence and assign the end frame of shot A as the start frame of shot B. Giving each pair one clear physical action stops the product from morphing mid-cut.
+
+</Steps>
+
+## What will AI video reliably get wrong — and how do you work around it?
+
+Consistency still depends on the model you pick; no video model guarantees zero drift. Plan around four guaranteed failure modes during storyboarding:
+
+- **Tiny packaging copy, ingredient lists, and barcodes**: text warps into gibberish as soon as the bottle moves. Workaround: shoot hero movement from 45-degree angles or medium lifestyle shots, and use a clean static real photo with a subtle push-in (or composited text in your NLE) for the legible label beat.
+- **Intricate logos and fine embossing**: thin emblems melt during 360-degree spins. Workaround: keep front-facing logo shots to 1.5–2 seconds with a slow locked push instead of wide orbital moves.
+- **Clear bottles and liquid pours**: liquid levels jump or change color mid-pour. Workaround: isolate the pour into its own macro shot anchored by a clean start frame and keep the camera still.
+- **Hands crossing in front of the face**: covering and uncovering a face triggers identity drift. Workaround: have hands enter from the bottom or side edge of frame so the talent's face stays unobstructed.
+
+## A real short we made: locking one object across three shots with four photos
+
+In our 40.5-second paper-lamp unboxing short (3 shots built from 4 photos via MiniMax H3, with the final switch-press shot running 5 seconds), we worked backward from the finished image. Photo 4 showed the lit lamp in a palm; keeping the exact same hand and rainy window while turning the light off produced photo 3; placing it back in the box and adding tissue paper produced photos 2 and 1. Reusing photo 2 as both the end of shot 1 and the start of shot 2 held the lamp and hand steady across the cut.
+
+Even then, our prompt for shot 3 explicitly said "no blinking" — and the paper lamp still blinked. That is why prompts alone cannot enforce consistency: static reference stills and shared bridge frames do the heavy lifting.
+
+![Paper-lamp unboxing cover frame showing the lamp inside the wrapping box](/assets/video/watch/ai-unboxing-en.jpg)
+
+![Shared photo 2 bridge frame used to end shot 1 and start shot 2](/assets/video/watch/reach-0.jpg)
+
+See the full four-photo setup and verbatim prompt in [How do you make an AI unboxing video with four photos?](/en/watch/ai-unboxing).
+
+## Where should you go next?
+
+- Put your locked refs into the full 8-step ad workflow: [Make an AI ad from client brief to final cut](/en/docs/start/first-project)
+- Fix a single drifting clip without re-rolling the whole ad: [Redo only one shot when a client flags it](/en/docs/guides/redo-one-shot)
+- Check the cost of keyframes plus video passes: [How much does a 30-second AI ad cost](/en/tools/ai-video-cost-calculator)

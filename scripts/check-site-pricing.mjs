@@ -34,6 +34,9 @@ import {
   PRICE_CHECKED,
   PRICE_ESTIMATE_LABELS,
   PRICE_EXAMPLES,
+  SNAPSHOT_BREAKDOWN_ALLOWED_AMOUNTS,
+  SNAPSHOT_BREAKDOWN_SOURCE_LINES,
+  SNAPSHOT_COST_AS_OF,
 } from './marketing/prices.mjs'
 
 export const PRICE_RULES = [
@@ -61,6 +64,7 @@ const PROMPT_PAYLOAD = /<pre\b[^>]*\bclass="[^"]*\bprompt-text\b[^"]*"[^>]*>[\s\
 // 结构一改这条就匹配不上，块里的金额会被当成块外报价拦下（宁红不漏）。
 const PRICE_BLOCK = /<div\b[^>]*\bdata-price-table\b[^>]*>(?:(?!<div\b)[\s\S])*?<div\b[\s\S]*?<\/div>[\s\S]*?<\/div>/gi
 const CALCULATOR_BLOCK = /<section\b[^>]*\bdata-price-calculator\b[^>]*>(?:(?!<section\b)[\s\S])*?\bdata-calc-total\b(?:(?!<section\b)[\s\S])*?\bdata-calc-lines\b(?:(?!<section\b)[\s\S])*?<\/section>/gi
+const SNAPSHOT_BREAKDOWN_BLOCK = /<section\b[^>]*\bdata-price-snapshot-breakdown\b[^>]*>(?:(?!<section\b)[\s\S])*?<table\b(?:(?!<section\b)[\s\S])*?<\/section>/gi
 const EXAMPLE_BLOCK = /<section\b[^>]*\bdata-price-examples\b[^>]*>(?:(?!<section\b)[\s\S])*?<\/section>/gi
 const MODEL_HERO_PRICE_BLOCK = /<section\b[^>]*\bdata-model-hero-price\b[^>]*>(?:(?!<section\b)[\s\S])*?\bdata-hero-price-stat\b(?:(?!<section\b)[\s\S])*?<\/section>/gi
 const MODEL_SCORES_PRICE_BLOCK = /<section\b[^>]*\bdata-model-scores-price\b[^>]*>(?:(?!<section\b)[\s\S])*?<\/section>/gi
@@ -79,6 +83,7 @@ export function pageText(html) {
         .replace(PROMPT_PAYLOAD, ' ')
         .replace(PRICE_BLOCK, ' ')
         .replace(CALCULATOR_BLOCK, ' ')
+        .replace(SNAPSHOT_BREAKDOWN_BLOCK, ' ')
         .replace(EXAMPLE_BLOCK, ' ')
         .replace(MODEL_HERO_PRICE_BLOCK, ' ')
         .replace(MODEL_SCORES_PRICE_BLOCK, ' ')
@@ -146,6 +151,20 @@ export function priceBlockProblems(html) {
       if (!CALCULATOR_ALLOWED_AMOUNTS.includes(amount.replace(/\s/g, ''))) problems.push(`计算器金额 ${amount} 不在 prices.mjs 单价或默认预设现算集合里`)
     }
   }
+  for (const [block] of html.matchAll(SNAPSHOT_BREAKDOWN_BLOCK)) {
+    const checked = block.match(/\bdata-checked="([^"]*)"/)?.[1]
+    if (checked !== SNAPSHOT_COST_AS_OF) problems.push(`快照算例核对日期是 ${checked ?? '（没写）'}，应为 ${SNAPSHOT_COST_AS_OF}`)
+    const text = visibleText(block)
+    if (!Object.values(SNAPSHOT_BREAKDOWN_SOURCE_LINES).some((line) => text.includes(line))) {
+      problems.push('快照算例缺「priceSnapshot.json 日期 + 预估」出处说明')
+    }
+    for (const [amount] of text.matchAll(AMOUNT)) {
+      checkAmountDecimals(amount, '快照算例', problems)
+      if (!SNAPSHOT_BREAKDOWN_ALLOWED_AMOUNTS.includes(amount.replace(/\s/g, ''))) {
+        problems.push(`快照算例金额 ${amount} 不在 electron/catalog/priceSnapshot.json 现算集合里`)
+      }
+    }
+  }
   for (const [block] of html.matchAll(EXAMPLE_BLOCK)) {
     const checked = block.match(/\bdata-checked="([^"]*)"/)?.[1]
     if (checked !== PRICE_CHECKED) problems.push(`片型预估核对日期是 ${checked ?? '（没写）'}，应为 ${PRICE_CHECKED}`)
@@ -200,6 +219,7 @@ export function main({ root = rootFromArgs(), log = console.log, error = console
     blocks +=
       [...html.matchAll(PRICE_BLOCK)].length +
       [...html.matchAll(CALCULATOR_BLOCK)].length +
+      [...html.matchAll(SNAPSHOT_BREAKDOWN_BLOCK)].length +
       [...html.matchAll(EXAMPLE_BLOCK)].length +
       [...html.matchAll(MODEL_HERO_PRICE_BLOCK)].length +
       [...html.matchAll(MODEL_SCORES_PRICE_BLOCK)].length +
