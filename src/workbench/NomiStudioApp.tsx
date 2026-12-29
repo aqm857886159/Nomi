@@ -1,5 +1,6 @@
 import { WhatsNewDialog } from '../ui/app-shell/WhatsNewDialog'
 import { UpdateDialog } from '../ui/app-shell/UpdateDialog'
+import { useHelpTutorialHost } from '../ui/app-shell/shell/ShellHelpTutorials'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -471,22 +472,15 @@ export default function NomiStudioApp(): JSX.Element {
     })
   }, [createAndOpenProject, report, t])
 
-  // 「冬禾护手霜」：第一屏的「改这行字」和工具条的「新手引导」都到这里。他改过的那份还在就开那份。
-  const openFirstFilm = React.useCallback(() => {
-    void (async () => {
-      const sequence = hydrationSequenceRef.current
-      const { ensureFirstFilmProject, editUntouchedEnding } = await import('./onboarding/firstFilmEntry')
-      if (sequence !== hydrationSequenceRef.current) return
-      const { opened } = await createAndOpenProject({
-        workspaceMode: 'preview',
-        project: () => ensureFirstFilmProject(i18n.language === 'en' ? 'en' : 'zh-CN'),
-      })
-      if (opened) editUntouchedEnding()
-    })().catch((error) => {
-      logRendererError('project-create-failed', error, { seed: 'first-film' })
-      report(null, projectOperationFailureText('createDemo', error, t))
-    })
-  }, [createAndOpenProject, i18n, report, t])
+  // 「冬禾护手霜」与顶栏右上问号六条教程共用同一宿主（零花费，不覆盖已有项目内容）。
+  const openFirstFilm = useHelpTutorialHost({
+    activeProjectIdRef,
+    hydrationSequenceRef,
+    createAndOpenProject,
+    report,
+    language: i18n.language,
+    t,
+  })
 
   // 接完模型（单一目录仓推送/刷新）→ 状态重查，让缺模型状态条/弱入口即时翻面
   // （面板还开着时也更新，不必等用户关面板）。

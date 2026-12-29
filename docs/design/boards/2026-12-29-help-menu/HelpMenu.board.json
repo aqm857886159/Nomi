@@ -1,0 +1,227 @@
+{
+  "$comment": "右上问号菜单（图 35）：教程、快捷键、更新了什么、反馈统一收敛到顶栏右上唯一问号，同步移除画布左下问号与设置齿轮蓝点。",
+  "board": "HelpMenu",
+  "approvedOn": "2026-12-29",
+  "stage": "built",
+  "manifestOnly": true,
+  "brand": {
+    "shows": "none",
+    "why": "帮助菜单只呈现真实教程画面与三行工具入口，折纸小人唯一留在右侧助手。"
+  },
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-27",
+    "approver": "用户",
+    "quote": "照推荐走（上传放最右）",
+    "canvas": "顶栏右上浏览器与设置之间放唯一问号；点开是六张真画面「再看一遍」教程 + 快捷键（带当前页名）+ 这一版更新了什么 + 告诉我们一件事。",
+    "source": "D-1227-home-and-guides-help-menu"
+  },
+  "designIntent": "全软件每一页都在顶栏右上同一处提供「？」帮助入口：点开能重看六条真画面交互教程、打开按当前工作区优先排列的快捷键表、查看当前版本更新亮点或直接写反馈；画布左下旧问号和设置齿轮蓝点同提交删除。",
+  "priorArt": "designs/library/2026-12-27-home-and-guides@5e4e74f0558e317ec111fd3506a8ab2be9aecd4a",
+  "boundarySheet": [
+    {
+      "where": "窄窗 700px 弹出问号菜单",
+      "max": "700×720 窄窗英文深色，顶栏右侧锚定浮层",
+      "source": "src/ui/app-shell/shell/ShellHelpMenu.tsx",
+      "layout": "浮层宽度按 min(372px, calc(100vw - 16px)) 与最大高度 calc(100vh - 56px) 夹在视口内，三列两行卡片与底部三行不溢出、不截断。",
+      "board": "HelpMenu",
+      "element": "help-menu.tutorials-grid"
+    },
+    {
+      "where": "快捷键弹窗全量键位",
+      "max": "画布 16 条键位 + 剪辑 18 条键位，英文长标签 + Mac/Win 修饰键",
+      "source": "src/ui/app-shell/shell/ShellShortcutsDialog.tsx",
+      "layout": "双列网格每行采用 minmax(0,1fr)_auto，说明列可折行、键位列不换行不裁切，弹窗内部独立滚动。",
+      "board": "HelpMenu",
+      "element": "help-menu.footer-actions"
+    }
+  ],
+  "components": [
+    "src/ui/app-shell/shell/ShellHelpMenu.tsx",
+    "src/ui/app-shell/shell/ShellHelpTutorials.ts",
+    "src/ui/app-shell/shell/ShellShortcutsDialog.tsx",
+    "src/ui/app-shell/shell/ShellTopBar.tsx",
+    "src/workbench/generationCanvas/components/CanvasNavigationStack.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "全软件顶栏右簇（项目库与创作 / 生成 / 预览三页共用）",
+      "files": [
+        "src/ui/app-shell/shell/ShellTopBar.tsx"
+      ],
+      "board": "HelpMenu",
+      "element": "topbar.help-button"
+    },
+    {
+      "place": "项目库顶栏",
+      "files": [
+        "src/workbench/library/ProjectLibraryPage.tsx"
+      ],
+      "board": "HelpMenu",
+      "element": "topbar.help-button"
+    },
+    {
+      "place": "项目内工作台顶栏",
+      "files": [
+        "src/workbench/WorkbenchShell.tsx"
+      ],
+      "board": "HelpMenu",
+      "element": "topbar.help-button"
+    },
+    {
+      "place": "教程执行宿主（响应六条教程点击）",
+      "files": [
+        "src/workbench/NomiStudioApp.tsx"
+      ],
+      "board": "HelpMenu",
+      "element": "help-menu.tutorials-grid"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/ui/onboarding/ApimartConnectPage.tsx",
+      "reason": "开户页复用同一条 ShellTopBar，自然带有右上问号，不另建第二套菜单。"
+    },
+    {
+      "file": "src/devlab/designLab/updateReminder/updateReminderLabKit.tsx",
+      "reason": "设计实验室更新提醒场景挂载现役 ShellTopBar，不另做并行版。"
+    },
+    {
+      "file": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowOverlays.tsx",
+      "reason": "画布浮层挂接 CanvasNavigationStack 底部导航条，底栏布局由 UxU2CanvasToolbar 设计板覆盖。"
+    },
+    {
+      "file": "src/workbench/generationCanvas/components/CanvasEmptyState.tsx",
+      "reason": "空画布仅借用 CanvasBottomRow 摆放底栏，由 CanvasExamples 设计板覆盖。"
+    },
+    {
+      "file": "src/devlab/designLab/canvasAddMenu/states/01-add-menu.tsx",
+      "reason": "设计实验室借用 CanvasBottomRow 展示加节点条，与问号菜单无关。"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "HM-1",
+      "function": "全软件统一右上问号入口",
+      "before": "画布左下单独一颗问号，创作/剪辑/项目库顶栏无帮助入口，设置齿轮带上手蓝点",
+      "after": "topbar.help-button",
+      "placement": "direct",
+      "ifRemoved": "在创作、剪辑或项目库里找不到教程、快捷键与版本说明入口"
+    },
+    {
+      "censusId": "HM-2",
+      "function": "再看一遍六条真画面交互教程",
+      "before": "分散在首页按钮与纯文字手册弹窗",
+      "after": "help-menu.tutorials-grid",
+      "placement": "direct",
+      "ifRemoved": "有了自己项目后无法随时按主题重看六条真交互示例"
+    },
+    {
+      "censusId": "HM-3",
+      "function": "按当前工作区优先展示的快捷键表",
+      "before": "画布左下小卡与时间轴 ? 弹窗两处各自打开",
+      "after": "help-menu.footer-actions",
+      "placement": "direct",
+      "ifRemoved": "无法在顶栏菜单直接查看当前页快捷键"
+    },
+    {
+      "censusId": "HM-4",
+      "function": "查看这一版更新了什么",
+      "before": "藏在设置 › 关于",
+      "after": "help-menu.footer-actions",
+      "placement": "direct",
+      "ifRemoved": "升级后想再看版本亮点要钻进设置页"
+    },
+    {
+      "censusId": "HM-5",
+      "function": "直接反馈（告诉我们一件事）",
+      "before": "藏在设置 › 关于或失败卡",
+      "after": "help-menu.footer-actions",
+      "placement": "direct",
+      "ifRemoved": "平时顺手提建议或报问题缺少直达入口"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "画布左下问号搬到右上，每一页都在；齿轮上的上手蓝点删除。",
+      "source": "D-1227-home-and-guides-help-menu",
+      "stillValid": "本提交同 commit 挂载顶栏右上问号、删除画布左下 CanvasControlsHelpPopover 与齿轮蓝点。"
+    }
+  ],
+  "elements": [
+    {
+      "id": "topbar.help-button",
+      "region": "顶栏右簇 · 浏览器与设置之间",
+      "label": "一颗 32×32「？」图标按钮，悬停提示「帮助 / Help」；设置齿轮不再冒上手蓝点",
+      "change": "added",
+      "states": [
+        "hover",
+        "selected",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/ui/app-shell/shell/ShellTopBar.tsx",
+      "status": "implemented",
+      "anchor": "[data-board=\"topbar.help-button\"]",
+      "assertions": [
+        "项目库与项目内创作/生成/预览四页均可见且位于浏览器与设置之间",
+        "设置齿轮上不再显示上手蓝点"
+      ]
+    },
+    {
+      "id": "help-menu.tutorials-grid",
+      "region": "右上问号浮层上半区",
+      "label": "小标题「再看一遍 / See it again」+ 3×2 六张 138px 竖图教程卡（居中播放标 + 底部单行标题）",
+      "change": "added",
+      "states": [
+        "hover",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/ui/app-shell/shell/ShellHelpMenu.tsx",
+      "status": "implemented",
+      "anchor": "[data-board=\"help-menu.tutorials-grid\"]",
+      "assertions": [
+        "六张卡依次为做出第一条片子、剪一条片子、照一条片子拍、改图上一块、每一镜都是她、让图动起来",
+        "点击任意卡片立即进入对应真实交互示例，当前项目已有内容时新建示例项目不覆盖用户作品"
+      ]
+    },
+    {
+      "id": "help-menu.footer-actions",
+      "region": "右上问号浮层下半区（分割线下三行）",
+      "label": "快捷键（右端显示当前页名：剪辑 / 画布）、这一版更新了什么（右端版本号）、告诉我们一件事",
+      "change": "added",
+      "states": [
+        "hover",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/ui/app-shell/shell/ShellHelpMenu.tsx",
+      "status": "implemented",
+      "anchor": "[data-board=\"help-menu.footer-actions\"]",
+      "assertions": [
+        "点快捷键打开统一快捷键弹窗，在剪辑页先列剪辑快捷键，在画布页先列画布快捷键且保留全部键位与平台修饰键",
+        "点这一版更新了什么打开版本亮点弹窗，点告诉我们一件事打开反馈弹窗"
+      ]
+    },
+    {
+      "id": "canvas.lower-left-help-retired",
+      "region": "画布左下导航条旁",
+      "label": "原画布左下独立「？」按钮删除，底部只留缩放条与加节点条",
+      "change": "removed",
+      "states": [
+        "narrow",
+        "zh-en"
+      ],
+      "component": "src/workbench/generationCanvas/components/CanvasNavigationStack.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "画布底栏不再出现 [data-view-option=\"controls-help\"]，画布快捷键唯一通过顶栏右上问号进入"
+      ]
+    }
+  ]
+}

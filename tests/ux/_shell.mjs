@@ -329,7 +329,7 @@ export const CANVAS_ADD_MORE_MENU = '.generation-canvas-v2-toolbar__more-menu'
 export const CANVAS_ZOOM_BAR = '.generation-canvas-v2__zoom-bar'
 export const CANVAS_NAV_STACK = '.generation-canvas-v2__navigation-stack'
 const CANVAS_VIEW_OPTIONS = '[data-canvas-view-options]'
-const DIRECT_NAV_OPTIONS = new Set(['minimap', 'tidy', 'frame-tool', 'fit-view', 'controls-help'])
+const DIRECT_NAV_OPTIONS = new Set(['minimap', 'tidy', 'frame-tool', 'fit-view'])
 const navAny = (key) => new RegExp(`^(${alternatives([`generationCommon.navigation.${key}`])})$`)
 
 /** 加节点入口（空画布 0 节点时是正中起步格，有节点后是底部正中横排工具条；只读画布两处都不挂）。 */
@@ -491,9 +491,13 @@ export const canvasResetView = (win, label = 'reset view') => runCanvasViewOptio
 export const canvasToggleFrameTool = (win, label = 'toggle frame tool') => runCanvasViewOption(win, 'frame-tool', label)
 export const canvasTidy = (win, label = 'tidy canvas') => runCanvasViewOption(win, 'tidy', label)
 
-/** 打开「画布操作」帮助浮层（经 ⋯ 里的那一行）；浮层开着时 ⋯ 保持开着，关帮助用 Esc。 */
+/** 打开「画布操作」快捷键弹窗（经顶栏右上「？」→「快捷键」，图 35）；关弹窗用 Esc。 */
 export async function openCanvasControlsHelp(win, label = 'open canvas controls help') {
-  await runCanvasViewOption(win, 'controls-help', label)
+  const trigger = win.locator('[data-shell-help]').first()
+  await clickOrFail(trigger, `${label}（开顶栏问号）`)
+  const shortcutsBtn = win.locator('[data-shell-help-shortcuts]').first()
+  await shortcutsBtn.waitFor({ state: 'visible', timeout: stationTimeout() })
+  await clickOrFail(shortcutsBtn, `${label}（点快捷键）`)
 }
 
 /** 把缩放调到某个百分数（拖 ⋯ 里的滑块）。调完收起 ⋯。 */
@@ -520,9 +524,9 @@ export async function canvasFrameToolButton(win) {
   return canvasViewOption(win, 'frame-tool')
 }
 
-/** 「画布操作」帮助触发钮（位于 1 键导航条旁，带 `[data-view-option="controls-help"]`；禁止开弹窗、点空白或 `.locator('button')`）。 */
+/** 顶栏右上「？」帮助入口（画布操作快捷键已随图 35 迁至此处）。 */
 export async function canvasControlsHelpTrigger(win) {
-  return canvasViewOption(win, 'controls-help')
+  return win.locator('[data-shell-help]').first()
 }
 
 /** 画框工具此刻是不是就绪（直接读 1 键导航条按钮的 aria-pressed，不开关弹窗）。 */

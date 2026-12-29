@@ -26,7 +26,7 @@ import { findCanvasBlankPoint, findFrameDragHandlePoint, findNodeHitPoint, CANVA
 import { stationTimeout } from './_station-budget.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
 import { createCanvasPerformanceFixture } from './fixtures/canvas-performance-fixture.mjs'
-import { canvasControlsHelpDialog, canvasControlsHelpTrigger, collapseAgentPanel } from './_shell.mjs'
+import { canvasControlsHelpDialog, canvasControlsHelpTrigger, collapseAgentPanel, openCanvasControlsHelp } from './_shell.mjs'
 
 const LOCALE = process.argv[2] === 'en' ? 'en' : 'zh-CN'
 const LABEL = process.argv[3] || 'run'
@@ -621,7 +621,7 @@ try {
       await collapseAgentPanel(win)
       await waitForVisualQuiescence(win)
     }
-    await help.click()
+    await openCanvasControlsHelp(win, '打开画布操作帮助')
     const panel = canvasControlsHelpDialog(win)
     await expect(panel, '画布操作帮助没打开').toBeVisible()
     const text = await panel.innerText()

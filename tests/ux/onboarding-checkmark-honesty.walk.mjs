@@ -160,8 +160,8 @@ try {
   await openCreationWorkspace()
 
   // —— F6：打开上手清单，断言第一步「接入模型」**没打勾**（key locked，真实不可用）——
-  // 10-08 外壳重设计：清单现在经「设置 → 关于 → 上手 4 步指引」打开；顶栏只在设置钮上留一个未完成点。
-  await clickOrFail(win.locator('[data-shell-settings]').first(), '顶栏设置（带上手未完成点）', { timeout: stationTimeout() })
+  // 10-08 外壳重设计：清单经「设置 → 关于 → 上手 4 步指引」打开（设置齿轮蓝点已随图 35 删除）。
+  await clickOrFail(win.locator('[data-shell-settings]').first(), '顶栏设置', { timeout: stationTimeout() })
   await clickOrFail(win.locator('[data-settings-tab-id="about"]').first(), '设置「关于」页签', { timeout: stationTimeout() })
   await clickOrFail(win.locator('[data-about-onboarding-entry]'), '打开上手指引')
   const panel = win.locator('[data-onboarding-checklist="settings"]').first()
