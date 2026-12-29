@@ -8,6 +8,8 @@ import { listProjectAssets, writeAsset } from '../../../electron/assets/projectA
 import { unverifiedLocalUploads } from '../../../electron/assets/localAssetFile'
 import { openPersistenceFixture } from '../../../tests/fixtures/openPersistenceSession'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { createWorkbenchProjectPersistenceService } from './projectPersistenceService'
+import { persistActiveWorkbenchProjectNow } from './workbenchProjectSession'
 
 vi.mock('../../design', () => ({ confirmDialog: async () => true }))
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir(), getAppPath: () => process.cwd() } }))
@@ -29,7 +31,7 @@ it('recovers only the same interrupted v1 drop from a shared original without re
     batch.push({ type, payload: data, id: crypto.randomUUID(), source: 'user', txnId: txn })
   }
   push('canvas.snapshot.restored', { snapshot: payload.generationCanvas })
-  const cards = ['shared', 'late', 'other', 'replaced'].map((id, index) => {
+  const cards = ['shared', 'late', 'other', 'replaced', 'also-late'].map((id, index) => {
     const fileName = id + '.jpg'
     const node = { id, kind: 'asset' as const, title: fileName, position: { x: 300 * index, y: 20 }, status: 'idle' as const, history: [] }
     const start = { status: 'idle' as const, meta: { source: 'local-drop', fileName, uploadStatus: 'uploading' } }
@@ -51,6 +53,7 @@ it('recovers only the same interrupted v1 drop from a shared original without re
   finish(0)
   const savedCount = batch.length
   finish(2, 'asset-import-' + crypto.randomUUID())
+  finish(4) // Both later siblings used the same bytes and finished out of canvas order.
   finish(1)
   finish(3)
   push('canvas.node.updated', { nodeId: 'replaced', patch: cards[3]!.start }, 'asset-import-' + crypto.randomUUID())
@@ -70,16 +73,39 @@ it('recovers only the same interrupted v1 drop from a shared original without re
     unverifiedLocalUploads(verifyUploadContent.projectId, urls))
   Object.assign(session.events, { legacyUploadReceipts: async (id: string, seq: number) => log.readLegacyUploadReceipts(id, seq) })
   Object.assign(window.nomiDesktop!, { assets: { list: async (input: unknown) => listProjectAssets(input), missingFiles } })
-  await session.reopen()
+  const opened = await session.reopen()
+  if (!opened) throw new Error('project did not reopen')
   expect(log.readRecoveryTail(projectId, cursor)).toEqual([])
   const state = useGenerationCanvasStore.getState()
-  expect(state.nodes.map(node => [node.id, node.status, node.result?.url])).toEqual([
-    ['shared', 'success', asset.data.url], ['late', 'success', asset.data.url],
-    ['other', 'error', undefined], ['replaced', 'error', undefined],
-  ])
-  expect(state.nodes[1]).toMatchObject({ position: cards[1]!.node.position, result: { id: cards[1]!.done.result.id, assetId: asset.id } })
-  expect(state.nodes.slice(2).every(node => node.meta?.retryableImport === true)).toBe(true)
+  const expectCards = (actual: typeof state.nodes) => {
+    expect(actual.map(node => [node.id, node.status, node.result?.url])).toEqual([
+      ['shared', 'success', asset.data.url], ['late', 'success', asset.data.url],
+      ['other', 'error', undefined], ['replaced', 'error', undefined], ['also-late', 'success', asset.data.url],
+    ])
+    for (const index of [0, 1, 4]) {
+      const card = cards[index]!
+      const result = { id: card.done.result.id, assetId: asset.id, url: asset.data.url }
+      expect(actual[index]).toMatchObject({ position: card.node.position, result, history: [result], meta: { serverAssetId: asset.id } })
+    }
+    expect(actual.slice(2, 4).every(node => node.meta?.retryableImport === true)).toBe(true)
+  }
+  expectCards(state.nodes)
   expect(missingFiles).toHaveBeenCalledWith({ urls: [asset.data.url], verifyUploadContent: { projectId } })
   expect(state.canUndo).toBe(false)
   expect(session.bytes()).toBe(manifest)
+  const detach = session.bind(opened)
+  try {
+    state.updateNodePrompt('shared', 'after recovery')
+    await persistActiveWorkbenchProjectNow()
+  } finally {
+    await detach()
+  }
+  const saved = session.readDisk().payload.generationCanvas
+  expect(saved.nodes[0]?.prompt).toBe('after recovery')
+  expectCards(saved.nodes)
+  state.restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] }, 'empty')
+  const fresh = createWorkbenchProjectPersistenceService({ setActiveProject: vi.fn(), isActiveProject: () => true })
+  expect(await fresh.hydrateProject(projectId, session.guard)).not.toBeNull()
+  expectCards(useGenerationCanvasStore.getState().nodes)
+  expect(missingFiles).toHaveBeenCalledTimes(1)
 })
