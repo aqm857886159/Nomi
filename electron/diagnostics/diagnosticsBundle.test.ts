@@ -438,4 +438,33 @@ describe("隐私加固：脚本、提示词、绝对主目录路径与凭据结�
     expect(manifest.excluded).toContainEqual({ what: "project/commands-v1.jsonl", why: "invalid-json" });
     expect(manifest.excluded).toContainEqual({ what: "project/runs/<unsafe-id>/run.json", why: "unsafe-run-id" });
   });
+
+  it.each([
+    {
+      field: "prompt",
+      value: "secret shot of confidential launch",
+      leakedTail: "confidential launch",
+    },
+    {
+      field: "script",
+      value: 'const x = fetch("privateEndpoint")',
+      leakedTail: "privateEndpoint",
+    },
+    {
+      field: "script",
+      value: 'const x=fetch("privateEndpoint")',
+      leakedTail: "privateEndpoint",
+    },
+  ])("未加引号的多词 $field 整段脱敏，同行与下一行诊断信息保留", ({ field, value, leakedTail }) => {
+    write(
+      path.join(logsDir, "nomi-crash.log"),
+      `ERROR ${field}=${value} status=500\nINFO status=502\n`,
+    );
+
+    const { files, text } = build();
+    const log = strFromU8(files["logs/nomi-crash.log"]);
+
+    expect(text).not.toContain(leakedTail);
+    expect(log).toBe(`ERROR ${field}=<redacted> status=500\nINFO status=502\n`);
+  });
 });

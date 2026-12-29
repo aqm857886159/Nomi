@@ -110,4 +110,22 @@ describe('hardened local-url queries, UNC paths and provider token prefixes (#6)
     expect(redactKernel(`status=502 g=${googleKey} gh=${ghPat}`, { urls: 'origin', pathMask: '<path>' })).toBe('status=502 g=<redacted> gh=<redacted>');
     expect(JSON.parse(redactKernel(JSON.stringify({ path: uncPath, ok: true })))).toEqual({ path: '<path>', ok: true });
   });
+
+  it.each([
+    ['https://cdn.example/a?sig=abc123Private',
+      'https://cdn.example/a?sig=<redacted>'],
+    ['https%3A%2F%2Fcdn.example%2Fa%3Fsig%3Dabc123Private%26width%3D1280',
+      'https%3A%2F%2Fcdn.example%2Fa%3Fsig%3D<redacted>%26width%3D1280'],
+    ['a%3fformat%3dmp4%26X-Amz-Signature%3dabc123Private',
+      'a%3fformat%3dmp4%26X-Amz-Signature%3d<redacted>'],
+    ['a?sig=abc%26Private?tail',
+      'a?sig=<redacted>'],
+    ['a?format=mp4&width=1280',
+      'a?format=mp4&width=1280'],
+  ])('redacts nested signed URLs while retaining public fields: %s', (input, expected) => {
+    const prefix = 'https://proxy.example/v1?url=';
+    const safe = redactKernel(`${prefix}${input}&page=2`, { urls: 'local' });
+    expect(safe).toBe(`${prefix}${expected}&page=2`);
+    expect(redactKernel(safe, { urls: 'local' })).toBe(safe);
+  });
 });

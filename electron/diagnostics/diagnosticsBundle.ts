@@ -89,7 +89,7 @@ const LEDGER_FIELD_TYPES: Readonly<Record<string, "string" | "number" | "boolean
     ok: "boolean", isError: "boolean", applied: "boolean", denied: "boolean", canceled: "boolean", cancelled: "boolean", timedOut: "boolean",
   },
 );
-const INLINE_CREATIVE_KV = /(["']?(?<![a-z0-9])(?:(?:system|negative|user|first[_ -]?frame)[_ -]?)?prompts?(?:\\*["'])?\s*[:=]\s*|["']?(?<![a-z0-9])(?:custom[_ -]?call[_ -]?)?scripts?(?:\\*["'])?\s*[:=]\s*)(?:(\\+["'])[\s\S]*?(?<!\\)\2|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s"'&,;}，。；、！？（「『【）」』】]+)/gi;
+const INLINE_CREATIVE_KV = /(["']?(?<![a-z0-9])(?:(?:system|negative|user|first[_ -]?frame)[_ -]?)?prompts?(?:\\*["'])?\s*[:=]\s*|["']?(?<![a-z0-9])(?:custom[_ -]?call[_ -]?)?scripts?(?:\\*["'])?\s*[:=]\s*)(?:(\\+["'])[\s\S]*?(?<!\\)\2|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\r\n]+?(?=[\t ,;&][a-z_][\w.-]*=(?![=\s])(?![^ \t\r\n,;&]*[("'])|[\r\n]|$))/gi;
 
 function sanitizeDiagnosticString(value: string): string {
   // 认证方案可能含空格、逗号或换行，不能把首个单词当作完整凭据。

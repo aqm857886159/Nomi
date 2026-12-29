@@ -117,8 +117,21 @@ function redactText(text: string, options: Options): string {
   text = text.replace(/(^|[\s"'(=[])(\/[^\s"'):\]]*\/[^\s"'):\]]*)/g, (_, lead: string) => lead + path);
 
   text = text.replace(/(?<![A-Z0-9.!#$%&'*+/=?^_`{|}~-])[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+/gi, mask);
-  text = text.replace(/([?&])([^=&\s"'<>，。；、！？（「『【）」』】]+)(=)[^&\s"'<>，。；、！？（「『【）」』】]*/gi,
-    (match: string, sep: string, name: string, eq: string) => (isSecretFieldName(name) ? sep + name + eq + mask : match));
+  // Scan prefixes only so public values can contain another signed URL.
+  const fields = /([?&]|%3f|%26)((?:(?!%3f|%26|%3d)[^?=&\s"'<>，。；、！？（「『【）」』】])+)(?:=|%3d)/gi;
+  const rawValue = /[^&\s"'<>，。；、！？（「『【）」』】]*/y;
+  const encodedValue = /(?:(?!%26)[^&\s"'<>，。；、！？（「『【）」』】])*/y;
+  let safe = '', from = 0;
+  for (let field; (field = fields.exec(text));) {
+    if (!isSecretFieldName(field[2])) continue;
+    const value = field[1].startsWith('%') ? encodedValue : rawValue;
+    value.lastIndex = fields.lastIndex;
+    value.exec(text);
+    if (value.lastIndex === fields.lastIndex && text.startsWith(mask, fields.lastIndex)) continue;
+    safe += text.slice(from, fields.lastIndex) + mask;
+    from = fields.lastIndex = value.lastIndex;
+  }
+  text = safe + text.slice(from);
   text = text.replace(/\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, mask);
   // Keep serialized JSON valid. A JSON string containing JSON has escaped delimiters,
   // and internal escaped quotes have more backslashes than the delimiter.
