@@ -256,7 +256,7 @@ export async function normalizeToPlayableMp4(
   fileName: string,
   outputDir: VideoScratchDir,
   options: VideoNormalizeOptions & { signal: AbortSignal },
-): Promise<{ outputPath: string; reason: string; verify: (file?: string) => void } | null> {
+): Promise<{ outputPath: string; reason: string; verify: Awaited<ReturnType<typeof prepareVideoOutput>>["verify"] } | null> {
   const { signal } = options;
   const { inputPath } = source;
   signal.throwIfAborted();

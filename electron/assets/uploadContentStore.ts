@@ -12,9 +12,9 @@ import { storedAssetFileParts, uniqueAssetPath, type ProjectAssetSource } from '
 import { broadcastAssetsUpdated } from './assetEvents'
 import { captureAssetWriteContext, type AssetWriteContext } from './assetWriteContext'
 import { copyFileWithProgress, type AssetCopyProgress } from './assetImportProgress'
-import { renameSyncOnce, renameWithRetry, retryOnSharingViolation } from '../jsonFile'
-import { createUploadStagingDirSync, reapAbandonedUploadStaging, removeScratchAfterUse } from './scratchCleanup'
-import { publishStagedFile } from './publishStagedFile'
+import { renameSyncOnce, renameWithRetry } from '../jsonFile'
+import { createUploadStagingDirSync, reapAbandonedUploadStaging, removeScratchAfterUse, type VerifyStagedFile } from './scratchCleanup'
+import { publishStagedFile, safeUnlink } from './publishStagedFile'
 import { finalizeAssetMeta, reconcileReuse } from './assetSourceEvidence'
 import { isGeneratedAssetMeta, type VerifiedStagedAsset } from './generatedAssetStaging'
 import { inspectMediaDecode, type DecodeVerdict } from './generatedMediaDecode'
@@ -46,7 +46,7 @@ export function storedAssetRecord(projectId: string, absolutePath: string, fileN
   }
 }
 
-type PublicationFiles = { meta: JsonRecord } & ({ stagedPath: string; verify?: (file: string) => void; keepStaged?: boolean } | { bytes: Buffer })
+type PublicationFiles = { meta: JsonRecord } & ({ stagedPath: string; verify?: VerifyStagedFile; keepStaged?: boolean } | { bytes: Buffer })
 type PreparedUpload = PublicationFiles & {
   fileName: string
   contentType: string
@@ -78,18 +78,23 @@ function uploadPath(context: AssetWriteContext, { fileName, contentType, hash, m
   return target
 }
 
+type PublishedFile = { file: string; owned: fs.BigIntStats }
+
 // Called only in the serialized commit section, after authorization and all reuse lookups.
-async function publish(context: AssetWriteContext, upload: PreparedUpload | PreparedGeneratedOriginal, created: string[]) {
+async function publish(context: AssetWriteContext, upload: PreparedUpload | PreparedGeneratedOriginal, created: PublishedFile[]) {
   function writeNewFile(file: string, data: string | Buffer) {
     // An exclusive open proves ownership even if the first write runs out of space.
     const fd = fs.openSync(file, 'wx')
-    created.push(file)
-    try { fs.writeFileSync(fd, data) } finally { fs.closeSync(fd) }
+    try { fs.writeFileSync(fd, data) } finally {
+      // ENOSPC 也可能只写入一部分。关闭前记住实际写下的文件，回滚时不能只认名字。
+      try { created.push({ file, owned: fs.fstatSync(fd, { bigint: true }) }) }
+      finally { fs.closeSync(fd) }
+    }
   }
   async function writeFiles(target: string, files: PublicationFiles) {
     writeNewFile(`${target}.meta`, JSON.stringify(files.meta))
     if ('bytes' in files) return writeNewFile(target, files.bytes)
-    await publishStagedFile(files.stagedPath, target, {
+    const owned = await publishStagedFile(files.stagedPath, target, {
       keepStaged: files.keepStaged,
       beforePublish: () => {
         context.signal?.throwIfAborted()
@@ -98,7 +103,7 @@ async function publish(context: AssetWriteContext, upload: PreparedUpload | Prep
       },
       verifyTarget: files.verify,
     })
-    created.push(target)
+    created.push({ file: target, owned })
   }
   if ('publish' in upload) return await upload.publish(writeFiles)
   const { contentType, hash, meta } = upload
@@ -190,10 +195,6 @@ export type WritePairedOriginal = (target: string, staged: VerifiedStagedAsset) 
 type PreparedGeneratedOriginal = { hash: string; publish: (write: WritePairedOriginal) => Promise<StoredAsset> }
 const pendingUploads = new Map<string, Promise<{ source: StoredAsset; receipt: StoredAsset }>>()
 
-function unlinkFile(file: string) {
-  fs.unlinkSync(file)
-}
-
 // Reserve both identities together. Two imports sharing either hash cannot interleave their
 // reuse checks and publication, even when they arrive in opposite order.
 function commitUpload(context: AssetWriteContext, original: PreparedUpload | PreparedGeneratedOriginal, playback?: PreparedUpload) {
@@ -212,17 +213,14 @@ function commitUpload(context: AssetWriteContext, original: PreparedUpload | Pre
     if (existing && (reused || !playback)) return { source: existing, receipt: reused ?? existing }
 
     // Both records must be ready before notifying readers. Reused paths never enter this list.
-    const created: string[] = []
+    const created: PublishedFile[] = []
     try {
       const source = existing ?? await publish(context, original, created)
       const receipt = playback ? await publish(context, linked(playback, source), created) : source
       broadcastAssetsUpdated(context.projectId)
       return { source, receipt }
     } catch (error) {
-      for (const file of created.reverse()) {
-        try { retryOnSharingViolation(() => unlinkFile(file)) }
-        catch (cleanupError) { logWarn('assets', 'upload-rollback-failed', { file }, cleanupError) }
-      }
+      for (const { file, owned } of created.reverse()) await safeUnlink(file, owned)
       throw error
     }
   }).finally(() => {
@@ -272,7 +270,7 @@ function stageSource(context: AssetWriteContext, source: string, snapshot: strin
 
 async function prepareSnapshot(
   snapshot: string, fileName: string, contentType: string, meta: JsonRecord, context: AssetWriteContext,
-  { emptyPng, verify }: { emptyPng?: boolean | Promise<boolean>; verify?: (file: string) => void } = {},
+  { emptyPng, verify }: { emptyPng?: boolean | Promise<boolean>; verify?: VerifyStagedFile } = {},
 ): Promise<PreparedUpload> {
   const { signal } = context
   signal?.throwIfAborted()

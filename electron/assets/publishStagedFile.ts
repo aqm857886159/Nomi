@@ -13,7 +13,8 @@ import path from "node:path";
 
 import { renameOnce, retryOnSharingViolationAsync } from "../jsonFile";
 import { logWarn } from "../logging/logger";
-import { sameScratchFile } from "./scratchCleanup";
+import { openAssetSource } from "./assetBytes";
+import { sameScratchFile, type VerifyStagedFile } from "./scratchCleanup";
 
 export const STAGED_PUBLISH_COPY = "publish-copy";
 
@@ -21,7 +22,7 @@ export type PublishStagedFileOptions = Readonly<{
   /** 每次尝试发布前（含共享冲突重试）复核：项目身份、取消信号、暂存件身份。 */
   beforePublish?: () => void;
   /** 改名落盘后复核目标仍是同一份已校验文件（仅非 keepStaged 路径）。 */
-  verifyTarget?: (target: string) => void;
+  verifyTarget?: VerifyStagedFile;
   /** 暂存件仍需留在原位（如外部子进程清理失败可能重开它）：先拷出同目录副本再原子发布。 */
   keepStaged?: boolean;
 }>;
@@ -39,7 +40,7 @@ function eexistError(target: string): NodeJS.ErrnoException {
   return Object.assign(new Error(`EEXIST: file already exists, '${target}'`), { code: "EEXIST" });
 }
 
-async function safeUnlink(file: string, owned: fs.BigIntStats): Promise<void> {
+export async function safeUnlink(file: string, owned: fs.BigIntStats): Promise<void> {
   try {
     await retryOnSharingViolationAsync(async () => {
       if (sameScratchFile(owned, await lstatOrUndefined(file))) await fs.promises.unlink(file);
@@ -55,23 +56,38 @@ async function claimAndRename(
   sourcePath: string,
   target: string,
   beforePublish?: () => void,
-  verifyTarget?: (target: string) => void,
-): Promise<void> {
+  verifyTarget?: VerifyStagedFile,
+): Promise<fs.BigIntStats> {
   beforePublish?.();
   const claim = await fs.promises.open(target, "wx");
   const reserved = await claim.stat({ bigint: true }).finally(() => claim.close());
-  let owned = reserved;
+  let owned: fs.BigIntStats | undefined = reserved;
   try {
-    await retryOnSharingViolationAsync(async () => {
-      const source = await fs.promises.lstat(sourcePath, { bigint: true });
-      beforePublish?.();
-      if (reserved.size !== 0n || !sameScratchFile(reserved, await lstatOrUndefined(target))) throw eexistError(target);
-      await renameOnce(sourcePath, target);
-      owned = source;
-    });
-    verifyTarget?.(target);
+    // exFAT 跨目录改名时文件编号可能改变。始终拿住同一个源句柄，
+    // 改名前后分别拿它核对所在路径，不用相同字节或相同时间猜测身份。
+    const { file: held, stat: before } = await retryOnSharingViolationAsync(() => openAssetSource(sourcePath));
+    try {
+      await retryOnSharingViolationAsync(async () => {
+        beforePublish?.();
+        if (!sameScratchFile(before, await lstatOrUndefined(sourcePath))) throw new Error("Staged file changed");
+        if (reserved.size !== 0n || !sameScratchFile(reserved, await lstatOrUndefined(target))) throw eexistError(target);
+        await renameOnce(sourcePath, target);
+      });
+      // 改名已成，不能把随后的读取失败当成改名失败重做，也不能再用占位的编号清理。
+      owned = undefined;
+      const after = await held.stat({ bigint: true });
+      // Windows 快速重建同名文件时，新文件可继承目标的创建时间。只接受这一个已占有的名字。
+      const inheritedBirth = process.platform === "win32" && reserved.birthtimeNs === after.birthtimeNs;
+      if (before.size !== after.size || (!inheritedBirth && before.birthtimeNs !== after.birthtimeNs) || before.mtimeNs !== after.mtimeNs
+        || !sameScratchFile(after, await lstatOrUndefined(target))) throw new Error("Published file changed");
+      owned = after;
+      verifyTarget?.(target, { before, after });
+      return after;
+    } finally {
+      await held.close();
+    }
   } catch (error) {
-    await safeUnlink(target, owned);
+    if (owned) await safeUnlink(target, owned);
     throw error;
   }
 }
@@ -81,11 +97,10 @@ export async function publishStagedFile(
   stagedPath: string,
   target: string,
   options: PublishStagedFileOptions = {},
-): Promise<void> {
+): Promise<fs.BigIntStats> {
   const { beforePublish, verifyTarget, keepStaged } = options;
   if (!keepStaged) {
-    await claimAndRename(stagedPath, target, beforePublish, verifyTarget);
-    return;
+    return claimAndRename(stagedPath, target, beforePublish, verifyTarget);
   }
   beforePublish?.();
   if (await lstatOrUndefined(target)) throw eexistError(target);
@@ -98,8 +113,9 @@ export async function publishStagedFile(
   const copy = await fs.promises.lstat(copyPath, { bigint: true });
   let moved = false;
   try {
-    await claimAndRename(copyPath, target, beforePublish);
+    const published = await claimAndRename(copyPath, target, beforePublish);
     moved = true;
+    return published;
   } finally {
     if (!moved) await safeUnlink(copyPath, copy);
   }
