@@ -150,7 +150,8 @@ export function GenerationReceiptPointers({ operationId, presentationId, stopped
     [failedNodeIds, offer, shots, t],
   )
   // 照片子拍自己的：这一回要的东西全好了，就放东西本身，不再列一行行。只拍了一镜 = 那一镜（重拍过就两条摆一起挑）；出的是人物图 = 那几张图。
-  const stopActive = Boolean(stopped) || shots.some(shot => shot.stop !== undefined)
+  // 停下之前已经发出去的照样会拍成：收据认出这一回的东西好了（按这一回的运行号，不认旧片），就照常摆成片。
+  const stopActive = (Boolean(stopped) || shots.some(shot => shot.stop !== undefined)) && line?.phase !== 'generated' && line?.phase !== 'ready'
   const latest = useProductionCanvasLandingStore(useShallow(store => (offer || stopActive || shots.some(shot => shot.detached || shot.failedBeforeSending) ? [] : shotsLastSentIn(store.runs, operationId, presentationId))))
   const ready = useGenerationCanvasStore(state => latest.length > 0 && latest.every(nodeId => {
     const node = selectCanvasNodeById(state, nodeId)
