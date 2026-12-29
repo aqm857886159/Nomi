@@ -42,6 +42,55 @@ export type RemadeShot = Readonly<{
 }>
 
 const NONE: readonly RemadeShot[] = []
+const EMPTY_REMAKE_NODES: readonly GenerationCanvasNode[] = Object.freeze([])
+const EMPTY_REMAKE_EDGES: readonly GenerationCanvasEdge[] = Object.freeze([])
+
+/** 只取跟这张拆解表的重拍有关的节点（表自身、照它拍的镜、镜的参考与静帧、静帧的参考），供表格收窄订阅。 */
+export function selectTableRemakeNodes(
+  tableNodeId: string,
+  nodes: readonly GenerationCanvasNode[],
+  edges: readonly GenerationCanvasEdge[],
+): readonly GenerationCanvasNode[] {
+  const mineIds = new Set<string>()
+  for (const node of nodes) {
+    if (shotLearnedFrom(node.meta)?.tableNodeId === tableNodeId) mineIds.add(node.id)
+  }
+  if (!mineIds.size) return EMPTY_REMAKE_NODES
+  const byId = new Map(nodes.map((node) => [node.id, node]))
+  const keep = new Set<string>([tableNodeId, ...mineIds])
+  const stillIds = new Set<string>()
+  for (const edge of edges) {
+    if (!mineIds.has(edge.target)) continue
+    keep.add(edge.source)
+    if (isShotStillNode(byId.get(edge.source))) stillIds.add(edge.source)
+  }
+  if (stillIds.size) {
+    for (const edge of edges) {
+      if (stillIds.has(edge.target)) keep.add(edge.source)
+    }
+  }
+  return nodes.filter((node) => keep.has(node.id))
+}
+
+/** 只取连到这张拆解表重拍镜头或其静帧上的边：别处改连线不触发这张表重画。 */
+export function selectTableRemakeEdges(
+  tableNodeId: string,
+  nodes: readonly GenerationCanvasNode[],
+  edges: readonly GenerationCanvasEdge[],
+): readonly GenerationCanvasEdge[] {
+  const mineIds = new Set<string>()
+  for (const node of nodes) {
+    if (shotLearnedFrom(node.meta)?.tableNodeId === tableNodeId) mineIds.add(node.id)
+  }
+  if (!mineIds.size) return EMPTY_REMAKE_EDGES
+  const byId = new Map(nodes.map((node) => [node.id, node]))
+  const targets = new Set<string>(mineIds)
+  for (const edge of edges) {
+    if (mineIds.has(edge.target) && isShotStillNode(byId.get(edge.source))) targets.add(edge.source)
+  }
+  const kept = edges.filter((edge) => targets.has(edge.target))
+  return kept.length ? kept : EMPTY_REMAKE_EDGES
+}
 
 /**
  * 「照这条片子拍」这趟流程自己加到画布上的卡：照着拆的每一镜，和同一份方案里给它们画的人、物、静帧。

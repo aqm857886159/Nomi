@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { withShotDropped } from '../../../../../electron/shared/canvas/remake'
-import { selectRemadeShots } from './remadeShots'
+import { selectRemadeShots, selectTableRemakeEdges, selectTableRemakeNodes } from './remadeShots'
 import type { ShotTableRowView } from './selectShotTableRows'
 
 const rows: ShotTableRowView[] = [1, 2, 3, 4].map(index => ({ id: `r${index}`, index, prompt: '' }))
@@ -53,5 +53,23 @@ describe('照这条片子拍的新片', () => {
     const waiting = { ...product, status: 'running' as const, result: undefined }
     const [a] = selectRemadeShots('table', rows, [waiting, shot('a', 1, ['r1'])], [{ ...carry('a') }])
     expect(a.references.map(reference => reference.url)).toEqual([null])
+  })
+
+  it('重拍订阅只收这张表有关的节点与边，无关卡和无关边不进来', () => {
+    const table = { id: 'table', kind: 'shot_table', title: '', prompt: '', position: { x: 0, y: 0 }, meta: {} } as GenerationCanvasNode
+    const still = { id: 'still', kind: 'image', title: '', prompt: '', position: { x: 0, y: 0 }, status: 'idle', meta: { anchorKind: 'frame' } } as GenerationCanvasNode
+    const unrelated = { id: 'unrelated', kind: 'image', title: '无关卡', prompt: '', position: { x: 0, y: 0 }, status: 'idle' } as GenerationCanvasNode
+    const otherShot = shot('other', 1, ['r1'], { meta: { learnedFrom: { tableNodeId: 'another', rowIds: ['r1'] } } })
+    const myShot = shot('mine', 1, ['r1'])
+    const edges: GenerationCanvasEdge[] = [
+      carry('still'),
+      { id: 'e-still-to-mine', source: 'still', target: 'mine', mode: 'reference' },
+      { id: 'e-other', source: 'unrelated', target: 'other', mode: 'reference' },
+    ]
+    const allNodes = [table, product, still, myShot, unrelated, otherShot]
+    expect(selectTableRemakeNodes('table', allNodes, edges).map(item => item.id)).toEqual(['table', 'product', 'still', 'mine'])
+    expect(selectTableRemakeEdges('table', allNodes, edges).map(edge => edge.id)).toEqual(['e-still', 'e-still-to-mine'])
+    expect(selectTableRemakeNodes('empty-table', allNodes, edges)).toEqual([])
+    expect(selectTableRemakeEdges('empty-table', allNodes, edges)).toEqual([])
   })
 })

@@ -148,7 +148,7 @@ try {
   // ⑧ 一笔一笔加得起来；四镜那一笔按每秒价算得出来。
   const cost = planned.locator('[data-testid="remade-cost"]')
   const remadeWords = (key, values) => uiTextWith(locale, `shotTable.remade.${key}`, values)
-  for (const words of [remadeWords('whole', { price: '' }), remadeWords('costReading'), remadeWords('costReferences'), remadeWords('costShots', { count: SHOTS.length }), `${remadeWords('costVoices')} ${remadeWords('costVoicesIncluded')}`, `${remadeWords('costCaptions')} ${remadeWords('costCaptionsFree')}`]) {
+  for (const words of [remadeWords('whole', { price: '' }), remadeWords('costReading'), remadeWords('costReferences'), remadeWords('costShots', { count: SHOTS.length }), `${remadeWords('costVoices')} ${remadeWords('costVoicesIncluded')}`, `${remadeWords('costCaptions')} ${remadeWords('costCaptionsLocal')}`]) {
     await expect(cost, '表底写着拍完一共约多少，是哪几笔').toContainText(words, { timeout: stationTimeout({ operations: 2 }) })
   }
   await expect(cost, '不用往下滚就看得见').toBeInViewport({ ratio: 1 })

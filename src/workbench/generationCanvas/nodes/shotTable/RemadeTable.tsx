@@ -85,7 +85,7 @@ function FilmCostLine({ remade, source, shots }: { remade: readonly RemadeShot[]
     </>}
     {speaks && <>
       <span>{t('shotTable.remade.costVoices')} <b className="font-medium text-nomi-ink-80">{t('shotTable.remade.costVoicesIncluded')}</b></span>
-      <span>{t('shotTable.remade.costCaptions')} <b className="font-medium text-nomi-ink-80">{t('shotTable.remade.costCaptionsFree')}</b></span>
+      <span>{t('shotTable.remade.costCaptions')} <b className="font-medium text-nomi-ink-80">{t('shotTable.remade.costCaptionsLocal')}</b></span>
     </>}
   </div>
 }

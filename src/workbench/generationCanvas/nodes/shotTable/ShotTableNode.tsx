@@ -24,7 +24,7 @@ import { RemadeTable } from './RemadeTable'
 import { ShotTableGrid } from './ShotTableGrid'
 import { SHOT_TABLE_ROW_METRICS } from './shotTableRowMetrics'
 import { ShotTableToolbar } from './ShotTableToolbar'
-import { selectRemadeShots } from './remadeShots'
+import { selectRemadeShots, selectTableRemakeEdges, selectTableRemakeNodes } from './remadeShots'
 import { summarizeRemake } from './remadeSummary'
 import { ShotTableComposer } from './ShotTableComposer'
 import { ShotTableFarCard } from './ShotTableFarCard'
@@ -35,15 +35,30 @@ type ShotTableSourceFacts = {
   readonly available: boolean
   readonly thumbnailUrl: string | undefined
   readonly seconds: number | undefined
+  readonly url: string | undefined
+  readonly aspect: number | undefined
 }
-const EMPTY_SOURCE: ShotTableSourceFacts = Object.freeze({ available: false, thumbnailUrl: undefined, seconds: undefined })
+const EMPTY_SOURCE: ShotTableSourceFacts = Object.freeze({
+  available: false,
+  thumbnailUrl: undefined,
+  seconds: undefined,
+  url: undefined,
+  aspect: undefined,
+})
 function selectShotTableSourceFacts(
   state: Pick<ReturnType<typeof useGenerationCanvasStore.getState>, 'nodes' | 'edges'>,
   sourceNodeId: string | undefined,
 ): ShotTableSourceFacts {
   const candidate = selectCanvasNodeById(state, sourceNodeId)
   if (!candidate) return EMPTY_SOURCE
-  return { available: Boolean(candidate.result?.url), thumbnailUrl: candidate.result?.thumbnailUrl, seconds: knownDurationOf(candidate) }
+  const url = candidate.result?.url
+  return {
+    available: Boolean(url),
+    thumbnailUrl: candidate.result?.thumbnailUrl,
+    seconds: knownDurationOf(candidate),
+    url,
+    aspect: url ? readNodeMediaAspectRatio(candidate) ?? 16 / 9 : undefined,
+  }
 }
 
 type NodeProps = { node: unknown; selected: boolean; readOnly?: boolean }
@@ -60,14 +75,14 @@ function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensi
   const isMultiSelectActive = useGenerationCanvasStore(state => selected && state.selectedNodeIds.length > 1)
   const { t } = useTranslation()
   const table = React.useMemo(() => readShotTable(node.meta), [node.meta])
-  const nodes = useGenerationCanvasStore(selectStableCanvasNodes)
-  // 只要连到「照着片子拍的镜」上的那几条线：画布别处连线变了，这张表不用重画。
-  const edges = useGenerationCanvasStore(useShallow(state => state.edges.filter(edge => selectCanvasNodeById(state, edge.target)?.meta?.learnedFrom)))
+  // 重拍只订跟这张表有关的镜头、参考与边：画布别处改状态或连线，这张表不重画。
+  const remakeNodes = useGenerationCanvasStore(useShallow(state => selectTableRemakeNodes(node.id, selectStableCanvasNodes(state), state.edges)))
+  const remakeEdges = useGenerationCanvasStore(useShallow(state => selectTableRemakeEdges(node.id, state.nodes, state.edges)))
   // 画布外的宿主（设计实验室样张）没有视口，也就没有缩放——按 1 档算。
   // 画布内的档位由 FlowShotTable 从 React Flow 的 transform 订阅（唯一真相）。
   const zoomDensity = shotTableDensityForZoom(1)
   const rows = React.useMemo(() => table ? selectShotTableRows(table) : [], [table])
-  const remade = React.useMemo(() => selectRemadeShots(node.id, rows, nodes, edges), [node.id, rows, nodes, edges])
+  const remade = React.useMemo(() => selectRemadeShots(node.id, rows, remakeNodes, remakeEdges), [node.id, rows, remakeNodes, remakeEdges])
   const source = table?.source
   const sourceFacts = useGenerationCanvasStore(useShallow(state => selectShotTableSourceFacts(state, source?.sourceNodeId)))
   const totalSeconds = React.useMemo(() => shotTableTotalSeconds(rows), [rows])
@@ -90,7 +105,6 @@ function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensi
   const beingRead = React.useSyncExternalStore(watchDeconstructionReading, () => deconstructionReading(node.id))
   const reading = running ? beingRead : undefined
   const listedSeconds = React.useMemo(() => reading ? shotTableTotalSeconds(reading.map(shot => ({ duration: shot.endSeconds - shot.startSeconds }))) : totalSeconds, [reading, totalSeconds])
-  const sourceNode = source === undefined ? undefined : nodes.find(candidate => candidate.id === source.sourceNodeId)
   const sourceAvailable = sourceFacts.available
   const selectedIds = (table?.view.selectedRowIds ?? []).filter(id => rows.some(row => row.id === id))
   const selectRow = (id: string) => {
@@ -105,7 +119,7 @@ function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensi
     if (value === null) return
     editShotTableFacts(node.id, current => ({ ...current, rows: current.rows.map(row => row.rowId === rowId ? { ...row, cells: { ...row.cells, [columnId]: value } } : row) }))
   }
-  const film = React.useMemo(() => sourceNode?.result?.url ? { url: sourceNode.result.url, aspect: readNodeMediaAspectRatio(sourceNode) ?? 16 / 9 } : undefined, [sourceNode])
+  const film = React.useMemo(() => sourceFacts.url ? { url: sourceFacts.url, aspect: sourceFacts.aspect ?? 16 / 9 } : undefined, [sourceFacts.url, sourceFacts.aspect])
   const rereadShot = readOnly || busy || !sourceAvailable ? undefined : (rowId: string) => { withProjectAction(project => { setBusy(true); void retryShot(node.id, rowId, project).catch(cause => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => setBusy(false)) }) }
   // 选中才出上方浮条与下方拆解栏（同其它节点）；它们是卡片的兄弟——卡片 overflow-hidden，放进去会被裁掉。
   const engaged = Boolean(facts) && selected && !isMultiSelectActive && !readOnly
