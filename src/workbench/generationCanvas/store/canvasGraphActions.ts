@@ -301,19 +301,6 @@ export const createCanvasGraphActions: CanvasSliceCreator<CanvasGraphActions> = 
     writeCanvasEdge(set, get, sourceNodeId, created.id, undefined, undefined, () => ({ ok: true as const, mode: mode ?? 'reference', targetParamKey: undefined }))
     return created
   },
-  updateEdgeMode: (edgeId, mode) => {
-    const existing = get().edges.find((candidate) => candidate.id === edgeId)
-    if (!existing || existing.mode === mode) return
-    pushUndoSnapshot(get())
-    set((state) => {
-      const edge = state.edges.find((candidate) => candidate.id === edgeId)
-      if (!edge || edge.mode === mode) return
-      edge.mode = mode
-      bumpPersistRevision(state)
-      Object.assign(state, getHistoryFlags())
-    })
-    emitCanvasGesture([{ type: 'canvas.edge.mode-changed', payload: { edgeId, mode } }])
-  },
   disconnectEdge: (edgeId, options) => {
     const pre = get()
     const existing = pre.edges.find((candidate) => candidate.id === edgeId)

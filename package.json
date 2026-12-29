@@ -420,6 +420,10 @@
       "!dist-electron/**/tests/**",
       "!**/node_modules/libheif-js/libheif/libheif.js",
       "!**/node_modules/libheif-js/libheif-wasm/{libheif.js,libheif.wasm,libheif-bundle.mjs}",
+      "!**/node_modules/onnxruntime-web/dist/ort.{js,mjs}",
+      "!**/node_modules/onnxruntime-web/dist/ort.{all,wasm,webgl,webgpu}.{js,mjs,min.js,min.mjs}",
+      "!**/node_modules/onnxruntime-web/dist/ort.{all,wasm,webgl,webgpu}.bundle.min.mjs",
+      "!**/node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.{wasm,mjs}",
       "!**/.env",
       "!**/.env.*"
     ],

@@ -8,7 +8,7 @@
 import React from 'react'
 import * as THREE from 'three'
 import { useThree } from '@react-three/fiber'
-import { poseClipInfo, poseClipStatus } from './character/poseClipLibrary'
+import { poseClipStatus } from './character/poseClipLibrary'
 import { DIRECTOR_ENTITY_ID_KEY } from './sceneRefs'
 
 type DirectorE2EProjection = {
@@ -28,7 +28,6 @@ export type DirectorE2EBridge = {
   findAll: (prefix: string, entityId?: string) => Array<{ path: string; position: [number, number, number]; scale: [number, number, number] }>
   // 动作库某条目的加载状态（ready / loading / missing），走查用来等动作数据落地再量骨骼
   poseClipStatus: (actionId: string) => ReturnType<typeof poseClipStatus>
-  poseClipInfo: (actionId: string) => { duration: number; isStatic: boolean; restHips: number[] | null; frame0Hips: number[] | null } | null
   // 对象的世界位置 + 本地 +Z 在世界里的朝向（Mixamo 头骨的脸朝向），验证视线 / 看向
   orientationByName: (name: string, entityId?: string) => { position: [number, number, number]; forward: [number, number, number] } | null
   // 实体子树的世界包围盒（蒙皮后），验证身高 / 贴地
@@ -145,7 +144,6 @@ export function E2EBridge(): null {
         return result
       },
       poseClipStatus: (actionId) => poseClipStatus(actionId),
-      poseClipInfo: (actionId) => poseClipInfo(actionId),
       findAll: (prefix, entityId) => {
         const out: Array<{ path: string; position: [number, number, number]; scale: [number, number, number] }> = []
         rootOf(entityId)?.traverse((object) => {

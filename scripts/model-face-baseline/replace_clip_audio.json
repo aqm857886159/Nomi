@@ -1,0 +1,45 @@
+{
+  "aliasBoundInput": {
+    "operation": "apply_edit_plan"
+  },
+  "alsoCovers": null,
+  "contractId": "timeline.write",
+  "description": "Mute a video clip and add matching audio from frame 0, trimmed to fit; short audio fails.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "timeline",
+  "mcpGuidelines": [
+    "Use integer frames at the timeline fps for all positions and durations."
+  ],
+  "mcpTransportFields": null,
+  "name": "replace_clip_audio",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "clipId": {
+        "description": "Clip id (read_timeline)",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "sourceId": {
+        "description": "Audio id",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "clipId",
+      "sourceId"
+    ],
+    "type": "object"
+  }
+}

@@ -92,8 +92,6 @@ export type DirectorStoreState = {
   evaluatedPoses: Record<string, EvaluatedPose>
   // 每个实体当前「正在编辑」的路径片段（画笔/逐点/录制都往它里面写）
   activeTrajectoryClipIds: Record<string, string>
-  pendingSeek: number | null
-  showCameraPreview: boolean
   // ── 派生读取 ──
   activeScene: () => DirectorScene
   contentEndSeconds: () => number
@@ -132,7 +130,6 @@ export type DirectorStoreState = {
   // ── 选择与视角 ──
   select: (patch: Partial<DirectorSelection>) => void
   clearSelection: () => void
-  setActiveCamera: (cameraId: string) => void
   setPreviewCamera: (cameraId: string) => void
   setTransformMode: (mode: TransformMode) => void
   setPlaybackRate: (rate: number) => void
@@ -145,8 +142,6 @@ export type DirectorStoreState = {
   // ── 时间轴上下文 ──
   setTimelineContext: (patch: Partial<TimelineEditContext>) => void
   ensureDuration: (seconds: number, margin?: number) => void
-  requestSeek: (seconds: number) => void
-  consumeSeek: () => number | null
   setTimelineDragging: (dragging: boolean) => void
   setEvaluatedPose: (entityId: string, pose: EvaluatedPose | null) => void
   getEvaluatedPose: (entityId: string) => EvaluatedPose | null
@@ -277,8 +272,6 @@ export function createDirectorStore(options: CreateDirectorStoreOptions): Direct
       videoRecording: null,
       evaluatedPoses: {},
       activeTrajectoryClipIds: {},
-      pendingSeek: null,
-      showCameraPreview: true,
 
       activeScene: () => activeSceneOf(get().project),
       contentEndSeconds: () => sceneContentEndSeconds(activeSceneOf(get().project)),
@@ -306,7 +299,6 @@ export function createDirectorStore(options: CreateDirectorStoreOptions): Direct
           clipboard: null,
           recording: null,
           videoRecording: null,
-          pendingSeek: null,
           isTimelineDragging: false,
           isSkeletonEditing: false,
           timeline: { currentTime: keep ? previous.timeline.currentTime : 0, autoKey: false, totalDuration: Math.max(sceneContentEndSeconds(scene), 1) > 1 ? Math.min(DIRECTOR_MAX_DURATION_SECONDS, Math.max(sceneContentEndSeconds(scene) + 2, 10)) : DIRECTOR_MAX_DURATION_SECONDS, isPlaying: false },
@@ -396,7 +388,6 @@ export function createDirectorStore(options: CreateDirectorStoreOptions): Direct
         return owner === 'cameraId' && selection.cameraId ? { selection, previewCameraId: selection.cameraId } : { selection }
       }),
       clearSelection: () => set({ selection: emptySelection() }),
-      setActiveCamera: (cameraId) => set({ activeCameraId: cameraId }),
       setPreviewCamera: (cameraId) => set({ previewCameraId: cameraId }),
       // 选了 gizmo 工具就退出画路径；置 null（选择工具 / 创建模式）不动 drawMode，画路径模式自己会把 gizmo 关掉
       setTransformMode: (mode) => set((state) => ({ transformMode: mode, drawMode: mode === null ? state.drawMode : null })),
@@ -411,12 +402,6 @@ export function createDirectorStore(options: CreateDirectorStoreOptions): Direct
       setTimelineContext: (patch) => set((state) => ({ timeline: { ...state.timeline, ...patch } })),
       ensureDuration: (seconds, margin) =>
         set((state) => ({ timeline: { ...state.timeline, totalDuration: ensureDurationSeconds(state.timeline.totalDuration, seconds, margin) } })),
-      requestSeek: (seconds) => set({ pendingSeek: seconds }),
-      consumeSeek: () => {
-        const value = get().pendingSeek
-        if (value !== null) set({ pendingSeek: null })
-        return value
-      },
       setTimelineDragging: (dragging) => set({ isTimelineDragging: dragging }),
       setEvaluatedPose: (entityId, pose) =>
         set((state) => {
