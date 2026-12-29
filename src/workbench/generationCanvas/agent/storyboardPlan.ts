@@ -15,6 +15,7 @@ import {
 import { landedSeconds, resolveKeyframeParams, resolveShotParams, shotModeControls } from './storyboardShotScope'
 
 import { LEGACY_OMITTED_SHOT_KIND, planModelChoiceOf, type PlanAnchor, type PlanModelChoice, type PlanShot, type StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
+import { openingGeneratedFrame } from '../../../../electron/shared/storyboard/shotFrames'
 import { stableShotId } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import { anchorKindToNodeKind } from '../../../../electron/shared/visualAnchorKind'
 export type { PlanAnchorKind, StoryboardProfile, PromptSegmentRange, PlanAnchor, PlanModelChoice, PlanReferenceBinding, PlanShot, StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
@@ -272,7 +273,8 @@ function buildShotRowNodes(
   // 镜头种类分支（用户拍板：拆镜头默认图片分镜）。缺省无 shotKind → 按 video 兜底（旧草稿兼容）。
   const kind = shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND
   const isImageShot = kind === 'image'
-  const hasKeyframe = !isImageShot && shot.keyframe?.enabled === true
+  const openingFrame = !isImageShot ? openingGeneratedFrame(shot) : null
+  const hasKeyframe = openingFrame !== null
   const keyframeTargetId = hasKeyframe ? (options.existingKeyframeNodeId || shotKeyframeClientId(shot)) : id
   if (hasKeyframe && !options.existingKeyframeNodeId) {
     const fallback = defaultModelOf(options, 'image')
@@ -284,11 +286,12 @@ function buildShotRowNodes(
       title: i18n.t('generationCommon.agentRuntime.shotKeyframeTitle', { index: shot.index }),
       prompt: outbound.prompt,
       storyboardKeyframe: true,
-      ...landedModelOf({ ...shot.keyframe, ...(keyframeModeId ? { modeId: keyframeModeId } : {}) }, fallback),
+      ...landedModelOf({ ...openingFrame.source, ...(keyframeModeId ? { modeId: keyframeModeId } : {}) }, fallback),
       // 整片默认（画幅…）经唯一 resolver 合进首帧图——首帧与它喂的视频必须同画幅。
       params: resolveKeyframeParams(plan, shot),
       metadata: {
         ...storyboardShotMetadata(plan, shot, options.materializationOperationId, keyframeTargetId, options.creationDocumentId, options.storyboardDesignId),
+        storyboardFrameId: openingFrame.id,
         ...shotReferenceMetaPatch(keyframeMode, outbound.referenceBindings, true),
       },
     })

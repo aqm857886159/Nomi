@@ -37,7 +37,7 @@ const OPTIONS = [{
 
 const shotOf = (over: Partial<PlanShot> = {}): PlanShot => ({
   index: 1, shotId: 'shot-1', shotKind: 'video', durationSec: 5, anchorIds: [], prompt: '雨夜巷口',
-  modelKey: 'doubao-seedance-2.0', modelVendor: 'apimart', modeId: 'i2v', keyframe: { enabled: true }, ...over,
+  modelKey: 'doubao-seedance-2.0', modelVendor: 'apimart', modeId: 'i2v', frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '' } }], ...over,
 })
 
 const keyframeNode = (url: string): GenerationCanvasNode => ({
@@ -97,7 +97,7 @@ describe('分镜行视觉列 × 计划首帧（APIMart Seedance 2.0 图生视频
   })
 
   it('对照：没开首帧 → 这一镜确实缺，预览框红，参考条里没有计划首帧', () => {
-    const html = renderRow(shotOf({ keyframe: { enabled: false } }))
+    const html = renderRow(shotOf({ frames: undefined }))
     expect(missingFrame(html)).toBe(true)
     expect(html).not.toContain('data-storyboard-ref-planned')
   })

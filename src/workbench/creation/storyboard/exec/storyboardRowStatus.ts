@@ -4,6 +4,7 @@ import type { GenerationCanvasNode } from '../../../generationCanvas/model/gener
 import type { ArchetypeMode, ArchetypeReferenceSlot } from '../../../../../electron/shared/modelArchetypes/types'
 import type { ModelOption } from '../../../../config/models'
 import { type PlanAnchor, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import { hasOpeningGeneratedFrame } from '../../../../../electron/shared/storyboard/shotFrames'
 import { isVisualAnchor } from '../../../generationCanvas/agent/storyboardPromptCompiler'
 import { isAnchorFrozen } from '../../../../../electron/shared/canvas/anchorBible'
 import { hasUsableResult, storyboardRowScopeItem } from '../../../generationCanvas/runner/generationScopeFacts'
@@ -111,7 +112,7 @@ export function deriveShotRowExec(input: {
 }): ShotRowExec {
   const { plan, shot, designId, nodes, mode } = input
   const node = findShotNode(nodes, designId, shot)
-  const keyframeEnabled = shot.shotKind !== 'image' && shot.keyframe?.enabled === true
+  const keyframeEnabled = hasOpeningGeneratedFrame(shot)
   const keyframeNode = keyframeEnabled ? findShotKeyframeNode(nodes, designId, shot) : null
 
   // 这一行参考列里摆着、当前模式却用不上的参考图（逐张点名）。

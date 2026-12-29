@@ -10,7 +10,8 @@ const keyframe = { ...common, modelKey: 'gpt-image-2', modelVendor: 'apimart', p
 
 describe('storyboard keyframe fields at the editor, host and model boundaries', () => {
   it('retains both auto-reference ledgers in a saved shot, without giving either to an author', () => {
-    const shot = { index: 1, prompt: 'Pan', durationSec: 5, anchorIds: ['hero'], autoReferenced, keyframe: { ...keyframe, autoReferenced } }
+    const frameSource = { kind: 'generate' as const, prompt: common.prompt, modeId: common.modeId, modelKey: keyframe.modelKey, modelVendor: keyframe.modelVendor, params: keyframe.params, referenceBindings, autoReferenced }
+    const shot = { index: 1, prompt: 'Pan', durationSec: 5, anchorIds: ['hero'], autoReferenced, frames: [{ id: 'frame-1', source: frameSource }] }
     expect(planShotSchema.parse(shot)).toEqual(shot)
     expect(storyboardAuthorFieldsSchema.safeParse({ autoReferenced }).success).toBe(false)
     expect(storyboardAuthorFieldsSchema.safeParse({ keyframe: { ...common, autoReferenced } }).success).toBe(false)

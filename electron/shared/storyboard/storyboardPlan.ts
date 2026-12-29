@@ -8,6 +8,15 @@
  */
 
 import type { ShotContent } from './shotFields'
+export type {
+  FrameImagePlan,
+  FrameTransition,
+  GeneratedShotFrame,
+  ShotEndpointChoice,
+  ShotFrame,
+  ShotFrameRole,
+  ShotFrameSource,
+} from './shotFrames'
 
 /** 锚类型：跨镜头要一致的东西。character/scene/prop 会出图；style 只在旧项目里还有，不再新建。 */
 export type PlanAnchorKind = 'character' | 'scene' | 'prop' | 'style'

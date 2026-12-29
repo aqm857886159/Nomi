@@ -23,7 +23,7 @@ const planOf = (aspectRatio?: string): StoryboardPlan => ({
       durationSec: 5,
       anchorIds: [],
       prompt: '镜三',
-      keyframe: { enabled: true, prompt: '首帧' },
+      frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '首帧' } }],
     },
   ],
   ...(aspectRatio !== undefined ? { aspectRatio } : {}),
@@ -154,7 +154,7 @@ it('projects saved author edits into existing bound nodes only, retaining canvas
 
 it('disabled keyframe drafts never project into a stored keyframe node', () => {
   const plan = planOf('9:16')
-  plan.shots[2].keyframe = { enabled: false, prompt: 'retained', modelKey: 'old-image-model', params: { aspect_ratio: '1:1' } }
+  plan.shots[2] = { ...plan.shots[2], frames: undefined, inactiveFirstFrameDraft: { prompt: 'retained', modelKey: 'old-image-model', params: { aspect_ratio: '1:1' } } }
   expect(projectShotNode(plan, plan.shots[2], nodeOf(), 'keyframe', new Map())).toEqual({})
-  expect(plan.shots[2].keyframe.prompt).toBe('retained')
+  expect(plan.shots[2].inactiveFirstFrameDraft?.prompt).toBe('retained')
 })

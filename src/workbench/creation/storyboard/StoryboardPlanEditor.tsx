@@ -25,6 +25,7 @@ import {
   type PlanIssue,
 } from '../../generationCanvas/agent/storyboardPlanEdits'
 import { isEmptyStoryboardPlan, stableShotId, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
+import { hasOpeningGeneratedFrame } from '../../../../electron/shared/storyboard/shotFrames'
 import { isPreviewAspectRatio } from '../../preview/previewAspectRatios'
 import { planDefaultAspect } from '../../generationCanvas/agent/storyboardShotScope'
 import StoryboardAnchorZone from './anchorZone/StoryboardAnchorZone'
@@ -181,7 +182,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
     .filter((card) => card.node && card.visual && card.resultUrl && !card.generating)
     .map((card) => `${card.anchor.id}=${card.resultUrl}`)
     .join('|')
-  const enabledKeyframeSignature = plan?.shots.filter(shot => shot.keyframe?.enabled).map(stableShotId).join('|')
+  const enabledKeyframeSignature = plan?.shots.filter(hasOpeningGeneratedFrame).map(stableShotId).join('|')
   React.useEffect(() => {
     // 只认出图签名、首帧启用状态与方案身份：方案由写口现取，每次编辑都不重跑。
     if (!readyAnchorSignature) return
@@ -310,7 +311,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
     ])
   }
   const placed = rows.length > 0 && rows.every(row => row.exec.node &&
-    (!(row.shot.shotKind !== 'image' && row.shot.keyframe?.enabled) || row.exec.keyframeNode)) &&
+    (!hasOpeningGeneratedFrame(row.shot) || row.exec.keyframeNode)) &&
     anchorCards.every(card => card.anchor.carrier === 'text' || card.anchor.referenceUrl || card.anchor.referenceSourceNodeId || card.node)
   const onPlaceOnCanvas = (): void => {
     if (placed) {

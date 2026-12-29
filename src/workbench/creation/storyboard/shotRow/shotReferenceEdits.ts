@@ -6,6 +6,7 @@ import { notify } from '../../../../ui/notificationPolicy'
 import { clipReferenceName, dedupeChipNames } from '../../../assets/referenceNames'
 import { referenceSlotAccept } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
+import { openingGeneratedFramePlan, patchOpeningGeneratedFrame, type FrameImagePlan } from '../../../../../electron/shared/storyboard/shotFrames'
 import type { PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import { followMentions, modeTakingReferences, type ReferenceOwner, type ReferenceRow, type RefusedReference } from './shotReferencePlacement'
 import { assertKeyframeReferenceBindings, orderedReferenceUrls, removeReferenceWithMention, type ReferenceBindingMap, type ShotReferencePick } from './shotReferenceSlots'
@@ -85,17 +86,17 @@ export function useKeyframeReferenceHandlers(input: {
   onUpdate: (edit: PlanShotEdit) => PlanShot | null
 }) {
   const notice = useReferenceNotice()
-  const editKeyframe = (edit: (latestKeyframe: NonNullable<PlanShot['keyframe']>) => Partial<NonNullable<PlanShot['keyframe']>>) =>
+  const editKeyframe = (edit: (latestKeyframe: FrameImagePlan) => Partial<FrameImagePlan>) =>
     input.onUpdate((latest) => {
-      const current = latest.keyframe ?? { enabled: true }
+      const current: FrameImagePlan = openingGeneratedFramePlan(latest) ?? { prompt: '' }
       const patch = edit(current)
-      return Object.keys(patch).length ? { keyframe: { ...current, ...patch } } : {}
+      return Object.keys(patch).length ? patchOpeningGeneratedFrame(latest, patch) : {}
     })
-  const withModel = (latestKeyframe: NonNullable<PlanShot['keyframe']>, patch: Partial<NonNullable<PlanShot['keyframe']>>) =>
+  const withModel = (latestKeyframe: FrameImagePlan, patch: Partial<FrameImagePlan>) =>
     Object.keys(patch).length && input.resolvedModel.modelKey && !latestKeyframe.modelKey
       ? { ...patch, modelKey: input.resolvedModel.modelKey, modelVendor: input.resolvedModel.modelVendor }
       : patch
-  const evaluateMentions = (latestKeyframe: NonNullable<PlanShot['keyframe']>, nextPrompt: string) => {
+  const evaluateMentions = (latestKeyframe: FrameImagePlan, nextPrompt: string) => {
     const outcome = followMentions(
       input.row,
       { prompt: latestKeyframe.prompt ?? '', referenceBindings: latestKeyframe.referenceBindings, modeId: latestKeyframe.modeId },
@@ -128,13 +129,13 @@ export function useKeyframeReferenceHandlers(input: {
       notice.clear()
       editKeyframe((latestKeyframe) => {
         const outcome = evaluateMentions(latestKeyframe, nextPrompt)
-        return { enabled: true, prompt: nextPrompt, ...withModel(latestKeyframe, outcome.patch) }
+        return { prompt: nextPrompt, ...withModel(latestKeyframe, outcome.patch) }
       })
     },
     refusedMentions: (nextPrompt: string) => {
       const latest = input.onUpdate(() => ({}))
       if (!latest) return []
-      const outcome = evaluateMentions(latest.keyframe ?? { enabled: true }, nextPrompt)
+      const outcome = evaluateMentions(openingGeneratedFramePlan(latest) ?? { prompt: '' }, nextPrompt)
       if (outcome.errorMessage) {
         queueMicrotask(() => notice.show(outcome.errorMessage))
         return outcome.errorUrls

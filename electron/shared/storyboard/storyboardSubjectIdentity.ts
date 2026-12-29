@@ -1,4 +1,5 @@
 import type { PlanAnchor, PlanShot, StoryboardPlan } from './storyboardPlan'
+import { collectShotFrameAutoReferenced, collectShotFrameBindings } from './shotFrames'
 import { planDefaultAspect } from './storyboardShotScope'
 
 /**
@@ -59,7 +60,7 @@ type PlanSubjects = Pick<StoryboardPlan, 'anchors' | 'shots'>
 
 type SubjectIds = {
   anchors: readonly Pick<PlanAnchor, 'id' | 'referenceBindings'>[]
-  shots: readonly Pick<PlanShot, 'shotId' | 'index' | 'referenceBindings' | 'autoReferenced'>[]
+  shots: readonly Pick<PlanShot, 'shotId' | 'index' | 'shotKind' | 'referenceBindings' | 'autoReferenced' | 'frames' | 'inactiveFirstFrameDraft'>[]
 }
 
 function takenIds(plan: SubjectIds): Set<string> {
@@ -72,6 +73,8 @@ function takenIds(plan: SubjectIds): Set<string> {
   }
   for (const shot of plan.shots) {
     for (const id of shot.autoReferenced ?? []) taken.add(id)
+    for (const binding of collectShotFrameBindings(shot)) if (binding.anchorId) taken.add(binding.anchorId)
+    for (const id of collectShotFrameAutoReferenced(shot)) taken.add(id)
   }
   return taken
 }

@@ -77,23 +77,25 @@ describe('autoReferenceShot', () => {
 
 describe('autoReferencePlan', () => {
   it('old ungenerated keyframe receives visible bindings using the image model, and generated keyframes stay untouched', () => {
-    const row = shot({ keyframe: { enabled: true, prompt: '林薇回头' }, modeId: 't2v' })
+    const row = shot({ frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '林薇回头' } }], modeId: 't2v' })
     const plan: StoryboardPlan = { title: 'Scene', anchors: [{ id: LINWEI.anchorId, name: LINWEI.name, kind: 'character', carrier: 'visual', description: '' }], shots: [row] }
     const anchorNode = { id: 'anchor-linwei', kind: 'image' as const, position: { x: 0, y: 0 }, title: LINWEI.name,
       meta: { storyboardDesignId: 'design', anchorId: LINWEI.anchorId }, status: 'success' as const,
       result: { id: 'r-linwei', type: 'image' as const, url: LINWEI.url, createdAt: 1 } }
     const defaults = { modelKey: 'gpt-image-2', modelVendor: 'apimart', modeId: 't2i' }
     const next = autoReferenceFromCanvas(plan, 'design', [anchorNode], [], defaults)
-    expect(next.shots[0].keyframe).toMatchObject({ modelKey: defaults.modelKey, modelVendor: defaults.modelVendor,
+    const nextFrame = next.shots[0].frames?.[0]?.source as Extract<NonNullable<PlanShot['frames']>[number]['source'], { kind: 'generate' }>
+    expect(nextFrame).toMatchObject({ modelKey: defaults.modelKey, modelVendor: defaults.modelVendor,
       referenceBindings: { image_ref: [{ url: LINWEI.url, anchorId: LINWEI.anchorId }] } })
-    expect(next.shots[0].keyframe?.prompt).toContain(encodeMention(LINWEI.url))
-    const inheritedPlan: StoryboardPlan = { ...plan, shots: [{ ...row, prompt: `林薇${encodeMention(LINWEI.url)}回头`, keyframe: { enabled: true } }] }
+    expect(nextFrame.prompt).toContain(encodeMention(LINWEI.url))
+    const inheritedPlan: StoryboardPlan = { ...plan, shots: [{ ...row, prompt: `林薇${encodeMention(LINWEI.url)}回头`, frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '' } }] }] }
     const inherited = autoReferenceFromCanvas(inheritedPlan, 'design', [anchorNode], [], defaults)
-    expect(inherited.shots[0].keyframe?.referenceBindings).toEqual(next.shots[0].keyframe?.referenceBindings)
-    expect(inherited.shots[0].keyframe?.prompt).toBe(inheritedPlan.shots[0].prompt)
+    const inheritedFrame = inherited.shots[0].frames?.[0]?.source as Extract<NonNullable<PlanShot['frames']>[number]['source'], { kind: 'generate' }>
+    expect(inheritedFrame.referenceBindings).toEqual(nextFrame.referenceBindings)
+    expect(inheritedFrame.prompt).toBe(inheritedPlan.shots[0].prompt)
     expect(next.shots[0].modeId).toBe('omni')
     expect(next.shots[0].prompt).toBe(`林薇${encodeMention(LINWEI.url)}冲进后巷`)
-    expect(next.shots[0].referenceBindings).toEqual(next.shots[0].keyframe?.referenceBindings)
+    expect(next.shots[0].referenceBindings).toEqual(nextFrame.referenceBindings)
     expect(next.shots[0].autoReferenced).toEqual([LINWEI.anchorId])
     expect(autoReferenceFromCanvas(next, 'design', [anchorNode], [], defaults)).toBe(next)
     expect(autoReferenceFromCanvas(plan, 'design', [anchorNode, { id: 'frame', kind: 'image', position: { x: 0, y: 0 }, title: 'Frame',

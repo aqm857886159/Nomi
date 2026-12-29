@@ -22,6 +22,7 @@ import { useAssetPool, type AssetPool } from '../../../assets/useAssetPool'
 import type { MentionSuggestionItem } from '../../../assets/AssetMentionSuggestionList'
 import type { AnchorCardRuntime } from '../exec/storyboardRowStatus'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
+import { openingGeneratedFramePlan } from '../../../../../electron/shared/storyboard/shotFrames'
 import { shotBindsAnchor } from './shotRowModel'
 import { orderedReferenceUrls, referenceFromAddress, type ShotReferencePick } from './shotReferenceSlots'
 import { useComposerAttachments } from '../../../ai/composer/useComposerAttachments'
@@ -222,15 +223,15 @@ export function useShotRowMentions(
   anchorCards: readonly AnchorCardRuntime[],
   pool: ShotMentionPool,
 ) {
-  const keyframe = shot.keyframe ?? {}
+  const keyframe = openingGeneratedFramePlan(shot) ?? { prompt: '' }
   const keyframeMentionShot: PlanShot = {
     ...shot,
     ...keyframe,
-    keyframe: undefined,
+    frames: undefined,
     referenceBindings: keyframe.referenceBindings,
     prompt: keyframe.prompt ?? '',
   }
   const keyframeMentions = useShotMentionSource(keyframeMentionShot, anchorCards, pool)
-  const shotMentions = useShotMentionSource({ ...shot, keyframe: undefined }, anchorCards, pool)
+  const shotMentions = useShotMentionSource({ ...shot, frames: undefined }, anchorCards, pool)
   return { ...shotMentions, keyframeMentions }
 }

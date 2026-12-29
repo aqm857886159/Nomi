@@ -73,8 +73,9 @@ export function authorInputs(candidate: PlanCandidate, { role, storyboard }: Aut
     candidate = { ...candidate, parameters: { ...candidate.parameters, duration: durationSec } };
   }
   for (const key of Object.keys(kept) as (keyof typeof kept)[]) {
+    const allowedLegacyKeyframe = role !== "anchor" && key === "keyframe" && generationShotKind({ candidate, role }) !== "image";
     if ((key === "keyframe" && generationShotKind({ candidate, role }) === "image")
-      || !(key in (role === "anchor" ? planAnchorSchema : planShotSchema).shape)) {
+      || (!allowedLegacyKeyframe && !(key in (role === "anchor" ? planAnchorSchema : planShotSchema).shape))) {
       delete kept[key];
       clearedParameters.push(key);
     }

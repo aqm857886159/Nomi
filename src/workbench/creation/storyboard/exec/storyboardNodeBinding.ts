@@ -1,6 +1,7 @@
 import type { PresentationTarget } from '../../../../../electron/shared/agentCapabilities/generationPlanSchemas'
 import { CANDIDATE_META_KEYS } from '../../../generationCanvas/agent/candidateNodeMeta'
 import { LEGACY_OMITTED_SHOT_KIND } from '../../../../../electron/shared/storyboard/storyboardPlan'
+import { LEGACY_KEYFRAME_FRAME_ID, openingGeneratedFrame } from '../../../../../electron/shared/storyboard/shotFrames'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { PlanAnchor, PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import { isVisualAnchor } from '../../../generationCanvas/agent/storyboardPromptCompiler'
@@ -41,7 +42,8 @@ function shotNodes(
   const kind = shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND
   return nodes.filter((node) => {
     const meta = metaOf(node)
-    return node.kind === kind && belongsToDesign(node, designId) && meta.shotId === shotId && meta.storyboardKeyframe !== true
+    return node.kind === kind && belongsToDesign(node, designId) && meta.shotId === shotId
+      && meta.storyboardKeyframe !== true && typeof meta.storyboardFrameId !== 'string'
       && !node.regeneratedFrom && !node.derivedFrom
   })
 }
@@ -77,17 +79,36 @@ export function presentationTarget(shotId: string, node: GenerationCanvasNode): 
     ...(node.result?.versionNo !== undefined ? { versionNo: node.result.versionNo } : {}) }
 }
 
-/** 该镜行（图片+视频模式）绑定的首帧图节点。 */
+/** 按 `storyboardDesignId × shotId × storyboardFrameId` 绑定该镜某张生成画面的画布节点；兼容无 `storyboardFrameId` 的旧首帧节点。 */
+export function findShotFrameNode(
+  nodes: readonly GenerationCanvasNode[],
+  designId: string,
+  shot: PlanShot,
+  frameId: string,
+): GenerationCanvasNode | null {
+  const shotId = stableShotId(shot)
+  const byFrameId = preferOriginal(nodes.filter((node) => {
+    const meta = metaOf(node)
+    return belongsToDesign(node, designId) && meta.shotId === shotId && meta.storyboardFrameId === frameId
+  }))
+  if (byFrameId) return byFrameId
+  const openingId = openingGeneratedFrame(shot)?.id ?? LEGACY_KEYFRAME_FRAME_ID
+  if (frameId !== openingId && frameId !== LEGACY_KEYFRAME_FRAME_ID) return null
+  return preferOriginal(nodes.filter((node) => {
+    const meta = metaOf(node)
+    return belongsToDesign(node, designId) && meta.shotId === shotId
+      && meta.storyboardKeyframe === true && meta.storyboardFrameId === undefined
+  }))
+}
+
+/** 该镜行（图片+视频模式）绑定的生成首帧图节点。 */
 export function findShotKeyframeNode(
   nodes: readonly GenerationCanvasNode[],
   designId: string,
   shot: PlanShot,
 ): GenerationCanvasNode | null {
-  const shotId = stableShotId(shot)
-  return preferOriginal(nodes.filter((node) => {
-    const meta = metaOf(node)
-    return belongsToDesign(node, designId) && meta.shotId === shotId && meta.storyboardKeyframe === true
-  }))
+  const frame = openingGeneratedFrame(shot)
+  return findShotFrameNode(nodes, designId, shot, frame?.id ?? LEGACY_KEYFRAME_FRAME_ID)
 }
 
 /** 反过来找：这张卡是哪份分镜的哪一镜。 */

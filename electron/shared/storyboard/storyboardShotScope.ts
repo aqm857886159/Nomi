@@ -1,4 +1,5 @@
 import type { PlanModelChoice, PlanShot, StoryboardPlan } from './storyboardPlan'
+import { openingGeneratedFramePlan } from './shotFrames'
 import { storyboardProfileForKey } from './storyboardProfiles'
 import { ASPECT_RATIO_SEMANTIC_KEY, aspectRatioControlsOf, aspectRatioParameter, authoredRatioOf, shapeControlKey } from '../aspectRatioValue'
 import { resolveModelArchetype, variantRecordedInMeta } from '../modelArchetypes'
@@ -150,8 +151,8 @@ export function resolveShotParams(plan: StoryboardPlan, shot: PlanShot): Record<
  * 运动落点从第一帧就偏了。所以首帧自己没写时跟这一镜的画幅（这一镜没写再跟整片；首帧模型没有该控件时照样诚实缺席）。
  */
 export function resolveKeyframeParams(plan: StoryboardPlan, shot: PlanShot): Record<string, unknown> {
-  const keyframe = shot.keyframe?.enabled === true ? shot.keyframe : {}
-  return withFilmDefaults(plan, shot, keyframe.params, keyframe)
+  const framePlan = openingGeneratedFramePlan(shot)
+  return withFilmDefaults(plan, shot, framePlan?.params, framePlan ?? {})
 }
 
 function withFilmDefaults(

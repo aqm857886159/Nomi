@@ -2,6 +2,7 @@ import { deriveStoryboardRowRuntimes, type StoryboardRowRuntime } from './storyb
 import { autoReferenceFromCanvas, autoReferencedMode, mentionedAnchorImages } from './storyboardAutoReference'
 import { projectAnchorNode, projectShotNode } from './storyboardProjection'
 import { findAnchorNode, findShotKeyframeNode, findShotNode, storedAnchorImage } from './storyboardNodeBinding'
+import { hasOpeningGeneratedFrame, openingGeneratedFramePlan } from '../../../../../electron/shared/storyboard/shotFrames'
 import { assertKeyframeReferenceBindings, boundUrls } from '../shotRow/shotReferenceSlots'
 import { keyframeNodeModel, resolveKeyframeModel } from '../shotRow/shotRowModel'
 import { ignoredShotAnchors, type IgnoredAnchor } from '../../../generationCanvas/agent/storyboardAnchorPolicy'
@@ -101,7 +102,7 @@ export function existingRowBindings(ctx: StoryboardRowDraftContext, shot: PlanSh
 }
 
 function hasKeyframe(shot: PlanShot): boolean {
-  return shot.shotKind !== 'image' && shot.keyframe?.enabled === true
+  return hasOpeningGeneratedFrame(shot)
 }
 
 /**
@@ -148,7 +149,7 @@ export async function shotRowArgs(ctx: StoryboardRowDraftContext, shot: PlanShot
   if (keyframeEnabled && !hasUsableResult(existing.keyframeNode)) {
     assertKeyframeReferenceBindings(
       resolveKeyframeModel(shot, existing.keyframeNode ? keyframeNodeModel(existing.keyframeNode) : imageDefaults).mode,
-      shot.keyframe?.referenceBindings,
+      openingGeneratedFramePlan(shot)?.referenceBindings,
     )
   }
   const args = storyboardShotToCreateNodesArgs(ctx.plan, shot, {
@@ -346,11 +347,12 @@ export function afterReferenceWave(
         const urls = boundUrls(shot.referenceBindings)
         return cards.filter(card => urls.has(card.url)).map(card => card.anchorId)
       })()
-    if (!hasKeyframe(shot) || !shot.keyframe) return own
-    const frame = !(shot.keyframe.modelKey || keyframeDefaults?.modelKey)
-      ? mentionedAnchorImages({ prompt: shot.keyframe.prompt?.trim() || shot.prompt, autoReferenced: shot.keyframe.autoReferenced }, cards, names).inserted.map(image => image.key)
+    const framePlan = openingGeneratedFramePlan(shot)
+    if (!framePlan) return own
+    const frame = !(framePlan.modelKey || keyframeDefaults?.modelKey)
+      ? mentionedAnchorImages({ prompt: framePlan.prompt?.trim() || shot.prompt, autoReferenced: framePlan.autoReferenced }, cards, names).inserted.map(image => image.key)
       : (() => {
-        const urls = boundUrls(shot.keyframe.referenceBindings)
+        const urls = boundUrls(framePlan.referenceBindings)
         return cards.filter(card => urls.has(card.url)).map(card => card.anchorId)
       })()
     return [...new Set([...own, ...frame])]
@@ -386,7 +388,7 @@ export async function storyboardBatchDrafts(ctx: StoryboardRowDraftContext, sele
     const draft = await anchorCardArgs(ctx, anchor).then((args) => anchorCardDraft(ctx, anchor, args, entries, rowId)).catch(() => null)
     return [rowId, draft ? [draft] : []]
   })
-  const keyframeDefaults = selection.rows.some(({ shot }) => hasKeyframe(shot) && !shot.keyframe?.modelKey)
+  const keyframeDefaults = selection.rows.some(({ shot }) => { const plan = openingGeneratedFramePlan(shot); return Boolean(plan && !plan.modelKey) })
     ? await resolveStoryboardImageDefault().catch(() => undefined)
     : undefined
   const after = { ...ctx, plan: afterReferenceWave(ctx, keyframeDefaults).plan }

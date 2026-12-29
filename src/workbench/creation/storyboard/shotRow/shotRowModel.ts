@@ -7,6 +7,12 @@ import type { ModelOption } from '../../../../config/models'
 import { resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
 import type { ArchetypeMode, ArchetypeReferenceSlot, ModelArchetype } from '../../../../../electron/shared/modelArchetypes/types'
 import type { PlanAnchor, PlanModelChoice, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
+import {
+  collectShotFrameBindings,
+  hasOpeningGeneratedFrame,
+  openingFramePlanOrDraft,
+  type FrameImagePlan,
+} from '../../../../../electron/shared/storyboard/shotFrames'
 import { visualAnchorKindOfPlan } from '../../../../../electron/shared/visualAnchorKind'
 import { slotAsArray } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import { firstFrameEdgeSlot } from '../../../generationCanvas/runner/referenceSlots'
@@ -41,11 +47,11 @@ export function keyframePromptId(shotKey: string): string {
   return `keyframe:${shotKey}`
 }
 
-type KeyframeModelTarget = Pick<NonNullable<PlanShot['keyframe']>, 'modelKey' | 'modelVendor' | 'modeId' | 'variantId'>
+type KeyframeModelTarget = Pick<FrameImagePlan, 'modelKey' | 'modelVendor' | 'modeId' | 'variantId'>
 
 /** Resolve the image prerequisite independently of the video's model. */
 export function resolveKeyframeModel(shot: PlanShot, defaults: KeyframeModelTarget = {}) {
-  const keyframe = shot.keyframe
+  const keyframe = openingFramePlanOrDraft(shot) ?? undefined
   const target = keyframe?.modelKey ? keyframe : defaults
   const modeId = keyframe?.modeId ?? target.modeId
   const variantId = keyframe?.modelKey ? keyframe.variantId : target.variantId
@@ -71,7 +77,8 @@ export function keyframeNodeModel(node: GenerationCanvasNode | null | undefined)
 
 /** 这一行参考列里摆着的绑定，是不是来自这张锚（binding.anchorId）。「引用」只有这一种读法：看得见的绑定。 */
 export function shotBindsAnchor(shot: PlanShot, anchorId: string): boolean {
-  return [...Object.values(shot.referenceBindings ?? {}), ...Object.values(shot.keyframe?.enabled ? shot.keyframe.referenceBindings ?? {} : {})].some((bindings) => Array.isArray(bindings) && bindings.some((binding) => binding?.anchorId === anchorId && Boolean(binding.url)))
+  const shotBindings = Object.values(shot.referenceBindings ?? {}).flatMap((bindings) => (Array.isArray(bindings) ? bindings : []))
+  return [...shotBindings, ...collectShotFrameBindings(shot)].some((binding) => binding?.anchorId === anchorId && Boolean(binding.url))
 }
 
 /**
@@ -94,7 +101,7 @@ export function plannedFirstFrameSlot(
   mode: ArchetypeMode | null | undefined,
   shot: PlanShot,
 ): ArchetypeReferenceSlot | null {
-  if (!mode || shot.shotKind === 'image' || shot.keyframe?.enabled !== true) return null
+  if (!mode || !hasOpeningGeneratedFrame(shot)) return null
   return firstFrameEdgeSlot(mode.slots)
 }
 

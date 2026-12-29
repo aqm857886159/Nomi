@@ -5,6 +5,7 @@ import { useWorkbenchStore } from '../../../workbenchStore'
 import type { RowActionContext } from './storyboardRowActions'
 import { stableProjectAgentJson } from '../../../../../electron/shared/legacyAgentJson'
 import { stableShotId, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import { openingGeneratedFramePlan } from '../../../../../electron/shared/storyboard/shotFrames'
 import type { ReadApproval, RunGraph } from '../../../generationCanvas/runner/runProjectDelivery'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
@@ -25,7 +26,7 @@ export async function syncCanvasAutoReferences(
   isCurrent: () => boolean = () => true,
 ): Promise<void> {
   if (!current) return
-  const defaults = current.shots.some(shot => shot.keyframe?.enabled && !shot.keyframe.modelKey)
+  const defaults = current.shots.some(shot => { const plan = openingGeneratedFramePlan(shot); return Boolean(plan && !plan.modelKey) })
     ? await resolveStoryboardImageDefault()
     : undefined
   if (!isCurrent()) return

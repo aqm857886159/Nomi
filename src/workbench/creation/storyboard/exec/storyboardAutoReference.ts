@@ -5,6 +5,7 @@ import { insertAutoMentions, mentionUrlsInOrder, removeMention, type AutoMention
 import { resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
 import type { ArchetypeMode, ModelArchetype } from '../../../../../electron/shared/modelArchetypes/types'
 import type { PlanReferenceBinding, PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import { openingGeneratedFramePlan, patchOpeningGeneratedFrame } from '../../../../../electron/shared/storyboard/shotFrames'
 import { stableShotId } from '../../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
 import { keyframeNodeModel, resolveKeyframeModel } from '../shotRow/shotRowModel'
@@ -170,21 +171,22 @@ export function autoReferencePlan<P extends StoryboardPlan>(
   const shots = plan.shots.map((shot) => {
     if (settledShotIds.has(stableShotId(shot))) return shot
     let next = autoReferenceShot(shot, ready, knownNames)
-    if (shot.shotKind !== 'image' && shot.keyframe?.enabled) {
+    const framePlan = openingGeneratedFramePlan(shot)
+    if (framePlan) {
       const resolved = resolveKeyframeModel(shot, keyframeModels.get(stableShotId(shot)) ?? keyframeDefaults)
       const target = {
-        ...shot.keyframe,
+        ...framePlan,
         modelKey: resolved.modelKey,
         modelVendor: resolved.modelVendor,
         modeId: resolved.modeId,
         ...(resolved.variantId ? { variantId: resolved.variantId } : {}),
-        prompt: shot.keyframe.prompt?.trim() ? shot.keyframe.prompt : shot.prompt,
+        prompt: framePlan.prompt?.trim() ? framePlan.prompt : shot.prompt,
       }
       const keyframe = autoReferenceTarget(target, ready, knownNames)
-      if (keyframe !== target) next = { ...next, keyframe }
-      else if (!shot.keyframe.prompt?.trim() && next.prompt !== shot.prompt) {
+      if (keyframe !== target) next = { ...next, ...patchOpeningGeneratedFrame(next, keyframe) }
+      else if (!framePlan.prompt?.trim() && next.prompt !== shot.prompt) {
         // An inherited opening prompt must not pick up the video's new mentions.
-        next = { ...next, keyframe: { ...shot.keyframe, prompt: target.prompt } }
+        next = { ...next, ...patchOpeningGeneratedFrame(next, { prompt: target.prompt }) }
       }
     }
     if (next !== shot) changed = true

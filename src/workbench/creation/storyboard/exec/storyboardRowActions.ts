@@ -16,6 +16,7 @@ import type { IgnoredAnchor } from '../../../generationCanvas/agent/storyboardAn
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes/types'
 import type { PlanAnchor, PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import { hasOpeningGeneratedFrame, openingGeneratedFramePlan } from '../../../../../electron/shared/storyboard/shotFrames'
 import { anchorCarriesOwnMaterial, isVisualAnchor } from '../../../generationCanvas/agent/storyboardPromptCompiler'
 import { stableShotId, type PlanCreateNodesArgs } from '../../../generationCanvas/agent/storyboardPlan'
 import { applyCanvasToolCall } from '../../../generationCanvas/agent/applyCanvasToolCall'
@@ -187,7 +188,7 @@ export async function generateShotRow(
   shot: PlanShot,
   mode: ArchetypeMode | null,
 ): Promise<void> {
-  if (ctx.actionGuard && shot.shotKind !== 'image' && shot.keyframe?.enabled) {
+  if (ctx.actionGuard && hasOpeningGeneratedFrame(shot)) {
     await ctx.assertCurrent?.()
     ctx.plan = await ctx.actionGuard.refreshReferences()
     const current = ctx.plan.shots.find(candidate => stableShotId(candidate) === stableShotId(shot))
@@ -267,7 +268,7 @@ export async function rerunShotRowWithFreshRefs(
     return
   }
   const keyframeMode = resolveKeyframeModel(shot, keyframeNodeModel(exec.keyframeNode)).mode
-  assertKeyframeReferenceBindings(keyframeMode, shot.keyframe?.referenceBindings)
+  assertKeyframeReferenceBindings(keyframeMode, openingGeneratedFramePlan(shot)?.referenceBindings)
   await syncShotNodeWithRow(ctx, shot, exec.keyframeNode, 'keyframe', keyframeMode)
   await syncShotNodeWithRow(ctx, shot, exec.node, 'shot', mode)
   const { nodes, edges } = canvasState()
@@ -438,7 +439,7 @@ function storyboardBatchShotUnclaimed(ctx: RowActionContext, shot: PlanShot, app
   if (!approved) return false
   const bound = existingRowBindings(ctx, shot)
   return storyboardNodeRunUnclaimed(bound.shotNode, approved[0])
-    && (!(shot.shotKind !== 'image' && shot.keyframe?.enabled) || storyboardNodeRunUnclaimed(bound.keyframeNode, approved[1]))
+    && (!hasOpeningGeneratedFrame(shot) || storyboardNodeRunUnclaimed(bound.keyframeNode, approved[1]))
 }
 
 /**
@@ -456,7 +457,7 @@ export async function runStoryboardBatch(
   if (rows.length === 0 && !landing?.placementOnly) return 'nothing-to-run'
   if (landing?.placementOnly && rows.every(row => {
     const bound = existingRowBindings(ctx, row.shot)
-    return bound.shotNode && (!(row.shot.shotKind !== 'image' && row.shot.keyframe?.enabled) || bound.keyframeNode)
+    return bound.shotNode && (!hasOpeningGeneratedFrame(row.shot) || bound.keyframeNode)
   }) && ctx.plan.anchors.every(anchor => !isVisualAnchor(anchor) || anchorCarriesOwnMaterial(anchor) || anchorNodeFor(ctx, canvasState().nodes, anchor))) return 'nothing-to-run'
   const project = withProjectAction<ProjectExecutionContext | null>(issued => issued, () => null)
   const projectId = project?.binding.projectId
@@ -535,7 +536,7 @@ export async function runStoryboardBatch(
       ctx.designId,
       canvasState().nodes,
       useGenerationQueueStore.getState().entries,
-      ctx.plan.shots.some(shot => shot.keyframe?.enabled && !shot.keyframe.modelKey) ? await resolveStoryboardImageDefault() : undefined,
+      ctx.plan.shots.some(shot => { const plan = openingGeneratedFramePlan(shot); return Boolean(plan && !plan.modelKey) }) ? await resolveStoryboardImageDefault() : undefined,
     )
   const currentRows = await currentShotRows(ctx, confirmed.rows.map(row => row.shot))
   const stillOwned = (row: StoryboardRowRuntime) =>

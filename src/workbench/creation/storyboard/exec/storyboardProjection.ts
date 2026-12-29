@@ -10,6 +10,7 @@ import { effectiveShotValue, keyframeNodeModel, modelChoiceOnNode, resolveKeyfra
 import type { AgentModelEntry } from '../../../generationCanvas/agent/availableModels'
 import { storedModelName } from '../../../generationCanvas/nodes/storedModelName'
 import { renderShotNodePrompt, renderShotKeyframePrompt, effectiveShotDurationSec, stableShotId, type PlanAnchor, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import { hasOpeningGeneratedFrame, openingGeneratedFramePlan } from '../../../../../electron/shared/storyboard/shotFrames'
 import { shotReferenceMetaPatch } from '../shotRow/shotReferenceSlots'
 import { buildAnchorSheetPrompt, compileShotOutbound } from '../../../generationCanvas/agent/storyboardPromptCompiler'
 import { ANCHOR_META_KEYS } from '../../../../../electron/shared/canvas/anchorBible'
@@ -58,14 +59,15 @@ export function projectShotNode(
   plan: StoryboardPlan, shot: PlanShot, node: GenerationCanvasNode,
   part: 'shot' | 'keyframe', entryByKey: ReadonlyMap<string, AgentModelEntry>, mode?: ArchetypeMode | null,
 ): Partial<GenerationCanvasNode> {
-  if (part === 'keyframe' && (shot.shotKind === 'image' || shot.keyframe?.enabled !== true)) return {}
+  const framePlan = part === 'keyframe' ? openingGeneratedFramePlan(shot) : null
+  if (part === 'keyframe' && !framePlan) return {}
   const isImageShot = shot.shotKind === 'image'
   const fields = part === 'shot' ? overriddenShotFields(node) : []
   const prompt = fields.includes('prompt') ? String(effectiveShotValue(shot, node, 'prompt') ?? '')
     : part === 'shot' ? renderShotNodePrompt(plan, shot) : renderShotKeyframePrompt(plan, shot)
   const meta: Record<string, unknown> = { ...(node.meta || {}) }
   const { modelKey: rowModelKey, modelVendor: rowModelVendor, modeId: chosenModeId, variantId: rowVariantId } =
-    part === 'shot' ? shotModelChoice(shot, node) : modelChoiceOnNode(shot.keyframe ?? {}, node)
+    part === 'shot' ? shotModelChoice(shot, node) : modelChoiceOnNode(framePlan ?? {}, node)
   const rowModeId = part === 'shot' ? chosenModeId : mode?.id ?? chosenModeId
   // 整片默认（画幅…）与行覆盖的合并只有一个口：storyboardShotScope 的 resolver。
   // 这里曾直接读 `shot.params`，于是「继承整片默认」的行写回节点时把画幅丢了——
@@ -150,7 +152,7 @@ export function projectStoryboardDesign(design: Pick<StoryboardDesign, 'id' | 'p
   for (const shot of design.plan.shots) {
     const node = findShotNode(canvas.nodes, design.id, shot)
     if (node && !node.regeneratedFrom && !node.derivedFrom) canvas.updateNode(node.id, projectShotOntoNodeByPlanMode(design.plan, shot, node), { origin: 'storyboard-projection', history: false })
-    const keyframe = shot.shotKind !== 'image' && shot.keyframe?.enabled === true ? findShotKeyframeNode(canvas.nodes, design.id, shot) : null
+    const keyframe = hasOpeningGeneratedFrame(shot) ? findShotKeyframeNode(canvas.nodes, design.id, shot) : null
     if (keyframe && !hasUsableResult(keyframe)) canvas.updateNode(keyframe.id, projectShotOntoNodeByPlanMode(design.plan, shot, keyframe, 'keyframe'), { origin: 'storyboard-projection', history: false })
   }
 }

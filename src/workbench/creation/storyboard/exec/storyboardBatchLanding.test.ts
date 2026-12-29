@@ -223,7 +223,7 @@ it('placement respects the captured project guard across model lookup', async ()
 })
 
 it('placement fills a missing keyframe without duplicating or rewriting its existing shot', async () => {
-  const shot = { index: 1, shotId: 'video', shotKind: 'video' as const, keyframe: { enabled: true }, durationSec: 5, anchorIds: [], prompt: 'Original' }
+  const shot = { index: 1, shotId: 'video', shotKind: 'video' as const, frames: [{ id: 'frame-1', source: { kind: 'generate' as const, prompt: '' } }], durationSec: 5, anchorIds: [], prompt: 'Original' }
   const store = useGenerationCanvasStore.getState()
   const node = store.addNode({ kind: 'video', prompt: 'User edited', meta: { storyboardDesignId: 'design', shotId: 'video' } })
   const before = structuredClone(useGenerationCanvasStore.getState().nodes.find(value => value.id === node.id))
@@ -384,7 +384,7 @@ it('A4 phase boundary writes refreshed references, rebases and derives current s
 it.each(['shot', 'keyframe'] as const)('E4: an actual queued %s is excluded from the storyboard quote without relying on node.status', async step => {
   const queue = useGenerationQueueStore
   queue.setState({ entries: [], batches: {} })
-  const shot: PlanShot = { index: 1, shotId: 'queued-quote', shotKind: step === 'shot' ? 'image' : 'video', durationSec: 2, anchorIds: [], prompt: 'Door', ...(step === 'keyframe' ? { keyframe: { enabled: true } } : {}) }
+  const shot: PlanShot = { index: 1, shotId: 'queued-quote', shotKind: step === 'shot' ? 'image' : 'video', durationSec: 2, anchorIds: [], prompt: 'Door', ...(step === 'keyframe' ? { frames: [{ id: 'frame-1', source: { kind: 'generate' as const, prompt: '' } }] } : {}) }
   const node = useGenerationCanvasStore.getState().addNode({ kind: 'image', meta: { storyboardDesignId: 'design', shotId: shot.shotId, ...(step === 'keyframe' ? { storyboardKeyframe: true } : {}) } })
   queue.getState().enqueueBatch([[node.id]], 'fixture-project')
   const request = vi.fn(async () => false)

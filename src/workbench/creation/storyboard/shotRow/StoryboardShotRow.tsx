@@ -51,6 +51,7 @@ import { storyboardSentAspect } from './storyboardComposerModel'
 import PromptSkeletonSegments from './PromptSkeletonSegments'
 import type { NomiEditorSource } from '../../../common/useNomiRichTextEditor'
 import type { ShotVariant } from './shotVariants'
+import { hasOpeningGeneratedFrame, openingGeneratedFramePlan, setOpeningGeneratedFrameEnabled } from '../../../../../electron/shared/storyboard/shotFrames'
 import { usePromptHistoryCarry } from './promptHistoryCarry'
 import { isClickOnOwnSurface } from '../../../../design/ownSurfaceClick'
 
@@ -193,7 +194,8 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
   const [variantsOpen, setVariantsOpen] = React.useState(false)
   const editorRef = React.useRef<Editor | null>(null)
   const keyframeEditorRef = React.useRef<Editor | null>(null)
-  const keyframe = shot.keyframe ?? {}
+  const keyframe = openingGeneratedFramePlan(shot) ?? { prompt: '' }
+  const keyframeEnabled = hasOpeningGeneratedFrame(shot)
   const keyframeResolved = resolveKeyframeModel(shot, props.keyframeDefaultModel)
   const keyframeMention = props.keyframeMentions
   const keyframeRow: ReferenceRow = {
@@ -358,9 +360,9 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
           <span className="my-0.5 h-px bg-nomi-line-soft" aria-hidden />
           {shot.shotKind !== 'image' ? (
             <DesignSwitch
-              checked={shot.keyframe?.enabled === true}
+              checked={keyframeEnabled}
               label={t('storyboardEditor.keyframeFirst')}
-              onChange={(event) => { const enabled = event.currentTarget.checked; onUpdate((latest) => ({ keyframe: { ...latest.keyframe, enabled, prompt: latest.keyframe?.prompt ?? '' } })) }}
+              onChange={(event) => { const enabled = event.currentTarget.checked; onUpdate((latest) => setOpeningGeneratedFrameEnabled(latest, enabled)) }}
             />
           ) : null}
           {/* 画幅不再住这里：参数面板里「比例」那一组就是它的家（选回整片默认 = 收回覆盖）。 */}
@@ -443,7 +445,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
       ) : null}
 
       {/* 图片+视频镜：首帧图提示词在视频提示词之前（v5 已有，v6 不动这块的语义）。 */}
-      {shot.shotKind !== 'image' && shot.keyframe?.enabled ? (
+      {keyframeEnabled ? (
         <>
           <div className="text-micro text-nomi-ink-40">{t('storyboardEditor.keyframePrompt')}</div>
           <div className="rounded-nomi-sm border border-nomi-line bg-nomi-paper" data-storyboard-keyframe-block>

@@ -73,7 +73,7 @@ describe('storyboardShotToCreateNodesArgs（单行 materialize）', () => {
   })
 
   it('图片+视频镜：首帧图节点按需建；已建过则用真实 id 接 first_frame 边；首帧只拿首帧提示词', () => {
-    const plan = planOf([shotOf({ keyframe: { enabled: true, prompt: '首帧' } })])
+    const plan = planOf([shotOf({ frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '首帧' } }] })])
     const fresh = storyboardShotToCreateNodesArgs(plan, plan.shots[0], { storyboardDesignId: DESIGN })
     expect(fresh.nodes.map((node) => node.clientId)).toEqual(['shot-a-keyframe', 'shot-a'])
     expect(fresh.nodes[0].prompt).toBe('首帧')
@@ -167,7 +167,7 @@ describe('deriveShotRowExec（行状态机）', () => {
    */
   it('只有 image_ref 必填槽的图生视频 + 开了首帧 → 不缺参考、进批量', () => {
     const apimartI2v = SEEDANCE_2_APIMART_ARCHETYPE.modes.find((mode) => mode.id === 'i2v')!
-    const shot = shotOf({ anchorIds: [], keyframe: { enabled: true } })
+    const shot = shotOf({ anchorIds: [], frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '' } }] })
     const exec = deriveShotRowExec({ plan: planOf([shot]), shot, designId: DESIGN, nodes: [], mode: apimartI2v })
     expect(exec.missingSlots).toEqual([])
     expect(exec.status).not.toBe('missing-required')
@@ -221,7 +221,7 @@ describe('deriveShotRowExec（行状态机）', () => {
   })
 
   it('首帧图 recoverable：续查的是首帧图那个节点（不是本体）', () => {
-    const shot = shotOf({ keyframe: { enabled: true, prompt: '首帧' } })
+    const shot = shotOf({ frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '首帧' } }] })
     const kfStuck = nodeOf({
       id: 'n-kf', kind: 'image', status: 'recoverable',
       meta: { storyboardDesignId: DESIGN, shotId: 'shot-a', storyboardKeyframe: true },
@@ -232,7 +232,7 @@ describe('deriveShotRowExec（行状态机）', () => {
   })
 
   it('真失败排在可找回之前：一个 error 一个 recoverable → 行仍是 failed（那一步没出片，只能重跑）', () => {
-    const shot = shotOf({ keyframe: { enabled: true, prompt: '首帧' } })
+    const shot = shotOf({ frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '首帧' } }] })
     const kfFailed = nodeOf({
       id: 'n-kf', kind: 'image', status: 'error', error: '首帧挂了',
       meta: { storyboardDesignId: DESIGN, shotId: 'shot-a', storyboardKeyframe: true },
@@ -242,7 +242,7 @@ describe('deriveShotRowExec（行状态机）', () => {
   })
 
   it('图片+视频镜：首帧图在跑也算 generating', () => {
-    const shot = shotOf({ keyframe: { enabled: true, prompt: '首帧' } })
+    const shot = shotOf({ frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '首帧' } }] })
     const kfRunning = nodeOf({
       id: 'n-kf', kind: 'image', status: 'running',
       meta: { storyboardDesignId: DESIGN, shotId: 'shot-a', storyboardKeyframe: true },
@@ -278,7 +278,7 @@ describe('deriveShotRowExec（行状态机）', () => {
   })
 
   it('参考已变（首帧行）：锚边连在首帧图上 → diff 首帧图的快照', () => {
-    const shot = shotOf({ keyframe: { enabled: true, prompt: '首帧' }, referenceBindings: heroBinding })
+    const shot = shotOf({ frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '首帧' } }], referenceBindings: heroBinding })
     const kfDone = nodeOf({
       id: 'n-kf', kind: 'image',
       result: { id: 'rk', type: 'image', url: 'nomi-local://k.png', createdAt: 1 },

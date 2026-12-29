@@ -13,6 +13,7 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { applySplitSuggestion } from '../../generationCanvas/agent/storyboardStrategy'
 import { editShot, insertShotAt } from '../../generationCanvas/agent/storyboardPlanEdits'
 import { parseStoryboardPlan, storyboardPlanSchema } from '../../../../electron/shared/storyboard/storyboardPlanSchema'
+import { migrateLegacyShotKeyframeInput } from '../../../../electron/shared/storyboard/shotFrames'
 import { patchAgentStoryboardDesign } from './agentStoryboardDesign'
 
 vi.mock('../../project/projectCanvasReadSurface', () => ({
@@ -33,7 +34,17 @@ describe('老项目打开再存，分镜一个字不少', () => {
 
   it.each(oldProjects)('$name', ({ payload }) => {
     const saved = normalizePayload(structuredClone(payload)).storyboardDesignsByDocumentId
-    expect(JSON.stringify(saved)).toBe(JSON.stringify(payload.storyboardDesignsByDocumentId))
+    const expected = Object.fromEntries(Object.entries(payload.storyboardDesignsByDocumentId ?? {}).map(([docId, designs]) => [
+      docId,
+      designs.map((design) => ({
+        ...design,
+        plan: {
+          ...design.plan,
+          shots: design.plan.shots.map((shot) => migrateLegacyShotKeyframeInput(shot)),
+        },
+      })),
+    ]))
+    expect(saved).toEqual(expected)
   })
 })
 
@@ -43,11 +54,11 @@ describe('这一版不认得的格子，改了别处再存还在', () => {
   const [documentId, [design]] = Object.entries(source.storyboardDesignsByDocumentId!)[0] as [string, StoryboardDesign[]]
   const at = { documentId, designId: design!.id }
 
-  /** 更新的版本存下的同一个项目：每一镜多了一格，首帧图里也多了一格。 */
+  /** 更新的版本存下的同一个项目：每一镜多了一格未知字段。 */
   const newer = (): SavedPayload => {
     const payload = structuredClone(source)
     const target = payload.storyboardDesignsByDocumentId![documentId]![0]!
-    target.plan.shots = target.plan.shots.map((shot) => ({ ...shot, ...NEWER, keyframe: { ...shot.keyframe, enabled: true, newerCell: 1 } }))
+    target.plan.shots = target.plan.shots.map((shot) => ({ ...shot, ...NEWER }))
     return payload
   }
   const shotsSaved = () => normalizePayload({ ...structuredClone(source), storyboardDesignsByDocumentId: useWorkbenchStore.getState().storyboardDesignsByDocumentId })
@@ -63,7 +74,7 @@ describe('这一版不认得的格子，改了别处再存还在', () => {
   const ids = design!.plan.shots.map((shot) => shot.shotId!)
   const everyShotKeepsIt = () => {
     for (const shot of shotsSaved().filter((row) => ids.includes(row.shotId!))) {
-      expect(shot).toMatchObject({ ...NEWER, keyframe: { newerCell: 1 } })
+      expect(shot).toMatchObject(NEWER)
     }
   }
 
@@ -85,8 +96,11 @@ describe('这一版不认得的格子，改了别处再存还在', () => {
     for (const shot of plan.shots) {
       expect(shot).not.toHaveProperty('learnedFrom')
       expect(shot).not.toHaveProperty('title')
-      expect(shot.keyframe).not.toHaveProperty('newerCell')
     }
-    expect(storyboardPlanSchema.parse(design!.plan)).toEqual(design!.plan)
+    const migratedDesignPlan = {
+      ...design!.plan,
+      shots: design!.plan.shots.map((shot) => migrateLegacyShotKeyframeInput(shot)),
+    }
+    expect(storyboardPlanSchema.parse(design!.plan)).toEqual(migratedDesignPlan)
   })
 })

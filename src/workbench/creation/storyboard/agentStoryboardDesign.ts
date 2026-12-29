@@ -4,6 +4,7 @@ import { generationShotEnvelopeOf } from '../../../../electron/shared/generation
 import { canvasOfferTarget, landedNodeLive } from '../../capability/landedShotIntent'
 import { checkDraftRows, stamp, type Basis, type DraftRow, type WriteFeedback } from '../../../../electron/shared/agentCapabilities/seenWrite'
 import { planAnchorSchema, planShotSchema, reconcilePlanShotDurations, storyboardPlanSchema } from '../../../../electron/shared/storyboard/storyboardPlanSchema'
+import { migrateLegacyShotKeyframeInput } from '../../../../electron/shared/storyboard/shotFrames'
 import { patchStoryboardSubject, storyboardRows, storyboardPatchBasis, type SavedStoryboardRows, type StoryboardProjection, type StoryboardPatchRead } from '../../../../electron/shared/storyboard/storyboardSubjectAdapter'
 import {
   appendStoryboardSubjects, stableShotId, StoryboardSubjectNotFoundError, type AppendedStoryboardSubject,
@@ -377,7 +378,7 @@ export function extendAgentStoryboardDesign(data: Record<string, unknown>): (Ret
   const subjects: Array<PlanAnchor | PlanShot> = []
   for (const [position, value] of data.subjects.entries()) {
     try {
-      subjects.push(value && typeof value === 'object' && 'description' in value ? planAnchorSchema.parse(value) as PlanAnchor : planShotSchema.parse(value) as PlanShot)
+      subjects.push(value && typeof value === 'object' && 'description' in value ? planAnchorSchema.parse(value) as PlanAnchor : planShotSchema.parse(migrateLegacyShotKeyframeInput(value)) as PlanShot)
     } catch (error) {
       return rejectionOfZod(error, `subjects[${position}]`) ?? (() => { throw error })()
     }

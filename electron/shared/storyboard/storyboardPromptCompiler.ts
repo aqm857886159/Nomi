@@ -1,4 +1,5 @@
 import type { PlanAnchor, PlanReferenceBinding, PlanShot } from './storyboardPlan'
+import { openingGeneratedFramePlan } from './shotFrames'
 import { visualAnchorKindOfPlan } from '../visualAnchorKind'
 
 /**
@@ -117,7 +118,7 @@ export type ShotOutbound = Readonly<{
 }>
 
 export function compileShotOutbound(shot: PlanShot, part: 'shot' | 'keyframe'): ShotOutbound {
-  const target = part === 'keyframe' ? (shot.keyframe?.enabled ? shot.keyframe : undefined) : shot
+  const target = part === 'keyframe' ? (openingGeneratedFramePlan(shot) ?? undefined) : shot
   const referenceBindings = Object.fromEntries(
     Object.entries(target?.referenceBindings ?? {}).map(([slot, bindings]) => [slot, (Array.isArray(bindings) ? bindings : []).filter((binding) => Boolean(binding?.url?.trim()))]),
   )

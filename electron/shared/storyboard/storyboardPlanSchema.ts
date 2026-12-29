@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { LEGACY_OMITTED_SHOT_KIND, type PlanShot, type StoryboardPlan } from './storyboardPlan'
 import { SHOT_FIELDS, planModelChoiceShape, referenceBindingsSchema, storedShape } from './shotFields'
+import { checkShotFrameInvariants, migrateLegacyShotKeyframeInput } from './shotFrames'
 import { jsonTolerantArray } from '../agentCapabilities/jsonArgTolerance'
 import { admitNumber } from '../videoCapabilities/paramValue'
 
@@ -43,15 +44,20 @@ export const planShotSchema = z.object({
 })
 
 /**
- * 存在盘上的一镜：这一版不认得的格子原样留着。以后的版本给一镜加了一格，用户又拿这一版打开、改了别处再存，那一格还在——
- * 以前是读进来那一下就静默剥掉，再存一次就永远没了。只给存盘、读盘和改已有的一行用；助手交来的那一面照旧不留。
+ * 存在盘上的一镜：这一版不认得的格子原样留着，并一次性把旧版 `keyframe` 迁入 `frames` / `inactiveFirstFrameDraft`
+ * 同时校验画面不变量（帧 ID 唯一、首尾与过渡引用有效）。只给存盘、读盘和改已有的一行用；助手交来的那一面照旧不留未知键。
  */
-export const savedShotSchema = planShotSchema
-  .extend({ keyframe: planShotSchema.shape.keyframe.unwrap().passthrough().optional() })
-  .passthrough()
+export const savedShotSchema = z.preprocess(
+  migrateLegacyShotKeyframeInput,
+  planShotSchema.passthrough().superRefine(checkShotFrameInvariants),
+)
 
 /** 助手交来的一镜：不认得的格子不留；镜名还送不到卡上，也不收。 */
 export const authoredShotSchema = planShotSchema.omit({ title: true })
+const parsedAuthoredShotSchema = z.preprocess(
+  migrateLegacyShotKeyframeInput,
+  authoredShotSchema.superRefine(checkShotFrameInvariants),
+)
 
 export const storyboardDraftPlanSchema = z.object({
   title: z.string(),
@@ -75,7 +81,7 @@ export const storyboardDraftPlanSchema = z.object({
 export const planAnchorSchema = draftPlanAnchorSchema.extend({ name: z.string().min(1) })
 export const storyboardPlanSchema = storyboardDraftPlanSchema.extend({
   anchors: jsonTolerantArray(z.array(planAnchorSchema)),
-  shots: jsonTolerantArray(z.array(authoredShotSchema)),
+  shots: jsonTolerantArray(z.array(parsedAuthoredShotSchema)),
   aspectRatio: z.string().min(1).optional(),
 })
 

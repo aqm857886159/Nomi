@@ -50,7 +50,7 @@ vi.mock('../../../generationCanvas/runner/generationNodeExecutor', () => ({ gene
 const shot: PlanShot = {
   index: 1, shotId: 'approved-shot', shotKind: 'video', prompt: 'Approved video', durationSec: 5, anchorIds: [],
   modelKey: 'approval-video', modelVendor: 'approval-fixture', modeId: 'first',
-  keyframe: { enabled: true, prompt: 'Approved frame', modelKey: 'approval-image', modelVendor: 'approval-fixture', modeId: 't2i' },
+  frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: 'Approved frame', modelKey: 'approval-image', modelVendor: 'approval-fixture', modeId: 't2i' } }],
 }
 const plan: StoryboardPlan = { title: 'Original first-frame action', anchors: [], shots: [shot] }
 const context = { initiator: 'user' as const, documentId: 'doc', designId: 'design', plan }
@@ -90,7 +90,7 @@ afterEach(() => { session.dispose(); vi.restoreAllMocks() })
 
 /** Agent 要生成的就是用户那份方案本身；这里只把它改成 Agent 刚写进去的样子。 */
 function agentInput(referenceUrl?: string) {
-  const agentShot: PlanShot = { ...shot, keyframe: { enabled: false },
+  const agentShot: PlanShot = { ...shot, frames: undefined,
     ...(referenceUrl ? { referenceBindings: { first_frame: [{ url: referenceUrl }] } } : {}) }
   useWorkbenchStore.getState().setStoryboardPlan({ ...plan, shots: [agentShot] }, 'doc', 'design')
   return { projectId: 'project-a', designId: 'design', sourceDocumentId: 'doc', shotIds: [shot.shotId!] }

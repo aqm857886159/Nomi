@@ -28,6 +28,7 @@ import { StoryboardPromptHistoryContext } from './shotRow/promptHistoryCarry'
 import StoryboardShotRowPlaceholder from './shotRow/StoryboardShotRowPlaceholder'
 import { planItemMounts, useStoryboardRowFocus } from './storyboardMountPlan'
 import { keyframeNodeModel, keyframePromptId } from './shotRow/shotRowModel'
+import { openingGeneratedFramePlan } from '../../../../electron/shared/storyboard/shotFrames'
 import { useVendorPreferenceOrder } from '../../common/useVendorPreference'
 import { useStoryboardDefaultModel } from './shotRow/useStoryboardDefaultModel'
 import StoryboardShotRow from './shotRow/StoryboardShotRow'
@@ -463,7 +464,10 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
       keyframePromptSource: {
         id: keyframePromptId(shotKey),
         subscribe: planSource.subscribe,
-        getSnapshot: () => planSource.getSnapshot()?.shots.find(candidate => stableShotId(candidate) === shotKey)?.keyframe?.prompt ?? '',
+        getSnapshot: () => {
+          const found = planSource.getSnapshot()?.shots.find(candidate => stableShotId(candidate) === shotKey)
+          return (found ? openingGeneratedFramePlan(found)?.prompt : undefined) ?? ''
+        },
       },
       keyframeDefaultModel: runtime?.exec.keyframeNode?.meta?.modelKey ? keyframeNodeModel(runtime.exec.keyframeNode) : {
         modelKey: imageDefault?.modelKey ?? imageDefault?.value, modelVendor: imageDefault?.vendor,

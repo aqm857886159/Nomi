@@ -117,27 +117,28 @@ beforeEach(() => {
 
 describe('一镜发出去的只有行上的提示词和行上看得见的参考图（唯一出口 compileShotOutbound）', () => {
   it('keyframe outbound carries its visible character reference, and an empty keyframe stays valid', () => {
-    const keyframe = { enabled: true, prompt: 'Character at dawn', referenceBindings: { image_ref: [{ url: ROW_REF, anchorId: 'hero' }] } }
-    expect(compileShotOutbound({ ...shot, keyframe }, 'keyframe')).toEqual({ prompt: keyframe.prompt, referenceBindings: keyframe.referenceBindings })
-    expect(compileShotOutbound({ ...shot, keyframe: { enabled: true, prompt: keyframe.prompt } }, 'keyframe')).toEqual({ prompt: keyframe.prompt, referenceBindings: {} })
+    const framePlan = { prompt: 'Character at dawn', referenceBindings: { image_ref: [{ url: ROW_REF, anchorId: 'hero' }] } }
+    expect(compileShotOutbound({ ...shot, frames: [{ id: 'frame-1', source: { kind: 'generate', ...framePlan } }] }, 'keyframe')).toEqual({ prompt: framePlan.prompt, referenceBindings: framePlan.referenceBindings })
+    expect(compileShotOutbound({ ...shot, frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: framePlan.prompt } }] }, 'keyframe')).toEqual({ prompt: framePlan.prompt, referenceBindings: {} })
   })
 
   it('keyframe bindings survive plan parsing and unsupported or excessive references refuse materialization', () => {
-    const target: PlanShot = { ...shot, keyframe: { enabled: true, prompt: 'Actor', modelKey: 'gpt-image-2', modelVendor: 'apimart',
-      referenceBindings: { image_ref: [{ url: ROW_REF, anchorId: 'hero' }] } } }
-    expect(storyboardDraftPlanSchema.parse({ ...plan, shots: [target] }).shots[0].keyframe).toEqual(target.keyframe)
+    const target: PlanShot = { ...shot, frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: 'Actor', modelKey: 'gpt-image-2', modelVendor: 'apimart',
+      referenceBindings: { image_ref: [{ url: ROW_REF, anchorId: 'hero' }] } } }] }
+    expect(storyboardDraftPlanSchema.parse({ ...plan, shots: [target] }).shots[0].frames).toEqual(target.frames)
     const frameMode = resolveKeyframeModel(target).mode!
     const max = frameMode.slots.find(candidate => candidate.kind === 'image_ref')!.max!
     const excessive = Array.from({ length: max + 1 }, (_, index) => ({ url: `https://fixture.invalid/ref-${index}.png` }))
-    expect(() => storyboardPlanToCreateNodesArgs({ ...plan, shots: [{ ...target, keyframe: { ...target.keyframe, referenceBindings: { image_ref: excessive } } }] })).toThrow('reference-limit-exceeded')
-    expect(() => storyboardPlanToCreateNodesArgs({ ...plan, shots: [{ ...target, keyframe: { ...target.keyframe, referenceBindings: { video_ref: [{ url: ROW_REF }] } } }] })).toThrow('reference-unsendable')
+    const baseSource = target.frames![0].source as Extract<NonNullable<PlanShot['frames']>[number]['source'], { kind: 'generate' }>
+    expect(() => storyboardPlanToCreateNodesArgs({ ...plan, shots: [{ ...target, frames: [{ id: 'frame-1', source: { ...baseSource, referenceBindings: { image_ref: excessive } } }] }] })).toThrow('reference-limit-exceeded')
+    expect(() => storyboardPlanToCreateNodesArgs({ ...plan, shots: [{ ...target, frames: [{ id: 'frame-1', source: { ...baseSource, referenceBindings: { video_ref: [{ url: ROW_REF }] } } }] }] })).toThrow('reference-unsendable')
   })
 
   it('retains a disabled keyframe draft without compiling it as an active prompt', () => {
-    const keyframe = { enabled: false, prompt: 'saved keyframe draft' }
-    expect(compileShotOutbound({ ...shot, keyframe }, 'keyframe').prompt).toBe(DRAGON)
-    expect(compileShotOutbound({ ...shot, keyframe: { ...keyframe, enabled: true } }, 'keyframe').prompt).toBe(keyframe.prompt)
-    expect(keyframe).toEqual({ enabled: false, prompt: 'saved keyframe draft' })
+    const draft = { prompt: 'saved keyframe draft' }
+    expect(compileShotOutbound({ ...shot, inactiveFirstFrameDraft: draft }, 'keyframe').prompt).toBe(DRAGON)
+    expect(compileShotOutbound({ ...shot, frames: [{ id: 'frame-1', source: { kind: 'generate', ...draft } }] }, 'keyframe').prompt).toBe(draft.prompt)
+    expect(draft).toEqual({ prompt: 'saved keyframe draft' })
   })
 
   it('出口本身：提示词逐字等于行上写的，参考图只有行上摆着的；anchorIds 不参与', () => {
@@ -159,7 +160,11 @@ describe('一镜发出去的只有行上的提示词和行上看得见的参考�
       projectPlanShotsOntoCreatedNodes(plan, (clientId) => applied.clientIdToNodeId?.[clientId] ?? clientId, useGenerationCanvasStore.getState())
     }],
     ['方案编辑后的投影（projectStoryboardDesign）', async (context = ctx, target = shot) => {
-      await materializeShotRow(context, { ...target, prompt: '旧的一句', ...(target.keyframe ? { keyframe: { ...target.keyframe, prompt: 'Old frame', referenceBindings: undefined } } : {}) }, mode)
+      const firstFrame = target.frames?.[0]
+      const staleFrames = firstFrame && firstFrame.source.kind === 'generate'
+        ? [{ ...firstFrame, source: { ...firstFrame.source, prompt: 'Old frame', referenceBindings: undefined } }, ...target.frames!.slice(1)]
+        : undefined
+      await materializeShotRow(context, { ...target, prompt: '旧的一句', ...(staleFrames ? { frames: staleFrames } : {}) }, mode)
       projectStoryboardDesign({ id: 'design', plan: context.plan }, useGenerationCanvasStore.getState())
     }],
   ]
@@ -191,9 +196,9 @@ describe('一镜发出去的只有行上的提示词和行上看得见的参考�
   })
 
   it.each([true, false])('keyframe with references=%s has identical outbound across all six entrances', async withReferences => {
-    const keyframe = { enabled: true, prompt: 'Actor enters', modelKey: 'gpt-image-2', modelVendor: 'apimart',
+    const frameSpec = { prompt: 'Actor enters', modelKey: 'gpt-image-2', modelVendor: 'apimart',
       ...(withReferences ? { referenceBindings: { image_ref: [{ url: ROW_REF, anchorId: 'hero' }] } } : {}) }
-    const target: PlanShot = { ...shot, keyframe }
+    const target: PlanShot = { ...shot, frames: [{ id: 'frame-1', source: { kind: 'generate', ...frameSpec } }] }
     const framePlan = { ...plan, shots: [target] }
     const context = { ...ctx, plan: framePlan }
     useWorkbenchStore.getState().hydrateStoryboardDesigns({ doc: [{ id: 'design', documentId: 'doc', title: plan.title, plan: framePlan, committed: false, status: 'draft', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 }] })
@@ -217,7 +222,7 @@ describe('一镜发出去的只有行上的提示词和行上看得见的参考�
       expect(frame, name).toBeDefined()
       const reference = frame!.meta?.referenceImageUrls
       expect(reference, name).toEqual(withReferences ? [ROW_REF] : [])
-      expect(frame!.prompt, name).toBe(keyframe.prompt)
+      expect(frame!.prompt, name).toBe(frameSpec.prompt)
       const request = priceRequest(frame!, graph)
       expect(request, name).not.toBeNull()
       const ordinary = { ...frame!, meta: { ...frame!.meta, storyboardKeyframe: undefined } }
@@ -233,7 +238,7 @@ describe('一镜发出去的只有行上的提示词和行上看得见的参考�
   })
 
   it.each([true, false])('legacy ungenerated keyframe (explicit model=%s) has the same visible prompt and references on direct materialization and batch refresh', async explicitModel => {
-    const target: PlanShot = { ...shot, keyframe: { enabled: true, prompt: '林薇回头', ...(explicitModel ? { modelKey: 'gpt-image-2', modelVendor: 'apimart' } : {}) } }
+    const target: PlanShot = { ...shot, frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '林薇回头', ...(explicitModel ? { modelKey: 'gpt-image-2', modelVendor: 'apimart' } : {}) } }] }
     const legacy = { ...plan, shots: [target] }
     const context = { ...ctx, plan: legacy }
     useWorkbenchStore.getState().hydrateStoryboardDesigns({ doc: [{ id: 'design', documentId: 'doc', title: plan.title, plan: legacy, committed: false, status: 'draft', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 }] })

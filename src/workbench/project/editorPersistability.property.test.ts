@@ -26,7 +26,7 @@ const EDIT_REGISTRY: Record<string, Transform> = {
   addShot: p => edits.addShot(p),
   insertShotAt: (p, a) => edits.insertShotAt(p, pos(p, a)),
   duplicateShotAt: (p, a) => edits.duplicateShotAt(p, pos(p, a)),
-  updateShotAt: (p, a) => edits.updateShotAt(p, pos(p, a), { prompt: a.text, durationSec: a.sec, modelKey: a.text, modelVendor: a.text, variantId: a.text, params: { text: a.text, number: a.sec }, keyframe: { enabled: true, prompt: a.text, modelKey: a.text, modelVendor: a.text, variantId: a.text } }),
+  updateShotAt: (p, a) => edits.updateShotAt(p, pos(p, a), { prompt: a.text, durationSec: a.sec, modelKey: a.text, modelVendor: a.text, variantId: a.text, params: { text: a.text, number: a.sec }, frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: a.text, modelKey: a.text, modelVendor: a.text, variantId: a.text } }] }),
   moveShot: (p, a) => edits.moveShot(p, pos(p, a), (a.pick + 1) % (p.shots.length || 1)),
 }
 const SCOPE_REGISTRY: Record<string, Transform> = {
