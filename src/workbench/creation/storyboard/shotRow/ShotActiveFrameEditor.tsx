@@ -24,6 +24,7 @@ import { ReferenceNamesContext } from '../../../assets/referenceNames'
 import PromptEditor from '../../../assets/PromptEditor'
 import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
 import ShotReferenceStrip from './ShotReferenceStrip'
+import type { FrameMediaBox } from './shotFrameGeometry'
 import ShotFrameEditorBar, { type PreviousShotTailSource } from './ShotFrameEditorBar'
 import { framePromptId, resolveShotArchetypeMode, type resolveKeyframeModel } from './shotRowModel'
 import { referenceChipNamesOf, useKeyframeReferenceHandlers } from './shotReferenceEdits'
@@ -43,6 +44,7 @@ type Props = {
   frame: ShotFrame
   frameIndex: number
   frameCount: number
+  frameBox?: FrameMediaBox
   aspect: string
   projectId?: string | null
   exec?: ShotRowExec | undefined
@@ -112,6 +114,7 @@ export default function ShotActiveFrameEditor({
   frame,
   frameIndex,
   frameCount,
+  frameBox,
   projectId = null,
   exec,
   frameState,
@@ -234,6 +237,7 @@ export default function ShotActiveFrameEditor({
         frame={frame}
         frameIndex={frameIndex}
         frameCount={frameCount}
+        frameBox={frameBox}
         projectId={projectId}
         imageModelOptions={imageModelOptions}
         defaultImageModel={defaultImageModel}

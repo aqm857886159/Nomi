@@ -1,6 +1,6 @@
 import React from 'react'
 import { useElementWidth } from './useElementWidth'
-import type { StoryboardRowDensity } from './shotFrameGeometry'
+import { visualColumnWidth, type FrameMediaBox, type StoryboardRowDensity } from './shotFrameGeometry'
 
 /**
  * 行的宽 / 窄两档（第二轮版面）。判据只有行的实测宽度（= 行容器的内宽，由容器量一次，见 `useStoryboardRowsDensity`）：
@@ -51,6 +51,23 @@ export function useStoryboardRowDensity(): StoryboardRowDensity {
 /** 行容器的实测内宽（px）；尚未测量到或服务端渲染时为 null。 */
 export function useStoryboardRowWidth(): number | null {
   return React.useContext(StoryboardRowWidthContext)
+}
+
+/**
+ * 内容列（画面条 / 单帧底栏共用）可用宽度，与 `StoryboardRowShell` 网格列宽保持同一份算式，
+ * 避免在行内组件中重复量宽（既满足窗口化 320 镜不变量，也符合 composer-bar-measure 门岗）。
+ */
+export function storyboardContentColumnWidth(
+  rowWidth: number | null,
+  density: StoryboardRowDensity,
+  frameBox: FrameMediaBox = { width: 240, height: 135 },
+): number | null {
+  if (rowWidth === null) return null
+  if (density === 'compact') return Math.max(160, rowWidth - 50)
+  const visualCol = density === 'wide'
+    ? visualColumnWidth(frameBox, false)
+    : Math.round(visualColumnWidth(frameBox, false) * (176 / 240))
+  return Math.max(160, rowWidth - 62 - visualCol)
 }
 
 /** 窄档判据（最窄档也算窄）：只关心「要不要缩」的调用方用它。 */

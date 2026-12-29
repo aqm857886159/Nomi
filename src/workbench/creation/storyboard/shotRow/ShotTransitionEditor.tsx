@@ -55,7 +55,10 @@ export function ShotHeadingBar({
           )}
         >
           {display.isDowngraded
-            ? `${display.totalCount} → ${display.includedCount}`
+            ? t('storyboardEditor.frames.countDowngraded', {
+              sent: display.includedCount,
+              total: display.totalCount,
+            })
             : `${display.totalCount} / ${display.capability.maxFrames}`}
         </span>
       ) : display.totalCount > 0 ? (

@@ -461,6 +461,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
             frame={activeFrame}
             frameIndex={activeFrameIndex}
             frameCount={frameDisplay.totalCount}
+            frameBox={frameBox}
             aspect={aspect}
             projectId={props.projectId ?? null}
             exec={exec}

@@ -1,0 +1,279 @@
+// @vitest-environment jsdom
+import React, { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MantineProvider } from '@mantine/core'
+import type { ModelOption } from '../../../../config/models'
+import { enStoryboardEditor, zhStoryboardEditor } from '../../../../i18n/locales/storyboardEditor'
+import { KLING_4_ARCHETYPE } from '../../../../../electron/shared/videoCapabilities/kling4'
+import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
+import type { ShotFrame } from '../../../../../electron/shared/storyboard/shotFrames'
+import { resolveShotFrameDisplay, resolveTemporalFrameCapability } from '../../../../../electron/shared/storyboard/shotFrameResolver'
+import { ShotHeadingBar } from './ShotTransitionEditor'
+import ShotFrameEditorBar from './ShotFrameEditorBar'
+import { StoryboardRowWidthContext } from './storyboardRowDensity'
+
+let currentLocale: 'zh-CN' | 'en' = 'zh-CN'
+
+function lookupLocale(dict: Record<string, unknown>, path: string, params?: Record<string, unknown>): string {
+  const parts = path.split('.')
+  let node: unknown = dict
+  for (const part of parts) {
+    if (node && typeof node === 'object' && part in (node as Record<string, unknown>)) {
+      node = (node as Record<string, unknown>)[part]
+    } else {
+      node = undefined
+      break
+    }
+  }
+  if (node === undefined && params && typeof params.count === 'number') {
+    const suffix = params.count === 1 ? '_one' : '_other'
+    let pluralNode: unknown = dict
+    for (let i = 0; i < parts.length; i += 1) {
+      const key = i === parts.length - 1 ? `${parts[i]}${suffix}` : parts[i]!
+      if (pluralNode && typeof pluralNode === 'object' && key in (pluralNode as Record<string, unknown>)) {
+        pluralNode = (pluralNode as Record<string, unknown>)[key]
+      } else {
+        pluralNode = undefined
+        break
+      }
+    }
+    node = pluralNode
+  }
+  if (typeof node !== 'string') return path
+  return node.replace(/\{\{(\w+)\}\}/g, (_, k: string) => String(params?.[k] ?? ''))
+}
+
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-i18next')>()),
+  useTranslation: () => ({
+    t: (key: string, params?: Record<string, unknown>) => {
+      if (key.startsWith('storyboardEditor.')) {
+        const dict = currentLocale === 'en' ? enStoryboardEditor : zhStoryboardEditor
+        return lookupLocale(dict as unknown as Record<string, unknown>, key.slice('storyboardEditor.'.length), params)
+      }
+      return key
+    },
+  }),
+}))
+
+const IMAGE_MODELS: ModelOption[] = [
+  { value: 'nano-banana-2', label: 'Nano Banana 2', vendor: 'kie', modelKey: 'nano-banana-2', kind: 'image', meta: { archetypeId: 'nano-banana-2' } },
+]
+
+const SAMPLE_FRAME: ShotFrame = {
+  id: 'frame-1',
+  source: { kind: 'generate', prompt: 'Rainy platform' },
+}
+
+const PREV_TAIL = {
+  shotId: 'shot-0',
+  shotIndex: 0,
+  nodeId: 'node-0',
+  resultId: 'res-0',
+  url: 'https://example.com/tail.png',
+}
+
+let container: HTMLDivElement | null = null
+let root: Root | null = null
+
+beforeEach(() => {
+  currentLocale = 'zh-CN'
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  if (typeof globalThis.ResizeObserver === 'undefined') {
+    globalThis.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver
+  }
+  if (!window.matchMedia) {
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    })
+  }
+  container = document.createElement('div')
+  document.body.appendChild(container)
+  root = createRoot(container)
+})
+
+afterEach(async () => {
+  if (root) {
+    await act(async () => {
+      root?.unmount()
+    })
+  }
+  container?.remove()
+  root = null
+  container = null
+})
+
+describe('分镜多帧计数与单帧底栏收口', () => {
+  it('降级张数与取上镜尾帧文案（中英文）：只发 2 张 / Sends 2 of 5、From previous shot 及完整悬停说明', async () => {
+    const fiveShot: PlanShot = {
+      index: 1,
+      shotId: 'shot-1',
+      title: '雨夜站台',
+      shotKind: 'video',
+      durationSec: 5,
+      anchorIds: [],
+      modelKey: 'kling-v4',
+      modelVendor: 'apimart',
+      modeId: 'i2v',
+      prompt: '推镜',
+      frames: Array.from({ length: 5 }, (_, idx) => ({
+        id: `frame-${idx + 1}`,
+        source: { kind: 'generate', prompt: `第 ${idx + 1} 张` },
+      })),
+    }
+    const display = resolveShotFrameDisplay(fiveShot, resolveTemporalFrameCapability(KLING_4_ARCHETYPE))
+
+    // 中文
+    currentLocale = 'zh-CN'
+    await act(async () => {
+      root!.render(
+        <MantineProvider>
+          <ShotHeadingBar shot={fiveShot} display={display} />
+          <ShotFrameEditorBar
+            frame={SAMPLE_FRAME}
+            frameIndex={0}
+            frameCount={5}
+            imageModelOptions={IMAGE_MODELS}
+            previousShotTail={PREV_TAIL}
+            onPatchGeneratedPlan={() => {}}
+            onPickAsset={() => {}}
+            onUsePreviousTail={() => {}}
+            onSwitchToGenerate={() => {}}
+            onMoveLeft={() => {}}
+            onMoveRight={() => {}}
+            onDeleteFrame={() => {}}
+            onGenerateImage={() => {}}
+          />
+        </MantineProvider>,
+      )
+    })
+    const zhCount = container!.querySelector('[data-storyboard-frame-count="1"]')!
+    expect(zhCount.textContent?.trim()).toBe('只发 2 张')
+    expect(zhCount.getAttribute('title')).toBe('已有 5 张画面，这个模型一次最多收 2 张（本次发 2 张）')
+    const zhPrev = container!.querySelector('[data-shot-frame-prev-tail="true"]')!
+    expect(zhPrev.textContent?.trim()).toBe('取上镜尾帧')
+    expect(zhPrev.getAttribute('aria-description')).toBe('用上一镜的最后一帧')
+
+    // 英文
+    currentLocale = 'en'
+    await act(async () => {
+      root!.render(
+        <MantineProvider>
+          <ShotHeadingBar key="en-h" shot={fiveShot} display={display} />
+          <ShotFrameEditorBar
+            key="en-b"
+            frame={SAMPLE_FRAME}
+            frameIndex={0}
+            frameCount={5}
+            imageModelOptions={IMAGE_MODELS}
+            previousShotTail={PREV_TAIL}
+            onPatchGeneratedPlan={() => {}}
+            onPickAsset={() => {}}
+            onUsePreviousTail={() => {}}
+            onSwitchToGenerate={() => {}}
+            onMoveLeft={() => {}}
+            onMoveRight={() => {}}
+            onDeleteFrame={() => {}}
+            onGenerateImage={() => {}}
+          />
+        </MantineProvider>,
+      )
+    })
+    const enCount = container!.querySelector('[data-storyboard-frame-count="1"]')!
+    expect(enCount.textContent?.trim()).toBe('Sends 2 of 5')
+    expect(enCount.getAttribute('title')).toBe('5 frames authored; this model accepts up to 2 at once (2 sent)')
+    const enPrev = container!.querySelector('[data-shot-frame-prev-tail="true"]')!
+    expect(enPrev.textContent?.trim()).toBe('From previous shot')
+    expect(enPrev.getAttribute('aria-description')).toBe('Use the last frame of the previous shot')
+  })
+
+  it('英文窄底栏永远不折行：放不下时选已有图与取上镜尾帧一起收成纯图标，悬停与读屏保留全名', async () => {
+    currentLocale = 'en'
+    // 窄底栏（1280 窗口开助手面板，行宽约 760px → 内容列约 458px）：不折行，且两颗按钮一起只留图标
+    await act(async () => {
+      root!.render(
+        <MantineProvider>
+          <StoryboardRowWidthContext.Provider value={760}>
+            <ShotFrameEditorBar
+              frame={SAMPLE_FRAME}
+              frameIndex={0}
+              frameCount={5}
+              imageModelOptions={IMAGE_MODELS}
+              previousShotTail={PREV_TAIL}
+              onPatchGeneratedPlan={() => {}}
+              onPickAsset={() => {}}
+              onUsePreviousTail={() => {}}
+              onSwitchToGenerate={() => {}}
+              onMoveLeft={() => {}}
+              onMoveRight={() => {}}
+              onDeleteFrame={() => {}}
+              onGenerateImage={() => {}}
+            />
+          </StoryboardRowWidthContext.Provider>
+        </MantineProvider>,
+      )
+    })
+
+    const bar = container!.querySelector<HTMLElement>('[data-shot-frame-composer-bar="true"]')!
+    expect(bar.className).toContain('flex-nowrap')
+    expect(bar.className).not.toContain('flex-wrap')
+
+    const chooseBtn = container!.querySelector<HTMLElement>('[data-shot-frame-choose-image="true"]')!
+    const prevBtn = container!.querySelector<HTMLElement>('[data-shot-frame-prev-tail="true"]')!
+    expect(chooseBtn.hasAttribute('data-icon-only')).toBe(true)
+    expect(prevBtn.hasAttribute('data-icon-only')).toBe(true)
+    expect(chooseBtn.textContent?.trim()).toBe('')
+    expect(prevBtn.textContent?.trim()).toBe('')
+    expect(chooseBtn.getAttribute('aria-label')).toBe('Choose image')
+    expect(chooseBtn.getAttribute('aria-description')).toBe('Choose image')
+    expect(prevBtn.getAttribute('aria-label')).toBe('From previous shot')
+    expect(prevBtn.getAttribute('aria-description')).toBe('Use the last frame of the previous shot')
+
+    // 宽底栏（行宽 1050px → 内容列约 748px）：两颗按钮一起展开显示完整文字
+    await act(async () => {
+      root!.render(
+        <MantineProvider>
+          <StoryboardRowWidthContext.Provider value={1050}>
+            <ShotFrameEditorBar
+              key="wide"
+              frame={SAMPLE_FRAME}
+              frameIndex={0}
+              frameCount={5}
+              imageModelOptions={IMAGE_MODELS}
+              previousShotTail={PREV_TAIL}
+              onPatchGeneratedPlan={() => {}}
+              onPickAsset={() => {}}
+              onUsePreviousTail={() => {}}
+              onSwitchToGenerate={() => {}}
+              onMoveLeft={() => {}}
+              onMoveRight={() => {}}
+              onDeleteFrame={() => {}}
+              onGenerateImage={() => {}}
+            />
+          </StoryboardRowWidthContext.Provider>
+        </MantineProvider>,
+      )
+    })
+    const wideChoose = container!.querySelector<HTMLElement>('[data-shot-frame-choose-image="true"]')!
+    const widePrev = container!.querySelector<HTMLElement>('[data-shot-frame-prev-tail="true"]')!
+    expect(wideChoose.hasAttribute('data-icon-only')).toBe(false)
+    expect(widePrev.hasAttribute('data-icon-only')).toBe(false)
+    expect(wideChoose.textContent?.trim()).toBe('Choose image')
+    expect(widePrev.textContent?.trim()).toBe('From previous shot')
+  })
+})

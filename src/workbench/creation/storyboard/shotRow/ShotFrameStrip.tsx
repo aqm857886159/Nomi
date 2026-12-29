@@ -12,8 +12,8 @@ import { NomiLoadingMark, WorkbenchButton, WorkbenchIconButton, WorkbenchMenu, t
 import { shouldReduceMotion } from '../../../../design/motion'
 import { cn } from '../../../../utils/cn'
 import type { ShotFrameExecState } from '../exec/storyboardRowStatus'
-import { visualColumnWidth, type FrameMediaBox } from './shotFrameGeometry'
-import { useStoryboardRowDensity, useStoryboardRowWidth } from './storyboardRowDensity'
+import type { FrameMediaBox } from './shotFrameGeometry'
+import { storyboardContentColumnWidth, useStoryboardRowDensity, useStoryboardRowWidth } from './storyboardRowDensity'
 import type { ResolvedShotFrameDisplay, ResolvedShotFrameItem } from '../../../../../electron/shared/storyboard/shotFrameResolver'
 
 const STRIP_GAP_PX = 6
@@ -115,14 +115,7 @@ export default function ShotFrameStrip({
   const rowWidth = useStoryboardRowWidth()
   const compactThumb = density !== 'wide'
   const { width: thumbWidth, height: thumbHeight } = thumbDimensions(frameBox, compactThumb)
-  const visualCol = density === 'wide'
-    ? visualColumnWidth(frameBox, false)
-    : Math.round(visualColumnWidth(frameBox, false) * (176 / 240))
-  const availableWidth = rowWidth === null
-    ? null
-    : density === 'compact'
-      ? Math.max(160, rowWidth - 50)
-      : Math.max(160, rowWidth - 62 - visualCol)
+  const availableWidth = storyboardContentColumnWidth(rowWidth, density, frameBox)
   const stripLayout = computeFrameStripLayout({ availableWidth, totalCount: display.totalCount, thumbWidth })
   const viewportRef = React.useRef<HTMLDivElement | null>(null)
   const itemRefs = React.useRef<Map<string, HTMLButtonElement>>(new Map())
