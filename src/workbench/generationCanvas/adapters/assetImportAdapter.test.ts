@@ -5,7 +5,7 @@ import { normalizeStoreSnapshot } from '../store/canvasSnapshotNormalizer'
 import { classifyUploadFiles } from '../../assets/uploadClassification'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { clearHistory as __resetGenerationCanvasHistoryForTests } from '../events/canvasPatchHistory'
-import type { WorkbenchAssetDto, UploadWorkbenchAssetMeta } from '../../api/assetUploadApi'
+import { recoverImportedWorkbenchLocalAssetFile, type WorkbenchAssetDto, type UploadWorkbenchAssetMeta } from '../../api/assetUploadApi'
 import { createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSurfaceCoordinator, withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import type { CanvasReadSurfaceBridge } from '../../../../electron/shared/surfacePortBinding'
 import * as capacitySnapshot from '../../assets/storageCapacitySnapshot'
@@ -408,6 +408,21 @@ describe('拖多少进多少（2026-12-24）', () => {
   }
   const fromDisk = (items: WorkbenchAssetDto[], invalid: string[] = []) => ({
     list: vi.fn(async () => ({ items, cursor: null })), missingFiles: vi.fn(async () => invalid),
+  })
+
+  it('shared v1 receipts reject duplicate targets, conflicting siblings and stale originals', async () => {
+    const original = receipt(makeImageFile('one.png'), 1, {})
+    const { contentHash, url, size } = original.data
+    const shared = { nodeId: 'saved', contentHash, url }
+    const claim = { nodeId: 'late', kind: 'image' as const, receiptId: original.id,
+      sourceBytes: size, fileName: 'late.png', sharedOriginal: shared }
+    const sibling = { ...claim, nodeId: 'other' }
+    const used = new Set([original.id, url])
+    const read = (claims: typeof claim[], invalid: string[] = []) =>
+      recoverImportedWorkbenchLocalAssetFile('project-a', claims, used, currentProject().assertCurrent, fromDisk([original], invalid))
+    expect(await read([claim, claim])).toEqual(new Map())
+    expect(await read([claim, { ...sibling, sharedOriginal: { ...shared, nodeId: 'different' } }])).toEqual(new Map())
+    expect(await read([claim, sibling], [url])).toEqual(new Map())
   })
 
   it('45 张卡重开，只接回自己的三份落盘回执，快照和事件尾巴都要收口，正常重开不查不改', async () => {

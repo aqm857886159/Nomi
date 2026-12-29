@@ -1,25 +1,31 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { registerHooks } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, URL } from 'node:url'
+import { renderRobotsTxt, renderSitemap } from '../../scripts/build-marketing-sitemap.mjs'
 import { shared } from '../../scripts/marketing/content.mjs'
 import { loadSiteData } from '../../scripts/marketing/library/data.mjs'
-import { loadPageDates } from '../../scripts/marketing/page-dates.mjs'
-import { computeSitemapEntries } from '../../scripts/marketing/pages.mjs'
+import { siteOutputPlan, sitemapEntriesFor } from '../../scripts/marketing/pages.mjs'
+import { renderHomepage, renderQuickstart } from '../../scripts/marketing/template.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
-const version = loadSiteData().releasedVersion
+const siteData = loadSiteData()
+const version = siteData.releasedVersion
 const canonicalCommunityUrl = shared.discussionUrl
 
 // 手册页 2026-09-28 退役（301 到 /quickstart，见 marketing/_redirects），这份合同只再看还在的核心上手页。
 const pages = [
-  ['marketing/index.html', 'https://nomiaqm.com/'],
-  ['marketing/en/index.html', 'https://nomiaqm.com/en/'],
-  ['marketing/quickstart.html', 'https://nomiaqm.com/quickstart'],
-  ['marketing/en/quickstart.html', 'https://nomiaqm.com/en/quickstart'],
+  ['marketing/index.html', 'https://nomiaqm.com/', () => renderHomepage('zh-CN', shared)],
+  ['marketing/en/index.html', 'https://nomiaqm.com/en/', () => renderHomepage('en', shared)],
+  ['marketing/quickstart.html', 'https://nomiaqm.com/quickstart', () => renderQuickstart('zh-CN', shared)],
+  ['marketing/en/quickstart.html', 'https://nomiaqm.com/en/quickstart', () => renderQuickstart('en', shared)],
 ]
+// 这里只核地址与 SEO 契约；清单由源码展开，真实落盘文件由 check:site 在构建后读取。
+const entries = sitemapEntriesFor(siteOutputPlan(siteData), () => '2026-09-28')
+const sitemap = renderSitemap(shared.siteUrl, entries)
 
 test('public community links resolve to a real GitHub surface', () => {
   const source = [
@@ -30,14 +36,14 @@ test('public community links resolve to a real GitHub surface', () => {
     read('docs/guide/model-connection-en.md'),
   ].join('\n')
   assert.ok(source.includes(canonicalCommunityUrl))
-  for (const file of ['marketing/index.html', 'marketing/en/index.html']) {
-    assert.ok(read(file).includes(canonicalCommunityUrl), file)
+  for (const [file, , renderPage] of pages.slice(0, 2)) {
+    assert.ok(renderPage().includes(canonicalCommunityUrl), file)
   }
 })
 
 test('every indexed public page exposes a complete share and identity contract', () => {
-  for (const [file, canonical] of pages) {
-    const html = read(file)
+  for (const [file, canonical, renderPage] of pages) {
+    const html = renderPage()
     assert.match(html, /<meta name="description" content="[^"]+" \/>/, file)
     assert.ok(html.includes(`<link rel="canonical" href="${canonical}"`), file)
     assert.match(html, /<meta property="og:image:alt" content="[^"]+" \/>/, file)
@@ -53,7 +59,6 @@ test('every indexed public page exposes a complete share and identity contract',
 })
 
 test('sitemap contains only canonical public routes and current update dates', () => {
-  const sitemap = read('marketing/sitemap.xml')
   for (const [, canonical] of pages) assert.match(sitemap, new RegExp(`<loc>${canonical.replaceAll('.', '\\.')}</loc>`))
   assert.doesNotMatch(sitemap, /discussions/)
   assert.doesNotMatch(sitemap, /<loc>https:\/\/nomiaqm\.com\/handbook<\/loc>/, 'the retired handbook route is gone from the sitemap')
@@ -61,30 +66,36 @@ test('sitemap contains only canonical public routes and current update dates', (
 
 test('SEO Observatory public paths all resolve to real generated pages', () => {
   const config = JSON.parse(read('docs/seo/config.json'))
-  const { entries } = computeSitemapEntries({ siteData: loadSiteData(), runtimeFacts: shared, previousDates: loadPageDates(), today: '2026-09-28' })
   const realPaths = new Set(entries.map((entry) => entry.path))
   assert.ok(config.publicPaths.length > 0, 'config.json lists at least one page to audit')
   for (const publicPath of config.publicPaths) assert.ok(realPaths.has(publicPath), `docs/seo/config.json publicPaths ${publicPath} is a real generated page`)
   assert.ok(!config.publicPaths.includes('/handbook'), 'the retired handbook is not in the audited path list')
 })
 
-test('the weekly SEO audit checks every page in the committed sitemap and needs no installed dependencies', async () => {
-  const { loadMarketingPages } = await import('../../scripts/seo/seo-audit.mjs')
-  const listed = (read('marketing/sitemap.xml').match(/<url>/g) || []).length
-  assert.ok(listed > 100, 'the sitemap lists the libraries, not just the four onboarding pages')
-  assert.equal(loadMarketingPages().length, listed)
-  // .github/workflows/seo-radar.yml 不装依赖就直接跑 `pnpm seo:audit`：只要它没有安装步骤，
-  // 这个脚本就只许 import Node 内置模块和一个零依赖的界限文件（给它加了依赖，每周巡检会在 CI 上悄悄变成 ERR_MODULE_NOT_FOUND）。
+test('the weekly SEO audit checks every page in the sitemap and needs no installed dependencies', async () => {
+  assert.ok(entries.length > 100, 'generated sitemap lists the libraries, not just the four onboarding pages')
+  // 周检不安装依赖。用 Node 实际解析入口和预览模块，侧效导入、跨行声明、再导出也要受检。
   if (!/pnpm install/.test(read('.github/workflows/seo-radar.yml'))) {
-    const imports = [...read('scripts/seo/seo-audit.mjs').matchAll(/^import [^\n]* from '([^']+)'/gm)].map((match) => match[1])
-    for (const specifier of imports) assert.ok(specifier.startsWith('node:') || specifier === '../marketing/seo-limits.mjs', `seo-audit.mjs may not import ${specifier} while the radar workflow installs nothing`)
+    const audit = new URL('../../scripts/seo/seo-audit.mjs', import.meta.url)
+    const preview = new URL('./site-preview.mjs', audit)
+    const guard = registerHooks({
+      resolve(specifier, context, nextResolve) {
+        const from = context.parentURL
+        if (from === audit.href || from === preview.href) {
+          const local = from === audit.href && ['../marketing/seo-limits.mjs', './site-preview.mjs'].includes(specifier)
+          assert.ok(local || specifier.startsWith('node:'), `${path.basename(from)} may not import ${specifier} while the radar workflow installs nothing`)
+        }
+        return nextResolve(specifier, context)
+      },
+    })
+    try { await import(audit.href) } finally { guard.deregister() }
     assert.doesNotMatch(read('scripts/marketing/seo-limits.mjs'), /^import /m, 'seo-limits.mjs stays dependency-free')
   }
 })
 
 test('public onboarding links use the final clean routes', () => {
-  for (const file of ['marketing/index.html', 'marketing/en/index.html', 'marketing/quickstart.html', 'marketing/en/quickstart.html']) {
-    const html = read(file)
+  for (const [file, , renderPage] of pages) {
+    const html = renderPage()
     assert.doesNotMatch(html, /(?:href|canonical|og:url)=?["'][^"']*\/(?:quickstart|handbook)\.html/, file)
   }
 })
@@ -97,10 +108,8 @@ test('the retired handbook page and its generator are gone, and the redirect tar
   assert.match(redirects, /^\/handbook\.html\s+\/quickstart\s+301\s*$/m, '/handbook.html redirects to /quickstart')
 })
 
-test('robots.txt explicitly allows search and AI answer crawlers and matches its generator', async () => {
-  const { renderRobotsTxt } = await import('../../scripts/build-marketing-sitemap.mjs')
-  const robots = read('marketing/robots.txt')
-  assert.equal(robots, renderRobotsTxt(shared.siteUrl), 'marketing/robots.txt matches renderRobotsTxt output')
+test('robots.txt explicitly allows search and AI answer crawlers', async () => {
+  const robots = renderRobotsTxt(shared.siteUrl)
   const requiredAgents = [
     'Googlebot',
     'Bingbot',

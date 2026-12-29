@@ -341,7 +341,11 @@ function vendorDeps(input: { platform: string; arch: string; packageJson: string
   return {
     resolvePackageJson: () => input.packageJson,
     // 只认解包副本存在——正是打包后的真实形状：归档里那份对 `execve` 不存在。
-    exists: (candidate: string) => (input.present ?? []).some((suffix) => candidate.endsWith(suffix)),
+    // 统一把反斜杠归成正斜杠再比后缀，避免原生 Windows 下 path.join 产出 `\` 导致误判。
+    exists: (candidate: string) => {
+      const normalized = candidate.replace(/\\/g, '/');
+      return (input.present ?? []).some((suffix) => normalized.endsWith(suffix));
+    },
     platform: input.platform,
     arch: input.arch,
   };
@@ -365,6 +369,17 @@ test('打包后给出的是 app.asar.unpacked 里那份，不是归档里那份'
     platform: 'win32', arch: 'arm64', packageJson: packaged, present: ['vendor/srt-win/arm64/srt-win.exe'],
   }));
   assert.match(windows.windows?.srtWin.path ?? '', /app\.asar\.unpacked\b.*[\\/]srt-win[\\/]arm64[\\/]srt-win\.exe$/);
+
+  // 上级目录名字含 app.asar 前缀（如 app.asar-backup）不得被误改写，只替换完整路径段 app.asar。
+  const backupPrefixed = '/opt/app.asar-backup/resources/app.asar/node_modules/@anthropic-ai/sandbox-runtime/package.json';
+  const backupMac = laneSandboxVendorPaths(vendorDeps({
+    platform: 'darwin', arch: 'arm64', packageJson: backupPrefixed,
+    present: ['vendor/java-proxy-agent/srt-proxy-agent.jar'],
+  }));
+  assert.equal(
+    backupMac.javaAgentJarPath?.replace(/\\/g, '/'),
+    '/opt/app.asar-backup/resources/app.asar.unpacked/node_modules/@anthropic-ai/sandbox-runtime/vendor/java-proxy-agent/srt-proxy-agent.jar',
+  );
 });
 
 test('按平台给：macOS 上不声明一个这辈子不会被打开的路径', () => {
