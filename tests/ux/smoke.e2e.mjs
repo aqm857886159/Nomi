@@ -5,6 +5,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //
 // 用法：pnpm run build && pnpm run test:e2e
 import { launchNomiApp } from "./_launchApp.mjs";
+import { newProjectEntry } from "./_shell.mjs";
 import { checkComposerFixedFooter } from "./_composerFixedFooter.mjs";
 import { addCanvasNodeFromRail } from "./_canvasRail.mjs";
 import { panCanvasUntilInside } from "./_canvasHit.mjs";
@@ -66,24 +67,16 @@ try {
   assert(seed.hasMapping, "(kie, image_to_video) mapping 在位");
 
   // 2) 项目库渲染（渲染 → IPC listProjects → projects/repository 真实数据）
-  // 0 项目 0 可用连接首启时首屏主卡承载唯一主动作（「新建空白项目」降为 default）；已连接时「新建空白项目」为 primary。
   await win.getByText("项目库", { exact: false }).first().waitFor({ timeout: 8000 });
-  const newBlankCard = win.locator('.tc-action-card', { hasText: "新建空白项目" }).first();
-  assert(await newBlankCard.waitFor({ state: "visible" }).then(() => true, () => false), "项目库动作卡片「新建空白项目」可见");
-  const heroCardVisible = await win.locator('[data-library-hero-card]').isVisible().catch(() => false);
-  const newBlankVariant = await newBlankCard.getAttribute('data-variant');
-  assert(
-    heroCardVisible ? newBlankVariant === 'default' : newBlankVariant === 'primary',
-    `空库主动作互斥一致（hero=${heroCardVisible} variant=${newBlankVariant}）`,
-  );
+  assert(await newProjectEntry(win).waitFor({ state: "visible" }).then(() => true, () => false), "项目库「新建项目」可见");
 
   // 3) 开项目 → 工作台画布（开项目 → readProject/资产 → 画布挂载）
-  // 优先打开已有项目卡（不污染库）；空库时走「新建空白项目」。
+  // 优先打开已有项目卡（不污染库）；空库时走「新建项目」。
   const projectCard = win.locator("[data-project-card]").first();
   if ((await projectCard.count()) > 0) {
     await projectCard.click();
   } else {
-    await win.getByText("新建空白项目", { exact: false }).first().click();
+    await newProjectEntry(win).click();
   }
   await win.waitForTimeout(2500);
   // 阶段步骤器上的三个阶段（旧的「去出片」跳转钮 10-08 外壳重设计里按设计删除：真导出在预览页顶栏「导出 MP4」）

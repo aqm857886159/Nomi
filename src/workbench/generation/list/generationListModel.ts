@@ -22,7 +22,9 @@ import {
   deriveStoryboardRowRuntimes,
   type ShotRowStatus,
 } from '../../creation/storyboard/exec/storyboardRowStatus'
+import { storyboardNameNeeded } from '../../../../electron/shared/canvas/storyboardShotLabel'
 import { nodeNamesInOrder } from './nodeFallbackName'
+import { storyboardLabelSource } from './storyboardLabels'
 import { designCommittedNow } from '../../creation/storyboard/exec/storyboardNodeBinding'
 
 /** 卡片怎么画：完整生成卡 / 紧凑工具卡（点了回画布）。素材不成卡。 */
@@ -82,6 +84,7 @@ export type GenerationListModel = {
 }
 
 type GenerationListInput = {
+  projectId?: string | null
   nodes: readonly GenerationCanvasNode[]
   edges: readonly GenerationCanvasEdge[]
   groups: readonly NodeGroup[]
@@ -138,13 +141,13 @@ export function deriveGenerationList(input: GenerationListInput): GenerationList
   const sections: GenerationListSection[] = []
   const allDesigns = Object.values(designsByDocumentId).flat()
 
-  // 编号作用域与 canvas/storyboardShotLabel 同一判据：有镜头的分镜不止一份，名字就带分镜名。
-  const scoped = allDesigns.filter((design) => design.plan.shots.length > 0).length > 1
+  const labelSource = storyboardLabelSource(designsByDocumentId)
 
   // ── 分镜：按方案镜序，只列已落画布的镜头。──
   for (const design of allDesigns) {
     if (!designCommittedNow(design, nodes)) continue
     if (!design.plan.shots.length) continue
+    const scoped = storyboardNameNeeded(labelSource, design.id)
     const runtimes = deriveStoryboardRowRuntimes({
       plan: design.plan,
       designId: design.id,
@@ -153,7 +156,7 @@ export function deriveGenerationList(input: GenerationListInput): GenerationList
       nodes,
     })
     const anchors: GenerationListAnchor[] = []
-    for (const runtime of deriveAnchorCardRuntimes({ plan: design.plan, designId: design.id, nodes })) {
+    for (const runtime of deriveAnchorCardRuntimes({ plan: design.plan, designId: design.id, nodes, projectId: input.projectId })) {
       if (!isVisualAnchor(runtime.anchor)) continue
       if (runtime.node) placed.add(runtime.node.id)
       anchors.push({ key: `${design.id}:${runtime.anchor.id}`, nodeId: runtime.node?.id ?? null, name: runtime.anchor.name, ready: Boolean(runtime.resultUrl) })
@@ -231,6 +234,11 @@ export function findGenerationListCard(model: GenerationListModel, key: string):
     if (card) return card
   }
   return null
+}
+
+/** 列表大详情左轨与 `[` / `]` 键盘切镜共用的可巡检卡片顺序（不含画布专属工具卡）。 */
+export function detailNavigableCards(sections: readonly GenerationListSection[]): GenerationListCard[] {
+  return sections.flatMap((section) => section.cards.filter((card) => card.variant !== 'tool'))
 }
 
 /** 卡片 / 检查器标题：分镜卡用分镜号「镜 03」/「<分镜名> · 镜 03」，其余用节点标题。 */

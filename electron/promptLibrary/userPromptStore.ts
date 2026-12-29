@@ -137,7 +137,7 @@ export function restoreUserPrompt(snapshot: unknown): LibraryPrompt[] {
   return listUserPrompts();
 }
 
-/** 测试用:清内存缓存,下次从盘重读。 */
+/** 测试用:清内存缓存,下次从盘重读。 @internal 只给测试用 */
 export function resetUserPromptCache(): void {
   cache = null;
 }

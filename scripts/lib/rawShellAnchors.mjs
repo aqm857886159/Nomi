@@ -15,7 +15,7 @@ export const RAW_SHELL_PATTERNS = [
   [/getBy(?:Text|Role|Label)\([^)]*['"](?:项目库|Projects)['"][^)]*\)(?:\.(?:first|last|nth)\([^)]*\))*\.click\(|clickOrFail\(\s*\w+\.getBy(?:Text|Role|Label)\([^)]*['"](?:项目库|Projects)['"]/, 'backToLibrary()'],
   [/\[data-v4-control="(?:collapse|dock-open)"\]/, 'collapseAgentPanel() / ensureAgentPanelOpen()'],
   [/\[data-agent-resident="true"\]\[data-agent-(?:panel|collapsed)="true"\]/, 'AGENT_PANEL / COLLAPSED_SHELL（_shell.mjs 导出）'],
-  [/(?:getByText|getByRole|locator)\([^)]*新建空白项目/, 'newProjectEntry()'],
+  [/(?:getByText|getByRole|locator)\([^)]*新建(?:空白)?项目/, 'newProjectEntry()'],
   // 画布底部（拍板稿 Main 板，2026-10-10 用户看真 App 指出加节点条还在左侧、缩放没收紧）：位置一变，这些选择器 / 控件名同时悬空。
   [/generation-canvas-v2-toolbar(?!__node-menu)|generation-canvas-v2__(?:zoom-bar|navigation-stack)/, 'canvasAddBar() / canvasFitViewButton() / CANVAS_* 常量（_shell.mjs）'],
   [/getBy(?:Role|Label)\([^)]*(?:适应视图|Fit view|重置视图|Reset view|缩放比例|Zoom level|画布操作|Canvas controls|画框|Draw Frame)/, 'canvasFitView / canvasResetView / canvasZoomSlider / canvasControlsHelpTrigger…（_shell.mjs）'],
@@ -44,9 +44,7 @@ export const RAW_SHELL_EXEMPT = new Map([
   ['tests/ux/full-walk/pageProbe.mjs', '页内探针：整段在浏览器里 evaluate，拿不到 Node 侧 import'],
   ['tests/ux/first-launch-system-locale.walk.mjs', '专门验空库首屏随系统语言出哪种文案：newProjectEntry 中英都认，会让这条断言失去判别力'],
   ['tests/ux/library-language-switcher.walk.mjs', '专门验库页切语言后的文案：同上，不能用中英都认的助手'],
-  ['tests/ux/pr720-language-switch-mid-session.walk.mjs', '专门验会话中切语言后库页文案：同上'],
   ['tests/ux/smoke.e2e.mjs', '专门验空库首屏主入口动作卡片本身（data-variant=primary），不是借它进项目'],
-  ['tests/ux/memory.e2e.mjs', 'CDP 裸页面脚本，没有 Playwright locator，点按钮靠页内 DOM 脚本'],
 ])
 
 /**

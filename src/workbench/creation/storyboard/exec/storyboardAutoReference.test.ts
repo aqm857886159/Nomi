@@ -16,6 +16,25 @@ function shot(over: Partial<PlanShot> = {}): PlanShot {
 }
 
 describe('autoReferenceShot', () => {
+  it('新补的参考按方案排，保留手工顺序，满槽也不挤掉用户的图', () => {
+    const store = { anchorId: 'a-store', name: '旧书店', url: 'nomi-local://asset/store.jpg' }
+    const ready = [LINWEI, store]
+    const manual = [{ url: 'nomi-local://asset/z.jpg' }, { url: 'nomi-local://asset/a.jpg' }]
+    const before = shot({ modelKey: 'gpt-image-2', modelVendor: 'apimart', modeId: 'i2i', prompt: '林薇走进旧书店',
+      referenceBindings: { image_ref: manual } })
+    const next = autoReferenceShot(before, ready)
+    expect(next.referenceBindings?.image_ref?.map(ref => ref.url)).toEqual([...manual.map(ref => ref.url), LINWEI.url, store.url])
+    expect(before.referenceBindings?.image_ref).toHaveLength(2)
+    const handPlaced = { ...before, prompt: before.prompt + encodeMention(store.url), referenceBindings: { image_ref: [...manual, store] } }
+    expect(autoReferenceShot(handPlaced, ready).referenceBindings?.image_ref).toEqual([...manual, store, LINWEI])
+    const limit = resolveModelArchetype({ modelKey: before.modelKey!, vendorKey: before.modelVendor! }, { variant: EVERY_VARIANT })!
+      .modes.find(mode => mode.id === before.modeId)!.slots.find(slot => slot.kind === 'image_ref')!.max!
+    const full = Array.from({ length: limit }, (_, i) => ({ url: 'nomi-local://asset/' + i + '.jpg' }))
+    const filled = { ...before, referenceBindings: { image_ref: full } }
+    expect(full.length).toBeGreaterThan(0)
+    expect(autoReferenceShot(filled, ready)).toBe(filled)
+  })
+
   it('当前模式收参考图：名字后面补 @，同一张图绑进 image_ref（带锚 id），账本记下', () => {
     const next = autoReferenceShot(shot(), [LINWEI])
     expect(next.prompt).toBe(`林薇${encodeMention(LINWEI.url)}冲进后巷`)
@@ -59,22 +78,25 @@ describe('autoReferenceShot', () => {
 describe('autoReferencePlan', () => {
   it('old ungenerated keyframe receives visible bindings using the image model, and generated keyframes stay untouched', () => {
     const row = shot({ keyframe: { enabled: true, prompt: '林薇回头' }, modeId: 't2v' })
-    const plan: StoryboardPlan = { title: 'Scene', anchors: [{ id: LINWEI.anchorId, name: LINWEI.name, kind: 'character', carrier: 'visual', description: '', referenceUrl: LINWEI.url }], shots: [row] }
+    const plan: StoryboardPlan = { title: 'Scene', anchors: [{ id: LINWEI.anchorId, name: LINWEI.name, kind: 'character', carrier: 'visual', description: '' }], shots: [row] }
+    const anchorNode = { id: 'anchor-linwei', kind: 'image' as const, position: { x: 0, y: 0 }, title: LINWEI.name,
+      meta: { storyboardDesignId: 'design', anchorId: LINWEI.anchorId }, status: 'success' as const,
+      result: { id: 'r-linwei', type: 'image' as const, url: LINWEI.url, createdAt: 1 } }
     const defaults = { modelKey: 'gpt-image-2', modelVendor: 'apimart', modeId: 't2i' }
-    const next = autoReferenceFromCanvas(plan, 'design', [], [], defaults)
+    const next = autoReferenceFromCanvas(plan, 'design', [anchorNode], [], defaults)
     expect(next.shots[0].keyframe).toMatchObject({ modelKey: defaults.modelKey, modelVendor: defaults.modelVendor,
       referenceBindings: { image_ref: [{ url: LINWEI.url, anchorId: LINWEI.anchorId }] } })
     expect(next.shots[0].keyframe?.prompt).toContain(encodeMention(LINWEI.url))
-    const inheritedPlan = { ...plan, shots: [{ ...row, prompt: `林薇${encodeMention(LINWEI.url)}回头`, keyframe: { enabled: true } }] }
-    const inherited = autoReferenceFromCanvas(inheritedPlan, 'design', [], [], defaults)
+    const inheritedPlan: StoryboardPlan = { ...plan, shots: [{ ...row, prompt: `林薇${encodeMention(LINWEI.url)}回头`, keyframe: { enabled: true } }] }
+    const inherited = autoReferenceFromCanvas(inheritedPlan, 'design', [anchorNode], [], defaults)
     expect(inherited.shots[0].keyframe?.referenceBindings).toEqual(next.shots[0].keyframe?.referenceBindings)
     expect(inherited.shots[0].keyframe?.prompt).toBe(inheritedPlan.shots[0].prompt)
     expect(next.shots[0].modeId).toBe('omni')
     expect(next.shots[0].prompt).toBe(`林薇${encodeMention(LINWEI.url)}冲进后巷`)
     expect(next.shots[0].referenceBindings).toEqual(next.shots[0].keyframe?.referenceBindings)
     expect(next.shots[0].autoReferenced).toEqual([LINWEI.anchorId])
-    expect(autoReferenceFromCanvas(next, 'design', [], [], defaults)).toBe(next)
-    expect(autoReferenceFromCanvas(plan, 'design', [{ id: 'frame', kind: 'image', position: { x: 0, y: 0 }, title: 'Frame',
+    expect(autoReferenceFromCanvas(next, 'design', [anchorNode], [], defaults)).toBe(next)
+    expect(autoReferenceFromCanvas(plan, 'design', [anchorNode, { id: 'frame', kind: 'image', position: { x: 0, y: 0 }, title: 'Frame',
       meta: { storyboardDesignId: 'design', shotId: row.shotId, storyboardKeyframe: true },
       result: { id: 'result', type: 'image', url: LINWEI.url, createdAt: 1 } }], [], defaults)).toBe(plan)
   })
@@ -146,4 +168,22 @@ describe('普查：所有档案 × 所有起步模式，@ 与绑定一起成、�
       })
     }
   }
+})
+
+/** 画布 2026-12-26 改成写到名字按 Tab 连、只认「· 定妆」前面那一截、同名只连一张；分镜表这一刀不跟着变，老方案打开不许多出参考。 */
+describe('分镜表还按老规矩：整个卡名对得上才补', () => {
+  const ready = (anchorId: string, name: string) => ({ anchorId, name, url: `nomi-local://asset/${anchorId}.png` })
+  const chip = (anchorId: string) => encodeMention(`nomi-local://asset/${anchorId}.png`)
+
+  it.each([['林夏 · 定妆', '林夏推开门'], ['深夜便利店', '便利店的灯亮着'], ['林夏', '看图1 的人']])('卡叫「%s」、字里写「%s」：不动', (name, prompt) => {
+    const before = shot({ prompt })
+    expect(autoReferenceShot(before, [ready('a', name)])).toBe(before)
+  })
+
+  it('整个卡名写在字里就补；两张卡同名，两张都补（老方案里存着的就是这样）', () => {
+    expect(autoReferenceShot(shot({ prompt: '林夏 · 定妆推开门' }), [ready('a', '林夏 · 定妆')]).prompt).toBe(`林夏 · 定妆${chip('a')}推开门`)
+    const both = autoReferenceShot(shot({ prompt: '陈默回头' }), [ready('a', '陈默'), ready('b', '陈默')])
+    expect(both.prompt).toBe(`陈默${chip('b')}${chip('a')}回头`)
+    expect(both.referenceBindings?.image_ref).toHaveLength(2)
+  })
 })

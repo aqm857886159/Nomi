@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { CHARGE_RISK_DISCLOSURE_EXACT, normalizeForScan, scanDictionaries, scanDictionaryKeys, scanSourceStrings, validateNotMoneyEntries } from './check-i18n-no-cost-claims.mjs'
+import { CHARGE_RISK_DISCLOSURE_EXACT, LOCAL_ONLY_NO_COST_EXACT, normalizeForScan, scanDictionaries, scanDictionaryKeys, scanSourceStrings, validateNotMoneyEntries } from './check-i18n-no-cost-claims.mjs'
 
 const dict = (zh, en = {}) => ({ 'zh-CN': zh, en })
 
@@ -9,8 +9,12 @@ test('词典里出现谈钱断言会红，并带出 key', () => {
   assert.deepEqual(hits.map((h) => `${h.locale}:${h.key}`), ['zh-CN:a.b'])
 })
 test('英文断言同样会红；非金钱 free 只按明确 key 排除', () => {
-  const { hits } = scanDictionaries(dict({ x: '免费图床可能连不上', fixtureFoo: '不花钱' }, { y: 'Nothing was charged', 'taskCenter.exportJob.diskFull': 'Free up space' }), { notMoney: [] })
+  const { hits } = scanDictionaries(dict({ x: '免费图床可能连不上', fixtureFoo: '不花钱' }, { y: 'Nothing was charged', 'director.aspect.free': 'Free' }), { notMoney: [] })
   assert.deepEqual(hits.map((h) => h.key), ['x', 'y'])
+})
+test('英文 free up 是腾出空间，哪个键都放过；free up to 几个是免费送，照红', () => {
+  const { hits } = scanDictionaries(dict({}, { full: 'Not enough disk space. Free up space, then click again.', title: 'Free up', gift: 'Free up to 5 images', mixed: 'Free up space for a free retry' }), { notMoney: [] })
+  assert.deepEqual(hits.map((h) => h.key), ['gift', 'mixed'])
 })
 test('所有界面花钱断言都命中，不再有 Nomi 自有白名单', () => {
   const { hits } = scanDictionaries(dict({ a: '这一步会消耗模型额度', b: '预计消耗 3 额度', e: '这一步会花钱' }, { c: 'Your paid task is not lost', d: 'This request spends model credits', e: 'Payment is required' }), { notMoney: [] })
@@ -69,6 +73,15 @@ test('试跑停止那句：登记的整句绿；「可能」换成「会」、�
   assert.deepEqual(scan(zh, en), [])
   assert.deepEqual(scan(zh.replace('可能', '会'), en.replace('may still', 'will')), ['zh-CN', 'en'])
   assert.deepEqual(scan(zh, en, 'testFailed'), ['zh-CN', 'en'])
+})
+
+test('只在本机做的事可以说「不花钱」：只放行登记键的精确原句，改字、换键都红', () => {
+  const { 'zh-CN': zh, en } = LOCAL_ONLY_NO_COST_EXACT['firstFilm.screen.noAccount']
+  const scan = (zhValue, enValue, leaf = 'noAccount') => scanDictionaries(dict(
+    { firstFilm: { screen: { [leaf]: zhValue } } }, { firstFilm: { screen: { [leaf]: enValue } } })).hits.map((h) => h.locale)
+  assert.deepEqual(scan(zh, en), [])
+  assert.deepEqual(scan('不用注册，不花钱，生成也免费。', en), ['zh-CN'])
+  assert.deepEqual(scan(zh, en, 'lead'), ['zh-CN'])
 })
 
 test('upstream error wording may be explicitly exempted with a reasoned key', () => {

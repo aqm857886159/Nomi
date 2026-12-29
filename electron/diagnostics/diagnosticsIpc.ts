@@ -12,7 +12,7 @@ import { getMainWindow } from "../appWindowRegistry";
 import { assertTrustedSender, assertTrustedUiSender } from "../ipcSenderGuard";
 import { logsDir } from "../logging/logFiles";
 import { logError, logInfo } from "../logging/logger";
-import { getSettingsRoot, getWorkspaceRepositoryDeps } from "../runtimePaths";
+import { downloadsDialogDirectory, getSettingsRoot, getWorkspaceRepositoryDeps } from "../runtimePaths";
 import { projectAgentPartitionKey } from "../shared/projectBinding";
 import { resolveWorkspaceProjectDir } from "../workspace/workspaceRepository";
 import { ensureWorkspaceProjectIdentity } from "../workspace/workspaceProjectIdentity";
@@ -90,7 +90,7 @@ async function exportDiagnosticsBundle(): Promise<DiagnosticsExportResult> {
   // 单参数形态：原生对话框绝不传父窗口（跨线程模态属主 = 输入法闪退根因，
   // 见 electron/nativeDialogParent.invariant.test.ts）。
   const picked = await dialog.showSaveDialog({
-    defaultPath: path.join(app.getPath("downloads"), diagnosticsBundleFileName(now)),
+    defaultPath: path.join(downloadsDialogDirectory(), diagnosticsBundleFileName(now)),
     filters: [{ name: "Zip", extensions: ["zip"] }],
   });
   if (picked.canceled || !picked.filePath) return { ok: false, reason: "canceled" };

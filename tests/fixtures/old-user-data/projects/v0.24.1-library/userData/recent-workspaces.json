@@ -1,0 +1,28 @@
+[
+  {
+    "id": "workspace-389fecbc-e195-46c2-8e97-a7a8d35d6a3e",
+    "name": "Studio Project",
+    "rootPath": "__OLD_USER_ROOT__/home/Studio/Studio Project-my56ug3a-fc398654",
+    "lastOpenedAt": 1798336038737,
+    "missing": false,
+    "source": "native",
+    "nativeRootPath": "__OLD_USER_ROOT__/home/Studio"
+  },
+  {
+    "id": "workspace-9c751453-b853-4c39-937f-a36bd77aaf5f",
+    "name": "External Project",
+    "rootPath": "__OLD_USER_ROOT__/home/Elsewhere/External Project",
+    "lastOpenedAt": 1798336038614,
+    "missing": false,
+    "source": "folder"
+  },
+  {
+    "id": "workspace-7e13d908-061f-4f6f-abfb-b5b349fc531b",
+    "name": "Docs Project",
+    "rootPath": "__OLD_USER_ROOT__/home/Documents/Nomi Projects/Docs Project-my56ufwd-79077760",
+    "lastOpenedAt": 1798336038495,
+    "missing": false,
+    "source": "native",
+    "nativeRootPath": "__OLD_USER_ROOT__/home/Documents/Nomi Projects"
+  }
+]

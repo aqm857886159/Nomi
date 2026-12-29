@@ -59,8 +59,10 @@ type WorkbenchMenuItemBase = {
   label: string
   /** 可选：多数画布菜单有图标，时间轴/侧栏/原稿列表现役就是没有（清单 C9）。 */
   icon?: WorkbenchMenuIcon
-  /** 位于主文案右侧、勾选槽或快捷键左侧的次级附注值（价格、数量等），与键盘快捷键 `shortcut` 分离。 */
-  trailing?: string
+  /** 紧跟在主文案后面的一句灰字，和它同一行（「9:16 抖音、快手」）。 */
+  note?: string
+  /** 位于主文案右侧、勾选槽或快捷键左侧的次级附注（价格、数量、一颗小图标），与键盘快捷键 `shortcut` 分离。 */
+  trailing?: React.ReactNode
   /** 右对齐的快捷键提示。文案由调用方给——平台适配各家写法不同（清单 C10）。 */
   shortcut?: string
   /** 项内第二行灰字说明（现役唯一消费者是框菜单的「解散」）。 */
@@ -108,6 +110,8 @@ type WorkbenchMenuGroup = {
   kind: 'group'
   id: string
   label?: string
+  /** 标题是给人读的一句话（不是一类的名字）时，字重字号另给。 */
+  labelClassName?: string
   items: readonly WorkbenchMenuNode[]
 }
 
@@ -201,6 +205,8 @@ type WorkbenchMenuAnchor =
       point?: never
       anchorRect?: never
       open?: never
+      /** 暂时不让开菜单（开着的收起）。触发按钮要自己写明 `disabled={…}`，否则会被一起禁掉。 */
+      disabled?: boolean
       /** 开合由 Radix 自管；需要知道开没开（如联动高亮）时挂这个。 */
       onOpenChange?: (open: boolean) => void
     }
@@ -208,6 +214,7 @@ type WorkbenchMenuAnchor =
       point: { x: number; y: number }
       anchorRect?: never
       trigger?: never
+      disabled?: never
       /** 受控开合。宿主自己决定什么时候开——原语不抢这个决定。 */
       open: boolean
       onOpenChange: (open: boolean) => void
@@ -216,6 +223,7 @@ type WorkbenchMenuAnchor =
       anchorRect: WorkbenchMenuAnchorRect
       point?: never
       trigger?: never
+      disabled?: never
       open: boolean
       onOpenChange: (open: boolean) => void
     }
@@ -233,8 +241,12 @@ export type WorkbenchContextMenuProps = WorkbenchMenuSkinProps & {
 /** 面板与项的默认皮肤 = 2026-08-20 用户拍板的节点右键菜单那一套。 */
 // max-height 用 Radix 量出来的「这一边还剩多高」：两边都放不下时菜单收高度、里面滚动，而不是被推回去压住锚点。
 // 用 popper 层的变量名——DropdownMenu 与 ContextMenu 各自的别名都映射到它，一处兼容两个 Root。
-const CONTENT_CLASS =
-  'grid gap-0.5 p-[6px] border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-pop max-h-[var(--radix-popper-available-height,100vh)] overflow-y-auto'
+/** 菜单的壳：底色、线、圆角、影子。不是菜单但长得该和菜单一样的小窗（助手的历史）用同一份，不另配颜色。 */
+export const WORKBENCH_MENU_PANEL_CLASS = 'p-[6px] border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-pop'
+const CONTENT_CLASS = cn(
+  'grid gap-0.5 max-h-[var(--radix-popper-available-height,100vh)] overflow-y-auto',
+  WORKBENCH_MENU_PANEL_CLASS,
+)
 const ITEM_CLASS = cn(
   'group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi',
   'font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer',
@@ -247,7 +259,7 @@ const ITEM_CLASS = cn(
 // disabled 态不挂 data-danger，由 data-[disabled] 正常走灰字。
 const DANGER_ITEM_CLASS = 'data-[danger]:text-workbench-danger data-[danger]:[&_svg]:text-workbench-danger'
 const SHORTCUT_CLASS = 'text-nomi-ink-40 tabular-nums'
-const SEPARATOR_CLASS = 'h-px my-1 mx-2 bg-nomi-line'
+export const WORKBENCH_MENU_SEPARATOR_CLASS = 'h-px my-1 mx-2 bg-nomi-line'
 const GROUP_LABEL_CLASS = 'px-2 py-1 text-micro text-workbench-muted select-none'
 /**
  * 分段与单选组的盒子也要是一列 grid，和面板本身同一个间距。项是 `inline-flex`：直接挂在面板（grid）下
@@ -313,6 +325,7 @@ function MenuItemBody({
             )}
           >
             {item.label}
+            {item.note ? <span data-menu-note className="ml-2 font-normal text-nomi-ink-60">{item.note}</span> : null}
           </span>
           {item.description ? (
             <span data-menu-description className="text-micro text-nomi-ink-40">{item.description}</span>
@@ -366,7 +379,7 @@ function renderNodes(nodes: readonly WorkbenchMenuNode[], ctx: RenderContext): R
       return (
         <p.Separator
           key={node.id}
-          className={cn(SEPARATOR_CLASS, ctx.separatorClassName)}
+          className={cn(WORKBENCH_MENU_SEPARATOR_CLASS, ctx.separatorClassName)}
         />
       )
     }
@@ -374,7 +387,7 @@ function renderNodes(nodes: readonly WorkbenchMenuNode[], ctx: RenderContext): R
       return (
         <p.Group key={node.id} className={GROUP_CLASS}>
           {node.label ? (
-            <p.Label data-menu-label className={GROUP_LABEL_CLASS}>{node.label}</p.Label>
+            <p.Label data-menu-label className={cn(GROUP_LABEL_CLASS, node.labelClassName)}>{node.label}</p.Label>
           ) : null}
           {renderNodes(node.items, ctx)}
         </p.Group>
@@ -522,12 +535,13 @@ export function WorkbenchContextMenu({
 /** 按钮下拉（真触发器入口）：Radix 量真按钮、写 `data-state` / `aria-expanded`；键盘开关回按钮，鼠标选一项不强拉程序焦点（免出伪 focus-visible 框）。 */
 function TriggerDropdownMenu({
   trigger,
+  disabled = false,
   onOpenChange,
   side = 'bottom',
   align = 'start',
   gap = 6,
   ...skin
-}: WorkbenchMenuPlacement & WorkbenchMenuSkinProps & { trigger: React.ReactElement; onOpenChange?: (open: boolean) => void }): JSX.Element {
+}: WorkbenchMenuPlacement & WorkbenchMenuSkinProps & { trigger: React.ReactElement; disabled?: boolean; onOpenChange?: (open: boolean) => void }): JSX.Element {
   const [open, setOpen] = React.useState(false)
   const contentRef = React.useRef<HTMLDivElement | null>(null)
   const openedByKeyboardRef = React.useRef(false)
@@ -539,6 +553,12 @@ function TriggerDropdownMenu({
     keyboardCloseRef.current = false
   }, [open])
   const keepMoved = keepFocusMovedByItem(contentRef)
+  // 开着的菜单遇到「不让开了」就收起，恢复可用后不会自己弹回来。
+  React.useEffect(() => {
+    if (!disabled || !open) return
+    setOpen(false)
+    onOpenChange?.(false)
+  }, [disabled, open, onOpenChange])
   return (
     <DropdownMenuPrimitive.Root
       open={open}
@@ -548,7 +568,8 @@ function TriggerDropdownMenu({
       }}
       modal={false}
     >
-      <DropdownMenuPrimitive.Trigger asChild>{trigger}</DropdownMenuPrimitive.Trigger>
+      {/* `disabled` 只挡开菜单；触发按钮自己能不能点，由它自己写明的 `disabled` 说了算。 */}
+      <DropdownMenuPrimitive.Trigger asChild disabled={disabled}>{trigger}</DropdownMenuPrimitive.Trigger>
       <DropdownMenuPrimitive.Portal>
         <DropdownMenuPrimitive.Content
           ref={contentRef}

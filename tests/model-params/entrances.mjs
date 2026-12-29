@@ -1,5 +1,5 @@
 import { buildAgentModelEntries } from '../../src/workbench/generationCanvas/agent/availableModels.ts'
-import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../src/workbench/generationCanvas/agent/plannedNodeMeta.ts'
+import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../electron/shared/canvas/plannedNodeMeta.ts'
 import { buildNodeModelChangePatch } from '../../src/workbench/generationCanvas/nodes/buildNodeModelChangePatch.ts'
 import { applyArchetypeVariantSwitch, applyHumanModeChoice, currentArchetypeVariant } from '../../src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts'
 import { effectiveModeParams } from '../../electron/shared/modelArchetypes/modeParams.ts'
@@ -45,6 +45,13 @@ export function draftRegistry(target) {
   }]))
   return draftRegistries.get(key)
 }
+function agentPatch({ source, target, params }) {
+  const old = shotOf(source, params)
+  const result = previewStoryboardPatchShots(planOf(old), { operation: 'patch_shots', select: { kind: 'all' }, patch: { modelKey: target.row.model.modelKey, modelVendor: target.row.model.vendorKey, shotKind: target.row.model.kind, durationSec: params.duration ?? 5 } })
+  return savedShot(result.nextPlan.shots[0], surface(target.row))
+}
+/** 换镜种（视频↔图片）时，清晰度、时长这些是另一种镜头的参数，清掉不算「改了没说」，不问说明那一格。 */
+export const columnsOf = entrance => entrance.axis === 'kinds' ? ['legal', 'open'] : ['legal', 'explanation', 'open']
 export const entrances = [
   { id: 'canvas-model', axis: 'same-kind-models', batchSize: 1372, readSurface: 'canvas', write({ source, target, params }) {
     const node = { ...createGenerationNode({ id: 'ruler', kind: source.row.model.kind }), meta: metaOf(source, params) }
@@ -84,11 +91,8 @@ export const entrances = [
     const patch = composerWrite(old, source.row.option, props => props.onChange({ kind: 'duration', value: params.duration ?? 5 }))
     return { ...savedShot(updateShotAt(planOf(old), 0, patch).shots[0], target), input: { ...defaults(source.mode), duration: params.duration ?? 5 } }
   } },
-  { id: 'agent-patch', axis: 'models', batchSize: 1250, readSurface: 'storyboard', write({ source, target, params }) {
-    const old = shotOf(source, params)
-    const result = previewStoryboardPatchShots(planOf(old), { operation: 'patch_shots', select: { kind: 'all' }, patch: { modelKey: target.row.model.modelKey, modelVendor: target.row.model.vendorKey, shotKind: target.row.model.kind, durationSec: params.duration ?? 5 } })
-    return savedShot(result.nextPlan.shots[0], surface(target.row))
-  } },
+  { id: 'agent-patch', axis: 'same-kind-models', batchSize: 1250, readSurface: 'storyboard', write: agentPatch },
+  { id: 'agent-patch-kind', axis: 'kinds', batchSize: 1250, readSurface: 'storyboard', write: agentPatch },
   { id: 'agent-node', axis: 'values', batchSize: 256, readSurface: 'canvas', write({ target, params }) {
     const saved = buildPlannedNodeMeta({ modelKey: target.row.model.modelKey, modelVendor: target.row.model.vendorKey, modeId: target.mode.id, variantId: target.variantId, params }, entries)
     if (!saved) throw new Error('seeded model missing from agent entry index')

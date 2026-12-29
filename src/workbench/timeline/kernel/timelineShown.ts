@@ -1,18 +1,26 @@
 import equal from 'fast-deep-equal'
 import { resolveClipAudio } from '../clipAudio'
-import { resolveClipFraming } from '../clipFraming'
+import { cleanFraming, type ClipFramings } from '../clipFraming'
 import { DEFAULT_TEXT_FONT_ID, normalizeTextFontId } from '../textFonts'
 import { resolveOverlayTransform } from '../textLayout'
-import type { TimelineState, TimelineTransition } from '../timelineTypes'
+import type { TimelineState, TimelineTextClip, TimelineTransition } from '../timelineTypes'
 import { collectRenderableTransitionEdges } from '../timelineTransition'
 import type { Item } from './timelineFollow'
 
-// 改没改过，只在这里算：没写的设置和写了默认值是一回事。内核判「没变化」和改动名单都照它。
+// 改没改过，只在这里算：没手调过的黑边会跟随画幅，和手选成一样的不是一回事；几种画幅都比，漏一种就会把改动当成「没变化」。内核判「没变化」和改动名单都照它。
 
-/** 没写的设置补成播放时真用的值。文件里这一版认不出的内容看不见也听不见，不算。 */
+/** 一条字记着自己跟哪一镜，看不见，不算改动。 */
+const shownText = ({ sourceNodeId: _shot, ...item }: Omit<TimelineTextClip, 'unseen'>) =>
+  ({ ...item, ...resolveOverlayTransform(item), ...(item.look && !item.position ? { autoPosition: true } : {}), fontFamily: normalizeTextFontId(item.fontFamily) ?? DEFAULT_TEXT_FONT_ID })
+
+/** 比较时把手调过的黑边归一，没调过的那种画幅不出现。文件里这一版认不出的内容看不见也听不见，不算。 */
 export const shownItem = ({ unseen: _unseen, ...item }: Item) => 'type' in item
-  ? { ...item, framing: resolveClipFraming(item), audio: resolveClipAudio(item.audio, item.endFrame - item.startFrame) }
-  : { ...item, ...resolveOverlayTransform(item), fontFamily: normalizeTextFontId(item.fontFamily) ?? DEFAULT_TEXT_FONT_ID }
+  ? {
+      ...item,
+      framings: Object.fromEntries(Object.entries(item.framings ?? {}).map(([aspect, framing]) => [aspect, cleanFraming(framing)])) as ClipFramings,
+      audio: resolveClipAudio(item.audio, item.endFrame - item.startFrame),
+    }
+  : shownText(item)
 
 /** 接缝上的转场。frames = 播放时真放几帧；放不出来的、硬切没有。 */
 export type Seam = Pick<TimelineTransition, 'fromClipId' | 'toClipId' | 'type'> & { frames?: number }

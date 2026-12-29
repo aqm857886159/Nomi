@@ -9,8 +9,24 @@ import { timelineTimecodePrecise } from '../timeline/timelineTimecode'
 import type { TimelineClip } from '../timeline/timelineTypes'
 import { useWorkbenchStore } from '../workbenchStore'
 import { PreviewStagePlayer } from './PreviewWorkspace'
-import { requestPreviewExport } from './previewExportRequest'
+import { getPreviewExportState, publishPreviewExportState, requestPreviewExport, resetPreviewExportState } from './previewExportRequest'
 import { host, makeAudioClip, makeTimeline, makeVideoClip, mountStage, unmountStage } from './testSupport/previewPlayback.test.utils'
+
+it.each(['preparing', 'converting'] as const)('keeps %s progress off the player and rejects a duplicate request', (status) => {
+  const timeline = makeTimeline({ video: [makeVideoClip()] })
+  useWorkbenchStore.setState({ timeline })
+  mountStage(<PreviewStagePlayer timeline={timeline} aspectRatio="16:9" />)
+  try {
+    const busy = { status, progress: 0.42 }
+    act(() => publishPreviewExportState(busy))
+    expect(host.querySelector('.workbench-preview-player__video')).not.toBeNull()
+    expect(host.querySelector('.workbench-preview-player__export-progress, .workbench-preview-player [role="progressbar"]')).toBeNull()
+    act(() => requestPreviewExport(['16:9']))
+    expect(getPreviewExportState()).toEqual(busy)
+  } finally {
+    act(() => resetPreviewExportState())
+  }
+})
 
 it.each(['en', 'zh-CN'])('lets the full %s export failure list wrap to the available player height', async (locale) => {
   const project = createProjectSessionTestHarness()
@@ -37,7 +53,7 @@ it.each(['en', 'zh-CN'])('lets the full %s export failure list wrap to the avail
     const timeline = makeTimeline({ video: [...video, orphan, missing], audio: [audio] })
     useWorkbenchStore.setState({ workspaceMode: 'preview', timeline })
     mountStage(<PreviewStagePlayer timeline={timeline} aspectRatio="16:9" />)
-    await act(async () => requestPreviewExport())
+    await act(async () => requestPreviewExport(['16:9']))
 
     const name = (clip: TimelineClip) => i18n.t('runtime.export.media.clip', { name: clip.label, time: timelineTimecodePrecise(clip.startFrame, timeline.fps, true) })
     const names = (...clips: TimelineClip[]) => clips.map(name).join(i18n.t('runtime.export.media.separator'))

@@ -49,9 +49,12 @@ export const LANE_ERROR_TEXT_KEY = {
   project_identity_unavailable: 'agentLaneError.project_identity_unavailable',
   project_agent_unavailable: 'agentLaneError.project_agent_unavailable',
   agent_lane_conversation_missing: 'agentLaneError.agent_lane_conversation_missing',
+  agent_lane_conversation_private_access: 'agentLaneError.agent_lane_conversation_private_access',
   agent_lane_conversation_exists: 'agentLaneError.agent_lane_conversation_exists',
   agent_lane_conversation_in_use: 'agentLaneError.agent_lane_conversation_in_use',
   agent_lane_busy_running: 'agentLaneError.agent_lane_busy_running',
+  agent_lane_tidy_nothing: 'agentLaneError.agent_lane_tidy_nothing',
+  agent_lane_tidy_failed: 'agentLaneError.agent_lane_tidy_failed',
   agent_lane_approval_missing: 'agentLaneError.agent_lane_approval_missing',
   agent_lane_execute_failed: 'agentLaneError.agent_lane_execute_failed',
 } as const satisfies Record<LaneErrorCode, TranslationKey>

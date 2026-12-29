@@ -77,16 +77,6 @@
       "kind": "debt"
     },
     {
-      "file": "scripts/agent-facing-tool-names-baseline.json",
-      "gate": "check:agent-facing-tool-names",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/announced-card-rendered-baseline.json",
-      "gate": "check:announced-card",
-      "kind": "debt"
-    },
-    {
       "file": "scripts/boundaries-baseline.json",
       "gate": "check:boundaries",
       "kind": "debt"
@@ -104,11 +94,6 @@
     {
       "file": "scripts/control-copy-baseline.json",
       "gate": "check:controls",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/dangling-tailwind-baseline.json",
-      "gate": "check:dangling-tailwind",
       "kind": "debt"
     },
     {
@@ -187,22 +172,7 @@
       "kind": "debt"
     },
     {
-      "file": "scripts/media-import-owner-baseline.json",
-      "gate": "check:media-import-owner",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/mockup-contracts-baseline.json",
-      "gate": "check:mockup-contracts",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/mockup-contracts-html-baseline.json",
-      "gate": "check:mockup-contracts",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/model-face-baseline.json",
+      "file": "scripts/model-face-baseline/_meta.json",
       "gate": "scripts/check-model-face-frozen.mjs",
       "kind": "debt"
     },
@@ -217,18 +187,8 @@
       "kind": "debt"
     },
     {
-      "file": "scripts/overlay-loc-baseline.json",
-      "gate": "check:tokens",
-      "kind": "capacity"
-    },
-    {
       "file": "scripts/overlay-z-baseline.json",
       "gate": "check:tokens",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/platform-archetypes-baseline.json",
-      "gate": "check:platform-archetypes",
       "kind": "debt"
     },
     {
@@ -245,17 +205,6 @@
       "file": "scripts/real-media-fixture-baseline.json",
       "gate": "check:real-media-fixture",
       "kind": "debt"
-    },
-    {
-      "file": "scripts/root-cause-contract-v1-baseline.json",
-      "gate": "check:root-cause-contracts",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/self-written-loc-baseline.json",
-      "gate": "check:self-written",
-      "kind": "capacity",
-      "note": "maxLoc 默认只许下调；上调须同时附 increases 台账（maxLoc 增量 ≤ lines 合计 ≤ 实测增量）与协调确认记录（self-written-loc-increase）"
     },
     {
       "file": "scripts/semantic-soft-tint-baseline.json",
@@ -288,11 +237,6 @@
       "kind": "debt"
     },
     {
-      "file": "scripts/unmapped-token-baseline.json",
-      "gate": "check:dangling-tailwind",
-      "kind": "debt"
-    },
-    {
       "file": "scripts/vi-waitfor-timeout-baseline.json",
       "gate": "check:test-waits",
       "kind": "debt"
@@ -314,12 +258,12 @@
     },
     {
       "file": "tests/ux/feel-baseline.json",
-      "gate": "check:feel",
+      "gate": "scripts/feel-nightly.mjs",
       "kind": "debt"
     },
     {
       "file": "tests/ux/feel-exemptions.json",
-      "gate": "check:feel",
+      "gate": "scripts/feel-nightly.mjs",
       "kind": "registry"
     },
     {

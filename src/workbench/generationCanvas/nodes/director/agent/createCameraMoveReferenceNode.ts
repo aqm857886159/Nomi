@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 ../../../agent/generationCanvasTools（generationCanvasTools / readGenerationCanvasSnapshot）、../../../agent/trajectoryLayout 的 layoutPlannedNodes、
- *          ../../../model/generationNodeKinds 的 getDefaultCategoryForNodeKind、../../../../../i18n、./cameraMoveBuilder 的 buildCameraMoveScene、
- *          ./cameraMoveVocab 的 CAMERA_SPEED_DURATION、../migration/migrateScene3d 的 migrateScene3DState、../model/directorNodeMeta 的 meta 键
+ *          ../../../model/generationNodeKinds 的 getDefaultCategoryForNodeKind、../../../../../i18n、./cameraMoveBuilder 的 buildCameraMoveProject、
+ *          ./cameraMoveVocab 的 CAMERA_SPEED_DURATION、../model/directorNodeMeta 的 meta 键
  * [OUTPUT]: 对外提供 CAMERA_MOVE_CAPTURE_FPS、cameraMoveFrameCount、CameraMoveAutoCapture、readCameraMoveAutoCapture、createCameraMoveReferenceNode
  * [POS]: director/agent 的「运镜参考建节点」单一真相：AI 工具 create_camera_move（内部 Agent 与对外 MCP 都经 applyCanvasToolCall）调它——
  *        词表 spec → V1 形状运镜场景 → 迁成导演台工程 → 建 director 节点并打 cameraMoveAutoCapture（targetNodeId / fps / frameCount / move）；
@@ -14,9 +14,8 @@ import { generationCanvasTools, readGenerationCanvasSnapshot } from '../../../ag
 import { layoutPlannedNodes } from '../../../agent/trajectoryLayout'
 import type { GenerationCanvasNode } from '../../../model/generationCanvasTypes'
 import { getDefaultCategoryForNodeKind } from '../../../model/generationNodeKinds'
-import { migrateScene3DState } from '../migration/migrateScene3d'
 import { CAMERA_MOVE_AUTO_CAPTURE_META_KEY, DIRECTOR_NODE_KIND, DIRECTOR_PROJECT_META_KEY } from '../model/directorNodeMeta'
-import { buildCameraMoveScene, type CameraMoveSpec } from './cameraMoveBuilder'
+import { buildCameraMoveProject, type CameraMoveSpec } from './cameraMoveBuilder'
 import { CAMERA_SPEED_DURATION } from './cameraMoveVocab'
 import type { CameraMove } from '../../../../../../electron/shared/director/vocab'
 
@@ -54,7 +53,7 @@ export function createCameraMoveReferenceNode(args: CreateCameraMoveReferenceNod
   const { spec, targetNodeId } = args
   const inCtx = args.inCtx ?? (<T>(fn: () => T): T => fn())
   const title = i18n.t('director.agent.cameraMoveReference')
-  const { project } = migrateScene3DState(buildCameraMoveScene(spec), { sceneName: title })
+  const project = buildCameraMoveProject(spec, title)
   const fps = CAMERA_MOVE_CAPTURE_FPS
   const frameCount = cameraMoveFrameCount(spec, fps)
   const existing = readGenerationCanvasSnapshot().nodes

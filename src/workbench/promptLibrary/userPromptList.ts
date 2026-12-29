@@ -80,7 +80,7 @@ export function publishUserPrompts(items: LibraryPrompt[], requestNo: number): b
   return true
 }
 
-/** 仅测试用：回到「没载入过」。订阅者留着（挂着的 hook 不该因为复位丢订阅），并通知它们重读快照。 */
+/** 仅测试用：回到「没载入过」。订阅者留着（挂着的 hook 不该因为复位丢订阅），并通知它们重读快照。 @internal 只给测试用 */
 export function resetUserPromptListForTests(): void {
   issued = 0
   published = 0

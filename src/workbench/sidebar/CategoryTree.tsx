@@ -1,6 +1,6 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BUILTIN_CATEGORIES, getBuiltinCategoryById, type ProjectCategory } from '../project/projectCategories'
+import { BUILTIN_CATEGORIES, categoryDisplayName, type ProjectCategory } from '../project/projectCategories'
 import { showUndoToast } from '../../utils/showUndoToast'
 import { useWorkbenchStore } from '../workbenchStore'
 import { confirmDialog, promptDialog, WorkbenchContextMenu, type WorkbenchMenuNode } from '../../design'
@@ -9,14 +9,21 @@ import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodePro
 import { useCommittedProposal } from '../generationCanvas/agent/proposalUndo'
 import CategoryItem from './CategoryItem'
 import GroupItem from './GroupItem'
+import TreeNameEditor from './TreeNameEditor'
 import NodeItem from './NodeItem'
 import { FOCUS_GENERATION_NODE_EVENT } from '../generationCanvas/nodes/nodeSizing'
 
+export type CategoryTreeActions = { startCategory: () => void }
+
 type Props = {
   categories?: ProjectCategory[]
-  /** 外壳「+」按钮按下的递增信号：每 +1 新建一个顶层分类并进入行内改名。 */
-  createCategoryNonce?: number
+  actionsRef?: React.Ref<CategoryTreeActions>
 }
+
+type Edit =
+  | { kind: 'new-category' }
+  | { kind: 'new-group'; parentId: string }
+  | { kind: 'category' | 'group'; id: string }
 
 /** 分类树右键菜单的皮肤（分类 / 节点 / 子组三种行共用；行本身是触发器，菜单开着时行带打开态）。 */
 const SIDEBAR_MENU_SKIN = {
@@ -30,7 +37,7 @@ const SIDEBAR_MENU_SKIN = {
  * 不含 aside/折叠/标题外壳——外壳由左栏「目录」抽屉（src/ui/app-shell/shell/ShellRail.tsx）提供。
  * 仅在面板展开 + 「分类」tab 激活时挂载，故始终按展开态渲染。
  */
-export default function CategoryTree({ categories, createCategoryNonce = 0 }: Props): JSX.Element {
+export default function CategoryTree({ categories, actionsRef }: Props): JSX.Element {
   const { t } = useTranslation()
   const activeCategoryId = useWorkbenchStore((s) => s.activeCategoryId)
   const setActiveCategoryId = useWorkbenchStore((s) => s.setActiveCategoryId)
@@ -55,8 +62,11 @@ export default function CategoryTree({ categories, createCategoryNonce = 0 }: Pr
   const removeNodeFromGroup = useGenerationCanvasStore((s) => s.removeNodeFromGroup)
   const reorderGroup = useGenerationCanvasStore((s) => s.reorderGroup)
   const [expandedCategoryIds, setExpandedCategoryIds] = React.useState<Set<string>>(() => new Set([activeCategoryId]))
-  const [editingGroupId, setEditingGroupId] = React.useState<string | null>(null)
-  const [editingCategoryId, setEditingCategoryId] = React.useState<string | null>(null)
+  const [edit, setEdit] = React.useState<Edit | null>(null)
+  const cancelEdit = () => setEdit(null)
+  React.useImperativeHandle(actionsRef, () => ({
+    startCategory: () => setEdit({ kind: 'new-category' }),
+  }), [])
 
   const visible = React.useMemo(() => {
     const list = (categories && categories.length ? categories : BUILTIN_CATEGORIES)
@@ -173,14 +183,14 @@ export default function CategoryTree({ categories, createCategoryNonce = 0 }: Pr
     // E.2C-26: 跨分类拖拽 → 创建独立副本 + 5 秒可撤销 toast
     const copied = copyNodeToCategory(nodeId, categoryId)
     if (copied) {
-      const builtin = getBuiltinCategoryById(categoryId)
-      const targetName = builtin ? t(`libraries.sidebar.builtinCategory.${categoryId}` as 'libraries.sidebar.builtinCategory.shots') : categoryId
+      const category = (categories || BUILTIN_CATEGORIES).find((c) => c.id === categoryId)
+      const targetName = categoryDisplayName(category ?? { id: categoryId, name: categoryId })
       showUndoToast({
         message: t('libraries.sidebar.copiedTo', { target: targetName }),
         onUndo: () => deleteNode(copied.id),
       })
     }
-  }, [copyNodeToCategory, deleteNode, nodeById, removeNodeFromGroup, t])
+  }, [categories, copyNodeToCategory, deleteNode, nodeById, removeNodeFromGroup, t])
 
   const handleDropNodeOnGroup = React.useCallback((nodeId: string, groupId: string) => {
     const node = nodeById.get(nodeId)
@@ -194,64 +204,31 @@ export default function CategoryTree({ categories, createCategoryNonce = 0 }: Pr
     const copied = copyNodeToCategory(nodeId, group.categoryId)
     if (copied) {
       moveNodeToGroup(copied.id, groupId)
-      const builtin = getBuiltinCategoryById(group.categoryId)
-      const targetName = builtin ? t(`libraries.sidebar.builtinCategory.${group.categoryId}` as 'libraries.sidebar.builtinCategory.shots') : group.categoryId
+      const category = (categories || BUILTIN_CATEGORIES).find((c) => c.id === group.categoryId)
+      const targetName = categoryDisplayName(category ?? { id: group.categoryId, name: group.categoryId })
       showUndoToast({
         message: t('libraries.sidebar.copiedToGroup', { target: targetName, group: group.name }),
         onUndo: () => deleteNode(copied.id),
       })
     }
-  }, [copyNodeToCategory, deleteNode, groups, moveNodeToGroup, nodeById, t])
+  }, [categories, copyNodeToCategory, deleteNode, groups, moveNodeToGroup, nodeById, t])
 
-  const handleCreateGroup = React.useCallback((categoryId: string) => {
-    const created = createGroup(categoryId)
-    if (created) {
-      handleActivateCategory(categoryId)
-      setExpandedCategoryIds((current) => new Set(current).add(categoryId))
-      setEditingGroupId(created.id) // 新建即进入行内改名，免去额外弹窗
+  // 目录里的草稿不占实体 ID、不改聚焦分类，也不进入画布撤销历史。
+  const commitNew = (name: string) => {
+    cancelEdit()
+    if (edit?.kind === 'new-category') {
+      const created = addCategory(name)
+      if (created) handleActivateCategory(created.id)
+    } else if (edit?.kind === 'new-group') {
+      const { parentId } = edit
+      if (!useWorkbenchStore.getState().categories.some(category => category.id === parentId && !category.isHidden)) return
+      if (createGroup(parentId, name)) handleActivateCategory(parentId)
     }
-  }, [createGroup, handleActivateCategory])
-
-  const handleCommitGroupName = React.useCallback((groupId: string, name: string) => {
-    const trimmed = name.trim()
-    if (trimmed) renameGroup(groupId, trimmed)
-    setEditingGroupId(null)
-  }, [renameGroup])
-
-  const handleCancelGroupEdit = React.useCallback(() => setEditingGroupId(null), [])
-
-  // 外壳「+」按钮：每次 nonce 自增就新建一个顶层分类并进入行内改名
-  // （含从「文件」tab 切回后 CategoryTree 首次挂载的情形）。
-  const handleCreateCategory = React.useCallback(() => {
-    const created = addCategory()
-    if (!created) return
-    setActiveCategoryId(created.id)
-    setExpandedCategoryIds((current) => new Set(current).add(created.id))
-    setEditingCategoryId(created.id)
-  }, [addCategory, setActiveCategoryId])
-
-  const lastCreateNonce = React.useRef(0)
-  React.useEffect(() => {
-    if (createCategoryNonce === lastCreateNonce.current) return
-    lastCreateNonce.current = createCategoryNonce
-    if (createCategoryNonce > 0) handleCreateCategory()
-  }, [createCategoryNonce, handleCreateCategory])
-
-  const handleCommitCategoryName = React.useCallback((categoryId: string, name: string) => {
-    const trimmed = name.trim()
-    if (trimmed) renameCategory(categoryId, trimmed)
-    setEditingCategoryId(null)
-  }, [renameCategory])
-
-  const handleCancelCategoryEdit = React.useCallback(() => setEditingCategoryId(null), [])
-
-  const handleRenameCategory = React.useCallback((categoryId: string) => {
-    setEditingCategoryId(categoryId)
-  }, [])
+  }
 
   const handleDeleteCategory = React.useCallback(async (categoryId: string) => {
     const category = (categories || BUILTIN_CATEGORIES).find((c) => c.id === categoryId)
-    const label = category?.name || categoryId
+    const label = categoryDisplayName(category ?? { id: categoryId, name: categoryId })
     const confirmed = await confirmDialog({
       title: t('libraries.sidebar.deleteCategoryTitle'),
       message: t('libraries.sidebar.deleteCategoryMessage', { name: label }),
@@ -291,10 +268,6 @@ export default function CategoryTree({ categories, createCategoryNonce = 0 }: Pr
     if (confirmed) deleteNode(nodeId)
   }, [deleteNode, nodeById, t])
 
-  const handleRenameGroup = React.useCallback((groupId: string) => {
-    setEditingGroupId(groupId) // 与新建走同一行内改名，不再弹 window.prompt
-  }, [])
-
   const handleUngroup = React.useCallback((groupId: string) => {
     ungroup(groupId)
   }, [ungroup])
@@ -316,10 +289,10 @@ export default function CategoryTree({ categories, createCategoryNonce = 0 }: Pr
     const category = (categories || BUILTIN_CATEGORIES).find((c) => c.id === categoryId)
     const isCustom = category ? !category.isBuiltin : false
     return [
-      { id: 'create-group', label: t('libraries.sidebar.createGroup'), onSelect: () => handleCreateGroup(categoryId) },
+      { id: 'create-group', label: t('libraries.sidebar.createGroup'), onSelect: () => setEdit({ kind: 'new-group', parentId: categoryId }) },
       ...(isCustom
         ? [
-            { id: 'rename-category', label: t('libraries.sidebar.rename'), onSelect: () => handleRenameCategory(categoryId) },
+            { id: 'rename-category', label: t('libraries.sidebar.rename'), onSelect: () => setEdit({ kind: 'category', id: categoryId }) },
             { kind: 'separator' as const, id: 'sep-category' },
             { id: 'delete-category', label: t('libraries.sidebar.deleteCategory'), danger: true, onSelect: () => void handleDeleteCategory(categoryId) },
           ]
@@ -334,7 +307,7 @@ export default function CategoryTree({ categories, createCategoryNonce = 0 }: Pr
     { id: 'delete-node', label: t('common.delete'), danger: true, onSelect: () => void handleDeleteNode(nodeId) },
   ]
   const groupMenuItems = (groupId: string): WorkbenchMenuNode[] => [
-    { id: 'rename-group', label: t('libraries.sidebar.rename'), onSelect: () => handleRenameGroup(groupId) },
+    { id: 'rename-group', label: t('libraries.sidebar.rename'), onSelect: () => setEdit({ kind: 'group', id: groupId }) },
     { id: 'ungroup', label: t('libraries.sidebar.ungroup'), onSelect: () => handleUngroup(groupId) },
     { kind: 'separator', id: 'sep-group' },
     { id: 'delete-group', label: t('libraries.sidebar.deleteWithNodes'), danger: true, onSelect: () => void handleDeleteGroup(groupId) },
@@ -354,7 +327,8 @@ export default function CategoryTree({ categories, createCategoryNonce = 0 }: Pr
           const categoryGroups = groupsByCategory.get(cat.id) || []
           const groupedNodeIds = new Set(categoryGroups.flatMap((group) => group.nodeIds))
           const looseNodes = categoryNodes.filter((node) => !groupedNodeIds.has(node.id))
-          const expanded = expandedCategoryIds.has(cat.id)
+          const drafting = edit?.kind === 'new-group' && edit.parentId === cat.id
+          const expanded = drafting || expandedCategoryIds.has(cat.id)
           return (
             <div key={cat.id} className="flex flex-col gap-1">
               <CategoryItem
@@ -363,9 +337,9 @@ export default function CategoryTree({ categories, createCategoryNonce = 0 }: Pr
                 active={activeCategoryId === cat.id}
                 collapsed={false}
                 expanded={expanded}
-                editing={editingCategoryId === cat.id}
-                onCommitName={(name) => handleCommitCategoryName(cat.id, name)}
-                onCancelEdit={handleCancelCategoryEdit}
+                editing={edit?.kind === 'category' && edit.id === cat.id}
+                onCommitName={name => { renameCategory(cat.id, name); cancelEdit() }}
+                onCancelEdit={cancelEdit}
                 onActivate={() => handleCategoryRowClick(cat.id)}
                 onDropNode={(nodeId) => handleDropNodeOnCategory(nodeId, cat.id)}
                 contextMenu={withMenu(() => categoryMenuItems(cat.id))}
@@ -392,9 +366,9 @@ export default function CategoryTree({ categories, createCategoryNonce = 0 }: Pr
                         group={group}
                         nodes={memberNodes}
                         selectedNodeIds={selectedNodeIds}
-                        editing={editingGroupId === group.id}
-                        onCommitName={handleCommitGroupName}
-                        onCancelEdit={handleCancelGroupEdit}
+                        editing={edit?.kind === 'group' && edit.id === group.id}
+                        onCommitName={(id, name) => { renameGroup(id, name); cancelEdit() }}
+                        onCancelEdit={cancelEdit}
                         onSelectNode={handleSelectNode}
                         onDropNode={handleDropNodeOnGroup}
                         onDropGroup={(activeGroupId, overGroupId) => reorderGroup(cat.id, activeGroupId, overGroupId)}
@@ -403,7 +377,8 @@ export default function CategoryTree({ categories, createCategoryNonce = 0 }: Pr
                       />
                     )
                   })}
-                  {!looseNodes.length && !categoryGroups.length ? (
+                  {drafting ? <TreeNameEditor level="group" expanded onCommit={commitNew} onCancel={cancelEdit} /> : null}
+                  {!drafting && !looseNodes.length && !categoryGroups.length ? (
                     <div className="px-2 py-1.5 text-micro text-nomi-ink-30">{t('libraries.sidebar.noNodes')}</div>
                   ) : null}
                 </div>
@@ -411,6 +386,9 @@ export default function CategoryTree({ categories, createCategoryNonce = 0 }: Pr
             </div>
           )
         })}
+        {edit?.kind === 'new-category' ? (
+          <TreeNameEditor level="category" expanded onCommit={commitNew} onCancel={cancelEdit} />
+        ) : null}
       </nav>
     </>
   )

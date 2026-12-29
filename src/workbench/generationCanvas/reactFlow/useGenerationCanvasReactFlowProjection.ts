@@ -1,4 +1,5 @@
 import React from 'react'
+import type { CollapsedCanvasProjection } from '../model/canvasCardStackModel'
 import { useNodeExternalHighlightStore } from '../store/nodeExternalHighlightStore'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import {
@@ -21,6 +22,19 @@ export type CanvasFlowProjectionInput = {
   readOnly: boolean
   appearingNodeIds?: ReadonlySet<string>
   focusFlashNodeId?: string | null
+}
+
+export function useCollapsedGroupEdges({ visibleEdges, aggregateEdges }: CollapsedCanvasProjection) {
+  return React.useMemo(
+    () => visibleEdges.map((edge) => {
+      const aggregate = aggregateEdges.get(edge.id)
+      if (!aggregate) return edge
+      return aggregate.direction === 'output'
+        ? { ...edge, source: aggregate.groupId }
+        : { ...edge, target: aggregate.groupId }
+    }),
+    [visibleEdges, aggregateEdges],
+  )
 }
 
 function samePlainObjectExcept(

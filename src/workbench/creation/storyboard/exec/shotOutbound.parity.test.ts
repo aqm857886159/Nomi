@@ -21,7 +21,8 @@ import { useWorkbenchStore } from '../../../workbenchStore'
 import { useSpendConfirmStore } from '../../../generationCanvas/spend/spendConfirm'
 import { shotReferenceMetaPatch } from '../shotRow/shotReferenceSlots'
 import { projectPlanShotsOntoCreatedNodes, projectStoryboardDesign } from './storyboardProjection'
-import { lazyModelEntryIndex, shotRowArgs, shotRowDrafts, shotRowPrice } from './storyboardRowDrafts'
+import { applyPlanEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
+import { lazyModelEntryIndex, shotRowArgs, shotRowDrafts } from './storyboardRowDrafts'
 import { generateShotRow, materializeShotRow, runStoryboardBatch } from './storyboardRowActions'
 import type { StoryboardRowRuntime } from './storyboardRowStatus'
 
@@ -199,11 +200,10 @@ describe('一镜发出去的只有行上的提示词和行上看得见的参考�
     const seen: string[] = []
     const assertFrameQuote = async () => {
       const prepared = await shotRowArgs(context, target, mode)
-      const drafts = shotRowDrafts(prepared)
-      const candidates = await shotRowPrice(context, prepared, drafts, lazyModelEntryIndex())
-      const frame = drafts.find(candidate => candidate.kind === 'image')
+      const drafts = await shotRowDrafts(context, prepared.shot, prepared, lazyModelEntryIndex())
+      const frame = drafts.find(candidate => candidate.node.kind === 'image')
       expect(frame).toBeDefined()
-      const request = candidates[drafts.indexOf(frame!)].request
+      const request = frame!.price.request
       expect(request).not.toBeNull()
       expect(JSON.stringify(request!.request.extras?.archetypeInput).includes(ROW_REF)).toBe(withReferences)
     }
@@ -238,31 +238,34 @@ describe('一镜发出去的只有行上的提示词和行上看得见的参考�
     const context = { ...ctx, plan: legacy }
     useWorkbenchStore.getState().hydrateStoryboardDesigns({ doc: [{ id: 'design', documentId: 'doc', title: plan.title, plan: legacy, committed: false, status: 'draft', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 }] })
     const url = plan.anchors[0].referenceUrl!
+    const heroNode = { id: 'anchor-hero', kind: 'image' as const, title: '林薇', position: { x: 0, y: 0 }, meta: { anchorId: 'hero', storyboardDesignId: 'design' }, status: 'success' as const, result: { id: 'r-hero', type: 'image' as const, url, createdAt: 1 } }
     const defaults = { modelKey: 'gpt-image-2', modelVendor: 'apimart', modeId: 't2i' }
-    const refreshed = autoReferenceFromCanvas(legacy, 'design', [], [], defaults)
-    const [visible] = deriveStoryboardRowRuntimes({ plan: refreshed, designId: 'design', nodes: [], imageModelOptions: [], videoModelOptions: [] })
+    const refreshed = autoReferenceFromCanvas(legacy, 'design', [heroNode], [], defaults)
+    const [visible] = deriveStoryboardRowRuntimes({ plan: refreshed, designId: 'design', nodes: [heroNode], imageModelOptions: [], videoModelOptions: [] })
     const outbound = compileShotOutbound(visible.shot, 'keyframe')
     expect(outbound).toEqual({ prompt: `林薇${encodeMention(url)}回头`, referenceBindings: { image_ref: [{ url, name: '林薇', anchorId: 'hero' }] } })
+    const resetWithHero = () => useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [heroNode], edges: [], groups: [], selectedNodeIds: [] })
     const assertFrame = () => {
       const frame = useGenerationCanvasStore.getState().nodes.find(node => node.meta?.storyboardKeyframe === true)
       expect(frame?.prompt).toBe(outbound.prompt)
       expect(frame?.meta?.referenceImageUrls).toEqual([url])
     }
+    resetWithHero()
     const rowDraft = await shotRowArgs(context, target, mode)
     expect(compileShotOutbound(rowDraft.shot, 'keyframe')).toEqual(outbound)
     await materializeShotRow(context, target, mode)
     assertFrame()
-    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
-    const prepared = prepareStoryboardPlanMaterialization(legacy, { defaultImageModelKey: defaults.modelKey, defaultImageModelVendor: defaults.modelVendor, defaultImageModeId: defaults.modeId })
+    resetWithHero()
+    const prepared = prepareStoryboardPlanMaterialization(legacy, { storyboardDesignId: 'design', defaultImageModelKey: defaults.modelKey, defaultImageModelVendor: defaults.modelVendor, defaultImageModeId: defaults.modeId }, [heroNode], [])
     const applied = await applyCanvasToolCall('create_canvas_nodes', prepared.args) as { clientIdToNodeId?: Record<string, string> }
     projectPlanShotsOntoCreatedNodes(prepared.plan, clientId => applied.clientIdToNodeId?.[clientId] ?? clientId, useGenerationCanvasStore.getState())
     assertFrame()
-    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
+    resetWithHero()
     await runStoryboardBatch(context, [{ ...row, shot: target }])
     assertFrame()
-    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
+    resetWithHero()
     let current = legacy
-    const actionGuard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: [target.shotId!], readPlan: async () => current, writePlan: next => { current = next } })
+    const actionGuard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: [target.shotId!], readPlan: async () => current, editPlan: edit => (current = applyPlanEdit(current, edit)) })
     await generateShotRow({ ...ctx, plan: legacy, actionGuard, assertCurrent: () => actionGuard.assertCurrent(), assertAuthorCurrent: actionGuard.assertAuthorCurrent }, target, mode)
     assertFrame()
     expect(compileShotOutbound(current.shots[0], 'keyframe')).toEqual(outbound)

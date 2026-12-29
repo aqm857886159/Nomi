@@ -12,7 +12,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //   A. 打开分镜：没有「执行计划检查失败」，执行计划面板是就绪态（给出了拆条建议）；
 //   B. 20 秒那一镜（APIMart Seedance 2.0 上限 15 秒）行上有超上限警示，点它的「生成」被时长闸拦下、零请求；
 //   C. 5 秒那一镜：画面格不是「缺必填」，参考列 image_ref 格不红、画的是「本镜首帧」，批量按钮把它算进去；
-//   D. 点它的「生成」→ 花钱确认 → 首帧图 → 视频（loopback 收到的视频请求里 image_urls 带着那张首帧图）→ 出片；
+//   D. 提示词里 ⌘ 回车、按住两秒：花钱确认还在、零请求；松手再按一下回车 → 首帧图 → 视频（loopback 收到的视频请求里 image_urls 带着那张首帧图）→ 出片；
 //      出片后那一格仍不红，格里就是首帧图。
 //
 // 只有远端供应商是 loopback 夹具，零额度：内置 APIMart 那家的档案、模型与 curated mapping 原样克隆成一家
@@ -40,12 +40,12 @@ const LOCALE = process.env.WALK_LOCALE === 'en' ? 'en' : 'zh-CN'
 const T = {
   'zh-CN': {
     projectName: '首帧误报走查', creationTab: '创作', continueCreating: '继续创作',
-    generateShot: (index) => `生成镜 ${index}`, spendDialog: /开始生成|额度/, confirm: '生成',
+    generateShot: (index) => `生成镜 ${index}`, spendDialog: /开始生成|额度/,
     plannedCaption: '本镜首帧', reasonMissing: /缺参考/,
   },
   en: {
     projectName: 'First-frame false alarm walk', creationTab: 'Create', continueCreating: 'Continue creating',
-    generateShot: (index) => `Generate shot ${index}`, spendDialog: /Start generation|credit/i, confirm: 'Generate',
+    generateShot: (index) => `Generate shot ${index}`, spendDialog: /Start generation|credit/i,
     plannedCaption: 'First frame', reasonMissing: /missing required refs?/i,
   },
 }[LOCALE]
@@ -204,9 +204,25 @@ try {
   await snap('02-duration-gate-blocks-shot-2.png')
 
   // ── D. 镜 1 真生成：首帧图 → 视频，视频请求带着首帧图 ──
-  await clickOrFail(row(1).getByRole('button', { name: T.generateShot(1) }), 'D：点镜 1 生成')
-  await expectVisible(spendDialog(), 'D：没有弹花钱确认卡（执行通路断了）')
-  await clickOrFail(spendDialog().getByRole('button', { name: T.confirm, exact: true }), 'D：确认生成（loopback 零额度）')
+  // 创作者在提示词里 ⌘ 回车发出去、手没松：确认卡弹出来以后接着到的回车都是同一下的连发，不许替他点头。
+  await clickOrFail(row(1).locator('[data-prompt-box="true"] [contenteditable="true"]').first(), 'D：点进镜 1 的提示词')
+  await win.keyboard.down('Meta')
+  await win.keyboard.down('Enter')
+  await expectVisible(spendDialog(), 'D：⌘ 回车后没有弹花钱确认卡（执行通路断了）')
+  // Playwright 对没抬起的键再 down 一次，浏览器收到的就是 repeat 的 keydown。前半段 ⌘ 也没松，后半段只剩回车。
+  for (let i = 0; i < 60; i++) {
+    if (i === 30) await win.keyboard.up('Meta')
+    await win.keyboard.down('Enter')
+    await new Promise((resolve) => setTimeout(resolve, 33))
+  }
+  await win.keyboard.up('Enter')
+  await expectVisible(spendDialog(), 'D：⌘ 回车没松手两秒，确认卡被连发的回车点掉了')
+  if (fixture.images.length + fixture.videos.length !== 0) failures.push(`D：没点头就发了 ${fixture.images.length + fixture.videos.length} 次供应商请求`)
+  evidence.checks.heldEnter = { requests: fixture.images.length + fixture.videos.length }
+  await snap('02b-held-enter-card-still-asks.png')
+  // 松手后新按的一下回车才是点头（loopback 零额度）。
+  await win.keyboard.press('Enter')
+  await expect(spendDialog(), 'D：正常按一下回车没有确认').toBeHidden({ timeout: stationTimeout() })
   await expect.poll(() => fixture.images.length, { timeout: stationTimeout({ operations: 3 }), message: 'D：确认后 loopback 没收到首帧图请求' }).toBe(1)
   await expect.poll(() => fixture.videos.length, { timeout: stationTimeout({ operations: 4 }), message: 'D：首帧图出来后没有发视频请求' }).toBe(1)
   const videoBody = fixture.videos[0].body ?? {}

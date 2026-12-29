@@ -147,7 +147,7 @@ try {
 
   // ② 调用计数器：订阅 undici 的 diagnostics_channel（App 唯一出站入口 appFetch 在模块加载时抓了原生 fetch，
   //    补丁 globalThis.fetch 是拦不到它的——2026-10-11 真付费实测计数全 0 就是这个）。只计数、不拦截：
-  //    上限由两处守住——开拆前本地数镜 > 上限就不点「拆解」；令牌只覆盖这一批那几次（spendGrant 的 maxAttemptsPerNode）。
+  //    上限由两处守住——开拆前本地数镜 > 上限就不点「拆解」；主进程一镜一单、一单只发一次（productionRun/appBatch.ts）。
   //    夹具模式下同时数夹具收到的请求，两个数必须相等——用地面真值证明计数器本身是对的。
   await app.evaluate(() => {
     const counts = { vision: 0, transcribe: 0, other: 0 }
@@ -157,7 +157,7 @@ try {
       if (request?.method !== 'POST') return
       const target = String(request.path ?? '')
       if (/\/audio\/transcriptions/.test(target)) counts.transcribe += 1
-      else if (/\/chat\/completions|\/v1\/messages|generateContent/.test(target)) {
+      else if (/\/chat\/completions|\/v1\/messages|[gG]enerateContent/.test(target)) {
         counts.vision += 1
       }
       else counts.other += 1

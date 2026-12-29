@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { extendAgentStoryboardDesign, patchAgentStoryboardDesign, upsertAgentStoryboardDesign } from './agentStoryboardDesign'
+import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, upsertAgentStoryboardDesign } from './agentStoryboardDesign'
 import { createDefaultTimeline } from '../../timeline/kernel/timelineSavedForm'
+import { selectPrimaryAspect } from '../../timeline/composition'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
-import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
-import { planDefaultAspect } from '../../generationCanvas/agent/storyboardShotScope'
+import { ownPendingCanvasWrite, whenCanvasWriteBoundarySettled } from '../../generationCanvas/events/canvasWriteBoundary'
+import { createEmptyStoryboardPlan, isUntouchedStarterPlan, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
+import type { StoryboardDesign } from '../../workbenchTypes'
+import { overriddenAspectCount, planDefaultAspect } from '../../generationCanvas/agent/storyboardShotScope'
 
 const context = vi.hoisted(() => ({ projectId: 'p', current: true }))
 vi.mock('../../project/projectCanvasReadSurface', () => ({
@@ -17,7 +20,7 @@ vi.mock('../../project/projectCanvasReadSurface', () => ({
 const plan = (title: string, prompt: string): StoryboardPlan => ({ title, anchors: [],
   shots: [{ index: 1, shotId: 'shot-1', shotKind: 'image', durationSec: 0, anchorIds: [], prompt }] })
 const designs = () => useWorkbenchStore.getState().storyboardDesignsByDocumentId.doc ?? []
-const upsert = (designId: string, value: StoryboardPlan, initiator: 'user' | 'agent' = 'agent') => upsertAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId, plan: value, initiator })
+const upsert = (designId: string, value: StoryboardPlan, ask?: { turnId: string; askedAt?: number }) => upsertAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId, plan: value, ...(ask ? { ask } : {}) })
 
 beforeEach(() => {
   context.projectId = 'p'; context.current = true
@@ -57,6 +60,36 @@ describe('the agent writes into the same plan list a hand-made plan lives in', (
       .toMatchObject({ status: 'saved', shotId: 'shot-1', savedRows: [{ shotId: 'shot-1', title: 'A at dusk', modelId: 'm', providerId: 'v' }] })
     expect(designs()[0].plan.shots[0]).toMatchObject({ prompt: 'A at dusk', modelKey: 'm', modelVendor: 'v' })
     expect(designs()[0].plan.shots[1].prompt).toBe('B')
+  })
+
+  it('文稿重做 · 首帧、重名主卡和没有变化的原值不能证明主镜已改', () => {
+    upsert('op-1', plan('Plan', 'A'))
+    const graph = useGenerationCanvasStore.getState()
+    const address = { projectId: 'p', documentId: 'doc', designId: 'op-1', shotId: 'shot-1' }
+    const edit = (prompt: string) => patchAgentStoryboardDesign({ ...address, patch: { prompt } })
+    const meta = { storyboardDesignId: 'op-1', shotId: 'shot-1' }
+    graph.addNode({ kind: 'image', prompt: 'A', meta: { ...meta, storyboardKeyframe: true } })
+    expect(edit('B')).toMatchObject({ savedRows: [{ projection: { state: 'missing', fields: [] } }] })
+    graph.addNode({ kind: 'image', prompt: 'B', meta })
+    expect(edit('B')).toMatchObject({ savedRows: [{ written: [], projection: { state: 'unchanged', fields: [] } }] })
+    graph.addNode({ kind: 'image', prompt: 'B', meta })
+    expect(edit('C')).toMatchObject({ savedRows: [{ projection: { state: 'ambiguous', fields: [] } }] })
+  })
+
+  it('文稿重做 · 另一笔画布写入尚未结束时只承认文稿，延后投影不冒充当场生效', async () => {
+    upsert('op-1', plan('Plan', 'A'))
+    const graph = () => useGenerationCanvasStore.getState()
+    const node = graph().addNode({ kind: 'image', prompt: 'A', meta: { storyboardDesignId: 'op-1', shotId: 'shot-1' } })
+    const release = await ownPendingCanvasWrite('foreign-receipt', () => false)
+    try {
+      const reply = patchAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId: 'op-1', shotId: 'shot-1', patch: { prompt: 'B' } })
+      expect(graph().nodes.find(n => n.id === node.id)?.prompt).toBe('A')
+      expect(reply).toMatchObject({ status: 'saved', savedRows: [{ projection: { state: 'pending', nodeId: node.id, fields: [] } }] })
+    } finally {
+      release()
+      await whenCanvasWriteBoundarySettled()
+    }
+    expect(graph().nodes.find(n => n.id === node.id)?.prompt).toBe('B')
   })
 
   it('appends shots and reference cards to the named plan, numbering shots after the existing ones and never in the anchor range', () => {
@@ -102,18 +135,17 @@ describe('the agent writes into the same plan list a hand-made plan lives in', (
     context.projectId = 'other'
     expect(() => upsert('op-1', plan('Seaside', 'A'))).toThrow('storyboard_project_changed')
     context.projectId = 'p'
-    expect(() => upsertAgentStoryboardDesign({ projectId: 'p', documentId: 'missing', designId: 'op-1', plan: plan('Seaside', 'A'), initiator: 'agent' }))
+    expect(() => upsertAgentStoryboardDesign({ projectId: 'p', documentId: 'missing', designId: 'op-1', plan: plan('Seaside', 'A') }))
       .toThrow('storyboard_document_missing')
     expect(designs()).toEqual([])
   })
 
   it('falls back to exactly the name a hand-made new plan gets when the model gives no title', () => {
-    // 决策 3：标题缺省时与手动新建**同一套**命名。2026-09-21 那一套长出了编号
-    // （`uniqueDesignTitle`：基名没被占就用基名，占了取最小可用序号），所以「一致」
-    // 现在钉的是**同一条规则**：手动拿基名，紧接着的 Agent 方案拿下一个号——
+    // 标题缺省时与手动新建**同一套**命名（`uniqueDesignTitle`：基名没被占就用基名，占了取最小可用序号），
     // 两行不许同名，而这个号也不是 Agent 这条路自己编出来的。
     const manual = useWorkbenchStore.getState().addStoryboardDesign({ initiator: 'user', documentId: 'doc' })!
     expect(manual.title).toBe('分镜方案')
+    useWorkbenchStore.getState().setStoryboardPlan({ ...manual.plan, shots: manual.plan.shots.map(shot => ({ ...shot, prompt: '他写的' })) }, 'doc', manual.id)
     upsert('op-1', plan('', 'A'))
     expect(designs().find(design => design.id === 'op-1')!.title).toBe('分镜方案 2')
     // 模型给了名字就用模型的，不套编号。
@@ -122,54 +154,244 @@ describe('the agent writes into the same plan list a hand-made plan lives in', (
   })
 })
 
-describe('程序 / Agent 新建的方案不替用户打开', () => {
-  const view = () => { const s = useWorkbenchStore.getState(); return { doc: s.activeDocumentId, design: s.activeStoryboardId } }
+/**
+ * 新项目自带一份空起手式（`projectRepository`）。它就是等人来写的那一份：助手写进它，项目里只有一份；
+ * 他动过的（字、素材、模型、时长、放上过画布）是他的东西，助手另起一份，一个字不丢。
+ */
+describe('项目里只有一份方案：助手写进那份没人动过的起手式', () => {
+  const starter = (patch: Partial<StoryboardDesign> = {}): StoryboardDesign => ({
+    id: 'starter-doc', documentId: 'doc', title: '', plan: createEmptyStoryboardPlan('16:9'), committed: false, status: 'draft',
+    sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1, ...patch,
+  })
+  const hydrate = (...items: StoryboardDesign[]) => useWorkbenchStore.getState().hydrateStoryboardDesigns({ doc: items })
+  const threeShots = (): StoryboardPlan => ({ title: '护手霜', anchors: [], shots: [1, 2, 3].map(index => ({
+    index, shotId: `shot-${index}`, shotKind: 'video', durationSec: 5, anchorIds: [], prompt: `第 ${index} 镜` })) })
+  const targets = (data: Record<string, unknown> = {}) => hasAgentStoryboardDesign({ projectId: 'p', inspectTargets: true, ...data }) as Array<{ operationId: string; shotId: string }>
 
-  it('Agent 新建一份：进列表，用户正在看的那份不变（原来正看着的是原稿）', () => {
-    const before = view()
-    upsert('op-1', plan('Seaside', 'A'))
-    expect(designs().map(design => design.id)).toEqual(['op-1'])
-    expect(view()).toEqual(before)
-    expect(before.design).toBeNull()
+  it('写完只剩一份，身份是模型手里那个；他正看着的跟过去，不留一个指向空处的指针', () => {
+    hydrate(starter())
+    expect(useWorkbenchStore.getState().activeStoryboardId).toBe('starter-doc')
+    upsert('op-1', threeShots())
+    expect(designs().map(design => [design.id, design.title, design.plan.shots.length])).toEqual([['op-1', '护手霜', 3]])
+    expect(useWorkbenchStore.getState().activeStoryboardId).toBe('op-1')
   })
 
-  it('用户正看着 A 方案，Agent 再新建 B：还在看 A', () => {
-    upsert('op-a', plan('A', 'a'))
-    useWorkbenchStore.getState().setActiveStoryboardId('op-a', 'doc')
-    upsert('op-b', plan('B', 'b'))
+  it('接着说「第二张改成夜景」：第二镜只在一份方案里，一次改成', () => {
+    hydrate(starter())
+    upsert('op-1', threeShots())
+    expect(targets().filter(row => row.shotId === 'shot-2').map(row => row.operationId)).toEqual(['op-1'])
+    expect(patchAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId: 'op-1', shotId: 'shot-2', patch: { prompt: '第 2 镜，夜景' } })).toMatchObject({ status: 'saved' })
+    expect(designs().map(design => design.plan.shots.map(shot => shot.prompt))).toEqual([['第 1 镜', '第 2 镜，夜景', '第 3 镜']])
+  })
+
+  it('老项目里已经有两份（空起手式 + 助手写的那份）：空的不来抢第二镜；点名要它时照样给', () => {
+    hydrate(starter(), starter({ id: 'op-old', title: '旧的', plan: threeShots() }))
+    expect(targets().map(row => row.operationId)).toEqual(['op-old', 'op-old', 'op-old'])
+    expect(targets({ designId: 'starter-doc' }).map(row => row.operationId)).toEqual(['starter-doc', 'starter-doc'])
+    hydrate(starter())
+    expect(targets()).toHaveLength(2)
+  })
+
+  it('往起手式里补镜头：写了三镜就是三镜，不接在两个空镜后面变成五镜', () => {
+    hydrate(starter())
+    extendAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId: 'starter-doc', subjects: threeShots().shots })
+    expect(designs().map(design => design.plan.shots.map(shot => [shot.index, shot.shotId, shot.prompt]))).toEqual([[
+      [1, 'shot-1', '第 1 镜'], [2, 'shot-2', '第 2 镜'], [3, 'shot-3', '第 3 镜'],
+    ]])
+  })
+
+  it.each<[string, Partial<StoryboardDesign>]>([
+    ['写过字', { plan: { ...createEmptyStoryboardPlan('16:9'), shots: createEmptyStoryboardPlan('16:9').shots.map(shot => ({ ...shot, prompt: '他写的' })) } }],
+    ['起过名字', { plan: { ...createEmptyStoryboardPlan('16:9'), title: '他起的' } }],
+    ['放过参考图', { plan: { ...createEmptyStoryboardPlan('16:9'), shots: createEmptyStoryboardPlan('16:9').shots.map(shot => ({ ...shot, referenceBindings: { image: [{ url: 'nomi-local://a.png' }] } })) as StoryboardPlan['shots'] } }],
+    ['选过模型', { plan: { ...createEmptyStoryboardPlan('16:9'), shots: createEmptyStoryboardPlan('16:9').shots.map(shot => ({ ...shot, modelKey: 'm', modelVendor: 'v' })) } }],
+    ['改过时长', { plan: { ...createEmptyStoryboardPlan('16:9'), shots: createEmptyStoryboardPlan('16:9').shots.map(shot => ({ ...shot, durationSec: 8 })) } }],
+    ['放上过画布', { committed: true, status: 'committed' }],
+  ])('他%s的那份是他的：原样留着，助手另起一份', (_name, touched) => {
+    const his = starter(touched)
+    hydrate(his)
+    upsert('op-1', threeShots())
     expect(designs()).toHaveLength(2)
-    expect(view().design).toBe('op-a')
+    expect(designs()[0]).toEqual(his)
   })
 
-  it('用户点「新建方案」：新方案被打开（用户的动作才能打开）', () => {
-    const design = useWorkbenchStore.getState().addStoryboardDesign({ initiator: 'user', documentId: 'doc' })!
-    expect(view()).toEqual({ doc: 'doc', design: design.id })
+  it('他在起手式上只选过画幅：助手没说画幅时跟着他选的', () => {
+    hydrate(starter({ plan: createEmptyStoryboardPlan('9:16') }))
+    upsert('op-1', threeShots())
+    expect(designs()).toHaveLength(1)
+    expect(planDefaultAspect(designs()[0].plan)).toBe('9:16')
   })
 
-  it('用户亲手点「拆分镜」发起的方案：照常替他打开（谁发起决定，不是经不经过 Agent 工具）', () => {
-    upsert('op-btn', plan('Button', 'a'), 'user')
-    expect(view()).toEqual({ doc: 'doc', design: 'op-btn' })
+  it('他自己点「新建」「复制」永远是新的一份', () => {
+    hydrate(starter())
+    useWorkbenchStore.getState().addStoryboardDesign({ initiator: 'user', documentId: 'doc' })
+    useWorkbenchStore.getState().duplicateStoryboardDesign('starter-doc', 'doc')
+    expect(designs()).toHaveLength(3)
   })
 
-  it('发起人缺了或不认识：拒绝，不猜', () => {
-    expect(() => upsertAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId: 'x', plan: plan('X', 'a') })).toThrow('storyboard_initiator_required')
-    expect(() => upsertAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId: 'x', plan: plan('X', 'a'), initiator: 'model' })).toThrow('storyboard_initiator_required')
+  it('另一扇门（划词改方案）：起手式没开着也写进它，不另起', () => {
+    hydrate(starter())
+    useWorkbenchStore.getState().setActiveStoryboardId(null)
+    useWorkbenchStore.getState().setStoryboardPlan(threeShots(), 'doc', undefined, true, 'agent')
+    expect(designs()).toHaveLength(1)
+    expect(designs()[0].plan.shots).toHaveLength(3)
+  })
+})
+
+/**
+ * 左边跟不跟着助手翻过去，只在他这句话开始写分镜的那一刻判一次：左边空着就打开、边写边长；
+ * 他在写字、在看别的、在画布或剪辑页，一点不动。一律不打开、一律抢过去，下面都有一条会红。
+ */
+describe('助手写分镜时左边跟不跟：空着就打开，他在用就不动', () => {
+  const state = () => useWorkbenchStore.getState()
+  const view = () => ({ page: state().workspaceMode, doc: state().activeDocumentId, design: state().activeStoryboardId })
+  const wrote = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '他写的一句' }] }] }
+  const begin = (askedAt?: number, turnId = 'turn-1') => state().beginStoryboardWriting({ turnId, documentId: 'doc', ...(askedAt === undefined ? {} : { askedAt }) })
+  const extend = (designId: string) => extendAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId, subjects: plan('', '补的一镜').shots })
+  beforeEach(() => {
+    state().endStoryboardWriting()
+    state().hydrateWorkbenchDocuments([{ id: 'doc', version: 1, title: 'Doc', updatedAt: 1, contentJson: { type: 'doc', content: [] } }], 'doc')
+    state().setWorkspaceMode('creation')
+  })
+
+  it('左边空着：一开始写就翻到分镜页，落地时他看着的就是助手写的那一份', () => {
+    begin()
+    expect(view()).toMatchObject({ page: 'storyboard', design: designs()[0].id })
+    expect(isUntouchedStarterPlan(designs()[0].plan)).toBe(true)
+    expect(upsert('op-1', plan('护手霜', 'A'))).toMatchObject({ status: 'saved', open: true })
+    expect(designs()).toHaveLength(1)
+    expect(view()).toMatchObject({ page: 'storyboard', design: 'op-1' })
+  })
+
+  it.each<[string, () => void]>([
+    ['纸上有字', () => state().setWorkbenchDocument({ ...state().workbenchDocuments[0], contentJson: wrote })],
+    ['在看另一篇', () => { state().addWorkbenchDocument() }],
+    ['在看另一份分镜', () => {
+      const his = state().addStoryboardDesign({ initiator: 'user', documentId: 'doc', source: plan('他的', '他写的') })!
+      state().openStoryboardDesign(his.id, 'doc')
+    }],
+    ['在画布页', () => state().setWorkspaceMode('generation')],
+    ['在剪辑页', () => state().setWorkspaceMode('preview')],
+  ])('他%s：从开始写到写完，左边一点不动，分镜照样写好', (_name, using) => {
+    using()
+    const before = view()
+    begin()
+    expect(view()).toEqual(before)
+    expect(upsert('op-1', plan('护手霜', 'A'))).toMatchObject({ status: 'saved', open: false })
+    expect(extend('op-1')).toMatchObject({ status: 'saved', open: false })
+    expect(view()).toEqual(before)
+    expect(designs().find(design => design.id === 'op-1')?.plan.shots).toHaveLength(2)
+  })
+
+  it('只判一次：开始写之后他去了别处，后面再写几次也不把他拉回来；下一句话重新判', () => {
+    begin()
+    upsert('op-1', plan('护手霜', 'A'))
+    state().setWorkspaceMode('creation'); state().setActiveStoryboardId(null)
+    begin()
+    expect(extend('op-1')).toMatchObject({ open: false })
+    expect(view()).toMatchObject({ page: 'creation', design: null })
+    state().endStoryboardWriting()
+    begin(undefined, 'turn-2')
+    extend('op-1')
+    expect(view()).toMatchObject({ page: 'storyboard', design: 'op-1' })
+  })
+
+  it('只判一次：开始写的时候他在写字，写到一半他删空了，也不抢过去', () => {
+    state().setWorkbenchDocument({ ...state().workbenchDocuments[0], contentJson: wrote })
+    begin()
+    state().setWorkbenchDocument({ ...state().workbenchDocuments[0], contentJson: { type: 'doc', content: [] } })
+    upsert('op-1', plan('护手霜', 'A'))
+    expect(view()).toMatchObject({ page: 'creation', design: null })
+  })
+
+  it('他点「拆成镜头」：纸上有字也打开，那一刻之后又改过稿子就不动', () => {
+    state().setWorkbenchDocument({ ...state().workbenchDocuments[0], contentJson: wrote })
+    const asked = state().workbenchDocuments[0].updatedAt
+    begin(asked)
+    expect(upsert('op-btn', plan('拆出来的', 'a'), { turnId: 'turn-1', askedAt: asked })).toMatchObject({ open: true })
+    expect(view()).toMatchObject({ page: 'storyboard', design: 'op-btn' })
+    state().endStoryboardWriting()
+    state().setWorkspaceMode('creation'); state().setActiveStoryboardId(null)
+    begin(asked - 1, 'turn-2')
+    expect(upsert('op-btn-2', plan('又拆一次', 'a'), { turnId: 'turn-2', askedAt: asked - 1 })).toMatchObject({ open: false })
+    expect(view()).toMatchObject({ page: 'creation', design: null })
+  })
+
+  it('写得快，方案比「开始写了」先到：照样认得他点的是「拆成镜头」，回执说打开、左边就真是那份；后到的那一声不再重判', () => {
+    state().setWorkbenchDocument({ ...state().workbenchDocuments[0], contentJson: wrote })
+    const asked = state().workbenchDocuments[0].updatedAt
+    expect(upsert('op-btn', plan('拆出来的', 'a'), { turnId: 'turn-1', askedAt: asked })).toMatchObject({ open: true })
+    expect(view()).toMatchObject({ page: 'storyboard', design: 'op-btn' })
+    expect(designs()).toHaveLength(1)
+    state().setWorkspaceMode('creation'); state().setActiveStoryboardId(null)
+    begin(asked)
+    expect(view()).toMatchObject({ page: 'creation', design: null })
+  })
+
+  it('已经有写过的方案时不猜写进哪份：开始写先不动，落下来是哪份就打开哪份', () => {
+    upsert('op-old', plan('上一条', 'A'))
+    state().setWorkspaceMode('creation'); state().setActiveStoryboardId(null)
+    begin()
+    expect(view()).toMatchObject({ page: 'creation', design: null })
+    upsert('op-new', plan('这一条', 'B'))
+    expect(view()).toMatchObject({ page: 'storyboard', design: 'op-new' })
+  })
+
+  it('外部助手直接写进来（没有这句话）：按此刻判，同一条规矩', () => {
+    expect(upsert('op-1', plan('Seaside', 'A'))).toMatchObject({ open: true })
+    upsert('op-2', plan('B', 'b'))
+    expect(view()).toMatchObject({ page: 'storyboard', design: 'op-1' })
+  })
+
+  it('他自己点「新建方案」、点开一份：看的就是那份', () => {
+    const his = state().addStoryboardDesign({ initiator: 'user', documentId: 'doc' })!
+    expect(view().design).toBe(his.id)
+    upsert('op-1', plan('Seaside', 'A'))
+    state().openStoryboardDesign('op-1', 'doc')
+    expect(view()).toEqual({ page: 'storyboard', doc: 'doc', design: 'op-1' })
+    state().openStoryboardDesign('不在了', 'doc')
+    expect(view().design).toBe('op-1')
+  })
+
+  it('那句话的样子不对：拒绝，不猜，也不留半份', () => {
+    expect(() => upsertAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId: 'x', plan: plan('X', 'a'), ask: { askedAt: 1 } })).toThrow()
     expect(designs()).toEqual([])
   })
 
-  it('用户点开 Agent 写好的方案：正常打开', () => {
-    upsert('op-1', plan('Seaside', 'A'))
-    useWorkbenchStore.getState().setActiveStoryboardId('op-1', 'doc')
-    expect(view()).toEqual({ doc: 'doc', design: 'op-1' })
+  it('另一扇门：setStoryboardPlan 新建分支同一个判断', () => {
+    state().setWorkspaceMode('generation')
+    const agent = state().setStoryboardPlan(plan('Agent 的', 'x'), 'doc', undefined, true, 'agent')!
+    expect(designs().map(design => design.id)).toEqual([agent.id])
+    expect(view()).toMatchObject({ page: 'generation', design: null })
+    const user = state().setStoryboardPlan(plan('用户的', 'y'), 'doc', undefined, true, 'user')!
+    expect(view().design).toBe(user.id)
+  })
+})
+
+describe('先写参考卡、再写镜头：整片画幅跟着第一批镜头', () => {
+  const vertical = (index: number, ratio = '9:16') => ({ index, shotId: 'pending', shotKind: 'video', durationSec: 5, anchorIds: [], prompt: `第 ${index} 镜`, params: { aspect_ratio: ratio } })
+  const cards = (): StoryboardPlan => ({ title: '', shots: [], anchors: [{ id: 'anchor-1', kind: 'prop', carrier: 'visual', name: '护手霜', description: '磨砂铝管' }] })
+  const extend = (...subjects: unknown[]) => extendAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId: 'op-1', subjects })
+
+  it('三镜都是竖屏：整片就是竖屏，没有一镜算「和整片不一样」，预览也跟着竖过来', () => {
+    upsert('op-1', cards())
+    expect(planDefaultAspect(designs()[0].plan)).toBe('16:9')
+    extend(vertical(1), vertical(2), vertical(3))
+    expect([planDefaultAspect(designs()[0].plan), overriddenAspectCount(designs()[0].plan)]).toEqual(['9:16', 0])
+    expect(selectPrimaryAspect(useWorkbenchStore.getState())).toBe('9:16')
   })
 
-  it('另一扇门：setStoryboardPlan 新建分支同样服从发起人（Agent 新建不打开，用户新建打开）', () => {
-    const store = useWorkbenchStore.getState()
-    const agent = store.setStoryboardPlan(plan('Agent 的', 'x'), 'doc', undefined, true, 'agent')!
-    expect(designs().map(design => design.id)).toEqual([agent.id])
-    expect(view().design).toBeNull()
-    const user = useWorkbenchStore.getState().setStoryboardPlan(plan('用户的', 'y'), 'doc', undefined, true, 'user')!
-    expect(view().design).toBe(user.id)
+  it('已经有镜头了再加一镜竖的：整片不变，那一镜是例外', () => {
+    upsert('op-1', cards())
+    extend(vertical(1), vertical(2))
+    extend(vertical(3, '16:9'))
+    expect([planDefaultAspect(designs()[0].plan), overriddenAspectCount(designs()[0].plan)]).toEqual(['9:16', 1])
+  })
+
+  it('这批镜头没说画幅、或说得不一样：整片保持原来的', () => {
+    upsert('op-1', cards())
+    extend(vertical(1), vertical(2, '1:1'))
+    expect(planDefaultAspect(designs()[0].plan)).toBe('16:9')
   })
 })
 
@@ -205,7 +427,7 @@ describe('a plan that cannot be saved is refused with field paths, and nothing c
 describe('a refused plan is explained in the shared field words, never as raw zod text', () => {
   it('upsert with a wrong-typed field returns the field path and what it needs — no zod issue dump, no received value', () => {
     const bad = { title: 'Plan', anchors: [], shots: [{ index: 1, durationSec: 'soon', anchorIds: [], prompt: 'SECRET-PROMPT' }] }
-    const reply = upsertAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId: 'op-9', plan: bad, initiator: 'agent' })
+    const reply = upsertAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId: 'op-9', plan: bad })
     expect(reply).toMatchObject({ status: 'rejected' })
     expect((reply as { issues: unknown[] }).issues).toContainEqual({ path: 'shots[0].durationSec', problem: 'needs number, got string' })
     const text = JSON.stringify(reply)
@@ -222,7 +444,7 @@ describe('Agent / 划词拆镜新建方案的默认画幅跟随当前项目画�
     expect(planDefaultAspect(designs().find(d => d.id === 'op-default')!.plan)).toBe('16:9')
 
     useWorkbenchStore.getState().setCompositionAspect('9:16')
-    upsert('op-portrait', plan('Portrait', 'B'), 'user')
+    upsert('op-portrait', plan('Portrait', 'B'))
     expect(designs().find(d => d.id === 'op-portrait')?.plan.aspectRatio).toBe('9:16')
     expect(planDefaultAspect(designs().find(d => d.id === 'op-portrait')!.plan)).toBe('9:16')
   })
@@ -274,7 +496,7 @@ describe('Agent / 划词拆镜新建方案的默认画幅跟随当前项目画�
 })
 
 describe('文稿分镜方案批量改镜的原子性（零半截脏写、单次落盘与单步 undo）', () => {
-  it('全批合法时单次 setStoryboardPlan 原子更新所有目标镜头；含坏 shotId 或非法字段时合法镜头零脏写、零落盘', () => {
+  it('全批合法时一次原子更新所有目标镜头；含坏 shotId 或非法字段时合法镜头零脏写、零落盘', () => {
     upsert('op-batch', {
       title: 'BatchPlan',
       anchors: [],
@@ -283,9 +505,11 @@ describe('文稿分镜方案批量改镜的原子性（零半截脏写、单次�
         { index: 2, shotId: 'shot-2', shotKind: 'video', durationSec: 8, anchorIds: [], prompt: 'Origin 2' },
       ],
     })
-    const spy = vi.spyOn(useWorkbenchStore.getState(), 'setStoryboardPlan')
+    // 落盘次数看项目的存盘号：一次写 = 加一。
+    const writes = () => useWorkbenchStore.getState().persistRevision
+    const before = writes()
 
-    // 反例：[合法 shot-1, 不存在的 shot-ghost, 合法 shot-2] -> 全批汇总报错且 setStoryboardPlan 调用 0 次
+    // 反例：[合法 shot-1, 不存在的 shot-ghost, 合法 shot-2] -> 全批汇总报错且一次都不写
     const failed = patchAgentStoryboardDesign({
       projectId: 'p',
       documentId: 'doc',
@@ -300,10 +524,10 @@ describe('文稿分镜方案批量改镜的原子性（零半截脏写、单次�
       status: 'batch-failed',
       failures: [{ index: 1, kind: 'shot-not-found', shotId: 'shot-ghost' }],
     })
-    expect(spy).not.toHaveBeenCalled()
+    expect(writes()).toBe(before)
     expect(designs()[0]!.plan.shots.map((s) => s.prompt)).toEqual(['Origin 1', 'Origin 2'])
 
-    // 正例：[shot-1, shot-2] 全合法 -> 单次 setStoryboardPlan 原子写入
+    // 正例：[shot-1, shot-2] 全合法 -> 一次原子写入
     const saved = patchAgentStoryboardDesign({
       projectId: 'p',
       documentId: 'doc',
@@ -314,17 +538,22 @@ describe('文稿分镜方案批量改镜的原子性（零半截脏写、单次�
       ],
     })
     expect(saved).toEqual({
-      status: 'saved', shotIds: ['shot-1', 'shot-2'],
+      status: 'saved', shotIds: ['shot-1', 'shot-2'], open: false,
+      notice: 'Replaced shot-1 durationSec, shot-1 prompt, shot-2 durationSec, shot-2 prompt',
       savedRows: [1, 2].map(index => ({
-        index, shotId: `shot-${index}`, role: 'shot', title: `Clean ${index}`,
-        aspect: '16:9', durationSec: 5, parameters: { duration: 5 }, anchors: 0, references: 0,
+        index, role: 'shot', shotId: 'shot-' + index, title: 'Clean ' + index, durationSec: 5,
+        anchors: 0, aspect: '16:9', parameters: {}, references: 0,
+        projection: { state: 'missing', fields: [] },
+        written: ['durationSec', 'prompt'].map(field => ({
+          target: ['shot', 'doc', 'op-batch', 'shot-' + index], field,
+          coverage: 'full', stamp: expect.stringMatching(/^sha256-[0-9a-f]{64}$/),
+        })),
       })),
     })
-    expect(spy).toHaveBeenCalledTimes(1)
+    expect(writes()).toBe(before + 1)
     expect(designs()[0]!.plan.shots.map((s) => [s.prompt, s.durationSec])).toEqual([
       ['Clean 1', 5],
       ['Clean 2', 5],
     ])
-    spy.mockRestore()
   })
 })

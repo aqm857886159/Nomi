@@ -18,7 +18,7 @@ function setup(clips: TimelineClip[], transitions: TimelineTransition[] = []) {
   timeline.tracks.find(track => track.id === 'videoTrack')!.clips = clips
   timeline.transitions = transitions
   const plan = createPreviewVideoStagePlanner(timeline)
-  return (frame: number, playing = true) => plan(frame, playing)
+  return (frame: number, playing = true) => plan(frame, playing).rows[0]
 }
 
 const a = clip('a', 0)
@@ -94,7 +94,7 @@ describe('continuous video stage', () => {
     expect(setup([])(0).slots).toEqual([])
   })
 
-  it.each(['cut', 'match_cut', 'whip_pan', 'fade', 'dissolve'] as const)('ignores non-renderable %s metadata', type => {
+  it.each(['cut', 'fade', 'dissolve'] as const)('ignores non-renderable %s metadata', type => {
     const durationFrames = type === 'fade' || type === 'dissolve' ? 30 : 12
     const plan = setup([a, b], [{ fromClipId: a.id, toClipId: b.id, type, durationFrames }])
     expect(plan(30).slots.map(s => s.segKey)).toEqual(['seg:a'])

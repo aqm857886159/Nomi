@@ -2,9 +2,11 @@ import { admitNumber } from '../../../../electron/shared/videoCapabilities/param
 import { aspectRatioControlKey, imageDimensionRatio, isAutoOptionValue, parseAspectRatioValue } from '../../../../electron/shared/aspectRatioValue'
 import { builtinVendorKeyOfKey } from '../../../../electron/shared/builtinVendorIdentity'
 import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
+import { matchApprovedRequest } from '../../../../electron/shared/canvas/approvedRequest'
 import { withAssetLocalizationFeedback } from './assetLocalizationFeedback'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import i18n from '../../../i18n'
+import { narrateFailureText } from '../../observability/narrate'
 import {
   type TaskKind,
   type TaskRequestDto,
@@ -21,9 +23,12 @@ import { readParameterReferenceSlots } from '../model/parameterReferenceSlots'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import { applyRelayFirstFrame } from './relayFrameResolver'
 import { narrateProgress, type ProgressNarrationContext, type RunLifecyclePhase } from '../../observability/narrate'
-import { buildArchetypeInputParams, currentArchetypeVariant, fixDropdownsBeforeSend, orderedSentMediaReferenceUrls, sendArchetypeMode, uploadPlacementForMode, type ArchetypeMode, type ModelArchetype } from '../nodes/controls/archetypeMeta'
-import { projectPromptForSend } from '../../assets/promptMentions'
+import { buildArchetypeInputParams, currentArchetypeVariant, fixDropdownsBeforeSend, mergeOrderedReferenceImageUrls, readArchetypeArray, referenceSlotAccept, referenceSlotStorage, sendArchetypeMode, sentValueForSingleSlot, uploadPlacementForMode, type ArchetypeMode, type ModelArchetype } from '../nodes/controls/archetypeMeta'
+import { numberPromptReferences, projectPromptForSend, type PromptReference } from '../../assets/promptMentions'
 import { normalizeReferenceListMeta } from '../nodes/controls/referenceList'
+import { declaredReferenceArrays } from '../../../../electron/shared/capabilityModeManifest'
+import { assertReferenceCapacity } from '../../../../electron/shared/generationDefiniteSendRefusal'
+import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
 import {
   type CatalogTaskActionOptions,
   type CatalogTaskRunOptions,
@@ -65,12 +70,13 @@ import { GENERIC_REFERENCE_KEYS } from '../../../../electron/shared/modelArchety
 import { effectiveModeParams } from '../../../../electron/shared/modelArchetypes/modeParams'
 import { SAMPLE_FINAL_MODE_ID } from '../../../../electron/shared/videoCapabilities/sampleMode'
 import { modelText } from '../../ai/systemPrompt/modelText'
+import { withRegionPaint } from '../regionEdit/regionEdit'
 
 // 重导出：实现已拆到 catalogTaskResolve（节点→vendor/model/kind 选择）与
 // catalogTaskResultParse（raw/asset/failure/provenance 解析），但 catalogTaskActions
 // 对外公共导出面保持不变，外部 import 路径无需改动。
 export type { CatalogTaskActionOptions, CatalogTaskRunOptions } from './catalogTaskResolve'
-export { normalizeCatalogTaskResults, type GenerationNodeResults } from './catalogTaskResultParse'
+export { type GenerationNodeResults } from './catalogTaskResultParse'
 
 // 文本 kind(与 catalogTaskResultParse 的 TEXT_TASK_KINDS 同语义):一律走文本流式门(nomi:tasks:text:*)。
 // 画布文本不进 Run、不要授权(generationNodeLedger):走哪扇门只看 kind,不看调用方要不要逐字——
@@ -109,9 +115,11 @@ function buildReferenceExtras(
   meta: Record<string, unknown>,
   references: Partial<ResolvedGenerationReferences>,
   sendMode: { archetype: ModelArchetype; mode: ArchetypeMode } | null,
-): Record<string, unknown> {
+): { referenceExtras: Record<string, unknown>; promptReferences: PromptReference[] | string[] } {
   const parameterInputs = parameterReferenceInputs(meta, references)
-  const exactComfyParameters = comfyParameterContract(meta)
+  const withParameterInputs = (derived: Record<string, unknown>) => comfyParameterContract(meta)
+    ? { ...derived, ...parameterInputs }
+    : { ...parameterInputs, ...derived }
   const collectImages = (key: 'referenceImages' | 'styleReferenceImages' | 'characterReferenceImages' | 'compositionReferenceImages') =>
     uniqueStrings([...readStringArray(meta[key]), ...(references[key] || [])])
   const referenceImages = collectImages('referenceImages')
@@ -128,9 +136,31 @@ function buildReferenceExtras(
     const edgeReferences = {
       firstFrameUrl: asTrimmedString(references.firstFrameUrl) || null,
       lastFrameUrl: asTrimmedString(references.lastFrameUrl) || null,
+      sourceVideoUrl: references.sourceVideoUrl,
       referenceImages: uniqueStrings(references.referenceImages || []),
       referenceVideos: references.referenceVideos || [],
       referenceAudios: references.referenceAudios || [],
+    }
+    // 档案写槽时会截到上限。手填方式应在截取前说明哪种素材超了，不能让用户少发一份。
+    const placement = uploadPlacementForMode(meta, mode, edgeReferences)
+    const custom = sendMode.archetype.family === 'custom-capability'
+    if (custom) {
+      const uploads = placement.bySlot[mode.slots.findIndex((slot) => slot.kind === 'image_ref')] ?? []
+      const overflow = placement.unused.filter((url) => !placement.parked.includes(url))
+      const refs = {
+        image: [...edgeReferences.referenceImages, ...uploads, ...overflow],
+        video: [...edgeReferences.referenceVideos, ...readStringArray(meta.referenceVideoUrls)],
+        audio: [...edgeReferences.referenceAudios, ...readStringArray(meta.referenceAudioUrls)],
+      }
+      for (const { asset, slot } of declaredReferenceArrays(mode)) {
+        if (slot.max === undefined) continue
+        const count = uniqueStrings(refs[asset]).length
+        assertReferenceCapacity(asset, slot.max, count, params => tagNomiError(
+          'reference-limit-exceeded',
+          narrateFailureText({ key: 'generationCommon.observability.error.referenceLimitExceeded.hint', params }),
+          params,
+        ))
+      }
     }
     const archetypeInput = buildArchetypeInputParams(meta, mode, edgeReferences)
     // 标准参考面（camelCase firstFrameUrl/lastFrameUrl/referenceImages）**与档案投影并存**——
@@ -142,7 +172,6 @@ function buildReferenceExtras(
     const declared = new Set((mode.slots || []).map((slot) => slot.kind))
     // 发出去哪些参考，只问一个主人：上传图按 uploadPlacementForMode（→ placeUploadedImages）落槽，和参考行同一个推导；
     // 连线按 references。首 / 尾帧：连线优先，否则是参考列表里落进这一格的那张上传图。
-    const placement = uploadPlacementForMode(meta, mode, edgeReferences)
     const uploadIn = (kind: string) => {
       const slotIndex = (mode.slots || []).findIndex((slot) => slot.kind === kind)
       return slotIndex >= 0 ? placement.bySlot[slotIndex]?.[0] ?? '' : ''
@@ -150,16 +179,19 @@ function buildReferenceExtras(
     const firstFrameUrl = declared.has('first_frame') ? asTrimmedString(references.firstFrameUrl) || uploadIn('first_frame') : ''
     const lastFrameUrl = declared.has('last_frame') ? asTrimmedString(references.lastFrameUrl) || uploadIn('last_frame') : ''
     const sourceVideoUrl = declared.has('source_video')
-      ? asTrimmedString(references.referenceVideos?.[0]) || asTrimmedString(meta.sourceVideoUrl)
+      ? sentValueForSingleSlot('source_video', edgeReferences) || asTrimmedString(meta.sourceVideoUrl)
       : ''
-    // 数组参考（图 / 视频 / 音频）的标准面 = archetypeInput 那几个数组槽**同一份**有序列表（连线在前、上传按当前方式落槽、
-    // 截到槽上限；orderedSentMediaReferenceUrls 的图片部分同样走 uploadPlacementForMode）。当前方式没有这种槽 → 空 → 不发。
-    const sent: Record<'image' | 'video' | 'audio', string[]> = { image: [], video: [], audio: [] }
-    for (const ref of orderedSentMediaReferenceUrls(meta, mode, {
-      image: edgeReferences.referenceImages,
-      video: edgeReferences.referenceVideos,
-      audio: edgeReferences.referenceAudios,
-    })) sent[ref.kind].push(ref.url)
+    // 标准数组和 @ 编号共用档案落槽时的完整占位。只拿数组重新落槽会把上传图挪到已连线的首尾帧。
+    const edges = { image: edgeReferences.referenceImages, video: edgeReferences.referenceVideos, audio: edgeReferences.referenceAudios }
+    const promptReferences = numberPromptReferences(mode.slots.flatMap((slot, index) => {
+      const storage = referenceSlotStorage(slot)
+      if (!storage?.isArray) return []
+      const kind = referenceSlotAccept(slot.kind)
+      const uploads = kind === 'image' ? placement.bySlot[index]! : readArchetypeArray(meta, storage.metaKey)
+      return mergeOrderedReferenceImageUrls(edges[kind], uploads, slot.max).map((url) => ({ kind, url }))
+    }))
+    const sent: Record<PromptReference['kind'], string[]> = { image: [], video: [], audio: [] }
+    for (const { kind, url } of promptReferences) sent[kind].push(url)
     const within = (values: unknown, allowed: readonly string[]) => {
       const kept = uniqueStrings(readStringArray(values).filter((url) => allowed.includes(url)))
       return kept.length ? kept : undefined
@@ -176,9 +208,9 @@ function buildReferenceExtras(
       // 上传白名单由 buildCatalogTaskRequest 按清过的 extras 重算；meta 里若躺着旧的一份，不许它顶替。
       activeAssetUrls: undefined,
       referenceImages: sent.image.length ? sent.image : undefined,
-      referenceImageUrls: within(meta.referenceImageUrls, sent.image),
-      referenceVideoUrls: within(meta.referenceVideoUrls, sent.video),
-      referenceAudioUrls: within(meta.referenceAudioUrls, sent.audio),
+      referenceImageUrls: custom && sent.image.length ? sent.image : within(meta.referenceImageUrls, sent.image),
+      referenceVideoUrls: custom && sent.video.length ? sent.video : within(meta.referenceVideoUrls, sent.video),
+      referenceAudioUrls: custom && sent.audio.length ? sent.audio : within(meta.referenceAudioUrls, sent.audio),
       firstFrameUrl: firstFrameUrl || undefined,
       lastFrameUrl: lastFrameUrl || undefined,
       sourceVideoUrl: sourceVideoUrl || undefined,
@@ -187,7 +219,7 @@ function buildReferenceExtras(
       characterReferenceImages: within(characterReferenceImages, sent.image),
       compositionReferenceImages: within(compositionReferenceImages, sent.image),
     }
-    return exactComfyParameters ? { ...derived, ...parameterInputs } : { ...parameterInputs, ...derived }
+    return { referenceExtras: withParameterInputs(derived), promptReferences }
   }
 
   const firstFrameUrl = asTrimmedString(references.firstFrameUrl) || asTrimmedString(meta.firstFrameUrl)
@@ -205,7 +237,7 @@ function buildReferenceExtras(
     ...(characterReferenceImages.length ? { characterReferenceImages } : {}),
     ...(compositionReferenceImages.length ? { compositionReferenceImages } : {}),
   }
-  return exactComfyParameters ? { ...derived, ...parameterInputs } : { ...parameterInputs, ...derived }
+  return { referenceExtras: withParameterInputs(derived), promptReferences: readStringArray(meta.referenceImageUrls) }
 }
 
 /**
@@ -249,6 +281,13 @@ export function buildCatalogTaskRequest(
   options: CatalogTaskActionOptions = {},
 ): { vendor: string; request: TaskRequestDto; outputCount?: number } {
   if (options.sampleFinal) return buildSampleFinalRequest(node, options.sampleFinal)
+  if (options.regionEdit) {
+    // 改一块 = 一次普通的改图请求 + 一张圈图。模型已经不收这张圈图（目录变了、换了家）就不发：发出去会变成没带圈的整张重画。
+    const { regionEdit, ...rest } = options
+    if (resolveTaskArchetype(parameterContractRequestMeta(node.meta || {}))?.regionEdit?.key !== regionEdit.paint.key) throw new Error(i18n.t('generationCommon.regionEdit.wholeOnly'))
+    const built = buildCatalogTaskRequest(node, rest)
+    return { ...built, request: withRegionPaint(built.request, regionEdit.paint) }
+  }
   // 出高清方式只从「出高清」那一下进来（带样片号、过第二次确认）；节点上万一留着这个方式，普通发送一律不发。
   if ((node.meta?.archetype as { modeId?: unknown } | undefined)?.modeId === SAMPLE_FINAL_MODE_ID) throw new Error('sample_final_needs_draft')
   const vendor = selectedVendor(node)
@@ -282,18 +321,8 @@ export function buildCatalogTaskRequest(
       archetype: { ...(rawMeta.archetype as object), id: modeSelection.archetype.id, modeId: modeSelection.modeId },
     }
     : rawMeta
-  // @ 内联引用投影(R6 单源 · option 2):把 prompt 里的 @[asset:url] 标记转成 @imageN，
-  // N = url 在「连线在前+上传」有序数组里的位置——**与实际发送的 reference_image 数组逐位一致**。此前只读
-  // meta.referenceImageUrls，把连线进来的参考图当成「不在数组里」直接把 @ 标记删成空串（连线图 @ 不到/被
-  // 删空的根因）。纯文字 prompt 无标记 → 原样(no-op)。无档案模型回退旧口径（仅上传）。
-  const orderedPromptReferences = sendMode
-    ? orderedSentMediaReferenceUrls(meta, sendMode.mode, {
-      image: references.referenceImages || [],
-      video: references.referenceVideos || [],
-      audio: references.referenceAudios || [],
-    })
-    : readStringArray(meta.referenceImageUrls)
-  const prompt = projectPromptForSend(rawPrompt, orderedPromptReferences)
+  const { referenceExtras, promptReferences } = buildReferenceExtras(meta, references, sendMode)
+  const prompt = projectPromptForSend(rawPrompt, promptReferences)
   // 站位构图参考：出关键帧时把 staging 灰模图当「构图蓝图」而非编辑底图——照站位/姿势/机位，
   // 写实重渲染且说明旧站位图头顶名字只是标注；无烧录标签时附带投影得到的人物左右顺序。只对图像生成加。
   const stagingPositions = references.stagingCharacterPositions?.filter(Boolean).join('；')
@@ -311,7 +340,6 @@ export function buildCatalogTaskRequest(
   const steps = asFiniteNumber(meta.steps)
   const cfgScale = asFiniteNumber(meta.cfgScale)
   const seed = asFiniteNumber(meta.seed)
-  const referenceExtras = buildReferenceExtras(meta, references, sendMode)
   const productionMeta = productionMetaOf(node)
   const extras: Record<string, unknown> = {
     ...meta,
@@ -355,9 +383,17 @@ export function buildCatalogTaskRequest(
     ? parameterReferenceInputs(meta, references)
     : {}
 
-  // The confirmation counts only output controls declared by the resolved image mode.
-  const outputCount = sendArchetype?.kind === 'image' && sendMode?.mode.params.some(param => param.key === 'n')
-    ? admitNumber(meta.n) ?? 1 : 1
+  // The confirmation counts only output controls declared by the resolved image mode,
+  // plus batch upscale where each input image yields one output image (no count slider).
+  const outputCountControl = sendArchetype?.kind === 'image'
+    ? sendMode?.mode.params.find(param => param.key === 'n' || param.key === 'num_images' || param.key === 'output_count')
+    : undefined
+  const sentUpscaleCount = !outputCountControl && sendArchetype?.kind === 'image' && sendMode?.mode.id === 'upscale'
+    ? readStringArray(referenceExtras.referenceImages).length
+    : 0
+  const outputCount = outputCountControl
+    ? admitNumber(meta[outputCountControl.key]) ?? 1
+    : (sentUpscaleCount >= 1 ? sentUpscaleCount : 1)
   return {
     vendor,
     ...(outputCount > 1 ? { outputCount } : {}),
@@ -381,6 +417,7 @@ export function buildCatalogTaskRequest(
 
 /**
  * 单镜 Run 路的「交」：与 runWorkbenchTaskByVendor 同形，主进程按这一次运行记录号建 / 认这个 Run。
+ * 单节点 ↑：这一下点击就是同意，把请求交过去。批量卡上点过头的：请求早就封在主进程，这里只交占位里该填的产物，交不了第二份请求。
  * 批量卡上的这一镜在轮到它之前被去掉 / 整批 × 了（主进程回 `canvas_generation_withdrawn`）：没交、没花钱，按取消收尾。
  */
 function canvasRunSubmitter(
@@ -389,14 +426,13 @@ function canvasRunSubmitter(
 ): NonNullable<CatalogTaskRunOptions['runTask']> {
   return async (vendor, request, projectId) => {
     if (!projectId) throw new Error('canvas generation requires a project')
+    const { approved, resendDecisionId, ...run } = canvasRun
+    const shot = { projectId, nodeId, ...run, vendor, request }
     try {
-      return await submitCanvasShotRun({
-        projectId,
-        nodeId,
-        ...canvasRun,
-        vendor,
-        request,
-      })
+      if (!approved) return await submitCanvasShotRun({ ...shot, ...(resendDecisionId ? { resendDecisionId } : {}) })
+      const fill = matchApprovedRequest(approved, request)
+      if (!fill) throw new Error('generation_input_changed')
+      return await submitCanvasShotRun({ ...shot, fill })
     } catch (error) {
       if (String(error instanceof Error ? error.message : error).includes('canvas_generation_withdrawn')) throw new LocalTaskCancelledError()
       throw error
@@ -412,6 +448,35 @@ function canvasRunFetcher(runRecordId: string): NonNullable<CatalogTaskRunOption
     if (!result) throw new Error(`canvas generation run not found: ${runRecordId}`)
     return { vendor: asTrimmedString(payload.vendor), result }
   }
+}
+
+/**
+ * 这一次要发的那一份请求，从节点到请求只走这里：对照目录定下发给谁 → 按定下的模型读参考 → 视频接力抽尾帧 → 造请求。
+ * 批量卡点头时（`approveCanvasRequests`）和轮到这一镜时造的是同一份，差的只有还没出的那几处占位。
+ */
+export async function prepareCatalogTaskRequest(
+  node: GenerationCanvasNode,
+  options: CatalogTaskRunOptions,
+  within: <T>(step: Promise<T>) => Promise<T> = (step) => step,
+): Promise<{ executableNode: GenerationCanvasNode; vendor: string; request: TaskRequestDto }> {
+  const executableNode = await within(resolveExecutableNodeFromCatalog(node, options))
+  const currentOptions = options.referenceContext
+    ? { ...options, references: resolveGenerationReferences(executableNode, options.referenceContext) }
+    : options
+  // Resolve video relay only after the final catalog projection; no later graph refresh may replace the extracted frame.
+  const references = currentOptions.references
+  if (getGenerationNodeExecutionKind(executableNode.kind) === 'video' && references?.relayFromVideoUrl) {
+    const videoUrl = references.relayFromVideoUrl
+    await within(applyRelayFirstFrame(references, options.projectTarget.projectId, options.lookOnly))
+    for (const slot of readParameterReferenceSlots(executableNode.meta)) {
+      // Generic image parameters can inherit explicit first_frame edges; video parameters keep the original clip.
+      if (slot.mediaKind !== 'video' && references.parameterReferenceUrls?.[slot.key] === videoUrl) {
+        references.parameterReferenceUrls[slot.key] = references.firstFrameUrl || null
+      }
+    }
+  }
+  const { vendor, request } = buildCatalogTaskRequest(executableNode, currentOptions)
+  return { executableNode, vendor, request }
 }
 
 export function runCatalogGenerationTask(
@@ -456,23 +521,7 @@ async function runCatalogGenerationTaskWithFeedback(
   const report = (phase: RunLifecyclePhase, identity: { taskId?: string; cancel?: TaskCancelRoute } = {}, ctx?: ProgressNarrationContext) =>
     options.onProgress?.({ ...identity, heartbeat: { phase, message: narrateProgress(phase, ctx) } })
   report('resolving')
-  const executableNode = await awaitWithinPhase(resolveExecutableNodeFromCatalog(node, options), guard)
-  const currentOptions = options.referenceContext
-    ? { ...options, references: resolveGenerationReferences(executableNode, options.referenceContext) }
-    : options
-  // Resolve video relay only after the final catalog projection; no later graph refresh may replace the extracted frame.
-  const references = currentOptions.references
-  if (getGenerationNodeExecutionKind(executableNode.kind) === 'video' && references?.relayFromVideoUrl) {
-    const videoUrl = references.relayFromVideoUrl
-    await awaitWithinPhase(applyRelayFirstFrame(references, projectId), guard)
-    for (const slot of readParameterReferenceSlots(executableNode.meta)) {
-      // Generic image parameters can inherit explicit first_frame edges; video parameters keep the original clip.
-      if (slot.mediaKind !== 'video' && references.parameterReferenceUrls?.[slot.key] === videoUrl) {
-        references.parameterReferenceUrls[slot.key] = references.firstFrameUrl || null
-      }
-    }
-  }
-  const { vendor, request } = buildCatalogTaskRequest(executableNode, currentOptions)
+  const { executableNode, vendor, request } = await prepareCatalogTaskRequest(node, options, (step) => awaitWithinPhase(step, guard))
 
   // 文本任务 → 走流式通道:逐 token 回调 onTextDelta(调用方要显示才给),
   // 终态直接返回(文本无轮询,流 resolve 即 succeeded),不走下面的 runTask + 轮询。runTask 覆盖项
@@ -515,7 +564,9 @@ async function runCatalogGenerationTaskWithFeedback(
   report('requesting')
   // ComfyUI 新协议允许客户端预生成 prompt UUID。先登记 WS、再 POST /prompt，极快任务的首事件也有归属；
   // 旧服若忽略该 UUID 并返回另一个 id，下方会切换 watcher，history 轮询始终照常兜底。
-  const requestedComfyPromptId = isComfyuiVendorKey(vendor) ? crypto.randomUUID() : ''
+  // 点过头的那一份里已经写着这个号（`approveCanvasRequests`），照它登记。
+  const requestedComfyPromptId = isComfyuiVendorKey(vendor)
+    ? asTrimmedString(options.canvasRun?.approved?.requests[0].extras?.comfyPromptId) || crypto.randomUUID() : ''
   if (requestedComfyPromptId) {
     request.extras = { ...(request.extras ?? {}), comfyPromptId: requestedComfyPromptId }
   }

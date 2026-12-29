@@ -17,7 +17,6 @@ vi.mock("electron", () => ({
 vi.mock("../ipcSenderGuard", () => ({ assertTrustedSender: state.trust, assertTrustedFireAndForget: (_event: unknown, _channel: string, guard: (event: unknown) => void) => { try { guard(_event); return true; } catch { return false; } } }));
 
 import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from "./canvasReadSurfaceRegistry";
-import { createCapturedCanvasReadSnapshotRegistry } from './canvasReadCapturedSnapshotRegistry'
 import { registerCanvasReadSurfaceIpc } from "./canvasReadSurfaceIpc";
 
 function deferred<T>() {
@@ -78,16 +77,9 @@ function setup() {
       return () => `surface-id-${++id}`;
     })(),
   });
-  const capturedSnapshots = createCapturedCanvasReadSnapshotRegistry({
-    ownerAuthority,
-    randomId: (() => {
-      let id = 0
-      return () => `captured-id-${++id}`
-    })(),
-  })
   const readProjectForOpening = vi.fn(async (projectId: string): Promise<unknown> => ({ id: projectId }));
-  const capture = registerCanvasReadSurfaceIpc({ registry, ownerAuthority, capturedSnapshots, readProjectForOpening });
-  const invoke = (channel: "suspend" | "readProjectForOpening" | "commitCanvasRead" | "captureCanvasReadSnapshot" | "release", event: IpcMainInvokeEvent, payload: unknown) =>
+  const capture = registerCanvasReadSurfaceIpc({ registry, ownerAuthority, readProjectForOpening });
+  const invoke = (channel: "suspend" | "readProjectForOpening" | "commitCanvasRead" | "release", event: IpcMainInvokeEvent, payload: unknown) =>
     Promise.resolve().then(() => state.handlers.get(`nomi:surface:${channel}`)!(event, payload));
   /** The renderer's own order: read the project for opening, then commit it. Answers with the commit's reply. */
   const openProject = async (event: IpcMainInvokeEvent, payload: unknown) => {
@@ -96,7 +88,6 @@ function setup() {
   };
   return {
     registry,
-    capturedSnapshots,
     capture,
     resolveProjectIdentity,
     readProjectForOpening,
@@ -114,81 +105,6 @@ beforeEach(() => {
 });
 
 describe("Canvas read Surface IPC", () => {
-  it('seals canonical snapshot bytes with the same exact owner and survives a later project switch once', async () => {
-    const test = setup()
-    const owner = source()
-    const suspended = await test.invoke('suspend', owner.event, { surfaceInstanceId: 'surface-1' }) as {
-      ok: true; value: { suspension: unknown }
-    }
-    const committed = await test.openProject(owner.event, {
-      projectId: 'project-a',
-      suspension: copy(suspended.value.suspension),
-    }) as { ok: true; value: { binding: unknown } }
-    const sealed = await test.invoke('captureCanvasReadSnapshot', owner.event, {
-      binding: copy(committed.value.binding),
-      snapshot: { nodes: [], edges: [], groups: [], selectedNodeIds: [] },
-    }) as { ok: true; value: { handle: unknown } }
-
-    test.setIdentity({ projectId: 'project-b', immutableProjectUuid: 'uuid-b', canonicalRootDigest: 'root-b' })
-    const nextSuspension = await test.invoke('suspend', owner.event, { surfaceInstanceId: 'surface-1' }) as {
-      ok: true; value: { suspension: unknown }
-    }
-    await test.openProject(owner.event, {
-      projectId: 'project-b',
-      suspension: copy(nextSuspension.value.suspension),
-    })
-
-    const captured = test.capture.consumeCapturedCanvasReadSnapshot(
-      owner.event,
-      copy(sealed.value.handle),
-      'project-a',
-    )
-    expect(test.capturedSnapshots.resolve(captured)).toMatchObject({
-      binding: { binding: { projectId: 'project-a' } },
-      result: { nodes: [], edges: [], groups: [], selectedNodeIds: [] },
-    })
-    expect(() => test.capture.consumeCapturedCanvasReadSnapshot(
-      owner.event,
-      copy(sealed.value.handle),
-      'project-a',
-    )).toThrow(expect.objectContaining({ code: 'surface_port_stale' }))
-  })
-
-  it('revokes unconsumed seals on explicit release and all seals on document invalidation', async () => {
-    for (const cause of ['release', 'reload', 'render-process-gone', 'destroyed'] as const) {
-      const test = setup()
-      const owner = source()
-      const suspended = await test.invoke('suspend', owner.event, { surfaceInstanceId: 'surface-1' }) as {
-        ok: true; value: { suspension: unknown }
-      }
-      const committed = await test.openProject(owner.event, {
-        projectId: 'project-a',
-        suspension: copy(suspended.value.suspension),
-      }) as { ok: true; value: { binding: unknown } }
-      const sealed = await test.invoke('captureCanvasReadSnapshot', owner.event, {
-        binding: copy(committed.value.binding),
-        snapshot: { nodes: [], edges: [], groups: [], selectedNodeIds: [] },
-      }) as { ok: true; value: { handle: unknown } }
-
-      if (cause === 'release') {
-        await test.invoke('release', owner.event, { authority: copy(committed.value.binding) })
-      } else if (cause === 'reload') {
-        owner.sender.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
-      } else if (cause === 'destroyed') {
-        owner.destroy()
-      } else {
-        owner.sender.emit('render-process-gone')
-      }
-      expect(() => test.capture.consumeCapturedCanvasReadSnapshot(
-        owner.event,
-        copy(sealed.value.handle),
-        'project-a',
-      )).toThrow(expect.objectContaining({
-        code: expect.stringMatching(/^surface_port_(?:stale|unavailable)$/),
-      }))
-    }
-  })
-
   it("reuses the lifecycle IPC's exact owner evidence when Agent opens a session", async () => {
     const test = setup();
     const owner = source();

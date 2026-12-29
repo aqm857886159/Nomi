@@ -22,7 +22,8 @@ import {
   type McpCapabilityAdapter,
 } from "./mcpCapabilityProjection";
 import { MCP_TOOL_RESOLVER } from "./mcpToolCatalog";
-import { createMcpProtocol, validateToolArguments, type McpTransport } from "./mcpProtocol";
+import { createMcpProtocol, type McpTransport } from "./mcpProtocol";
+import { validateToolArguments } from "./mcpInputValidationDetails";
 import { RpcTransportError } from "./mcpRpcError";
 import { buildToolErrorOutcome } from "./mcpToolErrorResults";
 
@@ -141,18 +142,33 @@ const CANVAS_SOURCE = {
   selectedNodeIds: ["node-a"],
 };
 
+describe("nomi_timeline_edit caption look", () => {
+  it("publishes preset and color to external clients and accepts them", () => {
+    const tool = MCP_CAPABILITY_RESOLVER.resolve("nomi_timeline_edit")!;
+    const schema = tool.inputSchema as { properties: { plan: { properties: { operations: { items: { properties: { look: { properties: object } } } } } } } };
+    const operations = schema.properties.plan.properties.operations;
+    expect(Object.keys(operations.items.properties.look.properties)).toEqual(["preset", "color"]);
+    const look = { preset: "punch-yellow-stroke", color: "#ffaa22" };
+    const plan = { planId: "p-1", baseRevision: "r-1", summary: "s", operations: [{ kind: "text", action: "layout", clipId: "line-1", look }] };
+    const args = { operation: "apply", leaseHandle: "lease-a", projectId: "project-a", plan };
+    expect(validateToolArguments(tool.name, tool.runtimeInputSchema, tool.prepareArguments?.(args) ?? args)).toBeNull();
+  });
+});
+
 describe("canvas.read MCP capability projection", () => {
-  it("broadcasts the shared descriptor's empty argument schema, overlaid with only leaseHandle plus an optional project hint", () => {
+  it("derives the shared descriptor's schema, overlaid with only leaseHandle plus an optional project hint", () => {
     expect(CANVAS_READ_MCP_ADAPTER.contract).toBe(CANVAS_READ_CAPABILITY);
     expect(CANVAS_READ_MCP_ADAPTER.transportInputSchema).toEqual({
       type: "object",
       properties: {
         leaseHandle: { type: "string", minLength: 1, description: "From nomi_session_open." },
         projectId: { type: "string", minLength: 1 },
+        nodeIds: { type: "array", items: { type: "string" }, description: "Only these cards, prompts in full." },
       },
       required: ["leaseHandle"],
       additionalProperties: false,
     });
+    // 对外读画布走 nomi_read(target=canvas)，那边整句提示词本来就都在，不广播「点名要整句」。
     expect(findUnsupportedSchemaFeatures(MCP_CAPABILITY_RESOLVER.resolve("nomi_canvas_read")!.inputSchema)).toEqual([]);
     expect(collectKeys(CANVAS_READ_MCP_ADAPTER.transportInputSchema)).not.toEqual(
       expect.arrayContaining(["$schema", "$ref"]),

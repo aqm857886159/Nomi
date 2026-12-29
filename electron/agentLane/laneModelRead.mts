@@ -11,7 +11,7 @@ import { modelCatalogReadSpec } from '../shared/agentCapabilities/modelFacingToo
 import { laneExecutionFields, laneToolModelDescription, type LaneToolSpec } from '../shared/agentLane/laneToolContract.js';
 import { hasCredentialBearingDiagnostic } from '../shared/agentLane/laneToolFailureEnvelope.js';
 import { redactKernel } from '../shared/redaction/redactKernel.js';
-import { rememberToolFailure, type LaneNativeTool } from './laneTools.mjs';
+import { rememberToolFailure, type LaneExecutableTool } from './laneTools.mjs';
 import { toModelVisibleSchema } from './laneToolSchema.mjs';
 
 /** 注册表里那份声明（`modelCatalogReadSpec`，按契约与分组认，不手写名字）。找不到或不唯一当场抛。 */
@@ -19,13 +19,12 @@ export function laneModelReadSpec(): LaneToolSpec {
   return modelCatalogReadSpec();
 }
 
-/** pi 工具形状（描述取首句进 schema，全文进系统提示词——与 `laneTools.mts` 同一条纪律）。 */
-const laneModelReadDefinition = (() => {
+/** pi 工具形状。 */
+const laneModelReadBase = (() => {
   const spec = laneModelReadSpec();
   return {
+    spec,
     name: spec.name, label: 'Models',
-    description: laneToolModelDescription(spec),
-    promptSnippet: spec.promptSnippet,
     parameters: toModelVisibleSchema(spec.schema, { toolName: spec.name }),
     ...laneExecutionFields(spec),
   };
@@ -49,8 +48,10 @@ const laneModelReadDefinition = (() => {
 export function createLaneModelRead(
   resolve: () => readonly AgentModelEntry[],
   availabilityOf: (entry: AgentModelEntry) => ModelAvailabilityFacts | undefined,
+  options?: { readonly includeExamples?: boolean },
 ) {
-  return { ...laneModelReadDefinition, execute: async (toolCallId, raw) => {
+  const { spec, ...definition } = laneModelReadBase;
+  return { ...definition, description: laneToolModelDescription(spec, options), execute: async (toolCallId, raw) => {
     const kind = typeof raw === 'object' && raw !== null && 'kind' in raw && typeof raw.kind === 'string'
       ? raw.kind
       : undefined;
@@ -108,5 +109,5 @@ export function createLaneModelRead(
       .map(entry => modelSpecRow(entry, availabilityOf(entry)));
     const payload = { models: rows };
     return { content: [{ type: 'text' as const, text: JSON.stringify(payload) }], details: payload };
-  } } satisfies LaneNativeTool;
+  } } satisfies LaneExecutableTool;
 }

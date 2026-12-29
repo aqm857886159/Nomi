@@ -9,25 +9,25 @@ import {
 } from "./assetRead";
 
 describe("asset.read capability", () => {
-  it("owns all five strict Pi aliases", () => {
+  it("owns all four strict Pi aliases", () => {
     expect(ASSET_READ_CAPABILITY.effect).toBe("read");
     expect(ASSET_READ_CAPABILITY.effectClass).toBe("reversible_local");
-    expect([ASSET_READ_CAPABILITY.aliases.pi, ...ASSET_READ_CAPABILITY.additionalAliases.method]).toEqual([
-      "look_at_media",
+    expect([ASSET_READ_CAPABILITY.aliases.pi, ...ASSET_READ_CAPABILITY.additionalAliases.pi, ...ASSET_READ_CAPABILITY.additionalAliases.method]).toEqual([
+      "search_media",
+      "inspect_media",
       "inspect_media",
       "search_media",
       "inspect_source_range",
-      "read_waveform",
     ]);
     expect(assetReadPiInputSchemaForAlias(ASSET_READ_ALIASES.search)?.safeParse({ extra: true }).success).toBe(false);
-    // 模型面名字是 `look_at_media`；契约 operation 词表是方法名（`get_media` …），lane 按参数形状选方法。
+    // 模型面名字是 `search_media` / `inspect_media`；契约 operation 词表是方法名（`get_media` …）。
     expect(assetReadInputForAlias("get_media", { assetId: "asset-1" })).toEqual({
       operation: "get_media",
       assetId: "asset-1",
     });
   });
 
-  it("bounds search, source usages, and waveform buckets", () => {
+  it("bounds search and source ranges", () => {
     expect(assetReadPiInputSchemaForAlias("search_media")?.safeParse({ limit: 101 }).success).toBe(false);
     expect(
       assetReadPiInputSchemaForAlias("inspect_source_range")?.safeParse({
@@ -35,9 +35,6 @@ describe("asset.read capability", () => {
         startFrame: 20,
         endFrame: 10,
       }).success,
-    ).toBe(false);
-    expect(
-      assetReadPiInputSchemaForAlias("read_waveform")?.safeParse({ assetId: "asset-1", buckets: 257 }).success,
     ).toBe(false);
   });
 

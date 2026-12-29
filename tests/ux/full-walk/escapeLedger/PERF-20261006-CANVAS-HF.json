@@ -22,7 +22,6 @@
     "1da15ba6f",
     "5a7336cc4"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-05-canvas-high-frequency-projection.root-cause.json",
   "fixedInPr": 1048,
   "classCheck": {
     "kind": "matrix",

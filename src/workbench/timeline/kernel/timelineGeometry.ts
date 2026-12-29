@@ -1,4 +1,4 @@
-import type { TimelineClip, TimelineClipType, TimelineState } from '../timelineTypes'
+import { backdropRow, pictureRows, soundRows, underRows, type TimelineClip, type TimelineClipType, type TimelineState } from '../timelineTypes'
 
 const compareByStartAndId = (left: { startFrame: number; id: string }, right: { startFrame: number; id: string }): number =>
   left.startFrame - right.startFrame || left.id.localeCompare(right.id)
@@ -49,6 +49,10 @@ export function minTimelineScale(durationFrame: number, viewportWidth: number, f
   return viewportWidth > 0 ? fitTimelineScale(Math.max(durationFrame, fps * 60), viewportWidth) : TIMELINE_SCALE_EPSILON
 }
 
+/** 这一头的素材还能往外拉多少帧。图片想多长就多长。 */
+export const sourceLeft = (clip: TimelineClip, edge: 'left' | 'right'): number =>
+  clip.type === 'image' ? Infinity : edge === 'left' ? clip.offsetStartFrame : clip.startFrame - clip.offsetStartFrame + clip.frameCount - clip.endFrame
+
 export function frameToPixel(frame: number, scale: number): number {
   return clampInteger(frame, 0) * clampTimelineScale(scale)
 }
@@ -83,9 +87,9 @@ export const moveTo = <T extends Span>(clip: T, startFrame: number): T =>
   startFrame === clip.startFrame ? clip : withClipStartFrame(clip, startFrame)
 export const lastEndOf = (clips: readonly { endFrame: number }[]) => clips.reduce((end, clip) => Math.max(end, clip.endFrame), 0)
 
-/** 「加到末尾」是第几帧：画面接在最后一个画面后面，图片和视频算同一层；声音接在最后一段声音后面。 */
-export const appendFrame = ({ tracks }: Pick<TimelineState, 'tracks'>, type: TimelineClipType): number =>
-  lastEndOf(tracks.flatMap((track) => (track.type === 'audio') === (type === 'audio') ? track.clips : []))
+/** 「加到末尾」是第几帧：画面接在主行最后一段后面，叠在上面的不算；声音接在最后一段声音后面。 */
+export const appendFrame = (timeline: Pick<TimelineState, 'tracks'>, type: TimelineClipType): number =>
+  lastEndOf((type === 'audio' ? soundRows(timeline) : [pictureRows(timeline)[0], backdropRow(timeline)]).flatMap((track) => track?.clips ?? []))
 
 /** 互相叠着的几段合成一整段（老项目里有）；挨着不算叠着。插入和换次序都按整段算，不会插进一叠中间。 */
 export function blocksOf(clips: readonly Readonly<Span>[]): Span[] {
@@ -135,19 +139,19 @@ export function timelineRulerStep(fps: number, scale: number): { major: number; 
 
 export function resolveTimelineRulerEndFrame(params: {
   durationFrame: number
-  playheadFrame: number
   fps: number
 }): number {
   const fps = Math.max(1, params.fps)
-  return Math.max(fps * 10, params.durationFrame, params.playheadFrame)
+  return Math.max(fps * 10, params.durationFrame)
 }
 
 export const spansFrame = (clip: Span, frame: number): boolean => clip.startFrame < frame && frame < clip.endFrame
 
 /** 播放头压着的那一段：选中的优先，其次画面，最后声音。正好在片头片尾上不算。 */
-export function clipUnderFrame(tracks: ReadonlyArray<{ type: string; clips: ReadonlyArray<Span & { id: string }> }>, frame: number, preferredId?: string): string | null {
-  const under = tracks.flatMap((track) => track.clips.filter((clip) => spansFrame(clip, frame)).map((clip) => ({ id: clip.id, rank: clip.id === preferredId ? 0 : track.type === 'visual' ? 1 : 2 })))
-  return under.sort((left, right) => left.rank - right.rank)[0]?.id ?? null
+export function clipUnderFrame(timeline: Pick<TimelineState, 'tracks'>, frame: number, preferredId?: string): string | null {
+  const rows = [...pictureRows(timeline), ...underRows(timeline), backdropRow(timeline), ...soundRows(timeline)]
+  const under = rows.flatMap((track) => track?.clips.filter((clip) => spansFrame(clip, frame)) ?? [])
+  return (under.find(({ id }) => id === preferredId) ?? under[0])?.id ?? null
 }
 
 /** 主片段：最后点中的那个镜头 / 声音（字幕不算）。 */

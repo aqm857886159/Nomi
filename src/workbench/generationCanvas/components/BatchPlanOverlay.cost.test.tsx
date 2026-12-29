@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * 批量条那一格合计（A2.1 验收第 2 轮）：同一组镜头，条上画出来的合计 === 发送键那一套格式函数对 `sumPricesByUnit` 结果印的字，
- * 而且每个单位小计都带发送键同一个单位记号（积分带硬币）——不是一个裸数。中文、英文各一条。
+ * 单位写成字，不是一个裸数。中文、英文各一条。
  * 取价钩子换成定好的合计（取价本身由 useNodePricePreview.test 管）；条本身、React Flow 外壳、格式函数、词典、单位偏好都是真的。
  */
 import React from 'react'
@@ -28,7 +28,7 @@ const asOf = '2026-12-14'
 const apimart = (credits: number): VendorPricePreview => ({
   kind: 'estimate', origin: 'snapshot', asOf, unit: 'usd', usd: credits / 10, credits, creditsConversionAsOf: '2026-11-23', source: 'fake',
 })
-const kie = (credits: number): VendorPricePreview => ({ kind: 'estimate', origin: 'catalog', asOf, unit: 'credits', credits, source: 'catalog', vendorName: 'Kie' })
+const kie = (credits: number): VendorPricePreview => ({ kind: 'estimate', origin: 'catalog', unit: 'credits', credits, source: 'catalog', vendorName: 'Kie' })
 
 // 真窗那一组：A（APIMart 0.1）+ C（APIMart 0.21）+ B 估不出；再混一家点数供应商，看多单位怎么连。
 const items: PricedItem[] = [
@@ -61,27 +61,18 @@ afterAll(() => {
   useGenerationCanvasStore.setState({ nodes: [], edges: [] })
 })
 
-describe('批量条合计 = 发送键那一套格式函数印的字，单位记号也一样', () => {
+describe('批量条合计 = 发送键那一套格式函数印的字', () => {
   for (const locale of ['zh-CN', 'en'] as const) {
     it(locale, async () => {
       await i18n.changeLanguage(locale)
-      const expected = priceTotalsText(sumPricesByUnit(items), locale, getSendCostUnit(), i18n.getFixedT(locale))
+      const expected = priceTotalsText(sumPricesByUnit(items), locale, getSendCostUnit(), i18n.t.bind(i18n))
       expect(expected.parts.length, '这一组有两种单位（APIMart 一桶、Kie 一桶）').toBe(2)
-      // 字面钉住前缀（期望值都由同一个函数算，比不出「≥≈」这种叠字）：有一项价未知 → 第一段只带「≥」，其余段各带一个「≈」。
-      expect(expected.parts.map((part) => part.text.match(/[≥≈≤]/g)?.join(''))).toEqual(['≥', '≈'])
+      // 字面钉住（期望值由同一个函数算，比不出叠字）：有一项价未知 → 最前面写一次「至少」，后面那段只有数和单位。
+      expect(expected.amount).toBe(locale === 'zh-CN' ? '至少 0.31 积分 + 5 点' : 'at least 0.31 credits + 5 credits')
 
       const amount = renderBar().querySelector('[data-batch-plan-cost-amount]')
       expect(amount, '条上有合计那一格').not.toBeNull()
       expect(amount!.textContent).toBe(expected.amount)
-
-      // 每段都是发送键那一格：单位记号跟着那一段走，积分那一段带硬币（裸数没有这些）。
-      const segments = [...amount!.querySelectorAll('[data-price-unit]')]
-      expect(segments.map((segment) => [segment.textContent, segment.getAttribute('data-price-unit')]))
-        .toEqual(expected.parts.map((part) => [part.text, part.unit]))
-      for (const segment of segments) {
-        const coin = segment.querySelector('svg') !== null
-        expect(coin, `「${segment.textContent}」的单位记号`).toBe(segment.getAttribute('data-price-unit') === 'credits')
-      }
     })
   }
 })

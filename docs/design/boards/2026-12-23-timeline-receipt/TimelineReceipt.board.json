@@ -31,7 +31,7 @@
     { "place": "常驻 Agent 面板的对话流（创作 / 生成 / 预览三页同一个）", "files": ["src/workbench/ai/v4/AgentPanelV4Panel.tsx"], "board": "TimelineReceipt", "element": "receipt.done" }
   ],
   "appearsInExcluded": [
-    { "file": "src/workbench/ai/ProjectAgentResidentShell.tsx", "reason": "只用同文件里的提示条组件，不画这一行" },
+    { "file": "src/workbench/ai/residentPanelNotices.tsx", "reason": "只用同文件里的提示条组件，不画这一行" },
     { "file": "src/devlab/designLab/v4/states/01-vocabulary.tsx", "reason": "设计实验室，不进产品界面" },
     { "file": "src/devlab/designLab/v4/states/03-flow.tsx", "reason": "设计实验室，不进产品界面" }
   ],
@@ -40,7 +40,7 @@
     { "where": "行下面那句「按 ⌘Z」", "max": "英文约两行半（最窄面板）", "source": "src/i18n/locales/agentPanelV4.ts capErrUndoStaleRevisionHint", "layout": "整句换行，不截断", "board": "TimelineReceipt", "element": "receipt.edited-since" }
   ],
   "elements": [
-    { "id": "receipt.done", "region": "Agent 面板 · 对话流", "label": "完成 · 查看 · 撤销；改动清单直接展开；「查看」切到预览、播放头到第一处、焦点交给时间轴", "change": "changed", "states": ["zh-en", "dark", "long-text"], "component": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx", "status": "implemented", "owner": "I-timeline-no-ask", "anchor": "未定" },
+    { "id": "receipt.done", "region": "Agent 面板 · 对话流", "label": "完成 · 查看 · 撤销；改动清单直接展开；「查看」切到预览、播放头到第一处并选中那一段、焦点交给时间轴", "change": "changed", "states": ["zh-en", "dark", "long-text"], "component": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx", "status": "implemented", "owner": "I-timeline-no-ask", "anchor": "未定" },
     { "id": "receipt.edited-since", "region": "Agent 面板 · 对话流", "label": "创作者之后又改过：行照旧；点「撤销」不退，行下面显示「按 ⌘Z」那一句并把焦点交给时间轴", "change": "added", "states": ["zh-en", "dark", "long-text"], "component": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx", "status": "implemented", "owner": "I-timeline-no-ask", "anchor": "未定" },
     { "id": "receipt.undone", "region": "Agent 面板 · 对话流", "label": "已撤销：行留在原处，灰字，没有可点的东西；跟着撤销和重做变", "change": "added", "states": ["zh-en", "dark"], "component": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx", "status": "implemented", "owner": "I-timeline-no-ask", "anchor": "未定" },
     { "id": "receipt.failed", "region": "Agent 面板 · 对话流", "label": "失败：沿用现有失败行，没有撤销", "change": "unchanged", "states": ["error", "zh-en", "dark"], "component": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx", "status": "implemented", "owner": "I-timeline-no-ask", "anchor": "未定" },

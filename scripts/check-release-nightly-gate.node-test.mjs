@@ -32,7 +32,7 @@ const eight = [
   'tests/ux/agent-conversation-follow.walk.mjs',
   'tests/ux/generation-lock-exit-late-result.walk.mjs',
   'tests/ux/generation-lock-exit.walk.mjs',
-  'tests/ux/apimart-text-brains.rehearsal.walk.mjs',
+  'tests/ux/apimart-text-brains-real.rehearsal.walk.mjs',
 ]
 const packaged = 'tests/ux/packaged-mcp-smoke.e2e.mjs'
 const perf = 'document-long-typing'
@@ -47,7 +47,10 @@ function fixture(reds = [], waivers = [], walks = eight) {
   const jobStart = '2026-12-20T06:00:00Z'
   const jobEnd = '2026-12-20T06:30:00Z'
   const receipt = { sha: candidateSha, run: String(run.id), attempt: '1' }
-  const expected = [{ batch: '0', walks }, { batch: 'packaged-mac', walks: [packaged] }, { batch: 'perf-smoke', walks: [perf] }]
+  const expected = [
+    { batch: '0', walks }, { batch: 'packaged-mac', walks: [packaged] }, { batch: 'perf-smoke', walks: [perf] },
+    { batch: 'paid-rehearsal', walks: [] },
+  ]
   const manifests = expected.map((entry) => ({ ...receipt, time: '2026-12-20T06:01:00Z', ...structuredClone(entry) }))
   const sentinels = expected.map(({ batch, walks }) => ({
     ...receipt, time: '2026-12-20T06:29:00Z', batch, result: walks.some((walk) => reds.includes(walk)) ? 'failure' : 'success',
@@ -66,6 +69,7 @@ function fixture(reds = [], waivers = [], walks = eight) {
     job('Walk batch 0', sentinels[0].result, 'Run non-paid walkthrough batch'),
     job('Packaged smoke (macOS)', sentinels[1].result, 'Package macOS app and run packaged smoke'),
     job('Perf scenario smoke', sentinels[2].result, 'Run perf scenario smoke (one run each, data or no-data)'),
+    job('Walk batch paid-rehearsal', sentinels[3].result, 'Run paid-walk rehearsals (no key, zero spend)'),
     job('Summarize nightly walkthroughs', 'success', 'Publish summary and update issue'),
   ]
   return { candidateSha, repository, run, expected, manifests, sentinels, rows, jobs, waiverFile: { waivers }, evaluationDate }
@@ -204,12 +208,16 @@ test('incomplete, mixed-attempt, corrupt or contradictory batch evidence — BLO
   }
 })
 
-test('a waived red cannot mask a failed rehearsal in the same job', () => {
-  const input = fixture([waiver.walk], [waiver])
-  input.jobs[0].steps.push({ name: 'Run paid-walk rehearsals (no key, zero spend)', status: 'completed', conclusion: 'failure' })
-  const result = evaluateNightlyGate(input)
-  assert.equal(result.ok, false)
-  assert.match(result.errors.join('\n'), /unrelated failure/)
+test('a waived red cannot mask a failed rehearsal, alone or beside it', () => {
+  for (const input of [fixture(), fixture([waiver.walk], [waiver])]) {
+    const rehearsal = input.jobs.find((job) => job.name === 'Walk batch paid-rehearsal')
+    rehearsal.conclusion = rehearsal.steps[0].conclusion = 'failure'
+    input.sentinels[3].result = 'failure'
+    input.run.conclusion = 'failure'
+    const result = evaluateNightlyGate(input)
+    assert.equal(result.ok, false)
+    assert.match(result.errors.join('\n'), /Walk batch paid-rehearsal/)
+  }
 })
 
 test('a failed packaged smoke requires its own waiver', () => {
@@ -288,7 +296,7 @@ function replay(input, alter = () => {}) {
 }
 
 test('#1924 §1 — green Nightly still BLOCKs #2070 and every other unmerged PR', () => {
-  const unmerged = [2070, 2119]
+  const unmerged = [2070, 2119, 2380]
   const pull = (pr) => unmerged.includes(pr)
     ? { ...mergedPull(pr), merged: false, merged_at: null }
     : mergedPull(pr)
@@ -530,9 +538,9 @@ test('a rerun during artifact download invalidates a previously green attempt', 
 test('the checked job and step names still match the Nightly producer', () => {
   const nightly = workflow('nightly-walkthroughs')
   const expectedJobs = fixture().jobs
-  for (const [index, key] of ['walks', 'packaged-mac', 'perf-smoke', 'report'].entries()) {
+  for (const [index, [key, batch]] of [['walks', '0'], ['packaged-mac'], ['perf-smoke'], ['walks', 'paid-rehearsal'], ['report']].entries()) {
     const job = nightly.jobs[key]
-    assert.equal(job.name.replace('${{ matrix.batch }}', '0'), expectedJobs[index].name)
+    assert.equal(job.name.replace('${{ matrix.batch }}', batch), expectedJobs[index].name)
     assert.ok(job.steps.some((s) => s.name === expectedJobs[index].steps[0].name))
   }
 })

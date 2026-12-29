@@ -22,7 +22,7 @@ export const NODE_EDITOR_MODULES = Object.freeze([
   // 参数控件：参数面板、摘要 pill（点开就是参数面板）、参考槽入口
   'NodeParameterControls', 'InlineParameterBar', 'NodeInputReferenceEntry',
   // 提示词工具（优化 / 翻译 / 工具簇）
-  'NodePromptToolCluster', 'NodePromptOptimizer', 'NodePromptTranslator',
+  'NodePromptToolCluster', 'NodePromptOptimizer', 'NodePromptTranslator', 'NodePromptAssistNotice',
   // 节点写口（旧卡的写口范围挂在这里）与参考槽写法
   'nodeWriteAccess', 'controls/referenceWrites',
 ])
@@ -63,7 +63,7 @@ export default {
         '渲染层（src/）不得直接 import 主进程（electron/）。走 desktop bridge 或中立契约层。存量见 boundaries-baseline.json，只减不增。',
       severity: 'error',
       // 设计实验室的 agent 通路归 R-B5 单独管（硬零，无 baseline）：它是 2026-09-06 起
-      // 「UI 交付 = 实验室截图拍板 + 视觉基线绿」的那条通路，不该继承渲染层那 74 条历史欠账的豁免。
+      // 「UI 交付以实验室截图拍板为准」的那条通路，不该继承渲染层那 74 条历史欠账的豁免。
       // devlab 本身仍留在 R-B1 之外（它此前整个不在扫描范围内，见 options.exclude 的注释）——
       // 现存的 `catalogLiveness/states/01-listing.tsx -> electron/catalog/*` 三条是被这次纳扫
       // **照出来**的存量欠账，不是本 PR 新增的；把它们塞进 baseline 就是把基线抬高，所以不塞，
@@ -237,8 +237,8 @@ export default {
     moduleSystems: ['es6', 'cjs'],
     exclude: {
       // 只扫生产码：剔除测试 / testSupport / dev。
-      // **devlab 不再剔除**（2026-09-08，阶段 4 前置 ④）：自 2026-09-06 起「UI 交付 = 设计实验室
-      // 截图拍板 + 视觉基线绿」，实验室就是生产 UI 的取景台，和渲染层进同一条 bundle——
+      // **devlab 不再剔除**（2026-09-08，阶段 4 前置 ④）：自 2026-09-06 起 UI 交付以设计实验室
+      // 截图拍板为准，实验室就是生产 UI 的取景台，和渲染层进同一条 bundle——
       // 把它排除在门岗之外，等于让唯一一条能把主进程依赖拖进浏览器的路没人看着（#614 白屏）。
       path: '(node_modules|\\.test\\.|\\.node-test\\.|/testSupport/|/dev/)',
     },

@@ -1,6 +1,4 @@
-/** 底栏 B 簇。工具统一用 28px 图标和悬停提示，引用命中数只在有可连图片时显示。 */
-import { IconAt, IconLink } from '@tabler/icons-react'
-import { useTranslation } from 'react-i18next'
+/** 底栏 B 簇。工具统一用 28px 图标和悬停提示。 */
 import React, { type JSX } from 'react'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, WorkbenchIconButton } from '../../../design'
 
@@ -35,6 +33,8 @@ type NodePromptToolIconButtonProps = React.ButtonHTMLAttributes<HTMLButtonElemen
   icon: React.ReactNode
   /** hover 出的那个名字，同时是 aria-label。已选值的回显也走它（运镜报「推近 · 中」）。 */
   label: string
+  /** hover 时比名字多说的（帮写约多少）。不给就只出名字。 */
+  tip?: string
   /** 可选的状态点已选时点亮的小圆点。 */
   active?: boolean
   /** 禁用时必须说清为什么点不了（§1.6 C1/C4）：禁用的 button 自己不触发 title，得靠外层包一层。 */
@@ -42,7 +42,7 @@ type NodePromptToolIconButtonProps = React.ButtonHTMLAttributes<HTMLButtonElemen
 }
 
 export const NodePromptToolIconButton = React.forwardRef<HTMLButtonElement, NodePromptToolIconButtonProps>(
-  function NodePromptToolIconButton({ toolId, icon, label, active, disabledReason, ...buttonProps }, ref): JSX.Element {
+  function NodePromptToolIconButton({ toolId, icon, label, tip = label, active, disabledReason, ...buttonProps }, ref): JSX.Element {
     const button = (
       <Tooltip>
         <TooltipTrigger asChild>
@@ -56,7 +56,7 @@ export const NodePromptToolIconButton = React.forwardRef<HTMLButtonElement, Node
             data-prompt-tool={toolId}
           />
         </TooltipTrigger>
-        <TooltipContent side="top">{label}</TooltipContent>
+        <TooltipContent side="top">{tip}</TooltipContent>
       </Tooltip>
     )
     return (
@@ -75,17 +75,3 @@ export const NodePromptToolIconButton = React.forwardRef<HTMLButtonElement, Node
     )
   },
 )
-
-export function NodeMentionTools({ count, onOpen, onLink }: { count: number; onOpen(): void; onLink(): void }) {
-  const { t } = useTranslation()
-  return <>
-    <NodePromptToolIconButton toolId="mention" data-board="mention.trigger" icon={<IconAt />}
-      label={t('assetLibrary.mentionOpen')} onClick={onOpen} />
-    {count > 0 && <span className="relative inline-flex">
-      <NodePromptToolIconButton toolId="auto-link" data-board="mention.link" icon={<IconLink />}
-        className="bg-nomi-accent-soft text-nomi-accent" label={t('assetLibrary.mentionAutoLink', { count })}
-        onClick={onLink} />
-      <span data-auto-link-count aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 min-w-3.5 rounded-full bg-nomi-accent px-0.5 text-center text-micro leading-[14px] text-nomi-paper">{count}</span>
-    </span>}
-  </>
-}

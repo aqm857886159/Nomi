@@ -1,6 +1,22 @@
 import React, { type JSX } from 'react'
+import { useTranslation } from 'react-i18next'
 import { cn } from '../../utils/cn'
-import { DesignSearchInput, type DesignSearchInputProps } from '../../design'
+import { DesignSearchInput, WorkbenchButton, type DesignSearchInputProps } from '../../design'
+
+export function LibraryFilterReset({ setQuery, resetFilters }: {
+  setQuery: (query: string) => void
+  resetFilters: () => void
+}): JSX.Element {
+  const { t } = useTranslation()
+  return (
+    <WorkbenchButton size="sm" onClick={() => {
+      setQuery('')
+      resetFilters()
+    }}>
+      {t('libraries.layout.resetFilters')}
+    </WorkbenchButton>
+  )
+}
 
 /**
  * 资源库发现条的布局壳。

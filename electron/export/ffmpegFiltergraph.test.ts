@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BT709_SETPARAMS } from "./colorNormalize";
 import type { NomiRenderManifestV1 } from "./exportManifest";
 import type { ExportProfile } from "./exportTypes";
 import { compileFfmpegFiltergraph } from "./ffmpegFiltergraph";
@@ -35,7 +36,7 @@ function manifest(overrides: Partial<NomiRenderManifestV1> = {}): NomiRenderMani
 }
 
 describe("compileFfmpegFiltergraph", () => {
-  it("builds filtergraph for one image clip with 5s duration", () => {
+  it("builds BT.709 normalized sequential graph for one image clip without redundant overlay", () => {
     const plan = compileFfmpegFiltergraph({
       manifest: manifest({
         assets: {
@@ -51,17 +52,14 @@ describe("compileFfmpegFiltergraph", () => {
     });
 
     expect(plan.inputs).toEqual([{ assetId: "image1", path: "/media/still.png", kind: "image", inputArgs: [] }]);
-    // 黑底（WYSIWYG，与预览舞台一致）
-    expect(plan.filterComplex).toContain("color=black:size=1920x1080:rate=30:duration=5[base]");
     expect(plan.filterComplex).toContain("[0:v]settb=AVTB,setpts=PTS-501,fps=30:start_time=0:round=up,tpad=stop_mode=clone:stop=-1,trim=start_frame=0:end_frame=150,setpts=N+0[clip_clip_1_segment]");
-    // 默认取景 contain×1：参数化 scale（min 取小、不补边），逗号转义 \,
-    expect(plan.filterComplex).toContain("[clip_clip_1_segment]scale=w='min(1920/iw\\,1080/ih)*1*iw':h='min(1920/iw\\,1080/ih)*1*ih'[clip_clip_1_fitted]");
-    // 居中 overlay（offset 0），定型 format 收口链尾一次
-    expect(plan.filterComplex).toContain("[base][clip_clip_1_fitted]overlay=x='(main_w-overlay_w)/2+(0)*main_w':y='(main_h-overlay_h)/2+(0)*main_h':shortest=0:eof_action=pass[vcomposite]");
-    expect(plan.filterComplex).toContain("[vcomposite]format=yuv420p[vout]");
-    expect(plan.filterComplex).not.toContain("force_original_aspect_ratio");
+    // 默认取景 contain×1：全范围静态图按 BT.709 tv 归一 + 等比补黑边直出，零冗余 overlay
+    expect(plan.filterComplex).toContain("scale=w=1920:h=1080:force_original_aspect_ratio=decrease:force_divisible_by=2:out_color_matrix=bt709:in_range=pc:out_range=tv:flags=lanczos+accurate_rnd+full_chroma_int,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p");
+    expect(plan.filterComplex).toContain(`[vcomposite]format=yuv420p,${BT709_SETPARAMS}[vout]`);
+    expect(plan.filterComplex).not.toContain("overlay=");
     expect(plan.filterComplex).not.toContain("color=white");
     expect(plan.videoOutputLabel).toBe("[vout]");
+    expect(plan.segmentStats).toMatchObject({ totalFrames: 150, bodyFrames: 150, seamFrames: 0, gapFrames: 0 });
   });
 
   it("cover 取景 → max 缩放铺满；非零 offset 进 overlay 位置", () => {
@@ -76,11 +74,11 @@ describe("compileFfmpegFiltergraph", () => {
         },
       }),
     });
-    expect(plan.filterComplex).toContain("scale=w='max(1920/iw\\,1080/ih)*1.5*iw':h='max(1920/iw\\,1080/ih)*1.5*ih'");
+    expect(plan.filterComplex).toContain("scale=w=2880:h=1620:force_original_aspect_ratio=increase:out_color_matrix=bt709:in_range=pc:out_range=tv");
     expect(plan.filterComplex).toContain("overlay=x='(main_w-overlay_w)/2+(0.2)*main_w':y='(main_h-overlay_h)/2+(-0.1)*main_h'");
   });
 
-  it("builds trim/scale graph for one video clip honoring source frames", () => {
+  it("builds trim/scale BT.709 graph for one video clip honoring source frames", () => {
     const plan = compileFfmpegFiltergraph({
       manifest: manifest({
         assets: {
@@ -97,11 +95,11 @@ describe("compileFfmpegFiltergraph", () => {
 
     expect(plan.inputs).toEqual([{ assetId: "video1", path: "/media/source.mov", kind: "video", inputArgs: [] }]);
     expect(plan.filterComplex).toContain("[0:v]settb=AVTB,setpts=PTS-501,fps=30:start_time=0:round=up,tpad=stop_mode=clone:stop=-1,trim=start_frame=30:end_frame=90,setpts=N+0[clip_clip_1_segment]");
-    expect(plan.filterComplex).toContain("[clip_clip_1_segment]scale=w='min(1920/iw\\,1080/ih)*1*iw':h='min(1920/iw\\,1080/ih)*1*ih'[clip_clip_1_fitted]");
-    expect(plan.filterComplex).toContain("overlay=x='(main_w-overlay_w)/2+(0)*main_w':y='(main_h-overlay_h)/2+(0)*main_h':shortest=0:eof_action=pass[vcomposite]");
+    expect(plan.filterComplex).toContain("scale=w=1920:h=1080:force_original_aspect_ratio=decrease:force_divisible_by=2:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv");
+    expect(plan.filterComplex).toContain(BT709_SETPARAMS);
   });
 
-  it("preserves deterministic bottom-to-top layer order for overlapping visual clips", () => {
+  it("preserves deterministic bottom-to-top layer order for overlapping visual tracks", () => {
     const plan = compileFfmpegFiltergraph({
       manifest: manifest({
         assets: {
@@ -120,9 +118,8 @@ describe("compileFfmpegFiltergraph", () => {
       }),
     });
 
-    expect(plan.filterComplex.indexOf("[clip_clip_bottom_fitted]")).toBeLessThan(plan.filterComplex.indexOf("[clip_clip_top_fitted]"));
-    expect(plan.filterComplex).toContain("[base][clip_clip_bottom_fitted]overlay");
-    expect(plan.filterComplex).toContain("[vstack0][clip_clip_top_fitted]overlay");
+    expect(plan.filterComplex.indexOf("[clip_clip_bottom_ready]")).toBeLessThan(plan.filterComplex.indexOf("[clip_clip_top_fitted]"));
+    expect(plan.filterComplex).toContain("[vbase][clip_clip_top_fitted]overlay");
   });
 
   it("splits repeated visual inputs before branching the filtergraph", () => {
@@ -148,9 +145,10 @@ describe("compileFfmpegFiltergraph", () => {
     expect(plan.filterComplex).toContain("[0:v]split=2[clip_clip_first_video_source][clip_clip_second_video_source]");
     expect(plan.filterComplex).toContain("[clip_clip_first_video_source]settb=AVTB");
     expect(plan.filterComplex).toContain("[clip_clip_second_video_source]settb=AVTB");
+    expect(plan.filterComplex).toContain("concat=n=2:v=1:a=0");
   });
 
-  it("emits black background and shifts non-zero-start visual clips into timeline PTS", () => {
+  it("emits exact BT.709 black gap segments around non-zero-start visual clips", () => {
     const plan = compileFfmpegFiltergraph({
       manifest: manifest({
         assets: {
@@ -165,10 +163,13 @@ describe("compileFfmpegFiltergraph", () => {
       }),
     });
 
-    expect(plan.filterComplex).toContain("color=black:size=1920x1080:rate=30:duration=5[base]");
-    expect(plan.filterComplex).toContain("trim=start_frame=0:end_frame=30,setpts=N+60[clip_clip_1_segment]");
-    expect(plan.filterComplex).toContain("shortest=0:eof_action=pass[vcomposite]");
-    expect(plan.filterComplex).toContain("[vcomposite]format=yuv420p[vout]");
+    expect(plan.filterComplex).toContain("color=black:size=1920x1080:rate=30:");
+    expect(plan.filterComplex).toContain("trim=end_frame=60,settb=1/30,setpts=N[seg_0]");
+    expect(plan.filterComplex).toContain("trim=start_frame=0:end_frame=30,setpts=N+0[clip_clip_1_segment]");
+    expect(plan.filterComplex).toContain("trim=end_frame=60,settb=1/30,setpts=N[seg_2]");
+    expect(plan.filterComplex).toContain("concat=n=3:v=1:a=0,settb=1/30,setpts=N[vcomposite]");
+    expect(plan.filterComplex).toContain(`[vcomposite]format=yuv420p,${BT709_SETPARAMS}[vout]`);
+    expect(plan.segmentStats).toMatchObject({ totalFrames: 150, bodyFrames: 30, gapFrames: 120, seamFrames: 0 });
   });
 
   it("classifies missing asset before FFmpeg spawn", () => {
@@ -216,7 +217,7 @@ describe("compileFfmpegFiltergraph", () => {
     expect(plan.filterComplex).not.toContain("[aout]");
   });
 
-  it("单个音频源 → atrim+asetpts+adelay 直出 [aout]，不用 amix", () => {
+  it("单个音频源 → 48kHz 立体声归一 + sample-exact adelay 直出 [aout]，不用 amix", () => {
     const plan = compileFfmpegFiltergraph({
       manifest: manifest({
         profile: { ...profile, audioCodec: "aac", audioMode: "mixdown" },
@@ -228,7 +229,10 @@ describe("compileFfmpegFiltergraph", () => {
       }),
     });
     expect(plan.audioOutputLabel).toBe("[aout]");
-    expect(plan.filterComplex).toContain("[0:a]atrim=start=0:end=5,asetpts=PTS-STARTPTS,adelay=1000|1000[aout]");
+    expect(plan.filterComplex).toContain(
+      "[0:a]aresample=48000:first_pts=0,pan=stereo|FL=FL+FC+0.707*BL+0.707*SL|FR=FR+FC+0.707*BR+0.707*SR," +
+      "atrim=start=0:end=5,asetpts=PTS-STARTPTS,adelay=48000S:all=1[aout]",
+    );
     expect(plan.filterComplex).not.toContain("amix");
   });
 
@@ -257,13 +261,13 @@ describe("compileFfmpegFiltergraph", () => {
     });
 
     expect(plan.filterComplex).toContain(
-      "[0:a]atrim=start=0:end=5,asetpts=PTS-STARTPTS," +
+      "atrim=start=0:end=5,asetpts=PTS-STARTPTS," +
       "volume=0.501187,afade=t=in:st=0:d=0.5,afade=t=out:st=4:d=1," +
-      "adelay=1000|1000[aout]",
+      "adelay=48000S:all=1[aout]",
     );
   });
 
-  it("uses zero volume for clip mute and keeps explicit defaults byte-for-byte compatible", () => {
+  it("uses zero volume for clip mute and keeps explicit defaults clean", () => {
     const makeAudioPlan = (audio: { gainDb: number; muted: boolean; fadeInFrames: number; fadeOutFrames: number }) => compileFfmpegFiltergraph({
       manifest: manifest({
         profile: { ...profile, audioCodec: "aac", audioMode: "mixdown" },
@@ -278,12 +282,12 @@ describe("compileFfmpegFiltergraph", () => {
     });
 
     expect(makeAudioPlan({ gainDb: -6, muted: true, fadeInFrames: 0, fadeOutFrames: 0 }).filterComplex)
-      .toContain("asetpts=PTS-STARTPTS,volume=0,adelay=0|0[aout]");
+      .toContain("asetpts=PTS-STARTPTS,volume=0,adelay=0S:all=1[aout]");
     expect(makeAudioPlan({ gainDb: 0, muted: false, fadeInFrames: 0, fadeOutFrames: 0 }).filterComplex)
-      .toContain("[0:a]atrim=start=0:end=5,asetpts=PTS-STARTPTS,adelay=0|0[aout]");
+      .toContain("atrim=start=0:end=5,asetpts=PTS-STARTPTS,adelay=0S:all=1[aout]");
   });
 
-  it("多个音频源 → 等长 amix 后恢复未归一化音量", () => {
+  it("多个音频源 → 48kHz 样本精确补齐并用 FFmpeg 6.1.1 normalize=0 混音", () => {
     const plan = compileFfmpegFiltergraph({
       manifest: manifest({
         profile: { ...profile, audioCodec: "aac", audioMode: "mixdown" },
@@ -301,10 +305,9 @@ describe("compileFfmpegFiltergraph", () => {
       }),
     });
     expect(plan.audioOutputLabel).toBe("[aout]");
-    expect(plan.filterComplex).toContain("adelay=0|0,apad,atrim=end=10[clip_a_clip_1_audio0]");
-    expect(plan.filterComplex).toContain("adelay=1000|1000,apad,atrim=end=10[clip_a_clip_2_audio1]");
-    expect(plan.filterComplex).toContain("amix=inputs=2:duration=longest:dropout_transition=0,volume=2[aout]");
-    expect(plan.filterComplex).not.toContain("normalize=");
+    expect(plan.filterComplex).toContain("adelay=0S:all=1,apad,atrim=end_sample=480000[clip_a_clip_1_audio0]");
+    expect(plan.filterComplex).toContain("adelay=48000S:all=1,apad,atrim=end_sample=480000[clip_a_clip_2_audio1]");
+    expect(plan.filterComplex).toContain("amix=inputs=2:duration=longest:dropout_transition=0:normalize=0[aout]");
   });
 
   it("多轨配乐 + 旁白 + 音效并发 → 全部参与 amix 混音", () => {
@@ -327,10 +330,10 @@ describe("compileFfmpegFiltergraph", () => {
       }),
     });
     expect(plan.audioOutputLabel).toBe("[aout]");
-    expect(plan.filterComplex).toContain("adelay=0|0,apad,atrim=end=10[clip_bgm_1_audio0]");
-    expect(plan.filterComplex).toContain("adelay=1000|1000,apad,atrim=end=10[clip_vo_1_audio1]");
-    expect(plan.filterComplex).toContain("adelay=2000|2000,apad,atrim=end=10[clip_sfx_1_audio2]");
-    expect(plan.filterComplex).toContain("amix=inputs=3:duration=longest:dropout_transition=0,volume=3[aout]");
+    expect(plan.filterComplex).toContain("adelay=0S:all=1,apad,atrim=end_sample=480000[clip_bgm_1_audio0]");
+    expect(plan.filterComplex).toContain("adelay=48000S:all=1,apad,atrim=end_sample=480000[clip_vo_1_audio1]");
+    expect(plan.filterComplex).toContain("adelay=96000S:all=1,apad,atrim=end_sample=480000[clip_sfx_1_audio2]");
+    expect(plan.filterComplex).toContain("amix=inputs=3:duration=longest:dropout_transition=0:normalize=0[aout]");
   });
 
   it("从自带音轨的 video clip 提取源音轨（hasAudio）", () => {
@@ -346,11 +349,9 @@ describe("compileFfmpegFiltergraph", () => {
         },
       }),
     });
-    // 视频帧仍参与画面
     expect(plan.filterComplex).toContain("trim=start_frame=30:end_frame=90");
-    // 同一输入的音轨被提取到 [aout]
     expect(plan.audioOutputLabel).toBe("[aout]");
-    expect(plan.filterComplex).toContain("[0:a]atrim=start=1:end=3,asetpts=PTS-STARTPTS,adelay=0|0[aout]");
+    expect(plan.filterComplex).toContain("atrim=start=1:end=3,asetpts=PTS-STARTPTS,adelay=0S:all=1[aout]");
   });
 
   it("asplits repeated video audio inputs before mixing", () => {
@@ -375,8 +376,8 @@ describe("compileFfmpegFiltergraph", () => {
     });
 
     expect(plan.filterComplex).toContain("[0:a]asplit=2[clip_clip_first_audio_source][clip_clip_second_audio_source]");
-    expect(plan.filterComplex).toContain("[clip_clip_first_audio_source]atrim=start=0:end=2");
-    expect(plan.filterComplex).toContain("[clip_clip_second_audio_source]atrim=start=0:end=2");
+    expect(plan.filterComplex).toContain("[clip_clip_first_audio_source]aresample=48000:first_pts=0");
+    expect(plan.filterComplex).toContain("[clip_clip_second_audio_source]aresample=48000:first_pts=0");
   });
 
   it("video clip 无音轨（hasAudio 未设）→ 不产出音频", () => {
@@ -393,7 +394,7 @@ describe("compileFfmpegFiltergraph", () => {
     expect(plan.audioOutputLabel).toBeUndefined();
   });
 
-  it("appends text overlay chain after the visual graph", () => {
+  it("appends BT.709 pre-normalized text overlay chain after the visual graph", () => {
     const plan = compileFfmpegFiltergraph({
       manifest: manifest({
         assets: {
@@ -412,16 +413,14 @@ describe("compileFfmpegFiltergraph", () => {
       ],
     });
 
-    // 两条 overlay PNG 作为新输入接在素材输入之后（index 1、2）。
-    // 每张只读一次，停多久由下面的 trim 决定。
     expect(plan.inputs[1]).toEqual({ assetId: "text_overlay_0", path: "/tmp/job/text-overlay-0.png", kind: "image", inputArgs: [] });
     expect(plan.inputs[2]).toEqual({ assetId: "text_overlay_1", path: "/tmp/job/text-overlay-1.png", kind: "image", inputArgs: [] });
-    // 每条流恰好「结束帧 − 起始帧」张，落在自己的起始帧
-    expect(plan.filterComplex).toContain("[1:v]settb=AVTB,setpts=PTS-501,fps=30:start_time=0:round=up,tpad=stop_mode=clone:stop=-1,trim=start_frame=0:end_frame=90,setpts=N+0[vtxtsrc0]");
-    expect(plan.filterComplex).toContain("[2:v]settb=AVTB,setpts=PTS-501,fps=30:start_time=0:round=up,tpad=stop_mode=clone:stop=-1,trim=start_frame=0:end_frame=120,setpts=N+30[vtxtsrc1]");
-    // 第一条叠在 vcomposite（视觉链尾，未定型）上；末条补 format=yuv420p，输出 voutfinal
+    // 每条字幕在 tpad 之前先做一次 BT.709 yuva420p 转换，避免逐克隆帧重复转换和 BT.601 色偏
+    expect(plan.filterComplex).toContain(`[1:v]scale=in_range=pc:out_range=tv:out_color_matrix=bt709:flags=accurate_rnd+full_chroma_int,format=yuva420p,${BT709_SETPARAMS}[vtxtcolor0]`);
+    expect(plan.filterComplex).toContain("[vtxtcolor0]settb=AVTB,setpts=PTS-501,fps=30:start_time=0:round=up,tpad=stop_mode=clone:stop=-1,trim=start_frame=0:end_frame=90,setpts=N+0[vtxtsrc0]");
+    expect(plan.filterComplex).toContain("[vtxtcolor1]settb=AVTB,setpts=PTS-501,fps=30:start_time=0:round=up,tpad=stop_mode=clone:stop=-1,trim=start_frame=0:end_frame=120,setpts=N+30[vtxtsrc1]");
     expect(plan.filterComplex).toContain("[vcomposite][vtxtsrc0]overlay=0:0:eof_action=pass[vtxt0]");
-    expect(plan.filterComplex).toContain("[vtxt0][vtxtsrc1]overlay=0:0:eof_action=pass,format=yuv420p[voutfinal]");
+    expect(plan.filterComplex).toContain(`[vtxt0][vtxtsrc1]overlay=0:0:eof_action=pass,format=yuv420p,${BT709_SETPARAMS}[voutfinal]`);
     expect(plan.videoOutputLabel).toBe("[voutfinal]");
   });
 
@@ -443,11 +442,6 @@ describe("compileFfmpegFiltergraph", () => {
     expect(plan.inputs).toHaveLength(1);
   });
 
-  // ── 类级：叠加层的成本随条目数怎么涨 ───────────────────────────────────────
-  // 守的不变量：**每条叠加层的上游只生成它自己可见的那一段**。
-  // 破坏它的写法（按全片长生成）在小样本上完全正常、零报错，只有条目一多才炸：
-  // 2026-09-21 实测 60 条字幕把 107 秒的导出拖成 75 分钟、内存 1.01 GB → 6.71 GB。
-  // 所以这一族断言看的是**生成多少帧与什么相关**，不是某一条的字面值。
   describe("文字叠加层的生成预算", () => {
     const FPS = 30;
 
@@ -469,30 +463,28 @@ describe("compileFfmpegFiltergraph", () => {
       });
     }
 
-    /** 每条叠加层各生成多少帧（它自己那条 trim 的长度）。 */
     const generatedFrames = (plan: ReturnType<typeof overlayPlan>): number[] =>
       [...plan.filterComplex.matchAll(/trim=start_frame=0:end_frame=(\d+),setpts=N\+\d+\[vtxtsrc\d+\]/g)].map((match) => Number(match[1]));
 
-    // 唯一让 N 自己变大的一条：其余几条都把 N 固定在 1–5。删了它，「每条都对、加起来仍然爆炸」没人拦。
     it("200 条字幕：每张图只读一次，生成的总帧数 = 各自窗口之和，而不是 200 × 全片长", () => {
       const windows = Array.from({ length: 200 }, (_, index) => ({ startFrame: index * 90, endFrame: index * 90 + 90 }));
-      const plan = overlayPlan(18_000, windows); // 10 分钟
+      const plan = overlayPlan(18_000, windows);
       expect(plan.inputs.slice(1).map((input) => input.inputArgs)).toEqual(windows.map(() => []));
       expect(generatedFrames(plan)).toEqual(windows.map(() => 90));
     });
 
     it("片头贴边、空档、重叠、单帧窗都只生成自己的窗口", () => {
       const plan = overlayPlan(900, [
-        { startFrame: 0, endFrame: 30 }, // 片头贴边
-        { startFrame: 120, endFrame: 150 }, // 前面留了空档
-        { startFrame: 140, endFrame: 260 }, // 与上一条重叠（同屏标题 + 字幕）
-        { startFrame: 500, endFrame: 501 }, // 一帧窗
+        { startFrame: 0, endFrame: 30 },
+        { startFrame: 120, endFrame: 150 },
+        { startFrame: 140, endFrame: 260 },
+        { startFrame: 500, endFrame: 501 },
       ]);
       expect(generatedFrames(plan)).toEqual([30, 30, 120, 1]);
       expect(plan.filterComplex).toContain("trim=start_frame=0:end_frame=1,setpts=N+500[vtxtsrc3]");
     });
 
-    it("层序 = 数组序：第 k 条叠在第 k-1 条的输出上，最后一条收口 format", () => {
+    it("层序 = 数组序：第 k 条叠在第 k-1 条的输出上，最后一条收口 format + setparams", () => {
       const plan = overlayPlan(900, [
         { startFrame: 0, endFrame: 300 },
         { startFrame: 100, endFrame: 400 },
@@ -500,7 +492,7 @@ describe("compileFfmpegFiltergraph", () => {
       ]);
       expect(plan.filterComplex).toContain("[vcomposite][vtxtsrc0]overlay=0:0:eof_action=pass[vtxt0]");
       expect(plan.filterComplex).toContain("[vtxt0][vtxtsrc1]overlay=0:0:eof_action=pass[vtxt1]");
-      expect(plan.filterComplex).toContain("[vtxt1][vtxtsrc2]overlay=0:0:eof_action=pass,format=yuv420p[voutfinal]");
+      expect(plan.filterComplex).toContain(`[vtxt1][vtxtsrc2]overlay=0:0:eof_action=pass,format=yuv420p,${BT709_SETPARAMS}[voutfinal]`);
       expect(plan.videoOutputLabel).toBe("[voutfinal]");
     });
 
@@ -510,7 +502,7 @@ describe("compileFfmpegFiltergraph", () => {
     });
   });
 
-  it("renders an authored dissolve between contiguous visual clips with xfade", () => {
+  it("renders an authored dissolve with seam-only xfade and zero gbrp/blend_expr", () => {
     const plan = compileFfmpegFiltergraph({
       manifest: manifest({
         assets: {
@@ -534,13 +526,18 @@ describe("compileFfmpegFiltergraph", () => {
       }),
     });
 
-    expect(plan.filterComplex).toContain("blend=all_expr='A*(1-max(0\\,min(1\\,(T-1)/0.2)))+B*max(0\\,min(1\\,(T-1)/0.2))':eof_action=repeat:shortest=0");
-    expect(plan.filterComplex).toContain("tpad=start_mode=clone:start=30,format=gbrp");
-    expect(plan.filterComplex).toContain("overlay=0:0:shortest=0:eof_action=pass[vcomposite]");
+    expect(plan.filterComplex).toContain("xfade=transition=fade:duration=0.2:offset=0,trim=end_frame=6");
+    // FFmpeg 7.0+ 的 setpts 会将 frame_rate 置为 1/0，xfade 两路输入必须紧接显式 CFR fps 滤镜。
+    expect(plan.filterComplex.match(/settb=1\/30,setpts=N,fps=30:start_time=0:round=near\[clip_[^\]]+_xf_(?:from|to)\]/g)).toHaveLength(2);
+    expect(plan.filterComplex).toContain("tpad=stop_mode=clone:stop=5");
+    expect(plan.filterComplex).toContain("concat=n=3:v=1:a=0,settb=1/30,setpts=N[vcomposite]");
+    expect(plan.filterComplex).not.toContain("blend=all_expr");
+    expect(plan.filterComplex).not.toContain("format=gbrp");
+    expect(plan.segmentStats).toMatchObject({ totalFrames: 60, bodyFrames: 54, seamFrames: 6, gapFrames: 0 });
     expect(plan.warnings).toEqual([]);
   });
 
-  it("uses a bounded default fade duration and reports unsupported transition types", () => {
+  it("uses seam-only BT.709 dip-to-black fade and leaves following hard cut unblended", () => {
     const plan = compileFfmpegFiltergraph({
       manifest: manifest({
         assets: {
@@ -563,19 +560,17 @@ describe("compileFfmpegFiltergraph", () => {
           }],
           transitions: [
             { fromClipId: "clip-first", toClipId: "clip-second", type: "fade" },
-            { fromClipId: "clip-second", toClipId: "clip-third", type: "whip_pan", durationFrames: 6 },
+            { fromClipId: "clip-second", toClipId: "clip-third", type: "cut" },
           ],
         },
       }),
     });
 
-    expect(plan.filterComplex).toContain("blend=all_expr='if(lt(max(0\\,min(1\\,(T-1)/0.5))\\,0.5)\\,A*(1-2*max(0\\,min(1\\,(T-1)/0.5)))\\,B*(2*max(0\\,min(1\\,(T-1)/0.5))-1))':eof_action=repeat:shortest=0");
-    // 两条 blend 输入必须先转 RGB。fade 那条表达式把「0」当黑，只有 RGB 里成立；
-    // 留在 YUV 会把 U/V 拉向 0 而不是 128 的中性值，接缝上渲出一道亮绿闪帧
-    // （2026-09-06 真实用户导出走查实测到 rgb(0,138,0)）。
-    expect(plan.filterComplex.match(/format=gbrp\[/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
-    expect(plan.warnings).toEqual([
-      expect.stringContaining("clip-second->clip-third"),
-    ]);
+    expect(plan.filterComplex).toContain("fade=t=out:st=0:d=0.25:color=black");
+    expect(plan.filterComplex).toContain("fade=t=in:st=0.25:d=0.25:color=black");
+    expect(plan.filterComplex).not.toContain("blend=all_expr");
+    expect(plan.filterComplex).not.toContain("format=gbrp");
+    expect(plan.segmentStats).toMatchObject({ totalFrames: 90, bodyFrames: 75, seamFrames: 15, gapFrames: 0 });
+    expect(plan.warnings).toEqual([]);
   });
 });

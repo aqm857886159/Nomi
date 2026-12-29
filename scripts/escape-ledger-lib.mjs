@@ -1,24 +1,22 @@
 // 逃逸账本（tests/ux/full-walk/escapeLedger/，一条一个文件）的结账判据与唯一加载函数（P2「修根因」的闭环，2026-10-06）。
 //
 // 守的不变量：**用户发现的问题（逃逸）要进账本，结账（status = fixed）必须挂结构性预防——
-// 一份根因合同 + 一条类级的检查 + 合入的 PR 号；只修现场不算修好。**
+// 一条类级的检查 + 合入的 PR 号；只修现场不算修好。**
 //
-// 为什么有这道门（#1015 之前、之后都一样）：root-cause-contracts.mjs 已经要求「反复出现的修复必须带结构性预防」，
-// 但用户发现的问题根本没被强制走进这条链——账本里的条目怎么结账，没有任何门岗管。
+// 为什么有这道门：用户发现的问题如果没人强制结账，修了现场就算完。
 //
-// 「类级」怎么判（只许一份实现，merge-preflight 也从这里取）：
+// 「类级」怎么判（只许一份实现，PR 正文判据与 check:escape-ledger 共用）：
 //   · kind = iron-law：指向一条铁律（⑩ ⑪ ⑫，或原来九条里的 inv:N），file 必须就是该铁律的检查文件，
 //     并且这条逃逸自己声明过属于这条铁律（ironLaws / existingInvariants）；
 //   · kind = matrix：矩阵 / 普查测试——file 是测试文件，且有「参数化或遍历一份清单」的形状
 //     （it.each / for…of / forEach / 矩阵、普查字样 + 从清单 / 登记 / 档案取数）；只测一个场景的不算。
 // 判据是形状启发式，不是证明：它挡住的是「拿一个单场景回归测试来结账」，挡不住有心人写假遍历——
-// 那一层由 PR 的独立验收线对着根因合同核。
+// 那一层由 PR 的独立验收线核。
 
 import path from 'node:path'
 
 import {
   CONTEXT_ATTRIBUTION_SINCE,
-  normalizeContextAttribution,
   validateContextAttribution,
 } from './lib/context-attribution.mjs'
 import { META_FILE, readEntryDirectory, readEntryDirectoryAtRef, refuseRetiredFile } from './lib/entryDirectory.mjs'
@@ -87,8 +85,6 @@ export const CANDIDATE_MAX_DAYS = 14
 
 export const STATUS_VALUES = Object.freeze(['candidate', 'reviewed', 'fixed'])
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
-const CONTRACT_PATH = /^docs\/fixes\/[^/]+\.root-cause\.json$/
-const DETECTED_BY = ['user', 'post-release', 'walkthrough', 'ci', 'review']
 
 /** 三条新铁律各自的检查文件；原来九条（invariants）统一在 invariants.mjs。 */
 export const IRON_LAW_CHECKS = Object.freeze({
@@ -137,42 +133,10 @@ export function classCheckErrors(entry, { exists, read }) {
   return errors
 }
 
-/** 根因合同的判断：文件在、是合法 JSON、有 detected_by 和结构性预防、并点名了这条类检查。 */
-export function contractErrors(entry, { exists, read }) {
-  const label = `entries[${entry.id}]`
-  const file = entry.rootCauseContract
-  if (typeof file !== 'string' || !CONTRACT_PATH.test(file)) return [`${label}: fixed 必须带根因合同（rootCauseContract: docs/fixes/<日期>-<名字>.root-cause.json）`]
-  if (!exists(file)) return [`${label}: 根因合同不存在：${file}`]
-  let contract
-  let source
-  try {
-    source = read(file)
-    contract = JSON.parse(source)
-  } catch {
-    return [`${label}: 根因合同不是合法 JSON：${file}`]
-  }
-  const errors = []
-  if (contract?.context !== undefined) {
-    errors.push(...validateContextAttribution(contract.context, { label: `${label} 关联合同(${file})`, required: true }))
-    const recorded = normalizeContextAttribution(entry.context)
-    const linked = normalizeContextAttribution(contract.context)
-    if (recorded.status === 'valid' && linked.status === 'valid' && recorded.kind !== linked.kind) {
-      errors.push(`${label}: context.kind（${recorded.kind}）与关联合同 ${file} 的 context.kind（${linked.kind}）冲突`)
-    }
-  }
-  if (!DETECTED_BY.includes(contract?.detected_by)) errors.push(`${label}: 根因合同缺 detected_by（${DETECTED_BY.join(' / ')}）：${file}`)
-  if (!contract?.prevention || typeof contract.prevention !== 'object' || !contract.prevention.kind) errors.push(`${label}: 根因合同没有结构性预防（prevention）：${file}`)
-  const checkFile = entry.classCheck?.file
-  if (typeof checkFile === 'string' && checkFile && !source.includes(checkFile)) {
-    errors.push(`${label}: 根因合同里没有点名这条类检查（${checkFile}）——合同和检查要互相指得到：${file}`)
-  }
-  return errors
-}
-
 /**
  * 账本校验。返回 { errors, warnings }：
  *   · 格式不合法 → errors；
- *   · fixed 缺根因合同 / 类检查 / PR 号 → errors；
+ *   · fixed 缺类检查 / PR 号 → errors；
  *   · candidate 停留超过 CANDIDATE_MAX_DAYS → warnings（提醒派人，不阻断）。
  */
 export function validateEscapeLedger(ledger, { today, exists = () => true, read = () => '' } = {}) {
@@ -212,7 +176,6 @@ export function validateEscapeLedger(ledger, { today, exists = () => true, read 
       if (age > CANDIDATE_MAX_DAYS) warnings.push(`${label}: candidate 已停留 ${age} 天（>${CANDIDATE_MAX_DAYS}）——该派人复核 / 修了：${entry.problem.slice(0, 40)}`)
     }
     if (entry.status === 'fixed') {
-      errors.push(...contractErrors(entry, { exists, read }))
       errors.push(...classCheckErrors(entry, { exists, read }))
       if (!Number.isInteger(entry.fixedInPr) || entry.fixedInPr <= 0) errors.push(`${label}: fixed 必须写合入的 PR 号（fixedInPr: 正整数）`)
     }
@@ -220,7 +183,7 @@ export function validateEscapeLedger(ledger, { today, exists = () => true, read 
   return { errors, warnings }
 }
 
-/** 两版账本之间「变成 fixed」的条目 id（新出现就是 fixed 的也算）。merge-preflight 与本门岗共用这一份判断。 */
+/** 两版账本之间「变成 fixed」的条目 id（新出现就是 fixed 的也算）。PR 正文判据（check-pr-judgement）与本门岗共用这一份判断。 */
 export function fixedTransitions(baseLedger, headLedger) {
   const before = new Map((baseLedger?.entries ?? []).map((entry) => [entry.id, entry.status]))
   return (headLedger?.entries ?? []).filter((entry) => entry.status === 'fixed' && before.get(entry.id) !== 'fixed').map((entry) => entry.id)

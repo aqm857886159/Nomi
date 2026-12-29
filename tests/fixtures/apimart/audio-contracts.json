@@ -37,17 +37,6 @@
       "audio_format"
     ]
   },
-  "tts": {
-    "url": "https://docs.apimart.ai/en/api-reference/audios/tts.md",
-    "checkedAt": "2026-11-07",
-    "fields": [
-      "model",
-      "input",
-      "voice",
-      "response_format",
-      "speed"
-    ]
-  },
   "lyria": {
     "url": "https://docs.apimart.ai/en/api-reference/audios/flow-music/music-lyria-3-5.md",
     "checkedAt": "2026-11-07",

@@ -1,57 +1,53 @@
-import { afterEach, expect, it, vi } from 'vitest'
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai'
+import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
+import { createHttpFixture, type FixtureReply } from '../../tests/agent-runtime/httpFixture.mjs'
 import { openLane } from './laneHost.mts'
-import { maybeCompactLaneSession } from './laneContextBudget.mts'
-import { replayInterruptedToolCalls } from './laneHostRecovery.mts'
-import { createLaneHostDrive } from './laneHostDrive.mts'
-import { createLaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs'
-import { createLaneTurnBudget } from './laneTurnBudget.mjs'
-import type { OpenLaneOptions } from './laneRuntimePort'
+import { openLaneSession } from './laneSession.mjs'
+import { LANE_MODEL_TOOL_CATALOG } from './laneToolCatalog'
+import { bindLaneTool, type OpenLaneOptions } from './laneRuntimePort'
 
-vi.mock('./laneContextBudget.mjs', async load => ({
-  ...await load<typeof import('./laneContextBudget.mjs')>(), maybeCompactLaneSession: vi.fn(),
-}))
-vi.mock('./laneHostRecovery.mjs', async load => ({
-  ...await load<typeof import('./laneHostRecovery.mjs')>(), replayInterruptedToolCalls: vi.fn(),
-}))
-const compact = vi.mocked(maybeCompactLaneSession)
-afterEach(() => { vi.clearAllMocks() })
-
-function options(): OpenLaneOptions {
+async function options(reply: Parameters<typeof createHttpFixture>[0]): Promise<OpenLaneOptions> {
+  const projectDir = makeTempDir('nomi-drive-failure-')
+  const http = await createHttpFixture(reply)
+  onTestFinished(async () => { await http.close(); cleanupTestTemp(projectDir) })
   return {
-    projectDir: makeTempDir('nomi-drive-failure-'), systemPrompt: 'ready', tools: [],
-    model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'model', baseURL: 'https://fixture.invalid/v1', authType: 'none' },
-    fetch: async () => new Response('data: {"choices":[{"index":0,"delta":{"role":"assistant","content":"ready"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
-      { headers: { 'content-type': 'text/event-stream' } }),
+    projectDir, systemPrompt: 'ready', tools: [], fetch: globalThis.fetch,
+    model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'model', baseURL: http.baseURL, authType: 'none', contextWindow: 96_000 },
   }
 }
+const READY: FixtureReply = { type: 'text', text: 'ready' }
+const saw = (lane: Awaited<ReturnType<typeof openLane>>, kind: string, text: string) =>
+  lane.projection().parts.filter((part) => part.kind === kind && 'text' in part && part.text === text).length
 
-it('continues the live request and next turn after pre/post compaction failures', async () => {
-  compact.mockRejectedValue(new Error('summary unavailable'))
-  const projections: string[][] = []
-  const lane = await openLane({ ...options(), input: {
-    capture: () => ({ approvalPolicy: { mode: 'request' } }),
-    activate: vi.fn(),
-    resetPdfStash: () => { projections.push([]) },
-    providerContent: async message => {
-      projections[projections.length - 1].push(message.content)
-      return message.content
-    },
-    rewritePayload: payload => payload,
-  } })
+it('整理旧对话没做成，这一句和下一句照样有回答，创作者的话一句不少', async () => {
+  const words = ['first', 'second', 'next', 'last']
+  let tidyAttempts = 0
+  // 前两句答得很长，把对话撑过整理线：从第三句起，每次开口前都会先去整理。
+  const talk: FixtureReply[] = [
+    { type: 'text', text: 'long '.repeat(40_000), usage: { input: 8_000, output: 55_000 } },
+    { type: 'text', text: 'more '.repeat(11_000), usage: { input: 63_000, output: 16_000 } },
+  ]
+  const config = await options(({ body }) => {
+    const { messages } = body as { messages: { content: unknown }[] }
+    if (JSON.stringify(messages[0]).includes('context summarization assistant')) {
+      tidyAttempts += 1
+      return { type: 'error', status: 400, message: 'summary unavailable' }
+    }
+    return talk.shift() ?? READY
+  })
+  const lane = await openLane(config)
   try {
-    for (const text of ['first', 'next']) await lane.execute({ kind: 'prompt', text })
-    expect(projections).toEqual([['first'], ['first', 'next']])
-    expect(compact.mock.calls.length).toBeGreaterThanOrEqual(4)
-    expect(compact.mock.calls.every(([call]) => !call.force)).toBe(true)
-    expect(lane.projection().parts.filter(p => p.kind === 'assistant-text' && p.text === 'ready')).toHaveLength(2)
+    for (const text of words) await lane.execute({ kind: 'prompt', text })
+    expect(tidyAttempts).toBeGreaterThanOrEqual(1)
+    expect(saw(lane, 'assistant-text', 'ready')).toBe(2)
+    expect(words.map((text) => saw(lane, 'user', text))).toEqual([1, 1, 1, 1])
     expect(lane.projection().running).toBe(false)
   } finally { await lane.close() }
 })
 
-it('persists a drive exception as a concrete failed turn and accepts the next prompt', async () => {
-  const config = options()
-  compact.mockResolvedValue(false)
+it('这一轮没拼出来就把真原因写进对话，下一句照样能说，重开还看得到', async () => {
+  const config = await options(() => READY)
   let broken = false
   const lane = await openLane({ ...config, systemPrompt: () => {
     if (broken) throw new Error('request context failed')
@@ -60,39 +56,46 @@ it('persists a drive exception as a concrete failed turn and accepts the next pr
   try {
     broken = true
     await lane.execute({ kind: 'prompt', text: 'first' })
-    expect(lane.projection().parts).toContainEqual(expect.objectContaining({ kind: 'error', text: 'request context failed' }))
+    expect(saw(lane, 'error', 'request context failed')).toBe(1)
     broken = false
     await lane.execute({ kind: 'prompt', text: 'second' })
-    expect(lane.projection().parts).toContainEqual(expect.objectContaining({ kind: 'assistant-text', text: 'ready' }))
+    expect(saw(lane, 'assistant-text', 'ready')).toBe(1)
+    // 已经跑起来以后才坏（pi 那份对话已经开着）是另一条路，说的得是同一句话。
+    broken = true
+    await lane.execute({ kind: 'prompt', text: 'third' })
+    expect(saw(lane, 'error', 'request context failed')).toBe(2)
   } finally { await lane.close() }
   const reopened = await openLane(config)
   try {
-    expect(reopened.projection().parts).toContainEqual(expect.objectContaining({ kind: 'error', text: 'request context failed' }))
+    expect(saw(reopened, 'error', 'request context failed')).toBe(2)
+    expect(saw(reopened, 'user', 'third')).toBe(1)
   } finally { await reopened.close() }
 })
 
-it('does not let late recovery settlement clear a newer active drive', async () => {
-  let finish!: () => void, release!: () => void
-  const recovery = new Promise<void>(resolve => { finish = resolve })
-  const waiting = new Promise<boolean>(resolve => { release = () => resolve(false) })
-  vi.mocked(replayInterruptedToolCalls).mockReturnValueOnce(recovery)
-  compact.mockReturnValueOnce(waiting)
-  const drive = createLaneHostDrive({
-    options: options(), executableTools: () => [], getThinkingLevel: () => 'off',
-    session: { buildSessionContext: () => ({ messages: [] }), getTipId: () => null },
-    turn: createLaneTurnBudget(createLaneRepeatedFailureTracker(), undefined), registeredToolNames: new Set(['read_script']),
-    trace: { onRunStart: vi.fn(), onRunEnd: vi.fn() }, isClosed: () => false, publish: vi.fn(),
-    flushDeferredNotes: vi.fn(), interrupted: { unpairedCalls: [{ name: 'read_script' }], assistantMessage: {} },
-  } as unknown as Parameters<typeof createLaneHostDrive>[0])
-  const current = drive.startDrive([], null)
-  finish()
-  await recovery
-  try { expect(drive.hasActiveDrive()).toBe(true) }
-  finally {
-    drive.abortLiveOperation()
-    release()
-    await current
-    drive.stopSubscription()
-  }
-  expect(drive.hasActiveDrive()).toBe(false)
+it('重开以后还在补读上次没读完的，创作者这时说话：不丢、不抢跑，补完接着答', async () => {
+  const config = await options(() => READY)
+  const { session, release } = await openLaneSession({ projectDir: config.projectDir })
+  await session.appendMessage({ role: 'user', content: 'before the crash', timestamp: 1 })
+  await session.appendMessage(fauxAssistantMessage([fauxToolCall('read_script', {}, { id: 'cut-off' })], { stopReason: 'toolUse' }))
+  await release()
+  let finishRead!: () => void
+  const reading = new Promise<void>((resolve) => { finishRead = resolve })
+  const readScript = vi.fn(async () => { await reading; return { ok: true as const, text: 'the script' } })
+  const spec = LANE_MODEL_TOOL_CATALOG.find(({ name }) => name === 'read_script')!
+  const lane = await openLane({ ...config, tools: [bindLaneTool(spec, readScript)] })
+  try {
+    await vi.waitFor(() => expect(readScript).toHaveBeenCalledTimes(1))
+    const said = lane.execute({ kind: 'prompt', text: 'and make it shorter' })
+    await vi.waitFor(() => expect(lane.projection().queues).toHaveLength(1))
+    finishRead()
+    await said
+    // 排进去就算收下了（输入框先清），所以等的是它真的答完。
+    await vi.waitFor(() => {
+      expect(saw(lane, 'user', 'and make it shorter')).toBe(1)
+      expect(lane.projection().parts.at(-1)).toMatchObject({ kind: 'assistant-text', text: 'ready', streaming: false })
+      expect(lane.projection().running).toBe(false)
+    })
+    expect(readScript).toHaveBeenCalledTimes(1)
+    expect(lane.projection().queues).toHaveLength(0)
+  } finally { await lane.close() }
 })

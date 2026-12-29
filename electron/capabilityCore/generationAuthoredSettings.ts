@@ -2,7 +2,8 @@
 import { WRITTEN_SHOT_IDS, type GenerationEditEffect } from "../shared/agentLane/draftCanvasLanding";
 import { resolutionTier } from "../shared/modelArchetypes/channelFacts";
 import { admitNumber, admitParamValue, isFiniteNumber, SECONDS_KEYS } from "../shared/videoCapabilities/paramValue";
-import { ContractCompilationError, type PlanCandidate } from "./executionContract";
+import { ContractCompilationError, formatAllowedModelOptions, type PlanCandidate } from "./executionContract";
+import { modelHandleOf } from "../shared/agentCapabilities/modelHandle";
 import { GenerationRefusal } from "./transportFailure";
 import { generationProblemNextActionEn } from "../shared/generationProblem";
 import { generationPlanningHintType } from "./generationPlanningParameters";
@@ -29,9 +30,16 @@ export type DraftSettingReceipt = {
   editEffects?: readonly GenerationEditEffect[];
   adjustments?: readonly DraftParameterAdjustment[];
   clearedParameters?: readonly string[];
+  availableOptions?: Readonly<Record<string, string>>;
 };
 export type AuthorInput = { role?: string; storyboard?: StoryboardAuthorFields };
-export type AuthoredCandidate = { candidate: PlanCandidate; storyboard?: StoryboardAuthorFields; adjustments: DraftParameterAdjustment[]; clearedParameters: string[] };
+export type AuthoredCandidate = {
+  candidate: PlanCandidate;
+  storyboard?: StoryboardAuthorFields;
+  adjustments: DraftParameterAdjustment[];
+  clearedParameters: string[];
+  availableOptions?: Readonly<Record<string, string>>;
+};
 
 function closest<T>(items: readonly T[], target: number, rank: (item: T) => number | undefined): T | undefined {
   let chosen: T | undefined, distance = Infinity, best = Infinity;
@@ -66,7 +74,7 @@ export function authorInputs(candidate: PlanCandidate, { role, storyboard }: Aut
   }
   for (const key of Object.keys(kept) as (keyof typeof kept)[]) {
     if ((key === "keyframe" && generationShotKind({ candidate, role }) === "image")
-      || (role !== "anchor" && key in planAnchorSchema.shape && !(key in planShotSchema.shape))) {
+      || !(key in (role === "anchor" ? planAnchorSchema : planShotSchema).shape)) {
       delete kept[key];
       clearedParameters.push(key);
     }
@@ -192,6 +200,13 @@ function authoredOption(field: ParameterField, value: unknown): { value: unknown
   return applied === value ? { value } : { value: applied, reason: "nearest allowed value" };
 }
 
+function modelOptionsLabel(candidate: Pick<PlanCandidate, "providerId" | "modelId" | "variantId" | "modeId">): string {
+  const handle = modelHandleOf({ vendor: candidate.providerId, modelId: candidate.modelId });
+  const variant = candidate.variantId ? ` (variant=${candidate.variantId})` : "";
+  const mode = candidate.modeId ? ` [mode=${candidate.modeId}]` : "";
+  return `${handle}${variant}${mode}`;
+}
+
 /** The declared controls, the in-app planning hints, and this shot's request are the only inputs. */
 export function admitAuthoredSettings(base: AuthoredCandidate, fields: Schema): AuthoredCandidate {
   if (!Object.keys(base.candidate.parameters).length) return base;
@@ -200,6 +215,7 @@ export function admitAuthoredSettings(base: AuthoredCandidate, fields: Schema): 
   const clearedParameters = [...base.clearedParameters, ...(duration.cleared ? [duration.cleared] : [])];
   const { candidate } = duration;
   const parameters = { ...candidate.parameters };
+  let optionMismatch = false;
   for (const [key, requested] of Object.entries(parameters)) {
     if (requested == null || SECONDS_KEYS.some(name => key === name)) continue;
     const field = Object.prototype.hasOwnProperty.call(fields, key) ? fields[key] : undefined;
@@ -207,20 +223,27 @@ export function admitAuthoredSettings(base: AuthoredCandidate, fields: Schema): 
       if (generationPlanningHintType(key)) continue;
       delete parameters[key];
       clearedParameters.push(key);
+      optionMismatch = true;
       continue;
     }
     const { value, reason } = authoredOption(field, admittedValue(field, requested));
-    if (reason) adjustments.push({ field: key, requested, applied: value, reason });
+    if (reason) {
+      adjustments.push({ field: key, requested, applied: value, reason });
+      optionMismatch = true;
+    }
     if (value === null) delete parameters[key];
     else parameters[key] = value;
   }
-  return { candidate: { ...candidate, parameters }, adjustments, clearedParameters };
+  const availableOptions = optionMismatch
+    ? { ...base.availableOptions, [modelOptionsLabel(candidate)]: formatAllowedModelOptions(fields) }
+    : base.availableOptions;
+  return { candidate: { ...candidate, parameters }, adjustments, clearedParameters, ...(availableOptions ? { availableOptions } : {}) };
 }
 
 export type DraftIssue = { index: number; shotId?: string; error: unknown };
 
 /** Keep the domain code and structured admission facts. Never forward an unclassified host exception as user input. */
-export function rejectInvalidShots(issues: DraftIssue[]): void {
+export function rejectInvalidShots(issues: DraftIssue[], list: "shots" | "nodes" = "shots"): void {
   if (!issues.length) return;
   const sorted = issues.sort((a, b) => a.index - b.index);
   const lines = sorted.map(({ index, shotId, error }) => {
@@ -228,7 +251,7 @@ export function rejectInvalidShots(issues: DraftIssue[]): void {
     const problem = error.problem;
     const field = problem?.field ?? (error instanceof ContractCompilationError ? error.rejection?.path : undefined);
     const path = field?.replace(/^candidate\.modelId$/, "model");
-    const target = `shots[${index}]${path ? "." + path : ""}${shotId ? " (" + shotId + ")" : ""}`;
+    const target = `${list}[${index}]${path ? "." + path : ""}${shotId ? " (" + shotId + ")" : ""}`;
     const allowed = problem?.allowed?.length ? `Use one of: ${problem.allowed.join(", ")}.` : undefined;
     const next = generationProblemNextActionEn(problem) ?? allowed ?? "Correct this field as indicated and retry the draft.";
     return `${target}: ${error.message}${error.message.includes("Next:") ? "" : " Next: " + next}`;
@@ -243,16 +266,22 @@ export function noteUnlinkedCards(receipt: DraftSettingReceipt, requested?: read
   if (!requested?.some(id => !applied.includes(id))) return;
   receipt.adjustments = [...(receipt.adjustments ?? []), {
     field: "anchorIds", requested, applied,
-    reason: "Some cards could not be linked. Use visual card IDs from the same draft and pass its operationId.",
+    reason: "Some cards could not be linked. Name character, place or prop cards from the same draft and pass its operationId. A card without a picture sends nothing: write its words in this shot's prompt.",
   }];
 }
 
 export function settingReceipt(shots: readonly ({ shotId: string } & DraftSettingReceipt)[]): DraftSettingReceipt {
   const adjustments = shots.flatMap(({ shotId, adjustments }) => adjustments?.map(item => ({ ...item, shotId })) ?? []);
   const cleared = new Set(shots.flatMap(shot => shot.clearedParameters ?? []));
+  const availableOptions: Record<string, string> = {};
+  for (const shot of shots) {
+    if (!shot.availableOptions) continue;
+    for (const [model, spec] of Object.entries(shot.availableOptions)) availableOptions[model] = spec;
+  }
   return {
     [WRITTEN_SHOT_IDS]: shots.map(shot => shot.shotId),
     ...(adjustments.length ? { adjustments } : {}),
     ...(cleared.size ? { clearedParameters: [...cleared] } : {}),
+    ...(Object.keys(availableOptions).length ? { availableOptions } : {}),
   };
 }

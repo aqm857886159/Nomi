@@ -35,7 +35,6 @@
     "a016e27c9",
     "5a34345b8"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-31-run-retrieval-recovery.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "tests/run-retrieval-recovery/matrix.test.mjs"

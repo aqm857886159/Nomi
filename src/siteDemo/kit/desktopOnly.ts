@@ -13,7 +13,7 @@ const DESKTOP_ONLY: Array<{ by: 'aria' | 'text'; key: TranslationKey; why: Deskt
   { by: 'text', key: 'generationList.generateAll', why: 'spend' },
   { by: 'aria', key: 'generationList.generateAll', why: 'spend' },
   { by: 'aria', key: 'generationCommon.translator.aria', why: 'local' },
-  { by: 'aria', key: 'creationAi.rewrite.send', why: 'local' },
+  { by: 'aria', key: 'generationCommon.optimizer.aria', why: 'local' },
   { by: 'aria', key: 'generationCommon.imageToolbar.removeBackground', why: 'local' },
   { by: 'aria', key: 'generationCommon.clipNode.export', why: 'local' },
   { by: 'aria', key: 'canvas.importFileAction', why: 'local' },

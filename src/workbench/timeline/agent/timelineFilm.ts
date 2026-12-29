@@ -12,17 +12,18 @@ import { buildRenderManifestRequest } from '../../export/renderManifest'
 import { drawTextOverlay } from '../../export/textOverlayPng'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { selectCompositionAspectRatio, selectCompositionResolution } from '../composition'
+import { selectViewedAspect, selectCompositionResolution } from '../composition'
 import { timelineRevision } from '../kernel/timelineKernel'
-import { drawTextBox } from '../textOverlayCanvas'
+import { drawnTextClips, drawTextBox } from '../textOverlayCanvas'
 import { timelineTimecodePrecise } from '../timelineTimecode'
 import { resolveTimelinePlaybackUrls, useSavedLinks } from '../timelinePlaybackUrl'
+import { recentVersions } from '../versions/timelineVersionLines'
 import { executeTimelineReadTarget, previewTimelineEditPlan } from './timelineCapabilityTarget'
 
 function snapshot() {
   const state = useWorkbenchStore.getState()
   const timeline = resolveTimelinePlaybackUrls(state.timeline, useGenerationCanvasStore.getState().nodes, useSavedLinks.getState().local)
-  const aspectRatio = selectCompositionAspectRatio(state)
+  const aspectRatio = selectViewedAspect(state)
   const revision = timelineRevision(state.timeline)
   const key = JSON.stringify([revision, aspectRatio, timelineRevision(timeline)])
   return { timeline, aspectRatio, resolution: selectCompositionResolution(state), revision, key }
@@ -58,6 +59,7 @@ export async function readTimelineSurface({ input, projectId, signal }: {
   signal: AbortSignal
 }) {
   if (input.operation === 'propose_edit_plan') return previewTimelineEditPlan(input, { projectId, signal })
+  if (input.operation === 'read_timeline' && !input.offset) return executeTimelineReadTarget(input, await recentVersions(projectId))
   if (input.operation !== 'preview_timeline') return executeTimelineReadTarget(input)
   const stillWanted = () => { if (signal.aborted) throw new SurfacePortWireError('capability_cancelled') }
   stillWanted()
@@ -83,7 +85,7 @@ export async function readTimelineSurface({ input, projectId, signal }: {
 
   const { width, height } = manifest.profile
   const cells = pickFilmCells(tracks, range)
-  const captions = timeline.textClips.filter((clip) => clip.startFrame < endFrame && clip.endFrame > startFrame)
+  const captions = drawnTextClips(timeline, width, height).filter((clip) => clip.startFrame < endFrame && clip.endFrame > startFrame)
   const ruler = canvasOf(1, 1).context
   const textBoxes = captions.flatMap(({ id, style, ...clip }, index): FilmTextBox[] => {
     const box = drawTextBox(ruler, captions[index], width, height)

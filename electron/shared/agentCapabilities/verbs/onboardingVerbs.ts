@@ -39,7 +39,7 @@ export function onboardingVerbs(): VerbDeclaration[] {
     ],
     // 通道③：进外部宿主读到的那段说明。一条 schema-valid 的调用示例写在这里，而不是另起一份
     // 文案（`check:model-schema` 的 missing-example 认的就是描述里那段 JSON）。
-    promptGuidelines: [
+    mcpGuidelines: [
       'Start with {"action":"connect_provider","name":"Example","docs":"https://example.com/api","suggestedBaseUrl":"https://example.com"}. Use submit_declaration with declaration as JSON text.',
       "Free. Only the user confirms the key destination in Nomi.",
     ],
@@ -63,7 +63,7 @@ export function onboardingVerbs(): VerbDeclaration[] {
     examples: [
       { when: "Register a provider and its models in one call, before any key exists:", arguments: { name: "Example Relay", declaration: '{"provider":{"baseUrl":"https://api.example-relay.com","authType":"bearer","authHeader":"Authorization"},"sources":[{"url":"https://docs.example-relay.com/api","evidence":"POST /v1/images/generations returns data[0].url"}],"assetIngestion":{"strategy":"none","sourceUrl":"https://docs.example-relay.com/api"},"models":[{"modelKey":"demo-image","labelZh":"Demo Image","kind":"image","modes":[{"taskKind":"text_to_image","delivery":"synchronous","create":{"method":"POST","path":"/v1/images/generations","body":{"prompt":"{{request.prompt}}"},"response_mapping":{"image_url":"data.0.url"}},"sourceUrls":["https://docs.example-relay.com/api"]}]}]}' } },
     ],
-    promptGuidelines: [
+    mcpGuidelines: [
       "Check provider docs, then nomi_read target=onboarding_kit for schema, rules and examples.",
       "Correct rejected fields per source docs and resend the whole card.",
     ],
@@ -125,7 +125,7 @@ export function onboardingVerbs(): VerbDeclaration[] {
     examples: [
       { when: "The user pasted their key to you and asked you to save it:", arguments: { vendorKey: "example-relay", apiKey: "<the key the user gave you>" } },
     ],
-    promptGuidelines: [
+    mcpGuidelines: [
       "Keys are never returned. Check presence via nomi_read target=models.",
     ],
   };
@@ -147,7 +147,7 @@ export function onboardingVerbs(): VerbDeclaration[] {
     examples: [
       { when: "Prove the model you just registered really works:", arguments: { vendorKey: "example-relay", modelKey: "demo-image", prompt: "a red apple on a white table" } },
     ],
-    promptGuidelines: [
+    mcpGuidelines: [
       "Use the redacted provider reply to identify invalid card fields.",
     ],
   };
@@ -170,7 +170,7 @@ export function onboardingVerbs(): VerbDeclaration[] {
       { when: "Keep the connection and key:", arguments: { target: "models", vendorKey: "relay", modelKeys: ["demo"], ifUnchanged: "models-7f3a" } },
       { when: "Delete the entire connection and saved key:", arguments: { target: "connection", vendorKey: "relay", ifUnchanged: "models-7f3a" } },
     ],
-    promptGuidelines: [
+    mcpGuidelines: [
       "Use nomi_read target=models. target=models needs nonempty modelKeys. target=connection deletes all models and key.",
       "Nomi asks in-app. No deletion if closed, cancelled or declined.",
     ],

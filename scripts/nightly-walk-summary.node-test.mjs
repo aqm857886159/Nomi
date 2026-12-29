@@ -22,7 +22,7 @@ function evidence(rows, current = receipt()) {
   const batches = ids.map((batch, i) => ({ batch, walks: rows.filter((r, n) => n % ids.length === i && r.walk !== BUILD_GATE_WALK).map((r) => r.walk) }))
   return { debts: [], receipt: current, expectedBatches: batches, manifests: batches.map((b) => ({ ...b, ...current })), sentinels: batches.map((b) => ({ batch: b.batch, ...current, result: 'success' })), needs: { walks: { result: 'success' }, 'packaged-mac': { result: 'success' } } }
 }
-// 状态账按「主人在不在」清旧红（mergeState）：要演「旧红照留」，键得真有主人——仓里真在的走查、登记表里真有的性能场景。
+// 状态账按「主人在不在」清旧红（mergeState）：要演「旧红照留」，键得真有主人——应跑清单里的走查、登记表里真有的性能场景。
 const STILL_IN_REPO = nightlyWalkInventory()[0]
 const REGISTERED_SCENARIO = perfSmokePlanFor(process.cwd(), {}).runnable[0]
 const summarize = (rows, options = evidence(rows)) => summarizeRows(rows, () => 'AssertionError: expected one, received zero', options)
@@ -215,13 +215,13 @@ test('invalid/duplicate/unexpected rows and stale manifests/sentinels fail close
   assert.equal(summarize([row('a.walk.mjs', 0), row('surprise', 0)], evidence(rows)).integrity.complete, false)
 })
 
-test('retained red outside current selection blocks recovery; integrity regression comments once', () => {
+test('表里还有、这晚没跑到的旧红挡着恢复；integrity regression comments once', () => {
   const first = publish([row(STILL_IN_REPO), row('a.walk.mjs', 0)])
-  const next = publish([row('a.walk.mjs', 0)], first.body)
+  const next = publish([row('a.walk.mjs', 0)], first.body, evidence([row(STILL_IN_REPO), row('a.walk.mjs', 0)]))
   assert.doesNotMatch(next.comments.join(''), /已恢复/)
   assert.equal(summary.readState(next.body).state.walks[STILL_IN_REPO].lastKnownStatus, 'red')
   const options = evidence([row('a.walk.mjs', 0)]); options.sentinels = []
-  const broken = publish([row('a.walk.mjs', 0)], next.body, options)
+  const broken = publish([row('a.walk.mjs', 0)], first.body, options)
   assert.equal(broken.comments.length, 1)
   assert.match(broken.comments[0], /完整性/)
   assert.equal(publish([row('a.walk.mjs', 0)], broken.body, options).comments.length, 0)
@@ -489,6 +489,24 @@ test('红了的那条走查留下它自己的截图（含观察器记下的失�
   for (const bad of ['', 'x', '17e11']) assert.throws(() => summary.collectFailureShots({ root, walk, status: '1', since: bad, into }), /--failure-shots/, '开跑时间读不出就报错，不能当成 0 把整夜的图全收')
 })
 
+test('点名走查的归档日志写本条结论，保留真实退出码', (t) => {
+  const root = makeTempDir('nomi-nightly-shot-log-')
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const walk = 'tests/ux/composer-bar-yield-cycle.walk.mjs'
+  const dir = fs.mkdtempSync(path.join(root, WALK_EVIDENCE_PREFIX))
+  const shot = path.join(dir, 'frame.png')
+  fs.writeFileSync(shot, 'frame')
+  const since = Date.now() + 60_000 // 不收工作树里同时写下的证据
+  fs.utimesSync(shot, since / 1000 + 1, since / 1000 + 1)
+  const env = { ...process.env, TMP: root, TEMP: root, TMPDIR: root, WALKS: walk }
+  for (const [status, expected] of [['0', '本条通过'], ['125', '已跳过'], ['1', '红了'], ['96', '红了']]) {
+    const into = path.join(root, 'archive', status)
+    const log = execFileSync(process.execPath, ['scripts/nightly-walk-summary.mjs', '--failure-shots', into, walk, status, String(since)], { env, encoding: 'utf8' })
+    assert.ok(log.includes(`[failure-shots] ${walk} ${expected}（退出码 ${status}）`), log)
+    assert.equal(fs.readFileSync(path.join(into, path.basename(walk), 'tmp', path.basename(dir), 'frame.png'), 'utf8'), 'frame')
+  }
+})
+
 test('工作流在每条走查定了结论之后归档、出错不打断后面的走查；归档在检出目录外，只传 7 天、不进汇总下载', () => {
   const workflow = load(fs.readFileSync('.github/workflows/nightly-walkthroughs.yml', 'utf8'))
   const steps = workflow.jobs.walks.steps
@@ -573,34 +591,21 @@ test('recovered：夜跑名单内任何一条跳过都不算恢复（跳过 = �
   assert.equal(stillRed.skipped.length, 1)
 })
 
-test('登记进夜跑排除名单的走查，旧红不再永远挡着恢复；没登记、只是这晚没看到的旧红照挡', () => {
-  const excluded = 'tests/ux/real-media-import.walk.mjs'
-  const red = publish([row('a.walk.mjs'), row(excluded)])
-  assert.ok(summary.readState(red.body).state.walks[excluded])
-  const afterRegistry = publish([row('a.walk.mjs', 0)], red.body)
-  assert.equal(afterRegistry.comments.filter((c) => /已恢复/.test(c)).length, 1)
-  assert.equal(summary.readState(afterRegistry.body).state.walks[excluded], undefined)
-  const unregistered = publish([row('a.walk.mjs'), row(STILL_IN_REPO)])
-  assert.doesNotMatch(publish([row('a.walk.mjs', 0)], unregistered.body).comments.join(''), /已恢复/)
-})
-
-test('主人不在的旧红结构上留不下来：文件删了的走查、登记表里没了的场景清掉；主人还在、只是这晚没跑到的照挡', () => {
+test('主人不在的旧红结构上留不下来：从夜跑表拿掉的走查、登记表里没了的场景清掉；主人还在、只是这晚没跑到的照挡', () => {
   // 真案：11-18 随 #1560 删掉，#1121 的「仍记红」里挂到 12-17
   const deleted = 'tests/ux/vendor-connection-health.walk.mjs'
   const unregisteredScenario = 'scenario-gone-from-registry'
-  assert.equal(fs.existsSync(deleted), false, '前提：这条走查已不在仓里')
-  assert.ok(fs.existsSync(STILL_IN_REPO), '前提：这条走查还在仓里')
   assert.equal(perfSmokePlanFor(process.cwd(), {}).runnable.includes(unregisteredScenario), false, '前提：登记表里没有这个场景')
   const red = publish([row('a.walk.mjs'), row(deleted), row(unregisteredScenario)])
   const night = publish([row('a.walk.mjs', 0)], red.body)
   const walks = summary.readState(night.body).state.walks
-  assert.equal(walks[deleted], undefined, '文件删了：整夜跑完，这条旧红不见')
+  assert.equal(walks[deleted], undefined, '今晚的应跑清单里没有：整夜跑完，这条旧红不见')
   assert.equal(walks[unregisteredScenario], undefined, '登记表里没了：这条旧红不见')
   assert.equal(night.comments.filter((c) => /已恢复/.test(c)).length, 1, '没主人的旧红不再挡着恢复')
 
-  const fileStillThere = publish([row('a.walk.mjs'), row(STILL_IN_REPO)])
-  const notRun = publish([row('a.walk.mjs', 0)], fileStillThere.body)
-  assert.equal(summary.readState(notRun.body).state.walks[STILL_IN_REPO]?.lastKnownStatus, 'red', '文件还在、这晚没跑到：照记红')
+  const stillListed = publish([row('a.walk.mjs'), row(STILL_IN_REPO)])
+  const notRun = publish([row('a.walk.mjs', 0)], stillListed.body, evidence([row('a.walk.mjs'), row(STILL_IN_REPO)]))
+  assert.equal(summary.readState(notRun.body).state.walks[STILL_IN_REPO]?.lastKnownStatus, 'red', '还在应跑清单里、这晚没跑到：照记红')
   assert.doesNotMatch(notRun.comments.join(''), /已恢复/)
 
   const scenarioRed = publish([row('a.walk.mjs'), row(REGISTERED_SCENARIO)])

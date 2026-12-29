@@ -13,9 +13,9 @@ import { showUndoToast } from '../../../utils/showUndoToast'
 import PromptEditor from '../../assets/PromptEditor'
 import { promptToContent } from '../../assets/promptEditorContent'
 import { insertSuggestionTrigger } from '../../assets/promptSuggestionMenu'
-import { useGenerationQueueStore } from '../runner/generationQueueStore'
-import { applyCanvasAutoReference, createCanvasAutoReferenceCountSelector, isReferenceTargetBusy } from '../store/canvasAutoReference'
-import { NodeMentionTools } from './NodePromptToolCluster'
+import { plusOpensMentions } from '../model/nodeAssetDrop'
+import { promptPatch } from '../store/canvasAutoReference'
+import { nodePromptReferences } from './nodePromptReferences'
 import { useNodeMentionSource } from './useNodeMentionSource'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -27,10 +27,10 @@ import { requestDirectorPreviewRender } from './director/agent/directorPreviewCa
 import type { UnmetReferenceDependency } from './controls/referenceDependency'
 import { collectUngeneratedReferenceAncestors } from '../runner/generationScopeFacts'
 import NodeParameterControls from './NodeParameterControls'
-import { AiRewriteBar } from '../../creation/aiRewrite/AiRewriteBar'
 import { TextModelAvailability } from '../../library/useHasTextModel'
 import { NodePromptOptimizer } from './NodePromptOptimizer'
-import { canvasSlashMenu, useNodePromptRewrite } from './nodePromptRewrite'
+import { NodePromptAssistNotice } from './NodePromptAssistNotice'
+import { canvasSlashMenu, useNodePromptAssist } from './nodePromptRewrite'
 import { NodePromptTranslator } from './NodePromptTranslator'
 import { useNodeAssetDrop } from './useNodeAssetDrop'
 import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProjectSession'
@@ -42,7 +42,7 @@ import {
   isModel3dLikeGenerationNodeKind,
   isVideoLikeGenerationNodeKind,
 } from '../model/generationNodeKinds'
-import { resolveModelArchetype, variantRecordedInMeta } from '../../../../electron/shared/modelArchetypes'
+import { archetypeForNode } from '../agent/referenceEdgeCapability'
 import { effectiveArchetypeMode } from './controls/archetypeMeta'
 import { applyPromptReferenceImages } from './promptReferenceImages'
 import { readReferenceList } from './controls/referenceList'
@@ -52,18 +52,22 @@ import { COMPOSER_MIN_USABLE_HEIGHT, NODE_COMPOSER_WIDTH } from './nodeSizing'
 import { ComposerAnchor } from './composerAnchor'
 import { ConnectedTextChips } from './ConnectedTextChips'
 import TextNodeComposer from './TextNodeComposer'
+import { RegionEditComposer } from '../regionEdit/RegionEditComposer'
+import { useRegionEditOf } from '../regionEdit/regionEditSession'
 import { IconArrowsDiagonal, IconArrowsDiagonalMinimize2, IconRefresh } from '@tabler/icons-react'
 import { layerSplitComposerState } from './layerSplitComposerState'
 import { LayerSplitComposerNote } from './LayerSplitComposerNote'
 import { useSendCost } from '../spend/useSendCost'
 import { useSendCostLowBalance } from '../spend/useSendCostLowBalance'
 import { ReferenceNamesContext, resolveReferenceInfos } from '../../assets/referenceNames'
-import { mentionUrlsInOrder } from '../../assets/promptMentions'
+import { calledName, mentionUrlsInOrder } from '../../assets/promptMentions'
 import { peekAllProjectAssets } from '../../assets/useAllProjectAssets'
 import {
+  canAttemptModelForGenerationNode,
   findModelOptionByIdentifier,
   requiredModeForGenerationNode,
   useGenerationModelOptionsState,
+  useModelMenuOptions,
 } from '../adapters/modelOptionsAdapter'
 import { useVendorMappingsReader } from './controls/useChannelCreateBody'
 import { nodeSelectedModelAddress } from './controls/parameterControlModel'
@@ -74,7 +78,7 @@ import { useComposerGraph } from './composerGraphSnapshot'
 import { productionMetaOf } from '../model/productionMeta'
 import { decideShotClaim } from '../../../../electron/shared/decideShotClaim'
 import { shotClaimCopy } from '../../../../electron/shared/observability/errorTaxonomy'
-import { useNodePromptFocusRequest } from './nodePromptFocus'
+import { requestNodePromptFocus, useNodePromptFocusRequest, type NodePromptFocusAt } from './nodePromptFocus'
 import { CANVAS_LAYER } from '../reactFlow/canvasLayerOrder'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 
@@ -125,6 +129,9 @@ function composerMaxHeight(kind: GenerationCanvasNode['kind']): number {
  * 两件东西没有共同的身体，所以按种类分开：文本走 TextNodeComposer，其余走下面这张。
  */
 export default function NodeGenerationComposer(props: Props): JSX.Element {
+  // 「改一块」开着：写那一块的框占这张卡的位置，两张不同时出。
+  const regionEdit = useRegionEditOf(props.node, !props.readOnly)
+  if (regionEdit) return <RegionEditComposer node={props.node} session={regionEdit} visualSize={props.visualSize} host={props.host ?? 'canvas'} />
   return props.node.kind === 'text'
     ? <TextNodeComposer onFeedback={props.onFeedback} node={props.node} visualSize={props.visualSize} readOnly={props.readOnly ?? false} inFlow={props.host === 'inline'} />
     : <GenericNodeGenerationComposer {...props} />
@@ -155,7 +162,10 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
     id: nodeId,
     subscribe: useGenerationCanvasStore.subscribe,
     getSnapshot: () => latestNode(nodeId)?.prompt || '',
-    write: (next) => updateNode(nodeId, { prompt: next }),
+    write: (next) => {
+      const live = latestNode(nodeId)
+      if (live) updateNode(nodeId, promptPatch(live, useGenerationCanvasStore.getState().nodes, next))
+    },
   }), [latestNode, nodeId, updateNode])
   const writeAccess = React.useMemo(() => ({ updateNode, latestNode, canWrite: () => !readOnlyRef.current, ...(connectNodes ? { connectNodes: ((...args: Parameters<typeof connectNodes>) => { if (!readOnlyRef.current) return connectNodes(...args) }) as typeof connectNodes } : {}) }), [updateNode, latestNode, connectNodes])
   const status = node.status || 'idle'
@@ -163,12 +173,13 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   const hasResult = Boolean(node.result?.url)
   const nodeExecutionKind = getGenerationNodeExecutionKind(node.kind)
   // 这张卡读得到的那一小片图（composerGraphSnapshot）：依赖面没变就是同一份，别的卡的生成进度、拖动不让生成框重渲。
-  // 未连线节点不在此快照的依赖面中，引用工具单独订阅命中数。
+  // 没连线的卡不在这份快照里：字里叫得到谁，提示词框停手时直接问画布（nodePromptReferences.sheet）。
   const graph = useComposerGraph(node.id)
   const requiredMode = React.useMemo(() => requiredModeForGenerationNode(node, graph), [node, graph])
   // 模型清单（可疑点 f）：整张生成框只算这一份，往下交给三份参数控件，不再各算一遍。
   const modelOptionsState = useGenerationModelOptionsState(node.kind, requiredMode)
   const modelOptions = modelOptionsState.options
+  const modelMenuOptions = useModelMenuOptions(node.kind, requiredMode, modelOptions)
   // 渠道 mapping 同理：内存里那一份（composerResidentData 启动后载入），三份控件共用一个读取器。
   const readMappings = useVendorMappingsReader()
   const selectedModelAddress = nodeSelectedModelAddress(node.meta || {})
@@ -183,8 +194,12 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   // 「这一镜归制作流程生成」也是 canRunGenerationNode 的一个判据：它读的是制作落地 store，所以单独订它的 runs。
   const productionLandingRuns = useProductionCanvasLandingStore((state) => state.runs)
   const canGenerate = React.useMemo(
-    () => { void productionLandingRuns; return canRunGenerationNode(node, graph) },
-    [node, graph, productionLandingRuns],
+    () => { void productionLandingRuns; void modelOptionsState; return canRunGenerationNode(node, graph) },
+    [node, graph, productionLandingRuns, modelOptionsState],
+  )
+  const modelUnavailable = React.useMemo(
+    () => { void modelOptionsState; return !canAttemptModelForGenerationNode(node, graph) },
+    [node, graph, modelOptionsState],
   )
   // 跨槽依赖未满足（档案 slot.requiresAnyOf；如 Seedance 2.0 只放了参考音频、缺图/视频）。
   // 与 canGenerate 同一个判定（unmetReferenceDependencyForNode），composer 不再按 node.kind 重猜原因。
@@ -203,7 +218,8 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   const sendCost = useSendCost(node, graph, { idle: !isGenerating && !hasPendingRefs })
   const sendCostLowBalance = useSendCostLowBalance(sendCost.vendorKey, sendCost.quote, { idle: !isGenerating && !hasPendingRefs })
   // 视频缺参考本会禁用「生成」；但若缺的是「连了线、只是还没生成」的上游 → 仍可点（去备齐），不禁用。
-  const canGenerateNow = canGenerate || hasPendingRefs
+  // 模型不在可用清单时，即使上游有待生成参考也不能直接点，先换模型。
+  const canGenerateNow = !modelUnavailable && (canGenerate || hasPendingRefs)
   const productionBinding = productionMetaOf(node)
   const productionRun = useProductionRunStore((state) => state.run?.runId === productionBinding?.runId ? state.run : null)
   const productionClaim = productionRun && productionBinding
@@ -215,13 +231,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   const isAudioKind = isAudioLikeGenerationNodeKind(node.kind)
   const audioMode = React.useMemo(() => {
     if (!isAudioKind) return null
-    const meta = node.meta || {}
-    const archetype = resolveModelArchetype({
-      modelKey: typeof meta.modelKey === 'string' ? meta.modelKey : undefined,
-      modelAlias: typeof meta.modelAlias === 'string' ? meta.modelAlias : undefined,
-      vendorKey: typeof meta.modelVendor === 'string' ? meta.modelVendor : typeof meta.vendor === 'string' ? meta.vendor : null,
-      meta,
-    }, { variant: variantRecordedInMeta(meta, meta.modelKey) })
+    const archetype = archetypeForNode(node)
     // 声音档案的方式是人选的任务、不按输入改：只问节点自己就够。
     return archetype ? effectiveArchetypeMode(archetype, node, { nodes: [node], edges: [] }).mode : null
   }, [isAudioKind, node])
@@ -237,10 +247,11 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
     isModel3dLikeGenerationNodeKind(node.kind)
   // 持有 prompt 编辑器实例,供「点参考 tile → 在光标处插入 chip」(@ 内联引用主路径)。
   const [promptEditor, setPromptEditor] = React.useState<Editor | null>(null)
-  // 空节点「试试」配方跑完要把光标放进这张卡的提示词（nodes/nodePromptFocus：配方先跑、生成框后挂，请求等它来取）。
-  const focusPrompt = React.useMemo(() => (promptEditor ? () => {
+  // 空节点「试试」配方跑完或点生成/重试后要把光标放进这张卡的提示词（nodes/nodePromptFocus）。
+  const focusPrompt = React.useMemo(() => (promptEditor ? (at: NodePromptFocusAt) => {
     if (promptEditor.isDestroyed) return false
-    promptEditor.commands.focus('end')
+    if (at === 'end') promptEditor.commands.focus('end')
+    else promptEditor.view.focus()
     return true
   } : null), [promptEditor])
   useNodePromptFocusRequest(node.id, focusPrompt)
@@ -264,13 +275,21 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
       nodes: graph.nodes, edges: graph.edges, library: peekAllProjectAssets(),
       fallbackName: (kind) => t(kind === 'video' ? 'assetLibrary.referenceVideo' : kind === 'audio' ? 'assetLibrary.referenceAudio' : 'assetLibrary.referenceImage'),
     })
-    return Object.fromEntries([...infos.values()].map((info) => [info.url, info.chipName]))
+    return {
+      shown: Object.fromEntries([...infos.values()].map((info) => [info.url, info.chipName])),
+      called: Object.fromEntries([...infos.values()].map((info) => [info.url, calledName(info.name)])),
+    }
   }, [graph, node.id, node.prompt, orderedMediaReferences, t])
   // 名字表内容没变就沿用同一个对象：换方式时参考集合换了新数组，名字表内容却一样——对象一换，提示词里每枚引用块都会白白重渲一遍
   // （30 张参考切方式时，这一项是提示词编辑器 ~16ms 的来源）。
   const referenceNamesKey = JSON.stringify(computedReferenceNames)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const referenceNames = React.useMemo(() => computedReferenceNames, [referenceNamesKey])
+  // 开始生成、生成完都换一份新的：标签按这一刻改不改得了参考重看一眼。
+  const references = React.useMemo(() => {
+    void isGenerating
+    return connectNodes && nodePromptReferences(nodeId, writeAccess, referenceNames.called)
+  }, [connectNodes, isGenerating, nodeId, referenceNames, writeAccess])
   // 连入的文字是一条连线接进来的：小签尾巴的 × = 断开这条线（和参考小图的 × 同一个动作）。
   const disconnectTextInput = React.useCallback((sourceId: string) => {
     const edge = graph.edges.find((candidate) => candidate.source === sourceId && candidate.target === node.id)
@@ -281,6 +300,10 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
     const reference = orderedMediaReferences.find((candidate) => candidate.url === url)
     promptEditor.commands.insertAssetMention(url, reference?.index, reference?.kind)
   }, [orderedMediaReferences, promptEditor])
+
+  // 参考那一排的「+」和打 @ 是同一张列表；没有提示词框、或 @ 落不进去的卡（只有首尾帧格），「+」照旧开挑图窗。
+  const plusIsMention = React.useMemo(() => acceptsPrompt && !audioIsTranscribe && plusOpensMentions(node, graph), [acceptsPrompt, audioIsTranscribe, node, graph])
+  const openMentions = React.useMemo(() => (promptEditor && plusIsMention ? () => insertSuggestionTrigger(promptEditor, '@') : undefined), [plusIsMention, promptEditor])
 
   const attachPromptReferences = React.useCallback((item: LibraryPrompt) => {
     if (readOnlyRef.current) return
@@ -316,6 +339,10 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
 
   const handleGenerate = async (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
+    // 点完生成按钮，焦点留在提示词框里（与文本卡一致），避免顺手按退格删掉正在生成的卡；
+    // 不锁删除：点标题栏/卡身失焦后按退格或删除照样删得掉。
+    if (promptEditor && !promptEditor.isDestroyed) promptEditor.view.focus()
+    else if (acceptsPrompt && !audioIsTranscribe) requestNodePromptFocus(node.id, 'caret')
     try { await startGenerationFromComposer(node, hasResult) }
     catch (error) { reportFeedback(error instanceof Error ? error.message : t('generationCommon.batchPlan.authorizationFailed')) }
   }
@@ -335,7 +362,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
 
   const effects = useNodeEffectChips({ enabled: hasPromptPickerButton, empty: !node.prompt?.trim(), kind: nodeExecutionKind ?? node.kind, onSelect: applyPromptPickerItem })
 
-  // B 簇（帮我写提示词）：引用 → 效果 → 翻译 → 优化（翻译与优化同一出现条件，2026-09-21 拍板）。运镜控件已从视频/图片节点移除：用户直接在 prompt
+  // B 簇（帮我写提示词）：效果 → 翻译 → 优化（翻译与优化同一出现条件，2026-09-21 拍板）。运镜控件已从视频/图片节点移除：用户直接在 prompt
   // 里写运镜，避免节点控件和提示词重复表达。
   // 一件都没有（不吃提示词的工作流）就整段不渲染——空的分组连同两根分隔线
   // 留在那里只会在底栏里留一段没人看得懂的空白。
@@ -343,10 +370,13 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   const showOptimizer = acceptsPrompt && (nodeExecutionKind === 'image' || nodeExecutionKind === 'video')
   const hasPromptTools = showPromptPicker || showOptimizer
   const hasTextModel = React.useContext(TextModelAvailability)
-  const rewrite = useNodePromptRewrite(promptEditor, node.id, showOptimizer && !readOnly)
+  const assist = useNodePromptAssist({
+    editor: promptEditor, nodeId: node.id, enabled: showOptimizer && !readOnly, isVideo: nodeExecutionKind === 'video',
+    getDraft: promptOwner.getSnapshot, shot: () => (references && references.sheet()?.shot) || '',
+  })
   // The host selects editor extensions for the node. Locking only changes editability.
   const slashMenu = showOptimizer ? canvasSlashMenu({
-    items: effects.compatible, hasTextModel, rewrite, isVideo: nodeExecutionKind === 'video',
+    items: effects.compatible, hasTextModel, editor: promptEditor, assist,
     getDraft: promptOwner.getSnapshot, onPrompt: attachPromptReferences,
   }) : undefined
 
@@ -354,15 +384,17 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   // 「走」钮点不了时说清为什么（§1.6 C1/C4）；点得了时说点了会怎样。
   const disabledReason = directorPreviewBlock
     ? t(directorPreviewBlock)
+    : productionClaimBlocked
+    ? t(productionClaimCopy
+      ? `generationCommon.observability.error.shotClaimed.${productionClaimCopy.key}.reason`
+      : 'generationCommon.observability.error.shotClaimed.generic.reason')
+    : modelUnavailable
+    ? t('generationCommon.composer.modelUnavailable')
     : unmetDependency
     ? t('generationCommon.composer.referenceCompanionRequired', {
         slot: unmetDependency.slotLabel,
         companions: unmetDependency.companionLabels.join(t('generationCommon.composer.companionOr')),
       })
-    : productionClaimBlocked
-    ? t(productionClaimCopy
-      ? `generationCommon.observability.error.shotClaimed.${productionClaimCopy.key}.reason`
-      : 'generationCommon.observability.error.shotClaimed.generic.reason')
     : !canGenerateNow && !isGenerating
     ? layerSplit && layerSplit.inputCount === 0
       ? t('generationCommon.layerSplitComposer.needImage')
@@ -441,7 +473,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
       {hasReferenceControls && !readOnly ? (
         // 参考区的滚动口在参考行里面（只包图那一行），行尾那句话在滚动口外面、图再多也钉在可视区里（边界样张 K1）。
         <div data-node-composer-references className="min-h-0 shrink-0">
-          <NodeParameterControls node={node} section="references" onInsertMention={insertMention} graph={graph} modelOptionsState={modelOptionsState} readMappings={readMappings} />
+          <NodeParameterControls node={node} section="references" onInsertMention={insertMention} onOpenMentions={openMentions} graph={graph} modelOptionsState={modelOptionsState} readMappings={readMappings} />
         </div>
       ) : null}
       {/* 长 prompt 在编辑器内部滚动/换行；卡宽确定，提示词不撑爆卡片。 */}
@@ -464,12 +496,9 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
           )}
           style={{ cursor: 'text', userSelect: 'text' }}
         >
-          <ReferenceNamesContext.Provider value={referenceNames}>
+          <ReferenceNamesContext.Provider value={referenceNames.shown}>
           <PromptEditor
-            className={cn('min-h-[72px]', rewrite.session?.status === 'result' && [
-              '[&_.ProseMirror_p:last-of-type]:inline',
-              promptExpand.canToggle && '[&_.nomi-ai-rewrite-actions]:float-right',
-            ])}
+            className="min-h-[72px]"
             owner={promptOwner}
             slashMenu={slashMenu}
             placeholder={layerSplit ? t('generationCommon.layerSplitComposer.placeholder') : getGenerationNodePromptPlaceholder(node.kind)}
@@ -478,6 +507,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
             onReady={setPromptEditor}
             mentionCandidates={mentionCandidates}
             mentionReferences={orderedMediaReferences}
+            references={references}
             mentionSearch={mentionSearch}
             mentionUpload={actions}
             onMentionSelect={(...args) => readOnlyRef.current ? null : onMentionSelect(...args)}
@@ -498,15 +528,15 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
         ) : null}
         </div>
       )}
-      {showOptimizer && !readOnly && <AiRewriteBar editor={promptEditor} rewrite={rewrite} hasTextModel={hasTextModel} />}
+      {showOptimizer && !readOnly && <NodePromptAssistNotice assist={assist} />}
       {/* 连进来的文字：拼进提示词的那几段，摆出来（和生成时拼提示词读同一个投影）。 */}
       <ConnectedTextChips node={node} graph={graph} onDisconnect={readOnly ? undefined : disconnectTextInput} />
       {/* 图层分离不放效果小胶囊（人物三视图这类是生图的配方，拆图用不上）；那一行换成一句有后果的说明：放多了只拆第 1 张 / 层数写死。 */}
       {showPromptPicker && !layerSplit && effects.recommendations}
       {layerSplit ? <LayerSplitComposerNote state={layerSplit} modelLabel={selectedModelOption?.label ?? ''} /> : null}
       {/* 底栏（B3，2026-10-18/19 用户拍板）：铺满卡宽（w-full），左边「出什么」、右边「怎么写 → 出几张 → 走」，不换行：
-          `[模型 ▾] [变体 ▾] [16:9 · 5s ▾] ……… [@][连线?][预设][翻译][N] │ [1 个 ▾] [↑]`
-          左边是模型、变体和参数摘要，右边是引用与写词工具、数量和生成。
+          `[模型 ▾] [变体 ▾] [16:9 · 5s ▾] ……… [预设][翻译][N] │ [1 个 ▾] [↑]`
+          左边是模型、变体和参数摘要，右边是写词工具、数量和生成；加参考的入口只在参考那一排的 +。
           三类归位见 docs/design/2026-09-10-node-composer-bar-v1.md：
             A 决定出什么/花多少 → 第一段与第三段；B 帮我写提示词 → 中段缩小一号的纯 icon；
             锁 → 回节点浮条（它的作用对象是**这个节点**，不是这一次生成）。
@@ -520,6 +550,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
           section="parameters"
           graph={graph}
           modelOptionsState={modelOptionsState}
+          modelMenuOptions={modelMenuOptions}
           readMappings={readMappings}
           footer={{
             className: 'mt-auto pt-1',
@@ -527,10 +558,9 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
             toolsLabel: t('generationCommon.composerBarV1.promptTools'),
             tools: hasPromptTools ? (
               <>
-                <CanvasMentionTools editor={promptEditor} nodeId={node.id} />
                 {showPromptPicker ? effects.more : null}
-                {showOptimizer ? <NodePromptTranslator rewrite={rewrite} empty={!node.prompt?.trim()} hasTextModel={hasTextModel} /> : null}
-                {showOptimizer ? <NodePromptOptimizer rewrite={rewrite} isVideo={nodeExecutionKind === 'video'} /> : null}
+                {showOptimizer ? <NodePromptTranslator assist={assist} empty={!node.prompt?.trim()} /> : null}
+                {showOptimizer ? <NodePromptOptimizer assist={assist} /> : null}
               </>
             ) : undefined,
             // 数量：模型声明了数量才有（section="quantity" 自己判断，没有就不渲染），紧挨 ↑ 左边。
@@ -567,6 +597,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
               lowBalance: sendCostLowBalance,
               attrs: sendCost.source ? { 'data-price-source': sendCost.source } : undefined,
               disabled: !canGenerateNow || productionClaimBlocked || directorPreviewBlock !== null,
+              disabledTarget: modelUnavailable ? 'model' : undefined,
               onClick: handleGenerate,
             },
             connectTooltip: nodeExecutionKind === 'image'
@@ -596,15 +627,4 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
       ) : null}
     </ComposerAnchor></NodeWriteAccessProvider>
   )
-}
-
-function CanvasMentionTools({ editor, nodeId }: { editor: Editor | null; nodeId: string }) {
-  const busy = useGenerationQueueStore(queue => isReferenceTargetBusy(queue, nodeId))
-  const count = useGenerationCanvasStore(
-    React.useMemo(() => createCanvasAutoReferenceCountSelector(nodeId, busy), [nodeId, busy]),
-  )
-  return <NodeMentionTools count={count}
-    onOpen={() => { if (editor) insertSuggestionTrigger(editor, '@') }}
-    onLink={() => { if (editor?.isEditable && !editor.isDestroyed) applyCanvasAutoReference(nodeId) }}
-  />
 }

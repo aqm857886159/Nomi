@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
-import fs from 'node:fs'
-import path from 'node:path'
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { TiptapEditorHTMLElement } from '@tiptap/core'
 import { MantineProvider } from '@mantine/core'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
+import { ConfirmDialogHost } from '../../design/confirmDialog'
 import TimelinePreview from '../preview/TimelinePreview'
 import { createDefaultTimeline } from '../timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../workbenchStore'
+import type { WorkbenchDocument } from '../workbenchTypes'
 import WorkbenchEditor from './WorkbenchEditor'
 
 class ResizeObserverStub {
@@ -61,8 +61,9 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     initialDocuments = state.workbenchDocuments
     initialActiveDocumentId = state.activeDocumentId
     initialLauncher = state.storyboardPlannerLauncher
-    const emptyDoc = {
+    const emptyDoc: WorkbenchDocument = {
       id: 'doc-empty-starter-test',
+      version: 1,
       title: '空白原稿',
       contentJson: { type: 'doc', content: [] },
       updatedAt: 1,
@@ -96,9 +97,9 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     document.elementFromPoint = originalElementFromPoint
   })
 
-  async function mountEditor() {
+  async function mountEditor(withDialog = false) {
     await act(async () => {
-      root!.render(<MantineProvider env="test"><WorkbenchEditor /></MantineProvider>)
+      root!.render(<MantineProvider env="test"><WorkbenchEditor />{withDialog && <ConfirmDialogHost />}</MantineProvider>)
     })
     return container!.querySelector<TiptapEditorHTMLElement>('.tiptap')!.editor!
   }
@@ -115,6 +116,9 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
           editor.chain().focus().toggleCode().run()
         } else if (mark === 'underline') {
           editor.chain().focus().toggleUnderline().run()
+        } else if (mark === 'link') {
+          // 仍兼容有地址的存储标记。工具栏要先问地址，另测取消和实际写入。
+          editor.chain().focus().setLink({ href: 'https://example.test/old' }).run()
         } else {
           container!.querySelector<HTMLButtonElement>(`[data-rich-text-action="${mark}"]`)!.click()
         }
@@ -137,6 +141,88 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     },
   )
 
+  const address = () => document.querySelector<HTMLInputElement>('[data-confirm-dialog-input]')!
+  const apply = () => document.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]')!
+  const openLink = async () => act(async () => {
+    container!.querySelector<HTMLButtonElement>('[data-rich-text-action="link"]')!.click()
+  })
+  const fill = async (value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(address(), value)
+    address().dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  const press = async (key: string) => act(async () => {
+    address().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  })
+  const href = 'https://example.test/one'
+
+  it('选字后取消链接不写正文，合法确认只改原词，光标在链接内也能改和移除', async () => {
+    const editor = await mountEditor(true)
+    act(() => {
+      editor.commands.insertContent('甲乙丙丁')
+      editor.commands.setTextSelection({ from: 2, to: 4 })
+    })
+    const initial = editor.state
+    await openLink()
+    expect(editor.state.doc).toBe(initial.doc)
+    expect(address()).toBeTruthy()
+    await fill(href)
+    await press('Escape')
+    expect(editor.state.doc).toBe(initial.doc)
+    expect(editor.state.selection.eq(initial.selection)).toBe(true)
+    await openLink()
+    for (const bad of ['https://', 'javascript:alert(1)', '//example.test', 'https://u:p@example.test/']) {
+      await fill(bad)
+      expect(apply().disabled).toBe(true)
+      await press('Enter')
+      expect(editor.state.doc).toBe(initial.doc)
+    }
+    await fill(href)
+    await press('Enter')
+    expect(editor.getText()).toBe('甲乙丙丁')
+    const link = () => container!.querySelector('.tiptap a')
+    expect(link()?.textContent).toBe('乙丙')
+    expect(link()?.getAttribute('href')).toBe(href)
+    act(() => { editor.commands.setTextSelection(3) })
+    await openLink()
+    expect(address().value).toBe(href)
+    await fill(href + '/two')
+    await act(async () => { apply().click() })
+    expect(link()?.getAttribute('href')).toBe(href + '/two')
+    act(() => { editor.commands.setTextSelection(3) })
+    await openLink()
+    await fill('')
+    await act(async () => { apply().click() })
+    expect(link()).toBeNull()
+    expect(editor.getText()).toBe('甲乙丙丁')
+  })
+
+  it('空光标确认地址才插入一条可撤销链接，下一字是正文；等待时换选区不能错写', async () => {
+    const editor = await mountEditor(true)
+    await openLink()
+    expect(editor.isActive('link')).toBe(false)
+    expect(editor.can().undo()).toBe(false)
+    expect(apply().disabled).toBe(true)
+    await fill(href)
+    await press('Enter')
+    expect(editor.getText()).toBe(href)
+    expect(container!.querySelector('.tiptap a')?.textContent).toBe(href)
+    act(() => { editor.view.dispatch(editor.state.tr.insertText('稿')) })
+    expect(editor.getText()).toBe(href + '稿')
+    expect(container!.querySelector('.tiptap a')?.textContent).toBe(href)
+    const typed = editor.getJSON()
+    act(() => { expect(editor.commands.undo()).toBe(true) })
+    expect(editor.getText()).not.toBe(href + '稿')
+    act(() => { expect(editor.commands.redo()).toBe(true) })
+    expect(editor.getJSON()).toEqual(typed)
+    act(() => { editor.commands.setTextSelection(editor.state.doc.content.size - 1) })
+    await openLink()
+    await fill(href + '/wrong')
+    act(() => { editor.commands.setTextSelection(2) })
+    const before = editor.state.doc
+    await press('Enter')
+    expect(editor.state.doc).toBe(before)
+  })
+
   it('keeps an equivalent external empty document out of editing history', async () => {
     const initial = useWorkbenchStore.getState().workbenchDocuments[0]
     act(() => {
@@ -151,14 +237,30 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     expect(editor.can().undo()).toBe(false)
   })
 
-  it('renders u3.creation.empty-starter as pure pointer-events-none without splitDocument CTA, delegates outer gutter mousedown/click to .tiptap focus, and hides once text exists', async () => {
-    await act(async () => {
-      root!.render(
-        <MantineProvider env="test">
-          <WorkbenchEditor />
-        </MantineProvider>,
-      )
-    })
+  it.each(['split', 'make', 'edit', 'sample'])('starts %s in the real document without sending and undoes the example in one step', async kind => {
+    const launch = vi.fn()
+    useWorkbenchStore.setState({ storyboardPlannerLauncher: launch })
+    const editor = await mountEditor()
+    const button = () => container!.querySelector<HTMLButtonElement>(`[data-example="${kind}"]`)
+    expect(button()).not.toBeNull()
+    await act(async () => { button()!.click() })
+    expect(button()).toBeNull()
+    expect(launch).not.toHaveBeenCalled()
+    const { doc, selection } = editor.state
+    expect(doc.childCount).toBe(kind === 'edit' ? 1 : 3)
+    expect(doc.textContent).not.toBe('')
+    expect(doc.textBetween(selection.from, selection.to)).toBe(
+      kind === 'make' || kind === 'edit' ? doc.lastChild!.textContent : '',
+    )
+    expect(Boolean(document.querySelector('[data-rewrite-status="menu"]'))).toBe(kind === 'edit')
+    expect(container!.querySelector<HTMLButtonElement>('[data-document-storyboard]')!.disabled).toBe(false)
+    await act(async () => { expect(editor.commands.undo()).toBe(true) })
+    expect(editor.getText()).toBe('')
+    expect(button()).not.toBeNull()
+  })
+
+  it('keeps the gutter and starter background available for writing while exposing the four example actions', async () => {
+    await mountEditor()
 
     const scrollHost = container!.querySelector<HTMLElement>('.workbench-editor__scroll')
     const tiptap = container!.querySelector<HTMLElement>('[data-creation-editor="true"] .tiptap[contenteditable="true"]')
@@ -188,15 +290,10 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     const starter = container!.querySelector<HTMLElement>('[data-board="u3.creation.empty-starter"]')
     expect(starter).not.toBeNull()
     expect(starter!.classList.contains('pointer-events-none')).toBe(true)
-    expect(starter!.textContent?.trim()).toBe(i18n.t('creationAi.editor.placeholder'))
-    expect(tiptap!.querySelector('[data-placeholder]')?.getAttribute('data-placeholder') ?? '').toBe('')
-
-    const subtree = [starter!, ...Array.from(starter!.querySelectorAll<HTMLElement>('*'))]
-    const autoIntercepts = subtree.filter((node) => node.classList.contains('pointer-events-auto'))
-    expect(autoIntercepts).toHaveLength(0)
-
-    const interactiveChildren = starter!.querySelectorAll('button, a, input, select, textarea, [role="button"], [tabindex]')
-    expect(interactiveChildren).toHaveLength(0)
+    const choices = Array.from(starter!.querySelectorAll('button'))
+    expect(choices.map(item => item.dataset.example)).toEqual(['split', 'make', 'edit', 'sample'])
+    expect(Array.from(starter!.querySelectorAll('.pointer-events-auto, [role="button"]'))).toEqual(choices)
+    expect(tiptap!.querySelector('[data-placeholder]')?.getAttribute('data-placeholder')).toBe(i18n.t('creationAi.editor.placeholder'))
 
     const toolbarSplitButton = container!.querySelector<HTMLButtonElement>('[data-document-storyboard]')
     expect(toolbarSplitButton).not.toBeNull()
@@ -205,6 +302,7 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     await act(async () => {
       useWorkbenchStore.getState().setWorkbenchDocument({
         id: 'doc-empty-starter-test',
+        version: 1,
         title: '空白原稿',
         contentJson: {
           type: 'doc',
@@ -222,6 +320,7 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     await act(async () => {
       useWorkbenchStore.getState().setWorkbenchDocument({
         id: 'doc-empty-starter-test',
+        version: 1,
         title: '空白原稿',
         contentJson: {
           type: 'doc',
@@ -299,6 +398,7 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     await act(async () => {
       useWorkbenchStore.getState().setWorkbenchDocument({
         id: 'doc-empty-starter-test',
+        version: 1,
         title: '空白原稿',
         contentJson: {
           type: 'doc',
@@ -325,6 +425,7 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     await act(async () => {
       useWorkbenchStore.getState().setWorkbenchDocument({
         id: 'doc-empty-starter-test',
+        version: 1,
         title: '空白原稿',
         contentJson: {
           type: 'doc',
@@ -342,6 +443,7 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     await act(async () => {
       useWorkbenchStore.getState().setWorkbenchDocument({
         id: 'doc-empty-starter-test',
+        version: 1,
         title: '空白原稿',
         contentJson: {
           type: 'doc',
@@ -355,18 +457,7 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     expect(toolbarSplitButton.disabled).toBe(true)
   })
 
-  it('enforces pass-through structure across U-3 empty-state cues in WorkbenchEditor and TimelinePreview', async () => {
-    const readSource = (relPath: string) => fs.readFileSync(path.join(process.cwd(), relPath), 'utf8')
-    const editorSource = readSource('src/workbench/creation/WorkbenchEditor.tsx')
-
-    const creationStarterBlock = editorSource.slice(
-      editorSource.indexOf('data-board="u3.creation.empty-starter"'),
-    )
-    expect(creationStarterBlock).toContain('data-board="u3.creation.empty-starter"')
-    expect(creationStarterBlock).toContain('pointer-events-none')
-    expect(creationStarterBlock).not.toContain('pointer-events-auto')
-    expect(creationStarterBlock).not.toContain('splitDocument')
-
+  it('keeps the empty preview pass-through with no actions', async () => {
     const timeline = createDefaultTimeline()
     await act(async () => {
       root!.render(<TimelinePreview aspectRatio="16:9" fps={timeline.fps} playheadFrame={0} timeline={timeline} />)

@@ -41,7 +41,7 @@ const requestRendererDecision = vi.fn(handleCapabilityApply)
 const unrelated = (): never => { throw new Error('Removal must not access a project or start a task') }
 const direct: DispatchContext = {
   origin: { host: 'codex' }, planConfirmed: true, approvalPolicy: () => ({ mode: 'direct' }),
-  runTask: unrelated, makeGateway: unrelated,
+  runTask: unrelated, makeGateway: unrelated, admitCanvasNodes: null,
   productionRuns: {
     createDraft: unrelated, readProjection: unrelated, readEvents: unrelated,
     readArtifactProjection: unrelated, readFull: unrelated, command: unrelated,

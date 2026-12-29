@@ -1,5 +1,5 @@
 // #1203「Agent 权限两档 + 两个刹车」真付费验收的步骤本体（2026-10-16）。
-// 真付费走查（agent-permission-two-tiers.paid.mjs）与 loopback 演练（agent-permission-two-tiers-paid.rehearsal.walk.mjs）
+// 真付费走查（agent-permission-two-tiers.paid.mjs）与 loopback 演练（agent-permission-two-tiers.rehearsal.walk.mjs）
 // 跑**同一份**步骤：差别只在 `ctx.ask`——真付费让真模型自己决定怎么调工具，演练给夹具里的大脑写剧本。
 //
 // 步骤与判据照 D-L19 报告「给协调的最小量真付费验收」。D-L19 把「画布草稿出 2 张」「文稿方案出 2 张再补第 3 镜」写成两个各花 2 张的步骤，

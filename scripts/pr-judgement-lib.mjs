@@ -1,6 +1,5 @@
 // PR 正文判据的**唯一实现**（2026-10-06）：按功能分类决定测试路由 + 规则与门岗的改动范围。
-// 合并前扫描（scripts/merge-preflight.mjs，协调会话那一道）和 CI（scripts/check-pr-judgement.mjs：Contracts 里判推送档，「PR Body」检查判合并档）调用同一份，
-// 判据只留这一处——#1033 的「规则与门岗改动范围」原先只在 merge-preflight 里，CI 拦不住，现在挪到这里。
+// 推送前（pre-push）与云端「PR Body」检查（scripts/check-pr-judgement.mjs）调用同一份，判据只留这一处。
 //
 // 路由表：docs/engineering/test-routing.json（唯一一份）。四类（花钱 / 长跑 / 可打断 / 新界面）的路径判定也在表里（pathRules.legacy），
 // 不另起一套。类别可多选，必交证据取并集；路径推出的类别是下限——设计卡「功能分类」里勾的只能比它多，不能比它少。
@@ -467,7 +466,7 @@ export function checkGeneratedWeight(files, allowlist, { headAllowlist = undefin
   if (!ok) {
     lines.push(`  → 原始转储留在本机工作树、不提交；报告里写结论和数字；确实要进仓库的，登记进 ${GENERATED_ALLOWLIST_FILE} 并写理由`)
     if (blockedByUnapproved && unapprovedGlobs.length > 0) {
-      lines.push(`  → 本 PR 新增或放宽的登记规则（${unapprovedGlobs.join('、')}）不能在同一 PR 内自行豁免超标文件；请先单独合入登记表，或由协调运行 node scripts/coord-approve.mjs --pr <号> --allowlist 确认`)
+      lines.push(`  → 本 PR 新增或放宽的登记规则（${unapprovedGlobs.join('、')}）不能在同一 PR 内自行豁免超标文件；请先单独合入登记表，或由非作者在 PR 正文附「通过 + 提交号」确认`)
     }
   }
   return { ok, lines, total, counted }

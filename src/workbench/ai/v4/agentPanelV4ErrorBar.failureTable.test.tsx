@@ -9,7 +9,7 @@ import i18n from '../../../i18n'
 import { LANE_ERROR_CODES, projectDomainProblem } from '../../../../electron/shared/observability/errorTaxonomy'
 import { creatorSentenceOf, type LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import { desktopT } from '../../../../electron/desktopStrings'
-import { laneToolFailureSummary } from '../lane/laneToolFailureText'
+import { laneToolFailureDetail, laneToolFailureSummary } from '../lane/laneToolFailureText'
 import { describeSurfaceFailure } from '../../observability/classifyError'
 import { generationFailureActions } from '../../observability/generationFailureActions'
 import { FIVE_FAILURE_CASES, fiveFailureRaws, type FiveFailureCase } from '../../observability/testSupport/fiveFailures'
@@ -149,25 +149,15 @@ describe('Agent 错误条 · 其余失败（#27/#28）：生成类与节点卡�
     expect(bar.querySelectorAll('[data-v4-failure-secondary]')).toHaveLength(0)
   })
 
-  it('过程明细里的工具失败行不套这张表：工具调的是生成模型，不摆指向对话模型选择器的「换个模型」', async () => {
-    for (const kind of ['guard', 'rejected'] as const) {
-      await act(async () => root.render(<MantineProvider env="test"><V4ToolFailureRow reason={raws[kind]} raw={raws[kind]} onAction={vi.fn()} /></MantineProvider>))
-      const row = host.querySelector<HTMLElement>('[data-v4-block="tool-error"]')!
-      const rowNames = Array.from(row.querySelectorAll('button')).map((button) => button.textContent?.trim() ?? '')
-      expect(rowNames, kind).not.toContain(label.switchModel())
-      expect(row.querySelectorAll('[data-v4-failure-secondary]'), kind).toHaveLength(0)
-    }
-  })
-
-  it.each(['zh-CN', 'en'] as const)('没做成的那一步带着写给创作者的整句：行上就是它，点开也只有它，不垫通用提示、不露内部码（%s）', async (locale) => {
+  it.each(['zh-CN', 'en'] as const)('没做成的那一步带着写给创作者的整句：行上就是整句，不垫通用提示、不露内部码、不摆「换个模型」（%s）', async (locale) => {
     await i18n.changeLanguage(locale)
     const sentence = desktopT('export.assetUnreadable', { clips: tx('runtime.export.media.clip', { time: '0:03', name: '雨夜' }), formats: '' }, locale)
     const failure: LaneToolPublicFailure = { code: 'export_not_started', ...creatorSentenceOf(sentence) }
-    await act(async () => root.render(<MantineProvider env="test"><V4ToolFailureRow reason={laneToolFailureSummary(tx, failure)} failure={failure} onAction={vi.fn()} /></MantineProvider>))
-    const row = host.querySelector<HTMLElement>('[data-v4-block="tool-error"]')!
-    expect(row.textContent).toContain(sentence)
-    await act(async () => Array.from(row.querySelectorAll('button')).find((button) => button.textContent === tx('agentPanelV4.expand'))!.click())
-    expect(row.querySelector('pre')!.textContent).toBe(sentence)
+    const receipt = { label: 'x', action: 'canvas' as const, status: 'output-error' as const, summary: laneToolFailureSummary(tx, failure), output: laneToolFailureDetail(tx, failure), failure }
+    await act(async () => root.render(<MantineProvider env="test"><V4ToolFailureRow receipt={receipt} onAction={vi.fn()} /></MantineProvider>))
+    const row = host.querySelector<HTMLElement>('[data-v4-tool-failed]')!
+    expect(row.querySelector('[data-v4-tool-reason]')!.textContent).toBe(sentence)
+    expect(Array.from(row.querySelectorAll('button')).map((button) => button.textContent?.trim())).toEqual([tx('agentPanelV4.retry')])
     expect(row.textContent).not.toContain(tx('agentPanelV4.errorCheckStatus'))
     expect(row.textContent).not.toContain(failure.code)
   })

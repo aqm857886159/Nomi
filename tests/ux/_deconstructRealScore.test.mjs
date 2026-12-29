@@ -157,7 +157,7 @@ describe('取消场景判分', () => {
 
 /** 一个全部达标的整片拆完场景：8 镜、区间首尾相接盖到 8 秒、每镜都读出来、一镜一次读图。 */
 const goodFull = () => ({
-  preShots: 8, durationSeconds: 8,
+  preShots: 8, durationSeconds: 8, priorCalls: 0,
   table: {
     status: 'ready', failedShotIndexes: [], hasAudio: false,
     rows: Array.from({ length: 8 }, (_, index) => ({
@@ -171,6 +171,13 @@ const goodFull = () => ({
 describe('整片拆完判分（旧付费 e2e 那一套质量）', () => {
   it('全部达标', () => {
     expect(judgeFullScenario(goodFull())).toMatchObject({ ok: true, gaugeProblems: [] })
+  })
+
+  it('同一张表取消后续拆，两段合计一镜一次，夹具只数本段', () => {
+    const resume = (count) => judgeFullScenario({ ...goodFull(), priorCalls: 4, wire: { created: count }, groundTruth: { arrived: count } })
+    expect(resume(4).ok).toBe(true)
+    expect(failedIds(resume(3))).toEqual(['one-read-per-shot'])
+    expect(failedIds(resume(8))).toEqual(['one-read-per-shot'])
   })
 
   it('镜号不连续 / 区间有缝 / 没盖到片尾 → 各自红', () => {

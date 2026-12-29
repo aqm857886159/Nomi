@@ -1,6 +1,7 @@
 import type { ExportProgressStatus } from '../export/exportApi'
 import { computeTimelineDuration } from '../timeline/timelineMath'
 import type { TimelineState } from '../timeline/timelineTypes'
+import type { PreviewAspectRatio } from '../workbenchTypes'
 import React from 'react'
 
 /**
@@ -8,10 +9,12 @@ import React from 'react'
  *
  * 导出的实现（ffmpeg 参数、进度、中止句柄）住在 TimelinePreview 里，它拿着 stage 尺寸与播放器句柄；
  * 按钮却按合同固定在应用顶栏。这里同时承担两个方向，两边都从这里取，杜绝字符串各写一遍：
- * - 下行：顶栏点一下 → 发起导出（`requestPreviewExport`）；导出中再点同一颗胶囊 → 发起取消（`requestPreviewExportCancel`）。
- * - 上行：预览的导出阶段/进度/取消收尾态 → 顶栏（`publishPreviewExportState` / `usePreviewExportState`）。
+ * - 下行：顶栏卡片确认画幅后才导出。任务面板的取消只针对这次导出，剩余画幅不再开始。
+ * - 上行：顶栏只看有无任务，阶段与进度交给任务面板。
  */
 export const PREVIEW_EXPORT_EVENT = 'nomi-preview-export'
+/** 快捷键 → 顶栏把小卡打开。 */
+export const PREVIEW_EXPORT_CARD_EVENT = 'nomi-preview-export-card'
 const PREVIEW_EXPORT_CANCEL_EVENT = 'nomi-preview-export-cancel'
 
 export function canExportPreviewTimeline(timeline: Pick<TimelineState, 'tracks' | 'textClips'>): boolean {
@@ -22,27 +25,28 @@ export function canExportPreviewTimeline(timeline: Pick<TimelineState, 'tracks' 
  * 从导出契约 derive，只并上 UI 局部的 idle/error 两个标志——
  * 不再维护第二份四态联合（语义词表：canonical owner 是 exportApi 的 ExportProgressStatus）。
  */
-export type PreviewExportStatus = ExportProgressStatus | 'idle' | 'error'
+export type PreviewExportStatus = ExportProgressStatus | 'idle' | 'error' | 'sending'
 
 export type PreviewExportState = {
   readonly status: PreviewExportStatus
-  /** 0–1。`exportTimelineToMp4` 的 onProgress.ratio 原样透传。 */
+  /** 本次导出在本窗口的身份。准备素材时还没有主进程任务号，多个画幅共用同一信号。 */
+  readonly run?: { readonly projectId: string; readonly signal: AbortSignal; readonly jobId?: string }
+  /** 0–1，几条一起算。 */
   readonly progress: number
+  /** 一次导几条时，正在导第几条（从 1 数）。 */
+  readonly part?: { readonly index: number; readonly count: number }
   /** 已点击取消、正在等主进程终止编码子进程与清理半成品：短暂禁用按钮防连点重入。 */
   readonly cancelling?: boolean
 }
 
 export const PREVIEW_EXPORT_IDLE: PreviewExportState = { status: 'idle', progress: 0, cancelling: false }
 
-/** 忙 = 这两个阶段。判据只此一处，顶栏与预览共用（此前只有 TimelinePreview 私有一份）。 */
+/** 忙 = 有一个导出在做（MP4 的两个阶段，或正在送剪映）。同时只许有一个。判据只此一处，顶栏与预览共用（此前只有 TimelinePreview 私有一份）。 */
 export function isPreviewExportBusy(status: PreviewExportStatus): boolean {
-  return status === 'preparing' || status === 'converting'
+  return status === 'preparing' || status === 'converting' || status === 'sending'
 }
 
-/**
- * 阶段 → i18n key。顶栏的忙态说明与预览的进度文案读同一张表，
- * 免得「转码中」在两个地方各写一遍、日后只改一边。
- */
+/** 顶栏导出动作的阶段说明。 */
 const PREVIEW_EXPORT_STAGE_KEYS = {
   preparing: 'timelinePreview.exportStage.preparing',
   converting: 'timelinePreview.exportStage.converting',
@@ -51,8 +55,8 @@ const PREVIEW_EXPORT_STAGE_KEYS = {
 export function previewExportStageKey(
   status: PreviewExportStatus,
 ): (typeof PREVIEW_EXPORT_STAGE_KEYS)[keyof typeof PREVIEW_EXPORT_STAGE_KEYS] | null {
-  return isPreviewExportBusy(status)
-    ? PREVIEW_EXPORT_STAGE_KEYS[status as keyof typeof PREVIEW_EXPORT_STAGE_KEYS]
+  return status === 'preparing' || status === 'converting'
+    ? PREVIEW_EXPORT_STAGE_KEYS[status]
     : null
 }
 
@@ -74,6 +78,9 @@ export function publishPreviewExportState(next: PreviewExportState): void {
   if (
     next.status === previewExportState.status
     && next.progress === previewExportState.progress
+    && next.run?.signal === previewExportState.run?.signal
+    && next.run?.jobId === previewExportState.run?.jobId
+    && next.part?.index === previewExportState.part?.index
     && Boolean(next.cancelling) === Boolean(previewExportState.cancelling)
   ) {
     return
@@ -82,13 +89,14 @@ export function publishPreviewExportState(next: PreviewExportState): void {
   for (const listener of [...listeners]) listener()
 }
 
-/** 测试与「离开预览页」用：把上行状态清回 idle。 */
+/** 测试与「离开预览页」用：把上行状态清回 idle。 @internal 只给测试用 */
 export function resetPreviewExportState(): void {
   publishPreviewExportState(PREVIEW_EXPORT_IDLE)
 }
 
-export function usePreviewExportState(): PreviewExportState {
-  return React.useSyncExternalStore(subscribePreviewExportState, getPreviewExportState, getPreviewExportState)
+export function usePreviewExportState(enabled = true): PreviewExportState {
+  const snapshot = enabled ? getPreviewExportState : () => PREVIEW_EXPORT_IDLE
+  return React.useSyncExternalStore(subscribePreviewExportState, snapshot, snapshot)
 }
 
 export function registerPreviewExportCancelHandler(handler: () => void): () => void {
@@ -102,8 +110,12 @@ export function registerPreviewExportCancelHandler(handler: () => void): () => v
   }
 }
 
-export function requestPreviewExport(): void {
-  window.dispatchEvent(new Event(PREVIEW_EXPORT_EVENT))
+export function requestPreviewExport(aspects: readonly PreviewAspectRatio[]): void {
+  window.dispatchEvent(new CustomEvent(PREVIEW_EXPORT_EVENT, { detail: aspects }))
+}
+
+export function openPreviewExportCard(): void {
+  window.dispatchEvent(new Event(PREVIEW_EXPORT_CARD_EVENT))
 }
 
 /** 快捷键 ⇧⌘F → 预览画面全屏。同步派发，浏览器认得出是用户按的。 */
@@ -112,13 +124,20 @@ export function requestPreviewFullscreen(): void {
   window.dispatchEvent(new Event(PREVIEW_FULLSCREEN_EVENT))
 }
 
-/** 时间轴上双击字幕 → 预览画面里打开那一条改字。 */
+/** 时间轴上双击字幕、第一屏点「改这行字」→ 预览画面里打开那一条改字。预览还没画出来就先记着，它一出来就取走。 */
 export const PREVIEW_TEXT_EDIT_EVENT = 'nomi-preview-text-edit'
+let askedTextClip = ''
 export function requestPreviewTextEdit(textClipId: string): void {
-  window.dispatchEvent(new CustomEvent<string>(PREVIEW_TEXT_EDIT_EVENT, { detail: textClipId }))
+  askedTextClip = textClipId
+  window.dispatchEvent(new Event(PREVIEW_TEXT_EDIT_EVENT))
+}
+export function takePreviewTextEdit(): string {
+  const id = askedTextClip
+  askedTextClip = ''
+  return id
 }
 
-export function requestPreviewExportCancel(): void {
-  if (typeof window === 'undefined') return
+export function requestPreviewExportCancel(signal: AbortSignal): void {
+  if (typeof window === 'undefined' || signal.aborted || previewExportState.run?.signal !== signal || previewExportState.cancelling) return
   window.dispatchEvent(new Event(PREVIEW_EXPORT_CANCEL_EVENT))
 }

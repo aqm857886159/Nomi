@@ -1,23 +1,23 @@
 import { markStoryboardOverrides, overriddenShotFields } from '../model/storyboardOverrides'
 import { createEdgeId, createGenerationNode, removeNodes, upsertNode } from '../model/graphOps'
 import { normalizeParameterEdges } from '../model/parameterReferenceSlots'
-import { occupiedSize, resolveInsertionPosition } from './resolveInsertionPosition'
-import { readCanvasView, stageCanvasRect, visibleCanvasRect, visibleInsertionBounds, visibleInsertionPoint } from './canvasVisibleArea'
+import { occupiedSize, resolveAspectUpdates, resolveInsertionPosition } from './resolveInsertionPosition'
+import { readCanvasView, stageCanvasRect, visibleCanvasRect, visibleInsertionBounds, visibleInsertionPoints } from './canvasVisibleArea'
 import { createCanvasTidyActions } from './canvasTidyActions'
 import { applyBatchNodeMovesWithWholeGroups } from './canvasGroupMoveActions'
 import { getDefaultCategoryForNodeKind, type GenerationCanvasNode, type NodeGroup, type TiptapDocJson } from '../model/generationCanvasTypes'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { resultIdentity, setNodeMainResultPatch } from '../model/nodeResultLifecycle'
 import { assignClonedShotIndexes, backfillShotIndexes, changesShotIdentity, isShotNumberedNode, nextShotIndex } from '../model/shotNumbering'
-import { docToPlainText, tiptapDocFromPlainText } from '../../../../electron/shared/canvas/textNodeBody'
+import { textNodeBody, tiptapDocFromPlainText } from '../../../../electron/shared/canvas/textNodeBody'
 import { buildCanvasNode } from '../../../../electron/shared/canvas/canvasNodeFactory'
 import { RENDERER_NODE_FACTORY_DEPS } from './rendererNodeFactoryDeps'
 import { CLIPBOARD_OFFSET, createClipboardNodeId, createNodeId } from './canvasIds'
 import { bumpPersistRevision, isCategoryId, shouldEmitCanvasMutation, shouldPersistCanvasMutation } from './canvasGuards'
-import { getHistoryFlags, getActiveCanvasEditPosition, getUndoJournalGeneration, pushUndoSnapshot } from '../events/canvasPatchHistory'
+import { getHistoryFlags, getActiveCanvasEditPosition, getUndoJournalGeneration, pushUndoSnapshot, sealUndoStep } from '../events/canvasPatchHistory'
 import { getActiveCanvasGestureContext } from '../events/canvasGestureContext'
 import { emitCanvasGesture } from '../events/canvasEventEmitter'
-import { reconcileTimelineForDeletedNodes } from './canvasTimelineBridge'
+import { reconcilePrimaryChange, reconcileTimelineForDeletedNodes } from './canvasTimelineBridge'
 import { isLiveRun } from './nodeRunOutcome'
 import type { CanvasNodeActions, CanvasSliceCreator } from './canvasStoreTypes'
 import i18n from '../../../i18n'
@@ -64,6 +64,35 @@ function pushEditBurstBarrier(nodeId: string, state: Parameters<typeof pushUndoS
   if (!lastEditBurst || position === undefined || lastEditBurst.position !== position || lastEditBurst.generation !== generation
       || lastEditBurst.nodeId !== nodeId || now - lastEditBurst.at > EDIT_BURST_WINDOW_MS) pushUndoSnapshot(state)
   lastEditBurst = { nodeId, at: now, generation, position: getActiveCanvasEditPosition() }
+}
+
+// 只有补偿可以还原成「从未有过文档」。事件层把 undefined 编为删键，手动清空仍写入空文档。
+const createBodyActions: CanvasSliceCreator<Pick<CanvasNodeActions, 'writeNodeBody' | 'restoreNodeBody'>> = (set, get) => {
+  function commitBody(nodeId: string, contentJson: TiptapDocJson | undefined, options?: Parameters<CanvasNodeActions['writeNodeBody']>[2]) {
+    const existing = get().nodes.find((candidate) => candidate.id === nodeId)
+    if (!existing) return
+    if (options?.undoPoint) pushUndoSnapshot(get())
+    set((state) => {
+      const node = state.nodes.find((candidate) => candidate.id === nodeId)
+      if (!node) return
+      if (contentJson === undefined) delete node.contentJson
+      else node.contentJson = contentJson
+      const rewriting = options?.mapping && node.runs?.find(isLiveRun)?.writing
+      if (rewriting && typeof rewriting.into === 'object') {
+        const { from, to, text } = rewriting.into
+        rewriting.into = { from: options.mapping!.map(from, 1), to: options.mapping!.map(to, -1), text }
+      }
+      if (shouldPersistCanvasMutation(options)) bumpPersistRevision(state)
+      if (options?.undoPoint) Object.assign(state, getHistoryFlags())
+    })
+    if (shouldEmitCanvasMutation(options)) {
+      emitCanvasGesture([{ type: 'canvas.node.updated', payload: { nodeId, patch: { contentJson } } }])
+    }
+  }
+  return {
+    writeNodeBody: (nodeId, doc, options) => commitBody(nodeId, doc, options),
+    restoreNodeBody: (nodeId, doc) => commitBody(nodeId, doc ?? undefined),
+  }
 }
 
 export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (set, get, store) => ({
@@ -114,15 +143,20 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       const siblings = getSiblings(categoryId)
       if (!(input.exactPosition && input.position)) {
         const view = getView()
-        const requested = input.position ?? visibleInsertionPoint(categoryId, nextNode, view) ?? { x: 120, y: 360 }
+        const landing = input.position ? null : visibleInsertionPoints(categoryId, nextNode, view)
+        const requested = input.position ?? landing?.base ?? { x: 120, y: 360 }
         if (!input.position) nextNode.position = requested
         const size = occupiedSize(nextNode)
         const area = visibleCanvasRect(categoryId, view)
-        const bounds = !input.position && input.select !== false
+        const autoSelected = !input.position && input.select !== false
+        const bounds = autoSelected
           ? visibleInsertionBounds(categoryId, nextNode, size, area)
           : { area, areaSize: undefined }
-        const stageArea = !input.position && input.select !== false ? stageCanvasRect(categoryId, view) : null
-        nextNode.position = resolveInsertionPosition(input.kind, requested, siblings, 6, bounds.area, size, bounds.areaSize, stageArea, area)
+        const stageArea = autoSelected ? stageCanvasRect(categoryId, view) : null
+        nextNode.position = resolveInsertionPosition(
+          input.kind, requested, siblings, 6, bounds.area, size, bounds.areaSize, stageArea, area,
+          autoSelected ? landing?.preferred : undefined,
+        )
       }
       if (input.typeId) nextNode.typeId = input.typeId
       if (input.pluginState) nextNode.pluginState = input.pluginState
@@ -155,6 +189,9 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
     const existing = get().nodes.find((candidate) => candidate.id === nodeId)
     if (!existing) return
     if (!options?.origin && options?.history !== false) patch = markStoryboardOverrides(existing, patch)
+    if (patch.meta) {
+      patch = resolveAspectUpdates(get().nodes, [{ nodeId, patch }])[0].patch
+    }
     const identityChanged = changesShotIdentity(existing, patch)
     // 用户态内容与插件 envelope 编辑按统一撤销边界落点；状态机等运行态 patch 不打。
     // 插件只能通过这个 action 请求 state patch，因此不会产生绕过 undo 的第二条写路径。
@@ -186,7 +223,12 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
   updateNodes: (updates) => {
     const currentState = get()
     const existingIds = new Set(currentState.nodes.map((node) => node.id))
-    const applicable = updates.filter((update) => existingIds.has(update.nodeId)).map(update => ({ ...update, patch: markStoryboardOverrides(currentState.nodes.find(node => node.id === update.nodeId)!, update.patch) }))
+    const applicable = resolveAspectUpdates(currentState.nodes, updates
+      .filter(update => existingIds.has(update.nodeId))
+      .map(update => ({
+        ...update,
+        patch: markStoryboardOverrides(currentState.nodes.find(node => node.id === update.nodeId)!, update.patch),
+      })))
     if (applicable.length === 0) return
     const identityChanged = applicable.some(({ nodeId, patch }) => changesShotIdentity(currentState.nodes.find(node => node.id === nodeId)!, patch))
     pushUndoSnapshot(currentState)
@@ -236,17 +278,13 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
   setNodeResultStackOpen: (nodeId, open, side) => {
     const existing = get().nodes.find((node) => node.id === nodeId)
     if (!existing || Boolean(existing.resultStackOpen) === open) return
-    pushUndoSnapshot(get())
     set((state) => {
       const node = state.nodes.find((candidate) => candidate.id === nodeId)
       if (!node) return
       node.resultStackOpen = open
       if (open && side) node.resultStackSide = side
       else delete node.resultStackSide
-      bumpPersistRevision(state)
-      Object.assign(state, getHistoryFlags())
     })
-    emitCanvasGesture([{ type: 'canvas.node.updated', payload: { nodeId, patch: { resultStackOpen: open, resultStackSide: open ? side : undefined } } }])
   },
   setNodeMainResult: (nodeId, identity, meta) => {
     const existing = get().nodes.find((node) => node.id === nodeId)
@@ -254,7 +292,7 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
     const lifecycle = setNodeMainResultPatch(existing, identity)
     if (!lifecycle) return
     const patch: Partial<GenerationCanvasNode> = { ...lifecycle, ...(meta ? { meta } : {}) }
-    pushUndoSnapshot(get())
+    const selected = pushUndoSnapshot(get())
     set((state) => {
       const node = state.nodes.find((candidate) => candidate.id === nodeId)
       if (!node) return
@@ -263,35 +301,16 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       Object.assign(state, getHistoryFlags())
     })
     emitCanvasGesture([{ type: 'canvas.node.updated', payload: { nodeId, patch } }])
+    sealUndoStep(selected)
+    if (lifecycle.result) reconcilePrimaryChange(nodeId, lifecycle.result, { selected })
   },
-  writeNodeBody: (nodeId, contentJson, options) => {
-    const existing = get().nodes.find((candidate) => candidate.id === nodeId)
-    if (!existing) return
-    if (options?.undoPoint) pushUndoSnapshot(get())
-    set((state) => {
-      const node = state.nodes.find((candidate) => candidate.id === nodeId)
-      if (!node) return
-      node.contentJson = contentJson
-      const rewriting = options?.mapping && node.runs?.find(isLiveRun)?.writing
-      if (rewriting && typeof rewriting.into === 'object') {
-        const { from, to, text } = rewriting.into
-        rewriting.into = { from: options.mapping!.map(from, 1), to: options.mapping!.map(to, -1), text }
-      }
-      if (shouldPersistCanvasMutation(options)) bumpPersistRevision(state)
-      if (options?.undoPoint) Object.assign(state, getHistoryFlags())
-    })
-    if (shouldEmitCanvasMutation(options)) {
-      emitCanvasGesture([{ type: 'canvas.node.updated', payload: { nodeId, patch: { contentJson } } }])
-    }
-  },
-  restoreNodeBody: (nodeId, contentJson) => {
-    get().writeNodeBody(nodeId, contentJson ?? { type: 'doc', content: [] })
-  },
+  ...createBodyActions(set, get, store),
   setNodeText: (nodeId, text, mode = 'replace') => {
     const existing = get().nodes.find((candidate) => candidate.id === nodeId)
     if (!existing) return
-    const added = tiptapDocFromPlainText(text) as TiptapDocJson
-    const kept = mode === 'append' && docToPlainText(existing.contentJson) ? (existing.contentJson?.content ?? []) : []
+    const added = tiptapDocFromPlainText(text)
+    const prior = mode === 'append' ? textNodeBody(existing) : ''
+    const kept = prior ? (existing.contentJson ?? tiptapDocFromPlainText(prior)).content ?? [] : []
     get().writeNodeBody(nodeId, { type: 'doc', content: [...kept, ...(added.content ?? [])] }, { undoPoint: true })
   },
   moveNode: (nodeId, position, options) => {

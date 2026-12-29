@@ -1,0 +1,24 @@
+{
+  "name": "目录操作的 HTTP 声明契约（含幂等头名与值格式）",
+  "subject": "catalog.http-operation",
+  "lifecycle": "catalog",
+  "authority_kind": "schema",
+  "trust_domain": "main",
+  "fact_kind": "value-object",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/catalog/types.ts",
+    "symbol": "HttpOperation"
+  },
+  "write_api": [
+    {
+      "path": "electron/catalog/types.ts",
+      "symbol": "HttpOperation"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/catalog/metasoLoopback.test.ts",
+  "allowed_consumers": [],
+  "since": "2026-12-25",
+  "notes": "合同 docs/fixes/2026-12-25-metaso-documented-input-rules.root-cause.json：HttpOperation 是目录端点声明的唯一类型契约，其中的 idempotency（header 与 shape）统一驱动 deriveWireIdempotencyKey 与 vendorHttp，防止传输层和各供应商各自拼幂等头值。"
+}

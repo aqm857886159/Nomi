@@ -35,7 +35,7 @@ export function setCanvasEventProjectIdProvider(provider: () => string | null): 
   projectIdProvider = provider
 }
 
-/** 测试用:捕获发射的事件(属性测试的对账输入)。 */
+/** 测试用:捕获发射的事件(属性测试的对账输入)。 @internal 只给测试用 */
 export function setCanvasEventSinkForTests(sink: ((events: readonly CanvasShadowEvent[]) => void) | null): void {
   testSink = sink
 }
@@ -55,6 +55,11 @@ export function getCanvasEventLastSeq(): number {
 export function beginCanvasEventSession(projectId: string, lastSeq: number, genesis: CanvasProjection): void {
   flushNow()
   session = { projectId, lastSeq: Math.max(0, lastSeq), genesis }
+}
+
+/** Finish hydration in the same opening. Its pending append, cursor and buffered gestures still belong to it. */
+export function refreshCanvasEventGenesis(projectId: string | null, genesis: CanvasProjection): void {
+  if (session && session.projectId === projectId) session.genesis = genesis
 }
 
 /** 这个项目还没送到主进程的几笔先写下去：同一个项目关了又开，读尾巴时它们得已经在盘上。 */

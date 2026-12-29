@@ -35,7 +35,7 @@ export function trackAnchoredPopover(
  *
  * **为什么按内容分而不是按名字分**：`role="menu"` 不等于菜单。三个活生生的反例——它们名字里带
  * menu、role 也写着 menu，但都属于上表第二行（要读/要填的内容），该走本组件而不是 `WorkbenchMenu`：
- *   · `workbench/ai/ProjectAgentResidentShell.tsx:514` 会话列表——每行两个可聚焦按钮（切换 + 删除）、
+ *   · `workbench/ai/resident/ResidentThreadMenu.tsx` 会话列表（已在本组件里）——每行两个可聚焦按钮（切换 + 删除）、
  *     头部还有「新会话」动作；菜单项的语义是「一项一动作」；
  *   · `workbench/generationCanvas/nodes/NodeGenerationComposer.tsx:179` 提示词选择器——hover 出图文
  *     预览副面板、`max-h-[310px]` 滚动长列表，是 listbox/picker；
@@ -107,6 +107,8 @@ export type AnchoredPopoverProps = {
   zIndex?: number
   /** 传了就接管「点外面 / Esc 关闭」。不传则由调用方自己管开合。 */
   onClose?: () => void
+  /** 传 false：弹出时不把焦点拿进浮层（浮层自己冒出来、用户正在别处按键时用）。不传照旧聚焦。 */
+  initialFocus?: boolean
   /** 纯展示浮层（悬停预览）：不接鼠标事件，指针穿过它去碰下面的东西。 */
   passThrough?: boolean
   children: React.ReactNode
@@ -135,6 +137,7 @@ export function AnchoredPopover({
   gap = 4,
   zIndex,
   onClose,
+  initialFocus = true,
   passThrough = false,
   children,
 }: AnchoredPopoverProps): JSX.Element {
@@ -277,6 +280,7 @@ export function AnchoredPopover({
     <FocusScope
       asChild
       loop
+      onMountAutoFocus={(event) => { if (!initialFocus) event.preventDefault() }}
       onUnmountAutoFocus={(event) => {
         // 还给「打开前」的元素（见上），不用 FocusScope 默认记的那个；用户已把焦点挪到别处（点了另一个输入框）就不抢回来。
         event.preventDefault()

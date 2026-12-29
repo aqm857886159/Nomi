@@ -7,12 +7,13 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createModuleRegistry } from "./moduleRegistry";
-import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from "./mcpGenerationTools";
+import { createGenerationPlanningHandler } from "./mcpGenerationTools";
+import { createInMemoryGenerationOperationStore } from "./mcpGenerationOperationMemoryStore";
 import { createPiGenerationTransportAdapterForTest as createPiGenerationTransportAdapter } from "./generationPlanning.testkit";
 import { ContractCompilationError } from "./executionContract";
 import type { ArchetypeMode } from "../shared/videoCapabilities/types";
 import { videoAspectSeedPatch } from "../../src/workbench/generationCanvas/nodes/videoAspectSeed";
-import { ASPECT_EXPLICIT_META_KEY } from "../../src/workbench/generationCanvas/nodes/aspectExplicit";
+import { ASPECT_EXPLICIT_META_KEY } from "../shared/canvas/aspectExplicit";
 import { normalizeAuthoredCandidate, videoRecommendationInput } from "./mcpGenerationVideoResolve";
 import { buildVideoModelCandidates, recommendVideoGeneration } from "../shared/videoCapabilities";
 import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION, type ProjectLeaseV2 } from "./projectLease";
@@ -216,7 +217,7 @@ describe("起草就判参数：对外 MCP 的各个入口", () => {
 });
 
 describe("起草就判显式吃图方式的必填参考槽（铁律 ⑩：说的 = 摆的）", () => {
-  it("P21 正例 1：显式 modeId=firstlast 且无 references → 当场拒收（mode_input_missing，点名首帧与 look_at_media，0 草稿落地）", async () => {
+  it("P21 正例 1：显式 modeId=firstlast 且无 references → 当场拒收（mode_input_missing，点名首帧与 search_media，0 草稿落地）", async () => {
     const { create, draftShots } = harness();
     const decision = await draftShots({ media: "video", model: "doubao-seedance-2.0@apimart", modeId: "firstlast",
       shots: [{ title: "便利店到小林", prompt: "镜头从深夜便利店亮灯的玻璃门缓缓推近，过渡到小林站在柜台前抬头微笑的特写", durationSec: 5 }] });
@@ -228,8 +229,8 @@ describe("起草就判显式吃图方式的必填参考槽（铁律 ⑩：说的
       fallbackCode: "capability_execution_failed", nextAction: "",
     }));
     expect(text).toContain("first_frame");
-    expect(text.match(/look_at_media/g)).toHaveLength(1);
-    expect(text).toMatch(/Next: Call look_at_media.*shots\[\]\.references/);
+    expect(text.match(/search_media/g)).toHaveLength(1);
+    expect(text).toMatch(/Next: Call search_media.*shots\[\]\.references/);
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -295,21 +296,18 @@ describe("起草就判显式吃图方式的必填参考槽（铁律 ⑩：说的
     ] });
     const summary = summarizeDraftedShotsForModel(reply.result);
     expect(summary).toMatch(/shot-1 anchorIds .*anchor-1.* -> \[\].*same draft/i);
+    expect(summary).toContain("write its words in this shot's prompt");
     expect(summary).toContain("Tell the user");
   });
 
-  it("先写卡再引用：视觉卡满足吃图要求，纯文字卡不能占用图片槽", async () => {
-    for (const carrier of ["visual", "text"]) {
-      const { create, draftShots } = harness();
-      const anchors = await draftShots({ model: "gpt-image-2@apimart",
-        anchors: [{ title: "小林", kind: "character", carrier, prompt: "穿着便利店围裙的年轻女孩小林" }] });
-      expect(anchors).toMatchObject({ ok: true });
-      const operationId = create.mock.calls[0]![0].operationId;
-      const reply = await draftShots({ media: "video", operationId, model: "doubao-seedance-2.0@apimart", modeId: "firstlast",
-        shots: [{ title: "镜1", prompt: "小林抬头微笑", durationSec: 5, anchorIds: ["anchor-1"] }] });
-      expect(reply).toMatchObject(carrier === "visual" ? { ok: true } : { ok: false, admission: "mode_input_missing" });
-      expect(create).toHaveBeenCalledTimes(1);
-    }
+  it("先写卡再引用：卡的图满足吃图要求", async () => {
+    const { create, draftShots } = harness();
+    expect(await draftShots({ model: "gpt-image-2@apimart",
+      anchors: [{ title: "小林", kind: "character", prompt: "穿着便利店围裙的年轻女孩小林" }] })).toMatchObject({ ok: true });
+    const operationId = create.mock.calls[0]![0].operationId;
+    expect(await draftShots({ media: "video", operationId, model: "doubao-seedance-2.0@apimart", modeId: "firstlast",
+      shots: [{ title: "镜1", prompt: "小林抬头微笑", durationSec: 5, anchorIds: ["anchor-1"] }] })).toMatchObject({ ok: true });
+    expect(create).toHaveBeenCalledTimes(1);
   });
 
   it("场景 4：纯图生视频模型（无 t2v）、未显式写 modeId、0 参考 → 放行空占位卡（由回执首行标缺口）", async () => {
@@ -331,25 +329,18 @@ describe("起草就判显式吃图方式的必填参考槽（铁律 ⑩：说的
     expect(create).not.toHaveBeenCalled();
   });
 
-  it("显式 modeId=t2v 引用锚点：视觉锚点当场拒收，纯文字锚点仍放行", async () => {
-    for (const carrier of ["visual", "text"]) {
-      const { create, draftShots } = harness();
-      const anchors = await draftShots({ model: "gpt-image-2@apimart",
-        anchors: [{ title: "小林", kind: "character", carrier, prompt: "穿着便利店围裙的年轻女孩小林" }] });
-      expect(anchors).toMatchObject({ ok: true });
-      const operationId = create.mock.calls[0]![0].operationId;
-      const reply = await draftShots({ media: "video", operationId, model: "doubao-seedance-2.0@apimart", modeId: "t2v",
-        shots: [{ title: "镜1", prompt: "小林抬头微笑", durationSec: 5, anchorIds: ["anchor-1"] }] });
-      if (carrier === "visual") {
-        expect(reply).toMatchObject({ ok: false });
-        if (!reply || reply.ok) throw new Error("Expected draft rejection");
-        expect(reply.message).toContain('Mode "t2v"');
-        expect(reply.message).toContain("visual anchor(s)");
-      } else {
-        expect(reply).toMatchObject({ ok: true });
-      }
-      expect(create).toHaveBeenCalledTimes(1);
-    }
+  it("显式 modeId=t2v 引用参考卡 → 当场拒收，点名 t2v", async () => {
+    const { create, draftShots } = harness();
+    expect(await draftShots({ model: "gpt-image-2@apimart",
+      anchors: [{ title: "小林", kind: "character", prompt: "穿着便利店围裙的年轻女孩小林" }] })).toMatchObject({ ok: true });
+    const operationId = create.mock.calls[0]![0].operationId;
+    const reply = await draftShots({ media: "video", operationId, model: "doubao-seedance-2.0@apimart", modeId: "t2v",
+      shots: [{ title: "镜1", prompt: "小林抬头微笑", durationSec: 5, anchorIds: ["anchor-1"] }] });
+    expect(reply).toMatchObject({ ok: false });
+    if (!reply || reply.ok) throw new Error("Expected draft rejection");
+    expect(reply.message).toContain('Mode "t2v"');
+    expect(reply.message).toContain("visual anchor(s)");
+    expect(create).toHaveBeenCalledTimes(1);
   });
 
   it("已有带参考图的草稿切到 modeId=t2v → 当场拒收且原草稿不动", async () => {

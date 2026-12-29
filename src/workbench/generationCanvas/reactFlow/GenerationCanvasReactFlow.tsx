@@ -22,6 +22,7 @@ import { WORKSPACE_FILE_DRAG_MIME } from '../../explorer/workspaceFileDrag'
 import { ASSET_LIBRARY_DRAG_MIME } from '../../assets/assetLibraryDrag'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { disconnectByHand } from '../store/canvasAutoReference'
 import { useStableCategoryNodes } from './useStableCategoryNodes'
 import { getCanvasGroupBoxes } from '../components/generationCanvasGeometry'
 import { projectCollapsedGroups } from '../model/canvasCardStackModel'
@@ -62,16 +63,17 @@ import {
   flowViewportFromCanvas,
   canvasViewportFromFlow,
   isFiniteFlowViewport,
+  selectCategoryFlowEdges,
   type GenerationFlowEdge,
   type GenerationFlowNode,
 } from './generationCanvasReactFlowAdapter'
-import { beginCanvasNodeDrag, cancelCanvasNodeDrag, dispatchCanvasFlowNodesChange, endKernelNodeDrag, finishCanvasNodeDrag, keyboardMoveScope } from './canvasDragWriteback'
+import { beginCanvasNodeDrag, cancelCanvasNodeDrag, dispatchCanvasFlowNodesChange, endKernelNodeDrag, finishCanvasNodeDrag, keyboardMoveScope, previewCanvasNodeDrag } from './canvasDragWriteback'
 import { NodeOutsideRowsViewport } from '../nodes/NodeLabelRow'
 import { GenerationFlowHandleMenuScope } from './generationFlowNodeContext'
 import { GenerationCanvasReactFlowOverlays } from './GenerationCanvasReactFlowOverlays'
 import { GenerationCanvasReactFlowViewport } from './GenerationCanvasReactFlowViewport'
 import { useGenerationCanvasReactFlowPointer } from './useGenerationCanvasReactFlowPointer'
-import type { CanvasFlowProjectionInput } from './useGenerationCanvasReactFlowProjection'
+import { useCollapsedGroupEdges, type CanvasFlowProjectionInput } from './useGenerationCanvasReactFlowProjection'
 import { useGenerationCanvasReactFlowMenus } from './useGenerationCanvasReactFlowMenus'
 import { useDockCollapsed } from '../../generation/useDockCollapsed'
 import {
@@ -127,7 +129,6 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
   const moveGroupNodes = useGenerationCanvasStore((state) => state.moveGroupNodes)
   const cancelConnection = useGenerationCanvasStore((state) => state.cancelConnection)
   const deleteSelectedNodes = useGenerationCanvasStore((state) => state.deleteSelectedNodes)
-  const disconnectEdge = useGenerationCanvasStore((state) => state.disconnectEdge)
   const copySelectedNodes = useGenerationCanvasStore((state) => state.copySelectedNodes)
   const cutSelectedNodes = useGenerationCanvasStore((state) => state.cutSelectedNodes)
   const pasteNodes = useGenerationCanvasStore((state) => state.pasteNodes)
@@ -144,9 +145,10 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
   // #4 引用稳定过滤 + #5 minimap 拖动冻结（抽到 useStableCategoryNodes，逐字等价）。
   const { nodes, minimapNodes } = useStableCategoryNodes(allNodes, activeCategoryId, nodeDragActive)
   const visibleNodeIds = React.useMemo(() => new Set(nodes.map((node) => node.id)), [nodes])
+  const allNodeIds = React.useMemo(() => new Set(allNodes.map((node) => node.id)), [allNodes])
   const edges = React.useMemo(
-    () => allEdges.filter((edge) => visibleNodeIds.has(edge.source) && visibleNodeIds.has(edge.target)),
-    [allEdges, visibleNodeIds],
+    () => selectCategoryFlowEdges(allEdges, allNodeIds, visibleNodeIds),
+    [allEdges, allNodeIds, visibleNodeIds],
   )
   const visibleGroups = React.useMemo(
     () => groups.filter((group) => group.categoryId === activeCategoryId),
@@ -160,23 +162,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
     ),
     [edges, nodes, readOnly, visibleGroups],
   )
-  const projectedEdges = React.useMemo(
-    () => collapsedProjection.visibleEdges.map((edge) => {
-      const aggregate = collapsedProjection.aggregateEdges.get(edge.id)
-      if (!aggregate) return edge
-      return aggregate.direction === 'output'
-        ? { ...edge, source: aggregate.groupId }
-        : { ...edge, target: aggregate.groupId }
-    }),
-    [collapsedProjection],
-  )
-  const aggregateByEdgeId = React.useMemo(
-    () => new Map(Array.from(collapsedProjection.aggregateEdges.entries()).map(([edgeId, aggregate]) => [edgeId, {
-      groupId: aggregate.groupId,
-      direction: aggregate.direction,
-    }])),
-    [collapsedProjection],
-  )
+  const projectedEdges = useCollapsedGroupEdges(collapsedProjection)
   const groupBoxes = React.useMemo(
     () => getCanvasGroupBoxes(visibleGroups.filter((group) => !group.collapsed), collapsedProjection.visibleNodes),
     [collapsedProjection.visibleNodes, visibleGroups],
@@ -199,12 +185,12 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
     nodes: flowProjectionNodes,
     edges: projectedEdges,
     edgeNodeById: collapsedProjection.edgeNodeById,
-    aggregateByEdgeId,
+    aggregateByEdgeId: collapsedProjection.aggregateEdges,
     selectedEdgeId,
     readOnly,
     appearingNodeIds,
     focusFlashNodeId,
-  }), [aggregateByEdgeId, appearingNodeIds, collapsedProjection.edgeNodeById, flowProjectionNodes, focusFlashNodeId, projectedEdges, readOnly, selectedEdgeId])
+  }), [appearingNodeIds, collapsedProjection.aggregateEdges, collapsedProjection.edgeNodeById, flowProjectionNodes, focusFlashNodeId, projectedEdges, readOnly, selectedEdgeId])
   // 视口层每次投影后回写；壳的拖动 / 取消回调在事件里读，不订阅。
   const projectedFlowNodesRef = React.useRef<GenerationFlowNode[]>([])
   const pendingConnectionSourceKind = useGenerationCanvasStore((state) => state.pendingConnectionSourceKind)
@@ -239,7 +225,11 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
 
   const { animateViewportTo, cancelViewportAnimation: cancelAnimation, isViewportAnimating, healViewport } = useReactFlowViewportAnimation({
     flow, zoomRef, offsetRef,
-    onAnimationActiveChange: (active) => active ? occlusion?.beginPause('viewport-animation') : occlusion?.endPause('viewport-animation'),
+    onAnimationActiveChange: (active) => {
+      hostRef.current?.toggleAttribute('data-viewport-animating', active)
+      if (active) occlusion?.beginPause('viewport-animation')
+      else occlusion?.endPause('viewport-animation')
+    },
     onAnimationSettled: rememberManualViewport,
   })
 
@@ -290,15 +280,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
     selectNodes,
     onSelectEmptyFrame: frameActions.selectFrame,
   })
-  const {
-    handleGroupSelectedNodes,
-    handleUngroupSelectedNodes,
-    handleConnectToGroup,
-    handleBuildContactSheet,
-  } = useCanvasGroupActions({
-    activeCategoryId,
-    selectedGroupIds,
-  })
+  const groupActions = useCanvasGroupActions({ activeCategoryId, selectedGroupIds })
 
   // ── 框（Frame）这一族：画框工具 / 拖进拖出 / 框菜单与头部编辑 ──
   // 命中判定的矩形只有一个来源：内核测量值（R29 §6.1，见 canvasMeasuredNodeRect.ts）。
@@ -356,7 +338,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
     nodeById,
     visibleGroups,
     getCanvasPointFromClientPoint,
-    handleConnectToGroup,
+    handleConnectToGroup: groupActions.handleConnectToGroup,
     clearSelection,
     cancelConnection,
     addNode,
@@ -364,7 +346,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
     copySelectedNodes: requestCanvasCopy,
     cutSelectedNodes: requestCanvasCut,
     pasteAtClientPoint: pastePlacement.pasteAtClientPoint,
-    groupSelectedNodes: handleGroupSelectedNodes,
+    groupSelectedNodes: groupActions.handleGroupSelectedNodes,
     deleteSelectedNodes,
     handleCanvasPointerDownCapture,
     handleCanvasPointerDown,
@@ -440,15 +422,15 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
 
   const handleEdgesDelete: OnEdgesDelete<GenerationFlowEdge> = React.useCallback((deletedEdges) => {
     if (readOnly) return
-    for (const edge of deletedEdges) disconnectEdge(edge.id)
+    disconnectByHand(deletedEdges.map((edge) => edge.id))
     setSelectedEdgeId(null)
-  }, [disconnectEdge, readOnly])
+  }, [readOnly])
 
   const deleteActiveEdge = React.useCallback(() => {
     if (readOnly || !selectedEdgeId) return
-    disconnectEdge(selectedEdgeId)
+    disconnectByHand([selectedEdgeId])
     setSelectedEdgeId(null)
-  }, [disconnectEdge, readOnly, selectedEdgeId])
+  }, [readOnly, selectedEdgeId])
 
   const restoreFlowNodes = React.useCallback(() => flowStore.optionsStore.getState().setNodes(projectedFlowNodesRef.current), [flowStore])
 
@@ -482,12 +464,10 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
     })
   }, [cancelViewportAnimation, flowStore, readOnly, selectedGroup])
 
-  // 拖动中算「松手会发生什么」——进框/出框的反馈就在这里产生（只写本地预览，不碰 store）。
-  const handleNodeDrag: OnNodeDrag<GenerationFlowNode> = React.useCallback((_event, draggedNode, draggedNodes) => {
+  // 拖动中算「松手会发生什么」——进框/出框、放进时间轴的反馈都在这里产生（只写本地预览，不碰 store）。
+  const handleNodeDrag: OnNodeDrag<GenerationFlowNode> = React.useCallback((event, draggedNode, draggedNodes) => {
     if (readOnly || !draggingRef.current) return
-    frameMembership.handleNodeDrag((draggedNodes.length ? draggedNodes : [draggedNode])
-      .filter(node => dragStartPositionsRef.current.has(node.id))
-      .map((node) => ({ ...node, id: duplicateDragIdsRef.current.get(node.id) ?? node.id })))
+    previewCanvasNodeDrag(event, draggedNode, draggedNodes, { dragStartPositionsRef, duplicateDragIdsRef, frameMembership })
   }, [frameMembership, readOnly])
 
   const handleNodeDragStop: OnNodeDrag<GenerationFlowNode> = React.useCallback((event, draggedNode, draggedNodes) => {
@@ -526,7 +506,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
   }, [canvasPanMovedRef, clearSelection, readOnly, selectCanvasFrame])
 
   // ⌘D：副本落在屏外时由边缘提示指路，不再替用户挪画布（2026-09-25）。
-  const duplicateSelectedNodes = React.useCallback(() => { useGenerationCanvasStore.getState().duplicateSelectedNodes() }, [])
+  const duplicateSelectedNodes = useGenerationCanvasStore((state) => state.duplicateSelectedNodes)
   const handleTidy = React.useCallback(() => tidy(stageSize.width / Math.max(1, stageSize.height)), [stageSize, tidy])
   // Tab 新建：与 Cmd+V 同一个落点判据（鼠标在舞台里 → 那一点；否则舞台中央）。
   const openAddNodeMenu = React.useCallback(() => {
@@ -544,8 +524,8 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
     deleteActiveFrame: frameActions.deleteSelectedFrame,
     cancelConnection,
     deleteSelectedNodes,
-    groupSelectedNodes: handleGroupSelectedNodes,
-    ungroupSelectedNodes: handleUngroupSelectedNodes,
+    groupSelectedNodes: groupActions.handleGroupSelectedNodes,
+    ungroupSelectedNodes: groupActions.handleUngroupSelectedNodes,
     copySelectedNodes,
     cutSelectedNodes,
     getPastePlacement: pastePlacement.getPastePlacement,
@@ -653,8 +633,8 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
         onConnectToGroup={handleConnectToGroupFromFlow}
         onSetGroupCollapsed={setGroupCollapsed}
         selectedGroupIds={selectedGroupIds}
-        onGroupSelectedNodes={handleGroupSelectedNodes}
-        onBuildContactSheet={handleBuildContactSheet}
+        onGroupSelectedNodes={groupActions.handleGroupSelectedNodes}
+        onBuildContactSheet={groupActions.handleBuildContactSheet}
         onSaveWorkflow={handleSaveWorkflow}
         onClearSelection={clearSelection}
         groupToolbarHost={groupToolbarHost}

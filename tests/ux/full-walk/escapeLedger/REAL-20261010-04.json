@@ -17,7 +17,6 @@
     "src/workbench/library/projectErrorSurface.test.ts"
   ],
   "completionCommits": [],
-  "rootCauseContract": "docs/fixes/2026-10-10-project-library-error-outlet.root-cause.json",
   "fixedInPr": 1175,
   "classCheck": {
     "kind": "matrix",

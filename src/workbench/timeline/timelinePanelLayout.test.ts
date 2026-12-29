@@ -33,7 +33,8 @@ describe('timeline panel overflow layout', () => {
   it('字幕行排在画面和声音上面', () => {
     const captions = source.indexOf('{showTextTrack ? <TimelineTextTrack /> : null}')
     expect(captions).toBeGreaterThan(source.indexOf('<TimelineRuler'))
-    expect(captions).toBeLessThan(source.indexOf('timeline.tracks.filter('))
+    expect(captions).toBeLessThan(source.indexOf('{rowsOnScreen('))
+    expect(source).toContain('{rowsOnScreen(')
   })
 })
 
@@ -45,7 +46,13 @@ describe('timeline panel overflow layout', () => {
  */
 describe('时间轴工具条 = 参与布局的头部行', () => {
   /** 横着滚的那一段；「更多」和「收起」在它后面，钉住不滚。 */
-  const [scrollerBlock, tailBlock] = toolbar.slice(toolbar.indexOf('workbench-timeline__controls-row')).split('workbench-timeline__controls-tail')
+  const [scrollerBlock, tailBlock] = toolbar.slice(toolbar.indexOf('function EditingTools(')).split('workbench-timeline__controls-tail')
+  const zoomBlock = toolbar.slice(toolbar.indexOf('function ZoomTools('), toolbar.indexOf('const ROW'))
+  const inOrder = (text: string, order: string[]) => {
+    const at = order.map((item) => text.indexOf(item))
+    expect(at.every((index) => index >= 0)).toBe(true)
+    expect(at).toEqual([...at].sort((left, right) => left - right))
+  }
 
   it('面板为工具条留了一行（auto）再给轨道区剩余空间', () => {
     expect(source).toContain('grid-rows-[auto_minmax(0,1fr)]')
@@ -62,12 +69,9 @@ describe('时间轴工具条 = 参与布局的头部行', () => {
     expect(toolbar).not.toContain('flex-wrap')
   })
 
-  it('从左到右：撤销 重做、分割 删除、重新生成、吸附、缩放、更多、收起', () => {
-    const order = ['item="undo"', 'item="redo"', 'item="split"', 'item="delete"', '<ShotSlot', 'item="snap"', 'item="zoom-out"', '<DesignSlider', 'item="zoom-in"', 'item="fit"', 'data-toolbar-item="more"', 'data-timeline-collapse']
-    const row = scrollerBlock + tailBlock
-    const at = order.map((item) => row.indexOf(item))
-    expect(at.every((index) => index >= 0)).toBe(true)
-    expect(at).toEqual([...at].sort((left, right) => left - right))
+  it('从左到右：撤销 重做 历史版本、分割 删除、没生成出来的那一镜、吸附、缩放、更多、收起', () => {
+    inOrder(scrollerBlock + tailBlock, ['item="undo"', 'item="redo"', 'item="versions"', 'item="split"', 'item="delete"', '<ShotSlot', 'item="snap"', '<ZoomTools', 'data-toolbar-item="more"', 'data-timeline-collapse'])
+    inOrder(zoomBlock, ['item="zoom-out"', '<DesignSlider', 'item="zoom-in"', 'item="fit"'])
   })
 
   /**
@@ -85,8 +89,11 @@ describe('时间轴工具条 = 参与布局的头部行', () => {
 
   it('收起钮带可见动作词 + 折叠图形，hover 名字仍是长句', () => {
     expect(tailBlock).toContain('IconChevronDown')
-    expect(tailBlock).toContain("{t('timelineEditor.collapse')}")
-    expect(tailBlock).toContain("aria-label={t('timelineEditor.collapsePanel')}")
+    expect(tailBlock).toContain("label={t('timelineEditor.collapse')}")
+    expect(tailBlock).toContain("hint={t('timelineEditor.collapsePanel')}")
+    const named = toolbar.slice(toolbar.indexOf('function NamedTool('), toolbar.indexOf('function ZoomTools('))
+    expect(named).toContain('{label}</span>')
+    expect(named).toContain('aria-label={hint ?? label}')
   })
 
   it('onCollapse 真的被用上了（不再是下划线弃用形参）', () => {

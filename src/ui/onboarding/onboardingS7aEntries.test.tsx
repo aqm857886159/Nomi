@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
-import { nomiTheme } from '../../theme/nomiTheme'
+import { buildNomiTheme } from '../../theme/nomiTheme'
 import { enRuntime, zhRuntime } from '../../i18n/locales/runtime'
 import { NoTextModelRecoveryCard } from '../../workbench/ai/NoTextModelRecoveryCard'
 import { pickRecoverableAssistantBrain } from '../../workbench/ai/assistantModelIdentity'
@@ -34,7 +34,7 @@ vi.mock('../../workbench/onboarding/onboardingProgress', () => ({
 }))
 
 function renderWithTheme(node: React.ReactElement): string {
-  return renderToStaticMarkup(<MantineProvider theme={nomiTheme}>{node}</MantineProvider>)
+  return renderToStaticMarkup(<MantineProvider theme={buildNomiTheme()}>{node}</MantineProvider>)
 }
 
 const stripTags = (markup: string): string =>
@@ -172,20 +172,18 @@ describe('T-5 S7a 全部剩余入口指路收口与 F-D 契约核对', () => {
     expect(pointerHtml).not.toMatch(/<(input|textarea)\b/i)
     expect(pointerText).toContain(i18n.t('onboardingProviders.entries.agentPointerBody'))
     expect(pointerText).toContain(i18n.t('onboardingProviders.entries.agentPointerTitle'))
-    expect(pointerText).toContain(i18n.t('onboardingProviders.entries.agentPointerSubtitle'))
 
-    // 整块常驻面板装配后：面板头展示唯一活形象 NomiAgentFace + Nomi 字标（软件标 [N] 退出面板头，面板内零重复身份头）
+    // 整块常驻面板装配后：面板头展示唯一活形象 NomiAgentFigure + Nomi 字标（软件标 [N] 退出面板头，面板内零重复身份头）
     const assembledPanelHtml = renderWithTheme(
       <AgentPanelV4Panel
         flow={[]}
-        emptyOverride={<NoTextModelRecoveryCard initialRecoverable={null} />}
-        context={{ usedTokens: 0, maxTokens: 128000 }}
+        empty={<NoTextModelRecoveryCard initialRecoverable={null} />}
         slotHandlers={{ onPlanToggle: vi.fn(), onCollapsePlan: vi.fn() }}
       />,
     )
     expect([...assembledPanelHtml.matchAll(/class="[^"]*nomi-wordmark\b/g)]).toHaveLength(1)
     expect([...assembledPanelHtml.matchAll(/data-persona-stage="live"/g)]).toHaveLength(1)
-    expect(assembledPanelHtml).not.toContain('nomi-brand')
+    expect(assembledPanelHtml).not.toMatch(/class="[^"]*\bnomi-brand\b/)
     expect(assembledPanelHtml).not.toContain('nomi-logo-mark')
     expect(assembledPanelHtml).toContain('data-agent-pointer-action="apimart"')
 
@@ -193,20 +191,17 @@ describe('T-5 S7a 全部剩余入口指路收口与 F-D 契约核对', () => {
     const runningHtml = renderWithTheme(
       <AgentPanelV4Panel
         flow={[]}
-        context={{}}
         persona={{ status: 'running', face: 'running', pendingCount: 0 }}
         slotHandlers={{ onPlanToggle: vi.fn(), onCollapsePlan: vi.fn() }}
       />,
     )
     expect(runningHtml).toContain('data-nomi-agent-face="running"')
-    expect(runningHtml).toContain('data-v4-header-progress="true"')
     expect(runningHtml).toContain('data-v4-header-status="running"')
     expect(stripTags(runningHtml)).toContain(i18n.t('agentPanelV4.headerRunning'))
 
     const confirmHtml = renderWithTheme(
       <AgentPanelV4Panel
         flow={[]}
-        context={{}}
         persona={{ status: 'needs-confirm', face: 'idle', pendingCount: 2 }}
         slotHandlers={{ onPlanToggle: vi.fn(), onCollapsePlan: vi.fn() }}
       />,
@@ -218,7 +213,6 @@ describe('T-5 S7a 全部剩余入口指路收口与 F-D 契约核对', () => {
     const doneHtml = renderWithTheme(
       <AgentPanelV4Panel
         flow={[]}
-        context={{}}
         persona={{ status: 'done', face: 'done', pendingCount: 0 }}
         slotHandlers={{ onPlanToggle: vi.fn(), onCollapsePlan: vi.fn() }}
       />,
@@ -229,7 +223,6 @@ describe('T-5 S7a 全部剩余入口指路收口与 F-D 契约核对', () => {
     const failedHtml = renderWithTheme(
       <AgentPanelV4Panel
         flow={[]}
-        context={{}}
         persona={{ status: 'failed', face: 'failed', pendingCount: 0 }}
         slotHandlers={{ onPlanToggle: vi.fn(), onCollapsePlan: vi.fn() }}
       />,
@@ -322,14 +315,14 @@ describe('T-5 S7a 全部剩余入口指路收口与 F-D 契约核对', () => {
     expect(enCatalogRuntime.toLowerCase()).not.toContain(['system', 'model', 'settings'].join(' '))
   })
 
-  it('F-D 核对：no_generic_contract 与 no_channel 稳定分流至 selfConnect（调用脚本 / ComfyUI），不诱导内置模板', () => {
+  it('F-D 核对：no_generic_contract 与 no_channel 先找助手，保留手动接入', () => {
     expect(adapterFailureAdvice({ compileFailureReason: 'no_generic_contract' })).toEqual({
       reasonKey: 'noGenericContract',
-      action: 'selfConnect',
+      action: 'askAssistant',
     })
     expect(adapterFailureAdvice({ selfCheckReason: 'no_channel' })).toEqual({
       reasonKey: 'noGenericContract',
-      action: 'selfConnect',
+      action: 'askAssistant',
     })
 
     const failure = noGenericContractFailure('tripo-3d-v2')

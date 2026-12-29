@@ -12,11 +12,11 @@ import {
 import { illegalHeaderRequestError, isJsonRecord, pickUpstreamCode, pickUpstreamMessage, pickUpstreamType } from "../jsonUtils";
 import { fetchVendorWithBaseFallback } from "./vendorBaseFallback";
 import { appFetch } from "../appFetch";
-import type { Vendor } from "../catalog/types";
+import type { HttpOperation, Vendor } from "../catalog/types";
 import { vendorAuthSpec } from "../catalog/vendorAuthSpec";
 import { isRedirectRefusal, networkFailureDetails, redactNetworkMessage, safeNetworkUrl } from "../networkErrorDetails";
 import { deriveWireIdempotencyKey, requireBoundIdempotencyKey, type BoundIdempotencyKey, type WireIdempotencyKey } from "../shared/generationIdempotencyKey";
-export { requireBoundIdempotencyKey, type BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
+export { type BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
 import { containsHtmlMarkup } from "../shared/generationFailureDetect";
 import { tagNomiError } from "../shared/nomiErrorCodes";
 import { extractTaskId } from "../ai/requestPipeline";
@@ -31,7 +31,7 @@ import { authorizeSubmitDestination } from "./vendorOutboundGuard";
 import { isTransportLevelFailure, outboundRequestWasNeverWritten } from "../outboundDispatchEvidence";
 import { VendorRequestError, categorizeVendorFailure } from "../shared/vendorFailure";
 // 失败的结构化事实（错误类、类别查表、穿 IPC 的编码）住 shared/vendorFailure：它不碰网络，pi 岛也要引；这里照旧转出去，已有的 import 不用改。
-export { VENDOR_ERROR_IPC_MARKER, VendorRequestError, categorizeVendorFailure, encodeStructuredErrorMessage, encodeVendorErrorMessage } from "../shared/vendorFailure";
+export { VendorRequestError, categorizeVendorFailure, encodeStructuredErrorMessage, encodeVendorErrorMessage } from "../shared/vendorFailure";
 export type { VendorErrorCategory, VendorErrorStructured } from "../shared/vendorFailure";
 
 // 单次 vendor HTTP 请求的硬超时（堵无界阻塞 P2 根因：此前裸 fetch 无 timeout，vendor 一 hang
@@ -127,7 +127,7 @@ type VendorRequestBaseOptions = {
   retryOnNotWritten?: boolean;
   /** 这一发是付费提交（供应商收下就开始画、开始扣钱），不是查询、取消或下载。由组装请求的那一方点名。 */
   paidSubmit?: boolean;
-  idempotencyHeader?: string;
+  idempotencyDeclaration?: HttpOperation["idempotency"];
   logicalSuccessCodes?: readonly (number | string)[];
 };
 
@@ -168,10 +168,10 @@ async function requestVendor(
   const diagnosticUrl = safeNetworkUrl(url);
   const upperMethod = method.toUpperCase();
   const requestHeaders = { ...headers };
-  const keyHeader = options.idempotencyHeader?.trim() || "Idempotency-Key";
+  const keyHeader = options.idempotencyDeclaration?.header?.trim() || "Idempotency-Key";
   const keyed = options.retryOnIdempotentFailure || (options.retryOnNotWritten && options.idempotencyKey);
   const wireKey: WireIdempotencyKey | undefined = keyed
-    ? deriveWireIdempotencyKey(requireBoundIdempotencyKey(options.idempotencyKey, `${vendor.key} ${upperMethod} ${diagnosticUrl}`))
+    ? deriveWireIdempotencyKey(requireBoundIdempotencyKey(options.idempotencyKey, `${vendor.key} ${upperMethod} ${diagnosticUrl}`), options.idempotencyDeclaration?.shape)
     : undefined;
   if (wireKey) setWireIdempotencyHeader(requestHeaders, keyHeader, wireKey);
   const requestAuthQuery = vendorAuthQueryParams(vendor, apiKey);

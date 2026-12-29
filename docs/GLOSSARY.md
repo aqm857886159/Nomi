@@ -21,7 +21,7 @@
 
 | 你可能搜的词 | 规范名 | 去哪找 |
 |---|---|---|
-| 自动剪辑 · auto-edit · autoEdit · 一键成片 | **AI 剪辑**（三步：E1/E2/E3） | `docs/superpowers/plans/2026-08-24-unified-agent-master-plan.md` §5.1 |
+| 自动剪辑 · auto-edit · autoEdit · 一键成片 | **AI 剪辑**（三步：E1/E2/E3） | 原方案文档已删，以代码为准 |
 | 粗剪 · rough cut · roughcut | **E2 结构化粗剪**（≠ `2026-06-21-preview-rough-cut-overhaul.md`，那份讲的是**预览区手感**，不是自动剪辑） | 同上 |
 | EDL · edit decision list · 剪辑决策 | **EditPlan**（一组类型化时间轴操作，每条带影响范围） | 同上 |
 | 剪辑提案 · 提案卡 · propose_edit | **剪辑计划卡** | 同上 |
@@ -29,6 +29,7 @@
 | 排片 · 送上时间轴 · arrange | Agent 用 **`add_clips`**，插在中间用 `insert_clips`（都转成操作表里的 `place`）；界面上的批量按钮走 `arrangeStoryboardToTimeline` | `electron/shared/timeline/timelineTools.ts`、`electron/shared/timeline/timelineOperations.ts`、`src/workbench/generationCanvas/agent/sendStoryboardToTimeline.ts#arrangeStoryboardToTimeline` |
 | 插入 · 接到片尾 · 放到某镜前面 · insert | **`place`**（`beforeClipId` 不写就是接到最后一个画面后面） | `src/workbench/timeline/kernel/timelineOperationRules.ts` |
 | 换素材 · 换一版 · 替换镜头 · swap | **`replace`**（位置和长短不变。重新生成后自动换上也是它，只多一条：原来放到素材末尾的还放到末尾） | 同上 |
+| 历史版本 · 回到之前那一版 · version history | **`TimelineVersion`**（这条片子留过的一版，整份存盘内容）；界面上统一写「历史版本」。一镜出过的几版是另一回事（节点的 `history`） | `electron/shared/contracts/timelineVersions.ts`、`src/workbench/timeline/versions/goBackToCut.ts` |
 | 字幕 · 台词 · caption · subtitle | 时间轴侧叫 **`textClips`**；分镜侧叫 **`subtitle` / `dialogue`**（node.meta） | `src/workbench/timeline/timelineTypes.ts`、`src/workbench/adoption/adoptStoryboardBatch.ts#storyboardCaptionText` |
 | 取景 · 构图 · 裁切 · crop | **framing / ClipFraming**（contain/cover + scale + offset） | `src/workbench/timeline/clipFraming.ts` |
 
@@ -40,7 +41,7 @@
 | 文本任务 · streamTextTask · 文本流 · 首字超时 · 单次调用 · single-shot · callModelOnce · ai@4 · AI SDK | **调一次模型**（唯一核心 `callModelOnce`，pi-ai 单次调用 + lane 三相看门狗）。文本任务唯一一扇门是 `executeTextTask`；`streamTextTask` / `buildAiSdkModel` / `aiSdkVendorError` 与 `ai`、`@ai-sdk/*` 依赖 2026-10-21 **已删** | `electron/agentLane/laneModelCall.mts`、`electron/textTaskRunner.ts`、`docs/plan/2026-10-21-text-tasks-to-pi-ai.md` |
 | 工具组 · toolset · skillKey 选工具 | **内部 profile 全量 + 延迟组**（#646 后不再按 capability 裁剪；工具组按 `internalGroup` 延迟披露） | `electron/agentLane/laneToolCatalog.ts` |
 | 工具定义 · tool schema · descriptor · 说明书 | **动词声明 `VerbDeclaration`**（唯一 owner；`modelToolSurfaceManifest.ts` / `agentToolCatalog.ts` / `*ModelTools.ts` / 契约 `projections` 都是 2026-09-11 **已删**的旧名） | `electron/shared/agentCapabilities/verbDeclarations.ts` |
-| 统一 agent · 跨区 agent · 常驻助手 | **项目级统一 Agent**（按项目绑定持久会话键） | `electron/shared/contracts/projectAgentContextBinding.ts#deriveProjectAgentSessionKey` |
+| 统一 agent · 跨区 agent · 常驻助手 | **项目级统一 Agent**（对话存在项目文件夹里） | `electron/agentLane/laneSession.mts#laneSessionsRoot` |
 | 会话 · 线程 · session · thread | **`{sessionKey, threadId}` 二元组**；area 仅 `creation \| generation` | `src/workbench/ai/agentSessionKey.ts#sessionKeyFor` |
 | 幻影工具 · phantom tool | 后端有 schema、前端未实现的工具（历史问题，已修） | `docs/plan/agent-merge-architecture.md`（⛔ 已过期） |
 

@@ -65,7 +65,7 @@ export function laneSnapshotToolRunning(): LaneSnapshot {
   })
 }
 
-/** 单工具 · 完成：toolResult 落盘。 */
+/** 单工具 · 完成：toolResult 落盘。 @internal 只给测试用 */
 export function laneSnapshotToolDone(): LaneSnapshot {
   return snapshot([userEntry, callEntry, {
     id: 'e3', parentId: 'e2', seq: 3, timestamp: AT + 400, type: 'message',
@@ -124,6 +124,7 @@ export function laneSnapshotQuestionAnswered(question: string, answer: string): 
  * （`decision: 'denied'`、理由里塞着他的原话），tool result 还是失败形状。
  * 这些转录今天还能被回放，所以这一行仍要读作「已回答」——判据退回
  * 「这次调用的 args 是不是一次提问」（`laneApprovalWasAnswer` 的第二条腿）。
+ * @internal 只给测试用
  */
 export function laneSnapshotQuestionAnsweredLegacy(question: string, answer: string): LaneSnapshot {
   const call: AssistantMessage = {
@@ -144,7 +145,7 @@ export function laneSnapshotQuestionAnsweredLegacy(question: string, answer: str
 /** 两层投影真的跑一遍，取出那一行收据。 */
 /**
  * 三行（阶段 3b）要的模型侧事实。收据格只看工具那一行，花费/上下文/推理都不进画面，
- * 所以价目给 `'unpriced'`（花费=「不可知」）、不给 contextWindow——和真实「没登记价目的模型」一个形状。
+ * 所以价目给 `'unpriced'`（花费=「不可知」）、不给 `context`——和还没聊过的对话一个形状。
  */
 export const LAB_MODEL_FACTS: LaneModelFacts = {
   // 只有 `off` 一档 = 「这个模型没有推理这回事」，与 pi 对 `reasoning: false` 的模型

@@ -10,8 +10,8 @@
 //
 // 2026-10-27 按 B3 生成框重写（设计卡 docs/plan/2026-10-27-composer-walk-b3.md，含逐条断言的保留 / 改 / 退役对账表）：
 //   · 模型从界面上选：底栏模型芯片 → 菜单里点一个能选、又收参考图的模型。不在数据层钉模型——钉出来的是界面上选不到的假现场；
-//   · 参考图：画布底部「导入」经系统文件选择器导入真实 4K 图，再用生成框参考行的「画布点选」把那张卡接进来
-//     （B3 去掉了「改图」方式钮，原来那一颗「加参考」拆成「画布点选」和「+」两颗，方式跟着输入走）；
+//   · 参考图：画布底部「导入」经系统文件选择器导入真实 4K 图，再用生成框参考行的「+」→「从画布点选」把那张卡接进来
+//     （2026-12-26 起参考入口只有「+」这一颗，方式跟着输入走）；
 //   · 生成供应商、「帮写」用的文本模型都是本机回环夹具（tests/ux/agent-runtime-fixture.mjs）：零 key、零花费、出网闸只放行本机；
 //   · 「生成方式模式栏完整、tab 点得中」那条退役：B3 图片节点没有这一组，视频的在参数面板顶部（对账表写了依据）。
 //
@@ -39,6 +39,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import { NODE_COMPOSER_WIDTH } from './_composerWidth.mjs'
 import { MIN_WINDOW } from './_minWindow.mjs'
 import { clickOrFail, expect, expectAbsent, expectHittable, expectVisible, proveProbe } from './_assert.mjs'
+import { PICK_BAR, composerPlus, pickThroughPlus } from './_composerPlus.mjs'
 import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { addCanvasNode, canvasAddBar, canvasFitView, newProjectEntry, setAppLanguage, switchWorkspace } from './_shell.mjs'
 import { FIXTURE_APIMART_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
@@ -73,7 +74,8 @@ const PASTE = '【粘贴】一只橘猫坐在窗台上，窗外是黄昏的城�
 if ([...MIXED].length < 80) throw new Error(`测试串必须 ≥80 字符，现在 ${[...MIXED].length}`)
 // 行内帮写：编辑器里先打这一句，夹具（文本模型那头）回下面那一句；断言编辑器逐字等于它，再接着快打追加串。
 const REWRITE_SOURCE = '一只橘猫坐在窗台上'
-const REWRITE_RESULT = '黄昏时分，一只橘猫安静地坐在老木窗台上，暖色逆光勾出毛边，窗外是虚化的城市天际线。'
+const REWRITE_ADDED = '，黄昏的暖色逆光勾出毛边，窗外是虚化的城市天际线。'
+const REWRITE_RESULT = REWRITE_SOURCE + REWRITE_ADDED
 const REWRITE_SUFFIX = ' — then the camera cranes up, 雨停了。'
 
 const walk = await createRuntimeWalk('composer-overlap-and-fast-typing', { generationProvider: 'apimart' })
@@ -147,22 +149,18 @@ async function pickModelInComposer(win, nodeId, locale, label) {
   await walk.snap(`${locale === 'en' ? 'en' : 'zh'}-model-menu-checked`)
   await clickOrFail(chip, `${label}：再点芯片收起菜单`)
   await expect(menu, `${label}：模型菜单收起`).toBeHidden()
-  await expect(composer.locator('[data-reference-entry]'), `${label}：参考行「画布点选」可点（选中的模型收参考图）`).toBeEnabled()
-  await expect(composer.locator('[data-reference-add-entry], [data-asset-add-tile]').first(), `${label}：参考行「+」可点`).toBeEnabled()
+  await expect(composerPlus(composer), `${label}：参考行「+」可点（选中的模型收参考图）`).toBeEnabled()
   report.modelPick.push({ label, before, picked: PICKED_MODEL })
 }
 
 /**
- * 加参考（B3）：生成框参考行的「画布点选」→ 画布进点选态 → 点导入好的素材卡 → 接进来，参考行出现在用的小图。
- * 为什么不走「+」→「上传本地文件」：在还停在文生图的新建图片节点上，那条导入出来的素材卡会被选中、生成框跟着收起，
- * 结果只建了卡、没接上（2026-10-27 走查实测，产品问题另报）。这条走查守的是浮框位置与输入，不是上传；
- * 画布点选同样是生成框里真有的入口（板 ComposerB3 ref.tool.canvas-pick）。
+ * 加参考：生成框参考行的「+」→ 列表底下「从画布点选」→ 画布进点选态 → 点导入好的素材卡 → 接进来，参考行出现在用的小图。
+ * 图已经导入在画布上，所以点它，不再上传一份。
  */
 async function attachReferenceByCanvasPick(win, nodeId, assetId, label) {
   const composer = win.locator(composerOf(nodeId))
-  const pickBar = win.locator('[data-canvas-pick-bar]')
-  await clickOrFail(composer.locator('[data-reference-entry]'), `${label}：参考行「画布点选」`)
-  await expectVisible(pickBar, `${label}：画布进了点选态`)
+  const pickBar = win.locator(PICK_BAR)
+  await pickThroughPlus(composer, `${label}：参考行「+」`)
   await clickOrFail(win.locator(nodeOf(assetId)), `${label}：点导入好的素材卡`)
   const inUse = composer.locator(IN_USE_TILE)
   await expect(inUse, `${label}：真实 4K 图接进来了，是参考行里在用的小图`).toHaveCount(1, { timeout: IMPORT_TIMEOUT })
@@ -414,21 +412,19 @@ async function fitViewAndReselect(win, nodeId, label) {
   await ensureComposerOpen(win, nodeId, `${label}：适应视图后`)
 }
 
-/** 先显示行内差异，接受后才把夹具的回复写进提示词。 */
+/** 点一下 N 就写，灰着接在后面；按 Tab 才把夹具的回复写进提示词。 */
 async function assistAndAccept(win, nodeId, locale) {
   const expected = walk.fixture.expectText({
-    label: 'prompt_refine：发送 → 预览 → 接受',
+    label: 'prompt_refine：点 N → 灰字 → Tab',
     match: (body) => flattenRequestText(body).includes(REWRITE_SOURCE),
-    reply: { type: 'text', text: REWRITE_RESULT },
+    reply: { type: 'text', text: REWRITE_ADDED },
   })
   const composer = win.locator(composerOf(nodeId))
-  await clickOrFail(composer.locator('[data-prompt-tool="optimize"]'), '打开帮写')
-  const bar = composer.getByRole('group', { name: uiText(locale, 'creationAi.rewrite.barAria'), exact: true })
-  await clickOrFail(bar.getByRole('button', { name: uiText(locale, 'creationAi.rewrite.send'), exact: true }), '发送帮写请求')
+  await clickOrFail(composer.getByRole('button', { name: uiText(locale, 'generationCommon.optimizer.aria'), exact: true }), '点 N 帮写')
   const request = await recorded(expected.received, '文本模型那头收到改写请求', MODEL_TIMEOUT)
-  await expectVisible(composer.locator('[data-rewrite-add]').first(), '提示词中显示新增文字')
-  await clickOrFail(composer.getByRole('button', { name: uiText(locale, 'creationAi.rewrite.accept'), exact: true }), '接受帮写结果')
-  await expect.poll(() => readPrompt(win, nodeId), { message: '接受后改写结果逐字写进编辑器' }).toBe(REWRITE_RESULT)
+  await expectVisible(composer.locator('[data-board="write.words"]'), '写出来的灰着接在后面')
+  await win.keyboard.press('Tab')
+  await expect.poll(() => readPrompt(win, nodeId), { message: '按 Tab 后逐字写进编辑器' }).toBe(REWRITE_RESULT)
   const refineRequests = walk.fixture.requests.filter((record) => flattenRequestText(record.body).includes(REWRITE_SOURCE))
   expect(refineRequests.length, '文本模型那头恰好收到一次带原句的改写请求（走的是本机回环夹具）').toBe(1)
   return { model: request.body?.model ?? null }
@@ -479,7 +475,7 @@ async function runChinese() {
   await pasteAndCompare(app, win, imageNode, '图片节点·粘贴', PASTE)
   await walk.snap('zh-image-typed')
 
-  // 行内帮写：发送 → 预览 → 接受，编辑器必须逐字显示改写结果；之后继续快打不丢字。
+  // 行内帮写：点 N → 灰字 → Tab，编辑器必须逐字显示写出来的；之后继续快打不丢字。
   await clearEditor(win, imageNode)
   await win.keyboard.type(REWRITE_SOURCE, { delay: 0 })
   const rewrite = await assistAndAccept(win, imageNode, 'zh-CN')

@@ -155,6 +155,12 @@ function sanitizeReadOnlyStatus(readOnly: ModelCatalogReadOnlyStatus | null | un
       appVersion: readOnly.appVersion,
     };
   }
+  if (readOnly.reason === "invalid_schema") {
+    return {
+      reason: "invalid_schema",
+      detail: sanitizeRendererDiagnosticText(readOnly.detail),
+    };
+  }
   const rawQuarantined = typeof readOnly.quarantinedPath === "string" ? readOnly.quarantinedPath.trim() : "";
   const sanitizedQuarantined = rawQuarantined
     ? (rawQuarantined.includes("\\") ? path.win32.basename(rawQuarantined) : path.posix.basename(rawQuarantined))

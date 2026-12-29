@@ -10,6 +10,7 @@ import { loadTimeline, saveTimeline, type KernelTimeline } from './timelineSaved
 // 一条规矩：挪、裁、删、插一镜之后，每句字幕、每张图片、每段配音仍压在它原来那一镜上，铺底的配乐不乱跑，一步撤销全回来。
 // 每行写整张时间表：没写到的轨必须一帧不变。什么都不做会红，全部拦下也会红。
 
+/** video 是主行（图片没被盖住就也在主行里），image 是垫在底下的那一行。写进去的都照老文件的样子：图片在图片格子里，归哪行由读入去定。 */
 type Lanes = { video?: string; image?: string; audio?: string; text?: string }
 type Span = { id: string; startFrame: number; endFrame: number }
 
@@ -29,6 +30,8 @@ const film = (lanes: Lanes, transitions: TimelineTransition[] = []): KernelTimel
   transitions,
 }).timeline
 const laneOf = (timeline: TimelineState, type: 'image' | 'video' | 'audio') => timeline.tracks.find((track) => track.id === `${type}Track`)?.clips ?? []
+/** 这一段在哪一行，那一行都有谁。 */
+const mates = (timeline: TimelineState, id: string) => timeline.tracks.find((track) => track.clips.some((item) => item.id === id))!
 const table = (timeline: TimelineState): Required<Lanes> => ({
   video: print(laneOf(timeline, 'video')), image: print(laneOf(timeline, 'image')), audio: print(laneOf(timeline, 'audio')), text: print(timeline.textClips),
 })
@@ -85,8 +88,8 @@ const REORDER: Row[] = [
     { video: D_FIRST, audio: 'm 0-200 | vd 200-240' }, 'vd'],
   ['配音撞上另一段配音：先开头的先占，后一段让到它后面', { ...ABC, audio: 'va 0-110 | vc 200-260' }, move('a', 140),
     { video: 'b 0-100 | a 100-200 | c 200-300', text: 'tb 10-60 | ta 110-160 | tc 210-260', audio: 'va 100-210 | vc 210-270' }, 'vc'],
-  ['跟着走的图片撞上另一张图片：同一个让法', { video: 'a 0-100 | b 100-200', image: 'pb 110-190 | p 300-400' }, move('b', 300),
-    { video: 'a 0-100 | b 300-400', image: 'p 300-400 | pb 400-480' }, 'pb'],
+  ['主行里的图片和视频一个排法：拖到图片那儿就换到它后面，垫在下面的图片跟着', { video: 'a 0-100 | b 100-200', image: 'pb 110-190 | p 300-400' }, move('b', 300),
+    { video: 'a 0-100 | p 200-300 | b 300-400', image: 'pb 310-390' }],
   ['空当里的字幕不归谁，跟着整体平移', GAP, move('b', 0), { video: 'b 0-100 | a 100-200', text: 'tb 10-50 | ta 110-160 | tg 210-240' }],
   ['⑤图片垫在一段视频下面，换次序后还垫着', { ...ABC, image: 'pb 110-190' }, move('b', 250),
     { video: 'a 0-100 | c 100-200 | b 200-300', image: 'pb 210-290', text: 'ta 10-60 | tc 110-160 | tb 210-260' }],
@@ -100,11 +103,11 @@ const REORDER: Row[] = [
   ['老项目里两段视频叠着，配音盖住两段：叠着的那段不算别的镜头，照旧跟着走', { video: 'a 0-100 | b 20-60 | c 100-200', audio: 'va 0-90' }, move('a', 200),
     { video: 'b 0-40 | c 40-140 | a 140-240', audio: 'va 140-230' }],
   ['图片自己算一镜：前面的视频拖走，它和它的字幕一起补上来', PICTURE_SHOT, move('a', 250),
-    { video: 'c 100-200 | a 200-300', image: 'p 0-100', text: 'tp 10-60 | tc 110-160 | ta 210-260' }],
-  ['拖自己算一镜的图片：它的字幕跟着，视频不动', PICTURE_SHOT, move('p', 300), { image: 'p 300-400', text: 'ta 10-60 | tc 210-260 | tp 310-360' }],
+    { video: 'p 0-100 | c 100-200 | a 200-300', image: '', text: 'tp 10-60 | tc 110-160 | ta 210-260' }],
+  ['拖自己算一镜的图片：和拖视频一样换次序，后面那镜补上来', PICTURE_SHOT, move('p', 300), { video: 'a 0-100 | c 100-200 | p 200-300', text: 'ta 10-60 | tc 110-160 | tp 210-260' }],
   ['⑥拖图片不带视频，照样能叠到另一段视频下面', { ...ABC, image: 'pb 110-190' }, move('pb', 10), { image: 'pb 10-90' }],
-  ['字幕撞上：次序不变，前一条的尾巴让到后一条开头', { ...ABC, text: 'ta 0-50 | tb 150-220 | tc 230-260' }, move('a', 140),
-    { video: 'b 0-100 | a 100-200 | c 200-300', text: 'tb 50-100 | ta 100-150 | tc 230-260' }, 'tb'],
+  ['两镜的字幕叠到一起：各跟各的镜头，两条都在，谁都不变短', { ...ABC, text: 'ta 0-50 | tb 150-220 | tc 230-260' }, move('a', 140),
+    { video: 'b 0-100 | a 100-200 | c 200-300', text: 'tb 50-120 | ta 100-150 | tc 230-260' }],
   ['老项目里两段视频叠着，把后一镜拖进去：叠着的当一整段，排到它前面', { video: 'a 0-100 | b 90-200 | c 200-300', text: 'tb 110-160' }, move('c', 40),
     { video: 'c 0-100 | a 100-200 | b 190-300', text: 'tb 210-260' }],
   ['老项目里两段视频叠着，把下面那段拖到最后：只收真正空出来的时间', { video: 'a 0-100 | b 20-60 | c 100-200', text: 'tc 110-160' }, move('a', 200),
@@ -122,9 +125,9 @@ const INSERT: Row[] = [
     { video: 'a 0-100 | n 100-160 | b 160-260 | c 260-360 | d 360-460', audio: 'm 170-450' }],
   ['铺底正好从插入处开始：跟着后移，还从第 2 镜响起', { ...ABCD, audio: 'm 100-380' }, insert('n', 60, 100),
     { video: 'a 0-100 | n 100-160 | b 160-260 | c 260-360 | d 360-460', audio: 'm 160-440' }],
-  ['插入自带字幕的一镜：前一镜的字幕拖过了插入处，让到新字幕开头，回执点名', { ...ABC, text: 'ta 60-130 | tb 140-190' },
+  ['插入自带字幕的一镜：前一镜的字幕拖过了插入处，两条都在，前一条不变短', { ...ABC, text: 'ta 60-130 | tb 140-190' },
     [{ kind: 'place', startFrame: 100, sequence: [{ clip: clip('video', { id: 'n', startFrame: 0, endFrame: 60 }), caption: { id: 'tn', sourceNodeId: 'node-n', text: 'tn', style: 'caption' } }] }],
-    { video: 'a 0-100 | n 100-160 | b 160-260 | c 260-360', text: 'ta 60-100 | tn 100-160 | tb 200-250' }, 'ta'],
+    { video: 'a 0-100 | n 100-160 | b 160-260 | c 260-360', text: 'ta 60-130 | tn 100-160 | tb 200-250' }],
   ['老项目里两段视频叠着，往叠着的地方插：插到这一叠的外面', { video: 'a 0-100 | b 90-200 | c 200-300' }, insert('n', 60, 110),
     { video: 'a 0-100 | b 90-200 | n 200-260 | c 260-360' }],
 ]
@@ -214,7 +217,7 @@ const TRIM_RIPPLE: Row[] = [
   ['裁掉片头并合拢：这一镜起点不动，画面里的字幕和配音跟着往前', { ...ABC, text: 'ta 10-60 | tb 140-180 | tc 210-260', audio: 'vb 135-190' }, trimClose('left', 30),
     { video: 'a 0-100 | b 100-170 | c 170-270', text: 'ta 10-60 | tb 110-150 | tc 180-230', audio: 'vb 105-160' }],
   ['图片镜头加长并推开：后面的镜头和字幕往后，前面的不动', PICTURE_SHOT, trimClose('right', 50, 'p'),
-    { video: 'a 0-100 | c 250-350', image: 'p 100-250', text: 'ta 10-60 | tp 110-160 | tc 260-310' }],
+    { video: 'a 0-100 | p 100-250 | c 250-350', text: 'ta 10-60 | tp 110-160 | tc 260-310' }],
   ['空当里的字幕也跟着靠拢', { video: 'a 0-100 | b 100-200 | c 250-350', text: 'tg 210-240' }, trimClose('right', -20),
     { video: 'a 0-100 | b 100-180 | c 230-330', text: 'tg 190-220' }],
 ]
@@ -224,7 +227,7 @@ const OTHERS: Row[] = [
     { video: 'n 0-60 | b 60-160 | c 160-260', text: 'tb 70-120 | tc 170-220', audio: 'vb 70-130', image: 'pc 170-250' }],
   ['切开：什么都不挪', { ...ABC, audio: 'vb 110-160' }, [{ kind: 'split', clipId: 'b', atFrame: 150 }], { video: 'a 0-100 | b 100-150 | b-split 150-200 | c 200-300' }],
   ['成组移：选中镜头的字幕和配音自动跟着，落点上原有的字幕不动', { ...ABC, text: `${ABC.text} | tg 340-370`, audio: 'vc 220-280' }, [{ kind: 'shift', clipIds: ['b', 'c'], deltaFrame: 100 }],
-    { video: 'a 0-100 | b 200-300 | c 300-400', text: 'ta 10-60 | tb 210-260 | tc 310-340 | tg 340-370', audio: 'vc 320-380' }, 'tc'],
+    { video: 'a 0-100 | b 200-300 | c 300-400', text: 'ta 10-60 | tb 210-260 | tc 310-360 | tg 340-370', audio: 'vc 320-380' }],
   ['老项目里长镜头叠着几段短的：后半段的字幕照样认得长镜头', { video: 'a 0-1000 | b 10-20 | c 30-40 | d 50-60', text: 'ta 500-540' }, [{ kind: 'shift', clipIds: ['a', 'b', 'c', 'd'], deltaFrame: 100 }],
     { video: 'a 100-1100 | b 110-120 | c 130-140 | d 150-160', text: 'ta 600-640' }],
   ['字幕开头处图片和视频重叠：归视频', { video: 'a 0-100 | c 200-300', image: 'p 60-200', text: 'tx 70-90' }, [{ kind: 'shift', clipIds: ['a'], deltaFrame: 20 }],
@@ -276,7 +279,6 @@ describe('跟着镜头走：其余', () => {
 
   it('回执说清谁被压短、谁挪开了，现在几帧到几帧：字幕、声音、图片同一句话；条数多时写前五条和总数', () => {
     const yielded = (lanes: Lanes, operations: TimelineOperation[]) => noted(film(lanes), operations, NO_ROOM)
-    expect(yielded({ ...ABC, text: 'ta 0-50 | tb 150-220 | tc 230-260' }, move('a', 140))).toBe('No room at their own place (1): tb shortened to 50-100')
     expect(yielded({ ...ABC, text: 'tb 120-140 | tb2 170-190' }, trim('right', -50)))
       .toBe('No room at their own place (2): tb shortened to 115-130; tb2 moved to 130-150')
     expect(yielded({ ...MUSIC_THEN_VOICE, audio: 'm 0-200 | vd 210-250' }, move('d', 0))).toBe('No room at their own place (1): vd moved to 200-240')
@@ -304,6 +306,8 @@ describe('跟着镜头走：其余', () => {
     const store = useWorkbenchStore.getState()
     const token = store.captureTimelineUndo()
     store.resizeTimelineClip('b', 'right', -95)
+    expect(table(live()).text).toBe('ta 10-60 | tb 100-105 | tc 115-165')
+    store.resizeTimelineClip('b', 'right', -95, { keepGap: true })
     expect(table(live()).text).toBe('ta 10-60 | tb 100-105 | tc 210-260')
     store.resizeTimelineClip('b', 'right', 0)
     expect(table(live())).toEqual(table(base))
@@ -315,18 +319,18 @@ describe('跟着镜头走：其余', () => {
   })
 })
 
-describe('画布上换结果、删节点、恢复节点：时间轴这边没有撤销可按，只动那一镜自己', () => {
+describe('画布上换结果、删节点、恢复节点：换结果可撤销，删和恢复跟画布走，只动那一镜自己', () => {
   /** 第 2 镜 10 秒，上面叠着一张图片、一段配音、三句字幕。 */
   const TEN_SECONDS: Lanes = { video: 'a 0-60 | b 60-360 | c 360-460', image: 'pb 100-300', audio: 'vb 80-340', text: 't1 80-140 | t2 200-260 | t3 290-350' }
   const store = () => useWorkbenchStore.getState()
 
-  it('内核：10 秒换成 5 秒，别的一帧不动；再换回 10 秒，整条时间轴和最初一样', () => {
+  it('内核：10 秒换成 5 秒，别的一帧不动；再换回 10 秒也保持 5 秒', () => {
     const swap = (frames: number): TimelineOperation[] => [{ kind: 'replace', clipId: 'b', clip: clip('video', { id: 'b', startFrame: 0, endFrame: frames }), regenerated: true }]
     const base = film(TEN_SECONDS)
     const short = editTimeline(base, swap(150))
     expect(table(short.timeline)).toEqual({ ...table(base), video: 'a 0-60 | b 60-210 | c 360-460' })
     expect(short.diagnostics).toEqual([])
-    expect(saved(editTimeline(short.timeline, swap(300)).timeline)).toBe(saved(base))
+    expect(table(editTimeline(short.timeline, swap(300)).timeline)).toEqual(table(short.timeline))
   })
 
   it('重新生成：节点换回更短的结果，再换回原来那么长的', () => {
@@ -335,8 +339,13 @@ describe('画布上换结果、删节点、恢复节点：时间轴这边没有�
     const regenerate = (durationSeconds: number) => store().reconcileTimelineForUpdatedNodes('node-b', { id: `r${durationSeconds}`, type: 'video', url: 'nomi-local://b.mp4', createdAt: 1, durationSeconds })
     regenerate(5)
     expect(table(live())).toEqual({ ...table(base), video: 'a 0-60 | b 60-210 | c 360-460' })
+    const shorter = live()
     regenerate(10)
-    expect(table(live())).toEqual(table(base))
+    expect(table(live())).toEqual(table(shorter))
+    store().undoTimeline()
+    expect(saved(live())).toBe(saved(shorter))
+    store().undoTimeline()
+    expect(saved(live())).toBe(saved(base))
   })
 
   it('配乐重新生成成 9 秒：轴上那段跟着变 9 秒，起点不动，别的一帧不动', () => {
@@ -392,7 +401,7 @@ const SEEDS = [1, 7, 11, 23, 31, 47, 101, 271, 828, 2024, 4099, 65_537, 123_457,
 const STEPS = 20_000 / SEEDS.length
 
 describe('跟着镜头走：随机操作', () => {
-  it.each(SEEDS)('⑨种子 %i：每一步没点名的视频和铺底不丢、各跟各的镜头、字幕不重叠、挪动不改总空位、撤销一步逐字节回到原样', { timeout: 60_000 }, (first) => {
+  it.each(SEEDS)('⑨种子 %i：每一步没点名的视频和铺底不丢、各跟各的镜头、字幕只在自己那一镜变短时才变短、挪动不改总空位、撤销一步逐字节回到原样', { timeout: 60_000 }, (first) => {
     let seed = first
     const pick = (count: number) => { seed = (seed * 16807) % 2147483647; return Math.floor((seed / 2147483647) * count) }
     const randomFilm = (): KernelTimeline => {
@@ -444,11 +453,12 @@ describe('跟着镜头走：随机操作', () => {
         if (shots.length < 2) break
         const shot = shots[pick(shots.length)]
         const seam = shots[pick(shots.length)].startFrame
+        const row = (item: TimelineClip) => mates(before, item.id).id
         // 同一条轨上一样长、两边都没叠着别人的另一镜：挪到它开头，两段的中点正好对上。
-        const alone = (item: TimelineClip) => laneOf(before, item.type).every((other) => other.id === item.id || !overlap(item, other))
-        const mates = shots.filter((item) => item !== shot && item.type === shot.type && item.endFrame - item.startFrame === shot.endFrame - shot.startFrame && alone(item) && alone(shot))
-        const mate = mates[pick(Math.max(1, mates.length))]
-        const endOf = (timeline: TimelineState) => Math.max(...laneOf(timeline, shot.type).map((item) => item.endFrame))
+        const alone = (item: TimelineClip) => mates(before, item.id).clips.every((other) => other.id === item.id || !overlap(item, other))
+        const twins = shots.filter((item) => item !== shot && row(item) === row(shot) && item.endFrame - item.startFrame === shot.endFrame - shot.startFrame && alone(item) && alone(shot))
+        const mate = twins[pick(Math.max(1, twins.length))]
+        const endOf = (timeline: TimelineState) => Math.max(...(timeline.tracks.find(({ id }) => id === row(shot))?.clips ?? []).map((item) => item.endFrame))
         const operations: TimelineOperation[] = [
           // 有时正好是片尾那一帧：吸附过去，或者 Agent 说「挪到最后」，填的就是它。
           { kind: 'move', clipId: shot.id, startFrame: pick(3) ? pick(700) : endOf(before) },
@@ -473,7 +483,7 @@ describe('跟着镜头走：随机操作', () => {
         const after = live()
         const ontoMate = mate && operation === operations[1]
         if (ontoMate) {
-          const [moved, passed] = [shot.id, mate.id].map((id) => laneOf(after, shot.type).find((item) => item.id === id)!.startFrame)
+          const [moved, passed] = [shot.id, mate.id].map((id) => mates(after, id).clips.find((item) => item.id === id)!.startFrame)
           expect(moved > passed, `${shot.id} 挪到一样长的 ${mate.id} 开头，该换到它另一边\n${JSON.stringify(table(before))}\n${JSON.stringify(table(after))}`).toBe(shot.startFrame < mate.startFrame)
         }
         if (after === before) continue
@@ -523,7 +533,7 @@ describe('跟着镜头走：随机操作', () => {
           if (!next) { expect(closing && owner?.id === shot.id, `${item.id} 不该消失\n${where}`).toBe(true); continue }
           expect(next.endFrame - next.startFrame, `${item.id} 不裁短\n${where}`).toBe(item.endFrame - item.startFrame)
           // 动的就是图片轨时，那条轨先按自己的规则排好，被推开的图片不算跟丢。
-          if (yielded(item.id) || (item.type === 'image' && shot.type === 'image')) continue
+          if (yielded(item.id) || row(item as TimelineClip) === row(shot)) continue
           const ownerNow = owner && now.get(owner.id)
           if (owner && ownerNow) expect(next.startFrame, `${item.id} 要跟着 ${owner.id}\n${where}`).toBe(longer !== 0 && owner.id === shot.id ? landing(item.startFrame) : Math.max(0, item.startFrame + (inPlace && longer === 0 ? 0 : ownerNow.startFrame - owner.startFrame)))
           else if (!owner) expect(next.startFrame, `铺底 ${item.id} 落错地方\n${where}`).toBe(landing(item.startFrame))
@@ -538,6 +548,13 @@ describe('跟着镜头走：随机操作', () => {
           // 短了、挪开了都要说；镜头没挪、字幕也没变，就不提它。
           const [shorter, unchanged] = [next.endFrame - next.startFrame < item.endFrame - item.startFrame, next.startFrame === item.startFrame && next.endFrame === item.endFrame]
           if (shorter) squeezed += 1
+          // 别的镜头动了，这一条的长短一帧不许变；同一镜自己的几条，本来没叠着就还不许叠着。
+          if (shorter) expect(owner && ownerNow && ownerNow.endFrame - ownerNow.startFrame < owner.endFrame - owner.startFrame, `${item.id} 自己那一镜没变短，它却短了\n${where}`).toBe(true)
+          for (const other of before.textClips) {
+            const there = now.get(other.id)
+            if (other === item || !there || !owner || shots.find((candidate) => other.startFrame >= candidate.startFrame && other.startFrame < candidate.endFrame) !== owner || overlap(item, other) > 0 || (ownerNow && packed(ownerNow))) continue
+            expect(overlap(next, there), `${item.id} 和同一镜的 ${other.id} 叠上了\n${where}`).toBe(0)
+          }
           if (shorter || (inPlace && longer === 0 && !unchanged)) expect(yielded(item.id), `${item.id} 变了，回执没说：${said}\n${where}`).toBe(true)
           else if (inPlace && longer === 0) expect(named(item.id), `${item.id} 没变，回执多说了：${said}\n${where}`).toBe(false)
           if (operation.kind === 'split' || operation.kind === 'replace') expect(next, where).toEqual(item)
@@ -547,7 +564,6 @@ describe('跟着镜头走：随机操作', () => {
             if (item.endFrame <= owner.endFrame && !leftTrim) expect(next.endFrame <= ownerNow.endFrame, `${item.id} 不该拖出 ${owner.id} 末尾\n${where}`).toBe(true)
           }
         }
-        expect(captionsClear(after), `字幕重叠\n${where}`).toBe(true)
 
         useWorkbenchStore.getState().undoTimeline()
         expect(saved(live()), `撤销没回到原样\n${where}`).toBe(saved(before))

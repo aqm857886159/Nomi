@@ -1,0 +1,180 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "generation.plan",
+  "description": "Draft new shots in a plan. Creating new shots or splitting a script. Edit: update_shots; recurring subjects: add_anchors; links: link_canvas_nodes; artifacts: make_artifact; staging: stage_shot. Call generate only if asked. Top-level settings apply to all shots. Each shot sends only its own prompt+refs: repeat shared style in every prompt. Unsupported options snap/drop. Only the user can undo it (Cmd+Z / Ctrl+Z).",
+  "effect": "reversible_local",
+  "effectGroups": [
+    "canvas-node-creation"
+  ],
+  "examples": [
+    {
+      "arguments": {
+        "aspectRatio": "16:9",
+        "media": "video",
+        "options": [
+          {
+            "name": "resolution",
+            "value": "720p"
+          }
+        ],
+        "shots": [
+          {
+            "durationSec": 5,
+            "prompt": "远景，雨夜街口，镜头缓慢推近一盏路灯。暖色胶片感，细颗粒",
+            "title": "雨夜街口"
+          },
+          {
+            "durationSec": 4,
+            "prompt": "近景，手推开店门，暖光涌出。暖色胶片感，细颗粒",
+            "title": "推门"
+          }
+        ]
+      },
+      "when": "Write two new shots that share one look."
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "generation",
+  "mcpGuidelines": null,
+  "mcpTransportFields": null,
+  "name": "add_shots",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "aspectRatio": {
+        "description": "e.g. 16:9 or auto",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "durationSec": {
+        "description": "Seconds",
+        "type": "number"
+      },
+      "firstFrameModel": {
+        "description": "Image model for first frame",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "media": {
+        "description": "image or video",
+        "enum": [
+          "image",
+          "video"
+        ],
+        "type": "string"
+      },
+      "modeId": {
+        "description": "Mode id (default matches refs)",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "model": {
+        "description": "Model id@vendor (default user's)",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "operationId": {
+        "description": "Plan id or \"new\" (default current)\nmaxLength=160.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "options": {
+        "description": "Model-specific options from list_models (e.g. resolution)",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "description": "Option key from list_models (never duration or aspectRatio)",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "value": {
+              "description": "Allowed value as string from list_models",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "value"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "shots": {
+        "description": "In story order",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "anchorIds": {
+              "description": "Cards from add_anchors",
+              "items": {
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "durationSec": {
+              "description": "Seconds",
+              "type": "number"
+            },
+            "firstFramePrompt": {
+              "description": "First-frame still prompt\nmaxLength=8000.",
+              "pattern": "[\\s\\S]",
+              "type": "string"
+            },
+            "prompt": {
+              "description": "Visual/motion prompt (user language)\nmaxLength=8000.",
+              "pattern": "[\\s\\S]",
+              "type": "string"
+            },
+            "references": {
+              "description": "Asset ids from search_media",
+              "items": {
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "maxItems": 30,
+              "type": "array"
+            },
+            "sceneId": {
+              "description": "Shared scene id",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "title": {
+              "description": "Short title\nmaxLength=120.",
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        },
+        "maxItems": 40,
+        "minItems": 1,
+        "type": "array"
+      },
+      "variantId": {
+        "description": "Variant id (list_models)",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "shots",
+      "media"
+    ],
+    "type": "object"
+  }
+}

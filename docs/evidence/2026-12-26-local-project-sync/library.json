@@ -1,0 +1,58 @@
+{
+  "machine": "win32 x64 13th Gen Intel(R) Core(TM) i9-13900H x20 / 64GB",
+  "commit": "cdebb8198c",
+  "head": "cdebb8198c0a66236c1d872c0ae0160dabd7b141",
+  "dirty": false,
+  "sourceTree": "a8a28cad43e90498fa47f544b2d90519c50d1051",
+  "date": "2026-12-26",
+  "runs": 5,
+  "results": [
+    {
+      "id": "project-library-list",
+      "machine": "win32 x64 13th Gen Intel(R) Core(TM) i9-13900H x20 / 64GB",
+      "metrics": {
+        "response": {
+          "runs": 5,
+          "median": 131.1,
+          "p95": 160.5
+        }
+      },
+      "samples": {
+        "openToInteractive": [
+          1051,
+          1511,
+          1364,
+          1341,
+          1323
+        ],
+        "longTasks": [
+          3,
+          4,
+          4,
+          3,
+          3
+        ],
+        "response": [
+          107.7,
+          159.5,
+          160.8,
+          131.1,
+          130.1
+        ]
+      },
+      "budget": 300,
+      "baseline": {
+        "median": 799.8,
+        "p95": 837.1,
+        "runs": 5,
+        "machine": "win32 x64 13th Gen Intel(R) Core(TM) i9-13900H x20 / 64GB",
+        "date": "2026-10-16",
+        "commit": "94724f860"
+      },
+      "verdict": {
+        "status": "ok",
+        "note": ""
+      }
+    }
+  ]
+}

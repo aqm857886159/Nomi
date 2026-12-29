@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '../../design/tooltip'
 import { useWorkbenchStore } from '../workbenchStore'
 import { loadTimeline } from './kernel/timelineSavedForm'
-import { markTimelineIncomingAsset } from './timelineDragPayload'
+import { markTimelineIncomingAssets } from './timelineDragPayload'
+import { carryOverTimeline, leaveTimeline, type TimelineDrop } from './timelineDropIn'
 import TimelinePanel from './TimelinePanel'
 import type { TimelineClip } from './timelineTypes'
 
@@ -19,8 +20,8 @@ let host: HTMLElement
 const lanes = () => [...host.querySelectorAll<HTMLElement>('.workbench-timeline-track')].map((lane) => lane.dataset.trackType)
 function drag(kind: 'enter' | 'leave', what: 'audio' | 'video') {
   const types: string[] = []
-  markTimelineIncomingAsset({ setData: (type: string) => types.push(type) } as unknown as DataTransfer, { kind: what, durationSeconds: 4 })
-  const event = Object.assign(new Event(`drag${kind === 'enter' ? 'enter' : 'leave'}`, { bubbles: true, cancelable: true }), { dataTransfer: { types } })
+  markTimelineIncomingAssets({ setData: (type: string) => types.push(type) } as unknown as DataTransfer, [{ kind: what, durationSeconds: 4 }])
+  const event = Object.assign(new Event(`drag${kind === 'enter' ? 'enter' : 'leave'}`, { bubbles: true, cancelable: true }), { clientX: 0, clientY: 0, dataTransfer: { types } })
   act(() => { host.querySelector('.workbench-timeline__tracks')!.dispatchEvent(event) })
 }
 
@@ -42,7 +43,33 @@ afterEach(() => {
   delete (Element.prototype as Partial<Element>).scrollIntoView
 })
 
+describe('左上角的「＋」', () => {
+  it('只有画面和声音两项；点哪项，左边的素材就只列哪种', () => {
+    act(() => { host.querySelector('[data-timeline-add]')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })) })
+    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+    expect(items.map((item) => item.dataset.menuItem)).toEqual(['add-picture', 'add-sound'])
+    act(() => items[1].click())
+    expect(useWorkbenchStore.getState().previewAssetKinds).toEqual(['audio'])
+  })
+})
+
 describe('时间轴有几行', () => {
+  it('carries the highlighted row family through the drop even at the same pointer position', () => {
+    const tracks = host.querySelector<HTMLElement>('.workbench-timeline__tracks')!
+    const point = { clientX: 0, clientY: 0, metaKey: false, ctrlKey: false }
+    const drops: TimelineDrop[] = []
+    act(() => {
+      try {
+        drops.push(carryOverTimeline(tracks, point, { kind: 'video' }))
+        drops.push(carryOverTimeline(tracks, point, { kind: 'audio' }))
+      } finally {
+        leaveTimeline()
+      }
+    })
+    expect(drops).toMatchObject([{ rowKind: 'picture' }, { rowKind: 'sound' }])
+    expect(useWorkbenchStore.getState().timelineLanding).toBeNull()
+  })
+
   it('只有画面就只有画面一行，没有「加一条」那样的空行', () => {
     expect(lanes()).toEqual(['video'])
   })

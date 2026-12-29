@@ -1,6 +1,5 @@
 // Feature keys are attribution only, never a durable conversation binding: a
-// thread's persistent context is minted by the Host from the project's immutable
-// identity (`electron/shared/contracts/projectAgentContextBinding.ts`).
+// thread lives in the project folder (`electron/agentLane/laneSession.mts`).
 export function sessionKeyFor(spec: { feature: string; area?: string; projectId?: string | null }): string {
   const pid = spec.projectId?.trim() || 'local'
   const base = `nomi:${spec.feature}:${pid}`

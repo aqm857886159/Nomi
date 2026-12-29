@@ -19,6 +19,7 @@ import { create } from 'zustand'
 import { withdrawCanvasShots } from '../../api/taskApi'
 import { notify, revealNotificationTarget } from '../../../ui/notificationPolicy'
 import i18n from '../../../i18n'
+import type { RegionEditRequest } from '../regionEdit/regionEdit'
 
 type QueueEntryState = 'queued' | 'running' | 'success' | 'error' | 'cancelled'
 
@@ -40,7 +41,12 @@ export type GenerationQueueEntry = {
    * 任务中心据此认「这一行是不是出高清」、重试时只带样片号；普通生成不带。
    */
   draftTaskId?: string
+  /** 这一行是「改一块」：点下去那一刻冻住的整份请求。重试再发同一份；重开之后没有这一行，就没有重试（不退成整张重画）。 */
+  regionEdit?: RegionEditRequest
 }
+
+/** 这一行是哪一种一次性的跑法；普通生成两样都没有。 */
+export type OneOffRun = Pick<GenerationQueueEntry, 'draftTaskId' | 'regionEdit'>
 
 export type GenerationQueueBatch = {
   id: string
@@ -49,8 +55,9 @@ export type GenerationQueueBatch = {
   total: number
   /** 用户点了「取消排队」：worker 取任务前据此跳出，已提交的不动。 */
   cancelRequested: boolean
-  /** 连续失败刹车：暂停后等用户决定继续 / 全部取消。 */
+  /** 断网或连续失败暂停后等用户决定继续 / 全部取消。 */
   paused: boolean
+  pauseReason?: 'consecutive-failures' | 'network'
   consecutiveFailures: number
   finishedAt?: number
   /**
@@ -63,8 +70,8 @@ export type GenerationQueueBatch = {
 }
 
 function clearBrakeNotification(batch: GenerationQueueBatch | undefined): void {
-  if (!batch) return
-  notify({ identity: `queue:${batch.projectId}:${batch.id}`, reason: 'consecutive-failures', level: 'status', message: '' })
+  if (!batch?.pauseReason) return
+  notify({ identity: `queue:${batch.projectId}:${batch.id}`, reason: batch.pauseReason, level: 'status', message: '' })
 }
 
 /** 连续失败几个就刹车。用户 2026-08-02 拍板：3 个。 */
@@ -95,14 +102,14 @@ type GenerationQueueState = {
   batches: Record<string, GenerationQueueBatch>
   /** 登记整个计划（含后续波次）→ 这就是「排队可见」的全部秘密。返回 batchId。 */
   /** projectId：这批运行所属的项目（提交那一刻签发），不在登记时去读「当前项目」。 */
-  enqueueBatch: (waves: readonly (readonly string[])[], projectId: string, extra?: { draftTaskId?: string }) => string
+  enqueueBatch: (waves: readonly (readonly string[])[], projectId: string, extra?: OneOffRun) => string
   markRunning: (batchId: string, nodeId: string) => void
   /** countsTowardBrake=false 用于「上游本批失败 → 下游连带失败」：那不是模型挂了，不该触发刹车。 */
   markSettled: (
     batchId: string,
     nodeId: string,
     state: Extract<QueueEntryState, 'success' | 'error' | 'cancelled'>,
-    options?: { error?: string; countsTowardBrake?: boolean },
+    options?: { error?: string; countsTowardBrake?: boolean; pauseReason?: 'network' },
   ) => void
   /** 记下这一批要花钱的节点在主进程开好的出价（批量卡确认之后、开跑之前）。 */
   attachCanvasConsent: (batchId: string, runRecordIds?: ReadonlyMap<string, string>, inspectApproval?: ReadApproval) => void
@@ -134,7 +141,7 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
           waveIndex,
           state: 'queued',
           enqueuedAt: now,
-          ...(extra?.draftTaskId ? { draftTaskId: extra.draftTaskId } : {}),
+          ...extra,
         })
       })
     })
@@ -170,17 +177,22 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
           : entry,
       )
       const batch = state.batches[batchId]
-      if (!batch) return { entries }
-      // 刹车计数只认「真执行失败」：任一成功清零，达阈值即暂停（剩下的不再提交）。
+      if (!batch || batch.cancelRequested || batch.finishedAt) return { entries }
+      // 已提交的并发任务仍会结算，保留首次暂停原因直到用户处理。
       const consecutiveFailures = nextState === 'success' ? 0 : countsTowardBrake ? batch.consecutiveFailures + 1 : batch.consecutiveFailures
-      const paused = batch.paused || consecutiveFailures >= QUEUE_BRAKE_THRESHOLD
-      return { entries, batches: { ...state.batches, [batchId]: { ...batch, consecutiveFailures, paused } } }
+      const networkPause = nextState === 'error' && options?.pauseReason === 'network'
+        && entries.some(entry => entry.batchId === batchId && entry.state === 'queued')
+      const pauseReason = batch.pauseReason ?? (networkPause ? 'network'
+        : consecutiveFailures >= QUEUE_BRAKE_THRESHOLD ? 'consecutive-failures' : undefined)
+      return { entries, batches: { ...state.batches, [batchId]: { ...batch, consecutiveFailures, paused: !!pauseReason, pauseReason } } }
     })
     // 刹车刚刚踩下 → 必须主动喊一声。否则 worker 静静挂起等用户决定，而用户没开面板压根不知道要去点，
     // 只会觉得「卡住了」。这条 toast 是那个悬停状态的唯一出口。
-    if (!wasPaused && get().batches[batchId]?.paused) {
-      const projectId = get().batches[batchId].projectId
-      notify({ identity: `queue:${projectId}:${batchId}`, reason: 'consecutive-failures', level: 'background', type: 'warning', message: i18n.t('taskCenter.brake.toast'), actionLabel: i18n.t('taskCenter.title'), onAction: () => { void revealNotificationTarget({ projectId, taskCenter: true }) } })
+    const batch = get().batches[batchId]
+    if (!wasPaused && batch?.pauseReason) {
+      const { projectId, pauseReason } = batch
+      const message = pauseReason === 'network' ? i18n.t('taskCenter.networkBrake.toast') : i18n.t('taskCenter.brake.toast')
+      notify({ identity: `queue:${projectId}:${batchId}`, reason: pauseReason, level: 'background', type: 'warning', message, actionLabel: i18n.t('taskCenter.title'), onAction: () => { void revealNotificationTarget({ projectId, taskCenter: true }) } })
     }
   },
 
@@ -217,14 +229,7 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
       const runRecordIds = pending.map((entry) => consented.canvasRunRecordIds![entry.nodeId]).filter((value): value is string => Boolean(value))
       withdrawCanvasShots({ projectId: consented.projectId, runRecordIds, by: 'user_closed' })
     }
-    if (pending.length === 0) {
-      // 没有待取消条目也要落 cancelRequested：被刹车挂起的 worker 靠它跳出。
-      set((state) => {
-        const batch = state.batches[batchId]
-        return batch ? { batches: { ...state.batches, [batchId]: { ...batch, cancelRequested: true, paused: false } } } : {}
-      })
-      return 0
-    }
+    // 即使没有排队项也要清除暂停并标记取消，让等待中的 worker 退出。
     const now = Date.now()
     const cancelled = new Set(pending.map((entry) => entry.id))
     set((state) => {
@@ -234,7 +239,7 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
           cancelled.has(entry.id) ? { ...entry, state: 'cancelled', endedAt: now } : entry,
         ),
         ...(batch
-          ? { batches: { ...state.batches, [batchId]: { ...batch, cancelRequested: true, paused: false } } }
+          ? { batches: { ...state.batches, [batchId]: { ...batch, cancelRequested: true, paused: false, pauseReason: undefined } } }
           : {}),
       }
     })
@@ -246,7 +251,7 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
     set((state) => {
       const batch = state.batches[batchId]
       if (!batch) return {}
-      return { batches: { ...state.batches, [batchId]: { ...batch, paused: false, consecutiveFailures: 0 } } }
+      return { batches: { ...state.batches, [batchId]: { ...batch, paused: false, pauseReason: undefined, consecutiveFailures: 0 } } }
     })
   },
 
@@ -260,7 +265,7 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
       const settled = state.entries.filter((entry) => isSettledState(entry.state)).slice(-SETTLED_KEEP)
       return {
         entries: [...settled, ...live],
-        batches: { ...state.batches, [batchId]: { ...batch, inspectApproval: undefined, finishedAt: Date.now(), paused: false } },
+        batches: { ...state.batches, [batchId]: { ...batch, inspectApproval: undefined, finishedAt: Date.now(), paused: false, pauseReason: undefined } },
       }
     })
   },
@@ -291,33 +296,34 @@ export function isEntryCancelled(batchId: string | undefined, nodeId: string): b
 
 export type QueueGate = 'go' | 'stop'
 
+export function readQueueGate(batchId?: string): QueueGate | 'pause' {
+  if (!batchId) return 'go'
+  const batch = useGenerationQueueStore.getState().batches[batchId]
+  if (!batch) return 'go'
+  if (batch.cancelRequested) return 'stop'
+  return batch.paused ? 'pause' : 'go'
+}
+
 /**
  * worker 取下一个任务前的闸：批次被整体取消 → 'stop'（跳出循环）；被刹车暂停 → 挂起直到
  * 用户点「继续」或「全部取消」。不传 batchId（单发/测试路径）恒 'go'，退化回接队列前的行为。
  */
 export async function waitForQueueGate(batchId?: string): Promise<QueueGate> {
-  if (!batchId) return 'go'
-  const read = (): QueueGate | null => {
-    const batch = useGenerationQueueStore.getState().batches[batchId]
-    if (!batch) return 'go'
-    if (batch.cancelRequested) return 'stop'
-    return batch.paused ? null : 'go'
-  }
-  const immediate = read()
-  if (immediate) return immediate
+  const immediate = readQueueGate(batchId)
+  if (immediate !== 'pause') return immediate
   return new Promise<QueueGate>((resolve) => {
     const unsubscribe = useGenerationQueueStore.subscribe(() => {
-      const next = read()
-      if (!next) return
+      const next = readQueueGate(batchId)
+      if (next === 'pause') return
       unsubscribe()
       resolve(next)
     })
   })
 }
 
-/** 单发生成（非批量）也进面板：自建 1 个节点的批次，否则面板对单发是瞎的。出高清带上样片号（只走单发）。 */
-export function beginSingletonBatch(nodeId: string, projectId: string, draftTaskId?: string): string {
-  return useGenerationQueueStore.getState().enqueueBatch([[nodeId]], projectId, draftTaskId ? { draftTaskId } : undefined)
+/** 单发生成（非批量）也进面板：自建 1 个节点的批次，否则面板对单发是瞎的。出高清带上样片号、改一块带上那份请求（都只走单发）。 */
+export function beginSingletonBatch(nodeId: string, projectId: string, run?: OneOffRun): string {
+  return useGenerationQueueStore.getState().enqueueBatch([[nodeId]], projectId, run)
 }
 
 /** 该节点当前是否「已排队但还没开跑」——画布节点据此显示「排队中」。 */

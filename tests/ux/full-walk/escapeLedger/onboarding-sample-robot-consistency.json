@@ -10,7 +10,6 @@
   "fullWalkJourneys": [],
   "status": "fixed",
   "manualReview": "reviewed",
-  "rootCauseContract": "docs/fixes/2026-12-21-onboarding-sample-robot-inconsistent.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "scripts/onboarding/generate-demo-stills.node-test.mjs"

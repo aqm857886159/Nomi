@@ -16,7 +16,8 @@ import board from '../../../../../docs/design/boards/2026-10-16/Director3dbox.bo
 import { checkBoardManifest } from '../../../../../scripts/check-board-parity.mjs'
 import { resources } from '../../../../i18n/resources'
 import { MODEL_FACING_TOOL_SPECS } from '../../../../../electron/shared/agentCapabilities/modelFacingToolRegistry'
-import { applyCanvasToolCall, resetClientIdRegistry } from '../../agent/applyCanvasToolCall'
+import { applyCanvasToolCall } from '../../agent/applyCanvasToolCall'
+import { resetClientIdRegistry } from '../../agent/clientIdRegistry'
 import { applyProposalBatch } from '../../agent/proposalTxn'
 import { generationCanvasTools } from '../../agent/generationCanvasTools'
 import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
@@ -60,7 +61,10 @@ const PROBES: ReadonlyArray<readonly [string, () => void | Promise<void>]> = [
   ['退出 / 返回画布', () => {
     expect(VIEW).toContain('<ExitButton onExit={onExit} />')
     expect(TOPBAR).toContain('<ExitButton onExit={onExit} />')
-    expect(EDITOR).toMatch(/const handleExit = [\s\S]*?confirmDialog\([\s\S]*?persistence\.saveNow\(\)/)
+    expect(EDITOR).not.toMatch(/confirmDialog|exitConfirm/)
+    expect(EDITOR).toMatch(/const handleExit = [\s\S]*?await persistence\.saveForExit\([\s\S]*?if \(!saved\)[\s\S]*?return[\s\S]*?onClose\('exit'\)/)
+    expect(EDITOR).toContain('void handleExit()')
+    expect(read('DirectorNode.tsx')).toContain('flushProject={flushProject}')
     expect(typeof createDirectorEditorPersistence).toBe('function')
   }],
   ['打开导演台默认进入全套编辑器', () => {
@@ -99,6 +103,9 @@ const PROBES: ReadonlyArray<readonly [string, () => void | Promise<void>]> = [
     expect(TOPBAR).toContain('<AddObjectMenu onOpenAssets={onOpenAssets} />')
     const menu = read('panels/topbar/AddObjectMenu.tsx')
     for (const token of ["'crowd'", "'camera'", "'light'", 'boxDraw', 'usePanoramaImport', 'onOpenAssets']) expect(menu).toContain(token)
+    // 空场、顶栏和 Shift+A 必须走同一处取景换算，别给某一条路径另写相机编号、坐标系或 POV 限制。
+    const entries = [EDITOR, VIEW, REFINE, menu, read('panels/shotStrip/DirectorShotStrip.tsx')]
+    expect(entries.join('\n').match(/\.captureCurrentView\(/g)).toHaveLength(1)
     expect(REFINE).toContain('<AssetsDrawer onClose={closeAssets} />')
   }],
   ['视图 ▾', () => {

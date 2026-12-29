@@ -14,6 +14,10 @@
     {
       "path": "electron/workspace/workspaceManifestTransaction.ts",
       "symbol": "serializeTransactionJson"
+    },
+    {
+      "path": "electron/workspace/workspaceManifest.ts",
+      "symbol": "withWorkspaceManifestStagedMutation"
     }
   ],
   "forbidden_derivations": [],
@@ -23,5 +27,5 @@
     "electron/workspace/workspaceRepository.ts"
   ],
   "since": "2026-12-12",
-  "notes": "合同 docs/fixes/2026-12-12-autosave-playhead-perf.root-cause.json：serializeTransactionJson 在同一份 UTF-8 Buffer 上一次完成 JSON 序列化、严格 parse 校验与 SHA-256 计算，并经 writeJsonBytesAtomicAsync 原子落盘，消除 rename 后的重复读回与克隆。"
+  "notes": "合同 docs/fixes/2026-12-12-autosave-playhead-perf.root-cause.json：serializeTransactionJson 在同一份 UTF-8 Buffer 上一次完成 JSON 序列化、严格 parse 校验与 SHA-256 计算，并经 writeJsonBytesAtomicAsync 原子落盘，消除 rename 后的重复读回与克隆。异步修改通过 withWorkspaceManifestStagedMutation 把项目标识和版本交给同一次事务，发布使用同一份序列化字节。"
 }

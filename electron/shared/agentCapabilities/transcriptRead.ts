@@ -15,6 +15,8 @@ export const projectedTranscriptSegmentSchema = z
     startFrame: z.number().int().min(0),
     endFrame: z.number().int().min(0),
     text: z.string(),
+    /** `词@起帧-止帧`，空格隔开。旧稿和读得太多时没有。 */
+    words: z.string().optional(),
   })
   .strict();
 
@@ -33,7 +35,7 @@ export const findTranscriptMatchSchema = z
 
 const sharedSourceAssetIdField = canonicalIdSchema
   .optional()
-  .describe("Media asset ID from look_at_media; omit for primary media.");
+  .describe("Asset id (search_media; omit for primary).");
 
 const readTranscriptFields = {
   sourceAssetId: sharedSourceAssetIdField,
@@ -42,20 +44,21 @@ const readTranscriptFields = {
     .int()
     .min(0)
     .optional()
-    .describe("Start frame (inclusive, >= 0) at project fps."),
+    .describe("First frame."),
   toFrame: z
     .number()
     .int()
     .positive()
     .optional()
-    .describe("End frame (exclusive, > fromFrame) at project fps."),
+    .describe("End frame, exclusive."),
   maxSegments: z
     .number()
     .int()
     .min(1)
     .max(500)
     .optional()
-    .describe("Max segments per page (default 200, max 500)."),
+    .describe("Default 200 per page."),
+  allowDownload: z.boolean().optional().describe("User agreed to download."),
 };
 
 function validateTranscriptRange(
@@ -82,7 +85,7 @@ const findTranscriptFields = {
     .trim()
     .min(1)
     .max(200)
-    .describe("Phrase or keyword to find in spoken dialogue."),
+    .describe("Spoken phrase/keyword."),
   sourceAssetId: sharedSourceAssetIdField,
   maxMatches: z
     .number()
@@ -90,7 +93,7 @@ const findTranscriptFields = {
     .min(1)
     .max(50)
     .optional()
-    .describe("Max matches to return (default 20, max 50)."),
+    .describe("Max matches (default 20)."),
 };
 
 export const findTranscriptPiInputSchema = z.object(findTranscriptFields).strict();

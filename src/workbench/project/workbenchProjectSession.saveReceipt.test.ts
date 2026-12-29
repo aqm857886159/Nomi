@@ -73,24 +73,40 @@ describe('project persistence disposal', () => {
   })
 
   it('returns the final save receipt and captures queued changes before runtime release', async () => {
-    const finish: Array<(record: WorkbenchProjectRecordV1) => void> = []
-    const save = vi.fn(() => new Promise<WorkbenchProjectRecordV1>(resolve => { finish.push(resolve) }))
+    const firstSaved = { id: 'p', revision: 8 } as WorkbenchProjectRecordV1
+    const finalSaved = { ...firstSaved, revision: 9 }
+    let finishFirst!: (record: WorkbenchProjectRecordV1) => void
+    let finishLast!: (record: WorkbenchProjectRecordV1) => void
+    const save = vi.fn<WorkbenchProjectSaveFn>()
+      .mockReturnValueOnce(new Promise<WorkbenchProjectRecordV1>(resolve => { finishFirst = resolve }))
+      .mockReturnValueOnce(new Promise<WorkbenchProjectRecordV1>(resolve => { finishLast = resolve }))
     const onSaved = vi.fn()
     const dispose = subscribeWorkbenchProjectPersistence({ projectId: 'p', isHydrating: () => false, canPersist: () => true, saveProject: save, onSaved })
     deps.version = 1; deps.changed?.(); await vi.advanceTimersByTimeAsync(700)
     deps.version = 2; deps.changed?.()
     const done = vi.fn()
     const disposed = dispose().then(done)
-    expect(save).toHaveBeenCalledTimes(1)
-    expect(done).not.toHaveBeenCalled()
-    finish[0]({ id: 'p' } as WorkbenchProjectRecordV1)
-    await vi.advanceTimersByTimeAsync(0)
+    try {
+      expect(save).toHaveBeenCalledTimes(1)
+      expect(done).not.toHaveBeenCalled()
+      finishFirst(firstSaved)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(save).toHaveBeenCalledTimes(2)
+      expect(save.mock.calls[1]).toEqual([
+        'p', expect.objectContaining({ generationCanvas: expect.objectContaining({ version: 2 }) }),
+        { previousRecord: firstSaved },
+      ])
+      expect(done).not.toHaveBeenCalled()
+    } finally {
+      // Even a failed assertion must let this subscription finish its own queue.
+      finishFirst(firstSaved)
+      finishLast(finalSaved)
+      await disposed
+    }
     expect(save).toHaveBeenCalledTimes(2)
-    expect(save.mock.calls[1]).toEqual(['p', expect.objectContaining({ generationCanvas: expect.objectContaining({ version: 2 }) })])
-    finish[1]({ id: 'p' } as WorkbenchProjectRecordV1)
-    await disposed
     expect(done).toHaveBeenCalledOnce()
     expect(onSaved).toHaveBeenCalledOnce()
+    expect(onSaved).toHaveBeenCalledWith(finalSaved)
   })
   it('rejects an explicit exit when its final snapshot cannot be saved', async () => {
     const failure = new Error('save failed')

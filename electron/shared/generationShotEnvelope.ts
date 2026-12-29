@@ -1,21 +1,5 @@
-// 一镜的**信封**——单一真相源（2026-09-18）。
-//
-// 「信封」= 这一镜给人看、给编排用的字段：它是哪一镜、算不算数、叫什么。
-// 与之相对的是 `candidate`：那是**发给供应商的那一份**。信封上的字段一个字都不进 provider 请求，
-// 所以换模型、改候选 revision 都不该把它弄丢。
-//
-// 为什么要有这个文件：2026-09-18 修「Agent 照剧本出分镜」时，模型拟的 `title` 从动词出发，
-// 要走到两个终点——画布节点的标签、花钱确认卡上那行「#1 〈标题〉· 模型 · 价格」。它在中途死了**五次**，
-// 每一次都是一处手写的逐字段重建：
-//   1. `laneVerbTransport.draftShotToPlanShot`（翻译层解构时没列它）
-//   2. `mcpGenerationMultiShot.shotEnvelope`（草稿信封没解析它）
-//   3. `mcpGenerationMultiShot` 密封条目（included / 非 included 两支各一处）
-//   4. `productionGenerationOperationStore` 的门卡投影
-//   5. `productionRunRepository` 的持久化投影
-// 这五处**编译期全合法、测试全绿**——手写字段列表漏掉一个新字段，TypeScript 什么都不会说。
-// 是一处一处试出来的：每补一处，断言就往前挪一格。
-//
-// 所以这里给的是「整只搬」而不是「列举」：投影镜头时 spread `envelopeOf(shot)`，别再手写列表。
+// 镜头身份、标题和编排字段只供展示与编排，不能进供应商请求。投影用 generationShotEnvelopeOf 整体搬运，
+// 避免翻译、密封、门卡或持久化逐字段重建时丢失标题。换模型或改候选版本也须保留这些字段。
 import type { PlanShot } from "./storyboard/storyboardPlan";
 import type { VisualAnchorKind } from "./visualAnchorKind";
 
@@ -48,6 +32,14 @@ type AnchorShotEnvelope = EnvelopeBase & { role: "anchor"; anchorKind?: VisualAn
 export type ShotAuthorFields = Pick<PlanShot, "sceneId" | "keyframe">;
 type VideoShotEnvelope = EnvelopeBase & ShotAuthorFields & { role?: "shot"; anchorIds?: readonly string[] };
 export type ShotAuthorPatch = ShotAuthorFields & { title?: string; anchorIds?: readonly string[] };
+
+/** 优先用拟定标题，图片和锚可取提示词前缀。其余留空，由渲染层的 shotFallbackTitle 按语言兜底。 */
+export function shotLabel(shot: { title?: string; role?: string; candidate?: { mode?: string; prompt?: string } }): string {
+  const authored = shot.title?.trim() ?? "";
+  if (authored) return authored;
+  const isStill = shot.role === "anchor" || /image/i.test(shot.candidate?.mode ?? "");
+  return isStill ? (shot.candidate?.prompt?.trim().slice(0, 24) ?? "") : "";
+}
 
 export function shotAuthorFields(shot?: ShotAuthorFields): ShotAuthorFields {
   return {

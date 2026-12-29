@@ -1,31 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { focalMmToFov } from './cameraLens'
-import { applyMobilePacket, decodeMobilePacket, encodeMobilePacket, mobilePacketFromValues, MOBILE_PACKET_BYTES, spatialFromMobilePose, type MobilePacket } from './mobileCamera'
+import { applyMobilePacket, mobilePacketFromValues, type MobilePacket } from './mobileCamera'
 
 const ZERO: MobilePacket = { moveX: 0, moveZ: 0, elevation: 0, dPitch: 0, dYaw: 0, dRoll: 0, focalLengthMm: 0, resetPose: 0 }
 const POSE = { position: { x: 0, y: 1.5, z: 0 }, yaw: 0, pitch: 0, roll: 5, fov: 50 }
 
 describe('mobileCamera 包编解码', () => {
-  it('32 字节小端 Float32 往返', () => {
-    const packet: MobilePacket = { ...ZERO, moveX: 0.5, dYaw: -1.25, focalLengthMm: 35, resetPose: 1 }
-    const buffer = encodeMobilePacket(packet)
-    expect(buffer.byteLength).toBe(MOBILE_PACKET_BYTES)
-    expect(decodeMobilePacket(buffer)).toEqual(packet)
-  })
-  it('不足 32 字节返回 null，NaN 归零', () => {
-    expect(decodeMobilePacket(new ArrayBuffer(8))).toBeNull()
-    const buffer = encodeMobilePacket(ZERO)
-    new DataView(buffer).setFloat32(0, Number.NaN, true)
-    expect(decodeMobilePacket(buffer)?.moveX).toBe(0)
-  })
-  it('values 数组与空间位姿转换', () => {
+  it('values 数组转成一包，缺数就不要', () => {
     expect(mobilePacketFromValues([0.5, -1, 0.25, 1, 2, 3, 35, 1])).toEqual({
       moveX: 0.5, moveZ: -1, elevation: 0.25, dPitch: 1, dYaw: 2, dRoll: 3, focalLengthMm: 35, resetPose: 1,
     })
     expect(mobilePacketFromValues([1, 2])).toBeNull()
-    expect(spatialFromMobilePose({ position: { x: 1, y: 2, z: 3 }, yaw: 10, pitch: -4, roll: 2, fov: 50 })).toEqual({
-      position: { x: 1, y: 2, z: 3 }, rotation: { x: -4, y: 10, z: 2 }, fov: 50,
-    })
   })
 })
 

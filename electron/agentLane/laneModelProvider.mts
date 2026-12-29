@@ -7,7 +7,7 @@
 // 随本目录一起死），**不是第二份实现**（P1）。
 import { createAssistantMessageEventStream, createProvider, InMemoryCredentialStore, isContextOverflow, isRecoverableLength, type Api, type AssistantMessage,
   type AssistantMessageEventStream, type Model, type ProviderHeaders, type ProviderResponse, type ProviderStreams,
-  type StreamOptions } from '@earendil-works/pi-ai';
+  type StreamOptions, type TranscriptContext } from '@earendil-works/pi-ai';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.lazy';
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy';
@@ -16,13 +16,15 @@ import { z } from 'zod';
 import type { NomiModelConfig, NomiPricingBasis } from '../shared/agentLane/laneModelConfig.js';
 import { GENERATED_THINKING_LEVELS, type ThinkingLevelMap } from '../shared/modelFacts.generated.js';
 import { LANE_OUTPUT_TRUNCATED_DIAGNOSTIC, LANE_VENDOR_FAILURE_DIAGNOSTIC } from '../shared/agentLane/laneAssistantFault.js';
+import { modelCost } from './laneModelCost.mjs';
+import { fitModelImages } from './laneModelImages.mjs';
 import { BALANCE_CLASSIFIER_MARKER, guardProviderStreams, laneErrorAssistant, withClassifierMarker, type NomiStreamGuard } from './laneProviderGuard.mjs';
 import { observeModelFetch, urlWithoutQuery, type ModelCallRecorder } from '../ai/modelCallFetch.js';
 import { modelCallFailure } from '../ai/runtimeVendorError.js';
 import { VendorRequestError } from '../shared/vendorFailure.js';
 import { describeAgentError } from '../ai/agentError.js';
 import { illegalHeaderRequestError } from '../jsonUtils.js';
-import { logWarn } from '../logging/logger.js';
+import { appVersion, logWarn } from '../logging/logger.js';
 
 export type { NomiStreamGuard } from './laneProviderGuard.mjs';
 
@@ -186,13 +188,13 @@ function truncatedToolCallFailure(message: AssistantMessage, intendedOutputLimit
  */
 function settleTerminal(
   chosen: Pick<Model<Api>, 'api' | 'provider' | 'id'>,
-  start: () => AssistantMessageEventStream,
+  start: () => AssistantMessageEventStream | Promise<AssistantMessageEventStream>,
   settle: (message: AssistantMessage) => AssistantMessage,
 ): AssistantMessageEventStream {
   const output = createAssistantMessageEventStream();
   void (async () => {
     try {
-      const stream = start();
+      const stream = await start();
       let settled: AssistantMessage | undefined;
       for await (const event of stream) {
         if (event.type === 'error') {
@@ -216,19 +218,9 @@ function settleTerminal(
   return output;
 }
 
-/** 每百万 token 的美元价 → pi `ModelCost` 的每百万单价（`calculateCost` 自己除以 1e6）。 */
-function modelCost(config: NomiModelConfig): Model<Api>['cost'] {
-  const pricing = config.tokenPricing;
-  // 没有价目就填零——pi 的类型不给我们「不填」这个选项。零在这里**不是一个断言**，
-  // 是一个占位；真正的断言由 `pricingBasis` 带出去，投影层只信它。
-  if (!pricing) return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-  return {
-    input: pricing.inputPerMTokUsd,
-    output: pricing.outputPerMTokUsd,
-    // 供应商不单列缓存价时，缓存读写就是按输入价结算的——`?? 0` 会把它白送出去。
-    cacheRead: pricing.cacheReadPerMTokUsd ?? pricing.inputPerMTokUsd,
-    cacheWrite: pricing.cacheWritePerMTokUsd ?? pricing.inputPerMTokUsd,
-  };
+/** 按 token 花了多少钱这件事的三态：只看目录里写了什么（为什么不能从算出来的 0 反推，见 `NomiPricingBasis`）。 */
+export function pricingBasisOf(config: Pick<NomiModelConfig, 'tokenPricing' | 'free'>): NomiPricingBasis {
+  return config.tokenPricing ? 'priced' : config.free ? 'free' : 'unpriced';
 }
 
 /**
@@ -262,7 +254,7 @@ export function createNomiModelDescriptor(config: NomiModelConfig): Model<Api> {
     ...(config.thinkingLevelMap
       ? { thinkingLevelMap: config.thinkingLevelMap as Model<Api>['thinkingLevelMap'] } : {}),
     ...(compat ? { compat: compat as Model<Api>['compat'] } : {}),
-    cost: modelCost(config),
+    cost: modelCost(config.tokenPricing),
     // Descriptor maxTokens reflects only the actual wire output cap (4096 default on Anthropic, 0 when undeclared),
     // preventing pi-agent-core from misdiagnosing server-side 4K/8K output limits as context-window overflow.
     contextWindow: config.contextWindow ?? 128_000, maxTokens: declaredOutputCap(config) ?? 0,
@@ -325,6 +317,10 @@ export async function createNomiProvider(input: NomiModelConfig, fetchRequest: t
   const native = protocol.streams();
   const requestOptions = <T extends StreamOptions>(options: T | undefined, recorder: ModelCallRecorder) => ({
     ...options,
+    // 对供应商报的是 Nomi，不是 pi。
+    identity: { userAgent: { custom: `Nomi/${appVersion()}` }, attribution: null },
+    // 等多久算断由我们的看门狗说（`LANE_STREAM_WATCHDOG`）；pi 自己那份数会变成一个请求头发出去。
+    timeoutMs: undefined,
     // pi requires a nonempty constructor key, even for keyless servers. This is
     // NOT a credential: the public null header suppression removes it on wire.
     ...(config.authType === 'none' ? { apiKey: 'nomi-keyless-constructor-only' } : {}),
@@ -382,7 +378,8 @@ export async function createNomiProvider(input: NomiModelConfig, fetchRequest: t
     if (config.authType === 'api-key' && config.apiKey) outgoing.Authorization = config.apiKey;
     return illegalHeaderRequestError(outgoing, { vendorKey: config.providerId, method: 'POST', url: urlWithoutQuery(baseUrl) });
   };
-  const observed = (chosen: Model<Api>, options: StreamOptions | undefined, send: (recorder: ModelCallRecorder) => AssistantMessageEventStream): AssistantMessageEventStream => {
+  const observed = (chosen: Model<Api>, context: TranscriptContext, options: StreamOptions | undefined,
+    send: (recorder: ModelCallRecorder, context: TranscriptContext) => AssistantMessageEventStream): AssistantMessageEventStream => {
     const recorder = observeModelFetch(fetchRequest, { modelId: config.modelId, knownSecrets: config.apiKey ? [config.apiKey] : [] });
     const settle = (message: AssistantMessage) => withVendorFailure(message, config.providerId, recorder);
     // 头里有发不出去的字符：一个字节都不出本机，把守卫的结构化失败记成这次调用的事实（文本任务 / 编译器读同一份留证），
@@ -393,14 +390,14 @@ export async function createNomiProvider(input: NomiModelConfig, fetchRequest: t
       return settleTerminal(chosen, () => { throw new Error(HEADER_GUARD_TEXT); }, settle);
     }
     const intendedLimit = options?.maxTokens ?? chosen.maxTokens;
-    return settleTerminal(chosen, () => send(recorder), (message) =>
+    return settleTerminal(chosen, async () => send(recorder, await fitModelImages(context)), (message) =>
       withVendorFailure(truncatedToolCallFailure(message, intendedLimit, chosen.contextWindow) ?? message, config.providerId, recorder));
   };
   const base: ProviderStreams = {
-    stream: (chosen, context, options) => observed(chosen, options, (recorder) =>
-      native.stream(sdkModelForCall(chosen, streamPicksReasoning(options)), context, requestOptions(options, recorder))),
-    streamSimple: (chosen, context, options) => observed(chosen, options, (recorder) =>
-      native.streamSimple(sdkModelForCall(chosen, true), context, requestOptions(options, recorder))),
+    stream: (chosen, context, options) => observed(chosen, context, options, (recorder, fitted) =>
+      native.stream(sdkModelForCall(chosen, streamPicksReasoning(options)), fitted, requestOptions(options, recorder))),
+    streamSimple: (chosen, context, options) => observed(chosen, context, options, (recorder, fitted) =>
+      native.streamSimple(sdkModelForCall(chosen, true), fitted, requestOptions(options, recorder))),
   };
   const streams = guard ? guardProviderStreams(base, guard) : base;
   const provider = createProvider({
@@ -412,6 +409,5 @@ export async function createNomiProvider(input: NomiModelConfig, fetchRequest: t
         : credential?.key ? { auth: { apiKey: credential.key, headers }, source: 'Nomi memory credential' } : undefined,
     } },
   });
-  const pricingBasis: NomiPricingBasis = config.tokenPricing ? 'priced' : config.free ? 'free' : 'unpriced';
-  return { provider, model, credentials, pricingBasis };
+  return { provider, model, credentials, pricingBasis: pricingBasisOf(config) };
 }

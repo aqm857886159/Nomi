@@ -19,6 +19,7 @@ vi.mock("../assets/localAssetFile", async (importOriginal) => ({
   readNomiLocalAsset: () => ({ bytes: PNG }),
 }));
 
+import { laneInputMessage } from "../shared/agentLane/laneInputMessage";
 import { createDesktopLaneInput } from "./laneDesktopInput";
 import { callModelOnce } from "./laneModelCall.mjs";
 import { nomiModelConfigFor } from "../ai/vendorModelConnection";
@@ -48,7 +49,7 @@ async function sendWithImage(model: Model, protocol: UpstreamProtocol): Promise<
     const context = { approvalPolicy: { mode: "request" as const }, attachments: [{ assetId: "photo", version: 1 }] };
     const input = createDesktopLaneInput({ projectId: "vision-fixture", capture: () => context, activate: () => undefined,
       prepare: async (captured) => captured, model: () => ({ model, kind: config.kind }) });
-    const content = await input.providerContent({ role: "nomi.input", content: "这张图里有什么？", timestamp: 1, context } as never);
+    const content = await input.providerContent(laneInputMessage("这张图里有什么？", context));
     const { message } = await callModelOnce({ model: config, fetch: globalThis.fetch, content: content as never, signal: new AbortController().signal });
     expect(message.stopReason).toBe("stop");
     expect(server.requests).toHaveLength(1);

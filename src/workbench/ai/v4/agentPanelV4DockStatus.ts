@@ -1,7 +1,7 @@
 // Agent 面板 v4 · 收起坞的**状态词表**与它的派生（2026-09-06 用户改：收起态回到 Nomi logo）。
 //
 // 为什么单独一个文件：收起后 logo 上叠的那一格是一个**判断**（宿主真相 → 用户该不该看一眼），
-// 不是一段长相。把它留在组件里，就只能靠截图证明；单独放这里，「有一条待确认时 logo 冒几号角标」
+// 不是一段长相。把它留在组件里，就只能靠截图证明；单独放这里，「有一条待确认时入口怎么说」
 // 这件事有单测钉着，而组件只负责画。
 //
 // 词表只有一份 owner（R14.1）：`V4DockStatus`。`residentActivity` 那个 store 是**另一个**面
@@ -10,15 +10,9 @@
 import React from 'react'
 
 /**
- * 五档**注意力状态**。注意它们各自的注释说的是「宿主那边发生了什么」，**不是「角标长什么样」**：
- * 长相由顶栏 Nomi 入口（ShellNomiEntry → 品牌组件 NomiAgentFace）画
- * （src/ui/app-shell/shell/nomiEntryLook.ts 的 `nomiEntryLook` 是唯一映射，和胶囊 / 角标判定放在一起）：idle = 空闲脸、running = 变圆转弧、needs-confirm（且有条数）= 胶囊、
- * done = 轻跳眯眼笑、failed = 歪倒加 danger 点；未读是叠在上面的那颗点，不是第六个词。这五个词另进 tooltip 那句人话与
- * `data-agent-dock-status`。
- *
- * （这条注释本身是 2026-09-07 修的：它原来写着「done = 短暂一个勾」「failed = 警示角标」，
- * 而那两种图形从来没被实现过——一份描述不存在长相的注释，就是下一个人照着画出第三、第四种
- * 图形的入口，也正是 R14.1 要横扫的「同一件事两份定义」。）
+ * 五档**注意力状态**。各自的注释说的是「宿主那边发生了什么」，不是「长什么样」：长相只由
+ * `NomiAgentFigure` 画（哪档对哪个姿势，唯一映射是 src/ui/app-shell/shell/nomiEntryLook.ts 的 `nomiEntryLook`）。
+ * 这五个词另进旁边那句人话与 `data-agent-dock-status`。
  */
 export type V4DockStatus =
   /** 没在跑、没在等、也没刚出事。 */
@@ -95,23 +89,26 @@ export function dockStatusLabel(status: V4DockStatus, pendingCount: number, labe
  * 掐表在这个 hook 里、判断在 `resolveDockStatuses` 里：前者只有真实运行时才有意义，后者是纯函数、有单测。
  */
 export function useV4DockStatus({
+  conversation,
   running,
   pendingCount,
   failed,
 }: {
+  /** 说的是哪一段对话：「刚做完」只属于跑完的那一段，切到别的对话不带过去。 */
+  conversation: string
   running: boolean
   pendingCount: number
   failed: boolean
 }): V4DockStatuses {
-  const [justFinished, setJustFinished] = React.useState(false)
-  const wasRunning = React.useRef(running)
+  const [finishedIn, setFinishedIn] = React.useState<string | null>(null)
+  const runningIn = React.useRef(running ? conversation : null)
   React.useEffect(() => {
-    const finished = wasRunning.current && !running
-    wasRunning.current = running
+    const finished = runningIn.current === conversation && !running
+    runningIn.current = running ? conversation : null
     if (!finished) return undefined
-    setJustFinished(true)
-    const timer = setTimeout(() => setJustFinished(false), V4_DOCK_DONE_HOLD_MS)
+    setFinishedIn(conversation)
+    const timer = setTimeout(() => setFinishedIn(null), V4_DOCK_DONE_HOLD_MS)
     return () => clearTimeout(timer)
-  }, [running])
-  return resolveDockStatuses({ running, pendingCount, failed, justFinished })
+  }, [conversation, running])
+  return resolveDockStatuses({ running, pendingCount, failed, justFinished: finishedIn === conversation })
 }

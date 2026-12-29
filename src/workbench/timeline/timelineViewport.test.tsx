@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TooltipProvider } from '../../design/tooltip'
 import { createTimelineHistory } from '../history/historyMiddleware'
 import { useWorkbenchStore } from '../workbenchStore'
-import { PREVIEW_TEXT_EDIT_EVENT } from '../preview/previewExportRequest'
+import { PREVIEW_TEXT_EDIT_EVENT, takePreviewTextEdit } from '../preview/previewExportRequest'
 import { installShortcutSurfaceTracker, resetShortcutSurfaceForTest } from '../shortcutSurface'
 import { createDefaultTimeline } from './kernel/timelineSavedForm'
 import { dispatchTimelineShortcut } from './timelineShortcuts'
@@ -48,7 +48,7 @@ beforeEach(() => {
   installShortcutSurfaceTracker(window)
   const timeline = createDefaultTimeline()
   timeline.scale = 1
-  timeline.textClips = [{ id: 't1', text: '字幕', style: 'subtitle', startFrame: 0, endFrame: 30 }] as typeof timeline.textClips
+  timeline.textClips = [{ id: 't1', text: '字幕', style: 'caption', startFrame: 0, endFrame: 3600 }]
   useWorkbenchStore.setState({ timeline, timelineHistory: createTimelineHistory(), selectedTimelineClipIds: [], timelinePlayheadFrame: 0 })
 })
 afterEach(() => {
@@ -81,7 +81,7 @@ describe('timeline viewport', () => {
     put(scroller, { scrollLeft: 1500, clientWidth: 600 })
     const content = scroller.firstElementChild as HTMLElement
     content.getBoundingClientRect = () => ({ left: -scroller.scrollLeft }) as DOMRect
-    useWorkbenchStore.setState({ timelinePlayheadFrame: 1800 })
+    act(() => { store().setTimelinePlayhead(1800) })
     const onScreen = () => 1800 * store().timeline.scale - scroller.scrollLeft
     for (let press = 0; press < 3; press += 1) act(() => zoomListeners.forEach((listener) => listener(1)))
     expect(store().timeline.scale).toBeCloseTo(1.953)
@@ -110,6 +110,11 @@ describe('timeline viewport', () => {
     put(scroller, { scrollLeft: 0, clientWidth: 300 })
     act(() => { store().setTimelinePlayhead(500) })
     expect(scroller.scrollLeft).toBe(492)
+    const content = scroller.firstElementChild as HTMLElement
+    content.getBoundingClientRect = () => ({ left: -scroller.scrollLeft }) as DOMRect
+    act(() => { store().setTimelinePlayhead(4000) })
+    expect(store().timelinePlayheadFrame).toBe(3600)
+    expect(scroller.scrollLeft).toBe(3592)
   })
 
   it('the system zoom keys move only the visible panel', () => {
@@ -131,7 +136,7 @@ describe('timeline viewport', () => {
   it('double-clicking a caption asks the preview to edit it', () => {
     const host = mount(true)
     const asked: string[] = []
-    const listen = (event: Event) => asked.push((event as CustomEvent<string>).detail)
+    const listen = () => { asked.push(takePreviewTextEdit()) }
     window.addEventListener(PREVIEW_TEXT_EDIT_EVENT, listen)
     act(() => { host.querySelector('[data-text-clip-id="t1"]')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })) })
     window.removeEventListener(PREVIEW_TEXT_EDIT_EVENT, listen)

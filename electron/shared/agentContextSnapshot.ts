@@ -59,11 +59,28 @@ export type AgentContextHandle = Readonly<{
   /** Revision observed at capture time, normalized to a wire string. */
   revision: string
   locator?: AgentContextLocator
+  /** Exact result the user chose on a canvas subject. Never a URL or an authority. */
+  canvasResult?: Readonly<{ resultId: string; versionNo: number }>
   display: AgentContextDisplay
   intentRole: AgentContextIntentRole
   /** Forward-compatible, display-only domain extensions. */
   extensions?: Readonly<Record<string, unknown>>
 }>
+
+export type CanvasResultSubject = Pick<AgentContextHandle, 'targetId' | 'revision'>
+  & Required<Pick<AgentContextHandle, 'canvasResult'>>
+
+/** The lifecycle's resultIdentity may fall back to media URLs or text. Use only the actual id. */
+export function isCanvasResultId(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= 160 && !/[\s:/\\\p{Cc}]/u.test(value)
+}
+
+export function isCanvasResult(value: unknown): value is CanvasResultSubject['canvasResult'] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const { resultId, versionNo } = value as Record<string, unknown>
+  return Object.keys(value).length === 2 && isCanvasResultId(resultId)
+    && typeof versionNo === 'number' && Number.isSafeInteger(versionNo) && versionNo > 0
+}
 
 export type AgentContextSnapshot = Readonly<{
   version: typeof AGENT_CONTEXT_SNAPSHOT_VERSION
@@ -188,6 +205,7 @@ type CompactContextHandle = {
   revision: string
   intentRole: AgentContextIntentRole
   display: { title: string; subtitle?: string }
+  canvasResult?: AgentContextHandle['canvasResult']
   locator?: AgentContextLocator
 }
 
@@ -217,9 +235,12 @@ type PreparedHandle = Readonly<{
   title: string
   subtitle: string | undefined
   locator: AgentContextLocator | undefined
+  canvasResult?: AgentContextHandle['canvasResult']
 }>
 
 function prepareHandle(handle: AgentContextHandle, named: ReadonlySet<string>, selectionCache: Map<readonly string[], readonly string[]>): PreparedHandle {
+  const canvasResult = handle.kind === 'canvasNode' && handle.intentRole === 'subject' && isCanvasResult(handle.canvasResult)
+    ? handle.canvasResult : undefined
   return {
     handle,
     id: compactText(handle.id, 160),
@@ -227,7 +248,10 @@ function prepareHandle(handle: AgentContextHandle, named: ReadonlySet<string>, s
     revision: compactText(handle.revision, 96),
     title: compactText(handle.display.title, 160),
     subtitle: handle.display.subtitle ? compactText(handle.display.subtitle, 160) : undefined,
-    locator: handle.locator ? compactLocator(handle.locator, named, selectionCache) : undefined,
+    canvasResult,
+    // A pinned version has one self-locator, not the old repeated copy of the entire selection.
+    locator: canvasResult ? { type: 'canvasSelection', nodeIds: [handle.targetId] }
+      : handle.locator ? compactLocator(handle.locator, named, selectionCache) : undefined,
   }
 }
 
@@ -237,7 +261,7 @@ function prepareHandle(handle: AgentContextHandle, named: ReadonlySet<string>, s
  * detail to stay inside the hard context budget.
  */
 function compactHandle(prepared: PreparedHandle, detail: ProjectionDetail): CompactContextHandle {
-  const tight = detail.tightIdentity
+  const tight = detail.tightIdentity && !prepared.canvasResult
   return {
     id: clipText(prepared.id, tight ? 64 : 160),
     kind: prepared.handle.kind,
@@ -248,6 +272,9 @@ function compactHandle(prepared: PreparedHandle, detail: ProjectionDetail): Comp
       title: clipText(prepared.title, detail.titleLimit),
       ...(detail.subtitle && prepared.subtitle ? { subtitle: prepared.subtitle } : {}),
     },
+    ...(prepared.canvasResult ? { canvasResult: {
+      resultId: prepared.canvasResult.resultId, versionNo: prepared.canvasResult.versionNo,
+    } } : {}),
     ...(prepared.locator ? { locator: prepared.locator } : {}),
   }
 }
@@ -413,6 +440,7 @@ export function projectAgentContextSnapshot(snapshot: AgentContextSnapshot | und
   return { text: `${header}${body}`, total, listed, listedHandles: rows, omitted: total - listed, truncated: listed < total }
 }
 
+/** @internal 只给测试用 */
 export function formatAgentContextSnapshot(snapshot: AgentContextSnapshot | undefined): string {
   return projectAgentContextSnapshot(snapshot).text
 }

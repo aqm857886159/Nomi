@@ -414,88 +414,37 @@ export class ProviderAdapterCertificationCoordinator {
     return "schedule";
   }
 
-  async executeSubmission(input: {
+  /**
+   * 一条模式的格式检查，整件在本机做完、没有东西交给供应商，所以账上只有「查完了，结果是什么」这一笔：查到一半被关掉什么也没留下，
+   * 下次照样能查。先写「正在提交」再查的话，中断一次就会被当成「可能已经交出去了」永久停住。
+   * 早期版本真交出去过、没有下文的记录还在账上，照旧停在那里等人处理。
+   */
+  async executeSelfCheck(input: {
     runId: string;
     operationKey: string;
     modelKey: string;
     taskKind: CertificationModeOperation["taskKind"];
     attempt: number;
-    beforeSubmit?: () => void;
-    execute: (onRemoteTaskAccepted: (remoteTaskId: string) => void) => Promise<AdapterVerificationResult>;
-    reconcile?: (remoteTaskId: string) => Promise<AdapterVerificationResult>;
+    beforeCheck: () => void;
+    execute: () => Promise<AdapterVerificationResult>;
     reuse: (operation: CertificationModeOperation) => AdapterVerificationResult;
   }): Promise<AdapterVerificationResult> {
-    let operation = this.ledger.getByRunId(input.runId);
+    const { runId, operationKey, modelKey, taskKind, attempt } = input;
+    const operation = this.ledger.getByRunId(runId);
     if (!operation) throw new Error("Certification operation ledger entry is missing");
-    const modeIdentity = certificationModeIdentity(input.modelKey, input.taskKind);
-    const existingIndex = operation.modeOperationKeys[modeIdentity];
-    let mode = existingIndex ? operation.modeOperations[existingIndex.operationKey] : undefined;
-    let result: AdapterVerificationResult;
-    if (mode?.submissionState === "unknown" || mode?.submissionState === "submitted") {
-      // 历史落盘、本次改动之前就停在 submitting/unknown 的 run 走这条恢复路径——
-      // 不是这次超时新写的，别跟着下面「自检不确定」那族一起删。
-      if (!mode.remoteTaskId || !input.reconcile) {
-        this.markSubmissionUnknown(input.runId, mode.remoteTaskId ? "submission_unknown" : "submission_reconcile_unavailable");
-        throw new AdapterReconciliationRequiredError();
-      }
-      if (mode.submissionState === "unknown") {
-        operation = this.ledger.markReconciled(input.runId, {
-          operationKey: mode.operationKey,
-          remoteTaskId: mode.remoteTaskId,
-          expectedRevision: operation.revision,
-          now: this.now(),
-        });
-        mode = operation.modeOperations[mode.operationKey];
-      }
-      result = await input.reconcile(mode.remoteTaskId!);
-    } else if (mode?.submissionState === "settled" && input.attempt <= mode.attempt) {
-      result = input.reuse(mode);
-    } else {
-      input.beforeSubmit?.();
-      operation = this.ledger.markSubmitting(input.runId, {
-        operationKey: input.operationKey,
-        modelKey: input.modelKey,
-        taskKind: input.taskKind,
-        attempt: input.attempt,
-        providerIdempotency: operation.providerIdempotency,
-        expectedRevision: operation.revision,
-        now: this.now(),
-      });
-      this.syncRunOperationState(input.runId, operation);
-      result = await input.execute((remoteTaskId) => {
-        const fresh = this.ledger.getByRunId(input.runId);
-        const freshMode = fresh?.modeOperations[input.operationKey];
-        if (!fresh || !freshMode) throw new Error("Certification mode disappeared before remote checkpoint");
-        if (freshMode.submissionState === "submitted" && freshMode.remoteTaskId === remoteTaskId) return;
-        const submitted = this.ledger.markSubmitted(input.runId, {
-          operationKey: input.operationKey,
-          remoteTaskId,
-          expectedRevision: fresh.revision,
-          now: this.now(),
-        });
-        this.syncRunOperationState(input.runId, submitted);
-      });
+    const index = operation.modeOperationKeys[certificationModeIdentity(modelKey, taskKind)];
+    const previous = index ? operation.modeOperations[index.operationKey] : undefined;
+    if (previous && ["submitting", "submitted", "unknown"].includes(previous.submissionState)) {
+      this.markSubmissionUnknown(runId, previous.remoteTaskId ? "submission_unknown" : "submission_reconcile_unavailable");
+      throw new AdapterReconciliationRequiredError();
     }
-    operation = this.ledger.getByRunId(input.runId)!;
-    mode = operation.modeOperations[input.operationKey] || operation.modeOperations[operation.modeOperationKeys[modeIdentity]?.operationKey];
-    if (!mode) throw new Error("Certification mode operation is missing after verification");
-    // 自检不向上游提交任何东西，所以**不可能**留下一个「不知道有没有落地」的远端任务：
-    // 「提交状态未知 → 需要对账」那一整族分支随付费验证一起删了（P1，无并行版）。
-    // 「execute 超时就判 uncertain → reconciling」的 catch 分支已删（2026-09-22，P1 补删
-    // d76745ec6 漏掉的一半）：唯一调用者（ProviderAdapterService 的 Model self-check）
-    // 从未真的需要它，判据恒 false，是死代码——超时就让错误原样往上抛，由调用方按
-    // 「自检超时 = 干净 failed/timed_out」处理，不再经这里包装成「不确定」。
-    // ledger 的 markUnknown/markSubmitted 仍然保留，但只服务于上面「本次改动之前」
-    // 落盘、仍停在 submitting/unknown 的历史 run 的恢复路径。
-    if (mode.submissionState === "submitting" || mode.submissionState === "submitted") {
-      operation = this.ledger.markSettled(input.runId, {
-        operationKey: mode.operationKey,
-        expectedRevision: operation.revision,
-        result: settledResultFromVerification(result),
-        now: this.now(),
-      });
-      this.syncRunOperationState(input.runId, operation);
-    }
+    if (previous?.submissionState === "settled" && attempt <= previous.attempt) return input.reuse(previous);
+    input.beforeCheck();
+    const result = await input.execute();
+    this.syncRunOperationState(runId, this.ledger.recordLocalCheck(runId, {
+      operationKey, modelKey, taskKind, attempt, settledResult: settledResultFromVerification(result),
+      expectedRevision: this.ledger.getByRunId(runId)!.revision, now: this.now(),
+    }));
     return result;
   }
 

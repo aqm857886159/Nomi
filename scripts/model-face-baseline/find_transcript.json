@@ -1,0 +1,55 @@
+{
+  "aliasBoundInput": {
+    "operation": "find_transcript"
+  },
+  "alsoCovers": null,
+  "contractId": "transcript.read",
+  "description": "Search cached transcripts for spoken phrases and frame ranges. Locating when a phrase is spoken. Not for paging dialogue (read_transcript) or media files (search_media).",
+  "effect": "read",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "query": "price"
+      },
+      "when": "Find spoken phrase:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 30000
+  },
+  "internalGroup": "media",
+  "mcpGuidelines": [
+    "Read before you write: use only IDs read in this conversation."
+  ],
+  "mcpTransportFields": null,
+  "name": "find_transcript",
+  "nextAction": "none",
+  "profileReason": null,
+  "profiles": null,
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "maxMatches": {
+        "description": "Max matches (default 20).",
+        "maximum": 50,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "query": {
+        "description": "Spoken phrase/keyword.\nmaxLength=200.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "sourceAssetId": {
+        "description": "Asset id (search_media; omit for primary).\nmaxLength=160.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "type": "object"
+  }
+}

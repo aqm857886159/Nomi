@@ -4,6 +4,7 @@ import {
   type ReferenceLinkPolicy,
 } from './assetLocalization'
 import { localizeAssetsForVendor, resolveAssetIngestionWithFallback } from './assetLocalization'
+import { isUnreachableOwnFile } from './assetIngestionRegistry'
 import { decryptApiKeyRecord, type ApiKeyRecord } from './secrets'
 import { readAutomationPolicySettings, type AutomationPolicySettings } from '../settings/automationPolicySettings'
 import { probeProviderLink } from '../assets/providerMediaFetch'
@@ -16,10 +17,10 @@ type AssetCatalog = {
   apiKeysByVendor: Record<string, ApiKeyRecord>
 }
 
-/** 探测使用这次生成所选连接的线路。 */
+/** 探测使用这次生成所选连接的线路；目标服务商取不回自己文件的，它给的链接不用探，直接当失效。 */
 export function referenceLinkPolicy(target: Pick<Vendor, 'key' | 'network'>): ReferenceLinkPolicy {
   return {
-    probe: (url) => probeProviderLink(url, { providerNetwork: target.network }),
+    probe: async (url) => isUnreachableOwnFile(target.key, url) ? "dead" : probeProviderLink(url, { providerNetwork: target.network }),
   }
 }
 
@@ -49,12 +50,13 @@ export function localizeForSend(...args: Parameters<typeof localizeAssetsForVend
   return outsidePaidDispatch(() => localizeAssetsForVendor(...args))
 }
 
-export function assetIngestionResolver(vendor: Vendor, catalog: AssetCatalog, operationIngestion?: AssetIngestion): IngestionResolver {
-  return (mediaKind) => resolveAssetIngestionWithFallback(
-    vendor,
-    catalog.vendors,
-    (key) => decryptApiKeyRecord(catalog.apiKeysByVendor[key]),
-    mediaKind,
-    operationIngestion,
-  )
+export function assetIngestionResolver(vendor: Vendor, source: AssetCatalog | (() => AssetCatalog), operationIngestion?: AssetIngestion): IngestionResolver {
+  // 到真正有本地素材时才读。一次本地化里的图、视频共用这一次，不跨请求。
+  let current: AssetCatalog | undefined
+  return (mediaKind) => {
+    const catalog = current ??= typeof source === 'function' ? source() : source
+    return resolveAssetIngestionWithFallback(
+      vendor, catalog.vendors, (key) => decryptApiKeyRecord(catalog.apiKeysByVendor[key]), mediaKind, operationIngestion,
+    )
+  }
 }

@@ -54,6 +54,8 @@ export function mediaImportRejectionMessage(fileName: string, rejection: MediaIm
         size: formatMediaBytes(rejection.fileBytes),
         free: formatMediaBytes(rejection.freeBytes),
       })
+    case 'decode-failed':
+      return i18n.t('assetLibrary.rejectedDecode', { name })
     case 'over-hard-cap':
       return i18n.t('assetLibrary.rejectedOverHardCap', {
         name,
@@ -61,6 +63,8 @@ export function mediaImportRejectionMessage(fileName: string, rejection: MediaIm
         cap: formatMediaBytes(rejection.capBytes),
         because: rejection.because,
       })
+    case 'unreadable-photo':
+      return i18n.t('assetLibrary.rejectedUnreadablePhoto', { name })
   }
 }
 

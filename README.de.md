@@ -59,7 +59,7 @@
 ## Auf einen Blick
 
 - **Was es ist:** ein Desktop-KI-Videocanvas auf Profi-Niveau. Zerlege eine Geschichte in Einstellungen, plane 3D-Kamerafahrten, generiere Keyframes und Video pro Einstellung, ordne Clips auf einer Mehrspur-Timeline an und exportiere als MP4.
-- **Preis:** Nomi selbst ist kostenlos — kein Nomi-Konto und keine Abo-Gebühr. Verbinde deinen eigenen API-Key (BYOK) oder ein Pay-as-you-go-Konto (wie das integrierte APIMart), sieh eine Kostenschätzung *vor* dem Ausgeben (`spendConfirmGrant`) und bezahle nur den von dir gewählten Modellkanal.
+- **Preis:** Nomi selbst ist kostenlos — kein Nomi-Konto und keine Abo-Gebühr. Verbinde deinen eigenen API-Key (BYOK) oder ein Pay-as-you-go-Konto (wie das integrierte APIMart), sieh eine Kostenschätzung *vor* dem Ausgeben und bezahle nur den von dir gewählten Modellkanal. Jede Ausgabe braucht deine Zustimmung, und gesendet wird genau das, was du freigegeben hast.
 - **120+ Modelle & eigenes Routing:** 125 integrierte Modelle darunter Seedance 2.5, Kling 3.0 / 4.0, Veo 3.1, Wan 3.0, MiniMax H3 / H3 Max, MAGI-2, HappyWan, Nano Banana 3 & 2, GPT Image 2.6, Seedream 5.0 / 5.5 und Suno V6 — über integriertes APIMart, Kie.ai, Volcano Engine, ModelScope, RunningHub, beliebige OpenAI-kompatible Relays sowie den Import lokaler oder Cloud-basierter ComfyUI-Workflows.
 - **Agenten & MCP:** integrierte Canvas-Agent-Orchestrierung sowie ein lokaler MCP-Server, mit dem Claude Code, Codex, Cursor, Claude Desktop und WorkBuddy Einstellungen skripten, Projekte prüfen und Workflows mit Bestätigung pro Stapel sicher steuern können.
 - **Local-first & transparente Diagnose:** Kein Nomi-Konto erforderlich; Projekte, Prompts und verschlüsselte API-Keys bleiben lokal auf deinem Datenträger. Grundlegende anonyme Absturz- und Zustandsdiagnosen werden vor dem Senden in der App angekündigt (je nach Region starten sie aktiviert oder als Opt-in) und können jederzeit unter **Settings → General → Privacy & diagnostics** deaktiviert werden. API-Keys, deine Dateien, Bilder und Videos werden niemals erfasst.
@@ -149,7 +149,7 @@ Sponsoren helfen dabei, Nomi kostenlos und Open Source zu halten. Ein Sponsoring
 
 <img src="docs/assets/readme/en/price.webp" alt="Der Schätzungs-Chip und Tooltip neben dem Senden-Button" width="100%" />
 
-- **Kostenvorschau *vor* dem Ausgeben & Sample-Modus:** der Senden-Button zeigt eine Schätzung vorab für unterstützte APIMart-Modelle (umschaltbar zwischen Credits, CNY oder USD; abgesichert durch stapelweise `spendConfirmGrant`-Bestätigung, damit nichts stillschweigend abgebucht wird), und der **Sample-Modus (Sample Mode)** (etwa `Seedance 2.5` Sample mode) lässt dich zuerst einen günstigen 480p-Entwurf testen, bevor du mit einem Klick auf 1080p HD hochstufst.
+- **Kostenvorschau *vor* dem Ausgeben & Sample-Modus:** der Senden-Button zeigt eine Schätzung vorab für unterstützte APIMart-Modelle (umschaltbar zwischen Credits, CNY oder USD; jede Ausgabe braucht deine Zustimmung, und gesendet wird genau das, was du freigegeben hast), und der **Sample-Modus (Sample Mode)** (etwa `Seedance 2.5` Sample mode) lässt dich zuerst einen günstigen 480p-Entwurf testen, bevor du mit einem Klick auf 1080p HD hochstufst.
 
 <img src="docs/assets/readme/en/agent.webp" alt="Das Berechtigungsmenü des Agenten: Ask first und Auto-run" width="100%" />
 
@@ -265,7 +265,7 @@ Einen Fehler gefunden? Der Code ist offen — sende den Fehler und den [Issue-Fi
 
 ## Entwickler
 
-Erfordert Node.js 22+ und pnpm.
+Erfordert Node.js 24.15+ und pnpm.
 
 ```bash
 git clone https://github.com/aqm857886159/Nomi.git

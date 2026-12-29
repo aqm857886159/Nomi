@@ -1,4 +1,4 @@
-// 整库类型检查实际编译哪些 tsconfig 的唯一正本（scripts/typecheck.mjs、scripts/check-test-types.mjs、推送前的选择器都从这里读）。
+// 整库类型检查实际编译哪些 tsconfig 的唯一正本（scripts/typecheck.mjs、scripts/check-test-types.mjs、推送前门岗与合并树核验都从这里读）。
 // 2026-10-09 复审：推送前选择器曾手写一份目录清单，选中的文件有一大半根本没有任何 tsc program 编译——选择范围和实际执行脱节。
 export const TYPECHECK_PROJECTS = Object.freeze({
   app: 'tsconfig.app.json',
@@ -11,5 +11,8 @@ export const TYPECHECK_PROJECTS = Object.freeze({
   nativeTest: 'tests/agent-runtime/tsconfig.json',
 })
 
-/** 配置文件本身与它们 extends 的公共配置：改了就等于改了所有 program 的编译选项。 */
-export const TYPECHECK_SHARED_CONFIGS = Object.freeze(['tsconfig.json', 'tsconfig.base.json'])
+/**
+ * 改动里的文件会不会影响类型检查结果。不看 import 图：任何代码 / JSON 文件（含 tsconfig、package.json、棘轮基线）和锁文件都算，
+ * 算上就五份全跑（全套约十几秒）。少一套「这次挑哪几份」的判据，也就没有漏挑。推送前门岗和合并树核验共用这一条。
+ */
+export const TYPECHECK_INPUT = /\.(?:[cm]?[jt]sx?|json)$|(?:^|\/)pnpm-lock\.yaml$/

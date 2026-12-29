@@ -13,11 +13,12 @@
 // - 每次请求带超时，超时即 reject 并清理 pending（绝不无限挂——这正是要根治的「卡死」）。
 //   超时从请求到达起算，排队时间也算在内。
 // - 付费确认走它时：confirmed=true 只可能来自渲染层那条 reply（真人点确认后由 preload 发），
-//   外部 MCP 进程够不到这条 IPC，故「真人确认才铸令牌」的信任边界不破（见 spendGrant.ts）。
+//   外部 MCP 进程够不到这条 IPC，故「真人确认才花钱」的信任边界不破。
 import { captureRendererObserver } from './rendererRequestObservation'
 import { ipcMain, type WebContents } from 'electron'
 import { assertTrustedFireAndForget, assertTrustedSender } from '../ipcSenderGuard'
 import { logWarn } from '../logging/logger'
+import type { ToolInputIssue } from '../shared/agentLane/toolInputIssues'
 import type { CapabilityApplyReply } from '../shared/capabilityApplyReply'
 
 const CAPABILITY_APPLY_CHANNEL = 'nomi:capability:apply'
@@ -36,9 +37,12 @@ export class RendererUnavailableError extends Error {
 }
 
 class RendererApplyError extends Error {
-  constructor(message: string) {
+  readonly code?: string
+  readonly details?: Readonly<{ issues: readonly ToolInputIssue[] }>
+  constructor(message: string, rejected?: readonly ToolInputIssue[]) {
     super(message)
     this.name = 'RendererApplyError'
+    if (rejected?.length) Object.assign(this, { code: 'capability_input_invalid', details: { issues: rejected } })
   }
 }
 
@@ -227,7 +231,7 @@ function ensureIpcListeners(): void {
     else if ('unavailable' in payload) entry.reject(new RendererUnavailableError('Nomi 界面这时没有挂好处理器，这一步没有执行'))
     else {
       const message = payload.error || '渲染层处理失败'
-      entry.reject(payload.projectNotOpen ? new ProjectNotOpenInWindowError(message) : new RendererApplyError(message))
+      entry.reject(payload.projectNotOpen ? new ProjectNotOpenInWindowError(message) : new RendererApplyError(message, payload.rejected))
     }
   })
 }

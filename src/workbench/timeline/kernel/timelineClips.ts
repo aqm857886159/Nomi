@@ -1,8 +1,8 @@
 import { refusalText, type RefusalCode, type RefusalFacts } from '../../../../electron/shared/timeline/timelineOperations'
 import { resolveClipAudio } from '../clipAudio'
-import { trackAccepts, type TimelineClip, type TimelineState, type TimelineTextClip, type TimelineTrack, type TimelineTransition } from '../timelineTypes'
+import { BACKDROP_TRACK_ID, pictureRows, soundRows, underRows, UNDER_TRACK_ID, type TimelineClip, type TimelineRowTarget, type TimelineState, type TimelineTextClip, type TimelineTrack, type TimelineTransition } from '../timelineTypes'
 import type { ShotsChanged } from './timelineFollow'
-import { nearestLegalStart, withClipStartFrame } from './timelineGeometry'
+import { lastEndOf, nearestLegalStart, type Span } from './timelineGeometry'
 import { freeId, isFrame, isInteger, type TimelineDiagnostic } from './timelineInspect'
 
 // 操作规则共用的几步：找到那一段，找不到就拒绝并说清有哪些；换掉一段；改它露出来的范围。
@@ -55,19 +55,54 @@ export function requireDelta(value: number): void {
 export const withTrackClips = (timeline: KeptTimeline, trackId: string, clips: Kept<TimelineClip>[]): KeptTimeline =>
   ({ ...timeline, tracks: timeline.tracks.map((track) => track.id === trackId ? { ...track, clips } : track) })
 
-/** 音频放在目标起点不改：先试原轨/指定轨，再试其余空闲音轨，都占着就新开音轨（place 与 paste 共用）。 */
-export function placeAudioClip(timeline: KeptTimeline, clip: Kept<TimelineClip>, startFrame: number, preferredTrackId?: string, path = 'operation.clips'): KeptTimeline {
-  const duration = clip.endFrame - clip.startFrame
-  const added = withClipStartFrame(clip, startFrame)
-  const audioTracks = timeline.tracks.filter((track) => track.type === 'audio' && trackAccepts(track, 'audio'))
-  const preferred = preferredTrackId ? audioTracks.find((track) => track.id === preferredTrackId) : undefined
-  const fallback = preferred ?? audioTracks[0]
-  if (!fallback) refuse('track_not_found', path, 'No track takes audio clips')
-  const candidates = [fallback, ...audioTracks.filter((track) => track.id !== fallback.id)]
-  const free = candidates.find((track) => nearestLegalStart(track.clips, duration, startFrame) === startFrame)
-  if (free) return withTrackClips(timeline, free.id, [...free.clips, added])
-  const id = freeId(new Set([...timeline.tracks.map((item) => item.id), ...(timeline.unseen ?? [])]), 'audioTrack')
-  return { ...timeline, tracks: [...timeline.tracks, { id, type: 'audio', label: fallback.label, clips: [added] }] }
+/** 只改主行：一镜接一镜的那一行往前收、往后让，别的行由 followShots 跟。 */
+export function mapMainRow(timeline: KeptTimeline, change: (clip: Kept<TimelineClip>) => Kept<TimelineClip>): KeptTimeline {
+  const main = pictureRows(timeline)[0]
+  return main ? withTrackClips(timeline, main.id, main.clips.map(change)) : timeline
+}
+
+/** 紧跟着这一行新开一行，放上这几段。 */
+function openRow(timeline: KeptTimeline, { type, label, id }: TrackOf<Kept<TimelineClip>>, clips: Kept<TimelineClip>[], name: string): KeptTimeline {
+  const at = timeline.tracks.findIndex((track) => track.id === id) + 1
+  const opened = { id: freeId(new Set([...timeline.tracks.map((track) => track.id), ...(timeline.unseen ?? [])]), name), type, label, clips }
+  return { ...timeline, tracks: [...timeline.tracks.slice(0, at), opened, ...timeline.tracks.slice(at)] }
+}
+export const isFree = (track: { clips: readonly Span[] }, { startFrame, endFrame }: Span) => nearestLegalStart(track.clips, endFrame - startFrame, startFrame) === startFrame
+
+/** 一串连着的几段放进同一行，开头在哪帧就在哪帧。这一行放不下整串：画面离开主行往外找，声音先往下、再从头找，都占着就在最外面新开一行。 */
+export function placeInRow(timeline: KeptTimeline, clips: Kept<TimelineClip>[], { layer, insert }: TimelineRowTarget, path = 'operation.clips', wantedId?: string): KeptTimeline {
+  const [first] = clips, sound = first.type === 'audio', under = !sound && layer < 0, away = Math.abs(layer)
+  const [main, ...over] = pictureRows(timeline), rows = sound ? soundRows(timeline) : main ? [main, ...(under ? underRows(timeline) : over)] : []
+  if (rows.length === 0) refuse('track_not_found', path, `No track takes ${first.type} clips`)
+  const open = (after: number) => {
+    const inner = rows[Math.min(after, rows.length) - 1]
+    // 垫在下面的几行都排在盖在上面的后头：文件里就是这个先后，读回来一样。
+    return openRow(timeline, under && inner === main ? over.at(-1) ?? main : inner, clips, wantedId ?? (sound ? 'audioTrack' : under ? UNDER_TRACK_ID : 'videoTrack'))
+  }
+  // 主行和第一行声音的位置不变：新开的只能在它们外面。
+  if (insert) return open(Math.max(1, away))
+  const run = { startFrame: first.startFrame, endFrame: lastEndOf(clips) }
+  const free = away < rows.length ? [...rows.slice(away), ...(sound ? rows.slice(0, away) : [])].find((row) => isFree(row, run)) : undefined
+  return free ? withTrackClips(timeline, free.id, [...free.clips, ...clips]) : open(rows.length)
+}
+/** 这一行现在是第几层。不在了、或是老项目垫底的那一行，就没有。 */
+export function layerOf(timeline: TimelineState, trackId: string | undefined): number | undefined {
+  const at = (rows: readonly { id: string }[]) => rows.findIndex((row) => row.id === trackId)
+  const under = at(underRows(timeline)), out = Math.max(at(pictureRows(timeline)), at(soundRows(timeline)))
+  return under >= 0 ? -1 - under : out >= 0 ? out : undefined
+}
+/** 从现在这一行往上、往下挪一行，该去哪；已经在最外面、那一行又只有它，就没有地方可去。 */
+export function rowBeside(timeline: TimelineState, clipId: string, way: 'up' | 'down'): TimelineRowTarget | undefined {
+  const found = findClip(timeline, clipId)
+  if (!found) return undefined
+  const sound = found.clip.type === 'audio', from = layerOf(timeline, found.track.id)
+  // 老项目里垫底的那一行没有层数，只能挪上主行。
+  if (from === undefined) return way === 'up' ? { layer: 0 } : undefined
+  const layer = from + ((way === 'up') === sound ? -1 : 1)
+  if (sound && layer < 0) return undefined
+  const outward = Math.abs(layer) > Math.abs(from)
+  const there = (sound ? soundRows(timeline) : [...pictureRows(timeline), ...underRows(timeline)]).some((row) => layerOf(timeline, row.id) === layer)
+  return outward && !there && found.track.clips.length === 1 ? undefined : { layer }
 }
 export const withClip = (timeline: KeptTimeline, { track, index }: LocatedClip<Kept<TimelineClip>>, clip: Kept<TimelineClip>): KeptTimeline =>
   withTrackClips(timeline, track.id, track.clips.map((item, at) => at === index ? clip : item))
@@ -88,4 +123,12 @@ export function withVisibleRange<C extends TimelineClip>(clip: C, startFrame: nu
   const range = { startFrame, endFrame, ...(clip.audio ? { audio: resolveClipAudio(clip.audio, endFrame - startFrame) } : {}) }
   return clip.type === 'image' ? { ...clip, ...range, frameCount: endFrame - startFrame }
     : { ...clip, ...range, offsetStartFrame: Math.max(0, clip.offsetStartFrame + startFrame - clip.startFrame), offsetEndFrame: Math.max(0, clip.offsetEndFrame + clip.endFrame - endFrame) }
+}
+
+/** 这一下拖空、删空的行收掉。主行和第一行声音一直在；本来就空着的不管。 */
+export function dropEmptiedRows(before: TimelineState, after: TimelineState): TimelineState {
+  const held = new Set(before.tracks.flatMap((track) => track.clips.length > 0 ? [track.id] : []))
+  const always = new Set([BACKDROP_TRACK_ID, pictureRows(before)[0]?.id, soundRows(before)[0]?.id])
+  const tracks = without(after.tracks, (track) => track.clips.length === 0 && held.has(track.id) && !always.has(track.id))
+  return tracks === after.tracks ? after : { ...after, tracks }
 }

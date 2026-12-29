@@ -22,7 +22,7 @@ export async function renderIllustrations(skillsDir, checkOnly) {
   let count = 0
   for (const name of fs.readdirSync(skillsDir).sort()) {
     const assets = path.join(skillsDir, name, 'assets')
-    if (!fs.existsSync(path.join(assets, 'cover.svg')) && !name.startsWith('curated-')) continue
+    if (!fs.existsSync(path.join(assets, 'cover.svg'))) continue
     await renderIllustration(assets, checkOnly)
     count++
   }

@@ -27,8 +27,8 @@ const film = (): TimelineState => loadTimeline({
 }).timeline
 const placeOf = ({ startFrame, endFrame }: { startFrame: number; endFrame: number }) => `${startFrame}-${endFrame}`
 /** 这一条说的是现在时间轴上的哪几段；was 是原来的哪一段（切开只留后半的，编号换了）。 */
-const nowIn = (change: TimelineChange) => change.kind === 'cut' ? [...change.pieces] : change.kind === 'seam' || change.kind === 'removed' ? [] : [change.now]
-const wasIn = (change: TimelineChange) => change.kind === 'seam' || change.kind === 'added' ? [] : [change.was]
+const nowIn = (change: TimelineChange) => change.kind === 'cut' ? [...change.pieces] : change.kind === 'seam' || change.kind === 'removed' || change.kind === 'aspect' ? [] : [change.now]
+const wasIn = (change: TimelineChange) => change.kind === 'seam' || change.kind === 'added' || change.kind === 'aspect' ? [] : [change.was]
 
 describe('改动名单', () => {
   it('随机改一两步：名单空 = 内核说没变；动了的都在上面，没动的一个不提；那一行有话、没有编号', () => {
@@ -71,7 +71,7 @@ describe('改动名单', () => {
       for (const item of changes.flatMap(nowIn)) expect(now.get(item.id), told).toBe(placeOf(item))
       for (const mark of timelineEditBands(changes)) if (mark.kind !== 'removed') expect(now.has(mark.clipId), told).toBe(true)
       expect(landingFrame(changes, after) === undefined, told).toBe(changes.length === 0)
-      const lines = timelinePlanLines(changes, missesOf(operations, [before, ...steps]), 30, zh)
+      const lines = timelinePlanLines(changes, missesOf(operations, [before, ...steps]), before, zh)
       expect(lines.length, told).toBeGreaterThan(0)
       expect(lines.includes(zh('timelineEditor.agentPlan.unchanged')), told).toBe(changes.length === 0)
       expect(lines.join(), told).not.toMatch(/-split|agentPlan|\{\{|undefined|NaN|new\d/)
@@ -79,11 +79,21 @@ describe('改动名单', () => {
     expect(Math.min(seen.same, seen.changed)).toBeGreaterThan(200)
   })
 
+  it('明确选适应也要有取景回执，不能被归成片段挪动', () => {
+    const before = film()
+    before.aspects = ['9:16']
+    before.tracks.flatMap(track => track.clips).find(item => item.id === 'a')!.sourceAspectRatio = 480 / 832
+    const operations: ResolvedOperation[] = [{ kind: 'clip-framing', clipId: 'a', framing: { fit: 'contain' } }]
+    const after = editTimeline(before, operations).timeline
+    const lines = timelinePlanLines(timelineChanges(before, after, operations), [], before, zh)
+    expect(lines).toEqual([zh('timelineEditor.agentPlan.framing', { clip: '片段a', changes: zh('timelinePreview.contain') })])
+  })
+
   it('前后对调，方向就反过来：收紧变延长，合拢变让开，放上变删掉', () => {
     const before = film()
     const operations: ResolvedOperation[] = [{ kind: 'trim', clipId: 'b', edge: 'right', deltaFrame: -30, ripple: true }]
     const after = editTimeline(before, operations).timeline
-    const say = (from: TimelineState, to: TimelineState) => timelinePlanLines(timelineChanges(from, to, operations), [], 30, zh)[0]
+    const say = (from: TimelineState, to: TimelineState) => timelinePlanLines(timelineChanges(from, to, operations), [], to, zh)[0]
     const words = (key: string, change: string) => zh(`timelineEditor.agentPlan.${key}`, { change })
     const sentence = (key: string) => zh(`timelineEditor.agentPlan.${key}`, { clip: '片段b', seconds: '1.00' })
     expect(say(before, after)).toBe(words('thenClose', sentence('trimShortenEnd')))
@@ -99,7 +109,7 @@ describe('改动名单', () => {
     before.tracks[1].clips[0].label = ''
     const operations: ResolvedOperation[] = [{ kind: 'trim', clipId: 'a', edge: 'right', deltaFrame: -30 }]
     const { timeline: after } = editTimeline(before, operations)
-    expect(timelinePlanLines(timelineChanges(before, after, operations), [], 30, zh)[0]).toContain(zh('timelineEditor.agentPlan.untitled'))
+    expect(timelinePlanLines(timelineChanges(before, after, operations), [], after, zh)[0]).toContain(zh('timelineEditor.agentPlan.untitled'))
   })
 })
 
@@ -140,5 +150,28 @@ describe('放上去、换上去停在哪', () => {
     lands([place([x], 'b')], 'x', 100, afterInsert)
     lands([swap], 'c', 200)
     if (end === 300) lands([{ kind: 'remove', clipIds: ['c'], ripple: true }, place([x])], 'x', 200)
+  })
+})
+
+describe('改画幅的改动名单和创作者摘要', () => {
+  it('点出露黑边的镜头名，并高亮会受影响的几段', () => {
+    const clip = (id: string, label: string, startFrame: number, sourceAspectRatio: number): TimelineClip => ({
+      id, type: 'video', sourceNodeId: `node-${id}`, label, startFrame, endFrame: startFrame + 60,
+      frameCount: 60, offsetStartFrame: 0, offsetEndFrame: 0, sourceAspectRatio,
+    })
+    const before = loadTimeline({
+      aspect: '16:9',
+      tracks: [{
+        id: 'videoTrack',
+        type: 'video',
+        clips: [clip('a', '开场', 0, 16 / 9), clip('b', '竖镜', 60, 9 / 16), clip('c', '回望', 120, 16 / 9)],
+      }],
+    }).timeline
+    const operations: ResolvedOperation[] = [{ kind: 'aspect', aspectRatio: '9:16' }]
+    const { timeline: after } = editTimeline(before, operations)
+    const changes = timelineChanges(before, after, operations)
+    expect(changes).toMatchObject([{ kind: 'aspect', fromAspect: '16:9', toAspect: '9:16' }])
+    expect(changes[0]?.marks.map((mark) => mark.clipId)).toEqual(['a', 'c'])
+    expect(timelinePlanLines(changes, [], after, zh)).toEqual(['画幅改成 9:16。2 段上下露黑边：开场、回望'])
   })
 })

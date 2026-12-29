@@ -1,0 +1,147 @@
+import React from 'react'
+import { useTranslation } from 'react-i18next'
+import { stripNomiErrorCode } from '../../../../../electron/shared/nomiErrorCodes'
+import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
+import { notify } from '../../../../ui/notificationPolicy'
+import { clipReferenceName, dedupeChipNames } from '../../../assets/referenceNames'
+import { referenceSlotAccept } from '../../../generationCanvas/nodes/controls/archetypeMeta'
+import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
+import type { PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
+import { followMentions, modeTakingReferences, type ReferenceOwner, type ReferenceRow, type RefusedReference } from './shotReferencePlacement'
+import { assertKeyframeReferenceBindings, orderedReferenceUrls, removeReferenceWithMention, type ReferenceBindingMap, type ShotReferencePick } from './shotReferenceSlots'
+
+const WRONG_KIND_KEY = {
+  image: 'storyboardEditor.row.slotAccepts.image',
+  video: 'storyboardEditor.row.slotAccepts.video',
+  audio: 'storyboardEditor.row.slotAccepts.audio',
+} as const
+
+export type ReferenceNotice = {
+  message: string
+  show: (message: string) => void
+  /** 有格子、但这一格收不了或满了。 */
+  showRefused: (refused: Exclude<RefusedReference, { status: 'no-slot' }>) => void
+  clear: () => void
+}
+
+/** 参考条底下那一行话：图没放进去是因为什么。「+」、@、粘贴说的是同一句。 */
+export function useReferenceNotice(): ReferenceNotice {
+  const { t } = useTranslation()
+  const [message, setMessage] = React.useState('')
+  const identity = React.useId()
+  return React.useMemo(() => {
+    const show = (text: string): void => {
+      notify({ identity: `storyboard-reference:${identity}`, reason: 'reference-input', level: 'inline', type: 'error', message: text, present: setMessage })
+    }
+    return {
+      message,
+      show,
+      showRefused: (refused) => {
+        const label = translateModelDisplayText(refused.slot.label)
+        show(refused.status === 'full'
+          ? t('storyboardEditor.row.slotFull', { label, max: refused.max })
+          : t(WRONG_KIND_KEY[referenceSlotAccept(refused.slot.kind)], { label }))
+      },
+      clear: () => setMessage(''),
+    }
+  }, [identity, message, t])
+}
+
+/**
+ * 改这一镜的参考都从这里写。为了放图换过去的方式，图全拿走了就换回原来那个（撤销一次，字、图、方式一起回去）；
+ * 他自己选的方式不动，出过结果、正在出的也不动。
+ */
+export function useReferenceEdits(
+  onUpdate: (edit: (latest: PlanShot) => ReferenceOwner & Partial<Pick<PlanShot, 'prompt' | 'promptSegments'>>) => PlanShot | null,
+  canSwitchMode: boolean,
+): typeof onUpdate {
+  const switched = React.useRef<{ from: string | undefined; to: string } | null>(null)
+  return (edit) => onUpdate((latest) => {
+    const patch = edit(latest)
+    if (patch.modeId) {
+      if (patch.modeId !== latest.modeId) switched.current = { from: latest.modeId, to: patch.modeId }
+      return patch
+    }
+    const back = switched.current
+    const emptied = patch.referenceBindings && orderedReferenceUrls(patch.referenceBindings).length === 0
+    if (!back || !emptied || !canSwitchMode || latest.modeId !== back.to) return patch
+    switched.current = null
+    return { ...patch, modeId: back.from }
+  })
+}
+
+/** 提示词里的引用块写「小图 + 名字」：名字就是参考框里这张图绑定时的名字（重名加「·2」）。 */
+export function referenceChipNamesOf(bindings: ReferenceBindingMap | undefined): Record<string, string> {
+  const entries = Object.values(bindings ?? {}).flat().filter(binding => binding?.url && binding.name?.trim())
+  const names = dedupeChipNames(entries.map(binding => clipReferenceName(binding.name!)))
+  return Object.fromEntries(entries.map((binding, index) => [binding.url, names[index]!]))
+}
+
+/** 首帧图参考条与提示词的共用写回与校验（与视频提示词同一条 `followMentions` 路径，叠加 `requireAll` 校验）。 */
+export function useKeyframeReferenceHandlers(input: {
+  row: ReferenceRow
+  resolvedModel: { modelKey?: string; modelVendor?: string }
+  referenceByUrl: (url: string) => ShotReferencePick
+  onUpdate: (edit: PlanShotEdit) => PlanShot | null
+}) {
+  const notice = useReferenceNotice()
+  const editKeyframe = (edit: (latestKeyframe: NonNullable<PlanShot['keyframe']>) => Partial<NonNullable<PlanShot['keyframe']>>) =>
+    input.onUpdate((latest) => {
+      const current = latest.keyframe ?? { enabled: true }
+      const patch = edit(current)
+      return Object.keys(patch).length ? { keyframe: { ...current, ...patch } } : {}
+    })
+  const withModel = (latestKeyframe: NonNullable<PlanShot['keyframe']>, patch: Partial<NonNullable<PlanShot['keyframe']>>) =>
+    Object.keys(patch).length && input.resolvedModel.modelKey && !latestKeyframe.modelKey
+      ? { ...patch, modelKey: input.resolvedModel.modelKey, modelVendor: input.resolvedModel.modelVendor }
+      : patch
+  const evaluateMentions = (latestKeyframe: NonNullable<PlanShot['keyframe']>, nextPrompt: string) => {
+    const outcome = followMentions(
+      input.row,
+      { prompt: latestKeyframe.prompt ?? '', referenceBindings: latestKeyframe.referenceBindings, modeId: latestKeyframe.modeId },
+      nextPrompt,
+      input.referenceByUrl,
+    )
+    const targetMode = outcome.patch.modeId ? modeTakingReferences(input.row) ?? input.row.mode : input.row.mode
+    if (targetMode && outcome.patch.referenceBindings) {
+      try { assertKeyframeReferenceBindings(targetMode, outcome.patch.referenceBindings) }
+      catch (cause) {
+        const existing = new Set(orderedReferenceUrls(latestKeyframe.referenceBindings))
+        const errorUrls = orderedReferenceUrls(outcome.patch.referenceBindings).filter(url => !existing.has(url))
+        return { patch: {}, refused: outcome.refused, errorUrls, errorMessage: stripNomiErrorCode(cause instanceof Error ? cause.message : String(cause)) }
+      }
+    }
+    return { ...outcome, errorUrls: [] as string[], errorMessage: '' }
+  }
+  return {
+    notice,
+    onEdit: (edit: (latest: ReferenceOwner) => ReferenceOwner) =>
+      editKeyframe(latestKeyframe => withModel(latestKeyframe, edit(latestKeyframe))),
+    onRemove: (slotKey: string, url: string) => {
+      notice.clear()
+      editKeyframe((latestKeyframe) => {
+        const next = removeReferenceWithMention(latestKeyframe.prompt ?? '', latestKeyframe.referenceBindings, slotKey, url)
+        return next ? { referenceBindings: next.bindings, ...(next.prompt !== (latestKeyframe.prompt ?? '') ? { prompt: next.prompt } : {}) } : {}
+      })
+    },
+    writePrompt: (nextPrompt: string) => {
+      notice.clear()
+      editKeyframe((latestKeyframe) => {
+        const outcome = evaluateMentions(latestKeyframe, nextPrompt)
+        return { enabled: true, prompt: nextPrompt, ...withModel(latestKeyframe, outcome.patch) }
+      })
+    },
+    refusedMentions: (nextPrompt: string) => {
+      const latest = input.onUpdate(() => ({}))
+      if (!latest) return []
+      const outcome = evaluateMentions(latest.keyframe ?? { enabled: true }, nextPrompt)
+      if (outcome.errorMessage) {
+        queueMicrotask(() => notice.show(outcome.errorMessage))
+        return outcome.errorUrls
+      }
+      const [first] = outcome.refused
+      if (first && first.status !== 'no-slot') queueMicrotask(() => notice.showRefused(first))
+      return outcome.refused.map(reference => reference.url)
+    },
+  }
+}

@@ -226,7 +226,7 @@ export function logVendorCall(summary: VendorCallSummary): void {
   });
 }
 
-/** 当前正在写哪个文件（诊断包与走查用）。 */
+/** 当前正在写哪个文件（诊断包与走查用）。 @internal 只给测试用 */
 export function currentLogFile(): string {
   return ensureSink().currentFile();
 }
@@ -238,13 +238,14 @@ export function currentLogFile(): string {
  */
 export function installMainLogger(): void {
   logInfo("main", "session-start", {
-    version: safeVersion(),
+    version: appVersion(),
     electron: process.versions.electron ?? "?",
     platform: `${process.platform}-${process.arch}`,
   });
 }
 
-function safeVersion(): string {
+/** 这一版 Nomi 的号；不在 Electron 里跑（单测、脚本）时是 `unknown`。 */
+export function appVersion(): string {
   try {
     return app.getVersion();
   } catch {

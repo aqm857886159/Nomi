@@ -1,8 +1,18 @@
 import { notify, revealNotificationTarget } from '../../ui/notificationPolicy'
 import { isProjectOpen } from '../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../workbenchStore'
-import { getDesktopBridge, type DesktopMp4ExportResult } from '../../desktop/bridge'
+import type { DesktopMp4ExportResult } from '../../desktop/bridge'
+import { runExportJobTaskAction } from '../taskCenter/exportJobTaskAction'
 import { exportCheckReceipt } from '../export/exportCopy'
+
+function completedExport(projectId: string, relativePath: string) {
+  return { identity: `export:${projectId}:${relativePath}`, reason: 'export-complete' }
+}
+
+/** The verified player takes over this output only. Its task keeps the receipt and folder action. */
+export function dismissPreviewExportSuccess(projectId: string, relativePath: string): void {
+  notify({ ...completedExport(projectId, relativePath), level: 'status', message: '' })
+}
 
 export function reportPreviewExportSuccess(input: Pick<DesktopMp4ExportResult, 'relativePath' | 'selfCheck'> & {
   projectId: string
@@ -12,13 +22,12 @@ export function reportPreviewExportSuccess(input: Pick<DesktopMp4ExportResult, '
   if (!relativePath) return
   const { summary, warningCount } = exportCheckReceipt(selfCheck)
   notify({
-    identity: `export:${projectId}:${relativePath}`,
-    reason: 'export-complete',
+    ...completedExport(projectId, relativePath),
     level: 'background',
     type: warningCount ? 'warning' : 'success',
     message: summary,
     actionLabel,
-    onAction: () => { void getDesktopBridge()?.exports.showInFolder({ projectId, relativePath }).catch(() => undefined) },
+    onAction: () => { void runExportJobTaskAction({ kind: 'reveal_export_output', projectId, relativePath }).catch(() => undefined) },
   })
 }
 

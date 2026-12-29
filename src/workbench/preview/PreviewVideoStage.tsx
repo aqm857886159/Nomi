@@ -6,14 +6,16 @@ import { cn } from '../../utils/cn'
 import { buildClipPlaybackSyncKey } from '../player/timelinePlayback'
 import { withProjectAction } from '../project/projectCanvasReadSurface'
 import { resolveClipFraming } from '../timeline/clipFraming'
+import type { PreviewAspectRatio } from '../workbenchTypes'
 import { PreviewVideoHost } from './PreviewMediaHost'
 import { framingToMediaStyle, hasNonIdentityFramingTransform, mediaFitClass } from './previewMediaFraming'
 import { createPreviewVideoMediaClockBridge, isPlayInterruption, type PreviewVideoMediaClockBridge } from './previewMediaSync'
-import type { PreviewVideoSlot, PreviewVideoStagePlan } from './previewVideoStagePlan'
+import type { PreviewStageRow, PreviewVideoSlot, PreviewVideoStagePlan } from './previewVideoStagePlan'
 import { BackdropLayer, PreviewStageLayer, StageImage } from './TimelineTransitionLayer'
 import { usePreviewVideoPlayheadSync } from './usePreviewVideoPlayheadSync'
 
 type StageProps = {
+  aspectRatio: PreviewAspectRatio
   compact?: boolean
   fps: number
   seekEpoch: number
@@ -28,17 +30,17 @@ type StageProps = {
 }
 
 function PreviewStageSlot({
-  slot, transition, stagePlaying, fps, seekEpoch, mediaClockRef, stageSize, volume, muted, onPlaybackStop, onPlaybackResume,
+  slot, row, stagePlaying, aspectRatio, fps, seekEpoch, mediaClockRef, stageSize, volume, muted, onPlaybackStop, onPlaybackResume,
   compact, renderPlaybackFailure = raw => raw,
-}: StageProps & { slot: PreviewVideoSlot; transition: PreviewVideoStagePlan['transition']; stagePlaying: boolean }): JSX.Element {
+}: StageProps & { slot: PreviewVideoSlot; row: PreviewStageRow; stagePlaying: boolean }): JSX.Element {
   const wrapperRef = React.useRef<HTMLDivElement>(null)
   const videoRef = React.useRef<HTMLVideoElement>(null)
   const stillRef = React.useRef<HTMLCanvasElement>(null)
   const { clip, url, playing, playheadFrame, stageRole, opacity } = slot
   const visible = stageRole === 'visible'
-  const outgoing = clip.id === transition?.fromClip.id
+  const outgoing = clip.id === row.transition?.fromClip.id
   const holdOutgoingFrame = outgoing && stagePlaying
-  const framing = resolveClipFraming(clip)
+  const framing = resolveClipFraming(clip, aspectRatio)
   const mediaClass = cn(
     'absolute inset-0 w-full h-full bg-transparent select-none',
     hasNonIdentityFramingTransform(framing) && 'will-change-transform',
@@ -162,7 +164,7 @@ function PreviewStageSlot({
 
   return (
     <>
-      <div ref={wrapperRef} {...slotFrame(slot, transition, retry)}>
+      <div ref={wrapperRef} {...slotFrame(slot, row, retry)}>
         {heal.playbackUrl && (
           <PreviewVideoHost
             ref={videoRef}
@@ -207,32 +209,35 @@ function PreviewStageSlot({
   )
 }
 
-function slotFrame(slot: PreviewVideoSlot, transition: PreviewVideoStagePlan['transition'], onClick?: () => void) {
+function slotFrame(slot: PreviewVideoSlot, { transition, over }: PreviewStageRow, onClick?: () => void) {
   const outgoing = slot.clip.id === transition?.fromClip.id
-  const black = outgoing || (slot.stageRole === 'visible' && transition?.backdrop === 'black')
+  const visible = slot.stageRole === 'visible'
+  const black = !over && (outgoing || (visible && transition?.backdrop === 'black'))
   return {
     onClick,
-    className: cn('absolute inset-0', outgoing && 'z-[2]', onClick && 'pointer-events-auto'),
+    className: cn('absolute inset-0', outgoing && 'z-[2]', over && visible && transition && 'z-[3] mix-blend-plus-lighter', onClick && 'pointer-events-auto'),
     style: { opacity: slot.opacity, backgroundColor: black ? filmFrame.background : undefined },
   }
 }
 
 export function PreviewVideoStage({ plan, ...props }: StageProps & { plan: PreviewVideoStagePlan }): JSX.Element {
-  const { transition, slots, playing, backdrops } = plan
+  const { rows, playing, backdrops } = plan
   return (
     <>
       {backdrops.map(layer => (
-        <BackdropLayer key={layer.clip.id} layer={layer} playing={playing} stageSize={props.stageSize} />
+        <BackdropLayer key={layer.clip.id} layer={layer} playing={playing} aspectRatio={props.aspectRatio} stageSize={props.stageSize} />
       ))}
-      <PreviewStageLayer resolved={transition} playing={playing} zIndex={2} outgoingOnTop>
-        {slots.map(slot => slot.clip.type === 'image' ? (
-          <div key={slot.segKey} {...slotFrame(slot, transition)} aria-hidden={slot.stageRole === 'standby'}>
-            <StageImage clip={slot.clip} stageSize={props.stageSize} />
-          </div>
-        ) : (
-          <PreviewStageSlot key={slot.segKey} slot={slot} transition={transition} stagePlaying={playing} {...props} />
-        ))}
-      </PreviewStageLayer>
+      {rows.map(row => (
+        <PreviewStageLayer key={row.trackId} resolved={row.transition} playing={playing} row={row.over ? 'over' : 'main'}>
+          {row.slots.map(slot => slot.clip.type === 'image' ? (
+            <div key={slot.segKey} {...slotFrame(slot, row)} aria-hidden={slot.stageRole === 'standby'}>
+              <StageImage clip={slot.clip} aspectRatio={props.aspectRatio} stageSize={props.stageSize} />
+            </div>
+          ) : (
+            <PreviewStageSlot key={slot.segKey} slot={slot} row={row} stagePlaying={playing} {...props} />
+          ))}
+        </PreviewStageLayer>
+      ))}
     </>
   )
 }

@@ -1,9 +1,11 @@
 import equal from 'fast-deep-equal'
 import { refusalText } from '../../../../electron/shared/timeline/timelineOperations'
-import type { Composition } from '../composition'
+import type { PreviewAspectRatio } from '../../workbenchTypes'
+import { primaryAspect, viewedAspect, type Composition } from '../composition'
 import { savedTrackType, type TimelineState } from '../timelineTypes'
 import { itemsOf } from './timelineFollow'
-import { clampInteger, clampTimelineScale, normalizeKernelTimeline } from './timelineGeometry'
+import { clampTimelinePlayhead } from '../timelineMath'
+import { clampTimelineScale, normalizeKernelTimeline } from './timelineGeometry'
 import { inspectTimeline, validateTimeline, type Notes, type TimelineDiagnostic } from './timelineInspect'
 import { TimelineRefusal } from './timelineClips'
 import { applyOperationRule, cutSideOperation, gapAt, type TimelineOperation } from './timelineOperationRules'
@@ -40,12 +42,16 @@ function diffWalk(before: unknown, after: unknown, path: string, entries: Timeli
 }
 
 export function diffTimelines(before: TimelineState, after: TimelineState): TimelineDiff { const entries: TimelineDiffEntry[] = []; diffWalk(before, after, '$', entries); return { changed: entries.length > 0, entries } }
-/** Shared content projection for revisions and shallow subscriptions; keep nested framing/scale. */
-export function timelineContentOf(timeline: TimelineState): Omit<TimelineState, 'scale' | 'playheadFrame'> { const { scale: _scale, playheadFrame: _playheadFrame, ...content } = timeline; return content }
-/** Content revision for edit sessions and adoption; zoom and playback are view state. 轨道类型按存盘旧名算，换内存写法不改版本号。 */
-export function timelineRevision(timeline: TimelineState): string {
+/** Shared content projection for revisions and shallow subscriptions; keep nested framings/scale. */
+export function timelineContentOf(timeline: TimelineState): Omit<TimelineState, 'scale' | 'playheadFrame' | 'viewAspect'> { const { scale: _scale, playheadFrame: _playheadFrame, viewAspect: _viewAspect, ...content } = timeline; return content }
+/** 剪成什么样，写成一段字：一样的两份写出来一字不差。缩放、播放头、正在看哪种画幅不算。轨道类型按存盘旧名写，换内存写法不改它。 */
+export function timelineContentText(timeline: TimelineState): string {
   const content = timelineContentOf(normalizeKernelTimeline(timeline))
-  const input = JSON.stringify({ ...content, tracks: content.tracks.map((track) => ({ ...track, type: savedTrackType(track) })) }, sorted)
+  return JSON.stringify({ ...content, tracks: content.tracks.map((track) => ({ ...track, type: savedTrackType(track) })) }, sorted)
+}
+/** Content revision for edit sessions and adoption. */
+export function timelineRevision(timeline: TimelineState): string {
+  const input = timelineContentText(timeline)
   let hash = 2166136261
   for (let index = 0; index < input.length; index += 1) { hash ^= input.charCodeAt(index); hash = Math.imul(hash, 16777619) }
   return (hash >>> 0).toString(16).padStart(8, '0')
@@ -113,13 +119,17 @@ export function applyTimelineOperations<T extends TimelineState>(timeline: T, op
     : editTimeline(timeline, operations)
   return { ...result, diff: readable ? diffTimelines(normalizeKernelTimeline(timeline), result.previewTimeline) : { changed: false, entries: [] }, revision: result.ok ? timelineRevision(result.previewTimeline) : currentRevision }
 }
-/** 看的设置（缩放、播放头）：不算内容，不进版本号，不记撤销。 */
-export function withTimelineView<T extends TimelineState>(timeline: T, view: { scale?: number; playheadFrame?: number }): T {
+/** 看的设置（缩放、播放头、正在看哪种画幅）：不算内容，不进版本号，不记撤销。片子里没有的那种看不了，看着主画幅时不记。 */
+export function withTimelineView<T extends TimelineState>(timeline: T, view: { scale?: number; playheadFrame?: number; viewAspect?: PreviewAspectRatio }): T {
   const scale = view.scale === undefined || view.scale === timeline.scale ? timeline.scale : clampTimelineScale(view.scale)
-  const playheadFrame = view.playheadFrame === undefined ? timeline.playheadFrame : clampInteger(view.playheadFrame, 0)
-  return scale === timeline.scale && playheadFrame === timeline.playheadFrame ? timeline : { ...timeline, scale, playheadFrame }
+  const playheadFrame = clampTimelinePlayhead(timeline, view.playheadFrame ?? timeline.playheadFrame)
+  const viewed = viewedAspect({ aspects: timeline.aspects, viewAspect: view.viewAspect ?? timeline.viewAspect })
+  const viewAspect = viewed === primaryAspect(timeline) ? undefined : viewed
+  if (scale === timeline.scale && playheadFrame === timeline.playheadFrame && viewAspect === timeline.viewAspect) return timeline
+  const { viewAspect: _was, ...rest } = timeline
+  return { ...rest as T, scale, playheadFrame, ...(viewAspect ? { viewAspect } : {}) }
 }
 /** 成片规格（画幅、清晰度、质量）。该取什么值由 composition.ts 决定，这里只写进去；没给的那几项不动。 */
-export function withTimelineProfile<T extends TimelineState>(timeline: T, { aspect = timeline.aspect, aspectAuthority = timeline.aspectAuthority, resolution = timeline.resolution, quality = timeline.quality }: Partial<Pick<Composition, 'aspect' | 'aspectAuthority' | 'resolution' | 'quality'>>): T {
-  return timeline.aspect === aspect && timeline.aspectAuthority === aspectAuthority && timeline.resolution === resolution && timeline.quality === quality ? timeline : { ...timeline, aspect, aspectAuthority, resolution, quality }
+export function withTimelineProfile<T extends TimelineState>(timeline: T, { aspects = timeline.aspects, aspectAuthority = timeline.aspectAuthority, resolution = timeline.resolution, quality = timeline.quality }: Partial<Pick<Composition, 'aspects' | 'aspectAuthority' | 'resolution' | 'quality'>>): T {
+  return equal(timeline.aspects, aspects) && timeline.aspectAuthority === aspectAuthority && timeline.resolution === resolution && timeline.quality === quality ? timeline : { ...timeline, aspects, aspectAuthority, resolution, quality }
 }

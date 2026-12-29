@@ -12,7 +12,9 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconExternalLink } from '@tabler/icons-react'
 import { ICON_TIERS, WorkbenchButton } from '../../../design'
+import { useModalEscapeHandler } from '../../../design/modalInputLayer'
 import { lazyWithChunkBoundary } from '../../../ui/chunkBoundary'
+import { workspaceInputSurfaceIsActive } from '../../shortcutSurface'
 import { cn } from '../../../utils/cn'
 import { anchorFreezeToolbarProps } from '../fixation/freezeAnchor'
 import { useWaitingForFrameSource } from '../hooks/useNodeRelationships'
@@ -25,6 +27,9 @@ import {
   isImageLikeGenerationNodeKind,
 } from '../model/generationNodeKinds'
 import { ImageQuickActionsToolbarHost } from '../quickActions/ImageQuickActionsToolbarHost'
+import { RegionEditLayer } from '../regionEdit/RegionEditLayer'
+import { RegionEditStrip } from '../regionEdit/RegionEditStrip'
+import { closeRegionEdit, openRegionEdit, useRegionEditOf } from '../regionEdit/regionEditSession'
 import { useArtifactNodeSlots } from './artifact/artifactNodeSlots'
 import { canvasImageSourceOf } from './canvasImageSource'
 import { DeferredNodeImage } from './DeferredNodeMedia'
@@ -33,6 +38,7 @@ import { NodeFailureReport } from './NodeErrorReport'
 import { NodeDetailMoreMenu, NodeDetailTimelineButton } from './NodeDetailActionsMenu'
 import { NodeGeneratingOverlay } from './NodeGeneratingOverlay'
 import { NodeLayerSplitStatus } from './NodeLayerSplitStatus'
+import { NodeLastFrameStatus } from './NodeLastFrameStatus'
 import { resolveNodeVisualSize } from './nodeSizing'
 import { NodeStageHostContext, type NodeStageHost } from './nodeStageHostContext'
 import { getNodeSurfaceContract } from './nodeSurfaceContract'
@@ -56,7 +62,7 @@ import { getGenerationNodeIcon } from './renderRegistry'
 import { isCardRenderKind, resolveNodeRenderKind } from './resolveRenderKind'
 import { nodeHasVersionCards } from './versionCards/nodeVersionEntries'
 import { NodeVersionCardsHost } from './versionCards/NodeVersionCardsHost'
-import { useNodeImageEditing } from './useNodeImageEditing'
+import { useNodeImageEditing, type NodeInlineFailure } from './useNodeImageEditing'
 import { useNodeMediaMeasurement } from './useNodeMediaMeasurement'
 import { useNodeMediaPreview } from './useNodeMediaPreview'
 import { useNodePanoramaHandlers, usePanoramaFullscreenTrigger } from './useNodePanoramaHandlers'
@@ -83,6 +89,8 @@ export type NodeStageSurfaceProps = {
   videoPreviewRequested?: boolean
   derivedReady?: boolean
   onFeedback: (message: string) => void
+  onDismissFeedback?: () => void
+  onInlineFailure?: (failure: NodeInlineFailure | null) => void
   onOpenInCanvas?: () => void
   /**
    * `list-detail` 宿主自定义整体版面（A1）：舞台（画面）/ 画面下一行轻按钮 / 顶栏的「加到时间轴」与「⋯」，由详情页按自己的版式安放，
@@ -137,6 +145,8 @@ function NodeStageSurfaceBody({
   videoPreviewRequested = false,
   derivedReady = false,
   onFeedback,
+  onDismissFeedback,
+  onInlineFailure,
   onOpenInCanvas,
   renderLayout,
 }: NodeStageSurfaceProps): JSX.Element {
@@ -145,6 +155,7 @@ function NodeStageSurfaceBody({
   const [provenanceOpen, setProvenanceOpen] = React.useState(false)
   const panoramaFullscreen = usePanoramaFullscreenTrigger()
   const panoramaUploadInputRef = React.useRef<HTMLInputElement | null>(null)
+  const previewRef = React.useRef<HTMLDivElement | null>(null)
   const effectiveSize = visualSize ?? resolveNodeVisualSize(node)
   const whiteboardOpen = useWhiteboardSession((state) => state.nodeId === node.id) && !readOnly
   const actionsActive = (isListDetail ? true : selected && !isMultiSelectActive) && !readOnly
@@ -156,7 +167,25 @@ function NodeStageSurfaceBody({
     onFeedback,
   )
   const mediaMeasurement = useNodeMediaMeasurement(node)
-  const imageEditing = useNodeImageEditing(node, effectiveSize, onFeedback)
+  const imageEditing = useNodeImageEditing(node, effectiveSize, onFeedback, onDismissFeedback, onInlineFailure)
+  const { editGrid, cancelEdit } = imageEditing
+  useModalEscapeHandler(editGrid !== null, {
+    canHandle: () => workspaceInputSurfaceIsActive(previewRef.current),
+    onEscape: cancelEdit,
+  })
+  React.useEffect(() => {
+    if (editGrid !== null && ((!isListDetail && !actionsActive) || whiteboardOpen || readOnly)) {
+      cancelEdit()
+    }
+  }, [actionsActive, cancelEdit, editGrid, isListDetail, readOnly, whiteboardOpen])
+  // 「改一块」开在这张卡上、而且他正看着它：浮条换成那条小条，生成框换成写字框（NodeGenerationComposer 自己判同一件事）。
+  const regionEdit = useRegionEditOf(node, actionsActive && !whiteboardOpen)
+  const openRegion = React.useCallback(() => openRegionEdit(node.id), [node.id])
+  const closeRegion = React.useCallback(() => closeRegionEdit(node.id), [node.id])
+  useModalEscapeHandler(regionEdit !== null && regionEdit.view.kind !== 'running', {
+    canHandle: () => workspaceInputSurfaceIsActive(previewRef.current),
+    onEscape: closeRegion,
+  })
   const nodeExecutionKind = getGenerationNodeExecutionKind(node.kind)
   const waitingUpstream = useWaitingForFrameSource(node.id, nodeExecutionKind === 'video')
   const { handlePanoramaFileChange, handlePanoramaScreenshot } = useNodePanoramaHandlers(node, effectiveSize, onFeedback)
@@ -180,7 +209,8 @@ function NodeStageSurfaceBody({
   const localImageOpPending = isLocalImageOpPending(node)
   const status = node.status || 'idle'
   const isGenerating = status === 'queued' || status === 'running'
-  const hasFailureOverlay = node.status === 'error' || node.status === 'recoverable'
+  const hasFailureOverlay = (node.status === 'error' && !hasResult) || node.status === 'recoverable'
+  const showFailureOverlay = !(node.status === 'error' && hasResult)
 
   const toolbars = (
     <>
@@ -199,15 +229,23 @@ function NodeStageSurfaceBody({
       actionsActive &&
       !whiteboardOpen &&
       node.result?.type === 'image' &&
-      node.result.url ? (
+      node.result.url ? regionEdit ? (
+        <RegionEditStrip node={node} session={regionEdit} width={effectiveSize.width} reportFeedback={onFeedback} />
+      ) : (
         <ImageQuickActionsToolbarHost
           reportFeedback={onFeedback}
           node={node}
+          onRegionEdit={openRegion}
           editGrid={imageEditing.editGrid}
+          editDraft={imageEditing.draft}
           imageOpBusy={imageEditing.imageOpBusy}
           {...anchorFreezeToolbarProps(node)}
           onGridSplit={(spec) => imageEditing.openEdit(spec)}
           onCrop={() => imageEditing.openEdit(CROP_ONLY)}
+          onCancelEdit={cancelEdit}
+          onConfirmEdit={(confirmed) => {
+            void imageEditing.handleEditConfirm(confirmed)
+          }}
           onTransform={(op) => void imageEditing.handleImageTransform(op)}
           onRemoveBackground={() => void imageEditing.handleRemoveBackground()}
           removeBackgroundBusy={isRemoveBackgroundPending(node)}
@@ -288,6 +326,7 @@ function NodeStageSurfaceBody({
           onDraftChange={imageEditing.reportDraft}
         />
       ) : null}
+      {whiteboardOpen || readOnly ? null : <RegionEditLayer node={node} away={!actionsActive} />}
       {localImageOpPending && hasResult ? (
         <LocalImageOpPendingStatus message={progressViewOf(node)?.message} progress={progressViewOf(node)?.percent} />
       ) : null}
@@ -300,7 +339,7 @@ function NodeStageSurfaceBody({
         {toolbars}
         {whiteboardOpen ? <NodeInlineWhiteboardHost node={node} /> : null}
         <ProvenancePanel node={node} open={provenanceOpen} onClose={() => setProvenanceOpen(false)} />
-        <NodeFailureReport node={node} onFeedback={onFeedback} summaryVisible={false} />
+        {showFailureOverlay ? <NodeFailureReport node={node} onFeedback={onFeedback} summaryVisible={false} /> : null}
         {isCardKind && !whiteboardOpen ? <NodeCardBody renderKind={renderKind} node={node} readOnly={readOnly} /> : null}
         {isTextKind ? (
           <div className="h-full w-full">
@@ -308,6 +347,7 @@ function NodeStageSurfaceBody({
           </div>
         ) : null}
         <div
+          ref={previewRef}
           data-board={readLayerSplitMark(node.result) ? 'layers.node-composite' : undefined}
           className={cn(
             'generation-canvas-v2-node__preview',
@@ -322,9 +362,8 @@ function NodeStageSurfaceBody({
         >
           {mediaPreviewContent}
         </div>
-        <ImageCropGridActionBar editing={imageEditing} />
         {nodeHasVersionCards(node) ? (
-          <NodeVersionCardsHost onFeedback={onFeedback} node={node} readOnly={readOnly} nodeSize={effectiveSize} entryHidden={imageEditing.editGrid !== null} />
+          <NodeVersionCardsHost onFeedback={onFeedback} node={node} readOnly={readOnly} nodeSize={effectiveSize} entryHidden={imageEditing.editGrid !== null || (regionEdit !== null && regionEdit.view.kind !== 'landed')} />
         ) : null}
         {!localImageOpPending && !isTextKind ? <NodeGeneratingOverlay reportFeedback={onFeedback} node={node} /> : null}
       </>
@@ -341,7 +380,7 @@ function NodeStageSurfaceBody({
         </div>
       ) : isTextKind ? (
         <div className="relative h-[260px] w-full" data-list-detail-preview>
-          <NodeFailureReport node={node} onFeedback={onFeedback} />
+          {showFailureOverlay ? <NodeFailureReport node={node} onFeedback={onFeedback} /> : null}
           <TextDocumentNode node={node} />
         </div>
       ) : isCardKind ? (
@@ -354,12 +393,13 @@ function NodeStageSurfaceBody({
           )}
           data-list-detail-preview
         >
-          <NodeFailureReport node={node} onFeedback={onFeedback} />
+          {showFailureOverlay ? <NodeFailureReport node={node} onFeedback={onFeedback} /> : null}
           <NodeCardBody renderKind={renderKind} node={node} readOnly={readOnly} />
           {!localImageOpPending ? <NodeGeneratingOverlay reportFeedback={onFeedback} node={node} /> : null}
         </div>
       ) : (
         <div
+          ref={previewRef}
           data-board={readLayerSplitMark(node.result) ? 'layers.node-composite' : undefined}
           className={cn(
             'relative mx-auto w-full overflow-hidden rounded-panel ring-1 ring-nomi-line-soft',
@@ -369,7 +409,7 @@ function NodeStageSurfaceBody({
           data-list-detail-preview
           {...mediaPreviewDoubleClick}
         >
-          <NodeFailureReport node={node} onFeedback={onFeedback} />
+          {showFailureOverlay ? <NodeFailureReport node={node} onFeedback={onFeedback} /> : null}
           {mediaPreviewContent}
           {!localImageOpPending ? <NodeGeneratingOverlay reportFeedback={onFeedback} node={node} /> : null}
         </div>
@@ -378,6 +418,11 @@ function NodeStageSurfaceBody({
       {!whiteboardOpen && readLayerSplitMark(node.result) ? (
         <div className="mt-2 flex items-center justify-center">
           <NodeLayerSplitStatus node={node} />
+        </div>
+      ) : null}
+      {node.result?.lastFrame?.url === null ? (
+        <div className="mt-2 flex items-center justify-center">
+          <NodeLastFrameStatus node={node} />
         </div>
       ) : null}
     </div>
@@ -398,7 +443,7 @@ function NodeStageSurfaceBody({
 
 export function NodeStageSurface(props: NodeStageSurfaceProps): JSX.Element {
   const content = <NodeStageSurfaceBody key={props.node.id} {...props} />
-  const withVideoSession = props.host === 'list-detail' && props.node.result?.type === 'video'
+  const withVideoSession = props.node.result?.type === 'video'
     ? (
         <NodeVideoSessionProvider key={`${props.node.id}:${props.node.result?.url}`} node={props.node} writable={!props.readOnly}>
           {content}

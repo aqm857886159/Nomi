@@ -25,7 +25,6 @@
     "Baseline agent-panel-missing-card walk reproduced the missing-card failure before the fix.",
     "Baseline agent-spend-card walk stopped at a stale size-control selector before exercising the card."
   ],
-  "rootCauseContract": "docs/fixes/2026-10-08-pending-spend-presentation.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/productionRun/productionPendingSpend.test.ts"

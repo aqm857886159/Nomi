@@ -38,7 +38,6 @@
     "electron/providerAdapter/promotionRejection.integration.test.ts",
     "electron/catalog/upgradeKeepsWorkingModels.test.ts"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-30-relay-capability-projection.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/catalog/promotionCallerMatrix.test.ts"

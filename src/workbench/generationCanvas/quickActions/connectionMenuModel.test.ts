@@ -2,7 +2,8 @@
 // 点一下「+」（bug ①）与拖到空白处松手出的是同一个菜单、同一份判据；选一项是**一步撤销**。
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { GenerationCanvasNode, GenerationNodeKind } from '../model/generationCanvasTypes'
-import { useGenerationCanvasStore, __resetGenerationCanvasHistoryForTests } from '../store/generationCanvasStore'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { clearHistory as __resetGenerationCanvasHistoryForTests } from '../events/canvasPatchHistory'
 import { connectionMenuVerdicts, handleMenuAnchor, resolveRingMenuPlacement } from './connectionMenuModel'
 import { createConnectedNode } from './nodeInputActions'
 

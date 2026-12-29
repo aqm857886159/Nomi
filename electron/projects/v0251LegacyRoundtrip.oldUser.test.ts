@@ -4,12 +4,15 @@ import { notifications } from '@mantine/notifications'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { buildWorld, seedOldUserData } from '../../tests/world'
+import type { ProjectSaveCommand } from '../shared/contracts/projectSave'
 import { createProject, readProject, readProjectAsync, saveProject } from './repository'
 import { openWorkspaceFolder } from '../workspace/workspaceIpc'
-import type { GenerationCanvasSnapshot } from '../../src/workbench/generationCanvas/model/generationCanvasTypes'
+import type { GenerationCanvasNode, GenerationCanvasSnapshot, GenerationNodeRunRecord } from '../../src/workbench/generationCanvas/model/generationCanvasTypes'
+import { regionEditView } from '../../src/workbench/generationCanvas/regionEdit/regionEditView'
 import { useGenerationCanvasStore } from '../../src/workbench/generationCanvas/store/generationCanvasStore'
 import { createWorkbenchProjectPersistenceService } from '../../src/workbench/project/projectPersistenceService'
 import { persistActiveWorkbenchProjectNow } from '../../src/workbench/project/workbenchProjectSession'
+import { saveTimeline } from '../../src/workbench/timeline/kernel/timelineSavedForm'
 import type { TimelineState } from '../../src/workbench/timeline/timelineTypes'
 import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
 
@@ -40,6 +43,7 @@ vi.mock('electron', () => ({
 
 type SavedProject = {
   id: string
+  revision?: number
   payload: Record<string, unknown> & {
     timeline: TimelineState
     generationCanvas: GenerationCanvasSnapshot
@@ -94,7 +98,7 @@ async function saveViaScale(scale: number): Promise<void> {
 
 beforeEach(() => {
   const storage = new Map<string, string>()
-  const save = async (id: string, record: unknown) => ({ ok: true, value: await saveProject(id, structuredClone(record)) })
+  const save = async (id: string, command: ProjectSaveCommand) => ({ ok: true, value: await saveProject(id, structuredClone(command)) })
   vi.stubGlobal('window', {
     nomiDesktop: {
       projects: { read: readProject, readAsync: readProjectAsync, listAsync: async () => [], save },
@@ -152,7 +156,7 @@ describe('v0.25.1 旧项目组合载荷往返（nodes + groups + timeline）', (
     expect(expectedTimeline.textClips).toHaveLength(3)
 
     await saveProject(baseRecord.id, {
-      ...baseRecord,
+      kind: 'content', baseRevision: baseRecord.revision ?? 0,
       payload: {
         ...baseRecord.payload,
         timeline: structuredClone(expectedTimeline),
@@ -183,7 +187,8 @@ describe('v0.25.1 旧项目组合载荷往返（nodes + groups + timeline）', (
       })),
     )
     expect(openedGroups).toEqual(expectedGroups)
-    expect(openedTimeline.tracks.map((track) => ({ id: track.id, label: track.label, clips: track.clips }))).toEqual(
+    // 内存里黑边按画幅分开记，换回文件的写法再比。不给它原文件，内存里丢了哪个字段，这里就少哪个。
+    expect(saveTimeline(openedTimeline, null).tracks.map((track) => ({ id: track.id, label: track.label, clips: track.clips }))).toEqual(
       expectedTimeline.tracks.map((track) => ({ id: track.id, label: track.label, clips: track.clips })),
     )
     expect(openedTimeline.textClips).toEqual(expectedTimeline.textClips)
@@ -356,5 +361,71 @@ describe('v0.25.1 自建页与组框真夹具往返（v0.25.1-multipage）', () 
     expect(useWorkbenchStore.getState().timeline.tracks.map((track) => ({ id: track.id, label: track.label, clips: track.clips }))).toEqual(
       expectedTimeline.tracks.map((track) => ({ id: track.id, label: track.label, clips: track.clips })),
     )
+  })
+})
+
+/** 图片卡上三次「改一块」：成了、断网没成、关窗时还在改；成的那次是主图。键和 `runOwnOutcomes` 写的一样，新的在前。 */
+function areaEditsOn(image: GenerationCanvasNode): Partial<GenerationCanvasNode> {
+  const original = image.result!
+  const [first] = image.runs!
+  const at = first.completedAt! + 60_000
+  const edited = { ...original, id: `${image.id}-area-2`, taskId: 'area-2', createdAt: at + 9_000 }
+  const run = (taskId: string, startedAt: number, editedFrom: string, rest: Partial<GenerationNodeRunRecord>): GenerationNodeRunRecord => ({
+    id: `run-${image.id}-${startedAt}`, status: 'running', startedAt, updatedAt: startedAt + 9_000, projectId: first.projectId, taskId, taskKind: 'image',
+    attempt: { vendorKey: 'apimart', modelKey: 'gpt-image-2.6-flare', editedFrom }, ...rest,
+  })
+  const progress = { runId: `run-${image.id}-${at + 40_000}`, taskId: 'area-4', phase: 'waiting', editedFrom: edited.id, updatedAt: at + 49_000 }
+  return {
+    status: 'running', progress, result: edited, history: [original, edited],
+    runs: [
+      run('area-4', at + 40_000, edited.id, { progress }),
+      run('area-3', at + 20_000, edited.id, { status: 'error', completedAt: at + 29_000, error: '断网了' }),
+      run('area-2', at, original.id, { status: 'success', completedAt: at + 9_000, durationSeconds: 9, resultId: edited.id }),
+      first,
+    ],
+  }
+}
+
+describe('改过一块的项目退回 v0.25.1 用一阵再升上来（v0.25.1-area-edit-resaved）', () => {
+  it('0.25.1 打开、存过一遍，卡上一个字段不差；升回来还认得改的是哪一版、能对比能退回', async () => {
+    const resaved = JSON.parse(fs.readFileSync('tests/fixtures/old-user-data/projects/v0.25.1-area-edit-resaved/project/.nomi/project.json', 'utf8')) as SavedProject
+    const seed = seedOldUserData('projects/v0.24.1-readonly-open')
+    const root = makeTempDir('nomi-v0251-area-')
+    fs.mkdirSync(path.join(root, 'old-user', 'userData'), { recursive: true })
+    const again = seedOldUserData('projects/v0.25.1-area-edit-resaved', { rootDir: root })
+    const world = buildWorld({ projects: [], builtinSeeds: false })
+    dirs.root = world.rootDir
+    restores.push(world.activate(), world.cleanup, seed.cleanup, again.cleanup, () => fs.rmSync(root, { recursive: true, force: true }), () => notifications.clean())
+    folder = fs.readdirSync(seed.projectsDir).map((name) => path.join(seed.projectsDir, name))
+      .find((entry) => (JSON.parse(fs.readFileSync(path.join(entry, '.nomi', 'project.json'), 'utf8')) as SavedProject).id === resaved.id)!
+    const imageCard = () => useGenerationCanvasStore.getState().nodes.find((node) => node.kind === 'image')!
+    const expectEdited = () => {
+      const image = imageCard()
+      const [edited, original] = ['area-2', 's-walk-image-1'].map((taskId) => `${image.id}-${taskId}`)
+      expect(image.history?.map((version) => version.id)).toEqual([original, edited])
+      expect(image.runs?.map((run) => run.attempt?.editedFrom)).toEqual([edited, edited, original, undefined])
+      expect(regionEditView(image, Infinity, { rect: null })).toMatchObject({ kind: 'edited', before: { identity: original } })
+    }
+
+    // 1. 新版：改过一块，正在改时存下、关掉，再打开。
+    await openProject()
+    useGenerationCanvasStore.getState().updateNode(imageCard().id, areaEditsOn(imageCard()))
+    await saveViaScale(2)
+    expect((await openProject()).errors).toEqual([])
+    expectEdited()
+    const reopened = JSON.parse(JSON.stringify(useGenerationCanvasStore.getState().nodes))
+
+    // 2. 上面存下的那份，0.25.1 打开、改缩放、存过（夹具）：三张卡一个字段不差。
+    expect(resaved.payload.generationCanvas.nodes).toEqual(reopened)
+
+    // 3. 再升上来（换一份资料开：同一个项目不许同时有两个文件夹）。
+    for (const release of releases.splice(0)) await release()
+    const later = buildWorld({ projects: [], builtinSeeds: false })
+    dirs.root = later.rootDir
+    restores.unshift(later.activate(), later.cleanup)
+    folder = path.join(root, 'old-user', 'project')
+    expect((await openProject()).errors).toEqual([])
+    expect(useGenerationCanvasStore.getState().unreadCanvasContent).toBeNull()
+    expectEdited()
   })
 })

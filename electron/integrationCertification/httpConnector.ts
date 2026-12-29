@@ -1,5 +1,5 @@
-import { authHeaders, authQueryParams, buildHttpRequest, type BuiltRequest, type VendorAuthSpec } from "../ai/requestPipeline";
-import { buildModelListRequests, fetchModelList } from "../ai/onboarding/modelListProbe";
+import { authHeaders, authQueryParams, type VendorAuthSpec } from "../ai/requestPipeline";
+import { fetchModelList } from "../ai/onboarding/modelListProbe";
 import { readCatalog } from "../catalog/catalogStore";
 import { decryptApiKeyRecord } from "../catalog/secrets";
 import { mergeHeadersCaseInsensitive } from "../jsonUtils";
@@ -87,22 +87,6 @@ function localAiAuthHeader(input: HttpLocalRuntimeProbeInput): LocalAiExternalPr
   return undefined;
 }
 
-export function buildHttpDiscoveryRequests(input: {
-  baseUrl: string;
-  providerKind: "openai-compatible" | "openai-responses" | "anthropic";
-  authType: VendorAuthType;
-  apiKey: string;
-  authHeader?: string;
-  authQueryParam?: string;
-  headers: Record<string, string>;
-}): BuiltRequest[] {
-  return buildModelListRequests(input);
-}
-
-export function buildHttpProductionRequest(input: Parameters<typeof buildHttpRequest>[0]): BuiltRequest {
-  return buildHttpRequest(input);
-}
-
 function defaultExistingActions(service: HttpConnectorPrimitives): ExistingConnectionActions {
   return createExistingConnectionActions({
     readCatalog,
@@ -186,7 +170,7 @@ export class HttpProviderConnector {
         ? kindFromArchitecture(descriptor.architecture.outputModalities || [])
         : undefined;
       const catalogModel = catalog.models.find((model) => model.modelKey === modelKey);
-      const kind = declaredKind || (catalogModel?.kind as BillingModelKind | undefined) || "text";
+      const kind = declaredKind ?? catalogModel?.kind ?? guessModelKind(modelKey);
       const modes = modesForKind(kind, descriptor?.architecture?.inputModalities);
       const unknownKind = !declaredKind && !catalogModel;
       return {
@@ -196,7 +180,7 @@ export class HttpProviderConnector {
         modes,
         evidence: ["remote" as const, ...(unknownKind ? [] : ["docs" as const])],
         classification: unknownKind ? ("unknown" as const) : (modes.length ? ("supported" as const) : ("unavailable" as const)),
-        ...(unknownKind ? { detail: desktopT("integration.discoveryPlainText") } : {}),
+        ...(unknownKind && kind === "text" ? { detail: desktopT("integration.discoveryPlainText") } : {}),
         estimatedCalls: Math.max(1, modes.length),
       };
     });

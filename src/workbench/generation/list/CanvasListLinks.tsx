@@ -1,36 +1,48 @@
 // 画布节点标题行上的镜头号（用户 10-10：页面里不再有「去列表」入口，切换只在顶栏那一个图标）：
-//   - 镜头号：分镜镜头只显示分镜号（「镜 03」/「<分镜名> · 镜 03」，2026-10-08 用户「只留分镜里的号」），
-//     不再显示画布全局号「镜头 N」；默认标题「镜头 N」也不再重复一遍。不是分镜镜头的节点照旧。
+//   - 挂表只显示分镜号；无表真镜沿用创建时的号。两者共用一枚标签。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ShotIdentity } from '../../../../electron/shared/canvas/shotNumbering'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
-import { ShotPreviewOverlays } from '../../generationCanvas/nodes/ConvertShotToVideoButton'
-import { SUPPORTED_LOCALES } from '../../../i18n'
-import { getGenerationNodeDefaultTitle } from '../../generationCanvas/model/generationNodeKinds'
+import { EditableNodeTitle } from '../../generationCanvas/nodes/render/EditableNodeTitle'
 import { cn } from '../../../utils/cn'
-import { formatStoryboardShotLabel, isAutoStoryboardShotTitle, useStoryboardShotLabel } from './storyboardLabels'
+import { customShotTitle, formatStoryboardShotLabel, isAutoStoryboardShotTitle } from './storyboardLabels'
+import { useDisplayShotLabel } from './useDisplayShotLabel'
 
-/**
- * 节点框外标题行里的镜头号 + 标题（`children` = 标题件）。
- * 分镜镜头：分镜号一枚（同 ShotPreviewOverlays 的样子），标题是落画布时的默认「镜头 N」就不再显示；
- * 其余节点：没有镜号，只剩 ShotPreviewOverlays 的角色标签（首帧图 / 视频）；画布全局 shotIndex 只作内部排序键。
- */
-export function NodeShotLabel({ node, shotRole, children }: {
+/** 画布只排镜号和自定义名称。聊天指向保留分镜胶囊，不给无表镜补号。 */
+export function NodeShotLabel({ node, canvas = false, editable = false, children }: {
   node: GenerationCanvasNode
-  shotRole?: ShotIdentity['shotRole']
+  canvas?: boolean
+  editable?: boolean
   children?: React.ReactNode
 }): JSX.Element {
   const { t } = useTranslation()
-  const label = useStoryboardShotLabel(node)
-  if (!label) {
-    const titleShowsRole = children && shotRole === 'video' && SUPPORTED_LOCALES.some(locale => node.title?.trim() === getGenerationNodeDefaultTitle('video', locale))
-    return <>{!titleShowsRole && <ShotPreviewOverlays shotRole={shotRole} />}{children}</>
+  const label = useDisplayShotLabel(node)
+  if (!label) return <>{children}</>
+  // 无表首帧可借唯一视频的镜号，但不继承视频的分镜绑定。
+  const hasOwnBinding = 'designId' in label && node.meta?.storyboardDesignId === label.designId
+  if (!canvas && !hasOwnBinding) return <>{children}</>
+  const autoTitle = canvas ? !customShotTitle(node.title, label.number) : isAutoStoryboardShotTitle(node.title, label.number)
+  const title = autoTitle ? null : children
+  const attributes = {
+    'data-shot-number': 'true',
+    'data-storyboard-shot-label': hasOwnBinding ? String(label.number) : undefined,
   }
+  const text = formatStoryboardShotLabel(t, canvas ? { ...label, firstFrame: false } : label)
   return (
     <>
-      <ShotNumberPill attributes={{ 'data-shot-number': 'true', 'data-storyboard-shot-label': String(label.number) }}>{formatStoryboardShotLabel(t, label)}</ShotNumberPill>
-      {isAutoStoryboardShotTitle(node.title, label.number) ? null : children}
+      {canvas ? (
+        <span {...attributes} className="font-normal tabular-nums">
+          {editable && autoTitle && children && !hasOwnBinding ? (
+            <span className="pointer-events-auto" data-node-inline-title="true" onPointerDown={event => event.stopPropagation()}>
+              <EditableNodeTitle nodeId={node.id} value={node.title || ''} displayValue={text} className="text-[length:inherit] font-normal text-nomi-ink-60" />
+            </span>
+          ) : text}
+        </span>
+      ) : (
+        <ShotNumberPill attributes={attributes}>{text}</ShotNumberPill>
+      )}
+      {canvas && title ? ' · ' : null}
+      {title}
     </>
   )
 }

@@ -40,13 +40,11 @@ export const english = {
     filmMetaDesc: 'Pro-grade AI video canvas from script and storyboard to timeline export. Connect your own API key, relay, or local ComfyUI with per-shot cost estimates before sending.',
   },
   price: {
-    label: '01 / PRICE',
     titleLines: ['Same models,', 'lower prices.'],
     body: 'APIMart is built in: one key connects mainstream video, image and music models. Before every shot, you see roughly what it will cost.',
     more: 'See full transparent pricing & sources',
   },
   yours: {
-    label: '02 / YOURS',
     titleLines: ['No subscription.', 'Pay the models directly.'],
     body: 'Use your own key, a relay, or local ComfyUI. It is open source, so connect whatever you want; projects and finished films stay on your own disk.',
     ways: [
@@ -57,7 +55,6 @@ export const english = {
     repoLabel: 'Nomi on GitHub',
   },
   flow: {
-    label: '03 / WORKFLOW',
     titleLines: ['One story,', 'shot by shot.'],
     body: 'Script, storyboard, canvas and timeline in one window, exported as MP4.',
     shotAlt: 'Real UI: the generation canvas with six shots',
@@ -104,10 +101,8 @@ export const english = {
       description: 'Get started with Nomi in four steps: install, connect a model, tell the agent what to make, then keep the good takes and export. FAQ: cost, GPU, privacy.',
       imageAlt: 'Nomi quick start',
     },
-    eyebrow: 'Quick start',
     titleLead: 'From download',
     titleEmphasis: 'to your first shot.',
-    lede: 'Four steps. The only thing to prepare is one provider key — step two tells you where to get it.',
     steps: [
       { id: 'install', label: 'Install', title: 'Download the build for your computer', description: 'The installers are not code-signed yet, so the first launch gets a warning. Here’s how to get past it.' },
       { id: 'connect', label: 'Connect', title: 'Connect a model with one key', description: 'Open Settings → Models, pick APIMart or Kie.ai, and paste the key from their site — the common image, video and chat models are ready. You can also add your own relay or local ComfyUI, or click “Let AI connect it for me” and hand it to Claude Code or Codex.', image: promoStill('newmodel'), imageAlt: 'The “Let AI connect it for me” card in settings' },
@@ -154,16 +149,17 @@ export const english = {
     macArmHint: `macOS ${macFloor}+ · M1 / M2 / M3 / M4 · .dmg installer`,
     macIntel: 'Mac with Intel',
     macIntelHint: `macOS ${macFloor}+ · Intel processor · .dmg installer`,
+    startedTitle: 'Your download has started',
+    switchVersion: 'Wrong one? Pick another version',
     macGuideTitle: 'First launch on macOS',
-    macGuideSummary: 'The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.',
+    macGuideSummary: 'The app is not signed by Apple. Download it only from this site or Nomi’s GitHub.',
     macSteps: [
-      'Download the matching DMG, open it, and drag Nomi onto Applications.',
-      'Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.',
-      `Open System Settings → Privacy & Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm${macFloor <= 12 ? ' (on macOS 12: System Preferences → Security & Privacy → General)' : ''}.`,
+      'Open the DMG and drag Nomi onto Applications.',
+      'Open Nomi. When macOS blocks it, close the prompt; don’t choose Move to Trash.',
+      `In System Settings → Privacy & Security, scroll down and click Open Anyway${macFloor <= 12 ? ' (on macOS 12: System Preferences → Security & Privacy → General)' : ''}.`,
     ],
-    macDamaged: 'Only if macOS says Nomi is “damaged”: confirm the installer came from an official link above, then open Terminal and run:',
+    macDamaged: 'If it says Nomi is “damaged”: check the installer came from an official link, then run in Terminal',
     macCommand: 'xattr -dr com.apple.quarantine "/Applications/Nomi.app"',
-    macSafety: 'You do not need to disable Gatekeeper globally, and should not do so.',
   },
   a11y: {
     skip: 'Skip to main content',

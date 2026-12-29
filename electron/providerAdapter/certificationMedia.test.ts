@@ -503,7 +503,7 @@ describe("certifyMediaArtifact", () => {
   it("rejects a symlink certification root instead of following it", async () => {
     const target = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-certification-target-"));
     const link = path.join(os.tmpdir(), `nomi-certification-link-${Date.now()}`);
-    fs.symlinkSync(target, link, "dir");
+    fs.symlinkSync(target, link, process.platform === "win32" ? "junction" : "dir");
     try {
       const error = await reasonOf(certifyMediaArtifact(
         { source: { bytes: fixture("valid.png"), contentType: "image/png" }, expectedKind: "image" },

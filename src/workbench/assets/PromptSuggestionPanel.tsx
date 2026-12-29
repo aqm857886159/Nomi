@@ -9,10 +9,11 @@ import { BodyPortal, WorkbenchButton, ICON_TIERS, useFloatingOutsideDismiss } fr
 import { cn } from '../../utils/cn'
 import { useEditorValue } from '../common/useNomiRichTextEditor'
 import { SkillMedia } from '../skillLibrary/SkillMedia'
-import { CanvasMentionFooter, MentionContent, MentionUpload, type MentionSuggestionItem } from './AssetMentionSuggestionList'
+import { CanvasMentionFooter, MentionContent, MentionUpload } from './AssetMentionSuggestionList'
+import { mentionLabel, type MentionSuggestionItem } from './mentionSuggestionItem'
 import { selectAssetMention } from './AssetMentionSuggestion'
 import type { PromptEditorProps } from './PromptEditor'
-import { activeSuggestion, AgentSuggestionContext, dismissSuggestion, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from './promptSuggestionMenu'
+import { activeSuggestion, AgentSuggestionContext, dismissSuggestion, isPromptCompositionKey, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from './promptSuggestionMenu'
 
 const GROUP_LABEL_KEY: Record<MentionSuggestionItem['group'], string> = {
   current: 'assetLibrary.mentionGroupCurrent',
@@ -31,6 +32,7 @@ type ListProps = {
   onSelect(row: Row): void
   onManage?: () => void
   upload?: PromptEditorProps['mentionUpload']
+  search?: { value: string; change(next: string): void; onKeyDown: React.KeyboardEventHandler<HTMLInputElement> }
 }
 
 function SlashContent({ row, assistIcon }: { row: Row; assistIcon?: React.ReactNode }) {
@@ -50,7 +52,7 @@ function SlashContent({ row, assistIcon }: { row: Row; assistIcon?: React.ReactN
   </>
 }
 
-export const PromptSuggestionList = React.forwardRef<SuggestionKeys, ListProps>(function PromptSuggestionList({ rows, host, editor, onSelect, onManage, upload, assistIcon, loading }, ref) {
+export const PromptSuggestionList = React.forwardRef<SuggestionKeys, ListProps>(function PromptSuggestionList({ rows, host, editor, onSelect, onManage, upload, assistIcon, loading, search }, ref) {
   const { t } = useTranslation()
   const id = React.useId()
   const [highlight, setHighlight] = React.useState<string | null>(null)
@@ -70,6 +72,7 @@ export const PromptSuggestionList = React.forwardRef<SuggestionKeys, ListProps>(
   const agent = host === 'agent'
   const empty = !rows.length || rows[0]?.noMatchFallback
 
+  const filter = React.useRef<HTMLInputElement>(null)
   const scroll = React.useRef<HTMLDivElement>(null)
   const windowed = rows.length > 24
   const sectionStart = (index: number) => rows[index]?.section !== rows[index - 1]?.section
@@ -90,7 +93,7 @@ export const PromptSuggestionList = React.forwardRef<SuggestionKeys, ListProps>(
   })
 
   React.useLayoutEffect(() => {
-    const input = editor?.view.dom
+    const input = filter.current ?? editor?.view.dom
     if (!input) return
     input.setAttribute('aria-controls', id)
     input.setAttribute('aria-expanded', 'true')
@@ -108,7 +111,7 @@ export const PromptSuggestionList = React.forwardRef<SuggestionKeys, ListProps>(
   React.useImperativeHandle(ref, () => ({
     onKeyDown(event) {
       if (!selected) return true
-      if (event.key === 'Enter') onSelect(selected)
+      if (event.key === 'Enter' || event.key === 'Tab') onSelect(selected)
       else {
         setPointerLeft(false)
         const step = event.key === 'ArrowDown' ? 1 : -1
@@ -142,9 +145,13 @@ export const PromptSuggestionList = React.forwardRef<SuggestionKeys, ListProps>(
 
   return (
     <div data-board="slash.kernel.panel" data-v4-popover={agent ? 'skill' : undefined} data-v4-popover-anchor={agent || undefined} data-mention-list={mention || undefined}
-      onMouseDown={event => event.preventDefault()}
+      onMouseDown={event => { if (event.target !== filter.current) event.preventDefault() }}
       className={cn('flex max-h-[min(320px,60vh)] max-w-[calc(100vw-32px)] flex-col gap-px rounded-nomi border border-nomi-line bg-nomi-paper p-[5px] shadow-nomi-md',
         agent ? 'w-72' : 'w-[300px]')}>
+      {search && <input ref={filter} autoFocus role="combobox" aria-label={t('assetLibrary.picker.searchAria')}
+        aria-controls={id} aria-expanded="true" placeholder={t('assetLibrary.picker.searchPlaceholder')}
+        value={search.value} onChange={event => search.change(event.currentTarget.value)} onKeyDown={search.onKeyDown}
+        className="min-w-0 rounded-nomi-sm bg-transparent px-1.5 py-1 text-caption text-nomi-ink placeholder:text-nomi-ink-40" />}
       <div ref={scroll} id={id} role="listbox" aria-label={t(agent ? 'agentPanelV4.skillMenuAria' : mention ? 'assetLibrary.mentionGroupCurrent' : 'generationCommon.slash.hint')}
         data-board={agent ? 'slash.agent.groups' : mention ? undefined : 'slash.canvas.groups'}
         className="min-h-0 overflow-y-auto overscroll-contain">
@@ -162,6 +169,32 @@ export const PromptSuggestionList = React.forwardRef<SuggestionKeys, ListProps>(
     </div>
   )
 })
+
+function mentionRows(items: readonly MentionSuggestionItem[], t: (key: string) => string): Row[] {
+  return items.map(item => ({
+    id: item.key, name: mentionLabel(item), desc: '', section: t(item.groupLabelKey ?? GROUP_LABEL_KEY[item.group]), mention: item,
+  }))
+}
+
+/** 按钮打开的参考列表，搜索字留在选择器，手打 @ 仍由编辑器管理。 */
+export function PromptMentionPicker({ search, upload, onSelect }: {
+  search(query: string): MentionSuggestionItem[]
+  upload?: PromptEditorProps['mentionUpload']
+  onSelect(item: MentionSuggestionItem): void
+}) {
+  const { t } = useTranslation()
+  const [query, change] = React.useState('')
+  const list = React.useRef<SuggestionKeys>(null)
+  const onKeyDown: React.KeyboardEventHandler<HTMLInputElement> = event => {
+    if (isPromptCompositionKey(event.nativeEvent)) { event.stopPropagation(); return }
+    if (!['Enter', 'ArrowUp', 'ArrowDown'].includes(event.key)) return
+    event.stopPropagation()
+    event.preventDefault()
+    if (event.key !== 'Enter' || !event.repeat) list.current?.onKeyDown(event.nativeEvent)
+  }
+  return <PromptSuggestionList ref={list} host="mention" rows={mentionRows(search(query), t)} upload={upload}
+    search={{ value: query, change, onKeyDown }} onSelect={row => { if (row.mention) onSelect(row.mention) }} />
+}
 
 type PanelProps = Pick<PromptEditorProps, 'mentionSearch' | 'mentionUpload' | 'onMentionSelect' | 'mentionReferences' | 'slashMenu'> & {
   editor: Editor
@@ -226,15 +259,14 @@ function FloatingList({ editor, listRef, match, mentionSearch, mentionUpload, on
   })
   const canvas = slashMenu?.host === 'canvas' ? slashMenu : null
   const rows = char === '/' ? canvas?.rows(query) ?? [] :
-    (mentions ?? []).map(item => ({
-      id: item.key, name: item.label, desc: '', section: t(item.groupLabelKey ?? GROUP_LABEL_KEY[item.group]), mention: item,
-    }))
+    mentionRows(mentions ?? [], t)
   const select = (row: Row) => {
     if (canvas && !row.mention) return selectSlashRow(editor, match, canvas, row, mentionReferences ?? [])
     if (editor.isDestroyed || !editor.isEditable || editor.view.composing) return
     const live = activeSuggestion(editor.state)
     if (live?.char !== char || live.range.from !== range.from || live.text !== match.text) return
-    if (row.mention) selectAssetMention(editor, range, row.mention, onMentionSelect?.(row.mention) ?? null)
+    const { mention } = row
+    if (mention) selectAssetMention(editor, range, mention, () => onMentionSelect?.(mention) ?? null)
   }
   return <BodyPortal>
     <div {...getFloatingProps()} ref={refs.setFloating} style={floatingStyles} className="nodrag nopan nowheel z-popover"

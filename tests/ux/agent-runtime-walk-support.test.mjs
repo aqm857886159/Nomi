@@ -129,93 +129,13 @@ test.each(['agent-runtime-walk-support.mjs', 'agent-runtime-provider.walk.mjs'])
   expect(fileChecks).toEqual([{ prefix: 'file:', conditional: false }])
 })
 
-test('vertical spine closes the visible settings dialog before opening Agent menus', () => {
-  const runner = fs.readFileSync(new URL('./agent-vertical-spine-m0-m5.red.e2e.mjs', import.meta.url), 'utf8')
-  expect(runner).toMatch(/closeSettingsOverlayThroughVisibleUi/)
-  expect(runner).toMatch(/dialog\.locator\('\[data-settings-close\]'\)/)
-  expect(runner).toMatch(/overlay\.waitFor\(\{ state: 'hidden'/)
-  const closeCall = runner.indexOf('await closeSettingsOverlayThroughVisibleUi(win)')
-  const agentSelection = runner.indexOf("currentStep = 'M3.select-skill-and-model'")
-  expect(closeCall).toBeGreaterThan(-1)
-  expect(closeCall).toBeLessThan(agentSelection)
-  expect(runner).not.toMatch(/keyboard\.press\('Escape'\)/)
-})
-
-test('vertical spine waits for each natural Agent turn terminal before sending the next turn', () => {
-  const runner = fs.readFileSync(new URL('./agent-vertical-spine-m0-m5.red.e2e.mjs', import.meta.url), 'utf8')
-  expect(runner).toMatch(/waitForAgentTurnTerminal\(panel, turn\.user\)/)
-  // v4 没有 per-item 的 turn id：回合终点由 composer 的运行态判定，终态写在助手文本 / 错误条上。
-  expect(runner).toMatch(/const TURN_RUNNING = `\$\{COMPOSER\}\[data-mode="running"\]`/)
-  expect(runner).toMatch(/TURN_RUNNING\)\.waitFor\(\{ state: 'hidden'/)
-  expect(runner).toMatch(/block === 'errorbar' \? 'failed' : await terminal\.getAttribute\('data-status'\)/)
-  expect(runner).toMatch(/waitForAgentTurnSettled\(panel\)/)
-  const terminalWait = runner.indexOf('waitForAgentTurnTerminalOrPendingProposal(panel, turn.user)')
-  expect(runner).toMatch(/terminalStatus !== 'complete'.*throw new Error/)
-  const nextTurnEvidence = runner.indexOf('steps.push({ id: `M3.${turn.turn}.natural-user-turn`')
-  expect(terminalWait).toBeGreaterThan(-1)
-  expect(nextTurnEvidence).toBeGreaterThan(terminalWait)
-  // 旧面板的 per-item 挂点一个都不许留下——留着就是一条只报「元素找不到」的死选择器。
-  expect(runner).not.toMatch(/data-agent-item-kind=/)
-  expect(runner).not.toMatch(/data-agent-turn-id=/)
-})
-
-test('vertical spine handles R2 proposal pending by visibly denying before the R3 change of mind', () => {
-  const runner = fs.readFileSync(new URL('./agent-vertical-spine-m0-m5.red.e2e.mjs', import.meta.url), 'utf8')
-  expect(runner).toMatch(/waitForAgentTurnTerminalOrPendingProposal\(panel, turn\.user\)/)
-  // v4：待决就是介入槽本身在不在（槽只在有 pending 时渲染），没有第二个 approval-state 属性。
-  expect(runner).toMatch(/const pending = panel\.locator\(APPROVAL_CARD\)/)
-  expect(runner).toMatch(/denyPendingProposalForRevision\(panel\)/)
-  expect(runner).toMatch(/turn\.turn !== 'R2'/)
-  expect(runner).toMatch(/M3\.R2\.pending-proposal-denied/)
-  // 拒绝必须走完两下：先「不要」摊开原因，再「确认不要」才真的回给宿主。
-  expect(runner).toMatch(/INTERVENTION_REJECT/)
-  expect(runner).toMatch(/INTERVENTION_CONFIRM_REJECT/)
-  expect(runner).toMatch(/turn\.turn === 'R2' && terminalStatus === 'interrupted'/)
-  expect(runner).not.toMatch(/if \(turn\.turn !== 'R2'\)[\s\S]{0,240}resolveTool\([^\n]+true/)
-})
-
-test('vertical spine captures only redacted Agent failure diagnostics', () => {
-  const runner = fs.readFileSync(new URL('./agent-vertical-spine-m0-m5.red.e2e.mjs', import.meta.url), 'utf8')
-  expect(runner).toMatch(/agentFailureEvidence\(win\)/)
-  // v4 的失败是一条错误条（人话原因 + 一个动作）；旧的 error-code / message-category 属性已随旧面板删除，
-  // 所以证据里剩下的每一段用户可见文本都必须先过脱敏。
-  expect(runner).toMatch(/panel\.locator\(ERROR_BAR\)/)
-  expect(runner).toMatch(/reason: redactDiagnosticText\(await failure\.innerText\(\)/)
-  expect(runner).toMatch(/const lastUserText = redactDiagnosticText\(/)
-  expect(runner).toMatch(/api\[_ -\]\?key\|token\|secret\|authorization\|bearer/)
-  expect(runner).not.toMatch(/agentFailure[\s\S]{0,220}item\.message/)
-})
-
-test('vertical spine reopens the persisted project through the visible library after cold restart', () => {
-  const runner = fs.readFileSync(new URL('./agent-vertical-spine-m0-m5.red.e2e.mjs', import.meta.url), 'utf8')
-  expect(runner).toMatch(/reopenProjectThroughVisibleLibrary\(win, projectId, initial\.name, projectDir, changed\.revision\)/)
-  expect(runner).toMatch(/readback\.revision < changed\.revision/)
-  expect(runner).toMatch(/\.nomi-library-page/)
-  expect(runner).toMatch(/data-project-card=\"true\"/)
-  expect(runner).toMatch(/继续创作\|Continue creating/)
-  expect(runner).toMatch(/projectId=\$\{encodeURIComponent\(id\)\}/)
-  expect(runner).toMatch(/getByRole\('button', \{ name: '创作', exact: true \}\)/)
-  expect(runner).toMatch(/locator\('\[data-storyboard-card\]'\)/)
-  expect(runner).toMatch(/\.workbench-shell__workspace:not\(\[hidden\]\)/)
-  expect(runner).toMatch(/data-workspace-mode.*creation/)
-  expect(runner).toMatch(/storyboardCards\.first\(\)\.waitFor\(\{ state: 'visible'/)
-  expect(runner).toMatch(/getByRole\('button', \{ name: \/打开分镜\|再次编辑\|Open storyboard\|Edit again\/i \}\)/)
-  expect(runner).toMatch(/openButton\.isVisible\(\)/)
-  expect(runner).not.toMatch(/const openStoryboard = win\.getByRole\('button'/)
-  expect(runner).toMatch(/searchParams\.get\('step'\) === 'storyboard'/)
-  expect(runner).toMatch(/data-storyboard-editor=\"true\"/)
-  expect(runner).toMatch(/data-storyboard-row=\"2\"/)
-  expect(runner).toMatch(/reopened\.revision/)
-  expect(runner).toMatch(/waitForAgentTurnTerminal\(restartedPanel, resumeTurn\.user\)/)
-  expect(runner).not.toMatch(/const restartedPanel = win\.locator\(AGENT_PANEL\)\.first\(\)\n    await restartedPanel\.waitFor/)
-})
-
 test('the resident shell keeps the surface identity anchors every walkthrough scopes by', () => {
   // 空态那两个挂点（data-agent-empty-state / -cta）随 v4 接线删了：v4 的空面板就是一条空对话流 +
   // composer，没有第九个「空状态」积木。这里改钉**外壳身份**——它是所有走查作用域的根据，
   // 丢一个就会让整批走查报「面板没渲染」而实际是选择器过期。
   const shellSource = fs.readFileSync(new URL('../../src/workbench/ai/ProjectAgentResidentShell.tsx', import.meta.url), 'utf8')
   const threadMenuSource = fs.readFileSync(new URL('../../src/workbench/ai/resident/ResidentThreadMenu.tsx', import.meta.url), 'utf8')
+  const noticesSource = fs.readFileSync(new URL('../../src/workbench/ai/residentPanelNotices.tsx', import.meta.url), 'utf8')
   // 外壳换成一棵稳定树（react-reverse-portal）后，展开 / 收起不再是两个分支、而是同一个根上互斥的两枚锚点：
   // 展开只发 data-agent-panel="true"（AGENT_PANEL），收起只发 data-agent-collapsed="true"（COLLAPSED_SHELL）。
   // 两枚同时在、或收起时还挂着面板锚点，走查的「面板开着 / 收起了」就会互相误判，所以把互斥写死在这里。
@@ -226,11 +146,12 @@ test('the resident shell keeps the surface identity anchors every walkthrough sc
     "data-agent-collapsed={collapsed ? 'true' : undefined}",
     'data-agent-approval-mode={actions.permission}',
     '<ResidentThreadMenu',
-    'data-agent-error="true"',
+    '<ResidentPanelNotices',
   ]) {
     expect(shellSource, `resident shell 必须继续发出 ${anchor}`).toContain(anchor)
   }
   expect(threadMenuSource, 'resident thread menu 必须继续发出 data-agent-thread-menu="true"').toContain('data-agent-thread-menu="true"')
+  expect(noticesSource, 'resident panel notices 必须继续发出 data-agent-error="true"').toContain('data-agent-error="true"')
 })
 
 test('every panel selector lives in the shared support module, not hand-copied into walks', async () => {

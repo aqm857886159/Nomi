@@ -11,10 +11,7 @@ import { makeTempDir } from './_test-temp.mjs'
 /** 已存在、尚未迁移的推送前脚本扫描路径；只减不增，迁走时同提交删除。 */
 export const REPO_SCAN_BASELINE = Object.freeze([
   'scripts/check-board-parity.mjs',
-  'scripts/check-capability-lifecycle.mjs',
   'scripts/check-control-contract.mjs',
-  'scripts/check-canvas-gesture-determinism.mjs',
-  'scripts/check-dangling-tailwind.mjs',
   'scripts/check-design-lab.mjs',
   'scripts/check-error-surface.mjs',
   'scripts/check-framework-boundary.mjs',
@@ -23,17 +20,12 @@ export const REPO_SCAN_BASELINE = Object.freeze([
   'scripts/check-heavy-path.mjs',
   'scripts/check-icon-semantics.mjs',
   'scripts/check-ipc-sender-binding.mjs',
-  'scripts/check-media-import-owner.mjs',
-  'scripts/check-mockup-contracts.mjs',
   'scripts/check-no-default-overwrite.mjs',
-  'scripts/check-platform-archetypes.mjs',
   'scripts/check-read-path-writes.mjs',
-  'scripts/check-skill-ipc-coverage.mjs',
   'scripts/check-store-lifetime.mjs',
   'scripts/check-storyboard-owner.mjs',
   'scripts/check-supply-chain-pins.mjs',
   'scripts/check-walkthroughs.mjs',
-  'scripts/check-workflow-protected-writes.mjs',
   'scripts/check-workflow-script-refs.mjs',
 ])
 

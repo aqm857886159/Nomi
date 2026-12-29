@@ -23,7 +23,7 @@ metadata:
         url: https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-review/SKILL.md
         revision: 7a072f12d4e35d1bf341403d942e5c0c702e6c7b
         author: Nomi contributors
-        changes: Nomi adds library presentation metadata; the skill body is unchanged.
+        changes: Nomi adds library presentation metadata and clarifies its drafting-stage director refinement boundary.
         evidence:
         - https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-review/SKILL.md
       preview:
@@ -39,6 +39,8 @@ license: AGPL-3.0-only
 # 剧本审查·导演视角
 
 Nomi 创作区写完一份剧本后，回头用这套「导演视角」自审。审的是**文字剧本本身**——不是画面、不是视频提示词。
+
+**定位与分工**：本技能负责**写稿期的导演视角深化**（打磨视觉叙事、节奏、镜头暗示、空间调度与情绪曲线，只提修改备注、不直接改写用户原稿）；拆镜前逐条判「过 / 没过」的硬是非放行关口另走开拍前检查，两者各司其职、不互相替代。
 
 导演视角关注的不是「写了什么」，而是「观众会看到什么、感受到什么」。剧本是蓝图，这套方法审查这个蓝图能否被有效转化为视听体验：读起来通顺、但一旦要落到画面/舞台上就立不住、拍不出的地方，正是要揪出来的。
 
@@ -72,7 +74,7 @@ Nomi 创作区写完一份剧本后，回头用这套「导演视角」自审。
 
 ## 二、节奏把控审查
 
-**审什么：** 整份剧本有没有清晰的节奏变化——高张力之后有呼吸点让观众消化，再建立新的张力，推向高潮，而不是一条直线。
+**审什么：** 整份剧本有没有清晰的节奏变化与场间因果——高张力后有呼吸点，再建新张力推向高潮；同时逐场追因，标出删掉前场仍成立的纯「然后」场。
 
 节奏要素逐个看：
 

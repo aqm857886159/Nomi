@@ -14,7 +14,8 @@ import {
   IconX,
 } from '@tabler/icons-react'
 import type { ExportJobSnapshot } from '../../../electron/shared/contracts/exportJobManager'
-import { runExportJobTaskAction } from './exportJobTaskAction'
+import { loadExportPlayback, runExportJobTaskAction, type ExportPlayback } from './exportJobTaskAction'
+import { AssetPreviewDialog } from '../assets/AssetPreviewDialog'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
 import { useGenerationQueueStore } from '../generationCanvas/runner/generationQueueStore'
@@ -48,7 +49,9 @@ import {
   type TaskCenterProjection,
 } from './taskCenterProjection'
 import { buildProductionRunTaskRows, productionRunTaskLabels } from './productionRunTaskCenter'
-import { buildExportJobTaskRows, exportJobTaskLabels } from './exportJobTaskCenter'
+import { buildExportJobTaskRows, exportJobTaskLabels, withPreviewExport } from './exportJobTaskCenter'
+import { dismissPreviewExportSuccess } from '../preview/previewExportFeedback'
+import { requestPreviewExportCancel, usePreviewExportState } from '../preview/previewExportRequest'
 import { ProductionRunTaskCard } from '../production/ProductionRunTaskCard'
 import { useProductionStatus } from '../production/useProductionStatus'
 import { logRendererError } from '../../desktop/rendererLog'
@@ -56,7 +59,7 @@ import { TaskRow } from './TaskCenterRow'
 import type { TaskCenterFailureLead } from './taskCenterProjection'
 import { focusNodeReferencesWhenReady, openModelAccess, openNodeModelPickerWhenReady, customCallTargetOf, openCustomCallScript } from '../observability/failureActionPorts'
 import { viewNodeInCanvas } from '../generation/list/generationListSource'
-import { setTaskCenterOverlayRect } from './taskCenterOverlayStore'
+import { useTaskCenterOverlayRect, useTaskCenterOverlayStore } from './taskCenterOverlayStore'
 
 export { TaskRow }
 
@@ -121,7 +124,7 @@ function buildBatchGroups(generationRows: readonly TaskCenterRow[]): {
     const hasActive = rows.some((row) => row.group !== 'done')
     const cancellableCount = rows.filter((row) => row.cancel === 'free').length
     const failedRetries = splitFailedRetries(rows)
-    const retryableFailedCount = failedRetries.regenerate.length + failedRetries.sampleFinals.length
+    const retryableFailedCount = failedRetries.regenerate.length + failedRetries.oneOffs.length
     const dominantGroup: TaskCenterGroup = rows.some((r) => r.group === 'attention')
       ? 'attention'
       : rows.some((r) => r.group === 'running')
@@ -167,47 +170,34 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
   const nodes = useGenerationCanvasStore(selectStableCanvasNodes)
   const now = useGenerationFeedbackClock(opened)
   const production = useProductionStatus({ enabled: opened })
+  const [playback, setPlayback] = React.useState<ExportPlayback>()
+  const pendingPlay = React.useRef(0)
+  const invalidatePlayback = React.useCallback(() => { pendingPlay.current++ }, [])
+  React.useLayoutEffect(() => {
+    setPlayback(undefined)
+    return invalidatePlayback
+  }, [projectId, opened, invalidatePlayback])
+  React.useEffect(() => {
+    if (!playback) return
+    const close = () => setPlayback(undefined)
+    if (playback.signal.aborted) close()
+    else playback.signal.addEventListener('abort', close)
+    return () => playback.signal.removeEventListener('abort', close)
+  }, [playback])
 
   React.useEffect(() => {
-    if (!opened) return
+    if (!opened || playback) return
     const handler = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [opened, onClose])
+  }, [opened, onClose, playback])
 
-  React.useLayoutEffect(() => {
-    if (!opened || !panelNode) {
-      setTaskCenterOverlayRect(null)
-      return undefined
-    }
-    const syncRect = () => {
-      const box = panelNode.getBoundingClientRect()
-      if (box.width <= 0 || box.height <= 0) {
-        setTaskCenterOverlayRect(null)
-        return
-      }
-      setTaskCenterOverlayRect({
-        top: Math.round(box.top),
-        bottom: Math.round(box.bottom),
-        left: Math.round(box.left),
-        right: Math.round(box.right),
-      })
-    }
-    syncRect()
-    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncRect) : null
-    observer?.observe(panelNode)
-    window.addEventListener('resize', syncRect)
-    return () => {
-      observer?.disconnect()
-      window.removeEventListener('resize', syncRect)
-      setTaskCenterOverlayRect(null)
-    }
-  }, [opened, panelNode])
+  useTaskCenterOverlayRect(opened ? panelNode : null)
 
   const { getFloatingProps } = useFloatingOutsideDismiss({
-    open: opened,
+    open: opened && !playback,
     floating: panelRef,
     isInside: (target) => target instanceof Element && Boolean(target.closest('[data-task-center-trigger]')),
     onDismiss: () => onClose(),
@@ -237,13 +227,30 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
     ),
     [productionRuns, t, openedRunId, openedGroup],
   )
-  const exportRows = React.useMemo(() => buildExportJobTaskRows(exportJobs, exportJobTaskLabels((key) => t(key))), [exportJobs, t])
+  const jobRows = React.useMemo(() => buildExportJobTaskRows(exportJobs, exportJobTaskLabels((key) => t(key))), [exportJobs, t])
+  const preview = usePreviewExportState(opened)
+  const openRequest = useTaskCenterOverlayStore((state) => state.openRequestSeq)
+  const seenRequest = React.useRef(openRequest)
+  React.useLayoutEffect(() => {
+    if (!opened || !panelNode || seenRequest.current === openRequest) return
+    if (filter === 'failed') {
+      setFilter('all')
+      return
+    }
+    seenRequest.current = openRequest
+    panelNode.querySelector('[data-preview-export]')?.scrollIntoView?.({ block: 'nearest' })
+  }, [opened, panelNode, openRequest, filter])
 
   if (!opened) return null
+  if (playback && !playback.signal.aborted) {
+    return <AssetPreviewDialog asset={playback.asset} exportMarkers={playback.markers} onClose={() => setPlayback(undefined)} />
+  }
 
+  const exportRows = withPreviewExport(jobRows, projectId, preview, t)
   const nonGenerationRows: TaskCenterProjection[] = [...productionRows, ...exportRows]
   const allRows: TaskCenterProjection[] = [...view.rows, ...nonGenerationRows]
   const summary = summarizeTaskCenterRows(allRows, view.summary.pausedBatchId)
+  const networkPaused = summary.pausedBatchId && batches[summary.pausedBatchId]?.pauseReason === 'network'
   const isActiveFailedRow = (row: TaskCenterProjection): boolean =>
     row.outcome === 'error' && !row.recoverable && !row.historical
   const activeFilter = summary.failed > 0 ? filter : 'all'
@@ -264,7 +271,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
   const standaloneDefaultCollapsed = hasActiveBatch && !standaloneHasActive
   const isStandaloneCollapsed = collapsedGroups.__standalone ?? standaloneDefaultCollapsed
   const standaloneFailedRetries = splitFailedRetries(standaloneRows)
-  const standaloneRetryableFailedCount = standaloneFailedRetries.regenerate.length + standaloneFailedRetries.sampleFinals.length
+  const standaloneRetryableFailedCount = standaloneFailedRetries.regenerate.length + standaloneFailedRetries.oneOffs.length
   const standaloneCancellableCount = standaloneRows.filter((row) => row.cancel === 'free').length
   const standaloneNeedsAttentionRows = standaloneRows.filter((row) => row.group !== 'done' || isActiveFailedRow(row))
   const standaloneCompletedRows = standaloneRows.filter((row) => row.group === 'done' && !isActiveFailedRow(row))
@@ -298,7 +305,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
     try {
       for (const failure of await retryFailedGenerationRows(targetRows)) present(failure.nodeId, failure.error)
     } catch (error) {
-      for (const nodeId of [...failedRetries.regenerate, ...failedRetries.sampleFinals.map((entry) => entry.nodeId)]) present(nodeId, error)
+      for (const nodeId of [...failedRetries.regenerate, ...failedRetries.oneOffs.map((entry) => entry.nodeId)]) present(nodeId, error)
     }
   }
 
@@ -332,23 +339,34 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
     void open(row.nodeId, { focus: viewNodeInCanvas })
   }
 
-  const runAction = async (row: TaskCenterProjection): Promise<void> => {
+  const runAction = async (row: TaskCenterProjection, playOutput = false): Promise<void> => {
     const action = row.action
     if (!action) return
     setActionErrors((current) => { const next = { ...current }; delete next[row.id]; return next })
+    const ticket = playOutput ? ++pendingPlay.current : undefined
     try {
       // 项目身份在点击这一刻签发（projectActionIssuance 契约：签发前不许有任何 await），所以这一支排最前。
       if (action.kind === 'recover_generation') await withProjectAction((project) => recoverNodeResult(action.nodeId, project))
+      else if (action.kind === 'cancel_preview_export') requestPreviewExportCancel(action.signal)
       else if (action.kind === 'cancel_generation_queue') cancelQueued(row as TaskCenterRow)
       else if (action.kind === 'interrupt_generation') interruptRunning(row as TaskCenterRow)
       else if (action.kind === 'retry_generation') await confirmAndRunNode(action.nodeId, { initiator: 'user' })
-      else if (action.kind === 'retry_sample_final' || action.kind === 'make_sample_hd') {
-        await confirmAndRunNode(action.nodeId, { initiator: 'user', sampleFinal: action.sampleFinal })
-      } else if (row.kind === 'export_job') {
+      else if (action.kind === 'retry_one_off') await confirmAndRunNode(action.nodeId, { initiator: 'user', ...action.run })
+      else if (action.kind === 'make_sample_hd') await confirmAndRunNode(action.nodeId, { initiator: 'user', sampleFinal: action.sampleFinal })
+      else if (row.kind === 'export_job') {
+        if (playOutput) {
+          const next = await loadExportPlayback(row)
+          if (ticket !== pendingPlay.current || next === null || next?.signal.aborted) return
+          if (!next) throw new Error('Export playback unavailable')
+          if (action.kind === 'reveal_export_output') dismissPreviewExportSuccess(action.projectId, action.relativePath)
+          setPlayback(next)
+          return
+        }
         if (!(await runExportJobTaskAction(row.action))) throw new Error('Export destination unavailable')
         if (row.action.kind === 'return_to_export') onClose()
       }
     } catch (error) {
+      if (playOutput && ticket !== pendingPlay.current) return
       logRendererError('task-center-action-failed', error)
       notify({
         identity: row.id, reason: action.kind, level: 'inline', type: 'error',
@@ -360,10 +378,10 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
   }
 
   const runHistoryAction = async (row: TaskCenterRow, attempt: TaskCenterHistoryAttempt): Promise<void> => {
-    if (attempt.action?.kind !== 'retry_sample_final') return
+    if (attempt.action?.kind !== 'retry_one_off') return
     setActionErrors((current) => { const next = { ...current }; delete next[row.id]; return next })
     try {
-      await confirmAndRunNode(attempt.action.nodeId, { initiator: 'user', sampleFinal: attempt.action.sampleFinal })
+      await confirmAndRunNode(attempt.action.nodeId, { initiator: 'user', ...attempt.action.run })
     } catch (error) {
       logRendererError('task-center-history-action-failed', error)
       notify({
@@ -401,6 +419,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
         now={now}
         onReveal={reveal}
         onAction={() => void runAction(row)}
+        onPlayExport={() => void runAction(row, true)}
         onLead={(lead) => runLead(row, lead)}
         onHistoryAction={row.kind === 'generation' ? (attempt) => void runHistoryAction(row, attempt) : undefined}
       />
@@ -476,9 +495,9 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
           <div className="flex flex-col gap-1 border-b border-nomi-line bg-nomi-ink-05 px-3 py-2">
             <div className="flex items-start gap-1.5 text-caption text-nomi-ink">
               <IconAlertTriangle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="mt-0.5 shrink-0 text-nomi-danger" aria-hidden="true" />
-              <span>{t('taskCenter.brake.title')}</span>
+              <span>{networkPaused ? t('taskCenter.networkBrake.title') : t('taskCenter.brake.title')}</span>
             </div>
-            <div className="text-micro leading-relaxed text-nomi-ink-60">{t('taskCenter.brake.hint')}</div>
+            <div className="text-micro leading-relaxed text-nomi-ink-60">{networkPaused ? t('taskCenter.networkBrake.hint') : t('taskCenter.brake.hint')}</div>
             <div className="flex gap-1.5">
               <WorkbenchButton size="sm" onClick={() => useGenerationQueueStore.getState().resumeBatch(summary.pausedBatchId!)}>
                 {t('taskCenter.brake.resume')}

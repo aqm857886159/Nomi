@@ -1,7 +1,10 @@
-import type { PlanCandidate, ExecutionContractV1 } from "./executionContract";
+import type { PlanCandidate, ExecutionContractV1, compileExecutionContract } from "./executionContract";
 import type { GenerationAuthorizationPreparation, GenerationOperation, GenerationOperationStore } from "./generationOperationTypes";
 import type { GenerationCallCatalog, LiveGenerationRegistry } from "./liveGenerationRuntime";
-import type { AssertReferencesResolvable, GenerationSealMultiShot, MultiShotHelperDeps } from "./mcpGenerationMultiShot";
+import type { AssertReferencesResolvable, GenerationSealMultiShot, MultiShotHelperDeps, createMultiShotCreateHelpers, GenerationOperationDraftShot } from "./mcpGenerationMultiShot";
+import type { createDocumentPlanAuthoring } from "./generationDocumentPlan";
+import type { createDraftAdmission, DraftNamesReceipt } from "./generationDraftAdmission";
+import type { GenerationPlanningCallDependencies } from "./mcpGenerationTools";
 import type { ProjectLeaseV2 } from "./projectLease";
 import type { AssetReferenceIdentity } from "./semanticGenerationCandidate";
 import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
@@ -77,7 +80,7 @@ export type GenerationPlanningCoreDependencies = {
   assertReferencesResolvable?: AssertReferencesResolvable;
   /**
    * assetId → 可引用身份（内容哈希 + 版本）。生产装配点绑 `resolveProjectAssetReferenceIdentity`。
-   * 模型只知道 assetId（`look_at_media` 返回的就是它），身份归项目素材库管——这条 seam 就是
+   * 模型只知道 assetId（`search_media` 返回的就是它），身份归项目素材库管——这条 seam 就是
    * 2026-09-18「宿主要求动词给不出的字段」那一类的解法，与多镜候选合成同一条纪律。
    */
   resolveAssetReferenceIdentity?: (projectId: string, assetId: string) => AssetReferenceIdentity | undefined;
@@ -103,4 +106,25 @@ export type GenerationPlanningCallDependenciesOf<Outcome extends string> = Gener
   prepareAuthorization?: (input: GenerationPlanningAuthorizationInput) => GenerationAuthorizationPreparation | Promise<GenerationAuthorizationPreparation>;
   start?: (operation: GenerationOperation, lease: ProjectLeaseV2) => unknown | Promise<unknown>;
   reconcile?: (operation: GenerationOperation, outcome: Outcome, lease: ProjectLeaseV2) => unknown | Promise<unknown>;
+};
+
+export type DocumentPlansAuthoring = ReturnType<typeof createDocumentPlanAuthoring>;
+type MultiShotHelpers = ReturnType<typeof createMultiShotCreateHelpers>;
+type DraftAdmissionHelpers = ReturnType<typeof createDraftAdmission>;
+
+export type PlanningCallContext = {
+  deps: GenerationPlanningCallDependencies;
+  documentPlans: DocumentPlansAuthoring;
+  now: () => string;
+  contractFor: (candidate: PlanCandidate, projectId: string) => ReturnType<typeof compileExecutionContract>;
+  resolvePatchReferences: (projectId: string, value: unknown) => PlanCandidate["references"];
+  extendedReceipt: (
+    operation: GenerationOperation,
+    shots: readonly GenerationOperationDraftShot[],
+    names: DraftNamesReceipt,
+    note?: string,
+  ) => Promise<Record<string, unknown>>;
+  sealMultiShotFor: MultiShotHelpers["sealMultiShotFor"];
+  admitDraftShots: DraftAdmissionHelpers["admitDraftShots"];
+  admitSingleCandidate: DraftAdmissionHelpers["admitSingleCandidate"];
 };

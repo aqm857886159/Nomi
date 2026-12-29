@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import { isTimelineTransitionType, type TimelineTransitionType } from "../shared/timeline/transitionTypes";
 import { type ExportProfile, isMp4ExportProfile } from "./exportTypes";
 
 export type NomiRenderManifestV1 = {
@@ -22,7 +23,7 @@ export type NomiRenderManifestV1 = {
 export type NomiRenderTransition = {
   fromClipId: string;
   toClipId: string;
-  type: "cut" | "dissolve" | "fade" | "match_cut" | "whip_pan";
+  type: TimelineTransitionType;
   durationFrames?: number;
 };
 
@@ -35,6 +36,11 @@ export type NomiRenderAsset = {
   height?: number;
   fps?: number;
   videoCodec?: string;
+  pixelFormat?: string;
+  colorRange?: string;
+  colorSpace?: string;
+  colorPrimaries?: string;
+  colorTransfer?: string;
   audioCodec?: string;
   hasAudio?: boolean;
   sampleRate?: number;
@@ -45,6 +51,8 @@ export type NomiRenderTrack = {
   id: string;
   kind?: string;
   type?: string;
+  /** 叠在主行上面的画面行：没画面的地方露出下面那行，转场也不铺黑底。 */
+  over?: boolean;
   clips: NomiRenderClip[];
 };
 
@@ -209,6 +217,7 @@ function assertValidTrack(value: unknown, fieldName: string): asserts value is N
   if (value.kind === undefined && value.type === undefined) {
     throw new Error(`${fieldName} must include kind or type`);
   }
+  assertOptionalBoolean(value.over, `${fieldName}.over`);
 
   if (!Array.isArray(value.clips)) {
     throw new Error(`${fieldName}.clips must be an array`);
@@ -225,7 +234,7 @@ function assertValidTransitions(value: unknown, fieldName: string): asserts valu
     assertRecord(transition, path);
     assertNonEmptyString(transition.fromClipId, `${path}.fromClipId`);
     assertNonEmptyString(transition.toClipId, `${path}.toClipId`);
-    if (!["cut", "dissolve", "fade", "match_cut", "whip_pan"].includes(String(transition.type))) {
+    if (!isTimelineTransitionType(transition.type)) {
       throw new Error(`${path}.type must be a supported transition type`);
     }
     if (transition.durationFrames !== undefined) {
@@ -255,6 +264,11 @@ function assertValidAsset(value: unknown, fieldName: string): asserts value is N
   assertOptionalPositiveInteger(value.height, `${fieldName}.height`);
   assertOptionalPositiveNumber(value.fps, `${fieldName}.fps`);
   assertOptionalString(value.videoCodec, `${fieldName}.videoCodec`);
+  assertOptionalString(value.pixelFormat, `${fieldName}.pixelFormat`);
+  assertOptionalString(value.colorRange, `${fieldName}.colorRange`);
+  assertOptionalString(value.colorSpace, `${fieldName}.colorSpace`);
+  assertOptionalString(value.colorPrimaries, `${fieldName}.colorPrimaries`);
+  assertOptionalString(value.colorTransfer, `${fieldName}.colorTransfer`);
   assertOptionalString(value.audioCodec, `${fieldName}.audioCodec`);
   assertOptionalBoolean(value.hasAudio, `${fieldName}.hasAudio`);
   assertOptionalPositiveInteger(value.sampleRate, `${fieldName}.sampleRate`);

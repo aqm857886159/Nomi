@@ -169,7 +169,7 @@ test('S55 · 真实 ChatCut 技能的提示词：正文原样、权威节在正�
   const [record] = (await discoverSkillRecords([{ path: root, origin: 'user' }])).records;
   const prompt = renderSelectedSkillPrompt(record!);
   for (const foreign of ['submit_video', 'track_progress', 'browse_assets']) assert.ok(prompt.includes(foreign), `正文里的 ${foreign} 该原样在`);
-  assert.ok(prompt.indexOf('关于工具，一律以本条提示词里的') > prompt.indexOf('</skill>'), '权威节在正文之后：真相靠 recency 压住');
+  assert.ok(prompt.indexOf('关于工具，一律以这次请求带的工具定义为准') > prompt.indexOf('</skill>'), '权威节在正文之后：真相靠 recency 压住');
   assert.ok(prompt.includes('你**实际拥有**的全部工具'));
   assert.ok(prompt.includes('不是错误'));
   assert.ok(prompt.includes('挑能做成的那个用'));
@@ -439,11 +439,11 @@ test('S54 · 三臂都从那一个参数可达；after_body 走的是 pi parseSk
     content: `References are relative to ${path.dirname(skill.filePath)}.\n\n${skill.content}`,
     userMessage: SKILL_TOOL_AUTHORITY_SECTION.trim(),
   });
-  assert.ok(after.indexOf('关于工具，一律以本条提示词里的') > after.indexOf('</skill>'));
+  assert.ok(after.indexOf('关于工具，一律以这次请求带的工具定义为准') > after.indexOf('</skill>'));
   const before = renderSelectedSkillPrompt(skill, 'before_body');
-  assert.ok(before.indexOf('关于工具，一律以本条提示词里的') < before.indexOf('<skill name='));
+  assert.ok(before.indexOf('关于工具，一律以这次请求带的工具定义为准') < before.indexOf('<skill name='));
   const omitted = renderSelectedSkillPrompt(skill, 'omitted');
-  assert.ok(!omitted.includes('关于工具，一律以本条提示词里的'));
+  assert.ok(!omitted.includes('关于工具，一律以这次请求带的工具定义为准'));
   for (const arm of [after, before, omitted]) {
     assert.ok(arm.includes('本轮用户在输入框里挂了一条技能'));
     assert.ok(arm.includes('做点什么。\n</skill>'));
@@ -451,7 +451,8 @@ test('S54 · 三臂都从那一个参数可达；after_body 走的是 pi parseSk
   // 默认值就是暂定的那个臂；改常量即切换，不必改任何调用点。
   assert.equal(renderSelectedSkillPrompt(skill), renderSelectedSkillPrompt(skill, SKILL_TOOL_AUTHORITY_PLACEMENT));
   // 指向按名字不按方位。
-  assert.ok(after.includes('`Available tools`') && after.includes('`Tool usage`'));
+  assert.ok(!after.includes('`Available tools`') && after.includes('只看工具定义'));
+  assert.ok(!after.includes('`Tool usage`'));
   assert.ok(!after.includes('以上面的工具清单'));
 });
 

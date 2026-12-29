@@ -46,7 +46,7 @@ export function modelEditorial(slug, locale) {
 /** 分组展示顺序（只管顺序，不管分组本身——分组来自 SKILL.md 的 library.group）。 */
 const GROUP_ORDER = {
   effect: ['camera', 'composition', 'character', 'scene', 'storyboard', 'editing', 'natural-texture', 'advertising'],
-  skill: ['directing', 'writing', 'advertising', 'character-and-scene', 'workflow'],
+  skill: ['directing', 'writing', 'make-an-ad', 'workflow'],
 }
 
 /** 某一类（effect / skill）按分组排好：[{ id, label: {zh-CN,en}, items }]。数据里出现了顺序表没有的分组就报错，不许悄悄掉。 */

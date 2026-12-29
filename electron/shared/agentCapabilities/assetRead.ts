@@ -29,18 +29,6 @@ const inspectSourceRangePiInputSchema = z
   .refine((value) => value.endFrame > value.startFrame, {
     message: "endFrame must be greater than startFrame",
   });
-const readWaveformFields = {
-  assetId: assetIdSchema,
-  startSeconds: z.number().finite().nonnegative().optional(),
-  endSeconds: positiveNumberSchema.optional(),
-  buckets: z.number().int().min(1).max(256).optional(),
-} as const;
-const readWaveformPiInputSchema = z
-  .object(readWaveformFields)
-  .strict()
-  .refine((value) => value.endSeconds === undefined || value.endSeconds > (value.startSeconds ?? 0), {
-    message: "endSeconds must be greater than startSeconds",
-  });
 
 export const assetReadSemanticInputSchema = z.union([
   getMediaPiInputSchema.extend({ operation: z.literal("get_media") }),
@@ -51,12 +39,6 @@ export const assetReadSemanticInputSchema = z.union([
     .strict()
     .refine((value) => value.endFrame > value.startFrame, {
       message: "endFrame must be greater than startFrame",
-    }),
-  z
-    .object({ operation: z.literal("read_waveform"), ...readWaveformFields })
-    .strict()
-    .refine((value) => value.endSeconds === undefined || value.endSeconds > (value.startSeconds ?? 0), {
-      message: "endSeconds must be greater than startSeconds",
     }),
 ]);
 
@@ -97,14 +79,22 @@ const sourceUsageSchema = z
   })
   .strict();
 
-const waveformBucketSchema = z
-  .object({
-    startSeconds: z.number().finite().nonnegative(),
-    endSeconds: positiveNumberSchema,
-    peak: z.number().finite().min(0).max(1),
-    rms: z.number().finite().min(0).max(1),
-  })
-  .strict();
+/** 主进程量声音：窗口给出哪条素材、哪一截（不给 = 整条），秒。 */
+export type AssetSoundRequest = Readonly<{ projectId: string; url: string; range?: Readonly<{ startSeconds: number; endSeconds: number }> }>;
+/** 哪几段有声（素材里的秒），`ignoredPause` 秒以内的停顿并在段里；没量成就说没量成，和「没有声音」分开。 */
+export type AssetSound =
+  | Readonly<{ spans: readonly Readonly<{ start: number; end: number }>[]; ignoredPause: number }>
+  | Readonly<{ notMeasured: "too_long" | "unreadable" }>;
+
+/** 一条素材最多说这么多段；停顿更多时只在长的那些上分开。 */
+export const ASSET_SOUND_SPAN_LIMIT = 40;
+
+/** 哪几段有声，字段名和 `add_clips` 收的一样，能原样填进去。空 = 从头到尾没有声音。 */
+const soundFields = {
+  sound: z.array(z.object({ sourceStartFrame: nonNegativeIntegerSchema, sourceEndFrame: positiveIntegerSchema }).strict()).max(ASSET_SOUND_SPAN_LIMIT).optional(),
+  pausesInsideUpToSeconds: positiveNumberSchema.optional(),
+  soundNotMeasured: z.string().max(200).optional(),
+} as const;
 
 export const ASSET_SOURCE_USAGE_LIMIT = 4_096;
 
@@ -115,6 +105,9 @@ export const assetReadResultSchema = z.discriminatedUnion("operation", [
       operation: z.literal("inspect_media"),
       media: projectedMediaSchema,
       technical: technicalMetadataSchema,
+      timelineFps: positiveNumberSchema.optional(),
+      knownSourceFrames: positiveIntegerSchema.optional(),
+      ...soundFields,
       semanticInspection: z.literal("not_performed"),
     })
     .strict(),
@@ -138,19 +131,8 @@ export const assetReadResultSchema = z.discriminatedUnion("operation", [
       totalUsageCount: nonNegativeIntegerSchema,
       truncated: z.boolean(),
       usages: z.array(sourceUsageSchema).max(ASSET_SOURCE_USAGE_LIMIT),
+      ...soundFields,
       semanticInspection: z.literal("not_performed"),
-    })
-    .strict(),
-  z
-    .object({
-      operation: z.literal("read_waveform"),
-      assetId: assetIdSchema,
-      durationSeconds: positiveNumberSchema,
-      sampleRate: positiveIntegerSchema,
-      channels: positiveIntegerSchema,
-      startSeconds: z.number().finite().nonnegative(),
-      endSeconds: positiveNumberSchema,
-      buckets: z.array(waveformBucketSchema).max(256),
     })
     .strict(),
 ]);
@@ -168,7 +150,6 @@ export const ASSET_READ_ALIASES = Object.freeze({
   inspect: "inspect_media",
   search: "search_media",
   inspectRange: "inspect_source_range",
-  waveform: "read_waveform",
 });
 
 export function assetReadPiInputSchemaForAlias(alias: string): z.ZodTypeAny | undefined {
@@ -181,8 +162,6 @@ export function assetReadPiInputSchemaForAlias(alias: string): z.ZodTypeAny | un
       return searchMediaPiInputSchema;
     case ASSET_READ_ALIASES.inspectRange:
       return inspectSourceRangePiInputSchema;
-    case ASSET_READ_ALIASES.waveform:
-      return readWaveformPiInputSchema;
     default:
       return undefined;
   }
@@ -198,14 +177,14 @@ export function assetReadInputForAlias(alias: string, value: unknown): AssetRead
 export const ASSET_READ_CAPABILITY = {
   id: "asset.read",
   version: 1,
-  // 模型可见动词只有 `look_at_media`；五个 operation 名字是传输层的方法词表。
-  aliases: { pi: "look_at_media", mcp: "nomi_media_query", method: ASSET_READ_ALIASES.get },
+  // 模型可见动词：`search_media` 与 `inspect_media`；四个 operation 名字是传输层的方法词表。
+  aliases: { pi: ASSET_READ_ALIASES.search, mcp: "nomi_media_query", method: ASSET_READ_ALIASES.get },
   additionalAliases: {
+    pi: Object.freeze([ASSET_READ_ALIASES.inspect]),
     method: Object.freeze([
       ASSET_READ_ALIASES.inspect,
       ASSET_READ_ALIASES.search,
       ASSET_READ_ALIASES.inspectRange,
-      ASSET_READ_ALIASES.waveform,
     ]),
   },
   inputSchema: assetReadSemanticInputSchema,

@@ -1,7 +1,7 @@
 import { remainingReferenceCapacity } from '../../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import { tagNomiError } from '../../../../../electron/shared/nomiErrorCodes'
 import i18n from '../../../../i18n'
-import type { AssetSlot } from '../../../assets/AssetReference'
+import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import type { AssetKind } from '../../../assets/assetTypes'
 import type { ArchetypeMode, ArchetypeReferenceSlot } from '../../../../../electron/shared/modelArchetypes/types'
 import type { PlanReferenceBinding, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
@@ -11,8 +11,8 @@ import {
   slotAsArray,
 } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import { isImageUploadSlot, referenceListPatch } from '../../../generationCanvas/nodes/controls/referenceList'
-import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import { removeMention } from '../../../assets/promptMentions'
+import { dropKindFromFile } from '../../../generationCanvas/model/nodeAssetDrop'
 
 /**
  * 分镜行的**按槽参考绑定**层（纯函数，可单测）。
@@ -27,21 +27,6 @@ import { removeMention } from '../../../assets/promptMentions'
  * 键的选择：用 **slot.kind**（而不是 inputKey）。kind 是跨供应商稳定的语义身份；inputKey 是传输细节，
  * 同一语义槽换供应商就会变，拿它当持久化键 = 换个中转就全部丢绑定。
  */
-
-/** 该 mode 的所有声明槽 → 画布同款 AssetSlot 描述符（顺序 = 档案声明顺序）。 */
-export function storyboardAssetSlots(mode: ArchetypeMode | null | undefined): AssetSlot[] {
-  if (!mode) return []
-  return mode.slots.map((slot): AssetSlot => ({
-    key: slot.kind,
-    label: translateModelDisplayText(slot.label),
-    accept: referenceSlotAccept(slot.kind),
-    form: slotAsArray(slot) ? 'array' : 'single',
-    // 分镜行没有画布边（行是 plan 上的编辑态，节点可能还没建）→ 一律存 plan、落画布时投影进 meta。
-    persistAsEdge: false,
-    numbered: Boolean(slot.characterIndexed),
-    ...(slot.max !== undefined ? { max: slot.max } : {}),
-  }))
-}
 
 /**
  * 绑定桶的**记录级**类型。镜头行与（v6 §2.2 展开态的）锚行共用同一套参考列解剖，
@@ -102,6 +87,19 @@ export function appendBinding(
   return { status: 'added', next: withBucket(bindings, slot.kind, [...current, { ...binding, url }]) }
 }
 
+/**
+ * 一张图放进哪个槽：数组参考槽优先，其次第一个空的单张槽（首帧 → 尾帧），都满了就是第一个单张槽
+ * （「+」再放就是换掉它；提示词里多出来的图不换，见 `placeReference`）。
+ */
+export function slotForReference(mode: ArchetypeMode | null, bindings: ReferenceBindingMap | undefined, kind: AssetKind): ArchetypeReferenceSlot | null {
+  const accepting = (mode?.slots ?? []).filter((slot) => referenceSlotAccept(slot.kind) === kind)
+  return accepting.find((slot) => slotAsArray(slot))
+    ?? accepting.find((slot) => bindingsOf(bindings, slot.kind).length === 0)
+    ?? accepting[0]
+    ?? null
+}
+
+/** @internal 只给测试用 */
 export function appendShotBinding(
   shot: PlanShot,
   slot: ArchetypeReferenceSlot,
@@ -112,55 +110,46 @@ export function appendShotBinding(
   return result.status === 'added' ? { status: 'added', patch: { referenceBindings: result.next } } : result
 }
 
-/** 删一条（index 越界 → 原样不动，返回 null 让调用方跳过写入）。 */
-export function removeBinding(bindings: ReferenceBindingMap | undefined, slotKey: string, index: number): ReferenceBindingMap | null {
+/** 删一条：按图认，不按位置（同一槽里一张图只有一条）。这张已经不在 → null，调用方跳过写入。 */
+export function removeBinding(bindings: ReferenceBindingMap | undefined, slotKey: string, url: string): ReferenceBindingMap | null {
   const current = bindingsOf(bindings, slotKey)
-  if (index < 0 || index >= current.length) return null
-  return withBucket(bindings, slotKey, current.filter((_, position) => position !== index))
+  const next = current.filter((binding) => binding.url !== url)
+  return next.length === current.length ? null : withBucket(bindings, slotKey, next)
 }
 
-/** 同槽内重排（characterIndexed 槽的 ①②③ = 发送顺序，所以顺序是语义不是装饰）。 */
-function reorderBinding(
-  bindings: ReferenceBindingMap | undefined,
-  slotKey: string,
-  from: number,
-  to: number,
-): ReferenceBindingMap | null {
-  const current = bindingsOf(bindings, slotKey)
-  if (from === to || from < 0 || to < 0 || from >= current.length || to >= current.length) return null
-  const next = [...current]
-  const [moved] = next.splice(from, 1)
-  if (!moved) return null
-  next.splice(to, 0, moved)
-  return withBucket(bindings, slotKey, next)
+/** 这一行参考列里摆着的全部图，按槽展开的顺序：缩略图左上角的序号、提示词芯片的编号读的都是它。 */
+export function orderedReferenceUrls(bindings: ReferenceBindingMap | undefined): string[] {
+  return Object.keys(bindings ?? {}).flatMap((key) => bindingsOf(bindings, key).map((binding) => binding.url))
 }
 
 /** 所有槽里还绑着的 url（同一张图可能同时在两个槽里）。 */
-function boundUrls(bindings: ReferenceBindingMap | undefined): Set<string> {
-  return new Set(Object.keys(bindings ?? {}).flatMap((key) => bindingsOf(bindings, key).map((binding) => binding.url)))
+export function boundUrls(bindings: ReferenceBindingMap | undefined): Set<string> {
+  return new Set(orderedReferenceUrls(bindings))
 }
 
 /**
  * 删一张参考 = 绑定删掉 + 提示词里指向它的 @ 一起删（反馈 #7：「删掉参考时提示词里的 @ 一起删」）。
- * 同一张图在别的槽里还绑着 → @ 留着（它仍然会被发出去，芯片仍有所指）。index 越界 → null。
+ * 同一张图在别的槽里还绑着 → @ 留着（它仍然会被发出去，芯片仍有所指）。这张已经不在 → null。
  */
 export function removeReferenceWithMention(
   prompt: string,
   bindings: ReferenceBindingMap | undefined,
   slotKey: string,
-  index: number,
+  url: string,
 ): { prompt: string; bindings: ReferenceBindingMap } | null {
-  const removed = bindingsOf(bindings, slotKey)[index]
-  const next = removeBinding(bindings, slotKey, index)
-  if (!removed || !next) return null
-  return { prompt: boundUrls(next).has(removed.url) ? prompt : removeMention(prompt, removed.url), bindings: next }
+  const next = removeBinding(bindings, slotKey, url)
+  return next && { prompt: orderedReferenceUrls(next).includes(url) ? prompt : removeMention(prompt, url), bindings: next }
 }
 
-/**
- * 反过来：提示词里删掉了某几张图的 @ → 这几张图的绑定一起删（反馈 #7 的另一半）。
- * 只认「@ 被删掉」这一件事（调用方用 `droppedMentionUrls(旧, 新)` 算出 urls），
- * 从来没被 @ 过、只摆在参考框里的图不受影响。没有变化 → 原样返回同一个对象。
- */
+/** 一张图放进参考列要带的几样。不在参考卡、画布和项目文件里的图没有名字，那一格显示槽名。 */
+export type ShotReferencePick = PlanReferenceBinding & { kind: AssetKind }
+
+/** 只有地址时按扩展名认种类；认不出当图片。 */
+export function referenceFromAddress(url: string): ShotReferencePick {
+  return { url, kind: dropKindFromFile({ name: url.split(/[?#]/)[0] }) ?? 'image' }
+}
+
+/** 这几张图的绑定在所有槽里都拿走；没有变化 → 原样返回同一个对象。 */
 export function dropBindingsForUrls(bindings: ReferenceBindingMap | undefined, urls: readonly string[]): ReferenceBindingMap | undefined {
   if (!bindings || urls.length === 0) return bindings
   const dropped = new Set(urls)
@@ -172,21 +161,6 @@ export function dropBindingsForUrls(bindings: ReferenceBindingMap | undefined, u
     next[key] = kept
   }
   return changed ? next : bindings
-}
-
-export function removeShotBinding(shot: PlanShot, slotKey: string, index: number): Pick<PlanShot, 'referenceBindings'> | null {
-  const next = removeBinding(shot.referenceBindings, slotKey, index)
-  return next ? { referenceBindings: next } : null
-}
-
-export function reorderShotBinding(
-  shot: PlanShot,
-  slotKey: string,
-  from: number,
-  to: number,
-): Pick<PlanShot, 'referenceBindings'> | null {
-  const next = reorderBinding(shot.referenceBindings, slotKey, from, to)
-  return next ? { referenceBindings: next } : null
 }
 
 /** Validate the visible keyframe references before any slot projection can discard them. */
@@ -212,7 +186,6 @@ export function assertKeyframeReferenceBindings(mode: ArchetypeMode | null | und
     throw new Error(tagNomiError('reference-limit-exceeded', i18n.t('generationCommon.parameters.referenceTotal', { max }), { max: String(max), count: String(count) }))
   }
 }
-
 /**
  * 绑定 → 节点 meta 的投影（落画布/跑之前的唯一写入点）。存储键取自 `referenceSlotStorage`——
  * 与画布节点同一张表，于是 `buildArchetypeInputParams` 原封不动地按 `inputKey`/`asArray` 构造请求体。

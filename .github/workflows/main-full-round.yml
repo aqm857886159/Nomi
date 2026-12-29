@@ -1,0 +1,51 @@
+name: Main Full Round
+
+# 合进主干的那一遍只开「上次绿以后改过的」那几台；合并请求上开得更少。这里每天把主干全开两遍，漏网的最多半天露面。
+# 起的就是 quality-gate.yml 的手动全开（workflow_dispatch 一律全开），不另写一份检查名单；该不该起在 scripts/ci/mainFullRound.mjs。
+# 不用 schedule：GitHub 在这个仓库上按点触发平均晚 5 到 7 小时（2026-12 实测），排不出清早和傍晚。
+# 改成主干那一遍跑完时看一眼钟：主干动过就一定有这一刻，没动过也就不用再跑。
+# 样张每天比一次（lab-daily.yml）也在这里起：那一页主干没动过也要出，所以再加几个夜里的点，晚到几小时也总有一个落在清早。
+# 红了谁看：协作仓 `node tools/next.mjs` 最上面那一段会报红在哪、上次绿是哪个提交。
+on:
+  workflow_run:
+    workflows: [Quality Gate]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: '23 15,17,19,21,23 * * *'
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: main-full-round
+  cancel-in-progress: false
+
+env:
+  # 拉代码连着 60 秒不到 100 KB/s 就断开，actions/checkout 自己重来（最多三次）；没有它，网络挂死会等满整个作业。
+  GIT_HTTP_LOW_SPEED_LIMIT: "100000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
+jobs:
+  start:
+    name: Start a full round if one is due
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-env
+        with:
+          pnpm: 'false'
+          package-manager-cache: 'false'
+      - name: Decide and start
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/mainFullRound.mjs
+      - name: Start the daily lab comparison
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/labDaily.mjs --start

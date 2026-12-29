@@ -73,7 +73,7 @@ describe("gemini-4-neon default text model is fresh-install-only", () => {
       Object.assign(state, seeded);
       for (const vendor of state.vendors) {
         if (vendor.key === "apimart") {
-          tx.upsertVendor({ ...vendor, enabled: true, authType: "none" });
+          tx.upsertVendor({ key: vendor.key, enabled: true, authType: "none" });
         }
       }
     });
@@ -93,9 +93,9 @@ describe("gemini-4-neon default text model is fresh-install-only", () => {
     // Enable apimart with authType: none so chooseTextModel runs end-to-end against disk catalog.
     mutateCatalog((tx, state) => {
       const apimart = state.vendors.find((vendor) => vendor.key === "apimart")!;
-      tx.upsertVendor({ ...apimart, enabled: true, authType: "none" });
+      tx.upsertVendor({ key: apimart.key, enabled: true, authType: "none" });
       for (const vendor of state.vendors) {
-        if (vendor.key !== "apimart") tx.upsertVendor({ ...vendor, enabled: false });
+        if (vendor.key !== "apimart") tx.upsertVendor({ key: vendor.key, enabled: false });
       }
     });
     expect(chooseTextModel().model.modelKey).toBe("gemini-4-neon");
@@ -194,9 +194,9 @@ describe("gemini-4-neon default text model is fresh-install-only", () => {
     ensureBuiltinModelSeeds(); // fresh boot 1 -> gemini-4-neon: 3
     mutateCatalog((tx, state) => {
       const apimart = state.vendors.find((vendor) => vendor.key === "apimart")!;
-      tx.upsertVendor({ ...apimart, enabled: true, authType: "none" });
+      tx.upsertVendor({ key: apimart.key, enabled: true, authType: "none" });
       for (const vendor of state.vendors) {
-        if (vendor.key !== "apimart") tx.upsertVendor({ ...vendor, enabled: false });
+        if (vendor.key !== "apimart") tx.upsertVendor({ key: vendor.key, enabled: false });
       }
     });
 

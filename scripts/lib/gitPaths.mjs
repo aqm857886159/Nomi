@@ -41,9 +41,10 @@ export const countTextLines = (text) => (!text ? 0 : text.split('\n').length - (
  * 跑一条列路径的 git 命令，返回未转义的路径数组。
  * 用法与原来一致，只是别自己写 `-z`：`gitPaths(['diff', '--name-only', base, head])`。
  */
-export function gitPaths(args, { cwd = process.cwd() } = {}) {
+export function gitPaths(args, { cwd = process.cwd(), stdio } = {}) {
   const stdout = execFileSync('git', withNulTermination(args), {
     cwd,
+    stdio,
     encoding: 'utf8',
     maxBuffer: PATH_LISTING_MAX_BUFFER,
   })
@@ -53,6 +54,8 @@ export function gitPaths(args, { cwd = process.cwd() } = {}) {
 /**
  * 返回工作树中会进入提交的文件：已跟踪文件 + 未跟踪且未被标准规则忽略的文件。
  * 这是所有扫描型门岗的唯一文件清单来源；不在 git 仓库中直接抛错，禁止退回磁盘遍历。
+ * @param {{ cwd?: string, roots?: string[] }} [options]
+ * @returns {string[]}
  */
 export function trackedFiles({ cwd = process.cwd(), roots = [] } = {}) {
   return gitPaths(

@@ -11,7 +11,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { composeLaneSystemPrompt } from '../../electron/agentLane/lanePromptSections.js';
-import { LANE_MODEL_TOOL_CATALOG } from '../../electron/agentLane/laneToolCatalog.js';
 import {
   laneSkillRequiresCodingTools,
   laneSkillUnlockReason,
@@ -98,15 +97,14 @@ test('解锁只看被引用的技能——索引里躺着一个带脚本的技�
   assert.equal(laneSkillUnlockReason(index, []), null);
 });
 
-test('系统提示词的三段顺序是 身份 → 工具 → 技能，且空技能不留一段空白', async () => {
+test('系统提示词是 身份 → 技能，工具不在里面；空技能不留一段空白', async () => {
   const section = renderLaneSkillSection(await loadPiSkillFormatter(), [SHUOHAO]);
-  const withSkills = composeLaneSystemPrompt('你是 Nomi。', LANE_MODEL_TOOL_CATALOG, section);
+  const withSkills = composeLaneSystemPrompt('你是 Nomi。', section);
   const identityAt = withSkills.indexOf('你是 Nomi。');
-  const toolsAt = withSkills.indexOf('Available tools:');
   const skillsAt = withSkills.indexOf('<available_skills>');
-  assert.ok(identityAt < toolsAt && toolsAt < skillsAt, `顺序错了：${identityAt}/${toolsAt}/${skillsAt}`);
+  assert.ok(identityAt === 0 && identityAt < skillsAt, `顺序错了：${identityAt}/${skillsAt}`);
 
-  const without = composeLaneSystemPrompt('你是 Nomi。', LANE_MODEL_TOOL_CATALOG, '');
+  const without = composeLaneSystemPrompt('你是 Nomi。', '');
   assert.doesNotMatch(without, /available_skills/);
   // 前缀是 prompt cache 的本体：没有技能时，这段必须和「从来没有过技能索引」逐字相同。
   assert.equal(without.includes('\n\n\n'), false, '空技能段留下了一段空白，前缀就抖了');

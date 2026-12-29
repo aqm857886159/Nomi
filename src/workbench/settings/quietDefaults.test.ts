@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import StoryboardPlanStrategyPanel from '../creation/storyboard/StoryboardPlanStrategyPanel'
 import type { StoryboardPlanStrategyPanelProps } from '../creation/storyboard/StoryboardPlanStrategyPanel'
+import { rowsOnScreen } from '../timeline/timelineLanding'
 
 vi.mock('react-i18next', async (importOriginal) => ({ ...await importOriginal<typeof import('react-i18next')>(), useTranslation: () => ({ t: (key: string) => key }) }))
 const source = (file: string): string => readFileSync(`src/workbench/${file}`, 'utf8')
@@ -19,7 +20,13 @@ describe('DC24 quiet defaults preserve actionable boundaries', () => {
   })
 
   it('draws no row for an empty track or empty captions', () => {
-    expect(source('timeline/TimelinePanel.tsx')).toContain('track.clips.length > 0 || track === landingTrack')
+    expect(source('timeline/TimelinePanel.tsx')).toContain('rowsOnScreen(timeline, landing)')
+    expect(rowsOnScreen({
+      tracks: [
+        { id: 'videoTrack', type: 'visual', label: 'V1', clips: [] },
+        { id: 'audioTrack', type: 'audio', label: 'A1', clips: [] },
+      ],
+    }, null)).toEqual([])
     expect(source('timeline/TimelineTextTrack.tsx')).toContain('if (textClips.length === 0) return null')
   })
 
@@ -28,7 +35,7 @@ describe('DC24 quiet defaults preserve actionable boundaries', () => {
     // 点它 = 切到同模型能收参考图的模式再放（ShotReferenceStrip），不再挂「不吃参考 · 切…可挂参考」整句。
     const code = source('creation/storyboard/shotRow/ShotReferenceStrip.tsx')
     expect(code).not.toContain('storyboardEditor.row.noRefAccepted')
-    expect(code).toContain('imageReferenceMode(')
+    expect(code).toContain('modeTakingReferences(')
   })
 
   it('keeps selected gestures and shared permissions, removes repeated teaching', () => {

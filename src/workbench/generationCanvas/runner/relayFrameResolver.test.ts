@@ -56,6 +56,16 @@ describe('applyRelayFirstFrame — 视频接力帧（唯一消费 relayFromVideo
     expect(r.relayFromVideoUrl).toBeUndefined()
   })
 
+  it('出卡前只是看一眼发不发得出去：首帧算有了，不真抽、不往项目里落图', async () => {
+    const extractFrame = vi.fn()
+    mockedBridge.mockReturnValue(bridgeWithExtract(extractFrame))
+    const r = refs({ relayFromVideoUrl: 'nomi-local://asset/p/v.mp4' })
+    await applyRelayFirstFrame(r, 'p', true)
+    expect(extractFrame).not.toHaveBeenCalled()
+    expect(r.firstFrameUrl).toBeTruthy()
+    expect(r.relayFromVideoUrl).toBeUndefined()
+  })
+
   it('② 无现成尾帧 → 抽源视频尾帧填首帧，清掉 relay 标记', async () => {
     const extractFrame = vi.fn().mockResolvedValue({ url: 'nomi-local://asset/p/frame-last.png' })
     mockedBridge.mockReturnValue(bridgeWithExtract(extractFrame))

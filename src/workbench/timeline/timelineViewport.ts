@@ -1,4 +1,14 @@
 import React from 'react'
+import { watchMediaVisibility } from '../../media/useFilmstrip'
+import { TIMELINE_RULER_HEIGHT } from './timelinePanelBounds'
+
+/** 滚动区里真露着轨道的那一块（屏上的位置）：左边让开行头，上面让开标尺。 */
+export function visibleLanes(scroller: HTMLElement): { left: number; right: number; top: number; bottom: number } {
+  const box = scroller.getBoundingClientRect()
+  const labels = Number.parseFloat(getComputedStyle(scroller).getPropertyValue('--workbench-timeline-label-width')) || 0
+  const right = box.left + scroller.clientWidth
+  return { left: Math.min(right, box.left + labels), right, top: box.top + TIMELINE_RULER_HEIGHT, bottom: box.top + scroller.clientHeight }
+}
 
 /**
  * 时间轴轨道区横向滚到哪、看得见多宽。片段名字要贴着看得见的左边，胶片条和标尺只画看得见的那一截，都从这里读。
@@ -22,6 +32,12 @@ export function createTimelineViewport(): TimelineViewport & { update: (left: nu
 /** 不在时间轴面板里（单独渲染一段）时，当作全都看得见。 */
 const EVERYTHING = { left: 0, width: Number.MAX_SAFE_INTEGER }
 export const TimelineViewportContext = React.createContext<TimelineViewport>({ subscribe: () => () => undefined, read: () => EVERYTHING })
+
+/** 按真实边界排读取顺序，不用绘制时额外预留的两格。 */
+export function useMediaViewport(url: string | undefined, bounds: () => { left: number; width: number }): void {
+  const viewport = React.useContext(TimelineViewportContext)
+  React.useLayoutEffect(() => (url ? watchMediaVisibility(url, () => { const v = viewport.read(); const c = bounds(); return v.width > 0 && c.left < v.left + v.width && c.left + c.width > v.left }) : undefined), [viewport, url, bounds])
+}
 
 /** 这一段开头滚出了左边、尾巴还在视口里：只有这一段需要 sticky 把字钉在左沿，其余段不挂 sticky 免生合成层。 */
 export function usePinsToViewportLeft(left: number, width: number): boolean {

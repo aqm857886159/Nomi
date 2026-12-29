@@ -26,14 +26,14 @@ import { stationTimeout } from './_station-budget.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import {
-  CANCEL_EVENT, FASTCUT_SOURCE_ASSET, MIN_SHOTS_FOR_CANCEL, QUIET_AFTER_CANCEL_MS,
+  CANCEL_EVENT, FASTCUT_SOURCE_ASSET, MAX_PAID_CALLS, MIN_SHOTS_FOR_CANCEL, QUIET_AFTER_CANCEL_MS,
   describeVerdict, failureLinesOf, fastCutFilter, judgeCancelScenario, judgeFullScenario, lineCount, logSince, parseCancelLines, readMainLog,
 } from './_deconstructRealScore.mjs'
 
 /** 拆解的读图并发数（electron/video/deconstructVideo.ts 的 DECONSTRUCT_CONCURRENCY）：开拆后最先发出的读图就是这么多个。 */
 const READ_CONCURRENCY = 4
 /** 出站里算「付费请求」的路径：读图 / 转写走 chat completions 与 audio transcriptions（别家协议的两条一并认）。 */
-const PAID_REQUEST_PATH = '/chat/completions|/audio/transcriptions|/v1/messages|generateContent'
+const PAID_REQUEST_PATH = '/chat/completions|/audio/transcriptions|/v1/messages|[gG]enerateContent'
 
 const L = (key) => uiText('zh-CN', key)
 const escapeForRegExp = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -215,13 +215,16 @@ async function runCancelScenario(ctx) {
 }
 
 /** 场景 2：同一张表再拆一次，整片拆完。 */
-async function runFullScenario(ctx) {
+async function runFullScenario(ctx, priorCalls) {
   const { win, app, walk, bar, preShots, durationSeconds, control, fixture } = ctx
   const startButton = bar.locator('[data-testid="shot-table-restart-deconstruction"]')
   const base = await readWire(app)
   const fixtureBase = fixture ? fixture.requests.length : 0
   const logBase = lineCount(readMainLog(walk.userDataDir))
-  const cap = preShots
+  // 同表重开复用已答镜。收尾后的迟到请求也算超发，不能带进下一段后抹掉。
+  expect(base.created, '取消收尾到重新拆解之间不得有新增出站').toBe(priorCalls)
+  expect((await readTable(win))?.nodeId, '继续拆解先前取消的同一张表').toBe(ctx.tableId)
+  const cap = preShots - priorCalls
   await control.beforeFullRun?.()
 
   await clickOrFail(startButton, '拆解栏「拆解」（取消之后再拆一次）', { noWaitAfter: true })
@@ -233,13 +236,14 @@ async function runFullScenario(ctx) {
   }, { message: '整片拆完：表落终态（不弹报价卡、不越过一镜一次）', timeout: stationTimeout({ turns: 2 }), intervals: [250] }).toMatch(/^(ready|failed|interrupted|cancelled|card|over-cap)$/)
   await waitForVisualQuiescence(win)
   const table = await readTable(win)
+  expect(table?.nodeId, '结果仍写回同一张表').toBe(ctx.tableId)
   await walk.snap('full-1-ready')
   const wire = await readWire(app)
   const logText = logSince(readMainLog(walk.userDataDir), logBase)
   const facts = {
     preShots, durationSeconds: table?.durationSeconds ?? durationSeconds,
     table: { status: table?.status, rows: table?.rows ?? [], failedShotIndexes: table?.failedShotIndexes, hasAudio: false },
-    wire: { created: wire.created - base.created },
+    priorCalls, wire: { created: wire.created - base.created },
     ...(fixture ? { groundTruth: { arrived: fixture.requests.length - fixtureBase } } : {}),
     cancelLines: parseCancelLines(logText), failureLines: failureLinesOf(logText),
   }
@@ -268,6 +272,7 @@ export async function runDeconstructJourney(journey, { walk, modelLabel, control
   journey.clip = { source: FASTCUT_SOURCE_ASSET, preShots, durationSeconds }
   console.log(`[deconstruct-real] 本地切点数出 ${preShots} 镜、片长 ${durationSeconds.toFixed(2)}s（读图 ${preShots} 次；> ${MIN_SHOTS_FOR_CANCEL - 1} 镜取消才有得拦）`)
   if (preShots < MIN_SHOTS_FOR_CANCEL) throw new Error(`场景不成立，没有拆（一个付费请求都没发）：只切出 ${preShots} 镜，要 ≥ ${MIN_SHOTS_FOR_CANCEL}`)
+  if (preShots > MAX_PAID_CALLS) throw new Error(`切出 ${preShots} 镜，超过整场上限 ${MAX_PAID_CALLS}，停止拆解`)
 
   await installWire(app)
   const { table, bar } = await createShotTable(win, { videoId: seeded.videoId })
@@ -277,7 +282,9 @@ export async function runDeconstructJourney(journey, { walk, modelLabel, control
 
   journey.scenarios.cancel = await runCancelScenario(ctx)
   console.log(describeVerdict('场景 1 · 取消', journey.scenarios.cancel.verdict))
-  journey.scenarios.full = await runFullScenario(ctx)
+  const cancelled = journey.scenarios.cancel
+  if (!cancelled.verdict.ok || cancelled.verdict.gaugeProblems.length) throw new Error(describeVerdict('取消验收未过，停止后续请求', cancelled.verdict))
+  journey.scenarios.full = await runFullScenario(ctx, cancelled.facts.wire.afterQuiet)
   console.log(describeVerdict('场景 2 · 整片拆完', journey.scenarios.full.verdict))
 
   const verdicts = Object.values(journey.scenarios).map((scenario) => scenario.verdict)

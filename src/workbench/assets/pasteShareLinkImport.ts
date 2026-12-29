@@ -11,8 +11,8 @@ import type { TikhubImportResult, TikhubKeyStatus } from '../../desktop/bridgeCo
 import { tikhubErrorKindOf } from '../../../electron/shared/contracts/tikhubErrorKinds'
 import type { TikhubErrorKind } from '../../../electron/shared/observability/errorTaxonomy'
 
-/** connector 错误 kind → i18n 键（三段式失败态的「为什么 + 下一步」）。kind 提取器单一 owner 在中立契约层。 */
-const ERROR_KIND_KEY: Partial<Record<TikhubErrorKind, string>> = {
+/** connector 错误 kind → i18n 键（三段式失败态的「为什么 + 下一步」）；「找参考」也用这一张。kind 提取器单一 owner 在中立契约层。 */
+export const TIKHUB_ERROR_KEY: Record<TikhubErrorKind, string> = {
   'missing-key': 'assetLibrary.pasteLink.errMissingKey',
   auth: 'assetLibrary.pasteLink.errAuth',
   quota: 'assetLibrary.pasteLink.errQuota',
@@ -20,15 +20,15 @@ const ERROR_KIND_KEY: Partial<Record<TikhubErrorKind, string>> = {
   'unsupported-platform': 'assetLibrary.pasteLink.errUnsupported',
   'no-play-url': 'assetLibrary.pasteLink.errNoPlayUrl',
   upstream: 'assetLibrary.pasteLink.errUpstream',
-  'no-route': 'assetLibrary.pasteLink.errUpstream',
+  'no-route': 'assetLibrary.pasteLink.errNoRoute',
+  'rate-limited': 'assetLibrary.findReference.errRateLimited',
   'bad-response': 'assetLibrary.pasteLink.errBadResponse',
 }
 
 /** 把任意错误翻成一句人话（带三段式的「为什么 + 下一步」）。 */
 function describeShareLinkError(error: unknown, t: TFunction): string {
   const kind = tikhubErrorKindOf(error)
-  const key = kind ? ERROR_KIND_KEY[kind] : undefined
-  return t(key ?? 'assetLibrary.pasteLink.errBadResponse')
+  return t(TIKHUB_ERROR_KEY[kind ?? 'bad-response'])
 }
 
 export type PasteShareLinkDeps = {

@@ -19,14 +19,16 @@ import { describe, expect, it, afterEach, beforeEach } from "vitest";
 import { verbToTransportCall } from "../agentLane/laneVerbTransport";
 import { MCP_GENERATION_TOOL_CATALOG } from "./mcpGenerationToolCatalog";
 import { createModuleRegistry } from "./moduleRegistry";
-import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from "./mcpGenerationTools";
+import { createGenerationPlanningHandler } from "./mcpGenerationTools";
+import { createInMemoryGenerationOperationStore } from "./mcpGenerationOperationMemoryStore";
+import { effectiveVideoModes } from "../shared/videoCapabilities/recommendation";
 import { setCatalogRowLookup } from "./modelAdmissionSchema";
 import { normalizeVideoCandidate } from "./mcpGenerationVideoResolve";
 import { installCatalogRowLookup, requireModelSpecDetail } from "./modelSpecRead";
 import { resolvePatchedModel } from "./semanticGenerationCandidate";
 import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION, type ProjectLeaseV2 } from "./projectLease";
 import type { PlanCandidate } from "./executionContract";
-import { buildVideoModelCandidates, effectiveVideoModes } from "../shared/videoCapabilities";
+import { buildVideoModelCandidates } from "../shared/videoCapabilities";
 import { modeForInputs, modesInTask } from "../shared/modelArchetypes/modeForInputs";
 import { referenceDemandsForCandidate } from "../shared/canvas/edgeAdmission";
 import { applyBuiltinSeeds } from "../catalog/seedBuiltins";
@@ -460,7 +462,11 @@ describe("外部读详情：按完整名字取模型（读的是名字主人认�
 describe("外部生成工具表逐字节不变", () => {
   it("nomi_operation_plan 等外部生成工具的名字、标题、描述、入参表", () => {
     const face = MCP_GENERATION_TOOL_CATALOG.map((tool) => ({ name: tool.name, title: tool.title, description: tool.description, inputSchema: tool.inputSchema }));
-    // #170 plan example and #2300 keyframe bindings share the existing tools/list budget.
-    expect(createHash("sha256").update(JSON.stringify(face)).digest("hex")).toBe("5bbd4202cd5ba22ba6d4a70b0786106a3f9efdafbf4be65c036def3dc84916e2");
+    // #170: nomi_operation_plan adds a schema-valid JSON example and nomi_operation_control meets the 120-char floor; redundant external tool prose trimmed to stay under 47174B.
+    // 2026-12-27：参考卡没有 kind=style、carrier、scope 了（那种卡的字不会发给出片的模型，风格写进每一镜的提示词）；
+    // 整稿里每一镜多了一格 variantId（档位），外部助手能照创作者说的换「Mini / Fast」。
+    // 2026-12-28 (T3)：补齐外部生成工具 nomi_operation_preview / nomi_operation_execute 过短的描述（入参表逐字节不变），model-schema-baseline 与 field-descriptions-complete 同步归零。
+    // 2026-12-29 (#2300)：storyboardAuthorFieldsSchema.keyframe 经 .pick() 白名单投影加入 referenceBindings（排除内部台账 autoReferenced），仍在 47174B 棘轮上限内。
+    expect(createHash("sha256").update(JSON.stringify(face)).digest("hex")).toBe("62b4d2d56fa3a013d71c8183adbdfdc06ddb5603a9553996138eb00cd1f0e08b");
   });
 });

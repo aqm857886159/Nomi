@@ -2,7 +2,10 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconChevronLeft, IconFilter, IconFolderPlus, IconLink, IconPlus, IconTrash } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
-import { DesignSearchInput } from '../../design'
+import { acceptAttrForSurface } from '../../../electron/shared/contracts/mediaImportPolicy'
+import { DesignSearchInput, WorkbenchMenu } from '../../design'
+import { useEditingImport } from './assetEditingImport'
+import { MAX_DROP_ENTRIES } from './assetFileDropIntake'
 import { AssetFilterMenu, NewFolderInput } from './AssetLibraryPanelParts'
 import type { FilterValue } from './assetLibraryPanelFilters'
 import type { AssetKind } from './assetTypes'
@@ -30,6 +33,7 @@ export type AssetLibraryToolbarProps = {
   onCloseFilter: () => void
   onResetFolder: () => void
   onCloseNewFolder: () => void
+  searchRef: React.RefObject<HTMLInputElement | null>
   query: string
   onQueryChange: (value: string) => void
   projectSelectionEnabled: boolean
@@ -59,6 +63,59 @@ export type AssetLibraryToolbarProps = {
   onDropToFolder: (folderId: string | null, event: React.DragEvent<HTMLElement>) => void
 }
 
+function LibraryUpload({ compact, uploadInputRef }: Pick<AssetLibraryToolbarProps, 'compact' | 'uploadInputRef'>): JSX.Element {
+  const { t } = useTranslation()
+  const editing = useEditingImport()
+  const filesRef = React.useRef<HTMLInputElement>(null)
+  const folderRef = React.useRef<HTMLInputElement>(null)
+  const trigger = (
+    <button
+      type="button"
+      className={cn(
+        'inline-flex items-center justify-center gap-1.5 rounded-full cursor-pointer',
+        'bg-nomi-ink text-nomi-paper text-caption font-semibold border-0',
+        'transition-[background] duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-80',
+        compact ? 'h-[30px] px-2.5 shrink-0' : 'h-7 px-3',
+        editing && 'data-[state=open]:bg-nomi-ink-80 disabled:cursor-not-allowed disabled:opacity-50',
+      )}
+      aria-label={t('assetLibrary.uploadAssets')}
+      disabled={editing?.busy}
+      onClick={editing ? undefined : () => uploadInputRef.current?.click()}
+    >
+      <IconPlus size={compact ? 12 : 13} stroke={2} />
+      {t('assetLibrary.upload')}
+    </button>
+  )
+
+  if (!editing) return trigger
+
+  const choose = ({ currentTarget }: React.ChangeEvent<HTMLInputElement>) => {
+    // 清空前同步取出原 File，保住原生文件身份和目录相对路径，同一批也能再次选择。
+    // 超量时只需多取一项，交给同一个收件入口整批拒绝并提示，避免先复制海量句柄。
+    const picked = currentTarget.files
+    const length = Math.min(picked?.length ?? 0, MAX_DROP_ENTRIES + 1)
+    const files = Array.from({ length }, (_, index) => picked![index]!)
+    currentTarget.value = ''
+    if (files.length && !editing.busy) editing.pick(files)
+  }
+  return (
+    <>
+      <WorkbenchMenu
+        trigger={trigger}
+        align="end"
+        disabled={editing.busy}
+        ariaLabel={t('assetLibrary.uploadAssets')}
+        items={[
+          { id: 'files', label: t('assetLibrary.chooseFiles'), onSelect: () => filesRef.current?.click() },
+          { id: 'folder', label: t('assetLibrary.chooseFolder'), onSelect: () => folderRef.current?.click() },
+        ]}
+      />
+      <input ref={filesRef} hidden type="file" multiple accept={acceptAttrForSurface('asset-library')} onChange={choose} />
+      <input ref={folderRef} hidden type="file" multiple webkitdirectory="" onChange={choose} />
+    </>
+  )
+}
+
 /**
  * 素材库工具行。它只负责筛选/搜索/文件夹入口的布局，状态仍由面板持有。
  * 抽出后保持每个消费场景共用同一套控制，不引入第二套资源行为。
@@ -76,6 +133,7 @@ export function AssetLibraryToolbar({
   onCloseFilter,
   onResetFolder,
   onCloseNewFolder,
+  searchRef,
   query,
   onQueryChange,
   projectSelectionEnabled,
@@ -105,23 +163,6 @@ export function AssetLibraryToolbar({
   onDropToFolder,
 }: AssetLibraryToolbarProps): JSX.Element {
   const { t } = useTranslation()
-  const uploadButton = (
-    <button
-      type="button"
-      className={cn(
-        'inline-flex items-center justify-center gap-1.5 rounded-full cursor-pointer',
-        'bg-nomi-ink text-nomi-paper text-caption font-semibold border-0',
-        'transition-[background] duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-80',
-        compact ? 'h-[30px] px-2.5 shrink-0' : 'h-7 px-3',
-      )}
-      aria-label={t('assetLibrary.uploadAssets')}
-      onClick={() => uploadInputRef.current?.click()}
-    >
-      <IconPlus size={compact ? 12 : 13} stroke={2} />
-      {t('assetLibrary.upload')}
-    </button>
-  )
-
   const pasteLinkButton = (
     <button
       type="button"
@@ -256,11 +297,12 @@ export function AssetLibraryToolbar({
       <div className={cn('flex min-w-0 items-center gap-2')}>
         {sourceTabs}
         {pasteLinkButton}
-        {uploadButton}
+        <LibraryUpload compact={compact} uploadInputRef={uploadInputRef} />
       </div>
       <div className="flex min-w-0 items-center gap-2">
-        <DesignSearchInput className="min-w-0 flex-1" placeholder={t('assetLibrary.search')} ariaLabel={t('assetLibrary.searchAria')} value={query} onChange={onQueryChange} />
+        <DesignSearchInput ref={searchRef} className="min-w-0 flex-1 focus-within:border-nomi-ink-40" placeholder={t('assetLibrary.search')} ariaLabel={t('assetLibrary.searchAria')} value={query} onChange={onQueryChange} />
         {deleteSelectedButton}
+        {categoryFilterButton}
         {projectSelectionEnabled ? (
           newFolderOpen ? (
             <NewFolderInput onCreate={onCreateFolder} onCancel={onCloseNewFolder} />
@@ -280,7 +322,6 @@ export function AssetLibraryToolbar({
             </button>
           )
         ) : null}
-        {categoryFilterButton}
       </div>
       {folderViewActive && activeFolder ? (
         <div className="flex min-w-0 items-center gap-1.5">

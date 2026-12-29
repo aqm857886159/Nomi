@@ -1,4 +1,4 @@
-import { generationNodeLedger, spendCostKind, spendCostKindForNodes } from '../spend/spendConfirm'
+import { requiresResendConfirmation } from '../../../../electron/shared/generationFailureDetect'
 import { classifyGenerationError } from '../../observability/classifyError'
 import { declareStoreLifetime } from '../../project/storeLifetime'
 // 批量执行计划预览态(harness S2b,样张方案 A:画布原位确认)。
@@ -10,26 +10,29 @@ import { isProjectExecutionContextCurrent, withProjectAction, type ProjectExecut
 import { captureApprovedGenerationInputs, type RunGraph, type RunProjectTarget } from '../runner/runProjectDelivery'
 import { type GenerationConfirmationGuards } from '../runner/generationRunController'
 import { runGenerationNodesByPlan } from '../runner/generationRunWaves'
-import { confirmGenerationSpend, describeGenerationCost, generationCostContextForNodes, planRowTicked, withGenerationEtaStats } from '../spend/spendConfirm'
-import { canvasOpenRuns, consentCanvasShots, withdrawCanvasShots, type CanvasConsentShot } from '../../api/taskApi'
-import { selectedModelKey, selectedVendor } from '../runner/catalogTaskResolve'
-import { createRunId } from '../store/canvasIds'
-import { narrowGenerationScope, type GenerationScopePlan } from '../../../../electron/shared/agentCapabilities/generationShotScope'
-import { scopeFactsOf, type ScopeGraph } from '../runner/generationScopeFacts'
+import { confirmGenerationSpend, describeGenerationCost, generationCostContextForNodes, planRowTicked, spendCostKindForNodes, withGenerationEtaStats } from '../spend/spendConfirm'
+import { canvasOpenRuns, consentCanvasShots, withdrawCanvasShots } from '../../api/taskApi'
+import { approveCanvasRequests, consentRecordIds, consentsOf, unsendableNow, type CanvasConsent, type CanvasConsents } from '../runner/approvedCanvasRequest'
+import { narrowGenerationScope, type GenerationScopePlan, type ScopeFacts } from '../../../../electron/shared/agentCapabilities/generationShotScope'
+import { noRunSinceAsk, runAtAsk, scopeFactsOf, type ScopeGraph } from '../runner/generationScopeFacts'
 import type { GenerationRunOutcome } from '../runner/generationRunOutcome'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import i18n from '../../../i18n'
 import { normalizeCanvasBatchConcurrency } from './canvasProductionScope'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import type { PlanRow } from '../../shared/PlanRows'
-import { priceCandidateOf, type PriceCandidate } from '../spend/useNodePricePreview'
+import type { PriceCandidate } from '../spend/useNodePricePreview'
+import { planQuotes, stillAsShown, type ShownQuotes } from '../spend/shownQuote'
 
 export type BatchPlanOptions = GenerationConfirmationGuards & {
   filterBeforeEnqueue?: (nodeIds: string[]) => string[]
   concurrency?: number
   onConsented?: (runIds: string[]) => void
-  /** A storyboard batch already showed its checklist before materialization. */
-  skipSpendConfirmation?: boolean
+  /** 前一张卡上他看过价的那几份（分镜整批、任务中心「全部重试」）：现在要发的每一份都还是它，就不再弹第二张。 */
+  shown?: ShownQuotes
+  /** 前一张卡上已经写明发不出去、没算在里面的那几个：不因为它们再弹一张，也不替他发。 */
+  unsendable?: ReadonlyMap<string, Error>
   deferredMaterialization?: DeferredStoryboardPlan
   /** 一张付费确认里按项勾选。 */
   itemized?: ItemizedBatch
@@ -44,6 +47,8 @@ export type DeferredStoryboardPlan = {
   draftNodes: readonly GenerationCanvasNode[]
   /** 草稿要问的价：草稿接在哪张图上只有造草稿的一方知道（分镜那边按草稿的边连好再经 `priceCandidateOf` 问）。 */
   price: readonly PriceCandidate[]
+  /** 这几份草稿读参考的那张图：卡上写画幅、时长要对着它看。 */
+  graph: ComposerGraph
   materialize: () => Promise<GenerationScopePlan>
 }
 
@@ -90,12 +95,9 @@ export const useBatchPlanPreviewStore = create<BatchPlanPreviewState>()((set, ge
 export function describeBlockedNotice(plan: Pick<GenerationScopePlan, 'blocked'>): string | null {
   if (plan.blocked.length === 0) return null
   const cycle = plan.blocked.filter((b) => b.reason === 'cycle').length
-  const unfrozen = plan.blocked.filter((b) => b.reason === 'unfrozen-anchor').length
-  // 「缺啥提示啥」：未冻结与「上游没生成」是不同原因（前者去卡上点「冻结」，后者要先生成上游），分开报。
-  const waiting = plan.blocked.length - cycle - unfrozen
+  const waiting = plan.blocked.length - cycle
   const parts: string[] = []
   if (waiting > 0) parts.push(i18n.t('generationCommon.batchPlan.waitingUpstream', { count: waiting }))
-  if (unfrozen > 0) parts.push(i18n.t('generationCommon.batchPlan.unfrozenAnchors', { count: unfrozen }))
   if (cycle > 0) parts.push(i18n.t('generationCommon.batchPlan.cyclicReferences', { count: cycle }))
   return i18n.t('generationCommon.batchPlan.blockedNotice', {
     details: parts.join(i18n.t('generationCommon.batchPlan.detailSeparator')),
@@ -103,20 +105,93 @@ export function describeBlockedNotice(plan: Pick<GenerationScopePlan, 'blocked'>
 }
 
 /**
- * 卡上点了确认之后，把这一批里的每一个媒体节点在主进程开一份出价（一镜一个单镜 Run，出价开着 = 这一镜他同意了）。
- * 文本节点不在里面。返回节点 → 运行记录号与主进程的 Run 号；没有媒体节点时都是空的。
+ * 卡上点了确认之后，这一批里每一个要花钱的节点：先把要发的那一份请求造好，再交主进程各开一份出价并封住它
+ * （一镜一个单镜 Run，出价开着 = 这一镜这一份请求他同意了）。文本节点不在里面。
  */
-async function consentMediaNodes(ids: readonly string[], projectId: string): Promise<{ recordIds: Map<string, string>; runIds: string[] }> {
-  const nodesById = new Map(useGenerationCanvasStore.getState().nodes.map((n) => [n.id, n]))
-  const shots: CanvasConsentShot[] = []
-  for (const id of ids) {
-    const node = nodesById.get(id)
-    if (!node || generationNodeLedger(node) !== 'run') continue
-    shots.push({ nodeId: id, runRecordId: createRunId(id), vendor: selectedVendor(node), modelKey: selectedModelKey(node), kind: node.kind })
+async function consentMediaNodes(plan: GenerationScopePlan, projectTarget: RunProjectTarget, known: ReadonlyMap<string, Error>): Promise<{ consents: Map<string, CanvasConsent>; runIds: string[]; unsendable: Map<string, Error> }> {
+  const { nodes, edges } = useGenerationCanvasStore.getState()
+  const { shots, unsendable } = await approveCanvasRequests({ plan, graph: { nodes, edges }, projectTarget, known })
+  const runIds = shots.length ? await consentCanvasShots({ projectId: projectTarget.projectId, shots }) : []
+  return { consents: new Map(consentsOf(shots)), runIds, unsendable }
+}
+
+/** 卡上那一句「另有 N 个现在发不出去，没算在里面：为什么」。都发得出去 → 空。 */
+export function unsendableNotice(stuck: ReadonlyMap<string, Error>): string {
+  if (!stuck.size) return ''
+  const reasons = new Set([...stuck.values()].map((error) => classifyGenerationError(error.message).reason))
+  return i18n.t('generationCommon.batchPlan.unsendable', { count: stuck.size, reason: [...reasons].join(i18n.t('generationCommon.batchPlan.detailSeparator')) })
+}
+
+/** 逐项确认前预估可跑节点：先按默认勾选项分波，再从原计划探查默认未勾项，避免被拦未勾项传染下游或被占同辈裁掉未勾项。 */
+function previewItemizedScope(
+  plan: GenerationScopePlan,
+  selectableIds: readonly string[],
+  checkedIds: ReadonlySet<string>,
+  facts: ScopeFacts,
+): { ids: string[]; blockedPlan: GenerationScopePlan } {
+  const defaultPlan = narrowGenerationScope(plan, selectableIds.filter(id => checkedIds.has(id)), facts)
+  const runnable = new Set(defaultPlan.waves.flat())
+  const uncheckedIds = selectableIds.filter(id => !checkedIds.has(id))
+  let fallbackBlocked = defaultPlan
+  if (uncheckedIds.length) {
+    const combined = narrowGenerationScope(plan, [...runnable, ...uncheckedIds], facts)
+    if (!combined.blocked.length) {
+      for (const id of combined.waves.flat()) runnable.add(id)
+    } else {
+      fallbackBlocked = combined
+      for (let grew = true; grew;) {
+        grew = false
+        for (const id of uncheckedIds) {
+          if (runnable.has(id)) continue
+          const trial = narrowGenerationScope(plan, [...runnable, id], facts)
+          if (!trial.blocked.length && trial.waves.some(wave => wave.includes(id))) { runnable.add(id); grew = true }
+        }
+      }
+    }
   }
-  if (shots.length === 0) return { recordIds: new Map(), runIds: [] }
-  const runIds = await consentCanvasShots({ projectId, shots })
-  return { recordIds: new Map(shots.map((shot) => [shot.nodeId, shot.runRecordId])), runIds }
+  const ids = selectableIds.filter(id => runnable.has(id))
+  return { ids, blockedPlan: ids.length || defaultPlan.blocked.length ? defaultPlan : fallbackBlocked }
+}
+
+/** 出这一批的确认卡：张数、约价只算发得出去的，发不出去的写明为什么；给了清单就逐项勾。回他点没点同意。 */
+async function askOnCard({ project, options, stuck, waves, nodes, price, rows, onToggle }: {
+  project: ProjectExecutionContext
+  options: BatchPlanOptions
+  stuck: ReadonlyMap<string, Error>
+  waves: GenerationScopePlan['waves']
+  nodes: readonly (GenerationCanvasNode | undefined)[]
+  /** 卡上的预估问的是这批每一个要发的节点（逐项时含默认没勾的，卡上按勾选过滤），和发送键 / 批量条同一个问价入口。 */
+  price: readonly PriceCandidate[]
+  rows: readonly PlanRow[] | undefined
+  onToggle: (id: string, checked: boolean) => void
+}): Promise<boolean> {
+  const card = { project, initiator: options.initiator, changedSinceShown: Boolean(options.shown), title: i18n.t('generationCommon.batchPlan.startTitle'), confirmLabel: i18n.t('generationCommon.batchPlan.confirmGenerate'), price, graph: options.deferredMaterialization?.graph }
+  if (rows) return confirmGenerationSpend(nodes, {
+    ...card,
+    message: '',
+    planRows: rows.map((row): PlanRow => {
+      const error = row.id ? stuck.get(row.id) : undefined
+      return error ? { id: row.id, label: row.label, checked: false, disabled: true, detail: classifyGenerationError(error.message).reason } : row
+    }),
+    onPlanToggle: (row, checked) => { if (row.id && !row.disabled) onToggle(row.id, checked) },
+  })
+  const cost = describeGenerationCost(nodes.length, spendCostKindForNodes(nodes), await withGenerationEtaStats({
+    ...generationCostContextForNodes(nodes, project.binding.projectId),
+    concurrency: normalizeCanvasBatchConcurrency(options.concurrency),
+    waveSizes: waves.map((wave) => wave.filter((id) => !stuck.has(id)).length).filter(Boolean),
+  }), price)
+  return confirmGenerationSpend(nodes, { ...card, message: [cost, unsendableNotice(stuck)].filter(Boolean).join('\n') })
+}
+
+/** 入队前最后剔一次：只留 `kept`；剔掉的、以及因此拦下「等上游」的，出价都收回。 */
+function keepAndWithdrawRest(plan: GenerationScopePlan, kept: ReadonlySet<string>, consents: Map<string, CanvasConsent>, projectId: string): GenerationScopePlan {
+  // 出价已开：「生成中」只读节点自己的状态（这一批刚开的出价会把节点标成归制作流程，按全量读会把自己剔掉）。
+  const next = narrowGenerationScope(plan, plan.members.filter(id => kept.has(id)), scopeFactsOf(useGenerationCanvasStore.getState(), { busy: 'status' }))
+  const running = new Set(next.waves.flat())
+  const removed = [...consentRecordIds(consents)].filter(([id]) => !running.has(id))
+  if (removed.length) withdrawCanvasShots({ projectId, runRecordIds: removed.map(([, record]) => record), by: 'stopped' })
+  for (const [id] of removed) consents.delete(id)
+  return next
 }
 
 /**
@@ -136,55 +211,65 @@ export async function confirmAndRunPlan(
   if (!project) return 'unavailable'
   const deferred = options.deferredMaterialization
   let executionPlan = plan
-  const occupied = new Set((await canvasOpenRuns({ projectId: project.binding.projectId })).map(entry => entry.nodeId))
+  const admissions = await canvasOpenRuns({ projectId: project.binding.projectId })
+  const occupied = new Set(admissions.map(entry => entry.nodeId))
   // 范围缩小一律再问共用主人（不从旧波次里直接删）：被剔掉的上游没结果，下游拦下「等上游」，不裸跑。
   // 还没摆上画布的分镜草稿（确认之后才落地）按草稿问，和它的规划同一份事实。
   const draftGraph = (): ScopeGraph => deferred ? { nodes: deferred.draftNodes, edges: [] } : useGenerationCanvasStore.getState()
+  const facts = scopeFactsOf(draftGraph(), { occupied })
   let skippedBeforeStart = 0
+  let confirmations = 0
   if (occupied.size) {
-    skippedBeforeStart = new Set([...plan.waves.flat(), ...(options.itemized?.rows.map(row => row.id).filter((id): id is string => Boolean(id)) ?? [])].filter(id => occupied.has(id))).size
-    if (plan.members.some(id => occupied.has(id))) executionPlan = narrowGenerationScope(plan, plan.members.filter(id => !occupied.has(id)), scopeFactsOf(draftGraph(), { occupied }))
+    const skipped = new Set([...plan.waves.flat(), ...(options.itemized?.rows.map(row => row.id).filter((id): id is string => Boolean(id)) ?? [])].filter(id => occupied.has(id)))
+    skippedBeforeStart = skipped.size
+    confirmations = countUnretrieved(admissions, skipped)
+    if (plan.members.some(id => occupied.has(id))) executionPlan = narrowGenerationScope(plan, plan.members.filter(id => !occupied.has(id)), facts)
   }
   const priceTargets = options.itemized && options.filterBeforeEnqueue ? new Set(options.filterBeforeEnqueue(options.itemized.rows.flatMap(row => row.id ? [row.id] : []))) : null
-  const itemized = options.itemized ? { rows: options.itemized.rows.filter(row => !row.id || (!occupied.has(row.id) && (!priceTargets || priceTargets.has(row.id)))) } : undefined
+  const shown = options.shown
+  const quotesOf = (nodeIds: readonly string[]) => planQuotes(executionPlan, useGenerationCanvasStore.getState(), nodeIds)
+  const asks = !shown || quotesOf(executionPlan.waves.flat().filter((id) => !options.unsendable?.has(id))).some((now) => !stillAsShown(shown.get(now.rowId), now))
+  const itemized = asks && options.itemized ? { rows: options.itemized.rows.filter(row => !row.id || (!occupied.has(row.id) && (!priceTargets || priceTargets.has(row.id)))) } : undefined
   // 逐项勾选时候选 = 行里没锁的全部（含默认没勾的）：托管披露、出价前的输入快照都按这个超集算，勾什么由用户在卡上定。
   const selectableIds = itemized ? itemized.rows.filter((row) => !row.disabled && row.id).map((row) => row.id!) : []
   let toggled = false
   const checkedIds = new Set(itemized ? itemized.rows.filter((row) => planRowTicked(row) && row.id).map((row) => row.id!) : [])
-  let ids = deferred ? deferred.draftNodes.map((node) => node.id) : itemized ? selectableIds : executionPlan.waves.flat()
+  const preview = itemized && !deferred
+    ? previewItemizedScope(plan, selectableIds, checkedIds, facts)
+    : { ids: deferred ? deferred.draftNodes.map((node) => node.id) : executionPlan.waves.flat(), blockedPlan: executionPlan }
+  // 报价、逐项勾选和授权只认能跑的波次；分镜草稿确认后才落地。
+  let ids = preview.ids
+  const quotedIds = new Set(ids)
+  // 即使只有部分镜头被拦，也在报价前说清原因。候选为空时保留原计划的拦截提示。
+  const blockedPlan = !ids.length && !preview.blockedPlan.blocked.length ? executionPlan : preview.blockedPlan
+  const reportedBlockedIds = new Set(blockedPlan.blocked.map(item => item.nodeId))
+  if (reportedBlockedIds.size) reportBlockedPlan(blockedPlan, project.binding.projectId)
   if (ids.length === 0) {
-    if (skippedBeforeStart) reportOpenRunSkips(project.binding.projectId, skippedBeforeStart)
-    // 无可跑 → 复用人话 toast 报「为什么不能跑」。零节点也就没有素材要上传。
-    if (executionPlan.blocked.length) reportBlockedPlan(executionPlan, project.binding.projectId)
+    if (skippedBeforeStart) reportOpenRunSkips(project.binding.projectId, skippedBeforeStart, confirmations)
+    // 无可跑 → 报价前就用人话 toast 报「为什么不能跑」（#277）。零节点也就没有素材要上传。
     return 'nothing-to-run'
   }
   let assertApprovedInputs = deferred ? undefined : captureApprovedGenerationInputs(ids)
   const nodesById = new Map(useGenerationCanvasStore.getState().nodes.map((n) => [n.id, n]))
-  const draftNodes = deferred ? deferred.draftNodes : ids.map((id) => nodesById.get(id)).filter((node): node is GenerationCanvasNode => Boolean(node))
-  const draftKinds = new Set(draftNodes.map((node) => spendCostKind(node.kind)))
-  const draftCostKind = draftKinds.size === 1 ? [...draftKinds][0] : draftKinds.size === 0 ? 'image' : 'mixed'
-  const price = options.skipSpendConfirmation ? [] : deferred ? deferred.price : draftNodes.map((node) => priceCandidateOf(node, useGenerationCanvasStore.getState()))
-  const ok = options.skipSpendConfirmation
-    ? true
-    : await confirmGenerationSpend(ids.map((id) => nodesById.get(id)), {
-      initiator: options.initiator,
-      title: i18n.t('generationCommon.batchPlan.startTitle'),
-      message: describeGenerationCost(ids.length, deferred ? draftCostKind : spendCostKindForNodes(ids), await withGenerationEtaStats({
-        ...generationCostContextForNodes(draftNodes, project.binding.projectId),
-        concurrency: normalizeCanvasBatchConcurrency(options.concurrency),
-        waveSizes: executionPlan.waves.map((wave) => wave.length),
-      }), price),
-      confirmLabel: i18n.t('generationCommon.batchPlan.confirmGenerate'),
-      // 卡上的预估问的是这批每一个要发的节点（逐项时含默认没勾的，卡上按勾选过滤），和发送键 / 批量条同一个问价入口。
-      price,
-      ...(itemized ? {
-        message: '',
-        planRows: itemized.rows,
-        onPlanToggle: (row: PlanRow, checked: boolean) => { if (!row.id || row.disabled) return; toggled = true; if (checked) checkedIds.add(row.id); else checkedIds.delete(row.id) },
-      } : {}),
-    })
+  // 卡开着时他在节点上单独出过的那一镜（还在出、已经出完都算）归那一次点击：确认后不再发、不再扣。草稿还没有节点，没有这回事。
+  const askedRuns = new Map(ids.map((id) => [id, runAtAsk(nodesById.get(id))]))
+  const stillThisCard = (id: string) => !askedRuns.has(id) || noRunSinceAsk(useGenerationCanvasStore.getState().nodes.find((node) => node.id === id), askedRuns.get(id) ?? null)
+  // 此刻就发不出去的（模型停用、没写提示词……）不上价、不算张数：卡上写明为什么，点头以后也不替他发，节点上照原因记失败。
+  // 分镜草稿还没落到画布，到点头时才查；它一次只有一镜。
+  const stuck = options.unsendable ?? (asks && !deferred
+    ? await unsendableNow({ plan: itemized ? narrowGenerationScope(plan, ids, facts) : executionPlan, graph: useGenerationCanvasStore.getState(), projectTarget: project.binding, unticked: new Set(selectableIds.filter((id) => !checkedIds.has(id))) })
+    : new Map<string, Error>())
+  const payable = ids.filter((id) => !stuck.has(id))
+  const ok = !asks || !payable.length || await askOnCard({
+    project, options, stuck, waves: executionPlan.waves,
+    ...(deferred ? { nodes: deferred.draftNodes, price: deferred.price } : { nodes: payable.map((id) => nodesById.get(id)), price: quotesOf(payable) }),
+    rows: itemized?.rows.filter(row => !row.id || row.disabled || quotedIds.has(row.id)),
+    onToggle: (id, checked) => { toggled = true; if (checked) checkedIds.add(id); else checkedIds.delete(id) },
+  })
   // **这一行就是那个结局**：2026-09-22 之前它是一个裸 `return`，Agent 那一侧因此读不到
   // 「他点了取消」，`generate` 只好报 `generation_approval_unavailable`（见 `generationRunOutcome.ts`）。
+  // 换了项目被收走的卡没有人答过，不能算他取消。
+  if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
   if (!ok) return 'declined'
   await options.assertCurrent?.()
   project.assertCurrent()
@@ -192,13 +277,20 @@ export async function confirmAndRunPlan(
   if (itemized) {
     // 按用户在卡上勾的重建执行计划：取消的那一项不进计划、不开出价、不派发。派发前再读一次节点现状，打开卡之后在别处开始生成的不再派。
     // 再问共用主人（按此刻的事实：卡开着时在别处开始生成 / 变成可找回的不进；依赖重算）。
-    const chosen = selectableIds.filter((id) => checkedIds.has(id))
-    executionPlan = narrowGenerationScope(plan, chosen, scopeFactsOf(draftGraph(), { occupied }))
+    const chosen = ids.filter((id) => checkedIds.has(id))
+    executionPlan = narrowGenerationScope(plan, chosen.filter(stillThisCard), scopeFactsOf(draftGraph(), { occupied }))
     if (executionPlan.members.length === 0) {
-      // 用户在卡上亲手去掉了全部 = 他的决定，不吵；没弹卡（不要确认的批）而默认一个都没勾 = 要说一句为什么没动静。
-      if (!toggled) reportCanvasFeedback(i18n.t('generationCommon.canvas.group.generateEmpty'), 'warning', { projectId: project.binding.projectId, identity: `batch-plan:itemized-empty:${selectableIds.slice().sort().join(':')}`, reason: 'empty', nodeIds: selectableIds })
-      return 'declined'
+      // 用户在卡上亲手去掉了全部 = 他的决定，不吵；没弹卡（不要确认的批）而默认一个都没勾、勾着的全在别处出过了 = 要说一句为什么没动静。
+      if (!toggled || chosen.length) reportCanvasFeedback(i18n.t('generationCommon.canvas.group.generateEmpty'), 'warning', { projectId: project.binding.projectId, identity: `batch-plan:itemized-empty:${selectableIds.slice().sort().join(':')}`, reason: 'empty', nodeIds: selectableIds })
+      return chosen.length ? 'nothing-to-run' : 'declined'
     }
+    ids = executionPlan.waves.flat()
+    if (ids.length === 0) {
+      reportBlockedPlan(executionPlan, project.binding.projectId)
+      return 'nothing-to-run'
+    }
+  } else if (!ids.every(stillThisCard)) {
+    executionPlan = narrowGenerationScope(executionPlan, executionPlan.members.filter(stillThisCard), scopeFactsOf(draftGraph(), { occupied }))
     ids = executionPlan.waves.flat()
     if (ids.length === 0) {
       reportBlockedPlan(executionPlan, project.binding.projectId)
@@ -210,35 +302,30 @@ export async function confirmAndRunPlan(
     ids = executionPlan.waves.flat()
     assertApprovedInputs = captureApprovedGenerationInputs(ids)
   }
-  const consented = await consentMediaNodes(ids, project.binding.projectId)
-  const consentNodeIds = [...consented.recordIds.keys()]
-  const canvasRunRecordIds = consented.recordIds
+  const { consents, runIds: consentedRunIds, unsendable } = await consentMediaNodes(executionPlan, project.binding, stuck)
+  const consentNodeIds = [...consents.keys()]
   // 开出价那一下（一次 IPC）里换了项目：还没交任何东西，收回刚开的出价，这一批算没开始（与提交前换项目 = 取消同一条）。
   if (!isProjectExecutionContextCurrent(project)) {
-    withdrawCanvasShots({ projectId: project.binding.projectId, runRecordIds: [...canvasRunRecordIds.values()], by: 'stopped' })
+    withdrawCanvasShots({ projectId: project.binding.projectId, runRecordIds: [...consentRecordIds(consents).values()], by: 'stopped' })
     return 'unavailable'
   }
   // All asynchronous approval and consent work has completed. Nothing may await before enqueue.
   if (options.filterBeforeEnqueue) {
     const kept = new Set(options.filterBeforeEnqueue(ids))
     if (ids.some(id => !kept.has(id))) {
-      // 出价已开：「生成中」只读节点自己的状态（这一批刚开的出价会把节点标成归制作流程，按全量读会把自己剔掉）。
-      executionPlan = narrowGenerationScope(executionPlan, executionPlan.members.filter(id => kept.has(id)), scopeFactsOf(useGenerationCanvasStore.getState(), { busy: 'status' }))
+      executionPlan = keepAndWithdrawRest(executionPlan, kept, consents, project.binding.projectId)
       ids = executionPlan.waves.flat()
-      // 剔掉的、以及因此拦下「等上游」的，出价都收回。
-      const running = new Set(ids)
-      const removed = [...canvasRunRecordIds].filter(([id]) => !running.has(id))
-      if (removed.length) withdrawCanvasShots({ projectId: project.binding.projectId, runRecordIds: removed.map(([, record]) => record), by: 'stopped' })
-      for (const [id] of removed) canvasRunRecordIds.delete(id)
     }
   }
   if (!ids.length) return 'nothing-to-run'
-  options.onConsented?.(consented.runIds.filter((_, index) => ids.includes(consentNodeIds[index])))
+  options.onConsented?.(consentedRunIds.filter((_, index) => ids.includes(consentNodeIds[index])))
   await runPlanWithToasts(executionPlan, {
-    project, placement: options.placement, skippedOpenRuns: skippedBeforeStart,
+    project, placement: options.placement, skippedOpenRuns: skippedBeforeStart, confirmations,
+    reportedBlockedIds,
     assertAuthorCurrent: options.assertAuthorCurrent,
     assertApprovedInputs,
-    canvasRunRecordIds,
+    canvasConsents: consents,
+    unsendable,
     concurrency: options.concurrency,
   })
   return 'started'
@@ -257,33 +344,50 @@ function reportBlockedPlan(plan: GenerationScopePlan, projectId: string) {
 }
 
 /** 按计划真实生成 + 可行动的失败反馈。「全部生成」与 S6b agent 受理路径共用(单一执行口)。
- * canvasRunRecordIds：卡上点了确认后主进程为要花钱的节点开好的出价（节点 → 运行记录号），每个节点交的时候认它。 */
+ * canvasConsents：卡上点了确认后每一个要花钱的节点手里的同意；unsendable：点头时就造不出请求的，轮到时照原因记失败。 */
 export async function runPlanWithToasts(
   plan: GenerationScopePlan,
-  options: { placement: BatchPlacement; skippedOpenRuns?: number; assertAuthorCurrent?: (graph: RunGraph, executingNodeId: string) => Promise<void>; assertApprovedInputs?: (graph: RunGraph, executingNodeId: string) => void; canvasRunRecordIds?: ReadonlyMap<string, string>; concurrency?: number; project: ProjectExecutionContext },
+  options: {
+    placement: BatchPlacement
+    reportedBlockedIds?: ReadonlySet<string>
+    skippedOpenRuns?: number
+    confirmations?: number
+    assertAuthorCurrent?: (graph: RunGraph, executingNodeId: string) => Promise<void>
+    assertApprovedInputs?: (graph: RunGraph, executingNodeId: string) => void
+    canvasConsents?: CanvasConsents
+    unsendable?: ReadonlyMap<string, Error>
+    concurrency?: number
+    project: ProjectExecutionContext
+  },
 ): Promise<void> {
   // 运行属于发起它的项目：身份（target）在这里定死，之后用户切项目也照样落回原项目。
   const target: RunProjectTarget = options.project.binding
   const projectId = target.projectId
   const waves = plan.waves
   if (!waves.some(wave => wave.length)) return
-  const notice = describeBlockedNotice(plan)
+  // 勾选或入队前重算依赖可能产生新的拦截，只补报这些节点。
+  const notice = describeBlockedNotice({
+    blocked: plan.blocked.filter(item => !options.reportedBlockedIds?.has(item.nodeId)),
+  })
   // Progress is already projected by nodes and the task center. Each paid run owns
   // its recovery action; unrelated batches must not overwrite one global slot.
-  const consentKey = options.canvasRunRecordIds?.size ? [...options.canvasRunRecordIds.values()].sort()[0] : undefined
+  const consentKey = [...consentRecordIds(options.canvasConsents).values()].sort()[0]
   const notificationId = `${BATCH_RUN_TOAST_ID}:${projectId}:${consentKey ?? waves.flat().slice().sort().map(encodeURIComponent).join(':')}`
   try {
     const result = await runGenerationNodesByPlan(plan, {
       assertAuthorCurrent: options.assertAuthorCurrent,
       assertApprovedInputs: options.assertApprovedInputs,
       target,
-      ...(options.canvasRunRecordIds?.size ? { canvasRunRecordIds: options.canvasRunRecordIds } : {}),
+      ...(options.canvasConsents?.size ? { canvasConsents: options.canvasConsents } : {}),
+      ...(options.unsendable?.size ? { unsendable: options.unsendable } : {}),
       ...(options.concurrency === undefined ? {} : { concurrency: options.concurrency }),
     })
     const okCount = result.successes.length
-    const failures = result.failures.filter(failure => classifyGenerationError(failure.error.message).kind !== 'local-refusal')
+    const refused = result.failures.filter(failure => requiresResendConfirmation(failure.error))
+    const failures = result.failures.filter(failure => !refused.includes(failure) && classifyGenerationError(failure.error.message).kind !== 'local-refusal')
     const skippedOf = (because: (typeof result.skipped)[number]['because']) => result.skipped.filter(entry => entry.because === because).length
-    const openCount = (options.skippedOpenRuns ?? 0) + skippedOf('already-running') + result.failures.length - failures.length
+    const confirmations = (options.confirmations ?? 0) + skippedOf('confirmation-required') + refused.length
+    const openCount = (options.skippedOpenRuns ?? 0) + skippedOf('already-running') + skippedOf('confirmation-required') + result.failures.length - failures.length
     const stoppedCount = skippedOf('stopped')
     const keptCount = skippedOf('text-kept')
     const waitingCount = skippedOf('upstream')
@@ -302,8 +406,8 @@ export async function runPlanWithToasts(
         : i18n.t('generationCommon.batchPlan.failed', { count: failCount, tail: rest })
       : okCount || (notice && !unmade) ? i18n.t('generationCommon.batchPlan.completed', { count: okCount, tail: rest })
         : unmade ? `${unmade}${tail}` : ''
-    const skipped = openCount ? i18n.t('generationCommon.batchPlan.openRunsSkipped', { count: openCount }) : ''
-    const skippedCount = openCount + result.skipped.length
+    const skipped = describeOpenSkips(openCount, confirmations)
+    const skippedCount = openCount + stoppedCount + keptCount + waitingCount
     const message = [summary, skipped].filter(Boolean).join(notice ? ' ' : ' · ')
     if (message) notifyBatchResult(options.placement, {
       identity: notificationId,
@@ -331,6 +435,17 @@ declareStoreLifetime({
   releaseProject: () => useBatchPlanPreviewStore.setState({ plan: null, running: false }),
 })
 
-export function reportOpenRunSkips(projectId: string, count: number) {
-  reportCanvasFeedback(i18n.t('generationCommon.batchPlan.openRunsSkipped', { count }), 'info', { identity: 'canvas-open-skipped', reason: 'generation-skipped', projectId })
+export function countUnretrieved(entries: Awaited<ReturnType<typeof canvasOpenRuns>>, targets: ReadonlySet<string | undefined>) {
+  return new Set(entries.filter(entry => entry.reason === 'unretrieved' && targets.has(entry.nodeId)).map(entry => entry.nodeId)).size
+}
+
+function describeOpenSkips(total: number, confirmations: number) {
+  return [
+    total > confirmations ? i18n.t('generationCommon.batchPlan.openRunsSkipped', { count: total - confirmations }) : '',
+    confirmations ? i18n.t('generationCommon.batchPlan.confirmResend', { count: confirmations }) : '',
+  ].filter(Boolean).join(' · ')
+}
+
+export function reportOpenRunSkips(projectId: string, count: number, confirmations = 0) {
+  reportCanvasFeedback(describeOpenSkips(count, confirmations), 'info', { identity: 'canvas-open-skipped', reason: 'generation-skipped', projectId })
 }

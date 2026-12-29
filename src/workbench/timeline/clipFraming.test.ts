@@ -2,24 +2,70 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_CLIP_FRAMING,
   clampFramingScale,
+  cleanFraming,
+  clipFramingImpact,
   computeFramedRect,
   resolveClipFraming,
 } from './clipFraming'
 
 describe('resolveClipFraming', () => {
+  const video = { type: 'video', sourceAspectRatio: 480 / 832 } as const
+
+  it('covers a close portrait without changing the source', () => {
+    const framing = resolveClipFraming(video, '9:16')
+    expect(framing.fit).toBe('cover')
+    const rect = computeFramedRect(framing, 1080, 1920, 480, 832)
+    expect(rect.height).toBeCloseTo(1920)
+    expect(rect.y).toBeCloseTo(0)
+    expect(1080 / rect.width).toBeCloseTo(0.975)
+    expect(resolveClipFraming(video, '3:4')).toEqual(DEFAULT_CLIP_FRAMING)
+    expect(video).not.toHaveProperty('framings')
+  })
+
+  it.each([
+    [0.97, 'cover'], [0.9699, 'contain'], [1 / 0.97, 'cover'], [1 / 0.9699, 'contain'],
+    [1, 'contain'], [0, 'contain'], [-1, 'contain'], [NaN, 'contain'], [Infinity, 'contain'],
+  ] as const)('uses the retained fraction on either axis (relative aspect %s)', (factor, fit) => {
+    expect(resolveClipFraming({ ...video, sourceAspectRatio: (9 / 16) * factor }, '9:16').fit).toBe(fit)
+  })
+
+  it.each([['video', 832 / 480, '16:9'], ['image', 1376 / 768, '16:9'], ['image', 768 / 1376, '9:16']] as const)(
+    'covers a close %s of ratio %s in %s too', (type, sourceAspectRatio, aspect) => {
+      expect(resolveClipFraming({ type, sourceAspectRatio }, aspect).fit).toBe('cover')
+    })
+
+  it('leaves far-off and unmeasured sources alone and honors both manual modes', () => {
+    expect(resolveClipFraming({ type: 'video' }, '9:16')).toEqual(DEFAULT_CLIP_FRAMING)
+    expect(resolveClipFraming({ ...video, sourceAspectRatio: 16 / 9 }, '9:16')).toEqual(DEFAULT_CLIP_FRAMING)
+    expect(resolveClipFraming({ ...video, sourceAspectRatio: 4 / 3 }, '16:9')).toEqual(DEFAULT_CLIP_FRAMING)
+    expect(resolveClipFraming({ ...video, type: 'audio' }, '9:16')).toEqual(DEFAULT_CLIP_FRAMING)
+    expect(resolveClipFraming({ ...video, framings: { '9:16': DEFAULT_CLIP_FRAMING } }, '9:16')).toEqual(DEFAULT_CLIP_FRAMING)
+    const manual = { ...DEFAULT_CLIP_FRAMING, fit: 'cover' as const, scale: 1.4, offsetX: -0.1 }
+    expect(resolveClipFraming({ ...video, framings: { '16:9': manual } }, '16:9')).toEqual(manual)
+  })
+
+  it('keeps one framing per aspect: a shared one covers the rest, and the untouched aspects stay automatic', () => {
+    const wide = { ...DEFAULT_CLIP_FRAMING, scale: 2 }
+    const shared = { ...DEFAULT_CLIP_FRAMING, fit: 'cover' as const }
+    expect(resolveClipFraming({ ...video, framings: { '16:9': wide } }, '9:16').fit).toBe('cover')
+    expect(resolveClipFraming({ ...video, framings: { '16:9': wide } }, '16:9')).toEqual(wide)
+    expect(resolveClipFraming({ ...video, framings: { '16:9': wide, every: shared } }, '1:1')).toEqual(shared)
+    expect(resolveClipFraming({ ...video, framings: { '16:9': wide, every: shared } }, '16:9')).toEqual(wide)
+  })
+
   it('returns the default framing (contain / 1 / 0 / 0) when clip has none', () => {
-    expect(resolveClipFraming({})).toEqual(DEFAULT_CLIP_FRAMING)
-    expect(resolveClipFraming(undefined)).toEqual(DEFAULT_CLIP_FRAMING)
+    expect(resolveClipFraming({}, '16:9')).toEqual(DEFAULT_CLIP_FRAMING)
+    expect(resolveClipFraming(undefined, '16:9')).toEqual(DEFAULT_CLIP_FRAMING)
   })
 
   it('merges partial framing onto the defaults and sanitizes non-finite values', () => {
-    expect(resolveClipFraming({ framing: { fit: 'cover' } })).toEqual({
+    expect(cleanFraming({ fit: 'cover' })).toEqual({
       fit: 'cover',
       scale: 1,
       offsetX: 0,
       offsetY: 0,
     })
-    expect(resolveClipFraming({ framing: { scale: Number.NaN, offsetX: 0.2 } })).toEqual({
+    expect(cleanFraming({ scale: Number.NaN, offsetX: 0.2 })).toEqual({
       fit: 'contain',
       scale: 1,
       offsetX: 0.2,
@@ -28,8 +74,8 @@ describe('resolveClipFraming', () => {
   })
 
   it('clamps an out-of-range scale into the preview range', () => {
-    expect(resolveClipFraming({ framing: { scale: 99 } }).scale).toBe(4)
-    expect(resolveClipFraming({ framing: { scale: 0.01 } }).scale).toBe(0.25)
+    expect(cleanFraming({ scale: 99 }).scale).toBe(4)
+    expect(cleanFraming({ scale: 0.01 }).scale).toBe(0.25)
   })
 })
 
@@ -70,5 +116,22 @@ describe('computeFramedRect', () => {
 
   it('returns an empty rect when the source has no dimensions', () => {
     expect(computeFramedRect(DEFAULT_CLIP_FRAMING, 320, 180, 0, 100)).toEqual({ x: 0, y: 0, width: 0, height: 0 })
+  })
+})
+
+describe('clipFramingImpact', () => {
+  it('detects top/bottom bars, left/right bars, significant crop, and clean close fits via computeFramedRect', () => {
+    const landscape = { type: 'video', sourceAspectRatio: 16 / 9 } as const
+    const portrait = { type: 'video', sourceAspectRatio: 9 / 16 } as const
+    const tb = clipFramingImpact(landscape, '9:16')
+    expect(tb).toMatchObject({ kind: 'bars', edges: 'top-bottom' })
+    expect(tb?.kind === 'bars' ? tb.barRatio : 0).toBeCloseTo(1 - (9 / 16) / (16 / 9), 2)
+    expect(clipFramingImpact(portrait, '16:9')).toMatchObject({ kind: 'bars', edges: 'left-right' })
+    expect(clipFramingImpact({ ...landscape, framings: { '9:16': { fit: 'cover', scale: 1, offsetX: 0, offsetY: 0 } } }, '9:16'))
+      .toMatchObject({ kind: 'crop' })
+    expect(clipFramingImpact({ type: 'video', sourceAspectRatio: 480 / 832 }, '9:16')).toBeUndefined()
+    expect(clipFramingImpact({ type: 'video' }, '9:16')).toBeUndefined()
+    expect(clipFramingImpact({ type: 'video' }, '9:16', 16 / 9)).toMatchObject({ kind: 'bars', edges: 'top-bottom' })
+    expect(clipFramingImpact({ type: 'audio', sourceAspectRatio: 16 / 9 }, '9:16')).toBeUndefined()
   })
 })

@@ -23,9 +23,9 @@ describe('adapterFailureAdvice', () => {
     expect(adapterFailureAdvice({ errorCategory: 'balance', httpStatus: 402 }).action).toBe('topUp')
   })
 
-  // 参数被拒 = 我们猜的请求形状不合这家口味。改地址/改密钥都没用，只有自己接才走得通。
-  it('routes rejected-parameter failures to the escape hatch, not to more config fiddling', () => {
-    expect(adapterFailureAdvice({ errorCategory: 'input', httpStatus: 400 })).toEqual({ reasonKey: 'input', action: 'selfConnect' })
+  // 参数被拒 = 我们猜的请求形状不合这家口味。改地址/改密钥都没用，助手按说明补好接法。
+  it('routes rejected parameters to the assistant without changing the key', () => {
+    expect(adapterFailureAdvice({ errorCategory: 'input', httpStatus: 400 })).toEqual({ reasonKey: 'input', action: 'askAssistant' })
   })
 
   // 对方服务器 5xx 与用户无关，让他等。
@@ -39,7 +39,7 @@ describe('adapterFailureAdvice', () => {
 
   // 编译失败 = 我们没读懂这家文档，跟用户配置无关；先于状态码判断，别让他改地址瞎试。
   it('offers the escape hatch when compilation failed, regardless of status', () => {
-    expect(adapterFailureAdvice({ stage: 'compile' })).toEqual({ reasonKey: 'compile', action: 'selfConnect' })
+    expect(adapterFailureAdvice({ stage: 'compile' })).toEqual({ reasonKey: 'compile', action: 'askAssistant' })
     expect(adapterFailureAdvice({ stage: 'compile', httpStatus: 404 }).reasonKey).toBe('compile')
   })
 
@@ -48,7 +48,7 @@ describe('adapterFailureAdvice', () => {
   // 结构化原因，不是 error 文案里的关键词——那正是本文件头注释明令禁止的反模式。
   it('separates “this kind has no generic protocol” from “we could not read the docs”', () => {
     expect(adapterFailureAdvice({ stage: 'compile', compileFailureReason: 'no_generic_contract' }))
-      .toEqual({ reasonKey: 'noGenericContract', action: 'selfConnect' })
+      .toEqual({ reasonKey: 'noGenericContract', action: 'askAssistant' })
     expect(adapterFailureAdvice({ stage: 'compile', compileFailureReason: 'docs_not_understood' }).reasonKey)
       .toBe('compile')
   })
@@ -61,7 +61,7 @@ describe('adapterFailureAdvice', () => {
 
   // 不认得就别装懂 —— 落 unknown 并给最通用的出路，而不是随便挑一个像的原因。
   it('admits it does not understand rather than guessing a plausible reason', () => {
-    expect(adapterFailureAdvice({})).toEqual({ reasonKey: 'unknown', action: 'selfConnect' })
+    expect(adapterFailureAdvice({})).toEqual({ reasonKey: 'unknown', action: 'askAssistant' })
     expect(adapterFailureAdvice({ errorCategory: 'weird-new-thing' }).reasonKey).toBe('unknown')
   })
 })

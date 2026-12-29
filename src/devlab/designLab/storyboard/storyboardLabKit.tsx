@@ -1,5 +1,6 @@
 import React, { type JSX } from 'react'
 import { LabLocaleGate } from '../labLocaleGate'
+import { holdDesignLabReady } from '../labReadyHold'
 import StoryboardShotRow from '../../../workbench/creation/storyboard/shotRow/StoryboardShotRow'
 import { fixedEditorOwner } from '../fixedEditorOwner'
 import { StoryboardRowsBox } from '../../../workbench/creation/storyboard/shotRow/storyboardRowDensity'
@@ -98,7 +99,7 @@ export function RowStage(overrides: RowOverrides & { clip?: boolean; width?: num
   // 红格读 exec.missingSlots（与真机同一个 owner）：夹具不自己编「缺什么」，按这一行的模式问 missingRequiredSlots。
   // 场景要演别的状态时（如 sb-row-05）照样可以整份覆盖。
   const models = shot.shotKind === 'image' ? LAB_IMAGE_MODELS : LAB_VIDEO_MODELS
-  const mode = resolveShotArchetypeMode(findModelOptionByIdentifier(models, shot.modelKey, shot.modelVendor), shot.modeId)?.mode ?? null
+  const mode = resolveShotArchetypeMode(findModelOptionByIdentifier(models, shot.modelKey, shot.modelVendor), shot)?.mode ?? null
   const exec = labExec({ missingSlots: missingRequiredSlots(mode, shot, LAB_ANCHORS), ...overrides.exec })
   // 证据脚本用 ?lang=en 把同一格再截一遍英文（格子本身只登记中文一份）；不带参数 = 原样，不多包一层。
   const gate = (node: JSX.Element): JSX.Element => (new URL(window.location.href).searchParams.get('lang') === 'en' ? <LabLocaleGate locale="en">{node}</LabLocaleGate> : node)
@@ -148,12 +149,25 @@ function labAsset(id: string, kind: 'image' | 'video', renderUrl: string): Asset
 /** 播放器三种实验室登记态：播放中、含未生成占位、全部未生成空态。 */
 export function PlaybackStage({ variant }: { variant: 'playing' | 'skipped' | 'empty' }): JSX.Element {
   const image = labAsset('lab-playback-image', 'image', 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="#243244"/><text x="160" y="96" fill="white" text-anchor="middle" font-size="18">playback</text></svg>'))
+  // 图不写时长就一直停在那一镜，不会拍着拍着翻页或关掉。
   const sequence: AssetPreviewSequenceItem[] = variant === 'empty'
     ? [1, 2].map((index) => ({ asset: labAsset(`empty-${index}`, 'image', ''), playable: false, label: `镜 ${index}：未生成` }))
     : variant === 'skipped'
-      ? [{ asset: labAsset('empty-1', 'image', ''), playable: false, label: '镜 1：未生成' }, { asset: image, playable: true, durationSec: 3 }]
-      : [{ asset: image, playable: true, durationSec: 3 }, { asset: labAsset('empty-2', 'image', ''), playable: false, label: '镜 2：未生成' }, { asset: image, playable: true, durationSec: 3 }]
+      ? [{ asset: labAsset('empty-1', 'image', ''), playable: false, label: '镜 1：未生成' }, { asset: image, playable: true }]
+      : [{ asset: image, playable: true }, { asset: labAsset('empty-2', 'image', ''), playable: false, label: '镜 2：未生成' }, { asset: image, playable: true }]
   const [open, setOpen] = React.useState(true)
+  // 没生成的那一镜过 0.18 秒自己跳走；这一格要看的是跳过以后，下一镜的图出来了才让拍。
+  React.useLayoutEffect(() => {
+    if (variant !== 'skipped') return undefined
+    const release = holdDesignLabReady('playback:skipped')
+    let frame = 0
+    const look = (): void => {
+      if (document.querySelector('[data-storyboard-player] img')) release()
+      else frame = requestAnimationFrame(look)
+    }
+    look()
+    return () => { cancelAnimationFrame(frame); release() }
+  }, [variant])
   return (
     <TableStage clip={false}>
       <div className="h-40 p-4 text-caption text-nomi-ink-40">

@@ -91,10 +91,24 @@ describe("规划：成员、补参考、分波", () => {
     expect(plan.waves).toEqual([["char"], ["shot"]]);
   });
 
-  it("组生成不补上游：上游没图 → 下游拦下「等上游」，不裸跑", () => {
+  it("组生成同样补未出图上游：上游没图 → 先补上游再跑下游；上游忙不能勾 → 下游拦下「等上游」", () => {
     const plan = planGenerationScope({ intent: "group", selection: ["shot"], facts: facts([item("char"), item("shot")], [["char", "shot"]]) });
-    expect(plan.waves).toEqual([]);
-    expect(plan.blocked).toMatchObject([{ nodeId: "shot", reason: "missing-upstream" }]);
+    expect(plan.members).toEqual(["char", "shot"]);
+    expect(plan.waves).toEqual([["char"], ["shot"]]);
+    expect(plan.blocked).toEqual([]);
+
+    const busyUpstream = planGenerationScope({ intent: "group", selection: ["shot"], facts: facts([item("char", { busy: true }), item("shot")], [["char", "shot"]]) });
+    expect(busyUpstream.waves).toEqual([]);
+    expect(busyUpstream.blocked).toMatchObject([{ nodeId: "shot", reason: "missing-upstream" }]);
+  });
+
+  it("有图但未定妆的视觉锚：组生成 / 单发 / 交接三处都直接放行（#277）", () => {
+    const readyUnfrozen = facts([item("char", { visualAnchor: true, hasResult: true, frozen: false }), item("shot")], [["char", "shot"]]);
+    for (const intent of ["group", "single", "hand-over"] as const) {
+      const plan = planGenerationScope({ intent, selection: ["shot"], facts: readyUnfrozen });
+      expect(plan.waves, intent).toEqual([["shot"]]);
+      expect(plan.blocked, intent).toEqual([]);
+    }
   });
 });
 
@@ -115,6 +129,17 @@ describe("缩范围：一律再问主人，不从旧波次里删", () => {
     expect(narrowGenerationScope(plan, ["A", "B"], facts).members).toEqual(["A"]);
     const later: ScopeFacts = { items: [item("A", { recoverable: true }), item("B")], edges: [] };
     expect(narrowGenerationScope(plan, ["A"], later).members).toEqual([]);
+  });
+
+  it("卡开着时变得发不出去（换了模型、少了必填）：不进要花钱的那一批，用它的镜拦下等上游，剩下的照发", () => {
+    const edges = [{ source: "A", target: "B", gives: "reference" as const }];
+    const facts: ScopeFacts = { items: [item("A"), item("B"), item("C")], edges };
+    const plan = planGenerationScope({ intent: "group", selection: ["A", "B", "C"], facts });
+    expect(plan.waves).toEqual([["A", "C"], ["B"]]);
+    const later: ScopeFacts = { items: [item("A", { generatable: false }), item("B"), item("C")], edges };
+    const narrowed = narrowGenerationScope(plan, ["A", "B", "C"], later);
+    expect(narrowed.waves).toEqual([["C"]]);
+    expect(narrowed.blocked).toMatchObject([{ nodeId: "B", reason: "missing-upstream" }]);
   });
 
   it("默认不勾的、人勾上就进（卡上的选择算数）", () => {

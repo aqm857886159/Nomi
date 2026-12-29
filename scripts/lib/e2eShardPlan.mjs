@@ -12,6 +12,7 @@
 // 为什么每片各自 build，而不是上游 job 出 artifact 共享：build 实测 ~65 秒；共享要多一个串行上游 job
 // （checkout + install + build ≈ 2 分钟）再加每片下载 dist / dist-electron，墙钟比各片并行各 build 长。
 // Canvas Acceptance 现成的矩阵也是各片自己 build，沿用同一写法。
+import { packBySeconds } from './shardPacking.mjs'
 import { listMeasurableTargets } from '../../tests/ux/design-lab/popupGeometryTargets.mjs'
 
 /**
@@ -58,17 +59,11 @@ export function listShardItems() {
   return [...units, ...cells]
 }
 
-/** LPT 装箱：返回 total 片，每片 { units: [id], census: [screen/state], seconds }。确定性：同输入同输出。 */
+/** 返回 total 片，每片 { units: [id], census: [screen/state], seconds }。确定性：同输入同输出。 */
 export function planShards(total, items = listShardItems()) {
-  if (!Number.isInteger(total) || total < 1) throw new Error(`分片数必须是正整数，收到 ${total}`)
-  const bins = Array.from({ length: total }, () => ({ units: [], census: [], seconds: 0 }))
-  const ordered = [...items].sort((a, b) => b.seconds - a.seconds || (a.kind + a.id < b.kind + b.id ? -1 : 1))
-  for (const item of ordered) {
-    const bin = bins.reduce((lightest, candidate) => (candidate.seconds < lightest.seconds ? candidate : lightest))
-    bin[item.kind === 'unit' ? 'units' : 'census'].push(item.id)
-    bin.seconds += item.seconds
-  }
-  return bins
+  const idsOf = (bin, kind) => bin.items.filter((item) => item.kind === kind).map((item) => item.id)
+  return packBySeconds(items.map((item) => ({ ...item, key: item.kind + item.id })), total)
+    .map((bin) => ({ units: idsOf(bin, 'unit'), census: idsOf(bin, 'census'), seconds: bin.seconds }))
 }
 
 /** 每个单元 / 普查格恰好落在一片，否则抛错（运行期也会调：计划自己坏了不许静默漏跑）。 */
@@ -99,5 +94,4 @@ export function parseShardArg(text) {
   return { index, total }
 }
 
-export const unitsForShard = (index, total) => assertPartition(total)[index - 1].units
 export const censusCellsForShard = (index, total) => assertPartition(total)[index - 1].census

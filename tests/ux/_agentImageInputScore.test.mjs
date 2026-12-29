@@ -278,8 +278,8 @@ describe('转录：这一轮发了什么、答了什么、有没有停在错误�
   })
 
   it('停在工具调用上 = 没有最终回答、没落地；停在 error 上 = 落地了但走了错误面', () => {
-    const calling = session(user(ASK_CODE), { role: 'assistant', provider: 'apimart', model: MODEL_ID, stopReason: 'toolUse', content: [{ type: 'toolCall', id: 'c1', name: 'look_at_media', arguments: {} }] })
-    expect(readRoundTranscript(calling)).toMatchObject({ finalAnswer: '', toolCalls: ['look_at_media'] })
+    const calling = session(user(ASK_CODE), { role: 'assistant', provider: 'apimart', model: MODEL_ID, stopReason: 'toolUse', content: [{ type: 'toolCall', id: 'c1', name: 'search_media', arguments: {} }] })
+    expect(readRoundTranscript(calling)).toMatchObject({ finalAnswer: '', toolCalls: ['search_media'] })
     expect(roundSettled(calling)).toBe(false)
     const failed = session(user(ASK_SCENE), answer('', { stopReason: 'error', errorMessage: '413 Request Entity Too Large', content: [] }))
     expect(roundSettled(failed)).toBe(true)

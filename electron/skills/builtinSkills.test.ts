@@ -123,6 +123,38 @@ describe("built-in skill packs", () => {
     ]);
   });
 
+  // 这几种拍法都是搜到才有的（不进常驻清单），助手平时只看得见 brand-promo：指路断了，点名要的拍法就会被拍成宣传片。
+  it("brand-promo hands the other ad structures over to their own packs", () => {
+    const curationOf = (dir: string) => {
+      const curation = readSkillCuration(parseSkillFrontmatter(fs.readFileSync(path.join(SKILLS_DIR, dir, "SKILL.md"), "utf8")).values);
+      if (!curation) throw new Error(`${dir}: no library metadata`);
+      return curation;
+    };
+    const body = fs.readFileSync(path.join(SKILLS_DIR, "brand-promo", "SKILL.md"), "utf8").split("\n---\n")[1];
+    for (const target of ["explain-first-ad", "cliffhanger-ad", "content-first-ad"]) {
+      expect(dirs).toContain(target);
+      expect(curationOf(target).indexTier).toBe("search-only");
+      expect(body).toContain(`改读 \`${target}\``);
+    }
+    const target = "explain-first-ad";
+    const { title } = curationOf(target);
+    // 这句说明也原样显示在技能库卡片和官网上：给人看的地方写技能的名字，编号留在正文里给助手用。
+    const { summary } = curationOf("brand-promo");
+    for (const locale of ["zh-CN", "en"] as const) {
+      expect(summary[locale]).toContain(title[locale]);
+      expect(summary[locale]).not.toContain(target);
+    }
+  });
+
+  // 正文叫助手去读的另一份文件，助手只会照着念：改名、挪走以后没人报错，那一段做法就悄悄没了。
+  it("every skill:// address and references/ file named in a pack points at a real file", () => {
+    const broken = dirs.flatMap((dir) => Object.entries(readSkillTextFiles(dir)).flatMap(([file, text]) => [
+      ...[...text.matchAll(/skill:\/\/([\w./-]+[\w-])/g)].map((match) => path.join(SKILLS_DIR, match[1])),
+      ...(file === "SKILL.md" ? [...text.matchAll(/(?<![\w/.-])references\/[\w./-]+\.md/g)] : []).map((match) => path.join(SKILLS_DIR, dir, match[0])),
+    ].filter((target) => !fs.existsSync(target)).map((target) => `${dir}/${file} → ${path.relative(SKILLS_DIR, target)}`)));
+    expect(broken).toEqual([]);
+  });
+
   it("marks the storyboard planner as a user-selectable Workbench Skill", () => {
     expect(manifestOf("workbench-storyboard-planner").selectableInWorkbench).toBe(true);
   });
@@ -177,6 +209,12 @@ describe("built-in skill packs", () => {
     expect(generation).not.toMatch(/排时间轴：无对应动词|没有对应的动词/);
     expect(generation).toContain("read_timeline");
     expect(generation).toContain("add_clips");
+
+    // search_media / inspect_media 只报文件数据与有声帧、从不描述看得见听得见什么；技能说它能「看画面」，助手就会以为自己看过了。
+    for (const dir of dirs) {
+      const text = fs.readFileSync(path.join(SKILLS_DIR, dir, "SKILL.md"), "utf8");
+      expect(text, dir).not.toMatch(/`(?:look_at_media|search_media|inspect_media)`\s*(?:来)?(?:看|听|读)(?:画面|台词|内容|声音)/);
+    }
 
     for (const playbook of ["brand-promo", "drama-short"]) {
       const text = fs.readFileSync(path.join(SKILLS_DIR, playbook, "SKILL.md"), "utf8");

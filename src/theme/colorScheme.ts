@@ -5,18 +5,17 @@ export type NomiColorSchemePreference = 'light' | 'dark' | 'system'
 
 export type NomiColorSchemeContextValue = {
   colorScheme: NomiColorScheme
-  /** 用户当前偏好：显式 light / dark，或未锁定（system / 天黑自动暗）。 */
+  /** 已选偏好；从未选择时返回按时间算出的明暗。 */
   preference: NomiColorSchemePreference
   isDark: boolean
   /** 用户显式选择（写盘，OS 偏好从此不再覆盖）。 */
   setColorScheme: (scheme: NomiColorScheme) => void
-  /** 清除显式存储，恢复跟随自动策略。 */
+  /** 显式选择跟随系统或固定明暗。 */
   setColorSchemePreference: (preference: NomiColorSchemePreference) => void
   toggleColorScheme: () => void
   /**
    * 全屏暗色面（导演台）声明「我这一屏必须是暗的」，返回释放函数；多处叠加按计数生效。
-   * 走声明而不是自己写 DOM：主题的唯一写入者是 provider，且「天黑自动暗」每分钟会核对一次，
-   * 谁绕过去自己 setAttribute，都会在 60 秒内被改回来。
+   * 主题只由 provider 写入，暗色锁生效期间仍跟踪底层偏好。
    */
   acquireForcedDark: () => () => void
 }
@@ -41,24 +40,24 @@ export function getTimeBasedColorScheme(now: Date = new Date()): NomiColorScheme
   return isNight ? 'dark' : 'light'
 }
 
-/** 读用户显式存储；无（首次/未选过）返回 null —— 调用方再决定回退到时间策略。 */
-export function readStoredColorScheme(): NomiColorScheme | null {
+/** 未选择过的用户保留按时间切换的默认策略。 */
+export function readStoredColorScheme(): NomiColorSchemePreference | null {
   if (typeof window === 'undefined') return null
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
-    return raw === 'dark' || raw === 'light' ? raw : null
+    return raw === 'dark' || raw === 'light' || raw === 'system' ? raw : null
   } catch {
     return null
   }
 }
 
-export function hasStoredColorScheme(): boolean {
-  return readStoredColorScheme() !== null
+export function systemColorSchemeQuery(): MediaQueryList | undefined {
+  return typeof window === 'undefined' ? undefined : window.matchMedia?.('(prefers-color-scheme: dark)')
 }
 
-/** 初始方案：用户选过 → 用存储；否则按本地时间（天黑自动暗）。 */
-export function resolveInitialColorScheme(): NomiColorScheme {
-  return readStoredColorScheme() ?? getTimeBasedColorScheme()
+export function resolveInitialColorScheme(preference = readStoredColorScheme()): NomiColorScheme {
+  if (preference === 'system') return systemColorSchemeQuery()?.matches ? 'dark' : 'light'
+  return preference ?? getTimeBasedColorScheme()
 }
 
 /** 把方案落到 document（dataset + Mantine 属性 + color-scheme）。不写存储——跟随系统时不该污染用户选择。 */
@@ -72,19 +71,10 @@ export function applyNomiColorScheme(scheme: NomiColorScheme): void {
   root.style.colorScheme = normalized
 }
 
-export function persistColorScheme(scheme: NomiColorScheme): void {
+export function persistColorScheme(scheme: NomiColorSchemePreference): void {
   if (typeof window === 'undefined') return
   try {
-    window.localStorage.setItem(STORAGE_KEY, normalizeColorScheme(scheme))
-  } catch {
-    // 存储失败忽略：内存态本会话仍生效。
-  }
-}
-
-export function clearStoredColorScheme(): void {
-  if (typeof window === 'undefined') return
-  try {
-    window.localStorage.removeItem(STORAGE_KEY)
+    window.localStorage.setItem(STORAGE_KEY, scheme)
   } catch {
     // 存储失败忽略：内存态本会话仍生效。
   }
