@@ -50,7 +50,6 @@ export type FrameImagePlan = z.infer<typeof frameImagePlanSchema>
 
 const frameIdSchema = z.string().trim().min(1)
 export const shotFrameRoleSchema = z.enum(['auto', 'first', 'last'])
-export type ShotFrameRole = z.infer<typeof shotFrameRoleSchema>
 
 export const shotFrameSourceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('generate'), ...frameImagePlanShape }),
@@ -297,11 +296,6 @@ export function mergeLegacyKeyframeWithArchivedFrames(
     ...(endpointChoice ? { endpointChoice } : {}),
     ...(inactiveDraft ? { inactiveFirstFrameDraft: inactiveDraft } : {}),
   }
-}
-
-/** 该镜已记录的全部画面（保持原始顺序；无则空数组）。 */
-export function shotFramesOf(shot: Pick<ShotFrameFields, 'frames'>): readonly ShotFrame[] {
-  return shot.frames ?? []
 }
 
 /** 该镜当前处于活动状态的画面序列（图片镜暂存视频序列，不生效）。 */

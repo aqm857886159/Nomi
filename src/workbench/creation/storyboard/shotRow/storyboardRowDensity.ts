@@ -3,7 +3,7 @@ import { useElementWidth } from './useElementWidth'
 import { visualColumnWidth, type FrameMediaBox, type StoryboardRowDensity } from './shotFrameGeometry'
 
 /**
- * 行的宽 / 窄两档（第二轮版面）。判据只有行的实测宽度（= 行容器的内宽，由容器量一次，见 `useStoryboardRowsDensity`）：
+ * 行的宽 / 窄两档（第二轮版面）。判据只有行的实测宽度（= 行容器的内宽，由容器量一次，见 `useStoryboardRowsMetrics`）：
  * 宽 900（1440 视口 + Agent 面板）是宽档；最小窗口 1100×690 + Agent 面板时表格只有 664 宽，是窄档。
  * 窄档里视觉列整只缩到 176/240、参考缩略图从 36 缩到 28 并折成「+N」——省下的宽度给内容列，
  * 保证底栏「模型 · 参数汇总 · 生成」一行放得下（英文也放得下）。
@@ -37,10 +37,6 @@ export function useStoryboardRowsMetrics(
 ): { density: StoryboardRowDensity; width: number | null } {
   const width = useElementWidth(containerRef)
   return { density: storyboardRowDensityOf(width), width }
-}
-
-export function useStoryboardRowsDensity(containerRef: React.RefObject<HTMLElement | null>): StoryboardRowDensity {
-  return useStoryboardRowsMetrics(containerRef).density
 }
 
 /** 这一行的档位（宽 / 窄 / 最窄）。 */

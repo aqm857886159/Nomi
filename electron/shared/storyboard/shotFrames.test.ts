@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { savedShotSchema, storyboardDraftPlanSchema } from './storyboardPlanSchema'
 import {
   openingGeneratedFrame,
-  shotFramesOf,
   type ShotFrame,
 } from './shotFrames'
 import { autoReferencePlan } from '../../../src/workbench/creation/storyboard/exec/storyboardAutoReference'
@@ -23,8 +22,8 @@ describe('分镜多画面边界与校验（单主人 shotFrames）', () => {
   it('没有画面的镜头合法读写；角色图跟着生成画面走、不占画面名额，删过的不自动加回', () => {
     const emptyOmitted = savedShotSchema.parse(baseShot())
     const emptyArray = savedShotSchema.parse(baseShot({ frames: [] }))
-    expect(shotFramesOf(emptyOmitted)).toEqual([])
-    expect(shotFramesOf(emptyArray)).toEqual([])
+    expect(emptyOmitted.frames ?? []).toEqual([])
+    expect(emptyArray.frames ?? []).toEqual([])
     expect(openingGeneratedFrame(emptyOmitted)).toBeNull()
 
     const withCharRef = savedShotSchema.parse(baseShot({
@@ -43,7 +42,7 @@ describe('分镜多画面边界与校验（单主人 shotFrames）', () => {
       }],
     }))
     // 角色图不占画面名额：仍是 1 张画面
-    expect(shotFramesOf(withCharRef)).toHaveLength(1)
+    expect(withCharRef.frames ?? []).toHaveLength(1)
     expect(openingGeneratedFrame(withCharRef)?.source.referenceBindings?.image_ref).toHaveLength(1)
 
     // 用户移掉过的角色图（记录在 autoReferenced）不再自动补回
