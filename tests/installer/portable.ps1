@@ -19,14 +19,19 @@ $RunOnTestVolume = {
   if (Test-Path -LiteralPath $measurement -PathType Leaf) {
     $receipt.rename = Get-Content -Raw -LiteralPath $measurement | ConvertFrom-Json
   }
+  $diagnostics = Join-Path $location 'diagnostics.log'
+  if (Test-Path -LiteralPath $diagnostics -PathType Leaf) {
+    $receipt.diagnostics = @(Get-Content -LiteralPath $diagnostics | ForEach-Object { $_ | ConvertFrom-Json })
+  }
   $receipt.cases = @($cases | ForEach-Object {
     $messages = $_.failureMessages -join ' '
     $reason = if ($_.status -eq 'passed') { 'ok' }
+      elseif ($messages -match 'no-disk-space|unreadable-photo|broken-video|unsupported-type') { $Matches[0] }
       elseif ($messages -match 'Video scratch output changed') { 'video-output-changed' }
       elseif ($messages -match 'project_binding_stale') { 'stale-binding' }
       elseif ($messages -match 'ENOSPC|EPERM|EACCES|EBUSY|ENOENT|ENOTSUP|EEXIST') { $Matches[0] }
       else { 'assertion-or-fixture' }
-    [ordered]@{ title = $_.title; status = $_.status; reason = $reason }
+    [ordered]@{ title = $_.title; status = $_.status; reason = $reason; sites = @([regex]::Matches($messages, '[\w-]+\.ts:\d+:\d+') | Select-Object -First 6 | ForEach-Object { $_.Value }); counts = @([regex]::Matches($messages, 'failedCount.{0,7}\d') | ForEach-Object { $_.Value }) }
   })
   if ($exitCode -ne 0 -or $summary.success -ne $true -or @($summary.testResults).Count -ne 1 -or
       $summary.numTotalTests -ne 3 -or $summary.numPassedTests -ne 3 -or $cases.Count -ne 3 -or
@@ -65,7 +70,7 @@ $diskFile = Join-Path $root.FullName "nomi-$token.vhdx"
 $create = Join-Path $root.FullName "nomi-$token.txt"
 if ($root.LinkType -or $diskFile -notmatch '^[A-Za-z]:\\[A-Za-z0-9_ .\\-]+\.vhdx$' -or (Test-Path -LiteralPath $diskFile) -or (Test-Path -LiteralPath $create)) { throw 'Unsafe temporary image' }
 $existing = @(Get-Disk | ForEach-Object { $_.Number })
-Set-Content -LiteralPath $create -Encoding ascii -Value ('create vdisk file="' + $diskFile + '" maximum=256 type=expandable')
+Set-Content -LiteralPath $create -Encoding ascii -Value ('create vdisk file="' + $diskFile + '" maximum=4096 type=expandable')
 & "$env:SystemRoot\System32\diskpart.exe" /s $create
 if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $diskFile -PathType Leaf)) { throw 'Could not create disposable VHDX' }
 function Get-EphemeralChatDisk {
@@ -74,7 +79,7 @@ function Get-EphemeralChatDisk {
   $matchesForFile = @($img | Get-Disk)
   if ($matchesForFile.Count -ne 1) { throw 'Expected exactly one disk for this image' }
   $v = $matchesForFile[0]
-  if ($v.IsBoot -or $v.IsSystem -or $v.IsClustered -or $v.Size -ne 256MB -or $existing -contains $v.Number -or
+  if ($v.IsBoot -or $v.IsSystem -or $v.IsClustered -or $v.Size -ne 4GB -or $existing -contains $v.Number -or
       $v.BusType -notin @('File Backed Virtual','FileBackedVirtual',15) -or
       $img.DevicePath -ne "\\.\PhysicalDrive$($v.Number)") { throw "Not our virtual disk (bus $($v.BusType), size $($v.Size))" }
   $v
@@ -88,14 +93,15 @@ try {
   if ($fresh.Number -ne $blank.Number -or $fresh.NumberOfPartitions -ne 0) { throw 'Unexpected virtual disk layout' }
   $part = New-Partition -InputObject $fresh -UseMaximumSize -AssignDriveLetter
   $before = Get-EphemeralChatDisk
-  if ($part.DiskNumber -ne $before.Number -or $part.IsBoot -or $part.IsSystem -or $part.Size -gt 256MB -or
+  if ($part.DiskNumber -ne $before.Number -or $part.IsBoot -or $part.IsSystem -or $part.Size -gt 4GB -or
       $part.DriveLetter -notmatch '^[D-Z]$' -or $before.NumberOfPartitions -ne 1) { throw 'Unexpected virtual partition' }
   $label = 'N' + $token.Substring(0,8)
   $vol = Format-Volume -Partition $part -FileSystem exFAT -NewFileSystemLabel $label -Confirm:$false
-  if ($vol.FileSystem -ne 'exFAT' -or $vol.FileSystemLabel -ne $label -or $vol.DriveLetter -ne $part.DriveLetter) { throw 'Wrong volume' }
+  if ($vol.SizeRemaining -lt 3GB -or $vol.FileSystem -ne 'exFAT' -or $vol.FileSystemLabel -ne $label -or $vol.DriveLetter -ne $part.DriveLetter) { throw 'Wrong volume' }
   $folder = "$($vol.DriveLetter):\nomi-exfat-$token"
   [void][IO.Directory]::CreateDirectory($folder)
-  Write-Host 'Disposable 256 MiB VHDX verified, filesystem exFAT'
+  Write-Host 'Disposable 4 GiB VHDX verified, filesystem exFAT'
+  $receipt.freeMiB = [int]($vol.SizeRemaining / 1MB)
   $receipt.filesystem = [string]$vol.FileSystem
   & $RunOnTestVolume $folder
 } finally {
