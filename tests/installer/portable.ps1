@@ -47,7 +47,7 @@ $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:NOMI_RUNNER_ENVIRONMENT -ne 'github-hosted' -or
     $env:RUNNER_OS -ne 'Windows' -or $env:GITHUB_EVENT_NAME -ne 'workflow_dispatch' -or
     $env:GITHUB_REPOSITORY -ne 'aqm857886159/Nomi' -or $env:GITHUB_REF -ne 'refs/heads/test/check-portable-imports-windows') { throw 'Wrong job' }
-$head = '0995e16eff1080695caa9355869468759cf69e5a'
+$head = '3fdc26760808fe140ae99be23369d4c2cbde6ac3'
 $patch = Join-Path $PSScriptRoot 'portable.patch'
 Set-Location -LiteralPath (Join-Path $env:GITHUB_WORKSPACE '.tmp/current')
 $actual = & git rev-parse HEAD

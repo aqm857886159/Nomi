@@ -17,7 +17,7 @@ env:
   GIT_HTTP_LOW_SPEED_TIME: "60"
 jobs:
   portable-imports:
-    if: github.repository == 'aqm857886159/Nomi' && github.ref == 'refs/heads/test/check-portable-imports-windows' && inputs.ref == '0995e16eff1080695caa9355869468759cf69e5a'
+    if: github.repository == 'aqm857886159/Nomi' && github.ref == 'refs/heads/test/check-portable-imports-windows' && inputs.ref == '3fdc26760808fe140ae99be23369d4c2cbde6ac3'
     runs-on: windows-2025
     timeout-minutes: 15
     env:
