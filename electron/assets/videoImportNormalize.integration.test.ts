@@ -160,20 +160,20 @@ describe("导入归一化（importLocalFile）", () => {
     expect(broadcastAssetsUpdated).toHaveBeenCalledWith(projectId);
   });
 
-  it("#165 rolls back only a newly published original if linking the playback file fails", async () => {
+  it("#165 rolls back only a newly published original if publishing the playback file fails", async () => {
     const rootPath = makeTempDir("nomi-video-rollback-");
     const { id: projectId } = createProject({ rootPath, name: "Rollback", payload: {} });
     const input = { projectId, bytes: mkvBytes, fileName: "pair.mkv", contentType: "video/x-matroska" };
-    const link = fs.linkSync;
-    const failPlayback = vi.spyOn(fs, "linkSync").mockImplementation((source, target) => {
-      if (String(source).endsWith("-playable.mp4")) throw new Error("playback link failed");
-      link(source, target);
+    const rename = fs.promises.rename.bind(fs.promises);
+    const failPlayback = vi.spyOn(fs.promises, "rename").mockImplementation(async (source, target) => {
+      if (String(source).endsWith("-playable.mp4")) throw new Error("playback publish failed");
+      await rename(source, target);
     });
     try {
-      await expect(importLocalFile(input)).rejects.toThrow("playback link failed");
+      await expect(importLocalFile(input)).rejects.toThrow("playback publish failed");
       expect(listProjectAssets({ projectId }).items).toEqual([]);
       const existing = await writeAsset(projectId, mkvBytes, "existing.mkv", input.contentType, { kind: "upload" }) as AssetRecord;
-      await expect(importLocalFile(input)).rejects.toThrow("playback link failed");
+      await expect(importLocalFile(input)).rejects.toThrow("playback publish failed");
       expect(fs.readFileSync(existing.data.absolutePath).equals(mkvBytes)).toBe(true);
       expect(listProjectAssets({ projectId }).items).toHaveLength(1);
     } finally { failPlayback.mockRestore(); }
@@ -223,22 +223,22 @@ describe("导入归一化（importLocalFile）", () => {
     expect(broadcastAssetsUpdated).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["copy", "link"])("#165 leaves no cross-project original when playback %s fails", async failure => {
+  it.each(["copy", "publish"])("#165 leaves no cross-project original when playback %s fails", async failure => {
     const rootPath = makeTempDir("nomi-video-copy-failure-");
     const { id: targetProjectId } = createProject({ rootPath, name: "Target", payload: {} });
     const source = await importLocalFile({ projectId: workspaceId, bytes: mkvBytes,
       fileName: "clip.mkv", contentType: "video/x-matroska" }) as AssetRecord;
     const request = { sourceProjectId: workspaceId, targetProjectId, relativePath: path.relative(projectRoot, source.data.absolutePath) };
     const copy = fs.promises.copyFile;
-    const link = fs.linkSync;
+    const rename = fs.promises.rename.bind(fs.promises);
     const failPlayback = failure === "copy"
       ? vi.spyOn(fs.promises, "copyFile").mockImplementation(async (from, to, mode) => {
         if (String(from) === source.data.absolutePath) throw new Error("playback copy failed");
         await copy(from, to, mode);
       })
-      : vi.spyOn(fs, "linkSync").mockImplementation((from, to) => {
-        if (String(to).endsWith(".mp4")) throw new Error("playback link failed");
-        link(from, to);
+      : vi.spyOn(fs.promises, "rename").mockImplementation(async (from, to) => {
+        if (String(to).endsWith(".mp4")) throw new Error("playback publish failed");
+        await rename(from, to);
       });
     vi.mocked(broadcastAssetsUpdated).mockClear();
     try {

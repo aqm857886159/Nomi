@@ -10,7 +10,7 @@ import { logWarn } from "../logging/logger";
 const PREFIX = ".nomi-upload-";
 const OWNER = /^\.nomi-upload-p([1-9]\d*)-[\da-f]{12}$/;
 // The allocator reserves only these flat files. An unexpected child vetoes the whole cleanup.
-const CONTENT = /^(?:content|source|playback|output\.mp4|source-playable\.mp4|frame\.preview(?:\.pending-\d+-[a-z0-9]+-\d+)?\.(?:png|jpg))$/;
+const CONTENT = /^(?:content|source|playback|publish-copy|output\.mp4|source-playable\.mp4|frame\.preview(?:\.pending-\d+-[a-z0-9]+-\d+)?\.(?:png|jpg))$/;
 
 type Allocation = {
   directory: string;

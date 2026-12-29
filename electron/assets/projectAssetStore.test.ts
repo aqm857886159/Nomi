@@ -370,12 +370,12 @@ describe("writeAsset canonical media filename", () => {
       expect(path.posix.basename(stored.data?.relativePath || "").length).toBeLessThanOrEqual(90);
     });
 
-    it("copyAssetFile: 硬链接进桶被占着 → 用默认退避表（5 次等待、共 6 次尝试）再报失败", async () => {
+    it("copyAssetFile: 改名进桶被占着 → 用默认退避表（5 次等待、共 6 次尝试）再报失败，且不留空占位文件", async () => {
       const source = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "nomi-held-link-")), "source");
       fs.writeFileSync(source, mediaFixture("valid.mp4"));
-      let links = 0;
-      const spy = vi.spyOn(fs.promises, "link").mockImplementation(async () => {
-        links += 1;
+      let renames = 0;
+      const spy = vi.spyOn(fs.promises, "rename").mockImplementation(async () => {
+        renames += 1;
         throw Object.assign(new Error("injected EBUSY"), { code: "EBUSY" });
       });
       try {
@@ -383,7 +383,8 @@ describe("writeAsset canonical media filename", () => {
       } finally {
         spy.mockRestore();
       }
-      expect(links).toBe(6);
+      expect(renames).toBe(6);
+      expect(listProjectAssets({ projectId: "project-1" }).items).toEqual([]);
     });
 
     it("a name whose only suffix is not a real extension keeps its text and gets .bin", () => {

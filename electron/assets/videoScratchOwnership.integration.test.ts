@@ -296,17 +296,17 @@ it("keeps an equal-length replacement between reading the repair and its first c
   expect(snapshot(video.dir)).toEqual(before);
   verify(result, video.relative);
 
-  // Normal import drops the scratch name immediately after publishing a hard link,
-  // before the allocator's finally. Replace that name only after the link exists.
+  // Normal import moves the scratch output into assets via rename, before the allocator's finally.
+  // If another file appears at that scratch name right after rename, cleanup must leave it untouched.
   const plain = original("mov");
   const prior = snapshot(plain.dir);
   const linked = path.join(root, "held-after-link.mp4");
-  const link = fs.linkSync;
+  const rename = fs.promises.rename.bind(fs.promises);
   let changed: fs.BigIntStats | undefined;
-  const swap = vi.spyOn(fs, "linkSync").mockImplementation((from, to) => {
-    link(from, to);
+  const swap = vi.spyOn(fs.promises, "rename").mockImplementation(async (from, to) => {
+    await rename(from, to);
     if (changed || !watch.outputs.includes(String(from))) return;
-    fs.renameSync(from, linked);
+    fs.copyFileSync(to, linked, fs.constants.COPYFILE_EXCL);
     fs.copyFileSync(linked, from, fs.constants.COPYFILE_EXCL);
     changed = fs.lstatSync(from, { bigint: true });
   });

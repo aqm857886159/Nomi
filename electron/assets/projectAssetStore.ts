@@ -16,7 +16,8 @@ import { readAssetSidecarMeta, writeAssetSidecarMeta } from "./assetSidecar";
 import { absolutePathFromLocalAssetUrl } from "./localAssetFile";
 import { attachPublishedImportPreview, attachStoredAssetPreview, isStoredAssetPreviewPath, type StoredAssetPreview } from "./assetPreview";
 import { copyFileWithProgress, type AssetCopyProgress } from "./assetImportProgress";
-import { renameSyncWithRetry, retryOnSharingViolationAsync } from "../jsonFile";
+import { renameSyncWithRetry } from "../jsonFile";
+import { publishStagedFile } from "./publishStagedFile";
 import { createUploadStagingDirSync, reapAbandonedUploadStaging, removeScratchAfterUse, removeScratchAfterUseSync } from "./scratchCleanup";
 import { collectFilesRecursively, parseDataUrl, readAssetHeader, withAssetSource } from "./assetBytes";
 import {
@@ -134,9 +135,9 @@ async function storeAssetBytes(
 
 /**
  * 生成产物落盘的第二步，**同步**：复验项目身份 → 选路径 → renameSync 原子发布（暂存与正式路径同卷）→ sidecar → 广播。
- * 只收 VerifiedStagedAsset；整段不 await，所以并发发布同一资产不会交错。成对复制时由外层统一写入、回滚、广播和清暂存。
+ * 只收 VerifiedStagedAsset；整段不 await，所以并发发布同一资产不会交错。
  */
-function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset, options: { materializationKey?: string; writePairedOriginal?: WritePairedOriginal } = {}): ReturnType<typeof storedAssetRecord> {
+function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset, options: { materializationKey?: string } = {}): ReturnType<typeof storedAssetRecord> {
   try {
     const { context, meta, fileName } = staged;
     const { projectId } = context;
@@ -145,12 +146,9 @@ function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset, options: { m
     if (options.materializationKey === undefined) {
       const storageFileName = canonicalAssetFileName(fileName, actualContentType);
       const { absolutePath } = uniqueAssetPath(projectId, storageFileName, actualContentType, assetBucketFromMeta(meta), context);
-      if (options.writePairedOriginal) options.writePairedOriginal(absolutePath, staged);
-      else {
-        renameSyncWithRetry(staged.stagedPath, absolutePath);
-        writeAssetSidecarMeta(absolutePath, meta);
-        broadcastAssetsUpdated(projectId);
-      }
+      renameSyncWithRetry(staged.stagedPath, absolutePath);
+      writeAssetSidecarMeta(absolutePath, meta);
+      broadcastAssetsUpdated(projectId);
       return storedAssetRecord(projectId, absolutePath, sanitizeName(fileName, "asset"), actualContentType, meta, staged.contentHash, context);
     }
     const { stem, ext } = storedAssetFileParts(fileName, actualContentType);
@@ -187,8 +185,23 @@ function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset, options: { m
       },
     };
   } finally {
-    if (!options.writePairedOriginal) removeScratchAfterUseSync(staged.stagingDir);
+    removeScratchAfterUseSync(staged.stagingDir);
   }
+}
+
+/** 成对复制里的生成原片：由外层 commitUpload 统一落盘、回滚、广播和清暂存。 */
+async function publishPairedGeneratedOriginal(
+  staged: VerifiedStagedAsset,
+  writePairedOriginal: WritePairedOriginal,
+): Promise<ReturnType<typeof storedAssetRecord>> {
+  const { context, meta, fileName } = staged;
+  const { projectId } = context;
+  const actualContentType = effectiveContentType(fileName, staged.contentType, staged.header);
+  context.assertCurrent();
+  const storageFileName = canonicalAssetFileName(fileName, actualContentType);
+  const { absolutePath } = uniqueAssetPath(projectId, storageFileName, actualContentType, assetBucketFromMeta(meta), context);
+  await writePairedOriginal(absolutePath, staged);
+  return storedAssetRecord(projectId, absolutePath, sanitizeName(fileName, "asset"), actualContentType, meta, staged.contentHash, context);
 }
 
 /** Copy an existing native file into the project without materializing it as a main-process Buffer. */
@@ -265,8 +278,7 @@ async function copyAssetFileByMeta(
   return attachPublishedImportPreview(stored, await options.preparedPreview, { signal, localImport: Boolean(nativeSource) });
 }
 
-// 拷贝仍然先落暂存、再 link 进桶（AssetWriteContext 那条「写回世代必须还是发起时那个项目」的规矩不动）；
-// 本次只把**字节回调**接进来：进度是拷贝过程的副产物，不是另一条写盘路（P1：不开第二条）。
+// 拷贝先落同卷暂存，再通过共用 publishStagedFile（wx 占名 + 改名）独占进桶，不依赖硬链接。
 async function copyNativeFileToBucket(context: AssetWriteContext, sourcePath: string, fileName: string, storageFileName: string, contentType: string, meta: JsonRecord, onCopyProgress?: AssetCopyProgress): Promise<unknown> {
   context.assertCurrent();
   const { projectId, signal, nativeSource } = context;
@@ -278,10 +290,11 @@ async function copyNativeFileToBucket(context: AssetWriteContext, sourcePath: st
     const contentHash = await contentHashForFile(snapshot, signal);
     context.assertCurrent();
     const { absolutePath } = uniqueAssetPath(projectId, storageFileName, contentType, assetBucketFromMeta(meta), context);
-    await retryOnSharingViolationAsync(() => {
-      signal?.throwIfAborted();
-      context.assertCurrent();
-      return fs.promises.link(snapshot, absolutePath);
+    await publishStagedFile(snapshot, absolutePath, {
+      beforePublish: () => {
+        signal?.throwIfAborted();
+        context.assertCurrent();
+      },
     });
     writeAssetSidecarMeta(absolutePath, meta);
     broadcastAssetsUpdated(projectId);
@@ -309,7 +322,7 @@ export async function copyProjectAsset(input: ProjectAssetCopy): Promise<unknown
   }) : undefined
   try {
     const { source, receipt } = await persistPlaybackCopy(context, staged ? {
-      hash: staged.contentHash, publish: writePairedOriginal => publishVerifiedGeneratedAsset(staged, { writePairedOriginal }),
+      hash: staged.contentHash, publish: writePairedOriginal => publishPairedGeneratedOriginal(staged, writePairedOriginal),
     } : original, asset)
     await attachStoredAssetPreview(source)
     return attachStoredAssetPreview(receipt)
