@@ -439,7 +439,7 @@ export function createDocumentPlanAuthoring(deps: { requestRenderer?: RequestRen
         documentId,
         designId,
         arrange,
-        ...(reader ? { seen: reader.capture([]) } : {}),
+        ...(reader ? { seen: reader.capture([['plan', documentId, designId]]) } : {}),
       }, current);
     },
 

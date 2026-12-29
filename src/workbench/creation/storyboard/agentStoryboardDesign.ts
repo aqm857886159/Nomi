@@ -191,26 +191,74 @@ function isOnScreen(designId: string): boolean {
   return workspaceMode === 'storyboard' && activeStoryboardId === designId
 }
 
-function rowChanges(documentId: string, designId: string, plan: StoryboardPlan, seen?: Basis, before?: StoryboardPlan, ids?: string[]) {
+type RowChangesOptions = Readonly<{
+  derivedSceneIds?: ReadonlySet<string>
+  duplicated?: Readonly<{ sourceId: string; copyId: string }>
+}>
+
+function omitSceneId(row: Record<string, unknown>): Record<string, unknown> {
+  if (!('sceneId' in row)) return row
+  const { sceneId: _derived, ...rest } = row
+  return rest
+}
+
+function rowChanges(
+  documentId: string,
+  designId: string,
+  plan: StoryboardPlan,
+  seen?: Basis,
+  before?: StoryboardPlan,
+  ids?: string[],
+  options?: RowChangesOptions,
+) {
   const changes: DraftRow[] = []
   const normalized = reconcilePlanShotDurations(plan)
   const rows = storyboardRows(normalized, ids ?? [...plan.anchors.map(a => a.id), ...plan.shots.map(stableShotId)])
   // A replacement includes omitted rows and defaults. A patch or append affects only its named rows.
+  // `index` is derived from row order rather than authored content, so reordering never looks like an unseen edit.
   const split = ({ shots, anchors, ...header }: StoryboardPlan) => ({
-    header, shot: new Map(shots.map(s => [stableShotId(s), s])), anchor: new Map(anchors.map(a => [a.id, a])),
+    header,
+    shot: new Map(shots.map(shot => {
+      const { index: _index, ...content } = shot
+      return [stableShotId(shot), content]
+    })),
+    anchor: new Map(anchors.map(a => [a.id, a])),
   })
   const prior = before && split(before), next = split(normalized)
   if (!ids) changes.push({ target: ['plan', documentId, designId], before: prior?.header ?? {}, after: next.header })
   for (const kind of ['shot', 'anchor'] as const) {
     const keys = ids ? rows.filter(row => row.kind === kind).map(row => row.saved.shotId)
       : new Set([...(prior?.[kind].keys() ?? []), ...next[kind].keys()])
-    for (const id of keys) changes.push({ target: [kind, documentId, designId, id],
-      before: prior?.[kind].get(id) ?? {}, after: next[kind].get(id) ?? {} })
+    for (const id of keys) {
+      let beforeRow: Record<string, unknown> = (prior?.[kind].get(id) ?? {}) as Record<string, unknown>
+      let afterRow: Record<string, unknown> = (next[kind].get(id) ?? {}) as Record<string, unknown>
+      if (kind === 'shot' && options?.derivedSceneIds?.has(id)) {
+        beforeRow = omitSceneId(beforeRow)
+        afterRow = omitSceneId(afterRow)
+      }
+      changes.push({ target: [kind, documentId, designId, id], before: beforeRow, after: afterRow })
+    }
   }
   const check = checkDraftRows(changes, seen)
   if (check.status === 'changed') return check
+  const duplicated = options?.duplicated
+  const sourceSeen = duplicated && seen?.origin.kind === 'desktop'
+    ? new Map(
+      seen.fields
+        .filter(({ target, coverage }) => coverage === 'full'
+          && target[0] === 'shot' && target[1] === documentId && target[2] === designId && target[3] === duplicated.sourceId)
+        .map(({ field, stamp: value }) => [field, value]),
+    )
+    : undefined
+  const acceptedWritten = sourceSeen && duplicated
+    ? check.written.filter(({ target, field, stamp: value }) => (
+      target[0] === 'shot' && target.at(-1) === duplicated.copyId
+        ? sourceSeen.get(field) === value
+        : true
+    ))
+    : check.written
   const savedRows = rows.map(({ saved }, index) => {
-    const written = check.written.filter(({ target }) =>
+    const written = acceptedWritten.filter(({ target }) =>
       target[0] === 'plan' ? index === 0 : target[0] === saved.role && target.at(-1) === saved.shotId)
     const omissions = check.omissions?.filter(item => item.shotId === saved.shotId)
     return { ...saved, written, ...(omissions?.length ? { omissions } : {}) }
@@ -434,17 +482,25 @@ export function arrangeAgentStoryboardDesign(data: Record<string, unknown>): (Re
 
   const result = saveAgentEdit<ShotNotFoundReply | StoryboardRejectedReply | ChangedReply>(documentId, designId, latest => {
     let plan = latest
+    let duplicated: { sourceId: string; copyId: string } | undefined
+    let movedSceneShotId: string | undefined
     if (title !== undefined) plan = updateTitle(plan, title)
     if (duplicateId) {
       const pos = shotPositionOf(plan, duplicateId)
       if (pos < 0) return notFound(plan, duplicateId)
+      const beforeIds = new Set(plan.shots.map(stableShotId))
       plan = duplicateShotAt(plan, pos)
+      const copy = plan.shots.find(shot => !beforeIds.has(stableShotId(shot)))
+      if (copy) duplicated = { sourceId: duplicateId, copyId: stableShotId(copy) }
     }
     if (moveShotId !== undefined && moveToPosition !== undefined) {
       const from = shotPositionOf(plan, moveShotId)
       if (from < 0) return notFound(plan, moveShotId)
       const to = Math.max(0, Math.min(plan.shots.length - 1, moveToPosition - 1))
+      const priorScene = plan.shots[from]?.sceneId
       plan = moveShot(plan, from, to)
+      const afterShot = plan.shots.find(shot => stableShotId(shot) === moveShotId)
+      if (afterShot && afterShot.sceneId !== priorScene) movedSceneShotId = moveShotId
     }
     if (removeIds.length) {
       for (const id of removeIds) {
@@ -456,8 +512,13 @@ export function arrangeAgentStoryboardDesign(data: Record<string, unknown>): (Re
       for (const id of removeIds) {
         if (plan.anchors.some(anchor => anchor.id === id)) plan = removeAnchor(plan, id)
       }
+      if (movedSceneShotId && removeSet.has(movedSceneShotId)) movedSceneShotId = undefined
+      if (duplicated && removeSet.has(duplicated.copyId)) duplicated = undefined
     }
-    const checked = rowChanges(documentId, designId, plan, seen, latest)
+    const checked = rowChanges(documentId, designId, plan, seen, latest, undefined, {
+      ...(movedSceneShotId ? { derivedSceneIds: new Set([movedSceneShotId]) } : {}),
+      ...(duplicated ? { duplicated } : {}),
+    })
     if (checked.status === 'changed') return { reply: checked }
     return { next: plan, before: latest, ...checked }
   })

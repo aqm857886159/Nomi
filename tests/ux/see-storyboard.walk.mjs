@@ -44,7 +44,7 @@ const ROW = (index) => `${EDITOR} [data-storyboard-row="${index}"]`
 const POINTER = '[data-v4-block="storyboard-pointer"]'
 const RETURN = '[data-node-pointer-return]:visible'
 
-const LOCALE = process.argv.includes('--locale') ? (process.argv[process.argv.indexOf('--locale') + 1] ?? 'zh-CN') : 'zh-CN'
+const LOCALE = process.env.NOMI_WALK_LOCALE ?? 'zh-CN'
 const IS_EN = LOCALE === 'en'
 const walk = await createRuntimeWalk(IS_EN ? 'see-storyboard-en' : 'see-storyboard', { generationProvider: 'apimart', trustFixtureOrigin: true, officialAddress: true })
 let win
@@ -132,6 +132,7 @@ async function expectRows(prompts, label) {
   }
   await expect.poll(savedPrompts, { message: `${label}：存盘里只有一份方案，${prompts.length} 镜都在`, timeout: DEFAULT_TIMEOUT_MS }).toEqual(prompts)
 }
+const toolReceipt = (request, id) => flattenRequestText({ messages: (request.body.messages ?? []).filter((message) => message.role === 'tool' && message.tool_call_id === id) })
 const expectThreeRows = (prompts, label) => expectRows(prompts, label)
 
 try {
@@ -213,7 +214,7 @@ try {
   walk.fixture.expectText({ label: '挪第二镜到最后', reply: { type: 'tool', id: 'see-move', name: 'arrange_shots', args: { move: { shotId: shotIds[1], toPosition: 3 } } } })
   const moveDone = walk.fixture.expectText({ label: '挪镜收尾', match: (body) => hasToolResult(body, 'see-move'), reply: { type: 'text', text: IS_EN ? 'Moved shot 2 to the end.' : '已把第二镜挪到最后。' } })
   await sendStoryboard(win, IS_EN ? 'Move shot 2 to the end' : '把第二镜挪到最后')
-  await recorded(moveDone.received, '挪镜回执')
+  walk.report['see-move'] = toolReceipt(await recorded(moveDone.received, '挪镜回执'), 'see-move')
   await waitForV4TurnIdle(win, { panel: STORYBOARD_PANEL, settledBy: win.locator(STORYBOARD_PANEL).getByText(IS_EN ? 'Moved shot 2 to the end.' : '已把第二镜挪到最后。') })
   await expectThreeRows([PROMPTS[0], PROMPTS[2], NIGHT], '挪第二镜到最后')
   await walk.snap('1-挪第二镜到最后')
@@ -222,10 +223,32 @@ try {
   walk.fixture.expectText({ label: '删第三镜', reply: { type: 'tool', id: 'see-remove', name: 'arrange_shots', args: { remove: [shotIds[1]] } } })
   const removeDone = walk.fixture.expectText({ label: '删镜收尾', match: (body) => hasToolResult(body, 'see-remove'), reply: { type: 'text', text: IS_EN ? 'Deleted shot 3.' : '已把第三个镜头删掉。' } })
   await sendStoryboard(win, IS_EN ? 'Delete the third shot' : '把第三个镜头删掉')
-  await recorded(removeDone.received, '删镜回执')
+  walk.report['see-remove'] = toolReceipt(await recorded(removeDone.received, '删镜回执'), 'see-remove')
   await waitForV4TurnIdle(win, { panel: STORYBOARD_PANEL, settledBy: win.locator(STORYBOARD_PANEL).getByText(IS_EN ? 'Deleted shot 3.' : '已把第三个镜头删掉。') })
   await expectRows([PROMPTS[0], PROMPTS[2]], '删第三镜')
   await walk.snap('1-删第三镜')
+
+  // 复制第一镜，改成夜景：同回合先复制第一镜拿到新 shotId，再把新镜改成夜景，一次就成（不因未看过被拒）。
+  walk.fixture.expectText({ label: '复制第一镜', reply: { type: 'tool', id: 'see-dup', name: 'arrange_shots', args: { duplicate: shotIds[0] } } })
+  const dupThenEdit = walk.fixture.expectText({ label: '复制后改夜景', match: (body) => hasToolResult(body, 'see-dup'), reply: { type: 'hold' } })
+  const dupDoneText = IS_EN ? 'Duplicated shot 1 and changed the copy to night.' : '已复制第一镜并把新镜改成夜景。'
+  const dupDone = walk.fixture.expectText({ label: '复制并改夜景收尾', match: (body) => hasToolResult(body, 'see-dup-night'), reply: { type: 'text', text: dupDoneText } })
+  await sendStoryboard(win, IS_EN ? 'Duplicate shot 1 and change the copy to night' : '复制第一镜，改成夜景')
+  const dupReceipt = toolReceipt(await recorded(dupThenEdit.received, '复制回执'), 'see-dup')
+  walk.report['see-dup'] = dupReceipt
+  expect(dupReceipt, '复制第一镜一次就成，不被拒').not.toContain('You have not seen this yet')
+  const afterDupIds = draftShotIdsOf(dupReceipt)
+  expect(afterDupIds, '复制后共三镜').toHaveLength(3)
+  const copyId = afterDupIds[1]
+  expect(copyId, '新镜有自己的 shotId').toBeTruthy()
+  expect(copyId, '新镜编号不同于原第一镜').not.toBe(shotIds[0])
+  dupThenEdit.release({ type: 'tool', id: 'see-dup-night', name: 'update_shots', args: { items: [{ shotId: copyId, prompt: NIGHT }] } })
+  const dupNightReceipt = toolReceipt(await recorded(dupDone.received, '复制后改夜景回执'), 'see-dup-night')
+  walk.report['see-dup-night'] = dupNightReceipt
+  expect(dupNightReceipt, '改新复制的那一镜一次就成，不被拒').not.toContain('You have not seen this yet')
+  await waitForV4TurnIdle(win, { panel: STORYBOARD_PANEL, settledBy: win.locator(STORYBOARD_PANEL).getByText(dupDoneText) })
+  await expectThreeRows([PROMPTS[0], NIGHT, PROMPTS[2]], '复制第一镜并改成夜景')
+  await walk.snap('1-复制第一镜并改夜景')
 
   // ── ② 正在纸上写字 ───────────────────────────────────────────────────────────────
   await freshProject()
@@ -332,7 +355,7 @@ try {
   expect(walk.fixture.videos, '忙的时候再按一下，不多发').toHaveLength(1)
 
   walk.report.verified = ['left-grows-shot-by-shot-while-writing', 'edit-one-shot-lands-first-try', 'ask-price-matches-button',
-    'move-shot-reorders-table-and-save', 'delete-shot-removes-row-and-keeps-others', 'typing-is-never-interrupted',
+    'move-shot-reorders-table-and-save', 'delete-shot-removes-row-and-keeps-others', 'duplicate-shot-then-edit-first-try', 'typing-is-never-interrupted',
     'pointer-opens-that-plan', 'return-pill-clears-the-bottom-bar', 'canvas-page-stays-and-points-at-cards', 'split-button-receipt-is-true', 'focus-stays-on-generate']
 } catch (error) {
   failure = error
