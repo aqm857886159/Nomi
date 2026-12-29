@@ -13,6 +13,7 @@ beforeAll(() => {
 const state = vi.hoisted(() => ({
   language: 'zh-CN',
   items: [] as SkillListItemDto[],
+  exportPackage: vi.fn<(dirName: string) => Promise<null>>().mockResolvedValue(null),
 }))
 
 vi.mock('react-i18next', () => ({
@@ -31,7 +32,7 @@ vi.mock('./useWorkbenchSkills', () => ({
     error: null,
     remove: vi.fn(),
     importPackage: vi.fn(),
-    exportPackage: vi.fn(),
+    exportPackage: state.exportPackage,
   }),
 }))
 
@@ -39,27 +40,30 @@ vi.mock('./useWorkbenchSkills', () => ({
 vi.mock('../library/LibrarySectionList', () => ({
   LibrarySectionList: ({
     views,
+    keyOf,
     renderItem,
     children,
   }: {
     views: { items: SkillGalleryEntry[] }[]
+    keyOf: (item: SkillGalleryEntry) => string
     renderItem: (item: SkillGalleryEntry) => React.ReactNode
     children?: React.ReactNode
   }) => (
     <div data-library-scroll>
       {children}
       {views.flatMap((view) => view.items).map((item) => (
-        <div key={item.id}>{renderItem(item)}</div>
+        <div key={keyOf(item)}>{renderItem(item)}</div>
       ))}
     </div>
   ),
 }))
 
 vi.mock('./SkillDetail', () => ({
-  SkillDetail: ({ entry, onClose }: { entry: SkillGalleryEntry; onClose: () => void }) => (
+  SkillDetail: ({ entry, onClose, onExport }: { entry: SkillGalleryEntry; onClose: () => void; onExport: () => void }) => (
     <div data-skill-detail={entry.skill.name}>
       <span data-detail-title>{entry.title}</span>
       <span data-detail-desc>{entry.description}</span>
+      <button type="button" data-detail-export onClick={onExport} />
       <button type="button" data-detail-close onClick={onClose} />
     </div>
   ),
@@ -97,6 +101,7 @@ describe('SkillLibraryContent', () => {
   afterEach(() => {
     state.language = 'zh-CN'
     state.items = []
+    state.exportPackage.mockClear()
     document.body.innerHTML = ''
   })
 
@@ -157,6 +162,38 @@ describe('SkillLibraryContent', () => {
       expect(container.querySelector('[data-board="skills-drawer.mine-empty-hint"]')).toBeNull()
       expect(container.textContent).toContain('libraries.skill.noMine')
       expect(container.querySelectorAll('[data-skill-card]')).toHaveLength(0)
+    } finally {
+      act(() => root.unmount())
+    }
+  })
+
+  it('opens and exports the matching import when two skill packages declare the same name', async () => {
+    const first: SkillListItemDto = {
+      ...builtinSkill('garden-demo', 'Garden', 'Garden', 'Summer', 'Summer'),
+      origin: 'user', curation: undefined,
+    }
+    const next = { ...first, directoryName: 'garden-demo-2', description: 'Winter', contentHash: 'winter' }
+    state.items = [first, next]
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    try {
+      act(() => root.render(<SkillLibraryContent host="drawer" toolbarHost={null} />))
+      const search = container.querySelector<HTMLInputElement>('input[type="search"]')!
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'Winter')
+        search.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      const cards = container.querySelectorAll<HTMLButtonElement>('[data-skill-card="skill:garden-demo"]')
+      expect(cards).toHaveLength(1)
+      act(() => cards[0].click())
+      await act(async () => { container.querySelector<HTMLButtonElement>('[data-detail-export]')!.click() })
+      expect(state.exportPackage.mock.calls).toEqual([[next.directoryName]])
+      expect(container.querySelector('[data-detail-desc]')?.textContent).toBe(next.description)
+
+      state.items = [first]
+      act(() => root.render(<SkillLibraryContent host="drawer" toolbarHost={null} />))
+      expect(container.querySelector('[data-skill-detail]')).toBeNull()
     } finally {
       act(() => root.unmount())
     }

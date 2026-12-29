@@ -46,6 +46,9 @@ import { useElementWidth } from '../creation/storyboard/shotRow/useElementWidth'
 
 const SKILL_AUTHOR_KEY = 'skill-author'
 
+// 同名包导入时目录会自动避让。详情与列表复用导出、删除用的目录句柄，保留原来的深链和点击标识。
+const skillDirectory = (entry: SkillGalleryEntry) => entry.skill.directoryName
+
 // 草稿只有一个技能或提示词位。复用已有的移除操作，抽屉没有替换授权。
 function skillConflict(state: ReturnType<typeof useWorkbenchStore.getState>, key: string) {
   if (state.creationActiveSkill?.key === key) return undefined
@@ -73,7 +76,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
   const page = host === 'page'
   const [category, setCategory] = React.useState<string>(LIBRARY_CATEGORY_ALL)
   const [query, setQuery] = React.useState('')
-  const [selectedId, setSelectedId] = React.useState<string | null>(null)
+  const [selectedDirectory, setSelectedDirectory] = React.useState<string | null>(null)
   const [feedback, setFeedback] = React.useState<Record<string, string>>({})
   const report = React.useCallback((identity: string, message: string) => notify({ identity: `skill-library:${identity}`, reason: 'operation', level: 'inline', message, present: (value) => setFeedback((old) => ({ ...old, [identity]: value })) }), [])
   const fileInputRef = React.useRef<HTMLInputElement>(null)
@@ -86,8 +89,8 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
   const pendingDeepLink = usePendingContentDeepLink()
   const allEntries = React.useMemo(() => galleryEntries(items, i18n.language), [items, i18n.language])
   const selected = React.useMemo(
-    () => (selectedId ? allEntries.find((entry) => entry.id === selectedId) ?? null : null),
-    [allEntries, selectedId],
+    () => (selectedDirectory ? allEntries.find((entry) => skillDirectory(entry) === selectedDirectory) ?? null : null),
+    [allEntries, selectedDirectory],
   )
   const blocked = useWorkbenchStore(s => selected ? skillConflict(s, selected.skill.name) : undefined)
   const authorBlocked = useWorkbenchStore(s => skillConflict(s, SKILL_AUTHOR_KEY))
@@ -108,7 +111,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
     )
     consumeContentDeepLink(requestId)
     if (matched) {
-      setSelectedId(matched.id)
+      setSelectedDirectory(skillDirectory(matched))
     } else if (!error) {
       showInfoToast(t('libraries.skill.deepLinkNotFound', { slug }), `skill-deep-link:${slug}`)
     }
@@ -153,7 +156,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
   const handleAddToChat = (skill: SkillListItemDto) => {
     if (!putInChat(skill.name)) return
     markLibraryUsed('skill', skill.directoryName)
-    setSelectedId(null)
+    setSelectedDirectory(null)
   }
 
   const handleNewWithAi = () => { putInChat(SKILL_AUTHOR_KEY) }
@@ -332,7 +335,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
   const renderCard = React.useCallback((entry: SkillGalleryEntry) => (
     <LibraryStripCard
       size={host}
-      onOpen={() => setSelectedId(entry.id)}
+      onOpen={() => setSelectedDirectory(skillDirectory(entry))}
       data-skill-card={entry.id}
       data-board={page ? undefined : 'skills-drawer.card'}
       title={entry.title}
@@ -347,7 +350,6 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
       />
     </LibraryStripCard>
   ), [host, page])
-  const keyOf = React.useCallback((entry: SkillGalleryEntry) => entry.id, [])
 
   const list = (
     <LibrarySectionList
@@ -356,7 +358,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
       columns={columns}
       spec={spec}
       size={host}
-      keyOf={keyOf}
+      keyOf={skillDirectory}
       renderItem={renderCard}
       onShowAll={setCategory}
       showCounts={effectiveCategory !== LIBRARY_CATEGORY_ALL || Boolean(trimmedQuery)}
@@ -411,10 +413,10 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
         <SkillDetail
           entry={selected}
           addToChatBlockedReason={needsProjectReason ?? (blocked ? t(blocked) : undefined)}
-          onClose={() => setSelectedId(null)}
+          onClose={() => setSelectedDirectory(null)}
           onAddToChat={() => handleAddToChat(selected.skill)}
           onExport={() => { void handleExport(selected.skill) }}
-          onDelete={selected.skill.origin === 'user' ? () => { void handleDelete(selected.skill); setSelectedId(null) } : undefined}
+          onDelete={selected.skill.origin === 'user' ? () => { void handleDelete(selected.skill); setSelectedDirectory(null) } : undefined}
         />
       ) : null}
 
