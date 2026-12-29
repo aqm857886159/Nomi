@@ -418,3 +418,192 @@ jobs:
             ${{ runner.temp }}/preset-proof/failure.png
           if-no-files-found: warn
           retention-days: 7
+  stable-update-proof:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'aqm857886159/Nomi' && github.ref == 'refs/heads/test/windows-assistant-scenarios' && github.run_attempt == 1 && inputs.ref == '3b82ace06b5dc2bb07702a5b92fe20be235dacc5'
+    runs-on: windows-2025
+    timeout-minutes: 38
+    permissions:
+      contents: read
+    steps:
+      - name: Enable Windows long paths before either checkout
+        run: git config --global core.longpaths true
+      - name: Check out only the verifier and workflow
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/
+            /tests/installer/stable16.ps1
+            /tests/installer/native16.ps1
+            /tests/installer/start16.mjs
+            /tests/installer/manual16.mjs
+            /tests/installer/drive16.ps1
+      - name: Check out the application independently
+        uses: actions/checkout@v4
+        with:
+          ref: 3b82ace06b5dc2bb07702a5b92fe20be235dacc5
+          path: source
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: source/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: source/mise.toml
+          package-manager-cache: false
+      - name: Check every verifier dependency alongside the pinned launcher
+        working-directory: source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -ne '3b82ace06b5dc2bb07702a5b92fe20be235dacc5') { throw 'Wrong helper version.' }
+          foreach ($file in 'stable16.ps1','native16.ps1','start16.mjs','manual16.mjs','drive16.ps1') {
+            $dst = Join-Path 'tests/installer' $file
+            if (Test-Path -LiteralPath $dst) { throw 'Cannot replace a source file.' }
+            Copy-Item -LiteralPath (Join-Path '../tests/installer' $file) -Destination $dst
+            if ($file.EndsWith('.ps1')) {
+              $err = $null
+              $null = [Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $dst).Path,[ref]$null,[ref]$err)
+              if ($err.Count) { throw "PowerShell parser rejected $file" }
+            } else {
+              node --check $dst
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
+          }
+          pnpm.cmd install --frozen-lockfile
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm.cmd run check:electron-install
+      - name: Install 0.25.1, check once from Settings and verify the relaunched version
+        working-directory: source
+        shell: pwsh
+        run: ./tests/installer/drive16.ps1
+      - name: Retain only app screenshots, progress and identity checks
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stable-update-${{ github.run_id }}
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/stable-upgrade-0251/native.jsonl
+            ${{ runner.temp }}/stable-upgrade-0251/ui/stages.jsonl
+            ${{ runner.temp }}/stable-upgrade-0251/ui/*.png
+            ${{ runner.temp }}/stable-upgrade-0251/driver/status.json
+            ${{ runner.temp }}/stable-upgrade-0251/window.json
+            ${{ runner.temp }}/stable-upgrade-0251/post.json
+
+  ordinary-proof:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'aqm857886159/Nomi' && github.ref == 'refs/heads/test/windows-assistant-scenarios' && inputs.capture_quotes == false && inputs.ref == '3fdc930b023bc68eb65a749c837a17f63f09f2d3'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - head: '6e56f3b3a7641ab8de405be49d1987a656db10ef'
+            expected: gap-reproduced
+          - head: '3fdc930b023bc68eb65a749c837a17f63f09f2d3'
+            expected: follow-confirmed
+    runs-on: windows-2025
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - name: Enable Windows long paths before either checkout
+        run: git config --global core.longpaths true
+      - name: Check out only the verifier and workflow
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/
+            /scripts/testing/capture-area-docks.mjs
+            /scripts/testing/ordinary-trim.mjs
+      - name: Check out the application independently
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.head }}
+          path: source
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: source/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: source/mise.toml
+          package-manager-cache: false
+      - name: Install and build the pinned application
+        working-directory: source
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne '${{ matrix.head }}') { throw 'Unexpected application revision' }
+          git config --local core.longpaths true
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --check ../scripts/testing/ordinary-trim.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --check ../scripts/testing/capture-area-docks.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm.cmd install --frozen-lockfile
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm.cmd run check:electron-install
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm.cmd run build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Observe a plain right trim in both languages, then undo each once
+        working-directory: source
+        shell: pwsh
+        env:
+          CHECK_HEAD: ${{ matrix.head }}
+          CHECK_EXPECTED: ${{ matrix.expected }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $log = Join-Path $env:RUNNER_TEMP 'ordinary-session.log'
+          python scripts/with-gates-lock.py -- node ../scripts/testing/capture-area-docks.mjs --sha $env:CHECK_HEAD --ordinary *> $log
+          if ($LASTEXITCODE) { throw 'Check the sanitized trim report.' }
+          $dir = Join-Path $env:RUNNER_TEMP 'ordinary-proof'
+          $proof = Get-Content -Raw -LiteralPath (Join-Path $dir 'report.json') | ConvertFrom-Json
+          if ($proof.head -cne $env:CHECK_HEAD -or $proof.verifier -cne $env:GITHUB_SHA -or
+              $proof.result -ne 'passed' -or !$proof.closed -or !$proof.readBeforeClose -or
+              !$proof.guard.mainProcessMatched -or $proof.exports.starts -or $proof.exports.cancels -or $proof.guard.blocked -or $proof.guard.errors -or $proof.guard.requests -or
+              $proof.expected -cne $env:CHECK_EXPECTED -or $proof.runs.Count -ne 2 -or $proof.captures.Count -ne 4) {
+            throw 'Incomplete ordinary-trim evidence.'
+          }
+          if (($proof.runs.lang -join ',') -cne 'zh,en' -or ($proof.runs.theme -join ',') -cne 'light,dark' -or
+              ($proof.captures.name -join ',') -cne 'zh-before.png,zh-released.png,en-before.png,en-released.png') {
+            throw 'Wrong language, theme or capture names.'
+          }
+          foreach ($row in $proof.runs) {
+            if ($row.observed -cne $env:CHECK_EXPECTED -or !$row.oneUndo -or $row.release.invalid -or
+                $row.release.downs -ne 1 -or $row.release.ups -ne 1 -or $row.release.moves -lt 1) { throw 'Missing verified release.' }
+          }
+          foreach ($shot in $proof.captures) {
+            if ((Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $dir $shot.name)).Hash -ne $shot.sha256) {
+              throw 'Saved image differs from the measured window.'
+            }
+          }
+      - name: Record an interrupted setup without copying logs
+        if: failure()
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'ordinary-proof'
+          $report = Join-Path $dir 'report.json'
+          if (!(Test-Path -LiteralPath $report)) {
+            [IO.Directory]::CreateDirectory($dir) | Out-Null
+            [IO.File]::WriteAllText($report, '{"result":"failed","phase":"before-report"}')
+          }
+      - name: Upload only the ordinary trim and its measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ordinary-proof-${{ matrix.expected }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/ordinary-proof/report.json
+            ${{ runner.temp }}/ordinary-proof/zh-before.png
+            ${{ runner.temp }}/ordinary-proof/zh-released.png
+            ${{ runner.temp }}/ordinary-proof/en-before.png
+            ${{ runner.temp }}/ordinary-proof/en-released.png
+            ${{ runner.temp }}/ordinary-proof/failure.png
+          if-no-files-found: warn
+          retention-days: 7

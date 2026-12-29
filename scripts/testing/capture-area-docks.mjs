@@ -23,17 +23,20 @@ assert.ok(process.env.NOMI_GATES_LOCK_TOKEN)
 for(const key of ['NOMI_SPEND_OK','NOMI_WALK_ALLOW_ORIGINS','NOMI_WALK_FOREGROUND_OK','ELECTRON_RUN_AS_NODE','ELECTRON_OVERRIDE_DIST_PATH','NOMI_TEST_NETWORK_REDIRECTS','NOMI_TEST_NETWORK_FIXTURE_ORIGINS']) assert.ok(!process.env[key],key)
 const timelineOnly = process.argv[4] === '--timeline'
 const presetsOnly = process.argv[4] === '--presets'
-assert.equal(process.argv.length,timelineOnly||presetsOnly?5:4)
+const ordinaryOnly=process.argv[4]==='--ordinary'
+const beforeTrim='6e56f3b3a7641ab8de405be49d1987a656db10ef'
+if(ordinaryOnly)assert.ok([beforeTrim,'3fdc930b023bc68eb65a749c837a17f63f09f2d3'].includes(head))
+assert.equal(process.argv.length,timelineOnly||presetsOnly||ordinaryOnly?5:4)
 if(timelineOnly||presetsOnly)assert.equal(head,'e1849da22156df4ae87562410dc669c295f54f21')
 const root = fs.realpathSync(process.cwd())
 assert.equal(root, fs.realpathSync(path.join(process.env.GITHUB_WORKSPACE, 'source')))
 const temp = fs.realpathSync(process.env.RUNNER_TEMP)
 const run = fs.mkdtempSync(path.join(temp, 'dock-'))
-const output = path.join(temp, presetsOnly?'preset-proof':timelineOnly?'timeline-proof':'area-docks')
+const output = path.join(temp, ordinaryOnly?'ordinary-proof':presetsOnly?'preset-proof':timelineOnly?'timeline-proof':'area-docks')
 fs.mkdirSync(output)
 const proof = {
   head, verifier: process.env.GITHUB_SHA, kind: 'development', fixture: 'local-only',
-  viewport: presetsOnly?{width:1440,height:900}:timelineOnly?{ width:1200,height:720 }:{ width: 1024, height: 720 }, result: 'incomplete', phase: 'setup', captures: [],
+  viewport: ordinaryOnly?{width:1292,height:806}:presetsOnly?{width:1440,height:900}:timelineOnly?{ width:1200,height:720 }:{ width: 1024, height: 720 }, result: 'incomplete', phase: 'setup', captures: [],
 }
 function save(phase) {
   proof.phase = phase
@@ -88,7 +91,7 @@ const timeout = stationTimeout({operations:2})
 const fixture = name => path.join(root,'tests/fixtures/old-user-data/projects',name,'project')
 const read = file => JSON.parse(fs.readFileSync(file,'utf8'))
 const seed = fixture('v0.25.1-timeline')
-const { id, payload } = timelineOnly?{id:'three-frames-391'}:read(path.join(seed,'.nomi/project.json'))
+const { id, payload } = ordinaryOnly?{id:'seam-preview-391'}:timelineOnly?{id:'three-frames-391'}:read(path.join(seed,'.nomi/project.json'))
 
 // Keep the app's real image_edit mapping selectable without any API credentials.
 // Any HTTP traffic to this local fixture is a failure, even during shutdown.
@@ -182,7 +185,7 @@ async function open(session, projectId=id) {
   const tile = win.locator('[data-project-card="true"][data-project-id="'+projectId+'"][role="button"]')
   await expect.poll(async()=>route(win)||await tile.isVisible(),{timeout}).toBe(true)
   if(!route(win)) {
-    try { await clickOrFail(tile,presetsOnly?'打开布局样本':timelineOnly?'打开合成时间轴':'打开竖图项目') } catch(error) { if(!win.isClosed()) throw error }
+    try { await clickOrFail(tile,presetsOnly?'打开布局样本':timelineOnly||ordinaryOnly?'打开合成时间轴':'打开竖图项目') } catch(error) { if(!win.isClosed()) throw error }
   }
   let page
   await expect.poll(async()=>{
@@ -190,7 +193,7 @@ async function open(session, projectId=id) {
     return route(page) && await shell.isInProject(page)
   },{timeout}).toBe(true)
   await resizeWindow(app,page,proof.viewport.width,proof.viewport.height)
-  await shell.switchWorkspace(page,presetsOnly||timelineOnly?'preview':'generation')
+  await shell.switchWorkspace(page,presetsOnly||timelineOnly||ordinaryOnly?'preview':'generation')
   if(!presetsOnly)await shell.collapseAgentPanel(page)
   return page
 }
@@ -722,13 +725,15 @@ let success=false
 try {
   if(presetsOnly)save('preset-helper')
   const presets=presetsOnly?await import("./layout-preset-samples.mjs"):null
+  if(ordinaryOnly)save('ordinary-helper')
+  const ordinary=ordinaryOnly?await import('./ordinary-trim.mjs'):null
   save('fixture')
   sink=await refusalSink()
-  const scene=presetsOnly?presets.presetSample({seed,tmp,read,digest,buildWorld,proof}):timelineOnly?timelineSample():setup()
+  const scene=ordinaryOnly?ordinary.ordinarySample({tmp,read,digest,buildWorld,proof}):presetsOnly?presets.presetSample({seed,tmp,read,digest,buildWorld,proof}):timelineOnly?timelineSample():setup()
   world=scene.world
   save('launch')
   session=await launchNomiApp({
-    name:presetsOnly?'layout-read-proof':timelineOnly?'gap-tail-proof':'region-dock-proof', world, isolate:true, syntheticCredentialStorage:true,
+    name:ordinaryOnly?'ordinary-trim':presetsOnly?'layout-read-proof':timelineOnly?'gap-tail-proof':'region-dock-proof', world, isolate:true, syntheticCredentialStorage:true,
     viewportSize:proof.viewport, initialLocalStorage:{...initialPreferences({locale:'zh-CN',theme:'light'}),...(presetsOnly?{__nomiE2E:'1'}:{})},
     mainRequire:[path.join(root,'scripts/walkthrough-network-guard.cjs')],
     args:['--no-proxy-server','--disable-background-networking','--mute-audio',
@@ -753,7 +758,8 @@ try {
   })
   else {
     page=await open(session)
-    if(timelineOnly)await inspectTimeline(page,scene)
+    if(ordinaryOnly)await ordinary.inspectOrdinary(page,scene,{old:head===beforeTrim,proof,save,capture,shell,clickOrFail,expect,timeout})
+    else if(timelineOnly)await inspectTimeline(page,scene)
     else await inspect(page,scene.card)
   }
   success=true
