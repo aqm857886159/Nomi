@@ -28,7 +28,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: win-gate-${{ inputs.ref || github.ref }}
+  group: win-gate-${{ github.ref == 'refs/heads/test/confirm-upgrade-conversation-windows' && github.ref || inputs.ref || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -38,6 +38,7 @@ env:
 
 jobs:
   win-walkthrough:
+    if: github.ref != 'refs/heads/test/confirm-upgrade-conversation-windows'
     name: Windows Walkthrough
     runs-on: windows-2025
     timeout-minutes: 60
@@ -84,6 +85,7 @@ jobs:
           retention-days: 7
 
   win-package:
+    if: github.ref != 'refs/heads/test/confirm-upgrade-conversation-windows'
     name: Windows NSIS Package
     runs-on: windows-2025
     timeout-minutes: 60
@@ -112,3 +114,70 @@ jobs:
           path: release/*.exe
           if-no-files-found: error
           retention-days: 7
+
+  windows-conversation:
+    name: Conversation upgrade on Windows
+    if: github.repository == 'aqm857886159/Nomi' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/confirm-upgrade-conversation-windows' && inputs.ref == '771a11260f0676033446ad24567ec3a35c38f195'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.longpaths
+      GIT_CONFIG_VALUE_0: 'true'
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      npm_config_manage_package_manager_versions: 'false'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-env
+        with:
+          package-manager-cache: 'false'
+      - uses: actions/checkout@v7
+        with:
+          ref: ee69feca7ea48e292b619eb925a3aeb6141ec044
+          path: .tmp/old
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: '771a11260f0676033446ad24567ec3a35c38f195'
+          path: .tmp/current
+          persist-credentials: false
+      - name: Install each pinned version without postinstall scripts
+        run: |
+          pnpm --dir .tmp/old install --frozen-lockfile --ignore-scripts
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm --dir .tmp/current install --frozen-lockfile --ignore-scripts
+      - name: Write once in 0.25.1 then continue both copies and start a fresh chat
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $fixture = Join-Path $PWD 'tests/agent-runtime/upgrade-evidence'
+          $base = Join-Path $env:RUNNER_TEMP ('chat-' + [Guid]::NewGuid().ToString('N'))
+          $out = Join-Path $env:RUNNER_TEMP 'conversation.log'
+          foreach ($dir in 'home','tmp','app','local') { [void][IO.Directory]::CreateDirectory((Join-Path $base $dir)) }
+          $env:USERPROFILE = $env:HOME = Join-Path $base 'home'
+          $env:TMP = $env:TEMP = Join-Path $base 'tmp'
+          $env:APPDATA = Join-Path $base 'app'
+          $env:LOCALAPPDATA = Join-Path $base 'local'
+          Set-Location .tmp/current
+          $probe = [uri]::new((Join-Path $fixture 'observe-self.mjs')).AbsoluteUri
+          & node --import tsx --import $probe (Join-Path $fixture 'lane-upgrade.mjs') --legacy ../old --current . --head '771a11260f0676033446ad24567ec3a35c38f195' 2>&1 | Tee-Object -FilePath $out
+          $code = $LASTEXITCODE
+          $lines = Get-Content -LiteralPath $out | Where-Object { $_.StartsWith('{') } | ForEach-Object { ConvertFrom-Json -InputObject $_ }
+          $proof = @($lines | Where-Object { $_.kind -eq 'process-elevation' })
+          if ($proof.Count -ne 1 -or !$proof[0].elevated -or $proof[0].service) { throw 'No elevated test process observed' }
+          foreach ($step in '0.25.1','original','copy','fresh') {
+            $rows = @($lines | Where-Object { $_.phase -eq $step -and $_.pid -eq $proof[0].pid })
+            if ($rows.Count -ne 1) { throw "Missing result for $step" }
+          }
+          exit $code
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: conversation-upgrade-runtime
+          path: ${{ runner.temp }}/conversation.log
+          if-no-files-found: error
+          retention-days: 3
