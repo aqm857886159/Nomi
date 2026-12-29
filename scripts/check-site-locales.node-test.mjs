@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { findLocaleProblems, parseSitemap } from './check-site-locales.mjs'
 
-import { findLinkProblems } from './check-site-links.mjs'
+import { findLinkProblems, listClipIds } from './check-site-links.mjs'
 import { isFile, listIndexableHtmlFiles, readRelative, repoRoot, tagAttributes } from './marketing/html-scan.mjs'
 
 const siteUrl = 'https://nomiaqm.com'
@@ -149,7 +149,7 @@ test('built Japanese static pages have reciprocal language switches, sitemap ent
   const index = JSON.parse(readRelative(repoRoot, 'marketing/pagefind/pagefind-entry.json'))
   assert.equal(index.languages.ja.page_count, 1, 'Starlight fallback articles must not enter Japanese search')
   assert.deepEqual(run(pages, builtSitemap()), [])
-  assert.deepEqual(findLinkProblems({ pages: new Map(jaFiles.map((file) => [file, pages.get(file)])), fileExists: (file) => isFile(repoRoot, file) }), [])
+  assert.deepEqual(findLinkProblems({ pages: new Map(jaFiles.map((file) => [file, pages.get(file)])), fileExists: (file) => isFile(repoRoot, file), clipIds: listClipIds(repoRoot) }), [])
 })
 
 test('red: wrong Japanese language, lost return link and stale sitemap alternate are detected independently', () => {

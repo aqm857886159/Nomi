@@ -23,7 +23,7 @@ import { siteFilmIds } from './marketing/site-films-manifest.mjs'
  * @param clipIds 清单里登记的转存片段 id（`/clips/<id>.mp4|webp` 靠它放行）
  */
 /** 清单里全部片段 id（页面里 /clips/<id>.mp4|webp 的引用靠它认：文件在 R2 里，不在仓库里）。 */
-function listClipIds(root) {
+export function listClipIds(root) {
   const clipsDir = path.join(root, 'marketing/content/clips')
   const ids = new Set(siteFilmIds(root))
   if (fs.existsSync(clipsDir)) {
