@@ -150,6 +150,8 @@ const createFields = {
    * 它的工具目录不发布这个字段（`mcpGenerationToolCatalog.ts`）。
    */
   newPlan: z.boolean().optional(),
+  /** 在已有分镜的指定镜头前插入新镜头（省略 operationId 时由宿主按镜头号找所属方案）。 */
+  beforeShotId: z.string().trim().min(1).max(160).optional(),
 } as const;
 
 /**
@@ -185,7 +187,7 @@ export const generationPlanInputSchema = z.discriminatedUnion("operation", [
    * 在一份已有的文稿方案后面补镜头 / 参考卡（写镜头 带 operationId、新镜头不带 shotId）。新行的 id 与
    * 镜号由方案正本那一侧发（`storyboardSubjectIdentity.ts`），回执里带回。只在内部面：对外目录不投影它。
    */
-  z.object({ operation: z.literal("extend"), operationId, shots: createFields.shots.unwrap().min(1).max(40) }).strict(),
+  z.object({ operation: z.literal("extend"), operationId, shots: createFields.shots.unwrap().min(1).max(40), beforeShotId: operationId.optional() }).strict(),
 ]);
 
 /** Internal edits can address more than one draft. Keep the public patch descriptor unchanged. */
@@ -196,6 +198,18 @@ export const shotRevisionSchema = z.object({
     patch: candidatePatch.extend({ title: createFields.shots.unwrap().element.shape.title }).strict(),
   }).strict()).min(1).max(40),
 }).strict();
+/** 分镜表的结构性编辑（删镜/删参考卡、挪镜、复制镜、改方案名）：只在内部面，不改变对外 MCP 描述符。 */
+export const shotArrangementSchema = z.object({
+  operation: z.literal("patch"),
+  operationId: operationId.optional(),
+  arrange: z.object({
+    remove: z.array(operationId).min(1).max(40).optional(),
+    move: z.object({ shotId: operationId, toPosition: z.number().int().min(1) }).strict().optional(),
+    duplicate: operationId.optional(),
+    title: z.string().trim().min(1).max(120).optional(),
+  }).strict(),
+}).strict();
+export type ShotArrangement = z.infer<typeof shotArrangementSchema>;
 // A lane can name cards instead of a plan, or edit one area he boxed on a picture. Public MCP descriptors still require a plan id.
 export const lanePresentationFields = generationPlanInputSchema.options[4].extend({
   operationId: operationId.optional(),
@@ -211,6 +225,7 @@ const lanePresentation = lanePresentationFields.refine(
 );
 export function lanePlanSchemaFor(args: unknown) {
   if (args && typeof args === "object") {
+    if ("arrange" in args) return shotArrangementSchema;
     if ("items" in args) return shotRevisionSchema;
     if ("operation" in args && args.operation === "present") return lanePresentation;
   }

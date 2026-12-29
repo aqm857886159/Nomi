@@ -76,11 +76,16 @@ function canonicalCapabilityId(name: string, args?: unknown): string {
 function undoSurfaceOf(name: string, args?: unknown): ChangeKind | 'unknown' | null {
   if (!toolIdentity(name, args).split(' ').includes(TIMELINE_WRITE_ALIASES.undo)) return null
   const record = args && typeof args === 'object' && !Array.isArray(args) ? args as Record<string, unknown> : {}
-  if (record.undone === 'canvas' || record.undone === 'timeline' || record.undone === 'version') return record.undone
+  if (record.undone === 'canvas' || record.undone === 'timeline' || record.undone === 'version' || record.undone === 'storyboard') return record.undone
   return (typeof record.changeId === 'string' && parseChangeId(record.changeId)?.kind) || 'unknown'
 }
 
-const UNDO_SUMMARY = { canvas: 'agentResident.toolUndoCanvasSummary', timeline: 'agentResident.toolUndoTimelineSummary', version: 'agentResident.toolUndoVersionSummary' } as const
+const UNDO_SUMMARY = {
+  canvas: 'agentResident.toolUndoCanvasSummary',
+  timeline: 'agentResident.toolUndoTimelineSummary',
+  version: 'agentResident.toolUndoVersionSummary',
+  storyboard: 'agentResident.toolUndoStoryboardSummary',
+} as const
 
 function isStoryboardPlanWrite(name: string, args?: unknown): boolean {
   return /(?:^|\s)(?:propose_storyboard_plan|patch_shots)(?:$|\s)/.test(toolIdentity(name, args))
@@ -163,6 +168,7 @@ const VERB_DISPLAY = {
   add_shots: { name: 'agentResident.toolShotsAdd', summary: 'agentResident.toolShotsAddSummary' },
   add_anchors: { name: 'agentResident.toolAnchorsAdd', summary: 'agentResident.toolAnchorsAddSummary' },
   update_shots: { name: 'agentResident.toolShotsUpdate', summary: 'agentResident.toolShotsUpdateSummary' },
+  arrange_shots: { name: 'agentResident.toolShotsArrange', summary: 'agentResident.toolShotsArrangeSummary' },
   cancel_job: { name: 'agentResident.toolJobCancel', summary: 'agentResident.toolJobCancelSummary' },
   export_video: { name: 'agentResident.toolExport', summary: 'agentResident.toolExportSummary' },
   preview_timeline: { name: 'agentResident.toolTimelinePreview', summary: 'agentResident.toolTimelinePreviewSummary' },

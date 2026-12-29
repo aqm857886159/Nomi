@@ -211,10 +211,11 @@ async function typingStation() {
       await chrome.evaluate((node) => node.remove())
       await editor.press('Enter')
       await goToText(win, id)
-      const committed = await win.locator('.workbench-preview-player__text-layer [data-text-lines]').first().getAttribute('data-text-lines')
+      // 双击改过字，这条现在是选中的：量的是选中框里那块。
+      const committed = await win.locator('.workbench-overlay-selection:visible [data-text-lines]').first().getAttribute('data-text-lines')
       expect(committed, `${id}：回车之后断在和打字时一样的地方`).toBe(lines)
       report.push(`打字 ${id} 断成 ${JSON.stringify(lines.split('\n'))}`)
-      // 改完字选框跟着新的字走（原来只有「好」一个字那么窄），两边都包住字、也不空出一大截。
+      // 改完字，选中框跟着新的字走（原来只有「好」一个字那么窄），两边都包住字、也不空出一大截。
       const frame = await stage.boundingBox()
       const chosen = await win.locator('.workbench-overlay-selection:visible').first().boundingBox()
       const { file, width, height } = shots[index].shot
@@ -281,10 +282,7 @@ async function stabilityStation() {
     await win.mouse.down()
     await win.mouse.move(at.x + at.width / 2 + 30, at.y + at.height / 2 + 60, { steps: 8 })
     await win.mouse.up()
-    await expect.poll(() => project.savedTimeline().textClips[0].position, {
-      message: '拖动真的挪了位置',
-      timeout: stationTimeout({ operations: 2 }),
-    }).not.toEqual(clip.position)
+    await expect.poll(() => project.savedTimeline().textClips[0].position?.y, { timeout: stationTimeout({ operations: 2 }), message: '拖动真的挪了位置' }).toBeGreaterThan(clip.position.y)
     expect(await chosen.locator('[data-text-lines]').getAttribute('data-text-lines'), '拖动之后断行不变').toBe(want)
     report.push('ok  稳定 拖动')
     const moved = await chosen.boundingBox()
@@ -304,8 +302,10 @@ async function stabilityStation() {
   }
 }
 
-await typingStation()
-await stabilityStation()
+// 一站红了照样跑完别的站：走查要排队，一次把坏处看全。
+for (const station of [typingStation, stabilityStation]) {
+  try { await station() } catch (error) { failures.push(`${station.name}: ${error.message}`); report.push(`RED ${station.name} ${error.message}`) }
+}
 
 // 一条字轨上两条字不能叠着放：三种字一人一秒，依次比。
 for (const aspect of ASPECTS) {

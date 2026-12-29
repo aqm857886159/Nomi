@@ -115,6 +115,9 @@ export const CHARGE_RISK_DISCLOSURE_KEYS = Object.freeze([
  */
 export const LOCAL_ONLY_NO_COST_KEYS = Object.freeze([
   'firstFilm.screen.noAccount',
+  'firstFilm.newShot.wordsBlank',
+  'firstFilm.newShot.wordsEnding',
+  'firstFilm.newShot.wordsAny',
 ])
 /** 非金钱同形词：这些 key 的 free 只描述空间、方向、视图或惯用语，不表达费用。 */
 export const NON_MONEY_KEYS = Object.freeze([

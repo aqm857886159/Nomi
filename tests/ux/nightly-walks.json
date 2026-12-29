@@ -443,6 +443,7 @@
     "Mac 安装窗口的样子": "dmg-install-window.walk.mjs",
     "失败提示在各种窗口大小下都完整": "failure-toast-layout.e2e.mjs",
     "第一次打开跟系统语言走": "first-launch-system-locale.walk.mjs",
+    "没注册没花钱，把随包片子改成自己的存下来": "newcomer-first-film.walk.mjs",
     "藏起来的界面不抢键盘": "hidden-surface-input.walk.mjs",
     "英文界面里不留中文": "i18n-sweep.walk.mjs",
     "图标的四档大小": "icons-f1.walk.mjs",

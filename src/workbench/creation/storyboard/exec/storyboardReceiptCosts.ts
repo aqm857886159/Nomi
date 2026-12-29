@@ -1,8 +1,16 @@
 import i18n from '../../../../i18n'
+import type { AgentPricedOverview, AgentPricedStoryboard } from '../../../../../electron/shared/agentCapabilities/canvasReadCompact'
+import { modelHandleOf } from '../../../../../electron/shared/agentCapabilities/modelHandle'
+import type { VendorPriceRequest } from '../../../../../electron/shared/contracts/vendorPricePreview'
 import type { SavedStoryboardRows } from '../../../../../electron/shared/storyboard/storyboardSubjectAdapter'
-import { stableShotId } from '../../../generationCanvas/agent/storyboardPlan'
+import { isUntouchedStarterPlan, stableShotId } from '../../../generationCanvas/agent/storyboardPlan'
+import { effectiveShotAspect } from '../../../../../electron/shared/storyboard/storyboardShotScope'
 import { isVisualAnchor } from '../../../generationCanvas/agent/storyboardPromptCompiler'
+import { priceOrUnknown, priceTotalsForDisplay, priceTotalsText } from '../../../generationCanvas/spend/sendCostFormat'
 import { getSendCostUnit } from '../../../generationCanvas/spend/sendCostUnitStore'
+import { priceCandidateOf, readPricePreviewOnce } from '../../../generationCanvas/spend/useNodePricePreview'
+import { printedSendCost } from '../../../generationCanvas/spend/useSendCost'
+import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../../workbenchStore'
 import { cardPriceKey, readStoryboardRowPrices, shotPriceKey, storyboardRowCost, storyboardRowRequests } from './storyboardRowPrices'
 import { currentShotRows } from './storyboardRowDrafts'
@@ -28,4 +36,94 @@ export async function withStoryboardRowCosts<T extends object>(data: Record<stri
     const cost = storyboardRowCost(prices.get(keys.get(row.shotId) ?? '') ?? [], t, i18n.language, getSendCostUnit())?.text
     return cost ? { ...row, cost } : row
   }) }
+}
+
+/**
+ * `look_at_canvas` 读当前项目分镜与画布节点的实时约价：和分镜行「生成」钮、画布发送键走同一个请求造法、
+ * 同一个价目主人、同一个印法与单位。问「这三镜要花多少钱」时助手直接读它，不靠猜测、不靠旧回执。
+ */
+export async function readAgentPricedOverview(input: { documentId?: string } = {}): Promise<AgentPricedOverview> {
+  const t = i18n.t.bind(i18n)
+  const language = i18n.language
+  const unit = getSendCostUnit()
+
+  const wb = useWorkbenchStore.getState()
+  const rawDesigns = input.documentId && wb.storyboardDesignsByDocumentId[input.documentId]
+    ? wb.storyboardDesignsByDocumentId[input.documentId]
+    : wb.activeDocumentId && wb.storyboardDesignsByDocumentId[wb.activeDocumentId]
+      ? wb.storyboardDesignsByDocumentId[wb.activeDocumentId]
+      : Object.values(wb.storyboardDesignsByDocumentId).flat()
+  const designs = rawDesigns.filter((design) => !isUntouchedStarterPlan(design.plan))
+
+  const storyboards: AgentPricedStoryboard[] = await Promise.all(designs.map(async (design) => {
+    const ctx = { documentId: design.documentId, designId: design.id, plan: design.plan }
+    const shots = await currentShotRows(ctx, design.plan.shots)
+      .catch(() => design.plan.shots.map((shot) => ({ shot, mode: null })))
+    const cards = design.plan.anchors.filter((anchor) => isVisualAnchor(anchor))
+    const requests = await storyboardRowRequests(ctx, { shots, cards })
+    const { prices } = await readStoryboardRowPrices(requests)
+
+    const allShotItems = design.plan.shots.flatMap((shot) => prices.get(shotPriceKey(shot)) ?? [])
+    const totals = allShotItems.length > 0 ? priceTotalsText(priceTotalsForDisplay(allShotItems), language, unit, t) : null
+    const totalCost = totals ? (priceOrUnknown(totals, t) ?? undefined) : undefined
+
+    return {
+      designId: design.id,
+      documentId: design.documentId,
+      title: design.title || design.plan.title,
+      ...(design.plan.aspectRatio ? { aspectRatio: design.plan.aspectRatio } : {}),
+      anchors: design.plan.anchors.map((anchor) => {
+        const cost = isVisualAnchor(anchor)
+          ? storyboardRowCost(prices.get(cardPriceKey(anchor)) ?? [], t, language, unit)?.text
+          : undefined
+        return { id: anchor.id, kind: anchor.kind, name: anchor.name, ...(cost ? { cost } : {}) }
+      }),
+      shots: design.plan.shots.map((shot) => {
+        const cost = storyboardRowCost(prices.get(shotPriceKey(shot)) ?? [], t, language, unit)?.text
+        const model = shot.modelKey && shot.modelVendor
+          ? modelHandleOf({ vendor: shot.modelVendor, modelId: shot.modelKey })
+          : shot.modelKey
+        const aspect = effectiveShotAspect(design.plan, shot)
+        return {
+          index: shot.index,
+          shotId: stableShotId(shot),
+          ...(shot.title ? { title: shot.title } : {}),
+          prompt: shot.prompt,
+          ...(shot.durationSec > 0 ? { durationSec: shot.durationSec } : {}),
+          ...(aspect ? { aspect } : {}),
+          ...(model ? { model } : {}),
+          ...(cost ? { cost } : {}),
+        }
+      }),
+      ...(totalCost ? { totalCost } : {}),
+      ...(totals && totals.unknownCount > 0 ? { unknownCount: totals.unknownCount, ...(totals.amount === null ? { allUnknown: true } : {}) } : {}),
+    }
+  }))
+
+  const { nodes, edges } = useGenerationCanvasStore.getState()
+  const graph = { nodes, edges }
+  const nodeRequests = new Map<string, VendorPriceRequest>()
+  const uniqueRequests = new Map<string, VendorPriceRequest>()
+  for (const node of nodes) {
+    const request = priceCandidateOf(node, graph).request
+    if (!request) continue
+    nodeRequests.set(node.id, request)
+    uniqueRequests.set(JSON.stringify(request), request)
+  }
+  const canvasCosts: Record<string, string> = {}
+  if (uniqueRequests.size > 0) {
+    const quotes = new Map(await Promise.all(
+      [...uniqueRequests].map(async ([key, request]) => [key, await readPricePreviewOnce(request)] as const),
+    ))
+    for (const [nodeId, request] of nodeRequests) {
+      const quote = quotes.get(JSON.stringify(request)) ?? null
+      const text = printedSendCost({ vendorKey: request.vendorKey, quote, pending: false }, { idle: true }, t, language, unit)?.text
+      if (text) canvasCosts[nodeId] = text
+    }
+  }
+
+  return {
+    storyboards,
+    ...(Object.keys(canvasCosts).length > 0 ? { canvasCosts } : {}),
+  }
 }

@@ -21,11 +21,13 @@ export const STORYBOARD_RENDERER_TIMEOUT_MS = 15_000;
 
 // Keep the renderer’s committed rows out of external MCP JSON and out of the stored Run.
 export function documentReceipt(reply: unknown, ids: readonly string[]): DocumentRowReceipt {
-  const response = reply as { savedRows?: SavedStoryboardRows; open?: unknown; editEffects?: unknown; notice?: string } | null;
+  const response = reply as { savedRows?: SavedStoryboardRows; open?: unknown; editEffects?: unknown; notice?: string; changeId?: unknown } | null;
   const allowed = new Set(ids);
   const rows = response?.savedRows;
   const effects = readEditEffects(response?.editEffects, allowed);
+  const changeId = typeof response?.changeId === 'string' && response.changeId ? response.changeId : undefined;
   return { [SAVED_STORYBOARD_ROWS]: Array.isArray(rows) ? rows.filter(row => allowed.has(row.shotId)) : [], opened: response?.open === true,
+    ...(changeId ? { changeId } : {}),
     ...(response?.notice ? { notice: response.notice } : {}),
     ...(effects.length ? { editEffects: effects } : {}) };
 }
@@ -118,6 +120,16 @@ export async function patchStoryboardAuthoring(
         delete patch.title;
         if (!references && !Object.keys(patch).length) refuseArgument(`${SHOT_TITLE_NOT_SAVED} Next: change the prompt, or tell the user nothing was changed.`, { field: 'title' });
         receipts.push({ shotId: entry.shotId, adjustments: [{ field: 'title', requested, applied: null, reason: SHOT_TITLE_NOT_SAVED }] });
+      }
+      const sb = patch.storyboard && typeof patch.storyboard === 'object' && !Array.isArray(patch.storyboard)
+        ? patch.storyboard as Record<string, unknown> : undefined;
+      if (row?.kind === 'shot' && sb?.kind !== undefined) {
+        const requested = sb.kind;
+        delete sb.kind;
+        if (Object.keys(sb).length === 0) delete patch.storyboard;
+        const reason = 'kind only applies to reference cards, not numbered shots.';
+        if (!references && !Object.keys(patch).length) refuseArgument(`${reason} Next: pass an anchor shotId to change a reference card kind.`, { field: 'kind' });
+        receipts.push({ shotId: entry.shotId, adjustments: [{ field: 'kind', requested, applied: null, reason }] });
       }
       if (row && (row.modelId || patch.modelId)) {
         if (!catalog) refuseArgument('Model settings cannot be checked. Next: use list_models to confirm the current model before editing.');

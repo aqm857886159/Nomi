@@ -1,6 +1,7 @@
 import React, { type JSX } from 'react'
 import { drawTextBox } from '../../timeline/textOverlayCanvas'
-import type { TimelineTextClip } from '../../timeline/timelineTypes'
+import { resolveActiveTextClipsAtFrame } from '../../timeline/timelineMath'
+import type { TimelineState, TimelineTextClip } from '../../timeline/timelineTypes'
 
 export type FilmSize = { width: number; height: number }
 export type FilmBox = { left: number; top: number; width: number; height: number }
@@ -18,4 +19,13 @@ export function FilmLine({ clip, size, onDrawn }: { clip: TimelineTextClip; size
     onDrawn?.(box && { left: box.left / ratio, top: box.top / ratio, width: box.width / ratio, height: box.height / ratio })
   }, [clip, width, height, ratio, onDrawn])
   return <canvas ref={ref} width={width} height={height} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" />
+}
+
+/** 片子这一刻的字，盖在 `PreviewVideoStage` 上面：画面自己占着前两层，和剪辑页的字同一层才看得见。 */
+export function FilmWords({ timeline, frame, size }: { timeline: TimelineState; frame: number; size: FilmSize }): JSX.Element {
+  return (
+    <div className="pointer-events-none absolute inset-0 z-[3]" data-film-words>
+      {resolveActiveTextClipsAtFrame(timeline, frame).map((clip) => <FilmLine key={clip.id} clip={clip} size={size} />)}
+    </div>
+  )
 }
