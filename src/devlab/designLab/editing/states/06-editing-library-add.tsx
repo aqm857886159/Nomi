@@ -16,14 +16,18 @@ import { NOOP, useLabTimeline } from '../editingLabKit'
 
 const SOURCE = 'peers/ChatCut/素材格/01-鼠标停在一格上.png（实看 2026-12-29）· peers/剪映/播放器和素材格/02-素材格.png · #509'
 
-// 真实长宽一致的样张素材：横图全部 480×270（16:9），竖图 1024×1792（真实竖图）。
+// 真实长宽一致的样张素材：横图全部 480×270（16:9），竖图用仓库现有真实竖画面（258×448 与 496×864）。
 const LANDSCAPE_1 = new URL('../../videoNodeNext/fixtures/seg1.jpg', import.meta.url).href
 const LANDSCAPE_2 = new URL('../../videoNodeNext/fixtures/seg2.jpg', import.meta.url).href
 const LANDSCAPE_3 = new URL('../../videoNodeNext/fixtures/seg3.jpg', import.meta.url).href
-const PORTRAIT_1 = new URL('../../../../../tests/ux/fixtures/hires-detail-1024x1792.png', import.meta.url).href
+const PORTRAIT_1 = new URL('../../../../../resources/first-film/still-1.jpg', import.meta.url).href
+const PORTRAIT_2 = new URL('../../../../../resources/first-film/still-2.jpg', import.meta.url).href
+const PORTRAIT_3 = new URL('../../../../../resources/first-film/still-3.jpg', import.meta.url).href
+const PORTRAIT_ENDING = new URL('../../../../../resources/first-film/ending.jpg', import.meta.url).href
 
 const LANDSCAPE_DIM = { width: 480, height: 270 } as const
-const PORTRAIT_DIM = { width: 1024, height: 1792 } as const
+const PORTRAIT_STILL_DIM = { width: 258, height: 448 } as const
+const PORTRAIT_ENDING_DIM = { width: 496, height: 864 } as const
 
 function makeShotNode({
   id,
@@ -59,9 +63,9 @@ function makeShotNode({
 const SHOT_LANDSCAPE_A = makeShotNode({ id: 'lab-shot-l1', shotIndex: 1, title: '雨夜便利店门口', thumb: LANDSCAPE_1, dim: LANDSCAPE_DIM, durationSeconds: 3.5, x: 0 })
 const SHOT_LANDSCAPE_B = makeShotNode({ id: 'lab-shot-l2', shotIndex: 2, title: '街角积水倒影', thumb: LANDSCAPE_2, dim: LANDSCAPE_DIM, durationSeconds: 4.9, x: 200 })
 const SHOT_LANDSCAPE_C = makeShotNode({ id: 'lab-shot-l3', shotIndex: 3, title: '收伞推门近景', thumb: LANDSCAPE_3, dim: LANDSCAPE_DIM, durationSeconds: 5.17, x: 400 })
-const SHOT_PORTRAIT_A = makeShotNode({ id: 'lab-shot-p1', shotIndex: 1, title: '外面没下雨', thumb: PORTRAIT_1, dim: PORTRAIT_DIM, durationSeconds: 3.5, x: 0 })
-const SHOT_PORTRAIT_B = makeShotNode({ id: 'lab-shot-p2', shotIndex: 2, title: '可我还是湿的', thumb: PORTRAIT_1, dim: PORTRAIT_DIM, durationSeconds: 4.9, x: 200 })
-const SHOT_PORTRAIT_C = makeShotNode({ id: 'lab-shot-p3', shotIndex: 3, title: '抬头看灯牌', thumb: PORTRAIT_1, dim: PORTRAIT_DIM, durationSeconds: 4.2, x: 400 })
+const SHOT_PORTRAIT_A = makeShotNode({ id: 'lab-shot-p1', shotIndex: 1, title: '窗边搓手', thumb: PORTRAIT_1, dim: PORTRAIT_STILL_DIM, durationSeconds: 3.5, x: 0 })
+const SHOT_PORTRAIT_B = makeShotNode({ id: 'lab-shot-p2', shotIndex: 2, title: '挤出护手霜', thumb: PORTRAIT_2, dim: PORTRAIT_STILL_DIM, durationSeconds: 4.9, x: 200 })
+const SHOT_PORTRAIT_C = makeShotNode({ id: 'lab-shot-p3', shotIndex: 3, title: '窗台产品定格', thumb: PORTRAIT_ENDING, dim: PORTRAIT_ENDING_DIM, durationSeconds: 4.2, x: 400 })
 
 const ASSET_LANDSCAPE_A: AssetRef = {
   id: 'lab-asset-l1',
@@ -89,24 +93,24 @@ const ASSET_LANDSCAPE_B: AssetRef = {
 const ASSET_PORTRAIT_A: AssetRef = {
   id: 'lab-asset-p1',
   kind: 'image',
-  name: '门口背影.png',
-  renderUrl: PORTRAIT_1,
-  thumbUrl: PORTRAIT_1,
+  name: '窗台静物.jpg',
+  renderUrl: PORTRAIT_3,
+  thumbUrl: PORTRAIT_3,
   source: 'project',
-  dimensions: PORTRAIT_DIM,
-  origin: { source: 'project', projectId: 'lab', relativePath: 'assets/door.png' },
+  dimensions: PORTRAIT_STILL_DIM,
+  origin: { source: 'project', projectId: 'lab', relativePath: 'assets/still-3.jpg' },
 }
 
 const ASSET_PORTRAIT_B: AssetRef = {
   id: 'lab-asset-p2',
   kind: 'video',
-  name: '竖屏过场.mp4',
+  name: '尾镜定格.mp4',
   durationSeconds: 3.2,
   renderUrl: VIDEO,
-  thumbUrl: PORTRAIT_1,
+  thumbUrl: PORTRAIT_ENDING,
   source: 'project',
-  dimensions: PORTRAIT_DIM,
-  origin: { source: 'project', projectId: 'lab', relativePath: 'assets/vertical.mp4' },
+  dimensions: PORTRAIT_ENDING_DIM,
+  origin: { source: 'project', projectId: 'lab', relativePath: 'assets/ending.mp4' },
 }
 
 const ALL_LANDSCAPE_SHOTS = [SHOT_LANDSCAPE_A, SHOT_LANDSCAPE_B, SHOT_LANDSCAPE_C]
