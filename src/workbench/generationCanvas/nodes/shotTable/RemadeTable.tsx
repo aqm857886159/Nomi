@@ -9,7 +9,7 @@ import { sendCostTotalsText, type SendCostPrinted } from '../../spend/sendCostFo
 import { useFilmCost } from '../../spend/useFilmCost'
 import { NODE_SCROLL_REGION_CLASS_NAME } from '../nodeScrollRegionClassName'
 import { REMADE_COLUMNS, RemadeRow } from './RemadeRow'
-import type { RemadeShot } from './remadeShots'
+import { givenPictures, type RemadeShot } from './remadeShots'
 import { shotWords, type RemadeSummary } from './remadeSummary'
 import { splitSpokenLines, textWhenShot } from './remadeText'
 
@@ -123,7 +123,7 @@ export function RemadeTable({ source, shots, remade, summary, film, onDrop, onRe
   const retry = React.useCallback((rowId: string) => latest.current.onRetry?.(rowId), [])
   const framed = remade.some((shot) => !shot.unshot)
   // 别的镜带着他自己给的图（不是软件画的），漏了的那一镜才说得出「没带产品图」。
-  const bareText = t(remade.some((shot) => shot.references.some((reference) => reference.kind === 'image' && reference.given)) ? 'shotTable.remade.noProduct' : 'shotTable.remade.noReference')
+  const bareText = t(remade.some((shot) => givenPictures(shot).length > 0) ? 'shotTable.remade.noProduct' : 'shotTable.remade.noReference')
   return <div className="flex min-h-0 flex-1 flex-col [container-type:inline-size]" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
     <CutSummary summary={summary} />
     <div ref={scroller} role="table" className={cn(NODE_SCROLL_REGION_CLASS_NAME, 'relative min-h-0 flex-1 overflow-auto')}>

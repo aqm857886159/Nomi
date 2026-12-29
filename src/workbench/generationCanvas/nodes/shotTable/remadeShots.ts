@@ -4,6 +4,7 @@ import { canDropShot, isDroppedShot, shotLearnedFrom } from '../../../../../elec
 import { readShotTable } from '../../../../../electron/shared/canvas/shotTable'
 import { isShotStillNode, visualAnchorKindOf } from '../../../../../electron/shared/visualAnchorKind'
 import { mentionAsFileName, projectPromptForDisplay } from '../../../../../electron/shared/storyboard/promptMentions'
+import { referenceAssetKindForNode, type ReferenceAssetKind } from '../../agent/referenceEdgeCapability'
 import { materializationOperationOf } from '../../agent/materializationStamp'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { carriedReferences, shotsLeftWithoutReferences, type CarriedReference } from '../../model/referenceInputSlots'
@@ -12,7 +13,16 @@ import { readDurationSeconds } from '../../../generation/list/generationListMedi
 import type { ShotTableRowView } from './selectShotTableRows'
 
 /** 带着的一件参考、它在画布上叫什么（没起名、或直接放进格子里的没有名字），是不是他自己给的（不是这里画出来的）。 */
-export type NamedReference = CarriedReference & Readonly<{ name?: string; given: boolean }>
+export type NamedReference = CarriedReference & Readonly<{ name?: string; given: boolean; sourceKind?: ReferenceAssetKind }>
+
+// 入槽种类照旧用于提示词编号。视频接力也占首帧图槽，但它的源不能当产品图补给别的镜。
+export function isReferencePicture(reference: NamedReference): boolean {
+  return reference.kind === 'image' && (reference.sourceKind ?? reference.kind) === 'image'
+}
+
+export function givenPictures(shot: Pick<RemadeShot, 'dropped' | 'references'>): readonly NamedReference[] {
+  return shot.dropped ? [] : shot.references.filter((reference) => reference.given && isReferencePicture(reference))
+}
 
 export type RemadeShot = Readonly<{
   node: GenerationCanvasNode
@@ -37,7 +47,7 @@ export type RemadeShot = Readonly<{
   dropped: boolean
   /** 还没拍过、也不在拍：这时候才能划掉。 */
   unshot: boolean
-  /** 新片别的镜都带了参考，它一件没带：发之前要看得见。 */
+  /** 新片别的镜带了产品图，它没带图；没有产品图时才按缺参考提醒。 */
   bare: boolean
 }>
 
@@ -159,8 +169,10 @@ export function selectRemadeShots(
     const carried = carriedBy.get(node.id)!
     const pictures = [...new Set([...carried, ...(still ? [{ sourceNodeId: still.id }, ...carriedReferences(still, nodes, edges)] : [])].flatMap((reference) => reference.sourceNodeId ?? []))]
     const references = carried.filter((reference) => !isShotStillNode(from(reference))).map((reference): NamedReference => {
-      const name = from(reference)?.title?.trim()
-      return { ...reference, given: !isPaintedReference(from(reference)), ...(name ? { name } : {}) }
+      const source = from(reference)
+      const name = source?.title?.trim()
+      const sourceKind = source && referenceAssetKindForNode(source)
+      return { ...reference, given: !isPaintedReference(source), ...(name ? { name } : {}), ...(sourceKind ? { sourceKind } : {}) }
     })
     const nameOf = (url: string): string => references.find((reference) => reference.url === url)?.name ?? mentionAsFileName(url)
     const duration = learned.seconds ?? readDurationSeconds(node) ?? undefined
@@ -171,6 +183,10 @@ export function selectRemadeShots(
       dropped: isDroppedShot(node, (id) => byId.get(id)), unshot: canDropShot(node),
     }
   })
-  const bare = shotsLeftWithoutReferences(new Map(shots.filter((shot) => !shot.dropped).map((shot) => [shot.node.id, shot.references])))
+  const active = shots.filter((shot) => !shot.dropped)
+  const checkPictures = active.some((shot) => givenPictures(shot).length > 0)
+  const bare = shotsLeftWithoutReferences(new Map(active.map((shot) => [
+    shot.node.id, checkPictures ? shot.references.filter(isReferencePicture) : shot.references,
+  ])))
   return shots.map((shot) => ({ ...shot, bare: bare.has(shot.node.id) }))
 }

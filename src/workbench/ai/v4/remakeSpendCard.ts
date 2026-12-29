@@ -4,7 +4,7 @@ import type { PricedItem } from '../../../../electron/shared/contracts/vendorPri
 import { shotLearnedFrom } from '../../../../electron/shared/canvas/remake'
 import { resolveMentionReference } from '../../generationCanvas/model/canvasReferenceConnection'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
-import { selectRemadeShots } from '../../generationCanvas/nodes/shotTable/remadeShots'
+import { givenPictures, selectRemadeShots } from '../../generationCanvas/nodes/shotTable/remadeShots'
 import { isPaintedReference } from '../../generationCanvas/spend/filmCost'
 import { priceInWords } from '../../generationCanvas/spend/sendCostFormat'
 import type { SendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
@@ -49,7 +49,7 @@ export function selectFilmOffer(ids: readonly string[], nodes: readonly Generati
     const drawn = new Set(film.flatMap((shot) => shot.pictures))
     const pictures = nodes.filter((node) => asked.has(node.id) && drawn.has(node.id) && isPaintedReference(node)).map((node) => node.id)
     if (!mine.length && !pictures.length) continue
-    const carried = film.flatMap((shot) => shot.references.flatMap((reference) => (reference.given && reference.sourceNodeId ? [reference.sourceNodeId] : [])))
+    const carried = film.flatMap(givenPictures).flatMap((reference) => reference.sourceNodeId ?? [])
     const times = new Map([...new Set(carried)].map((id) => [id, carried.filter((other) => other === id).length]))
     const most = Math.max(0, ...times.values())
     return {
