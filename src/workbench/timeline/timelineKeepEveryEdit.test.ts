@@ -209,7 +209,7 @@ const STARTS: Record<string, { before: TimelineOperation[]; tail: (id: string) =
 }
 
 beforeEach(() => {
-  useGenerationCanvasStore.setState({ edges: [], nodes: [canvasNode('node-new', 'video', { dialogue: '台词', transition: { type: 'fade', durationFrames: 6 } }), canvasNode('node-still', 'image'), canvasNode('node-song', 'audio')] })
+  useGenerationCanvasStore.setState({ edges: [], nodes: [canvasNode('node-new', 'video', { subtitle: '台词', transition: { type: 'fade', durationFrames: 6 } }), canvasNode('node-still', 'image'), canvasNode('node-song', 'audio')] })
   useWorkbenchStore.setState({ timelineHistory: createTimelineHistory(), detachedTimelineClips: {} })
   store().setTimeline(newerFile())
 })

@@ -1,0 +1,376 @@
+{
+  "id": "workspace-aecd08a1-aa20-4b35-bc76-b5ab4cb9f0f9",
+  "name": "v0.21.0 shot dialogue",
+  "version": 2,
+  "createdAt": 1798347702761,
+  "updatedAt": 1798347702761,
+  "savedAt": 1798347702761,
+  "revision": 0,
+  "immutableProjectUuid": "873ab836-d51d-4c27-b960-b34e8ce003bd",
+  "projectGeneration": 1,
+  "lastKnownRootPath": "__OLD_USER_ROOT__/projects/v0.21.0 shot dialogue-my5dsg6g-0dd3c263",
+  "payload": {
+    "workbenchDocument": {
+      "version": 1,
+      "title": "",
+      "contentJson": {
+        "type": "doc",
+        "content": []
+      },
+      "updatedAt": 1798347701152
+    },
+    "timeline": {
+      "version": 1,
+      "fps": 30,
+      "scale": 1,
+      "playheadFrame": 0,
+      "tracks": [
+        {
+          "id": "imageTrack",
+          "type": "image",
+          "label": "图片轨",
+          "clips": []
+        },
+        {
+          "id": "videoTrack",
+          "type": "video",
+          "label": "视频轨",
+          "clips": []
+        },
+        {
+          "id": "audioTrack",
+          "type": "audio",
+          "label": "音频轨",
+          "clips": []
+        }
+      ],
+      "textClips": []
+    },
+    "generationCanvas": {
+      "nodes": [
+        {
+          "id": "gen-v2-image-my5dsg67-0mxf",
+          "kind": "image",
+          "title": "镜头 1 首帧",
+          "position": {
+            "x": 160,
+            "y": 160
+          },
+          "size": {
+            "width": 340,
+            "height": 280
+          },
+          "prompt": "店门半开，小周的手搭在门把上",
+          "references": [],
+          "history": [],
+          "status": "idle",
+          "meta": {
+            "modelKey": "gpt-image-2",
+            "modelLabel": "GPT Image 2",
+            "archetype": {
+              "id": "gpt-image-2",
+              "modeId": "t2i"
+            },
+            "modelVendor": "apimart",
+            "aspect_ratio": "auto",
+            "resolution": "1K",
+            "shotId": "spoken",
+            "dialogue": "小周：有人吗？",
+            "storyboardKeyframe": true
+          },
+          "categoryId": "shots",
+          "shotIndex": 1
+        },
+        {
+          "id": "gen-v2-video-my5dsg69-77mt",
+          "kind": "video",
+          "title": "镜头 1",
+          "position": {
+            "x": 644,
+            "y": 160
+          },
+          "size": {
+            "width": 420,
+            "height": 340
+          },
+          "prompt": "近景，小周推开店门",
+          "references": [],
+          "history": [],
+          "status": "idle",
+          "meta": {
+            "modelKey": "doubao-seedance-2.0",
+            "modelLabel": "Seedance 2.0",
+            "archetype": {
+              "id": "seedance-2-apimart",
+              "modeId": "i2v",
+              "variantId": "fast"
+            },
+            "modelVendor": "apimart",
+            "size": "16:9",
+            "resolution": "720p",
+            "duration": 5,
+            "generate_audio": true,
+            "shotId": "spoken",
+            "dialogue": "小周：有人吗？"
+          },
+          "categoryId": "shots",
+          "shotIndex": 1
+        },
+        {
+          "id": "gen-v2-video-my5dsg6a-y7ku",
+          "kind": "video",
+          "title": "镜头 2",
+          "position": {
+            "x": 1128,
+            "y": 160
+          },
+          "size": {
+            "width": 420,
+            "height": 340
+          },
+          "prompt": "老板从柜台后抬头",
+          "references": [],
+          "history": [
+            {
+              "id": "result-rendered",
+              "type": "video",
+              "url": "nomi-local://asset/old-bookshop/assets/generated/rendered.mp4",
+              "createdAt": 1788000000000
+            }
+          ],
+          "status": "success",
+          "meta": {
+            "modelKey": "doubao-seedance-2.0",
+            "modelLabel": "Seedance 2.0",
+            "archetype": {
+              "id": "seedance-2-apimart",
+              "modeId": "t2v"
+            },
+            "modelVendor": "apimart",
+            "size": "16:9",
+            "resolution": "720p",
+            "duration": 5,
+            "generate_audio": true,
+            "shotId": "rendered",
+            "dialogue": "老板：随便看。"
+          },
+          "categoryId": "shots",
+          "shotIndex": 2,
+          "runs": [
+            {
+              "status": "success",
+              "startedAt": 1798347702757,
+              "updatedAt": 1788000000000,
+              "id": "run-gen-v2-video-my5dsg6a-y7ku-1798347702757-zj20w9",
+              "durationSeconds": 0,
+              "taskKind": "video",
+              "completedAt": 1788000000000,
+              "resultId": "result-rendered"
+            }
+          ],
+          "result": {
+            "id": "result-rendered",
+            "type": "video",
+            "url": "nomi-local://asset/old-bookshop/assets/generated/rendered.mp4",
+            "createdAt": 1788000000000
+          }
+        },
+        {
+          "id": "gen-v2-video-my5dsg6a-h21n",
+          "kind": "video",
+          "title": "镜头 3",
+          "position": {
+            "x": 1612,
+            "y": 160
+          },
+          "size": {
+            "width": 420,
+            "height": 340
+          },
+          "prompt": "小周在书架前停下",
+          "references": [],
+          "history": [],
+          "status": "idle",
+          "meta": {
+            "modelKey": "doubao-seedance-2.0",
+            "modelLabel": "Seedance 2.0",
+            "archetype": {
+              "id": "seedance-2-apimart",
+              "modeId": "t2v"
+            },
+            "modelVendor": "apimart",
+            "size": "16:9",
+            "resolution": "720p",
+            "duration": 5,
+            "generate_audio": true,
+            "shotId": "own-caption",
+            "subtitle": "他要找一本地图册",
+            "dialogue": "小周：我找一本地图册。"
+          },
+          "categoryId": "shots",
+          "shotIndex": 3
+        },
+        {
+          "id": "gen-v2-video-my5dsg6a-uqzh",
+          "kind": "video",
+          "title": "镜头 4",
+          "position": {
+            "x": 160,
+            "y": 564
+          },
+          "size": {
+            "width": 420,
+            "height": 340
+          },
+          "prompt": "特写，老板说：「最后一本了。」",
+          "references": [],
+          "history": [],
+          "status": "idle",
+          "meta": {
+            "modelKey": "doubao-seedance-2.0",
+            "modelLabel": "Seedance 2.0",
+            "archetype": {
+              "id": "seedance-2-apimart",
+              "modeId": "t2v"
+            },
+            "modelVendor": "apimart",
+            "size": "16:9",
+            "resolution": "720p",
+            "duration": 5,
+            "generate_audio": true,
+            "shotId": "already-in-prompt",
+            "dialogue": "最后一本了。"
+          },
+          "categoryId": "shots",
+          "shotIndex": 4
+        },
+        {
+          "id": "gen-v2-image-my5dsg6a-8uza",
+          "kind": "image",
+          "title": "镜头 5",
+          "position": {
+            "x": 644,
+            "y": 564
+          },
+          "size": {
+            "width": 340,
+            "height": 280
+          },
+          "prompt": "摊开的地图册，页角卷起",
+          "references": [],
+          "history": [],
+          "status": "idle",
+          "meta": {
+            "modelKey": "gpt-image-2",
+            "modelLabel": "GPT Image 2",
+            "archetype": {
+              "id": "gpt-image-2",
+              "modeId": "t2i"
+            },
+            "modelVendor": "apimart",
+            "aspect_ratio": "auto",
+            "resolution": "1K",
+            "shotId": "still",
+            "dialogue": "小周：就是它。"
+          },
+          "categoryId": "shots",
+          "shotIndex": 5
+        },
+        {
+          "id": "gen-v2-video-my5dsg6a-kosk",
+          "kind": "video",
+          "title": "镜头 6",
+          "position": {
+            "x": 1128,
+            "y": 564
+          },
+          "size": {
+            "width": 420,
+            "height": 340
+          },
+          "prompt": "空镜，雨打在店招上",
+          "references": [],
+          "history": [],
+          "status": "idle",
+          "meta": {
+            "modelKey": "doubao-seedance-2.0",
+            "modelLabel": "Seedance 2.0",
+            "archetype": {
+              "id": "seedance-2-apimart",
+              "modeId": "t2v"
+            },
+            "modelVendor": "apimart",
+            "size": "16:9",
+            "resolution": "720p",
+            "duration": 5,
+            "generate_audio": true,
+            "shotId": "silent"
+          },
+          "categoryId": "shots",
+          "shotIndex": 6
+        }
+      ],
+      "edges": [
+        {
+          "id": "edge-gen-v2-image-my5dsg67-0mxf::gen-v2-video-my5dsg69-77mt::0",
+          "source": "gen-v2-image-my5dsg67-0mxf",
+          "target": "gen-v2-video-my5dsg69-77mt",
+          "mode": "first_frame",
+          "order": 0
+        }
+      ],
+      "selectedNodeIds": [],
+      "groups": []
+    },
+    "categories": [
+      {
+        "id": "shots",
+        "name": "分镜",
+        "icon": "🎬",
+        "iconName": "IconLayoutRows",
+        "defaultNodeRenderKind": "shot-frame",
+        "order": 1,
+        "isBuiltin": true
+      },
+      {
+        "id": "cast",
+        "name": "角色",
+        "icon": "👥",
+        "iconName": "IconUser",
+        "defaultNodeRenderKind": "character-card",
+        "order": 2,
+        "isBuiltin": true
+      },
+      {
+        "id": "scene",
+        "name": "场景",
+        "icon": "🌍",
+        "iconName": "IconPhoto",
+        "defaultNodeRenderKind": "scene-card",
+        "order": 3,
+        "isBuiltin": true
+      },
+      {
+        "id": "prop",
+        "name": "道具",
+        "icon": "🧰",
+        "iconName": "IconBox",
+        "defaultNodeRenderKind": "prop-card",
+        "order": 4,
+        "isBuiltin": true
+      },
+      {
+        "id": "audio",
+        "name": "声音",
+        "icon": "🎵",
+        "iconName": "IconChartBar",
+        "defaultNodeRenderKind": "audio-strip",
+        "order": 5,
+        "isBuiltin": true
+      }
+    ],
+    "generationCanvasLastSeq": 0,
+    "storyboardPlan": null,
+    "storyboardPlanCommitted": false
+  }
+}

@@ -3,6 +3,7 @@
 // 规则本体住 `verbDeclaration.ts` 的 `assembleVerbDeclarations`；这里对每条先证明它会红，再证明
 // 真实的 `VERB_DECLARATIONS` 原样通过（合法近邻）。少了后者，一个「什么都判红」的规则也能过 CI。
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import { CAPABILITY_CONTRACTS, mcpToolNames } from "./registry";
 import { isPaidBoundaryAlias } from "./paidBoundary";
@@ -65,7 +66,13 @@ describe("动词声明 · 装配期不变量", () => {
   it("A2 · 参数没有分支的只写 does 就够；有分支的少一槽都抛", () => {
     const onlyDoes = (d: VerbDeclaration): VerbDeclaration => ({ ...d, describe: { does: d.describe.does } });
     expect(() => assemble(mutate("undo", onlyDoes))).not.toThrow();
-    expect(() => assemble(mutate("stage_shot", onlyDoes))).toThrow(/describe\.useWhen empty; its parameters branch/);
+    const branching = (d: VerbDeclaration): VerbDeclaration => ({
+      ...d,
+      schema: z.object({ choice: z.union([z.object({ a: z.string() }).strict(), z.object({ b: z.number() }).strict()]).describe("Choice") }).strict(),
+      examples: [],
+      describe: { does: d.describe.does },
+    });
+    expect(() => assemble(mutate("undo", branching))).toThrow(/describe\.useWhen empty; its parameters branch/);
   });
 
   it("只读的、改完就落能撤又不花钱的工具，后果那句不跟着每个工具说；别的后果照旧跟着自己的工具", () => {

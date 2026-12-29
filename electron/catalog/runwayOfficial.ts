@@ -542,7 +542,6 @@ export const RUNWAY_IMAGE_MAPPING_IDS = [
   "seed-runway-gemini_image3_pro-t2i", "seed-runway-gemini_image3_pro-i2i",
   "seed-runway-gemini_image3-1_flash-t2i", "seed-runway-gemini_image3-1_flash-i2i",
   "seed-runway-gpt_image_2-t2i", "seed-runway-gpt_image_2-i2i",
-  "seed-runway-gemini_2-5_flash-t2i", "seed-runway-gemini_2-5_flash-i2i",
 ] as const;
 
 /**

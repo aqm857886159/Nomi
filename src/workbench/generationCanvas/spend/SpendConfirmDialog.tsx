@@ -308,7 +308,8 @@ function SpendConfirmEstimate({ price, planRows }: { price: readonly PriceCandid
   const items = usePriceCandidates(price)
   const totals = React.useMemo(() => {
     if (!items) return null
-    return sumPricesByUnit(selectTickedSpendPriceItems(planRows, price, items))
+    const ofRow = items.map((item, index) => ({ ...item, rowId: price[index]?.rowId }))
+    return sumPricesByUnit(selectTickedSpendPriceItems(planRows, price, ofRow))
   }, [items, planRows, price])
   return <PriceTotalsEstimate totals={totals} board="cost.batch-card" />
 }

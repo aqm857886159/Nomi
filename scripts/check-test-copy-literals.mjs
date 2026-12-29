@@ -128,6 +128,44 @@ async function loadCopySources() {
   return [['', ui['zh-CN']], ['', ui.en], ['desktop:', desktopTranslations['zh-CN']], ['desktop:', desktopTranslations.en]]
 }
 
+/**
+ * 面向创作者的词典文案禁用内部/机器术语清单（#396 + #441）。
+ * 抓的是不应出现在界面可见文案里的开发术语、工具名、内部路径、协议词与已退役漫剧专词。
+ * 与测试抄文案检查共用 `loadCopySources()` 真源，不养第二套词典加载器。
+ */
+export const BANNED_LOCALE_JARGON = Object.freeze([
+  { id: 'agent-tool-name', pattern: /\b(?:add_anchors|add_shots)\b|stages\[\]\.skill-refs/ },
+  { id: 'raw-license-id', pattern: /\bAGPL-3\.0-only\b/ },
+  { id: 'transport-jargon', pattern: /\bstdio\b|只返回\s*JSON/i },
+  { id: 'internal-dot-nomi-path', pattern: /\.nomi\// },
+  { id: 'network-dev-jargon', pattern: /\bfake-ip\b|198\.18\.x\.x|\bnomi-relay\b|\bBaseURL\b/i },
+  { id: 'developer-jargon', pattern: /捕捞收件箱|查看轨迹|安全深链|相对世界原点|竖直\s*FOV|\bProductionRun\b|\b(?:Edit|clip) axis\b/i },
+  // 暂豁免 Lane 2 独立分支持有的 generationList.anchorPending；待 Lane 2 合入后清零。
+  { id: 'retired-manga-term', pattern: /定妆/, allowKeys: new Set(['generationList.anchorPending']) },
+])
+
+/** 扫描词典（与 `buildCopyIndex` 同形 sources），返回命中禁用术语的 `[{ key, ruleId, match, value }]`。 */
+export function scanMachineJargon(sources, rules = BANNED_LOCALE_JARGON) {
+  const hits = []
+  const visit = (node, prefix) => {
+    for (const [name, value] of Object.entries(node ?? {})) {
+      const key = `${prefix}${name}`
+      if (typeof value === 'string') {
+        const visible = value.replace(/\{\{\s*\w+\s*\}\}/g, '')
+        for (const rule of rules) {
+          if (rule.allowKeys?.has(key)) continue
+          const found = visible.match(rule.pattern)
+          if (found) hits.push({ key, ruleId: rule.id, match: found[0], value })
+        }
+      } else if (value && typeof value === 'object') {
+        visit(value, `${key}.`)
+      }
+    }
+  }
+  for (const [prefix, dictionary] of sources) visit(dictionary, prefix)
+  return hits
+}
+
 async function main() {
   const mode = process.argv.includes('--tighten') ? 'tighten' : process.argv.includes('--init') ? 'init' : 'check'
   const staged = mode === 'check' && process.env.NOMI_GIT_HOOK_DISPATCH === 'pre-commit'
@@ -138,7 +176,18 @@ async function main() {
     console.error(`[pre-commit] 没查测试抄文案（${files.length} 份）：这棵树没装依赖，读不了词典；推送前会查`)
     return
   }
-  const index = buildCopyIndex(await loadCopySources())
+  const copySources = await loadCopySources()
+  if (!staged) {
+    const jargonHits = scanMachineJargon(copySources)
+    if (jargonHits.length) {
+      console.error('✖ 词典文案机器术语门岗未通过——用户可见文案里出现了禁用内部术语：')
+      for (const hit of jargonHits.slice(0, 20)) {
+        console.error(`- ${hit.key}  [${hit.ruleId}] 命中「${hit.match}」: ${hit.value.slice(0, 80)}`)
+      }
+      process.exit(1)
+    }
+  }
+  const index = buildCopyIndex(copySources)
   const byFile = new Map()
   const found = []
   // 并发读：两千多个文件逐个同步读，在 Windows（杀毒逐个扫）上要好几秒。

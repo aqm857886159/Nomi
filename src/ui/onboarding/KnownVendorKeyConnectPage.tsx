@@ -131,11 +131,11 @@ function VendorConnection({
           </span>
           <div className="min-w-0">
             <div className="text-body-sm font-semibold text-nomi-ink">{vendorName}</div>
-            <div className="mt-1 text-caption leading-relaxed text-nomi-ink-40">
-              {modelCount > 0
-                ? t('onboardingProviders.keyOnly.catalogManaged', { count: modelCount })
-                : t('onboardingProviders.keyOnly.catalogManagedNoModels')}
-            </div>
+            {modelCount === 0 ? (
+              <div className="mt-1 text-caption leading-relaxed text-nomi-ink-40">
+                {t('onboardingProviders.keyOnly.catalogManagedNoModels')}
+              </div>
+            ) : null}
           </div>
         </div>
 

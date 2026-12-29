@@ -402,6 +402,22 @@ function solveCamera(
   }
 }
 
+function cameraSampleTime(shot: DirectorPlanShot, time: number): number {
+  const [start, end] = shot.window
+  const { speed, easing } = shot.move
+  if (time <= start || time >= end) return time
+  if (speed === 'medium' && easing === 'linear') return time
+  const u = (time - start) / (end - start)
+  const bias = speed === 'slow' ? -0.5 : speed === 'fast' ? 0.5 : 0
+  const p = u + bias * u * (1 - u)
+  const progress =
+    easing === 'ease_in' ? p * p :
+    easing === 'ease_out' ? 1 - (1 - p) * (1 - p) :
+    easing === 'ease_in_out' ? p * p * (3 - 2 * p) :
+    p
+  return start + (end - start) * progress
+}
+
 function constrainCameraPath(
   camera: DirectorCamera,
   shot: DirectorPlanShot,
@@ -415,7 +431,7 @@ function constrainCameraPath(
   const frameCount = Math.max(1, Math.ceil((shot.window[1] - shot.window[0]) * FPS))
   const baked = Array.from({ length: frameCount + 1 }, (_, frame) => {
     const time = shot.window[0] + (shot.window[1] - shot.window[0]) * frame / frameCount
-    const pose = evaluateEntityTransform(camera, time)
+    const pose = evaluateEntityTransform(camera, cameraSampleTime(shot, time))
     let point = { ...pose.position }
     const original = { ...point }
     const a = characters[0] && positionAt(objects, characters[0], time)

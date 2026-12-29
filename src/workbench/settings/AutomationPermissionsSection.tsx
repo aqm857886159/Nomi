@@ -10,6 +10,7 @@ import { BUILTIN_MCP_CLIENTS } from '../../../electron/shared/mcpClientRegistry'
 import { getAssistantBrandIcon } from '../../config/assistantIcons'
 import { useMcpUsage } from '../../ui/onboarding/useMcpUsage'
 import { ASSISTANT_CLIENT_LABEL, resolveAssistantClient, showAssistantClient, type AssistantClientKey } from '../../ui/onboarding/assistantActivationState'
+import { SystemPromptSection } from '../ai/systemPrompt/SystemPromptSection'
 import { AssistantBrandLogo, SettingsGroup, SettingsPageHeader, SettingsRow } from './SettingsPrimitives'
 
 const ConnectAssistantCard = lazyWithChunkBoundary('MCP', () =>
@@ -37,8 +38,8 @@ function readMcpConnectionSnapshot(): McpConnectionSnapshot {
 export function AutomationPermissionsSection({ settings, onChange }: Props): JSX.Element {
   const { t } = useTranslation()
   const rootRef = React.useRef<HTMLDivElement>(null)
-  const mcpBackButtonRef = React.useRef<HTMLButtonElement>(null)
-  const [page, setPage] = React.useState<'main' | 'mcp'>('main')
+  const backButtonRef = React.useRef<HTMLButtonElement>(null)
+  const [page, setPage] = React.useState<'main' | 'mcp' | 'prompt'>('main')
   const usageByClient = useMcpUsage(page === 'main')
   const [selectedClient, setSelectedClient] = React.useState<AssistantClientKey | 'generic' | undefined>(undefined)
   const [mcpSnapshot, setMcpSnapshot] = React.useState<McpConnectionSnapshot>(readMcpConnectionSnapshot)
@@ -55,8 +56,8 @@ export function AutomationPermissionsSection({ settings, onChange }: Props): JSX
   }
 
   React.useEffect(() => {
-    if (page !== 'mcp') return
-    const frame = window.requestAnimationFrame(() => mcpBackButtonRef.current?.focus({ preventScroll: true }))
+    if (page === 'main') return
+    const frame = window.requestAnimationFrame(() => backButtonRef.current?.focus({ preventScroll: true }))
     return () => window.cancelAnimationFrame(frame)
   }, [page])
 
@@ -66,24 +67,40 @@ export function AutomationPermissionsSection({ settings, onChange }: Props): JSX
     setPage('mcp')
   }, [refreshMcpInfo])
 
+  const escapeToMain = (event: React.KeyboardEvent): void => {
+    if (event.key !== 'Escape' || event.defaultPrevented) return
+    event.preventDefault()
+    event.stopPropagation()
+    setPage('main')
+  }
+
+  if (page === 'prompt') {
+    return (
+      <div ref={rootRef} className="flex h-full min-h-0 flex-col overflow-hidden" data-settings-section="system-prompt" data-board="settings.system-prompt" onKeyDown={escapeToMain}>
+        <SettingsPageHeader
+          title={t('settings.ai.systemPrompt.title')}
+          onBack={() => setPage('main')}
+          backLabel={t('settings.automation.mcp.back')}
+          backButtonRef={backButtonRef}
+        />
+        <div className="min-h-0 flex-1 overflow-y-auto p-4"><SystemPromptSection /></div>
+      </div>
+    )
+  }
+
   if (page === 'mcp') {
     return (
       <div
         ref={rootRef}
         className="flex h-full min-h-0 flex-col overflow-hidden"
         data-settings-section="mcp-assistant-connections"
-        onKeyDown={(event) => {
-          if (event.key !== 'Escape' || event.defaultPrevented) return
-          event.preventDefault()
-          event.stopPropagation()
-          setPage('main')
-        }}
+        onKeyDown={escapeToMain}
       >
         <SettingsPageHeader
           title={t('settings.automation.mcp.title')}
           onBack={() => setPage('main')}
           backLabel={t('settings.automation.mcp.back')}
-          backButtonRef={mcpBackButtonRef}
+          backButtonRef={backButtonRef}
         />
 
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
@@ -126,10 +143,7 @@ export function AutomationPermissionsSection({ settings, onChange }: Props): JSX
       data-settings-section="automation"
       data-board="settings.automation.mcp-explicit"
     >
-      <SettingsPageHeader
-        title={t('settings.automation.title')}
-        subtitle={t('settings.automation.subtitle')}
-      />
+      <SettingsPageHeader title={t('settings.automation.title')} />
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         {/* 2026-09-14 删掉了「默认制作模式」三段与「支出与风险边界」整栏（§1.7.1 不放非交互伪设置行）。 */}
@@ -167,7 +181,6 @@ export function AutomationPermissionsSection({ settings, onChange }: Props): JSX
                   key={key}
                   wideHint
                   title={label}
-                  subtitle={t('settings.automation.mcp.hint')}
                   leadingLogo={<AssistantBrandLogo icon={getAssistantBrandIcon(key)} size={18} />}
                   trailing={status.headerStatus === 'ok' ? (
                     <StatusBadge tone="success">{t('onboardingProviders.assistant.status.connected')}</StatusBadge>
@@ -194,6 +207,15 @@ export function AutomationPermissionsSection({ settings, onChange }: Props): JSX
             {t('settings.automation.mcp.separationHint')}
           </p>
         </div>
+
+        <SettingsGroup>
+          <SettingsRow
+            title={t('settings.ai.systemPrompt.title')}
+            chevron
+            onClick={() => setPage('prompt')}
+            dataAttrs={{ 'data-settings-action': 'edit-system-prompt' }}
+          />
+        </SettingsGroup>
 
         <SettingsGroup
           title={t('settings.automation.notifications.title')}

@@ -531,6 +531,16 @@ export function applyArchetypeVariantSwitch(
   return { ...clamped, archetype: { ...(stored?.id === archetype.id ? storedArchetypeRecord(meta) : {}), id: archetype.id, modeId: mode?.id ?? modeId, variantId: nextVariant.id } }
 }
 
+/** 新装的人那一档落到节点上：变体切到便宜的那个，清晰度写成他停着的那一格。没有 `starter`（老用户）原样返回。 */
+export function withStarterTier(
+  meta: Record<string, unknown>,
+  archetype: ModelArchetype,
+  starter: Readonly<{ variantId?: string; resolution: string }> | undefined,
+): Record<string, unknown> {
+  if (!starter) return meta
+  return { ...(starter.variantId ? applyArchetypeVariantSwitch(meta, archetype, starter.variantId) : meta), resolution: starter.resolution }
+}
+
 /**
  * **迁移层（变体合并最大风险点）**：旧项目 node.meta.modelKey 钉的是具体变体串（如 `doubao-seedance-2.0-fast`），
  * 合并后 picker 只剩基础 modelKey。此函数把旧变体 modelKey 归一成：① modelKey 改写成基础变体的 modelKey

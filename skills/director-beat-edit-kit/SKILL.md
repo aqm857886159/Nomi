@@ -19,6 +19,9 @@ metadata:
       summary:
         zh-CN: "纯 Markdown 导演与预演模板：节拍表、导演书、分镜表、关键帧、剪辑时间轴、20 位导演风格透镜与故障诊断手册。"
         en: "Pure Markdown directing & previs templates: beat sheet, director book, shot plan, keyframe prompts, edit timeline, 20 director lenses & QC handbook."
+      creatorSummary:
+        zh-CN: "导演与剪辑全套参考模板：节拍表、分镜表、时间轴规划、20 种导演风格与成片自查。"
+        en: "Directing and editing templates: beat sheets, shot plans, timelines, 20 director styles, and review checklists."
       appliesTo:
         - text
         - image

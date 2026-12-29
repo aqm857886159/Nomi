@@ -150,12 +150,13 @@ export function sendCostText(locale, amount, kind = 'about') {
 
 /**
  * 付费确认条主按钮说的是几镜（2026-11-15 拆开后确认条不画标题问话，数量只在主按钮上）：单段那一句「生成」没有数字 → 1；
- * 「生成 N 段 / 张」读数字；别的（「再试一次」、去核对）→ null，不猜。按钮后面可能跟着「⏎」，按开头对。
+ * 只从「生成 N 段 / 张」读数量。分隔点后是报价，定位按钮上的编号也不代表生成数量。
  */
 export function spendButtonCount(label, locale, dictionaries = loadDictionaries()) {
-  const text = String(label ?? '').replace('⏎', '').trim()
-  if (!text) return null
-  if (text === uiTextWith(locale, 'agentPanelV4.spendCard.generate', {}, dictionaries)) return 1
+  const text = String(label ?? '').split('·', 1)[0].replace('⏎', '').trim()
+  const generate = uiTextWith(locale, 'agentPanelV4.spendCard.generate', {}, dictionaries)
+  if (text === generate) return 1
+  if (!text.startsWith(generate)) return null
   const digits = /(\d+)/.exec(text)?.[1]
   return digits ? Number(digits) : null
 }

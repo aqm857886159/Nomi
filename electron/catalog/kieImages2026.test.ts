@@ -70,8 +70,9 @@ describe("kie 2026-08 图像模型 · 种子登记", () => {
       "gpt-image-2-5-flare-text-to-image", "gpt-image-2-5-sunburst-text-to-image",
       "google/imagen4-fast", "google/imagen4-ultra",
     ]));
-    // 老一代仍在（本轮是新增，不是替换）。
-    expect(kieKeys).toEqual(expect.arrayContaining(["nano-banana", "seedream"]));
+    // Seedream 4.5 仍在；nano-banana 第一代已于 2026-12-27 退役至 nano-banana-2。
+    expect(kieKeys).toEqual(expect.arrayContaining(["seedream"]));
+    expect(kieKeys).not.toContain("nano-banana");
 
     // 期望值**从表本身 derive**，不写死「每个都两条」——Imagen 4 是纯文生图（文档 input 里没有任何
     // 图片字段），给它种一条 image_edit 就是造一个永远 400 的入口。写死会逼着后来人把 t2i-only 的
@@ -125,15 +126,15 @@ describe("Nano Banana 2 · 线缆", () => {
     expect(input.resolution).toBe("1K");
   });
 
-  it("apimart 侧走扁平 body + image_urls，model 用 gemini-3.1-flash-image-preview", () => {
-    const model = APIMART_IMAGE_MODELS.find((m) => m.modelKey === "gemini-3.1-flash-image-preview")!;
+  it("apimart 侧同价后继走扁平 body + image_urls，model 用 gemini-nano-banana-2.1-ext", () => {
+    const model = APIMART_IMAGE_MODELS.find((m) => m.modelKey === "gemini-nano-banana-2.1-ext")!;
     const mapping = model.mappings.find((m) => m.taskKind === "image_edit")!;
     const body = renderBody({ create: mapping.create, modelKey: model.modelKey, kind: "image_edit", extras: { size: "16:9", resolution: "4K", image_urls: REFS }, baseUrl: "https://api.apimart.ai" });
-    expect(body.model).toBe("gemini-3.1-flash-image-preview");
+    expect(body.model).toBe("gemini-nano-banana-2.1-ext");
     expect(body.image_urls).toEqual(REFS); // 扁平，不嵌 input
     expect(body.size).toBe("16:9");
     expect(body.resolution).toBe("4K");
-    expect(model.archetypeId).toBe("nano-banana-2");
+    expect(model.archetypeId).toBe("gemini-nano-banana-2.1-ext");
   });
 });
 

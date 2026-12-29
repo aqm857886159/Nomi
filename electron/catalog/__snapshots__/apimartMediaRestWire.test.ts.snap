@@ -36,10 +36,6 @@ exports[`APIMart image count on the wire > seed-apimart-muse-image-ext-image_edi
 
 exports[`APIMart image count on the wire > seed-apimart-muse-image-ext-text_to_image keeps original single-output bytes 1`] = `"{"model":"muse-image-ext","prompt":"a quiet sunrise"}"`;
 
-exports[`APIMart image count on the wire > seed-apimart-nano-banana-2-image_edit keeps original single-output bytes 1`] = `"{"model":"gemini-3.1-flash-image-preview","prompt":"a quiet sunrise","size":"auto","resolution":"1K","image_urls":["https://example.invalid/ref.png"]}"`;
-
-exports[`APIMart image count on the wire > seed-apimart-nano-banana-2-text_to_image keeps original single-output bytes 1`] = `"{"model":"gemini-3.1-flash-image-preview","prompt":"a quiet sunrise","size":"auto","resolution":"1K"}"`;
-
 exports[`APIMart image count on the wire > seed-apimart-seedream-5-5-image_edit keeps original single-output bytes 1`] = `"{"model":"seedream-5-5","prompt":"a quiet sunrise","size":"1:1","resolution":"2K","background":"auto","output_format":"png","watermark":false,"nsfw_check":false,"image_urls":["https://example.invalid/ref.png"]}"`;
 
 exports[`APIMart image count on the wire > seed-apimart-seedream-5-5-text_to_image keeps original single-output bytes 1`] = `"{"model":"seedream-5-5","prompt":"a quiet sunrise","size":"1:1","resolution":"2K","background":"auto","output_format":"png","watermark":false,"nsfw_check":false}"`;

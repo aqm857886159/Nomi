@@ -116,7 +116,7 @@ export const RETIRED_MODEL_STATES: readonly LabState[] = [
   },
   {
     id: 'retired-14-image-fail-after',
-    name: '图片节点失败卡 · 改后：主按钮「换成 Nano Banana 2」，点了只换不跑',
+    name: '图片节点失败卡 · 改后：主按钮「换成 Nano Banana 2.1 Ext」，点了只换不跑',
     source: AFTER_FAIL,
     coverage: 'component-only',
     render: () => <RetiredFailureAfterStage caseId="nano-banana" />,
@@ -130,7 +130,7 @@ export const RETIRED_MODEL_STATES: readonly LabState[] = [
   },
   {
     id: 'retired-16-audio-fail-after',
-    name: '音频节点失败卡 · 改后：「换成 Suno V6」',
+    name: '音频节点失败卡 · 改后：「换成 Suno V6.1」',
     source: AFTER_FAIL,
     coverage: 'component-only',
     render: () => <RetiredFailureAfterStage caseId="suno" />,
@@ -159,14 +159,14 @@ export const RETIRED_MODEL_STATES: readonly LabState[] = [
   },
   {
     id: 'retired-20-image-fail-narrow-en',
-    name: '边界 · 最窄图片节点 240 · 英文：Use Nano Banana 2 + 「⋯」（放不下的从右往左收起，一行不出卡）',
+    name: '边界 · 最窄图片节点 240 · 英文：Use Nano Banana 2.1 Ext + 「⋯」（放不下的从右往左收起，一行不出卡）',
     source: AFTER_FAIL,
     coverage: 'component-only',
     render: () => <RetiredFailureAfterStage caseId="nano-banana" locale="en" nodeWidth={240} />,
   },
   {
     id: 'retired-21-sfx-fail-strip-en',
-    name: '边界 · 音频条（固定 420×80）· 最长后继名 · 英文：Use Suno Sounds V6，「技术详情」收进「⋯」',
+    name: '边界 · 音频条（固定 420×80）· 最长后继名 · 英文：Use Suno Sounds V6.1，「技术详情」收进「⋯」',
     source: AFTER_FAIL,
     coverage: 'component-only',
     render: () => <RetiredFailureAfterStage caseId="suno-sfx" locale="en" />,
@@ -189,7 +189,7 @@ export const RETIRED_MODEL_STATES: readonly LabState[] = [
   },
   {
     id: 'retired-24-settings-after',
-    name: '设置 · 改后：写「已下线 · 用自动（X）」，行下一颗「换成 Nano Banana 2」点了才换',
+    name: '设置 · 改后：写「已下线 · 用自动（X）」，行下一颗「换成 Nano Banana 2.1 Ext」点了才换',
     source: SETTINGS,
     coverage: 'component-only',
     render: () => <RetiredSettingsStage after />,

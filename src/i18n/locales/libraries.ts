@@ -11,6 +11,7 @@ export const zhLibraries = {
     close: '关闭',
     needsProject: '先打开或新建一个项目再用',
     categoryMenuAria: '分类',
+    caseComingSoon: '案例详情页即将推出',
   },
   prompt: {
     publicLibrary: '公共库',
@@ -32,6 +33,7 @@ export const zhLibraries = {
     fetching: '正在读取提示词…',
     fetchFailed: '没拉到提示词',
     fetchFailedHint: '内置和公开库这次没读出来；我的提示词不受影响。',
+    deepLinkNotFound: '没找到提示词「{{slug}}」',
     preview: {
       noCover: '此条暂无封面媒体',
       expired: '这条示例的媒体已失效（来源站点已删除，或在你的网络下不允许外链）',
@@ -47,7 +49,7 @@ export const zhLibraries = {
       edit: '编辑提示词',
       create: '新建提示词',
       typeAria: '提示词类型',
-      titlePlaceholder: '标题（选填，如「黄昏剪影」）',
+      titlePlaceholder: '标题（选填，如「柔光产品特写」）',
       promptPlaceholder: '把验证过好用的提示词粘进来…',
       cancel: '取消',
       save: '保存',
@@ -100,6 +102,7 @@ export const zhLibraries = {
     invalidReason: '这个技能包有问题，修好之前不能放进对话',
     exportPackage: '导出技能包',
     deleteSkill: '删除技能',
+    deepLinkNotFound: '没找到技能「{{slug}}」',
   },
   workflow: {
     title: '流程库',
@@ -139,7 +142,7 @@ export const zhLibraries = {
       shots: '分镜',
       cast: '角色',
       scene: '场景',
-      prop: '道具',
+      prop: '产品 / 道具',
       audio: '声音',
     },
     copiedTo: '已复制到 {{target}}',
@@ -193,6 +196,7 @@ export const enLibraries = {
     close: 'Close',
     needsProject: 'Open or create a project first',
     categoryMenuAria: 'Category',
+    caseComingSoon: 'Case showcase is coming soon',
   },
   prompt: {
     publicLibrary: 'Public',
@@ -214,6 +218,7 @@ export const enLibraries = {
     fetching: 'Loading prompts…',
     fetchFailed: 'Could not fetch prompts',
     fetchFailedHint: 'Built-in and public prompts could not be loaded this time. Your own prompts are not affected.',
+    deepLinkNotFound: 'Prompt “{{slug}}” was not found',
     preview: {
       noCover: 'No cover media for this prompt',
       expired: "This example's media is no longer available (removed by the source site, or not linkable from your network)",
@@ -229,7 +234,7 @@ export const enLibraries = {
       edit: 'Edit prompt',
       create: 'New prompt',
       typeAria: 'Prompt type',
-      titlePlaceholder: 'Title (optional, for example “Sunset silhouette”)',
+      titlePlaceholder: 'Title (optional, for example “Soft-light product close-up”)',
       promptPlaceholder: 'Paste a prompt that has worked well…',
       cancel: 'Cancel',
       save: 'Save',
@@ -282,6 +287,7 @@ export const enLibraries = {
     invalidReason: 'This skill package has a problem; fix it before adding it to chat',
     exportPackage: 'Export skill package',
     deleteSkill: 'Delete skill',
+    deepLinkNotFound: 'Skill “{{slug}}” was not found',
   },
   workflow: {
     title: 'Workflow library',
@@ -321,7 +327,7 @@ export const enLibraries = {
       shots: 'Storyboard',
       cast: 'Characters',
       scene: 'Scenes',
-      prop: 'Props',
+      prop: 'Products & Props',
       audio: 'Audio',
     },
     copiedTo: 'Copied to {{target}}',

@@ -356,10 +356,10 @@ export function readProject(projectId: string): ProjectRecord | null {
   return workspaceRecord ?? readUnregisteredProject(id);
 }
 
-export async function readProjectAsync(projectId: string): Promise<ProjectRecord | null> {
+export async function readProjectAsync(projectId: string, phase?: "before-replay"): Promise<ProjectRecord | null> {
   await drainWorkspacePersistenceWrites();
   const id = String(projectId || "").trim();
-  const workspaceRecord = await readWorkspaceProjectAsync(id, { settingsRoot: getSettingsRoot() });
+  const workspaceRecord = await readWorkspaceProjectAsync(id, { settingsRoot: getSettingsRoot() }, phase);
   return workspaceRecord ?? readUnregisteredProject(id);
 }
 
@@ -458,14 +458,9 @@ export async function updateProject(
   const deps = getWorkspaceRepositoryDeps();
   const target = findWorkspaceForEdit(deps.settingsRoot, id);
   if (target) {
-    let before: ProjectRecord | undefined;
-    const written = await updateWorkspaceProject(id, (current) => {
-      const next = change(current);
-      if (next) before = current;
-      return next;
-    }, deps, "content", undefined, target);
-    if (before && written) logCanvasChange(id, before, written);
-    return written;
+    return updateWorkspaceProject(id, change, deps, "content", undefined, target, (before, after) => {
+      logCanvasChange(id, before, after);
+    });
   }
   return enqueueProjectWrite(id, deps, async () => {
     const projectDir = legacyProjectDirById(id);

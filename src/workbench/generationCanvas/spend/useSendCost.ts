@@ -21,9 +21,9 @@ import {
   sendCostUnitMenuHeading,
   sendCostUnitOptions,
   sendCostUnitSwitchAria,
+  type SendCostAmountUnit,
   type SendCostUnitOption,
 } from './sendCostFormat'
-import type { SendCostAmountUnit } from './SendCostAmount'
 import { getSendCostUnit, useSendCostUnit, type SendCostUnit } from './sendCostUnitStore'
 import { priceCandidateOf, readPricePreviewOnce, sampleFinalPriceRequest, useNodePricePreview, usePricePreview, type NodePricePreview } from './useNodePricePreview'
 

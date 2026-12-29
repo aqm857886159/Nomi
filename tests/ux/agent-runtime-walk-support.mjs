@@ -177,6 +177,16 @@ export async function agentSlashMenu(scope, query = '') {
 
 export const PERMISSION_POPOVER = '[data-v4-popover="permission"]'
 export const permissionTier = (tier) => `${PERMISSION_POPOVER} [data-tier="${tier}"]`
+/** 「直接生成」开着的记号：输入框那颗钮上写着字（没有别的提醒条）。 */
+export const DIRECT_TIER_ON = `${COMPOSER}[data-approval-mode="direct"] ${COMPOSER_PERMISSION}`
+
+/** 真人切到「直接生成」：点那颗手图标 → 点那一行。点一下就切，没有第二张卡。 */
+export async function switchToDirectTier(panel) {
+  await clickOrFail(panel.locator(COMPOSER_PERMISSION), '权限档选择器')
+  await expect(panel.locator(PERMISSION_POPOVER)).toBeVisible()
+  await clickOrFail(panel.locator(permissionTier('direct')), '点「直接生成」')
+  await expect(panel.locator(DIRECT_TIER_ON), '点一下就切到「直接生成」').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+}
 
 /** 头部两个图标钮。 */
 export const HISTORY_BUTTON = '[data-v4-control="history"]'
@@ -478,7 +488,7 @@ export async function approvePendingIntervention(win, panel) {
 
 /**
  * @param {string} name
- * @param {{generationProvider?: 'loopback'|'apimart'|'higgsfield', videoResultPath?: string, env?: Record<string, string>, mainRequire?: string[]}} [options]
+ * @param {{generationProvider?: 'loopback'|'apimart'|'higgsfield', videoResultPath?: string, env?: Record<string, string>, mainRequire?: string[], profileDir?: string, seedApimartKey?: boolean, trustFixtureOrigin?: boolean, freshInstall?: boolean, officialAddress?: boolean, officialVendorOrigin?: boolean, contextWindow?: number}} [options]
  *   `generationProvider: 'apimart'` = 这条走查要走**真实那条生成供应商路径**：目录里装内置 apimart
  *   档案与 curated mapping，供应商地址由 `NOMI_E2E_PRODUCTION_FIXTURE` 那个只认 loopback 的口子
  *   指到本机这台夹具。不传 = 老样子（自造 loopback 供应商，只跑 SDK/画布那半边，按付费确认键会被
@@ -487,9 +497,10 @@ export async function approvePendingIntervention(win, panel) {
  *   `videoResultPath` 透传给夹具（出片地址的路径段）；`env` 追加到被测 App 的进程环境（如把公网出口指到一个
  *   只记账不放行的本地代理，证明走查碰不到真供应商）。都不传 = 老样子。
  *   `officialAddress: true` = 供应商地址不走那个 loopback 口子，和用户机器上一样就是官方那个地址，只在出网那一层改道到本机夹具。
- *   要看公开价的走查才开：地址不是官方的，价目主人就不认公开价，钮上什么都不印。
+ *   公开价走查用。新装卡走查的 `officialVendorOrigin` 是同一选项的旧名，只在入口折成 `officialAddress`。
+ *   `freshInstall` 从空目录真实启动，不能和复用旧资料的 `profileDir` 混用。
  */
-export async function createRuntimeWalk(name, { generationProvider = 'loopback', videoResultPath, env: extraEnv = {}, profileDir, mainRequire, seedApimartKey, trustFixtureOrigin = false, officialAddress = false, contextWindow } = {}) {
+export async function createRuntimeWalk(name, { generationProvider = 'loopback', videoResultPath, env: extraEnv = {}, profileDir, mainRequire, seedApimartKey, trustFixtureOrigin = false, freshInstall = false, officialVendorOrigin = false, officialAddress = officialVendorOrigin, contextWindow } = {}) {
   const args = process.argv.slice(2)
   if (args.length && (args.length !== 2 || args[0] !== '--packaged' || !path.isAbsolute(args[1]))) {
     throw new Error('Usage: node <walk.mjs> [--packaged /absolute/Nomi.app/Contents/MacOS/Nomi]')
@@ -498,6 +509,7 @@ export async function createRuntimeWalk(name, { generationProvider = 'loopback',
   const mode = executablePath ? 'packaged' : 'development'
   // `profileDir`：「从上一版升级上来的资料」——上一版留下的整份资料（userData / 项目 / 设置）原地换新版本打开。
   // 必须原地：工作区登记里存的是项目的绝对路径，拷到别处会指回旧目录。模型目录每次按这台夹具的端口重写。
+  if (freshInstall && profileDir) throw new Error('freshInstall requires a new temporary profile')
   if (profileDir && !fs.existsSync(path.join(profileDir, 'user-data'))) throw new Error(`profileDir 不是一份走查资料：${profileDir}`)
   const tempRoot = profileDir ?? makeTempDir(`nomi-pi-${name}-`)
   const settingsDir = path.join(tempRoot, 'settings')
@@ -515,6 +527,7 @@ export async function createRuntimeWalk(name, { generationProvider = 'loopback',
     ...(videoResultPath ? { videoResultPath } : {}),
     ...(contextWindow ? { contextWindow, contextLimitTokens: contextWindow, usage: 'measured' } : {}),
     ...(seedApimartKey === false ? { seedApimartKey: false } : {}),
+    ...(freshInstall ? { freshInstall } : {}),
     ...(generationProvider === 'apimart' || generationProvider === 'higgsfield'
       ? { userDataDir, appName: executablePath ? 'Nomi' : 'nomi' }
       : {}),

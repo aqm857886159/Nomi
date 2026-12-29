@@ -15,7 +15,7 @@
  */
 import { createStore } from 'zustand/vanilla'
 import { logRendererError } from '../../desktop/rendererLog'
-import type { LibraryPrompt } from '../api/promptLibraryApi'
+import type { LibraryPrompt, PromptMediaType } from '../api/promptLibraryApi'
 import { declareStoreLifetime } from '../project/storeLifetime'
 
 /** 还没载入过时的快照：全局同一个常量，引用稳定（`useSyncExternalStore` 靠引用判断有没有变）。 */
@@ -85,4 +85,31 @@ export function resetUserPromptListForTests(): void {
   issued = 0
   published = 0
   userPromptListStore.setState({ items: null })
+}
+
+export type UnsavedPromptComposerSession =
+  | { mode: 'create'; title: string; prompt: string; promptType: PromptMediaType }
+  | { mode: 'edit'; editing: LibraryPrompt; title: string; prompt: string; promptType: PromptMediaType }
+
+let unsavedComposerSession: UnsavedPromptComposerSession | null = null
+let unsavedComposerRevision = 0
+
+export function readUnsavedPromptComposerSession(): UnsavedPromptComposerSession | null {
+  return unsavedComposerSession
+}
+
+export function readUnsavedPromptComposerRevision(): number {
+  return unsavedComposerRevision
+}
+
+export function writeUnsavedPromptComposerSession(session: UnsavedPromptComposerSession | null): number {
+  unsavedComposerSession = session
+  unsavedComposerRevision += 1
+  return unsavedComposerRevision
+}
+
+export function clearUnsavedPromptComposerSession(expectedRevision?: number): void {
+  if (expectedRevision !== undefined && expectedRevision !== unsavedComposerRevision) return
+  unsavedComposerSession = null
+  unsavedComposerRevision += 1
 }

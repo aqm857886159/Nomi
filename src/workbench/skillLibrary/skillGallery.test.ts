@@ -47,4 +47,16 @@ describe('skill gallery projection', () => {
     const entries = galleryEntries([{ ...builtin, name: 'future', curation: future }, skill], 'en')
     expect(entries.map((entry) => entry.skill.name)).toEqual(['external'])
   })
+  it('prefers creatorSummary over agent-routing summary in both Chinese and English', () => {
+    const builtin = { ...skill, origin: 'builtin' as const }
+    const withCreatorSummary = {
+      ...curation('skill', 'illustration'),
+      summary: { 'zh-CN': '你是 Nomi 的 Agent，用 add_anchors 建卡', en: 'Agent routing: call add_anchors' },
+      creatorSummary: { 'zh-CN': '把剧本拆成参考卡和分镜镜头。', en: 'Break a script into reference cards and shots.' },
+    } as unknown as SkillCuration
+    expect(galleryEntries([{ ...builtin, name: 'planner', curation: withCreatorSummary }], 'zh-CN')[0].description)
+      .toBe('把剧本拆成参考卡和分镜镜头。')
+    expect(galleryEntries([{ ...builtin, name: 'planner', curation: withCreatorSummary }], 'en')[0].description)
+      .toBe('Break a script into reference cards and shots.')
+  })
 })

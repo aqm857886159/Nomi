@@ -161,7 +161,7 @@ try {
   await expect(card, '重启后说一句「生成」= 对同一份草稿重新出价').toBeVisible()
   const finalCardProof = await proveProbe(card, 'the card presented after the restart is really on screen')
   await clickOrFail(card.locator(INTERVENTION_CONFIRM), '卡上的主按钮「生成」', { noWaitAfter: true })
-  // 先等「有结论」再判对错：被拒会写在那一镜那一行第二行里（不是超时的形状）。
+  // 先等「有结论」再判对错：被拒会写在那一镜那一行里（不是超时的形状）。
   await expect.poll(async () => {
     if (walk.fixture.images.length > 0) return 'sent'
     const facts = await cardFacts(win)

@@ -39,6 +39,7 @@ import { antigravityConnection } from "../ai/antigravityConnection";
 import { extractLegacyStages } from "./legacyMappingMigration";
 import * as custom from "./customConfigStore";
 import * as networkConfig from "./networkConfigStore";
+import { writeFreshInstallGenerationModelDefaults } from "../settings/generationModelDefaultsSettings";
 import * as packages from "./catalogPackageFormat";
 import { invalidateProviderAdapterRunsForVendors } from "../providerAdapter/store";
 import { modelFormatInProgress } from "../providerAdapter/formatProgress";
@@ -186,6 +187,7 @@ export function ensureBuiltinModelSeeds(): void {
     writeCatalog,
     applySeeds: applyBuiltinSeeds,
     commit: commitCatalogChange,
+    onFreshInstall: writeFreshInstallGenerationModelDefaults,
   });
 }
 

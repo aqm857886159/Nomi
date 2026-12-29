@@ -12,6 +12,9 @@ import { onSkillLibraryChanged } from './skillLibraryChanged'
 
 export type UseWorkbenchSkills = {
   items: SkillListItemDto[]
+  loaded: boolean
+  loading: boolean
+  error: string | null
   reload: () => void
   remove: (dirName: string) => { ok: boolean; error?: string }
   importPackage: (payload: unknown) => { ok: boolean; skillName?: string; error?: string }
@@ -20,11 +23,35 @@ export type UseWorkbenchSkills = {
 
 export function useWorkbenchSkills(opened: boolean): UseWorkbenchSkills {
   const [items, setItems] = React.useState<SkillListItemDto[]>([])
+  const [loaded, setLoaded] = React.useState(false)
+  const [loading, setLoading] = React.useState(false)
+  const [error, setError] = React.useState<string | null>(null)
+  const mountedRef = React.useRef(true)
+  const loadSeqRef = React.useRef(0)
+
+  React.useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
 
   const reload = React.useCallback(() => {
+    const seq = ++loadSeqRef.current
+    setLoading(true)
     listWorkbenchSkills()
-      .then(setItems)
-      .catch(() => setItems([]))
+      .then((next) => {
+        if (!mountedRef.current || seq !== loadSeqRef.current) return
+        setItems(next)
+        setError(null)
+        setLoaded(true)
+        setLoading(false)
+      })
+      .catch((cause: unknown) => {
+        if (!mountedRef.current || seq !== loadSeqRef.current) return
+        setItems([])
+        setError(cause instanceof Error ? cause.message : 'failed to load skills')
+        setLoaded(true)
+        setLoading(false)
+      })
   }, [])
 
   React.useEffect(() => {
@@ -54,5 +81,5 @@ export function useWorkbenchSkills(opened: boolean): UseWorkbenchSkills {
 
   const exportPackage = React.useCallback((dirName: string) => exportWorkbenchSkill(dirName), [])
 
-  return { items, reload, remove, importPackage, exportPackage }
+  return { items, loaded, loading, error, reload, remove, importPackage, exportPackage }
 }

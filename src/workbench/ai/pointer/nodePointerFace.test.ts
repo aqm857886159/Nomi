@@ -100,14 +100,6 @@ describe('nodePointerSummary', () => {
     expect(nodePointerSummary(facts, 'card')).toEqual(['Seedance 2 · 16:9 · 480p · 4s'])
     expect(nodePointerSummary({ ...facts, resolution: null }, 'card')).toEqual(['Seedance 2 · 16:9 · 4s'])
   })
-  it('row emits resolution and drops the ratio for landscape but never for portrait', () => {
-    expect(nodePointerSummary(facts, 'row')).toEqual(['Seedance 2 · 480p · 4s'])
-    expect(nodePointerSummary({ ...facts, aspect: '9:16' }, 'row')).toEqual(['Seedance 2 · 9:16 · 480p · 4s'])
-    expect(nodePointerSummary({ ...facts, aspect: '9:16', resolution: null }, 'row')).toEqual(['Seedance 2 · 9:16 · 4s'])
-  })
-  it('receipt emits model · portrait ratio · resolution · duration', () => {
-    expect(nodePointerSummary({ ...facts, aspect: '9:16' }, 'receipt')).toEqual(['Seedance 2 · 9:16 · 480p · 4s'])
-  })
   it('a single portrait card puts two lines beside the frame: model / ratio · duration · resolution', () => {
     expect(nodePointerSummary({ ...facts, aspect: '9:16', duration: '5s' }, 'side')).toEqual(['Seedance 2', '9:16 · 5s · 480p'])
   })

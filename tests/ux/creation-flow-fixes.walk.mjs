@@ -14,7 +14,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ensureAgentPanelOpen, leaveProjectIfOpen, switchWorkspace } from './_shell.mjs'
+import { leaveProjectIfOpen, switchWorkspace } from './_shell.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const tempRoot = makeTempDir('nomi-creation-flow-')
@@ -152,21 +152,18 @@ async function verifySmartGroupGone() {
   record('B 智能分组已删干净', ok, detail)
 }
 
-// ───────────────────────── E 系统提示词在 Agent 面板里能编辑 ─────────────────────────
+// ───────────────────────── E 系统提示词在设置里能编辑 ─────────────────────────
 async function verifySystemPromptSettings() {
-  // 2026-09-14 搬家：编辑器从设置 → AI 策略搬到 Agent 面板的档位弹层底部，走真人路径打开。
   try {
-    // 前一步 B 停在生成区，常驻 Agent 面板在那里收成小球——先叫出来，再点档位钮。
-    await ensureAgentPanelOpen(win)
     await openSystemPromptEditor(win)
   } catch (error) {
     await shot('E-settings-missing')
-    record('E 系统提示词可达', false, `Agent 面板档位弹层里打不开「编辑系统提示词」：${String(error).split('\n')[0]}`)
+    record('E 系统提示词可达', false, `设置里打不开「系统提示词」：${String(error).split('\n')[0]}`)
     return
   }
   await win.waitForTimeout(500)
   await shot('E-settings-system-prompt')
-  record('E 系统提示词可达', true, 'Agent 面板 → 档位弹层 → 「编辑系统提示词」打开了编辑器')
+  record('E 系统提示词可达', true, '设置 → 自动化与权限 → 「系统提示词」打开了编辑器')
 
   // 量这一节自己的编辑框，不是页面上第一个 textarea。
   const box = win.locator('[data-settings-field="system-prompt"]').first()

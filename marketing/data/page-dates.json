@@ -104,8 +104,8 @@
     "date": "2026-12-29"
   },
   "/en/models": {
-    "hash": "cf5a70ec8658dda8",
-    "date": "2026-12-27"
+    "hash": "0ba2129ce7a23bdb",
+    "date": "2026-12-28"
   },
   "/en/models/agnes-image-2-1": {
     "hash": "743901a133b5619f",
@@ -116,8 +116,8 @@
     "date": "2026-12-29"
   },
   "/en/models/compare": {
-    "hash": "efec491666ff4a3c",
-    "date": "2026-12-27"
+    "hash": "c5595a19b28fef56",
+    "date": "2026-12-28"
   },
   "/en/models/dop": {
     "hash": "369812bd0a5ad6a2",
@@ -220,8 +220,8 @@
     "date": "2026-12-27"
   },
   "/en/models/nano-banana-2": {
-    "hash": "381e7f1d6b7d0e91",
-    "date": "2026-12-27"
+    "hash": "64bfcd68b8201b3a",
+    "date": "2026-12-28"
   },
   "/en/models/nano-banana-2-lite": {
     "hash": "f009cba8134b1d33",
@@ -283,9 +283,9 @@
     "hash": "bcae3005a6075a14",
     "date": "2026-12-27"
   },
-  "/en/models/suno-v6": {
-    "hash": "216f21970d6210f2",
-    "date": "2026-12-27"
+  "/en/models/suno-v6-1": {
+    "hash": "617c38b9303da4e9",
+    "date": "2026-12-28"
   },
   "/en/models/veo-3-1": {
     "hash": "5e2f33809bdb8de8",
@@ -312,8 +312,8 @@
     "date": "2026-12-27"
   },
   "/en/pricing": {
-    "hash": "c94e50dbcf000c11",
-    "date": "2026-12-27"
+    "hash": "dd7eb55738cc315e",
+    "date": "2026-12-28"
   },
   "/en/prompts": {
     "hash": "4127084899664c63",
@@ -388,8 +388,8 @@
     "date": "2026-12-28"
   },
   "/en/skills/director-3dbox": {
-    "hash": "fecbeb1bf791a37c",
-    "date": "2026-12-28"
+    "hash": "72ea881cc8fab635",
+    "date": "2026-12-29"
   },
   "/en/skills/director-action": {
     "hash": "6954ad215aa81e6f",
@@ -600,20 +600,20 @@
     "date": "2026-12-27"
   },
   "/ja/models": {
-    "hash": "92e00584631c10cb",
-    "date": "2026-12-27"
+    "hash": "2d2b37f8294f5bc4",
+    "date": "2026-12-28"
   },
   "/ja/pricing": {
-    "hash": "a0f18fa697a1b6ce",
-    "date": "2026-12-27"
+    "hash": "ffdbc75aa4e53a4a",
+    "date": "2026-12-28"
   },
   "/ja/quickstart": {
     "hash": "01baab8c9834f890",
     "date": "2026-12-27"
   },
   "/models": {
-    "hash": "69528105ae07a669",
-    "date": "2026-12-27"
+    "hash": "d87392a72be1a81f",
+    "date": "2026-12-28"
   },
   "/models/agnes-image-2-1": {
     "hash": "01c950a788dae4a2",
@@ -624,8 +624,8 @@
     "date": "2026-12-29"
   },
   "/models/compare": {
-    "hash": "4089f4bd913bbe86",
-    "date": "2026-12-27"
+    "hash": "812df48481a886e3",
+    "date": "2026-12-28"
   },
   "/models/dop": {
     "hash": "ac4127a6ce6a885d",
@@ -728,8 +728,8 @@
     "date": "2026-12-27"
   },
   "/models/nano-banana-2": {
-    "hash": "7049dad2006170f1",
-    "date": "2026-12-27"
+    "hash": "fb91a2ab46cb8579",
+    "date": "2026-12-28"
   },
   "/models/nano-banana-2-lite": {
     "hash": "94912acf73dc65cc",
@@ -791,9 +791,9 @@
     "hash": "02620405afd7950c",
     "date": "2026-12-27"
   },
-  "/models/suno-v6": {
-    "hash": "826931f5e503a148",
-    "date": "2026-12-27"
+  "/models/suno-v6-1": {
+    "hash": "5118c64d89c0a868",
+    "date": "2026-12-28"
   },
   "/models/veo-3-1": {
     "hash": "e56b69c283523b8a",
@@ -820,8 +820,8 @@
     "date": "2026-12-27"
   },
   "/pricing": {
-    "hash": "1e4aa55075f6b116",
-    "date": "2026-12-27"
+    "hash": "d35500704b278043",
+    "date": "2026-12-28"
   },
   "/prompts": {
     "hash": "0bd16059779ed5d1",
@@ -896,8 +896,8 @@
     "date": "2026-12-28"
   },
   "/skills/director-3dbox": {
-    "hash": "acefc04ba4f5cd2b",
-    "date": "2026-12-28"
+    "hash": "b118d0b905d09d8f",
+    "date": "2026-12-29"
   },
   "/skills/director-action": {
     "hash": "949b07b7a8705af4",

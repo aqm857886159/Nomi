@@ -14,16 +14,16 @@
 //      出价按「已交给画布」关，制作 Run 自己不派作业；回执说是策略批的；节点出结果。
 //   ④ 整场零额度（供应商是本机 loopback）。
 // 「每一刻都不出卡」与托管要先问人时策略不代答，由 electron/capabilityCore/agentPanelSpendCardPolicy.e2e.test.ts 逐条钉。
-import { clickOrFail, expect, proveProbe, expectAbsent } from './_assert.mjs'
+import { expect, proveProbe, expectAbsent } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR } from './agent-runtime-fixture.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import {
-  MONEY, RECEIPT_POINTERS, SPEND_CARD, armCanvasBridges, cardFacts, createPresenter, offerFacts, shotNodes,
+  RECEIPT_POINTERS, SPEND_CARD, armCanvasBridges, cardFacts, createPresenter, offerFacts, shotNodes,
 } from './_spendCardWalk.mjs'
 import {
-  APPROVAL_CARD, CANVAS_PANEL, COMPOSER, COMPOSER_PERMISSION, INTERVENTION_CONFIRM, PERMISSION_POPOVER,
-  closeSpendCard, createRuntimeWalk, openCanvas, permissionTier, recorded,
+  CANVAS_PANEL, COMPOSER, DIRECT_TIER_ON,
+  closeSpendCard, createRuntimeWalk, openCanvas, recorded, switchToDirectTier,
 } from './agent-runtime-walk-support.mjs'
 
 const LOCALE = 'zh-CN'
@@ -59,7 +59,7 @@ try {
   await expect(panel.locator(COMPOSER), '默认档是「请求批准」').toHaveAttribute('data-approval-mode', 'request')
   const asked = await present(walk, win, { locale: LOCALE, ...settings, shots: oneImage('正面') })
   const askedFacts = await cardFacts(win)
-  expect(askedFacts.cardText, '卡上不出钱（10-08「界面不谈钱」）').not.toMatch(MONEY)
+  expect(askedFacts.confirm?.price, '花钱之前，按钮上写着约多少（估不出就写价未知）').toBeTruthy()
   await expectAbsent(win.locator(FAILURES), {
     provenBy: await proveProbe(asked.card, '请求批准档已展示生成卡'),
     message: '等待批准时面板上没有失败',
@@ -70,17 +70,10 @@ try {
   await recorded(asked.turnDone.received, 'the request-tier generate returns once its card was closed')
   expect((await offerFacts(win, projectId, asked.operationId)).closedBy, '这一次出价是用户关的').toBe('user_closed')
 
-  // ② 切到「直接生成」：先问一次，确认卡说清生成会直接跑；确认之后常驻提醒。
-  await clickOrFail(panel.locator(COMPOSER_PERMISSION), '权限档选择器')
-  await expect(panel.locator(PERMISSION_POPOVER)).toBeVisible()
-  await clickOrFail(panel.locator(permissionTier('direct')), '切到「直接生成」')
-  const switchCard = panel.locator(`${APPROVAL_CARD}[data-kind="approval-reversible"]`)
-  await expect(switchCard, '切档本身要问一次——这一次点头就是对之后每一笔生成的授权').toBeVisible()
-  await expect(switchCard, '切档确认说清「生成会直接跑」').toContainText(uiText(LOCALE, 'agentPanelV4.autoModeConfirmBody').replace(/\*\*/g, ''))
-  await walk.snap('full-auto-02-switch-says-paid-runs-directly')
-  await clickOrFail(switchCard.locator(INTERVENTION_CONFIRM), '确认切到直接生成')
-  await expect(panel.locator(COMPOSER), '档位变成「直接生成」').toHaveAttribute('data-approval-mode', 'direct')
-  await expect(panel.locator('[data-v4-block="auto-mode"]'), '常驻提醒说实话：生成会直接跑').toContainText(uiText(LOCALE, 'agentPanelV4.autoModeBannerNote'))
+  // ② 切到「直接生成」：点一下就切，没有第二张卡；切完那颗钮上一直写着「直接生成」。
+  await switchToDirectTier(panel)
+  await expect(panel.locator(DIRECT_TIER_ON), '开着的时候一直看得见').toContainText(uiText(LOCALE, 'agentPanelV4.permission.direct'))
+  await walk.snap('full-auto-02-direct-tier-on')
 
   // ③ 再问一次：策略替用户交给画布——一次都不出卡，供应商收到这一笔。
   const imagesBefore = walk.fixture.images.length
@@ -96,7 +89,7 @@ try {
   expect(direct.receipt(), '回执说得出是「直接生成」档批的').toContain('policy:full_auto')
   expect(await win.evaluate(() => window.__spendCardSeen), '从草稿落盘到交到为止，一次都不出卡').toBe(false)
   await expectAbsent(win.locator(FAILURES), {
-    provenBy: await proveProbe(panel.locator('[data-v4-block="auto-mode"]'), '直接生成提醒仍在面板内'),
+    provenBy: await proveProbe(panel.locator(DIRECT_TIER_ON), '面板仍停在直接生成档'),
     message: '直接生成交给画布后面板上没有失败',
   })
   await expect.poll(async () => (await shotNodes(win, projectId, direct.operationId))[0]?.node?.status,

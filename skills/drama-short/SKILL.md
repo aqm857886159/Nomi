@@ -105,6 +105,9 @@ metadata:
       summary:
         zh-CN: 做剧情类短剧/短片。当用户要把一个故事、梗概、小说片段或「深夜便利店发生了什么」这类情境做成有人物、有转折的短剧，或提到「短剧 / 微短剧 / 剧情短片 / 小说改编」时用我。
         en: Develop a story into a short film with characters and a dramatic turn.
+      creatorSummary:
+        zh-CN: "把故事梗概或小说片段做成 30–60 秒剧情短片，前 3 秒设钩子、结尾留反转或悬念。"
+        en: "Turn a story idea or excerpt into a 30–60s narrative short with a strong hook and twist."
       appliesTo:
       - text
       group:
