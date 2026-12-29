@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
+import { assertPlainDirectories, readRegularFile } from "../fileIdentity";
 import { fsyncIfDurable } from "../durability";
 import { createRunListPublisher, inProductionRunList } from "./productionRunEventTap";
 import { writeJsonFileAtomic } from "../jsonFile";
@@ -45,7 +46,7 @@ import type { PlanCandidate } from "../capabilityCore/executionContract";
 import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY, type ProjectAgentApprovalPolicy } from "../shared/agentCapabilities/capabilityApprovalPolicy";
 import { generationShotEnvelopeOf } from "../shared/generationShotEnvelope";
 import { logWarn } from "../logging/logger";
-import { isCanvasRunId, openCanvasRuns, openCanvasRunsForRecovery } from "./canvasShotRunIndex";
+import { isCanvasRunId, canvasOpenDir, openCanvasRuns, openCanvasRunsForRecovery } from "./canvasShotRunIndex";
 import { buildProductionRunDraftSummary } from "./productionRunDraftSummary";
 
 type SnapshotEnvelope = {
@@ -63,6 +64,8 @@ type CommandRecord = {
 };
 
 export type ProductionRunRepositoryDeps = {
+  /** 迁址登记前还不能信任这个项目里的任务路径。 */
+  unregistered?: true;
   projectDirResolver?: (projectId: string) => string | null;
   now?: () => string;
   randomId?: () => string;
@@ -314,11 +317,15 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
   function read(projectId: string, runId: string): ProductionRun | null {
     const dir = projectDir(projectId);
     const paths = productionRunPaths(dir, runId);
-    const eventContent = readOptionalRecord(paths.events);
-    const snapshotContent = readOptionalRecord(paths.snapshot);
+    if (deps.unregistered) assertPlainDirectories(paths.dir);
+    const readRecord = deps.unregistered
+      ? (file: string) => readRegularFile(file)?.bytes.toString("utf8") ?? null
+      : readOptionalRecord;
+    const eventContent = readRecord(paths.events);
+    const snapshotContent = readRecord(paths.snapshot);
     if (eventContent === null && snapshotContent === null) {
       // Windows can report ENOENT for both children when a file occupies the Run directory.
-      const entry = readOptional(() => fs.statSync(paths.dir));
+      const entry = readOptional(() => fs.lstatSync(paths.dir));
       if (entry && !entry.isDirectory()) throw new Error("Production run storage read failed");
       return null;
     }
@@ -657,8 +664,14 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
   function listRunsInternal(projectId: string, isolateCanvasCorruption: boolean): ProductionRun[] {
     const dir = projectDir(projectId);
     const root = productionRunsRoot(dir);
+    if (deps.unregistered) {
+      const open = canvasOpenDir(dir);
+      assertPlainDirectories(path.dirname(root), root, path.dirname(open), open);
+    }
     if (!fs.existsSync(root)) return [];
-    const runs = fs.readdirSync(root, { withFileTypes: true })
+    const entries = fs.readdirSync(root, { withFileTypes: true });
+    if (deps.unregistered && entries.some(entry => entry.isSymbolicLink())) throw new Error("Linked production run directory");
+    const runs = entries
       .filter((entry) => entry.isDirectory() && !isCanvasRunId(entry.name))
       .map((entry) => read(projectId, entry.name))
       .filter((run): run is ProductionRun => run !== null);

@@ -14,6 +14,7 @@ import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTrans
 import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import { bindWorkspaceLocations, listRegisteredWorkspaceRoots, recentWorkspacesPath } from "./workspaceRegistry";
 import { hasInFlightProductionWork } from "../backgroundLaunch";
+import { productionRunPaths } from "../productionRun/productionRunPaths";
 import { createProductionRunRepository } from "../productionRun/productionRunRepository";
 import { prepareWorkspaceRegistration } from "./workspaceRegistryRecovery";
 import { createWorkspaceProject, saveWorkspaceProject } from "./workspaceRepository";
@@ -153,7 +154,8 @@ describe("workspace folder IPC helpers", () => {
     return { base, deps, original, id, choose, evidence, manifests, copyTo };
   }
 
-  it.each(["idle", "busy", "other busy", "started during confirmation", "old returned", "cancel"] as const)(
+  it.each(["idle", "busy", "other busy", "started during confirmation", "old returned", "cancel",
+    "linked run", "linked events", "linked snapshot"] as const)(
     "checks the selected folder for production work without relaxing the global guard (%s)", async (scenario) => {
       const f = renameCase();
       const moved = f.original + "-moved";
@@ -166,6 +168,20 @@ describe("workspace folder IPC helpers", () => {
         repo.execute(projectId, "run-1", { commandId: "start", type: "run.status", expectedRevision: 0,
           payload: { status: "running" }, issuedAt: "2026-08-08T08:00:00.000Z" });
         expect(repo.list(projectId)).toMatchObject([{ status: "running" }]);
+      }
+      const linked = scenario.startsWith("linked ");
+      const paths = productionRunPaths(moved, "run-1");
+      if (linked) {
+        // Same fixture, still idle. None of these links are a trusted registration input.
+        const repo = createProductionRunRepository({ projectDirResolver: () => moved });
+        repo.create({ projectId: f.id, runId: "run-1", playbook: { name: "brand.promo", version: "1.0.0" },
+          origin: { host: "codex" }, brief: { goal: "Idle project" } });
+        const entry = scenario === "linked run" ? paths.dir : scenario === "linked events" ? paths.events : paths.snapshot;
+        const other = path.join(f.base, "outside");
+        fs.renameSync(entry, other);
+        if (entry === paths.dir) fs.symlinkSync(other, entry, "junction");
+        else if (process.platform === "win32") fs.linkSync(other, entry);
+        else fs.symlinkSync(other, entry, "file");
       }
       if (scenario === "busy") startRun(f.id, moved);
       if (scenario === "other busy") {
@@ -195,10 +211,14 @@ describe("workspace folder IPC helpers", () => {
       });
       const owner = { mainFrame: {}, isDestroyed: () => false };
       await picker.select(owner);
+      const reads = vi.spyOn(fs, "readFileSync");
       const result = await picker.open(owner, { rootPath: moved, initialize: false });
+      const names = reads.mock.calls.map(([file]) => file);
+      reads.mockRestore();
+      if (linked) expect(names).not.toContain(scenario === "linked snapshot" ? paths.snapshot : paths.events);
       const ok = scenario === "idle";
       expect(result).toEqual(ok ? { registeredOnly: true } : { canceled: true });
-      expect(questions).toBe(scenario === "busy" || scenario === "other busy" ? 0 : 1);
+      expect(questions).toBe(linked || scenario === "busy" || scenario === "other busy" ? 0 : 1);
       expect(listRegisteredWorkspaceRoots(f.deps.settingsRoot).get(f.id)).toBe(ok ? moved : f.original);
       if (!ok) expect(f.evidence()).toEqual(before);
       expect(f.manifests(moved)).toEqual(body);

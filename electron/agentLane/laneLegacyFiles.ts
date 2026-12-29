@@ -3,32 +3,11 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 // 目录 fsync 只许走 durability 的唯一实现：Windows 上 fsync 只读目录句柄会抛 EPERM，平台不支持码只在那里判一次
 // （docs/fixes/2026-09-03-windows-directory-fsync-barrier.root-cause.json；electron/durability.test.ts 的类级测试拦新副本）
 import { fsyncDirectoryIfDurable, fsyncIfDurable } from '../durability';
-import { sameFileIdentity } from '../fileIdentity';
+import { lstatIfPresent as stat, sameFileAtPath as sameIdentity, readRegularFile as readRegular } from '../fileIdentity';
 import { writeJsonFileAtomic } from '../jsonFile';
 import type { LegacyArchiveProtection } from '../shared/agentLane/laneLegacyMigrationContract';
 
 function fail(): never { throw new Error('legacy-file-identity-or-content-changed'); }
-function missing(error: unknown): boolean { return (error as NodeJS.ErrnoException).code === 'ENOENT'; }
-function stat(path: string): fs.BigIntStats | undefined {
-  try { return fs.lstatSync(path, { bigint: true }); } catch (error) { if (missing(error)) return; throw error; }
-}
-function sameIdentity(left: fs.BigIntStats, right: fs.BigIntStats | undefined): boolean {
-  return !!right && sameFileIdentity(left, right) && !right.isSymbolicLink();
-}
-function readRegular(path: string, links = 1): { bytes: Buffer; identity: fs.BigIntStats } | undefined {
-  const linked = stat(path);
-  if (!linked) return;
-  if (!linked.isFile() || linked.isSymbolicLink() || linked.nlink !== BigInt(links)) fail();
-  const fd = fs.openSync(path, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
-  try {
-    const opened = fs.fstatSync(fd, { bigint: true });
-    if (!sameIdentity(linked, opened) || !opened.isFile() || opened.nlink !== BigInt(links)) fail();
-    const bytes = fs.readFileSync(fd); const after = fs.fstatSync(fd, { bigint: true });
-    if (!sameIdentity(opened, after) || after.nlink !== BigInt(links) || after.size !== opened.size
-      || after.mtimeMs !== opened.mtimeMs || !sameIdentity(after, stat(path))) fail();
-    return { bytes, identity: after };
-  } finally { fs.closeSync(fd); }
-}
 
 /** roots are captured main-process project/userData directories, never renderer paths. */
 export function createLegacyFileAccess(inputRoots: readonly string[], protectArchive: LegacyArchiveProtection<fs.BigIntStats, Buffer>) {

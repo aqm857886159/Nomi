@@ -9,7 +9,6 @@ import { getWorkspaceRepositoryDeps } from "./runtimePaths";
 import { listRegisteredProjectIds, listRegisteredWorkspaceRoots } from "./workspace/workspaceRegistry";
 import { nativeDirectoryInstance, type WorkspaceRelocation } from "./workspace/workspaceSyncBaseline";
 import { createProductionRunRepository } from "./productionRun/productionRunRepository";
-import { productionRunsRoot } from "./productionRun/productionRunPaths";
 import { getProductionRunService } from "./productionRun/productionRunRuntime";
 import { isBackgroundDesktopLaunch } from "./productionRun/desktopLaunchIntent";
 
@@ -61,9 +60,9 @@ export function hasInFlightProductionWork(move?: WorkspaceRelocation): boolean {
     if (roots.get(id) !== prior.rootPath || fs.lstatSync(prior.rootPath, { throwIfNoEntry: false })
       || !fs.lstatSync(path.dirname(prior.rootPath)).isDirectory()
       || !instance || nativeDirectoryInstance(rootPath) !== instance) return true;
-    const runs = fs.lstatSync(productionRunsRoot(rootPath), { throwIfNoEntry: false });
-    if (runs && !runs.isDirectory()) return true;
-    const selected = createProductionRunRepository({ projectDirResolver: key => key === id ? rootPath : null });
+    const selected = createProductionRunRepository({
+      projectDirResolver: key => key === id ? rootPath : null, unregistered: true,
+    });
     for (const key of roots.keys()) {
       if ((key === id ? selected : service.repository).list(key).some(active)) return true;
     }

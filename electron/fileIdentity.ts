@@ -1,4 +1,4 @@
-import type fs from 'node:fs';
+import fs from 'node:fs';
 
 /**
  * 「还是不是同一个文件」的唯一判断。只吃 `{ bigint: true }` 的 stat：
@@ -17,4 +17,39 @@ export function sameFileIdentity(left: fs.BigIntStats, right: Pick<fs.BigIntStat
 /** 同一位置的文件是否换过，原子替换即使保留大小和修改时间也要认出来。 */
 export function fileVersionStamp(stat: fs.BigIntStats): string {
   return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
+}
+
+/** 不跟随末段链接，只有路径不存在才返回 undefined。 */
+export function lstatIfPresent(path: string): fs.BigIntStats | undefined {
+  return fs.lstatSync(path, { bigint: true, throwIfNoEntry: false });
+}
+
+/** 从已知根往下逐段验，缺目录允许，没有理由跟随链接。 */
+export function assertPlainDirectories(...paths: string[]): void {
+  for (const path of paths) {
+    const entry = lstatIfPresent(path);
+    if (entry && !entry.isDirectory()) throw new Error('Expected a directory without links');
+  }
+}
+
+export function sameFileAtPath(left: fs.BigIntStats, right: fs.BigIntStats | undefined): boolean {
+  return !!right && sameFileIdentity(left, right) && !right.isSymbolicLink();
+}
+
+/** 父目录由调用方核实。只读已验过身份的普通文件，链接数默认必须是 1。 */
+export function readRegularFile(path: string, links = 1): { bytes: Buffer; identity: fs.BigIntStats } | undefined {
+  function fail(): never { throw new Error('File identity or content changed'); }
+  const linked = lstatIfPresent(path);
+  if (!linked) return;
+  if (!linked.isFile() || linked.isSymbolicLink() || linked.nlink !== BigInt(links)) fail();
+  const fd = fs.openSync(path, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
+  try {
+    const opened = fs.fstatSync(fd, { bigint: true });
+    if (!sameFileAtPath(linked, opened) || !opened.isFile() || opened.nlink !== BigInt(links)) fail();
+    const bytes = fs.readFileSync(fd);
+    const after = fs.fstatSync(fd, { bigint: true });
+    if (!sameFileAtPath(opened, after) || after.nlink !== BigInt(links) || after.size !== opened.size
+      || after.mtimeMs !== opened.mtimeMs || !sameFileAtPath(after, lstatIfPresent(path))) fail();
+    return { bytes, identity: after };
+  } finally { fs.closeSync(fd); }
 }
