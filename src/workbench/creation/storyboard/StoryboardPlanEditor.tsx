@@ -4,8 +4,8 @@ import { deleteStoryboardRows, useStoryboardDeletionFocus, withoutStoryboardRows
 import { isCanvasTextEditingContext } from '../../generationCanvas/components/useCanvasShortcuts'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { IconMovie, IconPlayerPlay, IconPlus } from '@tabler/icons-react'
-import { WorkbenchButton } from '../../../design'
+import { IconArrowLeft, IconPlayerPlay, IconPlus } from '@tabler/icons-react'
+import { WorkbenchButton, WorkbenchIconButton } from '../../../design'
 import { parseNomiLocalAssetUrl } from '../../../media/nomiLocalAssetUrl'
 import { StoryboardBatchButton, StoryboardPlanEditorFooter } from './StoryboardPlanEditorFooter'
 import { notify } from '../../../ui/notificationPolicy'
@@ -464,16 +464,19 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
     >
       <header className="flex flex-wrap items-center justify-between gap-2 min-h-12 px-4 py-1.5 border-b border-nomi-line" data-storyboard-plan-header="true">
         <div className="flex items-center gap-2 min-w-0 grow basis-40">
-          <WorkbenchButton variant="default" className="shrink-0" size="sm" onClick={() => { setActiveStoryboardId(null); setWorkspaceMode('creation') }}>
-            {t('storyboardEditor.backToCreation')}
-          </WorkbenchButton>
-          <IconMovie size={16} stroke={1.5} className="text-nomi-ink-60 shrink-0" />
+          <WorkbenchIconButton
+            size="sm"
+            className="shrink-0"
+            icon={<IconArrowLeft aria-hidden />}
+            label={t('storyboardEditor.backToCreation')}
+            onClick={() => { setActiveStoryboardId(null); setWorkspaceMode('creation') }}
+          />
           <input
             value={plan.title}
             onChange={(event) => { const title = event.target.value; editPlan(latest => updateTitle(latest, title)) }}
             aria-label={t('storyboardEditor.titleAria')}
             placeholder={t('storyboardEditor.titlePlaceholder')}
-            className="min-w-0 max-w-[260px] text-title font-medium text-nomi-ink bg-transparent outline-none focus:bg-nomi-ink-05 rounded-nomi-sm px-1"
+            className="min-w-0 max-w-[260px] text-ellipsis focus:text-clip text-title font-medium text-nomi-ink bg-transparent outline-none focus:bg-nomi-ink-05 rounded-nomi-sm px-1"
           />
           <StoryboardShotCount writing={writing} count={plan.shots.length} />
         </div>
