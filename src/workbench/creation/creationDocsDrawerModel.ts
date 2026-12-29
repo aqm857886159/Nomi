@@ -1,11 +1,11 @@
 import { docToPlainText, type TiptapDocShape } from '../../../electron/shared/canvas/textNodeBody'
 import { isEmptyStoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
-import type { StoryboardDesign, WorkbenchDocument } from '../workbenchTypes'
+import type { STORYBOARD_DESIGN_STATUSES, StoryboardDesign, WorkbenchDocument } from '../workbenchTypes'
 import { isEmptyDocument } from './sameDocumentContent'
 import { designCommittedNow, findShotKeyframeNode, findShotNode } from './storyboard/exec/storyboardNodeBinding'
 
-export type StoryboardRowStatus = 'stale' | 'committed' | 'draft'
+export type StoryboardRowStatus = (typeof STORYBOARD_DESIGN_STATUSES)[number]
 
 const MAX_SHOT_PREVIEW_THUMBS = 5
 
@@ -15,6 +15,24 @@ export function isUntouchedStarterStoryboard(design: StoryboardDesign): boolean 
     && design.title.trim().length === 0
     && !design.committed
     && isEmptyStoryboardPlan(design.plan)
+}
+
+/**
+ * 纯函数：抽屉里当前真正视为打开的分镜方案 ID。
+ * 仅当 `activeStoryboardId` 指向未动过的起始空方案且当前不在分镜编辑器时才忽略它，
+ * 避免空白项目初始化 `activeStoryboardId = starter-*` 抢走文稿选中态或撑破空白稿纸，同时保留普通方案的选中态。
+ */
+export function resolveDocsDrawerActiveStoryboardId(
+  designsByDocumentId: Readonly<Record<string, readonly StoryboardDesign[] | undefined>>,
+  activeStoryboardId: string | null,
+  workspaceMode: string,
+): string | null {
+  if (!activeStoryboardId || workspaceMode === 'storyboard') return activeStoryboardId
+  for (const designs of Object.values(designsByDocumentId)) {
+    const match = designs?.find((design) => design.id === activeStoryboardId)
+    if (match) return isUntouchedStarterStoryboard(match) ? null : activeStoryboardId
+  }
+  return activeStoryboardId
 }
 
 /** 纯函数：抽屉里该露出的分镜方案——未动过的起始空方案不在普通列表里占一行，打开或写过后才露出。 */

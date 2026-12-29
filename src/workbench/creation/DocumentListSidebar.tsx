@@ -21,6 +21,7 @@ import {
   deriveStoryboardRowStatus,
   isDocsDrawerBlankProject,
   isUntouchedStarterStoryboard,
+  resolveDocsDrawerActiveStoryboardId,
   visibleDocStoryboardDesigns,
 } from './creationDocsDrawerModel'
 import { requestCreationEditorFocus } from './creationEditorFocus'
@@ -135,9 +136,9 @@ export default function DocumentListSidebar(): JSX.Element {
   const activeDocumentId = useWorkbenchStore((state) => state.activeDocumentId)
   const activeStoryboardId = useWorkbenchStore((state) => state.activeStoryboardId)
   const workspaceMode = useWorkbenchStore((state) => state.workspaceMode)
-  const openedStoryboardId = workspaceMode === 'storyboard' ? activeStoryboardId : null
   const canvasNodes = useGenerationCanvasStore(selectStableCanvasNodes)
   const designsByDocumentId = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
+  const openedStoryboardId = resolveDocsDrawerActiveStoryboardId(designsByDocumentId, activeStoryboardId, workspaceMode)
   const setActiveDocumentId = useWorkbenchStore((state) => state.setActiveDocumentId)
   const setActiveStoryboardId = useWorkbenchStore((state) => state.setActiveStoryboardId)
   const setWorkspaceMode = useWorkbenchStore((state) => state.setWorkspaceMode)
