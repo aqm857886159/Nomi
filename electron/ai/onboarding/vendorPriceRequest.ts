@@ -282,7 +282,7 @@ export function selectPriceRequest(
   const modeId = extractRequestModeId(original.extras)
   const mapping = selectTaskMapping(catalog.mappings, vendorKey, original.kind, selectedModel.modelKey, modeId)
   if (resolveCustomCallExecution(selectedModel, original, mapping)?.script) return null
-  if (!mapping?.create || mapping.create.process || mapping.create.multipart) return null
+  if (!mapping?.create || mapping.create.process || (mapping.create.multipart && original.kind !== 'image_edit')) return null
   const found = { vendorKey, builtinVendor: builtinVendorKeyOfKey(vendorKey), kind, vendor, model: selectedModel, operation: mapping.create }
   // 样片计费是编译事实上的只读投影：始终按执行身份选映射、准备参数，绝不借父映射替代执行映射。
   const projectSampleBilling = (req: TaskRequest): SampleBillingProjection | undefined => {
@@ -328,7 +328,10 @@ function compileSelectionOnce(selection: PriceSelection): CompiledPriceSelection
         vendor: selection.vendor,
         model: selection.model,
         request: selection.request,
-        operation: selection.operation,
+        // multipart 发送只渲染文本字段，不走 JSON 请求体变换。
+        operation: selection.operation.multipart
+          ? { ...selection.operation, body: selection.operation.multipart.fields, request_transform: undefined }
+          : selection.operation,
       })
       outcome = { ok: true, compiled, body: profileBodySnapshot(compiled.body) }
     } catch {
@@ -367,6 +370,7 @@ export function renderSelectionForSnapshot(
   snapshot: VendorPriceSnapshot,
 ): FinalPriceRequest | { reason: PriceUnknownReason } | null {
   const { vendorKey, builtinVendor, kind, vendor, model, operation, request, sampleBilling } = selection
+  if (operation.multipart) return null
   if (kind !== 'image' && kind !== 'video' && kind !== 'audio') return null
   if (kind === 'audio' && !snapshot.requestShape?.endpoints?.audio) return null
   if (!selection.filled) return { reason: 'auto-param' }
