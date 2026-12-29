@@ -42,3 +42,23 @@ export function bumpPersistRevision(state: { persistRevision: number }): void {
   state.persistRevision += 1
   canvasScopeSeq += 1
 }
+
+/** 摘除会话态（版本叠展态等），用于项目存盘、快照装载归一化、事件尾巴恢复与工作流模板保存/实例化，防止重开或模板粘贴后残留展开态。 */
+export function stripEphemeralNodeViewState<T extends { resultStackOpen?: unknown; resultStackSide?: unknown }>(node: T): T {
+  if (node.resultStackOpen === undefined && node.resultStackSide === undefined) return node
+  const { resultStackOpen: _open, resultStackSide: _side, ...persisted } = node
+  return persisted as T
+}
+
+export function stripEphemeralTemplateViewState<
+  T extends { nodes: readonly { node: { resultStackOpen?: unknown; resultStackSide?: unknown } }[] },
+>(template: T): T {
+  let changed = false
+  const nodes = template.nodes.map((entry) => {
+    const cleaned = stripEphemeralNodeViewState(entry.node)
+    if (cleaned === entry.node) return entry
+    changed = true
+    return { ...entry, node: cleaned }
+  })
+  return changed ? { ...template, nodes } : template
+}

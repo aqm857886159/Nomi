@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { projectAgentContextSnapshot } from '../shared/agentContextSnapshot'
+import { isCanvasResult, isCanvasResultId, projectAgentContextSnapshot, type CanvasResultSubject } from '../shared/agentContextSnapshot'
 import { MODEL_ANCHOR_GUIDANCE } from '../shared/agentCapabilities/availableModels'
 import type { AgentModelEntry } from '../shared/agentCapabilities/availableModels'
 import { modelCatalogReadSpec } from '../shared/agentCapabilities/modelFacingToolRegistry'
@@ -173,13 +173,34 @@ function clipAmbientField(value: unknown, maxChars = 64): string {
   return str.length > maxChars ? `${str.slice(0, maxChars - 1)}…` : str
 }
 
+// An explicit empty array is the user's ×, even if the corresponding canvas cards remain highlighted.
+export function sentCanvasSelection({ target, contextSnapshot }: Pick<LaneComposerContext, 'target' | 'contextSnapshot'>) {
+  const handles = contextSnapshot?.handles.filter(handle => handle.kind === 'canvasNode') ?? []
+  if (target?.kind !== 'canvas' && !handles.length) return undefined
+  const ids = new Set<string>(target?.kind === 'canvas'
+    ? Array.isArray(target.nodeIds) ? target.nodeIds : []
+    : handles.filter(handle => handle.intentRole === 'subject' || handle.intentRole === 'target').map(handle => handle.targetId))
+  const subjects: CanvasResultSubject[] = []
+  for (const { targetId, revision, intentRole, canvasResult } of handles) {
+    if (target?.kind !== 'canvas' || intentRole !== 'subject' || !ids.has(targetId) || !isCanvasResult(canvasResult)) continue
+    const { resultId, versionNo } = canvasResult
+    subjects.push({ targetId, revision, canvasResult: { resultId, versionNo } })
+  }
+  return { ids, subjects }
+}
+
 // Both provider input and compaction must subtract exactly the rows they show.
 export function formatLaneAmbientFocus(
   context: Pick<LaneComposerContext, 'target' | 'admissionSurface' | 'documentId' | 'contextSnapshot'>,
 ): string {
   const { target, documentId } = context
   const surface = context.admissionSurface ?? target?.kind
-  const { text, listedHandles } = projectAgentContextSnapshot(context.contextSnapshot)
+  const selectedCanvas = sentCanvasSelection(context)
+  const snapshot = context.contextSnapshot
+  const { text, listedHandles } = projectAgentContextSnapshot(selectedCanvas && snapshot ? {
+    ...snapshot, handles: snapshot.handles.filter(handle => handle.kind !== 'canvasNode'
+      || handle.intentRole !== 'subject' || selectedCanvas.ids.has(handle.targetId)),
+  } : snapshot)
   const parts: string[] = []
   if (surface) parts.push(`surface=${clipAmbientField(surface, 32)}`)
   if (documentId) parts.push(`documentId=${clipAmbientField(documentId, 64)}`)
@@ -204,10 +225,13 @@ export function formatLaneAmbientFocus(
     if (target.kind === 'canvas') {
       selected('selectedNodes', target.nodeIds, covered)
       selected('selectedGroups', target.groupIds)
+      if (selectedCanvas?.subjects.length) parts.push(
+        'Use the sent canvasResult.resultId for each versioned subject, even if currentResultId differs. If unavailable, ask the user to reselect it.',
+      )
     } else selected('selectedClips', target.clipIds, covered)
   } else if (target?.kind === 'asset') {
     selected('selectedAssets', target.assetIds)
-  } else if (target?.kind === 'canvas-result') {
+  } else if (target?.kind === 'canvas-result' && isCanvasResultId(target.resultId)) {
     parts.push(`selectedResult=${clipAmbientField(target.nodeId, 48)}/${clipAmbientField(target.resultId, 48)}`)
   } else if (target?.kind === 'document' && target.anchor && !listedHandles.some(handle =>
     handle.kind === 'document' && handle.targetId === target.documentId &&
@@ -251,7 +275,7 @@ export function formatLaneModelIndex(context: LaneComposerContext, defaults?: La
   const declaredLines = formatDeclaredDefaults(defaults, context);
   if (!lines.length && !selected && !declaredLines.length) return '';
   return [
-    '可用模型索引（完整名字: modeId[resolution]（显示名：…）；* 是默认模式，逗号并列模式共用同一档位；draft_shots 的 model 原样抄「: 」前的完整名字）：',
+    '可用模型索引（完整名字: modeId[resolution]（显示名：…）；* 是默认模式，逗号并列模式共用同一档位；add_shots、add_anchors、update_shots 的 model 原样抄「: 」前的完整名字）：',
     ...(selected ? [`text ${modelHandleOf({ modelId: selected.modelKey, vendor: selected.vendorKey })}（当前对话）`] : []),
     ...lines,
     ...MODEL_ANCHOR_GUIDANCE,

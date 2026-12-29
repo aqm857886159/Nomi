@@ -4,6 +4,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/server'
 import { LANE_MODEL_TOOL_CATALOG, LANE_DEFERRED_TOOL_CATALOG } from '../agentLane/laneToolCatalog'
 import { toPublishedJsonSchema } from '../shared/agentCapabilities/modelVisibleJsonSchema'
 import { transportSchemaFromZod } from './mcpTransportSchemaFromZod'
+import { TIMELINE_EDIT_NAME_ONLY_NOTES } from './mcpCapabilityProjection'
 import { MCP_TOOL_RESOLVER, presentTimelineRead } from './mcpToolCatalog'
 import { createMcpProtocol, createNomiMcpServer } from './mcpProtocol'
 import { createTestMcpHost } from './__tests__/mcpHostTestUtils'
@@ -24,7 +25,7 @@ describe('B6 external MCP parity', () => {
     }
     // 对外还是一整批：`plan` 从契约上的 `timelineEditPlanModelSchema` 机械派生，没有第二份字段表；应用内那几个小工具不上这一面。
     expect(Object.keys(TIMELINE_TOOLS).filter(name => !lane.some(tool => tool.name === name) || MCP_TOOL_RESOLVER.resolve(name))).toEqual([])
-    const expected = transportSchemaFromZod(timelineEditPlanModelSchema, { label: 'timelinePlan' })
+    const expected = transportSchemaFromZod(timelineEditPlanModelSchema, { label: 'timelinePlan', omitNotes: TIMELINE_EDIT_NAME_ONLY_NOTES })
     expect(actual.type).toBe('object')
     expect(actual).not.toHaveProperty('$ref')
     expect(actual.properties.plan).toEqual({ ...expected, description: '[for preview, apply] Required.' })
@@ -109,6 +110,9 @@ describe('timeline composite read', () => {
       expect(() => build({ target, ...lease, startFrame: 9, endFrame: 9 }), 'empty range').toThrow()
       expect(() => build({ target, ...lease, frame: 0 }), 'the retired single frame').toThrow()
     }
+    expect(build({ target: 'timeline', ...lease, offset: 0 })).toEqual({ ...lease, operation: 'read_timeline', offset: 0 })
+    expect(() => build({ target: 'timeline_picture', ...lease, offset: 0 }), 'offset is read_timeline only').toThrow()
+    expect(() => build({ target: 'timeline', ...lease, offset: 0, startFrame: 0 }), 'offset cannot mix with half range').toThrow()
   })
 
   it.each(['supported', 'unknown'] as const)('gives the same picture and the same findings inside and outside (%s)', async support => {

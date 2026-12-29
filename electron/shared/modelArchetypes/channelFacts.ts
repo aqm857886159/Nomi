@@ -27,17 +27,21 @@ const RESOLUTION_KEYS = new Set(['resolution', 'resolution_type', 'size', 'quali
 const AUDIO_KEYS = new Set(['audio', 'sound', 'generate_audio', 'generateAudio'])
 const RESOLUTION_TIER = /^(\d+(?:\.\d+)?)\s*([pk])$/i
 
+export function resolutionTier(value: unknown) {
+  const match = typeof value === 'string' && RESOLUTION_TIER.exec(value.trim())
+  if (!match) return undefined
+  const kilo = match[2].toLowerCase() === 'k'
+  return { weight: Number(match[1]) * (kilo ? 1000 : 1), label: match[1] + (kilo ? 'K' : 'p') }
+}
+
 export function highestResolution(values: Iterable<string>): string {
   let best = ''
   let rank = 0
   for (const value of values) {
-    const match = RESOLUTION_TIER.exec(value.trim())
-    if (!match) continue
-    const kilo = match[2].toLowerCase() === 'k'
-    const weight = Number(match[1]) * (kilo ? 1000 : 1)
-    if (weight > rank) {
-      rank = weight
-      best = match[1] + (kilo ? 'K' : 'p')
+    const tier = resolutionTier(value)
+    if (tier && tier.weight > rank) {
+      rank = tier.weight
+      best = tier.label
     }
   }
   return best
@@ -71,13 +75,16 @@ export function projectChannelFacts(archetype: ModelArchetype, vendorKey?: strin
     for (const param of mode.params) {
       const options = param.options.map(option => String(option.value))
       if (param.key === ratioKey) options.forEach(value => aspectRatios.add(value))
-      if (RESOLUTION_KEYS.has(param.key) && param.key !== ratioKey) {
-        // Size and quality are overloaded: only resolution tiers belong here, never "high" or "16:9".
-        for (const value of options) {
+      for (const option of param.options) {
+        if (option.outputResolution) {
+          resolutions.add(option.outputResolution)
+          continue
+        }
+        if (RESOLUTION_KEYS.has(param.key) && param.key !== ratioKey) {
+          const value = String(option.value)
           if (param.key.startsWith('resolution') || RESOLUTION_TIER.test(value)) resolutions.add(value)
         }
       }
-      for (const option of param.options) if (option.outputResolution) resolutions.add(option.outputResolution)
       if (param.key === 'duration' || param.key === 'duration_seconds') {
         durationSeconds = mergeChannelDuration(durationSeconds, {
           ...(param.min !== undefined && { min: param.min }), ...(param.max !== undefined && { max: param.max }),

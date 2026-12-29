@@ -3,8 +3,8 @@
 // 与 workspaceFileDrag 同构，但携带 AssetRef 的 origin 线索，便于发送链解析「传输地址」（见 assetTypes.ts 文件头 R1）。
 
 import i18n from '../../i18n'
-import { markTimelineIncomingAsset } from '../timeline/timelineDragPayload'
-import type { AssetDimensions, AssetKind, AssetOrigin, AssetRef } from './assetTypes'
+import { markTimelineIncomingAssets } from '../timeline/timelineDragPayload'
+import type { AssetDimensions, AssetKind, AssetOrigin } from './assetTypes'
 
 export const ASSET_LIBRARY_DRAG_MIME = 'application/x-nomi-asset-ref'
 
@@ -16,6 +16,7 @@ export type AssetLibraryDragPayload = {
   /** 落盘边界派生的画布预览（图片缩略 / 视频 poster）；落到画布的节点挂它而不是 renderUrl。 */
   thumbUrl?: string
   dimensions?: AssetDimensions
+  durationSeconds?: number
   origin: AssetOrigin
   dragAnchor?: {
     xRatio: number
@@ -27,13 +28,13 @@ export function serializeAssetLibraryDrag(payload: AssetLibraryDragPayload | rea
   return JSON.stringify(payload)
 }
 
-/** 从素材库拖出去。first 是选中的第一份：落到时间轴的只有它（见 parseAssetLibraryDrag）。 */
-export function startAssetLibraryDrag(data: DataTransfer, payloads: readonly AssetLibraryDragPayload[], first: AssetRef): void {
+/** 从素材库拖出去：拖几份，松手就落下几份。 */
+export function startAssetLibraryDrag(data: DataTransfer, payloads: readonly AssetLibraryDragPayload[]): void {
   data.effectAllowed = 'copy'
   data.setData(ASSET_LIBRARY_DRAG_MIME, serializeAssetLibraryDrag(payloads))
-  markTimelineIncomingAsset(data, first)
+  markTimelineIncomingAssets(data, payloads)
   // 拖到别的软件里时的那一行字：多选写“N 个素材”，单选写素材名。
-  data.setData('text/plain', payloads.length > 1 ? i18n.t('assetLibrary.dragCount', { count: payloads.length }) : first.name)
+  data.setData('text/plain', payloads.length > 1 ? i18n.t('assetLibrary.dragCount', { count: payloads.length }) : payloads[0]?.name ?? '')
 }
 
 function normalizeAssetLibraryDragItem(value: unknown): AssetLibraryDragPayload | null {
@@ -56,12 +57,16 @@ function normalizeAssetLibraryDragItem(value: unknown): AssetLibraryDragPayload 
       && Number.isFinite(Number(rawDimensions.height)) && Number(rawDimensions.height) > 0
       ? { width: Number(rawDimensions.width), height: Number(rawDimensions.height) }
       : undefined
+    const durationSeconds = typeof item.durationSeconds === 'number' && Number.isFinite(item.durationSeconds) && item.durationSeconds > 0
+      ? item.durationSeconds
+      : undefined
     return {
       kind,
       name: typeof item.name === 'string' ? item.name : '',
       renderUrl,
       ...(thumbUrl ? { thumbUrl } : {}),
       ...(dimensions ? { dimensions } : {}),
+      ...(durationSeconds !== undefined ? { durationSeconds } : {}),
       origin: item.origin as AssetOrigin,
       ...(dragAnchor ? { dragAnchor } : {}),
     }
@@ -82,8 +87,4 @@ export function parseAssetLibraryDragItems(raw: string | null | undefined): Asse
     // ignore malformed payloads
   }
   return []
-}
-
-export function parseAssetLibraryDrag(raw: string | null | undefined): AssetLibraryDragPayload | null {
-  return parseAssetLibraryDragItems(raw)[0] ?? null
 }

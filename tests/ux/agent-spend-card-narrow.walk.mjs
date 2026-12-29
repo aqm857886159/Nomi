@@ -263,11 +263,10 @@ async function runRound(walk, win, { locale, scheme, round }) {
   await expect(win.locator('html'), `${round}：界面是${scheme === 'dark' ? '暗' : '浅'}色`).toHaveAttribute('data-theme', scheme)
   const zh = locale !== 'en'
   const drafted = await present(walk, win, {
-    locale, kind: 'image',
+    locale, kind: 'image', model: IMAGE,
     shots: (tag) => [1, 2, 3].map((index) => ({
       title: zh ? `${tag} 纸船 ${index}` : `${tag} paper boat ${index}`,
       prompt: zh ? `${tag} 纸船第 ${index} 镜：雨后清晨，纸船顺着水流漂` : `${tag} paper boat shot ${index}: a rainy morning, the boat drifts downstream`,
-      taskKind: 'text_to_image', model: IMAGE,
     })),
   })
   const card = drafted.card

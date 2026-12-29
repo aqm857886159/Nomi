@@ -92,6 +92,16 @@ try {
         if (process.env.YIELD_HISTORY_FAIL_FAST === '1') throw new Error('history invariant failed')
       }
     }
+    // 停手以后样子要定住：不许在两种样子之间来回跳。
+    const flips = await current.evaluate(() => new Promise(resolve => {
+      const footer = document.querySelector('[data-yield-history] [data-node-composer-footer]')
+      const look = () => footer.innerText + '|' + [...footer.querySelectorAll('button')].map(el => Math.round(el.getBoundingClientRect().left)).join()
+      let last = look(), count = 0
+      const end = performance.now() + 300
+      const tick = () => { const now = look(); if (now !== last) { count += 1; last = now } if (performance.now() < end) requestAnimationFrame(tick); else resolve(count) }
+      requestAnimationFrame(tick)
+    }))
+    if (flips) { failures.push({ host, lang, width, flips }); console.error('FAIL', host, lang, width, `停手后又变了 ${flips} 次`) }
     console.log('CHECKED', host, lang, width)
   }
 } finally {

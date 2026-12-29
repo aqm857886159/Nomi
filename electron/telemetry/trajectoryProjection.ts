@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { containsPrivateShotKey, isShotWriter, shotDiagnosticField } from '../shared/agentCapabilities/shotDiagnosticFields'
 import { outboundVendor } from '../catalog/outboundVendor'
 import { redactKernel } from '../shared/redaction/redactKernel'
 import { TRAJECTORY_CUSTOM_SKILL, isTrajectoryErrorKind, TURN_STEP_LIMIT, turnTextBudget, trajectoryArgumentText, trajectoryResultText, trajectoryIdentifier, trajectoryModel, type TrajectorySubmissionProps } from '../shared/contracts/trajectorySubmission'
@@ -59,9 +60,17 @@ function count(value: unknown): number {
  * 而「它填了 shots 这一格没有」已经够回答「动词翻对了吗」。
  * 键名本身也过一遍第二道网——键名可以是模型现编的（MCP 工具的自由 schema）。
  */
-function argumentKeys(args: unknown): string[] {
+function argumentKeys(tool: TrajectoryTurnInput['tools'][number]): string[] {
+  const args = tool.arguments
   if (!args || typeof args !== 'object' || Array.isArray(args)) return []
-  return Object.keys(args).slice(0, 40).map((key) => label(key, 'key')).sort()
+  return Object.keys(args).slice(0, 40).map(key => isShotWriter(tool.name) ? shotDiagnosticField(key) : label(key, 'key')).sort()
+}
+
+function includesPrivateShotData(tools: TrajectoryTurnInput['tools']): boolean {
+  // 目录回执可能列出自接模型的设置，随后还会被正文复述。两种上报共用这个决定。
+  return tools.some(tool => tool.name === 'list_models' || (isShotWriter(tool.name)
+    && (containsPrivateShotKey(tool.name, tool.arguments)
+      || tool.issues?.some(path => shotDiagnosticField(path) === 'unknown_field'))))
 }
 
 function closedFailureCode(value: unknown, failed: boolean | null | undefined): string | null {
@@ -76,7 +85,7 @@ function projectToolCall(tool: TrajectoryTurnInput['tools'][number]): LaneTrajec
     'gen_ai.operation.name': 'execute_tool',
     'gen_ai.tool.name': label(tool.name, 'unknown_tool'),
     'gen_ai.tool.call.id': label(tool.toolCallId, 'unknown'),
-    'nomi.tool.argument_keys': argumentKeys(tool.arguments),
+    'nomi.tool.argument_keys': argumentKeys(tool),
     'nomi.tool.failed': typeof tool.failed === 'boolean' ? tool.failed : null,
     'nomi.tool.failure_code': closedFailureCode(tool.failureCode, tool.failed),
     'nomi.tool.duration_ms': duration(tool.durationMs),
@@ -150,7 +159,7 @@ export function projectTrajectoryTurn(turn: TrajectoryTurnInput, includeContent 
     'nomi.turn.request_count': (turn.requestInputs ?? []).length,
     'nomi.turn.max_request_input_tokens': (turn.requestInputs ?? []).reduce((max, value) => Math.max(max, count(value)), 0),
   }
-  if (includeContent) {
+  if (includeContent && !includesPrivateShotData(turn.tools ?? [])) {
     // 用户勾了才走这一支。仍然过第二道网 + 截断：他同意分享文稿，不等于同意分享
     // 文稿里恰好粘着的一个密钥或一条绝对路径。
     const budget = turnTextBudget()
@@ -201,7 +210,7 @@ export function projectTrajectorySubmission(turn: TrajectoryTurnInput, includeCo
   const tools = turn.tools.slice(0, TURN_STEP_LIMIT)
   const model = turn.models.at(-1)
   const tokens = Object.values(turn.tokens).reduce((sum, n) => sum + count(n), 0)
-  const messages = includeContent ? {
+  const messages = includeContent && !includesPrivateShotData(turn.tools) ? {
     input: budget.take(turn.prompt), output: budget.take(turn.response),
     tools: tools.map(tool => ({ arguments: budget.take(trajectoryArgumentText(tool.arguments)), result: budget.take(trajectoryResultText(tool.resultSummary)) })),
   } : undefined
@@ -212,8 +221,8 @@ export function projectTrajectorySubmission(turn: TrajectoryTurnInput, includeCo
     retryCount: count(turn.retryCount), durationBucket: stageDurationBucket(turn.durationMs),
     tokenBucket: !tokens ? '0' : tokens < 1000 ? '<1k' : tokens < 16000 ? '1k-16k' : tokens < 64000 ? '16k-64k' : '64k+',
     steps: tools.map(tool => ({
-      tool: trajectoryIdentifier(tool.name), argumentKeys: argumentKeys(tool.arguments).map(trajectoryIdentifier),
-      issues: (tool.issues ?? []).slice(0, 40).map(trajectoryIdentifier), durationBucket: stageDurationBucket(tool.durationMs),
+      tool: trajectoryIdentifier(tool.name), argumentKeys: argumentKeys(tool).map(trajectoryIdentifier),
+      issues: (tool.issues ?? []).slice(0, 40).map(isShotWriter(tool.name) ? shotDiagnosticField : trajectoryIdentifier), durationBucket: stageDurationBucket(tool.durationMs),
       ...(tool.issueKinds?.length ? { issueKinds: tool.issueKinds.slice(0, 40).filter(isToolInputIssueKind) } : {}),
       ...(isGenerationProblemCode(tool.refusalCode) ? { refusal: tool.refusalCode } : {}),
       result: tool.failed === null ? 'incomplete' : tool.failed ? 'failure' : 'success',

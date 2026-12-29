@@ -1,0 +1,33 @@
+{
+  "release": "v0.24.1",
+  "sourceCommit": "21beebc789803925e2540d1eb4bd3e6255790673",
+  "sourceTree": "a2c64fab3d3cee2c3a859c1b45c5983b48b99ef0",
+  "generator": "generators/zzProjectLibraryGen.ts.txt",
+  "placeholder": "__OLD_USER_ROOT__",
+  "settingsDir": "userData",
+  "defaultLocation": "home/Studio",
+  "offlineFolder": "offline/External Project",
+  "projects": {
+    "docs": {
+      "id": "workspace-7e13d908-061f-4f6f-abfb-b5b349fc531b",
+      "name": "Docs Project",
+      "folder": "home/Documents/Nomi Projects/Docs Project-my56ufwd-79077760",
+      "marker": "old-user-docs-project",
+      "role": "native"
+    },
+    "external": {
+      "id": "workspace-9c751453-b853-4c39-937f-a36bd77aaf5f",
+      "name": "External Project",
+      "folder": "home/Elsewhere/External Project",
+      "marker": "old-user-external-project",
+      "role": "folder"
+    },
+    "current": {
+      "id": "workspace-389fecbc-e195-46c2-8e97-a7a8d35d6a3e",
+      "name": "Studio Project",
+      "folder": "home/Studio/Studio Project-my56ug3a-fc398654",
+      "marker": "old-user-studio-project",
+      "role": "native"
+    }
+  }
+}

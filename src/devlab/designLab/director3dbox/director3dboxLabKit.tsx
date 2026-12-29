@@ -240,7 +240,7 @@ export type Director3dBoxStageProps = {
   conversation?: 'empty' | 'after-patch'
   /** 导演节点上的预演状态（「出成片」主按钮各态）。 */
   preview?: LabPreview
-  /** 可编辑：只有「出成片」各态的格子要按钮可点的样子；其余格子只读（不落盘、不登记撤销前落盘）。 */
+  /** 可编辑：空场入口和「出成片」样张要显示真实动作。其余格子保持只读。 */
   editable?: boolean
   release: () => void
 }
@@ -266,7 +266,7 @@ export function Director3dBoxStage({ locale, fixture, drive = 'none', steps = NO
     let alive = true
     driveAndSettle(drive, steps, project)
       .catch((error: unknown) => {
-        // 抛到页面层：视觉基线把 pageerror 当失败，不会拿一张没落定的图去比
+        // 抛到页面层：画面对照把 pageerror 当失败，不会拿一张没落定的图去比
         if (alive) window.setTimeout(() => { throw error })
       })
       .finally(release)

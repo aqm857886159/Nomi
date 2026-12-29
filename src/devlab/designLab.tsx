@@ -1,6 +1,6 @@
 // 设计实验室（Design Lab）—— Agent 面板的可拍板真相源。
 //
-// 2026-09-06 用户拍板：**以后 UI 交付的定义 = 「实验室截图拍板 + 视觉基线绿」**，
+// 2026-09-06 用户拍板：**以后 UI 交付以实验室截图拍板为准**（改没改到别处，由主干每天那次画面对照列出来），
 // 不再靠手写 HTML 样张与人眼对比。手写样张的问题是结构性的：样张是 HTML、实现是 React，
 // 两套代码描述同一个东西，中间靠人脑翻译，漂移必然发生。实验室把这一层删掉——
 // 屏幕上那一格就是**现役 React 组件**渲染的，喂它固定夹具数据而已。
@@ -8,7 +8,7 @@
 // 怎么开：
 //   pnpm run dev:renderer  →  http://127.0.0.1:5173/design-lab.html?screen=<屏>&state=<id>
 //   接触表（该屏所有状态平铺一图，拍板用）：        design-lab.html?screen=<屏>&contact=1
-//   单格无 chrome（接触表 iframe / 视觉基线用）：    design-lab.html?screen=<屏>&state=<id>&frame=1
+//   单格无 chrome（接触表 iframe / 画面对照用）：    design-lab.html?screen=<屏>&state=<id>&frame=1
 // 屏在 `designLab/labScreens.ts` 注册（agent-panel / editing / storyboard / host-config / settings）。
 //
 // 生产包为什么进不来：`vite build` 只吃 `index.html`（vite.config.ts 没有覆盖 rollup input），
@@ -75,7 +75,7 @@ function labUrl(next: Record<string, string | null>): string {
   return `${url.pathname}${url.search}`
 }
 
-/** 单格：只有舞台，没有任何实验室自己的 chrome——视觉基线截的就是这一格。 */
+/** 单格：只有舞台，没有任何实验室自己的 chrome——画面对照截的就是这一格。 */
 function Cell({ state }: { state: LabState }): JSX.Element {
   return (
     <div data-design-lab-shot={state.id} style={{ display: 'inline-block' }}>
@@ -287,7 +287,7 @@ declareLabCanvasInputHost(container)
 const initialBridge = window.nomiDesktop
 function mountCell(container: HTMLElement) {
   // 实验室**永远显式钉死**明暗档：App 的默认是「天黑自动暗」（按本地时间），
-  // 视觉基线要是跟着钟走，同一份代码上午绿、晚上红。默认浅色，`?scheme=dark` 手动看暗色。
+  // 画面要是跟着钟走，同一份代码上午、晚上拍出两张图。默认浅色，`?scheme=dark` 手动看暗色。
   // 状态自己也能钉（`LabState.scheme`）——暗色 token 只定义在 `:root[data-mantine-color-scheme]` 上，
   // 「暗色板」那一格必须由这里翻，组件内部翻不动（翻不动的后果是一张浅色的「暗色」基线）。
   persistColorScheme(forcedScheme === 'dark' ? 'dark' : (findLabState(screen, stateId)?.scheme ?? 'light'))
@@ -303,6 +303,8 @@ function mountCell(container: HTMLElement) {
   return root
 }
 
+// 字体先到再挂载：有的格子一挂上就点开菜单，菜单按那一刻的按钮位置落定；字体晚到，按钮挪了、菜单还在原处。
+await Promise.all(['Inter Variable', 'Fraunces Variable'].map((family) => document.fonts.load(`1em "${family}"`)))
 let root = mountCell(container)
 if (frameMode && params.get('orphan') === '1') {
   // 夹具有的自己钉语言，有的会点击并记住「以后再说」。第二轮要重新挂载并重新等 SingleState，

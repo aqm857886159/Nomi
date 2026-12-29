@@ -6,8 +6,8 @@
 // 用真档案（Z-Image 键 size、Nano Banana 2 kie 键 aspect_ratio、Veo 3.1 Runway 像素档）。
 import { describe, expect, it } from "vitest";
 
-import { ContractCompilationError, type PlanCandidate } from "./executionContract";
-import { resolvePlanPatch } from "./generationPlanPatch";
+import type { PlanCandidate } from "./executionContract";
+import { executeCanvasPlanPatchBatch, resolvePlanPatch } from "./generationPlanPatch";
 import { createModuleRegistry } from "./moduleRegistry";
 
 const capabilities = { submitIdempotency: true, query: true, reconcile: true, cancel: true };
@@ -33,6 +33,33 @@ const base = (providerId: string, modelId: string, mode: string, parameters: Rec
 const nanoBanana = (parameters: Record<string, unknown>) => base("kie", "nano-banana-2", "text_to_image", parameters);
 const revise = (baseCandidate: PlanCandidate, userPatch: Parameters<typeof resolvePlanPatch>[0]["userPatch"]) =>
   resolvePlanPatch({ baseCandidate, userPatch, registry });
+
+describe("修改前核对原供应商", () => {
+  it.each([1, 6])("%i 镜中只要一镜的供应商被删，点名这一家和原镜号，其余一格也不写", async (count) => {
+    const candidate = base("runway", "veo3.1_fast", "text_to_video", { duration: 5 });
+    const shots = Array.from({ length: count }, (_, i) => ({
+      shotId: "shot-" + (i + 1), candidate: { ...candidate, candidateId: "c-" + i,
+        ...(i === count - 1 ? { providerId: "removed-vendor" } : {}) },
+    }));
+    const current = { operationId: "op", candidate: shots[0]!.candidate, shots };
+    const before = structuredClone(current);
+    const patches = shots.map(({ shotId }) => ({ shotId, patch: { parameters: { duration: 6 } } }));
+    let applied = 0;
+    const attempt = executeCanvasPlanPatchBatch({
+      current, params: count === 1 ? patches[0]! : { patches }, registry, projectId: "p", operationId: "op",
+      now: () => "2026-12-25", resolvePatchReferences: () => [], applyPatch: () => { applied++; return current; },
+    });
+    await expect(attempt).rejects.toMatchObject({
+      code: "generation_input_invalid", problem: { code: "unknown_model" },
+      message: expect.stringContaining("removed-vendor/veo3.1_fast"),
+    });
+    const failure = await attempt.catch((error: Error) => error) as Error;
+    expect(failure.message).toContain("shot-" + count);
+    expect(failure.message).toContain("Next:");
+    expect(failure.message).not.toContain("shot-2");
+    expect([applied, current]).toEqual([0, before]);
+  });
+});
 
 describe("改草稿只改被点名的参数", () => {
   it("只改比例：清晰度 4K 留着（以前掉回 1K）；changeset 只列比例那一项", () => {
@@ -70,8 +97,14 @@ describe("改草稿只改被点名的参数", () => {
     expect(revise(veo, { parameters: { aspectRatio: "9:16" } }).normalizedPatch.parameters).toEqual({ aspect_ratio: "1080:1920", duration: 8 });
   });
 
-  it("点名的值照旧当场判：越界拒，什么都不落", () => {
-    expect(() => revise(nanoBanana({ resolution: "4K" }), { parameters: { resolution: "8K" } })).toThrow(ContractCompilationError);
+  it("写了超过上限的清晰度，落最高可用档并报告，大小写相同的档位不报换值", () => {
+    const base = nanoBanana({ resolution: "2K" });
+    const high = revise(base, { parameters: { resolution: "8K" } });
+    expect(high.normalizedPatch.parameters).toEqual({ resolution: "4K" });
+    expect(high.adjustments).toMatchObject([{ field: "resolution", requested: "8K", applied: "4K" }]);
+    const exact = revise(base, { parameters: { resolution: "4k" } });
+    expect(exact.normalizedPatch.parameters).toEqual({ resolution: "4K" });
+    expect(exact.adjustments).toBeUndefined();
   });
 
   it("换模型：原有参数里新模型不认的清掉并上报，认的留着，点名的落新模型的键", () => {

@@ -12,7 +12,7 @@ export function resolveWindowZoomShortcut(
   return null
 }
 
-/** 拦截 Chromium 整页缩放：+/- 转发给画布，Ctrl/Cmd+0 保留为应用 100% 恢复保险。 */
+/** 拦截 Chromium 整页缩放：+/- 转发给眼前那一面（画布或时间轴），Ctrl/Cmd+0 保留为应用 100% 恢复保险。 */
 export function installWindowZoomShortcuts(contents: WebContents): void {
   // Chromium 会按 origin 记住上次页面缩放；窗口首次加载强制回 100%，避免用户卡在极小界面。
   contents.once('did-finish-load', () => contents.setZoomLevel(0))
@@ -24,6 +24,6 @@ export function installWindowZoomShortcuts(contents: WebContents): void {
       contents.setZoomLevel(0)
       return
     }
-    contents.send('nomi:canvas:zoom-shortcut', shortcut === 'in' ? 1 : -1)
+    contents.send('nomi:window:zoom-shortcut', shortcut === 'in' ? 1 : -1)
   })
 }

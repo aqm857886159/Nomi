@@ -15,7 +15,7 @@ import { createDocumentPort } from './laneFixture.mjs';
 import type { NomiModelConfig } from '../../electron/shared/agentLane/laneModelConfig.js';
 import type { ApiKeyRecord } from '../../electron/catalog/secrets.js';
 
-const ARM = (process.env.EXP_ARM ?? '0') as '0' | 'A' | 'B' | 'T';
+const ARM = (process.env.EXP_ARM ?? '0') as '0' | 'A' | 'B';
 const TRIALS = Number(process.env.EXP_TRIALS ?? '20');
 const OFFSET = Number(process.env.EXP_OFFSET ?? '0');
 const BUDGET_CNY = Number(process.env.EXP_BUDGET_CNY ?? '40');
@@ -82,11 +82,6 @@ function placeAuthority(systemPrompt: string, block: string): string {
   const open = systemPrompt.indexOf(SKILL_TAG_OPEN);
   const close = systemPrompt.indexOf(SKILL_TAG_CLOSE);
   if (open < 0 || close < 0) throw new Error('EXP_SKILL_SECTION_NOT_FOUND');
-  if (ARM === 'T') {
-    const anchor = systemPrompt.indexOf('Available tools:');
-    if (anchor < 0) throw new Error('EXP_TOOL_SECTION_NOT_FOUND');
-    return systemPrompt.slice(0, anchor) + block + '\n\n' + systemPrompt.slice(anchor);
-  }
   if (ARM === 'A') return systemPrompt.slice(0, open) + block + '\n\n' + systemPrompt.slice(open);
   const end = close + SKILL_TAG_CLOSE.length;
   return systemPrompt.slice(0, end) + '\n\n' + block + systemPrompt.slice(end);
@@ -178,7 +173,7 @@ async function main() {
     const writes: Array<Record<string, unknown>> = [];
     try {
         const document = createDocumentPort(STORY);
-      let shots: Array<Record<string, unknown>> = [];
+      const shots: Array<Record<string, unknown>> = [], anchors: Array<Record<string, unknown>> = [];
       const tools = [...createDocumentLaneTools(document), ...createCanvasLaneTools({
         read: async () => ({ nodes: shots.map((s, n) => ({ id: `node-shot-${n + 1}`, kind: 'video', title: `第 ${n + 1} 镜`,
           prompt: String(s.prompt ?? ''), status: 'idle', position: { x: n * 300, y: 0 }, hasResult: false })),
@@ -186,12 +181,17 @@ async function main() {
         write: async args => { writes.push({ via: 'canvas', operation: args.operation }); return { applied: true,
           proposalId: 'exp-fixture', operation: args.operation, result: {}, reconciliation: { applied: [], skipped: [] } } as never; },
       }), ...createExtendedLaneTools({ execute: async call => {
-        const args = call.args as { operation?: string; shots?: Array<Record<string, unknown>> };
-        if (call.toolName === 'draft_shots') {
-          const incoming = Array.isArray(args.shots) ? args.shots : [];
-          if (!shots.length) shots = incoming; else incoming.forEach((s, n) => { if (shots[n]) shots[n] = { ...shots[n], ...s }; });
-          writes.push({ via: 'verb', tool: call.toolName, shotCount: incoming.length });
-          return { ok: true, result: { operationId: 'exp-draft', state: 'draft', shots: shots.map((s, n) => ({ shotId: `shot-${n + 1}`, ...s })) } };
+        const args = call.args as { operation?: string; shots?: Array<Record<string, unknown>>; anchors?: Array<Record<string, unknown>>; items?: Array<Record<string, unknown>> };
+        if (call.toolName === 'add_shots' || call.toolName === 'add_anchors' || call.toolName === 'update_shots') {
+          for (const card of args.anchors ?? []) anchors.push({ ...card, shotId: `anchor-${anchors.length + 1}` });
+          for (const shot of args.shots ?? []) shots.push({ ...shot, shotId: `shot-${shots.length + 1}` });
+          for (const item of args.items ?? []) {
+            const row = [...shots, ...anchors].find(value => value.shotId === item.shotId);
+            if (!row) return { ok: false, code: 'shot_not_found', message: String(item.shotId) };
+            Object.assign(row, item);
+          }
+          writes.push({ via: 'verb', tool: call.toolName, shotCount: args.shots?.length ?? 0 });
+          return { ok: true, result: { operationId: 'exp-draft', state: 'draft', shots: [...anchors, ...shots] } };
         }
         writes.push({ via: 'verb', tool: call.toolName });
         return { ok: true, result: args.operation === 'context'

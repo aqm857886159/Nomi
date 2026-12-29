@@ -32,7 +32,8 @@ vi.mock("electron", () => ({
 
 import { createProject, deleteProject, listProjects } from "./repository";
 import { resetLegacyDiscoveryGuard } from "../workspace/legacyProjectMigration";
-import { findRecentWorkspace } from "../workspace/workspaceRegistry";
+import { backfillWorkspaceOrigins, bindWorkspaceLocation, findRecentWorkspace } from "../workspace/workspaceRegistry";
+import { readProjectLocationSettings, writeProjectsRoot } from "../settings/projectLocationSettings";
 import { WorkspaceManifestLockBusyError, acquireWorkspaceManifestLock, releaseWorkspaceManifestLock } from "../workspace/workspaceManifestLock";
 import { isProjectTrashFailedError, projectTrashFailureReason } from "../shared/projectDeleteIntent";
 import { classifyTrashFailure } from "./projectTrash";
@@ -83,6 +84,147 @@ describe("删项目进系统回收站", () => {
     fs.renameSync(path.join(trash.dir, binned), root); // 用户在系统回收站点「还原」
     resetLegacyDiscoveryGuard(); // 模拟下次启动
     expect((await listProjects()).some((item) => item.id === project.id)).toBe(true);
+  });
+
+  it("换过项目位置后，旧位置最后一个原生项目还原到原处，重启仍能找回且不改变当前位置", async () => {
+    vi.stubEnv("NOMI_PROJECTS_DIR", "");
+    const former = path.join(projectsRoot, "以前的位置");
+    const current = path.join(projectsRoot, "现在的位置");
+    writeProjectsRoot(former);
+    const { project, root } = nativeProjectWithAsset("旧项目");
+    backfillWorkspaceOrigins(settingsRoot, former);
+    writeProjectsRoot(current);
+    const active = nativeProjectWithAsset("新项目");
+    expect(findRecentWorkspace(settingsRoot, project.id)).toMatchObject({ source: "native", nativeRootPath: former });
+    expect(path.dirname(active.root)).toBe(current);
+
+    await expect(deleteProject(project.id, "delete-files")).resolves.toEqual({ id: project.id, deleted: true });
+    expect(trash.calls).toEqual([path.resolve(root)]);
+    expect(findRecentWorkspace(settingsRoot, project.id)).toBeFalsy();
+    resetLegacyDiscoveryGuard();
+    expect((await listProjects()).map((item) => item.id)).toEqual([active.project.id]);
+
+    const [binned] = fs.readdirSync(trash.dir);
+    fs.renameSync(path.join(trash.dir, binned), root); // 只在临时目录间模拟还原
+    resetLegacyDiscoveryGuard();
+    const cards = await listProjects();
+    expect(fs.readFileSync(path.join(root, "assets", "imported", "user.png"), "utf8")).toBe("user asset");
+    expect(cards.map((item) => item.id).sort()).toEqual([project.id, active.project.id].sort());
+    expect(findRecentWorkspace(settingsRoot, project.id)).toMatchObject({ rootPath: root, source: "native", nativeRootPath: former });
+    expect(readProjectLocationSettings().projectsRoot).toBe(current);
+  });
+
+  async function trashedFromFormerRoot() {
+    vi.stubEnv("NOMI_PROJECTS_DIR", "");
+    const former = path.join(projectsRoot, "原位置");
+    const current = path.join(projectsRoot, "新位置");
+    writeProjectsRoot(former);
+    const { project, root } = nativeProjectWithAsset("曾移入回收站");
+    const neighbour = nativeProjectWithAsset("已主动移出库的邻居");
+    backfillWorkspaceOrigins(settingsRoot, former);
+    writeProjectsRoot(current);
+    await deleteProject(neighbour.project.id, "unbind");
+    await deleteProject(project.id, "delete-files");
+    expect(trash.calls).toEqual([root]);
+    return { project, root, current, neighbour, binned: path.join(trash.dir, fs.readdirSync(trash.dir)[0]) };
+  }
+
+  it("unbinding without a trash receipt cannot mark a newly reopened project as removed", async () => {
+    const { project, root } = nativeProjectWithAsset("Reopened");
+    await deleteProject(project.id, "delete-files");
+    const binned = path.join(trash.dir, fs.readdirSync(trash.dir)[0]);
+    const removing = deleteProject(project.id, "unbind");
+    fs.renameSync(binned, root);
+    bindWorkspaceLocation(settingsRoot, { id: project.id, name: "Reopened", rootPath: root,
+      origin: { source: "native", nativeRootPath: projectsRoot } });
+    await expect(removing).rejects.toThrow(/ProjectDeleteStateChangedError:/);
+    expect(findRecentWorkspace(settingsRoot, project.id)?.rootPath).toBe(root);
+    expect(fs.existsSync(path.join(root, ".nomi", "removed-from-library"))).toBe(false);
+    expect(trash.calls).toEqual([root]);
+  });
+
+  it("unbinding a pending trash receipt cannot consume a newer registration with that id", async () => {
+    const { project, current, binned } = await trashedFromFormerRoot();
+    const reopened = path.join(current, "reopened");
+    fs.cpSync(binned, reopened, { recursive: true });
+    const receipt = path.join(settingsRoot, "workspace-trash-receipts.json");
+    const before = fs.readFileSync(receipt);
+    // The unbind saw no registered folder and is awaiting the receipt lookup.
+    const removing = deleteProject(project.id, "unbind");
+    bindWorkspaceLocation(settingsRoot, { id: project.id, name: "Reopened", rootPath: reopened, origin: { source: "folder" } });
+    await expect(removing).rejects.toThrow(/ProjectDeleteStateChangedError:/);
+    expect(findRecentWorkspace(settingsRoot, project.id)).toMatchObject({ rootPath: reopened, source: "folder" });
+    expect(fs.readFileSync(receipt)).toEqual(before);
+    expect(fs.existsSync(path.join(reopened, ".nomi", "removed-from-library"))).toBe(false);
+    expect(trash.calls).toHaveLength(1);
+  });
+
+  it("只认原来的目录实例，不认同址、同号、主备字节相同的复制品，也不扫描旧位置的邻居", async () => {
+    const { project, root, binned, neighbour } = await trashedFromFormerRoot();
+    fs.cpSync(binned, root, { recursive: true });
+    resetLegacyDiscoveryGuard();
+    expect(await listProjects()).toEqual([]);
+    expect(findRecentWorkspace(settingsRoot, project.id)).toBeNull();
+    expect(fs.existsSync(neighbour.root)).toBe(true);
+    fs.renameSync(root, path.join(projectsRoot, "暂存的副本"));
+    fs.renameSync(binned, root);
+    resetLegacyDiscoveryGuard();
+    expect((await listProjects()).map(item => item.id)).toEqual([project.id]);
+    expect(findRecentWorkspace(settingsRoot, project.id)).toMatchObject({ rootPath: root });
+  });
+
+  it("移出库和已移除标记分别阻止重认，不改还原的文件", async () => {
+    const { project, root, binned } = await trashedFromFormerRoot();
+    fs.renameSync(binned, root);
+    const marker = path.join(root, ".nomi", "removed-from-library");
+    fs.writeFileSync(marker, "removed");
+    resetLegacyDiscoveryGuard();
+    expect(await listProjects()).toEqual([]);
+    expect(fs.readFileSync(marker, "utf8")).toBe("removed");
+    fs.renameSync(marker, path.join(projectsRoot, "暂存的标记"));
+    await expect(deleteProject(project.id, "unbind")).resolves.toEqual({ id: project.id, deleted: false });
+    resetLegacyDiscoveryGuard();
+    expect(await listProjects()).toEqual([]);
+    expect(fs.readFileSync(path.join(root, "assets", "imported", "user.png"), "utf8")).toBe("user asset");
+    expect(trash.calls).toHaveLength(1);
+  });
+
+  it("还原线索不留明文地址，原有同步基线缺失时也不探原目录", async () => {
+    const { root, binned, current } = await trashedFromFormerRoot();
+    fs.cpSync(binned, path.join(current, "不该占位的副本"), { recursive: true });
+    const disk = fs.readFileSync(path.join(settingsRoot, "workspace-trash-receipts.json"), "utf8");
+    expect(disk).not.toContain(path.basename(root));
+    fs.renameSync(binned, root);
+    fs.renameSync(path.join(settingsRoot, "workspace-sync-baseline.json"), path.join(settingsRoot, "基线已挪走"));
+    const probe = vi.spyOn(fs.promises, "lstat");
+    try {
+      resetLegacyDiscoveryGuard();
+      expect(await listProjects()).toEqual([]);
+      expect(probe.mock.calls.filter(([file]) => file === root)).toHaveLength(0);
+    } finally {
+      probe.mockRestore();
+    }
+  });
+
+  it("缺损的可选线索不会挡住正常项目主动移出库，也不改写那份线索", async () => {
+    const { project, root } = nativeProjectWithAsset("正常项目");
+    const receipt = path.join(settingsRoot, "workspace-trash-receipts.json");
+    fs.writeFileSync(receipt, "broken");
+    await expect(deleteProject(project.id, "unbind")).resolves.toEqual({ id: project.id, deleted: false });
+    expect(fs.readFileSync(receipt, "utf8")).toBe("broken");
+    expect(fs.existsSync(root)).toBe(true);
+    expect(trash.calls).toEqual([]);
+  });
+
+  it("当前位置有同号副本时不先占位，原件还原后只接回原件", async () => {
+    const { project, root, binned, current } = await trashedFromFormerRoot();
+    fs.cpSync(binned, path.join(current, "同号副本"), { recursive: true });
+    resetLegacyDiscoveryGuard();
+    expect(await listProjects()).toEqual([]);
+    fs.renameSync(binned, root);
+    resetLegacyDiscoveryGuard();
+    expect((await listProjects()).map(item => item.id)).toEqual([project.id]);
+    expect(findRecentWorkspace(settingsRoot, project.id)).toMatchObject({ rootPath: root });
   });
 
   it.each([

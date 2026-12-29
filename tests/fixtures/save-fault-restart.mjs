@@ -77,11 +77,20 @@ try {
     process.stdout.write(JSON.stringify({ pid: process.pid, ownerLeft: true }) + '\n')
     process.exit(0)
   }
+  const projectRoot = path.join(deps.defaultProjectsRoot, 'project')
+  const manifest = path.join(projectRoot, '.nomi', 'project.json')
+  const before = JSON.parse(fs.readFileSync(manifest, 'utf8'))
+  if (before.id !== input.id) throw new Error('unexpected restart project')
   const saved = await Promise.race([
-    saveWorkspaceProject(input.id, { payload: { text: 'fresh-process' } }, deps).finally(() => { settled = true }),
+    saveWorkspaceProject(input.id, {
+      kind: 'content', baseRevision: before.revision, expectedRootPath: projectRoot, payload: { text: 'fresh-process' },
+    }, deps).finally(() => { settled = true }),
     turnBoundExceeded,
   ])
-  const persisted = JSON.parse(fs.readFileSync(path.join(deps.defaultProjectsRoot, 'project', '.nomi', 'project.json'), 'utf8'))
+  const persisted = JSON.parse(fs.readFileSync(manifest, 'utf8'))
+  if (saved.id !== input.id || saved.revision !== before.revision + 1 || persisted.payload?.text !== 'fresh-process') {
+    throw new Error('fresh process did not commit the next content revision')
+  }
   process.stdout.write(JSON.stringify({ pid: process.pid, saved, persisted }) + '\n')
 } catch (error) {
   settled = true

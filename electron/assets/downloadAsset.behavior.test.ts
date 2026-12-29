@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   showSaveDialog: vi.fn(),
+  getPath: vi.fn(),
   hardenedFetch: vi.fn(),
   logCrash: vi.fn(),
   logBreadcrumb: vi.fn(),
@@ -18,7 +19,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("electron", () => ({
-  app: { getPath: () => "/tmp/dl" },
+  app: { getPath: mocks.getPath },
   dialog: { showSaveDialog: mocks.showSaveDialog },
 }));
 vi.mock("../hardenedFetch", () => ({ hardenedFetch: mocks.hardenedFetch }));
@@ -40,11 +41,25 @@ import { downloadAssetToDisk } from "./downloadAsset";
 beforeEach(() => {
   Object.values(mocks).forEach((m) => m.mockReset());
   mocks.hardenedFetch.mockResolvedValue({ bytes: Buffer.from([1, 2, 3, 4]) });
+  mocks.getPath.mockReturnValue("/tmp/dl");
   mocks.mkdir.mockResolvedValue(undefined);
   mocks.writeFile.mockResolvedValue(undefined);
 });
 
 describe("downloadAssetToDisk — 下载改名闪退根因修复的逻辑分支", () => {
+  it("没有系统下载目录时保留文件名，只有用户选择位置后才写出所选版本", async () => {
+    mocks.getPath.mockImplementation(() => { throw new Error("Downloads folder unavailable"); });
+    mocks.showSaveDialog.mockResolvedValueOnce({ canceled: true })
+      .mockResolvedValueOnce({ canceled: false, filePath: "/chosen/version.svg" });
+    const payload = { url: "nomi-local://asset/p/assets/generated/rain-3.svg", suggestedName: "rain" };
+    await expect(downloadAssetToDisk(payload)).resolves.toEqual({ ok: false, canceled: true });
+    expect(mocks.showSaveDialog).toHaveBeenCalledWith({ defaultPath: "rain.svg" });
+    expect(mocks.writeFile).not.toHaveBeenCalled();
+    await expect(downloadAssetToDisk(payload)).resolves.toEqual({ ok: true, path: "/chosen/version.svg" });
+    expect(mocks.writeFile).toHaveBeenCalledTimes(1);
+    expect(mocks.writeFile).toHaveBeenCalledWith("/chosen/version.svg", expect.anything());
+  });
+
   it("改名场景：写到用户改后的路径（filePath ≠ 默认名），不崩", async () => {
     mocks.showSaveDialog.mockResolvedValue({ canceled: false, filePath: "/tmp/dl/我改的名.png" });
     const r = await downloadAssetToDisk({ url: "https://x.com/a.png", suggestedName: "默认名" });

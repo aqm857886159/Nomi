@@ -1,7 +1,10 @@
 // 验收线复现入库（第3轮新行为）：真仓库、真 Run 服务、真提交出口、真派发闸；只有传输是假供应商。
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { CANVAS_TEST_PROJECT as PROJECT, setupCanvasShots, canvasTestRequest } from './canvasShotTestUtils'
-import { canvasRunIdFor, openCanvasRuns } from '../productionRun/canvasShotRunIndex'
+import { canvasRunIdFor, markCanvasRunOpen, openCanvasRuns } from '../productionRun/canvasShotRunIndex'
+import { productionRunPaths } from '../productionRun/productionRunPaths'
 import { createProductionRunService } from '../productionRun/productionRunService'
 import { observeSingleShotGeneration } from '../productionRun/singleShotGenerationObserver'
 import { blockingReason } from './canvasShotResult'
@@ -129,5 +132,34 @@ describe('I3 放手放给了谁', () => {
     console.log('REPRO I3', JSON.stringify(report))
     expect(h.observed).toEqual([[PROJECT, canvasRunIdFor('r1')]])
     expect(observedAfterWrongRelease).toEqual([]) // 记录事实：放错人时没有观察者
+  })
+})
+
+describe('recoverOrphans corruption isolation', () => {
+  it('isolates a corrupt open index in recoverOrphans while openCanvasRuns and canvasOpenRuns stay fail-closed', () => {
+    const h = setupCanvasShots()
+    const openPath = path.join(h.root, '.nomi', 'canvas-runs', 'open')
+    fs.mkdirSync(path.dirname(openPath), { recursive: true })
+    fs.writeFileSync(openPath, 'not-a-directory', 'utf8')
+    expect(() => openCanvasRuns(h.root)).toThrow()
+    expect(() => h.runs.canvasOpenRuns({ projectId: PROJECT })).toThrow()
+    expect(() => h.runs.recoverOrphans(PROJECT)).not.toThrow()
+  })
+
+  it('skips a corrupt open canvas run and still recovers a valid in-flight run', async () => {
+    const h = setupCanvasShots()
+    h.vendor.answer = async () => task('valid-task', 'queued')
+    h.vendor.poll = (taskId) => task(taskId, 'running')
+    await h.submit('node-good', 'r-good')
+    const corruptId = canvasRunIdFor('r-bad')
+    markCanvasRunOpen(h.root, corruptId, 'node-bad')
+    const corruptPaths = productionRunPaths(h.root, corruptId)
+    fs.mkdirSync(corruptPaths.dir, { recursive: true })
+    fs.writeFileSync(corruptPaths.snapshot, '{corrupt', 'utf8')
+
+    const restarted = setupCanvasShots({ root: h.root })
+    expect(() => restarted.repository.read(PROJECT, corruptId)).toThrow()
+    expect(() => restarted.runs.recoverOrphans(PROJECT)).not.toThrow()
+    expect(restarted.observed).toEqual([[PROJECT, canvasRunIdFor('r-good')]])
   })
 })

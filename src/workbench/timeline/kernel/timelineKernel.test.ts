@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { timelineOperationSchema } from '../../../../electron/shared/timeline/timelineOperations'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
 import {
   applyTimelineOperations,
@@ -107,9 +108,9 @@ describe('timeline kernel operations', () => {
     expect(validateTimeline(result.timeline).ok).toBe(true)
   })
 
-  // 默认三条轨各收一种素材，也没有任何操作能新建轨：存盘格式装不下的样子，写入时就造不出来。
+  // 声音和画面不进同一行：存盘格式装不下的样子，写入时就造不出来。
   it.each([
-    ['place onto a track that takes something else', { kind: 'place', clips: [{ clip: clip('new', 0, 30, 'image'), startFrame: 200, trackId: 'videoTrack' }] }, 'track_type_mismatch'],
+    ['place onto a track that takes something else', { kind: 'place', clips: [{ clip: clip('new', 0, 30, 'audio'), startFrame: 200, trackId: 'videoTrack' }] }, 'track_type_mismatch'],
     ['place onto a track that does not exist', { kind: 'place', clips: [{ clip: clip('new', 0, 30), startFrame: 200, trackId: 'videoTrack-2' }] }, 'track_not_found'],
     ['swap a picture for sound', { kind: 'replace', clipId: 'a', clip: clip('a', 0, 30, 'audio') }, 'replace_kind_mismatch'],
   ] as Array<[string, TimelineOperation, string]>)('refuses with a reason: %s', (_name, operation, code) => {
@@ -225,11 +226,16 @@ describe('timeline kernel operations', () => {
     expect(result.timeline.tracks[0]?.clips[0]?.audio).toMatchObject({ gainDb: -6, fadeOutFrames: 5 })
   })
 
-  it('rejects invalid transition support and overlapping audio fades before commit', () => {
+  it('accepts exactly the renderable transition choices at the operation boundary', () => {
+    const accepts = (type: string) => timelineOperationSchema.safeParse({
+      kind: 'transition', action: 'set', fromClipId: 'a', toClipId: 'b', type, durationFrames: 6,
+    }).success
+    for (const type of ['cut', 'dissolve', 'fade']) expect(accepts(type)).toBe(true)
+    for (const type of ['match_cut', 'whip_pan']) expect(accepts(type)).toBe(false)
+  })
+
+  it('rejects overlapping audio fades before commit', () => {
     const state = timeline([clip('a', 0, 30), clip('b', 30, 60)])
-    const unsupported = applyTimelineOperation(state, { kind: 'transition', action: 'set', fromClipId: 'a', toClipId: 'b', type: 'match_cut', durationFrames: 6 })
-    expect(unsupported.ok).toBe(false)
-    expect(unsupported.diagnostics[0]?.code).toBe('transition_unsupported_type')
     const overlap = applyTimelineOperation(state, { kind: 'clip-audio', clipId: 'a', audio: { fadeInFrames: 20, fadeOutFrames: 20 } })
     expect(overlap.ok).toBe(false)
     expect(overlap.diagnostics[0]?.code).toBe('clip_audio_fade_overlap')
@@ -244,9 +250,9 @@ describe('timeline kernel operations', () => {
       { kind: 'clip-framing', clipId: 'i', framing: { scale: 0.25 } },
     ])
     expect(result.ok).toBe(true)
-    expect(result.timeline.tracks[0].clips[0].framing).toEqual({ fit: 'cover', scale: 4, offsetX: -0.3, offsetY: 0.2 })
-    expect(result.timeline.tracks[2].clips[0].framing).toMatchObject({ fit: 'contain', scale: 0.25 })
-    expect(state.tracks[0].clips[0].framing).toBeUndefined()
+    expect(result.timeline.tracks[0].clips[0].framings?.['16:9']).toEqual({ fit: 'cover', scale: 4, offsetX: -0.3, offsetY: 0.2 })
+    expect(result.timeline.tracks[2].clips[0].framings?.['16:9']).toMatchObject({ fit: 'contain', scale: 0.25 })
+    expect(state.tracks[0].clips[0].framings).toBeUndefined()
   })
 
   it('rejects missing targets, empty or unsafe patches and audio framing atomically', () => {
@@ -263,6 +269,8 @@ describe('timeline kernel operations', () => {
       expect(result.timeline).toBe(state)
     }
     expect(applyTimelineOperation(state, { kind: 'text', action: 'remove', clipId: 'a' }).diagnostics[0].code).toBe('text_clip_not_found')
+    expect(applyTimelineOperation(state, { kind: 'remove', clipId: 'missing' }).diagnostics[0].code).toBe('clip_not_found')
+    // remove 认同一个选区：字幕的编号也删得掉。
     expect(applyTimelineOperation(state, { kind: 'remove', clipId: 'caption' }).timeline.textClips).toEqual([])
     expect(applyTimelineOperation(state, { kind: 'remove', clipId: 'caption-9' }).ok).toBe(false)
   })

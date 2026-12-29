@@ -1,14 +1,7 @@
 import { isLegacyCatalogMeta } from './modelIdentity'
 import { describe, expect, it } from 'vitest'
-import {
-  dedupeModelOptions,
-  deriveCanonicalModelId,
-  modelCatalogLifecycle,
-  normalizeModelLabel,
-  sortModelProviders,
-  sortModelsByCatalogLifecycle,
-  vendorTier,
-} from './modelIdentity'
+import { dedupeModelOptions, deriveCanonicalModelId, modelCatalogLifecycle, normalizeModelLabel, sortModelProviders, sortModelsByCatalogLifecycle } from './modelIdentity'
+import { vendorTier } from '../../electron/shared/contracts/vendorPreference'
 import type { ModelOption } from './models'
 
 const opt = (o: Partial<ModelOption>): ModelOption => ({ value: '', label: '', ...o })

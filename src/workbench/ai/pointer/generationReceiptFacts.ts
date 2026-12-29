@@ -5,7 +5,7 @@ import type { GenerationCanvasNode } from '../../generationCanvas/model/generati
 import { getGenerationNodeExecutionKind } from '../../generationCanvas/model/generationNodeKinds'
 import { generationPresentationOutcome, offerShots, presentationIsOpen, shotDetached } from '../../../../electron/shared/productionGenerationPresentation'
 import { productionNodeIdForShot } from '../../../../electron/shared/productionShotPhase'
-import type { V4FlowItem } from '../v4/agentPanelV4Types'
+import type { V4FlowItem, WrittenStoryboard } from '../v4/agentPanelV4Types'
 
 /** 落地 store 此刻持有的那几份 Run（渲染层不伸手进主进程的类型：形状跟着 store 走）。 */
 export type LandingRuns = ReturnType<typeof useProductionCanvasLandingStore.getState>['runs']
@@ -13,14 +13,16 @@ export type LandingRuns = ReturnType<typeof useProductionCanvasLandingStore.getS
 export type ReceiptShot = Readonly<{
   nodeId: string | undefined
   detached: boolean
+  failedBeforeSending?: true
   shotNumber?: number
   title?: string
 }>
 
 /**
  * 那一次出价交出去的几镜（按计划顺序）。「交出去的」只问宿主给回执的那一份结局（`generationPresentationOutcome`：
- * 在生成的——交到了 / 结果未知 / 还在交 / 制作流程批过且没在受理前失败——加上节点上自己拿走的），和 Agent 读到的回执同一个口径，
- * 本地不另列一份状态；没发出去、去掉了、没决定的不挂。出价还开着、找不到那个 Run、一镜都没交出去 → 空。
+ * 在生成的——交到了 / 结果未知 / 还在交 / 制作流程批过且没在受理前失败——加上节点上自己拿走的，再加受理前就失败的），
+ * 和 Agent 读到的回执同一个口径，本地不另列一份状态；去掉了、没决定的不挂。受理前失败的镜带着 `failedBeforeSending: true`，
+ * 让关掉出价后的收据仍能如实露出来，而不是悄悄渲染成空。出价还开着、找不到那个 Run、一镜都没交出去 → 空。
  * 已删节点（`detachShotNodes` 标 `canvasDetached` 并删掉 `nodeId`）照样保留在列表和分母里，避免把「1 成 1 删」误报成全成打勾；
  * 同时带上计划里的镜号与标题，供删除行继续显示原镜头名。
  * 只读落地投影缓存里的 Run（和节点上的「等你确认 / 排队中」同一份）。
@@ -30,27 +32,49 @@ export function receiptShots(runs: LandingRuns, operationId: string): readonly R
   const plan = run?.generationPlan
   if (!plan || presentationIsOpen(plan)) return []
   const outcome = generationPresentationOutcome(run)
-  const wentOut = new Set([...(outcome?.generating ?? []), ...(outcome?.takenByCanvas ?? [])])
+  const failed = new Set(outcome?.failedBeforeSending ?? [])
+  const wentOut = new Set([...(outcome?.generating ?? []), ...(outcome?.takenByCanvas ?? []), ...failed])
   const planShots = plan.shots ?? []
   return offerShots(run).flatMap<ReceiptShot>((shot) => {
     if (!wentOut.has(shot.shotId)) return []
     const nodeId = productionNodeIdForShot(run, shot.shotId)
     const detached = shotDetached(plan, shot.shotId)
     if (!nodeId && !detached) return []
-    if (!detached) return [{ nodeId, detached: false }]
+    const failureFlag = failed.has(shot.shotId) ? { failedBeforeSending: true as const } : {}
+    if (!detached) return [{ nodeId, detached: false, ...failureFlag }]
     const planIndex = planShots.findIndex((candidate) => candidate.shotId === shot.shotId)
     const title = planIndex >= 0 ? planShots[planIndex]?.title?.trim() : undefined
     return [{
       nodeId,
       detached: true,
+      ...failureFlag,
       ...(planIndex >= 0 ? { shotNumber: planIndex + 1 } : {}),
       ...(title ? { title } : {}),
     }]
   })
 }
 
+/** 在画布 / 剪辑页写出来的那几镜：这份计划此刻落在画布上的草稿卡。 */
+export function draftShotNodeIds(runs: LandingRuns, operationId: string): readonly string[] {
+  const plan = Object.values(runs).find((run) => run.generationPlan?.operationId === operationId)?.generationPlan
+  return (plan?.shots ?? []).flatMap((shot) => (shot.nodeId ? [shot.nodeId] : []))
+}
+
+/** @internal 只给测试用 */
 export function receiptShotNodeIds(runs: LandingRuns, operationId: string): readonly string[] {
-  return receiptShots(runs, operationId).flatMap((shot) => (shot.nodeId ? [shot.nodeId] : []))
+  return receiptShots(runs, operationId).flatMap((shot) => (shot.nodeId && !shot.failedBeforeSending ? [shot.nodeId] : []))
+}
+
+/** 把收据里一镜对应的画布节点折算成回执行状态：排队优先；受理前失败且节点仍空闲时记为失败，避免误报成未完成。 */
+export function receiptNodeForLine(
+  shot: ReceiptShot,
+  node: Pick<GenerationCanvasNode, 'kind' | 'status'> | undefined,
+  queued: boolean,
+): Pick<GenerationCanvasNode, 'kind' | 'status'> | undefined {
+  if (shot.detached || !shot.nodeId || !node) return undefined
+  if (queued) return { kind: node.kind, status: 'queued' }
+  if (shot.failedBeforeSending && node.status === 'idle') return { kind: node.kind, status: 'error' }
+  return node
 }
 
 export type ReceiptLine = Readonly<{
@@ -89,20 +113,37 @@ export function flowItemGenerations(item: V4FlowItem): string[] {
   return []
 }
 
-type FlowRow = { item: V4FlowItem; index: number } | { operationId: string }
+/** 同一处的写分镜（和生成一样，收起的过程行里的也算）。 */
+function flowItemStoryboards(item: V4FlowItem): WrittenStoryboard[] {
+  if (item.kind === 'tool') return item.receipt.storyboard ? [item.receipt.storyboard] : []
+  if (item.kind === 'tool-group') return item.receipts.flatMap((receipt) => (receipt.storyboard ? [receipt.storyboard] : []))
+  if (item.kind === 'process') return (item.details ?? []).flatMap((detail) => flowItemStoryboards(detail.item))
+  return []
+}
+
+type FlowRow = { item: V4FlowItem; index: number } | { operationId: string } | { storyboard: WrittenStoryboard; handedOver: boolean }
 
 /** 每轮以用户消息为界。仅移动指向组，保留所有消息原文、动作索引和组的 React 身份。 */
 export function flowWithReceipts(flow: readonly V4FlowItem[], offerId: string | undefined): FlowRow[] {
   const rows: FlowRow[] = []
   const seen = new Set<string>()
   const pending: string[] = []
+  // 一份分镜只有一条，跟着最后写它的那一回合走。
+  const lastWrite = new Map(flow.flatMap((item, index) => flowItemStoryboards(item).map(({ operationId }) => [operationId, index] as const)))
+  const generated = new Set(flow.flatMap(flowItemGenerations))
+  const written: WrittenStoryboard[] = []
   const endTurn = () => {
+    for (const storyboard of written) rows.push({ storyboard, handedOver: generated.has(storyboard.operationId) || storyboard.operationId === offerId })
+    written.length = 0
     for (const operationId of pending) rows.push({ operationId })
     pending.length = 0
   }
   flow.forEach((item, index) => {
     if (item.kind === 'user') endTurn()
     rows.push({ item, index })
+    for (const storyboard of flowItemStoryboards(item)) {
+      if (lastWrite.get(storyboard.operationId) === index && !written.some(({ operationId }) => operationId === storyboard.operationId)) written.push(storyboard)
+    }
     for (const operationId of flowItemGenerations(item)) {
       if (seen.has(operationId)) continue
       seen.add(operationId)

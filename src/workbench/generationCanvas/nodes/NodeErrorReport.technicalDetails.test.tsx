@@ -42,3 +42,28 @@ it.each(['error', 'recoverable'])('keeps expanded %s details in the compact card
     vi.unstubAllGlobals()
   }
 })
+
+it('shows readable detail title on unknown error cards instead of generic failure', async () => {
+  await i18n.changeLanguage('zh-CN')
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  const host = document.body.appendChild(document.createElement('div'))
+  Object.assign(host.style, { position: 'relative', width: '240px', height: '180px' })
+  const root = createRoot(host)
+  const message = '模型返回了不支持的输出格式'
+  try {
+    await act(async () => root.render(<MantineProvider env="test">
+      <NodeErrorReport message={message} onRetry={vi.fn()} />
+    </MantineProvider>))
+    const card = host.querySelector('[role="alert"]')!
+    expect(card.getAttribute('aria-label')).toContain(message)
+    expect(card.textContent).toContain(message)
+    expect(card.textContent).not.toContain(i18n.t('generationCommon.observability.error.unknown.reason'))
+    expect(card.querySelector('pre')).toBeNull()
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})

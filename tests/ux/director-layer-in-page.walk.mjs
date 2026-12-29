@@ -373,8 +373,7 @@ const closeDirectorIfOpen = async () => {
   if (!(await directorEditor().count())) return
   const proof = await proveDirectorOpen()
   await win.locator('[data-testid="director-exit"]').first().click({ timeout })
-  await win.locator('[data-confirm-dialog-confirm]').first().click({ timeout })
-  await expectDirectorGone('退出确认后导演层卸载', proof)
+  await expectDirectorGone('点返回后导演层卸载', proof)
 }
 
 // 对照：没开导演台时点顶栏 Nomi 入口，输入框拿没拿到焦点（外壳自己的行为；开了导演台以后点入口必须和它一致，不能更差）
@@ -633,6 +632,9 @@ await section('4b-record', async () => {
   const finishButton = hud.getByRole('button', { name: uiText(locale, 'director.camera.finishRecording') }).first()
   await recordButton.click({ timeout })
   await finishButton.waitFor({ state: 'visible', timeout })
+  await win.getByTestId('director-exit').first().click({ timeout })
+  await win.getByText(uiText(locale, 'director.editor.finishRecordingFirst'), { exact: true }).first().waitFor({ state: 'visible', timeout })
+  check('4b.record-stays', '录制中点返回，仍能完成这次运镜', (await editorVisible()) && (await finishButton.isVisible()), '', E.exitOnTop)
   // 切去创作、过一会儿再回生成（录制要是在后台继续，钮会一直是「完成录制」）
   await modeButton('creation').click({ timeout })
   await win.waitForFunction(() => document.querySelector('[data-workspace-mode]')?.getAttribute('data-workspace-mode') === 'creation', null, { timeout })
@@ -703,52 +705,28 @@ await section('5b-dialogs', async () => {
   await enterDirectorView(win)
 })
 
-// ═══ 小节 6：退出路径（← 和 Esc → 确认框在最上面 → 退出）、两个节点先后打开 ═══════════════
+// ═══ 小节 6：返回键和 Esc 直接回画布，焦点还给入口；两个节点先后打开 ═══════════════
 await section('6-exit', async () => {
-  const confirmOnTop = () => win.evaluate(`(() => {
-    ${REGION_SOURCE}
-    const surface = document.querySelector('[data-confirm-dialog-surface]')
-    if (!surface || surface.getClientRects().length === 0) return null
-    const b = box(surface)
-    const el = document.elementFromPoint(b.x + b.w / 2, b.y + b.h / 2)
-    return { inDialog: Boolean(el && surface.contains(el)), box: b }
-  })()`)
-  // 导演台这会儿开着：先证探针测得到它，后面「卸载了」的断言才有基线
-  const exitProof = await proveDirectorOpen()
-  // ← 退出
-  await win.locator('[data-testid="director-exit"]').first().click({ timeout })
-  await win.locator('[data-confirm-dialog-surface]').first().waitFor({ state: 'visible', timeout })
-  const arrow = await confirmOnTop()
-  check('6.arrow-confirm', '点 ← 弹出退出确认，确认框在导演层和 Agent 之上', Boolean(arrow?.inDialog), JSON.stringify(arrow), E.exitOnTop)
-  // 文案不变：确认框的标题 / 正文 / 按钮都取自词典（用 textContent，不吃 CSS 的大小写变换；标题在 Mantine 模态的头里、在 surface 之外，所以读 root）
-  const confirmText = await win.locator('[data-confirm-dialog]').first().evaluate((element) => element.textContent ?? '')
-  const copyKeys = ['director.editor.exitConfirmTitle', 'director.editor.exitConfirmMessage', 'director.editor.exitConfirmOk']
-  const missingCopy = copyKeys.filter((key) => !confirmText.includes(uiText(locale, key)))
-  check('6.copy-exit-confirm', '退出确认框的标题 / 正文 / 确认钮取自词典（文案不变）', missingCopy.length === 0, missingCopy.length ? `缺 ${missingCopy.join('、')}；框内文字：${confirmText.slice(0, 120)}` : '', E.copy)
-  await shot('exit-confirm')
-  await win.locator('[data-confirm-dialog-cancel]').first().click({ timeout })
-  await win.locator('[data-confirm-dialog-surface]').first().waitFor({ state: 'hidden', timeout })
-  check('6.cancel-stays', '确认框点取消：导演台还开着', await editorVisible(), '', E.exitOnTop)
-  // Esc 退出（焦点放回导演台里，Esc 走壳的捕获期监听）
-  await win.locator('[data-testid="director-viewport"]').first().click({ position: { x: 30, y: 30 }, force: true })
-  // Esc 归属链：模式 → 清工具 + 选择 → 退机位视角 → 退出确认；最多按四下，每下之后看一眼确认框
-  let escPresses = 0
-  while (escPresses < 4 && !(await win.locator('[data-confirm-dialog-surface]').first().isVisible().catch(() => false))) {
-    await win.keyboard.press('Escape')
-    escPresses += 1
-    await win.waitForTimeout(250)
-  }
-  await win.locator('[data-confirm-dialog-surface]').first().waitFor({ state: 'visible', timeout: 3000 }).catch(() => undefined)
-  check('6.esc-confirm', `Esc 归属链走完（按了 ${escPresses} 下）→ 弹出退出确认`, await win.locator('[data-confirm-dialog-surface]').first().isVisible().catch(() => false), '', E.exitOnTop)
-  await win.locator('[data-confirm-dialog-confirm]').first().click({ timeout })
-  const unmounted = await expectDirectorGone('确认后导演层卸载', exitProof).then(() => true, () => false)
-  check('6.exit', '确认后导演层卸载（降到 0 之后还持续没有，不是此刻恰好没看见）', unmounted, '', E.exitOnTop)
-  // 再开一次（同一个节点）：页格里始终最多一层
+  const arrowProof = await proveDirectorOpen()
+  const arrow = win.getByTestId('director-exit').first()
+  const label = await arrow.getAttribute('aria-label')
+  check('6.copy-exit', '返回键有对应语言的无障碍名称', label === uiText(locale, 'director.editor.exit'), String(label), E.copy)
+  await arrow.click({ timeout })
+  await expectDirectorGone('只点一次返回键就卸载导演层', arrowProof)
+  const noConfirm = async () => !(await win.locator('[data-confirm-dialog-surface]').first().isVisible())
+  check('6.arrow-exit', '点返回直接回到画布，未留下确认框', await noConfirm(), '', E.exitOnTop)
+  await shot('exit-back-to-canvas')
   await openDirector()
   check('6.reopen', '再进导演台：页格里恰好一层', (await measure()).editorInDom === 1, '', E.exitOnTop)
-  await win.locator('[data-testid="director-exit"]').first().click({ timeout })
-  await win.locator('[data-confirm-dialog-confirm]').first().click({ timeout })
-  await expectDirectorGone('再退出后导演层卸载', exitProof)
+  const escProof = await proveDirectorOpen()
+  // 新 store 初始是自由视角、移动工具开启。第一下收工具，第二下退出。
+  await directorEditor().first().focus()
+  await win.keyboard.press('Escape')
+  check('6.esc-tool', '首个 Esc 只收工具，导演台仍在', (await editorVisible()) && (await noConfirm()), '', E.exitOnTop)
+  await win.keyboard.press('Escape')
+  await expectDirectorGone('第二次 Esc 直接卸载导演层', escProof)
+  const opener = win.locator(`[data-node-id="${directorId}"] [data-testid="director-node-open"]`).first()
+  check('6.esc-exit', 'Esc 回到原节点的进入按钮，无需确认', (await noConfirm()) && (await opener.evaluate((element) => element === document.activeElement)), '', E.exitOnTop)
   // 第二个导演台节点先后打开
   // 经加节点条建第二个导演台节点（应用把它放进视口、渲染并量过尺寸；直接 addNode 到视口外的位置它不会渲染，「适应视图」也会漏掉它），再把同一份工程写进去
   // 前面把 Agent 浮窗拖到了画布中间，正好盖住底部的加节点条（浮窗在画布之上是对的）：收起，加节点条才点得到
@@ -768,9 +746,10 @@ await section('6-exit', async () => {
   await win.locator('[data-testid="director-editor"]').first().waitFor({ state: 'visible', timeout })
   const second = await measure()
   check('6.second-node', '第二个导演台节点先后打开：页格里恰好一层且 = 页格', second.editorInDom === 1 && sameRect(second.editor, second.cell), '', E.fillsCell)
+  const secondProof = await proveDirectorOpen()
   await win.locator('[data-testid="director-exit"]').first().click({ timeout })
-  await win.locator('[data-confirm-dialog-confirm]').first().click({ timeout })
-  await expectDirectorGone('第二个导演台退出后卸载', exitProof)
+  await expectDirectorGone('第二个导演台退出后卸载', secondProof)
+  check('6.second-focus', '第二个导演台只归还自己的入口焦点', await secondOpen.evaluate((element) => element === document.activeElement), '', E.exitOnTop)
 })
 
 // ═══ 小节 7：全景查看器（同类）══════════════════════════════════════════════════════════════

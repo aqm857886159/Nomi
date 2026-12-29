@@ -136,7 +136,8 @@ describe('P5 E1 采纳回执', () => {
     expect(landedCheck.mock.calls).toHaveLength(initialChecks)
     expect(proposalIsLanded(outcome.proposal, useWorkbenchStore.getState().timeline)).toBe(true)
     lastToastAction().onAction?.()
-    expect(useWorkbenchStore.getState().timeline).toEqual(baseline)
+    // 撤销只退内容：看到多大不跟着退。
+    expect(useWorkbenchStore.getState().timeline).toEqual(withTimelineView(baseline, { scale: 8.88 }))
   })
 
   it('expires an adoption receipt when undo and redo revisit the same content with a new head', async () => {

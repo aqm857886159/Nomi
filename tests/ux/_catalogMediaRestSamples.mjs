@@ -12,6 +12,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import ffmpegPath from 'ffmpeg-static'
 import { clickOrFail, expect, expectHidden, expectVisible } from './_assert.mjs'
+import { uploadThroughPlus } from './_composerPlus.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { readProject } from './agent-runtime-walk-support.mjs'
 import { UI_LOCALES, uiText } from './full-walk/invariants.mjs'
@@ -99,7 +100,6 @@ export function viduSampleWireReceipt(entries) {
 
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const composerOf = (win, nodeId) => win.locator(`[data-node-id="${nodeId}"] .generation-canvas-v2-node__composer`).first()
-const PICKER = '[data-testid="asset-picker"]'
 
 /** 底栏方式菜单里那一行的可见名字（中英两轨都认）。 */
 export function sampleModeRadioName(sample) {
@@ -143,26 +143,15 @@ export function writeSampleReferenceFiles(sample, directory) {
 }
 
 /**
- * 经生成框「+」→ 选择器 → 上传，一张一张真放进去（首尾帧：「+」落到第一个空格，先首帧后尾帧；参考：进参考数组；
- * 文生方式下：接成画布输入，节点换成图生）。每放一张，生成框里的小图 +1 才放下一张。`referencesFirst` 的样本在挑型号之前调它（prepareRelayVideo 的 beforeModelPick）。
+ * 经生成框「+」→ 上传，一张一张真放进去（首尾帧：「+」落到第一个空格，先首帧后尾帧；参考：进参考数组，字里也多一枚头像；
+ * 文生方式下：节点换成图生）。每放一张，生成框里的小图 +1 才放下一张。`referencesFirst` 的样本在挑型号之前调它（prepareRelayVideo 的 beforeModelPick）。
  */
 export async function uploadSampleReferences({ win, prepared, sample, files }) {
   const references = sample.references ?? []
   if (!references.length) return
   const composer = composerOf(win, prepared.nodeId)
-  const tiles = composer.locator('[data-asset-tile]')
   for (const reference of references) {
-    const before = await tiles.count()
-    // 有参考行时「+」是参考行那一个；文生方式下没有参考行，「+」是生成框的输入入口（放进来的图接成画布输入，节点随之换成图生）。
-    const rowAdd = composer.locator('[data-reference-add-entry]').first()
-    const add = (await rowAdd.count()) ? rowAdd : composer.locator('[data-asset-add-tile]').first()
-    await clickOrFail(add, `生成框的「+」（放 ${reference.slot}）`)
-    const picker = win.locator(PICKER).first()
-    await expectVisible(picker, `「+」打开选择器（放 ${reference.slot}）`)
-    await picker.locator('input[type="file"]').setInputFiles(files[reference.file])
-    await expect.poll(() => tiles.count(), { message: `上传 ${reference.file} 后生成框里的小图 +1`, timeout: stationTimeout({ operations: 2 }) }).toBe(before + 1)
-    if (await win.locator(PICKER).first().isVisible().catch(() => false)) await win.keyboard.press('Escape')
-    await expectHidden(win.locator(PICKER).first(), '选择器收起', stationTimeout({ operations: 1 }))
+    await uploadThroughPlus(composer, files[reference.file], `生成框的「+」（放 ${reference.slot}）`)
   }
 }
 

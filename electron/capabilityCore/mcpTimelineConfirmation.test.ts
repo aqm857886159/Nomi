@@ -111,6 +111,16 @@ describe('capabilityCore/mcpTimelineConfirmation', () => {
     expect(invocations[0]?.options).toEqual({ planConfirmed: true })
   })
 
+  it('asks about putting a kept version back, not about undoing the last change', async () => {
+    const { dependencies } = harness({ supported: true, confirmed: true, action: 'accept' })
+    const askedForVersion = expect.objectContaining({ message: desktopT('timeline.goBack.message') })
+    const undo = (changeId: string) => handleTimelineEditConfirmation({ ...applyRequest, args: { operation: 'undo' }, built: { operation: 'undo', leaseHandle: 'lease-a', changeId } }, dependencies)
+    await undo('timeline:v1:receipt-1')
+    expect(dependencies.elicitBooleanConfirm).not.toHaveBeenCalledWith(askedForVersion, undefined)
+    await undo('version:v1:20261227T044012Z-0a1b2c3d4e5f6071')
+    expect(dependencies.elicitBooleanConfirm).toHaveBeenLastCalledWith(askedForVersion, undefined)
+  })
+
   it('does not gate preview, and does not gate other tools', async () => {
     const { dependencies, replies, invocations } = harness({ supported: true, confirmed: true, action: 'accept' })
 
@@ -134,7 +144,7 @@ describe('which timeline edits run without a human answer', () => {
     { id: 'frame-1', kind: 'image', categoryId: 'shots', meta: { storyboardKeyframe: true } },
     { id: 'frame-of-deleted-shot', kind: 'image', categoryId: 'shots', meta: { storyboardKeyframe: true } },
     { id: 'music-1', kind: 'audio', categoryId: 'shots' },
-    { id: 'character-1', kind: 'image', categoryId: 'characters' },
+    { id: 'character-1', kind: 'image', categoryId: 'cast' },
     { id: 'sheet-1', kind: 'image', categoryId: 'shots', meta: { referenceSheet: true } },
   ]
   const edges = [

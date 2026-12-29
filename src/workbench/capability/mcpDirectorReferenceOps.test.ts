@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { canvasWriteResultSchema } from '../../../electron/shared/agentCapabilities/canvasWrite'
+import { MAX_CANVAS_TEXT_NODE_CHARACTERS } from '../../../electron/shared/agentCapabilities/canvasRead'
 import { SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
 import { executeCanonicalCanvasPlanPatch } from './canonicalCanvasPlanPatch'
 import type { ProjectExecutionContext } from '../project/projectCanvasReadSurface'
@@ -13,7 +14,7 @@ import { DIRECTOR_PROJECT_META_KEY } from '../generationCanvas/nodes/director/mo
 import { createDirectorStore } from '../generationCanvas/nodes/director/model/directorStore'
 import { abandonPendingCanvasWrite } from '../generationCanvas/events/canvasWriteBoundary'
 import { clearHistory } from '../generationCanvas/events/canvasPatchHistory'
-import { resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasToolCall'
+import { resetClientIdRegistry } from '../generationCanvas/agent/clientIdRegistry'
 import { useWorkbenchStore } from '../workbenchStore'
 
 // 收据存储在主进程（IPC）；这里换成记账的替身，同 canvasWriteTarget.integration.test.ts。
@@ -108,6 +109,29 @@ describe('MCP canvas operations that used to be unrouted, in the renderer', () =
     expect(result).toMatchObject({ applied: true, operation: 'tidy_canvas' })
     expect(canvasWriteResultSchema.safeParse(result).success, 'the renderer result must satisfy the MCP output schema').toBe(true)
     expect(receipts.commits).toHaveLength(1)
+  })
+
+  it('returns only the changed target body to a reader, never on append, no-op or write-only calls', async () => {
+    const [node] = generationCanvasTools.create_nodes([
+      { kind: 'text', title: 'private title', prompt: '', position: { x: 0, y: 0 } },
+      { kind: 'text', title: 'other', prompt: 'private neighbour', position: { x: 300, y: 0 } },
+    ])
+    let seq = 0
+    const write = (text: string, mode: 'replace' | 'append' = 'replace', read = true) =>
+      executeCanonicalCanvasPlanPatch({ ...hostRequest({ operation: 'set_node_text', nodeId: node.id, text, mode }, 'r' + ++seq),
+        returnReplacedText: read })
+    expect(await write('手写第一行')).not.toHaveProperty('replacedText')
+    expect(await write('手写第一行')).not.toHaveProperty('replacedText')
+    expect(await write('第二行', 'append')).not.toHaveProperty('replacedText')
+    const replaced = await write('新正文')
+    expect(replaced).toMatchObject({ replacedText: '手写第一行\n第二行', affectedNodeIds: [node.id] })
+    expect(JSON.stringify(replaced)).not.toMatch(/private title|private neighbour|bodyHash|bodyText/)
+    expect(await write('只写', 'replace', false)).not.toHaveProperty('replacedText')
+    const prefix = '字'.repeat(MAX_CANVAS_TEXT_NODE_CHARACTERS - 1)
+    expect(await write(prefix + '尾巴')).toMatchObject({ replacedText: '只写' })
+    const clipped = await write('下一次')
+    expect(clipped).toMatchObject({ replacedText: prefix + '…', replacedTextTruncated: true })
+    expect(JSON.stringify(clipped)).not.toContain('尾巴')
   })
 
   it('set_node_text writes the body of a text node and refuses a non-text node', async () => {

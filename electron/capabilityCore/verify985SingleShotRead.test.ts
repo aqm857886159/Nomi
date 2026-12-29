@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createModuleRegistry } from "./moduleRegistry";
-import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from "./mcpGenerationTools";
+import { createGenerationPlanningHandler } from "./mcpGenerationTools";
+import { createInMemoryGenerationOperationStore } from "./mcpGenerationOperationMemoryStore";
 import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION, type ProjectLeaseV2 } from "./projectLease";
 import { createPiGenerationTransportAdapterForTest as createPiGenerationTransportAdapter } from "./generationPlanning.testkit";
 import { withFixedCatalog } from "./generationFixedCatalog.testkit";
@@ -63,7 +64,7 @@ function candidate(overrides: Record<string, unknown> = {}) {
   };
 }
 
-describe("V-3b: preflight candidate read on a SINGLE-shot draft (what draft_shots with one plain shot creates)", () => {
+describe("V-3b: preflight candidate read on a SINGLE-shot draft (what add_shots with one plain shot creates)", () => {
   it("readShotCandidateFacts on a real single-shot operation", async () => {
     const handler = createGenerationPlanningHandler(withFixedCatalog({ registry, operations: createInMemoryGenerationOperationStore(), now: () => "2026-08-23T00:00:00.000Z" }));
     const created = await handler({ capability: "create", params: { candidate: candidate() }, lease });

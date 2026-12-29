@@ -1,31 +1,54 @@
 {
-  "name": "项目名（改名只有一个主人，内容保存不写名字）",
+  "name": "项目名（手动改名优先，系统默认名允许剧本命名一次）",
   "subject": "project.name",
   "lifecycle": "project-data",
   "authority_kind": "writer",
-  "trust_domain": "renderer",
+  "trust_domain": "main",
   "fact_kind": "value-object",
   "migration_status": "converged",
   "owner": {
-    "path": "src/workbench/project/projectPersistenceService.ts",
-    "symbol": "renameProjectAndPersist"
+    "path": "electron/workspace/workspaceRepository.ts",
+    "symbol": "saveWorkspaceProject"
   },
   "write_api": [
     {
-      "path": "src/workbench/project/projectPersistenceService.ts",
-      "symbol": "renameProjectAndPersist"
-    },
-    {
       "path": "electron/workspace/workspaceRepository.ts",
       "symbol": "saveWorkspaceProject"
+    },
+    {
+      "path": "electron/workspace/workspaceProjectWrite.ts",
+      "symbol": "stageWorkspaceWrite"
+    },
+    {
+      "path": "electron/shared/projectNaming.ts",
+      "symbol": "projectNameAfterSave"
+    },
+    {
+      "path": "src/workbench/project/projectRepository.ts",
+      "symbol": "renameLocalProject"
+    },
+    {
+      "path": "src/workbench/library/localProjectStore.ts",
+      "symbol": "renameLocalProject"
     },
     {
       "path": "src/workbench/project/projectRepository.ts",
       "symbol": "saveProjectRecord"
     }
   ],
-  "forbidden_derivations": [],
+  "forbidden_derivations": [
+    {
+      "symbol": "renameProjectAndPersist",
+      "kind": "definition",
+      "why": "顶栏改名曾在改名后另存一次内存正文，可能覆盖刚收到的结果。"
+    },
+    {
+      "symbol": "renameProjectAndPersist",
+      "kind": "reference",
+      "why": "项目库与顶栏通过同一改名命令提交，禁止再调用整存旧稿的入口。"
+    }
+  ],
   "allowed_consumers": [],
   "since": "2026-10-07",
-  "notes": "自动保存只拥有 payload 等渲染层内容；名字、创建时间、封面风格、种子键、项目身份都以盘上现值为准（桌面端内容保存连 name 字段都不发，主进程 saveWorkspaceProject 在清单锁内取现值）。docs/fixes/2026-10-07-autosave-keeps-rename.root-cause.json 改名入口：顶栏 renameProjectAndPersist；项目库走 renameLocalProject（projectRepository / localProjectStore 同名包装）。 saveLocalProject / saveWorkspaceProject 是内容保存边界：签名与记录里不带 name，名字沿用盘上现值。"
+  "notes": "桌面项目库和顶栏共用 renameLocalProject。saveWorkspaceProject 接收有明确意图的保存命令，在项目队列和清单锁内由 stageWorkspaceWrite 核对原实例和所见原名。改名只更新名称及提交元数据，撤销还须对应原操作、提交版本和写后指纹。正文与视角不能指定项目名。只有创建时带 autoName 的项目可由 projectNameAfterSave 根据新剧本命名一次，手动改名或首次有效命名即清除标记。无标记的旧项目保留原名。无桌面桥的预览在写入前核对当前记录。"
 }

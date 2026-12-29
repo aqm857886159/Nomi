@@ -8,9 +8,7 @@ import {
   projectDomainProblem,
   type DomainProblemIdentity,
   type GenerationErrorActions,
-  type NomiWireCode,
-  type ProviderQuotePlacement,
-  type UnchangedResend,
+  type NomiWireCode, type ProviderQuotePlacement, type UnchangedResend,
 } from './errorTaxonomyDomains'
 
 export {
@@ -20,13 +18,10 @@ export {
   projectDomainProblem,
   TIKHUB_ERROR_KINDS,
   PROJECT_TRASH_FAILURE_REASONS,
-  GENERATION_PROBLEM_CODE_LIST,
-  ADMISSION_REJECTION_CODES,
   isToolHintCode,
   isDomainWireCode,
   SAFE_CANVAS_READ_CODES,
   POLICY_CODES,
-  PUBLIC_ERROR_CODES,
   CLOSED_TRAJECTORY_TOOL_FAILURE_CODES,
   EXISTING_CONNECTION_ERROR_CODES,
 } from './errorTaxonomyDomains'
@@ -45,6 +40,7 @@ export type {
   TikhubErrorKind,
   ProjectTrashFailureReason,
   GenerationProblemCode,
+  JianyingFailureCode,
   AdmissionRejectionCode,
   ToolHintCode,
   PublicToolCode,
@@ -205,6 +201,7 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
     case 'aspect-ratio-unsupported':
     case 'outbound-blocked-credential-origin':
     case 'credential-redirect':
+    case 'network-not-ready':
     case 'output-unreadable':
     case 'submission-unknown':
     case 'output-retrieval-failed':

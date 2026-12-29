@@ -18,13 +18,13 @@ import {
 
 type KeyCell = { name: string; input: { key: string; metaKey?: boolean; shiftKey?: boolean }; canvas: string; timeline: string | null }
 
-/** timeline：时间轴上这个键对应的动作；null = 时间轴本来就没绑（Cmd+A / Cmd+V 只归画布）。 */
+/** timeline：时间轴上这个键对应的动作；null = 时间轴本来就没绑（Cmd+V 只归画布）。 */
 const KEYS: readonly KeyCell[] = [
   { name: 'Delete', input: { key: 'Delete' }, canvas: 'delete', timeline: 'remove-selection' },
   { name: 'Backspace', input: { key: 'Backspace' }, canvas: 'delete', timeline: 'remove-selection' },
   { name: 'Cmd+Z', input: { key: 'z', metaKey: true }, canvas: 'undo', timeline: 'undo' },
   { name: 'Cmd+Shift+Z', input: { key: 'z', metaKey: true, shiftKey: true }, canvas: 'redo', timeline: 'redo' },
-  { name: 'Cmd+A', input: { key: 'a', metaKey: true }, canvas: 'selectAll', timeline: null },
+  { name: 'Cmd+A', input: { key: 'a', metaKey: true }, canvas: 'selectAll', timeline: 'select' },
   { name: 'Cmd+V', input: { key: 'v', metaKey: true }, canvas: 'paste', timeline: null },
 ]
 const TIMELINES = ['generation-timeline', 'preview-timeline'] as const
@@ -32,7 +32,8 @@ const TIMELINES = ['generation-timeline', 'preview-timeline'] as const
 function host(active = true): Element {
   const element = {
     isConnected: true,
-    closest: (selector: string) => selector.includes('="false"') ? (active ? null : element) : element,
+    closest: (selector: string) => selector.includes('="menu"') ? null : selector.includes('="false"') ? (active ? null : element) : element,
+    contains: (target: unknown) => target === element,
   }
   return element as unknown as Element
 }
@@ -112,7 +113,7 @@ function pressTimeline(key: KeyCell, surface: Element): { effects: string[]; pre
   const unregister = registerTimelineHistoryShortcut(() => surface, () => effects.push('undo'), () => effects.push('redo'))
   dispatchHistoryShortcut(event)
   unregister()
-  dispatchTimelineShortcut(event, { hasSelection: true, hasPrimaryClip: true, hasSelectedTextClip: false, splitMode: false }, (action) => { effects.push(action.type) }, surface)
+  dispatchTimelineShortcut(event, { hasSelection: true, hasPrimaryClip: true, splitMode: false, hasPlayer: true }, (action) => { effects.push(action.type) }, surface)
   return { effects, prevented: event.defaultPrevented }
 }
 
@@ -133,6 +134,8 @@ describe('模态关着（正向格）：同样的键真的有效果', () => {
     expect(pressCanvas(key).effects).toEqual([key.canvas])
   })
   it.each(timelineKeys)('$surface / $name', (key) => {
+    // 删除键会直接改片子：最近一次按下得在这一面。
+    pointerTracker()(timelines[key.surface])
     expect(pressTimeline(key, timelines[key.surface]).effects).toEqual(key.timeline ? [key.timeline] : [])
   })
   it('列表和预览的面是活的', () => {
@@ -160,6 +163,7 @@ describe('整窗模态开着：工作区面什么都不接', () => {
     expect(pressCanvas(KEYS[0]).effects).toEqual([])
     layer.close()
     expect(pressCanvas(KEYS[0]).effects).toEqual(['delete'])
+    pointerTracker()(timelines['generation-timeline'])
     expect(pressTimeline(KEYS[0], timelines['generation-timeline']).effects).toEqual(['remove-selection'])
   })
 })
@@ -194,6 +198,7 @@ describe('嵌套（设置里再开确认框）', () => {
 
 describe('只盖画布那一格的层（灯箱）', () => {
   it.each(KEYS)('$name：画布不接；格子外的时间轴还能接', (key) => {
+    pointerTracker()(timelines['generation-timeline'])
     openLayer(cell)
     expect(pressCanvas(key).effects).toEqual([])
     expect(pressTimeline(key, timelines['generation-timeline']).effects).toEqual(key.timeline ? [key.timeline] : [])
@@ -237,6 +242,7 @@ describe('只盖画布那一格的层（灯箱）', () => {
     expect(shortcutSurfaceMayHandle(timelines['generation-timeline'])).toBe(true)
   })
   it('灯箱之上再开整窗确认框：时间轴也不接了', () => {
+    pointerTracker()(timelines['generation-timeline'])
     openLayer(cell)
     const confirm = openLayer()
     expect(pressTimeline(KEYS[0], timelines['generation-timeline']).effects).toEqual([])

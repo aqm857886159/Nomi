@@ -1,10 +1,9 @@
-import { registerHistoryShortcut, workspaceInputSurfaceIsActive } from '../shortcutSurface'
-import { isTimelineShortcutEditingTarget } from '../timeline/timelineShortcuts'
+import { registerHistoryShortcut, workspaceInputSurfaceIsActive, isShortcutTextTarget } from '../shortcutSurface'
 import { createStore } from 'zustand/vanilla'
 import { temporal } from 'zundo'
 import type { TimelineReceipt } from '../../../electron/shared/agentCapabilities/timelineWrite'
-import type { EditingPanelLayout } from '../preview/panelLayout'
-import type { KernelTimeline } from '../timeline/kernel/timelineSavedForm'
+import type { EditingLayoutNow } from '../preview/panelLayout'
+import type { KernelTimeline, UnreadTimelineContent } from '../timeline/kernel/timelineSavedForm'
 
 export type TimelineAgentUndoMetadata = Readonly<{
   projectId: string
@@ -34,7 +33,7 @@ export function mergeAgentTurn(head: TimelineAgentUndoMetadata | undefined, next
   return { ...next, beforeRevision: head.beforeRevision, mergedChangeIds: changesOf(head) }
 }
 
-type Frame<T> = { value?: T; metadata?: TimelineAgentUndoMetadata }
+type Frame<T> = { value?: T; metadata?: TimelineAgentUndoMetadata; unread?: UnreadTimelineContent | null }
 export type HistoryDirection = 'undo' | 'redo'
 
 let targetSequence = 0
@@ -55,11 +54,29 @@ function createSessionHistory<T>(limit: number) {
       if (metadata) for (const id of changesOf(metadata)) discarded.set(id, changesOf(metadata))
     }
   }
-  function sync(value?: T, metadata?: TimelineAgentUndoMetadata) {
+  function sync(value?: T, metadata?: TimelineAgentUndoMetadata, unread?: UnreadTimelineContent | null) {
     const present = sessionFrameStore.getState()
-    if (present.value === value && present.metadata === metadata) return
+    if (present.value === value && present.metadata === metadata && present.unread === unread) return
     journal.getState().pause()
-    try { sessionFrameStore.setState({ value, metadata }, true) } finally { journal.getState().resume() }
+    try { sessionFrameStore.setState({ value, metadata, unread }, true) } finally { journal.getState().resume() }
+  }
+  function travelFrame(
+    current: T,
+    direction: HistoryDirection,
+    discardRedo = false,
+    currentUnread?: UnreadTimelineContent | null,
+  ): { value: T; unread?: UnreadTimelineContent | null } | undefined {
+    const history = journal.getState()
+    if (!(direction === 'undo' ? history.pastStates : history.futureStates).length) return
+    activate()
+    const present = sessionFrameStore.getState()
+    const unread = currentUnread !== undefined ? currentUnread : present.unread
+    // 现值要带着它那一步的记录走，否则撤销再重做之后认不出是哪一次改动。
+    sync(current, present.metadata, unread)
+    history[direction]()
+    if (discardRedo) { discardRedoFrames(); journal.setState({ futureStates: [] }) }
+    const landed = sessionFrameStore.getState()
+    return landed.value === undefined ? undefined : { value: landed.value, unread: landed.unread }
   }
   return {
     activate,
@@ -85,12 +102,23 @@ function createSessionHistory<T>(limit: number) {
       const changeIds = metadata ? changesOf(metadata) : discarded.get(changeId)
       return changeIds ? { state: 'undone', changeIds } : undefined
     },
-    record(before: T, after: T, options: { metadata?: TimelineAgentUndoMetadata; target?: boolean } = {}) {
+    record(
+      before: T,
+      after: T,
+      options: {
+        metadata?: TimelineAgentUndoMetadata
+        target?: boolean
+        beforeUnread?: UnreadTimelineContent | null
+        afterUnread?: UnreadTimelineContent | null
+      } = {},
+    ) {
       if (options.target !== false) activate()
       const { metadata } = options
+      const beforeUnread = 'beforeUnread' in options ? options.beforeUnread : sessionFrameStore.getState().unread
+      const afterUnread = 'afterUnread' in options ? options.afterUnread : beforeUnread
       discardRedoFrames()
-      sync(before, metadata)
-      sessionFrameStore.setState({ value: after, metadata: undefined }, true)
+      sync(before, metadata, beforeUnread)
+      sessionFrameStore.setState({ value: after, metadata: undefined, unread: afterUnread }, true)
     },
     /** 不新增一步：把栈顶那一步的记录换掉，现值换成 after。撤销仍回到那一步之前。 */
     amend(after: T, metadata: TimelineAgentUndoMetadata) {
@@ -99,26 +127,20 @@ function createSessionHistory<T>(limit: number) {
       activate()
       discardRedoFrames()
       journal.setState(state => ({ pastStates: [...state.pastStates.slice(0, -1), { ...top, metadata }], futureStates: [] }))
-      sync(after)
+      sync(after, undefined, sessionFrameStore.getState().unread)
     },
+    travelFrame,
     travel(current: T, direction: HistoryDirection, discardRedo = false): T | undefined {
-      const history = journal.getState()
-      if (!(direction === 'undo' ? history.pastStates : history.futureStates).length) return
-      activate()
-      // 现值要带着它那一步的记录走，否则撤销再重做之后认不出是哪一次改动。
-      sync(current, sessionFrameStore.getState().metadata)
-      history[direction]()
-      if (discardRedo) { discardRedoFrames(); journal.setState({ futureStates: [] }) }
-      return sessionFrameStore.getState().value
+      return travelFrame(current, direction, discardRedo)?.value
     },
     checkpoint(current: T) {
       // zundo 2.3 mutates the outgoing array during eviction and travel.
       const { pastStates, futureStates } = journal.getState()
       const previousTarget = lastTarget
-      const { metadata } = sessionFrameStore.getState()
+      const { metadata, unread } = sessionFrameStore.getState()
       const saved = { pastStates: [...pastStates], futureStates: [...futureStates] }
       return () => {
-        sync(current, metadata)
+        sync(current, metadata, unread)
         lastTarget = previousTarget
         journal.setState(saved)
       }
@@ -137,10 +159,13 @@ export function createTimelineHistory() {
     gestureBase(token = gesture?.token) { return gesture && gesture.token === token ? (isLive() ? gesture.base : null) : undefined },
     /** 拖动当中画布换了产物或删了节点：按下之前的那一份也跟着改，接着拖不会把它盖回去。 */
     rebaseGesture(change: (base: KernelTimeline) => KernelTimeline) { if (gesture && isLive()) gesture.base = change(gesture.base) },
-    capture(base: KernelTimeline) {
+    travelWithUnread(current: KernelTimeline, direction: HistoryDirection, currentUnread?: UnreadTimelineContent | null) {
+      return history.travelFrame(current, direction, false, currentUnread)
+    },
+    capture(base: KernelTimeline, unread?: UnreadTimelineContent | null) {
       if (gesture?.base === base && isLive()) return gesture.token
       const restore = history.checkpoint(base)
-      history.record(base, base)
+      history.record(base, base, unread !== undefined ? { beforeUnread: unread } : undefined)
       const token = Symbol('timeline gesture')
       gesture = { token, base, restore, head: history.entries.pastStates.at(-1)! }
       return token
@@ -157,7 +182,7 @@ export function createTimelineHistory() {
     },
   })
 }
-export const createLayoutHistory = () => createSessionHistory<EditingPanelLayout>(20)
+export const createLayoutHistory = () => createSessionHistory<EditingLayoutNow>(20)
 
 type PreviewHistory = {
   editingPanelHistory: ReturnType<typeof createLayoutHistory>
@@ -170,7 +195,7 @@ export function registerPreviewLayoutHistoryShortcut(host: { current: Element | 
     const { editingPanelHistory, timelineHistory } = read()
     return workspaceInputSurfaceIsActive(host.current) && editingPanelHistory.lastTarget > timelineHistory.lastTarget
   }, (direction, event) => {
-    if (isTimelineShortcutEditingTarget(event.target)) return false
+    if (isShortcutTextTarget(event.target)) return false
     // Layout is undo-only. Its redo chord must not reach the timeline.
     if (direction === 'undo') read().undoEditingPanelLayout()
   })

@@ -1,0 +1,124 @@
+{
+  "aliasBoundInput": {
+    "operation": "apply_edit_plan"
+  },
+  "alsoCovers": null,
+  "contractId": "timeline.write",
+  "description": "Patch clip length, audio or framing (only supplied fields change). New length trims/extends the end; use swap_clip_media to change footage.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "items": [
+          {
+            "clipId": "c1",
+            "durationFrames": 90,
+            "ripple": true
+          },
+          {
+            "clipId": "c2",
+            "gainDb": -12
+          }
+        ]
+      },
+      "when": "Cut one clip to 3 seconds and turn another down:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "timeline",
+  "mcpGuidelines": [
+    "Use integer frames at the timeline fps for all positions and durations."
+  ],
+  "mcpTransportFields": null,
+  "name": "set_clip_properties",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "items": {
+        "description": "In order",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "clipId": {
+              "description": "Clip id (read_timeline)",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "durationFrames": {
+              "description": "New length (frames)",
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "fadeInFrames": {
+              "description": "Fade-in frames",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "fadeOutFrames": {
+              "description": "Fade-out frames",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "fit": {
+              "description": "Contain the whole image or cover the frame.",
+              "enum": [
+                "contain",
+                "cover"
+              ],
+              "type": "string"
+            },
+            "gainDb": {
+              "description": "Gain dB (0=as recorded)",
+              "type": "number"
+            },
+            "muted": {
+              "description": "Mute audio",
+              "type": "boolean"
+            },
+            "offsetX": {
+              "description": "Frame widths right of center.",
+              "type": "number"
+            },
+            "offsetY": {
+              "description": "Frame heights below center.",
+              "type": "number"
+            },
+            "ripple": {
+              "description": "Shift later clips",
+              "type": "boolean"
+            },
+            "scale": {
+              "description": "Zoom relative to fit.",
+              "maximum": 4,
+              "minimum": 0.25,
+              "type": "number"
+            },
+            "trimStartFrames": {
+              "description": "Trim frames from start (negative extends)",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "clipId"
+          ],
+          "type": "object"
+        },
+        "maxItems": 64,
+        "minItems": 1,
+        "type": "array"
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "type": "object"
+  }
+}

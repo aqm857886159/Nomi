@@ -498,8 +498,8 @@ describe('遥测告知口径与 T8 承诺对账', () => {
       fields: { action: ['检查更新、下载、安装', 'update checks, downloads and installs'], result: ['成没成功', 'succeeded'], class: ['失败原因类别', 'failure reason category'], code: ['失败原因类别', 'failure reason category'] },
     },
     'agent.tool.failed': {
-      samples: [{ toolName: 'run_generation', failureCode: 'timeout', attempt: 2, breakerTripped: false, modelClass: 'builtin', reason: undefined }],
-      fields: { toolName: ['哪个工具', 'which tool'], failureCode: ['失败类别', 'failure category'], attempt: ['第几次重试', 'which retry'], breakerTripped: ['连续失败后是否被拦下', 'whether repeated failures got it blocked'], modelClass: ['内置的还是自己接的', 'built in or one you connected'], reason: ['失败类别和原因分类', 'the failure category and reason category'] },
+      samples: [{ toolName: 'run_generation', failureCode: 'timeout', attempt: 2, breakerTripped: false, modelClass: 'builtin', reason: undefined, field: undefined }],
+      fields: { toolName: ['哪个工具', 'which tool'], failureCode: ['失败类别', 'failure category'], attempt: ['第几次重试', 'which retry'], breakerTripped: ['连续失败后是否被拦下', 'whether repeated failures got it blocked'], modelClass: ['内置的还是自己接的', 'built in or one you connected'], reason: ['失败类别和原因分类', 'the failure category and reason category'], field: ['内置字段名', 'built-in field name'] },
     },
     'agent.turn.completed': {
       samples: [
@@ -541,7 +541,7 @@ describe('遥测告知口径与 T8 承诺对账', () => {
       samples: [
         {
           model: 'gpt-5.5',
-          steps: [{ tool: 'draft_shots', argumentKeys: ['angle'], issues: ['camera.angle'], durationBucket: 'lt-1s', problem: { class: 'user', code: 'laneTool.tool_arguments_invalid' }, result: 'failure' }],
+          steps: [{ tool: 'add_shots', argumentKeys: ['angle'], issues: ['camera.angle'], durationBucket: 'lt-1s', problem: { class: 'user', code: 'laneTool.tool_arguments_invalid' }, result: 'failure' }],
           outcome: 'completed',
           retryCount: 1,
           durationBucket: '1-5s',
@@ -579,7 +579,7 @@ describe('遥测告知口径与 T8 承诺对账', () => {
         expect(isTelemetryProps(sample, name), `${name} 样例不合法：${JSON.stringify(sample)}`).toBe(true)
         for (const key of Object.keys(sample)) seen.add(key)
       }
-      const optional = new Set(name === 'agent.tool.failed' ? ['reason'] : [])
+      const optional = new Set(name === 'agent.tool.failed' ? ['reason', 'field'] : [])
       expect([...seen].sort(), name).toEqual(Object.keys(entry.fields).filter((key) => !optional.has(key) || seen.has(key)).sort())
       for (const [field, [zh, en]] of Object.entries(entry.fields)) {
         expect(zhSettings.general.telemetry.detail, `${name}.${field}`).toContain(zh)

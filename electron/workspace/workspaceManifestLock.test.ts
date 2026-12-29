@@ -61,6 +61,45 @@ describe("workspace manifest lock", () => {
     releaseWorkspaceManifestLock(acquired);
   });
 
+  // 2026-12-26：异步取锁先把锁落盘，隔几个 await 才登记「我正拿着」；这中间另一处来取，会把它当本进程的残留拆掉，
+  // 先来的那次就报「项目身份读不出来」（首次一口气拖进几张图、导入撞上自动保存）。
+  it("does not let another caller in this process take a lock that is still being acquired", async () => {
+    const root = makeTempDir();
+    const rename = fs.promises.rename.bind(fs.promises);
+    const rival: { outcome?: unknown } = {};
+    vi.spyOn(fs.promises, "rename").mockImplementation(async (from, to) => {
+      await rename(from, to);
+      if (String(to) !== lockDir(root) || "outcome" in rival) return;
+      try {
+        rival.outcome = tryAcquireWorkspaceManifestLock(root, { ownerId: "rival", randomId: () => "nonce-rival" });
+      } catch (error) {
+        rival.outcome = error;
+      }
+    });
+
+    const acquired = await acquireWorkspaceManifestLock(root, { ownerId: "first", randomId: () => "nonce-first" });
+
+    expect(rival.outcome).toBeInstanceOf(WorkspaceManifestLockBusyError);
+    expect(acquired.owner.ownerId).toBe("first");
+    releaseWorkspaceManifestLock(acquired);
+  });
+
+  it("frees the lock at once when the acquire itself fails after publishing", async () => {
+    const root = makeTempDir();
+    const rename = fs.promises.rename.bind(fs.promises);
+    const spy = vi.spyOn(fs.promises, "rename").mockImplementation(async (from, to) => {
+      await rename(from, to);
+      if (String(to) === lockDir(root)) fs.mkdirSync(path.join(path.dirname(lockDir(root)), "manifest-transaction.quarantine-x"));
+    });
+    await expect(acquireWorkspaceManifestLock(root, { ownerId: "first", randomId: () => "nonce-failed" })).rejects.toThrow(WorkspaceManifestLockLostError);
+    spy.mockRestore();
+    fs.rmdirSync(path.join(path.dirname(lockDir(root)), "manifest-transaction.quarantine-x"));
+
+    const next = tryAcquireWorkspaceManifestLock(root, { ownerId: "next", randomId: () => "nonce-next" });
+    expect(next.owner.ownerId).toBe("next");
+    releaseWorkspaceManifestLock(next);
+  });
+
   it("never steals a live owner based on elapsed time", () => {
     const root = makeTempDir();
     const held = tryAcquireWorkspaceManifestLock(root, {

@@ -9,7 +9,7 @@
 
 /**
  * 模型面 / 宿主面上「比例」的**语义键**——不是任何一家供应商的参数名。
- * `draft_shots` 的 `shots[].aspectRatio` 投影成宿主候选里的 `parameters.aspectRatio`，
+ * `add_shots` 的 `aspectRatio` 投影成宿主候选里的 `parameters.aspectRatio`，
  * 宿主在看得见所选模式参数表的那一处把它翻成真实键（`size` / `aspect_ratio` / `ratio` …）。
  * 名字与 `{w}:{h}` 格式照 Vercel AI SDK `generateImage({ aspectRatio })`。
  */
@@ -93,25 +93,24 @@ function greatestCommonDivisor(left: number, right: number): number {
   return a || 1;
 }
 
+/** 约分后的 `W:H`（`2560×1440` → `16:9`）。 */
+function reducedRatio(size: WidthHeight): string {
+  const decimals = Math.max(
+    String(size.width).split('.')[1]?.length ?? 0,
+    String(size.height).split('.')[1]?.length ?? 0,
+  );
+  const scale = 10 ** decimals;
+  const width = Math.round(size.width * scale);
+  const height = Math.round(size.height * scale);
+  const gcd = greatestCommonDivisor(width, height);
+  return `${width / gcd}:${height / gcd}`;
+}
+
 /** 两个 W:H / named bucket 是否代表同一个约分后的比例；不改供应商原值。 */
 export function sameAspectRatio(left: unknown, right: unknown): boolean {
   const leftSize = widthHeightOf(left);
   const rightSize = widthHeightOf(right);
-  if (!leftSize || !rightSize) return false;
-  const reduced = (size: WidthHeight): readonly [number, number] => {
-    const decimals = Math.max(
-      String(size.width).split('.')[1]?.length ?? 0,
-      String(size.height).split('.')[1]?.length ?? 0,
-    );
-    const scale = 10 ** decimals;
-    const width = Math.round(size.width * scale);
-    const height = Math.round(size.height * scale);
-    const gcd = greatestCommonDivisor(width, height);
-    return [width / gcd, height / gcd];
-  };
-  const [leftWidth, leftHeight] = reduced(leftSize);
-  const [rightWidth, rightHeight] = reduced(rightSize);
-  return leftWidth === rightWidth && leftHeight === rightHeight;
+  return leftSize !== null && rightSize !== null && reducedRatio(leftSize) === reducedRatio(rightSize);
 }
 
 export function isAutoOptionValue(value: unknown): boolean {
@@ -299,20 +298,24 @@ export function resolveAspectRatioChoice(
   return sameRatio.length === 0 ? notOffered() : pickBySize(sameRatio, drift);
 }
 
+/** 像素尺寸各家写法不一（`1024x1024` / `1024*1024` / `1024:1024`），认控件和对档位时统一读成 `W:H`；供应商原值另留。 */
+function geometryValue(value: unknown): unknown {
+  const geometry = readAspectRatioGeometry(value);
+  return geometry ? `${geometry.width}:${geometry.height}` : value;
+}
+
+const readableControl = (control: AspectRatioControlLike): AspectRatioControlLike => ({ ...control,
+  defaultValue: geometryValue(control.defaultValue),
+  options: control.options.map(option => ({ ...option, value: geometryValue(option.value) })),
+});
+
 /** 宿主语义匹配：几何必须完全一致；复用既有同档选择，保留供应商原值。 */
 export function resolveAspectRatioGeometryChoice(
   requested: string,
   controls: readonly AspectRatioControlLike[],
   current: Readonly<Record<string, unknown>> = {},
 ): AspectRatioChoice {
-  const geometryValue = (value: unknown): unknown => {
-    const geometry = readAspectRatioGeometry(value);
-    return geometry ? `${geometry.width}:${geometry.height}` : value;
-  };
-  const projected = controls.map(control => ({ ...control,
-    defaultValue: geometryValue(control.defaultValue),
-    options: control.options.map(option => ({ ...option, value: geometryValue(option.value) })),
-  }));
+  const projected = controls.map(readableControl);
   const eligible = projected.filter(control => isRatioControl(control.options));
   if (eligible.length === 0) return { ok: false, reason: "no_ratio_control" };
   if (eligible.length > 1) return { ok: false, reason: "ambiguous", keys: eligible.map(control => control.key) };
@@ -336,6 +339,47 @@ export function resolveAspectRatioGeometryChoice(
   if (choice.ok) return { ...choice, value: restore(choice.value) };
   if (choice.reason === "several_sizes") return { ...choice, candidates: choice.candidates.map(restore) };
   return choice.reason === "not_offered" ? { ...choice, allowedValues: original.options.map(option => option.value) } : choice;
+}
+
+function smallestSize(values: readonly unknown[]): unknown {
+  const area = (value: unknown) => {
+    const size = readAspectRatioGeometry(value);
+    return size ? size.width * size.height : Infinity;
+  };
+  return values.reduce((a, b) => area(a) <= area(b) ? a : b);
+}
+
+/** 说的比例落到了哪一档；`nearest` = 没有这一档，用的是同方向里最接近的。 */
+export type LandedAspectRatio =
+  | Readonly<{ ok: true; key: string; value: unknown; nearest: boolean }>
+  | Exclude<AspectRatioChoice, { ok: true } | { reason: "several_sizes" }>;
+
+/**
+ * 说的比例 → 这个模式真能发的那一档。宿主准入和分镜 / 画布落地共用这一个：有这一档就用；同一比例有几档分辨率、
+ * 判不出要哪档取最小；没有这一档取**同方向**里最接近的（21:9 → 16:9）。横的绝不落成竖的或方的，同方向一档都没有才落不下。
+ */
+export function landAspectRatio(
+  requested: string,
+  controls: readonly AspectRatioControlLike[],
+  current: Readonly<Record<string, unknown>> = {},
+): LandedAspectRatio {
+  const land = (value: string, nearest: boolean): LandedAspectRatio => {
+    const choice = resolveAspectRatioGeometryChoice(value, controls, current);
+    if (choice.ok) return { ...choice, nearest };
+    return choice.reason === "several_sizes" ? { ok: true, key: choice.key, value: smallestSize(choice.candidates), nearest } : choice;
+  };
+  const exact = land(requested, false);
+  const wanted = readAspectRatioGeometry(requested);
+  if (exact.ok || exact.reason !== "not_offered" || !wanted) return exact;
+  const target = wanted.width / wanted.height;
+  const [closest] = exact.allowedValues.flatMap((value) => {
+    const size = readAspectRatioGeometry(value);
+    const ratio = size && size.width / size.height;
+    // 像素档按约分后的比例再挑一次，好走同一套「和当前那一档同档」；比例档就是它自己。
+    return size && ratio && Math.sign(ratio - 1) === Math.sign(target - 1)
+      ? [{ name: isPixelSize(size) ? reducedRatio(size) : String(value), distance: Math.abs(ratio - target) }] : [];
+  }).sort((a, b) => a.distance - b.distance);
+  return closest ? land(closest.name, true) : exact;
 }
 
 /**
@@ -394,10 +438,15 @@ export function aspectRatioParameter(
   return undefined;
 }
 
-/** 这个模式唯一的比例控件的键；没有、或不止一个 → undefined（不挑一个）。 */
+/** 这个模式唯一的比例控件的键；没有、或不止一个 → undefined（不挑一个）。界面分组用：`1024x1024` 这种写法在界面上是尺寸，不算比例。 */
 export function aspectRatioControlKey(controls: readonly AspectRatioControlLike[]): string | undefined {
   const ratioControls = controls.filter((control) => isRatioControl(control.options));
   return ratioControls.length === 1 ? ratioControls[0]!.key : undefined;
+}
+
+/** 这个模式里定画面形状的那个控件的键：比例、像素尺寸都算（选 `1440x2560` 就是选了竖屏）。分镜读写画幅、落地都认它。 */
+export function shapeControlKey(controls: readonly AspectRatioControlLike[]): string | undefined {
+  return aspectRatioControlKey(controls.map(readableControl));
 }
 
 /**
@@ -406,17 +455,16 @@ export function aspectRatioControlKey(controls: readonly AspectRatioControlLike[
  */
 const ASPECT_RATIO_INTENT_KEYS = [ASPECT_RATIO_SEMANTIC_KEY, "aspect_ratio"] as const;
 
-/** 一份参数把比例意图落到这个模式上的结果：落上了 / 这个模式没有这个比例（如实缺席）/ 本来就没写比例。 */
+/** 一份参数把比例意图落到这个模式上的结果：有这一档 / 没有这一档、用了最接近的 / 这个模式落不下（如实缺席）/ 本来就没写比例。 */
 export type AspectRatioPlacement = Readonly<{
   parameters: Record<string, unknown>;
-  outcome: "placed" | "unsupported" | "none";
+  outcome: "placed" | "nearest" | "unsupported" | "none";
 }>;
-
 
 /**
  * 分镜 / 画布落地那一层用的：把参数里的比例意图（语义槽）翻成这个模式的真实比例键与选项值。
- * 判据就是 `resolveAspectRatioChoice`（宿主翻译同一份）：写法与某档同串 → 那一档；像素档按同档挑；
- * 这个模式没有比例选择或没有这一档 → `unsupported`，语义槽从参数里拿掉（诚实缺席，不发一个供应商不认的键）。
+ * 写法与某档同串 → 那一档；像素档按同档挑；再不行交给宿主同一个 `landAspectRatio`（几何相等的、同方向最接近的）。
+ * 这个模式没有画幅可选、或同方向一档都没有 → `unsupported`，语义槽从参数里拿掉（诚实缺席，不发一个供应商不认的键）。
  * 语义槽恰好就是这个模式的真实键（Nano Banana 2 kie 的 `aspect_ratio`）时，合法值原样留着。
  */
 export function placeAspectRatio(
@@ -426,20 +474,31 @@ export function placeAspectRatio(
   const intentKey = ASPECT_RATIO_INTENT_KEYS.find((key) => typeof parameters[key] === "string" && (parameters[key] as string).trim());
   if (!intentKey) return { parameters: { ...parameters }, outcome: "none" };
   const requested = (parameters[intentKey] as string).trim();
-  const key = aspectRatioControlKey(controls);
+  const key = shapeControlKey(controls);
   const out: Record<string, unknown> = { ...parameters };
   for (const intent of ASPECT_RATIO_INTENT_KEYS) if (intent !== key) delete out[intent];
   if (!key) return { parameters: out, outcome: "unsupported" };
   const control = controls.find((candidate) => candidate.key === key)!;
   if (control.options.some(({ value }) => Object.is(value, requested))) return { parameters: { ...out, [key]: requested }, outcome: "placed" };
   const choice = resolveAspectRatioChoice(requested, controls, parameters);
-  if (!choice.ok) {
-    delete out[key];
-    // 真实键原来写着的合法值（不是这次的意图）留着：只拿掉翻不过去的那一个。
-    if (key !== intentKey && parameters[key] !== undefined) out[key] = parameters[key];
-    return { parameters: out, outcome: "unsupported" };
-  }
-  return { parameters: { ...out, [choice.key]: choice.value }, outcome: "placed" };
+  const landed = choice.ok ? { ...choice, nearest: false } : landAspectRatio(requested, controls, parameters);
+  if (landed.ok) return { parameters: { ...out, [key]: landed.value }, outcome: landed.nearest ? "nearest" : "placed" };
+  delete out[key];
+  // 真实键原来写着的合法值（不是这次的意图）留着：只拿掉翻不过去的那一个。
+  if (key !== intentKey && parameters[key] !== undefined) out[key] = parameters[key];
+  return { parameters: out, outcome: "unsupported" };
+}
+
+/**
+ * 落地的反过来：真实键上的一档 → 创作者的原话。说 `16:9` 就会落到这一档的像素值收成 `16:9`（换模型、跟整片都按比例走）；
+ * 另挑了清晰度的（说 `16:9` 落不到它）记成 `W:H` 像素。比例档就是原话。
+ */
+export function authoredRatioOf(value: unknown, controls: readonly AspectRatioControlLike[], current: Readonly<Record<string, unknown>> = {}): unknown {
+  const size = readAspectRatioGeometry(value);
+  if (!size || !isPixelSize(size)) return value;
+  const ratio = reducedRatio(size);
+  const landed = landAspectRatio(ratio, controls, current);
+  return landed.ok && Object.is(landed.value, value) ? ratio : `${size.width}:${size.height}`;
 }
 
 /** 档案的参数控件（`{ key, options: [{ value, label }], defaultValue }`）→ 本模块的控件形状。 */

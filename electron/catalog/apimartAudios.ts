@@ -1,21 +1,12 @@
-// apimart 音频模型的 curated 传输配方（声音节点：配音 TTS + 转写 Whisper，合一个 catalog 条目）。
-// 官方文档（R5 抓，.md 原文）：
-//   TTS:     https://docs.apimart.ai/en/api-reference/audios/tts.md
-//   Whisper: https://docs.apimart.ai/en/api-reference/audios/whisper-1.md
+// apimart 音频模型的 curated 传输配方：转写（Whisper）、音乐（Suno / Lyria）、念白与音效（Seed Audio 1.5）。
+// 官方文档（R5 抓，.md 原文）：https://docs.apimart.ai/en/api-reference/audios/whisper-1.md 等，各行写在自己旁边。
 //
-// 与图像/视频族**根本不同**：这两个端点是 **OpenAI 兼容同步**调用（响应即结果，无 task_id 轮询）：
-//   TTS      POST /v1/audio/speech         JSON body  → **二进制音频字节**（response_format=wav）
-//   Whisper  POST /v1/audio/transcriptions multipart  → 同步 JSON { text, segments }
-// runtime 识别 audio 类 → 走第四路 audio 同步收口（electron/audioTaskRunner.ts），不进 admit/poll。
-//
-// 仿 HappyHorse：**1 个 catalog 基模型（nomi-audio）+ 2 个 taskKind mapping**，真实模型名由档案当前
-// 模式的 modelEnum 注入 `request.params.model`（speech→gpt-4o-mini-tts，transcribe→whisper-1），
-// 故 body 的 model 取 `{{request.params.model}}` 而非 catalog 行 modelKey。
+// 只有 Whisper 是**同步**调用（响应即文字，无 task_id 轮询）：POST /v1/audio/transcriptions，multipart → { text, segments }，
+// runtime 识别 audio 类 → 走第四路 audio 同步收口（electron/audioTaskRunner.ts），不进 admit/poll。其余都是提交 + 轮询。
 
+import { SEED_AUDIO_VOICE_LINE_TRANSFORM } from "./apimartSeedAudioVoice";
 import type { HttpOperation, ProfileKind } from "./types";
-import { ARCHETYPE_WIRE_MODEL } from "../shared/modelArchetypes/wireModelIdentity";
 
-const AUDIO_BASE_MODEL_KEY = "nomi-audio";
 const CREATE_HEADERS = { Authorization: "Bearer {{user_api_key}}", "Content-Type": "application/json" };
 
 export type ApimartAudioModel = {
@@ -80,34 +71,15 @@ const SUNO_SOUNDS_BODY = {
   key: "{{request.params.sound_key}}",
 } satisfies Record<"model" | "prompt" | "type" | "bpm" | "key", string>;
 
-// 配音 TTS：input=台词/旁白（prompt），voice/speed 取自档案参数，response_format 固定 wav
-// （未压缩、Chromium <audio> 必能播；doc 默认值亦为 wav）。
-const TTS_CREATE: HttpOperation = {
-  method: "POST",
-  wireModel: ARCHETYPE_WIRE_MODEL, // 收档案所选的模式 / 变体线上名（wireModelIdentity）
-  path: "/v1/audio/speech",
-  headers: CREATE_HEADERS,
-  body: {
-    model: "{{request.params.model}}",
-    input: "{{request.prompt}}",
-    voice: "{{request.params.voice}}",
-    response_format: "wav",
-    speed: "{{request.params.speed}}",
-  },
-  audioResponse: { type: "binary", contentType: "audio/wav", extension: "wav" },
-  // voice/speed 等档案默认由发送前的 effectiveModeParams 按档案现补（单一真相源=档案 audioArchetype.ts；model 串归 wireModelIdentity）。
-};
-
 // 转写 Whisper：multipart（file + model + language + response_format）由 audioTaskRunner 组装；
 // 这里 create 仅提供端点 + model enum 意图，runner 不当 JSON 发。verbose_json 拿 segments 供「生成字幕」。
 const WHISPER_CREATE: HttpOperation = {
   method: "POST",
-  wireModel: ARCHETYPE_WIRE_MODEL, // 收档案所选的模式 / 变体线上名（wireModelIdentity）
   path: "/v1/audio/transcriptions",
   headers: { Authorization: "Bearer {{user_api_key}}" },
   multipart: {
     fields: {
-      model: "{{request.params.model}}",
+      model: "{{model.modelKey}}",
       language: "{{request.params.language}}",
       response_format: "verbose_json",
     },
@@ -119,16 +91,15 @@ const WHISPER_CREATE: HttpOperation = {
   response_mapping: { text: "text" },
 };
 
-/** apimart 的声音基模型（单源，2 mapping）。 */
+/** apimart 的音频模型行（单源）。 */
 export const APIMART_AUDIO_MODELS: ApimartAudioModel[] = [
   {
-    modelKey: AUDIO_BASE_MODEL_KEY,
-    labelZh: "声音",
-    archetypeId: "nomi-audio",
+    modelKey: "whisper-1",
+    labelZh: "Whisper",
+    archetypeId: "apimart-whisper",
     kind: "audio",
     mappings: [
-      { id: "seed-apimart-nomi-audio-text_to_audio", taskKind: "text_to_audio", name: "声音 · 配音生成", create: TTS_CREATE },
-      { id: "seed-apimart-nomi-audio-transcribe", taskKind: "transcribe", name: "声音 · 转写音频", create: WHISPER_CREATE },
+      { id: "seed-apimart-whisper-1-transcribe", taskKind: "transcribe", name: "Whisper · 转写音频", create: WHISPER_CREATE },
     ],
   },
   {
@@ -326,14 +297,17 @@ export const APIMART_AUDIO_MODELS: ApimartAudioModel[] = [
         id: "seed-apimart-lyria-3-5-text_to_audio",
         taskKind: "text_to_audio",
         name: "Lyria 3.5 · 音乐生成",
-        create: asyncMusicCreate("/v1/music/generations", {
-          model: "flowmusic",
-          version: "lyria-3.5",
-          sound_prompt: "{{request.prompt}}",
-          title: "{{request.params.title}}",
-          bpm: "{{request.params.bpm}}",
-          length: "{{request.params.length}}",
-        }),
+        create: {
+          ...asyncMusicCreate("/v1/music/generations", {
+            model: "flowmusic",
+            version: "lyria-3.5",
+            sound_prompt: "{{request.prompt}}",
+            title: "{{request.params.title}}",
+            bpm: "{{request.params.bpm}}",
+            length: "{{request.params.length}}",
+          }),
+          paramMap: { rules: [{ wire: "bpm", fromMany: ["bpm"], transform: "toString" }] },
+        },
         query: APIMART_MUSIC_QUERY,
         statusMapping: APIMART_MUSIC_STATUS,
       },
@@ -384,7 +358,7 @@ function seedAudio15Model(): ApimartAudioModel {
         modeId: "generate",
         taskKind: "text_to_audio",
         name: "Seed Audio 1.5 · 音频生成",
-        create: seedAudioCreate({
+        create: { ...seedAudioCreate({
           model: "{{model.modelKey}}",
           task_type: "generate",
           prompt: "{{request.prompt}}",
@@ -402,7 +376,7 @@ function seedAudio15Model(): ApimartAudioModel {
             { wire: "include", fromMany: ["include_video", "include_srt", "include_jsonl"], transform: "seedAudioInclude" },
             { wire: "preset_voice_wire", fromMany: ["preset_voice"], transform: "seedAudioPresetVoice" },
           ],
-        }),
+        }), request_transform: SEED_AUDIO_VOICE_LINE_TRANSFORM },
         query: SEED_AUDIO_QUERY,
         statusMapping: APIMART_MUSIC_STATUS,
       },

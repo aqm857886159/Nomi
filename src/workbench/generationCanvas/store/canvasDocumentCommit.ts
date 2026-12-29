@@ -16,19 +16,22 @@
 // 结构约束：store 里 layer 为 'document' 的动作只能在这个文件里实现（canvasWriteBoundary 的动作分层表 +
 // CanvasDocumentActions 的键与之相等的类型断言）；它们只构造一份 CanvasDocumentWrite 交给 commit。
 import { backfillShotIndexes } from '../model/shotNumbering'
-import { replayCanvasEvents } from '../events/canvasEventReducer'
+import { listNodeMediaResults, resultIdentity } from '../model/nodeResultLifecycle'
+import { applyCanvasEvent, replayCanvasEvents } from '../events/canvasEventReducer'
 import { emitCanvasGesture } from '../events/canvasEventEmitter'
 import { getHistoryFlags, popRedo, popUndo, pushUndoSnapshot, clearHistory, type ProductionCanvasHistoryIntent, type UndoRestore } from '../events/canvasPatchHistory'
 import { mergeExternalCanvasWrite, type CanvasDocLike } from '../../../../electron/shared/canvas/externalCanvasWrite'
+import type { PatchDirection } from '../events/canvasDocumentPatches'
+import { referenceReplayEvents, type ReferenceChange } from './referenceChange'
 import type { CanvasRecoveryEvent } from '../../../../electron/shared/canvas/canvasRecoveryEvent'
 import { withLiveNodeFacts, withLiveRunState } from '../../../../electron/shared/canvas/landedNodeFields'
 import { convergeDeconstructionNodes } from '../nodes/shotTable/deconstructionLifecycle'
 import type { GenerationCanvasEdge, GenerationCanvasNode, NodeGroup } from '../model/generationCanvasTypes'
-import { bumpPersistRevision } from './canvasGuards'
+import { bumpPersistRevision, stripEphemeralNodeViewState } from './canvasGuards'
 import { deriveTargetAfterConnect } from './canvasConnectDerivations'
 import { clearClipboard } from './canvasClipboard'
 import { reportSkippedEdges } from './canvasEdgeWrite'
-import { reconcileTimelineForNodeSetChange, reconcileTimelineForRestoredNodes } from './canvasTimelineBridge'
+import { reconcileTimelineForNodeSetChange, reconcileTimelineForRestoredNodes, travelPrimaryChange } from './canvasTimelineBridge'
 import { convergeStuckMidFlightNodes, normalizeStoreSnapshot, withoutDroppedPromptCopy } from './canvasSnapshotNormalizer'
 import { loadCanvas } from './canvasSavedForm'
 import { nodeRunOutcomePatch, reapplyLandedOutcomes, type HeldNodeOutcome } from './nodeRunOutcome'
@@ -49,6 +52,8 @@ type CanvasDocumentWrite =
   | Readonly<{ kind: 'put-back'; nodes: readonly GenerationCanvasNode[]; edges: readonly GenerationCanvasEdge[] }>
   /** 把一个仍在的节点的 meta / prompt 放回某一刻（编辑层），事实层取活的。 */
   | Readonly<{ kind: 'node-fields'; nodeId: string; meta: Readonly<Record<string, unknown>>; prompt: string }>
+  /** 提示词框里撤销 / 重做：这张卡的参考（线、组连线、跟着线变的设置）回到那一笔之前 / 之后，之后改过的别的设置不动。 */
+  | Readonly<{ kind: 'reference-change'; change: ReferenceChange; direction: PatchDirection }>
 
 type Returned = Readonly<{ node: GenerationCanvasNode; outcomes: HeldNodeOutcome[] }>
 type FactRule = (target: GenerationCanvasNode, live: GenerationCanvasNode) => GenerationCanvasNode
@@ -58,6 +63,7 @@ function readOutcome(landed: Readonly<Record<string, unknown>>): HeldNodeOutcome
   if (landed.kind === 'content' && landed.contentJson && typeof landed.contentJson === 'object') return landed as unknown as HeldNodeOutcome
   if (landed.kind === 'status' && typeof landed.status === 'string') return landed as unknown as HeldNodeOutcome
   if (landed.kind === 'run-started' && landed.run && typeof landed.run === 'object') return landed as unknown as HeldNodeOutcome
+  if (landed.kind === 'host-open-run' && typeof landed.runId === 'string') return landed as unknown as HeldNodeOutcome
   return null
 }
 
@@ -85,6 +91,21 @@ function settleNodeFacts(
     return landed.node
   })
   return { nodes, returned }
+}
+
+// 交图可能先写到正本，旧窗口的首笔手势（或撤销）才把打开时的旧图记进日志。
+// 只有盘上多出新编号、原来的每一版又都对得上，才能认作落后。删版本保留最大号，换主图也不降低它。
+function keepLaterDelivery(checkpoint: GenerationCanvasNode, saved: GenerationCanvasNode): GenerationCanvasNode {
+  const through = checkpoint.resultVersionMax ?? 0
+  if (checkpoint.kind !== saved.kind || (saved.resultVersionMax ?? 0) <= through) return checkpoint
+  const media = listNodeMediaResults(saved)
+  const prior = media.filter(result => (result.versionNo ?? 0) <= through)
+  if (prior.length === media.length) return checkpoint
+  const known = new Map(prior.map(result => [resultIdentity(result), result.versionNo]))
+  const opened = listNodeMediaResults(checkpoint)
+  if (opened.length !== known.size || opened.some(result => !known.has(resultIdentity(result)) ||
+    known.get(resultIdentity(result)) !== result.versionNo)) return checkpoint
+  return withLiveNodeFacts(checkpoint, saved)
 }
 
 /** 撤销 / 重做的后态：目标投影 + 之后的落地按顺序叠回 + 运行态取活的 + 规则 B。 */
@@ -219,12 +240,21 @@ export const createCanvasDocumentActions: CanvasSliceCreator<CanvasDocumentActio
         // S5-b-1 崩溃恢复:把快照之后落盘的事件(lastSeq 尾巴)重放回投影。reducer 全 case 幂等。
         if (!write.events.length) return
         const state = get()
-        const projection = replayCanvasEvents(write.events, { nodes: state.nodes, edges: state.edges, groups: state.groups })
+        let base = { nodes: state.nodes, edges: state.edges, groups: state.groups }
+        const first = write.events[0]
+        // readRecoveryTail 只在首位交还完整快照。先护住它没见过的结果，再按原顺序接上后续编辑。
+        const hasCheckpoint = first?.type === 'canvas.snapshot.restored'
+        if (hasCheckpoint) {
+          const checkpoint = applyCanvasEvent(base, first)
+          const { nodes } = settleNodeFacts(checkpoint.nodes, state.nodes, {}, keepLaterDelivery)
+          base = { ...checkpoint, nodes }
+        }
+        const projection = replayCanvasEvents(hasCheckpoint ? write.events.slice(1) : write.events, base)
         assertProductionCanvasProjectIdentity(state.projectId, projection.nodes, 'load event tail')
         // 拆解进度的每一下写都走 canvas.node.updated 进了事件日志，重放会把 `status: 'running'` 原样写回来——
         // 终态判定的 owner 只有一份，重放完再问它一次；已终态的表它原样返回，幂等（重启后拆解表卡在「进行中」就是这一下）。
         // 同一个坑的另一半：存盘时在跑的本机处理 / 生成节点，重放后也要再收口一次（只在装载时收口会被尾巴盖回去，永久 running）。
-        restoring(() => set({ nodes: convergeStuckMidFlightNodes(convergeDeconstructionNodes(projection.nodes.map(withoutDroppedPromptCopy))), edges: projection.edges, groups: projection.groups }))
+        restoring(() => set({ nodes: convergeStuckMidFlightNodes(convergeDeconstructionNodes(projection.nodes.map((node) => stripEphemeralNodeViewState(withoutDroppedPromptCopy(node))))), edges: projection.edges, groups: projection.groups }))
         return
       }
       case 'rewind': {
@@ -307,6 +337,16 @@ export const createCanvasDocumentActions: CanvasSliceCreator<CanvasDocumentActio
         get().updateNode(write.nodeId, { meta: settled.meta, prompt: settled.prompt })
         return
       }
+      case 'reference-change': {
+        const live = get()
+        const events = referenceReplayEvents(live, write.change, write.direction)
+        if (!events.length) return
+        const next = events.reduce(applyCanvasEvent, { nodes: live.nodes, edges: live.edges, groups: live.groups })
+        pushUndoSnapshot(live)
+        restoring(() => replaceDocument(next, live.heldNodeOutcomes))
+        emitCanvasGesture(events)
+        return
+      }
       default: {
         const unhandled: never = write
         throw new Error(`canvas document write not handled: ${JSON.stringify(unhandled)}`)
@@ -317,16 +357,17 @@ export const createCanvasDocumentActions: CanvasSliceCreator<CanvasDocumentActio
   return {
     restoreSnapshot: (snapshot, projectId) => commit({ kind: 'load', snapshot, projectId }),
     applyEventTail: (events) => commit({ kind: 'load-tail', events }),
-    undo: () => {
+    undo: () => travelPrimaryChange('undo', () => {
       const restore = popUndo()
       if (restore) commit({ kind: 'rewind', restore, direction: 'undo' })
-    },
-    redo: () => {
+    }),
+    redo: () => travelPrimaryChange('redo', () => {
       const restore = popRedo()
       if (restore) commit({ kind: 'rewind', restore, direction: 'redo' })
-    },
+    }),
     applyExternalGraph: ({ base, next, restoredEdgeIds }) => commit({ kind: 'external', base, next, ...(restoredEdgeIds ? { restoredEdgeIds } : {}) }),
     restoreGraph: (nodes, edges) => commit({ kind: 'put-back', nodes, edges }),
     restoreNodeFields: (nodeId, meta, prompt) => commit({ kind: 'node-fields', nodeId, meta, prompt }),
+    replayReferenceChange: (change, direction) => commit({ kind: 'reference-change', change, direction }),
   }
 }

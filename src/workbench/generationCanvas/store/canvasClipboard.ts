@@ -18,18 +18,27 @@ export type ClipboardPastePayload = {
 
 let clipboard: GenerationCanvasClipboard | null = null
 
-const NODE_CLIPBOARD_TYPE = 'application/x-nomi-canvas-nodes'
+const NATIVE_COPY_TYPE = 'application/x-nomi-canvas-nodes'
 let latestCopyId = ''
 
 // Only an opaque reference crosses the OS boundary. Node data, prompts and local asset paths stay in this renderer.
-export function markNativeCanvasCopy(data: Pick<DataTransfer, 'setData'>): void {
+// 画布和时间轴共用这一种记号：谁后复制，系统剪贴板里就是谁的，另一边对不上号、不会贴出旧东西。
+export function markNativeCopy(data: Pick<DataTransfer, 'setData'>): string {
   const id = crypto.randomUUID()
-  data.setData(NODE_CLIPBOARD_TYPE, id)
-  latestCopyId = id
+  data.setData(NATIVE_COPY_TYPE, id)
+  return id
+}
+
+export function ownsNativePaste(data: Pick<DataTransfer, 'getData'> | null, copyId: string): boolean {
+  return Boolean(copyId && data?.getData(NATIVE_COPY_TYPE) === copyId)
+}
+
+export function markNativeCanvasCopy(data: Pick<DataTransfer, 'setData'>): void {
+  latestCopyId = markNativeCopy(data)
 }
 
 export function ownsNativeCanvasPaste(data: Pick<DataTransfer, 'getData'> | null): boolean {
-  return Boolean(clipboard && latestCopyId && data?.getData(NODE_CLIPBOARD_TYPE) === latestCopyId)
+  return Boolean(clipboard) && ownsNativePaste(data, latestCopyId)
 }
 
 export function hasClipboardContent(): boolean {

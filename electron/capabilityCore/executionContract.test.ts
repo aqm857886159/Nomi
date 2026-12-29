@@ -5,6 +5,7 @@ import {
   ContractCompilationError,
   applyPlanCandidatePatch,
   compileExecutionContract,
+  formatAllowedModelOptions,
   type PlanCandidate,
 } from "./executionContract";
 import type { ModuleManifest } from "./moduleManifest";
@@ -64,6 +65,10 @@ function candidate(overrides: Partial<PlanCandidate> = {}): PlanCandidate {
 }
 
 describe("ExecutionContract compiler", () => {
+  it("cannot compile a blank storyboard row for generation", () => {
+    expect(() => compileExecutionContract(candidate({ prompt: "  " }), registry)).toThrow("Prompt is required");
+  });
+
   it("is deterministic and preserves user reference order", () => {
     const first = compileExecutionContract(candidate(), registry);
     const second = compileExecutionContract(structuredClone(candidate()), registry);
@@ -241,5 +246,51 @@ describe("ExecutionContract compiler", () => {
     expect(changed.revision).toBe(original.revision + 1);
     expect(compileExecutionContract(changed, registry).contractHash)
       .not.toBe(compileExecutionContract(original, registry).contractHash);
+  });
+
+  it("formatAllowedModelOptions deterministically formats non-duration, non-aspect-ratio, non-hint options", () => {
+    expect(formatAllowedModelOptions({
+      duration: { type: "integer", min: 4, max: 15 },
+      size: { type: "enum", enum: ["16:9", "9:16", "1:1"] },
+      preserveCharacter: { type: "boolean" },
+      resolution: { type: "enum", enum: ["720p", "1080p"] },
+      generate_audio: { type: "boolean" },
+      seed: { type: "integer", min: 0, max: 2147483647 },
+    })).toBe('generate_audio: boolean, resolution: "720p"|"1080p", seed: integer(0..2147483647)');
+
+    expect(formatAllowedModelOptions({
+      duration: { type: "number", enum: [5, 10] },
+      aspect_ratio: { type: "enum", enum: ["16:9", "9:16"] },
+    })).toBe("(none — this model takes no extra options)");
+  });
+
+  it("includes formatted allowed options in all four parameter rejection errors while keeping ParameterRejection fields intact", () => {
+    const optionSchema = {
+      aspect_ratio: { type: "enum" as const, enum: ["16:9", "9:16"] },
+      duration: { type: "integer" as const, min: 4, max: 15 },
+      resolution: { type: "enum" as const, enum: ["720p", "1080p"] },
+      generate_audio: { type: "boolean" as const },
+      seed: { type: "integer" as const, min: 0, max: 2147483647 },
+    };
+    const expectedTable = 'Allowed options: generate_audio: boolean, resolution: "720p"|"1080p", seed: integer(0..2147483647).';
+    const cases: Array<[string, Record<string, unknown>, string]> = [
+      ["unknown_parameter", { foo: "bar" }, "parameters.foo"],
+      ["parameter_not_in_enum", { resolution: "8k" }, "parameters.resolution"],
+      ["parameter_type_mismatch", { generate_audio: "yes" }, "parameters.generate_audio"],
+      ["parameter_out_of_range", { seed: -5 }, "parameters.seed"],
+    ];
+    for (const [code, parameters, path] of cases) {
+      let caught: unknown;
+      try {
+        compileExecutionContract(candidate({ parameters }), registry, { parameterSchema: optionSchema });
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught, code).toBeInstanceOf(ContractCompilationError);
+      const err = caught as ContractCompilationError;
+      expect(err.rejection?.code).toBe(code);
+      expect(err.rejection?.path).toBe(path);
+      expect(err.message).toContain(expectedTable);
+    }
   });
 });

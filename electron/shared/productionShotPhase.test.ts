@@ -8,6 +8,7 @@ import {
   productionShotIdForNode,
 } from './productionShotPhase'
 import { decideShotClaim } from './decideShotClaim'
+import { currentShotAttempt, shotCountsTowardBatch } from './productionShotJobs'
 import { applyProductionCommand } from '../productionRun/productionRunReducer'
 import type { ProductionGenerationPlan, ProductionJob, ProductionJobStatus, ProductionRun, ProductionRunStatus, ProductionRunStopReason } from '../productionRun/productionRunTypes'
 
@@ -27,7 +28,7 @@ function run(opts: {
   /** 停下的那一刻记下的原因（reducer 写的 run.stop）；不给 = 上一版留下的、没记原因的 Run。 */
   stop?: ProductionRunStopReason
   planState?: ProductionGenerationPlan['state']
-  /** 起草了、还没摆给用户（桌面 lane 的 draft_shots）。 */
+  /** 起草了、还没摆给用户（桌面 lane 的 add_shots）。 */
   cardHidden?: boolean
   shots?: Array<{ shotId: string; role?: 'anchor' | 'shot'; nodeId?: string; included?: boolean }>
   jobs?: ProductionJob[]
@@ -169,7 +170,7 @@ describe('deriveProductionShotState', () => {
   })
 })
 
-// 2026-09-24 真模型走查：Agent 按「先别生成」只调 draft_shots，节点却挂「排队中 · 第 1/1」、任务按钮亮 1
+// 2026-09-24 真模型走查：Agent 按「先别生成」只调旧版分镜工具，节点却挂「排队中 · 第 1/1」、任务按钮亮 1
 //（那一刻 0 job、0 请求）。用户还没点头的每一种状态都不许说「排队中」，也不许说「已停」再给一颗续拍钮。
 // 2026-09-30 起它们各有自己的段（以前一律 null，画布上什么都不画）：卡正摆着 → 等你确认；没人在问 → 还没生成。
 describe('deriveProductionShotState · 用户还没点头', () => {
@@ -178,7 +179,7 @@ describe('deriveProductionShotState · 用户还没点头', () => {
   ]
   const shots = [{ shotId: 'a1', role: 'anchor' as const }, { shotId: 's1' }]
 
-  it('draft_shots 建的草稿（Run draft、计划 draft、卡还没摆、0 个 job）→ 还没生成（报告里那一幕，单镜与多镜都一样）', () => {
+  it('add_shots 建的草稿（Run draft、计划 draft、卡还没摆、0 个 job）→ 还没生成（报告里那一幕，单镜与多镜都一样）', () => {
     expect(phaseOf(run({ status: 'draft', planState: 'draft', cardHidden: true, shots: [{ shotId: 'shot-1' }] }), 'shot-1')).toEqual({ phase: 'not_generated' })
     expect(phaseOf(run({ status: 'draft', planState: 'draft', cardHidden: true }), 'cand-1')).toEqual({ phase: 'not_generated' })
   })
@@ -375,5 +376,28 @@ describe('decideShotClaim — durable matrix regressions', () => {
     expect(decideShotClaim(r, 's1', 'canvas').reason).toBe('canvas_detached')
     r.jobs[0].status = 'polling'
     expect(decideShotClaim(r, 's1', 'canvas').holder).toBe('production')
+  })
+
+  it.each(['ready', 'adopted'] as const)('rejected rework over prior %s preserves batch count and done phase while keeping max attempt', (priorStatus) => {
+    const prior = job('s1', priorStatus, { jobId: 'job-s1-a1', attempt: 1 })
+    const rejected = job('s1', 'detached', { jobId: 'job-s1-a2', attempt: 2, errorCode: 'production_gate_rejected' })
+    const r = run({ shots: [{ shotId: 's1' }], jobs: [prior, rejected] })
+    expect(shotCountsTowardBatch(r, r.generationPlan!.shots![0])).toBe(true)
+    expect(deriveProductionShotState(r, 's1')).toMatchObject({ phase: 'done', job: prior })
+    expect(currentShotAttempt(r, 's1')).toBe(2)
+  })
+
+  it('does not mask non-rework detach or an intervening failed attempt behind an earlier ready job', () => {
+    const prior = job('s1', 'ready', { jobId: 'job-s1-a1', attempt: 1 })
+    const claimed = job('s1', 'detached', { jobId: 'job-s1-a2', attempt: 2, errorCode: 'canvas_claimed' })
+    const claimedRun = run({ shots: [{ shotId: 's1' }], jobs: [prior, claimed] })
+    expect(shotCountsTowardBatch(claimedRun, claimedRun.generationPlan!.shots![0])).toBe(false)
+    expect(deriveProductionShotState(claimedRun, 's1')).toBeNull()
+
+    const failed = job('s1', 'needs_attention', { jobId: 'job-s1-a2', attempt: 2, errorCode: 'provider_task_failed' })
+    const rejected = job('s1', 'detached', { jobId: 'job-s1-a3', attempt: 3, errorCode: 'production_gate_rejected' })
+    const failedRun = run({ shots: [{ shotId: 's1' }], jobs: [prior, failed, rejected] })
+    expect(shotCountsTowardBatch(failedRun, failedRun.generationPlan!.shots![0])).toBe(false)
+    expect(deriveProductionShotState(failedRun, 's1')).toBeNull()
   })
 })

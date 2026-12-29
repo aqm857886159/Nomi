@@ -36,6 +36,7 @@ import {
 } from './laneRepeatedFailure.mjs';
 import { MalformedJsonArgumentError } from '../shared/agentCapabilities/modelArgumentTolerance.js';
 import { hasCredentialBearingDiagnostic } from '../shared/agentLane/laneToolFailureEnvelope.js';
+import { isShotWriter, shotDiagnosticField } from '../shared/agentCapabilities/shotDiagnosticFields.js';
 import type { LaneToolFailureEvent } from './laneRuntimePort.js';
 
 /** 被熔断拦下的那一次调用的码（立即结果没有 `details`，码写在正文首行）。 */
@@ -123,10 +124,13 @@ export function createLaneToolInputBoundary(options: Readonly<{
     const consecutive = batch.note(toolName, isError, failure, args);
     if (!isError) return { consecutive };
     const wall = batch.block(toolName);
+    const paths = failure?.issues?.map(issue => issue.path) ?? [];
+    if (isShotWriter(toolName) && !paths.length && failure?.problem?.field) paths.push(failure.problem.field);
+    const issues = isShotWriter(toolName) ? paths.map(shotDiagnosticField) : paths;
     options.onFailure?.({
       toolName, toolCallId,
       code: failure?.code ?? 'unknown',
-      ...(failure?.issues?.length ? { issues: failure.issues.map(issue => issue.path) } : {}),
+      ...(issues.length ? { issues } : {}),
       attempt: consecutive,
       breakerTripped: wall !== null,
       ...(failure?.problem?.code ? { reason: failure.problem.code } : {}),

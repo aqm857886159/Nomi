@@ -20,7 +20,6 @@
   "evidence": [
     "docs/engineering/direction-checks/2026-11-23-fa-generation.md"
   ],
-  "rootCauseContract": "docs/fixes/2026-11-23-fa-local-blocks-and-unknown-telemetry.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/api/generationTelemetry.test.ts"

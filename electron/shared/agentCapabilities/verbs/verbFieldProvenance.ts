@@ -46,7 +46,32 @@ export type VerbFieldProvenance =
  * 不强迫每个动词都进表。今天进表的是 2026-09-18 那张对照表覆盖过的那些（延迟组），
  * 其余动词进表是下一刀的事——写成清单而不是静默空白，见文件末尾的 `NOT_YET_DECLARED`。
  */
+const planRef = ["from-read:add_shots.operationId"] as const;
+const settings = {
+  operationId: [...planRef, "model-authored"],
+  model: ["from-read:list_models.model"], variantId: ["from-read:list_models.variants"],
+  modeId: ["from-read:list_models.modeId"], options: ["from-read:list_models.params"], aspectRatio: ["model-authored"],
+} as const;
+const writable = ["model-authored", "from-read:search_media.id", "host-resolved"] as const;
 const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldProvenance[]>>>> = Object.freeze({
+  search_media: {
+    query: ["model-authored"],
+    kinds: ["model-authored"],
+    limit: ["model-authored"],
+  },
+  inspect_media: {
+    assetId: ["from-read:search_media.id", "from-read:look_at_canvas.id"],
+    startFrame: ["model-authored"],
+    endFrame: ["model-authored"],
+  },
+  link_canvas_nodes: {
+    "links.fromId": ["from-read:look_at_canvas.id"],
+    "links.toId": ["from-read:look_at_canvas.id"],
+    "links.role": ["model-authored"],
+  },
+  tidy_canvas: {
+    categoryId: ["model-authored"],
+  },
   search_library: {
     query: ["model-authored"],
     kind: ["model-authored"],
@@ -54,10 +79,11 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
     model: ["model-authored"],
   },
   save_skill: { dirName: ["model-authored"], skillMarkdown: ["model-authored"] },
+  look_at_canvas: { nodeIds: ["from-read:look_at_canvas.id"] },
   delete_from_canvas: { nodeIds: ["from-read:look_at_canvas.id"], reason: ["model-authored"] },
   export_video: {
     expectedRevision: ["from-read:read_timeline.revision"],
-    outputName: ["model-authored"], aspectRatio: ["model-authored"],
+    outputName: ["model-authored"],
     resolution: ["model-authored"], quality: ["model-authored"],
   },
   preview_timeline: {
@@ -65,49 +91,30 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
     endFrame: ["model-authored", "from-read:read_timeline.endFrame"],
   },
   read_transcript: {
-    sourceAssetId: ["from-read:look_at_media.assetId", "from-read:find_transcript.sourceAssetId"],
+    sourceAssetId: ["from-read:search_media.id", "from-read:find_transcript.sourceAssetId"],
     fromFrame: ["model-authored", "from-read:read_transcript.nextFromFrame", "from-read:find_transcript.startFrame"],
     toFrame: ["model-authored", "from-read:find_transcript.endFrame"],
     maxSegments: ["model-authored"],
+    allowDownload: ["model-authored"],
   },
   find_transcript: {
     query: ["model-authored"],
-    sourceAssetId: ["from-read:look_at_media.assetId"],
+    sourceAssetId: ["from-read:search_media.id"],
     maxMatches: ["model-authored"],
   },
   ...Object.fromEntries(Object.values(TIMELINE_TOOLS).map(({ name, source }) => [name, source])),
   undo: { changeId: ["from-read:make_artifact.changeId"] },
   generate: {
-    operationId: ["from-read:draft_shots.operationId"],
+    operationId: planRef,
     shotIds: ["from-read:look_at_canvas.id"],
+    change: ["model-authored"],
   },
   check_job: { jobId: ["from-read:generate.taskRef.jobId"], domain: ["from-read:generate.taskRef.domain"] },
   cancel_job: { jobId: ["from-read:generate.taskRef.jobId"], domain: ["from-read:generate.taskRef.domain"] },
-  draft_shots: {
-    "shots.storyboard": ["model-authored"],
-    operationId: ["from-read:draft_shots.operationId"],
-    // 用户明确说「另起一份 / 再做一版」时模型自己置 true；不读任何返回。
-    newPlan: ["model-authored"],
-    taskKind: ["model-authored"],
-    "shots.prompt": ["model-authored"],
-    "shots.taskKind": ["model-authored"],
-    "shots.parameters": ["from-read:list_models.params"],
-    "shots.modeId": ["from-read:list_models.modeId"],
-    // 来源是 `draft_shots` **自己的返回**（`operation.shots[].shotId`），不是 `look_at_canvas` 的节点 id——
-    // 宿主按 shot.shotId 找镜，把画布节点 id 递进去只会得到 "Generation shot not found"（#813 查明）。
-    "shots.shotId": ["from-read:draft_shots.shotId"],
-    "shots.role": ["model-authored"],
-    "shots.title": ["model-authored"],
-    "shots.durationSec": ["model-authored"],
-    "shots.aspectRatio": ["model-authored"],
-    // 完整名字（`模型id@供应商`）来自 list_models 的行与系统提示词索引（2026-11-15 单一名字）。
-    "shots.model": ["from-read:list_models.model"],
-    // 变体词来自 list_models 投出的 `variants[].id`（availableModels.ts）；不写 = 用该模型的默认变体。
-    "shots.variantId": ["from-read:list_models.variants"],
-    // 两档都真：assetId 是模型从 look_at_media 拿的，内容哈希与版本由宿主补。
-    // 写成 `from-read:<某个读动词>.contentHash` 会当场红——没有任何读动词返回那个字段。
-    "shots.references": ["from-read:look_at_media.assetId", "host-resolved"],
-  },
+  add_shots: { ...settings, shots: writable, firstFrameModel: settings.model, media: ["model-authored"], durationSec: ["model-authored"] },
+  add_anchors: { ...settings, anchors: writable },
+  update_shots: { operationId: planRef, items: [...writable, "from-read:look_at_canvas.id", "from-read:add_shots.shotId",
+    ...settings.model, ...settings.modeId, ...settings.options, ...settings.variantId] },
 });
 
 /**
@@ -116,8 +123,8 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
  * 核对随之生效。**不许**往这份清单里加「字段不在返回里」的那种情况——那一种没有出口，只能改设计。
  */
 export const PROVENANCE_UNVERIFIABLE: Readonly<Record<string, string>> = Object.freeze({
-  draft_shots: "mcpGenerationTools.ts 的 create/patch 返回 operation 与可选 changeset；GenerationOperation 及嵌套 ExecutionContractV1/授权仅有 TS 类型，无运行时结果 schema；等 owner 提供后复用，不能把 generationCandidateSchema 入参冒充结果",
-  generate: "mcpGenerationTools.ts 的 present 返回 operation/shots/nextAction；同样缺 GenerationOperation 的运行时 schema，不能借 draft_shots 或 preview 的另一种返回；等结果 owner 提供后复用",
+  add_shots: "mcpGenerationTools.ts 的 create/patch 返回 operation 与可选 changeset；GenerationOperation 及嵌套 ExecutionContractV1/授权仅有 TS 类型，无运行时结果 schema；等 owner 提供后复用，不能把 generationCandidateSchema 入参冒充结果",
+  generate: "mcpGenerationTools.ts 的 present 返回 operation/shots/nextAction；同样缺 GenerationOperation 的运行时 schema，不能借 add_shots 或 preview 的另一种返回；等结果 owner 提供后复用",
 });
 
 /**
@@ -125,8 +132,8 @@ export const PROVENANCE_UNVERIFIABLE: Readonly<Record<string, string>> = Object.
  * 这份名单是下一刀的工作量，不是豁免。
  */
 export const NOT_YET_DECLARED: readonly string[] = Object.freeze([
-  "look_at_canvas", "read_script", "read_timeline", "look_at_media", "list_models",
-  "write_script", "arrange_canvas", "make_artifact", "stage_shot", "start_model_setup",
+  "read_script", "read_timeline", "list_models",
+  "write_script", "make_artifact", "stage_shot", "start_model_setup",
 ]);
 
 function outputFieldNames(verb: string, declarations: readonly VerbDeclaration[]): ReadonlySet<string> | undefined {
@@ -182,7 +189,7 @@ export function assertVerbFieldProvenance(declarations: readonly VerbDeclaration
     if (!declaration) throw new Error(`verbFieldProvenance: 声明了不存在的动词 "${name}"`);
     const declared = Object.keys(RAW[name]!);
     for (const field of modelFieldPaths(declaration)) {
-      // 粒度由声明自己选：整只数组声明一条（`add_clips.clips`）够了，逐项声明（`draft_shots`
+      // 粒度由声明自己选：整只数组声明一条（`add_clips.clips`）够了，逐项声明（`add_shots`
       // 的 `shots.*`）更严——2026-09-18 静默丢掉的正是逐项的 `candidate.providerId`，所以那个动词逐项写。
       if (declared.includes(field) || declared.includes(field.split(".")[0]!)) continue;
       throw new Error(`verbFieldProvenance: ${name} 的模型面字段 "${field}" 没说清模型从哪拿到它。`
@@ -210,4 +217,5 @@ export function assertVerbFieldProvenance(declarations: readonly VerbDeclaration
   }
 }
 
+/** @internal 只给测试用 */
 export const VERB_FIELD_PROVENANCE = RAW;

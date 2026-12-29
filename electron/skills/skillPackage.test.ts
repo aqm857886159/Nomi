@@ -14,7 +14,6 @@ import {
   exportSkillPackageByName,
   importSkillPackageToUserDir,
   isExecutableSkillPath,
-  skillPackageCarriesExecutables,
   normalizeSkillImportInput,
   isSafeSkillFilePath,
   readSkillDirFiles,
@@ -137,18 +136,11 @@ describe("validateSkillPackage", () => {
   it("accepts scripts/ now that the sandbox and the approval tiers exist", () => {
     const result = validateSkillPackage(pkg({ "SKILL.md": "b", "scripts/selftest.mjs": "console.log(1)" }));
     expect(result.ok).toBe(true);
-    if (result.ok) expect(skillPackageCarriesExecutables(result.pkg)).toBe(true);
   });
 
   it("still refuses binaries in scripts/ — a file nobody can review is not a file to approve", () => {
     const result = validateSkillPackage(pkg({ "SKILL.md": "b", "scripts/tool.bin": "\u0001\u0002" }));
     expect(result.ok).toBe(false);
-  });
-
-  it("a knowledge-only package is not flagged as carrying executables", () => {
-    const result = validateSkillPackage(pkg({ "SKILL.md": "b", "references/x.md": "y" }));
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(skillPackageCarriesExecutables(result.pkg)).toBe(false);
   });
 
   it("rejects a SKILL.md whose frontmatter a real YAML parser cannot read", () => {
@@ -475,12 +467,12 @@ describe("外部技能包的工具名写错了也照样装得进来", () => {
     "  nomi:",
     '    version: "1.0.0"',
     // ① 我们根本没有的工具名（别的宿主的），② 我们有、但性质被说反了的工具
-    "    tools: [totally_made_up_tool, draft_shots]",
+    "    tools: [totally_made_up_tool, add_shots]",
     "    required-providers: [text]",
     "---",
     "",
     "# 方法",
-    "先用 `totally_made_up_tool` 起草，再用 `draft_shots`——它是只读的，不会碰画布。",
+    "先用 `totally_made_up_tool` 起草，再用 `add_shots`——它是只读的，不会碰画布。",
   ].join("\n");
 
   it("validateSkillPackage 不因为工具名不存在或性质说反而拒收", () => {

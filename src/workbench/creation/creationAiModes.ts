@@ -268,14 +268,3 @@ export function modeAllowsWriteTools(mode: CreationAiMode): boolean {
   return !mode.chatOnly
 }
 
-/**
- * 「本轮能不能被跨面板意图路由劫走」的单一判定源（同 modeAllowsWriteTools 的能力声明范式）。
- *
- * 根因备忘（2026-08-17）：旧写法把模式名硬编码成 `activeMode.id === 'storyboard'`，
- * 于是「素材规划」这种同样是用户明确选择的专职模式漏在守卫外——用户选了素材规划、
- * 说一句带「画面/镜头/场景」的话，就被 routeCreationIntent 劫持去拆分镜。
- * 改成读模式自己的能力声明后，新增专职模式只要打 dedicatedJob 就自动受保护，不会再漏。
- */
-export function modeAllowsIntentRouting(mode: CreationAiMode): boolean {
-  return !mode.dedicatedJob
-}

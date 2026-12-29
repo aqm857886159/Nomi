@@ -12,3 +12,12 @@ export function countTextWhiteInSource(text) {
 export function countAccentWhitePrimaries(text) {
   return sourceLines(text).filter((line) => /\bbg-nomi-accent(?:\s|['"`])/.test(line) && /\btext-white\b/.test(line)).length
 }
+
+/** 零容忍扫描：浅字（paper/white）不得在 hover/active/focus-visible 态落到 -soft 浅底上，避免文字与背景失明。 */
+export function countLightTextOnSoftHover(text) {
+  return sourceLines(text).filter(
+    (line) =>
+      /\btext-(?:nomi-paper|white)\b/.test(line) &&
+      /\b(?:hover|active|focus-visible)(?::[a-z-]+)*:bg-(?:nomi|workbench)-(?:danger|warning|success|info|accent)-soft\b/.test(line),
+  ).length
+}

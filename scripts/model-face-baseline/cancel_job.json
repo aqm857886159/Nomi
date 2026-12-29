@@ -1,0 +1,56 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": [
+    "generation.control"
+  ],
+  "contractId": "export.write",
+  "description": "Cancel a running generation or export job. Only when the user asks. Not for drafts (delete_from_canvas); check first with check_job (spent credit not refunded). Copy domain+jobId from taskRef (never node ids). The user always sees a confirmation card first. It cannot be undone in Nomi.",
+  "effect": "irreversible",
+  "effectGroups": [
+    "job-status-cancel"
+  ],
+  "examples": [
+    {
+      "arguments": {
+        "domain": "export",
+        "jobId": "export-1"
+      },
+      "when": "Stop a running export:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "media",
+  "mcpGuidelines": null,
+  "mcpTransportFields": null,
+  "name": "cancel_job",
+  "nextAction": "user_sees_confirm_card",
+  "profileReason": "mcpHandwrittenTransport",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "domain": {
+        "description": "Domain from taskRef.",
+        "enum": [
+          "generation",
+          "export"
+        ],
+        "type": "string"
+      },
+      "jobId": {
+        "description": "The job to cancel.\nmaxLength=160.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "jobId",
+      "domain"
+    ],
+    "type": "object"
+  }
+}

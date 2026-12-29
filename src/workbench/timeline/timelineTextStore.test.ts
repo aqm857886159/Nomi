@@ -10,13 +10,13 @@ const textClips = () => store().timeline.textClips
 
 describe('字幕：界面那几个动作', () => {
   beforeEach(() => {
-    useWorkbenchStore.setState({ timeline: createDefaultTimeline(), timelineHistory: createTimelineHistory(), selectedTextClipId: '', selectedTimelineClipIds: [] })
+    useWorkbenchStore.setState({ timeline: createDefaultTimeline(), timelineHistory: createTimelineHistory(), selectedTimelineClipIds: [] })
   })
 
   it('新建：从播放头开始，默认 3 秒，加完就选中', () => {
     const id = store().addTimelineTextClip('title', 30)
     expect(textClips()).toMatchObject([{ id, style: 'title', startFrame: 30, endFrame: 30 + 3 * 30 }]) // 3s @ 30fps
-    expect(store().selectedTextClipId).toBe(id)
+    expect(store().selectedTimelineClipIds).toEqual([id])
   })
 
   it('新建的编号各不相同，改一条不会改到别的（回归：编号每次启动从 1 重数，撞上存盘里的旧字幕）', () => {

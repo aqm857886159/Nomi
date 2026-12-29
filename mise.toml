@@ -1,0 +1,5 @@
+# 三台机器和云端用同一套 Node 和 pnpm。云端的 setup-node 直接读这里的 node；
+# pnpm 以 package.json 的 packageManager 为准，下面这行给 mise 装机用，两处由 scripts/agent-runtime-wiring.test.mjs 对齐。
+[tools]
+node = "24.24.0"
+pnpm = "10.34.10"

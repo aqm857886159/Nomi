@@ -9,8 +9,7 @@ import { applyRequestTransformSync } from "../tasks/requestTransforms";
 import { METASO_IMAGE_MODELS } from "./metasoImages";
 import { applyBuiltinSeeds } from "./seedBuiltins";
 import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
-import { fetchMetasoAvailableModels, METASO_VENDOR_SEED, metasoTailFrameUrl } from "./metasoVendor";
-import { fetchMetasoCreditTransactions, fetchMetasoTaskUsage, parseMetasoErrorEnvelope } from "./metasoAccounting";
+import { METASO_VENDOR_SEED } from "./metasoVendor";
 
 const apiKey = "metaso-loopback-test-key";
 const vendorKey = METASO_VENDOR_SEED.key;
@@ -34,6 +33,7 @@ function productionKey(shotId?: string) {
 }
 /** 独立于产品实现的线上期望值：内部键的 sha256 十六进制（定长 64）。 */
 const wireOf = (key: string) => createHash("sha256").update(key).digest("hex");
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 /** 秘塔文档：Idempotency-Key 不得超过 128 个字符，超长回 400 信封（2026-12-16 真跑取证原话）。 */
 function metasoDocValidated(respond: (response: ServerResponse, attempt: number) => void) {
   return (response: ServerResponse, attempt: number) => {
@@ -41,6 +41,13 @@ function metasoDocValidated(respond: (response: ServerResponse, attempt: number)
     if (typeof key === "string" && key.length > 128) {
       response.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({
         type: "error", error: { type: "bad_request_error", message: "Idempotency-Key 不能超过 128 个字符 (2013)", http_code: "400" }, request_id: "loopback",
+      }));
+      return;
+    }
+    // 出图口另有一条：不是标准 UUID 就退（2026-12-25 真跑取证原话）。
+    if (response.req.url?.endsWith("/image_generation") && typeof key === "string" && !UUID.test(key)) {
+      response.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({
+        type: "error", error: { type: "bad_request_error", message: "请求编号无效", http_code: "400" }, request_id: "loopback",
       }));
       return;
     }
@@ -124,7 +131,6 @@ it.each(examples)("delivers $title through the seeded provider", async ({ make, 
     ? { content: { url: imageUrl, file_id: "file-1" }, enhanced_prompt: "enhanced", seed: 0 }
     : refine ? { content: { prompt: "refined" } } : { content: { url: resultUrl }, result_prompt: "final" }) };
   await withHttpLoopback(metasoDocValidated((response, attempt) => {
-    if (attempt === 4) return response.writeHead(200, { "content-type": "image/jpeg" }).end("jpeg");
     response.end(JSON.stringify(attempt === 1 ? { task_id: "job" } : attempt === 2 ? { task } : { status: "cancelled" }));
   }), async (origin, calls) => {
     const provider = createProvider(origin);
@@ -149,18 +155,12 @@ it.each(examples)("delivers $title through the seeded provider", async ({ make, 
     } else expect(await provider.cancel!("job")).toMatchObject({ disposition: "confirmed" });
     expect(calls).toHaveLength(image ? 2 : 3);
     for (const call of calls) expect(call.headers.authorization).toBe(`Bearer ${apiKey}`);
-    expect(calls[0]).toMatchObject({ method: "POST", url: root + path, headers: { "idempotency-key": wireOf(req.idempotencyKey) } });
+    expect(calls[0]).toMatchObject({ method: "POST", url: root + path, headers: { "idempotency-key": image ? expect.stringMatching(UUID) : wireOf(req.idempotencyKey) } });
     expect(JSON.parse(calls[0].body)).toStrictEqual(expected);
     expect(calls[1].method).toBe("GET");
     expect(calls[1].url?.split("?")[0]).toBe(root + "query/" + (image ? "image_generation" : "video_generation") + "/job");
     expect(String(calls[0].headers["idempotency-key"]).length).toBeLessThanOrEqual(128);
     if (!image) expect(calls[2]).toMatchObject({ method: "DELETE", url: root + "video_generation/job" });
-    if (tail) {
-      const response = await localFetch(origin)(metasoTailFrameUrl(resultUrl));
-      expect(response.headers.get("content-type")).toBe("image/jpeg");
-      expect(await response.text()).toBe("jpeg");
-      expect(calls[3]).toMatchObject({ method: "GET", url: root + "video_generation/job/last-frame?signature=a%2Bb" });
-    }
   });
 });
 
@@ -190,10 +190,6 @@ it("retains APIMart H3 defaults and exact request bytes", async () => {
     expect(calls[0].body).toBe('{"model":"MiniMax-H3","prompt":"tea","duration":5,"resolution":"2K","aspect_ratio":"16:9","watermark":false}');
     expect(calls[0].headers["idempotency-key"]).toBeUndefined();
   });
-});
-
-it("preserves the signed tail-frame query", () => {
-  expect(metasoTailFrameUrl(videoUrl)).toBe("https://example.invalid/v/last-frame?expires=123&signature=a%2Bb");
 });
 
 it("replays the same paid identity and sealed body when the first response times out", async () => {
@@ -246,31 +242,6 @@ it("stops on 409 without generating a new key", async () => {
       cause: { structured: { httpStatus: 409, retryable: false } },
     });
     expect(calls.map(call => call.headers["idempotency-key"])).toEqual([wireOf(req.idempotencyKey)]);
-  });
-});
-
-it("reads available models, task usage and signed ledger amounts", async () => {
-  const models = [{ id: model, owned_by: "minimax" }];
-  const usage = { task_id: "job", usage: { input_seconds: 0, output_seconds: 4, input_image_count: 0 },
-    credits: { input: 0, output: 27.28, total: 27.28 }, context_ir: { count: 1, credits: 8.74 }, total_credits: 36.02 };
-  const ledger = { items: [{ id: 10, taskId: "job", amount: -36.02, type: "DEDUCT" }], total: 1 };
-  const responses = [{ data: models }, { data: [] }, {}, usage, { ...usage, task_id: "another" },
-    { ...usage, total_credits: 0 }, ledger, ledger];
-  await withHttpLoopback((response, i) => response.end(JSON.stringify(responses[i - 1])), async (origin, calls) => {
-    const options = { apiKey, fetchImpl: localFetch(origin) };
-    expect(await fetchMetasoAvailableModels({ fetchImpl: options.fetchImpl })).toEqual({ status: "unconfigured" });
-    expect(await fetchMetasoAvailableModels(options)).toEqual({ status: "ok", models });
-    expect(await fetchMetasoAvailableModels(options)).toEqual({ status: "ok", models: [] });
-    expect(await fetchMetasoAvailableModels(options)).toEqual({ status: "fetch-failed" });
-    expect(await fetchMetasoTaskUsage({ ...options, taskId: "job" })).toEqual(usage);
-    expect(await fetchMetasoTaskUsage({ ...options, taskId: "job" })).toBeNull();
-    expect(await fetchMetasoTaskUsage({ ...options, taskId: "job" })).toBeNull();
-    for (const pageSize of [0, 101]) expect(await fetchMetasoCreditTransactions({ ...options, pageNum: 2, pageSize })).toEqual(ledger);
-    expect(calls.map(call => call.url)).toEqual([
-      ...Array(3).fill("/api/minimax/v1/models"), ...Array(3).fill(root + "query/video_generation/job/usage"),
-      root + "credits/transactions?page_num=2&page_size=1", root + "credits/transactions?page_num=2&page_size=100",
-    ]);
-    for (const call of calls) expect(call).toMatchObject({ method: "GET", headers: { authorization: `Bearer ${apiKey}` } });
   });
 });
 
@@ -344,7 +315,6 @@ it.each(videoCases)("surfaces the $model payment error without retrying", async 
     await expect(provider.submit(provider.buildRequest(req), req.idempotencyKey)).rejects.toMatchObject({
       cause: { structured: { httpStatus: 402, category: "balance", retryable: false, upstreamMsg: envelope.error.message } },
     });
-    expect(parseMetasoErrorEnvelope(envelope)).toEqual(envelope);
     expect(calls).toHaveLength(1);
     expect(JSON.parse(calls[0].body).model).toBe(model);
   });

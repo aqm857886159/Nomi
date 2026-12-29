@@ -49,6 +49,7 @@ import { setCanvasEventSinkForTests } from '../events/canvasEventEmitter'
 import { clearHistory } from '../events/canvasPatchHistory'
 import { createProjectSessionTestHarness, testProjectBinding, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import { encodeStructuredErrorMessage } from '../../../../electron/vendor/vendorHttp'
+import { consentsForTest } from './approvedCanvasRequestTestUtils'
 
 type Attempt = { runId: string; ctx: GenerationNodeExecutorContext; resolve: (result: GenerationNodeResult) => void; reject: (error: unknown) => void }
 let attempts: Attempt[] = []
@@ -230,7 +231,7 @@ describe('the user confirmed "send again"; the earlier run arrives late', () => 
   it('batch path: a late old image does not rewrite the timeline when it is not the current image', async () => {
     const id = store().addNode({ kind: 'image', prompt: 'shot 1' }).id
     const target = testProjectBinding('project-a')
-    const batch = runGenerationNodesBatch([id], { target, canvasRunRecordIds: new Map([[id, 'batch-a']]) })
+    const batch = runGenerationNodesBatch([id], { target, canvasConsents: consentsForTest({ [id]: 'batch-a' }) })
     const A = await nextAttempt(1)
     A.ctx.onProgress?.({ taskId: 'task-a', heartbeat: { phase: 'generating', message: 'old' } })
     calls.open.mockResolvedValue([{ nodeId: id, runId: 'canvas-batch-a', runRecordId: 'batch-a', startedAt: 1, reason: 'in_flight', hasTaskId: true }])

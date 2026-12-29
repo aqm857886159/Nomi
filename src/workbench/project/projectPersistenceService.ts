@@ -4,11 +4,16 @@ import {
   clearActiveWorkbenchProjectSaveTarget,
   readCanvasRecoveryTail,
   replayCanvasRecoveryTail,
+  releaseRecoveredProjectWrites,
   restoreWorkbenchProjectPayload,
   subscribeWorkbenchProjectPersistence,
   type WorkbenchProjectSaveBaseline,
 } from './workbenchProjectSession'
-import type { WorkbenchProjectPayload, WorkbenchProjectRecordV1 } from './projectRecordSchema'
+import { assertProjectAgentBinding, type ProjectBinding } from '../../../electron/shared/projectBinding'
+import type { ProjectRenameCommand, ProjectRenameReceipt } from '../../../electron/shared/contracts/projectSave'
+import { IpcResultError } from '../../../electron/shared/contracts/ipcResult'
+import { applyRenameReceipt, openedProjectBinding, sameProjectInstance } from './projectRename'
+import type { WorkbenchProjectRecordV1 } from './projectRecordSchema'
 import { retireStoryboardTableViews } from './storyboardTableRetirement'
 import { migrateProjectRecord, type CategoryMigrationDiagnostic } from './projectCategoryMigration'
 import { migrateProjectV51ToV60 } from './projectV51ToV60Migration'
@@ -16,13 +21,14 @@ import { backfillShotIndexes } from '../generationCanvas/model/shotNumbering'
 import { backfillNodeResultVersionNumbers } from '../generationCanvas/model/nodeResultLifecycle'
 import { useShotVerifyStore } from '../generationCanvas/agent/shotVerifyStore'
 import type { ProjectHydrationGuard, ProjectOpening } from './projectCanvasReadSurface'
-import { invalidateAgentTurnStates } from '../ai/agentTurnLifecycle'
 import { measureProjectOpenStage, measureProjectOpenStageSync } from './projectOpenTimeline'
 import { sweepPersistedAssetDeletions } from '../assets/pendingAssetDeletions'
 import { logRendererError } from '../../desktop/rendererLog'
 import { announceQuarantine } from './projectQuarantineAnnounce'
 import { announceLostText } from './lostTextNotice'
 import { hasUnknownAddress } from '../../../electron/shared/canvas/canvasLogDamage'
+import { startKeepingVersions, stopKeepingVersions } from '../timeline/versions/timelineVersionKeeper'
+import { timelineVersionsListed } from '../timeline/versions/timelineVersionStore'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 
@@ -40,7 +46,8 @@ const categoryMigrationDiagnostics = new WeakMap<object, CategoryMigrationDiagno
 const retiredTableCounts = new WeakMap<object, number>()
 
 function abandonHydratingProjectOwnership(): void {
-  invalidateAgentTurnStates()
+  // 换上来的是另一条片子，不能当成创作者剪出来的一版。
+  stopKeepingVersions()
   // Hydration replaces the whole project snapshot. Invalidate review work here,
   // not when the persistence subscription merely rebinds after an ordinary save.
   useShotVerifyStore.getState().activateProject(null)
@@ -77,8 +84,9 @@ function writeLastActiveProjectId(projectId: string): void {
 
 export type WorkbenchProjectPersistenceService = {
   hydrateProject: (projectId: string, guard: ProjectOpening) => Promise<WorkbenchProjectRecordV1 | null>
-  /** 改名 + 把当前内存内容落盘。项目名只在这里（和项目库改名）写；自动保存绝不写名字。 */
-  renameProjectAndPersist: (project: LocalProjectSummary, payload: WorkbenchProjectPayload) => Promise<WorkbenchProjectRecordV1>
+  adoptCommittedBinding: (hydrated: LocalProjectSummary, binding: ProjectBinding) => LocalProjectSummary
+  /** 改名没有正文写权限。撤销也只提交一个改名意图。 */
+  renameInSession: (project: LocalProjectSummary, nextName: string, undoOf?: ProjectRenameCommand['undoOf']) => Promise<ProjectRenameReceipt | null>
   bindProjectPersistence: (input: {
     project: LocalProjectSummary
     isHydrating: () => boolean
@@ -88,19 +96,53 @@ export type WorkbenchProjectPersistenceService = {
   }) => () => Promise<void>
 }
 
-export function createWorkbenchProjectPersistenceService(deps: Dependencies): WorkbenchProjectPersistenceService {
-  let baseline: WorkbenchProjectSaveBaseline | undefined
+type Opening = WorkbenchProjectSaveBaseline & {
+  readonly expectedRootPath?: string
+  pending?: Promise<unknown>
+}
 
-  const renameProjectAndPersist = async (project: LocalProjectSummary, payload: WorkbenchProjectPayload): Promise<WorkbenchProjectRecordV1> => {
-    const owner = baseline
-    await renameLocalProject(project.id, project.name)
-    const localSaved = await saveLocalProject(project.id, payload)
-    if (owner?.savedRecord.id === localSaved.id) owner.savedRecord = localSaved
-    if (deps.isActiveProject(localSaved.id)) {
-      writeLastActiveProjectId(localSaved.id)
-      deps.setActiveProject(localSaved)
+// 同一次打开中，让改名和正文依次接收彼此的回执。空闲时同步发出，保留 pagehide 的最后一次 IPC。
+function writeInOpening<T>(owner: Opening | undefined, write: () => Promise<T>): Promise<T> {
+  if (!owner) return write()
+  const pending = owner.pending ? owner.pending.then(write, write) : write()
+  owner.pending = pending
+  return pending.finally(() => {
+    if (owner.pending === pending) owner.pending = undefined
+  })
+}
+
+export function createWorkbenchProjectPersistenceService(deps: Dependencies): WorkbenchProjectPersistenceService {
+  let baseline: Opening | undefined
+
+  // 老项目在这次打开提交时才获得 UUID。标题与写队列必须同时改用主进程核过的同一份身份。
+  const adoptCommittedBinding: WorkbenchProjectPersistenceService['adoptCommittedBinding'] = (hydrated, binding) => {
+    assertProjectAgentBinding(binding)
+    const record = baseline?.savedRecord
+    if (!baseline || !record || binding.projectId !== hydrated.id || !sameProjectInstance(record, hydrated)) {
+      throw new IpcResultError('project_binding_stale', { kind: 'binding-stale' })
     }
-    return localSaved
+    const { immutableProjectUuid, projectGeneration } = binding
+    const identity = { immutableProjectUuid, projectGeneration }
+    if (record.immutableProjectUuid) {
+      if (sameProjectInstance(record, { ...hydrated, ...identity })) return hydrated
+      throw new IpcResultError('project_binding_stale', { kind: 'binding-stale' })
+    }
+    baseline.savedRecord = { ...record, ...identity }
+    return { ...hydrated, ...identity }
+  }
+
+  const renameInSession: WorkbenchProjectPersistenceService['renameInSession'] = (target, nextName, undoOf) => {
+    const owner = baseline && sameProjectInstance(baseline.savedRecord, target) ? baseline : undefined
+    return writeInOpening(owner, async () => {
+      if (owner && (owner !== baseline || !deps.isActiveProject(target.id))) return null
+      const receipt = await renameLocalProject(target, nextName, undoOf)
+      // r1 编辑 → 后台交图 r2 → 改名 r3：显示可以跟到 r3，旧稿仍只基于 r1。
+      if (owner && receipt && !receipt.registrationPending && owner.savedRecord.revision === receipt.parentRevision) {
+        const summary = applyRenameReceipt(owner.savedRecord, receipt)
+        if (summary) owner.savedRecord = { ...owner.savedRecord, ...summary }
+      }
+      return receipt
+    })
   }
 
   const bindProjectPersistence = (input: {
@@ -110,18 +152,32 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
     onSaved: (record: WorkbenchProjectRecordV1) => void
     onSaveError: (error: unknown) => void
   }): (() => Promise<void>) => {
-    const opened = baseline?.savedRecord.id === input.project.id ? baseline : undefined
+    const opened = baseline
+    // 摘要没有上一次正文，不能接管当前编辑器，也不能拿待存内容充当旧稿。
+    if (!opened || opened.savedRecord.id !== input.project.id) {
+      input.onSaveError(new IpcResultError('project_binding_stale', { kind: 'binding-stale' }))
+      return () => Promise.resolve()
+    }
     return subscribeWorkbenchProjectPersistence({
       projectId: input.project.id,
       baseline: opened,
       isHydrating: input.isHydrating,
-      canPersist: () => (!opened || baseline === opened) && input.canPersist(),
-      saveProject: async (_projectId, payload, saveOptions) => {
-        // 只写内容。名字不是自动保存的字段：input.project 是「打开那一刻」的快照，名字可能早被别的路径改过。
-        const localSaved = await saveLocalProject(input.project.id, payload, undefined, saveOptions)
+      canPersist: () => baseline === opened && input.canPersist(),
+      saveProject: (_projectId, payload, saveOptions) => writeInOpening(opened, async () => {
+        const expectedRootPath = opened.expectedRootPath ?? input.project.rootPath
+        const options = saveOptions?.viewportsOnly ? saveOptions : { previousRecord: opened.savedRecord }
+        const binding = saveOptions?.viewportsOnly ? undefined : openedProjectBinding(opened.savedRecord)
+        const localSaved = await saveLocalProject(input.project.id, payload, binding, {
+          ...options, ...(expectedRootPath === undefined ? {} : { expectedRootPath }),
+        })
+        if (!saveOptions?.viewportsOnly) {
+          // 保存返回的清单不一定带本机目录身份，必须沿用本轮实际打开的目录。
+          const { rootPath, nativeDirectoryInstance } = opened.savedRecord
+          opened.savedRecord = { ...localSaved, rootPath, nativeDirectoryInstance }
+        }
         if (input.canPersist()) writeLastActiveProjectId(localSaved.id)
-        return localSaved
-      },
+        return saveOptions?.viewportsOnly ? localSaved : opened.savedRecord
+      }),
       onSaved: (record) => {
         input.onSaved(record)
         announceQuarantine(record.id) // 这次保存另存了被隔离的项 → 提醒一次
@@ -138,7 +194,9 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
     abandonHydratingProjectOwnership()
     clearActiveWorkbenchProjectSaveTarget()
     guard.assertCurrent()
-    const project = await measureProjectOpenStage('read-project', () => openLocalProject(projectId, guard))
+    let expectedRootPath: string | undefined
+    const project = await measureProjectOpenStage('read-project', () =>
+      openLocalProject(projectId, guard, root => { expectedRootPath = root }))
     guard.assertCurrent()
     if (!project) return null
     const { diagnostic, mediaDimensionsUpgraded, retiredTables } = await measureProjectOpenStage('migrate', async () => {
@@ -181,22 +239,26 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
     measureProjectOpenStageSync('restore-store', () => {
       restoreWorkbenchProjectPayload(upgraded.payload, upgraded.id)
       replayCanvasRecoveryTail(upgraded.id, upgraded.payload, tail)
+      releaseRecoveredProjectWrites(project, tail)
     })
     baseline = {
       savedRecord: project,
+      expectedRootPath,
       workbenchRevision: useWorkbenchStore.getState().persistRevision,
       canvasRevision: useGenerationCanvasStore.getState().persistRevision,
     }
     writeLastActiveProjectId(upgraded.id)
     guard.assertCurrent()
+    startKeepingVersions(upgraded.id, project.savedAt ?? project.updatedAt)
     // 上次删掉的版本、App 直接退出没来得及删的文件：现在撤销日志是空的，没有哪一步能退回去了。
     // 不挡打开（清扫在后台走），判定读的是刚载入、含事件尾巴的整份项目内容（读不全就全部保留）。
     // 画布上还有没补回来的坏地址 = 说不准哪个文件还在用，这次不清扫（0.30.0 起跟着 canvasLogDamage 一起删）。
     if (upgraded.payload.pendingAssetDeletions?.length && !hasUnknownAddress(useGenerationCanvasStore.getState().nodes)) {
-      void sweepPersistedAssetDeletions(upgraded.id, upgraded.payload.pendingAssetDeletions, () => {
+      // 等历史版本读完：没读完时一律当「有人用」，这几笔就白扫了。
+      void timelineVersionsListed().then(() => isGuardCurrent(guard) ? sweepPersistedAssetDeletions(upgraded.id, upgraded.payload.pendingAssetDeletions, () => {
         // 还是这个项目开着才存（清扫期间换了项目就不碰下一个项目的盘；那一笔下次打开再扫）。
         if (isGuardCurrent(guard)) useGenerationCanvasStore.getState().commitPersistedChange()
-      })
+      }) : undefined)
         .catch((error: unknown) => logRendererError('pending-asset-deletion-sweep-failed', error))
     }
     announceQuarantine(upgraded.id) // 打开时有项被隔离（读盘逐项判出来的）→ 提醒一次
@@ -206,7 +268,8 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
 
   return {
     hydrateProject,
-    renameProjectAndPersist,
+    adoptCommittedBinding,
+    renameInSession,
     bindProjectPersistence,
   }
 }

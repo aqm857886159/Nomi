@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 真实用户任务（R13）：**「在画布上加一个图片节点，提示词写：…。先别生成。」之后，屏上说的是不是真话。**
 //
-// 2026-09-24 真模型走查（Windows，DeepSeek V4 Pro）：Agent 调 draft_shots 建好草稿、回「等你说一声就生成」，
+// 2026-09-24 真模型走查（Windows，DeepSeek V4 Pro）：Agent 调用旧工具 建好草稿、回「等你说一声就生成」，
 // 节点却立刻挂上「排队中 · 第 1/1」，右上角任务按钮变蓝亮 1——说了「先别生成」的人读到的是「在排队、要扣钱」。
 // 盘上实查那一刻：Run draft、0 个 job、0 道门、账本 0、供应商 0 次请求。钱没花，是字说错了。
 // 同一次还查出：Agent 派出去的镜「生成中」是一层 8-25 的旧遮罩（模糊 + 大 N），9-08 普通节点换像素动画时没跟上。
@@ -11,7 +11,7 @@
 //   2026-09-30（付费卡① 第 12 条「没点就不叫排队中」+ 协调会话：每一种状态都要有自己的标记）：① ③ 从「什么都不挂」
 //   改成各挂一个中性小标——草稿「还没生成」、报价卡在等「等你确认」（不转圈、不带钟、不说排队）。以前的「什么都不挂」
 //   让用户分不清「在等我」「没人管」还是「出错了」；判定仍只看盘上的事实（没有任务 = 没被批过）。
-//   ② 任务面板那一半由 #869（2026-09-25 拍板的任务面板样张）接手：draft_shots 建的草稿不进任务列表，
+//   ② 任务面板那一半由 #869（2026-09-25 拍板的任务面板样张）接手：add_shots 建的草稿不进任务列表，
 //   报价卡在等人时归「等你处理」——这里按那一版断言，不另立一套。④ 的画法由 #870 落进节点自己的运行记录。
 //
 // 2026-10-28（I-double-submit-walks）：②③ 两步按 D2 第③步（#1336，用户 2026-10-23 拍板 Q3c / Q1）之后的规矩断言——
@@ -25,6 +25,7 @@
 // 只有远端供应商是 loopback 夹具（零额度）；SDK、IPC、ProductionRun、渲染层、落盘全是真的。
 // 四个时刻，每个都用盘上的 Run 与夹具收到的请求数做硬证据，再看屏上说了什么：
 //   草稿 → 报价卡在等 → 点了、供应商那边还在跑（夹具把任务停在 processing）→ 出图。
+import { operationIdOf } from './full-walk/brain.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -134,12 +135,12 @@ try {
   const consent = win.getByRole('button', { name: '不分享', exact: true }).first()
   if (await consent.isVisible().catch(() => false)) await consent.click()
 
-  // ── ① 草稿：Agent 只调 draft_shots，然后说「等你说一声」 ──
+  // ── ① 草稿：Agent 只调 add_shots，然后说「等你说一声」 ──
   const planner = walk.fixture.expectText({
     label: 'the agent drafts one titled image shot and does not generate',
     match: (body) => flattenRequestText(body).includes('S_DRAFT_HOLD'),
-    reply: { type: 'tool', id: PLAN_CALL, name: 'draft_shots', args: {
-      shots: [{ title: '窗台橘猫', prompt: '一只在窗台上晒太阳的橘猫', taskKind: 'text_to_image', model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}` }],
+    reply: { type: 'tool', id: PLAN_CALL, name: 'add_shots', args: {
+      media: 'image', model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`, shots: [{ title: '窗台橘猫', prompt: '一只在窗台上晒太阳的橘猫' }],
     } },
   })
   let operationId
@@ -148,7 +149,7 @@ try {
     match: (body) => {
       const result = (body.messages ?? []).find((message) => message.role === 'tool' && message.tool_call_id === PLAN_CALL)
       if (!result || flattenRequestText(body).includes('S_DRAFT_GO')) return false
-      operationId = /"operationId":"([^"]+)"/.exec(String(result.content))?.[1]
+      operationId = operationIdOf(result.content)
       return true
     },
     reply: { type: 'text', text: 'S_DRAFT_HOLD_DONE：已建好，等你准备好随时说一声就生成。' },

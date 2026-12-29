@@ -3,7 +3,7 @@ import { extractTextTaskOutput } from "../shared/generationTextTaskResult";
 
 import type { GenerationProviderOutput, GenerationProviderMaterializationResult, GenerationProviderTaskContext } from "./generationRuntimeAdapter";
 import type { PaidSubmissionReceipt } from "../productionRun/paidSubmissionReceipt";
-import { expectedMediaKind, requestEchoUrls, mediaKindOf, readTaskResponse, type ExpectedMediaKind } from "../tasks/taskResultReading";
+import { expectedMediaKind, requestEchoUrls, mediaKindOf, readTaskLastFrame, readTaskResponse, type ExpectedMediaKind } from "../tasks/taskResultReading";
 
 import { firstString, isJsonRecord, readNestedRecord, type JsonRecord } from "../jsonUtils";
 import { billingKindForTaskKind, type Mapping } from "../catalog/types";
@@ -162,6 +162,7 @@ export function materializeCatalogResult(
   input: { raw?: unknown; context: GenerationProviderTaskContext },
   remembered: RememberedTask | undefined,
   resolveMapping: () => Mapping | undefined,
+  vendorKey: string,
 ): GenerationProviderMaterializationResult {
   const { raw, context } = input;
   const receipt = context?.acceptance;
@@ -179,5 +180,10 @@ export function materializeCatalogResult(
     return { outputs: [], ...(text ? { text } : {}), raw };
   }
   const echoUrls = new Set([...(remembered?.echoUrls ?? []), ...requestEchoUrls(context?.parameters)]);
-  return { outputs: readMaterializationOutputs(raw, query, kind ? expectedMediaKind(kind) : null, echoUrls), raw };
+  const outputs = readMaterializationOutputs(raw, query, kind ? expectedMediaKind(kind) : null, echoUrls);
+  const [first, ...rest] = outputs;
+  const lastFrame = first?.kind === "video"
+    ? readTaskLastFrame({ vendorKey, parameters: context?.parameters, createBody: mapping?.create.body, response: raw, videoUrl: first.url, echoUrls })
+    : undefined;
+  return { outputs: lastFrame ? [{ ...first, lastFrame }, ...rest] : outputs, raw };
 }

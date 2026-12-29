@@ -8,15 +8,21 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { approvalCommand, sha256Of } from './lib/coordApprovals.mjs'
+import {
+  BASELINE_PROGRESS_KEYS,
+  DESCRIPTIVE_KEYS,
+  scenarioPolicy,
+  scenarioPolicyHash,
+  scenarioRemovedHash,
+} from './lib/governanceRatchets.mjs'
 import { DRIVERS, METRICS } from './perf-scenarios-drivers.mjs'
 
-export { DRIVERS, METRICS }
+export { BASELINE_PROGRESS_KEYS, DESCRIPTIVE_KEYS, DRIVERS, METRICS, scenarioPolicy, scenarioPolicyHash, scenarioRemovedHash }
 export { readNodeMetricRuns } from './perf-scenarios-drivers.mjs'
 
 export const SCENARIO_DIR = 'tests/perf/scenarios'
 export const MIN_RUNS = 5
-/** 预算状态：proposed = 实现线提议、等安静窗口量完基线由协调定；approved = 已定。不写 = 已定（老条目）。 */
+/** 预算状态：proposed = 实现线提议、量完基线由协调定；approved = 已定。不写 = 已定（老条目）。 */
 export const BUDGET_STATUSES = Object.freeze(['proposed', 'approved'])
 /**
  * 已知超预算（欠账，budgetDebt）：基线量出来就比预算慢、修复线还没修完的场景。登记了欠账：
@@ -78,7 +84,7 @@ export function loadScenarios(root) {
 
 export const scenarioIds = (entries) => entries.map((entry) => entry.data?.id).filter(Boolean)
 
-/** 同 loadScenarios，但内容由调用方给（readText(文件名) → 文本，取不到 null）：CI 读 base 与 HEAD 的 git 版本，合并前扫描走 gh api，不碰检出。 */
+/** 同 loadScenarios，但内容由调用方给（readText(文件名) → 文本，取不到 null）：推送前与云端 PR Body 直接读 base 与 HEAD 的 git 版本，不碰检出。 */
 export function scenarioEntriesFromReader(names, readText) {
   return names.filter((name) => name.endsWith('.json')).sort().map((name) => {
     const file = `${SCENARIO_DIR}/${name}`
@@ -94,7 +100,7 @@ export function scenarioEntriesFromReader(names, readText) {
 
 /**
  * 证据行里的场景 id 算不算「已知」（G-perfreg，2026-10-15）：已知 = (基线登记表 − 本 PR 删掉的) ∪ 本 PR 新增 / 改动的文件里能解析出 id 的。
- * 全仓只这一个算法：CI（check:pr-judgement）与合并前扫描（merge-preflight）都调它，只是取数方式不同。
+ * 全仓只这一个算法：推送前与云端「PR Body」（scripts/check-pr-judgement.mjs）都调它。
  *
  * 分工（判据政策 vs 可扩充数据）：
  *   · 判据代码与政策表（路由表 test-routing.json 等）一律取 main，PR 不能放宽自己的要求；
@@ -135,58 +141,35 @@ export function knownScenarios({ baseEntries = [], prFiles = [], removedFiles = 
  * 都算政策变更，判定一律用 base 的值，PR 要用自己的值得协调确认（哈希绑整份规范化后的内容）。不再维护「政策字段」列表——
  * 列表之外的字段曾是漏洞的来源，现在反过来：除白名单外全算政策。
  */
-export const DESCRIPTIVE_KEYS = Object.freeze(['feature', 'scale', 'group'])
-export const BASELINE_PROGRESS_KEYS = Object.freeze(['machine', 'date', 'commit'])
-export function scenarioPolicy(scenario) {
-  const policy = {}
-  for (const [key, value] of Object.entries(scenario ?? {})) {
-    if (DESCRIPTIVE_KEYS.includes(key)) continue
-    if (key === 'baseline' && value && typeof value === 'object') policy.baseline = Object.fromEntries(Object.entries(value).filter(([field]) => !BASELINE_PROGRESS_KEYS.includes(field)))
-    else policy[key] = value
-  }
-  return policy
-}
-export const scenarioPolicyHash = (scenario) => sha256Of({ id: scenario?.id, policy: scenarioPolicy(scenario) })
-/** 整个场景文件被 PR 删掉时的确认哈希（删掉就是撤掉预算约束）。 */
-export const scenarioRemovedHash = (id) => sha256Of({ id, removed: true })
-
 /**
- * 严格口径下给「判定用的场景」定值。known = knownScenarios 的结果；approvals = { mode: 'ci' | 'local', pr, lookup, unavailable }（scripts/lib/coordApprovals.mjs）。
- *   · base 已有的场景：规范化内容没变 → 照用；变了 → 协调确认过（哈希对上）才用 PR head 的值，否则按 base 判，并列出「待确认」；
- *   · base 没有的新场景：预算按 PR head 判，但要协调确认；PR 删掉的场景也要确认。没有记录，合并前扫描红、CI 只提示。
- * 要确认的集合由真实 diff 构造，不看正文写了什么。返回 { known（byId 换成判定用的）, lines, blocked }。
+ * 严格口径下给「判定用的场景」定值。known = knownScenarios 的结果。
+ *   · base 已有的场景：规范化内容没变 → 照用；变了 → 未获通过时仍按 base 判定并提示，获非作者「通过 + 提交号」后按 PR 头生效；
+ *   · base 没有的新场景 / PR 删掉的场景 → 统一进入云端治理棘轮，要求非作者「通过 + 提交号」。
+ * 返回 { known（byId 换成判定用的）, lines, blocked }。
  */
-export function pinScenarioPolicy(known, approvals) {
+export function pinScenarioPolicy(known, { approved = false } = {}) {
   const baseById = known.baseById ?? new Map()
   const headById = known.headById ?? new Map()
   const removedIds = known.removedIds ?? []
   if (!headById.size && !removedIds.length) return { known, lines: [], blocked: false }
   const byId = new Map(known.byId)
   const lines = []
-  let blocked = false
-  const local = approvals?.mode === 'local'
-  const report = (id, text) => {
-    const command = approvalCommand(approvals?.pr, 'perf', id)
-    if (local) {
-      blocked = true
-      lines.push(`✖ 性能场景「${id}」${text}：没有协调确认记录${approvals?.unavailable ? `（${approvals.unavailable}）` : ''}。协调会话确认后跑 ${command}`)
-    } else lines.push(`⚠ 性能场景「${id}」${text}：待协调确认（本机 merge-preflight 核；确认命令 ${command}）`)
+  if (approved) {
+    lines.push('✅ 性能场景政策变更：已随非作者「通过 + 提交号」放行')
+    return { known: { ...known, byId }, lines, blocked: false }
   }
   for (const id of removedIds) {
-    if (approvals?.lookup?.('perf-policy', id, scenarioRemovedHash(id)) === true) lines.push(`✅ 性能场景「${id}」被删除，协调已确认`)
-    else report(id, '被 PR 删掉了（撤掉预算约束）')
+    lines.push(`⚠ 性能场景「${id}」被 PR 删掉了（撤掉预算约束）`)
   }
   for (const [id, head] of headById) {
     const base = baseById.get(id)
     const hash = scenarioPolicyHash(head)
-    const approved = approvals?.lookup?.('perf-policy', id, hash) === true
     if (!base) {
-      if (!approved) report(id, '是 PR 新增的场景，预算由 PR 自己定')
+      lines.push(`⚠ 性能场景「${id}」是 PR 新增的场景，预算由 PR 自己定`)
       continue
     }
     if (scenarioPolicyHash(base) === hash) continue
-    if (approved) { lines.push(`✅ 性能场景「${id}」的政策内容有改动，协调已确认（哈希对上）`); continue }
-    // 没确认：判定用 base 的全部政策内容（白名单外的每个字段，含 baseline 的数字），其余字段取 PR head
+    // 判定用 base 的全部政策内容（白名单外的每个字段，含 baseline 的数字），其余字段取 PR head
     const effective = { ...head }
     for (const key of new Set([...Object.keys(base), ...Object.keys(head)])) {
       if (DESCRIPTIVE_KEYS.includes(key) || key === 'id') continue
@@ -194,9 +177,9 @@ export function pinScenarioPolicy(known, approvals) {
       else effective[key] = base[key]
     }
     byId.set(id, effective)
-    report(id, '的政策内容有改动（除 feature / scale 等描述字段和基线的机器 / 日期 / 提交外的任何差异），判定仍按 base 的值')
+    lines.push(`⚠ 性能场景「${id}」的政策内容有改动（除 feature / scale 等描述字段和基线的机器 / 日期 / 提交外的任何差异），判定仍按 base 的值`)
   }
-  return { known: { ...known, byId }, lines, blocked }
+  return { known: { ...known, byId }, lines, blocked: false }
 }
 
 /**

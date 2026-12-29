@@ -18,6 +18,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { expect } from '@playwright/test'
 import { launchNomiApp } from './_launchApp.mjs'
+import { isolatedMcpPort } from './_mcpConnectionPort.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { clickOrFail, screenshotSettled, proveProbe, expectAbsent } from './_assert.mjs'
 import { closeSettings, createBlankProject, settingsDialog } from './_shell.mjs'
@@ -62,9 +63,10 @@ const verifiedLine = (panel) => panel.locator('[data-assistant-status="written"]
 const trustedHosts = (win) => win.evaluate(async () => (await window.nomiDesktop.settings.automationPolicy.get()).trustedHosts)
 
 try {
+  const mcpPort = await isolatedMcpPort()
   launched = await launchNomiApp({
     name: 'mcp-connection-truthfulness', tempRoot,
-    env: { HOME: testHome, USERPROFILE: testHome, APPDATA: path.join(testHome, 'AppData', 'Roaming') }, settleMs: 0,
+    env: { HOME: testHome, USERPROFILE: testHome, APPDATA: path.join(testHome, 'AppData', 'Roaming'), NOMI_MCP_HTTP_PORT: mcpPort }, settleMs: 0,
     // 屏外运行：窗口挪到任何屏幕之外、不可聚焦，不打扰正在用电脑的人。
     mainRequire: [path.join(repoRoot, 'tests', 'ux', '_quietWalk.cjs')],
     initialLocalStorage: {
@@ -111,6 +113,7 @@ try {
   assert.deepEqual(afterConnect.oauthAccount, { keep: 'me' })
   assert.deepEqual(afterConnect.mcpServers.other, { command: '/fixture/other' })
   assert.equal(afterConnect.mcpServers.nomi.env.NOMI_MCP_CLIENT, 'claude')
+  assert.equal(afterConnect.mcpServers.nomi.env.NOMI_MCP_HTTP_PORT, mcpPort)
   assert.ok(afterConnect.mcpServers.nomi.env.NOMI_MCP_CLIENT_PROOF !== generic.mcpServers.nomi.env.NOMI_MCP_CLIENT_PROOF)
   assert.equal(digest(codexToml), before.codex, 'connecting Claude Code must not touch the Codex config')
   const trustRow = panel.locator('[data-assistant-trust-row="claude"]')

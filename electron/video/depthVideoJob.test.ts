@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   ensureImpl: null as null | ((options: { onProgress?: (p: { assetId: string; fileName: string; doneBytes: number; totalBytes: number }) => void; signal?: AbortSignal }) => Promise<void>),
   cleanupCalls: 0,
   frameCount: 2,
+  simulateDiskFullOnWrite: false,
 }));
 
 vi.mock("../export/ffmpegRunner", () => ({
@@ -61,6 +62,18 @@ vi.mock("node:child_process", async (importOriginal) => {
         return true;
       });
 
+      const lastArg = args[args.length - 1] ?? "";
+      if (!binary.includes("ffprobe") && !lastArg.includes("f_%04d.jpg") && state.simulateDiskFullOnWrite) {
+        child.stdin.write = (() => {
+          queueMicrotask(() => {
+            child.stderr.emit("data", "No space left on device");
+            child.stdin.destroy();
+            child.emit("close", 1);
+          });
+          return false;
+        }) as typeof child.stdin.write;
+      }
+
       queueMicrotask(() => {
         if (binary.includes("ffprobe")) {
           child.stdout.emit(
@@ -73,7 +86,6 @@ vi.mock("node:child_process", async (importOriginal) => {
           child.emit("close", 0);
           return;
         }
-        const lastArg = args[args.length - 1] ?? "";
         if (lastArg.includes("f_%04d.jpg")) {
           const outDir = path.dirname(lastArg);
           for (let i = 1; i <= state.frameCount; i += 1) {
@@ -82,6 +94,7 @@ vi.mock("node:child_process", async (importOriginal) => {
           child.emit("close", 0);
           return;
         }
+        if (state.simulateDiskFullOnWrite) return;
         child.stdin.on("finish", () => {
           fs.writeFileSync(lastArg, Buffer.from([0, 0, 0, 24]));
           child.emit("close", 0);
@@ -97,6 +110,7 @@ import {
   cancelVideoDepthJob,
   disposeAllVideoDepthJobs,
   prepareVideoDepthJob,
+  writeVideoDepthFrames,
 } from "./depthVideoJob";
 
 function deferred<T = void>(): {
@@ -121,6 +135,7 @@ describe("depthVideoJob per-project mutex before download and extraction", () =>
     state.ensureImpl = null;
     state.cleanupCalls = 0;
     state.frameCount = 2;
+    state.simulateDiskFullOnWrite = false;
   });
 
   afterEach(() => {
@@ -255,5 +270,28 @@ describe("depthVideoJob per-project mutex before download and extraction", () =>
     downloadGate.resolve();
     const prepared1 = await p1;
     cancelVideoDepthJob({ jobId: prepared1.jobId });
+  });
+
+  it("U031: rejects promptly and frees the project mutex when encoder dies under stdin backpressure (disk full)", async () => {
+    const prepared = await prepareVideoDepthJob(
+      { projectId: "proj-1", nodeId: "node-1", sourceUrl: "nomi-local://asset/proj-1/a.mp4" },
+      () => undefined,
+    );
+    state.simulateDiskFullOnWrite = true;
+
+    await expect(
+      Promise.race([
+        writeVideoDepthFrames({ jobId: prepared.jobId, frames: [new Uint8Array(64)] }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("drain-hang-timeout")), 400)),
+      ]),
+    ).rejects.toMatchObject({ name: "VideoDepthJobError", code: "media-failed" });
+
+    state.simulateDiskFullOnWrite = false;
+    const retry = await prepareVideoDepthJob(
+      { projectId: "proj-1", nodeId: "node-2", sourceUrl: "nomi-local://asset/proj-1/a.mp4" },
+      () => undefined,
+    );
+    expect(retry.totalFrames).toBe(2);
+    cancelVideoDepthJob({ jobId: retry.jobId });
   });
 });

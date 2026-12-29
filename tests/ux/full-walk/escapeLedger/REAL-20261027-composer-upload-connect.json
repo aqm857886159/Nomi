@@ -26,7 +26,6 @@
     "ba42008e1",
     "ce13d281d"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-27-composer-upload-connect.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "tests/ux/composer-upload-connect.test.mjs"

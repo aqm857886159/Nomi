@@ -14,11 +14,36 @@ function deferred<T>() {
 
 afterEach(() => { vi.restoreAllMocks(); vi.resetModules(); });
 
-it('does not send any request before a network configuration has been confirmed', async () => {
+it.each(['shared', 'fresh'])('does not send through a %s connection before a network configuration has been confirmed', async (connection) => {
   const send = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
   const { appFetch } = await import('./appFetch');
-  await expect(appFetch('https://fixture.invalid')).rejects.toThrow(/not ready/);
-  expect(send).not.toHaveBeenCalled();
+  const proxy = await import('./systemProxy');
+  const url = 'https://fixture.invalid';
+  const dispatcher = connection === 'fresh' ? await proxy.createFreshConnectionDispatcher(undefined, url) : undefined;
+  const options = { method: 'POST', dispatcher };
+  try {
+    await expect(appFetch(url, options)).rejects.toMatchObject({ refusalCode: 'network-not-ready' });
+    expect(send).not.toHaveBeenCalled();
+    await proxy.applySystemProxy({ setProxy: async () => {} } as unknown as Session, { mode: 'off', customUrl: '' });
+    await appFetch(url, options);
+    expect(send).toHaveBeenCalledTimes(1);
+  } finally {
+    await dispatcher?.close();
+  }
+});
+
+it('a provider with its own proxy does not require an application route', async () => {
+  const send = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
+  const { appFetch } = await import('./appFetch');
+  const { createExplicitProxyDispatcher } = await import('./systemProxy');
+  const dispatcher = createExplicitProxyDispatcher('http://127.0.0.1:8100');
+  try {
+    const options = { method: 'POST', dispatcher };
+    await appFetch('https://fixture.invalid', options);
+    expect(send).toHaveBeenCalledWith('https://fixture.invalid', expect.objectContaining({ dispatcher }));
+  } finally {
+    await dispatcher.close();
+  }
 });
 
 it('first configuration failure is visible and never silently confirms direct routing', async () => {
@@ -28,7 +53,7 @@ it('first configuration failure is visible and never silently confirms direct ro
   await proxy.applySystemProxy({ setProxy: async () => { throw error; } } as unknown as Session,
     { mode: 'custom', customUrl: 'http://127.0.0.1:8100' });
   const { appFetch } = await import('./appFetch');
-  await expect(appFetch('https://fixture.invalid')).rejects.toBe(error);
+  await expect(appFetch('https://fixture.invalid')).rejects.toMatchObject({ refusalCode: 'network-not-ready', cause: error });
   expect(proxy.getProxyStatus().unsupported).toContain(error.message);
   expect(send).not.toHaveBeenCalled();
 });
@@ -66,7 +91,7 @@ it('real local RPC remains reachable, but its public redirect cannot inherit pri
   try {
     const response = await appFetch(new Request(`http://127.0.0.1:${address.port}/rpc`));
     expect(await response.text()).toBe('local rpc');
-    await expect(appFetch(`http://127.0.0.1:${address.port}/redirect`)).rejects.toMatchObject({ cause: failure });
+    await expect(appFetch(`http://127.0.0.1:${address.port}/redirect`)).rejects.toMatchObject({ cause: { cause: failure } });
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));

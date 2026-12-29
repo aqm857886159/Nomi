@@ -535,10 +535,18 @@ describe('isVendorResultHost · 供应商成品下载域名判定（复用 VENDO
 describe('gpt-image-2-edit-no-size judgeLedger · 第三方主机判定', () => {
   const minimalLedger = [
     { kind: 'allowed-request', via: 'fetch', method: 'POST', host: 'api.apimart.ai', url: 'https://api.apimart.ai/v1/uploads/images', body: { form: [{ field: 'file', fileName: 'ref-9x16.png' }] } },
-    { kind: 'allowed-request', via: 'fetch', method: 'POST', host: 'api.apimart.ai', url: 'https://api.apimart.ai/v1/images/generations', body: { text: JSON.stringify({ model: 'gpt-image-2', prompt: 'edit', image_urls: ['https://cdn.apimart.ai/ref.png'] }) } },
+    { kind: 'allowed-request', via: 'fetch', method: 'POST', host: 'api.apimart.ai', url: 'https://api.apimart.ai/v1/images/generations', body: { text: JSON.stringify({ model: 'gpt-image-2', prompt: 'edit', size: '9:16', image_urls: ['https://cdn.apimart.ai/ref.png'] }) } },
     { kind: 'allowed-request', via: 'fetch', method: 'GET', host: 'api.apimart.ai', url: 'https://api.apimart.ai/v1/tasks/task_1', body: null },
     { kind: 'allowed-request', via: 'fetch', method: 'GET', host: 'getapib.org', url: 'https://getapib.org/f/image/x', body: null },
   ]
+
+  it.each([undefined, 'auto', '1:1', '16:9'])('rejects a portrait edit with size=%s', async (size) => {
+    const { judgeLedger } = await import('./gpt-image-2-edit-no-size.paid.mjs')
+    const edit = minimalLedger[1]
+    const body = { ...JSON.parse(edit.body.text), size }
+    const verdict = judgeLedger([{ ...edit, body: { text: JSON.stringify(body) } }])
+    expect(verdict.problems).toEqual([expect.stringContaining('9:16')])
+  })
 
   it('allows APIMart API requests and registered result-download domain (getapib.org / img.getapib.org) with 0 third-party requests', async () => {
     const { judgeLedger } = await import('./gpt-image-2-edit-no-size.paid.mjs')

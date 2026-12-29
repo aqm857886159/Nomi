@@ -1,4 +1,5 @@
 import type { PlanAnchor, PlanShot, StoryboardPlan } from './storyboardPlan'
+import { planDefaultAspect } from './storyboardShotScope'
 
 /**
  * 分镜方案里**一行是谁、排第几**的唯一 owner：锚（参考卡）的 id、镜头的 id 与镜号都只在这里发、只在这里认。
@@ -56,7 +57,12 @@ export function stableShotId(shot: Pick<PlanShot, 'shotId' | 'index'>): string {
 
 type PlanSubjects = Pick<StoryboardPlan, 'anchors' | 'shots'>
 
-function takenIds(plan: PlanSubjects): Set<string> {
+type SubjectIds = {
+  anchors: readonly Pick<PlanAnchor, 'id' | 'referenceBindings'>[]
+  shots: readonly Pick<PlanShot, 'shotId' | 'index' | 'referenceBindings' | 'autoReferenced'>[]
+}
+
+function takenIds(plan: SubjectIds): Set<string> {
   const taken = new Set([...plan.anchors.map(anchor => anchor.id), ...plan.shots.map(stableShotId)])
   // Older plans can keep provenance for a deleted card. That ID still names the old source.
   for (const subject of [...plan.anchors, ...plan.shots]) {
@@ -85,7 +91,7 @@ function assertInRange(role: StoryboardSubjectRole, id: string): void {
  * 给一批要接到 `plan` 后面的主体发 id。顺序与 `incoming` 一一对应。
  * 调用方自带的 id（外部宿主、夹具）照收：只核号段与重复，不改写。
  */
-export function nextStoryboardSubjectIds(plan: PlanSubjects,
+export function nextStoryboardSubjectIds(plan: SubjectIds,
   incoming: ReadonlyArray<Readonly<{ role?: StoryboardSubjectRole; shotId?: string }>>,
   reservedIds: readonly string[] = []): string[] {
   const taken = takenIds(plan)
@@ -147,6 +153,9 @@ export function appendStoryboardSubjects<TPlan extends StoryboardPlan>(plan: TPl
     role: roles[position],
     ...(options.assignIds ? {} : { shotId: isAnchor(subject) ? subject.id : subject.shotId }),
   })))
+  const inheritedAspect = roles.includes('shot') && plan.aspectRatio === undefined && plan.shots.length > 0
+    ? planDefaultAspect(plan)
+    : ''
   const anchors = [...plan.anchors]
   const shots = renumberStoryboardShots(plan.shots)
   const added: AppendedStoryboardSubject[] = []
@@ -161,7 +170,7 @@ export function appendStoryboardSubjects<TPlan extends StoryboardPlan>(plan: TPl
     shots.push({ ...subject, shotId: id, index: row })
     added.push({ role: 'shot', id, row })
   })
-  return { plan: { ...plan, anchors, shots }, added }
+  return { plan: { ...plan, ...(inheritedAspect ? { aspectRatio: inheritedAspect } : {}), anchors, shots }, added }
 }
 
 /**

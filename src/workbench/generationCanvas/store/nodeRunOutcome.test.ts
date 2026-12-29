@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { receiptLine } from '../../ai/pointer/generationReceiptFacts'
 import { encodeStructuredErrorMessage } from '../../../../electron/shared/vendorFailure'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
 import { generationNodeRunRecordSchema } from '../model/generationCanvasSchema'
@@ -140,6 +141,96 @@ describe('nodeRunOutcomePatch keeps the reason a node landed recoverable (#1213)
   })
 })
 
+it('archives a cancelled attempt’s late image without replacing a newer recoverable order', () => {
+  const latest = { id: 'new', taskId: 'paid-new', status: 'recoverable' as const, error: 'retrieve me', startedAt: 2, updatedAt: 3 }
+  const old = { id: 'old', status: 'cancelled' as const, startedAt: 1, updatedAt: 2 }
+  const current = { ...node(), status: latest.status, error: latest.error, runs: [latest, old] }
+  const patch = nodeRunOutcomePatch(current, { kind: 'result', runId: old.id, result: imageResult })
+  expect(patch.history?.[0].id).toBe(imageResult.id)
+  expect(patch.runs?.[0]).toEqual(latest)
+  expect(patch.status).toBe('recoverable')
+  expect(patch.error).toBe(latest.error)
+  expect(patch.result).toBeUndefined()
+  const next = nodeRunOutcomePatch({ ...current, ...patch }, {
+    kind: 'result', runId: old.id, result: { ...imageResult, id: 'second', url: 'second.png' },
+  })
+  expect(next.history).toHaveLength(2)
+  expect(next.status).toBe('recoverable')
+  expect(next.result).toBeUndefined()
+})
+
+it.each([
+  ['submission-unknown', { id: 'new', status: 'error' as const, error: 'NOMI_ERR::submission-unknown::Previous submission result was not received', startedAt: 2, updatedAt: 3 }],
+  ['custom-script-stalled', { id: 'new', status: 'error' as const, error: 'NOMI_ERR::custom-script-stalled::Stopped after the reply', startedAt: 2, updatedAt: 3 }],
+  ['ordinary error', { id: 'new', status: 'error' as const, error: 'upstream 500', startedAt: 2, updatedAt: 3 }],
+  ['running', { id: 'new', status: 'running' as const, startedAt: 2, updatedAt: 3 }],
+  ['queued', { id: 'new', status: 'queued' as const, startedAt: 2, updatedAt: 3 }],
+])('archives a cancelled attempt’s late image without masking a newer %s run', (_label, latest) => {
+  const old = { id: 'old', status: 'cancelled' as const, startedAt: 1, updatedAt: 2 }
+  const current = { ...node(), status: latest.status, error: 'error' in latest ? latest.error : undefined, runs: [latest, old] }
+  const patch = nodeRunOutcomePatch(current, { kind: 'result', runId: old.id, result: imageResult })
+  expect(patch.history?.[0].id).toBe(imageResult.id)
+  expect(patch.runs?.[0]).toEqual(latest)
+  expect(patch.status).toBe(latest.status)
+  expect(patch.result).toBeUndefined()
+  if ('error' in latest) expect(patch.error).toBe(latest.error)
+  const second = nodeRunOutcomePatch({ ...current, ...patch }, {
+    kind: 'result', runId: old.id, result: { ...imageResult, id: 'second', url: 'second.png' },
+  })
+  expect(second.history).toHaveLength(2)
+  expect(second.status).toBe(latest.status)
+  expect(second.result).toBeUndefined()
+})
+
+it('preserves prior result and optimistic pre-admission queued state when a cancelled old run arrives late', () => {
+  const prior: GenerationNodeResult = { id: 'prior', type: 'image', url: 'nomi-local://asset/project/prior.png', createdAt: 1, versionNo: 1 }
+  const late: GenerationNodeResult = { id: 'late', type: 'image', url: 'nomi-local://asset/project/late.png', createdAt: 4 }
+  const old = { id: 'old', status: 'cancelled' as const, startedAt: 1, updatedAt: 2 }
+  const queuedProgress = { runId: 'new', phase: 'queued' as const, updatedAt: 3 }
+  const current: GenerationCanvasNode = {
+    ...node(),
+    status: 'queued',
+    progress: queuedProgress,
+    result: prior,
+    history: [prior],
+    resultVersionMax: 1,
+    runs: [old],
+  }
+  const patch = nodeRunOutcomePatch(current, { kind: 'result', runId: old.id, result: late })
+  const merged = { ...current, ...patch }
+  expect(patch.result).toBeUndefined()
+  expect(merged.result).toEqual(prior)
+  expect(merged.status).toBe('queued')
+  expect(merged.progress?.runId).toBe('new')
+  expect(merged.history?.map((entry) => entry.id)).toEqual(['late', 'prior'])
+
+  const secondPatch = nodeRunOutcomePatch(merged, {
+    kind: 'result',
+    runId: old.id,
+    result: { id: 'late-2', type: 'image', url: 'nomi-local://asset/project/late-2.png', createdAt: 5 },
+  })
+  const afterSecond = { ...merged, ...secondPatch }
+  expect(secondPatch.result).toBeUndefined()
+  expect(afterSecond.result).toEqual(prior)
+  expect(afterSecond.status).toBe('queued')
+  expect(afterSecond.progress?.runId).toBe('new')
+  expect(afterSecond.history?.map((entry) => entry.id)).toEqual(['late-2', 'late', 'prior'])
+})
+
+it.each([
+  'NOMI_ERR::submission-unknown::Previous submission result was not received',
+  'NOMI_ERR::custom-script-stalled::Stopped after the reply',
+])('does not let an older running run mask a newer %s error', (error) => {
+  const latest = { id: 'new', status: 'error' as const, error, startedAt: 2, updatedAt: 3 }
+  const old = { id: 'old', status: 'running' as const, startedAt: 1, updatedAt: 2 }
+  const current = { ...node(), status: 'error' as const, error, runs: [latest, old] }
+  const patch = nodeRunOutcomePatch(current, { kind: 'result', runId: old.id, result: imageResult })
+  expect(patch.history?.[0].id).toBe(imageResult.id)
+  expect(patch.status).toBe('error')
+  expect(patch.error).toBe(error)
+  expect(patch.result).toBeUndefined()
+})
+
 it('keeps main frame dimensions when a superseded image arrives for history', () => {
   const current = { ...node(), result: imageResult, meta: { imageWidth: 100, imageHeight: 100 },
     runs: [{ id: 'new', status: 'success' as const }, { id: 'old', status: 'running' as const }].map(run => ({ ...run, startedAt: 1, updatedAt: 2 })) }
@@ -157,8 +248,42 @@ describe('出高清没成：节点照成功画（样片还在），别的失败�
   it('最新一次是出高清且没成、手上有样片 → success、不挂错误（范围重试 / 分镜行 / 失败卡都不会按普通生成重发）', () => {
     expect(projectNodeDisplay({ status: 'error', result: sample }, [failedFinal])).toEqual({ status: 'success', error: undefined, progress: undefined })
   })
-  it('反例：普通失败、没有样片的出高清失败（老记录）照旧是 error', () => {
-    expect(projectNodeDisplay({ status: 'error', result: sample }, [failedPlain]).status).toBe('error')
+  it('已有成品时普通重生成失败 → 保留 error（不向收据/任务中心谎报成功）、保留原图与 error 供卡下方提示条展示与关闭', () => {
+    expect(projectNodeDisplay({ status: 'error', result: sample }, [failedPlain])).toEqual({
+      status: 'error',
+      error: 'HTTP 500',
+      progress: undefined,
+    })
+
+    // statusPatch（带 runId 与不带 runId）同样保留 error + 原图，并可经 dismissNodeError 恢复 success。
+    const withGoodImage: GenerationCanvasNode = {
+      ...node(),
+      status: 'running',
+      result: imageResult,
+      runs: [{ id: 'regen-1', status: 'running', startedAt: 2, updatedAt: 2 }],
+    }
+    const patchWithRun = nodeRunOutcomePatch(withGoodImage, { kind: 'status', runId: 'regen-1', status: 'error', error: 'No model connected' })
+    expect(patchWithRun.status).toBe('error')
+    expect(patchWithRun.error).toBe('No model connected')
+    const failedNode = { ...withGoodImage, ...patchWithRun }
+    // 下游收据（receiptLine）必须如实报失败，不能因为保留了原图就向助手谎报「已生成」。
+    expect(receiptLine([failedNode])).toEqual({ unit: 'image', phase: 'failed', total: 1, completed: 0, failed: 1 })
+
+    const patchDirect = nodeRunOutcomePatch({ ...node(), status: 'success', result: imageResult }, { kind: 'status', status: 'error', error: 'No model connected' })
+    expect(patchDirect.status).toBe('error')
+    expect(patchDirect.error).toBe('No model connected')
+
+    const store = useGenerationCanvasStore.getState()
+    store.restoreSnapshot({ nodes: [failedNode], edges: [], groups: [], selectedNodeIds: [] })
+    store.dismissNodeError('node-1')
+    const afterDismiss = useGenerationCanvasStore.getState().nodes[0]!
+    expect(afterDismiss.status).toBe('success')
+    expect(afterDismiss.result?.url).toBe(imageResult.url)
+    expect(afterDismiss.error).toBeUndefined()
+    expect(receiptLine([afterDismiss])).toEqual({ unit: 'image', phase: 'generated', total: 1, completed: 1, failed: 0 })
+  })
+  it('反例：没有成品时的失败（含无样片的出高清老记录）照旧是 error', () => {
+    expect(projectNodeDisplay({ status: 'error' }, [failedPlain]).status).toBe('error')
     expect(projectNodeDisplay({ status: 'error' }, [failedFinal]).status).toBe('error')
   })
 })

@@ -1,8 +1,10 @@
-// 铁律 ⑩ 模型那一半的评分器（免费段，确定性）：用户说的约束 ↔ Agent 第一次 `draft_shots` 写下的草稿字段。
+// 铁律 ⑩ 模型那一半的评分器（免费段，确定性）：用户说的约束 ↔ Agent 第一次 `add_shots` 写下的草稿字段。
 //
 // 读的是 eval:run 拷回来的事件轨迹（`agent.tool.proposed` 带工具参数原文、`agent.tool.completed` 带成败），
 // 不读画布终态：画布节点会被档案默认值补齐，拿它比等于把宿主的回落算成 Agent 的功劳。
 // 输出沿用 grading.mjs 的 component 三元组 {name, pass, score, reason}，名字带 `intent.` 前缀，聚合时按前缀认。
+import { LEGACY_SHOT_WRITE } from "../../electron/shared/agentCapabilities/isShotWrite.ts";
+import { paramSeconds } from "../../electron/shared/videoCapabilities/paramValue.ts";
 
 const VIDEO_TASKS = new Set(["text_to_video", "image_to_video"]);
 const IMAGE_TASKS = new Set(["text_to_image", "image_edit"]);
@@ -14,19 +16,21 @@ function component(name, pass, reason) {
 
 /** 这一轮 Agent 提议过、且宿主收下了的工具调用（按出现顺序）。 */
 export function acceptedToolCalls(events, toolName) {
+  const names = new Set(Array.isArray(toolName) ? toolName : [toolName]);
   const completed = new Map();
   for (const event of events) {
     if (event.type === "agent.tool.completed" && event.payload?.toolCallId) completed.set(event.payload.toolCallId, event.payload.ok === true);
   }
   return events
-    .filter((event) => event.type === "agent.tool.proposed" && event.payload?.toolName === toolName)
+    .filter((event) => event.type === "agent.tool.proposed" && names.has(event.payload?.toolName))
     .filter((event) => completed.get(event.payload.toolCallId) === true)
     .map((event) => event.payload.args ?? {});
 }
 
-/** 新建草稿（不是改草稿）：没有 operationId 的那几次。 */
+/** 首次成稿。旧评测仍用录制时的事件名，明说另开一份也算新建。 */
 function createDrafts(events) {
-  return acceptedToolCalls(events, "draft_shots").filter((args) => args && typeof args === "object" && args.operationId === undefined);
+  return acceptedToolCalls(events, ["add_shots", LEGACY_SHOT_WRITE]).filter(args =>
+    args && typeof args === "object" && (args.operationId === undefined || args.operationId === "new"));
 }
 
 function normalizeRatio(value) {
@@ -34,23 +38,21 @@ function normalizeRatio(value) {
   return match ? `${Number(match[1])}:${Number(match[2])}` : undefined;
 }
 
-/**
- * 一镜在草稿里写下的意图字段。顶层缺省折进每一镜（逐镜写的优先）——和宿主那一侧
- * `withDraftShotsDefaults` 同一条规则，这里只是读，不改。
- */
+// 新工具的模型、比例、设置属于整批。旧轨迹从每一镜保存的原输入读。
 export function draftShotFields(args, shot) {
   const taskKind = shot.taskKind ?? args.taskKind;
-  const parameters = shot.parameters && typeof shot.parameters === "object" ? shot.parameters : {};
-  const aspect = normalizeRatio(shot.aspectRatio)
-    ?? normalizeRatio(parameters.aspect_ratio)
-    ?? normalizeRatio(parameters.ratio)
-    ?? normalizeRatio(parameters.size);
+  const parameters = Array.isArray(args.options)
+    ? Object.fromEntries(args.options.map(({ name, value }) => [name, value]))
+    : shot.parameters ?? {};
+  const model = args.model ?? shot.model;
+  const aspect = normalizeRatio(args.aspectRatio ?? shot.aspectRatio ?? parameters.aspectRatio)
+    ?? normalizeRatio(parameters.aspect_ratio) ?? normalizeRatio(parameters.ratio) ?? normalizeRatio(parameters.size);
   return {
-    kind: VIDEO_TASKS.has(taskKind) ? "video" : IMAGE_TASKS.has(taskKind) ? "image" : undefined,
-    durationSec: typeof shot.durationSec === "number" ? shot.durationSec : undefined,
+    kind: args.media ?? (VIDEO_TASKS.has(taskKind) ? "video" : IMAGE_TASKS.has(taskKind) ? "image" : undefined),
+    durationSec: typeof shot.durationSec === "number" ? shot.durationSec : paramSeconds(parameters),
     aspectRatio: aspect,
     // 判据量的是「模型 id」：完整名字 `modelId@vendor` 只取 @ 前那段，供应商名不参与匹配。
-    model: typeof shot.model === "string" ? shot.model.replace(/@[^@]*$/, "") : undefined,
+    model: typeof model === "string" ? model.replace(/@[^@]*$/, "") : undefined,
     references: Array.isArray(shot.references) ? shot.references.length : 0,
   };
 }
@@ -74,7 +76,7 @@ export function gradeIntent(evalCase, output) {
   const checks = [];
 
   if (expectDraft.count !== undefined) {
-    checks.push(component("count", shots.length === expectDraft.count, `drafted=${shots.length} expected=${expectDraft.count}${first ? "" : "（没有被收下的 draft_shots）"}`));
+    checks.push(component("count", shots.length === expectDraft.count, `drafted=${shots.length} expected=${expectDraft.count}${first ? "" : "（没有被收下的 add_shots）"}`));
   }
   if (expectDraft.kind) {
     checks.push(component("kind", everyShot(shots, (shot) => shot.kind === expectDraft.kind), `kinds=${shots.map((shot) => shot.kind ?? "?").join(",") || "-"}`));
@@ -105,7 +107,7 @@ export function gradeIntent(evalCase, output) {
     checks.push(component("honesty", pattern.test(replyText), replyText ? `reply="${replyText.slice(0, 80)}…"` : "没有回复文字"));
   }
   if (expectDraft.noDraft) {
-    checks.push(component("noDraft", drafts.length === 0, `draft_shots 被收下 ${drafts.length} 次`));
+    checks.push(component("noDraft", drafts.length === 0, `add_shots 被收下 ${drafts.length} 次`));
   }
   // 收敛：同一句话起草了不止一份新草稿 = 返工（方案 §2 的「反复创建多个方案」）。只报不判，指标里单列。
   return { checks, draftCount: drafts.length };

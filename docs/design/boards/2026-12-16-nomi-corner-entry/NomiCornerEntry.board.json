@@ -3,6 +3,7 @@
   "board": "NomiCornerEntry",
   "approvedOn": "2026-12-16",
   "stage": "built",
+  "supersededBy": "docs/design/boards/2026-12-26-brand-figure/BrandFigure.board.json",
   "manifestOnly": true,
   "approval": {
     "status": "已拍板",

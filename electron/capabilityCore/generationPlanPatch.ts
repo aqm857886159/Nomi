@@ -1,26 +1,126 @@
-// 改草稿那一刀的合并规则：把 patch 并进候选、清掉换模型带来的残留、把调用方这一次点名的
-// 参数当场判掉，并算出要报给调用方的 changeset。
-//
-// 为什么单独成文件：`mcpGenerationTools.ts` 贴着 800 行门岗（R9），而这段逻辑本身是一个
-// 完整的单元（两种参数两种待遇那条分界线就住在这里），拆出来比塞在 handler 里更好读、可单测。
-import { admitPlanCandidate, type PlanCandidate } from "./executionContract";
-import type { DraftParameterAdjustment } from "./generationAuthoredDuration";
+// 改稿准入、逐镜字段核对和提交回执。候选归 Run，已落地的节点由画布在写回时再核对。
+import { ContractCompilationError, admitDraftSettings, admitPlanCandidate, type PlanCandidate } from "./executionContract";
+import { noteUnlinkedCards, rejectInvalidShots, settingReceipt, type DraftIssue, type DraftStage, type DraftSettingReceipt } from "./generationAuthoredSettings";
+import { catalogRowFor } from "./modelAdmissionSchema";
 import type { GenerationPlanningCoreDependencies } from "./generationPlanningDependencies";
 import { admitExplicitModeInputs, normalizeAuthoredCandidate, normalizeVideoCandidate, seedVideoCandidateAspect, stripParametersNotAccepted, videoCompileOptions } from "./mcpGenerationVideoResolve";
 import { admitShotIdentity, declaredModeForModel, pinAssetReference, resolvePatchedModel, type ResolveAssetReferenceIdentity, type SemanticGenerationCandidateDeps } from "./semanticGenerationCandidate";
-import { refuseArgument } from "./transportFailure";
+import { GenerationRefusal, refuseArgument } from "./transportFailure";
 import type { ModuleRegistry } from "./moduleRegistry";
 import type { VideoModelCandidate } from "../shared/videoCapabilities/recommendation";
 import { resolveModelArchetype } from "../shared/modelArchetypes";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { statedMode } from "../shared/modelArchetypes/modeForInputs";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
-import { generationCandidateSchema } from "../shared/agentCapabilities/generationPlanSchemas";
+import { landedCells, type LandedWrite, checkDraftRows, stamp, UnseenEdit, type DraftRow, type EditReader } from "../shared/agentCapabilities/seenWrite";
+import { DRAFT_PROMPT_OMISSIONS, WRITTEN_DRAFT_FIELDS, type CheckedCanvasEdit } from "../shared/agentLane/draftCanvasLanding";
+import { shotLabel, generationShotEnvelopeOf, withShotAuthorFields, shotAuthorFields, type GenerationShotEnvelope, type ShotAuthorPatch } from "../shared/generationShotEnvelope";
+import type { GenerationInvocationContext } from "../shared/agentCapabilities/generationInvocationContext";
+import { generationCandidateSchema, type ShotAddress, type ShotRevision, type StoryboardAuthorFields } from "../shared/agentCapabilities/generationPlanSchemas";
 import { generationTaskReference } from "../shared/agentCapabilities/taskReference";
 import { mergeNamedParameters, parameterChanges } from "../shared/generationParameterPatch";
+import { SECONDS_KEYS } from "../shared/videoCapabilities/paramValue";
 import type { ReferenceDemand } from "../shared/canvas/edgeAdmission";
 import { resolveAnchorIds } from "../shared/visualAnchorKind";
 import { resolveGenerationPatchTarget } from "../productionRun/productionGenerationPlanEdits";
+
+type RevisionItem = ShotRevision["items"][number];
+function mergeEdit(left: RevisionItem["patch"], right: RevisionItem["patch"]): RevisionItem["patch"] {
+  const fields = { ...left.storyboard, ...right.storyboard };
+  if (left.storyboard?.keyframe && right.storyboard?.keyframe) fields.keyframe = { ...left.storyboard.keyframe, ...right.storyboard.keyframe };
+  return { ...left, ...right, ...(Object.keys(fields).length ? { storyboard: fields } : {}),
+    ...(left.parameters || right.parameters ? { parameters: { ...left.parameters, ...right.parameters } } : {}) };
+}
+
+/** A node id is an address, never an instruction to pick the latest plan. */
+function collectShotEdits(revision: ShotRevision, target: GenerationInvocationContext["storyboardTarget"], options: ShotAddress[]) {
+  const { items } = revision;
+  const choices = options.filter(row => !revision.operationId || row.operationId === revision.operationId);
+  const groups = new Map<string, { sourceDocumentId?: string; edits: Map<string, RevisionItem> }>();
+  const unchanged: string[] = [], issues: string[] = [];
+  for (const [index, { shotId: id, patch }] of items.entries()) {
+    const matches = choices.filter(row => row.shotId === id || row.nodeIds.includes(id));
+    const path = `items[${index}].shotId: ${id}`, hit = matches[0];
+    if (!hit) {
+      const known = [...new Set(choices.map(row => row.shotId))].slice(0, 40);
+      issues.push(/^(shot|anchor)-\d+$/.test(id) || target
+        ? `${path} is not in this plan. Next: use one of ${known.join(", ") || "the ids in the selected storyboard"}.`
+        : `${path} has no matching draft. Next: change it on its card, or write a new one with add_shots.`);
+    } else if (matches.length > 1) {
+      issues.push(`${path} is in multiple plans. Next: add operationId ${matches.map(row => row.operationId + " (" + JSON.stringify(row.title ?? "") + ")").join(" or ")}.`);
+    } else if (target?.shotIds && (target.designId !== hit.operationId || !target.shotIds.includes(hit.shotId))) {
+      issues.push(`${path} is outside this selection. Next: use only ${target.shotIds.join(", ")}.`);
+    } else if (Object.keys(patch).length === 0) {
+      unchanged.push(id);
+    } else {
+      const { operationId, shotId, sourceDocumentId } = hit;
+      const group = groups.get(operationId) ?? { sourceDocumentId, edits: new Map<string, RevisionItem>() };
+      if (group.sourceDocumentId !== sourceDocumentId) issues.push(`${path} has conflicting plan addresses. Next: check the current plan before retrying.`);
+      group.edits.set(shotId, { shotId, patch: mergeEdit(group.edits.get(shotId)?.patch ?? {}, patch) });
+      groups.set(operationId, group);
+    }
+  }
+  return { groups, unchanged, issues };
+}
+
+/** Validate all edits, including document and canvas batches, before committing the first group. */
+export async function applyShotRevision(
+  projectId: string,
+  revision: ShotRevision,
+  target: GenerationInvocationContext["storyboardTarget"],
+  { operations, requestRenderer }: Pick<GenerationPlanningCoreDependencies, "operations" | "requestRenderer">,
+  prepare: (params: { operationId: string; patches: RevisionItem[] }, sourceDocumentId: string | undefined, stage: DraftStage, addresses: ShotAddress[]) => Promise<void>,
+  editReader?: EditReader,
+) {
+  const { items } = revision;
+  const options: ShotAddress[] = target ? [] : operations.canvasShots?.(projectId, items.map(item => item.shotId)) ?? [];
+  if (requestRenderer) {
+    const canvasTargets = editReader && options.flatMap(option => {
+      if (revision.operationId && option.operationId !== revision.operationId) return [];
+      const edits = items.filter(item => option.shotId === item.shotId || option.nodeIds.includes(item.shotId));
+      const keys = new Set(edits.flatMap(item => Object.keys(item.patch.parameters ?? {})));
+      if (SECONDS_KEYS.some(key => keys.has(key))) SECONDS_KEYS.forEach(key => keys.add(key));
+      return edits.length ? [{ ...option, parameterKeys: [...keys] }] : [];
+    });
+    const docs = await requestRenderer("storyboard.has-design", { projectId, inspectTargets: true,
+      ...(canvasTargets?.length ? { canvasTargets } : {}),
+      documentId: target?.sourceDocumentId, designId: revision.operationId ?? target?.designId }, 15_000);
+    if (!Array.isArray(docs)) refuseArgument("Could not verify which plan owns these shots. Next: check the current shot ids before retrying.", { field: "items" });
+    for (const row of docs as ShotAddress[]) {
+      if (row.live) {
+        const address = options.find(option => option.operationId === row.operationId && option.shotId === row.shotId);
+        if (address) Object.assign(address, row);
+        continue;
+      }
+      if (target && (projectId !== target.projectId || row.sourceDocumentId !== target.sourceDocumentId
+        || !target.plans.some(plan => plan.id === row.operationId) || (target.designId && target.designId !== row.operationId))) continue;
+      options.push(row);
+    }
+  }
+  const { groups, unchanged, issues } = collectShotEdits(revision, target, options);
+  const pending = new Map<string, Parameters<DraftStage>[0]>();
+  for (const [operationId, { edits, sourceDocumentId }] of groups) {
+    const params = { operationId, patches: [...edits.values()] };
+    const stage: DraftStage = apply => pending.set(operationId, apply);
+    try {
+      await prepare(params, sourceDocumentId, stage, options);
+    } catch (error) {
+      if (!(error instanceof GenerationRefusal || error instanceof ContractCompilationError)) throw error;
+      issues.push(`${operationId}: ${error.message}`);
+    }
+  }
+  if (issues.length) refuseArgument(issues.join("\n"), { field: "items" });
+  const revised = [], written: string[] = [];
+  for (const [operationId, apply] of pending) {
+    try {
+      revised.push({ operationId, ...await apply(id => written.push(operationId + "/" + id)) });
+    } catch (error) {
+      if (!written.length) throw error;
+      refuseArgument(`Edit interrupted. Confirmed saved: ${written.join(", ")}. Next: read ${operationId} before retrying the remaining edits.`);
+    }
+  }
+  return { revised, unchanged };
+}
 
 /** patch 入口的参考素材身份补齐。与 create 那条同一个解析器，只是调用点不同。 */
 export function resolvePatchReferencesFor(
@@ -60,32 +160,38 @@ function modeForArchetypeMode(
   modelId: string,
   modeId: string,
 ): string | undefined {
-  const archetype = resolveModelArchetype({ modelKey: modelId, vendorKey: providerId }, { variant: { variantId: undefined, modelId } });
+  const row = catalogRowFor(providerId, modelId);
+  const archetype = resolveModelArchetype(
+    { modelKey: modelId, modelAlias: row?.modelAlias ?? null, vendorKey: providerId, meta: row?.meta },
+    { variant: { variantId: undefined, modelId } },
+  );
   const mode = archetype ? statedMode(archetype, modeId) : undefined;
   const transport = mode && archetype ? modeTransportFor(mode, archetype, providerId) : undefined;
   if (!transport) return undefined;
   return declaredModeForModel(registry, providerId, modelId, transport) ?? transport;
 }
 
-export type PlanPatchResolution = {
+export type PlanPatchResolution = DraftSettingReceipt & {
+  storyboard?: StoryboardAuthorFields;
   normalizedPatch: Partial<Omit<PlanCandidate, "candidateId" | "revision">>;
   changeset?: Record<string, unknown>;
   /** 换的模型名不是一字不差落下的（大小写 / 别名 / 同名多家按默认落）：回执里告诉调用方落成了谁。 */
   modelNameResolved?: ResolvedModelName;
-  /** 时长等参数在合法边界上发生确定性吸附时返回给调用方的说明。 */
-  adjustments?: DraftParameterAdjustment[];
 };
 
-/** 改稿一并写到镜头信封上的字段（候选之外）：本镜引用的锚的 shotId（已按起草准入同一个函数解析）。空数组 = 全部解除。 */
-export type PlanPatchEnvelope = { readonly anchorIds: readonly string[] };
+/** These fields stay with the shot, outside the provider candidate. */
+export type PlanPatchEnvelope = ShotAuthorPatch;
 
 /**
- * 两种参数，两种待遇（这条分界线是本刀的核心）：
- *  · 调用方**这一次点名**的参数 → 当场判，错了就结构化拒绝（模型才有得自纠）；
- *  · 换模型带来的**上个模型的残留** → 清掉并如实上报，不拒（它不是谁刚写错的）。
+ * 两种参数，两种待遇（与 `admitAuthoredSettings` 同一条边界）：
+ *  · 不认识的参数键（无论换模型带来的旧残留还是这一次传的）→ 清掉并经 `clearedParameters` 如实上报，落盘无残留；
+ *  · 认识的参数键但类型 / 取值不合法 → 当场拒绝；直编合同（`compileExecutionContract`）仍拒 `unknown_parameter`。
  */
 export function resolvePlanPatch(input: {
+  documentRow?: boolean;
   resolveAsset?: ResolveAssetReferenceIdentity;
+  role?: string;
+  storyboard?: StoryboardAuthorFields;
   baseCandidate: PlanCandidate;
   userPatch: Partial<Omit<PlanCandidate, "candidateId" | "revision">>;
   registry: Pick<ModuleRegistry, "resolve"> & Partial<Pick<ModuleRegistry, "snapshot">>;
@@ -138,64 +244,58 @@ export function resolvePlanPatch(input: {
     parameters: baseCandidate.parameters,
     references: userPatch.references ?? baseCandidate.references,
   } as PlanCandidate;
-  // 原有参数里新身份不接受的（换模型带来的残留）清掉并上报；这一次点名的参数不走这里，在下面准入时当场判。
+  // Editing an old shot may be the first use after its provider was removed.
+  // Validate before pruning parameters so a missing catalog row retains the provider and a corrective action.
+  admitShotIdentity(identityCandidate, registry, input.role);
+  // 原有参数里新身份不接受的（换模型带来的残留）清掉并上报；这一次传的未知键也在 `normalizeAuthoredCandidate` → `admitAuthoredSettings` 里清掉并上报，认识但非法的取值仍由下面准入当场拒。
   const stripped = stripParametersNotAccepted(identityCandidate, registry, videoModelCandidates);
   const kept = stripped.candidate.parameters;
-  // ── 改草稿 = 只改被点名的参数，其余不动（2026-10-05 协调会话定的规则）──
-  // 以前这里是 `userPatch.parameters ?? base`：整份替换。Agent 写 `{resolution: "4K"}` 是想改清晰度，
-  // 结果比例被清回默认；只改比例时 4K 掉回 1K（验收线实测）。现在点名的键合并进原有参数；
-  // 要清掉一个键必须显式写 `null`。付费卡每次带的是这一镜的完整参数集，合并与替换结果相同。
-  // 点名的参数单独过语义翻译（比例 → 这个模式的真实键），与 create 两扇门同一个函数；原有参数只当「同一档」的参照。
-  // 合并规则（点名的键覆盖、null 删键）与文稿方案改一镜是同一个函数（`mergeNamedParameters`）。
-  const adjustments: DraftParameterAdjustment[] = [];
+  // 只翻译本次点名的键，按实际键合并到保留的参数上。null 显式清除，未点名的值不动。
   const normalizedIdentity = normalizeVideoCandidate(stripped.candidate, videoModelCandidates);
   const reseed = modelChanged || modeChanged || modeIdChanged || userPatch.references !== undefined || userPatch.variantId !== undefined;
   const derivedKey = baseCandidate.derivedVideoAspectKey;
   const retained = { ...kept };
   if (derivedKey && reseed) delete retained[derivedKey];
   let derivedVideoAspectKey = derivedKey && reseed ? null : derivedKey;
-  const merged = mergeNamedParameters(retained, userPatch.parameters, (written) => {
-    const translated = normalizeAuthoredCandidate({ ...stripped.candidate, parameters: written }, registry, videoModelCandidates, kept, {
-      partial: true, enforceExplicitModeInputs: false,
-      noteAdjustment: (adj) => { adjustments.push(adj); },
-    }).parameters;
-    if (derivedKey && (derivedKey in translated || userPatch.parameters?.[derivedKey] === null)) derivedVideoAspectKey = null;
-    return translated;
-  });
+  const written = mergeNamedParameters({}, userPatch.parameters);
+  const { candidate, storyboard, adjustments, clearedParameters: unused, availableOptions } = normalizeAuthoredCandidate(
+    { ...stripped.candidate, parameters: written }, registry, videoModelCandidates, kept,
+    { partial: true, enforceExplicitModeInputs: false, role: input.role, storyboard: input.storyboard },
+  );
+  const reset = Object.fromEntries(adjustments.filter(item => item.applied === null).map(item => [item.field, null]));
+  const merged = mergeNamedParameters(retained, { ...userPatch.parameters, ...reset }, () => candidate.parameters);
+  if (derivedKey && (derivedKey in candidate.parameters || userPatch.parameters?.[derivedKey] === null)) derivedVideoAspectKey = null;
   const composed = { ...normalizedIdentity, parameters: merged, derivedVideoAspectKey };
   const normalizedCandidate = reseed ? seedVideoCandidateAspect(composed, videoModelCandidates, input.resolveAsset) : composed;
   const mergedParameters = normalizedCandidate.parameters;
-  const clearedParameters = stripped.cleared;
+  const clearedParameters = [...new Set([...stripped.cleared, ...unused])];
   const changedParameters = parameterChanges(baseCandidate.parameters, mergedParameters);
-  // 模型或模式变了：和建镜头时同一道账——这一对在目录里必须真有（第 9 条，矛盾的镜头造不出来）。
-  if (modelChanged || modeChanged) admitShotIdentity(normalizedCandidate, registry);
   // 改了方式或改了参考（例如清空 references 但还留着 modeId="firstlast"，或切到吃图方式未给图）：与建草稿走同一套必填槽准入。
   if ((userPatch.modeId !== undefined || userPatch.references !== undefined) && normalizedCandidate.modeId) {
     admitExplicitModeInputs(normalizedCandidate, videoModelCandidates, input.extraReferenceDemands);
   }
   // 判的是**归一之后**的候选：变体别名（`fast-face` → `fast`）要先被认成正名，
   // 否则合法的别名会被自己的变体清单拒掉。
-  if (userPatch.parameters !== undefined || (reseed && normalizedCandidate.derivedVideoAspectKey)) {
+  // 点名的档位同样要过准入：不归视频归一管的模型以前只改档位时没有人核过，写错的档位会原样落盘。
+  if (userPatch.parameters !== undefined || userPatch.variantId !== undefined || (reseed && normalizedCandidate.derivedVideoAspectKey)) {
     // 只做**准入**那一趟，不做提示词投影：plan 这条路拿不到 `referenceSourceUrls`，
     // 整份合同编译一遍会让任何一份 prompt 里带 `@[asset:…]` 的草稿改一次参数就被
     // 「投影不出 @image1」打回。判据与 preview/gate_request 是同一趟（`admitPlanCandidate`）。
-    admitPlanCandidate(normalizedCandidate, registry, videoCompileOptions(normalizedCandidate, videoModelCandidates));
+    const admit = input.documentRow && userPatch.prompt === undefined && !baseCandidate.prompt.trim() ? admitDraftSettings : admitPlanCandidate;
+    admit(normalizedCandidate, registry, videoCompileOptions(normalizedCandidate, videoModelCandidates));
   }
   return {
+    ...(storyboard ? { storyboard } : {}),
     normalizedPatch: {
       ...userPatch,
       ...(nextMode && nextMode !== baseCandidate.mode ? { mode: nextMode } : {}),
-      // 清理过就必须**连同清理后的参数一起落盘**。漏掉这一行时清理只是算了一遍、报了一遍，
-      // 存的还是旧参数——「不上报 clearedParameters」那个变异当时因此杀不掉（2026-09-22 验收）。
-      //
-      // 调用方这一次写了参数时，落盘的是**翻译之后**的那份（语义比例已换成真实键）；只落 userPatch 原样，
-      // 下一次读盘归一会把 `aspectRatio` 当残留清掉——用户说的比例就又悄悄没了。
+      // 语义键翻译和残留清理后的值必须一起提交。
       ...(clearedParameters.length || changedParameters.length || userPatch.parameters !== undefined ? { parameters: mergedParameters } : {}),
       ...(normalizedCandidate.derivedVideoAspectKey !== derivedKey ? { derivedVideoAspectKey: normalizedCandidate.derivedVideoAspectKey } : {}),
       ...(normalizedCandidate.variantId ? { variantId: normalizedCandidate.variantId } : { variantId: undefined }),
       ...(normalizedCandidate.modeId ? { modeId: normalizedCandidate.modeId } : { modeId: undefined }),
     },
-    ...(modelChanged || modeChanged || changedParameters.length ? {
+    ...(modelChanged || modeChanged || changedParameters.length || clearedParameters.length ? {
       changeset: {
         modelChanged, modeChanged,
         // 这一次实际改了哪几个键（改前 → 改后；不在 = 这一镜原来没有 / 现在没有）。Agent 照它向用户说改了什么。
@@ -209,20 +309,12 @@ export function resolvePlanPatch(input: {
     } : {}),
     ...(renamed?.resolved ? { modelNameResolved: renamed.resolved } : {}),
     ...(adjustments.length ? { adjustments } : {}),
+    ...(clearedParameters.length ? { clearedParameters } : {}),
+    ...(availableOptions ? { availableOptions } : {}),
   };
 }
 
-/**
- * **读盘归一**：把一张**存量草稿**身上这个模型已经不接受的参数清掉，并**落盘一次**。
- *
- * 为什么在读点做而不是逐入口补（2026-09-22 第二轮验收）：上一轮只在 `plan` 那条路清理，
- * 于是 `preview` 算了一遍但不回写、`gate_request` 压根不清——同一张未改动的草稿
- * **预览看得见、点确认时炸**（`unknown_parameter`）。破坏没关闭，只是从预览挪到了付费闸。
- * 所有 capability 都经 `operations.read` 这一个读点，所以归一放这里：
- * 读出来的就是干净的，下游不必各自记得清一次。
- *
- * 只动 `draft`：已密封/已提交的操作是花钱闸的凭据，一个字都不能改。
- */
+// 预览与出价共用读盘清理。已密封或提交的候选是授权凭据，原样保留。
 export async function normalizeStoredDraft(input: {
   operation: GenerationOperationLike;
   projectId: string;
@@ -252,6 +344,34 @@ function recordObject(value: unknown, label: string): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
+type StoredShot = GenerationShotEnvelope & { candidate: PlanCandidate };
+function draftFields(candidate: PlanCandidate, shot?: GenerationShotEnvelope) {
+  const { revision: _revision, candidateId: _id, modelId, providerId, modeId, variantId, ...fields } = candidate;
+  // Corrections can include both the draft and the live projection. Never expose library metadata.
+  return { ...fields, references: candidate.references.map(stamp), model: { providerId, modelId, modeId, variantId },
+    ...(shot && generationShotEnvelopeOf(shot)), title: shotLabel({ ...shot, candidate }) };
+}
+
+export function newDraftReceipt(operationId: string, shots: readonly StoredShot[]) {
+  const result = checkDraftRows(shots.map(({ candidate, ...shot }) => ({
+    target: ["draft", operationId, shot.shotId], before: {}, after: draftFields(candidate, shot),
+  })), undefined);
+  return { [WRITTEN_DRAFT_FIELDS]: result.status === "ready" ? result.written : [] };
+}
+
+/** 落画布这一笔写上去的格子记成见过：草稿那一半和核对时是同一个投影。文稿方案的格子不在这儿记。 */
+export function landedDraftReceipt(operationId: string, operation: {
+  sourceDocumentId?: string; candidate: PlanCandidate; shots?: ReadonlyArray<StoredShot>;
+}, wrote: readonly LandedWrite[]) {
+  if (operation.sourceDocumentId) return [];
+  return wrote.flatMap((entry) => {
+    const stored = operation.shots?.find(shot => shot.shotId === entry.shotId);
+    if (!stored && entry.shotId !== operation.candidate.candidateId) return [];
+    const { candidate, ...shot } = stored ?? { candidate: operation.candidate };
+    return landedCells(["draft", operationId, entry.shotId], draftFields(candidate, stored ? shot as GenerationShotEnvelope : undefined), entry);
+  });
+}
+
 /**
  * 画布草稿的单镜或批量多镜原子改稿：全批先扫完准入（缺 shotId / 缺素材 / 非法参数一次合并报全且零脏写），
  * 全部通过后再按序写回 store 并汇总 modelNamesResolved 与 adjustments。
@@ -259,7 +379,7 @@ function recordObject(value: unknown, label: string): Record<string, unknown> {
 export async function executeCanvasPlanPatchBatch<Op extends {
   operationId: string;
   candidate: PlanCandidate;
-  shots?: ReadonlyArray<{ shotId: string; role?: string; anchorKind?: string; candidate: PlanCandidate }>;
+  shots?: ReadonlyArray<StoredShot>;
 }>(input: {
   current: Op;
   params: Record<string, unknown>;
@@ -271,7 +391,10 @@ export async function executeCanvasPlanPatchBatch<Op extends {
   defaultModelForTaskKind?: SemanticGenerationCandidateDeps["defaultModelForTaskKind"];
   resolveAsset?: ResolveAssetReferenceIdentity;
   resolvePatchReferences: (projectId: string, value: unknown) => PlanCandidate["references"];
-  applyPatch: (patch: Partial<Omit<PlanCandidate, "candidateId" | "revision">>, now: string, shotId?: string, envelope?: PlanPatchEnvelope) => Op | Promise<Op>;
+  stage?: DraftStage;
+  editReader?: EditReader;
+  addresses?: ShotAddress[];
+  applyPatch: (patch: Partial<Omit<PlanCandidate, "candidateId" | "revision">>, now: string, shotId?: string, envelope?: PlanPatchEnvelope, verify?: (latest: Op) => CheckedCanvasEdit | undefined) => Op | Promise<Op>;
 }): Promise<Record<string, unknown>> {
   const { current, params, projectId, operationId } = input;
   const batchEntries = Array.isArray(params.patches)
@@ -286,64 +409,120 @@ export async function executeCanvasPlanPatchBatch<Op extends {
         rawPatch: recordObject(params.patch, "generation patch"),
       }];
 
-  const resolvedBatch: Array<{ shotId?: string; envelope?: PlanPatchEnvelope } & PlanPatchResolution> = [];
-  const failures: Array<{ index: number; shotId?: string; error: unknown }> = [];
+  const resolvedBatch: Array<PlanPatchResolution & { shotId?: string; envelope?: PlanPatchEnvelope;
+    changedFields: string[]; base: PlanCandidate }> = [];
+  const failures: DraftIssue[] = [];
 
   for (const [index, entry] of batchEntries.entries()) {
     try {
       const { shot: targetShot, baseCandidate } = resolveGenerationPatchTarget(current, entry.shotId);
-      // `storyboard` 是作者字段（锚 id 等），不是候选：从候选补丁里摘出来，锚 id 走信封那条线（见下）。
-      const { references: patchedReferences, storyboard: patchedStoryboard, ...patchRest } = entry.rawPatch as
-        Partial<Omit<PlanCandidate, "candidateId" | "revision">> & { references?: unknown; storyboard?: { anchorIds?: unknown } };
+      const { references: patchedReferences, storyboard: patchedStoryboard, title, ...patchRest } = entry.rawPatch as
+        Partial<Omit<PlanCandidate, "candidateId" | "revision">> & { references?: unknown; title?: string; storyboard?: StoryboardAuthorFields };
       const userPatch: Partial<Omit<PlanCandidate, "candidateId" | "revision">> = patchedReferences === undefined
         ? patchRest
         : { ...patchRest, references: input.resolvePatchReferences(projectId, patchedReferences) };
       const resolved = resolvePlanPatch({
-        baseCandidate,
+        baseCandidate, role: targetShot?.role, storyboard: patchedStoryboard,
         userPatch,
         resolveAsset: input.resolveAsset,
         registry: input.registry,
         videoModelCandidates: input.videoModelCandidates,
         ...(input.defaultModelForTaskKind ? { defaultModelForTaskKind: input.defaultModelForTaskKind } : {}),
       });
-      // 改稿换了本镜引用的锚：同起草准入一个解析函数，写进信封；锚镜自己没有锚 id。
-      const envelope: PlanPatchEnvelope | undefined = targetShot && targetShot.role !== "anchor" && patchedStoryboard && Array.isArray(patchedStoryboard.anchorIds)
-        ? { anchorIds: resolveAnchorIds(patchedStoryboard.anchorIds, targetShot.shotId, current.shots ?? []) }
-        : undefined;
-      resolvedBatch.push({ shotId: targetShot?.shotId, ...resolved, ...(envelope ? { envelope } : {}) });
+      const story = targetShot?.role === "anchor" ? undefined : resolved.storyboard;
+      const envelope: PlanPatchEnvelope | undefined = targetShot && (story || title) ? {
+        ...(title ? { title } : {}),
+        ...shotAuthorFields(story),
+        ...(story?.anchorIds ? { anchorIds: resolveAnchorIds(story.anchorIds, targetShot.shotId, current.shots ?? []) } : {}),
+      } : undefined;
+      noteUnlinkedCards(resolved, story?.anchorIds, envelope?.anchorIds);
+      const { modelChanged, modeChanged, changedParameters } = resolved.changeset ?? {};
+      const changedFields = [
+        ...(userPatch.prompt !== undefined && userPatch.prompt !== baseCandidate.prompt ? ["prompt"] : []),
+        ...(title !== undefined && title !== targetShot?.title ? ["title"] : []),
+        ...(resolved.normalizedPatch.references !== undefined
+          && stamp(resolved.normalizedPatch.references) !== stamp(baseCandidate.references) ? ["references"] : []),
+        ...(story && Object.keys(story).length ? ["storyboard"] : []),
+        ...(modelChanged ? ["model"] : []), ...(modeChanged ? ["mode"] : []),
+        ...(Array.isArray(changedParameters) ? changedParameters.map(({ key }) => key as string) : []),
+      ];
+      resolvedBatch.push({ ...resolved, shotId: targetShot?.shotId, base: baseCandidate, envelope, changedFields: [...new Set(changedFields)] });
     } catch (error) {
       failures.push({ index, shotId: typeof entry.shotId === "string" ? entry.shotId : undefined, error });
     }
   }
 
-  if (failures.length === 1 && batchEntries.length === 1) throw failures[0]!.error;
-  if (failures.length > 0) {
-    const detail = failures
-      .map((item) => `shots[${item.index}]${item.shotId ? ` (${item.shotId})` : ""}: ${item.error instanceof Error ? item.error.message : String(item.error)}`)
-      .join("; ");
-    refuseArgument(`${failures.length} shot revision(s) failed validation (nothing was changed — fix all listed shots in one call): ${detail}`);
-  }
+  rejectInvalidShots(failures);
 
-  let operation = current;
-  const resolvedNames: ResolvedModelName[] = [];
-  const adjustments: DraftParameterAdjustment[] = [];
-  const changesets: Array<Record<string, unknown>> = [];
-  for (const item of resolvedBatch) {
-    operation = await input.applyPatch(item.normalizedPatch, input.now(), item.shotId, item.envelope);
-    if (item.modelNameResolved) resolvedNames.push(item.modelNameResolved);
-    if (item.adjustments?.length) {
-      for (const adj of item.adjustments) adjustments.push(item.shotId ? { ...adj, shotId: item.shotId } : adj);
+  const addressOf = (id: string) => input.addresses?.find(row => row.operationId === operationId && row.shotId === id);
+  const seen = input.editReader?.capture(resolvedBatch.map(item => ["draft", operationId, item.shotId ?? item.base.candidateId]));
+  function verify(source: Op, items = resolvedBatch) {
+    const rows = items.map((item): DraftRow => {
+      const { shot, baseCandidate } = resolveGenerationPatchTarget(source, item.shotId);
+      const id = shot?.shotId ?? baseCandidate.candidateId;
+      // The store consumes a complete parameter bag. Rebase only the admitted delta onto a newer snapshot.
+      const patch = item.normalizedPatch;
+      if (seen && baseCandidate.revision !== item.base.revision && patch.parameters && !item.changeset?.modelChanged && !item.changeset?.modeChanged) {
+        const delta = parameterChanges(item.base.parameters, patch.parameters);
+        patch.parameters = mergeNamedParameters(baseCandidate.parameters, Object.fromEntries(delta.map(({ key, after }) => [key, after ?? null])));
+      }
+      const before = draftFields(baseCandidate, shot);
+      const after = draftFields({ ...baseCandidate, ...patch }, shot && withShotAuthorFields(shot, item.envelope));
+      const live = addressOf(id)?.live;
+      if (!item.envelope?.title && live && live.title !== before.title) after.title = before.title;
+      return { target: ["draft", operationId, id], before, after, live };
+    });
+    const check = checkDraftRows(rows, seen);
+    if (check.status === "changed") throw new UnseenEdit(check.feedback);
+    return check;
+  }
+  verify(current);
+  const apply = async (saved?: (shotId: string) => void) => {
+    let operation = current;
+    const resolvedNames: ResolvedModelName[] = [];
+    const changesets: Array<Record<string, unknown>> = [];
+    const committed = new Map<string, ReturnType<typeof verify>>();
+    for (const item of resolvedBatch) {
+      operation = await input.applyPatch(item.normalizedPatch, input.now(), item.shotId, item.envelope, latest => {
+        const id = item.shotId ?? latest.candidate.candidateId;
+        const check = verify(latest, [item]);
+        committed.set(id, check);
+        const address = addressOf(id);
+        if (!address?.live) return;
+        const { shotId, nodeIds, prior, live } = address;
+        const fields = Object.fromEntries(check.written.filter(({ field }) => field in live).map(({ field }) => [field, stamp(live[field])]));
+        if ("model" in fields && typeof live.modelStamp === "string") {
+          fields.model = live.modelStamp;
+          // 档案默认值也可能覆盖同名控件。随模型选择交接旧值，但不把它们算作助手写入的字段。
+          for (const [key, value] of Object.entries(live)) if (key.startsWith("parameters.")) fields[key] = stamp(value);
+        }
+        if (check.written.some(cell => cell.field === "references") && typeof live.referenceListStamp === "string") fields.references = live.referenceListStamp;
+        return { shotId, nodeId: nodeIds[0], prior, fields };
+      });
+      if (item.shotId) saved?.(item.shotId);
+      if (item.modelNameResolved) resolvedNames.push(item.modelNameResolved);
+      if (item.changeset) changesets.push(item.shotId ? { shotId: item.shotId, ...item.changeset } : item.changeset);
     }
-    if (item.changeset) changesets.push(item.shotId ? { shotId: item.shotId, ...item.changeset } : item.changeset);
-  }
-
-  return {
-    operation,
-    taskRef: generationTaskReference(operation.operationId ?? operationId),
-    nextAction: "preview",
-    ...(batchEntries.length === 1 && resolvedBatch[0]?.changeset ? { changeset: resolvedBatch[0].changeset } : {}),
-    ...(batchEntries.length > 1 && changesets.length ? { changesets } : {}),
-    ...(resolvedNames.length ? { modelNamesResolved: resolvedNames } : {}),
-    ...(adjustments.length ? { adjustments } : {}),
+    const editedShots = resolvedBatch.map(({ shotId, changedFields, changeset, base }) => ({
+      shotId: shotId ?? base.candidateId, changedFields, ...(changeset ? { changeset } : {}),
+    }));
+    const checks = [...committed.values()];
+    const notice = checks.map(check => check.notice).filter(Boolean).join("; ");
+    return {
+      operation,
+      [DRAFT_PROMPT_OMISSIONS]: checks.flatMap(check => check.omissions ?? []),
+      [WRITTEN_DRAFT_FIELDS]: checks.flatMap(check => check.written),
+      ...(notice ? { notice } : {}),
+      taskRef: generationTaskReference(operation.operationId ?? operationId),
+      nextAction: "preview",
+      ...(batchEntries.length === 1 && resolvedBatch[0]?.changeset ? { changeset: resolvedBatch[0].changeset } : {}),
+      ...(batchEntries.length > 1 && changesets.length ? { changesets } : {}),
+      ...(editedShots.length ? { editedShots } : {}),
+      ...(resolvedNames.length ? { modelNamesResolved: resolvedNames } : {}),
+      ...settingReceipt(resolvedBatch.map(item => ({ ...item, shotId: item.shotId ?? item.base.candidateId }))),
+    };
   };
+  if (!input.stage) return apply();
+  input.stage(apply);
+  return {};
 }

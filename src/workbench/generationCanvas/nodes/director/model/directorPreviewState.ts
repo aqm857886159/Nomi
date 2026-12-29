@@ -82,7 +82,7 @@ export type DirectorPreviewMeta = Readonly<{
   /** ready：挂成参考视频，还是模型没有参考视频槽只写进提示词。 */
   attach?: 'video_ref' | 'prompt_only'
   videoUrl?: string
-  /** ready 时预演 mp4 在项目素材库里的 id：Agent 改候选时把它放进 `draft_shots` 的 references。 */
+  /** ready 时预演 mp4 在项目素材库里的 id：Agent 改候选时把它放进 `update_shots` 的 references。 */
   assetId?: string
   /** ready 时渲染出来的预演有多长（离屏帧数 / 帧率）：花钱闸拿它和这一镜候选的时长比。 */
   durationSeconds?: number
@@ -201,8 +201,8 @@ function metaString(node: Pick<GenerationCanvasNode, 'meta'>, key: string): stri
  *
  * 多一条只读核对（2026-10-04 拍板 A）：`generate` 付费提交的是草稿**候选**，不是画布节点——预演挂在节点上，
  * 候选里不一定有。`candidateReferences`（主进程只读出的「每一镜候选带了哪些素材」）给了这一镜、它的预演已就绪
- * 且是以参考视频挂上的，而候选没带这份预演素材 → 挡（not_referenced），由 Agent 用 `draft_shots` 改候选。
- * 候选仍只有 `draft_shots` 一个写者；这里不写任何东西。以文字兜底挂上的（模型没有参考视频槽）不要求。
+ * 且是以参考视频挂上的，而候选没带这份预演素材 → 挡（not_referenced），由 Agent 用 `update_shots` 改候选。
+ * 候选仍只有 `update_shots` 一个写者；这里不写任何东西。以文字兜底挂上的（模型没有参考视频槽）不要求。
  */
 export function directorPreviewBlocksForOperation(
   nodes: readonly Pick<GenerationCanvasNode, 'id' | 'kind' | 'meta'>[],

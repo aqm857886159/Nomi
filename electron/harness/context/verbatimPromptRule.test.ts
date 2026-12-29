@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { CANVAS_NODE_PROMPT_GUIDELINES } from "../../shared/agentCapabilities/canvasWrite";
 import { modelFacingToolSpecs } from "../../shared/agentCapabilities/modelFacingToolRegistry";
 import { NOMI_AGENT_IDENTITY } from "./agentContext";
 
@@ -25,7 +24,7 @@ function toolTexts(): Array<{ source: string; text: string }> {
   const seen = new Map<string, string>();
   for (const profile of ["internal", "mcp"] as const) {
     for (const spec of modelFacingToolSpecs(profile)) {
-      const text = [spec.description, spec.promptSnippet, ...(spec.promptGuidelines ?? [])].filter(Boolean).join("\n");
+      const text = [spec.description, ...(spec.mcpGuidelines ?? [])].join("\n");
       seen.set(`tool:${profile}:${spec.name}`, text);
     }
   }
@@ -41,17 +40,15 @@ describe("用户给了提示词原文，Agent 逐字落", () => {
     expect(NOMI_AGENT_IDENTITY).toMatch(/让你写、润色、扩写/);
   });
 
-  it("规则只有身份层一个家：工具说明里没有第二份「逐字」规则正文，只有适用条件", () => {
-    const guideline = CANVAS_NODE_PROMPT_GUIDELINES.join("\n");
-    expect(guideline).toMatch(SCOPE_CONDITION);
-    expect(guideline).not.toMatch(/提示词写|改成/);
-  });
-
-  it("起草工具的说明（内部面与对外 MCP 面）都带适用条件", () => {
-    for (const profile of ["internal", "mcp"] as const) {
-      const spec = modelFacingToolSpecs(profile).find((item) => item.name === "draft_shots");
-      if (!spec) continue; // 对外面按契约改名，由下面的全量扫描覆盖
-      expect((spec.promptGuidelines ?? []).join("\n")).toMatch(SCOPE_CONDITION);
+  // 「由你来写时怎么写」以前写在三个写镜头工具的说明里，模型每次读三遍；现在也在身份层，一处，自带适用条件。
+  it("怎么写提示词只有身份层一个家，自带适用条件；写镜头的工具说明里没有第二份", () => {
+    const lines = NOMI_AGENT_IDENTITY.split("\n").filter((line) => line.includes("风格词") && !line.includes("逐字"));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(SCOPE_CONDITION);
+    for (const name of ["add_shots", "add_anchors", "update_shots"]) {
+      const spec = modelFacingToolSpecs("internal").find(item => item.name === name);
+      expect(spec, name).toBeDefined();
+      expect(spec!.description, name).not.toMatch(STYLE_ADDING);
     }
   });
 
@@ -64,13 +61,15 @@ describe("用户给了提示词原文，Agent 逐字落", () => {
 
   it("类检查：模型可见文字里每一处叫它加风格 / 氛围的话，都必须自带适用条件", () => {
     const hits: Array<{ source: string; text: string }> = [];
-    for (const item of toolTexts()) if (STYLE_ADDING.test(item.text)) hits.push(item);
+    // 身份层按行查：两条都提到风格词，一条是「照原文落」，一条是「由你来写时」，各自带着自己的条件。
+    const identityLines = NOMI_AGENT_IDENTITY.split("\n").map((text, index) => ({ source: `identity:${index}`, text }));
+    for (const item of [...toolTexts(), ...identityLines]) if (STYLE_ADDING.test(item.text)) hits.push(item);
     for (const relative of ["skills/workbench-generation/SKILL.md"]) {
       const text = readSkill(relative);
       if (STYLE_ADDING.test(text)) hits.push({ source: relative, text });
     }
-    // 至少能扫到起草工具的那一处，否则这个扫描空转。
-    expect(hits.some((item) => item.source.includes("draft_shots"))).toBe(true);
+    // 至少能扫到身份层那两处，否则这个扫描空转。
+    expect(hits.filter((item) => item.source.startsWith("identity:")).length).toBeGreaterThanOrEqual(2);
     const unscoped = hits.filter((item) => !SCOPE_CONDITION.test(item.text) && !/逐字用它/.test(item.text)).map((item) => item.source);
     expect(unscoped, "这些模型可见文字无条件地叫模型加风格 / 氛围：补上「由你来写时」的适用条件，或登记为只在用户让写时用的方法论").toEqual([]);
   });

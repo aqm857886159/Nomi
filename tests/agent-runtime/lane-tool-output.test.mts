@@ -43,7 +43,7 @@ function echoTool(name: string, text: string): LaneToolDescriptor {
     contractId: 'document.read',
     name,
     description: `Returns a fixed body of text, used to prove the transport truncates what the model sees.`,
-    promptSnippet: 'return a fixed body of text.', nextAction: 'none', describe: FIXTURE_DESCRIBE,
+    nextAction: 'none', describe: FIXTURE_DESCRIBE,
     effect: 'read',
     execution: { timeoutMs: LANE_READ_TOOL_TIMEOUT_MS },
     schema: z.object({}).strict(),
@@ -59,13 +59,13 @@ test('the contract parse runs once, after pi\'s ajv, and a cross-field failure r
   const writes: unknown[] = [];
   const port: CanvasLanePort = {
     read: async () => ({ nodes: [], edges: [], groups: [] }),
-    write: async (input) => { writes.push(input); return { applied: true, proposalId: 'p1', operation: 'tidy_canvas', affectedNodeIds: ['n1'], reconciliation: { ok: true, deviationCount: 0 } } as never; },
+    write: async (input) => { writes.push(input); return { applied: true, proposalId: 'p1', changeId: 'canvas:v1:p1', operation: 'connect_canvas_edges', affectedNodeIds: ['n1'], affectedEdgeIds: ['e1'], connectedCount: 1, skippedEdges: [], reconciliation: { ok: true, deviationCount: 0 } } as never; },
   };
   const fixture = await createLaneFixture(t, [
     { type: 'tool', calls: [
-      { id: 'empty-edges', name: 'arrange_canvas', arguments: { links: [] } },
-      { id: 'stray-field', name: 'arrange_canvas', arguments: { tidy: true, summary: 'belongs to create' } },
-      { id: 'valid', name: 'arrange_canvas', arguments: { tidy: true } },
+      { id: 'empty-edges', name: 'link_canvas_nodes', arguments: { links: [] } },
+      { id: 'stray-field', name: 'link_canvas_nodes', arguments: { links: [{ fromId: 'a', toId: 'b' }], summary: 'belongs to create' } },
+      { id: 'valid', name: 'link_canvas_nodes', arguments: { links: [{ fromId: 'a', toId: 'b' }] } },
     ] },
     { type: 'text', text: 'Done.' },
   ]);
@@ -82,23 +82,24 @@ test('the contract parse runs once, after pi\'s ajv, and a cross-field failure r
   const valid = results.find((part) => part.toolCallId === 'valid');
   assert.ok(empty && stray && valid, 'all three calls produced a result');
   assert.equal(empty.isError, true, 'an empty edge list must be an error result, not a green receipt');
-  assert.match(empty.text, /exactly one of links .* or tidy/, 'the cross-field rule is stated on the verb (writeVerbs superRefine), not thrown from the translation layer');
+  assert.match(empty.text, /links:/, 'empty links[] is rejected structurally by link_canvas_nodes');
   assert.match(empty.text, /Next: /, 'a rejection without a next step makes the model resend the same call');
   assert.equal(stray.isError, true, 'a field from another operation is rejected, as the description promises');
   // 20 动词的 schema 是 strict 的：别的工具的字段在 pi 的 ajv 那一层就被拒（它会回显收到的入参，探针 §4.2 臂 A），
-  // 不再等到契约 parse；契约层的「不回显」纪律由上面 `empty` 那条（跨字段约束）继续钉住。
+  // 不再等到契约 parse；契约层的「不回显」纪律由上面 `empty` 那条继续钉住。
   // 2026-11-07：入参边界点名多出来的那个键（同一个格式器），不再是 pi 的「must not have additional properties」。
   assert.match(stray.text, /summary: no such field here/);
   // 阳性对照：合法调用照常到达领域端口，且只到达一次——两条被拒的一次都没到。
   assert.equal(valid.isError, false);
-  assert.deepEqual(writes, [{ operation: 'tidy_canvas' }]);
+  assert.deepEqual(writes, [{ operation: 'connect_canvas_edges', edges: [{ sourceClientId: 'a', targetClientId: 'b' }] }]);
 
-  // G-03 的后一半：两段真的到了供应商。此前 `composeLaneSystemPrompt` 零生产调用者。
-  const first = fixture.http.requests[0]?.body as { messages?: { role: string; content: string }[] };
+  // 工具的事只在工具表里说：说明到了供应商，系统提示词里没有第二份。
+  const first = fixture.http.requests[0]?.body as { messages?: { role: string; content: string }[]; tools?: { function: { name: string; description: string } }[] };
   const system = first.messages?.find((message) => message.role === 'system')?.content ?? '';
   assert.match(system, /^NOMI_LANE_SYSTEM/, 'the host identity prompt comes first');
-  assert.match(system, /Available tools:\n- look_at_canvas: /);
-  assert.match(system, /Guidelines:\n- Read before you write/);
+  const look = first.tools?.find((tool) => tool.function.name === 'look_at_canvas')?.function.description ?? '';
+  assert.ok(look.length > 0, 'the tool explains itself in the tool table');
+  assert.ok(!system.includes(look.split('\n')[0]!), 'the system prompt does not repeat it');
 });
 
 test('G-04 · an oversized tool result reaches the model truncated, with a next step it can act on', async (t) => {

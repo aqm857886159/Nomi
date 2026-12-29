@@ -69,8 +69,8 @@ export function splitClipNode(meta: ClipNodeMeta, clipId: string, frame: number,
   return editClipNode(meta, { kind: 'split', clipId, atFrame: frame }, fps)
 }
 
-export function resizeClipNode(meta: ClipNodeMeta, clipId: string, edge: 'left' | 'right', deltaFrame: number, fps = DEFAULT_FPS): ClipNodeMeta {
-  return editClipNode(meta, { kind: 'trim', clipId, edge, deltaFrame }, fps)
+export function resizeClipNode(meta: ClipNodeMeta, clipId: string, edge: 'left' | 'right', deltaFrame: number, ripple = false, fps = DEFAULT_FPS): ClipNodeMeta {
+  return editClipNode(meta, { kind: 'trim', clipId, edge, deltaFrame, ripple }, fps)
 }
 
 export function removeClipNode(meta: ClipNodeMeta, clipId: string, fps = DEFAULT_FPS): ClipNodeMeta {

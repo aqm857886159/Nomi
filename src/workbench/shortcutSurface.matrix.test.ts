@@ -59,7 +59,7 @@ describe('actual shortcut handlers obey host authority across hiding shapes', ()
         openAddNodeMenu: effect, tidyCanvas: effect,
       })(event)
     } else {
-      dispatchTimelineShortcut(event, { hasSelection: true, hasPrimaryClip: true, hasSelectedTextClip: false, splitMode: false }, effect, surface)
+      dispatchTimelineShortcut(event, { hasSelection: true, hasPrimaryClip: true, splitMode: false, hasPlayer: true }, effect, surface)
     }
     expect(effect).not.toHaveBeenCalled()
     expect(event.defaultPrevented).toBe(false)

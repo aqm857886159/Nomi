@@ -9,7 +9,7 @@ import type {
 import { productionGenerationJobId } from "./productionGenerationAuthorization";
 import { jobAwaitsHuman, productionJobPhase } from "../shared/productionShotPhase";
 import { decideShotClaim } from "../shared/decideShotClaim";
-import { effectiveAnchorJobForContract, jobsForShot, shotCountsTowardBatch, shotIncluded } from "../shared/productionShotJobs";
+import { effectiveAnchorJobForContract, isUnsubmittedJobStatus, jobsForShot, shotCountsTowardBatch, shotIncluded } from "../shared/productionShotJobs";
 import { isStoppedRunStatus } from "../shared/productionRunStop";
 
 /**
@@ -71,11 +71,15 @@ type CheckpointStatus =
   | "approved"
   | "rejected";
 
+type NonPendingCheckpointStatus = Exclude<CheckpointStatus, "pending_anchors">;
+
 export type CheckpointState = {
-  status: CheckpointStatus;
   /** The anchor job ids that are ready (for the orchestrator to reference when opening the gate). */
   readyAnchorJobIds: string[];
-};
+} & (
+  | { status: NonPendingCheckpointStatus }
+  | { status: "pending_anchors"; detachedAnchorIds: string[] }
+);
 
 /** Progress projection over the video shots (for stop status queries). All derived from jobs[]. */
 type BatchProgress = {
@@ -206,6 +210,8 @@ function videoShotsOf(run: ProductionRun, plan: ProductionGenerationPlan): Produ
 function deriveCheckpoint(input: BatchDerivationInput, anchors: ProductionGenerationShot[]): CheckpointState {
   if (anchors.length === 0) return { status: "not_required", readyAnchorJobIds: [] };
   const readyAnchorJobIds: string[] = [];
+  // A pending sibling must not hide a deleted reference later in plan order.
+  const detachedAnchorIds: string[] = [];
   for (const anchor of anchors) {
     const hash = anchor.contract?.contractHash;
     const job = hash
@@ -216,8 +222,14 @@ function deriveCheckpoint(input: BatchDerivationInput, anchors: ProductionGenera
           (attempt) => productionGenerationJobId(input.run.runId, hash, attempt, anchor.shotId),
         )
       : undefined;
-    if (!job || !TERMINAL_DONE.has(job.status)) return { status: "pending_anchors", readyAnchorJobIds };
-    readyAnchorJobIds.push(job.jobId);
+    const isDetachedAnchor =
+      (job?.status === "detached" && job.errorCode === "canvas_detached")
+      || (anchor.canvasDetached === true && (!job || isUnsubmittedJobStatus(job.status)));
+    if (isDetachedAnchor) detachedAnchorIds.push(anchor.shotId);
+    if (job && TERMINAL_DONE.has(job.status)) readyAnchorJobIds.push(job.jobId);
+  }
+  if (readyAnchorJobIds.length !== anchors.length) {
+    return { status: "pending_anchors", readyAnchorJobIds, detachedAnchorIds };
   }
 
   const gate = input.anchorGate;

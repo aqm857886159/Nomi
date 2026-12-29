@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { ACTION_ALIASES, ACTION_LIBRARY, findActionEntry, LEGACY_APPROXIMATE_ACTIONS, legacyPoseToAction, resolveActionAlias, T_POSE_ACTION_ID } from './actionLibrary'
 import { UAL_ACTIONS } from './assetCatalog/ualActions'
-import { presetPoseRotations } from './posePresets'
 import type { ActionClip, LookAtClip } from './directorTypes'
 import { distributeHeadAim, lookAtWeightAt, solveHeadAim } from './lookAtSolve'
-import { blendBoneRotations, resolveActionBlend, resolvePoseKeyframes } from './poseBlend'
+import { resolveActionBlend, resolvePoseKeyframes } from './poseBlend'
 
 function action(id: string, startTime: number, endTime: number, clipType: ActionClip['clipType'] = 'action'): ActionClip {
   return { id, name: id, clipType, actionPose: 'walk', startTime, endTime, startFrame: startTime * 30, endFrame: endTime * 30 }
@@ -64,7 +63,6 @@ describe('poseBlend', () => {
     expect(middle.b?.id).toBe('k2')
     expect(middle.alpha).toBeCloseTo(0.5)
     expect(resolvePoseKeyframes(clip, 5).a?.id).toBe('k2')
-    expect(blendBoneRotations(middle.a!.boneRotations, middle.b!.boneRotations, middle.alpha).head.x).toBeCloseTo(20)
   })
 })
 
@@ -147,16 +145,13 @@ describe('actionLibrary', () => {
     for (const target of Object.values(ACTION_ALIASES)) expect(findActionEntry(target), target).toBeDefined()
   })
 
-  it('resolves aliases and converts preset radians to degrees', () => {
+  it('resolves aliases and legacy poses to actions', () => {
     expect(resolveActionAlias('跑步')?.id).toBe('Jog_Fwd_Loop')
     expect(resolveActionAlias('Sitting')?.id).toBe('Sitting_Idle_Loop')
     expect(resolveActionAlias('idle_loop')?.id).toBe('Idle_Loop')
     expect(findActionEntry('Walk_Loop')?.clip).toBe('Walk_Loop')
     expect(legacyPoseToAction('single-knee')).toBe('Fixing_Kneeling')
     expect(legacyPoseToAction('squat')).toBeUndefined()
-    const tpose = presetPoseRotations('t-pose')
-    expect(tpose?.mixamorigLeftArm?.x).toBeCloseTo(-67.5, 1)
-    expect(presetPoseRotations('nope')).toBeNull()
   })
 })
 

@@ -7,6 +7,7 @@
 import React, { type JSX } from 'react'
 import { IconBrowser, IconSettings } from '../../../../vendor/tablerIcons'
 import { AgentPanelV4Panel } from '../../../../workbench/ai/v4/AgentPanelV4Panel'
+import { V4ContextNotice } from '../../../../workbench/ai/v4/AgentPanelV4Context'
 import { V4ErrorBar } from '../../../../workbench/ai/v4/AgentPanelV4Receipt'
 import { AgentPanelV4Composer } from '../../../../workbench/ai/v4/AgentPanelV4Composer'
 import { V4Intervention } from '../../../../workbench/ai/v4/AgentPanelV4Cards'
@@ -25,8 +26,7 @@ function FlowCreation(): JSX.Element {
       slotHandlers={V4_LAB_SLOT_HANDLERS}
       flow={fx.flows.creation}
       slot={fx.slots.plan}
-      context={{ ...fx.context, used: 36000 }}
-      composer={{ skillSelected: true }}
+      composer={{ skillSelected: true, context: fx.context }}
       height={860}
     />
   )
@@ -42,7 +42,7 @@ function FlowGeneration(): JSX.Element {
   const fx = useV4Fixtures()
   return (
     <SpendCardStage scenario={ONE_CLIP} bare>
-      <SpendCardPanel scenario={ONE_CLIP} flow={fx.flows.generation} contextUsed={68000} composer={{ mode: 'running' }} height={860} />
+      <SpendCardPanel scenario={ONE_CLIP} flow={fx.flows.generation} composer={{ mode: 'running' }} height={860} />
     </SpendCardStage>
   )
 }
@@ -54,15 +54,29 @@ function FlowPreview(): JSX.Element {
       slotHandlers={V4_LAB_SLOT_HANDLERS}
       flow={fx.flows.preview}
       slot={fx.slots.threeEdits}
-      context={{ ...fx.context, used: 82000 }}
+      composer={{ context: fx.context }}
       height={860}
+    />
+  )
+}
+
+/** 整理过一次（对话里那一行），现在又在整理（输入框上沿那一行）。 */
+function TidyingPanel(): JSX.Element {
+  const fx = useV4Fixtures()
+  return (
+    <AgentPanelV4Panel
+      slotHandlers={V4_LAB_SLOT_HANDLERS}
+      flow={[...fx.flows.preview.slice(0, 3), { kind: 'tidied', entryId: 'tidied', text: fx.t('agentPanelV4.fixtureAssistantTrim') }, ...fx.flows.generation.slice(0, 1)]}
+      composerBanner={<V4ContextNotice tone="tidying" text={fx.t('agentPanelV4.tidying')} />}
+      composer={{ mode: 'running', context: fx.context }}
+      height={640}
     />
   )
 }
 
 function RenderingPanel(): JSX.Element {
   const fx = useV4Fixtures()
-  return <AgentPanelV4Panel slotHandlers={V4_LAB_SLOT_HANDLERS} flow={fx.flows.rendering} context={{ ...fx.context, used: 44000 }} height={640} />
+  return <AgentPanelV4Panel slotHandlers={V4_LAB_SLOT_HANDLERS} flow={fx.flows.rendering} composer={{ context: fx.context }} height={640} />
 }
 
 function DarkPanel(): JSX.Element {
@@ -72,7 +86,7 @@ function DarkPanel(): JSX.Element {
       slotHandlers={V4_LAB_SLOT_HANDLERS}
       flow={fx.flows.dark}
       slot={fx.slots.reversible}
-      context={{ ...fx.context, used: 82000 }}
+      composer={{ context: fx.context }}
       height={800}
       darkMode
     />
@@ -118,7 +132,7 @@ function PanelWithQuestion({ multi = false, waiting }: { multi?: boolean; waitin
       flow={fx.flows.creation}
       slot={multi ? fx.slots.questionThree : fx.slots.question}
       {...(waiting === undefined ? {} : { slotWaiting: waiting })}
-      context={{ ...fx.context, used: 36000 }}
+      composer={{ context: fx.context }}
       height={860}
     />
   )
@@ -140,7 +154,7 @@ function PanelWithApproval(): JSX.Element {
       slotHandlers={V4_LAB_SLOT_HANDLERS}
       flow={fx.flows.creation}
       slot={fx.slots.reversible}
-      context={{ ...fx.context, used: 36000 }}
+      composer={{ context: fx.context }}
       height={860}
     />
   )
@@ -154,7 +168,7 @@ function PanelConnectionDropped({ recovered }: { recovered: boolean }): JSX.Elem
   const fx = useV4Fixtures()
   const flow = laneFlowItems(laneSnapshotConnectionDropped(recovered, !fx.locale.startsWith('zh')), labViewModelLabels(fx, fx.t('agentPanelV4.fixtureReadTimeline')))
   return (
-    <AgentPanelV4Panel slotHandlers={V4_LAB_SLOT_HANDLERS} flow={flow} context={{ ...fx.context, used: 12000 }} height={420} />
+    <AgentPanelV4Panel slotHandlers={V4_LAB_SLOT_HANDLERS} flow={flow} composer={{ context: fx.context }} height={420} />
   )
 }
 
@@ -164,9 +178,8 @@ function PanelInlineErrorBanner(): JSX.Element {
     <AgentPanelV4Panel
       slotHandlers={V4_LAB_SLOT_HANDLERS}
       flow={fx.flows.creation.slice(0, 3)}
-      context={{ ...fx.context, used: 18000 }}
       height={520}
-      composer={{
+      composer={{ context: fx.context,
         modelLabel: 'GPT-6 Astra',
         thinking: { supportedLevels: ['low', 'medium', 'high', 'xhigh', 'max'], level: 'high', canTurnOff: false },
       }}
@@ -187,6 +200,14 @@ function PanelInlineErrorBanner(): JSX.Element {
 }
 
 export const V4_FLOW_STATES: readonly LabState[] = [
+  {
+    id: 'v4-panel-tidying',
+    name: '⑧ 整理前面的对话 · 对话里留下的那一行 + 正在整理时输入框上沿那一行',
+    source: '2026-12-26 用量圈拍板图 05 / 08',
+    coverage: 'component-only',
+    span: 2,
+    render: () => <TidyingPanel />,
+  },
   {
     id: 'v4-panel-error-inline',
     name: 'UI-3 · 面板内联错误卡（位于输入栏正上方，头部零位移）',

@@ -17,12 +17,6 @@
     "trustedHosts": [
       "nomi"
     ],
-    "allowedProviders": [
-      "volcengine"
-    ],
-    "allowedModels": [
-      "doubao-seedance-2-0-260128"
-    ],
     "maxSpend": null,
     "maxAttemptsPerJob": 3,
     "minimizeUploads": true,
@@ -70,21 +64,6 @@
   "generationPlan": {
     "operationId": "op-param-fixture",
     "state": "draft",
-    "candidate": {
-      "candidateId": "cand-shot-1",
-      "revision": 1,
-      "moduleId": "generation.single-shot",
-      "providerId": "volcengine",
-      "modelId": "doubao-seedance-2-0-260128",
-      "mode": "text_to_video",
-      "prompt": "清晨的街道",
-      "parameters": {
-        "ratio": "16:9",
-        "duration": 5
-      },
-      "references": [],
-      "modeId": "t2v"
-    },
     "shots": [
       {
         "shotId": "shot-1",
@@ -93,16 +72,8 @@
           "candidateId": "cand-shot-1",
           "revision": 1,
           "moduleId": "generation.single-shot",
-          "providerId": "volcengine",
-          "modelId": "doubao-seedance-2-0-260128",
-          "mode": "text_to_video",
           "prompt": "清晨的街道",
-          "parameters": {
-            "ratio": "16:9",
-            "duration": 5
-          },
-          "references": [],
-          "modeId": "t2v"
+          "references": []
         },
         "updatedAt": "2026-11-08T00:00:00.000Z",
         "nodeId": "param-node-1"
@@ -114,16 +85,8 @@
           "candidateId": "cand-shot-2",
           "revision": 1,
           "moduleId": "generation.single-shot",
-          "providerId": "volcengine",
-          "modelId": "doubao-seedance-2-0-260128",
-          "mode": "text_to_video",
           "prompt": "警察追着犯人跑",
-          "parameters": {
-            "ratio": "16:9",
-            "duration": 5
-          },
-          "references": [],
-          "modeId": "t2v"
+          "references": []
         },
         "updatedAt": "2026-11-08T00:00:00.000Z",
         "nodeId": "param-node-2"
@@ -135,16 +98,8 @@
           "candidateId": "cand-shot-3",
           "revision": 1,
           "moduleId": "generation.single-shot",
-          "providerId": "volcengine",
-          "modelId": "doubao-seedance-2-0-260128",
-          "mode": "text_to_video",
           "prompt": "路人站在旁边看",
-          "parameters": {
-            "ratio": "16:9",
-            "duration": 5
-          },
-          "references": [],
-          "modeId": "t2v"
+          "references": []
         },
         "updatedAt": "2026-11-08T00:00:00.000Z",
         "nodeId": "param-node-3"
@@ -156,16 +111,8 @@
           "candidateId": "cand-shot-4",
           "revision": 1,
           "moduleId": "generation.single-shot",
-          "providerId": "volcengine",
-          "modelId": "doubao-seedance-2-0-260128",
-          "mode": "text_to_video",
           "prompt": "买包子",
-          "parameters": {
-            "ratio": "16:9",
-            "duration": 5
-          },
-          "references": [],
-          "modeId": "t2v"
+          "references": []
         },
         "updatedAt": "2026-11-08T00:00:00.000Z",
         "nodeId": "param-node-4"
@@ -177,16 +124,8 @@
           "candidateId": "cand-shot-5",
           "revision": 1,
           "moduleId": "generation.single-shot",
-          "providerId": "volcengine",
-          "modelId": "doubao-seedance-2-0-260128",
-          "mode": "text_to_video",
           "prompt": "挤上公交车",
-          "parameters": {
-            "ratio": "16:9",
-            "duration": 5
-          },
-          "references": [],
-          "modeId": "t2v"
+          "references": []
         },
         "updatedAt": "2026-11-08T00:00:00.000Z",
         "nodeId": "param-node-5"
@@ -198,16 +137,8 @@
           "candidateId": "cand-shot-6",
           "revision": 1,
           "moduleId": "generation.single-shot",
-          "providerId": "volcengine",
-          "modelId": "doubao-seedance-2-0-260128",
-          "mode": "text_to_video",
           "prompt": "车窗外的晨光",
-          "parameters": {
-            "ratio": "16:9",
-            "duration": 5
-          },
-          "references": [],
-          "modeId": "t2v"
+          "references": []
         },
         "updatedAt": "2026-11-08T00:00:00.000Z",
         "nodeId": "param-node-6"

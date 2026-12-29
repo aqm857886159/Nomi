@@ -17,9 +17,9 @@ export async function runOriginalStoryboardGolden({ walk, win, projectId, projec
   prompts, titles, newPrompt, instruction, planCall, patchCall, shotId, targetAssertion, positiveControl }) {
   const plan = walk.fixture.expectText({ label: 'Original document selection creates a saved storyboard',
     match: body => flattenRequestText(body).includes('GOLDEN_SCRIPT') && !hasToolResult(body, planCall),
-    reply: { type: 'tool', id: planCall, name: 'draft_shots', args: {
-      shots: prompts.map((prompt, index) => ({ title: titles[index], taskKind: 'text_to_image', model: FIXTURE_IMAGE_HANDLE,
-        modeId: 't2i', parameters: { size: '1024x1024' }, prompt })),
+    reply: { type: 'tool', id: planCall, name: 'add_shots', args: {
+      media: 'image', model: FIXTURE_IMAGE_HANDLE, modeId: 't2i', options: [{ name: 'size', value: '1024x1024' }],
+      shots: prompts.map((prompt, index) => ({ title: titles[index], prompt })),
     } } })
   const done = walk.fixture.expectText({ label: 'Original storyboard save returns through the same Agent turn',
     match: body => hasToolResult(body, planCall), reply: { type: 'text', text: 'GOLDEN_PLAN_DONE：三镜方案已保存。' } })
@@ -40,13 +40,13 @@ export async function runOriginalStoryboardGolden({ walk, win, projectId, projec
   expect(originalPlan.shots.map(row => row.prompt)).toEqual(prompts)
   expect(originalPlan.shots.map(row => row.shotId)).toEqual(['shot-1', shotId, 'shot-3'])
   // 2026-09-21 合并 ①：这条原先是 `shots.map(row => row.title)).toEqual(titles)`，钉的是一个
-  // **不存在的契约**——`planShotSchema` 没有逐镜 `title` 这一格（zod 当场剥掉），分镜行的 UI 也不显示
-  // 逐镜标题（`StoryboardShotRow.tsx` 全文零处读它）。实测 plan 行的键恰好就是 schema 那几个。
+  // **不存在的契约**——助手写的逐镜 `title` 不落在行上（`SHOT_FIELDS.title` 那一行写着为什么不收），分镜行的 UI 也不显示
+  // 逐镜标题（`StoryboardShotRow.tsx` 全文零处读它）。
   // 模型拟的标题**没有丢**：`storyboardPlanFromDraftSubjects` 取第一条有名字的当方案名，
   // 也就是左栏方案行上那个名字。所以改成钉住真实契约的两条（判据：产品没回归，是断言写错了）：
   //   ① 逐镜不带 title —— 冒出来 = 有人又给「这一镜叫什么」加了第二个语义 owner；
   //   ② 模型写的标题成了方案的名字 —— 丢了就是真的丢了。
-  expect(originalPlan.shots.filter(row => 'title' in row), 'plan 行不带逐镜标题（planShotSchema 没有这一格）').toHaveLength(0)
+  expect(originalPlan.shots.filter(row => 'title' in row), 'plan 行不带逐镜标题（SHOT_FIELDS.title：哪个助手入口都不收）').toHaveLength(0)
   expect(originalPlan.title, '模型拟的标题成为方案名，不是被静默丢掉').toBe(titles[0])
   expect(originalPlan.shots.map(row => row.modelKey)).toEqual(prompts.map(() => FIXTURE_IMAGE_MODEL))
   // 2026-10-08 用户：「我们经常莫名其妙生成分镜表，这个可以删掉吧」。写方案不再往画布放任何节点（含分镜表视图）；
@@ -108,7 +108,7 @@ export async function runOriginalStoryboardGolden({ walk, win, projectId, projec
   const beforeViewport = await viewport.evaluate(element => getComputedStyle(element).transform)
   const patch = walk.fixture.expectText({ label: 'Agent patches the same saved Run and exact second shot',
     match: body => flattenRequestText(body).includes(instruction) && !hasToolResult(body, patchCall),
-    reply: { type: 'tool', id: patchCall, name: 'draft_shots', args: { operationId: designId, shots: [{ shotId, prompt: newPrompt }] } } })
+    reply: { type: 'tool', id: patchCall, name: 'update_shots', args: { operationId: designId, items: [{ shotId, prompt: newPrompt }] } } })
   const patched = walk.fixture.expectText({ label: 'Exact storyboard patch returns through original SDK',
     match: body => hasToolResult(body, patchCall), reply: { type: 'text', text: 'GOLDEN_PATCH_DONE：第二镜已更新。' } })
   await win.locator(`${CANVAS_PANEL} ${COMPOSER_INPUT}`).fill(instruction)
@@ -155,7 +155,7 @@ export async function runOriginalStoryboardGolden({ walk, win, projectId, projec
   expect(sessions).toHaveLength(1)
   const originalMessages = laneMessages(sessions[0])
   expect(originalMessages.filter(message => message.role === 'toolResult' && [planCall, patchCall].includes(message.toolCallId))
-    .map(message => [message.toolCallId, message.toolName, message.isError])).toEqual([[planCall, 'draft_shots', false], [patchCall, 'draft_shots', false]])
+    .map(message => [message.toolCallId, message.toolName, message.isError])).toEqual([[planCall, 'add_shots', false], [patchCall, 'update_shots', false]])
   const requestsBefore = walk.fixture.requests.length
   await walk.stopApp()
   const projectFile = path.join(projectRoot, '.nomi/project.json')

@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { generationNodeStatusSchema } from '../../../../electron/shared/canvas/generationNodeStatus'
-import { CATEGORY_IDS } from './generationCanvasTypes'
 import { GENERATION_NODE_KINDS } from './generationNodeKinds'
 import { CANVAS_PREVIEW_STATES } from '../../../../electron/shared/canvas/canvasMediaPreview'
 
@@ -9,7 +8,7 @@ const generationNodeKindSchema = z.enum(GENERATION_NODE_KINDS)
 export { generationNodeStatusSchema }
 const generationNodeTaskKindSchema = z.enum(['text', 'image', 'video', 'audio', 'model3d', 'workflow', 'asset', 'unknown'])
 export const generationNodeRunStatusSchema = generationNodeStatusSchema.exclude(['idle']).or(z.literal('cancelled'))
-const categoryIdSchema = z.enum(CATEGORY_IDS)
+const categoryIdSchema = z.string().trim().min(1)
 
 const generationNodeProgressSchema = z.object({
   runId: z.string().optional(),
@@ -19,6 +18,7 @@ const generationNodeProgressSchema = z.object({
   message: z.string().optional(),
   percent: z.number().optional(),
   draftTaskId: z.string().min(1).optional(),
+  editedFrom: z.string().min(1).optional(),
   updatedAt: z.number(),
 })
 
@@ -51,6 +51,7 @@ const generationNodeResultSchema = z.object({
   text: z.string().optional(),
   model: z.string().optional(),
   durationSeconds: z.number().optional(),
+  lastFrame: z.object({ url: z.string().nullable(), cardId: z.string().optional() }).optional(),
   taskId: z.string().optional(),
   taskKind: generationNodeTaskKindSchema.optional(),
   assetId: z.string().optional(),
@@ -65,7 +66,7 @@ const tiptapDocJsonSchema = z.object({ type: z.literal('doc') }).passthrough()
 export const generationNodeRunRecordSchema = z.object({
   id: z.string().min(1),
   status: generationNodeRunStatusSchema,
-  attempt: z.object({ vendorKey: z.string().min(1), modelKey: z.string().min(1), draftTaskId: z.string().min(1).optional() }).optional(),
+  attempt: z.object({ vendorKey: z.string().min(1), modelKey: z.string().min(1), draftTaskId: z.string().min(1).optional(), editedFrom: z.string().min(1).optional() }).optional(),
   projectId: z.string().optional(),
   taskId: z.string().optional(),
   taskKind: generationNodeTaskKindSchema.optional(),
@@ -197,6 +198,7 @@ export const generationCanvasEdgeSchema = z.object({
   viaGroupId: z.string().optional(),
 })
 
+/** @internal 只给测试用 */
 export const generationCanvasSnapshotSchema = z.object({
   nodes: z.array(generationCanvasNodeSchema),
   edges: z.array(generationCanvasEdgeSchema),

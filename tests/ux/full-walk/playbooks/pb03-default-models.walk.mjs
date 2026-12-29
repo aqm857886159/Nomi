@@ -54,10 +54,13 @@ try {
     const option = popover.locator('[role="listbox"] [role="option"]')
       .filter({ has: win().locator('[data-v4-model-option-label]').filter({ hasText: new RegExp(`^${DEFAULT_MODEL.label}(\\s|$|·)`) }) }).first()
     await clickOrFail(option, `列表里的「${DEFAULT_MODEL.label}」`)
+    const trigger = win().locator(`${CANVAS_PANEL} ${COMPOSER_MODEL}`)
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await clickOrFail(trigger, '重开模型选择器')
+    await clickOrFail(imageDefaultTab(), '重读图片默认')
     await expect(option, '列表项已选中 Nano Banana 2').toHaveAttribute('aria-selected', 'true')
     monitor.recordDeclaredDefault({ kind: 'image', ...DEFAULT_MODEL, where: EN ? 'Agent panel · Image default ' : 'Agent 面板「图片默认」' })
     await monitor.screenshot('declared-image-default')
-    await win().keyboard.press('Escape')
     await win().keyboard.press('Escape')
   }, { surfaces: [] })
 
@@ -66,9 +69,10 @@ try {
     label: 'pb03-draft',
     marker: 'PB03',
     steps: [
-      { name: 'draft_shots', args: ({ body }) => ({ shots: [omitCandidate
-        ? { prompt, taskKind: 'text_to_image', parameters: { aspect_ratio: '1:1' } }
-        : { prompt, taskKind: 'text_to_image', model: `${pickImageModel(body)}@${FIXTURE_APIMART_VENDOR}`, parameters: { aspect_ratio: '1:1' } }] }) },
+      { name: 'add_shots', args: ({ body }) => ({
+        media: 'image', aspectRatio: '1:1', shots: [{ prompt }],
+        ...(omitCandidate ? {} : { model: `${pickImageModel(body)}@${FIXTURE_APIMART_VENDOR}` }),
+      }) },
       { name: 'generate', args: ({ previous }) => ({ operationId: operationIdOf(previous) }) },
       { text: EN ? 'Started.' : '开始生成了。' },
     ],

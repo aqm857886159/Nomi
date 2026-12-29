@@ -17,6 +17,7 @@ import { CODEX_LOCAL_VENDOR_KEY } from './codexLocalProvider'
 import { LOCAL_TEXT_VENDOR_KEY } from './LocalModelCard'
 import { DREAMINA_CONNECTION_KEY } from './onboardingDrawerConstants'
 import { groupOtherVendorModels } from './onboardingDrawerDerivations'
+import { connectionHomeStatus } from './modelSettingsHomeState'
 import { openApimartConnect } from './apimartConnectRoute'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 
@@ -185,6 +186,7 @@ export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatu
     })),
     ...(dreaminaConnected ? [homeConnection({
       vendorKey: DREAMINA_CONNECTION_KEY,
+      signedInAccount: true,
       name: connectionTitle(DREAMINA_CONNECTION_KEY),
       kind: 'account',
       models: [],
@@ -220,6 +222,7 @@ export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatu
       vendorKey: card.directory.vendorKey,
       name: card.meta.name,
       kind: 'api',
+      keyMissing: !card.meta.hasApiKey && card.meta.authType !== 'none',
       // 未接入 ≠ 没有预置模型。这里曾硬写 `models: []`，把上面第 27 行刚算出来的真实清单
       // 当场丢掉，于是「已有预置地址、模型和请求适配」这句话下面永远没有列表、搜索框也
       // 搜不到还没接入那几家的模型名（2026-09-14 修）。
@@ -304,7 +307,8 @@ export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatu
     ...knownCards
       .filter((card) => builtinVendorKeyOfKey(card.directory.vendorKey) !== 'apimart')
       .map((card) => {
-        const connected = connectedKnownKeys.has(card.directory.vendorKey)
+        const configured = connectedKnownKeys.has(card.directory.vendorKey)
+        const connected = configured && connectionHomeStatus({ models: card.vendorModels }).state === 'ready'
         return {
           vendorKey: card.directory.vendorKey,
           name: translateModelDisplayText(card.meta.name),
@@ -314,7 +318,7 @@ export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatu
           connected,
           maintenance: maintenanceByVendorKey.get(card.directory.vendorKey),
           onOpen: () => openPage(
-            connected || card.directory.usesPlatformConnect === false
+            configured || card.directory.usesPlatformConnect === false
               ? { type: 'connection', vendorKey: card.directory.vendorKey }
               : { type: 'platformConnect', vendorKey: card.directory.vendorKey },
           ),

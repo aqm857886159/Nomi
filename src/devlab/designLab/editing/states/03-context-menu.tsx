@@ -34,10 +34,10 @@ function MenuCell({ target, height }: { target: TimelineContextTarget; height: n
 export const CONTEXT_MENU_STATES: readonly LabState[] = [
   {
     id: 'menu-01-clip',
-    name: '右键菜单 · 片段（8 项，5 项危险）',
+    name: '右键菜单 · 片段（剪辑、剪贴板、镜头、删除四组）',
     source: '现役 TimelineContextMenu.tsx:48 —— kind="clip"',
     coverage: 'shell',
-    render: () => <MenuCell height={320} target={{ kind: 'clip', clipId: LAB_VIDEO_A_ID, trackId: 'videoTrack' }} />,
+    render: () => <MenuCell height={420} target={{ kind: 'clip', clipId: LAB_VIDEO_A_ID, trackId: 'videoTrack' }} />,
   },
   {
     id: 'menu-02-transition',
@@ -51,13 +51,13 @@ export const CONTEXT_MENU_STATES: readonly LabState[] = [
     name: '右键菜单 · 字幕（含「对齐到所在镜头」）',
     source: '现役 TimelineContextMenu.tsx:66 —— kind="text"',
     coverage: 'shell',
-    render: () => <MenuCell height={200} target={{ kind: 'text', textClipId: LAB_TEXT_ID }} />,
+    render: () => <MenuCell height={290} target={{ kind: 'text', textClipId: LAB_TEXT_ID }} />,
   },
   {
     id: 'menu-04-track',
     name: '右键菜单 · 空轨（按顺序排好镜头 / 从素材库添加）',
     source: '现役 TimelineContextMenu.tsx:110 —— kind="track"',
     coverage: 'shell',
-    render: () => <MenuCell height={140} target={{ kind: 'track', trackId: 'imageTrack' }} />,
+    render: () => <MenuCell height={140} target={{ kind: 'track', trackId: 'imageTrack', frame: 0 }} />,
   },
 ]

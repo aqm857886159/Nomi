@@ -8,7 +8,7 @@
 4. Architecture Truth Map — 对照 `docs/ARCHITECTURE-NOW.md` 的子系统，核实 IPC、合同和实现的 `file#symbol`。
 5. Gates — 查 `docs/engineering/test-routing.json` 和 `scripts/test-focused.mjs`，列出定向验证、反例与证据。
 
-**已登记核心依赖区前置核对（Upstream-First）**：凡改动碰及 `docs/engineering/framework-boundaries.json`（`frameworks[].scope`）登记的核心依赖区，写包装代码前必须先核三项并写进 ★0：(a) 本机已装 vs 最新上游 npm 版本与 changelog；(b) 官方文档 + 2–3 个同类世界一流产品做法；(c) 升级或使用原生框架 API 能否直接**删掉**既有自写代码。
+**碰已登记的核心依赖区**（`docs/engineering/framework-boundaries.json` 的 `frameworks[].scope`）：写包装代码前先填设计卡 ★0 的「核心依赖区」三行。
 
 **一次验全（DC ★9 / IA）** 实现线自验，独立线按同一清单一次给齐结论。只因冻结的 ★9 未通过、真实用户缺陷、数据丢失、错误扣费、崩溃或安全问题阻断。措辞、风格及偏好不阻断、不追加轮次。修后仅复验受影响项，红灯原命令不变。全量交 CI。
 

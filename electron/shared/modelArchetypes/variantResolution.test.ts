@@ -7,7 +7,7 @@ import {
   canonicalArchetypeVariantId,
   resolveArchetypeVariant,
 } from "./variantResolution";
-import { SEEDANCE_2_APIMART_ARCHETYPE } from "../videoCapabilities";
+import { SEEDANCE_2_APIMART_ARCHETYPE } from "../videoCapabilities/seedanceApimart";
 
 // 「这一次生成跑哪个变体」的唯一判定。画布节点、付费卡、宿主派发、推荐、准入、参数特化都问它。
 const WITH_VARIANTS = MODEL_ARCHETYPES.filter((archetype) => (archetype.variants?.length ?? 0) > 0);

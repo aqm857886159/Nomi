@@ -8,7 +8,8 @@
  *        不重编译（unchanged）→ 整份重编译 → 叠手改覆盖层（planOverrides：直接改到且被新编译改了的手改丢弃并列出，其余重放）→
  *        测量对「编译 + 覆盖」后的工程测 → 编辑器开着走 3a 的唯一外部写口、关着写节点 meta。
  *        目标视频镜头声明了时长 → 计划时长必须与之一致（以镜头为准，宿主不缩放时间）。
- *        领域拒绝（过期 / 补丁不成立 / 编译不过或时长不符 / 目标不在）不写画布，原样交回，由 lane 翻成模型读得懂的失败。永不花钱。
+ *        领域拒绝（过期 / 补丁不成立 / 编译不过或时长不符 / 目标不在 / 未选中且未打开时试图覆盖创作者手调舞台）不写画布，
+ *        原样交回，由 lane 翻成模型读得懂的失败。永不花钱。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import i18n from '../../../../../i18n'
@@ -31,7 +32,7 @@ import {
 import { normalizeDirectorProject } from '../model/directorProject'
 import { summarizeDirectorShots } from '../model/directorShotSummaries'
 import type { DirectorProject } from '../model/directorTypes'
-import { DIRECTOR_COMPILED_SCENE_ID, fingerprintDirectorProject, overlayDirectorProject, readDirectorCompiledBase, type DirectorCompiledBase } from '../model/planOverrides'
+import { DIRECTOR_COMPILED_SCENE_ID, deriveDirectorOverrides, fingerprintDirectorProject, overlayDirectorProject, readDirectorCompiledBase, type DirectorCompiledBase } from '../model/planOverrides'
 import { readDirectorPatchNotes, recordDirectorPatchNote, type DirectorPatchNotes } from '../model/directorPatchNotes'
 import { modelText } from '../../../../ai/systemPrompt/modelText'
 
@@ -137,7 +138,7 @@ function durationRejection(targetNodeId: string | undefined, planSeconds: number
   const shot = `${Number(shotSeconds.toFixed(2))}s`
   return {
     applied: false, rejected: 'compile_failed',
-    messages: [`shot node ${targetNodeId} is ${shot} long but this plan runs to ${Number(planSeconds.toFixed(2))}s; the preview must match the shot. Fit every shot and blocking window into 0–${shot}, or first change this shot's duration with draft_shots.`],
+    messages: [`shot node ${targetNodeId} is ${shot} long but this plan runs to ${Number(planSeconds.toFixed(2))}s; the preview must match the shot. Fit every shot and blocking window into 0–${shot}, or first change this shot's duration with update_shots.`],
   }
 }
 
@@ -220,7 +221,7 @@ function patchPlan(input: Extract<DirectorWriteInput, { operation: 'patch_direct
   const planMeta = readDirectorPlanMeta(node)
   const base = planMeta ? parseDirectorPlan(planMeta.plan) : null
   if (!planMeta || !base?.success) {
-    return { applied: false, rejected: 'target_missing', messages: [`${input.directorNodeId} has no 3D-BOX plan (it was made with the older director tools); create a new preview with a whole plan instead`] }
+    return { applied: false, rejected: 'target_missing', messages: [`${input.directorNodeId} is a hand-built or legacy director stage with no 3D-BOX plan; do not overwrite it — create a new preview with a whole plan instead`] }
   }
   if (planMeta.revision !== input.baseRevision) {
     return { applied: false, rejected: 'stale_revision', messages: [`baseRevision ${input.baseRevision} is not the current plan`], currentRevision: planMeta.revision }
@@ -242,7 +243,19 @@ function patchPlan(input: Extract<DirectorWriteInput, { operation: 'patch_direct
   const tooShortOrLong = durationRejection(currentPreview?.targetNodeId, compiled.duration)
   if (tooShortOrLong) return tooShortOrLong
   // 方案 §6.2–6.4：整份重编译后按稳定 id 叠回手改；编译器不知道覆盖层（结构守卫 planOverrides.guard.test.ts）
-  const overlay = overlayDirectorProject({ compiled: compiled.project, current, base: compiledBaseOf(node.meta?.[DIRECTOR_PLAN_META_KEY], base.data), touched: patched.touched })
+  const baseFingerprint = compiledBaseOf(node.meta?.[DIRECTOR_PLAN_META_KEY], base.data)
+  const overlay = overlayDirectorProject({ compiled: compiled.project, current, base: baseFingerprint, touched: patched.touched })
+  // 未选中且未打开导演台时，不允许把创作者手调过的 3D-BOX 舞台整场换景或顶掉手调属性（#486）；改未手调实体或零手调 AI 节点仍放行。
+  const selectedOrOpen = useGenerationCanvasStore.getState().selectedNodeIds.includes(directorNodeId) || hasDirectorSession(directorNodeId)
+  if (!selectedOrOpen && (patched.touched.includes('scene') || overlay.reorderedOverrides.length > 0) && deriveDirectorOverrides(baseFingerprint, current).length > 0) {
+    return {
+      applied: false,
+      rejected: 'invalid_patch',
+      messages: [
+        `3D-BOX node ${directorNodeId} is not selected or open and has creator hand adjustments; refusing to overwrite it. Create a new 3D-BOX preview with a full plan instead, or ask the user to select or open ${directorNodeId} before overriding their hand adjustments.`,
+      ],
+    }
+  }
   const issues = measuredIssues(compiled, overlay.project, overlay.replayedEntities)
   const revision = directorPlanRevision(patched.plan)
   const preview = previewMetaFor(currentPreview?.targetNodeId, revision, compiled.duration, context.proposalId, missingActionNotes(patched.plan, compiled.issues))

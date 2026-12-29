@@ -17,25 +17,27 @@
 // 截图捕到那一帧就成了「面板是空的」的假证据（同 agentPanelKit.ShellStage 的理由）。
 import React, { type JSX } from 'react'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
-import { EDITING_PANEL_DEFAULTS } from '../../../workbench/preview/panelLayout'
+import { RIGHT_CARD_DEFAULT_WIDTH } from '../../../workbench/preview/panelLayout'
+import { workspacePanelFrame } from '../../../workbench/WorkspacePanelFrame'
+import { cn } from '../../../utils/cn'
 import { labTimeline } from './editingFixtures'
 import type { TimelineState } from '../../../workbench/timeline/timelineTypes'
 
-/** 属性面板取景宽 = 现役默认面板宽（panelLayout 的单一真相源），不另抄一个数。 */
-const INSPECTOR_WIDTH = EDITING_PANEL_DEFAULTS.inspectorWidth
+/** 属性就在剪辑页右边那张卡里：取景宽 = 那张卡的默认宽（panelLayout 说了算），不另抄一个数。 */
+const INSPECTOR_WIDTH = RIGHT_CARD_DEFAULT_WIDTH
 const INSPECTOR_HEIGHT = 560
 
 /**
  * 片段那一格**单独**的取景高。
  *
- * 为什么只有它不一样：属性面板的字段组数随选中对象走——整片三组、字幕两组，都装得进 560；
- * 片段是四组（显示 / 时间 / 声音 / 转场），实测内容高 614，560 的框把最后一组「转场 · 入场」
+ * 为什么只有它不一样：属性的字段组数随选中对象走，字幕和配乐装得进 560；
+ * 片段组数最多（黑边和大小 / 原声 / 时间 / 转场），560 的框会把最后一组「转场 · 入场」
  * 齐腰切掉。而取景框外面是 `overflow-hidden`，切掉不留任何痕迹：拍板时看到的是
  * 一张「转场这一组好像只有一行」的图——不是缺一块的图，是**读起来完全正常**的错图。
  *
  * 拉高的是取景框，不是面板：真机里这一段本来就滚，滚动条后面的东西照样存在。
- * 实验室要拍的是「这一态有哪些字段」，所以框按内容开；只改这一态，其余三态维持 560，
- * 免得给三张本来就装得下的图凭空垫一截空白。
+ * 实验室要拍的是「这一态有哪些字段」，所以框按内容开；只改这一态，其余两态维持 560，
+ * 免得给两张本来就装得下的图凭空垫一截空白。
  */
 export const INSPECTOR_CLIP_HEIGHT = 614
 
@@ -51,8 +53,8 @@ export const NOOP = (): void => {}
 
 /**
  * 把固定时间轴 + 一个选中态灌进 store，返回 store 里那条（活的）时间轴。
- * 选中态就是对象态的真相源：`selectedTimelineClipIds` / `selectedTextClipId`
- * 决定属性面板显示整片、片段、字幕还是配乐（PreviewInspector.tsx:56-58）。
+ * 选中态就是对象态的真相源：`selectedTimelineClipIds`（字幕也在这一份里）
+ * 决定右边那张卡出片段、字幕还是配乐的属性；什么都不选时它什么都不出（那时是对话，在 agent-panel 屏）。
  *
  * 入参刻意是两个字符串而不是一个对象/数组：对象字面量每次渲染都是新的，
  * useMemo 会每渲染一次就 setState 一次，而 setState 又让订阅者重渲染——自转不停。
@@ -61,15 +63,14 @@ export function useLabTimeline(selectedClipId = '', selectedTextClipId = ''): Ti
   React.useMemo(() => {
     useWorkbenchStore.setState({
       timeline: labTimeline(),
-      selectedTimelineClipIds: selectedClipId ? [selectedClipId] : [],
-      selectedTextClipId,
+      selectedTimelineClipIds: [selectedClipId || selectedTextClipId].filter(Boolean),
     })
     return null
   }, [selectedClipId, selectedTextClipId])
   return useWorkbenchStore((state) => state.timeline)
 }
 
-/** 属性面板取景框：给 `h-full` 一个真实高度，其余按现役面板宽。 */
+/** 属性的取景框：和真卡一样的底、一样竖着排，给它一个真实高度。 */
 export function InspectorStage({
   children,
   height = INSPECTOR_HEIGHT,
@@ -80,7 +81,7 @@ export function InspectorStage({
 }): JSX.Element {
   return (
     <div
-      className="overflow-hidden rounded-nomi border border-nomi-line bg-nomi-bg"
+      className={cn(workspacePanelFrame, 'flex flex-col')}
       style={{ width: INSPECTOR_WIDTH, height }}
       data-design-lab-stage="inspector"
     >

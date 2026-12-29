@@ -12,9 +12,10 @@ import {
   type ScopeFacts,
   type ScopeItemFacts,
 } from '../../../../electron/shared/agentCapabilities/generationShotScope'
+import { matchNomiErrorCode } from '../../../../electron/shared/nomiErrorCodes'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { GENERATION_NODE_KINDS, getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
-import { isAnchorFrozen, isVisualAnchorNode } from '../model/anchorBibleKeys'
+import { isAnchorFrozen, isVisualAnchorNode } from '../../../../electron/shared/canvas/anchorBible'
 import { isTextPromptEdge } from '../agent/referenceEdgeCapability'
 import { asksToWrite } from './textGenerationDocument'
 import { isGenerationNodeBusy } from '../components/canvasProductionScope'
@@ -56,15 +57,19 @@ function isGeneratable(node: GenerationCanvasNode): boolean {
 }
 
 function itemOf(node: GenerationCanvasNode, busy: (node: GenerationCanvasNode) => boolean): ScopeItemFacts {
+  const hasError = node.status === 'error'
+  const unretrieved = hasError && matchNomiErrorCode(node.error ?? '') === 'custom-script-stalled'
+  const failed = hasError && !unretrieved
   return {
     id: node.id,
+    ...(unretrieved ? { unretrieved } : {}),
     title: node.title,
     generatable: isGeneratable(node),
     hasResult: hasUsableResult(node),
     frozen: isAnchorFrozen(node),
     recoverable: node.status === 'recoverable',
     busy: busy(node),
-    failed: node.status === 'error',
+    failed,
     settled: node.status === 'success',
     visualAnchor: isVisualAnchorNode(node),
   }
@@ -104,6 +109,17 @@ export function canvasScopeUnselectableReasons(intent: GenerationScopeIntent, no
   const wanted = new Set(nodeIds)
   const busy = busyReader(reading)
   return unselectableScopeReasons(intent, nodes.filter((node) => wanted.has(node.id)).map((node) => itemOf(node, busy)))
+}
+
+/** 问价那一刻这个节点最近一次运行是哪一次；还没有节点 → null。 */
+export type RunAtAsk = Readonly<{ id: string; runId: string | undefined }> | null
+export const runAtAsk = (node: GenerationCanvasNode | null | undefined): RunAtAsk => (node ? { id: node.id, runId: node.runs?.[0]?.id } : null)
+
+/** 点确认时还是问价那一刻的样子吗。卡开着时他在节点上单独出过的（出完了也算），归那一次，不归这张卡。 */
+export function noRunSinceAsk(node: GenerationCanvasNode | null | undefined, asked: RunAtAsk): boolean {
+  if (!node) return !asked
+  if (!asked || node.id !== asked.id) return !node.runs?.length
+  return node.runs?.[0]?.id === asked.runId
 }
 
 /** 单发浮框的「还要先补哪几张参考」（浮框提示与 ↑ 共用主人的同一个判据）。 */

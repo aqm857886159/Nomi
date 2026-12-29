@@ -6,24 +6,45 @@
 name: Full Experience Run
 
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      lab:
+        description: Optional isolated Design Lab comparison
+        type: choice
+        options: ['off', paired, self]
+        default: 'off'
+      compare_head:
+        description: Commit SHA for the lab (defaults to this ref)
+        type: string
+      compare_base:
+        description: Exact merge base SHA for a paired lab run
+        type: string
 
 permissions:
   contents: read
 
+env:
+  # 拉代码连着 60 秒不到 100 KB/s 就断开，actions/checkout 自己重来（最多三次）；没有它，网络挂死会等满整个作业。
+  GIT_HTTP_LOW_SPEED_LIMIT: "100000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
 jobs:
+  lab:
+    if: inputs.lab == 'paired' || inputs.lab == 'self'
+    uses: ./.github/workflows/design-lab-pair.yml
+    with:
+      mode: ${{ inputs.lab }}
+      head: ${{ inputs.compare_head || github.sha }}
+      base: ${{ inputs.compare_base }}
   full:
+    if: inputs.lab == 'off' || inputs.lab == ''
     name: Full experience run (zero-cost layers)
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
           cache: pnpm
       - uses: ./.github/actions/cache-external-downloads
         with:

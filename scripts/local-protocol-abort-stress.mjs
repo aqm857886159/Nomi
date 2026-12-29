@@ -37,6 +37,7 @@ import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { newProjectEntry } from '../tests/ux/_shell.mjs'
 
 const require = createRequire(import.meta.url)
 const ffmpeg = require('ffmpeg-static')
@@ -181,7 +182,7 @@ try {
   // ────────────────────────────────────────────────────────────────────
   // 拿真实地址：让 app 自己吐，别自己拼（拼错了 404 也不崩 = 假绿）
   // ────────────────────────────────────────────────────────────────────
-  await win.getByText('新建空白项目', { exact: false }).first().click()
+  await newProjectEntry(win).click()
   await win.waitForTimeout(2200)
   await win.keyboard.press('Escape').catch(() => {})
   await win.getByText('生成', { exact: true }).first().click()

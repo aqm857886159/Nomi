@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640">
+  <rect width="640" height="640" fill="#eceae6"/>
+  <ellipse cx="320" cy="590" rx="150" ry="16" fill="#d3d0ca"/>
+  <!-- 往里翻着收起来的伞：干的一面朝外，湿的一面包在里头 -->
+  <path d="M320 470 L212 128 Q236 92 268 118 Q292 86 320 112 Q348 86 372 118 Q404 92 428 128 Z" fill="#22384f"/>
+  <path d="M232 132 Q250 108 270 130 Q294 102 320 126 Q346 102 370 130 Q390 108 408 132 L366 214 Q320 236 274 214 Z" fill="#e9c46a"/>
+  <path d="M320 470 L268 118 M320 470 L320 112 M320 470 L372 118" stroke="#16283a" stroke-width="4" fill="none"/>
+  <g fill="#8fd0ee" stroke="#4f9fc4" stroke-width="2">
+    <path d="M282 150 q10 18 0 24 q-10 -6 0 -24z"/><path d="M318 160 q11 20 0 27 q-11 -7 0 -27z"/>
+    <path d="M352 148 q10 18 0 24 q-10 -6 0 -24z"/><path d="M300 192 q9 16 0 22 q-9 -6 0 -22z"/><path d="M338 194 q9 16 0 22 q-9 -6 0 -22z"/>
+  </g>
+  <rect x="313" y="60" width="14" height="420" rx="6" fill="#8b9096"/>
+  <rect x="300" y="452" width="40" height="34" rx="8" fill="#16283a"/>
+  <path d="M320 486 L320 520 Q320 582 372 582 Q416 582 416 542" stroke="#6b4a2f" stroke-width="24" stroke-linecap="round" fill="none"/>
+</svg>

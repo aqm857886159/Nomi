@@ -53,10 +53,9 @@ const laneLabels: LaneViewModelLabels = {
   thinkingLabel: 'thinking',
   formatTokens: (value) => `${value}t`,
   formatCost: (value) => `$${value.toFixed(4)}`,
-  retryLabel: (attempt, maxAttempts) => `${attempt}/${maxAttempts}`,
-  unknown: '?',
   attachmentUnavailable: 'attachment-unavailable',
   answered: 'answered',
+  rereadAfterHandEdit: '[reread-after-hand-edit]',
   skillLabel: (key) => key,
 }
 
@@ -67,7 +66,7 @@ const usage: LaneUsage = {
   cacheWriteTokens: 0,
   totalTokens: 0,
   cost: { state: 'unknown', reason: 'no-settled-turn' },
-  contextTokens: { state: 'unknown', reason: 'no-settled-turn' },
+  context: { tokens: { state: 'unknown', reason: 'no-settled-turn' }, tidyAt: 80, tidyCost: 'nothing' },
   reasoningTokens: { state: 'unknown', reason: 'no-settled-turn' },
 }
 
@@ -122,7 +121,6 @@ function LabelsProbe({ language, observed }: { language: string; observed: unkno
 function panel(flow: readonly ReturnType<typeof derivedFlow>[number][]): React.ReactElement {
   return React.createElement(AgentPanelV4Panel, {
     flow,
-    context: {},
     width: 390,
     height: 620,
     slotHandlers: { onPlanToggle: () => undefined, onCollapsePlan: () => undefined },

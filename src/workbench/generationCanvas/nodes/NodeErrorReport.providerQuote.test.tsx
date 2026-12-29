@@ -41,7 +41,7 @@ afterEach(async () => {
 
 async function renderCard(message: string) {
   await act(async () => root.render(<MantineProvider env="test">
-    <NodeErrorReport message={message} onRetry={vi.fn()} onSwitchModel={vi.fn()} />
+    <NodeErrorReport message={message} nodeId="failed-shot" onRetry={vi.fn<() => void>()} />
   </MantineProvider>))
   const card = host.querySelector('[role="alert"]') as HTMLElement
   const body = card.querySelector('.nowheel.overflow-y-auto') as HTMLElement
@@ -78,7 +78,7 @@ describe('服务商 400、没点名参数：如实说被拒，原话进正文', 
   it('主按钮不是「重试」（原样重发多半还被拒）：主 = 换个模型，重试留作次动作', async () => {
     const { card } = await renderCard(vendor400(METASO))
     const buttons = Array.from(card.querySelectorAll('button')).map((button) => button.textContent?.trim())
-    expect(buttons[0]).toBe(i18n.t('generationCommon.observability.action.switchModel.main'))
+    expect(buttons.at(-1)).toBe(i18n.t('generationCommon.observability.action.switchModel.main'))
     expect(buttons).not.toContain(i18n.t('generationCommon.observability.action.retry.main'))
     expect(buttons).toContain(i18n.t('generationCommon.observability.action.retry.alt'))
   })

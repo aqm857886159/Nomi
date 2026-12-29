@@ -2,19 +2,24 @@ import { describe, expect, it } from "vitest";
 import { makeStrictJsonSchema } from "@earendil-works/pi-ai/api/constrained-sampling";
 
 import { createModuleRegistry } from "../capabilityCore/moduleRegistry";
-import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from "../capabilityCore/mcpGenerationTools";
+import { createGenerationPlanningHandler } from "../capabilityCore/mcpGenerationTools";
+import { createInMemoryGenerationOperationStore } from "../capabilityCore/mcpGenerationOperationMemoryStore";
+import { installModelNameSourceLookup } from "../shared/modelArchetypes/modelNameSource";
 import { createPiGenerationTransportAdapterForTest as createPiGenerationTransportAdapter } from "../capabilityCore/generationPlanning.testkit";
 import { withFixedCatalog } from "../capabilityCore/generationFixedCatalog.testkit";
 import { setCatalogRowLookup } from "../capabilityCore/modelAdmissionSchema";
 import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION, type ProjectLeaseV2 } from "../capabilityCore/projectLease";
 import { buildVideoModelCandidates } from "../shared/videoCapabilities";
-import { installModelNameSourceLookup } from "../shared/modelArchetypes";
+
 import type { ProjectBinding } from "../shared/projectBinding";
 import { toModelFacingToolSpec } from "../shared/agentCapabilities/modelFacingTools";
 import { VERB_DECLARATIONS } from "../shared/agentCapabilities/verbDeclarations";
-import { toPublishedJsonSchema } from "../shared/agentCapabilities/modelVisibleJsonSchema";
-import { summarizeDraftedShotsForModel } from "../shared/agentLane/draftCanvasLanding";
-import { storyboardSubjectFromCandidate } from "../shared/storyboard/storyboardSubjectAdapter";
+import { toPublishedJsonSchema, toRuntimeJsonSchema, resolveSchemaPointer } from "../shared/agentCapabilities/modelVisibleJsonSchema";
+import { issuesFromZod, renderToolInputIssue } from "../shared/agentLane/toolInputIssues";
+import { storyboardPlanSchema } from "../shared/storyboard/storyboardPlanSchema";
+import { SAVED_STORYBOARD_ROWS, summarizeDraftedShotsForModel } from "../shared/agentLane/draftCanvasLanding";
+import { patchStoryboardSubject, storyboardSubjectFromCandidate } from "../shared/storyboard/storyboardSubjectAdapter";
+import { laneInputMessage } from "../shared/agentLane/laneInputMessage";
 import type { LaneComposerContext } from "../shared/agentLane/laneDesktopContracts";
 import type { AgentModelEntry } from "../shared/agentCapabilities/availableModels";
 import { bindLaneTool } from "./laneRuntimePort";
@@ -32,7 +37,7 @@ import { cleanupTestTemp, makeTempDir } from "../../scripts/_test-temp.mjs";
 const INTERNAL_VERBS = VERB_DECLARATIONS.filter((verb) => (verb.profiles ?? ["internal", "mcp"]).includes("internal"));
 const STRICT_VERBS = [
   "look_at_canvas", "read_script", "list_models", "check_job", "search_library", "write_script",
-  "make_artifact", "write_node_text", "undo", "export_video", "cancel_job", "save_skill", "start_model_setup", "ask_user",
+  "make_artifact", "write_node_text", "undo", "export_video", "cancel_job", "save_skill", "start_model_setup", "ask_user", "tidy_canvas", "set_aspect_ratio",
 ];
 const BLOCKED_KEYWORDS = [
   "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minLength", "maxLength",
@@ -282,7 +287,6 @@ const lease: ProjectLeaseV2 = {
 };
 
 function createHarness() {
-  const draftShotsVerb = INTERNAL_VERBS.find((v) => v.name === "draft_shots")!;
   const operations = createInMemoryGenerationOperationStore();
   const knownAssets = new Set(["asset-1", "asset-2"]);
   const handler = createGenerationPlanningHandler(withFixedCatalog({
@@ -305,66 +309,69 @@ function createHarness() {
   const adapter = createPiGenerationTransportAdapter(binding, { planning: handler, leaseFor: () => lease });
   let seq = 0;
   const callDraftShots = async (rawArgs: Record<string, unknown>) => {
-    const prepared = draftShotsVerb.prepareArguments ? draftShotsVerb.prepareArguments(rawArgs) : rawArgs;
-    const parsed = draftShotsVerb.schema.parse(prepared);
-    const translated = verbToTransportCall({ toolCallId: `call-${++seq}`, toolName: "draft_shots", args: parsed }, LANE_MODELS)!;
+    const toolName = "items" in rawArgs ? "update_shots" : "anchors" in rawArgs ? "add_anchors" : "add_shots";
+    const verb = INTERNAL_VERBS.find((v) => v.name === toolName)!;
+    const args = verb.schema.parse(verb.prepareArguments ? verb.prepareArguments(rawArgs) : rawArgs);
+    const translated = verbToTransportCall({ toolCallId: `call-${++seq}`, toolName, args }, LANE_MODELS)!;
     return adapter.tryExecute(translated.call, new AbortController().signal);
   };
   return { operations, callDraftShots };
 }
 
 describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜一次报全", () => {
-  it("传了明确 modeId 时自动推导 taskKind（不因缺失或同义冗余 taskKind 硬拒；锚点省掉 carrier 也一次落成）", async () => {
+  it("only includes the rows and model change facts needed to explain the result", () => {
+    const change = { shotId: "shot-3", used: "m@v", userDefaultName: "Photo", usedName: "Film" };
+    const summary = summarizeDraftedShotsForModel({
+      operation: { operationId: "doc-2", raw: "not-for-model" },
+      storyboardSaved: { designId: "doc-2", opened: true, [SAVED_STORYBOARD_ROWS]: [], raw: "not-for-model" },
+      modelDeviatesFromUserDefault: [{ ...change, raw: "not-for-model" }], defaultDeviationNote: "Explain the switch.",
+      notice: "Already generating.",
+    });
+    expect(summary).toContain("Model change: " + JSON.stringify(change) + "\nExplain the switch.");
+    expect(summary).toContain("Already generating.");
+    expect(summary).not.toContain("not-for-model");
+  });
+
+  it("图片、视频由 media 和参考推导任务种类，写完参考卡还能往同一份方案追加镜头", async () => {
     const { callDraftShots } = createHarness();
-    // 1) 图像改图模式 modeId='edit'，未传 taskKind -> 自动推为 image_edit
     const editRes = await callDraftShots({
-      shots: [{ prompt: "把背景改成极光雪山", model: "seedream-5-5@apimart", modeId: "edit", references: ["asset-1"] }],
+      media: "image", model: "seedream-5-5@apimart", modeId: "edit", shots: [{ prompt: "把背景改成极光雪山", references: ["asset-1"] }],
     });
     expect(editRes).toMatchObject({ ok: true });
 
-    // 2) 纯 i2v 模型传了明确 modeId='i2v'，即使冗余/惯性写了 taskKind='text_to_video'，也按 modeId 定为 image_to_video 落成
     const i2vRes = await callDraftShots({
-      shots: [{ prompt: "镜头缓缓推进", model: "gen4_turbo@runway", modeId: "i2v", taskKind: "text_to_video", references: ["asset-1"] }],
+      media: "video", model: "gen4_turbo@runway", modeId: "i2v", shots: [{ prompt: "镜头缓缓推进", references: ["asset-1"] }],
     });
     expect(i2vRes).toMatchObject({ ok: true });
 
-    // 3) 顶层 taskKind='text_to_video' 混排 anchor（不写 taskKind 且不写 storyboard.carrier）+ firstlast 镜头
+    const cards = await callDraftShots({ model: "seedream-5-5@apimart",
+      anchors: [{ kind: "character", title: "主角小林", prompt: "短发女孩，白色风衣" }] });
+    expect(cards).toMatchObject({ ok: true });
+    const operationId = (cards as { result: { operation: { operationId: string } } }).result.operation.operationId;
     const mixedRes = await callDraftShots({
-      taskKind: "text_to_video",
-      shots: [
-        { role: "anchor", title: "主角小林", prompt: "短发女孩，白色风衣", model: "seedream-5-5@apimart", storyboard: { kind: "character" } },
-        { role: "shot", title: "推门入场", prompt: "小林推门走进咖啡馆", model: "doubao-seedance-2.5@apimart", modeId: "firstlast", references: ["asset-1", "asset-2"] },
-      ],
+      operationId, media: "video", model: "doubao-seedance-2.5@apimart", modeId: "firstlast",
+      shots: [{ title: "推门入场", prompt: "小林推门走进咖啡馆", references: ["asset-1", "asset-2"] }],
     });
     expect(mixedRes).toMatchObject({ ok: true });
 
-    // 4) 跨模态重名 modeId='edit'（未指定 model、靠顶层 taskKind='image_edit' 走默认模型）：绝不被视频子表截胡到高价视频模型
+    // 图片和视频都有 edit 时不能把改图路由到视频模型。
     expect(taskKindForModeId("edit")).toBeUndefined();
     expect(taskKindForModeId("omni")).toBeUndefined();
     expect(statedShotTaskKind({ taskKind: "image_edit", modeId: "edit" })).toBe("image_edit");
     expect(statedShotTaskKind({ taskKind: "image_to_video", modeId: "omni" })).toBe("image_to_video");
 
     const topLevelImageEdit = await callDraftShots({
-      taskKind: "image_edit",
-      shots: [{ prompt: "把天空换成晚霞", modeId: "edit", references: ["asset-1"] }],
+      media: "image", modeId: "edit", shots: [{ prompt: "把天空换成晚霞", references: ["asset-1"] }],
     });
     expect(topLevelImageEdit).toMatchObject({
       ok: true,
       result: { operation: { candidate: { providerId: "apimart", modelId: "seedream-5-5", mode: "image_edit", modeId: "edit" } } },
     });
 
-    // 5) 跨供应商歧义 modeId='omni' + 顶层 taskKind='image_to_video'：保留顶层 taskKind 并成功起草，不再因剥离顶层 taskKind 而误拒
-    const draftShotsVerb = INTERNAL_VERBS.find((v) => v.name === "draft_shots")!;
-    const omniParsed = draftShotsVerb.schema.parse({
-      taskKind: "image_to_video",
-      shots: [{ prompt: "主体环绕运镜", modeId: "omni", references: ["asset-1"] }],
-    });
-    const omniTranslated = verbToTransportCall({ toolCallId: "call-omni", toolName: "draft_shots", args: omniParsed }, LANE_MODELS)!;
-    expect((omniTranslated.call.args as Record<string, unknown>).taskKind).toBe("image_to_video");
-    const omniDrafted = await callDraftShots({
-      taskKind: "image_to_video",
-      shots: [{ prompt: "主体环绕运镜", modeId: "omni", references: ["asset-1"] }],
-    });
+    const omni = { media: "video", modeId: "omni", shots: [{ prompt: "主体环绕运镜", references: ["asset-1"] }] };
+    const translated = verbToTransportCall({ toolCallId: "call-omni", toolName: "add_shots", args: omni }, LANE_MODELS)!;
+    expect(translated.call.args).toMatchObject({ shots: [{ taskKind: "image_to_video" }] });
+    const omniDrafted = await callDraftShots(omni);
     expect(omniDrafted).toMatchObject({
       ok: true,
       result: { operation: { candidate: { providerId: "apimart", modelId: "doubao-seedance-2.5", modeId: "omni" } } },
@@ -397,17 +404,17 @@ describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜�
           };
         },
       ),
-    ).rejects.toThrow(/nothing changed[\s\S]*shot-ghost/);
+    ).rejects.toThrow(/nothing was changed[\s\S]*shot-ghost/);
     // 只发了 1 次批量 IPC 请求（而非逐镜循环多次写盘）
     expect(ipcCalls).toHaveLength(1);
     expect((ipcCalls[0]!.payload as { patches: unknown[] }).patches).toHaveLength(3);
   });
 
-  it("创作者语义比例遇像素枚举模型（Seedream 等）在 aspectRatio 或 parameters.size 下均自动映射到对应比例的合法像素档", async () => {
+  it("创作者语义比例遇像素枚举模型（Seedream 等）在 aspectRatio 或 options.size 下均自动映射到对应比例的合法像素档", async () => {
     const { callDraftShots } = createHarness();
     // 顶层 aspectRatio + 分辨率档位提示 4K -> 2160x3840
     const tier4k = await callDraftShots({
-      shots: [{ prompt: "竖屏赛博街景", model: "doubao-seedream-4-5-251128@volcengine", aspectRatio: "9:16" }],
+      media: "image", model: "doubao-seedream-4-5-251128@volcengine", aspectRatio: "9:16", shots: [{ prompt: "竖屏赛博街景" }],
     });
     expect(tier4k).toMatchObject({ ok: true });
     const cand1 = ((tier4k as { result: { operation: { candidate: { parameters: Record<string, unknown> } } } }).result).operation.candidate;
@@ -415,7 +422,7 @@ describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜�
 
     // Agent 直接写在 parameters.size = "9:16" 也能经同核几何解析映射成 "1440x2560"，不再被 enum 硬拒
     const inParams = await callDraftShots({
-      shots: [{ prompt: "竖屏赛博街景", model: "doubao-seedream-4-5-251128@volcengine", parameters: { size: "9:16" } }],
+      media: "image", model: "doubao-seedream-4-5-251128@volcengine", options: [{ name: "size", value: "9:16" }], shots: [{ prompt: "竖屏赛博街景" }],
     });
     expect(inParams).toMatchObject({ ok: true });
     const cand2 = ((inParams as { result: { operation: { candidate: { parameters: Record<string, unknown> } } } }).result).operation.candidate;
@@ -426,7 +433,7 @@ describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜�
     const { callDraftShots } = createHarness();
     // 请求 3s，Seedance 2.5 支持 4-15s -> 吸附为 4s 并返回 adjustments
     const rangeSnap = await callDraftShots({
-      shots: [{ title: "快切开场", prompt: "海浪拍岸", model: "doubao-seedance-2.5@apimart", durationSec: 3 }],
+      media: "video", model: "doubao-seedance-2.5@apimart", shots: [{ title: "快切开场", prompt: "海浪拍岸", durationSec: 3 }],
     });
     expect(rangeSnap).toMatchObject({ ok: true });
     const res1 = (rangeSnap as { result: Record<string, unknown> }).result;
@@ -440,7 +447,7 @@ describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜�
 
     // 请求 8s，海螺 2.3 只支持 [6, 10] -> 等距取更短省钱档 6s 并返回 adjustments
     const enumSnap = await callDraftShots({
-      shots: [{ title: "街角回眸", prompt: "霓虹雨夜回眸", model: "MiniMax-Hailuo-2.3@apimart", durationSec: 8 }],
+      media: "video", model: "MiniMax-Hailuo-2.3@apimart", shots: [{ title: "街角回眸", prompt: "霓虹雨夜回眸", durationSec: 8 }],
     });
     expect(enumSnap).toMatchObject({ ok: true });
     const res2 = (enumSnap as { result: Record<string, unknown> }).result;
@@ -449,15 +456,15 @@ describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜�
     ]);
   });
 
-  it("解除 revise one shot per call 死锁：支持在一次 draft_shots 调用中原子批量修改多个已有镜头", async () => {
+  it("解除 revise one shot per call 死锁：支持在一次 update_shots 调用中原子批量修改多个已有镜头", async () => {
     const { callDraftShots } = createHarness();
     const created = await callDraftShots({
-      taskKind: "text_to_video",
+      media: "video", model: "doubao-seedance-2.5@apimart",
       shots: [
-        { title: "镜 1", prompt: "晨雾森林", model: "doubao-seedance-2.5@apimart", durationSec: 8 },
-        { title: "镜 2", prompt: "溪流石桥", model: "doubao-seedance-2.5@apimart", durationSec: 8 },
-        { title: "镜 3", prompt: "林间小鹿", model: "doubao-seedance-2.5@apimart", durationSec: 8 },
-        { title: "镜 4", prompt: "阳光穿透树冠", model: "doubao-seedance-2.5@apimart", durationSec: 8 },
+        { title: "镜 1", prompt: "晨雾森林", durationSec: 8 },
+        { title: "镜 2", prompt: "溪流石桥", durationSec: 8 },
+        { title: "镜 3", prompt: "林间小鹿", durationSec: 8 },
+        { title: "镜 4", prompt: "阳光穿透树冠", durationSec: 8 },
       ],
     });
     expect(created).toMatchObject({ ok: true });
@@ -466,10 +473,10 @@ describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜�
     // 一次调用把 4 个镜头都改成 5 秒、关掉声音
     const patched = await callDraftShots({
       operationId,
-      shots: ["shot-1", "shot-2", "shot-3", "shot-4"].map((shotId) => ({
+      items: ["shot-1", "shot-2", "shot-3", "shot-4"].map((shotId) => ({
         shotId,
         durationSec: 5,
-        parameters: { generate_audio: false },
+        options: [{ name: "generate_audio", value: "false" }],
       })),
     });
     expect(patched).toMatchObject({ ok: true });
@@ -486,10 +493,10 @@ describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜�
     const { callDraftShots } = createHarness();
     // 1) 新建多镜：第 1 镜与第 3 镜分别引用不存在的素材，一次返回两条错误
     const badCreate = await callDraftShots({
-      shots: [
-        { title: "镜 1", prompt: "改图 1", model: "seedream-5-5@apimart", modeId: "edit", references: ["missing-asset-A"] },
-        { title: "镜 2", prompt: "正常文生图", model: "seedream-5-5@apimart" },
-        { title: "镜 3", prompt: "改图 3", model: "seedream-5-5@apimart", modeId: "edit", references: ["missing-asset-C"] },
+      media: "image", model: "seedream-5-5@apimart", shots: [
+        { title: "镜 1", prompt: "改图 1", references: ["missing-asset-A"] },
+        { title: "镜 2", prompt: "正常文生图" },
+        { title: "镜 3", prompt: "改图 3", references: ["missing-asset-C"] },
       ],
     });
     expect(badCreate).toMatchObject({ ok: false });
@@ -499,16 +506,16 @@ describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜�
 
     // 2) 批量改多镜：第 1 镜和第 3 镜 shotId 不存在，一次报全且第 2 镜不被半截修改
     const created = await callDraftShots({
-      shots: [
-        { title: "镜 1", prompt: "原提示 1", model: "seedream-5-5@apimart" },
-        { title: "镜 2", prompt: "原提示 2", model: "seedream-5-5@apimart" },
+      media: "image", model: "seedream-5-5@apimart", shots: [
+        { title: "镜 1", prompt: "原提示 1" },
+        { title: "镜 2", prompt: "原提示 2" },
       ],
     });
     const opId = ((created as { result: { operation: { operationId: string } } }).result).operation.operationId;
 
     const badPatch = await callDraftShots({
       operationId: opId,
-      shots: [
+      items: [
         { shotId: "shot-ghost-1", prompt: "改坏 1" },
         { shotId: "shot-2", prompt: "不该被写进去的半截修改" },
         { shotId: "shot-ghost-3", prompt: "改坏 3" },
@@ -601,12 +608,7 @@ describe("Slice 2 · 首轮 Ambient Context 补齐（默认模型规格 ≤350 t
       prepare: async (c) => c,
       model: () => ({ kind: "openai-compatible", model: { modelKey: "gpt-5", modelAlias: "", meta: {} } as never }),
     });
-    const rendered = String(await input.providerContent({
-      role: "nomi.input",
-      content: "把这个镜头改成特写",
-      timestamp: 1,
-      context,
-    }));
+    const rendered = String(await input.providerContent(laneInputMessage("把这个镜头改成特写", context)));
     expect(rendered).toContain("canvas");
     expect(rendered).toContain("selectedNodes=[node-shot-2]");
     expect(rendered.match(/node-director-1/g)).toHaveLength(1);
@@ -615,23 +617,16 @@ describe("Slice 2 · 首轮 Ambient Context 补齐（默认模型规格 ≤350 t
 });
 
 describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 + 原生 constrainedSampling", () => {
-  it("draft_shots 模型面移除编辑器内部膨胀字段，同时保留可选 storyboard.carrier（缺省自动补 visual，显式 text 风格锚原样保留）", () => {
-    const draftShotsVerb = INTERNAL_VERBS.find((v) => v.name === "draft_shots")!;
-    const published = toPublishedJsonSchema(draftShotsVerb.schema) as {
-      properties: { shots: { items: { properties: { storyboard: { properties: Record<string, unknown>; required?: string[] } } } } };
+  it("add_anchors 只造会出图的卡：每一格都真的发得出去，没有风格卡和纯文字卡", () => {
+    const verb = INTERNAL_VERBS.find((v) => v.name === "add_anchors")!;
+    const published = toPublishedJsonSchema(verb.schema) as {
+      properties: { anchors: { items: { properties: Record<string, { enum?: string[] }> } } };
     };
-    const storyboardSchema = published.properties.shots.items.properties.storyboard;
-    const storyboardProps = storyboardSchema.properties;
-    expect(storyboardProps).toHaveProperty("carrier");
-    expect(storyboardSchema.required ?? []).not.toContain("carrier");
-    expect(storyboardProps).not.toHaveProperty("referenceBindings");
-    expect(storyboardProps).not.toHaveProperty("promptSegments");
-    expect(storyboardProps).not.toHaveProperty("continuity");
-    expect(storyboardProps).not.toHaveProperty("referenceUrl");
-    expect(storyboardProps).not.toHaveProperty("camIdx");
-    expect(storyboardProps).not.toHaveProperty("durationSec");
+    const card = published.properties.anchors.items.properties;
+    expect(Object.keys(card)).toEqual(["kind", "title", "prompt", "references"]);
+    expect(card.kind!.enum).toEqual(["character", "scene", "prop"]);
 
-    // 1) 宿主分镜适配器在不传 carrier 时自动推导 anchor 的 carrier='visual'
+    // 落进方案就是会出图的卡
     const adaptedVisual = storyboardSubjectFromCandidate(
       {
         shotId: "anchor-1",
@@ -653,51 +648,42 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
     );
     expect(adaptedVisual).toMatchObject({ id: "anchor-1", kind: "character", carrier: "visual" });
 
-    // 2) 显式传入合法 carrier='text'（如 C0 分镜规划纯文本风格锚）经 prepareArguments + schema 后原样保留直达分镜适配器
-    const textAnchorRaw = {
-      shots: [{
-        role: "anchor",
-        title: "统一色调",
-        prompt: "暖色低对比",
-        taskKind: "text_to_image",
-        storyboard: { kind: "style", carrier: "text", scope: "all" },
-      }],
-    };
-    const prepared = draftShotsVerb.prepareArguments ? draftShotsVerb.prepareArguments(structuredClone(textAnchorRaw)) : textAnchorRaw;
-    const parsed = draftShotsVerb.schema.parse(prepared);
-    expect(parsed.shots[0]!.storyboard).toEqual({ kind: "style", carrier: "text", scope: "all" });
-    const adaptedText = storyboardSubjectFromCandidate(
-      {
-        shotId: "anchor-style",
-        role: "anchor",
-        title: "统一色调",
-        candidate: {
-          candidateId: "cand-2",
-          revision: 1,
-          moduleId: "generation.single-shot",
-          providerId: "apimart",
-          modelId: "seedream-5-5",
-          mode: "text_to_image",
-          prompt: "暖色低对比",
-          parameters: {},
-          references: [],
-        },
-      },
-      parsed.shots[0]!.storyboard,
-    );
-    expect(adaptedText).toMatchObject({ id: "anchor-style", kind: "style", carrier: "text", scope: "all" });
+  });
+
+  it("想建风格卡会被拒，拒收里直接说风格写进每一镜的提示词", () => {
+    const verb = INTERNAL_VERBS.find((v) => v.name === "add_anchors")!;
+    const args = { anchors: [{ kind: "style", title: "全片色调", prompt: "暖色胶片感" }] };
+    const result = verb.schema.safeParse(args);
+    if (result.success) throw new Error("风格卡不该收得下");
+    const told = issuesFromZod(result.error.issues as never, args, toRuntimeJsonSchema(verb.schema)).map(renderToolInputIssue).join("\n");
+    expect(told).toContain("anchors.0.kind");
+    expect(told).toContain("write it in every shot's prompt");
+  });
+
+  it("旧项目里的文字卡照样能读、能改名，改完还是原来那张", () => {
+    const old = { id: "a-look", kind: "style" as const, name: "全片风格", description: "暖色低对比", carrier: "text" as const, scope: "all" as const };
+    expect(storyboardPlanSchema.parse({ title: "旧方案", anchors: [old], shots: [] }).anchors[0]).toEqual(old);
+    expect(patchStoryboardSubject({ title: "旧方案", anchors: [old], shots: [] }, "a-look", { title: "暖色" })).toEqual({ ...old, name: "暖色" });
   });
 
   it("工具说明书与 Schema 一致性锁：所有内部动词的 examples 及说明中出现的字段路径/指针 100% 在其发布 Schema 中合法存在", () => {
-    function hasSchemaPropertyPath(root: Record<string, unknown>, segments: readonly string[]): boolean {
-      let current: Record<string, unknown> | undefined = root;
+    function hasSchemaPropertyPath(root: Record<string, unknown>, segments: readonly string[], doc: Record<string, unknown> = root): boolean {
+      const deref = (node: Record<string, unknown> | undefined): Record<string, unknown> | undefined => {
+        let cur = node;
+        for (let i = 0; i < 8 && cur && typeof cur.$ref === "string"; i++) {
+          cur = resolveSchemaPointer(doc, cur.$ref);
+        }
+        return cur;
+      };
+      let current: Record<string, unknown> | undefined = deref(root);
       for (const rawSeg of segments) {
+        current = deref(current);
         if (!current || typeof current !== "object") return false;
         const clean = rawSeg.replace(/\[\]$/, "");
         if (clean.startsWith("<") && clean.endsWith(">")) {
           // 具名实体槽（如 /shots/<name>/size）对应数组元素对象
           if (current.items && typeof current.items === "object" && !Array.isArray(current.items)) {
-            current = current.items as Record<string, unknown>;
+            current = deref(current.items as Record<string, unknown>);
             continue;
           }
           return false;
@@ -705,14 +691,16 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
         const props = current.properties as Record<string, Record<string, unknown>> | undefined;
         let next = props?.[clean];
         if (!next && Array.isArray(current.anyOf)) {
-          for (const branch of current.anyOf as Record<string, unknown>[]) {
-            const bProps = branch.properties as Record<string, Record<string, unknown>> | undefined;
+          for (const rawBranch of current.anyOf as Record<string, unknown>[]) {
+            const branch = deref(rawBranch);
+            const bProps = branch?.properties as Record<string, Record<string, unknown>> | undefined;
             if (bProps?.[clean]) { next = bProps[clean]; break; }
           }
         }
         if (!next) return false;
-        if (rawSeg.endsWith("[]") && next.items && typeof next.items === "object" && !Array.isArray(next.items)) {
-          current = next.items as Record<string, unknown>;
+        next = deref(next);
+        if (rawSeg.endsWith("[]") && next?.items && typeof next.items === "object" && !Array.isArray(next.items)) {
+          current = deref(next.items as Record<string, unknown>);
         } else {
           current = next;
         }
@@ -734,7 +722,7 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
         verb.describe.useWhen,
         verb.describe.notWhen,
         verb.describe.params,
-        ...(verb.promptGuidelines ?? []),
+        ...(verb.mcpGuidelines ?? []),
       ].join("\n");
 
       // 2) 说明中显式点名的顶层/嵌套数组字段路径（如 actors[].desc、scene.setPieces[].kind、shots[].subject、target.shotId）必须在 schema 上真实存在
@@ -744,14 +732,15 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
         if (rawPath.startsWith("taskRef.") || /\.(md|json)$/i.test(rawPath)) continue;
         const segments = rawPath.split(".");
         // stage_shot 的 plan 子树字段在说明里相对 plan 书写（如 scene.tags、actors[].desc、scene.setPieces[].kind）
-        const okDirect = hasSchemaPropertyPath(published, segments);
+        const okDirect = hasSchemaPropertyPath(published, segments, published);
         const okUnderPlan = verb.name === "stage_shot" && hasSchemaPropertyPath(
           (published.properties as Record<string, Record<string, unknown>>).plan!,
           segments,
+          published,
         );
-        const okUnderShot = verb.name === "draft_shots" && hasSchemaPropertyPath(
-          ((published.properties as Record<string, { items: Record<string, unknown> }>).shots.items),
-          segments,
+        const list = ({ add_shots: "shots", add_anchors: "anchors", update_shots: "items" } as Record<string, string>)[verb.name];
+        const okUnderShot = list && hasSchemaPropertyPath(
+          (published.properties as Record<string, { items: Record<string, unknown> }>)[list]!.items, segments, published,
         );
         expect(okDirect || okUnderPlan || okUnderShot, `${verb.name} prose mentions "${rawPath}" which does not exist in its schema`).toBe(true);
       }
@@ -759,7 +748,11 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
       // 3) stage_shot 说明中禁止再残留已移除/错误的字段名，且 JSON pointer 示例路径必须在 plan schema 中存在
       if (verb.name === "stage_shot") {
         const planSchema = (published.properties as Record<string, Record<string, unknown>>).plan!;
-        for (const ptrMatch of prose.matchAll(/\/(shots|actors|scene|blocking)(?:\/([a-zA-Z0-9_<>-]+))+/g)) {
+        // 补丁路径怎么写只在 edits[].path 的字段描述里说一次；`/scene/<field>` 是占位写法，不对应真字段。
+        const pointers = [...JSON.stringify(published.properties).matchAll(/\/(shots|actors|scene|blocking)(?:\/([a-zA-Z0-9_<>-]+))+/g)]
+          .filter((match) => match[0] !== "/scene/<field>");
+        expect(pointers.length).toBeGreaterThan(3);
+        for (const ptrMatch of pointers) {
           const rawPtr = ptrMatch[0]!.replace(/^\/+/, "");
           const parts = rawPtr.split("/").filter((seg) => !seg.startsWith("["));
           // 将具名 id（如 intro / over_student）归一化为 <id> 以沿数组 items 下钻
@@ -768,11 +761,11 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
             if (idx === 2 && parts[0] === "scene" && parts[1] === "setPieces") return "<id>";
             return seg;
           });
-          expect(hasSchemaPropertyPath(planSchema, normalizedParts), `stage_shot pointer "${ptrMatch[0]}" invalid against plan schema`).toBe(true);
+          expect(hasSchemaPropertyPath(planSchema, normalizedParts, published), `stage_shot pointer "${ptrMatch[0]}" invalid against plan schema`).toBe(true);
         }
       }
 
-      if (verb.name === "draft_shots") {
+      if (verb.name === "add_shots") {
         expect(prose).not.toContain("carrier");
         expect(prose).not.toContain("referenceBindings");
         expect(prose).not.toContain("revise one shot per call");
@@ -886,7 +879,7 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
       for (const tool of strictEnabled) {
         const wire = responses.find(t => t.name === tool.name)!;
         expect(wire.parameters, tool.name).toStrictEqual(makeStrictJsonSchema(tool.parameters));
-        if (tool.name !== "look_at_canvas" && tool.name !== "read_script") {
+        if (tool.name !== "look_at_canvas" && tool.name !== "read_script" && tool.name !== "set_aspect_ratio") {
           expect(JSON.stringify(wire.parameters), tool.name).toContain('"pattern":');
         }
       }
@@ -896,5 +889,51 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
       cleanupTestTemp(tempDir2);
       cleanupTestTemp(responsesDir);
     }
+  });
+
+  it("Slice T4 · 拆平后的四只工具（search_media / inspect_media / link_canvas_nodes / tidy_canvas）结构防呆与边界契约", () => {
+    const byName = (name: string) => INTERNAL_VERBS.find((v) => v.name === name)!;
+    expect(INTERNAL_VERBS.some((v) => v.name === "look_at_media" || v.name === "arrange_canvas")).toBe(false);
+
+    // 1) search_media：纯搜库，拒收 assetId（unrecognized_keys）
+    const search = byName("search_media");
+    expect(search.schema.safeParse({ query: "雨夜", kinds: ["video"], limit: 5 }).success).toBe(true);
+    const searchWithAsset = search.schema.safeParse({ assetId: "asset-1" });
+    expect(searchWithAsset.success).toBe(false);
+    if (!searchWithAsset.success) expect(searchWithAsset.error.issues[0]?.code).toBe("unrecognized_keys");
+
+    // 2) inspect_media：必填 assetId，拒收 query/kinds/limit，强制 endFrame > startFrame
+    const inspect = byName("inspect_media");
+    expect(inspect.schema.safeParse({ assetId: "asset-1" }).success).toBe(true);
+    expect(inspect.schema.safeParse({ assetId: "asset-1", startFrame: 0, endFrame: 120 }).success).toBe(true);
+    expect(inspect.schema.safeParse({}).success).toBe(false);
+    for (const mixed of [{ assetId: "asset-1", query: "雨夜" }, { assetId: "asset-1", kinds: ["video"] }, { assetId: "asset-1", limit: 5 }]) {
+      const parsed = inspect.schema.safeParse(mixed);
+      expect(parsed.success).toBe(false);
+      if (!parsed.success) expect(parsed.error.issues[0]?.code).toBe("unrecognized_keys");
+    }
+    expect(inspect.schema.safeParse({ assetId: "asset-1", startFrame: 30 }).success).toBe(false);
+    expect(inspect.schema.safeParse({ assetId: "asset-1", startFrame: 60, endFrame: 30 }).success).toBe(false);
+
+    // 3) link_canvas_nodes：必填非空 links[]，拒收 tidy/categoryId，且在 prepareArguments 拦截生成类 kind（wrong_verb -> add_shots）
+    const link = byName("link_canvas_nodes");
+    expect(link.schema.safeParse({ links: [{ fromId: "node-char", toId: "node-shot-2", role: "character_ref" }] }).success).toBe(true);
+    expect(link.schema.safeParse({ links: [] }).success).toBe(false);
+    expect(link.schema.safeParse({}).success).toBe(false);
+    expect(link.schema.safeParse({ tidy: true }).success).toBe(false);
+    expect(link.schema.safeParse({ links: [{ fromId: "a", toId: "b" }], categoryId: "cat-1" }).success).toBe(false);
+    expect(() => link.prepareArguments!({ kind: "video", links: [{ fromId: "a", toId: "b" }] }))
+      .toThrow(/add_shots/);
+
+    // 4) tidy_canvas：收 {} 或 { categoryId }，拒收 links，且解锁原生 strict constrainedSampling
+    const tidy = byName("tidy_canvas");
+    expect(tidy.internalGroup).toBe("maintenance");
+    expect(tidy.schema.safeParse({}).success).toBe(true);
+    expect(tidy.schema.safeParse({ categoryId: "shots" }).success).toBe(true);
+    const tidyWithLinks = tidy.schema.safeParse({ links: [{ fromId: "a", toId: "b" }] });
+    expect(tidyWithLinks.success).toBe(false);
+    if (!tidyWithLinks.success) expect(tidyWithLinks.error.issues[0]?.code).toBe("unrecognized_keys");
+    const [tidyTool] = createLaneTools([bindLaneTool(toModelFacingToolSpec(tidy), async () => ({ ok: true, text: "ok" }))]);
+    expect(tidyTool!.constrainedSampling).toEqual({ type: "json_schema", strict: "prefer" });
   });
 });

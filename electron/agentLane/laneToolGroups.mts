@@ -1,7 +1,7 @@
-// B1c: all registered schemas are resident under the unchanged 10k ceiling.
+// B1c: all registered schemas stay resident within the measured token budget.
 // Groups describe task intent; requesting them never retires another group.
 // Execution approval and coding file access remain separate from schema visibility.
-import type { LaneNativeTool } from './laneTools.mjs';
+import type { LaneExecutableTool } from './laneTools.mjs';
 import { laneExecutionFields } from '../shared/agentLane/laneToolContract.js';
 import { LANE_MODEL_TOOL_CATALOG, LANE_TOOL_BUDGET } from './laneToolCatalog.js';
 import { LANE_CODING_TOOL_NAMES } from './laneCodingTools.mjs';
@@ -28,8 +28,7 @@ export function laneRequestToolDefinition(groups: readonly { name: string }[]) {
   return {
     name: LANE_TOOL_REQUEST_TOOL_NAME,
     label: 'Tools',
-    description: 'Select a tool group for this task without removing other tools or approving actions.',
-    promptSnippet: `Select a group: ${groups.map((group) => group.name).join(', ')}. All tool schemas stay resident. Request coding before accessing project files; installed Skills remain readable. This does not approve actions.`,
+    description: 'Select a tool group for this task without removing other tools or approving actions. Request coding before accessing project files; installed Skills remain readable.',
     parameters: {
       type: 'object' as const,
       properties: {
@@ -44,7 +43,7 @@ export function laneRequestToolDefinition(groups: readonly { name: string }[]) {
     ...laneExecutionFields({
       name: LANE_TOOL_REQUEST_TOOL_NAME, effect: 'reversible_local', nextAction: 'none', changesAccess: true,
     }),
-  } satisfies Omit<LaneNativeTool, 'execute'>;
+  } satisfies Omit<LaneExecutableTool, 'execute'>;
 }
 
 /** 解锁 coding 组的三个条件。任一满足即亮。 */
@@ -78,7 +77,8 @@ export function laneToolMenu(input: LaneToolMenuInput = {}): LaneToolMenu {
   };
 }
 
-export const LANE_TOOL_SCHEMA_TOKEN_CEILING = 10_000;
+// 2026-12-25 · o200k_base: first request 26,591 tokens (tools 10,448). Gate estimate 10,100 + 10%.
+export const LANE_TOOL_SCHEMA_TOKEN_CEILING = 11_110;
 
 export interface LaneToolCombination {
   readonly label: string;

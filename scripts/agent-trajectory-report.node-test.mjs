@@ -22,8 +22,8 @@ function call({ caseId, name, errorKind = 'none', retryOf, isError = false, resu
 test('counts calls, errors, retries, zero-call cases, and normalizes failure messages', () => {
   const run = makeRun('trajectory-report-', {
     A1: [
-      call({ caseId: 'A1', name: 'draft_shots', errorKind: 'arg_rejected', isError: true, resultText: 'op-abcdef12 failed on gen-v2-video-abc123-def456 call_deadbeef at 123 ms', seq: 0 }),
-      call({ caseId: 'A1', name: 'draft_shots', errorKind: 'domain_failed', isError: true, retryOf: 'call_A10', resultText: 'domain failed', seq: 1 }),
+      call({ caseId: 'A1', name: 'add_shots', errorKind: 'arg_rejected', isError: true, resultText: 'op-abcdef12 failed on gen-v2-video-abc123-def456 call_deadbeef at 123 ms', seq: 0 }),
+      call({ caseId: 'A1', name: 'add_shots', errorKind: 'domain_failed', isError: true, retryOf: 'call_A10', resultText: 'domain failed', seq: 1 }),
       'not json',
     ].join('\n'),
     A2: '',
@@ -40,7 +40,7 @@ test('counts calls, errors, retries, zero-call cases, and normalizes failure mes
     callsPerCase: { min: 0, median: 1, max: 2 },
     zeroToolCallCases: ['A2'],
   })
-  assert.equal(report.runs[0].tools[0].tool, 'draft_shots')
+  assert.equal(report.runs[0].tools[0].tool, 'add_shots')
   assert.ok(report.runs[0].topFailures.some((item) => item.message === 'op-# failed on gen-v#-#-#-# call_# at # ms'))
   assert.equal(normalizeFailureMessage('  one\n two  123 '), 'one two #')
 })

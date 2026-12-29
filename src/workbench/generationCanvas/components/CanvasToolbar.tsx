@@ -11,8 +11,9 @@ import type { GenerationNodeKind } from '../model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { canvasPluginRegistry } from '../plugins/defaultCanvasPluginRegistry'
 import { AnchoredPopover, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../design'
-import { intentActionLabel, intentIcon, intentLabel, nodeKindLabel, useCanvasAddIntentAction, useLocalFilePicker } from './canvasAddIntentActions'
+import { intentActionLabel, intentCardLabel, intentIcon, intentLabel, nodeKindLabel, useCanvasAddIntentAction, useLocalFilePicker } from './canvasAddIntentActions'
 import {
+  compactResident,
   canvasFullAddSections,
   canvasMoreAddSections,
   canvasResidentAddIntents,
@@ -86,7 +87,8 @@ function CanvasAddSectionList({
  * 底部加节点条最后的「+」和空画布起步行的「更多」**同一个**菜单组件（Claude Design 拍板稿 EmptyStates），不另写一份。
  * 点开 / Esc / 点外面收起；定位与关闭交互由 AnchoredPopover 负责。
  */
-export function CanvasMoreAddMenu({ anchorRef, anchorRect, onPick, onClose }: {
+function CanvasMoreAddMenu({ anchorRef, anchorRect, onPick, onClose, compact }: {
+  compact?: boolean
   anchorRef: React.RefObject<HTMLButtonElement | null>
   anchorRect?: () => DOMRect
   onPick: (intent: CanvasAddIntent) => void
@@ -113,7 +115,7 @@ export function CanvasMoreAddMenu({ anchorRef, anchorRect, onPick, onClose }: {
         role="menu"
         aria-label={t('canvas.moreMenu')}
       >
-        <CanvasAddSectionList sections={canvasMoreAddSections(preference)} onPick={onPick} />
+        <CanvasAddSectionList sections={canvasMoreAddSections(preference, compact)} onPick={onPick} />
       </div>
     </AnchoredPopover>
   )
@@ -179,28 +181,25 @@ export function NodeAddMenu({
 }
 
 type CanvasToolbarProps = {
+  empty?: boolean
+  /** 空态扣除常驻导航后的可用宽度，只影响哪些按钮收进更多。 */
+  stageWidth?: number
+  /** 示例区的「放自己的图或片子」复用本工具条的文件选择器。 */
+  children?: (openPicker: () => void, toolbar: JSX.Element) => JSX.Element
   // 只给「期望落点」（视口锚换算的画布坐标）；真实 AABB 碰撞避让统一收口在 store.addNode。
   getInsertionPosition: () => { x: number; y: number }
   categoryId?: string
-  /**
-   * 舞台宽。窄到和左下的缩放簇挤在同一条底边上放不下时（Agent 停靠 + 小窗口），
-   * 加节点条整条抬到缩放簇上面一行——宁可高一点，不许两块叠在一起（拍板稿 Main 板只画了 1280 宽的样子）。
-   */
-  stageWidth?: number
 }
 
-/** 加节点条（约 340px）+ 左下缩放簇（约 190px）+ 两边留白放得下的最小舞台宽。 */
-export const ADD_BAR_SHARES_BOTTOM_ROW_MIN_STAGE_WIDTH = 820
-
 const TOOLBAR_BUTTON_CLASS = cn(
-  'grid size-8 min-h-8 shrink-0 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 text-nomi-ink-80 cursor-pointer',
+  'grid size-8 min-h-8 min-w-7 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 text-nomi-ink-80 cursor-pointer',
   'transition-colors hover:bg-nomi-ink-05 hover:text-nomi-ink active:bg-nomi-ink-10',
   'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink',
   'disabled:cursor-not-allowed disabled:opacity-40',
   '[&>svg]:size-[18px]',
 )
 
-export default function CanvasToolbar({ getInsertionPosition, categoryId, stageWidth }: CanvasToolbarProps): JSX.Element {
+export default function CanvasToolbar({ getInsertionPosition, categoryId, stageWidth, empty, children }: CanvasToolbarProps): JSX.Element {
   const { t } = useTranslation()
   const addNode = useGenerationCanvasStore((state) => state.addNode)
   const workflowTemplates = useGenerationCanvasStore((state) => state.workflowTemplates)
@@ -219,20 +218,23 @@ export default function CanvasToolbar({ getInsertionPosition, categoryId, stageW
 
   const dockRef = React.useRef<HTMLDivElement>(null)
   useCanvasChromeOcclusion(dockRef)
-  const lifted = stageWidth !== undefined && stageWidth < ADD_BAR_SHARES_BOTTOM_ROW_MIN_STAGE_WIDTH
 
-  return (
+  const compact = empty && stageWidth !== undefined && stageWidth <= 480
+  const resident = canvasResidentAddIntents(preference).filter(intent => !compact || compactResident(intent))
+  const withText = cn(TOOLBAR_BUTTON_CLASS, empty && 'h-11 w-auto min-w-11 shrink-0 content-center gap-0.5 px-1 text-caption font-medium')
+  const toolbar = (
     <div
       ref={dockRef}
+      data-empty-canvas-tasks={empty || undefined}
+      aria-description={empty ? t('generationCommon.canvas.empty.dropHint') : undefined}
       style={{ zIndex: CANVAS_LAYER.chromeDock }}
       className={cn(
         'generation-canvas-v2-toolbar',
-        // 拍板稿 Main 板：加节点条是内容区底部正中的一条横排（图片 视频 声音 文字 剪辑 | 导入 +），贴着时间轴窄条上沿。
-        'absolute left-1/2 inline-flex h-10 items-center gap-0.5 p-1 -translate-x-1/2',
-        lifted ? 'bottom-[60px]' : 'bottom-4',
-        'border border-workbench-border rounded-nomi',
-        'bg-nomi-paper shadow-workbench-md',
-        'max-w-[calc(100%-32px)]',
+        // 拍板稿 Main 板：加节点条是内容区底部正中的一条横排（图片 视频 声音 文字 剪辑 | 导入 +）。位置归 CanvasBottomRow。
+        // 按钮至少 28px；缩放百分比偏宽时，导入分隔线两侧的留白也能收窄。
+        'inline-flex min-w-0 items-center gap-0.5 p-1 pointer-events-auto overflow-x-auto [scrollbar-width:none]',
+        !empty && 'h-10',
+        'border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-md',
       )}
       // 常驻底部：选择浮条 / 时间轴胶囊得让开这一块（同左下缩放簇）。
       data-canvas-bottom-dock="true"
@@ -240,26 +242,26 @@ export default function CanvasToolbar({ getInsertionPosition, categoryId, stageW
     >
       {addIntent.pickerInput}
       <TooltipProvider delayDuration={250} disableHoverableContent>
-        {canvasResidentAddIntents(preference).map((intent, index) => {
+        {resident.map((intent, index) => {
           const Icon = intentIcon(intent)
           const action = intentActionLabel(intent, t)
           const tip = intent.kind ? t('canvas.nodeName', { type: nodeKindLabel(intent.kind, t) }) : action
           return (
             <React.Fragment key={intent.id}>
-              {/* 导入和「生成什么」不是一类：Claude Design 拍板稿里它前面有一道竖线（这里是横线）。 */}
-              {intent.id === 'import-file' && index > 0 ? <span className="mx-1 h-[18px] w-px shrink-0 bg-nomi-line" aria-hidden="true" /> : null}
+              {/* 导入和「生成什么」不是一类：Claude Design 拍板稿里它前面有一道竖线。 */}
+              {intent.id === 'import-file' && index > 0 ? <span className="grid h-[18px] w-[9px] justify-center before:w-px before:bg-nomi-line" aria-hidden="true" /> : null}
               <Tooltip>
                 <TooltipTrigger asChild>
                   <button
                     type="button"
                     data-add-intent={intent.id}
                     {...(intent.kind ? { 'data-node-kind': intent.kind } : {})}
-                    className={TOOLBAR_BUTTON_CLASS}
+                    className={withText}
                     aria-label={action}
                     onClick={() => addIntent.run(intent)}
                   >
                     <Icon size={18} stroke={1.5} />
-                    <span className="hidden">{intentLabel(intent, t)}</span>
+                    {empty ? <span>{intentCardLabel(intent, t)}</span> : <span className="hidden">{intentLabel(intent, t)}</span>}
                   </button>
                 </TooltipTrigger>
                 <TooltipContent side="top">{tip}</TooltipContent>
@@ -267,54 +269,22 @@ export default function CanvasToolbar({ getInsertionPosition, categoryId, stageW
             </React.Fragment>
           )
         })}
-        {/* 最后一颗「+」：和常驻项同色同尺寸，点开 = 「空间」一组（Claude Design 拍板稿；以前是悬停才出的「更多」）。 */}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              ref={moreAnchorRef}
-              data-canvas-add-more="true"
-              aria-haspopup="menu"
-              aria-expanded={moreOpen}
-              aria-label={t('canvas.moreMenu')}
-              className={cn(TOOLBAR_BUTTON_CLASS, moreOpen && 'bg-nomi-ink-10 text-nomi-ink')}
-              onClick={() => setMoreOpen((open) => !open)}
-            >
-              <IconPlus size={18} stroke={1.5} />
-            </button>
-          </TooltipTrigger>
-          {moreOpen ? null : <TooltipContent side="top">{t('canvas.moreMenu')}</TooltipContent>}
-        </Tooltip>
-        {moreOpen ? (
-          <CanvasMoreAddMenu
-            anchorRef={moreAnchorRef}
-            anchorRect={() => {
-              const r = moreAnchorRef.current!.getBoundingClientRect()
-              return new DOMRect(r.left, r.top, r.width + 4, r.height)
-            }}
-            onPick={handlePick}
-            onClose={closeMore}
-          />
-        ) : null}
         {workflowTemplates.length ? (
-          <>
-            <span className="mx-1 h-[18px] w-px shrink-0 bg-nomi-line" aria-hidden="true" />
-            <label className="relative grid size-8 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-60 hover:bg-nomi-ink-05" title={t('generationCommon.selection.workflowMenu')}>
-              <IconRoute size={18} stroke={1.6} />
-              <select
-                aria-label={t('generationCommon.selection.workflowMenu')}
-                className="absolute inset-0 size-8 cursor-pointer opacity-0"
-                value=""
-                onChange={(event) => {
-                  if (event.target.value) instantiateWorkflowTemplate(event.target.value, getInsertionPosition())
-                  event.currentTarget.value = ''
-                }}
-              >
-                <option value="">{t('generationCommon.selection.workflowMenu')}</option>
-                {workflowTemplates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
-              </select>
-            </label>
-          </>
+          <label className="relative grid size-8 min-w-7 place-items-center rounded-nomi-sm text-nomi-ink-60 hover:bg-nomi-ink-05" title={t('generationCommon.selection.workflowMenu')}>
+            <IconRoute size={18} stroke={1.6} />
+            <select
+              aria-label={t('generationCommon.selection.workflowMenu')}
+              className="absolute inset-0 size-full cursor-pointer opacity-0"
+              value=""
+              onChange={(event) => {
+                if (event.target.value) instantiateWorkflowTemplate(event.target.value, getInsertionPosition())
+                event.currentTarget.value = ''
+              }}
+            >
+              <option value="">{t('generationCommon.selection.workflowMenu')}</option>
+              {workflowTemplates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
+            </select>
+          </label>
         ) : null}
         {canvasPluginRegistry.isEnabled() && canvasPluginRegistry.resolve('nomi.workflow/checkpoint') ? (
           <Tooltip>
@@ -346,7 +316,39 @@ export default function CanvasToolbar({ getInsertionPosition, categoryId, stageW
             <TooltipContent side="top">{t('generationCommon.workflowPlugin.addCheckpoint')}</TooltipContent>
           </Tooltip>
         ) : null}
+        {/* 最后一颗「+」：和常驻项同色同尺寸，极窄空态也从这里找收起的入口。 */}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              ref={moreAnchorRef}
+              data-canvas-add-more="true"
+              aria-haspopup="menu"
+              aria-expanded={moreOpen}
+              aria-label={t('canvas.moreMenu')}
+              className={cn(withText, moreOpen && 'bg-nomi-ink-10 text-nomi-ink')}
+              onClick={() => setMoreOpen((open) => !open)}
+            >
+              <IconPlus size={18} stroke={1.5} />
+              {empty && <span>{t('canvas.addSections.more')}</span>}
+            </button>
+          </TooltipTrigger>
+          {moreOpen ? null : <TooltipContent side="top">{t('canvas.moreMenu')}</TooltipContent>}
+        </Tooltip>
+        {moreOpen ? (
+          <CanvasMoreAddMenu
+            compact={compact}
+            anchorRef={moreAnchorRef}
+            anchorRect={() => {
+              const r = moreAnchorRef.current!.getBoundingClientRect()
+              return new DOMRect(r.left, r.top, r.width + 4, r.height)
+            }}
+            onPick={handlePick}
+            onClose={closeMore}
+          />
+        ) : null}
       </TooltipProvider>
     </div>
   )
+  return children ? children(addIntent.openPicker, toolbar) : toolbar
 }

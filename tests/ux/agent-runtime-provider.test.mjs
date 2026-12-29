@@ -37,7 +37,7 @@ const verifyCanvasEvidence = new AsyncFunction('readProject', 'win', 'projectId'
   uiTry.tryBlock.statements.slice(evidenceStart, evidenceEnd).map((statement) => statement.getText(tree)).join('\n'))
 
 // 这份合成转录照 v2 真正走得通的那条路编：`make_artifact` 一次一件（`create_canvas_nodes`，
-// 只造一个 `agent-artifact` 节点）＋ `arrange_canvas` 连一条参考线（`connect_canvas_edges`）。
+// 只造一个 `agent-artifact` 节点）＋ `link_canvas_nodes` 连一条参考线（`connect_canvas_edges`）。
 // 形状逐项对着生产代码：`verbs/verbSemanticInput.ts`（动词 → 语义输入）与 `canvasWrite.ts` 的结果 schema。
 // 旧版这里编的是「一次调用建两个 image 节点」——那是本分支关掉的那扇门，今天在真机上是 `wrong_verb`。
 function canvasEvidence(overrides = {}) {
@@ -52,13 +52,13 @@ function canvasEvidence(overrides = {}) {
       details: { applied: true, operation: 'create_canvas_nodes', affectedNodeIds: [nodeId] },
       content: [{ type: 'text', text: 'Applied create_canvas_nodes.' }] },
   ]
-  const link = { role: 'toolResult', toolName: 'arrange_canvas', toolCallId: 'link-1', isError: false,
+  const link = { role: 'toolResult', toolName: 'link_canvas_nodes', toolCallId: 'link-1', isError: false,
     details: { applied: true, operation: 'connect_canvas_edges', affectedNodeIds: [], affectedEdgeIds: ['edge-1'], connectedCount: 1 },
     content: [{ type: 'text', text: 'Applied connect_canvas_edges.' }], ...overrides.link }
   const messages = [
     ...artifact('create-1', 'NOMILIVESOURCE', 'source'),
     ...artifact('create-2', 'NOMILIVETARGET', 'target'),
-    { role: 'assistant', content: [{ type: 'toolCall', name: overrides.linkVerb ?? 'arrange_canvas', id: 'link-1',
+    { role: 'assistant', content: [{ type: 'toolCall', name: overrides.linkVerb ?? 'link_canvas_nodes', id: 'link-1',
       arguments: { links: [{ fromId: 'source', toId: 'target', role: 'reference' }] } }] },
     link,
   ]
@@ -144,8 +144,8 @@ test('the paid smoke also exercises the reported canvas task without approving m
   expect(source).toContain('INTERVENTION_CONFIRM')
   expect(source).toContain('No media generation or unrelated tool may be requested')
   expect(source).toContain('nodes: 2, edges: 1')
-  // 付费那条路不在白名单里：真模型碰 `draft_shots` / `generate` 这一幕就红。
-  expect(source).toContain("const allowedTools = ['read_script', 'write_script', 'look_at_canvas', 'make_artifact', 'arrange_canvas']")
+  // 付费那条路不在白名单里：真模型碰 `add_shots` / `generate` 这一幕就红。
+  expect(source).toContain("const allowedTools = ['read_script', 'write_script', 'look_at_canvas', 'make_artifact', 'link_canvas_nodes']")
   expect(source).toContain("receipt.getByRole('button', { name: '撤销', exact: true })")
   // 2026-10-12 两档：「请求批准」下能撤销的文稿写入直接做（原来靠已删的「每步问」弹卡再批准）。
   // 钉住这一段仍在真模型上验「默认档、真写入、真落盘」，而不是悄悄删掉。
@@ -170,7 +170,7 @@ test('the real acceptance assertions reject a generating node kind', async () =>
 })
 
 test('the real acceptance assertions reject a paid verb standing in for the link', async () => {
-  await expect(canvasEvidence({ linkVerb: 'draft_shots' })).rejects.toThrow()
+  await expect(canvasEvidence({ linkVerb: 'add_shots' })).rejects.toThrow()
 })
 
 test.each([

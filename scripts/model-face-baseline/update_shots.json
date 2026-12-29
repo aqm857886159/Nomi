@@ -1,0 +1,177 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "generation.plan",
+  "description": "Edit existing shots or reference cards. Changing prompt, title, duration, ratio, model, options or refs. New shots: add_shots; links: link_canvas_nodes; text nodes: write_node_text. Patches supplied fields only; shotId from look_at_canvas or last reply. reset clears to default; lists replace; options merge by name. Repeat style across prompts. Only the user can undo it (Cmd+Z / Ctrl+Z).",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "items": [
+          {
+            "durationSec": 5,
+            "prompt": "近景，她抬头看向窗外，手停在杯沿",
+            "shotId": "shot-3"
+          },
+          {
+            "aspectRatio": "9:16",
+            "shotId": "shot-5"
+          }
+        ]
+      },
+      "when": "Change two existing shots."
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "generation",
+  "mcpGuidelines": null,
+  "mcpTransportFields": null,
+  "name": "update_shots",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "items": {
+        "description": "One per shot",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "anchorIds": {
+              "description": "Replaces list",
+              "items": {
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "aspectRatio": {
+              "description": "e.g. 16:9 or auto",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "durationSec": {
+              "description": "Seconds",
+              "type": "number"
+            },
+            "firstFrameModel": {
+              "description": "Image model for first frame",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "firstFramePrompt": {
+              "description": "First-frame still prompt\nmaxLength=8000.",
+              "pattern": "[\\s\\S]",
+              "type": "string"
+            },
+            "media": {
+              "description": "image or video",
+              "enum": [
+                "image",
+                "video"
+              ],
+              "type": "string"
+            },
+            "modeId": {
+              "description": "Mode id (default matches refs)",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "model": {
+              "description": "Model id@vendor (default user's)",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "options": {
+              "description": "Model-specific options from list_models (e.g. resolution)",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "description": "Option key from list_models (never duration or aspectRatio)",
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "Allowed value as string from list_models",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "value"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "prompt": {
+              "description": "Prompt\nmaxLength=8000.",
+              "pattern": "[\\s\\S]",
+              "type": "string"
+            },
+            "references": {
+              "description": "Replaces list",
+              "items": {
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "maxItems": 30,
+              "type": "array"
+            },
+            "reset": {
+              "description": "Fields/settings to reset",
+              "items": {
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "sceneId": {
+              "description": "Scene id",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "shotId": {
+              "description": "Shot, card or node id",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "title": {
+              "description": "Title\nmaxLength=120.",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "variantId": {
+              "description": "Variant id (list_models)",
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "shotId"
+          ],
+          "type": "object"
+        },
+        "maxItems": 40,
+        "minItems": 1,
+        "type": "array"
+      },
+      "operationId": {
+        "description": "Plan id (omit for canvas ids)\nmaxLength=160.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "type": "object"
+  }
+}

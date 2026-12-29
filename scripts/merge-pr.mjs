@@ -1,111 +1,36 @@
 #!/usr/bin/env node
-// 唯一合并入口（pnpm run merge:pr -- <PR 号> [--repo owner/name] [--dry-run]）：
-// 把 fetch → 核对本地扫描代码与 origin/main 一致 → merge-preflight.mjs → 复核检查全绿与 head 未动 → --merge --match-head-commit
-// 收成一条 fail-closed 命令，避免过期本地检出或裸 `gh pr merge` 绕过合并树自写源码容量等核验。
-import { execFileSync } from 'node:child_process'
-import fs from 'node:fs'
+// 唯一合并入口（pnpm run merge:pr -- <PR 号> [--head <sha>] [--repo owner/name] [--dry-run]）：
+// 只做一件事：读取 PR 状态与精确 headRefOid，并开启 GitHub Auto-Merge（精确锁定 --match-head-commit）。
+// 若 PR 已全绿且 GitHub 提示无需 --auto（in clean status / already mergeable），自动回退为同提交号直接合并。
+// 零本机二次扫描（质量与底线判据全部归云端 Quality Gate + PR Body 检查）。
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { collectRelativeDeps } from '../evals/t-text/scriptClosure.mjs'
-import { verifyChecksGreen } from './lib/statusCheckRollup.mjs'
-import { execGhReadSync, execGhWriteSync, retryTransientSync } from './lib/transientRetry.mjs'
-import { PreflightDataError, runPreflight } from './merge-preflight.mjs'
-import { ROUTING_FILE } from './pr-judgement-lib.mjs'
-
-export { verifyChecksGreen }
+import { execGhReadSync, execGhWriteSync } from './lib/transientRetry.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const SHA_RE = /^[0-9a-f]{40,64}$/
-const PR_VIEW_FIELDS = 'headRefOid,state,isDraft,mergeStateStatus,statusCheckRollup'
+const SHA_RE = /^[0-9a-f]{40,64}$/i
+const HEAD_ARG_RE = /^[0-9a-f]{7,64}$/i
+export const PR_VIEW_FIELDS = 'headRefOid,isCrossRepository,isDraft,state'
 
-export const DEFAULT_GUARD_ENTRIES = Object.freeze(['scripts/merge-preflight.mjs', 'scripts/merge-pr.mjs'])
-export const DEFAULT_GUARD_DATA = Object.freeze([
-  ROUTING_FILE,
-  'scripts/lib/context-attribution.json',
-  'docs/engineering/design-card.md',
-])
+export const AUTO_MERGE_ALREADY_CLEAN_RE = /pull request is in clean status|already mergeable|auto-?merge.*not needed|is not in a state where auto-?merge/i
+export const AUTO_MERGE_REPO_DISABLED_RE = /pull request auto[- ]?merge is not allowed for this repository/i
 
-const realGit = (args, cwd = repoRoot) => execFileSync('git', args, {
-  cwd,
-  encoding: 'utf8',
-  maxBuffer: 64 * 1024 * 1024,
-  stdio: ['ignore', 'pipe', 'pipe'],
-})
-
-const toPosix = (value) => value.split(path.sep).join('/')
-
-/** 逐文件对比本机工作树内容哈希与 origin/main 上的 blob：缺文件、未提交修改、落后/分叉一律拒合。 */
-export function checkCheckoutFresh({
-  git,
-  root,
-  ref = 'origin/main',
-  entryFiles = DEFAULT_GUARD_ENTRIES,
-  dataFiles = DEFAULT_GUARD_DATA,
-}) {
-  const presentEntries = []
-  const missingEntries = []
-  for (const entry of entryFiles) {
-    const rel = toPosix(entry)
-    const abs = path.resolve(root, rel)
-    if (fs.existsSync(abs) && fs.statSync(abs).isFile()) presentEntries.push(rel)
-    else missingEntries.push(rel)
-  }
-  let closureFiles = []
-  if (presentEntries.length > 0) {
-    try {
-      closureFiles = collectRelativeDeps(root, presentEntries, { allowedRoot: '', onMissing: 'throw' })
-    } catch (error) {
-      const reason = String(error?.message ?? error).split('\n')[0]
-      const drifted = [`${reason}（本机依赖缺失或无法解析）`]
-      return {
-        ok: false,
-        drifted,
-        line: `✖ 本机检出与 ${ref} 不一致，拒绝用过期/已改动的合并脚本运行：\n${drifted.map((item) => `  - ${item}`).join('\n')}\n请切到已同步最新 ${ref} 的 worktree 后重跑 pnpm run merge:pr`,
-      }
-    }
-  }
-  const files = [...new Set([...missingEntries, ...closureFiles, ...dataFiles.map(toPosix)])].sort()
-  const drifted = []
-  for (const rel of files) {
-    const abs = path.resolve(root, rel)
-    if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
-      drifted.push(`${rel}（本机缺失）`)
-      continue
-    }
-    let expectedOid
-    try {
-      expectedOid = git(['rev-parse', '--verify', `${ref}:${rel}`]).trim()
-    } catch {
-      drifted.push(`${rel}（${ref} 上不存在）`)
-      continue
-    }
-    let actualOid
-    try {
-      actualOid = git(['hash-object', '--', abs]).trim()
-    } catch {
-      drifted.push(`${rel}（无法计算本机哈希）`)
-      continue
-    }
-    if (expectedOid !== actualOid) {
-      drifted.push(`${rel}（与 ${ref} 不一致：local ${actualOid.slice(0, 9)} ≠ ${ref} ${expectedOid.slice(0, 9)}）`)
-    }
-  }
-  if (drifted.length > 0) {
-    return {
-      ok: false,
-      drifted,
-      line: `✖ 本机检出与 ${ref} 不一致，拒绝用过期/已改动的合并脚本运行：\n${drifted.map((item) => `  - ${item}`).join('\n')}\n请切到已同步最新 ${ref} 的 worktree 后重跑 pnpm run merge:pr`,
-    }
-  }
-  return { ok: true, drifted: [], files, line: `✅ 本机合并脚本闭包（${files.length} 个文件）与 ${ref} 一致` }
+function errorTextOf(error) {
+  if (!error) return ''
+  const parts = [error.message, error.stderr, error.stdout]
+  return parts
+    .filter((part) => part !== undefined && part !== null)
+    .map((part) => (Buffer.isBuffer(part) ? part.toString('utf8') : String(part)))
+    .join('\n')
 }
 
-/** 严格解析 CLI 参数：只允许 <PR 号>、[--repo owner/name]、[--dry-run]，拒绝任何合并策略或绕过参数。 */
+/** 严格解析 CLI 参数：只允许 <PR 号>、[--head <sha>]、[--repo owner/name]、[--dry-run]，拒绝危险合并参数。 */
 export function parseMergePrArgs(argv) {
   const args = argv[0] === '--' ? argv.slice(1) : [...argv]
   let pr = null
   let repo
+  let head
   let dryRun = false
   for (let i = 0; i < args.length; i += 1) {
     const token = args[i]
@@ -116,6 +41,11 @@ export function parseMergePrArgs(argv) {
       if (!value || value.startsWith('-')) return { ok: false, error: '--repo 需要 owner/name 参数' }
       repo = value
       i += 1
+    } else if (token === '--head') {
+      const value = args[i + 1]
+      if (!value || !HEAD_ARG_RE.test(value)) return { ok: false, error: '--head 需要 7–64 位提交号（hex）' }
+      head = value.toLowerCase()
+      i += 1
     } else if (/^[1-9]\d*$/.test(token)) {
       if (pr !== null) return { ok: false, error: `只接受一个 PR 号，收到重复参数：${token}` }
       pr = token
@@ -124,22 +54,55 @@ export function parseMergePrArgs(argv) {
     }
   }
   if (!pr) return { ok: false, error: '需要指定正整数 PR 号' }
-  return { ok: true, pr, repo, dryRun }
+  return { ok: true, pr, repo, head, dryRun }
 }
 
-function readPrView(execRead, pr, repoArgs, root) {
-  const raw = execRead(['pr', 'view', pr, '--json', PR_VIEW_FIELDS, ...repoArgs], { cwd: root, maxBuffer: 64 * 1024 * 1024 })
-  const parsed = JSON.parse(raw)
-  if (!parsed || typeof parsed !== 'object') throw new Error('gh pr view 返回非对象 JSON')
-  return parsed
-}
+/**
+ * 为指定 PR 挂载 GitHub Auto-Merge（锁定 --match-head-commit）。
+ * - 若 PR 已全绿且 GitHub 提示无需 --auto，自动回退直接 --merge --match-head-commit；
+ * - 若 allowRepoDisabled=true 且 GitHub 返回「Pull request Auto merge is not allowed for this repository」，打印警告并返回 { ok: true, mode: 'disabled' }。
+ */
+export function enableAutoMerge({
+  pr,
+  headSha,
+  isCrossRepository = false,
+  repo,
+  dryRun = false,
+  root = repoRoot,
+  execWrite = execGhWriteSync,
+  log = console.log,
+  warn = console.warn,
+  err = console.error,
+  allowRepoDisabled = false,
+}) {
+  const repoArgs = repo ? ['--repo', repo] : []
+  const deleteBranchArgs = isCrossRepository === true ? [] : ['--delete-branch']
+  const autoArgs = ['pr', 'merge', String(pr), '--auto', '--merge', ...deleteBranchArgs, '--match-head-commit', headSha, ...repoArgs]
+  const directArgs = ['pr', 'merge', String(pr), '--merge', ...deleteBranchArgs, '--match-head-commit', headSha, ...repoArgs]
 
-function checkOpenNonDraft(view, stage) {
-  const state = String(view.state ?? '').toUpperCase()
-  if (state !== 'OPEN') return `✖ ${stage}：PR 状态是 ${state || '未知'}（仅允许合并 OPEN 状态的 PR）`
-  if (view.isDraft === true) return `✖ ${stage}：PR 仍为 draft，拒绝合并`
-  if (!SHA_RE.test(String(view.headRefOid ?? ''))) return `✖ ${stage}：PR headRefOid 无效（${String(view.headRefOid ?? '')}）`
-  return null
+  if (dryRun) {
+    log(`DRY-RUN: gh ${autoArgs.join(' ')}`)
+    return { ok: true, mode: 'dry-run', args: autoArgs }
+  }
+
+  try {
+    execWrite(autoArgs, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] })
+    log(`✅ 已为 PR #${pr} 开启 GitHub Auto-Merge（精确提交 ${headSha}；全部检查绿灯后自动合并）`)
+    return { ok: true, mode: 'auto', args: autoArgs }
+  } catch (error) {
+    const details = errorTextOf(error)
+    if (AUTO_MERGE_ALREADY_CLEAN_RE.test(details)) {
+      execWrite(directArgs, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] })
+      log(`✅ PR #${pr} 已满足全部合并条件，已直接合并（精确提交 ${headSha}）`)
+      return { ok: true, mode: 'direct', args: directArgs }
+    }
+    if (allowRepoDisabled && AUTO_MERGE_REPO_DISABLED_RE.test(details)) {
+      warn(`⚠ 仓库尚未开启 GitHub Auto-Merge（Pull request Auto merge is not allowed for this repository），PR #${pr} 已创建但未挂载自动合并；请在仓库设置开启 Allow auto-merge 后运行 pnpm run merge:pr -- ${pr}`)
+      return { ok: true, mode: 'repo-disabled', args: autoArgs }
+    }
+    err(`✖ PR #${pr} 开启自动合并失败：${details.split('\n').find((line) => line.trim()) || String(error)}`)
+    return { ok: false, mode: 'error', error }
+  }
 }
 
 /** 对外入口：所有依赖均可注入供单测验证。成功返回 0，阻断/失败返回 1，用法错误返回 2。 */
@@ -147,114 +110,63 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   const {
     execRead = execGhReadSync,
     execWrite = execGhWriteSync,
-    git = (args) => realGit(args, root),
     root = repoRoot,
-    preflight = runPreflight,
-    guardEntries = DEFAULT_GUARD_ENTRIES,
-    guardData = DEFAULT_GUARD_DATA,
     log = console.log,
+    warn = console.warn,
     err = console.error,
   } = deps
 
   const parsed = parseMergePrArgs(argv)
   if (!parsed.ok) {
-    err(`用法：pnpm run merge:pr -- <PR 号> [--repo owner/name] [--dry-run]\n✖ ${parsed.error}`)
+    err(`用法：pnpm run merge:pr -- <PR 号> [--head <sha>] [--repo owner/name] [--dry-run]\n✖ ${parsed.error}`)
     return 2
   }
-  const { pr, repo, dryRun } = parsed
+  const { pr, repo, head, dryRun } = parsed
   const repoArgs = repo ? ['--repo', repo] : []
 
-  // Step 1: 刷新 origin/main（显式 refspec 兼容窄/单分支克隆，fail-closed）
+  let prView
   try {
-    retryTransientSync(() => git(['fetch', '--quiet', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main']), { retryTimeouts: true })
+    const raw = execRead(['pr', 'view', pr, '--json', PR_VIEW_FIELDS, ...repoArgs], { cwd: root, maxBuffer: 16 * 1024 * 1024 })
+    prView = JSON.parse(raw)
+    if (!prView || typeof prView !== 'object') throw new Error('gh pr view 返回非对象 JSON')
   } catch (error) {
-    err(`✖ git fetch origin main 失败，拒绝继续：${String(error?.message ?? error).split('\n')[0]}`)
+    err(`✖ 读取 PR #${pr} 信息失败：${errorTextOf(error).split('\n')[0]}`)
     return 1
   }
 
-  // Step 2: 拒绝过期或被改动过的本地合并脚本闭包
-  const fresh = checkCheckoutFresh({ git, root, ref: 'origin/main', entryFiles: guardEntries, dataFiles: guardData })
-  if (!fresh.ok) {
-    err(fresh.line)
+  const state = String(prView.state ?? '').toUpperCase()
+  if (state !== 'OPEN') {
+    err(`✖ PR #${pr} 当前状态是 ${state || '未知'}（仅允许对 OPEN 状态的 PR 开启自动合并）`)
     return 1
   }
-  log(fresh.line)
+  if (prView.isDraft === true) {
+    err(`✖ PR #${pr} 仍为 Draft，拒绝开启自动合并`)
+    return 1
+  }
+  const headSha = String(prView.headRefOid ?? '')
+  if (!SHA_RE.test(headSha)) {
+    err(`✖ PR #${pr} headRefOid 无效（${headSha || '空'}）`)
+    return 1
+  }
+  if (head && !headSha.toLowerCase().startsWith(head)) {
+    err(`✖ PR #${pr} 当前 head（${headSha}）与指定 --head（${head}）不一致，拒绝合并`)
+    return 1
+  }
 
-  // Step 3: 读取扫描前 PR headRefOid
-  let initialView
-  try {
-    initialView = readPrView(execRead, pr, repoArgs, root)
-  } catch (error) {
-    err(`✖ 读取 PR #${pr} 信息失败：${String(error?.message ?? error).split('\n')[0]}`)
-    return 1
-  }
-  const initialStateError = checkOpenNonDraft(initialView, '扫描前核对')
-  if (initialStateError) {
-    err(initialStateError)
-    return 1
-  }
-  const initialHeadOid = initialView.headRefOid
-
-  // Step 4: 复用 merge-preflight.mjs 完整扫描（不复制判据逻辑）
-  let result
-  try {
-    result = preflight([pr, ...repoArgs], execRead, git, root)
-  } catch (error) {
-    if (error instanceof PreflightDataError) {
-      err(`✖ ${error.message}——取数不全，拒绝合并`)
-      return 1
-    }
-    err(`✖ merge-preflight 执行异常，拒绝合并：${String(error?.message ?? error).split('\n')[0]}`)
-    return 1
-  }
-  if (!result || result.code !== 0 || result.blocked) {
-    err(`✖ PR #${pr} 未通过 merge-preflight，拒绝合并`)
-    return 1
-  }
-  if (!SHA_RE.test(String(result.headSha ?? '')) || result.headSha !== initialHeadOid) {
-    err(`✖ PR #${pr} head 在扫描期间变化或无效（扫描前 ${initialHeadOid.slice(0, 12)}，扫描得 ${String(result.headSha ?? 'null').slice(0, 12)}），拒绝合并`)
-    return 1
-  }
-  const scannedSha = result.headSha
-
-  // Step 5: 合并前一刻复核 PR head 未移动、mergeStateStatus 为 CLEAN、全部检查通过
-  let finalView
-  try {
-    finalView = readPrView(execRead, pr, repoArgs, root)
-  } catch (error) {
-    err(`✖ 合并前复核 PR #${pr} 信息失败：${String(error?.message ?? error).split('\n')[0]}`)
-    return 1
-  }
-  const finalStateError = checkOpenNonDraft(finalView, '合并前复核')
-  if (finalStateError) {
-    err(finalStateError)
-    return 1
-  }
-  if (finalView.headRefOid !== scannedSha) {
-    err(`✖ PR #${pr} head 在扫描与合并之间发生了变动（已扫描 ${scannedSha.slice(0, 12)}，当前 ${finalView.headRefOid.slice(0, 12)}），请重跑 pnpm run merge:pr -- ${pr}`)
-    return 1
-  }
-  const mergeState = String(finalView.mergeStateStatus ?? '').toUpperCase()
-  if (mergeState !== 'CLEAN') {
-    err(`✖ PR #${pr} 当前 mergeStateStatus 是 ${mergeState || 'UNKNOWN'}（仅允许 CLEAN），拒绝合并`)
-    return 1
-  }
-  const checksVerdict = verifyChecksGreen(finalView.statusCheckRollup)
-  if (!checksVerdict.ok) {
-    err(checksVerdict.line)
-    return 1
-  }
-  log(checksVerdict.line)
-
-  // Step 6: 仅合并已扫描的精确提交 SHA（禁裸 merge、禁 squash、禁 admin）
-  const mergeArgs = ['pr', 'merge', pr, '--merge', '--match-head-commit', scannedSha, ...repoArgs]
-  if (dryRun) {
-    log(`DRY-RUN: gh ${mergeArgs.join(' ')}`)
-    return 0
-  }
-  execWrite(mergeArgs, { cwd: root, stdio: 'inherit' })
-  log(`✅ 已合并 PR #${pr}（精确提交 ${scannedSha}）`)
-  return 0
+  const outcome = enableAutoMerge({
+    pr,
+    headSha,
+    isCrossRepository: prView.isCrossRepository === true,
+    repo,
+    dryRun,
+    root,
+    execWrite,
+    log,
+    warn,
+    err,
+    allowRepoDisabled: false,
+  })
+  return outcome.ok ? 0 : 1
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

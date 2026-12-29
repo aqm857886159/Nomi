@@ -190,8 +190,8 @@ function normalizedModelId(modelKey: string): string {
 }
 
 /**
- * 中转 image_edit 选真实 wire。三层（探测优先 → 智能默认 → chat 兜底）：
- *  - override：来自免费端点探测（probeImageEditProtocol）或用户在模型编辑面板手选的协议，最高优先；
+ * 中转 image_edit 选真实 wire。三层（用户手选 → 智能默认 → chat 兜底）：
+ *  - override：用户在模型编辑面板手选的协议，最高优先；
  *  - 智能默认：grok-imagine → xai-json；gpt-image 系 / dall-e 系 → openai-multipart-edits；
  *  - 兜底：其余（gemini/nano-banana 系）→ chat/completions 多模态。
  * 只认完整模型身份，避免把普通文本模型误判成图片端点。
@@ -296,6 +296,7 @@ type ParamControl = {
   defaultValue?: string | number | boolean;
   min?: number;
   max?: number;
+  placeholder?: string;
 };
 
 const sel = (values: string[]) => values.map((value) => ({ value, label: value }));
@@ -345,7 +346,7 @@ export const NEWAPI_AUDIO_TTS_OP: HttpOperation = {
 // 通用中转配音参数（裸 relay 模型的兜底；模型若命中 seed-tts 档案，UI 由档案给火山音色下拉）。
 // voice 用 freeform——各中转 TTS 模型音色 ID 不同，不写死枚举。speed 是 OpenAI 标准语速。
 const NEWAPI_STANDARD_AUDIO_PARAMS: ParamControl[] = [
-  { key: "voice", label: "音色 ID", type: "text", options: [] },
+  { key: "voice", label: "音色 ID", type: "text", options: [], placeholder: "可选" },
   { key: "speed", label: "语速", type: "number", options: [], min: 0.25, max: 4, defaultValue: 1 },
 ];
 

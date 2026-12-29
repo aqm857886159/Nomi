@@ -7,13 +7,12 @@
 import crypto from "node:crypto";
 
 import type { ProductionRun } from "../productionRun/productionRunTypes";
-import type { CanvasOpenRunEntry, CanvasResendDecidePayload, CanvasResendDecision } from "../shared/canvas/canvasResendDecide";
-import { deriveProductionShotState, productionJobOpenAs, productionShotIdForNode } from "../shared/productionShotPhase";
+import type { CanvasAdmission, CanvasResendDecidePayload, CanvasResendDecision } from "../shared/canvas/canvasResendDecide";
+import { deriveProductionShotState, jobAwaitsRetrieval, productionJobOpenAs, productionShotIdForNode } from "../shared/productionShotPhase";
 
 export type CanvasResendDecideInput = CanvasResendDecidePayload & { senderId: number };
-export type { CanvasOpenRunEntry };
 /** A previous order with no local result requires separate consent, even when no job is running. */
-export type CanvasAdmission = CanvasOpenRunEntry | { reason: "unretrieved"; runId: string; jobId: string };
+export type { CanvasAdmission };
 
 type ResendDecisionScope = { projectId: string; nodeId?: string; senderId: number };
 
@@ -103,7 +102,12 @@ export function createCanvasShotResend(
      */
     decideResend(input: CanvasResendDecideInput): CanvasResendDecision {
       const admissions = input.nodeId ? openRuns({ projectId: input.projectId, nodeId: input.nodeId }) : [];
-      if (input.initiator !== "user") return admissions.length || (input.resend && input.resultUnknown) ? { action: "refuse", code: "node_generation_in_flight" } : { action: "send" };
+      if (input.initiator !== "user") {
+        if (admissions.some(entry => entry.reason === "unretrieved") || (input.resend && input.resultUnknown)) {
+          return { action: "refuse", code: "node_generation_in_flight", reason: "resend_confirmation_required" };
+        }
+        return admissions.length ? { action: "refuse", code: "node_generation_in_flight" } : { action: "send" };
+      }
       if (!input.resend && admissions.length === 0) return { action: "send" };
       const open = admissions.filter(entry => entry.reason !== "unretrieved");
       const unretrieved = new Map(admissions.filter(entry => entry.reason === "unretrieved").map(entry => [entry.runId, entry.jobId]));
@@ -116,7 +120,10 @@ export function createCanvasShotResend(
         { projectId: input.projectId, ...(input.nodeId ? { nodeId: input.nodeId } : {}), senderId: input.senderId },
         { inFlight: new Map(open.filter(entry => entry.reason === "in_flight").map(entry => [entry.runId, entry.jobId])), unretrieved, release, completedRunId },
       );
-      return { action: "ask", decisionId: decision.decisionId, resultUnknown: unretrieved.size > 0 || release.length > 0 || input.resultUnknown === true, release, open };
+      const retrievable = [...unretrieved].some(([runId, jobId]) =>
+        jobAwaitsRetrieval(repository().read(input.projectId, runId)?.jobs.find(candidate => candidate.jobId === jobId)),
+      );
+      return { action: "ask", decisionId: decision.decisionId, resultUnknown: unretrieved.size > 0 || release.length > 0 || input.resultUnknown === true, ...(retrievable ? { unretrieved: true } : {}), release, open };
     },
     /**
      * 提交准入：`open` 是这个节点上别的没收尾的（主人刚读的），回挡住这一次提交的第一笔（没有就放行）。

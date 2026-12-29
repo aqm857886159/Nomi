@@ -1,0 +1,50 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "generation.context.read",
+  "description": "List connected models or inspect one model's modes, options and slots. Before picking model/options in add_shots, add_anchors, update_shots. Cannot connect providers (start_model_setup); never invent names.",
+  "effect": "read",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "kind": "video"
+      },
+      "when": "Which models can make video:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 30000
+  },
+  "internalGroup": "models",
+  "mcpGuidelines": [
+    "Read before you write: use only IDs read in this conversation."
+  ],
+  "mcpTransportFields": null,
+  "name": "list_models",
+  "nextAction": "none",
+  "profileReason": "mcpHandwrittenTransport",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "kind": {
+        "description": "Filter by output kind.",
+        "enum": [
+          "image",
+          "video",
+          "audio"
+        ],
+        "type": "string"
+      },
+      "model": {
+        "description": "Full id@vendor for full spec.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  }
+}

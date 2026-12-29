@@ -10,11 +10,11 @@
 // 不再由假服务演价目 / 出错 / 超时（那三种状态已不存在）。
 //
 // 真实任务（中文、英文各一遍）：
-//   1. Seedance 2.0 Mini · 5 秒 720P：键上硬币 + 积分数（= 快照单价 × 5 × 10）；悬停那一句 = 登记原文 + 价目日期那一句。
+//   1. Seedance 2.0 Mini · 5 秒 720P：键上「约 N 积分」（N = 快照单价 × 5 × 10）；悬停那一句 = 登记原文 + 价目日期那一句。
 //   2. 改时长、再改清晰度：数字各变一次，等于快照对应规格；中途不闪 0、新数出现后旧数不再回来。
 //   4. 下限与粗估依据（板 2026-12-14 01-spend）：
 //      a. Seedance 2.5 · 720P · 5 秒（文生）：有数 = 0.216 × 5 × 10 = 10.8；
-//      b. 同一节点放进 1 张参考图（真走「+」选择器上传）：键上变「≥ 10.8」，悬停是「至少约…参考素材另计」+ 日期（不再是只剩箭头）；
+//      b. 同一节点放进 1 张参考图（真走「+」上传）：键上变「≥ 10.8」，悬停是「至少约…参考素材另计」+ 日期（不再是只剩箭头）；
 //      c. 同一节点改 4K：按预扣档粗估，悬停说明实际按 token 结算；
 //      d. 分档视频按默认档粗估，悬停说明档位和日期。
 //   5. 整轮价目端点被问 0 次（不联网问价）；发送照常可点。
@@ -39,15 +39,17 @@ import { expect } from '@playwright/test'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { ACCEPTANCE_VIEWPORT, launchNomiApp, seedSavedFixtureCredentials } from './_launchApp.mjs'
 import { clickOrFail, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
+import { uploadThroughPlus } from './_composerPlus.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { sendTooltipLines } from './_sendTooltip.mjs'
 import { addCanvasNode, newProjectEntry, switchWorkspace } from './_shell.mjs'
 import { panCanvasUntilInside } from './_canvasHit.mjs'
 import { require as tsxRequire } from 'tsx/cjs/api'
-import { uiText, uiTextWith } from './full-walk/invariants.mjs'
+import { sendCostText, uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const { formatSendCostVendorName } = tsxRequire('../../src/workbench/generationCanvas/spend/sendCostFormat.ts', import.meta.url)
+const { resolveModelArchetype, EVERY_VARIANT } = tsxRequire('../../electron/shared/modelArchetypes/index.ts', import.meta.url)
 
 // 这条的 --out 归性能量具（结果文件，见下），不是证据目录：证据目录不读命令行。
 const output = walkEvidenceDir({ argv: [] })
@@ -85,15 +87,16 @@ server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 const origin = `http://127.0.0.1:${server.address().port}`
 const credits = (usd) => String(Math.round(usd * 10 * 100) / 100)
-// 键上的估价一律带「≈」（用户 12-20 拍板：积分纯数字看着像实扣）；上限 / 下限另印 ≤ / ≥。悬停那一句里的数不带记号，用 credits()。
-const approxCredits = (_locale, usd) => `≈${credits(usd)}`
+// 键上的估价一律写「约 N 积分」；上限 / 下限写「最多 / 至少」。悬停那一句里的数用 credits()。
+const approxCredits = (locale, usd) => sendCostText(locale, credits(usd))
 const usdText = (usd) => `$${Math.round(usd * 1000) / 1000}`
 const nonGet = () => calls.filter((call) => call.method !== 'GET').length
 const priceReads = () => calls.filter((call) => call.path.startsWith('/api/pricing')).length
 /** 价目日期那一句（和 sendCostFormat.formatPriceAsOf 同一规则：月日、UTC）。 */
 const asOfSentence = (locale) => uiTextWith(locale, 'generationCommon.composer.sendCost.asOf', {
   date: new Date(`${snapshot.asOf}T00:00:00Z`).toLocaleDateString(locale, { month: 'long', day: 'numeric', timeZone: 'UTC' }) })
-const withDate = (locale, sentence) => `${sentence} ${asOfSentence(locale)}`
+/** 悬停那张签一句一行；`hoverText` 把各行用空格接起来，这里照样接。 */
+const withDate = (locale, sentence) => `${sentence} ${asOfSentence(locale)}`.replace(/。(?=\S)/g, '。 ')
 
 /** 审批流水与收据：隔离目录里任何一份 approvals.ndjson / approval-receipts.json 的条数。 */
 function spendApprovals(root) {
@@ -250,7 +253,7 @@ try {
       if (!BASELINE) {
         await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(approxCredits(locale, fiveUsd), { timeout: stationTimeout() })
         pillShown = await proveProbe(pill, 'send key shows the estimate')
-        await expect(pillGroup.locator('svg').first(), 'board:ModelSurfaces/cost.send-pill').toHaveClass(/tabler-icon-coin/)
+        await expectAbsent(pillGroup.locator('svg.tabler-icon-coin, svg.tabler-icon-coins'), 'board:ModelSurfaces/cost.send-pill：单位写成字，不画硬币')
         await expect(send).toHaveAttribute('data-price-source', /seedance-2\.0-mini/)
       }
       if (perfFile) {
@@ -312,7 +315,7 @@ try {
         await win.waitForTimeout(400)
         const frames = await stopRecording(win)
         const values = frames.map((frame) => frame.value)
-        assert(!values.some((value) => /^[≈≥≤]?0([.,]0+)?$/.test(value)), `no 0 flashed: ${values}`)
+        assert(!values.some((value) => /(^|\s)0([.,]0+)?(\s|$)/.test(value)), `no 0 flashed: ${values}`)
         const firstNew = values.indexOf(expected)
         assert(values.slice(firstNew).every((value) => value === expected), `old value never returns after the new one: ${values}`)
         assert(values.every((value) => [before, expected, 'arrow'].includes(value)), `only old / new / arrow while updating: ${values}`)
@@ -327,13 +330,9 @@ try {
       const s25 = rate('seedance-2.5', '720p') * 5
       await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(approxCredits(locale, s25), { timeout: stationTimeout() })
       record.task4a = { pill: await pill.innerText() }
-      // b. 放进 1 张参考图 → 「≥ 数」，悬停是下限那一句 + 日期；不再是只剩箭头。
-      await composer.locator('[data-reference-add-entry]').click()
-      const refPicker = win.locator('[data-testid="asset-picker"]').first()
-      await expectVisible(refPicker, 'reference picker')
-      await refPicker.locator('input[type="file"]').setInputFiles(path.resolve('resources/onboarding-demo/shot-5.jpg'))
-      await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(`≥${credits(s25)}`, { timeout: stationTimeout() })
-      await win.keyboard.press('Escape')
+      // b. 放进 1 张参考图 → 「至少 N 积分」，悬停是下限那一句 + 日期；不再是只剩箭头。
+      await uploadThroughPlus(composer, path.resolve('resources/onboarding-demo/shot-5.jpg'), 'add 1 reference image')
+      await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(sendCostText(locale, credits(s25), 'atLeast'), { timeout: stationTimeout() })
       const lowerHover = await hoverText()
       assert(lowerHover.text.includes(credits(s25)), `lower-bound hover carries the number: ${lowerHover.text}`)
       assert(lowerHover.text.endsWith(asOfSentence(locale)), `lower-bound hover ends with the price-list date: ${lowerHover.text}`)
@@ -348,11 +347,10 @@ try {
       await composer.locator('[data-reference-row] [data-asset-tile-remove]').last().click()
       await expect(composer.locator('[data-reference-row] [data-asset-tile]')).toHaveCount(0, { timeout: stationTimeout() })
       await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(approxCredits(locale, s25), { timeout: stationTimeout() })
-      // c. 4K 只按预扣档粗估。d. 分档模型按档案默认 pro、5 秒、无声计。
+      // c. 4K 只按预扣档粗估。d. 分档模型按节点的默认画质、5 秒、无声计。
       const checkRough = async (amount, basisKey, label) => {
         const text = approxCredits(locale, amount)
         await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(text, { timeout: stationTimeout() })
-        await expect(pillGroup.locator('svg.tabler-icon-coin')).toHaveCount(1)
         const hover = await hoverText()
         assert(hover.text.includes(uiText(locale, basisKey)), hover.text)
         assert(hover.text.includes(text) && hover.text.endsWith(asOfSentence(locale)), hover.text)
@@ -365,7 +363,10 @@ try {
       await setParam('resolution', '4k')
       record.task4c = await checkRough(rate('seedance-2.5', '4k') * 5, 'generationCommon.composer.sendCost.roughReserve', 'rough-reserve')
       await pick(/^(可灵 3\.0|Kling 3\.0)$/, 'Kling 3.0 (tiered listing)')
-      record.task4d = await checkRough(snapshot.models['kling-v3'].roughEstimate.unitRates.pro * 5, 'generationCommon.composer.sendCost.roughTier', 'rough-tier')
+      // 档位取节点真会发出去的默认画质，不取价目表自己写的默认档：两边对不上，这里就红。
+      const klingMode = resolveModelArchetype({ vendorKey: 'apimart', modelKey: 'kling-v3', kind: 'video' }, { variant: EVERY_VARIANT })
+        .modes[0].params.find((param) => param.key === 'mode').defaultValue
+      record.task4d = await checkRough(snapshot.models['kling-v3'].roughEstimate.unitRates[klingMode] * 5, 'generationCommon.composer.sendCost.roughTier', 'rough-tier')
 
       // 任务 5：整轮价目端点被问 0 次（价读入仓快照，不联网）；发送照常可点。
       assert.equal(priceReads(), 0, 'the price list endpoints were never asked')

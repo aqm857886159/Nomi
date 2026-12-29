@@ -13,7 +13,7 @@ import {
 
 // 剪辑页左栏「镜头」的数据口径锁：
 // ① 只收已出片（result.url）的图/视频；② 镜号读 shotIndex 存储身份，不按位置自造；
-// ③ 参考卡/首帧图不占号但仍可入轨；④ 有号在前按号排，无号按画布位置稳定排。
+// ③ 参考卡/首帧图不占号但仍可入轨；④ 分镜里的镜头按镜号在前；没归进分镜的，视频在前、图片在后，各自保持原来的先后。
 
 function node(partial: Partial<GenerationCanvasNode> & { id: string }): GenerationCanvasNode {
   return {
@@ -65,11 +65,27 @@ describe('selectCanvasShotSources', () => {
 
   it('无号的按画布位置（y 后 x）稳定排在有号之后', () => {
     const nodes = [
-      withResult('low', { categoryId: 'assets', position: { x: 10, y: 500 } }),
-      withResult('high', { categoryId: 'assets', position: { x: 10, y: 100 } }),
+      withResult('low', { categoryId: 'cast', position: { x: 10, y: 500 } }),
+      withResult('high', { categoryId: 'cast', position: { x: 10, y: 100 } }),
       withResult('numbered', { shotIndex: 7 }),
     ]
     expect(selectCanvasShotSources(nodes).map((s) => s.nodeId)).toEqual(['numbered', 'high', 'low'])
+  })
+
+  // 画布上每张卡都会自动领存储号，所以「归没归进分镜」不能看有没有号。
+  it('分镜里的镜头按镜号在前；没归进分镜的，视频排在图片前面，各自保持原来的先后', () => {
+    const image = (id: string, shotIndex: number, meta = {}) => withResult(id, { kind: 'image', shotIndex, meta, result: { id: `r-${id}`, type: 'image', url: `${id}.png`, createdAt: 0 } })
+    const nodes = [
+      image('定妆一', 1), image('定妆二', 2), withResult('片子一', { shotIndex: 3 }), withResult('片子二', { shotIndex: 4 }),
+      withResult('没领号的片子', { categoryId: 'cast' }),
+      withResult('文稿分镜第二镜', { shotIndex: 6, meta: { storyboardDesignId: 'd', shotId: 's2' } }),
+      image('文稿分镜第一镜还是图', 5, { storyboardDesignId: 'd', shotId: 's1' }),
+      withResult('助手分镜第二镜', { shotIndex: 8, meta: { productionRunId: 'run', productionShotId: 'p2' } }),
+      image('助手分镜第一镜还是图', 7, { productionRunId: 'run', productionShotId: 'p1' }),
+    ]
+    expect(selectCanvasShotSources(nodes).map((s) => s.nodeId)).toEqual([
+      '文稿分镜第一镜还是图', '文稿分镜第二镜', '助手分镜第一镜还是图', '助手分镜第二镜', '片子一', '片子二', '没领号的片子', '定妆一', '定妆二',
+    ])
   })
 
   it('空画布返回空数组（左栏据此出空态）', () => {
@@ -98,7 +114,7 @@ describe('F1 · 剪辑页镜头栏顺序必须反映拖动后的真实位置', (
     kind: 'image',
     title: id,
     position: { x: 0, y },
-    categoryId: 'assets', // 非分镜分类 → 不领镜号 → 走 position 排序分支（F1 命中面）
+    categoryId: 'cast', // 非分镜分类 → 不领镜号 → 走 position 排序分支（F1 命中面）
     result: { id: `r-${id}`, type: 'image', url: `nomi-local://asset/p/${id}.png`, createdAt: 0 },
   })
 

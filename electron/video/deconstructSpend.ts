@@ -1,19 +1,34 @@
-// 视频拆解的钱的闸（编排 → 那条唯一的确认链之间的一层薄接线）。
+// 一次拆解要花钱的那几单：每镜读一次图，有声音再转写一次。
 //
-// 单独成模块的理由：`deconstructVideo` 保持「纯编排 + 注入依赖」，
-// 可以在裸 node 单测里用假闸跑完整条链；真闸（弹卡 / 铸令牌 / 读项目名）住在这里。
+// 发什么在问价之前就定死（模型、参数、逐镜的提示词），之后只把占位换成刚抽出来的帧和音轨——
+// 报过价的是哪一份，发出去的就是哪一份。上次已经读到的镜直接用，不进这次的次数，也不再花一次钱。
 //
-// 语义（2026-09-12 用户拍板的「钱的闸」在本动作上的形状）：
-//   · 用户点一次「拆解」= 一次动作 → 一次确认。2026-10-18 用户拍板「短片不弹，长片才弹」：一共不超过
-//     DECONSTRUCT_ASK_ABOVE_CALLS 次调用（约 1–2 分钟的参考片）时，点「拆解」那一下就是确认，不再弹卡（和画布节点点 ↑ 一样）；
-//     超过才弹一张报价卡，卡上是这一批的总次数（N 镜 + 转写）；
-//   · 确认后铸的令牌只覆盖这一批：`assertAndConsumeQuotedSpend` 逐次扣，扣完为止，
-//     既不会为第 2 镜再弹一张卡，也不会让报价之外的第 N+1 次调用白跑；
-//   · 没确认 / 窗口没了 → 返回 null，编排层整次拒发并把原因摆到分镜表顶上（fail-closed）。
-import { confirmSpendAndMintGrant } from "../spendConfirmGrant";
+// 问不问他归 `askForAppBatch`（2026-10-18 用户拍板「短片不弹，长片才弹」）；每单怎么记账、断了怎么接归 `openAppBatch`。
+import { firstString, isJsonRecord, parseLooseJsonObject } from "../jsonUtils";
+import { runTask, type TaskResult } from "../runtime";
 import { readProject } from "../projects/repository";
-import type { DeconstructSpendPlan } from "./deconstructVideo";
-import { DECONSTRUCT_ASK_ABOVE_CALLS } from "../shared/canvas/shotTable";
+import { answeredSubmissionFailure } from "../outboundDispatchEvidence";
+import { openAppBatch, type AppBatchOrder } from "../productionRun/appBatch";
+import type { AppOrderOutcome } from "../productionRun/appOrder";
+import type { AppBatchOrigin } from "../productionRun/appSpendDecision";
+import { desktopT } from "../i18n";
+import { awaitedMediaToken } from "../shared/canvas/approvedRequest";
+import { stripNomiErrorCode, tagNomiError } from "../shared/nomiErrorCodes";
+import { hasTimedAnswer, runTranscription, transcribeLanguage, transcriptSourceOf } from "./understanding";
+
+type ModelIdentity = { vendorKey: string; modelKey: string };
+
+export const DECONSTRUCT_MAX_TOKENS = 4000;
+
+const frameToken = (shot: number, nth: number): string => awaitedMediaToken(`shot-${shot}-frame-${nth}`, "image");
+const AUDIO_TOKEN = awaitedMediaToken("audio-track", "audio");
+
+/** 模型读这一镜回的那段 JSON（文本任务的 raw 是 OpenAI choices 形状）；读不出来 = null。 */
+export function shotReadingOf({ raw }: Pick<TaskResult, "raw">): Record<string, unknown> | null {
+  const first = isJsonRecord(raw) && Array.isArray(raw.choices) ? raw.choices[0] : null;
+  const message = isJsonRecord(first) ? first.message : null;
+  return parseLooseJsonObject(isJsonRecord(message) ? firstString(message.content) : "");
+}
 
 /** 取项目名给卡上那一行（读不到就不显示，绝不编一个）。 */
 function projectNameOf(projectId: string): string | undefined {
@@ -26,46 +41,73 @@ function projectNameOf(projectId: string): string | undefined {
   }
 }
 
-export type TranscribeSpendPlan = {
-  projectId: string;
-  nodeId: string;
-  leg: { vendorKey: string; modelKey: string };
-  parameters: { language: string };
+export type DeconstructBatch = {
+  /** 半路上不能再往下发的原因；有了它，后面的镜都不发。 */
+  readonly broken: Error | null;
+  readShot(index: number, frameUrls: readonly string[]): Promise<AppOrderOutcome<TaskResult>>;
+  transcribe(audioUrl: string): Promise<AppOrderOutcome<TaskResult>>;
 };
 
-export async function authorizeTranscribeSpend(plan: TranscribeSpendPlan): Promise<string | null> {
-  const projectName = projectNameOf(plan.projectId);
-  return confirmSpendAndMintGrant({
-    projectId: plan.projectId,
-    ...(projectName ? { projectName } : {}),
-    nodeId: plan.nodeId,
-    intent: "transcribe",
-    vendor: plan.leg.vendorKey,
-    modelKey: plan.leg.modelKey,
-    lines: [{ ...plan.leg, request: { kind: "transcribe", prompt: "", extras: plan.parameters } }],
-    legs: [{ role: "transcribe" as const, vendor: plan.leg.vendorKey, modelKey: plan.leg.modelKey }],
-    maxAttemptsPerNode: 1,
-    askWhenCallsAbove: DECONSTRUCT_ASK_ABOVE_CALLS,
-  });
+/** 发出去了、没等到回话的那一单：先说清可能已经扣过，再给原话。带码，顶上那一行按全软件同一套话说。 */
+async function plainly(sent: Promise<AppOrderOutcome<TaskResult>>): Promise<AppOrderOutcome<TaskResult>> {
+  const outcome = await sent;
+  // 对方答了、只是这份回答用不上（片子里没人说话）：不是「没等到」，照原话说。
+  if (outcome.kind !== "unknown" || answeredSubmissionFailure(outcome.error)) return outcome;
+  const detail = outcome.error instanceof Error ? outcome.error.message : String(outcome.error);
+  return { kind: "unknown", error: new Error(tagNomiError("submission-unknown", desktopT("deconstruct.answerLost", { detail: stripNomiErrorCode(detail) })), { cause: outcome.error }) };
 }
 
-export async function authorizeDeconstructSpend(plan: DeconstructSpendPlan): Promise<string | null> {
-  const projectName = projectNameOf(plan.projectId);
-  return confirmSpendAndMintGrant({
-    projectId: plan.projectId,
-    ...(projectName ? { projectName } : {}),
-    nodeId: plan.nodeId,
-    intent: "deconstruct",
-    vendor: plan.vision.vendorKey,
-    modelKey: plan.vision.modelKey,
-    lines: plan.lines,
-    // 读图 / 转写各一行：卡上看到的就是拆解栏里选的、也是这一批真正会调用的（同一份 plan）。
-    legs: [
-      { role: 'vision', vendor: plan.vision.vendorKey, modelKey: plan.vision.modelKey },
-      ...(plan.transcribe ? [{ role: 'transcribe' as const, vendor: plan.transcribe.vendorKey, modelKey: plan.transcribe.modelKey }] : []),
-    ],
-    // 报价有几行，这颗令牌就允许发起几次——多一次都没有报过价。
-    maxAttemptsPerNode: plan.lines.length,
-    askWhenCallsAbove: DECONSTRUCT_ASK_ABOVE_CALLS,
+/** 摆出这一批、翻旧账、按次数问他一次。没点头 = null，一单都不发。 */
+export async function openDeconstructBatch(input: {
+  projectId: string;
+  /** 这次拆解挂在哪张分镜表上：同一张表断了重来，接着用它已经读到的。 */
+  nodeId: string;
+  videoUrl: string;
+  vision: ModelIdentity;
+  /** 没有音轨、没有能转写的模型、已经有现成的字幕 → null，这次不转写。 */
+  transcribe: ModelIdentity | null;
+  shots: ReadonlyArray<{ index: number; prompt: string; frameSeconds: readonly number[] }>;
+  /** 他点名重拆的镜：上次读到过也重读一次。 */
+  again: boolean;
+  origin: AppBatchOrigin;
+  signal: AbortSignal;
+  count: { quoted: (calls: number) => void; admitted: () => void };
+  onSpeechDetail?: (detail: string) => void;
+}): Promise<DeconstructBatch | null> {
+  const { projectId, nodeId, vision, transcribe } = input;
+  const { fingerprint } = transcriptSourceOf(projectId, input.videoUrl);
+  const orders: AppBatchOrder[] = input.shots.map(({ index, prompt, frameSeconds }) => {
+    const tokens = frameSeconds.map((_, nth) => frameToken(index, nth));
+    return {
+      key: `shot-${index}`, role: "vision", ...vision,
+      approved: {
+        requests: [{ kind: "image_to_prompt", prompt, extras: { projectId, modelKey: vision.modelKey, temperature: 0.2, maxTokens: DECONSTRUCT_MAX_TOKENS, referenceImages: tokens } }],
+        awaits: tokens.map((token) => ({ token, from: `shot-${index}`, gives: "frame" as const })),
+      },
+      basis: [fingerprint, ...frameSeconds.map(String)],
+      again: input.again,
+      readable: (reply) => shotReadingOf(reply) !== null,
+    };
   });
+  if (transcribe) orders.push({
+    key: "transcribe", role: "transcribe", ...transcribe,
+    approved: {
+      requests: [{ kind: "transcribe", prompt: "", extras: { projectId, modelKey: transcribe.modelKey, language: transcribeLanguage(), file: AUDIO_TOKEN } }],
+      awaits: [{ token: AUDIO_TOKEN, from: "audio-track", gives: "media" }],
+    },
+    basis: [fingerprint],
+    readable: (reply) => hasTimedAnswer(reply.raw),
+  });
+  const batch = await openAppBatch({
+    scope: ["deconstruct", projectId, nodeId], orders, origin: input.origin, projectId, projectName: projectNameOf(projectId), nodeId,
+    signal: input.signal, count: input.count,
+    run: (payload, admission, options) => payload.request.kind === "transcribe"
+      ? runTranscription(payload, admission, options, { onDetail: input.onSpeechDetail, signal: input.signal })
+      : runTask(payload, admission, { ...options, resendTurnedAway: false }),
+  });
+  return batch && {
+    get broken() { return batch.broken; },
+    readShot: (index, frameUrls) => plainly(batch.send(`shot-${index}`, Object.fromEntries(frameUrls.map((url, nth) => [frameToken(index, nth), url])))),
+    transcribe: (audioUrl) => plainly(batch.send("transcribe", { [AUDIO_TOKEN]: audioUrl })),
+  };
 }

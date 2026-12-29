@@ -104,16 +104,22 @@ export const PRIMITIVES_MENU_STATES: readonly LabState[] = [
           shortcutClassName="font-mono text-workbench-muted"
           items={[
             { id: 'split', label: '分割', shortcut: 'S', onSelect: noop },
-            { id: 'duplicate', label: '复制', shortcut: '⌘D', onSelect: noop },
+            { id: 'trim-left', label: '向左裁剪', shortcut: 'Q', onSelect: noop },
+            { id: 'trim-right', label: '向右裁剪', shortcut: 'W', onSelect: noop },
+            { kind: 'separator', id: 'edit-separator' },
+            { id: 'copy', label: '复制', shortcut: '⌘C', onSelect: noop },
+            { id: 'cut', label: '剪切', shortcut: '⌘X', onSelect: noop },
+            { id: 'paste', label: '粘贴', shortcut: '⌘V', onSelect: noop },
+            { id: 'duplicate', label: '创建副本', shortcut: '⌘D', onSelect: noop },
+            { kind: 'separator', id: 'clip-separator' },
             { id: 'regenerate', label: '重新生成', onSelect: noop },
             { id: 'mute', label: '静音', onSelect: noop },
+            { kind: 'separator', id: 'delete-separator' },
             { id: 'delete', label: '删除', shortcut: '⌫', danger: true, onSelect: noop },
-            { id: 'ripple-delete', label: '涟漪删除', shortcut: '⇧⌫', danger: true, onSelect: noop },
-            { id: 'delete-left', label: '删除播放头左侧', shortcut: 'Q', danger: true, onSelect: noop },
-            { id: 'delete-right', label: '删除播放头右侧', shortcut: 'W', danger: true, onSelect: noop },
+            { id: 'delete-keep-gap', label: '删除，留空当', shortcut: '⇧⌫', danger: true, onSelect: noop },
           ]}
         />
-        <MenuStage note="时间轴 clip 右键菜单：与 pm-01 同一个原语、不同皮肤（无图标 / 11px / 圆角 16 / hover 底色另一档），4 个危险项连排且没有分隔线——现状原样，刀 1 不统一。" />
+        <MenuStage note="时间轴 clip 右键菜单：与 pm-01 同一个原语、不同皮肤（无图标 / 11px / 圆角 16 / hover 底色另一档），分三条线隔开裁剪、复制与删除。" />
       </>
     ),
   },
@@ -121,10 +127,9 @@ export const PRIMITIVES_MENU_STATES: readonly LabState[] = [
     id: 'pm-03-groups-checkbox-radio',
     name: 'WorkbenchMenu · 分组标题 + checkbox + radio（选完不关 / 选完就关）',
     source: SOURCE_MENU,
-    // 这个形状现役长在剪辑顶栏「布局」菜单里（手写 role="menuitemcheckbox"/"menuitemradio"），
-    // 还没迁到原语——所以 coverage 是 component-only：能力在，生产尚无调用点走它。
-    mirrors: ['src/workbench/preview/EditingLayoutMenu.tsx:87', 'src/workbench/preview/EditingLayoutMenu.tsx:108'],
-    coverage: 'component-only',
+    // 剪辑页顶栏的「布局」菜单就是它。
+    mirrors: 'src/workbench/preview/EditingLayoutMenu.tsx:37',
+    coverage: 'shell',
     capture: 'viewport',
     render: () => (
       <Stateful initial={{ panels: ['inspector'], preset: 'edit' }}>
@@ -146,7 +151,7 @@ export const PRIMITIVES_MENU_STATES: readonly LabState[] = [
                     id: panel,
                     label: { inspector: '属性', assets: '素材', timeline: '时间轴' }[panel],
                     checked: value.panels.includes(panel),
-                    // 面板开关是多选：选完**不关**（现役 EditingLayoutMenu.tsx:93 有意如此）。
+                    // 面板开关是多选：选完**不关**（现役 EditingLayoutMenu 有意如此）。
                     closeOnSelect: false,
                     onCheckedChange: (checked) => setValue({
                       ...value,

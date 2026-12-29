@@ -12,6 +12,7 @@ import { MCP_TOOL_RESOLVER } from "../capabilityCore/mcpToolCatalog";
 import { buildToolErrorOutcome } from "../capabilityCore/mcpToolErrorResults";
 import { createModuleRegistry } from "../capabilityCore/moduleRegistry";
 import { createProductionRunRepository } from "./productionRunRepository";
+import { appendedGenerationShots } from "./productionGenerationPlanEdits";
 import { createProductionGenerationOperationStore } from "./productionGenerationOperationStore";
 import { createProductionRunService } from "./productionRunService";
 
@@ -68,8 +69,107 @@ describe("nomi_operation_plan shot addressing", () => {
       expect(validateToolArguments(tool.name, tool.runtimeInputSchema, args)).toBeNull();
       return handler({ capability: "plan", lease, params: tool.build(args) });
     };
-    return { edit, read, handler, operations, repository };
+    return { edit, read, handler, operations, repository, service };
   }
+
+  it("S18 checks the persisted shot and refuses without writing a Run command or notifying the canvas", async () => {
+    const { operations, read, service } = await draft();
+    const hand = "The rider has a bandage on her left hand";
+    await operations.patch(lease.projectId, operationId, { prompt: hand }, now(), "opening");
+    const before = read();
+    let notified = 0;
+    const reopened = createProductionGenerationOperationStore(service, { onPlanChanged() { notified++ } });
+    await expect(reopened.patch(lease.projectId, operationId, { prompt: "Early morning" }, now(), "opening",
+      undefined, undefined, latest => {
+        expect(latest.runRevision).toBe(before.revision);
+        expect(latest.shots![0].candidate.prompt).toBe(hand);
+        throw new Error("current shot needed");
+      })).rejects.toThrow("current shot needed");
+    expect(read()).toEqual(before);
+    expect(notified).toBe(0);
+  });
+
+  it("Q09 attaches the checked shot to its committed revision for landing only", async () => {
+    const { service, read } = await draft();
+    const seen: unknown[] = [];
+    const reopened = createProductionGenerationOperationStore(service, {
+      onPlanChanged(projectId, runId, edit) { seen.push({ projectId, runId, edit }); },
+    });
+    const checked = { shotId: "opening", nodeId: "node-a", prior: 1, fields: { prompt: "opaque-stamp" } };
+    const updated = await reopened.patch(lease.projectId, operationId, { prompt: "Dawn" }, now(), "opening",
+      undefined, undefined, () => checked);
+    const revision = updated.shots![0].candidate.revision;
+    expect(revision).toBe(2);
+    expect(seen).toEqual([{ projectId: lease.projectId, runId: operationId, edit: { ...checked, revision } }]);
+    expect(JSON.stringify(read())).not.toContain("opaque-stamp");
+  });
+
+  it("appends to a canvas draft without changing earlier shots or replaying a command twice", async () => {
+    const { handler, read, service } = await draft();
+    const before = read();
+    const prev = before.generationPlan!.shots!;
+    const next = { candidate: { ...mediaCandidate(), candidateId: "hero" }, title: "Hero" };
+    await handler({ capability: "extend", lease, params: { operationId, shots: [next] } });
+    const after = read();
+    expect(after.generationPlan!.shots!.slice(0, 2)).toEqual(prev);
+    expect(after.generationPlan!.shots![2]).toMatchObject({ shotId: "shot-3", title: "Hero" });
+    expect(after.policy.allowedModels).toEqual(expect.arrayContaining(["img-model", "vid-model"]));
+    expect(after.jobs).toEqual(before.jobs);
+    const command = { commandId: "same-addition", type: "generation.append", expectedRevision: after.revision,
+      issuedAt: now(), payload: { shots: [{ ...next, shotId: "shot-4" }] } };
+    await service.command(lease.projectId, operationId, command);
+    await service.command(lease.projectId, operationId, command);
+    expect(read().generationPlan!.shots!.map((item) => item.shotId)).toEqual(["opening", "close", "shot-3", "shot-4"]);
+    await expect(handler({ capability: "extend", lease, params: { operationId, shots: [{ ...next, shotId: "shot-3" }] } })).rejects.toThrow(/shot-3/);
+    expect(read().generationPlan!.shots).toHaveLength(4);
+  });
+
+  it("保存场景和首帧，改时长只认一份，候选不带编排字段", async () => {
+    const { handler, read } = await draft();
+    const edit = (parameters: Record<string, unknown>) => handler({ capability: "plan", lease, params: {
+      operationId, shotId: "close", patch: { parameters, storyboard: {
+        sceneId: "pier", keyframe: { enabled: true, prompt: "First" }, durationSec: 7,
+      } },
+    } });
+    const before = read();
+    await expect(edit({ duration: 6 })).rejects.toThrow(/durationSec/);
+    expect(read()).toEqual(before);
+    await edit({});
+    const shot = read().generationPlan!.shots![1]!;
+    expect(shot).toMatchObject({ sceneId: "pier", keyframe: { enabled: true, prompt: "First" }, candidate: { parameters: { duration: 7 } } });
+    expect(shot.candidate).not.toHaveProperty("storyboard");
+    expect(shot.candidate).not.toHaveProperty("sceneId");
+    expect(shot.candidate).not.toHaveProperty("keyframe");
+  });
+
+  it("拒绝给已封存草稿和无镜头表的旧草稿补镜，保留原授权和任务", async () => {
+    const { handler, read } = await draft();
+    await handler({ capability: "preview", lease, params: { operationId } });
+    await handler({ capability: "gate_request", lease, params: { operationId } });
+    const before = read();
+    const additions = [{ shotId: "new-shot", candidate: mediaCandidate() }];
+    await expect(handler({ capability: "extend", lease, params: { operationId, shots: additions } })).rejects.toThrow(/new draft/);
+    expect(read()).toEqual(before);
+    expect(() => appendedGenerationShots({ state: "draft" }, additions, now())).toThrow(/new_draft_required/);
+  });
+
+  it("joins only calls from the same canvas turn and honors the explicit new plan", async () => {
+    const { handler, operations } = await draft();
+    const add = (turnId: string, id: string, newPlan = false) => handler({
+      capability: "create", lease, turnId, params: { operationId: id, newPlan, cardHidden: true,
+        shots: [{ candidate: mediaCandidate() }] },
+    });
+    await add("t1", "one");
+    await add("t1", "unused");
+    await add("t2", "two");
+    await add("t1", "other", true);
+    await add("t1", "unused-again");
+    for (const [id, count] of [["one", 2], ["two", 1], ["other", 2]] as const) {
+      const run = await operations.read(lease.projectId, id);
+      expect(run?.shots).toHaveLength(count);
+      expect(run?.cardHidden).toBe(true);
+    }
+  });
 
   it("publishes the edit address alongside patch", () => {
     expect(tool.description).toContain("shotId");

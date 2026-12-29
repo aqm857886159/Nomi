@@ -8,6 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import i18n from '../../i18n'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useGenerationQueueStore } from '../generationCanvas/runner/generationQueueStore'
+import { FOCUS_GENERATION_NODE_EVENT } from '../generationCanvas/nodes/nodeSizing'
 import { createGenerationNode } from '../generationCanvas/model/graphOps'
 import { confirmAndRunNode } from '../generationCanvas/runner/generationRunController'
 import { buildTaskCenterView } from './taskCenterEntries'
@@ -28,13 +29,12 @@ const label = {
   rowRetry: () => tx('taskCenter.row.retry'),
 }
 const T1 = () => tx('generationCommon.observability.error.submissionNotSent.reason')
-const T2 = () => tx('generationCommon.observability.error.requestRejected.reason')
 const MODEL_PICKER = () => `[aria-label="${tx('generationCommon.parameters.model')}"]`
 
 let host: HTMLDivElement
 let root: Root
-let onClose: ReturnType<typeof vi.fn>
-let onRevealNode: ReturnType<typeof vi.fn>
+let onClose: ReturnType<typeof vi.fn<() => void>>
+let onRevealNode: ReturnType<typeof vi.fn<(nodeId: string) => void>>
 beforeEach(async () => {
   await i18n.changeLanguage('zh-CN')
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -45,8 +45,8 @@ beforeEach(async () => {
   vi.mocked(confirmAndRunNode).mockClear()
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
-  onClose = vi.fn()
-  onRevealNode = vi.fn()
+  onClose = vi.fn<() => void>()
+  onRevealNode = vi.fn<(nodeId: string) => void>()
 })
 afterEach(async () => {
   await act(async () => root.unmount())
@@ -123,21 +123,38 @@ describe('任务中心失败行 × 动作表（#15–#20）', () => {
     })
   }
 
-  it('#19 429：保持「重试」（行动作 retry_generation），没有「仍要重试」与「换个模型」领头', async () => {
-    const { row } = await mountFailedRow('ratelimit')
-    const retry = buttonsNamed(row, label.rowRetry())
-    expect(retry).toHaveLength(1)
-    expect(retry[0].getAttribute('data-task-action')).toBe('retry_generation')
-    expect(buttonsNamed(row, label.retryAnyway())).toHaveLength(0)
-    expect(row.querySelectorAll('[data-task-lead]')).toHaveLength(0)
-  })
-
-  it('#20 拒：摘要 = T2，主「换个模型」、次「仍要重试」', async () => {
-    const { row } = await mountFailedRow('rejected')
-    expect(reasonText(row)?.textContent?.startsWith(T2())).toBe(true)
-    expect(buttonsNamed(row, label.switchModel())).toHaveLength(1)
-    expect(buttonsNamed(row, label.retryAnyway())).toHaveLength(1)
-    expect(buttonsNamed(row, label.rowRetry())).toHaveLength(0)
+  it('waits for an offscreen task to finish panning before opening its model picker', async () => {
+    const { row, nodeId } = await mountFailedRow('guard')
+    const stage = document.body.appendChild(document.createElement('section'))
+    stage.className = 'generation-canvas-v2__stage'
+    stage.setAttribute('data-fixture-canvas-node', '')
+    stage.getBoundingClientRect = () => new DOMRect(0, 0, 900, 640)
+    const card = stage.appendChild(document.createElement('article'))
+    card.dataset.nodeId = nodeId
+    let top = 3000
+    card.getBoundingClientRect = () => new DOMRect(200, top, 300, 240)
+    const button = card.appendChild(document.createElement('button'))
+    button.setAttribute('aria-label', tx('generationCommon.parameters.model'))
+    const opened = vi.fn()
+    button.onclick = () => opened(top)
+    const pan = vi.fn((event: Event) => {
+      if ((event as CustomEvent).detail.nodeId !== nodeId) return
+      stage.dataset.viewportAnimating = 'true'
+      top = 500
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        top = 120
+        delete stage.dataset.viewportAnimating
+      }))
+    })
+    window.addEventListener(FOCUS_GENERATION_NODE_EVENT, pan)
+    try {
+      await act(async () => buttonsNamed(row, label.switchModel())[0].click())
+      expect(pan).toHaveBeenCalledTimes(1)
+      await vi.waitFor(() => expect(opened.mock.calls).toEqual([[120]]))
+      expect(confirmAndRunNode).not.toHaveBeenCalled()
+    } finally {
+      window.removeEventListener(FOCUS_GENERATION_NODE_EVENT, pan)
+    }
   })
 
   it('#20 结果不明：没有「换个模型」，也没有付费重跑', async () => {

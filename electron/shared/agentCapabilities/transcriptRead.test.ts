@@ -1,7 +1,6 @@
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildWorld, type World } from "../../../tests/world";
-import { TOKEN_ADMISSION } from "../../tasks/taskSpend";
 
 vi.mock("electron", () => ({
   app: {
@@ -38,28 +37,6 @@ vi.mock("../../video/extractVideoFrame", () => ({
 
 vi.mock("../../localSpeech/localSpeechProgressBus", () => ({
   registerLocalSpeechProgressSink: vi.fn(() => () => {}),
-}));
-
-vi.mock("../../spendGrant", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../spendGrant")>();
-  return {
-    ...actual,
-    assertAndConsumeQuotedSpend: vi.fn(),
-  };
-});
-
-vi.mock("../../audioTaskRunner", () => ({
-  runAudioTask: vi.fn(async () => ({
-    vendor: "local-speech",
-    taskId: "task-cap-1",
-    raw: {
-      language: "en",
-      segments: [
-        { start: 0, end: 2, text: "First hook sentence" },
-        { start: 2, end: 4, text: "Discount price offer" },
-      ],
-    },
-  })),
 }));
 
 import { writeAsset } from "../../assets/projectAssetStore";
@@ -109,6 +86,8 @@ describe("transcript.read capability & MCP/Lane projection", () => {
     expect(findTranscriptPiInputSchema.safeParse({ query: "price", maxMatches: 0 }).success).toBe(false);
 
     expect(transcriptReadInputForAlias("unknown", {})).toBeUndefined();
+    // 点头下载：应用内和外部是同一个参数。
+    expect(transcriptReadInputForAlias(TRANSCRIPT_READ_ALIASES.read, { allowDownload: true })).toEqual({ operation: "read_transcript", allowDownload: true });
     expect(transcriptReadInputForAlias(TRANSCRIPT_READ_ALIASES.read, { fromFrame: 0 })).toEqual({
       operation: "read_transcript",
       fromFrame: 0,
@@ -150,9 +129,11 @@ describe("transcript.read capability & MCP/Lane projection", () => {
 
   it("executes both read_transcript and find_transcript through the shared Lane/MCP adapter", async () => {
     const project = world!.projects[0] as { id: string };
+    const opened = readProject(project.id)!;
     await saveProject(project.id, {
+      kind: "content", baseRevision: opened.revision ?? 0,
       payload: {
-        ...((readProject(project.id)?.payload ?? {}) as Record<string, unknown>),
+        ...((opened.payload ?? {}) as Record<string, unknown>),
         timeline: { fps: 30, tracks: [] },
       },
     });
@@ -168,8 +149,20 @@ describe("transcript.read capability & MCP/Lane projection", () => {
       projectId: project.id,
       videoUrl: video.data.url,
       sourceAssetId: video.id,
-      leg: { vendorKey: "local-speech", modelKey: "whisper-cpp-local", grantId: "g1", nodeId: "n1" },
-      admission: TOKEN_ADMISSION,
+      leg: { vendorKey: "local-speech", modelKey: "whisper-cpp-local" },
+      send: async () => ({
+        kind: "answered",
+        reply: {
+          id: "task-cap-1", kind: "transcribe", status: "succeeded", assets: [],
+          raw: {
+            language: "en",
+            segments: [
+              { start: 0, end: 2, text: "First hook sentence", words: [{ start: 0, end: 2, text: "First hook sentence" }] },
+              { start: 2, end: 4, text: "Discount price offer", words: [{ start: 2, end: 4, text: "Discount price offer" }] },
+            ],
+          },
+        },
+      }),
       signal: new AbortController().signal,
     });
 
@@ -209,9 +202,9 @@ describe("transcript.read capability & MCP/Lane projection", () => {
       await adapter.tryExecute({ toolCallId: "tc-3", toolName: "read_transcript", args: {} }, abortedController.signal),
     ).toEqual({ ok: false, code: "capability_cancelled", message: "capability_cancelled" });
 
-    expect(
+    await expect(
       executeTranscriptReadCapability(project.id, { operation: "find_transcript", query: "hook" }),
-    ).toMatchObject({ operation: "find_transcript", totalMatches: 1 });
+    ).resolves.toMatchObject({ operation: "find_transcript", totalMatches: 1 });
 
     adapter.dispose();
     expect(

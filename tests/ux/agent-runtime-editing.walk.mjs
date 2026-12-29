@@ -106,7 +106,7 @@ try {
   expect(creationA.sessionId).toMatch(/^[a-f0-9-]{36}$/)
 
   await openCanvas(win)
-  // 20 动词：画布写动词造不出会生成的镜头（那只归 draft_shots）；这条走查证的是 canvas.write 的
+  // 20 动词：画布写动词造不出会生成的镜头（那只归 add_shots）；这条走查证的是 canvas.write 的
   // 收据/撤销通路，所以用 make_artifact 落一件手艺产物（同一条 canvas.write 契约、同一份收据）。
   const createArgs = { fileType: 'markdown', title: 'F_SOURCE', content: '# F_CANVAS\n清晨红色杯子，正面中景。' }
   const canvasRequest = walk.fixture.expectText({
@@ -246,7 +246,7 @@ try {
   await clickOrFail(win.getByRole('button', { name: '创作', exact: true }), '创作工作区')
   await expect(win.locator(CREATION_PANEL)).toContainText('F_B_DONE')
   expect(laneMessageText(laneMessages(readLaneTranscripts(projectRoot).find((session) => session.sessionId === b.sessionId)).at(-1))).toContain('F_B_DONE')
-  await selectConversation(win, CREATION_PANEL, '未命名对话')
+  await selectConversation(win, CREATION_PANEL, 'main')
   await expect(win.locator(CREATION_PANEL)).toContainText('F_DOC_DONE')
   await expect(win.locator(DOCUMENT)).toHaveText(ORIGINAL)
   expect(walk.fixture.requests).toHaveLength(requestsBeforeRestart)

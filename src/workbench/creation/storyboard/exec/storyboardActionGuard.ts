@@ -3,29 +3,17 @@ import { isRunTargetLoaded, readRunProjectRecord } from '../../../generationCanv
 import { useWorkbenchStore } from '../../../workbenchStore'
 import type { RowActionContext } from './storyboardRowActions'
 import { stableProjectAgentJson } from '../../../../../electron/shared/legacyAgentJson'
-import { stableShotId, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
-import type { RunGraph } from '../../../generationCanvas/runner/runProjectDelivery'
+import { stableShotId, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import type { ReadApproval, RunGraph } from '../../../generationCanvas/runner/runProjectDelivery'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
 import { findAnchorNode, findShotKeyframeNode, findShotNode } from './storyboardNodeBinding'
 import { autoReferenceFromCanvas } from './storyboardAutoReference'
+import type { EditStoryboardPlan } from '../../../generationCanvas/agent/storyboardPlanEdits'
 
 /** Compare the same JSON shape that project persistence retains, including Agent optional fields. */
 function storyboardComparableContent(value: unknown): string {
   return stableProjectAgentJson(JSON.parse(JSON.stringify(value)))
-}
-
-// Anchors may finish in either order. Their identities survive that ordering difference,
-// while the position of a manually selected input remains part of the approval.
-function spendReferences(shot: PlanShot) {
-  return Object.fromEntries(Object.entries(shot.referenceBindings ?? {}).map(([slot, bindings]) => [
-    slot,
-    bindings.map((binding, index) => ({
-      key: binding.anchorId && shot.autoReferenced?.includes(binding.anchorId) ? `anchor:${binding.anchorId}` : `slot:${index}`,
-      url: binding.url,
-      ignore: binding.ignore,
-    })).sort((a, b) => a.key.localeCompare(b.key)),
-  ]))
 }
 
 /** Approval owns its selected shots; execution owns only the row bound to that node. */
@@ -34,10 +22,9 @@ export function createStoryboardActionGuard(input: {
   designId: string
   shotIds: readonly string[]
   readPlan: () => Promise<StoryboardPlan | undefined>
-  writePlan: (plan: StoryboardPlan) => void
+  editPlan: EditStoryboardPlan
 }) {
   let baseline = structuredClone(input.plan)
-  let phaseBaseline = baseline
   const scope = new Set(input.shotIds)
   const approvalContent = (plan: StoryboardPlan, targets: ReadonlySet<string>) => {
     const { shots, ...global } = plan
@@ -48,41 +35,32 @@ export function createStoryboardActionGuard(input: {
     if (!plan) throw new Error('storyboard_content_conflict')
     return plan
   }
-  const spendContent = (plan: StoryboardPlan, targets: ReadonlySet<string>) => {
-    const normalized = autoReferenceFromCanvas(plan, input.designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries)
-    const { shots, anchors: _anchors, ...global } = normalized
-    return storyboardComparableContent({ ...global, shots: shots.filter(shot => targets.has(stableShotId(shot)))
-      .map(shot => {
-        const { prompt: _prompt, autoReferenced: _auto, ...spend } = shot
-        return { ...spend, referenceBindings: spendReferences(shot) }
-      }) })
+  const authorRow = (graph: RunGraph, id: string) => {
+    const node = graph.nodes.find(value => value.id === id)
+    if (!node) return
+    const shot = baseline.shots.find(value => findShotNode([node], input.designId, value) || findShotKeyframeNode([node], input.designId, value))
+    const anchor = baseline.anchors.find(value => findAnchorNode([node], input.designId, value))
+    if (!shot && !anchor) return
+    return (current: StoryboardPlan) => {
+      const row = shot ? current.shots.find(value => stableShotId(value) === stableShotId(shot)) : current.anchors.find(value => value.id === anchor!.id)
+      return storyboardComparableContent(row ?? null) === storyboardComparableContent(shot ?? anchor) ? 'ok' as const : 'content' as const
+    }
   }
+  const inspect: ReadApproval = (graph, id, plan) => plan && authorRow(graph, id)?.(plan)
   return {
-    hasSpendChanges(shotIds: readonly string[]) {
-      const targets = new Set(shotIds)
-      return spendContent(baseline, targets) !== spendContent(phaseBaseline, targets)
-    },
     async assertCurrent(targetIds?: readonly string[]) {
       const targets = targetIds ? new Set(targetIds) : scope
       if (approvalContent(await currentPlan(), targets) !== approvalContent(baseline, targets)) throw new Error('storyboard_content_conflict')
     },
-    async assertAuthorCurrent(graph: RunGraph, executingNodeId: string) {
-      const node = graph.nodes.find(value => value.id === executingNodeId)
-      if (!node) return
-      const shot = baseline.shots.find(value => findShotNode([node], input.designId, value) || findShotKeyframeNode([node], input.designId, value))
-      const anchor = baseline.anchors.find(value => findAnchorNode([node], input.designId, value))
-      if (!shot && !anchor) return
-      const current = await currentPlan()
-      const row = shot ? current.shots.find(value => stableShotId(value) === stableShotId(shot)) : current.anchors.find(value => value.id === anchor!.id)
-      if (storyboardComparableContent(row ?? null) !== storyboardComparableContent(shot ?? anchor)) throw new Error('storyboard_content_conflict')
-    },
+    assertAuthorCurrent: Object.assign(async (graph: RunGraph, id: string) => {
+      const compare = authorRow(graph, id)
+      if (compare && compare(await currentPlan()) === 'content') throw new Error('storyboard_content_conflict')
+    }, { inspect }),
     async refreshReferences() {
+      const referenced = <P extends StoryboardPlan>(plan: P): P => autoReferenceFromCanvas(plan, input.designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries)
       const current = await currentPlan()
-      const next = autoReferenceFromCanvas(current, input.designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries)
-      if (next !== current) input.writePlan(next)
+      if (referenced(current) !== current) input.editPlan(referenced)
       // Re-read the canonical plan after the write; the editor effect can have committed first.
-      // Compare the exact adopted phase snapshot, including edits made before the final read.
-      phaseBaseline = baseline
       baseline = structuredClone(await currentPlan())
       return baseline
     },
@@ -122,7 +100,7 @@ export async function runStoryboardAction({ projectId, documentId, designId, pla
           : (await readRunProjectRecord(project.binding))?.payload.storyboardDesignsByDocumentId
         return designs?.[documentId]?.find(value => value.id === designId)?.plan
       },
-      writePlan: next => { project.assertCurrent(); useWorkbenchStore.getState().setStoryboardPlan(next, documentId, designId) },
+      editPlan: edit => { project.assertCurrent(); return useWorkbenchStore.getState().editStoryboardPlan({ documentId, designId }, edit)?.plan ?? null },
     })
     const assertAuthorCurrent = actionGuard.assertAuthorCurrent
     const assertCurrent = async () => {

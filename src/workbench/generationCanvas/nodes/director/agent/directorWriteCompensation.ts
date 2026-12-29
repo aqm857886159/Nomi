@@ -8,7 +8,7 @@
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { isDirectorWriteOperation } from '../../../../../../electron/shared/agentCapabilities/directorWrite'
-import { resolveCanvasToolNodeId } from '../../../agent/clientIdRegistry'
+import { resolveCanvasNodeReference } from '../../../agent/clientIdRegistry'
 import type { GenerationCanvasSnapshot } from '../../../model/generationCanvasTypes'
 import { readDirectorPreview } from '../model/directorPreviewState'
 
@@ -26,13 +26,18 @@ function restoreFields(snapshot: Snapshot, nodeId: string | undefined): Op[] {
 
 export function directorWriteCompensation(toolName: string, args: Record<string, unknown>, before: Snapshot, after: Snapshot): Op[] {
   if (!isDirectorWriteOperation(toolName)) return []
+  const resolveBefore = (raw: unknown): string | undefined => {
+    if (typeof raw !== 'string') return undefined
+    const resolved = resolveCanvasNodeReference(raw, before.nodes)
+    return resolved.kind === 'resolved' ? resolved.nodeId : undefined
+  }
   if (toolName === 'create_director_plan') {
     const existing = new Set(before.nodes.map((node) => node.id))
     const created = after.nodes.filter((node) => !existing.has(node.id)).map((node) => node.id)
-    const target = typeof args.shotNodeId === 'string' ? resolveCanvasToolNodeId(args.shotNodeId) : undefined
+    const target = resolveBefore(args.shotNodeId)
     return [...restoreFields(before, target), ...(created.length ? [{ kind: 'delete-nodes' as const, nodeIds: created }] : [])]
   }
-  const directorNodeId = typeof args.directorNodeId === 'string' ? resolveCanvasToolNodeId(args.directorNodeId) : undefined
+  const directorNodeId = resolveBefore(args.directorNodeId)
   const changed = (snapshot: Snapshot) => JSON.stringify(snapshot.nodes.find((node) => node.id === directorNodeId)?.meta ?? null)
   // 补丁没改变计划（unchanged）= 这一步一个字没写，不留补偿。
   if (!directorNodeId || changed(before) === changed(after)) return []

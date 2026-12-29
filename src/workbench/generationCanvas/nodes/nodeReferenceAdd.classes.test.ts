@@ -13,7 +13,7 @@ import { planReferenceProjection } from '../model/referenceInputSlots'
 import { resolveReferenceSlots } from '../runner/referenceSlots'
 
 // 生成框「+」的类测试（协调 2026-11-12 拍板 A：删掉手动切方式后「+」的倒退不修不能合）。
-// 全部视频 / 图片档案 × 每个声明过的渠道 × 已放了多少（图 / 视频 / 音频各几件，按真实落格一路放出来）：
+// 全部视频 / 图片档案 × 每个声明过的渠道 × 已放了多少（图 / 视频 / 音频各几件，按真实落格一路放出来，停在哪几个数见 countsWorthChecking）：
 //   · 「+」说能加的每一类（addableReferenceKinds），addAssetUrlToNode 真落得下，落下后的方式 = 放之前按「放进去之后」现算的方式，且收得下全部；
 //   · 「+」说不能加的每一类，addAssetUrlToNode 真落不下（不写节点）；
 //   · 一类都放不下 =「+」置灰、点不开：至少有档案真的走到这一步（穷举不是空转）。
@@ -23,7 +23,17 @@ import { resolveReferenceSlots } from '../runner/referenceSlots'
 
 const KINDS: readonly AssetDropKind[] = ['image', 'video', 'audio']
 const VENDORS = [undefined, 'apimart', 'kie', 'official'] as const
-const CAP = 16 // 每类最多放到几件（档案上限都在这之下；到 CAP 还能加的照样逐格断言过）
+
+/**
+ * 三类各放几件是相乘的，逐个数走遍要走二十多万步，而中间那些数的结果一样。所以只在会变的地方停下来全验：0、1、2 件，和档案声明的每个上下限前后各一件；
+ * 中间一件件放过去（每一步照样核「给了就落得下」），放不下了就地停下全验。没写上限的那一类放到比最大的那个上限多一件为止。
+ */
+function countsWorthChecking(archetype: ModelArchetype) {
+  const limits = archetype.modes.flatMap((mode) => [mode.maxTotalReferences, ...mode.slots.flatMap((slot) => [slot.min, slot.max])]).filter((limit): limit is number => Number.isFinite(limit))
+  const last = Math.max(1, ...limits) + 1
+  const near = new Set([0, 1, 2, last, ...limits.flatMap((limit) => [limit - 1, limit, limit + 1])])
+  return { last, near }
+}
 
 type Node = GenerationCanvasNode
 
@@ -63,6 +73,8 @@ function filledSlots(node: Node): Record<string, string[]> {
   return out
 }
 
+const keyOf = (counts: Record<AssetDropKind, number>) => `${counts.image}/${counts.video}/${counts.audio}`
+
 type Cell = { label: string; counts: string; kind: AssetDropKind; problem: string }
 
 function walkArchetype(archetypeId: string, nodeKind: 'video' | 'image', vendor: string | undefined, start: Start = PLAIN) {
@@ -74,11 +86,12 @@ function walkArchetype(archetypeId: string, nodeKind: 'video' | 'image', vendor:
   const seen = new Set<string>()
   const blank = nodeFor(archetypeId, nodeKind, vendor)
   const startArchetype = resolveModelArchetype({ modelKey: archetypeId, vendorKey: vendor ?? null, meta: blank.meta }, { variant: EVERY_VARIANT })!
+  const { last, near } = countsWorthChecking(startArchetype)
   const queue: Array<{ node: Node; counts: Record<AssetDropKind, number> }> = [{ node: start.prepare(blank, startArchetype), counts: { image: 0, video: 0, audio: 0 } }]
   let serial = 0
   while (queue.length) {
     const { node, counts } = queue.shift()!
-    const key = `${counts.image}/${counts.video}/${counts.audio}`
+    const key = keyOf(counts)
     if (seen.has(key)) continue
     seen.add(key)
     states += 1
@@ -103,6 +116,8 @@ function walkArchetype(archetypeId: string, nodeKind: 'video' | 'image', vendor:
         // 收得下全部：画布连进来的、手放的，一件都不能被挤出去（连进来的首帧边也算在内）。
         const inputCount = collectModeInputs(after, graphOf(after)).inputs.length
         if (landed.taken !== inputCount) failures.push(cell(`落下后只收 ${landed.taken}/${inputCount} 件`))
+        // 总数上限按档案自己写的数核，不拿被测的那份算法来问：多收一件，发出去供应商才拒。
+        if (inputCount > (landed.mode.maxTotalReferences ?? Infinity)) failures.push(cell(`落下后 ${inputCount} 件，超过 ${landed.mode.id} 一共只收 ${landed.mode.maxTotalReferences} 件`))
         // 两份写入对照：付费卡回写同一件参考（用途按 schema 可缺；音频再试一次带上它自己的用途 'audio'），落到的格与算出的方式必须一样。
         for (const role of start !== PLAIN ? [] : kind === 'audio' ? (['audio', undefined] as const) : ([undefined] as const)) {
           const projection = planReferenceProjection(node, [{ url, kind, ...(role ? { role } : {}) }], [node], [])
@@ -114,7 +129,20 @@ function walkArchetype(archetypeId: string, nodeKind: 'video' | 'image', vendor:
           const dropped = !b.includes(url)
           drift.push({ ...cell(`addAssetUrlToNode ${landed.mode.id} ${a} ≠ planReferenceProjection ${projMode} ${b}`), driftClass: `${kind}·用途${role ?? '缺'}·${dropped ? '回写丢了这一件' : '两边摆法不同'}${kind === 'image' && !archetypeModeArraySlots(landed.mode).some((slot) => slot.accept === 'image') ? '·只有首尾帧格的摆法' : ''}` })
         }
-        if (counts[kind] < CAP) queue.push({ node: after, counts: { ...counts, [kind]: counts[kind] + 1 } })
+        // 往前放到下一个要停的数。那一格已经验过就不必再走过去。
+        let count = counts[kind] + 1
+        let stop = count
+        while (stop < last && !near.has(stop)) stop += 1
+        if (count > last || seen.has(keyOf({ ...counts, [kind]: stop }))) continue
+        let next = after
+        for (; count < stop; count += 1) {
+          const step = memoryAccess(next)
+          const given = addableReferenceKinds(next, graphOf(next)).includes(kind)
+          const landing = addAssetUrlToNode(next.id, kind, `nomi-local://asset/p/${kind}-${serial += 1}`, step.access, graphOf(next))
+          if (!given || landing.status !== 'added') break
+          next = step.current()
+        }
+        queue.push({ node: next, counts: { ...counts, [kind]: count } })
       } else if (outcome.status === 'added' || current() !== node) {
         failures.push(cell(`「+」没给，落格却写进去了（${outcome.status}）`))
       }
@@ -131,7 +159,15 @@ const cases = MODEL_ARCHETYPES.flatMap((archetype) => {
 })
 
 describe('生成框「+」：给哪几类 ⇄ 真落得下（全部档案 × 渠道 × 已放数量）', () => {
-  const results = cases.map((entry) => ({ entry, ...walkArchetype(entry.id, entry.kind, entry.vendor) }))
+  // 渠道里解析出的档案一字不差的，穷举结果必然相同：同一份只走一遍，每个渠道照样各出一条用例。
+  const walked = new Map<string, ReturnType<typeof walkArchetype>>()
+  const results = cases.map((entry) => {
+    const { meta } = nodeFor(entry.id, entry.kind, entry.vendor)
+    const signature = JSON.stringify([entry.kind, resolveModelArchetype({ modelKey: entry.id, vendorKey: entry.vendor ?? null, meta }, { variant: EVERY_VARIANT })])
+    const result = walked.get(signature) ?? walkArchetype(entry.id, entry.kind, entry.vendor)
+    walked.set(signature, result)
+    return { entry, ...result }
+  })
 
   it('穷举不是空转：覆盖到视频与图片档案，且有档案真的放到一类都放不下（「+」置灰）', () => {
     expect(cases.some((entry) => entry.kind === 'video')).toBe(true)

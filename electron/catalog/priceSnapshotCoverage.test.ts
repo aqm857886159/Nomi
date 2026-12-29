@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { priceFromSnapshot, quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
 import { renderFinalPriceRequest } from "../ai/onboarding/vendorPriceRequest";
 import { createGenerationNode } from "../../src/workbench/generationCanvas/model/graphOps";
-import { sendCostPillText, sendCostRoughPrinted } from "../../src/workbench/generationCanvas/spend/sendCostFormat";
+import i18n from "../../src/i18n";
+import { sendCostPillText, sendCostRoughPrinted, type PriceTranslate } from "../../src/workbench/generationCanvas/spend/sendCostFormat";
 import { priceRequest } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
 import { ensureArchetypeNodeMeta } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
 import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
@@ -13,6 +14,8 @@ import { findArchetypeMode } from "../shared/videoCapabilities/sampleMode";
 import { applyBuiltinSeeds } from "./seedBuiltins";
 import { parsePriceSnapshot, snapshotModelId } from "./priceSnapshotShape";
 import snapshot from "./priceSnapshot.json";
+
+const tOf = (locale: string) => i18n.getFixedT(locale) as unknown as PriceTranslate;
 
 const { vendors } = parsePriceSnapshot(snapshot);
 // 和 gen-model-facts.mjs 的 collectActiveBuiltinModels 同源，包含别名和样片执行行。
@@ -86,14 +89,14 @@ describe("default media price coverage", () => {
   });
 
   it.each([
-    ["doubao-seedream-4.5", "seedream-4.5", { size: "1:1", resolution: "2K" }, 0.026, "≈0.26"],
-    ["flux-3-image", "flux-3-image", { aspect_ratio: "auto", resolution: "1k", grounding: true }, 0.048, "≈0.48"],
-  ] as const)("prints the default %s credit quote with ≈", (modelKey, model, fields, usd, credits) => {
+    ["doubao-seedream-4.5", "seedream-4.5", { size: "1:1", resolution: "2K" }, 0.026, "约 0.26 积分"],
+    ["flux-3-image", "flux-3-image", { aspect_ratio: "auto", resolution: "1k", grounding: true }, 0.048, "约 0.48 积分"],
+  ] as const)("prints the default %s credit quote in words", (modelKey, model, fields, usd, credits) => {
     const payload = imageNodeRequest(modelKey, modelKey === "doubao-seedream-4.5" ? "seedream" : modelKey);
     expect(renderFinalPriceRequest(payload, catalog)).toMatchObject({ body: { model, ...fields } });
     const price = quoteFinalRequest(payload, catalog);
     expect(price).toMatchObject({ kind: "estimate", origin: "snapshot", usd });
-    if (price?.kind === "estimate") expect(sendCostPillText(price, "zh-CN", "credits")).toBe(credits);
+    if (price?.kind === "estimate") expect(sendCostPillText(price, "zh-CN", "credits", tOf("zh-CN"))).toBe(credits);
   });
 
   it("keeps Sunburst auto distinct from the published 1:1 output price at the same 1K quality", () => {
@@ -125,7 +128,7 @@ describe("default media price coverage", () => {
       kind: "text_to_image", prompt: "Waves", extras: { modelKey },
     } }, catalog);
     expect(price).toMatchObject({ kind: "rough", basis: "official-token", sourceReason: "token", usd: 0.02688 });
-    if (price?.kind === "rough") expect(sendCostRoughPrinted(price, "en", "credits").text).toBe("≈0.27");
+    if (price?.kind === "rough") expect(sendCostRoughPrinted(price, "en", "credits", tOf("en")).text).toBe("about 0.27 credits");
   });
 
   it.each([

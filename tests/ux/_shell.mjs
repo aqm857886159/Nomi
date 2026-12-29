@@ -22,9 +22,9 @@
 //     抽屉里的内容区是它下面的 `section[aria-label]`。画布分组 / 分类目录在「目录」（catalog）里；文稿 / 方案行在「文稿」（docs）里。
 //     抽屉是浮层：点空白、再点同一项、Esc、**选中别的文稿 / 方案**、切项目都会把它收起——走查读完抽屉里的东西要重开，别假设它常驻。
 //     左栏本身可以收起（只剩顶栏里一颗 `data-shell-rail-expand`）；项目库页没有左栏。
-//   · 画布底部（拍板稿 Main 板）：加节点条在内容区底部正中（横排，`.generation-canvas-v2-toolbar`：图片 视频 声音 文字 剪辑 | 导入 +，
-//     「+」里是空间一组）；左下缩放簇「⛶ | − 100% + | ⋯」（`.generation-canvas-v2__zoom-bar`），重置视图 / 画框 / 整理 / 小地图 / 操作帮助 / 缩放滑块都收在 ⋯ 里。
-//   · 新建项目：空库是三张动作卡里的「新建空白项目」；库里有项目时是右上角的「新建项目」钮。
+//   · 画布底部始终同排。左下导航图标为地图、整理、编组、适应、−、百分数、+（`.generation-canvas-v2__zoom-bar`），旁边是帮助。点百分数打开重置和滑块。
+//     加节点条（`.generation-canvas-v2-toolbar`）宽时居中，窄时贴着帮助。流程在末尾的「+」前，「+」里有空间一组。
+//   · 新建项目：右上角「新建项目」，空库、库里有项目都在那儿。「打开文件夹」空库时收在它旁边的小箭头里。
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { clickOrFail, DEFAULT_TIMEOUT_MS, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { findCanvasBlankPoint, readCanvasViewport, waitForCanvasViewportSettled } from './_canvasHit.mjs'
@@ -50,7 +50,7 @@ export const COLLAPSED_SHELL = '[data-agent-resident="true"][data-agent-collapse
 export const NOMI_ENTRY = '[data-shell-topbar] [data-shell-nomi-entry]'
 /** 收起后叫回 Nomi 的唯一入口 = 收着时的顶栏 Nomi 入口（没按下）。面板开着时这一条不匹配（入口还在，只是按下）。 */
 export const NOMI_ENTRY_COLLAPSED = `${NOMI_ENTRY}[aria-pressed="false"]`
-/** 面板头部「收起」= 形态三选一里的第一项。 */
+/** 面板头部「收起」。剪辑页宽窗的卡头上没有这一颗，收起用 `collapseAgentPanel`。 */
 export const COLLAPSE_BUTTON = '[data-agent-form-to="collapse"]'
 const TO_DOCK = '[data-agent-form-to="dock"]'
 const TO_FLOAT = '[data-agent-form-to="float"]'
@@ -64,7 +64,7 @@ const SETTINGS_DIALOG = '[data-settings-dialog]'
 const STAGE_CENTER = '[data-shell-stage-center]'
 const RAIL_EXPAND = '[data-shell-rail-expand]'
 const RAIL_ITEM = (item) => `[data-shell-rail-item="${item}"]`
-const NEW_PROJECT_ENTRY = new RegExp(`^(${alternatives(['library.newBlankProject', 'appShell.library.newProject'])})`)
+const NEW_PROJECT_ENTRY = new RegExp(`^(${alternatives(['appShell.library.newProject'])})`)
 
 /**
  * 从项目里回到项目库——像用户一样点：开顶栏项目名菜单，点「回项目库」。`repeat` > 1 = 在菜单项上连点（保存在等锁时的重复点击）。
@@ -125,7 +125,8 @@ export async function ensureAgentPanelOpen(win, label = '展开常驻 Agent 面�
 /** 收起常驻面板（收进顶栏 Nomi 入口），把画布整块还给用户（走查接下来要点画布上的东西时用）。已经收着就什么也不做。 */
 export async function collapseAgentPanel(win, label = '收起常驻 Agent 面板') {
   if (!(await win.locator(AGENT_PANEL).first().isVisible().catch(() => false))) return
-  await clickOrFail(win.locator(`${AGENT_PANEL} ${COLLAPSE_BUTTON}`).first(), label)
+  // 点顶栏那颗：每一页都有它；剪辑页宽窗的卡头上没有「收起」。
+  await clickOrFail(win.locator(NOMI_ENTRY).first(), label)
   await expect(win.locator(NOMI_ENTRY_COLLAPSED).first(), `${label}：点完顶栏入口没回到收着`).toBeVisible()
 }
 
@@ -174,7 +175,7 @@ export async function closeSettings(win, label = 'close settings') {
 
 /**
  * 退出所有阻塞导航的弹层与平级接入页（verifyFeatures.mjs 的 goto 切屏前用）。
- * 必须严格按 z-index 自顶向下关闭：花钱确认卡 → 设置弹窗 → APIMart 整窗接入页 → 新手引导 → 画布视图选项，
+ * 必须严格按 z-index 自顶向下关闭：花钱确认卡 → 设置弹窗 → APIMart 整窗接入页 → 画布视图选项，
  * 避免设置弹窗还盖在 APIMart 接入页之上时就去点底层 `[data-apimart-back]` 被遮罩拦截。
  */
 export async function dismissBlockingSurfaces(win, label = 'dismiss blocking surfaces') {
@@ -188,18 +189,6 @@ export async function dismissBlockingSurfaces(win, label = 'dismiss blocking sur
   if (await apimart.isVisible().catch(() => false)) {
     await clickOrFail(win.locator('[data-apimart-back]'), `${label}（退出 APIMart 接入页）`)
     await expect(apimart, `${label}：点了返回，APIMart 接入页还在`).toBeHidden()
-  }
-  // goto tour 的自动播放会继续切换工作区，在下一屏打开素材抽屉后又将它收起。
-  const tour = win.locator(TOUR_SURFACE).first()
-  if (await tour.isVisible().catch(() => false)) {
-    const finale = win.locator('[data-journey-tour="finale"]')
-    if (!(await finale.isVisible())) {
-      const skip = new RegExp(`^(${alternatives(['onboardingProviders.journey.skip', 'onboarding.skip'])})$`)
-      await clickOrFail(tour.getByRole('button', { name: skip }), `${label}（跳过引导）`)
-    }
-    const browse = new RegExp(`^(${alternatives(['onboardingProviders.journey.browseFirst'])})$`)
-    await clickOrFail(finale.getByRole('button', { name: browse }), `${label}（结束引导）`)
-    await expect(tour).toBeHidden()
   }
   await closeCanvasViewOptions(win)
 }
@@ -262,11 +251,19 @@ export async function switchWorkspace(win, mode, label = `switch to ${mode} work
 }
 
 /**
- * 项目库里「新建一个项目」的入口（也是「已经回到项目库」的常用信号）：空库是动作卡「新建空白项目」，
- * 库里有项目时是右上角「新建项目」钮——走查别自己按文案猜，经这里找。
+ * 项目库里「新建一个项目」的入口（也是「已经回到项目库」的常用信号）：右上角「新建项目」——走查别自己按文案猜，经这里找。
  */
 export function newProjectEntry(win) {
   return win.getByRole('button', { name: NEW_PROJECT_ENTRY }).first()
+}
+
+/** 项目库里点「打开文件夹」：库里有项目时是顶上的胶囊；空库时收在「新建项目」旁边的小箭头里，先点开它。 */
+export async function clickOpenFolder(win, label = 'open folder from library') {
+  const entry = win.locator('[data-library-open-folder]')
+  const arrow = win.locator('[data-library-more-ways]')
+  await expect(entry.or(arrow).first(), `${label}：项目库里没有打开文件夹的入口`).toBeVisible()
+  if (!(await entry.isVisible())) await clickOrFail(arrow, `${label}（点开「新建项目」旁边的小箭头）`)
+  await clickOrFail(entry, label)
 }
 
 /** 左栏抽屉的项（与 ShellRail 的 `data-shell-rail-item` 一一对应）。 */
@@ -493,7 +490,6 @@ export async function runCanvasViewOption(win, option, label = `view option ${op
 export const canvasResetView = (win, label = 'reset view') => runCanvasViewOption(win, 'reset-view', label)
 export const canvasToggleFrameTool = (win, label = 'toggle frame tool') => runCanvasViewOption(win, 'frame-tool', label)
 export const canvasTidy = (win, label = 'tidy canvas') => runCanvasViewOption(win, 'tidy', label)
-export const canvasToggleMinimap = (win, label = 'toggle minimap') => runCanvasViewOption(win, 'minimap', label)
 
 /** 打开「画布操作」帮助浮层（经 ⋯ 里的那一行）；浮层开着时 ⋯ 保持开着，关帮助用 Esc。 */
 export async function openCanvasControlsHelp(win, label = 'open canvas controls help') {
@@ -704,12 +700,11 @@ export async function switchGenerationView(win, to, label = `switch to ${to}`) {
 }
 
 // ── 全量体检补的到达出口（2026-12-05，tests/ux/fullcheck；只新增，上面已有出口一个字不动）───────────────────
-// 「新手必会」功能里 goto 还到不了的几屏：新手引导、APIMart 接入页、出了图的节点、时间轴上有片段、花钱确认卡。
+// 「新手必会」功能里 goto 还到不了的几屏：随包片子、APIMart 接入页、出了图的节点、时间轴上有片段、花钱确认卡。
 // 生成类出口只该在假供应商世界（ui.mjs up --vendor fake-apimart）里用：它们像用户一样点「生成」，真供应商下会花钱。
 
-const TOUR_ENTRY = '[data-library-tour]'
-const TOUR_CARD = new RegExp(`^(${alternatives(['library.watchHow', 'library.replayGuide'])})`)
-const TOUR_SURFACE = '[data-journey-tour], [data-onboarding-spotlight-callout]'
+const FIRST_FILM_OPEN = '[data-first-film-open]'
+const FIRST_FILM_PILL = '[data-library-tour]'
 const APIMART_AVAILABLE = '[data-model-home-available="apimart"]'
 const APIMART_PAGE = '[data-apimart-connect-page]'
 const SPEND_CONFIRM_ACTION = '[data-spend-confirm-action]'
@@ -719,16 +714,14 @@ const NODE_TOOLBAR_TIMELINE = '[data-node-floating-toolbar] [data-toolbar-action
 const TIMELINE_CLIP = '[data-clip-id]'
 
 /**
- * 在项目库里开新手引导：库里有项目时点顶部「新手引导」胶囊（`data-library-tour`），空库点动作卡「看 Nomi 怎么出片 / 重看一遍引导」。
- * 等引导的气泡或聚光卡出现。不在项目库就红。
+ * 在项目库里打开随包的那条片子：空库是第一屏的「改这行字」，库里有项目时是顶部的「新手引导」。
+ * 等到进了项目、停在预览。不在项目库就红。
  */
-export async function startJourneyTour(win, label = 'start journey tour') {
+export async function openFirstFilm(win, label = 'open the bundled film') {
   await assertInLibrary(win, label)
-  const pill = win.locator(TOUR_ENTRY).first()
-  const card = win.getByRole('button', { name: TOUR_CARD }).first()
-  await expect(pill.or(card).first(), `${label}：项目库里既没有「新手引导」胶囊，也没有引导动作卡`).toBeVisible()
-  await clickOrFail((await pill.isVisible().catch(() => false)) ? pill : card, label)
-  await expect(win.locator(TOUR_SURFACE).first(), `${label}：点了引导入口，引导的气泡 / 聚光卡没出来`).toBeVisible()
+  const entry = win.locator(`${FIRST_FILM_OPEN}, ${FIRST_FILM_PILL}`).first()
+  await clickOrFail(entry, label)
+  await expect(win.locator(`${STAGE_CENTER} [data-mode="preview"]`).first(), `${label}：点完没有停在预览`).toHaveAttribute('aria-current', 'page')
 }
 
 /**

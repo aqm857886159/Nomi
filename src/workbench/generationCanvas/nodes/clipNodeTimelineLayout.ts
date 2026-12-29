@@ -12,7 +12,6 @@ const CLIP_NODE_INITIAL_VIEW_SECONDS = 30
 const CLIP_NODE_TRAILING_SECONDS = 4
 const CLIP_NODE_AXIS_INSET = 8
 export const CLIP_NODE_TRAILING_INSET = 48
-const CLIP_NODE_LEADING_SLOT_WIDTH = 56
 
 export type ClipNodeTimelineViewport = {
   viewportWidth: number
@@ -21,7 +20,6 @@ export type ClipNodeTimelineViewport = {
   timelineEndFrame: number
   axisEndSeconds: number
   pxPerFrame: number
-  leadingSlotWidth: number
   axisInset: number
   frameToPixel: (frame: number) => number
   pixelToFrame: (pixel: number) => number
@@ -59,15 +57,13 @@ export function resolveClipNodeTimelineViewport(input: {
   const timelineEndFrame = clips.reduce((max, clip) => Math.max(max, clip.endFrame), 0)
   const timelineEndSeconds = Math.max(0, timelineEndFrame / fps)
   const axisEndSeconds = Math.max(CLIP_NODE_INITIAL_VIEW_SECONDS, timelineEndSeconds + CLIP_NODE_TRAILING_SECONDS)
-  const leadingSlotWidth = CLIP_NODE_LEADING_SLOT_WIDTH
   const axisInset = CLIP_NODE_AXIS_INSET
   const trailingInset = CLIP_NODE_TRAILING_INSET
-  const usableViewportWidth = Math.max(1, viewportWidth - leadingSlotWidth - axisInset - trailingInset)
+  const usableViewportWidth = Math.max(1, viewportWidth - axisInset - trailingInset)
   const pxPerSecond = usableViewportWidth / CLIP_NODE_INITIAL_VIEW_SECONDS
   const pxPerFrame = pxPerSecond / fps
   const timelineWidth = Math.max(1, Math.round(axisEndSeconds * pxPerSecond))
-  const contentWidth = Math.max(viewportWidth, leadingSlotWidth + axisInset + timelineWidth + trailingInset)
-  const timelineStart = leadingSlotWidth + axisInset
+  const contentWidth = Math.max(viewportWidth, axisInset + timelineWidth + trailingInset)
 
   return {
     viewportWidth,
@@ -76,20 +72,18 @@ export function resolveClipNodeTimelineViewport(input: {
     timelineEndFrame: Math.max(0, Math.round(axisEndSeconds * fps)),
     axisEndSeconds,
     pxPerFrame,
-    leadingSlotWidth,
     axisInset,
-    frameToPixel: (frame) => timelineStart + Math.max(0, Number(frame) || 0) * pxPerFrame,
-    pixelToFrame: (pixel) => Math.max(0, Math.round((Number(pixel) - timelineStart) / pxPerFrame)),
+    frameToPixel: (frame) => axisInset + Math.max(0, Number(frame) || 0) * pxPerFrame,
+    pixelToFrame: (pixel) => Math.max(0, Math.round((Number(pixel) - axisInset) / pxPerFrame)),
   }
 }
 
 export function resolveClipNodeTimelineLayout(timeline: TimelineState, width: number | ClipNodeTimelineViewport): ClipNodeTimelineLayout[] {
   const clips = timeline.tracks[0]?.clips ?? []
   if (typeof width !== 'number') {
-    const timelineStart = width.leadingSlotWidth + width.axisInset
     return clips.map((clip) => ({
       id: clip.id,
-      left: Math.round(width.frameToPixel(clip.startFrame) - timelineStart),
+      left: Math.round(width.frameToPixel(clip.startFrame) - width.axisInset),
       width: Math.max(4, Math.round(clipVisibleFrames(clip) * width.pxPerFrame)),
     }))
   }

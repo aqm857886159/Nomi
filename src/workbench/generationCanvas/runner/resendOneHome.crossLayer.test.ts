@@ -43,7 +43,9 @@ import { registerTaskIpcHandlers } from '../../../../electron/tasks/taskIpcHandl
 import { registerProductionRunIpc } from '../../../../electron/productionRun/productionRunIpc'
 import { setMainWindow } from '../../../../electron/appWindowRegistry'
 import { runtimeBridge } from '../../../../electron/preload/runtimeBridge'
-import { canvasRunIdFor } from '../../../../electron/productionRun/canvasShotRunIndex'
+import { canvasRunIdFor, openCanvasRuns } from '../../../../electron/productionRun/canvasShotRunIndex'
+import { markSingleShotAttention } from '../../../../electron/productionRun/singleShotRunLifecycle'
+import { jobAwaitsRetrieval } from '../../../../electron/shared/productionShotPhase'
 import type { RunCommand } from '../../../../electron/shared/contracts/productionRunTypes'
 import { confirmAndRunNode } from './generationRunController'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -116,7 +118,7 @@ it('U2：卡开着时同节点冒出一笔 B，这一次确认只算卡上那一
     // 卡开着：A 收尾了，排在后面的批次那一镜（人在批量卡上同意过的）轮到这个节点、交出去了——这就是 B。
     await canvasCore.pollCanvasShot({ projectId: PROJECT, runRecordId: 'run-a', senderId: h.senderId })
     h.consent([{ nodeId: id, runRecordId: 'run-b' }])
-    await h.submit(id, 'run-b')
+    await h.take(id, 'run-b')
     expect(h.vendor.executes).toHaveLength(2)
     return true
   }).mockImplementationOnce(async () => false)
@@ -205,4 +207,41 @@ it('放行只认清单：确认 X 后渲染层夹带 Y、不带号、编造号�
   expect(resendCards()).toHaveLength(2)
   expect(jobOf('run-y').status).toBe('submission_unknown')
   expect(h.vendor.executes).toHaveLength(3)
+})
+
+it('#189：已提交但待取回（needs_attention + output_retrieval_failed + providerTaskId）：直调无决定号被拒，点 ↑ 提示仍可免费取回，取消保持 1 笔，确认才发第 2 笔', async () => {
+  const id = addImageNode()
+  h.vendor.answer = async call => call === 1
+    ? queued('accepted-unretrieved-1')
+    : ({ id: `sync-${call}`, kind: 'text_to_image', status: 'succeeded', assets: [{ type: 'image', url: `nomi-local://asset/${PROJECT}/assets/out.png` }], raw: {} })
+  await h.submit(id, 'run-a')
+  const runId = canvasRunIdFor('run-a')
+  const seeded = h.repository.read(PROJECT, runId)!
+  markSingleShotAttention(h.repository, PROJECT, runId, seeded.jobs[0]!.jobId, { cause: new Error('download interrupted') })
+  const job = h.repository.read(PROJECT, runId)!.jobs[0]!
+  expect(job).toMatchObject({ status: 'needs_attention', errorCode: 'output_retrieval_failed', providerTaskId: 'accepted-unretrieved-1' })
+  expect(jobAwaitsRetrieval(job)).toBe(true)
+  expect(openCanvasRuns(h.root, id)).toEqual([{ runId }])
+
+  // 伪造直调 IPC（无 decisionId）必须被拒，vendor POST 保持 1。
+  await expect(runtimeBridge.tasks.canvasSubmit({
+    projectId: PROJECT, nodeId: id, runRecordId: 'forged-unretrieved', vendor: 'acme',
+    request: { kind: 'text_to_image', prompt: 'a red cube', extras: { projectId: PROJECT, nodeId: id } },
+  } as never)).rejects.toThrow(/node_generation_in_flight/)
+  expect(h.vendor.executes).toHaveLength(1)
+
+  // 点 ↑ 弹重发卡且文案明说旧单仍可免费取回；取消保持 creates=1。
+  confirm.mockImplementationOnce(async () => false)
+  await expect(confirmAndRunNode(id, { initiator: 'user' })).resolves.toBe('declined')
+  expect(resendCards()).toHaveLength(1)
+  expect(resendCards()[0]?.[0]).toMatchObject({ message: i18n.t('generationCommon.spend.resend.unretrieved') })
+  expect(h.vendor.executes).toHaveLength(1)
+  expect(openCanvasRuns(h.root, id)).toEqual([{ runId }])
+
+  // 再次点 ↑ 并确认 → 发出新单，creates=2。
+  confirm.mockImplementationOnce(async () => true)
+  await expect(confirmAndRunNode(id, { initiator: 'user' })).resolves.toBe('started')
+  expect(resendCards()).toHaveLength(2)
+  expect(h.vendor.executes).toHaveLength(2)
+  expect(useGenerationCanvasStore.getState().nodes.find(node => node.id === id)?.status).toBe('success')
 })

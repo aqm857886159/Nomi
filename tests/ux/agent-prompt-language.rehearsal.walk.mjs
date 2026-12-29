@@ -8,7 +8,7 @@
 //   # 报告写进证据目录（walkEvidenceDir，跑完打印路径）；要刷新仓库里的留档，把打印出的 <标签>.json
 //   # 拷进 docs/evidence/2026-12-13-agent-prompt-language/rehearsal/（这个启动器不收 --out）。
 //
-// 真 Electron、真设置语言切换与主进程语言同步、真 Agent lane、真 search_library 与 draft_shots 执行；
+// 真 Electron、真设置语言切换与主进程语言同步、真 Agent lane、真 search_library 与 add_shots 执行；
 // 大脑用本机回环夹具（agent-runtime-fixture.mjs），公网零出站、一分钱不花。
 // 核对两件可确定的事 + 零生成出网护栏自验：
 //   ① en 界面下发给模型的请求里没有任何写死简体中文的提示词语言要求、有英文语言规则，且工具清单含 search_library；
@@ -65,12 +65,11 @@ function installCaseFixtureBrain(fixture, caseSpec, capturedRequests) {
           return {
             type: 'tool',
             id: 'rehearsal-en-draft-1',
-            name: 'draft_shots',
+            name: 'add_shots',
             args: {
-              shots: [{
+              media: 'video', shots: [{
                 title: 'Candle Lit in Dark Room',
                 prompt: 'Macro close-up in a pitch-dark room as a wooden match ignites a single wax candle wick, warm golden flame illuminating shadows on the table, slow push-in.',
-                taskKind: 'text_to_video',
                 durationSec: 5,
               }],
             },
@@ -84,12 +83,11 @@ function installCaseFixtureBrain(fixture, caseSpec, capturedRequests) {
           return {
             type: 'tool',
             id: 'rehearsal-zh-draft-1',
-            name: 'draft_shots',
+            name: 'add_shots',
             args: {
-              shots: [{
+              media: 'video', shots: [{
                 title: '暗房点烛',
                 prompt: '昏暗静谧的房间里，一根火柴划亮后靠近蜡烛棉芯将其点燃，暖金色火苗缓缓升起照亮木桌纹理，特写慢推镜头。',
-                taskKind: 'text_to_video',
                 durationSec: 5,
               }],
             },
@@ -121,12 +119,11 @@ function installCaseFixtureBrain(fixture, caseSpec, capturedRequests) {
         return {
           type: 'tool',
           id: 'rehearsal-zh-lib-draft-1',
-          name: 'draft_shots',
+          name: 'add_shots',
           args: {
-            shots: [{
+            media: 'video', shots: [{
               title: matchedTitle,
               prompt: '昏暗温馨的房间里，铺着亚麻桌布的橡木桌上放着琥珀色玻璃大豆蜡烛，火柴触碰棉芯瞬间燃起火苗，火星慢动作散落，细烟袅袅升起，镜头缓慢升拉，背景串灯化作柔和散景。',
-              taskKind: 'text_to_video',
               durationSec: 5,
             }],
           },

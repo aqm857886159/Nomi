@@ -41,9 +41,9 @@ const BRAIN_ENDPOINT_RE = /\/(?:chat\/completions|responses|messages)$|:(?:strea
 export const LOOPBACK_DRAFT_VIDEO_MODEL = 'agnes-video-v2.0'
 
 /**
- * 在隔离 settings 目录补齐仅用于承载草稿（draft_shots）的回环图片 + 视频模型，并把它们设为工作台默认生成模型。
+ * 在隔离 settings 目录补齐仅用于承载草稿（add_shots）的回环图片 + 视频模型，并把它们设为工作台默认生成模型。
  * 这样：
- *   ① draft_shots 起草 5 秒视频镜头或图片镜头时无需启用任何真实付费生成供应商；
+ *   ① add_shots 起草 5 秒视频镜头或图片镜头时无需启用任何真实付费生成供应商；
  *   ② 回环供应商没有真实 providerReady 执行器，且主进程挂了 agent-prompt-language-guard.cjs，结构上不可能发起真生成。
  */
 export function seedLoopbackDraftOnlyGenerationModels(settingsDir) {
@@ -285,7 +285,7 @@ export async function runSinglePromptLanguageAppCase({
   const calledSearchLibrary = facts.calls.some((call) => call.name === 'search_library')
   const problems = [...guardProblems]
   if (!facts.hasSuccessfulDraft) {
-    problems.push(`本轮没有成功的 draft_shots 调用（调用次数=${facts.draftCallCount}）`)
+    problems.push(`本轮没有成功的 add_shots 调用（调用次数=${facts.draftCallCount}）`)
   }
   if (!languageVerdict.ok) {
     problems.push(languageVerdict.reason)

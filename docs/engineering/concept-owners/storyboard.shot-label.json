@@ -18,6 +18,14 @@
     {
       "path": "electron/shared/canvas/storyboardShotLabel.ts",
       "symbol": "formatStoryboardShotLabelForAgent"
+    },
+    {
+      "path": "src/workbench/generation/list/storyboardLabels.ts",
+      "symbol": "resolveDisplayShotLabel"
+    },
+    {
+      "path": "src/workbench/generation/list/CanvasListLinks.tsx",
+      "symbol": "NodeShotLabel"
     }
   ],
   "forbidden_derivations": [],

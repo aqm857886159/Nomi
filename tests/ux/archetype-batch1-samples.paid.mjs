@@ -50,7 +50,7 @@ const H3MAX = { vendorKey: 'apimart', modelKey: 'MiniMax-H3-Max' }
 const VEO = { vendorKey: 'apimart', modelKey: 'veo3.1-fast' }
 const AGNES = { vendorKey: 'agnes', modelKey: 'agnes-video-2.5' }
 // 样片写了比例 = 创作者在比例控件上手选过它：产品手选时同时写「明确选过」标记（NodeParameterControls.tsx 的比例控件，
-// 键名在 nodes/aspectExplicit.ts），连线 / 切方式时 videoAspectSeed 才不重铺。这里照产品的手势一并写上，不靠每一发各自记得：
+// 键名在 electron/shared/canvas/aspectExplicit.ts），连线 / 切方式时 videoAspectSeed 才不重铺。这里照产品的手势一并写上，不靠每一发各自记得：
 // 以前只有 C、D 手写了标记，A2 漏了——#1621（视频编辑未明确选过比例时跟随源视频）之后，连线那一刻 16:9 被清掉，花钱前核对拦下。
 const metaOf = (model, archetypeId, modeId, params) => ({
   modelKey: model.modelKey, modelVendor: model.vendorKey, vendor: model.vendorKey, archetype: { id: archetypeId, modeId }, ...params,

@@ -9,6 +9,7 @@ import { renderPriceTable } from './prices.mjs'
 import { LIVE_DEMO_ENTRY } from '../check-site-live-demos.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument, renderDownloadOptions } from './shell.mjs'
 import { pageCss } from './styles.mjs'
+import { compareEntry, lessonEntry } from './watch-pages.mjs'
 
 // 首页：A 稿「片场暗房」（D-1207-site-style-a）。顺序是 首屏 → 宣传片位 → 01 价格 → 02 是你的 → 03 好用 → 下载 → 社区。
 // 首页上的每句话、每个数字都要在事实卡（nomi_growth/video/2026-12-06-film-facts.md）或仓库真源里找得到出处，
@@ -99,7 +100,6 @@ function renderPrice(content, locale) {
   return `<section class="block" id="price" aria-labelledby="price-title">
   <div class="wrap pair">
     <div class="pair-copy stack">
-      <p class="section-label">${escapeText(price.label)}</p>
       <h2 id="price-title">${lines(price.titleLines)}</h2>
       <p class="body">${escapeText(price.body)}</p>
     </div>
@@ -119,7 +119,6 @@ function renderYours(content, shared, locale) {
   return `<section class="block" id="open" aria-labelledby="open-title">
   <div class="wrap">
     <div class="stack section-head">
-      <p class="section-label">${escapeText(yours.label)}</p>
       <h2 id="open-title">${lines(yours.titleLines)}</h2>
       <p class="body">${escapeText(yours.body)}</p>
     </div>
@@ -135,7 +134,6 @@ function renderFlow(content, locale) {
   return `<section class="block" id="features" aria-labelledby="features-title">
   <div class="wrap">
     <div class="stack section-head">
-      <p class="section-label">${escapeText(flow.label)}</p>
       <h2 id="features-title">${lines(flow.titleLines)}</h2>
       <p class="body">${escapeText(flow.body)}</p>
     </div>
@@ -212,12 +210,12 @@ function renderQuickstartMain(content, shared, version) {
       ${route.link ? `<a href="${escapeAttr(localizedPath(locale, route.link))}">${escapeText(route.linkLabel)} →</a>` : ''}
     </article>`).join('\n')
   const gotchas = q.gotchas.map((item) => `<details id="stuck-${escapeAttr(item.id)}"><summary>${escapeText(item.title)}</summary><p>${escapeText(item.body)}</p></details>`).join('')
-  const next = q.next.map((item) => `<a class="button quiet" href="${escapeAttr(localizedPath(locale, item.path))}">${escapeText(item.label)}</a>`).join('')
+  // 分镜课和对比总表只有中英两版，日文上手页不接。
+  const entries = locale === 'ja' ? [] : [lessonEntry(locale), compareEntry(locale)].filter(Boolean)
+  const next = [...q.next, ...entries].map((item) => `<a class="button quiet" href="${escapeAttr(localizedPath(locale, item.path))}">${escapeText(item.label)}</a>`).join('')
   return `<section class="qs-hero">
   <div class="wrap">
-    <p class="eyebrow">${escapeText(q.eyebrow)}</p>
     <h1 class="display"><span>${escapeText(q.titleLead)}</span> <em>${escapeText(q.titleEmphasis)}</em></h1>
-    <p class="lede">${escapeText(q.lede)}</p>
   </div>
 </section>
 <section class="block qs-steps">
@@ -271,7 +269,7 @@ function renderPage(locale, runtimeFacts, pageKey) {
         renderPrice(content, locale),
         renderYours(content, runtimeFacts, locale),
         renderFlow(content, locale),
-        renderDownloadBand(locale, { id: 'download' }),
+        renderDownloadBand(locale, { id: 'download', titleLines: content.hero.titleLines }),
         renderCommunity(content, runtimeFacts, locale),
       ].join('\n')
     : renderQuickstartMain(content, runtimeFacts, runtimeFacts.version)

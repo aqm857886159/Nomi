@@ -6,6 +6,7 @@ import {
   inferTargetSurfaceForTool,
   projectForModel,
   sanitizeCapabilityErrorText,
+  toolFailureAdvice,
 } from "./capabilityErrorProjection";
 import { buildToolErrorOutcome } from "../../capabilityCore/mcpToolErrorResults";
 import { TIMELINE_TOOLS } from "../timeline/timelineTools";
@@ -61,6 +62,12 @@ describe("capabilityErrorProjection (single owner for model semantics & MCP proj
     });
     expect(unknown.code).toBe("completely_unknown_domain_error");
     expect(unknown.recoveryAction).toBe("feedback");
+  });
+
+  it("keeps '不要重复提交' verbatim for paid tools with ambiguous/unknown outcome", () => {
+    expect(toolFailureAdvice("generation_execution_failed", {}, "zh-CN", "generate").nextAction).toContain("不要重复提交");
+    expect(toolFailureAdvice("completely_unknown_domain_error", {}, "zh-CN", "generate").nextAction).toContain("不要重复提交");
+    expect(buildToolErrorOutcome("generate", Object.assign(new Error("x"), { code: "capability_receipt_unresolved" }), "zh-CN").text).toContain("不要重复提交");
   });
 
   it("guides document_position_unavailable toward a fresh selection without widening edits", () => {

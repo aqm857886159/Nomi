@@ -28,6 +28,15 @@ export function projectsRootFromEnvironment(): string | null {
   return String(process.env[PROJECT_ROOT_ENV] || "").trim() || null;
 }
 
+/** 只给原生另存对话框提供起始目录。系统没有登记下载文件夹时，Electron 允许只传文件名。 */
+export function downloadsDialogDirectory(): string {
+  try {
+    return app.getPath("downloads");
+  } catch {
+    return "";
+  }
+}
+
 export function getProjectLocationState(): ProjectLocationState {
   const configured = projectsRootFromEnvironment();
   if (configured) return { path: configured, source: "environment" };
@@ -83,10 +92,3 @@ export function readJson<T>(filePath: string, fallback: T): T {
   }
 }
 
-export function readText(filePath: string): string {
-  try {
-    return fs.readFileSync(filePath, "utf8");
-  } catch {
-    return "";
-  }
-}

@@ -68,4 +68,28 @@ describe('openNodeModelPickerWhenReady', () => {
     await expect(openNodeModelPickerWhenReady('far', { focus: vi.fn(), waitFrame: async () => undefined, maxAttempts: 4 })).resolves.toBe(false)
     expect(click).not.toHaveBeenCalled()
   })
+
+  it.each(['卸载', '换镜头', '切回画布'])('等待列表选项时%s，不能再点原镜头或背后的画布', async transition => {
+    const detail = document.body.appendChild(document.createElement('section'))
+    detail.setAttribute('data-list-detail', '')
+    detail.dataset.nodeId = 'n1'
+    const source = detail.appendChild(document.createElement('div'))
+    const composer = detail.appendChild(document.createElement('div'))
+    composer.setAttribute('data-inspector-composer', '')
+    const focus = vi.fn()
+    const click = vi.fn()
+    const waitFrame = vi.fn(async () => {
+      const picker = composer.appendChild(document.createElement('button'))
+      picker.setAttribute('aria-label', i18n.t('generationCommon.parameters.model'))
+      picker.scrollIntoView = () => undefined
+      picker.addEventListener('click', click)
+      if (transition === '卸载') source.remove()
+      if (transition === '换镜头') detail.dataset.nodeId = 'n2'
+      if (transition === '切回画布') detail.setAttribute('inert', '')
+    })
+    await expect(openNodeModelPickerWhenReady('n1', { source, focus, waitFrame, maxAttempts: 3 })).resolves.toBe(false)
+    expect(waitFrame).toHaveBeenCalledTimes(1)
+    expect(focus).not.toHaveBeenCalled()
+    expect(click).not.toHaveBeenCalled()
+  })
 })

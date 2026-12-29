@@ -4,7 +4,7 @@
 //
 // 2026-09-21 那轮实测里，23 次失败是「域里写了一句可行动的话，被兜底吃掉换成『提交结果可能未知』」。
 // 修完之后 2026-09-22 复跑（run2），**同一个形状又出现 6 次**——只是这次兜底说了实话
-// （「draft_shots failed inside Nomi」）。逐条复现拿到的真异常里，5 次是同一句：
+// （「add_shots failed inside Nomi」）。逐条复现拿到的真异常里，5 次是同一句：
 // 「没有配置可用的视频/图片模型。请在设置里选一个默认…或者在这次调用里直接点名…」——
 // 一句模型改一次就能对的话，住在**第三份**没人管的 `throw new Error(...)` 里。
 //
@@ -20,13 +20,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-/** 扫描范围：模型可见的生成动词（draft_shots / generate / check_job / cancel_job）会走到的域文件。 */
+/** 扫描范围：模型可见的生成动词（add_shots / generate / check_job / cancel_job）会走到的域文件。 */
 const SCANNED = [
   'electron/capabilityCore/mcpGenerationTools.ts',
+  'electron/capabilityCore/mcpGenerationPlanning.ts',
   'electron/capabilityCore/generationDraftAdmission.ts',
   'electron/capabilityCore/generationPlanPatch.ts',
   'electron/capabilityCore/mcpGenerationMultiShot.ts',
   'electron/capabilityCore/generationDocumentPlan.ts',
+  'electron/capabilityCore/generationDocumentPlanPatch.ts',
   'electron/capabilityCore/mcpGenerationVideoResolve.ts',
   'electron/capabilityCore/semanticGenerationCandidate.ts',
   'electron/capabilityCore/generationTransportAdapters.ts',
@@ -39,6 +41,8 @@ const SCANNED = [
 const NOT_A_MODEL_REFUSAL: ReadonlyMap<string, string> = new Map([
   ['storyboard_renderer_required', '宿主状态：分镜渲染层没接上。模型改不了，也不该知道我们内部接没接上。'],
   ['storyboard_design_save_rejected', '协议收据不符：渲染层回的存盘回执和我们发的对不上。这是我们两侧的账，不是模型的入参。'],
+  ['storyboard_design_read_rejected', '协议收据不符：渲染层回的分镜快照和请求的方案号对不上。这是我们两侧的账，不是模型的入参。'],
+  ['storyboard_document_required', '宿主状态：文稿方案缺绑定文档号，无法扩展分镜。模型没有可改的字段。'],
   ['storyboard_presentation_receipt_mismatch', '同上，展示回执那一半。'],
   ['storyboard_reference_preview_unavailable', '宿主状态：参考图预览这一刻拿不到。模型没有可改的字段。'],
   ['A verified project lease is required', '程序员错误：装配时没把租约递进来。模型无从参与。'],

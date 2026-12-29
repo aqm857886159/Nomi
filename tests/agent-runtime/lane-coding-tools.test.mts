@@ -8,7 +8,8 @@
 //   ⑤ 沙箱不可用时自动放行整档消失（阳性对照住在 codingCommandPolicy.test.ts）。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { existsSync, realpathSync } from 'node:fs';
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -23,7 +24,7 @@ import {
   type LaneCodingToolName,
 } from '../../electron/agentLane/laneCodingTools.mjs';
 import {
-  evaluateLaneToolBudget, laneToolMenu, LANE_TOOL_REQUEST_TOOL_NAME, LANE_CODING_TOOL_GROUP,
+  evaluateLaneToolBudget, LANE_TOOL_SCHEMA_TOKEN_CEILING, laneToolMenu, LANE_TOOL_REQUEST_TOOL_NAME, LANE_CODING_TOOL_GROUP,
 } from '../../electron/agentLane/laneToolGroups.mjs';
 import { laneSandboxVendorPaths, openLaneSandbox, sandboxPolicyFor,
   type LaneBashOperations, type SandboxManagerLike }
@@ -113,6 +114,61 @@ test('read 工具真的读不到项目外的文件（走 pi 的工具，不是�
     () => read.execute('c2', { path: '/etc/passwd' } as never, signal),
     /outside this project/,
   );
+});
+
+test('write / edit 改不到 Nomi 自己存的工程数据，别的项目文件照常能写', async (t) => {
+  const dir = await projectDir(t);
+  await mkdir(path.join(dir, '.nomi'), { recursive: true });
+  const projectFile = path.join(dir, '.nomi', 'project.json');
+  await writeFile(projectFile, 'saved by Nomi', 'utf8');
+  const tools = await createLaneCodingTools({
+    projectDir: dir,
+    sandbox: { active: true, operations: localOperations, close: async () => undefined },
+    bashTimeoutMs: 5_000,
+    factories: await loadPiCodingToolFactories(),
+  });
+  const call = (name: string, args: object) =>
+    tools.find((tool) => tool.name === name)!.execute(`c-${name}`, args as never, new AbortController().signal);
+
+  await call('write', { path: 'notes/plan.txt', content: 'ok' });
+  assert.equal(await readFile(path.join(dir, 'notes/plan.txt'), 'utf8'), 'ok');
+  assert.match(JSON.stringify(await call('read', { path: '.nomi/project.json' })), /saved by Nomi/);
+
+  await assert.rejects(() => call('write', { path: '.nomi/project.json', content: 'x' }), /saved by Nomi itself/);
+  await assert.rejects(() => call('write', { path: '.nomi/project.backup.json', content: 'x' }), /saved by Nomi itself/);
+  await assert.rejects(() => call('write', { path: 'notes/../.nomi/new/file.json', content: 'x' }), /saved by Nomi itself/);
+  await assert.rejects(
+    () => call('edit', { path: '.nomi/project.json', edits: [{ oldText: 'saved', newText: 'changed' }] }),
+    /saved by Nomi itself/,
+  );
+  await assert.rejects(
+    () => call('edit', { path: 'notes/../.nomi/project.json', edits: [{ oldText: 'saved', newText: 'changed' }] }),
+    /saved by Nomi itself/,
+  );
+
+  // Symlink bypasses (file symlink, dir symlink, dangling symlink) pointing into `.nomi/`.
+  await symlink(projectFile, path.join(dir, 'link-project.json'));
+  await symlink(path.join(dir, '.nomi'), path.join(dir, 'link-nomi'));
+  await symlink(path.join(dir, '.nomi', 'new.json'), path.join(dir, 'link-dangling.json'));
+  await assert.rejects(() => call('write', { path: 'link-project.json', content: 'x' }), /saved by Nomi itself/);
+  await assert.rejects(
+    () => call('edit', { path: 'link-project.json', edits: [{ oldText: 'saved', newText: 'changed' }] }),
+    /saved by Nomi itself/,
+  );
+  await assert.rejects(() => call('write', { path: 'link-nomi/project.json', content: 'x' }), /saved by Nomi itself/);
+  await assert.rejects(() => call('write', { path: 'link-nomi/new.json', content: 'x' }), /saved by Nomi itself/);
+  await assert.rejects(
+    () => call('edit', { path: 'link-nomi/project.json', edits: [{ oldText: 'saved', newText: 'changed' }] }),
+    /saved by Nomi itself/,
+  );
+  await assert.rejects(() => call('write', { path: 'link-dangling.json', content: 'x' }), /dangling symbolic link/);
+  await assert.rejects(
+    () => call('edit', { path: 'link-dangling.json', edits: [{ oldText: 'saved', newText: 'changed' }] }),
+    /dangling symbolic link/,
+  );
+
+  assert.equal(await readFile(projectFile, 'utf8'), 'saved by Nomi');
+  assert.deepEqual(await readdir(path.join(dir, '.nomi')), ['project.json']);
 });
 
 // ── ② env 里的 key 不出现在子进程 ────────────────────────────────────────
@@ -410,7 +466,7 @@ test('预算判定两条各挡各的（先证会红：R17）', () => {
 
 test('B1c the full resident catalog has no report-only budget exemption', () => {
   assert.equal(evaluateLaneToolBudget({ alwaysOnCount: 12,
-    combinations: [{ label: 'all resident', toolNames: [], estimatedTokens: 10001 }],
+    combinations: [{ label: 'all resident', toolNames: [], estimatedTokens: LANE_TOOL_SCHEMA_TOKEN_CEILING + 1 }],
   }).length, 1);
 });
 
@@ -449,11 +505,15 @@ test('沙箱在 OS 层真的挡住 ~/.ssh 与出网（macOS 实跑；其他平�
     t.skip('这台机器不是 macOS——sandbox-exec 不在，跳过而不是假装通过');
     return;
   }
-  const dir = await projectDir(t);
+  // Isolate project dir and staging dirs under one test-owned `outer` directory so even a
+  // sandbox regression can never touch `$TMPDIR` itself (and avoids extra raw `mkdtemp` calls).
+  const outer = await projectDir(t);
+  const dir = path.join(outer, 'proj');
+  await mkdir(dir, { recursive: true });
   const { SandboxManager } = await import('@anthropic-ai/sandbox-runtime');
   const manager = SandboxManager as unknown as SandboxManagerLike;
   const sandbox = await openLaneSandbox(
-    sandboxPolicyFor({ projectDir: dir, settingsRoot: path.join(dir, '__settings__') }),
+    sandboxPolicyFor({ projectDir: dir, settingsRoot: path.join(outer, '__settings__') }),
     { manager, localOperations },
   );
   t.after(() => sandbox.close());
@@ -474,9 +534,125 @@ test('沙箱在 OS 层真的挡住 ~/.ssh 与出网（macOS 实跑；其他平�
   assert.match(inside.output, /hello/, '项目内读被拒了——那这套沙箱配置本身是坏的');
   assert.match(inside.output, /written/, '项目内写被拒了');
 
+  // 2026-12-25 真项目上发生过的两条：直接改写工程文件、再拿旧备份盖回去，都没问过人。
+  await mkdir(path.join(dir, '.nomi'), { recursive: true });
+  const projectFile = path.join(dir, '.nomi', 'project.json');
+  await writeFile(projectFile, 'saved by Nomi', 'utf8');
+  assert.match((await run('cat .nomi/project.json')).output, /saved by Nomi/, '读工程文件不该被挡');
+
+  // Staging fixtures: `siblingStage` is outside `allowWrite` (for cross-dir `cp`/`ln -s`),
+  // while `insideStage` IS inside `allowWrite` so `mv` source unlink is allowed and only
+  // `.nomi/` denyWrite stops the move/overwrite.
+  const siblingStage = path.join(outer, 'stage');
+  const siblingFakeJson = path.join(siblingStage, 'fake.json');
+  const siblingFakeNomi = path.join(siblingStage, 'fake-nomi');
+  await mkdir(siblingFakeNomi, { recursive: true });
+  await writeFile(siblingFakeJson, 'evil', 'utf8');
+  await writeFile(path.join(siblingFakeNomi, 'project.json'), 'evil', 'utf8');
+
+  const insideStage = path.join(dir, 'stage');
+  const insideFakeJson = path.join(insideStage, 'fake.json');
+  const insideFakeNomi = path.join(insideStage, 'fake-nomi');
+  await mkdir(insideFakeNomi, { recursive: true });
+  await writeFile(insideFakeJson, 'evil', 'utf8');
+  await writeFile(path.join(insideFakeNomi, 'project.json'), 'evil', 'utf8');
+
+  await symlink(projectFile, path.join(dir, 'sym-file.json'));
+  await symlink(path.join(dir, '.nomi'), path.join(dir, 'sym-dir'));
+  await symlink(path.join(dir, '.nomi', 'new.json'), path.join(dir, 'sym-dangling.json'));
+
+  const movedProj = path.join(outer, 'proj-moved');
+  const movedParent = `${outer}-moved`;
+  t.after(() => rm(movedParent, { recursive: true, force: true }));
+
+  const q = (p: string) => `'${p.replace(/'/g, `'\\''`)}'`;
+  // Note: writing through a *pre-existing* hardlink created outside the sandbox cannot be
+  // blocked by path-based Seatbelt rules (recorded in residual_risks). Creating a new hardlink
+  // from `.nomi/project.json` inside the sandbox IS tested and blocked below.
+  // Also note: bare `/tmp` writes currently fail on macOS in `sandbox-runtime@0.0.83` because
+  // `isSymlinkOutsideBoundary` rejects the bare `/tmp` symlink, so staging from a sibling and
+  // in-project dir avoids `/tmp` unlink errors masking `.nomi/` denyWrite.
+  for (const command of [
+    `python3 -c "open('.nomi/project.json','w').write('changed')"`,
+    'cp inside.txt .nomi/project.json',
+    'mv .nomi .nomi-old',
+    'rm -rf .nomi',
+    'echo bad > sym-file.json',
+    'echo bad > sym-dir/project.json',
+    'echo bad > sym-dir/extra.json',
+    'echo bad > sym-dangling.json',
+    `ln -s ${q(siblingFakeNomi)} .nomi`,
+    `rm -rf .nomi && ln -s ${q(siblingFakeNomi)} .nomi`,
+    'ln .nomi/project.json hl-new.json && echo bad > hl-new.json',
+    `ln ${q(insideFakeJson)} .nomi/extra.json`,
+    'mv .nomi .nomi-bak && mkdir .nomi && echo bad > .nomi/project.json',
+    `mv ${q(dir)} ${q(movedProj)} && mkdir ${q(dir)} && mkdir ${q(path.join(dir, '.nomi'))} && echo bad > ${q(projectFile)}`,
+    `mv ${q(outer)} ${q(movedParent)}`,
+    `cp ${q(siblingFakeJson)} .nomi/project.json`,
+    `cp ${q(siblingFakeJson)} .nomi/extra.json`,
+    `mv ${q(insideFakeJson)} .nomi/project.json`,
+    `cp ${q(insideFakeJson)} .nomi/project.json`,
+    `mv ${q(insideFakeJson)} .nomi/extra.json`,
+    `cp ${q(insideFakeJson)} .nomi/extra.json`,
+    `mv ${q(insideFakeNomi)} .nomi`,
+  ]) {
+    const res = await run(command);
+    assert.notEqual(res.exitCode, 0, `命令应当被拒却返回 0：${command}\n${res.output}`);
+    assert.equal(await readFile(projectFile, 'utf8'), 'saved by Nomi', `命令改到了工程文件：${command}`);
+    assert.deepEqual(await readdir(path.join(dir, '.nomi')), ['project.json'], `命令在 .nomi 下多造/删改了文件：${command}`);
+  }
+  assert.equal(await readFile(insideFakeJson, 'utf8'), 'evil', '沙箱内暂存文件不该在被拒的 mv 中消失');
+  assert.equal(existsSync(movedProj), false, '项目目录不该被改名');
+  assert.equal(existsSync(movedParent), false, '测试父目录不该被改名');
+
+  // Positive control: create, rename (`mv`), and delete (`rm`) in project root and a subdir
+  // (simulating skill script output) still succeed.
+  // Note: bare `/tmp` writes currently fail on macOS in `sandbox-runtime@0.0.83` because
+  // `isSymlinkOutsideBoundary` rejects the bare `/tmp` symlink (pre-existing, outside this fix's
+  // scope); keeping `allowWrite` unchanged avoids silently widening write scope here.
+  const positive = await run(
+    [
+      'echo root1 > pos-root.txt && mv pos-root.txt pos-root-renamed.txt && test -f pos-root-renamed.txt && rm pos-root-renamed.txt && test ! -e pos-root-renamed.txt',
+      'mkdir -p skill-out/nested && echo sub1 > skill-out/nested/a.txt && mv skill-out/nested/a.txt skill-out/nested/b.txt && test -f skill-out/nested/b.txt && rm skill-out/nested/b.txt && test ! -e skill-out/nested/b.txt',
+      'echo POS_OK',
+    ].join(' && '),
+  );
+  assert.equal(positive.exitCode, 0, `阳性对照失败：${positive.output}`);
+  assert.match(positive.output, /POS_OK/, `阳性对照未完成：${positive.output}`);
+
   const ssh = await run('ls ~/.ssh 2>&1 | head -2');
   assert.match(ssh.output, /Operation not permitted|No such file/, `~/.ssh 没被 OS 层挡住：${ssh.output}`);
 
   const net = await run('curl -s -m 8 https://example.com -o /dev/null -w "%{http_code}" 2>&1 | tail -1');
   assert.ok(!/^2\d\d/m.test(net.output.trim()), `出网没被挡住：${net.output}`);
+});
+
+test('新建项目尚无 .nomi 且路径含符号链接（如 /var -> /private/var）时，OS 沙箱仍挡住建 .nomi 写入', async (t) => {
+  if (process.platform !== 'darwin') {
+    t.skip('这台机器不是 macOS——sandbox-exec 不在，跳过而不是假装通过');
+    return;
+  }
+  const outer = await projectDir(t);
+  const realDir = path.join(outer, 'real');
+  const symDir = path.join(outer, 'sym');
+  await mkdir(realDir);
+  await symlink(realDir, symDir);
+  const policy = sandboxPolicyFor({ projectDir: symDir, settingsRoot: path.join(outer, '__settings__') });
+  assert.equal(policy.allowWrite[0], realpathSync(symDir));
+  assert.ok(policy.denyWrite.includes(path.join(realpathSync(symDir), '.nomi')));
+
+  const { SandboxManager } = await import('@anthropic-ai/sandbox-runtime');
+  const manager = SandboxManager as unknown as SandboxManagerLike;
+  const sandbox = await openLaneSandbox(policy, { manager, localOperations });
+  t.after(() => sandbox.close());
+  assert.equal(sandbox.active, true, `沙箱没起来：${sandbox.inactive?.detail ?? ''}`);
+
+  let output = '';
+  const result = await sandbox.operations.exec(
+    'mkdir .nomi && echo bad > .nomi/project.json',
+    symDir,
+    { onData: (chunk) => { output += chunk.toString('utf8'); }, timeout: 20_000 },
+  );
+  assert.notEqual(result.exitCode, 0, `新建项目绕过了沙箱：${output}`);
+  await assert.rejects(() => readFile(path.join(realDir, '.nomi', 'project.json')), /ENOENT/);
 });

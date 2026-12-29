@@ -79,6 +79,54 @@ async function run(p: { modelId: string; modeId: string; mode: string; params?: 
   return record.request.body as Body;
 }
 
+describe("APIMart GPT 改图的自动比例按第一张实际发送的参考图选档", () => {
+  it.each([["apimart", "4:5"], ["apimart--mini", "4:5"], ["kie", "auto"]])("同模型切换连接 %s → %s", (modelVendor, expected) => {
+    const shot = createGenerationNode({ id: "edit", kind: "image", prompt: "改成日落" });
+    shot.meta = { modelVendor, modelKey: "gpt-image-2", archetype: { id: "gpt-image-2", modeId: "i2i" }, aspect_ratio: "auto" };
+    const source = createGenerationNode({ id: "original", kind: "image", prompt: "" });
+    const url = "nomi-local://asset/project/assets/imported/photo.png";
+    source.result = { id: "photo", type: "image", url, createdAt: 0 };
+    source.meta = { imageWidth: 800, imageHeight: 1000 };
+    const { request } = buildCatalogTaskRequest(shot, {
+      references: { referenceImages: [url] },
+      referenceContext: { nodes: [source, shot] },
+    });
+    expect(request.extras?.aspect_ratio).toBe(expected);
+  });
+
+  it.each([
+    ["gpt-image-2", 720, 1280, "9:16"],
+    ["gpt-image-2.5-flare", 1360, 768, "16:9"],
+    ["gpt-image-2.5-sunburst", 768, 768, "1:1"],
+    ["gpt-image-2.6-flare", 4000, 640, "3:1"],
+    ["gpt-image-2.6-sunburst", 400, 2300, "1:3"],
+    ["gpt-image-2", 810, 1060, "3:4"],
+    ["gpt-image-2", 0, 1200, undefined],
+    ["gpt-image-2.5-flare", 720, 1280, "4:3", "4:3"],
+    ["gpt-image-2", 720, 1280, "16:9", "16:9"],
+  ] as const)("%s 输入 %d×%d → %s", async (modelKey, width, height, expected, manual?: string) => {
+    const shot = createGenerationNode({ id: "edit", kind: "image", prompt: "改成日落" });
+    const key = modelKey === "gpt-image-2" ? "aspect_ratio" : "size";
+    shot.meta = { modelVendor: "apimart", modelKey, archetype: { id: modelKey, modeId: "i2i" }, [key]: manual ?? "auto" };
+    const sources = [IMG_A, IMG_B].map((url, index) => {
+      const node = createGenerationNode({ id: "source-" + index, kind: "image", prompt: "" });
+      node.result = { id: node.id, type: "image", url, createdAt: 0 };
+      node.meta = { imageWidth: index ? 1600 : width, imageHeight: index ? 900 : height };
+      return node;
+    });
+    const edges = sources.map(({ id }, order) => ({ id, source: id, target: shot.id, mode: "reference" as const, order }));
+    const graph = { nodes: [shot, ...sources.reverse()], edges: edges.reverse() };
+    const references = resolveGenerationReferences(shot, graph);
+    const { request } = buildCatalogTaskRequest(shot, { references, referenceContext: graph });
+    const record = await driveEngineA(capture, { vendorKey: "apimart", kind: request.kind, prompt: request.prompt, extras: request.extras ?? {} });
+    const body = record.request?.body as Body;
+    expect(body, JSON.stringify(record.failure)).toMatchObject({ model: modelKey, image_urls: [IMG_A, IMG_B], resolution: "1k" });
+    if (expected) expect(body.size).toBe(expected);
+    else expect(body).not.toHaveProperty("size");
+    expect(shot.meta[key]).toBe(manual ?? "auto");
+  });
+});
+
 it.each([
   { mode: "std", audio: false },
   { mode: "pro", audio: true },

@@ -60,6 +60,12 @@ function mergeKeyed(
 
 type EdgeRecord = { id: string; source: string; target: string; mode?: string }
 
+type Link = { id: string; source?: unknown; target?: unknown; mode?: unknown }
+
+export function sameExternalLink(left: Link | undefined, right: Link): boolean {
+  return left !== undefined && left.source === right.source && left.target === right.target && (left.mode ?? 'reference') === (right.mode ?? 'reference')
+}
+
 export function mergeExternalCanvasWrite<T extends CanvasDocLike>(input: Readonly<{
   base: CanvasDocLike
   next: CanvasDocLike
@@ -68,7 +74,7 @@ export function mergeExternalCanvasWrite<T extends CanvasDocLike>(input: Readonl
   onRejectedEdges?: (rejected: readonly RejectedEdge[]) => void
   /**
    * 外部新增、且过了连线总闸的边——也就是这次写入里真正「连了线」的那几条（已在画布上没动过的旧边、明确标成「放回」的边都不算）。
-   * 渲染层据此对目标节点做「连线手势之后跟着变的东西」（store/canvasConnectDerivations）；盘上外部写不传它。
+   * 渲染层与盘上项目都只对这批边的目标重算视频画幅。
    */
   onAdmittedEdges?: (admitted: readonly EdgeRecord[]) => void
   /** 撤销 / 放回：这些边是把原来就有的边放回来（恢复语义，与 UI 的 restoreGraph 一致），不当「外部新增」过闸。 */
@@ -84,12 +90,11 @@ export function mergeExternalCanvasWrite<T extends CanvasDocLike>(input: Readonl
   // 「已知旧边」= 当前画布上已有、且端点和语义没被这次外部写入改动的边（老项目里的老非法边不删，只是不再能新建），
   // 加上明确标成「放回」的边。同 id 但端点 / mode 被改了的边是外部新造的连接，必须重新过闸。
   const currentById = new Map(current.edges.filter(isKeyed).map((edge) => [edge.id, edge]))
-  const sameLink = (left: Keyed, right: Keyed) => left.source === right.source && left.target === right.target && (left.mode ?? 'reference') === (right.mode ?? 'reference')
   const known = new Set<string>(input.restoredEdgeIds ?? [])
   for (const edge of connected) {
     if (!isKeyed(edge)) continue
     const live = currentById.get(edge.id)
-    if (live && sameLink(live, edge)) known.add(edge.id)
+    if (sameExternalLink(live, edge)) known.add(edge.id)
   }
   const verdict = admitNewEdges({
     nodes: nodes.filter(isKeyed) as unknown as (EdgeEndpoint & { id: string })[],

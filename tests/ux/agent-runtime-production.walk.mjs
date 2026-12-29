@@ -59,10 +59,9 @@ try {
   const planner = walk.fixture.expectText({
     label: 'inline storyboard planner inherits the creation thread',
     match: (body) => flattenRequestText(body).includes('F_INLINE_STORY') && !hasToolResult(body, PLAN_CALL),
-    reply: { type: 'tool', id: PLAN_CALL, name: 'draft_shots', args: {
-      shots: [{ title: 'F镜头', taskKind: 'text_to_image',
-        model: FIXTURE_IMAGE_HANDLE, modeId: 't2i', parameters: { size: '1024x1024' },
-        prompt: '正面中景，红色杯子放在白桌中央。' }],
+    reply: { type: 'tool', id: PLAN_CALL, name: 'add_shots', args: {
+      media: 'image', model: FIXTURE_IMAGE_HANDLE, modeId: 't2i', options: [{ name: 'size', value: '1024x1024' }],
+      shots: [{ title: 'F镜头', prompt: '正面中景，红色杯子放在白桌中央。' }],
     } },
   })
   const plannerDone = walk.fixture.expectText({
@@ -119,10 +118,10 @@ try {
   await waitForV4TurnIdle(win, { panel: CREATION_PANEL,
     settledBy: win.locator(CREATION_PANEL).getByText('F_PLAN_DONE：请先审阅，再落到画布。', { exact: true }) })
   const planReceipt = win.locator(`${CREATION_PANEL} ${TOOL_RECEIPT}`).last()
+  await expect(planReceipt).toContainText('添加镜头卡')
+  await expect(planReceipt).toContainText('只新增镜头卡，不生成素材')
   await expect(planReceipt, 'Saving an uncommitted storyboard must not claim canvas cards were created')
-    .toContainText('起草镜头卡')
-  await expect(planReceipt).toContainText('起草或修改镜头卡，本身不生成')
-  await expect(planReceipt).not.toContainText('把镜头卡写入当前画布')
+    .not.toContainText('画布')
   await walk.snap('inline-plan-awaits-human')
 
   // v5 执行面：没有「确认落画布」——进分镜页，footer「生成未生成的 N 镜」按需 materialize + 批量。

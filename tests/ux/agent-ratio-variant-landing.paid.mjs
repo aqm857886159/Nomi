@@ -12,12 +12,12 @@
 // 「最便宜的变体」按档案顺序取 Mini——**跑之前请协调核对这一档**；脚本不读价目、不写金额）。
 //
 // 起草不调真文本模型：Agent 的大脑选仓库的 loopback 夹具（agent-runtime-fixture.mjs，「Fixture 文本」），它按剧本只回一次
-// `draft_shots`（就是真模型会发的那个宿主入口），再回一句话收尾——省钱，也不赌模型这次写没写对。宿主、Run、落地线、画布、
+// `add_shots`（就是真模型会发的那个宿主入口），再回一句话收尾——省钱，也不赌模型这次写没写对。宿主、Run、落地线、画布、
 // 节点路派发全是真的；只有媒体走真 APIMart。用环境变量里的 key 接入时，接入页会真调一次文本模型验证 key（几个 token，
 // 与真人第一次接入一样，openPaidWalk 记进报告）。
 //
 // 步骤：
-//   ① Agent 起草 1 镜（draft_shots：Seedance 2.0 / Mini / aspectRatio 9:16 / 4 秒 / 480p / 无音频，先别生成）；
+//   ① Agent 起草 1 镜（add_shots：Seedance 2.0 / Mini / aspectRatio 9:16 / 4 秒 / 480p / 无音频，先别生成）；
 //   ② 核宿主 Run 里的候选 = 这一档（Agent 定的）；核落地节点 meta = 这一档（节点上的）；
 //   ③ 打开节点（选中 → 生成框挂载），再核一遍 meta 没被改；切英文、重开窗口、再打开一次，再核一遍；zh / en 各留截图；
 //   ④ 花钱前核对：Run 还是草稿、没有任务、闸没记到任何视频创建请求；任何一项不成立就停（一分钱没花）；
@@ -32,6 +32,7 @@
 //
 // 凭据与护栏：全部走 tests/ux/_paidRun.mjs 的 openPaidWalk（CI 拒跑、没有 NOMI_SPEND_OK=1 拒跑、构建产物过期拒跑、隔离资料目录、
 // 出网只放行授权供应商、跑完删凭据副本）；key 只从环境变量读，不进报告 / 日志 / 截图。
+import { operationIdOf } from './full-walk/brain.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -55,16 +56,10 @@ const VIDEO_LANDS_MS = stationTimeout({ turns: 4 })
 const ASK = 'S_RATIO_VARIANT_DRAFT：起草一个竖屏视频镜头，先别生成。'
 const DRAFT_CALL = 's-ratio-variant-draft-1'
 const DRAFT_ARGS = {
-  shots: [{
-    title: '雨后窄巷',
-    prompt: '雨后的窄巷，石板路反着光，镜头缓慢上摇，竖构图',
-    model: `${SHOT.modelKey}@${SHOT.vendorKey}`,
-    variantId: SHOT.variantId,
-    modeId: SHOT.modeId,
-    aspectRatio: SHOT.aspect,
-    durationSec: SHOT.durationSec,
-    parameters: { resolution: SHOT.resolution, generate_audio: SHOT.generateAudio },
-  }],
+  media: 'video', model: `${SHOT.modelKey}@${SHOT.vendorKey}`,
+  variantId: SHOT.variantId, modeId: SHOT.modeId, aspectRatio: SHOT.aspect,
+  options: [{ name: 'resolution', value: SHOT.resolution }, { name: 'generate_audio', value: String(SHOT.generateAudio) }],
+  shots: [{ title: '雨后窄巷', prompt: '雨后的窄巷，石板路反着光，镜头缓慢上摇，竖构图', durationSec: SHOT.durationSec }],
 }
 
 const paid = await openPaidWalk(SCRIPT, 'agent-ratio-variant-landing', [VIDEO], { vendorNetwork: !PROBE, recordAllowedBodies: true })
@@ -83,11 +78,11 @@ try {
   const consent = win.getByRole('button', { name: '不分享', exact: true }).first()
   if (await consent.isVisible().catch(() => false)) await consent.click()
 
-  // ── ① Agent 起草（loopback 大脑按剧本只回一次 draft_shots，不调真文本模型）──
+  // ── ① Agent 起草（loopback 大脑按剧本只回一次 add_shots，不调真文本模型）──
   const planner = walk.fixture.expectText({
     label: 'the agent drafts one vertical Seedance 2.0 Mini shot and does not generate',
     match: (body) => flattenRequestText(body).includes('S_RATIO_VARIANT_DRAFT'),
-    reply: { type: 'tool', id: DRAFT_CALL, name: 'draft_shots', args: DRAFT_ARGS },
+    reply: { type: 'tool', id: DRAFT_CALL, name: 'add_shots', args: DRAFT_ARGS },
   })
   let operationId
   const drafted = walk.fixture.expectText({
@@ -95,7 +90,7 @@ try {
     match: (body) => {
       const result = (body.messages ?? []).find((message) => message.role === 'tool' && message.tool_call_id === DRAFT_CALL)
       if (!result) return false
-      operationId = /"operationId":"([^"]+)"/.exec(String(result.content))?.[1]
+      operationId = operationIdOf(result.content)
       return true
     },
     reply: { type: 'text', text: 'S_RATIO_VARIANT_DONE：草稿建好了，等你在画布上点生成。' },
@@ -103,7 +98,7 @@ try {
   await sendCanvas(win, ASK)
   await recorded(planner.received, 'draft request')
   await recorded(drafted.received, 'draft result')
-  if (!operationId) throw new Error('draft_shots 的结果里没有 operationId（起草没成，一分钱没花）')
+  if (!operationId) throw new Error('add_shots 的结果里没有 operationId（起草没成，一分钱没花）')
   evidence.operationId = operationId
 
   // ── ② Agent 定的（宿主 Run 里的候选）= 节点上的（落地节点 meta）──

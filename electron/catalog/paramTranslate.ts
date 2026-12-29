@@ -44,6 +44,24 @@ const OPENAI_MIN_PIXELS = 655360;
 const OPENAI_MAX_LONG_SHORT_RATIO = 3;
 const TIER_LONG_EDGE: Record<string, number> = { "1k": 1024, "2k": 2048, "4k": 3840 };
 
+// 存量视频映射也用同名转换，但不受图片尺寸域限制。
+function usesImageSizeLimits(taskKind?: string): boolean {
+  return taskKind === undefined || taskKind === "text_to_image" || taskKind === "image_edit";
+}
+
+function openAiSizeRatio(value: string | undefined) {
+  const ratio = (value || "").trim().toLowerCase();
+  if (!ratio || ratio === "auto") return undefined;
+  const m = ratio.match(/^(\d+)\s*[:x]\s*(\d+)$/);
+  if (!m) return undefined;
+  const a = Number(m[1]);
+  const b = Number(m[2]);
+  if (!a || !b) return undefined;
+  const ratioMinOverMax = Math.min(a, b) / Math.max(a, b);
+  // `!(x >= 1/3)` 连 NaN（两边都大到溢出成 Infinity）也算超界：能解析成比例、却换算不出支持的尺寸，同样不能悄悄省略。
+  return { ratio, a, b, ratioMinOverMax, outside: !(ratioMinOverMax >= 1 / OPENAI_MAX_LONG_SHORT_RATIO) };
+}
+
 /**
  * 中性 (比例, 清晰度档位) → OpenAI 兼容像素 size。比例 auto/空 → undefined（省略 size，由站默认）。
  * 按档位取长边；量化后同时约束像素面积上下限与 3:1 比例（1K 宽图需要稍微放大）。
@@ -53,19 +71,12 @@ const TIER_LONG_EDGE: Record<string, number> = { "1k": 1024, "2k": 2048, "4k": 3
  * profileHttpRequest.templateContext → applyParamMap，所以没有哪条路在发出之前漏过它），渲染层按码给「没发出去、换个比例」的中英词条。
  */
 export function ratioResToOpenAiSize(values: Array<string | undefined>, taskKind?: string): string | undefined {
-  const ratio = (values[0] || "").trim().toLowerCase();
+  const shape = openAiSizeRatio(values[0]);
+  if (!shape) return undefined;
+  const { ratio, a, b, ratioMinOverMax } = shape;
   const res = (values[1] || "").trim().toLowerCase();
-  if (!ratio || ratio === "auto") return undefined;
-  const m = ratio.match(/^(\d+)\s*[:x]\s*(\d+)$/);
-  if (!m) return undefined;
-  const a = Number(m[1]);
-  const b = Number(m[2]);
-  if (!a || !b) return undefined;
-  // Saved video mappings share this transform ID. Their size policy must not inherit image limits.
-  const imageTask = taskKind === undefined || taskKind === "text_to_image" || taskKind === "image_edit";
-  const ratioMinOverMax = Math.min(a, b) / Math.max(a, b);
-  // `!(x >= 1/3)` 连 NaN（两边都大到溢出成 Infinity）也算超界：能解析成比例、却换算不出支持的尺寸，同样不能悄悄省略。
-  if (imageTask && !(ratioMinOverMax >= 1 / OPENAI_MAX_LONG_SHORT_RATIO)) {
+  const imageTask = usesImageSizeLimits(taskKind);
+  if (imageTask && shape.outside) {
     const shown = ratio.length > 40 ? `${ratio.slice(0, 39)}…` : ratio;
     throw new Error(tagNomiError("aspect-ratio-unsupported", desktopT("imageSize.aspectRatioUnsupported", { ratio: shown })));
   }
@@ -91,34 +102,70 @@ export function ratioResToOpenAiSize(values: Array<string | undefined>, taskKind
 }
 
 /**
- * 中性比例 → fal `openai/gpt-image-2` 的 `image_size` **枚举**。
- * 官方文档（2026-09-01 照 https://fal.ai/models/openai/gpt-image-2/api 对账，即目录实际发的那个端点；
- * `fal-ai/gpt-image-2` 同 schema）：`image_size` 类型是 **`ImageSize | Enum`**——原文
- *   「one of the presets, `{width, height}`, or 'auto' … Default value: landscape_4_3.
- *    Possible enum values: square_hd, square, portrait_4_3, portrait_16_9, landscape_4_3, landscape_16_9, auto.
- *    Note: For custom image sizes, you can pass the width and height as an object.」
- *   （自定义档还须 dims 为 16 的倍数、max edge 3840、aspect ≤ 3:1、总像素 655,360–8,294,400。）
- * 即：枚举名或 `{width,height}` 对象**皆可**，但**不认** `"1024x1024"` 这种 WxH 串——2026-09-01 真发实测 422
- * `model_attributes_type`（BUG-1）。我们走「枚举名」这条：清晰度由 `quality` 参数单独承载，故只按**朝向**取
- * 枚举、不编码像素档位。fal 枚举比 16 档 canonical 粗 → 按长短边归到最近的横/竖/方：
- *   a==b → square；宽幅按长短比 ≥ 1.5 归 16:9 否则 4:3；竖幅同理。
- *   auto/空 → undefined（省略字段，由 fal 落到文档默认 landscape_4_3；若要「模型自选」得显式发 "auto"，此处不发）。
+ * 中性 (比例, 清晰度档位) → fal `openai/gpt-image-2` 的 `image_size`（`"auto"` 或 `{ width, height }` 对象）。
+ * 官方文档（https://fal.ai/models/openai/gpt-image-2/api）：`image_size` 接受 preset 枚举、`"auto"` 或
+ * `{ width, height }` 自定义对象（dims 为 16 倍数、max edge 3840、aspect ≤ 3:1、总像素 655,360–8,294,400），
+ * 但不接受 `"1024x1024"` WxH 字符串（BUG-1 422 `model_attributes_type`）。
+ * 复用 `ratioResToOpenAiSize` 计算满足上述全部像素/比例约束的尺寸，再解析成 `{ width, height }` 对象——
+ * 同时保留全部 15 档具体比例与 1K/2K/4K 清晰度档位，避免旧枚举折算丢弃 resolution 并把 1:1@4K 降成 512×512。
  * ⚠️ **fal 专用**：OpenAI/new-api 的 `size` 字段要的是 WxH 串（用 ratioResToOpenAiSize），别混用。
  */
-export function ratioResToFalImageSize(values: Array<string | undefined>): string | undefined {
+export function ratioResToFalImageSize(values: Array<string | undefined>, taskKind?: string): JsonRecord | string | undefined {
   const ratio = (values[0] || "").trim().toLowerCase();
-  if (!ratio || ratio === "auto") return undefined;
-  const m = ratio.match(/^(\d+)\s*[:x]\s*(\d+)$/);
-  if (!m) return undefined;
-  const a = Number(m[1]);
-  const b = Number(m[2]);
-  if (!a || !b) return undefined;
-  if (a === b) return "square";
-  const longOverShort = Math.max(a, b) / Math.min(a, b);
-  const wide = a > b;
-  const tall = longOverShort >= 1.5; // ≥3:2 走 16:9 档，否则 4:3 档
-  if (wide) return tall ? "landscape_16_9" : "landscape_4_3";
-  return tall ? "portrait_16_9" : "portrait_4_3";
+  if (!ratio) return undefined;
+  if (ratio === "auto") return "auto";
+  const wxh = ratioResToOpenAiSize(values, taskKind);
+  if (!wxh) return undefined;
+  const [w, h] = wxh.split("x").map(Number);
+  return w && h ? { width: w, height: h } : undefined;
+}
+
+// Fal `bytedance/seedream/v5/pro` image_size：支持 `auto_1K`/`auto_1.5K`/`auto_2K` 枚举与 `{ width, height }` 自定义对象，
+// 像素面积约束 [921,600, 4,624,220]，两边对齐 16px。
+const FAL_SEEDREAM5_MIN_PIXELS = 921_600;
+const FAL_SEEDREAM5_MAX_PIXELS = 4_624_220;
+const FAL_SEEDREAM5_TIER_PIXELS: Record<string, number> = {
+  "1k": 1024 * 1024,
+  "1.5k": 1536 * 1536,
+  "2k": 2048 * 2048,
+};
+const FAL_SEEDREAM5_AUTO_ENUM: Record<string, string> = {
+  "1k": "auto_1K",
+  "1.5k": "auto_1.5K",
+  "2k": "auto_2K",
+};
+
+/** 中性 (比例, 清晰度 1K/1.5K/2K) → fal `bytedance/seedream/v5/pro` 的 `image_size`。 */
+export function ratioResToFalSeedreamImageSize(values: Array<string | undefined>): JsonRecord | string | undefined {
+  const ratio = (values[0] || "").trim().toLowerCase();
+  const res = (values[1] || "").trim().toLowerCase();
+  if (!ratio || ratio === "auto") return FAL_SEEDREAM5_AUTO_ENUM[res] ?? "auto_2K";
+  const ab = parseAspect(ratio);
+  if (!ab) return undefined;
+  const [a, b] = ab;
+  const targetPixels = FAL_SEEDREAM5_TIER_PIXELS[res] ?? FAL_SEEDREAM5_TIER_PIXELS["2k"];
+  let width = roundTo16(Math.sqrt(targetPixels * (a / b)));
+  let height = roundTo16(Math.sqrt(targetPixels * (b / a)));
+  let guard = 0;
+  while (width * height < FAL_SEEDREAM5_MIN_PIXELS && guard < 16) {
+    width = roundTo16(width * 1.08);
+    height = roundTo16(height * 1.08);
+    guard += 1;
+  }
+  guard = 0;
+  while (width * height > FAL_SEEDREAM5_MAX_PIXELS && guard < 16) {
+    width = roundTo16(width * 0.94);
+    height = roundTo16(height * 0.94);
+    guard += 1;
+  }
+  return { width, height };
+}
+
+/** 存量节点兼容：将 Seedance 共享默认 `"adaptive"` 归一为 fal 官方枚举 `"auto"`，避免历史节点发 422。 */
+export function adaptiveToAuto(values: Array<string | undefined>): string | undefined {
+  const value = (values[0] ?? "").trim();
+  if (!value) return undefined;
+  return value.toLowerCase() === "adaptive" ? "auto" : value;
 }
 
 /** 小写归一（某站字段值要小写，如 apimart 历史用 1k/2k/4k；中性 canonical 用 1K/2K/4K）。 */
@@ -325,6 +372,8 @@ function seedAudioDubbingConfig(values: Array<string | undefined>): JsonRecord {
 export const PARAM_TRANSFORMS: Record<string, (values: Array<string | undefined>, taskKind?: string) => string | number | boolean | JsonRecord | readonly string[] | undefined> = {
   ratioResToOpenAiSize,
   ratioResToFalImageSize,
+  ratioResToFalSeedreamImageSize,
+  adaptiveToAuto,
   toLowerCase,
   toUpperCase,
   toString,
@@ -354,6 +403,19 @@ function asStringOrUndefined(value: unknown): string | undefined {
   return undefined;
 }
 
+/** 只收窄当前映射必拒的输入。比例是尺寸转换的第一个实参，不一定叫 aspect_ratio。 */
+export function mappedImageOptionFilter(map: ParamMap | undefined, taskKind: string) {
+  if (!usesImageSizeLimits(taskKind) || !Array.isArray(map?.rules)) return undefined;
+  const keys = new Set<string>();
+  for (const rule of map.rules) {
+    if (!("fromMany" in rule) || !rule.fromMany[0]) continue;
+    const transform = PARAM_TRANSFORMS[rule.transform];
+    if (transform === ratioResToOpenAiSize || transform === ratioResToFalImageSize) keys.add(rule.fromMany[0]);
+  }
+  if (!keys.size) return undefined;
+  return (key: string, value: unknown): boolean => !keys.has(key) || !openAiSizeRatio(asStringOrUndefined(value))?.outside;
+}
+
 /**
  * 把 paramMap 套到 canonical params 上，返回**注入 wire 键后的新 params**（原 canonical 键保留——
  * body 只读它引用的键，无害）。无 paramMap → 原样返回。transform id 不在注册表 → 跳过该规则（不崩）。
@@ -377,6 +439,7 @@ export function applyParamMap(paramMap: ParamMap | undefined, params: JsonRecord
     const inputs = rule.fromMany.map((k) => asStringOrUndefined(params[k]));
     const result = fn(inputs, taskKind);
     if (result !== undefined && result !== null && result !== "") out[rule.wire] = result;
+    else if (rule.fromMany.includes(rule.wire)) delete out[rule.wire];
   }
   return out;
 }

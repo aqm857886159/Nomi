@@ -1,7 +1,10 @@
-import type { PlanCandidate, ExecutionContractV1 } from "./executionContract";
+import type { PlanCandidate, ExecutionContractV1, compileExecutionContract } from "./executionContract";
 import type { GenerationAuthorizationPreparation, GenerationOperation, GenerationOperationStore } from "./generationOperationTypes";
 import type { GenerationCallCatalog, LiveGenerationRegistry } from "./liveGenerationRuntime";
-import type { AssertReferencesResolvable, GenerationSealMultiShot, StoryboardPlanResult } from "./mcpGenerationMultiShot";
+import type { AssertReferencesResolvable, GenerationSealMultiShot, MultiShotHelperDeps, createMultiShotCreateHelpers, GenerationOperationDraftShot } from "./mcpGenerationMultiShot";
+import type { createDocumentPlanAuthoring } from "./generationDocumentPlan";
+import type { createDraftAdmission, DraftNamesReceipt } from "./generationDraftAdmission";
+import type { GenerationPlanningCallDependencies } from "./mcpGenerationTools";
 import type { ProjectLeaseV2 } from "./projectLease";
 import type { AssetReferenceIdentity } from "./semanticGenerationCandidate";
 import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
@@ -69,12 +72,7 @@ export type GenerationPlanningCoreDependencies = {
    * maps into draft shots. Omitted → the `scriptText` entrance is unavailable (throws a human error). Kept
    * as a seam (not inlined) so the zero-credit E2E stubs a fixed board and only the `plan` entrance runs真.
    */
-  planStoryboard?: (input: {
-    projectId: string;
-    scriptText: string;
-    minimumShots?: number;
-    targetDurationSeconds?: number;
-  }) => StoryboardPlanResult | Promise<StoryboardPlanResult>;
+  planStoryboard?: MultiShotHelperDeps["planStoryboard"];
   /**
    * P4 §5.1.4 锚复用授权面: 校验 create 里引用的参考素材（复用锚 = 已有资产作 character 参考）存在且属于本项目。
    * 单镜与多镜 create 都过它（一个入口两路都堵，P2 通用性）。抛人话 Error 即拒。Omitted → 不校验（向后兼容）。
@@ -82,7 +80,7 @@ export type GenerationPlanningCoreDependencies = {
   assertReferencesResolvable?: AssertReferencesResolvable;
   /**
    * assetId → 可引用身份（内容哈希 + 版本）。生产装配点绑 `resolveProjectAssetReferenceIdentity`。
-   * 模型只知道 assetId（`look_at_media` 返回的就是它），身份归项目素材库管——这条 seam 就是
+   * 模型只知道 assetId（`search_media` 返回的就是它），身份归项目素材库管——这条 seam 就是
    * 2026-09-18「宿主要求动词给不出的字段」那一类的解法，与多镜候选合成同一条纪律。
    */
   resolveAssetReferenceIdentity?: (projectId: string, assetId: string) => AssetReferenceIdentity | undefined;
@@ -108,4 +106,25 @@ export type GenerationPlanningCallDependenciesOf<Outcome extends string> = Gener
   prepareAuthorization?: (input: GenerationPlanningAuthorizationInput) => GenerationAuthorizationPreparation | Promise<GenerationAuthorizationPreparation>;
   start?: (operation: GenerationOperation, lease: ProjectLeaseV2) => unknown | Promise<unknown>;
   reconcile?: (operation: GenerationOperation, outcome: Outcome, lease: ProjectLeaseV2) => unknown | Promise<unknown>;
+};
+
+export type DocumentPlansAuthoring = ReturnType<typeof createDocumentPlanAuthoring>;
+type MultiShotHelpers = ReturnType<typeof createMultiShotCreateHelpers>;
+type DraftAdmissionHelpers = ReturnType<typeof createDraftAdmission>;
+
+export type PlanningCallContext = {
+  deps: GenerationPlanningCallDependencies;
+  documentPlans: DocumentPlansAuthoring;
+  now: () => string;
+  contractFor: (candidate: PlanCandidate, projectId: string) => ReturnType<typeof compileExecutionContract>;
+  resolvePatchReferences: (projectId: string, value: unknown) => PlanCandidate["references"];
+  extendedReceipt: (
+    operation: GenerationOperation,
+    shots: readonly GenerationOperationDraftShot[],
+    names: DraftNamesReceipt,
+    note?: string,
+  ) => Promise<Record<string, unknown>>;
+  sealMultiShotFor: MultiShotHelpers["sealMultiShotFor"];
+  admitDraftShots: DraftAdmissionHelpers["admitDraftShots"];
+  admitSingleCandidate: DraftAdmissionHelpers["admitSingleCandidate"];
 };

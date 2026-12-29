@@ -32,9 +32,12 @@ export type AgentModelVariant = {
   modelKey?: string;
 };
 
+/** 只读目录。只有读方持有同一版时才省略行，空目录仍返回 entries: []。 */
+export type AgentModelSnapshot = Readonly<{ revision: number; entries?: readonly AgentModelEntry[] }>;
+
 export type AgentModelEntry = {
   /**
-   * 目录里这个模型的 id。**模型面与宿主面同名**（`draft_shots` 的 `shots[].modelId`、
+   * 目录里这个模型的 id。**模型面与宿主面同名**（`add_shots` 的 `model`、
    * `candidate.modelId`、宿主候选的 `modelId` 全是这一个词）——2026-09-18 之前这里叫 `modelKey`，
    * 而 `list_models` 把这份条目原样 JSON 给模型看（`laneModelRead.mts`），于是模型**读到 `modelKey`、
    * 必须填 `modelId`**：一个名字出来、另一个名字进去，中间没有任何提示。那正是当天挖到的 D 类。

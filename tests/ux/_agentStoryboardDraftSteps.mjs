@@ -3,14 +3,15 @@
 // 差别只在大脑（真付费是 App 里配好的真模型，演练是夹具里写好剧本的那个）。
 //
 // 为什么要它（2026-12-13 轨迹 a0065655）：分镜技能教 `storyboard.keyframe.modelKey` / 每镜 `modelId`，真模型面只收 `model`，
-// 13 镜里 8 镜被拒、连错三次工具被收回。改完技能之后，只有真模型能证「它照新技能写，draft_shots 第一次就收」。
+// 13 镜里 8 镜被拒、连错三次工具被收回。改完技能之后，只有真模型能证「它照新技能写，add_shots 第一次就收」。
 //
 // 只起草、不生成：**从不点任何生成、不批任何付费卡**（花的只是对话模型的 token）；结尾核对供应商那边没收到媒体创建请求。
 // 量四个数（读磁盘上的 lane 转录，不信面板文字）：
-//   firstDraftAccepted    第一次 draft_shots 调用的结果不是错误（目标 true）
-//   keyframeUnrecognized  任何一条工具结果里出现 unrecognized_keys / unknown_field 且路径落在 storyboard.keyframe（目标 0）
+//   firstDraftAccepted    第一次 add_shots 调用的结果不是错误（目标 true）
+//   keyframeUnrecognized  首帧字段不被识别的工具结果数（目标 0）
 //   breakerTripped        连败熔断是否触发（目标 false）
-//   turnSucceeded         回合落地、没有错误条、且最终有一次 draft_shots 被收下（目标 true）
+//   turnSucceeded         回合落地、没有错误条、且最终有一次 add_shots 被收下（目标 true）
+import { LEGACY_SHOT_WRITE } from '../../electron/shared/agentCapabilities/isShotWrite.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -32,19 +33,19 @@ export const STORYBOARD_ASK = [
 ].join('')
 /** 熔断的固定句（electron/agentLane/laneToolInputBoundary.mts TURN_OVER_REASON 的开头）。 */
 const BREAKER_MARK = /retries are used up|stop after failing repeatedly/i
-/** 真拒收正文长这样：`shots.5.storyboard.keyframe.modelKey: no such field here; did you mean "model"?`（toolInputIssues.ts）。 */
-const KEYFRAME_ISSUE = /storyboard\.keyframe\.\w+: no such field|(unrecognized_keys|unknown_field|Unrecognized key)[\s\S]{0,200}storyboard\.keyframe|storyboard\.keyframe[\s\S]{0,200}(unrecognized_keys|unknown_field|Unrecognized key)/i
+/** 旧转录的 storyboard.keyframe 与当前的首帧字段都要计入未知字段拒收。 */
+const KEYFRAME_ISSUE = /(?:storyboard\.keyframe\.\w+|firstFrame\w+): no such field|(unrecognized_keys|unknown_field|Unrecognized key)[\s\S]{0,200}(?:storyboard\.keyframe|firstFrame\w+)|(?:storyboard\.keyframe|firstFrame\w+)[\s\S]{0,200}(unrecognized_keys|unknown_field|Unrecognized key)/i
 
 const textOf = (message) => (Array.isArray(message.content) ? message.content : []).filter((part) => part?.type === 'text').map((part) => part.text).join('\n')
 
-/** 从 lane 转录读 draft_shots 的调用与结果，按出现顺序。 */
+/** 从 lane 转录读 add_shots 的调用与结果，按出现顺序。 */
 export function readDraftTrace(projectRoot) {
   const calls = []
   const results = new Map()
   for (const session of readLaneTranscripts(projectRoot)) {
     for (const message of laneMessages(session)) {
       if (message.role === 'assistant' && Array.isArray(message.content)) {
-        for (const part of message.content) if (part?.type === 'toolCall' && part.name === 'draft_shots') calls.push({ id: part.id, args: part.arguments })
+        for (const part of message.content) if (part?.type === 'toolCall' && [LEGACY_SHOT_WRITE, 'add_shots'].includes(part.name)) calls.push({ id: part.id, args: part.arguments })
       } else if (message.role === 'toolResult') {
         results.set(message.toolCallId, { isError: Boolean(message.isError), text: textOf(message), tool: message.toolName })
       }

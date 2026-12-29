@@ -30,7 +30,7 @@ const A = { progress: 'board:SpendAskSplit/ask.sending', stop: 'board:SpendAskSp
 
 const present = createPresenter('S_STOP')
 const twelve = (tag) => Array.from({ length: 12 }, (_, index) => ({
-  title: `${tag} 第 ${index + 1} 张`, prompt: `${tag} 第 ${index + 1} 张：海边的灯塔，第 ${index + 1} 种天色`, taskKind: 'text_to_image', model: IMAGE,
+  title: `${tag} 第 ${index + 1} 张`, prompt: `${tag} 第 ${index + 1} 张：海边的灯塔，第 ${index + 1} 种天色`,
 }))
 
 /** 供应商这一叠（从 `from` 起）收到了几笔、受理了几笔（回了任务号）。 */
@@ -51,7 +51,7 @@ function sendingControls(card) {
 /** ① 正在发出 1/12：拍那一画面，然后放开受理、让它跑完。 */
 async function sendingRound(walk, win, projectId, locale) {
   const imagesBefore = walk.fixture.images.length
-  const { card, operationId, turnDone, waitForTurnEnd } = await present(walk, win, { locale, kind: 'image', shots: twelve })
+  const { card, operationId, turnDone, waitForTurnEnd } = await present(walk, win, { locale, kind: 'image', model: IMAGE, shots: twelve })
   const cardProbe = await proveProbe(card, `${locale}：12 张的卡`)
   await expect(card.locator(CARD_PRIMARY), `${locale}：主按钮是「全部生成（12）」`).toContainText(primaryLabel(locale, { count: 12, kind: 'image' }))
   walk.fixture.holdSubmits(true)
@@ -87,7 +87,7 @@ async function sendingRound(walk, win, projectId, locale) {
 /** ② 中途「取消」：供应商门口到了 6 笔（已经在交）时点「取消」，排着队的 6 镜收回。 */
 async function stopRound(walk, win, projectId, locale) {
   const imagesBefore = walk.fixture.images.length
-  const { card, operationId, turnDone, waitForTurnEnd, receipt } = await present(walk, win, { locale, kind: 'image', shots: twelve })
+  const { card, operationId, turnDone, waitForTurnEnd, receipt } = await present(walk, win, { locale, kind: 'image', model: IMAGE, shots: twelve })
   const cardProbe = await proveProbe(card, `${locale}：12 张的卡`)
   await watchStopNotice(win)
   walk.fixture.holdSubmits(true)

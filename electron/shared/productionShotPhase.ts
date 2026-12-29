@@ -18,7 +18,7 @@ import { tagNomiError } from "./nomiErrorCodes";
 export { productionShotIdForNode } from "./productionShotJobs";
 export { productionJobOpenAs } from "./productionJobOpenAs";
 import { productionJobOpenAs } from "./productionJobOpenAs";
-import { currentShotAttempt, latestJobForShot, shotCountsTowardBatch, shotIncluded } from "./productionShotJobs";
+import { currentShotAttempt, effectiveJobForShot, shotCountsTowardBatch, shotIncluded } from "./productionShotJobs";
 import { handingOverShotIds, removedShotIds, undecidedShotIds } from "./productionGenerationPresentation";
 
 /** 画布认领了这一镜的当前这一次尝试（付费卡交出去的 / 用户在节点上点的）：制作流程不再拥有它。 */
@@ -203,7 +203,7 @@ export function deriveProductionShotState(run: ProductionRun | null | undefined,
   const shot = single ? undefined : run.generationPlan.shots?.find((candidate) => candidate.shotId === shotId);
   if (!single && !shot) return null;
   if (single && shotId !== run.generationPlan.candidate.candidateId) return null;
-  const job = latestJobForShot(run, shotId);
+  const job = effectiveJobForShot(run, shotId);
   // 最新那次任务还停在人工门前（报价卡 / 返工·续拍待授权）：在等用户点头，供应商那边什么都还没发生。
   if (job && jobAwaitsHuman(job.status)) return { phase: "awaiting_confirmation", job };
   // 最新那次任务已脱离制作（画布认领了这一镜、计划被拒 / 脱离画布）：制作不会再派它，

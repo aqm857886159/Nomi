@@ -9,7 +9,7 @@ import { LANE_COMPOSER_CONTEXT_LIMITS, type LaneComposerContext } from '../share
 import { LaneCommandError } from './laneCommandCodec'
 import type { OpenLaneOptions } from './laneRuntimePort'
 import { PROJECT_AGENT_APPROVAL_MODES } from '../shared/agentCapabilities/capabilityApprovalPolicy';
-import { AGENT_CONTEXT_SNAPSHOT_VERSION } from '../shared/agentContextSnapshot'
+import { AGENT_CONTEXT_SNAPSHOT_VERSION, isCanvasResult, MAX_AGENT_CONTEXT_HANDLE_TEXT } from '../shared/agentContextSnapshot'
 import { resolveProjectAgentAttachmentClaims } from '../assets/projectAssetStore'
 import type { ProjectAgentAttachmentResolution } from '../shared/workbenchInput'
 import { requireLaneAttachments } from './laneDesktopAttachments'
@@ -43,6 +43,25 @@ const intentSchema = z.object({
   contextSnapshot: z.object({ version: z.literal(AGENT_CONTEXT_SNAPSHOT_VERSION), handles: z.array(z.record(z.unknown())).max(LANE_COMPOSER_CONTEXT_LIMITS.maxContextHandles) }).strict().optional(),
   systemPrompt: text.optional(),
 }).strict()
+// Preserve legacy handles. A result selector, however, must designate one exact sent subject.
+const versionHandle = z.object({
+  id: z.string().trim().min(1).max(256), kind: z.literal('canvasNode'), intentRole: z.literal('subject'),
+  targetId: z.string().min(1).max(160).refine(id => id === id.trim()),
+  revision: z.string().regex(/^\d{1,16}$/).refine(value => Number.isSafeInteger(Number(value))),
+  locator: z.object({ type: z.literal('canvasSelection'), nodeIds: z.tuple([z.string()]) }).strict(),
+  display: z.object({ title: z.string().max(MAX_AGENT_CONTEXT_HANDLE_TEXT), subtitle: z.string().optional() }),
+  canvasResult: z.custom(isCanvasResult),
+})
+function validCanvasSubjects({ target, contextSnapshot }: z.infer<typeof intentSchema>): boolean {
+  const rows = contextSnapshot?.handles.filter(row => row.canvasResult !== undefined)
+  if (!rows?.length) return true
+  if (target?.kind !== 'canvas' || !Array.isArray(target.nodeIds)) return false
+  const sent = new Set(target.nodeIds)
+  return rows.every(row => {
+    const parsed = versionHandle.safeParse(row)
+    return parsed.success && parsed.data.locator.nodeIds[0] === parsed.data.targetId && sent.delete(parsed.data.targetId)
+  })
+}
 const composerSchema = intentSchema.extend({
   model: z.object({ vendorKey: z.string().min(1).max(256), modelKey: z.string().min(1).max(256) }).strict().optional(),
   thinkingLevel: z.enum(LANE_THINKING_LEVELS).optional(),
@@ -55,8 +74,8 @@ const composerSchema = intentSchema.extend({
   expectedSkillHash: z.string().min(1).max(256).optional(),
   continueFromEntryId: z.string().min(1).max(256).optional(),
   retryFromEntryId: z.string().min(1).max(256).optional(),
-  restoredIntent: intentSchema.optional(),
-}).strict().refine(value => !value.restoredIntent || !(value.retryFromEntryId || value.continueFromEntryId))
+  restoredIntent: intentSchema.refine(validCanvasSubjects).optional(),
+}).strict().refine(validCanvasSubjects).refine(value => !value.restoredIntent || !(value.retryFromEntryId || value.continueFromEntryId))
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
@@ -193,12 +212,12 @@ export function createDesktopLaneInput(input: {
       const compacting = options?.mode === 'compaction'
       const selected = input.model()
       if (!selected) throw new Error('Model is not configured')
-      const refs = resolveProjectAgentAttachmentClaims(input.projectId, message.context.attachments ?? [])
+      const refs = resolveProjectAgentAttachmentClaims(input.projectId, message.details.attachments ?? [])
       const attachments = sendable(refs)
       const missing = (why: 'gone' | 'unread') => refs.filter((ref) => ref.missing === why).length
       const { model } = selected
       const content = await buildAgentUserContent({
-        prompt: [projectAcceptedPrompt(message.content, attachments), formatLaneAmbientFocus(message.context), formatStoryboardRequestTarget(message.context.storyboardTarget), formatLaneModelDelta(message.context, previous)].filter(Boolean).join('\n\n'),
+        prompt: [projectAcceptedPrompt(message.content, attachments), formatLaneAmbientFocus(message.details), formatStoryboardRequestTarget(message.details.storyboardTarget), formatLaneModelDelta(message.details, previous)].filter(Boolean).join('\n\n'),
         attachments,
         missing: { gone: missing('gone'), unread: missing('unread') },
         imageInput: modelImageInputSupport(model, selected.kind),

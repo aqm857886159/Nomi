@@ -20,7 +20,7 @@ import { spendOfferSubject, useSpendOfferRows, type SpendOfferRows } from '../v4
 import { NodePointerGroup, type NodePointerRowAccessory } from './NodePointerGroup'
 import { formatStoryboardShotLabel, isAutoStoryboardShotTitle } from '../../generation/list/storyboardLabels'
 import type { NodePointerSubject, Translate } from './nodePointerModel'
-import { receiptLine, receiptShots, type ReceiptLine, type ReceiptShot } from './generationReceiptFacts'
+import { receiptLine, receiptNodeForLine, receiptShots, type ReceiptLine, type ReceiptShot } from './generationReceiptFacts'
 
 const RECEIPT_COPY = {
   video: {
@@ -82,9 +82,11 @@ function exclusionAccessory(pointer: SpendCardPointer | undefined, offer: SpendO
 
 const EMPTY_SHOTS: readonly ReceiptShot[] = []
 
-function receiptSubject(shot: ReceiptShot, t: Translate): NodePointerSubject {
+function receiptSubject(shot: ReceiptShot, t: Translate, hostFailed: boolean): NodePointerSubject {
   const nodeId = shot.nodeId ?? ''
-  if (!shot.detached) return { nodeId }
+  if (!shot.detached) {
+    return hostFailed ? { nodeId, hostFailure: t('agentPanelV4.spendCard.pointerFailed') } : { nodeId }
+  }
   const shotText = shot.shotNumber ? formatStoryboardShotLabel(t, { number: shot.shotNumber, scoped: false, designTitle: '' }) : undefined
   const title = shot.title && (!shot.shotNumber || !isAutoStoryboardShotTitle(shot.title, shot.shotNumber)) ? shot.title : undefined
   const fallbackLabel = shotText || title ? { ...(shotText ? { shot: shotText } : {}), ...(title ? { title } : {}) } : undefined
@@ -104,12 +106,23 @@ export function GenerationReceiptPointers({ operationId }: { operationId: string
   const line = useGenerationCanvasStore(useShallow(state => receiptLine(shots.map(shot => {
     if (shot.detached || !shot.nodeId) return undefined
     const node = selectCanvasNodeById(state, shot.nodeId)
-    if (!node || !entries.length || !selectGenerationFeedbackNode(node, null, entries).queued) return node
-    return { kind: node.kind, status: 'queued' }
+    const queued = Boolean(node && entries.length && selectGenerationFeedbackNode(node, null, entries).queued)
+    return receiptNodeForLine(shot, node, queued)
   }))))
+  const failedNodeIds = useGenerationCanvasStore(useShallow(state => shots.flatMap(shot => {
+    if (shot.detached || !shot.failedBeforeSending || !shot.nodeId) return []
+    const node = selectCanvasNodeById(state, shot.nodeId)
+    if (!node || node.status !== 'idle') return []
+    if (entries.length && selectGenerationFeedbackNode(node, null, entries).queued) return []
+    return [shot.nodeId]
+  })))
   const subjects = React.useMemo<NodePointerSubject[]>(
-    () => (offer ? offer.pointers.map(spendOfferSubject) : shots.map(shot => receiptSubject(shot, t))),
-    [offer, shots, t],
+    () => {
+      if (offer) return offer.pointers.map(spendOfferSubject)
+      const failedSet = new Set(failedNodeIds)
+      return shots.map(shot => receiptSubject(shot, t, Boolean(shot.nodeId && failedSet.has(shot.nodeId))))
+    },
+    [failedNodeIds, offer, shots, t],
   )
   if (subjects.length === 0) return null
   const Icon = line ? RECEIPT_STYLE[line.phase].icon : null

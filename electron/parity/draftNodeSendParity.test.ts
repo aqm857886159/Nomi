@@ -7,7 +7,7 @@
  * 默认值、变体、参考对不上，这里会红。
  *
  * 每一格都走真函数、不花钱：
- *   ① 起草：真 `semanticCandidateFromParams`（draft_shots 的短路径）→ 真 `normalizeAuthoredCandidate`
+ *   ① 起草：真 `semanticCandidateFromParams`（add_shots 的短路径）→ 真 `normalizeAuthoredCandidate`
  *      → 真准入（`admitShotIdentity` + `admitPlanCandidate`，草稿落库前同一道）；
  *   ② 落地：真 `buildMaterializeShotsPayload`（参考经宿主解析口换成地址）→ 真渲染层 `materializeShots`
  *      （create_canvas_nodes 写边界 → `buildPlannedNodeMeta`；参考经 `placeLandedReferences` 摆上节点）；
@@ -57,6 +57,7 @@ import { normalizeAuthoredCandidate, videoCompileOptions } from "../capabilityCo
 import { generationCandidateSchema } from "../shared/agentCapabilities/generationPlanSchemas";
 import type { ProductionGenerationShot, ProductionRun } from "../productionRun/productionRunTypes";
 import { buildMaterializeShotsPayload } from "../productionRun/multiShotCanvasLanding";
+import { projectCanvasRead } from "../shared/agentCapabilities/canvasRead";
 import {
   EVERY_VARIANT,
   resolveModelArchetype,
@@ -72,9 +73,9 @@ import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { toCatalogModelOptions } from "../../src/config/modelOptionMappers";
 import type { ModelOption } from "../../src/config/models";
 import { buildAgentModelEntries, type AgentModelEntry } from "../../src/workbench/generationCanvas/agent/availableModels";
-import { buildModelEntryIndex } from "../../src/workbench/generationCanvas/agent/plannedNodeMeta";
+import { buildModelEntryIndex } from "../shared/canvas/plannedNodeMeta";
 import { materializeShots } from "../../src/workbench/capability/multiShotCanvasLanding";
-import { resetClientIdRegistry } from "../../src/workbench/generationCanvas/agent/applyCanvasToolCall";
+import { resetClientIdRegistry } from "../../src/workbench/generationCanvas/agent/clientIdRegistry";
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
 import { resolveRenderedControls } from "../../src/workbench/generationCanvas/nodes/nodeModelArchetype";
@@ -250,7 +251,7 @@ function nonDefaultVariantId(archetype: ModelArchetype, modeId: string): string 
   return variants.find((variant) => variant.id !== running && variantAllowsMode(variant, modeId))?.id;
 }
 
-/** Agent 起草这一镜：draft_shots 的短路径 + 宿主归一 + 落库前的同一道准入。 */
+/** Agent 起草这一镜：add_shots 的短路径 + 宿主归一 + 落库前的同一道准入。 */
 function draftCandidate(row: Row, mode: ArchetypeMode, draft: Draft): { candidate: PlanCandidate; references: DraftedReference[] } {
   const variantId = draft === "changed" ? nonDefaultVariantId(row.archetype, mode.id) : undefined;
   const surface = rescopeArchetypeVariant(row.archetype, { variantId: resolveArchetypeVariant(row.archetype, { ...(variantId ? { variantId } : {}), modelId: row.modelKey })?.id, modelId: undefined });
@@ -272,7 +273,7 @@ function draftCandidate(row: Row, mode: ArchetypeMode, draft: Draft): { candidat
       return reference ? { contentHash: `hash-${assetId}`, version: 1, kind: reference.kind } : undefined;
     },
   });
-  const candidate = normalizeAuthoredCandidate(semantic, registry, videoCandidates);
+  const { candidate } = normalizeAuthoredCandidate(semantic, registry, videoCandidates);
   admitShotIdentity(candidate, registry);
   admitPlanCandidate(candidate, registry, videoCompileOptions(candidate, videoCandidates));
   return { candidate, references };
@@ -396,10 +397,15 @@ describe("起草 → 落地节点 → 生成框显示 → 节点上发出：四�
 
           // ② 落地：方式 / 变体 / 起草写出的每个参数，节点上一个不差。
           expect(modeWrittenInMeta(meta, row.archetype).id, `${label}：节点上的方式`).toBe(candidate.modeId ?? mode.id);
+          // 助手再读一遍画布，读到的方式 / 变体就是节点上这一份（它拿这份跟创作者说「现在用的是哪一档」）。
+          const readBack = projectCanvasRead({ nodes: [node], edges: [] }).nodes[0]!;
+          expect(readBack.modeId, `${label}：助手读回来的方式`).toBe(candidate.modeId ?? mode.id);
           if ((row.archetype.variants?.length ?? 0) > 1) {
             // 起草没写变体时，宿主与节点问的是同一个 owner（`resolveArchetypeVariant`）：落到默认变体。
             const drafted = resolveArchetypeVariant(row.archetype, { ...(candidate.variantId ? { variantId: candidate.variantId } : {}), modelId: candidate.modelId })?.id;
             expect(currentArchetypeVariant(row.archetype, meta)?.id, `${label}：节点上的变体`).toBe(drafted);
+            // 起草写了变体，读回来就得是它；没写（千问图片的默认稿），读回来可以是「没写」，不许说成别的档。
+            expect(candidate.variantId ? readBack.variantId : readBack.variantId ?? drafted, `${label}：助手读回来的变体`).toBe(drafted);
           }
           for (const [key, value] of Object.entries(candidate.parameters)) {
             expect(meta[key], `${label}：节点上的 ${key}`).toEqual(value);

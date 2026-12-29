@@ -1,0 +1,31 @@
+{
+  "name": "助手命令与文件工具的项目写入边界（禁止写 .nomi/ 工程数据）",
+  "subject": "agent-lane.coding-write-boundary",
+  "lifecycle": "execution",
+  "authority_kind": "gateway",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/agentLane/laneCodingSandbox.mts",
+    "symbol": "sandboxPolicyFor"
+  },
+  "write_api": [
+    {
+      "path": "electron/agentLane/laneCodingSandbox.mts",
+      "symbol": "sandboxPolicyFor"
+    },
+    {
+      "path": "electron/agentLane/laneCodingPaths.mts",
+      "symbol": "createLaneCodingPaths"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "tests/agent-runtime/lane-coding-tools.test.mts",
+  "allowed_consumers": [
+    "electron/agentLane/laneNativeDesktop.mts",
+    "electron/agentLane/laneCodingTools.mts"
+  ],
+  "since": "2026-12-25",
+  "notes": "助手命令（经 sandboxPolicyFor 交给 @anthropic-ai/sandbox-runtime 的 OS 沙箱）与进程内文件工具（经 createLaneCodingPaths 包装 write/edit 操作）共用 workspaceNomiDir() 作为应用自有工程数据目录的唯一主人：读照常放行，写全部拒掉。sandboxPolicyFor 对已存在的 projectDir 先 realpathSync（仅 ENOENT 回退 path.resolve），防止新建项目尚无 .nomi/ 且路径含符号链接时被 0.0.83 的 ENOENT 回退绕过。"
+}

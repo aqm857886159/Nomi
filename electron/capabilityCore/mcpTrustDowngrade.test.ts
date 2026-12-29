@@ -54,11 +54,17 @@ describe('capabilityCore/mcpTrustDowngrade', () => {
   })
 
   it('changes nothing when the human declines, and says who could not ask when nobody could', async () => {
-    const declined = harness({ confirmed: false, surface: 'client' })
+    const declined = harness({ confirmed: false, surface: 'client', denial: 'declined' })
     expect(await handleTrustDowngrade(request, declined.dependencies)).toBe(true)
     expect(declined.invocations.map((call) => call.method)).toEqual(['production.trust-challenge'])
     expect(declined.replies[0]?.result).toMatchObject({ isError: true })
-    expect(errorText(declined.replies[0]?.result)).toContain('你没有批准')
+    expect(declined.replies[0]?.result).toMatchObject({ structuredContent: { nomiOutcome: { denied: true, reason: 'declined' } } })
+
+    const closed = harness({ confirmed: false, surface: 'nomi', reason: 'closed' })
+    await handleTrustDowngrade(request, closed.dependencies)
+    expect(closed.invocations.map((call) => call.method)).toEqual(['production.trust-challenge'])
+    expect(errorText(closed.replies[0]?.result)).toContain('设置保持不变')
+    expect(closed.replies[0]?.result).toMatchObject({ structuredContent: { nomiOutcome: { reason: 'closed', applied: false } } })
 
     // 「没人可问」和「问了被拒」是两件事：前者是能力缺口，后者是用户的答案。文案不许混。
     const unaskable = harness({ confirmed: false, surface: 'none' })

@@ -2,6 +2,7 @@ import { getWorkspaceRepositoryDeps } from '../runtimePaths'
 import { resolveWorkspaceProjectDir } from '../workspace/workspaceRepository'
 import {
   ensureWorkspaceProjectIdentity,
+  prepareOpenedWorkspaceIdentity,
   WorkspaceProjectIdentityUnavailableError,
   type WorkspaceProjectIdentity,
 } from '../workspace/workspaceProjectIdentity'
@@ -10,10 +11,10 @@ import {
   createSurfaceOwnerAuthority,
   type CommittedSurfaceProjectSelection,
 } from './canvasReadSurfaceRegistry'
-import { createCapturedCanvasReadSnapshotRegistry } from './canvasReadCapturedSnapshotRegistry'
 
 export function createCanvasReadSurfaceRuntime(input: Readonly<{
   resolveProjectIdentity(projectId: string): Promise<WorkspaceProjectIdentity>
+  prepareOpenedIdentity?: typeof prepareOpenedWorkspaceIdentity
   randomId?: () => string
 }>) {
   const ownerAuthority = createSurfaceOwnerAuthority()
@@ -21,19 +22,15 @@ export function createCanvasReadSurfaceRuntime(input: Readonly<{
   const registry = createCanvasReadSurfaceRegistry({
     ownerAuthority,
     resolveProjectIdentity: input.resolveProjectIdentity,
+    prepareOpenedIdentity: input.prepareOpenedIdentity,
     randomId: input.randomId,
     onCommittedProjectChanged: (selection) => {
       for (const listener of listeners) listener(selection)
     },
   })
-  const capturedSnapshots = createCapturedCanvasReadSnapshotRegistry({
-    ownerAuthority,
-    randomId: input.randomId,
-  })
   return Object.freeze({
     ownerAuthority,
     registry,
-    capturedSnapshots,
     getCommittedProjectSelection: () => registry.getCommittedProjectSelection(),
     subscribeCommittedProject(listener: (selection: CommittedSurfaceProjectSelection | null) => void) {
       listeners.add(listener)
@@ -44,6 +41,7 @@ export function createCanvasReadSurfaceRuntime(input: Readonly<{
 }
 
 export const canvasReadSurfaceRuntime = createCanvasReadSurfaceRuntime({
+  prepareOpenedIdentity: prepareOpenedWorkspaceIdentity,
   resolveProjectIdentity: async (projectId) => {
     // Project-location settings can change while the app is running. Resolve
     // repository ownership at commit time instead of freezing a startup root.

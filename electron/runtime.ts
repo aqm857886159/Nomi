@@ -2,9 +2,9 @@ import { checkpointPaidResponse, checkpointProfileCreate } from "./productionRun
 import { profileMediaResponseHandler, profileMediaTaskResult, profileResponseReceipt } from "./capabilityCore/generationOutputMaterializer";
 import crypto from "node:crypto";
 import { assertLocalAssetTransportReady } from "./catalog/assetLocalization";
-import { assertNoReferencesOutsideSubmit, stageSubmitsReferences } from "./catalog/referenceStage";
-import { assetIngestionResolver, assetLocalizationOptions, localizeForSend } from "./catalog/assetTransportRuntime";
-import { readNomiLocalAsset, postJsonForAssetUpload, postMultipartForAssetUpload, putBinaryForAssetUpload } from "./assets/localAssetFile";
+import { assertFollowUpReferenceFreeBeforeSpend, assertNoReferencesOutsideSubmit, stageSubmitsReferences } from "./catalog/referenceStage";
+import { assetIngestionResolver, assetLocalizationOptions } from "./catalog/assetTransportRuntime";
+import { readNomiLocalAsset } from "./assets/localAssetFile";
 import { writeGeneratedAsset, writeGeneratedDeterministicAsset } from "./assets/projectAssetStore";
 import { requireBoundIdempotencyKey, type BoundIdempotencyKey } from "./shared/generationIdempotencyKey";
 import { requestMultipart, vendorResponseLimitForKind } from "./vendor/vendorHttp";
@@ -16,12 +16,13 @@ import { extractProviderCostActual, readApimartRequestLogSettlement, type Provid
 import { traceVendorCompleted, traceVendorRequested } from "./events/vendorCallTrace";
 import { localizeTaskAsset, localizeTaskAssets } from "./assets/localizeTaskAsset";
 export { localizeTaskAsset };
+import { landTaskLastFrame } from "./assets/landTaskLastFrame";
 import { extractTaskId as extractTaskIdShared } from "./ai/requestPipeline";
 import { assertCanonicalAntigravityOperation, executeProcessOperation, prepareAntigravityCreateOperation } from "./catalog/processOperation"; import type { AntigravityProcessStage } from "./catalog/antigravityCatalog";
 import { executeTextTask } from "./textTaskRunner";
 import { runAudioTask } from "./audioTaskRunner";
 import { firstString, trim, type JsonRecord } from "./jsonUtils";
-import { taskFailureMessageFromResponse } from "./tasks/responseParsing"; import { expectedMediaKind, readTaskResponse, requestEchoUrls } from "./tasks/taskResultReading";
+import { taskFailureMessageFromResponse } from "./tasks/responseParsing"; import { expectedMediaKind, readTaskLastFrame, readTaskResponse, requestEchoUrls } from "./tasks/taskResultReading";
 import { layersForLandedResult } from "./tasks/taskLayerReading";
 import { taskCache } from "./tasks/taskCache";
 import { tagNomiError } from "./shared/nomiErrorCodes";
@@ -43,7 +44,7 @@ export { localizedTaskAssetFileName } from "./assets/localizedAsset";
 export type ProfileOperationStage = AntigravityProcessStage | "result";
 // 任务执行复用 catalog 状态（readCatalog）；
 // catalogStore 反向复用本文件任务引擎 → 运行期循环引用（CommonJS 安全）。
-import { readCatalog } from "./catalog/catalogStore";
+import { readCatalog, type CatalogView } from "./catalog/catalogStore";
 import { withFixtureVendorBase } from "./catalog/userVendorBase";
 import { unlocalizedTaskAsset } from "./tasks/unlocalizedTaskAsset";
 import type { BillingModelKind, HttpOperation, Mapping, Model, ProfileKind, Vendor } from "./catalog/types";
@@ -52,10 +53,10 @@ import { applyHeadlessParamDefaults, dispatchedCreateBody, sendRouteFor } from "
 import { projectOutboundPrompt } from "./catalog/taskParamsReferences";
 import { imageEditGuardRefusal } from "./catalog/taskParamsGuard"; import { assertNoReferenceResidueBeforeSend } from "./tasks/referenceResidueGuard";
 import { modelModeBodies, modelReferenceSelection } from "./catalog/modelCatalogListing";
-import { runCustomCallTask } from "./catalog/customCallDispatch";
+import { localizeTaskReferences, runCustomCallTask } from "./catalog/customCallDispatch";
 import { resolveCustomCallExecution } from "./catalog/customCallMode";
 import { certifyTaskOutputAndSettleComfyCandidate, materializeCertifiedComfyAssets, resolveComfyCandidateExecution } from "./catalog/comfyuiCandidateLifecycle";
-import { TOKEN_ADMISSION, type RunApprovedAdmission, type TaskAdmission } from "./tasks/taskSpend"; // runTask 缺省走令牌路；画布单镜 Run 传 RUN_APPROVED_ADMISSION
+import { assertApprovedPayload, type TaskAdmission } from "./productionRun/runApprovedAdmission";
 import { desktopT } from "./i18n";
 import { resultOnlyLandsAsProjectFile, usesSynchronousAudioRunner } from "./tasks/projectFileResult";
 export type {
@@ -93,21 +94,17 @@ export {
   clearModelCatalogVendorApiKey,
   upsertModelCatalogModel,
   deleteModelCatalogModel,
-  upsertModelCatalogMapping,
-  deleteModelCatalogMapping,
   exportModelCatalogPackage,
   importModelCatalogPackage,
   extractVendorExtraHeaders,
 } from "./catalog/catalogStore";
 export {
   commitOnboardedModelToCatalog,
-  fetchModelCatalogDocs,
-  testModelCatalogMapping,
 } from "./catalog/catalogCommit";
 // 请求与工作缓存两份形状住在 ./taskTypes（R9：runtime.ts 是编排层）；re-export 保住既有 import 面。
-export type { CachedTask, GrantedTaskRequest, RunTaskPayload, TaskRequest } from "./taskTypes";
+export type { CachedTask, TaskRequest } from "./taskTypes";
 import { observeGenerationSubmit } from "./tasks/generationSettlement";
-import type { CachedTask, RunTaskPayload, TaskRequest, TaskResultAsset } from "./taskTypes";
+import type { CachedTask, TaskRequest, TaskResultAsset } from "./taskTypes";
 export type TaskResult = import("./tasks/taskResultReading").TaskTelemetryFields & {
   id: string;
   idempotencyKey?: string;
@@ -153,14 +150,14 @@ export function admitTask(id: string, entry: CachedTask): void {
 
 // 可执行模型解析下沉到 catalog/executableModel（R12 净减）；re-export 保住 textTaskRunner/taskResultQuery 既有 import 面。
 export { findExecutableModel, findExecutableModelForTask } from "./catalog/executableModel";
-import { findExecutableModel } from "./catalog/executableModel";
+import { catalogAfterWait, checkDispatchConnection, findExecutableModel } from "./catalog/executableModel";
 
 // billingKindForTaskKind 下沉到 catalog/types（R12 净减）；re-export 保住既有消费方 import 面。
 export { billingKindForTaskKind } from "./catalog/types";
 
-export function findTaskMapping(vendorKey: string, taskKind: ProfileKind, modelKey?: string, modeId?: string): Mapping | null {
+export function findTaskMapping(vendorKey: string, taskKind: ProfileKind, modelKey?: string, modeId?: string, catalog?: CatalogView): Mapping | null {
   // 按 (vendor, taskKind, modelKey) 选——同 vendor 下两模型共用一个 taskKind 但请求形状不同时（如 HappyHorse 与 Kling 都 text_to_video），靠 modelKey 精确路由，不再「第一个赢、另一个套错模板」。
-  return selectTaskMapping(readCatalog().mappings, vendorKey, taskKind, modelKey, modeId);
+  return selectTaskMapping((catalog ?? readCatalog("shared")).mappings, vendorKey, taskKind, modelKey, modeId);
 }
 
 export { buildProfileHttpRequest };
@@ -174,12 +171,12 @@ export async function executeProfileOperation(input: {
   providerMeta?: JsonRecord;
   localAssetReader?: import("./catalog/assetLocalization").LocalAssetReader; signal?: AbortSignal; stage: ProfileOperationStage; antigravityPreflight?: import("./ai/antigravityTask").PreparedAntigravityTask;
   beforeSend?: () => void | Promise<void>;
-}): Promise<{ response: unknown; request: unknown }> {
+}, catalog?: CatalogView): Promise<{ response: unknown; request: unknown }> {
   input = { ...input, vendor: withFixtureVendorBase(input.vendor) };
   const declaration = input.stage === "create" ? input.operation.idempotency : undefined;
   const retry = declaration ? {
     idempotencyKey: requireBoundIdempotencyKey(input.idempotencyKey ?? input.request.extras?.idempotencyKey, `${input.vendor.key} ${input.model.modelKey} create`),
-    idempotencyHeader: declaration.header,
+    idempotencyDeclaration: declaration,
     retryOnIdempotentFailure: true as const,
   } : undefined;
   const mediaResponseHandler = profileMediaResponseHandler(input);
@@ -197,6 +194,7 @@ export async function executeProfileOperation(input: {
     );
     return executeProcessOperation({
       process: input.operation.process,
+      ...(catalog ? { beforeDispatch: () => catalogAfterWait(catalog, input.vendor.key) } : {}),
       context,
       projectId: trim(input.request.extras?.projectId),
       writeAsset: writeGeneratedAsset, writeDeterministicAsset: writeGeneratedDeterministicAsset, signal: input.signal, stage: input.stage, identity: { vendorKey: input.vendor.key, modelKey: input.model.modelKey, taskKind: input.request.kind }, antigravityPreflight: input.antigravityPreflight,
@@ -205,23 +203,19 @@ export async function executeProfileOperation(input: {
   const maxResponseBytes = vendorResponseLimitForKind(input.model.kind);
   const submit = { maxResponseBytes, paidSubmit: input.stage === "create" };
   const options = retry ? { ...submit, ...retry } : submit;
-  if (input.operation.multipart) return runMultipartProfileOperation(input, (u, h, q, f) => requestMultipart(input.vendor, input.apiKey, u, h, q, f, input.signal, options));
-  const uploadCatalog = readCatalog();
-  const localized = stageSubmitsReferences(input.stage) ? await localizeForSend(
-    input.request.extras,
-    assetIngestionResolver(input.vendor, uploadCatalog, input.operation.assetIngestion),
-    input.localAssetReader || readNomiLocalAsset,
-    postJsonForAssetUpload,
-    postMultipartForAssetUpload,
-    assetLocalizationOptions(input.vendor, input.request.extras),
-    putBinaryForAssetUpload,
+  if (input.operation.multipart) return runMultipartProfileOperation(input, (u, h, q, f) => {
+    if (catalog) catalogAfterWait(catalog, input.vendor.key);
+    return requestMultipart(input.vendor, input.apiKey, u, h, q, f, input.signal, options);
+  });
+  const localized = stageSubmitsReferences(input.stage) ? await localizeTaskReferences(
+    input, () => catalogAfterWait(catalog, input.vendor.key), input.operation.assetIngestion, input.localAssetReader,
   ) : { value: input.request.extras, uploaded: 0 };
-  if (stageSubmitsReferences(input.stage)) await input.beforeSend?.();
   const effectiveInput = localized.uploaded > 0 ? { ...input, request: { ...input.request, extras: localized.value as TaskRequest["extras"] } } : input;
   const built = assertNoReferencesOutsideSubmit(input.stage, buildProfileHttpRequest(effectiveInput));
   if (mediaResponseHandler) return mediaResponseHandler(built);
   // 变换拿封存体的私有副本、产出重新封存；出网只认封存体（profileHttpRequest 是装配主人）。
   const body = await transformProfileBody(input.operation.request_transform, built.sealed, { baseUrl: String(input.vendor.baseUrlHint || ""), promptId: trim(input.request.extras?.comfyPromptId), request: input.request });
+  if (catalog) await checkDispatchConnection(catalog, input.vendor.key);
   const { vendor, apiKey } = effectiveInput;
   const response = await sendProfileJson(vendor, apiKey, built, body, input.signal, options);
   return { response, request: built.preview };
@@ -257,6 +251,9 @@ export async function buildProfileTaskResult(input: {
     materialize: (url, index) => input.projectId
       ? localizeTaskAsset(input.projectId, url, type, input.nodeId, input.vendor, certification.evidence[index])
       : Promise.resolve(unlocalizedTaskAsset(type, url)) });
+  const lastFrame = status === "succeeded" && type === "video" && input.projectId && assets[0]
+    ? await landTaskLastFrame(input.projectId, input.vendor, readTaskLastFrame({ vendorKey: input.vendor?.key, parameters: input.request.extras, createBody: input.mapping.create.body, response, videoUrl: assetUrls[0], echoUrls: requestEchoUrls(input.request.extras) }))
+    : undefined;
   const logSettlement = (status === "succeeded" || status === "failed") && telemetry.settledCredits === undefined && Boolean(input.mapping.query) && input.operation !== input.mapping.create && (!input.mapping.result || input.operation === input.mapping.result)
     ? await readApimartRequestLogSettlement({ vendor: input.vendor, apiKey: input.apiKey, taskId, status })
     : undefined;
@@ -273,7 +270,7 @@ export async function buildProfileTaskResult(input: {
       id: taskId,
       kind: input.request.kind,
       status,
-      assets,
+      assets: lastFrame ? [{ ...assets[0], lastFrame }, ...assets.slice(1)] : assets,
       raw: input.response,
       ...telemetry,
       ...(settledCredits !== undefined ? { settledCredits } : {}),
@@ -287,19 +284,22 @@ export async function buildProfileTaskResult(input: {
   };
 }
 
-export async function runTask<T, A extends TaskAdmission = typeof TOKEN_ADMISSION>(
-  payload: T & (A extends RunApprovedAdmission ? unknown : RunTaskPayload<T>),
-  admission: A = TOKEN_ADMISSION as A,
-  options?: { beforeSend?: () => void | Promise<void>; idempotencyKey?: BoundIdempotencyKey },
+type SendOptions = { beforeSend?: () => void | Promise<void>; idempotencyKey?: BoundIdempotencyKey; resendTurnedAway?: false };
+/** `admission` 是这一次凭什么能发，必填：批过的那一份和手里这份先对上，才碰请求（后面会往里补默认值）。 */
+export async function runTask(
+  payload: unknown,
+  admission: TaskAdmission,
+  options?: SendOptions,
 ): Promise<TaskResult> {
   const raw = payload as { vendor?: string; request?: TaskRequest };
+  assertApprovedPayload(raw, admission);
   return observeGenerationSubmit(raw.request, () => dispatchTask(raw, admission, options));
 }
 
 async function dispatchTask(
   raw: { vendor?: string; request?: TaskRequest },
   admission: TaskAdmission,
-  options?: { beforeSend?: () => void | Promise<void>; idempotencyKey?: BoundIdempotencyKey },
+  options?: SendOptions,
 ): Promise<TaskResult> {
   const vendorKey = trim(raw.vendor);
   const request = raw.request;
@@ -310,40 +310,41 @@ async function dispatchTask(
   const archetypeMeta = request.extras?.archetype;
   const modeId = archetypeMeta && typeof archetypeMeta === "object" ? firstString((archetypeMeta as JsonRecord).modeId) : firstString(request.extras?.modeId);
   const stagedCandidate = resolveComfyCandidateExecution(request);
-  const { vendor, model, apiKey, customConfig } = stagedCandidate || findExecutableModel(vendorKey, modelKey, wantedKind);
-  const projectId = trim(request.extras?.projectId), nodeId = trim(request.extras?.nodeId), grantId = trim(request.extras?.grantId);
+  const catalog = await readCatalog("shared", "start");
+  const { vendor, model, apiKey, customConfig } = stagedCandidate || findExecutableModel(vendorKey, modelKey, wantedKind, catalog);
+  const projectId = trim(request.extras?.projectId), nodeId = trim(request.extras?.nodeId);
   const taskId = ["task", crypto.randomUUID()].join("-");
   const effectiveVendorKey = vendor.key;
-  const mapping = stagedCandidate?.mapping || findTaskMapping(effectiveVendorKey, kind, modelKey, modeId);
+  const mapping = stagedCandidate?.mapping || findTaskMapping(effectiveVendorKey, kind, modelKey, modeId, catalog);
   const idempotencyKey = mapping?.create.idempotency
     ? requireBoundIdempotencyKey(options?.idempotencyKey ?? request.extras?.idempotencyKey, `${vendor.key} ${model.modelKey} create`)
     : undefined;
-  // 这一次选中连接的完整身份：第一闸（缺参兜底 + 参考投影的容量拒发）与第三闸（imageEditGuardError）同一份。
-  const referenceSelection = modelReferenceSelection(effectiveVendorKey, model as Model, kind, modeId);
-  // 真实派发走哪条路只在这里定一次（自定义脚本接管 / 按 mapping body 发）：发送前核输入和下面的老护栏读同一个 route。
+  // 脚本、方式身份、参考数量和旧护栏共用同一次选路。没有显式选择时也保留已登记脚本的默认方式。
   const customCall = resolveCustomCallExecution(model as Model, request, mapping);
   const customCallScript = customCall?.script || "";
-  const sendRoute = sendRouteFor(customCallScript);
+  const sendRoute = sendRouteFor(customCallScript, customCall?.declared);
+  const referenceSelection = modelReferenceSelection(effectiveVendorKey, model as Model, kind, modeId || customCall?.declared?.id);
   request.extras = applyHeadlessParamDefaults(assertNoReferenceResidueBeforeSend(request.extras, `${modelKey}/${modeId || "-"}`), referenceSelection, mapping?.create?.defaultParams, mapping?.create?.body, sendRoute);
   // A5：@ 内联参考在发出去之前投影成 @image1/@video1。判据与注释住 taskParams（引擎 A 只有这一个出口）。
   request.prompt = projectOutboundPrompt(request.prompt, request.extras);
-  // 结果只能写成项目文件（脚本 saveFile、本机进程、同步配音、文件流视频）：没有项目号就在付费闸之前拒——不发请求、不起进程、不扣令牌（projectFileResult）。
+  // 结果只能写成项目文件（脚本 saveFile、本机进程、同步配音、文件流视频）：没有项目号就在付费闸之前拒——不发请求、不起进程、不花钱（projectFileResult）。
   if (!projectId && resultOnlyLandsAsProjectFile(kind, mapping, customCallScript)) throw new Error(desktopT("tasks.resultNeedsProject"));
-  const guardError = imageEditGuardRefusal(kind, request, Boolean(mapping) || Boolean(customCallScript), model.labelZh || model.modelKey, dispatchedCreateBody(sendRoute, mapping?.create?.body), modelModeBodies(readCatalog().mappings, effectiveVendorKey, modelKey, (model as Model).modelAlias, model.meta), referenceSelection);
+  const guardError = imageEditGuardRefusal(kind, request, Boolean(mapping) || Boolean(customCallScript), model.labelZh || model.modelKey, dispatchedCreateBody(sendRoute, mapping?.create?.body), modelModeBodies(catalog.mappings, effectiveVendorKey, modelKey, (model as Model).modelAlias, model.meta), referenceSelection, sendRoute);
   if (guardError) throw guardError;
   if (customCallScript)
-    return runCustomCallTask({ vendor, model, apiKey, customConfig, script: customCallScript, mapping: mapping ?? undefined, taskKind: customCall!.taskKind, modeId: customCall!.modeId, operation: mapping?.create, request, kind, wantedKind, projectId, nodeId, grantId, taskId, localizeTaskAsset, spendGate: admission.spendGate, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) });
+    return runCustomCallTask({ vendor, model, apiKey, customConfig, script: customCallScript, mapping: mapping ?? undefined, taskKind: customCall!.taskKind, modeId: customCall!.modeId, operation: mapping?.create, request, kind, wantedKind, projectId, nodeId, taskId, localizeTaskAsset, spendGate: admission.spendGate, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) }, catalog);
   if (usesSynchronousAudioRunner(wantedKind, mapping)) {
-    await admission.spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request });
-    return runAudioTask({ vendor, model, apiKey, request, kind, taskId, projectId, nodeId, mapping });
+    await admission.spendGate({ nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request });
+    return runAudioTask({ vendor, model, apiKey, request, kind, taskId, projectId, nodeId, mapping,
+      beforeDispatch: () => catalogAfterWait(catalog, vendor.key) });
   }
   if (mapping) {
+    assertFollowUpReferenceFreeBeforeSpend(mapping);
     await validateProfileRequestBeforeSpend({ vendor, model, apiKey, request, operation: mapping.create });
-    const uploadCatalog = readCatalog();
     if (!mapping.create.multipart && !mapping.create.process) {
       assertLocalAssetTransportReady(
         request.extras,
-        assetIngestionResolver(vendor, uploadCatalog, mapping.create.assetIngestion),
+        assetIngestionResolver(vendor, catalog, mapping.create.assetIngestion),
         readNomiLocalAsset,
         assetLocalizationOptions(vendor, request.extras),
       );
@@ -358,16 +359,18 @@ async function dispatchTask(
     const cachedHit = readCachedTaskResult({ projectId, fingerprint, nodeId, extras: request.extras });
     if (cachedHit) return cachedHit as TaskResult;
     const antigravityPreflight = await prepareAntigravityCreateOperation({ vendorKey: effectiveVendorKey, modelKey: model.modelKey, taskKind: kind, operation: mapping.create, request });
-    await admission.spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request }); // 付费守卫：缓存未命中=真发 vendor，发前校验消费令牌
+    if (mapping.create.request_transform || antigravityPreflight) catalogAfterWait(catalog, vendor.key);
+    await admission.spendGate({ nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request }); // 缓存未命中 = 真要发给供应商：发之前核这一笔批没批过
     let createOperation = mapping.create;
     let executed;
     try {
-      executed = await executeProfileOperation({ vendor, model, apiKey, request, operation: createOperation, stage: "create", idempotencyKey, antigravityPreflight, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) });
+      executed = await executeProfileOperation({ vendor, model, apiKey, request, operation: createOperation, stage: "create", idempotencyKey, antigravityPreflight, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) }, catalog);
     } catch (error) {
       const fallbackOp = chatImageFallbackOperation(error, createOperation, kind);
       if (!fallbackOp) throw error;
+      catalogAfterWait(catalog, vendor.key);
       createOperation = fallbackOp;
-      executed = await executeProfileOperation({ vendor, model, apiKey, request, operation: createOperation, stage: "create", idempotencyKey, antigravityPreflight, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) });
+      executed = await executeProfileOperation({ vendor, model, apiKey, request, operation: createOperation, stage: "create", idempotencyKey, antigravityPreflight, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) }, catalog);
     }
     const normalized = await buildProfileTaskResult({
       response: executed.response,
@@ -420,10 +423,7 @@ async function dispatchTask(
     return normalized.result;
   }
 
-  if (wantedKind === "text") {
-    await admission.spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request });
-    return executeTextTask({ vendor, model, apiKey, kind, request, taskId });
-  }
+  if (wantedKind === "text") return executeTextTask({ admission, catalog, vendor, model, apiKey, kind, request, taskId, resendTurnedAway: options?.resendTurnedAway });
 
   // Machine code, not only the wording: the canvas wraps pre-network failures as submission_not_sent and the card classifier reads that first.
   if (wantedKind === "video") throw new Error(tagNomiError("model-config", "Model is not configured: no declared video route for this mode. Provide a documented create/query/result declaration before generating."));
@@ -436,8 +436,9 @@ async function dispatchTask(
     extras: request.extras,
   });
   if (fallbackHit) return fallbackHit as TaskResult;
-  await admission.spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request });
+  await admission.spendGate({ nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request });
   // 键形状由 taskParams.NO_MAPPING_FALLBACK_BODY 声明并被测试钉死（两处必须同构）；体在装配主人里按固定形状组装。
+  await checkDispatchConnection(catalog, vendor.key);
   const providerResponse = await sendNoMappingImageFallback({ vendor, model, apiKey, request });
   const remoteTaskId = extractTaskIdShared(providerResponse) || null;
   checkpointPaidResponse({ vendor, model, modeId: modeId || kind, source: "profile", remoteTaskId, taskId: remoteTaskId || taskId, rawAcceptance: providerResponse });

@@ -9,7 +9,6 @@ import { describe, expect, it } from "vitest";
 
 import { MalformedJsonArgumentError, modelArgumentTolerance } from "./modelArgumentTolerance";
 import { VERB_DECLARATIONS } from "./verbDeclarations";
-import { LaneDomainFailure, renderLaneToolFailure } from "../agentLane/laneToolContract";
 
 const tolerate = modelArgumentTolerance({ arrayFields: ["shots"] });
 
@@ -42,93 +41,34 @@ describe("模型把数组写成 JSON 文本", () => {
   });
 });
 
-// 时长有两个家，正是那 12 段 JSON 断掉的地方。判据与「一镜两个模型身份」同一个函数。
-describe("一镜把同一件事写了两遍", () => {
-  const prepare = (args: unknown) => {
-    const spec = VERB_DECLARATIONS.find((declaration) => declaration.name === "draft_shots")!;
-    return spec.prepareArguments!(args);
-  };
+describe("新建和修订用各自的结构", () => {
+  const create = VERB_DECLARATIONS.find(row => row.name === "add_shots")!;
+  const edit = VERB_DECLARATIONS.find(row => row.name === "update_shots")!;
+  const good = { media: "image", model: "image-1@apimart", shots: [{ prompt: "镜4" }] };
 
-  it("durationSec 与 parameters.duration 打架 → 当场点名字段路径与两个数，绝不自指 draft_shots", () => {
-    try {
-      prepare({ shots: [{ prompt: "镜4", durationSec: 43.7, parameters: { duration: 5 } }] });
-      expect.fail("conflicting duration must be rejected");
-    } catch (error) {
-      const failure = (error as LaneDomainFailure).failure;
-      expect(failure.code).toBe("tool_arguments_invalid");
-      expect(failure.useInstead).toBeUndefined();
-      expect(failure.issues?.[0]?.path).toBe("shots.0.parameters.duration");
-      expect(failure.issues?.[0]?.received).toBe("5");
-      const rendered = renderLaneToolFailure(failure);
-      expect(rendered).toMatch(/received 5/);
-      expect(rendered).toMatch(/Conflicts with durationSec=43\.7/);
-      expect(rendered).not.toMatch(/Use draft_shots instead/);
+  it("新镜头必须写提示词，模型身份和参数只能写在这批镜头旁边", () => {
+    expect(create.schema.safeParse(good).success).toBe(true);
+    expect(create.schema.safeParse({ ...good, shots: [{ title: "镜4" }] }).success).toBe(false);
+    const candidate = { providerId: "p", modelId: "b" };
+    for (const extra of [{ model: good.model }, { candidate }, { modelId: "b" }, { parameters: { duration: 5 } }, { shotId: "s" }]) {
+      expect(create.schema.safeParse({ ...good, shots: [{ prompt: "镜4", ...extra }] }).success).toBe(false);
     }
+    expect(create.schema.safeParse({ ...good, candidate }).success).toBe(false);
   });
 
-  it("两处写的是同一个数 → 放行（那不是歧义）", () => {
-    expect(() => prepare({ shots: [{ prompt: "镜4", durationSec: 5, parameters: { duration: 5 } }] })).not.toThrow();
+  it("修订只要求地址。已有镜可以改一项或分多笔改，不接受混写的新镜", () => {
+    const item = { shotId: "shot-1", options: [{ name: "resolution", value: "1080p" }] };
+    expect(edit.schema.safeParse({ items: [item] }).success).toBe(true);
+    expect(edit.schema.safeParse({ items: [item, { shotId: item.shotId, durationSec: 4 }] }).success).toBe(true);
+    expect(edit.schema.safeParse({ items: [item, { prompt: "开新镜" }] }).success).toBe(false);
+    expect(edit.schema.safeParse({ operationId: "one", ...good }).success).toBe(false);
+    expect(create.schema.safeParse({ operationId: "one", ...good }).success).toBe(true);
   });
 
-  it("模型身份只有一个家（2026-11-15）：旧的 modelId / candidate 在形状上就写不进来，「两处打架」无从发生", () => {
-    const spec = VERB_DECLARATIONS.find((declaration) => declaration.name === "draft_shots")!;
-    expect(spec.schema.safeParse({ shots: [{ prompt: "镜4", model: "image-1@apimart" }] }).success).toBe(true);
-    expect(spec.schema.safeParse({ shots: [{ prompt: "镜4", modelId: "a" }] }).success).toBe(false);
-    expect(spec.schema.safeParse({ shots: [{ prompt: "镜4", candidate: { providerId: "p", modelId: "b" } }] }).success).toBe(false);
-    expect(spec.schema.safeParse({ candidate: { providerId: "p", modelId: "b" }, shots: [{ prompt: "镜4" }] }).success).toBe(false);
-  });
-
-  it("说明书自己也只承认一个家——否则模型读到的和宿主执行的不是一回事", () => {
-    const spec = VERB_DECLARATIONS.find((declaration) => declaration.name === "draft_shots")!;
-    const printed = JSON.stringify(spec.schema);
-    expect(printed).toContain("The only place for length, never parameters");
-    // parameters 的说明只承认时长与比例各有自己的家（2026-10-05 为压回 schema 预算，两件并成一句）。
-    expect(printed).toContain("but length/ratio; revisions change named keys only, null deletes.");
-    expect(printed).toContain("e.g. 16:9 or auto.");
-  });
-});
-
-// 「新建」与「修订」是两种形状，而 schema 只有一份。2026-09-21 实测里这条是自相矛盾的：
-// prompt 在 schema 上必填，同一份说明书却告诉模型「改草稿改的是提示词/模型/参数/参考」。
-describe("draft_shots 的两种形状", () => {
-  const parse = (args: unknown) => {
-    const spec = VERB_DECLARATIONS.find((declaration) => declaration.name === "draft_shots")!;
-    return spec.schema.safeParse(args);
-  };
-  const issues = (args: unknown) => {
-    const result = parse(args);
-    return result.success ? [] : result.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`);
-  };
-
-  it("只改一个参数的修订，不必把整段提示词再抄一遍", () => {
-    expect(parse({ operationId: "op-1", shots: [{ shotId: "shot-1", parameters: { resolution: "1080p" } }] }).success).toBe(true);
-  });
-
-  it("新建一镜仍然必须给 prompt——宽容不等于没有形状", () => {
-    expect(issues({ shots: [{ title: "镜 1" }] }).join("\n")).toMatch(/a new shot needs a prompt/);
-  });
-
-  it("修订却一个字段都没改 = 一次没有意义的往返，当场说清", () => {
-    expect(issues({ operationId: "op-1", shots: [{ shotId: "shot-1" }] }).join("\n")).toMatch(/changes nothing/);
-  });
-
-  it("说明书自己承认这三种形状——schema 与描述不许各说各的", () => {
-    // 新建 / 补新镜头 / 批量改已有镜头（2026-11-28 起解除单镜死锁，支持一次调用批量改多镜）。
-    const spec = VERB_DECLARATIONS.find((declaration) => declaration.name === "draft_shots")!;
-    expect(spec.describe.params).toMatch(/No operationId: new plan/);
-    expect(spec.describe.params).toMatch(/operationId \+ shots without shotId: append/);
-    expect(spec.describe.params).toMatch(/operationId \+ shots with shotId: revise one or more/);
-    expect(JSON.stringify(spec.schema)).toContain("required for a new shot");
-  });
-
-  it("带 operationId 的形状不许含糊：支持一次批量改多镜，但禁同批混写补镜与改镜、禁重复 shotId，补新镜头要有 prompt", () => {
-    expect(issues({ operationId: "op-1", shots: [{ shotId: "shot-1", prompt: "a" }, { shotId: "shot-2", prompt: "b" }] })).toEqual([]);
-    expect(issues({ operationId: "op-1", shots: [{ shotId: "shot-1", prompt: "a" }, { prompt: "b" }] }).join(" | "))
-      .toMatch(/cannot mix revising existing shots/);
-    expect(issues({ operationId: "op-1", shots: [{ shotId: "shot-1", prompt: "a" }, { shotId: "shot-1", prompt: "b" }] }).join(" | "))
-      .toMatch(/duplicate shotId/);
-    expect(issues({ operationId: "op-1", shots: [{ title: "结尾" }] }).join(" | ")).toMatch(/a new shot needs a prompt/);
-    expect(issues({ operationId: "op-1", newPlan: true, shots: [{ prompt: "a" }] }).join(" | ")).toMatch(/omit operationId/);
-    expect(issues({ operationId: "op-1", shots: [{ title: "结尾", prompt: "a" }] })).toEqual([]);
+  it("操作说明明确默认范围与引用来自哪次读", () => {
+    expect(create.describe.params).toContain("apply to all");
+    expect(edit.describe.params).toContain("look_at_canvas");
+    expect(edit.describe.params).toContain("reset");
+    expect(create.describe.notWhen).toContain("update_shots");
   });
 });

@@ -4,12 +4,28 @@ import type {
 } from '../../../../electron/shared/agentContextSnapshot'
 import {
   freezeAgentContextSnapshot,
+  isCanvasResultId,
   MAX_AGENT_CONTEXT_HANDLE_TEXT,
   MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES,
 } from '../../../../electron/shared/agentContextSnapshot'
 import type { DocumentAnchorRef } from '../../../../electron/shared/capabilityTargeting'
 import type { TimelineClipType } from '../../timeline/timelineTypes'
 import type { ResidentSurface } from './residentShellDisplay'
+import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
+import type { GenerationCanvasState } from '../../generationCanvas/store/canvasStoreTypes'
+import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
+import { listNodeResultVersions } from '../../generationCanvas/model/nodeResultLifecycle'
+import { canvasImageSourceOf, canvasVideoPosterOf } from '../../generationCanvas/nodes/canvasImageSource'
+import type { CanvasVersionChoice } from '../../generationCanvas/agent/canvasVersionFocus'
+import { createStore } from 'zustand/vanilla'
+
+export const MAX_RESIDENT_CANVAS_SELECTION = 12
+
+export type ResidentCanvasOmissions = Readonly<{ selection: readonly string[]; ids: ReadonlySet<string> }>
+type CanvasOptions = Readonly<{
+  omitted?: ResidentCanvasOmissions | null
+  focus?: Readonly<{ selection: readonly string[]; choices: ReadonlyMap<string, CanvasVersionChoice> }> | null
+}>
 
 type ResidentDocumentSelection = Readonly<{
   id: string
@@ -20,7 +36,7 @@ type ResidentDocumentSelection = Readonly<{
   posterUrl?: string
 }>
 
-type ResidentCanvasNodeSelection = Readonly<{
+type ResidentCanvasNodeSelection = Readonly<Pick<GenerationCanvasNode, 'result' | 'history' | 'resultVersionMax'> & {
   id: string
   title?: string
   kind?: string
@@ -46,7 +62,7 @@ type ResidentTimelineTextSelection = Readonly<{
 
 export type ResidentContextCaptureInput = Readonly<{
   document?: ResidentDocumentSelection | null
-  canvas?: Readonly<{
+  canvas?: Readonly<CanvasOptions & {
     revision: string | number
     nodes: readonly ResidentCanvasNodeSelection[]
     selectedNodeIds: readonly string[]
@@ -58,19 +74,26 @@ export type ResidentContextCaptureInput = Readonly<{
     selectedClipIds: readonly string[]
     /** Text overlays are timeline clips the user can select too; they ride the same selection. */
     textClips?: readonly ResidentTimelineTextSelection[]
-    selectedTextClipId?: string
   }> | null
 }>
 
 /** One selected object as the creator sees it: the chip, the target and the model handle all use this. */
 export type ResidentSelectionMember = Readonly<{ id: string; title: string }>
 
+export type ResidentCanvasMember = ResidentSelectionMember & Readonly<{
+  canvasResult?: CanvasVersionChoice
+  cover?: string
+  deleted?: true
+  /** Keep the label of a removed selection without giving it a sendable result handle. */
+  deletedVersionNo?: number
+}>
+
 export type ResidentSelection = Readonly<{
   snapshot: AgentContextSnapshot
   canvasNodeIds: readonly string[]
   /** Media clips first, then the selected text clip; the order the creator sees. */
   timelineClipIds: readonly string[]
-  canvasMembers: readonly ResidentSelectionMember[]
+  canvasMembers: readonly ResidentCanvasMember[]
   timelineMembers: readonly ResidentSelectionMember[]
 }>
 
@@ -117,6 +140,21 @@ function frameToMs(frame: number, fps: number): number {
 }
 
 type CanvasInput = NonNullable<ResidentContextCaptureInput['canvas']>
+// Keep only the negative intent for this composer. The canvas owns selection.
+export function createResidentCanvasDraft() {
+  return createStore<ResidentCanvasOmissions | null>(() => null)
+}
+export type ResidentCanvasDraft = ReturnType<typeof createResidentCanvasDraft>
+
+export function omitResidentCanvasMember(draft: ResidentCanvasDraft, canvas: CanvasInput, id: string): void {
+  const selection = canvas.selectedNodeIds
+  draft.setState(before => {
+    const ids = new Set(before?.selection === selection ? before.ids : undefined)
+    ids.add(id)
+    return { selection, ids }
+  }, true)
+}
+
 type TimelineInput = NonNullable<ResidentContextCaptureInput['timeline']>
 type TimelineMember = Readonly<{
   id: string
@@ -132,11 +170,49 @@ type TimelineMember = Readonly<{
  * longer exist, drop duplicates, keep the creator's order, and name each one
  * the same way (a blank name falls back to the id).
  */
-function selectCanvas(canvas: CanvasInput | null | undefined): Array<{ id: string; node: ResidentCanvasNodeSelection }> {
+function selectCanvas(canvas: CanvasInput | null | undefined) {
   if (!canvas) return []
   const nodesById = new Map(canvas.nodes.filter((node) => nonEmpty(node.id)).map((node) => [node.id.trim(), node]))
+  const ignored = canvas.omitted?.selection === canvas.selectedNodeIds ? canvas.omitted.ids : undefined
+  const focused = canvas.focus?.selection === canvas.selectedNodeIds ? canvas.focus.choices : undefined
   return uniqueExistingIds(canvas.selectedNodeIds, new Set(nodesById.keys()))
-    .map((id) => ({ id, node: nodesById.get(id)! }))
+    .filter(id => !ignored?.has(id))
+    .map(id => {
+      const node = nodesById.get(id)!
+      const choice = focused?.get(id)
+      const wanted = choice?.resultId ?? node.result?.id
+      const visual = Boolean(choice) || node.result?.type === 'image' || node.result?.type === 'video'
+      const result = visual && isCanvasResultId(wanted)
+        ? listNodeResultVersions(node).find(item => item.id === wanted && Number.isSafeInteger(item.versionNo)
+          && (!choice || item.versionNo === choice.versionNo))
+        : undefined
+      const cover = result ? canvasVideoPosterOf(result) ?? canvasImageSourceOf(result) : undefined
+      const member: ResidentCanvasMember = {
+        id, title: displayTitle(node.title, id),
+        ...(result ? { canvasResult: { resultId: result.id, versionNo: result.versionNo } } : {}),
+        ...(cover ? { cover } : {}),
+        ...(visual && !result ? { deleted: true, deletedVersionNo: choice?.versionNo } : {}),
+      }
+      return { id, node, member }
+    })
+}
+
+/** Subscribe only to selected content. Drag coordinates and unrelated results must not repaint the panel. */
+export function residentCanvasSelector(surface: ResidentSurface, projectId?: string) {
+  let cached: CanvasInput | null = null
+  return (state: GenerationCanvasState): CanvasInput | null => {
+    if (surface !== 'generation' || (projectId && state.projectId !== projectId)) return null
+    const selectedNodeIds = state.selectedNodeIds
+    const nodes = selectedNodeIds.flatMap(id => selectCanvasNodeById(state, id.trim()) ?? [])
+    if (cached && cached.selectedNodeIds === selectedNodeIds && cached.nodes.length === nodes.length
+      && nodes.every((node, index) => {
+        const seen = cached!.nodes[index]
+        return seen.id === node.id && seen.title === node.title && seen.result === node.result
+          && seen.history === node.history && seen.resultVersionMax === node.resultVersionMax
+      })) return cached
+    cached = { selectedNodeIds, nodes, revision: '' }
+    return cached
+  }
 }
 
 function selectTimeline(timeline: TimelineInput | null | undefined): TimelineMember[] {
@@ -154,7 +230,7 @@ function selectTimeline(timeline: TimelineInput | null | undefined): TimelineMem
     }
   })
   const textById = new Map((timeline.textClips ?? []).filter((clip) => nonEmpty(clip.id)).map((clip) => [clip.id.trim(), clip]))
-  const text = uniqueExistingIds(timeline.selectedTextClipId ? [timeline.selectedTextClipId] : [], new Set(textById.keys()))
+  const text = uniqueExistingIds(timeline.selectedClipIds, new Set(textById.keys()))
     .filter((id) => !clipsById.has(id))
     .map((id): TimelineMember => {
       const clip = textById.get(id)!
@@ -171,7 +247,7 @@ export function resolveResidentSelectionMembers(
   input: ResidentContextCaptureInput,
 ): Pick<ResidentSelection, 'canvasMembers' | 'timelineMembers'> {
   return {
-    canvasMembers: selectCanvas(input.canvas).map(({ id, node }) => ({ id, title: displayTitle(node.title, id) })),
+    canvasMembers: selectCanvas(input.canvas).map(({ member }) => member),
     timelineMembers: selectTimeline(input.timeline).map(({ id, title }) => ({ id, title })),
   }
 }
@@ -205,8 +281,9 @@ export function resolveResidentSelection(input: ResidentContextCaptureInput): Re
   }
 
   const canvasSelected = selectCanvas(input.canvas)
-  const canvasNodeIds = canvasSelected.map(({ id }) => id)
-  for (const { id: nodeId, node } of canvasSelected) {
+  const canvasNodeIds = canvasSelected.filter(({ member }) => !member.deleted).map(({ id }) => id)
+  for (const { id: nodeId, node, member } of canvasSelected) {
+    if (member.deleted) continue
     if (handles.length >= MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES) break
     const nodeSubtitle = optionalHandleText(node.subtitle) ?? optionalHandleText(node.kind)
     handles.push({
@@ -214,10 +291,11 @@ export function resolveResidentSelection(input: ResidentContextCaptureInput): Re
       kind: 'canvasNode',
       targetId: nodeId,
       revision: revision(input.canvas!.revision),
+      ...(member.canvasResult ? { canvasResult: member.canvasResult } : {}),
       // Each handle names only its own nodeId (O(N) wire size, not O(N^2) copies of canvasNodeIds).
       locator: { type: 'canvasSelection', nodeIds: [nodeId] },
       display: {
-        title: displayTitle(node.title, nodeId),
+        title: member.title,
         ...(nodeSubtitle ? { subtitle: nodeSubtitle } : {}),
         ...(nonEmpty(node.posterUrl) ? { posterUrl: node.posterUrl.trim() } : {}),
       },
@@ -258,7 +336,7 @@ export function resolveResidentSelection(input: ResidentContextCaptureInput): Re
     snapshot: freezeAgentContextSnapshot({ version: 1, handles }),
     canvasNodeIds: Object.freeze(canvasNodeIds),
     timelineClipIds: Object.freeze(timelineSelected.map(({ id }) => id)),
-    canvasMembers: Object.freeze(canvasSelected.map(({ id, node }) => Object.freeze({ id, title: displayTitle(node.title, id) }))),
+    canvasMembers: Object.freeze(canvasSelected.map(({ member }) => Object.freeze(member))),
     timelineMembers: Object.freeze(timelineSelected.map(({ id, title }) => Object.freeze({ id, title }))),
   })
 }
@@ -273,7 +351,6 @@ export type ResidentSelectionSources = Readonly<{
       textClips: readonly ResidentTimelineTextSelection[]
     }>
     selectedTimelineClipIds: readonly string[]
-    selectedTextClipId: string
   }>
   canvas: Readonly<{
     persistRevision: string | number
@@ -288,12 +365,14 @@ export type ResidentSelectionSources = Readonly<{
  * Surface → which domain's selection counts this turn. The raw selection
  * fields of both stores are read here and nowhere else in the assistant panel.
  */
-export function residentSelectionInput(surface: ResidentSurface, sources: ResidentSelectionSources): ResidentContextCaptureInput {
+export function residentSelectionInput(
+  surface: ResidentSurface, sources: ResidentSelectionSources, options?: CanvasOptions,
+): ResidentContextCaptureInput {
   const { workbench, canvas } = sources
   return {
     document: sources.document ?? null,
     canvas: surface === 'generation'
-      ? { revision: canvas.persistRevision, nodes: canvas.nodes, selectedNodeIds: canvas.selectedNodeIds }
+      ? { revision: canvas.persistRevision, nodes: canvas.nodes, selectedNodeIds: canvas.selectedNodeIds, ...options }
       : null,
     timeline: surface === 'preview'
       ? {
@@ -302,15 +381,9 @@ export function residentSelectionInput(surface: ResidentSurface, sources: Reside
           clips: workbench.timeline.tracks.flatMap((track) => track.clips),
           selectedClipIds: workbench.selectedTimelineClipIds,
           textClips: workbench.timeline.textClips,
-          selectedTextClipId: workbench.selectedTextClipId,
         }
       : null,
   }
-}
-
-/** Alias used by callers that already hold a structurally complete snapshot. */
-export function freezeResidentContextSnapshot(snapshot: AgentContextSnapshot): AgentContextSnapshot {
-  return freezeAgentContextSnapshot(snapshot)
 }
 
 /**

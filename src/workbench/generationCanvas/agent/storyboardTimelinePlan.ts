@@ -1,6 +1,7 @@
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
-import { isShotNumberedNode } from '../model/shotNumbering'
+import { isShotCategoryId, isShotNumberedNode } from '../model/shotNumbering'
+import { DEFAULT_CATEGORY_ID } from '../../project/projectCategories'
 import i18n from '../../../i18n'
 
 /**
@@ -38,6 +39,8 @@ export type StoryboardTimelinePlan = {
 export type StoryboardTimelineScope = {
   nodeIds?: readonly string[]
   storyboardDesignId?: string
+  /** 当前画布分页 id；非分镜页（角色 / 场景 / 道具 / 声音）与缺省值统一落回「分镜」页。 */
+  categoryId?: string
 }
 
 export type StoryboardTimelineScopeError = 'ambiguous_storyboard_scope' | 'mixed_storyboard_scope'
@@ -73,16 +76,35 @@ function emptyScopePlan(scopeError: StoryboardTimelineScopeError): StoryboardTim
   return { units: [], skipped: [], scopeError }
 }
 
+function normalizePageCategoryId(categoryId?: string | null): string {
+  return (categoryId ?? DEFAULT_CATEGORY_ID).trim() || DEFAULT_CATEGORY_ID
+}
+
+/** 按钮计数与排片规划器共用的单源分页判据：非分镜页与缺省值统一回退到「分镜」页。 */
+export function resolveStoryboardPageCategoryId(activeCategoryId?: string | null): string {
+  const normalized = normalizePageCategoryId(activeCategoryId)
+  return isShotCategoryId(normalized) ? normalized : DEFAULT_CATEGORY_ID
+}
+
+export function isStoryboardPageShot(
+  node: Pick<GenerationCanvasNode, 'kind' | 'categoryId' | 'meta'>,
+  activeCategoryId?: string | null,
+): boolean {
+  const pageCategoryId = resolveStoryboardPageCategoryId(activeCategoryId)
+  return isShotNumberedNode(node) && normalizePageCategoryId(node.categoryId) === pageCategoryId
+}
+
 export function planStoryboardTimeline(
   nodes: readonly GenerationCanvasNode[],
   edges: readonly GenerationCanvasEdge[],
   scope: StoryboardTimelineScope = {},
 ): StoryboardTimelinePlan {
   const byId = new Map(nodes.map((node) => [node.id, node]))
-  const allShots = nodes.filter(isShotNumberedNode)
   const requestedNodeIds = scope.nodeIds?.length ? new Set(scope.nodeIds) : null
   const requestedDesignId = scope.storyboardDesignId?.trim() || undefined
-  const selectedShots = requestedNodeIds ? allShots.filter((node) => requestedNodeIds.has(node.id)) : allShots
+  const selectedShots = requestedNodeIds
+    ? nodes.filter((node) => isShotNumberedNode(node) && requestedNodeIds.has(node.id))
+    : nodes.filter((node) => isStoryboardPageShot(node, scope.categoryId))
   const selectedDesignIds = new Set(selectedShots.map(storyboardDesignIdOf).filter(Boolean))
 
   if (requestedNodeIds && selectedDesignIds.size > 1) return emptyScopePlan('mixed_storyboard_scope')
@@ -182,8 +204,10 @@ export function planActiveStoryboardTimeline(
   nodes: readonly GenerationCanvasNode[],
   edges: readonly GenerationCanvasEdge[],
   activeStoryboardDesignId: string | null,
+  activeCategoryId?: string | null,
 ): StoryboardTimelinePlan {
-  return planStoryboardTimeline(nodes, edges, activeStoryboardDesignId
-    ? { storyboardDesignId: activeStoryboardDesignId }
-    : {})
+  return planStoryboardTimeline(nodes, edges, {
+    ...(activeStoryboardDesignId ? { storyboardDesignId: activeStoryboardDesignId } : {}),
+    ...(activeCategoryId ? { categoryId: activeCategoryId } : {}),
+  })
 }

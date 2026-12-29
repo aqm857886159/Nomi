@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 /** Immutable creation intent, captured before any asynchronous admission work. */
 export type StoryboardRequestTarget = Readonly<{
   projectId: string;
@@ -17,14 +19,18 @@ export type StoryboardRequestTarget = Readonly<{
   /** The plan the attached shot references belong to. Present only together with `shotIds`. */
   designId?: string;
   shotIds?: readonly string[];
-  /**
-   * The user asked for this plan through the storyboard button, so the plan that results is opened for
-   * them. **Absent = the Agent decided to create it** (a chat request, a follow-up): the plan is saved
-   * to the list but not opened. "Who initiated" is stated here by the caller that knows, never guessed
-   * by the tool that creates the plan.
-   */
+  /** The user pressed the storyboard button on this very text, so the plan is opened over it (`storyboardAskOf`). */
   openResult?: true;
 }>;
+
+/**
+ * 他这句话和左边的关系，写分镜的两头（对话里一开始写、写完落地）用的是同一份：哪句话；
+ * 他点的是「拆成镜头」时，那一刻文稿的版本——纸上当然有字，之后没再改过就算空着。翻不翻由方案的主人定。
+ */
+export const storyboardAskSchema = z.object({ turnId: z.string().min(1), askedAt: z.number().int().nonnegative().optional() }).strict();
+export type StoryboardAsk = Readonly<z.infer<typeof storyboardAskSchema>>;
+export const storyboardAskOf = (target: StoryboardRequestTarget): StoryboardAsk =>
+  ({ turnId: target.requestId, ...(target.openResult ? { askedAt: target.sourceDocumentRevision } : {}) });
 
 /** Model guidance describes the same immutable target enforced by the host. */
 export function formatStoryboardRequestTarget(target: StoryboardRequestTarget | undefined): string {
@@ -40,8 +46,8 @@ export function formatStoryboardRequestTarget(target: StoryboardRequestTarget | 
       ? [`The user selected these stable shot IDs on plan ${target.designId}: ${JSON.stringify(target.shotIds)}. `
         + 'Only these shots may be edited or generated; do not infer identity from display row numbers.']
       : []),
-    'To change a plan that already exists, pass its id as draft_shots operationId together with the shotId you are changing. '
-      + 'To start a new plan, call draft_shots without operationId. Never rewrite a plan the user did not name: '
+    'To change a plan that already exists, pass its id as update_shots operationId and put each shotId in items. '
+      + 'Append with add_shots or add_anchors. For a separate plan use operationId "new". Never rewrite a plan the user did not name: '
       + 'if it is not clear which plan they mean, ask them first.',
     'A saved plan is never placed on the canvas by you — the user does that from the plan itself.',
   ].join('\n');
@@ -62,7 +68,16 @@ export function formatStoryboardRequestTarget(target: StoryboardRequestTarget | 
  * 时可以直接用。
  */
 export type GenerationInvocationContext = Readonly<{
+  /** 由宿主发放，同一次用户消息的多次起草只补一份画布方案。 */
+  turnId?: string;
+  /** Main-process only. Never parse the read basis out of tool arguments. */
+  editReader?: import('./seenWrite').EditReader;
+  /** Main-process only. Give preflight canonical ids before any quote or policy decision. */
+  checkPresentation?: (operationId: string, shotIds: readonly string[]) =>
+    Promise<Extract<import('./transportContracts').RuntimeToolDecision, { ok: false }> | undefined>;
   storyboardTarget?: StoryboardRequestTarget;
+  /** Sent selectors only. Verify the exact version against the bound canvas before resolving an asset. */
+  canvasSubjects?: readonly import('../agentContextSnapshot').CanvasResultSubject[];
   /**
    * `${vendor}/${modelId}` → 用户在界面上看到的模型名（渲染层随这条消息给的 `AgentModelEntry.displayName`）。
    * 宿主递还给 Agent 的事实（例如「实际用的模型 ≠ 你的默认」）要带名字：Agent 对用户只说名字，不念 id。

@@ -20,6 +20,10 @@
     {
       "path": "src/workbench/ai/v4/spendCardFailure.ts",
       "symbol": "handOverFailureCopy"
+    },
+    {
+      "path": "src/workbench/ai/v4/spendCardFailure.ts",
+      "symbol": "handOverFailureText"
     }
   ],
   "allowed_consumers": [

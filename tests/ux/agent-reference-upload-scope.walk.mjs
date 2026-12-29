@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 真 App 走查：Agent 参考图上传被扣住时，用户改这一镜，放行后确认必须拒绝且卡上给出下一步。
 // 上传端点是 loopback，但请求走生产的 multipart localization；响应由走查显式 release，不用固定延迟。
+import { operationIdOf } from './full-walk/brain.mjs'
 import path from 'node:path'
 
 import { clickOrFail, expect, proveProbe } from './_assert.mjs'
@@ -46,8 +47,8 @@ async function runRefusedLeg({ win, projectId, reference, locale, planId, genera
   const planner = fixture.expectText({
     label: `${locale} Agent 带参考图起草`,
     match: (body) => (body.messages ?? []).some((message) => message.role === 'user' && JSON.stringify(message.content).includes(ask)),
-    reply: { type: 'tool', id: planId, name: 'draft_shots', args: {
-    shots: [{ prompt: '海边纸船，柔和晨光', taskKind: 'text_to_image', model: 'gpt-image-2@apimart', references: [reference.assetId] }],
+    reply: { type: 'tool', id: planId, name: 'add_shots', args: {
+      media: 'image', model: 'gpt-image-2@apimart', shots: [{ prompt: '海边纸船，柔和晨光', references: [reference.assetId] }],
     } },
   })
   const draftResult = fixture.expectText({
@@ -55,7 +56,7 @@ async function runRefusedLeg({ win, projectId, reference, locale, planId, genera
     match: (body) => {
       const result = (body.messages ?? []).find((message) => message.role === 'tool' && message.tool_call_id === planId)
       if (!result) return false
-      operationId = /"operationId":"([^"]+)"/.exec(String(result.content))?.[1]
+      operationId = operationIdOf(result.content)
       return Boolean(operationId)
     },
     reply: { type: 'hold' },

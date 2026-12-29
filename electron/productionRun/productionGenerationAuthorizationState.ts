@@ -362,7 +362,8 @@ export function deriveGenerationReauthorizationState(input: Readonly<{
           shots: plan.shots!.map((candidateShot) => candidateShot.shotId === input.shotId
             ? {
                 ...candidateShot,
-                attemptCount: authorized.attempt,
+                // Wait until gate approval before advancing attemptCount so a pending/rejected
+                // rework gate cannot hide an earlier paid attempt from batch scheduling.
                 approvedReceiptId: undefined,
                 approvedAt: undefined,
                 approvedAttempt: undefined,
@@ -399,18 +400,42 @@ export function applyGenerationAuthorizationGateDecision(input: Readonly<{
   if (input.status !== "approved") return { generationPlan: plan };
   const receiptId = input.receiptId?.trim();
   if (!receiptId) throw new Error("Production receiptId is required");
+  const approvedAttemptByShot = new Map<string, number>();
+  for (const job of envelope.jobs) {
+    approvedAttemptByShot.set(job.shotId, Math.max(approvedAttemptByShot.get(job.shotId) ?? 1, job.attempt));
+  }
+  const isReworkGate = Boolean(input.gate.costScope?.startsWith("generation.rework:"));
+  const nextPlan: ProductionGenerationPlan = {
+    ...plan,
+    ...(plan.shots
+      ? {
+          shots: plan.shots.map((shot) => {
+            const approvedAttempt = approvedAttemptByShot.get(shot.shotId);
+            if (approvedAttempt === undefined) return shot;
+            const currentAttempt = Number.isInteger(shot.attemptCount) && (shot.attemptCount as number) >= 1
+              ? (shot.attemptCount as number)
+              : 1;
+            const nextShot = {
+              ...shot,
+              attemptCount: Math.max(currentAttempt, approvedAttempt),
+              approvedReceiptId: receiptId,
+              approvedAt: input.now,
+              updatedAt: input.now,
+            };
+            // Explicit rework approval supersedes prior canvas node deletion on that shot so
+            // pre-dispatch admission can land a replacement card instead of deadlocking.
+            if (isReworkGate) delete (nextShot as { canvasDetached?: boolean }).canvasDetached;
+            return nextShot;
+          }),
+        }
+      : {}),
+    updatedAt: input.now,
+  };
+  if (isReworkGate && !plan.shots?.length && approvedAttemptByShot.has(plan.candidate.candidateId)) {
+    delete (nextPlan as { canvasDetached?: boolean }).canvasDetached;
+  }
   return {
     receiptId,
-    generationPlan: {
-      ...plan,
-      ...(plan.shots
-        ? {
-            shots: plan.shots.map((shot) => envelope.jobs.some((job) => job.shotId === shot.shotId)
-              ? { ...shot, approvedReceiptId: receiptId, approvedAt: input.now, updatedAt: input.now }
-              : shot),
-          }
-        : {}),
-      updatedAt: input.now,
-    },
+    generationPlan: nextPlan,
   };
 }

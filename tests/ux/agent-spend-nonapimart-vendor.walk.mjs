@@ -20,6 +20,7 @@
 //   ② 按下去：供应商真的收到一次请求，**路径是这家自己的**、**鉴权方案词是 `Key`**、
 //      提示词是卡上那一镜；
 //   ③ 产物真的落回草稿那一刻建的那个节点。
+import { operationIdOf } from './full-walk/brain.mjs'
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_NON_APIMART_MODEL, FIXTURE_NON_APIMART_VENDOR, flattenRequestText } from './agent-runtime-fixture.mjs'
@@ -44,9 +45,9 @@ try {
   const planner = walk.fixture.expectText({
     label: 'the agent drafts a generation on a NON-APIMart provider the user configured',
     match: (body) => flattenRequestText(body).includes('S_NONAPIMART'),
-    reply: { type: 'tool', id: PLAN_CALL, name: 'draft_shots', args: {
-      shots: [{ prompt: '雪山日出，金色的光打在山脊上', taskKind: 'text_to_image',
-        model: `${FIXTURE_NON_APIMART_MODEL}@${FIXTURE_NON_APIMART_VENDOR}`, parameters: {} }],
+    reply: { type: 'tool', id: PLAN_CALL, name: 'add_shots', args: {
+      media: 'image', model: `${FIXTURE_NON_APIMART_MODEL}@${FIXTURE_NON_APIMART_VENDOR}`,
+      shots: [{ prompt: '雪山日出，金色的光打在山脊上' }],
     } },
   })
   let operationId
@@ -55,7 +56,7 @@ try {
     match: (body) => {
       const result = (body.messages ?? []).find((message) => message.role === 'tool' && message.tool_call_id === PLAN_CALL)
       if (!result) return false
-      operationId = /"operationId":"([^"]+)"/.exec(String(result.content))?.[1]
+      operationId = operationIdOf(result.content)
       return true
     },
     reply: { type: 'hold' },

@@ -21,6 +21,7 @@ import { hasGenerationOperationProviderReadiness } from "./generationOperationPr
 import { createGenerationOutputMaterializer } from "./generationOutputMaterializer";
 import { createGenerationProviderBootstrap } from "./generationProviderBootstrap";
 import { claimGenerationPlanningIssuer, type IssuedByGenerationDomain } from "./generationPlanningIssue";
+import { createCanvasNodeAdmission, type CanvasNodeAdmission } from "./canvasNodeAdmission";
 import { createGenerationReferenceScopeGuard } from "./generationReferenceScope";
 import { createLiveGenerationRuntime, type LiveGenerationCallCatalog, type LiveGenerationRuntime } from "./liveGenerationRuntime";
 import { createGenerationPlanningHandler, type GenerationOperation, type GenerationOperationStore, type GenerationPlanningHandler, type GenerationPlanningHandlerDependencies } from "./mcpGenerationTools";
@@ -31,7 +32,7 @@ import type { ProjectLeaseV2 } from "./projectLease";
 import { createMultiShotBatchScheduler } from "../productionRun/multiShotBatchScheduler";
 import { nodesOnTimeline } from "../productionRun/nodesOnTimeline";
 import { prepareProductionGenerationAuthorizationWithReferences } from "../productionRun/prepareProductionGenerationAuthorization";
-import { createProductionGenerationOperationStore } from "../productionRun/productionGenerationOperationStore";
+import { createProductionGenerationOperationStore, type ProductionGenerationOperationStoreHooks } from "../productionRun/productionGenerationOperationStore";
 import { createProductionGenerationSubmission } from "../productionRun/productionGenerationSubmission";
 import type { ProductionRunService } from "../productionRun/productionRunService";
 import type { LandShotsOnCanvas } from "../productionRun/shotLandingAdmission";
@@ -70,7 +71,7 @@ export type GenerationHostPorts = Readonly<{
   /** 派发前把镜头落到画布上。应用内 = 真落；独立进程没有画布 = 拒（Run 停在 landing_failed，请用户打开项目）。 */
   landShots: LandShotsOnCanvas;
   /** 草稿建了 / 改了：应用内即刻投影到画布；独立进程没有画布，什么都不做。 */
-  onPlanChanged: (projectId: string, operationId: string) => void;
+  onPlanChanged: NonNullable<ProductionGenerationOperationStoreHooks["onPlanChanged"]>;
   /**
    * 封授权信封之前等自己在飞的画布落地落完（它会让项目版本前进，不等的话信封盖的是旧版本）。
    * 独立进程不往画布上投影，没有可等的。
@@ -104,6 +105,8 @@ export type GenerationDomain = Readonly<{
   catalog: LiveGenerationRuntime;
   operations: GenerationOperationStore;
   planning: IssuedGenerationPlanning;
+  /** 外部助手直接往画布上建节点：每张卡的模型、档位、方式、参数怎么落。和规划起草一镜走同一扇准入门。 */
+  admitCanvasNodes: CanvasNodeAdmission;
   /** 一个 Run 的提交门面。宿主的后台活（恢复调度、画布单镜、返工）和规划的开拍 / 核对共用这一个造法。 */
   buildSubmission: (input: Readonly<{ projectRoot: string; immutableProjectUuid: string; projectGeneration: number; providers: SubmissionProviders }>) => GenerationSubmission;
 }>;
@@ -145,7 +148,7 @@ export function createGenerationDomain(host: GenerationHostPorts): GenerationDom
     ...(host.renderer ? { requestRenderer: host.renderer.request, requestRendererDecision: host.renderer.requestDecision } : {}),
     resolveStoryboardReferenceUrl: resolveIndexedReferencePreview,
     // 参考素材的身份（内容哈希 + 版本）归项目素材库管，模型只给 assetId。
-    // 2026-09-22：应用内那个宿主漏接过这一行，`draft_shots` 只要带参考就必定被拒，而且没有任何东西会红。
+    // 2026-09-22：应用内那个宿主漏接过这一行，`add_shots` 只要带参考就必定被拒，而且没有任何东西会红。
     resolveAssetReferenceIdentity: (projectId, assetId) => resolveProjectAssetReferenceIdentity(projectId, assetId),
     planStoryboard: planStoryboardFromScript,
     recommendVideoGeneration,
@@ -267,5 +270,5 @@ export function createGenerationDomain(host: GenerationHostPorts): GenerationDom
     },
   });
 
-  return { catalog, operations, planning: issue(planning), buildSubmission };
+  return { catalog, operations, planning: issue(planning), admitCanvasNodes: createCanvasNodeAdmission(catalog), buildSubmission };
 }

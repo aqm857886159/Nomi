@@ -3,16 +3,17 @@
 //   只改没被明确选过比例的视频节点，一次 ⌘Z 连同连线一起撤；用户选过的、Agent / 分镜写过的不改；断线、删上游不回头改。
 // 模型目录只种最外面那次取数（seedModelCatalogForTests，按生成方式各种一份，和真目录一样），认档案 / 算控件 / 写 meta 全走现役代码。
 import { beforeEach, describe, expect, it } from 'vitest'
-import { useGenerationCanvasStore, __resetGenerationCanvasHistoryForTests } from './generationCanvasStore'
+import { useGenerationCanvasStore } from './generationCanvasStore'
+import { clearHistory as __resetGenerationCanvasHistoryForTests } from '../events/canvasPatchHistory'
 import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { peekCatalogModelOptions, seedModelCatalogForTests } from '../../../config/modelCatalogCache'
 import { toCatalogModelOptions } from '../../../config/modelOptionMappers'
 import { APIMART_VIDEO_MODELS } from '../../../../electron/catalog/apimartVideos'
 import { RUNWAY_OFFICIAL_MODELS } from '../../../../electron/catalog/runwayOfficial'
 import { buildAgentModelEntries } from '../agent/availableModels'
-import { buildModelEntryIndex, buildPlannedNodeMeta } from '../agent/plannedNodeMeta'
+import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../../../electron/shared/canvas/plannedNodeMeta'
 import { peekGenerationNodeModelOptions } from '../adapters/modelOptionsAdapter'
-import { ASPECT_EXPLICIT_META_KEY } from '../nodes/aspectExplicit'
+import { ASPECT_EXPLICIT_META_KEY } from '../../../../electron/shared/canvas/aspectExplicit'
 import { readNodeAspectRatio } from '../nodes/aspectRatio'
 import { normalizeAspectRatioToWH } from '../../../../electron/shared/aspectRatioValue'
 import { archetypeForNode } from '../agent/referenceEdgeCapability'
@@ -38,6 +39,7 @@ type CatalogRows = Parameters<typeof toCatalogModelOptions>[0]
 const row = (modelKey: string, vendorKey: string, labelZh: string, publishedModes: string[]) =>
   ({ modelKey, vendorKey, labelZh, kind: 'video', enabled: true, published: true, publishedModes, availability: { usable: true } })
 const ROWS = [
+  row('happyhorse', 'kie', 'HappyHorse', ['text_to_video']),
   row(VEO_OFFICIAL, 'apimart', 'Veo 3.1 Fast 官方', ['text_to_video', 'image_to_video']),
   row(SEEDANCE, 'apimart', 'Seedance 2.5', ['text_to_video', 'image_to_video']),
   row(VIDU, 'apimart', 'Vidu Q3', seededModes(APIMART_VIDEO_MODELS, VIDU)),
@@ -299,7 +301,7 @@ describe('只有新边属于比例规则会数的输入才重算比例', () => {
 
 // 外部 MCP 的 connect_canvas_edges / create_canvas_nodes(edges)：主进程算好整张图 → canvas.apply → applyExternalGraph。
 // 协调 2026-10-23 裁定：外部 Agent 连线算连线手势，口径同进程内 Agent 连线（新边过总闸后走同一个 deriveTargetAfterConnect）；
-// 撤销沿用 applyExternalGraph 现有口径（一次写入一个撤销步）。项目没打开、主进程直接写盘那条路这次不做（见根因合同 residual_risks）。
+// 撤销沿用 applyExternalGraph 现有口径（一次写入一个撤销步）。对应关项目的磁盘重读见 capabilityCore/core.test.ts。
 describe('外部 MCP 连线（applyExternalGraph）', () => {
   const tallToV: GenerationCanvasEdge = { id: 'ext-edge', source: 'tall', target: 'v', mode: 'reference' }
 
@@ -307,6 +309,48 @@ describe('外部 MCP 连线（applyExternalGraph）', () => {
     const base = state().readDocumentSnapshot()
     state().applyExternalGraph({ base, next: { ...base, edges: [...base.edges, edge] }, ...(restoredEdgeIds ? { restoredEdgeIds } : {}) })
   }
+
+  it('已有视频只记模型名时接竖图首帧按目录铺画幅，不写回商家或替换点名的商家', () => {
+    const meta = { modelKey: VIDU, aspect_ratio: '16:9' }
+    const pinned = { ...meta, modelVendor: 'absent' }
+    state().restoreSnapshot({ nodes: [
+      image('tall', '9:16'), { ...video('legacy'), meta }, { ...video('pinned'), meta: pinned },
+    ], edges: [], groups: [] })
+    const base = state().readDocumentSnapshot()
+    expect(metaOf('legacy')).toEqual(meta)
+    state().applyExternalGraph({ base, next: { ...base, edges: [
+      { id: 'one', source: 'tall', target: 'legacy', mode: 'first_frame' },
+      { id: 'two', source: 'tall', target: 'pinned', mode: 'first_frame' },
+    ] } })
+    expect(state().edges.map(edge => edge.target).sort()).toEqual(['legacy', 'pinned'])
+    expect(metaOf('pinned')).toEqual(pinned)
+    expect(metaOf('legacy')).toEqual({ ...meta, aspect_ratio: '9:16' })
+    state().undo()
+    expect(state().readDocumentSnapshot()).toEqual(base)
+  })
+
+  it('连线画幅要计入已有上传、源视频和先放一边的图片，保留手选方式偏好', () => {
+    const url = 'nomi-local://asset/upload.png'
+    const meta = { modelKey: 'happyhorse', modelVendor: 'kie', aspect_ratio: '16:9' }
+    const archetype = { id: 'happyhorse', modeId: 'i2v', modeChosenBy: 'human' }
+    const uploaded = { ...meta, archetype, referenceImageUrls: [url] }
+    state().restoreSnapshot({ nodes: [
+      image('tall', '9:16'),
+      { ...video('refs'), meta: uploaded },
+      { ...video('parked'), meta: { ...uploaded, referenceParkedUrls: [url] } },
+      { ...video('edit'), meta: { ...meta, sourceVideoUrl: 'nomi-local://asset/original.mp4' } },
+    ], edges: [], groups: [] })
+    const base = state().readDocumentSnapshot()
+    state().applyExternalGraph({ base, next: { ...base, edges: [
+      { id: 'first', source: 'tall', target: 'refs', mode: 'first_frame' },
+      { id: 'park', source: 'tall', target: 'parked', mode: 'first_frame' },
+      { id: 'ref', source: 'tall', target: 'edit', mode: 'reference' },
+    ] } })
+    expect(state().edges).toHaveLength(3)
+    expect(['refs', 'parked', 'edit'].map(sendModeOf)).toEqual(['ref', 'i2v', 'edit'])
+    expect(['refs', 'parked', 'edit'].map(aspectOf)).toEqual(['9:16', '16:9', '16:9'])
+    expect(metaOf('parked').archetype).toEqual(archetype)
+  })
 
   it('外部写入一条竖图边 → 没明确选过比例的视频节点变 9:16；一次 ⌘Z 边和比例一起回去，重做一起回来', () => {
     state().restoreSnapshot({ nodes: [image('tall', '9:16'), video('v')], edges: [], groups: [] })
@@ -321,6 +365,13 @@ describe('外部 MCP 连线（applyExternalGraph）', () => {
     state().redo()
     expect(state().edges.map((edge) => edge.id)).toEqual(['ext-edge'])
     expect(aspectOf('v')).toBe('9:16')
+  })
+
+  it('现有 Vidu Q3 视频卡接竖图首帧，与关着的项目同样落下画幅', () => {
+    state().restoreSnapshot({ nodes: [image('tall', '9:16'), video('v', {}, VIDU)], edges: [], groups: [] })
+    expect(aspectOf('v')).toBe('16:9')
+    externalWrite({ ...tallToV, mode: 'first_frame' })
+    expect(metaOf('v').aspect_ratio).toBe('9:16')
   })
 
   it('明确选过比例的视频节点不变', () => {

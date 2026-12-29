@@ -221,7 +221,7 @@ function startLauncherWith(opts: {
     NOMI_CAPABILITY_DIR: opts.capabilityDir,
     NOMI_SETTINGS_DIR: opts.capabilityDir,
     NOMI_MCP_HTTP_PORT: String(opts.httpPort),
-    LC_ALL: 'en_US.UTF-8',
+    NOMI_MCP_LOCALE: 'en', // Windows Intl ignores LC_ALL. Pin only this launcher's messages.
     NOMI_MCP_APP_COMMAND: opts.appCommand ?? process.execPath,
     NOMI_MCP_APP_ARGS: JSON.stringify(opts.appArgs ?? ['-e', 'process.exit(0)']),
     ...(opts.exitBootstrapped ? { NOMI_MCP_EXIT_BOOTSTRAPPED_APP: '1' } : {}),

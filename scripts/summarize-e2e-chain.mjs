@@ -37,9 +37,15 @@ if (summaryPath) {
 }
 
 if (!summary.ok) {
-  console.error(`\n✖ ${label}有红。证据（截图 + output.jsonl）已经上传为 release-critical-evidence 制品，`
-    + '本轮已经把**全部**红的条目收齐——一次修完，别一条一轮。')
+  // 报成注解，请求页面和推送时数轮次（scripts/lib/pushRound.mjs）才认得出红的是哪一条走查；被取消的不是它红。
+  if (process.env.GITHUB_ACTIONS === 'true') for (const row of summary.red) if (row.outcome === 'failure') console.log(`::error title=${row.name}::${row.name} 没过`)
+  const evidenceHint = label.startsWith('Release-critical')
+    ? '证据（截图 + output.jsonl）已经上传为 release-critical-evidence 制品，'
+    : label.startsWith('E2E')
+      ? '走查证据（截图 + output.jsonl）已上传为本分片制品，'
+      : ''
+  console.error(`\n✖ ${label}有红。${evidenceHint}本轮已经把**全部**红的条目收齐——一次修完，别一条一轮。`)
   console.error('  本机按工作流同序复跑对应命令，先修完这张汇总表里的全部红项。')
   process.exit(1)
 }
-console.log(`\n✅ 走查链全绿（${rows.length} 步）`)
+console.log(`\n✅ ${label}全绿（${rows.length} 步）`)

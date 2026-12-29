@@ -7,7 +7,7 @@
     "tests/perf/agent-tool-input-boundary-bench.mjs",
     "--"
   ],
-  "scale": "一个回合 50 次 draft_shots、每次 12 个镜头；20 次被拒（12 次形状错、8 次工具准备步骤拒），被拒与通过交替；每轮新建工具、熔断和边界（含 schema 编译）",
+  "scale": "一个回合 50 次 add_shots、每次 12 个镜头；20 次被拒（12 次形状错、8 次工具准备步骤拒），被拒与通过交替；每轮新建工具、熔断和边界（含 schema 编译）",
   "metrics": [
     "turnBoundaryMs",
     "projectionRecomputeMs",

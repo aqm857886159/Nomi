@@ -1,5 +1,8 @@
 import { modelHandleOf } from "./modelHandle";
+import { archetypeChoiceInMeta } from "../modelArchetypes";
+import { currentModelAddress } from "../modelRetirement";
 import { z } from "zod";
+import { boxedAreaSchema } from "./areaEdit";
 import { taskReferenceSchema } from './taskReference';
 import { resolveShotIdentities } from "../canvas/shotNumbering";
 import { formatStoryboardShotLabelForAgent, resolveStoryboardShotLabel, storyboardLabelSourceSchema } from "../canvas/storyboardShotLabel";
@@ -17,6 +20,12 @@ const opaqueResultIdSchema = trimmedNonEmptyStringSchema.refine((id) => !URI_SCH
 
 /** 文本节点正文给 Agent 的上限（字符）。 */
 export const MAX_CANVAS_TEXT_NODE_CHARACTERS = 4_000;
+
+export function projectCanvasBody(body: string) {
+  return body.length > MAX_CANVAS_TEXT_NODE_CHARACTERS
+    ? { text: `${body.slice(0, MAX_CANVAS_TEXT_NODE_CHARACTERS - 1)}…`, textTruncated: true as const }
+    : { text: body };
+}
 
 const canvasReadPositionSchema = z
   .object({
@@ -63,9 +72,13 @@ const canvasReadNodeSchema = z
     /** 分镜表节点的行 / 列 / 勾选（有上限，见 `canvasReadShotTable.ts`）。只有 kind=shot_table 且表读得出来时才有。 */
     shotTable: canvasReadShotTableSchema.optional(),
     hasResult: z.boolean(),
+    /** 他正开着「改一块」、已经在这张图上框好的那一块（会话里的草稿，不存盘）。 */
+    boxedArea: boxedAreaSchema.optional(),
     currentResultId: opaqueResultIdSchema.optional(),
     resultIds: z.array(opaqueResultIdSchema).optional(),
     taskRef: taskReferenceSchema.optional(),
+    operationId: trimmedNonEmptyStringSchema.optional(),
+    shotId: trimmedNonEmptyStringSchema.optional(),
     /**
      * 这个节点挂着的模型身份（只有标识，不含参数——参数按需去 `nomi_read{target:"model"}` 查，
      * 那是分级披露的详情那一档；整张画布每个节点都拖着一份参数表会把回合上下文撑爆）。
@@ -86,7 +99,7 @@ const canvasReadNodeSchema = z
         issueCount: z.number().int().nonnegative(),
         preview: z.enum(DIRECTOR_PREVIEW_STATUSES),
         previewTargetNodeId: trimmedNonEmptyStringSchema.optional(),
-        /** 预演就绪后在项目素材库里的 id（`draft_shots` 的 references 收它）。 */
+        /** 预演就绪后在项目素材库里的 id（`add_shots` 的 references 收它）。 */
         previewAssetId: trimmedNonEmptyStringSchema.optional(),
       })
       .strict()
@@ -251,17 +264,19 @@ function stableResultIds(node: UnknownRecord): string[] {
 }
 
 /**
- * 节点 meta 里的模型身份。读的键与解析器读的是**同一组**（`canvasNodeFactory.bindModelIdentity`
+ * 节点 meta 里的模型身份。读的键与解析器读的是**同一组**（`plannedNodeMeta.buildPlannedNodeMeta`
  * 写的那四件 + 变体/模式）——读写不许各认一套键，否则「读得回来」只是看起来读得回来。
+ * 方式和档位存在 `meta.archetype` 里；这里以前读平铺的 `meta.modeId` / `meta.variantId`，那两个键没有任何地方写，
+ * 所以助手读画布从来不知道一镜用的是哪一档（2026-12-26）。
  */
 function projectNodeModel(meta: UnknownRecord | undefined) {
   const modelKey = nonEmptyString(meta?.modelKey) ?? nonEmptyString(meta?.modelAlias);
   if (!modelKey) return undefined;
   const vendor = nonEmptyString(meta?.modelVendor) ?? nonEmptyString(meta?.vendor);
-  const variantId = nonEmptyString(meta?.variantId);
-  const modeId = nonEmptyString(meta?.modeId);
+  const { modeId, variantId } = archetypeChoiceInMeta(meta);
+  const address = currentModelAddress({ modelKey, vendorKey: vendor ?? "" }, modeId);
   return {
-    model: modelHandleOf({ modelId: modelKey, vendor: vendor ?? null }),
+    model: modelHandleOf({ modelId: address.modelKey, vendor: address.vendorKey || null }),
     ...(variantId ? { variantId } : {}),
     ...(modeId ? { modeId } : {}),
   };
@@ -321,12 +336,14 @@ function projectNode(value: unknown, seen: Set<string>): CanvasReadNode | undefi
   const currentResultId = resultId(node.result);
   const resultIds = stableResultIds(node);
   const prompt = typeof node.prompt === "string" ? node.prompt : "";
-  const runId = nonEmptyString(asRecord(node.meta)?.productionRunId);
-  const model = projectNodeModel(asRecord(node.meta));
+  const meta = asRecord(node.meta);
+  const runId = nonEmptyString(meta?.productionRunId);
+  const shotId = nonEmptyString(meta?.productionShotId);
+  const model = projectNodeModel(meta);
   const body = kind === "text" ? textNodeBody(node as Parameters<typeof textNodeBody>[0]) : "";
-  const textTruncated = body.length > MAX_CANVAS_TEXT_NODE_CHARACTERS;
-  const director = kind === "director" ? projectDirectorBox(asRecord(node.meta)) : undefined;
+  const director = kind === "director" ? projectDirectorBox(meta) : undefined;
   const shotTable = kind === "shot_table" ? projectShotTableForAgent(node.meta) : undefined;
+  const boxedArea = boxedAreaSchema.safeParse(node.boxedArea);
 
   return {
     id,
@@ -335,12 +352,13 @@ function projectNode(value: unknown, seen: Set<string>): CanvasReadNode | undefi
     prompt: prompt.length > 8_192 ? `${prompt.slice(0, 8_191)}…` : prompt,
     status,
     position,
-    ...(body ? { text: textTruncated ? `${body.slice(0, MAX_CANVAS_TEXT_NODE_CHARACTERS - 1)}…` : body } : {}),
-    ...(textTruncated ? { textTruncated: true as const } : {}),
+    ...(body ? projectCanvasBody(body) : {}),
     hasResult: asRecord(node.result) !== undefined,
+    ...(boxedArea.success ? { boxedArea: boxedArea.data } : {}),
     ...(currentResultId ? { currentResultId } : {}),
     ...(resultIds.length ? { resultIds } : {}),
-    ...(runId ? { taskRef: { domain: 'generation' as const, jobId: runId } } : {}),
+    ...(runId ? { taskRef: { domain: 'generation' as const, jobId: runId }, operationId: runId } : {}),
+    ...(shotId ? { shotId } : {}),
     ...model,
     ...(director ? { director } : {}),
     ...(shotTable ? { shotTable } : {}),

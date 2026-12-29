@@ -22,6 +22,8 @@ export function buildTrimVideoArgs(input: TrimVideoArgsInput): string[] {
     "-t", duration.toFixed(3),
     "-map", "0:v:0",
     "-map", "0:a:0?",
+    // 奇数宽高（如 721×1280 录屏/裁片）会被 libx264 + yuv420p 拒收；偶数不变、奇数削 1px 且保底 2px，不强缩 1080p。
+    "-vf", "scale=max(2\\,trunc(iw/2)*2):max(2\\,trunc(ih/2)*2)",
     "-c:v", "libx264",
     "-preset", "veryfast",
     "-crf", "18",
@@ -38,7 +40,8 @@ export function buildTrimVideoArgs(input: TrimVideoArgsInput): string[] {
 /** 把剪辑区间夹进视频时长里：入点不早于 0、出点不晚于时长、至少留 0.1 秒。时长未知（<= 0）不夹出点。 */
 export function clampTrimRange(startSeconds: number, endSeconds: number, durationSeconds: number): { start: number; end: number } {
   const known = Number.isFinite(durationSeconds) && durationSeconds > 0;
-  const start = Math.max(0, Number.isFinite(startSeconds) ? startSeconds : 0);
+  const rawStart = Math.max(0, Number.isFinite(startSeconds) ? startSeconds : 0);
+  const start = known ? Math.min(rawStart, Math.max(0, durationSeconds - 0.1)) : rawStart;
   const rawEnd = Number.isFinite(endSeconds) ? endSeconds : start + 0.1;
   const end = known ? Math.min(rawEnd, durationSeconds) : rawEnd;
   return end - start < 0.1 ? { start: Math.max(0, Math.min(start, (known ? durationSeconds : start + 0.1) - 0.1)), end: Math.max(start, (known ? durationSeconds : start + 0.1)) } : { start, end };

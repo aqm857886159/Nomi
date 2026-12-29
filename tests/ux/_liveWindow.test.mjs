@@ -1,14 +1,19 @@
 // 取活窗口：回放 12-17 复查夜跑 generation-scope-old-project 重载那一段的时间线
 // （54.767 按 Ctrl+R、54.791 旧窗口关、54.942 doctor 来取窗口、55.820 新窗口出现）。
 import { EventEmitter } from 'node:events'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { awaitLiveWin, pickLiveWin, requireLiveWin } from './_liveWindow.mjs'
 
 function fakeWindow(url, { loadMs = 0 } = {}) {
   let closed = false
   let loaded = loadMs === 0
-  if (!loaded) setTimeout(() => { loaded = true }, loadMs)
+  const waiters = new Set()
+  if (!loaded) setTimeout(() => {
+    loaded = true
+    for (const done of waiters) done()
+    waiters.clear()
+  }, loadMs)
   return {
     url: () => url,
     isClosed: () => closed,
@@ -16,10 +21,9 @@ function fakeWindow(url, { loadMs = 0 } = {}) {
     isLoaded: () => loaded,
     waitForLoadState: (_state, { timeout }) => new Promise((resolve, reject) => {
       if (loaded) return resolve()
-      const started = Date.now()
-      const tick = setInterval(() => {
-        if (loaded) { clearInterval(tick); resolve() } else if (Date.now() - started >= timeout) { clearInterval(tick); reject(new Error('Timeout')) }
-      }, 10)
+      const onLoad = () => { clearTimeout(timer); resolve() }
+      const timer = setTimeout(() => { waiters.delete(onLoad); reject(new Error('Timeout')) }, timeout)
+      waiters.add(onLoad)
     }),
   }
 }
@@ -45,16 +49,23 @@ const studio = 'file:///index.html#/studio?projectId=p1'
 
 describe('取活窗口', () => {
   it('旧案：重载后旧窗口已关、新窗口约 0.9 秒后才出现——等到新窗口、等它加载完再交，不交关掉的旧窗口', async () => {
-    const before = fakeWindow(studio)
-    const app = fakeApp([before])
-    before.close()
-    setTimeout(() => app.open(fakeWindow(studio, { loadMs: 150 })), 900)
-    const { win, waitedMs } = await awaitLiveWin(app, { timeoutMs: 5_000 })
-    expect(win, '交出去的窗口').not.toBeNull()
-    expect(win).not.toBe(before)
-    expect(win.isClosed(), '交出去的是活窗口').toBe(false)
-    expect(win.isLoaded(), '交出去时文档已加载完').toBe(true)
-    expect(waitedMs).toBeGreaterThanOrEqual(900)
+    vi.useFakeTimers()
+    try {
+      const before = fakeWindow(studio)
+      const app = fakeApp([before])
+      before.close()
+      setTimeout(() => app.open(fakeWindow(studio, { loadMs: 150 })), 900)
+      const pending = awaitLiveWin(app, { timeoutMs: 5_000 })
+      await vi.advanceTimersByTimeAsync(1_050)
+      const { win, waitedMs } = await pending
+      expect(win, '交出去的窗口').not.toBeNull()
+      expect(win).not.toBe(before)
+      expect(win.isClosed(), '交出去的是活窗口').toBe(false)
+      expect(win.isLoaded(), '交出去时文档已加载完').toBe(true)
+      expect(waitedMs).toBe(1_050)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('有活窗口时马上返回，不等', async () => {
@@ -64,13 +75,23 @@ describe('取活窗口', () => {
   })
 
   it('等满上限也没有新窗口：交 null，不拿关掉的窗口顶上', async () => {
-    const gone = fakeWindow(studio)
-    const app = fakeApp([gone])
-    gone.close()
-    const { win, waitedMs } = await awaitLiveWin(app, { timeoutMs: 300 })
-    expect(win).toBeNull()
-    expect(waitedMs).toBeGreaterThanOrEqual(250)
-    await expect(requireLiveWin(app, { timeoutMs: 100 }), '一定要窗口的调用方拿到的是明说的错').rejects.toThrow(/^没有活窗口：等了 0\.\d 秒也没有新窗口出现$/)
+    vi.useFakeTimers()
+    try {
+      const gone = fakeWindow(studio)
+      const app = fakeApp([gone])
+      gone.close()
+      const missing = awaitLiveWin(app, { timeoutMs: 300 })
+      await vi.advanceTimersByTimeAsync(300)
+      const { win, waitedMs } = await missing
+      expect(win).toBeNull()
+      expect(waitedMs).toBe(300)
+      const required = requireLiveWin(app, { timeoutMs: 100 })
+      const rejection = expect(required, '一定要窗口的调用方拿到的是明说的错').rejects.toThrow('没有活窗口：等了 0.1 秒也没有新窗口出现')
+      await vi.advanceTimersByTimeAsync(100)
+      await rejection
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('挑窗口：项目窗口优先，其次项目库 / 起始页，最后取最新的；全关返回 null', () => {

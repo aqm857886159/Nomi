@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { loadCanvas, saveCanvas } from './canvasSavedForm'
-import { __resetGenerationCanvasHistoryForTests, useGenerationCanvasStore } from './generationCanvasStore'
+import { useGenerationCanvasStore } from './generationCanvasStore'
+import { clearHistory as __resetGenerationCanvasHistoryForTests } from '../events/canvasPatchHistory'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 
 const knownImage = (id = 'n1', over: Record<string, unknown> = {}) => ({
@@ -274,5 +275,37 @@ describe('canvasSavedForm — 保留新版画布未知内容', () => {
     )
     expect(saved.nodes).toEqual([knownImage('n1', { title: 'Updated via store', shotIndex: 1 }), unknownNode('u1')])
     expect(saved.edges).toEqual(file.edges)
+  })
+
+  it('自定义分页（cat-6）上的组框在连续保存与重载两次后仍完整保留、不进未知组隐藏', () => {
+    const file = {
+      nodes: [knownImage('ep2-n1', { categoryId: 'cat-6' })],
+      edges: [],
+      groups: [
+        {
+          id: 'g-ep2',
+          name: '第二集开场',
+          categoryId: 'cat-6',
+          nodeIds: ['ep2-n1'],
+          frameBounds: { x: 0, y: 0, w: 640, h: 360 },
+          createdAt: 10,
+          updatedAt: 20,
+        },
+      ],
+    }
+
+    const first = loadCanvas(file)
+    expect(first.unread).toBeNull()
+    expect(first.snapshot.groups).toHaveLength(1)
+    expect(first.snapshot.groups[0]).toMatchObject({ id: 'g-ep2', categoryId: 'cat-6', nodeIds: ['ep2-n1'] })
+
+    const saved1 = saveCanvas(first.snapshot, first.unread)
+    const second = loadCanvas(saved1)
+    expect(second.unread).toBeNull()
+    expect(second.snapshot.groups).toHaveLength(1)
+    expect(second.snapshot.groups[0]).toMatchObject({ id: 'g-ep2', categoryId: 'cat-6', nodeIds: ['ep2-n1'] })
+
+    const saved2 = saveCanvas(second.snapshot, second.unread) as { groups: Array<Record<string, unknown>> }
+    expect(saved2.groups).toEqual(file.groups)
   })
 })

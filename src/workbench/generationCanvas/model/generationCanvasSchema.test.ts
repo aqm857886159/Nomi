@@ -12,7 +12,7 @@ import {
   nodeGroupSchema,
 } from './generationCanvasSchema'
 import type { GenerationNodeStatus } from './generationCanvasTypes'
-import { normalizeGenerationCanvasSnapshot } from '../../workbenchPersistence'
+import { normalizeStoreSnapshot } from '../store/canvasSnapshotNormalizer'
 
 const legacySnapshot = {
   nodes: [
@@ -46,7 +46,7 @@ describe('generationCanvasSchema Phase E.2 groups', () => {
 
   it('defaults missing groups to an empty array for legacy snapshots', () => {
     expect(generationCanvasSnapshotSchema.parse(legacySnapshot).groups).toEqual([])
-    expect(normalizeGenerationCanvasSnapshot(legacySnapshot).groups).toEqual([])
+    expect(normalizeStoreSnapshot(legacySnapshot).groups).toEqual([])
   })
 
   it('keeps the storyboard materialization stamp across a snapshot read (10-10: 分镜组判断靠它)', () => {
@@ -73,7 +73,10 @@ describe('generationCanvasSchema Phase E.2 groups', () => {
       categoryId: 'cast',
       nodeIds: ['node-1', 'node-2'],
     })
-    expect(() => nodeGroupSchema.parse({ ...parsed, categoryId: 'legacy' })).toThrow()
+    expect(nodeGroupSchema.parse({ ...parsed, categoryId: 'cat-6' }).categoryId).toBe('cat-6')
+    expect(nodeGroupSchema.parse({ ...parsed, categoryId: '  cat-6  ' }).categoryId).toBe('cat-6')
+    expect(() => nodeGroupSchema.parse({ ...parsed, categoryId: '' })).toThrow()
+    expect(() => nodeGroupSchema.parse({ ...parsed, categoryId: '   ' })).toThrow()
   })
 
   it('preserves optional group input/output declarations while old groups remain valid', () => {
@@ -109,7 +112,10 @@ describe('generationCanvasSchema Phase E.2 groups', () => {
 
     expect(parsed.groupId).toBe('group-1')
     expect(parsed.derivedFrom).toBe('node-1')
-    expect(() => generationCanvasNodeSchema.parse({ ...parsed, categoryId: 'legacy' })).toThrow()
+    expect(generationCanvasNodeSchema.parse({ ...parsed, categoryId: 'cat-6' }).categoryId).toBe('cat-6')
+    expect(generationCanvasNodeSchema.parse({ ...parsed, categoryId: '  cat-6  ' }).categoryId).toBe('cat-6')
+    expect(() => generationCanvasNodeSchema.parse({ ...parsed, categoryId: '' })).toThrow()
+    expect(() => generationCanvasNodeSchema.parse({ ...parsed, categoryId: '   ' })).toThrow()
   })
 
   it('preserves Tiptap contentJson and accepts legacy nodes without it (C5)', () => {

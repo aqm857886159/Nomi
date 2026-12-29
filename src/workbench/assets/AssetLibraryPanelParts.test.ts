@@ -1,4 +1,6 @@
-import React from 'react'
+// @vitest-environment jsdom
+import React, { act } from 'react'
+import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { isAssetGridActivationKey } from './assetLibraryUsage'
@@ -22,6 +24,28 @@ describe('AssetGridCell keyboard contract', () => {
 })
 
 describe('AssetGridCell compact presentation', () => {
+  it('puts a measured duration beside the filename only in compact editing cells', () => {
+    const file: AssetRef = {
+      id: 'clip', name: 'take 01.mp4', kind: 'video', durationSeconds: 4.25,
+      renderUrl: 'nomi-local://asset/p/assets/take.mp4', thumbUrl: 'nomi-local://asset/p/assets/take.preview.jpg',
+      source: 'project', origin: { source: 'project', projectId: 'p', relativePath: 'assets/take.mp4' },
+    }
+    const markup = (asset: AssetRef, compact = true, showDuration = true) => renderToStaticMarkup(
+      React.createElement(TooltipProvider, null, React.createElement(AssetGridCell, { asset, compact, showDuration })),
+    )
+    const row = markup(file)
+    expect(row).toContain('take 01.mp4')
+    expect(row).toContain('title="0:04.25"')
+    expect(row).toContain('>0:04</time>')
+    expect(markup({ ...file, kind: 'audio', durationSeconds: 0.25 })).toContain('>0:00.25</time>')
+    expect(markup(file, true, false)).not.toContain('<time')
+    expect(markup(file, false)).not.toContain('<time')
+    expect(markup({ ...file, kind: 'image' })).not.toContain('<time')
+    for (const durationSeconds of [undefined, 0, -1, NaN, Infinity]) {
+      expect(markup({ ...file, durationSeconds })).not.toContain('<time')
+    }
+  })
+
   it('shows one filename line and uses known intrinsic ratio for the media frame', () => {
     const asset: AssetRef = {
       id: 'portrait',
@@ -41,6 +65,83 @@ describe('AssetGridCell compact presentation', () => {
   })
 })
 
+describe('Editing project asset preview', () => {
+  const asset: AssetRef = {
+    id: 'image-2', kind: 'image', name: '2.png', source: 'project',
+    renderUrl: 'nomi-local://asset/p/assets/2.png',
+    origin: { source: 'project', projectId: 'p', relativePath: 'assets/2.png' },
+  }
+
+  it('adds once with a separate button and leaves the draggable card for preview', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const host = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(host)
+    const onAddToTimeline = vi.fn()
+    const onSelect = vi.fn()
+    const onDragStartAsset = vi.fn()
+    const props = { asset, compact: true, onSelect, onDragStartAsset, onAddToTimeline }
+    try {
+      act(() => root.render(React.createElement(TooltipProvider, null,
+        React.createElement(AssetGridCell, props))))
+      const card = host.querySelector<HTMLElement>('[role="button"][draggable="true"]')!
+      const add = host.querySelector<HTMLButtonElement>('button[data-add-to-timeline]')
+      expect(card.getAttribute('aria-haspopup')).toBe('dialog')
+      expect(add).not.toBeNull()
+      expect(add!.type).toBe('button')
+      expect(add!.getAttribute('aria-label')).toBe('timelineEditor.addNamed:2.png')
+      expect(add!.closest('[role="button"],[draggable="true"]')).toBeNull()
+      expect(add!.tabIndex).toBe(0)
+      expect(add!.draggable).toBe(false)
+      act(() => add!.focus())
+      expect(document.activeElement).toBe(add)
+      // jsdom does not synthesize native button clicks. The keys must reach the browser unconsumed.
+      for (const key of ['Enter', ' ']) {
+        expect(add!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))).toBe(true)
+      }
+      act(() => {
+        add!.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }))
+        add!.dispatchEvent(new MouseEvent('click', { detail: 2, bubbles: true }))
+      })
+      expect(onAddToTimeline).toHaveBeenCalledOnce()
+      expect(onAddToTimeline).toHaveBeenCalledWith(asset)
+      expect(onSelect).not.toHaveBeenCalled()
+      expect(onDragStartAsset).not.toHaveBeenCalled()
+
+      act(() => {
+        card.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }))
+        card.dispatchEvent(new MouseEvent('click', { detail: 2, bubbles: true }))
+        card.dispatchEvent(new MouseEvent('dblclick', { detail: 2, bubbles: true }))
+        card.dispatchEvent(new Event('dragstart', { bubbles: true, cancelable: true }))
+      })
+      expect(onSelect.mock.calls.map(([, event]) => event.detail)).toEqual([1, 2])
+      expect(onDragStartAsset).toHaveBeenCalledWith(asset, expect.anything())
+      expect(onAddToTimeline).toHaveBeenCalledOnce()
+    } finally {
+      act(() => root.unmount())
+      host.remove()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('keeps the existing project selection double-click separate from the editing control', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    const onPreview = vi.fn()
+    try {
+      act(() => root.render(React.createElement(TooltipProvider, null,
+        React.createElement(AssetGridCell, { asset, compact: true, selectable: true, onSelect: vi.fn(), onPreview }))))
+      expect(host.querySelector('button[aria-haspopup="dialog"]')).toBeNull()
+      host.querySelector('[role="button"]')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+      expect(onPreview).toHaveBeenCalledWith(asset)
+      expect(onPreview).toHaveBeenCalledOnce()
+    } finally {
+      act(() => root.unmount())
+      vi.unstubAllGlobals()
+    }
+  })
+})
+
 describe('AssetGridCell selection tick', () => {
   const asset: AssetRef = {
     id: 'hero',
@@ -54,6 +155,31 @@ describe('AssetGridCell selection tick', () => {
     React.createElement(TooltipProvider, null, React.createElement(AssetGridCell, { asset, compact: true, selectable: true, ...props })),
   )
 
+  it.each([true, false])('keeps Enter and Space on the selection toggle (compact=%s)', (compact) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    const onSelect = vi.fn()
+    const onToggleSelect = vi.fn()
+    try {
+      act(() => root.render(React.createElement(TooltipProvider, null,
+        React.createElement(AssetGridCell, { asset, compact, selectable: true, onSelect, onToggleSelect }))))
+      const toggle = host.querySelector<HTMLButtonElement>('[data-asset-select-toggle]')!
+      for (const key of ['Enter', ' ']) {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+        expect(toggle.dispatchEvent(event)).toBe(true)
+      }
+      toggle.click()
+      expect(onToggleSelect).toHaveBeenCalledWith(asset)
+      expect(onSelect).not.toHaveBeenCalled()
+      host.querySelector('[role="button"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      expect(onSelect).toHaveBeenCalledOnce()
+    } finally {
+      act(() => root.unmount())
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('有多选开关时，对勾是一颗可按的按钮（aria-pressed 反映是否选中）', () => {
     const html = render({ selected: true, onToggleSelect: () => undefined })
     expect(html).toContain('data-asset-select-toggle="hero.png"')
@@ -64,5 +190,23 @@ describe('AssetGridCell selection tick', () => {
   it('没有多选开关时，对勾只是状态标记', () => {
     const html = render({ selected: true })
     expect(html).not.toContain('data-asset-select-toggle')
+  })
+})
+
+describe('素材卡片的镜名和媒体标识', () => {
+  it.each([true, false])('compact=%s 时显示镜名和版本，视频只保留播放三角', compact => {
+    const asset: AssetRef = {
+      id: 'movie', kind: 'video', name: 'video-123.mp4', source: 'project',
+      renderUrl: 'nomi-local://asset/p/assets/generated/video-123.mp4', thumbUrl: 'poster.jpg',
+      origin: { source: 'project', projectId: 'p', relativePath: 'assets/generated/video-123.mp4' },
+    }
+    const title = 'Shot 04 · A long shot title that will not fit in a narrow drawer'
+    const caption = { title, version: 'Version 3', full: `${title} · Version 3` }
+    const html = renderToStaticMarkup(React.createElement(TooltipProvider, null,
+      React.createElement(AssetGridCell, { asset, compact, caption, onSelect: () => undefined })))
+    expect(html).toContain(`aria-label="${caption.full}"`)
+    expect(html).toContain('>Version 3</span>')
+    expect(html).not.toContain('assetLibrary.video')
+    expect(html.match(/<svg\b/g)).toHaveLength(1)
   })
 })

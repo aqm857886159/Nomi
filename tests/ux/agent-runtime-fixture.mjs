@@ -58,7 +58,7 @@ export const FIXTURE_VENDOR = 'agent-runtime-loopback'
 export const FIXTURE_VENDOR_NAME = 'Agent Runtime Loopback'
 export const FIXTURE_TEXT_MODEL = 'agent-runtime-text'
 export const FIXTURE_IMAGE_MODEL = 'agent-runtime-image'
-/** 模型面上的完整名字（`draft_shots` 的 `model` 原样抄它；格式与 `modelHandleOf` 同一份：modelId@vendor）。 */
+/** 模型面上的完整名字（`add_shots` 的 `model` 原样抄它；格式与 `modelHandleOf` 同一份：modelId@vendor）。 */
 export const FIXTURE_IMAGE_HANDLE = `${FIXTURE_IMAGE_MODEL}@${FIXTURE_VENDOR}`
 // v4 的模型弹层每行只印**显示名**（`labelZh || modelKey`），没有 per-row 挂点，
 // 所以走查按名字选模型。名字与下面的 catalog 共用同一个常量，两边不会各写一份。
@@ -113,6 +113,8 @@ const APIMART_FIXTURE_PRICING = Object.freeze({
   // 「在卡上改一个参数 → 宿主按目录重新算钱」这条只有靠它才取得到证。
   specCosts: [{ specKey: 'resolution:2K', cost: 0.2, enabled: true }],
 })
+/** 本机假供应商听写回的那一句。 */
+export const FIXTURE_TRANSCRIPT = '这是重新听写出来的一句。'
 export const FIXTURE_USAGE = Object.freeze({
   prompt_tokens: 11, completion_tokens: 7, total_tokens: 18,
   prompt_tokens_details: Object.freeze({ cached_tokens: 3 }),
@@ -134,7 +136,7 @@ export function estimateFixtureTokens(text) {
 }
 
 function promptTokensOf(body) {
-  return estimateFixtureTokens(JSON.stringify({ messages: body?.messages ?? body?.input ?? [], tools: body?.tools ?? [] }))
+  return estimateFixtureTokens(JSON.stringify({ messages: body?.messages ?? body?.input ?? body?.contents ?? [], tools: body?.tools ?? [] }))
 }
 
 export function measuredFixtureUsage(body, reply) {
@@ -149,6 +151,10 @@ const NOW = '2026-08-26T00:00:00.000Z'
 
 /** Text-only matching helper: never copies image data URLs into expectation diagnostics. */
 export function flattenRequestText(body) {
+  // Gemini 原生请求（/v1beta/models/<模型>:streamGenerateContent）：文字在 contents[].parts[].text。
+  if (Array.isArray(body?.contents)) {
+    return [body.systemInstruction, ...body.contents].flatMap((content) => content?.parts ?? []).map((part) => part?.text).filter(Boolean).join('\n')
+  }
   const messages = body?.messages ?? body?.input
   if (typeof messages === 'string') return messages
   return (Array.isArray(messages) ? messages : []).flatMap((message) => {
@@ -218,7 +224,7 @@ async function builtinApimartSlice(priced) {
   }
 }
 
-async function modelCatalog(baseURL, { generationProvider, apimartKey, extraImageVendor = false }) {
+async function modelCatalog(baseURL, { generationProvider, apimartKey, extraImageVendor = false, contextWindow = null }) {
   const common = { vendorKey: FIXTURE_VENDOR, enabled: true, createdAt: NOW, updatedAt: NOW }
   const priced = process.env.NOMI_WALK_UNPRICED_MODEL !== '1'
   const builtinVendorKey = generationProvider === 'higgsfield' ? FIXTURE_NON_APIMART_VENDOR : FIXTURE_APIMART_VENDOR
@@ -240,7 +246,7 @@ async function modelCatalog(baseURL, { generationProvider, apimartKey, extraImag
       createdAt: NOW, updatedAt: NOW,
     }] : []), ...(builtin?.vendors ?? [])],
     models: [
-      { ...common, modelKey: FIXTURE_TEXT_MODEL, labelZh: FIXTURE_TEXT_MODEL_LABEL, kind: 'text', published: true, meta: { supportsImageInput: true } },
+      { ...common, modelKey: FIXTURE_TEXT_MODEL, labelZh: FIXTURE_TEXT_MODEL_LABEL, kind: 'text', published: true, meta: { supportsImageInput: true, ...(contextWindow ? { contextWindow } : {}) } },
       // 价目是**目录里的一行**，不是走查编的数：`pricing.cost` 是基价，`specCosts` 是命中某个
       // 参数选择时的加价（`shotPricing.ts` 的唯一判据）。付费确认卡上的价格由主进程按它算出来，
       // 所以没有这一行，卡就只能诚实地印「暂时算不出价格」——那样「改参数 → 价格变」这条
@@ -295,7 +301,10 @@ function validateReply(reply, allowHold = true) {
   if (reply?.type === 'tool' && typeof reply.id === 'string' && reply.id
     && typeof reply.name === 'string' && reply.name && reply.args !== undefined
     && (reply.text === undefined || typeof reply.text === 'string')) {
-    if (JSON.stringify(reply.args) !== undefined) return
+    // 真模型的工具参数是一段段到的（左边边写边长靠的就是它）：带 chunkChars 就按这个节奏吐。
+    const paced = reply.chunkChars === undefined && reply.intervalMs === undefined
+      || Number.isInteger(reply.chunkChars) && reply.chunkChars > 0 && Number.isFinite(reply.intervalMs) && reply.intervalMs > 0
+    if (paced && JSON.stringify(reply.args) !== undefined) return
   }
   throw new TypeError('Expected a text/stream/tool reply, or a hold with optional text')
 }
@@ -360,9 +369,24 @@ function sendResponsesText(state, reply) {
   response.end()
 }
 
+// Gemini 原生：一条 SSE 带完整回话、结束原因和用量，然后关流。
+function sendGeminiText(state, reply) {
+  if (reply.type !== 'text' || reply.reasoning) throw new Error('Gemini fixture only supports plain text replies')
+  const usage = state.usage?.(reply) ?? FIXTURE_USAGE
+  const chunk = {
+    responseId: state.id, modelVersion: state.model,
+    candidates: [{ index: 0, content: { role: 'model', parts: [{ text: reply.text }] }, finishReason: 'STOP' }],
+    usageMetadata: { promptTokenCount: usage.prompt_tokens, candidatesTokenCount: usage.completion_tokens, totalTokenCount: usage.total_tokens },
+  }
+  if (!state.stream) return jsonResponse(state.response, 200, chunk)
+  streamHeaders(state.response)
+  state.response.end(`data: ${JSON.stringify(chunk)}\n\n`)
+}
+
 export function sendReply(state, reply) {
   if (!canWrite(state.response)) return
   if (reply.type === 'http-error') { jsonResponse(state.response, reply.status, reply.json); return }
+  if (state.gemini) return sendGeminiText(state, reply)
   if (state.responses) return sendResponsesText(state, reply)
   let wire = beginStream(state)
   if (reply.reasoning) wire += frame(state, { reasoning_content: reply.reasoning })
@@ -404,6 +428,25 @@ export function sendReply(state, reply) {
     state.response.once('close', () => clearInterval(timer))
     return
   }
+  if (reply.type === 'tool' && reply.chunkChars) {
+    if (reply.text) wire += frame(state, { content: reply.text })
+    state.response.write(wire + frame(state, { tool_calls: [{ index: 0, id: reply.id, type: 'function', function: { name: reply.name, arguments: '' } }] }))
+    const args = JSON.stringify(reply.args)
+    let offset = 0
+    const timer = setInterval(() => {
+      if (!canWrite(state.response)) { clearInterval(timer); return }
+      if (offset < args.length) {
+        state.response.write(frame(state, { tool_calls: [{ index: 0, function: { arguments: args.slice(offset, offset + reply.chunkChars) } }] }))
+        offset += reply.chunkChars
+        return
+      }
+      clearInterval(timer)
+      const usage = typeof state.usage === 'function' ? state.usage(reply) : FIXTURE_USAGE
+      state.response.end(`${frame(state, {}, 'tool_calls')}${frame(state, {}, null, usage)}data: [DONE]\n\n`)
+    }, reply.intervalMs)
+    state.response.once('close', () => clearInterval(timer))
+    return
+  }
   if (reply.type === 'text') wire += frame(state, { content: reply.text })
   else {
     // 真实模型常在**同一条消息**里既说话又调工具（「让我修正…」+ 下一次调用）。
@@ -425,7 +468,7 @@ export function sendReply(state, reply) {
  * @typedef {{path:string, body:unknown, authorization:string, headers:object}} RequestRecord
  * @typedef {({type:'text', text:string}|{type:'think-then-text', text:string, thinkFrames:number, intervalMs:number}|{type:'stream', text:string, chunkChars:number, intervalMs:number}
  *   |{type:'batch', calls:Array<{id:string,name:string,args:unknown}>}
- *   |{type:'tool', id:string, name:string, args:unknown, text?:string}
+ *   |{type:'tool', id:string, name:string, args:unknown, text?:string, chunkChars?:number, intervalMs?:number}
  *   |{type:'hold', text?:string}|{type:'http-error', status:number, json:unknown}) & {reasoning?:string}} Reply
  *
  * Seed only a new, caller-isolated settings directory. Existing catalogs are never overwritten.
@@ -434,10 +477,11 @@ export function sendReply(state, reply) {
  * release(text/tool) also works before arrival and is harmless after cancellation/close/completion.
  * close owns server connections, not caller directories. Call assertClean before closing a walk.
  *
+ * `contextWindow`：目录里写明文本模型能装多少（缺省不写）；`contextLimitTokens`：超过它整条回 400。
  * `videoResultPath`：apimart 档出片地址的路径段（缺省 `/fixture/video.mp4`）。真供应商的产物地址常带一个很长的
  * basename（签名段 / 哈希段），落盘时怎么起名要靠它复现（2026-09-26 长文件名被截成 `.bin`）。
  */
-export async function createAgentRuntimeFixture({ rootDir, settingsDir, generationProvider = 'loopback', userDataDir, appName, videoResultPath = '/fixture/video.mp4', usage = 'fixed', extraImageVendor = false, contextLimitTokens = null, seedApimartKey = true }) {
+export async function createAgentRuntimeFixture({ rootDir, settingsDir, generationProvider = 'loopback', userDataDir, appName, videoResultPath = '/fixture/video.mp4', usage = 'fixed', extraImageVendor = false, contextLimitTokens = null, contextWindow = null, seedApimartKey = true }) {
   if (!/^\/fixture\/[^/?#]+$/.test(videoResultPath)) throw new TypeError('videoResultPath must be /fixture/<name>')
   if (!['fixed', 'measured'].includes(usage)) throw new TypeError("usage must be 'fixed' or 'measured'")
   if (!path.isAbsolute(rootDir) || !path.isAbsolute(settingsDir)) {
@@ -481,6 +525,7 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
   /** 视频生成的 create 请求（apimart `/v1/videos/generations`）。 */
   const videos = []
   const speeches = []
+  const transcriptions = []
   /** APIMart 参考图上传（`/v1/uploads/images`），每笔带 multipart 里的文件名（uploadFileNames）。 */
   const uploads = []
   let uploadSequence = 0
@@ -549,6 +594,13 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       response.end('<Error><Code>ExpiredToken</Code></Error>')
       return
     }
+    if (record.path === '/fixture/voice.wav') {
+      const bytes = await readFile(path.join(rootDir, 'electron/providerAdapter/__fixtures__/certification-media/valid.wav'))
+      if (!canWrite(response)) return
+      response.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': bytes.length })
+      response.end(bytes)
+      return
+    }
     if (record.path === '/fixture/video.mp4' || record.path === videoResultPath) {
       const bytes = await readVideoBytes()
       if (!canWrite(response)) return
@@ -576,6 +628,10 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
         jsonResponse(response, 200, { code: 200, data: { id: taskQuery[1], status: 'failed', error: { message: String(task.behavior.fail.message ?? 'fixture failure') } } })
         return
       }
+      if (task.kind === 'audio') {
+        jsonResponse(response, 200, { code: 200, data: { id: taskQuery[1], status: 'completed', result: { audios: [{ url: `${fixtureOrigin}/fixture/voice.wav` }] } } })
+        return
+      }
       if (task.kind === 'video') {
         // apimart 视频：结果在 data.result.videos[0].url[0]（url 本身是数组，见 APIMART_VIDEO_QUERY_OP）。
         jsonResponse(response, 200, { code: 200, data: videosHeld
@@ -591,7 +647,8 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       return
     }
     const responses = record.path === '/v1/responses'
-    const textRequest = responses || record.path === '/v1/chat/completions'
+    const gemini = /\/models\/([^/:]+):(stream)?generateContent/i.exec(record.path)
+    const textRequest = responses || Boolean(gemini) || record.path === '/v1/chat/completions'
     if (textRequest) requests.push(record)
     else if (record.path === '/v1/images/generations' || record.path.startsWith('/higgsfield-ai/')) {
       record.resultUrl = `${fixtureOrigin}/fixture/image.jpg`
@@ -613,6 +670,15 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
         await referenceUploadReleasePromise
       }
       jsonResponse(response, 200, { url: record.uploadUrl })
+      return
+    }
+    // 声音转文字（multipart，同步回文字）：只留表单里的模型名，音频字节不留。
+    if (apimartMode && request.method === 'POST' && record.path === '/v1/audio/transcriptions') {
+      const parts = []
+      for await (const chunk of request) parts.push(chunk)
+      record.model = /name="model"\r\n(?:[^\r\n]+\r\n)*\r\n([^\r\n]*)/.exec(Buffer.concat(parts).toString('latin1'))?.[1]
+      transcriptions.push(record)
+      jsonResponse(response, 200, { text: FIXTURE_TRANSCRIPT, segments: [{ id: 0, start: 0, end: 0.4, text: FIXTURE_TRANSCRIPT }] })
       return
     }
     const chunks = []
@@ -648,6 +714,11 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       }
       return
     }
+    // 出片后没带实扣点数时，App 会只读地问一次这笔的账（vendor/cost.ts）；没有这笔就回 404，产品按「没查到」静默略过。
+    if (apimartMode && request.method === 'GET' && record.path.startsWith('/v1/logs/requests/')) {
+      jsonResponse(response, 404, { error: { message: 'fixture has no settled log' } })
+      return
+    }
     if (request.method !== 'POST') {
       rejectRequest(record, response, `Unexpected route: ${request.method} ${record.path}`)
       return
@@ -675,11 +746,13 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       jsonResponse(response, 200, { code: 200, data: [{ status: 'submitted', task_id: taskId }] })
       return
     }
-    if (apimartMode && record.path === '/v1/audio/speech') {
+    // APIMart 的声音（Seed Audio）和出图同一个样子：先受理、回任务号，声音从查询里拿。
+    if (apimartMode && record.path === '/v1/audios/generations') {
       speeches.push(record)
-      const sample = await readFile(path.join(rootDir, 'electron/providerAdapter/__fixtures__/certification-media/valid.wav'))
-      response.writeHead(200, { 'Content-Type': 'audio/wav' })
-      response.end(sample)
+      const taskId = `agent-runtime-audio-${++taskSequence}`
+      tasks.set(taskId, { body: record.body, kind: 'audio' })
+      record.taskId = taskId
+      jsonResponse(response, 200, { code: 200, data: [{ status: 'submitted', task_id: taskId }] })
       return
     }
     if (apimartMode && record.path === '/v1/videos/generations') {
@@ -718,7 +791,8 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       }
     }
     const state = {
-      response, started: false, responses, stream: record.body?.stream, model: record.body?.model ?? FIXTURE_TEXT_MODEL,
+      response, started: false, responses, gemini: Boolean(gemini),
+      stream: gemini ? Boolean(gemini[2]) : record.body?.stream, model: gemini?.[1] ?? record.body?.model ?? FIXTURE_TEXT_MODEL,
       id: `${responses ? 'resp' : 'chatcmpl'}-fixture-${requests.length}`,
       usage: usage === 'measured' ? (reply) => measuredFixtureUsage(record.body, reply) : undefined,
     }
@@ -791,13 +865,13 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
     fixtureOrigin = baseURL
     await mkdir(settingsDir, { recursive: true })
     const catalog = await modelCatalog(baseURL, {
-      generationProvider, extraImageVendor,
+      generationProvider, extraImageVendor, contextWindow,
       // seedApimartKey: false = 目录里不预置那把钥匙，由走查自己走可见的接入页把 key 填进去（付费走查 env-key 路的演练）。
       ...(builtinMode && seedApimartKey ? { apimartKey: encryptApimartKey({ rootDir, userDataDir, appName }) } : {}),
     })
     await writeFile(path.join(settingsDir, 'model-catalog.json'), `${JSON.stringify(catalog, null, 2)}\n`, { flag: 'wx' })
     return {
-      baseURL, requests, images, videos, speeches, uploads, unexpected, modelListProbes, balanceProbes, accountBalanceProbes, close, generationProvider,
+      baseURL, requests, images, videos, speeches, transcriptions, uploads, unexpected, modelListProbes, balanceProbes, accountBalanceProbes, close, generationProvider,
       /** 已受理的 apimart 图片任务先停在 `processing`（true），放开后下一次轮询照常出图（false）。 */
       holdTasks(on) { holdTasks = Boolean(on) },
       /** 参考图 multipart 上传收到完整请求后停住；由走查显式 release，禁止固定毫秒数掩盖上传窗口。 */

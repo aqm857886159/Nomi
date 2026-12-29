@@ -10,6 +10,7 @@
 // 不许再长出第二个「把 meta.shotTable 变成模型读得懂的东西」的函数。
 import { z } from "zod";
 import { deconstructionShotTableSchema, readShotTable, type ShotTableDocument } from "../canvas/shotTable";
+import { stripNomiErrorCode } from "../nomiErrorCodes";
 
 /**
  * 上限与理由（canonical 投影；MCP 宿主拿到的就是它）。
@@ -108,7 +109,7 @@ function projectRow(row: FactRow, columns: readonly CanvasReadShotTable["columns
   }
   const imagePrompt = take(row.imagePrompt);
   const motionPrompt = row.motionPrompt && row.motionPrompt !== row.cells.motion ? take(row.motionPrompt) : undefined;
-  const failureReason = row.visionFailed ? take(row.failureReason) : undefined;
+  const failureReason = row.visionFailed && row.failureReason ? take(stripNomiErrorCode(row.failureReason)) : undefined;
   return {
     cost,
     row: {
@@ -164,7 +165,7 @@ export function projectShotTableForAgent(meta: unknown): CanvasReadShotTable | u
   if (admitted.size < table.rows.length) flag.cut = true;
 
   const source = table.source;
-  const notice = source.errorMessage?.trim() ? capText(source.errorMessage, limits.fieldCharacters, flag) : undefined;
+  const notice = source.errorMessage?.trim() ? capText(stripNomiErrorCode(source.errorMessage), limits.fieldCharacters, flag) : undefined;
   const progress = source.status === "running" && source.progressDetail?.trim()
     ? capText(source.progressDetail, limits.fieldCharacters, flag) : undefined;
 

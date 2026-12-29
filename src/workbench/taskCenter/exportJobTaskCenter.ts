@@ -1,7 +1,9 @@
 import type { ExportJobSnapshot } from '../../../electron/shared/contracts/exportJobManager'
 import type { ExportJobStatus } from '../../../electron/shared/contracts/exportTypes'
 import { isExportJobTerminalStatus, isExportSentence } from '../../../electron/shared/contracts/exportTypes'
-import type { ExportJobTaskCenterProjection } from './taskCenterProjection'
+import type { ExportJobTaskCenterProjection, TaskCenterProjection } from './taskCenterProjection'
+import type { TFunction } from 'i18next'
+import { previewExportStageKey, type PreviewExportState } from '../preview/previewExportRequest'
 import type { TranslationKey } from '../../i18n/translationKey'
 import { exportCheckReceipt } from '../export/exportCopy'
 
@@ -75,6 +77,32 @@ export function buildExportJobTaskRows(
           : { kind: 'return_to_export' as const, projectId: job.projectId },
     }
   })
+}
+
+/** 同一次导出只有一行。作业号未返回时也能取消，有了真实作业后沿用它的标题和阶段。 */
+export function withPreviewExport(
+  rows: ExportJobTaskCenterProjection[],
+  projectId: string | null | undefined,
+  preview: PreviewExportState,
+  t: TFunction,
+): TaskCenterProjection[] {
+  const { run, part, progress, cancelling } = preview
+  const stage = previewExportStageKey(preview.status)
+  if (!run || !stage || run.projectId !== projectId) return rows
+  const current = rows.find((row) => row.jobId === run.jobId)
+  if (current?.group === 'done') return rows
+  return [{
+    id: current?.id ?? 'preview-export',
+    kind: 'preview_export',
+    title: current?.title ?? t('taskCenter.exportJob.title'),
+    group: 'running',
+    recoverable: false,
+    phaseText: cancelling ? t('timelinePreview.exportCancelling')
+      : [part && t('timelinePreview.exportingPart', { ...part }), current?.phaseText ?? t(stage)].filter(Boolean).join(' · '),
+    percent: part ? progress * 100 : current?.percent ?? progress * 100,
+    cancel: cancelling ? 'none' : 'interrupt',
+    action: cancelling ? null : { kind: 'cancel_preview_export', signal: run.signal },
+  }, ...rows.filter((row) => row !== current)]
 }
 
 /** 写给创作者的整句原样用；0.25.1 及以前的记录里是带路径的原话，只按码取文案。 */

@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDefaultTimeline } from '../timeline/kernel/timelineSavedForm'
 import type { TimelineClip } from '../timeline/timelineTypes'
@@ -73,10 +74,15 @@ function makeTimeline() {
 
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
-const render = (ui: React.ReactNode) => act(() => root.render(ui))
+const render = (ui: React.ReactNode) => act(() => root.render(<MantineProvider>{ui}</MantineProvider>))
 const tick = (frame: number) => act(() => useWorkbenchStore.getState().setTimelinePlayhead(frame, 'playback'))
 const media = () => [...host.querySelectorAll<HTMLMediaElement>('video,audio')]
-const button = (label: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="timelinePreview.${label}"]`)!
+/** 按一颗钮。静音在喇叭小条里：没开着就先点喇叭。 */
+const find = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="timelinePreview.${label}"]`)
+const press = (label: string) => {
+  if (!find(label)) act(() => host.querySelector<HTMLElement>('[data-preview-volume]')!.click())
+  act(() => find(label)!.click())
+}
 
 function mountStage() {
   const timeline = useWorkbenchStore.getState().timeline
@@ -85,6 +91,7 @@ function mountStage() {
 
 beforeEach(() => {
   vi.stubGlobal('AudioContext', TestAudioContext)
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
   vi.stubGlobal('ResizeObserver', class {
     observe() {}
     unobserve() {}
@@ -277,7 +284,7 @@ describe('preview audio output', () => {
     expect(ctx.sources.get(bgm)!.disconnect).not.toHaveBeenCalled()
     expect(ctx.gains.get(incoming)?.value).toBe(0.5)
     expect(window.__nomiPreviewAudioDiagnostics!().activeSourceNodes).toBe(3)
-    act(() => button('mute').click())
+    press('mute')
     for (const element of [incoming, bgm]) {
       expect(ctx.gains.get(element)?.value).toBe(0)
       expect(element.muted).toBe(false)
@@ -309,12 +316,12 @@ describe('preview audio output', () => {
   })
 
   it('suspends on hide and unmount and resumes inside the active workspace gesture', () => {
-    const show = (active?: boolean) => render(<PreviewWorkspace aiCollapsed active={active} />)
+    const show = (active?: boolean) => render(<PreviewWorkspace active={active} />)
     show()
     const ctx = contexts[0]
     const timeline = host.querySelector('[data-timeline]')!
     const gesture = (type: string) => timeline.dispatchEvent(new Event(type, { bubbles: false }))
-    act(() => button('play').click())
+    press('play')
     expect(useWorkbenchStore.getState().timelinePlaying).toBe(true)
     show(false)
     expect(useWorkbenchStore.getState().timelinePlaying).toBe(false)
@@ -351,7 +358,7 @@ describe('preview audio output', () => {
     const click = (name: string, resumes: number) => {
       ctx.state = 'suspended'
       act(() => {
-        button(name).click()
+        find(name)!.click()
         expect(ctx.resume).toHaveBeenCalledTimes(resumes)
       })
     }
@@ -411,14 +418,15 @@ describe('preview audio output', () => {
     expectGain(1)
     tick(35)
     expectGain(0.5)
-    act(() => button('mute').click())
+    press('mute')
     expectGain(0)
-    act(() => button('unmute').click())
+    press('unmute')
     expectGain(0.5)
-    const volume = host.querySelector<HTMLInputElement>('input[aria-label="timelinePreview.volume"]')!
+    const volume = document.querySelector<HTMLInputElement>('input[aria-label="timelinePreview.myVolume"]')!
     act(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(volume, '0.4')
-      volume.dispatchEvent(new Event('input', { bubbles: true }))
+      volume.focus()
+      volume.value = '40'
+      volume.blur()
     })
     expectGain(0.2)
     tick(38)
@@ -496,7 +504,7 @@ describe('preview audio output', () => {
     mountStage()
     tick(5)
     expect(media().map(m => m.volume)).toEqual([0.5, 0, 0.5])
-    act(() => button('mute').click())
+    press('mute')
     expect(media().map(m => [m.volume, m.muted])).toEqual([[0, true], [0, true], [0, true]])
     expect(getPreviewAudioDiagnostics()).toEqual({ state: 'unavailable', contextCount: 0, activeSourceNodes: 0 })
   })
@@ -561,6 +569,24 @@ describe('preview audio output', () => {
     check(['visible', 'standby', 'visible'])
     tick(80)
     check(['standby', 'visible', 'visible'])
+  })
+
+  it('plays all active audio tracks simultaneously and tears down only the ended lane', () => {
+    const timeline = makeTimeline()
+    timeline.tracks.push({
+      id: 'audioTrack-2', type: 'audio', label: 'VO', audioRole: 'voiceover',
+      clips: [clip('audio', 'vo', 0, 50)],
+    })
+    useWorkbenchStore.setState({ timeline, timelinePlaying: false, timelinePlayheadFrame: 0 })
+    mountStage()
+    expect(host.querySelectorAll('audio')).toHaveLength(2)
+    expect(host.querySelectorAll('audio')[0].src).toContain('a.mp3')
+    expect(host.querySelectorAll('audio')[1].src).toContain('vo.mp3')
+    const voElement = host.querySelectorAll('audio')[1]
+    tick(60)
+    expect(host.querySelectorAll('audio')).toHaveLength(1)
+    expect(host.querySelectorAll('audio')[0].src).toContain('b.mp3')
+    expect(contexts[0].sources.get(voElement)!.disconnect).toHaveBeenCalledOnce()
   })
 
   it('keeps the renderer export API and FFmpeg sources independent of preview audio', () => {

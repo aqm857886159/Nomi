@@ -17,7 +17,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { deleteModelCatalogModel, readCatalog, upsertModelCatalogModel } from "../catalog/catalogStore";
 import { createLiveGenerationRuntime } from "./liveGenerationRuntime";
-import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from "./mcpGenerationTools";
+import { createGenerationPlanningHandler } from "./mcpGenerationTools";
+import { createInMemoryGenerationOperationStore } from "./mcpGenerationOperationMemoryStore";
 import { freshSettingsDir, restoreSettingsDir } from "./externalAgentGateTestUtils";
 
 vi.mock("electron", async (importOriginal) => {

@@ -71,14 +71,14 @@ test('head 已变 / 拿不到当前头 -> 不重排', () => {
   assert.equal(decideRequeue(ctx('run-not-acquired-1.json', { head: null })).requeue, false)
 })
 
-test('只看离第一次开跑多久，不看补过几次：第 6 次没分到仍补，满 8 小时后不补，取不到开跑时间不补', () => {
+test('只看离第一次开跑多久，不看补过几次：第 6 次没分到仍补，满 18 小时后不补，取不到开跑时间不补', () => {
   const sixth = (over = {}) => decideRequeue(ctx('run-not-acquired-1.json', { ...over, run: { run_attempt: 6, ...over.run } }))
-  assert.equal(REQUEUE_WINDOW_MS, 8 * HOUR)
+  assert.equal(REQUEUE_WINDOW_MS, 18 * HOUR)
   assert.equal(sixth().requeue, true)
-  assert.equal(sixth({ after: 8 * HOUR }).requeue, true)
-  const late = sixth({ after: 8 * HOUR + 1 })
+  assert.equal(sixth({ after: 18 * HOUR }).requeue, true)
+  const late = sixth({ after: 18 * HOUR + 1 })
   assert.equal(late.requeue, false)
-  assert.match(late.reason, /8 小时.*红着等人/)
+  assert.match(late.reason, /18 小时.*红着等人/)
   assert.equal(sixth({ run: { created_at: undefined } }).requeue, false)
 })
 
@@ -103,9 +103,9 @@ test('被取消但没有注解 / 全绿 -> 不重排', () => {
 })
 
 // 契约：判定靠「汇总 job 的显示名 == workflow 名」归因它的红；谁改了名，这里先红，不会悄悄失效。
-test('契约：quality-gate.yml 里 needs 含 design-lab-macos 且 if: !cancelled() 的汇总 job，显示名等于 workflow 的 name', () => {
+test('契约：quality-gate.yml 里 needs 含 mac-package 且 if: !cancelled() 的汇总 job，显示名等于 workflow 的 name', () => {
   const wf = load(fs.readFileSync(path.join(import.meta.dirname, '../../.github/workflows/quality-gate.yml'), 'utf8'))
-  const summaries = Object.values(wf.jobs).filter((j) => (j.needs ?? []).includes('design-lab-macos') && /!cancelled\(\)/.test(String(j.if)))
+  const summaries = Object.values(wf.jobs).filter((j) => (j.needs ?? []).includes('mac-package') && /!cancelled\(\)/.test(String(j.if)))
   assert.equal(summaries.length, 1)
   assert.equal(summaries[0].name, wf.name)
 })
@@ -141,16 +141,19 @@ test('main：重排时 POST rerun-failed-jobs 并写 summary', () => {
   assert.match(out, /已自动重排/)
 })
 
-test('main：第 6 次仍只 POST rerun-failed-jobs（不整轮重跑）；过了 8 小时不 POST', () => {
+test('main：第 6 次仍只 POST rerun-failed-jobs（不整轮重跑）；过了 18 小时不 POST', () => {
   const posts = (after) => runMain({}, prRun({ run_attempt: 6 }), startedAt(real.run) + after).calls.filter(([m]) => m === 'POST').map(([, p]) => p)
-  assert.deepEqual(posts(7 * HOUR), [`repos/o/r/actions/runs/${real.run.id}/rerun-failed-jobs`])
-  assert.deepEqual(posts(9 * HOUR), [])
+  assert.deepEqual(posts(17 * HOUR), [`repos/o/r/actions/runs/${real.run.id}/rerun-failed-jobs`])
+  assert.deepEqual(posts(19 * HOUR), [])
 })
 
 test('main：不重排时绝不 POST；push 事件只认 main 当前头；fork PR 不重排', () => {
   assert.ok(!runMain({ head: 'c'.repeat(40) }).calls.some(([m]) => m === 'POST'))
   assert.equal(runMain({}, prRun({ event: 'push', head_branch: 'main' })).result.requeue, true)
   assert.equal(runMain({}, prRun({ event: 'push', head_branch: 'feat/x' })).result.requeue, false)
+  // 每天两遍全开：主干已经往前走了也照补，它按提交各自成组，顶不掉别人。
+  assert.equal(runMain({}, prRun({ event: 'workflow_dispatch', head_branch: 'main', head_sha: 'older' })).result.requeue, true)
+  assert.equal(runMain({}, prRun({ event: 'workflow_dispatch', head_branch: 'feat/x' })).result.requeue, false)
   assert.equal(runMain({}, prRun({ pull_requests: [] })).result.requeue, false)
 })
 

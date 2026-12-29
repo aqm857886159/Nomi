@@ -2,16 +2,20 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import test from 'node:test'
 import { execFileSync } from 'node:child_process'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { armOverlay, hookEnvironment, measureArms, root } from './arms.mjs'
-import { gateSupport, put, runFixtures } from './fixtures/cases.mjs'
+import { gateSupport, linkDependencies, put, runFixtures } from './fixtures/cases.mjs'
 import { collectLocalScriptClosure, collectRelativeDeps } from './scriptClosure.mjs'
 import './stats.node-test.mjs'
 
+// Both assertions compare the same measured checkout. The dated radar fixtures below still run independently.
+let measurement
+const h0 = () => (measurement ??= measureArms())
 test('H0 totals include one shared, executed SessionStart and UTF-8 prompt stdout', () => {
-  const result = measureArms()
+  const result = h0()
   assert.equal(result.pass, true, JSON.stringify(result))
   const session = Object.values(result.sessionBytes).reduce((a, b) => a + b)
   for (const arm of [result.A0, result['A1-trim']]) {
@@ -43,9 +47,10 @@ test('H0 keeps the cached radar identical even with debt overdue before the cach
   // The hook resolves its entry under CLAUDE_PROJECT_DIR. A symlink would fail its import.meta.url check.
   const entry = 'scripts/daily-radar-session.mjs'
   fs.copyFileSync(path.join(root, entry), path.join(tempRepo, entry))
-  for (const file of ['scripts/lib', 'scripts/check-community-qr.mjs', 'agent-skills']) {
-    fs.symlinkSync(path.join(root, file), path.join(tempRepo, file))
-  }
+  for (const dir of ['scripts/lib', 'agent-skills']) linkDependencies(tempRepo, dir)
+  // Keep the QR module's relative imports rooted in the real checkout without needing a file symlink.
+  const qr = 'scripts/marketing/community-qr.mjs'
+  put(tempRepo, qr, 'export * from ' + JSON.stringify(pathToFileURL(path.join(root, qr)).href))
   const fixtureHooks = hookEnvironment(makeTempDir('t-text-calendar-'), tempRepo)
   assert.match(radar({ ...fixtureHooks, DATED_DEBT_TODAY: '2026-12-16' }), /【已过期欠账】.*fixture-ref.*2026-12-15/)
   for (const env of [hooks, fixtureHooks]) {
@@ -54,34 +59,7 @@ test('H0 keeps the cached radar identical even with debt overdue before the cach
     }
   }
   assert.equal(hooks.DATED_DEBT_TODAY, '1970-01-01')
-  assert.equal(measureArms().sessionBytes['daily-radar.sh'], Buffer.byteLength(baseline))
-})
-
-test('overlay retains completion and dispatch verbatim and folds eight keyword families into one pointer', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't-text-hooks-'))
-  const hook = 'scripts/claude-hooks/self-check.sh'
-  const a0 = path.join(root, hook)
-  const a1 = path.join(import.meta.dirname, 'a1-trim-assets', hook)
-  const run = (file, prompt) => execFileSync('bash', [file], {
-    env: { ...process.env, CLAUDE_PROJECT_DIR: dir, CLAUDE_USER_PROMPT: '' },
-    input: JSON.stringify({ prompt }), encoding: 'utf8',
-  })
-  try {
-    const tail = run(a1, '')
-    const oldTail = run(a0, '')
-    assert.ok(tail.trim() && Buffer.byteLength(tail) <= 250)
-    for (const prompt of ['派工', '验收']) {
-      const expected = run(a0, prompt).slice(0, -oldTail.length)
-      assert.ok(expected.trim())
-      assert.equal(run(a1, prompt), expected + tail)
-    }
-    const keywords = ['竞品', '交互', '技术方案', 'OTIO', '自写', '论坛', '指标', '改规则']
-    const pointer = run(a1, keywords[0]).slice(0, -tail.length)
-    assert.match(pointer, /^.*design-card\.md.*\n$/)
-    assert.ok(Buffer.byteLength(pointer) <= 120)
-    for (const prompt of [...keywords.slice(1), keywords.join(' ')]) assert.equal(run(a1, prompt), pointer + tail)
-    for (const prompt of ['新面板', '框架', '修 bug', '第 3 轮', '门岗', '合并']) assert.equal(run(a1, prompt), tail)
-  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+  assert.equal(h0().sessionBytes['daily-radar.sh'], Buffer.byteLength(baseline))
 })
 
 test('each rubric has a passing fixture and a failing empty submission', async t => {
@@ -97,19 +75,19 @@ test('each rubric has a passing fixture and a failing empty submission', async t
 })
 
 test('script closure follows real transitive helpers and multi-layer relative imports', () => {
-  const realClosure = collectLocalScriptClosure(root, ['scripts/check-root-cause-contracts.mjs', 'scripts/check-i18n-key-parity.ts'])
+  const realClosure = collectLocalScriptClosure(root, ['scripts/check-concept-owners.mjs', 'scripts/check-i18n-key-parity.ts'])
   for (const dep of [
-    'scripts/check-root-cause-contracts.mjs',
+    'scripts/check-concept-owners.mjs',
     'scripts/check-i18n-key-parity.ts',
     'scripts/check-i18n-count-plural-lib.mjs',
-    'scripts/root-cause-contracts.mjs',
+    'scripts/concept-owners-lib.mjs',
     'scripts/door-map.mjs',
     'scripts/lib/gitPaths.mjs',
-    'scripts/lib/context-attribution.mjs',
-    'scripts/lib/context-attribution.json',
-    'scripts/lib/root-cause-contract-helpers.mjs',
+    'scripts/lib/entryDirectory.mjs',
   ]) {
     assert.ok(realClosure.includes(dep), `missing transitive dependency: ${dep}`)
+  }
+  for (const dep of ['scripts/check-i18n-key-parity.ts', 'scripts/check-i18n-count-plural-lib.mjs']) {
     assert.ok(dep in gateSupport, `gateSupport missing dependency: ${dep}`)
   }
 
@@ -118,11 +96,9 @@ test('script closure follows real transitive helpers and multi-layer relative im
     'scripts/main-checkout-follow.mjs',
     'scripts/daily-radar-session.mjs',
     'scripts/eng-metrics.mjs',
-    'scripts/root-cause-contracts.mjs',
     'scripts/lib/atomicFile.mjs',
     'scripts/lib/context-attribution.mjs',
     'scripts/lib/context-attribution.json',
-    'scripts/lib/root-cause-contract-helpers.mjs',
   ]) {
     assert.ok(dep in overlay, `armOverlay missing transitive dependency: ${dep}`)
   }

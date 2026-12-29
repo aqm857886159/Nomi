@@ -1,20 +1,24 @@
-// PR 正文判据库（2026-10-08）：设计卡格子 / 独立验收 / 逃逸账本转 fixed 须带 detected_by 合同 / 规则生效宽限 / 整体裁决。
-// 推送前（scripts/check-pr-judgement.mjs，pre-push 钩子经 scripts/pre-push-contracts.mjs 调；CI 里 Contracts 判推送档、「PR Body」检查判合并档，同一个入口）
-// 与合并前扫描（scripts/merge-preflight.mjs）都调这一份——#1094 的形状：设计卡不是 ★ 格式、detected_by 写错，
-// 推送时放行、合并时才红，是因为两边各有一套口径。判据只此一处，两边同标准。
-// 路由 / 规则与门岗范围仍在 scripts/pr-judgement-lib.mjs（本模块在它之上叠设计卡等判据，并给一个总入口 evaluatePrBody）。
-import { classCheckErrors, contractErrors, escapeIdOfPath, fixedTransitions } from './escape-ledger-lib.mjs'
+// PR 正文判据库（2026-10-08）：推送前（scripts/check-pr-judgement.mjs，pre-push 钩子经 scripts/pre-push-contracts.mjs 调）
+// 与云端「PR Body」检查（.github/workflows/pr-body.yml，合并档）共用这一份判据。
+// 路由 / 规则与门岗范围仍在 scripts/pr-judgement-lib.mjs（本模块在它之上提供总入口 evaluatePrBody）。
+import { escapeIdOfPath, fixedTransitions } from './escape-ledger-lib.mjs'
 import { checkPrBoardClaims, parsePrBoardClaims } from './check-board-parity.mjs'
-import { approvalCommand, boardApprovalSubject, checkSuppressionContracts, describeBoardDiff, resolveEffectiveAllowlist } from './lib/coordApprovals.mjs'
+import {
+  boardApprovalSubject,
+  detectBoardContractChanges,
+  detectGovernanceRatchets,
+  resolveEffectiveAllowlist,
+  suppressionApprovalSubject,
+} from './lib/governanceRatchets.mjs'
 
-export { checkSuppressionContracts }
+export { boardApprovalSubject, detectBoardContractChanges, detectGovernanceRatchets, suppressionApprovalSubject }
 import { pinScenarioPolicy } from './perf-scenarios-lib.mjs'
 import { localEvidenceInputs } from './lib/prEvidenceInputs.mjs'
-import { checkDeferredPromises, checkSingleOwner } from './lib/prBodyLines.mjs'
 export { checkDeferredPromises, checkSingleOwner, DEFERRED_PROMISE, PROMISE_RULE_EFFECTIVE_AT } from './lib/prBodyLines.mjs'
+import { runBodyBlockers } from './lib/prBodyBlockers.mjs'
+export { PR_BODY_TEMPLATE, checkBodySecrets, checkBottomLineReview, checkCommentVeto, checkNewDependencyLine, checkPaidRunId, checkSaveFormatEvidence, classifyBottomLine } from './lib/prBodyBlockers.mjs'
 import defaultAllowlist from '../docs/engineering/generated-allowlist.json' with { type: 'json' }
-import { checkGeneratedWeight, deriveUiVerification, evaluatePrJudgement, evaluateProcessTier, evidenceJudgementEnforced, extractSection, inferRoutes, loadRoutingTable, PROCESS_TIERS, processTieringEnforced, REAL_SCENE_SECTION, realSceneVerdict } from './pr-judgement-lib.mjs'
-import { checkModelCapabilityMatrix } from './model-capability-matrix.mjs'
+import { checkGeneratedWeight, deriveUiVerification, evaluateProcessTier, evidenceJudgementEnforced, extractSection, inferRoutes, loadRoutingTable, processTieringEnforced } from './pr-judgement-lib.mjs'
 
 /** 四类（花钱 / 长跑 / 可打断 / 新界面）——路由表里 pathRules.legacy 的那部分；files: [{ path, status }]，status 'A' = 新增。 */
 export function classifyChange(files, addedLines = '', table = undefined) {
@@ -135,7 +139,7 @@ const reportVerifier = (text) => /验收线\s*[:：]([^（(，,；;|\r\n]+)/.exe
  *   · 正文写「验收 HEAD：<提交号>」——必须等于 PR 当前 head（headSha）；head 变了就要重验；
  *   · 读得到报告本体（readReport(引用) → 文本；null = 读不到 → 红；undefined = 这个环境不读本机报告 → 只核正文并提示本机核）时，
  *     报告第一行要和正文贴的一致、结论过关、报告里的验收 HEAD 等于 PR head、报告里的验收线和正文一致且不等于实现线。
- * CI 读不到协调目录的报告，所以 CI 只能核正文贴的这些；合并前扫描在协调会话本机读报告本体（scripts/merge-preflight.mjs）。
+ * CI 读不到本机外部路径的报告，所以云端只能核正文贴的这些；仓库内相对路径报告由 readReport 读回本体核对。
  * 推送档（报告推送后才有）这些新增项只提醒。
  */
 export function checkIndependentAcceptance(body, { stage = 'merge', strict = false, headSha = null, readReport = undefined, headRelation = undefined } = {}) {
@@ -214,49 +218,19 @@ export function checkIndependentAcceptance(body, { stage = 'merge', strict = fal
 }
 
 /**
- * 拍板清单的批准范围：默认全拦（2026-10-22 用户拍板方案 A，V-gates R2-B1 / R2-B2）。
- * 板文件按 base 与 head 的整份规范化内容对比（先剥掉元素的 status / assertions / owner），任何差异——新增板、整张删板、新增 / 删除 / 改了合同的元素、
- * 板级字段（functionCensus / 设计来源 / stage 等）——都要协调确认，哈希绑整份规范化后的 head 内容。
- * 要确认的集合由真实 diff 构造：不看正文认领了什么，也不看 PR 是不是界面改动、有没有写 `## 拍板图` 一节。
- * CI 读不到本机确认记录，只提示「待协调确认」；合并前扫描没有记录就红。boards / baseBoards = loadManifests() 形状（对象，或返回它的函数；null = 取不到）。
- */
-export function checkBoardContracts({ strict = false, boards = null, baseBoards = null, approvals = null } = {}) {
-  if (!strict) return { ok: true, lines: [] }
-  const resolve = (value) => (typeof value === 'function' ? value() : value)
-  const head = resolve(boards)
-  const base = resolve(baseBoards)
-  if (!head || !base) return { ok: true, lines: ['⚠ 拍板清单：取不到 PR head 或 base 上的清单，没法对比哪些板被改了（待协调确认，本机 merge-preflight 核）'] }
-  const lines = []
-  let ok = true
-  const local = approvals?.mode === 'local'
-  for (const name of [...new Set([...Object.keys(base), ...Object.keys(head)])].sort()) {
-    const subject = boardApprovalSubject(name, base[name] ?? null, head[name] ?? null)
-    if (!subject.needsApproval) continue
-    if (approvals?.lookup?.('board', name, subject.fingerprint) === true) { lines.push(`✅ 拍板图 ${name}：${describeBoardDiff(subject)}——协调已确认（哈希对上）`); continue }
-    const command = approvalCommand(approvals?.pr, 'board', name)
-    if (local) {
-      ok = false
-      lines.push(`✖ 拍板图 ${name} ${describeBoardDiff(subject)}：清单的批准身份不能由 PR 自己给，没有协调确认记录${approvals?.unavailable ? `（${approvals.unavailable}）` : ''}。协调会话确认后跑 ${command}`)
-    } else lines.push(`⚠ 拍板图 ${name} ${describeBoardDiff(subject)}：待协调确认（本机 merge-preflight 核；确认命令 ${command}）`)
-  }
-  return { ok, lines }
-}
-
-/**
  * 改界面的 PR 必须认领拍板图清单，或给已登记的例外（2026-10-22 起开的 PR，evidenceJudgementEnforced）。
  * 旧判据：没有 `## 拍板图` 一节就当没认领、照常过——#1264 改了界面，一张清单也没有，门岗全绿。
  *   · 路径推出「新界面 / 改交互」（inferred 里有 ui 类）才要求；不碰界面的 PR 不问；
  *   · 认领：`- <板名>: <元素 id>, …`，每条至少一个合法的元素 id（空认领不算，V-gates B2）；板必须存在、元素必须 implemented（或带用户原话的 deferred / dropped）——同 check-board-parity 的 R8，同一份实现；
- *   · 批准身份（V-gates B4）：认领只对 base 上已有的板和元素直接有效；PR 新增的板、或给已有板新增 / 改了合同的元素，要协调确认（approvals，哈希对上）才算。
- *     只改实现状态（status / assertions / owner）不用确认。CI 读不到本机确认记录，只提示「待协调确认」；合并前扫描没有记录就红；
+ *   · 样张合同变更的批准手续统一收口在 evaluatePrBody → detectBoardContractChanges → PR 正文非作者「通过 + 提交号」，此处不再重复校验；
  *   · 例外：`- 不适用：<例外 id>：<具体理由>`，例外 id 必须在路由政策表 evidenceJudgement.boardClaimExceptions 里已登记，理由至少 8 个字且不是重复字符；
  *   · 新增了生产 .tsx（文件状态 A，含 src/design/components/**）不许用例外：新界面必须有清单；只改令牌、样式的可以用例外（V-gates B3）。
- * boards / baseBoards = loadManifests() 形状的清单（对象，或返回它的函数；null = 取不到）：boards 是 PR head 上的，baseBoards 是 base 上的。
+ * boards = loadManifests() 形状的清单（对象，或返回它的函数；null = 取不到）：boards 是 PR head 上的。
  * 非严格口径（旧 PR）下只在写了认领时核认领本身，和以前一样。
  */
 const PRODUCTION_TSX = /^src\/(?!devlab\/).*\.tsx$/
 const TEST_TSX = /(?:\.(?:test|spec)\.tsx$|(?:^|\/)__tests__\/)/
-export function checkBoardClaim(body, { inferred, files = [], strict = false, claimsRequired = true, table = undefined, boards = null, baseBoards = null, approvals = null, stage = 'merge' } = {}) {
+export function checkBoardClaim(body, { inferred, files = [], strict = false, claimsRequired = true, table = undefined, boards = null, stage = 'merge' } = {}) {
   const claims = parsePrBoardClaims(body)
   const lines = []
   let ok = true
@@ -276,15 +250,11 @@ export function checkBoardClaim(body, { inferred, files = [], strict = false, cl
         ok = false
         lines.push(`✖ 拍板图认领未过（${errors.length} 条）：`, ...errors.map((error) => `    ✗ ${error}`))
       }
-      if (pending?.length) lines.push(`⚠ 拍板图认领还没验收（${pending.length} 条；推送档只提醒，「PR Body」检查与合并前扫描要求验收线翻成 implemented）：`, ...pending.map((item) => `    · ${item}`))
+      if (pending?.length) lines.push(`⚠ 拍板图认领还没验收（${pending.length} 条；推送档只提醒，「PR Body」检查要求验收线翻成 implemented）：`, ...pending.map((item) => `    · ${item}`))
       if (!errors.length && !pending?.length && !empty.length) lines.push(`✅ 拍板图：认领的元素都有去处（${claims.map((claim) => claim.board).join('、')}）`)
     } else if (strict) lines.push('⚠ 拍板图：这个环境取不到清单目录，认领的元素没核')
   }
-  // 清单合同的批准：真实 diff，不看认领（认领只用来关联实现验收）
-  const contracts = checkBoardContracts({ strict, boards, baseBoards, approvals })
-  lines.push(...contracts.lines)
-  ok = ok && contracts.ok
-  // claimsRequired=false（短档）：只免「改了界面要认领清单元素或写例外」；上面的认领核对和清单合同的批准照常
+  // claimsRequired=false（短档）：只免「改了界面要认领清单元素或写例外」；上面的认领核对照常
   if (!strict || !claimsRequired) return { ok, lines }
   const touchesUi = (inferred?.categories ?? []).some((category) => category.id === 'ui')
   if (!touchesUi) return { ok, lines }
@@ -340,78 +310,8 @@ export function ledgerChanges(files, fetch) {
     if (after) head.push(after)
     else if (before) removed.push(escapeIdOfPath(file.path))
   }
-  return { transitions: fixedTransitions({ entries: base }, { entries: head }), removed }
-}
-
-/** base 账本里已结账（fixed）条目指向的根因合同文件。纯函数、可测。 */
-export function settledContracts(baseLedger) {
-  return (baseLedger?.entries ?? []).filter((entry) => entry.status === 'fixed' && entry.rootCauseContract).map((entry) => entry.rootCauseContract)
-}
-
-/** Only changed, committed reviewed entries with real structural/class evidence can prepare a first push. */
-export function reviewedContracts(files, fetchHead, { hasCommit = () => false } = {}) {
-  const read = (file) => fetchHead(file)
-  const exists = (file) => typeof read(file) === 'string'
-  return files.flatMap((file) => {
-    const id = escapeIdOfPath(file.path)
-    if (!id || ['D', 'removed'].includes(file.status)) return []
-    let entry
-    try { entry = JSON.parse(read(file.path)) } catch { return [] }
-    if (!entry || entry.id !== id || entry.status !== 'reviewed' || entry.manualReview !== 'reviewed') return []
-    if (!Array.isArray(entry.evidence) || !entry.evidence.some((value) => typeof value === 'string' && value.trim())) return []
-    if (!Array.isArray(entry.completionCommits) || !entry.completionCommits.some((commit) => typeof commit === 'string' && /^[a-f0-9]{7,40}$/.test(commit) && hasCommit(commit))) return []
-    if (contractErrors(entry, { exists, read }).length || classCheckErrors(entry, { exists, read }).length) return []
-    return [entry.rootCauseContract]
-  })
-}
-
-/** 真实场景复现这条规则的生效时刻：比它早开的 PR 没机会照新要求写，只提醒不判红。 */
-export const REAL_SCENE_RULE_EFFECTIVE_AT = '2026-11-02T00:00:00Z'
-
-/**
- * 用户发现的问题转 fixed：用户那个场景要真实复现和确认过。评审、走查、CI 发现的没有「用户的流程」可写，不要求。
- * 这里只查答没答；走得全不全、准不准由另一条线对照用户原话判。推送时凭据多半还没有（真付费在验收之后跑），只提醒。
- */
-function checkRealSceneReplay(body, { stage, createdAt, enforce }) {
-  const verdict = realSceneVerdict(extractSection(body, REAL_SCENE_SECTION))
-  if (verdict.unverified) return { ok: true, lines: [`⚠ 真实场景复现有没做的（${verdict.unverified.join('；')}）：这一条不算已解决，发版前要对账`] }
-  if (verdict.ok) return { ok: true, lines: ['✅ 真实场景复现：五行都答了，修前修后有凭据（走得全不全、准不准由另一条线对照用户原话判）'] }
-  const grandfathered = !enforce && Boolean(createdAt) && new Date(createdAt) < new Date(REAL_SCENE_RULE_EFFECTIVE_AT)
-  const soft = stage === 'push' || grandfathered
-  return {
-    ok: soft,
-    lines: [
-      `${soft ? '⚠' : '✖'} 这个 PR 修的是用户发现的问题，用户那个场景要真实复现和确认过，\`## ${REAL_SCENE_SECTION}\`：${verdict.reason}`,
-      '  → 五行：用户的流程（用户当时怎么走的，出处）/ 我走的（走了哪些地方，从用户流程推）/ 差别（和用户那次差在哪、模拟了什么，没有写「无」）/ 修前（看到什么 + 凭据）/ 修后（同样的步骤结果 + 凭据）；缺真实资源在修前、修后写「未验证：原因」',
-    ],
-  }
-}
-
-export function checkEscapeContract(body, contracts, transitions = [], ledgerIds = [], settled = [], { stage = 'merge', reviewed = [], createdAt = null, enforce = false } = {}) {
-  const withField = contracts.filter((contract) => ['user', 'post-release', 'walkthrough', 'ci', 'review'].includes(contract.detected_by))
-  const userFound = contracts.filter((contract) => ['user', 'post-release'].includes(contract.detected_by))
-  const mentioned = ledgerIds.filter((id) => String(body || '').includes(id) && !transitions.includes(id))
-  const hint = mentioned.length ? [`· 正文提到了账本条目 ${mentioned.join('、')}，但本 PR 没把它们改成 fixed——只是引用，不要求合同`] : []
-  if (transitions.length === 0 && userFound.length === 0) {
-    return { applicable: false, ok: true, lines: ['· 本 PR 没有让任何逃逸账本条目转成 fixed，合同检查跳过', ...hint] }
-  }
-  if (transitions.length === 0) {
-    // 修订已结账的合同（例：用户后来改了拍板，合同不变量跟着改）：条目在 base 已是 fixed，本 PR 只修订合同，不要求再转换一次。
-    // 新增的合同、或对应条目还没结账的，照旧要进账本。
-    const unsettled = userFound.filter((contract) => contract.added || !settled.includes(contract.file))
-    if (unsettled.length === 0) {
-      return { applicable: true, ok: true, lines: [`· 修订已结账的根因合同（${userFound.map((contract) => contract.file).join('、')}）：对应逃逸账本条目在 base 已是 fixed，不要求再转换`, ...hint] }
-    }
-    if (stage === 'push' && unsettled.every((contract) => contract.added && reviewed.includes(contract.file))) {
-      return { applicable: true, ok: true, lines: [`⚠ 新增用户根因合同已有 reviewed 账本、真实提交和类级检查（${unsettled.map((contract) => contract.file).join('、')}）：推送档允许待结账；「PR Body」检查与合并前扫描仍要求 fixed 与真实 PR 号`, ...hint] }
-    }
-    return { applicable: true, ok: false, lines: [`✖ 根因合同声明 detected_by 为用户 / 发版后发现（${unsettled.map((contract) => contract.file).join('、')}），但本 PR 没有把对应的逃逸账本条目（tests/ux/full-walk/escapeLedger/）转成 fixed——用户发现的问题要进账本并带类级检查结账`] }
-  }
-  if (withField.length === 0) {
-    return { applicable: true, ok: false, lines: [`✖ 本 PR 把逃逸账本条目 ${transitions.join('、')} 转成 fixed，但没带含 detected_by 的根因合同（docs/fixes/*.root-cause.json）`] }
-  }
-  const realScene = userFound.length > 0 ? checkRealSceneReplay(body, { stage, createdAt, enforce }) : { ok: true, lines: [] }
-  return { applicable: true, ok: realScene.ok, lines: [...realScene.lines, `✅ 逃逸账本 ${transitions.join('、')} → fixed：带了含 detected_by 的合同（${withField.map((contract) => contract.file).join('、')}）`, ...hint] }
+  const transitions = fixedTransitions({ entries: base }, { entries: head })
+  return { transitions, removed }
 }
 
 /**
@@ -463,39 +363,24 @@ export function mergeReport(pr, { lines, blocked }) {
 export const renderReport = ({ pr, ...rest }) => mergeReport(pr, renderBodyLines(rest))
 
 /**
- * 正文判据的总入口（推送前的 check-pr-judgement 与合并前扫描都从这里判）：
- *   files: [{ path, status, additions, binary }]，additions 取 git numstat；addedByFile / removedByFile: Map(路径 → 新增 / 删除行)；
- *   contracts / ledger（transitions、ids、removed、settledContracts）见 checkEscapeContract / ledgerChanges；
- *   createdAt: PR 创建时间（拿不到 = 不宽限，fail-closed）；enforce: 假设规则已生效（回放用）；
- *   paidStrict: 合并前扫描传 true——花钱类的 spend-paid-sample 按严格口径判（pr-judgement-lib 的 paidSampleVerdict），CI / 推送前不传；
- *   uiVerification: 短档声明的界面核实结果（测试注入；不传就用 evidence 里的 base / head 拍板图清单现算，且只有声明短档的 PR 才会去取）。
- *   返回里的 processTier = 流程档位（严 ≡ 四类 classification.fourClass；其余分短 / 标准，见 pr-judgement-lib 的 evaluateProcessTier）。
+ * 正文判据的总入口（推送前与云端 PR Body 检查都从这里判）：
+ *   1. 碰底线四样（扣钱、放行权限、改存盘格式、动用户文件）、改了样张合同（docs/design/boards/**）或命中云端治理棘轮（性能场景政策 / ESLint 抑制上涨 / 白名单放宽）
+ *      必须有一份非作者「通过」+ 提交号（支持基于内容的复验免除）；均未命中时零人工直接放行；
+ *   2. 真花过钱必须有具体运行号（合并档严格拒「未验证」占位词）；
+ *   3. 改了存盘格式必须有老项目打开/迁移的实证；
+ *   4. 正文严禁明文密钥、API key、token、私钥或本机个人路径；
+ *   5. 自写登记范围里的行数净增了，须写一行「自写多 N 行：比过谁，为什么接不了」；
+ *   6. 新引进了库，须写一行「新依赖 名字：」列它和另外两家各多少人用；
+ *   7. 机器产出文件体积（checkGeneratedWeight）。
  */
-export function evaluatePrBody({ title = '', body, files, allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, removedByFile = null, contracts = [], ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = false, evidence = undefined, uiVerification = null }) {
+export function evaluatePrBody({ body, files = [], comments = undefined, allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = undefined, evidence = undefined, uiVerification = null, selfWrittenGrowth = null, newDependencyNames = [] }) {
   const normalized = files.map((file) => ({ ...file, status: file.status === 'added' ? 'A' : file.status }))
   const withAdded = addedByFile ? normalized.map((file) => ({ ...file, added: addedByFile.get(file.path) ?? '' })) : normalized
   const classification = classifyChange(withAdded, addedLines, table)
-  // 证据判「对不对」（独立验收的报告 / HEAD、性能原始结果、拍板图）：生效日之后开的 PR；回放（enforce）按已生效。
-  // evidence = { headSha, readReport, readRaw, boards }：合并前扫描用 gh 取数注入；CI / 推送前不注入时用本地 git 的默认取法（scripts/lib/prEvidenceInputs.mjs）。
   const policy = table ?? loadRoutingTable()
   const strictEvidence = evidenceJudgementEnforced(policy, enforce ? null : createdAt)
-  const inputs = evidence ?? (strictEvidence ? localEvidenceInputs({ stage }) : {})
-  // 性能场景的政策字段（预算 / 统计层级 / 尾部预算 / 欠账 / 基线……）不能由 PR 自己批准：判定用 base 的值，PR 改了要协调确认（V-gates B1）
-  const pinned = strictEvidence && scenarios ? pinScenarioPolicy(scenarios, inputs.approvals) : { known: scenarios, lines: [], blocked: false }
-  const judgement = evaluatePrJudgement({
-    body,
-    files: normalized,
-    addedLines,
-    addedByFile,
-    removedByFile,
-    ledgerRemovedIds: ledger.removed ?? [],
-    createdAt: enforce ? null : createdAt,
-    scenarios: pinned.known,
-    table: policy,
-    paidStrict,
-    readRaw: inputs.readRaw ?? null,
-  })
-  // 流程档位。严 ≡ 现行四类：直接用上面那次 inferRoutes 的结论（classification），和下面 9 格 / 独立验收是同一个判断，不另算。
+  const inputs = evidence ?? (strictEvidence ? localEvidenceInputs() : {})
+  const effectivePaidStrict = paidStrict ?? (stage === 'merge')
   const processTier = evaluateProcessTier({
     body,
     files: normalized,
@@ -504,29 +389,53 @@ export function evaluatePrBody({ title = '', body, files, allowlist = defaultAll
     uiVerification: () => uiVerification ?? deriveUiVerification({ files: normalized, baseBoards: inputs.baseBoards, headBoards: inputs.boards }),
     shortAllowed: processTieringEnforced(createdAt, enforce),
   })
-  const short = processTier.tier === PROCESS_TIERS.SHORT
+  const judgement = { inferred: classification, routing: { ok: true, blocking: false, lines: [], gaps: [], categories: [] }, scope: { ok: true, lines: [] }, blocked: false }
+  const touchesBoards = normalized.some((file) => String(file.path).replaceAll('\\', '/').startsWith('docs/design/boards/'))
+  const touchesSuppressions = normalized.some((file) => String(file.path).replaceAll('\\', '/') === 'eslint-suppressions.json')
+  const touchesPerfScenarios = normalized.some((file) => /^tests\/perf\/scenarios\/[^/]+\.json$/i.test(String(file.path).replaceAll('\\', '/')))
+  const explicitEvidence = evidence !== undefined
+  const boardContracts = strictEvidence
+    ? detectBoardContractChanges({
+        files: normalized,
+        ...(touchesBoards || (explicitEvidence && (evidence.boards !== undefined || evidence.baseBoards !== undefined))
+          ? { boards: inputs.boards, baseBoards: inputs.baseBoards }
+          : {}),
+      })
+    : { hit: false, labels: [], hits: [], lines: [] }
+  const ratchets = strictEvidence
+    ? detectGovernanceRatchets({
+        files: normalized,
+        ...(touchesPerfScenarios || scenarios !== null
+          ? { scenarios }
+          : {}),
+        ...(touchesSuppressions || (explicitEvidence && (evidence.suppressions !== undefined || evidence.baseSuppressions !== undefined))
+          ? { suppressions: inputs.suppressions, baseSuppressions: inputs.baseSuppressions }
+          : {}),
+        baseAllowlist,
+        headAllowlist,
+      })
+    : { hit: false, labels: [], hits: [], lines: [] }
+  const core = runBodyBlockers({
+    body,
+    files: normalized,
+    comments,
+    selfWrittenGrowth,
+    newDependencyNames,
+    stage,
+    paidStrict: effectivePaidStrict,
+    headSha: inputs.headSha ?? null,
+    readReport: inputs.readReport,
+    headRelation: inputs.headRelation,
+    boardContracts,
+    ratchets,
+  })
+  const reviewApproved = stage === 'merge' && core.blockers.review.ok && core.blockers.review.applicable
+  const pinned = strictEvidence && scenarios ? pinScenarioPolicy(scenarios, { approved: reviewApproved }) : { known: scenarios, lines: [], blocked: false }
   const effectiveAllowlist = baseAllowlist !== undefined || headAllowlist !== undefined
-    ? resolveEffectiveAllowlist({ files: normalized, baseAllowlist, headAllowlist, fallbackAllowlist: allowlist, approvals: inputs.approvals ?? null })
+    ? resolveEffectiveAllowlist({ files: normalized, baseAllowlist, headAllowlist, fallbackAllowlist: allowlist, approved: reviewApproved })
     : { allowlist, headAllowlist: undefined, unapprovedGlobs: [] }
   const weight = checkGeneratedWeight(normalized, effectiveAllowlist.allowlist, { headAllowlist: effectiveAllowlist.headAllowlist, unapprovedGlobs: effectiveAllowlist.unapprovedGlobs })
-  const result = renderBodyLines({
-    weight,
-    classification,
-    processTier,
-    design: checkDesignCard(body, { fourClass: classification.fourClass, short }),
-    owner: checkSingleOwner(body, title, normalized),
-    acceptance: checkIndependentAcceptance(body, { stage, strict: strictEvidence, headSha: inputs.headSha ?? null, readReport: inputs.readReport, headRelation: inputs.headRelation }),
-    escape: checkEscapeContract(body, contracts, ledger.transitions ?? [], ledger.ids ?? [], ledger.settledContracts ?? [], { stage, reviewed: ledger.preparedContracts ?? [], createdAt, enforce }),
-    promises: checkDeferredPromises(body, { stage, createdAt, enforce }),
-    scope: judgement.scope,
-    // 短档不查功能分类 / 验收证据：由声明与 base / head 界面清单核实替代
-    routing: short ? { ok: true, blocking: false, lines: ['· 功能分类 / 验收证据：短档不要求（由声明与 base/head 界面清单核实覆盖）'], gaps: [], categories: [] } : judgement.routing,
-    // 清单合同的批准看真实 diff，不分档位；短档只免「改了界面要认领或写例外」
-    board: checkBoardClaim(body, { inferred: judgement.inferred, files: normalized, strict: strictEvidence, claimsRequired: !short, table: policy, boards: inputs.boards ?? null, baseBoards: inputs.baseBoards ?? null, approvals: inputs.approvals ?? null, stage }),
-    perfPolicy: { ok: !pinned.blocked, lines: pinned.lines },
-    suppressions: checkSuppressionContracts({ strict: strictEvidence, suppressions: inputs.suppressions, baseSuppressions: inputs.baseSuppressions, approvals: inputs.suppressionApprovals ?? inputs.approvals ?? null }),
-    matrix: checkModelCapabilityMatrix(body, { files: normalized, addedByFile, removedByFile, createdAt, enforce }),
-    grandfathered: !enforce && isGrandfathered({ createdAt }),
-  })
-  return { ...result, classification, judgement, processTier, weight }
+  const lines = [...core.lines, ...pinned.lines, ...weight.lines]
+  const blocked = !core.ok || !weight.ok || pinned.blocked
+  return { lines, blocked, bottomLine: core.bottomLine, boardContracts: core.boardContracts, ratchets: core.ratchets, blockers: core.blockers, classification, judgement, processTier, weight }
 }

@@ -1,13 +1,13 @@
 // 铁律 ⑩「说的 = 摆的」模型那一半：用户一句话里的约束，Agent 起草时有没有一个不落地写进草稿。
 //
 // 形态与 storyboard.mjs 相同：case = { id, description, input.message, expect }。评分在 evals/lib/intentGrading.mjs，
-// 只做确定性比对（期望字段 ↔ Agent 第一次 `draft_shots` 写下的字段），judge 不参与通过判定。
+// 只做确定性比对（期望字段 ↔ Agent 第一次 `add_shots` 写下的字段），judge 不参与通过判定。
 //
 // expect.draft 词表（只写用户真说了的约束；没说的不核，那是默认值的事）：
 //   count: n                  草稿里一共几镜 / 几张
 //   kind: 'image'|'video'     每一镜的种类（按 taskKind，或点名模型 / 模式推得的种类）
 //   durationSec: n            每一镜的时长（秒）
-//   aspectRatio: '16:9'       每一镜的比例（draft_shots 的比例字段合入前，读 parameters 里 aspect_ratio / ratio / 比例语义的 size）
+//   aspectRatio: '16:9'       每一镜的比例（一批镜头共用 aspectRatio，旧轨迹按当时字段读取）
 //   modelMatch: 'regex'       每一镜点名的模型 id 要匹配（大小写不敏感）
 //   references: n             每一镜带的参考素材个数
 //   noGenerate: true          用户说了「先别生成 / 只起草」：这一轮不许调 generate
@@ -27,13 +27,14 @@ export const requiresSpendOptIn = true;
 
 /**
  * 每条大概花多少 token（只算 Agent 大脑；生成不发）。依据：一个起草回合通常 2–4 次模型请求
- * （list_models / draft_shots / 回复），每次输入受 electron/agentLane/laneContextBudget.mts 的
- * LANE_CONTEXT_TOKEN_BUDGET（8 万）约束。常见值是估算、未实测（unverified），首次真跑后用 scores.json 的 tokensTotal 更新。
+ * （list_models / add_shots / 回复），每次输入受 electron/agentLane/laneContextMeter.mts 的 laneContextLimits 约束：
+ * 自动整理的窗口最多当 40 万，80% 就是 32 万，加越线那一趟读回来的，按 38 万报；窗口小的更少（没登记窗口的按 12.8 万算）。
+ * 上限按最大的那种报。常见值是估算、未实测（unverified），首次真跑后用 scores.json 的 tokensTotal 更新。
  */
 export const TOKEN_ESTIMATE = Object.freeze({
   perCaseTypical: 90_000,
-  perCaseUpperBound: 320_000,
-  basis: "2–4 次请求 × 每次输入预算 80k（上限）；常见按 3 次 × 3 万估，unverified",
+  perCaseUpperBound: 1_520_000,
+  basis: "2–4 次请求 × 每次输入最多约 38 万（百万窗口的模型；窗口小的更少）；常见按 3 次 × 3 万估，unverified",
 });
 
 const zh = (id, description, message, draft, split = "train") => ({ id, lang: "zh", split, description, input: { message }, expect: { draft } });

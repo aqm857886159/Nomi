@@ -6,6 +6,10 @@ export async function timelineTrimHistory(page, ctx) {
   const clip = clips.first()
   const clipCount = await clips.count()
   if (clipCount !== ctx.fixture.summary.clips) throw Error(`Expected ${ctx.fixture.summary.clips} clips, found ${clipCount}`)
+  if (ctx.fixture.summary.textClips > 0) {
+    const captionCount = await preview.locator('[data-text-clip-id]').count()
+    if (captionCount !== ctx.fixture.summary.textClips) throw Error(`Expected ${ctx.fixture.summary.textClips} captions, found ${captionCount}`)
+  }
   const clipId = await clip.getAttribute('data-clip-id')
   if (!ctx.fixture.record.payload.timeline.tracks.some(track => track.clips.some(item => item.id === clipId))) throw Error('Visible clip is missing from the project fixture')
   const zoomIn = preview.getByRole('button', { name: /放大时间轴$/ }).first()

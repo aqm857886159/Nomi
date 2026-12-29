@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { TimelineClip } from '../timelineTypes'
+import { trackAccepts, type TimelineClip, type TimelineState } from '../timelineTypes'
 import { editTimeline, validateTimeline } from './timelineKernel'
 import type { TimelineOperation } from './timelineOperationRules'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -19,14 +19,14 @@ function videoTrackClips(timeline: KernelTimeline): TimelineClip[] {
 
 describe('timeline composition fields', () => {
   it('fills incomplete timelines and strips unsupported settings without dropping tracks', () => {
-    const defaults = { aspect: '16:9', aspectAuthority: 'default', resolution: '1080p', quality: 'standard' }
+    const defaults = { aspects: ['16:9'], aspectAuthority: 'default', resolution: '1080p', quality: 'standard' }
     expect(createDefaultTimeline()).toMatchObject(defaults)
     const legacy = { tracks: [{ id: 'imageTrack', type: 'image', label: '图片轨', clips: [
       { id: 'still', type: 'image', sourceNodeId: 'node-still', label: 'still', startFrame: 0, endFrame: 30, frameCount: 30, offsetStartFrame: 0, offsetEndFrame: 0 },
     ] }] }
     const normalized = load({ ...legacy, aspect: 'bad', aspectAuthority: 'auto', resolution: 'source', quality: 'max' })
     expect(normalized).toMatchObject(defaults)
-    expect(normalized.tracks[0].clips).toEqual(legacy.tracks[0].clips)
+    expect(videoTrackClips(normalized)).toEqual(legacy.tracks[0].clips)
   })
 
   it('keeps the serialized composition profile through repeated normalization', () => {
@@ -61,7 +61,7 @@ describe('读入 — video/audio 裁剪不变量（回归）', () => {
     const input = { tracks: [{ id: 'imageTrack', type: 'image', clips: [
       { id: 'i1', sourceNodeId: 'n', type: 'image', startFrame: 0, endFrame: 90, frameCount: 90 },
     ] }] }
-    const i1 = load(input).tracks.find((t) => t.id === 'imageTrack')!.clips[0]
+    const i1 = videoTrackClips(load(input))[0]
     expect(i1.endFrame).toBe(90)
     expect(i1.frameCount).toBe(90)
   })
@@ -99,7 +99,8 @@ describe('读入 — clip audio compatibility', () => {
         audio: { gainDb: -6, muted: true, fadeInFrames: 2, fadeOutFrames: 2 },
       },
     ] }] })
-    expect(image.tracks.find((entry) => entry.id === 'imageTrack')?.clips[0]).not.toHaveProperty('audio')
+    expect(videoTrackClips(image)[0]).toMatchObject({ type: 'image' })
+    expect(videoTrackClips(image)[0]).not.toHaveProperty('audio')
   })
 })
 
@@ -265,6 +266,18 @@ describe('存盘和内存之间换算', () => {
     }
   })
 
+  it.each(['match_cut', 'whip_pan'])('旧转场 %s 按硬切打开，另存后类型和帧数原样保留', (type) => {
+    const original = { fromClipId: 'a', toClipId: 'b', type, durationFrames: 11 }
+    const saved = savedTimeline([savedClip('a', 0, 60), savedClip('b', 60, 120)], { transitions: [original] })
+    const { timeline, unread } = loadTimeline(saved)
+    expect(timeline.transitions).toMatchObject([{ ...original, type: 'cut' }])
+    expect(unread?.unrecognized).toContain(type)
+    const back = saveTimeline(timeline, unread, 2)
+    expect(back.scale).toBe(2)
+    expect(back.transitions).toEqual([original])
+    expect(reopen(back).transitions).toEqual([original])
+  })
+
   it('认不出的轨、片段、字幕、转场都原样留着，编辑后存回去还在原位', () => {
     const extraTrack = { id: 'overlayTrack', type: 'overlay', label: 'B-roll', locked: true, clips: [savedClip('o', 10, 40, 'video', { url: 'nomi-local://only-here.mp4', blend: 'screen' })] }
     const secondVideo = { id: 'videoTrack-2', type: 'video', label: '视频轨 2', clips: [savedClip('v2', 0, 30)] }
@@ -274,14 +287,14 @@ describe('存盘和内存之间换算', () => {
     const extraText = { text: '没有编号', style: 'karaoke', startFrame: 0 }
     const extraTransition = { fromClipId: 'a', toClipId: 'pic', type: 'glitch', seed: 7 }
     const { timeline, unread } = loadTimeline({ ...saved, textClips: [...saved.textClips, extraText], transitions: [extraTransition] })
-    expect(timeline.tracks.map((track) => track.id)).toEqual(['imageTrack', 'videoTrack', 'audioTrack'])
+    expect(timeline.tracks.map((track) => track.id)).toEqual(['imageTrack', 'videoTrack', 'videoTrack-2', 'audioTrack'])
     expect(videoTrackClips(timeline).map((clip) => clip.id)).toEqual(['a'])
 
     const edited = editTimeline(timeline, [{ kind: 'move', clipId: 'a', startFrame: 100 }]).timeline
     const back = saveTimeline(edited, unread)
     expect(back.tracks.map((track) => track.id)).toEqual(['imageTrack', 'overlayTrack', 'videoTrack', 'audioTrack', 'videoTrack-2'])
     expect(back.tracks[1]).toEqual(extraTrack)
-    expect(back.tracks[4]).toEqual(secondVideo)
+    expect(back.tracks[4]).toEqual({ ...secondVideo, clips: [savedClip('v2', 100, 130)] }) // 叠在 a 上面，跟着它挪
     expect(back.tracks[2].clips).toEqual([savedClip('a', 100, 160), savedClip('pic', 60, 90, 'image')])
     expect(back.textClips.at(-1)).toEqual(extraText)
     expect(back.transitions).toEqual([extraTransition])
@@ -305,17 +318,56 @@ describe('存盘和内存之间换算', () => {
     const saved = savedTimeline([savedClip('a', 0, 100), savedClip('b', 60, 160)])
     expect(videoTrackClips(load(saved)).map((clip) => [clip.startFrame, clip.endFrame])).toEqual([[0, 100], [60, 160]])
   })
+
+  it('多条音频轨（含 audioRole）无损往返，旧单 audioTrack 与未知角色/额外字段都不丢', () => {
+    const multi = savedTimeline([], {})
+    multi.tracks[2] = { ...multi.tracks[2], audioRole: 'bgm' } as never
+    multi.tracks.push(
+      { id: 'audioTrack-2', type: 'audio', label: '旁白轨', audioRole: 'voiceover', clips: [savedClip('vo-1', 0, 90, 'audio', { audio: { gainDb: 0, muted: false, fadeInFrames: 0, fadeOutFrames: 0 } })] } as never,
+      { id: 'audioTrack-3', type: 'audio', label: '音效轨', audioRole: 'ambience', locked: true, clips: [savedClip('sfx-1', 30, 60, 'audio')] } as never,
+    )
+    const { timeline, unread } = loadTimeline(multi)
+    expect(timeline.tracks.map((track) => [track.id, track.type, track.audioRole])).toEqual([
+      ['imageTrack', 'visual', undefined],
+      ['videoTrack', 'visual', undefined],
+      ['audioTrack', 'audio', 'bgm'],
+      ['audioTrack-2', 'audio', 'voiceover'],
+      ['audioTrack-3', 'audio', undefined],
+    ])
+    expect(timeline.tracks[3].clips.map((clip) => clip.id)).toEqual(['vo-1'])
+    expect(timeline.tracks[4].clips.map((clip) => clip.id)).toEqual(['sfx-1'])
+    expect(unread?.unrecognized).toContain('ambience')
+    expect(unread?.unrecognized).toContain('locked')
+    expect(saveTimeline(timeline, unread)).toEqual(multi)
+    expect(reopen(multi)).toEqual(multi)
+
+    const legacySingle = { tracks: [{ id: 'audioTrack', type: 'audio', label: '音频轨', clips: [savedClip('bgm', 0, 120, 'audio')] }] }
+    const openedLegacy = loadTimeline(legacySingle)
+    expect(openedLegacy.timeline.tracks.find((track) => track.id === 'audioTrack')?.clips.map((clip) => clip.id)).toEqual(['bgm'])
+    const savedLegacy = saveTimeline(openedLegacy.timeline, openedLegacy.unread)
+    expect(savedLegacy.tracks.find((track) => track.id === 'audioTrack')).toEqual(legacySingle.tracks[0])
+    expect(savedLegacy.tracks.filter((track) => track.type === 'audio').map((track) => track.id)).toEqual(['audioTrack'])
+    expect(savedLegacy.tracks.map((track) => track.id)).toEqual(expect.arrayContaining(['imageTrack', 'videoTrack', 'audioTrack']))
+    const reopenedLegacy = loadTimeline(savedLegacy)
+    expect(saveTimeline(reopenedLegacy.timeline, reopenedLegacy.unread)).toEqual(savedLegacy)
+  })
 })
 
 describe('改过之后存盘再载入', () => {
+  /** 垫在底下的图片，上面那一镜挪走以后再打开就归进主行：两行合起来看，一段不多不少，时间一帧不差。 */
+  const pictures = (timeline: TimelineState) => ({
+    ...timeline,
+    tracks: timeline.tracks.slice(1).map((track, index) => index ? track : { ...track, clips: [...timeline.tracks[0].clips, ...track.clips].sort((left, right) => left.startFrame - right.startFrame || left.id.localeCompare(right.id)) }),
+  })
   // 固定种子的随机操作：内核让时间轴走得到的每个样子，都要存得下、读得回。
-  it('每一步都逐字段相同，图片轨和视频轨里不会混进对方，挪动不改总空位', () => {
+  it('每一步都逐字段相同，每一行只有它收的那几种，挪动不改总空位', () => {
     let seed = 7
     const pick = (count: number) => { seed = (seed * 16807) % 2147483647; return Math.floor((seed / 2147483647) * count) }
     let timeline = load(savedTimeline([savedClip('a', 0, 60), savedClip('b', 70, 130)]))
     const accepted = new Map<string, number>()
     const endOf = (clipId: string) => Math.max(...timeline.tracks.find((track) => track.clips.some((item) => item.id === clipId))!.clips.map((item) => item.endFrame))
     let movesChecked = 0
+    let most = 0
     for (let step = 0; step < 400; step += 1) {
       const clips = timeline.tracks.flatMap((track) => track.clips)
       const clip = clips[pick(clips.length)]
@@ -323,6 +375,7 @@ describe('改过之后存盘再载入', () => {
       const text = timeline.textClips[pick(timeline.textClips.length)]
       const operations: TimelineOperation[] = [
         { kind: 'move', clipId: clip.id, startFrame: pick(400) },
+        { kind: 'move', clipId: clip.id, startFrame: pick(400), layer: pick(7) - 3, ...(pick(2) ? { insert: true } : {}) },
         { kind: 'split', clipId: clip.id, atFrame: clip.startFrame + 1 + pick(40) },
         { kind: 'trim', clipId: clip.id, edge: pick(2) ? 'left' : 'right', deltaFrame: pick(41) - 20 },
         pick(2) ? { kind: 'place', sequence: [{ clip: fresh }], startFrame: pick(400) } : { kind: 'place', clips: [{ clip: fresh, startFrame: pick(400) }] },
@@ -334,23 +387,29 @@ describe('改过之后存盘再载入', () => {
       ]
       const operation = operations[pick(operations.length)]
       const endBefore = endOf(clip.id)
+      const overlay = timeline.tracks.slice(2).some((track) => track.type === 'visual' && track.clips.includes(clip))
       const result = editTimeline(timeline, [operation])
       if (!result.ok) continue
       const name = operation.kind === 'text' ? `text ${operation.action}` : operation.kind
       accepted.set(name, (accepted.get(name) ?? 0) + 1)
       timeline = result.timeline
-      // 段长不变，片尾就等于总空位。最后一段自己定片尾，挪它不算。
-      if (operation.kind === 'move' && clip.endFrame < endBefore) {
+      // 段长不变，片尾就等于总空位。最后一段自己定片尾，挪它不算；主行以外的挤不下会自己开一行，也不算。
+      if (operation.kind === 'move' && !('layer' in operation) && !overlay && clip.endFrame < endBefore) {
         expect(endOf(clip.id)).toBe(endBefore)
         movesChecked += 1
       }
-      expect(load(saveTimeline(timeline, null))).toEqual(timeline)
-      expect(timeline.tracks.map((track) => [...new Set(track.clips.map((item) => item.type))])).toEqual([['image'], ['video'], ['audio']])
+      expect(pictures(load(saveTimeline(timeline, null)))).toEqual(pictures(timeline))
+      // 三个老格子总在；多出来的画面行都排在主行后头，先是盖在上面的、再是垫在下面的；声音行都在最后。
+      expect(timeline.tracks.map((track) => track.id.replace(/-\d+$/, '')).join(' ')).toMatch(/^imageTrack videoTrack( videoTrack)*( underTrack)* audioTrack( audioTrack)*$/)
+      expect(timeline.tracks.slice(2).every((track) => track.id === 'audioTrack' || track.clips.length > 0)).toBe(true)
+      most = Math.max(most, timeline.tracks.length)
+      expect(timeline.tracks.every((track) => track.clips.every((item) => trackAccepts(track, item.type)))).toBe(true)
     }
     // 每种操作都真的做成过几次，不是一路被拒绝
     expect([...accepted.keys()].sort()).toEqual(['duplicate', 'move', 'place', 'remove', 'shift', 'split', 'text add', 'text edit', 'trim'])
     expect(Math.min(...accepted.values())).toBeGreaterThan(5)
     expect(movesChecked).toBeGreaterThan(20)
+    expect(most).toBeGreaterThan(5)
   })
 })
 
@@ -372,4 +431,33 @@ describe('绕不过内核', () => {
       expect(fs.existsSync(path.join(__dirname, '..', file)), file).toBe(false)
     }
   })
+})
+
+it('keeps unknown caption presets verbatim while older text fields stay readable', () => {
+  const clip = { id: 'sub', text: 'hello', style: 'caption', startFrame: 12, endFrame: 45 }
+  const look = { preset: ' future-v4 ', color: '#eecc22' }
+  const saved = reopen(reopen({ textClips: [{ ...clip, look }] }))
+  expect(load(saved).textClips[0]).toMatchObject({ ...clip, look })
+  expect(load(reopen({ textClips: [clip] })).textClips[0]).not.toHaveProperty('look')
+})
+
+it('keeps caption looks and transitions of the same timeline across save and reopen', () => {
+  const start = load(savedTimeline([savedClip('a', 0, 60), savedClip('b', 60, 120), savedClip('c', 120, 180)]))
+  const edited = editTimeline(start, [
+    { kind: 'text', action: 'add', id: 'sub', text: '一句字幕', style: 'caption', startFrame: 0, endFrame: 60 },
+    { kind: 'caption-look', clipId: 'sub', applyToAll: false, edit: { preset: 'punch-yellow-stroke' } },
+    { kind: 'caption-look', clipId: 'sub', applyToAll: false, edit: { color: '#ffaa22' } },
+    { kind: 'transition', action: 'set', fromClipId: 'a', toClipId: 'b', type: 'dissolve', durationFrames: 9 },
+    { kind: 'transition', action: 'set', fromClipId: 'b', toClipId: 'c', type: 'fade', durationFrames: 6 },
+  ])
+  if (!edited.ok) throw new Error(JSON.stringify(edited))
+  const file = JSON.stringify(saveTimeline(edited.timeline, null))
+  const reopened = loadTimeline(JSON.parse(file))
+  expect(reopened.unread).toBeNull()
+  expect(reopened.timeline.textClips.find((clip) => clip.id === 'sub')?.look).toEqual({ preset: 'punch-yellow-stroke', color: '#ffaa22' })
+  expect(reopened.timeline.transitions).toEqual([
+    { fromClipId: 'a', toClipId: 'b', type: 'dissolve', durationFrames: 9 },
+    { fromClipId: 'b', toClipId: 'c', type: 'fade', durationFrames: 6 },
+  ])
+  expect(JSON.stringify(saveTimeline(reopened.timeline, reopened.unread))).toBe(file)
 })

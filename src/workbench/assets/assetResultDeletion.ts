@@ -15,12 +15,14 @@ export type ProjectFileTarget = { projectId: string; relativePath: string }
 /**
  * 删除判定读的是哪个项目、它的全部内容。`nodes` 单列（删除计划要先在上面摘结果），`rest` 是项目里除画布节点以外的
  * 一切（写盘那份内容 + 还没发出去的输入 + 会话撤销材料，见 `projectLivenessContent.ts`），任意形状、整份扫描。
- * `rest === null` = 这一刻拿不到完整内容 → 一律当「有人用」。落盘文件只认本项目自己的（别的项目的文件这里绝不动）。
+ * `versions` 是这条片子留过的每一版用着的地址。`rest`、`versions` 任一个是 null = 这一刻拿不到完整内容 → 一律当「有人用」。
+ * 落盘文件只认本项目自己的（别的项目的文件这里绝不动）。
  */
 type AssetDeletionScope = {
   projectId: string
   nodes: readonly GenerationCanvasNode[]
   rest: unknown
+  versions: readonly string[] | null
   undo?: Iterable<{ position: number; nodes: readonly GenerationCanvasNode[] }>
 }
 
@@ -36,7 +38,8 @@ type AssetResultDeletionMatch = {
  *
  * - `matches`：要从画布卡上摘掉的结果（卡本身保留）。
  * - `file`：这张素材自己那份落盘文件（只认本项目的）和它的去向：`trash` = 摘完以后没人用了，进回收站；
- *   `keep` = 项目里还有别的内容提到它（分镜参考、节点参考、助手输入、时间轴、白板、别的结果……），留着，并且要告诉用户为什么没删。
+ *   `keep` = 项目里还有别的内容提到它（分镜参考、节点参考、助手输入、时间轴、白板、别的结果……），留着，并且要告诉用户为什么没删；
+ *   `forVersions` = 现在这条片子已经不用它了，只有历史版本还用着。
  *
  * - `defer`：此刻只有可达撤销/重做材料引用文件，沿用该步期限延后回收，不增加在用阻挡。
  *
@@ -46,7 +49,7 @@ type AssetResultDeletionMatch = {
  */
 type AssetDeletionPlan = {
   matches: AssetResultDeletionMatch[]
-  file: ({ target: ProjectFileTarget } & ({ fate: 'trash' | 'keep' } | { fate: 'defer'; journalPosition: number })) | null
+  file: ({ target: ProjectFileTarget } & ({ fate: 'trash' } | { fate: 'keep'; forVersions?: true } | { fate: 'defer'; journalPosition: number })) | null
 }
 
 function comparableUrl(value: string | undefined): string {
@@ -162,9 +165,11 @@ function addLocalUrlFromText(found: string, exact: Set<string>): void {
 
 const ADDRESS_STOP = /[\s"'<>`]/
 
+/** 指向文件的写法一定带路径分隔符：键名、短词、普通文案在这里就过去了。 */
+const mayBeAddress = (value: string): boolean => value.length >= 3 && (value.indexOf('/') >= 0 || value.indexOf('\\') >= 0) && !value.startsWith('data:')
+
 function collectString(value: string, exact: Set<string>, texts: string[]): void {
-  // 指向文件的写法一定带路径分隔符：键名、短词、普通文案在这里就过去了。
-  if (value.length < 3 || (value.indexOf('/') < 0 && value.indexOf('\\') < 0) || value.startsWith('data:')) return
+  if (!mayBeAddress(value)) return
   let rest = value
   if (value.indexOf('nomi-local:') >= 0 || /nomi-local:/i.test(value)) {
     const whole = value.trim()
@@ -214,15 +219,13 @@ function nodeLivenessView(node: GenerationCanvasNode): unknown {
   return live
 }
 
-/** 把项目内容整份走一遍，收出它提到的全部文件。`nodes` 是摘完结果之后的画布节点，`rest` 是其余内容（任意形状）。 */
-export function collectProjectFileReferences(nodes: readonly GenerationCanvasNode[], rest: unknown): ProjectFileReferences {
-  const exact = new Set<string>()
-  const texts: string[] = []
+/** 内容里的每一个字符串（含对象的键），任意形状，一个不漏。 */
+function eachString(roots: readonly unknown[], visit: (value: string) => void): void {
   const seen = new WeakSet<object>()
-  const stack: unknown[] = [rest, ...nodes.map(nodeLivenessView)]
+  const stack: unknown[] = [...roots]
   while (stack.length > 0) {
     const value = stack.pop()
-    if (typeof value === 'string') { collectString(value, exact, texts); continue }
+    if (typeof value === 'string') { visit(value); continue }
     if (!value || typeof value !== 'object') continue
     if (seen.has(value)) continue
     seen.add(value)
@@ -230,11 +233,25 @@ export function collectProjectFileReferences(nodes: readonly GenerationCanvasNod
     if (value instanceof Map) { for (const [key, item] of value) stack.push(key, item); continue }
     if (value instanceof Set) { for (const item of value) stack.push(item); continue }
     for (const key of Object.keys(value)) {
-      collectString(key, exact, texts)
+      visit(key)
       stack.push((value as Record<string, unknown>)[key])
     }
   }
+}
+
+/** 把项目内容整份走一遍，收出它提到的全部文件。`nodes` 是摘完结果之后的画布节点，`rest` 是其余内容（任意形状）。 */
+export function collectProjectFileReferences(nodes: readonly GenerationCanvasNode[], rest: unknown): ProjectFileReferences {
+  const exact = new Set<string>()
+  const texts: string[] = []
+  eachString([rest, ...nodes.map(nodeLivenessView)], (value) => collectString(value, exact, texts))
   return { exact, text: texts.join(ENTRY_SEPARATOR) }
+}
+
+/** 内容里写着地址的那几个字符串，原样、去重。单独存下来，以后拿它判和拿整份内容判，答案一样。 */
+export function addressesIn(content: unknown): string[] {
+  const found = new Set<string>()
+  eachString([content], (value) => { if (mayBeAddress(value)) found.add(value) })
+  return [...found]
 }
 
 /**
@@ -280,6 +297,7 @@ function fileFate(target: ProjectFileTarget, matches: readonly AssetResultDeleti
   const remaining = applyAssetResultDeletion(scope.nodes, matches)
   const references = scope.rest === null ? null : collectProjectFileReferences(remaining, scope.rest)
   if (isProjectFileReferenced(target, references)) return { target, fate: 'keep' }
+  if (isProjectFileReferenced(target, scope.versions && collectProjectFileReferences([], scope.versions))) return { target, fate: 'keep', forVersions: true }
   // 摘结果会新建自己的撤销步；只有纯文件删除才需要找此前仍能恢复它的那一步。
   if (matches.length === 0) for (const snapshot of scope.undo ?? []) {
     if (isProjectFileReferenced(target, collectProjectFileReferences(snapshot.nodes, {}))) {

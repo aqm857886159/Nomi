@@ -18,6 +18,10 @@
     {
       "path": "src/workbench/generationCanvas/store/canvasRunActions.ts",
       "symbol": "createCanvasRunActions"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/generationQueueStore.ts",
+      "symbol": "useGenerationQueueStore"
     }
   ],
   "forbidden_derivations": [],

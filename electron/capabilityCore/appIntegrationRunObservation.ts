@@ -222,3 +222,83 @@ export function createRunObservationDrivers(deps: {
     },
   }
 }
+
+export async function reconcileOpenProjectRuns(deps: {
+  projectId: string;
+  recoverOrphans: (projectId: string) => void;
+  resumeUnfinishedRuns: (projectId: string) => Promise<void>;
+  listRuns: (projectId: string) => ProductionRun[];
+  readRun: (projectId: string, runId: string) => ProductionRun | null;
+  withdrawStale: (projectId: string, runs: readonly ProductionRun[]) => Promise<ReadonlySet<string>>;
+  reconcileExistingCanvas: (projectId: string, runId: string) => Promise<unknown>;
+  settleSingleShotCompleted: (projectId: string, runId: string, options?: { jobId?: string; artifactId?: string }) => void;
+  settleSingleShotAttention: (projectId: string, runId: string, jobId?: string) => void;
+  observeSingleShot: (run: ProductionRun, projectId: string, runId: string) => void;
+  kickSchedulerForRun: (projectId: string, runId: string) => void;
+}): Promise<void> {
+  const { projectId } = deps
+  // 画布单镜 Run 不在 list 里（一次 ↑ 一个），只看还没收尾的那几个：没人在等的交给观察者。
+  deps.recoverOrphans(projectId)
+  // 先跑崩溃恢复（legacy / 多镜 / 没拿到任务号的 submitting → submission_unknown），再读列表与观察，
+  // 避免 observe 循环读到恢复前的旧状态或把待对账 Run 错落成别的终态。
+  try {
+    await deps.resumeUnfinishedRuns(projectId)
+  } catch (error) {
+    logWarn('production-run', 'resume-unfinished-runs-failed', undefined, error)
+  }
+  let runs: ProductionRun[] = []
+  let withdrawnIds: ReadonlySet<string> = new Set()
+  try {
+    runs = deps.listRuns(projectId)
+    withdrawnIds = await deps.withdrawStale(projectId, runs)
+  } catch (error) {
+    logWarn('production-run', 'stale-presentation-sweep-failed', undefined, error)
+  }
+  try {
+    for (const listed of runs) {
+      let run: ProductionRun | null = listed
+      try {
+        if (withdrawnIds.has(listed.runId)) run = deps.readRun(projectId, listed.runId)
+      } catch {
+        continue
+      }
+      // 已取消/已完成的 Run 若手上还有交给供应商的活（钱已花出）仍往下走，其余跳过。
+      if (!run || ((run.status === 'cancelled' || run.status === 'completed') && !runWantsDriver(run))) continue
+      await deps.reconcileExistingCanvas(projectId, run.runId)
+      if (run.status === 'completed' && !runWantsDriver(run)) continue
+      const isSemanticSingleShot = run.playbook.name === 'generation.single-shot'
+        && run.generationPlan?.operationId === run.runId
+        && !run.generationPlan.shots?.length
+      if (isSemanticSingleShot) {
+        const refreshed = deps.readRun(projectId, run.runId) ?? run
+        // 与观察者「歇一歇再问」用同一个判据（生命周期 owner 的 hasWorkToWatch）：只要还有拿着任务号、
+        // 还没结论的在途作业，就先续盯它，不让上一轮的 ready / needs_attention 提前把整笔 Run 落定。
+        if (hasWorkToWatch(refreshed)) {
+          deps.observeSingleShot(refreshed, projectId, run.runId)
+          continue
+        }
+        const readyJob = refreshed.jobs.find((job) => ['ready', 'adopted'].includes(job.status))
+        const readyArtifact = readyJob
+          ? refreshed.artifacts.find((artifact) => artifact.jobId === readyJob.jobId
+            && ['ready', 'adopted'].includes(artifact.status)
+            && Boolean(artifact.contentHash)
+            && Boolean(artifact.projectRelativePath || artifact.thumbnailRelativePath))
+          : undefined
+        if (readyJob && readyArtifact) {
+          deps.settleSingleShotCompleted(projectId, run.runId, { jobId: readyJob.jobId, artifactId: readyArtifact.artifactId })
+          continue
+        }
+        const attentionJob = refreshed.jobs.find((job) => job.status === 'needs_attention')
+        if (attentionJob || refreshed.status === 'needs_attention') {
+          deps.settleSingleShotAttention(projectId, run.runId, attentionJob?.jobId)
+          continue
+        }
+        continue
+      }
+      if (!run.generationPlan?.shots || run.generationPlan.shots.length === 0) continue
+      deps.kickSchedulerForRun(projectId, run.runId)
+    }
+  } catch (error) {
+    logWarn('production-run', 'open-project-canvas-reconcile-failed', undefined, error)
+  }
+}

@@ -73,11 +73,16 @@ describe("buildAgentModelEntries", () => {
     ]);
   });
 
-  it("无档案的模型被跳过", () => {
+  it("既无档案也无种类的目录行无法选择", () => {
     const entries = buildAgentModelEntries([
       opt({ value: "some-unknown-model-xyz", label: "未知", vendor: "x" }),
     ]);
     expect(entries).toHaveLength(0);
+  });
+
+  it("有种类、没有档案的媒体仍可点名，不捏造模式或参数", () => {
+    const entries = buildAgentModelEntries([opt({ value: "unknown-clip", vendor: "x", kind: "video" })]);
+    expect(entries).toEqual([expect.objectContaining({ vendor: "x", kind: "video", modelId: "unknown-clip", defaultModeId: "", modes: [] })]);
   });
 
   it("同一 modelKey 去重（image/video 两边重复）", () => {

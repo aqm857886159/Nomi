@@ -11,7 +11,7 @@ describe('取证读口', () => {
   it('没有 .nomi/runs 时返回空，不抛', () => {
     const dir = makeTempDir('param-eval-collect-empty-')
     expect(readRunJsons(dir)).toEqual({ runs: [], unreadable: [] })
-    expect(readCanvasSummary(dir)).toEqual({ nodes: [] })
+    expect(readCanvasSummary(dir)).toEqual({ nodes: [], edges: [] })
   })
   it('读出 run.json 并归一镜头表；坏 JSON 记名字不拖垮', () => {
     const dir = makeTempDir('param-eval-collect-runs-')
@@ -26,11 +26,13 @@ describe('取证读口', () => {
     expect(read.unreadable).toEqual(['op-bad'])
     expect(planShotsFromRuns(read.runs).map((s) => [s.shotId, s.prompt, s.parameters.duration])).toEqual([['s1', 'p1', 8]])
   })
-  it('画布概况只出人读的几列', () => {
+  it('从画布取节点归属和有向边，不带任意元数据、素材或临时地址', () => {
     const dir = makeTempDir('param-eval-collect-canvas-')
     fs.mkdirSync(path.join(dir, '.nomi'), { recursive: true })
-    fs.writeFileSync(path.join(dir, '.nomi', 'project.json'), JSON.stringify({ payload: { generationCanvas: { nodes: [{ id: 'n1', kind: 'video', title: 't', prompt: 'p', status: 'idle', meta: { a: 1 } }] } } }))
-    expect(readCanvasSummary(dir).nodes).toEqual([{ id: 'n1', kind: 'video', title: 't', prompt: 'p', status: 'idle', metaKeys: ['a'] }])
+    fs.writeFileSync(path.join(dir, '.nomi', 'project.json'), JSON.stringify({ payload: { generationCanvas: { nodes: [{ id: 'n1', kind: 'video', title: 't', prompt: 'p', status: 'idle', meta: { a: 1, productionRunId: 'draft', productionShotId: 's1' } }],
+      edges: [{ source: 'card', target: 'n1', mode: 'character_ref', url: 'private' }] } } }))
+    expect(readCanvasSummary(dir).nodes).toEqual([{ id: 'n1', kind: 'video', title: 't', prompt: 'p', status: 'idle', metaKeys: ['a', 'productionRunId', 'productionShotId'], runId: 'draft', shotId: 's1' }])
+    expect(readCanvasSummary(dir).edges).toEqual([{ source: 'card', target: 'n1', mode: 'character_ref' }])
   })
 })
 

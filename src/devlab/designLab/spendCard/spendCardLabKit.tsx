@@ -53,12 +53,14 @@ const DRAFTED_OTHER = Object.freeze({ providerId: 'apimart', modelId: 'kling-3.0
  * 用户在目录里给 Seedance 那一行填的价（点数）。卡上的价从桌面桥 `vendorPricePreview` 来（和生产同一个取数口，
  * 主进程价目主人 `quoteFinalRequest` 按用户填的价报），实验室只替主人回这一份：
  *   · flat：只有基价——每段同价，页脚印「N 段」、不出逐镜明细（板 ②）；
- *   · by-duration：5 秒档加价——各段价格不同，出「逐镜 · N 镜」明细（板 ⑧，0.7 / 0.88 积分，和发送键同一种写法）。
+ *   · by-duration：5 秒档加价——各段价格不同，出「逐镜 · N 镜」明细（板 ⑧，0.7 / 0.88 积分，和发送键同一种写法）；
+ *   · partial：5 秒档无价——已知印「约 N 积分」、未知印 —，底行印仅含已知项的小计并接「另有 N 项没有价格」。
  * 缺席 = 目录里没有价目（多数模型的常态）：合计整行不印（板 ⑦）。
  */
-const PRICING: Record<'flat' | 'by-duration', Readonly<{ base: number; perDuration?: Readonly<Record<number, number>> }>> = {
+const PRICING: Record<'flat' | 'by-duration' | 'partial', Readonly<{ base: number; perDuration?: Readonly<Record<number, number>>; unknownDurations?: readonly number[] }>> = {
   flat: { base: 0.7 },
   'by-duration': { base: 0.7, perDuration: { 5: 0.18 } },
+  partial: { base: 0.7, unknownDurations: [5] },
 }
 /** APIMart 的点数换美元（入仓快照 `creditsPerUsd`），主人报目录价时一并带上。 */
 const CREDITS_PER_USD = 10
@@ -269,7 +271,9 @@ function installSpendCatalog(pricing: (typeof PRICING)[keyof typeof PRICING] | u
     const extras = payload.request.extras ?? {}
     const modelKey = extras.modelKey
     if (!pricing || (modelKey !== DRAFTED.modelId && modelKey !== IMAGE_MODEL.modelId)) return null
-    const credits = pricing.base + (pricing.perDuration?.[Number(extras.duration)] ?? 0)
+    const duration = Number(extras.duration)
+    if (pricing.unknownDurations?.includes(duration)) return null
+    const credits = pricing.base + (pricing.perDuration?.[duration] ?? 0)
     return {
       kind: 'estimate', origin: 'catalog', unit: 'usd', usd: credits / CREDITS_PER_USD, credits,
       creditsConversionAsOf: '2026-11-23', source: `catalog:${payload.vendorKey}/${String(modelKey)}`,
@@ -428,7 +432,7 @@ function useSpendLaneLabels() {
  * 真面板：上面对话流（Agent 那一句 + 那一批镜头一行一个；完成态是那一轮——用户那句话、收起的过程行、助手结语和末尾那一组实时回执）、输入框上方那一条确认、下面输入框。条与那一组都由生产件从夹具现算（`useAgentPanelSpendCard`、
  * `laneViewModel`、`collapseV4Flow`），这里一个字都不手写。
  */
-export function SpendCardPanel({ scenario, locale = 'zh-CN', width = V4_PANEL_WIDTH, height = 640, flow, composer, contextUsed = 36000 }: {
+export function SpendCardPanel({ scenario, locale = 'zh-CN', width = V4_PANEL_WIDTH, height = 640, flow, composer }: {
   scenario: SpendLabScenario
   locale?: Locale
   width?: number
@@ -436,8 +440,6 @@ export function SpendCardPanel({ scenario, locale = 'zh-CN', width = V4_PANEL_WI
   /** 换掉上面那段对话（嵌进别的屏的整块面板格子时用那一屏自己的对话）。 */
   flow?: readonly V4FlowItem[]
   composer?: AgentPanelV4PanelProps['composer']
-  /** 上下文环用了多少（取景布景）。 */
-  contextUsed?: number
 }): JSX.Element {
   const read = React.useMemo(() => labRead(scenario), [scenario])
   const spend = useAgentPanelSpendCard(read)
@@ -467,7 +469,7 @@ export function SpendCardPanel({ scenario, locale = 'zh-CN', width = V4_PANEL_WI
   const body = spend.body ? <AgentPanelV4SpendCardBody {...spend.body} narrow={width <= 320} /> : null
   // 刹车只在「直接生成」档出现：输入框停在这一档、上沿那条常驻提醒也在，和真面板同一个样子。
   const brakeComposer = scenario.brake ? {
-    composer: { ...composer, permission: 'direct' as const },
+    composer: { context: fx.context, ...composer, permission: 'direct' as const },
     composerBanner: (
       <V4AutoModeBanner
         label={t('agentPanelV4.permission.direct')}
@@ -478,14 +480,13 @@ export function SpendCardPanel({ scenario, locale = 'zh-CN', width = V4_PANEL_WI
         onDismiss={() => undefined}
       />
     ),
-  } : (composer ? { composer } : {})
+  } : { composer: { context: fx.context, ...composer } }
   return (
     <AgentPanelV4Panel
       flow={lead}
       slotHandlers={{ ...V4_LAB_SLOT_HANDLERS, onConfirm: spend.primary, onReject: spend.discard }}
       {...(spend.slot ? { slot: spend.slot } : {})}
       {...(spend.slot && body ? { slotBody: body } : {})}
-      context={{ ...fx.context, used: contextUsed }}
       width={width}
       height={height}
       {...brakeComposer}

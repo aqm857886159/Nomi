@@ -1,7 +1,8 @@
 // 档案入口：给模型和档，拿到已按档收窄的档案。index.ts 原样转出；videoCapabilities 里的读者直接从这里拿，
 // 免得经 index.ts 转出的 ../videoCapabilities 绕成环（check:boundaries）。
+import { builtinVendorKeyOfKey } from "../builtinVendorIdentity";
 import { anchorsConsumedBy } from './anchorPolicy';
-import { modelNameSourceFor, scopeArchetypeModelNames, type ModelNameSource } from "./modelNameSource";
+import { connectionWireModel, modelNameSourceFor, scopeArchetypeModelNames, type ModelNameSource } from "./modelNameSource";
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import { normalizeDeclaredControls } from "../videoCapabilities/paramValue";
 import type { ModelArchetype, ModelArchetypeVariant } from "./types";
@@ -108,7 +109,7 @@ export type ArchetypeVariantPick =
   | ((archetype: ModelArchetype) => ArchetypeVariantRequest)
   | typeof EVERY_VARIANT;
 
-/** 每份基础档案按（供应商, 型号名来源）作用域后的结果；同一组输入同一个对象（渲染层靠引用相等省重渲染）。 */
+/** 每份基础档案按（供应商, 型号名来源, 声明过额外限制的连接名）作用域后的结果；同一组输入同一个对象（渲染层靠引用相等省重渲染）。 */
 const scopedCache = new WeakMap<ModelArchetype, Map<string, ModelArchetype>>();
 /** 作用域后的档案按档收窄的结果；记着收窄时那份 paramOverrides 与 allowedModeIds（测试夹具会临时装卸），换了就重算。 */
 const narrowedCache = new WeakMap<ModelArchetype, Map<string, {
@@ -156,13 +157,25 @@ function archetypeCarriesModelNames(archetype: ModelArchetype): boolean {
 
 function scopedArchetype(base: ModelArchetype, model: ArchetypeModelLike): ModelArchetype {
   const source = archetypeCarriesModelNames(base) ? modelNameSourceFor(model) : undefined;
-  const key = `${typeof model.vendorKey === "string" ? model.vendorKey.trim() : ""}\u0000${source ?? ""}`;
+  const vendor = typeof model.vendorKey === "string" ? model.vendorKey.trim() : "";
+  // 只拆有独立约束的具体连接名。换供应商时也要能找回原名，不让别的连接占用这一份缓存。
+  const wire = base.connectionOptionConstraints ? connectionWireModel(model) : "";
+  const row = base.connectionOptionConstraints?.some((rule) => rule.modelKeys.includes(wire)) ? wire : "";
+  const key = `${vendor}\u0000${source ?? ""}\u0000${row}`;
   let byKey = scopedCache.get(base);
   const hit = byKey?.get(key);
   if (hit) return hit;
   // 型号名按供应商作用域解析：这家这一行不接受档案的型号名 → 档案只给参数（modelNameSource.ts，唯一一处）。
   const resolved = scopeArchetypeModelNames(specializeArchetypeForVendor(base, model.vendorKey), source);
-  const raw: ModelArchetype = { ...resolved, modes: resolved.modes.map((mode) => ({ ...mode, consumesAnchors: anchorsConsumedBy(mode) })) };
+  const extra = base.connectionOptionConstraints?.find((rule) => rule.vendorKey === vendor && rule.modelKeys.includes(row))?.byKey;
+  const raw: ModelArchetype = { ...resolved, modes: resolved.modes.map((mode) => {
+    const params = extra ? mode.params.map((control) => {
+      const rules = extra[control.key];
+      if (!Array.isArray(rules)) return control;
+      return { ...control, retainUnavailableValue: true as const, optionConstraints: [...(control.optionConstraints ?? []), ...rules] };
+    }) : mode.params;
+    return { ...mode, params, consumesAnchors: anchorsConsumedBy(mode) };
+  }) };
   // 声明门放在最后：供应商特化、型号名作用域都按档案原文做完，门里拿到的只有内部类型。
   const value = admitDeclaredModes(raw);
   if (!byKey) scopedCache.set(base, (byKey = new Map()));
@@ -227,16 +240,24 @@ export function resolveModelArchetype(
   return narrowToVariant(scopedArchetype(base, model), options.variant);
 }
 
+/** 节点 meta 里记着的那份选择（`meta.archetype`）：哪个档案、哪种方式、哪一档。读它的键只写在这一处。 */
+export function archetypeChoiceInMeta(meta: unknown): Readonly<{ id?: string; modeId?: string; variantId?: string }> {
+  const stored = meta && typeof meta === "object" ? (meta as { archetype?: unknown }).archetype : undefined;
+  if (!stored || typeof stored !== "object") return {};
+  const named = (key: "id" | "modeId" | "variantId") => {
+    const value = (stored as Record<string, unknown>)[key];
+    return typeof value === "string" && value.trim() ? { [key]: value.trim() } : {};
+  };
+  return { ...named("id"), ...named("modeId"), ...named("variantId") };
+}
+
 /**
  * 节点 / 分镜镜头上存着的那一档（函数形的档）：`meta.archetype.variantId` 只在记的就是这个档案时才算（换过模型留下的旧档不算），
  * 连同模型名交给唯一 owner resolveArchetypeVariant——渲染层 currentArchetypeVariant 的同一组输入。
  */
 export function variantRecordedInMeta(meta: unknown, modelId: unknown): (archetype: ModelArchetype) => ArchetypeVariantRequest {
-  const stored = meta && typeof meta === "object" ? (meta as { archetype?: unknown }).archetype : undefined;
-  const record = stored && typeof stored === "object" ? stored as { id?: unknown; variantId?: unknown } : {};
-  const id = typeof record.id === "string" ? record.id : "";
-  const variantId = typeof record.variantId === "string" ? record.variantId : "";
-  return (archetype) => ({ variantId: id && id === archetype.id ? variantId : undefined, modelId });
+  const { id, variantId } = archetypeChoiceInMeta(meta);
+  return (archetype) => ({ variantId: id === archetype.id ? variantId ?? "" : undefined, modelId });
 }
 
 /**
@@ -307,6 +328,30 @@ for (const candidate of MODEL_ARCHETYPES) {
   }
 }
 
+/** 解析供应商明确声明过的档案：先精确匹配 identifierPatterns，再匹配 familyIdentifierPatterns（避免如 metaso MiniMax-H3 落到 APIMart/KIE 的 2K 默认档案）。 */
+function vendorScopedArchetype(vendor: string, identifiers: readonly string[]): ModelArchetype | null {
+  if (!vendor) return null;
+  const own = MODEL_ARCHETYPES.filter((archetype) =>
+    archetype.sources?.some((source) => source.vendorKey === vendor),
+  );
+  if (own.length === 0) return null;
+  for (const match of [matchesCaseExact, matchesExact]) {
+    for (const archetype of own) {
+      if (identifiers.some((identifier) => archetype.identifierPatterns.some((pattern) => match(identifier, pattern)))) {
+        return archetype;
+      }
+    }
+  }
+  for (const match of [matchesCaseExact, matchesExact]) {
+    for (const archetype of own) {
+      if (identifiers.some((identifier) => archetype.familyIdentifierPatterns?.some((pattern) => match(identifier, pattern)))) {
+        return archetype;
+      }
+    }
+  }
+  return null;
+}
+
 /** 解析「基础」档案（供应商无关，未特化）：显式 archetypeId 优先，否则按身份匹配 pattern。 */
 function resolveBaseArchetype(model: ArchetypeModelLike): ModelArchetype | null {
   // A valid user-authored capability contract is the most explicit source of truth. It is
@@ -327,8 +372,14 @@ function resolveBaseArchetype(model: ArchetypeModelLike): ModelArchetype | null 
   }
   const identifiers = [model.modelKey, model.modelAlias].filter((v): v is string => typeof v === "string" && v.trim().length > 0);
   if (identifiers.length === 0) return null;
-  const cacheKey = `${identifiers.length}\u0000${identifiers[0]}\u0000${identifiers[1] ?? ""}`;
+  const vendor = builtinVendorKeyOfKey(typeof model.vendorKey === "string" ? model.vendorKey.trim() : "");
+  const cacheKey = `${vendor}\u0000${identifiers.length}\u0000${identifiers[0]}\u0000${identifiers[1] ?? ""}`;
   if (baseArchetypeByIdentifiers.has(cacheKey)) return baseArchetypeByIdentifiers.get(cacheKey)!;
+  const byVendor = vendorScopedArchetype(vendor, identifiers);
+  if (byVendor) {
+    if (baseArchetypeByIdentifiers.size < 2048) baseArchetypeByIdentifiers.set(cacheKey, byVendor);
+    return byVendor;
+  }
   // **三趟**：先保留官方 key 的大小写做精确命中，再做大小写不敏感的整串命中，最后才找末段。
   // APIMart 的 `MiniMax-H3` 与 KIE 的 `minimax-h3` 归一后同名，但实际是两条不同线缆；
   // 先看原始 key 才不会让一个供应商的档案抢走另一个供应商的报文契约。单趟会让结果取决于档案声明顺序
@@ -419,4 +470,26 @@ export function builtInModeTransports(modeId: string): ReadonlySet<string> {
     if (raw) distinct.add(raw.toLowerCase().replace(/[-\s]/g, "_"));
   }
   return distinct;
+}
+
+/**
+ * 全量内置档案声明过的参数键集合（含各方式的基础 `params` 与供应商覆盖 `vendorParams`）。
+ * 收拢在档案唯一入口内，避免调用方在入口外遍历整张内置档案表。
+ */
+export function builtInParameterKeys(): ReadonlySet<string> {
+  const keys = new Set<string>();
+  for (const { modes } of MODEL_ARCHETYPES) {
+    for (const mode of modes) {
+      for (const control of [...mode.params, ...Object.values(mode.vendorParams ?? {}).flat()]) keys.add(control.key);
+    }
+  }
+  return keys;
+}
+
+/**
+ * 目录里支持「改一块」且收标注线（`markup_url`）的那一族名称，供用户尚未连任何局部改图模型时点名引导。
+ * 收拢在档案唯一入口内，避免调用方在入口外遍历整张内置档案表。
+ */
+export function builtInRegionEditPreferredLabel(): string {
+  return MODEL_ARCHETYPES.find((archetype) => archetype.regionEdit?.key === "markup_url")?.label ?? "";
 }

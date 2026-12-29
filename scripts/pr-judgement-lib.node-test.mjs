@@ -4,7 +4,6 @@ import { makeTempDir } from './_test-temp.mjs'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -208,14 +207,14 @@ test('证据行判据：链接 / 路径 / 截图 / 运行号 / PR 号算；「�
   for (const fake of ['- x：未验证：暂无', '- x：未验证：待补', '- x：未验证：罕见边角', '- x：未验证：TBD', '- x：未验证：--']) {
     assert.equal(evidenceLineVerdict(fake).ok, false, `空话/占位/边角借口不能放行：${fake}`)
   }
-  const fakeToolGap = checkRoutingEvidence('## 验收证据\n- ui-mockup：未验证：工具未建\n- ui-click-census：未验证：工具未建\n- ui-capability-unavailable：docs/x.md\n- ui-ai-walk：未验证：工具未建\n- ui-screens：tests/ux/a.png\n- ui-task-scorecard：docs/x.md', ['ui'], table)
+  const fakeToolGap = checkRoutingEvidence('## 验收证据\n- ui-mockup：未验证：工具未建\n- ui-capability-unavailable：docs/x.md\n- ui-screens：tests/ux/a.png', ['ui'], table)
   assert.equal(fakeToolGap.ok, false, '工具已存在的 ui-mockup 谎报「工具未建」必须红')
   assert.match(fakeToolGap.lines.join('\n'), /工具已存在/)
 })
 
 test('验收证据：必交证据取并集；缺条目红；条目没证据红；未验证:工具未建 接受并列出缺口', () => {
   const req = requiredEvidence(['ui', 'spend'], table).map((item) => item.id)
-  assert.deepEqual(req, ['ui-mockup', 'ui-click-census', 'ui-capability-unavailable', 'ui-ai-walk', 'ui-screens', 'ui-task-scorecard', 'spend-walks', 'spend-paid-sample', 'spend-fault-injection'])
+  assert.deepEqual(req, ['ui-mockup', 'ui-capability-unavailable', 'ui-screens', 'spend-walks', 'spend-paid-sample', 'spend-fault-injection'])
   const none = checkRoutingEvidence('## 设计卡\nx', ['ui'], table)
   assert.equal(none.ok, false)
   assert.match(none.lines.join('\n'), /ui-mockup/)
@@ -224,31 +223,18 @@ test('验收证据：必交证据取并集；缺条目红；条目没证据红�
   const body = [
     '## 验收证据',
     '- ui-mockup：https://example.com/mockup',
-    '- ui-click-census：未验证：工具未建',
-    '- 按钮普查之外：无',
     '- ui-capability-unavailable：docs/plan/example-design-card.md',
-    '- AI 用户走查：未验证：工具未建',
     '- ui-screens：tests/ux/shots/zh-CN.png、tests/ux/shots/en.png、tests/ux/shots/narrow.png',
-    '- ui-task-scorecard：docs/evidence/2026-10-21-ux-scorecard/pr1264-rewrite.scorecard.md',
   ].join('\n')
   const ok = checkRoutingEvidence(body, ['ui'], table)
   assert.equal(ok.ok, true, ok.lines.join('\n'))
-  assert.deepEqual(ok.gaps.map((gap) => gap.id), ['ui-click-census', 'ui-ai-walk'])
-  assert.match(ok.lines.join('\n'), /缺工具：ui-click-census/)
+  assert.deepEqual(ok.gaps, [])
   // 工具已有的证据写「未验证」也接受，但不进缺口
-  const exists = checkRoutingEvidence('## 验收证据\n- ui-mockup：未验证：本次没有新界面\n- ui-click-census：未验证：工具未建\n- ui-capability-unavailable：未验证：本次没有要模型的动作\n- ui-ai-walk：未验证：工具未建\n- ui-screens：未验证：无窄窗\n- ui-task-scorecard：未验证：本次没有真人', ['ui'], table)
+  const exists = checkRoutingEvidence('## 验收证据\n- ui-mockup：未验证：本次没有新界面\n- ui-capability-unavailable：未验证：本次没有要模型的动作\n- ui-screens：未验证：无窄窗', ['ui'], table)
   assert.equal(exists.ok, true)
-  assert.deepEqual(exists.gaps.map((gap) => gap.id), ['ui-click-census', 'ui-ai-walk'])
-})
-
-test('体验成绩单证据：新界面必交，生效日之前开的 PR 不要求，之后开的要求（since）', () => {
-  const ids = (createdAt) => requiredEvidence(['ui'], table, createdAt).map((item) => item.id)
-  assert.ok(ids('2026-10-21T00:00:00Z').every((id) => id !== 'ui-task-scorecard'))
-  assert.ok(ids('2026-10-22T00:00:00Z').includes('ui-task-scorecard'))
-  assert.ok(ids(null).includes('ui-task-scorecard'), '创建时间未知按已生效处理')
-  const miss = checkRoutingEvidence('## 验收证据\n- ui-mockup：https://example.com/m\n', ['ui'], table)
-  assert.match(miss.lines.join('\n'), /ui-task-scorecard/)
-  assert.equal(table.categories.ui.evidence.find((item) => item.id === 'ui-task-scorecard').tool, 'exists')
+  assert.deepEqual(exists.gaps, [])
+  const gap = checkRoutingEvidence('## 验收证据\n- gen-eval-set：未验证：工具未建', ['gen-quality'], table)
+  assert.deepEqual(gap.gaps.map((item) => item.id), ['gen-eval-set'])
 })
 
 test('真付费抽检严格判据（合并前扫描）：运行号 / 报告链接 / 协调豁免过；未验证、裸 PR 号、别名行、缺条目都红（#1203 就是写「未验证」被合进来的）', () => {
@@ -514,27 +500,13 @@ test('规则与门岗改动范围：移到判据库后行为不变；旧 PR 也�
 
 test('体检：路由表里的缺工具清单（tool: missing 的证据 + 层级缺口）', () => {
   const ids = toolGaps(table).map((gap) => gap.id)
-  for (const expected of ['ui-click-census', 'ui-ai-walk', 'gen-eval-set', 'layer-health']) assert.ok(ids.includes(expected), expected)
+  for (const expected of ['gen-eval-set', 'layer-health']) assert.ok(ids.includes(expected), expected)
   const run = spawnSync(process.execPath, [path.join(here, 'check-pr-judgement.mjs'), '--gaps'], { encoding: 'utf8' })
   assert.equal(run.status, 0)
   assert.match(run.stdout, /工具缺口/)
-  assert.match(run.stdout, /ui-click-census/)
+  assert.match(run.stdout, /gen-eval-set/)
   assert.ok(!ids.includes('perf-real-scale'), 'perf-real-scale 的工具（perf:scenarios）已建')
 })
-
-// 推送前 / CI 与合并前扫描同一口径后（2026-10-08），端到端正文里也要有设计卡 ★ 格（四类 9 格）与独立验收
-const CARD_LINES = [
-  '| ★1 用户怎么用 | 谁在什么时刻 | 创作者批量生成时先看到总价以便决定要不要继续 | 人工 |',
-  '| ★2 谁说了算 | 状态归谁 | 生成批次归主进程的生产队列 owner | door-map |',
-  '| ★3 一致与复用 | 同类别处 | 复用现有花钱卡，没有第二份定义 | git grep |',
-  '| ★4 全状态 | 每个状态 | 空 加载 成功 失败 取消中 各一句话 | 截图 |',
-  '| 5 中途表 | 打断 | 关窗时不扣费，回执在账本里留痕 | 脚本 |',
-  '| 6 外部数据与失败 | 外部来源 | 供应商返回异常时提示重试，不甩锅给 key | 文档 |',
-  '| 7 性能预算 | 规模 | 不适用：本改动不碰渲染热路径 | 人工 |',
-  '| 8 真实条件 | 条件 | Windows 英文界面最小窗口已跑 | 截图 |',
-  '| ★9 验收与回滚 | 验收 | 另一条线跑核心冒烟，回滚 revert 本提交 | 命令 |',
-]
-const ACCEPTANCE_LINES = ['## 独立验收', '报告：https://example.com/report 验收线：线 B', '实现线：线 A']
 
 function git(cwd, ...args) {
   const run = spawnSync('git', args, { cwd, encoding: 'utf8' })
@@ -542,7 +514,7 @@ function git(cwd, ...args) {
   return run.stdout
 }
 
-test('端到端：临时 git 仓库里跑 CI 脚本——没勾分类 / 缺证据 / 没点名受保护文件 → 红；补齐 → 绿；非 PR 环境跳过', (t) => {
+test('端到端：临时 git 仓库里跑 CI 脚本——碰底线无通过红、补一行通过+提交号绿、含密钥/个人路径红、超限产出红、非 PR 环境跳过', (t) => {
   const root = makeTempDir('pr-judgement-')
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const write = (rel, content) => {
@@ -550,7 +522,6 @@ test('端到端：临时 git 仓库里跑 CI 脚本——没勾分类 / 缺证�
     fs.writeFileSync(path.join(root, rel), content)
   }
   git(root, 'init', '-q'); git(root, 'config', 'user.email', 't@t'); git(root, 'config', 'user.name', 't'); git(root, 'config', 'commit.gpgsign', 'false')
-  // 政策表取 base 版本（G-perfreg）：fixture 的 base 带上真实路由表
   fs.mkdirSync(path.join(root, 'docs/engineering'), { recursive: true }); fs.copyFileSync(path.join(here, '..', 'docs/engineering/test-routing.json'), path.join(root, 'docs/engineering/test-routing.json'))
   write('docs/engineering/generated-allowlist.json', '[]')
   write('docs/engineering/self-written.json', '{"entries":[]}')
@@ -561,49 +532,49 @@ test('端到端：临时 git 仓库里跑 CI 脚本——没勾分类 / 缺证�
   write('electron/spendLedger.ts', 'export const v = 1\n')
   write('scripts/check-x.mjs', 'export const x = 1\n')
   git(root, 'commit', '-qam', 'change spend and a gate')
+  const head = git(root, 'rev-parse', 'HEAD').trim()
   const run = (body, env = {}) => spawnSync(process.execPath, [path.join(here, 'check-pr-judgement.mjs')], {
     encoding: 'utf8',
-    env: { ...process.env, PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, PR_JUDGEMENT_CREATED_AT: '2026-10-08T00:00:00Z', NOMI_PR_BODY: body, GITHUB_EVENT_NAME: '', ...env },
+    env: { ...process.env, CI: '', PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, PR_JUDGEMENT_CREATED_AT: '2026-12-26T00:00:00Z', NOMI_PR_BODY: body, GITHUB_EVENT_NAME: '', ...env },
   })
-  const red = run('## 设计卡\nx')
+  const fiveLine = '1. 做了什么：修扣费\n2. 创作者感觉到什么：不重复扣费\n3. 怎么验的（带图）：单测绿\n4. 碰没碰钱和老项目：碰了钱，仅零花费单测，未真花钱\n5. 删了什么：无\n'
+  // 合并档缺通过 → 红
+  const red = run(fiveLine, { NOMI_PR_JUDGEMENT_STAGE: 'merge' })
   assert.equal(red.status, 1, red.stdout + red.stderr)
-  assert.match(red.stdout, /功能分类/)
-  assert.match(red.stdout, /scripts\/check-x\.mjs/)
-  const full = [
-    '## 设计卡', ...CARD_LINES, '### 功能分类', '- [x] 花钱', ...ACCEPTANCE_LINES,
-    '## 验收证据', '- spend-walks：tests/ux/agent-spend-card.walk.mjs', '- spend-paid-sample：run 987654', '- spend-fault-injection：tests/ux/full-walk/playbooks/pb07-failure-kinds.walk.mjs',
-    '## 碰到的规则与门岗', '- scripts/check-x.mjs：改了判据',
-  ].join('\n')
-  const title = { NOMI_PR_TITLE: 'fix(spend): 修正账本' }
-  const noOwner = run(full, title)
-  assert.equal(noOwner.status, 1, noOwner.stdout + noOwner.stderr)
-  assert.match(noOwner.stdout, /✖ .*归谁/)
-  const withOwner = run(`${full}\n归谁：唯一主人（electron/spendLedger.ts）`, title)
-  assert.equal(withOwner.status, 0, withOwner.stdout + withOwner.stderr)
-  assert.match(withOwner.stdout, /✅ 归谁/)
-  const green = run(full)
+  assert.match(red.stdout, /碰底线（扣钱）/)
+  // 推送档缺通过只提醒 → 绿
+  const pushOk = run(fiveLine, { NOMI_PR_JUDGEMENT_STAGE: 'push' })
+  assert.equal(pushOk.status, 0, pushOk.stdout + pushOk.stderr)
+  // 补一行非作者通过 + 提交号 → 绿（无需设计卡、归谁、规则点名、功能分类）
+  const approved = `${fiveLine}通过：已核对扣费逻辑 ${head}\n`
+  const green = run(approved, { NOMI_PR_JUDGEMENT_STAGE: 'merge', NOMI_PR_TITLE: 'fix(spend): 修正账本' })
   assert.equal(green.status, 0, green.stdout + green.stderr)
   assert.match(green.stdout, /通过/)
-  // 缺证据条目：红
-  const noEvidence = run(full.replace('- spend-fault-injection：tests/ux/full-walk/playbooks/pb07-failure-kinds.walk.mjs', ''))
-  assert.equal(noEvidence.status, 1)
-  assert.match(noEvidence.stdout, /spend-fault-injection/)
+  // 真花钱缺运行号 → 红
+  const noRunId = run(`${approved}真花过钱跑了抽检\n`, { NOMI_PR_JUDGEMENT_STAGE: 'merge' })
+  assert.equal(noRunId.status, 1)
+  assert.match(noRunId.stdout, /运行号/)
+  // 含明文个人路径 → 红
+  const leaked = run(`${approved}日志在 ${['', 'Users', 'alice', 'a.log'].join('/')}\n`, { NOMI_PR_JUDGEMENT_STAGE: 'merge' })
+  assert.equal(leaked.status, 1)
+  assert.match(leaked.stdout, /敏感信息/)
   // pull_request 事件里取不到正文 = 红（fail-closed）
   const noBody = spawnSync(process.execPath, [path.join(here, 'check-pr-judgement.mjs')], {
     encoding: 'utf8', env: { ...process.env, PR_JUDGEMENT_REPO_ROOT: root, NOMI_PR_BODY: undefined, GITHUB_EVENT_NAME: 'pull_request', NOMI_PR_NUMBER: '999999999', PATH: '' },
   })
   assert.notEqual(noBody.status, 0)
+  // 机器产出超限仍然双档拦截
   write('docs/evidence/geometry.json', '++probe\n'.repeat(1002))
   git(root, 'add', 'docs/evidence/geometry.json')
   git(root, 'commit', '-qm', 'capture a large probe')
   for (const stage of ['push', 'merge']) {
-    const oversized = run(full, { NOMI_PR_JUDGEMENT_STAGE: stage })
+    const oversized = run(approved, { NOMI_PR_JUDGEMENT_STAGE: stage })
     assert.equal(oversized.status, 1)
     assert.match(oversized.stdout, /geometry\.json 新增 1002 行/)
   }
 })
 
-test('推送前判据：本机 color.ui / diff.noprefix / diff.mnemonicPrefix 配置不改变 AbortController 的可打断命中', (t) => {
+test('推送前判据：本机 color.ui / diff.noprefix / diff.mnemonicPrefix 配置不改变底线判据与输出一致性', (t) => {
   const root = makeTempDir('pr-judgement-diff-config-')
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const write = (rel, content) => {
@@ -615,107 +586,63 @@ test('推送前判据：本机 color.ui / diff.noprefix / diff.mnemonicPrefix �
   fs.copyFileSync(path.join(here, '..', 'docs/engineering/test-routing.json'), path.join(root, 'docs/engineering/test-routing.json'))
   write('docs/engineering/generated-allowlist.json', '[]')
   write('docs/engineering/self-written.json', '{"entries":[]}')
-  write('src/workbench/ai/stream.ts', 'export const stream = 1\n')
+  write('electron/generation/spendGate.ts', 'export const stream = 1\n')
   git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'base')
   const base = git(root, 'rev-parse', 'HEAD').trim()
-  write('src/workbench/ai/stream.ts', 'export const stream = 1\nexport const controller = new AbortController()\n')
-  git(root, 'commit', '-qam', 'add cancellation')
+  write('electron/generation/spendGate.ts', 'export const stream = 2\n')
+  git(root, 'commit', '-qam', 'change spend gate')
   const run = () => spawnSync(process.execPath, [path.join(here, 'check-pr-judgement.mjs')], {
     encoding: 'utf8',
-    env: { ...process.env, PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, PR_JUDGEMENT_CREATED_AT: '2026-10-24T00:00:00Z', NOMI_PR_BODY: '## 设计卡\nx', GITHUB_EVENT_NAME: '' },
+    env: { ...process.env, PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, PR_JUDGEMENT_CREATED_AT: '2026-12-26T00:00:00Z', NOMI_PR_BODY: '1. 做了什么：修门控', GITHUB_EVENT_NAME: '' },
   })
   const clean = run()
-  assert.match(clean.stdout, /四类：命中（[^）]*可打断/)
+  assert.match(clean.stdout, /底线命中：扣钱/)
   for (const [key, value] of [['color.ui', 'always'], ['diff.noprefix', 'true'], ['diff.mnemonicPrefix', 'true']]) git(root, 'config', key, value)
   const configured = run()
-  assert.match(configured.stdout, /四类：命中（[^）]*可打断/)
+  assert.match(configured.stdout, /底线命中：扣钱/)
   assert.equal(configured.stdout, clean.stdout, '推送前判据输出不能受本机 git diff 配置影响')
   assert.equal(configured.stderr, clean.stderr)
 })
 
-test('端到端：逃逸账本一条一个文件——条目文件被删（base 有、HEAD 没有）→ 红并点名 id；只新增 / 改状态 → 不报删除', (t) => {
-  const root = makeTempDir('pr-judgement-ledger-')
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
-  const dir = path.join(root, 'tests/ux/full-walk/escapeLedger')
-  fs.mkdirSync(dir, { recursive: true })
-  const put = (name, value) => fs.writeFileSync(path.join(dir, name), `${JSON.stringify(value, null, 2)}\n`)
-  git(root, 'init', '-q'); git(root, 'config', 'user.email', 't@t'); git(root, 'config', 'user.name', 't'); git(root, 'config', 'commit.gpgsign', 'false')
-  // 政策表取 base 版本（G-perfreg）：fixture 的 base 带上真实路由表
-  fs.mkdirSync(path.join(root, 'docs/engineering'), { recursive: true }); fs.copyFileSync(path.join(here, '..', 'docs/engineering/test-routing.json'), path.join(root, 'docs/engineering/test-routing.json'))
-  fs.writeFileSync(path.join(root, 'docs/engineering/generated-allowlist.json'), '[]')
-  fs.writeFileSync(path.join(root, 'docs/engineering/self-written.json'), '{"entries":[]}')
-  put('_meta.json', { $schemaVersion: 1 })
-  put('LAW12-a.json', { id: 'LAW12-a', status: 'candidate' })
-  put('LAW12-b.json', { id: 'LAW12-b', status: 'candidate' })
-  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'base')
-  const base = git(root, 'rev-parse', 'HEAD').trim()
-  const run = () => spawnSync(process.execPath, [path.join(here, 'check-pr-judgement.mjs')], {
-    encoding: 'utf8',
-    env: { ...process.env, PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, PR_JUDGEMENT_CREATED_AT: '2026-10-08T00:00:00Z', NOMI_PR_BODY: ['## 设计卡', ...CARD_LINES, '## 为什么', '加一条逃逸'].join('\n'), GITHUB_EVENT_NAME: '' },
-  })
-  put('LAW12-a.json', { id: 'LAW12-a', status: 'reviewed' })
-  put('LAW12-c.json', { id: 'LAW12-c', status: 'candidate' })
-  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'add c, review a')
-  const added = run()
-  assert.equal(added.status, 0, added.stdout + added.stderr)
-  assert.doesNotMatch(added.stdout + added.stderr, /条目被删掉/)
-
-  fs.rmSync(path.join(dir, 'LAW12-b.json'))
-  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'drop b')
-  const dropped = run()
-  assert.equal(dropped.status, 1, dropped.stdout + dropped.stderr)
-  assert.match(dropped.stdout, /逃逸账本里有条目被删掉：LAW12-b（/)
-})
-
-test('端到端：真实 committed reviewed 逃逸只准首次 push 警告；CI/merge、缺证据与错绑合同仍红', (t) => {
-  const root = makeTempDir('pr-judgement-reviewed-')
+test('端到端：改了存盘格式时，正文缺少老项目实证双档拦截，附实证加非作者通过放行', (t) => {
+  const root = makeTempDir('pr-judgement-save-format-')
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const write = (rel, value) => {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true })
-    fs.writeFileSync(path.join(root, rel), typeof value === 'string' ? value : JSON.stringify(value))
+    fs.writeFileSync(path.join(root, rel), value)
   }
   git(root, 'init', '-q'); git(root, 'config', 'user.email', 't@t'); git(root, 'config', 'user.name', 't'); git(root, 'config', 'commit.gpgsign', 'false')
-  write('README.md', 'base')
-  // 政策表取 base 版本（G-perfreg）：fixture 的 base 带上真实路由表
   write('docs/engineering/test-routing.json', fs.readFileSync(path.join(here, '..', 'docs/engineering/test-routing.json'), 'utf8'))
   write('docs/engineering/generated-allowlist.json', '[]')
-  write('docs/engineering/self-written.json', '{"entries":[]}')
+  write('electron/workspace/legacyProjectMigration.ts', 'export const v = 1\n')
   git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'base')
   const base = git(root, 'rev-parse', 'HEAD').trim()
-  const contractFile = 'docs/fixes/2026-10-12-fixture.root-cause.json'
-  const checkFile = 'tests/ux/fixture.walk.mjs'
-  const ledgerFile = 'tests/ux/full-walk/escapeLedger/FB-fixture.json'
-  const contract = { detected_by: 'user', prevention: { kind: 'centralized-boundary' }, class_regression_tests: [checkFile] }
-  const entry = { id: 'FB-fixture', status: 'reviewed', manualReview: 'reviewed', rootCauseContract: contractFile,
-    classCheck: { kind: 'matrix', file: checkFile }, evidence: ['real task receipt'], completionCommits: [base] }
-  write(contractFile, contract)
-  write(checkFile, 'const matrix = []; for (const row of matrix) verify(row)')
-  const body = ['## 设计卡', ...CARD_LINES].join('\n')
-  const run = (env = {}) => spawnSync(process.execPath, [path.join(here, 'check-pr-judgement.mjs')], {
-    encoding: 'utf8', env: { ...process.env, PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base,
-      PR_JUDGEMENT_CREATED_AT: '2026-10-12T00:00:00Z', NOMI_PR_BODY: body, NOMI_PR_JUDGEMENT_STAGE: 'push',
-      GITHUB_EVENT_NAME: '', CI: '', ...env },
+  write('electron/workspace/legacyProjectMigration.ts', 'export const v = 2\n')
+  git(root, 'commit', '-qam', 'bump schema')
+  const head = git(root, 'rev-parse', 'HEAD').trim()
+  const run = (body, stage = 'merge') => spawnSync(process.execPath, [path.join(here, 'check-pr-judgement.mjs'), `--stage=${stage}`], {
+    encoding: 'utf8',
+    env: { ...process.env, PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, NOMI_PR_BODY: body, GITHUB_EVENT_NAME: '' },
   })
-  const commitEntry = (value) => { write(ledgerFile, value); git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'review evidence') }
-  commitEntry(entry)
-  const push = run()
-  assert.equal(push.status, 0, push.stdout + push.stderr)
-  assert.match(push.stdout, /⚠.*reviewed/)
-  assert.equal(JSON.parse(git(root, 'show', `HEAD:${ledgerFile}`)).status, 'reviewed', 'admission never fabricates fixed')
-  for (const env of [{ NOMI_PR_JUDGEMENT_STAGE: 'merge' }, { CI: 'true' }]) {
-    assert.equal(run(env).status, 1, 'merge/CI must retain settlement requirement')
-  }
-  const unrelatedCommit = git(root, 'commit-tree', 'HEAD^{tree}', '-m', 'unrelated root commit').trim()
-  for (const invalid of [
-    { ...entry, id: 'FB-other' }, { ...entry, status: 'candidate' }, { ...entry, manualReview: 'pending' }, { ...entry, evidence: [] },
-    { ...entry, completionCommits: [] }, { ...entry, completionCommits: ['f'.repeat(40)] },
-    { ...entry, completionCommits: [unrelatedCommit] },
-    { ...entry, classCheck: { kind: 'matrix', file: 'tests/ux/missing.walk.mjs' } },
-    { ...entry, rootCauseContract: 'docs/fixes/2026-10-12-other.root-cause.json' },
-  ]) { commitEntry(invalid); assert.equal(run().status, 1, `invalid preparation admitted: ${JSON.stringify(invalid)}`) }
-  commitEntry(entry)
-  write(checkFile, 'verifyOneExample()'); git(root, 'commit', '-qam', 'not a class check')
-  assert.equal(run().status, 1, 'existence alone is insufficient: check must be class-level')
+  assert.equal(run('1. 做了什么：改存盘格式\n4. 碰没碰钱和老项目：试过了', 'push').status, 1)
+  const okBody = `1. 做了什么：改存盘格式\n4. 碰没碰钱和老项目：跑过 electron/projects/v0251LegacyRoundtrip.oldUser.test.ts 全绿\n通过：已复核迁移\n验收 HEAD：${head}\n`
+  assert.equal(run(okBody, 'merge').status, 0)
+  // 外层 CI 跑本测试时 process.env 自带 GITHUB_EVENT_PATH（指向外层 PR 的 head.sha），临时仓的 head 不得被外层事件污染
+  const outerEventPath = path.join(root, 'outer-pr-event.json')
+  fs.writeFileSync(outerEventPath, JSON.stringify({ pull_request: { head: { sha: 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef' } } }))
+  const withOuterEvent = spawnSync(process.execPath, [path.join(here, 'check-pr-judgement.mjs'), '--stage=merge'], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      PR_JUDGEMENT_REPO_ROOT: root,
+      PR_JUDGEMENT_BASE_REF: base,
+      NOMI_PR_BODY: okBody,
+      GITHUB_EVENT_NAME: '',
+      GITHUB_EVENT_PATH: outerEventPath,
+      GITHUB_WORKSPACE: path.resolve(here, '..'),
+    },
+  })
+  assert.equal(withOuterEvent.status, 0, `外层 GITHUB_EVENT_PATH 不得污染临时仓判定：${withOuterEvent.stdout}\n${withOuterEvent.stderr}`)
 })
 
 test('exclude：设计实验室（src/devlab）的 tsx 不算「改交互」；真界面照算', () => {
@@ -824,33 +751,25 @@ test('全量跑：路由表 fullRun.commands 里的每一层都是真实存在�
   assert.match(report, /## laws 失败输出/)
   assert.match(report, /没有覆盖的/)
   assert.match(report, /spend-paid-sample/)
-  assert.match(report, /ui-click-census/)
+  assert.match(report, /gen-eval-set/)
   // 抛错的层按红处理，不拖垮整轮
   const thrown = await runFull([table.fullRun.commands[0]], async () => { throw new Error('boom') })
   assert.equal(thrown[0].code, 1)
 })
 
-test('AI 用户走查的工具先试 Stagehand（planned）；缺工具的证据仍列缺口（planned 也算没建）', () => {
-  const walk = table.categories.ui.evidence.find((item) => item.id === 'ui-ai-walk')
-  assert.equal(walk.tool, 'stagehand (planned)')
-  assert.match(walk.toolRef, /Stagehand/)
-  assert.match(walk.toolRef, /Playwright _electron/)
-  assert.equal(isMissingTool('stagehand (planned)'), true)
-  assert.equal(isMissingTool('exists'), false)
-  assert.ok(toolGaps(table).some((gap) => gap.id === 'ui-ai-walk'))
-})
-
-test('按钮预期表字段集：七个字段、catalogField 都落在 ⑫ catalog.mjs 的预期表字段（必填 + 可选）里；ui-click-census 证据按这七字段写', async () => {
-  const { CLICK_TARGET_CONTRACT, STORYBOARD_CLICK_TARGETS } = await import('../tests/ux/full-walk/catalog.mjs')
-  const known = new Set([...CLICK_TARGET_CONTRACT.fields, ...CLICK_TARGET_CONTRACT.optionalFields, ...Object.keys(STORYBOARD_CLICK_TARGETS[0])])
-  const fields = table.buttonExpectationFields.fields
-  assert.deepEqual(fields.map((field) => field.id), ['designSource', 'variantState', 'roleName', 'userAction', 'expectedState', 'testId', 'evidence'])
-  for (const field of fields) {
-    assert.ok(field.catalogField.length > 0, field.id)
-    for (const name of field.catalogField) assert.ok(known.has(name), `${field.id} 映射到 catalog 里不存在的字段 ${name}`)
-  }
-  const census = table.categories.ui.evidence.find((item) => item.id === 'ui-click-census')
-  for (const field of fields) assert.ok(census.label.includes(field.label.split(' / ')[0].split('（')[0]), `ui-click-census 的要求里没写到「${field.label}」`)
+test('场景登记表只在要求性能证据且没有外部基线时读取，每次独立判断都重新读', async (t) => {
+  const { knownScenarios, SCENARIO_DIR } = await import('./perf-scenarios-lib.mjs')
+  const scan = t.mock.method(fs, 'readdirSync')
+  const dir = path.resolve(here, '..', SCENARIO_DIR)
+  const reads = () => scan.mock.calls.filter(call => call.arguments[0] === dir).length
+  checkRoutingEvidence('', ['spend'], table)
+  checkRoutingEvidence('', ['perf'], table, '2026-10-05T00:00:00Z')
+  checkRoutingEvidence('', ['perf'], table, null, knownScenarios({}))
+  assert.equal(reads(), 0)
+  checkRoutingEvidence('', ['perf'], table)
+  assert.equal(reads(), 1, '没有写性能证据也要核对登记表')
+  checkRoutingEvidence('', ['perf'], table)
+  assert.equal(reads(), 2, '不能跨次复用检出里的登记表')
 })
 
 test('性能场景证据（2026-10-11）：界面 / 画布 / 长跑改动必交 perf-scenario；未验证红、id 不在登记表红、不适用要有理由', () => {
@@ -905,6 +824,10 @@ test('性能场景：PR 头文件取不到 / JSON 解析不了 → 判红并说�
   assert.equal(unreadable.ok, false, 'PR 头内容取不到必须红（fail-closed）')
   assert.match(unreadable.lines.join('\n'), /PR 头内容取不到/, '要说人话写出原因')
   const broken = knownScenarios({ baseEntries: base, prFiles: [{ file: 'tests/perf/scenarios/new-one.json', content: '{ not json' }] })
+  const absent = checkRoutingEvidence('', ['perf'], table, null, broken)
+  assert.equal(absent.ok, false)
+  assert.match(absent.lines.join('\n'), /JSON 读不了/)
+  assert.match(absent.lines.join('\n'), /缺这些证据条目.*perf-scenario/)
   assert.equal(checkRoutingEvidence(perfLine('base-one'), ['perf'], table, '2026-10-12T00:00:00Z', broken).ok, false, 'JSON 解析不了必须红')
   assert.match(checkRoutingEvidence(perfLine('base-one'), ['perf'], table, '2026-10-12T00:00:00Z', broken).lines.join('\n'), /JSON 读不了/)
   const removed = knownScenarios({ baseEntries: base, prFiles: [], removedFiles: ['tests/perf/scenarios/base-one.json'] })
@@ -967,4 +890,71 @@ test('首次推送尚无 PR 或草稿正文时：check-pr-judgement 仍检查机
   const blocked = runNoPr()
   assert.equal(blocked.status, 1, blocked.stdout + blocked.stderr)
   assert.match(blocked.stdout, /commands\.jsonl 新增 1001 行/)
+})
+
+test('端到端：自写登记范围里净增行数，合并档要正文写比过谁；写了放行，变少不用写', (t) => {
+  const root = makeTempDir('pr-judgement-self-written-')
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const write = (rel, value) => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true })
+    fs.writeFileSync(path.join(root, rel), value)
+  }
+  git(root, 'init', '-q'); git(root, 'config', 'user.email', 't@t'); git(root, 'config', 'user.name', 't'); git(root, 'config', 'commit.gpgsign', 'false')
+  write('docs/engineering/test-routing.json', fs.readFileSync(path.join(here, '..', 'docs/engineering/test-routing.json'), 'utf8'))
+  write('docs/engineering/generated-allowlist.json', '[]')
+  write('docs/engineering/self-written.json', JSON.stringify({ entries: [{ id: 'glue', paths: ['src/glue.ts'] }] }))
+  write('src/glue.ts', 'export const a = 1\nexport const b = 2\n')
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'base')
+  const base = git(root, 'rev-parse', 'HEAD').trim()
+  const run = (body) => spawnSync(process.execPath, [path.join(here, 'check-pr-judgement.mjs'), '--stage=merge'], {
+    encoding: 'utf8',
+    env: { ...process.env, PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, NOMI_PR_BODY: body, GITHUB_EVENT_NAME: '' },
+  })
+  write('src/glue.ts', `export const a = 1\nexport const b = 2\n${'export const c = 3\n'.repeat(40)}`)
+  git(root, 'commit', '-qam', 'grow')
+  const silent = run('1. 做了什么：加一段')
+  assert.equal(silent.status, 1, silent.stdout)
+  assert.match(silent.stdout, /多了 40 行/)
+  const told = run('1. 做了什么：加一段\n自写多 40 行：比过 SWR，它不认领域归属')
+  assert.equal(told.status, 0, told.stdout + told.stderr)
+  write('src/glue.ts', 'export const a = 1\n')
+  git(root, 'commit', '-qam', 'shrink')
+  const shrunk = run('1. 做了什么：删一段')
+  assert.equal(shrunk.status, 0, shrunk.stdout + shrunk.stderr)
+})
+
+test('端到端：新引进的库要写各有多少人用（12-22 时间轴库那句旧话会红）；补上放行，升版本不用写', (t) => {
+  const root = makeTempDir('pr-judgement-new-dependency-')
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const write = (rel, value) => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true })
+    fs.writeFileSync(path.join(root, rel), value)
+  }
+  const manifest = (dependencies) => write('package.json', JSON.stringify({ name: 'x', dependencies }))
+  git(root, 'init', '-q'); git(root, 'config', 'user.email', 't@t'); git(root, 'config', 'user.name', 't'); git(root, 'config', 'commit.gpgsign', 'false')
+  write('docs/engineering/test-routing.json', fs.readFileSync(path.join(here, '..', 'docs/engineering/test-routing.json'), 'utf8'))
+  write('docs/engineering/generated-allowlist.json', '[]')
+  manifest({ react: '19.0.0', '@radix-ui/react-slot': '1.0.0' })
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'base')
+  const base = git(root, 'rev-parse', 'HEAD').trim()
+  const run = (body) => spawnSync(process.execPath, [path.join(here, 'check-pr-judgement.mjs'), '--stage=merge'], {
+    encoding: 'utf8',
+    env: { ...process.env, PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, NOMI_PR_BODY: body, GITHUB_EVENT_NAME: '' },
+  })
+  manifest({ react: '19.1.0', '@radix-ui/react-slot': '1.0.0', '@radix-ui/react-tabs': '1.0.0', '@types/x': '1.0.0' })
+  git(root, 'commit', '-qam', 'bump')
+  const bumped = run('1. 做了什么：升版本')
+  assert.equal(bumped.status, 0, bumped.stdout + bumped.stderr)
+  manifest({ react: '19.1.0', 'dnd-timeline': '2.2.0' })
+  git(root, 'commit', '-qam', 'add library')
+  const old = '- 我的打算是先试 `dnd-timeline`（https://github.com/samuelarbibe/dnd-timeline），一个免费开源、专做时间轴拖动的库，不带样式，外观可以照样图来。'
+  const silent = run(old)
+  assert.equal(silent.status, 1, silent.stdout)
+  assert.match(silent.stdout, /dnd-timeline 没有「新依赖 dnd-timeline：」这一行/)
+  const line = '新依赖 dnd-timeline：dnd-timeline 252 星（https://github.com/samuelarbibe/dnd-timeline）；react-timeline-editor 500 星（https://github.com/xzdarcy/react-timeline-editor）；dnd-kit 1.2 万星（https://github.com/clauderic/dnd-kit）；2026-12-23 查'
+  const smaller = run(`${old}\n${line}`)
+  assert.equal(smaller.status, 1, smaller.stdout)
+  assert.match(smaller.stdout, /不是这几家里用的人最多的/)
+  const told = run(`${line}；不用人多的：只有它不带样式又专做时间轴`)
+  assert.equal(told.status, 0, told.stdout + told.stderr)
 })

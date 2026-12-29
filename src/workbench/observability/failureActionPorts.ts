@@ -47,7 +47,7 @@ function pressTrigger(trigger: HTMLElement): void {
 export function openModelPickerIn(scope: ParentNode | null | undefined): boolean {
   const trigger = modelPickerIn(scope)
   if (!trigger) return false
-  pressTrigger(trigger)
+  if (trigger.getAttribute('aria-expanded') !== 'true') pressTrigger(trigger)
   return true
 }
 
@@ -76,13 +76,13 @@ const REFOCUS_EVERY_FRAMES = 30
 
 type NodeWaitOptions = Readonly<{
   focus: (nodeId: string) => void
+  source?: Element | null
   waitFrame?: () => Promise<void>
   maxAttempts?: number
 }>
 
 /** 对焦会先选中，平移动画中 React Flow 还会卸掉刚挂好的屏外节点。只操作已进入画布的那一份。 */
-function visibleNode(nodeId: string): Element | null {
-  const stage = document.querySelector('.generation-canvas-v2__stage')
+function visibleNode(nodeId: string, stage: Element | null): Element | null {
   const node = (stage ?? document).querySelector(`[data-node-id="${CSS.escape(nodeId)}"]`)
   if (!stage || !node) return node
   const view = stage.getBoundingClientRect()
@@ -94,11 +94,23 @@ function visibleNode(nodeId: string): Element | null {
 /** 把画布带到这个节点（`focus`：切到画布、选中、居中），等要对焦的控件出现；约 2 秒没出现就停在节点上，不编报错。 */
 async function onNodeControlReady(nodeId: string, options: NodeWaitOptions, act: (node: Element | null) => boolean): Promise<boolean> {
   const { focus, waitFrame = nextFrame, maxAttempts = 120 } = options
+  // 列表和隐藏的画布同时保留同一节点。发起操作的详情卸载时，不能转去操作画布副本。
+  const detail = options.source?.closest('[data-list-detail]')
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-    const node = visibleNode(nodeId)
+    if (detail) {
+      if (!options.source?.isConnected || !detail.contains(options.source)) return false
+      if (detail.getAttribute('data-node-id') !== nodeId || detail.closest('[inert]')) return false
+      if (act(detail.querySelector('[data-inspector-composer]'))) return true
+      await waitFrame()
+      continue
+    }
+    const stage = document.querySelector('.generation-canvas-v2__stage')
+    // A passing card may intersect the stage before its picker arrives. Never restart a live pan.
+    const moving = stage?.hasAttribute('data-viewport-animating')
+    const node = moving ? null : visibleNode(nodeId, stage)
     if (act(node)) return true
     // 节点没挂上，或挂上了但还没选中（控件要选中才出现）：隔一阵再带一次。
-    if (attempt % REFOCUS_EVERY_FRAMES === 0 && (!node || attempt === 0)) focus(nodeId)
+    if (attempt === 0 || (!moving && !node && attempt % REFOCUS_EVERY_FRAMES === 0)) focus(nodeId)
     await waitFrame()
   }
   return false

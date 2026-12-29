@@ -9,7 +9,6 @@ import React, { type JSX } from 'react'
 import type { LaneSnapshot } from '../../../../../electron/shared/agentLane/laneProjection'
 import { IconBrowser, IconSettings } from '../../../../vendor/tablerIcons'
 import { V4Intervention, V4Queue } from '../../../../workbench/ai/v4/AgentPanelV4Cards'
-import { V4ContextRing } from '../../../../workbench/ai/v4/AgentPanelV4Context'
 import { NomiEntryPreview } from '../../../../ui/app-shell/shell/ShellNomiEntry'
 import { TooltipProvider } from '../../../../design'
 import type { V4DockStatus } from '../../../../workbench/ai/v4/agentPanelV4DockStatus'
@@ -86,18 +85,19 @@ function RetryStretchCell({ only }: { only: 'group' | 'process' }): JSX.Element 
   )
 }
 
-/** 过程明细里的工具级失败：紧凑一行（红标 + 一句话 + 展开 + 一个动作），不占整轮终止用的 errorbar。 */
+/** 过程里没做成的那一步：和别的步骤同一行格式，原因写全可换行，右边一颗钮；不占整轮终止用的 errorbar。 */
 function ToolFailureRowCell({ locale }: { locale: 'zh-CN' | 'en' }): JSX.Element {
   const ready = useV4Locale(locale)
   const fx = useV4Fixtures()
-  const reason = fx.t('agentPanelV4.capErrMoveOverlapSummary')
   if (!ready) return <Piece><div /></Piece>
   return (
     <Piece>
       <V4ToolFailureRow
-        reason={reason}
-        localizedReason={reason}
-        failure={{ code: 'move_overlap', recoveryAction: 'refresh-state', targetSurface: 'preview' }}
+        receipt={{
+          label: fx.t('agentResident.toolTimelineWrite'), action: 'timeline', status: 'output-error',
+          summary: fx.t('agentPanelV4.capErrMoveOverlapSummary'),
+          failure: { code: 'move_overlap', recoveryAction: 'refresh-state', targetSurface: 'preview' },
+        }}
         onAction={() => undefined}
       />
     </Piece>
@@ -244,21 +244,6 @@ function QueueCell({ pick }: { pick: keyof ReturnType<typeof useV4Fixtures>['que
   return (
     <Piece>
       <V4Queue rows={fx.queues[pick]} labels={labels.queue} />
-    </Piece>
-  )
-}
-
-function ContextCell({ expanded, unknownWindow }: { expanded: boolean; unknownWindow?: boolean }): JSX.Element {
-  const fx = useV4Fixtures()
-  const labels = useV4Labels()
-  // 分母未知那一格：真实目录里的对话模型多半没写 contextWindow（2026-09-06 打包版实测 21/21 都没有）。
-  const usage = unknownWindow ? { ...fx.context, max: undefined } : fx.context
-  return (
-    <Piece>
-      {/* 展开态的卡是绝对定位的，给它留出下方空间才截得到整张。 */}
-      <div style={{ height: expanded ? 260 : 24 }}>
-        <V4ContextRing usage={usage} labels={labels.context} expanded={expanded} />
-      </div>
     </Piece>
   )
 }
@@ -687,26 +672,5 @@ export const V4_VOCABULARY_STATES: readonly LabState[] = [
     // 形象的描边落在暗色底上还认不认得出来——浅色那五格证明不了这件事。
     scheme: 'dark',
     render: () => <DockCell status="needs-confirm" pendingCount={2} unreadCount={2} />,
-  },
-  {
-    id: 'v4-context-ring',
-    name: '⑧ Context 环 · 收起',
-    source: '2026-09-06-agent-panel-v4.md · Vocabulary 板',
-    coverage: 'component-only',
-    render: () => <ContextCell expanded={false} />,
-  },
-  {
-    id: 'v4-context-window-unknown',
-    name: '⑧ Context · 窗口未知时不画环，改说「已用 62.4K」',
-    source: '2026-09-06 打包版真实使用 · 目录里 21 个对话模型全都没写 contextWindow',
-    coverage: 'component-only',
-    render: () => <ContextCell expanded={false} unknownWindow />,
-  },
-  {
-    id: 'v4-context-expanded',
-    name: '⑧ Context 环 · 展开（真实 token + 花费）',
-    source: '2026-09-06-agent-panel-v4.md · Vocabulary 板',
-    coverage: 'component-only',
-    render: () => <ContextCell expanded />,
   },
 ]

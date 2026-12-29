@@ -96,3 +96,46 @@ describe('appendFrame（加到末尾）', () => {
     expect((['image', 'video', 'audio'] as const).map((type) => appendFrame(timeline([]), type))).toEqual([0, 0, 0])
   })
 })
+
+describe('place：音频重叠自动溢流 / 建新音轨', () => {
+  const audioClip = (id: string, start: number, end: number): TimelineClip => ({
+    ...clip(id, start, end),
+    type: 'audio',
+  })
+
+  it('音频位置被占时不报 place_occupied：先复用空闲音轨，全部占用时新建音轨', () => {
+    const base = loadTimeline({
+      tracks: [
+        { id: 'videoTrack', type: 'video', clips: [clip('v1', 0, 300)] },
+        { id: 'audioTrack', type: 'audio', label: '音频轨', audioRole: 'bgm', clips: [audioClip('bgm', 0, 300)] },
+      ],
+    }).timeline
+
+    const first = editTimeline(base, [{ kind: 'place', clips: [{ clip: audioClip('vo-1', 0, 60), startFrame: 0 }], whenOccupied: 'refuse' }])
+    expect(first.ok).toBe(true)
+    expect(first.timeline.tracks.filter((track) => track.type === 'audio').map((track) => [track.id, track.clips.map((item) => [item.id, item.startFrame, item.endFrame])])).toEqual([
+      ['audioTrack', [['bgm', 0, 300]]],
+      ['audioTrack-2', [['vo-1', 0, 60]]],
+    ])
+
+    // 空闲时段复用 audioTrack-2，不新建第 3 条轨
+    const reused = editTimeline(first.timeline, [{ kind: 'place', clips: [{ clip: audioClip('vo-2', 0, 60), startFrame: 120 }], whenOccupied: 'refuse' }])
+    expect(reused.ok).toBe(true)
+    expect(reused.timeline.tracks.filter((track) => track.type === 'audio').map((track) => track.id)).toEqual(['audioTrack', 'audioTrack-2'])
+    expect(reused.timeline.tracks.find((track) => track.id === 'audioTrack-2')!.clips.map((item) => [item.id, item.startFrame])).toEqual([['vo-1', 0], ['vo-2', 120]])
+
+    // 两条音轨都在 0-60 被占时新建 audioTrack-3
+    const overflow = editTimeline(reused.timeline, [{ kind: 'place', clips: [{ clip: audioClip('sfx-1', 0, 60), startFrame: 0 }], whenOccupied: 'refuse' }])
+    expect(overflow.ok).toBe(true)
+    expect(overflow.timeline.tracks.filter((track) => track.type === 'audio').map((track) => [track.id, track.clips.map((item) => item.id)])).toEqual([
+      ['audioTrack', ['bgm']],
+      ['audioTrack-2', ['vo-1', 'vo-2']],
+      ['audioTrack-3', ['sfx-1']],
+    ])
+
+    // 视频轨行为不变：whenOccupied: 'refuse' 依然拒绝
+    const videoRefused = editTimeline(base, [{ kind: 'place', clips: [{ clip: clip('v2', 0, 60), startFrame: 0 }], whenOccupied: 'refuse' }])
+    expect(videoRefused.ok).toBe(false)
+    expect(videoRefused.diagnostics[0].code).toBe('place_occupied')
+  })
+})

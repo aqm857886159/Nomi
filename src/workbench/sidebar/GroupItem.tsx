@@ -10,6 +10,7 @@ import {
   classifySidebarDrag,
 } from './groupDragDisclosure'
 import NodeItem from './NodeItem'
+import TreeNameEditor from './TreeNameEditor'
 import { GROUP_VISUAL_CLASS } from '../generationCanvas/components/groupVisualContract'
 
 type Props = {
@@ -45,11 +46,6 @@ export default function GroupItem({
   const [expanded, setExpanded] = React.useState(!group.collapsed)
   const [dragOver, setDragOver] = React.useState(false)
   const expandTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
-  // 已提交/取消标记：避免 Enter/Escape 后 input 再 blur 触发二次提交。
-  const settledRef = React.useRef(false)
-  React.useEffect(() => {
-    if (editing) settledRef.current = false
-  }, [editing])
 
   const clearExpandTimer = React.useCallback(() => {
     if (expandTimerRef.current) clearTimeout(expandTimerRef.current)
@@ -124,38 +120,8 @@ export default function GroupItem({
       onDrop={handleDrop}
     >
       {editing ? (
-        <div className="w-full flex items-center gap-2 px-2 py-1.5 rounded-nomi-sm text-micro text-nomi-ink-60">
-          <span className="w-3 text-micro text-nomi-ink-40" aria-hidden>
-            {expanded ? '▾' : '▸'}
-          </span>
-          <span
-            className={cn('size-2.5 shrink-0 rounded-full border', GROUP_VISUAL_CLASS.marker)}
-            aria-hidden
-          />
-          <input
-            autoFocus
-            defaultValue={group.name}
-            aria-label={t('libraries.sidebar.subgroupName')}
-            onFocus={(event) => event.currentTarget.select()}
-            onClick={(event) => event.stopPropagation()}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                settledRef.current = true
-                onCommitName?.(group.id, event.currentTarget.value)
-              } else if (event.key === 'Escape') {
-                settledRef.current = true
-                onCancelEdit?.()
-              }
-            }}
-            onBlur={(event) => {
-              if (!settledRef.current) {
-                settledRef.current = true
-                onCommitName?.(group.id, event.currentTarget.value)
-              }
-            }}
-            className="min-w-0 flex-1 border-b border-nomi-ink-30 bg-transparent text-micro text-nomi-ink outline-none focus:border-nomi-ink-60"
-          />
-        </div>
+        <TreeNameEditor level="group" expanded={expanded} initialValue={group.name}
+          onCommit={name => onCommitName?.(group.id, name)} onCancel={onCancelEdit} />
       ) : wrapHeader(
         <button
           type="button"

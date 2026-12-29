@@ -86,7 +86,7 @@ export async function buildAgentUserContent(params: {
   const mediaAttachments = mediaReferences(attachments)
   const ordered = numberPromptReferences(mediaAttachments)
   const references = mediaAttachments.map(({attachment:att},index) => ({ reference:`@${ordered[index].kind}${ordered[index].index}`, assetId: att.assetId, name: att.fileName, contentType: att.contentType }))
-  const referenceBlock = references.length ? `\n\n[Selected original media references]\n${JSON.stringify(references)}\nThese assetIds identify the exact user-selected originals. Reuse them as generation references when requested. Video/audio have not been watched or listened to: look_at_media reads technical facts only; do not invent their visible or audible content.` : ''
+  const referenceBlock = references.length ? `\n\n[Selected original media references]\n${JSON.stringify(references)}\nThese assetIds identify the exact user-selected originals. Reuse them as generation references when requested. Video/audio have not been watched or listened to: inspect_media reads technical facts only; do not invent their visible or audible content.` : ''
   const mediaParts: Array<ImagePart | FilePart> = []
   const docBlocks: string[] = []
   let droppedImages = 0

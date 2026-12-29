@@ -32,6 +32,10 @@
       "symbol": "withVideoImportScratchDir"
     },
     {
+      "path": "electron/assets/scratchCleanup.ts",
+      "symbol": "reclaim"
+    },
+    {
       "path": "electron/assets/localFileImport.ts",
       "symbol": "prepareNativeImportFeedback"
     },
@@ -42,10 +46,18 @@
     {
       "path": "electron/assets/uploadContentStore.ts",
       "symbol": "commitUpload"
+    },
+    {
+      "path": "electron/assets/uploadContentStore.ts",
+      "symbol": "findStoredUpload"
+    },
+    {
+      "path": "electron/assets/assetPreview.ts",
+      "symbol": "createStoredAssetPreview"
     }
   ],
   "forbidden_derivations": [],
   "allowed_consumers": [],
   "since": "2026-10-27",
-  "notes": "合同 docs/fixes/2026-10-26-real-media-import-walk.root-cause.json：画布本地媒体导入与 MCP 本机路径导入都必须落到 importLocalFile 这一条项目素材写路；入口函数各自负责用户动作 / MCP 安全边界，但不另造落盘、准入、预览或视频归一化语义。导入时的视频归一化也归这条写路：transcodeFileToPlayableMp4IfNeeded 只在导入请求里转码（中止信号跟着导入走），临时产物只落 withVideoImportScratchDir 给的目录（合同 docs/fixes/2026-10-27-import-transcode-hogs-and-orphans.root-cause.json）。prepareNativeImportFeedback 负责原生导入进度预览生命周期（合同 docs/fixes/2026-12-01-native-import-preview-lifetime.root-cause.json）。#165 的 commitUpload 在原件和播放副本准备完毕后核对取消信号，同步发布并只发一次更新。"
+  "notes": "合同 docs/fixes/2026-10-26-real-media-import-walk.root-cause.json：画布本地媒体导入与 MCP 本机路径导入都必须落到 importLocalFile 这一条项目素材写路；入口函数各自负责用户动作 / MCP 安全边界，但不另造落盘、准入、预览或视频归一化语义。普通导入经 importVideo，旧片修复经 ensurePlayableAsset 和 transcodeFileToPlayableMp4IfNeeded。两路共用 withVideoImportScratchDir 的在途登记、取消和释放，在回调内以 normalizeToPlayableMp4 转换并消费副本。旧 .playable 只读。导入和生成准备的同步清扫与打开项目的异步清扫逐项目暂存目录调用 scratchCleanup.ts 的 reclaim，再由 clean 复核目录身份、已登记位置的空目录凭据和重试子项身份。正式播放副本经 publishedPlayback 按原片关系匹配、核对实际摘要，坏件由原转换链另建副本。见 docs/fixes/2026-10-27-import-transcode-hogs-and-orphans.root-cause.json 和 docs/fixes/2026-12-26-video-scratch-ownership.root-cause.json。prepareNativeImportFeedback 负责原生导入进度预览生命周期（合同 docs/fixes/2026-12-01-native-import-preview-lifetime.root-cause.json）。#165 的 commitUpload 在原件和播放副本准备完毕后核对取消信号，同步发布并只发一次更新。"
 }

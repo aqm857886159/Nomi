@@ -2,6 +2,7 @@
   "board": "AgentIdentityRow",
   "approvedOn": "2026-10-27",
   "stage": "explored",
+  "supersededBy": "docs/design/boards/2026-12-26-brand-figure/BrandFigure.board.json",
   "approval": {
     "quote": "形象这 7 处照默认改，改完出实现清单，0.25 再建",
     "date": "2026-10-27",

@@ -9,6 +9,10 @@ on:
         description: '点名跑：tests/ux 下的走查文件名，用单个空格分开；留空 = 跑夜跑全部'
         type: string
         default: ''
+      perf:
+        description: '只比一个性能场景：「场景 id 改前提交 改后提交」，用单个空格分开；填了它，别的都不跑'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -16,20 +20,29 @@ permissions:
 
 concurrency:
   # 点名跑各算各的组，不排在整晚的夜跑后面。
-  group: nightly-walkthroughs-${{ github.ref }}${{ inputs.walks && format('-{0}', github.run_id) || '' }}
+  group: nightly-walkthroughs-${{ github.ref }}${{ (inputs.walks || inputs.perf) && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: false
+
+env:
+  # 拉代码连着 60 秒不到 100 KB/s 就断开，actions/checkout 自己重来（最多三次）；没有它，网络挂死会等满整个作业。
+  GIT_HTTP_LOW_SPEED_LIMIT: "100000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
 
 jobs:
   walks:
     name: Walk batch ${{ matrix.batch }}
+    if: ${{ !inputs.perf }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
       fail-fast: false
+      # 账号一共同时只有 20 台：夜跑最多占 5 台，留 15 台给白天没轮完的合并请求。
+      max-parallel: 5
       matrix:
-        # 批次数只在 scripts/nightly-walk-selection.mjs 定（NIGHTLY_WALK_BATCH_COUNT）；这里的列表由结构测试核对与它一致。
+        # 跑哪些走查只看 tests/ux/nightly-walks.json（一行一件守的事）；批次数在 scripts/nightly-walk-selection.mjs 定，这里的列表由结构测试核对与它一致。
+        # 付费走查的免费演练自己占最后一格，不挤在某一批走查后面。
         # 点名跑（inputs.walks）最多 2 个任务：点 1 条开 1 个。
-        batch: ${{ fromJSON(inputs.walks && (contains(inputs.walks, ' ') && '[0, 1]' || '[0]') || '[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]') }}
+        batch: ${{ fromJSON(inputs.walks && (contains(inputs.walks, ' ') && '[0, 1]' || '[0]') || '[0, 1, 2, 3, 4, 5, 6, 7, 8, "paid-rehearsal"]') }}
     steps:
       # 走查要能算 merge-base(HEAD, origin/main)（拍板稿锚点读基准版的稿，tests/ux/_boardAnchorAssert.mjs）。默认深度 1 只取被派跑的那条分支：
       # 在 main 上 origin/main 碰巧就是自己，分支派跑时根本没有 origin/main（run 50084827270：t5-onboarding-s7a 报「Not a valid object name origin/main」）。
@@ -37,21 +50,17 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
           cache: pnpm
       - name: Record selected manifest and batch sentinel
         env:
           BATCH: ${{ matrix.batch }}
           WALKS: ${{ inputs.walks }}
-        # 点名跑在装依赖之前就核名字：写错、不存在、付费、CI 跑不了的当场红。
+        # 点名跑在装依赖之前就核名字：写错、不存在、付费的当场红。
         run: |
           node scripts/nightly-walk-summary.mjs --manifest nightly-walks "$BATCH"
-          if [ -n "$WALKS" ]; then node scripts/nightly-walk-selection.mjs tests/ux --batch "$BATCH" --named "$WALKS"; fi
+          if [ -n "$WALKS" ]; then node scripts/nightly-walk-selection.mjs --batch "$BATCH" --named "$WALKS"; fi
       - uses: ./.github/actions/cache-external-downloads
         with:
           playwright: 'true'
@@ -61,8 +70,7 @@ jobs:
         run: bash scripts/ci-install-chromium.sh
       - name: Set up the Linux command sandbox
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends bubblewrap socat
+          sudo bash scripts/ci-apt-install.sh sh -c 'apt-get update && apt-get install -y --no-install-recommends bubblewrap socat'
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Build desktop surfaces
         run: pnpm run build
@@ -71,6 +79,7 @@ jobs:
           BATCH: ${{ matrix.batch }}
         run: node scripts/nightly-build-gate.mjs nightly-walks "nightly-walks/results-${BATCH}.tsv"
       - name: Run non-paid walkthrough batch
+        if: ${{ matrix.batch != 'paid-rehearsal' }}
         env:
           BATCH: ${{ matrix.batch }}
           # 夜里的虚拟屏（xvfb）上没有人在用电脑，声明了前台的走查（attention-sound、mcp-key-window、windows-freeze-sweep）显式放行真跑；
@@ -82,7 +91,7 @@ jobs:
           mkdir -p nightly-walks
           : > "nightly-walks/results-${BATCH}.tsv"
           # 先落文件再读：选择脚本出错时这一步当场失败，不会拿到空清单当成「这一批没有走查」。
-          node scripts/nightly-walk-selection.mjs tests/ux --batch "$BATCH" ${WALKS:+--named "$WALKS"} > "$RUNNER_TEMP/nightly-walks-${BATCH}.txt"
+          node scripts/nightly-walk-selection.mjs --batch "$BATCH" ${WALKS:+--named "$WALKS"} > "$RUNNER_TEMP/nightly-walks-${BATCH}.txt"
           mapfile -t walks < "$RUNNER_TEMP/nightly-walks-${BATCH}.txt"
           for entry in "${walks[@]}"; do
             walk="$entry"
@@ -106,10 +115,10 @@ jobs:
           done
           # job 成败只认汇总的结论（跳过不算红，任何一条真红才非 0）；bash 不再自己比对退出码。
           node scripts/nightly-walk-summary.mjs --verdict "nightly-walks/results-${BATCH}.tsv" ${WALKS:+strict}
-      # 付费走查的免费演练（不要 Key：放行名单为空、供应商与中转改道到本机替身，结构上花不了钱）。只在第 0 批跑一次；
+      # 付费走查的免费演练（不要 Key：放行名单为空、供应商与中转改道到本机替身，结构上花不了钱）。夜跑里已经有同名演练走查的那几份不重复跑；
       # 按「今天不过」红名单判（tests/ux/_paidRehearsalList.mjs）：名单外的不过红、名单里的今天过了也红。表格不用 .tsv（汇总会当免费走查结果读）。
       - name: Run paid-walk rehearsals (no key, zero spend)
-        if: ${{ !cancelled() && matrix.batch == 0 && !inputs.walks }}
+        if: ${{ matrix.batch == 'paid-rehearsal' }}
         timeout-minutes: 45
         env:
           NO_PROXY: 127.0.0.1,localhost
@@ -147,17 +156,13 @@ jobs:
   # 跑的是和 Mac Package 同一条 `pnpm run dist:mac:dir`（打包 + packaged-mcp-smoke），结果写进同一张夜跑汇总表 / issue。
   packaged-mac:
     name: Packaged smoke (macOS)
-    if: ${{ !inputs.walks }}
+    if: ${{ !inputs.walks && !inputs.perf }}
     runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
           cache: pnpm
       - name: Record selected manifest and batch sentinel
         env:
@@ -205,17 +210,13 @@ jobs:
   # 场景自己声明要本机真素材（登记表 needsRealMedia）的夜里不量，汇总里单列一类。判预算与基线仍然手动全量跑（docs/engineering/perf-scenarios.md）。
   perf-smoke:
     name: Perf scenario smoke
-    if: ${{ !inputs.walks }}
+    if: ${{ !inputs.walks && !inputs.perf }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
           cache: pnpm
       - name: Record selected manifest and batch sentinel
         env:
@@ -278,17 +279,92 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # 点名比一个性能场景的改前改后（2026-12-27）：两个提交在同一台机器上轮流量。
+  # 分两台机器各量一次不行：机器之间的快慢差，能盖过改前改后的差。绝对值只在这一次里互相比，不进基线。
+  perf-compare:
+    name: Perf compare
+    if: ${{ inputs.perf }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-env
+        with:
+          cache: pnpm
+      - uses: ./.github/actions/cache-external-downloads
+        with:
+          playwright: 'true'
+      - name: Build both commits
+        env:
+          PERF: ${{ inputs.perf }}
+        run: |
+          read -r id before after <<<"$PERF"
+          for side in before after; do
+            commit=$(git rev-parse --verify --end-of-options "${!side}^{commit}")
+            git worktree add --detach "$RUNNER_TEMP/$side" "$commit"
+            (cd "$RUNNER_TEMP/$side" && pnpm install --frozen-lockfile && pnpm run build)
+          done
+          node "$RUNNER_TEMP/after/scripts/perf-scenarios.mjs" --list | cut -f1 | grep -Fxq -- "$id"
+      - name: Install Chromium
+        working-directory: ${{ runner.temp }}/after
+        run: bash scripts/ci-install-chromium.sh
+      # 先后换着来（前后后前），机器越跑越热或越跑越慢时两边各摊一半。
+      - name: Measure in turns
+        env:
+          PERF: ${{ inputs.perf }}
+        run: |
+          set -o pipefail
+          read -r id _ <<<"$PERF"
+          mkdir -p "$GITHUB_WORKSPACE/perf-compare"
+          turn=0
+          for side in before after after before before after after before; do
+            turn=$((turn + 1))
+            out="$GITHUB_WORKSPACE/perf-compare/$turn-$side"
+            echo "::group::$turn $side"
+            # 超预算也以非 0 退出；这里只收数，有没有数看报告文件在不在。
+            (cd "$RUNNER_TEMP/$side" && xvfb-run -a node scripts/perf-scenarios.mjs --measure-only --id "$id" --runs 5 --out "$out.json") 2>&1 | tee "$out.log" || true
+            echo "::endgroup::"
+            test -s "$out.json"
+          done
+      - name: Upload both sides
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: perf-compare
+          path: perf-compare/**
+          if-no-files-found: error
+          retention-days: 30
+
+  baseline-leftovers:
+    name: List baseline rows that can be removed
+    if: ${{ !inputs.walks && !inputs.perf }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-env
+        with:
+          cache: pnpm
+      - uses: ./.github/actions/cache-external-downloads
+      - run: pnpm install --frozen-lockfile
+      # 只报不拦：哪些存量清单里有现状已经没有的行，写进本次运行的摘要。清掉用同一条命令加 --fix。
+      - run: node scripts/report-shrunk-baselines.mjs
+
   report:
     name: Summarize nightly walkthroughs
-    if: ${{ always() && !inputs.walks }}
+    if: ${{ always() && !inputs.walks && !inputs.perf }}
     needs: [walks, packaged-mac, perf-smoke]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: ./.github/actions/setup-env
         with:
-          node-version: 24
+          pnpm: 'false'
       - uses: actions/download-artifact@v7
         continue-on-error: true
         with:

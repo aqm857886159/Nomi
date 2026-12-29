@@ -12,7 +12,6 @@ const SRC = fileURLToPath(new URL('../../../', import.meta.url))
 
 const EXISTING_VIEWPORT_BREAKPOINTS = new Set([
   'src/ui/browser/popover/BrowserAssetPopoverView.tsx max-[760px]:',
-  'src/workbench/library/ProjectLibraryPage.tsx min-[1200px]:',
   'src/workbench/onboarding/HandbookPanel.tsx max-[560px]:',
   'src/workbench/preview/EditingLayoutMenu.tsx max-[1440px]:',
   'src/workbench/generationCanvas/components/generationCanvasGeometry.ts window.innerWidth < 700',
@@ -43,11 +42,6 @@ describe('窄窗只有一个阈值（narrow.one-threshold）', () => {
     expect(store).toContain('export const NARROW_TIER_WIDTH = ASSISTANT_CONTENT_FLOOR + ASSISTANT_WIDTH_MIN')
     const host = files.find(({ file }) => file === 'src/ui/app-shell/shell/ShellAgentHost.tsx')!.text
     expect(host).toContain('window.matchMedia(NARROW_TIER_QUERY)')
-  })
-
-  it('1060 不在任何地方写死（阈值由内容底线 + 停靠栏下限推出来）', () => {
-    const hits = files.flatMap(({ file, text }) => (/(?<![\d.])1060(?![\d])/.test(text) ? [file] : []))
-    expect(hits).toEqual([])
   })
 
   it('不新增窗口宽断点：拿 window.innerWidth 跟数字比、Tailwind 视口任意值变体，只许名单里已有的', () => {

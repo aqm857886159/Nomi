@@ -100,9 +100,9 @@ try {
 
   // ── 任务 A：纸船三镜头，文生视频 3 段，参数默认 ──────────────────────────────────────────────
   const taskA = await present(walk, win, {
-    locale: LOCALE, kind: 'video',
+    locale: LOCALE, kind: 'video', model: VIDEO,
     shots: (tag) => [1, 2, 3].map((index) => ({
-      title: `${tag} 纸船 ${index}`, prompt: `${tag} 纸船第 ${index} 镜：雨后清晨，纸船顺着水流漂`, taskKind: 'text_to_video', model: VIDEO,
+      title: `${tag} 纸船 ${index}`, prompt: `${tag} 纸船第 ${index} 镜：雨后清晨，纸船顺着水流漂`,
     })),
   })
   const cardA = taskA.card
@@ -198,11 +198,12 @@ try {
 
   // ── 任务 B：两段 9:16 竖版 + 一段横版，在节点里改一段的时长，再生成 ───────────────────────────────
   const taskB = await present(walk, win, {
-    locale: LOCALE, kind: 'video',
+    locale: LOCALE, kind: 'video', model: VIDEO, aspectRatio: '9:16',
+    revise: ids => [{ shotId: ids[2], aspectRatio: '16:9' }],
     shots: (tag) => [
-      { title: `${tag} 竖版 1`, prompt: `${tag} 竖版第 1 镜：巷口的猫`, taskKind: 'text_to_video', model: VIDEO, aspectRatio: '9:16' },
-      { title: `${tag} 竖版 2`, prompt: `${tag} 竖版第 2 镜：猫跳上墙头`, taskKind: 'text_to_video', model: VIDEO, aspectRatio: '9:16' },
-      { title: `${tag} 横版 3`, prompt: `${tag} 横版第 3 镜：屋顶远景`, taskKind: 'text_to_video', model: VIDEO, aspectRatio: '16:9' },
+      { title: `${tag} 竖版 1`, prompt: `${tag} 竖版第 1 镜：巷口的猫` },
+      { title: `${tag} 竖版 2`, prompt: `${tag} 竖版第 2 镜：猫跳上墙头` },
+      { title: `${tag} 横版 3`, prompt: `${tag} 横版第 3 镜：屋顶远景` },
     ],
   })
   const cardB = taskB.card
@@ -246,8 +247,8 @@ try {
 
   // ── 「取消」只收回这一次出价：节点留着；冷启动不复活；同一份草稿再 generate，卡回来、读的是节点此刻的样子 ───────────
   const taskX = await present(walk, win, {
-    locale: LOCALE, kind: 'image',
-    shots: (tag) => [{ title: `${tag} 六棱柱`, prompt: `${tag} 一个悬浮的六棱柱，柔和的演播室灯光`, taskKind: 'text_to_image', model: IMAGE }],
+    locale: LOCALE, kind: 'image', model: IMAGE,
+    shots: (tag) => [{ title: `${tag} 六棱柱`, prompt: `${tag} 一个悬浮的六棱柱，柔和的演播室灯光` }],
   })
   const cardX = taskX.card
   const xProof = await proveProbe(cardX, '单段卡摆出来了')

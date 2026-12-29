@@ -13,7 +13,7 @@
 //   ② 在创作区文本编辑器写三句剧本
 //   ③ 默认：划词拆镜保存Run→原编辑器→显式放置。production-canvas模式：画布Agent建三镜节点和分组。
 //   ④ 选中第 2 镜（在画布上点那个镜头节点）
-//   ⑤ 改第 2 镜的一句提示词——经 Agent 的 `draft_shots(draftId, shots[{shotId}])`
+//   ⑤ 改第 2 镜的一句提示词——经 Agent 的 `update_shots(operationId, items[{shotId}])`
 //   ⑥ 第 2 镜生成一张图片（loopback fixture 供应商，零额度）
 //   ⑦ 结果回到该行
 //   ⑧ 关闭 Nomi 重启
@@ -187,8 +187,8 @@ async function stepWriteScript(win) {
 }
 
 /**
- * ③ 显式拆成 3 镜。现役链路：选中正文 → 划词浮条「拆成镜头」→ Agent 发一次 `draft_shots`。
- * `draft_shots` 是 reversible_local、默认 safe-auto 档自动放行——**没有**审批卡：草稿直接落画布
+ * ③ 显式拆成 3 镜。现役链路：选中正文 → 划词浮条「拆成镜头」→ Agent 发一次 `add_shots`。
+ * `add_shots` 是 reversible_local、默认 safe-auto 档自动放行——**没有**审批卡：草稿直接落画布
  * （3 个占位节点 + 分镜组，一个撤销步），带单价角标，不出报价卡、不花钱。
  */
 async function stepSplitIntoThreeShots(win, projectId) {
@@ -196,11 +196,10 @@ async function stepSplitIntoThreeShots(win, projectId) {
     label: '划词拆镜头触发真实规划请求',
     match: (body) => flattenRequestText(body).includes('GOLDEN_SCRIPT') && !hasToolResult(body, PLAN_CALL_ID),
     reply: {
-      type: 'tool', id: PLAN_CALL_ID, name: 'draft_shots',
+      type: 'tool', id: PLAN_CALL_ID, name: 'add_shots',
       args: {
-        shots: SHOT_PROMPTS.map((prompt, position) => ({
-          title: SHOT_TITLES[position], taskKind: 'text_to_image', model: FIXTURE_IMAGE_HANDLE, modeId: 't2i', parameters: { size: '1024x1024' }, prompt,
-        })),
+        media: 'image', model: FIXTURE_IMAGE_HANDLE, modeId: 't2i', options: [{ name: 'size', value: '1024x1024' }],
+        shots: SHOT_PROMPTS.map((prompt, position) => ({ title: SHOT_TITLES[position], prompt })),
       },
     },
   })
@@ -271,24 +270,24 @@ async function stepSelectShot2(win, nodeIds) {
 }
 
 /**
- * ⑤ 改第 2 镜的一句提示词 —— 经 Agent 的 `draft_shots(draftId=Run, shots[{shotId:'shot-2'}])`。
+ * ⑤ 改第 2 镜的一句提示词 —— 经 Agent 的 `update_shots(operationId=Run, items[{shotId:'shot-2'}])`。
  * 走的是 Run 账本那扇门（那一镜候选 revision +1 → 已落的节点按它重绑定），不是另一份方案。
- * 断言分三层：工具确实是 draft_shots / 只有第 2 个节点变 / 1、3 逐字未变 / 节点的提示词跟着变。
+ * 断言分三层：工具确实是 update_shots / 只有第 2 个节点变 / 1、3 逐字未变 / 节点的提示词跟着变。
  */
 async function stepAgentPatchShot2(win, projectId, runId, nodeIds) {
   const patch = walk.fixture.expectText({
-    label: 'Agent 把改提示词表达成 draft_shots(draftId, shotId) 调用',
+    label: 'Agent 把改提示词表达成 update_shots(operationId, shotId) 调用',
     match: (body) => flattenRequestText(body).includes(PATCH_INSTRUCTION) && !hasToolResult(body, PATCH_CALL_ID),
     reply: {
-      type: 'tool', id: PATCH_CALL_ID, name: 'draft_shots',
-      // 20 动词：改一镜提示词 = draft_shots(operationId, shots[{shotId}])。
+      type: 'tool', id: PATCH_CALL_ID, name: 'update_shots',
+      // 改一镜提示词 = update_shots(operationId, items[{shotId}])。
       // 字段名用 main 改名后的 operationId；值仍从真实 Run 账本读回（runId / SHOT_2_ID），
       // 不写字面量——这条走查的意义就是「Agent 改的那一镜真的回到了节点上」。
-      args: { operationId: runId, shots: [{ shotId: SHOT_2_ID, prompt: SHOT_2_NEW_PROMPT }] },
+      args: { operationId: runId, items: [{ shotId: SHOT_2_ID, prompt: SHOT_2_NEW_PROMPT }] },
     },
   })
   const patchDone = walk.fixture.expectText({
-    label: 'draft_shots 工具结果在同一轮回流',
+    label: 'update_shots 工具结果在同一轮回流',
     match: (body) => hasToolResult(body, PATCH_CALL_ID),
     reply: { type: 'text', text: 'GOLDEN_PATCH_DONE：第 2 镜提示词已更新。' },
   })
@@ -302,9 +301,9 @@ async function stepAgentPatchShot2(win, projectId, runId, nodeIds) {
   expect(beforePrompts, '发指令之前第 2 镜就已经变了').toEqual(SHOT_PROMPTS)
   await input.fill(PATCH_INSTRUCTION)
   await clickOrFail(win.locator(`${CANVAS_PANEL} ${COMPOSER_SEND}`), '发送改提示词指令')
-  const patchWire = await recorded(patch.received, 'draft_shots 改镜请求')
+  const patchWire = await recorded(patch.received, 'update_shots 改镜请求')
   expect(flattenRequestText(patchWire.body), 'Agent 请求里没有带上用户这句指令').toContain(PATCH_INSTRUCTION)
-  await recorded(patchDone.received, 'draft_shots 改镜工具结果')
+  await recorded(patchDone.received, 'update_shots 改镜工具结果')
 
   await expect.poll(async () => shotNode((await readProject(win, projectId)).payload, SHOT_2_ID)?.prompt,
     { message: '改镜之后第 2 镜节点的提示词没有落盘', timeout: stationTimeout({ operations: 2 }) }).toBe(SHOT_2_NEW_PROMPT)
@@ -368,8 +367,8 @@ async function stepRestartAndVerify(projectRoot, projectId, nodeIds, { resultUrl
   const draftResults = messagesBeforeRestart.filter((message) => message.role === 'toolResult'
     && [PLAN_CALL_ID, PATCH_CALL_ID].includes(message.toolCallId))
   expect(draftResults.map((message) => [message.toolCallId, message.toolName, message.isError]),
-    '两次 draft_shots 的工具结果必须都在转录里且都不是错误')
-    .toEqual([[PLAN_CALL_ID, 'draft_shots', false], [PATCH_CALL_ID, 'draft_shots', false]])
+    '新增与修改 的工具结果必须都在转录里且都不是错误')
+    .toEqual([[PLAN_CALL_ID, 'add_shots', false], [PATCH_CALL_ID, 'update_shots', false]])
   const modelRequestsBeforeRestart = walk.fixture.requests.length
   await walk.stopApp()
   say('Nomi 已真正退出')

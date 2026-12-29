@@ -1,5 +1,6 @@
 import { pulseSnap } from '../../timeline/pulseSnap'
 import { snapLabel } from '../../timeline/snapping'
+import { createDragSnapSwitch } from '../../timeline/snapping/dragSnapSwitch'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
@@ -174,8 +175,9 @@ function ClipItem({
     lastSnapKeyRef.current = null
     const scroller = getScroller()
     const scrollOrigin = scroller?.scrollLeft ?? 0
-    let lastPoint = { clientX: originX, shiftKey: false }
+    let lastPoint = { clientX: originX, snapping: false }
     let stopEdgeScroll: (() => void) | null = null
+    const snaps = createDragSnapSwitch(event)
 
     // 落点 = 指针位移 + 拖动中轴自己滚过的距离（滚动不产生指针事件，所以位置由这里统一重算）。
     const applyPoint = () => {
@@ -187,7 +189,7 @@ function ClipItem({
         clipId: clip.id,
         desiredStartFrame,
         pxPerFrame: screenPxPerFrame,
-        snapping: !lastPoint.shiftKey,
+        snapping: lastPoint.snapping,
       })
       if (!resolved) return
       lastTarget = resolved
@@ -202,7 +204,7 @@ function ClipItem({
       onMove: (moveEvent) => {
         if (!didDrag && !canvasDragExceededThreshold(originX, originY, moveEvent.clientX, moveEvent.clientY)) return
         moveEvent.preventDefault()
-        lastPoint = { clientX: moveEvent.clientX, shiftKey: moveEvent.shiftKey }
+        lastPoint = { clientX: moveEvent.clientX, snapping: snaps(moveEvent) }
         if (!didDrag) {
           didDrag = true
           didDragRef.current = true
@@ -234,14 +236,15 @@ function ClipItem({
     let didResize = false
     didDragRef.current = false
     let animationFrame = 0
-    let pendingMove: { clientX: number; shiftKey: boolean } | null = null
+    let pendingMove: { clientX: number; snapping: boolean } | null = null
     lastSnapKeyRef.current = null
     const scroller = getScroller()
     const scrollOrigin = scroller?.scrollLeft ?? 0
-    let lastPoint = { clientX: originX, shiftKey: false }
+    let lastPoint = { clientX: originX, snapping: false }
     let stopEdgeScroll: (() => void) | null = null
+    const snaps = createDragSnapSwitch(event)
 
-    const applyMove = (move: { clientX: number; shiftKey: boolean }) => {
+    const applyMove = (move: { clientX: number; snapping: boolean }) => {
       const scrolledFrames = Math.round(((scroller?.scrollLeft ?? 0) - scrollOrigin) / Math.max(0.01, pxPerFrame))
       const desiredDeltaFrame = clipNodeClientDeltaToFrames(move.clientX - originX, pxPerFrame, canvasZoom) + scrolledFrames
       if (!didResize && Math.abs(move.clientX - originX) < 2) return
@@ -252,7 +255,7 @@ function ClipItem({
         edge,
         desiredDeltaFrame,
         pxPerFrame: screenPxPerFrame,
-        snapping: !move.shiftKey,
+        snapping: move.snapping,
       })
       if (!resolved) return
       didResize = true
@@ -279,7 +282,7 @@ function ClipItem({
       event,
       onMove: (moveEvent) => {
         moveEvent.preventDefault()
-        lastPoint = { clientX: moveEvent.clientX, shiftKey: moveEvent.shiftKey }
+        lastPoint = { clientX: moveEvent.clientX, snapping: snaps(moveEvent) }
         pendingMove = lastPoint
         if (animationFrame) return
         animationFrame = window.requestAnimationFrame(() => {
@@ -390,6 +393,10 @@ function ClipItem({
     </>
   )
 }
+
+/** 末尾那颗「+」：和轨道同高（h-10），离最后一段一条缝。 */
+const ADD_TILE_SIZE = 40
+const ADD_TILE_GAP = 8
 
 export default function ClipNodeTimeline({
   timeline,
@@ -525,6 +532,7 @@ export default function ClipNodeTimeline({
   const playheadHitPx = playheadHitWidth(canvasZoom)
 
   const activeSnap = preview?.snap ?? null
+  const lastClipEnd = layouts.reduce((end, item) => Math.max(end, item.left + item.width), 0)
 
   return (
     <section className="grid gap-1.5" aria-label={t('generationCommon.clipNode.timeline')}>
@@ -552,7 +560,7 @@ export default function ClipNodeTimeline({
               aria-hidden="true"
             />
           ) : null}
-          <div className="absolute top-1.5 h-5" style={{ left: viewport.leadingSlotWidth + viewport.axisInset, width: viewport.timelineWidth }} data-testid="clip-node-ruler" aria-label={t('generationCommon.clipNode.scrub')}>
+          <div className="absolute top-1.5 h-5" style={{ left: viewport.axisInset, width: viewport.timelineWidth }} data-testid="clip-node-ruler" aria-label={t('generationCommon.clipNode.scrub')}>
             {ticks.map((tick, index) => (
               <span
                 key={`${tick.frame}-${index}`}
@@ -560,21 +568,21 @@ export default function ClipNodeTimeline({
                   'absolute top-0 text-micro text-nomi-ink/55',
                   index === 0 ? 'translate-x-0' : '-translate-x-1/2',
                 )}
-                style={{ left: tick.pixel - viewport.leadingSlotWidth - viewport.axisInset }}
+                style={{ left: tick.pixel - viewport.axisInset }}
               >
                 {tick.label}
               </span>
             ))}
           </div>
-          <div className="pointer-events-none absolute top-7 h-1 border-t border-nomi-paper/15" style={{ left: viewport.leadingSlotWidth + viewport.axisInset, width: viewport.timelineWidth }} aria-hidden="true">
+          <div className="pointer-events-none absolute top-7 h-1 border-t border-nomi-paper/15" style={{ left: viewport.axisInset, width: viewport.timelineWidth }} aria-hidden="true">
             {ticks.map((tick) => (
-              <span key={`mark-${tick.frame}`} className="absolute top-0 h-2 border-l border-nomi-paper/20" style={{ left: tick.pixel - viewport.leadingSlotWidth - viewport.axisInset }} />
+              <span key={`mark-${tick.frame}`} className="absolute top-0 h-2 border-l border-nomi-paper/20" style={{ left: tick.pixel - viewport.axisInset }} />
             ))}
           </div>
-          <div className="absolute bottom-2 h-10" style={{ left: viewport.leadingSlotWidth + viewport.axisInset, width: viewport.timelineWidth }} data-testid="clip-node-media-lane">
+          <div className="absolute bottom-2 h-10" style={{ left: viewport.axisInset, width: viewport.timelineWidth }} data-testid="clip-node-media-lane">
             <span
               className="pointer-events-none absolute inset-y-0 z-20 w-px bg-nomi-accent"
-              style={{ left: Math.max(0, viewport.frameToPixel(timeline.playheadFrame) - viewport.leadingSlotWidth - viewport.axisInset) }}
+              style={{ left: Math.max(0, viewport.frameToPixel(timeline.playheadFrame) - viewport.axisInset) }}
               data-testid="clip-node-playhead"
               aria-hidden="true"
             />
@@ -628,13 +636,17 @@ export default function ClipNodeTimeline({
               </span>
             </div>
           ) : null}
+          {/* 「+」跟在最后一段后面；片子比这一屏长时贴着右边缘，不用先滚到头才加得进去。 */}
           {onAddMaterial ? (
-            <WorkbenchIconButton
-              label={t('generationCommon.clipNode.addMaterial')}
-              icon={<IconPlus size={20} />}
-              className="absolute bottom-2 left-2 size-12 rounded-nomi-sm border border-nomi-line bg-nomi-paper text-nomi-ink hover:bg-nomi-accent hover:text-nomi-paper"
-              onClick={onAddMaterial}
-            />
+            <div className="pointer-events-none absolute bottom-2 z-[46] flex h-10 justify-end" style={{ left: viewport.axisInset, width: lastClipEnd + ADD_TILE_GAP + ADD_TILE_SIZE }}>
+              <WorkbenchIconButton
+                label={t('generationCommon.clipNode.addMaterial')}
+                icon={<IconPlus size={20} />}
+                className="pointer-events-auto sticky right-2 size-10 rounded-nomi-sm border border-nomi-line bg-nomi-paper text-nomi-ink hover:bg-nomi-accent hover:text-nomi-paper"
+                data-testid="clip-node-add-material"
+                onClick={onAddMaterial}
+              />
+            </div>
           ) : null}
         </div>
       </div>

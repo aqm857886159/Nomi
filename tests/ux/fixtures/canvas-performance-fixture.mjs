@@ -27,6 +27,8 @@ export const CANVAS_PERF_SCALES = Object.freeze({
   // 节点与 M 一样多，只加时间轴段数：看拖一段的开销随段数怎么涨。
   CLIPS48: { imageCount: 48, videoCount: 48, edgeCount: 192, clipCount: 48 },
   CLIPS400: { imageCount: 48, videoCount: 48, edgeCount: 192, clipCount: 400 },
+  // 创作者真实长片：400 段视频 + 每段 1 条字幕 + 1 条全程配乐（#214 双片对照主尺）。
+  CLIPS400REAL: { imageCount: 48, videoCount: 48, edgeCount: 192, clipCount: 400, captionsPerClip: 1, bgmTrack: true },
   L: { imageCount: 96, videoCount: 96, edgeCount: 384, clipCount: 48 },
   XL: { imageCount: 160, videoCount: 160, edgeCount: 640, clipCount: 80 },
   // 2026-09-12 规模调查（docs/research/2026-09-12-canvas-perf-at-scale/）：
@@ -46,6 +48,9 @@ export const CANVAS_PERF_SCALES = Object.freeze({
   I10: { imageCount: 10, videoCount: 0, edgeCount: 5, clipCount: 0 },
   I100: { imageCount: 100, videoCount: 0, edgeCount: 50, clipCount: 0 },
   I200: { imageCount: 200, videoCount: 0, edgeCount: 100, clipCount: 0 },
+  // 200 卡高密度边矩阵：400 条分布边 + 星形高出度（中心卡连 60 张 + 40 条背景边 = 100 条边）。
+  I200E400: { imageCount: 200, videoCount: 0, edgeCount: 400, clipCount: 0 },
+  I200STAR60: { imageCount: 200, videoCount: 0, edgeCount: 100, starOutDegree: 60, clipCount: 0 },
   V10: { imageCount: 0, videoCount: 10, edgeCount: 5, clipCount: 0 },
   V100: { imageCount: 0, videoCount: 100, edgeCount: 50, clipCount: 0 },
   V200: { imageCount: 0, videoCount: 200, edgeCount: 100, clipCount: 0 },
@@ -169,9 +174,12 @@ function ensureSyntheticAssets(projectRoot) {
     }
     fs.copyFileSync(cached, path.join(outputDir, asset.name))
   }
+  const bgmName = 'real-narration.mp3'
+  fs.copyFileSync(path.join(fixtureDir, bgmName), path.join(outputDir, bgmName))
   return {
     imageUrls: IMAGE_ASSETS.map((asset) => `assets/generated/canvas-performance/${asset.name}`),
     videoUrls: VIDEO_ASSETS.map((asset) => `assets/generated/canvas-performance/${asset.name}`),
+    bgmUrl: `assets/generated/canvas-performance/${bgmName}`,
     imageBytes: IMAGE_ASSETS.map((asset) => fs.statSync(path.join(outputDir, asset.name)).size),
     imagePreviewBytes: IMAGE_ASSETS.map((asset) => fs.statSync(path.join(outputDir, asset.name)).size),
     videoBytes: VIDEO_ASSETS.map((asset) => fs.statSync(path.join(outputDir, asset.name)).size),
@@ -272,18 +280,23 @@ function buildEmptyNode(template, { id, title, index }) {
   }
 }
 
-function buildEdges(nodes, requestedCount) {
+export function selectStarHubIndex(nodeCount, columns = 12) {
+  if (!Number.isInteger(nodeCount) || nodeCount <= 0) return -1
+  if (nodeCount === 1) return 0
+  const rows = Math.ceil(nodeCount / columns)
+  const centerRow = Math.floor(rows / 2)
+  const centerCol = Math.min(columns - 1, Math.floor(columns / 2))
+  return Math.min(nodeCount - 1, centerRow * columns + centerCol)
+}
+
+export function buildCanvasPerfEdges(nodes, requestedCount, { starOutDegree = 0 } = {}) {
   const edges = []
   const seen = new Set()
-  let cursor = 0
   let order = 0
-  while (edges.length < requestedCount && nodes.length > 1) {
-    const source = nodes[cursor % nodes.length]
-    const target = nodes[(cursor + 1 + (cursor % Math.max(1, nodes.length - 1))) % nodes.length]
-    cursor += 1
-    if (!source || !target || source.id === target.id) continue
+  const pushEdge = (source, target) => {
+    if (!source || !target || source.id === target.id) return false
     const key = `${source.id}->${target.id}`
-    if (seen.has(key)) continue
+    if (seen.has(key)) return false
     seen.add(key)
     const imageToVideo = source.kind === 'image' && target.kind === 'video'
     edges.push({
@@ -294,11 +307,51 @@ function buildEdges(nodes, requestedCount) {
       order: order % 3,
     })
     order += 1
+    return true
   }
-  return edges
+
+  let starHub = null
+  const wantStar = Math.min(Math.max(0, Math.floor(starOutDegree || 0)), Math.max(0, nodes.length - 1))
+  if (wantStar > 0 && nodes.length > 1) {
+    const hubIndex = selectStarHubIndex(nodes.length)
+    starHub = nodes[hubIndex]
+    const otherIndices = []
+    for (let index = 0; index < nodes.length; index += 1) {
+      if (index !== hubIndex) otherIndices.push(index)
+    }
+    const stride = Math.max(1, Math.floor(otherIndices.length / wantStar))
+    let pickCursor = 0
+    while (edges.length < wantStar && pickCursor < otherIndices.length * 2) {
+      const targetIndex = otherIndices[(pickCursor * stride + Math.floor(pickCursor / otherIndices.length)) % otherIndices.length]
+      pickCursor += 1
+      pushEdge(starHub, nodes[targetIndex])
+    }
+    for (const targetIndex of otherIndices) {
+      if (edges.length >= wantStar) break
+      pushEdge(starHub, nodes[targetIndex])
+    }
+  }
+
+  const targetCount = Math.max(requestedCount, edges.length)
+  let cursor = 0
+  const maxAttempts = Math.max(targetCount * 4, nodes.length * 2)
+  while (edges.length < targetCount && nodes.length > 1 && cursor < maxAttempts) {
+    const source = nodes[cursor % nodes.length]
+    const target = nodes[(cursor + 1 + (cursor % Math.max(1, nodes.length - 1))) % nodes.length]
+    cursor += 1
+    // Preserve exact out-degree on the star hub so the topology matches starOutDegree cleanly.
+    if (starHub && source?.id === starHub.id) continue
+    pushEdge(source, target)
+  }
+  return {
+    edges,
+    starHubNodeId: starHub?.id ?? null,
+    starOutDegree: starHub ? edges.filter((edge) => edge.source === starHub.id).length : 0,
+  }
 }
 
-function buildTimeline(baseTimeline, nodes, clipCount) {
+function buildTimeline(baseTimeline, nodes, clipCount, options = {}) {
+  const { captionsPerClip = 0, bgmUrl } = options
   const videoNodes = nodes.filter((node) => node.kind === 'video')
   const clips = []
   for (let index = 0; index < clipCount; index += 1) {
@@ -317,15 +370,49 @@ function buildTimeline(baseTimeline, nodes, clipCount) {
       thumbnailUrl: node?.result?.thumbnailUrl || node?.result?.url,
     })
   }
+  const textClips = []
+  if (captionsPerClip > 0) {
+    for (let index = 0; index < clipCount; index += 1) {
+      textClips.push({
+        id: `canvas-perf-caption-${index}`,
+        text: `第 ${index + 1} 句台词`,
+        style: 'caption',
+        startFrame: index * 60 + 6,
+        endFrame: index * 60 + 54,
+      })
+    }
+  }
+  const tracks = [
+    { id: 'imageTrack', type: 'image', label: '图片轨', clips: [] },
+    { id: 'videoTrack', type: 'video', label: '视频轨', clips },
+  ]
+  if (bgmUrl && clipCount > 0) {
+    const totalFrames = clipCount * 60
+    tracks.push({
+      id: 'audioTrack',
+      type: 'audio',
+      label: '音频轨',
+      clips: [{
+        id: 'canvas-perf-bgm-0',
+        type: 'audio',
+        sourceNodeId: 'canvas-perf-bgm-source',
+        label: 'BGM',
+        startFrame: 0,
+        endFrame: totalFrames,
+        frameCount: totalFrames,
+        offsetStartFrame: 0,
+        offsetEndFrame: 0,
+        url: bgmUrl,
+      }],
+    })
+  }
   return {
     ...(baseTimeline || {}),
     version: 1,
     fps: 24,
     playheadFrame: 0,
-    tracks: [
-      { id: 'imageTrack', type: 'image', label: '图片轨', clips: [] },
-      { id: 'videoTrack', type: 'video', label: '视频轨', clips },
-    ],
+    tracks,
+    ...(textClips.length > 0 ? { textClips } : {}),
   }
 }
 
@@ -424,18 +511,27 @@ export function createCanvasPerformanceFixture({ projectsDir, scale = 'M', proje
     node.resultVersionMax = 4
     node.resultStackOpen = true
   }
+  const edgePlan = buildCanvasPerfEdges(nodes, config.edgeCount, { starOutDegree: config.starOutDegree || 0 })
   const payload = {
     ...clone(snapshot.payload),
     generationCanvas: {
       ...(snapshot.payload?.generationCanvas || {}),
       nodes,
-      edges: buildEdges(nodes, config.edgeCount),
+      edges: edgePlan.edges,
       groups: [],
       selectedNodeIds: [],
     },
     // 画布专项（NOMI_CANVAS_PERF_CANVAS_ONLY=1）：时间轴不放任何 clip。直接克隆快照时间轴会带上快照里
     // 根本没拷进夹具项目的素材引用 → 项目库判「缺少 20 个素材」弹同步对话框，项目根本打不开。
-    timeline: buildTimeline(snapshot.payload?.timeline, nodes, process.env.NOMI_CANVAS_PERF_CANVAS_ONLY === '1' ? 0 : config.clipCount),
+    timeline: buildTimeline(
+      snapshot.payload?.timeline,
+      nodes,
+      process.env.NOMI_CANVAS_PERF_CANVAS_ONLY === '1' ? 0 : config.clipCount,
+      {
+        captionsPerClip: config.captionsPerClip || 0,
+        bgmUrl: config.bgmTrack && assets.bgmUrl ? localAssetUrl(id, assets.bgmUrl) : undefined,
+      },
+    ),
   }
   const now = Date.now()
   const record = {
@@ -470,7 +566,10 @@ export function createCanvasPerformanceFixture({ projectsDir, scale = 'M', proje
       emptyNodes: config.emptyCount || 0,
       nodes: nodes.length,
       edges: record.payload.generationCanvas.edges.length,
-      clips: config.clipCount,
+      starHubNodeId: edgePlan.starHubNodeId,
+      starOutDegree: edgePlan.starOutDegree,
+      clips: config.clipCount + (config.bgmTrack && config.clipCount > 0 ? 1 : 0),
+      textClips: config.clipCount * (config.captionsPerClip || 0),
       imageBytes: assets.imageBytes,
       imagePreviewBytes: assets.imagePreviewBytes,
       videoBytes: assets.videoBytes,

@@ -1,0 +1,66 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "canvas.write",
+  "description": "Add hand-authored SVG/HTML/Markdown/table/text node to canvas. Creating non-generated charts, tables, diagrams or notes. Not for add_shots, add_anchors, link_canvas_nodes or stage_shot.",
+  "effect": "reversible_local",
+  "effectGroups": [
+    "canvas-node-creation"
+  ],
+  "examples": [
+    {
+      "arguments": {
+        "content": "| Shot | Content |\n|---|---|\n| 1 | Opening |",
+        "fileType": "table",
+        "title": "Shot comparison"
+      },
+      "when": "A shot comparison table:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": null,
+  "mcpGuidelines": [
+    "Local and reversible. Report only what userSees confirms."
+  ],
+  "mcpTransportFields": null,
+  "name": "make_artifact",
+  "nextAction": "none",
+  "profileReason": "mcpHandwrittenTransport",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "content": {
+        "description": "Full artifact body.",
+        "pattern": "[\\s\\S]",
+        "type": "string"
+      },
+      "fileType": {
+        "description": "Content format.",
+        "enum": [
+          "svg",
+          "html",
+          "markdown",
+          "table",
+          "text"
+        ],
+        "type": "string"
+      },
+      "title": {
+        "description": "Node title (user language).\nmaxLength=120.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "fileType",
+      "title",
+      "content"
+    ],
+    "type": "object"
+  }
+}

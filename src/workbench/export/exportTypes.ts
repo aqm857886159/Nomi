@@ -1,4 +1,5 @@
 
+import type { TimelineTransitionType } from '../../../electron/shared/timeline/transitionTypes'
 import type { ExportProfile } from '../../../electron/export/exportTypes'
 
 export type {
@@ -56,13 +57,15 @@ type RendererRenderTrack = {
   id: string
   kind: string
   type: string
+  /** 叠在主行上面的画面行：没画面的地方露出下面那行，转场也不铺黑底。 */
+  over?: boolean
   clips: RendererRenderClip[]
 }
 
 type RendererRenderTransition = {
   fromClipId: string
   toClipId: string
-  type: 'cut' | 'dissolve' | 'fade' | 'match_cut' | 'whip_pan'
+  type: TimelineTransitionType
   durationFrames?: number
 }
 

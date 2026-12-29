@@ -98,7 +98,13 @@ export function registerProductionActionIpc(deps: {
     if (typeof handOverRevision !== "number" || !Number.isSafeInteger(handOverRevision) || handOverRevision < 0) {
       return { ok: false, code: "failed", message: "generation_quote_changed" };
     }
-    return (await deps.loadCore()).handOverPendingSpendShots({ ...scoped, ...cardIdentity(raw), quoteId: str(raw.quoteId), handOverRevision, shotIds });
+    const sent = objectOf(raw.inputStamps);
+    const inputStamps = Object.fromEntries(shotIds.map(id => [id, str(sent[id])]));
+    if (Object.keys(sent).length !== shotIds.length || new Set(shotIds).size !== shotIds.length ||
+        shotIds.some(id => !Object.prototype.hasOwnProperty.call(sent, id) || !/^sha256-[0-9a-f]{64}$/.test(inputStamps[id]))) {
+      return { ok: false, code: "failed", message: "generation_quote_changed" };
+    }
+    return (await deps.loadCore()).handOverPendingSpendShots({ ...scoped, ...cardIdentity(raw), quoteId: str(raw.quoteId), handOverRevision, shotIds, inputStamps });
   });
 
   ipcMain.handle("nomi:production-runs:discard-spend", async (event, payload: unknown): Promise<ProductionActionResult> => {

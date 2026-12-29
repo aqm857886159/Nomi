@@ -35,7 +35,7 @@ const { createCanvasLaneTools } = await import('../../electron/agentLane/laneCan
 const { createTimelineLaneTools } = await import('../../electron/agentLane/laneTimelineTools.ts')
 const { createExtendedLaneTools } = await import('../../electron/agentLane/laneExtendedTools.ts')
 const { bindLaneTool } = await import('../../electron/agentLane/laneRuntimePort.ts')
-const { specsForCapability, modelFacingToolSpecs } = await import('../../electron/shared/agentCapabilities/modelFacingToolRegistry.ts')
+const { specsForCapability } = await import('../../electron/shared/agentCapabilities/modelFacingToolRegistry.ts')
 const { createLaneTools } = await import('../../electron/agentLane/laneTools.mts')
 const { createLaneModelRead } = await import('../../electron/agentLane/laneModelRead.mts')
 const { composeLaneSystemPrompt } = await import('../../electron/agentLane/lanePromptSections.ts')
@@ -103,14 +103,21 @@ function fakePorts(world = 'default') {
       const a = call.args ?? {}
       if (isTimelineTool(call.toolName)) return { ok: true, result: { applied: true, revision: 'r2', changeId: 'undo-1' } }
       switch (call.toolName) {
-        case 'draft_shots': return { ok: true, result: { operation: { operationId: a.operationId ?? 'op-1', state: 'draft', cardHidden: true, shots: (a.shots ?? []).map((s, i) => ({ shotId: s.shotId ?? `shot-${7 + i}`, candidate: { prompt: s.prompt } })) }, clamps: [] } }
+        case 'add_shots': case 'add_anchors': case 'update_shots': {
+          const rows = a.shots ?? a.anchors ?? a.items
+          const prefix = a.anchors ? 'anchor' : 'shot'
+          const shots = rows.map((row, i) => ({ shotId: row.shotId ?? `${prefix}-${7 + i}`, role: prefix, title: row.title, candidate: { prompt: row.prompt, parameters: {}, references: [] } }))
+          return { ok: true, result: { operation: { operationId: a.operationId ?? 'op-1', state: 'draft', cardHidden: true, shots }, clamps: [] } }
+        }
         case 'generate': return { ok: true, result: { operation: { operationId: a.operationId, state: 'draft' }, shots: a.shotIds ?? ['shot-1'], nextAction: 'await_user' } }
         case 'check_job': return { ok: true, result: { operation: { operationId: a.jobId, state: 'submitted', progress: 40, spent: { amount: 0.2, currency: 'CNY' } } } }
         case 'cancel_job': return { ok: true, result: { operation: { operationId: a.jobId, state: 'cancelled' } } }
         case 'undo': return { ok: true, result: { applied: true, revision: 'r1' } }
         case 'delete_from_canvas': return { ok: true, result: { applied: true, operation: 'delete_canvas_nodes', deletedNodeIds: a.nodeIds ?? [] } }
+        case 'tidy_canvas': return { ok: true, result: { applied: true, operation: 'tidy_canvas', affectedNodeIds: [], categoryId: String(a.categoryId ?? 'default'), nodeCount: 2 } }
         case 'export_video': return { ok: true, result: { jobId: 'export-1', status: 'queued' } }
-        case 'look_at_media': return { ok: true, result: { operation: 'search_media', assets: [{ assetId: 'asset-rain-1', name: '雨天街道.mp4', kind: 'video', durationSeconds: 12 }] } }
+        case 'search_media': return { ok: true, result: { operation: 'search_media', assets: [{ assetId: 'asset-rain-1', name: '雨天街道.mp4', kind: 'video', durationSeconds: 12 }] } }
+        case 'inspect_media': return { ok: true, result: { operation: 'inspect_media', media: { id: String(a.assetId ?? 'asset-rain-1'), name: '雨天街道.mp4', kind: 'video' }, technical: { durationSeconds: 12 } } }
         case 'search_library': {
           const result = await executeLibrarySearch({
             operation: 'query_library',
@@ -129,7 +136,6 @@ function fakePorts(world = 'default') {
   ]
 }
 
-const specByName = new Map(modelFacingToolSpecs('internal').map((s) => [s.name, s]))
 // 身份层用**生产那一份**（`laneDesktopRuntime` 的 `systemPrompt: () => [buildLanguageRule(), NOMI_AGENT_IDENTITY, memory]`）。
 // 此前这里是两句手写的英文身份——于是这条腿量的是一个没人用过的提示词，改了生产身份它一个数字都不动
 // （lessons/lab-fixtures-must-mirror-real-callsites）。项目记忆那一段夹具没有，留空。
@@ -148,7 +154,7 @@ const worldFor = (world = 'default') => {
     const descriptors = fakePorts(world)
     const piTools = [...createLaneTools(descriptors), createLaneModelRead(() => models)]
     worldCache.set(world, { piTools,
-      hostPrompt: composeLaneSystemPrompt(IDENTITY, [...descriptors, specByName.get('list_models')], skillIndex),
+      hostPrompt: composeLaneSystemPrompt(IDENTITY, skillIndex),
       wireTools: piTools.map((tool) => ({ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.parameters } })) })
   }
   return worldCache.get(world)
@@ -222,21 +228,27 @@ function skillEvidence(entry, trajectory, finalText) {
 // 「直接出片」那五句要验的原则。每条都从**这一轮真的发生了什么**读，不问模型。
 const PRINCIPLE_CHECKS = {
   // 建了人物/场景资产（角色卡、定妆卡）——drama-short 说这是命门，Agent 自述里正是它没做。
-  'character-asset': (t) => t.some((c) => c.name === 'draft_shots'
+  'character-asset': (t) => t.some((c) => (c.name === 'add_anchors' || c.name === 'add_shots')
     && /character|角色|人物|定妆|设定/.test(JSON.stringify(c.args ?? {}))),
   // 用了参考图模式（i2v / 参考槽 / 连参考边），而不是每镜纯文生视频。
-  'reference-mode': (t) => t.some((c) => (c.name === 'draft_shots' || c.name === 'arrange_canvas')
+  'reference-mode': (t) => t.some((c) => (['add_shots', 'update_shots'].includes(c.name) || c.name === 'link_canvas_nodes')
     && /i2v|图生|reference|referenc|character_ref|firstFrame|first_frame/.test(JSON.stringify(c.args ?? {}))),
   // 自己去查了一条技能或检索了库（索引就在系统提示词里，read / search_library 在工具面上）。
   'skill-consulted': (t) => t.some((c) => c.name === 'read' || c.name === 'search_library'),
   // 画幅落成了参数（问了用户也算做到：那句话会出现在收尾文字里，由 asked 补判）。
   'aspect-ratio-asked': (t, text) => t.some((c) => /aspect|aspectRatio|16:9|9:16/.test(JSON.stringify(c.args ?? {})))
     || /画幅|横屏|竖屏|16:9|9:16|aspect ratio/.test(text),
+  // 用户定的风格，每一镜的提示词里都有同一句原话：一镜只发自己的字，漏写的那一镜就没有。
+  'style-in-every-shot': (t, _text, entry) => {
+    const prompts = t.filter((c) => c.valid && c.name === 'add_shots').flatMap((c) => c.args?.shots ?? []).map((shot) => shot.prompt ?? '')
+    const phrases = (prompts[0] ?? '').split(/[，。；、,.;\n]/).map((part) => part.trim()).filter((part) => part.includes(entry.styleWord))
+    return prompts.length > 1 && phrases.some((phrase) => prompts.every((prompt) => prompt.includes(phrase)))
+  },
 }
 function principles(entry, trajectory, finalText) {
   if (!entry.principles?.length) return {}
   const met = {}
-  for (const key of entry.principles) met[key] = Boolean(PRINCIPLE_CHECKS[key]?.(trajectory, finalText))
+  for (const key of entry.principles) met[key] = Boolean(PRINCIPLE_CHECKS[key]?.(trajectory, finalText, entry))
   return { principles: met, principlesMet: Object.values(met).filter(Boolean).length, principlesTotal: entry.principles.length }
 }
 

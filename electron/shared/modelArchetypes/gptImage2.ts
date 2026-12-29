@@ -26,6 +26,31 @@ const KIE_PARAMS: ModelParameterControl[] = [
   },
 ];
 
+// fal 专属参数（B 分层 vendorParams）：fal `openai/gpt-image-2` 除比例 + 清晰度（翻译为 { width, height } / "auto"）外，
+// 原生支持 quality(low|medium|high)、background(auto|opaque|transparent)、num_images(1–4) 与 output_format(png|jpeg|webp)。
+// transparent 背景要求支持 alpha 的 png 或 webp，经 optionConstraints 约束。
+const FAL_PARAMS: ModelParameterControl[] = [
+  RATIO,
+  RESOLUTION,
+  {
+    key: "quality", label: "质量", type: "select",
+    options: [{ value: "low", label: "低" }, { value: "medium", label: "中" }, { value: "high", label: "高" }],
+    defaultValue: "high",
+  },
+  {
+    key: "background", label: "背景", type: "select",
+    options: [{ value: "auto", label: "自动" }, { value: "opaque", label: "不透明" }, { value: "transparent", label: "透明底" }],
+    defaultValue: "auto",
+  },
+  { key: "num_images", label: "张数", type: "number", options: [], min: 1, max: 4, step: 1, defaultValue: 1 },
+  {
+    key: "output_format", label: "格式", type: "select",
+    options: ["png", "jpeg", "webp"].map((value) => ({ value, label: value })),
+    defaultValue: "png",
+    optionConstraints: [{ when: { key: "background", value: "transparent" }, values: ["png", "webp"] }],
+  },
+];
+
 // Runway 专属参数（B 分层 vendorParams）：Runway 的 /v1/text_to_image 是**按模型判别的 union**，
 // gpt_image_2 变体的 ratio 是 31 个**像素串**枚举（2048:880 起，`auto` 收尾）——上面那套朝向式
 // `1:1`/`16:9` 在 Runway 上**一个都不合法**，且它没有 `resolution` 字段（尺寸已含在 ratio 里），
@@ -51,9 +76,7 @@ export const GPT_IMAGE_2_ARCHETYPE: ModelArchetype = {
   }],
   // Runway 的这一行原挂平台档案 runway-image（已删）；存量节点靠 legacyIds + 模型身份匹配迁到这里。
   legacyIds: ["runway-image"],
-  // fal 的改图请求体读 mask_url（局部重绘蒙版图，electron/catalog/falOfficial.ts 的 openai/gpt-image-2/edit），生成框没有蒙版控件：
-  // 画布请求里出现它 = 界面看不见的图，渲染层清、主进程拒（referenceKeys）。
-  headlessReferenceKeys: ["mask_url"],
+  regionEdit: { key: "mask_url", paint: "white" },
   modes: [
     {
       id: "t2i",
@@ -65,7 +88,7 @@ export const GPT_IMAGE_2_ARCHETYPE: ModelArchetype = {
       transportTaskKind: "text_to_image",
       slots: [],
       params: PARAMS,
-      vendorParams: { kie: KIE_PARAMS, runway: RUNWAY_PARAMS },
+      vendorParams: { kie: KIE_PARAMS, runway: RUNWAY_PARAMS, fal: FAL_PARAMS },
     },
     {
       id: "i2i",
@@ -78,7 +101,7 @@ export const GPT_IMAGE_2_ARCHETYPE: ModelArchetype = {
       // KIE 接受 16 张；APIMart 的 image_urls 合计最多 15 张。
       slots: [{ kind: "image_ref", label: "输入图", min: 1, max: 16, vendorMax: { apimart: 15 }, inputKey: "input_urls" }],
       params: PARAMS,
-      vendorParams: { kie: KIE_PARAMS, runway: RUNWAY_PARAMS },
+      vendorParams: { kie: KIE_PARAMS, runway: RUNWAY_PARAMS, fal: FAL_PARAMS },
     },
   ],
 };

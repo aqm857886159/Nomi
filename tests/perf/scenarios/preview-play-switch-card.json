@@ -1,0 +1,26 @@
+{
+  "id": "preview-play-switch-card",
+  "feature": "剪辑页一边放片子，一边每半秒选一镜再不选，右边那张卡在属性和对话之间来回换 8 次：量 rAF 帧间隔和长任务",
+  "script": "tests/perf/canvas-scale-bench.mjs",
+  "args": [
+    "--scales",
+    "M",
+    "--scenarios",
+    "preview-play-switch-card",
+    "--warmup",
+    "1"
+  ],
+  "scale": "时间轴 24 个视频片段（每段 60 帧 / 2.5s，项目 96 节点），播放中换 8 次",
+  "metrics": [
+    "frameGapP95",
+    "longTasks"
+  ],
+  "budget": 33,
+  "budgetStatus": "proposed",
+  "budgetBasis": "视频播放 30fps 一帧 33ms；换右边那张卡不许让正在放的片子掉帧，和 timeline-preview-play 用同一预算",
+  "group": "⑩ 预览播放",
+  "measurement": {
+    "state": "pending",
+    "reason": "实现线已在本机量过 5 次并把数字贴进 PR；基线待协调会话在安静窗口用 --update-baseline 写入（实现线不许写基线）"
+  }
+}

@@ -57,9 +57,9 @@ async function snapCard(walk, win, card, label) {
 async function remainingRound(walk, win, { projectId, projectRoot }, locale) {
   const tag = locale === 'en' ? 'en' : 'zh'
   const round = await present(walk, win, {
-    locale, kind: 'video',
+    locale, kind: 'video', model: VIDEO,
     shots: (prefix) => [1, 2, 3].map((index) => ({
-      title: `${prefix} 纸船 ${index}`, prompt: `${prefix} 纸船第 ${index} 镜：雨后清晨，纸船顺着水流漂`, taskKind: 'text_to_video', model: VIDEO,
+      title: `${prefix} 纸船 ${index}`, prompt: `${prefix} 纸船第 ${index} 镜：雨后清晨，纸船顺着水流漂`,
     })),
   })
   const { card } = round

@@ -1,0 +1,59 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "canvas.write",
+  "description": "Replace or append text in an existing text node. Editing a text node. Not for shots (add_shots, add_anchors, update_shots), script (write_script) or new nodes (make_artifact).",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "nodeId": "node-text-1",
+        "text": "Warm film grain, soft backlight."
+      },
+      "when": "Rewrite a style note:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": null,
+  "mcpGuidelines": [
+    "Local and reversible. Report only what userSees confirms."
+  ],
+  "mcpTransportFields": null,
+  "name": "write_node_text",
+  "nextAction": "none",
+  "profileReason": "mcpHandwrittenTransport",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "mode": {
+        "description": "replace (default) or append.",
+        "enum": [
+          "replace",
+          "append"
+        ],
+        "type": "string"
+      },
+      "nodeId": {
+        "description": "Text node id (look_at_canvas).",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "text": {
+        "description": "Body (newlines = paragraphs).\nmaxLength=20000.",
+        "pattern": "[\\s\\S]",
+        "type": "string"
+      }
+    },
+    "required": [
+      "nodeId",
+      "text"
+    ],
+    "type": "object"
+  }
+}

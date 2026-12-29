@@ -73,25 +73,22 @@ export function renderPromptIndex(locale, runtimeFacts, data) {
   })).join('\n')
   const main = [
     renderLibraryHero({
-      eyebrow: copy.prompts.eyebrow,
-      titleLead: copy.prompts.titleLead,
+      titleLead: copy.prompts.titleLead(total),
       titleEmphasis: copy.prompts.titleEmphasis,
-      lede: copy.prompts.lede,
       anchors: [
         { id: 'effects', label: copy.prompts.sections.effects, count: effectCount },
         { id: 'expressions', label: copy.prompts.sections.expressions, count: data.expressions.length },
         { id: 'collections', label: copy.prompts.sections.collections, count: data.collections.length },
       ],
       actions: [
-        { label: copy.openInNomi, href: '#download-options', download: true, primary: true },
-        { label: copy.readGuide, href: '/quickstart' },
+        { label: copy.downloadNomi, href: '#download-options', download: true, primary: true },
       ],
       crumbs,
       locale,
     }),
-    `<section class="block lib-section" id="effects"><div class="wrap"><div class="section-head"><h2>${escapeText(copy.prompts.sections.effects)}</h2><span class="count">${effectCount}</span></div><div class="card-grid">${effectCards}</div></div></section>`,
-    `<section class="block lib-section" id="expressions"><div class="wrap"><div class="section-head"><h2>${escapeText(copy.prompts.sections.expressions)}</h2><span class="count">${data.expressions.length}</span></div><div class="card-grid">${expressionCard}</div></div></section>`,
-    `<section class="block lib-section" id="collections"><div class="wrap"><div class="section-head"><h2>${escapeText(copy.prompts.sections.collections)}</h2><span class="count">${data.collections.length}</span></div><div class="card-grid">${collectionCards}</div></div></section>`,
+    `<section class="block lib-section" id="effects"><div class="wrap"><div class="section-head"><h2>${escapeText(copy.prompts.sections.effects)}</h2></div><div class="card-grid">${effectCards}</div></div></section>`,
+    `<section class="block lib-section" id="expressions"><div class="wrap"><div class="section-head"><h2>${escapeText(copy.prompts.sections.expressions)}</h2></div><div class="card-grid">${expressionCard}</div></div></section>`,
+    `<section class="block lib-section" id="collections"><div class="wrap"><div class="section-head"><h2>${escapeText(copy.prompts.sections.collections)}</h2></div><div class="card-grid">${collectionCards}</div></div></section>`,
     renderDownloadBand(locale),
   ].join('\n')
   const metadata = metadataFor(locale, runtimeFacts, {
@@ -119,7 +116,7 @@ function effectEntry(item, locale, showSummary) {
     <h3>${escapeText(localized(locale, item.title))} <span class="alt-name" lang="${other === 'en' ? 'en' : 'zh-CN'}">${escapeText(localized(other, item.title))}</span></h3>
     ${showSummary ? `<p class="effect-summary">${escapeText(localized(locale, item.summary))}</p>` : ''}
     <div class="prompt-block">${renderPromptText(item.body, textId)}${renderCopyButton(textId, locale)}</div>
-    <a class="effect-open" data-download-nomi href="#download-options">${escapeText(copy.openInNomi)} →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">${escapeText(copy.downloadNomi)} →</a>
   </div>
 </article>`
 }
@@ -140,13 +137,10 @@ export function renderEffectGroup(locale, runtimeFacts, data, group) {
   const hasSlots = group.items.some((item) => /\{[^{}\n]+\}/.test(item.body))
   const showSummary = new Set(group.items.map((item) => localized(locale, item.summary))).size > 1
   const main = `${renderLibraryHero({
-    eyebrow: copy.effectGroup.eyebrow,
     titleLead: `${group.items.length} ${locale === 'zh-CN' ? '条' : ''}`.trim(),
     titleEmphasis: locale === 'zh-CN' ? `${label}提示词` : `${label.toLowerCase()} ${group.items.length === 1 ? 'prompt' : 'prompts'}`,
-    lede: copy.groupIntro[group.id],
     actions: [
-      { label: copy.openInNomi, href: '#download-options', download: true, primary: true },
-      { label: copy.readGuide, href: '/quickstart' },
+      { label: copy.downloadNomi, href: '#download-options', download: true, primary: true },
     ],
     crumbs,
     locale,
@@ -203,25 +197,22 @@ export function renderExpressions(locale, runtimeFacts, data) {
   <div class="effect-body">
     <h3>${escapeText(item.title)}</h3>
     <div class="prompt-block">${renderPromptText(item.prompt, textId)}${renderCopyButton(textId, locale)}</div>
-    <a class="effect-open" data-download-nomi href="#download-options">${escapeText(copy.openInNomi)} →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">${escapeText(copy.downloadNomi)} →</a>
   </div>
 </article>`
   }).join('\n')
   const main = `${renderLibraryHero({
-    eyebrow: copy.expressions.eyebrow,
-    titleLead: copy.expressions.title,
-    titleEmphasis: '',
+    titleLead: copy.expressions.title(data.expressions.length),
     lede: copy.expressions.lede,
     actions: [
-      { label: copy.openInNomi, href: '#download-options', download: true, primary: true },
-      { label: copy.readGuide, href: '/quickstart' },
+      { label: copy.downloadNomi, href: '#download-options', download: true, primary: true },
     ],
     crumbs,
     locale,
   })}
 <section class="block effect-list"><div class="wrap"><div class="effect-grid expressions">${entries}</div></div></section>
 ${renderDownloadBand(locale)}`
-  const metadata = metadataFor(locale, runtimeFacts, { path: libraryPaths.expressions, title: copy.expressions.metaTitle, description: copy.expressions.metaDescription, imageAlt: copy.expressions.name, crumbs, pageType: 'CollectionPage' })
+  const metadata = metadataFor(locale, runtimeFacts, { path: libraryPaths.expressions, title: copy.expressions.metaTitle(data.expressions.length), description: copy.expressions.metaDescription, imageAlt: copy.expressions.name, crumbs, pageType: 'CollectionPage' })
   return renderDocument({ locale, pageKey: 'prompts', runtimeFacts, metadata, css: libraryCss(), main, alternateHref: localizedPath(otherLocale(locale), libraryPaths.expressions) })
 }
 
@@ -238,13 +229,11 @@ export function renderCollection(locale, runtimeFacts, collection) {
 </article>`
   }).join('\n')
   const main = `${renderLibraryHero({
-    eyebrow: copy.collection.eyebrow,
     titleLead: label,
     titleEmphasis: copy.prompts.count(collection.prompts.length),
-    lede: copy.collection.lede(label),
+    lede: copy.collection.lede,
     actions: [
-      { label: copy.openInNomi, href: '#download-options', download: true, primary: true },
-      { label: copy.readGuide, href: '/quickstart' },
+      { label: copy.downloadNomi, href: '#download-options', download: true, primary: true },
     ],
     crumbs,
     locale,

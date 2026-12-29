@@ -92,13 +92,15 @@ export function discoverFullLaneRunnerNodeTests(root, opts = {}) {
   return runnerFiles(data.trackedFiles, contractsCoverage(root, data), opts.exclusionsDoc ?? readNodeTestExclusions(root))
 }
 
+const RUNS_RUNNER_RE = /(?:^|&&|;)\s*node\s+(?:\.\/)?scripts\/run-node-test-suites\.mjs\s*(?=$|&&|;)/m
+
 export function collectFullLaneCoveredNodeTests(root, opts = {}) {
   const data = inputs(root, opts)
   const { scripts, steps, trackedFiles } = data
   const covered = contractsCoverage(root, data)
   const runsSuites = steps.some((step) => /\bunit\s*==\s*['"]full['"]/.test(step.if)
-    && /(?:^|&&|;)\s*pnpm run test:node-suites\s*(?=$|&&|;)/m.test(step.run))
-  const runsRunner = /(?:^|&&|;)\s*node\s+(?:\.\/)?scripts\/run-node-test-suites\.mjs\s*(?=$|&&|;)/m.test(scripts[SUITES])
+    && (/(?:^|&&|;)\s*pnpm run test:node-suites\s*(?=$|&&|;)/m.test(step.run) || RUNS_RUNNER_RE.test(step.run)))
+  const runsRunner = RUNS_RUNNER_RE.test(scripts[SUITES])
   if (runsSuites && runsRunner) {
     for (const file of runnerFiles(trackedFiles, covered, opts.exclusionsDoc ?? readNodeTestExclusions(root))) covered.add(file)
   }

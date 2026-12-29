@@ -302,7 +302,6 @@ const PROJECTION_SPECS = {
     recoveryAction: "refresh-state",
     defaultSurface: "preview",
   },
-  // 只有应用内的对话会收到：外部客户端自己带版本号，照旧是 stale_revision。
   timeline_edited_since_seen: {
     external: {
       zhLine: '你刚改过时间轴，这一步没有执行；它会照现在的样子再来一次。',
@@ -323,7 +322,7 @@ const PROJECTION_SPECS = {
       enSteps: ['A canvas shot needs no lookup here: write its id as sourceId when you put it on the timeline. To find media, search by name'],
     },
     modelMessage: (toolName) => `${toolName} has no library media with this id (media_not_found).`,
-    nextAction: "Do not look this id up again. If it is a canvas shot, use it as said above; otherwise search by name with query.",
+    nextAction: "Do not look this id up again. Use the guidance above, or search by name with query.",
     recoveryAction: "retry-turn",
   },
   undo_stale_revision: {

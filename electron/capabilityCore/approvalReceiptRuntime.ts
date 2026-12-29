@@ -48,6 +48,7 @@ export function currentProjectRevision(projectId: string): number | undefined {
   return readWorkspaceProject(projectId, getWorkspaceRepositoryDeps())?.revision
 }
 
+/** @internal 只给测试用 */
 export function resetApprovalReceiptAuthorityForTests(): void {
   sharedAuthority = null
 }

@@ -15,14 +15,15 @@
 // 这一刀没有把「没人等」那一支一起抹平。
 import { describe, expect, it, vi } from 'vitest'
 
-import { presentStoryboardAuthoring } from './mcpGenerationMultiShot'
+import { presentStoryboardAuthoring } from './generationDocumentPlan'
 import { createExtendedLaneTools } from '../agentLane/laneExtendedTools'
 import { GENERATE_USER_DECISION_KEY } from '../shared/agentLane/generateUserDecision'
 import { verbToTransportCall } from '../agentLane/laneVerbTransport'
 import { candidate, lease, now, registry } from './agentPanelSpendConfirmTestUtils'
 import { createPiGenerationTransportAdapterForTest } from './generationPlanning.testkit'
 import { withFixedCatalog } from './generationFixedCatalog.testkit'
-import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from './mcpGenerationTools'
+import { createGenerationPlanningHandler } from './mcpGenerationTools'
+import { createInMemoryGenerationOperationStore } from './mcpGenerationOperationMemoryStore'
 import { rpcErrorFromPayload, rpcErrorWirePayload } from './mcpRpcError'
 import { toolErrorResult } from './mcpToolErrorResults'
 import type { ResolveBlocker } from '../shared/videoCapabilities/planResolver'
@@ -114,10 +115,10 @@ describe('storyboard refusal across planning, generate and external RPC', () => 
   })
 })
 /** 渲染层那一侧的回包。`decision` 缺席 = 旧渲染层 / 没有人答过。 */
-function renderer(decision?: unknown) {
+function renderer(decision?: unknown, shotIds = ['shot-1', 'shot-2']) {
   return vi.fn(async (op: string) => {
     expect(op).toBe('storyboard.present')
-    return { status: 'presented', designId: DESIGN_ID, shotIds: ['shot-1', 'shot-2'],
+    return { status: 'presented', designId: DESIGN_ID, shotIds,
       ...(decision === undefined ? {} : { decision }) }
   })
 }
@@ -158,14 +159,24 @@ describe('文稿方案 generate：确认框的三种结局都走到模型面', (
     expect(receipt.nextAction?.userSees).toMatch(/[Nn]othing was (generated|spent)/)
   })
 
-  it('范围里一张卡都没弹过 → nothing_to_generate，不编一个他没做过的决定', async () => {
-    const result = await present('nothing-to-run')
-    expect(result).toMatchObject({ status: 'nothing_to_generate' })
+  it.each([
+    { shotIds: ['shot-1'], scope: /nothing to generate/i },
+    { shotIds: [], scope: /generation scope is empty/i },
+  ])('nothing_to_generate 只说本次可知的结论，范围 $shotIds', async ({ shotIds, scope }) => {
+    const result = await presentStoryboardAuthoring(
+      'doc-1', 'project-1', DESIGN_ID, undefined, renderer('nothing-to-run', shotIds))
+    expect(result).toMatchObject({ status: 'nothing_to_generate', shots: shotIds })
     expect(result).not.toHaveProperty(GENERATE_USER_DECISION_KEY)
     const receipt = await receiptFor(result)
     expect(receipt.ok).toBe(true)
     expect(receipt.nextAction?.kind).toBe('none')
-    expect(receipt.nextAction?.userSees).toMatch(/already has a result/)
+    expect(receipt.nextAction).not.toHaveProperty('operationId')
+    const message = receipt.nextAction?.userSees
+    expect(message).toMatch(scope)
+    expect(message).toMatch(/no approval to generate was recorded/i)
+    expect(message).toMatch(/nothing was spent/i)
+    expect(message).toMatch(/preserve .*edits/i)
+    expect(message).not.toMatch(/already has a result|already generated|no priced card was shown|no longer bound|do not call generate again/i)
   })
 
   it('阳性对照：回包里真的没有结局（旧渲染层 / 没人答过）仍然是 unavailable 的错误', async () => {

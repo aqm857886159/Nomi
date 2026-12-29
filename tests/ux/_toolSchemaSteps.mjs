@@ -107,7 +107,7 @@ export async function runToolSchemaJourney(paid, brain, locale = 'zh-CN', image 
   assert.deepEqual(schemaFailures, [])
   const successful = facts.calls.filter(call => call.isError === false)
   assert.ok(facts.calls.some(call => call.name === 'read_script' && call.isError === false && call.resultText.includes('红色纸船')), 'Must read the actual manuscript')
-  assert.ok(facts.calls.some(call => call.name === 'draft_shots' && call.isError === false), 'Must execute draft_shots')
+  assert.ok(facts.calls.some(call => call.name === 'add_shots' && call.isError === false), 'Must execute add_shots')
   assert.equal(successful.length, facts.calls.length, 'No rejected or missing tool result may count as success')
   assert.equal(facts.calls.some(call => call.name === 'generate'), false, 'No media generation')
   const runs = readProductionRuns(projectRoot).filter(run => run.generationPlan)

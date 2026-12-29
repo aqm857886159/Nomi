@@ -62,7 +62,7 @@ test('multimodal input uses the shared main-side input resolver', async (t) => {
     activate: (value) => { assert.equal(value, captured); activated = true; },
     providerContent: async (message) => {
       assert.equal(activated, true);
-      assert.deepEqual(message.context.attachments, captured.attachments);
+      assert.deepEqual(message.details.attachments, captured.attachments);
       return [{ type: 'text', text: message.content }, { type: 'image', data: 'cG5n', mimeType: 'image/png' }];
     },
     rewritePayload: (payload) => payload,

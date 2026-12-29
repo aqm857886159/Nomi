@@ -11,9 +11,10 @@ import type { DesktopHttpCertificationRun, IntegrationHandoff } from '../../desk
  * 凭据页会卸载本组件，返回时从抽屉继续跟踪同一会话，不从剩余请求里重选。
  */
 import React, { type JSX } from 'react'
+import type { ConnectedModelTask } from './aiAssistedOnboardingContent'
+import { useAssistantSnapshot } from './useConnectedModelAssistants'
 
 import { getDesktopBridge } from '../../desktop/bridge'
-import type { McpInfo } from '../../desktop/mcpBridgeTypes'
 import type { IntegrationStage } from '../../../electron/shared/integrationContract'
 import { ASSISTANT_CLIENT_ORDER } from './assistantActivationState'
 import { AiAssistedOnboardingCard } from './AiAssistedOnboardingCard'
@@ -49,33 +50,17 @@ function readSnapshot(value: unknown, sessionId: string): SessionSnapshot | null
   }
 }
 
-export function AiAssistedOnboardingSection({ session, connections = [], runs = [] }: {
+export function AiAssistedOnboardingSection({ session, connections = [], runs = [], task }: {
   session: IntegrationHandoff | null
+  task?: ConnectedModelTask
   connections?: readonly ModelSettingsHomeConnection[]
   runs?: readonly DesktopHttpCertificationRun[]
 }): JSX.Element | null {
-  const [info, setInfo] = React.useState<McpInfo | null>(null)
+  const { info } = useAssistantSnapshot(!task)
   const [snapshot, setSnapshot] = React.useState<SessionSnapshot | null>(null)
   const lastLiveStage = React.useRef<IntegrationStage | null>(null)
 
-  const bridge = getDesktopBridge()
-  const readMcpInfo = bridge?.capability?.mcpInfo
-  const getSession = bridge?.onboarding?.integrationSessionGet
-
-  // MCP 快照：卡只拿它判「这家连上没」和「其它」那段配置，读不到就整段状态行不显。
-  React.useEffect(() => {
-    if (!readMcpInfo) return
-    const refresh = () => {
-      try {
-        setInfo(readMcpInfo() ?? null)
-      } catch {
-        setInfo(null)
-      }
-    }
-    refresh()
-    window.addEventListener('nomi-automation-policy-changed', refresh)
-    return () => window.removeEventListener('nomi-automation-policy-changed', refresh)
-  }, [readMcpInfo])
+  const getSession = getDesktopBridge()?.onboarding?.integrationSessionGet
 
   // 会话本体：轮询到终态为止。终态没有步号，所以要记住它出事之前停在哪一步。
   React.useEffect(() => {
@@ -132,6 +117,7 @@ export function AiAssistedOnboardingSection({ session, connections = [], runs = 
     <AiAssistedOnboardingCard
       key={session?.sessionId}
       info={info}
+      task={task}
       progress={progress}
       onOpenAssistantConnections={openAssistantConnections}
     />

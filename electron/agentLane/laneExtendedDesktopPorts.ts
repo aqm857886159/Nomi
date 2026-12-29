@@ -1,3 +1,5 @@
+import { showFirst } from '../shared/agentCapabilities/seenWrite'
+import { isCurrentShotWrite } from '../shared/agentCapabilities/isShotWrite'
 import type { watchSpendCardClose } from './laneSpendCardClose'
 import type { DirectorPreviewSpendBlockReason } from '../shared/director/directorPreviewStatus'
 import type { CanvasWriteApprovalAuthority } from '../shared/agentCapabilities/transportContracts'
@@ -5,7 +7,7 @@ import { randomUUID } from 'node:crypto'
 import type { ProjectBinding } from '../shared/projectBinding'
 import type { RuntimeToolCall, RuntimeToolDecision } from '../shared/agentCapabilities/transportContracts'
 import type { PiTimelineReadTransportAdapter, PiTimelineWriteTransportAdapter, PreparedTimelineWrite } from '../capabilityCore/timelineTransportAdapters'
-import type { PiCanvasWriteTransportAdapter, PreparedCanvasWrite } from '../capabilityCore/canvasWriteTransportAdapters'
+import { projectCanonicalCanvasDisplayArgs, type PiCanvasWriteTransportAdapter, type PreparedCanvasWrite } from '../capabilityCore/canvasWriteTransportAdapters'
 import type { PiPhase4SurfaceTransportAdapter, PreparedExportWrite } from '../capabilityCore/phase4SurfaceTransportAdapters'
 import type { PiGenerationTransportAdapter, ShotCandidateFacts } from '../capabilityCore/generationTransportAdapters'
 import type { PiTranscriptReadTransportAdapter } from '../capabilityCore/transcriptReadTransportAdapters'
@@ -22,24 +24,31 @@ import { createExtendedLaneTools } from './laneExtendedTools'
 import { LaneDomainFailure, type OpenLaneOptions } from './laneRuntimePort'
 import type { LaneEditMemory } from './laneEditMemory'
 import { verbToTransportCall, withTimelineHost, type TimelineVerbCall, type VerbTransportCall } from './laneVerbTransport'
-import { TIMELINE_READ_ALIASES } from '../shared/agentCapabilities/timelineRead'
+import { laneFailureFromDecision } from '../shared/agentLane/laneFailureFromDecision'
+import type { EditReader, OwnWrites } from '../shared/agentCapabilities/seenWrite'
+import { checkTimelineText, projectTimelineReadResult, timelineTextTargets, TIMELINE_READ_ALIASES } from '../shared/agentCapabilities/timelineRead'
+import { offerAddedTimelineTexts } from '../shared/agentCapabilities/timelineWrite'
 import { taskReferenceSchema } from '../shared/agentCapabilities/taskReference'
 import { GENERATE_USER_DECISION_KEY, type GenerateUserDecision } from '../shared/agentLane/generateUserDecision'
 import type { GenerationInvocationContext } from '../shared/agentCapabilities/generationInvocationContext'
+import { areaEditOf, decideAreaEdit, requireOneGenerateTarget, type AreaEditPort } from './laneAreaEdit'
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
+import { sentCanvasSelection } from './laneModelContext'
 import type { AgentModelEntry } from '../shared/agentCapabilities/availableModels'
 import type { DraftShotModelDefaults } from '../shared/agentCapabilities/verbs/draftShotsProjection'
 import { recordTurnGenerationHold, TURN_GENERATION_HOLD_MESSAGE, TURN_GENERATION_HOLD_NEXT } from './turnGenerationHold'
 
 type Prepared =
-  | { kind: 'timeline'; value: PreparedTimelineWrite }
+  | { kind: 'timeline'; value: PreparedTimelineWrite; writes: OwnWrites | undefined; additions?: EditReader }
   | { kind: 'canvas'; value: PreparedCanvasWrite }
   | { kind: 'export'; value: PreparedExportWrite }
   | { kind: 'skill'; value: PreparedSkillWrite }
   | { kind: 'direct'; value: { call: RuntimeToolCall } }
+  /** 这条对话还没看过要改的那几格：不写，执行时把现状当结果交回去。 */
+  | { kind: 'seenFirst'; now: string }
 
 type Pending = { call: RuntimeToolCall; prepared: Prepared; approved?: (CanvasWriteApprovalAuthority & { turnId?: string }) | true; generationContext?: GenerationInvocationContext
-  /** 预检时这条消息带上来的可用模型清单：`draft_shots` 的完整名字在它里面查表，执行期用同一份，不重新取。 */
+  /** 预检时这条消息带上来的可用模型清单：写镜头工具 的完整名字在它里面查表，执行期用同一份，不重新取。 */
   models: readonly AgentModelEntry[]
   /** 预检时用户给每一种任务设的默认（同名多家时名字主人只多看它，U1）；执行期用同一份，不重新取。 */
   defaults: DraftShotModelDefaults
@@ -75,10 +84,12 @@ export interface LaneExtendedDesktopPortsInput {
   /** 主进程目录投影的可用模型读源；当 `context().availableModels` 省略时由这里补齐。 */
   availableModels?(): readonly AgentModelEntry[]
   /**
-   * 用户给每一种任务设的默认（`readLaneDeclaredDefaults`，与宿主补默认问的是同一个解析器）。`draft_shots` 只写模型 id
+   * 用户给每一种任务设的默认（`readLaneDeclaredDefaults`，与宿主补默认问的是同一个解析器）。写镜头工具 只写模型 id
    * 而多家都有时，名字主人只多看这一个事实（U1）。不接 = 空表，多家同名照旧拒。
    */
   modelDefaults?(): DraftShotModelDefaults
+  /** 「只改一块」由窗口照画布上那条单张的路办：在这里问创作者、收回这一问。 */
+  areaEdit: AreaEditPort
   /**
    * 3D-BOX 花钱闸：这次要生成的镜头里，哪些挂着还没好的参考预演。
    * 出卡**之前**问——问到了就不出卡、不花钱，原因交给模型；问不到（渲染层不在）也不出卡（fail-closed）。
@@ -115,12 +126,12 @@ export function directorPreviewBlockedDecision(blocks: readonly DirectorPreviewB
     const seconds = (value: number | undefined) => `${Number((value ?? 0).toFixed(2))}s`
     return { ok: false, code: 'director_preview_pending',
       message: `No spend card was shown and nothing was spent: the 3D-BOX preview attached to ${mismatched.map((block) => `shot ${name(block)} is ${seconds(block.previewSeconds)} but that shot would be generated as ${seconds(block.shotSeconds)}`).join('; ')}. The preview must be exactly as long as the shot. `
-        + 'Either change the shot duration back to the preview length with draft_shots (same operationId and shotId), or change the 3D-BOX plan with stage_shot edits so every shot and blocking window fits the new duration (the preview re-renders and re-attaches). Tell the user which one you are doing, then call generate again.' }
+        + 'Either change the shot duration back to the preview length with update_shots (same operationId and shotId), or change the 3D-BOX plan with stage_shot edits so every shot and blocking window fits the new duration (the preview re-renders and re-attaches). Tell the user which one you are doing, then call generate again.' }
   }
   if (!rendering.length && !failed.length && unreferenced.length) {
     return { ok: false, code: 'director_preview_pending',
       message: `No spend card was shown and nothing was spent: the 3D-BOX preview is ready, but the draft that would be generated does not use it (${unreferenced.map((block) => `shot ${name(block)} needs preview asset ${block.previewAssetId}`).join('; ')}). `
-        + 'Update those shots with draft_shots (same operationId and shotId): add the preview asset id to references and pick a mode of that model that accepts a reference video (list_models). Then call generate again.' }
+        + 'Update those shots with update_shots (same operationId and shotId): add the preview asset id to references and pick a mode of that model that accepts a reference video (list_models). Then call generate again.' }
   }
   const parts = [
     rendering.length ? `the 3D-BOX preview for ${rendering.map(name).join(", ")} is still rendering` : '',
@@ -173,7 +184,10 @@ function captureGenerationContext(
     && typeof context.preconditions.document.contentHash === 'string'
     ? { documentId: context.documentId, revision: context.preconditions.document.revision, contentHash: context.preconditions.document.contentHash }
     : undefined;
-  return source || modelNames.modelNames ? { ...modelNames, ...(source ? { sourceDocument: source } : {}) } : undefined;
+  const canvasSubjects = sentCanvasSelection(context)?.subjects;
+  return source || modelNames.modelNames || canvasSubjects?.length
+    ? { ...modelNames, ...(source ? { sourceDocument: source } : {}), ...(canvasSubjects?.length ? { canvasSubjects } : {}) }
+    : undefined;
 }
 
 /**
@@ -197,19 +211,71 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
     return translated
   }
 
-  /** 改，按 Agent 看到的那一版（没看过就按现在）；撤，一律按现在：那一步之后有没有别人动过，由撤销历史自己判。 */
-  async function withHost(call: TimelineVerbCall, signal: AbortSignal): Promise<RuntimeToolCall> {
-    const seen = 'operations' in call.args ? input.memory.seen() : undefined
-    return withTimelineHost(call, { revision: seen ?? await currentRevision(call.toolCallId, signal), lastChange: input.memory.lastChange })
+  /** 私读仅用于核对，不能替会话补已见字段。撤销按当前版和撤销历史判断。 */
+  const readNow = (toolCallId: string, signal: AbortSignal, offset = 0) =>
+    input.timelineRead.tryExecute({ toolCallId, toolName: TIMELINE_READ_ALIASES.read, args: offset ? { offset } : {} }, signal)
+  async function readPage(toolCallId: string, signal: AbortSignal, offset = 0) {
+    const now = await readNow(toolCallId, signal, offset)
+    if (!now?.ok) throw new LaneDomainFailure({ code: 'capability_target_stale',
+      message: 'The current timeline could not be checked. Nothing was changed.',
+      nextAction: 'Use read_timeline before retrying.' })
+    const page = projectTimelineReadResult(now.result, TIMELINE_READ_ALIASES.read)
+    if (page.operation !== 'read_timeline' || (page.nextOffset !== undefined && page.nextOffset <= offset)) rejectPreparation('capability_target_stale')
+    return page
   }
-  const readNow = (toolCallId: string, signal: AbortSignal) => input.timelineRead.tryExecute({ toolCallId, toolName: TIMELINE_READ_ALIASES.read, args: {} }, signal)
-  async function currentRevision(toolCallId: string, signal: AbortSignal): Promise<string> {
-    const now = await readNow(toolCallId, signal)
-    if (!now?.ok) rejectPreparation(now?.code ?? 'capability_unsupported')
-    return (now.result as { revision: string }).revision
+  async function prepareTimeline(call: TimelineVerbCall, signal: AbortSignal): Promise<Prepared> {
+    const operations = 'operations' in call.args ? call.args.operations : undefined
+    const targets = timelineTextTargets(operations ?? [])
+    const missing = new Set(targets.keys())
+    const additions = operations?.some(op => op.kind === 'text' && op.action === 'add') ? input.memory.reader(call.toolCallId) : undefined
+    let revision = operations ? input.memory.seen() : undefined
+    let writes: OwnWrites | undefined
+    if (missing.size || !revision) {
+      const read = await readPage(call.toolCallId, signal)
+      if (missing.size && operations) {
+        // A missing id may be on a later page. Check all named rows against one revision,
+        // but only offer the actual page containing the conflict to this conversation.
+        const pages = new Map<string, typeof read>()
+        const textClips: typeof read.textClips = []
+        let page = read
+        for (;;) {
+          for (const clip of page.pictures) missing.delete(clip.id)
+          for (const clip of page.sounds) missing.delete(clip.id)
+          for (const clip of page.textClips) if (missing.delete(clip.id)) {
+            pages.set(clip.id, page)
+            textClips.push(clip)
+          }
+          if (!missing.size || page.nextOffset === undefined) break
+          page = await readPage(call.toolCallId, signal, page.nextOffset)
+          if (page.revision !== read.revision) rejectPreparation('capability_target_stale')
+        }
+        const check = checkTimelineText(targets, { ...read, textClips }, input.memory.reader(call.toolCallId), revision)
+        if (check.action === 'refresh') {
+          const conflict = check.conflicts.find(item => item.why === 'changed') ?? check.conflicts[0]
+          const target = conflict.target
+          const current = target[0] === 'timeline' && target[1] === 'text' ? pages.get(target[2]) : read
+          const now = input.memory.show(current, call.toolCallId)
+          if (check.unseenOnly) return { kind: 'seenFirst', now }
+          throw new LaneDomainFailure(laneFailureFromDecision({
+            toolName: call.toolName, code: 'timeline_edited_since_seen',
+            ...(check.changedSinceSeen && target[0] === 'timeline' && target[1] === 'text' && pages.has(target[2])
+              ? { staleReason: 'creator_hand_edit' as const } : {}),
+            message: undefined, now,
+            fallbackCode: 'capability_target_stale', nextAction: 'Use the current timeline to revise the edit.',
+          }))
+        }
+        writes = check.permit
+      }
+      if (!revision || operations?.every(op => op.kind === 'text' && op.action === 'edit')) revision = read.revision
+    }
+    if (!revision) rejectPreparation("capability_target_stale")
+    const prepared = await input.timelineWrite.prepare(withTimelineHost(call, { revision, lastChange: input.memory.lastChange }), signal)
+    if (!prepared) rejectPreparation('capability_unsupported')
+    return { kind: 'timeline', value: prepared, writes, additions }
   }
 
   const toolLifecycle: Required<NonNullable<OpenLaneOptions['toolLifecycle']>> = {
+    modelInput: input.memory.modelInput,
     async prepare(wire, signal) {
       const spec = byName.get(wire.toolName)
       if (!spec) return
@@ -224,15 +290,14 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       const contract = capabilityContractById(modelToolCapabilityId(spec, call.args))
       if (!contract) rejectPreparation('capability_unsupported')
       if (contract.effect === 'read') return
+      if (call.toolName === 'generate') requireOneGenerateTarget(call.args)
       const models = currentModels()
       const defaults = currentDefaults()
       const translated = translate(call, models, defaults)
       const { lane, call: transport } = translated
       let prepared: Prepared
       if (translated.lane === 'timeline') {
-        const value = await input.timelineWrite.prepare(await withHost(translated.call, signal), signal)
-        if (!value) rejectPreparation('capability_unsupported')
-        prepared = { kind: 'timeline', value }
+        prepared = await prepareTimeline(translated.call, signal)
       } else if (lane === 'canvas') {
         const value = await input.canvasWrite.prepare(transport, signal)
         if (!value) rejectPreparation('capability_unsupported')
@@ -257,9 +322,12 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       const entry = pending.get(call.toolCallId)
       if (!entry) return
       if (entry.approved || disposed || entry.call.toolName !== call.toolName) rejectPreparation('capability_authority_invalid')
-      if (entry.prepared.kind === 'direct') {
+      if (entry.prepared.kind === 'direct' || entry.prepared.kind === 'seenFirst') {
         // The lane's approval note is already durable before this callback; no G5 journal is fabricated.
         entry.approved = true
+        if (isCurrentShotWrite(entry.call.toolName) || entry.call.toolName === 'generate') {
+          entry.generationContext = { ...entry.generationContext, turnId: host?.turnId, editReader: input.memory.reader(call.toolCallId) }
+        }
         if (entry.call.toolName === 'generate' && host) entry.decided = await preflightGenerate(entry, host)
         return
       }
@@ -268,7 +336,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       await record(LANE_RECEIPT_AUTHORITY_NOTE, { ...approval, toolCallId: call.toolCallId })
       // Abort/settlement may have run while persistence was in flight.
       if (disposed || pending.get(call.toolCallId) !== entry) rejectPreparation('capability_cancelled')
-      // 轮次编号只跟着时间轴写入走，不进审批日志。
+      // 时间轴写入的轮次编号不进审批日志。
       entry.approved = entry.prepared.kind === 'timeline' && host?.turnId ? { ...approval, turnId: host.turnId } : approval
     },
     settled(call) { pending.delete(call.toolCallId) },
@@ -277,6 +345,11 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       // 只有停「生成」问得出这一句；导出和别的任务照旧弹卡。
       if (entry?.call.toolName !== 'cancel_job' || entry.prepared.kind !== 'direct') return false
       return input.generation()?.stopHasNothingToRecall?.(String((entry.call.args as { jobId?: unknown }).jobId ?? '')) ?? false
+    },
+    displayArgs(toolCallId) {
+      const entry = pending.get(toolCallId)
+      if (!entry || entry.prepared.kind !== 'canvas') return undefined
+      return projectCanonicalCanvasDisplayArgs(entry.call.args, entry.prepared.value.invocation.input)
     },
   }
 
@@ -291,27 +364,40 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
    * 全自动档由策略当场决完、文稿方案在它自己的确认里等完——这两条路 present 返回时就已经有结局，不借等待。
    */
   async function preflightGenerate(entry: Pending, host: NonNullable<Parameters<NonNullable<OpenLaneOptions['toolLifecycle']>['approved']>[2]>): Promise<RuntimeToolDecision> {
+    const area = areaEditOf(entry.call.args)
+    if (area) return decideAreaEdit(area, host, input.areaEdit, (said) => recordTurnGenerationHold(input.context?.(), said))
     const generation = input.generation()
     if (!generation) return generationSurfaceUnavailable()
-    if (input.directorPreviewBlocks) {
-      const args = entry.call.args as { operationId?: unknown; shotIds?: unknown }
-      const shotIds = Array.isArray(args.shotIds) ? args.shotIds.filter((value): value is string => typeof value === 'string') : undefined
+    const args = entry.call.args as { operationId?: unknown; shotIds?: unknown }
+    const names = Array.isArray(args.shotIds) ? args.shotIds.filter((value): value is string => typeof value === 'string') : undefined
+    let operationId = String(args.operationId ?? '').trim()
+    const preview = async (id: string, shotIds: readonly string[] | undefined): Promise<Extract<RuntimeToolDecision, { ok: false }> | undefined> => {
+      if (!input.directorPreviewBlocks) return
       let blocks: readonly DirectorPreviewBlock[]
       try {
-        // 只读：候选里每一镜带了哪些素材、要生成多长。写者仍只有 draft_shots。
+        // 只读：候选里每一镜带了哪些素材、要生成多长。写者仍只有改稿入口。
         if (!generation.readShotCandidateFacts) throw new Error('director_preview_candidate_unreadable')
-        const candidate = await generation.readShotCandidateFacts(String(args.operationId ?? ''))
-        blocks = await input.directorPreviewBlocks(String(args.operationId ?? ''), shotIds, candidate)
+        const candidate = await generation.readShotCandidateFacts(id)
+        blocks = await input.directorPreviewBlocks(id, shotIds, candidate)
       } catch {
         return { ok: false, code: 'director_preview_pending', message: 'No spend card was shown and nothing was spent: Nomi could not check whether the 3D-BOX previews for these shots are ready. Call generate again in a moment.' }
       }
       if (blocks.length) return directorPreviewBlockedDecision(blocks)
     }
+    if (operationId) {
+      const blocked = await preview(operationId, names)
+      if (blocked) return blocked
+    }
+    // Resolve canvas ids before checking previews and waiting for the real offer.
+    const checkPresentation: NonNullable<GenerationInvocationContext['checkPresentation']> = async (id, shotIds) => {
+      if (operationId === id && (!names || (names.length === shotIds.length && names.every((name, i) => name === shotIds[i])))) return
+      operationId = id
+      return preview(id, shotIds)
+    }
     const { call: transport } = translate(entry.call, entry.models, entry.defaults)
-    const operationId = String((entry.call.args as { operationId?: unknown }).operationId ?? '')
     let card: ReturnType<typeof input.spendCard.whenCardCloses> | undefined
     try {
-      const presented = await generation.tryExecute(transport, host.signal, entry.generationContext) ?? generationSurfaceUnavailable()
+      const presented = await generation.tryExecute(transport, host.signal, { ...entry.generationContext, checkPresentation }) ?? generationSurfaceUnavailable()
       if (!presented.ok || !awaitsUserOnSpendCard(presented.result)) return presented
       const decided = (userDecision: GenerateUserDecision): RuntimeToolDecision =>
         ({ ok: true, result: { ...(presented.result as Record<string, unknown>), [GENERATE_USER_DECISION_KEY]: userDecision } })
@@ -351,9 +437,9 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
     }
   }
 
-  async function executeRead(call: RuntimeToolCall, signal: AbortSignal): Promise<RuntimeToolDecision> {
+  async function executeRead(call: RuntimeToolCall, signal: AbortSignal, onProgress?: (note: string) => void): Promise<RuntimeToolDecision> {
     const { lane, call: transport } = translate(call, currentModels(), currentDefaults())
-    if (lane === 'transcript') return await input.transcriptRead.tryExecute(transport, signal) ?? failure('capability_unsupported')
+    if (lane === 'transcript') return await input.transcriptRead.tryExecute(transport, signal, onProgress) ?? failure('capability_unsupported')
     if (lane === 'librarySearch') return await input.librarySearch.tryExecute(transport) ?? failure('capability_unsupported')
     if (lane === 'media' || lane === 'export') return await input.phase4.tryExecuteRead(transport, signal) ?? failure('capability_unsupported')
     if (lane === 'generation') {
@@ -362,7 +448,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
     return failure('capability_unsupported')
   }
 
-  async function execute(call: RuntimeToolCall, signal: AbortSignal): Promise<RuntimeToolDecision> {
+  async function execute(call: RuntimeToolCall, signal: AbortSignal, onProgress?: (note: string) => void): Promise<RuntimeToolDecision> {
     if (disposed || signal.aborted) return failure('capability_cancelled')
     const spec = byName.get(call.toolName)
     if (!spec) return failure('capability_unsupported')
@@ -376,7 +462,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
     // 不再是这里按 `internalGroup` 手写的分支树。`origin/main` 那棵树里的 `production` 一支随
     // 37 个内部名一起退役（v2 的声明里没有 `production` 组）；生成面不在时的那句相由
     // `generationSurfaceUnavailable()` 说（#785 的 owner），在 `executeRead` 里。
-    if (contract.effect === 'read') return executeRead(normalizedCall, signal)
+    if (contract.effect === 'read') return executeRead(normalizedCall, signal, onProgress)
     const entry = pending.get(call.toolCallId)
     if (!entry?.approved || entry.call.toolName !== normalizedCall.toolName
       || JSON.stringify(entry.call.args) !== JSON.stringify(normalizedCall.args)) return failure('capability_authority_invalid')
@@ -397,17 +483,23 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       if (result.ok && resolvedModels?.length && result.result && typeof result.result === 'object') {
         result = { ...result, result: { ...(result.result as Record<string, unknown>), modelNamesResolved: resolvedModels } }
       }
+    } else if (prepared.kind === 'seenFirst') {
+      result = { ok: true, result: showFirst(prepared.now) }
     } else {
       if (approved === true) return failure('capability_authority_invalid')
       switch (prepared.kind) {
         case 'timeline':
           input.memory.startTurn(approved.turnId)
           result = await input.timelineWrite.execute(prepared.value, approved, signal)
+          if (result.ok && prepared.additions && !signal.aborted) {
+            offerAddedTimelineTexts(prepared.additions, prepared.value.invocation.input, result.result)
+          }
+          if (result.ok && prepared.writes) input.memory.written(prepared.writes)
           if (!result.ok) input.memory.refused(result, prepared.value.invocation.input)
           // 他中途动过：没落，把现在的时间轴一起交回去。读不到就照原样拒，也不算看过。
           if (!result.ok && result.code === 'stale_revision') {
             const now = await readNow(call.toolCallId, signal)
-            if (now?.ok) result = { ok: false, code: 'timeline_edited_since_seen', now: input.memory.show(now.result) }
+            if (now?.ok) result = { ok: false, code: 'timeline_edited_since_seen', now: input.memory.show(now.result, call.toolCallId) }
           }
           break
         case 'canvas': result = await input.canvasWrite.execute(prepared.value, approved, signal); break

@@ -1,9 +1,8 @@
 // 拖入 / 连线 → 参考 的**纯**路由逻辑（无 React / 无 store / 无 toast，可单测）。
 // 职责：把「拖进来的东西的类型(image/video/audio)」映射出来，并按「放进去之后」现算的方式（modeForInputs）
 // 找到落哪一格、放不放得下（planNodeReferenceAdd）。写入由 nodeAssetWrite 经 appendArchetypeArrayValue 单源完成。
-import type { GenerationCanvasNode, GenerationNodeKind } from './generationCanvasTypes'
+import type { GenerationCanvasNode } from './generationCanvasTypes'
 import { mediaKindFromExtension } from '../../../../electron/assets/mediaTypes'
-import { isImageLikeGenerationNodeKind, isVideoLikeGenerationNodeKind } from './generationNodeKinds'
 import {
   type ArchetypeArraySlot,
   archetypeModeArraySlots,
@@ -12,6 +11,7 @@ import {
   type ModeGraph,
 } from '../nodes/controls/archetypeMeta'
 import { genericReferenceLayout, nodeReferenceArm, type ReferenceLayout } from '../runner/nodeReferenceLayout'
+import { resolveMentionReference } from './canvasReferenceConnection'
 import { isImageUploadSlot, REFERENCE_LIST_KEY } from '../nodes/controls/referenceList'
 import { translateModelDisplayText } from '../../../i18n/modelDisplayText'
 
@@ -47,13 +47,6 @@ const WORKSPACE_KIND: Record<string, AssetDropKind> = { image: 'image', video: '
 /** 项目文件树拖拽 payload.kind → 资产类型（其余字符串视为不可放）。 */
 export function dropKindFromWorkspaceKind(kind: string | undefined | null): AssetDropKind | null {
   return (kind && WORKSPACE_KIND[kind]) || null
-}
-
-/** 画布节点种类 → 该节点产物的资产类型（连线为参考时判断 source 是什么）。 */
-export function dropKindFromNodeKind(kind: GenerationNodeKind): AssetDropKind | null {
-  if (isVideoLikeGenerationNodeKind(kind)) return 'video'
-  if (isImageLikeGenerationNodeKind(kind)) return 'image'
-  return null
 }
 
 const DROP_KINDS: readonly AssetDropKind[] = ['image', 'video', 'audio']
@@ -103,6 +96,18 @@ export function addableReferenceKinds(node: NodeLike, graph: ModeGraph): AssetDr
     const plan = planNodeReferenceAdd(node, graph, kind)
     return Boolean(plan?.slot && plan.fits)
   })
+}
+
+/**
+ * 点 + 开的是不是打 @ 那张列表：原来 + 放得进的每一类，@ 都收得下才是（放满了也算，字里还能叫已经放着的）。
+ * 只有首尾帧格、只认工作流参数的卡，@ 落不进图，+ 在那儿照旧开挑图窗。
+ */
+export function plusOpensMentions(node: GenerationCanvasNode, graph: ModeGraph): boolean {
+  const takes = (kind: AssetDropKind) => {
+    const plan = resolveMentionReference(node, graph.nodes, graph.edges, kind)
+    return plan.ok || plan.reason === 'full'
+  }
+  return DROP_KINDS.some(takes) && addableReferenceKinds(node, graph).every(takes)
 }
 
 /**

@@ -20,8 +20,13 @@ import { generationFailureActions } from '../../../observability/generationFailu
 import { offersPaidRerun } from '../../../../../electron/shared/generationFailureCopy'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import { PRICED_SHOT } from './storyboardLandingTestUtils'
 
 const calls = vi.hoisted(() => ({ execute: vi.fn(), disk: new Map<string, unknown>(), consent: vi.fn(), unknown: vi.fn(), release: vi.fn(async (_input: { runRecordId: string }) => undefined), withdraw: vi.fn(), notify: vi.fn() }))
+vi.mock('../../../generationCanvas/runner/approvedCanvasRequest', async importOriginal => ({
+  ...await importOriginal<typeof import('../../../generationCanvas/runner/approvedCanvasRequest')>(),
+  ...(await import('../../../generationCanvas/runner/approvedCanvasRequestTestUtils')).approvalsForTest,
+}))
 vi.mock('../../../../desktop/bridge', () => ({ getDesktopBridge: () => ({ projects: { applyCanvasNodePatch: vi.fn(async () => ({ applied: true })) } }) }))
 vi.mock('../../../library/localProjectStore', () => ({
   readLocalProjectAsync: async (id: string) => structuredClone(calls.disk.get(id) ?? null),
@@ -34,14 +39,15 @@ vi.mock('../../../../config/useModelOptions', () => ({ preloadModelOptions: vi.f
 vi.mock('../../../../ui/notificationPolicy', async original => ({ ...await original<typeof import('../../../../ui/notificationPolicy')>(), notify: calls.notify }))
 vi.mock('../../../generationCanvas/agent/availableModels', async importOriginal => ({
   ...await importOriginal<typeof import('../../../generationCanvas/agent/availableModels')>(),
-  resolveStoryboardImageDefault: async () => ({}), resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: vi.fn(async () => []),
+  resolveStoryboardImageDefault: async () => ({}), resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: vi.fn(async () => (await import('./storyboardLandingTestUtils')).pricedCatalog()),
 }))
 vi.mock('../../../generationCanvas/agent/applyCanvasToolCall', () => ({
-  applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; prompt?: string; storyboardKeyframe?: boolean; metadata?: Record<string, unknown> }[] }, gesture?: CanvasGestureContext) => {
+  applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; kind?: string; prompt?: string }[] }, gesture?: CanvasGestureContext) => {
+    const { landedMeta } = await import('./storyboardLandingTestUtils')
     const write = () => {
       const clientIdToNodeId: Record<string, string> = {}
       for (const node of args.nodes) {
-        clientIdToNodeId[node.clientId] = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: node.prompt ?? 'fixture', meta: { ...node.metadata, ...(node.storyboardKeyframe ? { storyboardKeyframe: true } : {}) } }).id
+        clientIdToNodeId[node.clientId] = useGenerationCanvasStore.getState().addNode({ kind: node.kind === 'video' ? 'video' : 'image', prompt: node.prompt ?? 'fixture', meta: landedMeta(node) }).id
       }
       return { clientIdToNodeId }
     }
@@ -57,6 +63,8 @@ const plan = (shots = 2): StoryboardPlan => ({
   title: 'Lock', anchors: [{ id: 'actor', name: 'Actor', kind: 'character', carrier: 'visual', description: 'Actor' }],
   shots: Array.from({ length: shots }, (_, i) => i + 1).map(index => ({ index, shotId: `shot-${index}`, shotKind: 'image' as const, durationSec: 2, anchorIds: ['actor'], prompt: `Actor walks ${index}` })),
 })
+/** 镜头带着真模型：卡上有问价单，才看得出后来换了清晰度。 */
+const priced = (shots = 2): StoryboardPlan => { const base = plan(shots); return { ...base, shots: base.shots.map(shot => ({ ...shot, ...PRICED_SHOT })) } }
 const store = () => useGenerationCanvasStore.getState()
 const nodes = () => store().nodes
 const nodeOfShot = (shotId: string) => nodes().find(node => node.meta?.shotId === shotId && !node.meta?.storyboardKeyframe) as GenerationCanvasNode
@@ -73,6 +81,9 @@ const confirmCards: Array<{ title?: string; planRows?: Array<{ id?: string; chec
 const failures: unknown[] = []
 beforeEach(async () => {
   vi.clearAllMocks()
+  // 上一条用例没用完的「下一次就这么答」不许漏进来：clearAllMocks 不清那条队。
+  vi.mocked(listAvailableModelsForAgent).mockReset()
+  vi.mocked(preloadModelOptions).mockReset()
   confirmCards.length = 0
   failures.length = 0
   calls.unknown.mockReset().mockResolvedValue([])
@@ -123,14 +134,14 @@ const heldCards = (autoFirst = 0) => {
   useSpendConfirmStore.setState({ requestConfirm: (request: never) => { confirmCards.push(request); seen += 1; if (seen <= autoFirst) return Promise.resolve(true); return new Promise<boolean>(resolve => { pending.push(resolve) }) } } as never)
   return pending
 }
-const priceChange = (shotId: string, resolution = '4k') => { const latest = readCurrentPlan(); useWorkbenchStore.getState().setStoryboardPlan({ ...latest, shots: latest.shots.map(shot => shot.shotId === shotId ? { ...shot, params: { resolution } } : shot) }, 'doc', 'design') }
+const priceChange = (shotId: string, resolution = '4K') => { const latest = readCurrentPlan(); useWorkbenchStore.getState().setStoryboardPlan({ ...latest, shots: latest.shots.map(shot => shot.shotId === shotId ? { ...shot, params: { resolution } } : shot) }, 'doc', 'design') }
 const notified = () => calls.notify.mock.calls.map(([input]) => ({ reason: input.reason, type: input.type, message: input.message, actionLabel: input.actionLabel }))
 
 describe('二-1 带关键帧的镜', () => {
   const videoPlan = () => { const current = plan(); current.shots[1] = { ...current.shots[1], shotKind: 'video', keyframe: { enabled: true } }; return current }
   it('T1a 关键帧早已出图：批量只发主节点一次，关键帧 0 次', async () => {
     const current = videoPlan(); seed(current)
-    const main = addShot('shot-2'), key = addShot('shot-2', { storyboardKeyframe: true })
+    const main = addShot('shot-2', {}, 'video'), key = addShot('shot-2', { storyboardKeyframe: true })
     store().appendNodeRun(key.id, { id: 'key-run', status: 'success' }); store().addNodeResult(key.id, imageResult('key'))
     const keyResult = nodes().find(n => n.id === key.id)!.result?.id
     const release = holdAnchors(), batch = editor(current).runBatch()
@@ -141,7 +152,7 @@ describe('二-1 带关键帧的镜', () => {
   })
   it('T1b 关键帧没出过图：先关键帧、后主节点，各一次', async () => {
     const current = videoPlan(); seed(current)
-    const main = addShot('shot-2'), key = addShot('shot-2', { storyboardKeyframe: true })
+    const main = addShot('shot-2', {}, 'video'), key = addShot('shot-2', { storyboardKeyframe: true })
     useGenerationCanvasStore.setState(state => ({ edges: [...state.edges, { id: 'kf-edge', source: key.id, target: main.id } as never] }))
     const release = holdAnchors(), batch = editor(current).runBatch()
     await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
@@ -152,7 +163,7 @@ describe('二-1 带关键帧的镜', () => {
   })
   it('T1c 关键帧失败后整批再跑：关键帧重发，主节点也发', async () => {
     const current = videoPlan(); seed(current)
-    const main = addShot('shot-2'), key = addShot('shot-2', { storyboardKeyframe: true })
+    const main = addShot('shot-2', {}, 'video'), key = addShot('shot-2', { storyboardKeyframe: true })
     store().appendNodeRun(key.id, { id: 'key-failed', status: 'error' }); store().setNodeStatus(key.id, 'error', 'HTTP 500')
     const release = holdAnchors(), batch = editor(current).runBatch()
     await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
@@ -172,7 +183,7 @@ describe('二-1 带关键帧的镜', () => {
   })
   it('H-B 主节点失败 + 关键帧可找回：行进卡、卡上有它，然后被过滤（有没有提示）', async () => {
     const current = videoPlan(); seed(current)
-    const main = addShot('shot-2'), key = addShot('shot-2', { storyboardKeyframe: true })
+    const main = addShot('shot-2', {}, 'video'), key = addShot('shot-2', { storyboardKeyframe: true })
     store().appendNodeRun(main.id, { id: 'main-failed', status: 'error' }); store().setNodeStatus(main.id, 'error', 'HTTP 500')
     store().appendNodeRun(key.id, { id: 'key-rec', status: 'running', taskId: 'old' }); store().setNodeStatus(key.id, 'recoverable', 'late')
     const row = rowsOf(current).find(r => r.shot.shotId === 'shot-2')!
@@ -227,15 +238,16 @@ describe('二-3 记 run 号在第一张卡关闭之后', () => {
     expect(sends('shot-2')).toBe(1)
   })
   it('T2b 第二张卡开着，这一镜单发并跑完：确认后不得再发', async () => {
-    const current = plan(3); seed(current)
+    const current = priced(3); seed(current)
     const cards = heldCards(1)
     const release = holdAnchors()
-    const ui = editor(current), batch = ui.runBatch()
+    const batch = editor(current).runBatch()
     await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
     priceChange('shot-1')
     release()
     await vi.waitFor(() => expect(cards.length).toBe(1))
-    await ui.clickRow('shot-2')
+    // 参考图出好以后方案里多了引用，编辑器上那一行也跟着新了。
+    await editor(readCurrentPlan()).clickRow('shot-2')
     expect(sends('shot-2')).toBe(1)
     const rowsOnCard = confirmCards[1].planRows?.map(row => ({ id: row.id, checked: row.checked }))
     cards[0](true); await batch; await quiet()
@@ -270,15 +282,39 @@ describe('二-3 记 run 号在第一张卡关闭之后', () => {
   })
 })
 
+describe('点过头以后变了', () => {
+  it.each([[true, 1], [false, 0]] as const)('只剩一镜要发、参考图出图的工夫里换了清晰度：照新价再弹一张能勾的卡，答 %s 就发 %i 次', async (answer, sent) => {
+    const current = priced(1); seed(current)
+    const cards = heldCards(1)
+    const release = holdAnchors(), batch = editor(current).runBatch()
+    await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
+    priceChange('shot-1')
+    release()
+    await vi.waitFor(() => expect(cards.length).toBe(1))
+    expect(confirmCards[1].planRows?.map(row => ({ id: row.id, checked: row.checked }))).toEqual([{ id: nodeOfShot('shot-1').id, checked: true }])
+    cards[0](answer); await batch; await quiet()
+    expect(sends('shot-1')).toBe(sent)
+    expect(calls.consent).toHaveBeenCalledTimes(1 + sent)
+  })
+  it('什么都没改：从头到尾一张卡，两镜各发一次', async () => {
+    const current = priced(); seed(current)
+    const release = holdAnchors(), batch = editor(current).runBatch()
+    await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
+    release(); await batch; await quiet()
+    expect(confirmCards).toHaveLength(1)
+    expect([sends('shot-1'), sends('shot-2')]).toEqual([1, 1])
+  })
+})
+
 describe('二-4 全部被单独发过', () => {
   const allTaken = async (spendChanged: boolean, viaAgent: boolean) => {
-    const current = plan(); seed(current)
+    const current = spendChanged ? priced() : plan(); seed(current)
     const release = holdAnchors()
     const onConsented = vi.fn()
     let batch: Promise<unknown>
     const ui = editor(current)
     if (viaAgent) {
-      const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: current.shots.map(s => s.shotId!), readPlan: async () => readCurrentPlan(), writePlan: next => useWorkbenchStore.getState().setStoryboardPlan(next, 'doc', 'design') })
+      const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: current.shots.map(s => s.shotId!), readPlan: async () => readCurrentPlan(), editPlan: edit => useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'doc', designId: 'design' }, edit)?.plan ?? null })
       batch = runStoryboardBatch({ initiator: 'agent', documentId: 'doc', designId: 'design', plan: current, actionGuard: guard, assertCurrent: () => guard.assertCurrent(), assertAuthorCurrent: guard.assertAuthorCurrent }, rowsOf(current), undefined, onConsented)
     } else batch = runStoryboardAction({ projectId: 'project-a', documentId: 'doc', designId: 'design', plan: current, activeKeys: new Set(), onPendingChange: () => undefined, onStart: () => undefined, onFailure: (error: unknown) => { failures.push(String(error)) }, unavailable: (): never => { throw new Error('unavailable') }, shotIds: current.shots.map(s => s.shotId!), actionKey: 'table', action: context => runStoryboardBatch(context, rowsOf(current)) })
     await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
@@ -317,10 +353,16 @@ describe('二-5 过滤之后到入队之间的缝', () => {
     seed(current)
     const catalog = deferred(), upload = deferred()
     const model = { label: 'Seedance', value: 'seedance-2-5', vendor: 'kie', kind: 'video' as const }
-    vi.mocked(preloadModelOptions).mockResolvedValueOnce([]).mockResolvedValueOnce([model])
-    // Pause either before the batch reaches the last row, or inside that row's async projection.
-    if (pausedShot === 'shot-2') vi.mocked(listAvailableModelsForAgent).mockResolvedValueOnce([])
-    vi.mocked(listAvailableModelsForAgent).mockImplementationOnce(async () => { await catalog.promise; return [] })
+    // 报价也读一次目录；这里停的是点了确认之后、写回镜头节点的那一次。
+    useSpendConfirmStore.setState({ requestConfirm: async (request: never) => {
+      confirmCards.push(request)
+      vi.mocked(listAvailableModelsForAgent).mockClear()
+      vi.mocked(preloadModelOptions).mockResolvedValueOnce([]).mockResolvedValueOnce([model])
+      // Pause either before the batch reaches the last row, or inside that row's async projection.
+      if (pausedShot === 'shot-2') vi.mocked(listAvailableModelsForAgent).mockResolvedValueOnce([])
+      vi.mocked(listAvailableModelsForAgent).mockImplementationOnce(async () => { await catalog.promise; return [] })
+      return true
+    } } as never)
     calls.execute.mockImplementation(async (node: GenerationCanvasNode) => {
       if (node.meta?.shotId === 'shot-2') await upload.promise
       return imageRun(node.id)
@@ -332,7 +374,7 @@ describe('二-5 过滤之后到入队之间的缝', () => {
       const refreshed = readCurrentPlan()
       const reference = assetNode().result!.url
       expect(refreshed.shots[1].referenceBindings?.image_ref?.[0]?.url).toBe(reference)
-      const mode = modelLoaded ? resolveShotArchetypeMode(model, refreshed.shots[1].modeId)!.mode : null
+      const mode = modelLoaded ? resolveShotArchetypeMode(model, refreshed.shots[1])!.mode : null
       await new Promise(resolve => setTimeout(resolve, 0))
       click = editor(refreshed).clickRow('shot-2', mode)
       await vi.waitFor(() => expect(sends('shot-2')).toBe(1))
@@ -516,8 +558,8 @@ describe('A11 第二张卡', () => {
     expect(sends('shot-2')).toBe(1)
   })
   it('H-D3 Agent 发起的一镜整批：Agent 判据下有第二张卡（对照）', async () => {
-    const current = plan(1); seed(current)
-    const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: ['shot-1'], readPlan: async () => readCurrentPlan(), writePlan: next => useWorkbenchStore.getState().setStoryboardPlan(next, 'doc', 'design') })
+    const current = priced(1); seed(current)
+    const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: ['shot-1'], readPlan: async () => readCurrentPlan(), editPlan: edit => useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'doc', designId: 'design' }, edit)?.plan ?? null })
     const release = holdAnchors()
     const batch = runStoryboardBatch({ initiator: 'agent', documentId: 'doc', designId: 'design', plan: current, actionGuard: guard, assertCurrent: () => guard.assertCurrent(), assertAuthorCurrent: guard.assertAuthorCurrent }, rowsOf(current))
     await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))

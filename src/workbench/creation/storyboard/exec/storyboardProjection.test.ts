@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { projectShotNode, projectStoryboardDesign } from './storyboardProjection'
 import type { StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
-import { ASPECT_EXPLICIT_META_KEY } from '../../../generationCanvas/nodes/aspectExplicit'
+import { ASPECT_EXPLICIT_META_KEY } from '../../../../../electron/shared/canvas/aspectExplicit'
 
 /**
  * 写回节点这一条路（改了分镜表 → 把行投影进已存在的画布节点）与落画布建节点是
@@ -99,6 +99,44 @@ describe('projectShotNode · 分镜写回的画幅记「明确选过」', () => 
     expect(written.size).toBe('1080P')
     expect(written[ASPECT_EXPLICIT_META_KEY]).toBeUndefined()
   })
+})
+
+it('keeps the finished image intact while video is runnable and rebinds it on return', async () => {
+  const { useGenerationCanvasStore } = await import('../../../generationCanvas/store/generationCanvasStore')
+  const { existingRowBindings } = await import('./storyboardRowDrafts')
+  const { deriveShotRowExec } = await import('./storyboardRowStatus')
+  const { previewStoryboardPatchShots } = await import('../../../generationCanvas/agent/storyboardPatchShots')
+  const image: GenerationCanvasNode = {
+    ...nodeOf(),
+    kind: 'image',
+    prompt: '原图',
+    meta: { storyboardDesignId: 'run', shotId: 'shot-1' },
+    result: { id: 'still', type: 'image', url: 'nomi-local://still.png', createdAt: 1 },
+  }
+  const canvas = useGenerationCanvasStore.getState
+  canvas().restoreSnapshot({ nodes: [image], edges: [], groups: [] })
+  const before = structuredClone(canvas().nodes)
+  const initial: StoryboardPlan = { ...planOf(), shots: [{ ...planOf().shots[0], shotKind: 'image' }] }
+  function switchTo(plan: StoryboardPlan, shotKind: 'image' | 'video') {
+    return previewStoryboardPatchShots(plan, {
+      operation: 'patch_shots',
+      select: { kind: 'all' },
+      patch: { shotKind },
+    }).nextPlan
+  }
+  function row(plan: StoryboardPlan) {
+    const ctx = { plan, designId: 'run', documentId: 'doc' }
+    const shot = plan.shots[0]
+    const binding = existingRowBindings(ctx, shot)
+    const exec = deriveShotRowExec({ ...ctx, shot, nodes: canvas().nodes, mode: null })
+    return { id: binding.shotNode?.id, status: exec.status }
+  }
+  expect(row(initial)).toEqual({ id: image.id, status: 'done' })
+  const video = switchTo(initial, 'video')
+  projectStoryboardDesign({ id: 'run', plan: video }, canvas())
+  expect(canvas().nodes).toEqual(before)
+  expect(row(video)).toEqual({ id: undefined, status: 'ready' })
+  expect(row(switchTo(video, 'image'))).toEqual({ id: image.id, status: 'done' })
 })
 
 it('projects saved author edits into existing bound nodes only, retaining canvas overrides', async () => {

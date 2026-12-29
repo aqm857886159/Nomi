@@ -23,7 +23,7 @@ metadata:
         url: https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-style-otomo-wright/SKILL.md
         revision: 7a072f12d4e35d1bf341403d942e5c0c702e6c7b
         author: Nomi contributors
-        changes: Nomi adds library presentation metadata; the skill body is unchanged.
+        changes: Nomi adds library presentation metadata and aligns audio-in-prompt routing with director-sound.
         evidence:
         - https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-style-otomo-wright/SKILL.md
       preview:
@@ -42,7 +42,7 @@ license: AGPL-3.0-only
 
 **怎么在 Nomi 用**：
 - **运镜** → 写进镜头 `prompt`（推/拉/摇/跟 + 动作演进 + 节奏感），经应用内 Seedance / 可灵等视频模型生成。
-- **剪辑节奏 / 声画卡点** → 属**后期剪辑**，是你在 Nomi 时间轴上排片、卡切点的参考。⚠️ 视频模型的 `prompt` **不含音频**，别把 BPM / 音乐 / 声效写进画面提示词——那些只在你剪辑时用。
+- **剪辑节奏 / 声画卡点** → 属**后期剪辑**，是你在 Nomi 时间轴上排片、卡切点的参考。BGM 旋律与剪辑 BPM 卡点留给后期时间轴，不写进单镜画面提示词；台词与动作拟音是否写入提示词按所选模型是否支持原生音频分流（见 `director-sound`）。
 
 ---
 

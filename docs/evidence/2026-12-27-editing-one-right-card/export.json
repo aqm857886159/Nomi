@@ -1,0 +1,10 @@
+{
+  "what": "真项目 13 镜，两种画幅都勾上，点一次「导出 MP4」，按顺序导出两个文件",
+  "build": "cdb6356099",
+  "machine": "macOS, Apple silicon",
+  "files": [
+    { "aspect": "9:16", "width": 1080, "height": 1920, "fps": 30, "seconds": 57.03, "video": "h264", "audio": "aac, 2 channels" },
+    { "aspect": "16:9", "width": 1920, "height": 1080, "fps": 30, "seconds": 57.03, "video": "h264", "audio": "aac, 2 channels" }
+  ],
+  "readBy": "ffprobe"
+}

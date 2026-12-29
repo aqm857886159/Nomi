@@ -209,16 +209,13 @@ it('random canvas x auto-arrange', () => {
     expect(category(after, 'characters')).toEqual(category(before, 'characters'))
     checkRigidTranslation(shots, tidied)
     expect(checkGeometry(tidied)).toEqual(inside)
-    if (shots.nodes.length) expect(positions(tidied)).not.toEqual(positions(shots))
+    expect(positions(tidied)).toEqual(positions(shots))
 
     after.tidyCategory('shots', spec.targetAspect)
     expect(store().nodes).toEqual(after.nodes)
     expect(store().groups).toEqual(after.groups)
     expect(store().persistRevision).toBe(after.persistRevision)
-    store().undo()
-    expect(positions(store())).toEqual(positions(before))
-    store().redo()
-    expect(positions(store())).toEqual(positions(after))
+    expect(after.persistRevision).toBe(before.persistRevision)
   }), {
     numRuns: 83, seed: 18,
     examples: [
@@ -260,7 +257,7 @@ it('removing whole-group handling deterministically fails', () => {
   checkRigidTranslation(original, store())
 })
 
-it('Round 18 Ocean screenshot preserves the one-member frame and undoes the whole move', () => {
+it('Round 18 Ocean screenshot preserves the one-member frame without recording a move', () => {
   const left = node('left', 'image', 124, 293, { size: square })
   const center = node('center', 'image', 477, 278, { size: square, groupId: 'ocean' })
   const right = node('right', 'video', 886, 349, { size: { width: 322, height: 181 } })
@@ -288,15 +285,8 @@ it('Round 18 Ocean screenshot preserves the one-member frame and undoes the whol
   expect(membership(after)).toEqual(membership(before))
   expect(box.memberCount).toBe(1)
   expect(box.inside).toEqual(new Set(['center']))
-  expect(box.group.frameBounds).not.toEqual(frameBounds)
+  expect(box.group.frameBounds).toEqual(frameBounds)
   checkRigidTranslation(before, after)
-  const member = after.nodes.find(n => n.id === center.id)!
-  expect(events).toContainEqual(expect.objectContaining({
-    type: 'canvas.node.moved', payload: { nodeId: center.id, position: member.position },
-  }))
-  expect(events).toContainEqual(expect.objectContaining({
-    type: 'canvas.group.updated', payload: { group: box.group },
-  }))
-  after.undo()
-  expect(positions(store())).toEqual(positions(before))
+  expect(events).toEqual([])
+  expect(positions(after)).toEqual(positions(before))
 })

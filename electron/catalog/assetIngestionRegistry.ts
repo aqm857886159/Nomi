@@ -143,13 +143,34 @@ export const TMPFILES_INGESTION: AssetIngestion = {
   ttlSeconds: 60 * 60,
 };
 
+/** 第三方公共图床的全部名单，按先后试。加一家、换一家只改这里：域名他没点过头的，设置里的「允许」会自己失效，等他再点一次。 */
+const PUBLIC_HOSTS = [TMPFILES_INGESTION, LITTERBOX_INGESTION];
+export const PUBLIC_HOST_DOMAINS: readonly string[] = PUBLIC_HOSTS.flatMap((host) => "endpoint" in host ? [new URL(host.endpoint).hostname] : []);
+
+/** 「允许」开始记域名之前，名单上仅有的两家：老资料没记域名的，按同意过这两家算。这是历史事实，名单以后怎么换都不改这一行。 */
+export const PUBLIC_HOST_DOMAINS_BEFORE_KEPT: readonly string[] = ["tmpfiles.org", "litterbox.catbox.moe"];
+
 export const ANON_UPLOAD_CHAIN: AssetIngestion = {
   strategy: "anon-chain",
-  chain: [TMPFILES_INGESTION, LITTERBOX_INGESTION],
+  chain: PUBLIC_HOSTS,
   accepts: ["image", "video", "audio"],
   visibility: "public-anonymous",
   ttlSeconds: 60 * 60,
 };
+
+/**
+ * 取不回自己文件的服务商 → 它的文件域名。这些链接从用户电脑上打得开，在它自己机房里却解析成内网地址、被它的安全规则拒掉
+ * （秘塔真跑原话「media URL cannot access a private address」；官方文档让自家出的图走图片本体或文件编号）。
+ */
+const OWN_FILES_UNREACHABLE: Readonly<Record<string, string>> = { metaso: "metaso.cn" };
+
+/** 这条链接是目标服务商自己的文件，而它取不回来：不能原样递回去。 */
+export function isUnreachableOwnFile(vendorKey: string, link: string): boolean {
+  const domain = OWN_FILES_UNREACHABLE[vendorKey];
+  if (!domain || !URL.canParse(link)) return false;
+  const { hostname } = new URL(link);
+  return hostname === domain || hostname.endsWith(`.${domain}`);
+}
 
 /** 取某 vendor 的主吞入策略：优先持久化声明，回退 curated 注册表。 */
 export function resolveAssetIngestion(vendor: { key?: string; assetIngestion?: AssetIngestion; baseUrlHint?: string | null } | null | undefined): AssetIngestion | null {

@@ -9,7 +9,7 @@ import {
 } from "./productionRunRepository";
 import { productionRunPaths } from "./productionRunPaths";
 import { createProductionRunLock } from "./productionRunLock";
-import { markCanvasRunOpen } from "./canvasShotRunIndex";
+import { markCanvasRunOpen, openCanvasRuns } from "./canvasShotRunIndex";
 
 let root = "";
 
@@ -703,6 +703,24 @@ describe('K3 trusted absence boundary', () => {
 
   it('reserves null for absent durable records', () => {
     expect(repository().read('project-1', 'never-created')).toBeNull();
+    fs.mkdirSync(productionRunPaths(root, 'empty').dir, { recursive: true });
+    expect(repository().read('project-1', 'empty')).toBeNull();
+  });
+
+  it('rejects a file occupying the Run directory even when both child reads report ENOENT', () => {
+    const paths = productionRunPaths(root, 'run-blocked');
+    fs.mkdirSync(path.dirname(paths.dir), { recursive: true });
+    fs.writeFileSync(paths.dir, 'preserve this record');
+    // Exercise the Windows child lookup result on every host. The parent and its bytes are real.
+    const realRead = fs.readFileSync;
+    const spy = vi.spyOn(fs, 'readFileSync').mockImplementation((...args: Parameters<typeof fs.readFileSync>) => {
+      if (args[0] === paths.events || args[0] === paths.snapshot) throw Object.assign(new Error('missing child'), { code: 'ENOENT' });
+      return realRead(...args);
+    });
+    try {
+      expect(() => repository().read('project-1', 'run-blocked')).toThrow('Production run storage read failed');
+    } finally { spy.mockRestore(); }
+    expect(fs.readFileSync(paths.dir, 'utf8')).toBe('preserve this record');
   });
 
   it('does not classify an existing empty event log as an absent Run', () => {
@@ -722,4 +740,34 @@ describe('K3 trusted absence boundary', () => {
     try {
       expect(() => repository().read('project-1', 'run-unreadable')).toThrow('Production run storage read failed');
     } finally { spy.mockRestore(); }
+  });
+
+  it('listRuns stays fail-closed on a corrupt canvas open index while listRunsForRecovery isolates it', () => {
+    const created = createRun();
+    const openPath = path.join(root, '.nomi', 'canvas-runs', 'open');
+    fs.mkdirSync(path.dirname(openPath), { recursive: true });
+    fs.writeFileSync(openPath, 'not-a-directory', 'utf8');
+    expect(() => openCanvasRuns(root)).toThrow();
+    expect(() => repository().listRuns('project-1')).toThrow();
+    expect(repository().listRunsForRecovery('project-1').map((run) => run.runId)).toEqual([created.runId]);
+  });
+
+  it('listRuns stays fail-closed on a corrupt open canvas run entry while listRunsForRecovery isolates it', () => {
+    const repo = repository();
+    const created = createRun();
+    const corruptId = 'canvas-corrupt';
+    const goodId = 'canvas-good';
+    markCanvasRunOpen(root, corruptId, 'node-bad');
+    const corruptPaths = productionRunPaths(root, corruptId);
+    fs.mkdirSync(corruptPaths.dir, { recursive: true });
+    fs.writeFileSync(corruptPaths.snapshot, '{corrupt', 'utf8');
+    markCanvasRunOpen(root, goodId, 'node-good');
+    repo.createGenerationDraft({ projectId: 'project-1', operationId: goodId, origin: { host: 'nomi' }, candidate: generationCandidate() });
+    repo.execute('project-1', goodId, {
+      type: 'job.add', expectedRevision: 0, commandId: 'add-unknown', issuedAt: '2026-08-08T08:00:00.000Z',
+      payload: { job: { jobId: 'job-good', status: 'submission_unknown' } },
+    });
+    expect(() => repo.read('project-1', corruptId)).toThrow();
+    expect(() => repo.listRuns('project-1')).toThrow();
+    expect(repo.listRunsForRecovery('project-1').map((run) => run.runId).sort()).toEqual([goodId, created.runId].sort());
   });

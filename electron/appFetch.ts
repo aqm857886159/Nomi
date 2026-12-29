@@ -28,7 +28,7 @@ export const appFetch: typeof globalThis.fetch = async (input, init) => {
       ? new NativeRequest(guardedTarget, input)
       : guardedTarget;
   const suppliedDispatcher = (init as RequestInit & { dispatcher?: Dispatcher } | undefined)?.dispatcher;
-  const dispatcher = suppliedDispatcher ?? await getAppDispatcher(signal ?? undefined, guardedTarget);
+  const dispatcher = await getAppDispatcher(signal ?? undefined, guardedTarget, suppliedDispatcher);
   const options: RequestInit & { dispatcher: Dispatcher } = { ...withCredentialRedirectPolicy(guardedInput, init), dispatcher };
   // 从这一行起请求可能离开本机：记进当前付费派发的那本账（不在派发里就不记）。上面取路由失败时请求还没交出去，
   // 所以排在它后面。「哪些请求不可能花钱」与「连上之前就失败」的判据都住 outboundDispatchEvidence.ts。

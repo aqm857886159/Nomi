@@ -13,7 +13,7 @@ import { requireCapabilityProjectId } from '../../capability/capabilityProjectBi
 import { capabilityOfAdoptedNode, trackTimelineAdopted } from '../../adoption/adoptGenerationNode'
 import { createWorkbenchAdoptionPorts, readWorkbenchTimeline, readWorkbenchTimelineSnapshot } from '../../adoption/adoptionStorePorts'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { withFilmShape } from '../timelineCommit'
+import { isLookingBack, withFilmShape } from '../timelineCommit'
 import {
   applyTimelineOperations,
   editTimeline,
@@ -22,21 +22,30 @@ import {
   validateTimeline,
   type TimelineEditResult,
 } from '../kernel/timelineKernel'
+import { viewedAspect } from '../composition'
 import { computeTimelineDuration } from '../timelineMath'
 import type { TimelineClip, TimelineState, TimelineTextClip } from '../timelineTypes'
+import type { PreviewAspectRatio } from '../../workbenchTypes'
+import { layerOf } from '../kernel/timelineClips'
 import { byStart, type Span } from '../kernel/timelineGeometry'
-import { resolveClipFraming } from '../clipFraming'
+import { LANE_MODEL_OUTPUT_MAX_BYTES } from '../../../../electron/shared/agentLane/laneContracts'
+import { isDefaultFraming, resolveClipFraming } from '../clipFraming'
 import { isFramableClip } from '../framingTarget'
-import { resolveOverlayTransform } from '../textLayout'
+import { isPortrait } from '../kernel/timelineReading'
+import { DEFAULT_TEXT_POSITION, resolveOverlayTransform } from '../textLayout'
 import { DEFAULT_TEXT_FONT_ID, normalizeTextFontId } from '../textFonts'
-import { resolveClipAudio } from '../clipAudio'
+import { isDefaultClipAudio, resolveClipAudio } from '../clipAudio'
 import { liveTimelineAgentStep, rememberTimelineAgentEdit } from './timelineAgentEdits'
+import { goBackToCut } from '../versions/goBackToCut'
+import { openVersionKeeper } from '../versions/timelineVersionKeeper'
+import { useTimelineVersionStore } from '../versions/timelineVersionStore'
 import { landingFrame } from './timelinePlanPreview'
 import { changesOf, type TimelineAgentUndoMetadata } from '../../history/historyMiddleware'
 import { runProposalUndoByChangeId } from '../../generationCanvas/agent/proposalUndo'
 import { planStoryboardTimeline } from '../../generationCanvas/agent/storyboardTimelinePlan'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import type { TimelineDiagnostic } from '../kernel/timelineInspect'
+import { readImageAspectRatio, readVideoMetadata } from '../../../media/videoDurationProbe'
 import { resolveTimelinePlan, type ResolvedTimelinePlan } from './resolveTimelinePlan'
 import { timelineNotes, timelineReceipt } from './timelineReceipt'
 
@@ -78,7 +87,85 @@ function assertExecutionCurrent(request: TimelineWriteTargetExecution): void {
   request.assertCurrent()
 }
 
-function compactClip(clip: TimelineClip): JsonRecord {
+const utf8Encoder = new TextEncoder()
+const utf8Bytes = (text: string): number => utf8Encoder.encode(text).length
+const PAGINATION_ENVELOPE_MARGIN_BYTES = 1024
+const TRUNCATED_FIELD_SUFFIX = '…[truncated]'
+const compareCodeUnit = (left: string, right: string): number => (left < right ? -1 : left > right ? 1 : 0)
+
+function truncationNotice(path: 'diagnostics' | 'transitions', shown: number, total: number): TimelineDiagnostic {
+  return {
+    code: 'read_page_truncated',
+    severity: 'warning',
+    path,
+    message: `Showing ${shown} of ${total} ${path} (omitted ${total - shown} to fit page byte limit).`,
+  }
+}
+
+/** 按 JSON UTF-8 字节上限二分截断字符串，避免拆开代理对或误估转义字节。 */
+function truncateStringField(item: JsonRecord, key: 'text' | 'label', maxItemBytes: number): string {
+  const raw = item[key] as string
+  let low = 0
+  let high = raw.length
+  while (low < high) {
+    let mid = Math.ceil((low + high) / 2)
+    if (mid < raw.length && raw.charCodeAt(mid - 1) >= 0xd800 && raw.charCodeAt(mid - 1) <= 0xdbff) mid -= 1
+    if (mid <= low) break
+    if (utf8Bytes(JSON.stringify({ ...item, [key]: raw.slice(0, mid) + TRUNCATED_FIELD_SUFFIX })) <= maxItemBytes) {
+      low = mid
+    } else {
+      high = mid - 1
+    }
+  }
+  return raw.slice(0, low) + TRUNCATED_FIELD_SUFFIX
+}
+
+function fitSingleItem(item: JsonRecord, maxItemBytes: number): JsonRecord {
+  if (utf8Bytes(JSON.stringify(item)) <= maxItemBytes) return item
+  const fitted: JsonRecord = { ...item }
+  for (const key of ['text', 'label'] as const) {
+    if (typeof fitted[key] !== 'string') continue
+    if (utf8Bytes(JSON.stringify({ ...fitted, [key]: TRUNCATED_FIELD_SUFFIX })) <= maxItemBytes) {
+      fitted[key] = truncateStringField(fitted, key, maxItemBytes)
+      return fitted
+    }
+    fitted[key] = TRUNCATED_FIELD_SUFFIX
+  }
+  if (utf8Bytes(JSON.stringify(fitted)) <= maxItemBytes) return fitted
+  throw new Error('read_timeline single item exceeds output byte limit')
+}
+
+function fitArrayWithinBytes<T>(
+  entries: readonly T[],
+  maxBytes: number,
+  noticeReserveBytes: number,
+): { kept: T[]; truncated: boolean } {
+  if (entries.length === 0) return { kept: [], truncated: false }
+  const kept: T[] = []
+  let used = 2 // "[]"
+  for (let index = 0; index < entries.length; index++) {
+    const entry = entries[index]!
+    const entryBytes = utf8Bytes(JSON.stringify(entry)) + (kept.length > 0 ? 1 : 0)
+    const isLast = index === entries.length - 1
+    const limit = isLast ? maxBytes : Math.max(0, maxBytes - noticeReserveBytes)
+    if (used + entryBytes > limit) return { kept, truncated: true }
+    kept.push(entry)
+    used += entryBytes
+  }
+  return { kept, truncated: false }
+}
+
+type PagedItem = {
+  kind: 'pictures' | 'sounds' | 'textClips'
+  startFrame: number
+  id: string
+  item: JsonRecord
+}
+
+function compactClip(clip: TimelineClip, aspect: PreviewAspectRatio, layer: number | undefined): JsonRecord {
+  const durationFrames = clip.endFrame - clip.startFrame
+  const framing = isFramableClip(clip) ? resolveClipFraming(clip, aspect) : undefined
+  const audio = clip.audio ? resolveClipAudio(clip.audio, durationFrames) : undefined
   return {
     id: clip.id,
     type: clip.type,
@@ -86,56 +173,151 @@ function compactClip(clip: TimelineClip): JsonRecord {
     label: clip.label,
     startFrame: clip.startFrame,
     endFrame: clip.endFrame,
-    durationFrames: clip.endFrame - clip.startFrame,
+    durationFrames,
     ...(clip.type === 'image'
       ? { sourceWindow: null }
       : { sourceWindow: { startFrame: clip.offsetStartFrame, endFrame: clip.frameCount - clip.offsetEndFrame } }),
     ...(clip.text ? { text: clip.text } : {}),
-    ...(isFramableClip(clip) ? { framing: resolveClipFraming(clip) } : {}),
-    ...(clip.audio ? { audio: resolveClipAudio(clip.audio, clip.endFrame - clip.startFrame) } : {}),
+    ...(layer ? { layer } : {}),
+    ...(framing && !isDefaultFraming(framing) ? { framing } : {}),
+    ...(audio && !isDefaultClipAudio(audio) ? { audio } : {}),
     sourceAvailable: Boolean(clip.url),
   }
 }
 
-function compactTextClip(clip: TimelineTextClip): JsonRecord {
-  const { position, scale } = resolveOverlayTransform(clip)
+function compactTextClip(clip: TimelineTextClip, portrait: boolean): JsonRecord {
+  const { position, scale } = resolveOverlayTransform(clip, portrait)
+  const defaultPosition = DEFAULT_TEXT_POSITION[clip.style]
+  const fontFamily = normalizeTextFontId(clip.fontFamily) ?? DEFAULT_TEXT_FONT_ID
   return {
     id: clip.id,
     sourceNodeId: clip.sourceNodeId,
     text: clip.text,
     style: clip.style,
-    position: { ...position },
-    scale,
-    fontFamily: normalizeTextFontId(clip.fontFamily) ?? DEFAULT_TEXT_FONT_ID,
+    ...(clip.look ? { look: clip.look } : {}),
+    ...(position.x !== defaultPosition.x || position.y !== defaultPosition.y ? { position: { ...position } } : {}),
+    ...(scale !== 1 ? { scale } : {}),
+    ...(fontFamily !== DEFAULT_TEXT_FONT_ID ? { fontFamily } : {}),
     startFrame: clip.startFrame,
     endFrame: clip.endFrame,
   }
 }
 
-/** 画面、声音、文字三列，各按先后排。图片和视频是同一条先后，不分轨。 */
-function contentsOf({ tracks, textClips }: TimelineState, shown: (item: Span) => boolean = () => true): JsonRecord {
-  const clips = tracks.flatMap((track) => track.clips).filter(shown).sort(byStart)
-  return {
-    pictures: clips.filter(({ type }) => type !== 'audio').map(compactClip),
-    sounds: clips.filter(({ type }) => type === 'audio').map(compactClip),
-    textClips: textClips.filter(shown).map(compactTextClip),
-  }
+/** 助手读到的黑边、字幕位置，是正在看的那种画幅里的。 */
+function projectedItemsOf(timeline: TimelineState, shown: (item: Span) => boolean = () => true): PagedItem[] {
+  const { tracks, textClips } = timeline
+  const aspect = viewedAspect(timeline)
+  const clips = tracks.flatMap((track) => track.clips.filter(shown).map((clip) => ({ clip, layer: layerOf(timeline, track.id) }))).sort((left, right) => byStart(left.clip, right.clip))
+  const items: PagedItem[] = [
+    ...clips.map(({ clip, layer }): PagedItem => ({
+      kind: clip.type === 'audio' ? 'sounds' : 'pictures',
+      startFrame: clip.startFrame,
+      id: clip.id,
+      item: compactClip(clip, aspect, layer),
+    })),
+    ...textClips.filter(shown).map((clip): PagedItem => ({
+      kind: 'textClips',
+      startFrame: clip.startFrame,
+      id: clip.id,
+      item: compactTextClip(clip, isPortrait(aspect)),
+    })),
+  ]
+  return items.sort((left, right) =>
+    left.startFrame - right.startFrame
+    || compareCodeUnit(left.id, right.id)
+    || compareCodeUnit(left.kind, right.kind))
 }
 
-function projectTimeline(timeline: TimelineState): JsonRecord {
+/** 画面、声音、文字三列，各按先后排。图片和视频是同一条先后；叠着的写着第几层。 */
+function contentsOf(timeline: TimelineState, shown: (item: Span) => boolean = () => true): JsonRecord {
+  const buckets: Record<PagedItem['kind'], JsonRecord[]> = { pictures: [], sounds: [], textClips: [] }
+  for (const entry of projectedItemsOf(timeline, shown)) buckets[entry.kind].push(entry.item)
+  return buckets
+}
+
+function projectTimeline(timeline: TimelineState, offset = 0, paginate = false, beside: JsonRecord = {}): JsonRecord {
   const normalized = normalizeKernelTimeline(timeline)
   const validation = validateTimeline(normalized)
   const durationFrames = computeTimelineDuration(normalized)
-  return {
+  const start = Math.max(0, offset)
+  const items = projectedItemsOf(normalized)
+  const base: JsonRecord = {
     revision: timelineRevision(normalized),
     fps: normalized.fps,
+    aspectRatio: viewedAspect(normalized),
     scale: normalized.scale,
     playheadFrame: normalized.playheadFrame,
     durationFrames,
     valid: validation.ok,
-    ...(validation.ok ? {} : { diagnostics: validation.diagnostics }),
-    ...contentsOf(normalized),
-    transitions: (normalized.transitions ?? []).map(({ unseen: _unseen, ...item }) => item),
+    pictures: [],
+    sounds: [],
+    textClips: [],
+    transitions: [],
+    ...beside,
+  }
+  if (!paginate) {
+    if (!validation.ok) base.diagnostics = validation.diagnostics
+    base.transitions = (normalized.transitions ?? []).map(({ unseen: _unseen, ...item }) => item)
+    for (const entry of items) (base[entry.kind] as JsonRecord[]).push(entry.item)
+    return base
+  }
+  const budget = LANE_MODEL_OUTPUT_MAX_BYTES - PAGINATION_ENVELOPE_MARGIN_BYTES
+  const overhead = (target: JsonRecord): number => utf8Bytes(JSON.stringify({
+    operation: 'read_timeline',
+    ...target,
+    remainingCount: items.length,
+    nextOffset: items.length,
+  }))
+  if (start === 0) {
+    const allDiagnostics = validation.ok ? [] : validation.diagnostics
+    const allTransitions = (normalized.transitions ?? []).map(({ unseen: _unseen, ...item }) => item)
+    const emptyBytes = overhead(base)
+    const availableMetaBytes = Math.max(0, budget - emptyBytes)
+    // 首屏仍有待翻页条目时，元数据最多占一半预算，避免转场或诊断饿死第 1 页导致游标不前进。
+    const metaCap = items.length > 0 ? Math.floor(availableMetaBytes / 2) : availableMetaBytes
+    const diagNoticeBytes = utf8Bytes(JSON.stringify(truncationNotice('diagnostics', allDiagnostics.length, allDiagnostics.length))) + 1
+    const transNoticeBytes = utf8Bytes(JSON.stringify(truncationNotice('transitions', allTransitions.length, allTransitions.length))) + 1
+    const diagnosticsKeyOverhead = allDiagnostics.length > 0 ? utf8Bytes(',"diagnostics":[]') : 0
+    const fittedDiag = fitArrayWithinBytes(
+      allDiagnostics,
+      Math.max(0, metaCap - diagnosticsKeyOverhead),
+      diagNoticeBytes,
+    )
+    const diagnostics: TimelineDiagnostic[] = [...fittedDiag.kept]
+    if (fittedDiag.truncated) {
+      diagnostics.push(truncationNotice('diagnostics', fittedDiag.kept.length, allDiagnostics.length))
+    }
+    const diagBytes = diagnostics.length > 0 ? utf8Bytes(JSON.stringify({ diagnostics })) - 1 : 0
+    const remainingForTransitions = Math.max(0, metaCap - diagBytes - (diagnostics.length === 0 ? utf8Bytes(',"diagnostics":[]') : 0))
+    const fittedTrans = fitArrayWithinBytes(allTransitions, remainingForTransitions, transNoticeBytes)
+    if (fittedTrans.truncated) {
+      diagnostics.push(truncationNotice('transitions', fittedTrans.kept.length, allTransitions.length))
+    }
+    if (diagnostics.length > 0) base.diagnostics = diagnostics
+    base.transitions = fittedTrans.kept
+  }
+  let usedBytes = overhead(base)
+  let count = 0
+  for (let index = start; index < items.length; index++) {
+    const entry = items[index]!
+    const bucket = base[entry.kind] as JsonRecord[]
+    const comma = bucket.length > 0 ? 1 : 0
+    let candidate = entry.item
+    let itemBytes = utf8Bytes(JSON.stringify(candidate)) + comma
+    if (usedBytes + itemBytes > budget) {
+      if (count > 0) break
+      candidate = fitSingleItem(candidate, Math.max(0, budget - usedBytes - comma))
+      itemBytes = utf8Bytes(JSON.stringify(candidate)) + comma
+    }
+    bucket.push(candidate)
+    usedBytes += itemBytes
+    count += 1
+  }
+  const end = start + count
+  const remainingCount = Math.max(0, items.length - end)
+  return {
+    ...base,
+    ...(remainingCount > 0 ? { remainingCount, nextOffset: end } : {}),
   }
 }
 
@@ -195,12 +377,32 @@ function refusalsOf(operations: TimelineEditPlanInput['operations'], resolved: R
   return [...first, ...later].sort((left, right) => (left.operationIndex ?? 0) - (right.operationIndex ?? 0))
 }
 
+/** 改画幅时补量缺源比例的画面片段（只读、不改片段也不进版本号），让旧项目也能报出黑边片段。 */
+async function measureMissingAspectRatios(timeline: TimelineState, signal: AbortSignal): Promise<ReadonlyMap<string, number>> {
+  const missing = timeline.tracks
+    .filter((track) => track.type === 'visual')
+    .flatMap((track) => track.clips)
+    .filter((clip) => clip.sourceAspectRatio === undefined && Boolean(clip.url))
+  if (missing.length === 0) return new Map()
+  const entries = await Promise.all(missing.map(async (clip): Promise<[string, number] | undefined> => {
+    if (signal.aborted) return undefined
+    const ratio = clip.type === 'image'
+      ? await readImageAspectRatio(clip.url ?? '').catch(() => undefined)
+      : (await readVideoMetadata(clip.url ?? '').catch(() => null))?.aspectRatio
+    return ratio && Number.isFinite(ratio) && ratio > 0 ? [clip.id, ratio] : undefined
+  }))
+  return new Map(entries.flatMap((entry) => entry ? [entry] : []))
+}
+
 /** 试算一份计划：来源照样真去查，时间轴一处不动。 */
 export async function previewTimelineEditPlan(plan: TimelineEditPlanInput, { projectId, signal }: { projectId: string; signal: AbortSignal }): Promise<JsonRecord> {
   const resolved = await resolveTimelinePlan(plan.operations, { projectId, fps: readWorkbenchTimeline().fps, signal })
   const base = readWorkbenchTimeline()
   const result = applyTimelineOperations(base, resolved.ok ? resolved.operations : [], { expectedRevision: plan.baseRevision })
   const ok = resolved.ok && result.ok
+  const sourceRatios = ok && resolved.operations.some((op) => op.kind === 'aspect')
+    ? await measureMissingAspectRatios(result.previewTimeline, signal)
+    : undefined
   return {
     operation: 'propose_edit_plan' as const,
     planId: plan.planId,
@@ -211,17 +413,18 @@ export async function previewTimelineEditPlan(plan: TimelineEditPlanInput, { pro
     revision: result.revision,
     appliedOperationCount: result.appliedOperationCount,
     diagnostics: resolved.ok && result.ok
-      ? timelineNotes(base, resolved.operations, result).map((message) => ({ code: 'timeline_note', severity: 'warning' as const, path: 'timeline', message }))
+      ? timelineNotes(base, resolved.operations, result, undefined, sourceRatios).map((message) => ({ code: 'timeline_note', severity: 'warning' as const, path: 'timeline', message }))
       : refusalsOf(plan.operations, resolved, result),
     diff: projectTimelineDiff(result.diff),
     ...(ok ? { preview: projectTimeline(result.previewTimeline) } : {}),
   }
 }
 
-export function executeTimelineReadTarget(input: Exclude<TimelineReadInput, { operation: 'preview_timeline' | 'propose_edit_plan' }>): JsonRecord {
+/** beside = 整条读回来时一起带上的（最近留过的几版），算进这一页的大小。 */
+export function executeTimelineReadTarget(input: Exclude<TimelineReadInput, { operation: 'preview_timeline' | 'propose_edit_plan' }>, beside?: JsonRecord): JsonRecord {
   const timeline = input.operation === 'read_timeline' ? readWorkbenchTimelineSnapshot() : readWorkbenchTimeline()
   if (input.operation === 'read_timeline') {
-    return { operation: input.operation, ...projectTimeline(timeline) }
+    return { operation: input.operation, ...projectTimeline(timeline, input.offset ?? 0, true, beside) }
   }
   return {
     operation: input.operation,
@@ -311,6 +514,9 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
     diagnostics: diagnostics.map((entry) => ({ ...entry, message: `${operationName(input, entry)}${entry.message.replace(/[.]?$/, '.')}` })),
   })
   const resolved = await resolveTimelinePlan(input.operations, { projectId, fps: ports.readTimeline().fps, signal: request.signal })
+  const sourceRatios = resolved.ok && resolved.operations.some((op) => op.kind === 'aspect')
+    ? await measureMissingAspectRatios(ports.readTimeline(), request.signal)
+    : undefined
   // 查来源要等文件打开；这期间项目可能换了、时间轴可能被手改了，都以现在的为准再核一次。
   assertExecutionCurrent(request)
   const base = ports.readTimeline()
@@ -322,9 +528,26 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
   const revision = timelineRevision(next)
 
   const { nodes, edges } = useGenerationCanvasStore.getState()
+  const { activeCategoryId } = useWorkbenchStore.getState()
   const { operations } = resolved
-  const receipt = timelineReceipt(base, next, operations, result, planStoryboardTimeline(nodes, edges).units.map((unit) => unit.nodeId))
-  const remember = () => { if (request.turnId) rememberTimelineAgentEdit(request.receiptProposalId, { turnId: request.turnId, operations, states: [base, ...result.steps.slice(0, -1), next] }) }
+  const receipt = timelineReceipt(
+    base,
+    next,
+    operations,
+    result,
+    planStoryboardTimeline(nodes, edges, { categoryId: activeCategoryId }).units.map((unit) => unit.nodeId),
+    sourceRatios,
+  )
+  const remember = () => {
+    if (request.turnId) {
+      rememberTimelineAgentEdit(request.receiptProposalId, {
+        turnId: request.turnId,
+        operations,
+        states: [base, ...result.steps.slice(0, -1), next],
+        ...(sourceRatios && sourceRatios.size > 0 ? { sourceRatios } : {}),
+      })
+    }
+  }
   const done = {
     operation: input.operation, planId: input.planId, summary: input.summary, ok: true as const,
     baseRevision: input.baseRevision, revision, appliedOperationCount: result.appliedOperationCount, ...receipt,
@@ -332,6 +555,12 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
   if (unchanged) {
     remember()
     return { ...done, applied: false }
+  }
+  // 切到片子里本来就有的另一种画幅：和界面切视角一致，只改正在看的那种、不往撤销栈里压零版本号差的步骤。
+  if (revision === input.baseRevision && viewedAspect(base) !== viewedAspect(next)) {
+    useWorkbenchStore.getState().viewCompositionAspect(viewedAspect(next), 'master')
+    remember()
+    return { ...done, applied: true, replayed: false }
   }
   const changeId = makeChangeId('timeline', request.receiptProposalId)
   const metadata: TimelineAgentUndoMetadata = {
@@ -361,14 +590,28 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
   const placed = operations.flatMap((operation) => operation.kind === 'place' ? operation.sequence : [])
   for (const { clip } of placed) trackTimelineAdopted(capabilityOfAdoptedNode(nodes.find(({ id }) => id === clip.sourceNodeId), clip.type), 'agent')
   remember()
-  // 应用内 Agent 直接改：播放头带到这一轮第一处改动，和高亮读同一份名单。
+  // 应用内 Agent 直接改：播放头带到这一轮第一处改动，和高亮读同一份名单。他正看着留过的一版，眼前就不跳。
   const step = request.turnId ? liveTimelineAgentStep() : undefined
   const frame = step && landingFrame(step.changes, landed)
-  if (frame !== undefined) useWorkbenchStore.getState().setTimelinePlayhead(frame)
+  const eyes = useWorkbenchStore.getState()
+  if (frame !== undefined && !isLookingBack(eyes)) eyes.setTimelinePlayhead(frame)
   return { ...done, applied: true, replayed: false, changeId }
 }
 
-function undoPlan(request: TimelineWriteTargetExecution & { input: Extract<TimelineWriteInput, { operation: 'undo_timeline_edit' }> }): TimelineWriteResult {
+type UndoRequest = TimelineWriteTargetExecution & { input: Extract<TimelineWriteInput, { operation: 'undo_timeline_edit' }> }
+
+/** 编号是历史版本里的一行：走界面上「回到这版」那一个入口。换掉的那一版也留着，丢不了东西，所以不核版本号。 */
+async function goBackToVersion(request: UndoRequest, projectId: string, id: string): Promise<TimelineWriteResult> {
+  const { operation, changeId } = request.input
+  const revision = () => timelineRevision(useWorkbenchStore.getState().timeline)
+  const listed = openVersionKeeper()?.projectId === projectId && useTimelineVersionStore.getState().rows?.some((row) => row.id === id)
+  if (!listed) return failure(operation, 'undo_token_invalid', revision(), { undone: false })
+  assertExecutionCurrent(request)
+  const previous = await goBackToCut(id)
+  return { operation, ok: true, undone: true, revision: revision(), changeId, ...(previous && previous !== id ? { previousCut: makeChangeId('version', previous) } : {}) }
+}
+
+async function undoPlan(request: UndoRequest): Promise<TimelineWriteResult> {
   const { input } = request
   const state = useWorkbenchStore.getState()
   const currentRevision = timelineRevision(state.timeline)
@@ -395,6 +638,7 @@ function undoPlan(request: TimelineWriteTargetExecution & { input: Extract<Timel
   }
   const projectId = writeProjectId(request)
   if (!projectId) return failure(input.operation, 'project_scope_required', currentRevision, { undone: false })
+  if (parsedChangeId?.kind === 'version') return goBackToVersion(request, projectId, parsedChangeId.id)
   const stack = state.timelineHistory.entries.pastStates
   const metadata = stack.at(-1)?.metadata
   if (!metadata || metadata.projectId !== projectId || !changesOf(metadata).includes(requestedChangeId)) {
@@ -430,7 +674,5 @@ export async function executeTimelineWriteTarget(request: TimelineWriteTargetExe
       input: Extract<TimelineWriteInput, { operation: 'apply_edit_plan' }>
     })
   }
-  return undoPlan(request as TimelineWriteTargetExecution & {
-    input: Extract<TimelineWriteInput, { operation: 'undo_timeline_edit' }>
-  })
+  return undoPlan(request as UndoRequest)
 }

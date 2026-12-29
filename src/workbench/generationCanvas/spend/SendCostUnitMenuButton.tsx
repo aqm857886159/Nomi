@@ -1,6 +1,5 @@
 import React, { type JSX } from 'react'
 import { WorkbenchMenu, type WorkbenchMenuNode } from '../../../design'
-import { SendCostAmount } from './SendCostAmount'
 import type { SendCostUnit } from './sendCostUnitStore'
 
 export type SendCostUnitMenuOption = {
@@ -61,7 +60,7 @@ export function SendCostUnitMenuButton({
           onClick={(event) => event.stopPropagation()}
           className="inline-flex h-[28px] shrink-0 cursor-pointer items-center gap-1 rounded-pill border-0 bg-transparent px-1.5 whitespace-nowrap text-body-sm font-semibold tabular-nums text-nomi-ink-80 transition-colors hover:bg-nomi-ink-10 hover:text-nomi-ink data-[state=open]:bg-nomi-ink-20 data-[state=open]:text-nomi-ink"
         >
-          <SendCostAmount text={displayText} unit={unit} />
+          {displayText}
         </button>
       )}
       onOpenChange={onOpenChange}

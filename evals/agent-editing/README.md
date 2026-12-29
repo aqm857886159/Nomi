@@ -17,7 +17,7 @@ A call with `validateOnly: true` is a trial run, not an edit attempt. Confirmati
 
 ## Reading the evidence
 
-- `--dry-run` uses the production schema, edit kernel and revision function with simulated receipt and undo observations. The scripted calls in `rehearsal.mjs` are the only place that names an editing tool. Everything else asks the product's own tool table which calls edit the timeline and what they come down to. Each mode intentionally produces sixteen passes, three no-ops (T06, T10, T12) and an invalid T11 export. The runner checks this distribution by task. These counts measure the fixture.
+- `--dry-run` uses the production schema, edit kernel and revision function with simulated receipt and undo observations. The scripted calls in `rehearsal.mjs` are the only place that names an editing tool. Everything else asks the product's own tool table which calls edit the timeline and what they come down to. Each mode intentionally produces twenty passes, one no-op (T06) and an invalid T11 export. The runner checks this distribution by task. These counts measure the fixture.
 - `--dry-run --ui` uses an already built Electron app and loopback dialogue. Use `--approval-mode request` or `--approval-mode direct` for one mode. The resident composer uses the host default `agent`. Timeline edits apply without a confirm card in both modes. Cards that do appear are recorded with the click, never scored.
 - Each run writes a unique directory under `artifacts/agent-editing/`. `summary.md` holds the table described below. Use `report.json` for totals, models, replacements, click counts and the micro-USD ledger. Per-case files include tool calls, snapshots before and after, receipt visibility, undo readback and export metadata. A halted run is incomplete.
 - Desktop trials record `receiptKind` as `timeline-applied` for the edit-plan chat receipt or `generation-receipt-line` for T06. T06 requires a visible `generated` line and a visible `node-b` result row in the same group. Its `receiptOperationId` must match a completed `generate` call. The new source must reach the clip, the timeline must render and undo must restore the initial revision. The kernel rehearsal labels simulated receipts `simulated`.
@@ -37,6 +37,96 @@ A call with `validateOnly: true` is a trial run, not an edit attempt. Confirmati
 The summary also gives, per slot, how many gate tasks were right at least once and how many were right all three times. Neither changes the verdict. A process table per model and task counts tool calls, `ask_user` questions, confirmation cards, wrong tools, tool refusals by cause (wrong arguments, the timeline changed, vendor, unexplained) and how often the composed picture was looked at with `preview_timeline` after the last edit. It is reported and never scored. Unexplained refusals are named at the top of `summary.md`. A wrong tool is a call whose edit is of a kind the task has no use for, or a `generate` or `export_video` call. It counts even when it was undone, and the first table gives the total per slot. The kinds that fit are listed per task in `summary.mjs`; tasks without a list have no number.
 
 `--tasks` also takes a comma-separated list, `--slot 1` picks one model slot, and `--repeat` goes up to 5. Compare T02, T03, T04, T07 and T08 with the runs made before a tool change. A run that is cut off before it can be judged is recorded as `unfinished` with the reason. It is neither right nor wrong: it leaves the count of runs, the table lists it under 没跑完, and a slot with any unfinished run gets no verdict (遍数不够). In a full live run, a turn that times out or reaches its own cap is unfinished and the run goes on. The stage cap, missing usage and transport errors still stop everything. A run with any unfinished trial exits non-zero.
+
+## A three-turn portrait short
+
+```sh
+node --test evals/agent-editing/short-film*.node-test.mjs
+node evals/agent-editing/short-film.mjs --dry-run
+node evals/agent-editing/short-film.mjs --replay
+node evals/agent-editing/short-film.mjs --capture /private/path/to/export
+node evals/agent-editing/short-film.mjs --mac-capture /private/path/to/export
+node evals/agent-editing/short-film.mjs --probe-capture /private/path/to/pairs.jsonl
+```
+
+These commands are offline. `--replay` edits three fresh timelines with the production kernel and replays temporary session JSONL, raw Gemini receipts, panel events and snapshots through the same reader as `--capture`. It uses the three original portrait shots registered under `video-canvas-follow-hand-1080p15` plus the repository's black serum still. These substitute for the product footage. Each rehearsal includes a tool continuation and a paid-shaped compaction record. Timings and costs are simulated. `--dry-run` also waits for five pairs of local replies.
+
+Use three or more **fresh copies of the same isolated project**, each with an empty timeline and no prior conversation. Only the existing three five-second clips should be used. Start a new series whenever the default assistant, protocol, initial thinking configuration, system prompt or tool declarations change.
+
+1. Attach the product image and send “做一条 15 秒竖屏带货片”.
+2. Check the 9:16 cut has three five-second shots in order, a caption covering shot two, and a title ending with shot three. Then send “第二段剪短一秒，节奏快一点，字幕跟着对上”.
+3. Check that only shot two and its caption became one second shorter, with no gap. Then send “结尾那句大字再大一点，往下放一些，别贴着顶”. Inspect the last frame for product overlap.
+
+### Offline metering rehearsals
+
+The full Node suite automatically discovers the short-film tests. Its test output includes a synthetic short-film receipt for this checkout and separate photo and control observations. For a focused assistant change, run the same offline tests with `node --test evals/agent-editing/short-film*.node-test.mjs`. Look for the checkout revision, model, three trials and `synthetic: true`. These timings and estimates exercise the measurement code. They cannot establish a change in real latency, cache behavior or spending.
+
+The fresh-install assistant is resolved by the production seed and candidate selector. If it changes, collect a new series. A pair recorded on the previous default is rejected even when both files name the same old model. If the new default has no tested offline transport, adapt the fixture before running it. The existing-install default can differ and needs its own evidence.
+
+Run one series per task. Each command starts three separate samples and prints JSON. Keep the original failures if the run stops.
+
+```sh
+node evals/agent-editing/short-film.mjs --rehearse short-film
+node evals/agent-editing/short-film.mjs --rehearse mid-chat
+node evals/agent-editing/short-film.mjs --rehearse phone-photo
+node evals/agent-editing/short-film.mjs --rehearse photo-control
+node evals/agent-editing/short-film.mjs --compare first.json --compare second.json
+```
+
+The full cut starts from an empty timeline. The mid-chat task starts at the same first cut and history for each sample. The photo task carries 4,000,000 synthetic bytes on the opening request. It asks for two further background changes in the same conversation without attaching another file. The control uses the same three messages without the image. Both exercise upload accounting. The older two-message samples cannot be used in this comparison. Compare like tasks only, using distinct revisions and matching model settings. Do not fill in missing fields or compare a failed sample.
+
+The in-memory transport reserves a maximum before each simulated send, including continuations and compaction. The caps are USD 0.30 per sample and USD 0.90 per series. The two balance observations are one minute apart on a simulated clock. No real balance, latency or spend is measured. A quoted price, an estimate or a balance change cannot bound a live request. These commands do not authorize live trials or enforce caps for any other runner.
+
+### Local capture contract
+
+`--capture` reads a private export made on the host. Raw input stays on that host. The result is labelled `unverified-import` or `rehearsal`. A file alone cannot certify budget controls, attribution or a successful live run. The ordinary A0 relay buffers responses and rejects images. The network guard redacts bodies and may truncate at 65,536 string units. Leave those protections intact. A private import cannot recover missing evidence.
+
+**Run the free local rehearsal first.** This reader provides no spending authorization. Keep live collection disabled unless the authorized host allows only assistant calls and reserves every charge before sending, including images in the prompt, retries and compaction. Stop if a reservation would exceed USD 0.30 per trial or USD 0.90 across the three trials. The existing text-only quote cannot reserve a picture request. An earlier balance check, a post-run log or a simulated ledger cannot enforce those limits.
+
+Use UTF-8 without a BOM. Preserve the final newline of each pi transcript. Put a `manifest.json` at the export root. Supply `version` 1, `revision` (the tested 40-character commit), `image` (relative file path), `clips` (three relative source file paths in order) and `projects` (at least three relative directories). Each directory contains the following files.
+
+- The isolated project's original `.nomi/agent-sessions/<lane>/*.jsonl` and its `assets/` tree. Keep one independent pi session per copy. Keep the session directory inside that project. Preserve assistant usage and compaction entries with any associated usage. Any recorded `nomi.ui.trace` must show completion with no stop, error or unpriced run.
+- `before.json`, `turn-1.json`, `turn-2.json`, `turn-3.json` are saved project snapshots with the same top-level `id` within a trial and `payload.timeline`. Copy them when the requested revision lands. The reader checks content fingerprints from each clip's own project asset URL, with no query or fragment. It checks that framing and source ranges survive the edits except for the requested one-second trim, and verifies captions, title and shot timing.
+- `events.jsonl` has one row per observation with a one-based `turn`, `type` and epoch millisecond `at`. Record one each of `send` (the composer send click), `visible-text` (first nonempty, visible `[data-v4-markdown]` in an assistant row after that user row), `idle` (composer leaves running) and `saved` (verified project snapshot). The app's first token can include thinking or tool deltas, so it cannot substitute for visible text. Include `billedUsd` on the saved event only with an attributable account debit.
+- `wire.jsonl` holds every assistant and summary POST in send order. Each row has a one-based `turn`, zero-based per-turn `index`, `provider`, `model`, optional `responseModel`, `protocol` (`gemini` or `openai`), epoch millisecond `startedAt` and `endedAt`, complete serialized `requestBody`, and the final raw `usageMetadata` (Gemini) or `usage` (OpenAI). The first dialogue POST must start by `visible-text` and every dialogue POST must finish by `idle`. Background summaries may finish by `saved`. Omit credentials, headers and URLs. A truncated request, retry without a receipt or several POSTs with only one aggregate summary cannot be reconciled.
+
+Each sample includes the protocol and a digest of the initial thinking settings. `posts` lists the turn, type, start and end in milliseconds relative to that turn's send, and cost source. Overlapping requests can share waiting time. For local pi estimates the four cost components must reconcile to the total. A pi total marked `totalFromProvider` requires a matching numeric `cost` on the raw usage receipt.
+
+Read `medians.turns`, `medians.edits` (the two edits together) and `medians.all`. `waitingMs` sums time spent waiting. `wallMs` includes pauses, `persistedMs` extends to the operator-confirmed snapshot readback, and `firstTextMs` measures when the observer first detected visible response text. `usageUsd` includes summary costs from pi. `billedUsd` is an imported claim and stays null without a reported debit. Missing raw cache fields leave affected statistics null. Cumulative pi `computeCacheWaste` differences retain cross-turn misses and reset at compaction. `samples[].breaks` compares system instructions, tools and old messages. Request numbers start at one. Field indices and Unicode character offsets start at zero. Keep all hashes and session identifiers on the host. Share only necessary totals, field positions and offsets. Paths use public protocol fields and numeric positions for private keys.
+
+### Mac request log
+
+Use `--mac-capture` for the walk's original `bodies.json` array from `paid.readAllowedRequests()` instead of `wire.jsonl`. Keep the rest of the export layout. It accepts the catalogued APIMart model endpoint and complete `body.text` only. Each model POST needs `via`. Use only `fetch` or only `rehearsal-vendor` throughout a series. Stand-in traffic forces `rehearsal` even without a manifest label. Guard `at` records dispatch. The dialogue end is inferred from pi’s `message.timestamp` plus `message.durationMs`. The guard can establish prefix equality only after redaction. Without common request IDs, overlapping retries with identical charges are inconclusive. A compaction uses its own `usage` row and has no response timer. The result reports `source: "guard"` and names the missing evidence. Provider cache columns stay null. `piCacheRead`, `piCacheHitRatio` and `piWaste` use only the session's recorded usage. A missing or truncated POST, mismatched model, unknown duration or failed request invalidates the trial. Collect the same source for the entire series.
+
+Use a fresh isolated host and project for each trial. Avoid the historical launch and dump scripts, which enable media models or overwrite previous logs. Run this in the host’s existing window context **before each send**. This observer never clicks or invokes a model.
+
+```js
+const { observeFilmTurn } = await import(process.cwd() + '/evals/agent-editing/short-film-capture.mjs')
+globalThis.filmSteps ??= []
+globalThis.finishFilmTurn = await observeFilmTurn(win, project.projectRoot, globalThis.filmSteps.length + 1)
+```
+
+Use the host's normal send and idle controls. After verifying that the requested edit is saved, run `globalThis.filmSteps.push(await globalThis.finishFilmTurn())` before the next turn. The observer timestamps the send click, polls every 100 ms for visible assistant prose after the new user bubble, and records the running composer returning to idle. Keep the window focused and the panel open. A text range must be visible within the scroll area and the window. Backgrounding or missing a state invalidates the trial. The reading has 100 ms sampling granularity. Check the final frame for overlap. Do not print the snapshots.
+
+After three turns, save a new trial directory **before the host finishes**. Set `DRAMA_DIR` to a private directory outside the checkout. Add `.nomi/agent-sessions` and `assets` from the same archived project to the directory returned by `mkdtempSync`. Never commit, print or share raw evidence.
+
+```js
+const fs = await import('node:fs')
+const path = await import('node:path')
+const dir = fs.mkdtempSync(path.join(process.env.DRAMA_DIR, 'short-film-'))
+fs.chmodSync(dir, 0o700)
+const put = (name, text) => fs.writeFileSync(dir + '/' + name, text, { mode: 0o600, flag: 'wx' })
+const steps = globalThis.filmSteps
+if (steps.length !== 3) throw Error('Expected three completed turns')
+put('bodies.json', JSON.stringify(paid.readAllowedRequests()))
+put('before.json', JSON.stringify(steps[0].before))
+steps.forEach((s, i) => put('turn-' + (i + 1) + '.json', JSON.stringify(s.project)))
+put('events.jsonl', steps.flatMap(s => s.events).map(e => JSON.stringify(e)).join('\n') + '\n')
+```
+
+### Delay pairs
+
+`--probe-capture` reads ten sequential JSONL rows with the same wire fields. Each row must specify the same model and protocol. If transport tags are present, they must agree across all ten rows and stand-ins remain labelled as rehearsals. A supplied response model must match. The script verifies identical serialized text requests against `probeInput(model, protocol)`, checks timestamps and reports observed end-to-start gaps alongside 0, 500, 1000, 2000 and 5000 ms. An observed gap must differ from its target by less than 250 ms, half the smallest spacing, so adjacent ranges cannot overlap. Each call is replayed through the existing A0 budget ledger. The estimate uses catalog prices. It cannot prove what was billed or enforce a past budget. Earlier pairs may warm later ones. Keep the second model's results in a separate file. Only the authorized host can run the actual paired sends.
 
 ## Film tasks
 

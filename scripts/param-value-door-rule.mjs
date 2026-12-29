@@ -50,7 +50,6 @@ export const PARAM_VALUE_DOOR_FILES = Object.freeze([
  */
 export const PARAM_VALUE_DOOR_EXITS = Object.freeze({
   'electron/shared/videoCapabilities/paramValue.ts': '门本身：判据只写在这里',
-  'electron/shared/agentCapabilities/verbs/writeVerbs.ts': '外部输入解析：外部助手同时写 durationSec 与 parameters.duration 两个不同数字时当场拒收并说明',
   'electron/capabilityCore/modelAdmissionSchema.ts': '外部输入解析：给模型看的参数表单按控件声明的档位类型定字段类型（number / enum / boolean）',
 })
 

@@ -1,16 +1,3 @@
-// Fixture user accepts the quote card; the real taskSpend guard still runs.
-vi.mock("./capabilityCore/rendererBridge", () => ({
-  // 付费确认等的是**人**，走没有墙钟期限的那条（2026-09-11 拍板：审批卡永不因空闲超时）。
-  requestRendererDecision: vi.fn(async (operation: string) => {
-    if (operation !== "spend.confirm") throw new Error(`Unexpected renderer operation: ${operation}`);
-    return { confirmed: true };
-  }),
-  // 带超时的那条是给「渲染层自己干活」用的。付费路径再走到它就是回归，所以这里直接炸。
-  requestRenderer: vi.fn(async (operation: string) => {
-    throw new Error(`Spend confirmation must not use the timeout-bound bridge: ${operation}`);
-  }),
-}));
-
 /**
  * runTask 的 L3 诚实护栏（docs/plan/2026-07-06-i2i-reference-reliability.md）：
  *
@@ -25,6 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { approvedSend } from "./tasks/approvedRunTestUtils";
 
 let mockedUserDataRoot = "";
 const tempRoots: string[] = [];
@@ -76,14 +64,14 @@ async function seedRelayImageVendor(withEditMapping: boolean): Promise<void> {
     baseUrlHint: "https://relay.example.com",
   });
   store.upsertModelCatalogVendorApiKey("relay", { apiKey: "sk-relay" });
-  store.upsertModelCatalogMapping({ vendorKey: "relay", taskKind: "text_to_image", name: "Only text-to-image configured", create: { method: "POST", path: "/images/generations" } });
+  store.mutateCatalog((tx) => tx.upsertMapping({ vendorKey: "relay", taskKind: "text_to_image", name: "Only text-to-image configured", create: { method: "POST", path: "/images/generations" } }));
   store.upsertModelCatalogModel({
     vendorKey: "relay", modelKey: "some-image-model", kind: "image", enabled: true,
     meta: { adapter: { state: "verified", activeRevision: "image-certified", modes: [{ taskKind: "text_to_image", state: "verified" }] } },
   });
   if (withEditMapping) {
     const { NEWAPI_IMAGE_EDIT_OP } = await import("./catalog/newapiTransport");
-    store.upsertModelCatalogMapping({ vendorKey: "relay", taskKind: "image_edit", name: "改图", create: NEWAPI_IMAGE_EDIT_OP });
+    store.mutateCatalog((tx) => tx.upsertMapping({ vendorKey: "relay", taskKind: "image_edit", name: "改图", create: NEWAPI_IMAGE_EDIT_OP }));
   }
 }
 
@@ -92,11 +80,10 @@ describe("runTask L3 护栏 — 图生图/图生视频绝不静默退化", () =>
     await seedRelayImageVendor(false);
     const fetchFn = stubFetch(() => new Response("{}", { status: 200 }));
     const { runTask } = await import("./runtime");
-    const { mintSpendGrant } = await import("./spendGrant");
-    const error = await runTask({
+    const error = await runTask(...approvedSend({
       vendor: "relay",
-      request: { kind: "image_edit", prompt: "放在一起", extras: { modelKey: "some-image-model", referenceImages: ["https://cdn.example.com/dog.png"], grantId: mintSpendGrant({ nodeIds: [] }) } },
-    }).catch((e: Error) => e);
+      request: { kind: "image_edit", prompt: "放在一起", extras: { modelKey: "some-image-model", referenceImages: ["https://cdn.example.com/dog.png"] } },
+    })).catch((e: Error) => e);
     expect(error).toBeInstanceOf(Error);
     expect(String((error as Error).message)).toMatch(/没有「图生图（改图）」通道/);
     // 不再指路「删除该模型后重新接入」——那是假动作（接入路径本来就不建这条通道，重接也没用）。
@@ -108,11 +95,10 @@ describe("runTask L3 护栏 — 图生图/图生视频绝不静默退化", () =>
     await seedRelayImageVendor(true);
     const fetchFn = stubFetch(() => new Response("{}", { status: 200 }));
     const { runTask } = await import("./runtime");
-    const { mintSpendGrant } = await import("./spendGrant");
-    const error = await runTask({
+    const error = await runTask(...approvedSend({
       vendor: "relay",
-      request: { kind: "image_edit", prompt: "放在一起", extras: { modelKey: "some-image-model", grantId: mintSpendGrant({ nodeIds: [] }) } },
-    }).catch((e: Error) => e);
+      request: { kind: "image_edit", prompt: "放在一起", extras: { modelKey: "some-image-model" } },
+    })).catch((e: Error) => e);
     expect(error).toBeInstanceOf(Error);
     expect(String((error as Error).message)).toMatch(/图生图缺少参考图/);
     expect(fetchFn).not.toHaveBeenCalled();
@@ -126,14 +112,13 @@ describe("runTask L3 护栏 — 图生图/图生视频绝不静默退化", () =>
       vendorKey: "relay", modelKey: "some-video-model", kind: "video", enabled: true,
       meta: { adapter: { state: "verified", activeRevision: "video-certified", modes: [{ taskKind: "text_to_video", state: "verified" }] } },
     });
-    store.upsertModelCatalogMapping({ vendorKey: "relay", taskKind: "text_to_video", name: "Only text-to-video configured", create: { method: "POST", path: "/videos/generations" } });
+    store.mutateCatalog((tx) => tx.upsertMapping({ vendorKey: "relay", taskKind: "text_to_video", name: "Only text-to-video configured", create: { method: "POST", path: "/videos/generations" } }));
     const fetchFn = stubFetch(() => new Response("{}", { status: 200 }));
     const { runTask } = await import("./runtime");
-    const { mintSpendGrant } = await import("./spendGrant");
-    const error = await runTask({
+    const error = await runTask(...approvedSend({
       vendor: "relay",
-      request: { kind: "image_to_video", prompt: "动起来", extras: { modelKey: "some-video-model", grantId: mintSpendGrant({ nodeIds: [] }) } },
-    }).catch((e: Error) => e);
+      request: { kind: "image_to_video", prompt: "动起来", extras: { modelKey: "some-video-model" } },
+    })).catch((e: Error) => e);
     expect(error).toBeInstanceOf(Error);
     expect(String((error as Error).message)).toMatch(/图生视频缺少参考图/);
     expect(fetchFn).not.toHaveBeenCalled();
@@ -145,15 +130,14 @@ describe("runTask L3 护栏 — 图生图/图生视频绝不静默退化", () =>
       new Response(JSON.stringify({ choices: [{ message: { images: [{ url: "https://cdn.example.com/out.png" }] } }] }), { status: 200 }),
     );
     const { runTask } = await import("./runtime");
-    const { mintSpendGrant } = await import("./spendGrant");
-    const result = await runTask({
+    const result = await runTask(...approvedSend({
       vendor: "relay",
       request: {
         kind: "image_edit",
         prompt: "把狗和猫放在一起",
-        extras: { modelKey: "some-image-model", referenceImages: ["https://cdn.example.com/dog.png", "https://cdn.example.com/cat.png"], grantId: mintSpendGrant({ nodeIds: [] }) },
+        extras: { modelKey: "some-image-model", referenceImages: ["https://cdn.example.com/dog.png", "https://cdn.example.com/cat.png"] },
       },
-    });
+    }));
     expect(result.status).toBe("succeeded");
     const call = fetchFn.mock.calls[0] as unknown as [RequestInfo, RequestInit | undefined] | undefined;
     const body = JSON.parse(String((call?.[1] as { body?: string } | undefined)?.body || "{}")) as {
@@ -170,21 +154,20 @@ describe("runTask L3 护栏 — 图生图/图生视频绝不静默退化", () =>
     store.upsertModelCatalogVendor({ key: "relay", name: "中转站", enabled: true, authType: "bearer", baseUrlHint: "https://relay.example.com" });
     store.upsertModelCatalogVendorApiKey("relay", { apiKey: "sk-relay" });
     store.upsertModelCatalogModel({ vendorKey: "relay", modelKey: "grok-imagine-image-quality", kind: "image", enabled: true });
-    store.upsertModelCatalogMapping({ vendorKey: "relay", taskKind: "image_edit", name: "通用 chat 改图", create: NEWAPI_IMAGE_EDIT_OP });
-    store.upsertModelCatalogMapping({ vendorKey: "relay", taskKind: "image_edit", modelKey: "grok-imagine-image-quality", name: "Grok JSON 改图", create: XAI_JSON_IMAGE_EDIT_OP });
+    store.mutateCatalog((tx) => tx.upsertMapping({ vendorKey: "relay", taskKind: "image_edit", name: "通用 chat 改图", create: NEWAPI_IMAGE_EDIT_OP }));
+    store.mutateCatalog((tx) => tx.upsertMapping({ vendorKey: "relay", taskKind: "image_edit", modelKey: "grok-imagine-image-quality", name: "Grok JSON 改图", create: XAI_JSON_IMAGE_EDIT_OP }));
     const fetchFn = stubFetch(() =>
       new Response(JSON.stringify({ data: [{ url: "https://cdn.example.com/grok-out.png" }] }), { status: 200 }),
     );
     const { runTask } = await import("./runtime");
-    const { mintSpendGrant } = await import("./spendGrant");
-    const result = await runTask({
+    const result = await runTask(...approvedSend({
       vendor: "relay",
       request: {
         kind: "image_edit",
         prompt: "把背景换成夜晚",
-        extras: { modelKey: "grok-imagine-image-quality", referenceImages: ["https://cdn.example.com/source.png"], grantId: mintSpendGrant({ nodeIds: [] }) },
+        extras: { modelKey: "grok-imagine-image-quality", referenceImages: ["https://cdn.example.com/source.png"] },
       },
-    });
+    }));
     expect(result.status).toBe("succeeded");
     const call = fetchFn.mock.calls[0] as unknown as [RequestInfo, RequestInit | undefined] | undefined;
     expect(String(call?.[0])).toBe("https://relay.example.com/v1/images/edits");

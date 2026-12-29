@@ -1,10 +1,10 @@
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import { nodeShotField, overriddenShotFields } from '../../../generationCanvas/model/storyboardOverrides'
 import type { ModelOption } from '../../../../config/models'
-import { EVERY_VARIANT, resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
+import { resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
 import type { ArchetypeMode, ArchetypeReferenceSlot, ModelArchetype } from '../../../../../electron/shared/modelArchetypes/types'
-import type { PlanAnchor, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
-import { defaultCarrierForKind } from '../../../generationCanvas/agent/storyboardPlanEdits'
+import type { PlanAnchor, PlanModelChoice, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
+import { visualAnchorKindOfPlan } from '../../../../../electron/shared/visualAnchorKind'
 import { slotAsArray } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import { firstFrameEdgeSlot } from '../../../generationCanvas/runner/referenceSlots'
 import { bindingsOf, type ReferenceBindingMap } from './shotReferenceSlots'
@@ -15,10 +15,10 @@ import { bindingsOf, type ReferenceBindingMap } from './shotReferenceSlots'
  * 只读投影——档案是另一个真相源（P4 通用第一：按 slot 声明渲染，不为具体模型写 if）。
  */
 
-/** 解析该镜当前生效的档案 mode（modeId 缺省 → 档案默认 mode）。无模型/无档案 → null。 */
+/** 解析该镜当前生效的档案 mode，按这一镜的档位收窄（modeId 缺省 → 档案默认 mode；档位缺省 → 默认档）。无模型/无档案 → null。 */
 export function resolveShotArchetypeMode(
   modelOption: ModelOption | null | undefined,
-  modeId: string | undefined,
+  { modeId, variantId }: Readonly<Pick<PlanModelChoice, 'modeId' | 'variantId'>>,
 ): { archetype: ModelArchetype; mode: ArchetypeMode } | null {
   if (!modelOption) return null
   const archetype = resolveModelArchetype({
@@ -26,7 +26,7 @@ export function resolveShotArchetypeMode(
     modelAlias: modelOption.modelAlias,
     vendorKey: modelOption.vendor,
     meta: modelOption.meta,
-  }, { variant: EVERY_VARIANT })
+  }, { variant: { variantId, modelId: modelOption.modelKey || modelOption.value } })
   if (!archetype) return null
   const modes = archetype.modes
   const mode = modes.find((m) => m.id === modeId) ?? modes.find((m) => m.id === archetype.defaultModeId) ?? modes[0]
@@ -45,7 +45,7 @@ export function shotBindsAnchor(shot: PlanShot, anchorId: string): boolean {
  * 现在 anchorIds 不产生任何作用，等待 / 锁定 / 参考已变这些行状态只认看得见的绑定。
  */
 export function referencedVisualAnchors(shot: PlanShot, anchors: readonly PlanAnchor[]): PlanAnchor[] {
-  return anchors.filter((anchor) => (anchor.carrier ?? defaultCarrierForKind(anchor.kind)) === 'visual' && shotBindsAnchor(shot, anchor.id))
+  return anchors.filter((anchor) => visualAnchorKindOfPlan(anchor) !== null && shotBindsAnchor(shot, anchor.id))
 }
 
 /**
@@ -115,4 +115,21 @@ export function effectiveShotValue(shot: PlanShot, node: GenerationCanvasNode | 
   if (node && overriddenShotFields(node).includes(field)) return nodeShotField(node, field)
   if (field.startsWith('params.')) return shot.params?.[field.slice(7)]
   return shot[field as keyof PlanShot]
+}
+
+/**
+ * 一行选的模型、供应商、方式、档位，连上它在画布上那张节点：行上没点档位、模型又没换时，画布那张已经选好的那一档就是它的
+ * （行上空着 ≠ 要换回默认档）。显示、行状态、写回节点都问这里，免得行上写一档、发的是另一档。
+ */
+export function modelChoiceOnNode(choice: PlanModelChoice, node: GenerationCanvasNode | null | undefined): PlanModelChoice {
+  const { modelKey, modelVendor, modeId, variantId } = choice
+  const sameModel = Boolean(modelKey) && node?.meta?.modelKey === modelKey && (!modelVendor || node?.meta?.modelVendor === modelVendor)
+  const landed = sameModel && node ? nodeShotField(node, 'variantId') : undefined
+  return { modelKey, modelVendor, modeId, variantId: variantId ?? (typeof landed === 'string' && landed ? landed : undefined) }
+}
+
+/** 这一镜真会用的模型选择：没在画布上改过的字段认方案，改过的认画布。 */
+export function shotModelChoice(shot: PlanShot, node: GenerationCanvasNode | null | undefined): PlanModelChoice {
+  const at = (field: keyof PlanModelChoice) => effectiveShotValue(shot, node, field) as string | undefined
+  return modelChoiceOnNode({ modelKey: at('modelKey'), modelVendor: at('modelVendor'), modeId: at('modeId'), variantId: at('variantId') }, node)
 }

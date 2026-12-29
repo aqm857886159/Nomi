@@ -11,8 +11,13 @@ import { z } from "zod";
 import type { RuntimeToolCall } from "../shared/agentCapabilities/transportContracts";
 import type { ProjectBinding } from "../shared/projectBinding";
 import type { ProjectLeaseV2 } from "./projectLease";
-import { legacyMethodSchemaForTest } from "./generationTransportAdapters";
+import { legacyMethodSchema } from "./generationTransportAdapters";
 import { createPiGenerationTransportAdapterForTest as createPiGenerationTransportAdapter } from "./generationPlanning.testkit";
+import { createGenerationPlanningHandler } from "./mcpGenerationTools";
+import { createInMemoryGenerationOperationStore } from "./mcpGenerationOperationMemoryStore";
+import { withFixedCatalog } from "./generationFixedCatalog.testkit";
+import { createModuleRegistry } from "./moduleRegistry";
+import { createSeenWriteMemory } from "../shared/agentCapabilities/seenWrite";
 import { generationPlanInputSchema } from "../shared/agentCapabilities/generationPlanSchemas";
 import { GENERATION_METHODS } from "../shared/agentCapabilities/generation";
 import { GENERATION_RESOLVE_CAPABILITY } from "../shared/agentCapabilities/generation";
@@ -91,6 +96,17 @@ describe("resident semantic generation transport", () => {
     expect(planning).not.toHaveBeenCalled();
   });
 
+  it('transports sent canvas subjects separately from model-controlled plan arguments', async () => {
+    const planning = vi.fn(async () => ({ operationId: 'draft' }))
+    const adapter = createPiGenerationTransportAdapter(binding, { planning, leaseFor: () => lease })
+    const canvasSubjects = [{ targetId: 'n2', revision: '41', canvasResult: { resultId: 'r2', versionNo: 2 } }]
+    await adapter.tryExecute(call('nomi_generation_plan', { operation: 'create', prompt: 'test' }),
+      new AbortController().signal, { canvasSubjects })
+    expect(planning).toHaveBeenCalledWith(expect.objectContaining({
+      canvasSubjects, params: expect.not.objectContaining({ canvasSubjects: expect.anything() }),
+    }))
+  })
+
   it("injects the verified binding lease and keeps planning provider-free", async () => {
     const planning = vi.fn(async ({ capability, params, lease: received }) => ({ capability, params, projectId: received?.projectId }));
     const leaseFor = vi.fn(() => lease);
@@ -159,6 +175,12 @@ describe("resident semantic generation transport", () => {
       expect(handOverToCanvas.handOver).not.toHaveBeenCalled();
       expect(markPolicyDecisionFailed).toHaveBeenCalledWith(expect.objectContaining({ params: expect.objectContaining({ operationId: "op-1" }) }));
     });
+    it("刹车要看的账读不出来：不能把「没看见失败」当「没失败过」，退回给人", async () => {
+      const { adapter, markPolicyDecisionFailed, handOverToCanvas } = make(() => { throw new Error("canvas run unreadable"); });
+      await expect(create(adapter)).resolves.toMatchObject({ ok: true });
+      expect(handOverToCanvas.handOver).not.toHaveBeenCalled();
+      expect(markPolicyDecisionFailed).toHaveBeenCalledTimes(1);
+    });
     it("计划外的新镜：同样退回确认卡", async () => {
       const { adapter, markPolicyDecisionFailed, handOverToCanvas } = make(() => run([job("s1", 1, "ready"), job("s2", 1, "ready")], ["s1", "s2", "s3"]));
       await expect(create(adapter)).resolves.toMatchObject({ ok: true });
@@ -182,7 +204,7 @@ describe("resident semantic generation transport", () => {
     it("刹车不成立：策略把还没决定的镜交给画布（不开制作流程自己的门），全交到 → 回「已开始」", async () => {
       const { adapter, markPolicyDecisionFailed, requestGenerationGate, handOverToCanvas } = make(() => run([], ["s1", "s2"]), "direct", { accepted: ["s1"], pending: ["s2"], failed: [] });
       await expect(create(adapter)).resolves.toMatchObject({ ok: true, result: { spendDecision: { decidedBy: "policy:full_auto" }, started: { handedToCanvas: ["s1", "s2"] } } });
-      expect(handOverToCanvas.handOver).toHaveBeenCalledWith({ projectId: "project-1", runId: "op-1", shotIds: ["s1", "s2"], by: "policy" });
+      expect(handOverToCanvas.handOver).toHaveBeenCalledWith({ projectId: "project-1", runId: "op-1", shotIds: ["s1", "s2"], by: "policy", stillDecided: expect.any(Function) });
       expect(requestGenerationGate).not.toHaveBeenCalled();
       expect(markPolicyDecisionFailed).not.toHaveBeenCalled();
     });
@@ -281,19 +303,20 @@ describe("resident semantic generation transport", () => {
 
     expect(result).toMatchObject({ ok: true, silent: true });
     expect(requestGenerationGate).toHaveBeenCalledTimes(1);
-    expect(confirmGenerationInNomi).toHaveBeenCalledWith({ challengeToken: "challenge" });
+    expect(confirmGenerationInNomi).toHaveBeenCalledWith({ challengeToken: "challenge" }, { signal: expect.any(AbortSignal) });
     expect(authorizeGeneration).toHaveBeenCalledTimes(1);
     expect(planning).toHaveBeenLastCalledWith(expect.objectContaining({ capability: "start" }));
     expect((receipts as unknown as { consumeReceipt: ReturnType<typeof vi.fn> }).consumeReceipt).toHaveBeenCalledWith("receipt-token");
   });
 
-  it("rejects without starting when the user declines the gate", async () => {
+  it("rejects only on explicit decline and does not start when the card closes", async () => {
     const planning = vi.fn().mockResolvedValue({ operationId: "op-1", handoff: { challengeToken: "challenge" } });
     const rejectGeneration = vi.fn();
     const adapter = createPiGenerationTransportAdapter(binding, {
       planning,
       requestGenerationGate: vi.fn(async () => ({ handoff: { challengeToken: "challenge" } })),
-      confirmGenerationInNomi: vi.fn(async () => ({ confirmed: false })),
+      confirmGenerationInNomi: vi.fn().mockResolvedValueOnce({ confirmed: false, reason: "closed" })
+        .mockResolvedValueOnce({ confirmed: false, declined: true }),
       authorizeGeneration: vi.fn(),
       approvalReceiptAuthority: authority(),
       rejectGeneration,
@@ -302,7 +325,10 @@ describe("resident semantic generation transport", () => {
 
     const result = await adapter.tryExecute(call("nomi_request_generation_gate", { operationId: "op-1" }), new AbortController().signal);
 
-    expect(result).toMatchObject({ ok: false, code: "generation_declined", denied: true });
+    expect(result).toMatchObject({ ok: false, code: "generation_unconfirmed" });
+    expect(rejectGeneration).not.toHaveBeenCalled();
+    const declined = await adapter.tryExecute(call("nomi_request_generation_gate", { operationId: "op-1" }), new AbortController().signal);
+    expect(declined).toMatchObject({ ok: false, code: "generation_declined", denied: true });
     expect(rejectGeneration).toHaveBeenCalledTimes(1);
     expect(planning).not.toHaveBeenCalled();
   });
@@ -386,21 +412,42 @@ describe('方法别名的入参形状从语义联合现取，不手抄', () => {
     {
       const canonical = Object.keys(createBranch.omit({ operation: true }).shape).sort()
       const viaAlias = Object.keys(
-        (legacyMethodSchemaForTest(GENERATION_METHODS.create) as unknown as { shape: Record<string, unknown> }).shape,
+        (legacyMethodSchema(GENERATION_METHODS.create) as unknown as { shape: Record<string, unknown> }).shape,
       ).sort()
       expect(viaAlias).toEqual(canonical)
     }
   })
 
   it('按 operation 字面量取分支，不按下标——联合重排不该静默指到别的分支', () => {
-    const present = legacyMethodSchemaForTest(GENERATION_METHODS.present) as unknown as { shape: Record<string, unknown> }
+    const present = legacyMethodSchema(GENERATION_METHODS.present) as unknown as { shape: Record<string, unknown> }
     expect(Object.keys(present.shape).sort()).toEqual(['operationId', 'shotIds'])
-    const patch = legacyMethodSchemaForTest(GENERATION_METHODS.patch) as unknown as { shape: Record<string, unknown> }
+    const patch = legacyMethodSchema(GENERATION_METHODS.patch) as unknown as { shape: Record<string, unknown> }
     expect(Object.keys(patch.shape).sort()).toEqual(['operationId', 'patch', 'patches', 'shotId'])
   })
 })
 
 describe("plan patch addressed to one shot survives the canonical seam", () => {
+  it("reports queue effects only for shots changed by this patch, and returns fresh node IDs for extensions", async () => {
+    const nodes = ["a", "b", "c"].map(shotId => ({ shotId, nodeId: "node-" + shotId }));
+    const effects = nodes.map(node => ({ ...node, revision: 2, effect: "withheld" as const }));
+    const adapter = createPiGenerationTransportAdapter(binding, {
+      planning: vi.fn().mockResolvedValue({ operation: { operationId: "op-1" } }), leaseFor: () => lease,
+      draftLanding: async () => ({ state: "placed", nodes, shotCount: nodes.length, editEffects: effects }),
+    });
+    const invoke = (args: Record<string, unknown>) => adapter.tryExecute(
+      call("nomi_generation_plan", { operationId: "op-1", ...args }), new AbortController().signal);
+    const change = (shotId: string) => ({ shotId, patch: { prompt: "sailing" } });
+    expect(await invoke({ operation: "patch", ...change("b") })).toMatchObject({
+      ok: true, result: { canvasLanding: { nodes, editEffects: [effects[1]] } },
+    });
+    expect(await invoke({ operation: "patch", patches: [change("b"), change("c")] })).toMatchObject({
+      ok: true, result: { canvasLanding: { nodes, editEffects: effects.slice(1) } },
+    });
+    const appended = await invoke({ operation: "extend", shots: [{ prompt: "at sea" }] });
+    expect(appended).toMatchObject({ ok: true, result: { canvasLanding: { nodes } } });
+    expect(appended).not.toHaveProperty("result.canvasLanding.editEffects");
+  });
+
   it("forwards shotId with the patch (the transport's only way to edit one shot of a multi-shot draft)", async () => {
     const planning = vi.fn(async ({ capability, params }) => ({ capability, params }));
     const adapter = createPiGenerationTransportAdapter(binding, { planning, leaseFor: () => lease });
@@ -427,6 +474,58 @@ describe('creation request target enforcement', () => {
   const target = { projectId: binding.projectId, sourceDocumentId: 'doc-a', sourceDocumentRevision: 3,
     sourceDocumentContentHash: 'hash-a', targetKind: 'storyboard' as const, requestId: 'request-a',
     plans: [{ id: 'op-existing', title: 'Existing plan' }] };
+  it('carries the desktop edit through a named offer and never grants that turn to fill-in or client fields', async () => {
+    const memory = createSeenWriteMemory({ ...binding, sessionId: 'session-a' });
+    const editReader = { origin: memory.origin, capture: memory.capture, show: vi.fn() };
+    const context = { storyboardTarget: target, editReader, turnId: 'host-turn' };
+    const point = { shotId: 'shot-3', nodeId: 'card-3', prior: 3, resultId: 'v3', versionNo: 3 };
+    const requestRenderer = vi.fn(async (op: string, payload: unknown) => {
+      if (op === 'storyboard.has-design') return (payload as { inspectTargets?: boolean }).inspectTargets
+        ? [{ operationId: 'op-existing', sourceDocumentId: 'doc-a', shotId: 'shot-3', nodeIds: ['card-3'], presentation: point }]
+        : true;
+      if (op === 'storyboard.patch-design') return { status: 'saved', shotId: 'shot-3', savedRows: [
+        { role: 'shot', shotId: 'shot-3', projection: { state: 'updated', nodeId: 'card-3', fields: ['prompt'] } },
+      ] };
+      throw new Error(op);
+    });
+    const decision = vi.fn(async (_op: string, _payload: unknown) =>
+      ({ status: 'presented', designId: 'op-existing', shotIds: ['shot-3'], decision: 'declined' }));
+    const planning = createGenerationPlanningHandler(withFixedCatalog({
+      registry: createModuleRegistry([]), operations: createInMemoryGenerationOperationStore(),
+      requestRenderer, requestRendererDecision: decision,
+    }));
+    const draftLanding = vi.fn(async () => ({ state: 'not_placed' as const, reason: 'document_plan' as const }));
+    const adapter = createPiGenerationTransportAdapter(binding, { planning, leaseFor: () => lease, draftLanding });
+    const send = (args: unknown, ctx = context) =>
+      adapter.tryExecute(call('nomi_generation_plan', args), new AbortController().signal, ctx);
+
+    expect(await send({ operation: 'patch', operationId: 'op-existing', shotId: 'shot-3', patch: { prompt: 'new' } }))
+      .toMatchObject({ ok: true });
+    expect(requestRenderer).toHaveBeenCalledWith('storyboard.patch-design', expect.objectContaining({
+      turnId: 'host-turn', seen: expect.objectContaining({ origin: memory.origin }),
+    }), expect.any(Number));
+    expect(draftLanding).not.toHaveBeenCalled();
+
+    const named = { operation: 'present', shotIds: ['card-3'] };
+    const plan = { projectId: binding.projectId, designId: 'op-existing', sourceDocumentId: 'doc-a' };
+    const scoped = { ...plan, shotIds: ['shot-3'], presentationTargets: [point] };
+    expect(await send(named)).toMatchObject({ ok: true });
+    expect(decision).toHaveBeenLastCalledWith('storyboard.present', { ...scoped, origin: memory.origin, turnId: 'host-turn' });
+    expect(await send({ operation: 'present', operationId: 'op-existing' })).toMatchObject({ ok: true });
+    expect(decision).toHaveBeenLastCalledWith('storyboard.present', plan);
+
+    const wrongGeneration = createSeenWriteMemory({ ...memory.origin.scope, projectGeneration: binding.projectGeneration + 1 });
+    expect(await send(named, { ...context, editReader: { ...editReader,
+      origin: wrongGeneration.origin, capture: wrongGeneration.capture,
+    } })).toMatchObject({ ok: true });
+    expect(decision).toHaveBeenLastCalledWith('storyboard.present', scoped);
+    for (const [key, value] of Object.entries({ origin: memory.origin, turnId: 'host-turn', editReader: {},
+      presentationTargets: [point], excludedShotIds: ['shot-2'], checkPresentation: true })) {
+      expect(await send({ ...named, [key]: value })).toMatchObject({ ok: false, code: 'generation_input_invalid' });
+    }
+    expect(decision).toHaveBeenCalledTimes(3);
+  });
+
   it('lets the model create a new plan or name an existing one, and never rewrites its choice', async () => {
     const planning = vi.fn().mockResolvedValue({ operation: { operationId: 'op-existing', runRevision: 0 } });
     const adapter = createPiGenerationTransportAdapter(binding, { planning, leaseFor: () => lease });
@@ -438,7 +537,7 @@ describe('creation request target enforcement', () => {
     expect(await adapter.tryExecute(call('nomi_generation_plan', { operation: 'patch', operationId: 'op-existing', shotId: 's', patch: { prompt: 'second' } }), signal, context)).toMatchObject({ ok: true });
     expect(planning.mock.calls[1][0]).toMatchObject({ params: { operationId: 'op-existing' }, storyboardTarget: target });
   });
-  // 2026-09-22 · run2 的 A10 逐字：`draft_shots` 成功返回 op-9b2c…，用户在反问卡上答了「现在生成」，
+  // 2026-09-22 · run2 的 A10 逐字：`add_shots` 成功返回 op-9b2c…，用户在反问卡上答了「现在生成」，
   // 紧接着对**同一个 id** 调 `generate`，被回「That plan is not one of the storyboard plans this
   // request covers」。请求清单是发送那一刻拍下来的，本轮新起草的方案不可能在上面。
   it('lets the model generate the plan it just drafted from this document, in the same turn', async () => {
@@ -471,6 +570,19 @@ describe('creation request target enforcement', () => {
     expect(await adapter.tryExecute(call('nomi_generation_plan', { operation: 'create', prompt: 'first' }), signal, { storyboardTarget: { ...target, projectId: 'foreign-project' } })).toMatchObject({ ok: false });
     expect(planning).not.toHaveBeenCalled();
   });
+});
+
+it("checks every batch member against the user's selected shots before writing", async () => {
+  const planning = vi.fn().mockResolvedValue({ operation: { operationId: "run" } });
+  const adapter = createPiGenerationTransportAdapter(binding, { planning, leaseFor: () => lease });
+  const context={storyboardTarget:{projectId:binding.projectId,sourceDocumentId:'doc',sourceDocumentRevision:1,sourceDocumentContentHash:'hash',targetKind:'storyboard' as const,requestId:'selected',plans:[{id:'run',title:'Plan'}],designId:'run',shotIds:['stable-b','stable-c']}}
+  const invoke = (ids: string[]) => adapter.tryExecute(call("nomi_generation_plan", {
+    operation: "patch", operationId: "run", patches: ids.map(shotId => ({ shotId, patch: { prompt: "sunset" } })),
+  }), new AbortController().signal, context);
+  expect(await invoke(["stable-b", "stable-a"])).toMatchObject({ ok: false, code: "generation_input_invalid" });
+  expect(planning).not.toHaveBeenCalled();
+  expect(await invoke(["stable-b", "stable-c"])).toMatchObject({ ok: true });
+  expect(planning).toHaveBeenCalledTimes(1);
 });
 
 it('selected stable shot scope refuses unrelated patches and narrows generate before the owner',async()=>{

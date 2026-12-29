@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { LanePart, LaneToolMeta, ToolCall, ToolCallStatus } from '../../../../electron/shared/agentLane/laneContracts'
+import type { LanePart, LaneToolMeta, ToolCall } from '../../../../electron/shared/agentLane/laneContracts'
 import { LANE_APPROVAL_NOTE_TYPE } from '../../../../electron/shared/agentLane/laneContracts'
 import { LANE_RECEIPT_AUTHORITY_NOTE } from '../../../../electron/shared/agentLane/laneReceiptAuthority'
 import { undoableLaneToolCallId } from './laneReceiptUndo'
@@ -20,7 +20,7 @@ const note = { receiptProposalId: record.proposalId, approvalId: record.hostAppr
 function toolPart(input: {
   toolCallId: string
   toolName: string
-  status: ToolCallStatus
+  status: NonNullable<ToolCall['status']>
   args?: unknown
   text?: string
   meta?: LaneToolMeta

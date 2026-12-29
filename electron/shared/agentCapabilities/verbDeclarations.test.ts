@@ -39,7 +39,7 @@ describe("动词声明 · 装配期不变量", () => {
       .toThrow(/implies "read"/);
     expect(() => assemble(mutate("read_timeline", (d) => ({ ...d, nextAction: "user_sees_panel" }))))
       .toThrow(/read-only but promises/);
-    expect(() => assemble(mutate("arrange_canvas", (d) => ({ ...d, operationEffects: { create_canvas_nodes: "read" } } as VerbDeclaration))))
+    expect(() => assemble(mutate("link_canvas_nodes", (d) => ({ ...d, operationEffects: { create_canvas_nodes: "read" } } as VerbDeclaration))))
       .toThrow(/per-operation effects/);
     // 内部 profile 里出现 spend：先绕过契约对账（用一个真的付费契约）也过不了「内部不投 spend」。
     expect(() => assemble([...VERB_DECLARATIONS, {
@@ -58,7 +58,7 @@ describe("动词声明 · 装配期不变量", () => {
     expect(() => assemble(mutate("read_script", (d) => ({ ...d, describe: { ...d.describe, does: `Reads. ${"x".repeat(200)}` } }))))
       .toThrow(/at most 160 characters/);
     // 合法近邻：schema 自己的枚举值可以出现在描述里。
-    expect(() => assemble(mutate("arrange_canvas", (d) => ({ ...d, describe: { ...d.describe, params: `${d.describe.params} links batches nodes.` } }))))
+    expect(() => assemble(mutate("link_canvas_nodes", (d) => ({ ...d, describe: { ...d.describe, params: "links reference nodes." } }))))
       .not.toThrow();
   });
 
@@ -68,49 +68,57 @@ describe("动词声明 · 装配期不变量", () => {
     expect(() => assemble(mutate("stage_shot", onlyDoes))).toThrow(/describe\.useWhen empty; its parameters branch/);
   });
 
-  it("改完就落、能撤、不花钱的工具，后果那句不跟着每个工具说；别的后果照旧跟着自己的工具", () => {
-    const shared = verbConsequence(VERB_DECLARATIONS.find(({ name }) => name === "write_script")!);
-    expect(shared).toContain("reversible local edit");
-    for (const d of VERB_DECLARATIONS) expect(renderVerbDescription(d).includes(verbConsequence(d)), d.name).toBe(verbConsequence(d) !== shared);
+  it("只读的、改完就落能撤又不花钱的工具，后果那句不跟着每个工具说；别的后果照旧跟着自己的工具", () => {
+    const [read, edit] = ["read_script", "write_script"].map((name) => verbConsequence(VERB_DECLARATIONS.find((d) => d.name === name)!));
+    expect(read).toBe("Read-only.");
+    expect(edit).toContain("reversible local edit");
+    const said = VERB_DECLARATIONS.filter((d) => renderVerbDescription(d).includes(verbConsequence(d))).map((d) => d.name);
+    expect(said).toEqual(VERB_DECLARATIONS.filter((d) => ![read, edit].includes(verbConsequence(d))).map((d) => d.name));
+    expect(said).toEqual(expect.arrayContaining(["generate", "add_shots", "delete_from_canvas", "save_skill"]));
   });
 
   it("A3 · 语言统一：说明性文字里的中文抛；引号里的示例值与 examples.arguments 豁免", () => {
     expect(() => assemble(mutate("read_script", (d) => ({ ...d, examples: [{ when: "创建一个镜头：", arguments: {} }] }))))
       .toThrow(/contains CJK characters/);
-    expect(() => assemble(mutate("read_script", (d) => ({ ...d, promptGuidelines: ["先读文稿。"] }))))
-      .toThrow(/promptGuidelines\[0\]/);
+    expect(() => assemble(mutate("read_script", (d) => ({ ...d, mcpGuidelines: ["先读文稿。"] }))))
+      .toThrow(/mcpGuidelines\[0\]/);
     expect(proseWithoutQuotedExamples("Display name, in the user's language (e.g. '林夏' / '天台').")).not.toMatch(/[一-鿿]/);
-    expect(() => assemble(mutate("arrange_canvas", (d) => ({ ...d, examples: [{ when: "Create one node:", arguments: { links: [{ fromId: "node-a", toId: "node-b", role: "character_ref" }] } }] }))))
+    expect(() => assemble(mutate("link_canvas_nodes", (d) => ({ ...d, examples: [{ when: "Create one node:", arguments: { links: [{ fromId: "node-a", toId: "node-b", role: "character_ref" }] } }] }))))
       .not.toThrow();
   });
 
   it("A4 · 不与付费边界矛盾：手写的后果句抛；后果句只能由 effect × nextAction 派生", () => {
     expect(() => assemble(mutate("generate", (d) => ({ ...d, describe: { ...d.describe, does: "This host cannot preview or start paid generation." } }))))
       .toThrow(/hand-writes a consequence/);
-    expect(() => assemble(mutate("arrange_canvas", (d) => ({ ...d, describe: { ...d.describe, useWhen: `${d.describe.useWhen} It never generates.` } }))))
+    expect(() => assemble(mutate("link_canvas_nodes", (d) => ({ ...d, describe: { ...d.describe, useWhen: `${d.describe.useWhen} It never generates.` } }))))
       .toThrow(/hand-writes a consequence/);
     const generate = VERB_DECLARATIONS.find((d) => d.name === "generate")!;
     expect(() => verbConsequence({ ...generate, effect: "read" })).toThrow(/inconsistent/);
     const description = renderVerbDescription(generate);
     expect(description).toContain(verbConsequence(generate));
-    expect(description).toContain("It does not grant new spending permission");
     // 2026-09-22 裁决 A：这次调用**等**用户答完那张卡再返回，结果里写着他做了什么。
     expect(description).toContain("this call waits for him");
     expect(description).toContain("Say generation started only when the result says so");
     expect(description).not.toMatch(/nothing is generated and nothing is spent until the user approves/);
-    expect(verbConsequence(VERB_DECLARATIONS.find((d) => d.name === "draft_shots")!))
-      .toContain("This local edit grants no new spending permission; use the tool result for any generation status.");
   });
 
-  it("工具说明按契约区分本地操作的撤销能力，直接生成也可能需要确认", () => {
+  it("工具说明按契约区分谁能撤；生成先不先问跟着用户的设置，不写死", () => {
     const specs = modelFacingToolSpecs("internal");
     const description = (name: string) => specs.find(spec => spec.name === name)!.description;
-    for (const name of ["draft_shots", "save_skill"]) {
-      expect(description(name)).not.toMatch(/reversible local edit/i);
-      expect(description(name)).toMatch(/cannot be undone|not undoable/i);
+    // 镜头落到画布时先打一个撤销点：用户按 Cmd+Z 能撤整批，`undo` 工具拿不到回执号。两边都照实说。
+    for (const name of ["add_shots", "add_anchors", "update_shots"]) {
+      expect(description(name), name).toContain("Only the user can undo it (Cmd+Z / Ctrl+Z).");
+      expect(description(name), name).not.toMatch(/cannot be undone|reversible local edit/i);
     }
+    expect(description("save_skill")).toMatch(/cannot be undone/i);
+    expect(description("cancel_job")).toMatch(/cannot be undone/i);
+    // 删掉的卡片有还原补偿，也打了画布撤销点，两边都撤得回：跟默认一样，只说「一定先出确认卡」，不许说撤不回。
+    expect(description("delete_from_canvas")).toContain("always sees a confirmation card first");
+    expect(description("delete_from_canvas")).not.toMatch(/undone/i);
     expect(description("write_script")).not.toMatch(/cannot be undone/i);
-    expect(description("generate")).toMatch(/safety|brake/i);
+    // 先不先问是用户的设置，工具说明不替它预告哪一档；此刻是哪一档由系统提示照实说。
+    expect(description("generate")).toContain("If the user's current setting shows him a priced confirmation card first");
+    expect(description("generate")).not.toMatch(/always requires confirmation|auto-approves/i);
     expect(description("generate")).toContain("confirmation card");
   });
 

@@ -90,7 +90,13 @@ export async function prepareRelayVideo({ win, newProject, model, capture, kind 
     await win.mouse.click(hit.x, hit.y)
   }
   await exposeComposer()
-  if (beforeModelPick) await beforeModelPick({ nodeId: id, node, projectId, projectRoot })
+  const prompt = 'A blue glass marble rolls across a white table in morning light'
+  const writePrompt = () => node.locator('[contenteditable="true"]').last().fill(prompt)
+  if (beforeModelPick) {
+    // 先写字再放图：放进来的图在字里也有一枚头像，后面再整段重写会连头像带参考一起删掉。
+    await writePrompt()
+    await beforeModelPick({ nodeId: id, node, projectId, projectRoot })
+  }
   const projection = await win.evaluate(async (want) => {
     const rows = await window.nomiDesktop.modelCatalog.listModels({})
     const row = rows.find((r) => r.vendorKey === want.vendorKey && r.modelKey === want.modelKey)
@@ -114,12 +120,11 @@ export async function prepareRelayVideo({ win, newProject, model, capture, kind 
   }
   // This is the visible model menu, never a catalog/meta write that skips model selection.
   await option().click()
-  const prompt = 'A blue glass marble rolls across a white table in morning light'
-  await node.locator('[contenteditable="true"]').last().fill(prompt)
+  if (!beforeModelPick) await writePrompt()
   await expect.poll(async () => {
     const n = await fresh()
     return { vendorKey: n?.meta?.modelVendor, modelKey: n?.meta?.modelKey, prompt: n?.prompt }
-  }, { timeout: stationTimeout() }).toEqual({ ...model, prompt })
+  }, { timeout: stationTimeout() }).toEqual({ ...model, prompt: beforeModelPick ? expect.stringContaining(prompt) : prompt })
   await capture('before-generate')
   const generated = (await fresh()).runs ?? []
   expect(generated.length, 'free segment ends before a generated run exists').toBe(0)
@@ -173,7 +178,18 @@ export async function generateRelayVideo({ win, prepared, capture, kind = 'video
     return Boolean(stored && stored.data.mediaType === kind)
   }, { timeout: stationTimeout() }).toBe(true)
   const library = await openRailDrawer(win, 'assets', 'Open the project asset library')
-  await expect(library.getByText(stored.name, { exact: true }).first()).toBeVisible()
+  // 全部素材保留原文件名供检索，界面显示所属镜头。不能拿第一张同名卡顶替本次落盘。
+  expect(stored.projectId).toBe(projectId)
+  expect(stored.name).toBeTruthy()
+  await library.getByRole('searchbox').fill(stored.name)
+  const card = library.locator('[role="button"][draggable="true"]')
+  await expect(card).toHaveCount(1)
+  await expect(card).toBeVisible()
+  await expect(card).toHaveAttribute('aria-label', /\S/)
+  const caption = await card.getAttribute('aria-label')
+  await expect(card.getByTitle(caption, { exact: true })).toBeVisible()
+  if (kind === 'video') await expect(card.locator('[data-asset-play]')).toBeVisible()
+  if (stored.data.thumbnailUrl) await expect(card.locator('img')).toHaveAttribute('src', stored.data.thumbnailUrl)
   await capture('asset-library')
   return { nodeId, runId: freshRuns[0].id, taskId: freshRuns[0].taskId, url: landed.result.url, media, playable, library: { id: stored.id, name: stored.name, mediaType: stored.data.mediaType } }
 }

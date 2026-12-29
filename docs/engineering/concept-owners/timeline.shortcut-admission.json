@@ -1,0 +1,26 @@
+{
+  "name": "时间轴快捷键的编辑区落点要求",
+  "subject": "timeline.shortcut-admission",
+  "lifecycle": "live-interaction",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/timeline/timelineShortcuts.ts",
+    "symbol": "BINDINGS"
+  },
+  "write_api": [
+    { "path": "src/workbench/timeline/timelineShortcuts.ts", "symbol": "Binding" },
+    { "path": "src/workbench/timeline/timelineShortcuts.ts", "symbol": "BINDINGS" },
+    { "path": "src/workbench/timeline/timelineShortcuts.ts", "symbol": "mayRun" }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/timeline/timelineShortcuts.test.ts",
+  "allowed_consumers": [
+    "src/workbench/timeline/TimelinePanel.tsx",
+    "src/workbench/generationCanvas/nodes/useClipNodeShortcuts.ts"
+  ],
+  "since": "2026-12-25",
+  "notes": "工作面是否能接收输入和最近一次按下的位置仍归 shortcutSurface.ts。每条绑定都声明 requiresEditingPress，按键和原生剪贴板事件经 mayRun 使用同一规则。画布页的选择权由 ownsSelection 裁决，撤销和重做仍由共享历史分派。"
+}

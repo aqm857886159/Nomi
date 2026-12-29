@@ -1,14 +1,17 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
+import i18n from '../../../i18n'
+import { toast } from '../../../ui/toast'
+import { logRendererCrash } from '../../../desktop/rendererLog'
 import { IconCoin, IconFileText, IconRobot, IconMovie, IconPhoto, IconUser } from '@tabler/icons-react'
 import { DecisionBar, DesignModal, type DesignModalProps, NOMI_OVERLAY_Z_INDEX, WorkbenchButton } from '../../../design'
 import { planRowTicked, useSpendConfirmStore, type SpendConfirmState } from './spendConfirm'
 import { ProductionContractSummary } from './ProductionContractSummary'
-import { SendCostAmount } from './SendCostAmount'
 import { MultiShotContractSummary } from './MultiShotContractSummary'
 import { AnchorCheckpointCard } from './AnchorCheckpointCard'
 import type { MultiShotContractProjection } from './productionContractView'
+import { isConfirmEnter } from './confirmEnter'
 import { PlanRows } from '../../shared/PlanRows'
 import type { PlanRow } from '../../shared/PlanRows'
 import { sumPricesByUnit } from '../../../../electron/shared/contracts/vendorPriceTotals'
@@ -24,13 +27,7 @@ import { usePriceCandidates, type PriceCandidate } from './useNodePricePreview'
 // 审批卡**永不因空闲超时**（2026-09-11 用户拍板）：没有倒计时、没有到点自动决定。钱的闸只有真人能决，
 // 等多久都行——外部调用方那头的超时是它自己的事，不该由我们替用户按下「未确认」。
 export function SpendConfirmDialog() {
-  const { t } = useTranslation()
   const pending = useSpendConfirmStore((state) => state.pending)
-  const resolvePending = useSpendConfirmStore((state) => state.resolvePending)
-  const togglePlanRow = useSpendConfirmStore((state) => state.togglePlanRow)
-  // B1：方向门单选（默认选第一个候选）。换 pending 时重置到第一个。
-  const directionCandidates = pending?.directionCandidates ?? []
-  const [choiceKey, setChoiceKey] = React.useState<string | null>(null)
   // B3 无障碍保障（花钱确认比破坏性删除更重）：外壳是共用的 DesignModal（2026-11-09 起，设计系统 §3.5）——
   // 三种宽度给 size、内容区滚动 + 固定决定栏给 actions 插槽，于是原来那套手写壳（遮罩、焦点陷阱、Esc、
   // 输入层登记、高度上限）整套删掉，由外壳给：Esc 可关、焦点陷阱、role/aria-modal/aria-labelledby（名字 = 标题一句）、层级 dialog(9100)。
@@ -51,15 +48,22 @@ export function SpendConfirmDialog() {
     }
   }, [open])
 
-  const isMultiShot = pending?.kind === 'contract' && Boolean(pending.contract?.shotList)
+  // 每一张卡各挂各的：卡里选过什么只活在那一张里，排在后面的卡从头开始。
+  return pending ? <SpendConfirmCard key={pending.cardKey} pending={pending} /> : null
+}
+
+function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState['pending']> }) {
+  const { t } = useTranslation()
+  const decide = useSpendConfirmStore((state) => state.resolvePending)
+  const resolvePending = (ok: boolean, reason?: Parameters<typeof decide>[2]) => decide(ok, pending.cardKey, reason)
+  const togglePlanRow = useSpendConfirmStore((state) => state.togglePlanRow)
+  // B1：方向门单选，默认选第一个候选。
+  const directionCandidates = pending.directionCandidates ?? []
+  const [choiceKey, setChoiceKey] = React.useState<string | null>(directionCandidates[0]?.key ?? null)
+
+  const isMultiShot = pending.kind === 'contract' && Boolean(pending.contract?.shotList)
   // P4 §3.2 形象确认卡：与多镜卡同款「滚动内容区 + 固定决定栏」（~560px），决定栏是它自己的（先不拍/开拍/重拍）。
-  const isAnchorCheckpoint = pending?.kind === 'anchorCheckpoint' && Boolean(pending.anchorCheckpoint)
-
-  React.useEffect(() => {
-    setChoiceKey(pending?.directionCandidates?.[0]?.key ?? null)
-  }, [pending])
-
-  if (!pending) return null
+  const isAnchorCheckpoint = pending.kind === 'anchorCheckpoint' && Boolean(pending.anchorCheckpoint)
 
   const isAgent = pending.source === 'agent'
   const incompletePolicy = pending.kind === 'contract' && pending.contract && !pending.contract.policy.ready
@@ -88,8 +92,11 @@ export function SpendConfirmDialog() {
   }
 
   const width = pending.kind === 'contract' ? 680 : isAnchorCheckpoint ? 560 : 380
-  const close = (): void => resolvePending(false)
-  const agentNotice = isAgent ? t(pending.kind === 'plan' ? 'generationCommon.spend.agentNoticePlan' : 'generationCommon.spend.agentNotice') : null
+  const close = (): void => resolvePending(false, 'closed')
+  const decline = (): void => resolvePending(false, 'declined')
+  const agentNotice = pending.kind === 'trust'
+    ? t('runtime.capability.trustGateNotice')
+    : t(pending.kind === 'plan' ? 'generationCommon.spend.agentNoticePlan' : 'generationCommon.spend.agentNotice')
   // 标题栏：图标 + 名字 + （Agent 发起时）副标。名字元素由外壳给（Modal.Title，对话框的名字就是标题这一句）；
   // 副标在标题栏里紧跟名字（阅读顺序上就在名字后面），不进名字。最外层这一格占的是原来标题元素的位置（铺满关闭键左边）。
   const header: NonNullable<DesignModalProps['header']> = (title, rowAlignment) => (
@@ -117,7 +124,8 @@ export function SpendConfirmDialog() {
   )
   // 外壳：层级用 dialog(9100)——高过任务中心(floatingPanel 4000)，低过破坏性 confirmation(9300) 好让它能叠在本卡之上。
   // 动画关掉：点下去的同一帧就出来（SpendConfirmHost 的约定），也不给卡里的看大图层（fixed）造出 transform 容器。
-  const frame = (content: JSX.Element, actions: JSX.Element): JSX.Element => (
+  // `onEnter` = 主按钮此刻做的那件事；主按钮会变的卡（形象卡勾了重拍）自己交进来，回车和它永远是同一件。
+  const frame = (content: JSX.Element, actions: JSX.Element, onEnter: () => void = primaryAction): JSX.Element => (
     <DesignModal
       opened
       onClose={close}
@@ -129,16 +137,18 @@ export function SpendConfirmDialog() {
       title={pending.title}
       header={header}
       closeButtonProps={{ 'aria-label': t('common.close') }}
-      // 打开时焦点落在对话框本体（读屏会念标题），**刻意不落在「确认花钱」上**——那是不可逆动作，不该被一个回车顺手按掉。
+      // 打开时焦点落在对话框本体（读屏会念标题），**刻意不落在「确认花钱」上**。
       initialFocus="dialog"
       // 回车 = 主动作，但只在焦点停在对话框本体（或卡里非控件处）时：焦点在按钮 / 输入框上时回车归那个控件。
       // 挂在弹窗根上（Modal 把其余属性给根），卡里冒上来的键都经过这里，和迁移前挂在卡上同一个判据。
       onKeyDown={(event) => {
         if (event.key !== 'Enter') return
+        // 上一下没松手的回车不算点头（isConfirmEnter）。焦点在「确认」键上也一样：按住会连着点它，把排在后面的下一张也点掉。
+        if (!isConfirmEnter(event)) return event.preventDefault()
         const target = event.target as HTMLElement | null
         if (target?.closest('button, input, textarea, select, [contenteditable="true"]')) return
         event.preventDefault()
-        primaryAction()
+        onEnter()
       }}
       // 存量锚点（冻结名单 dialogAnchorFreeze.test.ts）：几十个走查按它的取值认门类，落在对话框本体上。
       frozenAnchors={{ 'data-spend-confirm-dialog': pending.kind ?? 'generation' }}
@@ -165,7 +175,7 @@ export function SpendConfirmDialog() {
           resolvePending(false)
           cb?.(shotIds)
         }}
-        layout={({ content, footer }) => frame(content, footer)}
+        layout={({ content, footer, primary }) => frame(content, footer, primary)}
       />
     )
   }
@@ -176,18 +186,10 @@ export function SpendConfirmDialog() {
       list: pending.contract.shotList,
       message: pending.message,
       confirmLabel: pending.confirmLabel,
-      onBackToEdit: () => {
-        const cb = pending.onBackToEdit
-        resolvePending(false)
-        cb?.()
-      },
-      onTrialFirst: () => {
-        const cb = pending.onTrialFirst
-        resolvePending(false)
-        cb?.()
-      },
+      onBackToEdit: () => resolvePending(false, 'modify'),
+      onTrialFirst: () => resolvePending(false, 'trial'),
       cancelLabel,
-      onCancel: close,
+      onCancel: decline,
       onConfirm: () => resolvePending(true),
       t,
     })
@@ -199,7 +201,7 @@ export function SpendConfirmDialog() {
       <p className={cn('text-body-sm text-nomi-ink-80 leading-relaxed mb-3 whitespace-pre-line')}>{pending.message}</p>
 
       {pending.planRows?.length ? (
-        <PlanRows rows={pending.planRows} onToggle={togglePlanRow} className="mb-3" />
+        <PlanRows rows={pending.planRows} onToggle={togglePlanRow} className="-mr-2.5 mb-3 pr-2.5" />
       ) : null}
 
       {directionCandidates.length ? (
@@ -261,9 +263,9 @@ export function SpendConfirmDialog() {
       {pending.kind !== 'contract' && pending.details?.length ? (
         <div className={cn('mb-3 rounded-nomi-sm border border-nomi-line-soft divide-y divide-nomi-line-soft')}>
           {pending.details.map((row) => (
-            <div key={row.label} className={cn('flex items-center justify-between gap-3 px-2.5 py-1.5')}>
-              <span className={cn('text-caption text-nomi-ink-60 shrink-0')}>{row.label}</span>
-              <span className={cn('text-caption text-nomi-ink-80 font-medium text-right truncate')}>{row.value}</span>
+            <div key={`${row.label} ${row.value}`} className={cn('flex flex-wrap items-center gap-x-3 px-2.5 py-1.5')}>
+              <span className={cn('text-caption text-nomi-ink-60 min-w-0')}>{row.label}</span>
+              <span className={cn('ml-auto text-caption text-nomi-ink-80 font-medium text-right min-w-0')}>{row.value}</span>
             </div>
           ))}
         </div>
@@ -272,7 +274,7 @@ export function SpendConfirmDialog() {
     <DecisionBar
       leading={pending.price ? <SpendConfirmEstimate price={pending.price} planRows={pending.planRows} /> : undefined}
       cancelLabel={pending.cancelLabel || cancelLabel}
-      onCancel={close}
+      onCancel={decline}
       cancelProps={{ 'data-spend-confirm-action': 'cancel' }}
       primaryLabel={incompletePolicy
         ? t('generationCommon.production.gate.openProductionPolicy')
@@ -282,7 +284,7 @@ export function SpendConfirmDialog() {
               {pending.confirmLabel || t('generationCommon.spend.confirm')}
               <span aria-hidden>·</span>
               <span data-spend-confirm-credits="" className="inline-flex items-center gap-0.5 tabular-nums">
-                <SendCostAmount text={pending.confirmCredits} unit={pending.confirmCostUnit} />
+                {pending.confirmCredits}
               </span>
             </span>
           )
@@ -431,13 +433,36 @@ function multiShotCardParts(props: {
 }
 
 /**
+ * 确认卡画的时候出错：这一张当「没同意」收掉（不发、不扣），说一句，排在后面的卡照常出。
+ * 不收的话，错误一路冒到最外层，整个工作台换成「出错了」；等着这张卡的那次生成也永远停在「等待确认」。
+ */
+class SpendCardBoundary extends React.Component<{ cardKey: string; children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true }
+  }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo): void {
+    logRendererCrash('spend-confirm-boundary', error, info.componentStack, { boundary: 'spend-confirm' })
+    useSpendConfirmStore.getState().resolvePending(false, this.props.cardKey)
+    toast(i18n.t('generationCommon.spend.cardFailed'), 'error')
+    this.setState({ failed: false })
+  }
+
+  render(): React.ReactNode {
+    return this.state.failed ? null : this.props.children
+  }
+}
+
+/**
  * 付费确认卡在整个 app 里唯一的挂载点：画布、列表、分镜、Agent、试用与取回等所有确认请求都经 requestConfirm
  * 进同一个队列，由这里把队首变成画面。工作台根组件静态引入它，不能「用到才加载」：按需加载时，每次打开 Nomi
  * 后第一张卡要先挂起等代码，React 19 揭开挂起内容又固定节流 300ms，用户点了生成、屏幕上 0.3 秒什么都没有。
  * 渲染仍然按需：没有待确认时不挂卡。
  */
 export function SpendConfirmHost(): JSX.Element | null {
-  const pending = useSpendConfirmStore((state) => Boolean(state.pending))
+  const pending = useSpendConfirmStore((state) => state.pending?.cardKey)
   // E2E 专用桥（照 ConfirmDialogHost 既有写法），全 app 只在这一处挂：仅当 localStorage['__nomiE2E']==='1' 时把**真实**
   // requestConfirm 挂到 window，供走查在真 app 里驱动同一条确认管线（见 tests/ux/spend-confirm-a11y.walk.mjs）。
   // 挂在常驻的宿主上（卡本身只在有待确认时才挂）。生产从不置该标志 → 永不暴露，非并行实现。
@@ -451,5 +476,5 @@ export function SpendConfirmHost(): JSX.Element | null {
       // localStorage 不可用 → 跳过
     }
   }, [])
-  return pending ? <SpendConfirmDialog /> : null
+  return pending ? <SpendCardBoundary cardKey={pending}><SpendConfirmDialog /></SpendCardBoundary> : null
 }

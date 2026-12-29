@@ -1,0 +1,58 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": [
+    "export.read"
+  ],
+  "contractId": "generation.run.read",
+  "description": "Read generation/export job status, progress, result and cost. Checking job status or before cancel_job. Read-only; stop jobs with cancel_job. Copy domain+jobId from taskRef (never node ids).",
+  "effect": "read",
+  "effectGroups": [
+    "job-status-cancel"
+  ],
+  "examples": [
+    {
+      "arguments": {
+        "domain": "generation",
+        "jobId": "op-1"
+      },
+      "when": "Check a running job:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 30000
+  },
+  "internalGroup": "generation",
+  "mcpGuidelines": [
+    "Read before you write: use only IDs read in this conversation."
+  ],
+  "mcpTransportFields": null,
+  "name": "check_job",
+  "nextAction": "none",
+  "profileReason": "mcpHandwrittenTransport",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "domain": {
+        "description": "Domain from taskRef (never infer from node ID).",
+        "enum": [
+          "generation",
+          "export"
+        ],
+        "type": "string"
+      },
+      "jobId": {
+        "description": "Job id from taskRef.\nmaxLength=160.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "jobId",
+      "domain"
+    ],
+    "type": "object"
+  }
+}

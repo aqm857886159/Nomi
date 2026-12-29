@@ -4,7 +4,7 @@
 //
 // 2026-09-21 真实模型 18 句实测（`docs/evidence/2026-09-21-askback-real-model/`）：121 次调用里 45 次是
 // 重试，其中 **23 次**收到的是同一句「The generation action could not be completed; its submission
-// outcome may be unknown. Next: Query the same domain-qualified task and reconcile…」。`draft_shots`
+// outcome may be unknown. Next: Query the same domain-qualified task and reconcile…」。`add_shots`
 // **只是起草**，一分钱都花不出去，却被告知「提交结果可能未知、先去核对别再提交」——模型于是原地
 // 打转（A3 那一轮 27 次调用 / 696 秒）。
 //
@@ -15,7 +15,7 @@
 // `generation_execution_failed`，措辞层再按码查出那句「结果可能未知」。**兜底吃掉的是我们自己写的
 // 那句人话，不是供应商文本。**
 //
-// ── 为什么修在这里，而不是在 `draft_shots` 上打一个补丁 ──
+// ── 为什么修在这里，而不是在 `add_shots` 上打一个补丁 ──
 //
 // 这个「把异常收敛成一个裸码」的函数，全仓**有 8 份手写副本**（canvasRead / canvasWrite /
 // documentRead / documentWrite / generation / phase4Surface / productionRun / timeline），

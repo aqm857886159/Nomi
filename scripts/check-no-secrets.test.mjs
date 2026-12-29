@@ -366,6 +366,62 @@ describe("私有待办编号（只查新增行）", () => {
     return { root, git, main };
   }
 
+  it("推送前：新推的提交说明带编号就红；已在远端的不追溯", () => {
+    const { root, git } = makeRepo();
+    const push = () => run(root, ["origin", "url"], { NOMI_GIT_HOOK_DISPATCH: "pre-push" });
+    git("commit", "-q", "--allow-empty", "-m", `old ${OLD}`);
+    git("update-ref", "refs/remotes/origin/task", "HEAD");
+    git("commit", "-q", "--allow-empty", "-m", "clean");
+    expect(push().code).toBe(0);
+    // 钩子底下别的进程也带着这个标记：没有 git 那两个参数就照常扫文件。
+    expect(run(root, ["--all"], { NOMI_GIT_HOOK_DISPATCH: "pre-push" }).out).toBe(run(root, ["--all"]).out);
+    git("commit", "-q", "--allow-empty", "-m", "subject", "-m", `body ${FRESH}`);
+    git("commit", "-q", "--allow-empty", "-m", "later");
+    const r = push();
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(FRESH);
+    expect(r.out).not.toContain(OLD);
+  });
+
+  it("推送前：新提交里有假钥匙就红，后一笔删掉了也红；不该进仓库的文件、解冲突时写进去的一样拦；已在远端的不追溯", () => {
+    const { root, git } = makeRepo();
+    const push = () => run(root, ["origin", "url"], { NOMI_GIT_HOOK_DISPATCH: "pre-push" });
+    const commit = (file, text) => {
+      fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      fs.writeFileSync(path.join(root, file), text);
+      git("add", "-A");
+      git("commit", "-q", "-m", "change");
+    };
+    const key = (seed) => `sk-${fixtureHex(seed, 40)}`;
+    commit("docs/pushed.md", `Authorization: ${key("pushed")}\n`);
+    git("update-ref", "refs/remotes/origin/task", "HEAD");
+    commit("docs/pushed.md", `Authorization: ${key("pushed")}\n再补一行\n`);
+    expect(push()).toEqual({ code: 0, out: "" });
+
+    const clean = git("rev-parse", "HEAD").trim();
+    commit("docs/中文 名.md", `头一行\nAuthorization: ${key("fresh")}\n`);
+    commit("docs/中文 名.md", "头一行\n");
+    const leaked = push();
+    expect(leaked.code).toBe(1);
+    expect(leaked.out).toContain("docs/中文 名.md:2");
+    expect(leaked.out).not.toContain(key("fresh"));
+
+    git("reset", "-q", "--hard", clean);
+    commit("notes/raw.db", Buffer.from([0, 1, 2]));
+    const file = push();
+    expect([file.code, file.out.includes("notes/raw.db")]).toEqual([1, true]);
+
+    git("reset", "-q", "--hard", clean);
+    git("checkout", "-q", "-b", "other");
+    commit("docs/both.md", "甲\n");
+    git("checkout", "-q", "-");
+    commit("docs/both.md", "乙\n");
+    try { git("merge", "--no-commit", "other"); } catch { /* 冲突时非 0 */ }
+    commit("docs/both.md", `Authorization: ${key("merge")}\n`);
+    const merged = push();
+    expect([merged.code, merged.out.includes("docs/both.md")]).toEqual([1, true]);
+  });
+
   it("合并：main 一侧带来的编号不算这条线新增的 → 放行（修之前这里被拦）", () => {
     const { root } = makeMergeRepo({ mainSideLine: `main 上已有的一行，带 ${FRESH}。\n` });
     expect(run(root).code).toBe(0);

@@ -131,7 +131,7 @@ const STEP_MS = stationTimeout({ operations: 1 })
 
 /**
  * 走可见的接入页把 APIMart key 装进被测 App，并确认被授权的模型和 Agent 的大脑都已可用。
- * 写法照 tests/ux/agent-vertical-spine-m0-m5.red.e2e.mjs 的 M3 段：点顶栏齿轮 → 设置里的「模型」页 → 点 APIMart →
+ * 顺序：点顶栏齿轮 → 设置里的「模型」页 → 点 APIMart →
  * 只填 key 的页（保存）→ 问主进程这些模型能不能用 → 关设置。
  * D-1117-delete-verification 之后没有「继续验证 → 认证」那一半：有请求格式的预置模型存下即可用。
  * 之后图片模型能不能用，由调用方的 lockSpendToModels 问主进程（不能用就在花钱前红）。

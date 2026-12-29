@@ -103,6 +103,19 @@ export function openCanvasRuns(projectDir: string, nodeId?: string): OpenCanvasR
   return runs;
 }
 
+/**
+ * Recovery-only wrapper around `openCanvasRuns`: isolates an unreadable or corrupt open index so
+ * valid runs can still recover. Admission and K3 read paths must call `openCanvasRuns` directly.
+ */
+export function openCanvasRunsForRecovery(projectDir: string, onError: (error: unknown) => void): OpenCanvasRun[] {
+  try {
+    return openCanvasRuns(projectDir);
+  } catch (error) {
+    onError(error);
+    return [];
+  }
+}
+
 function canvasRunIdGuard(runId: string): string {
   if (!RUN_ID.test(runId) || !isCanvasRunId(runId)) throw new Error("Invalid canvas run id");
   return runId;

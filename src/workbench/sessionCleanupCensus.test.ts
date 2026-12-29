@@ -28,7 +28,9 @@ function productionFiles(dir: string): string[] {
   })
 }
 
-function parseProgram(contents: Map<string, string>) {
+function parseProgram(files: Map<string, string>) {
+  // TypeScript asks the compiler host for forward-slash paths, including on Windows.
+  const contents = new Map([...files].map(([file, source]) => [file.replaceAll('\\', '/'), source]))
   const options: ts.CompilerOptions = { noResolve: true, noLib: true, jsx: ts.JsxEmit.Preserve }
   const host = ts.createCompilerHost(options)
   host.getSourceFile = (file, languageVersion) => {
@@ -36,7 +38,9 @@ function parseProgram(contents: Map<string, string>) {
     return source === undefined ? undefined : ts.createSourceFile(file, source, languageVersion, true)
   }
   const program = ts.createProgram([...contents.keys()], options, host)
-  return { sources: program.getSourceFiles(), checker: program.getTypeChecker() }
+  const sources = program.getSourceFiles()
+  expect(sources.length).toBe(files.size)
+  return { sources, checker: program.getTypeChecker() }
 }
 
 type LocalFunction = ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration
@@ -136,6 +140,13 @@ describe('组件卸载的会话写接口普查', () => {
 })
 
 describe('cleanup 普查解析边界', () => {
+  it.each(['D:\\项目\\编辑页.tsx', '/项目/编辑页.tsx'])('从 %s 定位卸载时的会话写入', file => {
+    const source = 'useEffect(() => () => {\n  closeWhiteboard(id)\n}, [])'
+    expect(cleanupCensus(new Map([[file, source]]))).toEqual([
+      { file: file.replaceAll('\\', '/'), line: 2, symbol: 'closeWhiteboard' },
+    ])
+  })
+
   it.each([
     ['箭头 cleanup', 'useEffect(() => () => closeWhiteboard(id), [])', 1],
     ['React layout / 函数表达式', 'React.useLayoutEffect(function () { return function () { closeWhiteboard(id) } }, [])', 1],

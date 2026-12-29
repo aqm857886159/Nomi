@@ -59,7 +59,7 @@
 ## Bir bakışta
 
 - **Nedir:** Profesyonel düzeyde masaüstü yapay zekâ video tuvali. Bir hikâyeyi çekimlere bölün, 3D kamera hareketleri kurgulayın, çekim başına ana kareler ve video üretin, klipleri çok kanallı bir zaman çizelgesine yerleştirip MP4 olarak dışa aktarın.
-- **Fiyat:** Nomi'nin kendisi ücretsizdir — Nomi hesabı yok, abonelik ücreti yok. Kendi API anahtarınızı (BYOK) veya kullandıkça öde hesabınızı (yerleşik APIMart gibi) bağlayın, harcamadan *önce* tahmini maliyeti görün (`spendConfirmGrant`) ve yalnızca seçtiğiniz model kanalına ödeme yapın.
+- **Fiyat:** Nomi'nin kendisi ücretsizdir — Nomi hesabı yok, abonelik ücreti yok. Kendi API anahtarınızı (BYOK) veya kullandıkça öde hesabınızı (yerleşik APIMart gibi) bağlayın, harcamadan *önce* tahmini maliyeti görün ve yalnızca seçtiğiniz model kanalına ödeme yapın. Her harcama onayınızı gerektirir ve onayladığınız neyse aynen o gönderilir.
 - **120+ model ve özel yönlendirme:** Seedance 2.5, Kling 3.0 / 4.0, Veo 3.1, Wan 3.0, MiniMax H3 / H3 Max, MAGI-2, HappyWan, Nano Banana 3 & 2, GPT Image 2.6, Seedream 5.0 / 5.5 ve Suno V6 dâhil 125 yerleşik model — yerleşik APIMart, Kie.ai, Volcano Engine, ModelScope, RunningHub, OpenAI uyumlu herhangi bir aktarıcı ve yerel veya bulut ComfyUI iş akışı içe aktarımı üzerinden.
 - **Ajanlar ve MCP:** Tuval içinde yerleşik ajan orkestrasyonu artı yerel bir MCP sunucusu sayesinde Claude Code, Codex, Cursor, Claude Desktop ve WorkBuddy toplu onay eşliğinde güvenle çekim senaryosu yazabilir, projeleri inceleyebilir ve iş akışlarını çalıştırabilir.
 - **Yerel öncelikli ve şeffaf tanılama:** Nomi hesabı gerekmez; projeler, istemler ve şifrelenmiş API anahtarları diskte yerel olarak kalır. Temel anonim çökme ve sağlık tanılamaları herhangi bir şey gönderilmeden önce uygulama içinde duyurulur (bölgenize bağlı olarak açık başlar veya tercihe bağlıdır) ve **Settings → General → Privacy & diagnostics** bölümünden istediğiniz zaman kapatılabilir. API anahtarları, dosyalarınız, görselleriniz ve videolarınız asla toplanmaz.
@@ -149,7 +149,7 @@ Sponsorlar Nomi'nin ücretsiz ve açık kaynaklı kalmasına yardımcı olur. Sp
 
 <img src="docs/assets/readme/en/price.webp" alt="Gönder düğmesinin yanındaki tahmin etiketi ve açıklaması" width="100%" />
 
-- **Harcamadan *önce* maliyet önizlemesi ve Örnek Modu:** Gönder düğmesi desteklenen APIMart modelleri için çalıştırma öncesi tahmini gösterir (kredi, CNY veya USD birimleri arasında geçiş yapın; hiçbir şeyin sessizce harcanmaması için toplu `spendConfirmGrant` onayıyla korunur) ve **Örnek Modu (Sample Mode)** (ör. `Seedance 2.5` Sample mode) tek tıkla 1080p HD'ye yükseltmeden önce düşük maliyetli bir 480p taslağı denemenizi sağlar.
+- **Harcamadan *önce* maliyet önizlemesi ve Örnek Modu:** Gönder düğmesi desteklenen APIMart modelleri için çalıştırma öncesi tahmini gösterir (kredi, CNY veya USD birimleri arasında geçiş yapın; her harcama onayınızı gerektirir ve onayladığınız neyse aynen o gönderilir) ve **Örnek Modu (Sample Mode)** (ör. `Seedance 2.5` Sample mode) tek tıkla 1080p HD'ye yükseltmeden önce düşük maliyetli bir 480p taslağı denemenizi sağlar.
 
 <img src="docs/assets/readme/en/agent.webp" alt="Ajan izin menüsü: Ask first ve Auto-run" width="100%" />
 
@@ -265,7 +265,7 @@ Nomi'yi gerçek bir üretim iş akışında kullanmak isteyen ekipler için **ö
 
 ## Geliştiriciler
 
-Node.js 22+ ve pnpm gerektirir.
+Node.js 24.15+ ve pnpm gerektirir.
 
 ```bash
 git clone https://github.com/aqm857886159/Nomi.git

@@ -18,6 +18,7 @@ import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import {
   type DynamicCatalogControl,
   type DynamicModelControl,
+  advancedParameterClass,
   catalogControlInitialValue,
   controlInitialValue,
   controlValueToString,
@@ -68,6 +69,9 @@ export function ParameterTextInput({
 }): JSX.Element {
   const label = translateModelDisplayText(control.label)
   const isNumeric = control.type === 'number'
+  const placeholderSource = control.placeholder
+    ?? (advancedParameterClass({ ...control, binding: 'parameter' }) === 'seed' ? '随机' : undefined)
+  const placeholder = placeholderSource ? translateModelDisplayText(placeholderSource) : undefined
   const [draft, setDraft] = React.useState<string | null>(null)
 
   const handleChange = (next: string): void => {
@@ -96,9 +100,16 @@ export function ParameterTextInput({
         min={control.min}
         max={control.max}
         step={control.step}
-        placeholder={control.placeholder}
+        placeholder={placeholder}
         onChange={(e) => handleChange(e.target.value)}
-        onBlur={() => setDraft(null)}
+        onBlur={(e) => {
+          // Clearing an optional numeric field (e.g. seed/bpm) leaves validity.badInput === false,
+          // unlike an incomplete float like "0." which sets badInput === true.
+          if (isNumeric && draft === '' && !e.currentTarget.validity.badInput && value !== '' && control.defaultValue === undefined) {
+            onCommit('')
+          }
+          setDraft(null)
+        }}
       />
     </label>
   )
@@ -345,14 +356,15 @@ export function ParameterControlBody({
       />
     )
   }
-  // 数值 + 常用档（图层分离的层数 8 / 16 / 30）→ 一排可点项 + 「自定义」，自定义打开数字框（范围仍是 min–max）。
-  if (control.type === 'number' && control.presets?.length) {
-    return <ParameterPresetNumber control={control} value={controlInitialValue(control, meta)} onCommit={(v) => onParameterControlChange(control, v)} />
+  // 常用值（图层分离的层数 8 / 16 / 30、声音卡的六个音色）→ 一排可点项 + 末尾一格自己填。
+  if (control.presets?.length) {
+    return <ParameterPresets control={control} value={controlInitialValue(control, meta)} onCommit={(v) => onParameterControlChange(control, v)} />
   }
   // 数值 + min/max（时长秒数这类连续档）→ 滑杆 + 当前值（2026-07-17 用户拍板）。
   // 但步长切不出两档以上的区间（如未声明步长的 0–1）滑杆等于废掉，退回下面的数字框。
   if (
     control.type === 'number'
+    && advancedParameterClass(control) !== 'seed'
     && typeof control.min === 'number'
     && typeof control.max === 'number'
     && hasUsableSliderStep(control.min, control.max, control.step)
@@ -412,22 +424,49 @@ function ParameterAutoTier({ control, auto, onAuto, children }: {
   )
 }
 
-/**
- * 常用档 + 自定义（控件声明了 `presets`）：值落在常用档里就点亮那一档；不在（或点了「自定义」）就出数字框，
- * 填的值钳进 min–max 再提交（填 1 落成 2、填 101 落成 100）。草稿口径同 ParameterTextInput：聚焦期间只显示草稿。
- */
-function ParameterPresetNumber({ control, value, onCommit }: {
+/** 常用值 + 自己填（控件声明了 `presets`）：值落在常用值里就点亮那一格；不在（或点了末尾那格）就出数字框 / 输入框。 */
+function ParameterPresets({ control, value, onCommit }: {
   control: ModelParameterControl
   value: string
   onCommit: (value: string) => void
 }): JSX.Element {
   const { t } = useTranslation()
-  const label = translateModelDisplayText(control.label)
-  const presets = (control.presets ?? []).map(String)
-  const [customOpen, setCustomOpen] = React.useState(() => value !== '' && !presets.includes(value))
+  const presets = (control.presets ?? []).map((preset) => ({ value: controlValueToString(preset.value), label: translateModelDisplayText(preset.label) }))
+  const ownValue = value !== '' && !presets.some((preset) => preset.value === value)
+  const [ownOpen, setOwnOpen] = React.useState(ownValue)
+  const own = ownOpen || ownValue
+  const OWN = '__own__'
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <NomiSegmented
+        ariaLabel={translateModelDisplayText(control.label)}
+        value={own ? OWN : value}
+        options={[...presets, {
+          value: OWN,
+          label: control.type === 'number' ? t('generationCommon.layerSplitComposer.custom') : t('generationCommon.parameters.ownVoiceId'),
+        }]}
+        density="compact"
+        fit={parameterOptionLayout(presets.map(({ label }) => ({ text: label }))) === 'chips-row' ? 'fill' : 'pairs'}
+        onChange={(next) => {
+          setOwnOpen(next === OWN)
+          if (next !== OWN && next !== value) onCommit(next)
+        }}
+      />
+      {!own ? null : control.type === 'number'
+        ? <ParameterOwnNumber control={control} value={value} onCommit={onCommit} />
+        : <ParameterTextInput control={control} value={value} onCommit={onCommit} />}
+    </div>
+  )
+}
+
+/** 自己填的数字：钳进 min–max 再提交（填 1 落成 2、填 101 落成 100）。草稿口径同 ParameterTextInput：聚焦期间只显示草稿。 */
+function ParameterOwnNumber({ control, value, onCommit }: {
+  control: ModelParameterControl
+  value: string
+  onCommit: (value: string) => void
+}): JSX.Element {
+  const { t } = useTranslation()
   const [draft, setDraft] = React.useState<string | null>(null)
-  const custom = customOpen || (value !== '' && !presets.includes(value))
-  const CUSTOM = '__custom__'
   const clamp = (raw: string): string => {
     const n = Math.round(Number(raw))
     if (!Number.isFinite(n)) return value
@@ -441,54 +480,46 @@ function ParameterPresetNumber({ control, value, onCommit }: {
     setDraft(null)
   }
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <NomiSegmented
-        ariaLabel={label}
-        value={custom ? CUSTOM : value}
-        options={[...presets.map((preset) => ({ value: preset, label: preset })), { value: CUSTOM, label: t('generationCommon.layerSplitComposer.custom') }]}
-        density="compact"
-        fit="fill"
-        onChange={(next) => {
-          if (next === CUSTOM) { setCustomOpen(true); return }
-          setCustomOpen(false)
-          setDraft(null)
-          if (next !== value) onCommit(next)
-        }}
-      />
-      {custom ? (
-        <div className="flex min-w-0 items-center gap-2" data-parameter-custom-number={control.key}>
-          <label className="flex h-7 w-20 shrink-0 items-center rounded-nomi border border-nomi-line px-2.5 focus-within:border-nomi-ink-40">
-            <input
-              className="w-full min-w-0 appearance-none border-0 bg-transparent text-caption text-nomi-ink-80 outline-0 tabular-nums"
-              aria-label={label}
-              type="number"
-              inputMode="numeric"
-              value={draft ?? value}
-              min={control.min}
-              max={control.max}
-              step={control.step ?? 1}
-              onChange={(event) => setDraft(event.target.value)}
-              onBlur={commitDraft}
-              onKeyDown={(event) => { if (event.key === 'Enter') commitDraft() }}
-            />
-          </label>
-          {typeof control.min === 'number' && typeof control.max === 'number' ? (
-            <span className="text-micro text-nomi-ink-40">{t('generationCommon.layerSplitComposer.range', { min: control.min, max: control.max })}</span>
-          ) : null}
-        </div>
+    <div className="flex min-w-0 items-center gap-2" data-parameter-custom-number={control.key}>
+      <label className="flex h-7 w-20 shrink-0 items-center rounded-nomi border border-nomi-line px-2.5 focus-within:border-nomi-ink-40">
+        <input
+          className="w-full min-w-0 appearance-none border-0 bg-transparent text-caption text-nomi-ink-80 outline-0 tabular-nums"
+          aria-label={translateModelDisplayText(control.label)}
+          type="number"
+          inputMode="numeric"
+          value={draft ?? value}
+          min={control.min}
+          max={control.max}
+          step={control.step ?? 1}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={commitDraft}
+          onKeyDown={(event) => { if (event.key === 'Enter') commitDraft() }}
+        />
+      </label>
+      {typeof control.min === 'number' && typeof control.max === 'number' ? (
+        <span className="text-micro text-nomi-ink-40">{t('generationCommon.layerSplitComposer.range', { min: control.min, max: control.max })}</span>
       ) : null}
     </div>
   )
 }
 
-/** 一项下面的说明小字（档案声明的 `note`）+ 宿主挂的提醒（如层数多就贵）。 */
-function ParameterGroupNotes({ control, notice }: { control: DynamicModelControl; notice?: React.ReactNode }): JSX.Element | null {
+/** 宿主按此刻的卡挂在一项下面的话：`tone: 'plain'` 是说明（发出去的是哪一句），缺省是提醒（如层数多就贵）。 */
+export type ParameterNotice = { text: string; tone?: 'plain' }
+
+/** 一项下面的说明小字（档案声明的 `note`）+ 宿主挂的话。 */
+function ParameterGroupNotes({ control, notice }: { control: DynamicModelControl; notice?: ParameterNotice }): JSX.Element | null {
   const note = isParameterControl(control) && control.note ? translateModelDisplayText(control.note) : ''
   if (!note && !notice) return null
   return (
     <>
       {note ? <div className="text-micro leading-snug text-nomi-ink-40" data-parameter-note={control.key}>{note}</div> : null}
-      {notice ? <div className="text-micro leading-snug text-nomi-warning" data-parameter-notice={control.key}>{notice}</div> : null}
+      {notice ? (
+        <div
+          className={cn('text-micro leading-snug', notice.tone === 'plain' ? 'line-clamp-3 text-nomi-ink-40' : 'text-nomi-warning')}
+          title={notice.tone === 'plain' ? notice.text : undefined}
+          data-parameter-notice={control.key}
+        >{notice.text}</div>
+      ) : null}
     </>
   )
 }
@@ -500,12 +531,12 @@ export function ParameterPanelGroup({
   onCatalogControlChange,
   onParameterControlChange,
   notice,
-}: ParameterControlWiring & { control: DynamicModelControl; notice?: React.ReactNode }): JSX.Element {
+}: ParameterControlWiring & { control: DynamicModelControl; notice?: ParameterNotice }): JSX.Element {
   const { t } = useTranslation()
   const label = translateModelDisplayText(control.label)
   const fallback = isParameterControl(control) ? dropdownFallbackChange(control, meta) : undefined
-  const effectiveNotice = fallback
-    ? t('generationCommon.parameters.dropdownFallback', { from: String(fallback.from), to: String(fallback.to) })
+  const effectiveNotice: ParameterNotice | undefined = fallback
+    ? { text: t('generationCommon.parameters.dropdownFallback', { from: String(fallback.from), to: String(fallback.to) }) }
     : notice
   // boolean → Switch 行（label 左、开关右，2026-07-17 用户拍板）；组标题即行标题，不再另起。说明小字在标题下面。
   if (isParameterControl(control) && control.type === 'boolean') {

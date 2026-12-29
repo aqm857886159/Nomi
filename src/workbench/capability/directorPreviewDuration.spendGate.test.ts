@@ -1,11 +1,11 @@
-// 3D-BOX 花钱闸复核时长：预演挂好以后镜头时长又被改了（draft_shots 改候选）→ 出卡前预检拿主进程候选的时长比对，
+// 3D-BOX 花钱闸复核时长：预演挂好以后镜头时长又被改了（update_shots 改候选）→ 出卡前预检拿主进程候选的时长比对，
 // 对不上就不出卡。走真的落地盖章（materializeShots）+ 真的渲染端处理函数（director.preview-blocks）+ 真的预演写回（applyPreviewCaptured）。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../project/projectSessionTestHarness'
 import { materializeShots } from './multiShotCanvasLanding'
 import { directorPreviewBlocksOp } from './directorPreviewBlocksOp'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasToolCall'
+import { resetClientIdRegistry } from '../generationCanvas/agent/clientIdRegistry'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { applyPreviewCaptured } from '../generationCanvas/nodes/director/agent/directorPreviewCapture'
 import { readDirectorPreview } from '../generationCanvas/nodes/director/model/directorPreviewState'

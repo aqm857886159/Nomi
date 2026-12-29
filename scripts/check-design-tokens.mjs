@@ -16,7 +16,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkOverlayLoc } from './check-overlay-loc.mjs'
 import { checkMotionMirror, isMotionSource, scanMotionTokens } from './lib/motionTokenScan.mjs'
 import { NOMI_DURATION_VARS, NOMI_EASE_VARS } from '../src/design/motion.ts'
 import { gitPaths, trackedFiles } from "./lib/gitPaths.mjs";
@@ -29,7 +28,7 @@ import {
 } from "./lib/colorMixHue.mjs";
 import { scanScopedTokenDefinitions } from "./lib/scopedTokenScan.mjs";
 import { countAccentOutlineInText, findAccentAliasedTokens } from "./lib/accentOutlineScan.mjs";
-import { countAccentWhitePrimaries, countTextWhiteInSource } from "./lib/primaryColorScan.mjs";
+import { countAccentWhitePrimaries, countLightTextOnSoftHover, countTextWhiteInSource } from "./lib/primaryColorScan.mjs";
 import { OVERLAY_Z_FIX_HINT, isOverlayZScanned, readScaleFloor, scanOverlayZFile } from "./lib/overlayZScan.mjs";
 import { SEMANTIC_SOFT_TINT_FIX_HINT, countSemanticSoftTintInText } from "./lib/semanticSoftTintScan.mjs";
 
@@ -83,7 +82,6 @@ for (const rel of files) {
 
 const errors = [];
 const warnings = [];
-errors.push(...checkOverlayLoc(ROOT));
 for (const rel of trackedFiles({ cwd: ROOT, roots: ['src'] }).filter(isMotionSource)) {
   for (const { line, token } of scanMotionTokens(rel, fs.readFileSync(path.join(ROOT, rel), 'utf8'))) {
     errors.push(`${rel}:${line}  ${token} — use src/design/motion.ts`);
@@ -240,6 +238,14 @@ for (const [key, count] of Object.entries({ textWhite: textWhiteCount, accentWhi
   const baseline = primaryColorBaselines[key];
   if (count > baseline) errors.push(`✗ 主按钮颜色回潮 ${key}：${count} 处 > 存量基线 ${baseline}（主按钮平时用 nomi-ink / nomi-paper；新增文字用语义 token）`);
   else if (count < baseline) warnings.push(`↓ 主按钮颜色回潮 ${key}：${count} 处 < 存量基线 ${baseline}（已清理，请下调基线锁定）`);
+}
+const lightTextOnSoftHoverHits = [];
+for (const rel of files) {
+  const n = countLightTextOnSoftHover(fs.readFileSync(path.join(ROOT, rel), "utf8"));
+  if (n > 0) lightTextOnSoftHoverHits.push(`${rel}(${n})`);
+}
+if (lightTextOnSoftHoverHits.length > 0) {
+  errors.push(`✗ 浅字落到 -soft 交互底（零容忍）：${lightTextOnSoftHoverHits.join(", ")}（实底按钮改走 WorkbenchButton variant="danger" / "primary"，hover 用 -ink 或 accent）`);
 }
 
 // ---- 第 9 类：手写数字层级（棘轮，逐文件，只减不增）----

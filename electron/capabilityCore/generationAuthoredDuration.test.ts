@@ -2,7 +2,7 @@
 // 类测试：不点名哪家模型，只看参数表的三种形状——没有时长、有档位、有范围。
 import { describe, expect, it } from "vitest";
 
-import { admitAuthoredDuration, admitAuthoredDurationWithAdjustment } from "./generationAuthoredDuration";
+import { admitAuthoredDurationWithAdjustment } from "./generationAuthoredSettings";
 import { ContractCompilationError, type PlanCandidate } from "./executionContract";
 
 const candidate = (parameters: Record<string, unknown>): PlanCandidate => ({
@@ -18,13 +18,13 @@ function refusalOf(run: () => unknown): ContractCompilationError {
 describe("admitAuthoredDuration", () => {
   it("没写时长：原样返回同一个对象", () => {
     const input = candidate({ resolution: "720p" });
-    expect(admitAuthoredDuration(input, { duration: { type: "number", enum: [6, 10] } })).toBe(input);
+    expect(admitAuthoredDurationWithAdjustment(input, { duration: { type: "number", enum: [6, 10] } }).candidate).toBe(input);
   });
 
   it("档位里有：落到参数表那个键上，类型跟档位一致（字符串档就写字符串）", () => {
-    expect(admitAuthoredDuration(candidate({ duration: 6 }), { duration: { type: "number", enum: [6, 10] } }).parameters).toEqual({ duration: 6 });
-    expect(admitAuthoredDuration(candidate({ duration: 5 }), { duration: { type: "enum", enum: ["5", "10"] } }).parameters).toEqual({ duration: "5" });
-    expect(admitAuthoredDuration(candidate({ durationSeconds: 8 }), { durationSeconds: { type: "number", min: 4, max: 15 } }).parameters).toEqual({ durationSeconds: 8 });
+    expect(admitAuthoredDurationWithAdjustment(candidate({ duration: 6 }), { duration: { type: "number", enum: [6, 10] } }).candidate.parameters).toEqual({ duration: 6 });
+    expect(admitAuthoredDurationWithAdjustment(candidate({ duration: 5 }), { duration: { type: "enum", enum: ["5", "10"] } }).candidate.parameters).toEqual({ duration: "5" });
+    expect(admitAuthoredDurationWithAdjustment(candidate({ durationSeconds: 8 }), { durationSeconds: { type: "number", min: 4, max: 15 } }).candidate.parameters).toEqual({ durationSeconds: 8 });
   });
 
   it("不在档里：确定性吸附到最近合法档（等距取更短省钱档），并产出结构化 adjustment 供 Agent 诚实告知用户", () => {
@@ -48,28 +48,23 @@ describe("admitAuthoredDuration", () => {
   });
 
   it("成片级超长秒数（超过单镜上限 2 倍，如 99 秒塞进单镜）：仍以 duration_not_in_mode 拒收，防止把整片时长静默截成单镜", () => {
-    const rangeErr = refusalOf(() => admitAuthoredDuration(candidate({ duration: 99 }), { duration: { type: "number", min: 4, max: 15 } }));
+    const rangeErr = refusalOf(() => admitAuthoredDurationWithAdjustment(candidate({ duration: 99 }), { duration: { type: "number", min: 4, max: 15 } }));
     expect(rangeErr.rejection).toMatchObject({ code: "parameter_out_of_range", path: "durationSec", min: 4, max: 15 });
     expect(rangeErr.problem).toMatchObject({ code: "duration_not_in_mode", field: "durationSec", min: 4, max: 15 });
 
-    const enumErr = refusalOf(() => admitAuthoredDuration(candidate({ duration: 99 }), { duration: { type: "number", enum: [6, 10] } }));
+    const enumErr = refusalOf(() => admitAuthoredDurationWithAdjustment(candidate({ duration: 99 }), { duration: { type: "number", enum: [6, 10] } }));
     expect(enumErr.rejection).toMatchObject({ code: "parameter_not_in_enum", path: "durationSec" });
     expect(enumErr.problem).toMatchObject({ code: "duration_not_in_mode", field: "durationSec", allowed: ["6", "10"] });
   });
 
-  it("这个模式没有时长参数：拒，叫 Agent 去掉时长（不悄悄丢掉）", () => {
-    const error = refusalOf(() => admitAuthoredDuration(candidate({ duration: 8 }), { aspect_ratio: { type: "enum", enum: ["16:9"] } }));
-    expect(error.message).toContain("没有时长参数");
-    expect(error.rejection).toMatchObject({ code: "unknown_parameter", path: "durationSec", allowedKeys: ["aspect_ratio"] });
-  });
-
-  it("模型一个参数都没声明：证不出错，放行（与准入层同一条）", () => {
-    const input = candidate({ duration: 8 });
-    expect(admitAuthoredDuration(input, {})).toBe(input);
+  it("已知模式没有时长选项时，清掉该项并返回名字", () => {
+    expect(admitAuthoredDurationWithAdjustment(candidate({ duration: 8 }), { aspect_ratio: { type: "enum", enum: ["16:9"] } }))
+      .toMatchObject({ candidate: { parameters: {} }, cleared: "durationSec" });
+    expect(admitAuthoredDurationWithAdjustment(candidate({ duration: 8 }), {}).candidate.parameters).toEqual({});
   });
 
   it("不是正的秒数：拒", () => {
-    expect(refusalOf(() => admitAuthoredDuration(candidate({ duration: "abc" }), { duration: { type: "number" } })).rejection)
+    expect(refusalOf(() => admitAuthoredDurationWithAdjustment(candidate({ duration: "abc" }), { duration: { type: "number" } })).rejection)
       .toMatchObject({ code: "parameter_type_mismatch" });
   });
 });

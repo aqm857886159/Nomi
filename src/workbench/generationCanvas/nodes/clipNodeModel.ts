@@ -86,10 +86,6 @@ export function appendClipNodeSource(meta: ClipNodeMeta, source: ClipNodeSource)
   }
 }
 
-export function updateClipNodeSource(meta: ClipNodeMeta, sourceId: string, patch: Partial<ClipNodeSource>): ClipNodeMeta {
-  return { ...meta, clips: meta.clips.map((clip) => (clip.id === sourceId ? { ...clip, ...patch } : clip)) }
-}
-
 export function clipNodeTimeline(meta: ClipNodeMeta, fps = 30): TimelineState {
   const safeFps = Math.max(1, Math.round(fps))
   let cursor = 0
@@ -127,16 +123,6 @@ export function clipNodeTimeline(meta: ClipNodeMeta, fps = 30): TimelineState {
     // 自己的编号，不在默认三条轨的表里：图片和视频本来就混排在这一条上。只在内存里，不存盘。
     tracks: [{ id: 'clipTrack', type: 'visual', label: i18n.t('timelineEditor.track.videoLabel'), clips }],
     textClips: [],
-  }
-}
-
-export function removeClipNodeSource(meta: ClipNodeMeta, sourceId: string): ClipNodeMeta {
-  const clips = meta.clips.filter((clip) => clip.id !== sourceId)
-  return {
-    ...meta,
-    clips,
-    sourceNodeIds: clips.map((clip) => clip.id),
-    ...(meta.selectedClipId === sourceId ? { selectedClipId: clips[0]?.id } : {}),
   }
 }
 

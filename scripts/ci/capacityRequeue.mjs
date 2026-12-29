@@ -14,10 +14,12 @@ import { execGhReadSync, execGhWriteSync } from '../lib/transientRetry.mjs'
 
 export const NOT_ACQUIRED_MARKER = 'not acquired by Runner of type hosted'
 /**
- * 已结束的 run：从它第一次开跑（created_at，重跑不变）起 8 小时内，没分到机器就一直补，只重跑没分到的那几项；过了才红着等人。
+ * 已结束的 run：从它第一次开跑（created_at，重跑不变）起 18 小时内，没分到机器就一直补，只重跑没分到的那几项；过了才红着等人。
+ * 取 18 小时是为了一定跨过北京 12–21 点：2026-12-20 到 26 日 Mac 机器这段时间分到 60 次、空等 6 次，0–9 点分到 194 次、空等 112 次。
+ * 夜里开跑的那一轮只补 8 小时，正好在有机器之前停下。
  * 不按次数：分不分得到看运气（两天里等满 15 分钟没分到 148 次、分到 120 次），连输三次很常见，按次数停等于要人守着点重跑。
  */
-export const REQUEUE_WINDOW_MS = 8 * 60 * 60_000
+export const REQUEUE_WINDOW_MS = 18 * 60 * 60_000
 /** 只管 main 上一直排队的那条扫描：它强制取消再整轮重跑，会连跑过的一起重来，所以仍按次数，最多 2 次。 */
 export const MAX_FULL_RERUN_ATTEMPT = 2
 
@@ -38,7 +40,7 @@ const isNotAcquired = (job, annotationsByJob) => (
  *     汇总 job 自己的 failure 是下游：「Require every validation surface」见到被取消的 Design Lab 就跟着红，
  *     真实 run 49587931895 里 visual 被取消、汇总 job 同时 failure，所以它的红由第 2 条的「其余」来归因，不能一刀切算真红；
  *  3. run 的 head_sha 仍是当前头（旧提交的重跑会顶掉新提交的 run）；
- *  4. 离这轮第一次开跑不到 8 小时（REQUEUE_WINDOW_MS；取不到开跑时间也不重排）。
+ *  4. 离这轮第一次开跑不到 18 小时（REQUEUE_WINDOW_MS；取不到开跑时间也不重排）。
  */
 export function decideRequeue({ run, jobs, annotationsByJob, currentHeadSha, now }) {
   const no = (reason) => ({ requeue: false, reason, jobs: [] })
@@ -69,13 +71,17 @@ const defaultGh = (args, method = 'GET') => JSON.parse(
   (method === 'GET' ? execGhReadSync(['api', ...args]) : execGhWriteSync(['api', '--method', method, ...args])) || 'null',
 )
 
-/** 当前头：pull_request 看 PR 当前 head，push 只认 main 当前 head；其它事件（含 fork PR 拿不到 PR 号）不重排。 */
+/**
+ * 当前头：pull_request 看 PR 当前 head，push 只认 main 当前 head；其它事件（含 fork PR 拿不到 PR 号）不重排。
+ * main 上手动起的那一轮（每天两遍全开）按提交各自成组，重跑顶不掉谁，头就是它自己。
+ */
 export function currentHeadOf({ run, repo }, gh) {
   if (run.event === 'pull_request') {
     const number = run.pull_requests?.[0]?.number
     return number ? gh([`repos/${repo}/pulls/${number}`])?.head?.sha ?? null : null
   }
   if (run.event === 'push' && run.head_branch === 'main') return gh([`repos/${repo}/branches/main`])?.commit?.sha ?? null
+  if (run.event === 'workflow_dispatch' && run.head_branch === 'main') return run.head_sha
   return null
 }
 

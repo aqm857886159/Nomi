@@ -7,7 +7,7 @@ import { toast } from '../../ui/toast'
 import { shareInFlight } from './projectCreationFlight'
 import { projectOperationFailureText } from './projectOperationFailureText'
 import { logRendererError } from '../../desktop/rendererLog'
-import { flushLaneDeletes, hiddenLaneIds } from '../ai/lane/pendingLaneDeletes'
+import { flushLaneDeletes, pendingLaneDeletes } from '../ai/lane/pendingLaneDeletes'
 import { laneClient } from '../ai/lane/laneClient'
 import { ProjectHydrationSupersededError, type ProjectCanvasReadSurfaceCoordinator } from './projectCanvasReadSurface'
 
@@ -20,7 +20,8 @@ export function useProjectLeaveAction(leave: () => Promise<void>): () => Promise
 /** A second delete may arrive while persistence or a lock release is in flight. */
 export async function saveBeforeProjectExit(unbind?: (() => Promise<void>) | null) {
   await flushLaneDeletes()
-  const { persistActiveWorkbenchProjectNow } = await import('./workbenchProjectSession')
+  const [{ persistActiveWorkbenchProjectNow }, { settleTimelineVersions }] = await Promise.all([import('./workbenchProjectSession'), import('../timeline/versions/timelineVersionKeeper')])
+  await settleTimelineVersions()
   await persistActiveWorkbenchProjectNow('close')
   await unbind?.()
   await flushLaneDeletes()
@@ -37,7 +38,7 @@ export async function suspendProjectSession(
   isCurrent: () => boolean,
   unbind?: (() => Promise<void>) | null,
 ) {
-  if (unbind || hiddenLaneIds().size) {
+  if (unbind || pendingLaneDeletes().size) {
     // A failed save is reported by the subscription itself and must not block opening another project.
     if (unbind) await saveBeforeProjectExit(unbind).catch((error) => ignoreExpectedError('outgoing-project-save-already-reported', error))
     else await flushLaneDeletes()

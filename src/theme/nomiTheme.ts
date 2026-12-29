@@ -119,6 +119,42 @@ function transitionProps(duration: number) {
   return { duration, exitDuration: exitDurationMs(duration), timingFunction: 'var(--nomi-ease-out)' }
 }
 
+function textScale(tokens: (typeof nomiDesignTokens)['fontSize' | 'lineHeight']) {
+  return {
+    xs: tokens.micro,
+    sm: tokens.caption,
+    md: tokens.bodySm,
+    lg: tokens.body,
+    xl: tokens.title
+  }
+}
+
+function textStyle(size: keyof typeof nomiDesignTokens.fontSize, fontWeight?: string) {
+  return {
+    fontSize: nomiDesignTokens.fontSize[size],
+    lineHeight: nomiDesignTokens.lineHeight[size],
+    ...(fontWeight && { fontWeight })
+  }
+}
+
+function controlProps() {
+  return { radius: 'xs', size: 'sm' }
+}
+
+function selectProps() {
+  return { ...controlProps(), comboboxProps: { zIndex: NOMI_OVERLAY_Z_INDEX.popover } }
+}
+
+function overlayProps(layer: 'dialog' | 'popover', radius: 'sm' | 'md' = 'sm') {
+  const dialog = layer === 'dialog'
+  return {
+    transitionProps: transitionProps(dialog ? NOMI_DURATION_MS.normal : NOMI_DURATION_MS.fast),
+    radius,
+    shadow: dialog ? 'lg' : 'md',
+    zIndex: NOMI_OVERLAY_Z_INDEX[layer]
+  }
+}
+
 export function buildNomiTheme() {
   return createTheme({
     respectReducedMotion: true,
@@ -143,53 +179,18 @@ export function buildNomiTheme() {
       lg: nomiDesignTokens.spacing[5],
       xl: nomiDesignTokens.spacing[6]
     },
-    fontSizes: {
-      xs: nomiDesignTokens.fontSize.micro,
-      sm: nomiDesignTokens.fontSize.caption,
-      md: nomiDesignTokens.fontSize.bodySm,
-      lg: nomiDesignTokens.fontSize.body,
-      xl: nomiDesignTokens.fontSize.title
-    },
-    lineHeights: {
-      xs: nomiDesignTokens.lineHeight.micro,
-      sm: nomiDesignTokens.lineHeight.caption,
-      md: nomiDesignTokens.lineHeight.bodySm,
-      lg: nomiDesignTokens.lineHeight.body,
-      xl: nomiDesignTokens.lineHeight.title
-    },
+    fontSizes: textScale(nomiDesignTokens.fontSize),
+    lineHeights: textScale(nomiDesignTokens.lineHeight),
     headings: {
       fontFamily: sansSerifFontFamily,
       fontWeight: '700',
       sizes: {
-        h1: {
-          fontSize: nomiDesignTokens.fontSize.h1,
-          lineHeight: nomiDesignTokens.lineHeight.h1
-        },
-        h2: {
-          fontSize: nomiDesignTokens.fontSize.h2,
-          lineHeight: nomiDesignTokens.lineHeight.h2,
-          fontWeight: '650'
-        },
-        h3: {
-          fontSize: nomiDesignTokens.fontSize.title,
-          lineHeight: nomiDesignTokens.lineHeight.title,
-          fontWeight: '650'
-        },
-        h4: {
-          fontSize: nomiDesignTokens.fontSize.body,
-          lineHeight: nomiDesignTokens.lineHeight.body,
-          fontWeight: '650'
-        },
-        h5: {
-          fontSize: nomiDesignTokens.fontSize.bodySm,
-          lineHeight: nomiDesignTokens.lineHeight.bodySm,
-          fontWeight: '600'
-        },
-        h6: {
-          fontSize: nomiDesignTokens.fontSize.caption,
-          lineHeight: nomiDesignTokens.lineHeight.caption,
-          fontWeight: '600'
-        }
+        h1: textStyle('h1'),
+        h2: textStyle('h2', '650'),
+        h3: textStyle('title', '650'),
+        h4: textStyle('body', '650'),
+        h5: textStyle('bodySm', '600'),
+        h6: textStyle('caption', '600')
       }
     },
     shadows: {
@@ -211,10 +212,7 @@ export function buildNomiTheme() {
         }
       },
       Button: {
-        defaultProps: {
-          radius: 'xs',
-          size: 'sm'
-        },
+        defaultProps: controlProps(),
         styles: {
           root: {
             fontWeight: 600,
@@ -229,46 +227,18 @@ export function buildNomiTheme() {
           variant: 'subtle'
         }
       },
-      TextInput: {
-        defaultProps: {
-          radius: 'xs',
-          size: 'sm'
-        }
-      },
-      PasswordInput: {
-        defaultProps: {
-          radius: 'xs',
-          size: 'sm'
-        }
-      },
-      NumberInput: {
-        defaultProps: {
-          radius: 'xs',
-          size: 'sm'
-        }
-      },
+      TextInput: { defaultProps: controlProps() },
+      PasswordInput: { defaultProps: controlProps() },
+      NumberInput: { defaultProps: controlProps() },
       Textarea: {
         defaultProps: {
-          radius: 'xs',
-          size: 'sm',
+          ...controlProps(),
           autosize: true,
           minRows: 3
         }
       },
-      Select: {
-        defaultProps: {
-          radius: 'xs',
-          size: 'sm',
-          comboboxProps: { zIndex: NOMI_OVERLAY_Z_INDEX.popover }
-        }
-      },
-      MultiSelect: {
-        defaultProps: {
-          radius: 'xs',
-          size: 'sm',
-          comboboxProps: { zIndex: NOMI_OVERLAY_Z_INDEX.popover }
-        }
-      },
+      Select: { defaultProps: selectProps() },
+      MultiSelect: { defaultProps: selectProps() },
       Card: {
         defaultProps: {
           radius: 'sm',
@@ -280,39 +250,11 @@ export function buildNomiTheme() {
           radius: 'sm'
         }
       },
-      Modal: {
-        defaultProps: {
-          transitionProps: transitionProps(NOMI_DURATION_MS.normal),
-          radius: 'md',
-          shadow: 'lg',
-          zIndex: NOMI_OVERLAY_Z_INDEX.dialog
-        }
-      },
-      Drawer: {
-        defaultProps: {
-          transitionProps: transitionProps(NOMI_DURATION_MS.normal),
-          radius: 'sm',
-          shadow: 'lg',
-          zIndex: NOMI_OVERLAY_Z_INDEX.dialog
-        }
-      },
+      Modal: { defaultProps: overlayProps('dialog', 'md') },
+      Drawer: { defaultProps: overlayProps('dialog') },
       Combobox: { defaultProps: { transitionProps: transitionProps(NOMI_DURATION_MS.fast) } },
-      Menu: {
-        defaultProps: {
-          transitionProps: transitionProps(NOMI_DURATION_MS.fast),
-          radius: 'sm',
-          shadow: 'md',
-          zIndex: NOMI_OVERLAY_Z_INDEX.popover
-        }
-      },
-      Popover: {
-        defaultProps: {
-          transitionProps: transitionProps(NOMI_DURATION_MS.fast),
-          radius: 'sm',
-          shadow: 'md',
-          zIndex: NOMI_OVERLAY_Z_INDEX.popover
-        }
-      },
+      Menu: { defaultProps: overlayProps('popover') },
+      Popover: { defaultProps: overlayProps('popover') },
       Tabs: {
         defaultProps: {
           radius: 'sm'
@@ -360,8 +302,7 @@ export function buildNomiTheme() {
           },
           description: {
             color: 'var(--nomi-ink-80)',
-            fontSize: nomiDesignTokens.fontSize.bodySm,
-            lineHeight: nomiDesignTokens.lineHeight.bodySm
+            ...textStyle('bodySm')
           },
           closeButton: {
             color: 'var(--nomi-ink-40)',

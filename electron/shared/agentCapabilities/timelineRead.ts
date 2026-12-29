@@ -1,11 +1,13 @@
 import { z } from "zod";
-import { framingSchema, textLayoutSchema } from "./timelineVisuals";
+import { changedFields, checkSeenWrite, stamp, type Edit, type EditReader, type Evidence, type Observation, type Target } from './seenWrite'
+import { DEFAULT_TEXT_FONT_ID, DEFAULT_TEXT_POSITION, framingSchema, previewAspectSchema, resolveCaptionLook, textLayoutSchema, type TextLayoutPatch } from "./timelineVisuals";
+import { TRANSITION_TYPES } from "../timeline/transitionTypes";
 import { timelineOperationSchema } from "../timeline/timelineOperations";
 
 import type { CapabilityContract } from "./capabilityContract";
-import { drawnPictureSchema, filmFindingSchema, filmPictureSchema, noPicture } from "./filmSheet";
+import { drawnPictureSchema, filmFindingSchema, noPicture } from "./filmSheet";
 
-export { timelineOperationRequirements, timelineOperationSchema } from "../timeline/timelineOperations";
+export { timelineOperationRequirements } from "../timeline/timelineOperations";
 
 const canonicalIdSchema = z.string().trim().min(1);
 const revisionSchema = canonicalIdSchema.max(64);
@@ -43,7 +45,7 @@ const timelineRangeSchema = z
  * 一个范围的两条跨字段约束：**要么都给要么都不给**、且末端大于起点。
  *
  * 为什么它必须在动词这一层（2026-09-18 扫描 · R17「防线建在最早能拦住的那层」）：宿主的
- * `inspect_source_range` / `read_waveform` 两条都强制这两条约束，而动词把两端各自声明成可选。
+ * `inspect_source_range` 强制这两条约束，而动词把两端各自声明成可选。
  * 模型只给 `startFrame` 时，翻译层过去会替它补一个 `endFrame: 0`，于是宿主回的是
  * 「Number must be greater than 0」——一个模型没写过的字段、一个它看不懂的数字。约束搬到动词上
  * 之后，pi 的校验器在**调用发出之前**就用动词自己的字段名说清哪儿不对，翻译层也不必再编造缺省值。
@@ -72,12 +74,36 @@ const optionalRangeFields = {
 const wholeOrRange = rangeRefinement("startFrame", "endFrame");
 /** 读时间轴和看成片同一套参数：两个都给就是那一截，都不给就是整条。 */
 export const timelineRangeArgs = z.object(optionalRangeFields).strict().superRefine(wholeOrRange);
+/** `read_timeline` 参数：可选范围（成对）或全量翻页 `offset`（不和范围混用）。 */
+export const readTimelineArgs = z
+  .object({
+    ...optionalRangeFields,
+    offset: z.number().int().min(0).optional().describe("Next page offset."),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    wholeOrRange(value, context);
+    if (value.offset !== undefined && !Number.isSafeInteger(value.offset)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["offset"],
+        message: "offset must be a safe integer",
+      });
+    }
+    if (value.offset !== undefined && (value.startFrame !== undefined || value.endFrame !== undefined)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["offset"],
+        message: "offset applies to whole-timeline reads; omit startFrame and endFrame",
+      });
+    }
+  });
 
 const previewFacts = {
   operation: z.literal("preview_timeline"),
   projectId: canonicalIdSchema.max(256),
   revision: revisionSchema,
-  aspectRatio: z.enum(["16:9", "9:16", "1:1", "4:5", "3:4", "4:3", "21:9"]),
+  aspectRatio: previewAspectSchema,
   fps: z.number().finite().positive(),
   /** 实际看的那一截：都不给就是整片，超出片尾的已经夹到片尾。 */
   startFrame: nonNegativeFrameSchema,
@@ -89,7 +115,6 @@ const previewFacts = {
   findingsOmitted: nonNegativeFrameSchema,
   unfinished: z.string().min(1).optional(),
 };
-export const previewMetadataSchema = z.object({ ...previewFacts, picture: filmPictureSchema }).strict();
 export const previewResultSchema = z.object({ ...previewFacts, picture: drawnPictureSchema }).strict();
 
 /** 图单独给，其余原样给。收不了图的模型照样拿到逐段结果，并且看得出这次没给图。 */
@@ -107,7 +132,10 @@ export function answersPreview(input: TimelineReadInput, result: { startFrame: n
   return result.endFrame <= endFrame && (result.startFrame === startFrame || result.endFrame <= startFrame);
 }
 
-const readTimelineInputSchema = z.object({ operation: z.literal("read_timeline") }).strict();
+const readTimelineInputSchema = z.object({
+  operation: z.literal("read_timeline"),
+  offset: nonNegativeFrameSchema.optional(),
+}).strict();
 const inspectTimelineRangeInputSchema = z
   .object({ operation: z.literal("inspect_timeline_range"), ...timelineRangeFields })
   .strict()
@@ -178,6 +206,8 @@ const projectedClipSchema = z
     audio: projectedClipAudioSchema.optional(),
     framing: framingSchema.optional(),
     text: z.string().optional(),
+    /** 不在主行（声音的第一行）上的才写。填回 move_clips 的 layer 就是同一行。 */
+    layer: z.number().int().optional(),
     sourceAvailable: z.boolean(),
   })
   .strict();
@@ -187,7 +217,7 @@ const projectedTextClipSchema = z
     sourceNodeId: canonicalIdSchema.optional(),
     text: z.string(),
     style: z.enum(["caption", "title"]),
-    ...textLayoutSchema.shape,
+    ...textLayoutSchema.partial().shape,
     startFrame: nonNegativeFrameSchema,
     endFrame: nonNegativeFrameSchema,
   })
@@ -196,11 +226,11 @@ const projectedTransitionSchema = z
   .object({
     fromClipId: canonicalIdSchema,
     toClipId: canonicalIdSchema,
-    type: z.enum(["cut", "dissolve", "fade", "match_cut", "whip_pan"]),
+    type: z.enum(TRANSITION_TYPES),
     durationFrames: z.number().int().safe().positive().optional(),
   })
   .strict();
-/** 给模型看的只有画面、声音、文字三列，各按先后排。没有轨道编号和轨道名：写操作里也没有地方填。 */
+/** 给模型看的只有画面、声音、文字三列，各按先后排，叠着的写在第几层。没有轨道编号和轨道名：写操作里也没有地方填。 */
 const projectedContents = {
   pictures: z.array(projectedClipSchema),
   sounds: z.array(projectedClipSchema),
@@ -208,6 +238,7 @@ const projectedContents = {
 } as const;
 const projectedTimelineFields = {
   revision: revisionSchema,
+  aspectRatio: previewAspectSchema,
   fps: z.number().finite().positive(),
   scale: z.number().finite().positive(),
   playheadFrame: nonNegativeFrameSchema,
@@ -222,7 +253,14 @@ const projectedTimelineSchema = z.object(projectedTimelineFields).strict();
 
 export const timelineReadResultSchema = z.discriminatedUnion("operation", [
   previewResultSchema,
-  z.object({ operation: z.literal("read_timeline"), ...projectedTimelineFields }).strict(),
+  z.object({
+    operation: z.literal("read_timeline"),
+    ...projectedTimelineFields,
+    remainingCount: nonNegativeFrameSchema.optional(),
+    nextOffset: nonNegativeFrameSchema.optional(),
+    /** 最近留过的几版，一行一版：几点、谁、做了什么、编号。一版都没留过就没有这一项。 */
+    versions: z.object({ how: z.string(), recent: z.array(z.string()).min(1) }).strict().optional(),
+  }).strict(),
   z
     .object({
       operation: z.literal("inspect_timeline_range"),
@@ -260,6 +298,84 @@ export function projectTimelineReadResult(
   return result;
 }
 
+const textTarget = (id: string): Target => ['timeline', 'text', id]
+const structure: Target = ['timeline', 'layout', 'main']
+
+// A one-axis move leaves the other axis to the renderer. Its default is not an
+// observed value, and comparing the partial position to both axes fakes a change.
+function textValues({ position, ...rest }: Record<string, unknown>) {
+  if (position && typeof position === 'object') {
+    for (const [axis, value] of Object.entries(position)) if (value !== undefined) rest[axis] = value
+  }
+  return rest
+}
+
+export function timelineTextFields(id: string, values: Record<string, unknown>): Evidence[] {
+  return Object.entries(textValues(values)).map(([field, value]) =>
+    ({ target: textTarget(id), field, stamp: stamp(value), coverage: 'full' }))
+}
+
+// Only compactTextClip omits known defaults. Patches and addition receipts are sparse.
+function readTextValues(clip: z.infer<typeof projectedTextClipSchema>) {
+  return textValues({ ...clip, sourceNodeId: clip.sourceNodeId, position: clip.position ?? DEFAULT_TEXT_POSITION[clip.style],
+    scale: clip.scale ?? 1, fontFamily: clip.fontFamily ?? DEFAULT_TEXT_FONT_ID })
+}
+
+function sequence(read: Extract<TimelineReadResult, { operation: 'read_timeline' }>) {
+  return stamp([read.fps, read.aspectRatio, read.pictures, read.sounds, read.transitions])
+}
+
+export function timelineObservation(read: TimelineReadResult): Observation {
+  if (read.operation !== 'read_timeline' && read.operation !== 'inspect_timeline_range') return { fields: [] }
+  const fields = read.textClips.flatMap(clip => timelineTextFields(clip.id, readTextValues(clip)))
+  // A delivered range anchors the revision, but describes only the clips it actually returned.
+  if (read.operation === 'read_timeline') fields.push({ target: structure, field: 'sequence', stamp: sequence(read), coverage: 'full' })
+  return { fields, revision: read.revision }
+}
+
+/** A removal can name both media and text. Locate the ids in the live projection
+ * before deciding which fields the model needs to have seen. */
+export function timelineTextTargets(operations: TimelineEditPlanInput['operations']) {
+  type Patch = Record<string, unknown> & Pick<TextLayoutPatch, 'look'>
+  const targets = new Map<string, Patch[] | 'remove'>()
+  for (const op of operations) {
+    if (op.kind === 'remove') {
+      if ('clipId' in op) targets.set(op.clipId, 'remove')
+      for (const id of op.clipIds ?? []) targets.set(id, 'remove')
+    } else if (op.kind === 'text' && op.action === 'edit') {
+      const { clipId, kind: _kind, action: _action, ...patch } = op
+      const prior = targets.get(clipId)
+      if (!prior) targets.set(clipId, [patch])
+      else if (prior !== 'remove') prior.push(patch)
+    }
+  }
+  return targets
+}
+
+/** Compare only affected fields for an edit, but every field for a deletion.
+ * The kernel still checks the structural revision at commit. */
+export function checkTimelineText(targets: ReturnType<typeof timelineTextTargets>, read: TimelineReadResult, reader: EditReader, lastRevision?: string) {
+  if (read.operation !== 'read_timeline') throw new Error('timeline_read_required')
+  const edits = read.textClips.flatMap<Edit>(clip => {
+    const patches = targets.get(clip.id)
+    if (!patches) return []
+    const before = readTextValues(clip)
+    if (patches === 'remove') return timelineTextFields(clip.id, before).map(field => ({ ...field, effect: 'depends' as const }))
+    const after = { ...before, look: clip.look }
+    for (const { look, ...values } of patches) {
+      Object.assign(after, textValues(values))
+      if (look) after.look = resolveCaptionLook(after.look, look)
+    }
+    return changedFields(textTarget(clip.id), before, after)
+  })
+  if (!edits.some(edit => edit.effect !== 'keep')) return { action: 'apply' as const, permit: undefined }
+  const basis = reader.capture([structure, ...Array.from(targets.keys(), textTarget)])
+  if (read.revision !== lastRevision && basis.fields.some(field => field.field === 'sequence')) {
+    edits.push({ target: structure, field: 'sequence', stamp: sequence(read), effect: 'depends' })
+  }
+  return checkSeenWrite(reader.origin, basis, edits)
+}
+
 export const TIMELINE_READ_ALIASES = Object.freeze({
   read: "read_timeline",
   preview: "preview_timeline",
@@ -267,7 +383,9 @@ export const TIMELINE_READ_ALIASES = Object.freeze({
   proposePlan: "propose_edit_plan",
 });
 
-const readTimelinePiInputSchema = z.object({}).strict();
+const readTimelinePiInputSchema = z.object({
+  offset: nonNegativeFrameSchema.optional(),
+}).strict();
 
 export function timelineReadPiInputSchemaForAlias(alias: string): z.ZodTypeAny | undefined {
   switch (alias) {

@@ -1,6 +1,6 @@
 // 素材拖进剪辑节点轴：认哪些拖放载荷、怎么变成轴上的片段。接收口只有这一处，轴组件只管事件与落点指示。
 // 来源两种，载荷格式不动：画布素材节点的「拖到时间轴」把手（TIMELINE_GENERATION_NODE_DRAG_MIME），
-// 素材库（ASSET_LIBRARY_DRAG_MIME）。全局 TimelineTrack 认的是同一对 MIME。
+// 素材库（ASSET_LIBRARY_DRAG_MIME）。时间轴（timelineDropIn.ts）认的是同一对 MIME。
 import { ASSET_LIBRARY_DRAG_MIME, parseAssetLibraryDragItems, type AssetLibraryDragPayload } from '../../assets/assetLibraryDrag'
 import { decodeTimelineGenerationNodeDragPayload, TIMELINE_GENERATION_NODE_DRAG_MIME } from '../../timeline/timelineDragPayload'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'

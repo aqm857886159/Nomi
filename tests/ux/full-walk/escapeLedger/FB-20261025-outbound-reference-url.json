@@ -27,7 +27,6 @@
     "d2ad49331",
     "cf98f0976"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-25-outbound-ref-url.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/catalog/outboundReferenceUrl.matrix.test.ts"

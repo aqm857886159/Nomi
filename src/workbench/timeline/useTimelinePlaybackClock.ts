@@ -1,4 +1,8 @@
 import React from 'react'
+import { resumePreviewAudioOutput } from '../preview/previewAudioOutput'
+import { useWorkbenchStore } from '../workbenchStore'
+import { shownTimeline } from './timelineCommit'
+import { timelineEnd } from './timelineMath'
 import type { PlaybackMediaClockStatus, PlaybackRefresh } from '../preview/previewMediaSync'
 
 type PlaybackAdvanceInput = {
@@ -41,6 +45,19 @@ export function useExplicitSeekPlayhead(durationFrames?: number): {
     setSeekEpoch((epoch) => epoch + 1)
   }, [])
   return { playheadFrame, seekEpoch, setPlaybackFrame, seekPlayheadFrame }
+}
+
+/** 播放 / 暂停：预览条的按钮和空格键走这一个。停在片尾再按是从头放。 */
+export function toggleTimelinePlayback(): void {
+  const store = useWorkbenchStore.getState()
+  const { timelinePlaying, timelinePlayheadFrame, setTimelinePlayhead, setTimelinePlaying } = store
+  if (!timelinePlaying) {
+    const end = timelineEnd(shownTimeline(store))
+    if (end <= 0) return
+    void resumePreviewAudioOutput()
+    if (timelinePlayheadFrame >= end) setTimelinePlayhead(0)
+  }
+  setTimelinePlaying(!timelinePlaying)
 }
 
 export function useTimelinePlaybackClock({

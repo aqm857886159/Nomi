@@ -1,4 +1,4 @@
-import { type JSX, type ReactNode } from 'react'
+import { type JSX, type MouseEvent, type ReactNode } from 'react'
 import { cn } from '../utils/cn'
 import { WorkbenchButton } from './actions'
 
@@ -10,7 +10,7 @@ import { WorkbenchButton } from './actions'
  *   · 取消只叫「取消」（调用方传 `cancelLabel` 才允许带宾语，如「取消录制」）；
  *   · 主动作写**具体动词**（调用方传 `primaryLabel`，不给默认值——没有「确认」兜底）；
  *   · **主动作里没有 ✓**（✓ 只表示状态）；
- *   · 两颗按钮至少 `h-7`（28px），高于 WCAG 2.5.8 的 24px 底线；
+ *   · 两颗按钮至少 `h-7`（28px），高于 WCAG 2.5.8 的 24px 底线（只有分镜画面格的 `xs` 是 24）；
  *   · 破坏性主动作（`tone="danger"`）用危险色，但**不**设成默认聚焦（调用方自己别 autoFocus 它）。
  *
  * `leading` 放最左、与决定隔开（删除 / 恢复默认这类「不是决定」的动作住这里，固定最左，不夹在取消和主动作之间）。
@@ -24,10 +24,10 @@ import { WorkbenchButton } from './actions'
  */
 export type DecisionBarProps = {
   primaryLabel: ReactNode
-  onPrimary: () => void
+  onPrimary: (event: MouseEvent<HTMLButtonElement>) => void
   /** 缺省 = 没有取消（只有 alert 一类的单按钮）。 */
   cancelLabel?: ReactNode
-  onCancel?: () => void
+  onCancel?: (event: MouseEvent<HTMLButtonElement>) => void
   primaryDisabled?: boolean
   primaryLoading?: boolean
   cancelDisabled?: boolean
@@ -35,7 +35,8 @@ export type DecisionBarProps = {
   tone?: 'default' | 'danger'
   /** 危险色的具体样式由调用方给（confirmDialog 有自己的 token 色），不给就用 workbench-danger。 */
   dangerClassName?: string
-  size?: 'sm' | 'md'
+  /** xs = 分镜画面格（76–136px 宽）：居中；放不下时换成两行，主动作在上。 */
+  size?: 'xs' | 'sm' | 'md'
   /** 最左、与决定隔开。 */
   leading?: ReactNode
   /** 取消和主动作之间的次动作。 */
@@ -43,8 +44,11 @@ export type DecisionBarProps = {
   /** 行内用：和输入框同一行（见上方换行规则）。 */
   inline?: boolean
   className?: string
-  /** 走查 / 测试锚点（原样落在两颗按钮上）。 */
-  primaryProps?: Record<`data-${string}`, string | undefined>
+  /**
+   * 走查 / 测试锚点（原样落在两颗按钮上）；`aria-busy` = 正在做、字已经换成「生成中」，不用转圈盖住字；
+   * `autoFocus` = 打开浮层就停在主动作上（浮层里它前面没有别的控件、不是危险动作时才给）。
+   */
+  primaryProps?: { [anchor: `data-${string}`]: string | undefined; 'aria-busy'?: boolean; autoFocus?: boolean }
   cancelProps?: Record<`data-${string}`, string | undefined>
   primaryClassName?: string
   /** 主动作被禁用时给用户看的原因（禁用的 button 自己不触发 title，所以包一层）。 */
@@ -71,13 +75,14 @@ export function DecisionBar({
   primaryClassName,
   primaryHint,
 }: DecisionBarProps): JSX.Element {
+  const cell = size === 'xs'
   return (
     <div
-      className={cn('flex flex-wrap items-center justify-end gap-x-2 gap-y-2', inline && 'min-w-0 grow', className)}
+      className={cn('flex flex-wrap items-center justify-end gap-x-2 gap-y-2', cell && 'min-w-0 justify-center', inline && 'min-w-0 grow', className)}
       data-decision-bar="true"
     >
       {leading ? <div className="flex min-w-0 grow items-center gap-2">{leading}</div> : null}
-      <div className="flex shrink-0 items-center gap-2" data-decision-group="true">
+      <div className={cn('flex shrink-0 items-center gap-2', cell && 'min-w-0 shrink flex-wrap-reverse justify-center gap-y-1')} data-decision-group="true">
         {cancelLabel !== undefined ? (
           <WorkbenchButton size={size} onClick={onCancel} disabled={cancelDisabled} className="shrink-0" {...cancelProps}>
             {cancelLabel}
@@ -87,13 +92,14 @@ export function DecisionBar({
         <span title={primaryHint} className="contents">
           <WorkbenchButton
             size={size}
-            variant="primary"
+            variant={tone === 'danger' ? 'danger' : 'primary'}
+            iconTier={cell ? 'corner' : undefined}
             onClick={onPrimary}
             disabled={primaryDisabled}
             loading={primaryLoading}
             className={cn(
               'shrink-0',
-              tone === 'danger' && (dangerClassName ?? 'bg-workbench-danger hover:bg-workbench-danger'),
+              tone === 'danger' && dangerClassName,
               primaryClassName,
             )}
             {...primaryProps}

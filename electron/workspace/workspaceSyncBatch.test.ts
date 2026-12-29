@@ -10,7 +10,7 @@ import type { WorkspaceSyncInspection } from "../shared/workspaceSyncContracts";
 
 const ready = (): WorkspaceSyncInspection => ({
   status: "ready", manifestExists: true, backupExists: false, referencedAssetCount: 0, missingAssetCount: 0,
-  observedRevision: null, lastWriterId: null, contentHash: null,
+  observedRevision: null, contentHash: null,
 });
 
 const dirs: string[] = [];

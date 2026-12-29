@@ -28,6 +28,10 @@
       "symbol": "createFreshConnectionDispatcher"
     },
     {
+      "path": "electron/systemProxy.ts",
+      "symbol": "getAppDispatcher"
+    },
+    {
       "path": "electron/outboundDispatchEvidence.ts",
       "symbol": "observeSubmissionHandoffs"
     },
@@ -69,6 +73,7 @@
     "electron/productionRun/submissionOutbox.ts",
     "electron/capabilityCore/mcpHttpBridge.ts",
     "electron/assets/localizeTaskAsset.ts",
+    "electron/audioTaskRunner.ts",
     "electron/productionRun/submissionIntent.ts",
     "electron/catalog/assetTransportRuntime.ts"
   ],

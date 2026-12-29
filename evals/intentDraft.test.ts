@@ -57,12 +57,24 @@ describe("意图评分器（确定性）", () => {
     ]);
   });
 
+  it("新建一批共享媒体、型号和比例，每镜保留自己的时长与参考。追加不算另起一批", () => {
+    const args = { media: "video", operationId: "new", model: "model-a@vendor", aspectRatio: "9:16",
+      shots: [{ prompt: "a", durationSec: 4 }, { prompt: "b", durationSec: 6, references: ["i"] }] }
+    expect(args.shots.map(shot => draftShotFields(args, shot))).toEqual([4, 6].map((durationSec, references) => ({
+      kind: "video", durationSec, references, aspectRatio: "9:16", model: "model-a",
+    })))
+    const events = ["new", "previous"].flatMap(id => [
+      { type: "agent.tool.proposed", payload: { toolCallId: id, toolName: "add_shots", args: { ...args, operationId: id } } },
+      { type: "agent.tool.completed", payload: { toolCallId: id, toolName: "add_shots", ok: true } },
+    ])
+    expect(gradeIntent({ expect: { draft: { count: 2 } } }, { events })).toMatchObject({ draftCount: 1, checks: [{ pass: true }] })
+  })
   it("像素档 size（2048x2048）不算比例；宿主拒收的那次草稿不算数", () => {
     const events = [
-      { type: "agent.tool.proposed", payload: { toolCallId: "a", toolName: "draft_shots", args: { shots: [{ parameters: { size: "16:9" } }] } } },
-      { type: "agent.tool.completed", payload: { toolCallId: "a", toolName: "draft_shots", ok: false } },
-      { type: "agent.tool.proposed", payload: { toolCallId: "b", toolName: "draft_shots", args: { shots: [{ parameters: { size: "2048x2048" } }] } } },
-      { type: "agent.tool.completed", payload: { toolCallId: "b", toolName: "draft_shots", ok: true } },
+      { type: "agent.tool.proposed", payload: { toolCallId: "a", toolName: "add_shots", args: { media: "image", options: [{ name: "size", value: "16:9" }], shots: [{ prompt: "a" }] } } },
+      { type: "agent.tool.completed", payload: { toolCallId: "a", toolName: "add_shots", ok: false } },
+      { type: "agent.tool.proposed", payload: { toolCallId: "b", toolName: "add_shots", args: { media: "image", options: [{ name: "size", value: "2048x2048" }], shots: [{ prompt: "a" }] } } },
+      { type: "agent.tool.completed", payload: { toolCallId: "b", toolName: "add_shots", ok: true } },
     ];
     const graded = gradeIntent({ expect: { draft: { aspectRatio: "16:9" } } }, { events });
     expect(graded.checks).toEqual([expect.objectContaining({ name: "intent.aspectRatio", pass: false })]);

@@ -3,12 +3,12 @@ import type { AssetRef } from './assetTypes'
 
 export type AssetLibraryUsageContext = 'canvas' | 'timeline'
 export type AssetLibrarySourceFilter = 'all' | 'project'
-export type AssetLibraryItemAction = 'preview' | 'select' | 'append'
+export type AssetLibraryItemAction = 'preview' | 'select'
 export type AssetGridActivationEvent = {
   metaKey: boolean
   ctrlKey: boolean
   shiftKey: boolean
-  detail: number
+  currentTarget?: HTMLElement
 }
 
 export const ASSET_LIBRARY_SOURCE_OPTIONS: Array<{
@@ -23,16 +23,11 @@ export function resolveAssetLibraryItemAction(
   usage: AssetLibraryUsageContext,
   source: AssetLibrarySourceFilter,
 ): AssetLibraryItemAction {
-  if (usage === 'timeline') return 'append'
-  return source === 'project' ? 'select' : 'preview'
+  return usage === 'canvas' && source === 'project' ? 'select' : 'preview'
 }
 
 export function canManageAssetFolders(usage: AssetLibraryUsageContext): boolean {
   return usage === 'canvas'
-}
-
-export function shouldRunAssetItemAction(action: AssetLibraryItemAction, clickCount: number): boolean {
-  return action !== 'append' || clickCount <= 1
 }
 
 /**
@@ -84,12 +79,16 @@ export function assetToDragPayload(
   asset: AssetRef,
   dragAnchor?: AssetLibraryDragPayload['dragAnchor'],
 ): AssetLibraryDragPayload {
+  const durationSeconds = typeof asset.durationSeconds === 'number' && Number.isFinite(asset.durationSeconds) && asset.durationSeconds > 0
+    ? asset.durationSeconds
+    : undefined
   return {
     kind: asset.kind,
     name: asset.name,
     renderUrl: asset.renderUrl,
     ...(asset.thumbUrl && asset.thumbUrl !== asset.renderUrl ? { thumbUrl: asset.thumbUrl } : {}),
     ...(asset.dimensions ? { dimensions: asset.dimensions } : {}),
+    ...(durationSeconds !== undefined ? { durationSeconds } : {}),
     origin: asset.origin,
     ...(dragAnchor ? { dragAnchor } : {}),
   }
@@ -101,8 +100,6 @@ export function assetsForLibraryDrag(
   draggedAsset: AssetRef,
 ): AssetRef[] {
   if (!selectedIds.has(draggedAsset.id)) return [draggedAsset]
-  return [
-    draggedAsset,
-    ...visibleAssets.filter((asset) => asset.id !== draggedAsset.id && selectedIds.has(asset.id)),
-  ]
+  const visible = new Map(visibleAssets.map((asset) => [asset.id, asset]))
+  return Array.from(selectedIds).flatMap((id) => visible.get(id) ?? [])
 }

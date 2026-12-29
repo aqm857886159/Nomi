@@ -1,0 +1,27 @@
+{
+  "release": "v0.25.1",
+  "sourceCommit": "ee69feca7ea48e292b619eb925a3aeb6141ec044",
+  "generator": "generators/zzMultipageGen.ts.txt",
+  "projectId": "workspace-a4f93eec-d194-411d-9ad4-c256e0eda61c",
+  "folder": "project",
+  "customCategoryId": "cat-6",
+  "customCategoryName": "第二集",
+  "shotNodeIds": [
+    "gen-v2-video-loyw3v32-01xz",
+    "gen-v2-video-loyw3v33-038n",
+    "gen-v2-video-loyw3v34-04ja"
+  ],
+  "ep2NodeIds": [
+    "gen-v2-video-loyw3v35-05ty",
+    "gen-v2-video-loyw3v36-074l"
+  ],
+  "ep2GroupId": "group-cat-6-loyw3v38-08f9",
+  "timelineClipIds": [
+    "clip-asset:shot-1-video-0",
+    "clip-asset:shot-2-video-60"
+  ],
+  "spans": [
+    "video 0-60",
+    "video 60-120"
+  ]
+}

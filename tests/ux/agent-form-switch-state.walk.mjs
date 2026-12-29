@@ -5,8 +5,9 @@
 // 待确认卡上做到一半的事（组件本地 state）、滚动、历史分页、线程菜单都回默认。
 // 修法：react-reverse-portal，面板只渲染一次（InPortal），形态只决定那个 DOM 节点挂在哪（OutPortal）。
 //
-// 本走查造一张待确认卡（loopback 模型提 delete_from_canvas；时间轴改动不再先问）、按「不要」把原因写到一半、
-// 输入框留一句草稿，已有一轮对话和一条工具回执；然后 停靠 → 小球 → 浮窗 → 停靠，断言原因、草稿、对话、回执都还在。
+// 本走查造一张待确认卡（loopback 模型提 delete_from_canvas；时间轴改动不再先问）、
+// 输入框留一句草稿，已有一轮对话和一条工具回执；然后 停靠 → 收起 → 停靠 → 浮窗 → 停靠，断言待确认卡、草稿、对话、回执都还在。
+// 随后验证 #281 一击即拒 + 追问条（V4RejectFollowUp）与第二张卡的确认都能走通。
 // 零额度：文本模型是本机 loopback fixture，不生成；真 Electron、窗口在屏外、隔离 profile。
 // Run: pnpm run build && node tests/ux/agent-form-switch-state.walk.mjs
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
@@ -17,8 +18,9 @@ import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled, DEFAU
 import { stationTimeout } from './_station-budget.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  APPROVAL_CARD, COLLAPSED_DOCK, COMPOSER_INPUT, COMPOSER_SEND, PREVIEW_PANEL, TOOL_RECEIPT, USER_BUBBLE,
+  APPROVAL_CARD, COLLAPSED_DOCK, COMPOSER, COMPOSER_INPUT, COMPOSER_SEND, PREVIEW_PANEL, TOOL_RECEIPT, USER_BUBBLE,
   ASSISTANT_MESSAGE, PROCESS, chooseAssistantModel, hasToolResult, openProcess, recorded, expectComposerText, expectComposerFocused } from './agent-runtime-walk-support.mjs'
+import { collapseAgentPanel } from './_shell.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const shotsDir = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR })
@@ -84,8 +86,7 @@ async function expectPanelStateKept(where) {
   await expect(panel.locator(TOOL_RECEIPT).first(), `${where}：工具回执丢了`).toBeVisible()
   const card = panel.locator(APPROVAL_CARD).first()
   await expect(card, `${where}：待确认卡不在`).toBeVisible()
-  // 卡上做到一半的事保留：「不要」仍展开着、写到一半的原因还在。
-  await expect(card.locator('[data-v4-control="reject-reason"]'), `${where}：写到一半的原因丢了`).toHaveValue(REASON)
+  await expect(card.locator('[data-v4-control="slot-dismiss"]'), `${where}：待确认卡的拒绝钮不在`).toBeVisible()
   expect(await win.evaluate(() => Boolean(document.querySelector('#project-agent-resident')?.getAttribute('data-agent-session-marker'))), `${where}：面板被重挂（挂载标记丢了）`).toBe(true)
 }
 
@@ -118,9 +119,7 @@ try {
   await recorded(deleteCall.received, 'delete request')
   const card = panel.locator(APPROVAL_CARD).first()
   await expect(card, '确认卡没出来').toBeVisible({ timeout: stationTimeout({ turns: 1 }) })
-  // 按「不要」、原因写到一半、输入框留草稿；再给面板根打一个只活在这棵 DOM 上的挂载标记（重挂就没了）。
-  await clickOrFail(card.locator('[data-v4-control="slot-dismiss"]'), '#58 不要')
-  await card.locator('[data-v4-control="reject-reason"]').fill(REASON)
+  // 输入框留草稿、待确认卡保持待决态；再给面板根打一个只活在这棵 DOM 上的挂载标记（重挂就没了）。
   await openProcess(panel.locator(PROCESS).filter({ has: win.locator(TOOL_RECEIPT) }), '展开读取时间轴的过程回执')
   await panel.locator(COMPOSER_INPUT).fill(DRAFT)
   await win.evaluate(() => document.querySelector('#project-agent-resident')?.setAttribute('data-agent-session-marker', 'kept'))
@@ -128,15 +127,15 @@ try {
   await snap('01-dock-before')
 
   // ③ 停靠 → 收起 → 点顶栏入口回到停靠 → 浮窗 → 停靠（旧小球的右键菜单随小球删掉，换摆法在面板头三选一里换，设计卡 ★1c）。
-  await clickOrFail(panel.locator('[data-agent-form-to="collapse"]'), '停靠 → 收起')
+  await collapseAgentPanel(win, '停靠 → 收起')
   await expect(ball, '没收起（顶栏入口没回到收着）').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await expect(ball, '顶栏入口没报等你确认').not.toHaveAttribute('data-pending', '0')
-  // 真实待确认（不是注入的显示态）：顶栏入口保持 toggle 并带待确认态，右下收起小方展示 28 舞台的 needs-confirm 脸与槽位里的待确认数。
+  // 真实待确认（不是注入的显示态）：顶栏入口保持 toggle 并带待确认态，右下纸人站起来，旁边说等你确认几条。
   await expect(ball, '真实待确认时顶栏入口形态不是 toggle · board:NomiEntryTopbar/nomi-entry.toggle-button').toHaveAttribute('data-shape', 'toggle', { timeout: DEFAULT_TIMEOUT_MS })
   const collapsedCapsule = win.locator('[data-shell-agent-collapsed-capsule]')
   await expect(collapsedCapsule, '右下收起胶囊没出现 · board:AgentPersona/state.needs-confirm').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await expect(collapsedCapsule.locator('[data-nomi-agent-face="needs-confirm"]'), '右下收起胶囊没切到 needs-confirm 脸 · board:AgentPersona/state.needs-confirm').toBeAttached({ timeout: DEFAULT_TIMEOUT_MS })
-  await expect(collapsedCapsule.locator('[data-nomi-agent-count]'), '右下收起小方槽位里没有待确认数').toHaveText(/\d/, { timeout: DEFAULT_TIMEOUT_MS })
+  await expect(collapsedCapsule.locator('[data-shell-agent-says="needs-confirm"]'), '右下纸人旁边没说等你确认几条').toHaveText(/\d/, { timeout: DEFAULT_TIMEOUT_MS })
   await snap('02-collapsed')
   await clickOrFail(ball, '点顶栏 Nomi 入口 → 回到停靠')
   await expect(win.locator('[data-shell-agent-layer][data-agent-form="dock"]'), '点入口没回到上次的停靠').toBeAttached({ timeout: DEFAULT_TIMEOUT_MS })
@@ -152,15 +151,23 @@ try {
   await expectPanelStateKept('回到停靠')
 
   await snap('04-dock-after-cycle')
-  console.log('✅ 停靠 → 收起 → 停靠 → 浮窗 → 停靠：写到一半的原因、草稿、对话、回执、面板挂载都在。')
+  console.log('✅ 停靠 → 收起 → 停靠 → 浮窗 → 停靠：待确认卡、草稿、对话、回执、面板挂载都在。')
 
-  // ⑤ 功能全表 #58：搬家后的面板里，待确认卡的「不要（带原因）」和「确认」照样走得通。
-  const rejected = fixture.expectText({ label: 'rejected', match: (body) => hasToolResult(body, 'walk-delete'), reply: { type: 'text', text: 'WALK_REJECTED：好，开场保留。' } })
-  await clickOrFail(card.locator('[data-v4-control="confirm-reject"]'), '#58 确认不要')
-  const rejectedWire = await recorded(rejected.received, 'rejected result')
-  const rejectedResult = JSON.stringify((rejectedWire.body.messages ?? []).find((entry) => entry.role === 'tool' && entry.tool_call_id === 'walk-delete')?.content ?? '')
-  expect(rejectedResult, '#58 写到一半、切过三种形态的原因没有回给模型').toContain(REASON)
+  // ⑤ 功能全表 #58：搬家后的面板里，待确认卡的一击即拒、接着在输入框里说原因，和「确认」照样走得通。
+  const rejected = fixture.expectText({ label: 'rejected', match: (body) => hasToolResult(body, 'walk-delete') && !flattenRequestText(body).includes(REASON), reply: { type: 'text', text: 'WALK_REJECTED：好，开场保留。' } })
+  const rejectFollowUp = fixture.expectText({ label: 'reject-follow-up', match: (body) => hasToolResult(body, 'walk-delete') && flattenRequestText(body).includes(REASON), reply: { type: 'text', text: 'WALK_FOLLOWUP：收到原因，开场继续保留。' } })
+  await clickOrFail(card.locator('[data-v4-control="slot-dismiss"]'), '#58 一击即拒')
+  await recorded(rejected.received, 'rejected result')
   await expect(panel.locator(ASSISTANT_MESSAGE).filter({ hasText: 'WALK_REJECTED' }), '#58 拒绝后没有回到模型').toBeVisible({ timeout: stationTimeout({ turns: 1 }) })
+  // 点完「取消」光标就在下面的输入框里：想说为什么，接着打字发送。没有第二个只收一句话的小输入框。
+  await expect(panel.locator(COMPOSER_INPUT), '取消以后光标没回到输入框').toBeFocused({ timeout: DEFAULT_TIMEOUT_MS })
+  await expect(panel.locator(`${COMPOSER}[data-mode="running"]`)).toBeHidden({ timeout: stationTimeout({ turns: 1 }) })
+  await panel.locator(COMPOSER_INPUT).fill(REASON)
+  await clickOrFail(panel.locator(COMPOSER_SEND), '在输入框里说为什么不要')
+  const followUpWire = await recorded(rejectFollowUp.received, 'reject follow-up request')
+  expect(flattenRequestText(followUpWire.body), '拒绝的原因没有回给模型').toContain(REASON)
+  await expect(panel.locator(ASSISTANT_MESSAGE).filter({ hasText: 'WALK_FOLLOWUP' }), '#281 追问后没有回到模型').toBeVisible({ timeout: stationTimeout({ turns: 1 }) })
+  await expect(panel.locator(`${COMPOSER}[data-mode="running"]`)).toBeHidden({ timeout: stationTimeout({ turns: 1 }) })
   const CONFIRM_PROMPT = '那把推门近景删掉'
   const confirmCall = fixture.expectText({ label: 'confirm delete', match: (body) => flattenRequestText(body).includes(CONFIRM_PROMPT) && !hasToolResult(body, 'walk-delete-2'), reply: { type: 'tool', id: 'walk-delete-2', name: 'delete_from_canvas', args: { nodeIds: ['node-drop'], reason: '这个镜头用不上' } } })
   const applied = fixture.expectText({ label: 'applied', match: (body) => hasToolResult(body, 'walk-delete-2'), reply: { type: 'text', text: 'WALK_APPLIED：删掉了。' } })
@@ -173,11 +180,11 @@ try {
   await recorded(applied.received, 'applied result')
   await expect(panel.locator(ASSISTANT_MESSAGE).filter({ hasText: 'WALK_APPLIED' }), '#58 确认后没有回到模型').toBeVisible({ timeout: stationTimeout({ turns: 1 }) })
   await snap('05-confirm-and-reject')
-  console.log('✅ #58 搬家后的面板里带原因拒绝 / 确认都走得通。')
+  console.log('✅ #58 搬家后的面板里一击即拒、在输入框里说原因、确认都走得通。')
 
   // ⑥ 设计卡 ★9 反例「面板开着时刚做完却挂上了未读点」：上面那轮回复是面板开着时到的，收起后顶栏入口不许冒未读点
   // （未读只记收起期间来的；board:AgentPersona/variant.unread，落点在顶栏入口）。
-  await clickOrFail(panel.locator('[data-agent-form-to="collapse"]'), '回复到齐后 停靠 → 收起')
+  await collapseAgentPanel(win, '回复到齐后 停靠 → 收起')
   await expect(ball, '没收起（顶栏入口没回到收着）').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await expect(ball, '面板开着时到的回复被记成了未读').not.toHaveAttribute('data-status', 'unread')
   const quietBall = await proveProbe(ball.locator('[data-nomi-entry-toggle]'), '收起后顶栏入口的开关在（判未读点之前先证探针活着）')

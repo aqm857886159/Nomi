@@ -10,7 +10,7 @@ import { stationTimeout } from './_station-budget.mjs'
 // 这条走查同时是审批分档、队列/插队/停止、模式弹层单一语义 owner 三件事的运行时证据：
 //   · reversible_local 的改时间轴 → 不出卡，直接落盘（2026-12-22 起不先问）；
 //   · irreversible（delete_from_canvas）→ 只给「这次」，并且必须画出边界行；
-//   · reversible_local 且不需读计划的（draft_shots 建草稿）→ safe-auto 下**不出卡**，
+//   · reversible_local 且不需读计划的（add_shots 建草稿）→ safe-auto 下**不出卡**，
 //     但写入必须真的发生（先证探针会亮，再断言它不亮，避免空洞通过）。
 //
 // 只有远端供应商是本机 loopback；渲染层、IPC、AgentLane、pi SDK、磁盘持久化全走生产路径。
@@ -19,9 +19,9 @@ import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { flattenRequestText } from './agent-runtime-fixture.mjs'
 import { FIXTURE_IMAGE_HANDLE, FIXTURE_TEXT_MODEL_LABEL } from './agent-runtime-fixture.mjs'
 import {
-  APPROVAL_CARD, ASSISTANT_MESSAGE, CANVAS_PANEL, COMPOSER, COMPOSER_INPUT, COMPOSER_PERMISSION,
+  APPROVAL_CARD, ASSISTANT_MESSAGE, CANVAS_PANEL, COMPOSER, COMPOSER_CHIP, COMPOSER_INPUT, COMPOSER_PERMISSION,
   COMPOSER_SEND, CREATION_PANEL, DOCUMENT, HISTORY_BUTTON, INTERVENTION_CONFIRM,
-  INTERVENTION_ESCALATE, PERMISSION_POPOVER, PREVIEW_PANEL, PROCESS, QUEUE, QUEUE_ROW, THREAD_ROW,
+  INTERVENTION_ESCALATE, PERMISSION_POPOVER, PREVIEW_PANEL, PROCESS, PROCESS_FAILED, QUEUE, QUEUE_ROW, THREAD_ROW, threadRow,
   TOOL_RECEIPT, USER_BUBBLE, chooseAssistantModel, createRuntimeWalk,
   hasToolResult, newConversation, openCanvas, openProcess,
   recorded, sendCanvas, sendCreation, toolNames, waitForV4TurnIdle, expectComposerText } from './agent-runtime-walk-support.mjs'
@@ -315,14 +315,14 @@ try {
     label: 'canvas turn 1 proposes three shot nodes',
     match: (body) => flattenRequestText(body).includes('K_CANVAS1') && !hasToolResult(body, CREATE_CALL),
     reply: {
-      type: 'tool', id: CREATE_CALL, name: 'draft_shots',
-      // 20 动词：只有 draft_shots 能在画布上造出会生成的镜头（草稿落画布、不出卡、不花钱）。
+      type: 'tool', id: CREATE_CALL, name: 'add_shots',
+      // 新镜头只落画布，不出卡。
       // 点名模型：没设默认图片模型时宿主不替用户挑，回 generation_input_invalid（原因 no_default_model）。
       args: {
-        shots: [
-          { title: '招牌灯', prompt: '深夜街边招牌灯，暖光，中景', taskKind: 'text_to_image', model: FIXTURE_IMAGE_HANDLE },
-          { title: '舀汤', prompt: '热气糊镜头，牛骨汤舀进碗，特写', taskKind: 'text_to_image', model: FIXTURE_IMAGE_HANDLE },
-          { title: '多余的一个', prompt: '备用镜头，暂时用不上', taskKind: 'text_to_image', model: FIXTURE_IMAGE_HANDLE },
+        media: 'image', model: FIXTURE_IMAGE_HANDLE, shots: [
+          { title: '招牌灯', prompt: '深夜街边招牌灯，暖光，中景' },
+          { title: '舀汤', prompt: '热气糊镜头，牛骨汤舀进碗，特写' },
+          { title: '多余的一个', prompt: '备用镜头，暂时用不上' },
         ],
       },
     },
@@ -422,9 +422,9 @@ try {
     label: 'canvas turn 3 writes again under safe-auto',
     match: (body) => flattenRequestText(body).includes('K_CANVAS3') && !hasToolResult(body, REFILL_CALL),
     reply: {
-      type: 'tool', id: REFILL_CALL, name: 'draft_shots',
+      type: 'tool', id: REFILL_CALL, name: 'add_shots',
       args: {
-        shots: [{ title: '第一口', prompt: '她吸溜第一口，暖光特写', taskKind: 'text_to_image', model: FIXTURE_IMAGE_HANDLE }],
+        media: 'image', model: FIXTURE_IMAGE_HANDLE, shots: [{ title: '第一口', prompt: '她吸溜第一口，暖光特写' }],
       },
     },
   })
@@ -444,14 +444,14 @@ try {
   await expect.poll(shotNodeIds, { message: '不出卡不等于没写：这一笔必须真的落盘', timeout: stationTimeout({ operations: 2 }) })
     .toHaveLength(3)
   await walk.snap('09-safe-auto-write-without-card')
-  note('safe-auto 的 draft_shots 全程无卡，但草稿节点确实写进去了')
+  note('safe-auto 的 add_shots 全程无卡，但草稿节点确实写进去了')
 
   // ── 幕四·尾 · 一步没成功，必须不展开就看得见 ─────────────────────────────────────
   const failCall = walk.fixture.expectText({
     label: 'canvas turn 4 calls a tool that is not on the table',
     match: (body) => flattenRequestText(body).includes('K_FAIL') && !hasToolResult(body, FAIL_CALL),
     reply: {
-      // unknown-tool-probe：故意调目录外的名字，验「一步失败必须不展开就看得见」（见 check:mcp-tool-refs）。
+      // 故意调目录外的名字，验「一步失败必须不展开就看得见」。
       type: 'tool', id: FAIL_CALL, name: 'fixture_unknown_canvas_write',
       args: {
         operation: 'create_canvas_nodes',
@@ -469,7 +469,7 @@ try {
   await recorded(failCall.received, 'failing tool request')
   const toolLine = canvas.locator(`${TOOL_RECEIPT}[data-status="output-error"]`)
   await expect(toolLine, '有一步失败了，那一行收据必须自己变成失败态')
-    .toBeVisible({ timeout: 30_000 })
+    .toBeAttached({ timeout: stationTimeout({ operations: 2 }) })
   record('failedToolItems', lanes().flatMap(laneMessages)
     .filter((message) => message.role === 'toolResult' && message.isError)
     .map((message) => ({ toolName: message.toolName, toolCallId: message.toolCallId, isError: message.isError })))
@@ -478,8 +478,9 @@ try {
   await expect(canvas).toContainText('K_FAIL_DONE')
   await expect.poll(shotNodeIds, { message: '失败的那一步不许在画布上留下半个节点', timeout: stationTimeout({ operations: 2 }) })
     .toHaveLength(3)
+  await expect(canvas.locator(PROCESS).last().locator(PROCESS_FAILED), '收起的那一行就要写着哪一步没成').toBeVisible()
   await walk.snap('09b-failed-step-visible-while-collapsed')
-  note('目录外的工具调用真的失败了：工具行 data-state=failed + 收起状态下的红色「1 步没成功」徽标')
+  note('目录外的工具调用真的失败了：工具行 data-state=failed + 收起的那一行写着哪一步没成')
 
   // ── 幕五 · 取消后重发、真实插话消费顺序、停止 ─────────────────────────────
   const held = walk.fixture.expectText({
@@ -549,15 +550,19 @@ try {
   await waitForV4TurnIdle(win, { panel: CANVAS_PANEL, settledBy: canvas.getByText('K_QC_DONE', { exact: false }).last() })
   const queueNodeIds = await canvasNodeIds()
   // 每一次读在「它还是最新那份」的请求里，模型看到的是完整画布（canvasReadCompact 的散文形状，不是 JSON 信封）；
-  // 同一份画布后来又读了一次之后，旧的那份只剩一行稳定说明，不再随后续读取反复改写或整份重发（应用内反馈 NF-0928-0003）。
+  // 同一份画布后来又读了一次：发过的旧读数原样留着（改一处，供应商记着的开头就作废一次），快装满才一起清（`laneTidying.mts`）。
   for (const [id, wire] of [['k-queue-d-read', queueBWire], ['k-queue-b-read', queueWire]]) {
     expect(nativeResult(id), 'The scheduling boundary must also complete the real canvas read')
       .toMatchObject({ isError: false, details: { nodeCount: queueNodeIds.length } })
     for (const nodeId of queueNodeIds) expect(toolResultText(wire.body, id)).toContain(`- ${nodeId} | `)
   }
-  expect(toolResultText(queueWire.body, 'k-queue-d-read'), '被后来同样的读取取代的旧画布快照不再整份重发')
-    .toBe('[Earlier look_at_canvas result omitted. Use the latest successful read of the same resource.]')
-  for (const nodeId of queueNodeIds) expect(toolResultText(queueWire.body, 'k-queue-d-read')).not.toContain(`- ${nodeId} | `)
+  expect(toolResultText(queueWire.body, 'k-queue-d-read'), '没到快装满的时候，发过的读数一个字不改')
+    .toBe(toolResultText(queueBWire.body, 'k-queue-d-read'))
+  // 补写的「第一口」仍是当前选中镜头。停止只结束这次回复，不应清掉下一句的引用。
+  const refillIds = (await shotNodeIds()).filter(id => !nodesAfterCreate.includes(id))
+  expect(refillIds).toHaveLength(1)
+  const selectedShot = canvas.locator(`${COMPOSER} ${COMPOSER_CHIP}[data-v4-chip="node"]`)
+  await expect(selectedShot).toHaveAttribute('data-v4-chip-id', `canvas-node:${refillIds[0]}`)
   const stopRequest = walk.fixture.expectText({ label: 'user stops a new actual stream',
     match: (body) => flattenRequestText(body).includes('K_STOP_ONLY'), reply: { type: 'hold', text: '这一步正在继续检查。' } })
   await sendCanvas(win, 'K_STOP_ONLY：再核对一次这些镜头。')
@@ -565,7 +570,11 @@ try {
   await clickOrFail(canvas.locator(`${COMPOSER}[data-mode="running"] ${COMPOSER_SEND}[aria-label="停止"]`), '停止当前流')
   stopRequest.release({ type: 'text', text: '这一句在取消之后到达，不应变成成功。' })
   await expect(canvas.locator(`${ASSISTANT_MESSAGE}[data-status="interrupted"]`).last()).toBeVisible()
-  await expect(canvas.locator(COMPOSER)).toHaveAttribute('data-mode', 'idle')
+  await expect(canvas.locator(COMPOSER)).toHaveAttribute('data-mode', 'reference')
+  await expect(canvas.locator(`${COMPOSER} ${COMPOSER_SEND}[data-v4-send-intent="send"]`)).toBeDisabled()
+  await expect(selectedShot).toHaveAttribute('data-v4-chip-id', `canvas-node:${refillIds[0]}`)
+  await expect(selectedShot).toBeVisible()
+  await expect(selectedShot).toContainText('第一口')
   for (const marker of ['K_T1_DONE', 'K_T3_DONE', 'K_CANVAS2_DONE', 'K_CANVAS3_DONE']) {
     await expect(canvas, `停止后 ${marker} 必须仍在对话里`).toContainText(marker)
   }
@@ -711,7 +720,7 @@ try {
   await expect(creationAfter, '新对话必须为空').not.toContainText('K_T3_DONE')
   await clickOrFail(creationAfter.locator(HISTORY_BUTTON), '打开列表删除旧对话')
   await expect(threadRows).toHaveCount(2)
-  const oldRow = threadRows.filter({ has: win.getByRole('button', { name: '未命名对话', exact: true }) })
+  const oldRow = win.locator(threadRow(oldSession.laneName))
   await clickOrFail(oldRow.getByRole('button', { name: '删除对话' }), '删除非当前的旧对话')
   await expect.poll(() => lanes().map((session) => session.sessionId), { timeout: stationTimeout({ operations: 2 }) }).toEqual([newSession.sessionId])
   await expect(threadRows).toHaveCount(1)

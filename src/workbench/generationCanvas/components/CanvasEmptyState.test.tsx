@@ -1,4 +1,4 @@
-// 空画布：「+ 新建图片」换成一排任务卡，种类 = 左缘工具条常驻那几样（同一张意图表，不新增种类）。
+// 空分类复用同一底栏，只有整个项目还空着的「画面」才放六个试样。
 import fs from 'node:fs'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -7,11 +7,19 @@ import { DEFAULT_CANVAS_MENU_PREFERENCE_SETTINGS } from '../../../../electron/sh
 import { createReactTestRenderer } from '../../ai/v4/testReactRenderer'
 import { GenerationCanvasReactFlowOverlays } from '../reactFlow/GenerationCanvasReactFlowOverlays'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { useWorkbenchStore } from '../../workbenchStore'
+import { cloneBuiltinCategories, createCustomCategory, DEFAULT_CATEGORY_ID } from '../../project/projectCategories'
 import { useCanvasMenuPreferenceStore } from '../store/canvasMenuPreferenceStore'
 import { CanvasEmptyState } from './CanvasEmptyState'
 import { canvasResidentAddIntents, resolveCanvasCreationSurface } from './canvasToolbarModel'
 
-vi.mock('react-i18next', () => ({ initReactI18next: { type: '3rdParty', init: () => {} }, useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', () => ({
+  initReactI18next: { type: '3rdParty', init: () => {} },
+  useTranslation: () => ({
+    t: (key: string, values?: Record<string, unknown>) =>
+      values?.category !== undefined ? `${key}:${String(values.category)}` : key,
+  }),
+}))
 vi.mock('./SelectionPromptSaveController', () => ({ SelectionPromptSaveController: () => null }))
 vi.mock('../../../design/tooltip', () => {
   const pass = ({ children }: { children: React.ReactNode }) => React.createElement(React.Fragment, null, children)
@@ -21,18 +29,39 @@ vi.mock('../../../design/tooltip', () => {
 afterEach(() => {
   vi.restoreAllMocks()
   useCanvasMenuPreferenceStore.setState({ preference: DEFAULT_CANVAS_MENU_PREFERENCE_SETTINGS })
+  useWorkbenchStore.setState({ categories: cloneBuiltinCategories(), activeCategoryId: DEFAULT_CATEGORY_ID })
 })
 
-const html = (readOnly = false) =>
+const html = (readOnly = false, activeCategoryId = 'shots', totalNodes = 0, stageWidth = 1000) =>
   renderToStaticMarkup(
     React.createElement(CanvasEmptyState, {
-      activeCategoryId: 'shots',
+      activeCategoryId, totalNodes, stageWidth,
       getInsertionPosition: () => ({ x: 0, y: 0 }),
       ...(readOnly ? { readOnly: true } : {}),
     } as React.ComponentProps<typeof CanvasEmptyState>),
   )
 
-describe('empty canvas task cards & toolbar exclusivity', () => {
+describe('empty canvas examples and a single creation dock', () => {
+  it('only shows the six actions in an empty writable shots project and shares one picker', () => {
+    const out = html()
+    expect([...out.matchAll(/data-example="([^"]+)"/g)].map(match => match[1]))
+      .toEqual(['move', 'same', 'fix', 'stage3d', 'cuts', 'join', 'sample', 'import'])
+    expect(out.match(/type="file"/g)).toHaveLength(1)
+    expect(out.match(/data-canvas-bottom-dock="true"/g)).toHaveLength(1)
+    for (const hidden of [html(true), html(false, 'shots', 1), html(false, 'scene'), html(false, 'custom')]) {
+      expect(hidden).not.toContain('data-canvas-examples')
+      expect(hidden).toContain('generationCommon.canvas.empty.title')
+    }
+    expect(html(false, 'cast')).toContain('data-canvas-bottom-dock="true"')
+    expect(html(true)).not.toContain('data-canvas-bottom-dock')
+  })
+
+  it('moves the remaining tools to More on narrow stages', () => {
+    const narrow = html(false, 'shots', 0, 360)
+    expect([...narrow.matchAll(/data-add-intent="([^"]+)"/g)].map(match => match[1])).toEqual(['image', 'video', 'import-file'])
+    expect(narrow).toContain('data-canvas-add-more="true"')
+  })
+
   it('lists exactly the resident toolbar intents in toolbar order and exposes matching data-node-kind attributes', () => {
     const out = html()
     const intents = canvasResidentAddIntents()
@@ -56,7 +85,7 @@ describe('empty canvas task cards & toolbar exclusivity', () => {
     expect(out).not.toContain('generationCommon.canvas.empty.dropHint')
   })
 
-  it('enforces strict mutual exclusion between empty-canvas starter tiles and bottom CanvasToolbar', () => {
+  it('mounts creation controls in only one overlay branch and hides both on read-only canvases', () => {
     expect(resolveCanvasCreationSurface({ readOnly: false, nodeCount: 0 })).toBe('empty-starter')
     expect(resolveCanvasCreationSurface({ readOnly: false, nodeCount: 1 })).toBe('toolbar')
     expect(resolveCanvasCreationSurface({ readOnly: false, nodeCount: 12 })).toBe('toolbar')
@@ -74,6 +103,40 @@ describe('empty canvas task cards & toolbar exclusivity', () => {
     const out = html()
     expect(out).not.toContain('generationCommon.canvas.empty.description')
     expect(out).not.toContain('generationCommon.canvas.empty.create')
+  })
+
+  it('uses custom category display name in empty title and falls back for unknown category ids', () => {
+    // renderToStaticMarkup reads zustand's getInitialState() (SSR snapshot) instead of setState();
+    // mount via createReactTestRenderer so the selector observes the live store state as in Electron.
+    const renderTitle = (activeCategoryId: string) => {
+      let title = ''
+      const renderer = createReactTestRenderer({
+        createInstance: (type, props) => {
+          if (type === 'strong') title = String(props.children)
+          return { type, props, closest: () => null }
+        },
+      })
+      try {
+        renderer.render(
+          React.createElement(CanvasEmptyState, {
+            activeCategoryId, totalNodes: 1,
+            getInsertionPosition: () => ({ x: 0, y: 0 }),
+          }),
+        )
+      } finally {
+        renderer.close()
+      }
+      return title
+    }
+    useWorkbenchStore.setState({
+      categories: [
+        ...cloneBuiltinCategories(),
+        createCustomCategory({ id: 'cat-6', name: 'Episode 2', order: 6 }),
+      ],
+    })
+    expect(renderTitle('cat-6')).toBe('generationCommon.canvas.empty.title:Episode 2')
+    expect(renderTitle('missing-cat')).toBe('generationCommon.canvas.empty.title:generationCommon.canvas.empty.categories.fallback')
+    expect(renderTitle('shots')).toBe('generationCommon.canvas.empty.title:generationCommon.canvas.empty.categories.shots')
   })
 
   it('loads persisted canvasMenuPreference on 0-node empty canvas without re-fetching on 0→1 node transition or in readOnly mode', async () => {

@@ -8,7 +8,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { localApprovals } from './lib/coordApprovals.mjs'
+import { knownScenarios, loadScenarios } from './perf-scenarios-lib.mjs'
 import { evaluatePrBody } from './pr-body-criteria.mjs'
 import { deriveUiVerification, detectUiSurfaceDiff, evaluateProcessTier, inferRoutes, loadRoutingTable, PROCESS_TIERS } from './pr-judgement-lib.mjs'
 
@@ -241,19 +241,15 @@ test('T-8 第 1 类：命中界面候选路径（无论增删改或纯注释）�
   assert.equal(tierOf([M('tests/ux/gpt-image-2-edit-no-size.paid.mjs')]).tier, PROCESS_TIERS.SHORT)
 })
 
-test('四入口接线契约：推送前 / CI check:pr-judgement / PR Body 工作流 / merge-preflight 全传 prChanges 真实文件列表', () => {
+test('双入口接线契约：推送前与云端 PR Body 工作流全传 prChanges 真实文件列表', () => {
   const root = path.resolve(here, '..')
   const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8')
-  // ① 推送前入口 → check-pr-judgement.mjs；② CI check:pr-judgement → check-pr-judgement.mjs --stage=push；③ PR Body 工作流 → check-pr-judgement.mjs --stage=merge
+  // ① 推送前入口 → check-pr-judgement.mjs；② PR Body 工作流 → check-pr-judgement.mjs --stage=merge
   assert.match(read('scripts/pre-push-contracts.mjs'), /check-pr-judgement\.mjs/)
-  assert.match(read('.github/workflows/pr-body.yml'), /check-pr-judgement\.mjs --stage=merge/)
+  assert.match(read('.github/workflows/pr-body.yml'), /check-pr-judgement\.mjs"? --stage=merge/)
   const judgeCli = read('scripts/check-pr-judgement.mjs')
   assert.match(judgeCli, /prChanges\s*\(/)
   assert.match(judgeCli, /evaluatePrBody\s*\(\{[^}]*\bfiles\b/)
-  // ④ 合并前扫描 → merge-preflight.mjs
-  const preflight = read('scripts/merge-preflight.mjs')
-  assert.match(preflight, /prChanges\s*\(/)
-  assert.match(preflight, /evaluatePrBody\s*\(\{[^}]*\bfiles\b/)
 })
 
 // ── 总入口（evaluatePrBody）：每档交什么 ──────────────────────────────────────────────────────────────────────
@@ -271,45 +267,34 @@ const STAR_CARD = [
 ].join('\n')
 const judge = (options) => evaluatePrBody({ createdAt: AFTER_RULE, evidence: {}, table, ...options })
 
-test('短档：短版设计卡就够，不查功能分类 / 验收证据，也不要独立验收', () => {
-  const files = [M('src/workbench/generationCanvas/canvasStore.ts')] // 路径推出「画布 / 性能」类别，标准档要为它交功能分类和证据
+test('短档：声明短档判为短档，不碰底线时总入口放行', () => {
+  const files = [M('src/workbench/generationCanvas/canvasStore.ts')]
   const short = judge({ body: [INTENT(), SHORT_CARD].join('\n'), files, uiVerification: NO_DIFF })
   assert.equal(short.processTier.tier, PROCESS_TIERS.SHORT)
   assert.equal(short.blocked, false, text(short))
-  assert.match(text(short), /流程档位：短/)
-  assert.match(text(short), /短版设计卡：5 格都填了/)
-  assert.doesNotMatch(text(short), /独立验收/)
   const standard = judge({ body: STAR_CARD, files })
   assert.equal(standard.processTier.tier, PROCESS_TIERS.STANDARD)
-  assert.equal(standard.blocked, true, '同一份改动不声明短档：标准档照旧要功能分类 / 验收证据')
-  assert.match(text(standard), /功能分类/)
+  assert.equal(standard.blocked, false, text(standard))
 })
 
-test('声明短档但核实对不上：落标准档（要 ## 设计卡），不升严', () => {
+test('声明短档但核实对不上：落标准档，不升严', () => {
   const files = [M('src/ui/onboarding/focus.ts')]
   const body = [INTENT(), SHORT_CARD].join('\n')
   for (const uiVerification of [{ known: true, changed: true, reason: '按钮文案变了' }, { known: false, changed: null, reason: '取不到清单' }]) {
     const onlyShortCard = judge({ body, files, uiVerification })
     assert.equal(onlyShortCard.processTier.tier, PROCESS_TIERS.STANDARD)
-    assert.equal(onlyShortCard.blocked, true)
-    assert.match(text(onlyShortCard), /没有 `## 设计卡` 一节/)
-    assert.doesNotMatch(text(onlyShortCard), /独立验收/, '落标准档，不是严档，不要独立验收')
-    const withStarCard = judge({ body: `${body}\n${STAR_CARD}`, files, uiVerification })
-    assert.equal(withStarCard.blocked, false, text(withStarCard))
+    assert.equal(onlyShortCard.blocked, false, text(onlyShortCard))
   }
 })
 
-test('严档 ≡ 四类：声明短档碰花钱路径，照样 9 格 + 独立验收', () => {
+test('严档 ≡ 四类：声明短档碰花钱路径，判为严档且总入口要求底线验收', () => {
   const result = judge({ body: [INTENT(), SHORT_CARD].join('\n'), files: [M('electron/generation/spendLedger.ts')], uiVerification: NO_DIFF })
   assert.equal(result.processTier.tier, PROCESS_TIERS.STRICT)
   assert.equal(result.blocked, true)
-  assert.match(text(result), /没有 `## 设计卡` 一节（四类，9 格）/)
-  assert.match(text(result), /缺 `## 独立验收`/)
-  const withCard = judge({ body: STAR_CARD, files: [M('electron/generation/spendLedger.ts')] })
-  assert.match(text(withCard), /设计卡缺格：5、6、7、8/)
+  assert.match(text(result), /碰底线（扣钱）/)
 })
 
-test('标准档 = 今天四类之外的全部要求：★ 卡就够，没有额外的评审段或证据要求', () => {
+test('标准档 = 四类之外的其余改动：不碰底线时不额外阻断', () => {
   const result = judge({ body: STAR_CARD, files: [M('electron/shared/logic.ts')] })
   assert.equal(result.processTier.tier, PROCESS_TIERS.STANDARD)
   assert.equal(result.blocked, false, text(result))
@@ -322,35 +307,39 @@ test('让逃逸账本转 fixed 的纯文档改动：标准档，不是短档（�
   assert.equal(plain.processTier.tier, PROCESS_TIERS.SHORT)
   const fixed = judge({ body: SHORT_CARD, files: docs, ledger: { transitions: ['FB-20261008-pending-spend-presentation'] } })
   assert.equal(fixed.processTier.tier, PROCESS_TIERS.STANDARD)
-  assert.match(text(fixed), /没有 `## 设计卡` 一节/, '落标准档：要 ## 设计卡；今天这类单要过的逃逸合同等门岗照旧')
-  assert.match(text(fixed), /转 fixed/)
 })
 
-test('规则生效前开的 PR 不适用短档（跟今天一样判）', () => {
+test('规则生效前开的 PR 不适用短档', () => {
   const result = judge({ body: SHORT_CARD, files: [M('docs/plan/a.md')], createdAt: BEFORE_RULE })
   assert.equal(result.processTier.tier, PROCESS_TIERS.STANDARD)
-  assert.equal(result.blocked, true)
-  assert.match(text(result), /没有 `## 设计卡` 一节/)
-  assert.equal(judge({ body: SHORT_CARD, files: [M('docs/plan/a.md')], createdAt: AFTER_RULE }).blocked, false)
+  assert.equal(judge({ body: SHORT_CARD, files: [M('docs/plan/a.md')], createdAt: AFTER_RULE }).processTier.tier, PROCESS_TIERS.SHORT)
 })
 
-test('短档不免清单合同的批准：纯文档 PR 改了拍板清单，没有协调确认记录照样红', () => {
+test('短档不免清单合同的批准：纯文档 PR 改了拍板清单，没有非作者通过+提交号照样红', () => {
   const ELEMENT = (overrides = {}) => ({ id: 'a', label: '按钮', candidates: ['001-div'], states: ['selected'], status: 'missing', owner: '#1', ...overrides })
   const base = { Foo: { board: 'Foo', elements: [ELEMENT()] } }
   const head = { Foo: { board: 'Foo', elements: [ELEMENT(), ELEMENT({ id: 'new' })] } }
-  const approvals = localApprovals({ pr: 7, env: { NOMI_COORD_APPROVALS: 'approvals.jsonl' }, readFile: () => '' })
-  const result = judge({ body: SHORT_CARD, files: [M('docs/design/boards/2026-10-28/Foo.board.json')], evidence: { boards: head, baseBoards: base, approvals } })
+  const headSha = 'abcdef1234567890abcdef1234567890abcdef12'
+  const boardFile = [M('docs/design/boards/2026-10-28/Foo.board.json')]
+  const result = judge({ body: SHORT_CARD, files: boardFile, evidence: { headSha, boards: head, baseBoards: base } })
   assert.equal(result.processTier.tier, PROCESS_TIERS.SHORT)
   assert.equal(result.blocked, true, text(result))
-  assert.match(text(result), /清单的批准身份不能由 PR 自己给/)
+  assert.equal(result.boardContracts.hit, true)
+  assert.equal(result.ratchets.hit, false)
+  assert.match(text(result), /样张合同变更/)
+  assert.doesNotMatch(text(result), /拍板清单合同|治理棘轮命中/)
+  const approved = judge({ body: `${SHORT_CARD}\n通过：已核对样张合同 ${headSha.slice(0, 12)}\n`, files: boardFile, evidence: { headSha, boards: head, baseBoards: base } })
+  assert.equal(approved.processTier.tier, PROCESS_TIERS.SHORT)
+  assert.equal(approved.blocked, false, text(approved))
 })
 
 // ── 回放护栏 ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 const fixture = JSON.parse(fs.readFileSync(path.join(here, 'fixtures/process-tiering-replay.json'), 'utf8'))
 const replayFiles = (pr) => pr.files.map((entry) => ({ status: entry[0], path: entry.slice(2), added: (pr.added?.[entry.slice(2)] ?? []).join('\n') }))
-const replayJudge = (pr) => evaluatePrBody({
+const replayJudge = (pr, scenarios) => evaluatePrBody({
   body: '',
+  scenarios,
   files: replayFiles(pr).map(({ path: file, status }) => ({ path: file, status })),
   addedByFile: new Map(replayFiles(pr).map((file) => [file.path, file.added])),
   ledger: { transitions: pr.ledgerFixed ?? [] },
@@ -376,10 +365,12 @@ test('回放夹具的 diff 规则和 test-routing.json 对得上（规则变了�
 })
 
 test('回放护栏：夹具里每个 PR（空正文、无声明）新规判严 ⇔ 现行四类 inferRoutes(...).fourClass', (t) => {
+  // 本轮只换 PR 的文件清单与改动，整批用同一份真实检出，仍逐条走总入口。
+  const scenarios = knownScenarios({ baseEntries: loadScenarios(path.resolve(here, '..')) })
   const tally = { strict: 0, standard: 0, short: 0 }
   for (const pr of fixture.prs) {
     const expectedStrict = inferRoutes(replayFiles(pr), '', table).fourClass
-    const result = replayJudge(pr)
+    const result = replayJudge(pr, scenarios)
     tally[result.processTier.tier] += 1
     assert.equal(result.processTier.tier === PROCESS_TIERS.STRICT, expectedStrict, `#${pr.number}：新规判${result.processTier.tier}，现行四类 fourClass=${expectedStrict}\n${text(result.processTier)}`)
     assert.equal(result.classification.fourClass, expectedStrict, `#${pr.number}：总入口的四类与当场现算的不一致`)

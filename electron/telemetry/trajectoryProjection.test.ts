@@ -130,8 +130,8 @@ describe('轨迹投影 · 金测试（阳性对照先立住）', () => {
     const turn = projectTrajectoryTurn({
       ...base,
       tools: [
-        { toolCallId: 'c1', name: 'draft_shots', arguments: { shots: [] }, durationMs: 4, failed: true, failureCode: 'tool_arguments_invalid' },
-        { toolCallId: 'c2', name: 'draft_shots', arguments: { shots: [] }, durationMs: 1, failed: true, failureCode: 'tool_retry_stopped' },
+        { toolCallId: 'c1', name: 'add_shots', arguments: { shots: [] }, durationMs: 4, failed: true, failureCode: 'tool_arguments_invalid' },
+        { toolCallId: 'c2', name: 'add_shots', arguments: { shots: [] }, durationMs: 1, failed: true, failureCode: 'tool_retry_stopped' },
         { toolCallId: 'c3', name: 'write_script', arguments: {}, durationMs: 2, failed: true, failureCode: `${syntheticHomePath} bad code` },
         { toolCallId: 'c4', name: 'read_script', arguments: {}, durationMs: 2, failed: true, failureCode: 'my_secret_slug' },
       ],

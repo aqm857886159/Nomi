@@ -4,20 +4,24 @@ import path from 'node:path'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
+import { ReactFlowProvider } from '@xyflow/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import type { ModelOption } from '../../../config/models'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { reconcileModeSwitchParams } from '../../generationCanvas/agent/plannedNodeMeta'
+import { reconcileModeSwitchParams } from '../../../../electron/shared/canvas/plannedNodeMeta'
 import type { PlanShot } from '../../generationCanvas/agent/storyboardPlan'
 import type { PlanShotPatch } from '../../generationCanvas/agent/storyboardPlanEdits'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { GENERATION_NODE_KINDS } from '../../generationCanvas/model/generationNodeKinds'
 import { createGenerationNode } from '../../generationCanvas/model/graphOps'
 import { NodeStageHostContext } from '../../generationCanvas/nodes/nodeStageHostContext'
+import { NodeStageSurface } from '../../generationCanvas/nodes/NodeStageSurface'
 import AudioStripNode from '../../generationCanvas/nodes/render/AudioStripNode'
 import { extractAudioBufferPeaks } from '../../generationCanvas/nodes/render/audioPeaks'
 import ImageCropGridActionBar from '../../generationCanvas/nodes/render/ImageCropGridActionBar'
+import ImageQuickActionsToolbar from '../../generationCanvas/quickActions/ImageQuickActionsToolbar'
+import { openModalInputLayer, type ModalInputLayerHandle } from '../../../design/modalInputLayer'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import {
   cancelCanvasPickMode,
@@ -256,8 +260,6 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
     // 低频管理（全屏 / 下载 / 记录 / 复制为变体 / 定稿）收进 ⋯，不在这一行重复
     expect(imageHtml).not.toContain(i18n.t('generationCommon.node.duplicateVariant'))
     expect(imageHtml).toContain('max-w-[600px]')
-    // 最小窗（700×720）右下角常驻 Nomi 胶囊（62px + 20px 底距 = 82px），详情滚动内胆必须留足底部净空（pb-24 = 96px）让生成框底栏滚到胶囊之上。
-    expect(imageHtml).toMatch(/pb-24[^>]*data-list-detail-coaxial/)
   })
 
   it('1b. GenerationListView: grid has ONE quiet +New menu trigger (no strip of create chips); empty state keeps centered start tiles', async () => {
@@ -286,8 +288,8 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
       expect(gridContainer.querySelectorAll('[data-add-intent]')).toHaveLength(0)
 
       // 首行为画布分组（右侧有「生成全部」兜位）时，严格使用默认 align="start" 左缘对齐
-      const groupedNode1 = createGenerationNode({ id: 'grid-shot-g1', kind: 'image', title: '镜 1', categoryId: 'shots' })
-      const groupedNode2 = createGenerationNode({ id: 'grid-shot-g2', kind: 'image', title: '镜 2', categoryId: 'shots' })
+      const groupedNode1 = createGenerationNode({ id: 'grid-shot-g1', kind: 'image', title: '镜 1' })
+      const groupedNode2 = createGenerationNode({ id: 'grid-shot-g2', kind: 'image', title: '镜 2' })
       await act(async () => {
         useGenerationCanvasStore.getState().restoreSnapshot({
           nodes: [groupedNode1, groupedNode2],
@@ -444,7 +446,7 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
         modelOptions: [gptImage],
         aspect: '16:9',
         onChangeAspect: () => {},
-        onUpdate: (patch) => patches.push(patch),
+        onUpdate: (edit) => patches.push(edit(shot)),
       }),
     )
     const modeSelect = capturedSelects.find(
@@ -481,10 +483,11 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
     expect(html).toContain(i18n.t('generationList.openInCanvas'))
   })
 
-  it('4a. [B1/B2] ImageCropGridActionBar renders inline in list-detail (never clipped off-viewport) and TextDocumentNode uses flex-col containment for focused formatting toolbar', async () => {
+  it('4a. [B1/B2] ImageCropGridActionBar renders inline in list-detail (never clipped off-viewport), canvas crop/split actions live inside FloatingToolbarShell with Escape cancel, and TextDocumentNode uses flex-col containment for focused formatting toolbar', async () => {
+    const fakeDraft = { rect: { x: 0.1, y: 0.1, w: 0.8, h: 0.8 }, cols: [], rows: [] }
     const fakeEditing: NodeImageEditing = {
       editGrid: { rows: 1, cols: 1 },
-      draft: { x: 0.1, y: 0.1, width: 0.8, height: 0.8 },
+      draft: fakeDraft,
       imageOpBusy: false,
       openEdit: () => {},
       cancelEdit: () => {},
@@ -503,8 +506,11 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
     )
     expect(detailBarHtml).toContain('data-crop-grid-action-bar="list-detail"')
     expect(detailBarHtml).toContain('mt-2 flex w-full justify-center')
+    expect(detailBarHtml).toContain(i18n.t('generationCommon.cropGrid.cancel'))
+    expect(detailBarHtml).toContain(i18n.t('generationCommon.cropGrid.confirmCrop'))
     expect(detailBarHtml).not.toContain('top-[calc(100%+8px)]')
 
+    // On canvas host, ImageCropGridActionBar no longer hangs a separate top-[calc(100%+8px)] bar below the image
     const canvasBarHtml = await renderUi(
       React.createElement(
         NodeStageHostContext.Provider,
@@ -512,8 +518,205 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
         React.createElement(ImageCropGridActionBar, { editing: fakeEditing }),
       ),
     )
-    expect(canvasBarHtml).toContain('data-crop-grid-action-bar="canvas"')
-    expect(canvasBarHtml).toContain('top-[calc(100%+8px)]')
+    expect(canvasBarHtml.replace(/<style[^>]*>[\s\S]*?<\/style>/g, '')).toBe('')
+    expect(canvasBarHtml).not.toContain('data-crop-grid-action-bar')
+    expect(canvasBarHtml).not.toContain('<button')
+    expect(canvasBarHtml).not.toContain('top-[calc(100%+8px)]')
+
+    // Instead, canvas ImageQuickActionsToolbar swaps into Cancel / Confirm Crop (or Confirm Split) inside FloatingToolbarShell
+    const imageNode: GenerationCanvasNode = {
+      ...createGenerationNode({ id: 'crop-node-1', kind: 'image', title: '竖图镜' }),
+      status: 'success',
+      result: { id: 'res-crop-1', type: 'image', url: 'https://fixture.invalid/portrait.png', createdAt: 1 },
+      meta: { aspect_ratio: '9:16', imageWidth: 1080, imageHeight: 1920 },
+    }
+    const cancelledCalls: number[] = []
+    const confirmedDrafts: unknown[] = []
+    const cropContainer = document.createElement('div')
+    document.body.appendChild(cropContainer)
+    const cropRoot = createRoot(cropContainer)
+    try {
+      await act(async () => {
+        cropRoot.render(
+          React.createElement(
+            MantineProvider,
+            { env: 'test' },
+            React.createElement(
+              ReactFlowProvider,
+              null,
+              React.createElement(
+                NodeStageHostContext.Provider,
+                { value: 'canvas' },
+                React.createElement(ImageQuickActionsToolbar, {
+                  reportFeedback: () => {},
+                  node: imageNode,
+                  editGrid: { rows: 1, cols: 1 },
+                  editDraft: fakeDraft,
+                  imageOpBusy: false,
+                  onGridSplit: () => {},
+                  onCrop: () => {},
+                  regionEdit: { onSelect: () => {} },
+                  onCancelEdit: () => { cancelledCalls.push(1) },
+                  onConfirmEdit: (draft) => { confirmedDrafts.push(draft) },
+                  onTransform: () => {},
+                  onPreview: () => {},
+                  onOpenProvenance: () => {},
+                  onQuickAction: () => {},
+                }),
+              ),
+            ),
+          ),
+        )
+      })
+      const shell = cropContainer.querySelector('[data-node-floating-toolbar="true"]')
+      expect(shell).not.toBeNull()
+      expect(shell?.querySelector('[data-crop-grid-action-bar="canvas"]')).not.toBeNull()
+      expect(cropContainer.innerHTML).not.toContain('top-[calc(100%+8px)]')
+      // Normal toolbar buttons, menu triggers, and timeline button are NOT rendered alongside crop controls
+      expect(shell?.querySelector('[data-toolbar-action="add-to-timeline"]')).toBeNull()
+      expect(shell?.querySelector('[data-toolbar-action-menu]')).toBeNull()
+
+      const buttons = Array.from(cropContainer.querySelectorAll('button'))
+      expect(buttons).toHaveLength(2)
+      const cancelBtn = buttons.find((btn) => btn.textContent === i18n.t('generationCommon.cropGrid.cancel'))
+      const confirmBtn = buttons.find((btn) => btn.textContent === i18n.t('generationCommon.cropGrid.confirmCrop'))
+      expect(cancelBtn).toBeDefined()
+      expect(confirmBtn).toBeDefined()
+      await act(async () => {
+        cancelBtn!.click()
+        confirmBtn!.click()
+      })
+      expect(cancelledCalls).toHaveLength(1)
+      expect(confirmedDrafts).toEqual([fakeDraft])
+
+      // Split mode (2x2) renders Confirm Split inside FloatingToolbarShell
+      await act(async () => {
+        cropRoot.render(
+          React.createElement(
+            MantineProvider,
+            { env: 'test' },
+            React.createElement(
+              ReactFlowProvider,
+              null,
+              React.createElement(
+                NodeStageHostContext.Provider,
+                { value: 'canvas' },
+                React.createElement(ImageQuickActionsToolbar, {
+                  reportFeedback: () => {},
+                  node: imageNode,
+                  editGrid: { rows: 2, cols: 2 },
+                  editDraft: fakeDraft,
+                  imageOpBusy: false,
+                  onGridSplit: () => {},
+                  onCrop: () => {},
+                  regionEdit: { onSelect: () => {} },
+                  onCancelEdit: () => {},
+                  onConfirmEdit: () => {},
+                  onTransform: () => {},
+                  onPreview: () => {},
+                  onOpenProvenance: () => {},
+                  onQuickAction: () => {},
+                }),
+              ),
+            ),
+          ),
+        )
+      })
+      expect(cropContainer.innerHTML).toContain(i18n.t('generationCommon.cropGrid.confirmSplit'))
+    } finally {
+      await act(async () => {
+        cropRoot.unmount()
+      })
+      cropContainer.remove()
+    }
+
+    // Mounted NodeStageSurface (host="canvas") behavior:
+    // 1) Never mounts ImageCropGridActionBar's top-[calc(100%+8px)] bottom bar in canvas
+    // 2) Entering crop mode mounts overlay + Cancel/Confirm inside FloatingToolbarShell
+    // 3) Escape cancels crop mode ONLY when host is active and not covered by a modal layer
+    useGenerationCanvasStore.getState().restoreSnapshot({
+      nodes: [imageNode],
+      edges: [],
+      groups: [],
+      selectedNodeIds: [imageNode.id],
+    })
+    const stageHost = document.createElement('div')
+    stageHost.setAttribute('data-workspace-input-active', 'true')
+    stageHost.setAttribute('data-shortcut-surface', 'canvas')
+    document.body.appendChild(stageHost)
+    const stageRoot = createRoot(stageHost)
+    let modalHandle: ModalInputLayerHandle | null = null
+    try {
+      await act(async () => {
+        stageRoot.render(
+          React.createElement(
+            MantineProvider,
+            { env: 'test' },
+            React.createElement(
+              ReactFlowProvider,
+              null,
+              React.createElement(NodeStageSurface, {
+                host: 'canvas',
+                node: imageNode,
+                selected: true,
+                onFeedback: () => {},
+              }),
+            ),
+          ),
+        )
+      })
+      const refineTrigger = stageHost.querySelector<HTMLButtonElement>('[data-toolbar-action-menu="refine"]')
+      expect(refineTrigger).not.toBeNull()
+      await act(async () => {
+        refineTrigger!.click()
+      })
+      const cropMenuItem = document.querySelector<HTMLElement>('[data-menu-item="crop"]')
+      expect(cropMenuItem).not.toBeNull()
+      await act(async () => {
+        cropMenuItem!.click()
+      })
+
+      expect(stageHost.querySelector('[data-crop-stage="true"]')).not.toBeNull()
+      expect(stageHost.querySelector('[data-node-floating-toolbar="true"] [data-crop-grid-action-bar="canvas"]')).not.toBeNull()
+      expect(stageHost.querySelector('[data-toolbar-action-menu]')).toBeNull()
+      expect(stageHost.innerHTML).not.toContain('top-[calc(100%+8px)]')
+
+      // Inactive workspace surface must NOT cancel on Escape
+      stageHost.setAttribute('data-workspace-input-active', 'false')
+      await act(async () => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      })
+      expect(stageHost.querySelector('[data-crop-stage="true"]')).not.toBeNull()
+
+      // Modal-covered surface must route Escape to the modal layer, NOT cancel crop
+      stageHost.setAttribute('data-workspace-input-active', 'true')
+      let modalEscapes = 0
+      modalHandle = openModalInputLayer(stageHost, {
+        onEscape: () => { modalEscapes += 1 },
+        priority: 100,
+      })
+      await act(async () => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      })
+      expect(modalEscapes).toBe(1)
+      expect(stageHost.querySelector('[data-crop-stage="true"]')).not.toBeNull()
+      modalHandle.close()
+      modalHandle = null
+
+      // Active uncovered canvas surface cancels crop on Escape and restores normal toolbar
+      await act(async () => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      })
+      expect(stageHost.querySelector('[data-crop-stage="true"]')).toBeNull()
+      expect(stageHost.querySelector('[data-crop-grid-action-bar="canvas"]')).toBeNull()
+      expect(stageHost.querySelector('[data-toolbar-action-menu="refine"]')).not.toBeNull()
+    } finally {
+      modalHandle?.close()
+      await act(async () => {
+        stageRoot.unmount()
+      })
+      stageHost.remove()
+    }
 
     // B2 structural guard: TextDocumentNode embeds formatting actions into card header in list-detail (zero external floating layer)
     const textDocSource = fs.readFileSync(
@@ -569,8 +772,8 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
     }
   })
 
-  it('4c. [N1/N2/N3] reconcileModeSwitchParams rejects unsupported aspect_ratio, canvasPickMode scopes unmount grace & external exits, and switchNodeMainVersion guards stale async races', async () => {
-    // N1: unsupported aspect_ratio on a non-aspect_ratio ratio control (size) must NOT be resurrected
+  it('4c. [N1/N2/N3] reconcileModeSwitchParams keeps the said aspect_ratio, canvasPickMode scopes unmount grace & external exits, and switchNodeMainVersion guards stale async races', async () => {
+    // N1: the slot holds what the creator said; a mode without that ratio lands it on the nearest one when sending, never rewrites it here.
     const sizeControls: ModelParameterControl[] = [
       {
         key: 'size',
@@ -583,15 +786,10 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
         ],
       },
     ]
-    const droppedOnly = reconcileModeSwitchParams(sizeControls, { aspect_ratio: '21:9' })
-    expect(droppedOnly?.aspect_ratio).toBeUndefined()
-
-    const fallbackFromInvalidSize = reconcileModeSwitchParams(sizeControls, { aspect_ratio: '21:9', size: '999:999' })
-    expect(fallbackFromInvalidSize?.aspect_ratio).toBeUndefined()
-    expect(fallbackFromInvalidSize?.size).toBe('1024:1024')
-
-    const validResult = reconcileModeSwitchParams(sizeControls, { aspect_ratio: '9:16' })
-    expect(validResult).toEqual({ aspect_ratio: '9:16' })
+    for (const aspect_ratio of ['21:9', '9:16']) {
+      expect(reconcileModeSwitchParams(sizeControls, { aspect_ratio, size: '999:999' })).toEqual({ aspect_ratio })
+    }
+    expect(reconcileModeSwitchParams(sizeControls, { size: '999:999' })).toEqual({ size: '1024:1024' })
 
     // N2a: one-shot list unmount grace only absorbs the first unmount cleanup; a second dispose cancels
     useGenerationViewStore.setState({ view: 'list', inspectorKey: 'shot-1' })

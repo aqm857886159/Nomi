@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { installModelNameSourceLookup } from "../modelArchetypes";
+import { installModelNameSourceLookup } from "../modelArchetypes/modelNameSource";
+import { settingReceipt } from "../../capabilityCore/generationAuthoredSettings";
 import { setCatalogRowLookup } from "../../capabilityCore/modelAdmissionSchema";
 import { describeDraftCanvasLanding, draftCanvasLandingOf, summarizeDraftedShotsForModel } from "./draftCanvasLanding";
 
-// PR-0 验收 #29：回执读画布上真实的边。每一句「带上了 / 等定妆」都要在 placed 态的 edges 里找得到对应；
+// PR-0 验收 #29：回执读画布上真实的边。每一句「带上了 / N 条连接」都要在 placed 态的 edges 里找得到对应；
 // 「宿主没报边」（老 Run / 重启后）和「报了零条边」是两回事，前者按计划意图算，后者算没连。
 beforeAll(() => {
   installModelNameSourceLookup(() => undefined);
@@ -23,6 +24,18 @@ const summaryOf = (landing: unknown) => summarizeDraftedShotsForModel(drafted(la
 const videoLine = (summary: string) => summary.split("\n").find((line) => line.includes("Shot 2")) ?? "";
 
 describe("回执读画布上真实的边（#29）", () => {
+  it("只改视频镜头，保留实际镜号和未改的锚点引用，不重报旁镜与旧扣费状态", () => {
+    const result = { ...drafted({ state: "placed", shotCount: 2, nodes,
+      edges: [{ anchorNodeId: "n-a1", shotNodeId: "n-v1" }],
+      editEffects: [{ ...nodes[0], effect: "withheld" }, { ...nodes[1], effect: "running" }],
+    }), ...settingReceipt([{ shotId: "v1" }]) };
+    const text = summarizeDraftedShotsForModel(result)!;
+    expect(videoLine(text)).toContain("references=1");
+    expect(text).toContain("next run");
+    expect(text).not.toMatch(/n-a1|not charged|Anchor 1/);
+    expect(JSON.stringify(result)).toBe(JSON.stringify(drafted(result.canvasLanding)));
+  });
+
   it("edges 解析：报了边就读边；没报就是 undefined（不是空数组）", () => {
     expect((draftCanvasLandingOf({ canvasLanding: { state: "placed", shotCount: 2, nodes } }) as { edges?: unknown } | undefined)?.edges).toBeUndefined();
     expect((draftCanvasLandingOf({ canvasLanding: { state: "placed", shotCount: 2, nodes, edges: [] } }) as { edges?: unknown } | undefined)?.edges).toEqual([]);
@@ -30,7 +43,7 @@ describe("回执读画布上真实的边（#29）", () => {
       .toEqual([{ anchorNodeId: "n-a1", shotNodeId: "n-v1" }]);
   });
 
-  it("文案只在真有边时说「N 条连接、等定妆」；零条边不说", () => {
+  it("文案只在真有边时说「N 条连接」；零条边不说", () => {
     const placed = (edges?: unknown[]) => ({ state: "placed" as const, shotCount: 2, nodes, ...(edges ? { edges } : {}) });
     const text = (edges?: unknown[]) => describeDraftCanvasLanding(draftCanvasLandingOf({ canvasLanding: placed(edges) }));
     expect(text([{ anchorNodeId: "n-a1", shotNodeId: "n-v1" }])).toContain("1 anchor-to-video connection is on the canvas");
@@ -45,5 +58,25 @@ describe("回执读画布上真实的边（#29）", () => {
     expect(connected).not.toBe(none);
     expect(unknown).toBe(connected);
     expect(summaryOf({ state: "not_placed", reason: "document_plan" })).toBeTruthy();
+  });
+
+  it("renders allowed options right next to Not used / Changed to fit and omits noise when clean", () => {
+    const base = drafted({ state: "placed", shotCount: 2, nodes });
+    const withDrop = summarizeDraftedShotsForModel({
+      ...base,
+      clearedParameters: ["foo"],
+      availableOptions: { 'doubao-seedance-2.5@apimart [mode=t2v]': 'generate_audio: boolean, resolution: "720p"|"1080p"' },
+    })!;
+    expect(withDrop).toContain('Not used: foo (not available for this shot or model)\nAllowed options for doubao-seedance-2.5@apimart [mode=t2v]: generate_audio: boolean, resolution: "720p"|"1080p"');
+
+    const withAdjust = summarizeDraftedShotsForModel({
+      ...base,
+      adjustments: [{ shotId: "v1", field: "resolution", requested: "8k", applied: "1080p", reason: "nearest offered setting" }],
+      availableOptions: { 'doubao-seedance-2.5@apimart [mode=t2v]': 'generate_audio: boolean, resolution: "720p"|"1080p"' },
+    })!;
+    expect(withAdjust).toContain('Changed to fit: v1 resolution "8k" -> "1080p" (nearest offered setting)\nAllowed options for doubao-seedance-2.5@apimart [mode=t2v]: generate_audio: boolean, resolution: "720p"|"1080p"');
+
+    const clean = summarizeDraftedShotsForModel(base)!;
+    expect(clean).not.toContain("Allowed options");
   });
 });

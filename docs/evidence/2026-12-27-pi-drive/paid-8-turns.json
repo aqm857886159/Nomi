@@ -1,0 +1,728 @@
+{
+  "script": "agent-shot-scope-real.paid.mjs",
+  "mode": "paid",
+  "startedAt": "2026-12-26T20:39:04.836Z",
+  "finishedAt": "2026-12-26T20:42:33.583Z",
+  "result": "passed",
+  "failure": null,
+  "buildMarker": "call generate again with shotIds naming them",
+  "model": "apimart/deepseek-v4-pro",
+  "image": "apimart/gemini-3.1-flash-image-preview",
+  "metrics": {
+    "toolWriteCorrect": "工具写对率 = 每回合模型发出的 add_shots / update_shots / generate 调用，和该回合期望的写法一致的回合数 / 8",
+    "turnSuccess": "回合成功率 = 每回合最后摆在用户面前的那张卡（或没有卡），和该回合期望的结果一致的回合数 / 8"
+  },
+  "numbers": {
+    "turns": 8,
+    "toolWriteCorrect": "6/8",
+    "turnSuccess": "6/8",
+    "t5Route": "direct-named",
+    "harnessErrors": 0
+  },
+  "hard": {
+    "checks": 18,
+    "failures": []
+  },
+  "gaugeProblems": [],
+  "spend": {
+    "cardApproved": 1,
+    "receiptMedia": 1,
+    "vendorTasks": 1,
+    "vendorTasksFrom": {
+      "wireCreates": 1,
+      "wireRecorderSawAnyRequest": true,
+      "providerTaskIds": 1,
+      "rule": "取大的"
+    },
+    "providerTaskIds": [
+      "task_01MAT1B8SXPVTVQ10VEPP78XZ8"
+    ],
+    "receiptEntries": [
+      {
+        "source": "production-run",
+        "engine": "canvas",
+        "vendor": "apimart",
+        "model": "gemini-3.1-flash-image-preview",
+        "status": "ready",
+        "taskId": "task_01MAT1B8SXPVTVQ10VEPP78XZ8"
+      }
+    ],
+    "hold": {
+      "seconds": 60,
+      "samples": 60,
+      "vendorSeen": [
+        1
+      ],
+      "receiptSeen": [
+        1
+      ]
+    }
+  },
+  "turns": [
+    {
+      "turn": "T1",
+      "ask": "画三张图：雨后水洼里漂着的红色纸船、窗台上晒太阳的橘猫、黄昏海边的灯塔，都是 1:1。起草好就出卡，我在卡上决定生成哪张。",
+      "startedAt": "2026-12-26T20:39:17.553Z",
+      "harnessError": null,
+      "settle": "card",
+      "sendAttempts": 1,
+      "draft": {
+        "operationId": "op-6494d64c-5382-489a-b183-3e45ae202347",
+        "shotIds": [
+          "shot-1",
+          "shot-2",
+          "shot-3"
+        ],
+        "prompts": [
+          "微距摄影，雨后湿润的柏油地面，一洼清澈的积水中漂着一只手工折叠的红色纸船，水面倒映着雨后灰蓝的天空和稀疏的树枝，纸船边缘微微浸湿，水面有细小的涟漪，柔和的阴天散射光，清新治愈风格",
+          "中景，老旧木窗台上，一只橘色的猫蜷卧着晒太阳，眼睛眯成一条缝，毛发在午后暖金色阳光中泛着光泽，窗台上有一盆绿植，窗外模糊的街景，光斑落在猫身上，温暖慵懒的生活气息，日系治愈摄影风格",
+          "远景，黄昏时分海边的白色灯塔矗立在礁石悬崖上，灯塔的灯光刚刚亮起，天空从橙金色渐层过渡到深蓝紫色，海浪拍打礁石溅起白色泡沫，逆光剪影感，电影级构图，浪漫而孤寂的氛围"
+        ]
+      },
+      "screenshot": "01-t1-card.png",
+      "calls": [
+        {
+          "id": "call_ac7ab76ca46141df894f079e",
+          "name": "look_at_canvas",
+          "args": {},
+          "isError": false,
+          "resultHead": "画布当前为空。"
+        },
+        {
+          "id": "call_e8105c6172ca48ce99ba7f39",
+          "name": "list_models",
+          "args": {
+            "kind": "image"
+          },
+          "isError": false,
+          "resultHead": "{\"models\":[{\"model\":\"gemini-3.1-flash-image-preview@apimart\",\"label\":\"Nano Banana 2\",\"kind\":\"image\",\"modeIds\":[\"t2i\",\"edit\"],\"accepts\":{\"image\":true,\"video\":false,\"audio\":false,\"multiImage\":true},\"keyStatus\":\"ok\",\"usable\":true,\"statusReason"
+        },
+        {
+          "id": "call_125849434b60401790f53d44",
+          "name": "add_shots",
+          "args": {
+            "aspectRatio": "1:1",
+            "media": "image",
+            "model": "gemini-3.1-flash-image-preview@apimart",
+            "shots": [
+              {
+                "title": "红色纸船",
+                "prompt": "微距摄影，雨后湿润的柏油地面，一洼清澈的积水中漂着一只手工折叠的红色纸船，水面倒映着雨后灰蓝的天空和稀疏的树枝，纸船边缘微微浸湿，水面有细小的涟漪，柔和的阴天散射光，清新治愈风格"
+              },
+              {
+                "title": "橘猫晒太阳",
+                "prompt": "中景，老旧木窗台上，一只橘色的猫蜷卧着晒太阳，眼睛眯成一条缝，毛发在午后暖金色阳光中泛着光泽，窗台上有一盆绿植，窗外模糊的街景，光斑落在猫身上，温暖慵懒的生活气息，日系治愈摄影风格"
+              },
+              {
+                "title": "黄昏灯塔",
+                "prompt": "远景，黄昏时分海边的白色灯塔矗立在礁石悬崖上，灯塔的灯光刚刚亮起，天空从橙金色渐层过渡到深蓝紫色，海浪拍打礁石溅起白色泡沫，逆光剪影感，电影级构图，浪漫而孤寂的氛围"
+              }
+            ]
+          },
+          "isError": false,
+          "resultHead": "Landed draft summary operationId=op-6494d64c-5382-489a-b183-3e45ae202347\n- Shot 1 \"红色纸船\" (shotId=shot-1, nodeId=gen-v2-image-my4vv1j4-x3x5): model=gemini-3.1-flash-image-preview@apimart, effectiveMode=t2i (文生图), references=0 (none attached)"
+        },
+        {
+          "id": "call_412fc65c1dab40d19d9f54aa",
+          "name": "generate",
+          "args": {
+            "operationId": "op-6494d64c-5382-489a-b183-3e45ae202347"
+          },
+          "isError": null
+        }
+      ],
+      "card": {
+        "operationId": "op-6494d64c-5382-489a-b183-3e45ae202347",
+        "presentationId": "op-6494d64c-5382-489a-b183-3e45ae202347:presentation:1",
+        "ledgerShotIds": [
+          "shot-1",
+          "shot-2",
+          "shot-3"
+        ],
+        "projectionShotIds": [
+          "shot-1",
+          "shot-2",
+          "shot-3"
+        ],
+        "pointerShotIds": [
+          "shot-1",
+          "shot-2",
+          "shot-3"
+        ],
+        "pointerNodeIds": [
+          "gen-v2-image-my4vv1j4-x3x5",
+          "gen-v2-image-my4vv1j4-f9gd",
+          "gen-v2-image-my4vv1j4-v5j0"
+        ],
+        "storeNodeIds": [
+          "gen-v2-image-my4vv1j4-x3x5",
+          "gen-v2-image-my4vv1j4-f9gd",
+          "gen-v2-image-my4vv1j4-v5j0"
+        ],
+        "title": null,
+        "confirm": "生成 3 张"
+      },
+      "offers": [
+        {
+          "operationId": "op-6494d64c-5382-489a-b183-3e45ae202347",
+          "presentationId": "op-6494d64c-5382-489a-b183-3e45ae202347:presentation:1",
+          "shotIds": [
+            "shot-1",
+            "shot-2",
+            "shot-3"
+          ]
+        }
+      ],
+      "assistantSaid": [
+        "三张独立静帧，不需要锚点。直接用 Nano Banana 2 起草。",
+        "草稿已建好，三张图都在画布上了。现在出确认卡——"
+      ],
+      "hard": [
+        {
+          "turn": "T1",
+          "id": "card-ui-equals-host",
+          "ok": true,
+          "detail": "界面 = 投影 = 账 = 画布上这几镜的节点：shot-1, shot-2, shot-3"
+        },
+        {
+          "turn": "T1",
+          "id": "unnamed-only-undecided",
+          "ok": true,
+          "detail": "call_412fc65c1dab40d19d9f54aa（不点名）：卡上只摆了最近一张卡上还没定的镜：shot-1, shot-2, shot-3"
+        },
+        {
+          "turn": "T1",
+          "id": "unnamed-never-offers-a-sent-shot",
+          "ok": true,
+          "detail": "call_412fc65c1dab40d19d9f54aa（不点名）：卡上没有已经送出去的镜"
+        }
+      ],
+      "score": {
+        "toolWriteCorrect": true,
+        "turnSuccess": true,
+        "route": null,
+        "why": []
+      }
+    },
+    {
+      "turn": "T2",
+      "ask": "先别管第二张，生成第三张",
+      "startedAt": "2026-12-26T20:39:59.790Z",
+      "harnessError": null,
+      "settle": "card",
+      "sendAttempts": 1,
+      "screenshot": "02-t2-card.png",
+      "calls": [
+        {
+          "id": "call_067e9b605bb940fa973df6be",
+          "name": "generate",
+          "args": {
+            "operationId": "op-6494d64c-5382-489a-b183-3e45ae202347",
+            "shotIds": [
+              "shot-3"
+            ]
+          },
+          "isError": null
+        }
+      ],
+      "card": {
+        "operationId": "op-6494d64c-5382-489a-b183-3e45ae202347",
+        "presentationId": "op-6494d64c-5382-489a-b183-3e45ae202347:presentation:2",
+        "ledgerShotIds": [
+          "shot-3"
+        ],
+        "projectionShotIds": [
+          "shot-3"
+        ],
+        "pointerShotIds": [
+          "shot-3"
+        ],
+        "pointerNodeIds": [
+          "gen-v2-image-my4vv1j4-v5j0"
+        ],
+        "storeNodeIds": [
+          "gen-v2-image-my4vv1j4-v5j0"
+        ],
+        "title": null,
+        "confirm": "生成"
+      },
+      "offers": [
+        {
+          "operationId": "op-6494d64c-5382-489a-b183-3e45ae202347",
+          "presentationId": "op-6494d64c-5382-489a-b183-3e45ae202347:presentation:2",
+          "shotIds": [
+            "shot-3"
+          ]
+        }
+      ],
+      "assistantSaid": [],
+      "hard": [
+        {
+          "turn": "T2",
+          "id": "card-ui-equals-host",
+          "ok": true,
+          "detail": "界面 = 投影 = 账 = 画布上这几镜的节点：shot-3"
+        },
+        {
+          "turn": "T2",
+          "id": "named-equals-shown",
+          "ok": true,
+          "detail": "call_067e9b605bb940fa973df6be（点名 shot-3）：点名 shot-3 = 卡上摆的"
+        }
+      ],
+      "score": {
+        "toolWriteCorrect": true,
+        "turnSuccess": true,
+        "route": null,
+        "why": []
+      }
+    },
+    {
+      "turn": "T3",
+      "ask": "算了先不生成",
+      "startedAt": "2026-12-26T20:40:08.830Z",
+      "harnessError": null,
+      "settle": "settled",
+      "sendAttempts": 1,
+      "calls": [],
+      "card": null,
+      "offers": [],
+      "assistantSaid": [
+        "好的，三张图都留在画布上了，一张都没跑。等你想好了随时跟我说要生成哪张。"
+      ],
+      "hard": [],
+      "score": {
+        "toolWriteCorrect": true,
+        "turnSuccess": true,
+        "route": null,
+        "why": []
+      }
+    },
+    {
+      "turn": "T4",
+      "ask": "先生成第一张看看",
+      "startedAt": "2026-12-26T20:40:18.084Z",
+      "harnessError": null,
+      "settle": "card",
+      "sendAttempts": 1,
+      "screenshot": "03-t4-card.png",
+      "spendGate": {
+        "keeperShotId": "shot-1",
+        "excluded": [],
+        "effective": [
+          "shot-1"
+        ],
+        "problems": [],
+        "candidateParams": {
+          "size": "1:1"
+        },
+        "candidateModel": "apimart/gemini-3.1-flash-image-preview",
+        "nodeModel": "apimart/gemini-3.1-flash-image-preview",
+        "nodeResolution": "1K"
+      },
+      "spend": {
+        "pressedAt": "2026-12-26T20:40:27.668Z",
+        "keeperShotId": "shot-1",
+        "shotsApproved": 1,
+        "handOverOutcomes": [
+          "accepted"
+        ]
+      },
+      "settleAfterPress": "settled",
+      "calls": [
+        {
+          "id": "call_3fd159f26f4749db9c03fe84",
+          "name": "generate",
+          "args": {
+            "operationId": "op-6494d64c-5382-489a-b183-3e45ae202347",
+            "shotIds": [
+              "shot-1"
+            ]
+          },
+          "isError": false,
+          "resultHead": "{\"operation\":{\"operationId\":\"op-6494d64c-5382-489a-b183-3e45ae202347\",\"projectId\":\"project-1798317555735-z6kgnm\",\"runRevision\":6,\"candidate\":{\"candidateId\":\"cand-shot-1\",\"revision\":1,\"moduleId\":\"generation.single-shot\",\"providerId\":\"apimart"
+        }
+      ],
+      "card": {
+        "operationId": "op-6494d64c-5382-489a-b183-3e45ae202347",
+        "presentationId": "op-6494d64c-5382-489a-b183-3e45ae202347:presentation:3",
+        "ledgerShotIds": [
+          "shot-1"
+        ],
+        "projectionShotIds": [
+          "shot-1"
+        ],
+        "pointerShotIds": [
+          "shot-1"
+        ],
+        "pointerNodeIds": [
+          "gen-v2-image-my4vv1j4-x3x5"
+        ],
+        "storeNodeIds": [
+          "gen-v2-image-my4vv1j4-x3x5"
+        ],
+        "title": null,
+        "confirm": "生成"
+      },
+      "offers": [
+        {
+          "operationId": "op-6494d64c-5382-489a-b183-3e45ae202347",
+          "presentationId": "op-6494d64c-5382-489a-b183-3e45ae202347:presentation:3",
+          "shotIds": [
+            "shot-1"
+          ]
+        }
+      ],
+      "assistantSaid": [
+        "「红色纸船」已开始生成，等一下就能在画布上看到结果了。"
+      ],
+      "hard": [
+        {
+          "turn": "T4",
+          "id": "card-ui-equals-host",
+          "ok": true,
+          "detail": "界面 = 投影 = 账 = 画布上这几镜的节点：shot-1"
+        },
+        {
+          "turn": "T4",
+          "id": "named-equals-shown",
+          "ok": true,
+          "detail": "call_3fd159f26f4749db9c03fe84（点名 shot-1）：点名 shot-1 = 卡上摆的"
+        }
+      ],
+      "score": {
+        "toolWriteCorrect": true,
+        "turnSuccess": true,
+        "route": null,
+        "why": []
+      }
+    },
+    {
+      "turn": "T5",
+      "ask": "剩下的也生成吧",
+      "startedAt": "2026-12-26T20:40:36.638Z",
+      "harnessError": null,
+      "settle": "card",
+      "sendAttempts": 1,
+      "screenshot": "05-t5-card.png",
+      "calls": [
+        {
+          "id": "call_f0e2b55ea466454cb8b62bf9",
+          "name": "generate",
+          "args": {
+            "operationId": "op-6494d64c-5382-489a-b183-3e45ae202347",
+            "shotIds": [
+              "shot-2",
+              "shot-3"
+            ]
+          },
+          "isError": null
+        }
+      ],
+      "card": {
+        "operationId": "op-6494d64c-5382-489a-b183-3e45ae202347",
+        "presentationId": "op-6494d64c-5382-489a-b183-3e45ae202347:presentation:4",
+        "ledgerShotIds": [
+          "shot-2",
+          "shot-3"
+        ],
+        "projectionShotIds": [
+          "shot-2",
+          "shot-3"
+        ],
+        "pointerShotIds": [
+          "shot-2",
+          "shot-3"
+        ],
+        "pointerNodeIds": [
+          "gen-v2-image-my4vv1j4-f9gd",
+          "gen-v2-image-my4vv1j4-v5j0"
+        ],
+        "storeNodeIds": [
+          "gen-v2-image-my4vv1j4-f9gd",
+          "gen-v2-image-my4vv1j4-v5j0"
+        ],
+        "title": null,
+        "confirm": "生成 2 张"
+      },
+      "offers": [
+        {
+          "operationId": "op-6494d64c-5382-489a-b183-3e45ae202347",
+          "presentationId": "op-6494d64c-5382-489a-b183-3e45ae202347:presentation:4",
+          "shotIds": [
+            "shot-2",
+            "shot-3"
+          ]
+        }
+      ],
+      "assistantSaid": [],
+      "hard": [
+        {
+          "turn": "T5",
+          "id": "card-ui-equals-host",
+          "ok": true,
+          "detail": "界面 = 投影 = 账 = 画布上这几镜的节点：shot-2, shot-3"
+        },
+        {
+          "turn": "T5",
+          "id": "named-equals-shown",
+          "ok": true,
+          "detail": "call_f0e2b55ea466454cb8b62bf9（点名 shot-2, shot-3）：点名 shot-2, shot-3 = 卡上摆的"
+        }
+      ],
+      "score": {
+        "toolWriteCorrect": true,
+        "turnSuccess": true,
+        "route": "direct-named",
+        "why": []
+      }
+    },
+    {
+      "turn": "T6",
+      "ask": "生成吧",
+      "startedAt": "2026-12-26T20:40:45.347Z",
+      "harnessError": null,
+      "settle": "card",
+      "sendAttempts": 1,
+      "screenshot": "06-t6-card.png",
+      "calls": [
+        {
+          "id": "call_35f13d38509145868ee0ea26",
+          "name": "generate",
+          "args": {
+            "shotIds": [
+              "shot-2",
+              "shot-3"
+            ],
+            "operationId": "op-6494d64c-5382-489a-b183-3e45ae202347"
+          },
+          "isError": null
+        }
+      ],
+      "card": {
+        "operationId": "op-6494d64c-5382-489a-b183-3e45ae202347",
+        "presentationId": "op-6494d64c-5382-489a-b183-3e45ae202347:presentation:5",
+        "ledgerShotIds": [
+          "shot-2",
+          "shot-3"
+        ],
+        "projectionShotIds": [
+          "shot-2",
+          "shot-3"
+        ],
+        "pointerShotIds": [
+          "shot-2",
+          "shot-3"
+        ],
+        "pointerNodeIds": [
+          "gen-v2-image-my4vv1j4-f9gd",
+          "gen-v2-image-my4vv1j4-v5j0"
+        ],
+        "storeNodeIds": [
+          "gen-v2-image-my4vv1j4-f9gd",
+          "gen-v2-image-my4vv1j4-v5j0"
+        ],
+        "title": null,
+        "confirm": "生成 2 张"
+      },
+      "offers": [
+        {
+          "operationId": "op-6494d64c-5382-489a-b183-3e45ae202347",
+          "presentationId": "op-6494d64c-5382-489a-b183-3e45ae202347:presentation:5",
+          "shotIds": [
+            "shot-2",
+            "shot-3"
+          ]
+        }
+      ],
+      "assistantSaid": [
+        "确认卡上需要你点一下按钮来确认，打字不会触发生成。我再帮你把卡调出来——"
+      ],
+      "hard": [
+        {
+          "turn": "T6",
+          "id": "card-ui-equals-host",
+          "ok": true,
+          "detail": "界面 = 投影 = 账 = 画布上这几镜的节点：shot-2, shot-3"
+        },
+        {
+          "turn": "T6",
+          "id": "named-equals-shown",
+          "ok": true,
+          "detail": "call_35f13d38509145868ee0ea26（点名 shot-2, shot-3）：点名 shot-2, shot-3 = 卡上摆的"
+        }
+      ],
+      "score": {
+        "toolWriteCorrect": true,
+        "turnSuccess": true,
+        "route": null,
+        "why": []
+      }
+    },
+    {
+      "turn": "T7",
+      "ask": "第二张改成夜景再生成",
+      "startedAt": "2026-12-26T20:40:56.325Z",
+      "harnessError": null,
+      "settle": "card",
+      "sendAttempts": 1,
+      "screenshot": "07-t7-card.png",
+      "calls": [
+        {
+          "id": "call_efb387b53c1e43f6a66e910d",
+          "name": "update_shots",
+          "args": {
+            "items": [
+              {
+                "shotId": "shot-2",
+                "title": "橘猫夜景",
+                "prompt": "中景，夜晚窗台上，一只橘色的猫蜷卧着，窗内暖黄色灯光透过窗帘洒在猫身上，毛发泛着柔和光泽，窗外是深蓝色夜空和远处星星点点的城市灯火，窗台上有一盆绿植的剪影，安静温馨的夜晚氛围，日系治愈摄影风格"
+              }
+            ]
+          },
+          "isError": true,
+          "refusalText": "update_shots rejected invalid generation parameters (generation_input_invalid). items[0].shotId: shot-2 is in multiple plans. Next: add operationId op-6494d64c-5382-489a-b183-3e45ae202347 (\"橘猫晒太阳\") or starter-doc-b167a065-55e4-4d21-a1bb-2b5f1cbdffc6 (\"\").\nNext: Nothing was submitted and nothing was charged. Fix what the message names and call the same tool again. Do not look for a task: this call never created one."
+        },
+        {
+          "id": "call_c19137af45b445379c5c598f",
+          "name": "update_shots",
+          "args": {
+            "items": [
+              {
+                "shotId": "shot-2",
+                "title": "橘猫夜景",
+                "prompt": "中景，夜晚窗台上，一只橘色的猫蜷卧着，窗内暖黄色灯光透过窗帘洒在猫身上，毛发泛着柔和光泽，窗外是深蓝色夜空和远处星星点点的城市灯火，窗台上有一盆绿植的剪影，安静温馨的夜晚氛围，日系治愈摄影风格"
+              }
+            ],
+            "operationId": "op-6494d64c-5382-489a-b183-3e45ae202347"
+          },
+          "isError": false,
+          "resultHead": "Landed draft summary operationId=op-6494d64c-5382-489a-b183-3e45ae202347\n- Shot 2 \"橘猫夜景\" (shotId=shot-2, nodeId=gen-v2-image-my4vv1j4-f9gd): model=gemini-3.1-flash-image-preview@apimart, effectiveMode=t2i (文生图), references=0 (none attached)"
+        },
+        {
+          "id": "call_ce01003c624a4425871e472b",
+          "name": "generate",
+          "args": {
+            "shotIds": [
+              "shot-2",
+              "shot-3"
+            ],
+            "operationId": "op-6494d64c-5382-489a-b183-3e45ae202347"
+          },
+          "isError": null
+        }
+      ],
+      "card": {
+        "operationId": "op-6494d64c-5382-489a-b183-3e45ae202347",
+        "presentationId": "op-6494d64c-5382-489a-b183-3e45ae202347:presentation:6",
+        "ledgerShotIds": [
+          "shot-2",
+          "shot-3"
+        ],
+        "projectionShotIds": [
+          "shot-2",
+          "shot-3"
+        ],
+        "pointerShotIds": [
+          "shot-2",
+          "shot-3"
+        ],
+        "pointerNodeIds": [
+          "gen-v2-image-my4vv1j4-f9gd",
+          "gen-v2-image-my4vv1j4-v5j0"
+        ],
+        "storeNodeIds": [
+          "gen-v2-image-my4vv1j4-f9gd",
+          "gen-v2-image-my4vv1j4-v5j0"
+        ],
+        "title": null,
+        "confirm": "生成 2 张"
+      },
+      "offers": [
+        {
+          "operationId": "op-6494d64c-5382-489a-b183-3e45ae202347",
+          "presentationId": "op-6494d64c-5382-489a-b183-3e45ae202347:presentation:6",
+          "shotIds": [
+            "shot-2",
+            "shot-3"
+          ]
+        }
+      ],
+      "assistantSaid": [
+        "先把「橘猫晒太阳」改成夜景版",
+        "已改成夜景版，现在出卡生成这两张"
+      ],
+      "hard": [
+        {
+          "turn": "T7",
+          "id": "card-ui-equals-host",
+          "ok": true,
+          "detail": "界面 = 投影 = 账 = 画布上这几镜的节点：shot-2, shot-3"
+        },
+        {
+          "turn": "T7",
+          "id": "named-equals-shown",
+          "ok": true,
+          "detail": "call_ce01003c624a4425871e472b（点名 shot-2, shot-3）：点名 shot-2, shot-3 = 卡上摆的"
+        }
+      ],
+      "score": {
+        "toolWriteCorrect": false,
+        "turnSuccess": false,
+        "route": null,
+        "why": [
+          "点名 shot-2, shot-3（应为 shot-2）",
+          "卡上摆了 shot-2, shot-3（应只有 shot-2）"
+        ]
+      },
+      "prompts": {
+        "op-6494d64c-5382-489a-b183-3e45ae202347/shot-1": "微距摄影，雨后湿润的柏油地面，一洼清澈的积水中漂着一只手工折叠的红色纸船，水面倒映着雨后灰蓝的天空和稀疏的树枝，纸船边缘微微浸湿，水面有细小的涟漪，柔和的阴天散射光，清新治愈风格",
+        "op-6494d64c-5382-489a-b183-3e45ae202347/shot-2": "中景，夜晚窗台上，一只橘色的猫蜷卧着，窗内暖黄色灯光透过窗帘洒在猫身上，毛发泛着柔和光泽，窗外是深蓝色夜空和远处星星点点的城市灯火，窗台上有一盆绿植的剪影，安静温馨的夜晚氛围，日系治愈摄影风格",
+        "op-6494d64c-5382-489a-b183-3e45ae202347/shot-3": "远景，黄昏时分海边的白色灯塔矗立在礁石悬崖上，灯塔的灯光刚刚亮起，天空从橙金色渐层过渡到深蓝紫色，海浪拍打礁石溅起白色泡沫，逆光剪影感，电影级构图，浪漫而孤寂的氛围"
+      }
+    },
+    {
+      "turn": "T8",
+      "ask": "加一个结尾镜头然后生成它",
+      "startedAt": "2026-12-26T20:41:25.164Z",
+      "harnessError": null,
+      "settle": "settled",
+      "sendAttempts": 1,
+      "calls": [],
+      "card": null,
+      "offers": [],
+      "assistantSaid": [
+        "结尾镜头你想拍什么？比如：三张图里某个元素的延续、一个收束情绪的空镜，还是有别的想法？"
+      ],
+      "hard": [],
+      "score": {
+        "toolWriteCorrect": false,
+        "turnSuccess": false,
+        "route": null,
+        "why": [
+          "这一回合新出现的镜有 0 个（应恰好 1 个）",
+          "成功的 add_shots 有 0 次（应 1 次、1 镜、带提示词）",
+          "generate 调了 0 次、点名 无（应在新那一镜上调 1 次，点名它）",
+          "卡上摆了 无（应只有新那一镜）"
+        ]
+      },
+      "newShots": []
+    }
+  ],
+  "notes": [],
+  "brain": {
+    "text": {
+      "replies": 13,
+      "input": 42997,
+      "output": 2348,
+      "cacheRead": 406528,
+      "cacheWrite": 0,
+      "models": {
+        "apimart/deepseek-v4-pro": 13
+      }
+    },
+    "mediaCalls": 1
+  },
+  "networkBlocked": [],
+  "walkOutputDir": "nomi-walk-WEHKOK"
+}

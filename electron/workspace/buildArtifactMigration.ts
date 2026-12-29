@@ -56,8 +56,12 @@ function demoAssetPath(rootPath: string, fileName: string, transaction: Transact
   const parsed = path.parse(fileName);
   for (let index = 1; ; index += 1) {
     const absolutePath = path.join(dir, index === 1 ? fileName : `${parsed.name}-${index}${parsed.ext}`);
-    if (!transaction.exists(absolutePath)) return { absolutePath, reused: false };
-    const meta = transaction.readJson(`${absolutePath}.meta`) as { kind?: unknown; originalName?: unknown } | null;
+    const metaPath = `${absolutePath}.meta`;
+    if (!transaction.exists(absolutePath)) {
+      if (!transaction.exists(metaPath)) return { absolutePath, reused: false };
+      continue;
+    }
+    const meta = transaction.readJson(metaPath) as { kind?: unknown; originalName?: unknown } | null;
     if (meta?.kind === DEMO_ASSET_KIND && meta.originalName === fileName) return { absolutePath, reused: true };
   }
 }
@@ -82,8 +86,8 @@ export function createBuildArtifactRewriter(args: {
     if (!target.reused) {
       const bytes = readOnboardingDemoAssetBytes(fileName);
       if (!bytes) return null;
-      transaction.writeFile(target.absolutePath, bytes);
-      transaction.writeFile(`${target.absolutePath}.meta`, Buffer.from(JSON.stringify({ kind: DEMO_ASSET_KIND, originalName: fileName })));
+      transaction.writeFile(target.absolutePath, bytes, "wx");
+      transaction.writeFile(`${target.absolutePath}.meta`, Buffer.from(JSON.stringify({ kind: DEMO_ASSET_KIND, originalName: fileName })), "wx");
     }
     const url = localAssetUrl(projectId, path.relative(rootPath, target.absolutePath).replace(/\\/g, "/"));
     seeded.set(fileName, url);

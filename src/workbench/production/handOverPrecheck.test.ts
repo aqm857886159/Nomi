@@ -1,6 +1,8 @@
 // 交给画布之前的本机预检（债 a）：卡上出卡前、交接开同意前读同一个判据。每一条码都对一个画布那一侧已有的判据，
 // 这里逐条钉住「哪种节点 → 哪个码」，外加同批上下游（上游还没出图）不许被提前拦下的反例。
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { resetCatalogStoreForTests, seedModelCatalogForTests } from '../../config/modelCatalogCache'
+import type { ModelOption } from '../../config/models'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { DIRECTOR_NODE_KIND, DIRECTOR_PREVIEW_META_KEY } from '../generationCanvas/nodes/director/model/directorNodeMeta'
 import { handOverPrecheck } from './handOverPrecheck'
@@ -91,12 +93,12 @@ describe('handOverPrecheck：依赖波次（画布批量同一份）', () => {
     })
   })
 
-  it('引用了还没定妆的参考卡 → anchor_not_frozen；成环 → reference_cycle', () => {
+  it('引用了有图但没定妆的参考卡 → 直接放行；成环 → reference_cycle（#277）', () => {
     const anchor = {
       id: 'c1', kind: 'character', title: '小女孩', position: { x: 0, y: 0 }, prompt: '',
       meta: { referenceSheet: true }, result: { id: 'r', url: 'nomi-local://asset/p/girl.png' },
     } as unknown as GenerationCanvasNode
-    expect(codes(['v1'], [anchor, video('v1', 'i2v')], [edge('c1', 'v1')])).toEqual({ v1: 'parameter_rejected:anchor_not_frozen' })
+    expect(codes(['v1'], [anchor, video('v1', 'i2v')], [edge('c1', 'v1')])).toEqual({})
     expect(codes(['a', 'b'], [video('a', 'i2v'), video('b', 'i2v')], [edge('a', 'b'), edge('b', 'a')])).toEqual({
       a: 'parameter_rejected:reference_cycle',
       b: 'parameter_rejected:reference_cycle',
@@ -112,5 +114,65 @@ describe('handOverPrecheck：依赖波次（画布批量同一份）', () => {
   it('批外上游已经出了图：满足，不拦', () => {
     const keyframe = image('k1', { result: { id: 'r', url: 'nomi-local://asset/p/boat.png' } as GenerationCanvasNode['result'] })
     expect(codes(['v1'], [keyframe, video('v1', 'i2v')], [edge('k1', 'v1')])).toEqual({})
+  })
+})
+
+describe('handOverPrecheck：模型不在可用清单时按 model_not_selected 拦（不落到缺参考图）', () => {
+  const health = {
+    ok: true,
+    counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 0, enabledMappings: 0, enabledApiKeys: 1 },
+    byKind: [],
+    issues: [],
+  } as Parameters<typeof seedModelCatalogForTests>[0]
+  const option = (kind: 'image' | 'video', modelKey: string, vendor = 'other-relay'): ModelOption => ({
+    value: modelKey, label: modelKey, vendor, modelKey, kind,
+  } as ModelOption)
+
+  afterEach(resetCatalogStoreForTests)
+
+  it('视频卡参考齐全但保存的模型不在可用清单中 → parameter_rejected:model_not_selected（不是 reference_required）', () => {
+    seedModelCatalogForTests(health, [
+      { kind: 'video', requiredMode: 'image_to_video', options: [option('video', 'other-video-model')] },
+    ])
+    const keyframe = image('k1', { result: { id: 'r', url: 'nomi-local://asset/p/boat.png' } as GenerationCanvasNode['result'] })
+    const shot = video('v1', 'i2v', { firstFrameUrl: 'nomi-local://asset/p/boat.png' })
+    expect(codes(['v1'], [keyframe, shot], [edge('k1', 'v1')])).toEqual({
+      v1: 'parameter_rejected:model_not_selected',
+    })
+  })
+
+  it('同批上下游（waveDecidesReferences=true）且下游视频模型不可用 → 下游仍报 model_not_selected，模型恢复可用后通过', () => {
+    const keyframe = image('k1')
+    const shot = video('v1', 'i2v')
+    seedModelCatalogForTests(health, [
+      { kind: 'image', requiredMode: 'text_to_image', options: [option('image', 'gpt-image-2', 'apimart')] },
+      { kind: 'video', requiredMode: 'image_to_video', options: [option('video', 'other-video-model')] },
+    ])
+    expect(codes(['k1', 'v1'], [keyframe, shot], [edge('k1', 'v1')])).toEqual({
+      v1: 'parameter_rejected:model_not_selected',
+    })
+
+    seedModelCatalogForTests(health, [
+      { kind: 'image', requiredMode: 'text_to_image', options: [option('image', 'gpt-image-2', 'apimart')] },
+      { kind: 'video', requiredMode: 'image_to_video', options: [option('video', 'doubao-seedance-2.0', 'apimart')] },
+    ])
+    expect(codes(['k1', 'v1'], [keyframe, shot], [edge('k1', 'v1')])).toEqual({})
+  })
+
+  it('图片卡参考齐全但模型不在可用清单中 → parameter_rejected:model_not_selected', () => {
+    seedModelCatalogForTests(health, [
+      { kind: 'imageEdit', requiredMode: 'image_edit', options: [option('image', 'other-image-model')] },
+    ])
+    const shot = image('i1', {
+      meta: {
+        modelVendor: 'apimart',
+        modelKey: 'gpt-image-2',
+        archetype: { id: 'gpt-image-2', modeId: 'i2i' },
+        referenceImageUrls: ['nomi-local://asset/p/ref.png'],
+      },
+    })
+    expect(codes(['i1'], [shot])).toEqual({
+      i1: 'parameter_rejected:model_not_selected',
+    })
   })
 })

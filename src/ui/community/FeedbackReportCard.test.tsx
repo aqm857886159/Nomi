@@ -8,7 +8,8 @@
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DesignTextareaProps } from '../../design'
+import type { DecisionBarProps } from '../../design/decisionBar'
+import type { DesignTextareaProps } from '../../design/forms'
 import { createReactTestRenderer, type TestHostNode } from '../../workbench/ai/v4/testReactRenderer'
 import { enFeedbackReport, zhFeedbackReport } from '../../i18n/locales/feedbackReport'
 import {
@@ -18,6 +19,8 @@ import {
   type FeedbackSendResult,
 } from '../../../electron/shared/contracts/feedback'
 import type { DiagnosticsBundleManifest } from '../../../electron/shared/contracts/diagnostics'
+
+type NoteProps = Pick<DesignTextareaProps, 'minRows' | 'maxRows' | 'autosize' | 'placeholder' | 'value' | 'onChange' | 'maxLength'>
 
 const seen = vi.hoisted(() => ({
   locale: 'zh' as 'zh' | 'en',
@@ -46,11 +49,11 @@ vi.mock('../../desktop/bridge', () => {
   return { getDesktopBridge: () => bridge }
 })
 vi.mock('../../design', () => ({
-  DesignButton: ({ children, disabled }: { children?: React.ReactNode; disabled?: boolean }) => <button disabled={disabled}>{children}</button>,
+  DecisionBar: ({ primaryLabel, primaryDisabled }: DecisionBarProps) => <button disabled={primaryDisabled}>{primaryLabel}</button>,
   DesignCheckbox: ({ label, description, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label?: React.ReactNode; description?: React.ReactNode }) => (
     <label><input type="checkbox" {...props} />{label}{description}</label>
   ),
-  DesignTextarea: ({ minRows, maxRows, autosize = true, ...props }: DesignTextareaProps) => (
+  DesignTextarea: ({ minRows, maxRows, autosize = true, ...props }: NoteProps) => (
     <textarea {...props} data-min-rows={minRows} data-max-rows={maxRows} data-autosize={autosize} />
   ),
 }))
@@ -109,6 +112,8 @@ describe('FeedbackReportCard', () => {
       if (!React.isValidElement(child)) return
       const props = child.props as AnyProps
       visit(props)
+      const bar = props as Partial<DecisionBarProps>
+      if (bar.primaryProps) visit({ ...bar.primaryProps, onClick: bar.onPrimary, disabled: bar.primaryDisabled, children: bar.primaryLabel })
       walk(props.children, visit)
     })
   }

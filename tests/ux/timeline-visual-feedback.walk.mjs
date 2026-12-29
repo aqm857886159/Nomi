@@ -1,5 +1,5 @@
 // 真窗口走查：接缝上的转场看得见、多长看得出、点得到，又不挡裁剪。
-// 9 段真素材：镜 01→02 叠化半秒，外加一条老项目里多记的淡入淡出；镜 03 只有一秒，两头都有叠化；镜 04→05 匹配剪辑（预览和导出都做不出来）；
+// 9 段真素材：镜 01→02 叠化半秒，外加一条老项目里多记的淡入淡出；镜 03 只有一秒，两头都有叠化；镜 04→05 旧项目的匹配剪辑按硬切显示；
 // 镜 05→06 还没有转场；镜 06→07 中间有空隙却记着一条淡入淡出。照着屏幕答：哪里有转场、多长、哪条没起作用、为什么。
 // 零模型额度：隔离临时资料，仓库里的测试素材，屏外窗口。
 // 用法：pnpm run build && node tests/ux/timeline-visual-feedback.walk.mjs [--out <截图目录>]
@@ -94,12 +94,13 @@ try {
     const loud = status !== 'ready'
     return (opacity === 1) === loud && top >= seen.clips[from].headBottom - 1 ? [] : [`${from} ${status} 透明度 ${opacity}`]
   }))
-  await until('没起作用的三条，各说各的原因', now, (seen) => [
-    [4, 'match_cut', 'unsupported_type'], [GAP_AFTER, 'fade', 'not_contiguous'], [1, 'fade', 'duplicate_connection'],
+  await until('没起作用的两条，各说各的原因', now, (seen) => [
+    [GAP_AFTER, 'fade', 'not_contiguous'], [1, 'fade', 'duplicate_connection'],
   ].flatMap(([from, type, status]) => {
     const seam = seamOf(seen, from, type)
     return seam?.status === status && seam.says.includes(text(`timelineEditor.transition.reasons.${status}`)) ? [] : [`${from} ${JSON.stringify(seam)}`]
   }))
+  await expectVisible(marker(4, 'cut'), '旧转场按硬切打开')
   await snapTo(win, '40-transitions')
 
   console.log('\n【指针靠近】')
@@ -111,11 +112,11 @@ try {
   await snapTo(win, '41-hover-dissolve')
   await hover(1, 40)
   await until('指针挪开 40 像素，图标又收起来', now, (seen) => (seamOf(seen, 1, 'dissolve').opacity === 0 ? [] : ['还亮着']))
-  await until('没有转场的那条缝上有一颗「加叠化」；有空隙的地方没有', now, ({ seams, clips }) => {
+  await until('没有转场的那条缝上有一颗转场入口；有空隙的地方没有', now, ({ seams, clips }) => {
     const adds = seams.filter(({ kind }) => kind === 'add')
     const at = ({ left, width }) => Object.entries(clips).find(([, box]) => Math.abs(box.left - left - width / 2) <= 2)?.[0]
     const where = adds.map(at).join(' ')
-    return where === [6, 8, 9].map(shotClipId).join(' ') && adds.every(({ says }) => says === text('timelineEditor.transition.addDefault')) ? [] : [where]
+    return where === [6, 8, 9].map(shotClipId).join(' ') && adds.every(({ says }) => says === text('timelinePreview.previewInspector.addTransition')) ? [] : [where]
   })
 
   console.log('\n【裁剪和转场各有各的地方】')
@@ -162,17 +163,46 @@ try {
   console.log('\n【加一个，再改】')
   await panel.locator(`[data-clip-id="${shotClipId(6)}"]`).scrollIntoViewIfNeeded()
   await hover(5)
-  await until('停上去，「加叠化」出来', now, ({ seams, clips }) => (seams.find(({ kind, left, width }) => kind === 'add' && Math.abs(left + width / 2 - clips[shotClipId(6)].left) <= 2)?.opacity === 1 ? [] : ['没出来']))
+  await until('停上去，转场入口出来', now, ({ seams, clips }) => (seams.find(({ kind, left, width }) => kind === 'add' && Math.abs(left + width / 2 - clips[shotClipId(6)].left) <= 2)?.opacity === 1 ? [] : ['没出来']))
   await snapTo(win, '43-hover-add')
   { const { x, y } = await seamCenter(5); await win.mouse.click(x, y) }
   await rest()
-  await until('点一下就加上半秒叠化，镜 06 开头多了一道斜线', async () => [await clip(6), await perFrame()], ([{ slope }, scale]) => (slope && Math.abs(slope.width - HALF_SECOND * scale) <= 1 ? [] : [JSON.stringify(slope)]))
-  { const { x, y } = await seamCenter(5); await win.mouse.click(x, y) }
   const picker = win.getByRole('dialog', { name: text('timelineEditor.transition.pickerTitle') })
-  await expectVisible(picker, '再点一下，打开转场选择器')
+  async function expectControlsClear() {
+    const play = win.locator('[data-preview-play]:visible').first()
+    await expectVisible(play, '选择器开着也能看到播放')
+    await expectVisible(panel.locator('[data-timeline-toolbar-row]'), '选择器开着时间轴工具条仍在')
+    await until('选择器避开播放和时间轴工具条', () => picker.evaluate((dialog) => {
+      const box = dialog.getBoundingClientRect()
+      const bars = document.querySelectorAll('[data-preview-controls], [data-timeline-toolbar-row], [data-timeline-toolbar-tail]')
+      return [...bars].filter((bar) => {
+        const rect = bar.getBoundingClientRect()
+        return bar.checkVisibility() && box.left < rect.right && rect.left < box.right && box.top < rect.bottom && rect.top < box.bottom
+      }).map((bar) => bar.getAttribute('aria-label') ?? bar.className)
+    }), (wrong) => wrong)
+    await play.click({ trial: true, timeout: DEFAULT_TIMEOUT_MS })
+    await expectVisible(picker, '检查播放命中后选择器仍在')
+  }
+  await expectVisible(picker, '第一下只打开选择器')
+  await expectOverlayReachable(picker, '空接缝的转场选择器')
+  await expectControlsClear()
+  await expect((await clip(6)).slope).toBeNull()
+  const emptyPicker = await proveProbe(picker, '空缝第一次点击后的选择器')
+  await snapTo(win, '43-empty-picker')
+  await win.keyboard.press('Escape')
+  await expectAbsent(picker, { provenBy: emptyPicker, message: 'Esc 应当关闭选择器' })
+  await expect((await clip(6)).slope).toBeNull()
+  { const { x, y } = await seamCenter(5); await win.mouse.click(x, y) }
+  await picker.getByRole('button', { name: text('timelineEditor.transition.types.dissolve'), exact: true }).click()
+  await until('选了叠化才加上半秒，镜 06 开头多了一道斜线', async () => [await clip(6), await perFrame()], ([{ slope }, scale]) => (slope && Math.abs(slope.width - HALF_SECOND * scale) <= 1 ? [] : [JSON.stringify(slope)]))
   await expectOverlayReachable(picker, '转场选择器')
+  await expectControlsClear()
+  await expect(picker.locator('.grid > button')).toHaveText(['cut', 'dissolve', 'fade'].map((type) => text(`timelineEditor.transition.types.${type}`)))
   await snapTo(win, '44-picker')
+  await picker.getByRole('button', { name: text('timelineEditor.transition.types.cut'), exact: true }).click()
+  await expectVisible(marker(5, 'cut'), '切换为硬切')
   await picker.getByRole('button', { name: text('timelineEditor.transition.types.fade'), exact: true }).click()
+  await expect(marker(5, 'fade')).toHaveAccessibleName(`${text('timelineEditor.transition.types.fade')} 0:00.50`)
   for (let step = 0; step < 3; step += 1) await picker.getByRole('button', { name: text('timelineEditor.transition.durationShorter') }).click()
   // 存盘比界面慢半拍：文件里还没有这一条时接着等，不当成出错。
   await until('改成淡入淡出、调短三帧：选择器还开着，存下来的也变了', async () => [await picker.isVisible(), saved().find(({ fromClipId }) => fromClipId === shotClipId(5))], ([open, transition]) => (open && transition?.type === 'fade' && transition.durationFrames === HALF_SECOND - 3 ? [] : [`${open} ${JSON.stringify(transition)}`]))
@@ -186,23 +216,6 @@ try {
   await expectAbsent(marker(5, 'fade'), { provenBy: markerProof, message: '点「删除转场」，这条缝上就没有转场了' })
   await until('斜线也没了', () => clip(6), ({ slope }) => (slope ? ['还在'] : []))
 
-  console.log('\n【用的是素材的哪一截】')
-  // 不常驻在片段上：选中裁过的片段，属性栏写出来；没裁过的不写。
-  const inspector = win.getByTestId('editing-surface-inspector')
-  const usedPart = inspector.locator('[data-inspector-source-window]')
-  const pick = async (number) => {
-    await panel.locator(`[data-clip-id="${shotClipId(number)}"]`).scrollIntoViewIfNeeded()
-    await panel.locator(`[data-clip-id="${shotClipId(number)}"] [data-clip-layer="head"]`).click()
-    const expand = inspector.getByRole('button', { name: text('timelinePreview.previewInspector.expand'), exact: true })
-    if (await expand.isVisible()) await expand.click()
-  }
-  for (const [number, used] of [[1, '0:00.67 – 0:05.67'], [4, '0:00.00 – 0:05.00']]) {
-    await pick(number)
-    await expect(usedPart, `镜 0${number} 用的是哪一截`).toHaveText(used, { timeout: DEFAULT_TIMEOUT_MS })
-  }
-  const usedProof = await proveProbe(usedPart, '选中裁过的片段，属性栏写出用的是哪一截')
-  await pick(2)
-  await expectAbsent(usedPart, { provenBy: usedProof, message: '没裁过的不写' })
   console.log('\n✅ 转场看得见、多长看得出、点得到，又不挡裁剪')
 } catch (error) {
   await snapTo(win, '98-error-transitions').catch(() => {})

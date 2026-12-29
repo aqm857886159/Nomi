@@ -7,13 +7,8 @@ vi.mock('./availableModels', async (importOriginal) => ({
   listAvailableModelsForAgent: vi.fn(async () => []),
 }))
 
-import {
-  applyCanvasToolCall,
-  parseCameraMoveSpec,
-  parseStagingSpec,
-  resetClientIdRegistry,
-  resolveCanvasToolNodeId,
-} from './applyCanvasToolCall'
+import { applyCanvasToolCall, parseCameraMoveSpec, parseStagingSpec, resolveCanvasToolNodeId } from './applyCanvasToolCall'
+import { resetClientIdRegistry } from './clientIdRegistry'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { createDefaultTimeline } from '../../timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -148,6 +143,55 @@ describe('applyCanvasToolCall clientId 翻译', () => {
     expect(cat(created.clientIdToNodeId.g3)).toBe('shots')
   })
 
+  it('带 groupCategoryId=cat-6（项目内已存在的自定义页）：去空白后整批落 cat-6', async () => {
+    const previousCategories = useWorkbenchStore.getState().categories
+    useWorkbenchStore.setState({
+      categories: [
+        ...previousCategories,
+        {
+          id: 'cat-6',
+          name: '第二集',
+          icon: '',
+          iconName: 'IconTag',
+          defaultNodeRenderKind: 'shot-frame',
+          order: 6,
+          isBuiltin: false,
+        },
+      ],
+    })
+    try {
+      const created = (await applyCanvasToolCall('create_canvas_nodes', {
+        groupCategoryId: '  cat-6  ',
+        nodes: [
+          { clientId: 'ep2-1', kind: 'character', title: '男主', prompt: 'p' },
+          { clientId: 'ep2-2', kind: 'video', title: '镜头 1', prompt: 'p' },
+        ],
+      })) as { clientIdToNodeId: Record<string, string> }
+      const state = useGenerationCanvasStore.getState()
+      const cat = (id: string) => state.nodes.find((n) => n.id === id)?.categoryId
+      expect(cat(created.clientIdToNodeId['ep2-1'])).toBe('cat-6')
+      expect(cat(created.clientIdToNodeId['ep2-2'])).toBe('cat-6')
+    } finally {
+      useWorkbenchStore.setState({ categories: previousCategories })
+    }
+  })
+
+  it('带不存在的 groupCategoryId（does-not-exist）：回退到各 kind 默认分类', async () => {
+    const created = (await applyCanvasToolCall('create_canvas_nodes', {
+      groupCategoryId: 'does-not-exist',
+      nodes: [
+        { clientId: 'fb-1', kind: 'character', title: '男主', prompt: 'p' },
+        { clientId: 'fb-2', kind: 'scene', title: '天台', prompt: 'p' },
+        { clientId: 'fb-3', kind: 'video', title: '镜头 1', prompt: 'p' },
+      ],
+    })) as { clientIdToNodeId: Record<string, string> }
+    const state = useGenerationCanvasStore.getState()
+    const cat = (id: string) => state.nodes.find((n) => n.id === id)?.categoryId
+    expect(cat(created.clientIdToNodeId['fb-1'])).toBe('cast')
+    expect(cat(created.clientIdToNodeId['fb-2'])).toBe('scene')
+    expect(cat(created.clientIdToNodeId['fb-3'])).toBe('shots')
+  })
+
   it('非法 mode 按通用参考处理（不抛、不静默改语义）', async () => {
     const created = (await applyCanvasToolCall('create_canvas_nodes', {
       nodes: [
@@ -227,6 +271,24 @@ describe('applyCanvasToolCall canonical nomi_canvas_plan patch_shots', () => {
     const before = structuredClone(shots())
     await expect(applyCanvasToolCall('patch_shots', { select: { kind: 'all' }, patch: { prompt: 'x' } }, undefined, undefined, 'doc-1')).rejects.toThrow(/unknown tool/)
     await expect(patch({ select: { kind: 'indexes', indexes: [9] }, patch: { prompt: 'x' } })).rejects.toMatchObject({ code: 'capability_target_stale' })
+    expect(shots()).toEqual(before)
+  })
+
+  it('edits the plan it read when the one on screen belongs to another document', async () => {
+    const [design] = useWorkbenchStore.getState().storyboardDesignsByDocumentId['doc-1']!
+    useWorkbenchStore.setState({
+      storyboardDesignsByDocumentId: { 'doc-1': [design!], 'doc-2': [{ ...design!, id: 'on-screen', documentId: 'doc-2' }] },
+      activeStoryboardId: 'on-screen',
+    })
+    await patch({ select: { kind: 'indexes', indexes: [1] }, patch: { prompt: 'x' } })
+    expect(shots()[0]!.prompt).toBe('x')
+    expect(useWorkbenchStore.getState().storyboardDesignsByDocumentId['doc-2']![0]!.plan.shots[0]!.prompt).toBe('推镜')
+  })
+
+  it('a named storyboard that is gone is refused, not swapped for another one', async () => {
+    const before = structuredClone(shots())
+    await expect(applyCanvasToolCall('nomi_canvas_plan', { operation: 'patch_shots', select: { kind: 'all' }, patch: { prompt: 'x' } }, undefined, undefined, 'doc-1', 'deleted'))
+      .rejects.toMatchObject({ code: 'capability_target_stale' })
     expect(shots()).toEqual(before)
   })
 
@@ -316,8 +378,9 @@ describe('applyCanvasToolCall propose_storyboard_plan', () => {
     const ack = await applyCanvasToolCall('propose_storyboard_plan', PLAN)
     const ws = useWorkbenchStore.getState()
     expect(ws.storyboardDesignsByDocumentId['doc-1']?.[0]?.plan).toEqual({ ...PLAN, aspectRatio: '16:9' })
-    expect(ws.workspaceMode).toBe('creation')
-    expect(ws.activeStoryboardId).toBeNull() // Agent 新建的方案只进列表，打开是用户的动作
+    // 他在创作页、纸是空的：左边没有东西会被打断，写好就摆在他面前。
+    expect(ws.workspaceMode).toBe('storyboard')
+    expect(ws.activeStoryboardId).toBe(ws.storyboardDesignsByDocumentId['doc-1'][0].id)
     expect(useGenerationCanvasStore.getState().nodes).toEqual([]) // 写方案不碰画布（2026-10-08 不再自动建分镜表）
     expect(ack).toMatchObject({ status: 'applied', documentId: 'doc-1', storyboardDesignId: expect.any(String) })
     expect((ack as { message: string }).message).toContain('1 个锚')

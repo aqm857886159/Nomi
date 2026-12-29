@@ -3,7 +3,7 @@ import type { GenerationHandOver, GenerationPresentation, ProductionRun } from '
 import type { ToolReceipt, V4FlowItem } from '../v4/agentPanelV4Types'
 import { scopeFactsOf } from '../../generationCanvas/runner/generationScopeFacts'
 import type { GenerationCanvasNode, GenerationNodeStatus } from '../../generationCanvas/model/generationCanvasTypes'
-import { flowWithReceipts, flowItemGenerations, receiptLine, receiptShotNodeIds, receiptShots } from './generationReceiptFacts'
+import { flowWithReceipts, flowItemGenerations, receiptLine, receiptNodeForLine, receiptShotNodeIds, receiptShots } from './generationReceiptFacts'
 
 const NOW = '2026-10-24T00:00:00.000Z'
 
@@ -93,6 +93,42 @@ describe('receiptShotNodeIds：收据下挂哪几镜', () => {
       phase: 'incomplete', total: 1, completed: 0, failed: 0,
     })
   })
+
+  it('受理前失败的镜头（not_sent）仍会出现在 receiptShots 中供对话收据露出来，且 receiptShotNodeIds 维持不挂', () => {
+    const runs = {
+      a: run({
+        shotIds: ['s1', 's2'],
+        openedAt: NOW,
+        fromGate: 0,
+        handOvers: [handOver('s1', 'not_sent'), handOver('s2', 'accepted')],
+        closed,
+      }),
+    }
+    const shots = receiptShots(runs, 'op-1')
+    expect(shots).toEqual([
+      { nodeId: 'node-s1', detached: false, failedBeforeSending: true },
+      { nodeId: 'node-s2', detached: false },
+    ])
+    expect(receiptShotNodeIds(runs, 'op-1')).toEqual(['node-s2'])
+
+    const idleImage = { kind: 'image', status: 'idle' } as const
+    const doneImage = { kind: 'image', status: 'success' } as const
+    expect(receiptLine([receiptNodeForLine(shots[0]!, idleImage, false)])).toMatchObject({
+      unit: 'image', phase: 'failed', total: 1, completed: 0, failed: 1,
+    })
+    expect(receiptLine([
+      receiptNodeForLine(shots[0]!, idleImage, false),
+      receiptNodeForLine(shots[1]!, doneImage, false),
+    ])).toMatchObject({
+      unit: 'image', phase: 'partial', total: 2, completed: 1, failed: 1,
+    })
+    expect(receiptLine([receiptNodeForLine(shots[0]!, idleImage, true)])).toMatchObject({
+      unit: 'image', phase: 'generating', total: 1, completed: 0, failed: 0,
+    })
+    expect(receiptLine([receiptNodeForLine(shots[0]!, doneImage, false)])).toMatchObject({
+      unit: 'image', phase: 'generated', total: 1, completed: 1, failed: 0,
+    })
+  })
 })
 
 describe('receiptLine · canvas parity on the same nodes', () => {
@@ -142,7 +178,7 @@ describe('one receipt per operation, with the original row indices', () => {
   })
 
   it('places only the active offer under its own record, or once at the tail when still unrecorded', () => {
-    const positions = (id: string) => flowWithReceipts(flow, id).map(row => 'item' in row ? row.index : row.operationId)
+    const positions = (id: string) => flowWithReceipts(flow, id).map(row => 'item' in row ? row.index : 'operationId' in row ? row.operationId : 'storyboard')
     expect(positions('two')).toEqual([0, 1, 2, 3, 'one', 4, 5, 'two', 6])
     expect(positions('new')).toEqual([0, 1, 2, 3, 'one', 4, 5, 6, 'two', 'new'])
   })
@@ -150,6 +186,31 @@ describe('one receipt per operation, with the original row indices', () => {
   it('keeps distinct calls in order, and a repeated record does not duplicate its group', () => {
     const rows = flowWithReceipts([tool('a'), tool('b'), tool('a'), reply], undefined)
     expect(rows.slice(4)).toEqual([{ operationId: 'a' }, { operationId: 'b' }])
+  })
+})
+
+describe('一份分镜在对话里只有一条', () => {
+  const user: V4FlowItem = { kind: 'user', text: '第二镜改成夜景' }
+  const reply: V4FlowItem = { kind: 'assistant', status: 'complete', text: '好了' }
+  const wrote = (operationId: string): V4FlowItem => ({ kind: 'tool', receipt: { label: '写分镜', action: 'write', status: 'output-available', storyboard: { operationId, documentId: 'doc' } } } as V4FlowItem)
+  const sent = (operationId: string): V4FlowItem => ({ kind: 'tool', receipt: { label: '生成', action: 'video', status: 'output-available', generation: { operationId } } } as V4FlowItem)
+  const pointers = (flow: V4FlowItem[], offerId?: string) => flowWithReceipts(flow, offerId).flatMap((row, at) => ('storyboard' in row ? [{ at, id: row.storyboard.operationId, handedOver: row.handedOver }] : []))
+
+  it('一句话里写了几次也只有一条，摆在这一轮的话后面', () => {
+    expect(pointers([user, wrote('op-1'), wrote('op-1'), reply])).toEqual([{ at: 4, id: 'op-1', handedOver: false }])
+  })
+
+  it('后来又改过：跟到最后改它的那一轮，前面那条不留', () => {
+    expect(pointers([user, wrote('op-1'), reply, user, wrote('op-1'), reply])).toEqual([{ at: 6, id: 'op-1', handedOver: false }])
+  })
+
+  it('两份就是两条，按写的先后', () => {
+    expect(pointers([user, wrote('op-1'), wrote('op-2'), reply]).map(({ id }) => id)).toEqual(['op-1', 'op-2'])
+  })
+
+  it('交去生成、或正等他点头的那一份标出来：画布上的卡已经有人指着', () => {
+    expect(pointers([user, wrote('op-1'), sent('op-1'), reply])).toMatchObject([{ handedOver: true }])
+    expect(pointers([user, wrote('op-1'), reply], 'op-1')).toMatchObject([{ handedOver: true }])
   })
 })
 

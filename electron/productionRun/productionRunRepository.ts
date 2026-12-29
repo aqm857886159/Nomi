@@ -44,7 +44,8 @@ import {
 import type { PlanCandidate } from "../capabilityCore/executionContract";
 import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY, type ProjectAgentApprovalPolicy } from "../shared/agentCapabilities/capabilityApprovalPolicy";
 import { generationShotEnvelopeOf } from "../shared/generationShotEnvelope";
-import { isCanvasRunId, openCanvasRuns } from "./canvasShotRunIndex";
+import { logWarn } from "../logging/logger";
+import { isCanvasRunId, openCanvasRuns, openCanvasRunsForRecovery } from "./canvasShotRunIndex";
 import { buildProductionRunDraftSummary } from "./productionRunDraftSummary";
 
 type SnapshotEnvelope = {
@@ -118,13 +119,17 @@ function appendDurableJsonLines(filePath: string, values: readonly unknown[]): v
   }
 }
 
-function readOptionalRecord(filePath: string): string | null {
-  try { return fs.readFileSync(filePath, "utf8"); }
+function readOptional<T>(read: () => T): T | null {
+  try { return read(); }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     // Never turn permissions, I/O failure or an inaccessible path into trusted absence.
     throw Object.assign(new Error("Production run storage read failed"), { cause: error });
   }
+}
+
+function readOptionalRecord(filePath: string): string | null {
+  return readOptional(() => fs.readFileSync(filePath, "utf8"));
 }
 
 function readJsonLines<T>(filePath: string, content = readOptionalRecord(filePath)): T[] {
@@ -212,6 +217,12 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
       publish(result.run, previous);
       previous = result.run;
     }
+  }
+
+  function commitInitialRun(paths: ReturnType<typeof productionRunPaths>, run: ProductionRun): ProductionRun {
+    fs.writeFileSync(paths.commands, "", { encoding: "utf8", flag: "a" });
+    commitSnapshot(paths.snapshot, run);
+    return run;
   }
 
   function projectDir(projectId: string): string {
@@ -305,7 +316,12 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
     const paths = productionRunPaths(dir, runId);
     const eventContent = readOptionalRecord(paths.events);
     const snapshotContent = readOptionalRecord(paths.snapshot);
-    if (eventContent === null && snapshotContent === null) return null;
+    if (eventContent === null && snapshotContent === null) {
+      // Windows can report ENOENT for both children when a file occupies the Run directory.
+      const entry = readOptional(() => fs.statSync(paths.dir));
+      if (entry && !entry.isDirectory()) throw new Error("Production run storage read failed");
+      return null;
+    }
     const latestEvent = readEventJournal(paths.events, eventContent).latest();
     const snapshot = validSnapshot(snapshotContent);
     if (snapshot && snapshot.snapshotCursor === (latestEvent?.cursor ?? snapshot.snapshotCursor)) return withReadDefaults(snapshot.run);
@@ -380,9 +396,7 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
       message: "direction",
       payload: { run },
     } satisfies RunEvent);
-    fs.writeFileSync(paths.commands, "", { encoding: "utf8", flag: "a" });
-    commitSnapshot(paths.snapshot, run);
-    return run;
+    return commitInitialRun(paths, run);
   }
 
   /** Create a single-shot generation operation without entering the legacy playbook driver. */
@@ -441,7 +455,7 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
       generationPlan: {
         operationId,
         state: "draft",
-        // 草稿要不要当场摆上卡：`draft_shots` 建的不摆（空列表 = 从没摆过）；其余旧入口照旧当场摆上（旧默认「卡可见」）。
+        // 草稿要不要当场摆上卡：`add_shots` 建的不摆（空列表 = 从没摆过）；其余旧入口照旧当场摆上（旧默认「卡可见」）。
         presentations: input.cardHidden === true ? [] : [{
           presentationId: `${operationId}:presentation:1`,
           presentationEpoch: 1,
@@ -481,9 +495,7 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
       payload: { run },
     };
     appendDurableJsonLine(paths.events, event);
-    fs.writeFileSync(paths.commands, "", { encoding: "utf8", flag: "a" });
-    commitSnapshot(paths.snapshot, run);
-    return run;
+    return commitInitialRun(paths, run);
   }
 
   /** 已经落过盘的命令（同一个命令号）：原样回放它当时的结果，不再执行一次。 */
@@ -642,7 +654,7 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
    * 打开项目也不逐个读（只读还没收尾的那几个，见 `canvasShotRunIndex.ts`）。按名字筛，不打开文件。
    * 例外只有一种：结果未知、等人核对的那几笔（见 listRuns）。
    */
-  function listRuns(projectId: string): ProductionRun[] {
+  function listRunsInternal(projectId: string, isolateCanvasCorruption: boolean): ProductionRun[] {
     const dir = projectDir(projectId);
     const root = productionRunsRoot(dir);
     if (!fs.existsSync(root)) return [];
@@ -652,17 +664,43 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
       .filter((run): run is ProductionRun => run !== null);
     // 画布单镜 Run 里**等人核对**的那几笔（结果未知）要进任务中心「要你处理」：节点上指去核对，核对 / 放行的入口在那里。
     // 只看还挂着「没收尾」标记的（通常 0–几个），不打开别的画布 Run。
-    for (const run of openCanvasRuns(dir).map((open) => read(projectId, open.runId))) {
+    const openEntries = isolateCanvasCorruption
+      ? openCanvasRunsForRecovery(dir, (error) => {
+          logWarn("production-run", "list-canvas-open-index-unreadable", { projectId }, error);
+        })
+      : openCanvasRuns(dir);
+    for (const open of openEntries) {
+      let run: ProductionRun | null;
+      if (isolateCanvasCorruption) {
+        try {
+          run = read(projectId, open.runId);
+        } catch (error) {
+          logWarn("production-run", "list-canvas-run-unreadable", { projectId, runId: open.runId }, error);
+          continue;
+        }
+      } else {
+        run = read(projectId, open.runId);
+      }
       if (run && inProductionRunList(run)) runs.push(run);
     }
     return runs.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  /** Fail-closed list used by admission and duplicate-generation checks (`findGeneratingDuplicate`). */
+  function listRuns(projectId: string): ProductionRun[] {
+    return listRunsInternal(projectId, false);
+  }
+
+  /** Recovery-only list that isolates a corrupt canvas open-index or unreadable `canvas-*` entry. */
+  function listRunsForRecovery(projectId: string): ProductionRun[] {
+    return listRunsInternal(projectId, true);
   }
 
   function list(projectId: string): ProductionRunSummary[] {
     return listRuns(projectId).map(summarize);
   }
 
-  return withHostSubmissions({ create, createGenerationDraft, read, list, listRuns, onListChange, execute, executeBatch, readEvents, readEventsReverse, readApprovals, readBudgetLedger, rebuild });
+  return withHostSubmissions({ create, createGenerationDraft, read, list, listRuns, listRunsForRecovery, onListChange, execute, executeBatch, readEvents, readEventsReverse, readApprovals, readBudgetLedger, rebuild });
 }
 
 export type ProductionRunRepository = ReturnType<typeof createProductionRunRepository>;

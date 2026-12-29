@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // 真实用户任务（R13/R16，D2 第③步，SpendCardQ1 板）：**「帮我生成一张六棱柱」→ 我点卡上那一镜、去节点的生成框里
-// 把清晰度改成 2K、提示词补半句 → 回到卡上按「生成」。然后呢？** —— 这一条把按下去那一刻**走完**：
+// 把清晰度改成 2K、提示词补半句 → 旧卡不发、定位核对这镜 → 点名原镜头重新出卡并再次确认。**
 // 真的发出去、真的出图、产物落回草稿那一刻建的那个节点、卡收起来。
 //
 // 卡上没有可改的东西（设计系统 §1.0：改参数的家只有节点；depcruise chat-card-no-import-node-editor 守）。
-// 卡上那一镜的摘要从节点现算，所以节点上改了，卡上跟着变；按「生成」= 把这一镜交给画布，走的是节点 ↑ 那一条画布单节点提交，
+// 摘要跟着节点变，但改了提示词，旧卡上的同意不能转给新内容。新卡确认后走画布单节点提交，
 // 发出去的就是节点上此刻那一份——「你批准的是 A、我们发出去的是 B」在结构上做不出来。
 //
 // 只有远端供应商是 loopback 夹具（零额度）；SDK、IPC、ProductionRun、渲染层、落盘全是真的。
@@ -15,14 +15,14 @@
 //
 // 2026-09-21 那条真 bug 的阳性对照留着：合同编译曾把候选里每个不在 `module.parameterSchema` 的参数整包丢掉，
 // 线缆上跑的是档案默认值（卡上选 2K、供应商收到 1k）。现在参数从节点经画布那一台发出，断言照样钉「不能还是 1k」。
-import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, proveProbe, textLineBoxes } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  MONEY, NODE_COMPOSER, armCanvasBridges, canvasRunsOf, cardFacts, createPresenter, editNodeParameter, offerFacts,
-  pointerAway, pointerFace, pressPrimary, primaryLabel, readRun, shotNodes,
+  CARD_CANCEL, CARD_NOTICE, CARD_PRIMARY, MONEY, NODE_COMPOSER, armCanvasBridges, canvasRunsOf, cardFacts, createPresenter, editNodeParameter, offerFacts,
+  pointerAway, pointerFace, pressPrimary, primaryLabel, readRun, say, seenHighlights, shotNodes, watchCanvasHighlights,
 } from './_spendCardWalk.mjs'
-import { createRuntimeWalk, openCanvas, recorded } from './agent-runtime-walk-support.mjs'
+import { createRuntimeWalk, openCanvas, recorded, sendCanvas } from './agent-runtime-walk-support.mjs'
 
 // 目录里没有价目 = 干净装机的真实处境。
 process.env.NOMI_WALK_UNPRICED_MODEL = '1'
@@ -42,14 +42,13 @@ try {
   await openCanvas(win)
 
   // ① Agent 只起草——付费能力不在模型工具面里（paidBoundary），钱那一下只能由人按。卡摆在介入槽里等着。
-  const { card, operationId, turnDone } = await present(walk, win, {
-    locale: LOCALE, kind: 'image',
+  const { card, operationId, turnDone: initialTurn, waitForTurnEnd } = await present(walk, win, {
+    locale: LOCALE, kind: 'image', model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`, aspectRatio: '16:9',
     shots: (tag) => [{
-      title: `${tag} 六棱柱`, prompt: `${tag} 一个悬浮的六棱柱，柔和的演播室灯光`, taskKind: 'text_to_image',
-      model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`, parameters: { aspect_ratio: '16:9' },
+      title: `${tag} 六棱柱`, prompt: `${tag} 一个悬浮的六棱柱，柔和的演播室灯光`,
     }],
   })
-  const cardProbe = await proveProbe(card, '付费卡摆在 Agent 面板的介入槽里')
+  const initialProbe = await proveProbe(card, '付费卡摆在 Agent 面板的介入槽里')
   const [drafted] = await shotNodes(win, projectId, operationId)
   expect(drafted?.nodeId, '起草那一刻这一镜就落在画布上').toBeTruthy()
   await pointerAway(win)
@@ -84,8 +83,70 @@ try {
   await expect.poll(async () => (await cardFacts(win))?.params ?? '', { message: '确认条那一行参数跟着节点说 2K', timeout: stationTimeout() }).toContain(EDITED_RESOLUTION)
   await walk.snap('spend-card-after-node-edit')
 
-  // ③ 按「生成」。先等「有结论」再判对错：只等供应商的话，一次被拒会以超时的形状报出来，看不见卡上说的原因。
-  await pressPrimary(card, '卡上的主按钮「生成」')
+  // ③ 提示词在出卡后变了。必须有明确的本机拒发记录，零请求或任意报错都不够。
+  const latest = async () => (await readRun(win, projectId, operationId))?.generationPlan?.presentations?.at(-1)
+  await pressPrimary(card, '按旧卡的生成按钮')
+  await expect.poll(async () => walk.fixture.images.length || Boolean((await latest())?.handOvers?.[0]?.settled),
+    { message: '等这次交接落定，误发时立即暴露', timeout: stationTimeout({ operations: 4 }) }).toBeTruthy()
+  const stale = await latest()
+  const attempt = stale?.handOvers?.[0]
+  walk.report.staleQuote = { outcome: attempt?.settled?.outcome, code: attempt?.settled?.failure?.code,
+    hasCanvasRun: Boolean(attempt?.canvasRunId), images: walk.fixture.images.length }
+  expect(walk.report.staleQuote).toEqual({ outcome: 'not_sent', code: 'generation_requote_required', hasCanvasRun: false, images: 0 })
+  expect(stale.canvasStamps?.[drafted.shotId]).toBeTruthy()
+  const recovery = say(LOCALE, 'agentPanelV4.spendCard.failure.generation_requote_required')
+  await expect.poll(async () => (await cardFacts(win))?.rowFailures ?? [],
+    { message: '指出这一镜要重新确认', timeout: stationTimeout() }).toContain(recovery)
+  // textContent 读得出省略号后面的内容，还要保证用户不悬停就能看到完整的下一步。
+  const failedRow = pointerFace(card, drafted.nodeId)
+  const detail = failedRow.locator('[data-node-pointer-detail]')
+  await expect(detail).toBeVisible({ timeout: stationTimeout() })
+  await expect(detail).toHaveText(recovery)
+  await expect(detail).toHaveAttribute('title', recovery)
+  expect(await failedRow.getAttribute('aria-label')).toContain(recovery)
+  expect(await textLineBoxes(detail), '恢复提示仍占一行').toBe(1)
+  const width = await detail.evaluate(el => ({ content: el.scrollWidth, available: el.clientWidth }))
+  walk.report.reconfirmWidth = width
+  expect(width.content, '恢复提示末尾不能被省略').toBeLessThanOrEqual(width.available)
+  const guidance = card.locator(CARD_NOTICE)
+  await expect(guidance).toBeVisible({ timeout: stationTimeout() })
+  await expect(guidance).toHaveText(say(LOCALE, 'agentPanelV4.spendCard.reconfirmAfterDismiss', {
+    dismissLabel: (await card.locator(CARD_CANCEL).innerText()).trim(),
+  }))
+  await walk.snap('spend-card-reconfirm-edited-shot')
+  await watchCanvasHighlights(win)
+  await pressPrimary(card, '失效卡的主按钮只带我去看原镜头')
+  await expect.poll(async () => (await seenHighlights(win)).some((seen) => seen.nodeId === drafted.nodeId && seen.value === 'flash'),
+    { message: '定位到改过的节点', timeout: stationTimeout() }).toBe(true)
+  await clickOrFail(card.locator(CARD_CANCEL), '收回这次出价，保留节点')
+  await expectAbsent(card, { provenBy: initialProbe, message: '旧卡退出介入槽' })
+  await recorded(initialTurn.received, '旧卡收回后原回合结束')
+  await waitForTurnEnd()
+  expect(await offerFacts(win, projectId, operationId), '定位没有重发或多交一笔').toMatchObject({
+    closedBy: 'user_closed', productionJobs: 0, handOvers: [{ shotId: drafted.shotId, by: 'gesture', canvasRunId: null, outcome: 'not_sent' }],
+  })
+
+  // 明确没发出的镜头不在「尚未决定」里。点名这一镜重新出价，沿用原计划和同一个节点。
+  const id = 'S_SPEND_REQUOTE'
+  const reopen = walk.fixture.expectText({ label: 're-quote the edited shot', match: (body) => flattenRequestText(body).includes(id),
+    reply: { type: 'tool', id, name: 'generate', args: { operationId, shotIds: [drafted.shotId] } } })
+  const turnDone = walk.fixture.expectText({ label: 'new card answered by the user',
+    match: (body) => (body.messages ?? []).some((message) => message.role === 'tool' && message.tool_call_id === id),
+    reply: { type: 'text', text: 'S_SPEND_REQUOTE_DONE' } })
+  await sendCanvas(win, id + '：只重新确认改过的六棱柱这一镜。')
+  await recorded(reopen.received, '点名同一镜')
+  await expect(card.locator(CARD_PRIMARY)).toContainText(before.confirm.text, { timeout: stationTimeout({ operations: 4 }) })
+  const cardProbe = await proveProbe(card, '这次必须重新等我点头')
+  const fresh = await latest()
+  expect(fresh.presentationId).not.toBe(stale.presentationId)
+  expect(fresh.canvasStamps?.[drafted.shotId]).toBeTruthy()
+  expect(fresh.canvasStamps[drafted.shotId]).not.toBe(stale.canvasStamps[drafted.shotId])
+  const shown = await cardFacts(win)
+  expect(shown.pointers.map((pointer) => pointer.id)).toEqual([drafted.nodeId])
+  expect(shown.params).toContain(EDITED_RESOLUTION)
+  expect(shown.cardText).not.toMatch(MONEY)
+  expect(walk.fixture.images, '重新出卡没有代替我同意').toHaveLength(0)
+  await pressPrimary(card, '确认新卡才生成')
   await expect.poll(async () => {
     if (walk.fixture.images.length > 0) return 'sent'
     const facts = await cardFacts(win)
@@ -122,10 +183,12 @@ try {
   await expectAbsent(card, { provenBy: cardProbe, message: '答完的卡要收起来（问题答完了就不该还在等人答）' }, stationTimeout({ operations: 6 }))
   const nodes = await win.evaluate(() => (window.__nomiCanvasStore?.getState().nodes ?? []).map((node) => node.id))
   expect(nodes, '全程只有一个节点（起草 / 改参数 / 出图共用同一个节点）').toEqual([drafted.nodeId])
+  expect(walk.fixture.images, '从旧卡拒发到原节点拿到结果，全程只发一笔').toHaveLength(1)
   await walk.snap('spend-confirm-really-generated')
 
   walk.report.verified = [
     'card-waits-in-intervention-slot-with-no-editors', 'param-edited-on-the-node-card-summary-follows',
+    'stale-quote-refused-and-locate-only', 'fresh-quote-waits-for-a-new-gesture',
     'prompt-edited-on-the-node-reaches-the-wire', 'the-edit-really-reaches-the-provider-on-the-wire',
     'sealed-canvas-contract-carries-the-edit', 'the-node-really-gets-its-artifact-and-the-card-folds-away',
   ]

@@ -1,0 +1,39 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "model.setup.open",
+  "description": "Open model settings for a provider connection. Only when the user asks. Never ask for/store API keys. Inspect models with list_models. A Nomi panel opens for the user; this call stores nothing by itself.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "provider": "DeepSeek"
+      },
+      "when": "Connect DeepSeek:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": null,
+  "mcpGuidelines": null,
+  "mcpTransportFields": null,
+  "name": "start_model_setup",
+  "nextAction": "user_sees_panel",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "provider": {
+        "description": "Optional provider name.\nmaxLength=80.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  }
+}

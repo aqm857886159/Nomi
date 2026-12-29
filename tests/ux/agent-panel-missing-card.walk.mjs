@@ -25,6 +25,7 @@
 //   ③ 换一种 announce 面（切档那张可撤销卡）→ 同样画得出来
 //   ④ 答掉之后槽清空——「没有」两边也要一致，否则会留下一个答不掉的幽灵计数
 //   ⑤ 整场零额度
+import { operationIdOf } from './full-walk/brain.mjs'
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { FIXTURE_IMAGE_MODEL, FIXTURE_VENDOR, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
@@ -55,9 +56,9 @@ try {
   const planner = walk.fixture.expectText({
     label: 'the agent drafts a generation that needs the user to decide',
     match: (body) => flattenRequestText(body).includes('S_CARD_ASK'),
-    reply: { type: 'tool', id: PLAN_CALL, name: 'draft_shots', args: {
-      // 20 动词：draft_shots 建草稿（落画布、不出卡），generate 才把报价卡摆到用户面前。
-      shots: [{ prompt: '一个悬浮的六棱柱，柔和的演播室灯光', taskKind: 'text_to_image', model: `${FIXTURE_IMAGE_MODEL}@${FIXTURE_VENDOR}`, parameters: { size: '1024x1024' } }],
+    reply: { type: 'tool', id: PLAN_CALL, name: 'add_shots', args: {
+      media: 'image', model: `${FIXTURE_IMAGE_MODEL}@${FIXTURE_VENDOR}`, options: [{ name: 'size', value: '1024x1024' }],
+      shots: [{ prompt: '一个悬浮的六棱柱，柔和的演播室灯光' }],
     } },
   })
   let operationId
@@ -66,7 +67,7 @@ try {
     match: (body) => {
       const result = (body.messages ?? []).find((message) => message.role === 'tool' && message.tool_call_id === PLAN_CALL)
       if (!result) return false
-      operationId = /"operationId":"([^"]+)"/.exec(String(result.content))?.[1]
+      operationId = operationIdOf(result.content)
       return true
     },
     reply: { type: 'hold' },

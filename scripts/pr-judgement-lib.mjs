@@ -1,6 +1,5 @@
 // PR 正文判据的**唯一实现**（2026-10-06）：按功能分类决定测试路由 + 规则与门岗的改动范围。
-// 合并前扫描（scripts/merge-preflight.mjs，协调会话那一道）和 CI（scripts/check-pr-judgement.mjs：Contracts 里判推送档，「PR Body」检查判合并档）调用同一份，
-// 判据只留这一处——#1033 的「规则与门岗改动范围」原先只在 merge-preflight 里，CI 拦不住，现在挪到这里。
+// 推送前（pre-push）与云端「PR Body」检查（scripts/check-pr-judgement.mjs）调用同一份，判据只留这一处。
 //
 // 路由表：docs/engineering/test-routing.json（唯一一份）。四类（花钱 / 长跑 / 可打断 / 新界面）的路径判定也在表里（pathRules.legacy），
 // 不另起一套。类别可多选，必交证据取并集；路径推出的类别是下限——设计卡「功能分类」里勾的只能比它多，不能比它少。
@@ -302,9 +301,10 @@ export function checkRoutingCard(body, inferred, table = loadRoutingTable()) {
 
 /** `## 验收证据`：逐项对账。返回 { ok, lines, gaps }；gaps = 被「未验证」带过、且工具还没建的缺口。 */
 export function checkRoutingEvidence(body, categoryIds, table = loadRoutingTable(), createdAt = null, scenarios = null, { paidStrict = false, readRaw = null } = {}) {
-  // scenarios：调用方（CI / 合并前扫描）用 knownScenarios 算好的已知场景；不传 = 按当前检出（只给单测直接调用用）
-  const known = scenarios ?? knownScenarios({ baseEntries: loadScenarios(repoRoot) })
   const required = requiredEvidence(categoryIds, table, createdAt)
+  // CI / 合并前扫描传入已知场景。直接调用只在要求性能证据时读取检出，缺证据也要报告坏登记。
+  const requiresPerf = required.some((item) => item.id === PERF_EVIDENCE_ID)
+  const known = scenarios ?? (requiresPerf ? knownScenarios({ baseEntries: loadScenarios(repoRoot) }) : null)
   // 证据判「对不对」（2026-10-22 起开的 PR）：性能证据要读原始结果、核数字，不再是「有一行就算」
   const perfOptions = { strict: evidenceJudgementEnforced(table, createdAt), readRaw }
   const manualFull = manualFullEvidence(categoryIds, table)
@@ -353,7 +353,7 @@ export function checkRoutingEvidence(body, categoryIds, table = loadRoutingTable
   const lines = []
   let ok = true
   // 取不到 / 坏了的场景登记表：有性能证据要求时，直接红并说清原因（不等到逐行判）
-  if (known.problems.length && required.some((item) => item.id === PERF_EVIDENCE_ID)) {
+  if (requiresPerf && known.problems.length) {
     ok = false
     lines.push(...known.problems.map((problem) => `✖ 场景登记表：${problem}`))
   }
@@ -466,7 +466,7 @@ export function checkGeneratedWeight(files, allowlist, { headAllowlist = undefin
   if (!ok) {
     lines.push(`  → 原始转储留在本机工作树、不提交；报告里写结论和数字；确实要进仓库的，登记进 ${GENERATED_ALLOWLIST_FILE} 并写理由`)
     if (blockedByUnapproved && unapprovedGlobs.length > 0) {
-      lines.push(`  → 本 PR 新增或放宽的登记规则（${unapprovedGlobs.join('、')}）不能在同一 PR 内自行豁免超标文件；请先单独合入登记表，或由协调运行 node scripts/coord-approve.mjs --pr <号> --allowlist 确认`)
+      lines.push(`  → 本 PR 新增或放宽的登记规则（${unapprovedGlobs.join('、')}）不能在同一 PR 内自行豁免超标文件；请先单独合入登记表，或由非作者在 PR 正文附「通过 + 提交号」确认`)
     }
   }
   return { ok, lines, total, counted }

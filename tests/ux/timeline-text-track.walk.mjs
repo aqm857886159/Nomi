@@ -146,11 +146,16 @@ try {
   await check('撤销删除：t2 回到原位', START)
 
   await drag('t1', 'body', 20)
-  await check('最后一次改动：t1 到 40–90', { t1: [40, 90], t2: START.t2 })
-  await expect.poll(() => project.savedTimeline().textClips.find((clip) => clip.id === 't1')?.startFrame, { message: '改动存进项目文件', timeout: stationTimeout({ operations: 1 }) }).toBeLessThan(42)
+  const moved = { t1: [40, 90], t2: START.t2 }
+  await check('最后一次改动：t1 到 40–90，t2 不动', moved)
+  // 原来的起点 20 也小于 42。等同一次存盘里两条字幕的起止帧都正确再关窗。
+  await expect.poll(() => {
+    const { textClips } = project.savedTimeline()
+    return Object.fromEntries(textClips.map(({ id, startFrame, endFrame }) => [id, [startFrame, endFrame]]))
+  }, { message: '改后两条字幕的起止帧存进项目文件', timeout: stationTimeout({ operations: 1 }) }).toEqual(moved)
   await session.app.close()
   session = await open()
-  await check('关掉重开：两条字幕都在改后的位置', { t1: [40, 90], t2: START.t2 })
+  await check('关掉重开：两条字幕都在改后的位置', moved)
   await snap('03-reopened')
   console.log(`\n✅ 字幕轨走查通过：${passed} 项`)
 } catch (error) {

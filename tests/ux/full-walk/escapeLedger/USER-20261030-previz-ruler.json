@@ -34,7 +34,6 @@
     "419a0e0c12a53258557afff451f5c1b76b97a07d",
     "4efd7e53b78f8e2c0485c918830011f2151668ec"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-30-previz-ruler.root-cause.json",
   "fixedInPr": 1385,
   "classCheck": {
     "kind": "matrix",
