@@ -1,5 +1,7 @@
+import type { ArchetypeMode, ModelArchetype } from '../modelArchetypes/types'
 import type { PlanAnchor, PlanReferenceBinding, PlanShot } from './storyboardPlan'
-import { openingGeneratedFramePlan } from './shotFrames'
+import { frameImagePlanFromSource, openingGeneratedFramePlan, shotFrameById, type ShotFrame } from './shotFrames'
+import { isLegacySingleKeyframeShot, resolveShotFramesForModel } from './shotFrameResolver'
 import { visualAnchorKindOfPlan } from '../visualAnchorKind'
 
 /**
@@ -117,10 +119,121 @@ export type ShotOutbound = Readonly<{
   referenceBindings: Record<string, PlanReferenceBinding[]>
 }>
 
-export function compileShotOutbound(shot: PlanShot, part: 'shot' | 'keyframe'): ShotOutbound {
-  const target = part === 'keyframe' ? (openingGeneratedFramePlan(shot) ?? undefined) : shot
-  const referenceBindings = Object.fromEntries(
-    Object.entries(target?.referenceBindings ?? {}).map(([slot, bindings]) => [slot, (Array.isArray(bindings) ? bindings : []).filter((binding) => Boolean(binding?.url?.trim()))]),
+export type CompileShotOutboundPart = 'shot' | 'keyframe' | { kind: 'frame'; frameId: string }
+
+export type CompileShotOutboundOptions = {
+  archetype?: ModelArchetype | null
+  mode?: ArchetypeMode | null
+  /** 已出图的生成画面地址表（frameId → url），供不经连边的纯出站视图与已生成多帧排序复用。 */
+  frameUrls?: Readonly<Record<string, string>>
+  /** 本次通过画布连边送进视频节点的画面编号集合，避免在节点 meta 中重复写入。 */
+  edgeFrameIds?: ReadonlySet<string>
+}
+
+function cleanBindings(source: Record<string, PlanReferenceBinding[]> | undefined): Record<string, PlanReferenceBinding[]> {
+  return Object.fromEntries(
+    Object.entries(source ?? {}).map(([slot, bindings]) => [
+      slot,
+      (Array.isArray(bindings) ? bindings : []).filter((binding) => Boolean(binding?.url?.trim())),
+    ]),
   )
-  return { prompt: target?.prompt?.trim() || shot.prompt.trim(), referenceBindings }
+}
+
+function frameResolvedBinding(
+  frame: ShotFrame,
+  frameUrls: Readonly<Record<string, string>> | undefined,
+): PlanReferenceBinding | null {
+  if (frame.source.kind === 'asset' || frame.source.kind === 'previous-tail') {
+    const url = frame.source.binding.url?.trim()
+    return url ? { ...frame.source.binding, url } : null
+  }
+  const url = frameUrls?.[frame.id]?.trim()
+  return url ? { url } : null
+}
+
+function compileTransitionPrompt(
+  shot: PlanShot,
+  basePrompt: string,
+  display: ReturnType<typeof resolveShotFramesForModel>,
+): string {
+  if (!display.supportsTransitions || display.transitionPairs.length === 0) return basePrompt
+  const transitions = shot.frameTransitions ?? []
+  const authored = display.transitionPairs.map((pair) => {
+    const hit = transitions.find((item) => item.fromFrameId === pair.fromFrameId && item.toFrameId === pair.toFrameId)
+    return hit?.prompt.trim() ?? ''
+  })
+  if (!authored.some(Boolean)) return basePrompt
+  return authored.map((line) => line || basePrompt).filter(Boolean).join('\n')
+}
+
+function compileFrameBindings(
+  baseBindings: Record<string, PlanReferenceBinding[]>,
+  display: ReturnType<typeof resolveShotFramesForModel>,
+  options: CompileShotOutboundOptions | undefined,
+): Record<string, PlanReferenceBinding[]> {
+  const includedItems = display.items.filter((item) => item.included)
+  const nextBindings: Record<string, PlanReferenceBinding[]> = { ...baseBindings }
+  const { semantics, hasNamedEndpointSlots } = display.capability
+  const hasModeEndpointSlot = Boolean(options?.mode?.slots.some((slot) => slot.kind === 'first_frame' || slot.kind === 'last_frame'))
+  const useNamedEndpoints = (semantics === 'endpoints' || semantics === 'first') && (hasNamedEndpointSlots || hasModeEndpointSlot)
+
+  if (useNamedEndpoints) {
+    const firstItem = includedItems.find((item) => item.badge === 'first')
+      ?? (includedItems.length >= 1 && includedItems[0]!.badge !== 'last' ? includedItems[0] : undefined)
+    const lastItem = includedItems.find((item) => item.badge === 'last')
+      ?? (includedItems.length >= 2 ? includedItems[includedItems.length - 1] : undefined)
+    const firstBinding = firstItem && !options?.edgeFrameIds?.has(firstItem.frame.id)
+      ? frameResolvedBinding(firstItem.frame, options?.frameUrls)
+      : null
+    const lastBinding = lastItem && !options?.edgeFrameIds?.has(lastItem.frame.id)
+      ? frameResolvedBinding(lastItem.frame, options?.frameUrls)
+      : null
+    if (firstBinding) nextBindings.first_frame = [firstBinding]
+    else if (firstItem) delete nextBindings.first_frame
+    if (lastBinding) nextBindings.last_frame = [lastBinding]
+    else if (lastItem) delete nextBindings.last_frame
+    return nextBindings
+  }
+
+  if (semantics === 'none') return nextBindings
+  const ordered: PlanReferenceBinding[] = []
+  for (const item of includedItems) {
+    if (options?.edgeFrameIds?.has(item.frame.id)) continue
+    const binding = frameResolvedBinding(item.frame, options?.frameUrls)
+    if (binding) ordered.push(binding)
+  }
+  if (ordered.length > 0) nextBindings.image_ref = ordered
+  else delete nextBindings.image_ref
+  return nextBindings
+}
+
+export function compileShotOutbound(
+  shot: PlanShot,
+  part: CompileShotOutboundPart,
+  options?: CompileShotOutboundOptions,
+): ShotOutbound {
+  if (part === 'keyframe') {
+    const target = openingGeneratedFramePlan(shot) ?? undefined
+    return { prompt: target?.prompt?.trim() || shot.prompt.trim(), referenceBindings: cleanBindings(target?.referenceBindings) }
+  }
+  if (typeof part === 'object' && part.kind === 'frame') {
+    const frame = shotFrameById(shot, part.frameId)
+    const target = frame?.source.kind === 'generate' ? frameImagePlanFromSource(frame.source) : undefined
+    return { prompt: target?.prompt?.trim() || shot.prompt.trim(), referenceBindings: cleanBindings(target?.referenceBindings) }
+  }
+
+  const basePrompt = shot.prompt.trim()
+  const baseBindings = cleanBindings(shot.referenceBindings)
+  const frames = shot.shotKind === 'image' ? [] : (shot.frames ?? [])
+
+  // 老项目（0 帧，或仅 1 张待生成首帧且调用方未要求内联 URL）：出站结果与改前一字不差。
+  if (frames.length === 0 || (isLegacySingleKeyframeShot(shot) && !options?.frameUrls?.[frames[0]!.id])) {
+    return { prompt: basePrompt, referenceBindings: baseBindings }
+  }
+
+  const display = resolveShotFramesForModel(shot, { archetype: options?.archetype, mode: options?.mode })
+  return {
+    prompt: compileTransitionPrompt(shot, basePrompt, display),
+    referenceBindings: compileFrameBindings(baseBindings, display, options),
+  }
 }

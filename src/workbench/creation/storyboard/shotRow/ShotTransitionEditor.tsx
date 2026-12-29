@@ -2,7 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NomiSelect } from '../../../../design'
 import { cn } from '../../../../utils/cn'
-import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
+import type { PlanAnchor, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import type { PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import type { NomiEditorSource } from '../../../common/useNomiRichTextEditor'
 import PromptEditor from '../../../assets/PromptEditor'
@@ -13,7 +13,7 @@ import {
 import { transitionPromptId } from './shotRowModel'
 import type { ResolvedShotFrameDisplay, ResolvedTransitionPair } from './shotFrameResolver'
 
-/** 镜头名与多帧计数头（只在有镜头名或降级计数需要交代时渲染，镜头名窄时可缩短）。 */
+/** 镜头名与多帧计数头（左列预览框已标镜号，右侧只留标题与张数，悬停说明张数与模型上限）。 */
 export function ShotHeadingBar({
   shot,
   display,
@@ -24,21 +24,29 @@ export function ShotHeadingBar({
   const { t } = useTranslation()
   const title = shot.title?.trim() ?? ''
   if (!title && !display.isDowngraded) return null
+  const countTooltip = display.capability.maxFrames !== null
+    ? display.isDowngraded
+      ? t('storyboardEditor.frames.countDowngradedTooltip', {
+        count: display.totalCount,
+        max: display.capability.maxFrames,
+        sent: display.includedCount,
+      })
+      : t('storyboardEditor.frames.countTooltip', {
+        count: display.totalCount,
+        max: display.capability.maxFrames,
+      })
+    : t('storyboardEditor.frames.countOpenTooltip', { count: display.totalCount })
   return (
     <div className="flex min-w-0 items-center gap-2" data-storyboard-shot-heading={shot.index}>
-      <div className="flex min-w-0 items-baseline gap-1.5">
-        <span className="shrink-0 text-micro font-medium tabular-nums text-nomi-ink-40">
-          {t('storyboardEditor.frames.shotCode', { code: String(shot.index).padStart(2, '0') })}
+      {title ? (
+        <span className="min-w-0 truncate text-body-sm font-medium text-nomi-ink" title={title}>
+          {title}
         </span>
-        {title ? (
-          <span className="min-w-0 truncate text-body-sm font-medium text-nomi-ink" title={title}>
-            {title}
-          </span>
-        ) : null}
-      </div>
+      ) : null}
       {display.capability.maxFrames !== null ? (
         <span
           data-storyboard-frame-count={shot.index}
+          title={countTooltip}
           className={cn(
             'shrink-0 text-micro tabular-nums',
             display.isDowngraded
@@ -51,7 +59,11 @@ export function ShotHeadingBar({
             : `${display.totalCount} / ${display.capability.maxFrames}`}
         </span>
       ) : display.totalCount > 0 ? (
-        <span data-storyboard-frame-count={shot.index} className="shrink-0 text-micro tabular-nums text-nomi-ink-40">
+        <span
+          data-storyboard-frame-count={shot.index}
+          title={countTooltip}
+          className="shrink-0 text-micro tabular-nums text-nomi-ink-40"
+        >
           {display.totalCount}
         </span>
       ) : null}
@@ -116,5 +128,41 @@ export function ShotTransitionEditor({
         className="flex-1 px-2.5 py-2 text-body-sm leading-normal [&_.ProseMirror]:min-h-[42px] [&_.ProseMirror]:max-h-[105px] [&_.ProseMirror]:overflow-y-auto"
       />
     </>
+  )
+}
+
+/** 参考已变警示行：只报事实 + 给一键补跑，绝不自动跑。 */
+export function ShotRefChangedLine({
+  shotIndex,
+  changedRefs,
+  onRerunFreshRefs,
+  actionBusy,
+}: {
+  shotIndex: number
+  changedRefs: readonly PlanAnchor[]
+  onRerunFreshRefs?: (() => void) | undefined
+  actionBusy?: boolean
+}): JSX.Element | null {
+  const { t } = useTranslation()
+  if (changedRefs.length === 0) return null
+  const firstName = changedRefs[0]!.name.trim() || t('storyboardEditor.unnamed')
+  return (
+    <div className="flex min-w-0 items-center gap-2" data-storyboard-ref-warnline={shotIndex}>
+      <span className="min-w-0 truncate text-micro text-workbench-danger">
+        {changedRefs.length > 1
+          ? t('storyboardEditor.row.refChangedLineMore', { name: firstName, count: changedRefs.length })
+          : t('storyboardEditor.row.refChangedLine', { name: firstName })}
+      </span>
+      {onRerunFreshRefs ? (
+        <button
+          type="button"
+          onClick={onRerunFreshRefs}
+          disabled={actionBusy}
+          className="h-6 shrink-0 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 text-micro text-nomi-ink-80 hover:border-nomi-ink-30 hover:text-nomi-accent"
+        >
+          {t('storyboardEditor.row.rerunFreshRefs')}
+        </button>
+      ) : null}
+    </div>
   )
 }

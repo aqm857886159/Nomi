@@ -16,6 +16,7 @@ import {
   type FrameImagePlan,
 } from '../../../../../electron/shared/storyboard/shotFrames'
 import { visualAnchorKindOfPlan } from '../../../../../electron/shared/visualAnchorKind'
+import { resolveShotFramesForModel } from './shotFrameResolver'
 import { slotAsArray } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import { firstFrameEdgeSlot } from '../../../generationCanvas/runner/referenceSlots'
 import { bindingsOf, type ReferenceBindingMap } from './shotReferenceSlots'
@@ -146,18 +147,43 @@ function missingRequiredSlotsOf(
   mode: ArchetypeMode | null | undefined,
   bindings: ReferenceBindingMap | undefined,
   credits: RequiredSlotCredits,
+  frameSlotCounts?: Readonly<Record<string, number>>,
 ): ArchetypeReferenceSlot[] {
   if (!mode) return []
   return mode.slots.filter((slot) => {
     if (slot.min < 1) return false
     const bound = bindingsOf(bindings, slot.kind).length
-    const planned = credits.plannedFirstFrame?.kind === slot.kind ? 1 : 0
+    const fromFrames = frameSlotCounts?.[slot.kind] ?? 0
+    const planned = fromFrames > 0 ? fromFrames : (credits.plannedFirstFrame?.kind === slot.kind ? 1 : 0)
     const own = slotAsArray(slot) ? bound + planned : Math.max(bound, planned)
     return own < slot.min
   })
 }
 
-/** 镜头行的那一份：绑定 = `shot.referenceBindings`，来源 = 计划首帧。锚不再单独记功——它要算，就得摆成绑定。 */
+function includedFrameSlotCredits(
+  mode: ArchetypeMode | null | undefined,
+  shot: PlanShot,
+): Record<string, number> | undefined {
+  if (!mode || shot.shotKind === 'image' || !(shot.frames && shot.frames.length > 0)) return undefined
+  const display = resolveShotFramesForModel(shot, { mode })
+  const included = display.items.filter((item) => item.included)
+  if (included.length === 0) return undefined
+  const counts: Record<string, number> = {}
+  const hasFirst = mode.slots.some((slot) => slot.kind === 'first_frame')
+  const hasLast = mode.slots.some((slot) => slot.kind === 'last_frame')
+  const hasImageRef = mode.slots.some((slot) => slot.kind === 'image_ref')
+  if (hasFirst || hasLast) {
+    const firstCount = included.some((item) => item.badge === 'first' || (item.badge !== 'last' && included.length >= 1)) ? 1 : 0
+    const lastCount = included.some((item) => item.badge === 'last') ? 1 : 0
+    if (hasFirst && firstCount > 0) counts.first_frame = firstCount
+    if (hasLast && lastCount > 0) counts.last_frame = lastCount
+  } else if (hasImageRef) {
+    counts.image_ref = included.length
+  }
+  return counts
+}
+
+/** 镜头行的那一份：绑定 = `shot.referenceBindings`，来源 = 计划首帧与已包含的多画面。锚不再单独记功——它要算，就得摆成绑定。 */
 export function missingRequiredSlots(
   mode: ArchetypeMode | null | undefined,
   shot: PlanShot,
@@ -165,7 +191,7 @@ export function missingRequiredSlots(
 ): ArchetypeReferenceSlot[] {
   return missingRequiredSlotsOf(mode, shot.referenceBindings, {
     plannedFirstFrame: plannedFirstFrameSlot(mode, shot),
-  })
+  }, includedFrameSlotCredits(mode, shot))
 }
 
 // 参考列的视图模型**不在这一层**：v6 改成「一个槽一个格」之后它由 `shotReferenceCells.ts` 拥有

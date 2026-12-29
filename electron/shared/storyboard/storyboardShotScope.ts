@@ -1,5 +1,5 @@
 import type { PlanModelChoice, PlanShot, StoryboardPlan } from './storyboardPlan'
-import { openingGeneratedFramePlan } from './shotFrames'
+import { frameImagePlanFromSource, openingGeneratedFramePlan, shotFrameById } from './shotFrames'
 import { storyboardProfileForKey } from './storyboardProfiles'
 import { ASPECT_RATIO_SEMANTIC_KEY, aspectRatioControlsOf, aspectRatioParameter, authoredRatioOf, shapeControlKey } from '../aspectRatioValue'
 import { resolveModelArchetype, variantRecordedInMeta } from '../modelArchetypes'
@@ -152,6 +152,13 @@ export function resolveShotParams(plan: StoryboardPlan, shot: PlanShot): Record<
  */
 export function resolveKeyframeParams(plan: StoryboardPlan, shot: PlanShot): Record<string, unknown> {
   const framePlan = openingGeneratedFramePlan(shot)
+  return withFilmDefaults(plan, shot, framePlan?.params, framePlan ?? {})
+}
+
+/** 任意一张生成画面携带的生成参数：自己没写画幅时跟这一镜（再跟整片默认）。 */
+export function resolveFrameParams(plan: StoryboardPlan, shot: PlanShot, frameId: string): Record<string, unknown> {
+  const frame = shotFrameById(shot, frameId)
+  const framePlan = frame?.source.kind === 'generate' ? frameImagePlanFromSource(frame.source) : null
   return withFilmDefaults(plan, shot, framePlan?.params, framePlan ?? {})
 }
 

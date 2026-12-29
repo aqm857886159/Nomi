@@ -4,7 +4,7 @@ import { deleteStoryboardRows, restoredStoryboardPlan, restoreStoryboardDeletion
 import { isCanvasTextEditingContext } from '../../generationCanvas/components/useCanvasShortcuts'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { IconMovie, IconPlayerPlay, IconX } from '@tabler/icons-react'
+import { IconMovie, IconPlayerPlay } from '@tabler/icons-react'
 import { WorkbenchButton } from '../../../design'
 import { parseNomiLocalAssetUrl } from '../../../media/nomiLocalAssetUrl'
 import { StoryboardPlanEditorFooter } from './StoryboardPlanEditorFooter'
@@ -30,7 +30,7 @@ import { isPreviewAspectRatio } from '../../preview/previewAspectRatios'
 import { planDefaultAspect } from '../../generationCanvas/agent/storyboardShotScope'
 import StoryboardAnchorZone from './anchorZone/StoryboardAnchorZone'
 import StoryboardFilmAspect from './StoryboardFilmAspect'
-import StoryboardFilmFirstFrameSwitch from './StoryboardFilmFirstFrameSwitch'
+import StoryboardFilmFirstFrameSwitch, { StoryboardAnchorFilterBar } from './StoryboardFilmFirstFrameSwitch'
 import { NodePointerReturnDock } from '../../ai/pointer/NodePointerReturnDock'
 import { requestResidentComposerFocus } from '../../ai/residentComposerFocus'
 import StoryboardShotTable from './StoryboardShotTable'
@@ -46,6 +46,7 @@ import {
 } from './exec/storyboardRowStatus'
 import {
   generateAnchorCard,
+  generateShotFrame,
   generateShotRow,
   regenerateAnchorCard,
   regenerateShotRow,
@@ -54,6 +55,7 @@ import {
   toggleNodeFrozen,
   type RowActionContext,
 } from './exec/storyboardRowActions'
+import { resolveStoryboardBatchPlanMode } from './exec/storyboardFrameActions'
 import { StoryboardRowPricesProvider } from './StoryboardRowPricesProvider'
 import { recoverNodeResult } from '../../generationCanvas/runner/recoverTaskActions'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
@@ -333,9 +335,16 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   const onGenerateRow = (runtime: StoryboardRowRuntime): void => {
     if (runtime.exec.status !== 'missing-required') void guardMaterialize([runtime], context => generateShotRow(context, runtime.shot, runtime.mode), `shot:${stableShotId(runtime.shot)}`)
   }
+  const onGenerateFrameRow = (runtime: StoryboardRowRuntime, frameId: string): void => {
+    void runAction(context => generateShotFrame(context, runtime.shot, frameId), [stableShotId(runtime.shot)], `shot:${stableShotId(runtime.shot)}:frame:${frameId}`)
+  }
+  const batchMode = resolveStoryboardBatchPlanMode(plan, designId, batch.runnable, t)
   const onRunBatch = (): void => {
     const running = batch.runnable
-    void guardMaterialize(running, context => runStoryboardBatch(context, running))
+    void guardMaterialize(
+      running,
+      context => runStoryboardBatch(context, running, batchMode.firstFramesOnly ? { firstFramesOnly: true } : undefined),
+    )
   }
   const onGenerateSelected = (selected: StoryboardRowRuntime[]): void => {
     const running = deriveStoryboardBatch(selected).runnable
@@ -519,19 +528,14 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
             }} />
             <StoryboardFilmFirstFrameSwitch plan={plan} onChange={editPlan} />
           </div>
-          {filterAnchorId ? (() => {
-            const anchor = plan.anchors.find((candidate) => candidate.id === filterAnchorId)
-            const hiddenGenerating = hiddenGeneratingCount(rows, visiblePositions)
-            return (
-              <div className="mb-2 flex items-center gap-2 rounded-nomi-sm border border-nomi-line-soft bg-nomi-ink-05 px-2.5 py-1.5 text-caption text-nomi-ink-60" data-storyboard-filter="true">
-                <span className="min-w-0 truncate">{t('storyboardEditor.filter.active', { name: anchor?.name || t('storyboardEditor.unnamed'), count: visibleRows.length })}</span>
-                {hiddenGenerating > 0 ? <span className="shrink-0 text-nomi-warning">{t('storyboardEditor.filter.hiddenGenerating', { count: hiddenGenerating })}</span> : null}
-                <button type="button" onClick={() => setFilterAnchorId(null)} aria-label={t('storyboardEditor.filter.clear')} className="ml-auto shrink-0 size-5 grid place-items-center rounded-full text-nomi-ink-40 hover:bg-nomi-ink-10 hover:text-nomi-ink-80">
-                  <IconX size={13} stroke={1.8} />
-                </button>
-              </div>
-            )
-          })() : null}
+          {filterAnchorId ? (
+            <StoryboardAnchorFilterBar
+              anchorName={plan.anchors.find((candidate) => candidate.id === filterAnchorId)?.name ?? ''}
+              visibleCount={visibleRows.length}
+              hiddenGenerating={hiddenGeneratingCount(rows, visiblePositions)}
+              onClear={() => setFilterAnchorId(null)}
+            />
+          ) : null}
           {filterAnchorId && visibleRows.length === 0 ? <div className="mb-2 text-caption text-nomi-ink-40">{t('storyboardEditor.filter.empty')}</div> : null}
           <div className="flex flex-col gap-2">
             {writing && plan.shots.length === 0 ? null : <StoryboardShotTable
@@ -551,6 +555,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
               onStoryboardShotSelect={onStoryboardShotSelect}
               onAgentHandoff={onAgentHandoff}
               onGenerateRow={onGenerateRow}
+              onGenerateFrameRow={onGenerateFrameRow}
               onGenerateSelected={onGenerateSelected}
               onRegenerateRow={onRegenerateRow}
               onRecoverRow={onRecoverRow}
@@ -594,6 +599,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
         onGenerate={onRunBatch}
         busy={busy}
         runnableCount={batch.runnable.length}
+        generateLabel={batchMode.generateLabel}
       />
       {/* 只占中间那一行：「回到对话」浮在镜头上面，不压底栏。 */}
       <NodePointerReturnDock surface="storyboard" className="row-start-2 row-end-3" />

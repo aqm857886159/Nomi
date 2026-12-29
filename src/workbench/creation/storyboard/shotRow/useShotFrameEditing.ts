@@ -12,6 +12,7 @@ import {
   setShotEndpointChoice,
   shotFrameById,
 } from '../../../../../electron/shared/storyboard/shotFrames'
+import type { ShotFrameExecState } from '../exec/storyboardRowStatus'
 import { resolveShotFrameDisplay, resolveTemporalFrameCapability } from './shotFrameResolver'
 
 /**
@@ -25,10 +26,11 @@ export function useShotFrameEditing(input: {
   mode: ArchetypeMode | null
   modelOption: ModelOption | null | undefined
   frameImageUrls?: Readonly<Record<string, string>>
+  frameStates?: Readonly<Record<string, ShotFrameExecState>>
   keyframeResultUrl?: string
   onUpdate: (edit: PlanShotEdit) => PlanShot | null
 }) {
-  const { shot, isImageShot, archetype, mode, modelOption, frameImageUrls, keyframeResultUrl, onUpdate } = input
+  const { shot, isImageShot, archetype, mode, modelOption, frameImageUrls, frameStates, keyframeResultUrl, onUpdate } = input
 
   const [activeTarget, setActiveTarget] = React.useState<{ kind: 'video' } | { kind: 'frame'; frameId: string }>({ kind: 'video' })
   const [pickingPair, setPickingPair] = React.useState<string[] | null>(null)
@@ -49,10 +51,15 @@ export function useShotFrameEditing(input: {
   )
   const mergedFrameImageUrls = React.useMemo(() => {
     const base: Record<string, string> = { ...(frameImageUrls ?? {}) }
+    if (frameStates) {
+      for (const [id, state] of Object.entries(frameStates)) {
+        if (state.resultUrl && !base[id]) base[id] = state.resultUrl
+      }
+    }
     const opening = openingGeneratedFrame(shot)
     if (opening && keyframeResultUrl && !base[opening.id]) base[opening.id] = keyframeResultUrl
     return base
-  }, [frameImageUrls, shot, keyframeResultUrl])
+  }, [frameImageUrls, frameStates, shot, keyframeResultUrl])
 
   const activeTransition = React.useMemo(() => {
     if (!frameDisplay.supportsTransitions || !frameDisplay.transitionPairs.length) return null

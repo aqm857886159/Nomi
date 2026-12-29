@@ -1,5 +1,6 @@
 import React from 'react'
 import type { LabState } from '../../labScreen'
+import { labExec } from '../../storyboard/storyboardFixtures'
 import {
   buildFiveFrameShot,
   buildOneFrameShot,
@@ -109,5 +110,65 @@ export const STORYBOARD_FRAMES_01_STATES: readonly LabState[] = [
     source: SOURCE,
     coverage: 'shell',
     render: () => <SixShotTableStage width={700} />,
+  },
+  {
+    id: 'sf-09-generating-frame-3',
+    name: '正在出第 3 张（原格显示加载进度，其余画面不动）',
+    source: SOURCE,
+    coverage: 'shell',
+    render: () => {
+      const { frameImageUrls } = buildFiveFrameShot('zh', 'flux', { missingIndexes: [3] })
+      return (
+        <InteractiveShotRowStage
+          initialShot={(lang) => buildFiveFrameShot(lang, 'flux', { missingIndexes: [3] }).shot}
+          frameImageUrls={frameImageUrls}
+          autoClickSelector="[data-shot-frame-item='frame-3']"
+          exec={() => labExec({
+            status: 'generating',
+            progressPercent: 45,
+            frameStates: {
+              'frame-1': { status: 'done', nodeId: 'n1', resultUrl: frameImageUrls['frame-1'] ?? null, progressPercent: null, errorMessage: null },
+              'frame-2': { status: 'done', nodeId: 'n2', resultUrl: frameImageUrls['frame-2'] ?? null, progressPercent: null, errorMessage: null },
+              'frame-3': { status: 'generating', nodeId: 'n3', resultUrl: null, progressPercent: 45, errorMessage: null },
+              'frame-4': { status: 'done', nodeId: 'n4', resultUrl: frameImageUrls['frame-4'] ?? null, progressPercent: null, errorMessage: null },
+              'frame-5': { status: 'done', nodeId: 'n5', resultUrl: frameImageUrls['frame-5'] ?? null, progressPercent: null, errorMessage: null },
+            },
+          })}
+        />
+      )
+    },
+  },
+  {
+    id: 'sf-10-failed-frame-3',
+    name: '第 3 张失败（原格红边 + 写清原因 + 只重试这一张）',
+    source: SOURCE,
+    coverage: 'shell',
+    render: () => {
+      const { frameImageUrls } = buildFiveFrameShot('zh', 'flux', { missingIndexes: [3] })
+      return (
+        <InteractiveShotRowStage
+          initialShot={(lang) => buildFiveFrameShot(lang, 'flux', { missingIndexes: [3] }).shot}
+          frameImageUrls={frameImageUrls}
+          autoClickSelector="[data-shot-frame-item='frame-3']"
+          exec={(lang) => labExec({
+            status: 'failed',
+            errorMessage: lang === 'en' ? 'Image service timed out' : '图片服务响应超时',
+            frameStates: {
+              'frame-1': { status: 'done', nodeId: 'n1', resultUrl: frameImageUrls['frame-1'] ?? null, progressPercent: null, errorMessage: null },
+              'frame-2': { status: 'done', nodeId: 'n2', resultUrl: frameImageUrls['frame-2'] ?? null, progressPercent: null, errorMessage: null },
+              'frame-3': {
+                status: 'failed',
+                nodeId: 'n3',
+                resultUrl: null,
+                progressPercent: null,
+                errorMessage: lang === 'en' ? 'Image service timed out' : '图片服务响应超时',
+              },
+              'frame-4': { status: 'done', nodeId: 'n4', resultUrl: frameImageUrls['frame-4'] ?? null, progressPercent: null, errorMessage: null },
+              'frame-5': { status: 'done', nodeId: 'n5', resultUrl: frameImageUrls['frame-5'] ?? null, progressPercent: null, errorMessage: null },
+            },
+          })}
+        />
+      )
+    },
   },
 ]

@@ -128,7 +128,7 @@ function ShotRowWithMention({
   )
 }
 
-export default function StoryboardShotTable({ pendingActions, plan, planSource, projectId, rows, anchorCards, imageModelOptions, videoModelOptions, emptyPromptShots, durationWarnings, onChange, onStoryboardShotSelect, onGenerateRow, onGenerateSelected, onRegenerateRow, onRecoverRow, onToggleFrozenRow, onOpenPreviewRow, onLocateInCanvasRow, onRerunFreshRefsRow, onDeleteSelected, filterAnchorId, variantsByShotId, adoptedVariantByShotId, outputTagByShotId, onAgentHandoff, onPlayGroup, reservedShotIds, onAdoptVariant: props_onAdoptVariant, onDeleteVariant: props_onDeleteVariant, appendRevealRef, scrollRef }: Props): JSX.Element {
+export default function StoryboardShotTable({ pendingActions, plan, planSource, projectId, rows, anchorCards, imageModelOptions, videoModelOptions, emptyPromptShots, durationWarnings, onChange, onStoryboardShotSelect, onGenerateRow, onGenerateFrameRow, onGenerateSelected, onRegenerateRow, onRecoverRow, onToggleFrozenRow, onOpenPreviewRow, onLocateInCanvasRow, onRerunFreshRefsRow, onDeleteSelected, filterAnchorId, variantsByShotId, adoptedVariantByShotId, outputTagByShotId, onAgentHandoff, onPlayGroup, reservedShotIds, onAdoptVariant: props_onAdoptVariant, onDeleteVariant: props_onDeleteVariant, appendRevealRef, scrollRef }: Props): JSX.Element {
   const { t } = useTranslation()
   const orderedVendorKeys = useVendorPreferenceOrder()
   const imageDefault = useStoryboardDefaultModel('image', imageModelOptions, orderedVendorKeys)
@@ -513,6 +513,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
       durationWarning: durationWarnings?.get(shotKey),
       exec: runtime?.exec,
       onGenerate: runtime ? () => onGenerateRow(runtime) : undefined,
+      onGenerateFrame: runtime && onGenerateFrameRow ? (frameId: string) => onGenerateFrameRow(runtime, frameId) : undefined,
       onRegenerate: runtime ? () => onRegenerateRow(runtime) : undefined,
       onRecover: runtime && onRecoverRow ? () => onRecoverRow(runtime) : undefined,
       onToggleFrozen: runtime ? () => onToggleFrozenRow(runtime) : undefined,

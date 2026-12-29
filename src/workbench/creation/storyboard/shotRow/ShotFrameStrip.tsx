@@ -1,34 +1,44 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
+  IconAlertTriangle,
   IconChevronLeft,
   IconChevronRight,
   IconPlus,
   IconRefresh,
   IconVideo,
 } from '../../../../vendor/tablerIcons'
-import { WorkbenchButton, WorkbenchIconButton, WorkbenchMenu, type WorkbenchMenuNode } from '../../../../design'
+import { NomiLoadingMark, WorkbenchButton, WorkbenchIconButton, WorkbenchMenu, type WorkbenchMenuNode } from '../../../../design'
 import { shouldReduceMotion } from '../../../../design/motion'
 import { cn } from '../../../../utils/cn'
+import type { ShotFrameExecState } from '../exec/storyboardRowStatus'
+import type { FrameMediaBox } from './shotFrameGeometry'
 import { useStoryboardRowDensity } from './storyboardRowDensity'
 import type { ResolvedShotFrameDisplay, ResolvedShotFrameItem } from './shotFrameResolver'
 
 /**
  * 镜头行的单行画面条：缩略图区 + 行尾常驻「视频」「+ 画面」。
  *
- * - 0–5 张时缩略图区贴内容生长，「视频」「+ 画面」紧跟在最后一张后面；
- * - 张数多（10 / 20 张）时只有缩略图区横滚，行尾两颗按钮永远留在同一行可见；
- * - 颜色、边框、按钮全走 Nomi 现有黑白墨纸语义 token（浅/深自动翻转），不用样张里的蓝色；
- * - 「这次不发」只印在被排除的那张缩略图上（图微暗、字全对比度、无删除线、无额外解释句）。
+ * - 缩略图宽 96px（行宽不到 700 时 72px），高按整片画幅定，横竖版均 `object-contain` 不裁图；
+ * - 视口留 4px 内边距（`p-1`）并按整张对齐（`snap-x snap-mandatory scroll-pl-1`），选中外圈不被切边、停驻不露半张；
+ * - 张数多（> 5）时显细滚动条，只有缩略图区横滚，行尾「视频」「+ 画面」永远留在同一行可见；
+ * - 「视频」选中态走分段控件浅底深字，黑底白字仅留给花钱的「生成」按钮；
+ * - 「这次不发」完整不省略；正在生成 / 失败的帧停在原格标出进度或红边。
  */
+
+const STRIP_GAP_PX = 6
 
 type Props = {
   shotIndex: number
   display: ResolvedShotFrameDisplay
+  /** 整片画幅盒子，用于推导不裁图的缩略图高度。 */
+  frameBox: FrameMediaBox
   /** 当前编辑目标：`'video'` 或某张画面的稳定 ID。 */
   activeTarget: { kind: 'video' } | { kind: 'frame'; frameId: string }
   /** 画布节点已采用的生成帧图片 URL（键 = `frame.id`）。 */
   frameImageUrls?: Readonly<Record<string, string>>
+  /** 每张画面各自的执行态（生成中/失败停在原格）。 */
+  frameStates?: Readonly<Record<string, ShotFrameExecState>>
   /** 该镜是否存在可恢复的旧首帧草稿。 */
   hasInactiveDraft: boolean
   /** 正在「更换首尾」选两张时的临时已选帧 ID 列表（null = 正常编辑态）。 */
@@ -44,19 +54,29 @@ type Props = {
 function thumbnailUrlOf(
   item: ResolvedShotFrameItem,
   frameImageUrls?: Readonly<Record<string, string>>,
+  frameState?: ShotFrameExecState,
 ): string | null {
   const { frame } = item
   if (frame.source.kind === 'asset' || frame.source.kind === 'previous-tail') {
     return frame.source.binding.url || null
   }
-  return frameImageUrls?.[frame.id] ?? null
+  return frameState?.resultUrl ?? frameImageUrls?.[frame.id] ?? null
+}
+
+function thumbDimensions(frameBox: FrameMediaBox, compact: boolean): { width: number; height: number } {
+  const width = compact ? 72 : 96
+  const ratio = frameBox.width > 0 ? frameBox.height / frameBox.width : 9 / 16
+  const height = Math.round(Math.max(48, Math.min(120, width * ratio)))
+  return { width, height }
 }
 
 export default function ShotFrameStrip({
   shotIndex,
   display,
+  frameBox,
   activeTarget,
   frameImageUrls,
+  frameStates,
   hasInactiveDraft,
   pickingPair,
   onSelectVideo,
@@ -69,6 +89,7 @@ export default function ShotFrameStrip({
   const { t } = useTranslation()
   const density = useStoryboardRowDensity()
   const compactThumb = density !== 'wide'
+  const { width: thumbWidth, height: thumbHeight } = thumbDimensions(frameBox, compactThumb)
   const viewportRef = React.useRef<HTMLDivElement | null>(null)
   const itemRefs = React.useRef<Map<string, HTMLButtonElement>>(new Map())
   const videoBtnRef = React.useRef<HTMLButtonElement | null>(null)
@@ -77,7 +98,6 @@ export default function ShotFrameStrip({
   const [overFrameId, setOverFrameId] = React.useState<string | null>(null)
   const pendingFocusIdRef = React.useRef<string | null>(null)
 
-  // 键盘调序或新增帧后，按稳定帧 ID 保持焦点并滚进视野。
   React.useLayoutEffect(() => {
     const targetId = pendingFocusIdRef.current
     if (!targetId) return
@@ -91,7 +111,6 @@ export default function ShotFrameStrip({
     }
   }, [display.items])
 
-  // 选中帧变化时确保它在缩略图视口里看得见。
   React.useEffect(() => {
     if (activeTarget.kind !== 'frame') return
     const button = itemRefs.current.get(activeTarget.frameId)
@@ -100,18 +119,22 @@ export default function ShotFrameStrip({
     }
   }, [activeTarget])
 
+  // 每次滚动都按整张步进并落在整张边界上，不露半张。
   const scrollByStep = (direction: -1 | 1): void => {
     const el = viewportRef.current
     if (!el) return
-    const step = 220
-    if (typeof el.scrollBy === 'function') {
-      el.scrollBy({ left: direction * step, behavior: shouldReduceMotion() ? 'auto' : 'smooth' })
+    const pitch = thumbWidth + STRIP_GAP_PX
+    const currentIndex = Math.round(el.scrollLeft / pitch)
+    const nextIndex = Math.max(0, Math.min(display.items.length - 1, currentIndex + direction * 3))
+    const targetLeft = nextIndex * pitch
+    if (typeof el.scrollTo === 'function') {
+      el.scrollTo({ left: targetLeft, behavior: shouldReduceMotion() ? 'auto' : 'smooth' })
     } else {
-      el.scrollLeft += direction * step
+      el.scrollLeft = targetLeft
     }
   }
 
-  const showScrollArrows = display.totalCount > 5
+  const showScrollChrome = display.totalCount > 5
   const isVideoActive = activeTarget.kind === 'video'
 
   const addDisabledReason = display.isAtCapacity
@@ -120,7 +143,6 @@ export default function ShotFrameStrip({
       : t('storyboardEditor.frames.addDisabledMax', { max: display.capability.maxFrames ?? 0 })
     : undefined
 
-  // 更换首尾时的临时角标推导（按镜内先后顺序确定首/尾，未满 2 张时标选中序）。
   const pairDraftBadgeOf = (frameId: string): 'first' | 'last' | 'picked' | null => {
     if (!pickingPair || !pickingPair.includes(frameId)) return null
     if (pickingPair.length < 2) return 'picked'
@@ -131,7 +153,6 @@ export default function ShotFrameStrip({
     return frameId === firstId ? 'first' : 'last'
   }
 
-  // 一条键盘焦点路径：所有缩略图 → 视频 → + 画面。
   const focusStripIndex = (targetIndex: number): void => {
     const focusables: HTMLButtonElement[] = []
     for (const item of display.items) {
@@ -216,7 +237,7 @@ export default function ShotFrameStrip({
     >
       {display.items.length > 0 ? (
         <div className="flex min-w-0 flex-initial items-center gap-1">
-          {showScrollArrows ? (
+          {showScrollChrome ? (
             <WorkbenchIconButton
               size="sm"
               iconTier="corner"
@@ -231,11 +252,19 @@ export default function ShotFrameStrip({
           <div
             ref={viewportRef}
             data-shot-frame-viewport="true"
-            className="flex min-w-0 flex-initial items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className={cn(
+              'flex min-w-0 flex-initial snap-x snap-mandatory scroll-pl-1 items-center gap-1.5 overflow-x-auto p-1',
+              showScrollChrome
+                ? 'pb-1.5 [scrollbar-width:thin] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-nomi-ink-20 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-track]:bg-nomi-ink-05'
+                : '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+            )}
           >
             {display.items.map((item, index) => {
               const { frame, position, badge } = item
-              const thumbUrl = thumbnailUrlOf(item, frameImageUrls)
+              const frameState = frameStates?.[frame.id]
+              const isGenerating = frameState?.status === 'generating'
+              const isFailed = frameState?.status === 'failed'
+              const thumbUrl = thumbnailUrlOf(item, frameImageUrls, frameState)
               const isSelected = activeTarget.kind === 'frame' && activeTarget.frameId === frame.id
               const pairBadge = pairDraftBadgeOf(frame.id)
               const isDragTarget = overFrameId === frame.id && draggedFrameId !== null && draggedFrameId !== frame.id
@@ -265,6 +294,8 @@ export default function ShotFrameStrip({
                   data-shot-frame-item={frame.id}
                   data-shot-frame-position={position}
                   data-shot-frame-badge={effectiveBadge ?? 'none'}
+                  data-shot-frame-status={frameState?.status ?? (thumbUrl ? 'done' : 'idle')}
+                  style={{ width: thumbWidth, height: thumbHeight }}
                   onClick={(event) => {
                     event.stopPropagation()
                     if (pickingPair) onTogglePairPick(frame.id)
@@ -295,9 +326,9 @@ export default function ShotFrameStrip({
                     setOverFrameId(null)
                   }}
                   className={cn(
-                    'relative shrink-0 overflow-hidden rounded-nomi-sm p-0 font-normal',
-                    compactThumb ? 'h-8 w-12' : 'h-9 w-14',
+                    'relative shrink-0 snap-start overflow-hidden rounded-nomi-sm p-0 font-normal',
                     thumbUrl ? 'border-nomi-line bg-nomi-ink-10' : 'border-dashed border-nomi-line bg-nomi-ink-05',
+                    isFailed && 'border-workbench-danger bg-workbench-danger-soft/30',
                     (isSelected && !pickingPair) && 'border-nomi-ink ring-2 ring-nomi-ink ring-offset-1 ring-offset-nomi-paper',
                     pairBadge !== null && 'border-nomi-ink ring-2 ring-nomi-ink ring-offset-1 ring-offset-nomi-paper',
                     isDragTarget && 'ring-2 ring-nomi-ink-60',
@@ -308,8 +339,9 @@ export default function ShotFrameStrip({
                       src={thumbUrl}
                       alt=""
                       className={cn(
-                        'pointer-events-none h-full w-full object-cover',
+                        'pointer-events-none h-full w-full object-contain',
                         !pickingPair && badge === 'excluded' && 'opacity-45',
+                        isGenerating && 'opacity-40',
                       )}
                     />
                   ) : null}
@@ -324,19 +356,36 @@ export default function ShotFrameStrip({
                     {position}
                   </span>
 
-                  {/* 右下角单枚角标：首帧 / 尾帧 / 这次不发 / 待补 */}
-                  {badgeText ? (
+                  {/* 正在生成态：停在原格，用设计系统统一的加载标记 */}
+                  {isGenerating ? (
+                    <span
+                      data-shot-frame-generating={frame.id}
+                      className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-nomi-paper/65 text-nomi-ink"
+                    >
+                      <NomiLoadingMark size={14} label={t('storyboardEditor.frames.generating')} />
+                      <span className="text-micro font-medium tabular-nums leading-none">
+                        {typeof frameState.progressPercent === 'number'
+                          ? `${Math.round(frameState.progressPercent)}%`
+                          : t('storyboardEditor.frames.generating')}
+                      </span>
+                    </span>
+                  ) : isFailed ? (
+                    <span
+                      data-shot-frame-failed={frame.id}
+                      className="pointer-events-none absolute bottom-0.5 right-0.5 inline-flex items-center gap-0.5 whitespace-nowrap rounded-nomi-sm bg-workbench-danger px-1 py-px text-micro font-medium leading-tight text-nomi-paper"
+                    >
+                      <IconAlertTriangle className="size-2.5 shrink-0" aria-hidden />
+                      {t('storyboardEditor.frames.failed')}
+                    </span>
+                  ) : badgeText ? (
                     <span
                       data-shot-frame-badge-label={effectiveBadge ?? undefined}
-                      className={cn(
-                        'pointer-events-none absolute bottom-0.5 right-0.5 max-w-[calc(100%-4px)] truncate rounded-nomi-sm px-1 text-micro font-medium leading-tight',
-                        'bg-nomi-ink/85 text-nomi-paper',
-                      )}
+                      className="pointer-events-none absolute bottom-0.5 right-0.5 whitespace-nowrap rounded-nomi-sm bg-nomi-ink/85 px-1 text-micro font-medium leading-tight text-nomi-paper"
                     >
                       {badgeText}
                     </span>
                   ) : !thumbUrl ? (
-                    <span className="pointer-events-none absolute bottom-0.5 right-1 text-micro leading-tight text-nomi-ink-60">
+                    <span className="pointer-events-none absolute bottom-0.5 right-1 whitespace-nowrap text-micro leading-tight text-nomi-ink-60">
                       {t('storyboardEditor.frames.badgeNeeded')}
                     </span>
                   ) : null}
@@ -345,7 +394,7 @@ export default function ShotFrameStrip({
             })}
           </div>
 
-          {showScrollArrows ? (
+          {showScrollChrome ? (
             <WorkbenchIconButton
               size="sm"
               iconTier="corner"
@@ -359,18 +408,23 @@ export default function ShotFrameStrip({
         </div>
       ) : null}
 
-      {/* 行尾两颗控件常驻可见，按钮文字永不截断 */}
+      {/* 行尾两颗控件常驻可见，按钮文字永不截断；「视频」选中态走分段控件浅底深字（黑底只留给花钱的「生成」） */}
       <div className="flex shrink-0 items-center gap-1.5">
         <WorkbenchButton
           ref={videoBtnRef}
           size="xs"
           iconTier="corner"
-          variant={isVideoActive ? 'primary' : 'default'}
+          variant="default"
           aria-pressed={isVideoActive}
           data-shot-frame-video="true"
           onClick={onSelectVideo}
           onKeyDown={(event) => handleStripKeyDown(event, display.items.length)}
-          className="h-7 shrink-0 px-2 text-caption"
+          className={cn(
+            'h-7 shrink-0 px-2 text-caption',
+            isVideoActive
+              ? 'border-nomi-ink-30 bg-nomi-ink-10 font-semibold text-nomi-ink shadow-nomi-sm'
+              : 'border-nomi-line bg-nomi-paper text-nomi-ink-60 hover:text-nomi-ink',
+          )}
         >
           <IconVideo aria-hidden />
           {t('storyboardEditor.frames.video')}
@@ -382,6 +436,10 @@ export default function ShotFrameStrip({
             trigger={addTriggerButton}
             items={addMenuItems}
           />
+        ) : display.isAtCapacity ? (
+          <span className="inline-flex shrink-0" title={addDisabledReason}>
+            {addTriggerButton}
+          </span>
         ) : addTriggerButton}
       </div>
     </div>

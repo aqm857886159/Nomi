@@ -1,10 +1,12 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/react'
+import { IconAlertTriangle } from '../../../../vendor/tablerIcons'
+import { ICON_TIERS } from '../../../../design'
 import type { ModelOption } from '../../../../config/models'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import type { PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
-import type { ShotRowExec } from '../exec/storyboardRowStatus'
+import type { ShotFrameExecState, ShotRowExec } from '../exec/storyboardRowStatus'
 import type { NomiEditorSource } from '../../../common/useNomiRichTextEditor'
 import type { useShotMentionSource } from './useShotMentionSource'
 import {
@@ -39,6 +41,7 @@ type Props = {
   aspect: string
   projectId?: string | null
   exec?: ShotRowExec | undefined
+  frameState?: ShotFrameExecState | undefined
   imageModelOptions: readonly ModelOption[]
   defaultImageModel?: Parameters<typeof resolveKeyframeModel>[1]
   keyframeMention?: ReturnType<typeof useShotMentionSource>
@@ -60,9 +63,9 @@ export default function ShotActiveFrameEditor({
   frame,
   frameIndex,
   frameCount,
-  aspect,
   projectId = null,
   exec,
+  frameState,
   imageModelOptions,
   defaultImageModel,
   keyframeMention,
@@ -158,11 +161,21 @@ export default function ShotActiveFrameEditor({
           </div>
         </div>
       )}
+      {frameState?.status === 'failed' && frameState.errorMessage ? (
+        <div
+          role="alert"
+          data-shot-frame-error={frame.id}
+          className="flex items-center gap-1.5 border-t border-workbench-danger/25 bg-workbench-danger-soft/40 px-2.5 py-1.5 text-micro text-workbench-danger"
+        >
+          <IconAlertTriangle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="shrink-0" aria-hidden />
+          <span className="min-w-0 flex-1 break-words">{frameState.errorMessage}</span>
+        </div>
+      ) : null}
+
       <ShotFrameEditorBar
         frame={frame}
         frameIndex={frameIndex}
         frameCount={frameCount}
-        aspect={aspect}
         projectId={projectId}
         imageModelOptions={imageModelOptions}
         defaultImageModel={defaultImageModel}
@@ -204,7 +217,8 @@ export default function ShotActiveFrameEditor({
         onMoveRight={onMoveRight}
         onDeleteFrame={onDeleteFrame}
         onGenerateImage={onGenerateImage}
-        generating={generating}
+        generating={generating || frameState?.status === 'generating'}
+        failed={frameState?.status === 'failed'}
       />
     </>
   )

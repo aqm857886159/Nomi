@@ -18,6 +18,7 @@ import {
   shotFrameById,
   shotFrameTransitionPrompt,
 } from '../../../../electron/shared/storyboard/shotFrames'
+import type { ShotRowExec } from '../../../workbench/creation/storyboard/exec/storyboardRowStatus'
 import { labExec, NOOP } from '../storyboard/storyboardFixtures'
 import {
   buildSixShotBatch,
@@ -39,12 +40,21 @@ function wrapLocale(lang: LabLang, node: JSX.Element): JSX.Element {
   return lang === 'en' ? <LabLocaleGate locale="en">{node}</LabLocaleGate> : node
 }
 
-/** 把 20 张缩略图视口滚到末尾（#16–#20），外层页面不动。 */
+/** 把 20 张缩略图视口滚到末尾且停在整张边界上（绝不切出半张），外层页面不动。 */
 export function ScrollStripToEnd({ children }: { children: React.ReactNode }): JSX.Element {
   const ref = React.useRef<HTMLDivElement | null>(null)
   React.useLayoutEffect(() => {
     const viewport = ref.current?.querySelector<HTMLElement>('[data-shot-frame-viewport="true"]')
-    if (viewport) viewport.scrollLeft = viewport.scrollWidth
+    if (!viewport) return
+    const items = Array.from(viewport.querySelectorAll<HTMLElement>('[data-shot-frame-item]'))
+    const last = items.at(-1)
+    if (!last || viewport.clientWidth <= 0) {
+      viewport.scrollLeft = viewport.scrollWidth
+      return
+    }
+    const rightEdge = last.offsetLeft + last.offsetWidth + 4
+    const firstFitting = items.find((item) => rightEdge - (item.offsetLeft - 4) <= viewport.clientWidth)
+    viewport.scrollLeft = firstFitting ? Math.max(0, firstFitting.offsetLeft - 4) : viewport.scrollWidth
   }, [])
   return <div ref={ref}>{children}</div>
 }
@@ -53,12 +63,14 @@ export function ScrollStripToEnd({ children }: { children: React.ReactNode }): J
 export function InteractiveShotRowStage({
   initialShot,
   frameImageUrls = {},
+  exec,
   width = FRAMES_STAGE_WIDTH,
   autoClickSelector,
   scrollStripToEnd = false,
 }: {
   initialShot: (lang: LabLang) => PlanShot
   frameImageUrls?: Record<string, string>
+  exec?: (lang: LabLang) => ShotRowExec
   width?: number
   autoClickSelector?: string
   scrollStripToEnd?: boolean
@@ -129,11 +141,12 @@ export function InteractiveShotRowStage({
           url: STILL_DOOR,
           name: lang === 'en' ? 'Previous shot last frame' : '上一镜尾帧',
         }}
-        exec={labExec()}
+        exec={exec ? exec(lang) : labExec()}
         aspect={effectiveShotAspect(plan, shot)}
         frameBox={frameMediaBox('16:9')}
         onChangeAspect={NOOP}
         onGenerate={NOOP}
+        onGenerateFrame={NOOP}
         onUpdate={onUpdate}
         onRemove={NOOP}
       />

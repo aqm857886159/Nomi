@@ -1,6 +1,6 @@
 import { resolveStoryboardImageDefault } from '../../../generationCanvas/agent/availableModels'
 import { assertKeyframeReferenceBindings } from '../shotRow/shotReferenceSlots'
-import { keyframeNodeModel, resolveKeyframeModel } from '../shotRow/shotRowModel'
+import { keyframeNodeModel, resolveFrameModel, resolveKeyframeModel } from '../shotRow/shotRowModel'
 import { canvasOpenRuns } from '../../../api/taskApi'
 import { isProjectExecutionContextCurrent, withProjectAction, type ProjectExecutionContext } from '../../../project/projectCanvasReadSurface'
 import { reportCanvasFeedback } from '../../../generationCanvas/components/canvasFeedback'
@@ -16,9 +16,11 @@ import type { IgnoredAnchor } from '../../../generationCanvas/agent/storyboardAn
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes/types'
 import type { PlanAnchor, PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
-import { hasOpeningGeneratedFrame, openingGeneratedFramePlan } from '../../../../../electron/shared/storyboard/shotFrames'
-import { anchorCarriesOwnMaterial, isVisualAnchor } from '../../../generationCanvas/agent/storyboardPromptCompiler'
-import { stableShotId, type PlanCreateNodesArgs } from '../../../generationCanvas/agent/storyboardPlan'
+import { hasOpeningGeneratedFrame, openingGeneratedFrame, openingGeneratedFramePlan } from '../../../../../electron/shared/storyboard/shotFrames'
+import { anchorCarriesOwnMaterial, isVisualAnchor, type CompileShotOutboundPart } from '../../../generationCanvas/agent/storyboardPromptCompiler'
+import { shotFrameClientId, stableShotId, type PlanCreateNodesArgs } from '../../../generationCanvas/agent/storyboardPlan'
+import { buildStoryboardBatchPlanRows, collectPendingFrameRuns, materializeOpeningFrameOnly, rowsNeedingOpeningFrame } from './storyboardFrameActions'
+export { generateShotFrame } from './storyboardFrameActions'
 import { applyCanvasToolCall } from '../../../generationCanvas/agent/applyCanvasToolCall'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { hasSelectableCanvasScope, hasUsableResult, noRunSinceAsk, planCanvasGenerationScope, runAtAsk, storyboardAnchorScopeItem, type RunAtAsk } from '../../../generationCanvas/runner/generationScopeFacts'
@@ -39,8 +41,6 @@ import {
   existingRowBindings,
   lazyModelEntryIndex,
   liveModelEntryIndex,
-  rowMadeWith,
-  rowUnsendable,
   shotRowArgs,
   shotRowDrafts,
   shotRowId,
@@ -55,7 +55,6 @@ import type { StoryboardRowRuntime } from './storyboardRowStatus'
 import { missingRequiredSlots } from '../shotRow/shotRowModel'
 import { confirmStoryboardPlanBatch, planRowTicked, settlePlanRows } from '../../../generationCanvas/spend/spendConfirm'
 import type { PriceCandidate } from '../../../generationCanvas/spend/useNodePricePreview'
-import type { PlanRow } from '../../../shared/PlanRows'
 
 /**
  * 分镜表的**执行动作层**（v5 B）：行内/批量生成 = 按需 materialize（没建过的节点此刻建）+
@@ -115,17 +114,32 @@ async function finishMaterializedShotRow(
   ctx: RowActionContext,
   prepared: PreparedShotRow,
   preserveExisting: boolean,
-): Promise<{ shotNodeId: string; keyframeNodeId: string | null; ignoredAnchors: IgnoredAnchor[] }> {
+): Promise<{ shotNodeId: string; keyframeNodeId: string | null; frameNodeIds: Record<string, string>; ignoredAnchors: IgnoredAnchor[] }> {
   const { shot } = prepared
   const clientIdToNodeId = await applyCreate(prepared.args, ctx.gesture, ctx.assertCurrent)
   const shotNodeId = prepared.existing.shotNode?.id ?? clientIdToNodeId[stableShotId(shot)]
   if (!shotNodeId) throw new Error('materialize failed: shot node missing')
-  const keyframeNodeId = prepared.existing.keyframeNode?.id
+  const frameNodeIds: Record<string, string> = {}
+  for (const frameId of prepared.includedFrameIds) {
+    const id = prepared.existing.frameNodes[frameId]?.id ?? clientIdToNodeId[shotFrameClientId(shot, frameId)]
+    if (id) frameNodeIds[frameId] = id
+  }
+  const openingId = openingGeneratedFrame(shot)?.id
+  const keyframeNodeId = (openingId ? frameNodeIds[openingId] : undefined)
+    ?? prepared.existing.keyframeNode?.id
     ?? (prepared.keyframeEnabled ? clientIdToNodeId[`${stableShotId(shot)}-keyframe`] ?? null : null)
+  const edgeFrameIds = new Set(Object.keys(frameNodeIds))
   const created = canvasState().nodes.find((node) => node.id === shotNodeId)
-  if (created && (!preserveExisting || !prepared.existing.shotNode)) await syncShotNodeWithRow(ctx, shot, created, 'shot', prepared.mode)
-  if (prepared.existing.keyframeNode && !preserveExisting && !hasUsableResult(prepared.existing.keyframeNode)) await syncShotNodeWithRow(ctx, shot, prepared.existing.keyframeNode, 'keyframe', resolveKeyframeModel(shot, keyframeNodeModel(prepared.existing.keyframeNode)).mode)
-  return { shotNodeId, keyframeNodeId, ignoredAnchors: prepared.ignoredAnchors }
+  if (created && (!preserveExisting || !prepared.existing.shotNode)) {
+    await syncShotNodeWithRow(ctx, shot, created, 'shot', prepared.mode, edgeFrameIds.size > 0 ? edgeFrameIds : undefined)
+  }
+  for (const frameId of prepared.includedFrameIds) {
+    const existingFrame = prepared.existing.frameNodes[frameId]
+    if (existingFrame && !preserveExisting && !hasUsableResult(existingFrame)) {
+      await syncShotNodeWithRow(ctx, shot, existingFrame, { kind: 'frame', frameId }, resolveFrameModel(shot, frameId, keyframeNodeModel(existingFrame)).mode)
+    }
+  }
+  return { shotNodeId, keyframeNodeId, frameNodeIds, ignoredAnchors: prepared.ignoredAnchors }
 }
 
 // ── 行编辑写回节点（跑之前的唯一收口）──
@@ -154,9 +168,20 @@ async function writeBackToNode(ctx: RowActionContext, nodeId: string, project: N
   else write()
 }
 
-function syncShotNodeWithRow(ctx: RowActionContext, shot: PlanShot, node: GenerationCanvasNode, part: 'shot' | 'keyframe', mode?: ArchetypeMode | null): Promise<void> {
-  return writeBackToNode(ctx, node.id, (current, entries) => projectShotNode(ctx.plan, shot, current, part, entries, mode),
-    () => (part === 'shot' ? switchedOffKeyframeEdges(ctx, shot, canvasState()) : []))
+function syncShotNodeWithRow(
+  ctx: RowActionContext,
+  shot: PlanShot,
+  node: GenerationCanvasNode,
+  part: CompileShotOutboundPart,
+  mode?: ArchetypeMode | null,
+  edgeFrameIds?: ReadonlySet<string>,
+): Promise<void> {
+  return writeBackToNode(
+    ctx,
+    node.id,
+    (current, entries) => projectShotNode(ctx.plan, shot, current, part, entries, mode, edgeFrameIds ? { edgeFrameIds } : undefined),
+    () => (part === 'shot' ? switchedOffKeyframeEdges(ctx, shot, canvasState(), mode) : []),
+  )
 }
 
 /** 参考卡的编辑（描述 / 静动特征 / **模型与参数**）写回它那张节点：单张生成、重生成、整批生成同一口。 */
@@ -173,7 +198,7 @@ export async function materializeShotRow(
   shot: PlanShot,
   mode: ArchetypeMode | null,
   preserveExisting = false,
-): Promise<{ shotNodeId: string; keyframeNodeId: string | null; ignoredAnchors: IgnoredAnchor[] }> {
+): Promise<{ shotNodeId: string; keyframeNodeId: string | null; frameNodeIds: Record<string, string>; ignoredAnchors: IgnoredAnchor[] }> {
   // 单行先构造草稿，确认通过后才 materialize，再沿用既有单发通路。
   const prepared = await prepareShotRow(ctx, shot, mode)
   return finishMaterializedShotRow(ctx, prepared, preserveExisting)
@@ -198,7 +223,7 @@ export async function generateShotRow(
   }
   if (missingRequiredSlots(mode, shot, ctx.plan.anchors).length > 0) return
   const prepared = await prepareShotRow(ctx, shot, mode)
-  if (prepared.existing.shotNode && !prepared.keyframeEnabled) {
+  if (prepared.existing.shotNode && prepared.includedFrameIds.length === 0) {
     await ctx.assertCurrent?.()
     await syncShotNodeWithRow(ctx, shot, prepared.existing.shotNode, 'shot', mode)
     await confirmAndRunNode(prepared.existing.shotNode.id, confirmationGuards(ctx))
@@ -225,9 +250,16 @@ export async function generateShotRow(
       materialize: async () => {
         const materialized = await finishMaterializedShotRow(ctx, prepared, false)
         const state = canvasState()
+        const pendingFrameIds = prepared.includedFrameIds
+          .map((frameId) => materialized.frameNodeIds[frameId])
+          .filter((id): id is string => {
+            if (!id) return false
+            const found = state.nodes.find((candidate) => candidate.id === id)
+            return Boolean(found && !hasUsableResult(found))
+          })
         return planCanvasGenerationScope(
           'shot-row',
-          [materialized.keyframeNodeId ?? materialized.shotNodeId, materialized.shotNodeId],
+          [...pendingFrameIds, materialized.shotNodeId],
           state,
         )
       },
@@ -343,29 +375,12 @@ function storyboardBatchSelection(ctx: RowActionContext, rows: readonly Storyboa
   return { rows: [...rows], anchors: cards.filter((anchor) => picked.has(anchor.id)) }
 }
 
-/**
- * 卡上的行。名字底下写的模型和参数读那一行随后真要发的草稿（报价也是它），不去翻方案里写了什么；此刻就发不出去的灰着、那里写为什么。
- * 用到哪张还没图的参考卡，镜头那行就要先有它。
- */
-async function storyboardBatchRows(ctx: RowActionContext, { rows, anchors }: StoryboardBatchSelection, drafts: ReadonlyMap<string, readonly RowDraft[]>, project: ProjectExecutionContext | null): Promise<PlanRow[]> {
-  const { cardsFor } = afterReferenceWave(ctx)
-  const nameOf = (anchor: PlanAnchor) => anchor.name.trim() || anchor.id
-  const row = async (id: string, label: string, group: string, cards: readonly PlanAnchor[] = []): Promise<PlanRow> => {
-    const own = drafts.get(id) ?? []
-    const unsendable = project ? await rowUnsendable(own, project.binding) : undefined
-    if (unsendable) return { id, label, checked: false, disabled: true, group, detail: unsendable }
-    const detail = await rowMadeWith(own)
-    const needs = cards.map((card) => ({ rowId: anchorRowId(card), missing: i18n.t('storyboardEditor.batch.needsReference', { name: nameOf(card) }) }))
-    return { id, label, checked: true, group, ...(detail ? { detail } : {}), ...(needs.length ? { needs } : {}) }
-  }
-  return settlePlanRows(await Promise.all([
-    ...anchors.map((anchor) => row(anchorRowId(anchor), nameOf(anchor), i18n.t('storyboardEditor.batch.groupAnchors', { count: anchors.length }))),
-    ...rows.map(({ shot }) => row(shotRowId(shot), i18n.t('storyboardEditor.batch.shotLabel', { index: shot.index, text: shot.prompt.trim() || shot.shotKind }),
-      i18n.t('storyboardEditor.batch.groupShots', { count: rows.length }), cardsFor([shot]))),
-  ]))
-}
-
-async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly StoryboardRowRuntime[], project: ProjectExecutionContext | null): Promise<ConfirmedStoryboardBatch | null> {
+async function confirmStoryboardBatch(
+  ctx: RowActionContext,
+  rows: readonly StoryboardRowRuntime[],
+  project: ProjectExecutionContext | null,
+  options?: { firstFramesOnly?: boolean },
+): Promise<ConfirmedStoryboardBatch | null> {
   const projectId = project?.binding.projectId
   const admissions = projectId ? await canvasOpenRuns({ projectId }) : []
   const occupied = new Set(admissions.map(entry => entry.nodeId))
@@ -377,12 +392,11 @@ async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly Stor
     confirmations = countUnretrieved(admissions, targets)
     skipped = [...occupied].filter(id => targets.has(id)).length
   }
-  // 出卡前按主进程此刻占着的再问一次主人：首帧或镜头任一个不能勾（在生成 / 被占 / 可找回 / 定了妆），整镜不上卡。
   rows = rows.filter(row => [row.exec.node, row.exec.keyframeNode].every(node => !node || hasSelectableCanvasScope('shot-row', [node.id], [node], { occupied })))
   const selection = storyboardBatchSelection(ctx, rows, occupied)
   if (selection.rows.length + selection.anchors.length === 0) return { rows: [], anchors: [], skipped, confirmations, drafts: new Map() }
-  const drafts = await storyboardBatchDrafts(ctx, selection)
-  const planRows = await storyboardBatchRows(ctx, selection, drafts, project)
+  const drafts = await storyboardBatchDrafts(ctx, selection, options)
+  const planRows = await buildStoryboardBatchPlanRows(ctx, selection, drafts, project)
   const checked = new Set(planRows.filter((row) => row.checked).map((row) => row.id))
   const sendable = planRows.some(planRowTicked)
   if (ctx.targetCurrent) await ctx.assertCurrent?.()
@@ -450,23 +464,24 @@ function storyboardBatchShotUnclaimed(ctx: RowActionContext, shot: PlanShot, app
 export async function runStoryboardBatch(
   ctx: RowActionContext,
   rows: readonly StoryboardRowRuntime[],
-  landing?: { groupTitle: string; placementOnly?: boolean },
+  landing?: { groupTitle?: string; placementOnly?: boolean; firstFramesOnly?: boolean },
   /** 卡上点了确认、出价开好的那一刻（见 `confirmAndRunPlan` 的同名项）。Agent 的 `generate` 据此当场交回，不等整批跑完。 */
   onConsented?: (runIds: string[]) => void,
 ): Promise<GenerationRunOutcome> {
-  if (rows.length === 0 && !landing?.placementOnly) return 'nothing-to-run'
-  if (landing?.placementOnly && rows.every(row => {
+  const firstFramesOnly = landing?.firstFramesOnly === true
+  const targetRows = firstFramesOnly ? rowsNeedingOpeningFrame(ctx, rows) : rows
+  if (targetRows.length === 0 && !landing?.placementOnly) return 'nothing-to-run'
+  if (landing?.placementOnly && targetRows.every(row => {
     const bound = existingRowBindings(ctx, row.shot)
     return bound.shotNode && (!hasOpeningGeneratedFrame(row.shot) || bound.keyframeNode)
   }) && ctx.plan.anchors.every(anchor => !isVisualAnchor(anchor) || anchorCarriesOwnMaterial(anchor) || anchorNodeFor(ctx, canvasState().nodes, anchor))) return 'nothing-to-run'
   const project = withProjectAction<ProjectExecutionContext | null>(issued => issued, () => null)
   const projectId = project?.binding.projectId
   const existingNodeIds = new Set(canvasState().nodes.map(node => node.id))
-  if (landing) {
+  if (landing?.groupTitle) {
     const generation = getUndoJournalGeneration()
     pushUndoSnapshot()
     const canWrite = ctx.gesture?.canWrite
-    // 落地事务换一个手势，但**来源照旧**：谁发起的这一批不因为包了一层事务就变成「用户」（付费确认按它判）。
     const source = ctx.gesture ? ctx.gesture.source : ctx.initiator === 'agent' ? 'agent' as const : 'user' as const
     const { documentId, designId, plan, assertCurrent, assertAuthorCurrent, actionGuard } = ctx
     const gesture = { source, txnId: `storyboard-batch-shot-ownership-v2-${crypto.randomUUID()}`, suppressUndoBarriers: true, canWrite: () => getUndoJournalGeneration() === generation && (canWrite?.() ?? true) }
@@ -474,7 +489,6 @@ export async function runStoryboardBatch(
       ? { documentId, designId, plan, assertCurrent, assertAuthorCurrent, actionGuard, gesture }
       : { documentId, designId, plan, gesture }
   }
-  // Placement includes the original reference pool, including unused visual anchors.
   if (landing?.placementOnly) {
     for (const anchor of ctx.plan.anchors) {
       if (anchorCarriesOwnMaterial(anchor)) continue
@@ -487,13 +501,13 @@ export async function runStoryboardBatch(
     const node = anchorNodeFor(ctx, canvasState().nodes, anchor)
     return [anchor.id, runAtAsk(node)] as const
   }))
-  const confirmedShotRuns = new Map(rows.map(row => {
+  const confirmedShotRuns = new Map(targetRows.map(row => {
     const bound = existingRowBindings(ctx, row.shot)
     return [stableShotId(row.shot), [bound.shotNode, bound.keyframeNode].map(runAtAsk)] as const
   }))
   const confirmed: ConfirmedStoryboardBatch | null = landing?.placementOnly
-    ? { rows: [...rows], anchors: [], skipped: 0, confirmations: 0, drafts: new Map() }
-    : await confirmStoryboardBatch(ctx, rows, project)
+    ? { rows: [...targetRows], anchors: [], skipped: 0, confirmations: 0, drafts: new Map() }
+    : await confirmStoryboardBatch(ctx, targetRows, project, firstFramesOnly ? { firstFramesOnly: true } : undefined)
   if (!confirmed) return project && !isProjectExecutionContextCurrent(project) ? 'unavailable' : 'declined'
   if (!landing?.placementOnly && confirmed.rows.length === 0 && confirmed.anchors.length === 0) {
     if (confirmed.skipped && projectId) reportOpenRunSkips(projectId, confirmed.skipped, confirmed.confirmations)
@@ -551,23 +565,39 @@ export async function runStoryboardBatch(
   })
   for (const row of currentRows) {
     if (ctx.gesture?.canWrite && !ctx.gesture.canWrite()) throw new Error('Canvas changed before storyboard batch')
-    // A concurrent row click may now own this shot. Deleted nodes still need rebuilding.
+    if (firstFramesOnly) {
+      const frameNodeId = await materializeOpeningFrameOnly(ctx, row.shot)
+      if (!frameNodeId) continue
+      const frameNode = canvasState().nodes.find((candidate) => candidate.id === frameNodeId) ?? null
+      if (frameNode && !hasUsableResult(frameNode)) {
+        runIds.push(frameNode.id)
+        const [frameDraft] = confirmed.drafts.get(shotRowId(row.shot)) ?? []
+        if (frameDraft) shown.set(frameNode.id, shownNow(frameDraft, landedCards))
+      }
+      continue
+    }
     if (existingRowBindings(ctx, row.shot).shotNode && !stillOwned(row)) continue
-    const { shotNodeId, keyframeNodeId } = await materializeShotRow(ctx, row.shot, row.mode, landing?.placementOnly)
-    const { nodes } = canvasState()
-    const keyframeNode = keyframeNodeId ? nodes.find((node) => node.id === keyframeNodeId) ?? null : null
-    if (keyframeNode && !hasUsableResult(keyframeNode)) runIds.push(keyframeNode.id)
+    const { shotNodeId, frameNodeIds } = await materializeShotRow(ctx, row.shot, row.mode, landing?.placementOnly)
+    const rowDrafts = confirmed.drafts.get(shotRowId(row.shot)) ?? []
+    const shotDraft = rowDrafts.at(-1)
+    const landedFrames = collectPendingFrameRuns({
+      frameNodeIds,
+      nodes: canvasState().nodes,
+      frameDrafts: rowDrafts.slice(0, -1),
+      landedCards,
+      runIds,
+      shown,
+      shownNow,
+    })
     runIds.push(shotNodeId)
-    const [shotDraft, keyframeDraft] = [...confirmed.drafts.get(shotRowId(row.shot)) ?? []].reverse()
-    if (shotDraft) shown.set(shotNodeId, shownNow(shotDraft, keyframeDraft && keyframeNode ? [...landedCards, [keyframeDraft, keyframeNode]] : landedCards))
-    if (keyframeDraft && keyframeNode) shown.set(keyframeNode.id, shownNow(keyframeDraft, landedCards))
+    if (shotDraft) shown.set(shotNodeId, shownNow(shotDraft, [...landedCards, ...landedFrames]))
   }
-  if (landing && ctx.gesture) {
+  if (landing?.groupTitle && ctx.gesture) {
     withCanvasGestureContext(ctx.gesture, () => {
       const store = useGenerationCanvasStore.getState()
       if (ctx.gesture?.canWrite && !ctx.gesture.canWrite()) throw new Error('Canvas changed before storyboard grouping')
       const createdIds = store.nodes.filter(node => !existingNodeIds.has(node.id) && node.meta?.storyboardDesignId === ctx.designId).map(node => node.id)
-      if (createdIds.length) store.createGroup('shots', landing.groupTitle, { nodeIds: createdIds })
+      if (createdIds.length) store.createGroup('shots', landing.groupTitle!, { nodeIds: createdIds })
     })
   }
   if (ctx.gesture?.canWrite && !ctx.gesture.canWrite()) throw new Error('Canvas changed before storyboard confirmation')
@@ -576,8 +606,10 @@ export async function runStoryboardBatch(
   await ctx.assertCurrent?.()
   const { nodes, edges } = canvasState()
   const filterBeforeEnqueue = (ids: string[]) => {
-    const unclaimedIds = new Set(stillOwnedRows()
-      .flatMap(row => { const bound = existingRowBindings(ctx, row.shot); return [bound.shotNode?.id, bound.keyframeNode?.id] }))
+    const unclaimedIds = new Set(stillOwnedRows().flatMap((row) => {
+      const bound = existingRowBindings(ctx, row.shot)
+      return [bound.shotNode?.id, bound.keyframeNode?.id, ...Object.values(bound.frameNodes).map((n) => n.id)]
+    }))
     return ids.filter(id => unclaimedIds.has(id))
   }
 

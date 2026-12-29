@@ -39,7 +39,7 @@ import StoryboardVariantsDrawer from './StoryboardVariantsDrawer'
 import ShotReferenceStrip from './ShotReferenceStrip'
 import ShotFrameStrip from './ShotFrameStrip'
 import ShotActiveFrameEditor from './ShotActiveFrameEditor'
-import { ShotHeadingBar, ShotTransitionEditor } from './ShotTransitionEditor'
+import { ShotHeadingBar, ShotRefChangedLine, ShotTransitionEditor } from './ShotTransitionEditor'
 import type { PreviousShotTailSource } from './ShotFrameEditorBar'
 import { useShotFrameEditing } from './useShotFrameEditing'
 import { modeDisplayLabel, referenceCapableSibling } from './shotReferenceCells'
@@ -108,6 +108,7 @@ type Props = {
   referenceByUrl?: (url: string) => ShotReferencePick
   storyboardProfile?: StoryboardProfile
   onGenerate?: (() => void) | undefined
+  onGenerateFrame?: ((frameId: string) => void) | undefined
   onOpenPreview?: (() => void) | undefined
   onRegenerate?: (() => void) | undefined
   /** 可找回态的**免费**续查（`recoverNodeResult`）；与 onGenerate/onRegenerate 那两条付费路径分开。 */
@@ -240,6 +241,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
     mode: resolvedMode,
     modelOption,
     frameImageUrls: props.frameImageUrls,
+    frameStates: exec?.frameStates,
     keyframeResultUrl: exec?.keyframeNode?.result?.url,
     onUpdate,
   })
@@ -451,8 +453,10 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
         <ShotFrameStrip
           shotIndex={shot.index}
           display={frameDisplay}
+          frameBox={frameBox}
           activeTarget={activeFrame ? { kind: 'frame', frameId: activeFrame.id } : { kind: 'video' }}
           frameImageUrls={frameEditing.mergedFrameImageUrls}
+          frameStates={exec?.frameStates}
           hasInactiveDraft={Boolean(shot.inactiveFirstFrameDraft)}
           pickingPair={pickingPair}
           onSelectVideo={frameEditing.selectVideo}
@@ -479,6 +483,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
             aspect={aspect}
             projectId={props.projectId ?? null}
             exec={exec}
+            frameState={exec?.frameStates?.[activeFrame.id]}
             imageModelOptions={resolvedImageModels}
             defaultImageModel={props.keyframeDefaultModel}
             keyframeMention={props.keyframeMentions}
@@ -496,8 +501,14 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
             onMoveLeft={() => frameEditing.moveFrame(activeFrame.id, activeFrameIndex - 1)}
             onMoveRight={() => frameEditing.moveFrame(activeFrame.id, activeFrameIndex + 1)}
             onDeleteFrame={() => frameEditing.deleteFrame(activeFrame.id)}
-            onGenerateImage={activeFrameIndex === 0 && !statusTag ? onGenerate : undefined}
-            generating={props.actionBusy || exec?.status === 'generating'}
+            onGenerateImage={
+              props.onGenerateFrame
+                ? () => props.onGenerateFrame?.(activeFrame.id)
+                : activeFrameIndex === 0 && !statusTag
+                  ? onGenerate
+                  : undefined
+            }
+            generating={props.actionBusy || exec?.frameStates?.[activeFrame.id]?.status === 'generating'}
           />
         ) : (
           <>
@@ -609,25 +620,13 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
         )}
       </div>
 
-      {/* 参考已变警示行：只报事实 + 给一键补跑，绝不自动跑。 */}
-      {exec && exec.changedRefs.length > 0 ? (
-        <div className="flex min-w-0 items-center gap-2" data-storyboard-ref-warnline={shot.index}>
-          <span className="min-w-0 truncate text-micro text-workbench-danger">
-            {exec.changedRefs.length > 1
-              ? t('storyboardEditor.row.refChangedLineMore', { name: exec.changedRefs[0].name.trim() || t('storyboardEditor.unnamed'), count: exec.changedRefs.length })
-              : t('storyboardEditor.row.refChangedLine', { name: exec.changedRefs[0].name.trim() || t('storyboardEditor.unnamed') })}
-          </span>
-          {onRerunFreshRefs ? (
-            <button
-              type="button"
-              onClick={onRerunFreshRefs}
-              disabled={props.actionBusy}
-              className="h-6 shrink-0 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 text-micro text-nomi-ink-80 hover:border-nomi-ink-30 hover:text-nomi-accent"
-            >
-              {t('storyboardEditor.row.rerunFreshRefs')}
-            </button>
-          ) : null}
-        </div>
+      {exec ? (
+        <ShotRefChangedLine
+          shotIndex={shot.index}
+          changedRefs={exec.changedRefs}
+          onRerunFreshRefs={onRerunFreshRefs}
+          actionBusy={props.actionBusy}
+        />
       ) : null}
 
     </div>
