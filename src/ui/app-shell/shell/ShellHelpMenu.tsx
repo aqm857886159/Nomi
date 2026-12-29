@@ -98,6 +98,7 @@ export function ShellHelpMenu({ workspaceMode }: ShellHelpMenuProps): JSX.Elemen
   const rowClass = cn(
     'flex h-[38px] w-full justify-start gap-2.5 rounded-nomi-sm border-0 bg-transparent px-2.5',
     'text-body-sm font-normal text-nomi-ink hover:bg-nomi-ink-05 active:bg-nomi-ink-10',
+    '[&_.mantine-Button-inner]:w-full [&_.mantine-Button-label]:w-full',
   )
 
   return (
@@ -183,9 +184,9 @@ export function ShellHelpMenu({ workspaceMode }: ShellHelpMenuProps): JSX.Elemen
                   onClick={action.onSelect}
                 >
                   {action.icon}
-                  <span className="truncate">{action.label}</span>
+                  <span className="min-w-0 flex-1 truncate text-left">{action.label}</span>
                   {action.trailing ? (
-                    <span className={cn('ml-auto shrink-0 text-caption text-nomi-ink-40', action.id === 'whats-new' && 'tabular-nums')}>
+                    <span className={cn('shrink-0 text-caption text-nomi-ink-40', action.id === 'whats-new' && 'tabular-nums')}>
                       {action.trailing}
                     </span>
                   ) : null}

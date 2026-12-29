@@ -496,7 +496,7 @@ export async function openCanvasControlsHelp(win, label = 'open canvas controls 
   const trigger = win.locator('[data-shell-help]').first()
   await clickOrFail(trigger, `${label}（开顶栏问号）`)
   const shortcutsBtn = win.locator('[data-shell-help-shortcuts]').first()
-  await shortcutsBtn.waitFor({ state: 'visible', timeout: stationTimeout() })
+  await shortcutsBtn.waitFor({ state: 'visible', timeout: DEFAULT_TIMEOUT_MS })
   await clickOrFail(shortcutsBtn, `${label}（点快捷键）`)
 }
 
