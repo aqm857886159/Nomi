@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>AI 视频成本计算器：按片型与模型预估整条片花费｜Nomi</title>
-<meta name="description" content="选片型、镜头数、重抽次数与视频、关键帧和配乐模型，按 APIMart 公开价在线预估一整条 AI 视频花费。开源免费的 Nomi 在每镜点生成前也显示同口径预估。" />
+<title>一条 30 秒 AI 广告片要花多少钱？按镜数清晰度算清楚｜Nomi</title>
+<meta name="description" content="接单拍一条 30 秒 AI 广告片，按 6 镜 × 5 秒写出低清试拍、高清出片与重做次数的完整算式，附在线成本计算器与真实实测片消耗参考。" />
 <meta name="robots" content="index,follow,max-image-preview:large" />
 <meta name="theme-color" content="#0b0b0c" />
 <link rel="canonical" href="https://nomiaqm.com/tools/ai-video-cost-calculator" />
@@ -14,22 +14,22 @@
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Nomi" />
 <meta property="og:locale" content="zh_CN" />
-<meta property="og:title" content="AI 视频成本计算器：按片型与模型预估整条片花费｜Nomi" />
-<meta property="og:description" content="选片型、镜头数、重抽次数与视频、关键帧和配乐模型，按 APIMart 公开价在线预估一整条 AI 视频花费。开源免费的 Nomi 在每镜点生成前也显示同口径预估。" />
+<meta property="og:title" content="一条 30 秒 AI 广告片要花多少钱？按镜数清晰度算清楚｜Nomi" />
+<meta property="og:description" content="接单拍一条 30 秒 AI 广告片，按 6 镜 × 5 秒写出低清试拍、高清出片与重做次数的完整算式，附在线成本计算器与真实实测片消耗参考。" />
 <meta property="og:url" content="https://nomiaqm.com/tools/ai-video-cost-calculator" />
 <meta property="og:image" content="https://nomiaqm.com/assets/social-preview-zh.jpg" />
-<meta property="og:image:alt" content="Nomi AI 视频成本计算器" />
+<meta property="og:image:alt" content="30 秒 AI 广告片成本拆解与在线计算器" />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="AI 视频成本计算器：按片型与模型预估整条片花费｜Nomi" />
-<meta name="twitter:description" content="选片型、镜头数、重抽次数与视频、关键帧和配乐模型，按 APIMart 公开价在线预估一整条 AI 视频花费。开源免费的 Nomi 在每镜点生成前也显示同口径预估。" />
+<meta name="twitter:title" content="一条 30 秒 AI 广告片要花多少钱？按镜数清晰度算清楚｜Nomi" />
+<meta name="twitter:description" content="接单拍一条 30 秒 AI 广告片，按 6 镜 × 5 秒写出低清试拍、高清出片与重做次数的完整算式，附在线成本计算器与真实实测片消耗参考。" />
 <meta name="twitter:image" content="https://nomiaqm.com/assets/social-preview-zh.jpg" />
-<meta name="twitter:image:alt" content="Nomi AI 视频成本计算器" />
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://nomiaqm.com/#website","name":"Nomi","url":"https://nomiaqm.com/","inLanguage":["zh-CN","en"],"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"Organization","@id":"https://nomiaqm.com/#organization","name":"Nomi","url":"https://nomiaqm.com/","logo":"https://nomiaqm.com/assets/nomi-logo.svg","sameAs":["https://github.com/aqm857886159/Nomi","https://atomgit.com/aqm857886159/Nomi","https://x.com/sdf297417627618"]},{"@type":"WebPage","@id":"https://nomiaqm.com/tools/ai-video-cost-calculator","url":"https://nomiaqm.com/tools/ai-video-cost-calculator","name":"AI 视频成本计算器：按片型与模型预估整条片花费｜Nomi","description":"选片型、镜头数、重抽次数与视频、关键帧和配乐模型，按 APIMart 公开价在线预估一整条 AI 视频花费。开源免费的 Nomi 在每镜点生成前也显示同口径预估。","inLanguage":"zh-CN","isPartOf":{"@id":"https://nomiaqm.com/#website"},"about":{"@id":"https://nomiaqm.com/#application"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://nomiaqm.com/assets/social-preview-zh.jpg"},"breadcrumb":{"@id":"https://nomiaqm.com/tools/ai-video-cost-calculator#breadcrumbs"}},{"@type":"SoftwareApplication","@id":"https://nomiaqm.com/#application","name":"Nomi","applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Windows","codeRepository":"https://github.com/aqm857886159/Nomi","license":"https://www.gnu.org/licenses/agpl-3.0.html","url":"https://nomiaqm.com/","softwareVersion":"0.25.1","downloadUrl":"https://github.com/aqm857886159/Nomi/releases/latest","description":"开源 AI 视频画布，不收订阅费：同样的模型价格更低，每一镜点之前就知道大概花多少；接你自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。","screenshot":"https://nomiaqm.com/assets/promo-0.22/still-agent.jpg","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@id":"https://nomiaqm.com/#organization"},"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"BreadcrumbList","@id":"https://nomiaqm.com/tools/ai-video-cost-calculator#breadcrumbs","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://nomiaqm.com/"},{"@type":"ListItem","position":2,"name":"AI 视频成本计算器","item":"https://nomiaqm.com/tools/ai-video-cost-calculator"}]}]}</script>
+<meta name="twitter:image:alt" content="30 秒 AI 广告片成本拆解与在线计算器" />
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://nomiaqm.com/#website","name":"Nomi","url":"https://nomiaqm.com/","inLanguage":["zh-CN","en"],"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"Organization","@id":"https://nomiaqm.com/#organization","name":"Nomi","url":"https://nomiaqm.com/","logo":"https://nomiaqm.com/assets/nomi-logo.svg","sameAs":["https://github.com/aqm857886159/Nomi","https://atomgit.com/aqm857886159/Nomi","https://x.com/sdf297417627618"]},{"@type":"WebPage","@id":"https://nomiaqm.com/tools/ai-video-cost-calculator","url":"https://nomiaqm.com/tools/ai-video-cost-calculator","name":"一条 30 秒 AI 广告片要花多少钱？按镜数清晰度算清楚｜Nomi","description":"接单拍一条 30 秒 AI 广告片，按 6 镜 × 5 秒写出低清试拍、高清出片与重做次数的完整算式，附在线成本计算器与真实实测片消耗参考。","inLanguage":"zh-CN","isPartOf":{"@id":"https://nomiaqm.com/#website"},"about":{"@id":"https://nomiaqm.com/#application"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://nomiaqm.com/assets/social-preview-zh.jpg"},"breadcrumb":{"@id":"https://nomiaqm.com/tools/ai-video-cost-calculator#breadcrumbs"}},{"@type":"SoftwareApplication","@id":"https://nomiaqm.com/#application","name":"Nomi","applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Windows","codeRepository":"https://github.com/aqm857886159/Nomi","license":"https://www.gnu.org/licenses/agpl-3.0.html","url":"https://nomiaqm.com/","softwareVersion":"0.25.1","downloadUrl":"https://github.com/aqm857886159/Nomi/releases/latest","description":"开源 AI 视频画布，不收订阅费：同样的模型价格更低，每一镜点之前就知道大概花多少；接你自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。","screenshot":"https://nomiaqm.com/assets/promo-0.22/still-agent.jpg","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@id":"https://nomiaqm.com/#organization"},"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"BreadcrumbList","@id":"https://nomiaqm.com/tools/ai-video-cost-calculator#breadcrumbs","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://nomiaqm.com/"},{"@type":"ListItem","position":2,"name":"30 秒 AI 广告片成本与计算器","item":"https://nomiaqm.com/tools/ai-video-cost-calculator"}]}]}</script>
 <link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=AINimo%E4%B9%88%E4%BB%8E%E4%BB%B7%E5%8D%95%E5%8F%B0%E5%90%88%E5%93%AA%E5%99%A8%E6%80%8E%E6%88%90%E6%8B%A9%E6%9C%AC%E6%9D%A5%E7%89%88%E7%94%B5%E7%9A%84%E7%AE%97%E8%84%91%E8%A7%86%E8%AE%A1%E8%BF%99%E9%80%82%E9%80%89%E9%A2%91" media="print" onload="this.media='all'" />
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=AINimo%E4%B9%88%E4%BB%8E%E4%BB%B7%E5%8D%95%E5%8F%B0%E5%90%88%E5%93%AA%E5%99%A8%E6%80%8E%E6%88%90%E6%8B%A9%E6%9C%AC%E6%9D%A5%E7%89%88%E7%94%B5%E7%9A%84%E7%AE%97%E8%84%91%E8%A7%86%E8%AE%A1%E8%BF%99%E9%80%82%E9%80%89%E9%A2%91" /></noscript>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=013AINimo%E4%B8%80%E4%B8%8B%E4%B8%8D%E4%B8%BA%E4%B9%88%E4%BA%86%E4%BB%80%E4%BB%8E%E4%BB%AC%E4%BB%B7%E4%BD%A0%E5%81%9A%E5%86%85%E5%89%8D%E5%8F%B0%E5%90%88%E5%91%8A%E5%92%8C%E5%93%AA%E5%99%A8%E5%9C%A8%E5%9E%8B%E5%A4%9A%E5%AE%9E%E5%B0%91%E5%B7%B1%E5%B9%BF%E5%BA%A6%E5%BC%8F%E6%80%8E%E6%88%90%E6%88%91%E6%8A%8A%E6%8B%A9%E6%8C%89%E6%8D%A2%E6%8E%A7%E6%95%B0%E6%99%B0%E6%9C%AC%E6%9D%A1%E6%9D%A5%E6%A0%BC%E6%A8%A1%E6%AC%A1%E6%AD%A5%E6%B5%8B%E6%B8%85%E7%82%B9%E7%89%87%E7%89%88%E7%94%9F%E7%94%B5%E7%9A%84%E7%9C%8B%E7%A7%92%E7%AE%97%E8%83%BD%E8%84%91%E8%87%AA%E8%8A%B1%E8%A6%81%E8%AE%A1%E8%B4%B9%E8%BF%87%E8%BF%99%E9%80%82%E9%80%89%E9%81%8D%E9%87%8C%E9%87%8D%E9%92%B1%E9%95%9C%E9%A2%84%EF%BC%8C%EF%BC%9A%EF%BC%9F" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=013AINimo%E4%B8%80%E4%B8%8B%E4%B8%8D%E4%B8%BA%E4%B9%88%E4%BA%86%E4%BB%80%E4%BB%8E%E4%BB%AC%E4%BB%B7%E4%BD%A0%E5%81%9A%E5%86%85%E5%89%8D%E5%8F%B0%E5%90%88%E5%91%8A%E5%92%8C%E5%93%AA%E5%99%A8%E5%9C%A8%E5%9E%8B%E5%A4%9A%E5%AE%9E%E5%B0%91%E5%B7%B1%E5%B9%BF%E5%BA%A6%E5%BC%8F%E6%80%8E%E6%88%90%E6%88%91%E6%8A%8A%E6%8B%A9%E6%8C%89%E6%8D%A2%E6%8E%A7%E6%95%B0%E6%99%B0%E6%9C%AC%E6%9D%A1%E6%9D%A5%E6%A0%BC%E6%A8%A1%E6%AC%A1%E6%AD%A5%E6%B5%8B%E6%B8%85%E7%82%B9%E7%89%87%E7%89%88%E7%94%9F%E7%94%B5%E7%9A%84%E7%9C%8B%E7%A7%92%E7%AE%97%E8%83%BD%E8%84%91%E8%87%AA%E8%8A%B1%E8%A6%81%E8%AE%A1%E8%B4%B9%E8%BF%87%E8%BF%99%E9%80%82%E9%80%89%E9%81%8D%E9%87%8C%E9%87%8D%E9%92%B1%E9%95%9C%E9%A2%84%EF%BC%8C%EF%BC%9A%EF%BC%9F" /></noscript>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" media="print" onload="this.media='all'" />
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" /></noscript>
 <style>
@@ -559,7 +559,32 @@ body.mp-lock { overflow: hidden; }
 
 .calc-hero { padding-block: 32px 96px; }
 .calc-title { font-size: clamp(36px, 4.8vw, 60px); line-height: 1.15; }
-.calc-wrap { margin-top: 40px; }
+.calc-wrap { margin-top: 24px; }
+.ad-cost-breakdown, .ad-cost-section { margin-top: 56px; max-width: 820px; }
+.ad-cost-section#calculator { max-width: none; }
+.ad-cost-breakdown h2, .ad-cost-section h2 { margin: 0 0 14px; font-size: clamp(24px, 3vw, 32px); line-height: 1.25; }
+.ad-cost-breakdown h3 { margin: 32px 0 10px; font-size: 20px; line-height: 1.35; }
+.ad-cost-body { margin: 0 0 14px; font-size: 16px; line-height: 1.75; color: var(--ink-2); }
+.ad-cost-source { margin: 16px 0 0; font-size: 15px; line-height: 1.65; color: var(--ink-3); }
+.ad-cost-missing { margin: 16px 0 0; padding: 14px 16px; border: 1px dashed var(--line-strong); border-radius: var(--radius); background: var(--paper); font-size: 15px; line-height: 1.6; color: var(--ink-3); }
+.ad-cost-table-wrap { margin: 18px 0 8px; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.ad-cost-table-wrap table { width: 100%; border-collapse: collapse; text-align: left; font-size: 15px; }
+.ad-cost-table-wrap th, .ad-cost-table-wrap td { padding: 12px 14px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+.ad-cost-table-wrap tbody tr:last-child th, .ad-cost-table-wrap tbody tr:last-child td { border-bottom: 0; }
+.ad-cost-table-wrap thead th { font-size: 14px; color: var(--ink-3); font-weight: 500; }
+.ad-cost-table-wrap tbody th { color: var(--ink); font-weight: 500; }
+.ad-cost-table-wrap tbody td { font-family: var(--font-mono); color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ad-cost-list, .ad-cost-steps { margin: 0 0 16px; padding-left: 1.3em; display: flex; flex-direction: column; gap: 10px; font-size: 16px; line-height: 1.7; color: var(--ink-2); }
+.ad-cost-figure { margin: 22px 0 0; }
+.ad-cost-figure img { display: block; width: 100%; height: auto; border-radius: var(--radius-lg); border: 1px solid var(--line); background: var(--paper); }
+.ad-cost-figure-portrait { max-width: 380px; }
+.ad-cost-media-text { margin-top: 10px; font-size: 15px; line-height: 1.6; color: var(--ink-3); }
+.ad-cost-media-text a { color: var(--accent); text-decoration: none; }
+.ad-cost-media-text a:hover { text-decoration: underline; }
+.ad-cost-next { border-top: 1px solid var(--line); padding-top: 36px; }
+.ad-cost-next-list { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 10px; font-size: 16px; line-height: 1.65; }
+.ad-cost-next-list a { color: var(--accent); text-decoration: none; }
+.ad-cost-next-list a:hover { text-decoration: underline; }
 .calc-grid { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
 .calc-controls {
   flex: 999 1 560px; min-width: 0;
@@ -624,10 +649,10 @@ body.mp-lock { overflow: hidden; }
 .calc-line-cost { font-family: var(--font-mono); color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .calc-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .calc-explain {
-  margin-top: 80px; border-top: 1px solid var(--line); padding-top: 40px;
+  margin-top: 64px; border-top: 1px solid var(--line); padding-top: 40px;
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 48px;
 }
-@media (max-width: 760px) { .calc-explain { grid-template-columns: 1fr; margin-top: 56px; gap: 32px; } }
+@media (max-width: 760px) { .calc-explain { grid-template-columns: 1fr; margin-top: 48px; gap: 32px; } }
 .calc-explain-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .calc-explain-col h2 { margin: 0; font-size: clamp(26px, 3vw, 32px); line-height: 1.25; }
 .calc-how-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 16px; color: var(--ink-2); }
@@ -661,23 +686,64 @@ body.mp-lock { overflow: hidden; }
 <main id="main">
 <section class="calc-hero">
   <div class="wrap">
-    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><span aria-current="page">AI 视频成本计算器</span></li></ol></nav>
-    <h1 class="display calc-title" data-board="calculator.hero">AI 视频成本计算器</h1>
-    <p class="lede">选片型和模型，按 APIMart 公开价估一整条片要花多少。到了 Nomi 里，每一镜点生成之前也会显示这个数。</p>
-    <div class="calc-wrap">
-      <section class="calc-section" aria-label="计算器" data-price-calculator data-checked="2026-12-12" data-board="calculator.panel">
+    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><span aria-current="page">30 秒 AI 广告片成本与计算器</span></li></ol></nav>
+    <h1 class="display calc-title" data-board="calculator.hero">一条 30 秒的 AI 广告片要花多少钱？</h1>
+    <p class="lede">按 6 镜 × 每镜 5 秒算，真正把预算拉开差距的不是软件，而是清晰度和重做次数。先用低清试动作、定稿后再出高清正片，视频开销能压到全程直出高清的一半以下。</p>
+
+    <section class="ad-cost-breakdown" data-price-snapshot-breakdown data-checked="2026-12-25">
+  <h2>一条 30 秒 AI 广告片，按镜数和清晰度怎么算？</h2>
+  <p class="ad-cost-body">按 6 镜 × 每镜 5 秒 = 30 秒算，视频花费 = 镜数 × 每镜秒数 × 平均出几次 × 每秒单价。以下均为预估，按 APIMart 2026-12-25 的公开价算，实际以扣费为准。</p>
+  <div class="ad-cost-table-wrap">
+    <table>
+      <thead><tr><th scope="col">模型与清晰度</th><th scope="col">每秒单价（预估）</th><th scope="col">1 次成（30 秒）</th><th scope="col">2 次成（留 1 倍重做）</th><th scope="col">3 次成（留 2 倍重做）</th></tr></thead>
+      <tbody><tr><th scope="row">Seedance 2.0 · 480p（低清试拍）</th><td>$0.066</td><td>$1.98</td><td>$3.96</td><td>$5.94</td></tr><tr><th scope="row">Seedance 2.0 · 720p</th><td>$0.142</td><td>$4.26</td><td>$8.52</td><td>$12.78</td></tr><tr><th scope="row">Seedance 2.0 · 1080p（成片）</th><td>$0.3544</td><td>$10.63</td><td>$21.26</td><td>$31.90</td></tr><tr><th scope="row">可灵 3.0 · 720p 无声</th><td>$0.0672</td><td>$2.02</td><td>$4.03</td><td>$6.05</td></tr><tr><th scope="row">可灵 3.0 · 1080p 无声</th><td>$0.0896</td><td>$2.69</td><td>$5.38</td><td>$8.06</td></tr><tr><th scope="row">可灵 3.0 · 1080p 带声</th><td>$0.1344</td><td>$4.03</td><td>$8.06</td><td>$12.10</td></tr><tr><th scope="row">MiniMax H3 · 768p</th><td>$0.05712</td><td>$1.71</td><td>$3.43</td><td>$5.14</td></tr><tr><th scope="row">MiniMax H3 · 2K</th><td>$0.09144</td><td>$2.74</td><td>$5.49</td><td>$8.23</td></tr></tbody>
+    </table>
+  </div>
+  <h3>重做要留多少预算才够？</h3>
+  <p class="ad-cost-body">接单别按「每镜一次过」报价，至少按每镜 2 次算，人物特写或动作复杂的镜头按 3 次算。先出关键帧再转视频通常更省：用 Seedream 5.5 出 2K 关键帧，6 镜各出 2 张（12 张 × $0.028 = $0.34），远比视频出废了重跑便宜。</p>
+  <h3>先低清试、再出高清，能省多少钱？</h3>
+  <p class="ad-cost-body">以 Seedance 2.0 做 6 镜 × 5 秒为例，同样每镜要试 3 轮才能交片：</p>
+  <ul class="ad-cost-list"><li>直接用 1080p 试 3 轮：6 镜 × 5 秒 × 3 次 × $0.3544 = $31.90（预估）</li><li>先用 480p 试 2 轮定动作与节奏：6 镜 × 5 秒 × 2 次 × $0.066 = $3.96（预估）</li><li>定稿后只用 1080p 出 1 轮正片：6 镜 × 5 秒 × 1 次 × $0.3544 = $10.63（预估）</li><li>两步合计视频 $14.59，加上 12 张 2K 关键帧 $0.34，共 $14.93；光视频一项比全程 1080p 少花 $17.30。</li></ul>
+  <p class="ad-cost-body">这里先说一句实话：普通模型换清晰度重跑一次，画面不会和 480p 试拍那条一模一样——低清试的是动作、节奏和提示词写法。当前只有带「样片模式」的 Seedance 2.5（样片模式）能直接照着那条 480p 样片出 1080p 成片（72 小时内用样片号点「出高清」，不重发提示词和参考）：样片阶段按 Seedance 2.5 的 480p 算（$0.09608 / 秒，30 秒试 2 轮约 $5.76）；出高清这一步 APIMart 按 token 单价结算，不按固定每秒标价（同日普通 Seedance 2.5 的 1080p 公开价为 $0.5346 / 秒，供参考）。</p>
+  <p class="ad-cost-source">以上数字均为预估，按 APIMart 2026-12-25 的公开价算，实际以扣费为准。</p>
+</section>
+
+    <section class="ad-cost-section" aria-labelledby="workflow-title">
+      <h2 id="workflow-title">点生成前怎么把花费控在预算内？</h2>
+      <ol class="ad-cost-steps"><li>先在脚本和关键帧阶段定画面，不要一上来直接用高清视频模型试构图。</li><li>在画布输入框里先选 480p 或 Seedance 2.5（样片模式）试动作；发送键旁会按 APIMart 公开价提前显示这一镜约多少积分，超过预算先调时长或清晰度。</li><li>动作和节奏通过后，普通模型再切到 720p 或 1080p 重跑成片，Seedance 2.5（样片模式）可直接点「出高清」照着样片升 1080p，不满意的只重跑那一镜。</li></ol>
+      <figure class="ad-cost-figure">
+        <img src="/assets/ad-guides-2026-12-29/05-canvas-refs-and-cost-zh.webp" alt="Nomi 画布上参考图和首尾帧接好后，发送键旁显示这一镜约多少积分" width="1280" height="800" loading="lazy" decoding="async" />
+        <figcaption class="ad-cost-media-text">画布发任务前，发送键旁会先显示这一镜约多少积分，确认后再点发送。</figcaption>
+      </figure>
+    </section>
+
+    <section class="ad-cost-section" aria-labelledby="case-title">
+      <h2 id="case-title">我们自己做过的一条实测片：为什么重做预算不能按 1 次算</h2>
+      <p class="ad-cost-body">我们做过一条 22.25 秒的雪夜车站短片，最后成片只用了 2 镜（1 条远景接 1 条已有近景）。就为了远景里四只小鸟落位不乱，那一轮 MiniMax H3 跑了 8 次有效生成才挑出第 7 条，而且第 56 帧还是多飞进来一只鸟，最后在第 53 帧切走并用落地声接上。</p>
+      <p class="ad-cost-body">这条片子说明两件事：普通过场镜按 2 次算够用，但多主体或主角近景要预留 3 次以上的重做额度，否则客户一挑毛病就会倒贴。</p>
+      <figure class="ad-cost-figure ad-cost-figure-portrait">
+        <img src="/assets/video/watch/sound-bridge-zh.jpg" alt="雪夜车站四只小鸟短片画面" width="864" height="1080" loading="lazy" decoding="async" />
+        <figcaption class="ad-cost-media-text"><a href="/watch/sound-bridge">看这条 22 秒短片的完整复盘 →</a></figcaption>
+      </figure>
+    </section>
+
+    <section class="ad-cost-section" id="calculator" aria-labelledby="calc-heading">
+      <h2 id="calc-heading">换你自己的镜数和模型算一遍</h2>
+      <p class="ad-cost-body">把你这一单的镜头数、每镜秒数和重抽次数填进去，直接看预估总额。</p>
+      <div class="calc-wrap">
+        <section class="calc-section" aria-label="计算器" data-price-calculator data-checked="2026-12-25" data-board="calculator.panel">
   <div class="calc-grid">
     <div class="calc-controls">
       <fieldset class="calc-group" data-board="calculator.presets">
         <legend class="calc-label">片型</legend>
-        <div class="calc-chips"><button class="calc-chip" type="button" data-calc-preset="p15" data-shots="3" data-secs="5" aria-pressed="false">15 秒广告</button><button class="calc-chip is-active" type="button" data-calc-preset="p60" data-shots="12" data-secs="5" aria-pressed="true">60 秒产品片</button><button class="calc-chip" type="button" data-calc-preset="p180" data-shots="36" data-secs="5" aria-pressed="false">3 分钟漫剧一集</button><button class="calc-chip" type="button" data-calc-preset="custom" aria-pressed="false">自定义</button></div>
+        <div class="calc-chips"><button class="calc-chip" type="button" data-calc-preset="p15" data-shots="3" data-secs="5" aria-pressed="false">15 秒广告</button><button class="calc-chip is-active" type="button" data-calc-preset="p30" data-shots="6" data-secs="5" aria-pressed="true">30 秒广告</button><button class="calc-chip" type="button" data-calc-preset="p60" data-shots="12" data-secs="5" aria-pressed="false">60 秒产品片</button><button class="calc-chip" type="button" data-calc-preset="p180" data-shots="36" data-secs="5" aria-pressed="false">3 分钟漫剧一集</button><button class="calc-chip" type="button" data-calc-preset="custom" aria-pressed="false">自定义</button></div>
       </fieldset>
       <div class="calc-inline-row" data-board="calculator.params">
         <div class="calc-param">
           <span class="calc-label" id="calc-shots-label">镜头数</span>
           <div class="calc-stepper" role="group" aria-labelledby="calc-shots-label">
             <button type="button" data-calc-minus aria-label="少一镜">−</button>
-            <span class="calc-stepper-val" data-calc-shots>12</span>
+            <span class="calc-stepper-val" data-calc-shots>6</span>
             <button type="button" data-calc-plus aria-label="多一镜">+</button>
           </div>
         </div>
@@ -692,20 +758,20 @@ body.mp-lock { overflow: hidden; }
       </div>
       <fieldset class="calc-group" data-board="calculator.video-models">
         <legend class="calc-label">视频模型</legend>
-        <div class="calc-options"><button class="calc-option is-active" type="button" data-calc-video="kling-3-720p" aria-pressed="true"><span class="calc-option-name">可灵 3.0 · 720p 无声</span><span class="calc-option-rate">$0.0672 / 秒</span></button><button class="calc-option" type="button" data-calc-video="kling-3-1080p" aria-pressed="false"><span class="calc-option-name">可灵 3.0 · 1080p 无声</span><span class="calc-option-rate">$0.0896 / 秒</span></button><button class="calc-option" type="button" data-calc-video="kling-3-720p-audio" aria-pressed="false"><span class="calc-option-name">可灵 3.0 · 720p 带声</span><span class="calc-option-rate">$0.1008 / 秒</span></button><button class="calc-option" type="button" data-calc-video="kling-3-1080p-audio" aria-pressed="false"><span class="calc-option-name">可灵 3.0 · 1080p 带声</span><span class="calc-option-rate">$0.1344 / 秒</span></button><button class="calc-option" type="button" data-calc-video="seedance-2-0-720p" aria-pressed="false"><span class="calc-option-name">Seedance 2.0 · 720p</span><span class="calc-option-rate">$0.142 / 秒</span></button><button class="calc-option" type="button" data-calc-video="seedance-2-5-720p" aria-pressed="false"><span class="calc-option-name">Seedance 2.5 · 720p</span><span class="calc-option-rate">$0.216 / 秒</span></button><button class="calc-option" type="button" data-calc-video="veo3-1-fast-silent" aria-pressed="false"><span class="calc-option-name">Veo 3.1 Fast · 720p 无声</span><span class="calc-option-rate">$0.064 / 秒</span></button><button class="calc-option" type="button" data-calc-video="veo3-1-fast-audio" aria-pressed="false"><span class="calc-option-name">Veo 3.1 Fast · 720p 带声</span><span class="calc-option-rate">$0.08 / 秒</span></button></div>
+        <div class="calc-options"><button class="calc-option" type="button" data-calc-video="seedance-2-0-480p" aria-pressed="false"><span class="calc-option-name">Seedance 2.0 · 480p（低清试拍）</span><span class="calc-option-rate">$0.066 / 秒</span></button><button class="calc-option" type="button" data-calc-video="seedance-2-0-720p" aria-pressed="false"><span class="calc-option-name">Seedance 2.0 · 720p</span><span class="calc-option-rate">$0.142 / 秒</span></button><button class="calc-option" type="button" data-calc-video="seedance-2-0-1080p" aria-pressed="false"><span class="calc-option-name">Seedance 2.0 · 1080p（成片）</span><span class="calc-option-rate">$0.3544 / 秒</span></button><button class="calc-option is-active" type="button" data-calc-video="kling-3-720p" aria-pressed="true"><span class="calc-option-name">可灵 3.0 · 720p 无声</span><span class="calc-option-rate">$0.0672 / 秒</span></button><button class="calc-option" type="button" data-calc-video="kling-3-1080p" aria-pressed="false"><span class="calc-option-name">可灵 3.0 · 1080p 无声</span><span class="calc-option-rate">$0.0896 / 秒</span></button><button class="calc-option" type="button" data-calc-video="kling-3-1080p-audio" aria-pressed="false"><span class="calc-option-name">可灵 3.0 · 1080p 带声</span><span class="calc-option-rate">$0.1344 / 秒</span></button><button class="calc-option" type="button" data-calc-video="minimax-h3-768p" aria-pressed="false"><span class="calc-option-name">MiniMax H3 · 768p</span><span class="calc-option-rate">$0.05712 / 秒</span></button><button class="calc-option" type="button" data-calc-video="minimax-h3-2k" aria-pressed="false"><span class="calc-option-name">MiniMax H3 · 2K</span><span class="calc-option-rate">$0.09144 / 秒</span></button><button class="calc-option" type="button" data-calc-video="kling-3-720p-audio" aria-pressed="false"><span class="calc-option-name">可灵 3.0 · 720p 带声</span><span class="calc-option-rate">$0.1008 / 秒</span></button><button class="calc-option" type="button" data-calc-video="seedance-2-5-480p" aria-pressed="false"><span class="calc-option-name">Seedance 2.5 · 480p</span><span class="calc-option-rate">$0.09608 / 秒</span></button><button class="calc-option" type="button" data-calc-video="seedance-2-5-720p" aria-pressed="false"><span class="calc-option-name">Seedance 2.5 · 720p</span><span class="calc-option-rate">$0.216 / 秒</span></button><button class="calc-option" type="button" data-calc-video="veo3-1-fast-silent" aria-pressed="false"><span class="calc-option-name">Veo 3.1 Fast · 720p 无声</span><span class="calc-option-rate">$0.064 / 秒</span></button><button class="calc-option" type="button" data-calc-video="veo3-1-fast-audio" aria-pressed="false"><span class="calc-option-name">Veo 3.1 Fast · 720p 带声</span><span class="calc-option-rate">$0.08 / 秒</span></button></div>
       </fieldset>
       <fieldset class="calc-group" data-board="calculator.image-models">
         <legend class="calc-label">关键帧（每镜先出一张图再转视频）</legend>
-        <div class="calc-options"><button class="calc-option is-active" type="button" data-calc-image="nano-banana-pro-2k" aria-pressed="true"><span class="calc-option-name">Nano Banana Pro · 1K / 2K</span><span class="calc-option-rate">$0.1072 / 张</span></button><button class="calc-option" type="button" data-calc-image="nano-banana-pro-4k" aria-pressed="false"><span class="calc-option-name">Nano Banana Pro · 4K</span><span class="calc-option-rate">$0.192 / 张</span></button><button class="calc-option" type="button" data-calc-image="seedream-5-0-lite" aria-pressed="false"><span class="calc-option-name">Seedream 5.0 lite · 2K–4K</span><span class="calc-option-rate">$0.028 / 张</span></button><button class="calc-option" type="button" data-calc-image="none" aria-pressed="false"><span class="calc-option-name">不出关键帧（文生视频）</span><span class="calc-option-rate">—</span></button></div>
+        <div class="calc-options"><button class="calc-option is-active" type="button" data-calc-image="seedream-5-5-2k" aria-pressed="true"><span class="calc-option-name">Seedream 5.5 · 2K</span><span class="calc-option-rate">$0.028 / 张</span></button><button class="calc-option" type="button" data-calc-image="seedream-5-0-lite" aria-pressed="false"><span class="calc-option-name">Seedream 5.0 lite · 2K–4K</span><span class="calc-option-rate">$0.028 / 张</span></button><button class="calc-option" type="button" data-calc-image="nano-banana-pro-2k" aria-pressed="false"><span class="calc-option-name">Nano Banana Pro · 1K / 2K</span><span class="calc-option-rate">$0.1072 / 张</span></button><button class="calc-option" type="button" data-calc-image="nano-banana-pro-4k" aria-pressed="false"><span class="calc-option-name">Nano Banana Pro · 4K</span><span class="calc-option-rate">$0.192 / 张</span></button><button class="calc-option" type="button" data-calc-image="none" aria-pressed="false"><span class="calc-option-name">不出关键帧（文生视频）</span><span class="calc-option-rate">—</span></button></div>
       </fieldset>
-      <label class="calc-music" data-board="calculator.music"><input type="checkbox" data-calc-music checked /><span>配乐：Suno V6 生成 3 首挑一首（<span class="calc-mono">$0.05</span> / 首）</span></label>
+      
     </div>
     <div class="calc-summary" aria-live="polite" data-board="calculator.summary">
       <p class="calc-label">这条片预估要花</p>
-      <p class="calc-total" data-calc-total>$10.79</p>
-      <p class="calc-sub">成片 <span data-calc-length>1 分</span> · 每秒约 <span class="calc-mono" data-calc-per-second>$0.18</span></p>
-      <div class="calc-lines" data-calc-lines><div class="calc-line"><span class="calc-line-what">视频 12 镜 × 5 秒 × 2 次</span><span class="calc-line-cost">$8.06</span></div><div class="calc-line"><span class="calc-line-what">关键帧 12 张 × 2 次</span><span class="calc-line-cost">$2.57</span></div><div class="calc-line"><span class="calc-line-what">配乐 3 首</span><span class="calc-line-cost">$0.15</span></div></div>
-      <p class="note" data-board="calculator.disclaimer">按 APIMart 公开价（2026-12-12）预估，实际扣费以服务商后台为准。</p>
+      <p class="calc-total" data-calc-total>$4.37</p>
+      <p class="calc-sub">成片 <span data-calc-length>30 秒</span> · 每秒约 <span class="calc-mono" data-calc-per-second>$0.15</span></p>
+      <div class="calc-lines" data-calc-lines><div class="calc-line"><span class="calc-line-what">视频 6 镜 × 5 秒 × 2 次</span><span class="calc-line-cost">$4.03</span></div><div class="calc-line"><span class="calc-line-what">关键帧 6 张 × 2 次</span><span class="calc-line-cost">$0.34</span></div></div>
+      <p class="note" data-board="calculator.disclaimer">预估金额，按 APIMart 2026-12-25 的公开价算，实际以扣费为准。</p>
       <div class="calc-actions">
         <a class="button primary small" data-download-nomi href="#download-options">免费下载 Nomi</a>
         <a class="button quiet small" href="#prices">看单价与出处</a>
@@ -713,17 +779,24 @@ body.mp-lock { overflow: hidden; }
     </div>
   </div>
 </section>
-    </div>
+      </div>
+    </section>
+
     <section class="calc-explain" id="prices" aria-labelledby="how-title" data-board="calculator.explain">
       <div class="calc-explain-col">
-        <h2 id="how-title">怎么算的</h2>
-        <ul class="calc-how-list"><li><span class="calc-how-head">视频</span> = 镜头数 × 每镜秒数 × 平均生成几次 × 每秒单价</li><li><span class="calc-how-head">关键帧</span> = 镜头数 × 平均生成几次 × 每张单价</li><li><span class="calc-how-head">配乐</span> = 首数 × 每首单价</li></ul>
+        <h2 id="how-title">计算器里的算式</h2>
+        <ul class="calc-how-list"><li><span class="calc-how-head">视频</span> = 镜头数 × 每镜秒数 × 平均生成几次 × 每秒单价</li><li><span class="calc-how-head">关键帧</span> = 镜头数 × 平均生成几次 × 每张单价</li><li><span class="calc-how-head">配乐与配音</span> = 按所选音频模型单独计算，不摊进每镜单价</li></ul>
       </div>
       <div class="calc-explain-col">
-        <h2>单价从哪来</h2>
-        <p class="calc-explain-body">只用核对过的 APIMart 公开价（2026-12-12），出处都在价格页。没公开单价的模型不进计算器，也不编数。</p>
+        <h2>价格从哪来</h2>
+        <p class="calc-explain-body">本页 30 秒拆解表与计算器均按 APIMart 2026-12-25 的公开价算，实际以扣费为准。更多模型与厂商官方价对照可以看价格页。</p>
         <a class="calc-source-link" href="/pricing">看价格页与出处 →</a>
       </div>
+    </section>
+
+    <section class="ad-cost-section ad-cost-next" aria-labelledby="next-title">
+      <h2 id="next-title">预算算清了，下一步看什么</h2>
+      <ul class="ad-cost-next-list"><li><a href="/docs/start/first-project">按八步把这条 AI 广告片从一句话做到交片 →</a></li><li><a href="/docs/guides/redo-one-shot">客户只说「这一镜不行」，怎么只改那一镜不白花预算 →</a></li><li><a href="/docs/guides/consistent-product-character">怎么让产品和人物每一镜都一样，少走返工 →</a></li></ul>
     </section>
   </div>
 </section>
@@ -912,7 +985,7 @@ body.mp-lock { overflow: hidden; }
 <script>(() => {
   const root = document.querySelector('[data-price-calculator]')
   if (!root) return
-  const cfg = {"locale":"zh-CN","defaults":{"preset":"p60","shots":12,"secs":5,"takes":2,"video":"kling-3-720p","image":"nano-banana-pro-2k","music":true,"musicTracks":3},"presets":[{"id":"p15","shots":3,"secs":5},{"id":"p60","shots":12,"secs":5},{"id":"p180","shots":36,"secs":5},{"id":"custom","shots":null,"secs":null}],"videos":[{"id":"kling-3-720p","rate":0.0672},{"id":"kling-3-1080p","rate":0.0896},{"id":"kling-3-720p-audio","rate":0.1008},{"id":"kling-3-1080p-audio","rate":0.1344},{"id":"seedance-2-0-720p","rate":0.142},{"id":"seedance-2-5-720p","rate":0.216},{"id":"veo3-1-fast-silent","rate":0.064},{"id":"veo3-1-fast-audio","rate":0.08}],"images":[{"id":"nano-banana-pro-2k","rate":0.1072},{"id":"nano-banana-pro-4k","rate":0.192},{"id":"seedream-5-0-lite","rate":0.028},{"id":"none","rate":0}],"musicRate":0.05,"musicTracks":3}
+  const cfg = {"locale":"zh-CN","defaults":{"preset":"p30","shots":6,"secs":5,"takes":2,"video":"kling-3-720p","image":"seedream-5-5-2k","music":false,"musicTracks":3},"presets":[{"id":"p15","shots":3,"secs":5},{"id":"p30","shots":6,"secs":5},{"id":"p60","shots":12,"secs":5},{"id":"p180","shots":36,"secs":5},{"id":"custom","shots":null,"secs":null}],"videos":[{"id":"seedance-2-0-480p","rate":0.066},{"id":"seedance-2-0-720p","rate":0.142},{"id":"seedance-2-0-1080p","rate":0.3544},{"id":"kling-3-720p","rate":0.0672},{"id":"kling-3-1080p","rate":0.0896},{"id":"kling-3-1080p-audio","rate":0.1344},{"id":"minimax-h3-768p","rate":0.05712},{"id":"minimax-h3-2k","rate":0.09144},{"id":"kling-3-720p-audio","rate":0.1008},{"id":"seedance-2-5-480p","rate":0.09608},{"id":"seedance-2-5-720p","rate":0.216},{"id":"veo3-1-fast-silent","rate":0.064},{"id":"veo3-1-fast-audio","rate":0.08}],"images":[{"id":"seedream-5-5-2k","rate":0.028},{"id":"seedream-5-0-lite","rate":0.028},{"id":"nano-banana-pro-2k","rate":0.1072},{"id":"nano-banana-pro-4k","rate":0.192},{"id":"none","rate":0}],"musicRate":0,"musicTracks":3}
   const zh = cfg.locale === 'zh-CN'
   const formatDuration = function formatCalculatorDuration(seconds, locale) {
   if (locale === 'zh-CN') {

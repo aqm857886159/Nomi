@@ -1,19 +1,25 @@
 # 交付与评审（L2）：推送前快检 · CI 分层 · 交付身份 · 合并前检查
 
-> 从 CLAUDE.md 搬来（规则体系瘦身）。合并、交付、开 PR 时读这一页。
-> 详解在 `docs/engineering-rules.md` 的 R11 / R22；编排侧见 `docs/engineering/agent-orchestration-playbook.md` §19。
+> 推送、开请求、合并、报状态时读这一页。
 
 ## 推送前只过快检，完整门岗以 CI 为准（R11 / R22）
 
-推送前把关的是 git 的 pre-push 钩子（`scripts/pre-push-contracts.mjs`）：按改动选门并行快检，列出全部失败项，不设缩减开关。请求还是草稿、或还没开请求时，只查推出去就收不回的（密钥和隐私、大文件和证据图）和真冲突：是不是草稿只问 GitHub，读不到按正式的查；要提前全查就手动跑 `node scripts/pre-push-contracts.mjs`。落后主干只拦真冲突：两边改了同一个文件但合得出来就照推，云端测的是合好的那棵树。合并只认 CI 全绿和合并前扫描（2026-10-24 用户拍板，见 `docs/plan/2026-10-24-push-gate-ci.md`）。跳过 git 钩子的推送写法（`--no-verify` / `core.hooksPath`）照常放行，但记进被推那棵树的 `.claude/push-bypass.log`，没确认的绕口由快检里的 `check:push-bypass` 拦下这棵树的下一次推送。每轮一次推送，开改 PR 用 `pnpm run pr:open`（编排手册 §2.1、§6）。草稿只跑 scope 和 PR Body，转待审触发下述完整分档。
+推送前把关的是 git 的 pre-push 钩子（`scripts/pre-push-contracts.mjs`）：按改动选门并行快检，列出全部失败项，不设缩减开关。草稿或未开请求时只查不可逆项（密钥和隐私、大文件和证据图）与真冲突（查不到 GitHub 状态按正式查；提前全查手动跑 `node scripts/pre-push-contracts.mjs`）；落后主干只拦真冲突。合并只认 CI 全绿（含 `PR Body`，2026-10-24 用户拍板，见 `docs/plan/2026-10-24-push-gate-ci.md`）。跳过 git 钩子的推送写法（`--no-verify` / `core.hooksPath`）照常放行，但记进被推那棵树的 `.claude/push-bypass.log`，没确认的绕口由 `check:push-bypass` 拦下一次推送。每轮一次推送，开改 PR 用 `pnpm run pr:open`，正文放 `--body-file`；改正文用 `pnpm run pr:open -- edit <号> --body-file <文件>`。草稿只跑 scope 和 PR Body，改到 50 个文件的再跑 Contracts 和单测；转待审触发完整分档。
 
-CI 按风险面分层：contracts 始终跑（全跑完再汇总；`check:concept-owners` 阻断（2026-10-19 用户拍板改回挡合并，取代 10-02 的警告档）；文档状态由作者核实，账本按需运行 `pnpm run gen:ledger` 和 `pnpm run check:ledger`）；unit 选 focused/full（本机 `pnpm run gates` 共用 `scripts/validation-policy.mjs`，全量用 `pnpm run gates:full`）；Electron、真实旅程、画布、性能和 macOS package 按路径触发，`main` 按上次绿点差异分类，不因事件名自动全量。删除/重命名、空 diff、测试/CI 分类器自身和手动发布 fail-closed 全量。小修先本地收敛再一次性 push。
+CI 按风险面分层，选哪几档只看 `scripts/validation-policy.mjs`，本机 `pnpm run gates` 用同一份：contracts 始终跑（全跑完再汇总，`check:concept-owners` 挡合并；文档状态由作者核实，账本按需跑 `pnpm run gen:ledger` 和 `pnpm run check:ledger`）；unit 选 focused / full；Electron、真实旅程、画布、性能和 macOS package 按路径触发，`main` 按上次绿点差异分类。删除、重命名、空 diff、认不出的路径、测试和 CI 分类器自身、手动发布跑全量。
+
+**推不上去时**：同分支上一轮还在跑时，钩子印出已红和未完项，多数照推；只有改到 50 个文件以上、已有红、单测或静态检查未出完才等（有真冲突不等，见 `scripts/lib/pushRound.mjs` 的 `WORTH_WAITING`，无跳过开关）。一份请求连红三轮就换做法（同上脚本计数）：回一条「换做法：和前三轮哪里不一样」即可再推。CI 耗时和浪费跑 `pnpm run ci:waste -- --since 24h`。
 
 **Quality Gate 里 job 被调度器以「排不上托管机」取消，由 `.github/workflows/capacity-requeue.yml` 自动重排，不用再手动 `gh run rerun`**（判定 `scripts/ci/capacityRequeue.mjs`：注解含 `not acquired by Runner of type hosted`、没跑过 step、同 run 无 failure / timed_out、head 仍是当前头、离这轮第一次开跑不到 18 小时；步骤失败、像素差异、孤字、超时、被新推送顶掉的取消一律不重排）。合并扫描与收据按最新 attempt 判；看到 Quality Gate 红先看该 workflow 的 summary 有没有「已自动重排」。
 
 ## 交付身份只走统一命令（R11）
 
-开工跑 `delivery:preflight`。谁来合见规则 COORD「多会话」；CI 绿且扫描干净即合（`strict=false`），不排队等上一笔。说「已解决」之前在干净树跑 `pnpm run delivery:verify-merged -- --expected-sha <merge SHA>`。
+| 说法 | 必须给什么 |
+|---|---|
+| 已实现未推送 | 工作树、分支、提交 |
+| 已推送待合入 | 分支、请求；目标分支里还没有 |
+| 已合入待验证 | 目标分支里的提交；主干门禁或真实用户任务还没过，只能说「已合入」 |
+| 已解决 | 在干净树跑过 `pnpm run delivery:verify-merged -- --expected-sha <merge SHA>`，并且真实用户任务走通 |
 
 - 并发：同 PR 取消旧班；`main` push 同组排队（`cancel-in-progress: false`），不取消正在跑的主线班；队列和手动按 SHA 隔离。
 - 基线：main 选档、focused Unit、Contracts 比第一父链最近绿点（Quality Gate 绿且 Mac Package 绿/跳过）；缺绿则全量，Contracts 增量用 `contracts_base_sha` 比 `HEAD^1`，仅查本次作业。
@@ -22,8 +28,6 @@ CI 按风险面分层：contracts 始终跑（全跑完再汇总；`check:concep
 任务 commit、PR head、merge 与 tree 分开报，禁 REST compare 重建或误叫 `same-tree-different-commit`。
 
 ## 合并前
-
-合并照规则 COORD「多会话」。看的人对着任务书的「要做成什么」亲手核一遍；反例几条照规则 P3「全绿不等于完成」。
 
 - **证据归档**：`docs/evidence/` 禁新增/复制/改名入二进制；截图录屏存 CI 产物或验收机，PR 附链接或哈希。`pre-commit` 查暂存区，推送前与 CI 查新增（不追溯存量）；`docs/design/boards/*/implemented/` 已批准实现快照照旧提交校验。
 - **查历史证据**：#1888 清理前路径见[`9b5f715cd`](https://github.com/aqm857886159/Nomi/tree/9b5f715cd952d6177ae90e793e37afce1691ed4e/docs/evidence)（`TextFormatDismiss` 图见[该目录](https://github.com/aqm857886159/Nomi/tree/9b5f715cd952d6177ae90e793e37afce1691ed4e/docs/evidence/2026-10-23-rich-text-controls)）；清单、预览、账本与夹具保留原引用。
@@ -45,6 +49,6 @@ CI 按风险面分层：contracts 始终跑（全跑完再汇总；`check:concep
 - **花钱路径（生成、派发、认领、授权、下载落盘）的 PR，合并前必须有真 App 按用户动作走一遍的收据**。零额度夹具 + 离屏真 App 只是前一步，真实测试 = 真 App + 真模型 + 真实任务闭环（结果落到节点，请求次数与预期对得上）；不能拿「pending-real-app」一直挂着。
 - **绕过真实边界的测试不算证据**：直接往仓库写数据、跳过 IPC / 校验层、前提状态和真实调用顺序不符。2026-09-29 的真额度验收就查出测试直接写 detach 绕过了 IPC 校验，全绿但功能是坏的。查到吞错（空 `catch {}`）当同类问题扫全仓并用门岗拦新增（渲染层空 catch 曾把主进程的拒收吞了一个多月）。
 - **花钱路径合并前，由协调会话亲自用真模型做最小量验收**：动手前先写清要证什么、最少几次请求、为什么少了不够，能用零额度夹具证明的就不花钱、同一条路径不重复花；跑完核对实际请求次数与预期一致，并如实报告（不知道就写「未知」，不估数）。子 agent 不认转述的同意，所以不由它们跑；隔离纪律照旧：不碰用户真实资料，跑前跑后核对，跑完清理。
-- **这条有门岗了（2026-10-16）**：花钱类 PR 的真付费抽检在推送前（`scripts/check-pr-judgement.mjs --stage=push`）与云端「PR Body」检查（`--stage=merge`）共用同一份判据（`scripts/lib/prBodyBlockers.mjs` / `paidSampleVerdict`）。`spend-paid-sample：` 开头行接受具体运行号 / 报告链接 / 报告路径和 `协调豁免：<理由>`（至少 3 字），拒收裸 PR 号（`#1203`）；合并档（`paidStrict: true`）拒收「未验证：<原因>」。起因：#1203 仅写「未验证」绕过真付费验收。
+- **门岗怎么认**：花钱类 PR 的真付费抽检在推送前（`scripts/check-pr-judgement.mjs --stage=push`）与云端「PR Body」检查（`--stage=merge`）共用同一份判据（`scripts/lib/prBodyBlockers.mjs` / `paidSampleVerdict`）。`spend-paid-sample：` 开头行接受具体运行号 / 报告链接 / 报告路径和 `协调豁免：<理由>`（至少 3 字），拒收裸 PR 号（`#1203`）；合并档（`paidStrict: true`）拒收「未验证：<原因>」。
 - **真付费只跑一次（2026-10-17，规则 P3）**。前置三关缺一不跑：①同一脚本、同一构建的免费本地演练（loopback 夹具）先过；②构建成功，且产物含被验修复的标记——标记用**会原样进产物的字面量**（界面文案、错误码、日志前缀），函数名 / 变量名会被压缩，不能当标记；③在无人改动的专用工作树里跑（别的线在同一工作树改文件会让构建失败、走查跑在旧产物上）。②已由入口强制：`tests/ux/_paidRun.mjs` 的 `openPaidWalk` 开跑前调 `assertPaidBuildReady`，核两件事——构建戳（`scripts/package-build-stamp.mjs` 的 `verifyBuild`，戳 = 构建当时的源码树指纹，源码之后又变过、构建失败或没构建都对不上）、调用方传的 `buildMarkers` 逐个在 `dist/`、`dist-electron/` 里找得到；不满足抛错拒跑，在建隔离副本、拷凭据之前，一分钱不花（`--packaged` 跑安装包自带产物，不适用）。验某个修复的付费走查必须传 `buildMarkers`。另：**产品规则一改，同一个 PR 必须同步改对应的付费走查**（不然走查按旧预期判失败，白花一次）。必红测试 `tests/ux/_paidRun.test.mjs`。
 - 用真实资料副本测试前必须断开副本与真实项目的联系，见教训 [资料副本里的项目登记会指回用户的真实项目](../lessons/profile-copy-registry-points-at-real-projects.md)。

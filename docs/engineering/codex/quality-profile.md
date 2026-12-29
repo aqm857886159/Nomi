@@ -1,7 +1,7 @@
 # Codex 质量画像与对策
 
 > 谁读：协调会话派 Codex 之前、审 Codex 交付时。
-> 怎么更新：每条交付记一行 [交付账本](delivery-ledger.jsonl)；某个问题类别在账本里重复出现 ≥ 2 次，就在这里补一条，并在 [公共规矩](rules.md) 里加一条（能做成机器判据的优先做成门岗 / 测试，见 [工作模式](../execution-modes.md) §5）。
+> 怎么更新：每条交付记一行 [交付账本](delivery-ledger.jsonl)；某个问题类别在账本里重复出现 ≥ 2 次，就在这里补一条，并在 [公共规矩](rules.md) 里加一条（能做成机器判据的优先做成门岗 / 测试，见 [工作模式](../execution-modes.md) §3）。
 > 第一版：2026-10-08，依据当天 33 条交付。
 
 ## 1. 数字（账本 68 条；`node scripts/codex-ledger-stats.mjs` 重算）

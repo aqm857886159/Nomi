@@ -78,16 +78,24 @@ export function classifyRoute(path) {
   return { changefreq: 'monthly', priority: '0.6' }
 }
 
+const PAGINATION_LINKS_RE = /<div\b[^>]*\bclass="[^"]*\bpagination-links\b[^"]*"[^>]*>[\s\S]*?<\/div>/gi
+const RELATED_SECTION_RE = /<section\b[^>]*\baria-labelledby="related-title"[^>]*>[\s\S]*?<\/section>/gi
+const BUNDLER_HASH_RE = /\b(?:data-)?astro-[a-z0-9]{8}\b/gi
+
 /**
- * 一页自己的内容：标题、描述、正文（<main>，去掉里面的脚本和样式）。lastmod 只看这三样。
- * 样式、顶栏、页脚、下载弹窗、JSON-LD 里的版本号是全站共用的：改一处，两百多页的字一个没动，日期不该跟着刷成当天。
- * 只列「算什么」，不列「抹掉什么」：以后共用的部分再加东西，也不会又把全站日期带跑。
- * 快速上手页正文里的「最新版本」照算：那是读者看得见的变化。
+ * 一页自己的内容：标题、描述、正文（<main>，去掉脚本、样式、上下页翻页条、相关推荐区，并归一化打包哈希）。
+ * lastmod 只看这一页自己写的话：隔壁加页改了翻页条、重新打包换了 astro 哈希、同组增删改了相关推荐，
+ * 这页自己的字一个没动，日期不该跟着刷成当天。
  */
 export function ownContentOf(html) {
   const main = html.match(/<main\b[^>]*>([\s\S]*)<\/main>/)?.[1]
   if (main === undefined) throw new Error(`页面没有 <main>，算不出它自己的内容：${titleOf(html)}`)
-  return JSON.stringify([titleOf(html), metaContent(html, 'name', 'description'), main.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '')])
+  const cleanedMain = main
+    .replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '')
+    .replace(PAGINATION_LINKS_RE, '')
+    .replace(RELATED_SECTION_RE, '')
+    .replace(BUNDLER_HASH_RE, 'astro-hash')
+  return JSON.stringify([titleOf(html), metaContent(html, 'name', 'description'), cleanedMain])
 }
 
 /**
