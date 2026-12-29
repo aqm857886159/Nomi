@@ -4,7 +4,11 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
 import { TooltipProvider } from '../../../design'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FIRST_FILM_STILLS, firstFilmRuntimeUrl } from '../../../../electron/shared/firstFilm'
 import i18n from '../../../i18n'
+import foam from '../../../workbench/ai/v4/assets/first-ad.webp'
+import cuts from '../../../workbench/generationCanvas/assets/sample-cuts.webp'
+import person from '../../../workbench/generationCanvas/assets/person.jpg'
 import * as canvasAssets from '../../../workbench/generationCanvas/components/canvasExampleAssets'
 import * as editing from '../../../workbench/preview/applyEditingExample'
 import { openProjectAgentLane } from '../../../workbench/project/projectAgentLaneOpen'
@@ -289,15 +293,24 @@ describe('ShellTopBar & ShellHelpMenu（图 35 右上问号）', () => {
     await renderBar('generation')
 
     const seen: HelpTutorialId[] = []
+    const covers: Partial<Record<HelpTutorialId, string | null>> = {}
     const onTutorial = (event: Event) => seen.push((event as CustomEvent<{ tutorialId: HelpTutorialId }>).detail.tutorialId)
     window.addEventListener(NOMI_OPEN_HELP_TUTORIAL_EVENT, onTutorial)
     try {
       for (const item of HELP_TUTORIALS) {
         await act(async () => host.querySelector<HTMLButtonElement>('[data-shell-help]')!.click())
-        await act(async () => document.querySelector<HTMLButtonElement>(`[data-shell-help-tutorial="${item.id}"]`)!.click())
+        const card = document.querySelector<HTMLButtonElement>(`[data-shell-help-tutorial="${item.id}"]`)!
+        covers[item.id] = card.querySelector('img')?.getAttribute('src') ?? null
+        await act(async () => card.click())
         expect(document.querySelector('[data-shell-help-menu]')).toBeNull()
       }
       expect(seen).toEqual(HELP_TUTORIALS.map((entry) => entry.id))
+      expect(covers).toMatchObject({
+        'first-film': firstFilmRuntimeUrl(FIRST_FILM_STILLS.shots[2]),
+        'remake-film': cuts,
+      'change-area': person,
+        'make-move': foam,
+      })
     } finally {
       window.removeEventListener(NOMI_OPEN_HELP_TUTORIAL_EVENT, onTutorial)
     }

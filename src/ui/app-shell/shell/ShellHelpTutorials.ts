@@ -1,9 +1,10 @@
 import React from 'react'
 import type { TFunction } from 'i18next'
+import { FIRST_FILM_STILLS, firstFilmRuntimeUrl } from '../../../../electron/shared/firstFilm'
 import firstAdThumb from '../../../workbench/ai/v4/assets/first-ad.webp'
-import eggThumb from '../../../workbench/creation/assets/egg.jpg'
 import timerThumb from '../../../workbench/creation/assets/timer.jpg'
-import callThumb from '../../../workbench/generationCanvas/assets/call.jpg'
+// 从随包 sample-cuts.mp4 按 prepare-release-showcase.mjs 的海报参数离线取首帧。
+import cutsThumb from '../../../workbench/generationCanvas/assets/sample-cuts.webp'
 import personThumb from '../../../workbench/generationCanvas/assets/person.jpg'
 import waitThumb from '../../../workbench/generationCanvas/assets/wait.jpg'
 import { logRendererError } from '../../../desktop/rendererLog'
@@ -50,12 +51,12 @@ export type HelpTutorialEntry = Readonly<{
 
 /** 右上问号「再看一遍」六条真画面教程（单一来源：展示顺序、缩略图、文案键、落地示例全在此处定义）。 */
 export const HELP_TUTORIALS: readonly HelpTutorialEntry[] = [
-  { id: 'first-film', labelKey: 'appShell.help.tutorials.firstFilm', thumb: firstAdThumb, target: { kind: 'first-film' } },
+  { id: 'first-film', labelKey: 'appShell.help.tutorials.firstFilm', thumb: firstFilmRuntimeUrl(FIRST_FILM_STILLS.shots[2]), target: { kind: 'first-film' } },
   { id: 'cut-film', labelKey: 'appShell.help.tutorials.cutFilm', thumb: timerThumb, target: { kind: 'editing', example: 'cut' } },
-  { id: 'remake-film', labelKey: 'appShell.help.tutorials.remakeFilm', thumb: personThumb, target: { kind: 'canvas', example: 'cuts' } },
-  { id: 'change-area', labelKey: 'appShell.help.tutorials.changeArea', thumb: callThumb, target: { kind: 'canvas', example: 'fix' } },
+  { id: 'remake-film', labelKey: 'appShell.help.tutorials.remakeFilm', thumb: cutsThumb, target: { kind: 'canvas', example: 'cuts' } },
+  { id: 'change-area', labelKey: 'appShell.help.tutorials.changeArea', thumb: personThumb, target: { kind: 'canvas', example: 'fix' } },
   { id: 'same-person', labelKey: 'appShell.help.tutorials.samePerson', thumb: waitThumb, target: { kind: 'canvas', example: 'same' } },
-  { id: 'make-move', labelKey: 'appShell.help.tutorials.makeMove', thumb: eggThumb, target: { kind: 'canvas', example: 'move' } },
+  { id: 'make-move', labelKey: 'appShell.help.tutorials.makeMove', thumb: firstAdThumb, target: { kind: 'canvas', example: 'move' } },
 ] as const
 
 export function findHelpTutorial(id: HelpTutorialId): HelpTutorialEntry {
