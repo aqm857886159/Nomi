@@ -1,6 +1,7 @@
 import React from 'react'
 import type { ArchetypeMode, ModelArchetype } from '../../../../../electron/shared/modelArchetypes/types'
 import type { ModelOption } from '../../../../config/models'
+import { useModalEscapeHandler } from '../../../../design/modalInputLayer'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import type { PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import {
@@ -73,17 +74,7 @@ export function useShotFrameEditing(input: {
     if (pickingPair && !frameDisplay.canChangePair) setPickingPair(null)
   }, [pickingPair, frameDisplay.canChangePair])
 
-  React.useEffect(() => {
-    if (!pickingPair) return undefined
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        setPickingPair(null)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [pickingPair])
+  useModalEscapeHandler(Boolean(pickingPair), { onEscape: () => setPickingPair(null) })
 
   const selectVideo = (): void => {
     setPickingPair(null)
