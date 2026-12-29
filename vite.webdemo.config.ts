@@ -3,7 +3,7 @@ import { defineConfig, type Plugin } from 'vite'
 import tailwindcss from 'tailwindcss'
 import { tryFrameFilms } from './scripts/marketing/html-scan.mjs'
 import { CALCULATOR_CATALOG, CALCULATOR_CHECKED } from './scripts/marketing/prices.mjs'
-import { assertBrowserChunk, forbiddenModule } from './src/webDemo/bundlePolicy'
+import { assertBrowserChunk, forbiddenModule } from './scripts/marketing/web-demo-bundle-policy'
 
 function browserOnly(): Plugin {
   return {

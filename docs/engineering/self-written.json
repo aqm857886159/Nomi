@@ -10548,7 +10548,7 @@
       "capability": "官网试玩工作台浏览器包的模块与 IPC 检查，覆盖主包、动态分块和 worker。",
       "status": "justified",
       "paths": [
-        "src/webDemo/bundlePolicy.ts"
+        "scripts/marketing/web-demo-bundle-policy.ts"
       ],
       "alternativesChecked": [
         {

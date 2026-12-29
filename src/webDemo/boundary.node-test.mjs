@@ -6,7 +6,7 @@ import { build } from 'vite'
 import { DEMO_ASSET_FILES, DEMO_ASSET_KIND } from '../../electron/shared/onboardingDemoAssets.ts'
 import { createTour } from './tour.ts'
 import { require as tsxRequire } from 'tsx/cjs/api'
-import { assertBrowserChunk, forbiddenModule } from './bundlePolicy.ts'
+import { assertBrowserChunk, forbiddenModule } from '../../scripts/marketing/web-demo-bundle-policy.ts'
 
 const { canMount, connectControls, isolateFrame } = tsxRequire('./boundary.ts', import.meta.url)
 const source = name => readFileSync(new URL(name, import.meta.url), 'utf8')
@@ -132,7 +132,7 @@ test('only the same-origin parent can advance the guide or open the step-four ga
 })
 
 test('no direct desktop, provider, Node, settings host or 3D runtime imports in browser modules', () => {
-  const names = readdirSync(new URL('.', import.meta.url)).filter(name => /\.(tsx?|mjs)$/.test(name) && !name.endsWith('node-test.mjs') && name !== 'bundlePolicy.ts')
+  const names = readdirSync(new URL('.', import.meta.url)).filter(name => /\.(tsx?|mjs)$/.test(name) && !name.endsWith('node-test.mjs'))
   for (const name of names) {
     const code = source(name)
     assert.doesNotMatch(code, /\b(?:ipcRenderer|ipcMain|contextBridge|SettingsModal|NomiStudioApp|spendConfirmGrant)\b/, name)

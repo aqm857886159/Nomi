@@ -7,6 +7,7 @@
     "tailwind.config.ts!",
     "src/main.tsx!",
     "src/siteDemo/siteDemo.tsx!",
+    "src/webDemo/entry.ts!",
     "src/dev/optimizeDepsEntry.ts",
     "src/devlab/*.tsx!",
     "electron/main.ts!",
