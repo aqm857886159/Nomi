@@ -49,7 +49,7 @@ const angleStringModel = () => nonEmpty().refine((value) => {
   if (/^(?:front|three_quarter|side|side_rear|back)$/.test(trimmed)) return true;
   return /^(?:over_shoulder|pov):[a-zA-Z0-9_.-]+$/.test(trimmed);
 }, "use front, three_quarter, side, side_rear, back, over_shoulder:<id> or pov:<id>")
-  .describe("Angle or (over_shoulder|pov):id");
+  .describe("front|three_quarter|side|side_rear|back|over_shoulder:id|pov:id");
 
 const setPieceModel = z.object({
   id: nonEmpty().describe("Id"),
@@ -365,7 +365,7 @@ export function directorVerbs(): VerbDeclaration[] {
     effectGroups: ["canvas-node-creation"],
     describe: {
       does: "Create a new 3D-BOX preview.",
-      notWhen: "Not stage_cast/stage_camera, add_shots, add_anchors, link_canvas_nodes or make_artifact.",
+      notWhen: "Not stage_cast/stage_camera, add_shots, add_anchors, link_canvas_nodes, tidy_canvas, make_artifact or generate.",
     },
     schema: stageSceneModelSchema,
     examples: [

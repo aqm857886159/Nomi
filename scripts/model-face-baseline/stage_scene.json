@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "director.write",
-  "description": "Create a new 3D-BOX preview. Not stage_cast/stage_camera, add_shots, add_anchors, link_canvas_nodes or make_artifact.",
+  "description": "Create a new 3D-BOX preview. Not stage_cast/stage_camera, add_shots, add_anchors, link_canvas_nodes, tidy_canvas, make_artifact or generate.",
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"
@@ -300,7 +300,7 @@
           "additionalProperties": false,
           "properties": {
             "angle": {
-              "description": "Angle or (over_shoulder|pov):id",
+              "description": "front|three_quarter|side|side_rear|back|over_shoulder:id|pov:id",
               "type": "string"
             },
             "height": {
