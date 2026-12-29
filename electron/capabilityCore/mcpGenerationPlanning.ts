@@ -108,15 +108,7 @@ async function handleCreateOperation(
   const beforeShotId = typeof params.beforeShotId === "string" && params.beforeShotId.trim() ? params.beforeShotId.trim() : undefined;
   let planId = ctx.documentPlans.planToExtend(projectId, input.origin?.sourceDocument, input.storyboardTarget, params.newPlan === true, input.turnId);
   if (!planId && beforeShotId && ctx.deps.requestRenderer && input.origin?.sourceDocument) {
-    const docs = await ctx.deps.requestRenderer("storyboard.has-design", {
-      projectId, inspectTargets: true, documentId: input.origin.sourceDocument.documentId,
-    }, 15_000);
-    if (Array.isArray(docs)) {
-      const hits = [...new Set((docs as ShotAddress[]).filter(row => row.shotId === beforeShotId).map(row => row.operationId))];
-      if (hits.length === 1) planId = hits[0];
-      else if (hits.length > 1) refuseArgument(`beforeShotId ${beforeShotId} is in multiple plans. Next: add operationId ${hits.join(" or ")}.`, { field: "operationId" });
-      else refuseArgument(`beforeShotId ${beforeShotId} was not found in any storyboard plan. Next: read the plan with look_at_canvas and pass an existing shotId.`, { field: "beforeShotId" });
-    }
+    planId = await ctx.documentPlans.resolveBeforeShotPlanId(projectId, input.origin.sourceDocument.documentId, beforeShotId);
   }
   const previous = planId ? await readOperationAllowMissing(operations.read, projectId, planId) : undefined;
   const current = previous && previous.sourceDocumentId === input.origin?.sourceDocument?.documentId
@@ -205,46 +197,11 @@ async function handlePresentOperation(
 
 async function arrangeShots(ctx: PlanningCallContext, input: PlanningInput, lease: ProjectLeaseV2, arrangement: ShotArrangement) {
   const { projectId } = lease;
-  const { operations, requestRenderer } = ctx.deps;
-  if (!requestRenderer) refuseArgument("This session has no storyboard surface to arrange shots.");
-  const target = input.storyboardTarget;
-  const namedIds = [
-    ...(arrangement.arrange.remove ?? []),
-    ...(arrangement.arrange.move ? [arrangement.arrange.move.shotId] : []),
-    ...(arrangement.arrange.duplicate ? [arrangement.arrange.duplicate] : []),
-  ];
-  let designId = arrangement.operationId;
-  let documentId = target?.sourceDocumentId;
-  if (designId && !documentId) {
-    const stored = await readOperationAllowMissing(operations.read, projectId, designId);
-    documentId = stored?.sourceDocumentId;
-  }
-  if (!designId || !documentId) {
-    const docs = await requestRenderer("storyboard.has-design", {
-      projectId, inspectTargets: true, documentId: target?.sourceDocumentId, designId: designId ?? target?.designId,
-    }, 15_000);
-    if (!Array.isArray(docs)) refuseArgument("Could not verify which storyboard plan owns these shots. Next: call look_at_canvas and retry with operationId.");
-    const rows = (docs as ShotAddress[]).filter((row) =>
-      row.sourceDocumentId
-      && (!target || (row.sourceDocumentId === target.sourceDocumentId && (!target.designId || target.designId === row.operationId)))
-      && (!designId || row.operationId === designId),
-    );
-    const matching = namedIds.length
-      ? rows.filter((row) => namedIds.includes(row.shotId))
-      : rows;
-    const plans = new Map<string, string>();
-    for (const row of matching.length ? matching : rows) {
-      if (row.sourceDocumentId) plans.set(row.operationId, row.sourceDocumentId);
-    }
-    if (plans.size === 0) refuseArgument("No matching storyboard plan was found. Next: call look_at_canvas to see the current plan and shot ids.");
-    if (plans.size > 1) {
-      refuseArgument(`These shots belong to multiple plans. Next: add operationId ${[...plans.keys()].join(" or ")}.`, { field: "operationId" });
-    }
-    const [[onlyDesignId, onlyDocumentId]] = [...plans.entries()];
-    designId = onlyDesignId;
-    documentId = onlyDocumentId;
-  }
-  const current = await readOperationAllowMissing(operations.read, projectId, designId);
+  const { designId, documentId } = await ctx.documentPlans.resolveArrangeTarget({
+    projectId, arrangement, target: input.storyboardTarget,
+    readOperation: (pid, id) => readOperationAllowMissing(ctx.deps.operations.read, pid, id),
+  });
+  const current = await readOperationAllowMissing(ctx.deps.operations.read, projectId, designId);
   return ctx.documentPlans.arrangeDocumentPlan(projectId, documentId, designId, arrangement.arrange, current, input.editReader);
 }
 

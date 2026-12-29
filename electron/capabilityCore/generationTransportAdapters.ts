@@ -543,11 +543,6 @@ export function createPiGenerationTransportAdapter(
           const extra = [...draftedFromDocument].flatMap(([id, doc]) => doc === storyboardTarget.sourceDocumentId ? [{ id, title: "" }] : []);
           scoped = { ...context, storyboardTarget: { ...storyboardTarget, plans: [...storyboardTarget.plans, ...extra] } };
         }
-        if (arrangeEdit) {
-          const arranged = await plan(capability, args, currentLease, signal, scoped);
-          const id = draftedOperationIdOrNone(arranged, args) ?? addressed;
-          return { ok: true, result: await withLanding(arranged, id, [], currentLease.projectId), silent: false };
-        }
         if (multiEdit) {
           const edit = await plan(capability, args, currentLease, signal, scoped) as {
             revised: { operationId: string; [WRITTEN_SHOT_IDS]?: string[] }[]; unchanged: string[];
@@ -555,7 +550,7 @@ export function createPiGenerationTransportAdapter(
           const revised = await Promise.all(edit.revised.map(row => withLanding(row, row.operationId, row[WRITTEN_SHOT_IDS] ?? [], currentLease.projectId)));
           return { ok: true, result: revised.length === 1 && !edit.unchanged.length ? revised[0] : { revised, unchanged: edit.unchanged } };
         }
-        if (storyboardTarget?.shotIds && !byCard) {
+        if (storyboardTarget?.shotIds && !byCard && !arrangeEdit) {
           const allowed = storyboardTarget.shotIds;
           if (capability === 'plan' && (!changed.length || changed.some(id => typeof id !== 'string' || !allowed.includes(id)))) {
             refuseArgument(`This request covers only these shots: ${allowed.join(', ')}. Next: use only these shotIds.`, { field: 'shotId', allowed });
@@ -566,7 +561,7 @@ export function createPiGenerationTransportAdapter(
           // rather than silently retargeted.
           if ((capability === 'plan' || capability === 'present') && args.operationId !== storyboardTarget.designId) refuseArgument(`This request is about plan ${storyboardTarget.designId}. Use that operationId.`);
         }
-        if (capability !== "context" && capability !== "create" && !byCard) operationId(args);
+        if (capability !== "context" && capability !== "create" && !byCard && !arrangeEdit) operationId(args);
         const result = await plan(capability, args, currentLease, signal, scoped);
         if (capability === "present" && result && typeof result === "object" && "blockedPresentation" in result) {
           return result.blockedPresentation as Extract<RuntimeToolDecision, { ok: false }>;

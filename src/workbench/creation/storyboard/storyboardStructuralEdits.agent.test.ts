@@ -15,11 +15,15 @@ import { withFixedCatalog } from '../../../../electron/capabilityCore/generation
 import type { ProjectLeaseV2 } from '../../../../electron/capabilityCore/projectLease'
 import { VERB_DECLARATIONS } from '../../../../electron/shared/agentCapabilities/verbDeclarations'
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
+import { editShot } from '../../generationCanvas/agent/storyboardPlanEdits'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { encodeMention } from '../../assets/promptMentions'
 import { timelineRevision } from '../../timeline/kernel/timelineKernel'
 import { executeTimelineReadTarget, executeTimelineWriteTarget } from '../../timeline/agent/timelineCapabilityTarget'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { runStoryboardAction } from './exec/storyboardActionGuard'
 import { deriveStoryboardRowRuntimes } from './exec/storyboardRowStatus'
+import { removeReferenceWithMention } from './shotRow/shotReferenceSlots'
 import {
   arrangeAgentStoryboardDesign,
   extendAgentStoryboardDesign,
@@ -53,6 +57,7 @@ const lease = {
 } as ProjectLeaseV2
 
 vi.mock('../../project/projectCanvasReadSurface', () => ({
+  isProjectBindingOpen: () => true,
   withProjectAction: (action: (value: unknown) => unknown) => action({
     binding,
     signal: new AbortController().signal,
@@ -597,5 +602,152 @@ describe('助手对分镜表的结构性操作（带 seen 记忆的真路径，#
     } finally {
       lane.dispose()
     }
+  })
+
+  it('逐字打字合并为一步：助手删第三镜后，手工往第一镜逐字打 60 个字，撤两次先退整段字、再找回第三镜', async () => {
+    const lane = guardedLane()
+    try {
+      const designId = await lane.draftThree()
+      lane.nextTurn()
+      const removed = await lane.call('arrange_shots', { operationId: designId, remove: ['shot-3'] })
+      expect(removed, removed.text).toMatchObject({ ok: true })
+      expect(planOf(designId).shots.map((s) => s.shotId)).toEqual(['shot-1', 'shot-2'])
+
+      // 模拟创作者在第一镜主提示词框逐字打 60 个字（与 PromptSkeletonSegments / useNomiTiptapEditor 每字写口一致）。
+      const typed = '一二三四五六七八九十'.repeat(6)
+      expect(typed).toHaveLength(60)
+      for (const ch of typed) {
+        useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'doc', designId }, (latest) =>
+          editShot(latest, 'shot-1', (shot) => ({ prompt: shot.prompt + ch })),
+        )
+      }
+      expect(planOf(designId).shots[0]?.prompt).toBe(`第一镜：挤出护手霜${typed}`)
+
+      const store = useWorkbenchStore.getState()
+      // 第一次 ⌘Z：整段 60 个字一步退完，仍剩两镜。
+      expect(store.undoStoryboardPlan('doc', designId)).toBe(true)
+      expect(planOf(designId).shots.map((s) => [s.shotId, s.prompt])).toEqual([
+        ['shot-1', '第一镜：挤出护手霜'],
+        ['shot-2', '第二镜：揉开吸收'],
+      ])
+
+      // 第二次 ⌘Z：没被 50 步上限挤掉，助手删掉的第三镜完整回来。
+      expect(store.undoStoryboardPlan('doc', designId)).toBe(true)
+      expect(planOf(designId).shots.map((s) => [s.index, s.shotId, s.prompt])).toEqual([
+        [1, 'shot-1', '第一镜：挤出护手霜'],
+        [2, 'shot-2', '第二镜：揉开吸收'],
+        [3, 'shot-3', '第三镜：产品定格'],
+      ])
+
+      // 离开格子封口 / 换镜 / 换到首帧格，都另起一步，不和上一段打字混成一步。
+      useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'doc', designId }, (latest) =>
+        editShot(latest, 'shot-1', (shot) => ({ prompt: shot.prompt + 'A' })),
+      )
+      useWorkbenchStore.getState().sealStoryboardHistory(designId)
+      useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'doc', designId }, (latest) =>
+        editShot(latest, 'shot-1', (shot) => ({ prompt: shot.prompt + 'B' })),
+      )
+      useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'doc', designId }, (latest) =>
+        editShot(latest, 'shot-2', (shot) => ({ prompt: shot.prompt + 'C' })),
+      )
+      expect(store.undoStoryboardPlan('doc', designId)).toBe(true)
+      expect(planOf(designId).shots[1]?.prompt).toBe('第二镜：揉开吸收')
+      expect(planOf(designId).shots[0]?.prompt).toBe('第一镜：挤出护手霜AB')
+      expect(store.undoStoryboardPlan('doc', designId)).toBe(true)
+      expect(planOf(designId).shots[0]?.prompt).toBe('第一镜：挤出护手霜A')
+      expect(store.undoStoryboardPlan('doc', designId)).toBe(true)
+      expect(planOf(designId).shots[0]?.prompt).toBe('第一镜：挤出护手霜')
+    } finally {
+      lane.dispose()
+    }
+  })
+
+  it('点生成时软件补了参考图：不占撤销步，撤一次退回上一步自己的改动且参考图仍在，自己删过的参考图不重现', async () => {
+    const store = useWorkbenchStore.getState()
+    const created = store.addStoryboardDesign({
+      initiator: 'user',
+      documentId: 'doc',
+      source: {
+        title: '林薇短片',
+        anchors: [{ id: 'a-linwei', name: '林薇', kind: 'character', carrier: 'visual', description: '短发女生' }],
+        shots: [{
+          index: 1,
+          shotId: 'shot-1',
+          durationSec: 5,
+          anchorIds: [],
+          prompt: '林薇走进房间',
+          modelKey: 'seedance-2-5',
+          modelVendor: 'kie',
+          modeId: 'omni',
+        }],
+      },
+    })
+    expect(created).toBeTruthy()
+    const designId = created!.id
+
+    // 创作者先自己改一句提示词（记作 1 步）。
+    useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'doc', designId }, (latest) =>
+      editShot(latest, 'shot-1', () => ({ prompt: '林薇走进房间，回头看' })),
+    )
+
+    // 参考卡在画布上出图了；点「生成」触发 runStoryboardAction -> actionGuard.refreshReferences() 补参考图。
+    const anchorUrl = 'nomi-local://project-1/linwei.png'
+    useGenerationCanvasStore.setState({
+      nodes: [{
+        id: 'node-anchor-linwei',
+        kind: 'image',
+        title: '林薇',
+        x: 0,
+        y: 0,
+        width: 240,
+        height: 240,
+        prompt: '短发女生',
+        status: 'success',
+        result: { id: 'res-linwei', type: 'image', url: anchorUrl, createdAt: 1 },
+        meta: { storyboardDesignId: designId, anchorId: 'a-linwei' },
+      }] as never,
+    })
+
+    const activeKeys = new Set<string>()
+    await runStoryboardAction({
+      projectId: binding.projectId,
+      documentId: 'doc',
+      designId,
+      plan: planOf(designId),
+      shotIds: ['shot-1'],
+      actionKey: 'shot:shot-1',
+      activeKeys,
+      onPendingChange: () => undefined,
+      onStart: () => undefined,
+      onFailure: (error) => { throw error },
+      unavailable: () => { throw new Error('unavailable') },
+      action: async (context) => { await context.actionGuard!.refreshReferences() },
+    })
+
+    expect(planOf(designId).shots[0]?.referenceBindings?.image_ref?.map((r) => r.url)).toEqual([anchorUrl])
+    expect(planOf(designId).shots[0]?.prompt).toBe(`林薇${encodeMention(anchorUrl)}走进房间，回头看`)
+
+    // 按一次 ⌘Z：撤的是创作者刚才那句「，回头看」，软件补上的参考图仍在。
+    expect(useWorkbenchStore.getState().undoStoryboardPlan('doc', designId)).toBe(true)
+    expect(planOf(designId).shots[0]?.prompt).toBe(`林薇${encodeMention(anchorUrl)}走进房间`)
+    expect(planOf(designId).shots[0]?.referenceBindings?.image_ref?.map((r) => r.url)).toEqual([anchorUrl])
+
+    // 创作者自己把这张参考图删掉，再改一次提示词后按 ⌘Z / ⌘⇧Z：自己删过的参考图绝不能再冒出来。
+    useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'doc', designId }, (latest) =>
+      editShot(latest, 'shot-1', (shot) => {
+        const next = removeReferenceWithMention(shot.prompt, shot.referenceBindings, 'image_ref', anchorUrl)!
+        return { referenceBindings: next.bindings, prompt: next.prompt }
+      }),
+    )
+    expect(planOf(designId).shots[0]?.referenceBindings?.image_ref ?? []).toEqual([])
+    useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'doc', designId }, (latest) =>
+      editShot(latest, 'shot-1', () => ({ prompt: '林薇走进房间，关灯' })),
+    )
+    expect(useWorkbenchStore.getState().undoStoryboardPlan('doc', designId)).toBe(true)
+    expect(planOf(designId).shots[0]?.prompt).toBe('林薇走进房间')
+    expect(planOf(designId).shots[0]?.referenceBindings?.image_ref ?? []).toEqual([])
+    expect(useWorkbenchStore.getState().redoStoryboardPlan('doc', designId)).toBe(true)
+    expect(planOf(designId).shots[0]?.prompt).toBe('林薇走进房间，关灯')
+    expect(planOf(designId).shots[0]?.referenceBindings?.image_ref ?? []).toEqual([])
   })
 })

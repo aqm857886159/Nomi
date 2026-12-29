@@ -439,6 +439,13 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       tabIndex={-1}
       onKeyDown={onUndoRedo}
       onFocusCapture={onFocusCapture}
+      onBlurCapture={(event) => {
+        if (!designId || !isCanvasTextEditingContext(event.target, event.target instanceof Element ? event.target : null)) return
+        const next = event.relatedTarget
+        if (!(next instanceof Node) || !(event.target instanceof Node) || !event.target.contains(next)) {
+          useWorkbenchStore.getState().sealStoryboardHistory(designId)
+        }
+      }}
       data-storyboard-editor="true"
       data-storyboard-design={designId}
     >

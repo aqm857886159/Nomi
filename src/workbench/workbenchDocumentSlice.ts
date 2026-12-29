@@ -16,6 +16,15 @@ import {
 import { isEmptyDocument } from './creation/sameDocumentContent'
 import { storyboardDesignIssues } from './creation/storyboard/storyboardDesignSchema'
 import { deleteStoryboardRows, restoreStoryboardDeletion, type StoryboardDeletion } from './creation/storyboard/storyboardDeleteUndo'
+import {
+  dropStoryboardHistory,
+  pushStoryboardHistory,
+  rememberDeletedAnchorRefs,
+  sealStoryboardHistoryEntry,
+  unsealStripped,
+  type StoryboardHistoryEntry,
+  type StoryboardHistoryStack,
+} from './creation/storyboard/storyboardPlanHistory'
 import { stableShotId } from '../../electron/shared/storyboard/storyboardSubjectIdentity'
 import type { StoryboardAsk } from '../../electron/shared/agentCapabilities/generationInvocationContext'
 import { reconcilePlanShotDurations } from '../../electron/shared/storyboard/storyboardPlanSchema'
@@ -86,48 +95,9 @@ function activationAfterCreate(state: WorkbenchState, initiator: StoryboardIniti
   return initiator === 'user' ? { activeDocumentId: documentId, activeStoryboardId: designId } : followAssistant(state, documentId, designId)
 }
 
-/** 一笔分镜方案改动（手工与助手共用同一条撤销/重做栈，按先后顺序退回）。 */
-export type StoryboardHistoryEntry = Readonly<{
-  before: StoryboardPlan
-  after: StoryboardPlan
-  changeId?: string
-  deletion?: StoryboardDeletion
-}>
-
-export type StoryboardHistoryStack = Readonly<{
-  past: readonly StoryboardHistoryEntry[]
-  future: readonly StoryboardHistoryEntry[]
-}>
+export type { StoryboardHistoryEntry, StoryboardHistoryStack }
 
 type StoryboardDeletionCanvas = Parameters<typeof restoreStoryboardDeletion>[2]
-
-const MAX_STORYBOARD_HISTORY = 50
-
-function pushStoryboardHistory(
-  map: Record<string, StoryboardHistoryStack>,
-  designId: string,
-  entry: StoryboardHistoryEntry,
-): Record<string, StoryboardHistoryStack> {
-  const prev = map[designId]?.past ?? []
-  const past = prev.length >= MAX_STORYBOARD_HISTORY ? [...prev.slice(prev.length - MAX_STORYBOARD_HISTORY + 1), entry] : [...prev, entry]
-  return { ...map, [designId]: { past, future: [] } }
-}
-
-function dropStoryboardHistory(
-  map: Record<string, StoryboardHistoryStack>,
-  designIds: readonly string[],
-): Record<string, StoryboardHistoryStack> {
-  if (!designIds.length) return map
-  let changed = false
-  const next = { ...map }
-  for (const id of designIds) {
-    if (id in next) {
-      delete next[id]
-      changed = true
-    }
-  }
-  return changed ? next : map
-}
 
 /** 创作文档 + 分镜方案的状态与 action（P2/P4）。从 workbenchStore 拆出，守 R9/R12 巨壳门。 */
 export type WorkbenchDocumentSlice = {
@@ -207,6 +177,8 @@ export type WorkbenchDocumentSlice = {
   undoStoryboardPlan: (documentId: string, designId: string) => boolean
   /** 重做当前分镜方案刚撤销的一步。 */
   redoStoryboardPlan: (documentId: string, designId: string) => boolean
+  /** 离开某个文字输入格时封口当前合并中的打字步，下次再点进同一格另起一步。 */
+  sealStoryboardHistory: (designId: string) => void
   /** 助手 `undo` 工具按 changeId 撤回分镜改动：只能撤栈顶那一步，上面压了新改动就报过期。 */
   undoStoryboardChangeId: (changeId: string) => { ok: true } | { ok: false; code: 'undo_token_invalid' | 'undo_stale_revision' }
   /** 首次行内/批量生成把方案「落进画布」后调用：方案保留、转已落画布（卡片留痕）。按 documentId 索引；缺省回退 activeDocumentId。 */
@@ -323,6 +295,7 @@ export const createWorkbenchDocumentSlice = (
   projectPlan: (design: StoryboardDesign) => void,
   copyPlan: (source: StoryboardDesign) => StoryboardPlan | null,
   readCanvas: () => StoryboardDeletionCanvas,
+  refreshAutoReferences: (plan: StoryboardPlan, designId: string) => StoryboardPlan,
 ): WorkbenchDocumentSlice => ({
   workbenchDocuments: [INITIAL_DOCUMENT],
   activeDocumentId: INITIAL_DOCUMENT.id,
@@ -545,7 +518,9 @@ export const createWorkbenchDocumentSlice = (
         landed = current
         return state
       }
-      const next = withPlan(state, current, reconcilePlanShotDurations(edited), syncSource)
+      const reconciled = reconcilePlanShotDurations(edited)
+      const normalizedPlan = recordHistory && !changeId ? rememberDeletedAnchorRefs(current.plan, reconciled) : reconciled
+      const next = withPlan(state, current, normalizedPlan, syncSource)
       if (!designWritable(next, 'editStoryboardPlan')) return state
       landed = next
       changed = true
@@ -639,8 +614,9 @@ export const createWorkbenchDocumentSlice = (
       const liveDesign = findDesign(current, designId, documentId)
       const liveStack = current.storyboardHistoryByDesignId[designId]
       if (!liveDesign || !liveStack?.past.length) return current
-      const top = liveStack.past.at(-1)!
-      const next = withPlan(current, liveDesign, reconcilePlanShotDurations(top.before), false)
+      const top = unsealStripped(liveStack.past.at(-1)!)
+      const restoredPlan = refreshAutoReferences(reconcilePlanShotDurations(top.before), designId)
+      const next = withPlan(current, liveDesign, restoredPlan, false)
       if (!designWritable(next, 'undoStoryboardPlan')) return current
       landed = next
       return {
@@ -679,8 +655,9 @@ export const createWorkbenchDocumentSlice = (
       const liveDesign = findDesign(current, designId, documentId)
       const liveStack = current.storyboardHistoryByDesignId[designId]
       if (!liveDesign || !liveStack?.future.length) return current
-      const top = liveStack.future.at(-1)!
-      const next = withPlan(current, liveDesign, reconcilePlanShotDurations(top.after), false)
+      const top = unsealStripped(liveStack.future.at(-1)!)
+      const reappliedPlan = refreshAutoReferences(reconcilePlanShotDurations(top.after), designId)
+      const next = withPlan(current, liveDesign, reappliedPlan, false)
       if (!designWritable(next, 'redoStoryboardPlan')) return current
       landed = next
       const reapplied: StoryboardHistoryEntry = nextDeletion ? { ...top, deletion: nextDeletion } : top
@@ -699,6 +676,13 @@ export const createWorkbenchDocumentSlice = (
     })
     if (landed) projectPlan(landed)
     return Boolean(landed)
+  },
+  sealStoryboardHistory: (designId) => {
+    if (!designId) return
+    set((state) => {
+      const next = sealStoryboardHistoryEntry(state.storyboardHistoryByDesignId, designId)
+      return next === state.storyboardHistoryByDesignId ? state : { storyboardHistoryByDesignId: next }
+    })
   },
   undoStoryboardChangeId: (changeId) => {
     const state = get()
