@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { refusalText, TIMELINE_OPERATIONS, TIMELINE_REFUSAL_CODES } from "./timelineOperations";
+import { IN_APP_TIMELINE_OPERATIONS, refusalText, TIMELINE_REFUSAL_CODES } from "./timelineOperations";
 import { TIMELINE_TOOLS } from "./timelineTools";
 
 /** 拒收那句话的后半句：下一步怎么办。 */
@@ -40,7 +40,7 @@ describe("做不成时叫模型怎么办", () => {
       return out;
     };
     const cannot: string[] = [];
-    for (const [kind, { forms, refusals, tools }] of Object.entries(TIMELINE_OPERATIONS)) {
+    for (const [kind, { forms, refusals, tools }] of Object.entries(IN_APP_TIMELINE_OPERATIONS)) {
       const fields = fieldsOf(undefined);
       forms.forEach((form) => fieldsOf(form, fields));
       const writable = [[kind, fields], ...tools.map((name) => [name, fieldsOf(TIMELINE_TOOLS[name].schema)])] as [string, Set<string>][];

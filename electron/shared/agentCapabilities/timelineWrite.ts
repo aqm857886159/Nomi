@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { CapabilityContract } from "./capabilityContract";
-import { timelineOperationSchema } from "../timeline/timelineOperations";
+import { inAppTimelineOperationSchema } from "../timeline/timelineOperations";
 import { TIMELINE_TOOLS } from "../timeline/timelineTools";
 import { timelineEditPlanSchema, timelineTextFields } from "./timelineRead";
 import { previewAspectSchema } from "./timelineVisuals";
@@ -13,7 +13,7 @@ const revisionSchema = canonicalIdSchema.max(64);
 const changeIdSchema = canonicalIdSchema.max(200).describe("Versioned reversible change id returned by a write.");
 /** 应用内的一份计划比外部的多一样 `from`：每一步是模型参数里哪一处写的（`timelineEditOf`），拒绝时照着那一处说。一次几条由工具自己限，拆成几步不再限。 */
 export const inAppTimelineEditPlanSchema = timelineEditPlanSchema.extend({
-  operations: z.array(timelineOperationSchema).min(1), from: z.array(z.array(z.string()).min(1)).optional(),
+  operations: z.array(inAppTimelineOperationSchema).min(1), from: z.array(z.array(z.string()).min(1)).optional(),
 });
 const applyEditPlanInputSchema = inAppTimelineEditPlanSchema.extend({ operation: z.literal("apply_edit_plan") });
 export const undoTimelineEditInputBaseSchema = z.object({
@@ -42,6 +42,8 @@ const timelineDiagnosticSchema = z
 
 /** 每一列最多列这么多段；再多就在 notes 里说还有几段、重新读一次。 */
 export const TIMELINE_RECEIPT_LIMIT = 30;
+/** 每条回执说明的字符上限：timelineReceipt.ts 共用同一常量，源头杜绝超出回执校验导致 capability_receipt_unresolved。 */
+export const TIMELINE_RECEIPT_NOTE_MAX_CHARS = 1_000;
 const frameSchema = z.number().int().safe().nonnegative();
 const shiftedSchema = z.array(z.object({ clipId: canonicalIdSchema, startFrame: frameSchema, wasStartFrame: frameSchema }).strict()).max(TIMELINE_RECEIPT_LIMIT).optional();
 /** 改完以后时间轴上哪几段成了什么样。没有内容的列不写。 */
@@ -58,7 +60,7 @@ export const timelineReceiptSchema = z.object({
   pushed: shiftedSchema,
   captionsMoved: shiftedSchema,
   captionsRemoved: z.array(z.object({ clipId: canonicalIdSchema, text: z.string() }).strict()).max(TIMELINE_RECEIPT_LIMIT).optional(),
-  notes: z.array(z.string().max(1_000)).optional(),
+  notes: z.array(z.string().max(TIMELINE_RECEIPT_NOTE_MAX_CHARS)).optional(),
 }).strict();
 export type TimelineReceipt = z.infer<typeof timelineReceiptSchema>;
 
