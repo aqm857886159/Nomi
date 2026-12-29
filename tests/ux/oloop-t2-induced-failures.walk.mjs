@@ -900,6 +900,13 @@ async function runLocalePass(locale, scheme) {
     await egress?.close()
   }
   const records = egress.read()
+  const trace = path.join(evidenceDir, `${tag}-network.jsonl.spellcheck.jsonl`)
+  if (fs.existsSync(trace)) {
+    const events = fs.readFileSync(trace, 'utf8').trim().split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line))
+    console.log('[dictionary-trace]', tag, JSON.stringify(events))
+  } else {
+    console.warn('[dictionary-trace]', tag, 'missing')
+  }
   if (!records.length || records.some((entry) => entry.kind !== 'guard-loaded')) {
     passFailures.push(`[${tag}] 网络账本缺失、异常或有非回环请求，检查本轮网络记录`)
   }
