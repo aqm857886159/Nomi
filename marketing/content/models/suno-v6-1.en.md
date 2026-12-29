@@ -1,14 +1,14 @@
 ---
-model: suno v6
-name: Suno V6
+model: suno v6.1
+name: Suno V6.1
 maker: Suno
-checkedAt: 2026-12-07
-headline: Suno’s V6 music generation model for vocal tracks and instrumental film scores, ready to drop straight onto Nomi’s timeline.
+checkedAt: 2026-12-27
+headline: Suno’s V6.1 music generation model for vocal tracks and instrumental film scores, ready to drop straight onto Nomi’s timeline.
 sources:
   - title: Suno Music Generation API Reference (APIMart)
-    url: https://docs.apimart.ai/en/api-reference/audios/suno/generation.md
+    url: https://docs.apimart.ai/en/api-reference/audios/music/generation.md
   - title: Suno Pricing & Model Page (APIMart)
-    url: https://apimart.ai/zh/model/suno
+    url: https://apimart.ai/zh/model/music-api
 ---
 
 ## What’s new

@@ -79,7 +79,7 @@ describe("2026-08 flagship media contracts", () => {
 
   it("seeds current APIMart Suno, Suno Sounds and Lyria with the shared async lifecycle", () => {
     const state = applyBuiltinSeeds(emptyCatalog(), "2026-08-30T00:00:00.000Z").state;
-    const keys = ["suno-v6", "suno-sounds-v6", "flowmusic-lyria-3.5"];
+    const keys = ["suno-v6.1", "suno-sounds-v6.1", "flowmusic-lyria-3.5"];
     for (const modelKey of keys) {
       expect(state.models.find((item) => item.vendorKey === "apimart" && item.modelKey === modelKey))
         .toMatchObject({ kind: "audio", meta: { catalogLifecycle: "flagship" } });
@@ -118,7 +118,7 @@ describe("2026-08 flagship media contracts", () => {
       "gen4.5", "gen4_turbo", "seedance2_5", "seedance2", "seedance2_fast", "seedance2_mini",
       "wan3", "grok_imagine_1_5", "hailuo3", "veo3.1", "veo3.1_fast", "happyhorse_1_0", "gemini_omni_flash",
       "muse_image", "grok_imagine_image_2", "seedream5_pro", "seedream5_lite", "gen4_image", "gen4_image_turbo",
-      "gemini_image3_pro", "gemini_image3.1_flash", "gpt_image_2", "gemini_2.5_flash",
+      "gemini_image3_pro", "gemini_image3.1_flash", "gpt_image_2",
       "seed_audio", "eleven_text_to_sound_v2", "eleven_multilingual_v2", "eleven_v3",
     ]));
     expect(runwayMappings.length).toBeGreaterThanOrEqual(3);

@@ -194,16 +194,7 @@ export const APIMART_IMAGE_MODELS: ApimartImageModel[] = [
     t2iBody: { n: COUNT, size: SIZE, resolution: RESOLUTION },
     editBody: { n: COUNT, size: SIZE, resolution: RESOLUTION, image_urls: IMAGE_URLS },
   }),
-  // Nano Banana 2（2026-08-26 照 docs.apimart.ai gemini-3.1-flash/generation.md 对账）：
-  // **≤14 张参考图**（全市场最多，直接服务跨镜身份一致性）；resolution 0.5K/1K/2K/4K，档案只暴露 1K/2K/4K
-  // （取与 kie 的交集，见 nanoBanana2.ts）。这里选 `gemini-3.1-flash-image-preview`（别名 nano-banana-2-ext）
-  // 而非 `-official`：文档同页两条同契约，ext 是常规通道；official 走官方直连、贵且限流严，
-  // 需要时用户可自建自定义模型指过去，不占 curated 名额（D4 极简）。
-  imageModel({
-    modelKey: "gemini-3.1-flash-image-preview", labelZh: "Nano Banana 2", archetypeId: "nano-banana-2",
-    t2iBody: { size: SIZE, resolution: RESOLUTION },
-    editBody: { size: SIZE, resolution: RESOLUTION, image_urls: IMAGE_URLS },
-  }),
+  // Nano Banana 2（gemini-3.1-flash-image-preview）已于 2026-12-27 退役至同价位同能力 Nano Banana 2.1 Ext（见 modelRetirement.ts）。
   imageModel({
     modelKey: "gpt-image-2", labelZh: "GPT Image 2", archetypeId: "gpt-image-2",
     t2iBody: { size: SIZE, resolution: RESOLUTION },

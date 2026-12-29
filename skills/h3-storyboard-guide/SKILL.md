@@ -17,6 +17,9 @@ metadata:
       summary:
         zh-CN: 将剧本拆解为 MiniMax H3 镜头与可执行表演动作，每条附实测验证状态（已繁体转简体）。
         en: Turn scripts into MiniMax H3 shots with grounded acting and beat timings, annotated with verification status.
+      creatorSummary:
+        zh-CN: "把剧本拆成适配 MiniMax H3 的逐镜分镜与可执行表演节拍，附实拍经验参考。"
+        en: "Break scripts into MiniMax H3 shots with grounded acting beats and pacing notes."
       appliesTo:
         - video
       group:

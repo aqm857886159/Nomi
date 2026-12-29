@@ -1,6 +1,7 @@
 import { shouldProbeSystemLocaleInE2e } from "./shared/productionRunE2eFixtureGate";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { createCanvasReadSurfacePreloadBridge } from './surfacePortPreloadBridge';
+import type { ProductionDeepLinkTarget } from "./shared/contracts/deepLink";
 import { getSetChannels, invokeSync } from "./preload/ipcCall";
 // 四族桥面各自成模块（R9：preload.ts 是组装层，桥面本身不占它的额度）。形状逐字节不变。
 import { creationBridge } from "./preload/creationBridge";
@@ -11,10 +12,9 @@ import type { ProjectRenameNotice, ProjectSaveCommand } from "./shared/contracts
 import type { ProjectDeleteIntent } from "./shared/projectDeleteIntent";
 import type { UserPromptRestoreSnapshot } from "./shared/contracts/promptLibrary";
 
-type ProductionDeepLinkPayload = { projectId: string; runId?: string; nodeId?: string; artifactId?: string };
-let queuedProductionDeepLink: ProductionDeepLinkPayload | null = null;
-const productionDeepLinkListeners = new Set<(payload: ProductionDeepLinkPayload) => void>();
-ipcRenderer.on("nomi:production-deep-link", (_event, payload: ProductionDeepLinkPayload) => {
+let queuedProductionDeepLink: ProductionDeepLinkTarget | null = null;
+const productionDeepLinkListeners = new Set<(payload: ProductionDeepLinkTarget) => void>();
+ipcRenderer.on("nomi:production-deep-link", (_event, payload: ProductionDeepLinkTarget) => {
   queuedProductionDeepLink = payload;
   for (const listener of productionDeepLinkListeners) listener(payload);
   if (productionDeepLinkListeners.size > 0) queuedProductionDeepLink = null;
@@ -77,7 +77,7 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
   },
   app: {
     hardReloadWindow: () => ipcRenderer.send("nomi:app:hard-reload-window"),
-    onProductionDeepLink: (cb: (payload: ProductionDeepLinkPayload) => void) => {
+    onProductionDeepLink: (cb: (payload: ProductionDeepLinkTarget) => void) => {
       productionDeepLinkListeners.add(cb);
       if (queuedProductionDeepLink) {
         const pending = queuedProductionDeepLink;

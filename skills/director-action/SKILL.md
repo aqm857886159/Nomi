@@ -12,6 +12,9 @@ metadata:
       summary:
         zh-CN: 非对抗性动作场景（跑酷/追逐/攀爬/特技/坠落）的动作编排知识——专业动作词汇、环境交互、动作节奏、FPV 追拍、身体力学约束、怎么把动作精确物理化地描述进视频提示词；Nomi 写动作戏 shot 时参考。
         en: Plan clear physical action, movement and environmental interaction.
+      creatorSummary:
+        zh-CN: "把跑酷、追逐、特技等动作戏拆成清晰的身体动作与环境互动，写进镜头描述。"
+        en: "Turn chases, parkour, and stunts into clear physical movement and environmental interaction."
       appliesTo:
       - text
       group:

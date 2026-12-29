@@ -677,7 +677,7 @@ try {
         await overlayPage.waitForTimeout(300)
         errorReasonVisible = (await overlayPage.getByText('不是图片/视频', { exact: false }).count()) > 0
       }
-      const transientStrip = overlayPage.locator('[aria-label="捕捞进行中或失败"]')
+      const transientStrip = overlayPage.locator('[aria-label="保存进行中或失败"]')
       const stripHasActions = (await transientStrip.locator('button', { hasText: '重试' }).first().waitFor({ state: 'visible' }).then(() => true, () => false)) &&
         (await transientStrip.locator('button', { hasText: '移除' }).first().waitFor({ state: 'visible' }).then(() => true, () => false))
       const tiles = overlayPage.locator('[data-browser-asset-tile]')

@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { APIMART_IMAGE_MODELS } from './apimartImages';
+import { retiredModelFor } from '../shared/modelRetirement';
 import { APIMART_VIDEO_MODELS } from './apimartVideos';
 import { EVERY_VARIANT, resolveModelArchetype } from '../shared/modelArchetypes';
 import { constrainParameterControls, normalizeConditionalParameters } from '../shared/videoCapabilities/crossFieldConstraints';
@@ -59,7 +60,13 @@ describe('APIMart request contract（发送前通用一步）', () => {
 
 describe('Nano Banana 2 on APIMart', () => {
   const modelKey = 'gemini-3.1-flash-image-preview';
-  const model = APIMART_IMAGE_MODELS.find(row => row.modelKey === modelKey)!;
+  const archetypeId = 'nano-banana-2';
+  const legacyBody = {
+    model: '{{model.modelKey}}',
+    prompt: '{{request.prompt}}',
+    size: '{{request.params.size}}',
+    resolution: '{{request.params.resolution}}',
+  };
   const profile = (vendorKey: string, modelAlias?: string) =>
     resolveModelArchetype({ vendorKey, modelKey, modelAlias }, { variant: EVERY_VARIANT })!;
   it.each(['t2i', 'edit'])('keeps the Ext 1K condition local to the active row (%s)', modeId => {
@@ -76,11 +83,13 @@ describe('Nano Banana 2 on APIMart', () => {
     expect(normalizeConditionalParameters(params('apimart'), selected)).toBe(selected);
     const edit = modeId === 'edit';
     const taskKind = edit ? 'image_edit' : 'text_to_image';
-    const op = model.mappings.find(mapping => mapping.taskKind === taskKind)!.create;
+    const body = edit
+      ? { ...legacyBody, image_urls: '{{request.params.image_urls}}' }
+      : legacyBody;
     const send = (size: string, resolution: string) => applyHeadlessParamDefaults(
       { size, resolution, ...(edit ? { image_urls: ['https://example.com/flower.png'] } : {}) },
-      { vendorKey: 'apimart', modelKey, modelMeta: { archetypeId: model.archetypeId }, taskKind, modeId },
-      op.defaultParams, op.body,
+      { vendorKey: 'apimart', modelKey, modelMeta: { archetypeId }, taskKind, modeId },
+      undefined, body,
     );
     for (const size of ['1:4', '4:1', '1:8', '8:1']) {
       expect(send(size, '1K')).toMatchObject({ size, resolution: '1K' });
@@ -89,5 +98,27 @@ describe('Nano Banana 2 on APIMart', () => {
       }
     }
     expect(send('16:9', '4K')).toMatchObject({ size: '16:9', resolution: '4K' });
+  });
+
+  it('retires the old Ext row without carrying its 1K restriction into 2.1 Ext', () => {
+    const successorKey = 'gemini-nano-banana-2.1-ext';
+    expect(APIMART_IMAGE_MODELS.some(row => row.modelKey === modelKey)).toBe(false);
+    expect(retiredModelFor('apimart', modelKey)).toMatchObject({
+      disposition: 'prune',
+      successor: { vendorKey: 'apimart', modelKey: successorKey },
+    });
+    const successor = APIMART_IMAGE_MODELS.find(row => row.modelKey === successorKey)!;
+    expect(successor.archetypeId).toBe(successorKey);
+    for (const modeId of ['t2i', 'i2i']) {
+      const edit = modeId === 'i2i';
+      const taskKind = edit ? 'image_edit' : 'text_to_image';
+      const op = successor.mappings.find(row => row.taskKind === taskKind)!.create;
+      const selected = { size: '4:1', resolution: '2K' };
+      expect(applyHeadlessParamDefaults(
+        { ...selected, ...(edit ? { image_urls: ['https://example.com/flower.png'] } : {}) },
+        { vendorKey: 'apimart', modelKey: successorKey, modelMeta: { archetypeId: successorKey }, taskKind, modeId },
+        op.defaultParams, op.body,
+      )).toMatchObject(selected);
+    }
   });
 });

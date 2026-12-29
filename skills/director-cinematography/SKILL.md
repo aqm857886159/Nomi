@@ -13,6 +13,9 @@ metadata:
       summary:
         zh-CN: 镜头语言与摄影技法方法论——统一景别体系/构图规则/运镜的情绪语言/打光方案/景深控制/色温光源/镜头特性，以及这些怎么翻译成视频提示词该怎么写。Nomi 拆镜头或写视频 shot 的 prompt 时参考。
         en: Choose framing, camera motion and lighting to support a scene.
+      creatorSummary:
+        zh-CN: "按情绪挑选景别、构图、打光、景深与运镜，把镜头想法写成清晰可拍的画面描述。"
+        en: "Choose framing, lighting, depth of field, and camera moves that match the mood of each scene."
       appliesTo:
       - text
       group:

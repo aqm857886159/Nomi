@@ -13,7 +13,7 @@
       "source": "docs/plan/2026-11-07-catalog-media.md",
       "latest": ["seedream5_pro", "seedream5_lite", "doubao-seedream-5-0-260128", "doubao-seedream-5-0-pro", "seedream-5-5"],
       "previous": ["seedream", "doubao-seedream-4.5", "doubao-seedream-4-5-251128", "seedream-v4.5"],
-      "older": ["doubao-seedream-4-0-250828"]
+      "older": []
     },
     {
       "family": "happyhorse",
@@ -49,10 +49,10 @@
       "family": "nano-banana",
       "source": "docs/plan/2026-11-07-catalog-media.md",
       "latest": ["gemini-nano-banana-3", "gemini-nano-banana-3-ext"],
-      "previous": ["gemini-nano-banana-2.1", "gemini-nano-banana-2.1-ext", "gemini-3.1-flash-lite-image", "gemini-3.1-flash-lite-image-ext", "gemini-3.1-flash-image-preview", "nano-banana-2"],
-      "older": ["nano-banana", "gemini_2.5_flash"],
-      "retired": ["gemini-2.5-flash-image-preview"],
-      "note": "3 是最新；2.1、Lite 与 Nano Banana 2 仍是上一代，新节点继续可选；第一代才是旧代"
+      "previous": ["gemini-nano-banana-2.1", "gemini-nano-banana-2.1-ext", "gemini-3.1-flash-lite-image", "gemini-3.1-flash-lite-image-ext", "nano-banana-2"],
+      "older": [],
+      "retired": ["gemini-2.5-flash-image-preview", "gemini-3.1-flash-image-preview"],
+      "note": "3 是最新；2.1、Lite 与跨家 Nano Banana 2 是上一代；APIMart 的 gemini-3.1-flash-image-preview 退役至同价 2.1 Ext，第一代（含 Kie/Runway）已退役"
     },
     {
       "family": "flux",

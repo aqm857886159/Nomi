@@ -27,6 +27,9 @@ metadata:
       summary:
         zh-CN: 一句话搭白盒场景、走位和多镜机位，看实测预演、按名字改，满意后把预演当参考视频去出片。
         en: Block a gray-box scene with actors and cameras from one sentence, check the measured preview, revise by name, then use it as the reference video.
+      creatorSummary:
+        zh-CN: "一句话搭出 3D 场景走位和多镜机位，先看预演效果，满意后再拿去做成片参考。"
+        en: "Block a 3D scene and camera angles from one sentence, check the preview, then render from it."
       appliesTo:
       - video
       group:

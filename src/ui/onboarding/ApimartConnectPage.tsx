@@ -5,6 +5,7 @@ import { useApimartVerification } from './useApimartVerification'
 import { assertNever } from '../../../electron/shared/contracts/remoteState'
 import { FirstShotOffer } from '../../workbench/ai/firstFilm/FirstShotOffer'
 import { useShotAwaitingModel } from '../../workbench/ai/firstFilm/shotAwaitingModel'
+import { usePendingContentDeepLink } from '../../workbench/library/libraryContentDeepLink'
 import { lazyWithChunkBoundary } from '../chunkBoundary'
 import { ApimartCheckCard } from './ApimartCheckCard'
 import {
@@ -58,6 +59,10 @@ export function ApimartConnectPage({
   onOpenSettings?: () => void
 }): JSX.Element {
   const { t } = useTranslation()
+  const pendingDeepLink = usePendingContentDeepLink()
+  React.useEffect(() => {
+    if (pendingDeepLink) onBack()
+  }, [pendingDeepLink, onBack])
   const { apimartCounts } = useOnboardingModelAvailability()
   const pageRef = React.useRef<HTMLElement | null>(null)
   const shotAwaiting = useShotAwaitingModel()
