@@ -375,12 +375,20 @@ try {
   await clickOrFail(agent.locator(COMPOSER_SEND), `发送剪辑指令：${MANY_PROMPT}`)
   await recorded(manyRead.received, 'many read')
   for (const [index, held] of [manyFirst, manySecond].entries()) {
-    await recorded(held.received, `many edit ${index + 1}`)
+    const wire = await recorded(held.received, `many edit ${index + 1}`)
+    if (index === 0) {
+      expect(revisionFromToolResult(wire.body, MANY_READ), '重做再撤销后，读到分割前的内容版')
+        .toBe(revisionFromToolResult(settledWire.body, READ_ID))
+    } else {
+      expect(toolResultText(wire.body, MANY_EDITS[0]), '第一批真的应用后才发第二批').toContain('"applied":true')
+    }
     held.release({ type: 'tool', id: MANY_EDITS[index], name: 'add_texts', args: { texts: captions(index * 6 + 1) } })
   }
-  await recorded(manyDone.received, 'many done')
+  const doneWire = await recorded(manyDone.received, 'many done')
+  expect(toolResultText(doneWire.body, MANY_EDITS[1]), '第二批真的应用').toContain('"applied":true')
   await expectVisibleText(flow, 'WALK_MANY_DONE')
   await expect.poll(async () => (await persistedTextClips()).length, { message: '两批字幕都已落盘', timeout: DEFAULT_TIMEOUT_MS }).toBe(12)
+  expect(await persistedTextClips(), '十二条的内容、起止帧与顺序一致').toMatchObject([...captions(1), ...captions(7)])
   await expect(rows, '一轮只有一行列改动').toHaveCount(1)
   const manyList = await openChanges(12)
   const lines = manyList.locator('li')
@@ -397,24 +405,26 @@ try {
     match: (body) => flattenRequestText(body).includes(EXPORT_PROMPT) && !hasToolResult(body, EXPORT_ID),
     reply: { type: 'tool', id: EXPORT_ID, name: 'export_video', args: { expectedRevision: revisionFromToolResult(settledWire.body, READ_ID), resolution: '1080p' } },
   })
-  fixture.expectText({
+  const refusedExport = fixture.expectText({
     label: 'the refused export returns to the model',
     match: (body) => hasToolResult(body, EXPORT_ID),
     reply: { type: 'text', text: 'WALK_EXPORT_REFUSED' },
   })
   await input.fill(EXPORT_PROMPT)
   await clickOrFail(agent.locator(COMPOSER_SEND), '发送导出指令')
-  const approval = agent.locator(APPROVAL_CARD).first()
+  const approval = agent.locator(`${APPROVAL_CARD}[data-kind="approval-irreversible"]`)
   await expect(approval, '导出必须先出确认卡').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await screenshotSettled(win, { path: path.join(shotsDir, '05-export-still-asks.png') })
   await closeSpendCard(approval, '不导出')
-  await expect(win.locator(PREVIEW_PANEL)).toContainText('WALK_EXPORT_REFUSED')
+  const refusedWire = await recorded(refusedExport.received, '导出拒绝结果回到模型')
+  expect(toolResultText(refusedWire.body, EXPORT_ID)).toContain('The user declined this action.')
+  await expectVisibleText(flow, 'WALK_EXPORT_REFUSED')
 
   // 一轮里又删、又挪、又加字幕：点名挪的那段要标，只是被挤着挪的不标；播放头落在最靠前的那一处。
   const agentTurn = async (tag, prompt, edits) => {
     const readId = `${tag}-read-1`
     const calls = edits.map(([name, args], index) => ({ id: `${tag}-edit-${index + 1}`, name, args }))
-    const editId = calls[0].id
+    const editId = calls.at(-1).id
     const read = fixture.expectText({
       label: `${tag}: read`, match: (body) => flattenRequestText(body).includes(prompt) && !hasToolResult(body, readId),
       reply: { type: 'tool', id: readId, name: 'read_timeline', args: {} },
@@ -426,7 +436,12 @@ try {
     await recorded(read.received, `${tag} read`)
     await recorded(edit.received, `${tag} edit`)
     edit.release({ type: 'batch', calls })
-    await recorded(done.received, `${tag} done`)
+    const result = await recorded(done.received, `${tag} done`)
+    for (const { id, name } of calls) {
+      const applied = toolResultText(result.body, id)
+      expect(applied, `${tag}: ${name} 必须真的应用`).toContain('"applied":true')
+      expect(applied, `${tag}: ${name} 必须产生改动`).toContain('The timeline edit is applied')
+    }
     await expectVisibleText(flow, `WALK_${tag}_DONE`)
   }
   await clickOrFail(win.locator('nav.nomi-stepper [data-mode="preview"]').first(), '回到预览')
@@ -437,7 +452,9 @@ try {
   ])
   const ids = async () => ({ clips: (await persistedVideoClips()).sort((left, right) => left.startFrame - right.startFrame).map(({ id }) => id), texts: (await persistedTextClips()).map(({ id }) => id) })
   await expect.poll(async () => (await ids()).texts.length, { message: '切完、加完字幕落盘', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
-  const { clips: [, second, third, last], texts: [oldCaption] } = await ids()
+  const cut = await ids()
+  expect(cut.clips, '以落盘的四段为下一轮的操作对象').toHaveLength(4)
+  const { clips: [first, second, third, last], texts: [oldCaption] } = cut
   await agentTurn('MIX', '删掉第三段，把最后一段挪到第二个，再加一条字幕', [
     ['remove_clips', { clipIds: [third], ripple: true }],
     ['move_clips', { moves: [{ clipId: last, beforeClipId: second }] }],
@@ -445,11 +462,15 @@ try {
   ])
   const newCaptions = async () => (await ids()).texts.filter((id) => id !== oldCaption)
   await expect.poll(newCaptions, { message: '新加的那条字幕落盘', timeout: DEFAULT_TIMEOUT_MS }).toHaveLength(1)
+  const mixed = await ids()
+  const [newCaption] = mixed.texts.filter((id) => id !== oldCaption)
+  expect(mixed, '落盘顺序与新字幕一致，第三段和跟随的旧字幕不再保留')
+    .toEqual({ clips: [first, last, second], texts: [newCaption] })
   const marks = highlight.locator('[data-plan-preview-band]')
   await expect(marks, '删、挪、加各标一处（跟着删掉的字幕也标），被挤着挪的不标').toHaveCount(4)
   // 现在是第一段 0–2 秒、挪过来的最后一段 2–4 秒、原来的第二段 4–6 秒：删掉的第三段标在挪过来那一段前面。
   expect((await marks.evaluateAll((nodes) => nodes.map((node) => `${node.dataset.planPreviewBand}:${node.dataset.planPreviewClipId}:${node.dataset.planPreviewStartFrame}`))).sort())
-    .toEqual([`added:${(await newCaptions())[0]}:130`, `changed:${last}:60`, `removed:${oldCaption}:60`, `removed:${third}:60`].sort())
+    .toEqual([`added:${newCaption}:130`, `changed:${last}:60`, `removed:${oldCaption}:60`, `removed:${third}:60`].sort())
   await expect.poll(() => shownPictures(win), { message: '停的那一帧是挪过来那一段的第一帧（素材第 6 秒）', timeout: DEFAULT_TIMEOUT_MS }).toEqual([['long.mp4', 6]])
   await expect.poll(async () => win.locator('.workbench-preview .workbench-timeline__playhead').first().evaluate((node) => node.style.transform),
     { message: '播放头落在最靠前的那一处', timeout: DEFAULT_TIMEOUT_MS }).toBe(await marks.first().evaluate((node) => node.style.transform))
