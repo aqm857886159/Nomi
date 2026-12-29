@@ -26,6 +26,7 @@ import { confirmAndRunNode } from '../generationCanvas/runner/generationRunContr
 import { recoverNodeResult } from '../generationCanvas/runner/recoverTaskActions'
 import { withProjectAction } from '../project/projectCanvasReadSurface'
 import { retryFailedGenerationRows, splitFailedRetries } from './retryFailedRows'
+import { buildBatchGroups } from './taskCenterBatchGroups'
 import { buildTaskCenterView, summarizeTaskCenterRows, type TaskCenterRow, type TaskCenterView } from './taskCenterEntries'
 import { formatCreditValue } from '../generationCanvas/spend/sendCostFormat'
 import { notify } from '../../ui/notificationPolicy'
@@ -53,11 +54,12 @@ import { buildExportJobTaskRows, exportJobTaskLabels, withPreviewExport } from '
 import { dismissPreviewExportSuccess } from '../preview/previewExportFeedback'
 import { requestPreviewExportCancel, usePreviewExportState } from '../preview/previewExportRequest'
 import { ProductionRunTaskCard } from '../production/ProductionRunTaskCard'
+import { useProductionCanvasLandingStore } from '../production/productionCanvasLandingStore'
 import { useProductionStatus } from '../production/useProductionStatus'
 import { logRendererError } from '../../desktop/rendererLog'
 import { TaskRow } from './TaskCenterRow'
 import type { TaskCenterFailureLead } from './taskCenterProjection'
-import { focusNodeReferencesWhenReady, openModelAccess, openNodeModelPickerWhenReady, customCallTargetOf, openCustomCallScript } from '../observability/failureActionPorts'
+import { failureVendorKeyOf, focusNodeReferencesWhenReady, openModelAccess, openNodeModelPickerWhenReady, openVendorTopUp, customCallTargetOf, openCustomCallScript } from '../observability/failureActionPorts'
 import { viewNodeInCanvas } from '../generation/list/generationListSource'
 import { useTaskCenterOverlayRect, useTaskCenterOverlayStore } from './taskCenterOverlayStore'
 
@@ -82,72 +84,6 @@ type Props = {
   onRevealNode?: (nodeId: string) => void
 }
 
-type BatchGroupView = {
-  batchId: string
-  rows: TaskCenterRow[]
-  doneCount: number
-  totalCount: number
-  progressPercent: number
-  hasActive: boolean
-  cancellableCount: number
-  retryableFailedCount: number
-  dominantGroup: TaskCenterGroup
-}
-
-function buildBatchGroups(generationRows: readonly TaskCenterRow[]): {
-  batchGroups: BatchGroupView[]
-  standaloneRows: TaskCenterRow[]
-} {
-  const byBatch = new Map<string, TaskCenterRow[]>()
-  const standaloneRows: TaskCenterRow[] = []
-  for (const row of generationRows) {
-    if (row.isBatchMember) {
-      const list = byBatch.get(row.batchId)
-      if (list) list.push(row)
-      else byBatch.set(row.batchId, [row])
-    } else {
-      standaloneRows.push(row)
-    }
-  }
-  const batchGroups: BatchGroupView[] = []
-  for (const [batchId, rows] of byBatch.entries()) {
-    const doneCount = rows.filter((row) => row.group === 'done').length
-    const totalCount = Math.max(rows.length, rows[0]?.batchTotal ?? rows.length)
-    let sumPercent = 0
-    for (const row of rows) {
-      if (row.group === 'done') sumPercent += 100
-      else if (row.group === 'running' && typeof row.percent === 'number') {
-        sumPercent += Math.max(0, Math.min(100, row.percent))
-      }
-    }
-    const progressPercent = totalCount > 0 ? Math.round(sumPercent / totalCount) : 0
-    const hasActive = rows.some((row) => row.group !== 'done')
-    const cancellableCount = rows.filter((row) => row.cancel === 'free').length
-    const failedRetries = splitFailedRetries(rows)
-    const retryableFailedCount = failedRetries.regenerate.length + failedRetries.oneOffs.length
-    const dominantGroup: TaskCenterGroup = rows.some((r) => r.group === 'attention')
-      ? 'attention'
-      : rows.some((r) => r.group === 'running')
-        ? 'running'
-        : rows.some((r) => r.group === 'queued')
-          ? 'queued'
-          : 'done'
-    batchGroups.push({
-      batchId,
-      rows,
-      doneCount,
-      totalCount,
-      progressPercent,
-      hasActive,
-      cancellableCount,
-      retryableFailedCount,
-      dominantGroup,
-    })
-  }
-  batchGroups.sort((a, b) => Number(b.hasActive) - Number(a.hasActive))
-  return { batchGroups, standaloneRows }
-}
-
 export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, exportJobs, onRevealProductionRun, onRevealNode }: Props): JSX.Element | null {
   const { t, i18n } = useTranslation()
   const panelRef = React.useRef<HTMLDivElement | null>(null)
@@ -168,6 +104,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
   // → 位置稳定投影，拖动期这个常挂订阅者不再每帧重渲（suspect #1）。cancel/retry 处理器仍走
   // getState().nodes 拿真节点，不受投影影响。
   const nodes = useGenerationCanvasStore(selectStableCanvasNodes)
+  const landingRuns = useProductionCanvasLandingStore((state) => state.runs)
   const now = useGenerationFeedbackClock(opened)
   const production = useProductionStatus({ enabled: opened })
   const [playback, setPlayback] = React.useState<ExportPlayback>()
@@ -204,8 +141,8 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
   })
 
   const view = React.useMemo(
-    () => (opened ? buildTaskCenterView({ projectId, entries, batches, nodes, fallbackTitle: t('taskCenter.untitledShot'), now }) : EMPTY_VIEW),
-    [opened, projectId, entries, batches, nodes, t, now],
+    () => (opened ? buildTaskCenterView({ projectId, entries, batches, nodes, fallbackTitle: t('taskCenter.untitledShot'), now, productionRuns: landingRuns }) : EMPTY_VIEW),
+    [opened, projectId, entries, batches, nodes, t, now, landingRuns],
   )
   // 整卡落后时先展示最新摘要，只有当前打开的那一份需要再取详情。
   const { run: detail, requestedRunId, loadRun } = production.production
@@ -320,10 +257,21 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
     }
   }
 
-  // 失败行的领头动作：换个模型 = 带人到那颗节点（同「打开」）再打开它的模型下拉；去模型接入 = 原地开设置 › 模型。
+  // 失败行的领头动作：换个模型 = 带人到那颗节点（同「打开」）再打开它的模型下拉；去充值 = 复用发送键充值地址；去模型接入 = 原地开设置 › 模型。
   const runLead = (row: TaskCenterProjection, lead: TaskCenterFailureLead): void => {
     if (lead === 'open-model-access') {
       openModelAccess()
+      return
+    }
+    if (lead === 'top-up') {
+      const node = row.kind === 'generation'
+        ? useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === row.nodeId)
+        : undefined
+      openVendorTopUp(failureVendorKeyOf({
+        message: row.error,
+        attemptVendorKey: node?.runs?.[0]?.attempt?.vendorKey,
+        meta: node?.meta,
+      }))
       return
     }
     if (row.kind !== 'generation') return

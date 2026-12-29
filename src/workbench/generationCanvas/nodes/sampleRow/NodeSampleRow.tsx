@@ -12,8 +12,8 @@ import { cn } from '../../../../utils/cn'
 import { sampleFinalResolution } from '../../../../../electron/shared/videoCapabilities/sampleMode'
 import { classifyGenerationError } from '../../../observability/classifyError'
 import { generationFailureActions } from '../../../observability/generationFailureActions'
+import { failureVendorKeyOf, openModelAccess, openVendorTopUp } from '../../../observability/failureActionPorts'
 import { narrateErrorActionLabel } from '../../../observability/narrate'
-import { openModelAccess } from '../../../observability/failureActionPorts'
 import { ErrorDetailsDisclosure, SurfaceFailure } from '../../../observability/ErrorDetailsDisclosure'
 import { useGenerationFeedbackClockValue } from '../../../observability/useGenerationFeedback'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
@@ -235,6 +235,21 @@ function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }
     onFeedback(`${report.reason} ${report.hint}`)
   }
   const failure = run?.phase === 'failed' && !actionError ? run.error : actionError
+  const topUpPrimary = failure && generationFailureActions(failure).primary === 'top-up' ? (
+    <WorkbenchButton
+      type="button"
+      variant="text"
+      size="sm"
+      data-sample-failure-top-up=""
+      onClick={(event) => {
+        event.stopPropagation()
+        openVendorTopUp(failureVendorKeyOf({ message: failure, attemptVendorKey: sample.vendorKey, meta: node.meta }))
+      }}
+      className="h-auto min-h-0 px-0 py-0 text-caption font-semibold text-nomi-accent hover:bg-transparent hover:underline"
+    >
+      {narrateErrorActionLabel('top-up', 'primary')}
+    </WorkbenchButton>
+  ) : undefined
   const spec = sample.archetype.sampleOf.spec
   const resolution = sampleFinalResolution(spec)
   // 每秒按同一格时钟算一次，只在小标要换字 / 换色时重渲。
@@ -285,7 +300,7 @@ function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }
       {failure && (!expired || actionError) ? (
         <div data-sample-final-failure="" role="status" className="m-0 flex gap-1.5 text-caption leading-[18px] text-nomi-danger-ink">
           <IconAlertCircle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="mt-0.5 shrink-0" aria-hidden />
-          <SurfaceFailure raw={failure} title={reason => t('generationCommon.sample.failed', { reason })} />
+          <SurfaceFailure raw={failure} primary={topUpPrimary} title={reason => t('generationCommon.sample.failed', { reason })} />
         </div>
       ) : null}
     </div>

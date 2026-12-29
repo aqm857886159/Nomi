@@ -479,6 +479,14 @@ describe('paidRunVerdict · 真付费总闸判据（按产品 decideProblem 归�
     expect(classifyAllowedVendorResponse(responseRow(200, { id: 'resp_1', status: 'completed' }))).toBeNull()
   })
 
+  it('keeps a busy provider distinct from exhausted quota in the paid run verdict', () => {
+    const busy = responseRow(429, { error: { message: 'concurrent video task limit reached, please retry later (1002)' } })
+    expect(classifyAllowedVendorResponse(busy)?.kind).toBe('concurrency_busy')
+    const entries = [loaded, busy, responseRow(200, { id: 'accepted' })]
+    expect(paidRunVerdict({ entries, lockedAtEntry: 1, allow, vendorAllow }).passed).toBe(true)
+    expect(paidRunVerdict({ entries, lockedAtEntry: 1, allow, vendorAllow, scriptError: new Error('unfinished') }).status).toBe('failed')
+  })
+
   it.each([
     [{ code: 'insufficient_quota', message: 'You exceeded your current quota' }, 'balance'],
     [{ type: 'insufficient_quota', message: 'Request rejected' }, 'balance'],

@@ -2,10 +2,6 @@
 //
 // 为什么文案放这里而不是塞进 `src/i18n/locales`：这一屏是拍板样张，生产还没接——往生产语言包加的键在拍板前
 // 没有任何调用方，那是死键。接线那天把这几句搬进 `generationCommon.videoToolbar` / `generationCommon.clipNode`，这个文件整份删掉。
-import i18n from '../../../i18n'
-import { localProcessingError } from '../../../workbench/observability/localProcessingError'
-import { frameTimecode } from '../../../workbench/generationCanvas/nodes/frameTimecode'
-
 export type VnLocale = 'zh-CN' | 'en'
 
 type Copy = {
@@ -76,18 +72,4 @@ export const COPY: Record<VnLocale, Copy> = {
     trimFailed: 'Trim failed. Original untouched.',
     sourceTitle: 'Rainy street · Long take',
   },
-}
-
-/** 秒 → `m:ss.s`：就是生产的截帧时间码（样张和生产是同一个函数，不留第二份）。 */
-
-
-/** 截帧新卡的标题与失败文案：读生产词条（样张里不再写第二份）。 */
-function frameCardTitle(locale: VnLocale, source: string, seconds: number): string {
-  const frame = i18n.t('generationCommon.node.extractFrame.current', { lng: locale, time: frameTimecode(seconds) })
-  return i18n.t('generationCommon.node.extractFrame.nodeTitle', { lng: locale, title: source, frame })
-}
-
-function frameFailureMessage(locale: VnLocale): string {
-  const detail = locale === 'en' ? 'ffmpeg exited with code 1' : 'ffmpeg 中途退出（code 1）'
-  return localProcessingError(`${i18n.t('generationCommon.node.extractFrame.failed', { lng: locale })}\n${detail}`)
 }

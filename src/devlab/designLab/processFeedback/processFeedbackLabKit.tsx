@@ -63,10 +63,6 @@ export function advanceProcessFeedback(stage: ProcessFixture['stage']): void {
   window.dispatchEvent(new CustomEvent('nomi-pf-stage', { detail: stage }))
 }
 
-function setProcessFeedbackZoom(zoom: number): void {
-  window.dispatchEvent(new CustomEvent('nomi-pf-zoom', { detail: zoom }))
-}
-
 function fixtureNode(fixture: ProcessFixture): GenerationCanvasNode {
   const startedAt = PROCESS_FEEDBACK_FIXTURE_NOW - (fixture.stage === 'still-generating' ? 360000 : 18000)
   return {
@@ -125,13 +121,8 @@ export function ProcessFeedbackStage(fixture: ProcessFixture): JSX.Element {
         store.setNodeProgress(PF_NODE_ID, isVendorStage(stage) ? { report: { phase: stage } } : { heartbeat: { phase: stage } })
       }
     }
-    const zoom = (event: Event) => {
-      const s = useWorkbenchStore.getState()
-      s.rememberCategoryViewport(s.activeCategoryId, { zoom: (event as CustomEvent<number>).detail, offset: { x: 0, y: 0 } })
-    }
     window.addEventListener('nomi-pf-stage', update)
-    window.addEventListener('nomi-pf-zoom', zoom)
-    return () => { window.removeEventListener('nomi-pf-stage', update); window.removeEventListener('nomi-pf-zoom', zoom) }
+    return () => { window.removeEventListener('nomi-pf-stage', update) }
   }, [])
   React.useLayoutEffect(() => {
     useWorkbenchStore.setState({ activeCategoryId: fixture.kind === 'audio' ? 'audio' : 'shots' })

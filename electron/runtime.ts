@@ -199,7 +199,11 @@ export async function executeProfileOperation(input: {
     });
   }
   const maxResponseBytes = vendorResponseLimitForKind(input.model.kind);
-  const submit = { maxResponseBytes, paidSubmit: input.stage === "create" };
+  const submit = {
+    maxResponseBytes,
+    paidSubmit: input.stage === "create",
+    acceptanceOperation: input.operation,
+  };
   const options = retry ? { ...submit, ...retry } : submit;
   if (input.operation.multipart) return runMultipartProfileOperation(input, (u, h, q, f) => {
     if (catalog) catalogAfterWait(catalog, input.vendor.key);
