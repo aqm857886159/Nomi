@@ -14,6 +14,7 @@ import { createProjectSessionTestHarness } from '../../project/projectSessionTes
 import { encodeStructuredErrorMessage } from '../../../../electron/vendor/vendorHttp'
 import { planOfWaves } from './generationScopeTestPlans.testkit'
 import { productionRunApi } from '../../production/productionRunApi'
+import { resetCatalogStoreForTests, seedModelCatalogForTests } from '../../../config/modelCatalogCache'
 const calls = vi.hoisted(() => ({ poll: vi.fn(), open: vi.fn(), execute: vi.fn(), consent: vi.fn(), notify: vi.fn(), hosting: vi.fn() }))
 vi.mock('./approvedCanvasRequest', async importOriginal => ({
   ...await importOriginal<typeof import('./approvedCanvasRequest')>(),
@@ -37,11 +38,24 @@ beforeEach(async () => {
  calls.execute.mockReset().mockImplementation(async node => [{ id: 'result-' + node.id, type: 'image', url: 'https://fixture.invalid/image.png', createdAt: 1 }])
  calls.consent.mockReset().mockImplementation(async ({ shots }) => shots.map((shot: { runRecordId: string }) => 'canvas-' + shot.runRecordId))
  session = createProjectSessionTestHarness(); await session.open('project-a')
+ resetCatalogStoreForTests()
+ seedModelCatalogForTests({
+   ok: true,
+   counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 1, enabledMappings: 1, enabledApiKeys: 1 },
+   byKind: [],
+   issues: [],
+ } as Parameters<typeof seedModelCatalogForTests>[0], [
+   {
+     kind: 'image',
+     requiredMode: 'text_to_image',
+     options: [{ vendor: 'acme', modelKey: 'img-model', label: 'img-model', value: 'img-model', kind: 'image' }],
+   },
+ ])
  store().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
  useGenerationQueueStore.setState({ entries: [], batches: {} })
  vi.spyOn(useSpendConfirmStore.getState(), 'requestConfirm').mockResolvedValue(true)
 })
-afterEach(() => { session.dispose(); vi.restoreAllMocks() })
+afterEach(() => { resetCatalogStoreForTests(); session.dispose(); vi.restoreAllMocks() })
 it('a saved recovery card without an open marker asks before the next paid click and stays retrievable on decline', async () => {
  const node = store().addNode({ kind: 'image', prompt: 'saved order' })
  store().appendNodeRun(node.id, { id: 'legacy', status: 'recoverable', projectId: 'project-a', taskId: 'saved-task' })

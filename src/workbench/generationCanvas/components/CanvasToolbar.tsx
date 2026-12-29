@@ -217,7 +217,7 @@ export default function CanvasToolbar({ getInsertionPosition, categoryId, stageW
   }
 
   const dockRef = React.useRef<HTMLDivElement>(null)
-  useCanvasChromeOcclusion(dockRef)
+  useCanvasChromeOcclusion(dockRef, { withAgentCorner: true })
 
   const compact = empty && stageWidth !== undefined && stageWidth <= 480
   const resident = canvasResidentAddIntents(preference).filter(intent => !compact || compactResident(intent))

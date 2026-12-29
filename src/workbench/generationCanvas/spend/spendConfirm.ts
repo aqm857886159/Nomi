@@ -395,6 +395,8 @@ export async function confirmGenerationResend(input: {
   resultUnknown: boolean
   /** True only when an existing order still has a providerTaskId and can be retrieved for free. */
   unretrieved?: boolean
+  /** True when the original canvas card was deleted: confirming only dismisses the old unconfirmed record and sends 0 new requests. */
+  nodeDeleted?: boolean
   kind: string
   /**
    * 同一条样片第二次出高清（第一次不问）：同一张「再发一次」卡，只换文案、主按钮印 1080p 价（估不出不印数）。
@@ -402,6 +404,15 @@ export async function confirmGenerationResend(input: {
    */
   secondSampleFinal?: { resolution: string; credits?: string }
 }): Promise<boolean> {
+  if (input.nodeDeleted) {
+    return useSpendConfirmStore.getState().requestConfirm({
+      kind: 'generation',
+      title: i18n.t('generationCommon.spend.resend.deletedNode.title'),
+      message: i18n.t('generationCommon.spend.resend.deletedNode.message'),
+      confirmLabel: i18n.t('generationCommon.spend.resend.deletedNode.confirm'),
+      cancelLabel: i18n.t('common.cancel'),
+    })
+  }
   if (input.secondSampleFinal) {
     const { resolution, credits } = input.secondSampleFinal
     return useSpendConfirmStore.getState().requestConfirm({

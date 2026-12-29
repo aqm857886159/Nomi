@@ -18,7 +18,7 @@ import { envKeyOf } from './_paidEnvKey.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
 import {
-  APPROVAL_CARD, CANVAS_PANEL, COMPOSER, COMPOSER_INPUT, COMPOSER_STOP, EMPTY_STATE, ERROR_BAR,
+  APPROVAL_CARD, CANVAS_PANEL, COMPOSER, COMPOSER_INPUT, COMPOSER_SEND, COMPOSER_STOP, EMPTY_STATE, ERROR_BAR, HISTORY_BUTTON, THREAD_MENU,
   chooseAssistantModel, composerText, newConversation, openCanvas, sendCanvas,
 } from './agent-runtime-walk-support.mjs'
 import {
@@ -191,20 +191,42 @@ export async function runSelectionRound({ win, projectRoot, scene, round, ask = 
   const startedAt = Date.now()
   const before = new Set(readLaneTranscripts(projectRoot).map((session) => session.path))
   const roundSessions = () => readLaneTranscripts(projectRoot).filter((session) => !before.has(session.path))
+  let step = 'newConversation'
   try {
     await newConversation(win, CANVAS_PANEL)
+    step = 'emptyState'
     await expect(win.locator(`${CANVAS_PANEL} ${EMPTY_STATE}`), '新对话的空态').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    step = 'noShare'
     const noShare = win.getByRole('button', { name: '不分享', exact: true }).first()
     if (await noShare.isVisible().catch(() => false)) await noShare.click()
+    step = 'reapplySelection'
     record.selectedBeforeSend = await reapplySelection(win, scene)
     const snapshot = await win.evaluate(() => JSON.parse(JSON.stringify(window.__nomiCanvasStore.getState().readSnapshot())))
+    step = 'projection'
     const projection = loadSnapshotProjector()(snapshot)
     record.projection = { total: projection.total, listed: projection.listed, omitted: projection.omitted, truncated: projection.truncated }
+    step = 'beforeSend'
     await beforeSend({ record, scene, projection: record.projection })
+    step = 'sendAccepted'
     record.sendAttempts = await sendAccepted(win, ask)
+    step = 'settleRound'
     record.settle = await settleRound({ win, roundSessions })
   } catch (error) {
-    record.harnessError = String(error?.message ?? error).split('\n')[0].slice(0, 300)
+    // 只在失败后读控件状态，不收集输入、弹窗正文、调用栈或画布内容。
+    const controls = await win.evaluate(({ panel, history, menu, send, stop }) => {
+      const root = document.querySelector(panel)
+      if (!root) return 'panel=absent'
+      const button = root.querySelector(send)
+      const action = !button ? 'absent' : root.querySelector(stop) ? 'stop' : button.disabled ? 'disabled' : 'enabled'
+      return [
+        `width=${Math.round(root.getBoundingClientRect().width)}`,
+        `history=${Boolean(root.querySelector(history)?.getClientRects().length)}`,
+        `menu=${Boolean(document.querySelector(menu)?.getClientRects().length)}`,
+        `send=${action}`,
+        `overLimit=${Boolean(root.querySelector('[data-board="agent.selection-chip.over-limit"]'))}`,
+      ].join(' ')
+    }, { panel: CANVAS_PANEL, history: HISTORY_BUTTON, menu: THREAD_MENU, send: COMPOSER_SEND, stop: COMPOSER_STOP }).catch(() => 'panel=unavailable')
+    record.harnessError = `[${step} ${controls}] ${String(error?.message ?? error).split('\n')[0]}`.slice(0, 300)
   }
   record.ms = Date.now() - startedAt
   const sessions = roundSessions()

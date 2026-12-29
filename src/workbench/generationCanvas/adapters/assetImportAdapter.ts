@@ -25,7 +25,9 @@ import { ensureAssetImportProgressBridge, useAssetImportProgressStore } from '..
 import { computeMediaMetaPatch, readMediaDimensions } from '../nodes/nodeSizing'
 import { withCanvasGestureContext } from '../events/canvasGestureContext'
 import { pushUndoSnapshot } from '../events/canvasPatchHistory'
-import { failedLocalImport, ownLocalImports } from '../model/localImportState'
+import { getDesktopBridge } from '../../../desktop/bridge'
+import type { WorkbenchProjectPayload } from '../../project/projectRecordSchema'
+import { failedLocalImport, ownLocalImports, sharedLegacyOriginal } from '../model/localImportState'
 import { AssetImportError, isAssetDecodeRejection } from '../../../../electron/shared/contracts/assetImportResult'
 import type { ToastValidity } from '../../../ui/toast'
 import type { DesktopAssetsSurface } from '../../../desktop/bridgeAssetsSurface'
@@ -229,9 +231,32 @@ function claimOf(node: GenerationCanvasNode): InterruptedUpload | null {
   }
 }
 
+async function attachLegacyReceipts(
+  projectId: string, saved: WorkbenchProjectPayload, claims: InterruptedUpload[],
+  nodes: readonly GenerationCanvasNode[], assertCurrent: () => void,
+) {
+  const cursor = saved.generationCanvasLastSeq
+  const read = getDesktopBridge()?.events?.legacyUploadReceipts
+  if (!cursor || !read || saved.pendingAssetDeletions?.length ||
+      !claims.some(claim => !claim.importAttemptId && !claim.receiptId)) return
+  const proofs = await read(projectId, cursor).catch(() => [])
+  assertCurrent()
+  for (const proof of proofs) {
+    const claim = claims.find(item => item.nodeId === proof.nodeId)
+    if (!claim || claim.importAttemptId || claim.receiptId || claim.kind !== proof.kind ||
+        claim.fileName !== proof.fileName || claim.sourceBytes != null) continue
+    const shared = sharedLegacyOriginal(projectId, saved.generationCanvas.nodes, nodes, proof)
+    if (!shared) continue
+    claim.receiptId = proof.assetId
+    claim.sourceBytes = proof.size
+    claim.sharedOriginal = shared
+  }
+}
+
 /** Run after both snapshot and crash-log tail have settled, before the deletion sweep. */
 export async function restoreInterruptedLocalImports(
   projectId: string, assertCurrent: () => void, assets?: Pick<DesktopAssetsSurface, 'list' | 'missingFiles'>,
+  saved?: WorkbenchProjectPayload,
 ): Promise<void> {
   const store = useGenerationCanvasStore.getState()
   const waiting = store.nodes.filter((node) => node.meta?.interruptedImport === true &&
@@ -248,6 +273,7 @@ export async function restoreInterruptedLocalImports(
     if (typeof node.meta?.serverAssetId === 'string') used.add(node.meta.serverAssetId)
   }
   const claims = waiting.flatMap((node) => claimOf(node) ?? [])
+  if (saved) await attachLegacyReceipts(projectId, saved, claims, store.nodes, assertCurrent)
   const recovered = await recoverImportedWorkbenchLocalAssetFile(projectId, claims, used, assertCurrent, assets)
   assertCurrent()
   const current = useGenerationCanvasStore.getState()
@@ -257,6 +283,8 @@ export async function restoreInterruptedLocalImports(
     const receipt = recovered.get(claim.nodeId)
     const node = current.nodes.find((item) => item.id === claim.nodeId)
     if (!receipt || !node || !interrupted.has(node)) continue
+    const sibling = claim.sharedOriginal?.nodeId
+    if (sibling && current.nodes.find(item => item.id === sibling) !== store.nodes.find(item => item.id === sibling)) continue
     restored.set(node, { ...node, ...hostedPatch(node, claim.kind, receipt) })
   }
   if (restored.size) current.applyEventTail([], restored)

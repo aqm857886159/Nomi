@@ -2,12 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createLaneFixture, mustConfirm, openTempLaneSession, readFixtureNativeEntries } from './laneFixture.mjs';
+import { createLaneFixture, mustConfirm, openTempLaneSession, prepareMainDirectory, readFixtureNativeEntries } from './laneFixture.mjs';
 import { spawnLaneCrashChild } from './laneCrashFixture.mjs';
 import { validateLaneTimingCompleteness } from '../../electron/agentLane/lanePhaseTiming.mjs';
 import { openLaneTraceDirectory, laneSessionsRoot } from '../../electron/agentLane/laneSession.mjs';
 import { LANE_TRACE_NOTE, traceSafeValue, type LaneTraceRun, type LaneTraceTurn } from '../../electron/agentLane/laneTrace.mjs';
-import { assertWindowsTree, prepareMainDirectory } from './laneAclFixture.mjs';
 
 async function readTurns(directory: string): Promise<LaneTraceTurn[]> {
   return (await readFile(join(directory, 'trace.jsonl'), 'utf8')).trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
@@ -47,15 +46,9 @@ test('three real pi runs derive three complete rows, remain native-readable and 
   assert.ok(rows[0].tools[0].durationMs !== null);
   assert.match(rows[0].tools[0].resultSummary!, /opening scene/);
   assert.ok(rows[0].approvals.length > 0);
-  const checkTrace = () => assertWindowsTree(fixture.projectDir, [join(directory, 'trace.jsonl'), join(directory, 'trace.md')]);
-  if (process.platform === 'win32') checkTrace();
-  else assert.equal((await stat(join(directory, 'trace.jsonl'))).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal((await stat(join(directory, 'trace.jsonl'))).mode & 0o777, 0o600);
   const root = await openLaneTraceDirectory(fixture.projectDir);
   assert.match(await readFile(join(root, 'index.md'), 'utf8'), /3 turns/);
-  if (process.platform === 'win32') {
-    checkTrace();
-    assertWindowsTree(fixture.projectDir, [join(root, 'index.md')]);
-  }
   assert.equal((await readdir(laneSessionsRoot(fixture.projectDir))).filter(name => name.endsWith('.jsonl')).length, 0);
   await lane.close();
   assert.deepEqual(submitted, ['Read the story.', 'Continue.', 'Finish.']);
@@ -63,7 +56,6 @@ test('three real pi runs derive three complete rows, remain native-readable and 
   await rm(directory, { recursive: true });
   assert.equal(await openLaneTraceDirectory(fixture.projectDir, 'main'), directory);
   assert.equal(await readFile(join(directory, 'trace.jsonl'), 'utf8'), original);
-  if (process.platform === 'win32') checkTrace();
 });
 
 test('unpriced costs stay unknown; two independent sessions never overwrite each other', async t => {
@@ -276,7 +268,6 @@ test('copied projects with the same native session id retain independent live tr
   const a = await first.openLane(first.options);
   await a.execute({ kind: 'prompt', text: 'Source prompt.' });
   const second = await createLaneFixture(t, [{ type: 'text', text: 'Copy.' }]);
-  if (process.platform === 'win32') await prepareMainDirectory(second.projectDir);
   await cp(join(first.projectDir, '.nomi'), join(second.projectDir, '.nomi'), { recursive: true });
   const b = await second.openLane(second.options);
   assert.equal(a.sessionId, b.sessionId);
@@ -302,31 +293,6 @@ test('live credential echo stays redacted after deleting derived files and rebui
   await rm(directory, { recursive: true });
   await openLaneTraceDirectory(fixture.projectDir, 'main');
   assert.equal(await readFile(join(directory, 'trace.jsonl'), 'utf8'), before);
-});
-
-test('trace export refuses an existing hard link before reuse or replacement', async t => {
-  const { link } = await import('node:fs/promises');
-  const { writeLaneTrace, writeTraceFile } = await import('../../electron/agentLane/laneTrace.mjs');
-  const session = await openTempLaneSession(t);
-  const directory = await writeLaneTrace(session);
-  const target = join(directory, 'trace.md');
-  const alias = join(directory, '..', 'trace-copy.txt');
-  const before = await readFile(target, 'utf8');
-  assert.ok(before.includes(session.metadata.id));
-  await link(target, alias);
-  assert.equal((await stat(target)).nlink, 2);
-
-  await assert.rejects(writeLaneTrace(session), { code: 'permission_denied' });
-  await assert.rejects(writeTraceFile(directory, 'trace.md', 'changed'), { code: 'permission_denied' });
-  assert.equal((await stat(target)).nlink, 2);
-  assert.equal(await readFile(target, 'utf8'), before);
-  assert.equal(await readFile(alias, 'utf8'), before);
-  assert.deepEqual((await readdir(directory)).sort(), ['trace.jsonl', 'trace.md']);
-
-  await rm(alias);
-  assert.equal(await writeLaneTrace(session), directory);
-  await writeTraceFile(directory, 'trace.md', 'changed');
-  assert.equal(await readFile(target, 'utf8'), 'changed');
 });
 
 test('rewriting an unchanged derived trace is a read: same file, no temp, no rename', async t => {

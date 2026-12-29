@@ -83,7 +83,7 @@ const SRC_TEXT = (() => {
   return chunks.join('\n')
 })()
 
-/** data 属性锚点判活用的渲染全文（src/ + 官网 marketing/ + 走查夹具 tests/ux/fixtures/）。 */
+/** data 属性锚点判活用的渲染全文（src/ + 官网模板 scripts/marketing/ + 走查夹具 tests/ux/fixtures/）。 */
 const RENDER_TEXT = collectRenderText(repoRoot)
 
 /** src/ 里带 `{{插值}}` 的字符串值（i18n 模板）——「添加视频节点」这类拼出来的 label 靠它判活。 */
@@ -198,7 +198,7 @@ const RULES = [
     // 新规则首发基线只认 merge-base 实测（见 walkthroughBaselineGuard）。
     measureAtRevision: (rev) => countDeadDataAttributesAtRevision(repoRoot, rev),
     scan(code, file) {
-      return findDeadDataAttributes(code, RENDER_TEXT).map((hit) => ({ line: hit.line, text: `${hit.text} —— 渲染源（src/ · marketing/ · tests/ux/fixtures/）里零命中`, file }))
+      return findDeadDataAttributes(code, RENDER_TEXT).map((hit) => ({ line: hit.line, text: `${hit.text} —— 渲染源（src/ · scripts/marketing/ · tests/ux/fixtures/）里零命中`, file }))
     },
   },
   {

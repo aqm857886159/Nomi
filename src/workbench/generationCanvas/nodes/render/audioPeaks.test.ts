@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { watchMediaVisibility } from '../../../../media/useFilmstrip'
-import { decodeAudioPeaksFromUrl } from './audioPeaks'
+import { decodeAudioPeaksFromUrl, useAudioPeaks } from './audioPeaks'
 
 /** 先后发生了什么：要了哪个文件、解完一个。 */
 const log: string[] = []
@@ -31,6 +33,32 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals() })
 
 const local = (name: string) => decodeAudioPeaksFromUrl(`nomi-local://asset/p1/${name}.mp3`, 8)
+
+it('画波形不另取网页素材，同一组件换成本机地址才取一次并解出峰值', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.useFakeTimers()
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  function Wave({ url }: { url: string }) {
+    const peaks = useAudioPeaks(url, 8, 5)
+    return createElement('span', null, peaks?.length ?? 'pending')
+  }
+  try {
+    for (const url of ['https://cdn.test/video.mp4', 'http://cdn.test/music.m4a']) {
+      await act(async () => root.render(createElement(Wave, { url })))
+      expect(log).toEqual([])
+      expect(host.textContent).toBe('pending')
+    }
+    await act(async () => root.render(createElement(Wave, { url: 'nomi-local://asset/p1/v.mp4' })))
+    await act(async () => { await vi.advanceTimersByTimeAsync(5) })
+    expect(log).toEqual(['v.mp4', '解完'])
+    expect(host.textContent).toBe('8')
+  } finally {
+    await act(async () => root.unmount())
+    await vi.advanceTimersByTimeAsync(5)
+    vi.useRealTimers()
+  }
+})
 
 it('第一个链接一直不应答：后面的波形照样出来，网页上的、本机的都是，而且还是一次只解一个', async () => {
   void decodeAudioPeaksFromUrl('https://cdn.test/dead.mp3', 8)

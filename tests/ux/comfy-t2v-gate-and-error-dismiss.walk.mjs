@@ -6,9 +6,9 @@
 //
 // ② 「右上角的报错信息，能否增加一个 x 关闭按钮……有时候下面是生了视频的，
 //    有这个报错窗口在，就一直看不了原本的视频」
-//    失败卡是 absolute inset-0 铺满正文的遮罩，产物就压在它下面。
+//    没有成品时核对失败卡，有成品时核对卡下提示和收起后的原图。
 //
-// 验的是**真实链路**（判定 → 按钮 disabled 属性 / 点 × → 产物露出来），不是纯函数（那各有单测）。
+// 验的是实际按钮与收起前后的展示，两次报错沿用同一条本地夹具。
 // 关键手法沿用 omni-video-reference-gate：**先证明探针有效**——同一屏上放一个「有参考槽却没参考」的
 // i2v 节点，它必须是灰的；否则「ComfyUI 节点按钮是活的」可能只是因为我们压根没测到那个按钮。
 //
@@ -16,6 +16,8 @@
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { launchNomiApp, seedSavedFixtureCredentials } from './_launchApp.mjs'
 import { expect, clickOrFail, DEFAULT_TIMEOUT_MS, screenshotSettled } from './_assert.mjs'
+import { expectFirstFailure, expectRetainedFailure } from './_generationFailureSurface.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -177,8 +179,24 @@ try {
   ).toBeEnabled({ timeout: DEFAULT_TIMEOUT_MS })
   await snap('02-comfy-t2v-no-reference-enabled')
 
-  // ③ 失败卡：节点已经出过一条片子，然后这一次生成失败 —— 用户说的正是这个现场。
-  await win.evaluate(async (id) => {
+  // ③ 同一张卡先验无成品的失败遮罩，再验重做失败不会遮住原成品。
+  const card = win.locator(`[data-node-id="${ids.comfy}"][data-kind]`)
+  const reason = '模型「H3文生视频」没有「图生视频」通道，参考图发不出去。'
+  const fail = () => win.evaluate(async ({ id, reason }) => {
+    const m = await import('/src/workbench/generationCanvas/store/generationCanvasStore.ts')
+    const store = m.useGenerationCanvasStore
+    store.getState().setNodeStatus(id, 'error', `Error invoking remote method 'nomi:tasks:run': Error: ${reason}`)
+    const { status, result } = store.getState().nodes.find(n => n.id === id)
+    return { id, status, result }
+  }, { id: ids.comfy, reason })
+  const first = await fail()
+  expect(first.status).toBe('error')
+  expect(first.result).toBeFalsy()
+  const alert = await expectFirstFailure(card, 'zh-CN', reason)
+  const dismiss = { name: uiText('zh-CN', 'generationCommon.error.dismiss'), exact: true }
+  await expect(alert.getByRole('button', dismiss)).toBeVisible()
+
+  const before = await win.evaluate(async (id) => {
     const m = await import('/src/workbench/generationCanvas/store/generationCanvasStore.ts')
     const store = m.useGenerationCanvasStore.getState()
     // 取 public/ 下的资源：Vite 把 publicDir 原样挂在 /，这条 URL 一定加载得到。
@@ -187,24 +205,24 @@ try {
     store.addNodeResult(id, {
       id: 'r-kept', type: 'image', url: '/nomi-logo.svg', createdAt: 1,
     })
-    store.setNodeStatus(
-      id, 'error',
-      "Error invoking remote method 'nomi:tasks:run': Error: 模型「H3文生视频」没有「图生视频」通道，参考图发不出去。",
-    )
+    const { status, result } = m.useGenerationCanvasStore.getState().nodes.find(n => n.id === id)
+    return { id, status, result }
   }, ids.comfy)
+  expect(before.status).toBe('success')
+  expect(before.result.id).toBe('r-kept')
+  await expect(alert).toBeHidden()
+  const failedNode = await fail()
   await win.waitForTimeout(900)
 
-  // 精确定位失败卡本身：画布上「媒体加载失败」占位同样是 role="alert"，只用 role 会指到它身上去。
-  const errorCard = win.locator('[role="alert"][aria-label^="生成失败"]').first()
-  await expect(errorCard, '失败卡没出来——后面的「点 × 收起」就无从验起').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-  const dismissButton = win.getByRole('button', { name: '收起这条报错' }).first()
-  await expect(dismissButton, '失败卡右上角没有 × 收起钮（用户在截图上把它画在了这个位置）')
-    .toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  const errorCard = await expectRetainedFailure(card, before, failedNode, 'zh-CN', reason)
+  const dismissButton = errorCard.getByRole('button', dismiss)
+  await expect(dismissButton).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await snap('03-error-card-with-dismiss')
 
-  // ④ 点 × → 遮罩撤掉，下面那条产物露出来；节点回到 success，错误不再挡着。
-  await clickOrFail(dismissButton, '失败卡的 × 收起钮')
-  await expect(errorCard, '点了 × 失败卡还在——遮罩没撤掉，产物依旧被挡着').toBeHidden({ timeout: DEFAULT_TIMEOUT_MS })
+  // ④ 收起本次失败，原成品一直保留。
+  await clickOrFail(dismissButton, '卡下报错的 × 收起钮')
+  await expect(errorCard, '收起后卡下报错还在').toBeHidden({ timeout: DEFAULT_TIMEOUT_MS })
+  await expect(card.locator('.generation-canvas-v2-node__preview img[src$="/nomi-logo.svg"]')).toBeVisible()
   const after = await win.evaluate(async (id) => {
     const m = await import('/src/workbench/generationCanvas/store/generationCanvasStore.ts')
     const node = m.useGenerationCanvasStore.getState().nodes.find((n) => n.id === id)

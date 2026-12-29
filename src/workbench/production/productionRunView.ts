@@ -8,7 +8,7 @@ import type {
 } from '../../../electron/shared/contracts/productionRunTypes'
 import { latestJobForShot } from '../../../electron/shared/productionShotJobs'
 import { runStopReason } from '../../../electron/shared/productionRunStop'
-import { jobAwaitsRetrieval } from '../../../electron/shared/productionShotPhase'
+import { jobAwaitsRetrieval, productionJobOpenAs } from '../../../electron/shared/productionShotPhase'
 import { isBuiltinMcpClient } from '../../../electron/shared/mcpClientRegistry'
 import type { QaStageReport } from '../../../electron/shared/productionQaVerdict'
 import type { TaskCenterGroup } from '../taskCenter/taskCenterProjection'
@@ -32,7 +32,7 @@ export function gateKindOf(gate: { gateId: string; scope: string }): ProductionG
   if (gate.scope === 'export') return 'export'
   return 'stage'
 }
-export type ProductionRunPrimaryAction = 'open-stage' | 'open-gate' | 'review-script' | 'review-storyboard' | 'reconcile' | 'release-unknown' | 'retry-retrieval' | 'review-rough-cut' | 'open-export' | 'resume-run' | null
+export type ProductionRunPrimaryAction = 'open-stage' | 'open-gate' | 'review-script' | 'review-storyboard' | 'reconcile' | 'release-unknown' | 'abandon-unknown' | 'retry-retrieval' | 'review-rough-cut' | 'open-export' | 'resume-run' | null
 /** A4 情境控制（§1.5 L2：进行中才出现，不占常驻预算）。 */
 type ProductionRunControl = 'pause' | 'cancel'
 
@@ -174,14 +174,24 @@ function isUnverifiedOrSkippedQaStage(stage: { stageId: string; qaReport?: QaSta
   )
 }
 
+export function isUnknownJobCanvasDetached(run: ProductionRun, job: ProductionJob): boolean {
+  const plan = run.generationPlan
+  if (!plan) return false
+  const shotId = typeof job.metadata?.shotId === 'string' ? job.metadata.shotId : undefined
+  if (shotId && plan.shots?.length) {
+    return plan.shots.find((shot) => shot.shotId === shotId)?.canvasDetached === true
+  }
+  return !plan.shots?.length && plan.canvasDetached === true
+}
+
 export function buildProductionRunView(
   run: ProductionRun,
   now = Date.now(),
-  options: { staleAfterMs?: number } = {},
+  options: { staleAfterMs?: number; targetNodeMissing?: boolean } = {},
 ): ProductionRunView {
   const staleAfterMs = options.staleAfterMs ?? 2 * 60_000
   const job = latestJob(run)
-  const unknown = run.jobs.find((value) => value.status === 'submission_unknown')
+  const unknown = run.jobs.find((value) => productionJobOpenAs(value.status) === 'needs_reconcile')
   // 已生成、取回失败（#975 A2）：结果在服务商那边，丢的只是下载——唯一的下一步是「重新取回」（不重新生成）。
   // 只看每一镜的最新尝试，避免被已重试/已覆盖的旧失败拖回待取回。
   const unretrieved = latestUnretrievedJob(run)
@@ -228,17 +238,21 @@ export function buildProductionRunView(
   }
 
   if (unknown) {
+    const hasTaskToReconcile = unknown.status === 'submission_unknown' && Boolean(unknown.providerTaskId)
+    const missingNode = !hasTaskToReconcile && (options.targetNodeMissing === true || isUnknownJobCanvasDetached(run, unknown))
     return {
       ...base,
       group: 'attention',
       tone: 'danger',
       titleKey: 'generationCommon.production.status.submissionUnknown',
-      descriptionKey: 'generationCommon.production.description.submissionUnknown',
-      // 没拿到任务号 = Nomi 没法跟踪、只能让用户去服务商后台核对；核对完才有「再发一次」。有任务号仍走原来的对账。
-      primaryAction: unknown.providerTaskId ? 'reconcile' : 'release-unknown',
+      descriptionKey: missingNode
+        ? 'generationCommon.production.description.submissionUnknownNodeDeleted'
+        : 'generationCommon.production.description.submissionUnknown',
+      // 尚未对账且有任务号 → 走对账；没拿到任务号或已进入核对中停滞：画布卡片还在 → 「再发一次」，原卡片已删 → 「放弃记录」（不发新请求）。
+      primaryAction: hasTaskToReconcile ? 'reconcile' : missingNode ? 'abandon-unknown' : 'release-unknown',
       targetId: unknown.jobId,
-      // 给用户拿去和服务商后台比对的三项：提交时间、模型、服务商。
-      unknownJob: { provider: unknown.provider, model: unknown.model, at: unknown.updatedAt },
+      // 给用户拿去和服务商后台比对的三项：提交时间（优先持久 submissionUnknownAt）、模型、服务商。
+      unknownJob: { provider: unknown.provider, model: unknown.model, at: unknown.submissionUnknownAt ?? unknown.updatedAt },
     }
   }
   // 历史遗留坏 Run：draft 且一个阶段一道门都没有——起草时的 playbook 没实现，流水线没建起来

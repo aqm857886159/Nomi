@@ -820,6 +820,10 @@
       "reason": "付费确认卡每行只取模型的显示名（样片行的名字随档案 label 走），不画模型行"
     },
     {
+      "file": "src/workbench/generation/list/generationListModelLabels.ts",
+      "reason": "分镜列表和详情只取 modelDisplayLabel 翻译已选模型名，不渲染模型菜单或样片选项。"
+    },
+    {
       "file": "src/devlab/designLab/vendorOrder/vendorOrderLabKit.tsx",
       "reason": "设计实验室的供应商排序样张，不画样片行"
     },
@@ -830,10 +834,6 @@
     {
       "file": "src/devlab/designLab/primitivesSurfaces/states/04-dialogs.tsx",
       "reason": "设计实验室的通用确认框样张，不画第二次出高清这一种"
-    },
-    {
-      "file": "src/workbench/generation/list/generationListModelLabels.ts",
-      "reason": "只把型号的显示名交给列表和详情，不画模型行"
     }
   ],
   "priorDecisions": [

@@ -91,7 +91,9 @@ try {
   await walk.newProject()
   await chooseAssistantModel(win, FIXTURE_TEXT_MODEL_LABEL)
   await win.keyboard.press('Escape')
-  await win.locator(DOCUMENT).click()
+  const editor = win.locator(DOCUMENT)
+  await clickOrFail(editor.locator('p').first(), '创作正文首行')
+  await expect(editor).toBeFocused()
   const ask = '帮我写一段相机店清晨的生图提示词，中英文各一版'
   const reply = walk.fixture.expectText({ label: 'prompt reply', match: (body) => flattenRequestText(body).includes(ask), reply: { type: 'text', text: REPLY } })
   await sendCreation(win, ask)

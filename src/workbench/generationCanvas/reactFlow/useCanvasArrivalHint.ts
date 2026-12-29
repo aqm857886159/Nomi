@@ -89,8 +89,9 @@ export function useCanvasArrivalHint(input: {
     const storeState = useGenerationCanvasStore.getState()
     const selectedId = storeState.selectedNodeIds.length === 1 ? storeState.selectedNodeIds[0]! : null
     const selected = selectedId ? allNodes.find((node) => node.id === selectedId) ?? null : null
+    // 拆解表也带来源边，但只挂自己的拆解栏，派生生成框的自动露出不会处理它。
     const arrivedUnrevealed = Boolean(selected && baseline && !baseline.has(selected.id)
-      && selectionRevealMode(selected.id, [], storeState.edges) === null)
+      && (selected.kind === 'shot_table' || selectionRevealMode(selected.id, [], storeState.edges) === null))
     const previousWatch = prior ? composerWatchRef.current : null
     // 助手展开、时间轴抬高时，卡和选区都没变，原先露出的生成钮却可能被裁。只补查这一张，不替用户移画布。
     const lostRoom = Boolean(prior && visible && selected && previousWatch?.id === selected.id
@@ -125,9 +126,9 @@ export function useCanvasArrivalHint(input: {
     const node = ready && watch?.armed && host ? allNodes.find((entry) => entry.id === watch.id) : undefined
     const viewport = getViewport()
     const editor = node && host && (node.categoryId || 'shots') === activeCategoryId && viewport.zoom > 0
-      ? selectedEditor(host, node, viewport.zoom)
+      ? selectedEditor(host, node, viewport.zoom, 'arrival')
       : null
-    if (editor && host && node && !composerMounted(host, node.id) && performance.now() < composerWaitRef.current) {
+    if (host && node && (editor || node.kind === 'shot_table') && !composerMounted(host, node.id) && performance.now() < composerWaitRef.current) {
       const frame = requestAnimationFrame(() => setComposerFrame((tick) => tick + 1))
       return () => cancelAnimationFrame(frame)
     }
@@ -147,7 +148,7 @@ export function useCanvasArrivalHint(input: {
     }
     setComposerHint((previous) => (previous?.kind === 'composer' && previous.direction === side && previous.cardTop === cardTop && previous.nodeIds[0] === node.id
       ? previous
-      : { kind: 'composer', direction: side, cardTop, count: 1, categoryId: activeCategoryId, nodeIds: [node.id] }))
+      : { kind: 'composer', direction: side, cardTop, deconstruct: node.kind === 'shot_table', count: 1, categoryId: activeCategoryId, nodeIds: [node.id] }))
   }, [activeCategoryId, allNodes, composerFrame, getViewport, hostRef, ready, visible])
 
   const arrivalHint = React.useMemo(
@@ -169,7 +170,7 @@ export function useCanvasArrivalHint(input: {
     const selectedArrival = selectedIds.length === 1 && nodeIds.includes(selectedIds[0]!)
       ? allNodes.find((node) => node.id === selectedIds[0])
       : undefined
-    const editor = host && selectedArrival ? selectedEditor(host, selectedArrival, currentViewport.zoom || 1) : null
+    const editor = host && selectedArrival ? selectedEditor(host, selectedArrival, currentViewport.zoom || 1, 'arrival') : null
     const free: FocusViewRect = host
       ? editingView(host, editor)
       : { left: 0, top: 0, width: stageSize.width, height: stageSize.height }
