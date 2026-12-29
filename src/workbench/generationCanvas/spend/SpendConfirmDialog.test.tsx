@@ -266,6 +266,61 @@ it('新按下的一下单独的回车 = 确认这一张', () => withTwoQueuedCar
   expect(await answers()).toEqual([true, 'waiting'])
 }))
 
+it.each(['zh-CN', 'en'] as const)('#81 (%s): MCP multi-shot card shows batch total (with anchor), batch max spend, and never ¥0 on all-unknown', async (locale) => {
+  const previous = i18n.language
+  await i18n.changeLanguage(locale)
+  const server = useSpendConfirmStore.getInitialState(), saved = server.pending
+  const renderBatch = async (payload: Parameters<typeof confirmGenerationGateForAgent>[0]) => {
+    const decision = confirmGenerationGateForAgent(payload)
+    server.pending = useSpendConfirmStore.getState().pending
+    try {
+      const html = renderToStaticMarkup(<MantineProvider env="test"><SpendConfirmDialog /></MantineProvider>)
+      return new DOMParser().parseFromString(html, 'text/html').body.textContent ?? ''
+    } finally {
+      server.pending = saved
+      useSpendConfirmStore.getState().resolvePending(false)
+      await decision
+    }
+  }
+  try {
+    const partial = await renderBatch({
+      challengeId: 'mcp-partial',
+      projectName: 'Demo',
+      shots: {
+        hardLimit: 30,
+        anchorChips: [{ label: 'Lead', price: { known: true, amount: 2 } }],
+        shots: [
+          { shotId: 's1', index: 1, sceneOneLiner: 'A', providerModelText: 'APIMart · M', durationSeconds: 5, price: { known: true, amount: 4 }, degradations: [] },
+          { shotId: 's2', index: 2, sceneOneLiner: 'B', providerModelText: 'APIMart · M', durationSeconds: 5, price: { known: true, amount: 6 }, degradations: [] },
+          { shotId: 's3', index: 3, sceneOneLiner: 'C', providerModelText: 'APIMart · M', durationSeconds: null, price: { known: false }, degradations: [] },
+        ],
+      },
+    })
+    // 整批合计含主角参考 ¥2 + 两镜 ¥4 + ¥6 = ¥12；不再写「单镜处理上限 / Per-shot processing limit」。
+    expect(partial).toContain('¥12')
+    expect(partial).toContain('≤¥30')
+    expect(partial).not.toContain('单镜处理上限')
+    expect(partial).not.toMatch(/Per-shot processing limit/i)
+
+    const allUnknown = await renderBatch({
+      challengeId: 'mcp-unknown',
+      projectName: 'Demo',
+      shots: {
+        hardLimit: null,
+        shots: [
+          { shotId: 's1', index: 1, sceneOneLiner: 'A', providerModelText: 'APIMart · M', durationSeconds: 5, price: { known: false }, degradations: [] },
+          { shotId: 's2', index: 2, sceneOneLiner: 'B', providerModelText: 'APIMart · M', durationSeconds: 5, price: { known: false }, degradations: [] },
+        ],
+      },
+    })
+    expect(allUnknown).not.toContain('¥0')
+    expect(allUnknown).not.toContain('单镜处理上限')
+    expect(allUnknown).not.toMatch(/Per-shot processing limit/i)
+  } finally {
+    await i18n.changeLanguage(previous)
+  }
+})
+
 it('这张卡画不出来：算没点头，说一声，排在后面那张照常出来', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))

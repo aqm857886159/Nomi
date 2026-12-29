@@ -22,11 +22,12 @@ const { scrubText: scrubUrlText } = createRequire(import.meta.url)('../../script
 const { decideProblem } = tsxRequire('../../electron/shared/observability/errorTaxonomy.ts', import.meta.url)
 const { readGenerationFailureEvidence } = tsxRequire('../../electron/shared/generationFailureDetect.ts', import.meta.url)
 const { formatTaskFailureMessage } = tsxRequire('../../electron/shared/generationFailureWire.ts', import.meta.url)
-const { categorizeVendorFailure, encodeStructuredErrorMessage } = tsxRequire('../../electron/shared/vendorFailure.ts', import.meta.url)
+const { providerConcurrencyBusy, categorizeVendorFailure, encodeStructuredErrorMessage } = tsxRequire('../../electron/shared/vendorFailure.ts', import.meta.url)
 const { extractSseErrorPayload } = tsxRequire('../../electron/ai/modelCallFetch.ts', import.meta.url)
 const { modelCallFailure } = tsxRequire('../../electron/ai/runtimeVendorError.ts', import.meta.url)
 const { describeAgentError } = tsxRequire('../../electron/ai/agentError.ts', import.meta.url)
 const { looksLikeLogicalError } = tsxRequire('../../electron/ai/requestPipeline.ts', import.meta.url)
+const { hasReturnedTaskId } = tsxRequire('../../electron/tasks/responseParsing.ts', import.meta.url)
 const { isJsonRecord, pickUpstreamCode, pickUpstreamMessage, pickUpstreamType } = tsxRequire('../../electron/jsonUtils.ts', import.meta.url)
 
 /** 供应商 key → 它的成品下载域名。写法同闸：精确 origin，或 `*.域名`（含子域）。只放域名。 */
@@ -388,6 +389,15 @@ export function classifyAllowedVendorResponse(entry) {
   const vendorKey = String(entry?.vendorKey || entryHost(entry) || 'vendor')
   const method = entry?.method ? String(entry.method).toUpperCase() : 'POST'
   if (status !== null && status >= 400) {
+    if (status === 429) {
+      let body
+      try { body = JSON.parse(rawText) } catch { body = rawText }
+      const message = isJsonRecord(body) ? pickUpstreamMessage(body, String) : rawText
+      const fields = isJsonRecord(body) ? { message, code: pickUpstreamCode(body), type: pickUpstreamType(body) } : { message }
+      if (!hasReturnedTaskId(body) && providerConcurrencyBusy(status, fields)) {
+        return { kind: 'concurrency_busy', vendorSide: true, providerMessage: message }
+      }
+    }
     const wire = describeAgentError(modelCallFailure({ vendorKey, attempt: { kind: 'http', status, url, body: rawText } }))
     return projectVendorResponse(wire)
   }

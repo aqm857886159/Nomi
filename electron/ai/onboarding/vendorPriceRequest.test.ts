@@ -470,6 +470,36 @@ it('counts all outputs on the confirmation for one 14-image upscale, just as its
   })
 })
 
+it('prices unmapped custom-priced image models by the same output_count / n as the confirmation count', () => {
+  const catalog = seeded()
+  catalog.vendors.push({ key: 'custom-relay', name: 'Custom Relay', enabled: true, baseUrlHint: 'https://relay.example.invalid' } as never)
+  catalog.models.push({
+    vendorKey: 'custom-relay', modelKey: 'relay-multi-image', kind: 'image', enabled: true,
+    customCall: { enabled: true }, pricing: { enabled: true, cost: 3, specCosts: [] },
+  } as never)
+  const node = createGenerationNode({ id: 'custom-multi', kind: 'image', prompt: 'poster' })
+  node.meta = { modelVendor: 'custom-relay', modelKey: 'relay-multi-image', output_count: 4 }
+  const candidate = priceCandidateOf(node, { nodes: [node], edges: [] })
+  expect(candidate.outputCount).toBe(4)
+  expect(quoteFinalRequest(candidate.request!, catalog)).toMatchObject({ origin: 'catalog', credits: 12 })
+  expect(resolveCatalogShotPrice(candidate.request!, catalog)).toEqual({ known: true, amount: 12 })
+})
+
+it('prices a custom-unit-price 14-image upscale identically in preview, authorization, and confirmation', () => {
+  const catalog = seeded()
+  const modelKey = 'gemini-nano-banana-3'
+  const model = catalog.models.find(row => row.vendorKey === 'apimart' && row.modelKey === modelKey)!
+  model.pricing = { enabled: true, cost: 2.5, specCosts: [] }
+  const refs = Array.from({ length: 14 }, (_, i) => 'nomi-local://asset/ref-' + i + '.png')
+  const node = createGenerationNode({ id: 'custom-upscale-14', kind: 'image', prompt: 'studio' })
+  node.meta = { modelVendor: 'apimart', vendor: 'apimart', modelKey,
+    archetype: { id: modelKey, modeId: 'upscale' }, referenceImageUrls: refs, resolution: '8K' }
+  const candidate = priceCandidateOf(node, { nodes: [node], edges: [] })
+  expect(candidate.outputCount).toBe(14)
+  expect(quoteFinalRequest(candidate.request!, catalog)).toMatchObject({ origin: 'catalog', credits: 35 })
+  expect(resolveCatalogShotPrice(candidate.request!, catalog)).toEqual({ known: true, amount: 35 })
+})
+
 it.each(['text_to_image', 'image_edit'] as const)('renders the same priced %s request through the Pro Ext catalog alias', (kind) => {
   const catalog = seeded()
   const render = (modelKey: string) => renderFinalPriceRequest({ vendorKey: 'apimart', request: { kind, prompt: 'landscape',

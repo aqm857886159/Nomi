@@ -5,18 +5,19 @@ import { parsePriceSnapshot, snapshotModelId, type SnapshotUnitRow, type VendorP
 import priceSnapshotJson from "../../catalog/priceSnapshot.json";
 import { builtinVendorKeyOfKey } from "../../shared/builtinVendorIdentity";
 import { modelKindForTaskKind } from "../../shared/capabilityModeManifest";
-import type {
-  DurationMultiplierNotice,
-  PriceQuoteKindFields,
-  PriceUnknownReason,
-  RoughPriceBasis,
-  VendorPriceQuote,
-  VendorPriceQuoteAmount,
-  VendorPriceRough,
-  SnapshotPricePreview,
-  VendorPricePreview,
-  VendorPriceQuery,
-  VendorPriceRequest,
+import {
+  taskRequestOutputCount,
+  type DurationMultiplierNotice,
+  type PriceQuoteKindFields,
+  type PriceUnknownReason,
+  type RoughPriceBasis,
+  type VendorPriceQuote,
+  type VendorPriceQuoteAmount,
+  type VendorPriceRough,
+  type SnapshotPricePreview,
+  type VendorPricePreview,
+  type VendorPriceQuery,
+  type VendorPriceRequest,
 } from "../../shared/contracts/vendorPricePreview";
 import type { SpendQuoteInput, SpendQuoteLine } from "../../shared/contracts/spendQuote";
 import { codeDeclaredFallbackOrigins } from "../../vendor/vendorBaseFallback";
@@ -476,7 +477,9 @@ function resolveEffectiveCatalogPricing(payload: VendorPriceRequest, catalog: Ca
     candidate: { providerId: payload.vendorKey, modelId: pricingModel.modelKey, parameters },
     resolvePricing: createCatalogModelPricingResolver([pricingModel]),
   }) : { known: false };
-  const basis = unitPrice.known && selection ? catalogPriceSelection(selection) : { count: 1, partial: false };
+  const basis = unitPrice.known
+    ? (selection ? catalogPriceSelection(selection) : { count: taskRequestOutputCount(payload.request), partial: false })
+    : { count: 1, partial: false };
   const price: ShotPrice = unitPrice.known && Number.isSafeInteger(basis.count) && basis.count > 0
     ? { known: true, amount: unitPrice.amount * basis.count } : { known: false };
   return { model, selection, pricingModel, price, partial: basis.partial };

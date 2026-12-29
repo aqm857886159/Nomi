@@ -38,6 +38,7 @@ import { NodeFailureReport } from './NodeErrorReport'
 import { NodeDetailMoreMenu, NodeDetailTimelineButton } from './NodeDetailActionsMenu'
 import { NodeGeneratingOverlay } from './NodeGeneratingOverlay'
 import { NodeLayerSplitStatus } from './NodeLayerSplitStatus'
+import { useNodePromptChanged } from '../../observability/generationPromptChange'
 import { NodeLastFrameStatus } from './NodeLastFrameStatus'
 import { resolveNodeVisualSize } from './nodeSizing'
 import { NodeStageHostContext, type NodeStageHost } from './nodeStageHostContext'
@@ -151,6 +152,8 @@ function NodeStageSurfaceBody({
   renderLayout,
 }: NodeStageSurfaceProps): JSX.Element {
   const isListDetail = host === 'list-detail'
+  const { t } = useTranslation()
+  const promptChanged = useNodePromptChanged(isListDetail ? node : null)
   const contract = getNodeSurfaceContract(node.kind)
   const [provenanceOpen, setProvenanceOpen] = React.useState(false)
   const panoramaFullscreen = usePanoramaFullscreenTrigger()
@@ -415,6 +418,13 @@ function NodeStageSurfaceBody({
         </div>
       )}
       <ImageCropGridActionBar editing={imageEditing} />
+      {promptChanged ? (
+        <div className="mt-2 flex items-center justify-center">
+          <span data-prompt-changed-notice="true" className="inline-flex items-center rounded-full bg-nomi-ink-05 px-2.5 py-0.5 text-micro text-nomi-ink-60">
+            {t('generationCommon.observability.progress.promptChangedSinceApproval')}
+          </span>
+        </div>
+      ) : null}
       {!whiteboardOpen && readLayerSplitMark(node.result) ? (
         <div className="mt-2 flex items-center justify-center">
           <NodeLayerSplitStatus node={node} />

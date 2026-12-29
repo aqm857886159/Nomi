@@ -311,7 +311,7 @@ export function AgentPanelV4Panel({
   const blank = flow.length === 0 && !quiet
   const drawRow = (row: (typeof rows)[number]): JSX.Element => {
     if ('storyboard' in row) return <StoryboardPointer key={`storyboard-${row.storyboard.operationId}`} {...row.storyboard} handedOver={row.handedOver} />
-    if ('operationId' in row) return <GenerationReceiptPointers key={`receipt-${row.operationId}`} operationId={row.operationId} />
+    if ('operationId' in row) return <GenerationReceiptPointers key={`receipt-${row.operationId}`} operationId={row.operationId} stopped={row.stopped} />
     const { item, index } = row
     return (
       <React.Fragment key={item.identity ?? `${item.kind}-${index}`}>

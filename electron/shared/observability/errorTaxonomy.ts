@@ -50,7 +50,7 @@ export type NomiErrorCode = NomiWireCode
 
 export type NomiProblemClass = 'ours' | 'vendor' | 'account' | 'network' | 'content' | 'user' | 'unknown'
 
-export type GenerationErrorAction = 'retry' | 'switch-model' | 'switch-same-capability' | 'open-model-access' | 'fix-model-kind' | 'reconcile' | 'view-task' | 'open-recoverable' | 'release-regenerate' | 'open-script' | 'edit-references'
+export type GenerationErrorAction = 'retry' | 'switch-model' | 'switch-same-capability' | 'open-model-access' | 'top-up' | 'fix-model-kind' | 'reconcile' | 'view-task' | 'open-recoverable' | 'release-regenerate' | 'open-script' | 'edit-references'
 
 export type GenerationReason = keyof typeof GENERATION
 type GenerationIdentity<K extends GenerationReason = GenerationReason> = {
@@ -333,6 +333,9 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
   if (category && Object.prototype.hasOwnProperty.call(TRANSPORT_REASON, category)) {
     const kind = TRANSPORT_REASON[category as VendorErrorCategory]
     // 「没发到服务商」只在能证明没出门时才说。证明不了、或者已经收到过字，说的是「没等到完整回复」。
+    if (facts.submissionTransport) {
+      return local(transport.neverSent ? 'submission-not-sent' : 'submission-unknown')
+    }
     if (kind === 'network' && transport.neverSent === false) {
       const report = reportFor('no-complete-reply', facts.fullDisplayRaw)
       return facts.waitingSentence ? { ...report, hint: { text: facts.waitingSentence, ours: true } } : report
