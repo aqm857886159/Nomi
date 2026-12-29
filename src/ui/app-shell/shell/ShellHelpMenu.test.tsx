@@ -2,16 +2,25 @@
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
+import { TooltipProvider } from '../../../design'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
+import * as canvasAssets from '../../../workbench/generationCanvas/components/canvasExampleAssets'
+import * as editing from '../../../workbench/preview/applyEditingExample'
+import { openProjectAgentLane } from '../../../workbench/project/projectAgentLaneOpen'
+import { shareProjectCreation, type InFlightSlot, type ProjectCreationOutcome } from '../../../workbench/project/projectCreationFlight'
+import { createProjectSessionTestHarness } from '../../../workbench/project/projectSessionTestHarness'
+import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { resetUpdateStoreForTests, useUpdateStore } from '../updateStore'
 import {
   HELP_TUTORIALS,
   helpShortcutsContextKey,
   NOMI_OPEN_HELP_TUTORIAL_EVENT,
+  useHelpTutorialHost,
   type HelpTutorialId,
 } from './ShellHelpTutorials'
 import { ShellTopBar } from './ShellTopBar'
+import { ShellHelpMenu } from './ShellHelpMenu'
 
 const hoisted = vi.hoisted(() => ({
   openWhatsNew: vi.fn(),
@@ -80,7 +89,7 @@ describe('ShellTopBar & ShellHelpMenu（图 35 右上问号）', () => {
   const renderBar = async (workspaceMode: null | 'creation' | 'generation' | 'preview') => {
     await act(async () => {
       root.render(
-        <MantineProvider>
+        <MantineProvider><TooltipProvider>
           <ShellTopBar
             workspaceMode={workspaceMode}
             onWorkspaceModeChange={() => undefined}
@@ -88,7 +97,7 @@ describe('ShellTopBar & ShellHelpMenu（图 35 右上问号）', () => {
             projectName="冬禾护手霜"
             onOpenSettings={() => undefined}
           />
-        </MantineProvider>,
+        </TooltipProvider></MantineProvider>,
       )
     })
   }
@@ -182,6 +191,96 @@ describe('ShellTopBar & ShellHelpMenu（图 35 右上问号）', () => {
       expect(feedbackEvents).toEqual([{ entry: 'topbar-help' }])
     } finally {
       window.removeEventListener('nomi-open-feedback-share', onFeedback)
+    }
+  })
+
+  it.each([
+    { opening: true, tutorial: 'cut-film' },
+    { opening: false, tutorial: 'change-area' },
+  ] as const)('教程归属：$tutorial 在交接时不导入，稳定后只用可见项目', async ({ opening, tutorial }) => {
+    const session = createProjectSessionTestHarness()
+    const previous = useWorkbenchStore.getState()
+    const edit = vi.spyOn(editing, 'applyEditingExample').mockResolvedValue(true)
+    const canvas = vi.spyOn(canvasAssets, 'prepareCanvasExample').mockResolvedValue(null)
+    const createAndOpenProject = vi.fn(async () => ({ projectId: 'proj-sample', opened: false }))
+    const report = vi.fn()
+    const creationFlightRef: InFlightSlot<ProjectCreationOutcome> = { current: null }
+    const isHydrating = { current: opening }
+    const activeProjectIdRef: { current: string | null } = { current: 'proj-a' }
+    const hydrationSequenceRef = { current: 1 }
+    let release!: () => void
+    const hold = new Promise<void>((resolve) => { release = resolve })
+
+    function Menu({ studio }: { studio: boolean }) {
+      const params = {
+        activeProjectIdRef, hydrationSequenceRef, isHydrating, creationFlightRef,
+        inProject: studio, createAndOpenProject, report, language: 'zh-CN', t: i18n.t,
+      }
+      useHelpTutorialHost(params)
+      return <ShellHelpMenu workspaceMode={studio ? 'creation' : null} />
+    }
+
+    const click = async (studio: boolean) => {
+      await act(async () => root.render(<MantineProvider><TooltipProvider><Menu studio={studio} /></TooltipProvider></MantineProvider>))
+      await act(async () => host.querySelector<HTMLButtonElement>('[data-shell-help]')!.click())
+      await act(async () => document.querySelector<HTMLButtonElement>('[data-shell-help-tutorial="' + tutorial + '"]')!.click())
+    }
+
+    try {
+      useWorkbenchStore.setState({ workspaceMode: 'creation', activeCategoryId: 'shots' })
+      const current = await session.open('proj-a')
+      // A 已绑定、仍在项目库等助手，或 A 仍显示、普通新建 B 尚未返回。
+      const pending = opening
+        ? openProjectAgentLane(current, {
+            open: async () => { await hold; return { ok: true, workspaceId: 'workspace-a' } },
+            recoverReceipts: async () => undefined,
+            reportFailure: report,
+          })
+        : shareProjectCreation(creationFlightRef, async () => {
+            await hold
+            const next = await session.open('proj-b')
+            activeProjectIdRef.current = next.projectId
+            return { projectId: next.projectId, opened: true }
+          })
+
+      try {
+        await click(!opening)
+      } finally {
+        release()
+        await pending
+        isHydrating.current = false
+      }
+      expect(edit).not.toHaveBeenCalled()
+      expect(canvas).not.toHaveBeenCalled()
+      expect(createAndOpenProject).not.toHaveBeenCalled()
+      expect(useWorkbenchStore.getState().workspaceMode).toBe('creation')
+
+      // 释放后旧点击不补放。用户再点同一项才向眼前的空项目交付。
+      await click(true)
+      expect(edit).toHaveBeenCalledTimes(opening ? 1 : 0)
+      expect(canvas).toHaveBeenCalledTimes(opening ? 0 : 1)
+      const call = opening ? edit.mock.calls[0] : canvas.mock.calls[0]
+      expect(call?.[0]).toBe(opening ? 'cut' : 'fix')
+      expect(call?.[1].binding.projectId).toBe(opening ? 'proj-a' : 'proj-b')
+      expect(useWorkbenchStore.getState().workspaceMode).toBe(opening ? 'preview' : 'generation')
+      expect(createAndOpenProject).not.toHaveBeenCalled()
+
+      // 正常返回项目库以后，用户再点可发起一次独立示例项目创建。
+      session.close()
+      activeProjectIdRef.current = null
+      await click(false)
+      expect(createAndOpenProject).toHaveBeenCalledOnce()
+      expect(createAndOpenProject).toHaveBeenCalledWith(expect.objectContaining({
+        workspaceMode: opening ? 'preview' : 'generation',
+      }))
+      expect(edit).toHaveBeenCalledTimes(opening ? 1 : 0)
+      expect(canvas).toHaveBeenCalledTimes(opening ? 0 : 1)
+      expect(report).not.toHaveBeenCalled()
+    } finally {
+      edit.mockRestore()
+      canvas.mockRestore()
+      useWorkbenchStore.setState(previous)
+      session.dispose()
     }
   })
 

@@ -18,6 +18,7 @@ import {
   withProjectAction,
   type ProjectExecutionContext,
 } from '../../../workbench/project/projectCanvasReadSurface'
+import type { InFlightSlot, ProjectCreationOutcome } from '../../../workbench/project/projectCreationFlight'
 import { projectOperationFailureText, type UserText } from '../../../workbench/project/projectOperationFailureText'
 import { useWorkbenchStore, type WorkspaceMode } from '../../../workbench/workbenchStore'
 
@@ -221,14 +222,16 @@ export async function executeHelpTutorial(
 }
 
 export function useHelpTutorialHost(params: {
-  activeProjectIdRef: React.RefObject<string | null>
+  inProject: boolean
+  isHydrating: React.RefObject<boolean>
+  creationFlightRef: InFlightSlot<ProjectCreationOutcome>
   hydrationSequenceRef: React.RefObject<number>
   createAndOpenProject: (spec: { workspaceMode: WorkspaceMode; project: () => Promise<string> }) => Promise<{ projectId: string; opened: boolean }>
   report: (projectId: string | null, message: UserText) => void
   language: string
   t: TFunction
 }): () => void {
-  const { activeProjectIdRef, hydrationSequenceRef, createAndOpenProject, report, language, t } = params
+  const { inProject, isHydrating, creationFlightRef, hydrationSequenceRef, createAndOpenProject, report, language, t } = params
 
   const openFirstFilm = React.useCallback(() => {
     void (async () => {
@@ -249,9 +252,10 @@ export function useHelpTutorialHost(params: {
   React.useEffect(() => {
     const handleHelpTutorial = (event: Event) => {
       const tutorialId = (event as CustomEvent<{ tutorialId?: HelpTutorialId }>).detail?.tutorialId
-      if (!tutorialId) return
+      // 新建尚未返回时看到的还是上一个项目。恢复中则可能已绑定新项目，但仍显示项目库。
+      if (!tutorialId || isHydrating.current || creationFlightRef.current) return
       void executeHelpTutorial(tutorialId, {
-        inProject: Boolean(activeProjectIdRef.current),
+        inProject,
         openFirstFilm,
         createAndOpenProject,
         createProject: async (name) => (await createLocalProject(name)).id,
@@ -265,7 +269,7 @@ export function useHelpTutorialHost(params: {
     }
     window.addEventListener(NOMI_OPEN_HELP_TUTORIAL_EVENT, handleHelpTutorial)
     return () => window.removeEventListener(NOMI_OPEN_HELP_TUTORIAL_EVENT, handleHelpTutorial)
-  }, [activeProjectIdRef, createAndOpenProject, openFirstFilm, report, t])
+  }, [createAndOpenProject, creationFlightRef, inProject, isHydrating, openFirstFilm, report, t])
 
   return openFirstFilm
 }

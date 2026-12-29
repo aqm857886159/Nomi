@@ -474,7 +474,9 @@ export default function NomiStudioApp(): JSX.Element {
 
   // 「冬禾护手霜」与顶栏右上问号六条教程共用同一宿主（零花费，不覆盖已有项目内容）。
   const openFirstFilm = useHelpTutorialHost({
-    activeProjectIdRef,
+    inProject: view === 'studio' && activeProject !== null,
+    isHydrating: hydratingProjectRef,
+    creationFlightRef,
     hydrationSequenceRef,
     createAndOpenProject,
     report,
