@@ -36,7 +36,9 @@ import { V4EmptyState } from './v4/AgentPanelV4Empty'
 import { planConfirmDecision } from './v4/agentPanelV4Intervention'
 import { laneClient } from './lane/laneClient'
 import { useFollowStoryboardWriting } from './followStoryboardWriting'
-import { discardRecoveredAgentDraft, takeRecoveredAgentDraft, settleProjectAgentAttachment } from './projectAgentDraftRecovery'
+import { discardRecoveredAgentDraft, draftsOfConversation, isHeldSentence, settleProjectAgentAttachment, takeRecoveredAgentDraft } from './projectAgentDraftRecovery'
+import { FIRST_FILM_LANE_NAMES } from '../../../electron/shared/firstFilm'
+import { NoTextModelRecoveryCard } from './NoTextModelRecoveryCard'
 import { laneConversationOf } from '../../../electron/shared/agentLane/laneConversation'
 import { useV4DockStatus } from './v4/agentPanelV4DockStatus'
 import { V4ModelPopover, V4PermissionPopover, V4SkillPopover } from './v4/AgentPanelV4Composer'
@@ -61,7 +63,7 @@ import { ResidentThreadMenu } from './resident/ResidentThreadMenu'
 import { openApimartConnect, openModelSettingsHome } from '../../ui/onboarding/apimartConnectRoute'
 import { useHasTextModel } from '../library/useHasTextModel'
 import { usePausedFeature } from '../../desktop/pausedFeatureStore'
-import { NoTextModelRecoveryCard } from './NoTextModelRecoveryCard'
+import { useSentencesAwaitingModel } from './firstFilm/useSentencesAwaitingModel'
 
 export default function ProjectAgentResidentShell({ surface }: { surface: ResidentSurface }): JSX.Element {
   const { t } = useTranslation()
@@ -94,9 +96,9 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const recoveredDrafts = useWorkbenchStore(state => state.projectAgentRecoveredDrafts)
   const admitting = useWorkbenchStore(state => Boolean(state.projectAgentAdmissionId))
   const conversation = laneConversationOf(data.snapshot)
-  const project = laneClient.context()
-  const recovered = recoveredDrafts.filter(entry => entry.projectUuid === project?.binding.immutableProjectUuid
-    && entry.conversation.sessionId === conversation?.sessionId && entry.conversation.laneName === conversation.laneName)
+  const projectUuid = laneClient.context()?.binding.immutableProjectUuid
+  const inConversation = draftsOfConversation(recoveredDrafts, projectUuid, conversation)
+  const recovered = inConversation.filter(entry => !isHeldSentence(entry))
   const queue: readonly QueueRowData[] = [...data.queue, ...recovered.map(entry => ({
     title: entry.displayText || entry.text || (entry.skill ? data.skillLabel(entry.skill.key) : '') || t('agentPanelV4.queueUntitled'), status: 'draft' as const,
     actions: [t('agentPanelV4.recoveredDraftTakeBack')], destructiveAction: t('agentPanelV4.recoveredDraftDiscard'),
@@ -105,10 +107,10 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const recoveryAction = (index: number, discard: boolean) => {
     const entry = recovered[index - data.queue.length]
     const current = laneClient.conversation()
-    if (!entry || !project || !conversation || !current || current.workspaceId !== data.snapshot.workspaceId
+    if (!entry || !projectUuid || !conversation || !current || current.workspaceId !== data.snapshot.workspaceId
       || current.laneName !== conversation.laneName || current.sessionId !== conversation.sessionId) return
-    if (discard) discardRecoveredAgentDraft(entry.id, project.binding.immutableProjectUuid, conversation)
-    else takeRecoveredAgentDraft(entry.id, project.binding.immutableProjectUuid, conversation)
+    if (discard) discardRecoveredAgentDraft(entry.id, projectUuid, conversation)
+    else takeRecoveredAgentDraft(entry.id, projectUuid, conversation)
   }
   const queueHandlers = {
     onAction: (index: number, action: string) => index < data.queue.length ? actions.queueAction(index, action) : recoveryAction(index, false),
@@ -396,12 +398,16 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     requestResidentComposerFocus()
   }, [actions, draft, flow, setDraft])
 
+  const { submit: submitSentence, ...awaitingModel } = useSentencesAwaitingModel({
+    draft, drafts: inConversation, projectUuid, conversation, lane: data.snapshot.active.lane, hasTextModel, busy: admitting || data.running, send: actions.send,
+  })
   const submit = React.useCallback((choice: 'primary' | 'secondary' = 'primary') => {
-    const text = draft.trim()
-    if (!text) return
+    if (!draft.trim()) return
     setReferenceError('')
-    void actions.send(text, { choice })
-  }, [actions, draft])
+    submitSentence(choice)
+  }, [draft, submitSentence])
+  const replaceEmptyWithAwaiting = Boolean(awaitingModel.tail)
+    && (inConversation.length > recovered.length || FIRST_FILM_LANE_NAMES.has(data.snapshot.active.lane))
 
   /**
    * 输入框的焦点只在这里落（residentComposerFocus）：外壳的 Mod+J / 顶栏入口 / 形态切换、下面的起手句都只发请求。
@@ -530,8 +536,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           await data.loadOlder!()
           return laneClient.projection().history?.before
         } : undefined}
-        flowTail={hasTextModel === false && flow.length > 0 ? <>{shotVerifyFeedback}<NoTextModelRecoveryCard /></> : shotVerifyFeedback}
-        empty={collapsed ? null : <V4EmptyState surface={surface} onStarter={startFromStarter} width={size.width} height={size.height}
+        flowTail={flow.length > 0 ? <>{shotVerifyFeedback}{awaitingModel.tail}</> : shotVerifyFeedback}
+        empty={collapsed ? null : replaceEmptyWithAwaiting ? awaitingModel.tail : <V4EmptyState surface={surface} onStarter={startFromStarter} width={size.width} height={size.height}
           connect={hasTextModel === false ? <NoTextModelRecoveryCard /> : undefined} />}
         card={card}
         slot={activeSlot}
@@ -590,6 +596,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           mentionSearch: mentions.mentionSearch,
           onMentionSelect: mentions.onMentionSelect,
           onSubmit: submit,
+          ...awaitingModel.placeholder,
           onStop: actions.stop,
           ...attachmentApi.composerEntry,
           onAddReference: pickReferenceOnCanvas,

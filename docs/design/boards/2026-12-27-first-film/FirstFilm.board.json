@@ -81,6 +81,14 @@
       ],
       "board": "FirstFilm",
       "element": "first.film"
+    },
+    {
+      "place": "连接 APIMart 整窗页：从对话那张卡、画布生成框、设置 › 模型进来都是这一页",
+      "files": [
+        "src/ui/onboarding/ApimartConnectPage.tsx"
+      ],
+      "board": "FirstFilm",
+      "element": "account.page"
     }
   ],
   "functionCensus": [
@@ -293,18 +301,18 @@
       "component": { "file": "src/workbench/preview/TimelinePreview.tsx", "action": "modify" },
       "anchor": "未定",
       "owner": "feat/newcomer-first-film",
-      "status": "in-progress"
+      "status": "implemented"
     },
     {
       "id": "swap.photos",
       "region": "剪辑页 · 提示",
-      "label": "「画面也换成你的 [选三张照片] 照片在手机里？ 先不换」。选了或拖进来，三段一起换，护手霜那几句跟着去掉，一次撤销全回来；两段画面各留一个空的「加一句」，旁边写「不填就不出现」",
+      "label": "「画面也换成你的　照片在手机里？　先不换　[选三张照片]」，往前走的那颗在最右。选了或拖进来，三段一起换，护手霜那几句跟着去掉，一次撤销全回来；两段画面各留一个空的「加一句」，旁边写「不填就不出现」",
       "change": "added",
       "states": ["empty", "error", "max-count", "zh-en", "dark"],
       "component": { "file": "src/workbench/preview/TimelinePreview.tsx", "action": "modify" },
       "anchor": "未定",
       "owner": "feat/newcomer-first-film",
-      "status": "in-progress"
+      "status": "implemented"
     },
     {
       "id": "hint.next-step",
@@ -315,7 +323,7 @@
       "component": { "file": "src/workbench/preview/TimelinePreview.tsx", "action": "modify" },
       "anchor": "未定",
       "owner": "feat/newcomer-first-film",
-      "status": "in-progress"
+      "status": "implemented"
     },
     {
       "id": "ask.account-card",
@@ -326,7 +334,7 @@
       "component": { "file": "src/workbench/ai/NoTextModelRecoveryCard.tsx", "action": "modify" },
       "anchor": "未定",
       "owner": "feat/newcomer-first-film",
-      "status": "in-progress"
+      "status": "implemented"
     },
     {
       "id": "account.page",
@@ -337,7 +345,7 @@
       "component": { "file": "src/ui/onboarding/ApimartConnectPage.tsx", "action": "modify" },
       "anchor": "未定",
       "owner": "feat/newcomer-first-film",
-      "status": "in-progress"
+      "status": "implemented"
     },
     {
       "id": "import.phone-photo",

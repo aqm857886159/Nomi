@@ -111,10 +111,18 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
   },
   check_job: { jobId: ["from-read:generate.taskRef.jobId"], domain: ["from-read:generate.taskRef.domain"] },
   cancel_job: { jobId: ["from-read:generate.taskRef.jobId"], domain: ["from-read:generate.taskRef.domain"] },
-  add_shots: { ...settings, shots: writable, firstFrameModel: settings.model, media: ["model-authored"], durationSec: ["model-authored"] },
+  add_shots: { ...settings, shots: writable, firstFrameModel: settings.model, media: ["model-authored"], durationSec: ["model-authored"],
+    beforeShotId: ["from-read:look_at_canvas.id", "from-read:add_shots.shotId"] },
   add_anchors: { ...settings, anchors: writable },
   update_shots: { operationId: planRef, items: [...writable, "from-read:look_at_canvas.id", "from-read:add_shots.shotId",
     ...settings.model, ...settings.modeId, ...settings.options, ...settings.variantId] },
+  arrange_shots: {
+    operationId: planRef,
+    remove: ["from-read:look_at_canvas.id", "from-read:add_shots.shotId"],
+    move: ["from-read:look_at_canvas.id", "from-read:add_shots.shotId", "model-authored"],
+    duplicate: ["from-read:look_at_canvas.id", "from-read:add_shots.shotId"],
+    title: ["model-authored"],
+  },
 });
 
 /**

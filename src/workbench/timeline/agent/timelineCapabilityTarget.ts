@@ -664,6 +664,23 @@ async function undoPlan(request: UndoRequest): Promise<TimelineWriteResult> {
       return failure(input.operation, code === 'undo_change_not_found' ? 'undo_token_invalid' : code, currentRevision, { undone: false, changeId: canvasChangeId })
     }
   }
+  if (parsedChangeId?.kind === 'storyboard') {
+    const storyboardChangeId = requestedChangeId
+    try {
+      assertExecutionCurrent(request)
+      const outcome = state.undoStoryboardChangeId(storyboardChangeId)
+      if (!outcome.ok) return failure(input.operation, outcome.code, currentRevision, { undone: false, changeId: storyboardChangeId })
+      return {
+        operation: input.operation,
+        ok: true,
+        undone: true,
+        revision: timelineRevision(useWorkbenchStore.getState().timeline),
+        changeId: storyboardChangeId,
+      }
+    } catch {
+      return failure(input.operation, 'undo_conflict', currentRevision, { undone: false, changeId: storyboardChangeId })
+    }
+  }
   const projectId = writeProjectId(request)
   if (!projectId) return failure(input.operation, 'project_scope_required', currentRevision, { undone: false })
   if (parsedChangeId?.kind === 'version') return goBackToVersion(request, projectId, parsedChangeId.id)
