@@ -103,13 +103,20 @@ export default function ShotFrameEditorBar({
       : null),
     [imageModelOptions, orderedVendorKeys, plan, defaultImageModel?.modelKey, defaultImageModel?.modelVendor],
   )
-  const defaultModel = useStoryboardDefaultModel('image', imageModelOptions, orderedVendorKeys)
+  const resolvedDefaultModel = useStoryboardDefaultModel('image', imageModelOptions, orderedVendorKeys)
+  const defaultModel = resolvedDefaultModel
+    ?? (defaultImageModel?.modelKey
+      ? findModelOptionByIdentifier(imageModelOptions, defaultImageModel.modelKey, defaultImageModel.modelVendor, orderedVendorKeys)
+      : null)
+    ?? imageModelOptions[0]
+    ?? null
   const defaultIdentity = defaultModel ? modelOptionIdentity(imageModelOptions, defaultModel) : null
-  const leadingModelOption = React.useMemo(() => ({
-    label: t('storyboardEditor.defaultModel'),
-    description: defaultIdentity ? t('storyboardEditor.defaultModelNow', { name: defaultIdentity.label }) : t('storyboardEditor.defaultModelNone'),
-    ...(defaultIdentity ? { icon: defaultIdentity.icon } : {}),
-  }), [defaultIdentity, t])
+  const followingDefault = Boolean(plan && !plan.modelKey)
+  const leadingModelOption = React.useMemo(() => (defaultIdentity ? {
+    label: defaultIdentity.label,
+    description: t('storyboardEditor.defaultModelNow', { name: defaultIdentity.label }),
+    icon: defaultIdentity.icon,
+  } : null), [defaultIdentity, t])
 
   const modelSelect = useDedupedModelSelect(
     imageModelOptions,
@@ -128,10 +135,12 @@ export default function ShotFrameEditorBar({
     plan?.modelVendor,
   )
   const mergedModelOptions = React.useMemo(
-    () => [
-      { value: '', label: leadingModelOption.label, description: leadingModelOption.description, icon: leadingModelOption.icon },
-      ...modelSelect.modelOptions,
-    ],
+    () => (leadingModelOption
+      ? [
+        { value: '', label: leadingModelOption.label, description: leadingModelOption.description, icon: leadingModelOption.icon, dividerAfter: true },
+        ...modelSelect.modelOptions,
+      ]
+      : modelSelect.modelOptions),
     [leadingModelOption, modelSelect.modelOptions],
   )
 
@@ -190,6 +199,8 @@ export default function ShotFrameEditorBar({
               size="xs"
               value={modelSelect.modelValue}
               options={mergedModelOptions}
+              placeholder={t('generationCommon.parameters.selectModel')}
+              title={followingDefault && leadingModelOption ? leadingModelOption.description : undefined}
               onChange={(id) => {
                 if (id) modelSelect.onModelPick(id)
                 else onPatchGeneratedPlan({ modelKey: undefined, modelVendor: undefined, modeId: undefined, variantId: undefined })

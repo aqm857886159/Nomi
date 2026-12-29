@@ -113,7 +113,7 @@ export const STORYBOARD_FRAMES_01_STATES: readonly LabState[] = [
   },
   {
     id: 'sf-09-generating-frame-3',
-    name: '正在出第 3 张（原格显示加载进度，其余画面不动）',
+    name: '正在出第 3 张（原格显示加载进度，左侧视频不动）',
     source: SOURCE,
     coverage: 'shell',
     render: () => {
@@ -124,8 +124,7 @@ export const STORYBOARD_FRAMES_01_STATES: readonly LabState[] = [
           frameImageUrls={frameImageUrls}
           autoClickSelector="[data-shot-frame-item='frame-3']"
           exec={() => labExec({
-            status: 'generating',
-            progressPercent: 45,
+            status: 'ready',
             frameStates: {
               'frame-1': { status: 'done', nodeId: 'n1', resultUrl: frameImageUrls['frame-1'] ?? null, progressPercent: null, errorMessage: null },
               'frame-2': { status: 'done', nodeId: 'n2', resultUrl: frameImageUrls['frame-2'] ?? null, progressPercent: null, errorMessage: null },
@@ -140,7 +139,7 @@ export const STORYBOARD_FRAMES_01_STATES: readonly LabState[] = [
   },
   {
     id: 'sf-10-failed-frame-3',
-    name: '第 3 张失败（原格红边 + 写清原因 + 只重试这一张）',
+    name: '第 3 张失败（原格红边 + 框内原因与重试，左侧视频不动）',
     source: SOURCE,
     coverage: 'shell',
     render: () => {
@@ -151,8 +150,7 @@ export const STORYBOARD_FRAMES_01_STATES: readonly LabState[] = [
           frameImageUrls={frameImageUrls}
           autoClickSelector="[data-shot-frame-item='frame-3']"
           exec={(lang) => labExec({
-            status: 'failed',
-            errorMessage: lang === 'en' ? 'Image service timed out' : '图片服务响应超时',
+            status: 'ready',
             frameStates: {
               'frame-1': { status: 'done', nodeId: 'n1', resultUrl: frameImageUrls['frame-1'] ?? null, progressPercent: null, errorMessage: null },
               'frame-2': { status: 'done', nodeId: 'n2', resultUrl: frameImageUrls['frame-2'] ?? null, progressPercent: null, errorMessage: null },

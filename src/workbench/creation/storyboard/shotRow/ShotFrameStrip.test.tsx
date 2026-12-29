@@ -20,8 +20,11 @@ import {
   shotFrameTransitionPrompt,
   type ShotFrame,
 } from '../../../../../electron/shared/storyboard/shotFrames'
-import { resolveShotFrameDisplay, resolveTemporalFrameCapability } from './shotFrameResolver'
+import { resolveShotFrameDisplay, resolveTemporalFrameCapability } from '../../../../../electron/shared/storyboard/shotFrameResolver'
+import { deriveShotRowExec } from '../exec/storyboardRowStatus'
 import StoryboardShotRow from './StoryboardShotRow'
+import ShotFrameStrip from './ShotFrameStrip'
+import { StoryboardRowWidthContext } from './storyboardRowDensity'
 import StoryboardSelectionToolbar from '../StoryboardSelectionToolbar'
 
 vi.mock('react-i18next', async (importOriginal) => ({
@@ -268,5 +271,179 @@ describe('分镜多画面单框界面与状态解析', () => {
     const disabledVideo = { ...enabledVideo, ...setOpeningGeneratedFrameEnabled(enabledVideo, false) }
     expect(hasOpeningGeneratedFrame(disabledVideo)).toBe(false)
     expect(disabledVideo.inactiveFirstFrameDraft).toEqual({ prompt: '保留的首帧草稿' })
+  })
+
+  it('单帧失败或生成中不影响左侧视频框：左侧只反映视频自身状态，失败只在缩略图和单框里出现一次', async () => {
+    const fiveShot: PlanShot = {
+      index: 4,
+      shotId: 'shot-4',
+      shotKind: 'video',
+      title: '怀表闪回',
+      durationSec: 5,
+      anchorIds: [],
+      modelKey: 'flux-3-video',
+      modelVendor: 'apimart',
+      modeId: 'i2v',
+      prompt: '镜头穿过怀表裂纹',
+      frames: makeFrames(5),
+    }
+    const plan = { title: '末班车', anchors: [], shots: [fiveShot] }
+
+    // 1. 第 3 张失败、视频本身还没出：左边视频框不能变红、不能多出第二套错误或重试
+    const failedFrameNode = {
+      id: 'node-f3',
+      kind: 'image' as const,
+      title: '镜 4 画面 3',
+      position: { x: 0, y: 0 },
+      status: 'error' as const,
+      error: '图片服务响应超时',
+      meta: { storyboardDesignId: 'design-1', shotId: 'shot-4', storyboardFrameId: 'frame-3', storyboardKeyframe: true },
+    }
+    const failedExec = deriveShotRowExec({
+      plan,
+      shot: fiveShot,
+      designId: 'design-1',
+      nodes: [failedFrameNode],
+      mode: FLUX_3_VIDEO_ARCHETYPE.modes.find((m) => m.id === 'i2v')!,
+    })
+    await act(async () => {
+      root!.render(
+        <MantineProvider>
+          <StoryboardShotRow
+            shot={fiveShot}
+            promptSource={{ id: 'shot-4', subscribe: () => () => {}, getSnapshot: () => fiveShot.prompt }}
+            anchors={[]}
+            modelOptions={MODELS}
+            imageModelOptions={[MODELS[2]!]}
+            exec={failedExec}
+            aspect="16:9"
+            frameBox={{ width: 240, height: 135 }}
+            onChangeAspect={() => {}}
+            onGenerate={() => {}}
+            onGenerateFrame={() => {}}
+            onUpdate={() => null}
+            onRemove={() => {}}
+          />
+        </MantineProvider>,
+      )
+    })
+    expect(container!.querySelector('[data-storyboard-frame]')?.getAttribute('data-storyboard-frame')).toBe('ready')
+    expect(container!.querySelector('[data-storyboard-visual="4"] [data-storyboard-frame-actions]')).toBeNull()
+    expect(container!.querySelector('[data-shot-frame-failed="frame-3"]')).not.toBeNull()
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-shot-frame-item="frame-3"]')!.click()
+    })
+    expect(container!.querySelector('[data-shot-frame-error="frame-3"]')?.textContent).toContain('图片服务响应超时')
+    // 4 & 5: 默认图片模型显示真名（Nano Banana 2，而非「默认模型」），且选中画面 3 时加参考图入口「+」存在
+    const frameModelBtn = container!.querySelector<HTMLButtonElement>('[aria-label="storyboardEditor.frames.modelAria"]')
+    expect(frameModelBtn?.textContent).toContain('Nano Banana 2')
+    expect(frameModelBtn?.textContent).not.toContain('storyboardEditor.defaultModel')
+    expect(container!.querySelector('[data-storyboard-ref-add]')).not.toBeNull()
+
+    // 2. 第 3 张生成中、视频本身还没出：左边视频框不能变灰（不能是 generating）
+    const runningFrameNode = { ...failedFrameNode, status: 'running' as const, error: undefined }
+    const runningExec = deriveShotRowExec({
+      plan,
+      shot: fiveShot,
+      designId: 'design-1',
+      nodes: [runningFrameNode],
+      mode: FLUX_3_VIDEO_ARCHETYPE.modes.find((m) => m.id === 'i2v')!,
+    })
+    await act(async () => {
+      root!.render(
+        <MantineProvider>
+          <StoryboardShotRow
+            shot={fiveShot}
+            promptSource={{ id: 'shot-4', subscribe: () => () => {}, getSnapshot: () => fiveShot.prompt }}
+            anchors={[]}
+            modelOptions={MODELS}
+            imageModelOptions={[MODELS[2]!]}
+            exec={runningExec}
+            aspect="16:9"
+            frameBox={{ width: 240, height: 135 }}
+            onChangeAspect={() => {}}
+            onGenerate={() => {}}
+            onGenerateFrame={() => {}}
+            onUpdate={() => null}
+            onRemove={() => {}}
+          />
+        </MantineProvider>,
+      )
+    })
+    expect(container!.querySelector('[data-storyboard-frame]')?.getAttribute('data-storyboard-frame')).toBe('ready')
+    expect(container!.querySelector('[data-shot-frame-generating="frame-3"]')).not.toBeNull()
+  })
+
+  it('五张与二十张用同一套溢出规则：放不下时按整张对齐并出箭头，放得下时不出箭头', async () => {
+    const fiveShot: PlanShot = {
+      index: 4,
+      shotId: 'shot-4',
+      shotKind: 'video',
+      durationSec: 5,
+      anchorIds: [],
+      modelKey: 'flux-3-video',
+      modelVendor: 'apimart',
+      modeId: 'i2v',
+      prompt: '怀表闪回',
+      frames: makeFrames(5),
+    }
+    const display = resolveShotFrameDisplay(fiveShot, resolveTemporalFrameCapability(FLUX_3_VIDEO_ARCHETYPE))
+    // 行宽 900（宽档：视觉列 240 + 间距 62 → 内容区 598px）：5 张 × 96px + 末尾「视频」「+ 画面」放不下 → 必须出箭头且视口宽度为整张倍数
+    await act(async () => {
+      root!.render(
+        <MantineProvider>
+          <StoryboardRowWidthContext.Provider value={900}>
+            <ShotFrameStrip
+              shotIndex={4}
+              display={display}
+              frameBox={{ width: 240, height: 135 }}
+              activeTarget={{ kind: 'video' }}
+              hasInactiveDraft={false}
+              pickingPair={null}
+              onSelectVideo={() => {}}
+              onSelectFrame={() => {}}
+              onTogglePairPick={() => {}}
+              onAddFrame={() => {}}
+              onRestoreDraft={() => {}}
+              onMoveFrame={() => {}}
+            />
+          </StoryboardRowWidthContext.Provider>
+        </MantineProvider>,
+      )
+    })
+    expect(container!.querySelector('[data-shot-frame-scroll="left"]')).not.toBeNull()
+    expect(container!.querySelector('[data-shot-frame-scroll="right"]')).not.toBeNull()
+    const viewport = container!.querySelector<HTMLElement>('[data-shot-frame-viewport="true"]')!
+    const vpWidth = Number.parseFloat(viewport.style.width)
+    expect(Number.isFinite(vpWidth) && vpWidth > 0).toBe(true)
+    // 整张边界公式：k * 96 + (k - 1) * 6 + 8 = 102 * k + 2
+    expect((vpWidth - 2) % 102).toBe(0)
+
+    // 行宽 1200（内容区 898px，5 张 + 末尾按钮完全放得下）：不出箭头
+    await act(async () => {
+      root!.render(
+        <MantineProvider>
+          <StoryboardRowWidthContext.Provider value={1200}>
+            <ShotFrameStrip
+              key="wide"
+              shotIndex={5}
+              display={display}
+              frameBox={{ width: 240, height: 135 }}
+              activeTarget={{ kind: 'video' }}
+              hasInactiveDraft={false}
+              pickingPair={null}
+              onSelectVideo={() => {}}
+              onSelectFrame={() => {}}
+              onTogglePairPick={() => {}}
+              onAddFrame={() => {}}
+              onRestoreDraft={() => {}}
+              onMoveFrame={() => {}}
+            />
+          </StoryboardRowWidthContext.Provider>
+        </MantineProvider>,
+      )
+    })
+    expect(container!.querySelector('[data-shot-frame-scroll="left"]')).toBeNull()
+    expect(container!.querySelector('[data-shot-frame-scroll="right"]')).toBeNull()
   })
 })

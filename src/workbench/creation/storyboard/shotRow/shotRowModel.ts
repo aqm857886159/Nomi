@@ -16,7 +16,7 @@ import {
   type FrameImagePlan,
 } from '../../../../../electron/shared/storyboard/shotFrames'
 import { visualAnchorKindOfPlan } from '../../../../../electron/shared/visualAnchorKind'
-import { resolveShotFramesForModel } from './shotFrameResolver'
+import { resolveShotFramesForModel } from '../../../../../electron/shared/storyboard/shotFrameResolver'
 import { slotAsArray } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import { firstFrameEdgeSlot } from '../../../generationCanvas/runner/referenceSlots'
 import { bindingsOf, type ReferenceBindingMap } from './shotReferenceSlots'

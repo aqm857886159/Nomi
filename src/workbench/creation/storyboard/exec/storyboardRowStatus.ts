@@ -263,6 +263,44 @@ export function deriveShotRowExec(input: {
 }
 
 /**
+ * 左侧视频预览列的执行态投影：视频列只说视频自己有没有在出、有没有失败。
+ * 某张画面在生成或失败时，只画在那一格缩略图和单框里，不把左侧视频框染红、变灰或叠出第二套错误与重试。
+ */
+export function videoVisualExec(
+  shot: Pick<PlanShot, 'shotKind' | 'frames'>,
+  exec: ShotRowExec,
+): ShotRowExec {
+  if (shot.shotKind === 'image' || !(shot.frames && shot.frames.length > 0)) return exec
+  const videoGenerating = isNodeActive(exec.node)
+  const videoFailed = !videoGenerating && isNodeFailed(exec.node)
+  const videoRecoverable = !videoGenerating && !videoFailed && isNodeRecoverable(exec.node)
+  const videoDone = Boolean(exec.node && hasUsableResult(exec.node))
+  const frameOnlyState = (exec.status === 'generating' && !videoGenerating)
+    || (exec.status === 'failed' && !videoFailed)
+    || (exec.status === 'recoverable' && !videoRecoverable)
+  if (!frameOnlyState) return exec
+  const status: ShotRowStatus = exec.locked
+    ? 'locked'
+    : videoDone
+      ? 'done'
+      : exec.missingSlots.length > 0
+        ? 'missing-required'
+        : exec.ignoredAnchors.length > 0
+          ? 'anchor-ignored'
+          : 'ready'
+  return {
+    ...exec,
+    status,
+    keyframeNode: null,
+    failedNode: null,
+    recoverableNode: null,
+    progressPercent: null,
+    progressMessage: null,
+    errorMessage: null,
+  }
+}
+
+/**
  * **没有方案的行**——Run 落地的画布节点（Agent 分镜的唯一账本）。状态只从节点本身推：
  * 没有锚可等、没有必填参考可缺、没有首帧图可连。`external` 是 Run 那边对这一镜的看法
  * （占位三态：主进程调度器在跑 / 上游拒了），只在节点自己还没结果时补位——节点一旦有结果，

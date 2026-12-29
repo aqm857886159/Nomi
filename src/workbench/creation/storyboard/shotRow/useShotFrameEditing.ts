@@ -13,7 +13,7 @@ import {
   shotFrameById,
 } from '../../../../../electron/shared/storyboard/shotFrames'
 import type { ShotFrameExecState } from '../exec/storyboardRowStatus'
-import { resolveShotFrameDisplay, resolveTemporalFrameCapability } from './shotFrameResolver'
+import { resolveShotFrameDisplay, resolveTemporalFrameCapability } from '../../../../../electron/shared/storyboard/shotFrameResolver'
 
 /**
  * 分镜行多画面交互状态机：管理「当前编辑的是视频还是某张画面」、「更换首尾」选两张、

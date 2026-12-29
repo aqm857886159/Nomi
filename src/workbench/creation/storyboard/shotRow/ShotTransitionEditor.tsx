@@ -11,7 +11,7 @@ import {
   shotFrameTransitionPrompt,
 } from '../../../../../electron/shared/storyboard/shotFrames'
 import { transitionPromptId } from './shotRowModel'
-import type { ResolvedShotFrameDisplay, ResolvedTransitionPair } from './shotFrameResolver'
+import type { ResolvedShotFrameDisplay, ResolvedTransitionPair } from '../../../../../electron/shared/storyboard/shotFrameResolver'
 
 /** 镜头名与多帧计数头（左列预览框已标镜号，右侧只留标题与张数，悬停说明张数与模型上限）。 */
 export function ShotHeadingBar({
@@ -128,6 +128,35 @@ export function ShotTransitionEditor({
         className="flex-1 px-2.5 py-2 text-body-sm leading-normal [&_.ProseMirror]:min-h-[42px] [&_.ProseMirror]:max-h-[105px] [&_.ProseMirror]:overflow-y-auto"
       />
     </>
+  )
+}
+
+/** 行 ⋯ 菜单里的一条（图标 + 文字，一行一条）。 */
+export function ShotRowMenuItem({
+  icon,
+  label,
+  danger,
+  onClick,
+  ...dataAttributes
+}: {
+  icon: React.ReactNode
+  label: string
+  danger?: boolean
+  onClick: () => void
+}): JSX.Element {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      {...dataAttributes}
+      className={cn(
+        'flex items-center gap-2 whitespace-nowrap rounded-nomi-sm px-2 py-1 text-left text-micro',
+        danger ? 'text-workbench-danger hover:bg-workbench-danger-soft' : 'text-nomi-ink-80 hover:bg-nomi-ink-05',
+      )}
+    >
+      {icon}
+      {label}
+    </button>
   )
 }
 

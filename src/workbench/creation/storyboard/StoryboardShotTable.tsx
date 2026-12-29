@@ -24,7 +24,7 @@ import type { PlanShot } from '../../generationCanvas/agent/storyboardPlan'
 import type { AnchorCardRuntime, StoryboardRowRuntime } from './exec/storyboardRowStatus'
 import { deriveStoryboardBatch } from './exec/storyboardRowStatus'
 import { useShotMentionPool, useShotRowMentions, type ShotMentionPool } from './shotRow/useShotMentionSource'
-import { StoryboardRowDensityContext, useStoryboardRowsDensity } from './shotRow/storyboardRowDensity'
+import { StoryboardRowDensityContext, StoryboardRowWidthContext, useStoryboardRowsMetrics } from './shotRow/storyboardRowDensity'
 import { StoryboardPromptHistoryContext } from './shotRow/promptHistoryCarry'
 import StoryboardShotRowPlaceholder from './shotRow/StoryboardShotRowPlaceholder'
 import { planItemMounts, useStoryboardRowFocus } from './storyboardMountPlan'
@@ -144,8 +144,8 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
   React.useImperativeHandle(appendRevealRef, () => setAppendedShotId, [])
 
   const tableRef = React.useRef<HTMLDivElement>(null)
-  // 行宽档位：行区量**一次**，经 context 递给每一行（行不再各量自己）。
-  const density = useStoryboardRowsDensity(tableRef)
+  // 行宽与档位：行区量**一次**，经 context 递给每一行（行不再各量自己）。
+  const { density, width: rowWidth } = useStoryboardRowsMetrics(tableRef)
   // @ 候选的素材池：整张表一份（挂载即扫一次项目文件），各行只读。
   const mentionPool = useShotMentionPool(projectId)
   const rowFocus = useWorkbenchStore((state) => state.storyboardRowFocus)
@@ -611,6 +611,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
         if (key && key !== focusedItemKey) setFocusedItemKey(key)
       }}
     >
+      <StoryboardRowWidthContext.Provider value={rowWidth}>
       <StoryboardRowDensityContext.Provider value={density}>
       <StoryboardPromptHistoryContext.Provider value={promptHistoryRef.current}>
         <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
@@ -640,6 +641,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
         </div>
       </StoryboardPromptHistoryContext.Provider>
       </StoryboardRowDensityContext.Provider>
+      </StoryboardRowWidthContext.Provider>
     </div>
     {toolbarVisible ? (
         <StoryboardSelectionToolbar

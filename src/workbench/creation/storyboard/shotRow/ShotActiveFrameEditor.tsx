@@ -4,6 +4,11 @@ import type { Editor } from '@tiptap/react'
 import { IconAlertTriangle } from '../../../../vendor/tablerIcons'
 import { ICON_TIERS } from '../../../../design'
 import type { ModelOption } from '../../../../config/models'
+import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
+import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
+import { modeForInputs, type ModeInput } from '../../../../../electron/shared/modelArchetypes/modeForInputs'
+import { SLOT_ACCEPTS } from '../../../../../electron/shared/modelArchetypes/anchorPolicy'
+import type { ArchetypeReferenceSlotKind } from '../../../../../electron/shared/modelArchetypes/types'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import type { PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import type { ShotFrameExecState, ShotRowExec } from '../exec/storyboardRowStatus'
@@ -20,10 +25,10 @@ import PromptEditor from '../../../assets/PromptEditor'
 import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
 import ShotReferenceStrip from './ShotReferenceStrip'
 import ShotFrameEditorBar, { type PreviousShotTailSource } from './ShotFrameEditorBar'
-import { framePromptId, resolveFrameModel, type resolveKeyframeModel } from './shotRowModel'
+import { framePromptId, resolveShotArchetypeMode, type resolveKeyframeModel } from './shotRowModel'
 import { referenceChipNamesOf, useKeyframeReferenceHandlers } from './shotReferenceEdits'
 import type { ReferenceRow } from './shotReferencePlacement'
-import type { ShotReferencePick } from './shotReferenceSlots'
+import { bindingsOf, type ShotReferencePick } from './shotReferenceSlots'
 import { usePromptHistoryCarry } from './promptHistoryCarry'
 
 /**
@@ -81,15 +86,54 @@ export default function ShotActiveFrameEditor({
   generating = false,
 }: Props): JSX.Element {
   const { t } = useTranslation()
+  const orderedVendorKeys = useVendorPreferenceOrder()
   const frameEditorRef = React.useRef<Editor | null>(null)
   const carryFrameHistory = usePromptHistoryCarry(`${shotKey}:frame:${frame.id}`)
   const plan = frame.source.kind === 'generate' ? frameImagePlanFromSource(frame.source) : null
-  const resolved = resolveFrameModel(shot, frame.id, defaultImageModel)
+  // 档案单一入口（docs/plan/2026-11-15-archetype-single-entry.md）：经 resolveShotArchetypeMode → resolveModelArchetype(model, { variant })
+  const effectiveModelOption = React.useMemo(
+    () => (plan
+      ? findModelOptionByIdentifier(
+        imageModelOptions,
+        plan.modelKey ?? defaultImageModel?.modelKey,
+        plan.modelVendor ?? defaultImageModel?.modelVendor,
+        orderedVendorKeys,
+      )
+      : null),
+    [imageModelOptions, orderedVendorKeys, plan, defaultImageModel?.modelKey, defaultImageModel?.modelVendor],
+  )
+  const effectiveVariantId = plan?.modelKey ? plan.variantId : defaultImageModel?.variantId
+  const effectiveModeId = plan?.modeId ?? defaultImageModel?.modeId
+  const resolvedArchetypeMode = resolveShotArchetypeMode(effectiveModelOption, {
+    modeId: effectiveModeId,
+    variantId: effectiveVariantId,
+  })
+  const resolvedMode = React.useMemo(() => {
+    const archetype = resolvedArchetypeMode?.archetype ?? null
+    if (!archetype) return null
+    const inputs: ModeInput[] = Object.keys(plan?.referenceBindings ?? {}).flatMap((key) => {
+      const kind = key as ArchetypeReferenceSlotKind
+      const asset = SLOT_ACCEPTS[kind]?.[0]
+      return asset ? bindingsOf(plan?.referenceBindings, key).map(() => ({ slots: [kind], asset })) : []
+    })
+    return modeForInputs(archetype, inputs, effectiveModeId ? { modeId: effectiveModeId, chosenBy: 'unknown' } : null).mode
+  }, [resolvedArchetypeMode?.archetype, plan?.referenceBindings, effectiveModeId])
+  const resolved = {
+    modelKey: effectiveModelOption?.modelKey ?? effectiveModelOption?.value ?? plan?.modelKey ?? defaultImageModel?.modelKey,
+    modelVendor: effectiveModelOption?.vendor ?? plan?.modelVendor ?? defaultImageModel?.modelVendor,
+    modeId: resolvedMode?.id ?? effectiveModeId,
+    variantId: effectiveVariantId,
+    archetype: resolvedArchetypeMode?.archetype ?? null,
+    mode: resolvedMode,
+  }
   const row: ReferenceRow = {
     mode: resolved.mode,
     archetype: resolved.archetype,
-    canSwitchMode: !hasUsableResult(exec?.keyframeNode) && exec?.status !== 'generating',
+    canSwitchMode: !hasUsableResult(exec?.keyframeNode) && frameState?.status !== 'generating',
   }
+  const disabledAddReason = !effectiveModelOption
+    ? t('storyboardEditor.frames.refNoModel')
+    : t('storyboardEditor.frames.refUnsupported')
   const chipNames = React.useMemo(() => referenceChipNamesOf(plan?.referenceBindings), [plan?.referenceBindings])
   const handlers = useKeyframeReferenceHandlers({
     frameId: frame.id,
@@ -109,6 +153,8 @@ export default function ShotActiveFrameEditor({
             archetype={resolved.archetype}
             bindings={plan.referenceBindings}
             requireAll
+            alwaysShowAdd
+            disabledAddReason={disabledAddReason}
             onEdit={handlers.onEdit}
             onRemove={handlers.onRemove}
             onInsertMention={(url) => frameEditorRef.current?.chain().focus().insertAssetMention(url, (keyframeMention?.currentReferenceUrls.indexOf(url) ?? -1) + 1 || undefined).run()}

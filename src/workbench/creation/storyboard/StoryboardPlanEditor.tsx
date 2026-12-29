@@ -578,7 +578,11 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
                   return
                 }
                 try {
-                  const ids = selected.flatMap(runtime => [runtime.exec.node?.id, runtime.exec.keyframeNode?.id]).filter((id): id is string => Boolean(id))
+                  const ids = Array.from(new Set(selected.flatMap((runtime) => [
+                    runtime.exec.node?.id,
+                    runtime.exec.keyframeNode?.id,
+                    ...Object.values(runtime.exec.frameStates ?? {}).map((state) => state.nodeId),
+                  ]).filter((id): id is string => Boolean(id))))
                   const removed = selected.map(runtime => runtime.shot)
                   const deletion = deleteStoryboardRows(plan, removed, ids, useGenerationCanvasStore.getState())
                   captureDeletedFocus(editorRef.current)

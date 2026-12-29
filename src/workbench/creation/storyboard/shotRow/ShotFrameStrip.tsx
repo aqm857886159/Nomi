@@ -12,21 +12,45 @@ import { NomiLoadingMark, WorkbenchButton, WorkbenchIconButton, WorkbenchMenu, t
 import { shouldReduceMotion } from '../../../../design/motion'
 import { cn } from '../../../../utils/cn'
 import type { ShotFrameExecState } from '../exec/storyboardRowStatus'
-import type { FrameMediaBox } from './shotFrameGeometry'
-import { useStoryboardRowDensity } from './storyboardRowDensity'
-import type { ResolvedShotFrameDisplay, ResolvedShotFrameItem } from './shotFrameResolver'
-
-/**
- * 镜头行的单行画面条：缩略图区 + 行尾常驻「视频」「+ 画面」。
- *
- * - 缩略图宽 96px（行宽不到 700 时 72px），高按整片画幅定，横竖版均 `object-contain` 不裁图；
- * - 视口留 4px 内边距（`p-1`）并按整张对齐（`snap-x snap-mandatory scroll-pl-1`），选中外圈不被切边、停驻不露半张；
- * - 张数多（> 5）时显细滚动条，只有缩略图区横滚，行尾「视频」「+ 画面」永远留在同一行可见；
- * - 「视频」选中态走分段控件浅底深字，黑底白字仅留给花钱的「生成」按钮；
- * - 「这次不发」完整不省略；正在生成 / 失败的帧停在原格标出进度或红边。
- */
+import { visualColumnWidth, type FrameMediaBox } from './shotFrameGeometry'
+import { useStoryboardRowDensity, useStoryboardRowWidth } from './storyboardRowDensity'
+import type { ResolvedShotFrameDisplay, ResolvedShotFrameItem } from '../../../../../electron/shared/storyboard/shotFrameResolver'
 
 const STRIP_GAP_PX = 6
+const VIEWPORT_PAD_X = 8
+/** 行尾「视频」+「+ 画面」+ 间距预留宽度（中英文均够放且不挤压按钮文字）。 */
+const RIGHT_CHROME_WIDTH = 156
+/** 左右翻页箭头 + 间距占用宽度（24 + 4 + 4 + 24）。 */
+const ARROW_CHROME_WIDTH = 56
+
+/**
+ * 画面条唯一溢出规则（5 张、20 张、窄窗 700 共用）：
+ * - 全部卡片 + 行尾按钮放得下 → 不出箭头、不限宽；
+ * - 放不下 → 两头出箭头，视口宽度锁到「恰好装下整数张卡片」，永不切半张。
+ */
+export function computeFrameStripLayout(input: {
+  availableWidth: number | null
+  totalCount: number
+  thumbWidth: number
+}): { overflows: boolean; viewportWidth: number | null; visibleCount: number } {
+  const { availableWidth, totalCount, thumbWidth } = input
+  if (totalCount === 0) return { overflows: false, viewportWidth: null, visibleCount: 0 }
+  const fullWidth = totalCount * thumbWidth + Math.max(0, totalCount - 1) * STRIP_GAP_PX + VIEWPORT_PAD_X
+  if (availableWidth === null) {
+    return { overflows: totalCount > 5, viewportWidth: null, visibleCount: Math.min(totalCount, 5) }
+  }
+  const budgetForStrip = Math.max(thumbWidth + VIEWPORT_PAD_X, availableWidth - RIGHT_CHROME_WIDTH)
+  if (fullWidth <= budgetForStrip) {
+    return { overflows: false, viewportWidth: null, visibleCount: totalCount }
+  }
+  const viewportBudget = Math.max(thumbWidth + VIEWPORT_PAD_X, budgetForStrip - ARROW_CHROME_WIDTH)
+  const visibleCount = Math.max(
+    1,
+    Math.min(totalCount, Math.floor((viewportBudget - VIEWPORT_PAD_X + STRIP_GAP_PX) / (thumbWidth + STRIP_GAP_PX))),
+  )
+  const viewportWidth = visibleCount * thumbWidth + Math.max(0, visibleCount - 1) * STRIP_GAP_PX + VIEWPORT_PAD_X
+  return { overflows: true, viewportWidth, visibleCount }
+}
 
 type Props = {
   shotIndex: number
@@ -88,8 +112,18 @@ export default function ShotFrameStrip({
 }: Props): JSX.Element {
   const { t } = useTranslation()
   const density = useStoryboardRowDensity()
+  const rowWidth = useStoryboardRowWidth()
   const compactThumb = density !== 'wide'
   const { width: thumbWidth, height: thumbHeight } = thumbDimensions(frameBox, compactThumb)
+  const visualCol = density === 'wide'
+    ? visualColumnWidth(frameBox, false)
+    : Math.round(visualColumnWidth(frameBox, false) * (176 / 240))
+  const availableWidth = rowWidth === null
+    ? null
+    : density === 'compact'
+      ? Math.max(160, rowWidth - 50)
+      : Math.max(160, rowWidth - 62 - visualCol)
+  const stripLayout = computeFrameStripLayout({ availableWidth, totalCount: display.totalCount, thumbWidth })
   const viewportRef = React.useRef<HTMLDivElement | null>(null)
   const itemRefs = React.useRef<Map<string, HTMLButtonElement>>(new Map())
   const videoBtnRef = React.useRef<HTMLButtonElement | null>(null)
@@ -125,7 +159,8 @@ export default function ShotFrameStrip({
     if (!el) return
     const pitch = thumbWidth + STRIP_GAP_PX
     const currentIndex = Math.round(el.scrollLeft / pitch)
-    const nextIndex = Math.max(0, Math.min(display.items.length - 1, currentIndex + direction * 3))
+    const stepCards = Math.max(1, stripLayout.visibleCount - 1)
+    const nextIndex = Math.max(0, Math.min(display.items.length - 1, currentIndex + direction * stepCards))
     const targetLeft = nextIndex * pitch
     if (typeof el.scrollTo === 'function') {
       el.scrollTo({ left: targetLeft, behavior: shouldReduceMotion() ? 'auto' : 'smooth' })
@@ -134,7 +169,7 @@ export default function ShotFrameStrip({
     }
   }
 
-  const showScrollChrome = display.totalCount > 5
+  const showScrollChrome = stripLayout.overflows
   const isVideoActive = activeTarget.kind === 'video'
 
   const addDisabledReason = display.isAtCapacity
@@ -252,10 +287,11 @@ export default function ShotFrameStrip({
           <div
             ref={viewportRef}
             data-shot-frame-viewport="true"
+            style={stripLayout.viewportWidth !== null ? { width: stripLayout.viewportWidth } : undefined}
             className={cn(
               'flex min-w-0 flex-initial snap-x snap-mandatory scroll-pl-1 items-center gap-1.5 overflow-x-auto p-1',
               showScrollChrome
-                ? 'pb-1.5 [scrollbar-width:thin] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-nomi-ink-20 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-track]:bg-nomi-ink-05'
+                ? 'shrink-0 pb-1.5 [scrollbar-width:thin] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-nomi-ink-20 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-track]:bg-nomi-ink-05'
                 : '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
             )}
           >

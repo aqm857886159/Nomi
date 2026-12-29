@@ -29,7 +29,8 @@ import type { ModelOption } from '../../../../config/models'
 import { modelChoiceOnNode, resolveKeyframeModel, resolveShotArchetypeMode } from './shotRowModel'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import { isPortraitBox, visualColumnWidth, type FrameMediaBox } from './shotFrameGeometry'
-import type { ShotRowExec } from '../exec/storyboardRowStatus'
+import { videoVisualExec, type ShotRowExec } from '../exec/storyboardRowStatus'
+import { useStoryboardDefaultModel } from './useStoryboardDefaultModel'
 import type { Editor } from '@tiptap/react'
 import StoryboardRowShell from './StoryboardRowShell'
 import { useStoryboardRowDensity } from './storyboardRowDensity'
@@ -39,7 +40,7 @@ import StoryboardVariantsDrawer from './StoryboardVariantsDrawer'
 import ShotReferenceStrip from './ShotReferenceStrip'
 import ShotFrameStrip from './ShotFrameStrip'
 import ShotActiveFrameEditor from './ShotActiveFrameEditor'
-import { ShotHeadingBar, ShotRefChangedLine, ShotTransitionEditor } from './ShotTransitionEditor'
+import { ShotHeadingBar, ShotRefChangedLine, ShotRowMenuItem, ShotTransitionEditor } from './ShotTransitionEditor'
 import type { PreviousShotTailSource } from './ShotFrameEditorBar'
 import { useShotFrameEditing } from './useShotFrameEditing'
 import { modeDisplayLabel, referenceCapableSibling } from './shotReferenceCells'
@@ -143,35 +144,6 @@ type Props = {
   onDragEnd?: () => void
 }
 
-/** ⋯ 菜单里的一条。图标 + 文字，一行一条（合同 §2.6 的清单，顺序不变）。 */
-function MenuItem({
-  icon,
-  label,
-  danger,
-  onClick,
-  ...dataAttributes
-}: {
-  icon: React.ReactNode
-  label: string
-  danger?: boolean
-  onClick: () => void
-}): JSX.Element {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      {...dataAttributes}
-      className={cn(
-        'flex items-center gap-2 whitespace-nowrap rounded-nomi-sm px-2 py-1 text-left text-micro',
-        danger ? 'text-workbench-danger hover:bg-workbench-danger-soft' : 'text-nomi-ink-80 hover:bg-nomi-ink-05',
-      )}
-    >
-      {icon}
-      {label}
-    </button>
-  )
-}
-
 /**
  * 行级 Enter 快捷键（「回车 = 去改提示词」）**不许抢走已经聚焦的控件的那一下**。
  *
@@ -234,6 +206,15 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
     () => props.imageModelOptions ?? (modelOptions ?? []).filter((option) => option.kind === 'image'),
     [props.imageModelOptions, modelOptions],
   )
+  const defaultImageOption = useStoryboardDefaultModel('image', resolvedImageModels, orderedVendorKeys)
+    ?? resolvedImageModels[0]
+    ?? null
+  const effectiveImageDefault = props.keyframeDefaultModel?.modelKey
+    ? props.keyframeDefaultModel
+    : defaultImageOption
+      ? { modelKey: defaultImageOption.modelKey ?? defaultImageOption.value, modelVendor: defaultImageOption.vendor }
+      : props.keyframeDefaultModel
+  const visualExec = exec ? videoVisualExec(shot, exec) : undefined
   const frameEditing = useShotFrameEditing({
     shot,
     isImageShot,
@@ -290,17 +271,17 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
    * 可找回的行也走这里：它已经付过费了，底栏那枚「生成」是一条会重新扣费的路
    * ——这一行的正解是画面格下方那枚**免费**的「重新拉取结果」，所以这里只留标签、不留付费按钮。
    */
-  const statusTag: { icon: Icon; label: string } | null = exec?.status === 'locked'
+  const statusTag: { icon: Icon; label: string } | null = visualExec?.status === 'locked'
     ? { icon: IconLock, label: t('storyboardEditor.composerBar.frozenTag') }
-    : exec?.status === 'done'
+    : visualExec?.status === 'done'
       ? { icon: IconCheck, label: t('storyboardEditor.composerBar.doneTag') }
-      : exec?.status === 'recoverable'
+      : visualExec?.status === 'recoverable'
         ? { icon: IconRefresh, label: t('storyboardEditor.frame.recoverable') }
         : null
-  const missingRequired = exec?.status === 'missing-required'
+  const missingRequired = visualExec?.status === 'missing-required'
   const missingRequiredTitle = missingRequired
-    ? exec.missingSlots[0]?.label
-      ? t('storyboardEditor.row.missingRequired', { slot: translateModelDisplayText(exec.missingSlots[0].label) })
+    ? visualExec.missingSlots[0]?.label
+      ? t('storyboardEditor.row.missingRequired', { slot: translateModelDisplayText(visualExec.missingSlots[0].label) })
       : t('storyboardEditor.row.missingRequiredHint')
     : undefined
 
@@ -355,22 +336,22 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
           data-storyboard-row-menu={shot.index}
           onPointerDown={(event) => event.stopPropagation()}
         >
-          {onInsertBelow ? <MenuItem icon={<IconPlus size={13} stroke={1.8} />} label={t('storyboardEditor.rowMenu.insertBelow')} onClick={() => { onInsertBelow(); closeMenus() }} /> : null}
-          {props.onCopy ? <MenuItem icon={<IconCopy size={13} stroke={1.8} />} label={t('storyboardEditor.row.copy')} onClick={() => { props.onCopy?.(); closeMenus() }} /> : null}
+          {onInsertBelow ? <ShotRowMenuItem icon={<IconPlus size={13} stroke={1.8} />} label={t('storyboardEditor.rowMenu.insertBelow')} onClick={() => { onInsertBelow(); closeMenus() }} /> : null}
+          {props.onCopy ? <ShotRowMenuItem icon={<IconCopy size={13} stroke={1.8} />} label={t('storyboardEditor.row.copy')} onClick={() => { props.onCopy?.(); closeMenus() }} /> : null}
           {props.scenes && props.scenes.length > 0 ? (
             <>
               <span className="px-2 pt-1 text-micro text-nomi-ink-40">{t('storyboardEditor.rowMenu.moveToScene')}</span>
               {props.scenes.map((scene) => (
-                <MenuItem key={scene.id} icon={<IconArrowRight size={13} stroke={1.8} />} label={scene.title} onClick={() => { props.onMoveToScene?.(scene.id); closeMenus() }} />
+                <ShotRowMenuItem key={scene.id} icon={<IconArrowRight size={13} stroke={1.8} />} label={scene.title} onClick={() => { props.onMoveToScene?.(scene.id); closeMenus() }} />
               ))}
-              <MenuItem icon={<IconArrowRight size={13} stroke={1.8} />} label={t('storyboardEditor.selection.allScenes')} onClick={() => { props.onMoveToScene?.(NO_SCENE_VALUE); closeMenus() }} />
+              <ShotRowMenuItem icon={<IconArrowRight size={13} stroke={1.8} />} label={t('storyboardEditor.selection.allScenes')} onClick={() => { props.onMoveToScene?.(NO_SCENE_VALUE); closeMenus() }} />
             </>
           ) : null}
-          {props.onLocateInCanvas ? <MenuItem icon={<IconFocus2 size={13} stroke={1.8} />} label={t('storyboardEditor.rowMenu.locateInCanvas')} onClick={() => { props.onLocateInCanvas?.(); closeMenus() }} /> : null}
+          {props.onLocateInCanvas ? <ShotRowMenuItem icon={<IconFocus2 size={13} stroke={1.8} />} label={t('storyboardEditor.rowMenu.locateInCanvas')} onClick={() => { props.onLocateInCanvas?.(); closeMenus() }} /> : null}
           {/* 画幅不再住这里：参数面板里「比例」那一组就是它的家；首帧总开关已移到分镜表表头。 */}
-          {onToggleFrozen ? <MenuItem icon={<IconLock size={13} stroke={1.8} />} label={t('storyboardEditor.frame.freeze')} onClick={() => { onToggleFrozen(); closeMenus() }} /> : null}
+          {onToggleFrozen ? <ShotRowMenuItem icon={<IconLock size={13} stroke={1.8} />} label={t('storyboardEditor.frame.freeze')} onClick={() => { onToggleFrozen(); closeMenus() }} /> : null}
           <span className="my-0.5 h-px bg-nomi-line-soft" aria-hidden />
-          <MenuItem icon={<IconTrash size={13} stroke={1.8} />} label={t('storyboardEditor.rowMenu.deleteUndoable')} danger onClick={() => { onRemove(); closeMenus() }} />
+          <ShotRowMenuItem icon={<IconTrash size={13} stroke={1.8} />} label={t('storyboardEditor.rowMenu.deleteUndoable')} danger onClick={() => { onRemove(); closeMenus() }} />
         </div>
         </AnchoredPopover>
       ) : null}
@@ -381,11 +362,11 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
   const visual = (
     <div className="flex flex-col" data-storyboard-visual={shot.index}>
       <div className={compactRow ? 'flex flex-row flex-wrap items-start gap-x-3 gap-y-1' : 'flex flex-col'}>
-      {exec ? (
+      {visualExec ? (
         <>
           <StoryboardShotFrame
             shot={shot}
-            exec={exec}
+            exec={visualExec}
             aspect={sentAspect ?? aspect}
             box={frameBox}
             onRecover={onRecover}
@@ -393,9 +374,9 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
             selected={props.selected}
             onSelect={props.onSelect}
           />
-          <NodeGenerationStatus node={exec.node} keyframeNode={exec.keyframeNode} summaryInCard errorInCard={!compactRow && exec.status === 'failed'} />
+          <NodeGenerationStatus node={visualExec.node} keyframeNode={isImageShot ? visualExec.keyframeNode : null} summaryInCard errorInCard={!compactRow && visualExec.status === 'failed'} />
           <StoryboardFrameActions
-            exec={exec}
+            exec={visualExec}
             actionBusy={props.actionBusy}
             variants={variants}
             outputTag={outputTag}
@@ -485,7 +466,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
             exec={exec}
             frameState={exec?.frameStates?.[activeFrame.id]}
             imageModelOptions={resolvedImageModels}
-            defaultImageModel={props.keyframeDefaultModel}
+            defaultImageModel={effectiveImageDefault}
             keyframeMention={props.keyframeMentions}
             referenceByUrl={referenceByUrl}
             framePromptSource={
