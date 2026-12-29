@@ -24,14 +24,14 @@ const temp = makeTempDir('nomi-magnetic-')
 const fixture = createCanvasPerformanceFixture({ projectsDir: path.join(temp, 'projects'), scale: 'S', projectName: '磁吸连线验收' })
 const images = fixture.record.payload.generationCanvas.nodes.filter((node) => node.kind === 'image').slice(0, 5)
 // 目标卡与源卡**只隔 150 画布像素**：这正是被否掉的常驻带子吞掉整条连线的间距；
-// 第 4/5 张卡只隔 20 画布像素（560 + 240 = 800 → 820），专门验收紧邻骑边（straddle）。
+// 第 4/5 张卡只隔 20 画布像素（620 + 240 = 860 → 880），专门验收紧邻骑边（straddle）。
 images.forEach((node, index) => {
   node.position = [
     { x: 130, y: 120 },
     { x: 130, y: 460 },
     { x: 520, y: 120 },
-    { x: 560, y: 460 },
-    { x: 820, y: 460 },
+    { x: 620, y: 460 },
+    { x: 880, y: 460 },
   ][index]
   node.title = ['参考图一', '参考图二', '目标图片', '紧邻左卡', '紧邻右卡'][index]
   node.size = { width: index === 1 ? 320 : 240, height: 180 }
