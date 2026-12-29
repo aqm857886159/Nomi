@@ -18,7 +18,7 @@ export function StoryboardPlanEditorHeader({
 }): JSX.Element {
   const { t } = useTranslation()
   return (
-    <header className="flex flex-wrap items-center justify-between gap-2 min-h-12 px-4 py-1.5 border-b border-nomi-line" data-storyboard-plan-header="true">
+    <header className="flex flex-wrap items-center gap-2 min-h-12 px-4 py-1.5 border-b border-nomi-line" data-storyboard-plan-header="true">
       <div className="flex items-center gap-2 min-w-0 grow basis-40">
         <WorkbenchIconButton
           size="sm"
@@ -36,7 +36,7 @@ export function StoryboardPlanEditorHeader({
         />
         <StoryboardShotCount writing={writing} count={count} />
       </div>
-      <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
         <WorkbenchButton size="sm" onClick={onAddShot} data-storyboard-add-shot="true">
           <IconPlus />
           {t('storyboardEditor.addShot')}
