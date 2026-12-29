@@ -45,7 +45,8 @@
     {
       "place": "图片节点首次手动点开「改一块」时的图上取景层",
       "files": [
-        "src/workbench/generationCanvas/nodes/NodeStageSurface.tsx"
+        "src/workbench/generationCanvas/nodes/NodeStageSurface.tsx",
+        "src/workbench/generationCanvas/regionEdit/RegionEditStrip.tsx"
       ],
       "board": "RegionEditFirstDemo",
       "element": "region-edit-demo.ghost-box"
