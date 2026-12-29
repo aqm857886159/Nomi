@@ -10,7 +10,7 @@ import type { TextFontId } from '../textFonts'
 import { trackAccepts, trackForClipType, type TimelineClip, type TimelineRowTarget, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 import { resolveTimelineTransitionFeedback, type TimelineTransitionFeedbackReason } from '../timelineVisualFeedback'
 import { applyTextLayout, atFreeSpan, requireTextRange, retimeText, written } from './timelineCaptions'
-import { allClipIds, bringIn, choose, dropEmptiedRows, findClip, layerOf, listed, mapMainRow, placeInRow, refuse, requireClip, requireDelta, requireFrame, requireTrack, shiftClip, takenIds, withClip, withTextClip, withTrackClips, withVisibleRange, without, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
+import { allClipIds, bringIn, choose, dropEmptiedRows, findClip, layerOf, listed, mapMainRow, placeInRow, refuse, requireClip, requireDelta, requireFrame, requireTrack, shiftClip, takenIds, withClip, withTextClip, withTrackClips, withVisibleRange, without, type ClipReplacement, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
 import { closeShots, closeTime, dropBrokenSeams, followShots, freedBy, itemsOf, openTime, shotsOf, shotUnder, uncovered } from './timelineFollow'
 import { blocksOf, lastEndOf, moveTo, nearestLegalStart, sourceLeft, withClipStartFrame, type Span } from './timelineGeometry'
 import { freeId, isFrame, isInteger, type Notes } from './timelineInspect'
@@ -45,13 +45,7 @@ type HostOperations = {
   'mute-track': { trackId: string; muted: boolean }
   /** 放上时间轴。一串连着插进次序里；或各放各的，位置被占时滑到最近的空位（默认）或拒绝。 */
   place: PlaceInOrder | { clips: readonly TimelinePlacement[]; transitions?: readonly TimelineTransition[]; whenOccupied?: 'refuse' }
-  /** 换素材：换上备好的一段（从它的 offsetStartFrame 放起），或同一条素材改从第几帧放起。 */
-  replace: { clipId: string } & (
-    | { clip: TimelineClip; relink?: boolean }
-    /** 画布上重新生成的结果：一定换上，放多长见 RULES.replace。 */
-    | { clip: TimelineClip; regenerated: true }
-    | { sourceStartFrame: number }
-  )
+  replace: ClipReplacement
 }
 type TimelineOperationKind = ModelTimelineOperation['kind'] | keyof HostOperations
 /** 模型那张表里也有的操作，我们自己另外多填的。 */
