@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { BRAND_REQUIRED_FROM, BOARD_NAME, BOARD_NAMES, BOARD_STATES, LAB_STATE_REQUIRED_FROM, PRIOR_ART_REQUIRED_FROM, checkBoardManifest, checkBoundarySheet, checkBrand, checkBrandPlacesRegistry, checkElementComponents, checkElementLabStates, checkPriorArt, checkPrBoardClaims, compareBoardManifests, findDatedBoards, formatBoardDebtReport, listBoardManifests, loadLegacyComponentBaseline, loadManifests, makeReferrerScanner, matchBoardActiveWork, parsePrBoardClaims, runBoardParity, summarizeBoardDebt } from './check-board-parity.mjs'
+import { BOARD_MANIFEST_FROZEN_FROM, BRAND_REQUIRED_FROM, BOARD_NAME, BOARD_NAMES, BOARD_STATES, PRIOR_ART_REQUIRED_FROM, checkBoardManifest, checkBoundarySheet, checkBrand, checkBrandPlacesRegistry, checkElementComponents, checkNoNewBoardManifest, checkPriorArt, checkPrBoardClaims, compareBoardManifests, findDatedBoards, formatBoardDebtReport, listBoardManifests, loadLegacyComponentBaseline, loadManifests, makeReferrerScanner, matchBoardActiveWork, parsePrBoardClaims, runBoardParity, summarizeBoardDebt } from './check-board-parity.mjs'
 import { BRAND_PLACES } from '../src/design/brandPlaces.mts'
 import { makeTempDir } from './_test-temp.mjs'
 const base = () => ({
@@ -726,6 +726,7 @@ describe('用户拍板来源只查相对共同祖先新增或修改的板', () =
     git('init', '-q')
     for (const board of BOARD_NAMES) write(board, { approver: '用户' })
     write('PromptAssistInline', { approver: '用户' })
+    write('PromptSlashMenu', { approver: '用户' })
     git('add', '.')
     git('commit', '-qm', 'legacy')
     git('tag', 'baseline')
@@ -852,62 +853,46 @@ describe('R18 品牌规则（一题三问，2026-12-27 起的板必填 brand）'
   })
 })
 
-describe('R19 样张格指路（2026-12-31 起的新板每个没删的元素必填 labState 且真在；旧板不查）', () => {
-  const mkManifest = (elements, over = {}) => ({
+describe('R19 停掉手填清单（2026-12-31 起不许新增 board.json，批过的格就是清单；旧板不追溯）', () => {
+  const mkManifest = (over = {}) => ({
     board: 'NewBoard',
-    approvedOn: LAB_STATE_REQUIRED_FROM,
+    approvedOn: '2026-12-30',
     stage: 'built',
-    priorArt: 'designs/editing/2026-12-31-demo@abcdef1',
+    priorArt: 'designs/editing/2026-12-30-demo@abcdef1',
     brand: { shows: 'none', why: '编辑区不放形象' },
     boundarySheet: { none: '固定按钮' },
     appearsIn: { none: '只在一处出现' },
     priorDecisions: { notFound: '首次拍板' },
-    elements,
+    elements: [],
     functionCensus: [],
     ...over,
   })
-  const el = (id, over = {}) => ({
-    id,
-    label: id,
-    anchor: `[data-board="${id}"]`,
-    status: 'implemented',
-    component: 'src/workbench/preview/PreviewSourcePanel.tsx',
-    states: ['zh-en'],
-    ...over,
+
+  it('正例：2026-12-30 及更早的已有旧板仍通过，不追溯', () => {
+    const oldManifest = mkManifest({ approvedOn: '2026-12-30' })
+    assert.deepEqual(checkBoardManifest({ board: 'NewBoard', manifest: oldManifest, date: '2026-12-30' }), [])
   })
 
-  it('正例：2026-12-31 新板每个没删元素指向真样张格、已删元素豁免 → 绿；2026-12-30 旧板没写不查 → 绿', () => {
-    const manifest = mkManifest([
-      el('clip.add', { labState: 'editing/edit-01-clip-library' }),
-      el('clip.old', { status: 'dropped', userDecision: { quote: '不要了', date: '2026-12-31' } }),
-      el('clip.rm', { change: 'remove' }),
-    ])
-    const lookup = (screen) => (screen === 'editing' ? new Set(['edit-01-clip-library']) : null)
-    assert.deepEqual(checkBoardManifest({ board: 'NewBoard', manifest, date: LAB_STATE_REQUIRED_FROM, labStateIdsOf: lookup }), [])
-
-    // 真实仓库 readLabStates 正例：真读 tests/ux/design-lab/labStates.mjs 核真实存在的一格
-    const realManifest = mkManifest([el('v4.logo', { labState: 'agent-panel-v4/v4-dock-logo' })])
-    assert.deepEqual(checkElementLabStates({ board: 'NewBoard', manifest: realManifest, date: LAB_STATE_REQUIRED_FROM }), [])
-
-    // 旧板（2026-12-30）没写 labState 不追溯
-    const oldManifest = mkManifest([el('clip.add')], { approvedOn: '2026-12-30' })
-    assert.deepEqual(checkElementLabStates({ board: 'NewBoard', manifest: oldManifest, date: '2026-12-30' }), [])
+  it('反例 1：2026-12-31 起日期目录新建 board.json → 红', () => {
+    const errors = checkBoardManifest({ board: 'NewBoard', manifest: mkManifest({ approvedOn: BOARD_MANIFEST_FROZEN_FROM }), date: BOARD_MANIFEST_FROZEN_FROM })
+    assert.match(errors.join('\n'), /手填清单（board\.json）已停掉，不许新增.*批过的格就是清单/)
   })
 
-  it('反例 1：2026-12-31 新板未删除元素缺 labState → 红', () => {
-    const manifest = mkManifest([el('clip.add')])
-    assert.match(checkElementLabStates({ board: 'NewBoard', manifest, date: LAB_STATE_REQUIRED_FROM }).join('\n'), /clip\.add.*必须写 labState/)
+  it('反例 2：旧目录名但 approvedOn ≥ 2026-12-31 → 同样红', () => {
+    const errors = checkNoNewBoardManifest({ board: 'NewBoard', manifest: mkManifest({ approvedOn: '2027-01-02' }) })
+    assert.match(errors.join('\n'), /2027-01-02 起手填清单（board\.json）已停掉/)
   })
 
-  it('反例 2：labState 指向不存在的屏或不存在的格 → 红（真读 readLabStates 核验）', () => {
-    const badScreen = mkManifest([el('a', { labState: 'no-such-screen/tile-1' })])
-    const badTile = mkManifest([el('b', { labState: 'agent-panel-v4/no-such-tile' })])
-    assert.match(checkElementLabStates({ board: 'NewBoard', manifest: badScreen, date: LAB_STATE_REQUIRED_FROM }).join('\n'), /屏「no-such-screen」不在 design-lab 注册表里/)
-    assert.match(checkElementLabStates({ board: 'NewBoard', manifest: badTile, date: LAB_STATE_REQUIRED_FROM }).join('\n'), /在 agent-panel-v4 屏的注册表里找不到这一格/)
-  })
-
-  it('反例 3：labState 格式错误（不是 <屏>/<格>）→ 红', () => {
-    const badFmt = mkManifest([el('c', { labState: 'only-one-part' })])
-    assert.match(checkElementLabStates({ board: 'NewBoard', manifest: badFmt, date: LAB_STATE_REQUIRED_FROM }).join('\n'), /格式不对/)
+  it('反例 3：即使塞进旧日期目录，只要是新增的 board.json 文件也判红', async () => {
+    const { checkChangedBoardApprovals } = await import('./lib/boardApprovalSource.mjs')
+    const errors = checkChangedBoardApprovals({
+      repoRoot: process.cwd(),
+      baseRef: 'HEAD',
+      dir: 'docs/design/boards/2026-10-08',
+      records: [],
+      boardNames: [],
+      addedFiles: new Set(['docs/design/boards/2026-12-26-editing/FakeNew.board.json']),
+    })
+    assert.match(errors.join('\n'), /FakeNew\.board\.json.*手填清单（board\.json）已停掉，不许新增/)
   })
 })

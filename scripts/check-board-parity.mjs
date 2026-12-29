@@ -74,8 +74,8 @@ export const BOARD_DEBT_OVERDUE_DAYS = 3
 
 import { approvedDateOf, boardDay, checkBrand, checkBrandPlacesRegistry, isNonEmptyString } from './lib/brandRule.mjs'
 export { BRAND_PLACES_FILE, BRAND_REQUIRED_FROM, BRAND_THREE_QUESTIONS, boardDay, checkBrand, checkBrandPlacesRegistry } from './lib/brandRule.mjs'
-import { checkElementComponents, checkElementLabStates, loadLegacyComponentBaseline as readLegacyComponentBaseline, makeLabStateLookup } from './lib/boardLabStateRule.mjs'
-export { ELEMENT_COMPONENT_REQUIRED_FROM, LAB_STATE_REQUIRED_FROM, LEGACY_COMPONENT_BASELINE_FILE, checkElementComponents, checkElementLabStates, elementNeedsComponent, elementNeedsLabState, hasElementComponent, makeLabStateLookup } from './lib/boardLabStateRule.mjs'
+import { checkElementComponents, checkNoNewBoardManifest, loadLegacyComponentBaseline as readLegacyComponentBaseline } from './lib/boardLabStateRule.mjs'
+export { BOARD_MANIFEST_FROZEN_FROM, ELEMENT_COMPONENT_REQUIRED_FROM, LEGACY_COMPONENT_BASELINE_FILE, checkElementComponents, checkNoNewBoardManifest, elementNeedsComponent, hasElementComponent } from './lib/boardLabStateRule.mjs'
 import { formatBoardDebtReport } from './lib/boardDebtReport.mjs'
 export { formatBoardDebtReport } from './lib/boardDebtReport.mjs'
 const designInputsRequired = (date, manifest) => Boolean(boardDay(date, manifest)) && boardDay(date, manifest) >= DESIGN_INPUTS_REQUIRED_FROM
@@ -455,7 +455,7 @@ export const expectedBoardAnchor = (id) => `[data-board="${id}"]`
  *   referrersOf = R12 用的引用方扫描（runBoardParity 传 makeReferrerScanner 的结果；不传时声明了 components 的新板会报「找不到」）
  * @returns {string[]} 错误列表（空 = 通过）
  */
-export function checkBoardManifest({ board, manifest, date, boardNames, referrersOf, designRepo, legacyComponentCounts, brandPlaces, labStateIdsOf }) {
+export function checkBoardManifest({ board, manifest, date, boardNames, referrersOf, designRepo, legacyComponentCounts, brandPlaces }) {
   const errors = []
   const tag = (msg) => `[${board}] ${msg}`
   if (!manifest || typeof manifest !== 'object') return [tag('清单缺失或不是对象')]
@@ -463,7 +463,7 @@ export function checkBoardManifest({ board, manifest, date, boardNames, referrer
   if (!BOARD_STAGES.includes(manifest.stage)) errors.push(tag(`stage 只能是 ${BOARD_STAGES.join(' / ')}，当前 ${manifest.stage}`))
   if (Object.hasOwn(manifest, 'manifestOnly') && typeof manifest.manifestOnly !== 'boolean') errors.push(tag('manifestOnly 必须是布尔值'))
   else if (manifest.manifestOnly === true && manifest.__hasArtboard === true) errors.push(tag('声明了 manifestOnly 却包含源图或预览文件'))
-  errors.push(...checkPriorArt({ board, manifest, date, designRepo }), ...checkBoundarySheet({ board, manifest, date, boardNames }), ...checkAppearsIn({ board, manifest, date, boardNames, referrersOf }), ...checkCensusPlacement({ board, manifest, date }), ...checkPriorDecisions({ board, manifest, date }), ...checkBoundaryCoverage({ board, manifest, date }), ...checkElementComponents({ board, manifest, date, legacyComponentCounts }), ...checkElementLabStates({ board, manifest, date, labStateIdsOf }), ...checkBrand({ board, manifest, date, brandPlaces }))
+  errors.push(...checkPriorArt({ board, manifest, date, designRepo }), ...checkBoundarySheet({ board, manifest, date, boardNames }), ...checkAppearsIn({ board, manifest, date, boardNames, referrersOf }), ...checkCensusPlacement({ board, manifest, date }), ...checkPriorDecisions({ board, manifest, date }), ...checkBoundaryCoverage({ board, manifest, date }), ...checkElementComponents({ board, manifest, date, legacyComponentCounts }), ...checkNoNewBoardManifest({ board, manifest, date }), ...checkBrand({ board, manifest, date, brandPlaces }))
   const elements = Array.isArray(manifest.elements) ? manifest.elements : []
   for (const key of ['candidates', 'decor']) {
     if (Object.hasOwn(manifest, key)) errors.push(tag(`清单字段 ${key} 已退役`))
@@ -802,14 +802,13 @@ export function summarizeBoardDebt(records, { now = new Date(), prs = [], branch
   }
 }
 
-export async function runBoardParity({ repoRoot = REPO_ROOT, baseRef = 'origin/main', dir = BOARDS_DIR, root = path.dirname(dir), designRepo = process.env.NOMI_DESIGN_REPO, legacyComponentCounts, brandPlaces, labStateIdsOf } = {}) {
+export async function runBoardParity({ repoRoot = REPO_ROOT, baseRef = 'origin/main', dir = BOARDS_DIR, root = path.dirname(dir), designRepo = process.env.NOMI_DESIGN_REPO, legacyComponentCounts, brandPlaces } = {}) {
   const errors = []
   if (legacyComponentCounts === undefined) legacyComponentCounts = loadLegacyComponentBaseline()
   errors.push(...checkBrandPlacesRegistry(brandPlaces))
-  // R12 的引用方扫描要读全部源文件：第一次用到时才建，之后共用；R19 的样张格同样缓存一份。
+  // R12 的引用方扫描要读全部源文件：第一次用到时才建，之后共用。
   let scanner = null
   const referrersOf = (file) => (scanner ??= makeReferrerScanner())(file)
-  const resolvedLabStates = labStateIdsOf ?? makeLabStateLookup()
   const records = listBoardManifests({ dir, root })
   errors.push(...checkChangedBoardApprovals({ repoRoot, baseRef, dir, records, boardNames: BOARD_NAMES }))
   const places = new Map()
@@ -817,7 +816,7 @@ export async function runBoardParity({ repoRoot = REPO_ROOT, baseRef = 'origin/m
     const { board, manifest, dirName } = row
     if (!places.has(board)) places.set(board, [])
     places.get(board).push(dirName)
-    errors.push(...checkBoardManifest({ board, manifest, date: dirName, boardNames: boardNamesIn(row.dir), referrersOf, designRepo, legacyComponentCounts, brandPlaces, labStateIdsOf: resolvedLabStates }))
+    errors.push(...checkBoardManifest({ board, manifest, date: dirName, boardNames: boardNamesIn(row.dir), referrersOf, designRepo, legacyComponentCounts, brandPlaces }))
   }
   for (const [board, dirs] of places) {
     if (dirs.length > 1) errors.push(`[${board}] 同名板出现在多个日期目录（${dirs.join('、')}）：按板名认领有歧义，改名`)
