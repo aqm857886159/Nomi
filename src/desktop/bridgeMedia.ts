@@ -1,3 +1,4 @@
+import type { ScreenshotPreview } from '../../electron/shared/contracts/screenshotPreview'
 import type { ProjectBinding } from '../../electron/shared/projectBinding'
 import type { DeconstructionProgress, ShotCutCoverage } from '../../electron/shared/canvas/shotTable'
 import type { ListenResult } from '../../electron/shared/localSpeech/listenResult'
@@ -149,7 +150,7 @@ export type DesktopMediaBridge = {
     /** 走查专用：handler 只在主进程 NOMI_E2E=1 时注册（全局热键是 OS 级按键，Playwright 发不出去）。 */
     e2eCapture?: () => Promise<{ ok: boolean }>
     /** surfaceBinding：主进程抓屏前固定的项目面绑定，渲染层据此判断是否仍是原项目（不当授权用）。 */
-    onCaptured: (cb: (payload: { url: string; width: number; height: number; surfaceBinding: unknown }) => void) => () => void
+    onCaptured: (cb: (payload: ScreenshotPreview) => void) => () => void
     onDenied: (cb: (payload: { screenAccess: string }) => void) => () => void
     onFailed: (cb: (payload: { reason: string }) => void) => () => void
   }

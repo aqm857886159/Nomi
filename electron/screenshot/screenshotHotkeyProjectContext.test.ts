@@ -120,7 +120,7 @@ it('does not revive a capture after switching away and back to the original proj
   expect(mock.send).not.toHaveBeenCalledWith('nomi:screenshot:captured', expect.anything())
 })
 
-it('publishes into the original project and hands the exact surface binding to the renderer', async () => {
+it('sends only an in-memory preview bound to the originating surface, without publishing any assets', async () => {
   const { screenshot, a, b, bindingA, assets } = await openWindowOnProject()
   const pending = deferred<unknown[]>()
   mock.getSources.mockReturnValue(pending.promise)
@@ -130,11 +130,11 @@ it('publishes into the original project and hands the exact surface binding to t
   pending.resolve([{ display_id: '1', thumbnail }])
   await capture
 
-  expect(assets(a.id)).toHaveLength(1)
+  expect(assets(a.id)).toEqual([])
   expect(assets(b.id)).toEqual([])
-  expect(mock.send).toHaveBeenCalledWith('nomi:screenshot:captured', expect.objectContaining({
-    url: expect.stringContaining(a.id), width: 1, height: 1, surfaceBinding: bindingA,
-  }))
+  expect(mock.send).toHaveBeenCalledWith('nomi:screenshot:captured', {
+    png: new Uint8Array(PNG), surfaceBinding: bindingA,
+  })
 })
 
 it('reports no project without capturing the screen when no project surface is committed', async () => {
@@ -146,4 +146,19 @@ it('reports no project without capturing the screen when no project surface is c
 
   expect(mock.getSources).not.toHaveBeenCalled()
   expect(mock.send).toHaveBeenCalledWith('nomi:screenshot:failed', { reason: 'no-project' })
+})
+
+it('does not let a late capture replace the newer preview for the same project', async () => {
+  const { screenshot, a, assets } = await openWindowOnProject()
+  const first = deferred<unknown[]>()
+  const oldImage = { ...thumbnail, toPNG: vi.fn(() => PNG) }
+  mock.getSources.mockReturnValueOnce(first.promise).mockResolvedValueOnce([{ display_id: '1', thumbnail }])
+  const earlier = screenshot.captureScreenToCanvas()
+  await vi.waitFor(() => expect(mock.getSources).toHaveBeenCalledOnce())
+  await screenshot.captureScreenToCanvas()
+  first.resolve([{ display_id: '1', thumbnail: oldImage }])
+  await earlier
+  expect(oldImage.toPNG).not.toHaveBeenCalled()
+  expect(mock.send.mock.calls.filter(([name]) => name === 'nomi:screenshot:captured')).toHaveLength(1)
+  expect(assets(a.id)).toEqual([])
 })

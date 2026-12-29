@@ -27,7 +27,7 @@ describe('normalizeSelectionRect', () => {
     expect(rect).toEqual({ x: 0, y: 0, width: 1, height: 1 })
   })
 
-  it('原地点一下 → 零面积（调用方据此判定「没框」→ 要整屏）', () => {
+  it('原地点一下 → 零面积（有选区意图，不能按整屏处理）', () => {
     const rect = normalizeSelectionRect({ x: 0.3, y: 0.3 }, { x: 0.3, y: 0.3 })
     expect(rect.width).toBe(0)
     expect(rect.height).toBe(0)
@@ -46,21 +46,23 @@ describe('selectionToPixelRect — 归一化 → 源图像素', () => {
   })
 
   it('永不越界（右下角贴边也不会 sx+sw > 宽）', () => {
-    const r = selectionToPixelRect({ x: 0.99, y: 0.99, width: 0.5, height: 0.5 }, 1000, 800)
+    const r = selectionToPixelRect({ x: 0.99, y: 0.99, width: 0.5, height: 0.5 }, 1000, 800)!
     expect(r.sx + r.sw).toBeLessThanOrEqual(1000)
     expect(r.sy + r.sh).toBeLessThanOrEqual(800)
   })
 
-  it('极小选区至少给 1px（0 宽高喂 drawImage 会画出空白）', () => {
-    const r = selectionToPixelRect({ x: 0.5, y: 0.5, width: 0, height: 0 }, 1000, 800)
-    expect(r.sw).toBeGreaterThanOrEqual(1)
-    expect(r.sh).toBeGreaterThanOrEqual(1)
+  it('保留不足百分之一的窄框，点击、水平线、无效数字和不足一个像素的框都不能用', () => {
+    const rect = { x: 0.5, y: 0.5, width: 0.005, height: 0.0075 }
+    expect(selectionToPixelRect(rect, 1000, 800)).toEqual({ sx: 500, sy: 400, sw: 5, sh: 6 })
+    for (const bad of [{ width: 0 }, { height: 0 }, { height: 0.0001 }, { x: NaN }, { y: Infinity }]) {
+      expect(selectionToPixelRect({ ...rect, ...bad }, 1000, 800)).toBeNull()
+    }
   })
 
   it('Retina：同一归一化选区在 2 倍图上给出 2 倍像素矩形（这就是用归一化坐标的理由）', () => {
     const sel = { x: 0.25, y: 0.25, width: 0.5, height: 0.5 }
-    const at1x = selectionToPixelRect(sel, 1440, 900)
-    const at2x = selectionToPixelRect(sel, 2880, 1800)
+    const at1x = selectionToPixelRect(sel, 1440, 900)!
+    const at2x = selectionToPixelRect(sel, 2880, 1800)!
     expect(at2x.sw).toBe(at1x.sw * 2)
     expect(at2x.sh).toBe(at1x.sh * 2)
   })
