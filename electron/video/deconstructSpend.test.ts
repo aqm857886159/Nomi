@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { detectShotCuts } from "./detectShotCuts";
 import { reply, startTextUpstream, type UpstreamReply, type UpstreamRequest } from "../../tests/fixtures/textTasks/textUpstream";
 import { FIXTURE_PNG } from "../../tests/fixtures/textTasks/textTaskCallerState";
 import { buildWorld, type World } from "../../tests/world";
@@ -21,10 +22,10 @@ vi.mock("../appFetch", () => ({ appFetch: async (input: string, init?: RequestIn
   (await import("../outboundDispatchEvidence")).handOffToNetwork(input, init, () => globalThis.fetch(input, init)) }));
 // 每镜 2 秒，第 n 镜在 (2n-1) 秒抽一帧（framesPerShot = 1）。
 vi.mock("../export/mediaProbe", async (original) => ({ ...await original<typeof import("../export/mediaProbe")>(), probeMediaMetadata: async () => ({ durationSeconds: stand.shots * 2, hasAudio: stand.audio }) }));
-vi.mock("./detectShotCuts", () => ({ detectShotCuts: async () => ({
+vi.mock("./detectShotCuts", () => ({ detectShotCuts: vi.fn(async () => ({
   cuts: Array.from({ length: stand.shots - 1 }, (_, nth) => ({ seconds: (nth + 1) * 2, score: 0.9 })),
   coverage: { detectedCuts: stand.shots - 1, keptCuts: stand.shots - 1, appliedThreshold: 0.1, capped: false, coveredSeconds: (stand.shots - 1) * 2, durationSeconds: stand.shots * 2 },
-}) }));
+})) }));
 const file = (name: string, bytes: Buffer) => { fs.writeFileSync(path.join(stand.projectDir, "assets", name), bytes); return `nomi-local://asset/film/assets/${name}`; };
 vi.mock("./extractVideoFrame", () => ({
   resolveVideoLocalPath: async () => ({ filePath: "/unused.mp4", cleanup: () => undefined }),
@@ -184,6 +185,44 @@ describe("断了重来，不重买", () => {
     await deconstruct();
     await deconstruct({}, { shotIndexes: [2] });
     expect(sent()).toEqual([1, 2, 2, 3]);
+  });
+
+  it("已有时段单镜重读不重扫整片，不生成或覆盖全片统计", async () => {
+    const detector = vi.mocked(detectShotCuts);
+    detector.mockClear();
+    const result = await deconstruct({}, { shotIndexes: [8], retryShotRange: { startSeconds: 4, endSeconds: 6 } });
+    expect(detector).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ retryShot: true, shots: [{ index: 8, startSeconds: 4, endSeconds: 6 }] });
+    expect(result).not.toHaveProperty("cutCoverage");
+    expect(sent()).toEqual([8]);
+  });
+
+  it.each([false, true])("旧表重读按保存区间抽帧，只买这一镜，不把全片对白归进来（已有转写 %s）", async (warm) => {
+    stand.audio = true;
+    if (warm) {
+      expect((await deconstruct()).shots[0].dialogue).toBe("你好");
+      vendor.requests.length = 0;
+    }
+    // 这条 6 秒视频原来只在 4 秒切开，现在多了 2 秒一刀。旧第 2 镜的中点是 5 秒，新第 2 镜是 3 秒。
+    const payload = { shotIndexes: [2], retryShotRange: { startSeconds: 4, endSeconds: 6 } };
+    const result = await deconstruct({ origin: { kind: "remote" } }, payload);
+    expect(sent()).toEqual([2]);
+    expect(cards()).toMatchObject([{ callCount: 1, legs: [{ role: "vision" }] }]);
+    expect(JSON.stringify(vendor.requests[0]!.body)).toMatch(/4\.0s[-–]6\.0s/);
+    expect(result.shots).toMatchObject([{ index: 2, ...payload.retryShotRange, dialogue: "", carriedOver: false }]);
+    expect(result.shots[0]!.sourceFrameUrl).toMatch(/\/frame-3\.png$/);
+  });
+
+  it("旧表重读的区间越界或关联多镜时，报价和发送都不发生", async () => {
+    stand.say = false;
+    for (const payload of [
+      { shotIndexes: [2], retryShotRange: { startSeconds: 4, endSeconds: 7 } },
+      { shotIndexes: [1, 2], retryShotRange: { startSeconds: 4, endSeconds: 6 } },
+    ]) {
+      await expect(deconstruct({ origin: { kind: "remote" } }, payload)).rejects.toThrow();
+      expect(cards()).toHaveLength(0);
+      expect(sent()).toHaveLength(0);
+    }
   });
 
   it("片子换过内容：每镜都是新的一单", async () => {

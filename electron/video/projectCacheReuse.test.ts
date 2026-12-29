@@ -1,5 +1,7 @@
 // 重开项目不再重抽、缓存不堆积：走三个真实调用方和打开项目那一步；「重开」= vi.resetModules()（进程内的记忆全丢）。
 import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+import { DETECT_STDOUT, DETECT_STDERR } from "./shotDecode.testFixtures";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,13 +17,17 @@ vi.mock("../logging/logger", async (importOriginal) => ({
 vi.mock("node:child_process", async (importOriginal) => ({
   ...(await importOriginal<typeof import("node:child_process")>()),
   spawn: (_bin: string, args: string[]) => {
-    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() });
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new PassThrough() });
     mock.spawns.push(args);
     setTimeout(() => {
       const out = args[args.length - 1];
       if (mock.fail) return void child.emit("close", 1);
-      if (out === "-") child.stdout.emit("data", "frame:0    pts:20480   pts_time:2\nlavfi.scene_score=0.673689\n");
+      if (out === "-") {
+        child.stdout.emit("data", DETECT_STDOUT);
+        child.stderr.write(DETECT_STDERR);
+      }
       else fs.writeFileSync(out, `made from ${fs.readFileSync(args[args.indexOf("-i") + 1], "utf8")}`);
+      child.stderr.end();
       child.emit("close", 0);
     }, 5);
     return child;
