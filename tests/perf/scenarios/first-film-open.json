@@ -1,0 +1,26 @@
+{
+  "id": "first-film-open",
+  "feature": "项目库里点开随包那条片子：新建一份、素材放进项目、打开，到光标在结尾那句里",
+  "script": "tests/perf/canvas-scale-bench.mjs",
+  "args": [
+    "--scales",
+    "M",
+    "--scenarios",
+    "first-film-open",
+    "--warmup",
+    "1"
+  ],
+  "scale": "新建一份 4 张卡、3 段视频、7 句字、1 条配乐的项目，素材 1.6 MB",
+  "metrics": [
+    "response",
+    "longTasks"
+  ],
+  "budget": 1000,
+  "budgetStatus": "proposed",
+  "budgetBasis": "仓库默认预算「打开到能操作 ≤1s」（docs/engineering/perf-scenarios.md）；这一下还包着建项目和放素材，按同一条算",
+  "group": "⑥ 项目库",
+  "measurement": {
+    "state": "pending",
+    "reason": "实现线已在本机量过 5 次并把数字贴进 PR；基线待协调会话在安静窗口用 --update-baseline 写入（实现线不许写基线）"
+  }
+}

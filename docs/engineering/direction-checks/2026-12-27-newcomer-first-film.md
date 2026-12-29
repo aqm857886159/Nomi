@@ -53,3 +53,14 @@
 - 他点了「改这行字」之后不知道该打什么、停在那里：说明第一件事还是太难，该换成更小的一步。
 - 他换完照片觉得「这就是个相册」：说明画面里少了 Nomi 才做得出的东西，拍新画面那一步该往前挪。
 - 上线前这两条靠走查和真人试用看；上线后看反馈里有没有这两种话。
+
+## 手机照片（HEIC）用哪个现成的来认
+
+2026-12-27 查。要在主进程里认，认完交给随包的 ffmpeg 存成 JPG，自己不写解码。
+
+| 库 | 星 | 用不用 |
+|---|---|---|
+| [heic2any](https://github.com/alexcorvi/heic2any) | 899 | 不用：说明里写明只能在网页里跑 |
+| [heic-to](https://github.com/hoppergee/heic-to) | 369 | 不用：同样只在网页里跑 |
+| [heic-convert](https://github.com/catdad-experiments/heic-convert) | 321 | 不用：里面就是 heic-decode，多带一层 JPG、PNG 编码，我们用 ffmpeg |
+| [heic-decode](https://github.com/catdad-experiments/heic-decode) | 60 | **用**：只管把照片认成像素，底下是 libheif |
