@@ -101,8 +101,8 @@ describe("写镜头的三个动作在进入同一份计划前只做词汇转换"
   it.each(SHOT_WRITES)("%s 给模型的每一层只有完整模型名，不出现供应商或候选格", name => {
     const schema = toPublishedJsonSchema(VERB_DECLARATIONS.find(verb => verb.name === name)!.schema);
     const json = JSON.stringify(schema);
-    expect(json).toContain('"model":');
-    if (name !== "add_anchors") expect(json).toContain('"firstFrameModel":');
+    if (name !== "arrange_shots") expect(json).toContain('"model":');
+    if (name !== "add_anchors" && name !== "arrange_shots") expect(json).toContain('"firstFrameModel":');
     expect(json).not.toMatch(/"(modelId|modelKey|vendor|providerId|modelVendor|candidate|provider|taskKind|parameters|storyboard)":/);
   });
 });
@@ -120,6 +120,6 @@ describe("「模型从哪拿到这个值」那条轴（投影接不住它，所�
       "read_script", "read_timeline", "stage_shot", "start_model_setup", "write_script",
     ]);
     // 两份名单不许有交集，加起来也不许漏掉任何一个动词——否则「没进表」就成了静默的第三种状态。
-    expect([...Object.keys(VERB_FIELD_PROVENANCE), ...NOT_YET_DECLARED].sort().length).toBe(37);
+    expect([...Object.keys(VERB_FIELD_PROVENANCE), ...NOT_YET_DECLARED].sort().length).toBe(40);
   });
 });

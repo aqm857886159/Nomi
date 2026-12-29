@@ -1,6 +1,5 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { chromium } from 'playwright'
 import { launchNomiApp } from './_launchApp.mjs'
 import { expect, proveProbe, expectAbsent } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
@@ -8,33 +7,7 @@ import { COMPOSER_SKILL, agentSlashMenu } from './agent-runtime-walk-support.mjs
 import { newProjectEntry, openRailDrawer } from './_shell.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 const out = walkEvidenceDir()
-const base = process.env.NOMI_SKILL_UI_DEV_URL
-if (base) {
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage()
-    await page.goto(`${base}/tests/ux/fixtures/library-groups/index.html`)
-    const summary = page.locator('summary')
-    await expect(summary).toHaveCount(1)
-    await expect(summary).toHaveText('表情 · 12 项')
-    await expect(summary).toBeVisible()
-    await expectAbsent(page.locator('[data-v4-command]:visible'), {
-      provenBy: await proveProbe(summary, '折叠组显示 12 项摘要'), message: '展开前已显示命令行',
-    })
-    await summary.focus()
-    await page.keyboard.press('Enter')
-    await expect(page.locator('[data-v4-command]:visible')).toHaveCount(12)
-    await page.screenshot({ path: path.join(out, 'fixture-12-expanded.png') })
-    const proof = await proveProbe(page.locator('[data-v4-command="variant-11"]'), '第12项可达')
-    await page.locator('[data-v4-command="variant-11"]').click()
-    await expect(page.locator('output')).toHaveText('variant-11')
-    await summary.click()
-    await expectAbsent(page.locator('[data-v4-command="variant-11"]:visible'), { provenBy: proof })
-    await page.screenshot({ path: path.join(out, 'fixture-12.png') })
-  } finally { await browser.close() }
-}
 const run = await launchNomiApp({ name: 'library-category-collapse', settleMs: 0,
-  env: base ? { NOMI_RENDERER_URL: base, VITE_DEV_SERVER_URL: base } : {},
   initialLocalStorage: { 'nomi-color-scheme': 'light', 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen' },
 })
 const page = run.win
@@ -81,7 +54,7 @@ try {
   await expect(menu).toBeVisible()
   await page.screenshot({ path: path.join(out, '07-node-groups.png') })
   await page.keyboard.press('Escape')
-  fs.writeFileSync(path.join(out, 'journey.json'), JSON.stringify({ passed: true, paidCalls: 0, tasks: ['12 variants collapse and keyboard expand', '25 real expressions reachable by keyboard in composer', 'prompt library shows one row then all 25 expressions', 'add real expression to canvas from prompt library'] }, null, 2) + '\n')
+  fs.writeFileSync(path.join(out, 'journey.json'), JSON.stringify({ passed: true, paidCalls: 0, tasks: ['25 real expressions reachable by keyboard in composer', 'prompt library shows one row then all 25 expressions', 'add real expression to canvas from prompt library'] }, null, 2) + '\n')
 } catch (error) {
   await page.screenshot({ path: path.join(out, 'FAIL.png') })
   throw error

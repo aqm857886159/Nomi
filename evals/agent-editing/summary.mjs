@@ -18,7 +18,8 @@ const allowed = { T01: ['place'], T02: ['trim', 'split', 'remove'], T03: ['move'
   T05: ['replace', 'remove', 'place'], T07: ['transition'], T08: ['text'], T09: ['place', 'trim', 'clip-audio'],
   T10: ['aspect', 'clip-framing'], T12: ['aspect', 'trim', 'place', 'text', 'clip-audio', 'clip-framing'],
   T19: ['place'], N02: [],
-  T20: ['remove', 'move', 'transition', 'text'], T21: ['place', 'trim', 'clip-audio'], T22: ['text'], T23: ['split'] }
+  T20: ['remove', 'move', 'transition', 'text'], T21: ['place', 'trim', 'clip-audio'], T22: ['text'], T23: ['split'],
+  T24: ['place-voiceovers', 'place'], T25: ['trim', 'replace-clip-audio', 'clip-audio', 'place'] }
 export const wrongTools = (calls, id) => allowed[id] ? calls.filter(call =>
   ['generate', 'export_video'].includes(call.name) || editOf(call)?.some(({ kind }) => !allowed[id].includes(kind))).length : null
 

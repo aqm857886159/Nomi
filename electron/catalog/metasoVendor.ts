@@ -1,4 +1,5 @@
 import { METASO_SOURCE } from "../shared/catalog/metasoH3";
+import { METASO_TOP_UP_URL } from "../shared/vendorDomains";
 import type { VendorSeed } from "./builtinVendorSeeds";
 import { assertTransportDeliveryContract, type TransportAbandonDisposition } from "./transportDelivery";
 import type { WireIdempotencyShape } from "../shared/generationIdempotencyKey";
@@ -12,7 +13,7 @@ export const METASO_VENDOR_SEED = {
   credentialProbe: {
     cost: "free", request: { method: "GET", path: balancePath }, successPath: "balance", source: METASO_SOURCE,
   },
-  accountBalance: { userBalancePath: balancePath, topUpUrl: "https://metaso.cn/minimax-h3-console" },
+  accountBalance: { userBalancePath: balancePath, topUpUrl: METASO_TOP_UP_URL },
 } satisfies VendorSeed;
 
 export const METASO_IMAGE_STATUS = { queued: ["queued"], running: ["running"], succeeded: ["succeeded"], failed: ["failed"] };

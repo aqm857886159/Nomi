@@ -278,6 +278,9 @@ describe("shared durable submission intent", () => {
 
   it.each([
     { httpStatus: 400, taskIdReturned: false, envelopeFailure: false, retry: true },
+    { httpStatus: 429, taskIdReturned: false, envelopeFailure: false, concurrencyBusy: true, retry: true },
+    { httpStatus: 429, taskIdReturned: true, envelopeFailure: false, concurrencyBusy: true, retry: false },
+    { httpStatus: 503, taskIdReturned: false, envelopeFailure: false, concurrencyBusy: true, retry: false },
     { httpStatus: 503, taskIdReturned: false, envelopeFailure: false, retry: false },
     { httpStatus: 409, taskIdReturned: false, envelopeFailure: false, retry: false },
     { httpStatus: 400, taskIdReturned: true, envelopeFailure: false, retry: false },
@@ -291,6 +294,7 @@ describe("shared durable submission intent", () => {
     // The order arrived and was turned down. It must never be told as "nothing was sent".
     expect(intent.read()?.accepted === "rejected").toBe(retry);
     expect(intent.read()?.accepted).not.toBe("not_sent");
+    if (!retry) expect(intent.read()?.accepted).toBe("unknown");
     expect(open().claim(request).owned).toBe(retry);
   });
 

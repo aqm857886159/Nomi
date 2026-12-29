@@ -3,7 +3,7 @@
  *          ../model/trajectoryEval 的 evaluateEntityTransform / EvaluatedTransform、../model/cameraPoseEval（纯机位位姿求值）、
  *          ../model/vec3（DEG_TO_RAD / lookAtAngles）、../model/timeGrid 的 clampToTimeline、../model/directorTypes、../model/directorStore 的 EvaluatedPose、./cameraMath 的 cameraQuaternion、
  *          ../model/evaluatedSceneObject / sceneObjectGraph 的目标完整场景位姿（含祖先动画与静止基线）
- * [OUTPUT]: 对外提供 useTimelinePlayback：每帧先吃 pendingSeek，再推进播放头（isPlaying 时按 store.playbackRate 倍速），把求值位姿写到 three 对象 + store.evaluatedPoses
+ * [OUTPUT]: 对外提供 useTimelinePlayback：每帧推进播放头（isPlaying 时按 store.playbackRate 倍速），把求值位姿写到 three 对象 + store.evaluatedPoses
  * [POS]: director/scene 的求值循环（方案 §5.2）：对象 = 路径求值（sample / hold / rest）；机位 = 特写片段（用目标当前求值位姿，转圈类以片段起点朝向为参考系）
  *        > 路径片段 > 静止，再叠加 rig（跟随保持相对偏移 / 只转朝向）与看向目标；录制中的机位跳过（视口相机在驱动它）；拖 gizmo 期间不覆盖被拖对象。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -39,11 +39,7 @@ export function useTimelinePlayback(): void {
     const state = store.getState()
     const scene = state.activeScene()
     let time = state.timeline.currentTime
-    const seek = state.consumeSeek()
-    if (seek !== null) {
-      time = clampToTimeline(seek, state.timeline.totalDuration)
-      state.setTimelineContext({ currentTime: time, isPlaying: false })
-    } else if (state.timeline.isPlaying) {
+    if (state.timeline.isPlaying) {
       const contentEnd = state.contentEndSeconds()
       const next = time + delta * state.playbackRate
       if (contentEnd <= 0 || next >= contentEnd) {

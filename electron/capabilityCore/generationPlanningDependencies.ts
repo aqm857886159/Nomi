@@ -123,6 +123,7 @@ export type PlanningCallContext = {
     shots: readonly GenerationOperationDraftShot[],
     names: DraftNamesReceipt,
     note?: string,
+    beforeShotId?: string,
   ) => Promise<Record<string, unknown>>;
   sealMultiShotFor: MultiShotHelpers["sealMultiShotFor"];
   admitDraftShots: DraftAdmissionHelpers["admitDraftShots"];

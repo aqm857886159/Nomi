@@ -88,7 +88,7 @@ describe('服务商没回话：各通道写进 upstreamMsg 的本机的话都不
     const { message, local } = await build()
     const report = classifyGenerationError(message)
     expect(report.providerMessage).toBeUndefined()
-    expect(['network', 'no-complete-reply', 'retrieval-incomplete']).toContain(report.kind)
+    expect(['network', 'no-complete-reply', 'retrieval-incomplete', 'submission-not-sent', 'submission-unknown']).toContain(report.kind)
     // 原文一个字都没丢：技术详情（raw）里照样有本机那句。
     expect(report.raw).toContain(local)
   })
@@ -97,7 +97,7 @@ describe('服务商没回话：各通道写进 upstreamMsg 的本机的话都不
     await i18n.changeLanguage('en')
     const error = await vendorHttpError('POST', SUBMIT_URL, connectionReset)
     const report = classifyGenerationError(overIpc(error))
-    expect(report.kind).toBe('network')
+    expect(report.kind).toBe('submission-unknown')
     expect(report.providerMessage).toBeUndefined()
   })
 })

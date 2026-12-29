@@ -57,6 +57,10 @@ const BODY_PORTALS: Readonly<Record<string, BodyPortalEntry>> = {
     owner: 'anchored', count: 1,
     lifecycle: '导演台浮层（FloatingPortal + fixed，popover 档）：调用方控制开关，外点或 Esc 逐层关闭，页格隐藏时卸载面板并停用 useDismiss。',
   },
+  'src/workbench/onboarding/FilmHintBubble.tsx': {
+    owner: 'anchored', count: 1,
+    lifecycle: '随包片子的下一步提示：一次只有一条，锚在这一步要点的那处；说哪句按片子此刻的样子算，锚点看不见（切页、开户页）就藏，出了这条片子就没。不接键盘。',
+  },
 }
 
 type PageCellEntry = {

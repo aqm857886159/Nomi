@@ -1,11 +1,18 @@
 import { type AssetsFetcher, type ExecutionContextLike, serveAssetWithRanges } from "./byteRange";
 import { type ClipsBucket, clipsFetcher } from "./clipsBucket";
 import { COMMUNITY_QR_PATH, serveCommunityQr } from "./communityQr";
+import { type Counters, downloadRedirect } from "./downloadRedirect";
 import { ACK_PATH } from "./kieSunoAck";
+
+export { DownloadCounter } from "./downloadRedirect";
 
 const ACK_BODY = JSON.stringify({ status: "received" });
 
-export type WorkerEnv = { ASSETS: AssetsFetcher; CLIPS?: ClipsBucket };
+export type WorkerEnv = {
+  ASSETS: AssetsFetcher;
+  CLIPS?: ClipsBucket;
+  DOWNLOAD_COUNTER?: Counters;
+};
 
 // Workers runtime global (not in the DOM/Node libs this repo type-checks against).
 declare const FixedLengthStream: new (length: number) => TransformStream<Uint8Array, Uint8Array>;
@@ -21,6 +28,13 @@ declare const FixedLengthStream: new (length: number) => TransformStream<Uint8Ar
 export default {
   async fetch(request: Request, env: WorkerEnv, ctx?: ExecutionContextLike): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/download/")) {
+      return downloadRedirect(
+        request.method,
+        url.pathname.slice("/download/".length),
+        env.DOWNLOAD_COUNTER,
+      );
+    }
     if (url.pathname === ACK_PATH) {
       if (request.method !== "POST") {
         return new Response("Method Not Allowed", { status: 405, headers: { Allow: "POST" } });

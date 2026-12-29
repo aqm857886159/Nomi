@@ -5,10 +5,10 @@ import { bundleProduct, openProductPage } from '../../../../design/productPage.t
 it('E3: retry can be clicked again after rejection/failure, while the same row rejects a double click', async () => {
   // These ports are unused by retry. Keep real FrameActions/FailureActions and their decision owner.
   const ports = [
-    { pattern: /projectCanvasReadSurface$/, source: "export const withProjectAction=fn=>fn({binding:{projectId:'fixture-project'}});" },
+    { pattern: /projectCanvasReadSurface$/, source: "export const withProjectAction=fn=>fn({binding:{projectId:'fixture-project'}});export const isProjectExecutionContextCurrent=()=>true;export const isProjectImportCancellation=()=>false;export const isProjectOpen=()=>true;export const isProjectBindingOpen=()=>true;export const subscribeProjectOpened=()=>()=>{};" },
     { pattern: /notificationPolicy$/, source: 'export const revealNotificationTarget=()=>{};export const notify=value=>window.feedbacks.push(value);' },
-    { pattern: /generationRunController$/, source: "export const confirmAndRunNode=()=>{window.resendCalls++;return Promise.reject(new Error('preflight-failed'))};" },
-    { pattern: /knownVendors$/, source: 'export const isKnownVendor=()=>true;' },
+    { pattern: /generationRunController$/, source: "export const confirmAndRunNode=()=>{window.resendCalls++;return Promise.reject(new Error('preflight-failed'))};export const canRunGenerationNode=()=>true;export const runGenerationNodesBatch=async()=>{};export const unmetReferenceDependencyForNode=()=>null;export const classifyGenerationError=()=>({});" },
+    { pattern: /knownVendors$/, source: 'export const isKnownVendor=()=>true;export const getKnownVendor=()=>null;export const KNOWN_VENDORS=[];' },
   ]
   const script = await bundleProduct(`
     import React from 'react'; import {createRoot} from 'react-dom/client';

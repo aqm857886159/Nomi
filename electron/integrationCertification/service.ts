@@ -107,10 +107,6 @@ export class ConnectionCertificationService {
     return this.comfy.analyze(text, vendorKey);
   }
 
-  reconcileComfyWorkflow(text: unknown, vendorKey?: unknown) {
-    return this.comfy.reconcile(text, vendorKey);
-  }
-
   prepareComfyWorkflow(input: Parameters<ComfyUiConnector["prepareWorkflow"]>[0]): ComfyWorkflowPreparation {
     return this.comfy.prepareWorkflow(input);
   }
@@ -121,14 +117,6 @@ export class ConnectionCertificationService {
 
   updateComfyWorkflow(input: Parameters<ComfyUiConnector["update"]>[0]) {
     return this.comfy.update(input);
-  }
-
-  certifyComfyWorkflow(input: Parameters<ComfyUiConnector["certify"]>[0]) {
-    return this.comfy.certify(input);
-  }
-
-  runComfyProduction(prepared: ComfyWorkflowPreparation, dependencies: ComfyProductionRunnerDependencies) {
-    return this.comfy.runProduction(prepared, dependencies);
   }
 
   /** Recover a previously accepted native ComfyUI prompt without submitting it again. */

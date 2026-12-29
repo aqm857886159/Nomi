@@ -27,6 +27,8 @@
     {"name": "tar", "version": "7.5.24", "id": "GHSA-xm6h-2993-3ch9", "until": "2027-03-25", "reason": "打包工具链里用，不进安装包；修复要跨大版本"},
     {"name": "xlsx", "version": "0.20.3", "id": "GHSA-4r6h-8v6p-xvw6", "until": "2027-03-25", "reason": "装的是 SheetJS 官方 0.20.3（这个漏洞已修）；OSV 的 npm 记录没有「修复版本」，任何版本号都会报"},
     {"name": "xlsx", "version": "0.20.3", "id": "GHSA-5pgg-2g8v-p4x9", "until": "2027-03-25", "reason": "装的是 SheetJS 官方 0.20.3（这个漏洞已修）；OSV 的 npm 记录没有「修复版本」，任何版本号都会报"},
-    {"name": "zod", "version": "3.25.76", "id": "GHSA-mrhx-c7xc-m3w5", "until": "2027-03-25", "reason": "随产品发布；修复只在 4.6.6，归 Zod v4 迁移"}
+    {"name": "zod", "version": "3.25.76", "id": "GHSA-mrhx-c7xc-m3w5", "until": "2027-03-25", "reason": "随产品发布；修复只在 4.6.6，归 Zod v4 迁移"},
+    {"name": "node-forge", "version": "1.4.5", "id": "GHSA-q5xr-2c22-5qfr", "until": "2027-01-05", "reason": "只有 sandbox-runtime 自己签证书拦网络（network.tlsTerminate）时才用到，laneCodingSandbox.mts 没开，走不到。两条都修好的 1.5.0 是 12-27 发的，放满 7 天就用 overrides 换上并删掉这条"},
+    {"name": "node-forge", "version": "1.4.5", "id": "GHSA-9qhm-wq3j-j774", "until": "2027-01-05", "reason": "毛病在 forge.http 这个联网客户端，sandbox-runtime 只用它生成证书，没有调用。两条都修好的 1.5.0 是 12-27 发的，放满 7 天就用 overrides 换上并删掉这条"}
   ]
 }

@@ -76,7 +76,6 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
     reportStall: (report: unknown) => ipcRenderer.send("nomi:diagnostics:stall-report", report),
   },
   app: {
-    reopenLibraryWindow: () => ipcRenderer.send("nomi:app:reopen-library-window"),
     hardReloadWindow: () => ipcRenderer.send("nomi:app:hard-reload-window"),
     onProductionDeepLink: (cb: (payload: ProductionDeepLinkTarget) => void) => {
       productionDeepLinkListeners.add(cb);

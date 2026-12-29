@@ -371,6 +371,7 @@ export const zhGenerationCommon = {
       switchModel: { main: '换个模型', alt: '换个模型' },
       switchSameCapability: { main: '换成 {{model}}', alt: '换成 {{model}}' },
       modelAccess: { main: '检查模型', alt: '检查模型', main_apiKey: '去填密钥', alt_apiKey: '去填密钥', main_publish: '去发布', alt_publish: '去发布' },
+      topUp: { main: '去充值', alt: '去充值' },
       fixModelKind: { main: '改成{{kind}}并重试', alt: '改成{{kind}}' },
       openScript: { main: '打开脚本', alt: '打开脚本' },
       editReferences: { main: '去改参考', alt: '去改参考' },
@@ -381,16 +382,19 @@ export const zhGenerationCommon = {
     progress: {
       queued: '排队中',
       submitting: '提交中',
+      submittingElapsed: '提交中 · {{seconds}} 秒',
       preview: '预览帧',
       previewStep: '预览帧 · 第 {{current}}/{{total}} 步',
       typicalDuration: '这类通常 {{min}}–{{max}} 分钟',
       generating: '生成中',
       generatingElapsed: '生成中 · 已等 {{seconds}} 秒',
-      stillGenerating: '比平时久 · 仍在后台跑',
-      stillGeneratingElapsed: '比平时久 · 已等 {{minutes}} 分钟 · 仍在后台跑',
+      stillGenerating: '比平时久，还在跑',
+      stillGeneratingSeconds: '比平时久 · {{seconds}} 秒，还在跑',
+      stillGeneratingElapsed: '比平时久 · {{minutes}} 分钟，还在跑',
       finalizing: '正在存到你电脑上',
       comfyQueuedAhead_one: '排队 · 前面 {{count}} 个',
       comfyQueuedAhead_other: '排队 · 前面 {{count}} 个',
+      promptChangedSinceApproval: '这次用的是改之前的词',
     },
     import: {
       progress: '导入中 · {{percent}}% · {{size}}',
@@ -523,7 +527,7 @@ export const zhGenerationCommon = {
         hint: '检查网络设置后再试一次。',
       },
       submissionUnknown: {
-        reason: '上一次没等到结果，可能已经扣费',
+        reason: '上一次没等到结果，可能扣费',
         hint: '',
       },
       apiKeyMissing: { reason: '{{subject}} 没连上', hint: '到模型接入填上密钥，再生成。', hint_resave: '密钥存着但用不了，到模型接入重新填一次。' },
@@ -581,7 +585,7 @@ export const zhGenerationCommon = {
       },
       localRefusal: { reason: '这次请求在本机被拦下', hint: '这次请求在本机被拦下。请处理当前节点的状态后再生成。' },
       storyboardContentChanged: '这一镜的内容改过了，这次没发',
-      nodeInFlight: { reason: '上一次没等到结果，可能已经扣费', hint: '' },
+      nodeInFlight: { reason: '上一次没等到结果，可能扣费', hint: '' },
       previewBlocked: { hint: '这一次没发出去。等 3D-BOX 预演挂好再生成。' },
       // 升级前留下的批量确认（没记来源节点）：先落节点、再发请求之后它不能发——如实说没发出去，要他再确认一次。
       consentPredatesUpgrade: { reason: '升级后这批没有发出', hint: '这一镜是升级前确认的，按新的规则没能发出生成请求。在画布上重新生成它，再确认一次。' },
@@ -590,7 +594,7 @@ export const zhGenerationCommon = {
         queued: { reason: '这一镜已在制作流程中排队', hint: '请先等制作流程完成，或去任务中心查看进度。' },
         awaitingConfirmation: { reason: '这一镜在等待生成确认', hint: '请先完成制作流程的生成确认，再从画布生成。' },
         inFlight: { reason: '这一镜制作流程已经在生成了', hint: '请先等待当前制作任务完成，不要再次提交。' },
-        needsReconcile: { reason: '上一次没等到结果，可能已经扣费', hint: '' },
+        needsReconcile: { reason: '上一次没等到结果，可能扣费', hint: '' },
       },
       webMedia: {
         reason: '网页媒体下载失败',
@@ -866,7 +870,7 @@ export const zhGenerationCommon = {
     },
   },
   spend: {
-    resend: { title: { image: '再发一次这张图片？', video: '再发一次这段视频？', other: '再发一次？' }, unknown: '上一次没等到结果，可能已经扣费。\n再发一次可能会再扣一次钱。', unretrieved: '上一次已经提交，只是没取回来。先取消，再点「重新取回」就行。\n再发一次可能会再扣一次钱。', waiting: '上一次还没结束。\n再发一次可能会再扣一次钱。' },
+    resend: { title: { image: '再发一次这张图片？', video: '再发一次这段视频？', other: '再发一次？' }, unknown: '上一次没等到结果，可能扣费。\n再发一次可能会再扣一次钱。', unretrieved: '上一次已经提交，只是没取回来。先取消，再点「重新取回」就行。\n再发一次可能会再扣一次钱。', waiting: '上一次还没结束。\n再发一次可能会再扣一次钱。' },
     agentNotice: '经 AI 助手驱动 · 需你确认生成',
     madeWithProvider: '{{model}}（{{provider}}）',
     cardFailed: '确认卡没显示出来，这次没有生成。再点一次试试。',
@@ -965,6 +969,7 @@ export const zhGenerationCommon = {
     generationParameters: '生成参数',
     parameters: '参数',
     panel: '生成参数面板',
+    dropdownFallback: '{{from}} 已不可选，本次使用 {{to}}。',
     // 底栏「高级设置」：五类不常改的参数（种子、水印、输出格式、提交前内容审核、返回尾帧）住这里（2026-11-14 用户定稿）。
     advanced: '高级设置',
     // 名字旁 ⓘ 的说明：它是干什么的 + 什么时候会想动它（只给光看名字不知道干什么的那几个）。
@@ -1590,6 +1595,8 @@ export const zhGenerationCommon = {
   // 本机处理（剪辑……）被打断：关窗 / 切走项目时进程已经没了，重开项目时由载入收口把还在「进行中」的卡变成这句话 + 重试。
   localProcessing: {
     interrupted: '上次没做完就被打断了，原视频没动。',
+    importIncomplete: '没导进来',
+    replaceFile: '换一个文件',
   },
   videoTrim: {
     seconds: '{{value}}s',
@@ -1803,7 +1810,7 @@ export const zhGenerationCommon = {
       prop: '道具',
     },
     status: {
-      submissionUnknown: '提交结果不明，Nomi 已停止自动重试',
+      submissionUnknown: '没等到答复，可能扣费',
       outputRetrievalFailed: '已经生成，但结果没能取回',
       approvalRequired: '继续制作前需要你的确认',
       directionGate: '等你定创意方向',
@@ -1827,7 +1834,7 @@ export const zhGenerationCommon = {
       cancelled: '这次制作已取消',
     },
     description: {
-      submissionUnknown: '请求可能已经到达供应商；再次提交可能重复，后续任务已停在安全边界。',
+      submissionUnknown: '请先核对结果。',
       outputRetrievalFailed: '服务商已经做完，只是下载回项目这一步没成。再取一次只会重新下载，不会重新生成。',
       approvalRequired: '请核对当前制作范围；批准前不会继续调用模型。',
       directionGate: '方向定了才会拟分镜。这一步不调用模型。',
@@ -2037,12 +2044,15 @@ export const zhGenerationCommon = {
       shotsSummaryReminder: '共 {{total}} 镜 · {{reminder}} 镜有提醒',
       shotNo: '镜 {{index}}',
       shotPrice: '¥{{amount}}',
-      shotPriceUnknown: '处理信息待确认',
-      estimateTotal: '已选镜头汇总',
-      estimateTotalWithUnknown: '已选镜头汇总（另有 {{count}} 镜待确认）',
+      shotPriceUnknown: '价未知',
+      estimateTotal: '预估合计 {{amount}}',
+      estimateTotalWithUnknown_one: '预估合计 {{amount}}（另有 {{count}} 项价未知）',
+      estimateTotalWithUnknown_other: '预估合计 {{amount}}（另有 {{count}} 项价未知）',
+      estimateTotalUnknown_one: '预估合计 价未知（共 {{count}} 项）',
+      estimateTotalUnknown_other: '预估合计 价未知（共 {{count}} 项）',
       retryPromise: '个别镜头不满意，可单独重拍该镜。',
-      maxSpend: '单镜处理上限：{{amount}}',
-      maxSpendUnset: '单镜处理上限：未设置',
+      maxSpend: '整批上限 ≤{{amount}}',
+      maxSpendUnset: '最多花费：未设置',
       frozenLead: '确认后不可再改：',
       frozen: {
         shots: '镜头清单',
@@ -2172,7 +2182,7 @@ export const zhGenerationCommon = {
     resultSilent: '查结果等了 {{minutes}} 分钟没有回音，已停止等待。任务可能已在上游完成，可以重新拉取。',
     savingSilent: '存到本机 {{minutes}} 分钟没有完成，已停止等待。可以重新拉取结果。',
     stalledUncharged: '这一步 {{minutes}} 分钟没有任何进展，已停止等待。请求还没发给服务商，可以直接重试。',
-    stalledMaybeCharged: '提交后 {{minutes}} 分钟没有收到服务商回执，已停止等待。这次提交可能已被受理——重新生成前，请先到服务商后台核对。',
+    stalledMaybeCharged: '提交后 {{minutes}} 分钟没等到答复，可能扣费',
   },
   agentRuntime: {
     shotTitle: '镜头 {{index}}',
@@ -2581,6 +2591,7 @@ export const enGenerationCommon = {
       switchModel: { main: 'Switch model', alt: 'Switch model' },
       switchSameCapability: { main: 'Use {{model}}', alt: 'Use {{model}}' },
       modelAccess: { main: 'Check models', alt: 'Check models', main_apiKey: 'Add API key', alt_apiKey: 'Add API key', main_publish: 'Publish model', alt_publish: 'Publish model' },
+      topUp: { main: 'Top up', alt: 'Top up' },
       fixModelKind: { main: 'Set to {{kind}} and retry', alt: 'Set to {{kind}}' },
       openScript: { main: 'Open script', alt: 'Open script' },
       editReferences: { main: 'Edit references', alt: 'Edit references' },
@@ -2590,6 +2601,7 @@ export const enGenerationCommon = {
     },
     progress: {
       submitting: 'Submitting',
+      submittingElapsed: 'Submitting · {{seconds}}s',
       preview: 'Preview frame',
       previewStep: 'Preview frame · Step {{current}}/{{total}}',
       typicalDuration: 'Usually {{min}}–{{max}} minutes',
@@ -2597,10 +2609,12 @@ export const enGenerationCommon = {
       generating: 'Generating',
       generatingElapsed: 'Generating · {{seconds}}s elapsed',
       stillGenerating: 'Still generating · Taking longer than usual',
-      stillGeneratingElapsed: 'Taking longer than usual · {{minutes}} min elapsed · Still running in the background',
+      stillGeneratingSeconds: 'Taking longer than usual · {{seconds}}s, still running',
+      stillGeneratingElapsed: 'Taking longer than usual · {{minutes}} min, still running',
       finalizing: 'Saving to your computer',
       comfyQueuedAhead_one: 'Queued · 1 task ahead',
       comfyQueuedAhead_other: 'Queued · {{count}} tasks ahead',
+      promptChangedSinceApproval: 'Using the prompt before your edit',
     },
     import: {
       progress: 'Importing · {{percent}}% · {{size}}',
@@ -2732,7 +2746,7 @@ export const enGenerationCommon = {
         hint: 'Check your network settings, then try again.',
       },
       submissionUnknown: {
-        reason: 'The last request got no result and may have been charged.',
+        reason: 'No reply. You may have been charged.',
         hint: '',
       },
       apiKeyMissing: { reason: '{{subject}} isn’t connected', hint: 'Add the key in model access, then generate.', hint_resave: 'The saved key cannot be used. Enter it again in model access.' },
@@ -2782,7 +2796,7 @@ export const enGenerationCommon = {
       },
       localRefusal: { reason: 'This request was blocked locally', hint: 'This request was blocked locally. Resolve the current node state before generating again.' },
       storyboardContentChanged: 'This shot changed, so it was not submitted',
-      nodeInFlight: { reason: 'The last request got no result and may have been charged.', hint: '' },
+      nodeInFlight: { reason: 'No reply. You may have been charged.', hint: '' },
       previewBlocked: { hint: 'Nothing was sent. Generate again once the 3D-BOX preview is attached.' },
       consentPredatesUpgrade: { reason: 'This batch was not sent after the update', hint: 'This shot was confirmed before the update and could not be sent under the new rules. Generate it again on the canvas and confirm once more.' },
       shotClaimed: {
@@ -2790,7 +2804,7 @@ export const enGenerationCommon = {
         queued: { reason: 'This shot is queued in the production workflow', hint: 'Wait for production to finish, or check its progress in the task center.' },
         awaitingConfirmation: { reason: 'This shot is waiting for generation confirmation', hint: 'Confirm the production card before generating it from the canvas.' },
         inFlight: { reason: 'This shot is already being generated by production', hint: 'Wait for the current production task to finish instead of submitting it again.' },
-        needsReconcile: { reason: 'The last request got no result and may have been charged.', hint: '' },
+        needsReconcile: { reason: 'No reply. You may have been charged.', hint: '' },
       },
       webMedia: {
         reason: 'Web media download failed',
@@ -3057,7 +3071,7 @@ export const enGenerationCommon = {
     },
   },
   spend: {
-    resend: { title: { image: 'Send this image again?', video: 'Send this video again?', other: 'Send it again?' }, unknown: 'The last request got no result and may have been charged.\nSending it again may charge you again.', unretrieved: 'The last one was submitted but not retrieved. Cancel, then use "Retrieve again".\nSending it again may charge you again.', waiting: 'The last request has not finished.\nSending it again may charge you again.' },
+    resend: { title: { image: 'Send this image again?', video: 'Send this video again?', other: 'Send it again?' }, unknown: 'No reply. You may have been charged.\nSending it again may charge you again.', unretrieved: 'The last one was submitted but not retrieved. Cancel, then use "Retrieve again".\nSending it again may charge you again.', waiting: 'The last request has not finished.\nSending it again may charge you again.' },
     agentNotice: 'Started by an AI assistant · Your approval is required before generating',
     madeWithProvider: '{{model}} ({{provider}})',
     cardFailed: 'The confirmation card could not be shown, so nothing was generated. Try again.',
@@ -3150,6 +3164,7 @@ export const enGenerationCommon = {
     generationParameters: 'Generation parameters',
     parameters: 'Parameters',
     panel: 'Generation parameters panel',
+    dropdownFallback: '{{from}} is unavailable. This generation uses {{to}}.',
     advanced: 'Advanced settings',
     help: {
       seed: 'The same seed with the same prompt and settings gives nearly the same result. Fill it in to make small changes to a version you like; leave it empty for a random result each time.',
@@ -3748,6 +3763,8 @@ export const enGenerationCommon = {
   // 本机处理（剪辑……）被打断：关窗 / 切走项目时进程已经没了，重开项目时由载入收口把还在「进行中」的卡变成这句话 + 重试。
   localProcessing: {
     interrupted: 'Interrupted last time. Original untouched.',
+    importIncomplete: 'Import incomplete',
+    replaceFile: 'Replace file',
   },
   videoTrim: {
     seconds: '{{value}}s',
@@ -3961,7 +3978,7 @@ export const enGenerationCommon = {
       prop: 'Prop',
     },
     status: {
-      submissionUnknown: 'Submission result is unknown; Nomi stopped automatic retries',
+      submissionUnknown: 'No reply. You may have been charged.',
       outputRetrievalFailed: 'Generated, but the result could not be retrieved',
       approvalRequired: 'Your approval is required before production continues',
       directionGate: 'Waiting on your creative direction',
@@ -3985,7 +4002,7 @@ export const enGenerationCommon = {
       cancelled: 'This production was cancelled',
     },
     description: {
-      submissionUnknown: 'The request may have reached the provider. Retrying could submit it twice, so later work is paused at a safe boundary.',
+      submissionUnknown: 'Check the result first.',
       outputRetrievalFailed: 'The provider finished this shot; downloading it into your project failed. Retrieving again only downloads it once more — it does not generate again.',
       approvalRequired: 'Review the production scope. No model will run before approval.',
       directionGate: 'The storyboard is drafted only after the direction is set. This step calls no model.',
@@ -4194,12 +4211,15 @@ export const enGenerationCommon = {
       shotsSummaryReminder: '{{total}} shots · {{reminder}} with a warning',
       shotNo: 'Shot {{index}}',
       shotPrice: '¥{{amount}}',
-      shotPriceUnknown: 'Processing information pending',
-      estimateTotal: 'Selected shots',
-      estimateTotalWithUnknown: 'Selected shots ({{count}} still pending)',
+      shotPriceUnknown: 'No estimate',
+      estimateTotal: 'Est. total {{amount}}',
+      estimateTotalWithUnknown_one: 'Est. total {{amount}} (1 item without estimate)',
+      estimateTotalWithUnknown_other: 'Est. total {{amount}} ({{count}} items without estimate)',
+      estimateTotalUnknown_one: 'Est. total unavailable (1 item)',
+      estimateTotalUnknown_other: 'Est. total unavailable ({{count}} items)',
       retryPromise: 'Not happy with one shot? Re-film that shot on its own.',
-      maxSpend: 'Per-shot processing limit: {{amount}}',
-      maxSpendUnset: 'Per-shot processing limit: not set',
+      maxSpend: 'Batch limit ≤{{amount}}',
+      maxSpendUnset: 'Max spend: not set',
       frozenLead: 'Locked after you confirm: ',
       frozen: {
         shots: 'shot list',
@@ -4334,7 +4354,7 @@ export const enGenerationCommon = {
     stalledUncharged:
       'This step made no progress for {{minutes}} min, so Nomi stopped waiting. Nothing was sent to the provider; you can retry.',
     stalledMaybeCharged:
-      'No receipt from the provider {{minutes}} min after submitting, so Nomi stopped waiting. The submission may have been accepted. Check the provider dashboard before generating again.',
+      'No reply after {{minutes}} min. You may have been charged.',
   },
   agentRuntime: {
     shotTitle: 'Shot {{index}}',

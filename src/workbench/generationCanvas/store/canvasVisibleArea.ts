@@ -21,14 +21,16 @@ import { CANVAS_FOCUS_PADDING } from '../reactFlow/focusViewportRecovery'
  *     两种读法（2026-12-17）：落点、对焦、「适应」这类要准的一次性动作用 `readCanvasView()` 现量；每次 nodes 变化、
  *     每帧都会跑的热路径只许读 `lastCanvasView()`（上一次在屏量到的值，不碰 DOM，任何一次现量都会刷新它）。
  *     现量要 getBoundingClientRect，热路径里调它，nodes 每变一次就多一次 DOM 读；
- *   - 视口：`workbenchStore.categoryViewports[分类]`（按分类记忆，用户移动结束时写）。
+ *   - 视口：当前分类在屏时优先取 React Flow 实时视口（随 `CanvasView.viewport` 现量带入，不缓存在 `lastOnScreen`），
+ *     未挂载、隐藏或跨分类时退回 `workbenchStore.categoryViewports[分类]`（按分类记忆，用户移动结束时写）。
  * 画布从没挂载过（例如一直在「创作」页）时舞台尺寸是 0，没有「可见区」可言，返回 null 由调用方用它自己的布局。
  */
 type Size = { width: number; height: number }
 export type CanvasRect = { x: number; y: number; width: number; height: number }
 /** 舞台坐标系（左上角 = 舞台左上角）里的一块屏幕矩形。 */
 export type StageRect = { left: number; top: number; width: number; height: number }
-export type CanvasView = { stage: Size; free: StageRect; overlays?: readonly BottomDockRect[] }
+type CanvasLiveViewport = { categoryId: string; zoom: number; offset: { x: number; y: number } }
+export type CanvasView = { stage: Size; free: StageRect; overlays?: readonly BottomDockRect[]; viewport?: CanvasLiveViewport }
 
 let measure: (() => CanvasView) | null = null
 let lastOnScreen: CanvasView = { stage: { width: 0, height: 0 }, free: { left: 0, top: 0, width: 0, height: 0 } }
@@ -46,7 +48,11 @@ export function registerCanvasViewMeasure(fn: () => CanvasView): () => void {
  */
 export function readCanvasView(): CanvasView {
   const now = measure?.()
-  if (now && now.stage.width > 0 && now.stage.height > 0) lastOnScreen = { ...now, stage: { ...now.stage }, free: { ...now.free } }
+  if (now && now.stage.width > 0 && now.stage.height > 0) {
+    const { viewport, ...geometry } = now
+    lastOnScreen = { ...geometry, stage: { ...geometry.stage }, free: { ...geometry.free } }
+    return viewport ? { ...lastOnScreen, viewport } : lastOnScreen
+  }
   return lastOnScreen
 }
 
@@ -59,26 +65,35 @@ export function lastCanvasView(): CanvasView {
   return lastOnScreen
 }
 
-function viewportFor(categoryId: string): { zoom: number; offset: { x: number; y: number } } {
+function viewportFor(categoryId: string, view?: CanvasView): { zoom: number; offset: { x: number; y: number } } {
+  const live = view?.viewport
+  if (
+    live
+    && live.categoryId === categoryId
+    && Number.isFinite(live.zoom) && live.zoom > 0
+    && Number.isFinite(live.offset.x) && Number.isFinite(live.offset.y)
+  ) {
+    return { zoom: live.zoom, offset: live.offset }
+  }
   const stored = useWorkbenchStore.getState().categoryViewports[categoryId]
   return stored && Number.isFinite(stored.zoom) && stored.zoom > 0 ? stored : { zoom: 1, offset: { x: 0, y: 0 } }
 }
 
-function toCanvas(categoryId: string, screen: StageRect): CanvasRect {
-  const { zoom, offset } = viewportFor(categoryId)
+function toCanvas(categoryId: string, screen: StageRect, view?: CanvasView): CanvasRect {
+  const { zoom, offset } = viewportFor(categoryId, view)
   return { x: (screen.left - offset.x) / zoom, y: (screen.top - offset.y) / zoom, width: screen.width / zoom, height: screen.height / zoom }
 }
 
 /** 某分类此刻（或上次离开时）看得见且没被停靠条 / 浮层盖住的那块画布矩形（空地），画布坐标。舞台未知时 null。 */
 export function visibleCanvasRect(categoryId: string, view: CanvasView = readCanvasView()): CanvasRect | null {
   if (!(view.stage.width > 0 && view.stage.height > 0 && view.free.width > 0 && view.free.height > 0)) return null
-  return toCanvas(categoryId, view.free)
+  return toCanvas(categoryId, view.free, view)
 }
 
 /** 整个画布舞台在画布坐标系下的矩形（与 `useCanvasArrivalHint` 判「看得见」同一把尺）。 */
 export function stageCanvasRect(categoryId: string, view: CanvasView = readCanvasView()): CanvasRect | null {
   if (!(view.stage.width > 0 && view.stage.height > 0)) return null
-  return toCanvas(categoryId, { left: 0, top: 0, width: view.stage.width, height: view.stage.height })
+  return toCanvas(categoryId, { left: 0, top: 0, width: view.stage.width, height: view.stage.height }, view)
 }
 
 const intersects = (a: CanvasRect, b: CanvasRect, gap: number): boolean =>
@@ -101,7 +116,7 @@ export function placeBlockInVisibleArea(
   const original = items.map((item) => ({ x: item.x, y: item.y }))
   const area = visibleCanvasRect(categoryId, view)
   if (!area || items.length === 0) return original
-  const { zoom } = viewportFor(categoryId)
+  const { zoom } = viewportFor(categoryId, view)
   const overhang = items.map((item) => (item.kind ? composerHorizontalOverhang(item.kind, item.width, zoom) : 0))
   const left = Math.min(...items.map((item, index) => item.x - overhang[index]!))
   const top = Math.min(...items.map((item) => item.y))
@@ -119,9 +134,8 @@ export function placeBlockInVisibleArea(
 /**
  * 新东西的落点。横向：舞台宽 38%（与工具条新建一直以来的落点同一个比例），夹进「空地左右各扣掉居中生成框外伸」那一条
  * （与 `visibleInsertionBounds` 判整块在不在空地里同一条），两侧再留同竖向一样的边：
- *   x = max(条左沿 + 留边, min(比例落点, 条右沿 − 留边 − 节点宽))
- * 条只比节点宽一点、放不下两侧留边时左沿优先（同竖向顶沿优先）；落点还在条里，`resolveInsertionPosition` 先在空地里找空位那一趟
- * 会把整块挪回条内，生成框不会被留边挤进浮窗（单测「only just wider than the composer」守）。
+ *   x = max(条左沿 + 边, min(比例落点, 条右沿 − 边 − 节点宽))，边 = min(留边, max(0, (条宽 − 节点宽) / 2))
+ * 条只比节点宽一点、放不下两侧留边时左右边对称收窄（同竖向口径），落点直接稳在条内、不再被留边推出右沿。
  * 2026-12-17：以前横向只取舞台比例、不夹。浮窗被拉宽或挪到中间时，空地还放得下整块，比例落点却落在这一条外面，
  * 「先在空地里找空位」那一趟整趟被跳过，退回螺旋只比节点本体，生成框压进浮窗底下。
  * 竖向：「今天的比例落点」（舞台高 28%）
@@ -152,15 +166,16 @@ export function visibleInsertionPoints(categoryId: string, node: InsertionSizedN
 } | null {
   const area = visibleCanvasRect(categoryId, view)
   if (!area) return null
-  const { zoom, offset } = viewportFor(categoryId)
-  const stageRect = toCanvas(categoryId, { left: 0, top: 0, width: view.stage.width, height: view.stage.height })
+  const { zoom, offset } = viewportFor(categoryId, view)
+  const stageRect = toCanvas(categoryId, { left: 0, top: 0, width: view.stage.width, height: view.stage.height }, view)
   const proportional = { x: stageRect.x + stageRect.width * 0.38, y: stageRect.y + stageRect.height * 0.28 }
   const composer = node ? composerInitialFootprint(node.kind) : null
   const visual = node ? resolveNodeVisualSize(node) : { width: 0, height: 0 }
   const blockHeight = visual.height + (composer ? composer.gap + composer.height / zoom : 0)
   const pad = CANVAS_FOCUS_PADDING / zoom
-  const strip = (node ? visibleInsertionBounds(categoryId, node, visual, area).area : null) ?? area
-  const x = Math.max(strip.x + pad, Math.min(proportional.x, strip.x + strip.width - pad - visual.width))
+  const strip = (node ? visibleInsertionBounds(categoryId, node, visual, area, view).area : null) ?? area
+  const edgeX = Math.min(pad, Math.max(0, (strip.width - visual.width) / 2))
+  const x = Math.max(strip.x + edgeX, Math.min(proportional.x, strip.x + strip.width - edgeX - visual.width))
   const atHeight = (height: number) => {
     const edge = Math.min(pad, Math.max(0, (height - blockHeight) / 2))
     return { x, y: Math.max(area.y + edge, Math.min(proportional.y, area.y + height - edge - blockHeight)) }
@@ -192,24 +207,27 @@ export function visibleInsertionBounds(
   categoryId: string,
   node: InsertionSizedNode,
   baseSize: { width: number; height: number },
-  area: CanvasRect | null = visibleCanvasRect(categoryId),
+  area?: CanvasRect | null,
+  view?: CanvasView,
 ): { area: CanvasRect | null; areaSize: { width: number; height: number } } {
+  const resolvedView = view ?? (area === undefined ? readCanvasView() : undefined)
+  const resolvedArea = area === undefined ? visibleCanvasRect(categoryId, resolvedView) : area
   const composer = composerInitialFootprint(node.kind)
-  if (!composer) return { area, areaSize: baseSize }
+  if (!composer) return { area: resolvedArea, areaSize: baseSize }
   const visual = resolveNodeVisualSize(node)
-  const { zoom } = viewportFor(categoryId)
+  const { zoom } = viewportFor(categoryId, resolvedView)
   const pad = CANVAS_FOCUS_PADDING / zoom
   const overhangX = composerHorizontalOverhang(node.kind, visual.width, zoom)
-  const paddedArea = area && overhangX > 0 && area.width > overhangX * 2
-    ? { x: area.x + overhangX, y: area.y, width: area.width - overhangX * 2, height: area.height }
-    : area
+  const paddedArea = resolvedArea && overhangX > 0 && resolvedArea.width > overhangX * 2
+    ? { x: resolvedArea.x + overhangX, y: resolvedArea.y, width: resolvedArea.width - overhangX * 2, height: resolvedArea.height }
+    : resolvedArea
   return {
     area: paddedArea,
     areaSize: {
       width: Math.ceil(visual.width),
       // 整块（节点 + 刚建出的生成框 + 留边）比空地还高（矮窗口 1100×720 / 1280×800）时按「顶贴上沿、占满空地」算：
       // 竖向放不下是事实，不能让落位按「整块必须在空地里」把每个在屏位置都拒掉、把节点推出可见区（见 visibleInsertionPoint 同一口径）。
-      height: Math.min(Math.ceil(visual.height + composer.gap + composer.height / zoom + pad), area ? Math.floor(area.height - pad) : Infinity),
+      height: Math.min(Math.ceil(visual.height + composer.gap + composer.height / zoom + pad), resolvedArea ? Math.floor(resolvedArea.height - pad) : Infinity),
     },
   }
 }

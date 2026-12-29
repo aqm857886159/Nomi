@@ -14,10 +14,6 @@ import { readableToolName, readableToolSummary } from '../resident/residentToolD
 import { laneToolFailureDetail, laneToolFailureSummary } from '../lane/laneToolFailureText'
 import { projectV4Intervention, useDeleteTargetSummary } from './agentPanelV4Intervention'
 import type { ModelCatalogModelDto } from '../../api/modelCatalogApi'
-import {
-  hydrateModelCatalog,
-  notifyModelOptionsRefresh,
-} from '../../../config/modelCatalogCache'
 import { useCatalogStoreState } from '../../../config/useModelOptions'
 import { assertNever } from '../../../../electron/shared/contracts/remoteState'
 import { listWorkbenchSkills, type SkillListItemDto } from '../../api/skillApi'
@@ -130,7 +126,6 @@ export type AgentPanelV4Data = Readonly<{
   skills: readonly SkillListItemDto[]
   /** 技能 key → 界面上的名字（`skillLabelForKey`）。气泡、composer、恢复草稿行都读它，谁都不另存名字。 */
   skillLabel: (key: string) => string
-  reloadModels: () => void
   selectModel: (model: ModelCatalogModelDto) => void
 }>
 
@@ -225,11 +220,6 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     }
   }, [catalogReady, models, reconcileStoredPref])
 
-  const reloadModels = React.useCallback(() => {
-    notifyModelOptionsRefresh('all')
-    void hydrateModelCatalog({ force: true })
-  }, [])
-
   const reloadSkills = React.useCallback(() => {
     listWorkbenchSkills()
       .then(setSkills)
@@ -292,18 +282,19 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
   }, undoableToolCallId, timelineReceiptFacts(laneReceiptProposalIds(snapshot.active.parts), timelineStep?.metadata.receiptProposalId, t)) },
   [snapshot.active, skills, skillLabel, t, toolDisplayCache, undoableToolCallId, timelineStep, timelineHead, canvasMedia])
   useLogUnclassifiedProviderFailures(view.items)
+  const awaitingUser = Boolean(primaryPending || spend.pending || spend.slot)
   const flow = React.useMemo(() => {
     const items = [...view.items]
     const last = items.at(-1)
-    if (showsLaneWaitingRow(last, view, Boolean(primaryPending))) {
+    if (showsLaneWaitingRow(last, view, awaitingUser)) {
       // `streaming` = 用组件自带的秒表；固定的 identity 让「正在想」换成「正在重试」时还是同一行、秒数不归零。
       items.push({ kind: 'thinking', identity: 'lane-waiting', label: t('agentPanelV4.thinkingLabel'), meta: '', streaming: true, retry: view.retry })
     }
-    const next = collapseV4Flow(items, t, undefined, view.running)
+    const next = collapseV4Flow(items, t, undefined, view.running, awaitingUser)
     const shared = shareFlowItems(previousFlowRef.current, next)
     previousFlowRef.current = shared
     return shared
-  }, [view, primaryPending, t])
+  }, [view, awaitingUser, t])
   const [planState, setPlanState] = React.useState<{ forCallId: string | null; unchecked: ReadonlySet<string>; collapsed: boolean }>(
     { forCallId: null, unchecked: new Set(), collapsed: false },
   )
@@ -377,7 +368,6 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     thinking: snapshot.active.thinking,
     skills,
     skillLabel,
-    reloadModels,
     selectModel: (model) => {
       const value = encodeModelIdentity(model)
       setSelectedModelId(value)

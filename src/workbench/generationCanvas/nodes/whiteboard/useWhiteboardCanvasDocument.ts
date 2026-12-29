@@ -2,7 +2,7 @@ import { useCallback, useImperativeHandle, useLayoutEffect, useState, useRef, ty
 import type { CanvasDimensions } from './lib/canvas'
 import { getCanvasPointFromClient } from './lib/pointer'
 import { captureSceneTransforms, restoreSceneTransforms, type LeaferApp, type LeaferGroup, type SceneTransforms } from './whiteboardCanvasTypes'
-import { createViewportScreenshotFilename, exportViewportFileWithoutEditorOverlays, exportViewportWithoutEditorOverlays, getWhiteboardPreviewPixelRatio } from './whiteboardCanvasExport'
+import { createViewportScreenshotFilename, exportViewportFileWithoutEditorOverlays, getWhiteboardPreviewPixelRatio } from './whiteboardCanvasExport'
 import type { LeaferCanvasHandle } from './WhiteboardLeaferCanvas'
 import type { TextMeasure } from './whiteboardTextMetrics'
 
@@ -51,18 +51,6 @@ export function useWhiteboardCanvasDocument(
       flipSelection: (axis) => actionHandlesRef.current?.flipSelection(axis),
       groupSelection: () => actionHandlesRef.current?.groupSelection(),
       deleteSelection: () => actionHandlesRef.current?.deleteSelection() ?? false,
-      async captureViewport(filename = createViewportScreenshotFilename()) {
-        const app = appRef.current
-        if (!app) {
-          throw new Error(t('generationCommon.whiteboard.canvasNotReady'))
-        }
-
-        const result = await exportViewportWithoutEditorOverlays(app, filename)
-
-        if (result.error) {
-          throw result.error instanceof Error ? result.error : new Error(t('generationCommon.whiteboard.screenshotSaveFailed'))
-        }
-      },
       async captureViewportFile(filename = createViewportScreenshotFilename()) {
         const app = appRef.current
         if (!app) {
