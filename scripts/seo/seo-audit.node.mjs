@@ -90,6 +90,24 @@ test('runAudit records network failures and optional performance status', async 
   assert.equal(result.summary.failures, 0)
 })
 
+test('a clean checkout discovers live routes from one sitemap fetch and still checks missing public paths', async () => {
+  const requests = []
+  const result = await runAudit({
+    manifest: [], pageSpeedApiKey: '', lighthouse: false,
+    fetchImpl: async (url) => {
+      const route = new URL(url).pathname
+      requests.push(route)
+      if (route === '/sitemap.xml') return response(`<urlset><url><loc>${origin}/new-lesson</loc><lastmod>2026-11-30</lastmod></url></urlset>`)
+      if (route === '/robots.txt') return response(`User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`)
+      return response(pageHtml(url))
+    },
+  })
+  assert.equal(requests.filter((p) => p === '/sitemap.xml').length, 1)
+  assert.ok(requests.includes('/new-lesson'))
+  assert.ok(requests.includes('/'))
+  assert.ok(result.sitemap.failures.some((item) => item.rule === 'SITEMAP-MISSING-URL' && item.evidence === origin + '/'))
+})
+
 test('runAudit surfaces a configured PageSpeed API failure', async () => {
   const result = await runAudit({
     baseUrl: 'https://nomiaqm.com',
