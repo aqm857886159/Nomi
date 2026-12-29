@@ -62,9 +62,8 @@ export const zhTimelineEditor = {
   } },
   ruler: '时间刻度',
   dragPlayhead: '拖动播放头',
-  addNamed: '将「{{name}}」加入时间轴',
-  addToCut: '加入',
-  dragToTimeline: '点击预览，点「加入」接到片尾，或拖到轨道',
+  addNamed: '把「{{name}}」接到片尾',
+  dragToTimeline: '点击预览，点「+」接到片尾，或拖到轨道',
   addedToEnd: '已加入时间轴末尾',
   addedAtPosition: '已加入时间轴指定位置',
   adoption: {
@@ -297,9 +296,8 @@ export const enTimelineEditor = {
   } },
   ruler: 'Time ruler',
   dragPlayhead: 'Drag playhead',
-  addNamed: 'Add {{name}} to timeline',
-  addToCut: 'Add',
-  dragToTimeline: 'Click to preview, use Add to append, or drag onto a track',
+  addNamed: 'Add {{name}} to end of timeline',
+  dragToTimeline: 'Click to preview, use + to append, or drag onto a track',
   addedToEnd: 'Added to the end of the timeline',
   addedAtPosition: 'Added to the timeline where you dropped it',
   adoption: {

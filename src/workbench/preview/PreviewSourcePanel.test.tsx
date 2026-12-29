@@ -53,7 +53,23 @@ describe('片库', () => {
     expect(useWorkbenchStore.getState().selectedTimelineClipIds).toBe(before.selectedTimelineClipIds)
     await act(async () => preview!.querySelector('button')!.click())
     expect(document.activeElement).toBe(card)
-    expect(card.parentElement?.querySelector('button[data-add-to-timeline]')).toBeTruthy()
+    const addButton = card.parentElement?.querySelector<HTMLButtonElement>('button[data-add-to-timeline]')
+    expect(addButton).toBeTruthy()
+    // 平时不画「加入」字按钮；圆的「+」用 corner 档图标，悬停或聚焦才显，同时时长让开。
+    expect(addButton!.textContent?.trim()).toBe('')
+    expect(addButton!.className).toContain('rounded-full')
+    expect(addButton!.className).toContain('[&>svg]:size-[13px]')
+    expect(addButton!.className).toContain('opacity-0')
+    expect(addButton!.className).toContain('group-hover/shot:opacity-100')
+    expect(addButton!.className).toContain('group-focus-within/shot:opacity-100')
+    expect(addButton!.getAttribute('aria-label')).toBe(i18n.t('timelineEditor.addNamed', { name: '第 2 镜' }))
+    const duration = card.querySelector<HTMLElement>('[data-shot-duration]')
+    expect(duration?.className).toContain('group-hover/shot:opacity-0')
+    expect(duration?.className).toContain('group-focus-within/shot:opacity-0')
+    // 名字占满整行，不再给「加入」留右边空当。
+    const titleSpan = card.lastElementChild as HTMLElement
+    expect(titleSpan.className).toContain('truncate')
+    expect(titleSpan.className).not.toContain('pr-10')
   })
 
   it.each([1, 12, 40])('%i 镜全在，一镜一格', async (count) => {

@@ -29,29 +29,31 @@ import { fullClipName } from '../timeline/timelineClipFace'
 
 /**
  * 剪辑页左边的片库。两页：
- *  - 「镜头」= 画布上已出片的镜头，每张都按它自己的样子看全；点一下预览，点「加入」接到片尾，也能直接拖进时间轴。
+ *  - 「镜头」= 画布上已出片的镜头，每张都按它自己的样子看全；点一下预览，悬停或键盘走到时右下角出「+」接到片尾，也能直接拖进时间轴。
  *  - 「字幕」= 片子里的每一句字，点一句就跳过去并选中它。
  * 选别的素材（配乐、导入的）在最左边那一列的「素材」，这里不放第二份。
  */
 const CHIP = 'absolute h-[18px] rounded-field px-[5px] text-micro leading-[18px] tabular-nums bg-nomi-overlay-chip-strong text-nomi-media-ink'
 
-const ShotCard = React.memo(function ShotCard({ source, seconds, cell, on, onPreview }: {
+const ShotCard = React.memo(function ShotCard({ source, seconds, cell, on, revealAdd = false, onPreview }: {
   source: CanvasShotSource
   seconds: string
   cell: PreviewAspectRatio
   on: boolean
+  revealAdd?: boolean
   onPreview: ReturnType<typeof useAssetPreview>['open']
 }): JSX.Element {
   const { t } = useTranslation()
   const name = nodeDisplayName(source.label, useDisplayShotLabel(source.nodeId), t)
   const label = fullClipName(name) || source.label
   const ratio = previewRatioOf(cell)
-  // 竖格最窄 68px，加入单独占一行，别把四字镜头名截成一个字。
-  const narrow = ratio.width < ratio.height
   const hint = t('previewSource.shots.itemHint', { name: label })
   const nodeNow = () => useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === source.nodeId)
   return (
-    <div className={cn('relative min-w-0 snap-start scroll-mt-1', narrow && 'flex flex-col gap-1')}>
+    <div
+      className="group/shot relative min-w-0 snap-start scroll-mt-1"
+      data-reveal-add={revealAdd ? 'true' : undefined}
+    >
       <button
         type="button"
         draggable
@@ -71,21 +73,39 @@ const ShotCard = React.memo(function ShotCard({ source, seconds, cell, on, onPre
         }}
       >
         <span
-          className={cn('relative block overflow-hidden rounded-nomi-sm bg-nomi-ink-05 group-hover:brightness-95 group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-nomi-ink', on && 'shadow-[0_0_0_2px_var(--nomi-paper),0_0_0_4px_var(--nomi-ink)]')}
+          className={cn('relative block overflow-hidden rounded-nomi-sm bg-nomi-ink-05 group-hover/shot:brightness-95 group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-nomi-ink', on && 'shadow-[0_0_0_2px_var(--nomi-paper),0_0_0_4px_var(--nomi-ink)]')}
           style={{ aspectRatio: ratio.css }}
         >
           <ShotCover type={source.mediaType} url={source.url} thumbnailUrl={source.thumbnailUrl} fit={resolveClipFraming({ type: source.mediaType, sourceAspectRatio: source.ratio ?? undefined }, cell).fit} />
           {name.number ? <b className={cn(CHIP, 'left-[5px] top-[5px] font-semibold')}>{name.number}</b> : null}
           {source.versions > 1 ? <span className={cn(CHIP, 'right-[5px] top-[5px]')}>{t('previewSource.shots.versions', { count: source.versions })}</span> : null}
-          {seconds ? <span className={cn(CHIP, 'bottom-[5px] right-[5px]')}>{t('timelinePreview.seconds', { value: seconds })}</span> : null}
+          {seconds ? (
+            <span
+              data-shot-duration=""
+              className={cn(
+                CHIP,
+                'bottom-[5px] right-[5px] transition-opacity duration-nomi-fast',
+                'group-hover/shot:opacity-0 group-focus-within/shot:opacity-0 group-data-[reveal-add=true]/shot:opacity-0',
+              )}
+            >
+              {t('timelinePreview.seconds', { value: seconds })}
+            </span>
+          ) : null}
         </span>
-        <span className={cn('mt-1 text-caption text-nomi-ink-80', narrow ? 'line-clamp-2 break-words leading-[18px]' : 'block truncate pr-10 leading-6', on && 'font-semibold text-nomi-ink')}>{name.title || name.shot}</span>
+        <span className={cn('mt-1 block truncate text-caption leading-[18px] text-nomi-ink-80', on && 'font-semibold text-nomi-ink')}>{name.title || name.shot}</span>
       </button>
-      <AddToTimelineButton
-        className={narrow ? 'mt-auto w-full' : 'absolute bottom-0 right-0 w-9 px-0'}
-        name={label}
-        onAdd={() => { const node = nodeNow(); if (node) void addGenerationNodeToTimelineEnd(node) }}
-      />
+      <span className="pointer-events-none absolute inset-x-0 top-0" style={{ aspectRatio: ratio.css }}>
+        <AddToTimelineButton
+          className={cn(
+            'pointer-events-auto absolute bottom-[5px] right-[5px] z-[2]',
+            'opacity-0 transition-opacity duration-nomi-fast',
+            'group-hover/shot:opacity-100 group-focus-within/shot:opacity-100 focus-visible:opacity-100',
+            'group-data-[reveal-add=true]/shot:opacity-100',
+          )}
+          name={label}
+          onAdd={() => { const node = nodeNow(); if (node) void addGenerationNodeToTimelineEnd(node) }}
+        />
+      </span>
     </div>
   )
 })
@@ -101,7 +121,7 @@ function cellOf(sources: readonly CanvasShotSource[], film: PreviewAspectRatio):
 }
 
 /** 左栏「目录」抽屉在剪辑页也用这一格（协调裁决第 32 项）。 */
-export function ShotGrid(): JSX.Element {
+export function ShotGrid({ revealAddNodeId }: { revealAddNodeId?: string } = {}): JSX.Element {
   const { t } = useTranslation()
   // 镜头栏按 result/shotIndex 派生已出片镜头；无号镜头（参考卡/首帧图/非分镜产物）按真实
   // position.y/x 排序 → 必须读真节点，不能喂位置无关投影（S3 F1：投影冻结旧位置 → 拖动后
@@ -147,7 +167,7 @@ export function ShotGrid(): JSX.Element {
         {group.map((source) => {
           const frames = used.get(source.nodeId)
           return <ShotCard
-            key={source.nodeId} source={source} cell={cell} on={on === source.nodeId} onPreview={preview.open}
+            key={source.nodeId} source={source} cell={cell} on={on === source.nodeId} revealAdd={revealAddNodeId === source.nodeId} onPreview={preview.open}
             seconds={frames ? timelineSeconds(frames, fps) : source.seconds ? timelineSeconds(source.seconds, 1) : ''}
           />
         })}

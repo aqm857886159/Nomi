@@ -9,7 +9,7 @@ export const zhPreviewSource = {
   },
   shots: {
     emptyTitle: '还没有镜头',
-    itemHint: '{{name}} · 点击预览，点「加入」接到片尾，或拖到轨道',
+    itemHint: '{{name}} · 点击预览，点「+」接到片尾，或拖到轨道',
     versions_one: '{{count}} 版', versions_other: '{{count}} 版',
   },
   captions: {
@@ -33,7 +33,7 @@ export const enPreviewSource = {
   },
   shots: {
     emptyTitle: 'No shots yet',
-    itemHint: '{{name}} · Click to preview, use Add to append, or drag onto a track',
+    itemHint: '{{name}} · Click to preview, use + to append, or drag onto a track',
     versions_one: '{{count}} take', versions_other: '{{count}} takes',
   },
   captions: {

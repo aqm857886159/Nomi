@@ -307,6 +307,7 @@ export const AssetGridCell = React.memo(function AssetGridCell({
   onDragStartAsset,
   onPreview,
   onAddToTimeline,
+  revealAdd = false,
   onDelete,
 }: {
   asset: AssetRef
@@ -323,8 +324,10 @@ export const AssetGridCell = React.memo(function AssetGridCell({
   onDragStartAsset?: (asset: AssetRef, event: React.DragEvent<HTMLDivElement>) => void
   /** 双击放大预览（#52）；缺省则不响应双击。 */
   onPreview?: (asset: AssetRef) => void
-  /** 剪辑页点卡片预览，加入片尾另用一颗按钮。 */
+  /** 剪辑页点卡片预览，悬停或键盘走到时右下角出圆「+」接到片尾。 */
   onAddToTimeline?: (asset: AssetRef) => void
+  /** 设计实验室取景用：固定露出右下角「+」。 */
+  revealAdd?: boolean
   /** 结果级删除；只删这一张/这一段，不删除承载它的画布节点。 */
   onDelete?: (asset: AssetRef) => void
 }): JSX.Element {
@@ -432,13 +435,14 @@ export const AssetGridCell = React.memo(function AssetGridCell({
           <div
             {...interaction}
             className={cn(
-              'group relative mb-2.5 inline-block w-full overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper align-top',
+              'group relative inline-block w-full overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper align-top',
+              !onAddToTimeline && 'mb-2.5',
               'shadow-nomi-sm transition-[border-color,box-shadow,transform] duration-nomi-fast ease-nomi-fast',
               'hover:border-nomi-ink-20 hover:shadow-nomi-md',
               canDrag ? 'cursor-grab active:cursor-grabbing' : onPreview || selectable ? 'cursor-pointer' : 'cursor-default',
               selected && 'shadow-nomi-md',
             )}
-            style={{ breakInside: 'avoid' }}
+            style={onAddToTimeline ? undefined : { breakInside: 'avoid' }}
           >
             <div
               className={cn(
@@ -468,8 +472,8 @@ export const AssetGridCell = React.memo(function AssetGridCell({
               {check}
               {deleteButton}
             </div>
-            <div className="min-w-0 truncate px-1.5 py-1 text-micro text-nomi-ink-60" title={displayName}>
-              {captionLine}
+            <div className="flex h-6 min-w-0 items-center px-1.5 text-micro text-nomi-ink-60" title={displayName}>
+              <span className="min-w-0 flex-1 truncate">{captionLine}</span>
             </div>
           </div>
         ) : (
@@ -495,10 +499,19 @@ export const AssetGridCell = React.memo(function AssetGridCell({
   )
   if (!onAddToTimeline) return cell
   return (
-    <div className="relative inline-block w-full break-inside-avoid align-top">
+    <div
+      className={cn('group/asset relative inline-block w-full break-inside-avoid align-top', compact && 'mb-2.5')}
+      data-reveal-add={revealAdd ? 'true' : undefined}
+    >
       {cell}
       <AddToTimelineButton
-        className="absolute right-1 top-1 z-[2] shadow-nomi-sm"
+        className={cn(
+          'absolute right-[6px] z-[2]',
+          compact ? 'bottom-[30px]' : 'bottom-[28px]',
+          'opacity-0 transition-opacity duration-nomi-fast',
+          'group-hover/asset:opacity-100 group-focus-within/asset:opacity-100 focus-visible:opacity-100',
+          'group-data-[reveal-add=true]/asset:opacity-100',
+        )}
         name={displayName}
         onAdd={() => onAddToTimeline(asset)}
       />

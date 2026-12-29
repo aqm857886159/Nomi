@@ -4,6 +4,9 @@ import React, { act, type JSX } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
+import unbalancedText from '../../../design/unbalancedText.json'
+import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
+import { zhAgentResident } from '../../../i18n/locales/agentResident'
 import { createTimelineHistory } from '../../history/historyMiddleware'
 import { loadTimeline } from '../../timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -117,7 +120,8 @@ describe('剪辑页右边那张卡', () => {
     // 做完的过程、改了哪几处的那一行都不在这里重说。
     expect(said()).not.toContain('用了 2 个工具')
     expect(said()).not.toContain('收紧 1.00 秒')
-    expect(said().endsWith('撤销这 2 处')).toBe(true)
+    expect(one('[data-v4-changes-undo]')?.textContent).toBe(i18n.t('agentPanelV4.undoChanges', { count: 2 }))
+    expect(one('[data-v4-changes-details-toggle]')?.textContent).toBe(zhAgentPanelV4.viewChanges)
     await act(async () => one('[data-v4-changes-undo]')!.click())
     expect(undone).toHaveBeenCalledWith('call-1')
   })
@@ -211,7 +215,7 @@ describe('剪辑页右边那张卡', () => {
     expect(one('[data-v4-last-exchange]')).toBeNull()
     surface = 'preview'
     await draw()
-    expect(said().endsWith('撤销这 2 处')).toBe(true)
+    expect(one('[data-v4-changes-undo]')?.textContent).toBe(i18n.t('agentPanelV4.undoChanges', { count: 2 }))
   })
 
   it('打开历史版本：打开前说的不露，开着时说的照样露；回到那一段，刚改的几处还能撤', async () => {
@@ -231,7 +235,7 @@ describe('剪辑页右边那张卡', () => {
     await versions(true)
     expect(one('[data-v4-last-exchange]')).toBeNull()
     await select('a')
-    expect(said().endsWith('撤销这 2 处')).toBe(true)
+    expect(one('[data-v4-changes-undo]')?.textContent).toBe(i18n.t('agentPanelV4.undoChanges', { count: 2 }))
   })
 
   it('打开项目还没说过话：属性下面不翻出旧话', async () => {
@@ -247,5 +251,103 @@ describe('剪辑页右边那张卡', () => {
     await draw([FLOW[2]!, { kind: 'tool', receipt: { ...receipt, changes: undefined, summary: '只拉了 0.50 秒：碰到「回望」了' } } as V4FlowItem])
     expect(said()).toContain('碰到「回望」了')
     expect(one('[data-v4-changes-undo]')).toBeNull()
+  })
+
+  it('剪辑页完整对话（图 07）：人话下面只出撤销和看改了哪，点开才见正常换行清单，不出现工具过程与调整时间线', async () => {
+    const receiptFlow: V4FlowItem[] = [
+      { kind: 'user', text: '短一秒，声音小一半' },
+      { kind: 'process', label: i18n.t('agentPanelV4.processSummary', { count: 3 }), segments: [] },
+      {
+        kind: 'tool',
+        receipt: {
+          action: 'timeline',
+          label: zhAgentResident.toolTimelineWrite,
+          status: 'output-available',
+          toolCallId: 'call-chat',
+          ownRow: true,
+          changes: 2,
+          undoable: true,
+          jumpable: true,
+          expanded: true,
+          output: '- 「镜 09」结尾收紧 1.00 秒\n- 「镜 09」音量 -6 dB',
+        },
+      },
+      { kind: 'assistant', text: '结尾剪掉 1 秒，雨声压低了些。', status: 'complete' },
+    ]
+    await draw(receiptFlow)
+    const chat = one('[data-v4-flow]')!
+    expect(chat.textContent).toContain('结尾剪掉 1 秒，雨声压低了些。')
+    expect(chat.textContent).not.toContain(i18n.t('agentPanelV4.processSummary', { count: 3 }))
+    expect(chat.textContent).not.toContain(zhAgentResident.toolTimelineWrite)
+    expect(chat.textContent).not.toContain('收紧 1.00 秒')
+    const undoBtn = chat.querySelector<HTMLButtonElement>('[data-v4-changes-undo]')!
+    const toggle = chat.querySelector<HTMLButtonElement>('[data-v4-changes-details-toggle]')!
+    expect(undoBtn.textContent).toBe(i18n.t('agentPanelV4.undoChanges', { count: 2 }))
+    expect(toggle.textContent).toBe(zhAgentPanelV4.viewChanges)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(chat.querySelector('[data-v4-changes-list]')).toBeNull()
+    // 撤销排在助手人话后面。
+    const reply = chat.querySelector('[data-v4-block="assistant"]')!
+    expect(reply.compareDocumentPosition(undoBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    await act(async () => toggle.click())
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    const list = chat.querySelector('[data-v4-changes-list]')!
+    expect(list.textContent).toContain('收紧 1.00 秒')
+    expect(list.textContent).toContain('音量 -6 dB')
+    // 清单命中不平衡文字真源，按正常宽度换行，不被 text-wrap: balance 半行折断。
+    expect(unbalancedText.selector).toContain('[data-v4-panel="true"] li')
+    expect(unbalancedText.selector).toContain('[data-v4-changes-list="true"]')
+
+    await act(async () => undoBtn.click())
+    expect(undone).toHaveBeenCalledWith('call-chat')
+
+    // 撤回以后这一行换成已撤销，不再有撤销按钮。
+    const undoneFlow = receiptFlow.map((item) => item.kind === 'tool'
+      ? { ...item, receipt: { ...item.receipt, undoable: false, undone: true, trailing: zhAgentPanelV4.receiptUndone } }
+      : item)
+    await draw(undoneFlow)
+    expect(chat.querySelector('[data-v4-changes-undo]')).toBeNull()
+    expect(chat.querySelector('[data-v4-changes-undone]')?.textContent).toBe(zhAgentPanelV4.receiptUndone)
+
+    // 写作页与画布页照旧保留原有收据行。
+    surface = 'generation'
+    await draw(receiptFlow)
+    const canvasChat = one('[data-v4-flow]')!
+    expect(canvasChat.querySelector('[data-v4-block="tool"]')?.textContent).toContain(zhAgentResident.toolTimelineWrite)
+    expect(canvasChat.querySelector('[data-v4-changes-undo]')).toBeNull()
+  })
+
+  it('剪辑页没做成：包在过程里的失败直接摊开看得见，不印过程行与调整时间线', async () => {
+    const failedFlow: V4FlowItem[] = [
+      { kind: 'user', text: '把这镜挪到最前面' },
+      {
+        kind: 'process',
+        label: i18n.t('agentPanelV4.processSummary', { count: 2 }),
+        failed: i18n.t('agentPanelV4.processFailed', { name: zhAgentResident.toolTimelineWrite }),
+        segments: [],
+        details: [
+          {
+            index: 1,
+            item: {
+              kind: 'tool-failed',
+              count: 1,
+              receipt: {
+                action: 'timeline',
+                label: zhAgentResident.toolTimelineWrite,
+                status: 'output-error',
+                summary: zhAgentPanelV4.capErrMoveOverlapSummary,
+                failure: { code: 'move_overlap', recoveryAction: 'refresh-state', targetSurface: 'preview' },
+              },
+            },
+          },
+        ],
+      },
+    ]
+    await draw(failedFlow)
+    const chat = one('[data-v4-flow]')!
+    expect(chat.querySelector('[data-v4-block="process"]')).toBeNull()
+    expect(chat.textContent).not.toContain(zhAgentResident.toolTimelineWrite)
+    expect(chat.querySelector('[data-v4-tool-failed="true"]')?.textContent).toContain(zhAgentPanelV4.capErrMoveOverlapSummary)
   })
 })
