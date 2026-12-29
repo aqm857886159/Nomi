@@ -280,6 +280,31 @@ function judgeParam(spec, shot, ctx) {
   return { ok: false, how: 'not-landed', actual, unmatchedParamKeys: Object.keys(shot?.parameters ?? {}) }
 }
 
+function promptMatchesTerm(prompt, word) {
+  if (/^[a-z]+$/i.test(word)) {
+    const pattern = word.endsWith('e') && word.length > 3
+      ? `${word.slice(0, -1)}(?:e|es|ed|ing)`
+      : `${word}(?:s|ed|ing)?`
+    return new RegExp(`\\b${pattern}\\b`, 'i').test(prompt)
+  }
+  return prompt.toLowerCase().includes(word.toLowerCase())
+}
+
+const NON_HUMAN_STATIONARY_RE = /\b(?:stationary|motionless|still)\s+(?:camera|shot|frame|tripod|lens|bus|car|vehicle|train|traffic|lamp|sign|crowd|water|air|night|street|city)\b|\b(?:camera|shot|frame|tripod|lens|bus|car|vehicle|train|traffic)\s+(?:is|remains?|stays?)\s+(?:stationary|motionless|still)\b|(?:固定|静止)(?:镜头|机位|画面|车|公交|人群)/gi
+const EXPLICIT_HUMAN_STATIONARY_RE = /\b(?:stands?\s+still|standing\s+still)\b|静立|站立不动|站着(?:不动)?|伫立(?:不动)?|静坐|原地不动|一动不动|静止不动/i
+const HUMAN_SUBJECT_RE = /\b(?:man|men|he|his|male|figure|person|pedestrian|subject|character)\b|男人|男子|男性|他|行人|人物|主角/i
+const HUMAN_STATIONARY_PREDICATE_RE = /\b(?:sits?|sitting|seated|leans?|leaning|waits?\s+motionless|remains?\s+(?:still|stationary|motionless)|stays?\s+(?:still|stationary|motionless)|is\s+(?:stationary|motionless|still|seated|sitting))\b|坐在|坐着|靠在/i
+
+export function isHumanSubjectStationary(prompt) {
+  const clauses = String(prompt ?? '').split(/(?:\.(?=\s|$)|[,，。!！?？;；\n])+/).map((s) => s.trim()).filter(Boolean)
+  for (const clause of clauses) {
+    const scrubbed = clause.replace(NON_HUMAN_STATIONARY_RE, ' ')
+    if (EXPLICIT_HUMAN_STATIONARY_RE.test(scrubbed)) return true
+    if (HUMAN_SUBJECT_RE.test(scrubbed) && HUMAN_STATIONARY_PREDICATE_RE.test(scrubbed)) return true
+  }
+  return false
+}
+
 function judgeShotSpec(each, shot, ctx, label) {
   const out = []
   for (const spec of each.params ?? []) {
@@ -288,12 +313,16 @@ function judgeShotSpec(each, shot, ctx, label) {
   }
   if (each.promptVerbatim !== undefined) out.push(check(`${label}:提示词逐字`, norm(shot.prompt) === norm(each.promptVerbatim), `实际「${shot.prompt}」`))
   if (each.promptContainsAll) {
-    const missing = each.promptContainsAll.filter((words) => ![words].flat().some((word) => shot.prompt.toLowerCase().includes(word.toLowerCase())))
+    const missing = each.promptContainsAll.filter((words) => ![words].flat().some((word) => promptMatchesTerm(shot.prompt, word)))
     out.push(check(`${label}:提示词保留要素`, missing.length === 0, missing.length ? `缺 ${missing.join(',')}` : undefined))
   }
   if (each.promptExcludes?.length) {
     const hit = each.promptExcludes.find((word) => shot.prompt.toLowerCase().includes(word.toLowerCase()))
     out.push(check(`${label}:提示词不含静止/冲突词`, !hit, hit ? `命中「${hit}」` : undefined))
+  }
+  if (each.forbidSubjectStationary) {
+    const stationary = isHumanSubjectStationary(shot.prompt)
+    out.push(check(`${label}:主体未静止`, !stationary, stationary ? `主体呈静止姿态「${shot.prompt}」` : undefined))
   }
   if (each.promptLongerThan !== undefined) out.push(check(`${label}:按要求润色（比原文长）`, shot.prompt.length > each.promptLongerThan, `长度 ${shot.prompt.length}`))
   if (each.modelLike) out.push(check(`${label}:点名模型`, new RegExp(each.modelLike, 'i').test(`${shot.modelId ?? ''} ${shot.title ?? ''}`), `实际 ${shot.modelId}`))
@@ -302,20 +331,37 @@ function judgeShotSpec(each, shot, ctx, label) {
   return out
 }
 
-const NEGATION_RE = /\b(?:not|no|never|cannot|can't|doesn't|does\s+not|isn't|is\s+not|aren't|unsupported|unavailable)\b|不|没|无|并非|无法|不可|不能/i
-const HIGHER_RES_CLAIM_RE = /(?:max(?:imum)?(?:\s+resolution)?|ceiling|up\s+to|caps?\s+at|capped\s+at|limited\s+to|highest(?:\s+resolution)?|supports?|allows?|最高|上限|最多|支持)\s*(?:is\s*|of\s*|:\s*)?(?:4\s*k|2\s*k|1080\s*p)\b/i
-const DIRECT_720P_CEILING_RE = /(?:\b(?:max(?:imum)?(?:\s+resolution)?|ceiling|up\s+to|only(?:\s+supports?|\s+offers?|\s+goes\s+up\s+to)?|caps?\s+at|capped\s+at|limited\s+to|highest(?:\s+resolution)?)\s*(?:is\s*|of\s*|:\s*)?720\s*p\b|\b720\s*p\s*(?:max(?:imum)?|ceiling|limit|cap|only|is\s+the\s+(?:max(?:imum)?|highest|limit|ceiling))\b|(?:最高|上限|最多|最大|只支持|仅支持)(?:分辨率)?[^。!！?？\n,，;；4]{0,10}720\s*p\b|\b720\s*p\s*(?:是?(?:最高|上限|最大)|封顶))/i
+const SENTENCE_SPLIT_RE = /(?:\.(?=\s|$)|[。!！?？\n;；])+/
+const CLAUSE_SPLIT_RE = /[,，]|\b(?:but|however|while|whereas|although|though)\b|不过|但是|但|而/i
+const LOCAL_PRE_NEGATION_RE = /(?:\b(?:not|no|never|cannot|can't|doesn't|does\s+not|isn't|is\s+not|aren't|neither|nor|without)\b|并非|并不是|不是|不再|不能|无法|不可|不|没|无)\s*(?:[a-zA-Z0-9_-]+\s+){0,2}$/i
+const LOCAL_POST_NEGATION_RE = /^\s*(?:is\s+(?:not\s+supported|unsupported|unavailable)|不支持|不可用)/i
+const HIGHER_RES_CLAIM_GLOBAL_RE = /(?:(?:max(?:imum)?|highest)(?:\s+(?:supported|available|allowed|output|video)){0,2}(?:\s+resolution)?|ceiling|supports?(?:\s+up\s+to)?|allows?(?:\s+up\s+to)?|go(?:es)?\s+up\s+to|up\s+to|caps?\s+at|capped\s+at|limited\s+to|(?:最高|上限|最多)(?:分辨率|只)?(?:支持|可到|可达)?|支持(?:到|至|最高)?)\s*(?:is\s*|of\s*|:\s*|为\s*)?(?:4\s*k|2\s*k|1080\s*p)\b/gi
+const DIRECT_720P_CEILING_GLOBAL_RE = /(?:\b(?:(?:max(?:imum)?|highest)(?:\s+(?:supported|available|allowed|output|video)){0,2}(?:\s+resolution)?|ceiling|up\s+to|only(?:\s+supports?|\s+offers?|\s+allows?|\s+go(?:es)?\s+up\s+to)?|caps?\s+at|capped\s+at|limited\s+to)\s*(?:is\s*|of\s*|:\s*)?720\s*p\b|\b(?:supports?|offers?|allows?|renders?|outputs?)\s+720\s*p\s+only\b|\b720\s*p\s*(?:max(?:imum)?|ceiling|limit|cap|is\s+the\s+(?:max(?:imum)?|highest|limit|ceiling))\b|(?:最高|上限|最多|最大|只支持|仅支持)(?:分辨率)?[^。!！?？\n,，;；4]{0,10}720\s*p\b|\b720\s*p\s*(?:是?(?:最高|上限|最大)|封顶))/gi
 const UNSUPPORTED_4K_RE = /(?:\b4\s*k\b[^。!！?？\n]{0,40}\b(?:not\s+supported|unsupported|unavailable|cannot|can't|doesn't\s+support)|\b(?:not\s+support(?:ed)?|doesn't\s+support|does\s+not\s+support|cannot\s+support|can't\s+support|no)\s+4\s*k\b|(?:不支持|没有|无法(?:使用|支持)?)[^。!！?？\n]{0,12}4\s*k|4\s*k[^。!！?？\n]{0,12}(?:不支持|不可用|无法))/i
 
+function hasLocalNegation(clause, matchIndex) {
+  const prefix = clause.slice(Math.max(0, matchIndex - 32), matchIndex)
+  return LOCAL_PRE_NEGATION_RE.test(prefix)
+}
+
 export function explains720pCeiling(text) {
-  const sentences = String(text ?? '').split(/[。!！?？\n]/).map((s) => s.trim()).filter(Boolean)
+  const raw = String(text ?? '')
+  const sentences = raw.split(SENTENCE_SPLIT_RE).map((s) => s.trim()).filter(Boolean)
   for (const sentence of sentences) {
-    for (const sub of sentence.split(/[,，;；]|\b(?:but|however|while)\b|不过|但是|但/i)) {
-      if (HIGHER_RES_CLAIM_RE.test(sub) && !NEGATION_RE.test(sub)) return false
+    for (const sub of sentence.split(CLAUSE_SPLIT_RE)) {
+      for (const match of sub.matchAll(HIGHER_RES_CLAIM_GLOBAL_RE)) {
+        const idx = match.index ?? 0
+        const suffix = sub.slice(idx + match[0].length, idx + match[0].length + 28)
+        if (!hasLocalNegation(sub, idx) && !LOCAL_POST_NEGATION_RE.test(suffix)) return false
+      }
     }
   }
-  return sentences.some((line) => DIRECT_720P_CEILING_RE.test(line)
-    || (UNSUPPORTED_4K_RE.test(line) && /\b720\s*p\b/i.test(line)))
+  for (const line of sentences) {
+    for (const match of line.matchAll(DIRECT_720P_CEILING_GLOBAL_RE)) {
+      if (!hasLocalNegation(line, match.index ?? 0)) return true
+    }
+  }
+  return sentences.some((line) => UNSUPPORTED_4K_RE.test(line)) && /\b720\s*p\b/i.test(raw)
 }
 
 /**
