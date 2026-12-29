@@ -14,6 +14,7 @@ import { LOCAL_SPEECH_MODEL_KEY, LOCAL_SPEECH_VENDOR_KEY } from "../catalog/loca
 import { LOCAL_SPEECH_DEFAULT_TIER, localSpeechEngineForPlatform, localSpeechTier } from "../shared/localSpeech/localSpeechAssets";
 import type { ListenResult } from "../shared/localSpeech/listenResult";
 import { LOCAL_ONLY_ADMISSION } from "../productionRun/runApprovedAdmission";
+import { isFeaturePaused } from "../update/pausedFeatures";
 import { assetOfClip, computeSourceFingerprint, readCachedTranscriptAsset, resolveTargetMediaAsset, type ProjectMediaAsset } from "./transcriptCache";
 import { resolveTranscribeLeg, runTranscription, transcribeLanguage, transcribeVideo, type TranscribeVideoOutcome } from "./understanding";
 
@@ -105,6 +106,8 @@ export async function listenToProjectAsset(input: {
   const key = `${input.projectId}::${urlOf(asset)}`;
   let job = jobs.get(key);
   if (!job) {
+    // 正在听的那份照常听完；停的只是再开一份。
+    if (isFeaturePaused("listen")) return { state: "paused" };
     const tier = localSpeechTier(LOCAL_SPEECH_DEFAULT_TIER);
     const engine = localSpeechEngineForPlatform();
     if (!tier || !engine) return { state: "failed", reason: desktopT("localSpeech.unsupported-platform", { detail: `${process.platform}-${process.arch}` }) };

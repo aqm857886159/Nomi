@@ -8,13 +8,13 @@
       "maxBytes": 20191
     },
     "docs/engineering-rules.md": {
-      "maxBytes": 31500
+      "maxBytes": 16000
     },
     "docs/engineering/agent-orchestration-playbook.md": {
-      "maxBytes": 26900
+      "maxBytes": 5000
     },
     "docs/engineering/delivery-and-review.md": {
-      "maxBytes": 14000
+      "maxBytes": 13100
     },
     "docs/engineering/design-card.md": {
       "maxBytes": 1800
@@ -23,7 +23,7 @@
       "maxBytes": 15500
     },
     "docs/engineering/execution-modes.md": {
-      "maxBytes": 6100
+      "maxBytes": 4900
     },
     "docs/engineering/codex/rules.md": {
       "maxBytes": 10047
@@ -38,7 +38,7 @@
       "maxBytes": 2700
     },
     ".agents/skills/root-cause-remediation/SKILL.md": {
-      "maxBytes": 2800
+      "maxBytes": 2550
     },
     ".agents/skills/verify-nomi/SKILL.md": {
       "maxBytes": 7821

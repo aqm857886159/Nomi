@@ -12,6 +12,8 @@ import { jobAwaitsHuman } from "../shared/productionShotPhase";
 import { REWORKABLE_JOB_STATUSES } from "./prepareProductionGenerationAuthorization";
 import { stableAuthorizationJson } from "./productionGenerationAuthorization";
 import type { ProductionRun } from "./productionRunTypes";
+import { candidatesOnNextOffer } from "./productionGenerationPresentationEdits";
+import { refusePausedCandidate } from "../catalog/pausedModelRefusal";
 import type { ProductionRunService } from "./productionRunService";
 import { resolveGenerationPatchTarget } from "./productionGenerationPlanEdits";
 import { spendAuthorizationGates } from "../shared/productionSpendAuthority";
@@ -309,6 +311,8 @@ export function createProductionGenerationOperationStore(
         if (!remaining.length) throw new GenerationScopeRefusal("No undecided card still belongs to this plan. Check the current cards.");
         requested = remaining;
       }
+      // 要摆的镜里有停住的模型就不摆：那张卡点了也发不出去。
+      candidatesOnNextOffer(run, requested, now).forEach(refusePausedCandidate);
       const revision = run.revision;
       const result = await owner.command(projectId, operationId, {
         commandId: `generation.present:${operationId}:${revision}`,

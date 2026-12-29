@@ -72,6 +72,8 @@ function statusReasonFor(vendorName: string, availability: ModelAvailability, lo
       return desktopT("catalog.vendorDisabled", { vendorName }, locale);
     case "model_disabled":
       return desktopT("catalog.modelDisabled", { vendorName }, locale);
+    case "model_paused":
+      return desktopT("catalog.modelPaused", {}, locale);
     case "credential_locked":
       return desktopT("catalog.keyLocked", { vendorName }, locale);
     case "credential_needs_resave":

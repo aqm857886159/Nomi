@@ -1,6 +1,12 @@
 // 测试抄文案门岗的自测：先证明会红，再证明不误报，再证明棘轮只减不增。
 import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { require as tsxRequire } from 'tsx/cjs/api'
+import { makeTempDir } from './_test-temp.mjs'
 import { buildCopyIndex, isSentence, regressionsAgainst, scanMachineJargon, scanSource, tightenBaseline } from './check-test-copy-literals.mjs'
 
 const index = buildCopyIndex([
@@ -93,4 +99,23 @@ test('机器术语门岗不误报：面向创作者的正常人话全部放行',
     }],
   ]
   assert.deepEqual(scanMachineJargon(clean), [])
+})
+
+test('提交那一刻就红：这次提交的测试抄了词典里的一句，钩子点名；没提交的不管', () => {
+  const { resources } = tsxRequire('../src/i18n/resources.ts', import.meta.url)
+  const [sentence] = [...buildCopyIndex([['', resources['zh-CN'].translation]]).keys()].filter((text) => /^\p{Script=Han}+$/u.test(text))
+  const cwd = makeTempDir('nomi-copy-hook-')
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')))
+  const git = (...args) => execFileSync('git', args, { cwd, env })
+  const write = (rel, text) => { fs.mkdirSync(path.join(cwd, path.dirname(rel)), { recursive: true }); fs.writeFileSync(path.join(cwd, rel), text) }
+  const commit = () => spawnSync(process.execPath, [fileURLToPath(new URL('./git-hook.mjs', import.meta.url)), 'pre-commit'], { cwd, env, encoding: 'utf8' })
+  git('init', '-q')
+  write('src/copied.test.ts', `expect(label).toBe('${sentence}')\n`)
+  write('src/clean.test.ts', "expect(label).toBe(uiText('zh-CN', 'project.saved'))\n")
+  git('add', 'src/clean.test.ts')
+  assert.equal(commit().status, 0)
+  git('add', 'src/copied.test.ts')
+  const red = commit()
+  assert.equal(red.status, 1)
+  assert.match(red.stdout + red.stderr, /src\/copied\.test\.ts/)
 })

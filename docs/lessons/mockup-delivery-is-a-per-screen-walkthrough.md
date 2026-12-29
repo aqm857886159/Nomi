@@ -13,4 +13,4 @@
 - 走读文档随定稿一起落仓，编排者拿它转述给用户；后续一致性合同从它推导承诺，别另起一份口径。
 - 自检即 D6：拍板人读完能不能复述「为什么」和「我在纠结什么」——不能就重写。
 
-**出处**：`docs/design/2026-09-02-agent-ui-v3-walkthrough.md`（首个走读实例，随 `docs/design/2026-09-01-agent-ui-final-redesign.md` v3 定稿生效）；功能合同从走读推导见 `docs/design/2026-09-02-agent-ui-functional-conformance-testspec.md` §1 列说明。相关：[讲方向必须说人话](d6-proposal-jargon-must-be-explained.md)。
+**相关**：[讲方向必须说人话](d6-proposal-jargon-must-be-explained.md)。

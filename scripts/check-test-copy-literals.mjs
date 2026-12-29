@@ -12,10 +12,12 @@
 //
 // 按棘轮跑：存量按文件计数进基线，只减不增；新文件、或某个文件变多就红。describe / it / test 的标题不算。
 // 允许清单只给词表测试本身（它们要拿真实说法验词表会红）。
+//
+// 提交钩子也跑它，只看这次暂存的测试文件（没有就当场返回，有也只多一秒）：以前要等到推送才红，每次多跑一轮推送检查。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { trackedFiles } from './lib/gitPaths.mjs'
+import { gitPaths, trackedFiles } from './lib/gitPaths.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const BASELINE_FILE = path.join(repoRoot, 'scripts', 'test-copy-literals-baseline.json')
@@ -36,11 +38,14 @@ export const FIX_HINT = [
 const TEST_FILE = /\.(?:test|spec|node-test)\.[cm]?[jt]sx?$/
 const UNDER_TESTS = /^tests\/.*\.(?:[cm]?[jt]sx?|json)$/
 
-/** 测试 / 走查 / 冒烟文件（相对仓库根、正斜杠）。 */
-export function collectTestFiles(root = repoRoot) {
-  return trackedFiles({ cwd: root, roots: ['src', 'electron', 'scripts', 'tests', 'evals', 'packages'] })
-    .filter((rel) => TEST_FILE.test(rel) || UNDER_TESTS.test(rel))
-    .sort()
+const ROOTS = ['src', 'electron', 'scripts', 'tests', 'evals', 'packages']
+
+/** 测试 / 走查 / 冒烟文件（相对仓库根、正斜杠）；`staged` 只要这次暂存的。 */
+export function collectTestFiles(root = repoRoot, { staged = false } = {}) {
+  const files = staged
+    ? gitPaths(['diff', '--cached', '--name-only', '--diff-filter=d', '--', ...ROOTS], { cwd: root }).filter((rel) => fs.existsSync(path.join(root, rel)))
+    : trackedFiles({ cwd: root, roots: ROOTS })
+  return files.filter((rel) => (TEST_FILE.test(rel) || UNDER_TESTS.test(rel)) && !ALLOWLIST.includes(rel)).sort()
 }
 
 const CJK = /[㐀-鿿]/
@@ -116,9 +121,9 @@ export function tightenBaseline(byFile, baseline) {
 }
 
 async function loadCopySources() {
-  const { loadDictionaries } = await import('../tests/ux/full-walk/invariants.mjs')
   const { require: tsxRequire } = await import('tsx/cjs/api')
-  const ui = loadDictionaries()
+  const { resources } = tsxRequire('../src/i18n/resources.ts', import.meta.url)
+  const ui = Object.fromEntries(Object.entries(resources).map(([locale, { translation }]) => [locale, translation]))
   const { desktopTranslations } = tsxRequire('../electron/desktopStrings.ts', import.meta.url)
   return [['', ui['zh-CN']], ['', ui.en], ['desktop:', desktopTranslations['zh-CN']], ['desktop:', desktopTranslations.en]]
 }
@@ -163,21 +168,30 @@ export function scanMachineJargon(sources, rules = BANNED_LOCALE_JARGON) {
 
 async function main() {
   const mode = process.argv.includes('--tighten') ? 'tighten' : process.argv.includes('--init') ? 'init' : 'check'
+  const staged = mode === 'check' && process.env.NOMI_GIT_HOOK_DISPATCH === 'pre-commit'
+  const root = staged ? process.cwd() : repoRoot
+  const files = collectTestFiles(root, { staged })
+  if (staged && !files.length) return
+  if (staged && !fs.existsSync(path.join(repoRoot, 'node_modules'))) {
+    console.error(`[pre-commit] 没查测试抄文案（${files.length} 份）：这棵树没装依赖，读不了词典；推送前会查`)
+    return
+  }
   const copySources = await loadCopySources()
-  const jargonHits = scanMachineJargon(copySources)
-  if (jargonHits.length) {
-    console.error('✖ 词典文案机器术语门岗未通过——用户可见文案里出现了禁用内部术语：')
-    for (const hit of jargonHits.slice(0, 20)) {
-      console.error(`- ${hit.key}  [${hit.ruleId}] 命中「${hit.match}」: ${hit.value.slice(0, 80)}`)
+  if (!staged) {
+    const jargonHits = scanMachineJargon(copySources)
+    if (jargonHits.length) {
+      console.error('✖ 词典文案机器术语门岗未通过——用户可见文案里出现了禁用内部术语：')
+      for (const hit of jargonHits.slice(0, 20)) {
+        console.error(`- ${hit.key}  [${hit.ruleId}] 命中「${hit.match}」: ${hit.value.slice(0, 80)}`)
+      }
+      process.exit(1)
     }
-    process.exit(1)
   }
   const index = buildCopyIndex(copySources)
   const byFile = new Map()
   const found = []
-  const files = collectTestFiles().filter((file) => !ALLOWLIST.includes(file))
   // 并发读：两千多个文件逐个同步读，在 Windows（杀毒逐个扫）上要好几秒。
-  const sources = await Promise.all(files.map((file) => fs.promises.readFile(path.join(repoRoot, file), 'utf8')))
+  const sources = await Promise.all(files.map((file) => fs.promises.readFile(path.join(root, file), 'utf8')))
   for (const [i, file] of files.entries()) {
     const hits = scanSource(sources[i], index)
     if (!hits.length) continue
@@ -203,6 +217,7 @@ async function main() {
   }
   const regressions = regressionsAgainst(byFile, baseline)
   if (regressions.length) { report(regressions, found); process.exit(1) }
+  if (staged) return
   const shrinkable = Object.entries(baseline).filter(([file, count]) => (byFile.get(file) ?? 0) < count).length
   console.log(`✅ 测试抄文案门岗通过：存量 ${total} 处（${byFile.size} 文件），棘轮只减不增${shrinkable ? `；${shrinkable} 个文件已变少，跑 node scripts/check-test-copy-literals.mjs --tighten 收紧基线` : ''}。`)
 }

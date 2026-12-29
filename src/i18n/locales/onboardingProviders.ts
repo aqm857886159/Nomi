@@ -1,4 +1,5 @@
 import { MAY_STILL_BE_BILLED } from '../../../electron/shared/nomiErrorCodes'
+import { PAUSED_WORD } from '../../../electron/shared/contracts/pausedFeatures'
 export const zhOnboardingProviders = {
   apimartConnect: {
     pageTitle: '连接 APIMart',
@@ -76,6 +77,7 @@ export const zhOnboardingProviders = {
         ready: '密钥和请求格式都在，可以在画布里使用。',
         needsSetup: '还差一步才能用，补全后会出现在画布的模型列表里。',
         disabled: '已关闭，不会出现在画布的模型列表里。打开开关就能使用。',
+        paused: '这个模型暂时停用，修好会自己回来。先换一个用，你存的密钥和设置都在。',
         notConnected: '这个连接还没有密钥。在连接页填入密钥后就能使用。',
         needsCapability: '先按模型真实接口设置生成模式和素材输入，Nomi 不会根据模型类型猜测。',
         needsTransport: '输入方式已经明确，还需要告诉 Nomi 如何向这个模型发送请求。',
@@ -354,6 +356,7 @@ export const zhOnboardingProviders = {
     configuring: '配置中',
     needsSetup: '待设置',
     disabled: '已关闭',
+    paused: PAUSED_WORD.zh,
     notConnected: '待接入',
     count: {
       ready: '{{count}} 个可使用',
@@ -361,6 +364,7 @@ export const zhOnboardingProviders = {
       needsSetup_one: '{{count}} 个待设置',
       needsSetup_other: '{{count}} 个待设置',
       disabled: '{{count}} 个已关闭',
+      paused: '{{count}} 个暂时停用',
     },
   },
   keyOnly: {
@@ -1371,6 +1375,7 @@ export const enOnboardingProviders = {
         ready: 'The key and request format are in place. You can use it on the canvas.',
         needsSetup: 'One more step before it can be used. Once it is complete, it appears in canvas model lists.',
         disabled: 'Disabled. It will not appear in canvas model lists until you switch it back on.',
+        paused: 'This model is paused for now and comes back once it is fixed. Use another one meanwhile. Your key and settings are kept.',
         notConnected: 'This connection has no key yet. Add a key on the connection page to use it.',
         needsCapability: 'Define the model modes and media inputs from its real API. Nomi will not guess them from the model type.',
         needsTransport: 'The input setup is known. Now tell Nomi how to send requests to this model.',
@@ -1656,6 +1661,7 @@ export const enOnboardingProviders = {
     configuring: 'Configuring',
     needsSetup: 'Needs setup',
     disabled: 'Disabled',
+    paused: PAUSED_WORD.en,
     notConnected: 'Not connected',
     count: {
       ready: '{{count}} ready to use',
@@ -1663,6 +1669,7 @@ export const enOnboardingProviders = {
       needsSetup_one: '{{count}} needs setup',
       needsSetup_other: '{{count}} need setup',
       disabled: '{{count}} disabled',
+      paused: '{{count}} paused',
     },
   },
   keyOnly: {

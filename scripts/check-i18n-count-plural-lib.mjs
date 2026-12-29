@@ -4,7 +4,7 @@ const states = new Set([
   'selected', 'running', 'failed', 'queued', 'done', 'ready', 'missing', 'more', 'total',
   'blocked', 'waiting', 'configuring', 'disabled', 'fetched', 'refunded', 'finalized',
   'generating', 'pending', 'ignored', 'unfinished', 'remaining', 'submitted', 'still',
-  'completed', 'skipped', 'cancelled', 'canceled', 'enabled', 'available', 'left',
+  'completed', 'skipped', 'cancelled', 'canceled', 'enabled', 'available', 'left', 'paused',
 ])
 const clauseStarts = new Set(['in', 'of', 'over', 'not', 'to', 'for', 'on', 'from', 'with', 'have', 'has', 'are', 'is', 'and', 'or'])
 

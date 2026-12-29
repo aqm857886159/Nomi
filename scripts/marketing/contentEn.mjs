@@ -119,8 +119,8 @@ export const english = {
     ],
     routesTitle: 'I want to do X — which way?',
     routes: [
-      { id: 'same-face', title: 'Keep the same person in every shot', body: 'Lock a reference card for the character. Every storyboard shot that uses it carries the reference, so the model knows it is the same person.', link: '/prompts/character', linkLabel: 'Character prompts' },
-      { id: 'blocking', title: 'Compare multiple takes of the same shot', body: 'Rerun any shot node on the canvas to keep every version side by side; pick your favorite take before generating video or sending to the timeline.', link: '/features#canvas-versions', linkLabel: 'Multi-version canvas' },
+      { id: 'same-face', title: 'Keep the same person in every shot', body: 'Lock a reference card for the character. Every storyboard shot that uses it carries the reference, so the model knows it is the same person.', link: '/docs/guides/consistent-product-character', linkLabel: 'Keep product & talent consistent' },
+      { id: 'blocking', title: 'Compare multiple takes of the same shot', body: 'Rerun any shot node on the canvas to keep every version side by side; pick your favorite take before generating video or sending to the timeline.', link: '/docs/guides/redo-one-shot', linkLabel: 'Redo only one shot' },
       { id: 'camera', title: 'Make the camera move', body: 'Pick a move under Camera in the prompt library (dolly in, pull back, pan, follow, orbit…) and apply it to the shot or copy it into your prompt.', link: '/prompts/camera', linkLabel: 'Camera prompts' },
       { id: 'pick-model', title: 'Not sure which model to use', body: 'Start with the model library: modes, reference limits, durations and where to connect each model, all on one page.', link: '/models', linkLabel: 'Models' },
       { id: 'sound', title: 'Add captions and music', body: 'Switch to Preview and use “+ Captions” and “+ Music” under the timeline, then export MP4.', link: null, linkLabel: null },

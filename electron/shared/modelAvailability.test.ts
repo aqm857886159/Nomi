@@ -53,6 +53,12 @@ describe("deriveModelAvailability — 全 App 唯一那条「现在能不能用�
       .toEqual({ usable: false, reason: "model_disabled" });
   });
 
+  it("被名单停住 → model_paused（有钥匙也不能用）；创作者自己关掉的仍说已关闭", () => {
+    expect(deriveModelAvailability(input({ paused: true }))).toEqual({ usable: false, reason: "model_paused" });
+    expect(deriveModelAvailability(input({ paused: true, vendor: { enabled: true, authType: "none" } }))).toEqual({ usable: false, reason: "model_paused" });
+    expect(deriveModelAvailability(input({ paused: true, model: textModel({ enabled: false }) }))).toEqual({ usable: false, reason: "model_disabled" });
+  });
+
   it("缺请求格式的媒体模型仍不可用；有密钥也不例外", () => {
     expect(deriveModelAvailability(input({ model: unconfiguredMediaModel(), credentialStatus: () => "ok" })))
       .toEqual({ usable: false, reason: "model_unpublished" });

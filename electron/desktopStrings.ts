@@ -10,6 +10,7 @@
 // i18n.ts 引来再原样导出，对既有消费者的公开面不变（P1：函数只此一处定义，i18n 只是转口）。
 
 import { getDesktopLocale, type DesktopLocale } from "./desktopLocale";
+import { PAUSED_FEATURE_SENTENCE, PAUSED_MODEL_SENTENCE } from "./shared/contracts/pausedFeatures";
 import { MAY_STILL_BE_BILLED } from "./shared/nomiErrorCodes";
 
 // 导出只为门岗读（scripts/check-test-copy-literals.mjs：测试不许手抄这里的文案）；运行时取词仍只走 desktopT。
@@ -39,6 +40,7 @@ export const desktopTranslations = {
     "catalog.keyLocked": "{{vendorName}} 的 API Key 已保存但当前宿主身份解不开（多见于 MCP/命令行宿主与 Nomi 主程序加密身份不一致）；请在 Nomi 应用里重新保存该 Key，或让宿主以正确身份运行",
     "catalog.missingFields": "{{vendorName}} 的这个模型声明还缺 {{fields}}，暂时不能调用；请在 Nomi 应用的模型接入里补全",
     "catalog.modelDisabled": "这个模型在 {{vendorName}} 下被停用了；请在 Nomi 应用的模型接入里启用它",
+    "catalog.modelPaused": PAUSED_MODEL_SENTENCE.zh,
     "catalog.resaveKey": "{{vendorName}} 的 API Key 来自旧版明文存储；请在 Nomi 应用里重新保存后再使用",
     "catalog.unpublished": "{{vendorName}} 的这个模型还没有请求格式，暂时不能调用；请在 Nomi 应用的模型接入里补上它的请求格式",
     "catalog.usable": "已接入且可用",
@@ -487,6 +489,7 @@ export const desktopTranslations = {
     "vendor.apimartGpt26.maskMarkupConflict": "GPT Image 2.6 不能同时传 mask_url（蒙版）与 markup_url（涂抹标注），请只保留一种。",
     "vendor.kieGptImage25.ratioOneKOnly": "GPT Image 2.5 的 {{ratio}} 画幅只支持 1K，请把清晰度调回 1K 或换一个画幅。",
     "updater.devUnavailable": "开发模式下不可用，请在安装版中检查更新",
+    "feature.paused": PAUSED_FEATURE_SENTENCE.zh,
     "agent.confirmTimeout": "工具确认超时（长时间无响应，已自动跳过）",
     "agent.sessionCancelled": "会话已取消",
     "agent.processInterrupted": "上一次 Agent 进程在本轮完成前结束了。",
@@ -786,6 +789,7 @@ export const desktopTranslations = {
     "catalog.keyLocked": "{{vendorName}}: The saved API key is locked. Save it again in Nomi or run under the correct identity.",
     "catalog.missingFields": "{{vendorName}}: Complete the declaration in Nomi settings. Missing: {{fields}}",
     "catalog.modelDisabled": "{{vendorName}}: Enable this model in Nomi settings.",
+    "catalog.modelPaused": PAUSED_MODEL_SENTENCE.en,
     "catalog.resaveKey": "{{vendorName}}: Save the legacy API key again in Nomi before use.",
     "catalog.unpublished": "{{vendorName}}: Add a request format for this model in Nomi settings.",
     "catalog.usable": "Connected and usable",
@@ -1232,6 +1236,7 @@ export const desktopTranslations = {
     "vendor.apimartGpt26.maskMarkupConflict": "GPT Image 2.6 cannot combine mask_url and markup_url in the same request.",
     "vendor.kieGptImage25.ratioOneKOnly": "GPT Image 2.5 supports 1K only for the {{ratio}} aspect ratio. Set resolution back to 1K, or pick another aspect ratio.",
     "updater.devUnavailable": "Updates are unavailable in development mode. Check for updates in an installed build.",
+    "feature.paused": PAUSED_FEATURE_SENTENCE.en,
     "agent.confirmTimeout": "Tool confirmation timed out and the action was skipped",
     "agent.sessionCancelled": "The session was cancelled",
     "agent.processInterrupted": "The previous Agent process ended before this turn completed.",
