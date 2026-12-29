@@ -407,6 +407,11 @@ try {
   await screenshotSettled(win, { path: path.join(shotsDir, '04c-visual-undone.png') })
 
   // ⑤ 第二轮：三种改动同走一条链（转场 / 字幕 / 音频）
+  const threeOpsState = async () => {
+    const { tracks, textClips, transitions } = await persistedTimeline()
+    return { tracks, textClips, transitions }
+  }
+  const beforeOps = await threeOpsState()
   const authored = await proposePlan({
     prompt: '在镜头 2 和 3 之间加叠化，把第 2 镜字幕改成「他终于推开了门」，并把镜头 2 音量降 6dB、淡出半秒',
     readToolId: 'walk-read-2',
@@ -447,6 +452,18 @@ try {
   await expect(timelinePanel.locator('[data-timeline-transition]'), '新转场必须落到接缝上').toHaveCount(2)
   await expect(timelinePanel.locator('.workbench-timeline-text-clip').first()).toContainText('他终于推开了门')
   await screenshotSettled(win, { path: path.join(shotsDir, '06-three-ops-applied.png') })
+
+  // 只撤刚才这一轮。旧对话已有撤销记录，不能用旧落款证明这三处一起退了。
+  const undoneRows = chat.locator('[data-v4-changes-undone]')
+  const undoneBefore = await undoneRows.count()
+  const opsBands = await proveProbe(bands.first(), '本轮改动在时间轴上有高亮')
+  await clickOrFail(undo, '按一次撤销，退回本轮叠化、字幕和音量')
+  await expect.poll(threeOpsState, { message: '轨道和音频、字幕、两镜间的转场要一起回到本轮之前', timeout: DEFAULT_TIMEOUT_MS }).toEqual(beforeOps)
+  await expect(undoneRows).toHaveCount(undoneBefore + 1)
+  await expect(undoneRows.last()).toHaveText(copy('agentPanelV4.receiptUndone'))
+  await expect(undoneRows.last()).toBeVisible()
+  await expectAbsent(bands.first(), { provenBy: opsBands, message: '撤回三处后时间轴不留高亮' })
+  await screenshotSettled(win, { path: path.join(shotsDir, '06a-three-ops-undone.png') })
 
   // ⑥ Nomi 收起 = 结果全屏：面板让出位置，叫回入口只剩顶栏最右那颗 Nomi 入口（NomiEntryTopbar 板；原「输入框落到预览下沿」那条坞已删）。
   await collapseAgentPanel(win, '收起 Nomi')
