@@ -34,7 +34,8 @@ export async function openStoryboardEditor(win, target = { pick: 'first' }, wher
   const rows = typeof target === 'string'
     ? tree.locator(`[data-storyboard-row="${target}"]`)
     : tree.locator('[data-storyboard-row]')
-  if ((await rows.count()) === 0) {
+  const hasVisibleRows = (await rows.count()) > 0
+  if (!hasVisibleRows) {
     const starterTrigger = typeof target === 'string'
       ? tree.locator(`[data-starter-storyboard-id="${target}"]`).first()
       : tree.locator('[data-starter-storyboard-id]').first()
