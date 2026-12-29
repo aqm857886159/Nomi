@@ -49,7 +49,6 @@ export function useCanvasFrameActions({
   stageRef: React.RefObject<HTMLDivElement | null>
 }): {
   frameMenu: CanvasFrameMenuState | null
-  closeFrameMenu: () => void
   openFrameMenu: (groupId: string, point: { x: number; y: number }) => void
   editingFrameId: string | null
   setEditingFrameId: (groupId: string | null) => void
@@ -82,8 +81,6 @@ export function useCanvasFrameActions({
     useGenerationCanvasStore.getState().deleteGroup(selectedFrameId, true)
     return true
   }, [selectedFrameId])
-
-  const closeFrameMenu = React.useCallback(() => setFrameMenu(null), [])
 
   const openFrameMenu = React.useCallback((groupId: string, point: { x: number; y: number }) => {
     if (readOnly) return
@@ -167,7 +164,6 @@ export function useCanvasFrameActions({
 
   return {
     frameMenu,
-    closeFrameMenu,
     openFrameMenu,
     editingFrameId,
     setEditingFrameId,

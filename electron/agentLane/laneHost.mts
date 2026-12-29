@@ -56,20 +56,13 @@ import { laneContinuationText } from './laneContinuation.mjs';
 import {
   createLaneHostDrive,
   interruptedToolCalls,
-  type LaneOrderObservation,
 } from './laneHostDrive.mjs';
-
-export type { LaneOrderObservation };
 
 type LaneNativeDesktop = Awaited<ReturnType<typeof import('./laneNativeDesktop.mjs').openLaneNativeDesktop>>;
 const loadLaneNativeDesktop = () => import('./laneNativeDesktop.mjs');
 
 export const LANE_RETRY_POLICY = Object.freeze({ enabled: true, maxRetries: 3, baseDelayMs: 1_000 } as const);
 export const LANE_MAX_MODEL_REQUESTS: number | undefined = undefined;
-
-export interface LaneHandleWithObservations extends LaneHandle {
-  orderObservations(): readonly LaneOrderObservation[];
-}
 
 const ACTIVE_TOOLS_NOTE = 'nomi.ui.active-tools';
 
@@ -85,7 +78,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<LaneHandleWithObservations> => {
+export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<LaneHandle> => {
   assertUiOnlyNotes(LANE_APPROVAL_NOTE_TYPE, ACTIVE_TOOLS_NOTE);
   const inputs = createLaneInputAdmission();
   const laneName = options.laneName ?? 'main';
@@ -102,7 +95,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     throw cause;
   }
 
-  async function assemble(): Promise<LaneHandleWithObservations> {
+  async function assemble(): Promise<LaneHandle> {
     const { provider, model, credentials, pricingBasis } = await createNomiProvider(options.model, options.fetch, {
       firstTokenMs: options.watchdog?.firstTokenMs ?? LANE_STREAM_WATCHDOG.firstTokenMs,
       idleMs: options.watchdog?.idleMs ?? LANE_STREAM_WATCHDOG.idleMs,
@@ -450,7 +443,6 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
         listeners.add(listener);
         return () => { listeners.delete(listener); };
       },
-      orderObservations: () => lane.observations,
       execute: async (command: LaneCommand, executionOptions): Promise<LaneCommandOutcome> => {
         if (closed) throw new Error('Closed');
         if (command.kind === 'trace-visible-ack') {

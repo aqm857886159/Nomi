@@ -20,7 +20,7 @@ import { clampInteger, clipUnderFrame, fitTimelineScale, minTimelineScale, prima
 import { createDefaultTimeline, loadTimeline, type KernelTimeline, type UnreadTimelineContent } from './timeline/kernel/timelineSavedForm'
 import { clampTimelinePlayhead, computeTimelineDuration } from './timeline/timelineMath'
 import { createTimelineHistory, type HistoryDirection } from './history/historyMiddleware'
-import { normalizeWorkbenchDocument, type PreviewAspectRatio, type WorkbenchDocument } from './workbenchTypes'
+import { type PreviewAspectRatio } from './workbenchTypes'
 import type { ComposerAttachment } from './ai/composer/composerAttachmentTypes'
 import type { ProjectAgentDraftRecoveryState } from './ai/projectAgentDraftRecovery'
 import { createWorkbenchDocumentSlice, type WorkbenchDocumentSlice } from './workbenchDocumentSlice'
@@ -165,7 +165,6 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   setProjectAgentApprovalPolicy: (policy: ProjectAgentApprovalPolicy) => void
   /** 载入项目文件里的时间轴（存盘那份的写法）。 */
   setTimeline: (saved: unknown) => void
-  restoreProjectWorkbenchState: (payload: { workbenchDocument: WorkbenchDocument; timeline: unknown }) => void
   setTimelinePlaying: (playing: boolean) => void
   addTimelineClipAtFrame: (clip: TimelineClip, startFrame: number) => void
   /** 裁掉播放头左边或右边（Q / W）。给了 clipId 只认那一段。 */
@@ -407,25 +406,6 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     ...openTimeline(timeline),
     timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
   })),
-  restoreProjectWorkbenchState: ({ workbenchDocument, timeline }) => {
-    // 兼容旧调用方：单文档包装成集合。activeDocumentId 指向它。
-    const doc = normalizeWorkbenchDocument(workbenchDocument)
-    set((state) => ({
-      workbenchDocuments: [doc],
-      activeDocumentId: doc.id,
-      storyboardDesignsByDocumentId: {},
-      activeStoryboardId: null,
-      ...openTimeline(timeline),
-      timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
-      timelinePlaying: false,
-      selectedTimelineClipIds: [],
-      timelineClipboard: null,
-      timelineSnapGuide: null,
-      timelineLanding: null,
-      timelineTrimFrame: null,
-      timelineCaptionRowsHeld: 0,
-    }))
-  },
   setTimelinePlaying: (timelinePlaying) => {
     set({ timelinePlaying: Boolean(timelinePlaying) })
   },
