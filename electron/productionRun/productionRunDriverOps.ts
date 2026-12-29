@@ -525,6 +525,9 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
         let job = current.jobs.find((candidate) => candidate.jobId === jobId)
         if (!job || !['reconciling', 'provider_accepted', 'polling'].includes(job.status)) return
         const result = await reconcileProviderTask(job)
+        current = requireRun(projectId, runId)
+        job = current.jobs.find((candidate) => candidate.jobId === jobId)
+        if (!job || !['reconciling', 'provider_accepted', 'polling'].includes(job.status)) return
         const status = String(result.status || '').toLowerCase()
         if (['queued', 'running', 'processing', 'pending'].includes(status)) {
           if (job.status === 'reconciling') {
@@ -538,17 +541,12 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
           continue
         }
         if (status !== 'succeeded') {
-          current = requireRun(projectId, runId)
-          job = current.jobs.find((candidate) => candidate.jobId === jobId)
-          if (job && ['reconciling', 'polling'].includes(job.status)) {
+          if (['reconciling', 'polling'].includes(job.status)) {
             current = executeInternal(projectId, runId, current, 'job.status', { jobId, status: 'needs_attention', patch: { errorCode: 'reconcile_failed', errorMessage: result.error || '供应商任务未找到或已失败' } }, `reconcile-${jobId}-failed-${current.revision}`).run
           }
           return
         }
 
-        current = requireRun(projectId, runId)
-        job = current.jobs.find((candidate) => candidate.jobId === jobId)
-        if (!job) return
         if (job.status === 'reconciling') {
           current = executeInternal(projectId, runId, current, 'job.status', { jobId, status: 'provider_accepted' }, `reconcile-${jobId}-accepted-${current.revision}`).run
           current = executeInternal(projectId, runId, current, 'job.status', { jobId, status: 'polling' }, `reconcile-${jobId}-polling-${current.revision}`).run

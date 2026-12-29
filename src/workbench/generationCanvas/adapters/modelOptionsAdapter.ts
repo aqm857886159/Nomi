@@ -122,6 +122,25 @@ export function hasUsableModelForGenerationNode(
 }
 
 /**
+ * 放弃未决在途单（`submission_unknown` / `reconciling`）重发前，原节点钉住的型号是否已被明确判定不可按原型号提交：
+ * - 静态下架表（`retiredModelFor`）命中 → `'retired'`（即使冷开目录尚未载入 `peek === null` 或仅后继型号可用，执行层 `findExecutableModel` 也必拒且绝不默换后继）；
+ * - 尝试水合后目录清单仍未拿到（`peekGenerationNodeModelOptions === null`）→ `'catalog-unloaded'`（无法确认原型号是否启用，绝不放掉旧单预占，留待重试）；
+ * - 目录已载入但当前原型号不在可用清单中（`!hasUsableModelForGenerationNode`）→ `'unavailable'`；
+ * - 其余情形（清单已拿到且原型号确认可用）→ `null`。
+ */
+export function originalModelReleaseBlock(
+  node: GenerationCanvasNode,
+  context: { nodes?: GenerationCanvasNode[]; edges?: GenerationCanvasEdge[] } = {},
+): 'retired' | 'catalog-unloaded' | 'unavailable' | null {
+  const { vendorKey, modelKey } = nodeSelectedModelAddress(node.meta || {})
+  if (retiredModelFor(vendorKey, modelKey)) return 'retired'
+  const options = peekGenerationNodeModelOptions(node, context)
+  if (options === null) return 'catalog-unloaded'
+  if (!hasUsableModelForGenerationNode(node, context)) return 'unavailable'
+  return null
+}
+
+/**
  * 画布单镜生成框与控制器是否允许点「生成」：
  * - 现役且已连接可用（`hasUsableModelForGenerationNode` 为真）→ 正常尝试；
  * - 节点存着下架表（`retiredModelFor`）里**登记了接替模型（`successor`）**的已下线模型，且该接替模型此刻就在可用清单里
