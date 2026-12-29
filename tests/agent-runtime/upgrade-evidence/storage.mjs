@@ -142,11 +142,101 @@ async function send(t, api, dir, phase, pair, sessionId) {
   }
 }
 
+// Insert above the outer test in storage.mjs. This shares its offline guard and tsx loader.
+async function checkLegacyVolume(repo, volume) {
+  assert.equal(repo, current)
+  assert.match(volume, /^[D-Z]:\\nomi-exfat-[a-f0-9]{32}$/i)
+  assert.notEqual(volume[0].toLowerCase(), temp[0].toLowerCase())
+  assert(lstatSync(volume).isDirectory() && !lstatSync(volume).isSymbolicLink())
+  assert.equal(relative(realpathSync.native(volume), volume), '')
+  verifyNetwork()
+  const { mkdirSync, writeFileSync } = await import('node:fs')
+  const { createHash } = await import('node:crypto')
+  const { desktopT } = await here(repo, 'electron/desktopStrings.ts')
+  const { migrateLaneLegacy } = await here(repo, 'electron/agentLane/laneLegacyMigration.mts')
+  const { openLaneHistory } = await here(repo, 'electron/agentLane/laneHistory.mts')
+  // The prepared fixture ALREADY has a published archive. Only seed the genuine old source.
+  const seed = join(repo, 'tests/fixtures/old-user-data/projects/v0.25.1-legacy-migration/prepared/project/.nomi')
+  const manifestName = 'lane-legacy-migration.json'
+  const original = JSON.parse(readFileSync(join(seed, manifestName), 'utf8'))
+  const bytes = readFileSync(join(seed, 'agent-session.json'))
+  const sha256 = createHash('sha256').update(bytes).digest('hex')
+  assert.equal(sha256, original.sources.find(s => s.id === 'agent-chat-v2').hash)
+  const root = mkdtempSync(join(volume, 'Legacy-'))
+  assert.equal(relative(realpathSync.native(root), root), '')
+  const projectDir = join(root, 'project'), userDataDir = join(root, 'userdata')
+  const nomi = join(projectDir, '.nomi'), source = join(nomi, 'agent-session.json')
+  mkdirSync(projectDir)
+  mkdirSync(nomi)
+  mkdirSync(userDataDir)
+  writeFileSync(source, bytes, { flag: 'wx' })
+  const manifest = () => JSON.parse(readFileSync(join(nomi, manifestName), 'utf8'))
+  const exact = path => {
+    if (!path || !existsSync(path)) return false
+    try { return lstatSync(path).isFile() && readFileSync(path).equals(bytes) }
+    catch { return false }
+  }
+  let archive, partial, stage = 'migrate'
+  const checkpoints = []
+  const record = { kind: 'exfat-legacy-archive', head: args.head, working: !!args.working, sha256, checkpoints }
+  try {
+    const counts = await migrateLaneLegacy({
+      projectDir, userDataDir, binding: original.binding, locale: original.locale,
+      labels: locale => ({ summaryPrefix: desktopT('agent.legacySummary', {}, locale),
+        unverifiedToolResult: desktopT('agent.legacyUnverifiedTool', {}, locale) }),
+      checkpoint: phase => {
+        stage = phase
+        if (phase === 'append') return
+        checkpoints.push(phase)
+        if (phase === 'prepared') {
+          const m = manifest()
+          assert.equal(m.phase, phase)
+          assert.match(m.transactionId, /^[a-f0-9-]{36}$/i)
+          archive = join(nomi, 'legacy-archive', m.transactionId, 'agent-chat-v2.json')
+          partial = archive + '.partial'
+          assert(!existsSync(archive) && !existsSync(partial))
+        } else {
+          assert(exact(archive) && !existsSync(partial))
+          if (phase === 'verified') assert.equal(manifest().phase, phase)
+        }
+        if (phase === 'cleanup') assert(!existsSync(source))
+        else assert(exact(source))
+      },
+    })
+    stage = 'completed'
+    assert.deepEqual(checkpoints, ['prepared', 'archived', 'cold-verified', 'verified', 'cleanup'])
+    const m = manifest()
+    assert.equal(m.phase, 'completed')
+    assert.deepEqual(m.binding, original.binding)
+    assert.deepEqual(counts, original.counts)
+    assert.deepEqual(m.counts, counts)
+    assert.equal(m.sources.find(s => s.id === 'agent-chat-v2').hash, sha256)
+    assert.equal(m.targets.length, 1)
+    assert.equal(m.targets[0].laneName, original.targets[0].laneName)
+    assert(!existsSync(join(nomi, 'lane-legacy-migration.lock')))
+    assert(!existsSync(source) && exact(archive) && !existsSync(partial))
+    stage = 'reopen'
+    const lane = await openLaneHistory({ projectDir, laneName: m.targets[0].laneName })
+    try {
+      assert.deepEqual(lane.projection().parts.filter(p => p.kind !== 'host-note').map(p => p.text),
+        ['Hello from v0.25.1', 'Saved before upgrade'])
+    } finally { await lane.close() }
+    verifyNetwork()
+    emit({ ...record, ok: true, counts, archiveExact: true, sourceRemoved: true, coldHistoryMatches: true })
+  } catch (error) {
+    const code = /^[A-Z0-9_]+$/.test(error?.code) ? error.code : 'UNKNOWN'
+    emit({ ...record, ok: false, stage, code, syscall: error?.syscall === 'link' ? 'link' : null,
+      sourceExact: exact(source), archiveExact: exact(archive), partialExact: exact(partial) })
+    verifyNetwork()
+    assert.fail('legacy migration on exFAT failed at ' + stage + ' (' + code + ')')
+  }
+}
+
 test('Windows project storage: a message, close, reopen, another reply on the same session', async t => {
   const { buildWorld } = createRequire(join(current, 'package.json'))('./tests/world/index.ts')
   const api = await runtime(current)
   const manifest = dir => readFileSync(join(dir, '.nomi', 'project.json'))
-  const media = args.exfat ? ['junction', 'exfat'] : ['junction']
+  const media = args.exfat ? ['junction', 'copy', 'exfat'] : ['junction', 'copy']
   for (const phase of media) await t.test(phase, async st => {
     const world = buildWorld({ rootDir: join(temp, phase), builtinSeeds: false, projects: [{ name: 'Paper boat' }] })
     st.after(() => world.cleanup())
@@ -161,6 +251,12 @@ test('Windows project storage: a message, close, reopen, another reply on the sa
       assert(lstatSync(dir).isSymbolicLink())
       assert.equal(relative(realpathSync.native(dir), real), '')
       emit({ kind: 'volume', storage: phase, link: true, targetVerified: true })
+    } else if (phase === 'copy') {
+      dir = join(temp, 'Independent-project')
+      assert(!existsSync(dir))
+      cpSync(real, dir, { recursive: true, errorOnExist: true, force: false })
+      assert.equal(relative(realpathSync.native(dir), dir), '')
+      emit({ kind: 'volume', storage: phase, copied: true, distinctVolume: false })
     } else {
       assert(/^[D-Z]:\\nomi-exfat-[a-f0-9]{32}$/i.test(args.exfat))
       assert.notEqual(args.exfat[0].toLowerCase(), real[0].toLowerCase())
@@ -188,5 +284,6 @@ test('Windows project storage: a message, close, reopen, another reply on the sa
       assert.deepEqual(manifest(real), before)
     }
   })
+  if (args.exfat) await t.test('exfat-legacy-archive', () => checkLegacyVolume(current, args.exfat))
   verifyNetwork()
 })
