@@ -28,7 +28,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: win-gate-${{ inputs.ref || github.ref }}
+  group: win-gate-${{ github.ref == 'refs/heads/test/windows-assistant-scenarios' && github.ref || inputs.ref || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -38,6 +38,7 @@ env:
 
 jobs:
   win-walkthrough:
+    if: github.ref != 'refs/heads/test/windows-assistant-scenarios'
     name: Windows Walkthrough
     runs-on: windows-2025
     timeout-minutes: 60
@@ -84,6 +85,7 @@ jobs:
           retention-days: 7
 
   win-package:
+    if: github.ref != 'refs/heads/test/windows-assistant-scenarios'
     name: Windows NSIS Package
     runs-on: windows-2025
     timeout-minutes: 60
@@ -110,5 +112,157 @@ jobs:
         with:
           name: nomi-win-x64-nsis
           path: release/*.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  visual-dimensions:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'aqm857886159/Nomi' && github.ref == 'refs/heads/test/windows-assistant-scenarios' && inputs.ref == '20b010939d062ecab5a90740d4e2ae14f7bd7406'
+    runs-on: windows-2025
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - name: Enable Windows long paths before either checkout
+        run: git config --global core.longpaths true
+      - name: Check out only the verifier and workflow
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/
+            /scripts/testing/capture-billing-dimensions.mjs
+      - name: Check out the application independently
+        uses: actions/checkout@v4
+        with:
+          ref: 20b010939d062ecab5a90740d4e2ae14f7bd7406
+          path: source
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: source/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: source/mise.toml
+          package-manager-cache: false
+      - name: Install and build the pinned application
+        working-directory: source
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne '20b010939d062ecab5a90740d4e2ae14f7bd7406') { throw 'Unexpected application revision' }
+          git config --local core.longpaths true
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm.cmd install --frozen-lockfile
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm.cmd run check:electron-install
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm.cmd run build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Capture quote cards using only local fixtures
+        working-directory: source
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'dimension-session.log'
+          python scripts/with-gates-lock.py -- node ../scripts/testing/capture-billing-dimensions.mjs *> $log
+          if ($LASTEXITCODE) { throw 'Capture failed. Check the sanitized report.' }
+          if (!(Test-Path -LiteralPath "$env:RUNNER_TEMP/visual-dimensions/report.json")) { throw 'Missing capture report' }
+      - name: Record an interrupted setup without copying logs
+        if: failure()
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'visual-dimensions'
+          $report = Join-Path $dir 'report.json'
+          if (!(Test-Path -LiteralPath $report)) {
+            [IO.Directory]::CreateDirectory($dir) | Out-Null
+            [IO.File]::WriteAllText($report, '{"result":"failed","phase":"before-report"}')
+          }
+      - name: Upload only the dimension report and original captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-dimensions-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/visual-dimensions/report.json
+            ${{ runner.temp }}/visual-dimensions/01-first-480-zh.png
+            ${{ runner.temp }}/visual-dimensions/02-first-720-zh.png
+            ${{ runner.temp }}/visual-dimensions/03-many-30-zh.png
+          if-no-files-found: warn
+          retention-days: 7
+
+  provider-journey:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'aqm857886159/Nomi' && github.ref == 'refs/heads/test/windows-assistant-scenarios' && inputs.ref == '20b010939d062ecab5a90740d4e2ae14f7bd7406'
+    runs-on: windows-2025
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - name: Enable Windows long paths before either checkout
+        run: git config --global core.longpaths true
+      - name: Check out only the verifier and workflow
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/
+            /scripts/testing/provider-journey/
+      - name: Check out the application independently
+        uses: actions/checkout@v4
+        with:
+          ref: 20b010939d062ecab5a90740d4e2ae14f7bd7406
+          path: source
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: source/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: source/mise.toml
+          package-manager-cache: false
+      - name: Install and build the pinned application
+        working-directory: source
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne '20b010939d062ecab5a90740d4e2ae14f7bd7406') { throw 'Unexpected application revision' }
+          git config --local core.longpaths true
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm.cmd install --frozen-lockfile
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm.cmd run check:electron-install
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm.cmd run build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Exercise both local receivers in a single synthetic project
+        working-directory: source
+        shell: pwsh
+        env:
+          CHECKED_REF: ${{ inputs.ref }}
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'provider-journey-private.log'
+          node ../scripts/testing/provider-journey/run.mjs *> $log
+          if ($LASTEXITCODE) { throw 'Provider journey failed. See the sanitized report.' }
+          $report = Get-Content -Raw -LiteralPath "$env:RUNNER_TEMP/provider-journey/report.json" | ConvertFrom-Json
+          if ($report.result -ne 'passed' -or $report.source -ne $env:CHECKED_REF) { throw 'Incomplete provider journey' }
+      - name: Record incomplete setup without uploading console output
+        if: failure()
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'provider-journey'
+          $report = Join-Path $dir 'report.json'
+          if (!(Test-Path -LiteralPath $report)) {
+            [IO.Directory]::CreateDirectory($dir) | Out-Null
+            [IO.File]::WriteAllText($report, '{"result":"failed","stage":"setup","code":"NO_REPORT"}')
+          }
+      - name: Keep the sanitized report, receipt digests and synthetic screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: provider-journey-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/provider-journey/report.json
+            ${{ runner.temp }}/provider-journey/wire.json
+            ${{ runner.temp }}/provider-journey/shot-*.png
           if-no-files-found: error
           retention-days: 7
