@@ -38,7 +38,7 @@ env:
 
 jobs:
   win-walkthrough:
-    if: github.ref != 'refs/heads/test/check-installed-0252-windows' || inputs.ref != 'c1bcf9afdae206c65104268a9d6ccb3499bcf771'
+    if: github.ref != 'refs/heads/test/check-installed-0252-windows' || inputs.ref != 'fe8dd98a246cc7176a07f16e6fa6be6f6a793dfd'
     name: Windows Walkthrough
     runs-on: windows-2025
     timeout-minutes: 60
@@ -85,7 +85,7 @@ jobs:
           retention-days: 7
 
   win-package:
-    if: github.ref != 'refs/heads/test/check-installed-0252-windows' || inputs.ref != 'c1bcf9afdae206c65104268a9d6ccb3499bcf771'
+    if: github.ref != 'refs/heads/test/check-installed-0252-windows' || inputs.ref != 'fe8dd98a246cc7176a07f16e6fa6be6f6a793dfd'
     name: Windows NSIS Package
     runs-on: windows-2025
     timeout-minutes: 60
@@ -117,15 +117,15 @@ jobs:
 
   installed-rc:
     name: Exercise the unmodified Windows release candidate
-    if: github.repository == 'aqm857886159/Nomi' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/check-installed-0252-windows' && inputs.ref == 'c1bcf9afdae206c65104268a9d6ccb3499bcf771'
+    if: github.repository == 'aqm857886159/Nomi' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/check-installed-0252-windows' && inputs.ref == 'fe8dd98a246cc7176a07f16e6fa6be6f6a793dfd'
     runs-on: windows-2025
     timeout-minutes: 45
     permissions:
       actions: read
       contents: read
     env:
-      EXPECTED_HEAD: 'c1bcf9afdae206c65104268a9d6ccb3499bcf771'
-      RC_RUN: '52427885275'
+      EXPECTED_HEAD: 'fe8dd98a246cc7176a07f16e6fa6be6f6a793dfd'
+      RC_RUN: '52445350984'
       ATTEMPT: '1'
     steps:
       - name: Check the run and original artifact identities
