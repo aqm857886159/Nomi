@@ -18,7 +18,7 @@ const file = env.NOMI_NATIVE_EVENTS
 const tmp=fs.realpathSync(env.TEMP)
 const expected=fs.realpathSync(path.dirname(file))
 assert.equal(expected,path.dirname(tmp))
-assert(/^(?:origin|edit|old|return)-events\.jsonl$/.test(path.basename(file)))
+assert(/^(?:origin|edit|old|return|chat-legacy|chat-upgrade|chat-reopen)-events\.jsonl$/.test(path.basename(file)))
 const inside = p => assert(fs.realpathSync(p).startsWith(tmp+path.sep))
 for(const key of ['NOMI_PROJECTS_DIR','NOMI_SETTINGS_DIR','NOMI_CAPABILITY_DIR','NOMI_ELECTRON_USER_DATA_DIR','NOMI_HOST_CONFIG_ROOT']) inside(env[key])
 const note = (event,meta={}) => fs.appendFileSync(file, JSON.stringify({at:Date.now(),pid:process.pid,event,...meta})+'\n')

@@ -139,6 +139,7 @@ assert.equal(os.tmpdir(),temp)
 const { launchNomiApp }=await import('../ux/_launchApp.mjs')
 const { buildWorld }=await import('../ux/_world.mjs')
 const { expect,clickOrFail,screenshotSettled,expectAbsent,proveProbe }=await import('../ux/_assert.mjs')
+const { panCanvasUntilInside }=await import('../ux/_canvasHit.mjs')
 const { uiText }=await import('../ux/full-walk/invariants.mjs')
 const { stationTimeout }=await import('../ux/_station-budget.mjs')
 const { requireLiveWin }=await import('../ux/_liveWindow.mjs')
@@ -355,12 +356,12 @@ async function seedData() {
     assert.equal(raw.id,projectId)
     assert(raw.timelineAspectsV1 && raw.immutableProjectUuid)
     assert.deepEqual(raw.payload.timeline.otherAspects,['9:16','1:1'])
-    return {world,projectId,rootPath,initial,clipId,expected:first(savedTimeline).framingIn}
+    return {world,projectId,rootPath,initial,clipId,aspect:savedTimeline.aspect,expected:first(savedTimeline).framingIn}
   } catch(error) { world.cleanup(); throw error }
 }
 
 // A real upgrade sets one pending card. The old client keeps the highest seen version.
-async function acknowledgeUpgrade(win,label){
+async function acknowledgeUpgrade(win,label,result){
   if(label!=='edit' && label!=='return')return
   const pending=()=>win.evaluate(async()=> (await window.nomiDesktop.update.snapshot()).memory.updatedCard)
   const update=await pending()
@@ -371,21 +372,21 @@ async function acknowledgeUpgrade(win,label){
     await expect(dialog).toBeVisible({timeout})
     await expect(dialog).toContainText(update.toVersion,{timeout})
     const shown=await proveProbe(dialog,'升级说明已出现')
-    await snap(win,'updated-to-0252')
+    await snap(win,result.label==='edit' ? 'updated-to-0252' : 'chat-updated-to-0252')
     const start=dialog.getByRole('button',{name:uiText('zh-CN','updateReminder.showcase.start'),exact:true})
     await clickOrFail(start,'关闭新版本亮点')
     await expectAbsent(dialog,{provenBy:shown,message:'升级说明已关闭'})
     await expect.poll(pending,{timeout}).toBeNull()
-    receipt.windows.at(-1).updateAcknowledged=update.toVersion
+    result.updateAcknowledged=update.toVersion
   }else assert.equal(update,null,'unexpected update reminder')
 }
-async function openCard(app,win,label){
+async function openCard(app,win,label,result){
   const card=win.locator('[data-project-card="true"][data-project-id="'+projectId+'"][role="button"]')
   const route=page=>page.url().includes('projectId='+projectId)
   if(!route(win)){
     await expect.poll(async()=>route(win)||await card.isVisible(),{timeout}).toBe(true)
   }
-  await acknowledgeUpgrade(win,label)
+  await acknowledgeUpgrade(win,label,result)
   if(!route(win)){
     await expect(win.locator('[data-project-card="true"][role="button"]')).toHaveCount(1)
     try{await card.click()}catch(error){if(!win.isClosed())throw error}
@@ -419,14 +420,15 @@ function failureKind(error) {
   if (['ENOENT','EACCES','EPERM','EBUSY','EADDRINUSE','ECONNREFUSED'].includes(error?.code)) return error.code
   return 'other'
 }
-async function run(label, fn) {
+async function run(label, fn, leg=label) {
   receipt.stage = label
-  const old = label === 'old' || label === 'origin'
+  const old = leg === 'old' || leg === 'origin'
   const prior=digest(manifest())
   const executablePath=old ? legacy : app
   const events = label + '-events.jsonl'
   const result = {label,cleanExit:false}
-  receipt.windows.push(result)
+  const windows = leg===label ? receipt.windows : receipt.chatUpgrade.windows
+  windows.push(result)
   receipt.position='launch'
   const session = await launchNomiApp({
     name:'installed-roundtrip-'+label, executablePath, world, isolate:true, syntheticCredentialStorage:true,
@@ -471,12 +473,14 @@ async function run(label, fn) {
     receipt.position='file-url'
     await current.waitForURL(/^file:/, { timeout })
     receipt.position='open-project'
-    await openCard(session.app,current,label)
+    await openCard(session.app,current,leg,result)
     assert.equal(digest(manifest()),prior,'opening rewrote the manifest')
     result.readOnlyHash=prior
     await fn(current, world)
   } catch (error) {
     result.firstError = { at: receipt.position, kind: failureKind(error) }
+    if (leg!==label) result.firstError.mainCodes=['agent_lane_conversation_private_access','agent_lane_workspace_stale','EACCES','EPERM']
+      .filter(code=>session.mainLogTail().some(line=>line.includes(code)))
     if (current && !current.isClosed()) await current.screenshot({ path:evidence(label + '-failed.png') }).catch(() => {})
     throw error
   } finally {
@@ -528,6 +532,7 @@ async function inspectChat(win,label){
 }
 function verifyFrame(timeline,caption){
   const clip=first(timeline)
+  assert.equal(timeline.aspect,seed.aspect)
   assert.equal(clip.id,seed.clipId)
   assert.equal(timeline.textClips.find(t=>t.id===captionId).text,caption)
   assert.deepEqual(clip.framing,{fit:'contain',scale:1.2,offsetX:0.08,offsetY:0.02})
@@ -631,8 +636,20 @@ async function storyLeg(label){
     if(label==='old'){
       for(const [i,part] of ['第二镜，家里拍的雨滴。','第三镜，灯光亮起。'].entries()){
         await append(win,field,part,'downgrade-'+(i+1))
-        assert.equal(sha(JSON.stringify(disk().timelineAspectsV1)),receipt.protection)
-        assert.equal(disk().payload.timeline.textClips[0].text,editedCaption)
+        const saved=disk()
+        const timeline=saved.payload.timeline
+        const clip=first(timeline)
+        const protectedHash=sha(JSON.stringify(saved.timelineAspectsV1))
+        assert.equal(protectedHash,receipt.protection)
+        assert.equal(timeline.textClips[0].text,editedCaption)
+        assert.equal(timeline.aspect,seed.aspect)
+        assert.equal(clip.id,seed.clipId)
+        assert.deepEqual(clip.framing,receipt.candidateFraming.primary)
+        const dropped=['otherAspects','viewAspect'].filter(key=>!Object.hasOwn(timeline,key))
+        if(!Object.hasOwn(clip,'framingIn')) dropped.push('firstVideoClip.framingIn')
+        assert.deepEqual(dropped,['otherAspects','viewAspect','firstVideoClip.framingIn'])
+        receipt.saves.at(-1).downgrade={revision:saved.revision,aspect:timeline.aspect,
+          primary:clip.framing,dropped,protectedHash}
       }
     }
     if(label==='return'){
@@ -719,8 +736,15 @@ async function inspectImage(win,label){
   // On a new session the prior job settled before 'since'. Use the existing version grid to restore it.
   await action(win, 'region-close')
   receipt.position='restore-image'
-  await clickOrFail(card.locator('button[data-version-badge]').first(),'版本历史')
+  const badge = card.locator('button[data-version-badge]').first()
+  await expect(badge).toHaveText(String(baseline.versions.length), { timeout })
+  // The portrait node can extend above the clipped stage. Its sibling's actions sit above the same top edge.
+  const moved = await panCanvasUntilInside(win, badge, { margin: { top: 100 }, maxSteps: 2 })
+  assert(moved.ok, 'version badge did not enter the canvas')
+  await expect(badge).toBeInViewport({ ratio: 1, timeout })
+  await clickOrFail(badge, '版本历史')
   const edited = win.locator('[data-version-grid="' + nodeId + '"] [data-version-card="2"]').first()
+  await expect(edited).toHaveAttribute('data-version-identity', baseline.current, { timeout })
   await edited.hover()
   await clickOrFail(edited.locator('[data-toolbar-action="set-primary"]').first(), '把改后第二版设为主图')
   await expect.poll(main,{ timeout }).toBe(baseline.current)
@@ -729,7 +753,41 @@ async function inspectImage(win,label){
   receipt.comparedOriginalAndRestored=true
 }
 
+// A separate world keeps the historical eight-message fixture byte-stable.
+const {writeJsonFileAtomic}=fromSource('electron/jsonFile.ts')
+const checkpoint=()=>writeJsonFileAtomic(evidence('receipt.json'),receipt)
+assert(!fs.existsSync(evidence('receipt.json')))
+async function conversationFirst(){
+  receipt.stage='chat-setup'
+  const {proveConversation}=await import('./installed-cards/upgrade-conversation.mjs')
+  projectId='upgrade-conversation'
+  world=buildWorld({rootDir:path.join(temp,'q'),builtinSeeds:false,projects:[{id:projectId,name:'雨后的站台'}]})
+  try{
+    assert.equal(local(world.rootDir),inside(temp,world.rootDir))
+    assert.equal(world.projects[0].id,projectId)
+    folder=checkFolder(world.projects[0].lastKnownRootPath)
+    const proof=receipt.chatUpgrade={legacy:'verified-extracted-payload',candidate:'installed',provider:'scripted-loopback',windows:[],passed:false}
+    await proveConversation({repo,world,folder,checkedFile,sha,exercise:run,timeout,proof,checkpoint,
+      step:value=>{receipt.position=value},
+      snap:async(win,name)=>{await snap(win,name);return {name,sha256:digest(evidence(name+'.png'))}}})
+  }finally{world.cleanup();world=undefined}
+}
+
 try {
+  try {
+    await conversationFirst()
+  } catch(error) {
+    const chat=receipt.chatUpgrade
+    const row=chat?.windows.at(-1)
+    // Do not start another application after a launch, isolation or shutdown failure.
+    if (!row?.cleanExit || row.closing || row.label!==receipt.stage || chat.passed ||
+        !receipt.position?.startsWith('chat-')) throw error
+    chat.failure={stage:receipt.stage,at:receipt.position,kind:failureKind(error)}
+    process.exitCode=1
+    checkpoint()
+  }
+  receipt.stage='roundtrip-setup'
+  receipt.position='seed'
   sink=await refusalSink()
   seed=await seedData()
   world=seed.world
@@ -749,9 +807,15 @@ try {
     sink=null
     assert.equal(receipt.loopbackHits,0)
   }
+  receipt.roundtripPassed=true
+  if(!receipt.chatUpgrade.passed){
+    receipt.stage=receipt.chatUpgrade.failure.stage
+    receipt.position=receipt.chatUpgrade.failure.at
+    throw new Error('Conversation upgrade is incomplete')
+  }
   receipt.machineChecksPassed=true
 } catch(error) {
-  const row = receipt.windows.at(-1)
+  const row = receipt.windows.at(-1) ?? receipt.chatUpgrade?.windows.at(-1)
   if (row && row.label === receipt.stage) {
     row.stop = {
       at: row.closing ?? receipt.position,
@@ -768,7 +832,7 @@ try {
     await sink.close()
     receipt.loopbackHits=sink.hits()
   }
-  for(const row of receipt.windows) delete row.pid
-  fs.writeFileSync(evidence('receipt.json'),JSON.stringify(receipt,null,2)+'\n',{flag:'wx'})
+  for(const row of [...receipt.windows,...(receipt.chatUpgrade?.windows ?? [])]) delete row.pid
+  checkpoint()
   world?.cleanup()
 }

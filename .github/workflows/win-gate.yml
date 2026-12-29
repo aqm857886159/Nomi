@@ -38,7 +38,7 @@ env:
 
 jobs:
   win-walkthrough:
-    if: github.ref != 'refs/heads/test/check-installed-0252-windows' || inputs.ref != '771a11260f0676033446ad24567ec3a35c38f195'
+    if: github.ref != 'refs/heads/test/check-installed-0252-windows'
     name: Windows Walkthrough
     runs-on: windows-2025
     timeout-minutes: 60
@@ -85,7 +85,7 @@ jobs:
           retention-days: 7
 
   win-package:
-    if: github.ref != 'refs/heads/test/check-installed-0252-windows' || inputs.ref != '771a11260f0676033446ad24567ec3a35c38f195'
+    if: github.ref != 'refs/heads/test/check-installed-0252-windows'
     name: Windows NSIS Package
     runs-on: windows-2025
     timeout-minutes: 60
@@ -117,37 +117,42 @@ jobs:
 
   installed-rc:
     name: Exercise the unmodified Windows release candidate
-    if: github.repository == 'aqm857886159/Nomi' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/check-installed-0252-windows' && inputs.ref == '771a11260f0676033446ad24567ec3a35c38f195'
+    if: github.repository == 'aqm857886159/Nomi' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/check-installed-0252-windows'
     runs-on: windows-2025
     timeout-minutes: 45
     permissions:
       actions: read
       contents: read
     env:
-      EXPECTED_HEAD: '771a11260f0676033446ad24567ec3a35c38f195'
-      RC_RUN: '52450471829'
-      ATTEMPT: '1'
+      EXPECTED_HEAD: '3b82ace06b5dc2bb07702a5b92fe20be235dacc5'
+      RC_RUN: '52491912356'
+      ATTEMPT: '3'
     steps:
       - name: Check the run and original artifact identities
         env:
+          REQUESTED_HEAD: ${{ inputs.ref }}
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          if ($env:REQUESTED_HEAD -cne $env:EXPECTED_HEAD) { throw 'Dispatch input must match the pinned release commit.' }
           if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_ARCH -cne 'X64') { throw 'Disposable hosted Windows required.' }
           $env:PROOF = Join-Path $env:RUNNER_TEMP "nomi-evidence"
           "PROOF=$env:PROOF" >> $env:GITHUB_ENV
+          if ($env:EXPECTED_HEAD -cnotmatch '^[0-9a-f]{40}$' -or $env:RC_RUN -notmatch '^[1-9][0-9]*$' -or
+              $env:ATTEMPT -notmatch '^[1-9][0-9]*$') { throw 'Incomplete candidate pins.' }
           $api = "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:RC_RUN"
           $run = gh api $api | ConvertFrom-Json
-          if ($LASTEXITCODE -or $run.head_sha -cne $env:EXPECTED_HEAD -or $run.head_branch -cne 'release/0.25.2' -or
+          if ($LASTEXITCODE -or [string]$run.id -cne $env:RC_RUN -or $run.head_sha -cne $env:EXPECTED_HEAD -or $run.head_branch -cne 'release/0.25.2' -or
               $run.repository.full_name -cne $env:GITHUB_REPOSITORY -or $run.path -cne '.github/workflows/desktop-rc.yml' -or
               $run.event -cne 'workflow_dispatch' -or $run.run_attempt -ne [int]$env:ATTEMPT -or
               $run.status -cne 'completed' -or $run.conclusion -cne 'success') { throw 'Wrong or unfinished candidate.' }
           $assets = gh api "$api/artifacts?per_page=100" | ConvertFrom-Json
-          if ($LASTEXITCODE) { throw 'Artifact lookup failed.' }
+          if ($LASTEXITCODE -or $assets.artifacts.Count -ne $assets.total_count) { throw 'Artifact lookup incomplete.' }
           $pinned = foreach ($name in 'rc-metadata','rc-windows','rc-macos') {
             $asset = @($assets.artifacts | Where-Object { $_.name -ceq $name })
-            if ($asset.Count -ne 1 -or $asset[0].expired -or $asset[0].workflow_run.head_sha -cne $env:EXPECTED_HEAD -or
+            if ($asset.Count -ne 1 -or $asset[0].expired -or [string]$asset[0].workflow_run.id -cne $env:RC_RUN -or
+                $asset[0].workflow_run.head_sha -cne $env:EXPECTED_HEAD -or
                 $asset[0].digest -cnotmatch '^sha256:[a-f0-9]{64}$') { throw "Unexpected artifact $name" }
             $asset[0] | Select-Object id,name,digest
           }
@@ -265,12 +270,14 @@ jobs:
                 $record.appVersion -cne $install.appVersion) { throw 'Unexpected card provenance.' }
           }
           if ($area.takes.Count -ne 2 -or $cards.takes.Count -ne 4 -or $upgrade.machineChecksPassed -ne $true -or
+              $upgrade.roundtripPassed -ne $true -or $upgrade.chatUpgrade.passed -ne $true -or $upgrade.chatUpgrade.windows.Count -ne 3 -or
+              $upgrade.windows.Count -ne 4 -or $upgrade.comparedOriginalAndRestored -ne $true -or
               $upgrade.stamp.tree -cne $env:CHECKED_TREE -or $upgrade.installerSha256 -cne $install.installerSha256 -or
               $upgrade.binaries.candidate.exe -cne $install.appExeSha256 -or $upgrade.binaries.candidate.asar -cne $install.appAsarSha256 -or
               $upgrade.binaries.legacy.exe -cne $install.legacyExeSha256 -or $upgrade.binaries.legacy.asar -cne $install.legacyAsarSha256) {
             throw 'Unexpected walkthrough or previous version.'
           }
-          [ordered]@{ head=$env:EXPECTED_HEAD; tree=$env:CHECKED_TREE; run=$env:RC_RUN; installerSha256=$install.installerSha256
+          [ordered]@{ head=$env:EXPECTED_HEAD; tree=$env:CHECKED_TREE; run=$env:RC_RUN; attempt=$env:ATTEMPT; installerSha256=$install.installerSha256
             version=$install.appVersion; images=($area.takes + $cards.takes); machineChecksPassed=$true; manualReviewRequired=$true } |
             ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8NoBOM "$env:PROOF/summary.json"
       - name: Upload only synthetic media and bounded receipts
