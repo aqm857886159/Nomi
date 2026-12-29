@@ -8,8 +8,8 @@ const pages = {
   '/': '<a href="/a">好的</a><a href="guide/x.md">相对</a><a href="/no">绝对</a><a href="/a#nope">锚点</a><img src="gone.webp"><video src="/clips/none.mp4"></video>',
   '/a': '<h2 id="ok">在</h2><a href="./">回去</a><a href="#ok">锚点</a>',
 }
-const run = async (site) => {
-  const server = http.createServer((q, r) => { const body = site[q.url.replace(/^\/(en|ja)\/$/, '/')]; r.writeHead(body ? 200 : 404, { 'content-type': 'text/html' }); r.end(q.method === 'HEAD' ? '' : body) }).listen(0, '127.0.0.1')
+const run = async (site, type = 'text/html') => {
+  const server = http.createServer((q, r) => { const body = site[q.url.replace(/^\/(en|ja)\/$/, '/')]; r.writeHead(body ? 200 : 404, { 'content-type': type }); r.end(q.method === 'HEAD' ? '' : body) }).listen(0, '127.0.0.1')
   await new Promise((done) => server.once('listening', done))
   const child = spawn(process.execPath, ['scripts/site/click-site.mjs', `http://127.0.0.1:${server.address().port}`, '--links-only'])
   let out = ''; child.stdout.on('data', (d) => { out += d }); const code = await new Promise((done) => child.once('exit', done)); server.close()
@@ -23,3 +23,9 @@ test('相对地址、绝对地址、锚点、图片、视频，哪种打不开�
 })
 
 test('全都打得开就放行', async () => assert.equal((await run({ '/': '<a href="../a">相对</a>', '/a': '<a href="/">回</a>' })).code, 0))
+
+test('三个首页只返回 200 文本时，不能把空巡检当作通过', async () => {
+  const { code, out } = await run({ '/': 'ok' }, 'text/plain')
+  assert.equal(code, 1)
+  assert.match(out, /首页未读到 HTML/)
+})

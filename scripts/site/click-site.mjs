@@ -11,6 +11,7 @@ async function visit(k) {
   for (let n = 0; ; n++) try {
     const page = !path.extname(k.split('?')[0]) || /\.(html|md)$/.test(k)
     const r = await fetch(new URL(k, base), { method: page ? 'GET' : 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(20000), headers: { 'user-agent': 'nomi-site-click' } })
+    if (page && new URL(r.url).origin !== base.origin) return void seen.set(k, '页面跳到站外')
     seen.set(k, r.status)
     if (!page || !r.ok || !/html/.test(r.headers.get('content-type') ?? '')) return
     const html = await r.text(), here = new URL(r.url); long.set(k, html.length); ids.set(here.pathname, new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])))
@@ -40,9 +41,11 @@ async function textOnText() {
   }
   return ''
 }
-push(new URL('/', base), '首页'); for (const p of ['/en/', '/ja/']) push(new URL(p, base), '语言')
+const homes = ['/', '/en/', '/ja/']
+for (const p of homes) push(new URL(p, base), '首页')
 let busy = 0; await new Promise((done) => { const pump = () => { while (busy < 40 && queue.length) { busy++; visit(queue.shift()).finally(() => { busy--; pump() }) } if (!busy && !queue.length) done() }; pump() })
 const bad = [...seen].filter(([, s]) => s !== 200).map(([k, s]) => `${s} ${k} 在 ${from.get(k)}`)
+for (const p of homes) if (!ids.has(p)) bad.push('首页未读到 HTML ' + p)
 for (const [p, h, k] of hashes) if (ids.has(p) && !ids.get(p).has(h) && !/^(:~:|资料-)/.test(h)) bad.push(`锚点没有 ${p}#${h} 在 ${k}`)
 const kinds = new Map(); for (const [k, s] of seen) if (s === 200 && ids.has(k)) { const q = k.split('/').filter(Boolean); const l = ['en', 'ja'].includes(q[0]) ? q.shift() : 'zh'; const id = `${l}/${q[0] ?? ''}/${q.length}`; if (!kinds.has(id)) kinds.set(id, new Set([k])); const L = kinds.get(id), top = [...L].at(-1); if (long.get(k) > long.get(top)) { if (L.size > 1) L.delete(top); L.add(k) } } // 每种挑两张：头一张和最长的那张
 let clicked = 0
@@ -52,13 +55,16 @@ if (!a.includes('--links-only')) {
     const p = await b.newPage({ viewport: { width, height: 900 } }); const err = []
     p.on('pageerror', (e) => err.push(`脚本出错 ${e.message.slice(0, 80)}`)); p.on('response', (r) => { if (r.status() >= 400 && new URL(r.url()).host === base.host) err.push(`${r.status()} ${new URL(r.url()).pathname}`) })
     try {
-      await p.goto(new URL(k, base).href, { waitUntil: 'load', timeout: 30000 }); const L = p.locator('main button:visible, main summary:visible, main [role=tab]:visible, main select:visible, [data-file]:visible, header button:visible'); const n = Math.min(await L.count(), 14)
+      await p.goto(new URL(k, base).href, { waitUntil: 'load', timeout: 30000 })
+      if (new URL(p.url()).origin !== base.origin) throw new Error('页面跳到站外')
+      const L = p.locator('main button:visible, main summary:visible, main [role=tab]:visible, main select:visible, [data-file]:visible, header button:visible'); const n = Math.min(await L.count(), 14)
       for (let i = 0; i < n; i++) { const e = L.nth(i); if (!(await e.isVisible().catch(() => false)) || !(await e.isEnabled().catch(() => false))) continue; await e.click({ timeout: 1500 }).then(() => clicked++, (x) => { if (/intercepts pointer/.test(x.message)) err.push(`按钮被挡住点不到：第 ${i + 1} 个`) }); await p.keyboard.press('Escape') }
       if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) err.push('页面能左右晃')
       const lap = await p.evaluate(textOnText); if (lap) err.push(`滚动时字压着字：${lap}`)
     } catch (e) { err.push(`打不开 ${e.message.slice(0, 60)}`) }
     for (const e of new Set(err)) bad.push(`${e} 在 ${k}（宽 ${width}）`); await p.close()
   } })); await b.close()
+  if (!clicked) bad.push('未实际点通任何按钮')
 }
 console.log(`点了 ${seen.size} 个地址、${clicked} 个按钮，${bad.length ? `✖ ${bad.length} 处不对` : '全部能打开'}`); for (const x of bad.slice(0, 25)) console.log('  ' + x)
 process.exitCode = bad.length ? 1 : 0
