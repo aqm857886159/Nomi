@@ -223,6 +223,34 @@ describe("导入归一化（importLocalFile）", () => {
     expect(broadcastAssetsUpdated).toHaveBeenCalledTimes(1);
   });
 
+  it("rolls back only owned files when the original and its metadata were replaced during playback publication", async () => {
+    const rootPath = makeTempDir("nomi-video-rollback-");
+    const { id: projectId } = createProject({ rootPath, name: "Rollback", payload: {} });
+    const rename = fs.promises.rename.bind(fs.promises);
+    const replacements: string[] = [];
+    const fault = new Error("playback publication interrupted");
+    const failPlayback = vi.spyOn(fs.promises, "rename").mockImplementation(async (from, to) => {
+      if (path.basename(String(to)) === "pair.mp4") {
+        const published = collectFilesRecursively(rootPath).find(file => path.basename(file) === "pair.mkv")!;
+        for (const entry of [published, published + ".meta"]) {
+          await rename(entry, entry + ".held");
+          fs.copyFileSync(entry + ".held", entry, fs.constants.COPYFILE_EXCL);
+          replacements.push(entry);
+        }
+        throw fault;
+      }
+      await rename(from, to);
+    });
+    try {
+      await expect(importLocalFile({ projectId, bytes: mkvBytes, fileName: "pair.mkv", contentType: "video/x-matroska" })).rejects.toBe(fault);
+    } finally { failPlayback.mockRestore(); }
+    expect(replacements).toHaveLength(2);
+    for (const file of replacements) {
+      expect(fs.readFileSync(file).equals(fs.readFileSync(file + ".held"))).toBe(true);
+    }
+    expect(collectFilesRecursively(rootPath).some(file => /pair\.mp4(?:\.meta)?$/.test(file))).toBe(false);
+  });
+
   it.each(["copy", "publish"])("#165 leaves no cross-project original when playback %s fails", async failure => {
     const rootPath = makeTempDir("nomi-video-copy-failure-");
     const { id: targetProjectId } = createProject({ rootPath, name: "Target", payload: {} });

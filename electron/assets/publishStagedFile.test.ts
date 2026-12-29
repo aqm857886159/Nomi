@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { publishStagedFile, STAGED_PUBLISH_COPY } from './publishStagedFile'
 
 let dir: string
@@ -45,4 +45,18 @@ it('keeps an existing publish-copy when exclusive copy loses the name', async ()
   await expect(publishStagedFile(staged, target, { keepStaged: true })).rejects.toMatchObject({ code: 'EEXIST' })
   expect(fs.readFileSync(copy, 'utf8')).toBe('other owner')
   expect(fs.existsSync(target)).toBe(false)
+})
+
+it('rejects a same-byte replacement after rename without deleting it', async () => {
+  const rename = fs.promises.rename.bind(fs.promises)
+  const replace = vi.spyOn(fs.promises, 'rename').mockImplementation(async (from, to) => {
+    await rename(from, to)
+    await rename(to, path.join(dir, 'moved'))
+    fs.copyFileSync(path.join(dir, 'moved'), to, fs.constants.COPYFILE_EXCL)
+  })
+  try {
+    await expect(publishStagedFile(staged, target)).rejects.toThrow('Published file changed')
+  } finally { replace.mockRestore() }
+  expect(fs.readFileSync(target, 'utf8')).toBe('this import')
+  expect(fs.readFileSync(path.join(dir, 'moved'), 'utf8')).toBe('this import')
 })

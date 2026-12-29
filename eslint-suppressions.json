@@ -104,7 +104,7 @@
   },
   "electron/assets/uploadContentStore.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 11
+      "count": 10
     }
   },
   "electron/capabilityCore/apimartGenerationProvider.ts": {

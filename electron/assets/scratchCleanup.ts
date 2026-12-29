@@ -6,6 +6,7 @@ import path from "node:path";
 import { sameFileIdentity } from "../fileIdentity";
 import { retryOnSharingViolation, retryOnSharingViolationAsync } from "../jsonFile";
 import { logWarn } from "../logging/logger";
+import { hashSnapshot, withAssetSource } from "./assetBytes";
 
 const PREFIX = ".nomi-upload-";
 const OWNER = /^\.nomi-upload-p([1-9]\d*)-[\da-f]{12}$/;
@@ -85,6 +86,9 @@ function activeScratch(directory: string): Allocation | undefined {
   return active && !active.released && sameDirectory(active) && identityAt(active.proof, "directory") ? active : undefined;
 }
 
+type HeldRename = Readonly<{ before: fs.BigIntStats; after: fs.BigIntStats }>;
+export type VerifyStagedFile = (target: string, moved?: HeldRename) => void;
+
 export const VIDEO_OUTPUT = "source-playable.mp4";
 
 // An empty owner marker authorizes a later sweep. Withdraw it while the independent
@@ -115,8 +119,11 @@ export async function prepareVideoOutput(directory: string) {
       if (stat) active.videoOutput = stat;
       return stat;
     },
-    verify(target: string = file) {
-      if (activeScratch(directory) !== active || !unchangedFile(target, active.videoOutput)) throw new Error("Video scratch output changed");
+    verify(target: string = file, moved?: HeldRename) {
+      const valid = moved
+        ? sameScratchFile(active.videoOutput, moved.before) && unchangedFile(target, moved.after)
+        : unchangedFile(target, active.videoOutput);
+      if (activeScratch(directory) !== active || !valid) throw new Error("Video scratch output changed");
     },
   };
 }
@@ -131,15 +138,28 @@ export async function writePhotoScratch<T>(
   if (!active) throw new Error("Photo scratch directory no longer owned");
   const claims = active.photoFiles ??= new Map<string, fs.BigIntStats>();
   const file = path.join(directory, name);
-  const handle = await fs.promises.open(file, "wx", 0o600);
+  const handle = await fs.promises.open(file, "wx+", 0o600);
   let value: T;
   try {
     value = await write(file, handle);
   } finally {
-    try { claims.set(name, await handle.stat({ bigint: true })); }
-    finally { await handle.close(); }
+    // Windows 可能等写句柄关闭才公布最终修改时间。从原句柄留一份摘要。
+    // 只有时间变化时才重读比对，不能把同一文件被等长改写也当作自己写的。
+    let writer: fs.BigIntStats;
+    let digest: string | undefined;
+    try {
+      writer = await handle.stat({ bigint: true });
+      if (process.platform === "win32") digest = (await hashSnapshot(handle)).hash;
+    } finally { await handle.close(); }
+    const closed = identityAt(file, "file");
+    if (closed && sameFileIdentity(writer, closed) && writer.birthtimeNs === closed.birthtimeNs && writer.size === closed.size) {
+      if (writer.mtimeNs === closed.mtimeNs || (digest &&
+        (await withAssetSource(file, undefined, closed, handle => hashSnapshot(handle))).hash === digest)) {
+        claims.set(name, closed);
+      }
+    }
   }
-  if (active !== activeScratch(directory) || !sameFileIdentity(claims.get(name)!, identityAt(file, "file"))) {
+  if (active !== activeScratch(directory) || !unchangedFile(file, claims.get(name))) {
     throw new Error("Photo scratch file no longer owned");
   }
   return { file, value };
