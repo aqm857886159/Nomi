@@ -42,6 +42,7 @@ vi.mock("electron", () => ({
 }));
 
 import { app } from "electron";
+import { fixtureRename } from "./__tests__/fixtureRename";
 import { createProject, diagnoseProject, listProjects, projectDirById, readProject, saveProject } from "./repository";
 import { checkProjectLocation, pickProjectLocation, revealProjectLocation } from "../settings/projectLocationIpc";
 import { readProjectLocationSettings, writeProjectsRoot } from "../settings/projectLocationSettings";
@@ -62,7 +63,7 @@ import { readWorkspaceSyncBaseline } from "../workspace/workspaceSyncBaseline";
 import { prepareWorkspaceRegistration } from "../workspace/workspaceRegistryRecovery";
 
 type Card = { id: string; missing?: boolean; source?: string; rootPath?: string };
-type Created = { id: string; lastKnownRootPath: string };
+type Created = { id: string; revision: number; lastKnownRootPath: string };
 
 /** 新建项目（默认根下自动建文件夹）。声明类型是 ProjectRecord（没有 lastKnownRootPath），运行时拿到的是 workspace 记录（有）——两份记录形状本身也是收敛单要收的。 */
 function createAtDefault(name: string): Created {
@@ -295,14 +296,14 @@ describe("问题 2：在资源管理器里给项目文件夹改名", () => {
   it("已翻（第一刀，坏行为 2e）：项目开着时在默认根里被改名，库刷新后自动保存照实报「找不到项目」，不写根上的旧格式 project.json、不把旧文件夹建回来；重启后按新路径接回，内容是改名前存下的", async () => {
     await defaultLocation();
     const project = createAtDefault("开着改名");
-    await saveProject(project.id, { payload: { marker: "改名前存下的内容" } });
+    const saved = await saveProject(project.id, { kind: "content", baseRevision: project.revision, payload: { marker: "改名前存下的内容" } });
     const renamed = `${project.lastKnownRootPath}-改名`;
     fs.renameSync(project.lastKnownRootPath, renamed);
     await listProjects(); // 库刷新：不摘登记，卡标「找不到」
     const before = treeSnapshot(renamed);
 
-    // 渲染层的自动保存不带 expectedBinding（projectPersistenceService → saveLocalProject(id, payload)）。
-    await expect(saveProject(project.id, { payload: { marker: "改名后自动保存的内容" } })).rejects.toThrow(/not found/i);
+    // 即使只带版本、未带目录绑定，也不允许向消失的位置写入。
+    await expect(saveProject(project.id, { kind: "content", baseRevision: saved.revision ?? 0, payload: { marker: "改名后自动保存的内容" } })).rejects.toThrow(/not found/i);
     expect(fs.existsSync(path.join(renamed, "project.json"))).toBe(false);
     expect(treeSnapshot(renamed)).toEqual(before);
     expect(fs.existsSync(project.lastKnownRootPath)).toBe(false);
@@ -323,8 +324,8 @@ describe("问题 2：在资源管理器里给项目文件夹改名", () => {
 
   it.each([false, true])("R185-S 逐字节换入的副本不能先收到原件保全或备份，带三元=%s", async bound => {
     await defaultLocation();
-    const { id, lastKnownRootPath: root } = createAtDefault("原件");
-    await saveProject(id, { payload: { marker: "开窗前" } });
+    const { id, revision, lastKnownRootPath: root } = createAtDefault("原件");
+    const opened = await saveProject(id, { kind: "content", baseRevision: revision, payload: { marker: "开窗前" } });
     const { immutableProjectUuid, projectGeneration } = JSON.parse(fs.readFileSync(workspaceProjectFile(root), "utf8"));
     const expectedBinding = { projectId: id, immutableProjectUuid, projectGeneration };
     assertProjectAgentBinding(expectedBinding);
@@ -334,7 +335,7 @@ describe("问题 2：在资源管理器里给项目文件夹改名", () => {
     const before = savedFiles(root);
     expect(treeSnapshot(original)).toEqual(before.files);
     const write = saveProject(id, {
-      expectedRootPath: root, payload: { marker: "不应发布" },
+      kind: "content", baseRevision: opened.revision ?? 0, expectedRootPath: root, payload: { marker: "不应发布" },
       keepOriginal: [{ reason: "future-data", content: "unrecognized" }],
       ...(bound ? { expectedBinding } : {}),
     });
@@ -345,7 +346,8 @@ describe("问题 2：在资源管理器里给项目文件夹改名", () => {
 
   it("R185-S 已排队的旧请求不随原件改名漂移，重新打开后可写，旧窗口再来仍拒绝", async () => {
     const nativeRootPath = await defaultLocation();
-    const { id, lastKnownRootPath: original } = createAtDefault("错位保存");
+    const { id, revision, lastKnownRootPath: original } = createAtDefault("错位保存");
+    const rename = fixtureRename(id, "旧标题");
     const deps = getWorkspaceRepositoryDeps();
     const prior = findRecentWorkspace(deps.settingsRoot, id)!;
     const { immutableProjectUuid, projectGeneration } = JSON.parse(fs.readFileSync(workspaceProjectFile(original), "utf8"));
@@ -355,7 +357,7 @@ describe("问题 2：在资源管理器里给项目文件夹改名", () => {
     let resume!: () => void;
     const suspended = new Promise<void>(resolve => { resume = resolve; });
     const priorWrite = enqueueProjectWrite(id, deps, () => suspended);
-    const queued = saveProject(id, { payload: { marker: "入队时只带编号" } }).then(() => "published", () => "refused");
+    const queued = saveProject(id, { kind: "content", baseRevision: revision, payload: { marker: "入队时未带目录" } }).then(() => "published", () => "refused");
     let before: ReturnType<typeof savedFiles>;
     try {
       fs.renameSync(original, moved);
@@ -372,17 +374,24 @@ describe("问题 2：在资源管理器里给项目文件夹改名", () => {
     expect.soft(savedFiles(moved)).toEqual(before);
     const reopened = readProject(id) as unknown as Created;
     expect(reopened.lastKnownRootPath).toBe(moved);
-    await saveProject(id, { expectedRootPath: reopened.lastKnownRootPath, payload: { marker: "新窗口" } });
+    // 两端同版，不能靠旧版本检查碰巧挡下旧目录。
+    expect(reopened.revision).toBe(revision);
+    await expect(saveProject(id, {
+      kind: "content", baseRevision: revision, expectedRootPath: original, expectedBinding, payload: { marker: "错位" },
+    })).rejects.toThrow("project_binding_stale");
+    expect(savedFiles(moved)).toEqual(before);
+    await saveProject(id, { kind: "content", baseRevision: reopened.revision, expectedRootPath: reopened.lastKnownRootPath, payload: { marker: "新窗口" } });
     expect(readProject(id)).toMatchObject({ payload: { marker: "新窗口" } });
     expect.soft(readWorkspaceSyncBaseline(deps.settingsRoot, id, moved)?.revision).toBe(1);
     const settled = savedFiles(moved);
     for (const input of [
-      { payload: { marker: "旧窗口" } },
-      { name: "旧标题", expectedBinding, payload: { marker: "旧三元" } },
-      { viewportsOnly: true, payload: { categoryViewports: { cast: { offset: { x: 2, y: 4 }, zoom: 1 } } } },
-    ]) {
+      { kind: "content", baseRevision: revision, payload: { marker: "旧窗口" } },
+      { kind: "content", baseRevision: revision, expectedBinding, payload: { marker: "旧三元" } },
+      { kind: "viewports", payload: { categoryViewports: { cast: { offset: { x: 2, y: 4 }, zoom: 1 } } } },
+    ] as const) {
       await expect(saveProject(id, { ...input, expectedRootPath: original })).rejects.toThrow("project_binding_stale");
     }
+    await expect(saveProject(id, rename)).rejects.toThrow("project_binding_stale");
     expect(savedFiles(moved)).toEqual(settled);
     expect(fs.existsSync(original)).toBe(false);
   });
@@ -406,7 +415,7 @@ describe("问题 2：在资源管理器里给项目文件夹改名", () => {
     expect(treeSnapshot(original.lastKnownRootPath)).toEqual(originalBefore);
     expect(treeSnapshot(copy)).toEqual(copyBefore);
     // 之后的保存照旧只写原文件夹。
-    await saveProject(original.id, { payload: { marker: "拒绝之后的修改" } });
+    await saveProject(original.id, { kind: "content", baseRevision: original.revision, payload: { marker: "拒绝之后的修改" } });
     expect(JSON.parse(fs.readFileSync(workspaceProjectFile(copy), "utf8")).payload?.marker).toBeUndefined();
   });
 
@@ -414,7 +423,7 @@ describe("问题 2：在资源管理器里给项目文件夹改名", () => {
     await defaultLocation();
     const original = createAtDefault("原片");
     const copy = `${original.lastKnownRootPath} - 副本`;
-    await saveProject(original.id, { payload: { marker: "复制前" } });
+    let latest = await saveProject(original.id, { kind: "content", baseRevision: original.revision, payload: { marker: "复制前" } });
     fs.cpSync(original.lastKnownRootPath, copy, { recursive: true });
     const copyBefore = treeSnapshot(copy);
     const boundTo = (): string | undefined => findRecentWorkspace(getSettingsRoot(), original.id)?.rootPath;
@@ -425,7 +434,9 @@ describe("问题 2：在资源管理器里给项目文件夹改名", () => {
       expect(await cardsOf([original.id])).toHaveLength(1);
       expect(boundTo()).toBe(original.lastKnownRootPath);
       expect(shown()).toBe(round === 1 ? "复制前" : `第 ${round - 1} 次启动后的修改`);
-      await saveProject(original.id, { payload: { marker: `第 ${round} 次启动后的修改` } });
+      const opened = readProject(original.id)!;
+      expect(opened.revision).toBe(latest.revision);
+      latest = await saveProject(original.id, { kind: "content", baseRevision: opened.revision ?? 0, payload: { marker: `第 ${round} 次启动后的修改` } });
     }
     expect(treeSnapshot(copy)).toEqual(copyBefore);
     expect(listRecentWorkspaces(getSettingsRoot()).filter((entry) => entry.id === original.id)).toHaveLength(1);
@@ -438,7 +449,7 @@ describe("问题 2：在资源管理器里给项目文件夹改名", () => {
     ]);
     expect(boundTo()).toBe(original.lastKnownRootPath);
     expect(readProject(original.id)).toBeNull();
-    await expect(saveProject(original.id, { payload: { marker: "离线时的误写" } })).rejects.toThrow(/not found/i);
+    await expect(saveProject(original.id, { kind: "content", baseRevision: latest.revision ?? 0, payload: { marker: "离线时的误写" } })).rejects.toThrow(/not found/i);
     expect(treeSnapshot(copy)).toEqual(copyBefore);
     expect(JSON.parse(fs.readFileSync(workspaceProjectFile(copy), "utf8")).payload.marker).toBe("复制前");
 
@@ -466,11 +477,11 @@ describe("问题 2：在资源管理器里给项目文件夹改名", () => {
     await chooseDefaultLocation(parent);
     const rootPath = path.join(parent, "老片子");
     // 让仓库按默认根推导来源，不传新建时的目录凭据。主备清单和三字段同步表均由真实创建与保存写出。
-    const { id } = createWorkspaceProject({ rootPath, record: { name: "老片子" } }, getWorkspaceRepositoryDeps());
+    const { id, revision } = createWorkspaceProject({ rootPath, record: { name: "老片子" } }, getWorkspaceRepositoryDeps());
     const media = "assets/imported/frame.png";
     fs.mkdirSync(path.dirname(path.join(rootPath, media)), { recursive: true });
     fs.writeFileSync(path.join(rootPath, media), "原件素材");
-    await saveProject(id, { payload: { marker: "第一稿", image: localAssetUrl(id, media) } });
+    const firstSave = await saveProject(id, { kind: "content", baseRevision: revision, payload: { marker: "第一稿", image: localAssetUrl(id, media) } });
 
     const settings = getSettingsRoot();
     const table = path.join(settings, "workspace-sync-baseline.json");
@@ -508,7 +519,7 @@ describe("问题 2：在资源管理器里给项目文件夹改名", () => {
     expect(await cardsOf([id])).toEqual([expect.objectContaining({ rootPath, missing: true })]);
     expect(findRecentWorkspace(settings, id)).toMatchObject({ rootPath, missing: true });
     expect(readProject(id)).toBeNull();
-    await expect(saveProject(id, { payload: { marker: "不应写进副本" } })).rejects.toThrow();
+    await expect(saveProject(id, { kind: "content", baseRevision: firstSave.revision ?? 0, payload: { marker: "不应写进副本" } })).rejects.toThrow();
     expect(fs.readFileSync(table)).toEqual(beforeTable);
     expect(fs.readFileSync(registry)).toEqual(beforeRegistry);
     expect(treeSnapshot(candidate)).toEqual(copy);
@@ -517,8 +528,8 @@ describe("问题 2：在资源管理器里给项目文件夹改名", () => {
 
   it("R185-Origin 复制品排在前面也只接回同一实体，换址不确认内容", async () => {
     const parent = await defaultLocation();
-    const { id, lastKnownRootPath: old } = createAtDefault("同名");
-    await saveProject(id, { payload: { marker: "one" } });
+    const { id, revision, lastKnownRootPath: old } = createAtDefault("同名");
+    await saveProject(id, { kind: "content", baseRevision: revision, payload: { marker: "one" } });
     const file = path.join(getSettingsRoot(), "workspace-sync-baseline.json");
     const bytes = fs.readFileSync(file);
     const previous = readWorkspaceSyncBaseline(getSettingsRoot(), id, old);

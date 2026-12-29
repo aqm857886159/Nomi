@@ -13,10 +13,18 @@ const REMOVED_FROM_LIBRARY_MARKER = "removed-from-library";
 
 type LegacyProjectRecord = Record<string, unknown>;
 
-function legacyProjectFile(rootPath: string): string {
+export function legacyProjectFile(rootPath: string): string {
   return path.join(path.resolve(rootPath), LEGACY_PROJECT_FILE);
 }
 
+export async function hasLegacyProjectFileAsync(rootPath: string): Promise<boolean> {
+  try {
+    const filePath = legacyProjectFile(rootPath);
+    return (await fsp.stat(filePath)).isFile();
+  } catch {
+    return false;
+  }
+}
 
 function removedFromLibraryMarkerPath(rootPath: string): string {
   return path.join(workspaceNomiDir(rootPath), REMOVED_FROM_LIBRARY_MARKER);

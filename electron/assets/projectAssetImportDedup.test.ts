@@ -102,6 +102,30 @@ describe('project upload content identity', () => {
     expect(context.assertCurrent).toThrow('project_binding_stale')
     expect(fs.existsSync(path.join(current, 'assets/imported/sha256'))).toBe(false)
   })
+  it('keeps legal long source names and preview-like names visible as complete imported originals', async () => {
+    const media = path.join(__dirname, '../providerAdapter/__fixtures__/certification-media')
+    const long = '片' + 'a'.repeat(84) + '🎥' + 'b'.repeat(160) + '.jpg'
+    const expected: string[] = []
+    for (const [name, fixture, type] of [
+      [long, 'valid.jpg', 'image/jpeg'],
+      ['剪'.repeat(83) + '.png', 'valid.png', 'image/png'],
+      ['客户.preview.wav', 'valid.wav', 'audio/wav'],
+    ] as const) {
+      const source = path.join(root, name)
+      const bytes = fs.readFileSync(path.join(media, fixture))
+      fs.writeFileSync(source, bytes)
+      const stored = await copyAssetFile('one', source, name, type, { kind: 'upload', originalName: name }, null) as Asset
+      const target = stored.data.absolutePath
+      expect(fs.readFileSync(source)).toEqual(bytes)
+      expect(fs.readFileSync(target)).toEqual(bytes)
+      expect(path.extname(target)).toBe(path.extname(name))
+      expect(decodeURIComponent(stored.data.url).endsWith('/' + path.basename(target))).toBe(true)
+      expect(JSON.parse(fs.readFileSync(target + '.meta', 'utf8'))).toMatchObject({ originalName: name })
+      expected.push(stored.id)
+    }
+    expect(listProjectAssets({ projectId: 'one', kind: 'upload' }).items.map(asset => asset.id).sort()).toEqual(expected.sort())
+  })
+
   it('reuses the same bytes across successive imports and different filenames', async () => {
     const first = await write()
     expect((await write('one', bytes, 'renamed.png')).id).toBe(first.id)
@@ -121,6 +145,75 @@ describe('project upload content identity', () => {
     expect(fs.readFileSync(copies[0].data.absolutePath)).toEqual(bytes)
     expect(listProjectAssets({ projectId: 'one' }).items).toHaveLength(1)
   })
+  it.each(['native', 'bytes', 'during-preview'] as const)('stopping after publication returns the committed receipt (%s)', async mode => {
+    const { importLocalFile } = await import('./localFileImport')
+    const events = await import('./assetEvents')
+    const media = await import('../export/mediaProbe')
+    const { binding, root: home } = await captureAssetWriteContext('one')
+    const source = path.join(root, 'on-set.wav')
+    const original = fs.readFileSync(path.join(__dirname, '../providerAdapter/__fixtures__/certification-media/valid.wav'))
+    fs.writeFileSync(source, original)
+    const stop = new AbortController()
+    const broadcast = events.broadcastAssetsUpdated
+    const announced = vi.spyOn(events, 'broadcastAssetsUpdated').mockImplementation(id => {
+      broadcast(id)
+      if (mode !== 'during-preview') stop.abort()
+    })
+    const probe = vi.spyOn(media, 'probeMediaMetadata').mockImplementation(async () => {
+      if (mode === 'during-preview') stop.abort()
+      return { kind: 'audio' as const, hasAudio: true, streamCount: 1, durationSeconds: 97 }
+    })
+    try {
+      const receipt = await importLocalFile({
+        projectId: 'one', projectBinding: binding, kind: 'upload', fileName: 'on-set.wav',
+        ownerNodeId: null, contentType: 'audio/wav', surface: 'asset-library',
+        ...(mode === 'native' ? { sourcePath: source } : { bytes: original }),
+      }, { allowSourcePath: true, signal: stop.signal, requestProgress: { requestId: 'on-set', send: () => {} } })
+      expect(stop.signal.aborted).toBe(true)
+      expect(announced.mock.calls).toEqual([['one']])
+      expect(probe).toHaveBeenCalledTimes(mode === 'bytes' ? 0 : 1)
+      for (const [file] of probe.mock.calls) expect(file.startsWith(home + path.sep)).toBe(true)
+      const items = listProjectAssets({ projectId: 'one' }).items
+      expect(items).toHaveLength(1)
+      const target = items[0]!.data.absolutePath
+      expect(receipt).toMatchObject({ id: items[0]!.id, data: { absolutePath: target } })
+      expect(fs.realpathSync(target).startsWith(home + path.sep)).toBe(true)
+      expect(fs.readFileSync(target).equals(original)).toBe(true)
+      expect(JSON.parse(fs.readFileSync(target + '.meta', 'utf8'))).not.toHaveProperty('durationSeconds')
+      expect(fs.readFileSync(source).equals(original)).toBe(true)
+      expect(fs.readdirSync(home).some(name => name.startsWith('.nomi-upload-'))).toBe(false)
+      expect(listProjectAssets({ projectId: 'two' }).items).toEqual([])
+    } finally {
+      probe.mockRestore()
+      announced.mockRestore()
+    }
+  })
+
+  it.each(['upload', 'reference'] as const)('跨盘上传在拷贝中停下，不报收尾、不发布、原件可重试 (%s)', async kind => {
+    const source = path.join(root, 'clip.wav')
+    const original = Buffer.alloc(512 * 1024, 7)
+    fs.writeFileSync(source, original)
+    const controller = new AbortController()
+    const context = await captureAssetWriteContext('one', undefined, undefined, controller.signal)
+    const seen: number[] = []
+    const copy = vi.spyOn(fs.promises, 'copyFile').mockRejectedValueOnce(Object.assign(new Error('cross-device'), { code: 'EXDEV' }))
+    try {
+      await expect(copyAssetFile('one', source, 'clip.wav', 'audio/wav', { kind }, null, context, {
+        onCopyProgress(copied, total) {
+          seen.push(copied)
+          if (copied > 0 && copied < total) controller.abort()
+        },
+      })).rejects.toMatchObject({ name: 'AbortError' })
+      expect(copy).toHaveBeenCalledWith(source, expect.any(String), fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE_FORCE)
+    } finally { copy.mockRestore() }
+    expect(seen.some(n => n > 0)).toBe(true)
+    expect(seen).not.toContain(original.length)
+    expect(fs.readFileSync(source).equals(original)).toBe(true)
+    expect(listProjectAssets({ projectId: 'one' }).items).toHaveLength(0)
+    expect(fs.readdirSync(context.root).some(name => name.startsWith('.nomi-upload-'))).toBe(false)
+    const retried = await copyAssetFile('one', source, 'clip.wav', 'audio/wav', { kind }, null) as Asset
+    expect(fs.readFileSync(retried.data.absolutePath).equals(original)).toBe(true)
+  })
   it('reuses concurrent native imports and preserved metadata across module reload', async () => {
     const source = path.join(root, 'audio.wav'); fs.writeFileSync(source, bytes)
     const copies = await Promise.all([1, 2].map(() => copyAssetFile('one', source, 'audio.wav', 'audio/wav', { kind: 'upload', title: 'original' }, null))) as Asset[]
@@ -131,6 +224,40 @@ describe('project upload content identity', () => {
     expect(repeated.id).toBe(copies[0].id)
     expect(repeated.data.title).toBe('original')
     expect(fs.readdirSync(path.join(root, 'one')).some(name => name.startsWith('.nomi-upload-'))).toBe(false)
+  })
+  it('stops an in-flight legacy content recheck without caching a cancelled read', async () => {
+    const legacy = path.join(root, 'one/assets/imported/2026-09-09')
+    fs.mkdirSync(legacy, { recursive: true })
+    const prior = path.join(legacy, 'prior.wav')
+    const source = path.join(root, 'picked.wav')
+    const data = Buffer.alloc(512 * 1024, 7)
+    const metadata = JSON.stringify({ kind: 'upload', title: 'prior take' })
+    fs.writeFileSync(prior, data)
+    fs.writeFileSync(`${prior}.meta`, metadata)
+    fs.writeFileSync(source, data)
+    const controller = new AbortController()
+    const context = await captureAssetWriteContext('one', undefined, undefined, controller.signal)
+    const examined: fs.ReadStream[] = []
+    const read = fs.createReadStream
+    const streams = vi.spyOn(fs, 'createReadStream').mockImplementation((file, options) => {
+      const stream = read(file, options)
+      if (String(file) === prior) {
+        examined.push(stream)
+        stream.once('open', () => controller.abort())
+      }
+      return stream
+    })
+    try {
+      await expect(copyAssetFile('one', source, 'picked.wav', 'audio/wav', { kind: 'upload' }, null, context))
+        .rejects.toMatchObject({ name: 'AbortError' })
+    } finally { streams.mockRestore() }
+    expect(examined).toHaveLength(1)
+    expect(examined[0].bytesRead).toBeLessThan(data.length)
+    expect(fs.readFileSync(`${prior}.meta`, 'utf8')).toBe(metadata)
+    expect(fs.readFileSync(prior).equals(data)).toBe(true)
+    expect(fs.readFileSync(source).equals(data)).toBe(true)
+    expect(fs.readdirSync(context.root).some(name => name.startsWith('.nomi-upload-'))).toBe(false)
+    expect(listProjectAssets({ projectId: 'one' }).items).toHaveLength(1)
   })
   it('reuses a legacy upload concurrently through bytes and native entry points', async () => {
     const legacyDir = path.join(root, 'one/assets/imported/2026-09-09')

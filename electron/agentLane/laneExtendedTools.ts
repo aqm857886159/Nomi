@@ -8,6 +8,8 @@ import type { LaneToolNextAction } from '../shared/agentLane/laneToolContract'
 import { laneDecisionFacts, laneFailureFromDecision, toolMaySubmitGeneration } from '../shared/agentLane/laneFailureFromDecision'
 import { creatorSentenceOf } from '../shared/agentLane/laneToolFailureEnvelope'
 import { generateUserDecisionOf } from '../shared/agentLane/generateUserDecision'
+import type { CanvasWriteResult } from '../shared/agentCapabilities/canvasWrite'
+import { canvasWriteNextAction, canvasWriteReceiptText } from './laneCanvasTools'
 import { areaEditReceipt } from './laneAreaEdit'
 import { LANE_DEFERRED_TOOL_CATALOG } from './laneToolCatalog'
 import { bindLaneTool, LaneDomainFailure, type LaneToolDescriptor } from './laneRuntimePort'
@@ -120,7 +122,9 @@ function nextActionFor(
   switch (verb) {
     case 'generate':
       return generateReceipt(result)
-    case 'arrange_canvas':
+    case 'tidy_canvas':
+      return canvasWriteNextAction({ operation: 'tidy_canvas' }, result as CanvasWriteResult)
+    case 'link_canvas_nodes':
     case 'make_artifact':
     case 'write_node_text':
     case 'stage_shot': {
@@ -132,6 +136,7 @@ function nextActionFor(
       const kind = typeof record.changeId === 'string' ? parseChangeId(record.changeId)?.kind : undefined
       return { kind: 'none', ...(kind ? { undone: kind } : {}), userSees: kind === 'canvas'
         ? 'The canvas is back to before that change (for a 3D-BOX plan edit: back to its previous revision, and any hand adjustments that edit replaced are restored).'
+        : kind === 'storyboard' ? 'The storyboard is back to before that change.'
         : kind === 'version' ? `The timeline is now the kept cut you named; the canvas is untouched.${record.previousCut ? ' The cut it replaced is kept too: undo without a changeId puts it back.' : ''}`
         : 'The timeline is back to before your changes of that turn.' }
     }
@@ -268,7 +273,9 @@ export function createExtendedLaneTools(port: LaneExtendedPort): LaneToolDescrip
       throwIfExportRefused(spec.name, decision.result)
       const text = isCurrentShotWrite(spec.name)
         ? summarizeDraftedShotsForModel(decision.result, operationIdOf(decision.result)) ?? 'Draft saved. Read the project for its current shot identifiers.'
-        : JSON.stringify(decision.result ?? null)
+        : spec.name === 'tidy_canvas'
+          ? canvasWriteReceiptText({ operation: 'tidy_canvas' }, decision.result as CanvasWriteResult)
+          : JSON.stringify(decision.result ?? null)
       const nextAction = nextActionFor(spec.name, decision.result, context.approvalDecision, Boolean(port.isGenerationHeld?.()))
       return { ok: true, text, details: decision.result, ...(nextAction ? { nextAction } : {}) }
     }))

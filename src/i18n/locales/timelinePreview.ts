@@ -17,6 +17,7 @@ export const zhTimelinePreview = {
   },
   moveResizeEdit: '拖动移动 · 四角缩放 · 双击改字',
   selectEdit: '点选 · 双击改字',
+  blankLine: '不填就不出现',
   controls: '预览控制',
   play: '播放',
   pause: '暂停',
@@ -67,7 +68,7 @@ export const zhTimelinePreview = {
       videoAudioFade: '{{shots}} 声音的淡入淡出没带过去',
       sourceShort: '{{shots}} 的素材比时间轴上放的短，缺的部分停在最后一帧',
       audioShort: '{{shots}} 的素材比时间轴上放的短，后面会没有声音',
-      imageLayer: '图片和视频叠着的地方，剪映里的上下关系请看一眼',
+      imageLayer: '画面上下叠着的地方，剪映里谁盖住谁请看一眼',
     },
     failure: {
       not_installed: '没找到剪映专业版。装好、打开过一次，再点。',
@@ -100,6 +101,7 @@ export const zhTimelinePreview = {
   previewInspector: {
     close: '回到对话', bars: '黑边', barsOn: '留着', barsOff: '去掉', barsAll: '{{count}} 镜都这样',
     scale: '大小', reset: '回到原样', volume: '音量', fadeIn: '淡入', fadeOut: '淡出', ownSound: '{{name}} 自己的声音', music: '配乐 · {{name}}',
+    over: '叠在上面 · {{name}}', under: '垫在下面 · {{name}}', covers: '盖多久', shorter: '短一点', longer: '长一点', nextIsHere: '后面紧挨着另一段', sound: '声音', onlyShot: '只听{{name}}', bothSounds: '两段都听',
     start: '出现', duration: '停留', groups: { transition: '转场' },
     transitionIn: '入场', transitionOut: '出场', addTransition: '加转场', changeTransition: '改这个转场',
     takes: '版本', takeAgain: '再出一版', takeBusy: '正在出', was: '原来 {{value}}',
@@ -162,6 +164,7 @@ export const enTimelinePreview = {
   },
   moveResizeEdit: 'Drag to move · Resize from corners · Double-click to edit',
   selectEdit: 'Select · Double-click to edit',
+  blankLine: 'Leave it empty and it will not show',
   controls: 'Preview controls',
   play: 'Play',
   pause: 'Pause',
@@ -212,7 +215,7 @@ export const enTimelinePreview = {
       videoAudioFade: 'Audio fade didn’t carry over: {{shots}}',
       sourceShort: 'Source is shorter than its slot, the last frame is held: {{shots}}',
       audioShort: 'Source is shorter than its slot, the rest has no sound: {{shots}}',
-      imageLayer: 'Check the stacking where images overlap video',
+      imageLayer: 'Where visuals are stacked, check which one covers which in Jianying',
     },
     failure: {
       not_installed: 'Jianying Pro wasn’t found. Install it, open it once, then try again.',
@@ -245,6 +248,7 @@ export const enTimelinePreview = {
   previewInspector: {
     close: 'Back to chat', bars: 'Bars', barsOn: 'Keep', barsOff: 'Remove', barsAll: 'Match all {{count}}',
     scale: 'Size', reset: 'Back to original', volume: 'Volume', fadeIn: 'Fade in', fadeOut: 'Out', ownSound: 'Sound in {{name}}', music: 'Music · {{name}}',
+    over: 'On top · {{name}}', under: 'Underneath · {{name}}', covers: 'Covers', shorter: 'Shorter', longer: 'Longer', nextIsHere: 'Another clip starts right after', sound: 'Sound', onlyShot: 'Only {{name}}', bothSounds: 'Both',
     start: 'Appears', duration: 'Stays', groups: { transition: 'Transition' },
     transitionIn: 'In', transitionOut: 'Out', addTransition: 'Add transition', changeTransition: 'Change this transition',
     takes: 'Takes', takeAgain: 'New take', takeBusy: 'Making it', was: 'Was {{value}}',

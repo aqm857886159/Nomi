@@ -5,12 +5,10 @@
 //
 // 顺序有意义：`labStates.mjs` 按本屏目录里 `NN-*.tsx` 的文件名排序解析，汇总口按同样顺序拼接，
 // 走查再拿活页面的 `window.__designLabStates` 与解析结果逐项比对——三者对不上当场红。
-import React, { type JSX } from 'react'
+import type { JSX } from 'react'
 import type { LaneSnapshot } from '../../../../../electron/shared/agentLane/laneProjection'
-import { IconBrowser, IconSettings } from '../../../../vendor/tablerIcons'
 import { V4Intervention, V4Queue } from '../../../../workbench/ai/v4/AgentPanelV4Cards'
 import { NomiEntryPreview } from '../../../../ui/app-shell/shell/ShellNomiEntry'
-import { TooltipProvider } from '../../../../design'
 import type { V4DockStatus } from '../../../../workbench/ai/v4/agentPanelV4DockStatus'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from '../../../../workbench/ai/v4/AgentPanelV4Message'
 import { VENDOR_ERROR_IPC_MARKER } from '../../../../../electron/shared/vendorFailure'
@@ -85,18 +83,19 @@ function RetryStretchCell({ only }: { only: 'group' | 'process' }): JSX.Element 
   )
 }
 
-/** 过程明细里的工具级失败：紧凑一行（红标 + 一句话 + 展开 + 一个动作），不占整轮终止用的 errorbar。 */
+/** 过程里没做成的那一步：和别的步骤同一行格式，原因写全可换行，右边一颗钮；不占整轮终止用的 errorbar。 */
 function ToolFailureRowCell({ locale }: { locale: 'zh-CN' | 'en' }): JSX.Element {
   const ready = useV4Locale(locale)
   const fx = useV4Fixtures()
-  const reason = fx.t('agentPanelV4.capErrMoveOverlapSummary')
   if (!ready) return <Piece><div /></Piece>
   return (
     <Piece>
       <V4ToolFailureRow
-        reason={reason}
-        localizedReason={reason}
-        failure={{ code: 'move_overlap', recoveryAction: 'refresh-state', targetSurface: 'preview' }}
+        receipt={{
+          label: fx.t('agentResident.toolTimelineWrite'), action: 'timeline', status: 'output-error',
+          summary: fx.t('agentPanelV4.capErrMoveOverlapSummary'),
+          failure: { code: 'move_overlap', recoveryAction: 'refresh-state', targetSurface: 'preview' },
+        }}
         onAction={() => undefined}
       />
     </Piece>
@@ -244,21 +243,6 @@ function QueueCell({ pick }: { pick: keyof ReturnType<typeof useV4Fixtures>['que
     <Piece>
       <V4Queue rows={fx.queues[pick]} labels={labels.queue} />
     </Piece>
-  )
-}
-
-/**
- * 角标的两个邻居（浏览器 / 设置）。取景框的视口是 1440，落在现役 `max-[1600px]` 断点里，
- * 所以它们在真机上就是 30px 图标方块——照抄那一档，才比得出「角标和它们等高」这件事。
- */
-function NeighborGhostButton({ icon }: { icon: React.ReactNode }): JSX.Element {
-  return (
-    <span
-      className="grid size-[30px] place-items-center rounded-[var(--nomi-radius-sm)] border border-transparent text-[var(--nomi-ink-80)]"
-      aria-hidden="true"
-    >
-      {icon}
-    </span>
   )
 }
 

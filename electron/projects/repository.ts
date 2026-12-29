@@ -5,15 +5,21 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { isViewportSave, withSavedViewports } from "../shared/canvas/canvasViewports";
+import {
+  isProjectRenameNoop, projectSaveRequestSchema,
+  type ProjectContentCommand, type ProjectRenameCommand, type ProjectRenameReceipt,
+  type ProjectSaveCommand, type ProjectViewportsCommand,
+} from "../shared/contracts/projectSave";
+import { withSavedViewports } from "../shared/canvas/canvasViewports";
 import { ensureExportDirs } from "../export/exportPaths";
-import { readJsonFileAsync, writeJsonFileAtomicAsync } from "../jsonFile";
+import { readJsonFileAsync, writeJsonBytesAtomicAsync } from "../jsonFile";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
 import { PROJECT_FILE, ensureDir, getProjectLocationState, getProjectsRoot, getSettingsRoot, getWorkspaceRepositoryDeps, readJson } from "../runtimePaths";
 import { logWarn } from "../logging/logger";
 import {
   discoverLegacyProjectsOnce,
   isLegacyProjectSuppressed,
+  legacyProjectFile,
   renamedNativeForRemoval,
   suppressLegacyProjectRediscovery,
 } from "../workspace/legacyProjectMigration";
@@ -29,8 +35,8 @@ import {
 import { hasTrashReceipt, pendingTrashReceipts, returnedNativeProjects } from "../workspace/workspaceTrashReceipt";
 import { assertUserOwnedLocation } from "../workspace/workspaceLocationPolicy";
 import type { RecentWorkspaceEntry } from "../workspace/workspaceTypes";
-import { createAssetProbe, resolveWorkspaceRelativePath, workspaceNomiDir } from "../workspace/workspacePaths";
-import { availableProjectName } from "../shared/projectNaming";
+import { createAssetProbe, resolveWorkspaceRelativePath, workspaceFileStamp, workspaceNomiDir, workspaceProjectFile } from "../workspace/workspacePaths";
+import { availableProjectName, projectNameAfterSave } from "../shared/projectNaming";
 import { prepareWorkspaceConflict, workspaceAssetReferences } from "../workspace/workspaceSync";
 import { hasWorkspaceReadTarget } from "../workspace/workspaceSyncBaseline";
 import { localAssetUrl, stableAssetId } from "../assets/assetPaths";
@@ -67,6 +73,8 @@ export type ProjectRecord = {
   updatedAt: number;
   revision?: number;
   savedAt?: number;
+  autoName?: boolean;
+  nativeDirectoryInstance?: string;
   thumbnail?: string;
   thumbnailUrls?: string[];
   seedKey?: string;
@@ -116,7 +124,7 @@ export function normalizeProjectRecord(input: unknown): ProjectRecord {
   };
 }
 
-export function legacyProjectDirById(projectId: string): string | null {
+function unregisteredProjectById(projectId: string) {
   const root = getProjectsRoot();
   // 只找、不建：默认根不在就是找不到（「项目在哪」收敛单第 3 条）。以前这里先 ensureDir(默认根)，升级清掉安装目录后
   // 素材库、媒体解析、readProject 任何一次查找都把空的默认根建回来，列表随后把整库灰卡当成「用户删了」摘掉。
@@ -130,23 +138,31 @@ export function legacyProjectDirById(projectId: string): string | null {
     if (!entry.isDirectory()) continue;
     const projectDir = path.join(root, entry.name);
     if (isLegacyProjectSuppressed(projectDir)) continue;
-    // 按内容（manifest id）找回项目目录。除了根 project.json（真·legacy），也查
-    // .nomi/project.json（尚无登记时可以找回改名后的目录）。
-    for (const projectFile of [
-      path.join(projectDir, PROJECT_FILE),
-      path.join(projectDir, ".nomi", PROJECT_FILE),
-    ]) {
-      if (!fs.existsSync(projectFile)) continue;
-      const record = readJson<ProjectRecord | null>(projectFile, null);
-      if (record?.id === projectId) {
-        // 旧格式回退不能把已有位置的项目静默切到同号目录。
-        const registered = findRecentWorkspace(getWorkspaceRepositoryDeps().settingsRoot, projectId);
-        if (!registered || path.relative(registered.rootPath, projectDir) === "") return projectDir;
-        return null;
-      }
+    // 和项目库发现按同一顺序。现代清单只定位素材，正文交给登记后的工作区读取。
+    let manifest: string;
+    try {
+      manifest = workspaceProjectFile(projectDir);
+    } catch {
+      continue;
     }
+    const modern = fs.existsSync(manifest);
+    const file = modern ? manifest : legacyProjectFile(projectDir);
+    const record = readJson<ProjectRecord | null>(file, null);
+    if (record?.id !== projectId) continue;
+    // 同一路径也可能已经换了目录。已登记项目的旧格式迁移只能走工作区入口。
+    if (findRecentWorkspace(getWorkspaceRepositoryDeps().settingsRoot, projectId)) return null;
+    return { projectDir, legacy: modern ? null : record };
   }
   return null;
+}
+
+export function legacyProjectDirById(projectId: string): string | null {
+  return unregisteredProjectById(projectId)?.projectDir ?? null;
+}
+
+function readUnregisteredProject(projectId: string): ProjectRecord | null {
+  const record = unregisteredProjectById(projectId)?.legacy;
+  return record ? normalizeProjectRecord(record) : null;
 }
 
 export function projectDirById(projectId: string): string | null {
@@ -337,27 +353,14 @@ export async function createProjectAsync(input: unknown): Promise<ProjectRecord>
 export function readProject(projectId: string): ProjectRecord | null {
   const id = String(projectId || "").trim();
   const workspaceRecord = readWorkspaceProject(id, getWorkspaceRepositoryDeps());
-  if (workspaceRecord) return workspaceRecord;
-
-  const projectDir = legacyProjectDirById(id);
-  if (!projectDir) return null;
-  return normalizeProjectRecord(readJson<ProjectRecord>(path.join(projectDir, PROJECT_FILE), {} as ProjectRecord));
+  return workspaceRecord ?? readUnregisteredProject(id);
 }
 
 export async function readProjectAsync(projectId: string): Promise<ProjectRecord | null> {
   await drainWorkspacePersistenceWrites();
   const id = String(projectId || "").trim();
   const workspaceRecord = await readWorkspaceProjectAsync(id, { settingsRoot: getSettingsRoot() });
-  if (workspaceRecord) return workspaceRecord;
-
-  const projectDir = legacyProjectDirById(id);
-  if (!projectDir) return null;
-  try {
-    const raw = await readJsonFileAsync(path.join(projectDir, PROJECT_FILE), { retrySharingViolation: true });
-    return normalizeProjectRecord(raw ?? ({} as ProjectRecord));
-  } catch {
-    return normalizeProjectRecord({} as ProjectRecord);
-  }
+  return workspaceRecord ?? readUnregisteredProject(id);
 }
 
 export function diagnoseProject(projectId: string) {
@@ -370,36 +373,76 @@ export function recoverProject(projectId: string): ProjectRecord {
 
 export { drainWorkspacePersistenceWrites };
 
-export async function saveProject(projectId: string, input: unknown): Promise<ProjectRecord & WorkspaceConflictNotice> {
-  const id = String(projectId || "").trim();
-  const deps = getWorkspaceRepositoryDeps();
-  const target = findWorkspaceForEdit(deps.settingsRoot, id);
-  if (target) return saveWorkspaceProject(id, input, deps, target);
+type SavedProject = ProjectRecord & WorkspaceConflictNotice;
 
-  if (input && typeof input === "object" && "expectedBinding" in input) throw new Error("project_binding_stale");
+export function saveProject(projectId: string, input: ProjectRenameCommand): Promise<ProjectRenameReceipt | null>;
+export function saveProject(projectId: string, input: ProjectContentCommand | ProjectViewportsCommand): Promise<SavedProject>;
+export function saveProject(projectId: string, input: ProjectSaveCommand): Promise<SavedProject | ProjectRenameReceipt | null>;
+export async function saveProject(projectId: string, input: ProjectSaveCommand): Promise<SavedProject | ProjectRenameReceipt | null> {
+  const deps = getWorkspaceRepositoryDeps();
+  const target = findWorkspaceForEdit(deps.settingsRoot, projectId);
+  if (target) return saveWorkspaceProject(projectId, input, deps, target);
+
+  const [id, command] = projectSaveRequestSchema.parse([projectId, input]);
+  if (command.kind === "rename" && isProjectRenameNoop(command)) return null;
+  // 根目录的旧文件要先走原来的发现、登记和打开路径。不能把改名当作正文保存。
+  if (command.kind === "rename" || command.expectedBinding || command.expectedRootInstance || command.keepOriginal?.length) throw new Error("project_binding_stale");
   return enqueueProjectWrite(id, deps, async () => {
     const projectDir = legacyProjectDirById(id);
     if (!projectDir) throw new Error("Cannot save unknown workspace project");
-    // 失去登记的工作区不能借根目录旧格式保存绕回原写口。
-    if (input && typeof input === "object" && "expectedRootPath" in input && input.expectedRootPath !== undefined) {
-      const manifest = path.join(workspaceNomiDir(projectDir), PROJECT_FILE);
-      if (input.expectedRootPath !== projectDir
-        || await fs.promises.access(manifest).then(() => true, (error: NodeJS.ErrnoException) => error.code !== "ENOENT")) {
-        throw new Error("project_binding_stale");
-      }
-    }
-    const { keepOriginal: _keepOriginal, expectedRootPath: _expectedRootPath, ...content } = input as JsonRecord;
-    const record = isViewportSave(input)
-      ? withSavedViewports(await readJsonFileAsync(path.join(projectDir, PROJECT_FILE), { retrySharingViolation: true }) as ProjectRecord, input.payload)
-      : normalizeProjectRecord({ ...content, id });
-    return writeUnregisteredProject(projectDir, record);
+    return writeUnregisteredProject(id, projectDir, deps.settingsRoot, command);
   });
 }
 
-async function writeUnregisteredProject(projectDir: string, record: ProjectRecord): Promise<ProjectRecord> {
+// 未登记旧目录没有清单事务。前台和后台只在同一项目队列中改原件已有字段，不能凭标题另找一份。
+async function writeUnregisteredProject(
+  id: string, projectDir: string, settingsRoot: string,
+  input: ProjectContentCommand | ProjectViewportsCommand | ((current: ProjectRecord) => ProjectRecord | null),
+): Promise<ProjectRecord> {
+  const file = path.join(projectDir, PROJECT_FILE);
+  const stamp = async () => {
+    const manifest = path.join(workspaceNomiDir(projectDir), PROJECT_FILE);
+    if (findRecentWorkspace(settingsRoot, id)
+      || await fs.promises.access(manifest).then(() => true, (error: NodeJS.ErrnoException) => error.code !== "ENOENT")) {
+      throw new Error("project_binding_stale");
+    }
+    const stat = await fs.promises.lstat(file, { bigint: true });
+    if (!stat.isFile()) throw new Error("project_binding_stale");
+    return workspaceFileStamp(stat);
+  };
+  if (typeof input !== "function" && input.expectedRootPath !== undefined && input.expectedRootPath !== projectDir) {
+    throw new Error("project_binding_stale");
+  }
+  const before = await stamp();
+  const raw = await readJsonFileAsync(file, { retrySharingViolation: true });
+  if (!isJsonRecord(raw) || raw.id !== id || typeof raw.name !== "string" || !raw.name.trim()) throw new Error("project_binding_stale");
+  const current = raw as ProjectRecord;
+  let next: ProjectRecord;
+  if (typeof input !== "function" && input.kind === "viewports") {
+    next = withSavedViewports(current, input.payload);
+  } else {
+    const revision = current.revision ?? 0;
+    if (!Number.isSafeInteger(revision) || revision < 0 || (typeof input !== "function" && input.baseRevision !== revision)) {
+      throw new Error("project_binding_stale");
+    }
+    const patch = typeof input === "function" ? input({ ...current }) : input;
+    if (!patch) return current;
+    const { payload } = patch;
+    const naming = projectNameAfterSave(current, payload);
+    const now = Date.now();
+    next = {
+      ...current, name: naming.name, autoName: naming.autoName, draft: undefined, payload,
+      revision: revision + 1, updatedAt: now, savedAt: now,
+    };
+  }
+  // 同名文件在等待异步落盘或 Windows 重试时被换掉，保留新到的原件。
+  const beforeReplace = async () => {
+    if (before !== await stamp()) throw new Error("project_binding_stale");
+  };
+  await beforeReplace();
   ensureProjectFolders(projectDir);
-  await writeJsonFileAtomicAsync(path.join(projectDir, PROJECT_FILE), record);
-  return record;
+  await writeJsonBytesAtomicAsync(file, Buffer.from(`${JSON.stringify(next, null, 2)}\n`, "utf8"), { beforeReplace });
+  return next;
 }
 
 /**
@@ -427,9 +470,7 @@ export async function updateProject(
   return enqueueProjectWrite(id, deps, async () => {
     const projectDir = legacyProjectDirById(id);
     if (!projectDir) return null;
-    const current = normalizeProjectRecord((await readJsonFileAsync(path.join(projectDir, PROJECT_FILE), { retrySharingViolation: true })) as ProjectRecord);
-    const next = change(current);
-    return next === null ? current : writeUnregisteredProject(projectDir, normalizeProjectRecord({ ...next, id }));
+    return writeUnregisteredProject(id, projectDir, deps.settingsRoot, change);
   });
 }
 

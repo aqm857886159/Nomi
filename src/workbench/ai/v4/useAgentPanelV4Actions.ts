@@ -11,14 +11,14 @@ import { projectDomainProblem, type NomiProblemIdentity } from '../../../../elec
 import type { PreconditionSet } from '../../../../electron/shared/capabilityTargeting'
 import { laneClient, type LaneCommandResult } from '../lane/laneClient'
 import { deleteLaneWithUndo } from '../lane/pendingLaneDeletes'
-import { showUndoToast } from '../../../utils/showUndoToast'
 import { openFeedbackFor } from '../../../ui/community/FeedbackButton'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { projectAgentAttachmentClaims } from '../projectAgentAttachments'
 import { restoreProjectAgentInputs } from '../projectAgentDraftRecovery'
+import { FIRST_FILM_LANE_NAMES } from '../../../../electron/shared/firstFilm'
 import { composeResidentSystemPrompt } from '../resident/residentPromptSelection'
-import { residentThreadName, type ResidentSurface } from '../resident/residentShellDisplay'
+import type { ResidentSurface } from '../resident/residentShellDisplay'
 import { LaneCommandFailure, projectLaneCommandFailure, type ProjectedLaneFailure } from '../lane/laneCommandFailure'
 import { buildStaticAgentSystemPrompt } from '../../generationCanvas/agent/canvasSystemPrompt'
 import { getCreationAiMode } from '../../creation/creationAiModes'
@@ -247,6 +247,12 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     void command().catch((caught: unknown) => setFailure(projectActionFailure(caught, t)))
   }, [t])
   const thinkingLevel = data.thinking?.level ?? data.snapshot.active.thinking?.level
+  const newLaneName = React.useCallback(() => {
+    const names = new Set(laneClient.lanes().map((lane) => lane.laneName))
+    let number = names.size + 1
+    while (names.has(t('agentPanelV4.newConversation', { number }))) number += 1
+    return t('agentPanelV4.newConversation', { number })
+  }, [t])
   /** 整理和改要点都用他现在选着的模型和档位。 */
   const chosen = () => ({
     ...(data.selectedModel ? { model: { vendorKey: data.selectedModel.vendorKey, modelKey: data.selectedModel.modelKey } } : {}),
@@ -327,6 +333,14 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
         ...(selectedShotIds?.length && referenceDesignId ? { designId: referenceDesignId, shotIds: selectedShotIds } : {}),
         ...(options?.openStoryboardResult ? { openResult: true as const } : {}),
       }) : undefined
+      // 随包片子那段对话是给他看的：他自己说的话另起一段，别人那款护手霜的事不带进来。
+      if (!replaying && FIRST_FILM_LANE_NAMES.has(laneClient.conversation()?.laneName ?? '')) {
+        const own = { project: laneClient.context()?.subscriptionId, lane: newLaneName() }
+        await checked(laneClient.createLane(own.lane))
+        // 等的这一下他换了项目、换了对话或按了停：不替他发到别处去，字还在输入框里。
+        if (laneClient.context()?.subscriptionId !== own.project || laneClient.conversation()?.laneName !== own.lane
+          || pendingAdmission.current?.id !== admissionId) return false
+      }
       // Start input preparation in this synchronous input turn; prepareInput binds its own
       // opening epoch before the promise settles or the user can switch projects.
       // Available models are resolved directly in Electron main from the authoritative catalog.
@@ -398,7 +412,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     finally {
       releaseAdmission(admissionId)
     }
-  }, [canvasScope, checked, data.selectedModel, thinkingLevel, surface, t, releaseAdmission, full, onFull, limit])
+  }, [canvasScope, checked, data.selectedModel, thinkingLevel, surface, t, releaseAdmission, newLaneName, full, onFull, limit])
 
   const answer = (action: 'allow-once' | 'allow-session' | 'deny' | 'answer', reason?: string) => {
     const pending = data.primaryPending
@@ -419,12 +433,6 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
       throw new Error(t(result.cancelQueued === 'already_consumed'
         ? 'agentPanelV4.queueAlreadyConsumed' : 'agentPanelV4.queueNotFound'))
     }
-  }
-  const newLaneName = () => {
-    const names = new Set(laneClient.lanes().map((lane) => lane.laneName))
-    let number = names.size + 1
-    while (names.has(t('agentPanelV4.newConversation', { number }))) number += 1
-    return t('agentPanelV4.newConversation', { number })
   }
   return {
     canvasDraft: canvasScope.draft,
@@ -484,11 +492,15 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     answerQuestion: (reply, questions) => answer('answer', answerToolResult(questions, reply)),
     queueAction: (index) => run(() => cancelQueued(index)),
     queueInterrupt: (index) => run(() => cancelQueued(index)),
-    newThread: () => run(() => checked(laneClient.createLane(newLaneName()))),
+    newThread: () => {
+      const { parts, queues } = data.snapshot.active
+      // 眼前这一段开好了、一句都没说过，它就是新对话；再建一段，历史里只会多一行没名字的空对话。
+      if (visibleAddress && !data.connectionFailure && !data.running && parts.length === 0 && queues.length === 0) return
+      run(() => checked(laneClient.createLane(newLaneName())))
+    },
     activateThread: (name) => run(() => checked(laneClient.selectLane(name))),
     removeThread: (name) => deleteLaneWithUndo({
-      name, client: laneClient, newLaneName, checked, showUndoToast,
-      message: t('agentResident.threadDeleted', { name: residentThreadName(data.snapshot.lanes.find((lane) => lane.laneName === name), t) }),
+      name, client: laneClient, newLaneName, checked,
       onError: error => setFailure(projectActionFailure(error, t)),
     }),
     undoTool: (toolCallId) => {

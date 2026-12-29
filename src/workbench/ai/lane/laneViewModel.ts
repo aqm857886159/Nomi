@@ -29,6 +29,7 @@ import type {
   LanePendingApproval,
   LaneProjection,
   LaneQueuedMessage,
+  LaneRetry,
 } from '../../../../electron/shared/agentLane/laneContracts'
 import {
   LANE_APPROVAL_NOTE_TYPE,
@@ -81,16 +82,6 @@ export interface LaneViewModelLabels {
   /** 数字格式化：token 数、金额。缺省不印，不是印 0。 */
   formatTokens(value: number): string
   formatCost(usd: number): string
-  /**
-   * 「正在重试 2/4」。**两个数都由调用方填**（R15）——它是这一族里唯一带变量的可见文字，
-   * 而 zh-CN 与 en 的语序不同，在这一层拼字符串就等于把语序钉死成中文的。
-   *
-   * 词条**故意还没进 `src/i18n/locales/agentPanelV4.ts`**：影子期这一族标签一个生产调用方
-   * 都还没有（`useAgentPanelV4Data.ts` 喂的是旧那份投影），先落一个 `agentPanelV4.retrying`
-   * 就是一个到不了的死键，`check:i18n-dead-keys` 会当场红——它红得对。词条和它的消费者
-   * 同一个 commit 出现，就在把面板接到 lane 的那次切换 PR 里。
-   */
-  retryLabel(attempt: number, maxAttempts: number): string
   /** 历史里那条用户消息挂过的附件，文件现在解不出来时签上写的那句（「附件不可用」）。 */
   attachmentUnavailable: string
   /**
@@ -173,7 +164,7 @@ export interface LaneViewModel {
    * 只在真的在退避时存在。**缺失 = 没在重试**，不是重试了 0 次——面板据此决定画不画那一行，
    * 而一个恒存在的「重试 0/4」会把「一切正常」说成「它在挣扎」。
    */
-  retry?: string
+  retry?: LaneRetry
   /** 正在把前面的对话整理成要点。 */
   compacting?: true
   /**
@@ -347,6 +338,8 @@ export function laneViewModel(
   }
   /** 这一回合挂着的技能（来自开启这一回合的那条用户消息）。缺席 = 这一轮没挂技能。 */
   const skillOfTurn = new Map<number, string>()
+  /** 他最后一句话在哪。更早的那次停止只留「已停止」：话已经往下说了，再点「继续」会把后面的都丢掉。 */
+  const lastSaid = projection.parts.reduce((at, part) => part.kind === 'user' ? part.sequence : at, -1)
   let turnId: string | undefined
   let turn = 0
   let sourceDocumentId: string | undefined
@@ -412,8 +405,9 @@ export function laneViewModel(
     }
     if (part.kind === 'assistant-text') {
       push({ kind: 'assistant', text: part.text, status: part.interrupted ? 'interrupted' : part.streaming ? 'streaming' : 'complete',
-        ...(part.continuationEntryId ? { continuationEntryId: part.continuationEntryId } : {}),
-        ...(part.retryInputEntryId ? { retryInputEntryId: part.retryInputEntryId } : {}) })
+        ...(part.interrupted && part.sequence < lastSaid ? {} : {
+          ...(part.continuationEntryId ? { continuationEntryId: part.continuationEntryId } : {}),
+          ...(part.retryInputEntryId ? { retryInputEntryId: part.retryInputEntryId } : {}) }) })
       continue
     }
     if (part.kind === 'tidied') {
@@ -434,6 +428,22 @@ export function laneViewModel(
       const toolName = toolCall.name ?? toolCall.title
       const args = toolCall.rawInput
       const status = toolCall.status ?? 'pending'
+      const denial = denials.get(toolCall.toolCallId)
+      const stopped = meta?.failure?.code === 'generation_cancelled' || meta?.failure?.code === 'capability_cancelled'
+        || denial?.decision === 'cancelled'
+      if (toolName === 'generate' && stopped) {
+        const id = args && typeof args === 'object' && 'operationId' in args ? args.operationId : undefined
+        const operationId = typeof id === 'string' ? id.trim() : undefined
+        const receipt = receiptFor(part, labels, false)
+        push({ kind: 'tool', receipt: {
+          ...receipt,
+          status: 'output-available',
+          trailing: '',
+          summary: operationId ? undefined : labels.toolFailure('', { code: 'generation_cancelled' }),
+          ...(operationId ? { generation: { operationId, stopped: true } } : {}),
+        } })
+        continue
+      }
       if (status === 'pending' || status === 'in_progress') {
         const waitingOnOffer = projection.awaitingDecisionToolCallIds?.includes(toolCall.toolCallId) === true
         const waitingOnApproval = projection.pending?.effectClass === 'spend' && projection.pending.toolCallId === toolCall.toolCallId
@@ -441,7 +451,6 @@ export function laneViewModel(
         continue
       }
       const isError = status === 'failed'
-      const denial = denials.get(toolCall.toolCallId)
       const baseReceipt = receiptFor(part, labels, false)
       const { summary: _summary, ...withoutSummary } = baseReceipt
       const refused = meta?.failure
@@ -454,11 +463,14 @@ export function laneViewModel(
       const undone = meta?.nextAction?.undone
       let failureEnvelope = isError ? meta?.failure : undefined
       let failure = isError ? labels.toolFailure(text, meta?.failure) : undefined
+      // 展开体和「没做成」那一行写的都是它：整段原因，字段一条一行。
+      let failureText = failureEnvelope ? labels.toolFailureDetail(failureEnvelope) : undefined
       if (isError && !meta?.failure && !failure) {
         if (NATIVE_TOOL_NAMES.has(toolName)) {
           failureEnvelope = { code: 'tool_execution_failed', recoveryAction: 'feedback' }
           const firstLine = redactResidentSensitiveText(text.split(/\r?\n/, 1)[0]?.replace(/\bNext:.*$/i, '').trim() ?? '')
           failure = firstLine || labels.toolFailure(text, failureEnvelope) || undefined
+          failureText = failure
         }
       }
       const nonEmptyId = (value: unknown): string | undefined =>
@@ -485,9 +497,7 @@ export function laneViewModel(
               && capabilitySupportsUndo(resolveModelToolCapabilityId(toolName, args) ?? toolName, args) ? { undoable: true } : {}),
             ...(generationOperationId ? { generation: { operationId: generationOperationId } } : {}),
             ...(writtenOperationId ? { storyboard: { operationId: writtenOperationId, ...(sourceDocumentId ? { documentId: sourceDocumentId } : {}) } } : {}),
-            output: isError
-              ? (failureEnvelope ? redactResidentSensitiveText(labels.toolFailureDetail(failureEnvelope)) : undefined)
-              : undefined,
+            output: isError && failureText ? redactResidentSensitiveText(failureText) : undefined,
             ...(isError ? {} : receiptFacts?.(toolCall.toolCallId)) },
       })
       continue
@@ -499,9 +509,7 @@ export function laneViewModel(
     running: projection.running,
     // 队列原样带出去：这一层不合并、不去重、不改顺序——pi 的 FIFO 就是用户打字的顺序。
     queues: projection.queues,
-    ...(projection.retry
-      ? { retry: labels.retryLabel(projection.retry.attempt, projection.retry.maxAttempts) }
-      : {}),
+    ...(projection.retry ? { retry: projection.retry } : {}),
     ...(projection.compacting ? { compacting: true } : {}),
     ...(projection.pending ? { pending: projection.pending } : {}),
     usage: contextUsageOf(projection.usage, labels),
@@ -512,7 +520,7 @@ export function laneViewModel(
  * 流末尾要不要放那一行等待（「正在想 / 正在重试」+ 秒表）。秒表是那一行自带的：中间少放一帧，行就卸掉重挂、从 0 数。
  * 整理前面对话的时候不放：输入框上面那一行已经在说它在做什么。
  */
-export function showsLaneWaitingRow(last: { kind: string } | undefined, view: { running: boolean; retry?: string; compacting?: true }, awaitingUser: boolean): boolean {
+export function showsLaneWaitingRow(last: { kind: string } | undefined, view: { running: boolean; retry?: LaneRetry; compacting?: true }, awaitingUser: boolean): boolean {
   if (view.compacting) return false
   return Boolean(view.retry) || (view.running && !awaitingUser && (!last || last.kind === 'user' || last.kind === 'error' || last.kind === 'tidied'))
 }

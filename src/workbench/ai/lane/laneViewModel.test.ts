@@ -103,6 +103,10 @@ describe('laneViewModel', () => {
     expect(laneViewModel(projection([partial]), labels).items).toEqual([
       { kind: 'assistant', text: 'Actual partial', status: 'interrupted', continuationEntryId: 'native-stopped-entry' },
     ])
+    // 他已经往下说了：只留「已停止」，不再给「继续」。
+    const next = part({ kind: 'user', text: 'Something else' })
+    expect(laneViewModel(projection([partial, next]), labels).items[0])
+      .toEqual({ kind: 'assistant', text: 'Actual partial', status: 'interrupted' })
   })
 
   it('shows undo only on the successful tool selected by the durable receipt join', () => {
@@ -338,7 +342,7 @@ describe('laneViewModel', () => {
   })
 
   describe('重开项目时从落盘的 toolResult 恢复生成收据', () => {
-    function reopenedReceipt(toolName: string, isError: boolean, nextAction: LaneToolNextAction) {
+    function reopenedReceipt(toolName: string, isError: boolean, nextAction: LaneToolNextAction | null) {
       const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }
       const projected = projectLaneSnapshot({
@@ -350,19 +354,26 @@ describe('laneViewModel', () => {
             message: { role: 'user', content: '开始吧。', timestamp: 1 } },
           { id: 'call', parentId: 'user', seq: 2, timestamp: 2, type: 'message', message: {
             role: 'assistant', api: 'fixture', provider: 'fixture', model: 'fixture', usage, stopReason: 'toolUse', timestamp: 2,
-            content: [{ type: 'toolCall', id: 'c1', name: toolName, arguments: {} }],
+            content: [{ type: 'toolCall', id: 'c1', name: toolName, arguments: nextAction ? {} : { operationId: 'op-1' } }],
           } },
           { id: 'result', parentId: 'call', seq: 3, timestamp: 3, type: 'message', message: {
-            role: 'toolResult', toolCallId: 'c1', toolName, isError, timestamp: 3, details: { nextAction: { ...nextAction } },
+            role: 'toolResult', toolCallId: 'c1', toolName, isError, timestamp: 3,
+            details: nextAction ? { nextAction: { ...nextAction } } : { failure: { code: 'generation_cancelled' } },
             content: [{ type: 'text', text: isError ? 'Failed.' : 'Done.' }],
           } },
         ],
       }, { pricing: 'unpriced', supportedThinkingLevels: ['off'] })
       const tool = laneViewModel(projected, labels).items.find(item => item.kind === 'tool')
       if (!tool) throw new Error('missing reopened receipt')
-      expect(tool.receipt.status).toBe(isError ? 'output-error' : 'output-available')
+      expect(tool.receipt.status).toBe(isError && nextAction ? 'output-error' : 'output-available')
       return tool.receipt
     }
+
+    it('restores a stopped generate from its original arguments and failure envelope', () => {
+      const receipt = reopenedReceipt('generate', true, null)
+      expect(receipt.generation).toEqual({ operationId: 'op-1', stopped: true })
+      expect(receipt.failure).toBeUndefined()
+    })
 
     const legacy = { kind: 'job_running', jobId: 'op-legacy', userSees: 'Started.' } as const
 
@@ -658,7 +669,7 @@ describe('laneViewModel', () => {
     const retrying = laneViewModel(projection([
       part({ kind: 'user', text: 'Say something.' }),
     ], { running: true, retry: { attempt: 2, maxAttempts: 4, nextAttemptAt: 1_757_000_000_000 } }), labels)
-    expect(retrying.retry).toBe('[retry 2/4]')
+    expect(retrying.retry).toEqual({ attempt: 2, maxAttempts: 4, nextAttemptAt: 1_757_000_000_000 })
 
     // 阳性对照：**缺失 = 没在重试**，不是重试了 0 次。一个恒存在的「重试 0/4」
     // 会把「一切正常」说成「它在挣扎」，那比不显示更糟。

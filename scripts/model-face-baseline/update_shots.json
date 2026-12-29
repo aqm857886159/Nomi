@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Edit existing shots or reference cards. Changing prompt, title, duration, ratio, model, options or refs. New shots: add_shots; links/layout: arrange_canvas; text nodes: write_node_text. Patches supplied fields only; shotId from look_at_canvas or last reply. reset clears to default; lists replace; options merge by name. Repeat style across prompts. Only the user can undo it (Cmd+Z / Ctrl+Z).",
+  "description": "Edit existing shots or reference cards. Changing prompt, title, duration, ratio, model, options or refs. New shots: add_shots; links: link_canvas_nodes; text nodes: write_node_text. Patches supplied fields only; shotId from look_at_canvas or last reply. reset clears to default; lists replace; options merge by name. Repeat style across prompts. Only the user can undo it (Cmd+Z / Ctrl+Z).",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -68,6 +68,15 @@
             "firstFramePrompt": {
               "description": "First-frame still prompt\nmaxLength=8000.",
               "pattern": "[\\s\\S]",
+              "type": "string"
+            },
+            "kind": {
+              "description": "Card kind",
+              "enum": [
+                "character",
+                "scene",
+                "prop"
+              ],
               "type": "string"
             },
             "media": {

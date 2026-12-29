@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { ipcMain, type IpcMainInvokeEvent } from "electron";
 import { afterEach, expect, it, vi } from "vitest";
+import { z } from "zod";
 import * as senderGuard from "../ipcSenderGuard";
 import { createWorkspaceProject, readWorkspaceProject, readWorkspaceProjectAsync, recoverWorkspaceProject, saveWorkspaceProject } from "./workspaceRepository";
 import { workspaceProjectBackupFile, workspaceProjectFile, workspaceProjectOriginalFile } from "./workspacePaths";
@@ -52,6 +53,8 @@ async function pair(native = false) {
 }
 
 const hash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+const manifestRevision = (bytes: Buffer) =>
+  z.object({ revision: z.number().int().nonnegative() }).parse(JSON.parse(bytes.toString("utf8"))).revision;
 
 function beforeStage(target: string, observe: () => void | Promise<void>) {
   const prefix = path.join(path.dirname(target), `.${path.basename(target)}.`);
@@ -101,14 +104,14 @@ it("restores the remote framing before assigning a conflict copy its own project
   const { a, b, da, db, id, file, sync, open } = await pair();
   fs.mkdirSync(path.dirname(path.join(da, mediaPath)), { recursive: true });
   fs.writeFileSync(path.join(da, mediaPath), "isolated asset");
-  await saveWorkspaceProject(id, { payload: framedStory(id, "B", 1.75) }, b);
+  await saveWorkspaceProject(id, { kind: "content", baseRevision: 0, payload: framedStory(id, "B", 1.75) }, b);
   await legacyDraftEdit(db, "B-old");
   const remote = fs.readFileSync(workspaceProjectFile(db));
   const key = hash(remote);
   expect((await readWorkspaceProjectAsync(id, b))?.payload).toEqual(framedStory(id, "B-old", 1.75));
   await sync();
   const local = framedStory(id, "A", 1.25);
-  const saved = await saveWorkspaceProject(id, { payload: local }, a);
+  const saved = await saveWorkspaceProject(id, { kind: "content", baseRevision: manifestRevision(remote), payload: local }, a);
   expect(saved.syncConflictIds).toContain(key);
   const original = workspaceProjectOriginalFile(da, "sync", key);
   expect(fs.readFileSync(original)).toEqual(remote);
@@ -121,7 +124,7 @@ it("restores the remote framing before assigning a conflict copy its own project
   await legacyDraftEdit(copy.lastKnownRootPath!, "copy-old");
   const edited = (await readWorkspaceProjectAsync(other.id, a))!;
   expect(edited.payload).toEqual(framedStory(other.id, "copy-old", 1.75));
-  await saveWorkspaceProject(other.id, { payload: edited.payload }, a);
+  await saveWorkspaceProject(other.id, { kind: "content", baseRevision: edited.revision, payload: z.record(z.unknown()).parse(edited.payload) }, a);
   expect(await open(key)).toEqual(other);
   expect(readWorkspaceProject(other.id, a)?.payload).toEqual(edited.payload);
   expect(readWorkspaceProject(id, a)?.payload).toEqual(local);
@@ -131,14 +134,14 @@ it("restores the remote framing before assigning a conflict copy its own project
 
 it("rejects a late viewport overwrite, then retries against the old writer's raw timeline without acknowledging it", async () => {
   const { a, b, da, db, id, file, inspect } = await pair();
-  await saveWorkspaceProject(id, { payload: framedStory(id, "A", 1.25) }, a);
-  await saveWorkspaceProject(id, { payload: framedStory(id, "B", 1.75) }, b);
+  await saveWorkspaceProject(id, { kind: "content", baseRevision: 0, payload: framedStory(id, "A", 1.25) }, a);
+  await saveWorkspaceProject(id, { kind: "content", baseRevision: 0, payload: framedStory(id, "B", 1.75) }, b);
   await legacyDraftEdit(db, "B-old");
   const remote = fs.readFileSync(workspaceProjectFile(db));
   const baseline = path.join(a.settingsRoot, "workspace-sync-baseline.json");
   const prior = JSON.parse(fs.readFileSync(baseline, "utf8")).projects[id];
   const cast = { zoom: 1, offset: { x: 11, y: 20 } };
-  const close = () => saveWorkspaceProject(id, { viewportsOnly: true, payload: { categoryViewports: { cast } } }, a);
+  const close = () => saveWorkspaceProject(id, { kind: "viewports", payload: { categoryViewports: { cast } } }, a);
   let delivered = false;
   beforeStage(file, () => {
     if (delivered) return;
@@ -164,13 +167,13 @@ it("rejects a late viewport overwrite, then retries against the old writer's raw
 
 it("rotates the old raw manifest, recovers its own framing and saves the recovered projection a second time", async () => {
   const { a, da, id, file } = await pair();
-  await saveWorkspaceProject(id, { payload: framedStory(id, "first", 1.75) }, a);
+  await saveWorkspaceProject(id, { kind: "content", baseRevision: 0, payload: framedStory(id, "first", 1.75) }, a);
   await legacyDraftEdit(da, "old-edit");
   const old = JSON.parse(fs.readFileSync(file, "utf8"));
   const later = Date.now() + 360_000;
   const clock = vi.spyOn(Date, "now").mockReturnValue(later);
   try {
-    await saveWorkspaceProject(id, { payload: framedStory(id, "replacement", 1.25) }, a);
+    await saveWorkspaceProject(id, { kind: "content", baseRevision: old.revision, payload: framedStory(id, "replacement", 1.25) }, a);
   } finally {
     clock.mockRestore();
   }
@@ -180,7 +183,7 @@ it("rotates the old raw manifest, recovers its own framing and saves the recover
   const recovered = recoverWorkspaceProject(id, a);
   expect(recovered.payload).toEqual(framedStory(id, "old-edit", 1.75));
   expect(JSON.parse(fs.readFileSync(file, "utf8")).payload.timeline).toEqual(old.payload.timeline);
-  const saved = await saveWorkspaceProject(id, { payload: recovered.payload }, a);
+  const saved = await saveWorkspaceProject(id, { kind: "content", baseRevision: recovered.revision, payload: z.record(z.unknown()).parse(recovered.payload) }, a);
   expect(saved.revision).toBe(old.revision + 1);
   await legacyDraftEdit(da, "old-again");
   expect((await readWorkspaceProjectAsync(id, a))?.payload).toEqual(framedStory(id, "old-again", 1.75));
@@ -190,14 +193,14 @@ it("closing a view on an external edit neither prepares nor acknowledges that ed
   const { a, b, da, id, file, sync, inspect } = await pair();
   const baseline = path.join(a.settingsRoot, "workspace-sync-baseline.json");
   const prior = fs.readFileSync(baseline);
-  const remote = await saveWorkspaceProject(id, { payload: { shots: ["home"] } }, b);
+  const remote = await saveWorkspaceProject(id, { kind: "content", baseRevision: 0, payload: { shots: ["home"] } }, b);
   await sync();
   const unseen = fs.readFileSync(file);
   const key = hash(unseen);
   const cast = { zoom: 1, offset: { x: 11, y: 20 } };
   let atPublish: Buffer | undefined;
   beforeStage(file, () => { atPublish = fs.readFileSync(baseline); });
-  await saveWorkspaceProject(id, { viewportsOnly: true, payload: { categoryViewports: { cast } } }, a);
+  await saveWorkspaceProject(id, { kind: "viewports", payload: { categoryViewports: { cast } } }, a);
   expect(JSON.parse(fs.readFileSync(file, "utf8"))).toMatchObject({
     revision: remote.revision, payload: { shots: ["home"], categoryViewports: { cast } },
   });
@@ -209,7 +212,7 @@ it("closing a view on an external edit neither prepares nor acknowledges that ed
 
 it("preserves a synced manifest arriving during the final temporary write", async () => {
   const { a, b, da, db, id, file } = await pair();
-  await saveWorkspaceProject(id, { payload: { shots: ["late"] } }, b);
+  await saveWorkspaceProject(id, { kind: "content", baseRevision: 0, payload: { shots: ["late"] } }, b);
   const incoming = fs.readFileSync(workspaceProjectFile(db));
   const key = hash(incoming);
   let delivered = false;
@@ -218,7 +221,7 @@ it("preserves a synced manifest arriving during the final temporary write", asyn
     replicateProject(db, da);
     delivered = true;
   });
-  const saved = await saveWorkspaceProject(id, { payload: { shots: ["local"] } }, a);
+  const saved = await saveWorkspaceProject(id, { kind: "content", baseRevision: 0, payload: { shots: ["local"] } }, a);
   expect(delivered).toBe(true);
   expect(JSON.parse(fs.readFileSync(file, "utf8")).payload.shots).toEqual(["local"]);
   expect(saved.syncConflictIds).toContain(key);
@@ -237,9 +240,11 @@ it("preserves both remote drafts and the original receipt when sync and an image
     type: "image", taskId: "take-1", assetId: stableAssetId(id, relative), url: localAssetUrl(id, relative),
     raw: { image: `data:image/jpeg;base64,${original.toString("base64")}` },
   };
-  const edit = () => saveWorkspaceProject(id, { payload: { shots: ["local"], result } }, a);
+  const edit = (baseRevision: number) => saveWorkspaceProject(id, { kind: "content", baseRevision, payload: { shots: ["local"], result } }, a);
+  let remoteRevision = 0;
   const remote = async (text: string) => {
-    await saveWorkspaceProject(id, { payload: { shots: [text] } }, b);
+    const saved = await saveWorkspaceProject(id, { kind: "content", baseRevision: remoteRevision, payload: { shots: [text] } }, b);
+    remoteRevision = saved.revision;
     return fs.readFileSync(workspaceProjectFile(db));
   };
   const first = await remote("first draft");
@@ -253,7 +258,7 @@ it("preserves both remote drafts and the original receipt when sync and an image
     fs.writeFileSync(image + ".new", replacement);
     fs.renameSync(image + ".new", image);
   });
-  await expect(edit()).rejects.toThrow("Image source changed during project save");
+  await expect(edit(0)).rejects.toThrow("Image source changed during project save");
   expect(fs.readFileSync(file)).toEqual(first);
   expect(fs.readFileSync(workspaceProjectOriginalFile(da, "sync", hash(first)))).toEqual(first);
   expect(fs.readFileSync(image)).toEqual(replacement);
@@ -272,11 +277,11 @@ it("preserves both remote drafts and the original receipt when sync and an image
     };
   });
   phase = "recheck";
-  await expect(edit()).rejects.toThrow("project_binding_stale");
+  await expect(edit(manifestRevision(first))).rejects.toThrow("project_binding_stale");
   expect(fs.readFileSync(file)).toEqual(second);
 
   phase = "done";
-  await edit();
+  await edit(manifestRevision(second));
   const saved = (await readWorkspaceProjectAsync(id, a))!.payload as { shots: string[]; result: typeof result };
   expect(saved.shots).toEqual(["local"]);
   const receipt = readLocalAssetAddress(saved.result.raw.image)!;
@@ -291,7 +296,7 @@ it("preserves both remote drafts and the original receipt when sync and an image
 
 it("rechecks the destination on a sharing retry without staging the body again", async () => {
   const { a, b, da, db, id, file } = await pair();
-  await saveWorkspaceProject(id, { payload: { shots: ["between-attempts"] } }, b);
+  await saveWorkspaceProject(id, { kind: "content", baseRevision: 0, payload: { shots: ["between-attempts"] } }, b);
   const incoming = fs.readFileSync(workspaceProjectFile(db));
   const key = hash(incoming);
   let staged = 0;
@@ -305,7 +310,7 @@ it("rechecks the destination on a sharing retry without staging the body again",
     replicateProject(db, da);
     throw Object.assign(new Error("busy destination"), { code: "EBUSY" });
   });
-  const saved = await saveWorkspaceProject(id, { payload: { shots: ["local"] } }, a);
+  const saved = await saveWorkspaceProject(id, { kind: "content", baseRevision: 0, payload: { shots: ["local"] } }, a);
   expect(staged).toBe(1);
   expect(candidate).not.toBe("");
   expect(fs.existsSync(candidate)).toBe(false);
@@ -316,7 +321,7 @@ it("rechecks the destination on a sharing retry without staging the body again",
 
 it("reports a retained version on the first successful save after publication failed", async () => {
   const { a, b, da, db, id, file, inspect } = await pair();
-  await saveWorkspaceProject(id, { payload: { shots: ["previously-unseen"] } }, b);
+  await saveWorkspaceProject(id, { kind: "content", baseRevision: 0, payload: { shots: ["previously-unseen"] } }, b);
   const incoming = fs.readFileSync(workspaceProjectFile(db));
   const key = hash(incoming);
   const copy = workspaceProjectOriginalFile(da, "sync", key);
@@ -335,19 +340,19 @@ it("reports a retained version on the first successful save after publication fa
     }
     return rename(from, to);
   });
-  const edit = () => saveWorkspaceProject(id, { payload: { shots: ["local"] } }, a);
-  await expect(edit()).rejects.toThrow("publication denied");
+  const edit = (baseRevision: number) => saveWorkspaceProject(id, { kind: "content", baseRevision, payload: { shots: ["local"] } }, a);
+  await expect(edit(0)).rejects.toThrow("publication denied");
   hook.mockRestore();
   expect(delivered).toBe(true);
   expect(blocked).not.toBe("");
   expect(fs.existsSync(blocked)).toBe(false);
   expect(fs.readFileSync(file)).toEqual(incoming);
   expect(fs.readFileSync(copy)).toEqual(incoming);
-  const saved = await edit();
+  const saved = await edit(manifestRevision(incoming));
   expect(JSON.parse(fs.readFileSync(file, "utf8")).payload.shots).toEqual(["local"]);
   expect(await inspect()).toMatchObject({ status: "ready", syncConflictIds: [key] });
   expect(saved.syncConflictIds).toEqual([key]);
-  expect((await edit()).syncConflictIds).toBeUndefined();
+  expect((await edit(saved.revision)).syncConflictIds).toBeUndefined();
 });
 
 it("does not populate an identical replacement folder from a stale conflict action", async () => {
@@ -362,7 +367,7 @@ it("does not populate an identical replacement folder from a stale conflict acti
   fs.renameSync(path.join(original, ".nomi"), path.join(da, ".nomi"));
   const target = workspaceProjectOriginalFile(da, "sync", key);
   expect(fs.existsSync(target)).toBe(false);
-  await expect(saveWorkspaceProject(id, { payload: { shots: ["stale"] } }, a)).rejects.toThrow("Workspace folder changed");
+  await expect(saveWorkspaceProject(id, { kind: "content", baseRevision: 0, payload: { shots: ["stale"] } }, a)).rejects.toThrow("Workspace folder changed");
   await expect(open(key)).rejects.toThrow("Workspace folder changed");
   expect(fs.existsSync(target)).toBe(false);
 });
@@ -377,21 +382,21 @@ it("retains the unseen bytes before saving, survives backup rotation and reopens
   const picture = (projectId: string) => ({
     assetId: stableAssetId(projectId, media), raw: { asset: { projectId, data: { relativePath: media } } },
   });
-  await saveWorkspaceProject(id, { payload: { shots: [1, 2, 3], video, picture: picture(id),
+  await saveWorkspaceProject(id, { kind: "content", baseRevision: 0, payload: { shots: [1, 2, 3], video, picture: picture(id),
     generationCanvasLastSeq: 91, generationCanvasScopeStamp: { epoch: "original", seq: 4 } } }, b);
   await sync();
   const bytes = fs.readFileSync(file);
   const key = hash(bytes);
-  const saved = await saveWorkspaceProject(id, { payload: { shots: [4] } }, a);
+  const saved = await saveWorkspaceProject(id, { kind: "content", baseRevision: manifestRevision(bytes), payload: { shots: [4] } }, a);
   expect(saved.syncConflictIds).toEqual([key]);
   const copy = workspaceProjectOriginalFile(da, "sync", key);
   expect(fs.readFileSync(copy)).toEqual(bytes);
   const now = Date.now();
   vi.spyOn(Date, "now").mockReturnValue(now + 360_000);
-  expect((await saveWorkspaceProject(id, { payload: { shots: [5] } }, a)).syncConflictIds).toBeUndefined();
+  expect((await saveWorkspaceProject(id, { kind: "content", baseRevision: saved.revision, payload: { shots: [5] } }, a)).syncConflictIds).toBeUndefined();
   expect(await inspect()).toMatchObject({ status: "ready", syncConflictIds: [key] });
   await sync();
-  expect((await saveWorkspaceProject(id, { payload: { shots: [6] } }, a)).syncConflictIds).toBeUndefined();
+  expect((await saveWorkspaceProject(id, { kind: "content", baseRevision: manifestRevision(bytes), payload: { shots: [6] } }, a)).syncConflictIds).toBeUndefined();
   expect(fs.readFileSync(copy)).toEqual(bytes);
   const { id: other } = await open(key);
   const restored = readWorkspaceProject(other, a)!;
@@ -400,7 +405,7 @@ it("retains the unseen bytes before saving, survives backup rotation and reopens
   expect(restored.payload).toEqual({ shots: [1, 2, 3], video: "nomi-local://asset/" + other + "/" + media, picture: picture(other) });
   expect(readAssetSidecarMeta(path.join(restored.lastKnownRootPath!, media))).toEqual({ width: 640 });
   expect(fs.readFileSync(path.join(restored.lastKnownRootPath!, media), "utf8")).toBe("own media");
-  await saveWorkspaceProject(other, { payload: { shots: [7] } }, a);
+  await saveWorkspaceProject(other, { kind: "content", baseRevision: restored.revision, payload: { shots: [7] } }, a);
   expect(await open(key)).toEqual({ id: other });
   expect((await inspect()).syncConflictIds).toEqual([key]);
   expect(readWorkspaceProject(other, a)?.payload).toEqual({ shots: [7] });
@@ -409,9 +414,9 @@ it("retains the unseen bytes before saving, survives backup rotation and reopens
 
 it("keeps the normal hand-off check and exposes only real same-project side copies, once per version", async () => {
   const { a, b, id, file, sync, inspect, open, adopt } = await pair();
-  await saveWorkspaceProject(id, { payload: { shots: ["office"] } }, a);
+  await saveWorkspaceProject(id, { kind: "content", baseRevision: 0, payload: { shots: ["office"] } }, a);
   const office = fs.readFileSync(file);
-  await saveWorkspaceProject(id, { payload: { shots: ["home"] } }, b);
+  const home = await saveWorkspaceProject(id, { kind: "content", baseRevision: 0, payload: { shots: ["home"] } }, b);
   await sync();
   expect((await inspect()).status).toBe("external-change");
   expect((await inspect()).syncConflictIds).toBeUndefined();
@@ -429,7 +434,7 @@ it("keeps the normal hand-off check and exposes only real same-project side copi
   expect(await open(hash(office))).toEqual(opened);
   expect((await inspect()).status).toBe("external-change");
   expect(await adopt()).toMatchObject({ status: "ready" });
-  expect((await saveWorkspaceProject(id, { payload: { shots: ["home again"] } }, a)).syncConflictIds)
+  expect((await saveWorkspaceProject(id, { kind: "content", baseRevision: home.revision, payload: { shots: ["home again"] } }, a)).syncConflictIds)
     .toEqual([hash(extra)]);
   for (const f of ["project.sync-conflict-20261227-094101-ABCDEF2.json", "project-OTHER.json", "project (same conflicted copy).json"]) {
     fs.unlinkSync(side(f));
@@ -446,15 +451,15 @@ it("accepts a locally prepared save, but cannot overwrite an unseen version if p
   const { a, b, da, id, file, sync, inspect } = await pair();
   const table = path.join(a.settingsRoot, "workspace-sync-baseline.json");
   const before = JSON.parse(fs.readFileSync(table, "utf8"));
-  const own = await saveWorkspaceProject(id, { payload: { shots: ["local"] } }, a);
+  const own = await saveWorkspaceProject(id, { kind: "content", baseRevision: 0, payload: { shots: ["local"] } }, a);
   before.projects[id].pending = { contentHash: hash(fs.readFileSync(file)), revision: own.revision };
   fs.writeFileSync(table, JSON.stringify(before));
-  expect((await saveWorkspaceProject(id, { payload: { shots: ["local again"] } }, a)).syncConflictIds).toBeUndefined();
+  expect((await saveWorkspaceProject(id, { kind: "content", baseRevision: own.revision, payload: { shots: ["local again"] } }, a)).syncConflictIds).toBeUndefined();
   expect((await inspect()).syncConflictIds).toBeUndefined();
-  await saveWorkspaceProject(id, { payload: { shots: ["foreign"] } }, b);
+  await saveWorkspaceProject(id, { kind: "content", baseRevision: 0, payload: { shots: ["foreign"] } }, b);
   await sync();
   const bytes = fs.readFileSync(file);
   fs.mkdirSync(workspaceProjectOriginalFile(da, "sync", hash(bytes)));
-  await expect(saveWorkspaceProject(id, { payload: { shots: ["not published"] } }, a)).rejects.toThrow();
+  await expect(saveWorkspaceProject(id, { kind: "content", baseRevision: manifestRevision(bytes), payload: { shots: ["not published"] } }, a)).rejects.toThrow();
   expect(fs.readFileSync(file)).toEqual(bytes);
 });

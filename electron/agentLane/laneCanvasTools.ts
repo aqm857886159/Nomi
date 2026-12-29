@@ -2,7 +2,8 @@ import { seenFirstText } from "../shared/agentCapabilities/seenWrite";
 // Agent lane · `canvas.read` / `canvas.write` 的**执行那一半**。
 //
 // 说明书那一半是 `verbs/readVerbs.ts` 的 `look_at_canvas` 与 `verbs/writeVerbs.ts` 的
-// `arrange_canvas` / `make_artifact` / `stage_shot`。动词参数 → 契约 `CanvasWriteInput` 的翻译住在声明上
+// `link_canvas_nodes` / `make_artifact` / `write_node_text` / `stage_shot`（延迟组的 `tidy_canvas` 经 `laneVerbTransport` 路由）。
+// 动词参数 → 契约 `CanvasWriteInput` 的翻译住在声明上
 // （`verbs/verbSemanticInput.ts` 的 `canvasWriteInputOf`，两个 profile 共用），这里只执行。
 // 造生成类节点的入口**不在这里**——那只归 `add_shots`；三个画布写动词的 `prepareArguments` 已在 ajv 之前
 // 把这种意图按 `wrong_verb` 拒掉。
@@ -10,7 +11,7 @@ import { canvasReadResultSchema, type CanvasReadResult } from "../shared/agentCa
 import { type CanvasWriteInput, type CanvasWriteResult } from "../shared/agentCapabilities/canvasWrite";
 import { specsForCapability } from "../shared/agentCapabilities/modelFacingToolRegistry";
 import { projectsToProfile } from "../shared/agentCapabilities/modelFacingTools";
-import { projectCanvasForAgent } from "../shared/agentCapabilities/canvasReadCompact";
+import { projectCanvasForAgent, type AgentPricedOverview } from "../shared/agentCapabilities/canvasReadCompact";
 import { bindLaneTool, type LaneToolDescriptor, type LaneToolExecutionContext } from "./laneRuntimePort";
 import { toSemanticInput } from "../shared/agentCapabilities/modelFacingTools";
 import { DIRECTOR_WRITE_CAPABILITY, type DirectorWriteInput, type DirectorWriteResult } from "../shared/agentCapabilities/directorWrite";
@@ -23,6 +24,7 @@ import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContrac
 export interface CanvasLanePort {
   context?(): Pick<LaneComposerContext, 'target' | 'contextSnapshot'>;
   read(context: LaneToolExecutionContext): Promise<unknown>;
+  readPricedOverview?(context: LaneToolExecutionContext): Promise<AgentPricedOverview | null>;
   write(input: CanvasWriteInput, context: LaneToolExecutionContext): Promise<CanvasWriteResult>;
   /**
    * 3D-BOX：同一个渲染端写口，契约 `director.write`。可选：只测画布读写的夹具不必提供；
@@ -33,7 +35,7 @@ export interface CanvasLanePort {
 
 export function createCanvasLaneTools(port: CanvasLanePort): LaneToolDescriptor[] {
   const specs = [...specsForCapability("canvas.read"), ...specsForCapability("canvas.write"), ...specsForCapability(DIRECTOR_WRITE_CAPABILITY.id)]
-    .filter(spec => projectsToProfile(spec, "internal"))
+    .filter(spec => projectsToProfile(spec, "internal") && !spec.internalGroup)
   return specs.map((spec) => {
     if (spec.contractId === "canvas.read") {
       return bindLaneTool(spec, async (args, context) => {
@@ -51,7 +53,8 @@ export function createCanvasLaneTools(port: CanvasLanePort): LaneToolDescriptor[
           }
           result.selectedNodeIds = [...sent.ids].filter(id => nodes.has(id));
         }
-        const projection = projectCanvasForAgent(result, (args as { nodeIds?: string[] }).nodeIds, sent?.subjects);
+        const priced = port.readPricedOverview ? await port.readPricedOverview(context).catch(() => null) : null;
+        const projection = projectCanvasForAgent(result, (args as { nodeIds?: string[] }).nodeIds, sent?.subjects, priced);
         return { ok: true, text: projection.text, observed: projection.observed, details: { nodeCount: result.nodes.length, selection: projection.selection } };
       });
     }
@@ -78,7 +81,7 @@ export function createCanvasLaneTools(port: CanvasLanePort): LaneToolDescriptor[
   });
 }
 
-function canvasWriteNextAction(input: CanvasWriteInput, receipt: CanvasWriteResult): { kind: "none"; userSees: string; changeId?: string } {
+export function canvasWriteNextAction(input: CanvasWriteInput, receipt: CanvasWriteResult): { kind: "none"; userSees: string; changeId?: string } {
   if (seenFirstText(receipt)) return { kind: "none", userSees: "Nothing changed on the canvas." };
   if ("cancelled" in receipt) return { kind: "none", userSees: "Nothing changed: the user declined the proposal." };
   const what = input.operation === "connect_canvas_edges" ? "the new reference links"
@@ -86,13 +89,13 @@ function canvasWriteNextAction(input: CanvasWriteInput, receipt: CanvasWriteResu
       : input.operation === "set_node_text" ? "the new text in the node (the node is marked as edited by you in the change card)"
       : input.operation === "create_canvas_nodes" ? "the new artifact node"
         : "the new director reference node next to the shot";
-  return { kind: "none", userSees: `The canvas shows ${what}; the user can undo it with Cmd+Z. Nothing was generated and nothing was spent.`, changeId: receipt.changeId };
+  return { kind: "none", userSees: `The canvas shows ${what}; the user can undo it with Cmd+Z. Nothing was generated and nothing was spent.`, ...(receipt.changeId ? { changeId: receipt.changeId } : {}) };
 }
 
 /**
  * 模型看到的是一张**收据**，不是被写进去的正文——正文它自己刚写的，回显一遍只是在烧上下文。
  */
-function canvasWriteReceiptText(input: CanvasWriteInput, receipt: CanvasWriteResult): string {
+export function canvasWriteReceiptText(input: CanvasWriteInput, receipt: CanvasWriteResult): string {
   const shownFirst = seenFirstText(receipt);
   if (shownFirst) return shownFirst;
   if ("cancelled" in receipt) return `The user declined the ${input.operation} proposal. Nothing changed on the canvas.`;

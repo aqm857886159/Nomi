@@ -148,7 +148,7 @@ try {
   //
   // 所以这一幕改成 v2 里真的走得通、且形状每一项都从生产代码可核对的那条路：
   // `make_artifact` 一次一件（`canvas.write` / `create_canvas_nodes`，`verbSemanticInput.ts`
-  // 写死了它只造一个 `agent-artifact` 节点）＋ `arrange_canvas` 连一条参考线
+  // 写死了它只造一个 `agent-artifact` 节点）＋ `link_canvas_nodes` 连一条参考线
   // （`connect_canvas_edges`）。付费那条路（`add_shots` / `generate`）落在下面的禁用判据里：
   // 真模型碰一下这一幕就红——这才是一条付费冒烟该证的事。
   //
@@ -205,7 +205,7 @@ try {
     .filter((part) => part.type === 'toolCall')
   // 转录里记的是**动词名**（模型看到的那 20 个），不是传输层的方法名（`append_to_end` / `nomi_generation_plan`
   // 那些）。名单写动词名，写别的就成了一条恒真的断言：谁都不在名单里，mediaCalls 永远非空。
-  const allowedTools = ['read_script', 'write_script', 'look_at_canvas', 'make_artifact', 'arrange_canvas']
+  const allowedTools = ['read_script', 'write_script', 'look_at_canvas', 'make_artifact', 'link_canvas_nodes']
   const mediaCalls = toolCalls.filter((part) => !allowedTools.includes(part.name))
   expect(mediaCalls, 'No media generation or unrelated tool may be requested in this smoke').toHaveLength(0)
   const createCalls = toolCalls.filter((part) => part.name === 'make_artifact')
@@ -217,8 +217,8 @@ try {
     expect(result).toMatchObject({ isError: false, details: { applied: true, operation: 'create_canvas_nodes' } })
   }
   expect(createResults.flatMap((result) => result.details.affectedNodeIds).toSorted()).toEqual([from.id, to.id].toSorted())
-  const linkCalls = toolCalls.filter((part) => part.name === 'arrange_canvas')
-  const linkResults = allMessages.filter((message) => message.role === 'toolResult' && message.toolName === 'arrange_canvas')
+  const linkCalls = toolCalls.filter((part) => part.name === 'link_canvas_nodes')
+  const linkResults = allMessages.filter((message) => message.role === 'toolResult' && message.toolName === 'link_canvas_nodes')
   expect(linkCalls).toHaveLength(1)
   expect(linkResults).toHaveLength(1)
   expect(linkResults[0]).toMatchObject({ toolCallId: linkCalls[0].id, isError: false,

@@ -94,7 +94,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
   const [anchorRect, setAnchorRect] = React.useState<DOMRect | null>(null)
   const visualSize = resolveNodeVisualSize(node)
   const sizeBounds = getNodeSizeBounds(node.kind)
-  const { preview, handlePointerDown, handlePointerMove, handlePointerUp } = useNodeDragResize({ reportFeedback,
+  const { preview, handlePointerDown, handlePointerMove, handlePointerUp } = useNodeDragResize({
     node,
     selected,
     readOnly,

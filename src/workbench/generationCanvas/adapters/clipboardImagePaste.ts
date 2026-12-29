@@ -5,7 +5,6 @@ import {
   hostedAssetUrl,
   importWorkbenchLocalAssetFile,
   importWorkbenchRemoteAssetUrl,
-  recoverImportedWorkbenchLocalAssetFile,
   type WorkbenchAssetDto,
 } from '../../api/assetUploadApi'
 import { dataUrlToFile } from './persistNodeImage'
@@ -70,6 +69,7 @@ export type ClipboardMediaPasteResult = {
   failedCount: number
   /** 被准入闸挡下的文件（类型不对 / 硬上限 / 磁盘装不下），带数字。 */
   rejected: GenerationAssetImportSkip[]
+  decodeNotice?: GenerationAssetImportResult['decodeNotice']
   usedExternalUrl: boolean
 }
 
@@ -300,6 +300,7 @@ function resultFromImport(result: GenerationAssetImportResult): ClipboardMediaPa
     importedCount: result.created.length,
     failedCount: result.failedCount,
     rejected: result.rejected,
+    ...(result.decodeNotice ? { decodeNotice: result.decodeNotice } : {}),
     usedExternalUrl: false,
   }
 }
@@ -462,7 +463,6 @@ async function uploadFetchedMediaFileToNode(
   const kind = mediaKindFromMime(file.type) || candidate.kind || mediaKindFromUrl(file.name)
   if (!kind) return false
   const uploadFile = options.importOptions?.uploadFile ?? importWorkbenchLocalAssetFile
-  const recoverFile = options.importOptions?.recoverFile ?? recoverImportedWorkbenchLocalAssetFile
   let asset: WorkbenchAssetDto | null
   try {
     asset = await uploadFile(file, file.name || titleFromUrl(candidate.url), {
@@ -472,7 +472,8 @@ async function uploadFetchedMediaFileToNode(
   } catch (error) {
     options.projectContext.assertCurrent()
     if (surfacePortFailure(error).code !== 'capability_execution_failed') throw error
-    asset = await recoverFile(file)
+    // Remote clipboard media has no local-drop receipt or attempt id to verify.
+    asset = await options.importOptions?.recoverFile?.(file) ?? null
   }
   options.projectContext.assertCurrent()
   const localUrl = hostedAssetUrl(asset)
@@ -582,6 +583,6 @@ export function showClipboardMediaPasteNotes(result: ClipboardMediaPasteResult, 
   const notes: string[] = []
   for (const message of mediaImportRejectionMessages(result.rejected)) notes.push(message)
   if (result.failedCount > 0) notes.push(i18n.t('generationCommon.clipboard.importFailed', { count: result.failedCount }))
-  if (notes.length) reportCanvasFeedback(notes.join('；'), result.failedCount > 0 ? 'error' : 'warning', { projectId, identity: 'canvas-paste', reason: 'paste-incomplete' })
+  if (notes.length) reportCanvasFeedback(notes.join('；'), result.failedCount > 0 ? 'error' : 'warning', { projectId, identity: 'canvas-paste', reason: 'paste-incomplete', validWhile: result.decodeNotice })
 }
 

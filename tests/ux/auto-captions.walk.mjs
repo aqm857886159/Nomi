@@ -61,7 +61,7 @@ const { app, win, panel } = await project.open('[data-clip-id="shot-1"]')
 const step = (message) => console.log(`  ✓ ${message}`)
 const notice = (kind) => win.locator(`[data-auto-captions="${kind}"]:visible`)
 const autoCaptions = async () => {
-  await clickOrFail(win.locator('[data-tour-target="captions"]:visible').first(), '打开「文字」')
+  await clickOrFail(win.locator('[data-preview-controls]').getByRole('button', { name: uiText(LOCALE, 'timelinePreview.addText'), exact: true }), '打开「文字」')
   await clickOrFail(win.getByRole('menuitem', { name: uiText(LOCALE, 'timelinePreview.autoCaptions.action') }), '点「自动字幕」')
 }
 /** 时间轴上的字幕，从左到右：字、从第几帧到第几帧。读项目文件，屏幕上的位置另看。 */

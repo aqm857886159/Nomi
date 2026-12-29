@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { refusalText, TIMELINE_OPERATIONS, TIMELINE_REFUSAL_CODES } from "./timelineOperations";
+import { IN_APP_TIMELINE_OPERATIONS, refusalText, TIMELINE_REFUSAL_CODES } from "./timelineOperations";
 import { TIMELINE_TOOLS } from "./timelineTools";
 
 /** 拒收那句话的后半句：下一步怎么办。 */
@@ -9,7 +9,7 @@ const everyStep = (code: string) => [["id", { length: 2, total: 1, from: 9 }], [
 
 describe("做不成时叫模型怎么办", () => {
   it.each([
-    ["place_occupied", [90], "put it at frame 90, or shorten or remove that sound first"],
+    ["place_occupied", [90], "put it at frame 90, write layer 1 to play both, or shorten or remove that sound first"],
     ["replace_kind_mismatch", ["clip-b"], "use a source of the same kind, or remove clip-b and add this one"],
     // 整条素材 90 帧，这一段 120 帧。从头放还差 30 帧；从第 40 帧放只剩 50 帧；写到了素材外面，就从头放。
     ["replace_too_short", ["clip-b", { length: 120, total: 90, from: 0 }], "pick a longer source, or first shorten clip-b to 90 frames"],
@@ -40,7 +40,7 @@ describe("做不成时叫模型怎么办", () => {
       return out;
     };
     const cannot: string[] = [];
-    for (const [kind, { forms, refusals, tools }] of Object.entries(TIMELINE_OPERATIONS)) {
+    for (const [kind, { forms, refusals, tools }] of Object.entries(IN_APP_TIMELINE_OPERATIONS)) {
       const fields = fieldsOf(undefined);
       forms.forEach((form) => fieldsOf(form, fields));
       const writable = [[kind, fields], ...tools.map((name) => [name, fieldsOf(TIMELINE_TOOLS[name].schema)])] as [string, Set<string>][];

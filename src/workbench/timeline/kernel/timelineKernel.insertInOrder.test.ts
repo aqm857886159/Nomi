@@ -275,9 +275,8 @@ describe('insert-in-order through the workbench drag action', () => {
     expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates).toHaveLength(0) // 拖回原位等于没拖过
   })
 
-  // c③ 多选成组拖动今天不走插入，沿用按位置整组平移
-  it('group move keeps today\'s behaviour: positions are applied as given, no reorder', () => {
-    useWorkbenchStore.getState().shiftTimelineClips(['b', 'c'], 100)
+  it('a group dragged past the end keeps the spacing between its clips', () => {
+    useWorkbenchStore.getState().dragTimelineClipTo('c', 160, undefined, ['b', 'c'])
     expect(spans(useWorkbenchStore.getState().timeline)).toEqual([['a', 0, 30], ['b', 130, 160], ['c', 160, 190]])
   })
 })

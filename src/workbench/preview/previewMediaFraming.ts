@@ -11,11 +11,20 @@ export function hasNonIdentityFramingTransform(framing: ClipFraming): boolean {
   return framing.scale !== 1 || framing.offsetX !== 0 || framing.offsetY !== 0
 }
 
-/** 取景（frac 偏移 + 缩放）→ 媒体元素 transform。恒等变换返回 undefined，避免强制离屏合成层。 */
+/**
+ * 取景（frac 偏移 + 缩放）→ 媒体元素样式。恒等变换返回 undefined，避免强制离屏合成层。
+ * 铺满时只挪框里的画面（object-position），被裁掉的那部分跟着露出来，和导出一样；挪整个框会把裁好的边一起带走，露出黑底。
+ */
 export function framingToMediaStyle(framing: ClipFraming, stageSize: StageSize): React.CSSProperties | undefined {
   if (!hasNonIdentityFramingTransform(framing)) return undefined
   const offsetX = stageSize ? framing.offsetX * stageSize.width : 0
   const offsetY = stageSize ? framing.offsetY * stageSize.height : 0
+  if (framing.fit === 'cover') {
+    return {
+      objectPosition: `calc(50% + ${offsetX / framing.scale}px) calc(50% + ${offsetY / framing.scale}px)`,
+      ...(framing.scale !== 1 ? { transform: `scale(${framing.scale})` } : {}),
+    }
+  }
   return { transform: `translate(${offsetX}px, ${offsetY}px) scale(${framing.scale})` }
 }
 

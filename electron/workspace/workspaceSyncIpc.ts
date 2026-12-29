@@ -12,12 +12,14 @@ import {
   type WorkspaceSyncBaseline,
   batchWorkspaceSyncReader,
   matchesLocalPublication,
+  nativeDirectoryInstanceAsync,
   readWorkspaceSyncBaseline,
   readWorkspaceSyncBaselineAsync,
   writeWorkspaceSyncBaselineAsync,
 } from "./workspaceSyncBaseline";
 
 type ProjectLookup = (projectId: string) => unknown | Promise<unknown>;
+type InspectionPurpose = "library" | "registration";
 
 /** 批量检查同时在飞的项目数。每个项目内部还有素材探测（workspaceSync 里另有进程级上限）。 */
 export const SYNC_INSPECT_BATCH_CONCURRENCY = 2;
@@ -30,6 +32,11 @@ function confirmedInspection(inspection: WorkspaceSyncInspection): WorkspaceSync
   return { ...inspection, status: inspection.missingAssetCount ? "missing-assets" : "ready" };
 }
 
+// 项目库的提示可以认本机上次发布。采纳、重新登记和另有冲突副本时不能借它消除外改。
+function canCheckLocalPublication(purpose: InspectionPurpose, adopt: boolean, inspection: WorkspaceSyncInspection) {
+  return purpose === "library" && !adopt && inspection.status === "external-change" && !inspection.syncConflictIds?.length;
+}
+
 /**
  * 查一个项目的同步状态；单个「重新检查」与批量共用这一份（含「首次检查记下基线 / 用户确认时采纳新版本」）。
  */
@@ -38,7 +45,7 @@ async function inspectProjectSync(
   id: string,
   rootPath: string,
   intent: "inspect" | "open" | "adopt",
-  purpose: "library" | "registration" = "registration",
+  purpose: InspectionPurpose = "registration",
   inspect: typeof inspectWorkspaceSync = inspectWorkspaceSync,
   initial?: ReturnType<typeof readWorkspaceSyncBaselineAsync>,
 ): Promise<WorkspaceOpenInspection> {
@@ -51,6 +58,8 @@ async function inspectProjectSync(
     if (latest === undefined && !fallback) throw unavailable();
     return latest ?? fallback;
   });
+  // 只在首次登记时绑定检查前的目录。写入口会复核实例，不能给旧表用当前副本追补授权。
+  const nativeInstance = baseline === null && intent !== "open" ? await nativeDirectoryInstanceAsync(rootPath) : undefined;
   const inspection = await inspect(rootPath, id, baseline ?? undefined);
   if (intent === "open" && !inspection.manifestExists && !inspection.backupExists) {
     throw new Error("Project folder is unavailable");
@@ -80,8 +89,8 @@ async function inspectProjectSync(
     if (latest) {
       if (latest.revision === current.revision && latest.contentHash === current.contentHash) return confirmedInspection(inspection);
       if (registrationChanged(baseline, latest)) return recheck(latest);
-      if (purpose === "library" && !adopt && inspection.status === "external-change"
-        && !inspection.syncConflictIds?.length && await matchesLocalPublication(settingsRoot, id, { from: latest, to: current },
+      if (canCheckLocalPublication(purpose, adopt, inspection)
+        && await matchesLocalPublication(settingsRoot, id, { from: latest, to: current },
           async () => await findRegisteredWorkspaceRootAsync(settingsRoot, id) === rootPath)) {
         return confirmedInspection(inspection);
       }
@@ -92,7 +101,8 @@ async function inspectProjectSync(
   const repair = baseline && current.contentHash !== baseline.contentHash
     && (inspection.status === "ready" || inspection.status === "missing-assets");
   if (baseline && !adopt && !repair) return inspection;
-  const written = await writeWorkspaceSyncBaselineAsync(settingsRoot, id, current, { inspected: baseline });
+  const written = await writeWorkspaceSyncBaselineAsync(settingsRoot, id,
+    nativeInstance ? { ...current, nativeInstance } : current, { inspected: baseline });
   if (adopt && !written) throw unavailable();
   // 首登或采纳成功后，复读即使暂时读不到表，也只能认刚写成的版本。
   return written && repair && !adopt ? inspection : recheck(written ? current : null);

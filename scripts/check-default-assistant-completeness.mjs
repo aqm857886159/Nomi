@@ -23,6 +23,13 @@ const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const ALLOWED_THINKING_PROBE_KEYS = new Set(['checkedAt', 'evidence', 'levels'])
 const ALLOWED_RULER_BASELINE_KEYS = new Set(['checkedAt', 'evidence', 'metrics'])
 const ALLOWED_RULER_METRIC_KEYS = new Set(['firstReplyMs', 'totalMs', 'turns', 'costUsd', 'cacheHitRate'])
+const KNOWN_PROTOCOLS = new Set(['openai-compatible', 'openai-responses', 'anthropic', 'google-generative-ai'])
+
+const textCapabilitiesMod = await import(pathToFileURL(path.join(repoRoot, 'electron/shared/textModelCapabilities.ts')).href)
+const declaredToolCallsSupport =
+  textCapabilitiesMod.declaredToolCallsSupport ?? textCapabilitiesMod.default?.declaredToolCallsSupport
+const resolveStrictToolCallingSupport =
+  textCapabilitiesMod.resolveStrictToolCallingSupport ?? textCapabilitiesMod.default?.resolveStrictToolCallingSupport
 
 function isPlainRecord(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
@@ -161,8 +168,138 @@ export function validateDefaultAssistantEvidence(
   return { thinkingProbe, rulerBaseline, errors }
 }
 
+function resolveEffectiveProtocol(target, fact) {
+  const declared = isPlainRecord(target.meta) && typeof target.meta.textProtocol === 'string' ? target.meta.textProtocol : null
+  const candidate = declared ?? fact?.textProtocol ?? target.vendorProviderKind ?? 'openai-compatible'
+  return KNOWN_PROTOCOLS.has(candidate) ? candidate : null
+}
+
+function evaluateCoreCapabilities(target, fact, evidenceCheck, { requireDeclaredReasoning }) {
+  const { modelKey, tokenPricing, meta } = target
+  const metaRecord = isPlainRecord(meta) ? meta : null
+  const modelId = (typeof target.modelAlias === 'string' && target.modelAlias.trim()) || modelKey
+  const protocol = resolveEffectiveProtocol(target, fact)
+  const itemErrors = []
+
+  const contextWindowOk = isPositiveInteger(fact?.contextWindow)
+  if (!contextWindowOk) {
+    itemErrors.push(fact ? `contextWindow is missing or invalid (${String(fact.contextWindow)})` : 'missing from UPSTREAM_TEXT_MODEL_FACTS (contextWindow unknown)')
+  }
+
+  const maxOutputTokensOk = isPositiveInteger(fact?.maxOutputTokens)
+  if (!maxOutputTokensOk) {
+    itemErrors.push(fact ? `maxOutputTokens is missing or invalid (${String(fact.maxOutputTokens)})` : 'missing from UPSTREAM_TEXT_MODEL_FACTS (maxOutputTokens unknown)')
+  }
+
+  const cacheReadPrice = tokenPricing?.cacheReadPerMTokUsd
+  const cacheReadPriceOk = isFiniteNonNegative(cacheReadPrice)
+  if (!cacheReadPriceOk) itemErrors.push('tokenPricing.cacheReadPerMTokUsd is missing or invalid')
+
+  const thinkingReasons = []
+  if (!fact) {
+    thinkingReasons.push('missing from UPSTREAM_TEXT_MODEL_FACTS')
+  } else {
+    if (typeof fact.reasoning !== 'boolean') thinkingReasons.push('reasoning must be boolean')
+    if (typeof fact.declareReasoning !== 'boolean') thinkingReasons.push('declareReasoning must be boolean')
+    const activeLevels = (Array.isArray(fact.reasoningLevels) ? fact.reasoningLevels : []).filter((level) => level !== 'off')
+    if (requireDeclaredReasoning || fact.declareReasoning === true) {
+      if (fact.declareReasoning !== true) thinkingReasons.push('declareReasoning is not true')
+      if (fact.reasoning !== true) thinkingReasons.push('effective reasoning is false')
+      if (!isPlainRecord(fact.thinkingLevelMap)) thinkingReasons.push('thinkingLevelMap is null')
+      if (fact.offToken === undefined) thinkingReasons.push('offToken is undefined (must be null or explicit wire string)')
+      if (activeLevels.length < 2) thinkingReasons.push(`fewer than 2 active reasoningLevels (${JSON.stringify(activeLevels)})`)
+    } else if (fact.reasoning === true && activeLevels.length < 1) {
+      thinkingReasons.push('reasoning model has empty active reasoningLevels')
+    }
+    if (requireDeclaredReasoning || fact.reasoning === true) {
+      if (!evidenceCheck.thinkingProbe) {
+        thinkingReasons.push('missing measured thinkingProbe in piOwnerMap.json')
+      } else {
+        const supported = new Set(activeLevels)
+        const unmapped = evidenceCheck.thinkingProbe.levels.filter((level) => !supported.has(level))
+        if (unmapped.length > 0) thinkingReasons.push(`thinkingProbe.levels contains unsupported level(s): ${unmapped.join(', ')}`)
+      }
+    }
+  }
+  for (const err of evidenceCheck.errors) if (err.includes('thinkingProbe')) thinkingReasons.push(err)
+  const thinkingLevelOk = thinkingReasons.length === 0
+  if (!thinkingLevelOk) itemErrors.push(`thinkingLevel incomplete: ${thinkingReasons.join('; ')}`)
+
+  const visionReasons = []
+  const modalities = Array.isArray(fact?.inputModalities) ? fact.inputModalities : []
+  if (!fact) visionReasons.push('missing from UPSTREAM_TEXT_MODEL_FACTS')
+  else if (!modalities.includes('text')) visionReasons.push('inputModalities must include "text"')
+  const declaredVision = metaRecord?.supportsImageInput
+  if (typeof declaredVision !== 'boolean') {
+    visionReasons.push('meta.supportsImageInput must be an explicit boolean')
+  } else if (declaredVision) {
+    if (fact && !modalities.includes('image')) visionReasons.push('meta.supportsImageInput=true contradicts upstream inputModalities without "image"')
+    if (/(?:^|\/)gemini/i.test(modelId) && protocol !== 'google-generative-ai') {
+      visionReasons.push('Gemini vision requires native google-generative-ai protocol')
+    }
+  }
+  const visionOk = visionReasons.length === 0
+  if (!visionOk) itemErrors.push(`vision incomplete: ${visionReasons.join('; ')}`)
+
+  const strictReasons = []
+  if (declaredToolCallsSupport(meta) !== true) strictReasons.push('meta.supportsToolCalls must be explicitly true')
+  if (!protocol) strictReasons.push('effective textProtocol is unrecognized')
+  const compat = isPlainRecord(metaRecord?.compat) ? metaRecord.compat : undefined
+  if (protocol === 'anthropic' && compat && 'supportsStrictTools' in compat && typeof compat.supportsStrictTools !== 'boolean') {
+    strictReasons.push('meta.compat.supportsStrictTools must be boolean when set')
+  }
+  if (protocol && protocol !== 'anthropic' && compat && 'supportsStrictMode' in compat && typeof compat.supportsStrictMode !== 'boolean') {
+    strictReasons.push('meta.compat.supportsStrictMode must be boolean when set')
+  }
+  const strictResolution = protocol ? resolveStrictToolCallingSupport({ kind: protocol, modelId, compat }) : null
+  const strictToolCallingOk = strictReasons.length === 0 && strictResolution !== null
+  if (!strictToolCallingOk) itemErrors.push(`strictToolCalling incomplete: ${strictReasons.join('; ')}`)
+
+  return {
+    itemErrors,
+    checks: {
+      contextWindow: { ok: contextWindowOk, value: fact?.contextWindow ?? null },
+      maxOutputTokens: { ok: maxOutputTokensOk, value: fact?.maxOutputTokens ?? null },
+      cacheReadPrice: { ok: cacheReadPriceOk, value: cacheReadPriceOk ? cacheReadPrice : null },
+      thinkingLevel: {
+        ok: thinkingLevelOk,
+        declareReasoning: fact?.declareReasoning ?? false,
+        reasoningLevels: fact?.reasoningLevels ?? [],
+        thinkingProbe: evidenceCheck.thinkingProbe,
+        reasons: thinkingReasons,
+      },
+      vision: { ok: visionOk, supportsImageInput: typeof declaredVision === 'boolean' ? declaredVision : null, inputModalities: modalities, reasons: visionReasons },
+      strictToolCalling: { ok: strictToolCallingOk, protocol, resolution: strictResolution, reasons: strictReasons },
+    },
+  }
+}
+
 /**
- * 评估一组默认助手候选模型的四项登记完整性（纯函数，单测直接注入正反例）。
+ * CI-blocking capability registry gate for production default assistants (used by `gen-model-facts.mjs --check`).
+ * Enforces explicit contextWindow, maxOutputTokens, reasoning/thinking, vision, strict tool-calling, and cacheRead pricing.
+ */
+export function evaluateDefaultAssistantCapabilities({ defaults, ownerModels, textFacts, thinkingLevels = MODEL_THINKING_LEVELS }) {
+  if (!Array.isArray(defaults) || defaults.length === 0) {
+    return { ok: false, results: [], errors: ['no default assistant models resolved from builtin seeds'] }
+  }
+  const results = []
+  const errors = []
+  for (const target of defaults) {
+    const { role, vendorKey, modelKey } = target
+    const fact = textFacts?.[modelKey]
+    const ownerEntry = ownerModels?.[modelKey]
+    const evidenceCheck = ownerEntry
+      ? validateDefaultAssistantEvidence(modelKey, ownerEntry, { thinkingLevels })
+      : { thinkingProbe: null, rulerBaseline: null, errors: [] }
+    const { itemErrors, checks } = evaluateCoreCapabilities(target, fact, evidenceCheck, { requireDeclaredReasoning: false })
+    for (const msg of itemErrors) errors.push(`${vendorKey}/${modelKey} (${role}): ${msg}`)
+    results.push({ role, vendorKey, modelKey, checks, ok: itemErrors.length === 0, errors: itemErrors })
+  }
+  return { ok: errors.length === 0, results, errors }
+}
+
+/**
+ * 评估一组默认助手候选模型的完整登记（含能力注册 + 思考档开放 + 尺子基线，纯函数，单测直接注入正反例）。
  */
 export function evaluateDefaultAssistantCompleteness({
   defaults,
@@ -171,18 +308,14 @@ export function evaluateDefaultAssistantCompleteness({
   thinkingLevels = MODEL_THINKING_LEVELS,
 }) {
   if (!Array.isArray(defaults) || defaults.length === 0) {
-    return {
-      ok: false,
-      results: [],
-      errors: ['no default assistant models resolved from builtin seeds'],
-    }
+    return { ok: false, results: [], errors: ['no default assistant models resolved from builtin seeds'] }
   }
 
   const results = []
   const errors = []
 
   for (const target of defaults) {
-    const { role, vendorKey, modelKey, tokenPricing } = target
+    const { role, vendorKey, modelKey } = target
     const id = `${vendorKey}/${modelKey}`
     const fact = textFacts?.[modelKey]
     const ownerEntry = ownerModels?.[modelKey]
@@ -190,105 +323,31 @@ export function evaluateDefaultAssistantCompleteness({
       ? validateDefaultAssistantEvidence(modelKey, ownerEntry, { thinkingLevels })
       : { thinkingProbe: null, rulerBaseline: null, errors: [] }
 
-    const itemErrors = []
+    const { itemErrors, checks } = evaluateCoreCapabilities(target, fact, evidenceCheck, { requireDeclaredReasoning: true })
 
-    // 1. 上下文窗口
-    const contextWindowOk = isPositiveInteger(fact?.contextWindow)
-    if (!contextWindowOk) {
-      itemErrors.push(
-        fact
-          ? `contextWindow is missing or invalid (${String(fact.contextWindow)})`
-          : 'missing from UPSTREAM_TEXT_MODEL_FACTS (contextWindow unknown)',
-      )
-    }
-
-    // 2. 缓存读取价
-    const cacheReadPrice = tokenPricing?.cacheReadPerMTokUsd
-    const cacheReadPriceOk = isFiniteNonNegative(cacheReadPrice)
-    if (!cacheReadPriceOk) {
-      itemErrors.push('tokenPricing.cacheReadPerMTokUsd is missing or invalid')
-    }
-
-    // 3. 思考档登记与实测
-    const thinkingReasons = []
-    if (!fact) {
-      thinkingReasons.push('missing from UPSTREAM_TEXT_MODEL_FACTS')
-    } else {
-      if (fact.declareReasoning !== true) thinkingReasons.push('declareReasoning is not true')
-      if (fact.reasoning !== true) thinkingReasons.push('effective reasoning is false')
-      if (!isPlainRecord(fact.thinkingLevelMap)) thinkingReasons.push('thinkingLevelMap is null')
-      if (fact.offToken === undefined) thinkingReasons.push('offToken is undefined (must be null or explicit wire string)')
-      const activeReasoningLevels = (Array.isArray(fact.reasoningLevels) ? fact.reasoningLevels : []).filter(
-        (level) => level !== 'off',
-      )
-      if (activeReasoningLevels.length < 2) {
-        thinkingReasons.push(`fewer than 2 active reasoningLevels (${JSON.stringify(activeReasoningLevels)})`)
-      }
-      if (!evidenceCheck.thinkingProbe) {
-        thinkingReasons.push('missing measured thinkingProbe in piOwnerMap.json')
-      } else {
-        const supported = new Set(activeReasoningLevels)
-        const unmapped = evidenceCheck.thinkingProbe.levels.filter((level) => !supported.has(level))
-        if (unmapped.length > 0) {
-          thinkingReasons.push(`thinkingProbe.levels contains unsupported level(s): ${unmapped.join(', ')}`)
-        }
-      }
-    }
-    for (const err of evidenceCheck.errors) {
-      if (err.includes('thinkingProbe')) thinkingReasons.push(err)
-    }
-    const thinkingLevelOk = thinkingReasons.length === 0
-    if (!thinkingLevelOk) {
-      itemErrors.push(`thinkingLevel incomplete: ${thinkingReasons.join('; ')}`)
-    }
-
-    // 4. 尺子基线数
+    // 尺子基线数
     const rulerReasons = []
-    if (!evidenceCheck.rulerBaseline) {
-      rulerReasons.push('missing measured rulerBaseline in piOwnerMap.json')
-    }
-    for (const err of evidenceCheck.errors) {
-      if (err.includes('rulerBaseline')) rulerReasons.push(err)
-    }
+    if (!evidenceCheck.rulerBaseline) rulerReasons.push('missing measured rulerBaseline in piOwnerMap.json')
+    for (const err of evidenceCheck.errors) if (err.includes('rulerBaseline')) rulerReasons.push(err)
     const rulerBaselineOk = rulerReasons.length === 0
-    if (!rulerBaselineOk) {
-      itemErrors.push(`rulerBaseline incomplete: ${rulerReasons.join('; ')}`)
-    }
+    if (!rulerBaselineOk) itemErrors.push(`rulerBaseline incomplete: ${rulerReasons.join('; ')}`)
 
-    for (const msg of itemErrors) {
-      errors.push(`${id} (${role}): ${msg}`)
-    }
+    for (const msg of itemErrors) errors.push(`${id} (${role}): ${msg}`)
 
     results.push({
       role,
       vendorKey,
       modelKey,
       checks: {
-        contextWindow: { ok: contextWindowOk, value: fact?.contextWindow ?? null },
-        cacheReadPrice: { ok: cacheReadPriceOk, value: cacheReadPriceOk ? cacheReadPrice : null },
-        thinkingLevel: {
-          ok: thinkingLevelOk,
-          declareReasoning: fact?.declareReasoning ?? false,
-          reasoningLevels: fact?.reasoningLevels ?? [],
-          thinkingProbe: evidenceCheck.thinkingProbe,
-          reasons: thinkingReasons,
-        },
-        rulerBaseline: {
-          ok: rulerBaselineOk,
-          rulerBaseline: evidenceCheck.rulerBaseline,
-          reasons: rulerReasons,
-        },
+        ...checks,
+        rulerBaseline: { ok: rulerBaselineOk, rulerBaseline: evidenceCheck.rulerBaseline, reasons: rulerReasons },
       },
       ok: itemErrors.length === 0,
       errors: itemErrors,
     })
   }
 
-  return {
-    ok: errors.length === 0,
-    results,
-    errors,
-  }
+  return { ok: errors.length === 0, results, errors }
 }
 
 /**
@@ -327,7 +386,9 @@ export async function resolveProductionDefaultAssistants(root = repoRoot) {
     return {
       role: isFreshCatalog ? 'fresh-install' : 'existing-install',
       vendorKey: top.vendor.key,
+      vendorProviderKind: top.vendor.providerKind,
       modelKey: top.model.modelKey,
+      modelAlias: top.model.modelAlias,
       tokenPricing: top.model.tokenPricing,
       meta: top.model.meta,
     }
@@ -380,8 +441,11 @@ export async function main(
   for (const row of report.results) {
     const status = [
       `window=${row.checks.contextWindow.ok ? row.checks.contextWindow.value : 'MISSING'}`,
+      `maxOut=${row.checks.maxOutputTokens.ok ? row.checks.maxOutputTokens.value : 'MISSING'}`,
       `cacheRead=${row.checks.cacheReadPrice.ok ? row.checks.cacheReadPrice.value : 'MISSING'}`,
       `thinking=${row.checks.thinkingLevel.ok ? 'OK' : 'MISSING'}`,
+      `vision=${row.checks.vision.ok ? String(row.checks.vision.supportsImageInput) : 'MISSING'}`,
+      `strict=${row.checks.strictToolCalling.ok ? String(row.checks.strictToolCalling.resolution?.supported) : 'MISSING'}`,
       `ruler=${row.checks.rulerBaseline.ok ? 'OK' : 'MISSING'}`,
     ].join(' · ')
     console.error(`  ${row.ok ? '✅' : '❌'} ${row.vendorKey}/${row.modelKey} [${row.role}] (${status})`)

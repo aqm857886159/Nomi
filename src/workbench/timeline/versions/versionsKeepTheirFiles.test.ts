@@ -162,4 +162,55 @@ describe('历史版本用着的画面', () => {
     }
     expect(isProjectFileReferenced({ projectId: 'project', relativePath: 'assets/mask' }, listed)).toBe(true)
   })
+
+  it('0.25.1 打开多行工程并回存删掉 videoTrack-2/audioTrack-2 且推开重叠字幕后，新版重开经历史版本可原样恢复', async () => {
+    const voice = (id: string, startFrame: number, endFrame: number): TimelineClip => ({
+      id, type: 'audio', sourceNodeId: `node-${id}`, label: id, startFrame, endFrame,
+      url: url(id), frameCount: endFrame - startFrame, offsetStartFrame: 0, offsetEndFrame: 0,
+    })
+    open({
+      version: 1, fps: 30, aspect: '16:9', scale: 1, playheadFrame: 0,
+      tracks: [
+        { id: 'videoTrack', type: 'video', label: '视频轨', clips: [clip('s1', 0), clip('s2', 90), clip('s3', 180)] },
+        { id: 'audioTrack', type: 'audio', label: '音频轨', clips: [voice('va', 5, 85), voice('vb', 95, 175), voice('vc', 185, 265)] },
+      ],
+      textClips: [
+        { id: 'ta', text: '第一镜字幕', style: 'caption', startFrame: 5, endFrame: 85 },
+        { id: 'tb', text: '第二镜字幕', style: 'caption', startFrame: 95, endFrame: 175 },
+      ],
+    })
+    // 把第二镜提到上层（同时自动多出 videoTrack-2、audioTrack-2 与两层重叠字幕）并落一版历史快照到 .nomi/timeline-versions。
+    store().dragTimelineClipTo('s2', 20, { layer: 1, insert: true })
+    await settleTimelineVersions()
+    const savedBeforeLegacy = JSON.parse(JSON.stringify(saveTimeline(store().timeline, store().unreadTimelineContent))) as {
+      tracks: Array<{ id: string; type: string; clips: Array<Record<string, unknown>> }>
+      textClips: Array<{ id: string; startFrame: number; endFrame: number; text: string; style: string }>
+    }
+    expect(savedBeforeLegacy.tracks.map((track) => track.id)).toEqual(expect.arrayContaining(['videoTrack-2', 'audioTrack-2']))
+    const versionId = useTimelineVersionStore.getState().rows![0].id
+
+    // 模拟 0.25.1 打开并回存 project.json：丢弃 videoTrack-2 与 audioTrack-2，并把重叠字幕往后推开（不动 .nomi/timeline-versions）。
+    const resavedByLegacy = {
+      ...savedBeforeLegacy,
+      tracks: savedBeforeLegacy.tracks.filter((track) => track.id !== 'videoTrack-2' && track.id !== 'audioTrack-2'),
+      textClips: [
+        savedBeforeLegacy.textClips[0],
+        { ...savedBeforeLegacy.textClips[1], startFrame: 85, endFrame: 165 },
+      ],
+    }
+
+    // 新版重新打开被 0.25.1 回存后的工程：主时间轴确已退化，但历史版本仍在，点「回到这一版」完整恢复双画面行、双配音行与两层重叠字幕。
+    open(resavedByLegacy)
+    expect(store().timeline.tracks.map((track) => track.id)).not.toContain('videoTrack-2')
+    expect(store().timeline.textClips.find((item) => item.id === 'tb')).toMatchObject({ startFrame: 85, endFrame: 165 })
+
+    await goBackToCut(versionId)
+    expect(store().timeline.tracks.map((track) => track.id)).toEqual(expect.arrayContaining(['videoTrack-2', 'audioTrack-2']))
+    expect(store().timeline.tracks.find((track) => track.id === 'videoTrack-2')?.clips).toMatchObject([{ id: 's2', startFrame: 20 }])
+    expect(store().timeline.tracks.find((track) => track.id === 'audioTrack-2')?.clips).toMatchObject([{ id: 'vb', startFrame: 25 }])
+    expect(store().timeline.textClips).toMatchObject([
+      { id: 'ta', startFrame: 5, endFrame: 85 },
+      { id: 'tb', startFrame: 25, endFrame: 105 },
+    ])
+  })
 })

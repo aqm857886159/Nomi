@@ -490,7 +490,6 @@ export async function runCanvasViewOption(win, option, label = `view option ${op
 export const canvasResetView = (win, label = 'reset view') => runCanvasViewOption(win, 'reset-view', label)
 export const canvasToggleFrameTool = (win, label = 'toggle frame tool') => runCanvasViewOption(win, 'frame-tool', label)
 export const canvasTidy = (win, label = 'tidy canvas') => runCanvasViewOption(win, 'tidy', label)
-export const canvasToggleMinimap = (win, label = 'toggle minimap') => runCanvasViewOption(win, 'minimap', label)
 
 /** 打开「画布操作」帮助浮层（经 ⋯ 里的那一行）；浮层开着时 ⋯ 保持开着，关帮助用 Esc。 */
 export async function openCanvasControlsHelp(win, label = 'open canvas controls help') {

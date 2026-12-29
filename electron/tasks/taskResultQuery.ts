@@ -141,7 +141,7 @@ function rebuildCachedTaskFromPayload(taskId: string, raw: JsonRecord, currentCa
   } catch {
     return null; // 模型已不可用/未配置 → 无法重建，落回诚实诊断
   }
-  const mapping = stagedCandidate?.mapping || findTaskMapping(vendorKey, taskKind, modelKey, modeId || undefined, currentCatalog());
+  const mapping = stagedCandidate?.mapping || findTaskMapping(vendorKey, taskKind, model.modelKey, modeId || undefined, currentCatalog());
   if (!mapping?.query) return null; // 同步模型无 query op，没法续查
   const projectId = trim(raw.projectId);
   return {

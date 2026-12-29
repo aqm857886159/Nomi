@@ -344,3 +344,14 @@ it("中转把 gpt-image-2 登记成不透明 id、真名在 alias 上时，改�
   });
   expect(noAlias.models[0].modes.find((mode) => mode.taskKind === "image_edit")?.create.path).toBe("/v1/chat/completions");
 });
+
+it("uses localized display names for the OpenAI Videos protocol while preserving parameter keys", () => {
+  const model = buildOpenAiCompatibleDraft({
+    mediaProtocols: ["openai-videos-v1"],
+    baseUrl: "http://127.0.0.1:8188",
+    authType: "none",
+    models: [{ modelKey: "m-1", labelZh: "m-1", kind: "video" }],
+  }).models[0];
+  expect(model.parameters?.map(({ key }) => key)).toEqual(["duration", "size"]);
+  expect(model.parameters?.every(({ label }) => /[\p{Script=Han}]/u.test(label))).toBe(true);
+});

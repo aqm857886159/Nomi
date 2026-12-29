@@ -35,9 +35,10 @@ vi.mock("../export/mediaProbe", async (importOriginal) => ({
 // 只假掉本机引擎那一下；任务执行、付费闸、价目、缓存都是生产的那一套。
 vi.mock("../localSpeech/localSpeechTaskBridge", () => ({
   runLocalSpeechTranscription: async ({ progressKey }: { progressKey: string }) => {
-    state.asr += 1;
     const signal = localSpeechStopSignal(progressKey);
-    await Promise.race([state.gate, new Promise((_, reject) => signal?.addEventListener("abort", () => { state.stopped += 1; reject(new Error("cancelled")); }))]);
+    if (signal?.aborted) { state.stopped += 1; throw new Error("cancelled"); }
+    state.asr += 1;
+    await Promise.race([state.gate, new Promise((_, reject) => signal?.addEventListener("abort", () => { state.stopped += 1; reject(new Error("cancelled")); }, { once: true }))]);
     if (state.fail) throw state.fail;
     return { text: "先听一遍素材。", language: "zh", segments: [HEARD] };
   },
@@ -66,12 +67,13 @@ function setup(fileName = "talk.mp4", data: Record<string, unknown> = {}): { pro
 const read = (projectId: string, extra: { allowDownload?: boolean } = {}) =>
   executeTranscriptReadCapability(projectId, { operation: "read_transcript", ...extra });
 
-beforeEach(() => {
+beforeEach(async () => {
   resetTranscriptCacheForTests();
-  resetTranscriptListeningForTests();
+  await resetTranscriptListeningForTests();
   Object.assign(state, { modelCached: true, asr: 0, gate: null, fail: null, stopped: 0 });
 });
-afterEach(() => {
+afterEach(async () => {
+  await resetTranscriptListeningForTests();
   deactivate?.();
   world?.cleanup();
   deactivate = null;
@@ -108,11 +110,14 @@ describe("reading an unlistened asset listens to it", () => {
 
   it("keeps the time left on the line when the file name is long", async () => {
     const { projectId, assetId } = setup("海边采访第三次补录完整版口播终稿.mp4");
-    state.gate = new Promise<void>(() => {});
+    let release!: () => void;
+    state.gate = new Promise<void>((resolve) => { release = resolve; });
     const notes: string[] = [];
     await listenToProjectAsset({ projectId, sourceAssetId: assetId, waitMs: 20, onNote: (note) => notes.push(note) });
     expect(notes[0]).toMatch(/海边采访第三次补录完整版…，.*\d+/);
     expect(notes[0]).not.toContain("终稿");
+    release();
+    await listenToProjectAsset({ projectId, sourceAssetId: assetId });
   });
 
   it.each([

@@ -165,6 +165,8 @@ export type AgentPanelV4ComposerProps = {
    * 「你现在什么都不能说」，而那不是真的。
    */
   awaitingAnswer?: boolean
+  /** 空着时的提示字；不给就用通用那句。 */
+  placeholder?: string
   /** 这段对话还没开始：问一句，不说「继续」。 */
   fresh?: boolean
   /** 编辑器就绪。容器拿着它才能把光标交给输入框（residentComposerFocus），不在页面里找输入框。 */
@@ -210,6 +212,7 @@ export function AgentPanelV4Composer({
   skillSelected = false,
   focused = false,
   awaitingAnswer = false,
+  placeholder,
   fresh = false,
   onEditorReady, mentionReferences, mentionSearch, onMentionSelect, onPopoverKeyDown, card,
 }: AgentPanelV4ComposerProps): JSX.Element {
@@ -430,7 +433,7 @@ export function AgentPanelV4Composer({
             }
           }
         }}
-        placeholder={awaitingAnswer ? t('agentPanelV4.placeholderAwaitingAnswer') : card?.placeholder ?? (running ? t('agentPanelV4.placeholderRunning') : t(fresh ? 'agentPanelV4.placeholderFresh' : 'agentPanelV4.placeholder'))}
+        placeholder={awaitingAnswer ? t('agentPanelV4.placeholderAwaitingAnswer') : placeholder ?? card?.placeholder ?? (running ? t('agentPanelV4.placeholderRunning') : t(fresh ? 'agentPanelV4.placeholderFresh' : 'agentPanelV4.placeholder'))}
         ariaLabel={t('agentPanelV4.message')}
         className={cn('min-h-0 w-full flex-1 overflow-y-auto overscroll-contain bg-transparent px-3 pb-1.5 pt-2.5 [&_.ProseMirror]:min-h-[38px]',
           card && 'min-w-0 self-stretch px-0 py-4 text-body leading-6 [&_.ProseMirror]:min-h-6 [&_.is-editor-empty]:before:text-nomi-ink-60',
@@ -447,11 +450,10 @@ export function AgentPanelV4Composer({
           头部头像左边全被**永久**裁掉。让模型钮成为那个会缩的（`min-w-0` + 名字 truncate），
           这一行就再也宽不过面板。 */}
       {/* 外层是尺寸容器，里面那一排按它的内容宽收紧（容器查询管不到容器自己，所以分两层）：
-          · 行内容宽 ≤ 403（面板 < 430）：「Skill」只留图标（悬停出字），不写窗口大小的模型那格只留数字；
           · 行内容宽 ≤ 379：控件间距 6 → 2；
-          · 行内容宽 ≤ 303（面板 < 330）：模型图标和档位前的「·」不画；≤ 293（面板 < 320）：圈的点按区 28 → 24；
-          · 模型钮保底 56 宽、名字家族名先让、版本和型号最后让（WindowNarrow 板 composer.tight；AgentModelThinking 板 agent.composer.model-level）。
-          2026-12-05 推理档位并进模型钮，2026-12-27 用量圈搬进这一排：先收字最多、悬停就能看全的「Skill」。
+          · 行内容宽 ≤ 303（面板 < 330）：档位前的「·」不画；≤ 293（面板 < 320）：圈的点按区 28 → 24；
+          · 行内容宽 ≤ 285（面板 < 320）：最后才把「Skill」收成图标（悬停出字），默认 390 与 340 都带字；
+          · 挤时模型名先让：放不下全名去掉家族名，留图标加型号，仍放不下时末尾省略（WindowNarrow 板 composer.tight；AgentModelThinking 板 agent.composer.model-level）。
           走查在 1060 / 1100 量发送钮在输入框内、这一排不溢出、名字末尾和档位露全。按内容量，不看窗口宽。 */}
       <div
         className={cn('h-10 min-w-0 shrink-0 px-1 pb-2 pt-1 [container-type:inline-size]', card && '-mt-1 h-[34px] px-2 pb-1 pt-0',
@@ -495,7 +497,7 @@ export function AgentPanelV4Composer({
                   aria-label={t('agentPanelV4.skill')}
                 >
                   <IconPackage size={16} />
-                  {card ? null : <span className="[@container_(max-width:403px)]:hidden">{t('agentPanelV4.skill')}</span>}
+                  {card ? null : <span className="[@container_(max-width:285px)]:hidden">{t('agentPanelV4.skill')}</span>}
                 </V4Row>
               </span>
             </TooltipTrigger>
@@ -506,7 +508,7 @@ export function AgentPanelV4Composer({
         {/* 2026-09-10 走查反馈：权限+发送两钮会跟着模型名长度左右漂——定稿本就画了
             「Skill …… 权限」之间的推开的空档，这里把空档落成 flex-1 spacer，
             右簇（权限/发送）永远右锚定，左簇宽度再怎么变也只向左生长。
-            模型钮按 data-v4-composer-spare 找它，量家族名能分到多宽（familyRoom）。 */}
+            模型钮按 data-v4-composer-spare 找它，量名字能分到多宽（nameRoom）。 */}
         <span className="-mx-0.5 min-w-0 flex-1" aria-hidden="true" data-v4-composer-spare="" />
         {context ? (
           <V4ContextRing
@@ -553,11 +555,6 @@ export function V4SkillPopover({ rows, loading, pickerRef, onSelect, onManage }:
   pickerRef: React.Ref<SuggestionKeys>
   onSelect(row: V4CommandRow): void
   onManage(): void
-  onClose(): void
-  categories?: never
-  query?: never
-  onQueryChange?: never
-  autoFocus: boolean
 }) {
   const active = React.useContext(AgentSuggestionContext)
   if (!active) return null

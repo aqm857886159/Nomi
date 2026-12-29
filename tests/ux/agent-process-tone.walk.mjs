@@ -105,7 +105,7 @@ try {
   await expect(formattedReceipt.locator('[data-v4-markdown]').last()).not.toBeEmpty()
   for (const scheme of ['light', 'dark']) {
     await applyColorSchemeForShot(win, scheme)
-    const hierarchy = await measureDisclosureHierarchy(formatted, { exclude: 'svg, .text-nomi-success, .text-nomi-danger, .text-nomi-accent, [data-process-elapsed], [data-v4-block="errorbar"], [data-v4-block="tool-error"]' })
+    const hierarchy = await measureDisclosureHierarchy(formatted, { exclude: 'svg, .text-nomi-success, .text-nomi-danger, .text-nomi-accent, [data-process-elapsed], [data-v4-block="errorbar"]' })
     expect(hierarchy.violations, 'C66 includes Markdown/detail body in ungrouped expandable receipts').toEqual([])
     evidence[scheme].formatted = hierarchy
   }

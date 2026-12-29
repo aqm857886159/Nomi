@@ -7,8 +7,8 @@ import { bundleProduct, openProductPage } from '../../../design/productPage.test
 // 632 = 最小窗口 700 时画布的宽（外壳左栏 60 + 边距 8）。
 const WIDTHS = [632, 644, 700, 814, 1100]
 
-async function measure(page: Page) {
-  return page.evaluate(() => {
+async function measure(page: Page, allowDisabledFitView = false) {
+  return page.evaluate((allowDisabled) => {
     const rect = (selector: string) => {
       const el = document.querySelector(selector)
       if (!el || !el.checkVisibility()) return null
@@ -25,7 +25,8 @@ async function measure(page: Page) {
       const name = el.dataset.addIntent ?? el.dataset.viewOption ?? el.getAttribute('aria-label') ?? el.tagName
       const xs = [left + 2, (left + right) / 2, right - 2]
       const missed = xs.filter((x) => !el.contains(document.elementFromPoint(x, y)))
-      return missed.length || el.matches(':disabled') ? [{ name, left, right, missed }] : []
+      const disabled = el.matches(':disabled') && !(allowDisabled && el.dataset.viewOption === 'fit-view')
+      return missed.length || disabled ? [{ name, left, right, missed }] : []
     })
     return {
       stage: rect('[data-stage]')!,
@@ -41,7 +42,7 @@ async function measure(page: Page) {
       misses,
       addTops: [...new Set([...document.querySelectorAll('.generation-canvas-v2-toolbar [data-add-intent]')].map((el) => Math.round(el.getBoundingClientRect().top)))],
     }
-  })
+  }, allowDisabledFitView)
 }
 
 it('keeps view controls, help and add bar on one bottom row at every canvas width', async () => {
@@ -54,6 +55,7 @@ it('keeps view controls, help and add bar on one bottom row at every canvas widt
       import { GenerationCanvasReactFlowOverlays } from './src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowOverlays'
       import { ShellAgentHost } from './src/ui/app-shell/shell/ShellAgentHost'
       import { collapseAgent } from './src/ui/app-shell/shell/agentFormStore'
+      import { useResidentActivityStore } from './src/workbench/ai/residentActivity'
       import { captureCanvasWorkflowTemplate } from './src/workbench/generationCanvas/plugins/canvasWorkflowTemplates'
       import { useGenerationCanvasStore as useCanvas } from './src/workbench/generationCanvas/store/generationCanvasStore'
 
@@ -69,25 +71,28 @@ it('keeps view controls, help and add bar on one bottom row at every canvas widt
         const [width, setWidth] = React.useState(1100)
         const [corner, setCorner] = React.useState(null)
         const nodes = useCanvas((state) => state.nodes)
-        ;(window as any).__setStage = (width, saved) => {
-          useCanvas.getState().restoreSnapshot({ nodes: [node], edges: [], groups: [], workflowTemplates: saved ? templates : [] })
+        ;(window as any).__setStage = (width, saved, empty = false, pending = 0) => {
+          useCanvas.getState().restoreSnapshot({ nodes: empty ? [] : [node], edges: [], groups: [], workflowTemplates: saved ? templates : [] })
+          useResidentActivityStore.getState().setResidentDockBadge(pending > 0 ? 'needs-confirm' : null, pending > 0 ? 'idle' : null, pending, pending)
           setWidth(width)
         }
         return <div data-stage className="[&_.generation-canvas-v2-toolbar]:[anchor-name:--canvas-add]" style={{ position: 'relative', width, height: 500 }}>
-          <ReactFlowProvider>
-            <GenerationCanvasReactFlowOverlays
-              readOnly={false} activeCategoryId="shots" nodes={nodes} allNodes={nodes} screenshotOverlay={null}
-              contextNodeMenu={null} connectionCreateMenu={null} assetInputPicker={null} frameMenu={null} arrivalHint={null}
-              hasBatchPlanPreview={false} zoom={1} zoomPercent={100} offset={{ x: 0, y: 0 }} stageSize={{ width, height: 500 }}
-              minimapVisible={false} frameToolArmed={false} getInsertionPosition={() => ({ x: 0, y: 0 })}
-              onCloseConnectionCreateMenu={noop} onAddInputFromAssets={noop} onAddInputPickOnCanvas={noop} onCloseAssetInputPicker={noop}
-              onNodeContextAction={noop} onCloseContextNodeMenu={noop} onAddContextNode={noop} onImportContextFiles={noop}
-              onAddConnectedNode={noop} onToggleMinimap={noop} onJumpToCanvasPoint={noop} onFitView={noop} onResetView={noop}
-              onTidy={noop} onZoomTo={noop} onFrameMenuAction={noop} onToggleFrameTool={noop} onGoToArrivals={noop}
-            />
-          </ReactFlowProvider>
+          <div className="absolute inset-0" data-generation-canvas-surface>
+            <ReactFlowProvider>
+              <GenerationCanvasReactFlowOverlays
+                readOnly={false} activeCategoryId="shots" nodes={nodes} allNodes={nodes} screenshotOverlay={null}
+                contextNodeMenu={null} connectionCreateMenu={null} assetInputPicker={null} frameMenu={null} arrivalHint={null}
+                hasBatchPlanPreview={false} zoom={1} zoomPercent={100} offset={{ x: 0, y: 0 }} stageSize={{ width, height: 500 }}
+                minimapVisible={false} frameToolArmed={false} getInsertionPosition={() => ({ x: 0, y: 0 })}
+                onCloseConnectionCreateMenu={noop} onAddInputFromAssets={noop} onAddInputPickOnCanvas={noop} onCloseAssetInputPicker={noop}
+                onNodeContextAction={noop} onCloseContextNodeMenu={noop} onAddContextNode={noop} onImportContextFiles={noop}
+                onAddConnectedNode={noop} onToggleMinimap={noop} onJumpToCanvasPoint={noop} onFitView={noop} onResetView={noop}
+                onTidy={noop} onZoomTo={noop} onFrameMenuAction={noop} onToggleFrameTool={noop} onGoToArrivals={noop}
+              />
+            </ReactFlowProvider>
+          </div>
           <div className="pointer-events-none absolute right-3 bottom-0 z-[8] left-[anchor(--canvas-add_right,0px)] flex flex-col items-end gap-2 [&>button]:w-max" data-generation-corner-column>
-            <div ref={setCorner} className="flex w-full flex-wrap-reverse items-start justify-end gap-y-2 before:h-14 before:w-2 before:flex-none before:content-[''] [&>button]:w-max [&>button]:flex-none" data-generation-agent-corner-slot />
+            <div ref={setCorner} className="flex w-full flex-wrap-reverse items-start justify-end gap-y-2 before:h-14 before:w-2 before:flex-none before:content-[''] [[data-generation-canvas-surface]:not([inert]):has([data-empty-canvas-tasks])~[data-generation-corner-column]_&]:before:h-[70px] [&>button]:w-max [&>button]:flex-none" data-generation-agent-corner-slot />
           </div>
           {corner && <ShellAgentHost surface="generation" dockTarget={null} cornerTarget={corner} agent={null} />}
         </div>
@@ -154,6 +159,26 @@ it('keeps view controls, help and add bar on one bottom row at every canvas widt
         expect(await menu.inputValue()).toBe('')
       }
     }
+    // 空画布工具条高 54px（比常态 40px 多 14px）：900–1100px 窗口（舞台 832/932/1032）里折行后的纸人必须让到空工具条上沿再留 8px。
+    let emptyWrapped = false
+    for (const width of [832, 932, 1032]) {
+      await page.evaluate((w) => {
+        (window as unknown as { __setStage: (n: number, saved: boolean, empty: boolean, pending: number) => void }).__setStage(w, false, true, 2)
+      }, width)
+      await page.locator('.generation-canvas-v2-toolbar[data-empty-canvas-tasks]').waitFor()
+      await expect.poll(() => page.locator('[data-stage]').evaluate((el) => el.getBoundingClientRect().width)).toBe(width)
+      const { stage, add, nomi, misses } = await measure(page, true)
+      const context = `${width}px / 空画布待确认`
+      expect(Boolean(add && nomi), context).toBe(true)
+      expect.soft(misses, context).toEqual([])
+      expect.soft(add!.bottom - add!.top, context).toBeGreaterThanOrEqual(52)
+      const fits = stage.right - 12 - (nomi!.right - nomi!.left) >= add!.right + 8
+      if (!fits) emptyWrapped = true
+      expect.soft(nomi!.bottom, context).toBeCloseTo(fits ? stage.bottom : add!.top - 8, 0)
+      if (fits) expect.soft(nomi!.left, context).toBeGreaterThanOrEqual(add!.right + 8)
+      else expect.soft(nomi!.bottom, context).toBeLessThanOrEqual(add!.top - 8)
+    }
+    expect(emptyWrapped, '900–1100px 窄窗空画布带待确认提示时应至少命中一次折行清障').toBe(true)
   } finally {
     await browser.close()
   }

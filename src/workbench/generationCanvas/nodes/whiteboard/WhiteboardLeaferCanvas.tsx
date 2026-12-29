@@ -85,7 +85,6 @@ export type LeaferCanvasHandle = {
   flipSelection: (axis: 'x' | 'y') => void
   groupSelection: () => void
   deleteSelection: () => boolean
-  captureViewport: (filename?: string) => Promise<void>
   captureViewportFile: (filename?: string) => Promise<File>
   clientPointToCanvasPoint: (clientX: number, clientY: number) => { x: number; y: number } | null
   /** Layout size Leafer gives a text object; null until the canvas engine has loaded. */

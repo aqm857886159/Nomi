@@ -37,7 +37,7 @@
     {
       "what": "模型名、版本、思考档位怎么排",
       "source": "docs/design/boards/2026-12-05-agent-model-thinking",
-      "stillValid": "算数：窄了先收「Skill」两个字、家族名、模型图标，版本和档位一直在"
+      "stillValid": "算数：窄了先让模型名收（去家族名、再末尾省略），最后 ≤285 才收「Skill」两个字，默认 390 与 340 都带字，品牌标和档位一直在"
     }
   ],
   "boundarySheet": [
@@ -45,7 +45,7 @@
       "where": "工具行 · 最窄",
       "max": "面板 300 宽、英文、最长的模型名配最长的档位",
       "source": "src/workbench/ai/v4/AgentPanelV4ModelTrigger.tsx",
-      "layout": "先收「Skill」两个字，再收家族名、模型图标，圈从 28 收到 24；圈、批准、发送一直在",
+      "layout": "先让模型名收（去家族名、再省略），圈从 28 收到 24，最后 ≤285 再收「Skill」两个字；390 默认与 340 停靠「Skill」带字；圈、批准、发送一直在",
       "board": "UsageRing",
       "element": "ring.toolbar"
     },

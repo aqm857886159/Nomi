@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 three（AnimationMixer / AnimationClip / Object3D）、three/examples/jsm/loaders/GLTFLoader、./mannequinAssets 的 MANNEQUIN_MODEL_URL、
  *          ../../model/actionLibrary（ACTION_LIBRARY / findActionEntry / T_POSE_ACTION_ID）、./poseSnapshot（indexBonesByBaseName / snapshotBones / PoseSnapshot / HIPS_BASE_NAME）
- * [OUTPUT]: 对外提供 ACTION_CLIP_SOURCE_URL、hasPoseClips、loadPoseClipsFrom、preloadPoseClips、poseClipStatus、poseClipInfo、samplePoseClip、poseClipSourceBind、actionSampleTime
+ * [OUTPUT]: 对外提供 ACTION_CLIP_SOURCE_URL、hasPoseClips、loadPoseClipsFrom、preloadPoseClips、poseClipStatus、samplePoseClip、poseClipSourceBind、actionSampleTime
  * [POS]: director/scene/character 的动作库加载与采样：默认人偶 glb 自带全部动作，整个编辑器只加载这一个文件，
  *        每个动作按需克隆一副源骨架 + 一个 three AnimationMixer + 常驻的 AnimationAction；采样 = 定到时刻 t（循环取模 / 单次与单姿势夹在末帧）
  *        后把每根骨的四元数 / 位置抄成快照；套到角色是 poseSnapshot 的事。模块级单例缓存，多个角色共享；未加载完返回 null，调用方退回静止姿态。
@@ -106,15 +106,6 @@ export function actionSampleTime(entry: Pick<ActionLibraryEntry, 'kind'>, durati
   if (duration <= 0.001) return 0
   if (entry.kind === 'loop') return ((time % duration) + duration) % duration
   return Math.min(Math.max(time, 0), duration)
-}
-
-/** 走查取证：clip 时长 / 是否循环 / 源 rest 骨盆 / 第 0 帧骨盆 */
-export function poseClipInfo(actionId: string): { duration: number; isStatic: boolean; restHips: number[] | null; frame0Hips: number[] | null } | null {
-  const clip = source?.clips.get(actionId)
-  const entry = findActionEntry(actionId)
-  if (!source || !clip || !entry) return null
-  const frame0 = samplePoseClip(actionId, 0)?.get(HIPS_BASE_NAME)?.position
-  return { duration: clip.duration, isStatic: entry.kind !== 'loop', restHips: source.restHips ? source.restHips.toArray() : null, frame0Hips: frame0 ? frame0.toArray() : null }
 }
 
 /** 源骨架 bind 快照（套骨取增量用）；未加载或不是库里的动作 → null */

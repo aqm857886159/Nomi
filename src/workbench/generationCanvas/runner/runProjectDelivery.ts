@@ -62,8 +62,11 @@ function applyToStore(nodeId: string, outcome: DeliveredOutcome): boolean {
 }
 
 export type RunGraph = { nodes: GenerationCanvasNode[]; edges: GenerationCanvasEdge[] }
-export type ReadApproval = (graph: RunGraph, nodeId: string, plan?: import('../agent/storyboardPlan').StoryboardPlan) =>
-  'ok' | 'content' | 'upstream' | undefined
+export type ReadApproval = ((graph: RunGraph, nodeId: string, plan?: import('../agent/storyboardPlan').StoryboardPlan) =>
+  'ok' | 'content' | 'upstream' | undefined) & {
+  /** Ephemeral in-memory prompt captured at approval time (zero persisted storage fields). */
+  approvedPrompt?: (nodeId: string) => string | undefined
+}
 
 /**
  * 运行读它自己项目的画布：原项目正打开读 store（含未落盘编辑），否则读它在盘上的那一份——
@@ -241,9 +244,13 @@ export function captureApprovedGenerationInputs(nodeIds: readonly string[]) {
     }
     return waitingForSource ? 'upstream' : 'ok'
   }
-  const inspect: ReadApproval = (graph, id) => {
-    try { return compare(graph, id) } catch { return undefined }
-  }
+  const initialPromptByNode = new Map(initial.nodes.filter(node => ids.has(node.id)).map(node => [node.id, node.prompt]))
+  const inspect: ReadApproval = Object.assign(
+    (graph: RunGraph, id: string) => {
+      try { return compare(graph, id) } catch { return undefined }
+    },
+    { approvedPrompt: (id: string) => initialPromptByNode.get(id) },
+  )
   return Object.assign((graph: RunGraph, executingNodeId: string, runId?: string) => {
     if (compare(graph, executingNodeId) !== 'ok') throw new Error('generation_input_changed')
     const approvedId = runId ?? graph.nodes.find(node => node.id === executingNodeId)?.runs?.[0]?.id

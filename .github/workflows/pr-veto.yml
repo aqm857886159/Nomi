@@ -20,10 +20,12 @@ concurrency:
 jobs:
   veto:
     name: PR Veto
+    # 没写「通过」两个字的评论不可能是结论：在这里就跳过，不排机器。
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     if: >-
       github.event.issue.pull_request != null &&
+      contains(github.event.comment.body, '通过') &&
       (github.event.comment.author_association == 'OWNER' ||
        github.event.comment.author_association == 'MEMBER' ||
        github.event.comment.author_association == 'COLLABORATOR')

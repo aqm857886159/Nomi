@@ -126,6 +126,49 @@ describe('MP4 export card, task progress and explicit cancellation', () => {
     resetPreviewExportState()
   })
 
+  it('uses the original top-bar name once and never saves a placeholder on Escape or blank blur', async () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    const target = { id: openProject.id, createdAt: 1, updatedAt: 1, name: 'draft', revision: 1, nativeDirectoryInstance: 'e'.repeat(64) }
+    const rename = vi.fn<import('../../../workbench/project/useProjectRenameInput').RenameProject>().mockResolvedValue(null)
+    const render = (project: typeof target) => act(() => root.render(
+      <MantineProvider>
+        <ShellTopBar workspaceMode="preview" projectId={project.id} projectName={project.name}
+          renameTarget={project} onRenameProject={rename} />
+      </MantineProvider>,
+    ))
+    function edit(value: string) {
+      act(() => { host.querySelector('[data-shell-project-menu]')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })) })
+      const input = host.querySelector<HTMLInputElement>('[data-shell-left-cluster] input')!
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      return input
+    }
+    try {
+      render(target)
+      const cancelled = edit('discard')
+      act(() => { cancelled.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); cancelled.blur() })
+      const blank = edit('  ')
+      act(() => blank.blur())
+      const unchanged = edit(' draft ')
+      act(() => unchanged.blur())
+      expect(rename).not.toHaveBeenCalled()
+      const input = edit(' final ')
+      render({ ...target, name: 'review', revision: 2 })
+      await act(async () => {
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+        input.blur()
+      })
+      expect(rename).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(target), 'final')
+    } finally {
+      act(() => root.unmount())
+      host.remove()
+    }
+  })
+
   it('disables native click on an empty timeline', () => {
     const { button } = exportMarkup()
     expect(button).toContain('disabled=""')

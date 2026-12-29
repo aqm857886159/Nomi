@@ -1,8 +1,15 @@
 // @vitest-environment jsdom
+import { ProjectNameConflictError } from '../../../electron/shared/contracts/projectSaveFailure'
+import type { ProjectRenameReceipt } from '../../../electron/shared/contracts/projectSave'
+import { showUndoToast } from '../../utils/showUndoToast'
+import type { RenameProject } from '../project/useProjectRenameInput'
+import { notifications, notificationsStore } from '@mantine/notifications'
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LocalProjectSummary } from './localProjectStore'
+
+vi.mock('../../utils/showUndoToast', () => ({ showUndoToast: vi.fn() }))
 
 const state = vi.hoisted(() => ({
   projects: [] as LocalProjectSummary[],
@@ -75,6 +82,7 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
   let onDeleteProject: ReturnType<typeof vi.fn<(project: LocalProjectSummary) => void>>
   let onOpenFirstFilm: ReturnType<typeof vi.fn<() => void>>
 
+  const rename = vi.fn<RenameProject>()
   const chooseProjectRef = React.createRef<() => void>()
   const renderPage = (revealFolder: (id: string) => void = () => undefined) => {
     act(() => {
@@ -83,7 +91,7 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
           chooseProjectRef={chooseProjectRef}
           onOpenProject={onOpenProject}
           onDeleteProject={onDeleteProject}
-          onRenameProject={() => undefined}
+          onRenameProject={rename}
           onNewProject={() => undefined}
           onOpenFirstFilm={onOpenFirstFilm}
           onRevealProjectFolder={revealFolder}
@@ -97,6 +105,8 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
     onOpenProject = vi.fn<(projectId: string) => void>()
     onDeleteProject = vi.fn<(project: LocalProjectSummary) => void>()
     onOpenFirstFilm = vi.fn<() => void>()
+    rename.mockReset().mockResolvedValue(null)
+    vi.mocked(showUndoToast).mockClear()
     state.projects = []
     state.inspections = {}
     state.setInspection.mockClear()
@@ -107,9 +117,92 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
 
   afterEach(() => {
     act(() => root.unmount())
+    notifications.clean()
     container.remove()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+  })
+
+  const initial: LocalProjectSummary = {
+    id: 'a', name: 'draft', createdAt: 1, updatedAt: 1, revision: 7,
+    rootPath: 'projects/a', nativeDirectoryInstance: 'd'.repeat(64),
+  }
+  const receipt: ProjectRenameReceipt = {
+    kind: 'rename', id: initial.id, operationId: 'rename-a', parentRevision: 8, revision: 9,
+    previousName: 'review', name: 'final', updatedAt: 3, savedAt: 3, lastKnownRootPath: initial.rootPath!,
+    expectedInstance: 'd'.repeat(64), fingerprint: 'a'.repeat(64),
+  }
+
+  function beginRename() {
+    state.projects = [initial]
+    renderPage()
+    act(() => container.querySelector<HTMLButtonElement>('[data-project-rename]')!.click())
+    const input = container.querySelector<HTMLInputElement>('[data-project-card] input')!
+    act(() => setInputValue(input, ' final '))
+    return input
+  }
+
+  it('keeps the edited name across a list refresh, retries explicitly and undoes only that commit', async () => {
+    rename.mockRejectedValueOnce(new ProjectNameConflictError(receipt.previousName)).mockResolvedValueOnce(receipt)
+    const input = beginRename()
+    state.projects = [{ ...initial, name: receipt.previousName, revision: 8 }]
+    renderPage()
+    const enter = () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await act(async () => { enter(); input.blur() })
+    expect(rename).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(initial), receipt.name)
+    expect(input.isConnected).toBe(true)
+    expect(input.value.trim()).toBe(receipt.name)
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    expect(input.title).toContain(receipt.previousName)
+    const notices = () => {
+      const { notifications: visible, queue } = notificationsStore.getState()
+      return [...visible, ...queue]
+    }
+    expect(notices()).toHaveLength(1)
+    const conflict = notices()[0]!
+    expect(conflict.message).toHaveProperty('props.message', input.title)
+    const unrelated = useToastStore.getState().push({ id: 'other-project', type: 'error', message: input.title })
+    expect(notices()).toHaveLength(2)
+    await act(async () => { input.focus(); input.blur() })
+    expect(rename).toHaveBeenCalledTimes(1)
+    expect(showUndoToast).not.toHaveBeenCalled()
+    await act(async () => { input.focus(); enter() })
+    expect(rename).toHaveBeenNthCalledWith(2, expect.objectContaining({ ...initial, name: receipt.previousName }), receipt.name)
+    state.projects = [{ ...initial, name: receipt.name, revision: receipt.revision }]
+    renderPage()
+    expect(showUndoToast).toHaveBeenCalledOnce()
+    const [undo] = vi.mocked(showUndoToast).mock.calls[0]!
+    expect(undo.isUndoable?.()).toBe(true)
+    const remaining = notices().map(item => item.id)
+    expect(remaining).not.toContain(conflict.id)
+    expect(remaining).toContain(unrelated)
+    const expired = vi.fn()
+    const stop = undo.watchUndoable?.(expired)
+    await act(async () => undo.onUndo())
+    expect(rename).toHaveBeenNthCalledWith(3,
+      expect.objectContaining({ id: initial.id, name: receipt.name, revision: receipt.revision, nativeDirectoryInstance: 'd'.repeat(64) }),
+      receipt.previousName, { operationId: receipt.operationId, revision: receipt.revision, fingerprint: receipt.fingerprint })
+    expect(undo.isUndoable?.()).toBe(false)
+    expect(expired).toHaveBeenCalledOnce()
+    stop?.()
+    expect(showUndoToast).toHaveBeenCalledOnce()
+  })
+
+  it('does not revive an undo when another save has already passed the pending rename', async () => {
+    let finish!: (receipt: ProjectRenameReceipt) => void
+    rename.mockReturnValueOnce(new Promise<ProjectRenameReceipt>(resolve => { finish = resolve }))
+    const input = beginRename()
+    await act(async () => { input.blur() })
+    // r10 必须插在本窗确实发出改名、仍在等 r9 回执时。旧入口不等回执也没有撤销，会让末尾的负断言空过。
+    expect(rename).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(initial), receipt.name)
+    expect(input.isConnected && input.readOnly).toBe(true)
+    state.projects = [{ ...initial, name: receipt.name, revision: receipt.revision + 1 }]
+    renderPage()
+    await act(async () => finish({ ...receipt, previousName: initial.name }))
+    expect(rename).toHaveBeenCalledOnce()
+    expect(showUndoToast).not.toHaveBeenCalled()
+    expect(container.querySelector('[data-project-card] input')).toBeNull()
+    expect(container.querySelector('[data-project-card]')!.textContent).toContain(receipt.name)
   })
 
   it('card preflight offers the checked project folder only when its sync registration is unavailable', async () => {

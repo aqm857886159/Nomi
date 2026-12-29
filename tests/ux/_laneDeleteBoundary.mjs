@@ -44,7 +44,7 @@ export async function walkLaneDeleteBoundary(boundary) {
     await expect(rows).toHaveCount(2)
     const row = win.locator(threadRow(target.laneName))
     const remove = row.getByRole('button', { name: label('agentResident.removeThread'), exact: true })
-    const undo = win.locator('[data-toast-action]').filter({ hasText: label('common.undo') })
+    const undo = win.locator(THREAD_DELETED).getByRole('button', { name: label('common.undo'), exact: true })
     const selected = row.locator('[aria-current="true"]')
     await expect(row).toHaveCount(1)
     await expect(selected).toBeVisible()

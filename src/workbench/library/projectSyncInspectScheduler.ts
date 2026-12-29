@@ -1,3 +1,4 @@
+import type { WorkbenchProjectSummary } from '../project/projectRecordSchema'
 import type { WorkspaceSyncInspection } from '../../../electron/shared/workspaceSyncContracts'
 
 /**
@@ -22,14 +23,19 @@ import type { WorkspaceSyncInspection } from '../../../electron/shared/workspace
 export const SYNC_INSPECT_TTL_MS = 5 * 60 * 1000
 export const SYNC_INSPECT_BATCH_SIZE = 6
 
-export type SyncInspectTarget = { id: string; rootPath?: string; revision?: number; savedAt?: number }
+export type SyncInspectTarget = Pick<WorkbenchProjectSummary, 'id'> & Partial<WorkbenchProjectSummary>
 
 type InspectMany = (projectIds: string[]) => Promise<Record<string, WorkspaceSyncInspection | null>>
 type Schedule = (task: () => void) => void
 
-type Entry = { key: string; at: number; inspection: WorkspaceSyncInspection }
+type Ticket = { id: string; key: string; checking: boolean }
+type Entry = { at: number; inspection: WorkspaceSyncInspection }
 
-const keyOf = (target: SyncInspectTarget): string => `${target.revision ?? 0}:${target.savedAt ?? 0}`
+// 同号同版也可能是换目录、换实例或不同的名字。版本倒退一样要撤下旧状态。
+const keyOf = (t: SyncInspectTarget): string => JSON.stringify([
+  t.rootPath, t.immutableProjectUuid, t.projectGeneration, t.nativeDirectoryInstance,
+  t.revision, t.createdAt, t.savedAt, t.updatedAt, t.name, t.missing, t.unreadableReason,
+])
 
 export function createSyncInspectScheduler(options: {
   inspectMany: InspectMany
@@ -41,7 +47,8 @@ export function createSyncInspectScheduler(options: {
   const schedule: Schedule = options.schedule ?? defaultSchedule
   const entries = new Map<string, Entry>()
   const listeners = new Set<() => void>()
-  const pending: SyncInspectTarget[] = []
+  const current = new Map<string, Ticket>()
+  const pending = new Set<Ticket>()
   let running = false
   let scheduled = false
   let snapshot: Record<string, WorkspaceSyncInspection> = {}
@@ -51,59 +58,95 @@ export function createSyncInspectScheduler(options: {
     for (const listener of listeners) listener()
   }
 
-  const stale = (target: SyncInspectTarget): boolean => {
-    const entry = entries.get(target.id)
-    return !entry || entry.key !== keyOf(target) || now() - entry.at > SYNC_INSPECT_TTL_MS
+  const revoke = (ticket: Ticket): boolean => {
+    current.delete(ticket.id)
+    pending.delete(ticket)
+    return entries.delete(ticket.id)
   }
 
   const drain = async (): Promise<void> => {
     if (running) return
     running = true
     try {
-      while (pending.length) {
-        const batch = pending.splice(0, SYNC_INSPECT_BATCH_SIZE)
-        let result: Record<string, WorkspaceSyncInspection | null> = {}
+      while (pending.size) {
+        const batch: Ticket[] = []
+        for (const ticket of pending) {
+          pending.delete(ticket)
+          batch.push(ticket)
+          if (batch.length === SYNC_INSPECT_BATCH_SIZE) break
+        }
+        let result: Record<string, WorkspaceSyncInspection | null> | undefined
         try {
-          result = await options.inspectMany(batch.map((target) => target.id))
+          result = await options.inspectMany(batch.map(({ id }) => id))
         } catch {
-          // 有意静默：后台批量探测，产出只是卡片上的可选徽标；探不到就不显示徽标。
-          continue
+          // 后台探测失败停在 unknown。仍要释放本批登记，允许聚焦时重查。
+          result = undefined
         }
+        let changed = false
         const at = now()
-        for (const target of batch) {
-          const inspection = result[target.id]
-          if (inspection) entries.set(target.id, { key: keyOf(target), at, inspection })
+        for (const ticket of batch) {
+          // 删除再加回、A → B → A、手动检查抢先返回时，旧批次连一帧也不能发布。
+          if (current.get(ticket.id) !== ticket) continue
+          ticket.checking = false
+          const inspection = result?.[ticket.id]
+          if (!inspection) continue
+          entries.set(ticket.id, { at, inspection })
+          changed = true
         }
-        publish()
+        if (changed) publish()
       }
     } finally {
       running = false
     }
   }
 
+  const enqueue = (id: string, key: string): void => {
+    const ticket = { id, key, checking: true }
+    current.set(id, ticket)
+    pending.add(ticket)
+    if (scheduled || running) return
+    scheduled = true
+    schedule(() => {
+      scheduled = false
+      void drain()
+    })
+  }
+
   return {
-    /** 登记要检查的项目；已有新鲜结果的跳过。不会在本次调用里发请求。 */
+    /** 调用方传项目库完整列表，不能传筛选后的可见子集。 */
     request(targets: readonly SyncInspectTarget[]): void {
-      const queued = new Set(pending.map((target) => target.id))
-      let revoked = false
+      const wanted = new Map<string, string>()
       for (const target of targets) {
-        if (!target.rootPath || queued.has(target.id) || !stale(target)) continue
-        // 过期 / 对不上这一版的旧结果先撤掉：重查没结果时停在 unknown，不留旧徽标冒充当前状态。
-        if (entries.delete(target.id)) revoked = true
-        pending.push(target)
-        queued.add(target.id)
+        if (target.rootPath) wanted.set(target.id, keyOf(target))
+      }
+      let revoked = false
+      for (const ticket of current.values()) {
+        if (wanted.get(ticket.id) !== ticket.key && revoke(ticket)) revoked = true
+      }
+      for (const [id, key] of wanted) {
+        if (current.get(id)?.checking) continue
+        const entry = entries.get(id)
+        if (entry && now() - entry.at <= SYNC_INSPECT_TTL_MS) continue
+        if (entries.delete(id)) revoked = true
+        enqueue(id, key)
       }
       if (revoked) publish()
-      if (!pending.length || scheduled || running) return
-      scheduled = true
-      schedule(() => {
-        scheduled = false
-        void drain()
-      })
     },
-    /** 用户点「重新检查」拿到的新结果直接写进来（同一份存放处，不另起一份）。 */
+    /** 同版但事实不明时，即使 SWR 重读结果相等，也需重查已登记的那一张。 */
+    invalidate(target: SyncInspectTarget): void {
+      const ticket = current.get(target.id)
+      if (!ticket || ticket.key !== keyOf(target)) return
+      const revoked = revoke(ticket)
+      enqueue(ticket.id, ticket.key)
+      if (revoked) publish()
+    },
+    /** 手动检查可以取代同一目标的后台批次，不能复活已删除的登记。 */
     set(target: SyncInspectTarget, inspection: WorkspaceSyncInspection): void {
-      entries.set(target.id, { key: keyOf(target), at: now(), inspection })
+      const ticket = current.get(target.id)
+      if (!ticket || ticket.key !== keyOf(target)) return
+      pending.delete(ticket)
+      current.set(target.id, { ...ticket, checking: false })
+      entries.set(target.id, { at: now(), inspection })
       publish()
     },
     snapshot: (): Record<string, WorkspaceSyncInspection> => snapshot,

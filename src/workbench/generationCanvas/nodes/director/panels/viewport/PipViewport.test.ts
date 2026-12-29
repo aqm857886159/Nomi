@@ -9,7 +9,7 @@ type Effect = { deps: readonly unknown[]; cleanup?: (() => void) | void }
 const runtime = vi.hoisted(() => ({
   refs: [] as { current: unknown }[], refIndex: 0, effects: [] as Effect[], effectIndex: 0,
   layoutEffects: [] as (() => void)[], effectsAfterCommit: [] as (() => void)[],
-  layout: { left: 14, bottom: 14, width: 280, collapsed: false }, show: true, camera: true,
+  layout: { left: 14, bottom: 14, width: 280, collapsed: false }, camera: true,
 }))
 vi.mock('react', async (original) => {
   const actual = await original<typeof import('react')>()
@@ -35,7 +35,7 @@ vi.mock('../../DirectorEditorContext', () => ({
     activeScene: () => ({ cameras: runtime.camera ? [{ id: 'camera', fov: 45, focalLengthMm: 29 }] : [] }),
     project: { exportRatio: '16:9' }, activeCameraId: 'free', previewCameraId: 'camera', selection: { cameraId: null },
     timeline: { isPlaying: false, currentTime: 0 }, recording: null,
-    isCameraInCloseupAt: () => false, showCameraPreview: runtime.show,
+    isCameraInCloseupAt: () => false,
   }),
 }))
 import { PipViewport } from './PipViewport'
@@ -71,7 +71,7 @@ function fixture(hostAlreadyMounted = false) {
   return { rectRef, observers, render, box, onRectChange }
 }
 beforeEach(() => {
-  runtime.refs = []; runtime.effects = []; runtime.show = true; runtime.camera = true
+  runtime.refs = []; runtime.effects = []; runtime.camera = true
   runtime.layout = { left: 14, bottom: 14, width: 280, collapsed: false }
 })
 afterEach(() => { runtime.effects.forEach((effect) => effect.cleanup?.()); vi.unstubAllGlobals() })
@@ -86,14 +86,10 @@ describe('PiP committed screen and rectangle lifetime', () => {
     const view = fixture(); runtime.camera = false; view.render(); expect(view.rectRef.current).toBeNull()
     runtime.camera = true; view.render(); expect(view.rectRef.current?.width).toBe(280)
   })
-  it('measures an initially hidden preview when it becomes visible', () => {
-    const view = fixture(); runtime.show = false; view.render(); expect(view.rectRef.current).toBeNull()
-    runtime.show = true; view.render(); expect(view.rectRef.current?.width).toBe(280)
-  })
-  it('releases the old screen on hide and acquires the new screen on show', () => {
+  it('releases the screen when the last camera goes and measures again when one comes back', () => {
     const view = fixture(true); view.render(); const old = view.observers[0]
-    runtime.show = false; view.render(); expect(view.rectRef.current).toBeNull(); expect(old.disconnect).toHaveBeenCalledOnce()
-    view.box.width = 320; runtime.show = true; view.render()
+    runtime.camera = false; view.render(); expect(view.rectRef.current).toBeNull(); expect(old.disconnect).toHaveBeenCalledOnce()
+    view.box.width = 320; runtime.camera = true; view.render()
     expect(view.rectRef.current?.width).toBe(320); expect(view.observers).toHaveLength(2)
   })
   it('tracks resize, clears collapsed screens and releases the expanded observer on unmount', () => {

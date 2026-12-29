@@ -1,5 +1,5 @@
 import { describeSurfaceFailure } from '../../observability/classifyError'
-import { openComposerModelPickerFrom } from '../../observability/failureActionPorts'
+import { failureVendorKeyOf, openComposerModelPickerFrom, openVendorTopUp } from '../../observability/failureActionPorts'
 import { narrateErrorActionLabel } from '../../observability/narrate'
 import { allowsFallbackRetry, pickFailureButtons } from '../../../../electron/shared/generationFailureCopy'
 import { ErrorDetailsDisclosure } from '../../observability/ErrorDetailsDisclosure'
@@ -15,13 +15,12 @@ import {
 } from '../../../../electron/shared/observability/errorTaxonomy'
 import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import { capabilityProjectionSpecFor } from '../../../../electron/shared/agentCapabilities/capabilityErrorProjection'
-import { capabilityFailureCopy, laneToolFailureDetail } from '../lane/laneToolFailureText'
 // Agent 面板 v4 · 积木 ③ 一行收据（AI Elements Tool）
 //
 // 定稿 Vocabulary 板 ③：一行 28px = 对象 icon + 动作名 + 摘要 + 右侧状态。
 // **只有「还有内容可看」才有 ›**，点开就地展开（`.rcptbody`：输入 / 输出两段 pre）。
 // 技能载入、附件读取、布局改动都是它，**内联在发生的位置、不置顶**（用户点名 + 实验室 D1）。
-// 失败留在原行变红 + 一句话原因，**不弹窗不 toast**（Process 板时刻 5）——
+// 失败留在原行，原因就写在这一行上、写全（`V4ToolFailureRow`），**不弹窗不 toast**（Process 板时刻 5）——
 // 错误发生在哪一行就留在哪一行，用户回看时能对上。
 import React, { type JSX } from 'react'
 import { projectToolOutput } from './agentPanelV4ToolOutput'
@@ -45,12 +44,12 @@ const STATUS_TONE: Record<string, string> = {
 
 // 回执行尾的文字钮。`<details>` 的 summary 里点它会连带把展开体折起来（浏览器默认行为）；
 // 用户按的是「查看 / 撤销」不是「收起」，所以两件事分开。
-function ReceiptAction({ label, onPress, view }: { label: string; onPress: () => void; view?: boolean }): JSX.Element {
+function ReceiptAction({ label, onPress, view, quiet }: { label: string; onPress: () => void; view?: boolean; quiet?: boolean }): JSX.Element {
   return (
     <WorkbenchButton
       variant="text"
       size="xs"
-      className="font-normal text-nomi-accent hover:text-nomi-accent"
+      className={cn('font-normal', quiet ? 'text-nomi-ink-40 hover:text-nomi-ink-60' : 'text-nomi-accent hover:text-nomi-accent')}
       data-v4-receipt-view={view ? 'true' : undefined}
       onClick={(event) => {
         event.preventDefault()
@@ -78,7 +77,30 @@ export function V4ToolReceipt({
   viewLabel?: string
   onView?: () => void
 }): JSX.Element {
-  const expandable = Boolean(receipt.output)
+  const { summary } = receipt
+  // 失败信封或单条回执可能重复行内摘要。去掉整句重复，只保留尚未展示的细节。
+  const rawOutput = receipt.output?.trim()
+  const remainder = summary && rawOutput?.startsWith(`${summary}\n`)
+    ? rawOutput.slice(summary.length + 1).replace(/^\n+/, '')
+    : undefined
+  const output = remainder !== undefined
+    ? (remainder.trim() ? remainder : undefined)
+    : rawOutput === summary || (summary && rawOutput === `- ${summary}`)
+      ? undefined
+      : receipt.output
+  const [clipped, setClipped] = React.useState(false)
+  const measure = React.useCallback((node: HTMLDivElement | null) => {
+    if (!node || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      if (!node.closest('details[data-v4-block="tool"][open]')) {
+        setClipped(node.scrollHeight > node.clientHeight || node.scrollWidth > node.clientWidth)
+      }
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+  const inline = Boolean(!output && summary && (receipt.ownRow || receipt.output))
+  const expandable = Boolean(output || (inline && clipped))
   const { hint: undoHint, undo } = useReceiptUndo(receipt, onUndo)
   if (receipt.rereadAfterHandEdit) {
     return (
@@ -93,23 +115,27 @@ export function V4ToolReceipt({
   // 答完的反问不红：协议上它是一次 `output-denied`（lane 只有准 / 不准），但用户没有拒绝
   // 任何东西——他回答了一个问题。红色在这条面板上只说一件事「这里出问题了」，
   // 给一次正常的作答打上它，等于每答一个问题就在历史里留一条假警报。
-  const tone = receipt.answered || receipt.undone ? 'text-nomi-ink-40' : STATUS_TONE[receipt.status] ?? 'text-nomi-accent'
+  const tone = receipt.generation?.stopped || receipt.answered || receipt.undone ? 'text-nomi-ink-40' : STATUS_TONE[receipt.status] ?? 'text-nomi-accent'
   const row = (
     <>
       <span className="shrink-0 text-nomi-ink-40">
         <ActionIcon action={receipt.action} />
       </span>
       <span className="shrink-0 font-normal">{receipt.label}</span>
-      {receipt.summary ? (
-        <div className="min-w-0 line-clamp-1 text-micro text-nomi-ink-40" title={receipt.summary}>
-          <AgentPanelV4Markdown text={receipt.summary} />
+      {summary ? (
+        <div
+          ref={inline ? measure : undefined}
+          className="min-w-0 line-clamp-1 break-words text-micro text-nomi-ink-40 group-open/receipt:line-clamp-none [&_p]:my-0 [&_p]:text-micro [&_p]:text-nomi-ink-40"
+          title={summary}
+        >
+          <AgentPanelV4Markdown text={summary} />
         </div>
       ) : null}
       <span className={cn('flex shrink-0 items-center gap-1 text-micro', tone)}>
-        {receipt.undone ? null : receipt.answered ? <IconCheck size={12} aria-hidden="true" /> : <ToolStatusIcon status={receipt.status} />}
+        {receipt.undone || receipt.generation?.stopped ? null : receipt.answered ? <IconCheck size={12} aria-hidden="true" /> : <ToolStatusIcon status={receipt.status} />}
         {receipt.trailing ?? statusLabel}
         {receipt.jumpable && viewLabel ? <ReceiptAction label={viewLabel} onPress={() => onView?.()} view /> : null}
-        {receipt.undoable && undoLabel ? <ReceiptAction label={undoLabel} onPress={undo} /> : null}
+        {receipt.undoable && undoLabel ? <ReceiptAction label={undoLabel} quiet={Boolean(receipt.undoHint)} onPress={undo} /> : null}
         {/* › 只在有展开体时出现：没有内容可看的行不该给用户一个空按钮。 */}
         {expandable ? (
           <IconChevronRight
@@ -131,7 +157,7 @@ export function V4ToolReceipt({
     </V4Row>
   ) : (
     <details
-      open={receipt.expanded}
+      open={output ? receipt.expanded : undefined}
       className="group/receipt"
       data-v4-block="tool"
       data-status={receipt.status}
@@ -144,9 +170,11 @@ export function V4ToolReceipt({
       >
         {row}
       </V4Row>
-      <div className="ml-1.5 mt-1 border-l border-nomi-line py-0.5 pl-2.5 text-caption text-nomi-ink-60">
-        {receipt.output ? <ReceiptBlock value={receipt.output} markdown /> : null}
-      </div>
+      {output ? (
+        <div className="ml-1.5 mt-1 break-words border-l border-nomi-line py-0.5 pl-2.5 text-caption text-nomi-ink-60">
+          <ReceiptBody value={output} />
+        </div>
+      ) : null}
     </details>
   )
   return <>{content}{hint}</>
@@ -161,17 +189,15 @@ export function V4ReceiptNotice({ text }: { text: string }): JSX.Element {
   )
 }
 
-function ReceiptBlock({ value, markdown = false }: { value: string; markdown?: boolean }): JSX.Element {
-  const { t } = useTranslation()
-  const content = markdown ? projectToolOutput(value) : { technical: value }
+function ReceiptBody({ value }: { value: string }): JSX.Element {
+  const content = projectToolOutput(value)
   return (
-    <div className="mb-1.5 last:mb-0">
-      <div className="mb-0.5 text-micro text-nomi-ink-40">{t('agentPanelV4.output')}</div>
+    <>
       {content.markdown !== undefined ? <AgentPanelV4Markdown text={content.markdown} /> : null}
       {content.technical !== undefined ? <pre className="m-0 whitespace-pre-wrap rounded-nomi-sm bg-nomi-ink-05 px-2 py-1.5 font-nomi-mono text-micro text-nomi-ink-80">
         {content.technical}
       </pre> : null}
-    </div>
+    </>
   )
 }
 
@@ -253,6 +279,8 @@ export function V4Process({ label, segments, running, elapsed, failed, retryNote
   const [long, setLong] = React.useState(false)
   const [expanded, setExpanded] = React.useState(false)
   const [open, setOpen] = React.useState(false)
+  // 有一步没做成时不折：点开一次就看得到是为什么。
+  const folded = !expanded && !failed
   React.useEffect(() => {
     const body = bodyRef.current
     if (!body) return
@@ -281,15 +309,15 @@ export function V4Process({ label, segments, running, elapsed, failed, retryNote
         "[&_.font-medium]:font-normal [&_.font-semibold]:font-normal [&_.font-bold]:font-normal",
         // Markdown emphasis and inline syntax colors cannot outrank their container either.
         "[&_[data-v4-markdown]_*]:!text-nomi-ink-60 [&_[data-v4-markdown]_*]:!font-normal",
-        !expanded && "max-h-[12lh] overflow-hidden",
-        long && !expanded && "[mask-image:linear-gradient(black_80%,transparent)]",
-      )} data-process-folded={long && !expanded}>
+        folded && "max-h-[12lh] overflow-hidden",
+        folded && long && "[mask-image:linear-gradient(black_80%,transparent)]",
+      )} data-process-folded={long && folded}>
         {children ?? segments.map((segment, index) => <AgentPanelV4Markdown key={index} text={segment} />)}
         {/* 「它还在自己修」——一句灰字，展开才看得见（2026-09-21 用户拍板②）。
             摘要那一行已经说了「第 N 次尝试」，这里说的是**为什么**又来一次。 */}
         {retryNote ? <p className="m-0 text-micro text-nomi-ink-40" data-v4-process-retry-note>{retryNote}</p> : null}
       </div>
-      {long ? <button type="button" className="mt-1 pl-4 text-micro text-nomi-ink-40 hover:text-nomi-ink-60" onClick={() => setExpanded(value => !value)}>{t(expanded ? 'agentPanelV4.collapse' : 'agentPanelV4.expand')}</button> : null}
+      {long && !failed ? <button type="button" className="mt-1 pl-4 text-micro text-nomi-ink-40 hover:text-nomi-ink-60" onClick={() => setExpanded(value => !value)}>{t(expanded ? 'agentPanelV4.collapse' : 'agentPanelV4.expand')}</button> : null}
     </details>
   )
 }
@@ -301,110 +329,36 @@ function problemIdentityForToolFailure(failure: LaneToolPublicFailure): NomiProb
   return projectDomainProblem('laneTool', 'tool_execution_failed')
 }
 
-type AgentFailure =
-  | {
-      readonly kind: 'tool'
-      readonly reason: string
-      readonly raw: string
-      readonly localizedReason?: string
-      readonly failure: LaneToolPublicFailure
-      readonly identity?: NomiProblemIdentity
-    }
-  | {
-      readonly kind: 'provider'
-      readonly reason: string
-      readonly raw: string
-      readonly transient?: boolean
-      readonly localizedReason?: string
-      readonly identity?: NomiProblemIdentity
-    }
-
 type FailureView = {
   readonly summary: string
   readonly hint: string
   readonly detail: string
   readonly problem: NomiProblemIdentity
-  readonly primary: 'open-settings' | 'retry' | 'feedback' | 'switch-model'
+  readonly primary: 'open-settings' | 'top-up' | 'retry' | 'feedback' | 'switch-model'
   readonly actionLabel: string
   /** 动作表给的次动作（只有生成类失败才有），紧跟主钮、文字钮。 */
-  readonly secondary?: { readonly action: 'retry' | 'switch-model' | 'open-settings'; readonly label: string }
+  readonly secondary?: { readonly action: 'retry' | 'switch-model' | 'open-settings' | 'top-up'; readonly label: string }
 }
 
 /**
  * 生成类失败（问题身份是 generation.*）在 Agent 条上照动作表摆主次，和节点卡同一份；接不上的动作照同一处规则退让。
- * 重试 = 这一轮的 onAction（今天「重来」接的那个）；换个模型 = 输入框旁的模型选择器；去模型接入 = 设置 › 模型。
+ * 重试 = 这一轮的 onAction（今天「重来」接的那个）；换个模型 = 输入框旁的模型选择器；去充值 = 发送键同款充值页；去模型接入 = 设置 › 模型。
  * lane.* 这类面板级失败（起不来、连不上）不在表里，按钮维持今天的样子。
  */
-const AGENT_TABLE_ACTION: Partial<Record<GenerationErrorAction, 'retry' | 'switch-model' | 'open-settings'>> = {
+const AGENT_TABLE_ACTION: Partial<Record<GenerationErrorAction, 'retry' | 'switch-model' | 'open-settings' | 'top-up'>> = {
   retry: 'retry',
   'switch-model': 'switch-model',
   'open-model-access': 'open-settings',
+  'top-up': 'top-up',
 }
 
 type FailureTranslate = (key: string, options?: Record<string, unknown>) => string
 
-function toAgentFailure(input: {
-  readonly reason: string
-  readonly raw: string
-  readonly transient?: boolean
-  readonly localizedReason?: string
-  readonly failure?: LaneToolPublicFailure
-  readonly identity?: NomiProblemIdentity
-}): AgentFailure {
-  if (input.failure) {
-    return {
-      kind: 'tool',
-      reason: input.reason,
-      raw: input.raw,
-      localizedReason: input.localizedReason,
-      failure: input.failure,
-      identity: input.identity,
-    }
-  }
-  return {
-    kind: 'provider',
-    reason: input.reason,
-    raw: input.raw,
-    transient: input.transient,
-    localizedReason: input.localizedReason,
-    identity: input.identity,
-  }
-}
-
 function projectFailureView(
-  input: AgentFailure,
+  input: { readonly raw: string; readonly transient?: boolean; readonly localizedReason?: string; readonly identity?: NomiProblemIdentity },
   options: { readonly action?: string; readonly hasOnAction: boolean },
   t: FailureTranslate,
 ): FailureView {
-  if (input.kind === 'tool') {
-    const { failure } = input
-    const spec = capabilityProjectionSpecFor(failure.code)
-    const copy = capabilityFailureCopy(t, failure.code)
-    const summary = input.localizedReason || input.reason || copy?.summary || t('agentToolFailure.unknown')
-    const hint = failure.creatorSentence ? '' : copy?.hint ?? t('agentPanelV4.errorCheckStatus')
-    const detail = failure.issues?.length || failure.problem || failure.creatorSentence
-      ? laneToolFailureDetail(t, failure)
-      : `${failure.code}: ${summary}`
-    const recoveryAction = failure.recoveryAction ?? spec?.recoveryAction
-    const primary: FailureView['primary'] = recoveryAction === 'open-settings'
-      ? 'open-settings'
-      : options.hasOnAction
-        ? 'retry'
-        : 'feedback'
-    const actionLabel = primary === 'open-settings'
-      ? t('agentPanelV4.errorOpenSettings')
-      : primary === 'retry'
-        ? (options.action || t('agentPanelV4.retry'))
-        : t('generationCommon.error.feedback')
-    return {
-      summary,
-      hint,
-      detail,
-      problem: input.identity ?? problemIdentityForToolFailure(failure),
-      primary,
-      actionLabel,
-    }
-  }
   const report = describeSurfaceFailure(input.raw, input.transient)
   const problem = input.identity ?? report.identity
   // 上一环已经认出原因（对话命令的码、超时事实）时，标题那句就是全部；报文归类出来的提示讲的是另一个原因，不显示。
@@ -422,7 +376,9 @@ function projectFailureView(
   const primary: FailureView['primary'] = (table.primary && AGENT_TABLE_ACTION[table.primary])
     || (options.hasOnAction && allowsFallbackRetry(report) ? 'retry' : 'feedback')
   const actionLabel = primary === 'retry'
-    ? (options.action || t('agentPanelV4.retry'))
+    ? table.primary === 'retry' && report.kind === 'submission-not-sent'
+      ? narrateErrorActionLabel('retry', 'primary')
+      : (options.action || t('agentPanelV4.retry'))
     : primary === 'feedback'
       ? t('generationCommon.error.feedback')
       : narrateErrorActionLabel(table.primary ?? 'switch-model', 'primary')
@@ -444,7 +400,7 @@ function useFailureActions({
   onFeedback,
   anchorRef,
 }: {
-  view: FailureView
+  view: Pick<FailureView, 'primary' | 'secondary' | 'problem' | 'summary'> & { readonly detail?: string }
   onAction?: () => void
   onFeedback?: (problem: NomiProblemIdentity, summary: string) => void
   /** 错误条自己的根：「换个模型」从这里找所在面板的模型选择器。 */
@@ -468,6 +424,10 @@ function useFailureActions({
       openModelSettingsHome()
       return
     }
+    if (action === 'top-up') {
+      openVendorTopUp(failureVendorKeyOf({ message: view.detail ?? view.summary }))
+      return
+    }
     if (action === 'switch-model') {
       openComposerModelPickerFrom(anchorRef?.current)
       return
@@ -477,7 +437,7 @@ function useFailureActions({
       return
     }
     runFeedback()
-  }, [anchorRef, onAction, runFeedback])
+  }, [anchorRef, onAction, runFeedback, view.detail, view.summary])
   const runPrimary = React.useCallback(() => run(view.primary), [run, view.primary])
   const secondaryAction = view.secondary?.action
   const runSecondary = React.useCallback(() => { if (secondaryAction) run(secondaryAction) }, [run, secondaryAction])
@@ -491,51 +451,33 @@ function useFailureActions({
 }
 
 /**
- * 过程明细里的工具级失败紧凑行：红标 + 单行摘要 + 可折叠技术详情 + 单动作。
- * 不占 `data-v4-block="errorbar"`（后者留给整轮终止/服务商/任务级错误条）。
+ * 过程里没做成的那一步：和别的步骤同一行格式，原因写全、可以换行，右边一颗「重来」。
+ * 整轮没成（服务商、断网）用下面的 `V4ErrorBar`。
  */
-export function V4ToolFailureRow({ reason, raw = reason, localizedReason, failure, identity, action, onAction, onFeedback }: {
-  reason: string
-  raw?: string
-  localizedReason?: string
-  failure?: LaneToolPublicFailure
-  identity?: NomiProblemIdentity
-  action?: string
+export function V4ToolFailureRow({ receipt, count = 1, onAction, onFeedback }: {
+  receipt: ToolReceipt & { summary: string }
+  /** 同一步连着没成的次数。 */
+  count?: number
   onAction?: () => void
   onFeedback?: (problem: NomiProblemIdentity, summary: string) => void
 }): JSX.Element {
   const { t } = useTranslation()
-  const [expanded, setExpanded] = React.useState(false)
-  const effectiveFailure: LaneToolPublicFailure = failure ?? { code: 'tool_execution_failed', recoveryAction: 'feedback' }
-  const view = projectFailureView(
-    toAgentFailure({ reason, raw, localizedReason, failure: effectiveFailure, identity }),
-    { action, hasOnAction: Boolean(onAction) },
-    t,
-  )
-  const { runPrimary } = useFailureActions({ view, onAction, onFeedback })
+  const failure: LaneToolPublicFailure = receipt.failure ?? { code: 'tool_execution_failed', recoveryAction: 'feedback' }
+  const recovery = failure.recoveryAction ?? capabilityProjectionSpecFor(failure.code)?.recoveryAction
+  const primary = recovery === 'open-settings' ? 'open-settings' : onAction ? 'retry' : 'feedback'
+  const { runPrimary } = useFailureActions({
+    view: { primary, problem: problemIdentityForToolFailure(failure), summary: receipt.summary }, onAction, onFeedback,
+  })
   return (
-    <div className="min-w-0 rounded-nomi-sm border border-nomi-danger-edge bg-nomi-danger-soft px-2.5 py-1.5 text-caption" data-v4-block="tool-error">
-      <div className="flex items-center gap-2 min-w-0">
-        <span className="shrink-0 text-nomi-danger"><ToolStatusIcon status="output-error" size={13} /></span>
-        <span className="min-w-0 flex-1 truncate font-medium text-nomi-danger-ink" title={view.summary}>{view.summary}</span>
-        <button
-          type="button"
-          className="shrink-0 text-micro text-nomi-ink-60 hover:text-nomi-ink"
-          aria-expanded={expanded}
-          onClick={() => setExpanded((prev) => !prev)}
-        >
-          {t(expanded ? 'agentPanelV4.collapse' : 'agentPanelV4.expand')}
-        </button>
-        <WorkbenchButton size="sm" variant="default" className="shrink-0" onClick={runPrimary}>
-          {view.actionLabel}
-        </WorkbenchButton>
-      </div>
-      {expanded && (
-        <div className="mt-1.5 space-y-1 border-t border-nomi-danger-edge/60 pt-1 text-micro text-nomi-ink-60">
-          {view.hint ? <p className="m-0">{view.hint}</p> : null}
-          <pre className="m-0 whitespace-pre-wrap font-mono [overflow-wrap:anywhere]">{view.detail}</pre>
-        </div>
-      )}
+    <div className="flex min-h-6 min-w-0 items-start gap-2 px-0.5 text-caption" data-v4-block="tool" data-status={receipt.status} data-v4-tool-failed="true">
+      <span className="flex h-[1lh] shrink-0 items-center text-nomi-danger" aria-hidden="true"><ToolStatusIcon status="output-error" size={13} /></span>
+      <p className="m-0 min-w-0 flex-1 whitespace-pre-line [overflow-wrap:anywhere]">
+        <span className="mr-2">{receipt.label}{count > 1 ? ` ${t('agentPanelV4.toolGroupCount', { count })}` : ''}</span>
+        <span className="text-nomi-ink-80" data-v4-tool-reason>{receipt.output ?? receipt.summary}</span>
+      </p>
+      <WorkbenchButton size="xs" variant="default" className="shrink-0" onClick={runPrimary}>
+        {t(primary === 'open-settings' ? 'agentPanelV4.errorOpenSettings' : primary === 'retry' ? 'agentPanelV4.retry' : 'generationCommon.error.feedback')}
+      </WorkbenchButton>
     </div>
   )
 }
@@ -544,12 +486,11 @@ export function V4ToolFailureRow({ reason, raw = reason, localizedReason, failur
  * 紧凑内联错误卡（UI-3）：柔和圆角浅红卡片，单行收拢重试 / 复制 / 反馈 / 技术详情与可选关闭钮。
  * 专用于面板级输入/连接报错、整轮终止 / 服务商 / 任务卡级错误。
  */
-export function V4ErrorBar({ reason, raw = reason, transient, localizedReason, failure, identity, action, onAction, onFeedback, onDismiss }: {
+export function V4ErrorBar({ reason, raw = reason, transient, localizedReason, identity, action, onAction, onFeedback, onDismiss }: {
   reason: string
   raw?: string
   transient?: boolean
   localizedReason?: string
-  failure?: LaneToolPublicFailure
   identity?: NomiProblemIdentity
   action?: string
   onAction?: () => void
@@ -558,14 +499,7 @@ export function V4ErrorBar({ reason, raw = reason, transient, localizedReason, f
 }): JSX.Element {
   const { t } = useTranslation()
   const view = projectFailureView(
-    toAgentFailure({
-      reason,
-      raw,
-      transient,
-      localizedReason,
-      failure,
-      identity,
-    }),
+    { raw, transient, localizedReason, identity },
     { action, hasOnAction: Boolean(onAction) },
     t,
   )
