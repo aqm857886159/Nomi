@@ -77,7 +77,10 @@ export async function resolveSingleNodeResendPrompt(input: {
   if (!isProjectExecutionContextCurrent(project)) return { outcome: 'unavailable' }
   if (precheckError) {
     if (precheckError !== 'node not found') {
-      reportCanvasFeedback(precheckError, 'error', { identity: `node:${nodeId}`, reason: 'generation-precheck-failed', projectId, nodeIds: [nodeId] })
+      const feedbackMessage = decision.release.length > 0
+        ? i18n.t('generationCommon.observability.releaseConfirm.blockedKeepOpen', { reason: precheckError })
+        : precheckError
+      reportCanvasFeedback(feedbackMessage, 'error', { identity: `node:${nodeId}`, reason: 'generation-precheck-failed', projectId, nodeIds: [nodeId] })
     }
     return { outcome: 'unavailable' }
   }

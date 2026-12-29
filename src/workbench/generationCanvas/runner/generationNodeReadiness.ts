@@ -10,6 +10,7 @@ import { resolveTaskArchetype } from './catalogTaskResolve'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import {
   canAttemptModelForGenerationNode,
+  hasUsableModelForGenerationNode,
   loadGenerationModelOptions,
   peekGenerationNodeModelOptions,
   requiredModeForGenerationNode,
@@ -55,13 +56,21 @@ function projectRunsAfterRelease(
   return projected ?? runs
 }
 
-export function unrunnableNodeErrorMessage(node: GenerationCanvasNode, context: GenerationRunContext): string {
+export function unrunnableNodeErrorMessage(
+  node: GenerationCanvasNode,
+  context: GenerationRunContext,
+  options: { requireUsableModel?: boolean } = {},
+): string {
+  const previewBlock = node.id ? directorPreviewSpendBlock(node.id, context.nodes ?? useGenerationCanvasStore.getState().nodes) : null
+  if (previewBlock) return i18n.t(directorPreviewSpendBlockMessageKey(previewBlock))
   const executionKind = getGenerationNodeExecutionKind(node.kind)
-  if (
-    (executionKind === 'image' || executionKind === 'audio' || executionKind === 'video' || executionKind === 'model3d')
-    && !canAttemptModelForGenerationNode(node, context)
-  ) {
-    return i18n.t('generationCommon.composer.modelUnavailable')
+  if (executionKind === 'image' || executionKind === 'audio' || executionKind === 'video' || executionKind === 'model3d') {
+    if (!canAttemptModelForGenerationNode(node, context)) {
+      return i18n.t('generationCommon.composer.modelUnavailable')
+    }
+    if (options.requireUsableModel && !hasUsableModelForGenerationNode(node, context)) {
+      return i18n.t('generationCommon.observability.error.modelRetired.reason')
+    }
   }
   if (node.kind === 'video') return i18n.t('generationCommon.runner.videoNodeNeedsUpstream')
   if (executionKind === 'model3d') return i18n.t('generationCommon.composer.model3dReferenceRequired')
@@ -107,14 +116,19 @@ export function generationNodePrecheck(
   const previewBlock = options.ledger === 'run' ? null : directorPreviewSpendBlock(nodeId, state.nodes)
   if (previewBlock) return { ok: false, message: i18n.t(directorPreviewSpendBlockMessageKey(previewBlock)) }
   if (!sample) {
+    const requireUsableModel = Boolean(options.releasing?.length)
+    const executionKind = getGenerationNodeExecutionKind(initialNode.kind)
+    const originalModelBlocked = requireUsableModel
+      && (executionKind === 'image' || executionKind === 'audio' || executionKind === 'video' || executionKind === 'model3d')
+      && !hasUsableModelForGenerationNode(initialNode, inputGraph)
     const ownedByProduction = !options.claimAdmittedByHost
       && Boolean(initialNode.id)
       && isNodeGenerationOwnedByProduction(
         initialNode,
         projectRunsAfterRelease(useProductionCanvasLandingStore.getState().runs, options.releasing),
       )
-    if (ownedByProduction || !generationNodeInputsReady(initialNode, inputGraph)) {
-      return { ok: false, message: unrunnableNodeErrorMessage(initialNode, inputGraph) }
+    if (ownedByProduction || originalModelBlocked || !generationNodeInputsReady(initialNode, inputGraph)) {
+      return { ok: false, message: unrunnableNodeErrorMessage(initialNode, inputGraph, { requireUsableModel }) }
     }
   }
   return { ok: true, canvasNode, initialNode, inputGraph, sample }
