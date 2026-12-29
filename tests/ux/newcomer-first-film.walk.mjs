@@ -90,7 +90,6 @@ async function open(name, world, { locale = 'zh-CN', size = { width: 1440, heigh
       await clickOrFail(win.locator('[data-film-watch]'), '从头看的那颗')
       await expectAbsent(film.hint, { provenBy, message: '放着的时候不插嘴' })
       await film.says('export', '看完一遍，请他存成视频')
-      await expect(win.locator('[data-preview-drop-note]'), '放过一遍，点名读不了的那句收了').toHaveCount(0)
     },
     export: async () => {
       const provenBy = await proveProbe(film.hint, '存之前请他存')
@@ -286,8 +285,11 @@ const scenes = {
     await shot('03a')
     await film.choosePhotos([PHOTOS[0], BROKEN])
     await says('swapped', '换好了')
+    const dropNote = win.locator('[data-preview-drop-note]')
+    const dropped = await proveProbe(dropNote, '混了坏照片，点名读不了的那句出来')
     await shot('03b')
     await film.watch()
+    await expectAbsent(dropNote, { provenBy: dropped, message: '放过一遍，点名读不了的那句收了' })
     await shot('04')
     await film.export()
     await shot('05')

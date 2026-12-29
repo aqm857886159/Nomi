@@ -68,7 +68,6 @@ import { TextModelAvailability, useHasTextModel } from './library/useHasTextMode
 import { ApimartConnectPage } from '../ui/onboarding/ApimartConnectPage'
 import { NOMI_OPEN_APIMART_CONNECT_EVENT, openApimartConnect } from '../ui/onboarding/apimartConnectRoute'
 import { ensureTelemetryMigrated } from './onboarding/onboardingState'
-import { useFirstFilmSession } from './onboarding/useFirstFilmSession'
 import { subscribeCatalogStore } from '../config/modelCatalogCache'
 import { buildStudioUrl } from '../utils/appRoutes'
 import { openWorkspaceFromLibrary } from './library/openWorkspaceFlow'
@@ -661,10 +660,6 @@ export default function NomiStudioApp(): JSX.Element {
     setActiveProject(previous => previous ? applyRenameReceipt(previous, receipt) ?? previous : previous)
     return receipt
   }
-
-  useFirstFilmSession(view === 'studio' ? activeProject : null, (name) => {
-    if (activeProject) void handleRenameProject(activeProject, name)
-  })
 
   const globalBrowserDialog =
     browserOpened || browserMounted ? (
