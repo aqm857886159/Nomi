@@ -1055,6 +1055,26 @@
       "reason": "分镜：镜头表、编译与出站的领域规则"
     },
     {
+      "path": "src/workbench/ai/pointer/ShotLineRows.tsx",
+      "reason": "对话里一镜一行：这一镜说什么、出到哪一步，点了去画布上那一张"
+    },
+    {
+      "path": "src/workbench/ai/pointer/shotLineFacts.ts",
+      "reason": "对话里一镜一行：从镜头的提示词读出引号里的话、画面和说话人的参考图"
+    },
+    {
+      "path": "src/workbench/ai/pointer/shotLineLayout.ts",
+      "reason": "对话里一镜一行：几条排几列、小图多大，按镜头数和面板宽定"
+    },
+    {
+      "path": "src/workbench/ai/v4/SpendTierChoice.tsx",
+      "reason": "花钱确认卡上的两档清晰度：一格里写这一批在这一档一共多少；分段开关用设计系统现成的"
+    },
+    {
+      "path": "src/workbench/generationCanvas/spend/starterResolutionOfNode.ts",
+      "reason": "花钱语义：这一镜此刻归不归便宜那一档管、停在哪一格"
+    },
+    {
       "path": "electron/shared/canvas/canvas*",
       "reason": "画布节点状态、镜头顺序与时间的领域规则"
     },
@@ -2567,7 +2587,7 @@
       "reason": "面板里的上下文标签：当前选中的画布 / 镜头 / 文稿"
     },
     {
-      "path": "src/workbench/ai/v4/AgentPanelV4AutoMode*",
+      "path": "src/workbench/ai/v4/AgentPanelPermissionMenu*",
       "reason": "Agent 审批档位（请求批准 / 直接生成）的界面"
     },
     {
@@ -7126,10 +7146,6 @@
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
-      "path": "src/devlab/designLab/v4/states/07-auto-mode.tsx",
-      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
-    },
-    {
       "path": "src/devlab/designLab/v4/states/08-consent.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
@@ -7905,6 +7921,30 @@
       ],
       "whyNotIntegrated": "会话包含用户原稿。pi 不负责项目目录的访问名单。POSIX 文件用 0600、目录用 0700，Windows 通过系统接口把访问权限限于当前用户和系统，在写入或替换前复核。老用户 0.85.1 的 v4 会话文件在首次打开时无损单向升级到 SessionManager v3；2026-12-27 前创作者的话存成自造角色，打开时只在内存里换成 pi 的 custom_message，盘上老行不动。",
       "revisitWhen": "pi 能直接保证 POSIX 权限与 Windows 目录和文件的访问名单，且存量 v4 迁移窗口结束时"
+    },
+    {
+      "id": "lane-policy-handoff",
+      "capability": "切换项目、返回项目库或关闭窗口前，处理助手已排队的直接生成授权与撤回",
+      "status": "justified",
+      "paths": [
+        "src/workbench/ai/lane/pendingLanePermissions.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "已用 p-limit 3.1.0 串行执行并读取在途和待执行数。clearQueue 会清掉全部待执行项。",
+          "source": "https://github.com/sindresorhus/p-limit/blob/v3.1.0/index.js#L12-L65"
+        },
+        {
+          "name": "生成模型默认值也用 pLimit(1) 顺序保存，负责模型与清晰度设置。",
+          "source": "src/workbench/generationCanvas/model/generationModelDefaults.ts:149"
+        },
+        {
+          "name": "对话删除在离开项目前并行提交待删项，每项都有自己的撤销期限。",
+          "source": "src/workbench/ai/lane/pendingLaneDeletes.ts:33"
+        }
+      ],
+      "whyNotIntegrated": "直接生成权限是全局设置，写入需要有效的项目会话。交接时要等撤回处理完，包括等待期间新点的撤回，同时跳过还没开始的直接生成授权。整批清空会丢撤回，整批提交会把旧授权带到下一项目。",
+      "revisitWhen": "当会话交接接口能等待撤回并丢弃未执行的授权时，把这条规则交给该接口，删除此适配。"
     },
     {
       "id": "lane-workspace",
@@ -9575,6 +9615,7 @@
         "electron/ai/onboarding/vendorPricePreview.ts",
         "electron/ai/onboarding/vendorPriceRequest.ts",
         "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+        "src/workbench/generationCanvas/spend/useStarterClipPrice.ts",
         "src/workbench/generationCanvas/spend/useRewriteCost.ts",
         "src/workbench/generationCanvas/spend/useSendCost.ts",
         "src/workbench/generationCanvas/spend/sendCostFormat.ts",

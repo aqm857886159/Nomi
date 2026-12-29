@@ -610,7 +610,7 @@
       "function": "已知价：主按钮与合计不印金额",
       "before": "spendTotalLead*",
       "after": "card.total",
-      "afterNote": "主按钮不印金额；页脚那一格整个删（方案一）"
+      "afterNote": "页脚那一格整个删（方案一）。「主按钮不印金额」2026-12-27 起不再有效：用户 11:29 点头的图把价写在主按钮上（CheapFirst/card.generate）"
     },
     {
       "censusId": "SC-24",
@@ -624,7 +624,7 @@
       "function": "价格算不出：整行不印、不写 0",
       "before": "total === undefined 分支",
       "after": "card.total",
-      "afterNote": "保留"
+      "afterNote": "不写 0 保留；2026-12-27 起主按钮照实写「价未知」（CheapFirst/card.generate）"
     },
     {
       "censusId": "SC-26",

@@ -254,8 +254,8 @@ export const V4_COMPOSER_STATES: readonly LabState[] = [
   },
   {
     id: 'v4-composer-permission-popover',
-    name: 'composer · 权限弹层（两档竖排，每档下一行灰字）',
-    source: '2026-10-12 用户：挡位改两档，每个挡位下面写个灰字描述',
+    name: 'composer · 权限菜单（一行一档，点一下就切）',
+    source: '2026-12-27-cheap-first · 图 14 / 16',
     coverage: 'component-only',
     render: () => (
       <Piece>

@@ -1,9 +1,11 @@
 import { projectCardCover, type ProjectCardCover } from "../shared/canvas/projectCoverDerive";
+import { withShotDialogueInPrompt } from "../shared/canvas/shotDialogueInPrompt";
 import { logWarn } from "../logging/logger";
-import { coverWithoutDamage } from "./canvasLogDamageRepair";
+import { coverWithoutDamage, repairCanvasLogDamage } from "./canvasLogDamageRepair";
+import { hasLegacyProjectFileAsync, migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
 import { isWorkspaceBoundaryError, readWorkspaceManifestAsync, readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
 import { WorkspaceManifestLockBusyError } from "./workspaceManifestLock";
-import { canMigrateWorkspaceMedia, nativeDirectoryInstanceAsync } from "./workspaceSyncBaseline";
+import { canMigrateWorkspaceMedia, hasWorkspaceReadTarget, nativeDirectoryInstanceAsync, WorkspaceFolderChangedError } from "./workspaceSyncBaseline";
 import { findRegisteredWorkspaceRootAsync } from "./workspaceRegistry";
 import { workspaceNomiDirAsync } from "./workspacePaths";
 import { restoredWorkspaceSnapshot } from "./workspaceRegistryRecovery";
@@ -14,6 +16,49 @@ import {
   type WorkspaceProjectSource,
   type WorkspaceProjectRecordV2,
 } from "./workspaceTypes";
+
+/** 只有打开项目这一条会继续重放日志，其他读取拿合并了台词的成品。读取不写盘。 */
+export const openedRecord = (manifest: WorkspaceProjectRecordV2, rootPath: string, phase?: "before-replay"): WorkspaceProjectRecordV2 =>
+  normalizeWorkspaceProjectRecord({ ...withShotDialogueInPrompt(repairCanvasLogDamage(manifest, rootPath), phase), lastKnownRootPath: rootPath });
+
+export async function readManifestOrMigrateLegacyAsync(
+  rootPath: string, registered: { settingsRoot: string; projectId: string; instance?: string },
+): Promise<WorkspaceProjectRecordV2 | null> {
+  const manifest = (await readWorkspaceManifestSnapshotAsync(rootPath))
+    ?? await readRegisteredManifestFallback(rootPath, registered.settingsRoot, registered.projectId, registered.instance);
+  if (manifest) return manifest;
+  if (!(await hasLegacyProjectFileAsync(rootPath))) return null;
+  return migrateLegacyProjectFolderAsync(rootPath);
+}
+
+export async function readWorkspaceProjectAsync(
+  projectId: string,
+  deps: { settingsRoot: string },
+  phase?: "before-replay",
+): Promise<WorkspaceReadRecord | null> {
+  const rootPath = await findRegisteredWorkspaceRootAsync(deps.settingsRoot, projectId);
+  if (!rootPath) return null;
+  let instance: string | undefined;
+  try {
+    if (!await hasWorkspaceReadTarget(deps.settingsRoot, projectId, rootPath, value => { instance = value; })) return null;
+  } catch (error) {
+    if (!(error instanceof WorkspaceFolderChangedError)) throw error;
+    const other = await readWorkspaceManifestSnapshotAsync(rootPath);
+    if (other && other.id !== projectId) return null;
+    if (error.code === "workspace_folder_changed") {
+      const preview = await restoredWorkspaceSnapshot(deps.settingsRoot, projectId, rootPath);
+      if (preview) return { ...withShotDialogueInPrompt(preview, phase), lastKnownRootPath: rootPath };
+    }
+    throw error;
+  }
+  instance ??= await nativeDirectoryInstanceAsync(rootPath);
+  const manifest = await readManifestOrMigrateLegacyAsync(rootPath, { settingsRoot: deps.settingsRoot, projectId, instance });
+  if (!manifest || manifest.id !== projectId) {
+    return null;
+  }
+  const record = openedRecord(manifest, rootPath, phase);
+  return openedInDirectory(record, instance, instance && await nativeDirectoryInstanceAsync(rootPath));
+}
 
 // 仅本次展示的目录凭据，不进入清单、备份或位置表。
 export type WorkspaceReadRecord = WorkspaceProjectRecordV2 & { nativeDirectoryInstance?: string };

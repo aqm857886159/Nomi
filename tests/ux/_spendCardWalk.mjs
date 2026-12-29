@@ -1,7 +1,7 @@
 // 付费确认（D2 第③步；2026-11-15 拆开，板 spend-ask-split）真 App 走查共用的那几件：让夹具里的 Agent 起草几镜、`generate` 把它们摆出来；
 // 读确认条和对话里那一组（此刻摆着的一切）、读宿主账本（这一次出价、交接、画布那几镜的单镜 Run）、读画布节点。
 //
-// 拆开之后两处：对话里那一组 = 这一次要确认的镜头一行一个（超过 4 行折起「还有 N 个镜头」，行尾悬停露「不生成 ×」，去掉的常驻「恢复」）；
+// 拆开之后两处：对话里那一组 = 这一次要确认的镜头一行一个（全摊开，一列放不下就两列；行尾悬停露「不生成 ×」，去掉的常驻「恢复」）；
 // 输入框上方的确认条 = 一行共同参数 +「取消」「生成 N 段」（没有标题问话、没有指向元素）。条上没有可改的东西——要改就点那一行、去节点的生成框里改。
 // 走查里的 `card` 仍是确认条；要找行，用 `offerRows(card)`（同一个窗口里对话那一组）。
 // 点「生成」把这几镜交给画布：每一镜走画布单节点提交（和节点 ↑ 同一条路）。宿主在这一次出价上记交接（`handOvers`），
@@ -26,7 +26,7 @@ export const CARD_TITLE = '[data-v4-block="slot-title"]'
 export const CARD_PRIMARY = INTERVENTION_CONFIRM
 export const CARD_CANCEL = INTERVENTION_REJECT
 export const CARD_BODY = '[data-v4-block="spend-body"]'
-/** 确认条上那一行共同参数（每一镜都一样的才写在这；有差别的那一项回到那一行的第二行）。 */
+/** 确认条上那一行共同参数（每一镜都一样的才写在这；有差别的那一项写在那一行行尾）。 */
 export const CARD_PARAMS = '[data-v4-block="spend-params"]'
 export const CARD_PROGRESS = '[data-v4-block="slot-progress"]'
 export const CARD_NOTICE = '[data-v4-block="spend-notice"]'
@@ -53,17 +53,31 @@ export const NODE_COMPOSER = '[data-composer-host="canvas"]'
 export const NODE_GENERATE = `${NODE_COMPOSER} [data-bar-segment="generate"]`
 /** 卡上不许出现的编辑器零件（生成框、参数 chip、摘要 pill、参数面板）与输入框（设计系统 §1.0：改参数的家只有节点）。 */
 export const CARD_EDITORS = 'textarea, input, select, [contenteditable="true"], [data-composer-host], [data-node-composer-footer], [data-parameter-chip], [data-parameter-summary], [data-agent-parameter-panel]'
-/** 动作行上不出钱（10-08「界面不谈钱」）。 */
-export const MONEY = /[¥￥$€£]|\d+\.\d{2}/
 
 /** 界面上写的那一句（词典按键取 + 填占位，带 count 走复数）。`locale`：'zh-CN' | 'en'。 */
 export const say = (locale, key, values = {}) => uiTextWith(locale, key, values)
 
-/** 主按钮那一句：单段「生成」，多段「生成 N 段 / 张」，节点上点过 ↑ 之后同样按剩下的数说。 */
-export function primaryLabel(locale, { count, kind, remaining = false, single = false }) {
+/** 主按钮那一句：单段「生成」，多段「生成 N 段 / 张」，节点上点过 ↑ 之后同样按剩下的数说。`tier`：卡上带两格清晰度（新装的人）时说「生成 N 条」。 */
+export function primaryLabel(locale, { count, kind, remaining = false, single = false, tier = false }) {
+  if (tier) return say(locale, 'agentPanelV4.spendCard.tier.generate', { count })
   if (single || count === 0) return say(locale, 'agentPanelV4.spendCard.generate')
   if (remaining) return say(locale, kind === 'video' ? 'agentPanelV4.spendConfirmRemainingVideo' : 'agentPanelV4.spendConfirmRemainingImage', { count })
   return say(locale, kind === 'video' ? 'agentPanelV4.spendCard.generateAll' : 'agentPanelV4.spendCard.generateAllImage', { count })
+}
+/** 卡上写的一句价（`priceTotalsText`）：「约 9 积分」「至少 9 积分」；`amount` 是带单位的数，缺席 = 一个都估不出。 */
+export function pricePhrase(locale, amount, { atLeast = false } = {}) {
+  if (!amount) return say(locale, 'generationCommon.composer.sendCost.unknownPill')
+  return say(locale, `generationCommon.composer.sendCost.amount.${atLeast ? 'atLeast' : 'about'}`, { amount })
+}
+/** 积分那一种单位：「9 积分」。 */
+export const creditsAmount = (locale, value) => say(locale, 'generationCommon.composer.sendCost.amount.credits', { value })
+/** 回环目录中 gpt-image-2 的基价（不含 2K 加价）。独立核对按钮和授权信封，不从受测报价反推。 */
+export const FIXTURE_IMAGE_BASE_PRICE = 0.3
+export function fixtureImageConfirmLabel(locale, count, { priced = true } = {}) {
+  const action = primaryLabel(locale, { count, kind: 'image', single: count === 1 })
+  // 回环地址不走官方美元价目，目录填的是供应商点数。
+  const amount = priced ? say(locale, 'generationCommon.composer.sendCost.creditsPill', { value: FIXTURE_IMAGE_BASE_PRICE * count }) : null
+  return `${action} · ${pricePhrase(locale, amount)}`
 }
 /** 「取消」之后那一句（发出 K 段、剩下 M 段没发；全交出去了就说「已经发出去了」；一段都没交出去就说「没有发出去」）。 */
 export function stoppedLine(locale, { sent, notSent, kind }) {
@@ -88,7 +102,7 @@ function askText(tag, count, kind, locale) {
 export function createPresenter(prefix) {
   let round = 0
   return async function present(walk, win, {
-    shots, locale = 'zh-CN', kind = 'image', model, aspectRatio, options, revise, presentShotIds, waitForCard = true,
+    shots, locale = 'zh-CN', kind = 'image', model, aspectRatio, options, revise, presentShotIds, waitForCard = true, tier = false,
   }) {
     round += 1
     const tag = `${prefix}_${round}`
@@ -150,7 +164,7 @@ export function createPresenter(prefix) {
     const count = shotIds?.length ?? drafted.length
     if (waitForCard) {
       // 确认条不画标题问话：按钮说了做什么、几段（板 ask.title）。对话里那一组同时出现。
-      await expect(card.locator(CARD_PRIMARY), `${tag}：确认条上的按钮说的是这 ${count} 镜`).toContainText(primaryLabel(locale, { count, kind, single: count === 1 }),
+      await expect(card.locator(CARD_PRIMARY), `${tag}：确认条上的按钮说的是这 ${count} 镜`).toContainText(primaryLabel(locale, { count, kind, tier, single: count === 1 }),
         { timeout: stationTimeout({ operations: Math.max(4, Math.ceil(count / 4)) }) })
       await expect(offerRows(card), `${tag}：对话里出现这一次要确认的那一组`).toHaveCount(1, { timeout: stationTimeout() })
     }
@@ -410,7 +424,8 @@ export function cardFacts(win) {
       title,
       badge: text('[data-v4-block="slot-badge"]'),
       progress: text('[data-v4-block="slot-progress"]'),
-      confirm: confirm ? { text: (confirm.textContent ?? '').replace('⏎', '').trim(), disabled: confirm.disabled } : null,
+      // 主按钮「做什么 · 约多少」：两半分开读。
+      confirm: confirm ? (([text, price]) => ({ text, price: price ?? null, disabled: confirm.disabled }))((confirm.textContent ?? '').replace('⏎', '').trim().split(' · ')) : null,
       dismiss: dismiss ? { text: dismiss.textContent?.trim() ?? '', disabled: dismiss.disabled } : null,
       pointers: rows ? [...rows.querySelectorAll('[data-node-pointer]')].filter((el) => el.hasAttribute('data-node-pointer-id')).map((el) => ({
         id: el.getAttribute('data-node-pointer-id'), face: el.getAttribute('data-node-pointer-face'), text: el.textContent ?? '',
@@ -421,10 +436,9 @@ export function cardFacts(win) {
         kind: el.getAttribute('data-spend-exclusion'),
         row: el.closest('[data-node-pointer-row]')?.querySelector('[data-node-pointer]')?.getAttribute('data-node-pointer-id') ?? null,
       })) : [],
-      more: rows?.querySelector('[data-node-pointer-more]')?.textContent?.trim() ?? null,
       notices: [...card.querySelectorAll('[data-v4-block="spend-notice"]')].map((el) => ({ tone: el.getAttribute('data-tone'), text: el.textContent?.trim() ?? '' })),
-      // 没成的原因只写在那一镜那一行第二行（2026-11-16 起条上不重复），读失败行的那一句。
-      rowFailures: rows ? [...rows.querySelectorAll('[data-node-pointer][data-node-pointer-face="failed"] [data-node-pointer-detail]')].map((el) => el.textContent?.trim() ?? '') : [],
+      // 没成的原因只写在那一镜那一行（2026-11-16 起条上不重复），读失败行的那一句。
+      rowFailures: rows ? [...rows.querySelectorAll('[data-node-pointer][data-node-pointer-face="failed"] [data-line-state]')].map((el) => el.textContent?.trim() ?? '') : [],
       params: body?.querySelector('[data-v4-block="spend-params"]')?.textContent?.trim() ?? null,
       editors: card.querySelectorAll(editors).length,
       cardText: card.textContent ?? '',
@@ -438,9 +452,8 @@ export async function pointerAway(win) {
   await win.mouse.move(2, 2)
 }
 
-/** 对话里那一组里这一镜那一行此刻的字（标题 + 有话要说时的第二行：和别的镜不一样的参数 / 状态）。 */
+/** 对话里那一组里这一镜那一行此刻的字（第几条、说什么或拍什么、行尾那一小段：和别的镜不一样的参数 / 状态）。 */
 export async function rowTextOf(win, nodeId) {
-  await unfoldPointers(win, `读 ${nodeId} 那一行`)
   return (await pointerFace(win, nodeId).innerText()).trim()
 }
 
@@ -449,7 +462,6 @@ export async function rowTextOf(win, nodeId) {
  * 画布接走这一镜：那一行跟着节点说「生成中」，不再算在主按钮里。
  */
 export async function generateOnNode(win, card, nodeId, label) {
-  await unfoldPointers(card, label)
   await clickOrFail(pointerFace(card, nodeId), `${label}：点对话里那一镜那一行`)
   // 认这一镜自己的生成框（挂在它的画布节点里）：不认 DOM 里第一张——别的节点的框可能还开着。
   const composer = win.locator(`${canvasNode(nodeId)} ${NODE_COMPOSER}`)
@@ -491,23 +503,11 @@ export function taskPanelSettledProblems(rows, { offerRunId, canvasRunIds = [], 
   ]
 }
 
-/**
- * 对话里那一组超过 4 行折起：第 4 行下面一颗字按钮「还有 N 个镜头」（板 chat.rows.more），点它是展开、不是定位。
- * 要点 / 要悬停某一镜之前先展开。`scope`：条、窗口或那一组。
- */
-export async function unfoldPointers(scope, label) {
-  const more = offerRows(scope).locator('[data-node-pointer-more]')
-  if (!(await more.count())) return
-  await clickOrFail(more.first(), `${label}：那一组「还有 N 个镜头」，先展开`)
-  await expect(more, `${label}：展开之后不再折`).toHaveCount(0, { timeout: stationTimeout() })
-}
-
 /** 这一镜那一行（含行尾小动作那一槽）。 */
 export const rowOf = (scope, nodeId) => offerRows(scope).locator(ROW).filter({ has: offerRows(scope).page().locator(pointerOf(nodeId)) })
 
 /** 那一镜那一行行尾的「不生成 ×」（悬停那一行才露出来）。 */
 export async function excludeShot(card, nodeId, label) {
-  await unfoldPointers(card, label)
   await pointerFace(card, nodeId).hover()
   await clickOrFail(rowOf(card, nodeId).locator(EXCLUDE), label)
 }

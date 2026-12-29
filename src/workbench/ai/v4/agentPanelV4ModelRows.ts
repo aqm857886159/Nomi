@@ -10,6 +10,7 @@ import { declaredImageInputSupport } from '../../../../electron/shared/modelAvai
 import type { AgentPanelV4Data } from './useAgentPanelV4Data'
 import type { V4ModelRow } from './AgentPanelV4Composer'
 import { buildDefaultModelOptions } from '../../settings/defaultGenerationModelOptions'
+import { getStarterVideoResolution } from '../../generationCanvas/model/generationModelDefaults'
 import { resolveCatalogAutoGenerationModel } from '../../../config/autoGenerationModel'
 import { chatModelBrandIcon } from '../../../config/modelFamilyIcons'
 import type { NomiIdentityIconSource, NomiSelectOption } from '../../../design'
@@ -182,6 +183,7 @@ export function buildV4ModelRows(
       vendorNameOf,
       mediaKind,
       orderedVendorKeys: data.orderedVendorKeys,
+      starter: getStarterVideoResolution(),
     })
     const rawOptions = generationOptions.optionsByKind[taskKind]
     const options: NomiSelectOption[] = rawOptions.map((option) => {

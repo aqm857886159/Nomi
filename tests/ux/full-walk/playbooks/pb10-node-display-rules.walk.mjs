@@ -8,12 +8,12 @@
 //   · 失败标题只说原因，不附「未计费」；
 //   · 视频草稿节点没有标题时说「镜头 N」，不回退成候选 id（cand-op-…）。
 // 单版角标由监视器的铁律 9（9a）现场判；这里负责把画面留下来，并对每条规则各写一句断言。
-import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, expectAbsent, proveProbe, waitForVisualQuiescence } from '../../_assert.mjs'
+import { DEFAULT_TIMEOUT_MS, expect, expectAbsent, proveProbe, waitForVisualQuiescence } from '../../_assert.mjs'
 import { stationTimeout } from '../../_station-budget.mjs'
 import { FIXTURE_APIMART_VENDOR, FIXTURE_IMAGE_MODEL, FIXTURE_VENDOR } from '../../agent-runtime-fixture.mjs'
 import {
-  APPROVAL_CARD, CANVAS_PANEL, COMPOSER, COMPOSER_PERMISSION, INTERVENTION_CONFIRM, PERMISSION_POPOVER,
-  expandResidentPanel, permissionTier, sendCanvas,
+  CANVAS_PANEL, COMPOSER,
+  expandResidentPanel, sendCanvas, switchToDirectTier,
 } from '../../agent-runtime-walk-support.mjs'
 import { clickBlank, clickNodeGenerate, fitCanvasView, selectNode } from '../actions.mjs'
 import { operationIdOf, scriptTurn } from '../brain.mjs'
@@ -157,14 +157,8 @@ try {
   await monitor.step('展开生成页的 Agent 面板，权限档切到「直接生成」', async () => {
     await expandResidentPanel(win())
     await expect(win().locator(`${CANVAS_PANEL} ${COMPOSER}`)).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-    await clickOrFail(win().locator(`${CANVAS_PANEL} ${COMPOSER_PERMISSION}`), 'permission selector')
-    await expect(win().locator(`${CANVAS_PANEL} ${PERMISSION_POPOVER}`)).toBeVisible()
-    await clickOrFail(win().locator(`${CANVAS_PANEL} ${permissionTier('direct')}`), 'full auto')
-    const switchCard = win().locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="approval-reversible"]`)
-    await expect(switchCard).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     monitor.consentFullAuto({ label: 'switch to full auto' })
-    await clickOrFail(switchCard.locator(INTERVENTION_CONFIRM), 'confirm full auto')
-    await expect(win().locator(`${CANVAS_PANEL} [data-v4-block="auto-mode"]`)).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    await switchToDirectTier(win().locator(CANVAS_PANEL))
   }, { surfaces: ['agentPanel', 'rightPanel'] })
 
   const SHOTS = EN ? ['Morning harbour in the mist', 'A cat sunbathing on the pier'] : ['清晨的渔港，雾里的小船', '码头上晒太阳的猫']
