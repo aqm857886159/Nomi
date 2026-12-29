@@ -21,7 +21,8 @@ import { regionPixels, type PixelSize, type RegionRect } from './regionEdit'
 import { REGION_TEXT_ATTRIBUTE } from './RegionEditLayer'
 import { RegionEditNote } from './RegionEditNote'
 import { pickRegionEditModel } from './regionEditModels'
-import { updateRegionDraft, useRegionSourceSize, type RegionEditSessionView } from './regionEditSession'
+import { useRegionEditFirstDemoForNode } from './regionEditFirstDemo'
+import { regionDraftKey, updateRegionDraft, useRegionSourceSize, type RegionEditSessionView } from './regionEditSession'
 import { useRegionEditOffer } from './useRegionEditOffer'
 
 type Props = {
@@ -47,6 +48,9 @@ export function RegionEditComposer({ node, session, visualSize, host }: Props): 
   const { options } = modelOptionsState
   const { choice, pick, controls, cost, busy, blocked, missing, send } = useRegionEditOffer({ node, draft, options, readMappings })
   const size = useRegionSourceSize(node)
+  const demo = useRegionEditFirstDemoForNode(node.id, regionDraftKey(node), view.kind === 'draw' && !draft.rect && !draft.text)
+  const demoPrompt: string = t('generationCommon.regionEdit.firstDemoPrompt')
+  const demoShownText = demo ? demoPrompt.slice(0, demo.typedChars) : ''
   const models = React.useMemo(() => (choice?.kind === 'pick' ? choice.models.map((model) => model.option) : []), [choice])
   const lowBalance = useSendCostLowBalance(cost.vendorKey, cost.quote, { idle: !busy })
   const setMeta = (patch: Record<string, unknown>): void => {
@@ -74,19 +78,37 @@ export function RegionEditComposer({ node, session, visualSize, host }: Props): 
         style={{ width: NODE_COMPOSER_WIDTH, ...(inFlow ? { maxWidth: '100%' } : {}) }}
       >
         <div className="flex min-w-0 items-start gap-3">
-          <RegionCrop url={node.result?.url ?? ''} rect={draft.rect} size={session.size} />
-          <AutoGrowTextarea
-            // 图上画完框，光标就落到这里（`RegionEditLayer` 按这个记号找）。
-            {...{ [REGION_TEXT_ATTRIBUTE]: node.id }}
-            aria-label={t('generationCommon.regionEdit.placeholder')}
-            placeholder={t(!draft.rect && view.kind === 'edited' ? 'generationCommon.regionEdit.placeholderAgain' : 'generationCommon.regionEdit.placeholder')}
-            value={draft.text}
-            maxLength={MAX_AREA_CHANGE_CHARACTERS}
-            maxHeight={114}
-            readOnly={busy}
-            onChange={(event) => updateRegionDraft(node, { text: event.target.value })}
-            className={cn(NODE_SCROLL_REGION_CLASS_NAME, 'min-h-14 min-w-0 flex-1 p-0 text-body-sm leading-[1.6] text-nomi-ink placeholder:text-nomi-ink-40')}
+          <RegionCrop
+            url={node.result?.url ?? ''}
+            rect={draft.rect ?? demo?.rect ?? null}
+            size={session.size}
+            isDemo={!draft.rect && Boolean(demo)}
           />
+          <div className="relative flex min-w-0 flex-1">
+            <AutoGrowTextarea
+              // 图上画完框，光标就落到这里（`RegionEditLayer` 按这个记号找）。
+              {...{ [REGION_TEXT_ATTRIBUTE]: node.id }}
+              aria-label={t('generationCommon.regionEdit.placeholder')}
+              placeholder={demo ? '' : t(!draft.rect && view.kind === 'edited' ? 'generationCommon.regionEdit.placeholderAgain' : 'generationCommon.regionEdit.placeholder')}
+              value={draft.text}
+              maxLength={MAX_AREA_CHANGE_CHARACTERS}
+              maxHeight={114}
+              readOnly={busy}
+              onChange={(event) => updateRegionDraft(node, { text: event.target.value })}
+              className={cn(NODE_SCROLL_REGION_CLASS_NAME, 'min-h-14 w-full p-0 text-body-sm leading-[1.6] text-nomi-ink placeholder:text-nomi-ink-40')}
+            />
+            {demo && !draft.text ? (
+              <span
+                aria-hidden="true"
+                data-region-demo-text=""
+                data-board="region-edit-demo.ghost-prompt"
+                className="pointer-events-none absolute inset-0 select-none text-body-sm leading-[1.6] text-nomi-ink-40"
+              >
+                {demoShownText}
+                {demoShownText ? <span className="ml-px inline-block h-[1em] w-[1.5px] translate-y-[2px] bg-nomi-ink-40 align-baseline" /> : null}
+              </span>
+            ) : null}
+          </div>
         </div>
         <RegionEditNote blocked={blocked} />
         <InlineParameterBar
@@ -106,6 +128,15 @@ export function RegionEditComposer({ node, session, visualSize, host }: Props): 
           onParameterControlChange={(control, value) => setMeta(parameterControlChangePatch(control, value))}
           footer={{
             className: 'mt-auto pt-1',
+            trailing: demo ? (
+              <span
+                data-region-demo-hint=""
+                data-board="region-edit-demo.stop-hint"
+                className="mr-1.5 select-none whitespace-nowrap text-caption text-nomi-ink-40"
+              >
+                {t('generationCommon.regionEdit.firstDemoHint')}
+              </span>
+            ) : undefined,
             send: {
               title: missing ?? t('generationCommon.regionEdit.send'),
               busy,
@@ -141,7 +172,12 @@ const CROP_WIDTH = 200
 const CROP_HEIGHT = 56
 
 /** 框住的那一块，按原图比例放进 200 × 56 里：看得清是哪只手、哪一行字。 */
-export function RegionCrop({ url, rect, size }: { url: string; rect: RegionRect | null; size: PixelSize | null }): JSX.Element {
+export function RegionCrop({ url, rect, size, isDemo = false }: {
+  url: string
+  rect: RegionRect | null
+  size: PixelSize | null
+  isDemo?: boolean
+}): JSX.Element {
   const { t } = useTranslation()
   if (!rect || !size || !url) {
     return (
@@ -153,7 +189,7 @@ export function RegionCrop({ url, rect, size }: { url: string; rect: RegionRect 
   const box = regionPixels(rect, size)
   const scale = Math.min(CROP_WIDTH / box.width, CROP_HEIGHT / box.height)
   return (
-    <span className="relative shrink-0 overflow-hidden rounded-nomi-sm bg-nomi-ink-05" style={{ width: box.width * scale, height: box.height * scale }} data-region-crop="filled">
+    <span className="relative shrink-0 overflow-hidden rounded-nomi-sm bg-nomi-ink-05" style={{ width: box.width * scale, height: box.height * scale }} data-region-crop={isDemo ? 'demo' : 'filled'}>
       <img
         src={url}
         alt={t('generationCommon.regionEdit.crop')}
