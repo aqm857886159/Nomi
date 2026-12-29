@@ -94,6 +94,14 @@
       "element": "card.tier"
     },
     {
+      "place": "助手拆片报价卡的确认按钮，按实际镜数显示，沿用本次报价，不提供换档",
+      "files": [
+        "src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx"
+      ],
+      "board": "CheapFirst",
+      "element": "card.generate"
+    },
+    {
       "place": "助手面板对话里还没交给生成的画布分镜草稿",
       "files": [
         "src/workbench/ai/pointer/StoryboardPointer.tsx"

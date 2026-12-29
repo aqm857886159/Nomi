@@ -92,6 +92,14 @@
       "element": "ask.params"
     },
     {
+      "place": "助手输入框上方，拆长片前的确认条，显示取消和拆 N 镜",
+      "files": [
+        "src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx"
+      ],
+      "board": "SpendAskSplit",
+      "element": "ask.actions"
+    },
+    {
       "place": "Agent 面板对话流里生成记录下面那一组",
       "files": [
         "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
