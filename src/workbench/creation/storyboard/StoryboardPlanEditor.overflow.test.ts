@@ -74,9 +74,10 @@ describe('分镜页脚：让位的是说明文字，不是要用户去做事的�
   })
 
   it('常用操作在常驻表头，状态和待补摘要在页脚，允许窄宽重排', () => {
-    const header = editor.slice(editor.indexOf('<header'), editor.indexOf('</header>'))
+    const header = stripComments(read('src/workbench/creation/storyboard/StoryboardPlanEditorHeader.tsx'))
     expect(header).toContain('data-storyboard-add-shot="true"')
-    expect(header).toContain('onGenerate={onRunBatch}')
+    expect(editor).toContain('<StoryboardPlanEditorHeader')
+    expect(editor).toContain('onGenerate={onRunBatch}')
     expect(header).toContain('flex-wrap')
     expect(editor).toContain('<StoryboardPlanEditorFooter')
     expect(footer).toContain('data-storyboard-progress="true"')

@@ -167,7 +167,7 @@ export function resolveStoryboardBatchPlanMode(
   const imageShots = runnable.filter(row => row.shot.shotKind === 'image').length
   return {
     firstFramesOnly: false,
-    generateLabel: t('storyboardEditor.batch.generateRemaining', { count: runnable.length }),
+    generateLabel: t('storyboardEditor.batch.generateRemaining', { shots: t('storyboardEditor.shotCount', { count: runnable.length }) }),
     summary: pending > 0 ? { images: pending + imageShots, videos: runnable.length - imageShots } : undefined,
   }
 }

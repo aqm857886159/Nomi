@@ -182,15 +182,15 @@ export function BatchFooter({ phase, width }: { phase: FooterPhase; width: numbe
     anchors: t('storyboardEditor.batch.progressAnchors', { done: 1, total: 2 }),
     shots: t('storyboardEditor.batch.progressShots', { done: 2, total: 4 }),
     stopped: t('storyboardEditor.batch.stoppedByAnchor'),
-    done: '',
+    done: t('storyboardEditor.batch.allDone'),
   }[phase]
   return (
     <ReuseStage width={width}>
       <div className="flex justify-end px-4 py-1.5">
         <StoryboardBatchButton
           onGenerate={NOOP}
-          disabled={phase !== 'stopped'}
-          label={phase === 'done' ? t('storyboardEditor.batch.allDone') : t('storyboardEditor.batch.generateRemaining', { count: phase === 'stopped' ? 4 : 6 })}
+          disabled={phase !== 'idle' && phase !== 'stopped'}
+          label={t('storyboardEditor.batch.generateRemaining', { shots: t('storyboardEditor.shotCount', { count: phase === 'done' ? 0 : phase === 'stopped' ? 4 : 6 }) })}
         />
       </div>
       <StoryboardPlanEditorFooter

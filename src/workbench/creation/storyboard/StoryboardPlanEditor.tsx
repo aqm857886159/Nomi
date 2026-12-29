@@ -4,9 +4,10 @@ import { deleteStoryboardRows, useStoryboardDeletionFocus, withoutStoryboardRows
 import { isCanvasTextEditingContext } from '../../generationCanvas/components/useCanvasShortcuts'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { IconArrowLeft, IconPlayerPlay, IconPlus } from '@tabler/icons-react'
-import { WorkbenchButton, WorkbenchIconButton } from '../../../design'
+import { IconPlayerPlay } from '@tabler/icons-react'
+import { WorkbenchButton } from '../../../design'
 import { parseNomiLocalAssetUrl } from '../../../media/nomiLocalAssetUrl'
+import { StoryboardPlanEditorHeader } from './StoryboardPlanEditorHeader'
 import { StoryboardBatchButton, StoryboardPlanEditorFooter } from './StoryboardPlanEditorFooter'
 import { notify } from '../../../ui/notificationPolicy'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -34,7 +35,7 @@ import StoryboardFilmFirstFrameSwitch, { StoryboardAnchorFilterBar } from './Sto
 import { NodePointerReturnDock } from '../../ai/pointer/NodePointerReturnDock'
 import { requestResidentComposerFocus } from '../../ai/residentComposerFocus'
 import StoryboardShotTable from './StoryboardShotTable'
-import { StoryboardShotCount, StoryboardWritingRows } from './StoryboardWritingPreview'
+import { StoryboardWritingRows } from './StoryboardWritingPreview'
 import { useStoryboardBeingWritten } from './storyboardWriting'
 import { ACTIVE_PLAN_SOURCE, selectActiveStoryboardDesign } from './activeStoryboardDesign'
 import {
@@ -462,35 +463,19 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       data-storyboard-editor="true"
       data-storyboard-design={designId}
     >
-      <header className="flex flex-wrap items-center justify-between gap-2 min-h-12 px-4 py-1.5 border-b border-nomi-line" data-storyboard-plan-header="true">
-        <div className="flex items-center gap-2 min-w-0 grow basis-40">
-          <WorkbenchIconButton
-            size="sm"
-            className="shrink-0"
-            icon={<IconArrowLeft aria-hidden />}
-            label={t('storyboardEditor.backToCreation')}
-            onClick={() => { setActiveStoryboardId(null); setWorkspaceMode('creation') }}
-          />
-          <input
-            value={plan.title}
-            onChange={(event) => { const title = event.target.value; editPlan(latest => updateTitle(latest, title)) }}
-            aria-label={t('storyboardEditor.titleAria')}
-            placeholder={t('storyboardEditor.titlePlaceholder')}
-            className="min-w-0 max-w-[260px] text-ellipsis focus:text-clip text-title font-medium text-nomi-ink bg-transparent outline-none focus:bg-nomi-ink-05 rounded-nomi-sm px-1"
-          />
-          <StoryboardShotCount writing={writing} count={plan.shots.length} />
-        </div>
-        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
-          <WorkbenchButton size="sm" onClick={onAddShot} data-storyboard-add-shot="true">
-            <IconPlus />
-            {t('storyboardEditor.addShot')}
-          </WorkbenchButton>
-          <WorkbenchButton size="sm" disabled={busy || rows.length === 0} onClick={onPlaceOnCanvas} data-place-storyboard={designId}>
-            {t(placed ? 'storyboardEditor.viewOnCanvas' : 'storyboardEditor.placeOnCanvas')}
-          </WorkbenchButton>
-          <StoryboardBatchButton label={batchMode.generateLabel} disabled={busy || batch.runnable.length === 0} onGenerate={onRunBatch} />
-        </div>
-      </header>
+      <StoryboardPlanEditorHeader
+        title={plan.title}
+        count={plan.shots.length}
+        writing={writing}
+        onRename={title => editPlan(latest => updateTitle(latest, title))}
+        onBack={() => { setActiveStoryboardId(null); setWorkspaceMode('creation') }}
+        onAddShot={onAddShot}
+      >
+        <WorkbenchButton size="sm" disabled={busy || rows.length === 0} onClick={onPlaceOnCanvas} data-place-storyboard={designId}>
+          {t(placed ? 'storyboardEditor.viewOnCanvas' : 'storyboardEditor.placeOnCanvas')}
+        </WorkbenchButton>
+        <StoryboardBatchButton label={batchMode.generateLabel} disabled={busy || batch.runnable.length === 0} onGenerate={onRunBatch} />
+      </StoryboardPlanEditorHeader>
 
       {/* 分镜行按**这块**的可用宽度分档（容器查询），不按视口宽——Agent 面板开/关才是真正的变量，
           视口宽只是它的一个远因。`container-type:inline-size` 同时把"内容反过来撑宽容器"这条路堵死，
