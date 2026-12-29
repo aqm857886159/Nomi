@@ -239,6 +239,28 @@ describe('rehearsalVerdict', () => {
     // 收窄之前的创建行不数
     expect(rehearsalShotsReached([loaded, create, loaded, create], { lockedAtEntry: 3, vendorAllow: judgedAllow })).toBe(1)
   })
+  it.each(['streamGenerateContent', 'generateContent'])('recognizes APIMart native text reads without counting a media creation: %s', operation => {
+    const url = `https://api.apimart.ai/v1beta/models/gemini-3.8-flash:${operation}?alt=sse`
+    const brain = { kind: 'blocked', via: 'rehearsal-vendor', role: 'vendor', method: 'POST', host: 'api.apimart.ai', url }
+    const entries = [loaded, brain]
+    const options = { lockedAtEntry: 1, judgedAllow, endsAt: 'brain' }
+    expect(rehearsalShouldStop(entries, options)).toBe('endpoint')
+    expect(rehearsalVerdict({ ...options, entries, stoppedBy: 'endpoint' })).toMatchObject({
+      passed: true, station: 'brain', shots: { reached: 1 },
+    })
+    expect(rehearsalVerdict({ entries, lockedAtEntry: 1, judgedAllow })).toMatchObject({
+      passed: false, status: 'brain-only', shots: { reached: 0 },
+    })
+    expect(vendorRowClass({ ...brain, method: undefined })).toEqual({ station: 'brain', methodInferred: true })
+    expect(vendorRowClass({ ...brain, method: 'GET' }).station).toBe('vendor-read')
+    for (const model of ['gemini-3.1-flash-image-preview', 'gemini-3.8-flash-extra']) {
+      const other = { ...brain, url: url.replace('gemini-3.8-flash', model) }
+      expect(vendorRowClass(other).station).toBe('vendor-create')
+      expect(rehearsalVerdict({ ...options, entries: [loaded, other] })).toMatchObject({ passed: false, shots: { reached: 0 } })
+    }
+    expect(vendorRowClass({ ...brain, host: 'example.test', url: url.replace(brain.host, 'example.test') }).station).not.toBe('brain')
+  })
+
   it('真问题 3 · a script whose end is the create request but that only reached the brain (chat/completions) is its own status, never a pass', () => {
     const brain = { kind: 'blocked', via: 'rehearsal-vendor', role: 'vendor', method: 'POST', host: 'api.apimart.ai', url: 'https://api.apimart.ai/v1/chat/completions' }
     const verdict = rehearsalVerdict({ entries: [loaded, brain], lockedAtEntry: 1, judgedAllow, scriptError: new Error('Target closed'), stoppedBy: 'brain' })

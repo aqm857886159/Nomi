@@ -43,8 +43,8 @@ await walkDesignLabScreen({
       if (!(await button.waitFor({ state: 'visible' }).then(() => true, () => false))) { record(`${id} 失败卡上找不到「${want}」那颗按钮`); return }
       // 底栏一行、不出卡（2026-12-05 第 2 轮：长主按钮把「技术详情」挤成第二行 / 挤出 80 高的音频条，旧断言只看字没看几何）。
       const geometry = await button.evaluate((primary) => {
-        const row = primary.parentElement
-        const card = row?.parentElement
+        const row = primary.closest('[data-board="retired.fail-footer-overflow"]')
+        const card = row?.closest('[role="alert"]')
         if (!row || !card) return { error: '找不到底栏或卡' }
         const box = card.getBoundingClientRect()
         const visible = [...row.querySelectorAll('button')].filter((el) => el.getClientRects().length > 0 && el.getBoundingClientRect().width > 0)
@@ -55,13 +55,14 @@ await walkDesignLabScreen({
           offLine: rects.filter(({ r }) => Math.abs(r.top + r.height / 2 - centre) > 2).map(({ text }) => text),
           outside: rects.filter(({ r }) => r.left < box.left - 0.5 || r.right > box.right + 0.5 || r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5).map(({ text }) => text),
           count: rects.length,
+          hasDetails: visible.some((el) => el.matches('[data-overflow-trigger]') || el.closest('[data-overflow-item="technical"]')),
         }
       })
       if (geometry.error) record(`${id} ${geometry.error}`)
       else {
         if (geometry.offLine.length) record(`${id} 失败卡底栏换行了：${geometry.offLine.join(' / ')} 不和主按钮在一行`)
         if (geometry.outside.length) record(`${id} 失败卡底栏出卡了：${geometry.outside.join(' / ')}`)
-        if (geometry.count < 2) record(`${id} 失败卡底栏只剩 ${geometry.count} 颗：复制详情 / 反馈 / 技术详情既不在行上也没有「⋯」`)
+        if (geometry.count < 2 || !geometry.hasDetails) record(`${id} 失败卡底栏可见 ${geometry.count} 颗：没有技术详情或「⋯」入口`)
       }
       if (id.endsWith('-more')) {
         const menu = page.getByTestId('nomi-overflow-menu')

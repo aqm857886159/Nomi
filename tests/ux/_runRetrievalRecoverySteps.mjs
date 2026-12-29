@@ -6,6 +6,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { performance } from 'node:perf_hooks'
+import { require as tsxRequire } from 'tsx/cjs/api'
 import { expect, expectAbsent, expectVisibleText, proveProbe, waitForVisualQuiescence } from './_assert.mjs'
 import { readProductionRuns } from './_paidRun.mjs'
 import { closeRailDrawer, openRailDrawer } from './_shell.mjs'
@@ -26,7 +27,6 @@ function labelsFor(locale) {
     markFailed: text('generationCommon.recoverable.dismiss'),
     unavailable: text('generationCommon.recoverable.unavailableTitle'),
     stillRunningTitle: text('generationCommon.spend.resend.title.image'),
-    stillRunning: resendWaiting[0],
     mightChargeAgain: resendWaiting[1],
     projectAssets: text('assetLibrary.projectAssets'),
   }
@@ -268,7 +268,7 @@ export async function unavailableJourney(ctx) {
 
 /**
  * 窗口一直开着、供应商还在跑（图片模型渲染层等 2 分钟）：节点落可找回，观察者接着查。三个节点一起等，只等一次：
- * - a：标记失败再点重试，弹「上一次还没结束」确认卡（3797fde0c），不露错误码、取消前 0 新单；取消后观察者收完照常落回镜头。
+ * - a：标记失败再点重试，确认卡提示先取回原单并警告再次扣费，不露错误码、取消前 0 新单；取消后观察者收完照常落回镜头。
  * - b：单跑完了，观察者写进项目并经 canvas.run-settled 自动按号落回镜头（c05ac86b4），不额外下单。
  * - c：单还在跑时标记失败并确认再发，这才发第二单；观察者收完第一单后原单产物仍在项目与素材抽屉里。
  */
@@ -299,32 +299,48 @@ export async function windowOpenJourney(ctx) {
   await expect.poll(gets, { timeout: stationTimeout({ operations: 4 }) }).toBeGreaterThan(getsWhenRendererStopped)
 
   const resendDialog = page.getByRole('dialog').filter({ has: page.locator('[data-spend-confirm-action="confirm"]') })
+  // 标记失败不撤销上游的在途单。重试时按主进程的原运行号恢复可取回卡，不能用另一镜的回执作证。
+  const { latestJobForShot } = tsxRequire('../../electron/shared/productionShotJobs.ts', import.meta.url)
+  const { isProductionJobInFlight } = tsxRequire('../../electron/shared/productionShotPhase.ts', import.meta.url)
+  const expectResend = async (node, taskId) => {
+    await expect(resendDialog).toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
+    const run = runOf(projectRoot, node.runRecordId)
+    expect(run?.origin.nodeId).toBe(node.id)
+    const job = latestJobForShot(run)
+    expect(taskId?.trim()).toBeTruthy()
+    expect(job?.providerTaskId).toBe(taskId)
+    expect(isProductionJobInFlight(job), '原任务仍在上游运行').toBe(true)
+    expect(await nodeFact(page, node.id)).toMatchObject({ status: 'recoverable', runRecordId: node.runRecordId, taskId })
+    await expectVisibleText(resendDialog, labels.stillRunningTitle, { exact: true, message: 'resend dialog title is visible' })
+    await expectVisibleText(resendDialog, uiText(locale, 'generationCommon.spend.resend.unretrieved'), { exact: true, message: 'resend dialog suggests retrieving the original task' })
+    await expectVisibleText(resendDialog, labels.mightChargeAgain, { message: 'resend dialog double-charge warning is visible' })
+  }
   await focus(a)
+  const aTaskId = storedTaskId(projectRoot, a.id)
   await button(a, labels.markFailed).click()
   await expect(button(a, labels.retry)).toBeVisible({ timeout: stationTimeout() })
   await button(a, labels.retry).click()
-  await expect(resendDialog).toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
-  await expectVisibleText(resendDialog, labels.stillRunningTitle, { message: 'resend dialog title is visible for a' })
-  await expectVisibleText(resendDialog, labels.stillRunning, { message: 'resend dialog still-running notice is visible for a' })
-  await expectVisibleText(resendDialog, labels.mightChargeAgain, { message: 'resend dialog double-charge warning is visible for a' })
-  const proof = await proveProbe(resendDialog, 'the resend dialog warns this task is still running')
+  await expectResend(a, aTaskId)
+  const proof = await proveProbe(resendDialog, 'the resend dialog warns about resending a retrievable task')
   await expectAbsent(page.getByText('node_generation_in_flight'), { provenBy: proof, message: 'the raw error code never reaches the UI' })
   assertNoPostBeforeConfirm({ posts, postInitiatedAt, inFlightPosts, expectedBefore: postsAtStart + 3, stage: 'before canceling resend for a' })
   await settledShot(`${scenario}-1-still-running`, resendDialog)
   await resendDialog.locator('[data-spend-confirm-action="cancel"]').click()
   await expect(resendDialog).toHaveCount(0, { timeout: stationTimeout() })
   assertNoPostBeforeConfirm({ posts, postInitiatedAt, inFlightPosts, expectedBefore: postsAtStart + 3, stage: 'after canceling resend for a' })
+  expect(await nodeFact(page, a.id)).toMatchObject({ status: 'recoverable', runRecordId: a.runRecordId, taskId: aTaskId })
+  await expect(button(a, labels.retrieve)).toBeVisible()
+  await expect(button(a, labels.retrieve)).toBeEnabled()
 
   // c：人在确认卡上明确选再发才发第二单；第一单仍由主进程观察者盯到收尾，产物不丢。
   await focus(c)
+  const cTaskId = storedTaskId(projectRoot, c.id)
+  expect(cTaskId).not.toBe(aTaskId)
   await button(c, labels.markFailed).click()
   await expect(button(c, labels.retry)).toBeVisible({ timeout: stationTimeout() })
   await settledShot(`${scenario}-4-finished-marked-failed`, card(c))
   await button(c, labels.retry).click()
-  await expect(resendDialog).toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
-  await expectVisibleText(resendDialog, labels.stillRunningTitle, { message: 'resend dialog title is visible for c' })
-  await expectVisibleText(resendDialog, labels.stillRunning, { message: 'resend dialog still-running notice is visible for c' })
-  await expectVisibleText(resendDialog, labels.mightChargeAgain, { message: 'resend dialog double-charge warning is visible for c' })
+  await expectResend(c, cTaskId)
   assertNoPostBeforeConfirm({ posts, postInitiatedAt, inFlightPosts, expectedBefore: postsAtStart + 3, stage: 'before confirming resend for c' })
   const confirmClickedAt = now()
   await resendDialog.locator('[data-spend-confirm-action="confirm"]').click()

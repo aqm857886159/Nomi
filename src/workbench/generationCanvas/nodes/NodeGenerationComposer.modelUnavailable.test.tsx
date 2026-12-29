@@ -4,9 +4,10 @@ import { createRoot } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
-import { resetCatalogStoreForTests, seedModelCatalogForTests } from '../../../config/modelCatalogCache'
+import { applyPushedCatalogSnapshot, resetCatalogStoreForTests, seedModelCatalogForTests } from '../../../config/modelCatalogCache'
+import { hasUsableModelForGenerationNode } from '../adapters/modelOptionsAdapter'
 import type { ModelOption } from '../../../config/models'
-import type { ModelCatalogModelDto } from '../../api/modelCatalogApi'
+import type { ModelCatalogModelDto, ModelCatalogSnapshotDto } from '../../api/modelCatalogApi'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { composerWindow } from './composerBridgeTestUtils'
@@ -293,6 +294,39 @@ describe('NodeGenerationComposer：模型不在可用清单且参考齐全时，
     expect(sendButton).not.toBeNull()
     expect(sendButton!.disabled).toBe(false)
     expect(sendWrapper?.getAttribute('title')).not.toBe(i18n.t('generationCommon.composer.modelUnavailable'))
+  })
+
+  it.each([
+    ['原模型改成文本', 'relay', true, true],
+    ['凭据已移除', 'relay', false, false],
+    ['同名但换了供应商', 'another', true, false],
+  ] as const)('图片清单为空，%s：只让原连接进入类型诊断，不当作可计价模型', async (_label, key, hasApiKey, repairable) => {
+    const node = {
+      id: 'poster', kind: 'image', title: 'poster', position: { x: 0, y: 0 }, prompt: '海边灯塔',
+      meta: { modelVendor: 'relay', modelKey: 'seedream-4-0' },
+    } as GenerationCanvasNode
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node], edges: [], groups: [], selectedNodeIds: [node.id] })
+    const dates = { createdAt: '2026-01-01', updatedAt: '2026-01-01' }
+    expect(applyPushedCatalogSnapshot({
+      revision: 1,
+      vendors: [{ ...dates, key, name: 'Relay', enabled: true, authType: 'bearer', hasApiKey }],
+      models: [{
+        ...dates, modelKey: 'seedream-4-0', vendorKey: key, labelZh: 'Seedream 4.0',
+        kind: 'text', enabled: true, published: true, publishedModes: ['chat'],
+        availability: hasApiKey ? { usable: true } : { usable: false, reason: 'credential_missing' },
+      }],
+      mappings: [],
+      health: { ...HEALTH, byKind: [{ kind: 'image', enabledModels: 0, executableModels: 0 }] },
+    } satisfies ModelCatalogSnapshotDto)).toBe('applied')
+    await act(async () => root.render(
+      <MantineProvider env="test">
+        <NodeGenerationComposer node={node} visualSize={{ width: 340, height: 192 }} host="inline" onFeedback={vi.fn()} />
+      </MantineProvider>,
+    ))
+    expect(hasUsableModelForGenerationNode(node)).toBe(false)
+    expect(Boolean(stage.querySelector('button[data-composer-action="generate"]:enabled'))).toBe(repairable)
+    expect(Boolean(stage.querySelector('[data-composer-connect]'))).toBe(!repairable)
+    expect(mocks.startGenerationFromComposer).not.toHaveBeenCalled()
   })
 
   it('老项目已下线视频模型且有接替（doubao-seedance-2.0-fast → doubao-seedance-2.0）→ 不置灰发送键', async () => {

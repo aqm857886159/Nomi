@@ -14,12 +14,14 @@ import { classifyGenerationError } from '../../../observability/classifyError'
 import { generationFailureActions } from '../../../observability/generationFailureActions'
 import { narrateErrorActionLabel } from '../../../observability/narrate'
 import { openModelAccess } from '../../../observability/failureActionPorts'
-import { SurfaceFailure } from '../../../observability/ErrorDetailsDisclosure'
+import { ErrorDetailsDisclosure, SurfaceFailure } from '../../../observability/ErrorDetailsDisclosure'
 import { useGenerationFeedbackClockValue } from '../../../observability/useGenerationFeedback'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { sampleExpiry, sampleRowOf, type SampleExpiry, type SampleFacts, type SampleRowFacts } from '../../model/sampleFacts'
 import { confirmAndRunNode } from '../../runner/generationRunController'
 import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
+import { NodeErrorReport } from '../NodeErrorReport'
+import { requestNodePromptFocus } from '../nodePromptFocus'
 import { nodePreservedResultFailure } from '../../store/nodeRunOutcome'
 import type { NodeInlineFailure } from '../useNodeImageEditing'
 import { useSampleFinalCost, useSendCost, type SendCost } from '../../spend/useSendCost'
@@ -98,6 +100,9 @@ export function NodeBelowFailureStrip({
 
   if (!active) return null
 
+  const position = inFlow ? 'mt-2 w-full' : 'absolute inset-x-0 z-[4]'
+  const rowStyle: React.CSSProperties | undefined = inFlow ? undefined : { top: `calc(100% + ${NODE_BELOW_ROW_GAP + offsetTop}px)`, visibility: hidden ? 'hidden' : undefined }
+
   if (infoMessage) {
     return (
       <div
@@ -106,9 +111,9 @@ export function NodeBelowFailureStrip({
         data-node-below-info-strip="true"
         className={cn(
           'flex items-center gap-1.5 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 py-1 text-caption text-nomi-ink-60 shadow-nomi-sm',
-          inFlow ? 'mt-2 w-full' : 'absolute inset-x-0 z-[4]',
+          position,
         )}
-        style={inFlow ? undefined : { top: `calc(100% + ${NODE_BELOW_ROW_GAP + offsetTop}px)`, visibility: hidden ? 'hidden' : undefined }}
+        style={rowStyle}
         onPointerDown={(event) => event.stopPropagation()}
       >
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{infoMessage}</span>
@@ -126,14 +131,28 @@ export function NodeBelowFailureStrip({
     )
   }
 
-  const regenReport = !inlineFailure && regenFailure ? classifyGenerationError(regenFailure) : null
+  // 上一笔可能已扣费。保留成品，在其下复用原确认与查任务入口，不降为普通重试。
+  if (!readOnly && regenFailure && regenActions?.primary === 'release-regenerate') {
+    return (
+      <div ref={stripRef} data-node-below-failure-strip="true" className={position} style={rowStyle} onPointerDown={(event) => event.stopPropagation()}>
+        <NodeErrorReport
+          belowResult message={regenFailure} nodeId={node.id} meta={node.meta} run={node.runs?.[0]}
+          onDismiss={() => {
+            useGenerationCanvasStore.getState().dismissNodeError(node.id)
+            requestNodePromptFocus(node.id, 'caret')
+          }}
+        />
+      </div>
+    )
+  }
+
   const successorVoice = retiredVoiceSuccessor(node.meta)?.[i18n.language.startsWith('en') ? 'en' : 'zh']
   const retiredHint = retiredSuccessor
     ? successorVoice
       ? t('generationCommon.observability.error.modelRetired.hintSuccessorVoice', { model: retiredSuccessor.option.label, voice: successorVoice })
       : t('generationCommon.observability.error.modelRetired.hintSuccessor', { model: retiredSuccessor.option.label })
     : null
-  const message = inlineFailure?.message ?? retiredHint ?? regenReport?.reason ?? ''
+  const message = inlineFailure?.message ?? retiredHint ?? regenActions?.reason ?? ''
   const action = readOnly
     ? null
     : inlineFailure
@@ -165,13 +184,21 @@ export function NodeBelowFailureStrip({
       data-node-below-failure-strip="true"
       className={cn(
         'flex items-start gap-1.5 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 py-1 text-caption leading-snug text-nomi-danger-ink shadow-nomi-sm',
-        inFlow ? 'mt-2 w-full' : 'absolute inset-x-0 z-[4]',
+        position,
       )}
-      style={inFlow ? undefined : { top: `calc(100% + ${NODE_BELOW_ROW_GAP + offsetTop}px)`, visibility: hidden ? 'hidden' : undefined }}
+      style={rowStyle}
       onPointerDown={(event) => event.stopPropagation()}
     >
       <IconAlertCircle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="mt-0.5 shrink-0" aria-hidden />
-      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{message}</span>
+      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        <span>{message}</span>
+        {regenActions?.providerReply ? (
+          <>
+            <p className="m-0 text-nomi-ink-60">{regenActions.hint}</p>
+            <ErrorDetailsDisclosure {...regenActions.providerReply} />
+          </>
+        ) : null}
+      </div>
       {action ? (
         <WorkbenchButton
           variant="text"

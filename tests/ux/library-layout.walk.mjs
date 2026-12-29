@@ -495,7 +495,7 @@ try {
   await expect(meta).toContainText('内置')
   await expect(meta).toContainText('AGPL-3.0-only')
   await expect(meta.locator('a[href^="https://github.com/"]')).toHaveText('来源')
-  await expect(skillDetail.getByRole('heading', { name: '一、一致性的五个维度', exact: true }), 'board:SkillDetail/skill-detail.body').toBeVisible()
+  await expect(skillDetail.getByRole('heading', { name: '一、一致性的六个维度', exact: true }), 'board:SkillDetail/skill-detail.body').toBeVisible()
   await expect(skillDetail, '正文里漏出了 frontmatter').not.toContainText('metadata:')
   await expect(skillDetail.locator('[data-skill-detail-export]'), 'board:SkillDetail/skill-detail.export').toHaveAttribute('aria-label', zh('libraries.skill.exportPackage'))
   await expectAbsent(skillDetail.locator('[data-skill-detail-delete]'), {
@@ -572,15 +572,16 @@ try {
   await clickOrFail(menu.getByRole('menuitemradio').filter({ hasText: '我的' }), '菜单里选「我的」')
   await expect(filter).toHaveText('我的')
   await expect(skillsPanel.locator('[data-skill-card]'), '我的技能不是两张').toHaveCount(2)
-  // 项目里「放进对话」能点：挂成技能芯片、切到创作（行为不变）。
+  // 放进当前页的对话，挂上技能后仍在生成画布。
   await clickOrFail(skillsPanel.locator('[data-skill-card="skill:walk-improv-scene"]'), '打开我的技能')
   const drawerDetail = win.getByRole('dialog', { name: 'walk-improv-scene', exact: true })
   await expect(drawerDetail.locator('[data-skill-detail-add-to-chat]')).toBeEnabled()
   await clickOrFail(drawerDetail.locator('[data-skill-detail-add-to-chat]'), '点「放进对话」')
-  await expect(win.locator('[data-v4-chip="skill"]').first(), 'board:SkillDetail/skill-detail.add-to-chat').toContainText('walk-improv-scene')
-  await expect(win.locator('[data-mode="creation"]').first()).toHaveAttribute('aria-current', 'page')
+  await expect(win.locator('[data-v4-chip="skill"]:visible').first(), 'board:SkillDetail/skill-detail.add-to-chat').toContainText('walk-improv-scene')
+  await expect(win.locator('[data-shell-stage-center] [data-mode="generation"]'), '放进对话不应离开生成画布').toHaveAttribute('aria-current', 'page')
 
-  // 提示词抽屉（这时在创作里）：两列，封面下标题 + 类型；「分类 ▾」里同时管图片 / 视频。
+  // 从创作页打开提示词，后面才能验证「放上画布」确实切回生成页。
+  await switchWorkspace(win, 'creation', '切到创作页再打开提示词抽屉')
   const promptsPanel = await openRailDrawer(win, 'prompts', '左栏「提示词」')
   const promptsDrawer = railDrawer(win, 'prompts')
   await expect(promptsDrawer.locator('header [data-prompt-new]')).toBeVisible()

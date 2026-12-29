@@ -299,7 +299,13 @@ try {
       return { ok, actual: opened ? `打开了「${after.dialogs.at(-1)}」${countChange(before, after)}` : `单击之后什么也没打开（第 1 镜${describeRow(rowOf(after, 1))}${countChange(before, after)}）` }
     },
   })
-  await win().keyboard.press('Escape').catch(() => undefined)
+  await monitor.step('按 Escape 关闭第 1 镜大图', async () => {
+    const modals = win().locator('[role="dialog"][aria-modal="true"]:visible, [data-spend-confirm-dialog]:visible')
+    await expect(modals, '按键前只有一个弹窗').toHaveCount(1, { timeout: stationTimeout() })
+    await expect(win().locator('[data-asset-preview-dialog="true"]'), '大图预览仍在').toBeVisible({ timeout: stationTimeout() })
+    await win().keyboard.press('Escape')
+    await expect(modals, '大图已关闭，未留下其他弹窗').toHaveCount(0, { timeout: stationTimeout() })
+  }, { surfaces: ['modal'], critical: true })
   await monitor.screenshot('99-final')
 } catch (error) {
   harnessError = error

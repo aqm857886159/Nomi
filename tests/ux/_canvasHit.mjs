@@ -365,6 +365,8 @@ export async function pressConnectionStart(page, { handleSelector }) {
     point = await read()
     return Boolean(point)
   }, { message: `起线把手停不下来，或它上面压着别的东西：${handleSelector}`, timeout: DEFAULT_TIMEOUT_MS }).toBe(true)
+  // 二次量得的是 point；图标若挪过，不能按在 still 却拿 point 验命中。
+  await page.mouse.move(point.x, point.y)
   await page.mouse.down()
   const onHandle = await page.evaluate(({ x, y, selector }) => {
     const hit = document.elementFromPoint(x, y)

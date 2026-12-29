@@ -159,6 +159,27 @@ test('changelog loads official releases only, computes counts dynamically, and s
   assert.ok(!enFooter.includes('Release notes') && !enFooter.includes('Nomi/releases"'), 'en footer has single home for changelog')
 })
 
+test('changelog renders and counts localized improvements without stringifying groups or leaving blank badge rows', () => {
+  const card = (heading) => ({ title: 'Changes', points: [], improvements: [
+    { heading, items: ['A < B', 'C & D'] }, { heading: 'More', items: ['<img>'] },
+  ] })
+  const latest = { version: 'v3.0.0', anchorId: 'new', latest: true, hasEnglish: true, zh: card('剪辑 & 字幕'), en: card('Edit & caption') }
+  const flat = { title: 'Legacy', points: [], improvements: ['A & B'] }
+  const entries = [latest, { version: 'v2.0.0', anchorId: 'old', hasEnglish: true, zh: flat, en: flat }]
+  for (const [locale, heading, total] of [['zh-CN', '剪辑 &amp; 字幕', '另外 3 处改进'], ['en', 'Edit &amp; caption', '3 more improvements']]) {
+    const html = renderChangelogPage(locale, runtimeFacts, { entries })
+    const [current, older] = html.match(/<article class="cl-card"[\s\S]*?<\/article>/g)
+    assert.doesNotMatch(current, /\[object Object\]/)
+    assert.ok(current.includes(`<summary>${total}</summary>`))
+    assert.ok(current.includes(`<span class="cl-point-head">${heading}</span>`))
+    assert.ok(current.includes('<span class="cl-point-head">More</span>'))
+    assert.deepEqual(current.match(/<li>.*?<\/li>/g), ['<li>A &lt; B</li>', '<li>C &amp; D</li>', '<li>&lt;img&gt;</li>'])
+    assert.ok(older.includes('<li>A &amp; B</li>'))
+    if (locale === 'en') assert.ok(older.includes('<summary>1 more improvement</summary>'))
+    assert.doesNotMatch(older, /class="cl-badge"|[ \t]+$/m)
+  }
+})
+
 test('changelog omits date when neither body nor git tag has one (never fabricates)', () => {
   const parsed = parseReleaseNote('v9.9.9', '# Nomi v9.9.9 — Test release\n\n## 修复\n\n- **测试**：只测无日期情况。\n', '')
   assert.equal(parsed.date, '')

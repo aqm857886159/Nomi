@@ -1,5 +1,5 @@
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
-// R13 走查：素材库跨项目视频封面 + 全部素材预览 + 预览页点击入轨。
+// R13 走查：素材库跨项目视频封面 + 全部素材预览 + 剪辑页预览后明确加入。
 //
 // 复现条件必须是两个项目：旧实现会拿「当前项目 id」解析另一个项目的视频，
 // 主进程因此拒绝路径，所有跨项目视频卡最终都只剩同一块空底色。
@@ -14,7 +14,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import { openRailDrawer, switchWorkspace } from './_shell.mjs'
-import { expect, screenshotSettled } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 
 const require = createRequire(import.meta.url)
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -72,7 +73,7 @@ function seedProject({ id, name, folder, videoName, color, accent, updatedAt }) 
 
 const foreignVideoName = '跨项目-绿白.mp4'
 const currentVideoName = '当前项目-蓝黄.mp4'
-seedProject({
+const foreignRoot = seedProject({
   id: 'asset-video-foreign',
   name: '素材视频来源项目',
   folder: 'asset-video-foreign',
@@ -184,27 +185,42 @@ try {
   await getWin().keyboard.press('Escape')
   await getWin().waitForTimeout(700)
 
-  // ② 预览页素材栏：单击素材（含跨项目素材先物化复制进本项目）直接追加到匹配轨道。
+  // ② 剪辑页抽屉：点封面只预览，明确加入才追加一段。跨项目素材还要复制到本项目。
   await switchWorkspace(getWin(), 'preview')
-  await openRailDrawer(getWin(), 'assets')
-  const previewForeignCard = findAssetCard(foreignVideoName)
-  await waitForRealCover(previewForeignCard)
-  const beforeForeignClips = await getWin().locator('[data-testid="timeline-clip"]').count()
-  await previewForeignCard.click()
-  await expect.poll(() => getWin().locator('[data-testid="timeline-clip"]').count()).toBeGreaterThan(beforeForeignClips)
-  const afterForeignClips = await getWin().locator('[data-testid="timeline-clip"]').count()
-  const copiedForeignFiles = fs.readdirSync(path.join(currentRoot, 'assets'), { recursive: true })
-    .some((file) => String(file).includes(foreignVideoName))
-  check('预览页跨项目视频复制到当前项目并追加到时间轴', afterForeignClips > beforeForeignClips && copiedForeignFiles, `${beforeForeignClips} → ${afterForeignClips}`)
-
-  await openRailDrawer(getWin(), 'assets')
-  const previewCurrentCard = findAssetCard(currentVideoName)
-  await waitForRealCover(previewCurrentCard)
-  const beforeClips = await getWin().locator('[data-testid="timeline-clip"]').count()
-  await previewCurrentCard.click()
-  await expect.poll(() => getWin().locator('[data-testid="timeline-clip"]').count()).toBeGreaterThan(beforeClips)
-  const afterClips = await getWin().locator('[data-testid="timeline-clip"]').count()
-  check('预览页单击视频素材后时间轴新增片段', afterClips > beforeClips, `${beforeClips} → ${afterClips}`)
+  const clips = getWin().locator('.workbench-preview [data-testid="timeline-clip"]')
+  const foreignBytes = fs.readFileSync(path.join(foreignRoot, 'assets', 'imported', foreignVideoName))
+  const targetAssets = path.join(currentRoot, 'assets')
+  const hasForeignCopy = () => fs.readdirSync(targetAssets, { recursive: true })
+    .some(file => file.includes(foreignVideoName) && file.endsWith('.mp4') && fs.readFileSync(path.join(targetAssets, file)).equals(foreignBytes))
+  const previewThenAdd = async (name, before) => {
+    const assets = await openRailDrawer(getWin(), 'assets')
+    const label = uiTextWith('zh-CN', 'assetLibrary.previewAria', { name })
+    const cover = assets.getByRole('button', { name: label, exact: true })
+    await waitForRealCover(cover)
+    expect(await clips.count(), name).toBe(before)
+    await clickOrFail(cover, name)
+    const dialog = getWin().getByRole('dialog', { name: label, exact: true })
+    const proof = await proveProbe(dialog, label)
+    const video = dialog.locator('video[controls]')
+    await expect(video).toBeVisible()
+    await expect(video).toHaveAttribute('aria-label', name)
+    await expect(video).toHaveJSProperty('videoWidth', 640)
+    const close = uiText('zh-CN', 'assetLibrary.previewClose')
+    await clickOrFail(dialog.getByRole('button', { name: close, exact: true }), close)
+    await expectAbsent(dialog, { provenBy: proof, message: close })
+    expect(await clips.count(), '关掉预览后片段数不变').toBe(before)
+    if (name === foreignVideoName) expect(hasForeignCopy(), '只预览不复制外部项目的视频').toBe(false)
+    const add = uiTextWith('zh-CN', 'timelineEditor.addNamed', { name })
+    await clickOrFail(assets.getByRole('button', { name: add, exact: true }), add)
+    await expect(clips, add).toHaveCount(before + 1)
+    expect(await clips.evaluateAll(items => items.map(item => item.dataset.clipType))).toEqual(Array(before + 1).fill('video'))
+    return clips.count()
+  }
+  const afterForeignClips = await previewThenAdd(foreignVideoName, 0)
+  const copiedForeignFiles = hasForeignCopy()
+  check('预览页跨项目视频复制到当前项目并追加到时间轴', afterForeignClips === 1 && copiedForeignFiles, `0 → ${afterForeignClips}`)
+  const afterClips = await previewThenAdd(currentVideoName, 1)
+  check('预览页加入本项目视频后时间轴只新增一段', afterClips === 2, `${afterForeignClips} → ${afterClips}`)
   await screenshot('03-preview-click-adds-video-to-timeline.png')
 
   const failed = results.filter((result) => !result.ok)

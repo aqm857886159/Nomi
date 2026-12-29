@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { hasWorkspaceManifest } from "./workspaceManifest";
+import type { WorkspaceRelocation } from "./workspaceSyncBaseline";
 import { findAppOwnedLocation, isPathInside } from "./workspaceLocationPolicy";
 import type { MessageBoxOptions, SaveDialogOptions } from "electron";
 import type { DesktopTranslationKey } from "../desktopStrings";
@@ -221,13 +222,15 @@ export async function openWorkspaceFolder(payload: WorkspaceOpenFolderPayload, d
       await registration.notify?.(recoveryText(key));
       return { canceled: true };
     };
+    if (choice.status === "blocked" && choice.copyError) throw choice.copyError;
     if (choice.status === "unavailable" || choice.status === "blocked") return reject(choice.status);
     if (choice.status === "candidate") {
       if (payload.initialize || choice.item.rootPath !== rootPath || choice.item.state !== "add") return reject("blocked");
-      if (!registration.isSafe()) return reject("busy");
+      const isSafe = () => registration.isSafe(choice.relocation);
+      if (!isSafe()) return reject("busy");
       if (!await registration.confirm(choice.item)) return { canceled: true };
-      if (!registration.isSafe() || !assessWorkspaceFolderSafety(rootPath, { homedir: deps.homedir }).ok) return reject("changed");
-      const result = await choice.commit({ confirmed: true, isSafe: registration.isSafe });
+      if (!isSafe() || !assessWorkspaceFolderSafety(rootPath, { homedir: deps.homedir }).ok) return reject("changed");
+      const result = await choice.commit({ confirmed: true, isSafe });
       if (result.status === "committed") return { registeredOnly: true };
       return reject(result.status === "backup-failed" ? "failed" : result.status);
     }
@@ -276,7 +279,7 @@ type RecoveryDialogs = {
 type RegistrationChoice = {
   prepare: (rootPath: string) => Promise<RegistrationInspection>;
   confirm: (item: RecoveryItem) => Promise<boolean>;
-  isSafe: () => boolean;
+  isSafe: (move?: WorkspaceRelocation) => boolean;
   notify?: (message: string) => Promise<unknown>;
 };
 
@@ -287,7 +290,7 @@ type PickerIntent = { root?: string; phase: "picking" | "open" | "initialize" | 
 export function createWorkspacePicker(input: {
   dialog: Pick<RecoveryDialogs, "showMessageBox" | "showOpenDialog">;
   prepare: RegistrationChoice["prepare"];
-  isSafe: () => boolean;
+  isSafe: RegistrationChoice["isSafe"];
   createProject: WorkspaceProjectCreator;
 }) {
   const picks = new WeakMap<object, PickerIntent>();
@@ -322,7 +325,7 @@ export function createWorkspacePicker(input: {
             const choice = await input.prepare(root);
             return current() ? choice : { status: "blocked" };
           },
-          isSafe: () => current() && input.isSafe(),
+          isSafe: move => current() && input.isSafe(move),
           confirm: async (item) => await ask(dialog, recoveryText("register"), describeLocation(item), [recoveryText("only")]) === 1,
           notify: (message) => notice(dialog, message),
         },

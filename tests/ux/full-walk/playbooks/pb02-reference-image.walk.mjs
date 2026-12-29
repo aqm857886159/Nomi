@@ -7,13 +7,14 @@
 //   B. Agent：让 Agent 画一张「照着这张参考图」的图，卡还在等的时候，用户在画布上把参考图连到 Agent 起草的那张占位卡上，
 //      再在付费卡上按「生成」（0.22.1 时这颗按钮叫「仍要生成」）。D2 起（2026-10-24）卡上点「生成」就是把这一镜照节点此刻的
 //      样子交给画布、走画布单节点提交那一条路——和 A 是同一台发动机了，连着的参考图跟着节点发出去。
-//   C. 同一招再来一张，这一次用户改主意不要那张参考：点卡上的指向元素到节点上，在画布上把那条线断开，再按「生成」：
+//   C. 同一招再来一张，这一次用户改主意不要那张参考：点对话里的待确认镜头到节点上，在画布上把那条线断开，再按「生成」：
 //      供应商收到 0 张参考图（卡上没有参考图、也没有可改的东西，改只在节点上改）。
 // 乱用：B 里先连线、后确认——用户就是这么做的（看到占位卡，顺手把参考图拖过去）。
 //
 // 零花费：A 用本机回环的「Fixture 图片」模型（画布直生成只认目录里的地址，回环那家就在本机）；
 // B 的供应商是只认回环的制作夹具。任何打向真实供应商的请求都会被出网闸拦下并记成违反。
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect } from '../../_assert.mjs'
+import { pointerFace } from '../../_spendCardWalk.mjs'
 import { stationTimeout } from '../../_station-budget.mjs'
 import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR, FIXTURE_IMAGE_MODEL, FIXTURE_VENDOR } from '../../agent-runtime-fixture.mjs'
 import { APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_CONFIRM, expandResidentPanel, sendCanvas } from '../../agent-runtime-walk-support.mjs'
@@ -140,17 +141,19 @@ try {
     await connectNodes(win(), 'ref-photo', placeholderC, edges)
   }, { surfaces: ['canvasGesture'] })
   const linesTo = async (nodeId) => (await edges()).filter((edge) => edge.target === nodeId)
-  // D2 起（2026-10-24）卡上没有参考图、也没有可改的东西（付费卡① 第 8 行「卡上拿掉只改卡」随旧卡删了）：卡指着节点，
-  // 参考住在节点上，想改就点指向元素到节点那里改。供应商收到的就是节点此刻的样子。
-  await monitor.step('改主意：点卡上的指向元素到节点上，在画布上把那条参考线断开', async () => {
-    const pointer = card().locator(`[data-node-pointer-id="${placeholderC}"]`)
+  // 镜头在对话里的本次待确认组，底部确认条只管共同参数和生成。
+  await monitor.step('改主意：点对话里待确认的第二张镜头，在画布上把那条参考线断开', async () => {
+    const pointer = pointerFace(card(), placeholderC)
     await monitor.screenshot('C-card-pointing-at-node')
-    await clickOrFail(pointer, '付费卡上指着第二张的指向元素')
-    await expect(pointer.locator('[data-node-pointer-located]'), '点了指向元素 = 定位到画布上那个节点（卡上记「已定位」）').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-    const [line] = await linesTo(placeholderC)
-    if (!line) throw new Error('画布上没有连到第二张占位卡的线')
+    await clickOrFail(pointer, '对话里待确认的第二张镜头')
+    await expect(pointer.locator('[data-node-pointer-located]'), '点过的第二张镜头标为已定位').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    const incoming = await linesTo(placeholderC)
+    expect(incoming, '只断开从原参考图连到第二张的线').toEqual([expect.objectContaining({ source: 'ref-photo' })])
+    const [line] = incoming
     await disconnectEdge(win(), line.id, edges)
-    await expect(card(), '在节点上改了，卡还在、还指着它').toBeVisible()
+    expect(await linesTo(placeholderC), '第二张已经没有参考线').toHaveLength(0)
+    await expect(card(), '断开后确认条还在').toBeVisible()
+    await expect(pointer, '待确认的仍是第二张').toBeVisible()
     await monitor.screenshot('C-after-disconnecting-on-canvas')
   }, { surfaces: ['canvasGesture', 'agentPanel'] })
   const imagesBeforeC = fixture.images.filter((record) => record.path === '/v1/images/generations' && record.taskId).length
@@ -170,6 +173,9 @@ try {
     await monitor.screenshot('C-canvas-after-generate')
   }, { surfaces: ['canvasGesture'] })
 
+  await monitor.step('核对三次生成实际发出的参考图数量', async () => {
+    expect(monitor.submissions.map(item => item.refs), '画布和第一张各带一张参考，第二张不带').toEqual([1, 1, 0])
+  }, { user: false, surfaces: [] })
   await monitor.settle('三条路都生成完')
 } catch (error) {
   harnessError = error

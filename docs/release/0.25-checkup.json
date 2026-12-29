@@ -1,58 +1,70 @@
 {
-  "description": "v0.25.1 zero-cost real-window interaction checkup receipt before release candidate promotion (baseline cfc9c834a6)",
-  "issue": "https://github.com/aqm857886159/Nomi/issues/1775",
-  "baseline": "cfc9c834a69c060bdb0d4ca6da6c042a3be1a838",
+  "description": "Windows development build on the baseline below. The 14 free playbooks passed all 24 variants and 281 steps without a vendor request. Reference order and @image2 were checked on loopback. Both image tiers stayed visible in 878 zoom samples. The locale sweep passed 51/51. All 10 findings on the 20 feel snapshots were triaged. The 131-entry media checklist was validated for structure only. This record does not certify the packaged applications or the final Nightly.",
+  "baseline": "c1bcf9afdae206c65104268a9d6ccb3499bcf771",
   "layers": [
-    { "name": "full-walk-playbooks", "status": "verified" },
-    { "name": "ux-audit-sweep-strict", "status": "verified" },
-    { "name": "frame-reference-mode-continuity", "status": "verified" },
-    { "name": "canvas-zoom-media-continuity", "status": "verified" },
-    { "name": "i18n-sweep", "status": "verified" },
-    { "name": "feel-nightly", "status": "verified" },
-    { "name": "real-media-checklist-structure", "status": "verified" }
+    {
+      "name": "full-walk-playbooks",
+      "status": "verified"
+    },
+    {
+      "name": "ux-audit-sweep-strict",
+      "status": "blocked",
+      "reason": "Strict audit captured all 25 states but flagged 166 high and 317 medium findings. No state failed to load. Contact sheet assembly failed before the final assertion. Rebuilding the sheet separately did not clear these findings."
+    },
+    {
+      "name": "frame-reference-mode-continuity",
+      "status": "verified"
+    },
+    {
+      "name": "canvas-zoom-media-continuity",
+      "status": "verified"
+    },
+    {
+      "name": "i18n-sweep",
+      "status": "verified"
+    },
+    {
+      "name": "feel-nightly",
+      "status": "verified"
+    },
+    {
+      "name": "real-media-checklist-structure",
+      "status": "verified"
+    },
+    {
+      "name": "upgrade-roundtrip",
+      "status": "blocked",
+      "reason": "Awaiting installed builds. Verify old projects, concurrent saves, conversation history after downgrade and return, framing, region edit versions and undo. A development run is not an installed upgrade."
+    },
+    {
+      "name": "candidate-media-and-billing",
+      "status": "blocked",
+      "reason": "Awaiting installed builds. Confirm the four release workflows on their supported platforms, including handoff on Mac. Check actual media, authorized provider evidence and charges separately from the free selection, edit and export rehearsals."
+    },
+    {
+      "name": "windows-upgrade-and-installer",
+      "status": "blocked",
+      "reason": "Waiting for the installed Windows candidate to launch, report its version and reopen an upgraded project. Installer scenarios alone do not establish this."
+    }
   ],
   "findings": [
     {
-      "id": "ESCAPE-LIGHTBOX",
-      "title": "Media preview Escape closes parent version grid",
-      "severity": "P1",
-      "disposition": "fixed:2141"
-    },
-    {
-      "id": "CANVAS-PAN-THRASH",
-      "title": "Hover layout thrashing during canvas pan",
-      "severity": "P1",
-      "disposition": "fixed:2152"
-    },
-    {
-      "id": "PB11-DUPLICATE-SUBMISSION",
-      "title": "full-walk pb11 flagged duplicate-submission",
-      "severity": "P3",
-      "disposition": "notABug: canvasResendDecision and generationRunController properly raise confirmGenerationResend({ resultUnknown: true }); actions.mjs clickNodeGenerate auto-clicks confirm"
-    },
-    {
-      "id": "PB06-TRANSIENT-SPINNER",
-      "title": "full-walk pb06 transient spinner label while switching provider under load",
-      "severity": "P3",
-      "disposition": "notABug: UI showed submitting state while persisted status still held prior error under load=34; run #2 completed 9/9 with zero stale spinner at settle"
-    },
-    {
-      "id": "EN-FIXTURE-CJK",
-      "title": "6 cjk-in-english-ui hits in full-walk pb02",
-      "severity": "P3",
-      "disposition": "notABug: all 6 hits are Chinese fixture display names created by the walkthrough script rather than product UI copy"
-    },
-    {
-      "id": "SWEEP-ERGONOMIC-DENSITY",
-      "title": "Pre-existing ergonomic findings at 1100x720 and 700x720 (0 runtime/404 errors)",
+      "id": "borrowed-first-frame",
       "severity": "P2",
-      "disposition": "deferred: ergonomic sweep density findings and min-width FAILED-creation-agent-dock 15s timeout are tracked for post-0.25.1 polish"
+      "title": "The assistant can name a borrowed image instead of the unfinished video in the draft",
+      "disposition": "deferred: The starter only fills an editable draft. Track the video that owns each placeholder and keep the preview tied to its source. No task was submitted."
     },
     {
-      "id": "FULL-WALK-HARNESS-DEBT",
-      "title": "full-walk pb02/pb03/pb07/pb13 timeouts and proveProbe harness assertion debt",
+      "id": "covered-canvas-label",
       "severity": "P2",
-      "disposition": "deferred: drag-disconnect/submenu/confirm timeouts and pb07-failure-kinds expectAbsent provenBy contract belong to walkthrough harness cleanup"
+      "title": "A floating editor can cover neighboring card names in a dense layout",
+      "disposition": "deferred: The affected labels sit behind the open editor. The active controls remained accessible in the observed layout."
+    },
+    {
+      "id": "read-only-selection",
+      "severity": "P2",
+      "title": "Questions about more than twelve selected cards are blocked before sending",
+      "disposition": "deferred: Preserve the current write limit while adding a separate read-only question path. The failure remains visible to the Nightly gate."
     }
   ]
 }

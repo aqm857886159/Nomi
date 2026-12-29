@@ -29,23 +29,24 @@ function setupBar(withMode = false) {
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
-  const render = (trailing?: React.ReactNode) => act(async () => root.render(<MantineProvider env="test">
+  const bar = (trailing?: React.ReactNode, hostDensity?: string) => <MantineProvider env="test">
     <InlineParameterBar modelOptions={modelOptions} selectedModelOption={modelOptions[0]}
       modelCatalogStatus={{ status: 'ready', message: '' }} renderedControls={[]} archetype={null} meta={{}}
       modeMenu={withMode ? {
         value: 'ref', ariaLabel: 'mode', heading: 'mode', onChange: vi.fn(),
         options: [{ value: 'ref', label: 'Ref', glyph: <i /> }],
       } : undefined}
-      summaryParts={[{ text: '16:9', dropRank: 1 }, { text: 'HD', dropRank: 0 }]} summaryStatic footer={{ trailing }}
+      summaryParts={[{ text: '16:9', dropRank: 1 }, { text: 'HD', dropRank: 0 }]} summaryStatic footer={{ trailing, hostDensity }}
       onModelChange={vi.fn()} onCatalogControlChange={vi.fn()} onParameterControlChange={vi.fn()} />
-  </MantineProvider>))
+  </MantineProvider>
+  const render = (trailing?: React.ReactNode) => act(async () => root.render(bar(trailing)))
   const cleanup = async () => {
     await act(async () => root.unmount())
     host.remove()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   }
-  return { host, root, render, frames, observers, lastId: () => id, cleanup }
+  return { host, root, bar, render, frames, observers, lastId: () => id, cleanup }
 }
 
 it('keeps the model wrap trigger, measures once per frame and cancels on teardown', async () => {
@@ -78,6 +79,34 @@ it('keeps the model wrap trigger, measures once per frame and cancels on teardow
     await act(async () => root.render(null))
     expect(observer.disconnect).toHaveBeenCalledOnce()
     expect(frames.has(pending)).toBe(false)
+  } finally {
+    await cleanup()
+  }
+})
+
+it('fits the new column in the parent layout commit before the first resize notification', async () => {
+  const { host, root, bar, cleanup } = setupBar()
+  try {
+    const widths: number[] = []
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const width = this.hasAttribute('data-node-composer-footer') ? parseFloat(this.style.width)
+        : this.hasAttribute('data-yield-item') ? 75 : 0
+      if (this.hasAttribute('data-node-composer-footer')) widths.push(width)
+      return new DOMRect(0, 0, width, 28)
+    })
+    function Host() {
+      const [density, setDensity] = React.useState('wide')
+      React.useLayoutEffect(() => { setDensity('narrow') }, [])
+      return bar(<span ref={el => {
+        const row = el?.closest<HTMLElement>('[data-node-composer-footer]')
+        if (row) row.style.width = density === 'wide' ? '140px' : '180px'
+      }} />, density)
+    }
+    await act(async () => root.render(<Host />))
+    const row = host.querySelector<HTMLElement>('[data-node-composer-footer]')!
+    expect(widths[0]).toBe(140)
+    expect(widths.at(-1)).toBe(180)
+    expect(row.hasAttribute('data-node-composer-footer-wrapped')).toBe(false)
   } finally {
     await cleanup()
   }
