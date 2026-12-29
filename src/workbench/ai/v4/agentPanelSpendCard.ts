@@ -242,22 +242,28 @@ function entriesOf(shots: readonly PendingSpendShot[], facts: readonly SpendCard
 
 // 动作、金额、余额都跟同一组能重试的镜走。不连带未决定的镜，也不借机重新交过期出价。
 function retryOffer(entries: readonly Entry[]) {
-  const retry = entries.filter((entry) => entry.role === 'notSent' && !needsRequote(entry) && entry.shot.failure?.kind !== 'parameter_rejected')
-  const changed = retry.some((entry) => entry.shot.failure?.code === 'generation_quote_changed')
-  return { retry, changed }
+  return entries.filter((entry) => entry.role === 'notSent' && !needsRequote(entry) && entry.shot.failure?.kind !== 'parameter_rejected')
+}
+
+function billedEntries(shots: readonly PendingSpendShot[], facts: readonly SpendCardShotFacts[]) {
+  const entries = entriesOf(shots, facts)
+  const retry = retryOffer(entries)
+  return retry.length ? retry : entries.filter((entry) => entry.role === 'sendable')
+}
+
+export function spendCardBatchNodeIds(shots: readonly PendingSpendShot[], facts: readonly SpendCardShotFacts[]): string[] {
+  return billedEntries(shots, facts).map(({ shot }) => shot.nodeId!)
 }
 
 export function spendCardPayeeKey(shots: readonly PendingSpendShot[], facts: readonly SpendCardShotFacts[]): string | undefined {
   if (!facts.some((fact) => fact.starter)) return undefined
-  const entries = entriesOf(shots, facts)
-  const { retry, changed } = retryOffer(entries)
-  const billed = changed ? retry : entries.filter((entry) => entry.shot.offer === 'undecided')
+  const billed = billedEntries(shots, facts)
   const vendors = new Set(billed.flatMap((entry) => entry.facts.vendorKey ? [entry.facts.vendorKey] : []))
   return vendors.size === 1 ? [...vendors][0] : undefined
 }
 
 /** 失败时条上那一段：标题、主按钮（原因写在没成的那一行，条上不重复）。 */
-function attentionView(attention: Entry, entries: readonly Entry[], t: Translate): Readonly<{ title: string; primary: SpendCardPrimary; confirmLabel: string; changedFacts?: readonly SpendCardShotFacts[] }> {
+function attentionView(attention: Entry, entries: readonly Entry[], t: Translate): Readonly<{ title: string; primary: SpendCardPrimary; confirmLabel: string; retryFacts?: readonly SpendCardShotFacts[] }> {
   const shot = attention.facts.shotRef
   const locate = (label: string): SpendCardPrimary => ({ kind: 'locate', nodeId: attention.shot.nodeId ?? '', label })
   if (attention.role === 'unclear') {
@@ -277,12 +283,12 @@ function attentionView(attention: Entry, entries: readonly Entry[], t: Translate
     return { title: t('agentPanelV4.spendCard.failedTitle.rejected', { shot }), primary: locate(shot), confirmLabel: t('agentPanelV4.spendCard.goEdit', { shot }) }
   }
   // 没发出去（没花钱）：「再试一次」只重发没发出去的那几镜（不连带还没决定的）。
-  const { retry, changed } = retryOffer(entries)
+  const retry = retryOffer(entries)
   return {
     title: t('agentPanelV4.spendCard.failedTitle.notSent', { shot }),
     primary: { kind: 'retry', shotIds: retry.map((entry) => entry.shot.shotId) },
     confirmLabel: t('agentPanelV4.spendCard.retry'),
-    ...(changed ? { changedFacts: retry.map((entry) => entry.facts) } : {}),
+    retryFacts: retry.map((entry) => entry.facts),
   }
 }
 
@@ -382,8 +388,8 @@ export function projectSpendCard(
     const shown = attentionView(failed, entries, t)
     const dismissLabel = t('agentPanelV4.spendCard.decline')
     const retryEmpty = shown.primary.kind === 'retry' && shown.primary.shotIds.length === 0
-    // 用户上次看到的输入变了，原按钮上报这次重试的价。等新价时不把暂留的旧数当成新价。
-    const next = shown.changedFacts
+    // 重试时参数可能已改，按这次会交的镜头重新报。等新价时不把暂留的旧数当成新价。
+    const next = shown.retryFacts
     const waiting = Boolean(next && view.repricing)
     const { account, topUp } = funding(next && !waiting ? next : [])
     const confirm = next && !waiting ? spendCardConfirm(shown.confirmLabel, next, false, money, t).label : shown.confirmLabel

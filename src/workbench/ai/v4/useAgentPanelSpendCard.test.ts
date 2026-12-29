@@ -48,6 +48,7 @@ vi.mock('../../generation/list/generationListModelLabels', () => {
   return { useCatalogModelName: () => nameOf, useModelLabels: () => (node: never) => nameOf(node) ?? '' }
 })
 
+import { awaitedMediaToken } from '../../../../electron/shared/canvas/approvedRequest'
 import i18n from '../../../i18n'
 import { ownPendingCanvasWrite } from '../../generationCanvas/events/canvasWriteBoundary'
 import { createProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
@@ -352,7 +353,39 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
     expect(api.body?.pointers[1]?.note).toContain('9:16')
   })
 
-  it('输入变化后，等新价到卡上才重试一次，同张卡只交变化的未发镜头', async () => {
+  it('同批上游未出图时按一张输入图问价；上游另已送达时只读真实结果', async () => {
+    const vendorPricePreview = vi.fn().mockResolvedValue(null)
+    vi.stubGlobal('window', { nomiDesktop: { onboarding: { vendorPricePreview } } })
+    const model = { modelVendor: 'apimart', modelKey: 'seedream-5-5', resolution: '2K' }
+    const draftedModel = { providerId: model.modelVendor, modelId: model.modelKey }
+    seedCanvas([
+      node('n1', { ...model, archetype: { id: model.modelKey, modeId: 't2i' } }),
+      node('n2', { ...model, archetype: { id: model.modelKey, modeId: 'edit' } }),
+    ])
+    useGenerationCanvasStore.getState().connectNodes('n1', 'n2', 'reference')
+    const card = (first: PendingSpendShot['offer']) => ready(offer([
+      shot(1, { draftedModel, offer: first }), shot(2, { draftedModel }),
+    ]))
+    const view = mount(card('undecided'))
+    await view.settle()
+    const expectReference = (url: string) => expect(vendorPricePreview).toHaveBeenCalledWith(expect.objectContaining({
+      vendorKey: 'apimart',
+      request: expect.objectContaining({
+        kind: 'image_edit',
+        extras: expect.objectContaining({ nodeId: 'n2', referenceImages: [url] }),
+      }),
+    }))
+    expectReference(awaitedMediaToken('n1', 'image'))
+    const url = 'https://fixture.invalid/received.png'
+    useGenerationCanvasStore.getState().updateNode('n1', { result: { id: 'ready-1', type: 'image', url, createdAt: 1 } })
+    vendorPricePreview.mockClear()
+    view.render(card('sent'))
+    await view.settle()
+    expectReference(url)
+    expect(host.handOverSpend).not.toHaveBeenCalled()
+  })
+
+  it.each(['generation_quote_changed', 'provider_not_reached'] as const)('输入变化后，等新价到卡上才重试一次，同张卡只交变化的未发镜头 %s', async code => {
     const price = { kind: 'estimate', origin: 'catalog', unit: 'usd', usd: 0.7, credits: 7,
       creditsConversionAsOf: '2026-11-23', source: 'catalog:apimart/doubao-seedance-2.0' } as const
     const next = deferred<typeof price>()
@@ -373,7 +406,7 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
     editNode('n2', { resolution: '720p' })
     const view = mount(ready(offer([
       shot(1, { offer: 'not_sent', failure: { kind: 'not_sent', code: 'generation_requote_required' } }),
-      shot(2, { kind: 'video', draftedModel, offer: 'not_sent', failure: { kind: 'not_sent', code: 'generation_quote_changed' } }),
+      shot(2, { kind: 'video', draftedModel, offer: 'not_sent', failure: { kind: 'not_sent', code } }),
       shot(3, { offer: 'sent' }), shot(4),
     ], { handOverRevision: 2 })))
     expect(api.slot?.actionsDisabled).toBe(true)

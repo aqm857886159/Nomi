@@ -314,7 +314,7 @@ describe('付费卡投影 · 失败留在卡里', () => {
     expect(card.slot.title).toBe('agentPanelV4.spendCard.failedTitle.notSent(shot=镜 02)')
     expect(card.slot.failed).toBe(true)
     expect(card.slot.dismissLabel).toBe('agentPanelV4.spendCard.decline')
-    expect(card.slot.confirmLabel).toBe('agentPanelV4.spendCard.retry')
+    expect(card.slot.confirmLabel).toBe(`agentPanelV4.spendCard.retry · ${aboutCredits('0.7')}`)
     expect(card.notices, '原因只说一遍：条上不再摆红字原因（2026-11-16）').toEqual([])
     expect(card.pointers[2]!.hostStatus).toBe('agentPanelV4.spendCard.pointerNotSentYet')
     expect(card.pointers[1]!.hostFailure).toBe('agentPanelV4.spendCard.pointerFailed')

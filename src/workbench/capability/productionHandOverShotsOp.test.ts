@@ -128,6 +128,41 @@ describe('handOverShotsOp', () => {
     expect(world.dispatches).toHaveLength(1)
   })
 
+  it('上游旧图仍在，但重拍被撤下时，不能拿旧图替代已确认要等的新图', async () => {
+    const model = { modelVendor: 'apimart', modelKey: 'seedream-5-5', resolution: '2K',
+      productionRunId: 'run-1', productionCandidateRevision: 2 }
+    const upstream = shot('n1', {
+      kind: 'image', status: 'success',
+      meta: { ...model, productionShotId: 's1', archetype: { id: model.modelKey, modeId: 't2i' } },
+      result: { id: 'r1', type: 'image', url: 'https://fixture.invalid/old.png', createdAt: 1 },
+    })
+    const downstream = shot('n2', {
+      kind: 'image', status: 'idle',
+      meta: { ...model, productionShotId: 's2', archetype: { id: model.modelKey, modeId: 'edit' } },
+    })
+    const nodes = [upstream, downstream]
+    useGenerationCanvasStore.setState({ nodes, edges: [{ id: 'ref', source: 'n1', target: 'n2', mode: 'reference' }] })
+    const click = captureApprovedGenerationInputs(['n1', 'n2'])
+    const shots = request([['s1', 'n1'], ['s2', 'n2']]).shots.map(target => ({
+      ...target,
+      canvasStamp: stamp(canvasOfferTarget(nodes, 'run-1', target.shotId)),
+      inputStamp: click.inputStamp(target.nodeId),
+    }))
+    // 等主进程交回画布时，上游改了提示词，旧结果没有变。下游自己没有任何编辑。
+    useGenerationCanvasStore.setState({ nodes: [{ ...upstream, prompt: '重新画一只船' }, downstream] })
+    expect((await handOverShotsOp({ ...request([]), shots })).skipped).toEqual([
+      { shotId: 's1', failure: { kind: 'not_sent', code: 'generation_requote_required' } },
+      { shotId: 's2', failure: { kind: 'not_sent', code: 'generation_quote_changed' } },
+    ])
+    expect(world.consents).toHaveLength(0)
+    expect(world.dispatches).toHaveLength(0)
+    // 单独展示下游、用户重新确认已有参考图后，仍可正常发这一镜。
+    const inputStamp = captureApprovedGenerationInputs(['n2']).inputStamp('n2')
+    expect((await handOverShotsOp({ ...request([]), shots: [{ ...shots[1]!, inputStamp }] })).skipped).toEqual([])
+    expect(world.consents).toHaveLength(1)
+    expect(world.dispatches.map(item => item.waves)).toEqual([[['n2']]])
+  })
+
   it('入参坏了才抛（capability_input_invalid）；预期之中的失败都写进回话', async () => {
     await expect(handOverShotsOp({ projectId: 'p1', runId: 'run-1', shots: [] })).rejects.toMatchObject({ code: 'capability_input_invalid' })
   })

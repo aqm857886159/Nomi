@@ -18,7 +18,9 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import { productionRunApi, type ProductionActionResult } from '../../production/productionRunApi'
-import { captureApprovedGenerationInputs } from '../../generationCanvas/runner/runProjectDelivery'
+import { captureApprovedGenerationInputs, type RunGraph } from '../../generationCanvas/runner/runProjectDelivery'
+import { graphAwaiting, upstreamInBatch } from '../../generationCanvas/runner/approvedCanvasRequest'
+import { planCanvasGenerationScope } from '../../generationCanvas/runner/generationScopeFacts'
 import { handOverPrecheck } from '../../production/handOverPrecheck'
 import { toast, useToastStore } from '../../../ui/toast'
 import { logRendererWarn } from '../../../desktop/rendererLog'
@@ -49,7 +51,7 @@ import { nodePointerSummaryFacts } from '../pointer/nodePointerFace'
 import { revealNodeFromChat } from '../pointer/revealNodeFromChat'
 import { setShotDropped } from '../../generationCanvas/nodes/shotTable/shotTableActions'
 import { droppedNodeIds, shotLearnedFrom } from '../../../../electron/shared/canvas/remake'
-import { projectSpendCard, spendCardPayeeKey, spendCardStoppedMessage, type SpendCardModel, type SpendCardShotFacts } from './agentPanelSpendCard'
+import { projectSpendCard, spendCardBatchNodeIds, spendCardPayeeKey, spendCardStoppedMessage, type SpendCardModel, type SpendCardShotFacts } from './agentPanelSpendCard'
 import { spendActionFailureCopy, type SpendActionOutcome } from './spendCardFailure'
 import { missingCardReasonOfUnreadable, missingInterventionCard } from './missingInterventionCard'
 import type { InterventionData } from './agentPanelV4Types'
@@ -158,21 +160,14 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
   // 没定过默认视频模型的新装的人才有两格；老用户是 null，下面问的价、画的卡都和以前一样。
   const unpicked = React.useSyncExternalStore(subscribeGenerationModelDefaults, getUnpickedVideoResolution, getUnpickedVideoResolution)
   React.useEffect(() => { void loadGenerationModelDefaults() }, [])
-  // 逐镜价：每一镜问的就是它发送键问的那一份请求（同一条 IPC、同一个价目主人），印法也跟着键上选的单位走。
-  const { prices, settled, currentFor } = useSpendCardPrices(nodeIds, unpicked !== null)
   const [priceUnit] = useSendCostUnit()
 
-  const facts = React.useMemo<readonly SpendCardShotFacts[]>(() => (shots ?? []).map((shot, index) => {
+  const rows = React.useMemo<readonly SpendCardShotFacts[]>(() => (shots ?? []).map((shot, index) => {
     const node = nodes[index]
     const label = node ? resolveStoryboardShotLabel(node, storyboardLabelSource(designs)) : null
     const summary = nodePointerSummaryFacts(node, modelName(node) ?? '')
     const address = node ? nodeSelectedModelAddress(node.meta || {}) : null
     const precheck = shot.offer === 'undecided' && shot.nodeId ? blocked.get(shot.nodeId) : undefined
-    const priced = node ? prices?.[index] : undefined
-    const resolution = unpicked ? starterResolutionOfNode(node) : null
-    // 归两格管的那一镜两档都问了：此刻的价就是停着的那一格的价。份数对不上 = 节点刚换过出法、新价还没回来，不拿旧数充数。
-    const [cheap, sharp] = resolution && priced?.length === 2 ? priced : []
-    const pricedItem = resolution ? (resolution === '720p' ? sharp : cheap) : priced?.length === 1 ? priced[0] : undefined
     return {
       // 画布还没载入完 / 不是这个项目的画布：不知道就不说已删除（按「在」算，交接那一步会再判一遍）。
       present: canvasReady ? Boolean(node) : true,
@@ -182,13 +177,37 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
       durationSec: summary.durationSec,
       resolution: summary.resolution,
       selected: address?.modelKey ? { providerId: address.vendorKey, modelId: address.modelKey } : null,
-      ...(pricedItem?.vendorKey ? { vendorKey: pricedItem.vendorKey } : {}),
-      price: pricedItem?.price ?? null,
-      ...(resolution ? { starter: { resolution, prices: { '480p': cheap?.price ?? null, '720p': sharp?.price ?? null } } } : {}),
+      price: null,
       ...(precheck ? { blocked: precheck } : {}),
       ...(shot.nodeId && droppedIds.has(shot.nodeId) ? { dropped: true } : {}),
     }
-  }), [shots, nodes, canvasReady, designs, modelName, blocked, droppedIds, prices, unpicked, t])
+  }), [shots, nodes, canvasReady, designs, modelName, blocked, droppedIds, t])
+  // 和交接共用同批上游。两档只排一次，旧图不能代替这次要重拍的图。
+  const priceBatch = React.useMemo(() => {
+    const ids = spendCardBatchNodeIds(shots ?? [], rows)
+    return {
+      ids,
+      prepare(canvas: RunGraph) {
+        const plan = planCanvasGenerationScope('hand-over', ids, canvas, { busy: 'status' })
+        return (id: string, graph: RunGraph) => graphAwaiting(graph, upstreamInBatch(plan, id))
+      },
+    }
+  }, [shots, rows])
+  const { prices, settled, currentFor } = useSpendCardPrices(nodeIds, unpicked !== null, priceBatch)
+  const facts = React.useMemo<readonly SpendCardShotFacts[]>(() => rows.map((row, index) => {
+    const node = nodes[index]
+    const priced = node ? prices?.[index] : undefined
+    const resolution = unpicked ? starterResolutionOfNode(node) : null
+    // 归两格管的那一镜两档都问了：此刻的价就是停着的那一格的价。份数对不上 = 节点刚换过出法、新价还没回来，不拿旧数充数。
+    const [cheap, sharp] = resolution && priced?.length === 2 ? priced : []
+    const pricedItem = resolution ? (resolution === '720p' ? sharp : cheap) : priced?.length === 1 ? priced[0] : undefined
+    return {
+      ...row,
+      ...(pricedItem?.vendorKey ? { vendorKey: pricedItem.vendorKey } : {}),
+      price: pricedItem?.price ?? null,
+      ...(resolution ? { starter: { resolution, prices: { '480p': cheap?.price ?? null, '720p': sharp?.price ?? null } } } : {}),
+    }
+  }), [nodes, rows, prices, unpicked])
 
   // ── 卡上这一下的状态（只有「在路上」与「正在停」两样，其余全读宿主与节点）──
   const [busy, setBusy] = React.useState(false)
