@@ -6,6 +6,7 @@ import type { LibraryPrompt, PromptMediaType } from '../api/promptLibraryApi'
 import type { UserPromptDraft } from './useUserPrompts'
 import {
   clearUnsavedPromptComposerSession,
+  readUnsavedPromptComposerRevision,
   readUnsavedPromptComposerSession,
   writeUnsavedPromptComposerSession,
 } from './userPromptList'
@@ -75,10 +76,11 @@ export function UserPromptComposer({ initial, onSubmit, onCancel }: Props): JSX.
     }
     setSaving(true)
     setError(null)
+    const submittedRevision = readUnsavedPromptComposerRevision()
     try {
       await onSubmit({ title: title.trim() || undefined, prompt: trimmed, promptType })
       finalizedRef.current = true
-      clearUnsavedPromptComposerSession()
+      clearUnsavedPromptComposerSession(submittedRevision)
     } catch (e) {
       setError(e instanceof Error ? e.message : t('libraries.prompt.composer.saveFailed'))
       setSaving(false)

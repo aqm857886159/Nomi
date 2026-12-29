@@ -14,7 +14,12 @@ import {
   setContentDeepLinkDeferred,
   useContentDeepLinkHost,
 } from './libraryContentDeepLink'
-import { clearUnsavedPromptComposerSession } from '../promptLibrary/userPromptList'
+import {
+  clearUnsavedPromptComposerSession,
+  readUnsavedPromptComposerRevision,
+  readUnsavedPromptComposerSession,
+  writeUnsavedPromptComposerSession,
+} from '../promptLibrary/userPromptList'
 
 const mockState = vi.hoisted(() => ({
   toasts: [] as Array<{ message: string; id?: string }>,
@@ -285,6 +290,15 @@ describe('libraryContentDeepLink', () => {
     expect(cancelBtn).toBeDefined()
     act(() => cancelBtn!.click())
     expect(container.querySelector('textarea')).toBeNull()
+
+    // Stale save revision must not wipe a newer unsaved draft.
+    const revA = writeUnsavedPromptComposerSession({ mode: 'create', title: '', prompt: 'Draft A', promptType: 'image' })
+    expect(readUnsavedPromptComposerRevision()).toBe(revA)
+    const revB = writeUnsavedPromptComposerSession({ mode: 'create', title: '', prompt: 'Draft B', promptType: 'image' })
+    clearUnsavedPromptComposerSession(revA)
+    expect(readUnsavedPromptComposerSession()?.prompt).toBe('Draft B')
+    clearUnsavedPromptComposerSession(revB)
+    expect(readUnsavedPromptComposerSession()).toBeNull()
   })
 
   it('waits for prompt sources, opens PromptPreviewOverlay without originRect, and supports rapid A -> B switching', async () => {

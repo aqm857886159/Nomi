@@ -92,15 +92,24 @@ export type UnsavedPromptComposerSession =
   | { mode: 'edit'; editing: LibraryPrompt; title: string; prompt: string; promptType: PromptMediaType }
 
 let unsavedComposerSession: UnsavedPromptComposerSession | null = null
+let unsavedComposerRevision = 0
 
 export function readUnsavedPromptComposerSession(): UnsavedPromptComposerSession | null {
   return unsavedComposerSession
 }
 
-export function writeUnsavedPromptComposerSession(session: UnsavedPromptComposerSession | null): void {
-  unsavedComposerSession = session
+export function readUnsavedPromptComposerRevision(): number {
+  return unsavedComposerRevision
 }
 
-export function clearUnsavedPromptComposerSession(): void {
+export function writeUnsavedPromptComposerSession(session: UnsavedPromptComposerSession | null): number {
+  unsavedComposerSession = session
+  unsavedComposerRevision += 1
+  return unsavedComposerRevision
+}
+
+export function clearUnsavedPromptComposerSession(expectedRevision?: number): void {
+  if (expectedRevision !== undefined && expectedRevision !== unsavedComposerRevision) return
   unsavedComposerSession = null
+  unsavedComposerRevision += 1
 }
