@@ -1,4 +1,4 @@
-import { TIMELINE_RECEIPT_LIMIT, type TimelineReceipt } from '../../../../electron/shared/agentCapabilities/timelineWrite'
+import { TIMELINE_RECEIPT_LIMIT, TIMELINE_RECEIPT_NOTE_MAX_CHARS, type TimelineReceipt } from '../../../../electron/shared/agentCapabilities/timelineWrite'
 import { layerOf, requireClip } from '../kernel/timelineClips'
 import { itemsOf, shotsOf, type Item } from '../kernel/timelineFollow'
 import { clipVisibleFrames, lastEndOf, type Span } from '../kernel/timelineGeometry'
@@ -156,6 +156,38 @@ function missNote(miss: Miss): string {
     : `${id} got ${Math.abs(miss.got)} of the ${Math.abs(miss.asked)} frames ${miss.asked > 0 ? 'longer' : 'shorter'}: ${why}`
 }
 
+function clipNoteText(text: string, maxChars = TIMELINE_RECEIPT_NOTE_MAX_CHARS): string {
+  if (text.length <= maxChars) return text
+  return `${text.slice(0, Math.max(0, maxChars - 1))}…`
+}
+
+function boundedNote(title: string, said: readonly string[]): string[] {
+  if (said.length === 0) return []
+  const prefix = `${title} (${said.length}): `
+  const suffix = '; …'
+  const limit = TIMELINE_RECEIPT_NOTE_MAX_CHARS
+  const kept: string[] = []
+  let used = prefix.length
+  const maxItems = Math.min(5, said.length)
+  for (let index = 0; index < maxItems; index++) {
+    const entry = said[index]!
+    const sep = kept.length > 0 ? '; ' : ''
+    const hasMore = index + 1 < said.length
+    const reserve = hasMore ? suffix.length : 0
+    if (used + sep.length + entry.length + reserve <= limit) {
+      kept.push(entry)
+      used += sep.length + entry.length
+      continue
+    }
+    if (kept.length === 0) {
+      const room = Math.max(1, limit - prefix.length - reserve)
+      kept.push(clipNoteText(entry, room))
+    }
+    return [clipNoteText(`${prefix}${kept.join('; ')}${suffix}`, limit)]
+  }
+  return [clipNoteText(`${prefix}${kept.join('; ')}${said.length > kept.length ? suffix : ''}`, limit)]
+}
+
 /** 说了放第几层、最后不在那一层的：那儿被占着就往外找空的，中间也不留空行。 */
 function rowNotes(after: TimelineState, operations: readonly TimelineOperation[]): string[] {
   const asked = new Map(operations.flatMap((operation): [string, number | undefined][] => operation.kind === 'move' ? [[operation.clipId, operation.layer]]
@@ -165,7 +197,10 @@ function rowNotes(after: TimelineState, operations: readonly TimelineOperation[]
     if (want === undefined || want === layer) return []
     const rows = row.type === 'audio' ? soundRows(after) : want < 0 ? [undefined, ...underRows(after)] : pictureRows(after)
     const holders = (rows[Math.abs(want)]?.clips ?? []).filter((other) => other.startFrame < clip.endFrame && other.endFrame > clip.startFrame)
-    return [`${clip.id} is on layer ${layer}, not ${want}: ${holders.length > 0 ? `${holders.map(({ id, startFrame, endFrame }) => `${id} (${startFrame}-${endFrame})`).join(', ')} ${holders.length > 1 ? 'are' : 'is'} there` : 'no empty layer is kept in between'}`]
+    const holderSummary = holders.length > 2
+      ? `${holders.slice(0, 2).map(({ id, startFrame, endFrame }) => `${id} (${startFrame}-${endFrame})`).join(', ')} +${holders.length - 2} more`
+      : holders.map(({ id, startFrame, endFrame }) => `${id} (${startFrame}-${endFrame})`).join(', ')
+    return [`${clip.id} is on layer ${layer}, not ${want}: ${holders.length > 0 ? `${holderSummary} ${holders.length > 1 ? 'are' : 'is'} there` : 'no empty layer is kept in between'}`]
   }))
 }
 
@@ -225,15 +260,14 @@ export function timelineNotes(
     return item && 'offsetEndFrame' in item && item.offsetEndFrame > 0 ? [`${item.id} ${item.offsetEndFrame} frames`] : []
   })
   const past = soundPastPicture(after)
-  const note = (title: string, said: readonly string[]) => said.length > 0 ? [`${title} (${said.length}): ${said.slice(0, 5).join('; ')}${said.length > 5 ? '; …' : ''}`] : []
   return [
     ...aspect,
-    ...note('Not as asked', [...landed.values()].flatMap((miss) => miss ? [missNote(miss)] : [])),
-    ...note('On another layer', rowNotes(after, operations)),
-    ...note('No room at their own place', crowded),
-    ...note('Removed with their cut', cut.map((item) => `${item.fromClipId}>${item.toClipId} ${item.type}`)),
-    ...note('End of the new source left out, because a replaced clip keeps its length', rest),
-    ...(past.frames > soundPastPicture(before).frames ? [`${past.clipId} now runs ${past.frames} frames past the last picture; the film ends in black for that long`] : []),
+    ...boundedNote('Not as asked', [...landed.values()].flatMap((miss) => miss ? [missNote(miss)] : [])),
+    ...boundedNote('On another layer', rowNotes(after, operations)),
+    ...boundedNote('No room at their own place', crowded),
+    ...boundedNote('Removed with their cut', cut.map((item) => `${item.fromClipId}>${item.toClipId} ${item.type}`)),
+    ...boundedNote('End of the new source left out, because a replaced clip keeps its length', rest),
+    ...(past.frames > soundPastPicture(before).frames ? [clipNoteText(`${past.clipId} now runs ${past.frames} frames past the last picture; the film ends in black for that long`)] : []),
   ]
 }
 
@@ -254,7 +288,7 @@ export function timelineReceipt(
   const unlisted = Object.values(lists).reduce((sum, list) => sum + Math.max(0, list.length - TIMELINE_RECEIPT_LIMIT), 0)
   const notes = [
     ...timelineNotes(before, operations, result, changes, sourceRatios),
-    ...(operations.some(({ kind }) => kind === 'place') ? shotFacts(after, shotIds) : []),
+    ...(operations.some(({ kind }) => kind === 'place') ? shotFacts(after, shotIds).map((entry) => clipNoteText(entry)) : []),
     ...(changes.length === 0 ? [sameAspect ? `Already ${sameAspect.aspectRatio}; nothing on the timeline changed` : 'Nothing on the timeline changed'] : []),
     ...(unlisted > 0 ? [`${unlisted} more clips are not listed here; read_timeline shows all of them`] : []),
   ]

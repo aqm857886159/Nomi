@@ -1277,14 +1277,6 @@
       "count": 3
     }
   },
-  "tests/ux/_mcpJourney.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "tests/ux/_mcpL2Fixture.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2

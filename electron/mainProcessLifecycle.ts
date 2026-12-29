@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import type { MessageBoxOptions, MessageBoxSyncOptions, MoveToApplicationsFolderOptions } from "electron";
 import {
   installCrashHandlers,
   installProcessGoneHandlers,
@@ -5,10 +7,11 @@ import {
   startNativeCrashCapture,
 } from "./crashLog";
 import { installStallMonitor } from "./diagnostics/stallMonitor";
-import { installMainLogger, markStderrAsDiagnosticSurface } from "./logging/logger";
+import { desktopT } from "./desktopStrings";
+import { installMainLogger, logError, markStderrAsDiagnosticSurface } from "./logging/logger";
 import { installParentProcessWatchdog } from "./parentProcessWatchdog";
 import { installProcessStdioErrorGuards } from "./processStdio";
-import { setProductionRunE2eFixturePackagedState } from "./shared/productionRunE2eFixtureGate";
+import { isE2eModeEnabled, setProductionRunE2eFixturePackagedState } from "./shared/productionRunE2eFixtureGate";
 import { exitWithoutConfirmation, registerQuitDrain } from "./quitTeardown";
 import { isMcpStdioLaunch } from "./productionRun/desktopLaunchIntent";
 
@@ -93,4 +96,131 @@ export function installMainProcessLifecycle(
     exit: () => exitWithoutConfirmation("parent-process-exited"),
   });
   registerQuitDrain("parent-process-watchdog", stopParentProcessWatchdog, { required: false, timeoutMs: 100 });
+}
+
+type MacApplicationsApp = {
+  readonly isPackaged: boolean;
+  isInApplicationsFolder?: () => boolean;
+  moveToApplicationsFolder?: (options?: MoveToApplicationsFolderOptions) => boolean;
+};
+
+type MacApplicationsDialog = {
+  showMessageBox: (options: MessageBoxOptions) => Promise<{ response: number }>;
+  showMessageBoxSync: (options: MessageBoxSyncOptions) => number;
+};
+
+type MacApplicationsPromptDependencies = {
+  platform?: NodeJS.Platform;
+  execPath?: string;
+  env?: NodeJS.ProcessEnv;
+  isInteractiveDesktop?: boolean;
+  isDirectoryWritable?: (dirPath: string) => boolean;
+  logMoveError?: (error: unknown) => void;
+};
+
+function mountedVolumeRoot(targetPath: string): string | null {
+  const normalized = targetPath.replaceAll("\\", "/");
+  const match = /^(\/Volumes\/[^/]+)(?:\/|$)/.exec(normalized);
+  return match ? match[1] : null;
+}
+
+function isWritableDirectory(dirPath: string): boolean {
+  try {
+    fs.accessSync(dirPath, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isLaunchedFromMacDiskImage(
+  execPath: string,
+  isWritable: (dirPath: string) => boolean = isWritableDirectory,
+): boolean {
+  const normalized = execPath.replaceAll("\\", "/");
+  // Unsigned macOS apps opened directly from a DMG run under Gatekeeper App Translocation
+  // or directly from a read-only mounted /Volumes/<disk> image (never a writable external drive).
+  if (normalized.includes("/AppTranslocation/")) return true;
+  const volumeRoot = mountedVolumeRoot(normalized);
+  if (!volumeRoot) return false;
+  return !isWritable(volumeRoot);
+}
+
+/**
+ * When a packaged macOS interactive launch runs directly from a DMG or Gatekeeper App Translocation,
+ * offer to move Nomi into /Applications via Electron's native app.moveToApplicationsFolder().
+ * Returns true when Electron accepted the move and is relaunching from /Applications.
+ */
+export async function maybePromptMoveToApplicationsFolder(
+  app: MacApplicationsApp,
+  dialog: MacApplicationsDialog,
+  dependencies: MacApplicationsPromptDependencies = {},
+): Promise<boolean> {
+  const platform = dependencies.platform ?? process.platform;
+  const env = dependencies.env ?? process.env;
+  if (
+    platform !== "darwin"
+    || !app.isPackaged
+    || dependencies.isInteractiveDesktop === false
+    || isE2eModeEnabled(env)
+    || typeof app.isInApplicationsFolder !== "function"
+    || typeof app.moveToApplicationsFolder !== "function"
+    || app.isInApplicationsFolder()
+  ) {
+    return false;
+  }
+  const execPath = dependencies.execPath ?? process.execPath;
+  if (!isLaunchedFromMacDiskImage(execPath, dependencies.isDirectoryWritable)) {
+    return false;
+  }
+  const choice = await dialog.showMessageBox({
+    type: "question",
+    message: desktopT("macInstall.moveTitle"),
+    detail: desktopT("macInstall.moveDetail"),
+    buttons: [desktopT("macInstall.moveAction"), desktopT("macInstall.notNow")],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true,
+  });
+  if (choice.response !== 0) return false;
+  try {
+    return app.moveToApplicationsFolder({
+      conflictHandler: (conflictType) => {
+        if (conflictType === "existsAndRunning") {
+          dialog.showMessageBoxSync({
+            type: "warning",
+            message: desktopT("macInstall.runningTitle"),
+            detail: desktopT("macInstall.runningDetail"),
+            buttons: [desktopT("macInstall.ok")],
+            defaultId: 0,
+            cancelId: 0,
+            noLink: true,
+          });
+          return false;
+        }
+        const replaceChoice = dialog.showMessageBoxSync({
+          type: "question",
+          message: desktopT("macInstall.replaceTitle"),
+          detail: desktopT("macInstall.replaceDetail"),
+          buttons: [desktopT("macInstall.replaceAction"), desktopT("common.cancel")],
+          defaultId: 0,
+          cancelId: 1,
+          noLink: true,
+        });
+        return replaceChoice === 0;
+      },
+    });
+  } catch (error) {
+    (dependencies.logMoveError ?? ((err) => logError("main", "move-to-applications-failed", err)))(error);
+    await dialog.showMessageBox({
+      type: "warning",
+      message: desktopT("macInstall.failedTitle"),
+      detail: desktopT("macInstall.failedDetail"),
+      buttons: [desktopT("macInstall.ok")],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    return false;
+  }
 }

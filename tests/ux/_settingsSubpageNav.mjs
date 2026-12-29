@@ -12,14 +12,6 @@ export async function openOtherWays(win) {
   return page
 }
 
-export async function openBuiltinPlatforms(win) {
-  const ways = await openOtherWays(win)
-  await ways.locator('[data-model-home-action="more-builtin"]').click()
-  const page = win.locator('[data-model-settings-page="moreBuiltin"]')
-  await expect(page).toBeVisible()
-  return page
-}
-
 export async function openLocalConnection(win, vendorKey) {
   const ways = await openOtherWays(win)
   await ways.locator(`[data-local-connection="${vendorKey}"]`).click()
