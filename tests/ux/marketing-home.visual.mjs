@@ -430,6 +430,22 @@ async function auditBlockedMedia(browser) {
   await context.close()
 }
 
+// 模拟安装包的附件响应。中断导航会把页面留在错误页，无法判断下载时安装指引是否仍在。
+async function expectInstallerDownload(page, url, platform) {
+  const filename = path.basename(new URL(url).pathname)
+  await page.route(url, (route) => route.fulfill({
+    contentType: 'application/octet-stream',
+    headers: { 'Content-Disposition': 'attachment; filename="' + filename + '"' },
+    body: 'installer fixture',
+  }), { times: 1 })
+  const requested = page.waitForEvent('download')
+  await page.locator('[data-download-nomi]').first().click()
+  const download = await requested
+  assert(download.url() === url && download.suggestedFilename() === filename,
+    platform + ' click starts the correct installer download')
+  expect(await download.failure()).toBeNull()
+}
+
 async function auditDirectDownloads(browser) {
   const windowsContext = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1280, height: 800 } })
   await windowsContext.addInitScript(() => {
@@ -438,20 +454,13 @@ async function auditDirectDownloads(browser) {
   })
   const windowsPage = await windowsContext.newPage()
   const windowsUrl = 'https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe'
-  let requestedWindowsUrl = ''
-  await windowsPage.route(windowsUrl, (route) => {
-    requestedWindowsUrl = route.request().url()
-    route.abort()
-  })
   await windowsPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
   await windowsPage.waitForFunction((url) => document.querySelector('[data-download-nomi]')?.href === url, windowsUrl)
   assert(
     (await windowsPage.locator('[data-download-nomi]').first().getAttribute('href')) === windowsUrl,
     'Windows download button resolves directly to the x64 installer',
   )
-  await windowsPage.locator('[data-download-nomi]').first().click({ noWaitAfter: true })
-  await windowsPage.waitForTimeout(300)
-  assert(requestedWindowsUrl === windowsUrl, 'clicking Windows download requests the installer directly')
+  await expectInstallerDownload(windowsPage, windowsUrl, 'Windows')
   await windowsContext.close()
 
   // 伪装 Mac 时连 userAgent 一起换：在 Windows 机器上跑时，真实 UA 里的 Windows 会先命中 Windows 分支。
@@ -472,15 +481,9 @@ async function auditDirectDownloads(browser) {
     (await armPage.locator('[data-download-nomi]').first().getAttribute('href')) === armUrl,
     'Apple silicon download button resolves directly to the arm64 installer',
   )
-  let requestedArmUrl = ''
-  await armPage.route(armUrl, (route) => {
-    requestedArmUrl = route.request().url()
-    route.abort()
-  })
-  await armPage.locator('[data-download-nomi]').first().click({ noWaitAfter: true })
-  await armPage.locator('#download-dialog[data-started] [data-mac-install-guide] ol').waitFor({ state: 'visible' })
-  await armPage.waitForTimeout(300)
-  assert(requestedArmUrl === armUrl, 'Apple silicon click starts the installer download while the first-launch steps are on screen')
+  await expectInstallerDownload(armPage, armUrl, 'Apple silicon')
+  await expect(armPage.locator('#download-dialog[data-started] [data-mac-install-guide] ol')).toBeVisible()
+  await armPage.screenshot({ path: path.join(shotsDir, 'home-mac-install-guide.png') })
   await armContext.close()
 
   const ambiguousContext = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1280, height: 800 }, userAgent: macUserAgent })
