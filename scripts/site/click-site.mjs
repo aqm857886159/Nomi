@@ -42,8 +42,8 @@ async function textOnText() {
 }
 push(new URL('/', base), '首页'); for (const p of ['/en/', '/ja/']) push(new URL(p, base), '语言')
 let busy = 0; await new Promise((done) => { const pump = () => { while (busy < 40 && queue.length) { busy++; visit(queue.shift()).finally(() => { busy--; pump() }) } if (!busy && !queue.length) done() }; pump() })
-const bad = [...seen].filter(([, s]) => s !== 200).map(([k, s]) => `${s} ${k}　在 ${from.get(k)}`)
-for (const [p, h, k] of hashes) if (ids.has(p) && !ids.get(p).has(h) && !/^(:~:|资料-)/.test(h)) bad.push(`锚点没有 ${p}#${h}　在 ${k}`)
+const bad = [...seen].filter(([, s]) => s !== 200).map(([k, s]) => `${s} ${k} 在 ${from.get(k)}`)
+for (const [p, h, k] of hashes) if (ids.has(p) && !ids.get(p).has(h) && !/^(:~:|资料-)/.test(h)) bad.push(`锚点没有 ${p}#${h} 在 ${k}`)
 const kinds = new Map(); for (const [k, s] of seen) if (s === 200 && ids.has(k)) { const q = k.split('/').filter(Boolean); const l = ['en', 'ja'].includes(q[0]) ? q.shift() : 'zh'; const id = `${l}/${q[0] ?? ''}/${q.length}`; if (!kinds.has(id)) kinds.set(id, new Set([k])); const L = kinds.get(id), top = [...L].at(-1); if (long.get(k) > long.get(top)) { if (L.size > 1) L.delete(top); L.add(k) } } // 每种挑两张：头一张和最长的那张
 let clicked = 0
 if (!a.includes('--links-only')) {
@@ -57,7 +57,7 @@ if (!a.includes('--links-only')) {
       if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) err.push('页面能左右晃')
       const lap = await p.evaluate(textOnText); if (lap) err.push(`滚动时字压着字：${lap}`)
     } catch (e) { err.push(`打不开 ${e.message.slice(0, 60)}`) }
-    for (const e of new Set(err)) bad.push(`${e}　在 ${k}（宽 ${width}）`); await p.close()
+    for (const e of new Set(err)) bad.push(`${e} 在 ${k}（宽 ${width}）`); await p.close()
   } })); await b.close()
 }
 console.log(`点了 ${seen.size} 个地址、${clicked} 个按钮，${bad.length ? `✖ ${bad.length} 处不对` : '全部能打开'}`); for (const x of bad.slice(0, 25)) console.log('  ' + x)

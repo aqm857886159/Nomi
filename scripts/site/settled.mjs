@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 新版换上线后要一会儿才铺到各处，铺到一半就去点会误报。这里等到线上真的都是这一版：
 // 随手抽 40 页和本地这一版逐页比，连着四轮都一样才算铺好。最多等 5 分钟，等不到退出码 1。
-// node scripts/site/settled.mjs [网址，默认线上] [--once]
+// 页面清单从标准输入来：(cd marketing && find . -name '*.html' ! -name 404.html) | node scripts/site/settled.mjs [网址，默认线上] [--once]
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -15,7 +15,7 @@ export async function same(base, root, files) {
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const a = process.argv.slice(2), base = a.find((x) => /^https?:/.test(x)) ?? 'https://nomiaqm.com', root = path.join(import.meta.dirname, '../../marketing')
-  const all = fs.readdirSync(root, { recursive: true }).filter((f) => f.endsWith('.html') && !/(^|\/)404\.html$/.test(f)), start = Date.now(); let ok = 0, bad = []
+  const all = fs.readFileSync(0, 'utf8').split('\n').map((f) => f.replace(/^\.\//, '')).filter(Boolean), start = Date.now(); let ok = 0, bad = []
   while (ok < 4 && Date.now() - start < 300_000) { bad = await same(base, root, [...all].sort(() => Math.random() - 0.5).slice(0, 40)); ok = bad.length ? 0 : ok + 1; if (a.includes('--once')) break; if (ok < 4) await new Promise((r) => setTimeout(r, 5000)) }
   console.log(bad.length ? `✖ 还有 ${bad.length} 页不是这一版：${bad.slice(0, 4).join('、')}` : `线上都是这一版了（等了 ${Math.round((Date.now() - start) / 1000)} 秒）`); process.exit(bad.length ? 1 : 0)
 }

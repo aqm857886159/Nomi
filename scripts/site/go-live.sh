@@ -19,6 +19,6 @@ node scripts/site/click-site.mjs "$P" || { echo "✖ 预览里就有打不开的
 [ "$1" = 只试 ] && { echo "只试：预览全过，线上没动"; exit 0; }
 OLD=$($W deployments status --name nomi --config $C 2>/dev/null | grep -oE '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}' | head -1)
 $W versions deploy "$V@100%" --name nomi --config $C -y > "$L/换" 2>&1 || { echo "✖ 没换成，线上还是旧的"; tail -5 "$L/换"; exit 1; }
-node scripts/site/settled.mjs || echo "五分钟了还没铺齐，照样点一遍，由它定"
+(cd marketing && find . -name '*.html' ! -name 404.html) | node scripts/site/settled.mjs || echo "五分钟了还没铺齐，照样点一遍，由它定"
 node scripts/site/click-site.mjs || { echo "✖ 线上不对，退回 $OLD"; $W rollback "$OLD" --name nomi --config $C --message "线上点不通，退回" 2>&1 | tail -2; exit 1; }
 echo "✅ 已上线 $V（上一版 $OLD）"; node scripts/site/indexnow-notify.mjs --send 2>&1 | tail -1
