@@ -30,6 +30,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //   node tests/ux/windows-freeze-sweep.walk.mjs --label rc-0.22.1
 // 产出：tests/ux/shots/windows-freeze-sweep/<label>/report.json + 截图（自己 Read 亲眼看）
 import fs from 'node:fs'
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import os from 'node:os'
@@ -95,6 +96,8 @@ const { app, win: firstWin, mainLogTail } = await launchNomiApp({
   settleMs: 0,
   foreground: FOREGROUND,
   env: {
+    // 和 telemetry-consent 走查一样明确只记本机。省略这两项，正式包会取内置的接收端。
+    NOMI_INTAKE_ENDPOINT: '', NOMI_INTAKE_TOKEN: '',
     NOMI_DISABLE_AUTO_UPDATE: '1', NOMI_TEST_NETWORK_GUARD: '1', NOMI_WALK_NET_LOG: path.join(outDir, 'guard.jsonl'),
     NOMI_WALK_ALLOW_ORIGINS: '', NOMI_TEST_NETWORK_FIXTURE_ORIGINS: '', NOMI_TEST_NETWORK_REDIRECTS: '',
     NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: fixture.origin,
@@ -114,15 +117,34 @@ const proof = (name, value) => fs.writeFileSync(path.join(outDir, name + '.json'
 const focusPairs = []
 let confirmedHolds = 0
 let holderError = ''
+const evidence = { roster: [], telemetry: [] }
+async function localTelemetry(page) {
+  const counters = await page.evaluate(async () => {
+    const { endpointConfigured, sentCount, failedCount } = await window.nomiDesktop.settings.telemetry.summary()
+    return { endpointConfigured, sentCount, failedCount }
+  })
+  evidence.telemetry.push(counters)
+  assert.deepEqual(counters, { endpointConfigured: false, sentCount: 0, failedCount: 0 })
+}
+const token = value => {
+  assert(typeof value === 'string' && value.length > 0)
+  return createHash('sha256').update(value).digest('hex')
+}
+function projectToken() {
+  const url = new URL(win.url())
+  return token(url.searchParams.get('projectId') ?? new URLSearchParams(url.hash.split('?')[1] ?? '').get('projectId'))
+}
 const timeline = []
 const steps = []
 try {
   const identity = await app.evaluate(({ app }) => ({
-    packaged: app.isPackaged, version: app.getVersion(), exe: process.execPath,
+    pid: process.pid, packaged: app.isPackaged, version: app.getVersion(), exe: process.execPath,
     guard: process.env.NOMI_TEST_NETWORK_GUARD, e2e: process.env.NOMI_E2E, user: app.getPath('userData'),
     gpu: app.getGPUFeatureStatus(), electron: process.versions.electron,
   }))
   assert.equal(identity.packaged, true)
+  assert.equal(identity.pid, app.process().pid)
+  await localTelemetry(firstWin)
   assert.equal(identity.version, '0.25.1')
   assert.equal(identity.guard, '1')
   assert.equal(identity.e2e, '1')
@@ -283,19 +305,28 @@ try {
   if (held) startHandleHolder(projectsDir)
   const box = await win.locator(CANVAS_STAGE_SELECTOR).first().boundingBox()
   let landed = 0
-  const localAssets = () => win.evaluate(() => window.__nomiCanvasStore.getState().nodes
-    .filter(n => /^nomi-local:/.test(String(n.result?.url)) && n.meta?.uploadStatus !== 'uploading')
-    .map(n => [n.id, n.result.url]).sort(([a], [b]) => a.localeCompare(b)))
+  const localAssets = async () => {
+    const rows = await win.evaluate(() => window.__nomiCanvasStore.getState().nodes
+      .filter(n => /^nomi-local:/.test(String(n.result?.url)) && n.meta?.uploadStatus !== 'uploading')
+      .map(n => [n.id, n.result.url, n.kind]).sort(([a], [b]) => a.localeCompare(b)))
+    evidence.roster.push({
+      step: steps.length + 1, project: projectToken(),
+      assets: rows.map(([id, url, kind]) => [token(id), token(url), kind]),
+    })
+    return rows.map(([id, url]) => [id, url])
+  }
   let originalAssets, allAssets
   await step('拖入 4 张图（逐张 1.2s）', async () => {
     for (let index = 0; index < 4; index += 1) { await dropFile(images[index], { x: Math.round(box.x + 140 + index * 160), y: Math.round(box.y + 180) }); await win.waitForTimeout(1200) }
     await waitLanded(landed += 4)
+    await localAssets()
   }, 3000)
   await step('工具栏「导入文件」选 2 张', async () => {
     const chooser = win.waitForEvent('filechooser', { timeout: stationTimeout({ operations: 1 }) })
     await win.getByRole('button', { name: '导入文件' }).first().click()
     await (await chooser).setFiles([images[4], images[5]])
     await waitLanded(landed += 2)
+    await localAssets()
   }, 3000)
   await step('复制图片 → Ctrl+V 粘贴', async () => {
     const blank = await findCanvasBlankPoint(win)
@@ -305,6 +336,7 @@ try {
     await app.evaluate(({ clipboard, nativeImage }, file) => clipboard.writeImage(nativeImage.createFromPath(file)), images[6])
     await win.keyboard.press('Control+V')
     await waitLanded(landed += 1)
+    await localAssets()
   }, 3000)
   await step('拖入 2 段视频', async () => {
     for (let index = 0; index < videos.length; index += 1) { await dropFile(videos[index], { x: Math.round(box.x + 160 + index * 170), y: Math.round(box.y + 360) }); await win.waitForTimeout(1500) }
@@ -352,6 +384,7 @@ try {
       await new Promise((resolve) => setTimeout(resolve, 300))
     }
     assert.equal(await win.evaluate(id => window.__nomiCanvasStore?.getState().nodes.find(n => n.id === id)?.status, generatedId), 'success')
+    evidence.generated = token(generatedId)
     allAssets = await localAssets()
     assert.equal(allAssets.length, 10)
     assert.deepEqual(allAssets.filter(([id]) => id !== generatedId), originalAssets)
@@ -416,6 +449,8 @@ try {
     await backToLibrary(win, { label: '回库', timeout: stationTimeout({ operations: 2 }) })
     await newProjectEntry(win).click({ timeout: stationTimeout({ operations: 2 }) })
     await win.getByRole('button', { name: '生成', exact: true }).first().waitFor({ timeout: stationTimeout({ operations: 2 }) })
+    evidence.second = projectToken()
+    assert.notEqual(evidence.second, evidence.roster[0].project)
     await backToLibrary(win, { label: '切回第一个之前回库', timeout: stationTimeout({ operations: 2 }) })
     await win.locator('[data-project-card]').nth(1).click({ timeout: stationTimeout({ operations: 2 }) })
     await win.getByRole('button', { name: '生成', exact: true }).first().click({ timeout: stationTimeout({ operations: 2 }) })
@@ -423,6 +458,7 @@ try {
     await waitLanded(10)
     assert.deepEqual(await localAssets(), allAssets)
   }, 3000)
+  await localTelemetry(win)
 } finally {
   sampling = false
   await sampler
@@ -431,7 +467,7 @@ try {
     holder.kill()
     await stopped
   }
-  proof('observers', { held, confirmedHolds, holderError, focusPairs, timeline, jobs: fixture.jobs.length })
+  proof('observers', { ...evidence, held, confirmedHolds, holderError, focusPairs, timeline, jobs: fixture.jobs.length })
   // 占用结束后项目目录里不许残留锁：它会被同步盘带到另一台电脑，挡住那边保存。
   assert(fs.existsSync(projectsDir))
   const leftoverLocks = []
@@ -452,7 +488,7 @@ try {
   assert.deepEqual(posts, [{ recorded: true, jobId: fixture.jobs[0].id, url: '/jobs' }])
   assert(fixture.jobs[0].queries > 0 && fixture.jobs[0].done)
   const guards = fs.readFileSync(path.join(outDir, 'guard.jsonl'), 'utf8').trim().split(/\r?\n/).map(JSON.parse)
-  assert(guards.some(e => e.kind === 'guard-loaded' && e.processType === 'browser'
+  assert(guards.some(e => e.kind === 'guard-loaded' && e.processType === 'browser' && e.pid === app.process().pid
     && ['http','https','socket','fetch','chromium'].every(k => e.layers.includes(k))))
   assert(guards.every(e => e.kind === 'guard-loaded'))
   assert.equal(pageErrors.length, 0)
