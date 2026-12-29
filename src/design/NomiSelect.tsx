@@ -349,7 +349,7 @@ export function NomiSelect({
           </React.Fragment>
         )
       }),
-    [visibleOptions, value, hasRichRows, searchable, onChipChange, t],
+    [visibleOptions, value, hasRichRows, searchable, onChipChange, t, chipsOpenRow],
   )
 
   // 只画图标：选中项真有图标才收（没有就照旧画字，不出空触发器）。只剩图标时连下拉小箭头一起收（和提示词工具那排纯图标钮同一个样子，
