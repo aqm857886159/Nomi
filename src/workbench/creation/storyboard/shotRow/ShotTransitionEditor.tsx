@@ -23,9 +23,10 @@ export function ShotHeadingBar({
 }): JSX.Element | null {
   const { t } = useTranslation()
   const title = shot.title?.trim() ?? ''
-  if (!title && !display.isDowngraded) return null
+  const noFramesAccepted = display.capability.maxFrames === 0 && display.totalCount > 0
+  if (!title && !display.isDowngraded && !noFramesAccepted) return null
   const countTooltip = display.capability.maxFrames !== null
-    ? display.isDowngraded
+    ? (display.isDowngraded || noFramesAccepted)
       ? t('storyboardEditor.frames.countDowngradedTooltip', {
         count: display.totalCount,
         max: display.capability.maxFrames,
@@ -43,23 +44,25 @@ export function ShotHeadingBar({
           {title}
         </span>
       ) : null}
-      {display.capability.maxFrames !== null ? (
+      {display.capability.maxFrames !== null && (display.capability.maxFrames > 0 || noFramesAccepted) ? (
         <span
           data-storyboard-frame-count={shot.index}
           title={countTooltip}
           className={cn(
             'shrink-0 text-micro tabular-nums',
-            display.isDowngraded
+            (display.isDowngraded || noFramesAccepted)
               ? 'rounded-nomi-sm border border-nomi-line bg-nomi-ink-05 px-1.5 py-0.5 font-medium text-nomi-ink'
               : 'text-nomi-ink-40',
           )}
         >
-          {display.isDowngraded
-            ? t('storyboardEditor.frames.countDowngraded', {
-              sent: display.includedCount,
-              total: display.totalCount,
-            })
-            : `${display.totalCount} / ${display.capability.maxFrames}`}
+          {noFramesAccepted
+            ? t('storyboardEditor.frames.badgeExcluded')
+            : display.isDowngraded
+              ? t('storyboardEditor.frames.countDowngraded', {
+                sent: display.includedCount,
+                total: display.totalCount,
+              })
+              : `${display.totalCount} / ${display.capability.maxFrames}`}
         </span>
       ) : display.totalCount > 0 ? (
         <span

@@ -33,6 +33,8 @@ type Props = {
   shot: PlanShot
   /** 这一行真会用的档位：行上写的，没写就是画布那张节点上已经选好的（`shotModelChoice`）。 */
   variantId?: string | undefined
+  /** 由唯一主人 `resolveShotArchetypeMode`（`modeForInputs`）算出的当前生效模式，驱动方式格显示与参数面板。 */
+  effectiveModeId?: string | undefined
   modelOptions?: ModelOption[] | undefined
   /** 这一行**生效**的画幅（行覆盖 ?? 整片默认）——参数面板里比例那一组显示它。 */
   aspect: string
@@ -64,7 +66,7 @@ type Props = {
 const modelKindOf = (shot: PlanShot): 'image' | 'video' => (shotTypeOf(shot) === 'image' ? 'image' : 'video')
 
 export default function ShotComposerBar({
-  shot, variantId, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, generateDisabled = false, generateDisabledReason, statusTag, changePair,
+  shot, variantId, effectiveModeId, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, generateDisabled = false, generateDisabledReason, statusTag, changePair,
 }: Props): JSX.Element {
   const { t } = useTranslation()
   const labelCost = useStoryboardRowCost(shotPriceKey(shot))
@@ -82,10 +84,10 @@ export default function ShotComposerBar({
   const target = React.useMemo(() => ({
     modelKey: shot.modelKey,
     modelVendor: shot.modelVendor,
-    modeId: shot.modeId,
+    modeId: effectiveModeId ?? shot.modeId,
     variantId,
     params: { ...(shot.params ?? {}), ...(aspect ? { aspect_ratio: aspect } : {}), ...(isImageShot ? {} : { duration: shot.durationSec }) },
-  }), [shot.modelKey, shot.modelVendor, shot.modeId, variantId, shot.params, aspect, isImageShot, shot.durationSec])
+  }), [shot.modelKey, shot.modelVendor, effectiveModeId, shot.modeId, variantId, shot.params, aspect, isImageShot, shot.durationSec])
   const stayControl = React.useMemo((): DynamicModelControl[] => {
     if (!isImageShot) return []
     const seconds = [...new Set([3, ...DURATION_OPTIONS_SEC, duration])].sort((a, b) => a - b)

@@ -369,9 +369,9 @@ export function deriveStoryboardRowRuntimes(input: {
     const options = shot.shotKind === 'image' ? imageModelOptions : videoModelOptions
     const node = findShotNode(nodes, designId, shot)
     const choice = shotModelChoice(shot, node)
-    // 与模型框回显、执行落地同一个判定口：记了 vendor 按 (key, vendor)；没记按 pickImplicitVendorMatch。
+    // 与模型框回显、报价和执行落地同一个判定口（modeForInputs 单一主人）。
     const modelOption = findModelOptionByIdentifier(options, choice.modelKey, choice.modelVendor, peekVendorPreferenceOrder())
-    const mode = resolveShotArchetypeMode(modelOption, choice)?.mode ?? null
+    const mode = resolveShotArchetypeMode(modelOption, { ...shot, ...choice })?.mode ?? null
     return { shot, mode, exec: deriveShotRowExec({ plan, shot, designId, nodes, mode }) }
   })
 }

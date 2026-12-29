@@ -11,6 +11,7 @@ import type { AgentModelEntry } from '../../../generationCanvas/agent/availableM
 import { storedModelName } from '../../../generationCanvas/nodes/storedModelName'
 import { shotFrameClientId, renderShotNodePrompt, renderShotKeyframePrompt, effectiveShotDurationSec, stableShotId, type PlanAnchor, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import { frameImagePlanFromSource, hasOpeningGeneratedFrame, openingGeneratedFramePlan, shotFrameById } from '../../../../../electron/shared/storyboard/shotFrames'
+import { resolveShotModeFromInputs } from '../../../../../electron/shared/storyboard/shotFrameResolver'
 import { shotReferenceMetaPatch } from '../shotRow/shotReferenceSlots'
 import { buildAnchorSheetPrompt, compileShotOutbound, type CompileShotOutboundOptions, type CompileShotOutboundPart } from '../../../generationCanvas/agent/storyboardPromptCompiler'
 import { ANCHOR_META_KEYS } from '../../../../../electron/shared/canvas/anchorBible'
@@ -83,7 +84,7 @@ export function projectShotNode(
   const meta: Record<string, unknown> = { ...(node.meta || {}) }
   const { modelKey: rowModelKey, modelVendor: rowModelVendor, modeId: chosenModeId, variantId: rowVariantId } =
     part === 'shot' ? shotModelChoice(shot, node) : modelChoiceOnNode(framePlan ?? {}, node)
-  const rowModeId = part === 'shot' ? chosenModeId : mode?.id ?? chosenModeId
+  const rowModeId = part === 'shot' ? (chosenModeId ?? mode?.id) : (mode?.id ?? chosenModeId)
   const rowParams = part === 'shot'
     ? resolveShotParams(plan, shot)
     : typeof part === 'object'
@@ -147,7 +148,7 @@ export function projectShotOntoNodeByPlanMode(
   }
   const entries = buildModelEntryIndex(buildAgentModelEntries(shot.modelKey ? [{ value: shot.modelKey, label: shot.modelKey, vendor: shot.modelVendor, kind: shot.shotKind ?? 'video' }] : []))
   const profile = resolveModelArchetype({ modelKey: shot.modelKey ?? '', vendorKey: shot.modelVendor }, { variant: { variantId: shot.variantId, modelId: shot.modelKey } })
-  const mode = profile?.modes.find(candidate => candidate.id === (shot.modeId ?? profile.defaultModeId)) ?? null
+  const mode = resolveShotModeFromInputs(profile, shot).mode
   return projectShotNode(plan, shot, node, 'shot', entries, mode, { archetype: profile, ...outboundOptions })
 }
 

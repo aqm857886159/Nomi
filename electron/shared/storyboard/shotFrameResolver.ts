@@ -1,5 +1,7 @@
 import { resolveModelArchetype } from '../modelArchetypes'
-import type { ArchetypeMode, ModelArchetype } from '../modelArchetypes/types'
+import { SLOT_ACCEPTS } from '../modelArchetypes/anchorPolicy'
+import { modeForInputs, type ModeInput } from '../modelArchetypes/modeForInputs'
+import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetype } from '../modelArchetypes/types'
 import type { ShotFrame, ShotFrameFields } from './shotFrames'
 
 /**
@@ -72,6 +74,7 @@ function isOrderedKeyframeSlot(slot: ArchetypeMode['slots'][number]): boolean {
 export function resolveTemporalFrameCapability(
   archetype: ModelArchetype | null | undefined,
   activeMode?: ArchetypeMode | null,
+  options?: { restrictToActiveMode?: boolean },
 ): TemporalFrameCapability {
   if (!archetype) {
     const hasNamed = Boolean(
@@ -87,8 +90,9 @@ export function resolveTemporalFrameCapability(
     }
   }
 
-  const modes = archetype.modes
-  const allowsTextOnly = modes.some((mode) => mode.slots.length === 0)
+  const restricted = Boolean(options?.restrictToActiveMode && activeMode)
+  const modes = restricted && activeMode ? [activeMode] : archetype.modes
+  const allowsTextOnly = !restricted && archetype.modes.some((mode) => mode.slots.length === 0)
 
   // 1. 有序多帧（如 2–20 带段间过渡的 mf_images，或 1–10 有序关键帧）
   for (const mode of modes) {
@@ -169,7 +173,22 @@ export function resolveTemporalFrameCapability(
     }
   }
 
-  // 4. 无时间关键帧能力（仅文生或仅普通参考图）
+  // 3.5 明确限定在某个参考图模式（如全能参考 omni）时，允许按 image_ref 上限接收画面
+  if (restricted && activeMode) {
+    const imageRefSlot = activeMode.slots.find((slot) => slot.kind === 'image_ref')
+    if (imageRefSlot) {
+      return {
+        semantics: 'ordered',
+        minFrames: imageRefSlot.min,
+        maxFrames: typeof imageRefSlot.max === 'number' && Number.isFinite(imageRefSlot.max) ? imageRefSlot.max : null,
+        supportsTransitions: false,
+        frameModeId: activeMode.id,
+        hasNamedEndpointSlots: false,
+      }
+    }
+  }
+
+  // 4. 无时间关键帧能力（仅文生或仅非图参考）
   return {
     semantics: 'none',
     minFrames: 0,
@@ -249,7 +268,7 @@ export function resolveShotFrameDisplay(
     totalCount,
     includedCount: includedList.length,
     isAtCapacity: maxFrames !== null && totalCount >= maxFrames,
-    isDowngraded: maxFrames !== null && totalCount > maxFrames,
+    isDowngraded: maxFrames !== null && maxFrames > 0 && totalCount > maxFrames,
     canChangePair: capability.semantics === 'endpoints' && totalCount > 2,
     supportsTransitions,
     includedIds,
@@ -257,15 +276,102 @@ export function resolveShotFrameDisplay(
   }
 }
 
+export type ShotModeResolutionInput = Pick<ShotFrameFields, 'shotKind' | 'frames' | 'endpointChoice'> & {
+  modelKey?: string
+  modelVendor?: string
+  modeId?: string
+  variantId?: string
+  referenceBindings?: Readonly<Record<string, readonly { url?: string }[] | undefined>>
+}
+
+/**
+ * 把一镜「这次会发出去的输入」（行上参考绑定 + 这次包含的时间关键帧，含待出图但这次会先出的帧）
+ * 折成唯一主人 `modeForInputs` 的入参。
+ */
+export function shotInputsForMode(
+  archetype: ModelArchetype,
+  shot: ShotModeResolutionInput,
+  frameDisplay?: ResolvedShotFrameDisplay,
+): ModeInput[] {
+  const inputs: ModeInput[] = []
+  for (const [slotKey, list] of Object.entries(shot.referenceBindings ?? {})) {
+    if (!Array.isArray(list)) continue
+    const kind = slotKey as ArchetypeReferenceSlotKind
+    const asset = SLOT_ACCEPTS[kind]?.[0]
+    if (!asset) continue
+    for (const binding of list) {
+      if (binding && typeof binding.url === 'string' && binding.url.trim()) {
+        inputs.push({ slots: [kind], asset })
+      }
+    }
+  }
+  if (shot.shotKind !== 'image' && shot.frames && shot.frames.length > 0) {
+    const display = frameDisplay ?? resolveShotFrameDisplay(shot, resolveTemporalFrameCapability(archetype))
+    const { hasNamedEndpointSlots, semantics } = display.capability
+    for (const item of display.items) {
+      if (!item.included) continue
+      if (hasNamedEndpointSlots) {
+        inputs.push({
+          slots: item.badge === 'last' ? ['last_frame', 'image_ref'] : ['first_frame', 'image_ref'],
+          asset: 'image',
+        })
+      } else if (semantics === 'endpoints' || semantics === 'first') {
+        inputs.push({ slots: ['image_ref', 'first_frame', 'last_frame'], asset: 'image' })
+      } else {
+        inputs.push({ slots: ['image_ref'], asset: 'image' })
+      }
+    }
+  }
+  return inputs
+}
+
+/**
+ * 分镜行「当前生效模式 + 画面参与集合」的唯一主人：
+ * - 用户明确选过模式（`shot.modeId` 在档案中存在）：听用户的；画面按该模式槽位能力判定，收不下的标「这次不发」。
+ * - 用户未选过模式：按「这次会发的画面 + 行上参考」走 `modeForInputs` 现算（未出图但本次会先出的帧也计入）。
+ * 行显示模式、报价问价单、落画布与出站编译全部消费同一结果，不再各算各的。
+ */
+export function resolveShotModeFromInputs(
+  archetype: ModelArchetype | null | undefined,
+  shot: ShotModeResolutionInput,
+): { mode: ArchetypeMode | null; frameDisplay: ResolvedShotFrameDisplay } {
+  if (!archetype) {
+    return {
+      mode: null,
+      frameDisplay: resolveShotFrameDisplay(shot, resolveTemporalFrameCapability(null)),
+    }
+  }
+  const hasFrames = shot.shotKind !== 'image' && Boolean(shot.frames && shot.frames.length > 0)
+  const explicitMode = shot.modeId
+    ? archetype.modes.find((candidate) => candidate.id === shot.modeId) ?? null
+    : null
+  if (explicitMode) {
+    const capability = hasFrames
+      ? resolveTemporalFrameCapability(archetype, explicitMode, { restrictToActiveMode: true })
+      : resolveTemporalFrameCapability(archetype, explicitMode)
+    return {
+      mode: explicitMode,
+      frameDisplay: resolveShotFrameDisplay(shot, capability),
+    }
+  }
+
+  const modelCapability = resolveTemporalFrameCapability(archetype)
+  const modelDisplay = resolveShotFrameDisplay(shot, modelCapability)
+  const inputs = shotInputsForMode(archetype, shot, modelDisplay)
+  const mode = modeForInputs(archetype, inputs, null).mode
+  const effectiveCapability = hasFrames
+    ? resolveTemporalFrameCapability(archetype, mode, { restrictToActiveMode: true })
+    : modelCapability
+  return {
+    mode,
+    frameDisplay: resolveShotFrameDisplay(shot, effectiveCapability),
+  }
+}
+
 /** 一步解析镜头在当前模型下的画面展示与参与集合（出站、落画布、报价与 UI 共用）。 */
 export function resolveShotFramesForModel(
-  shot: Pick<ShotFrameFields, 'shotKind' | 'frames' | 'endpointChoice'> & {
-    modelKey?: string
-    modelVendor?: string
-    modeId?: string
-    variantId?: string
-  },
-  options?: { archetype?: ModelArchetype | null; mode?: ArchetypeMode | null },
+  shot: ShotModeResolutionInput,
+  options?: { archetype?: ModelArchetype | null; mode?: ArchetypeMode | null; restrictToActiveMode?: boolean },
 ): ResolvedShotFrameDisplay {
   const archetype = options?.archetype !== undefined
     ? options.archetype
@@ -275,7 +381,13 @@ export function resolveShotFramesForModel(
         { variant: { variantId: shot.variantId, modelId: shot.modelKey } },
       )
       : null
-  const capability = resolveTemporalFrameCapability(archetype, options?.mode)
+  const activeMode = options?.mode
+    ?? (shot.modeId && archetype ? archetype.modes.find((candidate) => candidate.id === shot.modeId) ?? null : null)
+  const hasFrames = shot.shotKind !== 'image' && Boolean(shot.frames && shot.frames.length > 0)
+  const restrictToActiveMode = Boolean(
+    activeMode && hasFrames && (options?.restrictToActiveMode || (shot.modeId && activeMode.id === shot.modeId)),
+  )
+  const capability = resolveTemporalFrameCapability(archetype, activeMode, { restrictToActiveMode })
   return resolveShotFrameDisplay(shot, capability)
 }
 

@@ -16,7 +16,11 @@ import {
   type FrameImagePlan,
 } from '../../../../../electron/shared/storyboard/shotFrames'
 import { visualAnchorKindOfPlan } from '../../../../../electron/shared/visualAnchorKind'
-import { resolveShotFramesForModel } from '../../../../../electron/shared/storyboard/shotFrameResolver'
+import {
+  resolveShotFramesForModel,
+  resolveShotModeFromInputs,
+  type ResolvedShotFrameDisplay,
+} from '../../../../../electron/shared/storyboard/shotFrameResolver'
 import { slotAsArray } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import { firstFrameEdgeSlot } from '../../../generationCanvas/runner/referenceSlots'
 import { bindingsOf, type ReferenceBindingMap } from './shotReferenceSlots'
@@ -27,23 +31,31 @@ import { bindingsOf, type ReferenceBindingMap } from './shotReferenceSlots'
  * 只读投影——档案是另一个真相源（P4 通用第一：按 slot 声明渲染，不为具体模型写 if）。
  */
 
-/** 解析该镜当前生效的档案 mode，按这一镜的档位收窄（modeId 缺省 → 档案默认 mode；档位缺省 → 默认档）。无模型/无档案 → null。 */
+/**
+ * 解析该镜当前生效的档案 mode 与画面参与集合（单一主人：`resolveShotModeFromInputs` → `modeForInputs`）：
+ * - 用户明确选过 `modeId`：听用户的，画面按该模式能力标「这次不发」；
+ * - 未选过 `modeId`：按这一镜这次会发的画面（含待出图）与行上参考现算，行显示、报价、真发共用同一结果。
+ */
 export function resolveShotArchetypeMode(
   modelOption: ModelOption | null | undefined,
-  { modeId, variantId }: Readonly<Pick<PlanModelChoice, 'modeId' | 'variantId'>>,
-): { archetype: ModelArchetype; mode: ArchetypeMode } | null {
+  shot: Readonly<Pick<PlanModelChoice, 'modeId' | 'variantId'>>
+    & Partial<Pick<PlanShot, 'shotKind' | 'frames' | 'endpointChoice' | 'modelKey' | 'modelVendor' | 'referenceBindings'>>,
+): { archetype: ModelArchetype; mode: ArchetypeMode; frameDisplay: ResolvedShotFrameDisplay } | null {
   if (!modelOption) return null
   const archetype = resolveModelArchetype({
     modelKey: modelOption.modelKey || modelOption.value,
     modelAlias: modelOption.modelAlias,
     vendorKey: modelOption.vendor,
     meta: modelOption.meta,
-  }, { variant: { variantId, modelId: modelOption.modelKey || modelOption.value } })
+  }, { variant: { variantId: shot.variantId, modelId: modelOption.modelKey || modelOption.value } })
   if (!archetype) return null
-  const modes = archetype.modes
-  const mode = modes.find((m) => m.id === modeId) ?? modes.find((m) => m.id === archetype.defaultModeId) ?? modes[0]
+  const { mode, frameDisplay } = resolveShotModeFromInputs(archetype, {
+    ...shot,
+    modelKey: shot.modelKey ?? modelOption.modelKey ?? modelOption.value,
+    modelVendor: shot.modelVendor ?? modelOption.vendor,
+  })
   if (!mode) return null
-  return { archetype, mode }
+  return { archetype, mode, frameDisplay }
 }
 
 export function keyframePromptId(shotKey: string): string {

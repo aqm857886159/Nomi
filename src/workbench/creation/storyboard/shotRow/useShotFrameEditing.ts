@@ -13,7 +13,7 @@ import {
   shotFrameById,
 } from '../../../../../electron/shared/storyboard/shotFrames'
 import type { ShotFrameExecState } from '../exec/storyboardRowStatus'
-import { resolveShotFrameDisplay, resolveTemporalFrameCapability } from '../../../../../electron/shared/storyboard/shotFrameResolver'
+import { resolveShotFrameDisplay, resolveTemporalFrameCapability, type ResolvedShotFrameDisplay } from '../../../../../electron/shared/storyboard/shotFrameResolver'
 
 /**
  * 分镜行多画面交互状态机：管理「当前编辑的是视频还是某张画面」、「更换首尾」选两张、
@@ -24,13 +24,14 @@ export function useShotFrameEditing(input: {
   isImageShot: boolean
   archetype: ModelArchetype | null
   mode: ArchetypeMode | null
+  frameDisplay?: ResolvedShotFrameDisplay
   modelOption: ModelOption | null | undefined
   frameImageUrls?: Readonly<Record<string, string>>
   frameStates?: Readonly<Record<string, ShotFrameExecState>>
   keyframeResultUrl?: string
   onUpdate: (edit: PlanShotEdit) => PlanShot | null
 }) {
-  const { shot, isImageShot, archetype, mode, modelOption, frameImageUrls, frameStates, keyframeResultUrl, onUpdate } = input
+  const { shot, isImageShot, archetype, mode, frameDisplay: resolvedFrameDisplay, modelOption, frameImageUrls, frameStates, keyframeResultUrl, onUpdate } = input
 
   const [activeTarget, setActiveTarget] = React.useState<{ kind: 'video' } | { kind: 'frame'; frameId: string }>({ kind: 'video' })
   const [pickingPair, setPickingPair] = React.useState<string[] | null>(null)
@@ -42,12 +43,12 @@ export function useShotFrameEditing(input: {
   const activeFrameIndex = activeFrame ? (shot.frames ?? []).findIndex((candidate) => candidate.id === activeFrame.id) : -1
 
   const temporalCapability = React.useMemo(
-    () => resolveTemporalFrameCapability(archetype, mode),
-    [archetype, mode],
+    () => resolvedFrameDisplay?.capability ?? resolveTemporalFrameCapability(archetype, mode),
+    [resolvedFrameDisplay?.capability, archetype, mode],
   )
   const frameDisplay = React.useMemo(
-    () => resolveShotFrameDisplay(shot, temporalCapability),
-    [shot, temporalCapability],
+    () => resolvedFrameDisplay ?? resolveShotFrameDisplay(shot, temporalCapability),
+    [resolvedFrameDisplay, shot, temporalCapability],
   )
   const mergedFrameImageUrls = React.useMemo(() => {
     const base: Record<string, string> = { ...(frameImageUrls ?? {}) }
@@ -112,10 +113,11 @@ export function useShotFrameEditing(input: {
   const addFrame = (): void => {
     if (frameDisplay.isAtCapacity) return
     let createdId: string | null = null
+    const clearTextOnlyMode = Boolean(mode && mode.slots.length === 0 && (shot.frames?.length ?? 0) === 0 && shot.modeId)
     onUpdate((latest) => {
       const appended = appendEmptyGeneratedFrame(latest)
       createdId = appended.frameId
-      return appended.patch
+      return clearTextOnlyMode ? { ...appended.patch, modeId: undefined } : appended.patch
     })
     if (createdId) {
       setPickingPair(null)

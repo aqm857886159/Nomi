@@ -6,6 +6,7 @@ import { ICON_TIERS } from '../../../../design'
 import type { ModelOption } from '../../../../config/models'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
+import { resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
 import { modeForInputs, type ModeInput } from '../../../../../electron/shared/modelArchetypes/modeForInputs'
 import { SLOT_ACCEPTS } from '../../../../../electron/shared/modelArchetypes/anchorPolicy'
 import type { ArchetypeReferenceSlotKind } from '../../../../../electron/shared/modelArchetypes/types'
@@ -26,7 +27,7 @@ import { hasUsableResult } from '../../../generationCanvas/runner/generationScop
 import ShotReferenceStrip from './ShotReferenceStrip'
 import type { FrameMediaBox } from './shotFrameGeometry'
 import ShotFrameEditorBar, { type PreviousShotTailSource } from './ShotFrameEditorBar'
-import { framePromptId, resolveShotArchetypeMode, type resolveKeyframeModel } from './shotRowModel'
+import { framePromptId, type resolveKeyframeModel } from './shotRowModel'
 import { referenceChipNamesOf, useKeyframeReferenceHandlers } from './shotReferenceEdits'
 import type { ReferenceRow } from './shotReferencePlacement'
 import { bindingsOf, type ShotReferencePick } from './shotReferenceSlots'
@@ -70,7 +71,7 @@ function resolveActiveFrameModel(
   imageModelOptions: readonly ModelOption[],
   orderedVendorKeys: readonly string[],
 ) {
-  // 档案单一入口（docs/plan/2026-11-15-archetype-single-entry.md）：经 resolveShotArchetypeMode → resolveModelArchetype(model, { variant })
+  // 档案单一入口（docs/plan/2026-11-15-archetype-single-entry.md）：经 resolveModelArchetype(model, { variant }) + modeForInputs
   const effectiveModelOption = plan
     ? findModelOptionByIdentifier(
       imageModelOptions,
@@ -81,11 +82,14 @@ function resolveActiveFrameModel(
     : null
   const effectiveVariantId = plan?.modelKey ? plan.variantId : defaultImageModel?.variantId
   const effectiveModeId = plan?.modeId ?? defaultImageModel?.modeId
-  const resolvedArchetypeMode = resolveShotArchetypeMode(effectiveModelOption, {
-    modeId: effectiveModeId,
-    variantId: effectiveVariantId,
-  })
-  const archetype = resolvedArchetypeMode?.archetype ?? null
+  const archetype = effectiveModelOption
+    ? resolveModelArchetype({
+      modelKey: effectiveModelOption.modelKey || effectiveModelOption.value,
+      modelAlias: effectiveModelOption.modelAlias,
+      vendorKey: effectiveModelOption.vendor,
+      meta: effectiveModelOption.meta,
+    }, { variant: { variantId: effectiveVariantId, modelId: effectiveModelOption.modelKey || effectiveModelOption.value } })
+    : null
   let resolvedMode = null
   if (archetype) {
     const inputs: ModeInput[] = Object.keys(plan?.referenceBindings ?? {}).flatMap((key) => {

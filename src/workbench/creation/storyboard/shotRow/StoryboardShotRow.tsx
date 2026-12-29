@@ -197,10 +197,10 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
   const portrait = isPortraitBox(frameBox)
   const compactRow = useStoryboardRowDensity() === 'compact'
 
-  // 档案按 (modelKey, modelVendor) 取：同名两家的档案/参数可以不同，按名字取会拿到另一家的模式表。
+  // 档案按 (modelKey, modelVendor) 取，模式与画面参与集合走单一主人 resolveShotArchetypeMode（modeForInputs）。
   const modelOption = findModelOptionByIdentifier(modelOptions ?? [], shot.modelKey, shot.modelVendor, orderedVendorKeys)
   const { variantId } = modelChoiceOnNode(shot, exec?.node)
-  const resolved = resolveShotArchetypeMode(modelOption, { modeId: shot.modeId, variantId })
+  const resolved = resolveShotArchetypeMode(modelOption, { ...shot, variantId })
   const resolvedMode = resolved?.mode ?? null
   const resolvedImageModels = React.useMemo(
     () => props.imageModelOptions ?? (modelOptions ?? []).filter((option) => option.kind === 'image'),
@@ -220,6 +220,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
     isImageShot,
     archetype: resolved?.archetype ?? null,
     mode: resolvedMode,
+    frameDisplay: resolved?.frameDisplay,
     modelOption,
     frameImageUrls: props.frameImageUrls,
     frameStates: exec?.frameStates,
@@ -581,6 +582,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
             <ShotComposerBar
               shot={shot}
               variantId={variantId}
+              effectiveModeId={resolvedMode?.id}
               modelOptions={modelOptions}
               aspect={aspect}
               onChangeAspect={onChangeAspect}
