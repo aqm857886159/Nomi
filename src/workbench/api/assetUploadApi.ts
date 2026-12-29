@@ -174,6 +174,7 @@ export type InterruptedUpload = {
   importAttemptId?: string
   sourceBytes?: number
   receiptId?: string
+  sharedOriginal?: { nodeId: string; contentHash: string; url: string }
 }
 
 function matchesOriginal(row: WorkbenchAssetDto, claim: InterruptedUpload): boolean {
@@ -224,11 +225,20 @@ export async function recoverImportedWorkbenchLocalAssetFile(
       const originals = rows.filter((row) => matchesOriginal(row, claim))
       if (originals.length !== 1) return []
       const original = originals[0]!
-      if (!isStoredUpload(original, claim) || (claim.sourceBytes != null && original.data.size !== claim.sourceBytes)) return []
+      if (!isStoredUpload(original, claim)) return []
+      if ((claim.sharedOriginal || claim.sourceBytes != null) && original.data.size !== claim.sourceBytes) return []
       const copies = rows.filter((row) => row.data.originalRelativePath === original.data.relativePath)
       if (copies.length > 1 || (copies.length && claim.kind !== 'video')) return []
       const files = [original, ...copies]
-      if (files.some((file) => !isStoredUpload(file, claim) || used.has(file.id) || used.has(hostedAssetUrl(file)))) return []
+      if (files.some((file) => !isStoredUpload(file, claim))) return []
+      const shared = claim.sharedOriginal
+      if (shared) {
+        // The v1 proof names a completed sibling, never a playback derivative or another attempt.
+        if (files.length !== 1 || original.data.ownerNodeId || claim.importAttemptId ||
+            !shared.nodeId || shared.nodeId === claim.nodeId ||
+            original.data.contentHash !== shared.contentHash || hostedAssetUrl(original) !== shared.url ||
+            !used.has(original.id) || !used.has(shared.url)) return []
+      } else if (files.some((file) => used.has(file.id) || used.has(hostedAssetUrl(file)))) return []
       return [{ claim, files }]
     })
     const urls = [...new Set(pending.flatMap(({ files }) => files.map(hostedAssetUrl)))]
@@ -240,9 +250,15 @@ export async function recoverImportedWorkbenchLocalAssetFile(
       for (const url of result) invalid.add(url)
     }
     assertCurrent()
-    for (const { claim, files } of pending) {
+    for (const candidate of pending) {
+      const { claim, files } = candidate
       if (files.some((file) => invalid.has(hostedAssetUrl(file)))) continue
-      if (pending.some((other) => other.claim !== claim && other.files[0]?.id === files[0]?.id)) continue
+      // One receipt per card. Distinct cards can share bytes only through the same verified v1 sibling.
+      const sibling = claim.sharedOriginal?.nodeId
+      if (pending.some(other => other !== candidate && (
+        other.claim.nodeId === claim.nodeId ||
+        (other.files[0]?.id === files[0]?.id && (!sibling || sibling !== other.claim.sharedOriginal?.nodeId))
+      ))) continue
       recovered.set(claim.nodeId, files[files.length - 1]!)
     }
   } catch {
