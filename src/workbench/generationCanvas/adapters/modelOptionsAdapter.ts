@@ -124,15 +124,18 @@ export function hasUsableModelForGenerationNode(
 /**
  * 放弃未决在途单（`submission_unknown` / `reconciling`）重发前，原节点钉住的型号是否已被明确判定不可按原型号提交：
  * - 静态下架表（`retiredModelFor`）命中 → `'retired'`（即使冷开目录尚未载入 `peek === null` 或仅后继型号可用，执行层 `findExecutableModel` 也必拒且绝不默换后继）；
+ * - 尝试水合后目录清单仍未拿到（`peekGenerationNodeModelOptions === null`）→ `'catalog-unloaded'`（无法确认原型号是否启用，绝不放掉旧单预占，留待重试）；
  * - 目录已载入但当前原型号不在可用清单中（`!hasUsableModelForGenerationNode`）→ `'unavailable'`；
- * - 其余情形 → `null`。
+ * - 其余情形（清单已拿到且原型号确认可用）→ `null`。
  */
 export function originalModelReleaseBlock(
   node: GenerationCanvasNode,
   context: { nodes?: GenerationCanvasNode[]; edges?: GenerationCanvasEdge[] } = {},
-): 'retired' | 'unavailable' | null {
+): 'retired' | 'catalog-unloaded' | 'unavailable' | null {
   const { vendorKey, modelKey } = nodeSelectedModelAddress(node.meta || {})
   if (retiredModelFor(vendorKey, modelKey)) return 'retired'
+  const options = peekGenerationNodeModelOptions(node, context)
+  if (options === null) return 'catalog-unloaded'
   if (!hasUsableModelForGenerationNode(node, context)) return 'unavailable'
   return null
 }

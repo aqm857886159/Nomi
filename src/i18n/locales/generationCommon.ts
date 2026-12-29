@@ -379,6 +379,7 @@ export const zhGenerationCommon = {
     releaseConfirm: {
       failed: '没能记录你的核对结果，这一镜还没有放行。再点一次。',
       blockedKeepOpen: '{{reason}}。这次没有重新发送，上一笔待核对任务仍保留。',
+      catalogUnloaded: '还没读取到当前模型状态，请稍后再试',
     },
     progress: {
       queued: '排队中',
@@ -2616,6 +2617,7 @@ export const enGenerationCommon = {
     releaseConfirm: {
       failed: 'Your check could not be recorded, so this shot was not released. Try again.',
       blockedKeepOpen: '{{reason}}. Nothing new was sent, and the previous unconfirmed task is still kept.',
+      catalogUnloaded: 'Could not verify the current model status yet. Try again in a moment',
     },
     progress: {
       submitting: 'Submitting',

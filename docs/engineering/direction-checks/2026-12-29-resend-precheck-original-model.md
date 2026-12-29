@@ -16,6 +16,7 @@
 | `Nomi#2636` 首次验收（`08597e72b6`） | `resolveSingleNodeResendPrompt` 先释放旧单再调 `runGenerationNode`；空目录时 `runGenerationNode` 在受理前抛错，控制器吞错仍返 `started` | 不可逆释放早于发送前预检，且未受理失败被误报 `started` |
 | `Nomi#2636` 第二次验收（`6985ddbde9`） | 新增的 `generationNodePrecheck` 沿用了 `canAttemptModelForGenerationNode`，对「原型号已下线、仅后继在目录中」返回 `true`，放行释放旧单后又在 `findExecutableModel` 拒单 | 渲染层「允许进错误卡换型」判据与「释放旧单前确认原型号可执行」判据混用 |
 | `Nomi#2636` 第三次验收（`4b95741820`） | 冷开取不到模型目录时，`ensureGenerationNodeCatalogHydrated` 收掉加载错误使 `peekGenerationNodeModelOptions === null`，`hasUsableModelForGenerationNode` 面向普通按钮按 `null → true` 暂放行，导致退役表静态已拒的原型号仍放行释放旧单 | 静态退役真值（`retiredModelFor`）未前置在释放前守卫，被普通按钮的 `null → true` 宽松口径掩盖 |
+| `Nomi#2636` 第四次验收（`f0aeace46c`） | 非退役型号在主进程已停用且冷开取不到模型目录（`peek === null`）时，仅前置静态退役表仍跌入 `hasUsableModelForGenerationNode === true`，先释放旧单预占再在主进程 `findExecutableModel` 报 `Model is not enabled` | 释放未决旧单前未对「目录仍未拿到（`peek === null`）」执行 fail-closed 拦截，允许在未知模型状态时放弃不可逆预占 |
 | 同类旁支扫描（`directorPreviewSpendBlock`） | `ledger === 'run'` 时 `generationNodePrecheck` 跳过顶层 `previewBlock`，跌入 `unrunnableNodeErrorMessage` 时未识别 3D-BOX 预演阻塞，误报通用不支持类型 | 预检报错分支与实际阻断原因不同源 |
 
 ### 2. 为什么这一类会一直出现
@@ -24,7 +25,7 @@
 - `hasUsableModelForGenerationNode(node, context)`：节点上钉着的**原型号**当前是否真的在可用目录里；
 - `canAttemptModelForGenerationNode(node, context)`：`hasUsableModelForGenerationNode` 或「原型号已下线且接替型号在目录里」（专供普通首发进入失败卡露出「换成〈后继〉」）。
 
-重发放弃旧单是**不可逆账本写操作**（会令原 `submission_unknown` / `reconciling` 预占释放、晚到查单无法接回），它必须先问静态退役真值 `retiredModelFor(vendorKey, modelKey)` 再结合 `hasUsableModelForGenerationNode`（合成为单一谓词 `originalModelReleaseBlock`），绝不因普通按钮的 `null → true` 宽松放行或后继型号可用而释放旧单。只要两处共用无区分开关的预检，下线有后继与冷开空目录就会系统性穿透。
+重发放弃旧单是**不可逆账本写操作**（会令原 `submission_unknown` / `reconciling` 预占释放、晚到查单无法接回），它必须要求**拿到目录清单且原型号确认可用**才放行（`originalModelReleaseBlock`：先查静态退役表 `retiredModelFor` → 再查 `peekGenerationNodeModelOptions === null` 判 `'catalog-unloaded'` 失败封闭 → 再查 `hasUsableModelForGenerationNode`），绝不因普通按钮的 `null → true` 宽松放行或后继型号可用而在未知或不可用状态下释放旧单。
 
 #### 三条体验铁律
 
@@ -47,7 +48,7 @@
 
 - 这一整块：画布单镜生成前的唯一准备检查与不可逆释放前守卫。
 - 归谁：唯一主人 `src/workbench/generationCanvas/runner/generationNodeReadiness.ts`（`generationNodePrecheck`、`unrunnableNodeErrorMessage`）与 `src/workbench/generationCanvas/adapters/modelOptionsAdapter.ts`（`originalModelReleaseBlock` / `hasUsableModelForGenerationNode` / `canAttemptModelForGenerationNode`）。
-- 我们哪里绕开了它：`generationNodePrecheck` 在 `releasing.length > 0` 时未通过 `originalModelReleaseBlock` 先查静态退役表 `retiredModelFor` 再核已载入目录可用性，导致冷开 `peek === null` 与仅后继可用两种形态都能穿透释放旧单。
+- 我们哪里绕开了它：`generationNodePrecheck` 在 `releasing.length > 0` 时未对 `peekGenerationNodeModelOptions === null` 执行 fail-closed 拦截，只在目录已载入或静态退役命中时才拦，导致非退役已停用型号冷开取不到目录时仍能释放旧单预占。
 
 **成熟实现对照**
 - [Temporal Workflow Reset / Idempotency](https://docs.temporal.io/workflows#idempotency) 与 [Stripe Idempotent Requests](https://docs.stripe.com/api/idempotent_requests)：把「确认旧尝试终结」与「新尝试参数/凭据预校验」做成无副作用前置校验，前置校验未通过时原状态与幂等占坑保持原样，绝不在前置校验失败时销毁旧尝试状态。Nomi 的领域约束是桌面端本地目录（含下线模型接替表）与主进程单镜 `ProductionRun` 预占账本跨进程协同，必须在本地准备检查单一主人内区分「普通首发允许进换型提示」与「释放旧单前要求原型号可执行」。
@@ -57,7 +58,7 @@
 | 选项 | 做什么 | 代价 | 选了以后同一类还会不会出现、从哪出现 | 风险 | 推荐 |
 |---|---|---|---|---|---|
 | 沿原方向修 | 在 `resolveSingleNodeResendPrompt` 外层单写一行 `if (retiredModelFor(...))` 特例 | 漏掉非下线但仅后继可用或 3D-BOX 预演阻塞 | 会——每多一种「按钮允许进错误卡但执行层必拒」的规则就再漏一次 | 特例分叉 | 不选 |
-| 换一种做法 | 在唯一主人 `modelOptionsAdapter.ts` 收拢 `originalModelReleaseBlock`（先查静态 `retiredModelFor`，再查 `hasUsableModelForGenerationNode`，保留 `hasUsableModelForGenerationNode` 面向普通按钮的 `null → true` 口径），在 `generationNodePrecheck` / `unrunnableNodeErrorMessage` 按 `requireUsableModel = Boolean(options.releasing?.length)` 调用并补齐 `directorPreviewSpendBlock`；`resolveSingleNodeResendPrompt` 在 `decision.release.length > 0` 阻塞时经 `releaseConfirm.blockedKeepOpen` 明示「这次没发、上一笔待核对任务仍保留」 | 改 4 个已有文件 + 2 条 i18n 词条，无新模块 | 不会——任何原型号已退役（无论目录已载入、仅后继可用或冷开 `peek === null`）或目录已载入不可用，在释放旧单前全在同一处被挡下并保留旧单与预占 | 低；普通首发 `releasing` 为空，原有换型提示与正常重发不变 | **推荐** |
+| 换一种做法 | 在唯一主人 `modelOptionsAdapter.ts` 收拢 `originalModelReleaseBlock`（静态退役 `'retired'` → 目录仍未拿到 `'catalog-unloaded'` fail-closed → 目录已载入但原型号不可用 `'unavailable'` → 仅目录已载入且原型号可用才返回 `null`；普通按钮 `hasUsableModelForGenerationNode` 遇 `null` 暂放行原样保留），在 `generationNodePrecheck` / `unrunnableNodeErrorMessage` 按 `requireUsableModel = Boolean(options.releasing?.length)` 调用并补齐 `directorPreviewSpendBlock`；`resolveSingleNodeResendPrompt` 在 `decision.release.length > 0` 阻塞时经 `releaseConfirm.blockedKeepOpen` 明示「这次没发、上一笔待核对任务仍保留」且冷开未拿到目录给可重试提示 | 改 5 个已有文件 + 3 条 i18n 词条，无新模块 | 不会——无论原型号退役、停用、断连或冷开未拿到目录，释放未决旧单前全在同一处按「拿到列表且原型号可用才放行」统一判定 | 低；普通首发 `releasing` 为空，原有换型提示与正常重发不变 | **推荐** |
 | 删掉 | 删掉退役模型普通首发进失败卡的 defer 机制 | 老项目点生成直接灰掉，失去一键「换成〈后继〉」引导 | 破坏既有老项目迁移体验 | 高（回退既有产品能力） | 不选 |
 
 ### 7. 用户要权衡的核心

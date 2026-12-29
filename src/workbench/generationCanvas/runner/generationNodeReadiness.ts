@@ -70,6 +70,9 @@ export function unrunnableNodeErrorMessage(
       if (releaseBlock === 'retired') {
         return i18n.t('generationCommon.observability.error.modelRetired.reason')
       }
+      if (releaseBlock === 'catalog-unloaded') {
+        return i18n.t('generationCommon.observability.releaseConfirm.catalogUnloaded')
+      }
       if (releaseBlock === 'unavailable') {
         return i18n.t('generationCommon.composer.modelUnavailable')
       }
