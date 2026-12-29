@@ -393,7 +393,9 @@ function applyVendorUpsert(
     createdAt: existing?.createdAt || t,
     updatedAt: t,
   });
-  state.vendors = [vendor, ...state.vendors.filter((item) => item.key !== key)];
+  state.vendors = existing
+    ? state.vendors.map((item) => (item.key === key ? vendor : item))
+    : [vendor, ...state.vendors];
   if (existing && previousScope !== normalizedConnectionScope(vendor)) invalidateVendorValidation(state, key);
   // Advance v11→v12 once no vendor still carries legacy plaintext network config
   // (mirrors the v8→v9 customConfig version bump on the explicit write boundary).

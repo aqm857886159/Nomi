@@ -186,7 +186,7 @@ const textModels: ApimartTextModel[] = [
     evidence: unrun("claude-fable-5.1"),
   },
   {
-    modelKey: "gemini-4-neon", labelZh: "Gemini 4 Neon", meta: { supportsImageInput: true },
+    modelKey: "gemini-4-neon", labelZh: "Gemini 4 Neon", meta: { supportsImageInput: true, supportsToolCalls: true },
     tokenPricing: { inputPerMTokUsd: 2.4, outputPerMTokUsd: 12, cacheReadPerMTokUsd: 0.12, source: pricingSource("gemini-4-neon", "2026-12-23") },
     evidence: geminiNative("gemini-4-neon", "sawImage"),
   },
@@ -215,7 +215,7 @@ const textModels: ApimartTextModel[] = [
     },
   },
   {
-    modelKey: "deepseek-v4-pro", labelZh: "DeepSeek V4 Pro", meta: { autoTextPriority: 2 },
+    modelKey: "deepseek-v4-pro", labelZh: "DeepSeek V4 Pro", meta: { autoTextPriority: 2, supportsImageInput: false, supportsToolCalls: true },
     tokenPricing: { inputPerMTokUsd: 1.0285712, outputPerMTokUsd: 3.0857144, cacheReadPerMTokUsd: 0.1028568, source: pricingSource("deepseek-v4-pro") },
     evidence: { protocolDoc: CHAT_PROTOCOL_DOC, modelDoc: CHAT_PROTOCOL_DOC, pricingApi: apimartTextPricingApi("deepseek-v4-pro"), liveCall: DEEPSEEK_PROBED_0821 },
   },
