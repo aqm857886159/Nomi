@@ -15,12 +15,13 @@
 //   · 助手模型显示名为「DeepSeek V4」，画面里不出现 Fixture / 演练 / test / take 等字样；
 //   · 唯一夹具项目：「牙膏 30 秒广告」/「30s Toothpaste Ad」（6 镜），画面与产品图全部取自仓库自带示例片
 //     resources/first-film/{product.jpg,still-1.jpg,still-2.jpg,still-3.jpg,ending.jpg,1.mp4,2.mp4,3.mp4,music.mp3}；
-//   · 两阶段推进同一项目以保持状态自洽：
+//   · 两阶段各开一次软件推进同一项目以保持状态自洽：
 //     - 阶段 A（脚本/素材前期，拍 01–02）：项目素材里只有 4 张产品原图（正面/斜侧/瓶盖细节/上手），无分镜/画布/时间轴；
 //     - 阶段 B（分镜/生成/剪辑成片，拍 03–09）：2 张已锁定参考卡 + 6 镜全成片 + 6 段视频时间轴 + 2 条历史版本；
-//   · 亮色主题、1280×800 @ 2x（2560×1600）、转 WebP 且每张 ≤ 300 KB，写入 marketing/assets/ad-guides-2026-12-29/；
+//   · 亮色主题、1280×800 @ 2x（2560×1600）、转 WebP 且每张 ≤ 300 KB，写入 NOMI_AD_GUIDES_OUT 或 marketing/assets/ad-guides-2026-12-29/；
 //   · 拍「去剪映」回执时通过 NOMI_JIANYING_DRAFTS_DIR 指到本次临时目录，绝不碰本机真实剪映草稿目录；
-//   · 每张拍前自检三项（无数据反馈卡、无缺/未生成、无 Fixture/演练/test/take），单张失败保存 <名字>-fail-<zh|en>.png 并继续拍其余张，全部跑完后有失败则退出码 1。
+//   · 每张拍前自检四项（无数据反馈卡、无新版 Nomi 未识别蓝条、无缺/未生成、无 Fixture/演练/test/take），
+//     单张失败保存 <名字>-fail-<zh|en>.png 并继续拍其余张，全部跑完后有失败则退出码 1。
 //   · 说明：原清单第 7 张「时间轴选中一段，工具条上有重新生成」在 0.25.2 不存在——正常片段选中时工具条不显示重新生成
 //     （TimelineToolbar.tsx:88-93 仅故障/缺素材片段才出；正常片段重拍在右侧属性卡「版本 → 再出一版」），故本脚本拍 9 张。
 import { execFileSync } from 'node:child_process'
@@ -29,6 +30,7 @@ import os from 'node:os'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 
 const require = createRequire(import.meta.url)
 const { launchNomiApp, repoRoot } = await import('./_launchApp.mjs')
@@ -37,7 +39,8 @@ const { buildWorld } = await import('./_world.mjs')
 const { stationTimeout } = await import('./_station-budget.mjs')
 const {
   AGENT_PANEL,
-  backToLibrary,
+  canvasZoomPercent,
+  canvasZoomStep,
   collapseAgentPanel,
   ensureAgentPanelOpen,
 } = await import('./_shell.mjs')
@@ -68,7 +71,8 @@ if (!LOCALES.every((locale) => locale === 'zh-CN' || locale === 'en')) {
   throw new Error(`--locale 只认 zh-CN / en / all，收到 ${localeArg}`)
 }
 
-const OUT_DIR = path.join(repoRoot, 'marketing', 'assets', 'ad-guides-2026-12-29')
+// 图先写到仓外：写进仓里会让第二次开软件时误判「构建比源码旧」。
+const OUT_DIR = process.env.NOMI_AD_GUIDES_OUT ?? path.join(repoRoot, 'marketing', 'assets', 'ad-guides-2026-12-29')
 const FIRST_FILM_DIR = path.join(repoRoot, 'resources', 'first-film')
 const VIEWPORT = Object.freeze({ width: 1280, height: 800 })
 const MAX_WEBP_BYTES = 300 * 1024
@@ -78,6 +82,7 @@ const SB_ID = 'sb-toothpaste'
 const FROZEN_AT = 1735430400000
 const SEEDANCE_MODEL_KEY = 'doubao-seedance-2.0'
 const SEEDREAM_MODEL_KEY = 'seedream-5-5'
+const BGM_SOURCE_NODE_ID = 'asset:assets/imported/bgm.mp3'
 
 const PHASE_A_SHOTS = ['01-assets-four-angles', '02-script-by-second']
 const PHASE_B_SHOTS = [
@@ -90,7 +95,6 @@ const PHASE_B_SHOTS = [
   '09-jianying-receipt',
 ]
 
-const wanted = (baseName) => !only || only.includes(baseName)
 const localUrl = (relative) =>
   `nomi-local://asset/${encodeURIComponent(PROJECT_ID)}/${relative.split('/').map(encodeURIComponent).join('/')}`
 
@@ -273,13 +277,14 @@ function buildLocaleCopy(locale) {
         description: t('浅米色台面配柔和清晨侧窗光，背景素净留白，通透暖白影调，贯穿全片。', 'Warm off-white bathroom vanity with soft morning window light and a clean uncluttered background.'),
       },
     ],
+    // 软件会自动拼「镜 01 · 」/「Shot 1 · 」，标题本身只留干净的镜头名（不重复带镜号）。
     shots: [
-      { id: 'shot-1', title: t('镜 01 晨光台面', 'Shot 1 Sink'), prompt: t('清晨柔光洗漱台，手自然拿起哑光白管牙膏，轻微推进，干净通透。', 'Soft morning vanity light, hand picks up matte white toothpaste tube, subtle push-in, clean framing.') },
-      { id: 'shot-2', title: t('镜 02 挤出膏体', 'Shot 2 Squeeze'), prompt: t('近景特写，手稳稳挤出一段细腻白色牙膏膏体，柔和侧光，固定机位。', 'Close-up macro shot, hand squeezes smooth white toothpaste cleanly, soft side light, locked camera.') },
-      { id: 'shot-3', title: t('镜 03 窗边光影', 'Shot 3 Window'), prompt: t('哑光牙膏管立在明亮窗台，晨光缓慢掠过磨砂管身，镜头轻移。', 'Matte toothpaste tube standing on a bright windowsill, soft sunlight sweeping across the surface, gentle pan.') },
-      { id: 'shot-4', title: t('镜 04 轻刷特写', 'Shot 4 Detail'), prompt: t('柔和自然光下的细节特写，干净水珠微反光，画面稳定不晃。', 'Soft natural-light macro detail with crisp water droplets, steady framing.') },
-      { id: 'shot-5', title: t('镜 05 清新水雾', 'Shot 5 Rinse'), prompt: t('浅色洗漱台旁清澈水流缓落，晨光通透，轻缓升格。', 'Clear water pouring beside a bright vanity in morning light, subtle slow motion.') },
-      { id: 'shot-6', title: t('镜 06 结尾定版', 'Shot 6 Hero'), prompt: t('哑光牙膏管居中静立浅色桌面，柔和漫射光，顶部留出字卡空间。', 'Matte toothpaste tube centered on a bright vanity table, soft diffused light, clean headroom for end card.') },
+      { id: 'shot-1', title: t('晨光台面', 'Morning sink'), prompt: t('清晨柔光洗漱台，手自然拿起哑光白管牙膏，轻微推进，干净通透。', 'Soft morning vanity light, hand picks up matte white toothpaste tube, subtle push-in, clean framing.') },
+      { id: 'shot-2', title: t('挤出膏体', 'Squeeze paste'), prompt: t('近景特写，手稳稳挤出一段细腻白色牙膏膏体，柔和侧光，固定机位。', 'Close-up macro shot, hand squeezes smooth white toothpaste cleanly, soft side light, locked camera.') },
+      { id: 'shot-3', title: t('窗边光影', 'Window light'), prompt: t('哑光牙膏管立在明亮窗台，晨光缓慢掠过磨砂管身，镜头轻移。', 'Matte toothpaste tube standing on a bright windowsill, soft sunlight sweeping across the surface, gentle pan.') },
+      { id: 'shot-4', title: t('轻刷特写', 'Brush detail'), prompt: t('柔和自然光下的细节特写，干净水珠微反光，画面稳定不晃。', 'Soft natural-light macro detail with crisp water droplets, steady framing.') },
+      { id: 'shot-5', title: t('清新水雾', 'Fresh rinse'), prompt: t('浅色洗漱台旁清澈水流缓落，晨光通透，轻缓升格。', 'Clear water pouring beside a bright vanity in morning light, subtle slow motion.') },
+      { id: 'shot-6', title: t('结尾定版', 'Hero end'), prompt: t('哑光牙膏管居中静立浅色桌面，柔和漫射光，顶部留出字卡空间。', 'Matte toothpaste tube centered on a bright vanity table, soft diffused light, clean headroom for end card.') },
     ],
     refNodeTitle: t('产品参考', 'Product ref'),
     firstFrameTitle: t('首帧', 'First frame'),
@@ -311,7 +316,7 @@ function writeProjectFiles(projectRoot, record) {
 }
 
 /** 阶段 A 项目：脚本已写完 + 仅导入 4 张产品原图，尚未拆镜/出片/上时间轴（状态完全自洽）。 */
-function seedPreShootProject({ projectsDir, locale }) {
+export function seedPreShootProject({ projectsDir, locale }) {
   const c = buildLocaleCopy(locale)
   const projectRoot = path.join(projectsDir, PROJECT_ID)
   fs.rmSync(projectRoot, { recursive: true, force: true })
@@ -322,30 +327,34 @@ function seedPreShootProject({ projectsDir, locale }) {
   const timeline = {
     version: 1,
     fps: 30,
+    aspect: '9:16',
+    aspectAuthority: 'explicit',
+    resolution: '1080p',
+    quality: 'standard',
     scale: 1.4,
     playheadFrame: 0,
-    aspectRatio: '9:16',
     tracks: [
-      { id: 'imageTrack', type: 'image', label: '', clips: [] },
-      { id: 'videoTrack', type: 'video', label: '', clips: [] },
-      { id: 'audioTrack', type: 'audio', label: '', clips: [] },
+      { id: 'imageTrack', type: 'image', label: '图片轨', clips: [] },
+      { id: 'videoTrack', type: 'video', label: '视频轨', clips: [] },
+      { id: 'audioTrack', type: 'audio', label: '音频轨', clips: [] },
     ],
     textClips: [],
-    transitions: [],
   }
   const generationCanvas = {
     nodes: [],
     edges: [],
     selectedNodeIds: [],
     groups: [],
-    canvasZoom: 0.72,
-    canvasPan: { x: 60, y: 30 },
+  }
+  const categoryViewports = {
+    shots: { zoom: 0.72, offset: { x: 40, y: 24 } },
   }
   const payload = {
     workbenchDocuments: [workbenchDocument],
     activeDocumentId: DOC_ID,
     storyboardDesignsByDocumentId: {},
     activeStoryboardId: null,
+    categoryViewports,
     timeline,
     generationCanvas,
     storyboardPlan: null,
@@ -370,7 +379,7 @@ function seedPreShootProject({ projectsDir, locale }) {
 }
 
 /** 阶段 B 项目：2 张已定妆锁定参考卡 + 6 镜全部已绑定且出片 + 6 段视频时间轴 + 2 条历史版本。 */
-function seedProductionProject({ projectsDir, locale }) {
+export function seedProductionProject({ projectsDir, locale }) {
   const c = buildLocaleCopy(locale)
   const projectRoot = path.join(projectsDir, PROJECT_ID)
   fs.mkdirSync(path.join(projectRoot, '.nomi', 'timeline-versions'), { recursive: true })
@@ -392,25 +401,27 @@ function seedProductionProject({ projectsDir, locale }) {
     shotId,
   })
 
+  // 两张参考卡放在 'shots' 画布分类中（通过 meta.referenceSheet: true 保持不占镜号），
+  // 保证切到生成页时 anchor-tube 与首尾帧、镜 02 同屏渲染且连线完整可见。
   const anchorNodes = [
     {
       id: 'anchor-tube',
       kind: 'image',
-      categoryId: 'anchors',
+      categoryId: 'shots',
       title: c.anchors[0].name,
       prompt: c.anchors[0].description,
       status: 'success',
       references: [],
       runs: [],
-      position: { x: 60, y: 170 },
-      size: { width: 190, height: 256 },
+      position: { x: 40, y: 120 },
+      size: { width: 180, height: 242 },
       result: { id: 'anchor-tube-r1', type: 'image', url: u.front, thumbnailUrl: u.front, createdAt: 10 },
       history: [{ id: 'anchor-tube-r1', type: 'image', url: u.front, thumbnailUrl: u.front, createdAt: 10 }],
       meta: {
         imageWidth: 1045,
         imageHeight: 1400,
         imageAspectRatio: 1045 / 1400,
-        previewHeight: 256,
+        previewHeight: 242,
         storyboardDesignId: SB_ID,
         anchorId: 'anchor-tube',
         anchorKind: 'prop',
@@ -425,21 +436,21 @@ function seedProductionProject({ projectsDir, locale }) {
     {
       id: 'anchor-sink',
       kind: 'image',
-      categoryId: 'anchors',
+      categoryId: 'shots',
       title: c.anchors[1].name,
       prompt: c.anchors[1].description,
       status: 'success',
       references: [],
       runs: [],
-      position: { x: 3200, y: 150 },
-      size: { width: 210, height: 364 },
+      position: { x: 40, y: 1120 },
+      size: { width: 180, height: 312 },
       result: { id: 'anchor-sink-r1', type: 'image', url: u.still1, thumbnailUrl: u.still1, createdAt: 11 },
       history: [{ id: 'anchor-sink-r1', type: 'image', url: u.still1, thumbnailUrl: u.still1, createdAt: 11 }],
       meta: {
         imageWidth: 258,
         imageHeight: 448,
         imageAspectRatio: 258 / 448,
-        previewHeight: 364,
+        previewHeight: 312,
         storyboardDesignId: SB_ID,
         anchorId: 'anchor-sink',
         anchorKind: 'scene',
@@ -453,10 +464,11 @@ function seedProductionProject({ projectsDir, locale }) {
     },
   ]
 
-  // 画布分区布局（1280×800 @ zoom=0.72）：
-  // · 区域 1（x: 60..820）：Shot 05 参考图 → 首帧 + 尾帧 → shot-2（选中后下方弹出约价发送栏，整组无遮挡）
-  // · 区域 2（x: 1850）：Shot 06 shot-3 两版并排对比（Shot 05 时完全在视口外，拍 Shot 06 时平移居中展开宫格）
-  // · 区域 3（x: 3200+）：其余 4 镜与场景参考卡（保证分镜表 6 镜全已绑定且已生成，同时不挤占 05/06 画面）
+  // 画布两行紧凑布局（1280×800 @ zoom=0.72, offset={x:40, y:24}）：
+  // · 第一行（y: 20..560, x: 40..1130）：anchor-tube → 首帧 + 尾帧 → shot-2（带约价发送栏），右侧同屏放 shot-3（两版对比）；
+  // · 第二行（y: 1120）：anchor-sink + shot-1/4/5/6，落在第一屏下方，不挤占 05/06 画面，也不把全画布拉宽压低缩放。
+  // · shot-2-first / shot-2-last 标 meta.storyboardKeyframe: true，按 shotNumbering.ts:29 不领镜号，不混入片库编号镜头组。
+  // · shot-1..6 显式标 shotIndex: 1..6，保证片库按 01..06 顺序整齐排列。
   const canvasNodes = [
     ...anchorNodes,
     {
@@ -468,11 +480,17 @@ function seedProductionProject({ projectsDir, locale }) {
       status: 'success',
       references: [],
       runs: [],
-      position: { x: 320, y: 30 },
-      size: { width: 170, height: 296 },
+      position: { x: 270, y: 20 },
+      size: { width: 150, height: 260 },
       result: { id: 'shot-2-first-r1', type: 'image', url: u.still2, thumbnailUrl: u.still2, createdAt: 13 },
       history: [{ id: 'shot-2-first-r1', type: 'image', url: u.still2, thumbnailUrl: u.still2, createdAt: 13 }],
-      meta: { imageWidth: 258, imageHeight: 448, imageAspectRatio: 258 / 448, previewHeight: 296 },
+      meta: {
+        imageWidth: 258,
+        imageHeight: 448,
+        imageAspectRatio: 258 / 448,
+        previewHeight: 260,
+        storyboardKeyframe: true,
+      },
     },
     {
       id: 'shot-2-last',
@@ -483,105 +501,117 @@ function seedProductionProject({ projectsDir, locale }) {
       status: 'success',
       references: [],
       runs: [],
-      position: { x: 320, y: 356 },
-      size: { width: 170, height: 296 },
+      position: { x: 270, y: 300 },
+      size: { width: 150, height: 260 },
       result: { id: 'shot-2-last-r1', type: 'image', url: u.still3, thumbnailUrl: u.still3, createdAt: 14 },
       history: [{ id: 'shot-2-last-r1', type: 'image', url: u.still3, thumbnailUrl: u.still3, createdAt: 14 }],
-      meta: { imageWidth: 258, imageHeight: 448, imageAspectRatio: 258 / 448, previewHeight: 296 },
+      meta: {
+        imageWidth: 258,
+        imageHeight: 448,
+        imageAspectRatio: 258 / 448,
+        previewHeight: 260,
+        storyboardKeyframe: true,
+      },
     },
     {
       id: 'shot-2',
       kind: 'video',
       categoryId: 'shots',
+      shotIndex: 2,
       title: c.shots[1].title,
       prompt: c.shots[1].prompt,
       status: 'success',
       references: [],
       runs: [],
-      position: { x: 590, y: 90 },
-      size: { width: 230, height: 400 },
+      position: { x: 480, y: 60 },
+      size: { width: 210, height: 364 },
       result: { id: 'shot-2-v1', type: 'video', url: u.v2, thumbnailUrl: u.still2, createdAt: 15, versionNo: 1 },
       history: [{ id: 'shot-2-v1', type: 'video', url: u.v2, thumbnailUrl: u.still2, createdAt: 15, versionNo: 1 }],
-      meta: videoMetaBase('shot-2', 'firstlast', 400),
+      meta: videoMetaBase('shot-2', 'firstlast', 364),
     },
     // Shot 06：单镜两版并排对比（当前主图为第 1 版，展开第 2 版供悬停「设为主图」条）
     {
       id: 'shot-3',
       kind: 'video',
       categoryId: 'shots',
+      shotIndex: 3,
       title: c.shots[2].title,
       prompt: c.shots[2].prompt,
       status: 'success',
       references: [],
       runs: [],
-      position: { x: 1850, y: 110 },
-      size: { width: 230, height: 400 },
+      position: { x: 920, y: 60 },
+      size: { width: 210, height: 364 },
       result: { id: 'shot-3-v1', type: 'video', url: u.v3, thumbnailUrl: u.still3, createdAt: 20, versionNo: 1 },
       history: [
         { id: 'shot-3-v1', type: 'video', url: u.v3, thumbnailUrl: u.still3, createdAt: 20, versionNo: 1 },
         { id: 'shot-3-v2', type: 'video', url: u.v3, thumbnailUrl: u.shot3Alt, createdAt: 21, versionNo: 2 },
       ],
-      meta: videoMetaBase('shot-3', 'i2v', 400),
+      meta: videoMetaBase('shot-3', 'i2v', 364),
     },
     {
       id: 'shot-1',
       kind: 'video',
       categoryId: 'shots',
+      shotIndex: 1,
       title: c.shots[0].title,
       prompt: c.shots[0].prompt,
       status: 'success',
       references: [],
       runs: [],
-      position: { x: 3480, y: 150 },
-      size: { width: 210, height: 364 },
+      position: { x: 270, y: 1120 },
+      size: { width: 180, height: 312 },
       result: { id: 'shot-1-v1', type: 'video', url: u.v1, thumbnailUrl: u.still1, createdAt: 16, versionNo: 1 },
       history: [{ id: 'shot-1-v1', type: 'video', url: u.v1, thumbnailUrl: u.still1, createdAt: 16, versionNo: 1 }],
-      meta: videoMetaBase('shot-1', 'i2v', 364),
+      meta: videoMetaBase('shot-1', 'i2v', 312),
     },
     {
       id: 'shot-4',
       kind: 'video',
       categoryId: 'shots',
+      shotIndex: 4,
       title: c.shots[3].title,
       prompt: c.shots[3].prompt,
       status: 'success',
       references: [],
       runs: [],
-      position: { x: 3740, y: 150 },
-      size: { width: 210, height: 364 },
+      position: { x: 490, y: 1120 },
+      size: { width: 180, height: 312 },
       result: { id: 'shot-4-v1', type: 'video', url: u.v1, thumbnailUrl: u.still4, createdAt: 17, versionNo: 1 },
       history: [{ id: 'shot-4-v1', type: 'video', url: u.v1, thumbnailUrl: u.still4, createdAt: 17, versionNo: 1 }],
-      meta: videoMetaBase('shot-4', 'i2v', 364),
+      meta: videoMetaBase('shot-4', 'i2v', 312),
     },
     {
       id: 'shot-5',
       kind: 'video',
       categoryId: 'shots',
+      shotIndex: 5,
       title: c.shots[4].title,
       prompt: c.shots[4].prompt,
       status: 'success',
       references: [],
       runs: [],
-      position: { x: 4000, y: 150 },
-      size: { width: 210, height: 364 },
+      position: { x: 710, y: 1120 },
+      size: { width: 180, height: 312 },
       result: { id: 'shot-5-v1', type: 'video', url: u.v2, thumbnailUrl: u.still5, createdAt: 18, versionNo: 1 },
       history: [{ id: 'shot-5-v1', type: 'video', url: u.v2, thumbnailUrl: u.still5, createdAt: 18, versionNo: 1 }],
-      meta: videoMetaBase('shot-5', 'i2v', 364),
+      meta: videoMetaBase('shot-5', 'i2v', 312),
     },
     {
       id: 'shot-6',
       kind: 'video',
       categoryId: 'shots',
+      shotIndex: 6,
       title: c.shots[5].title,
       prompt: c.shots[5].prompt,
       status: 'success',
       references: [],
       runs: [],
-      position: { x: 4260, y: 150 },
-      size: { width: 210, height: 364 },
+      position: { x: 930, y: 1120 },
+      size: { width: 180, height: 312 },
       result: { id: 'shot-6-v1', type: 'video', url: u.v3, thumbnailUrl: u.still6, createdAt: 19, versionNo: 1 },
       history: [{ id: 'shot-6-v1', type: 'video', url: u.v3, thumbnailUrl: u.still6, createdAt: 19, versionNo: 1 }],
-      meta: videoMetaBase('shot-6', 'i2v', 364),
+      meta: videoMetaBase('shot-6', 'i2v', 312),
     },
   ]
 
@@ -662,19 +692,27 @@ function seedProductionProject({ projectsDir, locale }) {
     ],
   }
 
+  // 严格对照 0.25.2 timelineSavedForm.ts（loadTimeline）正式结构：
+  // · 主画幅键为 `aspect`（非 `aspectRatio`），并显式带 `aspectAuthority` / `resolution` / `quality`；
+  // · `audioTrack` 片段带正式 `sourceNodeId`（`asset:assets/imported/bgm.mp3`）；
+  // · `textClips` 用 `style: 'caption'`（无非正式 `row`）；
+  // · `transitions` 只写 `{ fromClipId, toClipId, type, durationFrames }`（无非正式 `id`）。
   const clipDur = media.clipFrames // 150 frames = 5s（示例 mp4 实长 5.056s，不会触发缺帧定格）
   const timeline = {
     version: 1,
     fps: media.fps,
+    aspect: '9:16',
+    aspectAuthority: 'explicit',
+    resolution: '1080p',
+    quality: 'standard',
     scale: 1.4,
     playheadFrame: 150,
-    aspectRatio: '9:16',
     tracks: [
-      { id: 'imageTrack', type: 'image', label: '', clips: [] },
+      { id: 'imageTrack', type: 'image', label: '图片轨', clips: [] },
       {
         id: 'videoTrack',
         type: 'video',
-        label: '',
+        label: '视频轨',
         clips: [
           { id: 'clip-1', type: 'video', sourceNodeId: 'shot-1', label: c.shots[0].title, startFrame: 0, endFrame: clipDur, frameCount: clipDur, offsetStartFrame: 0, offsetEndFrame: clipDur, url: u.v1, thumbnailUrl: u.still1 },
           { id: 'clip-2', type: 'video', sourceNodeId: 'shot-2', label: c.shots[1].title, startFrame: clipDur, endFrame: clipDur * 2, frameCount: clipDur, offsetStartFrame: 0, offsetEndFrame: clipDur, url: u.v2, thumbnailUrl: u.still2 },
@@ -687,18 +725,30 @@ function seedProductionProject({ projectsDir, locale }) {
       {
         id: 'audioTrack',
         type: 'audio',
-        label: '',
+        label: '音频轨',
         clips: [
-          { id: 'bgm-1', type: 'audio', label: 'BGM', startFrame: 0, endFrame: 420, frameCount: 420, offsetStartFrame: 0, offsetEndFrame: 420, url: u.music, audio: { gainDb: -8, muted: false, fadeInFrames: 15, fadeOutFrames: 30 } },
+          {
+            id: 'bgm-1',
+            type: 'audio',
+            sourceNodeId: BGM_SOURCE_NODE_ID,
+            label: 'BGM',
+            startFrame: 0,
+            endFrame: 420,
+            frameCount: 420,
+            offsetStartFrame: 0,
+            offsetEndFrame: 420,
+            url: u.music,
+            audio: { gainDb: -8, muted: false, fadeInFrames: 15, fadeOutFrames: 30 },
+          },
         ],
       },
     ],
     textClips: [
-      { id: 'txt-1', text: c.caption1, startFrame: 15, endFrame: 135, row: 0 },
-      { id: 'txt-2', text: c.caption2, startFrame: clipDur * 5 + 15, endFrame: clipDur * 6 - 10, row: 0 },
+      { id: 'txt-1', text: c.caption1, style: 'caption', startFrame: 15, endFrame: 135 },
+      { id: 'txt-2', text: c.caption2, style: 'caption', startFrame: clipDur * 5 + 15, endFrame: clipDur * 6 - 10 },
     ],
     transitions: [
-      { id: 'tr-1-2', fromClipId: 'clip-1', toClipId: 'clip-2', type: 'dissolve', durationFrames: 12 },
+      { fromClipId: 'clip-1', toClipId: 'clip-2', type: 'dissolve', durationFrames: 12 },
     ],
   }
 
@@ -707,8 +757,11 @@ function seedProductionProject({ projectsDir, locale }) {
     edges: canvasEdges,
     selectedNodeIds: [],
     groups: [],
-    canvasZoom: 0.72,
-    canvasPan: { x: 60, y: 30 },
+  }
+
+  // 持久化 shots 分类视口（0.72 缩放、第一行居中），让 useAutoFitOnLoad 记住视口，不再把整张画布缩到 28%。
+  const categoryViewports = {
+    shots: { zoom: 0.72, offset: { x: 40, y: 24 } },
   }
 
   const workbenchDocument = buildWorkbenchDocument(c)
@@ -730,6 +783,7 @@ function seedProductionProject({ projectsDir, locale }) {
     activeDocumentId: DOC_ID,
     storyboardDesignsByDocumentId: { [DOC_ID]: [storyboardDesign] },
     activeStoryboardId: null,
+    categoryViewports,
     timeline,
     generationCanvas,
     storyboardPlan,
@@ -753,10 +807,11 @@ function seedProductionProject({ projectsDir, locale }) {
 
   writeProjectFiles(projectRoot, record)
 
-  // 种两条真实的历史版本文件（.nomi/timeline-versions/*.json.gz），让 Shot 07 历史版本面板列出改前与改后两版剪辑
+  // 种两条真实的历史版本文件（.nomi/timeline-versions/*.json.gz），两版都明确带 `aspect: '9:16'`，
+  // 这样点开旧版预览时维持竖屏 9:16，不会退回默认 16:9 出现左右黑边，也不会触发未识别蓝条。
   const earlierTimeline = structuredClone(timeline)
   earlierTimeline.tracks[1].clips[2].thumbnailUrl = u.still3
-  earlierTimeline.transitions = []
+  delete earlierTimeline.transitions
   const versionFiles = [u.v1, u.v2, u.v3, u.music]
   const writeTimelineVersion = (stamp, contentHex, payloadObj) => {
     const gz = zlib.gzipSync(JSON.stringify(payloadObj))
@@ -787,7 +842,7 @@ function seedProductionProject({ projectsDir, locale }) {
     timeline,
   })
 
-  return { projectRoot, copy: c }
+  return { projectRoot, copy: c, timeline, earlierTimeline }
 }
 
 /**
@@ -820,18 +875,18 @@ function configureCatalogForGuides(settingsDir) {
   fs.writeFileSync(catalogPath, JSON.stringify(catalog, null, 2))
 }
 
-/** 关掉「数据反馈已开启」/ "Usage data is on" 同意卡并等它消失。 */
-async function dismissConsentCard(win, locale) {
-  const candidates = [
-    win.getByRole('button', { name: uiText(locale, 'agentPanelV4.consent.gotIt') }).first(),
-    win.getByRole('button', { name: uiText(locale, 'agentPanelV4.consent.decline') }).first(),
-  ]
-  for (const button of candidates) {
-    if (await button.isVisible().catch(() => false)) {
-      await button.click()
-      await button.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => undefined)
-      await win.waitForTimeout(300)
-    }
+/**
+ * 只关闭「数据反馈」同意卡（严格限定在 `[data-v4-block="consent"]` 内部），
+ * 绝不误点去剪映回执等其他弹层里的「知道了 / Got it」按钮。
+ */
+async function dismissConsentCard(win) {
+  const consent = win.locator('[data-v4-block="consent"]').first()
+  if (!(await consent.isVisible().catch(() => false))) return
+  const button = consent.locator('[data-v4-consent-accept], [data-v4-consent-decline]').first()
+  if (await button.isVisible().catch(() => false)) {
+    await button.click()
+    await consent.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => undefined)
+    await win.waitForTimeout(300)
   }
 }
 
@@ -840,6 +895,7 @@ async function ensureAgentCollapsed(win) {
   const panel = win.locator(AGENT_PANEL).first()
   if (await panel.isVisible().catch(() => false)) {
     await collapseAgentPanel(win, '收起右侧 Agent 面板')
+    await panel.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => undefined)
     await win.waitForTimeout(300)
   }
 }
@@ -854,13 +910,21 @@ async function closeAnyLeftDrawer(win) {
   }
 }
 
-/** 拍前强制三项画面自检：不过就算这张失败（不写 WebP，落 fail PNG 继续下一张）。 */
+/** 拍前强制画面自检：不过就算这张失败（不写 WebP，落 fail PNG 继续下一张）。 */
 async function assertCleanShotFrame(win, baseName) {
+  const newerBannerVisible = await win.locator('[data-testid="timeline-newer-content"]').first().isVisible().catch(() => false)
+  if (newerBannerVisible) {
+    throw new Error(`${baseName} 自检未过：页面顶部出现未识别时间轴蓝条 [data-testid="timeline-newer-content"]`)
+  }
   const text = await win.evaluate(() => document.body.innerText || '')
   const rules = [
     {
       label: '出现数据反馈提示卡',
       pattern: /数据反馈已开启|要不要开启数据反馈|Data feedback|Usage data is on|Share usage data/i,
+    },
+    {
+      label: '出现「新版 Nomi 加的内容」蓝条',
+      pattern: /新版 Nomi 加的内容|newer version of Nomi/i,
     },
     {
       label: '出现「缺」或「未生成」',
@@ -882,8 +946,19 @@ async function assertCleanShotFrame(win, baseName) {
   }
 }
 
+/** 用画布自带的放大按钮把缩放拉回清晰档（≥ minPercent，确保卡片文字和版本角标都渲染出来）。 */
+async function ensureCanvasReadableZoom(win, minPercent = 65) {
+  for (let step = 0; step < 8; step += 1) {
+    const current = await canvasZoomPercent(win).catch(() => null)
+    if (current === null || current >= minPercent) return current
+    await canvasZoomStep(win, 'in', `放大画布到清晰档（当前 ${current}%）`)
+    await waitForCanvasViewportSettled(win)
+  }
+  return canvasZoomPercent(win).catch(() => null)
+}
+
 /** 中键平移画布直到指定节点进入视野并停在期望 X 附近（给右侧版本宫格留出空间）。 */
-async function panCanvasToNode(win, nodeId, { targetScreenX = 320 } = {}) {
+async function panCanvasToNode(win, nodeId, { targetScreenX = 300, searchDx = -320 } = {}) {
   const node = win.locator(`[data-node-id="${nodeId}"]`).first()
   const stage = await win.locator(CANVAS_STAGE_SELECTOR).first().boundingBox()
   if (!stage) throw new Error('找不到画布舞台，无法平移到目标镜头')
@@ -899,9 +974,18 @@ async function panCanvasToNode(win, nodeId, { targetScreenX = 320 } = {}) {
     await waitForCanvasViewportSettled(win)
   }
 
-  for (let step = 0; step < 6; step += 1) {
-    if (await node.isVisible().catch(() => false)) break
-    await dragBy(-340, 0)
+  // 若目标卡此刻不在屏内，先往指定方向找，再往反方向找回来。
+  if (!(await node.isVisible().catch(() => false))) {
+    for (let step = 0; step < 4; step += 1) {
+      await dragBy(searchDx, 0)
+      if (await node.isVisible().catch(() => false)) break
+    }
+  }
+  if (!(await node.isVisible().catch(() => false))) {
+    for (let step = 0; step < 8; step += 1) {
+      await dragBy(-searchDx, 0)
+      if (await node.isVisible().catch(() => false)) break
+    }
   }
   await node.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
 
@@ -909,23 +993,24 @@ async function panCanvasToNode(win, nodeId, { targetScreenX = 320 } = {}) {
     const box = await node.boundingBox()
     if (!box) break
     const dx = Math.round(targetScreenX - box.x)
-    if (Math.abs(dx) <= 40) break
-    const clamped = Math.max(-340, Math.min(340, dx))
+    if (Math.abs(dx) <= 45) break
+    const clamped = Math.max(-320, Math.min(320, dx))
     await dragBy(clamped, 0)
   }
   return node
 }
 
-async function openProjectFromLibrary(win, projectName, locale) {
+async function openProjectFromLibrary(win, projectName) {
   const card = win.locator('[data-project-card="true"]').filter({ hasText: projectName }).first()
   await card.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
   await card.click({ timeout: stationTimeout({ operations: 2 }) })
   await win.locator('nav.nomi-stepper').first().waitFor({ timeout: stationTimeout({ operations: 2 }) })
   await win.waitForTimeout(900)
-  await dismissConsentCard(win, locale)
+  await dismissConsentCard(win)
 }
 
-async function recordLocale(locale) {
+async function recordLocale(locale, phaseShots) {
+  const wanted = (baseName) => phaseShots.includes(baseName) && (!only || only.includes(baseName))
   const suffix = locale === 'zh-CN' ? 'zh' : 'en'
   const needPhaseA = PHASE_A_SHOTS.some(wanted)
   const needPhaseB = PHASE_B_SHOTS.some(wanted)
@@ -992,12 +1077,13 @@ async function recordLocale(locale) {
     const win = launched.win
     const settle = (ms = 700) => win.waitForTimeout(ms)
 
-    const runShot = async (baseName, fn) => {
+    const runShot = async (baseName, fn, { beforeScreenshot } = {}) => {
       if (!wanted(baseName)) return
       try {
         await fn()
-        await dismissConsentCard(win, locale)
+        await dismissConsentCard(win)
         await assertCleanShotFrame(win, baseName)
+        if (beforeScreenshot) await beforeScreenshot()
         const tmpPng = path.join(tempRoot, `${baseName}-${suffix}.png`)
         const outPath = path.join(OUT_DIR, `${baseName}-${suffix}.webp`)
         await screenshotSettled(win, { path: tmpPng })
@@ -1015,7 +1101,7 @@ async function recordLocale(locale) {
       }
     }
 
-    await openProjectFromLibrary(win, c.projectName, locale)
+    await openProjectFromLibrary(win, c.projectName)
 
     // ── 阶段 A（脚本/素材前期）：01–02 ────────────────────────────────────────
     if (needPhaseA) {
@@ -1044,7 +1130,7 @@ async function recordLocale(locale) {
         await closeAnyLeftDrawer(win)
         await win.locator('.ProseMirror').first().waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
         await ensureAgentPanelOpen(win, '展开右侧助手面板', { form: 'dock' })
-        await dismissConsentCard(win, locale)
+        await dismissConsentCard(win)
 
         const turn = fixture.expectText({
           label: `shot-02-script-qa-${suffix}`,
@@ -1062,38 +1148,32 @@ async function recordLocale(locale) {
       })
     }
 
-    // ── 切到阶段 B（成片项目）：03–09 ─────────────────────────────────────────
-    if (needPhaseA && needPhaseB) {
-      await backToLibrary(win, { label: '回到项目库升级项目到成片阶段' })
-      seedProductionProject({ projectsDir, locale })
-      await win.reload({ waitUntil: 'domcontentloaded' })
-      await settle(1000)
-      await openProjectFromLibrary(win, c.projectName, locale)
-    }
-
     if (needPhaseB) {
-      let storyboardOpened = false
+      // 先看分镜表此刻看不看得见：看得见就什么都不点（绝不再点 data-mode="creation" 把分镜表切回文稿）。
       const ensureStoryboardOpen = async () => {
-        await win.locator('.nomi-stepper__step[data-mode="creation"]').first().click()
-        await settle(500)
-        await ensureAgentCollapsed(win)
-        if (!storyboardOpened) {
+        const anchorsZone = win.locator('[data-storyboard-anchors="true"]').first()
+        if (!(await anchorsZone.isVisible().catch(() => false))) {
           const docsTab = win.locator('[data-shell-rail-item="docs"]').first()
+          if (!(await docsTab.isVisible().catch(() => false))) {
+            await win.locator('.nomi-stepper__step[data-mode="creation"]').first().click()
+            await settle(500)
+          }
           if ((await docsTab.getAttribute('aria-pressed')) !== 'true') {
             await docsTab.click()
             await settle(600)
           }
           await win.locator(`[data-storyboard-row="${SB_ID}"]`).first().click({ timeout: stationTimeout({ operations: 2 }) })
-          await win.locator('[data-storyboard-anchors="true"]').first().waitFor({ timeout: stationTimeout({ operations: 2 }) })
-          storyboardOpened = true
         }
+        await anchorsZone.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
         await closeAnyLeftDrawer(win)
+        await ensureAgentCollapsed(win)
         await settle(500)
       }
 
       await runShot('03-storyboard-table', async () => {
         await ensureStoryboardOpen()
         const anchorToggle = win.locator('[data-storyboard-anchors-toggle="true"]').first()
+        await anchorToggle.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
         if ((await anchorToggle.getAttribute('aria-expanded')) === 'true') {
           await anchorToggle.click()
           await settle(400)
@@ -1104,6 +1184,7 @@ async function recordLocale(locale) {
       await runShot('04-consistency-anchors', async () => {
         await ensureStoryboardOpen()
         const anchorToggle = win.locator('[data-storyboard-anchors-toggle="true"]').first()
+        await anchorToggle.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
         if ((await anchorToggle.getAttribute('aria-expanded')) !== 'true') {
           await anchorToggle.click()
           await settle(700)
@@ -1117,11 +1198,22 @@ async function recordLocale(locale) {
         await settle(500)
       })
 
-      await runShot('05-canvas-refs-and-cost', async () => {
-        await win.locator('.nomi-stepper__step[data-mode="generation"]').first().click()
-        await settle(900)
+      const ensureGenerationReady = async () => {
+        const stage = win.locator(CANVAS_STAGE_SELECTOR).first()
+        if (!(await stage.isVisible().catch(() => false))) {
+          await win.locator('.nomi-stepper__step[data-mode="generation"]').first().click()
+          await stage.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
+          await settle(800)
+        }
         await closeAnyLeftDrawer(win)
         await ensureAgentCollapsed(win)
+        await ensureCanvasReadableZoom(win, 65)
+      }
+
+      await runShot('05-canvas-refs-and-cost', async () => {
+        await ensureGenerationReady()
+        // 先把参考卡挪到左缘清晰可见位置，再校验同屏四张卡（参考图、首帧、尾帧、镜 02）都在视野里。
+        await panCanvasToNode(win, 'anchor-tube', { targetScreenX: 70, searchDx: 320 })
         for (const nodeId of ['anchor-tube', 'shot-2-first', 'shot-2-last', 'shot-2']) {
           await win.locator(`[data-node-id="${nodeId}"]`).first().waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
         }
@@ -1138,15 +1230,14 @@ async function recordLocale(locale) {
       })
 
       await runShot('06-canvas-two-takes', async () => {
-        await win.locator('.nomi-stepper__step[data-mode="generation"]').first().click()
-        await settle(500)
-        await closeAnyLeftDrawer(win)
-        await ensureAgentCollapsed(win)
+        await ensureGenerationReady()
         await win.keyboard.press('Escape')
         await settle(300)
 
-        const shot3Node = await panCanvasToNode(win, 'shot-3', { targetScreenX: 300 })
+        const shot3Node = await panCanvasToNode(win, 'shot-3', { targetScreenX: 300, searchDx: -320 })
+        await ensureCanvasReadableZoom(win, 65)
         const versionBadge = shot3Node.locator('[data-version-badge]').first()
+        await versionBadge.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
         await versionBadge.click({ timeout: stationTimeout({ operations: 2 }) })
         const versionGrid = win.locator('[data-version-grid="shot-3"]').first()
         await versionGrid.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
@@ -1174,8 +1265,15 @@ async function recordLocale(locale) {
       })
 
       const ensureExportCardOpen = async () => {
-        await win.locator('.nomi-stepper__step[data-mode="preview"]').first().click()
-        await win.locator('.workbench-preview-player__stage').first().waitFor({ timeout: stationTimeout({ operations: 2 }) })
+        const jianyingBtn = win.locator('[data-export-card] [data-export-jianying="true"]').first()
+        if (await jianyingBtn.isVisible().catch(() => false)) return jianyingBtn
+
+        const previewStage = win.locator('.workbench-preview-player__stage').first()
+        if (!(await previewStage.isVisible().catch(() => false))) {
+          await win.locator('.nomi-stepper__step[data-mode="preview"]').first().click()
+          await previewStage.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
+          await settle(600)
+        }
         await ensureAgentCollapsed(win)
         if (await win.locator('[data-version-list="true"]').first().isVisible().catch(() => false)) {
           await win.keyboard.press('Escape')
@@ -1183,11 +1281,8 @@ async function recordLocale(locale) {
           await win.keyboard.press('Escape')
           await settle(350)
         }
-        const jianyingBtn = win.locator('[data-export-card] [data-export-jianying="true"]').first()
-        if (!(await jianyingBtn.isVisible().catch(() => false))) {
-          await win.locator('[data-shell-topbar] [data-shell-export]').first().click({ timeout: stationTimeout({ operations: 2 }) })
-          await jianyingBtn.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
-        }
+        await win.locator('[data-shell-topbar] [data-shell-export]').first().click({ timeout: stationTimeout({ operations: 2 }) })
+        await jianyingBtn.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
         await settle(500)
         return jianyingBtn
       }
@@ -1196,12 +1291,24 @@ async function recordLocale(locale) {
         await ensureExportCardOpen()
       })
 
+      const receiptLocator = () => win.locator('[data-jianying-receipt="done"]').first()
       await runShot('09-jianying-receipt', async () => {
         const jianyingBtn = await ensureExportCardOpen()
         await jianyingBtn.click()
-        const receipt = win.locator('[data-jianying-receipt="done"]').first()
+        const receipt = receiptLocator()
         await receipt.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 6 }) })
         await settle(700)
+      }, {
+        beforeScreenshot: async () => {
+          const receipt = receiptLocator()
+          if (!(await receipt.isVisible().catch(() => false))) {
+            throw new Error('09-jianying-receipt 截图前确认失败：[data-jianying-receipt="done"] 已不在画面中')
+          }
+          const box = await receipt.boundingBox()
+          if (!box || box.width < 100 || box.height < 60 || box.x < 0 || box.y < 0) {
+            throw new Error(`09-jianying-receipt 截图前确认失败：回执位置异常 ${JSON.stringify(box)}`)
+          }
+        },
       })
     }
   } finally {
@@ -1212,15 +1319,21 @@ async function recordLocale(locale) {
   return { succeeded, failed }
 }
 
-const totalSucceeded = []
-const totalFailed = []
-for (const locale of LOCALES) {
-  const { succeeded, failed } = await recordLocale(locale)
-  totalSucceeded.push(...succeeded)
-  totalFailed.push(...failed)
-}
+const isMain = Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+if (isMain) {
+  const totalSucceeded = []
+  const totalFailed = []
+  for (const locale of LOCALES) {
+    // 脚本阶段和成片阶段各开一次软件：软件开着时改它磁盘上的项目，它打不开。
+    for (const phaseShots of [PHASE_A_SHOTS, PHASE_B_SHOTS]) {
+      const { succeeded, failed } = await recordLocale(locale, phaseShots)
+      totalSucceeded.push(...succeeded)
+      totalFailed.push(...failed)
+    }
+  }
 
-console.log(`\nad-guides-media 汇总：成功 ${totalSucceeded.length} 张，失败 ${totalFailed.length} 张（目录：${path.relative(repoRoot, OUT_DIR)}）`)
-for (const file of totalSucceeded) console.log(`  [OK]   ${file}`)
-for (const item of totalFailed) console.error(`  [FAIL] ${item.shot} (${item.locale}): ${item.reason} -> ${item.failPath}`)
-if (totalFailed.length > 0) process.exitCode = 1
+  console.log(`\nad-guides-media 汇总：成功 ${totalSucceeded.length} 张，失败 ${totalFailed.length} 张（目录：${path.relative(repoRoot, OUT_DIR)}）`)
+  for (const file of totalSucceeded) console.log(`  [OK]   ${file}`)
+  for (const item of totalFailed) console.error(`  [FAIL] ${item.shot} (${item.locale}): ${item.reason} -> ${item.failPath}`)
+  if (totalFailed.length > 0) process.exitCode = 1
+}
