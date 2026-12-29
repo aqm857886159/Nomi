@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { shared } from '../content.mjs'
-import { h1TextOf, titleOf } from '../html-scan.mjs'
 import { loadSiteData } from './data.mjs'
 import { renderCollection, renderEffectGroup } from './prompts-pages.mjs'
 import { CREATOR_STAGES, classifySkillStage, skillStages, totalSiteSkills } from './skill-stages.mjs'
 import { renderSkillDetail, renderSkillIndex } from './skills-pages.mjs'
+
+const titleOf = (html) => /<title>([\s\S]*?)<\/title>/i.exec(html)?.[1]?.trim() ?? ''
+const h1TextOf = (html) => (/<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(html)?.[1] ?? '').replace(/<[^>]+>/g, '').trim()
 
 const runtimeFacts = Object.freeze({ ...shared, groupQrExpired: false })
 const siteData = loadSiteData()
