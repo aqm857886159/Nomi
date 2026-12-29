@@ -1,4 +1,4 @@
-import type { ToastType } from './toast'
+import type { ToastType, ToastValidity } from './toast'
 import { confirmDialog } from '../design/confirmDialogStore'
 import { useToastStore } from './toast'
 
@@ -12,7 +12,7 @@ type Feedback = {
 type NotificationInput = Feedback & (
   | { level: 'inline'; present: (message: string) => void }
   | { level: 'status' }
-  | { level: 'background'; actionLabel: string; onAction: () => void }
+  | { level: 'background'; actionLabel: string; onAction: () => void; validWhile?: ToastValidity | undefined }
   | { level: 'decision'; title: string; confirmLabel: string; danger?: boolean }
 )
 
@@ -36,6 +36,7 @@ export function notify(input: NotificationInput): Promise<boolean> | void {
     type: input.type,
     actionLabel: input.actionLabel,
     onAction: input.onAction,
+    ...(input.validWhile ? { validWhile: input.validWhile } : {}),
   })
 }
 

@@ -30,7 +30,7 @@ import { focusComposerEditor, requestResidentComposerFocus, useResidentComposerF
 import { TimelineAgentReceiptEffect } from './resident/TimelineAgentReceiptEffect'
 import { useEditingCard, useTimelineAgentEditHighlight } from './resident/timelineAgentSurface'
 import { lastFlowFailed, usePanelSize, type ResidentSurface } from './resident/residentShellDisplay'
-import { V4ErrorBar } from './v4/AgentPanelV4Receipt'
+import { ResidentPanelNotices } from './residentPanelNotices'
 import { AgentPanelV4Panel, type V4InterventionHandlers } from './v4/AgentPanelV4Panel'
 import { V4EmptyState } from './v4/AgentPanelV4Empty'
 import { planConfirmDecision } from './v4/agentPanelV4Intervention'
@@ -174,8 +174,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       ? { ...spendSlotHandlers, ...planSlotHandlers }
       : areaAsk ? { ...areaAsk.handlers, ...planSlotHandlers } : {
         onConfirm: confirmLaneSlot,
-        onReject: actions.reject,
-        onRejectFollowUp: (note) => { void actions.send(note) },
+        // 不要了多半还有话说：光标直接落回输入框，那里打的字不会因为下一张卡来了就没了。
+        onReject: (reason) => { actions.reject(reason); requestResidentComposerFocus() },
         onEscalate: actions.stopAsking,
         onAnswer: actions.answerQuestion,
         onAlternate: () => openApimartConnect(),
@@ -199,6 +199,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   // 系统提示词编辑器（2026-09-14 从设置 → AI 策略搬来）：权限弹层底部那一行打开，Mantine 弹窗承载。
   const [systemPromptOpen, setSystemPromptOpen] = React.useState(false)
   const [threadsOpen, setThreadsOpen] = React.useState(false)
+  const historyAnchorRef = React.useRef<HTMLButtonElement>(null)
   const promptLibrary = usePromptLibrary(popover === 'skill')
   const userPromptLibrary = useUserPrompts(popover === 'skill')
   const slashMenu = useAgentSlashMenu({
@@ -209,9 +210,6 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     userPromptItems: userPromptLibrary.items,
     activeSkillKey: activeSkill?.key ?? null,
     selectedPromptId: actions.selectedLibraryPrompt?.id ?? null,
-    getDraft: () => useWorkbenchStore.getState().projectAgentDraft,
-    clearSlashDraft: () => setDraft(''),
-    focusComposer: requestResidentComposerFocus,
     onSelectSkill: (key) => {
       // 技能与提示词互斥：一次对话只装一套说法。
       actions.setSelectedLibraryPrompt(null)
@@ -230,7 +228,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       if (!target) return
       if (target.closest('[data-v4-popover-anchor]')) return
       if (target.closest('[data-v4-control="model"], [data-v4-control="skill"], [data-v4-control="permission"]')) return
-      if (slashMenu.openedBySlash && target.closest('[data-v4-control="input"]')) return
+      if (popover === 'skill' && target.closest('[data-v4-control="input"]')) return
       // 下拉整块（含推理行那句共用提示，它在 listbox 外面）都算弹层内。
       if (target.closest('[data-nomi-select-dropdown], [role="listbox"], [data-radix-popper-content-wrapper]')) return
       slashMenu.dismissPopover()
@@ -441,31 +439,18 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     [data.selectedModel, data.modelLabel],
   )
   const panelErrorBanner = referenceError || panelFailure ? (
-    <div className="flex flex-col gap-1.5">
-      {referenceError ? (
-        <div role="alert" className="rounded-nomi-sm border border-nomi-danger-edge bg-nomi-danger-soft px-3 py-1.5 text-caption text-nomi-danger-ink">
-          {referenceError}
-        </div>
-      ) : null}
-      {panelFailure ? (
-        <div role="alert" data-agent-error="true">
-          <V4ErrorBar
-            reason={panelFailure.localizedReason}
-            localizedReason={panelFailure.localizedReason}
-            raw={panelFailure.raw}
-            identity={panelFailure.identity}
-            action={connectionFailure ? t('agentPanelV4.reconnect') : t('agentPanelV4.retry')}
-            onAction={connectionFailure ? () => { void actions.reconnect() } : () => {
-              actions.clearError()
-              if (draft.trim()) submit()
-              else requestResidentComposerFocus()
-            }}
-            onDismiss={!connectionFailure ? actions.clearError : undefined}
-            onFeedback={(problem, summary) => openAgentPanelFeedback(summary, problem, data.snapshot.active.lane)}
-          />
-        </div>
-      ) : null}
-    </div>
+    <ResidentPanelNotices
+      referenceError={referenceError}
+      failure={panelFailure}
+      disconnected={Boolean(connectionFailure)}
+      onAction={connectionFailure ? () => { void actions.reconnect() } : () => {
+        actions.clearError()
+        if (draft.trim()) submit()
+        else requestResidentComposerFocus()
+      }}
+      onDismiss={actions.clearError}
+      onFeedback={(problem, summary) => openAgentPanelFeedback(summary, problem, data.snapshot.active.lane)}
+    />
   ) : undefined
 
   const composerPopover = popover === 'model'
@@ -481,14 +466,9 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       ? (
         <V4SkillPopover
           rows={slashMenu.commandRows}
-          categories={slashMenu.categories}
-          query={slashMenu.commandQuery}
           loading={promptLibrary.loading || userPromptLibrary.loading}
-          autoFocus={!slashMenu.openedBySlash}
           pickerRef={slashMenu.pickerRef}
-          onQueryChange={slashMenu.setCommandQuery}
           onSelect={slashMenu.selectRow}
-          onClose={slashMenu.dismissPopover}
           onManage={() => { window.dispatchEvent(new Event('nomi-focus-skill-library')); slashMenu.dismissPopover() }}
         />
       )
@@ -554,6 +534,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           ? { status: projectedStatus, face: projectedFace ?? 'idle', pendingCount: projectedPending }
           : { status: dockStatus, face: dockFaceStatus, pendingCount: dockPendingCount }}
         onHistory={() => setThreadsOpen((value) => !value)}
+        historyAnchorRef={historyAnchorRef}
         onCollapse={() => setCollapsed(true)}
         flowHandlers={{
           // 把写剪贴板的**结果**交回去：组件那颗 ✓ 只在真的写进去之后才打。
@@ -642,6 +623,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       </DesignModal>
       {threadsOpen ? (
         <ResidentThreadMenu
+          anchorRef={historyAnchorRef}
           lanes={data.snapshot.lanes}
           activeLane={data.snapshot.active.lane}
           onNewThread={actions.newThread}

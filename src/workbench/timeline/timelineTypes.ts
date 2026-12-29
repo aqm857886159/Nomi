@@ -4,7 +4,7 @@ import type { PreviewAspectRatio } from '../workbenchTypes'
 import type { CompositionAspectAuthority, CompositionQuality, CompositionResolution } from './composition'
 import type { ClipFramings } from './clipFraming'
 
-/** 轨道只分画面和声音；一条轨具体收哪种素材由下面的 TIMELINE_TRACK_DEFINITIONS 决定。 */
+/** 轨道只分画面和声音；哪一行收什么由下面的 trackAccepts 决定。 */
 export type TimelineTrackType = 'visual' | 'audio'
 export type TimelineAudioRole = 'voiceover' | 'bgm' | 'sfx' | 'other'
 export type TimelineClipType = 'image' | 'video' | 'audio'
@@ -50,6 +50,8 @@ export type TimelineClip = FromFile & {
   thumbnailUrl?: string
   /** Intrinsic visual width divided by height, measured when preparing an insertion. */
   sourceAspectRatio?: number
+  /** 只有换声时写入。视频与独立音频须互相指向对方，单向记录不代表可替换。 */
+  audioPairClipId?: string
   /** Valid for audio clips and the source audio carried by video clips. */
   audio?: TimelineClipAudio
   /**
@@ -74,6 +76,8 @@ export type TimelineTextClip = FromFile & {
   id: string
   /** Optional provenance for captions materialized from a storyboard shot. */
   sourceNodeId?: string
+  /** 同一份素材切开的两段上下叠着时，认具体哪一段；平时不写。 */
+  clipId?: string
   /** 从声音里听出来的：sourceNodeId 是说这句话的那份素材，跟着话走（timelineFollow.ts）。 */
   spoken?: true
   text: string
@@ -115,32 +119,58 @@ export type TimelineState = {
   unseen?: readonly string[]
 }
 
-/**
- * 工作台默认的三条轨。「收什么」和「存盘时叫什么」只写在这一张表里：
- * 存盘格式仍是 version 1，按 savedType 写旧名；轨道收不下的素材在写入时由内核按 trackAccepts 当场拒绝。
- */
-export const TIMELINE_TRACK_DEFINITIONS = [
-  { id: 'imageTrack', type: 'visual', savedType: 'image', label: '图片轨' },
-  { id: 'videoTrack', type: 'visual', savedType: 'video', label: '视频轨' },
-  { id: 'audioTrack', type: 'audio', savedType: 'audio', label: '音频轨' },
-] as const satisfies ReadonlyArray<Pick<TimelineTrack, 'id' | 'type' | 'label'> & { savedType: TimelineClipType }>
+/** 垫在最底下的那一行图片。只有老项目里有：能留、能挪走，不能再往里放。 */
+export const BACKDROP_TRACK_ID = 'imageTrack'
+/** 垫在主行下面的那几行都叫这个（第二行起带号）。文件里它们只能排在主行后面，在上在下就靠这个名字认。 */
+export const UNDER_TRACK_ID = 'underTrack'
 
 type TrackIdentity = Pick<TimelineTrack, 'id' | 'type'>
+type Rows<T> = { tracks: readonly T[] }
 
-const definitionOf = (track: Pick<TimelineTrack, 'id'>) => TIMELINE_TRACK_DEFINITIONS.find((definition) => definition.id === track.id)
+const isBackdrop = (track: Pick<TimelineTrack, 'id'>) => track.id === BACKDROP_TRACK_ID
+export const isUnder = (track: Pick<TimelineTrack, 'id'>) => track.id === UNDER_TRACK_ID || track.id.startsWith(`${UNDER_TRACK_ID}-`)
 
-/** 表里的轨只收 savedType 那一种；表外的轨（画布剪辑节点那条）按画面 / 声音收。 */
-export function trackAccepts(track: TrackIdentity, clipType: TimelineClipType): boolean {
-  const definition = definitionOf(track)
-  return definition ? definition.savedType === clipType : (track.type === 'audio') === (clipType === 'audio')
+/**
+ * 画面有哪几层，只在这里数：第 0 层是主行（一镜接一镜的那一行），往上 1、2……盖住它，往下 -1、-2……垫在它下面。
+ * 离主行远近看它在 tracks 里排第几。预览、小窗、导出、助手和落点都问这里，哪里都不写死有几行。
+ */
+export const pictureRows = <T extends TrackIdentity>({ tracks }: Rows<T>): T[] => tracks.filter((track) => track.type === 'visual' && !isBackdrop(track) && !isUnder(track))
+/** 垫在主行下面的，挨着主行的在前。 */
+export const underRows = <T extends TrackIdentity>({ tracks }: Rows<T>): T[] => tracks.filter((track) => track.type === 'visual' && isUnder(track))
+/** 所有画面行从最底下到最上面，后一行盖住前一行。 */
+export const pictureStack = <T extends TrackIdentity>(rows: Rows<T>): T[] => [...tracksOf(backdropRow(rows)), ...underRows(rows).reverse(), ...pictureRows(rows)]
+const tracksOf = <T>(track: T | undefined): T[] => track ? [track] : []
+export const backdropRow = <T extends TrackIdentity>({ tracks }: Rows<T>): T | undefined => tracks.find(isBackdrop)
+/** 声音从上到下有哪几行。 */
+export const soundRows = <T extends TrackIdentity>({ tracks }: Rows<T>): T[] => tracks.filter((track) => track.type === 'audio')
+
+/** 这一行是干什么的：行高、画法都照它，不照里面那段是图片还是视频。overlay = 主行以外的画面行，盖在上面的和垫在下面的一个画法。 */
+export type TimelineRowRole = 'overlay' | 'main' | 'backdrop' | 'sound'
+export type TimelineRow<T = TimelineTrack> = { track: T; role: TimelineRowRole; layer: number }
+
+/** 屏上从上到下画哪几行：叠得越高画得越靠上，垫底的在画面最下面，声音在最下面。空的行不画；主行空着、别的画面行有东西，主行也画。 */
+export function drawnRows(timeline: Pick<TimelineState, 'tracks'>, waiting?: TimelineTrack): TimelineRow[] {
+  const pictures = [
+    ...pictureRows(timeline).map((track, layer): TimelineRow => ({ track, role: layer > 0 ? 'overlay' : 'main', layer })).reverse(),
+    ...underRows(timeline).map((track, index): TimelineRow => ({ track, role: 'overlay', layer: -1 - index })),
+  ]
+  const rows = [...pictures, ...tracksOf(backdropRow(timeline)).map((track): TimelineRow => ({ track, role: 'backdrop', layer: 0 })), ...soundRows(timeline).map((track, layer): TimelineRow => ({ track, role: 'sound', layer }))]
+  const stacked = pictures.some(({ track, role }) => role === 'overlay' && track.clips.length > 0)
+  return rows.filter(({ track, role }) => track.clips.length > 0 || track === waiting || (role === 'main' && stacked))
 }
 
-/** 这条轨对外的旧名：存盘、给模型看的结果、导出清单、界面标记都用它。 */
-export function savedTrackType(track: TrackIdentity): TimelineClipType {
-  return definitionOf(track)?.savedType ?? (track.type === 'audio' ? 'audio' : 'video')
-}
+/** 这一行收不收这种素材。画面行图片和视频都收，声音行只收声音，垫底那行只留着老项目的图片。 */
+export const trackAccepts = (track: TrackIdentity, clipType: TimelineClipType): boolean =>
+  track.type === 'audio' ? clipType === 'audio' : isBackdrop(track) ? clipType === 'image' : clipType !== 'audio'
 
-/** 这种素材放哪条轨：第一条收它的轨。 */
-export function trackForClipType<T extends TimelineTrack>(timeline: { tracks: readonly T[] }, clipType: TimelineClipType): T | undefined {
-  return timeline.tracks.find((track) => trackAccepts(track, clipType))
-}
+/** 这一行对外的旧名：存盘、给模型看的结果、导出清单、界面标记都用它。 */
+export const savedTrackType = (track: TrackIdentity): TimelineClipType =>
+  track.type === 'audio' ? 'audio' : isBackdrop(track) ? 'image' : 'video'
+
+/** 没说放哪一行时：画面放主行，声音放第一行。 */
+export const trackForClipType = <T extends TimelineTrack>(timeline: Rows<T>, clipType: TimelineClipType): T | undefined =>
+  (clipType === 'audio' ? soundRows(timeline) : pictureRows(timeline))[0]
+
+export type TimelineRowKind = 'picture' | 'sound'
+/** 放到第几行。画面 0 是主行，往上 1、2……，往下 -1、-2……；声音 0 是第一行，往下 1、2……。insert = 在这儿新开一行，原来的往外让。 */
+export type TimelineRowTarget = { layer: number; insert?: boolean; rowKind?: TimelineRowKind }

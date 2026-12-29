@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
@@ -52,6 +52,10 @@ test('promotion checks the validated and checked-out RC before any release write
   assert.equal(steps.find((step) => step.uses?.startsWith('actions/checkout@')).with['fetch-depth'], 0)
   assert.equal(gate.run, 'node scripts/check-release-nightly-gate.mjs')
   const checkout = steps.findIndex((step) => step.run?.includes('git checkout --detach "$RC_SHA"'))
+  const fetchMain = steps.findIndex((step) => step.run?.includes('git fetch origin main --tags'))
+  assert.ok(fetchMain >= 0 && fetchMain < checkout)
+  assert.equal(steps[fetchMain].if, undefined)
+  assert.equal(steps[fetchMain]['continue-on-error'], undefined)
   assert.ok(checkout >= 0 && checkout < steps.indexOf(gate))
   for (const step of steps.filter((s) => /git tag |git push |gh release |prepare-assets/.test(s.run))) {
     assert.ok(steps.indexOf(gate) < steps.indexOf(step), step.name)
@@ -200,6 +204,59 @@ function checkFixture({ expected, waiverFile, releaseDir, blockerPath, checkupPa
     checkupFile, releaseDir, blockerPath, checkupPath, previousRelease: () => previousSha,
   })
 }
+
+function waiverRepo(t) {
+  const cwd = makeTempDir('nomi-release-waivers-')
+  t.after(() => cleanupTestTemp(cwd))
+  const env = { ...process.env }
+  for (const key of Object.keys(env)) if (key.startsWith('GIT_')) delete env[key]
+  const git = (...args) => execFileSync('git', [
+    '-c', 'user.name=Test', '-c', 'user.email=test@example.org', '-c', 'commit.gpgsign=false', ...args,
+  ], { cwd, env, stdio: 'pipe' })
+  git('init', '-q', '-b', 'candidate')
+  const releaseDir = path.join(cwd, 'docs/release')
+  fs.mkdirSync(releaseDir, { recursive: true })
+  git('commit', '--allow-empty', '-qm', 'no waiver file')
+  git('tag', 'origin/main') // A short name must not supply a missing remote-tracking ref.
+  const write = (file) => {
+    fs.writeFileSync(path.join(releaseDir, 'nightly-waivers.json'), file)
+    git('add', 'docs/release')
+    git('commit', '-qm', 'candidate')
+  }
+  const publish = () => git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  const check = (reds) => replay({
+    ...fixture(reds), waiverFile: undefined, releaseDir, blockerFile: resolved, checkupFile: checkup,
+  })
+  return { write, publish, check }
+}
+
+test('fetched main waivers govern the same RC even when the checked-out list differs', (t) => {
+  const { write, publish, check } = waiverRepo(t)
+  const approved = JSON.stringify({ waivers: [{ ...waiver, expires_on: '2999-01-01' }] })
+  const none = JSON.stringify({ waivers: [] })
+  write(approved)
+  publish()
+  write(none)
+  const result = check([waiver.walk])
+  assert.equal(result.ok, true, result.errors.join('\n'))
+  assert.equal(result.warnings.length, 1)
+  assert.deepEqual(check([waiver.walk, eight[1]]).blockingWalks, [eight[1]])
+  publish()
+  write(approved)
+  assert.deepEqual(check([waiver.walk]).blockingWalks, [waiver.walk])
+})
+
+test('fetched main waivers must exist and parse even for a green RC', (t) => {
+  const { write, publish, check } = waiverRepo(t)
+  assert.throws(() => check(), /refs\/remotes\/origin\/main/)
+  publish()
+  write(JSON.stringify({ waivers: [] }))
+  assert.throws(() => check(), /nightly-waivers\.json/)
+  write('{')
+  publish()
+  write(JSON.stringify({ waivers: [] }))
+  assert.throws(() => check(), SyntaxError)
+})
 
 test('GitHub lookup never falls back to a green run when the newest run is unfinished or missing', () => {
   const input = fixture()

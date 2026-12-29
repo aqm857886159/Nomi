@@ -52,12 +52,11 @@ describe('standalone canvas gesture undo barriers', () => {
     })
   })
 
-  it.each(['mode', 'disconnect'] as const)('%s is one undo step without undoing the preceding gesture', (gesture) => {
+  it('disconnect is one undo step without undoing the preceding gesture', () => {
     const store = useGenerationCanvasStore.getState()
     store.addNode({ kind: 'text', title: 'earlier gesture', position: { x: 700, y: 20 } })
     const before = useGenerationCanvasStore.getState().readDocumentSnapshot()
-    if (gesture === 'mode') store.updateEdgeMode('edge', 'composition_ref')
-    if (gesture === 'disconnect') store.disconnectEdge('edge')
+    store.disconnectEdge('edge')
     const after = useGenerationCanvasStore.getState().readDocumentSnapshot()
     expect(after).not.toEqual(before)
     store.undo()
@@ -94,7 +93,7 @@ describe('standalone canvas gesture undo barriers', () => {
     const store = useGenerationCanvasStore.getState()
     store.captureHistory()
     withCanvasGestureContext({ source: 'agent', txnId: 'test-composite', suppressUndoBarriers: true }, () => {
-      store.updateEdgeMode('edge', 'composition_ref')
+      store.connectNodes('src', 'dst', 'composition_ref')
       store.disconnectEdge('edge')
     })
     store.undo()
@@ -102,11 +101,10 @@ describe('standalone canvas gesture undo barriers', () => {
     expect(useGenerationCanvasStore.getState().canUndo).toBe(false)
   })
 
-  it.each(['mode', 'disconnect'] as const)('%s no-op does not consume the preceding undo step', (gesture) => {
+  it('disconnecting a line that is not there does not consume the preceding undo step', () => {
     const store = useGenerationCanvasStore.getState()
     store.addNode({ kind: 'text', title: 'earlier gesture', position: { x: 700, y: 20 } })
-    if (gesture === 'mode') store.updateEdgeMode('edge', 'reference')
-    if (gesture === 'disconnect') store.disconnectEdge('missing')
+    store.disconnectEdge('missing')
     store.undo()
     expect(useGenerationCanvasStore.getState().nodes.map((n) => n.id)).toEqual(['src', 'dst'])
   })
@@ -216,9 +214,9 @@ describe('边命令的唯一身份', () => {
     const [first, last] = useGenerationCanvasStore.getState().edges
     expect(first?.id).not.toBe(last?.id)
 
-    useGenerationCanvasStore.getState().updateEdgeMode(last!.id, 'style_ref')
+    useGenerationCanvasStore.getState().disconnectEdge(last!.id)
 
-    expect(useGenerationCanvasStore.getState().edges.map((edge) => edge.mode)).toEqual(['first_frame', 'style_ref'])
+    expect(useGenerationCanvasStore.getState().edges.map((edge) => edge.mode)).toEqual(['first_frame'])
   })
 })
 

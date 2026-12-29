@@ -459,14 +459,13 @@ try {
       const step = panel.locator(TOOL_RECEIPT).filter({ hasText: uiText(locale, 'agentResident.toolExport') }).last()
       return { outcome, step: await step.getAttribute('data-status'), reasons: panel.locator(TOOL_ERROR), row: panel.locator(PROCESS).last() }
     }
-    /** 做不出来：收起的那一行就写着导出没成；点开是红条，说的和模型拿到的是同一句，再点开是整句。 */
+    /** 做不出来：收起的那一行就写着导出没成；点开那一步，写的就是模型拿到的那整句。 */
     const refusedWith = async ({ outcome, step, reasons, row }, sentence) => {
       check(outcome.startsWith(sentence) && !outcome.includes('The export is running'), '做不出来：Agent 拿到的是同一句原因，不是「正在导出」', outcome)
       check((await row.locator(PROCESS_FAILED).innerText()).includes(uiText(locale, 'agentResident.toolExport')), '做不出来：不用点开，行上就写着导出没成', await row.innerText())
       await openProcess(row)
       check(step === 'output-error' && await reasons.count() === 1 && await reasons.isVisible(), '做不出来：对话里那一步是没做成，不是「完成」', step)
-      await clickOrFail(reasons.getByRole('button', { name: uiText(locale, 'agentPanelV4.expand') }), '展开原因')
-      check(await reasons.locator('pre').innerText() === sentence, '做不出来：点开是整句，哪一段、为什么、怎么办', await reasons.innerText())
+      check(await reasons.innerText() === sentence, '做不出来：点开一次就是整句，哪一段、为什么、怎么办', await reasons.innerText())
     }
     return { ask, refusedWith }
   }

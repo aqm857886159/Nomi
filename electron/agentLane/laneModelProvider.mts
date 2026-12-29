@@ -16,6 +16,7 @@ import { z } from 'zod';
 import type { NomiModelConfig, NomiPricingBasis } from '../shared/agentLane/laneModelConfig.js';
 import { GENERATED_THINKING_LEVELS, type ThinkingLevelMap } from '../shared/modelFacts.generated.js';
 import { LANE_OUTPUT_TRUNCATED_DIAGNOSTIC, LANE_VENDOR_FAILURE_DIAGNOSTIC } from '../shared/agentLane/laneAssistantFault.js';
+import { resolveStrictToolCallingSupport } from '../shared/textModelCapabilities.js';
 import { modelCost } from './laneModelCost.mjs';
 import { fitModelImages } from './laneModelImages.mjs';
 import { BALANCE_CLASSIFIER_MARKER, guardProviderStreams, laneErrorAssistant, withClassifierMarker, type NomiStreamGuard } from './laneProviderGuard.mjs';
@@ -243,7 +244,7 @@ export function createNomiModelDescriptor(config: NomiModelConfig): Model<Api> {
   // strict JSON Schema / anyOf[..., null] 并直接报 HTTP 400；这里对 openai-compatible 显式默认关闭，仅在模型行
   // 明确声明 compat.supportsStrictMode === true 时启用；openai-responses 与 anthropic 保持原样按声明透传。
   const compat = config.kind === 'openai-compatible'
-    ? { ...config.compat, supportsStrictMode: config.compat?.supportsStrictMode === true }
+    ? { ...config.compat, supportsStrictMode: resolveStrictToolCallingSupport(config).supported }
     : config.compat;
   const model: Model<Api> = {
     provider: config.providerId, id: config.modelId, name: config.modelId,

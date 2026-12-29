@@ -12,6 +12,8 @@ export type AssetWriteContext = Readonly<{
   binding: ProjectBinding
   signal?: AbortSignal
   checkUpload?: ReturnType<typeof captureAgentAdmission>
+  /** 主进程读取本次本机原件的文件头与身份，不从载荷取。 */
+  nativeSource?: Readonly<{ stat: fs.BigIntStats; header: Buffer }>
   assertCurrent(): void
 }>
 

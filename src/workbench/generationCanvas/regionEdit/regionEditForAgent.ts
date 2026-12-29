@@ -1,4 +1,4 @@
-// 助手说「把这儿改成……」：窗口这一半。把他说的框和那句话放进图上那份草稿、打开「改一块」、开口问他，等他点头。
+// 助手说「把这儿改成……」：窗口这一半。把那句话放进图上那份草稿、打开「改一块」；他框好了就开口问、等他点头，还没框就停在这儿等他拖。
 // 模型、参数、价钱、圈图、发送全是写字框那一条路，这里一样都不另做。
 import {
   areaEditSchema, type AreaEditRefusal, type AreaEditReply,
@@ -11,7 +11,7 @@ import { vendorMappingsReader } from '../nodes/controls/useChannelCreateBody'
 import { readImageDimensions } from '../nodes/director/panels/imageFile'
 import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { regionEditSourceOf, regionFromBox } from './regionEdit'
+import { regionEditSourceOf } from './regionEdit'
 import { askRegionEdit, declineRegionEditAsk, isRegionEditAsked } from './regionEditAsk'
 import { chooseRegionEdit } from './regionEditModels'
 import { noteRegionSourceSize, openRegionEdit, regionDraftKey, regionDraftOf, updateRegionDraft } from './regionEditSession'
@@ -32,8 +32,7 @@ export async function editAreaForAgent(data: Record<string, unknown>): Promise<A
     if (!node) return refused('no-node')
     const source = regionEditSourceOf(node)
     if (!source) return refused('no-picture')
-    const rect = area.box ? regionFromBox(area.box) : regionDraftOf(node).rect
-    if (!rect) return refused(area.box ? 'box-too-small' : 'no-box')
+    const initialText = regionDraftOf(node).text
 
     const [options, mappings, size] = await Promise.all([
       loadGenerationModelOptions('image', 'image_edit'), loadChannelMappings(), readImageDimensions(source.url).catch(() => null),
@@ -51,7 +50,14 @@ export async function editAreaForAgent(data: Record<string, unknown>): Promise<A
 
     noteRegionSourceSize(source.url, size)
     openRegionEdit(current.id)
-    updateRegionDraft(current, { rect, text: area.change })
+    const draft = regionDraftOf(current)
+    const userTypedNewer = draft.text !== initialText && draft.text.trim().length > 0
+    if (!draft.rect) {
+      // 无框时仅在草稿为空白才预填；创作者已写下或读图期间新补的内容优先保留，不回退覆盖。
+      if (!draft.text.trim()) updateRegionDraft(current, { text: area.change })
+      return refused('no-box')
+    }
+    if (!userTypedNewer) updateRegionDraft(current, { text: area.change })
     return { status: 'decided', decision: await askRegionEdit({ id: requestId, node: current, options, readMappings }) }
   } finally {
     preparing.delete(requestId)

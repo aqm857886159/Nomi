@@ -30,7 +30,9 @@ import { revealNotificationTarget } from '../../../ui/notificationPolicy'
 import { retiredVoiceSuccessor } from './sameCapabilityAlternative'
 import { useRetiredSuccessor, useSameCapabilityAlternative } from './useSameCapabilityAlternative'
 import { productionMetaOf } from '../model/productionMeta'
-import { withProjectAction } from '../../project/projectCanvasReadSurface'
+import { withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
+import { retryLocalAssetImport } from '../adapters/assetImportAdapter'
+import { useLocalFilePicker } from '../components/useLocalFilePicker'
 import { reopenRecoverableNode } from '../runner/recoverTaskActions'
 import { WrittenResult } from './render/TextWriting'
 
@@ -84,7 +86,9 @@ export function NodeErrorReport({
   const report = generationFailureActions(message, { ...run, productionRunId: productionMetaOf({ meta })?.runId })
   const copy = describeSurfaceFailure(message)
   const genericUnknownReason = t('generationCommon.observability.error.unknown.reason')
-  const displayReason = report.kind === 'unknown' && report.reason && report.reason !== genericUnknownReason
+  const importFailed = meta?.retryableImport === true
+  const displayReason = importFailed ? t('generationCommon.localProcessing.importIncomplete')
+    : report.kind === 'unknown' && report.reason && report.reason !== genericUnknownReason
     ? report.reason
     : copy.reason
   const unknownResult = report.primary === 'release-regenerate'
@@ -96,7 +100,7 @@ export function NodeErrorReport({
   const retiredSuccessor = useRetiredSuccessor(report.kind === 'model-retired' ? nodeId : undefined)
   const successorTarget = React.useMemo(() => (retiredSuccessor ? { label: retiredSuccessor.option.label, apply: retiredSuccessor.apply } : null), [retiredSuccessor])
   const successorVoice = retiredVoiceSuccessor(meta)?.[i18n.language.startsWith('en') ? 'en' : 'zh']
-  const hint = successorTarget && successorVoice ? t('generationCommon.observability.error.modelRetired.hintSuccessorVoice', { model: successorTarget.label, voice: successorVoice })
+  const hint = importFailed ? null : successorTarget && successorVoice ? t('generationCommon.observability.error.modelRetired.hintSuccessorVoice', { model: successorTarget.label, voice: successorVoice })
     : successorTarget ? t('generationCommon.observability.error.modelRetired.hintSuccessor', { model: successorTarget.label }) : report.kind === 'unknown' ? copy.hint : report.bodyQuote?.hint ?? report.hint
   const reportPrimary: GenerationErrorAction = successorTarget ? 'switch-same-capability' : report.primary
   const reportSecondary = report.secondary
@@ -335,7 +339,7 @@ export function NodeErrorReport({
       ref={rootRef}
       data-model-access-entry={MODEL_ACCESS_ENTRY.failureRecovery}
       role={unknownResult ? "status" : "alert"}
-      aria-label={unknownResult ? displayReason : t('generationCommon.error.failedAria', { reason: displayReason })}
+      aria-label={unknownResult || importFailed ? displayReason : t('generationCommon.error.failedAria', { reason: displayReason })}
       className={cn(
         'flex flex-col rounded-nomi p-4',
         belowResult ? 'relative' : 'absolute inset-0 z-[5]',
@@ -428,7 +432,7 @@ export function NodeErrorReport({
                   />
                 </TooltipProvider>
               }
-              primaryLabel={<><PrimaryIcon />{narrateErrorActionLabel(primaryAction, 'primary', actionLabelParams)}</>}
+              primaryLabel={<><PrimaryIcon />{importFailed && primaryAction === 'retry' ? t('generationCommon.localProcessing.replaceFile') : narrateErrorActionLabel(primaryAction, 'primary', actionLabelParams)}</>}
               primaryProps={{ 'data-board': successorTarget ? 'retired.fail-switch-successor' : undefined }}
               onPrimary={(event) => actionHandlers[primaryAction]?.(event)}
             />
@@ -447,26 +451,43 @@ export function NodeFailureReport({ node, onFeedback, summaryVisible = true }: {
   summaryVisible?: boolean
 }) {
   const productionRetry = useProductionNodeRetry(node, onFeedback)
-  const delegatedRetry = productionRetry ?? localStepRedoOf(node, onFeedback)
-  if (node.status === 'error' && node.error) return <NodeErrorReport
-    summaryVisible={summaryVisible} message={node.error} meta={node.meta} nodeId={node.id} run={node.runs?.[0]}
-    onDismiss={() => {
-      useGenerationCanvasStore.getState().dismissNodeError(node.id)
-      // 按下的 × 跟着这张卡一起没了：键盘回到正文或提示词框，不掉到页面上（那时按退格删的是整张卡）。
-      requestNodePromptFocus(node.id, 'caret')
-    }}
-    onRetry={node.kind === 'asset' && node.meta?.source === 'clipboard-url' ? undefined
-      : () => {
-          if (delegatedRetry) {
+  const pending = React.useRef<{ original: GenerationCanvasNode; context: ProjectExecutionContext } | null>(null)
+  const picker = useLocalFilePicker(([file]) => {
+    const target = pending.current
+    pending.current = null
+    if (!file || !target || target.original !== node) return
+    void retryLocalAssetImport(node.id, { file, context: target.context, reportFeedback: onFeedback })
+      .catch((error) => onFeedback(error instanceof Error ? error.message : String(error)))
+  }, false)
+  const localRetry = localStepRedoOf(node, onFeedback, () => {
+    withProjectAction((context) => {
+      pending.current = { original: node, context }
+      picker.open()
+    })
+  })
+  const delegatedRetry = node.meta?.retryableImport === true ? localRetry : productionRetry ?? localRetry
+  if (node.status === 'error' && node.error) return <>
+    {node.meta?.retryableImport === true ? picker.input : null}
+    <NodeErrorReport
+      summaryVisible={summaryVisible} message={node.error} meta={node.meta} nodeId={node.id} run={node.runs?.[0]}
+      onDismiss={node.meta?.retryableImport === true ? undefined : () => {
+        useGenerationCanvasStore.getState().dismissNodeError(node.id)
+        // 按下的 × 跟着这张卡一起没了：键盘回到正文或提示词框，不掉到页面上（那时按退格删的是整张卡）。
+        requestNodePromptFocus(node.id, 'caret')
+      }}
+      onRetry={node.kind === 'asset' && node.meta?.source === 'clipboard-url' ? undefined
+        : () => {
+            if (delegatedRetry) {
+              if (!node.meta?.retryableImport) requestNodePromptFocus(node.id, 'caret')
+              delegatedRetry()
+              return
+            }
+            if (node.kind === 'text') { void writeFromPress(node.id); return }
             requestNodePromptFocus(node.id, 'caret')
-            delegatedRetry()
-            return
-          }
-          if (node.kind === 'text') { void writeFromPress(node.id); return }
-          requestNodePromptFocus(node.id, 'caret')
-          void confirmAndRunNode(node.id, { initiator: 'user' })
-        }}
-  />
+            void confirmAndRunNode(node.id, { initiator: 'user' })
+          }}
+    />
+  </>
   if (node.status === 'recoverable') return <NodeRecoverableReport node={node}
     onRecover={() => { withProjectAction((project) => { void recoverNodeResult(node.id, project) }) }}
     onReleaseRegenerate={() => {

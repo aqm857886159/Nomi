@@ -118,11 +118,11 @@ describe('preview and timeline copy', () => {
 
   it('uses parallel track labels in both languages', () => {
     const labels = (locale: typeof enTimelineEditor | typeof zhTimelineEditor) => [
-      locale.track.railImageLabel, locale.track.railVideoLabel, locale.textTrack.title,
+      locale.track.railMainLabel, locale.track.railBackdropLabel, locale.textTrack.title,
       locale.track.railAudioLabel, locale.textTrack.caption,
     ]
-    expect(labels(zhTimelineEditor)).toEqual(['图片', '视频', '文字', '配乐', '字幕'])
-    expect(labels(enTimelineEditor)).toEqual(['Images', 'Videos', 'Text', 'Music', 'Caption'])
+    expect(labels(zhTimelineEditor)).toEqual(['画面', '底图', '文字', '配乐', '字幕'])
+    expect(labels(enTimelineEditor)).toEqual(['Visuals', 'Backdrop', 'Text', 'Music', 'Caption'])
   })
 
   it('shows time and audio controls for selected audio clips while hiding framing and transitions', () => {

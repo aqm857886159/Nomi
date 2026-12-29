@@ -99,6 +99,7 @@
     {
       "place": "Agent 面板级失败条（输入框上方，起不来 / 连不上 / 整轮失败）",
       "files": [
+        "src/workbench/ai/residentPanelNotices.tsx",
         "src/workbench/ai/ProjectAgentResidentShell.tsx"
       ],
       "board": "FailureActionsOneTable",

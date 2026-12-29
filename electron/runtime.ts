@@ -9,7 +9,7 @@ import { writeGeneratedAsset, writeGeneratedDeterministicAsset } from "./assets/
 import { requireBoundIdempotencyKey, type BoundIdempotencyKey } from "./shared/generationIdempotencyKey";
 import { requestMultipart, vendorResponseLimitForKind } from "./vendor/vendorHttp";
 import { runMultipartProfileOperation } from "./catalog/multipartOperation";
-import { templateContext, buildProfileHttpRequest, sendNoMappingImageFallback, sendProfileJson, transformProfileBody, validateProfileRequestBeforeSpend } from "./catalog/profileHttpRequest";
+import { templateContext, buildProfileHttpRequest, compileProfileOperation, extractRequestModeId, extractRequestModelKey, prepareGenerationRequest, sendNoMappingImageFallback, sendProfileJson, validateProfileRequestBeforeSpend } from "./catalog/profileHttpRequest";
 import { chatImageFallbackOperation } from "./catalog/imageRouteFallback";
 import { buildNormalizedRecipe, buildTaskProvenance } from "./vendor/provenance";
 import { extractProviderCostActual, readApimartRequestLogSettlement, type ProviderCostActual } from "./vendor/cost";
@@ -21,7 +21,7 @@ import { extractTaskId as extractTaskIdShared } from "./ai/requestPipeline";
 import { assertCanonicalAntigravityOperation, executeProcessOperation, prepareAntigravityCreateOperation } from "./catalog/processOperation"; import type { AntigravityProcessStage } from "./catalog/antigravityCatalog";
 import { executeTextTask } from "./textTaskRunner";
 import { runAudioTask } from "./audioTaskRunner";
-import { firstString, trim, type JsonRecord } from "./jsonUtils";
+import { trim, type JsonRecord } from "./jsonUtils";
 import { taskFailureMessageFromResponse } from "./tasks/responseParsing"; import { expectedMediaKind, readTaskLastFrame, readTaskResponse, requestEchoUrls } from "./tasks/taskResultReading";
 import { layersForLandedResult } from "./tasks/taskLayerReading";
 import { taskCache } from "./tasks/taskCache";
@@ -49,12 +49,10 @@ import { withFixtureVendorBase } from "./catalog/userVendorBase";
 import { unlocalizedTaskAsset } from "./tasks/unlocalizedTaskAsset";
 import type { BillingModelKind, HttpOperation, Mapping, Model, ProfileKind, Vendor } from "./catalog/types";
 import { billingKindForTaskKind, selectTaskMapping } from "./catalog/types";
-import { applyHeadlessParamDefaults, dispatchedCreateBody, sendRouteFor } from "./catalog/taskParams";
-import { projectOutboundPrompt } from "./catalog/taskParamsReferences";
-import { imageEditGuardRefusal } from "./catalog/taskParamsGuard"; import { assertNoReferenceResidueBeforeSend } from "./tasks/referenceResidueGuard";
-import { modelModeBodies, modelReferenceSelection } from "./catalog/modelCatalogListing";
+import { dispatchedCreateBody } from "./catalog/taskParams";
+import { imageEditGuardRefusal } from "./catalog/taskParamsGuard";
+import { modelModeBodies } from "./catalog/modelCatalogListing";
 import { localizeTaskReferences, runCustomCallTask } from "./catalog/customCallDispatch";
-import { resolveCustomCallExecution } from "./catalog/customCallMode";
 import { certifyTaskOutputAndSettleComfyCandidate, materializeCertifiedComfyAssets, resolveComfyCandidateExecution } from "./catalog/comfyuiCandidateLifecycle";
 import { assertApprovedPayload, type TaskAdmission } from "./productionRun/runApprovedAdmission";
 import { desktopT } from "./i18n";
@@ -211,14 +209,23 @@ export async function executeProfileOperation(input: {
     input, () => catalogAfterWait(catalog, input.vendor.key), input.operation.assetIngestion, input.localAssetReader,
   ) : { value: input.request.extras, uploaded: 0 };
   const effectiveInput = localized.uploaded > 0 ? { ...input, request: { ...input.request, extras: localized.value as TaskRequest["extras"] } } : input;
-  const built = assertNoReferencesOutsideSubmit(input.stage, buildProfileHttpRequest(effectiveInput));
-  if (mediaResponseHandler) return mediaResponseHandler(built);
-  // 变换拿封存体的私有副本、产出重新封存；出网只认封存体（profileHttpRequest 是装配主人）。
-  const body = await transformProfileBody(input.operation.request_transform, built.sealed, { baseUrl: String(input.vendor.baseUrlHint || ""), promptId: trim(input.request.extras?.comfyPromptId), request: input.request });
+  // 渲染、参考阶段检查与封存变换统一收口在 profileHttpRequest.compileProfileOperation；出网只认封存体。
+  const compiled = await compileProfileOperation({
+    vendor: effectiveInput.vendor,
+    model: effectiveInput.model,
+    apiKey: effectiveInput.apiKey,
+    request: effectiveInput.request,
+    operation: effectiveInput.operation,
+    ...(effectiveInput.providerMeta ? { providerMeta: effectiveInput.providerMeta } : {}),
+    afterBuild: (rendered) => assertNoReferencesOutsideSubmit(input.stage, rendered),
+  });
+  if (mediaResponseHandler) {
+    return mediaResponseHandler({ ...compiled.transport, body: undefined, preview: compiled.preview, sealed: compiled.body });
+  }
   if (catalog) await checkDispatchConnection(catalog, input.vendor.key);
   const { vendor, apiKey } = effectiveInput;
-  const response = await sendProfileJson(vendor, apiKey, built, body, input.signal, options);
-  return { response, request: built.preview };
+  const response = await sendProfileJson(vendor, apiKey, compiled.transport, compiled.body, input.signal, options);
+  return { response, request: compiled.preview };
 }
 /** Normalize an upstream response into the shared TaskResult contract. */
 export async function buildProfileTaskResult(input: {
@@ -306,30 +313,33 @@ async function dispatchTask(
   if (!vendorKey || !request) throw new Error("vendor and request are required");
   const kind = request.kind;
   const wantedKind = billingKindForTaskKind(kind);
-  const modelKey = firstString(request.extras?.modelKey, request.extras?.modelAlias);
-  const archetypeMeta = request.extras?.archetype;
-  const modeId = archetypeMeta && typeof archetypeMeta === "object" ? firstString((archetypeMeta as JsonRecord).modeId) : firstString(request.extras?.modeId);
+  const modelKey = extractRequestModelKey(request.extras);
+  const modeId = extractRequestModeId(request.extras) ?? "";
   const stagedCandidate = resolveComfyCandidateExecution(request);
   const catalog = await readCatalog("shared", "start");
   const { vendor, model, apiKey, customConfig } = stagedCandidate || findExecutableModel(vendorKey, modelKey, wantedKind, catalog);
   const projectId = trim(request.extras?.projectId), nodeId = trim(request.extras?.nodeId);
   const taskId = ["task", crypto.randomUUID()].join("-");
   const effectiveVendorKey = vendor.key;
-  const mapping = stagedCandidate?.mapping || findTaskMapping(effectiveVendorKey, kind, modelKey, modeId, catalog);
+  const mapping = stagedCandidate?.mapping || findTaskMapping(effectiveVendorKey, kind, model.modelKey, modeId, catalog);
   const idempotencyKey = mapping?.create.idempotency
     ? requireBoundIdempotencyKey(options?.idempotencyKey ?? request.extras?.idempotencyKey, `${vendor.key} ${model.modelKey} create`)
     : undefined;
-  // 脚本、方式身份、参考数量和旧护栏共用同一次选路。没有显式选择时也保留已登记脚本的默认方式。
-  const customCall = resolveCustomCallExecution(model as Model, request, mapping);
-  const customCallScript = customCall?.script || "";
-  const sendRoute = sendRouteFor(customCallScript, customCall?.declared);
-  const referenceSelection = modelReferenceSelection(effectiveVendorKey, model as Model, kind, modeId || customCall?.declared?.id);
-  request.extras = applyHeadlessParamDefaults(assertNoReferenceResidueBeforeSend(request.extras, `${modelKey}/${modeId || "-"}`), referenceSelection, mapping?.create?.defaultParams, mapping?.create?.body, sendRoute);
-  // A5：@ 内联参考在发出去之前投影成 @image1/@video1。判据与注释住 taskParams（引擎 A 只有这一个出口）。
-  request.prompt = projectOutboundPrompt(request.prompt, request.extras);
+  // 脚本、方式身份、参考数量、无头默认与出站提示词投影共用唯一准备入口（与约价同源）。
+  const prepared = prepareGenerationRequest({
+    vendor,
+    model: model as Model,
+    request,
+    mapping,
+    modeId,
+    residueLabel: `${modelKey}/${modeId || "-"}`,
+  });
+  const { customCall, customCallScript, sendRoute, referenceSelection } = prepared;
+  request.extras = prepared.request.extras;
+  request.prompt = prepared.request.prompt;
   // 结果只能写成项目文件（脚本 saveFile、本机进程、同步配音、文件流视频）：没有项目号就在付费闸之前拒——不发请求、不起进程、不花钱（projectFileResult）。
   if (!projectId && resultOnlyLandsAsProjectFile(kind, mapping, customCallScript)) throw new Error(desktopT("tasks.resultNeedsProject"));
-  const guardError = imageEditGuardRefusal(kind, request, Boolean(mapping) || Boolean(customCallScript), model.labelZh || model.modelKey, dispatchedCreateBody(sendRoute, mapping?.create?.body), modelModeBodies(catalog.mappings, effectiveVendorKey, modelKey, (model as Model).modelAlias, model.meta), referenceSelection, sendRoute);
+  const guardError = imageEditGuardRefusal(kind, request, Boolean(mapping) || Boolean(customCallScript), model.labelZh || model.modelKey, dispatchedCreateBody(sendRoute, mapping?.create?.body), modelModeBodies(catalog.mappings, effectiveVendorKey, model.modelKey, (model as Model).modelAlias, model.meta), referenceSelection, sendRoute);
   if (guardError) throw guardError;
   if (customCallScript)
     return runCustomCallTask({ vendor, model, apiKey, customConfig, script: customCallScript, mapping: mapping ?? undefined, taskKind: customCall!.taskKind, modeId: customCall!.modeId, operation: mapping?.create, request, kind, wantedKind, projectId, nodeId, taskId, localizeTaskAsset, spendGate: admission.spendGate, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) }, catalog);

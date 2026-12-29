@@ -24,6 +24,28 @@ describe('AssetGridCell keyboard contract', () => {
 })
 
 describe('AssetGridCell compact presentation', () => {
+  it('puts a measured duration beside the filename only in compact editing cells', () => {
+    const file: AssetRef = {
+      id: 'clip', name: 'take 01.mp4', kind: 'video', durationSeconds: 4.25,
+      renderUrl: 'nomi-local://asset/p/assets/take.mp4', thumbUrl: 'nomi-local://asset/p/assets/take.preview.jpg',
+      source: 'project', origin: { source: 'project', projectId: 'p', relativePath: 'assets/take.mp4' },
+    }
+    const markup = (asset: AssetRef, compact = true, showDuration = true) => renderToStaticMarkup(
+      React.createElement(TooltipProvider, null, React.createElement(AssetGridCell, { asset, compact, showDuration })),
+    )
+    const row = markup(file)
+    expect(row).toContain('take 01.mp4')
+    expect(row).toContain('title="0:04.25"')
+    expect(row).toContain('>0:04</time>')
+    expect(markup({ ...file, kind: 'audio', durationSeconds: 0.25 })).toContain('>0:00.25</time>')
+    expect(markup(file, true, false)).not.toContain('<time')
+    expect(markup(file, false)).not.toContain('<time')
+    expect(markup({ ...file, kind: 'image' })).not.toContain('<time')
+    for (const durationSeconds of [undefined, 0, -1, NaN, Infinity]) {
+      expect(markup({ ...file, durationSeconds })).not.toContain('<time')
+    }
+  })
+
   it('shows one filename line and uses known intrinsic ratio for the media frame', () => {
     const asset: AssetRef = {
       id: 'portrait',

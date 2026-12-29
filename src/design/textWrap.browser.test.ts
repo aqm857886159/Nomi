@@ -19,7 +19,7 @@ import { MessageResponse } from './src/workbench/ai/v4/vendor/aiElementsPrimitiv
 const root = createRoot(document.getElementById('root'));
 const P = ({ text }) => <p id="t" style={{ margin: 0 }}>{text}</p>;
 window.__render = (text, kind) => flushSync(() => root.render(
-  <div style={{ width: 368, font: '14px/21px sans-serif' }}>{kind === 'answer' ? <MessageResponse><P text={text} /></MessageResponse> : <div data-streaming={kind === 'streaming' ? 'true' : undefined}><P text={text} /></div>}</div>));
+  <div style={{ width: 368, font: '14px/21px sans-serif' }}>{kind === 'answer' ? <MessageResponse><P text={text} /></MessageResponse> : <div data-streaming={kind === 'streaming' ? 'true' : undefined} data-v4-panel={kind === 'panel' ? 'true' : undefined}><P text={text} /></div>}</div>));
 `
 
 const SENTENCES = {
@@ -27,8 +27,8 @@ const SENTENCES = {
   en: 'Let me read the timeline first, then swap the third shot for a night scene and slow the music down a little so the whole cut feels calmer and more patient.'.split(/(?<= )/),
 }
 
-/** answer = 助手的回答；streaming = 流式中的思考与写作；plain = 别的文字。 */
-type Kind = 'answer' | 'streaming' | 'plain'
+/** answer = 助手的回答；streaming = 流式中的思考与写作；panel = 助手面板里的段落（没成的原因、红条）；plain = 别的文字。 */
+type Kind = 'answer' | 'streaming' | 'panel' | 'plain'
 /** gap：除最后一行外，最短的那行离右边还差几像素（只有一行 = 0）。 */
 type Frame = { firstBreak: number | null; wrapStyle: string; gap: number }
 
@@ -115,6 +115,7 @@ describe('助手的回答写满这一栏', () => {
     const short = '先把第三个镜头换成夜景，再把配乐放慢一些，这样结尾会更安静。'
     expect((await frame(short, 'plain')).gap).toBeGreaterThan(ONE_WORD)
     expect((await frame(short, 'answer')).gap).toBeLessThan(ONE_WORD)
+    expect((await frame(short, 'panel')).gap).toBeLessThan(ONE_WORD)
   })
 })
 

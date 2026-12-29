@@ -4,7 +4,9 @@ import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { readJsonFile, writeJsonFileAtomic } from '../jsonFile'
 import { getSettingsRoot } from '../settings/settingsRoot'
+import { registerInflightProbe } from '../inflightProbe'
 import { logWarn } from '../logging/logger'
+import { ignoreExpectedError } from '../shared/expectedError'
 import { intakeConfigured, IntakeHttpError, postIntake } from './intakeClient'
 import { buildTelemetryEnvelope, isTelemetryEnvelope, TELEMETRY_EVENT_MIN_SCOPE, type TelemetryEnvelope, type TelemetryProps } from './telemetryEvents'
 import { cleanTrajectorySubmission, withoutTrajectoryContent } from '../shared/contracts/trajectorySubmission'
@@ -145,7 +147,10 @@ async function drain(): Promise<void> {
         const latest = readStore()
         latest.failedCount += 1
         writeStore(latest)
-        if (!retryTimer) retryTimer = setTimeout(() => { retryTimer = null; void flushTelemetry() }, 30_000)
+        if (!retryTimer) {
+          retryTimer = setTimeout(() => { retryTimer = null; void flushTelemetry() }, 30_000)
+          retryTimer.unref?.()
+        }
         return
       }
     } finally {
@@ -162,9 +167,24 @@ async function drain(): Promise<void> {
 }
 
 export function flushTelemetry(): Promise<void> {
-  if (!flushPromise) flushPromise = Promise.resolve().then(drain).catch((error) => logWarn('telemetry', 'telemetry-outbox-flush-failed', undefined, error)).finally(() => { flushPromise = null })
+  if (!flushPromise) {
+    flushPromise = Promise.resolve()
+      .then(drain)
+      .catch((error) => {
+        try { logWarn('telemetry', 'telemetry-outbox-flush-failed', undefined, error) } catch (logError) { ignoreExpectedError('telemetry-outbox-log-warn-teardown', logError) }
+      })
+      .finally(() => { flushPromise = null })
+  }
   return flushPromise
 }
+
+registerInflightProbe('telemetry-outbox', {
+  count: () => (flushPromise ? 1 : 0) + (retryTimer ? 1 : 0),
+  settle: async () => {
+    stopDelivery()
+    if (flushPromise) await flushPromise.catch(() => undefined)
+  },
+})
 
 export function recordTelemetryEvent(input: TelemetryProps, appVersion: string, locale: 'zh-CN' | 'en' = 'zh-CN'): boolean {
   try {

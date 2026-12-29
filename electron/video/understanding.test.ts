@@ -158,6 +158,7 @@ function setupProjectWorld() {
 async function setProjectFps(projectId: string, fps: number) {
   const existing = readProject(projectId)!;
   await saveProject(projectId, {
+    kind: "content", baseRevision: existing.revision ?? 0,
     payload: {
       ...((existing.payload ?? {}) as Record<string, unknown>),
       timeline: { fps, tracks: [] },

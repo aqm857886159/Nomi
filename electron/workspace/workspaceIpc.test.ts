@@ -69,7 +69,7 @@ describe("workspace folder IPC helpers", () => {
     const a = JSON.parse(fs.readFileSync(manifest, "utf8"));
     const confirmed = readWorkspaceSyncBaseline(deps.settingsRoot, id, rootPath);
     if (!confirmed) throw new Error("Missing confirmed project");
-    await saveWorkspaceProject(id, { payload: { cut: "B" } }, deps);
+    await saveWorkspaceProject(id, { kind: "content", baseRevision: confirmed.revision, payload: { cut: "B" } }, deps);
     const saved = readWorkspaceSyncBaseline(deps.settingsRoot, id, rootPath);
     if (!saved) throw new Error("Missing saved project");
     const { revision, contentHash } = saved;
@@ -120,7 +120,7 @@ describe("workspace folder IPC helpers", () => {
     vi.stubEnv("NOMI_SETTINGS_DIR", deps.settingsRoot);
     vi.stubEnv("NOMI_PROJECTS_DIR", deps.defaultProjectsRoot);
     const original = path.join(base, "external", "Film");
-    const { id } = createWorkspaceProject({ rootPath: original, record: { name: "Film", payload: { cut: 1 } } }, deps);
+    const { id, revision } = createWorkspaceProject({ rootPath: original, record: { name: "Film", payload: { cut: 1 } } }, deps);
     const evidence = () => [recentWorkspacesPath(deps.settingsRoot), path.join(deps.settingsRoot, "workspace-sync-baseline.json")]
       .map(file => fs.readFileSync(file));
     const manifests = (root: string) => [workspaceProjectFile(root), workspaceProjectBackupFile(root)].map(file => fs.readFileSync(file));
@@ -151,7 +151,7 @@ describe("workspace folder IPC helpers", () => {
       await picker.select(owner);
       return picker.open(owner, { rootPath, initialize: false });
     }
-    return { base, deps, original, id, choose, evidence, manifests, copyTo };
+    return { base, deps, original, id, revision, choose, evidence, manifests, copyTo };
   }
 
   it.each(["idle", "busy", "other busy", "started during confirmation", "old returned", "cancel",
@@ -261,7 +261,7 @@ describe("workspace folder IPC helpers", () => {
     const copy = path.join(f.deps.defaultProjectsRoot, "Film");
     await f.copyTo(copy);
     const previous = f.manifests(copy);
-    await saveWorkspaceProject(f.id, { payload: { cut: 2 } }, f.deps);
+    await saveWorkspaceProject(f.id, { kind: "content", baseRevision: f.revision, payload: { cut: 2 } }, f.deps);
     const current = f.manifests(f.original);
     expect(current[0]).not.toEqual(previous[0]);
     const before = f.evidence();

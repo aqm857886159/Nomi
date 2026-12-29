@@ -43,6 +43,8 @@ export type DesktopAssetsSurface = {
     | { expectedKind: null; linkOf?: never }
   )) => Promise<import('../../electron/shared/contracts/assetImportResult').AssetImportResult<DesktopAssetDto>>
   importFile: (payload: {
+    importAttemptId?: string
+    requestId?: string
     projectId: string
     projectBinding?: import('../../electron/shared/projectBinding').ProjectBinding
     fileName: string
@@ -55,6 +57,9 @@ export type DesktopAssetsSurface = {
   }) => Promise<import('../../electron/shared/contracts/assetImportResult').AssetImportResult<DesktopAssetDto>>
   /** Electron 原生 File 直传 preload；路径只在隔离桥内解析，大文件不复制进 renderer 内存。 */
   importNativeFile?: (file: File, payload: {
+    ownerNodeId?: string | null
+    importAttemptId?: string
+    requestId?: string
     projectId: string
     projectBinding?: import('../../electron/shared/projectBinding').ProjectBinding
     fileName: string
@@ -62,6 +67,8 @@ export type DesktopAssetsSurface = {
     kind?: string
     surface?: MediaImportSurfaceId
   }) => Promise<import('../../electron/shared/contracts/assetImportResult').AssetImportResult<DesktopAssetDto> | null>
+  /** 只撤回同窗口这一笔本地导入，已落定或匿名的请求不受影响。 */
+  cancelImport?: (payload: { requestId: string }) => Promise<boolean>
   copyFiles?: (payload: { projectId: string; paths: string[] }) => Promise<{
     created: DesktopAssetDto[]
     /** 被准入闸挡下的文件，带机器可读原因与数字（渲染层据此说人话）。 */
@@ -73,7 +80,7 @@ export type DesktopAssetsSurface = {
   /** 本机能解哪些视频 codec：启动时探一次送进主进程，决定导入要不要转码。 */
   reportVideoCodecs?: (payload: { codecs: string[] }) => Promise<void>
   /** 这些地址里，文件确实不在了的那几个；网络地址、没权限、磁盘没响应的不算。 */
-  missingFiles?: (payload: { urls: string[] }) => Promise<string[]>
+  missingFiles?: (payload: { urls: string[]; verifyUploadContent?: { projectId: string } }) => Promise<string[]>
   copyProjectAsset?: (payload: { sourceProjectId: string; targetProjectId: string; relativePath: string }) => Promise<DesktopAssetDto>
   /** 播放懒自愈：nomi-local 视频解不了（HEVC 存量/供应商 HEVC 产物）→ 转码出新 MP4 资产；不适用 → null。 */
   ensurePlayable?: (payload: { url: string }) => Promise<DesktopAssetDto | null>

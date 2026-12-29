@@ -28,17 +28,6 @@ export function compactModelLabel(label: string): string {
   return label.replace(/\s+[·|]\s+[^·|]+$/, '')
 }
 
-/**
- * 名字拆成「家族名 + 其余」（DeepSeek | V4.1 Flash）。挤的时候家族名先让，版本和型号最后让：
- * 同一家族里分彼此的是后面那截——12-05 真组件量过，按末尾一个词拆时 300 宽下「DeepSeek V4.1 Flash」和
- * 「DeepSeek V4 Flash」都成了「DeepSee… Flash」。后半截带着前导空格；家族名可能整段不画（showModelFamily），
- * 所以读屏靠钮上的 aria-label 读完整名字，不靠钮里露出的字。
- */
-export function splitModelName(name: string): readonly [family: string, rest: string] {
-  const at = name.indexOf(' ')
-  return at > 0 ? [name.slice(0, at), name.slice(at)] : [name, '']
-}
-
 /** 钮上要不要带档位：模型真有档可选，且此刻不是「关」。 */
 export function visibleThinkingLevel(thinking: LaneThinking | undefined): Exclude<LaneThinking['level'], 'off'> | undefined {
   if (!thinking || thinking.supportedLevels.length < 2 || thinking.level === 'off') return undefined
@@ -46,29 +35,23 @@ export function visibleThinkingLevel(thinking: LaneThinking | undefined): Exclud
 }
 
 /**
- * 家族名在这一排能分到多宽：它自己此刻的宽 + 右边推开的空档（flex-1 spacer）里还能让给钮的那部分（钮不过上限）。
- * 家族名一藏，钮缩窄多少、空档就多出多少，所以藏前藏后算出同一个数——判定不会自己来回翻，面板拉宽也会把它叫回来。
- * 前提（AgentPanelV4Composer 单行底排）：这一排除了模型钮和那个空档，别的控件都 shrink-0；钮里只有家族名会缩。
+ * 名字在这一排能分到多宽：它自己此刻的宽 + 右边推开的空档（flex-1 spacer）里还能让给钮的那部分（钮不过上限）。
+ * 名字换成短的，钮缩窄多少、空档就多出多少，所以换前换后算出同一个数——判定不会自己来回翻，面板拉宽也会把它叫回来。
+ * 前提（AgentPanelV4Composer 单行底排）：这一排除了模型钮和那个空档，别的控件都 shrink-0；钮里只有名字会缩。
  */
-export function familyRoom(widths: Readonly<{ family: number; spare: number; button: number }>, maxButton: number): number {
-  return widths.family + Math.max(0, Math.min(widths.spare, maxButton - widths.button))
+export function nameRoom(widths: Readonly<{ name: number; spare: number; button: number }>, maxButton: number): number {
+  return widths.name + Math.max(0, Math.min(widths.spare, maxButton - widths.button))
 }
 
-/** 画布量字和排版差零点几像素；往「藏」那边让半像素——宁可不写家族名，也不留一个字母加省略号。 */
-const FAMILY_SUBPIXEL_SLACK = 0.5
+/** 放不下全名时写的那一段：整个去掉家族名（Gemini 4 Neon → 4 Neon，GPT-6.1 Sol → 6.1 Sol）。拆不出家族名的原样。 */
+export function modelWithoutFamily(name: string): string {
+  return name.replace(/^\p{L}+[\s-]+(?=\S)/u, '')
+}
 
-/**
- * 家族名画不画（协调 12-05：钮上读成「C Sonnet 5.5 · XHigh」——家族名被切成一个光秃秃的 C，像另一个模型）。
- * 放得下整段，或放得下「两个字 + …」才画；都放不下就整段不画，只留后半截「Sonnet 5.5 · XHigh」，绝不留残字。
- * 名字只有一个词（没有后半截）时永远画——藏了钮上就没字了；还没量到宽度（首帧、服务端渲染）时也画。
- */
-export function showModelFamily(
-  family: string,
-  rest: string,
-  room: number | undefined,
-  measure: (text: string) => number,
-): boolean {
-  if (!rest || room === undefined) return true
-  const twoAndEllipsis = `${Array.from(family).slice(0, 2).join('')}…`
-  return room >= Math.min(measure(family), measure(twoAndEllipsis)) + FAMILY_SUBPIXEL_SLACK
+/** 画布量字和排版差零点几像素；往「不写」那边让半像素——家族名断在中间没人认得。 */
+const SUBPIXEL_SLACK = 0.5
+
+/** 全名放得下才写全名。还没量到宽度（首帧、服务端渲染）时照写。 */
+export function fullNameFits(name: string, room: number | undefined, measure: (text: string) => number): boolean {
+  return room === undefined || room >= measure(name) + SUBPIXEL_SLACK
 }

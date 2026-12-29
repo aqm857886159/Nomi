@@ -140,19 +140,19 @@ const assetPngs = (projectRoot) => {
 }
 
 /** 点「+」→ 选文件 → 等输入框里挂上这张图的签 → 等图落进项目素材（找不到不判红：签是界面上的准信号，落盘只是多一道保险）。 */
-async function attachImage(win, projectRoot, image) {
+export async function attachImage(win, projectRoot, image, panel = CANVAS_PANEL) {
   const before = new Set(assetPngs(projectRoot).map((entry) => entry.name))
   const chooser = win.waitForEvent('filechooser', { timeout: stationTimeout() })
-  await clickOrFail(win.locator(`${CANVAS_PANEL} ${COMPOSER_ADD_FILE}`), '输入框的「+」')
+  await clickOrFail(win.locator(`${panel} ${COMPOSER_ADD_FILE}`), '输入框的「+」')
   await (await chooser).setFiles(image.file)
-  const chips = win.locator(`${CANVAS_PANEL} ${COMPOSER} ${COMPOSER_CHIP}`)
+  const chips = win.locator(`${panel} ${COMPOSER} ${COMPOSER_CHIP}`)
   await expect(chips.first(), '输入框里挂上了这张图的签').toBeVisible({ timeout: stationTimeout({ operations: 4 }) })
   await expect(chips, '只挂了这一张').toHaveCount(1)
   const findLanded = () => assetPngs(projectRoot).find((entry) => !before.has(entry.name) && entry.bytes >= image.bytes * 0.5) ?? null
   const arrived = await expect.poll(() => findLanded() !== null, { message: '图落进了项目素材', timeout: stationTimeout({ operations: 4 }), intervals: [500] }).toBe(true).then(() => true, () => false)
   // 传好的图在输入框里会变成一枚行内引用（[data-asset-mention]，产品的设计：上传 / 粘贴 / 拖入的媒体都成同一种原子）。等它出现再往后敲字，
   // 不然它可能插进句子中间。
-  await expect(win.locator(`${CANVAS_PANEL} ${COMPOSER_INPUT} [data-asset-mention]`), '附上的图在输入框里成了一枚行内引用').toHaveCount(1, { timeout: stationTimeout({ operations: 4 }) })
+  await expect(win.locator(`${panel} ${COMPOSER_INPUT} [data-asset-mention]`), '附上的图在输入框里成了一枚行内引用').toHaveCount(1, { timeout: stationTimeout({ operations: 4 }) })
   return { sourceBytes: image.bytes, landedBytes: arrived ? findLanded().bytes : null }
 }
 
@@ -161,10 +161,10 @@ async function attachImage(win, projectRoot, image) {
  * 不用 fill：它会把输入框整个替掉，那枚行内引用被删，产品就按「删了引用 = 不要这张图」把附件撤掉——图根本不会跟着话发出去
  * （2026-10-28 演练第一遍就是这么量到的：话到了、附件声明 0 个）。
  */
-async function sendAccepted(win, text) {
-  const input = win.locator(`${CANVAS_PANEL} ${COMPOSER_INPUT}`)
-  const running = win.locator(`${CANVAS_PANEL} ${COMPOSER}[data-mode="running"]`)
-  const send = win.locator(`${CANVAS_PANEL} ${COMPOSER_SEND}`)
+export async function sendAccepted(win, text, panel = CANVAS_PANEL) {
+  const input = win.locator(`${panel} ${COMPOSER_INPUT}`)
+  const running = win.locator(`${panel} ${COMPOSER}[data-mode="running"]`)
+  const send = win.locator(`${panel} ${COMPOSER_SEND}`)
   await expect(input).toBeVisible()
   await input.focus()
   await win.keyboard.press('End')

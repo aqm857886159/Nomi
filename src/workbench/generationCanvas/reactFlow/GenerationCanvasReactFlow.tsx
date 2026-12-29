@@ -67,7 +67,7 @@ import {
   type GenerationFlowEdge,
   type GenerationFlowNode,
 } from './generationCanvasReactFlowAdapter'
-import { beginCanvasNodeDrag, cancelCanvasNodeDrag, dispatchCanvasFlowNodesChange, endKernelNodeDrag, finishCanvasNodeDrag, keyboardMoveScope } from './canvasDragWriteback'
+import { beginCanvasNodeDrag, cancelCanvasNodeDrag, dispatchCanvasFlowNodesChange, endKernelNodeDrag, finishCanvasNodeDrag, keyboardMoveScope, previewCanvasNodeDrag } from './canvasDragWriteback'
 import { NodeOutsideRowsViewport } from '../nodes/NodeLabelRow'
 import { GenerationFlowHandleMenuScope } from './generationFlowNodeContext'
 import { GenerationCanvasReactFlowOverlays } from './GenerationCanvasReactFlowOverlays'
@@ -464,12 +464,10 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
     })
   }, [cancelViewportAnimation, flowStore, readOnly, selectedGroup])
 
-  // 拖动中算「松手会发生什么」——进框/出框的反馈就在这里产生（只写本地预览，不碰 store）。
-  const handleNodeDrag: OnNodeDrag<GenerationFlowNode> = React.useCallback((_event, draggedNode, draggedNodes) => {
+  // 拖动中算「松手会发生什么」——进框/出框、放进时间轴的反馈都在这里产生（只写本地预览，不碰 store）。
+  const handleNodeDrag: OnNodeDrag<GenerationFlowNode> = React.useCallback((event, draggedNode, draggedNodes) => {
     if (readOnly || !draggingRef.current) return
-    frameMembership.handleNodeDrag((draggedNodes.length ? draggedNodes : [draggedNode])
-      .filter(node => dragStartPositionsRef.current.has(node.id))
-      .map((node) => ({ ...node, id: duplicateDragIdsRef.current.get(node.id) ?? node.id })))
+    previewCanvasNodeDrag(event, draggedNode, draggedNodes, { dragStartPositionsRef, duplicateDragIdsRef, frameMembership })
   }, [frameMembership, readOnly])
 
   const handleNodeDragStop: OnNodeDrag<GenerationFlowNode> = React.useCallback((event, draggedNode, draggedNodes) => {
@@ -508,7 +506,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
   }, [canvasPanMovedRef, clearSelection, readOnly, selectCanvasFrame])
 
   // ⌘D：副本落在屏外时由边缘提示指路，不再替用户挪画布（2026-09-25）。
-  const duplicateSelectedNodes = React.useCallback(() => { useGenerationCanvasStore.getState().duplicateSelectedNodes() }, [])
+  const duplicateSelectedNodes = useGenerationCanvasStore((state) => state.duplicateSelectedNodes)
   const handleTidy = React.useCallback(() => tidy(stageSize.width / Math.max(1, stageSize.height)), [stageSize, tidy])
   // Tab 新建：与 Cmd+V 同一个落点判据（鼠标在舞台里 → 那一点；否则舞台中央）。
   const openAddNodeMenu = React.useCallback(() => {

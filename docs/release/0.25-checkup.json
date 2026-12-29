@@ -1,57 +1,70 @@
 {
-  "description": "Nomi 0.25.2 pre-RC checkup. The baseline identifies the frozen source. Candidate acceptance is pending.",
-  "baseline": "b0708de03cfb52e572ea6d73208d00f1ce864e2d",
+  "description": "Windows development build on the baseline below. The 14 free playbooks passed all 24 variants and 281 steps without a vendor request. Reference order and @image2 were checked on loopback. Both image tiers stayed visible in 878 zoom samples. The locale sweep passed 51/51. All 10 findings on the 20 feel snapshots were triaged. The 131-entry media checklist was validated for structure only. This record does not certify the packaged applications or the final Nightly.",
+  "baseline": "c1bcf9afdae206c65104268a9d6ccb3499bcf771",
   "layers": [
     {
       "name": "full-walk-playbooks",
-      "status": "blocked",
-      "reason": "Awaiting the candidate walkthrough report."
+      "status": "verified"
     },
     {
       "name": "ux-audit-sweep-strict",
       "status": "blocked",
-      "reason": "No strict audit report attached for this candidate."
+      "reason": "Strict audit captured all 25 states but flagged 166 high and 317 medium findings. No state failed to load. Contact sheet assembly failed before the final assertion. Rebuilding the sheet separately did not clear these findings."
     },
     {
       "name": "frame-reference-mode-continuity",
-      "status": "blocked",
-      "reason": "Candidate reference-mode checks outstanding."
+      "status": "verified"
     },
     {
       "name": "canvas-zoom-media-continuity",
-      "status": "blocked",
-      "reason": "Candidate canvas and media checks outstanding."
+      "status": "verified"
     },
     {
       "name": "i18n-sweep",
-      "status": "blocked",
-      "reason": "Candidate language checks outstanding."
+      "status": "verified"
     },
     {
       "name": "feel-nightly",
-      "status": "blocked",
-      "reason": "Attach the pre-RC run and triage record for this revision."
+      "status": "verified"
     },
     {
       "name": "real-media-checklist-structure",
-      "status": "blocked",
-      "reason": "Checklist validation not recorded for this revision."
+      "status": "verified"
     },
     {
       "name": "upgrade-roundtrip",
       "status": "blocked",
-      "reason": "Verify old projects on installed builds, including overlapping saves, framing, region edits and history."
+      "reason": "Awaiting installed builds. Verify old projects, concurrent saves, conversation history after downgrade and return, framing, region edit versions and undo. A development run is not an installed upgrade."
     },
     {
       "name": "candidate-media-and-billing",
       "status": "blocked",
-      "reason": "Check the installed creation flow, assistant edits, phone photos and approved billing receipts."
+      "reason": "Awaiting installed builds. Confirm the four release workflows on their supported platforms, including handoff on Mac. Check actual media, authorized provider evidence and charges separately from the free selection, edit and export rehearsals."
     },
     {
       "name": "windows-upgrade-and-installer",
       "status": "blocked",
-      "reason": "Verify the Windows installer, local projects and recovery after reopening."
+      "reason": "Waiting for the installed Windows candidate to launch, report its version and reopen an upgraded project. Installer scenarios alone do not establish this."
     }
   ],
-  "findings": []
+  "findings": [
+    {
+      "id": "borrowed-first-frame",
+      "severity": "P2",
+      "title": "The assistant can name a borrowed image instead of the unfinished video in the draft",
+      "disposition": "deferred: The starter only fills an editable draft. Track the video that owns each placeholder and keep the preview tied to its source. No task was submitted."
+    },
+    {
+      "id": "covered-canvas-label",
+      "severity": "P2",
+      "title": "A floating editor can cover neighboring card names in a dense layout",
+      "disposition": "deferred: The affected labels sit behind the open editor. The active controls remained accessible in the observed layout."
+    },
+    {
+      "id": "read-only-selection",
+      "severity": "P2",
+      "title": "Questions about more than twelve selected cards are blocked before sending",
+      "disposition": "deferred: Preserve the current write limit while adding a separate read-only question path. The failure remains visible to the Nightly gate."
+    }
+  ]
 }

@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   discoverLegacyProjects,
   discoverLegacyProjectsOnce,
+  legacyProjectFile,
   migrateLegacyProjectFolder,
+  migrateLegacyProjectFolderAsync,
   resetLegacyDiscoveryGuard,
   suppressLegacyProjectRediscovery,
 } from "./legacyProjectMigration";
@@ -14,7 +16,8 @@ import {
   releaseWorkspaceManifestLock,
   tryAcquireWorkspaceManifestLock,
 } from "./workspaceManifestLock";
-import { workspaceProjectFile } from "./workspacePaths";
+import { initializeWorkspace, readWorkspaceManifest, withWorkspaceManifestMutationSync } from "./workspaceManifest";
+import { workspaceAssetsGeneratedDir, workspaceProjectFile } from "./workspacePaths";
 
 const tempRoots: string[] = [];
 
@@ -94,6 +97,31 @@ describe("migrateLegacyProjectFolder", () => {
 
     expect(second).toEqual(first);
     expect(JSON.parse(fs.readFileSync(workspaceProjectFile(projectRoot), "utf8")).id).toBe("legacy-id");
+  });
+
+  it.each([
+    { mode: "sync", migrate: migrateLegacyProjectFolder },
+    { mode: "async", migrate: migrateLegacyProjectFolderAsync },
+  ])("preserves an external manifest arriving before $mode legacy migration", async ({ migrate }) => {
+    const root = makeTempDir();
+    writeLegacyProject(root);
+    const legacy = fs.readFileSync(legacyProjectFile(root));
+    expect(readWorkspaceManifest(root, { localizeEmbeddedMedia: false })).toBeNull();
+
+    // External sync publishes after the empty read, before the fallback takes the lock.
+    const current = initializeWorkspace(root, { id: "legacy-id", name: "Synced" });
+    const payload = { image: "data:image/png;base64,aGVsbG8=" };
+    withWorkspaceManifestMutationSync(root, (context) =>
+      context.replace({ ...current, revision: 3, payload }), {}, { localizeEmbeddedMedia: false });
+    const manifest = workspaceProjectFile(root);
+    const before = fs.readFileSync(manifest);
+
+    const result = await migrate(root);
+
+    expect(fs.readFileSync(manifest)).toEqual(before);
+    expect(fs.readFileSync(legacyProjectFile(root))).toEqual(legacy);
+    expect(fs.readdirSync(workspaceAssetsGeneratedDir(root))).toEqual([]);
+    expect(result).toMatchObject({ id: current.id, name: current.name, revision: 3, payload });
   });
 
   it("keeps existing assets and exports directories", () => {

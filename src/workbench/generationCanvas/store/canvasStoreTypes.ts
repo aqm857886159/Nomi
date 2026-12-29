@@ -17,7 +17,6 @@ import type {
 } from '../model/generationCanvasTypes'
 import type { CanvasPluginNodeState } from '../plugins/canvasPluginTypes'
 import type { CanvasWorkflowTemplate } from '../plugins/canvasWorkflowTemplates'
-import type { WorkbenchAiMessage } from '../../ai/workbenchAiTypes'
 import type { EdgeCapabilityResult } from '../agent/referenceEdgeCapability'
 import type { CanvasMutationOptions } from './canvasGuards'
 import type { UnreadCanvasContent } from './canvasSavedForm'
@@ -125,7 +124,6 @@ export type CanvasGraphActions = FrameReferenceModeAction & {
    * （以后新进组的成员自动补一根）。图结构不变——组只是输入手势的语法糖，见 model/groupInputLinks.ts。
    */
   connectToGroup: (groupId: string) => GroupConnectResult
-  updateEdgeMode: (edgeId: string, mode: GenerationCanvasEdge['mode']) => void
   /** 单槽编辑解除该编组输入关系、保留其它槽；缺省仍按线菜单语义整组断开。 */
   disconnectEdge: (edgeId: string, options?: { scope: 'parameter' }) => void
   moveGroupNodes: (groupId: string, delta: { x: number; y: number }, options?: CanvasMutationOptions) => void
@@ -181,7 +179,7 @@ export type CanvasDocumentActions = {
   /** 打开项目：硬重置（清选区 / 剪贴板 / 暂存，撤销基线从这里起）。 */
   restoreSnapshot: (snapshot: unknown, projectId?: string) => void
   /** S5-b-1 崩溃恢复:把快照之后落盘的事件尾巴重放回投影(reducer 幂等)。 */
-  applyEventTail: (events: readonly CanvasRecoveryEvent[]) => void
+  applyEventTail: (events: readonly CanvasRecoveryEvent[], imports?: ReadonlyMap<GenerationCanvasNode, GenerationCanvasNode>) => void
   undo: () => void
   redo: () => void
   /**
@@ -216,18 +214,11 @@ export type GenerationCanvasState = {
   pendingConnectionSourceId: string
   pendingConnectionSourceSide: ConnectionAnchorSide
   pendingConnectionSourceKind: ConnectionEndpointKind
-  generationAiDraft: string
-  generationAiMessages: WorkbenchAiMessage[]
-  generationAiCollapsed: boolean
   canUndo: boolean
   canRedo: boolean
   hasClipboard: boolean
   heldNodeOutcomes: HeldNodeOutcomes
   captureHistory: () => void
-  setGenerationAiDraft: (draft: string) => void
-  setGenerationAiMessages: (messages: WorkbenchAiMessage[] | ((messages: WorkbenchAiMessage[]) => WorkbenchAiMessage[])) => void
-  setGenerationAiCollapsed: (collapsed: boolean) => void
-  resetGenerationAiConversation: () => void
   duplicateNodesForDrag: (nodeIds: string[]) => Map<string, string>
   /** Cmd/Ctrl+D：所选节点及其之间的边原地偏移复制，一个撤销点，不动用户剪贴板。 */
   duplicateSelectedNodes: () => void

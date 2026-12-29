@@ -1,5 +1,5 @@
 {
-  "description": "Nomi 0.25.2 release prerequisites. Candidate acceptance is outstanding.",
+  "description": "Nomi 0.25.2 release prerequisites. All five pull requests must be merged into the candidate ancestry. Check the installed applications separately.",
   "blockers": [
     {
       "pr": 2516,
@@ -18,9 +18,8 @@
       "title": "Apply the minimum macOS version to the update feed"
     },
     {
-      "id": "rc-0252-checkup",
-      "status": "pending",
-      "title": "Complete the 0.25.2 candidate checkup and record the results"
+      "pr": 2626,
+      "title": "Record the 0.25.2 candidate checkup and verify the release evidence"
     }
   ]
 }

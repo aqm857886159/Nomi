@@ -31,6 +31,8 @@ const MEDIA_ICON_SOURCE = 'src/workbench/generationCanvas/nodes/renderRegistry.t
 export const MACOS26_HIDDEN_BOTTOM = 32
 // 图标下沿到文件名底的距离：13pt 标签实测字形底在图标下沿下方 25.5pt，选中时的高亮再多出约 2pt。
 export const LABEL_BLOCK = 28
+// Finder 里图标下方文件名的横向半宽（与走查 dmg-install-window.walk.mjs 的 180px 标签盒一致）。
+export const LABEL_HALF_WIDTH = 90
 // macOS 图标网格：1024 的画布里图像占 824，四周留透明边。角标源图照它缩；走查照它算 Finder 里图标实际画到哪。
 export const MACOS_ICON_GRID = Object.freeze({ canvas: 1024, art: 824 })
 // 角标源图：应用图标缩进图标网格。满版图标直接做角标会盖住大半个磁盘。
@@ -197,6 +199,48 @@ export function itemsOutsideVisibleArea(dmg, width, height) {
   return problems
 }
 
+/** 从背景源 CSS 里提取底部提示区上沿（.hint { top: Npx }），未声明则返回 null。 */
+export function hintTopFromBackground(html) {
+  const block = /\.hint\s*\{([^}]*)\}/.exec(html)
+  if (!block) return null
+  const top = /\btop\s*:\s*(\d+(?:\.\d+)?)px\b/.exec(block[1])
+  return top ? Number(top[1]) : null
+}
+
+/** 完整 DMG 布局核查：可视区边界 + 必需拖拽条目（应用与 /Applications）+ 图标/文件名不互相重叠 + 不压提示区。 */
+export function dmgLayoutProblems(dmg, width, height, { hintTop = null } = {}) {
+  const problems = [...itemsOutsideVisibleArea(dmg, width, height)]
+  const contents = dmg.contents || []
+  if (!contents.some((item) => item.type === 'file')) {
+    problems.push('build.dmg.contents 缺少应用本体条目（type: "file"）')
+  }
+  if (!contents.some((item) => item.type === 'link' && item.path === '/Applications')) {
+    problems.push('build.dmg.contents 缺少 /Applications 拖拽替身（type: "link", path: "/Applications"）')
+  }
+  const half = dmg.iconSize / 2
+  const halfExtentX = Math.max(half, LABEL_HALF_WIDTH)
+  const boxes = contents.map((item) => ({
+    name: item.type === 'link' ? item.path : item.type,
+    left: item.x - halfExtentX,
+    right: item.x + halfExtentX,
+    top: item.y - half,
+    bottom: item.y + half + LABEL_BLOCK,
+  }))
+  for (let i = 0; i < boxes.length; i += 1) {
+    if (typeof hintTop === 'number' && boxes[i].bottom > hintTop) {
+      problems.push(`${boxes[i].name} 的文件名压进了底部提示区（文件名底 ${boxes[i].bottom} > 提示区上沿 ${hintTop}）`)
+    }
+    for (let j = i + 1; j < boxes.length; j += 1) {
+      const a = boxes[i]
+      const b = boxes[j]
+      if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) {
+        problems.push(`${a.name} 与 ${b.name} 的图标或文件名区域重叠`)
+      }
+    }
+  }
+  return problems
+}
+
 /** 两档背景的输出路径：electron-builder 只认和 1x 同名的 @2x.png。 */
 export function backgroundTargets(dmg) {
   assert.match(dmg.background, /\.png$/, 'build.dmg.background 要是 PNG：electron-builder 只认同名 @2x.png 合成高分屏背景')
@@ -221,8 +265,9 @@ export function auditDmgAssets(repoRoot) {
   }
   const [{ width, height }, retina] = sizes
   assert.deepEqual(retina, { width: width * 2, height: height * 2 }, `@2x 背景应是 1x 的两倍：${width * 2}×${height * 2}`)
-  const outside = itemsOutsideVisibleArea(dmg, width, height)
-  assert.deepEqual(outside, [], `DMG 窗口里有条目看不全：${outside.join('；')}`)
+  const html = fs.readFileSync(path.join(repoRoot, BACKGROUND_SOURCE), 'utf8')
+  const layoutProblems = dmgLayoutProblems(dmg, width, height, { hintTop: hintTopFromBackground(html) })
+  assert.deepEqual(layoutProblems, [], `DMG 窗口里有条目看不全或布局冲突：${layoutProblems.join('；')}`)
 
   assert.equal(dmg.badgeIcon, BADGE, `build.dmg.badgeIcon 要指向生成的 ${BADGE}`)
   const badge = fs.readFileSync(path.join(repoRoot, BADGE))

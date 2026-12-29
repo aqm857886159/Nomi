@@ -13,9 +13,10 @@ metadata:
       - add_anchors
       - add_shots
       - update_shots
-      - arrange_canvas
+      - link_canvas_nodes
       - generate
-      - look_at_media
+      - search_media
+      - inspect_media
       - read_timeline
       - add_clips
       - set_clip_properties
@@ -61,7 +62,7 @@ metadata:
           - add_anchors
           - add_shots
           - update_shots
-          - arrange_canvas
+          - link_canvas_nodes
         depends-on:
           - storyboard
         pause: true
@@ -72,7 +73,7 @@ metadata:
         tools:
           - look_at_canvas
           - generate
-          - look_at_media
+          - inspect_media
         depends-on:
           - build
         pause: true
@@ -84,7 +85,8 @@ metadata:
         goal: 按镜序排到时间轴：开场 3 秒留钩子、结尾留悬念，准备预览导出。
         tools:
           - look_at_canvas
-          - look_at_media
+          - search_media
+          - inspect_media
           - read_timeline
           - add_clips
           - set_clip_properties
@@ -141,7 +143,7 @@ license: AGPL-3.0-only
 
 ## 流程规划
 
-1. **script 剧本审阅** —— 先把故事写成编号、可拍摄的剧本，明确角色关系、场景事实、对白和钩子。用户应用或拒绝写入卡片，未确认的候选不能进入后续分镜。
+1. **script 剧本审阅** —— 先把故事写成编号、可拍摄的剧本，明确角色关系、场景事实、对白和钩子；每场须承接前因（无纯「然后」场）、对白像真人口语，交稿前照 `skill://pre-shoot-check/SKILL.md` 过一遍第 3 条因果与口语检查。用户应用或拒绝写入卡片，未确认的候选不能进入后续分镜。
 
 2. **storyboard 立圣经 + 拆镜头** —— 基于已确认剧本，从故事里拎出主要角色，为每个角色写**圣经**：
    - **静态特征**（脸型/发型/身形/标志物如痣或疤——**这些是身份，全片不许变**）
@@ -151,12 +153,12 @@ license: AGPL-3.0-only
 然后按「钩子 → 升级 → 反转」切镜。用 `add_anchors` 建反复出现的角色与场景，拿到卡号后用 `add_shots` 写分镜。用户要求修改时用 `update_shots` 改已有镜头。
 
 3. **build 落画布 + 定妆** —— 用户确认方案后落节点：角色/场景定妆卡在前、镜头在后，
-   每镜用 `arrange_canvas` 连上它引用的角色卡（`character_ref`）。定妆卡出图后**请用户看过脸、在卡上点「定妆」**，
+   每镜用 `link_canvas_nodes` 连上它引用的角色卡（`character_ref`）。定妆卡出图后**请用户看过脸、在卡上点「定妆」**，
    引用它的镜头才放行。系统提示镜头在等参考卡定妆，就是差这一步，等用户点完再往下走。
    风格、色调没有卡：定一句原话，一字不改地写进每一镜的提示词，系统不会替你带过去。
 
 4. **generate 生成** —— 用 `generate` 按波次跑：先出定妆卡、请用户定妆，再逐镜从定妆图生成。
-   出来以后用 `look_at_media` 逐镜看身份、构图、和上一镜接不接得上。不对的说清是哪一镜、哪里不对，用户同意了再重出那一镜。
+   出来以后用 `inspect_media` 核对文件技术信息，并请用户确认画面身份、构图、和上一镜接不接得上。不对的说清是哪一镜、哪里不对，用户同意了再重出那一镜。
    **这一步花额度**，确认后才跑。
 
 5. **assemble 排时间轴** —— 做法照 `workbench-generation` 的「排片到时间轴」。这类片子的要求：开场 3 秒留钩子，对白说完再切，结尾停在悬念上。

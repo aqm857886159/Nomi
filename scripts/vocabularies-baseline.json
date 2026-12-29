@@ -1929,17 +1929,6 @@
     },
     {
       "members": [
-        "cancelled",
-        "done",
-        "error",
-        "pending",
-        "streaming"
-      ],
-      "reason": "WorkbenchAiMessage.status 是 assistant message 的合法 view model：pending 与 streaming 驱动首 token/流式呈现，done、error、cancelled记录该消息的 UI 结局；它由 Agent turn 事件映射，但不是 runtime turn 的第二账本。",
-      "site": "src/workbench/ai/workbenchAiTypes.ts::type:WorkbenchAiMessage/property:status/type-union"
-    },
-    {
-      "members": [
         "poll-terminal",
         "submit-terminal",
         "submit-threw"
@@ -2360,6 +2349,16 @@
       ],
       "reason": "时间轴上一段现在怎么样，由画布节点的生成状态、排队表和素材文件在不在三样合成，不存盘。节点状态没有「文件不在了」和「还没有画面」，不能直接用；时间轴、工具条、两扇预览窗都从 clipStateKind 取，不各判各的。",
       "site": "src/workbench/timeline/clipState.ts::type:ClipStateKind/type-union"
+    },
+    {
+      "members": [
+        "cancelled",
+        "empty",
+        "placed",
+        "stale"
+      ],
+      "reason": "剪辑文件入库后的整批放置结果，由 editingFileLanding 交给 useEditingBatch 显示。placed 已放置可用片段，empty 没有可放的片段，stale 松手时的目标不再有效，cancelled 已停止。导入进度只描述复制阶段，ClipStateKind 只描述已有片段，两者都不能判断这批素材是否上轴。写入失败另带错误和恢复结果。",
+      "site": "src/workbench/timeline/editingFileLanding.ts::type:EditingFilePlacement/property:status/type-union"
     },
     {
       "members": [

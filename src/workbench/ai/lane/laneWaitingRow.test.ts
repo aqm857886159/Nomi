@@ -8,7 +8,7 @@ describe('等待行', () => {
       showsLaneWaitingRow({ kind: 'user' }, { running: true }, false),
       // 上一次的错误已进转录、「正在重试」还没设上的那一帧
       showsLaneWaitingRow({ kind: 'error' }, { running: true }, false),
-      showsLaneWaitingRow({ kind: 'error' }, { running: true, retry: '正在重试 2/2' }, false),
+      showsLaneWaitingRow({ kind: 'error' }, { running: true, retry: { attempt: 2, maxAttempts: 2, nextAttemptAt: 0 } }, false),
     ]
     expect(frames).toEqual([true, true, true])
   })

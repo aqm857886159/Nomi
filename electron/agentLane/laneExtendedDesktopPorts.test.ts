@@ -53,7 +53,7 @@ function setup() {
   const input: LaneExtendedDesktopPortsInput = {
     binding, memory: createLaneEditMemory(binding),
     timelineRead: { tryExecute: vi.fn(async () => ({ ok: true as const, result: {
-      operation: 'read_timeline', revision: 'revision-1', fps: 30, scale: 1, playheadFrame: 0, durationFrames: 0,
+      operation: 'read_timeline', revision: 'revision-1', fps: 30, aspectRatio: '16:9', scale: 1, playheadFrame: 0, durationFrames: 0,
       valid: true, pictures: [], sounds: [], textClips: [], transitions: [],
     } satisfies TimelineReadResult })), dispose: vi.fn() },
     timelineWrite: { prepare: vi.fn(async value => prepared(value) as unknown as PreparedTimelineWrite),
@@ -677,7 +677,7 @@ describe('I135-range · 时间轴写端口的授权范围', () => {
   const row = { id: 'title', style: 'title' as const, text: '归途', startFrame: 0, endFrame: 30 }
   const range = { operation: 'inspect_timeline_range' as const, revision: 'seen', startFrame: 0, endFrame: 30,
     pictures: [], sounds: [], textClips: [row] }
-  const page = { operation: 'read_timeline' as const, revision: 'seen', fps: 30, scale: 1, playheadFrame: 0,
+  const page = { operation: 'read_timeline' as const, revision: 'seen', fps: 30, aspectRatio: '16:9' as const, scale: 1, playheadFrame: 0,
     durationFrames: 30, valid: true, pictures: [], sounds: [], textClips: [row], transitions: [] }
   const request = call('remove_clips', { clipIds: [row.id] })
 
@@ -720,5 +720,34 @@ describe('I135-range · 时间轴写端口的授权范围', () => {
     await expect(f.prepareAndApprove(request)).rejects.toThrow()
     expect(f.input.timelineWrite.prepare).not.toHaveBeenCalled()
     expect(f.order).toEqual([])
+  })
+
+  it('tidy_canvas routes through laneExtendedDesktopPorts canvasWrite with shared canvas receipt', async () => {
+    const f = setup()
+    const tidy = call('tidy_canvas', { categoryId: 'shots' })
+    vi.mocked(f.input.canvasWrite.execute).mockResolvedValueOnce({
+      ok: true,
+      result: { applied: true, proposalId: 'p1', changeId: 'canvas:v1:tidy-1', operation: 'tidy_canvas', affectedNodeIds: ['n1'], categoryId: 'shots', nodeCount: 1, reconciliation: { ok: true, deviationCount: 0 } },
+    })
+    await f.prepareAndApprove(tidy)
+    const approval = f.records[0]!
+    f.setReceipt({
+      binding, revision: 1, lifecycle: 'committed', proposalId: String(approval.receiptProposalId), operationId: 'tidy-commit',
+      proposal: { proposalId: String(approval.receiptProposalId), hostApprovalId: String(approval.approvalId), hostActionHash: String(approval.actionHash), summary: 'Tidy', stepLabels: [], compensation: [], watchNodes: [], reconciliationOk: true },
+    })
+    const outcome = await f.execute(tidy)
+    expect(f.input.canvasWrite.prepare).toHaveBeenCalledWith(
+      expect.objectContaining({ toolName: 'nomi_canvas_edit', args: { operation: 'tidy_canvas', categoryId: 'shots' } }),
+      signal,
+    )
+    expect(outcome).toMatchObject({
+      ok: true,
+      text: 'Applied directly (undoable).',
+      nextAction: {
+        kind: 'none',
+        changeId: 'canvas:v1:tidy-1',
+        userSees: expect.stringContaining('the tidied layout'),
+      },
+    })
   })
 })

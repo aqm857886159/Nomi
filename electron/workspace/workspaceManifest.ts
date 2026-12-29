@@ -15,9 +15,6 @@ import {
 import { WorkspaceManifestLockBusyError, type WorkspaceManifestLockOptions } from "./workspaceManifestLock";
 import {
   workspaceAssetsGeneratedDir,
-  workspaceAssetsImportedDir,
-  workspaceExportsDir,
-  workspaceNomiDir,
   resolveWorkspaceReadFile,
   workspaceProjectBackupFile,
   workspaceProjectFile,
@@ -33,7 +30,9 @@ import { logWarn } from "../logging/logger";
 import { protectTimelineAspects } from "./workspaceTimelineAspects";
 import { mayContainBuildArtifactUrl } from "../shared/buildArtifactUrl";
 import { collectBuildArtifactUrls, createBuildArtifactRewriter, keepBuildArtifactUrl, rejectNewBuildArtifactUrl } from "./buildArtifactMigration";
-import { applyInitializeWorkspace, type InitializeWorkspaceInput } from "./workspaceManifestInit";
+import { applyInitializeWorkspace, workspaceSubdirs, ensureWorkspaceFoldersAsync, type InitializeWorkspaceInput } from "./workspaceManifestInit";
+
+export { ensureWorkspaceFoldersAsync };
 
 type TopLevelFieldsOptions = {
   keys: string[];
@@ -63,6 +62,8 @@ export type WorkspaceManifestMutationContext = {
 };
 
 export type WorkspaceManifestMutationOptions = {
+  /** 仅显式迁移已打开的旧清单。一般写入只处理 replace 的新内容，空操作不改原件。 */
+  migrateCurrent?: boolean;
   localizeEmbeddedMedia?: boolean;
   sync?: Omit<NonNullable<WorkspaceManifestTransaction["sync"]>, "id" | "revision">;
 };
@@ -113,7 +114,7 @@ function localizeEmbeddedDataUrl(
     `embedded-${Date.now()}-${index}.${ext}`,
     transaction,
   );
-  transaction.writeFile(absolutePath, parsed.bytes);
+  transaction.writeFile(absolutePath, parsed.bytes, "wx");
   return localAssetUrl(projectId, relativePath);
 }
 
@@ -307,7 +308,7 @@ function localizeManifestState(
   state: ManifestState | null,
   options: WorkspaceManifestMutationOptions,
 ): ManifestState | null {
-  if (!state || options.localizeEmbeddedMedia === false) return state;
+  if (!state || !options.migrateCurrent) return state;
   const localized = localizeEmbeddedMediaUrls(transaction.canonicalRootPath, state.raw, transaction);
   if (!localized.changed) return state;
   const localizedRaw = toProjectRecordObject(localized.value);
@@ -408,6 +409,10 @@ function createMutationContext(
       assertCandidateIdentity(inputRecord, identity, "backup");
       const initial = !mainRawBaseline && !backupRawBaseline ? protectTimelineAspects(inputRecord) : inputRecord;
       const saved = persistValidated(workspaceProjectBackupFile(transaction.canonicalRootPath), initial, "backup", identity);
+      // 打开项目只补备份时不会调用 replace，仍需在真正写盘前核对原目录。
+      if (options.sync?.kind === "identity" && frozenCurrent) {
+        transaction.sync = { ...options.sync, id: frozenCurrent.id, revision: frozenCurrent.revision };
+      }
       stagedBackupIdentity = saved.identity;
       backupReplaced = true;
       return saved.record;
@@ -442,7 +447,7 @@ function createMutationContext(
               images,
             ).value;
       // 改身份等原样搬运保留原件。只有提交新内容时才重新生成兼容字段，先合并外层再清除已删的画幅。
-      const contentChanged = "payload" in nextRaw && nextRaw.payload !== mainRawBaseline?.payload && nextRaw.payload !== backupRawBaseline?.payload;
+      const contentChanged = options.sync?.kind !== "viewports" && "payload" in nextRaw && nextRaw.payload !== mainRawBaseline?.payload && nextRaw.payload !== backupRawBaseline?.payload;
       const value = contentChanged ? protectTimelineAspects(persistedValue, mainRawBaseline, frozenCurrent) : persistedValue;
       const saved = persistValidated(transaction.manifestPath, value, "manifest", authoritativeIdentity);
       if (options.sync) transaction.sync = { ...options.sync, id: saved.record.id, revision: saved.record.revision };
@@ -491,7 +496,6 @@ export function hasWorkspaceManifest(rootPath: string): boolean {
   return fs.existsSync(workspaceProjectFile(canonicalRootPath));
 }
 
-
 export function readProjectJsonTopLevelFields(
   filePath: string,
   options: TopLevelFieldsOptions,
@@ -524,18 +528,42 @@ function handleManifestReadError(error: unknown): null {
   return null;
 }
 
-export function readWorkspaceManifest(rootPath: string): WorkspaceProjectRecordV2 | null {
+export function readWorkspaceManifest(
+  rootPath: string, options: Pick<WorkspaceManifestMutationOptions, "localizeEmbeddedMedia"> = {},
+): WorkspaceProjectRecordV2 | null {
   try {
-    return withWorkspaceManifestMutationSync(rootPath, (context) => context.current);
+    const migrateCurrent = options.localizeEmbeddedMedia !== false;
+    return withWorkspaceManifestMutationSync(rootPath, (context) => context.current, {}, { migrateCurrent });
   } catch (error) {
     return handleManifestReadError(error);
   }
 }
 
-export async function readWorkspaceManifestAsync(rootPath: string): Promise<WorkspaceProjectRecordV2 | null> {
+export async function readWorkspaceManifestAsync(rootPath: string, media?: {
+  settingsRoot: string;
+  projectId: string;
+  accepts: (hash: string, revision: number) => boolean;
+  beforeCommit: () => Promise<void>;
+}): Promise<WorkspaceProjectRecordV2 | null> {
+  let migrating = false;
   try {
-    return await withWorkspaceManifestStagedMutation(rootPath, (context) => context.current);
+    return await withWorkspaceManifestStagedTransaction<WorkspaceProjectRecordV2 | null>(rootPath, transaction => {
+      const original = transaction.originalManifest;
+      const { current } = createMutationContext(transaction, {
+        migrateCurrent: !media || !!original && media.accepts(original.contentHash, original.revision),
+      });
+      if (media && current && transaction.writtenContentHash(transaction.manifestPath)) {
+        if (current.id !== media.projectId) throw new WorkspaceProjectIdentityUnavailableError("Media project changed");
+        migrating = true;
+        transaction.sync = {
+          settingsRoot: media.settingsRoot, rootPath, id: current.id, revision: current.revision,
+          kind: "media", beforeCommit: media.beforeCommit,
+        };
+      }
+      return current;
+    });
   } catch (error) {
+    if (migrating) throw error;
     return handleManifestReadError(error);
   }
 }
@@ -588,7 +616,7 @@ function snapshotFromRawManifest(
   if (!parsed.success || manifestIdentity(rawRecord).state === "partial") return null;
   // 备份身份冲突必须走加锁读，由它抛出规范的身份错误，不能静默回一份可能不安全的投影。
   if (backup) {
-    if (!backup.raw) return null;
+    if (!backup.raw || backup.raw.id !== parsed.data.id) return null;
     const backupIdentity = manifestIdentity(backup.raw);
     if (backupIdentity.state === "partial") return null;
     const mainIdentity = manifestIdentity(rawRecord);
@@ -662,7 +690,7 @@ export async function readWorkspaceManifestSnapshotAsync(
 }
 
 export function readWorkspaceManifestSummary(rootPath: string): Omit<WorkspaceProjectRecordV2, "payload"> | null {
-  const manifest = readWorkspaceManifest(rootPath);
+  const manifest = readWorkspaceManifest(rootPath, { localizeEmbeddedMedia: false });
   if (!manifest) return null;
   const { payload: _payload, ...summary } = manifest;
   return summary;
@@ -671,6 +699,12 @@ export function readWorkspaceManifestSummary(rootPath: string): Omit<WorkspacePr
 /** @internal 只给测试用 */
 export function writeWorkspaceManifest(rootPath: string, record: WorkspaceProjectRecordV2): WorkspaceProjectRecordV2 {
   return withWorkspaceManifestMutationSync(rootPath, (context) => context.replace(record));
+}
+
+// 名称等字段坏了也不能把仍可辨认的另一项目当作本项目的损坏清单。
+export function recoveryProjectIdDiffers(raw: unknown, projectId: string): boolean {
+  const id = workspaceProjectRecordSchema.shape.id.safeParse(toProjectRecordObject(raw)?.id);
+  return id.success && id.data !== projectId;
 }
 
 export function recoverWorkspaceManifest(
@@ -698,10 +732,10 @@ export function recoverWorkspaceManifest(
       // A syntactically corrupt manifest cannot provide trustworthy structure;
       // recovery therefore relies on the last verified backup below.
     }
-    const parsedCurrent = workspaceProjectRecordSchema.safeParse(currentRaw);
-    if (parsedCurrent.success && parsedCurrent.data.id === projectId) {
-      return normalizeWorkspaceProjectRecord(currentRaw);
+    if (recoveryProjectIdDiffers(currentRaw, projectId)) {
+      throw new WorkspaceProjectIdentityUnavailableError("Workspace project backup belongs to a different project");
     }
+    if (workspaceProjectRecordSchema.safeParse(currentRaw).success) return normalizeWorkspaceProjectRecord(currentRaw);
     const currentIdentity = manifestIdentity(currentRaw);
     if (currentIdentity.state === "partial") {
       throw new WorkspaceProjectIdentityUnavailableError("Workspace project identity is only partially present");
@@ -717,15 +751,9 @@ export function recoverWorkspaceManifest(
         immutableProjectUuid: currentIdentity.immutableProjectUuid,
         projectGeneration: currentIdentity.projectGeneration,
       };
-    } else if (
-      currentIdentity.state === "complete" &&
-      backupIdentity.state === "complete" &&
-      (currentIdentity.immutableProjectUuid !== backupIdentity.immutableProjectUuid ||
-        currentIdentity.projectGeneration !== backupIdentity.projectGeneration)
-    ) {
-      throw new WorkspaceProjectIdentityUnavailableError(
-        "Workspace project backup identity does not match the current manifest",
-      );
+    } else if (currentIdentity.state === "complete" && backupIdentity.state === "complete" &&
+      !sameCompleteIdentity(currentIdentity, backupIdentity)) {
+      throw new WorkspaceProjectIdentityUnavailableError("Workspace project backup identity does not match the current manifest");
     }
     if (fs.existsSync(transaction.manifestPath)) {
       transaction.copyFile(
@@ -745,26 +773,10 @@ export function recoverWorkspaceManifest(
   });
 }
 
-function workspaceSubdirs(canonicalRootPath: string): string[] {
-  return [
-    workspaceNomiDir(canonicalRootPath),
-    workspaceAssetsGeneratedDir(canonicalRootPath),
-    workspaceAssetsImportedDir(canonicalRootPath),
-    workspaceExportsDir(canonicalRootPath),
-  ];
-}
-
 export function ensureWorkspaceFolders(rootPath: string): void {
   const resolvedRootPath = path.resolve(rootPath);
   fs.mkdirSync(resolvedRootPath, { recursive: true });
   for (const dir of workspaceSubdirs(fs.realpathSync(resolvedRootPath))) fs.mkdirSync(dir, { recursive: true });
-}
-
-export async function ensureWorkspaceFoldersAsync(rootPath: string): Promise<void> {
-  const resolvedRootPath = path.resolve(rootPath);
-  await fsp.mkdir(resolvedRootPath, { recursive: true });
-  const canonicalRootPath = await fsp.realpath(resolvedRootPath);
-  await Promise.all(workspaceSubdirs(canonicalRootPath).map((dir) => fsp.mkdir(dir, { recursive: true })));
 }
 
 export function initializeWorkspace(

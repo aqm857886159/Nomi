@@ -64,7 +64,7 @@ describe('lane repeated-failure tracker', () => {
 
   it('counts six misses once and remembers every argument for the next message', () => {
     const tracker = createLaneRepeatedFailureTracker();
-    const tool = 'look_at_media';
+    const tool = 'inspect_media';
     const batch = tracker.forMessage(Array(6).fill(tool));
     for (let i = 0; i < 6; i++) {
       expect(batch.note(tool, true, WALL_FAILURE, { assetId: i })).toBe(1);

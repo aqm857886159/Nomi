@@ -7,7 +7,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { workspaceProjectFile } from "./workspacePaths";
+import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import { ensureWorkspaceProjectIdentity } from "./workspaceProjectIdentity";
 import { inspectWorkspaceSync } from "./workspaceSync";
 import { readWorkspaceSyncBaseline, writeWorkspaceSyncBaseline } from "./workspaceSyncBaseline";
@@ -20,7 +20,7 @@ afterEach(() => {
 const hashOf = (file: string) => crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 
 /** 一份没有身份字段的老项目（v0.20 那一代）+ 一个设置根。 */
-function legacyProject() {
+function legacyProject(marker = "old") {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-identity-baseline-"));
   temps.push(base);
   const root = path.join(base, "project");
@@ -28,7 +28,7 @@ function legacyProject() {
   fs.mkdirSync(settingsRoot, { recursive: true });
   const manifest = workspaceProjectFile(root);
   fs.mkdirSync(path.dirname(manifest), { recursive: true });
-  fs.writeFileSync(manifest, `${JSON.stringify({ id: "project-old", name: "Old", version: 2, createdAt: 1, updatedAt: 2, savedAt: 3, revision: 0, payload: { marker: "old" } }, null, 2)}\n`);
+  fs.writeFileSync(manifest, `${JSON.stringify({ id: "project-old", name: "Old", version: 2, createdAt: 1, updatedAt: 2, savedAt: 3, revision: 0, payload: { marker } }, null, 2)}\n`);
   return { root, settingsRoot, manifest, id: "project-old" };
 }
 
@@ -54,6 +54,35 @@ describe("补身份后同步基线跟上（只跟这台机器自己那一笔）"
     expect(baseline?.contentHash).toBe("hash-from-before-the-other-machine-edited");
     const inspection = await inspectWorkspaceSync(p.root, p.id, baseline ?? undefined);
     expect(inspection.status).toBe("external-change");
+  });
+
+  it("补 UUID 期间同址送达同版新正文，正本与备份逐字保留，登记不确认旧稿", async () => {
+    const p = legacyProject();
+    const backup = workspaceProjectBackupFile(p.root);
+    fs.copyFileSync(p.manifest, backup, fs.constants.COPYFILE_EXCL);
+    writeWorkspaceSyncBaseline(p.settingsRoot, p.id, { rootPath: p.root, revision: 0, contentHash: hashOf(p.manifest) });
+    const before = readWorkspaceSyncBaseline(p.settingsRoot, p.id, p.root);
+    const other = legacyProject("new");
+    const incoming = fs.readFileSync(other.manifest);
+    expect(incoming.byteLength).toBe(fs.statSync(p.manifest).size);
+    expect(hashOf(other.manifest)).not.toBe(hashOf(p.manifest));
+
+    await expect(ensureWorkspaceProjectIdentity(p.root, {
+      settingsRoot: p.settingsRoot,
+      randomUuid: () => {
+        // 此时正本与备份都已预读，提交尚未开始。模拟同步落下同项目同版的另一对文件。
+        for (const target of [p.manifest, backup]) {
+          const arrived = target + ".arriving";
+          fs.copyFileSync(other.manifest, arrived, fs.constants.COPYFILE_EXCL);
+          fs.renameSync(arrived, target);
+        }
+        return crypto.randomUUID();
+      },
+    })).rejects.toMatchObject({ code: "project_identity_unavailable" });
+
+    expect(fs.readFileSync(p.manifest)).toEqual(incoming);
+    expect(readWorkspaceSyncBaseline(p.settingsRoot, p.id, p.root)).toEqual(before);
+    expect(fs.readFileSync(backup)).toEqual(incoming);
   });
 
   it("这台机器还没有基线记录：不凭空造一条（第一次检查自己会记）", async () => {
