@@ -57,8 +57,11 @@ async function dropFile(win, file, point) {
   }, point)
 }
 
-/** 界面上印着的几个价，按出现的次序（积分前面是硬币记号、不是字，所以认价格那一格，不从整句里抠）。 */
-export const printedPrices = (scope) => scope.locator('[data-price-unit]').evaluateAll((cells) => cells.map((cell) => ({ unit: cell.dataset.priceUnit, amount: Number(/[\d.]+/.exec(cell.textContent)?.[0]) })))
+const PRICE_WORDS = /\$\s?(?<usd>[\d.]+)|(?<credits>[\d.]+)\s*(?:积分|credits?)/gi
+
+/** 界面上印着的几个价，按出现的次序。只读他看得见的字：「约 3.32 积分」「$0.33」。 */
+export const printedPrices = async (scope) => [...(await scope.allInnerTexts()).join('\n').matchAll(PRICE_WORDS)]
+  .map(({ groups }) => ({ unit: groups.credits ? 'credits' : 'usd', amount: Number(groups.credits ?? groups.usd) }))
 
 export const canvasNodes = async (win, projectId) => (await readProject(win, projectId)).payload.generationCanvas.nodes
 
@@ -104,7 +107,7 @@ export function readCanvasReceipt(text) {
 /** `look_at_canvas` 的回执里：这几镜（方案里的镜号）各是画布上哪个节点。 */
 export const readShotNodeIds = (text, shotIds) => shotIds.map((shotId) => new RegExp(`^- (\\S+) \\| video \\|.*\\| shotId: ${shotId} \\|`, 'm').exec(String(text ?? ''))?.[1])
 
-/** `look_at_media` 的回执里：素材库里都有什么。 */
+/** `search_media` 的回执里：素材库里都有什么。 */
 export const libraryNames = (text) => JSON.parse(String(text)).media.map((item) => item.name)
 
 /** 其中他给的三张产品图。 */

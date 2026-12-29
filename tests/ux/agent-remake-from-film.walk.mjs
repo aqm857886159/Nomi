@@ -79,7 +79,7 @@ try {
     { name: 'take_apart_video', args: ({ previous }) => ({ nodeId: readCanvasReceipt(previous).filmNodeId }) },
     { name: 'look_at_canvas', args: ({ previous }) => { seen.takenApart = previous; return {} } },
     // 拆完了才去找产品图：切出来对照的画面不许把它们挤没。
-    { name: 'look_at_media', args: ({ previous }) => { Object.assign(seen, readCanvasReceipt(previous)); return { limit: 20 } } },
+    { name: 'search_media', args: ({ previous }) => { Object.assign(seen, readCanvasReceipt(previous)); return { limit: 20 } } },
     { name: 'write_script', args: ({ previous }) => { seen.library = libraryNames(previous); seen.products = productAssetIds(previous); return { where: 'end', content: SCRIPT } } },
     { name: 'add_anchors', args: () => ({ model: IMAGE, aspectRatio: '9:16', anchors: [
       { kind: 'character', title: '阿慢', prompt: '三十岁，睡衣，头发翘着一撮，正面半身，纯色背景' },
