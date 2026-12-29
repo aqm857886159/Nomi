@@ -39,6 +39,7 @@ export type UploadWorkbenchAssetMeta = {
   modelKey?: string | null
   taskKind?: TaskKind | string | null
   ownerNodeId?: string | null
+  importAttemptId?: string
 } & (
   /** 资产分桶：用户上传='upload'（默认）。 */
   | { kind?: 'upload'; expectedKind?: never }
@@ -107,6 +108,7 @@ export async function importWorkbenchLocalAssetFile(
     ...(meta.surface ? { surface: meta.surface } : {}),
     // 导入进度广播的收件人：主进程按它把「已拷贝字节 / 总字节」回报给画布上那张卡。
     ownerNodeId: meta?.ownerNodeId || null,
+    ...(meta.importAttemptId ? { importAttemptId: meta.importAttemptId } : {}),
   }
   let imported = await sendLocalImport(desktop, meta.signal, async address => {
     const onProgress = meta.onProgress
@@ -165,6 +167,87 @@ export async function importWorkbenchRemoteAssetUrl(
   return unwrapAssetImportResult(imported) as WorkbenchAssetDto
 }
 
-export async function recoverImportedWorkbenchLocalAssetFile(_file: File): Promise<WorkbenchAssetDto | null> {
-  return null
+export type InterruptedUpload = {
+  nodeId: string
+  fileName: string
+  kind: 'image' | 'video'
+  importAttemptId?: string
+  sourceBytes?: number
+  receiptId?: string
+}
+
+function matchesOriginal(row: WorkbenchAssetDto, claim: InterruptedUpload): boolean {
+  const data = row.data
+  if (data.originalRelativePath || data.kind !== 'upload') return false
+  if (claim.importAttemptId) return data.ownerNodeId === claim.nodeId && data.importAttemptId === claim.importAttemptId &&
+    (!claim.receiptId || claim.receiptId === row.id)
+  // Older drops did not persist the attempt id. A receipt id on that very card is evidence,
+  // a unique filename (even a free one) is not.
+  return !data.importAttemptId && !!claim.receiptId && claim.receiptId === row.id &&
+    (!data.ownerNodeId || data.ownerNodeId === claim.nodeId)
+}
+
+function isStoredUpload(asset: WorkbenchAssetDto, claim: InterruptedUpload): boolean {
+  const { contentHash, contentType, relativePath, size } = asset.data
+  return typeof size === 'number' && Number.isSafeInteger(size) && size > 0 &&
+    typeof contentType === 'string' && contentType.startsWith(claim.kind + '/') &&
+    typeof contentHash === 'string' && /^[a-f0-9]{64}$/.test(contentHash) &&
+    typeof relativePath === 'string' && relativePath === 'assets/imported/sha256/' + contentHash + '/' + asset.name &&
+    hostedAssetUrl(asset) === 'nomi-local://asset/' + encodeURIComponent(asset.projectId ?? '') + '/' + relativePath.split('/').map(encodeURIComponent).join('/')
+}
+
+// Read the catalogue once per interrupted batch. Only unambiguous candidates need a byte check.
+export async function recoverImportedWorkbenchLocalAssetFile(
+  projectId: string, claims: readonly InterruptedUpload[], used: ReadonlySet<string>, assertCurrent: () => void,
+  assets: Pick<DesktopBridge['assets'], 'list' | 'missingFiles'> | undefined = getDesktopBridge()?.assets,
+): Promise<Map<string, WorkbenchAssetDto>> {
+  const recovered = new Map<string, WorkbenchAssetDto>()
+  if (!claims.some((claim) => claim.importAttemptId || claim.receiptId) || !assets?.missingFiles) return recovered
+  const rows: WorkbenchAssetDto[] = []
+  const seen = new Set<string>()
+  let cursor: string | null = null
+  try {
+    do {
+      assertCurrent()
+      const page: { items: WorkbenchAssetDto[]; cursor: string | null } = await assets.list({ projectId, kind: 'upload', limit: 500, cursor })
+      for (const row of page.items) {
+        if (row.projectId !== projectId || seen.has(row.id)) return recovered
+        seen.add(row.id)
+        rows.push(row)
+      }
+      const next = page.cursor
+      if (next && !(Number(next) > Number(cursor))) return recovered
+      cursor = next
+    } while (cursor)
+    assertCurrent()
+    const pending = claims.flatMap((claim) => {
+      const originals = rows.filter((row) => matchesOriginal(row, claim))
+      if (originals.length !== 1) return []
+      const original = originals[0]!
+      if (!isStoredUpload(original, claim) || (claim.sourceBytes != null && original.data.size !== claim.sourceBytes)) return []
+      const copies = rows.filter((row) => row.data.originalRelativePath === original.data.relativePath)
+      if (copies.length > 1 || (copies.length && claim.kind !== 'video')) return []
+      const files = [original, ...copies]
+      if (files.some((file) => !isStoredUpload(file, claim) || used.has(file.id) || used.has(hostedAssetUrl(file)))) return []
+      return [{ claim, files }]
+    })
+    const urls = [...new Set(pending.flatMap(({ files }) => files.map(hostedAssetUrl)))]
+    const invalid = new Set<string>()
+    for (let offset = 0; offset < urls.length; offset += 500) {
+      assertCurrent()
+      const result = await assets.missingFiles({ urls: urls.slice(offset, offset + 500), verifyUploadContent: { projectId } })
+      if (!Array.isArray(result)) return recovered
+      for (const url of result) invalid.add(url)
+    }
+    assertCurrent()
+    for (const { claim, files } of pending) {
+      if (files.some((file) => invalid.has(hostedAssetUrl(file)))) continue
+      if (pending.some((other) => other.claim !== claim && other.files[0]?.id === files[0]?.id)) continue
+      recovered.set(claim.nodeId, files[files.length - 1]!)
+    }
+  } catch {
+    assertCurrent()
+    // A catalogue or verification failure never proves that a file is usable.
+  }
+  return recovered
 }

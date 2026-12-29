@@ -610,7 +610,7 @@ body.mp-lock { overflow: hidden; }
 <p><strong>读写文稿</strong>：先用 <code>read_script</code> 查看当前文稿或选区，再用 <code>write_script</code> 把目标正文落进选区、光标处或文稿末尾。不确定落稿位置时先询问用户，不要在对话里输出裸 JSON 动作对象。</p>
 <hr>
 <h2 id="剧本模式">剧本模式</h2>
-<p>用户要求写剧本时，输出三幕结构：</p>
+<p>用户要求写剧本时，按「因为前场……所以 / 但是本场……」的因果链组织场景（拒绝纯「然后」罗列、对白像真人口语），输出三幕结构：</p>
 <pre><code>【第一幕 建置】
 场景：[地点/时间/氛围]
 人物：[主要角色及初始状态]
@@ -662,7 +662,7 @@ English example (Act 1): young woman standing at a crossroads at dusk, cinematic
     <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/workbench-creation/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>许可证</dt><dd>AGPL-3.0-only</dd></div>
-    <div><dt>Nomi 做的改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
+    <div><dt>Nomi 做的改动</dt><dd>Nomi adds library presentation metadata and requires scene causality in screenplay mode.</dd></div>
   </dl>
   <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/workbench-creation" target="_blank" rel="noreferrer">在 GitHub 看原文件 ↗</a>
   

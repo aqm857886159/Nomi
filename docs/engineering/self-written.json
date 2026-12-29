@@ -4098,6 +4098,10 @@
       "reason": "画布节点与连线的领域模型"
     },
     {
+      "path": "src/workbench/generationCanvas/model/localImportState.ts",
+      "reason": "画布本机导入的尝试归属与失败状态。按本次导入和项目寿命收口重开、重选与撤销。"
+    },
+    {
       "path": "src/workbench/generationCanvas/model/localProcessingPhase.ts",
       "reason": "画布节点与连线的领域模型"
     },
@@ -8601,6 +8605,30 @@
       ],
       "whyNotIntegrated": "领域约束：镜头焦点来自导演台的计划镜头选择，覆盖提示来自导演计划的手改覆盖层（按稳定 id 的手调差）；两者都是 3D-BOX 独有的事实，文件以 use 开头只因为是 React hook，里面没有通用能力。",
       "revisitWhen": "Agent 面板有了统一的「宿主提示」槽或统一的上下文标签时，把这两样并进去；或 3D-BOX 开关到期（2026-11-15）随开关一起复查"
+    },
+    {
+      "id": "canvas-local-file-picker",
+      "capability": "画布工具栏、空场试样共用多选，导入中断的原卡只重选一份。文件类型按画布导入策略提示。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/components/useLocalFilePicker.tsx"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "沿用原生文件输入，按画布策略设置 accept，选择后清空值以便重选同一文件",
+          "source": "electron/shared/contracts/mediaImportPolicy.ts:229"
+        },
+        {
+          "name": "Mantine FileButton 给子元素提供点击入口和重置，现有附件按钮选用的是助手或分镜的媒体范围",
+          "source": "src/workbench/assets/AssetReferenceButton.tsx:26"
+        },
+        {
+          "name": "Mantine useFileDialog 在 body 创建文件输入，打开时绑定一次 change 回调",
+          "source": "https://github.com/mantinedev/mantine/blob/8.3.18/packages/@mantine/hooks/src/use-file-dialog/use-file-dialog.ts#L102-L129"
+        }
+      ],
+      "whyNotIntegrated": "画布试样和工具栏分开渲染，却要打开同一个多选框。单选框只随可重选的原卡挂载，返回文件时要用当前卡核对选择前的卡和项目。FileButton 只向子元素提供打开动作，useFileDialog 脱离卡片且保留打开时的回调。沿用原生输入，取消不导入，是否接收由画布导入流程判断。",
+      "revisitWhen": "已有文件组件能在工具栏与试样间共享打开动作，并在原卡内按需挂载、用最新卡片处理选择时，改用该组件。"
     },
     {
       "id": "canvas-group-toolbar-actions",

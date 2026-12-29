@@ -83,7 +83,3 @@ const nodeStates: readonly UiShellLabState[] = (canvasToolbarNodeKinds() as Canv
 // 原来这里还有四格「版本弹窗」：本文件不挂在任何屏上、那四格从没被截过图，2026-10-08 由设计实验室
 // `update-reminder` 屏取代并删除。剩下的节点空态清单留着，是因为它的 Record 键类型是工具栏节点种类的编译期护栏。
 export const UI_SHELL_STATES: readonly UiShellLabState[] = nodeStates
-
-export function findUiShellState(id: string | null): UiShellLabState | null {
-  return UI_SHELL_STATES.find((state) => state.id === id) ?? null
-}

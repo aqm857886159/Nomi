@@ -202,6 +202,55 @@ describe('③ 一行收据 · 七态', () => {
     expect(withBody).toContain('<details')
   })
 
+  it('单条时间轴回执和重复详情只显示一句、不给多余展开；保留额外诊断行', () => {
+    const visibleText = (markup: string) => markup.replace(/<[^>]+>/g, '')
+    for (const sample of [
+      { line: '「镜 03」开头收紧 1.00 秒', view: '查看', locale: zhAgentPanelV4 },
+      { line: 'Tightened Shot 03 by 1.00s', view: 'View', locale: enAgentPanelV4 },
+    ]) {
+      const single = html(el(V4ToolReceipt, {
+        receipt: { ...base, ownRow: true, expanded: true, jumpable: true, undoable: true, summary: sample.line },
+        statusLabel: sample.locale.toolStatus.outputAvailable,
+        undoLabel: sample.locale.undo,
+        viewLabel: sample.view,
+      }))
+      expect(single).not.toContain('<details')
+      expect(visibleText(single).split(sample.line)).toHaveLength(2)
+
+      const dupBullet = html(el(V4ToolReceipt, {
+        receipt: { ...base, expanded: true, summary: sample.line, output: `- ${sample.line}` },
+        statusLabel: sample.locale.toolStatus.outputAvailable,
+      }))
+      expect(dupBullet).not.toContain('<details')
+      expect(visibleText(dupBullet).split(sample.line)).toHaveLength(2)
+
+      const dupPlain = html(el(V4ToolReceipt, {
+        receipt: { ...base, status: 'output-error', summary: sample.line, output: sample.line },
+        statusLabel: sample.locale.toolStatus.outputError,
+      }))
+      expect(dupPlain).not.toContain('<details')
+      expect(visibleText(dupPlain).split(sample.line)).toHaveLength(2)
+
+      const withDetail = html(el(V4ToolReceipt, {
+        receipt: { ...base, status: 'output-error', summary: sample.line, output: `${sample.line}\nstep: trim` },
+        statusLabel: sample.locale.toolStatus.outputError,
+      }))
+      expect(withDetail).toContain('<details')
+      expect(withDetail).toContain('group-open/receipt:line-clamp-none')
+      expect(withDetail).not.toContain('group-open/receipt:hidden')
+      expect(visibleText(withDetail).split(sample.line)).toHaveLength(2)
+      expect(visibleText(withDetail)).toContain('step: trim')
+    }
+
+    const multi = html(el(V4ToolReceipt, {
+      receipt: { ...base, ownRow: true, expanded: true, output: '- 「镜 01」结尾延长 1.00 秒\n- 顺带挪了 1 段' },
+      statusLabel: zhAgentPanelV4.toolStatus.outputAvailable,
+    }))
+    expect(multi).toMatch(/<details[^>]* open/)
+    expect(visibleText(multi).split('「镜 01」结尾延长 1.00 秒')).toHaveLength(2)
+    expect(visibleText(multi).split('顺带挪了 1 段')).toHaveLength(2)
+  })
+
   it('the collapsed tool group preserves the existing undo button on its exact receipt', () => {
     const markup = html(el(V4FlowRow, { darkMode: false, item: {
       kind: 'tool-group', label: 'Canvas', action: 'canvas', status: 'output-available', count: 2,

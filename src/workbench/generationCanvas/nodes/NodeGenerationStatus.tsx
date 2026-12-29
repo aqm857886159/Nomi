@@ -27,9 +27,11 @@ export function NodeGenerationStatus({ node, keyframeNode, summaryInCard, errorI
     </span>
   ) : null
   if (!feedback) return notice
+  const shown = cardNode?.status === 'error' && cardNode.meta?.retryableImport === true
+    ? { ...feedback, message: t('generationCommon.localProcessing.importIncomplete') } : feedback
   return (
     <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 [&_[data-generation-status]]:text-[length:inherit] [&_[data-generation-status]]:font-normal">
-      <GenerationStatusBar feedback={feedback} />
+      <GenerationStatusBar feedback={shown} />
       {notice}
     </span>
   )

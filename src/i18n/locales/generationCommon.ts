@@ -1594,6 +1594,8 @@ export const zhGenerationCommon = {
   // 本机处理（剪辑……）被打断：关窗 / 切走项目时进程已经没了，重开项目时由载入收口把还在「进行中」的卡变成这句话 + 重试。
   localProcessing: {
     interrupted: '上次没做完就被打断了，原视频没动。',
+    importIncomplete: '没导进来',
+    replaceFile: '换一个文件',
   },
   videoTrim: {
     seconds: '{{value}}s',
@@ -3759,6 +3761,8 @@ export const enGenerationCommon = {
   // 本机处理（剪辑……）被打断：关窗 / 切走项目时进程已经没了，重开项目时由载入收口把还在「进行中」的卡变成这句话 + 重试。
   localProcessing: {
     interrupted: 'Interrupted last time. Original untouched.',
+    importIncomplete: 'Import incomplete',
+    replaceFile: 'Replace file',
   },
   videoTrim: {
     seconds: '{{value}}s',
