@@ -1,6 +1,7 @@
 // 跨层：画布单节点 ↑「再发一次」从渲染入口一路走到假供应商——
 // 真控制器（confirmAndRunNode）→ 真 taskApi / productionRunApi → 真预加载桥 → 真 IPC 处理器（任务、制作 Run）→ 真主进程单镜 Run → 进程内假供应商。
 // 只有 Electron 的 ipcMain / ipcRenderer 换成同进程转发；钱数以供应商收到的 POST 计。
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const ipc = vi.hoisted(() => {
@@ -58,6 +59,9 @@ import { buildProductionRunView } from '../../production/productionRunView'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import { resetCatalogStoreForTests, seedModelCatalogForTests } from '../../../config/modelCatalogCache'
 import { useToastStore } from '../../../ui/toast'
+import { retiredModelFor } from '../../../../electron/shared/modelRetirement'
+import { findExecutableModel } from '../../../../electron/catalog/executableModel'
+import { peekGenerationNodeModelOptions, hasUsableModelForGenerationNode } from '../adapters/modelOptionsAdapter'
 import i18n from '../../../i18n'
 
 const RESEND_LABEL = () => i18n.t('generationCommon.observability.action.releaseRegenerate.main')
@@ -483,10 +487,6 @@ it('无任务号 submission_unknown 且模型不可用时：确认重发同样�
 })
 
 it('旧图卡仅后继可用：任务中心确认重发前保留原单与预占，不代换模型或误报 started', async () => {
-  const { readFileSync } = await import('node:fs')
-  const { retiredModelFor } = await import('../../../../electron/shared/modelRetirement')
-  const { findExecutableModel } = await import('../../../../electron/catalog/executableModel')
-  const { peekGenerationNodeModelOptions, hasUsableModelForGenerationNode } = await import('../adapters/modelOptionsAdapter')
   const fixture = new URL('../../../../tests/fixtures/old-user-data/canvas/v0.24.1-retired-model-nodes/canvas.json', import.meta.url)
   useGenerationCanvasStore.getState().restoreSnapshot(JSON.parse(readFileSync(fixture, 'utf8')), PROJECT)
   const graph = useGenerationCanvasStore.getState()
