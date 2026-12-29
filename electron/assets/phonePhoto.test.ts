@@ -126,4 +126,36 @@ describe("phonePhotoToJpeg worker abort and cleanup", () => {
     expect(state.workers).toHaveLength(1);
     expect(state.workers[0]!.terminate).not.toHaveBeenCalled();
   });
+
+  it.each(["message", "error"] as const)(
+    "ignores late worker %s events once abort has started worker.terminate()",
+    async (lateEvent) => {
+      const spawned = deferred<MockWorker>();
+      const terminateGate = deferred<number>();
+      state.onWorker = (worker) => spawned.resolve(worker);
+      state.terminateImpl = () => terminateGate.promise;
+
+      const controller = new AbortController();
+      let settled = false;
+      const pending = phonePhotoToJpeg("/mock/photo.heic", "/mock/dir", controller.signal);
+      void pending.then(() => { settled = true; }, () => { settled = true; });
+
+      const worker = await spawned.promise;
+      const reason = new Error("user-stop-barrier");
+      controller.abort(reason);
+      expect(worker.terminate).toHaveBeenCalledTimes(1);
+
+      if (lateEvent === "message") {
+        worker.emit("message", { width: 2, height: 2, colorProfile: null });
+      } else {
+        worker.emit("error", new Error("late-worker-error"));
+      }
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(settled).toBe(false);
+
+      terminateGate.resolve(1);
+      await expect(pending).rejects.toBe(reason);
+    },
+  );
 });

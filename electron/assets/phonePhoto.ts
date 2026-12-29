@@ -55,8 +55,14 @@ function decodePixels(photo: string, pixels: string, signal: AbortSignal): Promi
         .finally(() => finish(() => reject(signal.reason)));
     };
     signal.addEventListener("abort", stop, { once: true });
-    worker.once("message", (decoded: DecodedPhoto) => finish(() => resolve(decoded)));
-    worker.once("error", (error) => finish(() => reject(error)));
+    worker.once("message", (decoded: DecodedPhoto) => {
+      if (terminating) return;
+      finish(() => resolve(decoded));
+    });
+    worker.once("error", (error) => {
+      if (terminating) return;
+      finish(() => reject(error));
+    });
     worker.once("exit", () => {
       if (terminating) return;
       finish(() => reject(signal.aborted ? signal.reason : new Error("photo decoder stopped before it finished")));

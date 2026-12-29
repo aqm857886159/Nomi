@@ -456,4 +456,75 @@ describe("depthVideoJob per-project mutex before download and extraction", () =>
       }
     },
   );
+
+  it("awaits deferred child-close cleanup during disposeAllVideoDepthJobs before resolving quit drain", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-depth-quit-drain-test-"));
+    const sourcePath = path.join(root, "nomi-relay-src-quit.mp4");
+    const extractionStarted = deferred<{
+      child: EventEmitter & { kill: () => boolean };
+      framesDir: string;
+    }>();
+    const tmpdir = vi.spyOn(os, "tmpdir").mockReturnValue(root);
+    let childOpen = false;
+
+    state.resolveImpl = async () => {
+      fs.writeFileSync(sourcePath, Buffer.from([0, 0, 0, 24]));
+      return {
+        filePath: sourcePath,
+        cleanup: () => {
+          fs.unlinkSync(sourcePath);
+        },
+      };
+    };
+
+    state.holdExtraction = (child, framesDir) => {
+      childOpen = true;
+      child.kill = vi.fn(() => true);
+      child.once("close", () => {
+        childOpen = false;
+      });
+      fs.writeFileSync(path.join(framesDir, "f_0001.jpg"), Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+      extractionStarted.resolve({ child, framesDir });
+    };
+
+    const pending = prepareVideoDepthJob(
+      { projectId: "proj-1", nodeId: "node-1", sourceUrl: "https://example.com/clip.mp4" },
+      () => undefined,
+    );
+    pending.catch(() => undefined);
+
+    let extractionChild: EventEmitter | undefined;
+    try {
+      const { child } = await extractionStarted.promise;
+      extractionChild = child;
+
+      let drainResolved = false;
+      const drain = disposeAllVideoDepthJobs().then(() => {
+        drainResolved = true;
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(child.kill).toHaveBeenCalledTimes(1);
+      expect(drainResolved).toBe(false);
+      expect(fs.existsSync(sourcePath)).toBe(true);
+
+      childOpen = false;
+      child.emit("close", 1);
+      await drain;
+
+      expect(drainResolved).toBe(true);
+      expect(fs.existsSync(sourcePath)).toBe(false);
+      expect(fs.readdirSync(root)).toEqual([]);
+      await expect(pending).rejects.toMatchObject({ name: "VideoDepthJobError", code: "media-failed" });
+    } finally {
+      if (childOpen && extractionChild) {
+        childOpen = false;
+        extractionChild.emit("close", 1);
+      }
+      await pending.catch(() => undefined);
+      tmpdir.mockRestore();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

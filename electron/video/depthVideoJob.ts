@@ -74,11 +74,13 @@ type Session = {
   encoder: ChildProcessWithoutNullStreams | null;
   encoderExit: Promise<void> | null;
   cleanupSource: () => void;
+  onCleanupSettled: (() => void) | null;
   cancelled: boolean;
   prepared: boolean;
 };
 
 const sessions = new Map<string, Session>();
+const pendingCleanups = new Set<Promise<void>>();
 
 /** 渲染层调 prepare 时用来推「下载中」进度的回调（由 IPC 层注入，主进程不认识窗口）。 */
 type VideoDepthPrepareEmitter = (event: {
@@ -165,6 +167,16 @@ function disposeSession(session: Session): void {
   }
   // kill 只请求终止。等 close 释放文件句柄后再删临时文件。
   if (!firstDispose) return;
+  let resolveCleanup!: () => void;
+  const cleanupDone = new Promise<void>((resolve) => {
+    resolveCleanup = resolve;
+  });
+  pendingCleanups.add(cleanupDone);
+  session.onCleanupSettled = () => {
+    session.onCleanupSettled = null;
+    pendingCleanups.delete(cleanupDone);
+    resolveCleanup();
+  };
   try {
     session.encoder?.stdin.destroy();
   } catch (error) {
@@ -178,21 +190,25 @@ function disposeSession(session: Session): void {
 }
 
 function cleanupSessionFiles(session: Session): void {
-  const cleanupSource = session.cleanupSource;
-  session.cleanupSource = () => undefined;
   try {
-    cleanupSource();
-  } catch (error) {
-    ignoreExpectedError("video-depth-source-cleanup", error);
-  }
-  const workDir = session.workDir;
-  session.workDir = null;
-  if (workDir) {
+    const cleanupSource = session.cleanupSource;
+    session.cleanupSource = () => undefined;
     try {
-      fs.rmSync(workDir, { recursive: true, force: true });
+      cleanupSource();
     } catch (error) {
-      ignoreExpectedError("video-depth-workdir-cleanup", error);
+      ignoreExpectedError("video-depth-source-cleanup", error);
     }
+    const workDir = session.workDir;
+    session.workDir = null;
+    if (workDir) {
+      try {
+        fs.rmSync(workDir, { recursive: true, force: true });
+      } catch (error) {
+        ignoreExpectedError("video-depth-workdir-cleanup", error);
+      }
+    }
+  } finally {
+    session.onCleanupSettled?.();
   }
 }
 
@@ -228,6 +244,7 @@ export async function prepareVideoDepthJob(
     encoder: null,
     encoderExit: null,
     cleanupSource: () => undefined,
+    onCleanupSettled: null,
     cancelled: false,
     prepared: false,
   };
@@ -531,14 +548,15 @@ export function cancelVideoDepthJob(payload: VideoDepthCancelPayload): { ok: tru
   return { ok: true };
 }
 
-/** 退出前扫干净：临时目录不该活过进程。 */
-export function disposeAllVideoDepthJobs(): void {
+/** 退出前扫干净：临时目录与未退出的子进程句柄清理不该活过进程。 */
+export async function disposeAllVideoDepthJobs(): Promise<void> {
   for (const session of [...sessions.values()]) disposeSession(session);
+  if (pendingCleanups.size > 0) await Promise.all([...pendingCleanups]);
 }
 
 registerInflightProbe("video-depth-jobs", {
-  count: () => sessions.size,
+  count: () => sessions.size + pendingCleanups.size,
   settle: async () => {
-    disposeAllVideoDepthJobs();
+    await disposeAllVideoDepthJobs();
   },
 });
