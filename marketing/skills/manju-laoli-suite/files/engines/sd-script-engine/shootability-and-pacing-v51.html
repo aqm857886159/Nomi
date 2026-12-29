@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>剧本视听可拍性门禁与爆款节奏升级（V9.0.0 · 融合 short-drama-factory v5.1） · 漫剧老李 V9 工业化套件｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/manju-laoli-suite/files/engines/sd-script-engine/shootability-and-pacing-v51" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/manju-laoli-suite">← 返回「漫剧老李 V9 工业化套件」</a>
+    <a href="/skills/manju-laoli-suite#资料-62">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>剧本视听可拍性门禁与爆款节奏升级（V9.0.0 · 融合 short-drama-factory v5.1）</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-62" data-ref-lang="zh-CN" data-ref-title="剧本视听可拍性门禁与爆款节奏升级（V9.0.0 · 融合 short-drama-factory v5.1）"><blockquote>
+<p>归属技能：<code>sd-script-engine</code>（剧本引擎）｜用于从源头消灭「下游分镜拍不出来、开局慢热、中后段注水、优化误改原稿」四大顽疾。</p>
+</blockquote>
+<hr>
+<h2 id="一-剧本视听可拍性四门禁-e37e40-进分镜前必清">一、 剧本视听可拍性四门禁（<code>E37~E40</code> · 进分镜前必清）</h2>
+<ol>
+<li><strong><code>E37</code> 禁否定式伪动作（硬拦截）</strong>：严禁在 <code>△</code> 中写 <code>非但没跪 / 非但没退 / 看都没看一眼 / 连眼角都没扫</code> 等摄影机拍不出来的否定句，一律改写为正向可见动作（如 <code>△ 负手立于堂中，下巴微抬，目光越过众人落在主位</code>）。</li>
+<li><strong><code>E38</code> 道具交接来源闭环</strong>：<code>△</code> 凡出现「接过 XX」，必须写清从哪位在场角色手中接过或从何处取出，严禁凭空接物导致下游分镜乱配递物人。</li>
+<li><strong><code>E39</code> 禁台词未提先知（幽灵反问）</strong>：前文未出现且角色未在场得知的专名，严禁后句突然反问 <code>什么XX？</code>，必须先由对手抛话头或先亮物证。</li>
+<li><strong><code>E40</code> 禁同空间假切场</strong>：相邻两场空间、时间、人物完全相同且无真实位移或时间跳转词，严禁硬拆场次。</li>
+</ol>
+<hr>
+<h2 id="二-爆款开局与长剧防注水骨架">二、 爆款开局与长剧防注水骨架</h2>
+<ol>
+<li><strong>第 1 集「极速进场五步拍点」</strong>：<code>0~3s</code> 强视觉砸脸 ➔ <strong>前 5 句台词内大白话挑明反派具体利益算盘/金额/死线</strong> ➔ 反派加码逼死角 ➔ <strong>第 1 集半场（35~65s）主角必亮首张实质反制牌</strong>（查封/冻卡/撤资/收信物） ➔ 当场见血 + 破门断章。</li>
+<li><strong>女频清算 A/B 双轨</strong>：A 轨「当场掀桌·剥皮清算型」（第 3 集只结表层账，必留深层死账火种防 3 集演完大结局） vs B 轨「蓄力刀人·证据回放型」（第 1 集不可逆切割，第 2 集物证回放 3 笔血泪账，第 3 集公开抽底牌）。</li>
+<li><strong>L1~L4 四级被看见圈层阶梯</strong>：<code>L1 内宅/基层 ➔ L2 行业/城际 ➔ L3 权贵/名流 ➔ L4 中枢/天下</code>，单矛盾单元 ≤30 集必闭环并升维更换更高阶裁判与【质疑者配角】。</li>
+<li><strong>立项六项《世界规则卡》</strong>：写前锁定①权力上限 ②利益链条 ③空间壁垒 ④核心物证 ⑤<strong>金手指代价锁</strong> ⑥称谓阶梯，排除贬妻为妾/私拆御匾/撕自己手里原契等降智雷区。</li>
+</ol>
+<hr>
+<h2 id="三-长剧防崩与-优化-改编-路径消歧">三、 长剧防崩与「优化 ≠ 改编」路径消歧</h2>
+<ol>
+<li><strong>抗上下文压缩滚动快照</strong>：批量连写每 5<del>10 集运行 （原仓脚本已剥离，仅保留规则知识），卸载旧集正文，只携状态包与最近 1</del>2 集尾态续写。</li>
+<li><strong>「优化 ≠ 改编」路径消歧铁律</strong>：用户拿<strong>自己已有成稿</strong>要求润色优化时，<strong>严禁改剧名、严禁改主角姓名、严禁推翻原世界观外壳</strong>；仅对标外部作品仿写时才执行剥壳换壳与第一性原理降维外化。</li>
+</ol>
+<h2 id="剧本推进力与-ai-可拍性强化框架-吸收-r7-6-生产控制门">★ 剧本推进力与 AI 可拍性强化框架（吸收 R7.6 生产控制门）</h2>
+<ol>
+<li><strong>每场必推「剧情状态账本」+ 高潮后只升维</strong>：<ul>
+<li>每场结束必须至少改变 1 项状态：<strong>主角处境 / 核心困难 / 刚刚的决定 / 已验证结果 / 对手认知 / 影响范围</strong>；若聊完一遍六项全未变，该场并入前后场或删除。</li>
+<li>连续升级型故事层级<strong>只进不退</strong>（不先全球震动后退回某小团队当新危机）；<strong>高潮核心打脸一旦成立，后续只保留「影响扩大 + 对手被迫改变行为 + 一句主题收刀」</strong>，严禁再把前面讲过的数据或方法重新上课复习一遍。</li>
+</ul>
+</li>
+<li><strong>事件先于解释 + 角色认知账本</strong>：<ul>
+<li>优先「真实问题先发生 → 人物发现、判断、争执与决定」，<strong>严禁角色刚问一句“会不会出事”，下一秒就刚好出事配合演出</strong>。</li>
+<li>内部登记各主要角色“已知 / 亲眼见过 / 尚未知”，<strong>严禁两个本来都知道内情的角色互相科普给观众听</strong>；角色不能说出当下不可能知道的未来预言。</li>
+</ul>
+</li>
+<li><strong>AI 生产倒逼「可见证据」与说话人精简</strong>：<ul>
+<li>关键证据必须让 AI 视频画面一眼看得懂（如“零件装不上、卡死、封条二次热封痕”），<strong>不把剧情押在“偏差 2 毫米”或需要 AI 稳定生成复杂小字表格/报告上</strong>；</li>
+<li>正文单场优先控在 <strong>2 个核心说话人</strong>（第 3 人仅作短信息补位），降低多人口型与切镜成本；长对白场必须插入可见状态变化（送物、响铃、停机、起身等）。</li>
+</ul>
+</li>
+<li><strong>改稿防回滚：A/B/C 锁定分级 + 反馈作用域判定</strong>：<ul>
+<li><strong>A 级绝对锁死</strong>（已生成视频/已定镜一字不改，除非用户点名局部解锁）；<strong>B 级含义锁</strong>（核心事实与节点不动，仅修措辞）；<strong>C 级方向锁</strong>（允许重构实现方式）。</li>
+<li>收到修改意见先判清作用域——<strong>单点 / 同类 / 阶段 / 全局</strong>，绝不把“开头节奏再狠点”误推广成“全篇碎短句”。</li>
+</ul>
+</li>
+<li><strong>史实骨架 vs 戏剧表现层双层施工（仅真实人物 / 企业史 / 纪实逆袭题材按需启用）</strong>：年份、成绩、商业/赛事结果与真实人物贡献归属属于事实骨架，严禁为爽感篡改；允许用匿名/复合功能角色承载真实存在的行业质疑或群体压力。</li>
+</ol>
+</article>
+</main>
+</body>
+</html>

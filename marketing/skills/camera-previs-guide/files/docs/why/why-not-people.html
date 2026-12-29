@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Why the reference has no person in it · 运镜与灰模预演指南｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/camera-previs-guide/files/docs/why/why-not-people" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/camera-previs-guide">← 返回「运镜与灰模预演指南」</a>
+    <a href="/skills/camera-previs-guide#资料-24">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Why the reference has no person in it</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-24" data-ref-lang="en" data-ref-title="Why the reference has no person in it"><p>Anything in the reference video that has a body will have that body copied. A mannequin gives stiff game-like motion, a drawing of a mannequin gives the same motion, and even a soft grey blur keeps the pose. The only things that worked were a reference with nobody in it (camera only) or a stand-in with no body (the pill).</p>
+<p>Clips are in <code>release-media/&lt;ID&gt;/</code> (release download) or <code>gallery/media/&lt;ID&gt;/</code>. Engine files start with <code>engine/</code>.</p>
+<h2 id="what-happened-with-each-person-like-input">What happened with each person-like input</h2>
+<p><strong>A clay mannequin video.</strong> On the alley fight the camera, the cuts and the places were right and the fighters moved like game characters: the model copied the exact motion of the three.js figures, which is stiff, because three.js figures are made for games. File: <code>release-media/SC07-AlleyFight/looks/clay-A-video-out.mp4</code>.</p>
+<p><strong>The same video with a face photo.</strong> The face and the place came back right. The motion did not change: the real face, the same stiff motion. The run is not included. The jump shot (ACT01) gave the same result, a real face on the stiff jump.</p>
+<p><strong>The fighters drawn as pencil outlines in the grey set.</strong> A real alley and the right face, and still a mannequin fight. A drawing of a mannequin moving is still a mannequin moving: the motion is in the video, whatever the video looks like. File: <code>release-media/SC07-AlleyFight/looks/pencil-V2-out.mp4</code>.</p>
+<p><strong>A soft grey ghost silhouette.</strong> The model put the people in the right spots facing the right way, and their original motion was still preserved. The frames of the ghost clip show a soft grey human silhouette with the pose still readable (<code>release-media/ACT01-BulletTimeOrbit/looks/ghost-look.mp4</code>), which fits that result. An early note called the ghost limbless; the frames do not show that. Files: <code>release-media/SC07-AlleyFight/looks/ghost-VG-out.mp4</code>, <code>release-media/SC07-AlleyFight/looks/ghost-look.mp4</code>.</p>
+<p><strong>Frame sheets of clay mannequins.</strong> The sheet copied the mannequin look instead of the motion. On the one-take the woman came out as a clay mannequin for the whole shot, and on the alley sheet Brick stayed a faceless slate mannequin. Files: <code>release-media/ONE01-CraneToFollowWhip/looks/clay-B-sheet-out.mp4</code>, <code>release-media/SC07-AlleyFight/looks/clay-B-sheet-out.mp4</code> (the sheet in these two folders was re-cut to 3 across by 4 down after the first cut was refused as too wide). The mapping of the 12-frame sheet to these runs was not re-checked frame by frame.</p>
+<p><strong>Nobody at all.</strong> The best movement and realism of the video tries. The subjects were not where they were meant to be. Files: <code>plate-made.mp4</code> in <code>release-media/SC07-AlleyFight/</code>, <code>release-media/CAM06-Orbit/</code> and <code>release-media/ACT01-BulletTimeOrbit/</code>. On the bullet-time plate the jump started early, in the air at 1 s while the clay figure was still crouched. On the orbit plate the person was bigger and further right at 3.5 s. The subject should be at the same spot as in the previs.</p>
+<h2 id="what-follows">What follows</h2>
+<p>Each rung fixed one thing and broke another. Bodies in the reference carry motion. No body loses the position. The fix is something at the exact spot, size and facing with no body in it. That is the pill (<a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/why/why-capsules" data-ref-id="资料-21"><code>docs/why/why-capsules.md</code></a>).</p>
+<p>The mannequin still exists in the engine. It drives the pill&#39;s position every frame and feeds the motion and framing checks, and it is never rendered or sent.</p>
+<h2 id="when-your-case-differs">When your case differs</h2>
+<ul>
+<li><strong>You do not care where the subject stands.</strong> Send the empty plate and describe the person in words. It gave the most natural result.</li>
+<li><strong>The subject is rigid</strong> (a product, a car). A body-free reference was already the case for objects. The object shots needed <code>--no-scenery</code> instead (<a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/why/why-the-set-stays-coarse" data-ref-id="资料-25"><code>docs/why/why-the-set-stays-coarse.md</code></a>).</li>
+<li><strong>A very simple move.</strong> UNPROVEN whether a mannequin reference is harmful when the action is only a slow walk or a look. Every test used fast or violent action. A test: the same slow push-in on a standing person with a mannequin reference and with a pill, compared for body stiffness.</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

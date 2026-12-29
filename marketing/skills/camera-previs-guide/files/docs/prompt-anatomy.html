@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Prompt anatomy · 运镜与灰模预演指南｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/camera-previs-guide/files/docs/prompt-anatomy" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/camera-previs-guide">← 返回「运镜与灰模预演指南」</a>
+    <a href="/skills/camera-previs-guide#资料-14">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Prompt anatomy</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-14" data-ref-lang="en" data-ref-title="Prompt anatomy"><p>How the prompts that went to Seedance 2.5 are built, block by block, and why each part is there. Every sentence in this page comes from a prompt that was sent (<code>templates/&lt;ID&gt;/prompts/</code>), from the builders that write them (<code>tools/seedance/gallery_v4.py</code>, <code>tools/seedance/lean_v3.py</code>, <code>tools/seedance/build_env24.py</code>) or from a result that was checked. Where a claim has no test behind it, the page says UNPROVEN and names the test.</p>
+<h2 id="what-the-prompt-is-for">What the prompt is for</h2>
+<p>The reference video says where the camera goes, how big the person is in the frame, which way they face and when things happen. The prompt says what everything really is and how it looks. The more specific the reference is about looks, the more of its looks Seedance copies, so the reference stays coarse and the words carry the world.</p>
+<p>In one sentence: the pill clip decides camera, framing, timing and where the person stands; the text decides everything else.</p>
+<h2 id="block-order">Block order</h2>
+<p>All gallery-format prompts use the same five blocks, in this order. A speaking shot adds a sixth block near the top.</p>
+<table>
+<thead>
+<tr>
+<th>Order</th>
+<th>Block</th>
+<th>What goes in it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><code>【Generation Goal】</code></td>
+<td>One or two sentences. &quot;Generate a live-action shot in one take.&quot; Then the place, the person, and what the moment is about.</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>【Dialogue, exact words】</code></td>
+<td>Only when someone speaks. Each line with its shot and time, the statement that the film holds exactly these lines and no other words.</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>【Reference Asset Roles】</code></td>
+<td>One paragraph per reference: what <code>@video1</code> is for, rebuild the set, stripes are labels, <code>@image1</code> is the face only, and optionally <code>@image2</code> (mood) and <code>@audio1</code> (voice).</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>【Subjects and Relationships】</code></td>
+<td>Which stand-in is which person or object, what the person wears, and the place in colours, materials, light and haze.</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>【Camera and Event Script】</code></td>
+<td>The camera paragraph written from the template&#39;s own numbers, then the performance, then the human-motion line, the sound line and the look line.</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>【Maintain Consistency】</code></td>
+<td>What must not change: face, clothing, place, light, camera move, size and position of the person.</td>
+</tr>
+</tbody></table>
+<p>The builder puts the dialogue block before the roles (<code>tools/seedance/gallery_v4.py</code>). The Handoff prompt puts it after the roles (<code>templates/SHOW01-TheHandoff/prompts/video-v3.txt</code>). Both orders returned the lines word for word, so the rule is &quot;near the top&quot;, not &quot;first&quot;.</p>
+<p>The 238 prompt files in <code>templates/*/prompts/</code> run from 384 to 3,220 words (whitespace split), median about 990. The two liked dust prompts were 769 and 820 words.</p>
+<h2 id="locked-sentences">Locked sentences</h2>
+<p>These are the constants in <code>tools/seedance/gallery_v4.py</code>. The QA gate <code>tools/seedance/qa4.py</code> fails a prompt that lacks four of them: &quot;rebuild every wall&quot;, &quot;No cone, sphere, plain box&quot;, &quot;only a label&quot; and &quot;Never show a capsule&quot;.</p>
+<p><strong>Role of the reference video (<code>ROLE_SHOT</code>).</strong></p>
+<blockquote>
+<p>@video1 is a coarse-blockout reference: a grey clay set in which the person is replaced by a tall rounded capsule with loud diagonal stripes, as tall as he is, standing exactly where he stands, with a round white dot on the side he faces, at eye height. Use it for the camera: positions, movements, lens feel, framing, shot size and their timing, and for where the person stands, how large he is in the frame and which way he faces. The capsule carries no body or pose, so every pose, gesture and expression comes from this description. Every other object in it is a simple grey stand-in that only marks where things stand: take every shape, material and look from this description. Never show a capsule: the capsule becomes the person. Do not adopt its grey clay set or its stand-in shapes.</p>
+</blockquote>
+<p><strong>Rebuild the set (<code>ROLE_REBUILD</code>).</strong></p>
+<blockquote>
+<p>The set in @video1 is only a layout of crude placeholders: rebuild every wall, window, piece of furniture, vehicle and prop as a real, fully detailed object of the same size in the same place, with real materials, textures, wear and dirt. Plain blocks become real stone, brick, wood, tile or metal. No cone, sphere, plain box or untextured surface appears in the final video.</p>
+</blockquote>
+<p><strong>Stripes are labels (<code>ROLE_STRIPES</code>).</strong></p>
+<blockquote>
+<p>The capsule&#39;s red and black stripes are only a label for where the person is: no clothing, skin, prop or surface takes those colours or stripes, and no striped capsule appears at any moment, even far in the background or through a doorway.</p>
+</blockquote>
+<p><strong>Face (<code>ROLE_FACE</code>).</strong></p>
+<blockquote>
+<p>@image1 is used only for the person&#39;s facial features, short dark curly hair and beard; ignore its white background, its lighting and the black hoodie and microphone.</p>
+</blockquote>
+<p><strong>Human motion (<code>HUMAN</code>).</strong></p>
+<blockquote>
+<p>Every action is performed with natural, realistic human motion: real weight and balance, momentum carried through each movement, and loose, believable arms and shoulders. The written description of the action decides how it looks. The person is a real human being with natural skin, hair and clothing; no mannequin, clay figure, capsule or doll appears anywhere, at any moment.</p>
+</blockquote>
+<p><strong>Look (<code>LOOK</code>).</strong></p>
+<blockquote>
+<p>The final visuals are live-action and photographic: photoreal cinema shot on an ARRI Alexa 35 with anamorphic lenses, natural film grain, soft diffusion and halation on the lights, shallow depth of field, motivated light and real atmospheric haze.</p>
+</blockquote>
+<p><strong>Closing lines.</strong> &quot;There is no music of any kind.&quot; sits at the end of every sound line. <code>【Maintain Consistency】</code> always ends &quot;Keep the lighting and time of day constant from start to end.&quot;</p>
+<p><strong>What a user may change.</strong> The goal, the person&#39;s description and clothing, the place paragraph, the camera numbers (taken from the template), the performance, the sound list, the dialogue lines and their delivery notes. The locked sentences keep their wording, with the person&#39;s name and the stripe colours swapped in.</p>
+<p>The first 54 prompts used an older wording of the same lines (for example &quot;Do not adopt its grey clay set, its stand-in shapes or floating specks&quot;, in the <code>CAM06-Orbit</code> prompts). The tool <code>engine/cinematic/tools/seedance-realism.py</code> added the three realism lines to those prompts. The v4 wording is the newer one.</p>
+<h2 id="how-to-name-every-stand-in">How to name every stand-in</h2>
+<p>Each person gets one capsule colour and the prompt maps colour to person in one sentence.</p>
+<ul>
+<li>People: &quot;The red-and-black striped capsule in @video1 corresponds to Alex.&quot; A second person: &quot;The yellow-and-black striped capsule is Sam.&quot; Colours in order of use: red ochre, yellow slate, then green, blue, magenta, orange, cyan (<a class="ref-link" href="/skills/camera-previs-guide/files/docs/why/why-capsules" data-ref-id="资料-21">why/why-capsules.md</a>).</li>
+<li>Set pieces: name each grey shape as the real thing. &quot;The grey stand-in columns, cone-shaped trees, round-topped trees, bench, rocks and long low wall in @video1 correspond to stone columns, pine trees, broadleaf trees, a bench, boulders and a long low stone wall&quot; (<code>CAM06</code> sent prompt).</li>
+<li>Props that act carry a flat label colour in the clip and a mapping sentence in the prompt: &quot;The solid orange box Alex carries corresponds to the suitcase; its orange is only a label, and the real case is brown leather&quot; and &quot;The small solid cyan shape ... corresponds to the drone; its cyan is only a label, and the real drone is matte black&quot; (<code>templates/SHOW01-TheHandoff/prompts/video-v3.txt</code>).</li>
+<li>Props that fly in an explosion were plain coloured blocks (orange block for a saloon car, cyan blocks for drums, green blocks for crates, purple block for a pickup) and the prompt said what each really is (FAM02). Blocks vanish when they leave the frame.</li>
+<li>A statue still came back as a ball head and bar arms in four templates even with no scenery. The fix proposed was a better stand-in or an approved reference image. It was not tried.</li>
+</ul>
+<h2 id="the-three-realism-lines">The three realism lines</h2>
+<p>They go in every prompt. Without them the first three gallery tests kept cone pines and ball trees (ACT01), showed a stray capsule and dressed a person in capsule stripes (SC08).</p>
+<ol>
+<li>Rebuild every object as a real one (<code>ROLE_REBUILD</code>).</li>
+<li>Capsule colours are labels, never clothing and never visible (<code>ROLE_STRIPES</code>).</li>
+<li>Photoreal cinematic look (<code>LOOK</code>).</li>
+</ol>
+<p>The rule: the result never keeps the clay environment; it is a hyper-real cinematic render.</p>
+<h2 id="place-light-materials-wear-dirt">Place, light, materials, wear, dirt</h2>
+<p>The place goes in <code>【Subjects and Relationships】</code> as one paragraph of colour, light, haze, materials and grain. Example from the dust prompts: &quot;Ruined brutalist concrete and old brick, colonnaded halls with dark arcades, cracked stone paving drifted with sand, a tall abandoned tower dissolving into the dust. Burnt orange, terracotta and ochre, the sun hidden so the whole sky is one soft orange glow, dust thickening with distance, warm bloom, lifted warm blacks, fine film grain.&quot;</p>
+<p>Wear and dirt need their own words. The 30 s dust story added: &quot;Nothing is clean, polished or perfect: every surface is weathered, pitted, cracked and stained, the concrete spalled with rusted rebar showing, the brick eroded with bricks missing and sand packed into the joints&quot; (<code>build_story_p.py</code>). It was added after rocks and buildings came back polished.</p>
+<p>A set piece that is only named comes back grey. The product drafts fixed this by describing every piece as a real object with colour and material: &quot;cream travertine plinth on an oak platform, softboxes on black stands with sandbags and cables&quot; (the product drafts).</p>
+<p>The mood panel is optional. If one is sent it is <code>@image2</code> and the prompt calls it a mood reference only: &quot;It is not a layout and not a set to copy: do not reproduce its architecture, objects or composition.&quot; A four-panel sheet was copied as layout and put the person inside the table. A single panel helped in some shots and hurt in others, so each shot was sent as a pair (see <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/qa-prompt-and-video" data-ref-id="资料-16"><code>qa-prompt-and-video.md</code></a>).</p>
+<h2 id="camera-framing-and-lens-numbers">Camera, framing and lens numbers</h2>
+<p>The camera paragraph states the camera from the template&#39;s own numbers: lens feel in millimetres, start height and distance in metres, speed, arrival size and the position of the person in frame. Examples from <code>gallery_v4.py</code>:</p>
+<ul>
+<li>CAM22: &quot;the camera is on a pedestal with a 50 mm lens feel ... It starts about 0.6 metres below his eye line looking slightly up, and over the six seconds it rises smoothly and steadily to about 0.9 metres above his eye line&quot;.</li>
+<li>CAM42: &quot;starts about 25 metres up and 14 metres out ... dives toward him in one smooth, gravity-eased move while the lens tightens from 24 to 50 mm ... arrives about 3.4 metres from him on a medium wide shot&quot;.</li>
+</ul>
+<p>Each move is written as start side, direction and arrival. &quot;Orbits a half circle&quot; alone left the sheet runs with a locked camera. After the rewrite (start side, direction, arrival, about 3 s at the same height, subject centred) all three sheet versions orbited.</p>
+<p>The lean version (no camera words, &quot;the blockout decides everything&quot;) fixed stiffness but loosened the framing. On 6 Nov the gallery layout with the camera script came back because it followed the blockout better. The QA gate <code>qa4.py</code> requires the template&#39;s numbers in the camera script.</p>
+<h2 id="banned-and-risky-wording">Banned and risky wording</h2>
+<table>
+<thead>
+<tr>
+<th>Wording</th>
+<th>Why</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&quot;very still&quot;, &quot;motionless&quot;, &quot;stands still&quot;, &quot;frozen&quot;, &quot;does not move&quot;</td>
+<td>The person turns into a statue.</td>
+<td><code>tools/seedance/qa3.py</code> STATUE list; &quot;stands very still&quot; made a statue.</td>
+</tr>
+<tr>
+<td>Time stamps inside the performance (&quot;at about 2.4 seconds&quot;)</td>
+<td>The blockout sets timing, and Seedance does not obey seconds in text.</td>
+<td><code>tools/seedance/qa3.py</code> and <code>tools/seedance/qa4.py</code> Q3; first-word timing landed about 2 s early.</td>
+</tr>
+<tr>
+<td>&quot;tripod&quot;</td>
+<td>Seedance draws a tripod. Say &quot;locked off&quot;.</td>
+<td>CAM21 mood take.</td>
+</tr>
+<tr>
+<td>A ban line that names gear (&quot;no camera, crane or equipment is visible&quot;)</td>
+<td>Naming it can put it in the picture.</td>
+<td>STORY02, rig absent in 16 sampled frames per take after removal.</td>
+</tr>
+<tr>
+<td>Words that sound like a body action: &quot;breath through his nose&quot;, &quot;knocks twice&quot;, &quot;frown of concentration&quot;</td>
+<td>They are filmed as sniffing, knocking and a scowl.</td>
+<td>PRD06-Glambot.</td>
+</tr>
+<tr>
+<td>Tear words: &quot;eyes wet&quot;, &quot;streaming&quot;</td>
+<td>Triggers crying.</td>
+<td>Leap of faith prompt.</td>
+</tr>
+<tr>
+<td>Literal acting words: &quot;eyes wide and unblinking&quot;, &quot;jaw hanging slack&quot;, &quot;trembling&quot;</td>
+<td>Played literally, over-acted.</td>
+<td>PRD06-Glambot.</td>
+</tr>
+<tr>
+<td>&quot;dragging&quot;, &quot;bad left leg&quot;, &quot;slow and labored&quot;</td>
+<td>Gives a limp.</td>
+<td>STORY02 first run.</td>
+</tr>
+<tr>
+<td>Product or film names, franchise costumes</td>
+<td>Copyright filter.</td>
+<td>FAM05, FAM06.</td>
+</tr>
+<tr>
+<td><code>@image2</code> in a prompt that sends one image</td>
+<td>Dangling tag.</td>
+<td><code>tools/seedance/qa4.py</code> Q9.</td>
+</tr>
+<tr>
+<td>Round brackets</td>
+<td>Reserved for music in Seedance prompt syntax.</td>
+<td>Third-party Seedance prompting guides.</td>
+</tr>
+<tr>
+<td>Duration, aspect ratio, resolution</td>
+<td>They are request settings.</td>
+<td>tein-endpoint.md</td>
+</tr>
+<tr>
+<td>Filler set-up lines (&quot;the part most people miss&quot;) and chains of clipped fragments in a spoken line</td>
+<td>They read as machine-written.</td>
+<td><code>tools/seedance/qa4.py</code> Q10.</td>
+</tr>
+<tr>
+<td>Risk words: unclothed, naked, nude, blood, gun, shoot, kill, dead body, corpse</td>
+<td>Content filter.</td>
+<td><code>qa4.py</code> RISK list.</td>
+</tr>
+<tr>
+<td>&quot;music&quot;, &quot;song&quot;, &quot;humming&quot; outside the ban sentence</td>
+<td>Music slipped through once.</td>
+<td>Busker song in CAM40 was dropped for this.</td>
+</tr>
+</tbody></table>
+<h2 id="the-dialogue-block">The dialogue block</h2>
+<p>Seedance paraphrases lines that sit inside a long prompt. The block that fixed it:</p>
+<pre><code>【Dialogue, exact words】
+The film contains exactly these seven lines and no other words. Each line is spoken verbatim, word for word as written inside the quotation marks, never paraphrased, shortened, reordered or added to; nothing is said between them. [...]
+Shot 3, from about six seconds, Mara says exactly: &quot;You actually came.&quot;
+Shot 3, from about seven and a half seconds, Alex says exactly: &quot;You said it&#39;d be just us.&quot;
+[...]
+Shots 1, 2, 5, 8 and 9: nobody speaks.
+</code></pre>
+<p>Rules that came out of the runs:</p>
+<ol>
+<li>One block near the top, one line per row, with shot and time.</li>
+<li>The same line repeated inside its shot at the moment it is said.</li>
+<li>&quot;No other words&quot; in the block, and &quot;nothing is said in Shots 8 and 9&quot; for the silent ones.</li>
+<li>Delivery notes of 6 words or fewer. Long notes were read as alternative lines (<code>qa3.py</code> Q1).</li>
+<li>Exactly one line per single-shot template (<code>qa4.py</code>).</li>
+<li>Punctuation is literal. &quot;Hi... friend&quot; made a pause. Write &quot;Hi friend&quot; and add &quot;said together as one single, unbroken, friendly greeting&quot;.</li>
+<li>The voice clip goes in as <code>@audio1</code> only on shots where someone speaks. A voice attached to a silent shot can make him speak.</li>
+<li>If the person speaks, say outright that the mouth moves on camera. A voice-over under a closed mouth failed (mouth opening 0.032 of face height, against 0.097 to 0.138 on spoken takes).</li>
+<li>Check every result with whisper. From the third video run on, the Handoff returned all 7 lines word for word, with one unconfirmed dropped &quot;Run&quot; in the sixth sketch run. Several takes of the 30 s dust film said &quot;Come on.&quot; twice, so a single line can still repeat.</li>
+</ol>
+<h2 id="performance-and-emotion">Performance and emotion</h2>
+<p>Write what the person does, why, and how it changes. The gate in <code>qa4.py</code> asks for a motive (&quot;because&quot;, &quot;has been&quot;, &quot;is tired and resolved&quot;), a change over the shot (then, until, when, as he, once, before), at least 3 body cues (5 when the frame is tight on the face) and 45 to 120 words. Example from the sent dust prompt: &quot;He is tired and resolved, a man who has walked a long way. He stands in the dust with the wind dragging at his coat, and when a gust hits he turns his body into it, one forearm raised to shield his head, the scarf pulled up. As it passes he lowers his arm and takes one slow, deep breath.&quot;</p>
+<p>Keep acting small. &quot;Prestige drama that plays a ridiculous situation with complete sincerity&quot; worked better than a list of reactions. Write the order of events: he reacts after the change finishes, he looks at his hands after the stripes start.</p>
+<p>A reaction is written as hear, face changes, turns and looks, back. Speech is for places where speech is natural. A man alone in a shower did not speak to himself in the final take.</p>
+<p>Only use body that the blockout shows. A shot cropped above the knees gets no feet, steps or weight (<code>qa4.py</code> Q8).</p>
+<h2 id="actions-the-pill-cannot-show">Actions the pill cannot show</h2>
+<p>The capsule has no limbs, so hands, feet and gait come from the words.</p>
+<ul>
+<li>Who holds what: &quot;the case by its handle in your right hand&quot;, &quot;hands in coat pockets until she points&quot;, &quot;both arms hugging the case from run through leap&quot;.</li>
+<li>Props described by shape and size. The key in STORY02 came back thick with a stack of teeth until the prompt said: &quot;old plain small brass key, round ring bow, thin round shaft about a finger long, one small square bit at the tip&quot; and that it slides in until only the bow shows.</li>
+<li>Gait: &quot;a steady natural pace bent into the wind, every step planted; a gust shoves him sideways once and he staggers one step&quot;, and the consistency line &quot;never in slow motion&quot;.</li>
+<li>Do not add limbs, boots or footprints to the pill to show feet. See <a class="ref-link" href="/skills/camera-previs-guide/files/docs/why/why-limbs-never" data-ref-id="资料-22">why/why-limbs-never.md</a>.</li>
+</ul>
+<h2 id="continuity-and-match-cuts">Continuity and match cuts</h2>
+<p>A cut is fine if the action carries across it. What fails is a change of state: arm, scarf, prop, clothes.</p>
+<ol>
+<li>Write the action across each cut. Each shot paragraph ends &quot;At the moment of the cut ...&quot; with the pose, hand and prop, and the next opens &quot;on that same moment&quot; with the same pose.</li>
+<li>State wardrobe and the key hand in every shot, not once at the top.</li>
+<li>Track each prop&#39;s first appearance through the 30 s. A cup that is only named &quot;already on the counter&quot; first appeared when he drank.</li>
+<li>A prop is never handed twice. The scarf lies on the counter, the key goes fist to palm to chest.</li>
+<li>Do not pack actions. The reunion extend had about ten actions in 15 s and morphed the scarf.</li>
+<li>A single continuous take needs strong words: &quot;one single, unbroken take from the first frame to the last&quot;, then name each break to avoid (cut, jump cut, dissolve, whip, flash-frame, change of angle, change of lens). Version v8 of the Glambot extension used this wording and kept the turn.</li>
+<li>When the reference video has the cuts, add a backstop line: &quot;The edit is fixed: the film has exactly ten shots with hard cuts at exactly the same frames as @video1&quot;.</li>
+</ol>
+<p>See <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/stories" data-ref-id="资料-19"><code>stories.md</code></a> for the full method.</p>
+<h2 id="face-voice-and-likeness">Face, voice and likeness</h2>
+<ul>
+<li>The face photo is <code>@image1</code>, face features only, with <code>pass_faces</code> set to true. A sheet sent without the photo gave a face that did not look like the person.</li>
+<li>The voice clip is <code>@audio1</code>: &quot;used only for Alex&#39;s voice timbre, accent and delivery; do not use any words from it&quot;. Other characters&#39; voices are described and generated.</li>
+<li>A short phone clip of the person works as a likeness source in extend mode as <code>@video2</code>: &quot;for his likeness only ... Treat @video2 as a reference for how he looks and moves, never as the shot to continue&quot;. This version gave the most alive expressions in the studio draft.</li>
+<li>Clothing in the photo does not carry. Write the garment: a &quot;plain black pullover hoodie&quot; produced black, &quot;black zip-up hoodie over a plain grey T-shirt&quot; produced a grey shirt.</li>
+</ul>
+<h2 id="annotated-example">Annotated example</h2>
+<p>A shortened real prompt: <code>CAM06-Orbit</code>, 7 s, sent as a draft with the pill clip and the face photo.</p>
+<pre><code>【Generation Goal】                                                         [1]
+Generate a live-action orbit around Alex, who stands still at the centre of a plaza at a turning
+point, the camera circling from Alex&#39;s face to behind Alex&#39;s shoulder.
+
+【Reference Asset Roles】                                                   [2]
+@video1 is a coarse-blockout reference: a grey clay set in which each person is replaced by a
+tall rounded capsule with loud diagonal stripes [...]. Use it for the camera: positions, movements,
+lens feel, framing, cuts and their timing. [...] Never show a capsule: every capsule becomes the
+person it stands for. [...]
+The set in @video1 is only a layout of crude placeholders: rebuild every tree, wall, building,
+column, vehicle and prop as a real, fully detailed object [...]. No cone, sphere, plain box or
+untextured surface appears in the final video.
+The capsules&#39; red, yellow, green [...] stripes are only labels for who is who [...]
+@image1 is used only for Alex&#39;s facial features, short dark curly hair and beard [...]
+
+【Subjects and Relationships】                                              [3]
+The red-and-black striped capsule in @video1 corresponds to Alex, standing alone and still at the
+centre of the arc. The grey stand-in columns, cone-shaped trees [...] correspond to stone columns,
+pine trees [...]. Alex, the man from @image1, wears a long charcoal wool coat over a cream sweater.
+
+【Camera and Event Script】                                                 [4]
+Shot 1, the only shot: the camera is on a technocrane with a 35 mm lens feel, starting at about
+shoulder height [...] The camera then travels in one continuous arc of about 120 degrees around
+Alex&#39;s left side. It moves slowly through the first two and a half seconds [...] and eases to a
+stop behind Alex. [...] holds there with a slow, settling drift.
+Alex stands still with feet planted and weight centred [...] A decision is being weighed: the
+brows are drawn slightly together, the jaw set, the lips pressed [...]                        [5]
+Every action is performed with natural, realistic human motion [...]                          [6]
+Characters keep their mouths naturally closed; [...] The sound includes only quiet outdoor
+ambience. There is no music.                                                                  [7]
+The final visuals are live-action and photographic: a real Mediterranean stone plaza of worn
+limestone paving [...] in crisp late-morning sun. [...]                                       [8]
+
+【Maintain Consistency】                                                    [9]
+Keep Alex&#39;s identity and clothing, Alex&#39;s fixed position at the centre of the arc, the arc around
+Alex&#39;s left side, and the plaza layout consistent with @video1. [...]
+</code></pre>
+<ol>
+<li>The goal names the move and the feeling in two sentences.</li>
+<li>The role block is the locked text. It says what the video is for and what to rebuild.</li>
+<li>Each grey stand-in is mapped to a real object, and the clothing is stated plainly.</li>
+<li>The camera paragraph gives lens, rig, start, direction, speed and arrival. This prompt names a technocrane as the rig. It passed, but the ban on naming gear above applies to ban lines, and that naming a rig in the camera script is safe is UNPROVEN (<a class="ref-link" href="/skills/camera-previs-guide/files/docs/known-limits" data-ref-id="资料-11">known-limits.md</a>).</li>
+<li>The performance gives the motive (&quot;a decision is being weighed&quot;) and the change (the shoulders end square and still).</li>
+<li>The human-motion line is locked.</li>
+<li>The sound line lists only natural sounds and says no music.</li>
+<li>The look line names the real place and the camera.</li>
+<li>The consistency block repeats what must not drift.</li>
+</ol>
+<p>The cost of this draft was 1,020.6 credits (7 s of video input plus 7 s of output at 72.9 credits each).</p>
+<p>Note on this example: it says &quot;Alex stands still&quot;. The later QA gate bans &quot;stands still&quot; in a speaking shot because it made a statue. This prompt was sent before that gate existed, and the orbit was judged good. The statue wording is unproven as harmful for a silent shot with a moving camera. UNPROVEN. Test: send the same orbit with &quot;stands still&quot; replaced by a breathing and weight-shift sentence, and compare with <code>tools/seedance/qa_video.py</code>.</p>
+<h2 id="what-this-page-cannot-settle">What this page cannot settle</h2>
+<ul>
+<li>The best prompt length. Dialogue was paraphrased in a prompt of about 3,000 words (<code>templates/SHOW01-TheHandoff/prompts/video-v3.txt</code>). A prompt of about 2,200 words (<code>templates/STORY02-DiveToShutter/prompts/story02-p.txt</code>) was followed in order. UNPROVEN. Test: one prompt at 800, 1,800 and 3,000 words, same references, same lines, whisper and cut check on each.</li>
+<li>Why the two dust prompts worked. Their shared parts are listed in <a class="ref-link" href="/skills/camera-previs-guide/files/docs/stories" data-ref-id="资料-19">stories.md</a>. No test removed one part at a time. UNPROVEN.</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

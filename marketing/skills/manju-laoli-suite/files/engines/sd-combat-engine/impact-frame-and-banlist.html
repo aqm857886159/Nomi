@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>冲击帧分级与战斗负面词库 · 漫剧老李 V9 工业化套件｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/manju-laoli-suite/files/engines/sd-combat-engine/impact-frame-and-banlist" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/manju-laoli-suite">← 返回「漫剧老李 V9 工业化套件」</a>
+    <a href="/skills/manju-laoli-suite#资料-16">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>冲击帧分级与战斗负面词库</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-16" data-ref-lang="zh-CN" data-ref-title="冲击帧分级与战斗负面词库"><blockquote>
+<p><strong>来源</strong>：吸收自用户提供的玄幻一镜到底参考稿。
+<strong>定位</strong>：本文件是 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-cheatsheet" data-ref-id="资料-10"><code>combat-cheatsheet.md</code></a>（打戏速查库）的补充，管两件<strong>全打戏通用</strong>的事——<strong>打击反馈分级</strong>与<strong>战斗段负面词库</strong>。R3 玄幻的阵营色锁/Z型移位/群战递增/武器变形见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-xuanhuan-engine/epic-battlefield-protocols" data-ref-id="资料-81"><code>sd-xuanhuan-engine/references/epic-battlefield-protocols.md</code></a>（本文件不重复）。</p>
+</blockquote>
+<hr>
+<h2 id="一-冲击帧分级-impact-frame-grading">一、冲击帧分级（Impact Frame Grading）</h2>
+<blockquote>
+<p><strong>一句话：打击的&quot;分量&quot;要靠画面的冲击表现分级，让观众用眼睛&quot;听懂&quot;这一下有多重。</strong></p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>级别</th>
+<th>触发</th>
+<th>表现</th>
+<th>白闪</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>一级</strong></td>
+<td>普攻、普通命中、格挡</td>
+<td>单帧硬直 / 局部火花 / 轻震屏</td>
+<td>无</td>
+</tr>
+<tr>
+<td><strong>二级</strong></td>
+<td>技能命中、落地、多杀、破防</td>
+<td>明显震屏 + 冲击波环 + 介质飞散（碎光/碎屑/烟尘）</td>
+<td>无</td>
+</tr>
+<tr>
+<td><strong>三级</strong></td>
+<td>大招爆发、终结技、全屏清场</td>
+<td>强震屏 + 大面积冲击波 + 光爆</td>
+<td><strong>3 帧连续白闪</strong></td>
+</tr>
+</tbody></table>
+<p><strong>三条规则</strong>：</p>
+<ol>
+<li><strong>分级 = 叙事权重</strong>：一级是节拍（叙事里的&quot;点&quot;），二级是重音（&quot;顿&quot;），三级是爆点（&quot;轰&quot;）。<strong>同一场戏里三级只给 1 次</strong>（大招/终结技那一下），滥用即失效；</li>
+<li><strong>白闪只属于三级</strong>：一级/二级不要白闪（白闪是&quot;过曝式冲击&quot;，用多了廉价）；</li>
+<li><strong>特写 + 冲击帧的绑定</strong>：关键瞬间（如武器形态变化、终结技刺入）给<strong>一帧近景特写 + 一级冲击帧</strong>，把观众的注意力钉在那个细节上。</li>
+</ol>
+<p><strong>写法（自然句，禁工程标记）</strong>：</p>
+<pre><code>✅ &quot;刀锋切入甲胄的瞬间，画面一震，碎光沿冲击环向外炸开&quot;
+❌ &quot;★三级冲击帧 + 3帧白闪&quot;（工程标记，模型不理解）
+</code></pre>
+<p><strong>与总控的关系</strong>：冲击帧是 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/camera-specs-15rules" data-ref-id="资料-96"><code>short-drama-director/references/camera-specs-15rules.md</code></a>「镜头五要素」中&quot;受力反馈&quot;的增强；与 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-xuanhuan-engine/core-combat-laws" data-ref-id="资料-80"><code>sd-xuanhuan-engine/references/core-combat-laws.md</code></a>「一镜一动一反馈」的&quot;反馈&quot;对齐——<strong>每个动作都要有反馈，冲击帧是反馈强度的标尺</strong>。</p>
+<hr>
+<h2 id="二-战斗段负面词库-battle-banlist">二、战斗段负面词库（Battle Banlist）</h2>
+<blockquote>
+<p><strong>用法</strong>：负面提示词每镜必含<strong>本镜最易崩的特点</strong>——<strong>按镜写进该镜的镜行描法里</strong>（打戏最易崩点各不相同），<strong>不是把整张词库堆进段7</strong>。段7【强制禁止项】<strong>保持极简四项</strong>（<code>画面：禁字幕、禁水印（含 Logo）；音频：禁背景音乐、禁旁白</code>，见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5）；仅当本场确有某类穿帮史（如多人场面分身高发）时，才从下表中挑 <strong>1~2 条</strong>追加进段7 并在交付说明写理由。<strong>栏目纪律照旧</strong>：禁止项只装负面清单，正向指令禁入（C19e）。</p>
+</blockquote>
+<h3 id="2-1-节奏类-最致命">2.1 节奏类（最致命）</h3>
+<pre><code>开场前奏，环境空镜，建立镜，缓慢起手，蓄力铺垫，对峙观望，原地对峙，站桩打怪，
+慢动作，升格，顿帧，冻结帧，卡顿，静止机位，匀速平推，0帧无动态，人物移出画面
+</code></pre>
+<h3 id="2-2-剪辑类-一镜到底段">2.2 剪辑类（一镜到底段）</h3>
+<pre><code>硬切镜头，多机位剪辑，黑屏转场，空镜头，未杀完的定格，收势未完成，转身离开的背影
+</code></pre>
+<h3 id="2-3-群体-规模类">2.3 群体/规模类</h3>
+<pre><code>场上只有三五只敌人，敌人数量越来越少，数量稀少，背景空荡，主角对着空气打，
+敌人无反应，敌人无前摇
+</code></pre>
+<h3 id="2-4-特效-受力类">2.4 特效/受力类</h3>
+<pre><code>特效漂浮无触发源，特效遮挡面部，特效无受力实体，
+Z型轨迹断裂，音爆缺失
+</code></pre>
+<h3 id="2-5-武器-形态类-有武器变形时">2.5 武器/形态类（有武器变形时）</h3>
+<pre><code>单剑中途消失，双刀合并回单剑，强行三刀，凭空多出一把武器，副武器，
+武器中途再变形，武器凭空换模，分化演出被省略
+</code></pre>
+<h3 id="2-6-角色-肢体类">2.6 角色/肢体类</h3>
+<pre><code>角色崩坏变形，肢体扭曲，多指，融图糊成一团，角色面瘫无表情，
+畸形手部，多余手臂
+</code></pre>
+<h3 id="2-7-色彩串色类-有阵营色锁时">2.7 色彩串色类（有阵营色锁时）</h3>
+<pre><code>敌人被染成暖色/主角色，主角光效变成冷色/敌色，阵营色互串
+</code></pre>
+<h3 id="2-8-平台合规类-通用-见-short-drama-director-references-platform-safety-compliance-guide-md">2.8 平台合规类（通用，见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/platform-safety-compliance-guide" data-ref-id="资料-116"><code>short-drama-director/references/platform-safety-compliance-guide.md</code></a>）</h3>
+<pre><code>红色血液，伤口特写，断肢，血雾，怪物化为液体
+</code></pre>
+<h3 id="2-9-画面瑕疵类-低关联-走否定式兜底即可">2.9 画面瑕疵类（低关联，走否定式兜底即可）</h3>
+<pre><code>UI界面，字幕，水印，背景音乐
+</code></pre>
+<blockquote>
+<p><strong>⚠️ 栏目纪律提醒</strong>：以上词条写进【强制禁止项】时，<strong>只列负面</strong>；正向执行指令（如&quot;主角恒为暖色&quot;）<strong>禁入该栏</strong>，回落【画幅风格】/镜行（C19e，见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>short-drama-director/references/model-adapters.md</code></a> §5.0.4）。<strong>低关联瑕疵</strong>（水印/变形）与<strong>高关联视觉概念</strong>（发光/笑/空镜）处理方式不同：前者否定式兜底即可，后者必须换词（被禁词根零出现）。</p>
+</blockquote>
+<hr>
+<h2 id="三-出稿自检清单">三、出稿自检清单</h2>
+<ul>
+<li><input disabled="" type="checkbox"> 本场戏的冲击帧有分级，三级只出现 1 次；</li>
+<li><input disabled="" type="checkbox"> 关键瞬间有&quot;特写 + 一级冲击帧&quot;；</li>
+<li><input disabled="" type="checkbox"> 冲击帧用自然句写，无工程标记；</li>
+<li><input disabled="" type="checkbox"> 负面词库已按本镜最易崩点选取（节奏/规模/特效/武器/色彩/合规）；</li>
+<li><input disabled="" type="checkbox"> 【强制禁止项】只装负面清单，无正向指令（C19e）。</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

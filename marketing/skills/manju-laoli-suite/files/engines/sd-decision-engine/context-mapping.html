@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>情境映射库（Context Mapping · E01~E15 + 80/15/5 权重） · 漫剧老李 V9 工业化套件｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/manju-laoli-suite/files/engines/sd-decision-engine/context-mapping" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/manju-laoli-suite">← 返回「漫剧老李 V9 工业化套件」</a>
+    <a href="/skills/manju-laoli-suite#资料-26">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>情境映射库（Context Mapping · E01~E15 + 80/15/5 权重）</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-26" data-ref-lang="zh-CN" data-ref-title="情境映射库（Context Mapping · E01~E15 + 80/15/5 权重）"><blockquote>
+<p><strong>本文档是决策层核心规则库 · 权威文件</strong>
+融合来源：script-writing-studio 04 模块「情境映射」机制
+术语口径：<strong>全部换算为中文景别体系</strong>（特写/近景/中景/中近景/全景/远景/大远景/微距），禁用 CLOSE-UP / LONG LENS 等英文术语。</p>
+</blockquote>
+<hr>
+<h2 id="〇-定位与边界">〇、定位与边界</h2>
+<p><strong>本文件解决一个问题：这场戏该用什么镜头？</strong>（原有体系只回答&quot;怎么拍&quot;——机位规格、镜长节奏、景别阶梯，但没有回答&quot;选型依据&quot;。）</p>
+<ul>
+<li><strong>本文件是&quot;选择依据层&quot;</strong>：输出「情境 ID + 核心组合」，作为分镜设计的<strong>输入</strong>。</li>
+<li><strong>本文件不是&quot;规格权威&quot;</strong>：机位角度/焦段/运镜的<strong>具体写法</strong>仍以总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/camera-specs-15rules" data-ref-id="资料-96"><code>short-drama-director/references/camera-specs-15rules.md</code></a> 与 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/short-drama-camera-system" data-ref-id="资料-71"><code>sd-storyboard-engine/references/short-drama-camera-system.md</code></a> 为唯一权威。</li>
+<li><strong>优先级</strong>：若本文件的核心组合与已有铁律冲突（如 15 秒完播率公式、景别阶梯跃迁），<strong>一律以铁律为准</strong>，本文件降级为参考。</li>
+</ul>
+<hr>
+<h2 id="一-80-15-5-权重机制-核心">一、80/15/5 权重机制（核心）</h2>
+<p>每个节拍选定情境 ID 后，镜头设计按三层权重分配：</p>
+<pre><code>┌─ 核心组合（80% 权重 · 锁死必用）─────────────────────┐
+│ 来自 ID 表&quot;核心组合&quot;列，全部必须用上                  │
+│ ❌ 不允许 LLM 替换 / 删除 / 自由发挥                  │
+└───────────────────────────────────────────────────┘
+┌─ 辅助锚点（15% 权重 · 选 1-2）────────────────────┐
+│ 据剧本细节选 1-2 个，用于增强情绪                    │
+│ ✅ 选什么由 LLM 判断，但只能从该 ID 的辅助锚点里选     │
+└───────────────────────────────────────────────────┘
+┌─ 增强项（5% 权重 · 仅情绪峰值）────────────────────┐
+│ 一段大分镜中最多 1 个镜头使用                        │
+│ 命中点 = 该段戏的最高情绪峰值                        │
+└───────────────────────────────────────────────────┘
+</code></pre>
+<p><strong>设计意图</strong>：把&quot;能自由发挥&quot;的空间从 100% 压到 20%。核心组合锁死保证<strong>稳定性</strong>，辅助+增强保留<strong>创作弹性</strong>。</p>
+<hr>
+<h2 id="二-基础情境速查表-12-个-id">二、基础情境速查表（12 个 ID）</h2>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>情境名</th>
+<th>核心组合（80% 锁死必用）</th>
+<th>解锁雷区</th>
+<th>典型使用场景</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>E01</strong></td>
+<td>主角觉醒</td>
+<td>中景 + 低角度仰拍 + 缓推</td>
+<td>—</td>
+<td>废柴逆袭、顿悟开窍、第一次展现实力</td>
+</tr>
+<tr>
+<td><strong>E02</strong></td>
+<td>反派登场</td>
+<td>全景 + 低角度 + 逆光剪影 + 静态</td>
+<td>A1 正面居中</td>
+<td>大反派首次亮相、权力者入场</td>
+</tr>
+<tr>
+<td><strong>E03</strong></td>
+<td>紧张追逐</td>
+<td>手持呼吸感 + 长焦 + 快切</td>
+<td>—</td>
+<td>逃跑、追捕、时限紧迫</td>
+</tr>
+<tr>
+<td><strong>E04</strong></td>
+<td>审讯对峙</td>
+<td>正面居中 + 长焦 + 静态</td>
+<td>A1 正面居中</td>
+<td>审问、法庭、谈判僵持</td>
+</tr>
+<tr>
+<td><strong>E05</strong></td>
+<td>孤独沉思</td>
+<td>长焦 + 大光圈 + 空旷留白</td>
+<td>—</td>
+<td>独处、回忆、深夜自省</td>
+</tr>
+<tr>
+<td><strong>E06</strong></td>
+<td>暴怒爆发</td>
+<td>全景 + 大光圈 + 手持快摇</td>
+<td>—</td>
+<td>摔东西、情绪失控、冲突爆发</td>
+</tr>
+<tr>
+<td><strong>E07</strong></td>
+<td>暧昧试探</td>
+<td>长焦 + 大光圈 + 过肩静态</td>
+<td>—</td>
+<td>暗生情愫、欲言又止、肢体试探</td>
+</tr>
+<tr>
+<td><strong>E08</strong></td>
+<td>内向退缩</td>
+<td>过肩 + 长焦 + 手持微动</td>
+<td>—</td>
+<td>自卑、回避、被压制后退缩</td>
+</tr>
+<tr>
+<td><strong>E09</strong></td>
+<td>突破内心</td>
+<td>长焦 + 仰拍 + 缓推</td>
+<td>—</td>
+<td>鼓起勇气、下定决心、冲破心防</td>
+</tr>
+<tr>
+<td><strong>E10</strong></td>
+<td>仪式威严</td>
+<td>对称居中 + 长焦 + 静态</td>
+<td>A1+A7</td>
+<td>婚礼/葬礼/加冕/审判/集体宣誓</td>
+</tr>
+<tr>
+<td><strong>E11</strong></td>
+<td>干脆决断</td>
+<td>微距标点 + 静切动</td>
+<td>—</td>
+<td>关键道具特写+动作切换（掐烟、拍桌、落笔）</td>
+</tr>
+<tr>
+<td><strong>E12</strong></td>
+<td>释放释怀</td>
+<td>中景 + 俯拍 + 拉远 + 大景深</td>
+<td>—</td>
+<td>放下执念、和解、结尾舒缓</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="三-进阶情境速查表-3-个高级-id-仅特殊情境用">三、进阶情境速查表（3 个高级 ID · 仅特殊情境用）</h2>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>情境名</th>
+<th>核心组合</th>
+<th>解锁雷区</th>
+<th>使用前提</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>E13</strong></td>
+<td>异化失控（库布里克式）</td>
+<td>强对称居中 + 全景 + 缓推</td>
+<td>A1+A3</td>
+<td>表现精神失序、非人化、制度性压迫；<strong>全片慎用</strong></td>
+</tr>
+<tr>
+<td><strong>E14</strong></td>
+<td>被困压抑</td>
+<td>头顶贴边 + 全景 + 静态</td>
+<td>A2</td>
+<td>牢笼感、阶级压迫、被监视</td>
+</tr>
+<tr>
+<td><strong>E15</strong></td>
+<td>神性显现 / 顿悟</td>
+<td>背景过亮 + 逆光剪影 + 缓升</td>
+<td>A6</td>
+<td>神迹、死亡瞬间、超验体验</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="四-辅助锚点池-15-权重选用">四、辅助锚点池（15% 权重选用）</h2>
+<blockquote>
+<p>使用规则：为每个节拍从<strong>本池</strong>选 1-2 条，与核心组合叠加。禁止跨 ID 混用。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>锚点类别</th>
+<th>可用锚点</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>焦段变化</strong></td>
+<td>换用相邻焦段（长焦→中长焦 / 广角→中焦）制造呼吸感</td>
+</tr>
+<tr>
+<td><strong>机位高度</strong></td>
+<td>微仰 / 微俯（幅度小于核心组合的&quot;仰拍/俯拍&quot;）</td>
+</tr>
+<tr>
+<td><strong>前景插入</strong></td>
+<td>前景加虚化物件（门框/树叶/酒杯）制造纵深与窥视感</td>
+</tr>
+<tr>
+<td><strong>光线调整</strong></td>
+<td>侧逆光/轮廓光强化主体边缘；主光从暖转冷或反之</td>
+</tr>
+<tr>
+<td><strong>运动微调</strong></td>
+<td>缓推→固定 / 固定→微摇 / 手持微动幅度升级</td>
+</tr>
+<tr>
+<td><strong>空间压迫</strong></td>
+<td>压缩留白 / 加大主体占比 / 前移后景层</td>
+</tr>
+<tr>
+<td><strong>细节插入</strong></td>
+<td>加一个手部/眼神/道具的插入镜头（不占额外节拍）</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="五-增强项池-5-权重-每段最多-1-镜">五、增强项池（5% 权重 · 每段最多 1 镜）</h2>
+<blockquote>
+<p>使用规则：<strong>每段大分镜最多 1 个镜头</strong>使用增强项，且必须命中该段<strong>最高情绪峰值</strong>。滥用即失效。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>增强项</th>
+<th>效果</th>
+<th>使用前提</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>滑动变焦（Dolly Zoom）</strong></td>
+<td>空间扭曲、眩晕、认知崩塌</td>
+<td>顿悟/失控瞬间</td>
+</tr>
+<tr>
+<td><strong>环绕运镜</strong></td>
+<td>360° 环绕主体，强调孤立或震撼</td>
+<td>情绪顶点、身份揭示</td>
+</tr>
+<tr>
+<td><strong>极限景别跳跃</strong></td>
+<td>大远景 ↔ 微距直跳，制造视觉重锤</td>
+<td>转折点、时间跳跃</td>
+</tr>
+<tr>
+<td><strong>升降镜头</strong></td>
+<td>大幅升/降，格局变化</td>
+<td>命运转折、视角跃迁</td>
+</tr>
+<tr>
+<td><strong>慢动作定格</strong></td>
+<td>时间凝滞</td>
+<td>关键瞬间（注意：静止目的须为&quot;被截图/强调&quot;，非拖延）</td>
+</tr>
+</tbody></table>
+<p>⚠️ 增强项与总控「重技法名额」共享上限：荷兰角 ≤1/集、大仰角/大俯角各 ≤3/集、剧烈晃动 ≤3 段落。<strong>增强项不得超配。</strong></p>
+<hr>
+<h2 id="六-选-id-的优先级流程">六、选 ID 的优先级流程</h2>
+<pre><code>1. 优先在本文件&quot;基础速查表（12 个）&quot;中找 → 命中即用
+2. 找不到匹配 → 查&quot;进阶速查表（3 个）&quot;
+3. 仍找不到 → 询问用户：
+   &quot;本节拍情境（如&#39;失忆中的恍惚&#39;）不在标准库中，
+    请提供：期望核心组合（焦段+机位+运镜）/ 风格参考片&quot;
+4. 用户授权 → 临时定义 EX01 + 文档中标注&quot;用户自定义情境&quot;
+</code></pre>
+<p><strong>硬约束</strong>：情境 ID 必须从 ① 基础表 ② 进阶表 ③ 用户自定义 三处之一获取。<strong>禁止 LLM 临时编造 ID。</strong></p>
+<hr>
+<h2 id="七-雷区解锁标注规范">七、雷区解锁标注规范</h2>
+<p>若情境 ID 解锁了某条雷区（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-decision-engine/forbidden-zone-whitelist" data-ref-id="资料-28"><code>forbidden-zone-whitelist.md</code></a>），必须在情绪锚点表的&quot;解锁雷区&quot;列<strong>显式标注</strong>，且：</p>
+<ol>
+<li><strong>内部四问 Q4 必须写明</strong>&quot;解锁理由 = 来自 ID Exx 白名单第 X 项&quot;。</li>
+<li><strong>通用后缀必须配套</strong>（如解锁 E10 仪式威严 → 后缀加&quot;强对称构图 / 仪式感&quot;）。</li>
+<li><strong>B 类工程性雷区（物体穿身等）永不解锁</strong> —— 不允许出现在解锁列。</li>
+</ol>
+<hr>
+<h2 id="八-与体系的衔接-必读-防冲突">八、与体系的衔接（★必读 · 防冲突）</h2>
+<table>
+<thead>
+<tr>
+<th>已有机制</th>
+<th>本文件的关系</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/camera-specs-15rules" data-ref-id="资料-96"><code>short-drama-director/references/camera-specs-15rules.md</code></a> 镜头规格五要素</td>
+<td><strong>本文件给&quot;选什么&quot;，规格写法定法以那份为权威</strong></td>
+</tr>
+<tr>
+<td>景别阶梯跃迁铁律</td>
+<td>核心组合的景别若违反阶梯跃迁 → <strong>以阶梯跃迁为准</strong></td>
+</tr>
+<tr>
+<td>15 秒完播率黄金公式</td>
+<td>本文件不改变 15 秒结构，只在结构内分配情境</td>
+</tr>
+<tr>
+<td>短剧视感机位体系（侧45度默认/常规≤30%）</td>
+<td>情境核心组合的机位角度须在该体系配额内</td>
+</tr>
+<tr>
+<td><code>sd-storyboard-engine</code> 分镜输出</td>
+<td>决策层输出（锚点表）作为分镜引擎的<strong>输入依据</strong></td>
+</tr>
+</tbody></table>
+<p><strong>一句话</strong>：决策层决定&quot;为什么用这个镜头&quot;，机位体系决定&quot;这个镜头怎么写&quot;。<strong>两层不越界。</strong></p>
+<hr>
+<h2 id="九-快速调用语">九、快速调用语</h2>
+<ul>
+<li>&quot;这段戏帮我做<strong>情境映射</strong>&quot; → 输出情绪锚点表（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-decision-engine/emotion-anchor-table" data-ref-id="资料-27"><code>emotion-anchor-table.md</code></a>）</li>
+<li>&quot;这场戏该用什么机位&quot; → 给出 E-ID + 核心组合</li>
+<li>&quot;帮我查 E07 的核心组合&quot; → 返回 ID 详情</li>
+<li>&quot;这段戏的雷区帮我标一下&quot; → 结合 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-decision-engine/forbidden-zone-whitelist" data-ref-id="资料-28"><code>forbidden-zone-whitelist.md</code></a> 输出解锁判定</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

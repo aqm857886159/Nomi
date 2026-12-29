@@ -3,6 +3,7 @@ import test from 'node:test'
 import { shared } from '../content.mjs'
 import { loadSiteData } from './data.mjs'
 import { renderCollection, renderEffectGroup } from './prompts-pages.mjs'
+import { loadSkillReferences, renderReferenceSubpage, renderSkillMarkdown } from './skill-references.mjs'
 import { CREATOR_STAGES, classifySkillStage, skillStages, totalSiteSkills } from './skill-stages.mjs'
 import { renderSkillDetail, renderSkillIndex } from './skills-pages.mjs'
 
@@ -98,4 +99,65 @@ test('中、英、日三语技能列表与详情页都按真实总数渲染，�
   assert.match(collectionZh, /电商主图：微缩景观护肤品广告/)
   assert.match(collectionZh, /class="prompt-explain"/)
   assert.match(collectionZh, /hyper-realistic miniature diorama/)
+})
+
+test('技能附属资料在页内阅读、共用 noindex 小页、正文互引改写、去掉 GitHub 源码跳链、列表 6 卡折叠', () => {
+  const stages = skillStages(siteData)
+  const findSkill = (name) => {
+    for (const group of stages) {
+      const item = group.items.find((entry) => entry.name === name)
+      if (item) return { group, item }
+    }
+    throw new Error(`missing skill ${name}`)
+  }
+
+  // 1) 列表页：大组有「看全部 N 个」按钮，且无脚本时卡片默认全部露出来（不带 data-folded="true"）
+  const zhIndex = renderSkillIndex('zh-CN', runtimeFacts, siteData)
+  assert.match(zhIndex, /data-stage-more[^>]*>看全部 53 个<\/button>/)
+  assert.doesNotMatch(zhIndex, /<div class="card-grid"[^>]*data-folded="true"/, '静态 HTML 不折叠，无脚本时全露出来')
+
+  // 2) 多份资料：有「里面的资料」、分组目录、手机下拉、#资料-1 锚点、中文页对英文资料标「英文原文」
+  const previs = findSkill('camera-previs-guide')
+  const previsRefs = loadSkillReferences('camera-previs-guide')
+  assert.ok(previsRefs.length >= 30)
+  const previsZh = renderSkillDetail('zh-CN', runtimeFacts, siteData, previs.group, previs.item)
+  assert.match(previsZh, /id="skill-refs"/)
+  assert.match(previsZh, /里面的资料/)
+  assert.match(previsZh, /data-ref-select/)
+  assert.match(previsZh, /id="资料-1"/)
+  assert.match(previsZh, /英文原文/)
+  assert.match(previsZh, /href="\/skills\/camera-previs-guide\/files\/previs\/rulebook"/)
+  assert.doesNotMatch(previsZh, /github\.com\/aqm857886159\/Nomi\/tree\/main\/skills\//)
+  // 原作者署名链接保留
+  assert.match(previsZh, /github\.com\//)
+
+  // 3) 只有 1 份资料：不要目录与下拉，直接摊开正文
+  const veo = findSkill('veo-prompt-guide')
+  const veoRefs = loadSkillReferences('veo-prompt-guide')
+  assert.equal(veoRefs.length, 1)
+  const veoZh = renderSkillDetail('zh-CN', runtimeFacts, siteData, veo.group, veo.item)
+  assert.match(veoZh, /data-ref-single/)
+  assert.doesNotMatch(veoZh, /<nav[^>]*class="ref-toc"/)
+  assert.doesNotMatch(veoZh, /<select[^>]*data-ref-select/)
+  assert.match(veoZh, /英文原文/)
+
+  // 4) 共用小页：带 noindex,follow 与回技能页链接
+  const subHtml = renderReferenceSubpage(previs.item, previsRefs[0], previsRefs, runtimeFacts)
+  assert.match(subHtml, /<meta name="robots" content="noindex,follow" \/>/)
+  assert.match(subHtml, /href="\/skills\/camera-previs-guide"/)
+
+  // 5) 指向不存在文件的链接：去掉 <a> 只留字，并记入缺失清单
+  const missing = []
+  const rendered = renderSkillMarkdown({
+    skillName: 'camera-previs-guide',
+    markdown: '读 [规则](references/previs/rulebook.md)、`references/previs/lessons.md` 和 [不存在](references/does-not-exist.md)。',
+    refs: previsRefs,
+    missingCollector: missing,
+  })
+  assert.match(rendered.html, /href="\/skills\/camera-previs-guide\/files\/previs\/rulebook"/)
+  assert.match(rendered.html, /href="\/skills\/camera-previs-guide\/files\/previs\/lessons"/)
+  assert.doesNotMatch(rendered.html, /does-not-exist/)
+  assert.match(rendered.html, /不存在/)
+  assert.equal(missing.length, 1)
+  assert.equal(missing[0].target, 'references/does-not-exist.md')
 })

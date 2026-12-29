@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>采风证据纪律（recon-evidence） · 漫剧老李 V9 工业化套件｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/manju-laoli-suite/files/engines/sd-recon-engine/recon-evidence" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/manju-laoli-suite">← 返回「漫剧老李 V9 工业化套件」</a>
+    <a href="/skills/manju-laoli-suite#资料-55">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>采风证据纪律（recon-evidence）</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-55" data-ref-lang="zh-CN" data-ref-title="采风证据纪律（recon-evidence）"><blockquote>
+<p>本文件回答一个问题：<strong>怎么才不出错。</strong>
+配套：<a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-recon-engine/source-ladder" data-ref-id="资料-56">source-ladder.md</a>（去哪儿找）· <a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-recon-engine/intel-card" data-ref-id="资料-54">intel-card.md</a>（按什么格式交）</p>
+</blockquote>
+<h2 id="〇-为什么单独写一份纪律">〇 · 为什么单独写一份纪律</h2>
+<p>采风环节最危险的失败<strong>不是&quot;没找到&quot;，而是&quot;找到了一份看起来很真的错东西&quot;</strong>。</p>
+<p>错误在这个环节会被<strong>原样传下去</strong>：情报卡 → 来源登记 → IP 开发 → 全剧圣经 → 剧本。等到剧本阶段再发现&quot;这个榜单是三年前的&quot;，返工成本已经不可控。</p>
+<p><strong>本纪律的全部目的：让错误在采风环节就停下。</strong></p>
+<h2 id="一-六条铁律">一 · 六条铁律</h2>
+<h3 id="铁律-1-不编造">铁律 1 · 不编造</h3>
+<p><strong>没查到的写「未找到」。禁止用&quot;行业常识&quot;把内容补全。</strong></p>
+<p>这是最重要的一条。模型的默认行为是<strong>补全</strong>——它会用&quot;短剧通常 80~100 集&quot;&quot;这类题材一般有个反转&quot;把空缺填满，而且填得非常像真的。</p>
+<p><strong>判据</strong>：这个数字/名字，我能在某一份具体来源里指出来吗？指不出来 = 删掉，写「未找到」。</p>
+<h3 id="铁律-2-时点必标">铁律 2 · 时点必标</h3>
+<p><strong>任何榜单、热度、排名、在榜状态，必须带日期。</strong></p>
+<ul>
+<li>推荐榜单后缀写法：<code>第 11 名（日榜）</code></li>
+<li>「在榜」必须写 <code>截至 &lt;日期&gt;</code></li>
+<li><strong>过期门槛</strong>：日榜距今 &gt; 3 天、周榜距今 &gt; 14 天 → <strong>必须标「已过期」，且不得作为当前热度依据</strong></li>
+</ul>
+<p><strong>检索词必须带当前年月</strong>——不带年月的检索词会稳定召回任意年份的榜单，这是本引擎最高频的翻车点。</p>
+<h3 id="铁律-3-来源必标">铁律 3 · 来源必标</h3>
+<p><strong>每条硬信息带：来源名 + 链接 + 分级。</strong></p>
+<p>给不出来源的信息<strong>不进卡</strong>——哪怕它看起来非常对。</p>
+<p>「我印象里这部剧挺火」不是来源。<strong>印象不是来源。</strong></p>
+<h3 id="铁律-4-一手与转述分开">铁律 4 · 一手与转述分开</h3>
+<p>平台公示数据（T1）与媒体转述（T2）<strong>分栏、分开措辞</strong>，禁止混排。</p>
+<p>错例：</p>
+<blockquote>
+<p>❌ 热度 5559 万，据报道是当周第一</p>
+</blockquote>
+<p>对例：</p>
+<blockquote>
+<p>✅ 公示热度 5559 万（据〈数据方〉2026-10-05 榜单，原始来源标注为〈平台〉官方数据中心）
+✅ 有报道称其为当周第一（T2，未核实原始排名数据）</p>
+</blockquote>
+<p><strong>判据</strong>：这句话里的数字，是平台给的，还是某个人转述的？两者措辞必须不同。</p>
+<h3 id="铁律-5-事实与推断分开">铁律 5 · 事实与推断分开</h3>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th>措辞</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>事实</strong></td>
+<td>直接陈述 + 来源</td>
+<td>「2026-10-07 日榜第 11 名（短剧工程，T1.5）」</td>
+</tr>
+<tr>
+<td><strong>推断</strong></td>
+<td>显式标注「推断」+ 依据</td>
+<td>「【推断】开局钩子较强，依据：首日第 92 名→次日第 11 名」</td>
+</tr>
+<tr>
+<td><strong>未验证</strong></td>
+<td>显式标注「未核实」</td>
+<td>「有讨论称该剧结局留了第二季伏笔（T2，未核实）」</td>
+</tr>
+</tbody></table>
+<p><strong>禁止</strong>：把推断写成事实的句式。<strong>&quot;这部剧靠反转取胜&quot;是推断，&quot;该剧 10-06 排第 11 名&quot;是事实。</strong></p>
+<h3 id="铁律-6-热度只看独立信源数">铁律 6 · 热度只看独立信源数</h3>
+<p><strong>轻量版不算热度分。</strong> 若需给参考，只数：</p>
+<pre><code>独立信源数 = 点名提到该剧的【不同来源主体】个数
+</code></pre>
+<p>三条数法：</p>
+<ol>
+<li>同一篇文章被转载十次 = <strong>1 个来源</strong>（按原始发布方去重，不按链接）；</li>
+<li>同一媒体的多篇文章 = <strong>1 个来源</strong>；</li>
+<li>只算<strong>逐字点名</strong>该剧的——合集里罗列、评论里顺带一提的<strong>不算</strong>。</li>
+</ol>
+<blockquote>
+<p>这套数法对应外网公开周榜（CherryBowl）的方法论：<strong>用&quot;有几个独立主体在说&quot;替代&quot;某个平台给了多少分&quot;</strong>——前者更难伪造。</p>
+</blockquote>
+<h2 id="二-分级判定速查-判-quot-这算几手-quot">二 · 分级判定速查（判&quot;这算几手&quot;）</h2>
+<pre><code>问：这个数据是谁产生的？
+├─ 平台/官方自己公示的原始数据            → T1
+├─ 专业方基于官方数据的加工（指数/榜单）    → T1.5
+└─ 媒体/自媒体/观众对上述内容的转述或评论   → T2
+</code></pre>
+<p><strong>两个常见误判</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>误判</th>
+<th>正解</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>排版精良的行业周榜 = T1</td>
+<td>只要<strong>不是平台自己发布的原始数据</strong>，加工过的就是 <strong>T1.5</strong></td>
+</tr>
+<tr>
+<td>我转引了 T1 数据但没拿到原文 = T1</td>
+<td><strong>经转引必须降级标注</strong>：「经〈数据方〉转引，原始来源标注为〈平台〉」</td>
+</tr>
+</tbody></table>
+<h2 id="三-九种常见编造形态-逐条对号">三 · 九种常见编造形态（逐条对号）</h2>
+<blockquote>
+<p>这是本纪律最实用的一节。<strong>交付前逐条扫一遍。</strong></p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>形态</th>
+<th>错例</th>
+<th>对例</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><strong>补全数字</strong></td>
+<td>「热度指数 911，约 911 万播放」</td>
+<td>「当周热播指数 911（平台综合指标，非播放量）」</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>补全年份</strong></td>
+<td>来源说&quot;本周&quot;，卡里写&quot;2026-10-06&quot;</td>
+<td>「本周（截至来源发布时点 ）」</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>剧名翻译</strong></td>
+<td>外网剧名被&quot;翻译&quot;成顺口的中文名</td>
+<td><strong>逐字照抄</strong>原文名，中文名另标并注明&quot;译名待核&quot;</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>同名合并 / 分季混淆</strong></td>
+<td>《XXX》与《XXX 第八季》当同一部</td>
+<td>保留分季标记，<strong>分季算独立条目</strong></td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>强化语气范围</strong></td>
+<td>来源&quot;有观众认为&quot; → 写成&quot;观众普遍认为&quot;</td>
+<td>照抄原力度：「有观众认为（T2，来源：〈平台〉）」</td>
+</tr>
+<tr>
+<td>6</td>
+<td><strong>跨平台换算</strong></td>
+<td>「ReelShort 第 1 ≈ 国内 TOP1 热度」</td>
+<td><strong>禁止跨生态换算</strong>，两套生态分行列出</td>
+</tr>
+<tr>
+<td>7</td>
+<td><strong>行业常识补全</strong></td>
+<td>未标集数时写&quot;通常 80~100 集&quot;</td>
+<td>写「未找到」，或标注【推断·行业惯例】</td>
+</tr>
+<tr>
+<td>8</td>
+<td><strong>重复计数</strong></td>
+<td>同一篇稿被转 10 次 = 10 个来源</td>
+<td>按<strong>原始发布方</strong>去重 = 1 个来源</td>
+</tr>
+<tr>
+<td>9</td>
+<td><strong>旧榜回填当下</strong></td>
+<td>拿 3 个月前的榜单写&quot;现在最火&quot;</td>
+<td>带时点 + 超期标「已过期」</td>
+</tr>
+</tbody></table>
+<p><strong>自检口诀：这句话，我能指出是谁在哪一天说的吗？</strong></p>
+<h2 id="四-拿不到时怎么写-话术模板">四 · 拿不到时怎么写（话术模板）</h2>
+<table>
+<thead>
+<tr>
+<th>情况</th>
+<th>写法</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>完全没查到</td>
+<td><code>未找到</code></td>
+</tr>
+<tr>
+<td>只有传闻</td>
+<td><code>有讨论称……（T2，来源：〈平台〉〈日期〉，未核实）</code></td>
+</tr>
+<tr>
+<td>只能推算</td>
+<td><code>【推断】……；依据：〈哪条数据〉</code></td>
+</tr>
+<tr>
+<td>数据过期</td>
+<td><code>第 N 名（〈日期〉日榜，已过期 —— 距今 &gt; 3 天）</code></td>
+</tr>
+<tr>
+<td>来源只给结论不给数据</td>
+<td><code>据〈来源〉称其表现优异（T2，未给出具体指标）</code></td>
+</tr>
+<tr>
+<td>平台不公示</td>
+<td><code>平台不公示该项（如精确播放量、完播率）</code></td>
+</tr>
+</tbody></table>
+<p><strong>禁止</strong>用&quot;据了解&quot;&quot;业内普遍&quot;&quot;大概&quot;&quot;应该是&quot;这类词——<strong>它们既不是来源也不是推断标注</strong>。</p>
+<h2 id="五-交付前证据自检-证据部分">五 · 交付前证据自检（证据部分）</h2>
+<ul>
+<li><input disabled="" type="checkbox"> 全文<strong>没有任何未标来源的硬信息</strong>；</li>
+<li><input disabled="" type="checkbox"> 所有热度/排名/在榜数据<strong>都带时点</strong>；</li>
+<li><input disabled="" type="checkbox"> 超期数据（日榜 &gt; 3 天 / 周榜 &gt; 14 天）<strong>已标&quot;已过期&quot;</strong>；</li>
+<li><input disabled="" type="checkbox"> 没有把「热播指数」写成「播放量」；</li>
+<li><input disabled="" type="checkbox"> 没有跨平台/跨生态换算；</li>
+<li><input disabled="" type="checkbox"> T1 / T1.5 / T2 <strong>措辞分栏</strong>，未混排；</li>
+<li><input disabled="" type="checkbox"> 推断项<strong>全部显式标注</strong>【推断】+ 依据；</li>
+<li><input disabled="" type="checkbox"> 独立信源数<strong>按原始发布方去重</strong>；</li>
+<li><input disabled="" type="checkbox"> 未查到项<strong>主动写「未找到」</strong>，未用行业常识补全；</li>
+<li><input disabled="" type="checkbox"> 没有&quot;据了解 / 业内普遍 / 大概是&quot;这类无来源措辞。</li>
+</ul>
+<p><strong>任一项不通过 = 返工。</strong></p>
+<h2 id="六-与套装其他证据纪律的关系">六 · 与套装其他证据纪律的关系</h2>
+<p>本纪律是<strong>采风环节</strong>的证据口径，与以下既有模块<strong>互引不重复</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>模块</th>
+<th>管什么</th>
+<th>与本纪律的关系</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>sd-script-engine</code> 的「① 来源登记」</td>
+<td>剧本层的<strong>来源可追溯</strong></td>
+<td>情报卡进入来源登记时<strong>保留来源与分级</strong>，不得把 T2 讨论当设定依据</td>
+</tr>
+<tr>
+<td><code>sd-qc-engine</code></td>
+<td>成品的<strong>事实核查与连续性</strong></td>
+<td>采风结论被引用到成品时，若与成品正文冲突，<strong>以可核查的来源为准</strong></td>
+</tr>
+</tbody></table>
+<p><strong>一句话</strong>：采风纪律保证&quot;带回来的东西是真的&quot;；下游各层的证据纪律保证&quot;用出去的东西没变形&quot;。<strong>两者缺一，链就断。</strong></p>
+</article>
+</main>
+</body>
+</html>

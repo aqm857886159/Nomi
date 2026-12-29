@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Answers: engine (D), camera (E) and engine-side QA (I) · 运镜与灰模预演指南｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/camera-previs-guide/files/catalog/D-E-I-engine" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/camera-previs-guide">← 返回「运镜与灰模预演指南」</a>
+    <a href="/skills/camera-previs-guide#资料-3">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Answers: engine (D), camera (E) and engine-side QA (I)</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-3" data-ref-lang="en" data-ref-title="Answers: engine (D), camera (E) and engine-side QA (I)"><p>This file answers 32 questions; 0 are UNPROVEN, 15 partly, and the other 17 are proven.</p>
+<p>Questions 34 to 62 (the engine and the camera) and, from section I: 101, 109 and 110. One entry per question: the answer, the evidence and a status. Statuses:</p>
+<ul>
+<li><strong>PROVEN</strong>: shown by a file in the repo or a number that can be re-measured.</li>
+<li><strong>PARTLY</strong>: the core is shown, and the part that is not shown is named with the test that would settle it.</li>
+<li><strong>UNPROVEN</strong>: not supported by the files. The test is named.</li>
+</ul>
+<p>Paths are repo paths under <code>engine/cinematic</code> unless stated. &quot;Measured on the author&#39;s runs, not included&quot; marks a number that no file in the repo shows. The docs that go with this file are <code>docs/engine.md</code>, <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/build-your-own-template" data-ref-id="资料-6"><code>docs/build-your-own-template.md</code></a>, <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/camera-language" data-ref-id="资料-7"><code>docs/camera-language.md</code></a>, <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/physics-and-motion" data-ref-id="资料-12"><code>docs/physics-and-motion.md</code></a> and <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/qa-engine-side" data-ref-id="资料-15"><code>docs/qa-engine-side.md</code></a>. The full template table is <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/catalog/E-template-catalog" data-ref-id="资料-4"><code>answers/E-template-catalog.md</code></a>.</p>
+<h2 id="d-the-engine">D. The engine</h2>
+<p><strong>Q34. How is a template written?</strong>
+A template is one <code>Piece</code> built by <code>scenePiece(spec, shots)</code>. <code>SceneSpec</code> holds <code>id</code>, <code>title</code>, <code>sky</code>, <code>keyDir</code>, <code>look</code>, <code>build(w)</code>, <code>actors</code>, <code>motes</code>, <code>tick</code>, <code>clock</code>. Each <code>ShotDef</code> holds <code>start</code>, <code>end</code>, <code>label</code>, <code>rig</code>, <code>cam(t)</code>, <code>subject</code>, <code>size</code>, <code>sizeEnd</code>, <code>focus</code>, <code>stop</code>, <code>ots</code>, <code>pair</code>, <code>reverse</code>, <code>flags</code>, <code>cut</code>, <code>shadow</code>. Each template also has a card (<code>TemplateInfo</code>: id, name, says, use, numbers, avoid).
+Evidence: <code>src/kit/stage.ts</code> (types <code>SceneSpec</code>, <code>ShotDef</code>, <code>scenePiece</code>), <code>src/templates/cameras.ts</code> (<code>make</code>, <code>TemplateInfo</code>, CAM06 as the worked example), <code>docs/engine.md</code> section 15; <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/build-your-own-template" data-ref-id="资料-6"><code>docs/build-your-own-template.md</code></a> has two tested examples.
+Status: PROVEN.</p>
+<p><strong>Q35. What is the render stack?</strong>
+Remotion 4.0.522 and <code>@remotion/three</code> render a three.js 0.170.0 scene frame by frame in headless Chromium started with <code>gl: "angle"</code>. 24 fps by default, a 180 degree shutter (sub-frames spread over <code>0.5 / fps</code>), a 2.39:1 picture of 1920 x 804 inside 1920 x 1080 bars.
+Evidence: <code>package.json</code> versions; <code>render.mjs</code> (<code>chromiumOptions = { gl: "angle" }</code>); <code>src/piece.ts</code> (<code>DEFAULT_FPS = 24</code>); <code>src/Film.tsx</code> (<code>PIC_H</code>, <code>open = 0.5 / piece.fps</code>); <code>src/util.ts</code> (<code>ASPECT = 2.39</code>).
+Status: PROVEN.</p>
+<p><strong>Q36. Which flags change the look?</strong>
+<code>--boxes</code> (stand-ins), <code>--storyboard</code> (ink on paper; with <code>--boxes</code> the pin stays a lit 3D object), <code>--pencil</code> (figures in pencil over the normal render), <code>--ghost</code> (soft limbless blurs), <code>--plate</code> (no people), <code>--no-scenery</code> (hides <code>dress()</code> objects), <code>--marks</code> (1 m checker), <code>--clean</code> (no slate, report, titles), <code>--subframes n</code> (shutter average, raised to as many as 48 from screen motion), <code>--pathtrace n</code> (stills), <code>--no-blur</code>, <code>--scale k</code>, <code>--loosen k</code>, <code>--stills</code>, <code>--stills-plan</code>, <code>--videos</code>, <code>--concurrency</code>. <code>--fisheye</code> does not exist: fisheye is <code>fish</code> on a shot&#39;s camera.
+Evidence: header and body of <code>render.mjs</code>, props in <code>Film.tsx</code>, <code>Cam.fish</code> in <code>src/shots.ts</code>; <code>--loosen</code> is read in <code>render.mjs</code> and <code>framer.ts</code> but missing from the header. The effect of <code>--marks</code> and <code>--ghost</code> on a model&#39;s result (marks made a chessboard leak; ghost kept the pose) is in <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/failure-ladder" data-ref-id="资料-8"><code>docs/failure-ladder.md</code></a>.
+Status: PROVEN.</p>
+<p><strong>Q37. What is the post chain?</strong>
+Scene (4x MSAA, HDR) with an optional running mean of sub-frames, then ambient occlusion (20 samples, 0.6 m radius, 0.9 in templates), thin-lens depth of field (48 Vogel-disk samples, at most 26 px, from focal length, T-stop and focus distance), bloom (bright pass and two separable blurs at quarter size), then the composite: camera motion blur (up to 16 taps, only when sub-frames are 1), fisheye remap, bloom, exposure, ACES tone map, a light warm shift, a vignette of 0.28, sRGB and grain of 0.022.
+Evidence: <code>src/post.ts</code>; <code>src/kit/stage.ts</code> (<code>ao: 0.9</code>, bloom 0.06 default).
+Status: PROVEN.</p>
+<p><strong>Q38. How is physics baked so every render is identical?</strong>
+<code>tools/bake.sh</code> runs <code>tools/bake-physics.ts</code>, which steps Rapier 0.14.0 at 240 Hz with continuous collision and stores each body&#39;s position and rotation at 120 Hz in <code>src/kit/bakes.json</code>. The render only reads the table (<code>BakedSet.update</code>, linear plus slerp). Three scenes are baked: SC07-crates (7 bodies, 1921 frames), SC09-kegs (8, 2641), SC10-barrier (25, 1921).
+Evidence: <code>tools/bake-physics.ts</code> (<code>HZ = 120</code>, <code>SUB = 2</code>), <code>src/kit/physics.ts</code>, <code>bakes.json</code>.
+Status: PARTLY. UNPROVEN: that a re-bake on another machine gives the same table. A render reads the stored table, so a render is identical wherever the table is the same.
+Test: run <code>tools/bake.sh</code> on two machines and diff <code>bakes.json</code>.</p>
+<p><strong>Q39. How do rigs work?</strong>
+Each rig is a pure function of time that returns a <code>Cam</code>. The set: <code>locked</code>, <code>panWith</code>, <code>tiltReveal</code>, <code>zoom</code>, <code>dolly</code>, <code>dollyZoom</code>, <code>orbit</code>, <code>crane</code>, <code>follow</code>, <code>track</code>, <code>ots</code>, <code>truck</code>, <code>whip</code>, <code>chase</code>, <code>fpv</code>, <code>chain</code> (blends moves in one take, 0.8 s by default), <code>spline</code> (centripetal Catmull-Rom, eased once), <code>snorricam</code>, <code>shake</code>, <code>filmPath</code> (33 presets, 168 frames each at 24 fps, replayed relative to the actor and re-aimed on the eyes), <code>dive</code>. Every rig holds at both ends, eases in the middle, aims at the eyes. The label in <code>rig:</code> picks the float (crane, dolly, Steadicam, skiff, drone, FPV, handheld, locked). The licence of the film dataset behind <code>filmpaths.json</code> is stated in <code>NOTICE.md</code>.
+Evidence: <code>src/kit/rigs.ts</code>, <code>src/camera.ts</code> (<code>FEEL</code>, <code>rigKind</code>), <code>src/kit/filmpaths.json</code> (33 presets, fps 24).
+Status: PROVEN.</p>
+<p><strong>Q40. How is the camera placed from subject, lens and shot size, and measured?</strong>
+The framer sets distance = (frame height the size needs) x focal length / sensor height, with the sensor height 36 / 2.39 = 15.06 mm and the frame height from the figure&#39;s own landmarks (chin, chest, waist, thigh, ankle). Close sizes put the eyes on the upper third. <code>measure()</code> writes the HUD from the rendering camera itself (lens, field of view, stop, focus, depth-of-field limits, size, angle, side, tilt, dutch, move split into dolly, truck, boom, pan, tilt, zoom).
+Evidence: <code>src/framer.ts</code> (<code>BAND</code>, <code>SHARE</code>, <code>frameHeight</code>, <code>frameFor</code>), <code>src/marks.ts</code> (<code>sizeIn</code>), <code>src/camera.ts</code> (<code>measure</code>); self-test <code>tools/check.sh --framer</code>.
+Status: PROVEN. The claim that the self-test gives every size on six figures was not re-run for this file; the test is <code>tools/check.sh --framer</code>.</p>
+<p><strong>Q41. How do actors walk without sliding?</strong>
+The stride is measured from planted feet in the clip (walk 1.3 m per 1.333 s cycle = 0.975 m/s, jog 4.8 m per 0.933 s = 5.1 m/s, sprint 4.1 m per 0.667 s = 6.15 m/s). The step clock is integrated over the distance walked. A slow walk takes shorter steps (cadence floor 80 percent, 72 for the jog). Walk, jog and sprint share one clock. A measured skid correction plus a two-bone foot solve holds planted feet still. The two rig files hold 43 + 43 = 86 clips on a 65-joint skeleton, counted from the GLB files.
+Evidence: <code>src/kit/rig.ts</code> (<code>STRIDE</code>, <code>CLIP_LEN</code>, <code>table</code>, <code>pinFoot</code>), <code>src/kit/actors.ts</code> (gait weights, <code>rate</code>, <code>cyc.run</code>), <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/physics-and-motion" data-ref-id="资料-12"><code>docs/physics-and-motion.md</code></a>, <code>public/kit/UAL1_Standard.glb</code> and <code>UAL2_Standard.glb</code>. The slide numbers (30 to 50 percent of body speed down to 6; median 1 to 2 percent after the skid fix) are measured on the author&#39;s runs, not included.
+Status: PARTLY. UNPROVEN: the slide numbers on your machine.
+Test: run <code>tools/motion.sh</code> on a template with a walker.</p>
+<p><strong>Q42. What does the motion check test, and what were its own bugs?</strong>
+TOUCH (a joint inside a solid set piece or another body&#39;s trunk), SINK (skin more than 1.5 cm under the real floor), SLIDE (planted sole vertices faster than 15 percent of body speed as a median; frames over 100 percent listed as skates; 3 or more vertices on the floor; above 0.3 m/s), HEAD (head turn over 25 degrees between two renders 1/192 s apart). Sampled every 0.1 s. Its own bugs: floor measured against path height (a leap read as 58 percent slide), 1 cm paving strips counted as floors, one lifting toe counted as planted, slowed scenes read in film time, figures high above ground reported as sinking. Its id filter is <code>/^[A-Z]{2,6}\d/</code>, so every template id is checked; <code>STRICT=1</code> makes a note exit non-zero.
+Evidence: <code>tools/motion-check.ts</code> (header, id filter line 15, <code>STRICT</code> line 88); <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/physics-and-motion" data-ref-id="资料-12"><code>docs/physics-and-motion.md</code></a>, section 7.
+Status: PROVEN.</p>
+<p><strong>Q43. What does the frame check test, and where do the numbers come from?</strong>
+15 checks at the in, middle and out of every shot: SAFE (inside 90 percent), BLOCK (raycast), HEAD (eyes within 5 percent of the upper third), JOINT (edge within 4 percent of a joint), SIZE (planned size, one step allowed), LEAD, OTS (20 to 33 percent, from real vertices), REV (within 10 percent), DIST (1.5 m, only ECU, CU, MCU), AXIS, 30°, PAN (frame width / 7 per second, from the 36 mm field of view), 1AXIS (second axis at most 30 percent), HOLD (0.5 s with at most 0.04 units of motion), LEN (12, 18, 36 frames). The numbers come from the cinematography rulebook (<a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/previs/rulebook" data-ref-id="资料-31"><code>skills/cinematic-previs/references/rulebook.md</code></a>, <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/previs/frame-qa" data-ref-id="资料-28"><code>frame-qa.md</code></a>) and each check is coded in <code>tools/frame-check.ts</code>. The rulebook tables are Super 35 and the code is full frame, so the same lens looks about 1.4x wider in the engine (<a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/camera-language" data-ref-id="资料-7"><code>docs/camera-language.md</code></a>, section 2).
+Evidence: <code>tools/frame-check.ts</code>; <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/qa-engine-side" data-ref-id="资料-15"><code>docs/qa-engine-side.md</code></a>, section 3.
+Status: PROVEN.</p>
+<p><strong>Q44. Why 24 fps, no sound, 24 to 60 fps, trimmed under 29 s?</strong>
+24 fps is the engine default (<code>DEFAULT_FPS</code>) and the video model&#39;s native rate; a 30 fps container showing 24 fps footage repeats 1 frame in 4. The clean clip is made with <code>ffmpeg ... -an</code>: the engine&#39;s Remotion videos carry an audio stream, so the strip is a real step. Tein documents a frame rate from 24 to 60. Keep references under 29 s: the earlier hosted API used in the original tests refused exactly 30.00 s (and in one run 29.50 s); 29 s, 29.3 s and 28.92 s were accepted.
+Evidence: <code>src/piece.ts</code>; <code>tools/render-pill.sh</code>; <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/seedance-notes" data-ref-id="资料-18"><code>docs/seedance-notes.md</code></a>, section 3 (the 30.00 s table); shipped <code>pill.mp4</code> files probe as 1280 x 534, 24/1, one video stream.
+Status: PARTLY. UNPROVEN: the exact limit between 29.3 s and 30.00 s, and whether Tein measures the same way.
+Test: send trimmed clips of 29.0, 29.3 and 29.5 s as 4 s drafts, with approval of the credits.</p>
+<p><strong>Q45. How long does a render take, how much disk does it need?</strong>
+A clean checkout rendered CAM06-Orbit (7 s) in 11 s. 26 pin videos took 7 to 14 s of render time each. A first library video took about a minute, and a full re-render of the 54 first templates was estimated at about 1.5 hours and about 300 MB. Stills ran about 8 a minute (303 in about 35 minutes), 68 stills of the 24-environment round took 20 to 25 minutes, a path-traced hero about 45 s. A render batch writes thousands of frames; a full disk made shell commands fail and stalled a render. Keep at least 3 GB free; the scripts do not check.
+Evidence: <code>docs/engine.md</code>, section 5; <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/qa-engine-side" data-ref-id="资料-15"><code>docs/qa-engine-side.md</code></a>, sections 2 and 8. The per-video and library times are measured on the author&#39;s runs, not included.
+Status: PARTLY. UNPROVEN: the disk a single template needs.
+Test: run one template and <code>du -sh</code> its output and the Remotion temp folder.</p>
+<p><strong>Q46. What is the stills-first rule?</strong>
+Take one look still of the hero and approve the look, run the measured pass, take the in, middle and out stills of every shot, run the eye pass, view the one-per-shot sheet, and only then render a draft and a final.
+Evidence: <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/previs/frame-qa" data-ref-id="资料-28"><code>skills/cinematic-previs/references/frame-qa.md</code></a> (render order) and <code>skills/cinematic-previs/SKILL.md</code>; <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/qa-engine-side" data-ref-id="资料-15"><code>docs/qa-engine-side.md</code></a>, sections 1 and 5.
+Status: PROVEN.</p>
+<p><strong>Q47. How do you make your own template from nothing, step by step, and check it?</strong>
+Write the move in words, pick stand-ins, build a coarse grey set, place actors, write the shots, register the file, type-check, run the measured pass, take stills, run the motion check, pass the eye pass, look at the sheet, render the video, render the clean reference, check it with ffprobe.
+Evidence: <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/build-your-own-template" data-ref-id="资料-6"><code>docs/build-your-own-template.md</code></a>. The first lab-set example (a slow push) was registered, checked and rendered as written; the second (an orbit) was checked as written, with 0 fails in the measured pass. The own-set example type-checks.
+Status: PARTLY. UNPROVEN: that the own-set example renders.
+Test: render a still and a video of <code>OWN01-DoorPush</code> from <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/build-your-own-template" data-ref-id="资料-6"><code>docs/build-your-own-template.md</code></a>.</p>
+<p><strong>Q48. How do you add an environment, a stand-in, a prop or a rig?</strong>
+Environment: add a <code>Location</code> and an <code>ENVS</code> row in <code>locations.ts</code>, a reference picture and a <code>moods.json</code> entry, update <code>environments.generated.ts</code>, add <code>PLACE</code> entries. Stand-in colour: <code>TINT</code> in <code>kit/clay.ts</code> and <code>CAPSULE</code> in <code>standins.ts</code>. Prop: a function in <code>PROPS</code> in <code>kit/actors.ts</code> with its origin at the base, <code>PROP_EYE</code> if it has a head, <code>shadeAll</code>, <code>dress()</code> for loose detail, <code>label</code> colour if it acts. Rig: a pure function in <code>kit/rigs.ts</code> that uses <code>prog</code> for holds and <code>aimFor</code> for the aim, plus a <code>rigKind</code> keyword if it needs its own float.
+Evidence: <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/build-your-own-template" data-ref-id="资料-6"><code>docs/build-your-own-template.md</code></a> (&quot;Adding to the library&quot;), read from the code.
+Status: PARTLY. UNPROVEN: how <code>environments.generated.ts</code> is regenerated, because no script for it is in the repo (its header says it was generated from <code>moods.json</code>).
+Test: write the generator and diff its output with the file.</p>
+<p><strong>Q49. What is needed to run it on another machine?</strong>
+Node 22.12 or newer, ffmpeg, network access once (Remotion downloads a headless Chrome), and <code>npm install</code> in <code>engine/cinematic</code>; Python 3 with Pillow and numpy for the sheet and QA scripts. The rig files ship in <code>public/kit/</code>, output goes to <code>./.work</code>, and <code>engine/cinematic</code> has its own <code>package.json</code>. Keep at least 3 GB free.
+Evidence: <code>docs/engine.md</code>, section 14 (verified from an empty folder: <code>npm install</code> added 202 packages in 9 s and <code>tools/render-pill.sh CAM06-Orbit</code> wrote a 7 s, 24 fps, 1280x534 clip); <code>package.json</code>; <code>tools/kf-root.mjs</code>.
+Status: PROVEN. The shell scripts were tested on macOS only.</p>
+<h2 id="e-camera">E. Camera</h2>
+<p><strong>Q50. What is each template, what does it say, what is it for, what are its numbers, what to avoid?</strong>
+The code has 137 template ids: CAM 48, ANG 36, OBJ 16, SC 10, ACT 8, FAM 6, PRD 6, ONE 4, STORY 2, SHOW 1. 136 have a card with <code>says</code>, <code>use</code>, <code>numbers</code> and <code>avoid</code>; SHOW01 (The Handoff) has none. PRD01 has the text &quot;Placeholder.&quot; in all four fields (the frozen splash was never designed). <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/catalog/E-template-catalog" data-ref-id="资料-4"><code>answers/E-template-catalog.md</code></a> is the full table, extracted from source.
+Evidence: <code>src/templates/*.ts</code>; <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/catalog/E-template-catalog" data-ref-id="资料-4"><code>answers/E-template-catalog.md</code></a>.
+Status: PROVEN.</p>
+<p><strong>Q51. How is a move written for Seedance (start side, direction, arrival, one named move)?</strong>
+One named move per shot, with its start side, direction, arrival, height and feel, the lens in millimetres, and the move first in the shot. Compound shots are split.
+Evidence: <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/camera-language" data-ref-id="资料-7"><code>docs/camera-language.md</code></a>, section 3. With a video reference the blockout carries the camera and the wording is a backstop (9 of 9 cuts held by the video, measured on the author&#39;s runs, not included).
+Status: PARTLY. UNPROVEN: that the same wording carries to every move; it was tested on the orbit family in sheet runs.
+Test: write CAM25 and CAM42 in this form and compare how the camera lands against the blockout.</p>
+<p><strong>Q52. Why was &quot;orbits a half circle&quot; a locked camera in the sheet runs?</strong>
+The prompt said only &quot;orbits a steady half circle&quot;. The sheet runs came back with a near-static camera. After the rewrite (start side, direction, arrival, about 3 s at the same height, subject centred, one continuous move, &quot;panels 4 to 9 are one continuous camera move&quot;) all three sheet versions orbited.
+Evidence: <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/camera-language" data-ref-id="资料-7"><code>docs/camera-language.md</code></a>, section 3; the runs are measured on the author&#39;s runs, not included.
+Status: PARTLY. UNPROVEN: that the wording alone caused it. It is one template, three sheet runs. The rotation exists only in a video, not in a sheet, which may be the cause.
+Test: send the same sheet for a second move (CAM25 or CAM42) with the old and the new wording.</p>
+<p><strong>Q53. What are the rules on speed, pan rate, distance to faces, the 30° rule, match cuts?</strong>
+Pan or tilt at most one frame width per 7 s at 24 fps and a 180 degree shutter (RED). Faces: camera at least 1.5 m from the eyes in a close-up (Ward 2018). Same-subject cuts differ by at least 30 degrees or two sizes. All cameras stay on one side of the action line. A match cut on action loses about 4 frames (182 ms; Hecht and Kalkofen 2009). Speeds (all heuristic): creep 0.05 to 0.15 m/s, emotional push 0.15 to 0.4 m/s, walking follow 1 to 1.5 m/s, crane 0.3 to 1 m/s. In this engine a lens is full frame (36 mm wide); the rulebook tables use Super 35, so the same lens looks about 1.4x wider in the engine and the pan limit at 35 mm is 7.8 degrees per second, not 5.6.
+Evidence: <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/previs/rulebook" data-ref-id="资料-31"><code>skills/cinematic-previs/references/rulebook.md</code></a>; coded in <code>tools/frame-check.ts</code> (<code>PAN</code>, <code>DIST</code>, <code>30°</code>, <code>AXIS</code>); <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/camera-language" data-ref-id="资料-7"><code>docs/camera-language.md</code></a>, sections 2 and 4 to 6.
+Status: PROVEN.</p>
+<p><strong>Q54. Why must every shot hold at least 2 seconds, and what breaks under 2?</strong>
+Give every shot and every camera effect at least 2 seconds. A 30 s film went from 13 shots and 10 lines to 10 shots and 6 to 7 lines. No engine check enforces it: <code>LEN</code> has floors of 12, 18 and 36 frames (0.5, 0.75, 1.5 s). Nine shots under 2.0 s exist in older templates: ACT07 (2 shots), SC06, SC07, SC09 (2), SC10 (2) and STORY03.
+Evidence: <code>tools/frame-check.ts</code> <code>LEN</code>; <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/camera-language" data-ref-id="资料-7"><code>docs/camera-language.md</code></a>, section 7 (the table of the nine shots, read from the template sources).
+Status: PARTLY. UNPROVEN: &quot;what breaks under 2 s&quot;. The one-frame crash zoom that looked like a cut is a different fault.
+Test: render the same shot at 1.5 s and 2.0 s as drafts and compare how the model reads each.</p>
+<p><strong>Q55. What is the crash-zoom rule?</strong>
+A crash zoom locks on the eyes for about 2 s. The shipped numbers (SHOW01 shot 5): the wide holds 0.4 s, zoom 32 to 180 mm over 0.25 s (6 frames) from 12.4 to 12.65 s, then holds on the eyes to the cut at 14.0 s. SHOW01 meets 2.0 s for the shot and locks for 1.35 s. The earlier library templates are shorter: OBJ10 24 to 150 mm in 0.3 to 0.4 s, ACT03 35 to 85 mm in 0.2 s with a 1 s hold.
+Evidence: <code>engine/cinematic/src/templates/showcase.ts</code> (shot 5); <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/camera-language" data-ref-id="资料-7"><code>docs/camera-language.md</code></a>, section 8.
+Status: PROVEN.</p>
+<p><strong>Q56. How is a reaction written?</strong>
+Hear, the face changes, turn and look, back. In the Handoff: Mara hears the whine, fear hits, she turns and looks straight up at the drone, holds, then snaps back to Alex for her line. The reaction comes after the change is finished, and a person looks at his hands after they start changing. Acting words are small, because literal words are played literally.
+Evidence: <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/camera-language" data-ref-id="资料-7"><code>docs/camera-language.md</code></a>, section 9; <code>templates/SHOW01-TheHandoff/prompts/</code>.
+Status: PARTLY. UNPROVEN: that this order is what makes the reaction land on screen; no measure exists and acting cannot be judged by a script.
+Test: two drafts of one shot, one with the written order and one without, judged by a person.</p>
+<p><strong>Q57. What are never-static shots, and which ANG templates are skipped?</strong>
+Move the camera in every clip you send. Locked-off templates (CAM01, CAM26, CAM29, CAM30, CAM46, FAM03 and the ANG family) are kept as camera studies and are not recommended. Gate: <code>tools/seedance/qa4.py</code> rule Q0 compares three frames of the blockout clip and refuses the job below a mean difference of 8.0 (locked ANG clips scored 2 to 4, moving cameras 16 or more). By the code, 34 of the 36 ANG templates have a fixed camera. ANG23 and ANG32 use <code>rig.follow</code>; run on the shipped <code>pill.mp4</code>, <code>engine/cinematic/tools/clip-motion.py</code> gives ANG23 a largest difference of 11.34 (moves) and ANG32 5.14 (no camera motion).
+Evidence: <code>tools/seedance/qa4.py</code>, <code>qa_gate_common.py</code> (<code>camera_moves</code>); <code>src/templates/angles.ts</code>; <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/why/why-no-static-shots" data-ref-id="资料-23"><code>docs/why/why-no-static-shots.md</code></a>.
+Status: PROVEN.</p>
+<p><strong>Q58. How do cuts get designed so they land?</strong>
+Make every cut a clear change of angle and size in the previs, cut on an action, keep the line, and write the action across the cut. In the first Handoff, 7 of 11 cuts landed on the reference frames without the prompt listing them. The ones that slipped were weak in the previs (a handle match, a whip blur, a short zoom). The fixed version landed 9 of 9. The cut notes in the code: &quot;CUT ON THE TAKE-OFF FRAME&quot; (shot 8, take-off at 21.0 s), &quot;CUT ON ACTION: he is already running&quot;, a match cut on the handle.
+Evidence: <code>engine/cinematic/src/templates/showcase.ts</code>; <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/camera-language" data-ref-id="资料-7"><code>docs/camera-language.md</code></a>, section 6.
+Status: PARTLY. UNPROVEN: that cut design alone holds cuts on other films; the evidence is one film (the Handoff, 9 of 9 after the fixes).
+Test: build a second multi-shot film and count cuts that land on the reference frames.</p>
+<p><strong>Q59. How do focus pulls and aperture overrides work in a template?</strong>
+<code>stop</code> on a shot sets the T-stop (default 2.8). <code>focus</code> takes an actor id or <code>[from, to, k]</code> and moves the focus point from one actor&#39;s eyes to the other&#39;s as <code>k</code> goes 0 to 1. STORY02 sets T8, 2, 2, 2.8, 4, 2, 2 over its seven shots. Racks in the library last 0.55 to 1.2 s. The HUD shows near and far sharpness and the background blur.
+Evidence: <code>src/kit/stage.ts</code> (<code>ShotDef.focus</code>, <code>stop</code>), <code>src/templates/story.ts</code> (<code>STOPS</code>), <code>objects.ts</code> (OBJ07), <code>cameras2.ts</code> (CAM46), <code>oners.ts</code> (ONE04), <code>showcase.ts</code>; <code>src/camera.ts</code> (<code>dof</code>).
+Status: PARTLY. UNPROVEN: that a video model follows the blockout&#39;s depth of field or rack.
+Test: send one rack template with and without the rack in the blockout and compare the output at the rack time.</p>
+<p><strong>Q60. What do the angles (ANG) cover, and how do they differ from moves (CAM)?</strong>
+CAM templates are moves. ANG templates are single looks: the shot sizes (extreme wide to extreme close-up), heights (eye, hip, knee, ground, shoulder, over the head), angles (profile, three-quarter, from behind, bird&#39;s-eye, worm&#39;s-eye, high, low, Dutch, upside-down) and lens looks (14 mm super wide, fisheye at 8 and 5 mm, peephole, security camera, long lens, telephoto), plus symmetrical, framed and leading-line compositions. There are 36 ids between ANG01 and ANG40 (ANG09, ANG19, ANG28 and ANG29 do not exist).
+Evidence: <code>src/templates/angles.ts</code> header and ids; <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/catalog/E-template-catalog" data-ref-id="资料-4"><code>answers/E-template-catalog.md</code></a>.
+Status: PROVEN.</p>
+<p><strong>Q61. When is camera-only (no subject) the right choice?</strong>
+When nobody needs to be in a particular spot. It gave the best movement and realism of all the video tries, and the subjects landed in the wrong places.
+Evidence: <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/camera-language" data-ref-id="资料-7"><code>docs/camera-language.md</code></a>, section 14; three camera-only clips (<code>release-media/CAM06-Orbit/plate-made.mp4</code>, <code>release-media/ACT01-BulletTimeOrbit/plate-made.mp4</code>, <code>release-media/SC07-AlleyFight/plate-made.mp4</code>); the flag <code>--plate</code>.
+Status: PARTLY. UNPROVEN: a rule for choosing it beyond three clips.
+Test: run camera-only against pin on a drone move and a landscape reveal and compare.</p>
+<p><strong>Q62. When is a locked-off camera right?</strong>
+Not without a reason (rulebook: with no reason, lock off; a move needs a motive). CAM01&#39;s own text: entrances and exits, comedy timing, a tableau, any beat where the action should carry the frame. Do not send a whole clip with a locked camera. The Handoff keeps one locked shot (a close-up of Mara with a rack to the drone) inside a moving film.
+Evidence: <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/previs/rulebook" data-ref-id="资料-31"><code>skills/cinematic-previs/references/rulebook.md</code></a> (movement section), <code>src/templates/cameras.ts</code> CAM01, <code>src/templates/showcase.ts</code> shot 6.
+Status: PARTLY. UNPROVEN: that a locked shot inside a longer film helps the result.
+Test: send the Handoff with shot 6 moving and with shot 6 locked, and compare.</p>
+<h2 id="i-qa">I. QA</h2>
+<p><strong>Q101. What are the mechanical gates?</strong>
+On the three.js side: the measured pass (<code>tools/frame-check.ts</code>, 15 checks), the motion check (<code>tools/motion-check.ts</code>, 4 checks), the framer self-test (<code>check.sh --framer</code>), the camera path readout (<code>tools/camera-path.ts</code>), and the no-static-camera gate Q0. On the Seedance side the prompt gates are <code>tools/seedance/qa3.py</code> and <code>qa4.py</code> (qa3 bans camera words outside one paragraph, qa4 requires a camera script with the template&#39;s numbers; qa4 tests Q0 camera motion, Q1 dialogue, Q2 motive and cues, Q3 length, Q4 statue words, Q5 camera numbers and protective lines, Q6 voice, Q7 camera words in the performance, Q8 body the frame shows, Q9 images, Q10 risk and filler, Q11 twins) and the result checks are <code>qa_video.py</code>, <code>qa_framing.py</code>, <code>qa_cuts.py</code>, <code>qa_mouth.py</code> and <code>qa_speech.py</code> (<a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/qa-prompt-and-video" data-ref-id="资料-16"><code>docs/qa-prompt-and-video.md</code></a>). Set <code>STRICT=1</code> and the frame and motion checks exit non-zero on a fail.
+Evidence: the file headers; <code>tools/frame-check.ts</code> line 348, <code>tools/motion-check.ts</code> line 88.
+Status: PROVEN.</p>
+<p><strong>Q109. What is the order: still, then video; measured pass; eye pass; look; render; check?</strong>
+One look still and approval of the look; type-check; measured pass; stills (in, middle, out) and two contact sheets; eye pass; the one-per-shot sheet; half-resolution draft; full film; ffprobe and sample frames at every cut. For a model reference: the clean pin clip, ffprobe, three-frame motion test, then the prompt gate, then the cost shown and a yes, then the draft, the video checks, frames of the real file, and a final only for an approved draft.
+Evidence: <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/previs/frame-qa" data-ref-id="资料-28"><code>skills/cinematic-previs/references/frame-qa.md</code></a> (&quot;Render order&quot;), <code>skills/cinematic-previs/SKILL.md</code>; <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/qa-engine-side" data-ref-id="资料-15"><code>docs/qa-engine-side.md</code></a>, sections 1 and 8; <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/qa-prompt-and-video" data-ref-id="资料-16"><code>docs/qa-prompt-and-video.md</code></a>.
+Status: PROVEN.</p>
+<p><strong>Q110. What counts as a failure when a check cannot run?</strong>
+A failure, with the reason written down. The engine&#39;s tools are weaker: <code>frame-check</code> marks an unevaluable check <code>n/a</code>, and both check tools exit 0 on fails unless <code>STRICT=1</code> is set. <code>qa_framing.py</code> prints FRAMING OK when no second is scored.
+Evidence: <code>tools/frame-check.ts</code> (line 348), <code>tools/motion-check.ts</code> (line 88), <code>tools/seedance/qa_framing.py</code> (last lines); <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/qa-engine-side" data-ref-id="资料-15"><code>docs/qa-engine-side.md</code></a>, section 7.
+Status: PARTLY. Shown: <code>STRICT=1</code> exits non-zero on a fail. UNPROVEN: that an <code>n/a</code> check or a clip with no face fails under it.
+Test: run <code>qa_framing.py</code> on a clip with no face and read the exit code; run <code>STRICT=1 tools/check.sh</code> on a template with an unevaluable check.</p>
+</article>
+</main>
+</body>
+</html>

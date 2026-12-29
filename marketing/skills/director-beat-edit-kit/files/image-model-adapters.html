@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Image Model Adapters (Keyframes and Stills) · 导演节拍与剪辑模板包｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/director-beat-edit-kit/files/image-model-adapters" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/director-beat-edit-kit">← 返回「导演节拍与剪辑模板包」</a>
+    <a href="/skills/director-beat-edit-kit#资料-8">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Image Model Adapters (Keyframes and Stills)</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-8" data-ref-lang="zh-CN" data-ref-title="Image Model Adapters (Keyframes and Stills)"><p>Load this file when the task produces stills — keyframes（关键帧）, storyboard panels, first/last-frame pairs（首尾帧）, character or location reference sheets — or when generated stills drift in face, wardrobe, set, or light. This is Step 8 (Keyframe strategy) of the pipeline and the engine behind Mode E, whose emittable form is <a class="ref-link" href="/skills/director-beat-edit-kit/files/assets/keyframe-prompt-template" data-ref-id="资料-39">keyframe-prompt-template.md</a>.</p>
+<p><strong>Staleness warning, before anything else.</strong> The control-surface matrix in §2 describes capability <em>classes as of writing</em>, not a live feature list. Vendors ship, rename, and remove controls constantly, a family&#39;s base model and its editing model behave nothing alike, and the same model exposes different knobs in a web UI, an app, and an API. Nothing in that table is a fact you can quote to a client — verify against current documentation before you promise a user a control. <strong>Capability snapshot: 2026-08.</strong> Anything older than about two release cycles is a prior, not a fact — confirm on the panel before you rely on it.</p>
+<h2 id="1-the-keyframe-is-the-control-point">1. The keyframe is the control point</h2>
+<p>A video model does not invent your film. Given an input image it mostly re-renders what the still already decided: identity, wardrobe, set dressing, light direction and quality, lens perspective, palette, composition, screen direction. What the text prompt adds on top is motion, camera behavior, timing, and end state — see <a class="ref-link" href="/skills/director-beat-edit-kit/files/ai-video-tool-adapters" data-ref-id="资料-1">ai-video-tool-adapters.md</a>. So every attribute you failed to nail in the still is an attribute the video model will guess at, and it will guess differently on every retry. A director who is unhappy with a clip and rewrites the motion prompt for the fourth time is usually fixing the wrong document.</p>
+<p>The credit argument is blunt. Across the platforms this file covers, a video generation costs substantially more per attempt than a still and comes back in minutes rather than seconds. Treat that direction as the stable part and the multiple as something to re-check against current pricing for the tools you actually use. Attempt counts are owned by the retry budget in <a class="ref-link" href="/skills/director-beat-edit-kit/files/production-workflow" data-ref-id="资料-11">production-workflow.md</a>, and every number there is planning guidance for sizing a schedule, not a measured success rate. Quoting its bands: with the keyframe locked, budget 2–4 clip generations per approved shot on a Green shot, 3–6 on an Amber one, and 6–15 per half on a Red one after splitting — which on a 20-shot Amber-heavy scene is 60–120 clip generations before you count the Red shots. Without a locked keyframe, none of those bands hold and neither do their stop rules, because you are re-rolling identity and motion inside the same generation and cannot tell which one failed. Against that, the stills the same table budgets for keyframe approval — 1–3 on a Green shot, 3–8 on an Amber one — are cheap, and faster in wall-clock time too: you iterate on a still while looking at it, not while waiting for a queue. Rule: never spend a video credit on a still that has not passed the QC gate in §9.</p>
+<h2 id="2-control-surface-matrix">2. Control-surface matrix</h2>
+<p>This matrix describes <strong>capability classes as of writing, not a live feature list.</strong> Vendors ship, rename, and remove controls constantly; a family&#39;s base model and its editing model behave nothing alike; and the same model exposes different knobs in a web UI, an app, and an API. Verify against current documentation before you promise a user a control. Where a control is absent, your workaround is §4–§6, not a retry.</p>
+<p>Legend, one grade finer than the video matrix in <a class="ref-link" href="/skills/director-beat-edit-kit/files/ai-video-tool-adapters" data-ref-id="资料-1">ai-video-tool-adapters.md</a>: <code>best</code> first-class and precise, <code>yes</code> present and workable, <code>part</code> partial, indirect, or setup-dependent, <code>no</code> absent or unreliable on the surfaces we looked at — read it as &quot;check&quot;, not as &quot;impossible&quot; — and <code>varies</code> where surface, tier, and release differ often enough that only the docs can answer.</p>
+<table>
+<thead>
+<tr>
+<th>Control surface</th>
+<th>MJ</th>
+<th>Flux</th>
+<th>NanoBanana / Gemini-image</th>
+<th>Seedream / 即梦</th>
+<th>Qwen-Image</th>
+<th>SDXL + ControlNet</th>
+<th>Ideogram</th>
+<th>Recraft</th>
+<th>Chat-surfaced</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Text prompt fidelity (literal adherence)</td>
+<td>part</td>
+<td>best</td>
+<td>best</td>
+<td>yes</td>
+<td>best</td>
+<td>part</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Image reference / img2img（图生图）with strength dial</td>
+<td>yes</td>
+<td>best</td>
+<td>yes</td>
+<td>best</td>
+<td>yes</td>
+<td>best</td>
+<td>yes</td>
+<td>yes</td>
+<td>part</td>
+</tr>
+<tr>
+<td>Character reference (identity binding)</td>
+<td>yes</td>
+<td>part</td>
+<td>best</td>
+<td>yes</td>
+<td>part</td>
+<td>best</td>
+<td>part</td>
+<td>varies</td>
+<td>part</td>
+</tr>
+<tr>
+<td>Style reference</td>
+<td>best</td>
+<td>yes</td>
+<td>part</td>
+<td>yes</td>
+<td>part</td>
+<td>best</td>
+<td>yes</td>
+<td>best</td>
+<td>part</td>
+</tr>
+<tr>
+<td>Inpainting, masked region（局部重绘）</td>
+<td>yes</td>
+<td>best</td>
+<td>part</td>
+<td>best</td>
+<td>yes</td>
+<td>best</td>
+<td>yes</td>
+<td>yes</td>
+<td>varies</td>
+</tr>
+<tr>
+<td>Outpainting / extend canvas</td>
+<td>yes</td>
+<td>best</td>
+<td>part</td>
+<td>yes</td>
+<td>part</td>
+<td>best</td>
+<td>yes</td>
+<td>yes</td>
+<td>part</td>
+</tr>
+<tr>
+<td>Instruction editing (&quot;change only X&quot;)</td>
+<td>part</td>
+<td>best</td>
+<td>best</td>
+<td>yes</td>
+<td>best</td>
+<td>part</td>
+<td>part</td>
+<td>part</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Multi-image composition (2+ inputs fused)</td>
+<td>part</td>
+<td>yes</td>
+<td>best</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>varies</td>
+<td>varies</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Aspect ratio parameter</td>
+<td>best</td>
+<td>best</td>
+<td>part</td>
+<td>best</td>
+<td>best</td>
+<td>best</td>
+<td>best</td>
+<td>best</td>
+<td>part</td>
+</tr>
+<tr>
+<td>Seed control (reproducible)</td>
+<td>part</td>
+<td>best</td>
+<td>varies</td>
+<td>yes</td>
+<td>best</td>
+<td>best</td>
+<td>yes</td>
+<td>part</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Negative prompt</td>
+<td>yes</td>
+<td>part</td>
+<td>varies</td>
+<td>yes</td>
+<td>yes</td>
+<td>best</td>
+<td>yes</td>
+<td>part</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Text rendering inside the image</td>
+<td>part</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>best</td>
+<td>no</td>
+<td>best</td>
+<td>best</td>
+<td>varies</td>
+</tr>
+<tr>
+<td>Upscale / detail pass</td>
+<td>best</td>
+<td>yes</td>
+<td>part</td>
+<td>yes</td>
+<td>part</td>
+<td>best</td>
+<td>yes</td>
+<td>yes</td>
+<td>part</td>
+</tr>
+</tbody></table>
+<p>Routing rules that fall out of the matrix:</p>
+<ul>
+<li>Need one face to survive 20 shots: work in the <code>best</code> character-reference column (NanoBanana/Gemini-class, or SDXL with a trained LoRA / IP-Adapter). Everything else needs the identity string in §4 doing the heavy lifting.</li>
+<li>Need &quot;same frame, one thing moved&quot; — i.e. first/last pairs: work in the <code>best</code> instruction-editing column (Flux edit-class, NanoBanana/Gemini-class, Qwen edit-class). This is the highest-leverage control in the matrix for film work.</li>
+<li>Need reproducibility for A/B testing one prompt word: you need <code>best</code> seed. Conversational/chat-surfaced models generally do not give you this; accept it and A/B with reference images instead.</li>
+<li>Need on-screen signage, a period newspaper, a Chinese title card: Ideogram, Recraft, or Qwen-Image. Do not fight a model that cannot spell.</li>
+<li>On some models — fast and distilled variants especially — negatives have no visible effect at all. If yours seem to be doing nothing, test it on one frame and assume they are doing nothing until proven otherwise; then move the exclusion into a positive statement (&quot;bare plaster wall, nothing mounted on it&quot; instead of &quot;no posters&quot;). Vocabulary for both directions lives in <a class="ref-link" href="/skills/director-beat-edit-kit/files/prompt-lexicon" data-ref-id="资料-12">prompt-lexicon.md</a>.</li>
+<li>The <code>Chat-surfaced</code> column is a class, not a product: any image model you reach through a conversational assistant behaves this way. Instruction editing is its native mode and the numeric surfaces are generally absent — assume nothing to seed and nothing to negate until the surface proves otherwise, and the ratio asked for in words rather than set, so check the delivery ratio on every output. Keep it for edits you can judge by eye.</li>
+</ul>
+<h3 id="three-families-in-the-same-shape-as-the-video-blocks">Three families, in the same shape as the video blocks</h3>
+<p>Short blocks for the three classes that carry most stills work in this pipeline, written in the shape the per-tool blocks in <a class="ref-link" href="/skills/director-beat-edit-kit/files/ai-video-tool-adapters" data-ref-id="资料-1">ai-video-tool-adapters.md</a> use. Same caveat as the matrix, and the same decoupling that file states once: each heading names a capability class, and the product carrying it can be renamed, retiered, or withdrawn — confirm it is still offered on the surface the user has before you plan around it, and if it is gone, find whichever product now exposes the same surfaces and read the block against that.</p>
+<h4 id="midjourney-family">Midjourney family</h4>
+<ul>
+<li>Surfaces to exploit — <code>--ar</code> for the delivery ratio, <code>--sref</code> for a look carried across a scene, <code>--cref</code> and its weight for a face carried across shots, <code>--no</code> for exclusions, and a style-strength control. Parameters, not adjectives.</li>
+<li>Rules — set the ratio with <code>--ar</code> and generate native; never crop into the delivery ratio (§8). One <code>--sref</code> per scene, pinned early and reused verbatim, or the look re-rolls shot to shot. <code>--cref</code> binds a face <em>family</em>, which is why the matrix reads <code>yes</code> and not <code>best</code> — it does not retire the identity string in slot 3 or its checkable landmark. Exclusions go in <code>--no</code> as instances, never categories, and the positive prompt stays free of the word &quot;no&quot;. Prompt fidelity is <code>part</code> here: a long literal slot list gets averaged, so spend words on slots 2–4 and let the flags carry the look.</li>
+<li>Typical failure and fix — the look is beautiful and the shot is wrong; the frame ignores the size, angle, and lens you stated. Fix: cut the prompt back to the slots that decide geometry, move the look onto <code>--sref</code>, and stop paying for it in words.</li>
+</ul>
+<h4 id="nanobanana-gemini-image-class">NanoBanana / Gemini-image class</h4>
+<ul>
+<li>Surfaces to exploit — instruction editing on an uploaded image, multi-image composition, character reference. The highest-leverage column in the matrix for film work.</li>
+<li>Rules — phrase every edit as hold-plus-change with the holds named (§4); this is the class §6 assumes when it says derive the last frame rather than write it. Aspect is <code>part</code>: the output tends to inherit the input image&#39;s shape, so the delivery ratio is decided in the file you upload, not in a parameter. Seed is <code>varies</code>, so do not run single-word A/B tests here — A/B with reference images instead. Chain at most 2–3 edits from one master.</li>
+<li>Typical failure and fix — it re-generated instead of editing, background objects shifted, and you no longer have a pair. Fix: flip between the two files to catch it, restate the holds as a list of nameable objects rather than &quot;same everything&quot;, and go back to the master instead of editing the edit.</li>
+</ul>
+<h4 id="seedream-即梦-class">Seedream / 即梦 class</h4>
+<ul>
+<li>Surfaces to exploit — 图生图 with a strength dial, 局部重绘, reference images, 负向提示, seed, and stills for the 首尾帧 path on the video side.</li>
+<li>Rules — write the whole prompt in Chinese, craft terms included; the culturally specific nouns in <a class="ref-link" href="/skills/director-beat-edit-kit/files/prompt-lexicon" data-ref-id="资料-12">prompt-lexicon.md</a> are the reason this class beats an English-first model on period-Chinese subject matter, and they only resolve in Chinese. Check which way the strength dial points before trusting a number (§6). Exclusions go in 负向提示 as a comma-separated list; keep 不 and 没有 out of the positive prompt.</li>
+<li>Typical failure and fix — the costume is right and the room came back contemporary. Fix: name three period objects and one period light source as positive facts instead of banning a category — F8 in <a class="ref-link" href="/skills/director-beat-edit-kit/files/failure-modes" data-ref-id="资料-6">failure-modes.md</a>.</li>
+</ul>
+<h2 id="3-keyframe-prompt-anatomy-nine-slots-then-constraints">3. Keyframe prompt anatomy: nine slots, then constraints</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Slot</th>
+<th>What it locks</th>
+<th>Example fragment</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>Shot ID</td>
+<td>Your own traceability; ties the still to the shot list and continuity bible</td>
+<td><code>SC03_SH02.</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>Size, angle, lens</td>
+<td>Perspective and subject scale — the hardest thing to fix later</td>
+<td><code>Medium close-up, 85mm equivalent, eye level, slightly camera-right of his centerline.</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td>Subject identity string</td>
+<td>The face. Verbatim, unchanged, every time (§4)</td>
+<td><code>A 34-year-old Han Chinese man, narrow jaw, deep-set eyes, …</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td>Pose implying action</td>
+<td>Turns a portrait into a frame (§7)</td>
+<td><code>Half-risen from a wooden stool, weight on the front foot, head already turned to the door.</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td>Wardrobe and props</td>
+<td>Continuity&#39;s most common failure after face</td>
+<td><code>Grey padded cotton jacket, top two frogging buttons undone, chipped white enamel mug in his left hand.</code></td>
+</tr>
+<tr>
+<td>6</td>
+<td>Location and era</td>
+<td>Set, materials, period lock</td>
+<td><code>Interior of a 1937 Shanghai lilong ground-floor room, whitewashed plaster, dark wood transom.</code></td>
+</tr>
+<tr>
+<td>7</td>
+<td>Light source and direction</td>
+<td>Named source, its side, its ratio — never a mood word</td>
+<td><code>Single kerosene lamp on the table camera-left, 45° off his nose; 4:1 lit side to shadow side, shadow side clearly darker but still holding detail, fill only from the whitewashed wall camera-right.</code></td>
+</tr>
+<tr>
+<td>8</td>
+<td>Composition rule</td>
+<td>Where he sits in frame and what the frame says</td>
+<td><code>Frame within frame: doorway occupies the right third; negative space above his head.</code></td>
+</tr>
+<tr>
+<td>9</td>
+<td>Texture / medium</td>
+<td>Grain, halation, palette — the &quot;look&quot; layer</td>
+<td><code>35mm still photograph, moderate grain, gentle halation on the lamp, warm ochre against cold grey.</code></td>
+</tr>
+<tr>
+<td>—</td>
+<td>Constraints</td>
+<td>Ratio and exclusions, named as instances</td>
+<td><code>16:9. No rendered text, no watermark, no plastic, no printed logos, no extra people.</code></td>
+</tr>
+</tbody></table>
+<p>Why this order and not another: many models weight early tokens more heavily, and in every model each slot constrains the slots after it. Framing and lens decide how much of the body is visible, which decides how much wardrobe detail matters. Identity must precede pose, because a pose stated first invites the model to build a body and then hang a generic face on it. Pose must precede wardrobe, because clothing renders as drapery over a posture. Light must come after location, because a lamp is only in the room once the room exists. Texture goes last so it modifies everything rather than competing for the subject slot. Constraints go last because in most models they are cleanup, not composition — an exclusion cannot rescue a prompt whose first thirty words already described the wrong shot. And every exclusion names an instance, never a category: &quot;no modern objects&quot; is not resolvable into anything a model can decline to draw, which is the mechanism behind F8 in <a class="ref-link" href="/skills/director-beat-edit-kit/files/failure-modes" data-ref-id="资料-6">failure-modes.md</a>, while &quot;no plastic, no printed logos, no rubber soles, no wristwatch&quot; is a list of things it can.</p>
+<p>Two hard rules for slot 3: no emotion words and no attractiveness words. &quot;Anxious&quot;, &quot;haunted&quot;, &quot;beautiful&quot; in the identity slot change the face geometry from generation to generation. Expression belongs to slot 4, described physically (&quot;jaw set, eyes narrowed slightly, mouth closed&quot;). Shot size, angle, and lens vocabulary for slot 2 is owned by <a class="ref-link" href="/skills/director-beat-edit-kit/files/cinematic-language" data-ref-id="资料-3">cinematic-language.md</a>; the ratio ladder and quality vocabulary for slot 7 by <a class="ref-link" href="/skills/director-beat-edit-kit/files/lighting-and-color" data-ref-id="资料-9">lighting-and-color.md</a> — use its rungs (1:1, 2:1, 4:1, 8:1, 16:1) and follow its rule of always writing the ratio in words as well as in numbers — in practice the worded version survives generation and the bare colon often does not.</p>
+<h2 id="4-character-consistency-playbook-cheapest-first">4. Character consistency playbook, cheapest first</h2>
+<table>
+<thead>
+<tr>
+<th>Rung</th>
+<th>Cost</th>
+<th>Holds</th>
+<th>Use when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Identity string</td>
+<td>free</td>
+<td>face family, build, hair, one landmark</td>
+<td>always, on every prompt, in every tool</td>
+</tr>
+<tr>
+<td>Character sheet</td>
+<td>~4 stills once</td>
+<td>a ground truth to compare against and to feed as reference</td>
+<td>any character in more than 3 shots</td>
+</tr>
+<tr>
+<td>Reference-image binding</td>
+<td>per-generation</td>
+<td>face and often wardrobe</td>
+<td>tool exposes character reference</td>
+</tr>
+<tr>
+<td>Seed lock</td>
+<td>free</td>
+<td>everything, only when nothing else changes</td>
+<td>A/B testing one prompt word</td>
+</tr>
+<tr>
+<td>Instruction editing</td>
+<td>1 generation</td>
+<td>everything except the one named change</td>
+<td>first/last pairs, wardrobe changes, expression changes</td>
+</tr>
+<tr>
+<td>Face inpaint</td>
+<td>1–3 generations</td>
+<td>repairs one bad frame</td>
+<td>a keeper frame with a wrong face</td>
+</tr>
+<tr>
+<td>Cut around it</td>
+<td>free</td>
+<td>nothing — it hides the problem</td>
+<td>the drift is unfixable and the shot is short or wide</td>
+</tr>
+</tbody></table>
+<h3 id="identity-string">Identity string</h3>
+<p>The spec is not here. Length, the fixed physical facts, the single wardrobe anchor, the banned words, and the worked good/bad pair are owned by the identity string contract in <a class="ref-link" href="/skills/director-beat-edit-kit/files/continuity-bible" data-ref-id="资料-4">continuity-bible.md</a> — read them there, store the string in the character record under that file&#39;s <code>CHAR-slug</code> grammar, and version it there. What this file adds is only how the string meets the nine slots:</p>
+<ul>
+<li>Paste it <strong>verbatim</strong> into slot 3, every prompt, every tool. Change one word and you have a new person, so it is never paraphrased and never shortened for a close-up.</li>
+<li>Scope. The full string is face plus one wardrobe anchor. Where wardrobe is carried separately in slot 5, slot 3 takes the face-only opening of that same string, unchanged and in the same order — the opening words, not a fresh clause written for this shot.</li>
+<li>The two hard rules for slot 3 above still bind: no emotion words, no attractiveness words. Expression is physical, and it lives in slot 4.</li>
+<li>Insist on at least one checkable landmark — a scar, a mole, a chipped tooth. It is the only clause that proves drift rather than merely suggesting it, and check 1 of the QC gate in §9 is looking for it.</li>
+</ul>
+<h3 id="character-sheet">Character sheet</h3>
+<p>Generate once, before any shot keyframe:</p>
+<pre><code class="language-text">Character sheet, CHAR-shen. Four views of the same person, evenly spaced left to right: front, three-quarter
+left, full profile left, full body front.
+[IDENTITY STRING, verbatim]
+Neutral expression, relaxed shoulders, arms at sides, no props.
+Wardrobe: [garment list exactly as recorded in the continuity bible].
+Flat even lighting, no shadow direction, no rim light. Plain mid-grey seamless background.
+No lens distortion; each view stands on the same ground line and fills 80% of the canvas height.
+16:9. No text, no labels, no watermark, no extra people.
+</code></pre>
+<p>Use a wide canvas, not a square one: four views side by side on a 1:1 canvas gives each figure a sliver about a quarter of the canvas width, and the face resolution that comes back is too low to crop as a reference. Honest note: many models drift <em>between panels on one canvas</em>. If the four views disagree with each other, generate them as four separate images instead, reusing the same seed and the same reference, and compose the sheet yourself. Then use it three ways: crop the three-quarter head as the reference image for close and medium shots, the full body for wides (a head crop makes the model guess the build), and keep the sheet open as the ground truth for the QC gate. Neutral light and plain background are not aesthetics — they stop the reference from dragging the shot&#39;s lighting and set into the new frame.</p>
+<h3 id="reference-image-binding-seed-lock-instruction-editing">Reference-image binding, seed lock, instruction editing</h3>
+<p>Where a character-reference control exists, feed the sheet crop and start mid-scale on whatever dial the tool exposes, then tune by symptom in one direction only: if the new frame inherits the sheet&#39;s flat frontal light or its neutral pose, lower it one step; if the face reads as a relative rather than the same person, raise it one step. Two steps in each direction is the whole search. Log the value you settle on next to the character record so every later shot uses it. Reference binding constrains the face, not the wardrobe or the era — keep slots 5 and 6 written out.</p>
+<p>Seed lock reproduces an image only when every other input is byte-identical: same model version, same prompt string down to the comma, same sampler and steps and dimensions. Change one word and the seed hands you a different person, which is the opposite of what people expect. So seeds are a tool for isolating one variable (&quot;does adding <em>rain-darkened collar</em> change the composition?&quot;), not a consistency mechanism. Record them anyway — the continuity bible has a field.</p>
+<p>Instruction editing is the highest-leverage control on the matrix. Phrase it as hold-plus-change, and name the holds explicitly:</p>
+<pre><code class="language-text">Keep everything identical: same face, same grey padded jacket, same room, same lamp position, same framing,
+same grain. Change only this: his head is turned 30° toward camera-left and his eyes are open, looking down.
+Do not change the background, the composition, or the lighting.
+</code></pre>
+<p>中文 UI variant of the same template, for 即梦 / Seedream-class tools:</p>
+<pre><code class="language-text">保持完全不变：同一张脸、同一件灰色棉袄、同一个房间、煤油灯位置不变、构图不变、颗粒感不变。
+只改这一处：他的头向左转 30 度，眼睛睁开，视线向下。
+不要改动背景、构图或光线。
+</code></pre>
+<p>Verify it actually edited rather than re-generated: flip between the two images. If a background object shifted, the model re-rendered the world and you do not have a pair. Edit passes commonly accumulate a small crop or scale drift that is invisible in one hop and obvious in four, so chain at most 2–3 edits from one master before regenerating from the master.</p>
+<h3 id="face-inpaint-and-when-to-stop">Face inpaint, and when to stop</h3>
+<p>Face inpaint（局部重绘）is repair, not production. Mask the head with a generous feather, supply the identity string alone plus the light direction, and run at low denoise — roughly 0.25–0.4 where the tool exposes a 0–1 dial, enough to rebuild features without repainting the skull. Two things go wrong: the repaired face is sharper than the rest of the frame (match grain and add the same halation), and the repaired face is lit from the wrong side (restate slot 7 in the inpaint prompt, every time).</p>
+<p>When to accept drift: measure the head, not the shot name. A standing figure runs about seven and a half head-heights, so a head occupying under roughly 10% of frame height means the figure is full-length or wider, and at that size the audience is reading silhouette and wardrobe, not features. Accept the drift there, and accept it on any face on screen under about 1.5 seconds. Inside that — anything from a medium-wide in, where the head is 15% of frame height or more — drift is visible and must be fixed. When it is visible and you cannot fix it, cut around it: restage as an over-the-shoulder, a profile, a silhouette against the practical, a shot from behind, or a hands-and-prop insert that carries the same story beat. See <a class="ref-link" href="/skills/director-beat-edit-kit/files/blocking-and-staging" data-ref-id="资料-2">blocking-and-staging.md</a> for restaging options and <a class="ref-link" href="/skills/director-beat-edit-kit/files/failure-modes" data-ref-id="资料-6">failure-modes.md</a> for the symptom-to-fix table.</p>
+<h2 id="5-location-consistency-playbook">5. Location consistency playbook</h2>
+<ul>
+<li>Location plate（场景底板）. Before any shot with people in it, generate the empty set at the master angle and approve it. No characters, no action. The plate is now the truth for materials, wall color, furniture positions, and light. Every other frame in that location is derived from the plate by editing or img2img, never written from scratch. Store it under the <code>LOC-slug</code> / <code>plate-wide</code> names defined in <a class="ref-link" href="/skills/director-beat-edit-kit/files/continuity-bible" data-ref-id="资料-4">continuity-bible.md</a>.</li>
+<li>Location sheet, three angles. Master (the widest useful view), reverse (roughly 180° opposite, which will show the wall behind camera in the master), and a profile or 90° cross-angle. Generate the reverse and cross-angle <em>from the master plate</em> via instruction editing where the tool allows it, so shared surfaces carry over.</li>
+<li>Light direction in room coordinates, not camera coordinates. This is the technique that makes multi-angle work. Write the source once as a fact about the room — &quot;the single window is on the east wall; mid-morning sun enters hard at 30° elevation&quot; — then translate it per angle instead of restating it. In a master shooting toward the south wall, the east window falls on the camera&#39;s left and shadows run camera-right. In the 180° reverse, now shooting toward the north wall, that same window is on the camera&#39;s right — not its left — and shadows run camera-left; the side flips because the camera turned, the window never moved. Only in the cross-angle from the east side looking west is the source behind camera, giving frontal light with shadows falling away from lens. Writing &quot;key from camera-left&quot; in both the master and its reverse is the single most common multi-angle error: it silently moves the window across the room, the reverse reads as a different room at a different hour, and no video model will reconcile them. Same discipline as screen direction, which is owned by <a class="ref-link" href="/skills/director-beat-edit-kit/files/cinematic-language" data-ref-id="资料-3">cinematic-language.md</a>.</li>
+<li>Adding a character into a plate. Inpaint or instruction-edit them in; do not re-prompt the room. State three things the model routinely drops: the light on them (&quot;lit by the same kerosene lamp camera-left, 4:1 lit side to shadow side, shadow side clearly darker but still holding detail&quot;), the contact (&quot;boots flat on the floorboards, shadow falling to camera-right&quot;), and the occlusion (&quot;he occludes the lower half of the doorway&quot;). Missing contact is why composited figures look pasted.</li>
+<li>Era lock. Carry a matched positive and negative clause per period location, stored with the location record:</li>
+</ul>
+<pre><code class="language-text">Positive: 1937 Shanghai lilong interior — whitewashed plaster, dark stained wood transom, enamel basin,
+kerosene lamp, hand-painted paper calendar.
+Negative: no moulded plastic, no electric light fixtures, no printed logos or modern typography,
+no stainless steel, no aluminium or vinyl frames.
+</code></pre>
+<p>Five items, inside the four-to-six negative budget in <a class="ref-link" href="/skills/director-beat-edit-kit/files/prompt-lexicon" data-ref-id="资料-12">prompt-lexicon.md</a> — a longer list dilutes rather than tightens. An era negative that names <em>materials and manufacturing processes</em> holds up better than one that names objects (&quot;no phones&quot;), because the anachronisms that actually arrive are the ones you did not think to name; a material class catches all of them at once.</p>
+<h2 id="6-first-last-frame-pairs">6. First/last frame pairs</h2>
+<p>The rule: generate the first frame properly, approve it, then <strong>derive</strong> the last frame from the approved file. Use instruction editing where available; otherwise img2img with the same prompt and only slot 4 rewritten, at roughly 0.25–0.4 on a 0–1 denoise dial — enough to move a head or a hand, low enough to leave the room alone. Check which way the dial points before trusting the number: some UIs label it &quot;denoise&quot; (higher means more change) and others label the same control &quot;image strength&quot; or 参考强度 with the sense inverted (higher means less change). Move it on one test frame and see which direction the room drifts.</p>
+<p>Why writing the last frame from scratch usually fails: it starts from different noise, so it re-rolls every variable you did not state — the microstructure of the face, the fold pattern of fabric, the exact placement of background objects, the falloff of the lamp, the grain. The video model then has to invent a transition between two subtly different worlds. It does this in one of three ugly ways: a cross-dissolve, a face that morphs mid-clip, or a background that breathes. A 2% shift in a background object&#39;s position reads on screen as a camera bump.</p>
+<p>Second rule, the pair-scope test: if more than one of {one body part moved, one object moved, one light changed} differs between A and B, you do not have a pair — you have two shots. Split them.</p>
+<p>Worked pair — SC05_SH03, a man on a night bus registers something outside the window.</p>
+<pre><code class="language-text">Frame A (generated fresh, all nine slots):
+SC05_SH03. Medium shot, 50mm equivalent, eye level, from the aisle seat opposite.
+[IDENTITY STRING]. He sits slumped against the window, temple resting on the cold glass, both hands in his
+lap, eyes open and unfocused. Dark wool overcoat, collar up, a folded paper ticket between two fingers.
+Interior of a city bus at night, moulded plastic seatbacks, wet window glass. Sole light is the strip of
+ceiling fluorescent above and slightly behind him, plus intermittent orange sodium streetlight raking in from
+camera-left through the window. Off-center left third, empty seats receding to the right. 35mm photograph,
+heavy shadow, cool cyan against sodium orange. 16:9. No text, no watermark, no extra people.
+
+Frame B (instruction edit of Frame A — never re-prompted):
+Keep everything identical: same face, same overcoat and collar, same ticket, same bus interior, same seat
+positions, same ceiling fluorescent, same window reflections, same grain and color. Change only this: his
+head has lifted 15° off the glass and turned toward the window, and his eyes are focused. Do not change the
+framing, the background, or the lighting.
+</code></pre>
+<p>That pair gives a video model exactly one thing to interpolate — a head lift — which is the amount of change a 3–4 second clip can absorb without inventing anything. Hand the same tool two independently generated frames of the same idea and you will get a morph.</p>
+<h2 id="7-storyboard-panel-rules">7. Storyboard panel rules</h2>
+<p>A panel earns its place only if it does one of five jobs: implies a motion about to begin, shows a motion just completed, delivers a reveal, states a power relationship, or plants a clue. If you cannot name which one, the panel is a portrait and it will animate into a slideshow. Name the job in your shot notes; the video prompt then has something to continue.</p>
+<p>Prompt-side techniques for making a still imply motion — each is a physical fact, not an adjective:</p>
+<table>
+<thead>
+<tr>
+<th>Technique</th>
+<th>Prompt fragment</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Weight shift</td>
+<td><code>weight fully on the back foot, front heel lifted off the floor</code></td>
+</tr>
+<tr>
+<td>Mid-stride</td>
+<td><code>caught mid-stride, rear foot at toe-off, neither foot flat</code></td>
+</tr>
+<tr>
+<td>Garment lag</td>
+<td><code>coat hem swung 20° behind her direction of travel, scarf trailing</code></td>
+</tr>
+<tr>
+<td>Gaze off-frame</td>
+<td><code>looking at something just outside the right edge of frame, head not yet turned</code></td>
+</tr>
+<tr>
+<td>Object in flight</td>
+<td><code>the cup has left her fingers, 10cm above the table, not yet tipped</code></td>
+</tr>
+<tr>
+<td>Unstable contact</td>
+<td><code>the ladder's left foot lifted 3cm off the floor, tilting</code></td>
+</tr>
+<tr>
+<td>Interrupted reach</td>
+<td><code>his hand 5cm from the door handle, fingers already spread</code></td>
+</tr>
+<tr>
+<td>Residue of past motion</td>
+<td><code>the curtain still displaced, the door 15° open and swinging inward</code></td>
+</tr>
+</tbody></table>
+<p>Weak panel prompt: <code>a woman walking down a hotel hallway, cinematic, dramatic lighting</code>. Strong: <code>a woman mid-stride down a hotel hallway, rear foot at toe-off, coat hem swung behind her, gaze fixed on a doorway just outside the right frame edge; sole light from wall sconces every 3m, hard falloff between them</code>. The second one has a next frame implied in it; the first does not.</p>
+<h2 id="8-aspect-ratio-and-framing-parameters">8. Aspect ratio and framing parameters</h2>
+<p>Generate native to the delivery ratio. Models condition on canvas shape: the same words at 9:16 produce a tighter body crop, more headroom compression, and different background scale than at 16:9. A frame composed for 16:9 has its horizon, headroom, and lead room placed for 16:9, and cropping destroys exactly those decisions. Ratio-as-meaning is owned by <a class="ref-link" href="/skills/director-beat-edit-kit/files/cinematic-language" data-ref-id="资料-3">cinematic-language.md</a>; this section is only about the parameter.</p>
+<p>The arithmetic that people get wrong: a 9:16 crop taken from a 16:9 frame keeps only 31.6% of the frame width — call it the central third. Symmetrically, a 16:9 crop from a 9:16 frame keeps 31.6% of the height. In pixels, center-cropping a 1920x1080 still to 9:16 yields 607x1080, which then needs a 1.78x upscale to reach 1080x1920. That upscale lands on the face.</p>
+<p>If you genuinely must deliver two ratios from one generation, do it deliberately: generate at the wider ratio, and put the safe zone in slot 8 of the prompt — <code>subject and their eyeline both inside the central third of the frame width; nothing story-critical outside it</code>. Then check the crop before generating video, not after. The better answer for most projects is two native generations sharing an identity string and a location plate: same character, same set, two compositions, both correctly framed. Also confirm your still resolution meets or exceeds what the target video tool ingests — feeding an upscaled still to a video model reproduces the upscaling artifacts in motion, where they shimmer.</p>
+<h2 id="9-keyframe-qc-gate">9. Keyframe QC gate</h2>
+<p>Run this before spending any video credit on a still. This is the reasoned form, kept here for why each check exists. The form you actually emit to a user about to generate is the tick-box gate in <a class="ref-link" href="/skills/director-beat-edit-kit/files/assets/keyframe-prompt-template" data-ref-id="资料-39">keyframe-prompt-template.md</a>, and clip-level and sequence-level gates are in <a class="ref-link" href="/skills/director-beat-edit-kit/files/assets/qc-checklist" data-ref-id="资料-40">qc-checklist.md</a> — do not re-derive either here, and where the two lists have drifted apart, the tick-box gate is the one that ships.</p>
+<pre><code class="language-markdown">Keyframe QC gate — 12 checks. Any FAIL means regenerate or edit the still, not the video prompt.
+
+1. Identity string appears verbatim, and the character&#39;s unique landmark is visible and correct.
+2. No emotion or attractiveness words in the identity slot; expression is described physically in the pose slot.
+3. Every named garment and prop is present, correct in color, and in the correct state (buttoned, wet, torn).
+4. The light source is named and its direction matches the location plate; shadows fall on the opposite side.
+5. Light quality and ratio match the other approved keyframes in this scene.
+6. Apparent perspective matches the stated focal length (no wide-angle nose on an 85mm close-up).
+7. Eyeline and screen direction agree with the shot list; subject sits inside the delivery-ratio safe zone.
+8. The frame performs one of the five panel jobs — name it: begin / completed / reveal / power / clue.
+9. Anatomy sweep: finger count, pupils and eyelines, and hands in real contact with props, not through them.
+10. Era sweep: no forbidden material, fixture, logo, or text anywhere in frame, including reflections.
+11. Generated native to the delivery aspect ratio, at or above the video tool&#39;s ingest resolution — not cropped.
+12. If this is a first/last pair: flip between the two frames; only the intended element differs.
+</code></pre>
+<p>Failures 4, 6, and 9 are the ones that survive into video and cannot be repaired there. Symptom-to-cause routing for anything that slips through is in <a class="ref-link" href="/skills/director-beat-edit-kit/files/failure-modes" data-ref-id="资料-6">failure-modes.md</a>; retry budgets and versioning in <a class="ref-link" href="/skills/director-beat-edit-kit/files/production-workflow" data-ref-id="资料-11">production-workflow.md</a>.</p>
+<h2 id="10-before-after-keyframe-prompts">10. Before / after keyframe prompts</h2>
+<p>Pair 1 — identity that survives twenty shots.</p>
+<pre><code class="language-text">Before: close-up of a beautiful young woman looking worried in a dark room, cinematic, moody, 8K
+After:  SC02_SH07. Close-up, 85mm equivalent, eye level. A 26-year-old woman, broad cheekbones, round chin,
+        heavy-lidded grey eyes, a small mole below the right eye, dark brown hair pinned back with two
+        loose strands. Brow drawn together, jaw set, mouth closed. Grey wool cardigan, top button missing.
+        Single candle on the table camera-right, 30° below eye level; 8:1 lit side to shadow side, shadow
+        side nearly black with only the edge of the cheek catching light, no bounce card. Negative space
+        camera-left. 35mm photograph, fine grain. 16:9. No rendered text, no watermark.
+</code></pre>
+<p>Changed: the impression (&quot;beautiful&quot;, &quot;worried&quot;) became the face-only opening of an identity recipe, with a checkable landmark — the mole — plus a physically-described expression. The mood adjectives that were re-rolling the face are gone, and the light is a named source at a stated angle, on a rung of the ratio ladder, written in words as well as numbers.</p>
+<p>Pair 2 — a portrait becomes a frame.</p>
+<pre><code class="language-text">Before: a man standing at the top of a staircase looking down, tense atmosphere
+After:  SC04_SH01. Wide shot, 28mm equivalent, low angle from three floors below, camera looking straight
+        up the stairwell. [IDENTITY STRING]. His weight is on the back foot, the front foot already
+        extended over the top tread with the heel raised, right hand still on the newel post but the
+        fingers loosening; head angled down over the rail, past the lens. Sole light is a landing window
+        above him, hard, raking down the well. He is on the upper-right third; the receding spiral of
+        rails fills the frame between him and camera. 16:9. No text, no watermark, no extra people.
+</code></pre>
+<p>Changed: &quot;standing... looking down&quot; is a resting pose with nowhere to go, so the clip holds it and calls that a shot. Weight on the back foot, a lifted heel, and a loosening grip are a descent that has already started; the model has somewhere to go.</p>
+<p>Pair 3 — a last frame that is actually a pair.</p>
+<pre><code class="language-text">Before (written from scratch): the same woman now standing by the window, having got up from the chair,
+        same room, same style, cinematic continuity
+After  (edited from the approved first frame): Keep everything identical: same face, same grey cardigan
+        with the missing button, same room, same candle position and intensity, same framing, same grain.
+        Change only this: her head has turned 25° to camera-right and her chin lifted slightly. Do not
+        change the background, the composition, or the lighting.
+</code></pre>
+<p>Changed: two things at once. The move shrank from &quot;crossed the room and changed pose&quot; (two shots, not a pair) to a single head turn, and the frame is now derived from the approved file instead of re-rolled from noise — so nothing in the background can drift.</p>
+</article>
+</main>
+</body>
+</html>

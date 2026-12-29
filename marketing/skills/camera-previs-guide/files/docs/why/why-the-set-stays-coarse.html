@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Why the set stays coarse and colourless · 运镜与灰模预演指南｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/camera-previs-guide/files/docs/why/why-the-set-stays-coarse" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/camera-previs-guide">← 返回「运镜与灰模预演指南」</a>
+    <a href="/skills/camera-previs-guide#资料-25">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Why the set stays coarse and colourless</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-25" data-ref-lang="en" data-ref-title="Why the set stays coarse and colourless"><p>Seedance copies whatever detail it can see. A detailed grey set comes back as a detailed grey set, so the blockout is a coarse, colourless layout, drawn sheets carry no scenery, and the place, the light and the materials are written in words.</p>
+<p>Clips are in <code>release-media/&lt;ID&gt;/</code> (release download) or <code>gallery/media/&lt;ID&gt;/</code>. Engine files start with <code>engine/</code>.</p>
+<h2 id="what-came-back-when-the-set-had-detail">What came back when the set had detail</h2>
+<p>All of these are the ACT01 jump on the plaza set (<code>release-media/ACT01-BulletTimeOrbit/</code>). Frames of each clip were checked.</p>
+<table>
+<thead>
+<tr>
+<th>What was sent</th>
+<th>File</th>
+<th>What came back</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>12 clay frames, plain</td>
+<td><code>looks/clay-E-sheet12-out.mp4</code></td>
+<td>cone pines and a board-game plaza</td>
+</tr>
+<tr>
+<td>the same frames with shadows and a chequered floor</td>
+<td><code>sketch-cam-sheet.mp4</code></td>
+<td>cone pines, a chequered floor and chequered column bases</td>
+</tr>
+<tr>
+<td>the same frames, prompt calls the sheet &quot;a layout diagram&quot;</td>
+<td><code>sketch-opt-sheet.mp4</code></td>
+<td>still cones (from the run record; frames not re-checked here)</td>
+</tr>
+<tr>
+<td>the set blurred, capsule kept sharp</td>
+<td><code>sketch-blur-sheet.mp4</code></td>
+<td>the cones went away, real cypresses and stone columns came back</td>
+</tr>
+<tr>
+<td>an ink drawing with the trees drawn in</td>
+<td><code>ink-sketch-ink2-act01.mp4</code></td>
+<td>neat cone pines and round topiary: it looked like a game</td>
+</tr>
+<tr>
+<td>an ink drawing with no trees, only the ground, the columns and the block</td>
+<td><code>ink-sketch-ink3-act01.mp4</code></td>
+<td>cypresses, oaks and a real plaza</td>
+</tr>
+</tbody></table>
+<p>The blurred set is the run that explains the rule: the model copies whatever detail it can see in the background, so the less the picture shows, the better the result. Tracking marks and shadows made the leak worse.</p>
+<p>In code, trees, rocks, bushes, lamps and benches are tagged <code>dressing</code> and left out of drawn sheets. Ground, the structures the action uses (columns, the block the person jumps from, shelves) and the pills stay (<code>tools/seedance/drawn_batch.py</code>). The video previs got the same switch, <code>--no-scenery</code>, after object shots leaked: OBJ10 crash zoom came back with a ball-and-bar statue and cone trees, OBJ12 flyby pan with cone trees and a toy ship.</p>
+<h2 id="it-is-not-only-sheets">It is not only sheets</h2>
+<p>A video reference leaks too, when no person fills the frame.</p>
+<ul>
+<li>First capsule roll-out, ACT01 bullet time: the plaza came back as a toy set with cone pines and ball trees. SC08 heist: a guard&#39;s striped capsule showed in the warehouse and a jacket took the capsule&#39;s magenta stripes.</li>
+<li>Explosion walk (FAM02): Seedance copied the smooth lobes of the clay fireball and the clay look of cars and cranes. Three fixes in order: a reference with no debris (<code>--no-scenery</code>), flat coloured blocks for things that must fly or stand (orange block for a dark-green saloon, cyan blocks for oil drums, green blocks for crates, purple block for a pickup) and film light in the prompt (low orange sun, amber dust haze, anamorphic flares, grain). Files: <code>release-media/FAM02-ExplosionWalk/video-t-explosion-nodebris.mp4</code> and <code>video-t-explosion-blocks.mp4</code>. The idea behind the blocks: instead of building car shapes, create placeholders and describe them in the prompt.</li>
+<li>Product films: a grey studio came back grey. Describing every set piece as a real object with colour and material fixed it (<code>release-media/PRD02-RobotArmSnap/result.mp4</code>).</li>
+<li>Statues still come out as odd stand-in shapes (ball head, bar arm) in OBJ03, OBJ08, OBJ10, OBJ14 and ONE01. This was never fixed. A better stand-in model or an approved statue image was not tried.</li>
+</ul>
+<h2 id="the-three-realism-lines">The three realism lines</h2>
+<p>Every prompt carries three lines (<code>engine/cinematic/tools/seedance-realism.py</code>):</p>
+<ol>
+<li><strong>Rebuild the set.</strong> &quot;rebuild every tree, wall, building, column, vehicle and prop as a real, fully detailed object of the same size in the same place... No cone, sphere, plain box or untextured surface appears in the final video.&quot; Added because cone pines and ball trees came back.</li>
+<li><strong>Capsule colours are labels.</strong> &quot;no clothing, skin, prop or surface takes those colours or stripes, and no striped capsule appears at any moment, even far in the background or through a doorway.&quot; Added because the SC08 heist showed a stray capsule and stripes on a jacket.</li>
+<li><strong>Cinematic look.</strong> Large-format digital cinema camera, film grain, shallow depth of field, haze, motivated light. Added because flat overcast light made the explosion look like a 3D game. After the film-light prompt the explosion was a big step up.</li>
+</ol>
+<p>With these lines the ACT01 and SC08 re-tests came back clean. The rule: the output is always a hyper-realistic cinematic render, never the clay environment.</p>
+<h2 id="no-mood-light-in-the-blockout">No mood light in the blockout</h2>
+<p>The 24-environment set is rendered as coarse grey clay with plain white window and lamp shapes. No coloured light, halo, beam or grade (<code>MOOD_LIGHT = false</code> in <code>engine/cinematic/src/templates/locations.ts</code>). Coloured light and thick cut-in shapes made the blockout read as a finished set, and it must read as a blockout. The mood comes from the prompt, and optionally from one mood panel (<a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/why/why-words-beat-a-specific-video" data-ref-id="资料-27"><code>docs/why/why-words-beat-a-specific-video.md</code></a>). Rooms have no ceiling, so overhead, crane and drone moves can see in. Big moves go to open places (plaza, coast, rooftop, street). An orbit walk went to a big parking structure because a 4 m orbit would clip the pink hotel corridor.</p>
+<h2 id="when-your-case-differs">When your case differs</h2>
+<ul>
+<li><strong>You want a stylised or game look.</strong> Then detail in the reference is a feature. All tests here were for photoreal output.</li>
+<li><strong>Statues and other hero objects.</strong> A coarse stand-in did not work. Provide a reference image of the real object. UNPROVEN: an approved statue image was proposed and never tested.</li>
+<li><strong>A scene photo as a cure for leaks.</strong> UNPROVEN. The roll-out prompts dropped the scene photos the first gallery prompts had, and leaks followed, but nobody re-added them as a test. A test: ACT01 with the capsule video, once with and once without a scene photo.</li>
+<li><strong>Your own place.</strong> If the layout of the real place matters (a hospital corridor), a mood panel that shows the same framing helped in 2 of 6 measured shots (<a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/why/why-words-beat-a-specific-video" data-ref-id="资料-27"><code>docs/why/why-words-beat-a-specific-video.md</code></a>).</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

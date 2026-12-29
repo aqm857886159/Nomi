@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Working with an agent: five checks · 运镜与灰模预演指南｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/camera-previs-guide/files/docs/process-lessons" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/camera-previs-guide">← 返回「运镜与灰模预演指南」</a>
+    <a href="/skills/camera-previs-guide#资料-13">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Working with an agent: five checks</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-13" data-ref-lang="en" data-ref-title="Working with an agent: five checks"><p>Most of the mistakes in this pipeline were process mistakes, not engine mistakes. These five checks stopped them. Each says what went wrong, what to do, and how to check. They apply to a person working alone as much as to an agent.</p>
+<hr>
+<h2 id="1-never-spend-or-send-what-was-not-asked">1. Never spend or send what was not asked</h2>
+<p><strong>What happened.</strong> An agent was asked for two chosen 30 second videos in 4K. The draft-upgrade route of the earlier hosted API ignored the 4K field and returned 1080p, so the agent ran two fresh 4K generations instead. A fresh generation is a new take, not the video that had been chosen. Separately, four test drafts were queued when the instruction was only to compare, and a queued job cannot be cancelled.</p>
+<p><strong>Do this.</strong></p>
+<ul>
+<li>Show the exact list of jobs and the cost, then wait for a yes to that exact action.</li>
+<li>A command that was interrupted may already have sent. Check what it queued before you do anything else.</li>
+<li>Re-run exactly the variant named. Do not re-run what passed.</li>
+<li>When the request is for &quot;the exact video&quot;, prove the match first, byte for byte. Do not infer it.</li>
+<li>Send in batches of 4.</li>
+</ul>
+<p><strong>Check.</strong> Write the request out and read it before anything is sent. A fresh generation is a new take, a queued job cannot be cancelled, and cost confirmation is handled by Nomi&#39;s selected provider before spend.</p>
+<h2 id="2-match-files-to-request-ids-by-hash-or-size-never-by-name">2. Match files to request ids by hash or size, never by name</h2>
+<p><strong>What happened.</strong> A retry wrote its result over the first run&#39;s file name, so the draft log showed the retry&#39;s video under the first run&#39;s id. Comparing each row&#39;s file size with the size the service reports for that id checked 136 rows: 132 matched, 2 were wrong and fixed, 2 could not be checked because only the send receipt survived.</p>
+<p><strong>Do this.</strong> Keep the request id in the file name, or keep a receipt next to each file. When a file name could have been reused, compare size, then a hash, against the service download.</p>
+<p><strong>Check.</strong> A match script that reports &quot;matched&quot;, &quot;wrong&quot; and &quot;could not check&quot; separately (<a class="ref-link" href="/skills/camera-previs-guide/files/docs/seedance-notes" data-ref-id="资料-18">seedance-notes.md</a>).</p>
+<h2 id="3-check-the-prompt-before-any-send">3. Check the prompt before any send</h2>
+<p><strong>What happened.</strong> A prompt said &quot;the tea was already on the counter&quot; but never put it in a shot, so the tea first appeared when the man drank. Two prompt edits failed to save and three drafts went out without them. A prompt said &quot;stands very still&quot; and made a statue. A prompt said &quot;on a tripod&quot; and a tripod was drawn.</p>
+<p><strong>Do this.</strong> Run the stack in this order, and fix before you queue:</p>
+<ol>
+<li>A mechanical gate: <code>tools/seedance/qa3.py</code> for lean prompts and <code>tools/seedance/qa4.py</code> for gallery prompts. It refuses a blockout with no camera motion, bans &quot;still&quot; and &quot;motionless&quot;, bans time stamps in the acting, and requires the camera numbers, the protective paragraphs and the dialogue block (<a class="ref-link" href="/skills/camera-previs-guide/files/docs/qa-prompt-and-video" data-ref-id="资料-16">qa-prompt-and-video.md</a>). For a long story also check that all shots are present, the times chain without gaps, and each spoken line appears the right number of times.</li>
+<li>An independent judge that reads the prompt as the model would. Do not grade your own prompt.</li>
+<li>A critic for story and pacing, and an auditor that tracks the first appearance of every prop through the 30 seconds.</li>
+<li>After generation: a framing check against the blockout second by second, a motion check, a transcript of every spoken line, a mouth-opening measure, and frame sheets of what was sent against what came back.</li>
+</ol>
+<p><strong>Check the text that actually went out.</strong> After a send, read the saved payload, not the draft you meant to send. An auditor that started before an edit reads the old prompt, so make it read the file again.</p>
+<h2 id="4-look-at-the-real-frames">4. Look at the real frames</h2>
+<p><strong>What happened.</strong> An old &quot;blocked&quot; note hid a finished result. A gallery folder held videos from before any fix. A render that crashed left the old video in place, and its frames looked like the new ones.</p>
+<p><strong>Do this.</strong></p>
+<ul>
+<li>Show only a render you made after the last change. Add a cache tag to gallery links.</li>
+<li>Pull frames from the finished MP4, not only from stills.</li>
+<li>For any cut, look at the frame before and the frame after. Counting cuts is not the goal; continuity is (<code>tools/seedance/cut_pairs.py</code>).</li>
+<li>For any claim in a script or doc, open the clip, look at six frames, read the run&#39;s own request, and transcribe any speech.</li>
+<li>A check that cannot run counts as a failure, with the reason written down (every script in <code>tools/seedance/</code> exits 1 and says why).</li>
+</ul>
+<h2 id="5-say-plainly-what-you-cannot-check">5. Say plainly what you cannot check</h2>
+<p><strong>What happened.</strong> An agent cannot hear audio and cannot judge lip-sync. It measured what it could: first-word time by silence detection, a transcript, mouth opening from face landmarks (about 0.03 of face height when silent, 0.1 to 0.14 when speaking). Faces in wide shots were too small to measure, and &quot;face too small&quot; was reported rather than a number.</p>
+<p><strong>Do this.</strong> Write &quot;not checked&quot; next to anything you did not check. Ask a person to listen.</p>
+</article>
+</main>
+</body>
+</html>

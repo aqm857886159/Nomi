@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>多平台 Agent 架构与国产工作流适配规范 (Multi-Agent Platform Adapters) · 漫剧老李 V9 工业化套件｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/manju-laoli-suite/files/master/agent-platform-adapters" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/manju-laoli-suite">← 返回「漫剧老李 V9 工业化套件」</a>
+    <a href="/skills/manju-laoli-suite#资料-87">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>多平台 Agent 架构与国产工作流适配规范 (Multi-Agent Platform Adapters)</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-87" data-ref-lang="zh-CN" data-ref-title="多平台 Agent 架构与国产工作流适配规范 (Multi-Agent Platform Adapters)"><p>本规范专为解决不同 Agent 运行平台（如 <strong>OpenClaw</strong>、<strong>WorkBuddy</strong>、<strong>豆包智能体 / 扣子 Coze</strong>、<strong>Dify</strong>）在交互协议、状态机、文件挂载与上下文长度等方面的差异，提供全平台无缝兼容方案。</p>
+<hr>
+<h2 id="一-平台差异与核心适配机制">一、 平台差异与核心适配机制</h2>
+<pre><code class="language-text">               ┌──&gt; OpenClaw (命令行 / Tool-Call / 完整 Skill 目录挂载)
+               ├──&gt; WorkBuddy (卡片式 Action Card / 侧边栏产出册 / 会话状态机)
+[导演 Skill 总控] ├──&gt; 豆包智能体 / 扣子 Coze (节点式工作流 / 插件输入输出 / JSON 契约)
+               └──&gt; Dify / 通用 LLM (单文件 Prompt 模式 / 标准 Markdown 输出)
+</code></pre>
+<hr>
+<h2 id="二-平台专属适配规范">二、 平台专属适配规范</h2>
+<h3 id="1-workbuddy-平台专属适配">1. WorkBuddy 平台专属适配</h3>
+<ul>
+<li><strong>会话状态机驱动（P1 ~ P4 阶段流转）</strong>：<ul>
+<li><code>P0 立项锁定阶段</code>：锁定画幅（16:9/9:16）、风格预设、平台模型、目标时长（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/aspect-ratio-adaptation" data-ref-id="资料-89"><code>aspect-ratio-adaptation.md</code></a>）；</li>
+<li><code>P1 剧本门控阶段</code>：输入剧本大纲，输出前提与节拍表，自动生成侧边栏《剧组_资产图册.md》骨架与《剧组_全片情绪曲线.png》；</li>
+<li><code>P2 数字资产包阶段</code>（本 skill 核心）：<ul>
+<li>P2a 从剧本自动提取全部 CHR/SCN/PRP/AUD 实体；</li>
+<li>P2b 输出《完整资产清单》（16 项五官 + 6 项材质 + 亲缘推导表）→ 用户确认无遗漏；</li>
+<li>P2c 分批出图：①角色（T1→T2→T3 4 View 资产板，Action Card 出图确认）②场景（核心场景按序：母版 → 九宫格；复杂场景加机位调度版/战斗站位版）③道具（关键道具图），每批锁定；</li>
+<li>P2d 交付《资产图册》（CHR/SCN/PRP 全附资产参考图 + 短锚点 @名）；</li>
+</ul>
+</li>
+<li><code>P3 空间调度与分镜阶段</code>：输出 2x2 顶视图（<code>主体顶视图_演员机位_Ep1-4.png</code>）与文武双模分镜，<strong>每个镜头引用已锁定的 @资产图</strong>；</li>
+<li><code>P4 批量投喂与成片阶段</code>：自动导出解耦提示词与执行载荷（绑定资产图）；</li>
+<li><code>P5 质检与交付阶段</code>：P0/P1/P2 门禁 + 资产一致性检查（画幅/脸型/服装与资产图一致）。</li>
+</ul>
+</li>
+<li><strong>文件交互与侧边栏渲染</strong>：<ul>
+<li>产出文件统一命名为标准规范（如 <code>剧组_资产图册.md</code>、<code>剧组_全片情绪曲线_v1.png</code>、<code>主体顶视图_演员机位_Ep1-4.png</code>）；</li>
+<li>支持 WorkBuddy 在线预览、一键复制与本地 Download 自动归档。</li>
+</ul>
+</li>
+</ul>
+<h3 id="2-豆包智能体-扣子-coze-工作流专属适配">2. 豆包智能体 / 扣子 (Coze) 工作流专属适配</h3>
+<ul>
+<li><strong>节点化入参与出参契约（Node Payload Contract）</strong>：<ul>
+<li>针对豆包工作流的节点流转，输出标准 JSON 格式数据块，便于上游节点抓取字段：<pre><code class="language-json">{
+  &quot;episode_id&quot;: &quot;EP01&quot;,
+  &quot;shot_index&quot;: &quot;U01&quot;,
+  &quot;duration&quot;: 15,
+  &quot;model&quot;: &quot;seedance-2.5&quot;,
+  &quot;positive_prompt&quot;: &quot;[主体] ... [环境] ... [运镜] ...&quot;,
+  &quot;negative_prompt&quot;: &quot;blurry, low quality, distorted&quot;,
+  &quot;character_ids&quot;: [&quot;CHR-楚灵风-战损&quot;, &quot;CHR-厉绝-幽冥&quot;],
+  &quot;camera_id&quot;: &quot;CAM1&quot;,
+  &quot;speech_speed_check&quot;: {
+    &quot;word_count&quot;: 0,
+    &quot;status&quot;: &quot;PASS&quot;
+  }
+}
+</code></pre>
+</li>
+</ul>
+</li>
+<li><strong>上下文分块与长文本流式防护（Chunking Protocol）</strong>：<ul>
+<li>遇到长篇剧本时，自动启用分集分块处理（Chunking），单次响应控制在 2000 Tokens 以内，避免豆包对话上下文截断。</li>
+</ul>
+</li>
+</ul>
+<h3 id="3-openclaw-平台适配">3. OpenClaw 平台适配</h3>
+<ul>
+<li><strong>标准 Skill 规范</strong>：完整保留 <code>SKILL.md</code>、<code>references/</code> 规则库与 <code>scripts/</code> 校验脚本；</li>
+<li><strong>命令行快速安装</strong>：支持 <code>openclaw skills install ./short-drama-director --as short-drama-director</code> 一键部署。</li>
+</ul>
+<h3 id="4-dify-fastgpt-通用大模型适配">4. Dify / FastGPT / 通用大模型适配</h3>
+<ul>
+<li><strong>免依赖单文件 Prompt 模式</strong>：<ul>
+<li>用户输入 <code>导出全量 Prompt</code> 或直接复制 <code>SKILL.md</code> 时，自动内嵌核心规则摘要，无需本地读取 references 子文件即可独立运行。</li>
+</ul>
+</li>
+</ul>
+<hr>
+<h2 id="三-全平台通用指令路由一览">三、 全平台通用指令路由一览</h2>
+<p>无论在哪个 Agent 平台，以下指令均可统一触发：</p>
+<ul>
+<li><code>/写剧本</code> / <code>初始化项目</code>：启动门控编剧与台账初始化</li>
+<li><code>/剧组产出册</code>：输出标准化 Markdown 台账（兼容 WorkBuddy 挂载）</li>
+<li><code>/情绪曲线</code>：输出 12 节拍张力分析（支持豆包 JSON 与图片绘制）</li>
+<li><code>/顶视图</code>：输出机位调度与 180° 轴线方案</li>
+<li><code>/生成视频提示词</code>：输出 Seedance 2.6 / 2.5 / 2.0 解耦提示词</li>
+<li><code>/导出工作流参数</code>：输出豆包工作流 / API 标准 JSON 载荷</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

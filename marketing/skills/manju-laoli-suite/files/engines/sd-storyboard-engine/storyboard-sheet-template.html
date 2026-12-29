@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>故事板图（面板链）标准与模板 · ★权威 · 漫剧老李 V9 工业化套件｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/storyboard-sheet-template" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/manju-laoli-suite">← 返回「漫剧老李 V9 工业化套件」</a>
+    <a href="/skills/manju-laoli-suite#资料-73">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>故事板图（面板链）标准与模板 · ★权威</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-73" data-ref-lang="zh-CN" data-ref-title="故事板图（面板链）标准与模板 · ★权威"><blockquote>
+<p>🔗 <strong>流程位置：P3 分镜·图形化环</strong>（在导演稿与文字分镜之后、投喂封装之前）。精编自《灵境AI漫剧制作流 V3.9.0》<code>manju-storyboard-designer</code>，并按本包&quot;出图资产&quot;体系落地。</p>
+</blockquote>
+<hr>
+<h2 id="〇-先划清-本文件管的是-quot-故事板图-quot-不是另外三样东西">〇、先划清：本文件管的是&quot;故事板图&quot;，不是另外三样东西</h2>
+<p>本包此前<strong>有四种容易与&quot;故事板&quot;混淆的产物</strong>，必须先区分，否则一定会做重、做歪：</p>
+<table>
+<thead>
+<tr>
+<th>产物</th>
+<th>是什么</th>
+<th>形态</th>
+<th>归属</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>文字分镜</strong></td>
+<td>逐镜的文字镜头序列（景别/焦段/机位/运镜）</td>
+<td>Markdown 文本</td>
+<td><code>sd-storyboard-engine/SKILL.md</code></td>
+</tr>
+<tr>
+<td><strong>五宫格场景图</strong></td>
+<td><strong>纯场景</strong> 3×3（多机位/多子区域），<strong>画面禁人物</strong></td>
+<td>生图提示词 → 1 张图</td>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/scene-grid-template" data-ref-id="资料-7"><code>sd-asset-engine/references/scene-grid-template.md</code></a></td>
+</tr>
+<tr>
+<td><strong>分镜看板</strong></td>
+<td>md → 单文件离线 <strong>HTML</strong>，双击即开，供人查看</td>
+<td>HTML 文件</td>
+<td><code>short-drama-director/references/storyboard-board-lite.md</code></td>
+</tr>
+<tr>
+<td><strong>15 格动作 PREVIS</strong></td>
+<td><strong>打戏</strong>专用 15 格动作预演</td>
+<td>生图/预演</td>
+<td><code>sd-combat-engine/</code></td>
+</tr>
+<tr>
+<td><strong>★ 故事板图（本文件）</strong></td>
+<td><strong>带人物 + 带动作相位 + 带镜头信息</strong>的多面板图，<strong>每段一张</strong>，作为<strong>视频生成的视觉依据</strong></td>
+<td>生图提示词 → 1 张图（含 N 个面板）</td>
+<td><strong>本文件</strong></td>
+</tr>
+</tbody></table>
+<p><strong>一句话</strong>：九宫格管<strong>场景长相</strong>（无人），故事板管<strong>这场戏怎么演</strong>（有人、有动作相位、有镜头）。</p>
+<blockquote>
+<p>⚠️ <strong>「四宫格」歧义提醒</strong>：用户说「<strong>四宫格故事板</strong>」= <strong>本文件</strong>管辖的 <strong>2×2 四面板故事板图</strong>（<strong>一段</strong>的 4 个动作相位：起始/过程/反应/出口）；说「<strong>四宫格推演 / 剧情分镜格 / 推演宫格</strong>」= <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/plot-deduction-grid" data-ref-id="资料-68"><code>plot-deduction-grid.md</code></a> 管辖的 <strong>2×2 四格剧情推演图</strong>（<strong>一场</strong>戏的 4 个叙事瞬间）。<strong>同名不同物；用户说不清就两件都出。</strong></p>
+</blockquote>
+<hr>
+<h2 id="一-六条硬规则-先记这六条">一、六条硬规则（先记这六条）</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>规则</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>1</strong></td>
+<td><strong>每段一张</strong></td>
+<td>以<strong>段</strong>（投喂的生成单元，≤15 秒或按 D 锁段缝切成的一个单元）为单位，<strong>一段出一张故事板图</strong>。跨段共用同一张＝违反（每段动作相位不同）。</td>
+</tr>
+<tr>
+<td><strong>2</strong></td>
+<td><strong>格数由动作复杂度决定，不机械九宫格</strong></td>
+<td>3 格、5 格、6 格、8 格都可以；<strong>动作复杂就多拆格，文戏静态就少拆格</strong>。<strong>禁止为了版式好看强行凑 9 格</strong>（这是本文件与九宫格的本质区别）。</td>
+</tr>
+<tr>
+<td><strong>3</strong></td>
+<td><strong>面板边界 ≠ 剪辑点</strong></td>
+<td>一个面板 = 一个<strong>动作相位</strong>，不是一个镜头。<strong>面板变多不意味着要切镜</strong>；切不切由导演稿的镜头策略模式决定（见 §七）。</td>
+</tr>
+<tr>
+<td><strong>4</strong></td>
+<td><strong>面板必须能回溯到导演稿</strong></td>
+<td>每格的面板 ID、站位、动作相位，必须能在导演稿（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/blocking-direction" data-ref-id="资料-94"><code>short-drama-director/references/blocking-direction.md</code></a>）与文字分镜里找到对应项；<strong>不允许故事板自行新造动作或镜头</strong>。</td>
+</tr>
+<tr>
+<td><strong>5</strong></td>
+<td><strong>版式与格数下限（★2026-10-22 修正：「下限」已废止，格数改为 = 该段镜数）</strong></td>
+<td><strong>格数 = 该段镜数，不设固定值</strong>：一段有几镜就几格，4/6/9/12 格都正常。<strong>版式是排版结果、不是格数来源</strong>：4 格→<strong>2×2 四宫格</strong>、5 格→单行 5 或 2+3、6 格→<strong>2×3 六宫格</strong>、8 格→2×4、9 格→3×3、12 格→3×4。⛔ 禁止把&quot;文戏 4 格&quot;当作硬性下限去砍镜——下限与镜数冲突时，<strong>永远是格数服从镜数</strong>；确需合并时用 <code>〔镜K+M〕</code> 并在段首写理由。（旧口径「文戏 4 格起 / 打戏 6 格起」废止）</td>
+</tr>
+<tr>
+<td><strong>6</strong></td>
+<td><strong>交付清单必列（禁静默跳过）</strong></td>
+<td>P3 收尾必须逐段在交付清单写「<strong>故事板图：段N ✅ {格数}({版式}) / ⛔豁免（理由）</strong>」；<strong>不列清单又没出、或只写「略/同上/按需」= P3 未完成，禁止进 P4</strong>；用户点名要时<strong>必出、不适用豁免</strong>。</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="二-面板链-一张图里装什么">二、面板链：一张图里装什么</h2>
+<pre><code>【故事板图 · 段{n}】 场景 SCN-{编号} · 模型 {A锁} · 画幅 {B锁} · 面板数 {N}
+  面板 1  [起始]  镜1 · 中景 · 起势    @A（北窗下·朝南·垂手）        ← 见 §四 入口帧
+  面板 2  [过程]  镜1 · 中景 · 拔剑    @A（重心前压·右手上抬）
+  面板 3  [接触]  镜1 · 中近景 · 交击  @A⇄@B（双剑相交·衣摆外翻）
+  面板 4  [顶点]  镜2 · 近景 · 极限    @B（被压至柜台角·后仰）
+  面板 5  [结果]  镜2 · 小全景 · 落定  @B 撞翻酒坛 · 道具瓶碎
+  面板 6  [反应]  镜3 · 全景 · 接收    @C（门口·惊愕后退半步）
+  面板 7  [出口]  镜3 · 中景 · 承接    @A 收剑侧立（左A右B·未越轴）   ← 见 §四 出口帧
+</code></pre>
+<p><strong>每格必带 5 项</strong>（缺项＝该格没做完）：</p>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>面板 ID</strong></td>
+<td><code>段{n}-P{k}</code>，连续编号，不跳号</td>
+</tr>
+<tr>
+<td><strong>动作相位</strong></td>
+<td>见 §三 七态之一</td>
+</tr>
+<tr>
+<td><strong>镜头信息</strong></td>
+<td>景别 + 机位角度（由文字分镜给出，故事板只搬运不新造）</td>
+</tr>
+<tr>
+<td><strong>站位与视线</strong></td>
+<td>人物在本格的坐标 + 朝向 + 视线落点（由导演稿给出）</td>
+</tr>
+<tr>
+<td><strong>资产引用</strong></td>
+<td>用到的人物/场景/道具对应的「图N」编号（<strong>P4 投喂层据此写三族行内锚点 <code>@CHR-</code> / <code>@SCN-</code> / <code>@PRP-</code>——道具与场景并列在【场景资产】栏</strong>；本层是&quot;图N 编号&quot;，投喂层是&quot;<code>@</code> 锚点&quot;，两套并存的换算见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5）</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="三-actionphase-七态-动作拆格的唯一依据">三、action_phase 七态（动作拆格的唯一依据）</h2>
+<table>
+<thead>
+<tr>
+<th>相位</th>
+<th>含义</th>
+<th>拆格建议</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>起始</code> START</td>
+<td>动作开始前的稳定状态（也是本段的<strong>入口帧</strong>）</td>
+<td>必出（1 格）</td>
+</tr>
+<tr>
+<td><code>过程</code> PROCESS</td>
+<td>动作进行中，可见的中间过程</td>
+<td>动作复杂时 1~2 格</td>
+</tr>
+<tr>
+<td><code>接触</code> CONTACT</td>
+<td>动作落到对象/物上（打击、抓握、推开、递交）</td>
+<td><strong>有接触必出</strong></td>
+</tr>
+<tr>
+<td><code>顶点</code> APEX</td>
+<td>最大幅度 / 最强张力的一瞬</td>
+<td><strong>必出</strong>（打戏高潮）</td>
+</tr>
+<tr>
+<td><code>结果</code> RESULT</td>
+<td>受力/位移的结果状态（摔倒、破碎、移位）</td>
+<td>有结果必出</td>
+</tr>
+<tr>
+<td><code>反应</code> REACTION</td>
+<td>受影响对象的可见反应</td>
+<td>有第三方必出</td>
+</tr>
+<tr>
+<td><code>出口</code> EXIT</td>
+<td>段末稳定状态（也是<strong>出口帧</strong>，下段的入口）</td>
+<td>必出（1 格）</td>
+</tr>
+</tbody></table>
+<p><strong>文戏最小集</strong>：<code>起始 → 过程 → 反应 → 出口</code>（4 格）；
+<strong>打戏最小集</strong>：<code>起始 → 过程 → 接触 → 顶点 → 结果 → 出口</code>（6 格起）。</p>
+<hr>
+<h2 id="四-出入口帧继承-跨段不穿帮的关键">四、出入口帧继承（跨段不穿帮的关键）</h2>
+<p><strong>铁律</strong>：<strong>本段的【出口】面板 = 下段的【起始】面板</strong>（画面状态必须一致）。</p>
+<ul>
+<li><strong>入口帧</strong>：本段第 1 格必须<strong>继承上一段的出口</strong>——人物位置、手位、道具状态、光影、轴线、姿态连续；</li>
+<li><strong>出口帧</strong>必须写全六项：<code>人物 / 手位 / 道具状态 / 光影 / 轴线 / 未完成动作</code>；</li>
+<li>段与段是<strong>独立生成的剪辑关系</strong>（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-spatial-ledger" data-ref-id="资料-92"><code>short-drama-director/references/asset-spatial-ledger.md</code></a> §三·6 跨段蒙太奇默认）：<strong>跨段切、同段连</strong>——跨段用蒙太奇直切时，出口帧只需写明两端画面；<strong>同段内</strong>才要求严格走位继承。</li>
+</ul>
+<hr>
+<h2 id="五-两版输出-cleangrid-与-technicalannotated">五、两版输出：CLEAN_GRID 与 TECHNICAL_ANNOTATED</h2>
+<table>
+<thead>
+<tr>
+<th>版本</th>
+<th>用途</th>
+<th>内容</th>
+<th>必出？</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong><code>CLEAN_GRID</code> 干净版</strong></td>
+<td><strong>实际生图用</strong>（这是&quot;标准性的图&quot;）</td>
+<td><strong>无任何文字</strong>：无面板序号、无对白框、无箭头、无技术标签、无水印；纯画面 + 留白分隔</td>
+<td>✅ <strong>必出</strong></td>
+</tr>
+<tr>
+<td><strong><code>TECHNICAL_ANNOTATED</code> 标注版</strong></td>
+<td><strong>给团队看</strong>（沟通用）</td>
+<td>可用<strong>短英文标签</strong>（<code>P3 CONTACT</code>）+ <strong>图外中文批注</strong>（图下留白区写导演说明）；<strong>不依赖模型生成长文字</strong></td>
+<td>可选</td>
+</tr>
+</tbody></table>
+<p><strong>硬规则</strong>：</p>
+<ol>
+<li><strong>干净版严禁文字</strong>——模型生成的&quot;画面内文字&quot;必然糊成伪文字，且会污染参考图；</li>
+<li><strong>标注版不进投喂</strong>——标注版只用于人工沟通，<strong>不得作为视频生成的参考图</strong>；</li>
+<li>两版<strong>共用同一套面板结构</strong>（格数与内容一致），只是标注层有无之别。</li>
+</ol>
+<hr>
+<h2 id="六-出图提示词模板">六、出图提示词模板</h2>
+<h3 id="6-1-cleangrid-干净版-锁死纯白底纯黑线稿-必出">6.1 CLEAN_GRID（干净版 · 锁死纯白底纯黑线稿 · 必出）</h3>
+<blockquote>
+<p><strong>★ 默认画风铁律（纯白底 <code>#FFFFFF</code> 纯黑细线稿 · 实测唯一零干扰）</strong>：实测验证，带泛黄纸纹/灰调阴影的铅笔素描图或全彩写实故事板喂给视频模型时都会污染实拍光影并锁死运镜成 PPT 节奏。因此故事板<strong>严格锁死纯白底 <code>#FFFFFF</code> + 纯黑极细单色线条（零色彩、零灰调马克笔涂抹、零明暗阴影渐变、零泛黄纸纹）</strong>，仅用于人工构图/景别/轴线预演；<strong>喂给视频模型时默认关闭挂载</strong>。支持全档位宫格：<strong>2×2（4格）/ 3×2（6格）/ 4×2（8格）/ 3×3（9格）/ 4×3 或 3×4（12格）</strong>，按该段实际镜数选格。</p>
+</blockquote>
+<pre><code class="language-text">生成一张 16:9 横版的纯黑白单色线稿故事板（pure black ink line art storyboard sheet on solid #FFFFFF pure white background），整张图均匀划分为 {N} 个等大面板，排列方式：{排列方式：4格→2×2四宫格 / 6格→3×2六宫格 / 8格→4×2八宫格 / 9格→3×3九宫格 / 12格→4×3或3×4十二宫格}，面板之间用清晰均匀的极细黑/白框线分隔，无多余黑边、无留白、画面填满。**N 严格等于该段镜数**，不得少画或多画。
+本图为第 {n} 段「{段落标题}」的导演预演素描故事板，角色轮廓、服装剪影与房间布局严格对应资产设定（图{CHR} / 图{SCN} / 图{PROP}）。
+
+面板 1（起始）：{镜头信息，如&quot;中景 · 侧45度平视&quot;}。{场景布局一句话}。〔角色A〕（{坐标·朝向·姿态}）{动作与视线}。
+面板 2（过程）：……
+面板 3（接触）：……
+…
+面板 {N}（出口）：{写全六项：人物/手位/道具状态/光影明暗/轴线/未完成动势}。
+
+纯黑白线稿画风锁定：crisp pure black ink line art on solid #FFFFFF pure white background, uniform fine technical ink lines, flat pure white negative space, NO color, NO grey wash, NO shading, NO hatching, NO sepia/warm paper texture, NO marker tone（纯白底纯黑单色精细线稿，零彩色、零灰阶、零明暗阴影涂抹、零纸张底纹，人物轮廓与发饰特征跨格保持一致，严格守住 {左A右B} 180° 轴线不越轴）。
+禁止：任何彩色上色、泛黄素描纸纹、灰调马克笔/水彩阴影、全彩写实渲染、照片质感或3D皮肤反光；严禁画面内出现任何文字、字幕、对白气泡框、编号数字、红色粗箭头、水印或 Logo；严禁出现未点名的额外人物。
+</code></pre>
+<h3 id="6-2-technicalannotated-标注版-可选">6.2 TECHNICAL_ANNOTATED（标注版 · 可选）</h3>
+<p>在 6.1 基础上追加：</p>
+<pre><code class="language-text">另在每格左上角以极小号短英文标注相位与镜号（如 &quot;P3 CONTACT / SH2&quot;），在图下方留出一条白边，用于后续叠加中文批注。
+</code></pre>
+<blockquote>
+<p>中文批注<strong>在图外</strong>叠加（人工/工具加），<strong>不要求模型生成</strong>。</p>
+</blockquote>
+<h3 id="6-2b-文戏范例-4-格-2-2-四宫格">6.2b 文戏范例（4 格 · <strong>2×2 四宫格</strong>）</h3>
+<blockquote>
+<p>〔P14 · 案例示例已剔除：本节原附成稿示范，已整体移除。格数与排版以 6.1 / 6.2 模板条文为准，不再提供可照抄范本。〕</p>
+</blockquote>
+<h3 id="6-3-范例-打戏段-6-格">6.3 范例（打戏段 · 6 格）</h3>
+<blockquote>
+<p>〔P14 · 案例示例已剔除：本节原附成稿示范，已整体移除。打戏段的面板拆分以 §五 动作相位表与 <code>sd-combat-engine</code> 相位拆分为准。〕</p>
+</blockquote>
+<h2 id="七-面板边界-剪辑点-最容易被误读的一条">七、面板边界 ≠ 剪辑点（最容易被误读的一条）</h2>
+<p><strong>这是必须写进产物说明的一句话</strong>：</p>
+<blockquote>
+<p>故事板的面板表示<strong>动作相位</strong>，<strong>不表示剪辑</strong>。面板变多 ≠ 要多切镜；面板只有 4 格 ≠ 只能 4 镜。</p>
+</blockquote>
+<p>对应关系由导演稿的<strong>镜头策略模式</strong>决定（权威在 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-qc-engine/editing-transition-gate" data-ref-id="资料-36"><code>sd-qc-engine/references/editing-transition-gate.md</code></a> §一）：</p>
+<table>
+<thead>
+<tr>
+<th>镜头策略模式</th>
+<th>故事板的面板边界意味着什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>TRUE_ONE_TAKE</code></td>
+<td>所有面板<strong>同属一个镜头</strong>，面板之间<strong>不得暗示反打/插入/切镜</strong></td>
+</tr>
+<tr>
+<td><code>SIMULATED_ONE_TAKE</code></td>
+<td>只有导演批准的<strong>隐藏缝</strong>位置可以成为面板断点，其余同样不切</td>
+</tr>
+<tr>
+<td><code>CUT_COVERAGE</code></td>
+<td>面板断点<strong>可</strong>对应切点，但切点必须来自导演的 <code>cut_directives</code> / <code>allowed_cut_windows</code></td>
+</tr>
+<tr>
+<td><code>HYBRID</code></td>
+<td>不可切段按长镜头规则，其余按切镜规则</td>
+</tr>
+</tbody></table>
+<p><strong>禁令</strong>：<strong>不得用&quot;多画一格面板&quot;来暗示未获授权的反打、插入或切镜</strong>——故事板是<strong>执行稿</strong>，不是<strong>再创作</strong>。</p>
+<hr>
+<h2 id="八-与投喂层的交接-按故事板生成视频">八、与投喂层的交接：按故事板生成视频</h2>
+<p>故事板图的<strong>用途是驱动 P4 投喂</strong>，交接方式有三条：</p>
+<ol>
+<li><strong>面板 → 镜行</strong>：故事板的每一格，对应投喂稿【时间轴分镜】里的镜行内容（动作相位 + 站位 + 视线），<strong>逐格落进镜行</strong>，<strong>一格都不许漏</strong>（漏格＝该动作相位在成片里不存在）；</li>
+<li><strong>故事板图 → 参考素材</strong>：<code>CLEAN_GRID</code> 故事板图<strong>可作为参考图入册</strong>（登记《资产图册》，编号 <code>图{STB}-{n}</code>），在投喂时按官方语法标注用途；<ul>
+<li>⚠️ <strong>参考图数量红线</strong>：Seedance 2.5 参考素材上限 30 张、2.0 图 ≤9（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>short-drama-director/references/model-adapters.md</code></a> §5）——故事板图<strong>按段入册</strong>，<strong>不是每镜一张</strong>，入册前先算总量；</li>
+<li>⚠️ <strong>2.5 / 2.0 差异</strong>：<code>first_frame</code>/<code>last_frame</code> <strong>仅限 Seedance 2.5</strong>；2.0 参考图<strong>仅用于锁定形象</strong>，不得当首尾帧用；</li>
+</ul>
+</li>
+<li><strong>出口帧 → 跨段接力</strong>：故事板的出口帧，作为 D 锁段缝<strong>画面锁</strong>的依据（末帧截图优先；【接续状态】文字腿 废止）（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/segment-splicing" data-ref-id="资料-123"><code>short-drama-director/references/segment-splicing.md</code></a> §二 §三）。</li>
+</ol>
+<hr>
+<h2 id="九-入库与命名">九、入库与命名</h2>
+<ul>
+<li><strong>编号</strong>：<code>图{STB}-{段号}</code>（如 <code>图STB-4</code>），与角色/场景/道具图<strong>并列进《资产图册》</strong>，另立&quot;故事板图&quot;栏目；</li>
+<li><strong>状态列</strong>：<code>⏳待生成 / ✅已生成 / ❌废图重出</code>；</li>
+<li><strong>重出规则</strong>：面板与导演稿/文字分镜<strong>任何一处矛盾＝废图重出</strong>，不得就地改描述凑合；</li>
+<li><strong>不要求全剧都出</strong>：<strong>跨 2 镜以上的叙事段、打戏段、重场戏必须出</strong>；单镜过场段可只出文字分镜（与场景出图标准同源，见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-spatial-ledger" data-ref-id="资料-92"><code>short-drama-director/references/asset-spatial-ledger.md</code></a> §四 &quot;出图标准&quot;）。</li>
+<li><strong>交付清单必列（禁静默跳过 · 新增）</strong>：P3 收尾逐段写「<strong>故事板图：段N ✅ {格数}({版式}) / ⛔豁免（一句话理由）</strong>」；<strong>不列清单又没出 = P3 未完成，禁止进 P4</strong>（<code>check_package.py</code> ㊺ 域互锁兜底）。</li>
+</ul>
+<hr>
+<h2 id="十-一页速查">十、一页速查</h2>
+<pre><code>每段一张 → 文戏默认 2×2 四宫格（≥4 格）/ 打戏默认 2×3 六宫格（≥6 格）——按动作复杂度加格，不凑九宫格
+  → 每格 5 项：面板ID / 动作相位 / 镜头信息 / 站位+视线 / 资产引用
+  → 七态：起始·过程·接触·顶点·结果·反应·出口
+  → 本段出口帧 = 下段入口帧（六项写全）
+  → 必出 CLEAN_GRID（无文字，供生图）；标注版仅供沟通不入投喂
+  → 面板边界 ≠ 剪辑点（切不切由导演策略模式定）
+  → 逐格落进投喂镜行 + 按段入册（注意参考图数量红线）
+  → P3 交付清单逐段列「✅ {格数}({版式}) / ⛔豁免+理由」（禁静默跳过）
+  → 要「实拍式分镜预演卡」→ 走 §十一 SHOT_TEXT 卡（逐镜线稿 + 走位图头，只给人看不进投喂）
+</code></pre>
+<hr>
+<h2 id="十一-shottext-卡版式-分镜线稿卡-增补">十一、SHOT_TEXT 卡版式（分镜线稿卡 · 增补）</h2>
+<blockquote>
+<p>形态样张：用户提供的实拍式分镜预演卡——<strong>顶部俯视走位平面图（机位+轨迹+图例）+ 下方逐镜卡（线稿画面 + 摄影参数 + 台词逐句 + 摄影调度段）</strong>。
+<strong>定位</strong>：给人看的<strong>预演/沟通件</strong>（导演自查、团队交接、甲方过目），是 §五 CLEAN_GRID（给生图）与 §六·2 标注版（图外批注）之外的<strong>第三种形态</strong>——<strong>不进投喂、不作生图参考图</strong>（线稿画风会污染视频模型的风格参考）。</p>
+</blockquote>
+<h3 id="11-1-三形态分工-防止做混">11.1 三形态分工（防止做混）</h3>
+<table>
+<thead>
+<tr>
+<th>形态</th>
+<th>一格 = 什么</th>
+<th>谁看</th>
+<th>进投喂/入册？</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CLEAN_GRID 故事板图（§五）</td>
+<td>一个<strong>动作相位</strong></td>
+<td>生图模型</td>
+<td>✅ 图可用作参考素材</td>
+</tr>
+<tr>
+<td>标注版（§五）</td>
+<td>动作相位 + 图外批注</td>
+<td>团队</td>
+<td>❌</td>
+</tr>
+<tr>
+<td><strong>★ SHOT_TEXT 卡（本节）</strong></td>
+<td><strong>一整镜</strong>（线稿 + 参数 + 台词 + 调度）</td>
+<td>人（预演）</td>
+<td>❌</td>
+</tr>
+</tbody></table>
+<h3 id="11-2-两个部件">11.2 两个部件</h3>
+<p><strong>部件① 俯视走位平面图（每段一张，置顶）</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>要素</th>
+<th>要求</th>
+<th>数据来源（搬运，禁新造）</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>底图</td>
+<td>该场景的<strong>鸟瞰线稿</strong>（铅笔稿质感，同场景资产 图{SCN} 的空间结构）</td>
+<td>导演稿平面图（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/blocking-direction" data-ref-id="资料-94"><code>blocking-direction.md</code></a>）——<strong>同一坐标系、同一方位称谓、逐字同源</strong></td>
+</tr>
+<tr>
+<td>摄像机位</td>
+<td>按镜号摆位（机位图标 + 镜号），移动镜画轨迹箭头</td>
+<td>文字分镜的机位/运镜列</td>
+</tr>
+<tr>
+<td>角色走位</td>
+<td><strong>逐角色一色</strong>的虚线箭头（起点→终点）</td>
+<td>导演稿走位路径</td>
+</tr>
+<tr>
+<td>图例框</td>
+<td><strong>必须出</strong>：人物名→颜色 / 摄像机 / 摄像机移动 / 角色走位 四类</td>
+<td>—</td>
+</tr>
+</tbody></table>
+<p><strong>部件② 逐镜卡（每镜一张，纵列）</strong>——五要素：</p>
+<ol>
+<li><strong>线稿画面</strong>：该镜<strong>起始构图</strong>的铅笔线稿（人物可留面部细节简化，构图/站位/视线必须与分镜表一致）；</li>
+<li><strong>参数行</strong>：景别 · 角度 · 运镜｜镜头焦段（由 A 锁/导演稿搬运；2.0 无机型绑定则写「等效焦段」）｜<strong>机长</strong>（时码，<strong>逐字取自投喂稿镜行</strong>）；</li>
+<li><strong>台词逐句</strong>：<code>角色名：台词</code>——<strong>从上游剧本搬运，零改动零删减</strong>（台词完整性对照的基线红线）；</li>
+<li><strong>摄影调度段</strong>：谁从哪走到哪、视线落点、动作细节、焦点变化——从导演稿与分镜表搬运；</li>
+<li><strong>卡 ID</strong>：<code>段{n}-S{k}</code>（注意与相位面板 <code>段{n}-P{k}</code> 区分：S=镜，P=相位）。</li>
+</ol>
+<h3 id="11-3-文字怎么进图-工程口径-二选一">11.3 文字怎么进图（工程口径，二选一）</h3>
+<ol>
+<li><strong>主推 · 图模分工</strong>（同 §五「中文批注图外叠加」纪律）：模型只生成<strong>无文字线稿</strong>（部件①底图 + 部件②画面格），参数/台词/调度/图例由<strong>排版工具图外叠加</strong>——零伪文字风险；</li>
+<li><strong>备选 · 整卡直出</strong>：接受模型渲染中文的错字风险（适合快预演，不适合交付）。</li>
+</ol>
+<h3 id="11-4-出图提示词模板-图模分工-主推">11.4 出图提示词模板（图模分工 · 主推）</h3>
+<p><strong>部件① 俯视图</strong>：</p>
+<pre><code class="language-text">生成一张 16:9 横版铅稿线稿俯视图，画的是 {场景名}（与 图{SCN} 空间结构完全一致），铅笔线稿质感、无上色、无渲染、无任何文字。
+图中以小矩形图标标出 {N} 个摄影机位，旁标镜号①~{N}；{移动镜}的机位画黄色虚线箭头表示移动轨迹。
+角色走位：{@A角色名}画{色A}色虚线箭头（从{起点坐标}到{终点坐标}），{@B角色名}画{色B}色虚线箭头（{路径}）。
+禁止：上色、渲染、文字、水印、多余人物。
+</code></pre>
+<blockquote>
+<p>图例框由排版叠加（图模分工）；走位坐标称谓<strong>逐字取自导演稿平面图</strong>。</p>
+</blockquote>
+<p><strong>部件② 逐镜画面格</strong>：</p>
+<pre><code class="language-text">生成一张 16:9 横版铅稿线稿分镜画面，铅笔线稿质感、无上色、无任何文字。
+{景别 · 焦段 · 角度}。{场景一句话，与 图{SCN} 一致}。@A（{坐标·朝向·姿态}）{本镜起始动作}；@B（{位置}）。
+构图要求：{视线落点 / 光位方向（只标明暗素描关系，不上色）}。
+禁止：上色、文字、字幕、水印、未点名人物。
+</code></pre>
+<h3 id="11-5-硬规则">11.5 硬规则</h3>
+<ol>
+<li><strong>搬运不新造</strong>（同 §一规则4）：机位、走位、台词、时码任何一处与导演稿/分镜表/投喂稿矛盾 = 废卡重出；</li>
+<li><strong>不进投喂、不入《资产图册》</strong>：SHOT_TEXT 卡登记在项目主文件的「预演件」栏即可，<strong>不占素材槽</strong>；</li>
+<li><strong>台词零改动</strong>：逐句照抄上游剧本，一个字都不能动；</li>
+<li><strong>时码逐字同源</strong>：机长列 = 投喂稿【时间轴分镜】镜行时码；</li>
+<li><strong>不必全剧都出</strong>：与 §九同口径——跨 2 镜以上叙事段/打戏段/重场戏建议出，单镜过场段可跳过。</li>
+</ol>
+<hr>
+<h2 id="十二-分镜变更后的-故事板重出-纪律-实战回写">十二、分镜变更后的「故事板重出」纪律（★ 实战回写）</h2>
+<blockquote>
+<p><strong>由来</strong>：一集 6 段 24 镜，分镜在四轮返工中改了台词与镜序，故事板<strong>只被人手改了其中一句</strong>就交付了。用户翻完发现：段1 第 3 格还停在「窗外冰封大远景」（分镜早已改成「抬眼望监控屏」），第 6 段第 3 格还写着「双唇抿紧」（那一镜她正在说台词）。用户原话：「你故事版改没改？你故事版里面不是还之前老的东西吗？」</p>
+</blockquote>
+<h3 id="12-1-铁律-分镜动过-故事板整份重出-不许补丁式改字">12.1 铁律：分镜动过，故事板<strong>整份重出</strong>，不许补丁式改字</h3>
+<table>
+<thead>
+<tr>
+<th>上游改动</th>
+<th>故事板必须做什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>只改台词内容（镜头不变）</td>
+<td>改该格「口型状态」，<strong>其余不动</strong></td>
+</tr>
+<tr>
+<td>改镜序 / 换镜 / 增删镜</td>
+<td><strong>整份重出</strong>——相位标号（起始/过程/反应/出口）与镜号绑定，牵一发动全身</td>
+</tr>
+<tr>
+<td>改景别 / 角度 / 运镜</td>
+<td><strong>整份重出</strong>——格头是从分镜搬运的，搬运不许手抄</td>
+</tr>
+<tr>
+<td>改站位 / 视线 / 轴线</td>
+<td>重出，并复核出口帧六项</td>
+</tr>
+</tbody></table>
+<p><strong>禁止</strong>：目检式比对。人眼看不出「大远景 vs 中景·变焦」这种差异，必须跑脚本（12.3）。</p>
+<h3 id="12-2-格序-镜序-本包默认口径">12.2 格序 = 镜序（本包默认口径）</h3>
+<ul>
+<li><strong>1 格 1 镜</strong>：4 镜段 → 4 格，第 N 格必须取第 N 镜的关键帧。<strong>不许按「起始/过程/反应/出口」重新分配镜头</strong>（那会让格与镜错位，出图后无法回查分镜）。</li>
+<li>相位名<strong>并列</strong>写在格头：<code>面板 3（反应 · 镜3）</code>——<strong>相位是标签，镜号是身份</strong>。</li>
+<li>段内镜数与格数不等时（3 镜或 6 镜），按 §一规则5 的下限补齐/拆细，并在格头写明「镜X 的 A/B 两瞬」。</li>
+</ul>
+<h3 id="12-3-逐镜检查-新增-出图前必跑">12.3 逐镜检查（新增 · 出图前必跑）</h3>
+<pre><code class="language-python"># 比对：分镜镜行的「景别 · 视角 · 运镜」 vs 故事板格头，逐条相等
+import io, re
+md = io.open(&quot;&lt;交付稿&gt;.md&quot;, encoding=&quot;utf-8&quot;).read()
+sb = io.open(&quot;&lt;故事板文件&gt;.md&quot;, encoding=&quot;utf-8&quot;).read()
+shots  = [l.split(&quot;]&quot;,1)[1].strip().split(&quot;。&quot;)[0]
+          for l in md.split(&quot;\n&quot;) if l.startswith(&quot;00:&quot;) and &quot;[镜头&quot; in l]
+panels = re.findall(r&quot;面板 \d（[^）]*· 镜\d）：([^。]*)。&quot;, sb)
+assert len(shots) == len(panels), (len(shots), len(panels))
+bad = [(i+1,a,b) for i,(a,b) in enumerate(zip(shots,panels)) if a != b]
+print(&quot;不一致：&quot;, len(bad)); [print(x) for x in bad]
+</code></pre>
+<p><strong>合格线</strong>：<code>不一致 = 0</code>，且 <code>镜数 == 格数</code>。</p>
+<h3 id="12-4-口型纪律-对白密集型项目必加">12.4 口型纪律（对白密集型项目必加）</h3>
+<p>台词密度高的集（≥4 字/秒），故事板必须逐格标注口型状态，否则模型会画一排「安静凝视镜头」的人，用户拿到图分不清谁在说话。</p>
+<table>
+<thead>
+<tr>
+<th>该格情况</th>
+<th>格内必须写</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>这一镜有人开口说话</td>
+<td><code>嘴唇张着在说话</code>（画外对白则写 <code>嘴唇闭合</code>）</td>
+</tr>
+<tr>
+<td>这一镜无人说话</td>
+<td><code>嘴唇闭合</code></td>
+</tr>
+<tr>
+<td>该格是空镜/纯物特写</td>
+<td><code>本面板为纯…特写，画面内无人物</code></td>
+</tr>
+</tbody></table>
+<blockquote>
+<p><strong>图内仍零文字</strong>：口型状态是<strong>提示词侧</strong>的说明，不是要渲染到图上的标签。图上依旧不出现任何文字。</p>
+</blockquote>
+<h3 id="12-5-与主稿交付清单的联动">12.5 与主稿交付清单的联动</h3>
+<p>主稿 <code>## P3 图形化交付清单</code> 的「四格覆盖」列，须与故事板<strong>同步改写为「镜N 内容」的格式</strong>（例：<code>镜1 门板被砸凹（空镜）/ 镜2 后拉进客厅…</code>）。该表是人工目检的唯一入口——表错了，后面所有核对都是错的。</p>
+</article>
+</main>
+</body>
+</html>

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Director Agent｜完整生产分镜编译器 · Open Film 22 项影视技能｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/open-film-skills/files/story-and-directing/director-agent/production-storyboard-compiler" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/open-film-skills">← 返回「Open Film 22 项影视技能」</a>
+    <a href="/skills/open-film-skills#资料-165">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Director Agent｜完整生产分镜编译器</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-165" data-ref-lang="zh-CN" data-ref-title="Director Agent｜完整生产分镜编译器"><h2 id="进入条件">进入条件</h2>
+<p>这是明确分镜或提示词请求的自包含兜底，不是每次导演任务的必经步骤。用户要求分镜设计、完整分镜或 shot list 时，先复用已有可用 <code>DIRECTOR_PLAN</code>，只解决影响交付的缺失决定；有匹配分镜入口时交接给它，用户明确要求本 Skill 独立交付或没有可用分镜入口时按本文件完成。已有获批的 <code>DIRECTOR_PLAN</code> 不得重新解释、重建或覆盖。</p>
+<p>分镜阶段交付人读镜头设计；提示词阶段仅在用户明确要求视频提示词或已授权流程进入视频生成时启用。导演分析、创意思路或纯剧本请求不得被扩展成分镜、提示词或媒体执行；平台和密钥不构成这些文本交付的前置条件。创意候选保持独立，只有用户明确采用的部分才进入主分镜或主提示词，采纳本身不授权生图或视频生成。</p>
+<h2 id="输入锁">输入锁</h2>
+<ul>
+<li>完整剧本事实、逐字台词和用户锁定项；</li>
+<li><code>DIRECTOR_PLAN</code> 中的观众终点、人物压力、视觉概念、表演、声音、剪辑和时间决定；</li>
+<li>人物、场景、道具和光源状态；</li>
+<li>总时长、画幅、帧率、平台已知限制；</li>
+<li>入场和离场世界状态。</li>
+</ul>
+<h2 id="五列分镜">五列分镜</h2>
+<p>默认逐镜输出五列：<code>时间｜景别/机位｜摄影机｜画面与动作｜台词/声音</code>。用户已锁定的合法表格格式优先，不为统一列名重排其镜头或遗漏内容。</p>
+<p>每个镜头写清观看职责、起止状态、具体摄影、人物动作及必要的道具、声音和前后衔接。运动起点、触发、路径、速度和终点只在有摄影机运动时展开，固定镜头不强填运动字段。时间轴无重叠、无缺口，总和精确等于点名时长；用户锁定的合理等长安排保持。</p>
+<h2 id="世界投影">世界投影</h2>
+<p>直接承接场景合同可选 <code>visual_design</code>、<code>spatial_contract</code>、<code>environment_baseline</code>、<code>filming_conditions</code>，旧合同缺字段仍可读。保留视觉落点、颜色在物件/光区/背景的分工、主光世界位置、白平衡意图及最终冷暖、材质响应与可走路径。已选摄影的来源 ID 只留内部；编译读取底稿而非重新搜索运镜，类型参数也不覆盖已选路径。摄影写实与VFX实现分开，未采用的非物理效果不进入主方案，已采用效果不被写实条件误删。</p>
+<p>固定世界坐标、人物站位、朝向、视线、场景锚点、道具位置和光源方向；每次换机位重新计算屏幕左右、纵深、遮挡和出入画。不得为了画面标签移动世界实体。</p>
+<h2 id="六模块提示词-仅提示词-视频生成阶段">六模块提示词（仅提示词/视频生成阶段）</h2>
+<p>分镜设计或分镜列表请求不显示此模板。转成提示词时保持已确定的镜头顺序、时长、摄影与动作；只编译表达，不重新导演。</p>
+<ol>
+<li>生成任务；</li>
+<li>主要主体；</li>
+<li>场景状态；</li>
+<li>情绪目标；</li>
+<li>视觉风格；</li>
+<li>分段脚本。</li>
+</ol>
+<p>六模块按适用性在内部核对：时长画幅、主体场景、动作事件、摄影机、光影色彩、材质物理、情绪关系、尾帧、声音台词、负向约束十类信息。不适用的信息不输出空项，不为凑数增加负向清单或新戏；不得新增七至十章或打印数字10映射。</p>
+<p>用户点名一个总时长时，先交一条覆盖该时长的完整母提示词，六模块只出现一次。内部切镜不自动变成多条提示词；只有用户要求逐镜交付或已核实平台限制时，才在母提示词后补充必要生产单元。用户可见正文使用人物、地点和道具的自然名称，内部资产编号、合同ID、路径与审核记录不进入提示词。</p>
+<p>分段脚本每个时间段的标题直接显示景别/焦段、机位方位/高度/俯仰、摄影机路径与朝向、速度、焦点/遮挡接力及动作落点。具体摄影方案来自已完成的导演和镜头设计，不在编译时把复合路径压成“缓推”“跟随”，也不替固定镜头新增运动。只读最终提示词反向还原动作、摄影机与尾态，对照已选方案，发现丢失先修正文。</p>
+<h2 id="表演-台词和声音">表演、台词和声音</h2>
+<ul>
+<li>动作用可见起点、过程、受力、结果和反应表达；</li>
+<li>台词逐字保留，按语速、停顿、动作和呼吸校验；在分段提示词中每段单列“台词：说话人／现场对白、内心音或旁白等发声方式｜起点秒数—落点秒数｜原句｜表达情绪与语气”，写清情绪如何落在音量、语速、停顿、气息或重音上；画面动作描述不夹入可被误读为台词的引语，无台词写“台词：无”；</li>
+<li>每个时间段只写该段当前画面、必要状态与新发生动作。连续性承接前段的结果、站位、道具与情绪，不复述已完成事件；一条母提示词中的跨镜对白在起句段完整写一次，标总起止，后段只注明承接至何时，不再复制原句；独立生成单元才按进度分配实际发出的字句，不能从头重说；</li>
+<li>内心音／旁白不驱动画内人物开口；直接修正与发声方式冲突的画面句，不用末尾“不对口型”抵消前面的张嘴动作。已定两条声音重叠时分别标时间与主辅，只有现场对白驱动口型；只参考音色时不照搬参考情绪。介绍性叙述自然表达，不擅自拔高为高潮；</li>
+<li>环境音和动作音有物理来源；</li>
+<li>音乐、对白或环境声可以跨切接力，但必须写进入和退出；</li>
+<li>默认不让生成模型制作字幕或乱码文字。</li>
+</ul>
+<h2 id="十二项质量门">十二项质量门</h2>
+<p>编译前记录适用 <code>critical_retention</code>，编译后只读最终母稿反向重建视觉落点、光色区域、地标、复合路径转向、焦点/遮挡接力、环境持续与终态，再与底稿比较。共用视觉写一次，逐段画面须有相应可见结果；标题齐全或关键词出现不证明保真。指定模型才依据该版本官方资料分层适配执行文本并记录来源/日期，母稿保持完整；有效图像参考承担的外观不重复挤掉动作，负向按模型支持转换为适用要求。</p>
+<ol>
+<li>剧本事实、台词和顺序守恒；</li>
+<li>镜头职责和切点成立；</li>
+<li>调度、表演和摄影共同表达戏剧变化；</li>
+<li>景别、机位、焦段、焦点和运动具体；</li>
+<li>总时长与逐镜时间完全闭合；</li>
+<li>台词时间可执行；</li>
+<li>空间、轴线、视线、遮挡和出入画一致；</li>
+<li>人物身份、位置、姿态和关系连续；</li>
+<li>道具持有人、朝向和状态可追溯；</li>
+<li>光源、阴影、色温和曝光有依据；</li>
+<li>声音来源和跨切关系成立；</li>
+<li>交付媒介符合请求：分镜阶段完成镜头设计；提示词阶段才检查六模块、必要十类信息、台词独立时间与表达情绪、分段事件不重演及场景专项负向。</li>
+</ol>
+<p>失败时回到最早责任层修复。表格完整不能代替镜头成立，文字通过不能冒充生成成片或用户审美接受。</p>
+<h2 id="交付">交付</h2>
+<ul>
+<li>分镜阶段：交付五列人读分镜，包含必要的表演、情绪、声音、时间与连续性交接；用户已有格式时沿用其格式。</li>
+<li>提示词/视频生成阶段：交一条覆盖点名总时长的六模块母提示词，分段内画面与台词分开；只有用户要求或已核实限制才追加自足生产单元。</li>
+<li>明确两者都要：先给分镜、再给提示词，保持同一镜头方案。</li>
+<li><code>DIRECTOR_PLAN</code>、世界状态账本与质量门检查默认内部完成；用户要求导演方案、审计或确有未决问题时才显示对应内容。</li>
+<li>不向用户附送6/6、10/10等格式回执，不把格式计数当镜头设计完成。</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

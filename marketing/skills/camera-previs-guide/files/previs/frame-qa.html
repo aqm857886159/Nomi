@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Frame QA: check every still before any film render · 运镜与灰模预演指南｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/camera-previs-guide/files/previs/frame-qa" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/camera-previs-guide">← 返回「运镜与灰模预演指南」</a>
+    <a href="/skills/camera-previs-guide#资料-28">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Frame QA: check every still before any film render</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-28" data-ref-lang="en" data-ref-title="Frame QA: check every still before any film render"><p>There are two passes. The measured pass runs on numbers from the scene without rendering. The eye pass runs on the rendered stills. A frame that fails either pass is fixed in the shot and taken again. A full render starts only when every planned still passes.</p>
+<h2 id="measured-pass-no-render-from-the-scene-and-camera">Measured pass (no render, from the scene and camera)</h2>
+<p>Project each subject&#39;s head, feet and key points through the shot camera at the in, middle and out time of every shot. In engine/cinematic, <code>tools/frame-check.ts</code> already projects subjects and finds what blocks them. Extend it with the checks below rather than eyeballing.</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Pass when</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>On screen</td>
+<td>the point of interest is inside the 90% action-safe area</td>
+<td>broadcast safe areas</td>
+</tr>
+<tr>
+<td>Not blocked</td>
+<td>no mesh between the lens and the subject&#39;s head, except a deliberate OTS shoulder</td>
+<td>frame-check raycast</td>
+</tr>
+<tr>
+<td>Headroom</td>
+<td>on MS to CU, the eyes or head-centre sit within ±5% of frame height of the upper-third line</td>
+<td>rulebook §1</td>
+</tr>
+<tr>
+<td>No joint crop</td>
+<td>the frame edge does not fall within 4% of frame height of a neck, elbow, wrist, waist, knee or ankle</td>
+<td>rulebook §1</td>
+</tr>
+<tr>
+<td>Shot size matches the plan</td>
+<td>the subject&#39;s height share is in band: EWS under 10%, WS 40–70%, FS 75–90%, MS (waist) about 1.7× FS scale, CU (head and shoulders)</td>
+<td>rulebook table</td>
+</tr>
+<tr>
+<td>Lead room</td>
+<td>the subject sits on the third opposite its facing, unless the shot is flagged short-sided</td>
+<td>rulebook §1</td>
+</tr>
+<tr>
+<td>OTS shoulder</td>
+<td>the foreground shoulder covers 20–33% of frame width, and the far subject&#39;s head is not covered</td>
+<td>rulebook §1</td>
+</tr>
+<tr>
+<td>Reverse match</td>
+<td>paired reverse singles match lens, distance and angle off the line, with head sizes within 10%</td>
+<td>rulebook §2</td>
+</tr>
+<tr>
+<td>Camera distance on faces</td>
+<td>at least 1.5 m from a head for any CU or MCU</td>
+<td>rulebook §2</td>
+</tr>
+<tr>
+<td>Axis</td>
+<td>consecutive cameras in a scene sit on the same side of the line between the engaged pair (cross-product sign), unless flagged</td>
+<td>rulebook §4</td>
+</tr>
+<tr>
+<td>30° rule</td>
+<td>consecutive shots of the same subject differ by at least 30° in angle, or by two named sizes</td>
+<td>rulebook §4</td>
+</tr>
+<tr>
+<td>Pan speed</td>
+<td>pan or tilt rate stays at or under the frame width ÷ 7 per second (35 mm at about 5.6°/s), except a flagged whip</td>
+<td>rulebook §3</td>
+</tr>
+<tr>
+<td>One axis</td>
+<td>one primary move axis per shot, any second axis at 10–30% of it</td>
+<td>rulebook §3</td>
+</tr>
+<tr>
+<td>Hold</td>
+<td>each move starts and ends on a composed frame held 0.5–1 s</td>
+<td>rulebook §3</td>
+</tr>
+<tr>
+<td>Shot length</td>
+<td>at or above the readability floor: CU 12–18 frames, MS action 18–24, WS 36–48 at 24 fps</td>
+<td>rulebook §4</td>
+</tr>
+</tbody></table>
+<h2 id="eye-pass-on-the-rendered-stills">Eye pass (on the rendered stills)</h2>
+<p>Lay out a contact sheet of one still per shot in story order, then a second sheet with in, middle and out per shot. Look at each frame and answer:</p>
+<ol>
+<li><strong>Where does the eye land first?</strong> If it isn&#39;t the subject of the beat, the frame fails.</li>
+<li><strong>Can the action be read with the sound off?</strong> An action shot from behind, an insert that is only shapes, or a frame that is mostly empty fails.</li>
+<li><strong>Is it clay?</strong> The environment is grey or off-white with no saturated colour. Each subject has at most one muted tint. Emissive light is white or near white.</li>
+<li><strong>Is anything brighter or bigger than the subject?</strong> Bloom, flare, rocks and clouds all stay below the subject.</li>
+<li><strong>Is the background simple behind the head?</strong> It needs one clean shape behind a face, not a blob field.</li>
+<li><strong>Does the sequence go wide, then close, then wide?</strong> Read the one-per-shot sheet left to right. Scene openings are wide, the turn is the closest, and the release is wide and still.</li>
+<li><strong>Does the HUD or slate cover the picture?</strong> All burned-in data goes in the letterbox bars.</li>
+<li><strong>Does each frame have one moving layer?</strong> Since figures don&#39;t act, dust, wind, smoke or light movement carries life. Check this on the middle frames of held shots.</li>
+</ol>
+<h2 id="render-order">Render order</h2>
+<ol>
+<li>One look still: the hero in the main set, a medium shot. The user approves the look here.</li>
+<li>A frame-check table for every shot (in, middle, out). Fix every fail.</li>
+<li>Stills of every shot (in, middle, out) and the two contact sheets. Run the eye pass and fix.</li>
+<li>Show the user the one-per-shot sheet. This is the approval point.</li>
+<li>Draft film at 24 fps, half resolution, for timing. Check pacing and cuts.</li>
+<li>Final film at full resolution. Check with ffprobe, sample frames, and confirm no frozen frames at the joins.</li>
+</ol>
+</article>
+</main>
+</body>
+</html>

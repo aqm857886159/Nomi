@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Screenplay Writing Core · Open Film 22 项影视技能｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/open-film-skills/files/story-and-directing/director-agent/screenplay-writing-core" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/open-film-skills">← 返回「Open Film 22 项影视技能」</a>
+    <a href="/skills/open-film-skills#资料-171">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Screenplay Writing Core</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-171" data-ref-lang="en" data-ref-title="Screenplay Writing Core"><p>Use this as the primary, self-contained writing contract for screenplay creation, revision, diagnosis, scene repair, and dialogue work. The state engine is a later verification tool, not the source of the story.</p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li>Required Knowledge Loading</li>
+<li>Tell The Whole Story In Plain Language</li>
+<li>Make Character Behavior Inevitable, Not Convenient</li>
+<li>Build Scenes From Action And Consequence</li>
+<li>Write Dialogue As Behavior</li>
+<li>Remove Generated Neatness</li>
+<li>Compile For AI Only After The Story Passes</li>
+<li>Calibrate, Verify, Then Deliver</li>
+</ul>
+<h2 id="required-knowledge-loading">Required Knowledge Loading</h2>
+<p>All runtime writing rules are defined in this file and the local references named by <a class="ref-link ref-code-link" href="/skills/open-film-skills/files/story-and-directing/director-agent/local-knowledge-map" data-ref-id="资料-164"><code>local-knowledge-map.md</code></a>.</p>
+<p>Read the current files themselves; seeing these paths is not enough.</p>
+<ul>
+<li>New original screenplay from a blank brief, concept, or theme: use this file&#39;s premise, causal action, character, dialogue, emotional behavior, and anti-AI sections.</li>
+<li>Complete multi-scene original screenplay or complete rewrite: additionally apply the full conflict, theme, character-arc, antagonist, pressure-chain, opening/payoff, turn/climax, scene-deletion, and scene-entry/exit checks in this file. Do not reduce the full profile to a sample.</li>
+<li>Story seed or outline repair: use the core premise and diagnosis questions first, then add only the character, conflict, theme, or structure checks required by the problem.</li>
+<li>Single-scene, character, or dialogue repair: use the exact matching sections here; dialogue work always includes purpose and subtext, generated or over-polished text includes the anti-AI pass, and action/emotion work includes externalized behavior and restraint.</li>
+<li>Serious, complete, full, or explicitly excellent screenplay work: also read <a class="ref-link ref-code-link" href="/skills/open-film-skills/files/story-and-directing/director-agent/screenplay-exemplar-benchmarks" data-ref-id="资料-169"><code>screenplay-exemplar-benchmarks.md</code></a> and complete its internal mechanism-calibration receipt.</li>
+<li>AI-video, AI-comic, or prompt-ready screenplay work: complete the readable story and state verification first, then read <a class="ref-link ref-code-link" href="/skills/open-film-skills/files/story-and-directing/director-agent/screenplay-ai-execution-compiler" data-ref-id="资料-167"><code>screenplay-ai-execution-compiler.md</code></a>. Its subject-binding and action-chain rules belong to the execution layer, not automatically to the human-readable master.</li>
+</ul>
+<p>Do not claim that a local writing module was used unless its actual section was applied in the current task.</p>
+<h2 id="1-tell-the-whole-story-in-plain-language">1. Tell The Whole Story In Plain Language</h2>
+<p>Before scene headings or polished dialogue, state internally:</p>
+<pre><code class="language-text">who wants what
++ why action is required now
++ who or what blocks it
++ what the character does first
++ what that action causes
++ how the character changes approach
++ what final choice is made
++ what it costs
+</code></pre>
+<p>Write it as a short causal account a normal reader could retell. If it becomes a list of themes, objects, rules, or moods, the story is not ready.</p>
+<p>Before continuing, run an opening-comprehension gate on roughly the first 30--60 seconds or first 200--300 Chinese characters. A fresh reader should be able to identify the current place, whose immediate problem they are following, what that person is trying to do now, and the first resistance. Do not stack several unexplained names, roles, props, rules, and visual details before this anchor is clear. Mystery may withhold the answer; it may not withhold the basic situation the audience is meant to follow.</p>
+<p>Hard gates:</p>
+<ul>
+<li>The protagonist&#39;s actions must cause or materially change the main events.</li>
+<li>The ending must result from prior actions and choices, not from a late fact, phone call, arrival, confession, or convenient object.</li>
+<li>The cost must be concrete. Embarrassment, danger, money, trust, status, work, love, freedom, or bodily risk must actually be put at stake; vague discomfort is not enough.</li>
+<li>Before locking a dilemma, test the obvious social and institutional routes as well as physical ones: ask, disclose, call, negotiate, substitute, delay, cancel, report, leave, or accept a smaller loss. If a reasonable person would try one, the story must show the attempt changing the situation or establish from current evidence why it is unavailable. A printed rule, deadline, or character saying <code>only A or B</code> is not proof.</li>
+<li>Re-run the alternative test whenever new evidence, a repair, an arrival, or a changed physical condition reopens the option set. An alternative ruled out earlier may become available later; the climax cannot keep using an expired blocker.</li>
+<li>If a normal reader cannot say what happened and why, do not outline scenes yet.</li>
+</ul>
+<h2 id="2-make-character-behavior-inevitable-not-convenient">2. Make Character Behavior Inevitable, Not Convenient</h2>
+<p>For every major action, answer internally:</p>
+<pre><code class="language-text">what the character knows now
+what they want now
+what they fear or protect
+what action they choose
+why this action makes sense to them
+what obvious safer, cheaper, or easier alternative exists
+why they do not take that alternative
+what consequence their action creates
+</code></pre>
+<p>The obvious-alternative test is mandatory. If an available simple action would solve the problem and the text gives no reason to reject it, the chosen action is author convenience. Change the conditions or change the action.</p>
+<p>Give important characters at least one pressure-revealing protection behavior when appropriate: denial, deflection, concealment, repetition, a small mistake, saving face, or swallowing words. Do not turn this into a mandatory gimmick in every scene.</p>
+<p>Every consequential supporting character also needs an independent want, risk, or cost that can pull them away from their apparent dramatic function. If replacing the person with a rule, warning, deadline, or conscience speech leaves the story essentially unchanged, the character is still a plot device. Let new evidence change at least one supporting character&#39;s judgment or chosen action, and allow that person to make a credible mistake or self-protective compromise.</p>
+<h2 id="3-build-scenes-from-action-and-consequence">3. Build Scenes From Action And Consequence</h2>
+<p>Each scene must be understandable without the author&#39;s explanation:</p>
+<pre><code class="language-text">entry situation
+-&gt; someone wants an immediate result
+-&gt; they act on another person or the physical world
+-&gt; resistance changes the situation
+-&gt; the character adapts or refuses
+-&gt; the scene ends with a new fact, relationship, choice, cost, or physical condition
+-&gt; that change creates the next scene
+</code></pre>
+<p>Do not begin with dialogue written to explain the premise. First know what the people are physically doing, stopping, hiding, taking, returning, refusing, damaging, repairing, or leaving.</p>
+<h2 id="4-write-dialogue-as-behavior">4. Write Dialogue As Behavior</h2>
+<p>Apply the dialogue-purpose and subtext rules in this section before polishing lines.</p>
+<ul>
+<li>Give each speaker a concrete purpose: obtain, conceal, test, attack, delay, bargain, save face, force a choice, or end contact.</li>
+<li>Let the surface line differ from the hidden purpose when the character has something to protect.</li>
+<li>Permit interruption, repetition, correction, misunderstanding, silence, topic shift, incomplete sentences, and non-answers when they are motivated and affect the listener.</li>
+<li>Do not make every sentence deliver new plot information.</li>
+<li>Hide speaker labels. If the voices become interchangeable, rewrite from what each person notices, fears, protects, and is willing to do.</li>
+<li>Clear dialogue means the audience understands the conflict and changing choices. It does not mean every character speaks completely or explains their motive.</li>
+</ul>
+<p>Run an ordinary-speech pass before delivery:</p>
+<ul>
+<li>For each consequential reply, first ask what the person actually heard and what they would naturally say or do next in this relationship. Do not let the line answer the writer&#39;s outline instead of the previous person.</li>
+<li>Prefer one immediate social move per line. Split or roughen a sentence that conveniently contains the conclusion, missing background, motive, and justification together.</li>
+<li>A valid tactic or listener effect does not by itself make the wording natural. If a simpler everyday paraphrase preserves the action while the polished line mainly packages a setup, clue, or payoff, rewrite the line.</li>
+<li>Read the exchange aloud or paraphrase it in everyday speech. If every line is unusually concise, quotable, logically complete, and perfectly timed, rewrite from the speaker&#39;s habit, embarrassment, status, impatience, or need to protect themselves. Do not manufacture stutters or filler as decoration.</li>
+</ul>
+<h2 id="5-remove-generated-neatness">5. Remove Generated Neatness</h2>
+<p>Apply the anti-AI diagnosis and rewrite procedure in this section.</p>
+<p>Reject drafts where:</p>
+<ul>
+<li>characters summarize the theme;</li>
+<li>motives are fully explained instead of exposed by behavior;</li>
+<li>every reply is equally concise, intelligent, and symmetrical;</li>
+<li>every prop exists only to be paid off;</li>
+<li>the world has no ordinary friction, delay, mistake, or irrelevant human behavior;</li>
+<li>the ending closes every object and line so neatly that the writer&#39;s mechanism is more visible than the people.</li>
+</ul>
+<p>Life friction must arise naturally from the setting and people. Do not add random clutter merely to satisfy a checklist.</p>
+<h2 id="6-compile-for-ai-only-after-the-story-passes">6. Compile For AI Only After The Story Passes</h2>
+<p>When the user explicitly requests an AI-executable screenplay, an AI-comic/AI-video production script, or repair of model-confusing action, preserve the readable screenplay as the semantic master and use <a class="ref-link ref-code-link" href="/skills/open-film-skills/files/story-and-directing/director-agent/screenplay-ai-execution-compiler" data-ref-id="资料-167"><code>screenplay-ai-execution-compiler.md</code></a> for a separate compilation pass.</p>
+<p>Do not respond to a weak story by adding more bodily detail. Causality, current objective, relationship pressure, dialogue purpose, choice, and cost must already work. Do not mechanically repeat character names, explain every transition, or attach a visible reaction to every line in an ordinary screenplay. Those devices are conditional disambiguation tools for machine execution.</p>
+<h2 id="7-calibrate-verify-then-deliver">7. Calibrate, Verify, Then Deliver</h2>
+<p>For serious screenplay work:</p>
+<ol start="0">
+<li><p>When the user is testing the Skill or calibrating a new direction and did not explicitly request a full-length script, deliver a 2--3 minute sample first: normally 2 scenes, 2--3 speaking characters, and about 800--1200 Chinese characters. Before showing it, run the cold-read protocol against only the raw sample. Use a fresh ordinary reader or isolated context only when that capability is explicitly available and allowed; otherwise label the pass <code>SELF-AUDIT ONLY</code>. Mark any unclear opening fact, unreconstructable physical action, and up to three lines that do not sound spontaneously speakable; two or more consequential writer-shaped lines require revision. Do not expand into a long script until the user accepts the short sample or asks for the full version.</p>
+</li>
+<li><p>Compare the draft&#39;s mechanism with the relevant real-script scene in <a class="ref-link ref-code-link" href="/skills/open-film-skills/files/story-and-directing/director-agent/screenplay-exemplar-benchmarks" data-ref-id="资料-169"><code>screenplay-exemplar-benchmarks.md</code></a>; copy no plot, character, setting, or line.</p>
+</li>
+<li><p>Run <a class="ref-link ref-code-link" href="/skills/open-film-skills/files/story-and-directing/director-agent/screenplay-state-engine" data-ref-id="资料-170"><code>screenplay-state-engine.md</code></a> to catch continuity, knowledge, causality, and setup/payoff errors.</p>
+</li>
+<li><p>When an explicitly available and allowed fresh reader or isolated context exists, give it only the raw screenplay, locked constraints, and <a class="ref-link ref-code-link" href="/skills/open-film-skills/files/story-and-directing/director-agent/screenplay-cold-read-protocol" data-ref-id="资料-168"><code>screenplay-cold-read-protocol.md</code></a>; otherwise run the protocol in the current context and label it <code>SELF-AUDIT ONLY</code>.</p>
+</li>
+<li><p>Treat logic PASS as a floor. Require the reader also to retell the story, identify obvious unused alternatives, distinguish character voices, and name any line or action that feels written for the author&#39;s convenience.</p>
+</li>
+<li><p>Deliver the actual script in the requested form. User acceptance is the only final aesthetic verdict.</p>
+</li>
+</ol>
+</article>
+</main>
+</body>
+</html>

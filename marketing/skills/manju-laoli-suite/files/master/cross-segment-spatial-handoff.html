@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>P4·补、跨段空间交接卡（Cross-Segment Spatial Handoff）· ★ 唯一权威 · 漫剧老李 V9 工业化套件｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/manju-laoli-suite/files/master/cross-segment-spatial-handoff" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/manju-laoli-suite">← 返回「漫剧老李 V9 工业化套件」</a>
+    <a href="/skills/manju-laoli-suite#资料-103">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>P4·补、跨段空间交接卡（Cross-Segment Spatial Handoff）· ★ 唯一权威</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-103" data-ref-lang="zh-CN" data-ref-title="P4·补、跨段空间交接卡（Cross-Segment Spatial Handoff）· ★ 唯一权威"><blockquote>
+<p>ℹ️ <strong>V9.0.0 归属与从属声明</strong>：本文件为空间站位体系的细分工具/台账格式参考；<strong>段内站位决策唯一权威见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/blocking-direction" data-ref-id="资料-94"><code>short-drama-director/references/blocking-direction.md</code></a></strong>，<strong>跨段衔接唯一权威见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/segment-splicing" data-ref-id="资料-123"><code>short-drama-director/references/segment-splicing.md</code></a></strong>，口径冲突时以两份主权威为准。</p>
+</blockquote>
+<blockquote>
+<p><strong>回灌来源</strong>：多段成片逐帧复核回灌（V9.0.0）。客户反馈「满 30 秒之后再切，站位有些错乱」。
+成片实测：28.11 / 57.18 / 85.25 / 112.32 秒四次段缝<strong>全部</strong>出现人物左右重排、可见家具换位或倒地者复活。
+而该稿 <code>validate_prompt.py</code> 是 <strong>0 FAIL / 0 WARN</strong>、<code>gate_check.py</code> G0~G7 全绿。
+<strong>所以这不是「站位没写」，是「站位写在每一段里，却没有交给下一段」。</strong></p>
+</blockquote>
+<hr>
+<h2 id="一-病灶-旧规则管的是-逐段自洽-缺的是-跨段坐标系">一、病灶：旧规则管的是「逐段自洽」，缺的是「跨段坐标系」</h2>
+<p>本包站位体系已经很严：<code>G8-HANDOFF/C17d</code> 绝对方位双标、<code>G8-HANDOFF/C17d</code> 左/中/右扇区、<code>G8-HANDOFF/C17d</code> 扇区↔朝向自洽、<code>C60b-SOLOFACE</code> 单人镜面朝锁、<code>C17d/C17j/C17k</code> 跨段锚点与姿态继承、<code>C31/C32a</code> 跨段切景别 + 换机位硬切。四条实测漏洞：</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>漏洞</th>
+<th>现有判据为什么拦不住</th>
+<th>成片后果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>①</td>
+<td><strong>轴线锁定的「内容」跨段被改写</strong></td>
+<td><code>C17c-AXIS</code> 只判 <code>if "轴线锁定" not in block_sec</code>，判存在不判内容</td>
+<td>段2「左沈炼／右雷老虎与陆红袖」（1v2 双区）→ 段3「左沈炼／中雷老虎／右陆红袖」（三扇区），57.4s 沈炼与雷老虎左右对调</td>
+</tr>
+<tr>
+<td>②</td>
+<td><strong>强制换机位，却不声明机位站在屋子哪一侧</strong></td>
+<td><code>C31/C32a</code> 只比景别与角度字符串，没有任何字段锁「机位所在半球」</td>
+<td>每换一次机位，模型重新解释一次「画面左区／右区」；<strong>越强调换机位，站位被重排的次数越多</strong></td>
+</tr>
+<tr>
+<td>③</td>
+<td><strong>可见固定锚没有跨段交接清单</strong></td>
+<td><code>C32b</code> 只查「背景锚点有没有写」，不查上段末镜与下段首镜的锚集合是否连续</td>
+<td>段2 末镜是【西侧实木殿柱】+【雪窗】，段3 首镜变成【枯枝火堆】前景 + 佛像远景 → 57.4s 火堆凭空落到画面正中央，空间整体重建</td>
+</tr>
+<tr>
+<td>④</td>
+<td><strong>只锁「人与人」，没锁「人与家具／家具在画面哪儿」</strong></td>
+<td><code>C17d</code> 的 <code>_parse_zw_anchors()</code> 只比【】锚点名与教室式「前排/后排」排位词，<code>画面左区/中区/右区</code> 不在判定范围</td>
+<td>段2 沈炼在「殿西【西侧实木殿柱】北侧」、段3 变「殿中【青砖地面】中区」，两段都叫「画面左区」，物理上已换地方</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p><strong>一句话</strong>：模型是无状态的，它靠<strong>画面里看得见的固定物</strong>重建空间，不靠「殿南／殿北」这类抽象方位词。
+包把「谁在左、谁在右、谁朝哪」写死了，没把「摄像机站哪儿、屋子里的东西在画面哪儿」写死。</p>
+</blockquote>
+<hr>
+<h2 id="二-跨段空间交接卡-格式-每段-站位声明-末尾追加一行-仅写-00-00-初态">二、《跨段空间交接卡》格式（每段【站位声明】末尾追加一行 · 仅写 00:00 初态）</h2>
+<blockquote>
+<p>⚠️ <strong>零剧透与瘦身铁律（防视频模型开场乱刷道具与失焦）</strong>：</p>
+<ol>
+<li><code>【站位声明】</code> 只能写 <strong>本段 00:00 开场瞬间的站位与手持物</strong>，严禁把本段后半程才掏出的道具或终态（如 00:10 才摸出的录音笔、00:17 才滑落的披肩）提前写进站位声明！</li>
+<li>详细的世界坐标推导、段缝预留备注等导演工程元数据只留在 <strong>P3 场面调度表 / P5 连续性台账</strong>，视频投喂词里的【站位声明】保持精炼可读，严禁堆成 250 字以上的工程注释墙。</li>
+</ol>
+</blockquote>
+<pre><code class="language-text">跨段空间交接：机位侧=&lt;本段机位恒定所在半球与朝向&gt;；画框映射=画面左·&lt;绝对方位与固定锚&gt;／画面右·&lt;绝对方位与固定锚&gt;；固定可见锚=&lt;固定家具在画面里的恒定位置，逐项列出&gt;；上段末镜可见锚=&lt;上段最后一镜实际入画的锚，首段写「无（本集首段）」&gt;；本段首镜可见锚=&lt;本段镜头1 必须复述的锚&gt;；&lt;其余既有站位声明内容不变&gt;。
+</code></pre>
+<p><strong>五个字段的作用</strong></p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>锁什么</th>
+<th>缺了会怎样</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>机位侧=</code></td>
+<td>摄像机恒定站在场景哪一侧、朝哪拍，<strong>全段不换半球</strong></td>
+<td>模型每段重定「画面左」的含义</td>
+</tr>
+<tr>
+<td><code>画框映射=</code></td>
+<td>把「画面左/右」翻译成绝对方位 + 固定锚</td>
+<td><code>G8-HANDOFF/C17d</code> 的绝对方位与 <code>G8-HANDOFF/C17d</code> 的扇区各说各话</td>
+</tr>
+<tr>
+<td><code>固定可见锚=</code></td>
+<td>佛像／火堆／殿柱／门窗各自在画面里的恒定位置</td>
+<td>段缝换锚 → 空间重建（57.4s 火堆）</td>
+</tr>
+<tr>
+<td><code>上段末镜可见锚=</code> / <code>本段首镜可见锚=</code></td>
+<td>段缝两侧可见锚必须有交集 ≥2</td>
+<td>上段演完的家具在下段凭空消失／换位</td>
+</tr>
+</tbody></table>
+<p><strong>写法四条</strong></p>
+<ol>
+<li><strong>只写正向白描</strong>，不写「禁止重排／不要瞬移」——禁令仍集中【强制禁止项】一处，本卡不产生二次禁止。</li>
+<li><strong>固定可见锚写「相对画面方位 + 景别裁切例外」</strong>：<code>景别裁切可不全部入画，但入画时方位不变</code>。否则近景/特写镜会被卡逼着塞满家具，直接撞 <code>C66b-OVERLOAD</code> 回到糊帧。</li>
+<li><strong>交接卡写在【站位声明】栏内，不进镜行正文</strong>；台词、景别、焦段、运镜、主体动作一字不动。</li>
+<li>机位侧确需变更（如人物走向门外、转为背拍）时，写 <code>机位切换：&lt;物理路径&gt;</code>，且仍<strong>不得越过 180° 轴线</strong>；<code>G8-HANDOFF/C17d</code> 只对「无说明的机位侧跳变」判 FAIL。</li>
+</ol>
+<hr>
+<h2 id="三-轴线交接锁-与交接卡配套">三、轴线交接锁（与交接卡配套）</h2>
+<p><strong>死律</strong>：同场景相邻两段 <code>轴线锁定：</code> 后的<strong>内容必须逐字一致</strong>。</p>
+<p>确需变更的两种合法情形，必须在<strong>下段</strong>写 <code>轴线交接：</code>，且句子里要有<strong>物理路径动作</strong>（走／压／退／横步／切／旋身／抽刀／欺身／栽倒／离场…），不能只写「轴线调整」：</p>
+<table>
+<thead>
+<tr>
+<th>情形</th>
+<th>合法写法示例</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1v2 双区 → 左中右三扇区</td>
+<td><code>轴线交接：承接上段 1v2 双区，@雷老虎 从右区前列抽刀旋身、贴【西侧实木殿柱】前横步压入中区，@陆红袖 顺势切至右区后列，全段机位不越过东西轴线</code></td>
+</tr>
+<tr>
+<td>角色退场，三人 → 双人</td>
+<td><code>轴线交接：承接上段三扇区，@雷老虎 已在【枯枝火堆】西侧仰面栽倒、此镜起不再入画，中区空出，左 @沈炼 右 @陆红袖 隔火堆对峙</code></td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>只写「轴线交接：改为双人」而不给路径 → <code>G8-HANDOFF/C17d</code> 判 WARN（写了但没给动作，模型仍会硬翻）。</p>
+</blockquote>
+<hr>
+<h2 id="四-机检落点-g8-handoff-原仓校验脚本已剥离">四、机检落点（G8-HANDOFF · （原仓校验脚本已剥离））</h2>
+<table>
+<thead>
+<tr>
+<th>子码</th>
+<th>级别</th>
+<th>判据</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>G8-HANDOFF/C17d</code></td>
+<td><strong>FAIL</strong></td>
+<td>每段【站位声明】必含 <code>机位侧=</code> 与 <code>画框映射=</code>；相邻段 <code>机位侧</code> 值必须一致（除非下段写 <code>机位切换：</code>）</td>
+</tr>
+<tr>
+<td><code>G8-HANDOFF/C17d</code></td>
+<td><strong>FAIL</strong></td>
+<td>相邻段 <code>轴线锁定</code> 内容必须一致；不一致时下段必须含 <code>轴线交接：</code>（无路径动作 → WARN）</td>
+</tr>
+<tr>
+<td><code>G8-HANDOFF/C17d</code></td>
+<td>WARN</td>
+<td>每段必含 <code>固定可见锚=</code> / <code>上段末镜可见锚=</code> / <code>本段首镜可见锚=</code>；相邻段 <code>固定可见锚</code> 内容必须一致；非首段「上段末镜可见锚」与「本段首镜可见锚」的【】锚名交集 ≥2</td>
+</tr>
+</tbody></table>
+<p><strong>为什么落在 <code>gate_check.py</code> 而不是 <code>validate_prompt.py</code></strong>：<code>validate_prompt.py</code> 的 45 项稿件机检与内嵌正反例标杆已通过实拍验证，塞入跨段状态判据会连锁扰动零告警基线。G8 作为投喂前第八道闸门独立运行，与 G7 挂载表并列，不改动任何既有判据口径。</p>
+<p><strong>发布纪律</strong>：<code>gate_check.py --self-test</code> 的正反例必须覆盖 ① 缺交接卡 → <code>G8-HANDOFF/C17d</code> FAIL；② 轴线改写无交接 → <code>G8-HANDOFF/C17d</code> FAIL；③ 固定可见锚跨段不一致 → <code>G8-HANDOFF/C17d</code> WARN。<code>compile_feed.py</code> 自编译标杆稿（<code>sd_core.default_project_state()</code>）必须自带交接卡，否则 self-test 会直接 FAIL。</p>
+<hr>
+<h2 id="五-与既有规则的分工-防重复造轮子">五、与既有规则的分工（防重复造轮子）</h2>
+<table>
+<thead>
+<tr>
+<th>已有</th>
+<th>管什么</th>
+<th>本卡补什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/blocking-direction" data-ref-id="资料-94"><code>references/blocking-direction.md</code></a> §1.5 / §4.3</td>
+<td>单段内「谁在左中右、朝哪」</td>
+<td>相邻段之间「左右的含义有没有变」</td>
+</tr>
+<tr>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/segment-splicing" data-ref-id="资料-123"><code>references/segment-splicing.md</code></a> §3.1</td>
+<td>跨段锚点名、姿态、排位词继承</td>
+<td>机位半球、画框映射、可见家具位置</td>
+</tr>
+<tr>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-spatial-ledger" data-ref-id="资料-92"><code>references/asset-spatial-ledger.md</code></a> §三</td>
+<td>场景坐标系与 180° 轴线台账</td>
+<td>把台账落进<strong>每段可投喂的一行</strong></td>
+</tr>
+<tr>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/quality-gate-review" data-ref-id="资料-120"><code>references/quality-gate-review.md</code></a> C31/C32a</td>
+<td>跨段景别差与角度差</td>
+<td>换机位之后<strong>画面左右对应场景哪一侧</strong></td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>本文件只新增「跨段交接」这一层，<strong>不重定义</strong>扇区、绝对方位、景别、轴线，那些仍以上表左列文件为唯一权威。</p>
+</blockquote>
+<hr>
+<h2 id="六-多段实测实测对照-回灌证据">六、多段实测实测对照（回灌证据）</h2>
+<table>
+<thead>
+<tr>
+<th>段缝</th>
+<th>上版成片</th>
+<th>交接卡要锁的那一项</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>28.11s</td>
+<td>段1 末镜陆红袖画右单人特写 → 段2 首镜沈炼正面居中、陆红袖贴到其右肩后</td>
+<td><code>机位侧</code> + <code>画框映射</code>：沈炼恒在画左、陆红袖恒在殿南【墙角干草堆】北侧，隔火堆</td>
+</tr>
+<tr>
+<td>57.18s</td>
+<td>火堆凭空落到正前景、雷老虎与沈炼左右对调</td>
+<td><code>固定可见锚</code> 跨段一致 + <code>轴线交接</code> 给出雷老虎压入中区的路径</td>
+</tr>
+<tr>
+<td>85.25s</td>
+<td>白衣突变 + 87/88/91s 三人顺序来回漂</td>
+<td><code>画框映射</code> 跨段一致（属 G7 资产断链的并发症状）</td>
+</tr>
+<tr>
+<td>112.32s</td>
+<td>雷老虎仍站立、白衣转黑衣</td>
+<td><code>轴线交接</code> 写明退场者不再入画 + G7 段5 图号收口</td>
+</tr>
+</tbody></table>
+<h2 id="五-段尾空间与手持物交接快照-4-行结构化状态接力-专治段-2-站位与道具漂移">五、 《段尾空间与手持物交接快照》（4 行结构化状态接力 · 专治段 2 站位与道具漂移）</h2>
+<blockquote>
+<p><strong>痛点</strong>：长文本写到段 2 时，AI 靠回忆段 1 正文极易把“谁站桌哪侧、脸朝哪、手里拿着什么”记串。每写完一段，必须在内部交接台账（不进最终纯净投喂块正文）落以下 <strong>4 行结构化快照</strong>；写下一段 <code>00:00</code> 首镜与【站位声明】时，<strong>必须逐字段照抄继承</strong>，严禁跳变：</p>
+</blockquote>
+<pre><code class="language-text">[HANDOFF-SNAPSHOT 段N → 段N+1]
+1. 房间基准：北=〔门/墙〕 | 东=〔窗/柜〕 | 南=〔门/墙〕 | 西=〔家具〕 | 中心=〔主桌/焦点〕
+2. 机位与锚：本段末机位侧=〔南侧朝北 / 反打北侧朝南〕 | 固定可见锚=〔至少 2 个背景物理锚点〕
+3. 末态站位：@角色A=〔世界坐标+姿势+朝向〕；@角色B=〔世界坐标+姿势+朝向〕（下段 00:00 必严丝合缝承接）
+4. 末态手持：@角色A=〔左手/右手所持物或空手〕；@角色B=〔左手/右手所持物或空手〕（下段无动作交代禁凭空消失或换手）
+</code></pre>
+<ul>
+<li><strong>机检硬门升级（V9.0.0-rev4）</strong>：（原仓校验脚本已剥离） 对多段投喂稿（≥2 段）已将 <strong>段 2+ 缺失 <code>G8-HANDOFF</code>（<code>机位侧=</code> / <code>固定可见锚=</code>）</strong> 与 <strong>段 2+ 未复述房间物理坐标锚点（<code>G8-ANCHOR-REPEAT</code>）</strong> 升格为硬阻断 <strong><code>FAIL</code></strong>（不再只是 WARN）。</li>
+<li><strong>跨段动线与白模同步自检（V9.0.0-rev10）</strong>：若段 N+1 开场承接段 N 末态的位移与拾物动作，段 N 末态快照须确认关键道具落在目标角色进场同侧，且段 N+1 挂载的更新白模（<code>图2B</code>）须采用「双地标夹心坐标」同步锁死新站位与道具落点。</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

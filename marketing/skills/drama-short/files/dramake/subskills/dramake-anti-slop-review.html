@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Dramake: Anti-Slop Review &amp; QA Gate · 短剧｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/drama-short/files/dramake/subskills/dramake-anti-slop-review" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/drama-short">← 返回「短剧」</a>
+    <a href="/skills/drama-short#资料-27">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Dramake: Anti-Slop Review &amp; QA Gate</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-27" data-ref-lang="en" data-ref-title="Dramake: Anti-Slop Review &amp; QA Gate"><p>Prevent AI video slop from reaching the edit timeline. Run independent evidence-based review across story, identity, physics, comedy legibility, audio, and deliverable hygiene before accepting any clip or unlocking dependent blocks.</p>
+<h2 id="hard-anti-slop-principle">Hard Anti-Slop Principle</h2>
+<p>Never approve a clip you have not inspected with real frames and audio. Separate the <strong>reviewer role</strong> (detects and grades P0/P1 failures blindly) from the <strong>repair role</strong> (picks the smallest intervention) so one pass never rationalizes its own mistakes.</p>
+<h2 id="four-independent-review-gates">Four Independent Review Gates</h2>
+<ol>
+<li><strong>Narrative &amp; Cold-Viewer Gate</strong> — Can a viewer who never read the prompt state the protagonist&#39;s goal, obstacle, active choice, and outcome? Reject technically crisp clips whose causality is unreadable.</li>
+<li><strong>Identity, Prop &amp; Medium Gate</strong> — Compare against canonical character/prop/style masters. Reject face/coat drift, extra or missing creatures, mutated logos/stamps/text, or unintended animation/photoreal drift.</li>
+<li><strong>Physics, Space &amp; Continuity Gate</strong> — Inspect contact sheets (<code>python3 scripts/reference_frames.py sheets</code>) and slow-step contact peaks per <a class="ref-link" href="/skills/drama-short/files/dramake/references/physics-and-failure-modes" data-ref-id="资料-16">physics-and-failure-modes.md</a>:<ul>
+<li>Verify <code>approach → contact → force → response → stable outcome</code>.</li>
+<li>Reject penetration, teleportation, flipped phone orientation, wrong motion vectors, or broken spatial paths.</li>
+</ul>
+</li>
+<li><strong>Comedy Legibility &amp; Audio/Speaker Gate</strong> — For comedy or animated-actor hybrids, read <a class="ref-link" href="/skills/drama-short/files/dramake/references/comedy-and-animated-performance" data-ref-id="资料-6">comedy-and-animated-performance.md</a>:<ul>
+<li>Run a <strong>muted pass</strong>: verify normal state, visible cause, sightline/occlusion, audience information advantage, 0.6–1.0s reaction hold, reveal, and macro-story consequence, plus at least three distinct performance states per 15–30s block.</li>
+<li>Run ASR + human A/B listening: wrong-mouth speech, cross-bound voices, or synchronized non-speaker mouth motion is <strong>P0</strong> and cannot be patched with subtitles.</li>
+</ul>
+</li>
+</ol>
+<h2 id="blind-scoring-minimal-repair-amp-clean-deliverable-gate">Blind Scoring, Minimal Repair &amp; Clean-Deliverable Gate</h2>
+<ul>
+<li>Score competing takes in candidate-scorecard.csv only after passing binary <code>MUST-HIT</code> gates; blind hero takes to model, seed, and cost.</li>
+<li>Record findings in qa-report.md and choose the <strong>smallest failing unit</strong> per <a class="ref-link" href="/skills/drama-short/files/dramake/references/qa-and-repair" data-ref-id="资料-21">qa-and-repair.md</a>: keep, post-composite/remix, local edit/extend, bridge shot, or full reroll.</li>
+<li>Keep internal QA/self-check tables out of client-facing scripts using <code>init_project.py --clean-deliverable</code> (separates <code>deliverables/</code> from <code>qa/</code>) and <code>--clean-script IN_MD OUT_MD</code>, and verify approved ranges against local media before release:</li>
+</ul>
+<pre><code class="language-bash">python3 scripts/init_project.py --clean-script qa/script-draft.md deliverables/script.md
+python3 scripts/validate_plan.py --delivery \
+  --timeline edit-timeline.csv \
+  --jobs generation-jobs.csv \
+  --candidates candidate-scorecard.csv
+</code></pre>
+<h2 id="key-references">Key References</h2>
+<ul>
+<li><a class="ref-link" href="/skills/drama-short/files/dramake/references/qa-and-repair" data-ref-id="资料-21">qa-and-repair.md</a> · <a class="ref-link" href="/skills/drama-short/files/dramake/references/physics-and-failure-modes" data-ref-id="资料-16">physics-and-failure-modes.md</a></li>
+<li><a class="ref-link" href="/skills/drama-short/files/dramake/references/comedy-and-animated-performance" data-ref-id="资料-6">comedy-and-animated-performance.md</a></li>
+</ul>
+</article>
+</main>
+</body>
+</html>

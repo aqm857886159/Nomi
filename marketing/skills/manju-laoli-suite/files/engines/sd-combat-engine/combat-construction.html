@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>打斗构思层（铁律46 展开 · 先于一切动作层规则执行） · 漫剧老李 V9 工业化套件｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-construction" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/manju-laoli-suite">← 返回「漫剧老李 V9 工业化套件」</a>
+    <a href="/skills/manju-laoli-suite#资料-11">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>打斗构思层（铁律46 展开 · 先于一切动作层规则执行）</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-11" data-ref-lang="zh-CN" data-ref-title="打斗构思层（铁律46 展开 · 先于一切动作层规则执行）"><blockquote>
+<p>精编自《电影工业级分镜提示词生成器 v13.0》</p>
+</blockquote>
+<p>核心逻辑：打斗不是单纯互殴——要有情绪、目标、节奏变化、胜负代价，每一招服务人物和剧情，禁止堆砌无效动作。生成任何打斗分镜前，必须先在脑内完成底层设定（可由剧本推断，剧本未给则主动补全并在②段设定中隐含体现），再写动作。底层设定决定每一镜&quot;为什么打、打向哪里&quot;，画面层决定&quot;怎么拍才好看&quot;，两层缺一不可。</p>
+<hr>
+<h2 id="一-底层设定四件套-先定这个-再写动作">一、底层设定四件套（先定这个，再写动作）</h2>
+<ol>
+<li><strong>双方动机</strong>：每个人为什么打——复仇/保命/保护他人/被逼应战/被蛊惑/赌上尊严。主角不为&quot;打赢&quot;而打（身后有要守护的人），反派不单纯坏（有执念，打斗带情绪）。动机必须外显为打斗中的情绪细节（眼神、犹豫、狠劲的来源）。没有动机的打斗只是招式复读。</li>
+<li><strong>强弱错位（禁碾压禁全程被压）</strong>：主角有优势有短板（如速度快但防御弱、招式大开大合但体力差），对手有明确战斗风格（蛮力型/敏捷刺客/法术内力型/阴险诡诈型）；强弱必须错位——主角力量不如对手就靠技巧、环境、临场应变弥补。禁主角全方面碾压，也禁全程被压着打。</li>
+<li><strong>赌注（紧张感之源）</strong>：输了会发生什么——死亡/亲人遇险/信仰崩塌/任务彻底失败。赌注越高越扣人心弦，打斗中的每一步压迫都要指向赌注。</li>
+<li><strong>战场环境变数</strong>：禁止永远空旷平地——用废墟碎墙/崩塌建筑/狭窄回廊/雨夜湿滑地面/破碎兵器/高处悬崖/火光烟雾/可破坏障碍物制造变数。高手借环境：踩碎石、撞断梁柱、利用遮挡偷袭，环境必须被战斗逐步摧毁（与铁律22环境三用法联动）。开局必须列出可交互物体清单与刚性几何锚点。</li>
+</ol>
+<h2 id="二-五段式打斗节奏-情绪起伏-禁从头打到尾">二、五段式打斗节奏（情绪起伏，禁从头打到尾）</h2>
+<p>起→承→危→破→收，一张一弛，有快打也有停顿对峙喘息（作为铁律45节奏波的内容层模板使用）：</p>
+<ul>
+<li><strong>【起·交锋开启】</strong>：简短铺垫气氛后第一波碰撞即来（衔接铁律44之0.5秒超高速）；双方试探摸底、招式往来势均力敌，不一上来开大——脚步腾挪互相试路数。</li>
+<li><strong>【承·对手占上风·危机降临】</strong>：局势反转，主角落了下风——对手亮杀招，主角被压制、受伤、兵器受损；写痛感与体力透支，压迫感拉满。关键：让观众真切感到&quot;主角快要输了&quot;。</li>
+<li><strong>【危·低谷喘息·心理博弈】</strong>：不许一直打——双方拉开距离，大口喘气、伤口流血、言语交锋（衔接铁律41对话位）；回忆/执念/守护的念想在此闪过，主角在此找到破局思路。心理对抗与动作对抗同等重要。</li>
+<li><strong>【破·高潮破局·决战一击】</strong>：主角不是突然开挂战力暴涨，而是利用对手破绽（自大/旧伤/招式硬直）、环境、自己的特长、牺牲部分代价（弃武器/硬扛伤害换机会）反击，打出决定性连招。破局手段必须是前面铺垫过的招式/伏笔/环境要素在此回收，禁毫无铺垫的实力爆发。</li>
+<li><strong>【收·战斗落幕·代价显现】</strong>：分出胜负但不戛然而止——赢也不是完美胜利：满身伤痕、兵器损毁、体力耗尽；处理结局（击杀/击退/劝服），收尾带出人物情绪与胜利背后的沉重（衔接铁律48收束四协议），不打完就翻篇。</li>
+</ul>
+<h2 id="三-感官描写-身临其境-禁只写-quot-他一刀砍过去-对方躲开-quot">三、感官描写（身临其境，禁只写&quot;他一刀砍过去，对方躲开&quot;）</h2>
+<p>每段打斗至少调用三类感官：</p>
+<ul>
+<li><strong>听觉</strong>：金铁交鸣/骨骼闷响/碎石崩裂/喘息嘶吼/衣服撕裂/爆炸轰鸣；</li>
+<li><strong>视觉</strong>：刀光残影/飞溅血迹（ZeroBlood 时为粒子碎片）/烟尘飞扬/火光月光光影变化/肢体动作与伤口；</li>
+<li><strong>触觉体感</strong>：冲击震得手臂发麻/伤口灼痛/汗水模糊视线/地面湿滑/劲风刮脸；</li>
+<li><strong>动作细节</strong>：侧身翻滚躲闪/格挡手臂震颤/踉跄稳住身形/肌肉紧绷。</li>
+</ul>
+<p>快慢结合：高速缠斗写短句切割画面，对峙蓄力用长句渲染氛围。</p>
+<h2 id="四-镜头分镜思维-画面感分层">四、镜头分镜思维（画面感分层）</h2>
+<p>远景看整体战场与破坏；中景看全身招式腾挪闪避与兵器交锋；近景看面部神态（眼神/咬牙/伤口流血）；特写看兵器裂纹/握紧的拳头/滴落的鲜血/受伤的手；动态残影给高速攻击（本体只留残影+尘土炸开）。景别机位具体执行仍按铁律4/7/45交替。</p>
+<h2 id="五-六大避坑清单-生成后反向自检-命中即改">五、六大避坑清单（生成后反向自检，命中即改）</h2>
+<ol>
+<li><strong>禁招式无限堆砌</strong>：全程打来打去无情绪无局势变化；</li>
+<li><strong>禁主角强行开挂</strong>：前面被吊打毫无理由突然爆发秒杀——破局必须有铺垫；</li>
+<li><strong>禁只写动作不写心理</strong>：人物无恐惧愤怒决绝，打斗像木偶表演；</li>
+<li><strong>禁环境完全透明</strong>：空地互殴不用周边事物；</li>
+<li><strong>禁胜利零代价</strong>：打完毫发无伤，紧张感归零；</li>
+<li><strong>禁节奏从头打到尾</strong>：无起承危破收的平推。</li>
+</ol>
+<h2 id="六-与全局节奏规划的衔接">六、与全局节奏规划的衔接</h2>
+<p>构思层之上还有一层全局节奏规划（逐镜生成前必做，禁止一上来就拆镜头）：</p>
+<ul>
+<li><strong>节奏曲线五型</strong>：渐进爆发型（慢→快→爆→收，单挑/突破，快切40%长镜30%静默点=爆发前0.5s）｜持续高压型（快→更快→最快→余波，围杀/逃亡，快切60%长镜15%，1-2次喘息）｜张弛交替型（快-慢循环，多回合攻防，50%/35%）｜文戏主导型（慢→微澜→慢，对话对峙，10%/70%）｜混合叙事型（文→打→文→打，35%/45%）。</li>
+<li><strong>爆发点定位</strong>：全场1-3个，在时间轴上标注具体秒数；爆发点前2-5秒蓄力铺垫、后2-3秒余波展示；禁止全程无爆发点，也禁止每10秒一个（超过3个等于没有）。</li>
+<li><strong>快切与长镜配额</strong>：快切2-3秒/镜用于高速交锋，单段连续快切≤5镜后必须插1镜长镜或特写呼吸；长镜8-10秒/镜用于蓄力/情绪/大招，单场≥2镜；特写每3-4镜插1镜，禁连续2镜同部位特写；空境每场≥1镜。</li>
+<li><strong>静默设计</strong>：全场1-2次完全静默（0.3-1秒，环境音全停），放爆发前0.5秒或情绪顶点；禁静默超过1秒（刻意戏剧停顿除外）。</li>
+<li><strong>技能升级阶梯</strong>（大招必做）：一浪高过一浪，禁开场即最大——按镜头顺序列尺度等级（小→中→大→终结），最终大招突破场景尺度极限。范例：百米坑→连爆递进→坍缩球→光矛雨→熔岩海啸→升空恒星→宇宙级核爆→收束。</li>
+<li><strong>三幕式时长结构</strong>（30秒以上）：第一幕·建立15-20%（打戏第一幕≠EWS铺垫，是开局即战中用1-2个交击镜头建立对抗关系）→第二幕·发展55-65%（冲突升级、节奏渐快、景别跳级）→第三幕·高潮收束15-25%（CU/ECU与EWS交替，收束MS/WS拉远+空境/背影）。</li>
+<li><strong>六套剪辑节奏公式</strong>：呼吸式（快切3-5镜→1镜长镜，连招后收势）｜心跳式（STATIC→微推→正反打加速，对峙悬念）｜海浪式（景别渐紧→爆发→余波长镜，蓄力到爆发）｜子弹时间（跟拍→升格48-240fps→爆速+冲击帧，关键命中）｜脉冲式（2-4短镜快切→1镜重击定格，连击终结）｜静默锤击（0.3-1s全静默→爆发全频段峰值，突袭反转）。</li>
+<li><strong>分工</strong>：铁律46管构思层与叙事层（动机/强弱/赌注/环境/五段情绪/感官/心理）；铁律44/45等管画面层与编排层（特效/速度/节律）。</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

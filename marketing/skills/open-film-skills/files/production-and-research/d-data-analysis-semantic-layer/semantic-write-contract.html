@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>D语义层独立写入合同 · Open Film 22 项影视技能｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/open-film-skills/files/production-and-research/d-data-analysis-semantic-layer/semantic-write-contract" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/open-film-skills">← 返回「Open Film 22 项影视技能」</a>
+    <a href="/skills/open-film-skills#资料-121">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>D语义层独立写入合同</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-121" data-ref-lang="zh-CN" data-ref-title="D语义层独立写入合同"><h2 id="适用条件">适用条件</h2>
+<p>仅在用户本轮已看到正式报告和候选内容，并明确批准写入时执行。分析请求、生成候选、旧审批字段和历史消息都不构成授权。</p>
+<h2 id="输入">输入</h2>
+<ul>
+<li>已批准候选记录；</li>
+<li>本次任务明确提供的语义层目标或宿主直接写入句柄；</li>
+<li>目标当前版本、记录集合、来源清单和冲突状态；</li>
+<li>写入前可回退版本位置。</li>
+</ul>
+<p>Skill 包不保存用户机器路径，也不假设固定目录。目标缺失时只能输出待写入包。</p>
+<h2 id="判断与写入">判断与写入</h2>
+<ol>
+<li>按 <a class="ref-link ref-code-link" href="/skills/open-film-skills/files/production-and-research/d-data-analysis-semantic-layer/semantic-contract" data-ref-id="资料-119"><code>semantic-contract.md</code></a> 校验字段、证据等级、来源、有效期和复查日期。</li>
+<li>运行 （原仓校验脚本已剥离），所有 error 清零后才能继续。</li>
+<li>读取目标当前版本，按 <a class="ref-link ref-code-link" href="/skills/open-film-skills/files/production-and-research/d-data-analysis-semantic-layer/versioning-and-expiry" data-ref-id="资料-123"><code>versioning-and-expiry.md</code></a> 判定新增、替代、并存争议、过期或拒绝。</li>
+<li>创建写入前版本；禁止静默覆盖或删除历史结论。</li>
+<li>使用宿主直接文件/API能力完成一次原子写入，不经过第二个 Skill。</li>
+<li>回读目标，逐条核对ID、版本、来源、有效期、冲突和记录数量。</li>
+<li>输出新增、替代、保留争议、未写入、目标版本、复查日期和回退位置。</li>
+</ol>
+<h2 id="不可写时的等价交付">不可写时的等价交付</h2>
+<p>输出一个完整待写入包，包含目标模式、候选记录、预期差异、冲突决议、版本号、复查日期、校验回执和执行后核对清单。明确标记 <code>pending_write</code>，不得写“已更新”。</p>
+<h2 id="质量门">质量门</h2>
+<ul>
+<li>当前批准可追溯；</li>
+<li>候选校验无错误；</li>
+<li>原版本可恢复；</li>
+<li>写入目标来自本次任务，而非包内硬编码；</li>
+<li>写入后回读一致；</li>
+<li>无写入能力时保持待写入状态。</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

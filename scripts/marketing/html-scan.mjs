@@ -23,9 +23,10 @@ export function listHtmlFiles(root = repoRoot) {
     .sort()
 }
 
-// Wrangler 的站点级错误响应不占公开路由，不参与收录页的双语配对、SEO 和退役重定向检查。
+// Wrangler 的站点级错误响应与技能附属资料小页（noindex，中英日共用）不占公开索引路由，不参与双语配对、SEO 和退役重定向检查。
 export const NOT_FOUND_PAGE = 'marketing/404.html'
-export const listIndexableHtmlFiles = (root = repoRoot) => listHtmlFiles(root).filter((file) => file !== NOT_FOUND_PAGE)
+export const isSkillReferenceSubpage = (file) => /^marketing\/skills\/[^/]+\/files\//.test(file)
+export const listIndexableHtmlFiles = (root = repoRoot) => listHtmlFiles(root).filter((file) => file !== NOT_FOUND_PAGE && !isSkillReferenceSubpage(file))
 
 export const readRelative = (root, relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8')
 
@@ -96,16 +97,65 @@ export function proseText(html) {
   return visibleText(html.replace(/<(pre|code)\b[\s\S]*?<\/\1>/gi, ' '))
 }
 
-/** 页面里指向站内的引用：<a>/<link> 的 href，<img>/<video>/<source>/<script>/<iframe> 的 src，<video> 的 poster。只收以 / 开头（不含 //）的。 */
-export function internalReferences(html) {
+const SITE_ORIGIN = 'https://nomiaqm.com'
+const SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i
+
+function safeDecodePath(pathname) {
+  try {
+    return decodeURIComponent(pathname)
+  } catch {
+    return pathname
+  }
+}
+
+/**
+ * 页面里指向站内的引用：<a>/<link> 的 href，<img>/<video>/<source>/<script>/<iframe> 的 src，<video> 的 poster。
+ * 既收以 / 开头的站内路径，也按所在页面路由（pageRoute）把相对地址（如 references/foo.md、../bar）算成完整站内路径。
+ * 站外链接、协议相对链接（//）、mailto:/javascript:/data: 与纯页内锚点（#）跳过。
+ */
+export function internalReferences(html, pageRoute = '/') {
   const references = []
+  const baseUrl = `${SITE_ORIGIN}${pageRoute.startsWith('/') ? pageRoute : `/${pageRoute}`}`
   for (const match of html.matchAll(/<(a|link|img|video|source|script|iframe)\b[^>]*>/gi)) {
+    const tag = match[1].toLowerCase()
     const attributes = parseAttributes(match[0])
     for (const attribute of ['href', 'src', 'poster']) {
-      const value = attributes[attribute]
-      if (typeof value === 'string' && value.startsWith('/') && !value.startsWith('//')) {
-        references.push({ tag: match[1].toLowerCase(), attribute, value })
+      const raw = attributes[attribute]
+      if (typeof raw !== 'string') continue
+      const value = raw.trim()
+      if (!value || value.startsWith('#') || value.startsWith('//')) continue
+      if (SCHEME_RE.test(value)) {
+        if (tag !== 'a' || !/^https?:\/\//i.test(value)) continue
+        let parsed
+        try {
+          parsed = new URL(value)
+        } catch {
+          continue
+        }
+        if (parsed.origin !== SITE_ORIGIN) continue
+        references.push({
+          tag,
+          attribute,
+          value,
+          pathname: safeDecodePath(parsed.pathname),
+          hash: parsed.hash ? safeDecodePath(parsed.hash.slice(1)) : '',
+        })
+        continue
       }
+      let resolved
+      try {
+        resolved = new URL(value, baseUrl)
+      } catch {
+        continue
+      }
+      if (resolved.origin !== SITE_ORIGIN) continue
+      references.push({
+        tag,
+        attribute,
+        value,
+        pathname: safeDecodePath(resolved.pathname),
+        hash: resolved.hash ? safeDecodePath(resolved.hash.slice(1)) : '',
+      })
     }
   }
   return references

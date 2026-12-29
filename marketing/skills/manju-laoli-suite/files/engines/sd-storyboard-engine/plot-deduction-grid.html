@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>剧情分镜格（推演宫格）· ★权威 · 漫剧老李 V9 工业化套件｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/plot-deduction-grid" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/manju-laoli-suite">← 返回「漫剧老李 V9 工业化套件」</a>
+    <a href="/skills/manju-laoli-suite#资料-68">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>剧情分镜格（推演宫格）· ★权威</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-68" data-ref-lang="zh-CN" data-ref-title="剧情分镜格（推演宫格）· ★权威"><blockquote>
+<p>🔗 <strong>流程位置：P3 分镜·图形化环</strong>（与故事板图并列 · <strong>条件必出</strong>——必出/豁免规则见 §四，豁免禁止静默跳过，须列进 P3 交付清单）。
+⚠️ <strong>「四宫格」歧义提醒</strong>：用户说「<strong>四宫格故事板</strong>」= <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/storyboard-sheet-template" data-ref-id="资料-73"><code>storyboard-sheet-template.md</code></a> 管辖的 <strong>2×2 四面板故事板图</strong>（<strong>一段</strong>的 4 个动作相位）；说「<strong>四宫格推演 / 剧情分镜格 / 推演宫格</strong>」才是<strong>本文件</strong>的 <strong>2×2 四格剧情推演图</strong>（<strong>一场</strong>戏的 4 个叙事瞬间）。<strong>同名不同物；用户说不清就两件都出。</strong>
+<strong>来源：V4.0「剧情分镜格提示词」原样回归</strong>（自用户 Obsidian 库 <code>漫剧老李Skill-v4.0</code> 收录——该能力在 V4.0→V7.x 升级中遗失，本文件为正式恢复）。规则正文以 V4.0 为基（V2确认 + 小逻九宫格对齐），按现行图N资产体系与七段式口径对接。</p>
+</blockquote>
+<hr>
+<h2 id="〇-定位与分工-它是什么-不是什么">〇、定位与分工：它是什么、不是什么</h2>
+<p><strong>一句话</strong>：<strong>每场一张的多格连续叙事图</strong>——九格/六格/四格属于同一故事世界，从左到右、从上到下<strong>连续发生</strong>，每一格是独立成立的电影截图，<strong>身份锁/场景锁/风格锁全程稳定</strong>。</p>
+<p><strong>三大用途</strong>：</p>
+<ol>
+<li><strong>固定人物</strong>——跨格身份锁 = 最直观的角色一致性预演件；</li>
+<li><strong>剧情推演</strong>——一张图看完一场戏的起承转合（给用户/甲方/团队看剧情走向）；</li>
+<li><strong>构图参考</strong>——景别覆盖清单强制全机位语言，可直接当分镜构图的草稿参考。</li>
+</ol>
+<h3 id="与包内四类-格-板-产物的分工-六不替代">与包内四类「格/板」产物的分工（六不替代）</h3>
+<table>
+<thead>
+<tr>
+<th>产物</th>
+<th>一格 = 什么</th>
+<th>人物</th>
+<th>每什么一张</th>
+<th>归属</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>五宫格场景图</strong></td>
+<td>一个机位/子区域</td>
+<td><strong>禁止人物</strong></td>
+<td>每场景</td>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/scene-grid-template" data-ref-id="资料-7"><code>sd-asset-engine/references/scene-grid-template.md</code></a></td>
+</tr>
+<tr>
+<td><strong>故事板图 CLEAN_GRID</strong></td>
+<td>一个<strong>动作相位</strong>（不等于剪辑点）</td>
+<td>有</td>
+<td>每段</td>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/storyboard-sheet-template" data-ref-id="资料-73"><code>storyboard-sheet-template.md</code></a> §五</td>
+</tr>
+<tr>
+<td><strong>SHOT_TEXT 卡</strong></td>
+<td>一整镜（线稿+参数+台词+调度）</td>
+<td>有</td>
+<td>每镜</td>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/storyboard-sheet-template" data-ref-id="资料-73"><code>storyboard-sheet-template.md</code></a> §十一</td>
+</tr>
+<tr>
+<td><strong>15 格动作 PREVIS</strong></td>
+<td>打戏动作预演格</td>
+<td>有</td>
+<td>每段打戏</td>
+<td><code>sd-combat-engine/</code></td>
+</tr>
+<tr>
+<td><strong>★ 剧情分镜格（本文件）</strong></td>
+<td><strong>一场戏里一个连续叙事瞬间</strong>（独立电影截图）</td>
+<td>有（身份锁）</td>
+<td><strong>每场</strong></td>
+<td><strong>本文件</strong></td>
+</tr>
+</tbody></table>
+<p><strong>互不替代</strong>：剧情分镜格管<strong>一场戏的叙事推演与人物锁定</strong>；故事板管<strong>一段的动作相位</strong>（面板≠剪辑点）；SHOT_TEXT 管<strong>逐镜执行参数</strong>。要&quot;这张图把这场戏讲一遍、人物别走样&quot;→ 本文件。</p>
+<hr>
+<h2 id="一-规则-v4-0-原文-全部保留">一、规则（V4.0 原文 · 全部保留）</h2>
+<ul>
+<li><strong>每场一个</strong>分镜格；</li>
+<li>格数按剧情弹性：默认<strong>九宫格（3×3）</strong>，剧情简单可用<strong>四宫格（2×2）</strong>，中等复杂度可用<strong>六宫格（2×3 或 3×2）</strong>——<strong>禁止为版式好看凑格</strong>；</li>
+<li>诸格属于同一故事世界，从左到右、从上到下连续发生；</li>
+<li>每一格是独立成立的电影截图；</li>
+<li>人物/场景/道具/风格全程稳定（<strong>身份锁/场景锁/风格锁</strong>）；</li>
+<li><strong>镜头语言覆盖</strong>：至少 1 个大远景或广角空间建立、1 个全身、2 个中景或半身、1 个侧面或三分之二侧面、多人场景 1 个过肩（单人场景不得为凑形式新增第二人）、1 个近景或面部特写、1 个眼神/手部/关键道具特写、平视/低机位/高机位至少各 1、正面/侧面/背面/三分之二侧面至少 3 种；</li>
+<li><strong>不得连续三格</strong>相同景别/相同机位高度/近似构图；</li>
+<li><strong>连续性</strong>：时间连续（动作不无故回到起点）、动作连续（动作匹配，道具不回到原位、保持同一只手）、空间连续（第一格建立空间轴，不瞬移，门窗家具不漂移）、视线连续（正反打视线匹配）、银幕轴线（默认轴线同侧，越轴先加中性镜头或运动过渡）；</li>
+<li><strong>表演连续</strong>：表情强度逐格发展，不无故跳变；近景特写保留原始面部特征；手部特写正确手指数；</li>
+<li><strong>摄影光学</strong>：广角建立空间但避免极端拉伸；中景自然压缩；近景特写控制景深保证眼睛表情清晰；Cinematic lighting 落实为明确主光方向/辅光比例/轮廓光来源/环境反射；Realistic material 体现木石金属织物皮革玻璃的具体反射粗糙度纹理；Natural depth of field 随景别变化；Film color grading 全格统一。</li>
+</ul>
+<hr>
+<h2 id="二-默认叙事结构-按格数缩放">二、默认叙事结构（按格数缩放）</h2>
+<p><strong>九格（3×3 · 默认）</strong>：</p>
+<ul>
+<li>第一行·建立空间与触发事件：格1 大远景/广角建立空间+人物位置 → 格2 人物进入或全身定位 → 格3 动作触发（中景/侧面）；</li>
+<li>第二行·展开关系与推进动作：格4 人物叙事中景/半身/过肩 → 格5 核心动作中间态 → 格6 反应或空间变化（近景/侧面/背面）；</li>
+<li>第三行·细节、结果与悬念：格7 眼神/手部/道具细节特写 → 格8 动作后果或角色决定（近景/中近景）→ 格9 结尾悬念（留白近景/背影/远景/关键细节）。</li>
+</ul>
+<p><strong>六格（2×3）</strong>：建立（格1<del>2）→ 推进（格3</del>4）→ 细节与悬念（格5~6）；
+<strong>四格（2×2）</strong>：建立（格1）→ 推进（格2）→ 转折（格3）→ 悬念/落点（格4）。</p>
+<blockquote>
+<p>格数选择依据 = <strong>该场的叙事节拍数</strong>，不是镜数（格≠镜：一格可对应一镜或半镜的内容预演，投喂仍以投喂稿镜行为准）。</p>
+</blockquote>
+<hr>
+<h2 id="三-输出格式-提示词模板-v4-0-原文-图n对接">三、输出格式（提示词模板 · V4.0 原文 + 图N对接）</h2>
+<pre><code>【剧情分镜格】第X集·场次X｜场景名
+● 素材形态声明：M1 编号占位（人物 图1/图2…、场景 图N、道具 图N——生成时挂对应资产图）
+● 格位规划（3×3 / 2×3 / 2×2，按剧情）：
+  格1：[景别+机位高度+角度] 画面内容（动作中间态优先）
+  格2：[景别+机位高度+角度] 画面内容
+  …（按格位顺序）
+● 连续性锁定：同一人物身份/服装/场景结构/道具位置/光源方向/时间天气/风格
+● 镜头语言覆盖清单：大远景/全身/中景/侧面/过肩/近景特写/道具特写/平视低机位高机位（核对）
+● 风格渲染：渲染质感 + 色彩体系 + 光影 + 画风
+● 负向提示词：卡通、Q版、低幼、模糊、畸形、水印、文字、杂物、多余人物、画面割裂、镜头编号、红框箭头、参数说明、干净数码锐度、CG感、海报构图
+</code></pre>
+<p><strong>对接口径（V7.x 增补）</strong>：</p>
+<ol>
+<li><strong>画面内严禁文字</strong>（格号、参数说明都由负向提示词压掉）——与故事板 CLEAN_GRID 同口径；</li>
+<li>人物描述与【核心人物】瘦身行同源（不重复写服装细节，挂 图N 身份锁）；</li>
+<li>场景结构与场景资产 图N 一致（空间结构写死，跨格不得漂移）；</li>
+<li>画风与 I 画风锁 / 段9【STYLE】一致；</li>
+<li>出图后入《资产图册》另立「剧情分镜格」栏目，编号 <code>图PDG-{场号}</code>，<strong>不占视频投喂素材槽</strong>（用途是预演与参考；若要当风格参考图入投喂，按素材红线重新计算）。</li>
+</ol>
+<hr>
+<h2 id="四-使用三时刻-必出-豁免规则-用户触发">四、使用三时刻 · 必出/豁免规则 · 用户触发</h2>
+<h3 id="4-1-用在哪里-流程内三个时刻-缺一不可">4.1 用在哪里（流程内三个时刻，缺一不可）</h3>
+<table>
+<thead>
+<tr>
+<th>时刻</th>
+<th>谁用</th>
+<th>干什么</th>
+<th>为什么非它不可</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>① P2.5→P3 之间：人物一致性试金石</strong></td>
+<td>执行者（自己）</td>
+<td>资产图（立绘/场景五宫格）出来后，<strong>先出本格生 1 张图</strong>，验证身份锁/场景锁拼进真实构图走不走样</td>
+<td>走样<strong>先修资产再进分镜</strong>——别等 20 多镜生完才发现脸不对，那是全片最大返工源</td>
+</tr>
+<tr>
+<td><strong>② P3 剧情确认：给用户/甲方看的走向确认件</strong></td>
+<td>用户</td>
+<td>一张图看完一场戏的起承转合，拍板&quot;这场戏这么演对不对&quot;</td>
+<td>比读文字分镜表直观一个量级；确认后留档作对照</td>
+</tr>
+<tr>
+<td><strong>③ 逐镜生图期：构图草稿参考</strong></td>
+<td>执行者</td>
+<td>景别覆盖清单强制全机位，逐镜生图时对照构图</td>
+<td>不直接入投喂（要入按素材红线重算），但能防&quot;全场都是中景&quot;</td>
+</tr>
+</tbody></table>
+<h3 id="4-2-必出-豁免规则-条件必出-禁止静默跳过">4.2 必出 / 豁免规则（条件必出，禁止静默跳过）</h3>
+<blockquote>
+<p>📋 <strong>交付清单格式（P3 收尾逐场写）</strong>：<code>剧情分镜格：场1 ✅ 四宫格 / 场2 ⛔豁免（纯空镜场，理由：__）</code>——<strong>不列清单又没出 = P3 未完成，禁止进 P4</strong>。</p>
+</blockquote>
+<p><strong>必出（命中任一即出）</strong>：</p>
+<ol>
+<li><strong>重场戏</strong>——该场含情绪转折/剧情反转/冲突峰值/表白·摊牌·抉择类钩子；</li>
+<li><strong>多人物对手戏</strong>——同场 ≥2 人且有互动（对手戏是身份锁价值最大的场景）；</li>
+<li><strong>用户点名</strong>——用户要看剧情走向、要推演图、要&quot;固定人物的四宫格/六宫格/九宫格&quot;。</li>
+</ol>
+<p><strong>豁免（可不出，但必须在 P3 交付清单写「豁免场次 + 一句话理由」）</strong>：</p>
+<ul>
+<li>单镜信息过场（无叙事转折、纯过渡）；</li>
+<li>纯空镜场 / 纯转场蒙太奇（无人物可锁）。</li>
+</ul>
+<blockquote>
+<p><strong>判断口诀</strong>：这场戏值不值得用户在生视频<strong>之前</strong>看一眼？值得 → 出。</p>
+</blockquote>
+<h3 id="4-3-别人怎么用-两条触发路径">4.3 别人怎么用（两条触发路径）</h3>
+<ul>
+<li><strong>用户话术直触</strong>：「出剧情分镜格 / 推演宫格 / 剧情推演四宫格·六宫格·九宫格 / 固定人物的推演图」→ 按本文件 §三 模板直接出；</li>
+<li><strong>流程内自动触发</strong>：P3 出分镜时，对每场先过一遍 §4.2 必出三情形——命中即随该场分镜<strong>一并产出</strong>，并在 P3 交付清单列出「出卡清单（场次×格数）+ 豁免清单（场次+理由）」。</li>
+</ul>
+<h3 id="4-4-门禁自检-逐项核对后才算完成">4.4 门禁自检（逐项核对后才算完成）</h3>
+<ul>
+<li><input disabled="" type="checkbox"> 每场一个？</li>
+<li><input disabled="" type="checkbox"> 连续叙事（从左到右从上到下讲得通）？</li>
+<li><input disabled="" type="checkbox"> 景别互补（覆盖清单达标）？</li>
+<li><input disabled="" type="checkbox"> 不得连续三格同景别/同机高/近似构图？</li>
+<li><input disabled="" type="checkbox"> 人物/场景/风格三锁写明？</li>
+<li><input disabled="" type="checkbox"> 画面内无任何文字？</li>
+<li><input disabled="" type="checkbox"> 必出场次全覆盖 / 豁免场次已列理由？</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

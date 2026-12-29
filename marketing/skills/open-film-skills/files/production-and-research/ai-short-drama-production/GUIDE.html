@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>AI 短剧生产编排 · Open Film 22 项影视技能｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/open-film-skills/files/production-and-research/ai-short-drama-production/GUIDE" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/open-film-skills">← 返回「Open Film 22 项影视技能」</a>
+    <a href="/skills/open-film-skills#资料-112">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>AI 短剧生产编排</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-112" data-ref-lang="zh-CN" data-ref-title="AI 短剧生产编排"><p>把创意编排为可追溯的生产任务。本包覆盖导演判断、资产与空间/动作合同、五列人读分镜、六模块视频母提示词（数字10为内部信息覆盖）与实际画面 QC。先确定用户本次要的是思路、设计、提示词还是实际媒体，再进入对应阶段；不要求每次从头走完整条流程。</p>
+<p>这是<strong>控制合同层</strong>，不重写既有导演或资产方法：</p>
+<ul>
+<li>剧本解读、视觉概念、节拍/镜头归并、台词时序、剪辑动机与可生成性，按 <a class="ref-link ref-code-link" href="/skills/open-film-skills/files/production-and-research/ai-short-drama-production/independent-production-core" data-ref-id="资料-114"><code>independent-production-core.md</code></a> 在本包内完成。</li>
+<li>人物、场景、道具的真实外观、状态与审核，按本包内置资产合同完成。</li>
+<li>类型色彩、镜头偏好与材质参数，按本包内置类型适配表完成。</li>
+</ul>
+<p>本 Skill 把这些决定变成本包内可传递、检查和回写的控制合同。用户只要控制合同、分镜表或局部修改时，停在点名范围；进入分镜/提示词交付时读取本包 <a class="ref-link" href="/skills/open-film-skills/files/production-and-research/ai-short-drama-production/production-handoff" data-ref-id="资料-115">production-handoff.md</a>。该文件自带与5.6日常结构对齐的最小交付合同，不要求读取或安装其他 Skill。</p>
+<p>已有导演方案、分镜与锁定资产直接承接；只读当前阶段所需参考并补实际缺口，不重新跑导演、资产或整套检查。创意镜头/转场是供用户选择的思路候选，具体合同见 <a class="ref-link ref-code-link" href="/skills/open-film-skills/files/production-and-research/ai-short-drama-production/independent-production-core" data-ref-id="资料-114"><code>independent-production-core.md</code></a>；未选中时不混入主分镜、主提示词或生产任务。用户采用一个创意不等于要求生成图片/视频，也不等于接受 Skill 版本。思路、分镜和文本提示词不以平台账号或密钥为前置条件。</p>
+<h2 id="1-先判断输入-补齐缺口">1. 先判断输入，补齐缺口</h2>
+<p>从用户输入提取：受众/时长、剧本形态、人物目标与阻力、场景、主类型、目标平台、已有关联资产或草图。缺失项写为 <code>pending</code>，不可用空泛的“爆款”“电影感”代填。大纲、草图或口述造成的补充事实必须写 <code>assumed</code>，不可伪装为原始设定。</p>
+<table>
+<thead>
+<tr>
+<th>输入状态</th>
+<th>首要产物</th>
+<th>本包处理层</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>只有故事点子</td>
+<td><code>narrative_beat_contract</code></td>
+<td>导演与剧本层</td>
+</tr>
+<tr>
+<td>角色/场景尚未固定</td>
+<td>Cxx/Sxx/Pxx 资产合同</td>
+<td>本包资产层</td>
+</tr>
+<tr>
+<td>已有资产，画面易漂移</td>
+<td><code>blocking_map</code></td>
+<td>本包镜头层</td>
+</tr>
+<tr>
+<td>已有草图或分镜草稿</td>
+<td><code>sketch_to_shot_brief</code></td>
+<td>镜头与提示词层</td>
+</tr>
+<tr>
+<td>对打、追逐、抢夺</td>
+<td><code>action_ledger</code></td>
+<td>镜头、提示词与成片检查层</td>
+</tr>
+<tr>
+<td>画面“平”“假”“不高级”</td>
+<td>先定位缺陷：观看信息、表演调度、空间、光色、编译遗漏或模型执行</td>
+<td>只进入实际失效的层；确属布光问题才使用 <code>lighting_plan</code></td>
+</tr>
+</tbody></table>
+<h2 id="2-按交付范围编排生产">2. 按交付范围编排生产</h2>
+<p>下列是可进入的阶段，不是每次必跑的清单；从已有成果和本次交付开始，到所需阶段为止。</p>
+<ol>
+<li>复用已有导演判断、视觉概念与场策略，只有缺少影响本次交付的决定时才按本包导演层补齐；从其结果提取当前范围需要的开场钩子、目标/阻力、策略或权力转折、结尾钩子。</li>
+<li>按本包内置资产合同登记 Cxx/Sxx/Pxx；已有用户锁定的资产直接沿用，未锁定部分可作为明确标记的候选支持文本分镜与提示词。正式生成前须完成相应资产审阅，不以视频抽卡替代资产库，也不以尚无参考图为由拒交用户点名的文本方案。</li>
+<li>对镜头建立 <code>blocking_map</code>：先固定世界方向、空间锚点、人物位置/朝向/高度、道具与光源，再按每个机位推导画面左右、前后、遮挡与出框。平面图只在足以表达当前空间时使用；摄影机移动或切镜本身不改变世界状态。</li>
+<li>用本包类型适配层提供镜头、色彩和材质参数；类型参数不得改变审核过的资产外观。</li>
+<li>仅在需要时叠加下列专项合同：草图转镜头、布光、动作。详细字段见 <a class="ref-link" href="/skills/open-film-skills/files/production-and-research/ai-short-drama-production/control-contracts" data-ref-id="资料-113">control-contracts.md</a>。</li>
+<li>按当前请求交付：分镜用可读设计，提示词请求才把已选方案编译成一条覆盖总时长的六模块母稿；两者都要时分别交付同一方案。总时长不自动触发提示词阶段。连续长镜、切镜及固定/复合摄影按观看目的选择，不设镜数或固定切片。保留具体起止、路径、朝向、速度和接力；锁定条件不可兼容时指出冲突，不擅改时长、动作结果或结构。</li>
+<li>当前请求授权实际生成时才提交媒体任务；已有媒体的审查请求只进入成片检查层，不因发现问题自动重生成。用实际画面复核，不以平台任务成功、漂亮单帧或重复生成当作通过。文本方案获选和内部检查通过均不触发自动提交。</li>
+</ol>
+<h2 id="3-六种可控性合同">3. 六种可控性合同</h2>
+<h3 id="3-1-剧本节拍合同">3.1 剧本节拍合同</h3>
+<p>写 <code>hook / want / obstacle / strategy_shift / power_turn / cost / cliffhanger</code>，并记录观众信息差、人物进出状态差、情绪曲线与视觉概念引用。每项必须是画面或台词可观察的事实。不要把“反转很强”当作内容。</p>
+<h3 id="3-2-资产库合同">3.2 资产库合同</h3>
+<p>资产库（<code>asset_registry</code>）是已批准 Cxx/Sxx/Pxx 的索引，不是图片文件夹。每个条目至少有：<code>asset_id</code>、版本、状态、参考图、锁定特征、可变状态、来源镜头、最后审阅日期。版本变化使用后缀（如 <code>C01b</code>），绝不覆盖已批准版本。</p>
+<h3 id="3-3-场面调度图">3.3 场面调度图</h3>
+<p>每张图固定：画面朝向、左中右/前中后空间锚、A/B 的位置和面向、道具初末位置、行动路径、进出画、遮挡物、摄影机位置/镜头方向、180°轴及权力几何。发生移动时，用编号阶段 <code>T0 → T1 → T2</code>，而不是把整段动作写成一句话。调度先于机位：先让走位和物件关系承担变化，再选择摄影机如何观察。</p>
+<h3 id="3-4-布光图">3.4 布光图</h3>
+<p>每镜列出实际采用的主光及必要补光、轮廓/背景光的世界位置、方向、色温、强度或光比及照亮区域，光源可在画内或画外；记录开镜/尾帧连续性，不为填满表格凭空增加灯光。资产图用可读性优先的标准光；剧情镜用叙事光，但不可让无来源泛光、死黑或滤镜替代布光。光色服务已经确定的视点、空间权力和信息显露顺序，不反过来取代它们。</p>
+<h3 id="3-5-动作账本">3.5 动作账本</h3>
+<p>打戏先拆为可生成的交换单元：<code>起势 → 位移 → 接触/落空 → 反应 → 定格尾帧</code>。每个单元写清发力主体、清晰起点/路径/终点和受力反应；武器、手脚与镜头方向同时写进正向和负向约束。动作密度由“因果环节数 × 持续时间 × 人物数量 × 镜头运动”判断；只在相应镜头结构未锁定、剧情信息与结果保持时拆镜或采用画外暗示。若密度与用户已锁定的结构、时长或必须可见的动作冲突，指出具体尚未解决的约束，不擅改镜数、台词或动作呈现。</p>
+<h3 id="3-6-草图转镜头">3.6 草图转镜头</h3>
+<p>草图只锁构图和关系，不直接锁人物脸、服装纹理或成片风格。先标记可继承元素（构图、地平线、机位、人物占比、视线、主光方向）与必须由本包资产和类型适配层补齐的元素，交付当前请求的镜头设计或关键帧说明；只有本次明确要求生图时才生成关键帧。</p>
+<h2 id="4-五列分镜与六模块装配">4. 五列分镜与六模块装配</h2>
+<p>正式交付采用本包 <a class="ref-link" href="/skills/open-film-skills/files/production-and-research/ai-short-drama-production/production-handoff" data-ref-id="资料-115">production-handoff.md</a>：分镜请求交五列人读分镜或既定格式，提示词请求交一条六模块母稿，两者都要才分别交付。数字10仅为适用性覆盖，不是外显十段。用户锁定的镜头结构、顺序、时长、台词及摄影决定优先。</p>
+<p>六类内部合同按以下关系编译，用户可见正文使用人物、地点与道具的自然名称，不输出内部编号、路径、哈希或审核标签：</p>
+<ul>
+<li>节拍合同进入情绪目标与分段脚本，保留人物目的、信息差、动作改变和原台词。</li>
+<li>资产、调度与草图合同进入主要主体、场景状态及分段脚本，固定世界位置，再按镜头重算画面投影。</li>
+<li>动作账本进入分段脚本，写明起点、路径、接触/落空、反应和终点。</li>
+<li>摄影方案进入视觉风格与分段标题/正文；不在格式化时把已选复合路径缩成“缓推”或“跟随”，也不擅自增加运镜。</li>
+<li>布光合同进入场景状态、视觉风格与每镜受光描述，保留同一世界光源。</li>
+<li>尾态与针对性负向进入分段脚本及全段硬约束，检查人数、资产、换手、轴线、光源和环境连续性。</li>
+</ul>
+<h2 id="5-生成前门禁与回炉">5. 生成前门禁与回炉</h2>
+<p>按当前交付阶段检查，仅核适用项：<code>ready_for_prompt</code> 只表示文本方案与交付结构自洽；<code>ready_for_generation</code> 还要求相应资产已审阅、真实平台限制和执行条件已核实，并有当前媒体执行授权。未审资产不得被记为已通过，但不阻断候选文本交付。创意思路按可理解、叙事作用和锁定项守恒检查，不套生成门禁。</p>
+<ul>
+<li><input disabled="" type="checkbox"> 叙事钩子、目标、阻力与结尾钩子可观察</li>
+<li><input disabled="" type="checkbox"> 剧本补充事实均标记 <code>assumed</code>，视觉概念、信息差、权力转折和观众情绪已有导演判断依据</li>
+<li><input disabled="" type="checkbox"> 涉及资产时引用一致，候选与已批准状态区分；进入正式生成时所需资产已完成人工审阅</li>
+<li><input disabled="" type="checkbox"> 调度图能解释人物、道具、摄影机与 180°轴</li>
+<li><input disabled="" type="checkbox"> 布光的画内/画外来源与世界方向可解释，且没有遮蔽关键叙事信息</li>
+<li><input disabled="" type="checkbox"> 动作账本的每一步有起点、路径、终点与反应</li>
+<li><input disabled="" type="checkbox"> 草图只继承允许字段；人物外观仍引用批准资产</li>
+<li><input disabled="" type="checkbox"> 用户锁定结构未变；每个切点或连续镜头均明确，总时间连续、台词完整、跨镜尾态可接</li>
+<li><input disabled="" type="checkbox"> 当前请求的成品完整；分镜不附提示词，提示词不强附分镜；适用信息完整，内部编号和治理字段未漏入正文</li>
+<li><input disabled="" type="checkbox"> 提示词阶段：只读最终提示词可以还原已选摄影方案、动作过程与结果，没有靠标题/字段计数代替语义核对</li>
+</ul>
+<p>失败时在本包内按归属回炉：故事/视觉概念/节拍/台词回导演与剧本层，资产漂移回资产合同层，空间/轴线/动作回镜头层，字段错误回提示词编译层，实际画面不符回成片检查层。禁止只靠“再生成一次”绕过问题。</p>
+<h2 id="6-来源边界">6. 来源边界</h2>
+<p>本 Skill 的 8 个专题由刺猬星球 super-i 的公开抖音作品标题与正文触发；目前未将视频口播中不可复核的具体步骤写成事实。作品索引和核验状态见 <a class="ref-link ref-code-link" href="/skills/open-film-skills/files/production-and-research/ai-short-drama-production/SOURCE-LEDGER" data-ref-id="资料-116"><code>SOURCE-LEDGER.md</code></a>。全部执行合同已随本 Skill 打包，不依赖私人项目目录。</p>
+</article>
+</main>
+</body>
+</html>

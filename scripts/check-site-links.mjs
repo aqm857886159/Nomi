@@ -14,7 +14,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { elementIds, internalReferences, isFile, listHtmlFiles, readRelative, rootFromArgs, splitReference } from './marketing/html-scan.mjs'
 import fs from 'node:fs'
-import { TRAILING_SLASH_ROUTES, fileCandidatesForPath } from './marketing/routes.mjs'
+import { TRAILING_SLASH_ROUTES, fileCandidatesForPath, routeFromOutputPath } from './marketing/routes.mjs'
 
 /**
  * @param pages `Map<相对仓库根的页面路径, HTML 全文>`
@@ -41,8 +41,11 @@ export function findLinkProblems({ pages, fileExists, clipIds = new Set() }) {
   }
 
   for (const [file, html] of pages) {
-    for (const reference of internalReferences(html)) {
-      const { pathname, hash } = splitReference(reference.value)
+    const pageRoute = routeFromOutputPath(file)
+    for (const reference of internalReferences(html, pageRoute)) {
+      const { pathname, hash } = reference.pathname !== undefined
+        ? { pathname: reference.pathname, hash: reference.hash ?? '' }
+        : splitReference(reference.value)
       const where = `${file}: <${reference.tag} ${reference.attribute}="${reference.value}">`
       const isLink = reference.tag === 'a'
 
@@ -58,7 +61,8 @@ export function findLinkProblems({ pages, fileExists, clipIds = new Set() }) {
 
       const target = fileCandidatesForPath(pathname).find((candidate) => fileExists(candidate))
       if (!target) {
-        problems.push(`${where} 指向的页面或文件不存在（找过 ${fileCandidatesForPath(pathname).join('、')}）`)
+        const resolvedNote = reference.value !== pathname ? `（按本页解析为 ${pathname}）` : ''
+        problems.push(`${where}${resolvedNote} 指向的页面或文件不存在（找过 ${fileCandidatesForPath(pathname).join('、')}）`)
         continue
       }
       if (isLink && hash && pages.has(target) && !idsOf(target).has(hash)) {
@@ -72,7 +76,7 @@ export function findLinkProblems({ pages, fileExists, clipIds = new Set() }) {
 export function main({ root = rootFromArgs(), log = console.log, error = console.error } = {}) {
   const files = listHtmlFiles(root)
   const pages = new Map(files.map((file) => [file, readRelative(root, file)]))
-  const referenceCount = [...pages.values()].reduce((sum, html) => sum + internalReferences(html).length, 0)
+  const referenceCount = [...pages.entries()].reduce((sum, [file, html]) => sum + internalReferences(html, routeFromOutputPath(file)).length, 0)
   const problems = findLinkProblems({ pages, fileExists: (relativePath) => isFile(root, relativePath), clipIds: listClipIds(path.join(root, 'marketing/content/clips')) })
   if (problems.length) {
     error(`✖ 站内链接门岗未通过：${problems.length} 处`)

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>The idea · 运镜与灰模预演指南｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/camera-previs-guide/files/docs/idea" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/camera-previs-guide">← 返回「运镜与灰模预演指南」</a>
+    <a href="/skills/camera-previs-guide#资料-10">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>The idea</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-10" data-ref-lang="en" data-ref-title="The idea"><p>This page says what the pipeline is for, why it works, who should use it, how it differs from other ways of controlling a camera, and the smallest thing to try first. Anything the files do not prove is marked UNPROVEN, with the test that would settle it. What the method cannot do is in <a class="ref-link" href="/skills/camera-previs-guide/files/docs/known-limits" data-ref-id="资料-11">known-limits.md</a>.</p>
+<h2 id="words-used-here">Words used here</h2>
+<ul>
+<li><strong>Seedance 2.5</strong> is a video model. In the upstream repo, the author used a hosted Seedance 2.5 API (hosted endpoint docs excluded in this Nomi pack; in Nomi, use the selected video model).</li>
+<li><strong>Previs</strong> is a rough 3D version of a shot, made before the real one. In this repo the previs is a grey clip, the <strong>reference video</strong>, and the method is called the pill pipeline.</li>
+<li><strong>Pill</strong> is the nickname for the striped stand-in for a person or a product. In the code there are three: the <em>capsule</em> (the first version, one wide dome; 75 shipped pill clips use it), the <em>pin</em> (the current one, slim head and shoulders; 62 clips use it) and the <em>product pill</em> (24 cm tall). See engine.md and <a class="ref-link" href="/skills/camera-previs-guide/files/docs/why/why-capsules" data-ref-id="资料-21">why/why-capsules.md</a>.</li>
+<li><strong>Draft</strong> and <strong>4K</strong> are defined once, in tein-endpoint.md and <a class="ref-link" href="/skills/camera-previs-guide/files/docs/seedance-notes" data-ref-id="资料-18">seedance-notes.md</a>.</li>
+</ul>
+<hr>
+<h2 id="the-problem">The problem</h2>
+<p>Every AI video app sells camera presets: orbit, dolly, crane. Words alone give you &quot;an orbit, somewhere, at some height&quot;. You do not get the exact move, the exact speed, the exact cuts or the exact timing. &quot;Eye level&quot; is not a number and &quot;around him&quot; is not a path.</p>
+<p>The pipeline fixes this by turning the camera into a number in a file. A small three.js scene holds the set, the people and the camera. It is rendered to a grey video. The video model gets that video as a reference and copies the camera from it.</p>
+<h2 id="the-model-sentence">The model sentence</h2>
+<blockquote>
+<p>The reference video carries two things, where the camera goes and how the bodies move, and Seedance copies both. So give it a camera to follow and nobody to copy.</p>
+</blockquote>
+<p>This is what the tests showed:</p>
+<ol>
+<li>A clay mannequin video gave the right camera and the right cuts, and the bodies fought like game characters. A face photo fixed the face and the place but not the motion (<a class="ref-link" href="/skills/camera-previs-guide/files/docs/why/why-not-people" data-ref-id="资料-24">why/why-not-people.md</a>).</li>
+<li>Pencil figures, blurred figures and a camera-only plate each fixed one thing and broke another (<a class="ref-link" href="/skills/camera-previs-guide/files/docs/failure-ladder" data-ref-id="资料-8">failure-ladder.md</a>, <a class="ref-link" href="/skills/camera-previs-guide/files/docs/variants" data-ref-id="资料-20">variants.md</a>).</li>
+<li>A tall striped pill gives the exact spot, size, facing and timing, and has no body to copy (<a class="ref-link" href="/skills/camera-previs-guide/files/docs/why/why-capsules" data-ref-id="资料-21">why/why-capsules.md</a>).</li>
+</ol>
+<p>The pill is a stand-in with loud diagonal stripes and a white dot at eye height on the side it faces. The prompt says what everything really is.</p>
+<h2 id="how-it-works-in-six-steps">How it works in six steps</h2>
+<ol>
+<li>Build the shot as a template: a set, pills, a camera, timing. It is code, rendered with three.js inside Remotion at 24 fps, 2.39:1.</li>
+<li>Check it with measured passes: framing, feet that do not slide, bodies that do not pass through each other.</li>
+<li>Render a clean pill clip with no text on it, under 29 seconds in total.</li>
+<li>Send it to Seedance 2.5 as the reference video, with a photo of your person or product as the reference image, and a long prompt. The clip decides camera, framing, timing and where people stand. The words decide everything else.</li>
+<li>Look at the result against the clip: cuts, framing, spoken lines.</li>
+<li>Change the words, not the clip, until the result is right.</li>
+</ol>
+<p>The prompt paragraph that makes it work (from the gallery prompts): the clip is a coarse-blockout reference, use it only for the camera, framing and timing, rebuild every grey object as a real one, and never show a pill.</p>
+<h2 id="who-it-is-for">Who it is for</h2>
+<ul>
+<li>Filmmakers and creatives who want a real camera language in AI video.</li>
+<li>People building an AI video agency, product or template.</li>
+<li>People who already have clients and want a filmmaking workflow that is faster and more controllable.</li>
+</ul>
+<h2 id="who-should-skip-it">Who should skip it</h2>
+<p>If you make a few clips a month and do not need an exact camera, a camera preset in an app is simpler.</p>
+<h2 id="what-it-cannot-do">What it cannot do</h2>
+<p>The limits, with their evidence, are in <a class="ref-link" href="/skills/camera-previs-guide/files/docs/known-limits" data-ref-id="资料-11">known-limits.md</a>: a frame sheet has no clock, some fight scenes are blocked by the copyright filter, a repeat run is a new take, a true 4K of an existing take is UNPROVEN on Tein, speech can be doubled or dropped, and the pill has no hands, legs or feet.</p>
+<h2 id="how-it-differs">How it differs</h2>
+<h3 id="from-camera-presets-in-an-app">From camera presets in an app</h3>
+<p>UNPROVEN as a head-to-head. The repo shows what this pipeline delivers: the camera on the frame, with 9 of 9 cuts landing on one 30 second film (<a class="ref-link" href="/skills/camera-previs-guide/files/docs/stories" data-ref-id="资料-19">stories.md</a>). It does not show an app preset failing the same test. Test: send the same orbit as a preset and as a pill clip, then measure the camera with the phase-correlation check (<a class="ref-link" href="/skills/camera-previs-guide/files/docs/qa-prompt-and-video" data-ref-id="资料-16">qa-prompt-and-video.md</a>) and compare the cuts.</p>
+<h3 id="from-first-frame-and-last-frame-control-and-from-image-to-video">From first-frame and last-frame control, and from image-to-video</h3>
+<p>Stills fix only the start and the end of a shot. The nearest thing that was tested is the frame-sheet route, a set of frames that gives angles but no clock: 1 to 3 of 9 cuts against 9 of 9 (<a class="ref-link" href="/skills/camera-previs-guide/files/docs/why/why-video-first-sheet-second" data-ref-id="资料-26">why/why-video-first-sheet-second.md</a>). Seedance also has a first-and-last-frames mode and an image-to-video mode. Neither was run as a camera baseline. UNPROVEN as a comparison. Test: run the CAM06 orbit through first-and-last-frames, through image-to-video, and through the pill clip, and measure the camera path in each.</p>
+<h3 id="from-blender-previs">From Blender previs</h3>
+<p>UNPROVEN that it matches Blender. No Blender previs was sent to Seedance for this repo. Test: render the same move in Blender with the same pill and compare the result with the three.js clip.</p>
+<h2 id="why-three-js-and-not-blender">Why three.js and not Blender</h2>
+<ul>
+<li>An agent can write the scene as code, so no modelling in an application is needed.</li>
+<li>Every frame is a pure function of time, so any frame renders alone and renders are identical.</li>
+<li>It runs headless from a command, which is what an agent needs.</li>
+</ul>
+<p>When Blender is still right: UNPROVEN. No run records a case where three.js failed and Blender would have worked. Test: pick a shot that needs true global illumination, render both, and send both.</p>
+<h2 id="why-a-coarse-blockout-is-the-bet">Why a coarse blockout is the bet</h2>
+<p>The line used in every prompt is: &quot;@Video1 is a coarse-blockout reference. Use it only for camera position, camera movement, cuts ...; do not adopt its blockout appearance, materials, or scene.&quot; Dreamina has a Clay Renderer mode that takes a grey-box video, with a coarse setting that is more stable (third-party report).</p>
+<p>Caveat: the specs behind this come from third-party guides. UNPROVEN as &quot;Seedance&#39;s own docs&quot;. Test: read the official Seedance 2.5 reference-video documentation and quote the blockout section.</p>
+<h2 id="the-smallest-first-thing-to-do">The smallest first thing to do</h2>
+<ol>
+<li>Open <code>gallery/index.html</code> in a browser. There is nothing to install.</li>
+<li>Pick one move, for example the orbit (CAM06), and take its pill clip from <code>templates/CAM06-Orbit/pill.mp4</code>.</li>
+<li>Send it to a video model as the reference video, with a photo of your own person as the reference image (tein-endpoint.md).</li>
+<li>Paste the card&#39;s prompt. Keep the sentences that say what the pills are and the sentences that say to rebuild the set. Change the rest.</li>
+<li>Rendering your own pill clip requires the upstream <code>engine/cinematic</code> code (excluded from this knowledge-only pack); keep at least 3 GB free when rendering locally.</li>
+</ol>
+<p>Steps 1 to 4 are the &quot;How to use a move&quot; section of <code>gallery/GALLERY-README.md</code>. They work without rendering because the gallery ships finished pill clips.</p>
+<h2 id="how-long-it-takes-and-what-it-costs">How long it takes and what it costs</h2>
+<ul>
+<li>Building the 3D for the 30 s film took about 1 hour 20 minutes, with 34 minutes to the first full render, and the Seedance draft took about 3 minutes (measured on the author&#39;s run, not included).</li>
+<li>Generation pricing follows the model and provider selected in Nomi (obsolete upstream hosted credit rates and billing links have been removed).</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

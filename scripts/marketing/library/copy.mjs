@@ -179,6 +179,7 @@ const zhCN = {
     titleEmphasis: '创作技能',
     lede: '按你此刻手上的活挑一个，广告排最前；每个技能都能在 Nomi 里直接用。',
     allStages: '全部工序',
+    showAllCount: (count) => `看全部 ${count} 个`,
   },
   skill: {
     metaTitle: (title, group) => `${title}：${group}阶段的 AI 视频技能｜Nomi 技能库`,
@@ -200,6 +201,10 @@ const zhCN = {
     preview: '效果示例',
     previewProvenance: '原仓库给出的效果图，不是 Nomi 的实测结果。',
     related: '同工序的其他技能',
+    refsHeading: '里面的资料',
+    refsSelectLabel: '选择一份资料阅读',
+    refsEnglishOriginal: '英文原文',
+    refsOpenDoc: '打开这份资料',
   },
   groupIntro: {
     camera: '镜头怎么动：推、拉、摇、移、跟、环绕、升降……每条写清楚机位和运动，AI 视频就不会只是「画面在飘」。',
@@ -392,6 +397,7 @@ const english = {
     titleEmphasis: 'filmmaking skills',
     lede: 'Pick by the job in front of you — client ads first, ready for Nomi’s agent.',
     allStages: 'All stages',
+    showAllCount: (count) => `Show all ${count}`,
   },
   skill: {
     metaTitle: (title, group) => `${title}: ${group} AI video skill | Nomi`,
@@ -412,6 +418,10 @@ const english = {
     preview: 'Example',
     previewProvenance: 'Example output from the upstream repository, not a Nomi test result.',
     related: 'More in this stage',
+    refsHeading: 'Included references',
+    refsSelectLabel: 'Choose a reference to read',
+    refsEnglishOriginal: 'English original',
+    refsOpenDoc: 'Open this reference',
   },
   groupIntro: {
     camera: 'How the camera moves: push, pull, pan, truck, follow, orbit, crane. Name the position and the move, and AI video stops drifting aimlessly.',
@@ -523,6 +533,7 @@ const japanese = {
     titleEmphasis: '制作スキル',
     lede: 'いま進めている工程から選べます。広告系スキルを先頭に配置しています。',
     allStages: 'すべての工程',
+    showAllCount: (count) => `すべて見る（${count}件）`,
   },
   skill: {
     metaTitle: (title, group) => `${title}｜${group}のAI映像スキル｜Nomi`,
@@ -538,8 +549,8 @@ const japanese = {
     toc: 'このページの目次',
     method: '概要と使いどころ',
     jaOverviewHeading: 'このスキルでできること',
-    jaFullSpecHeading: '原文ファイルと詳細ガイド',
-    jaFullSpecBody: '詳細なプロンプトや手順の原文（SKILL.md）は、英語版・中国語版の詳細ページまたはGitHub上の原ファイルから確認・コピーできます。',
+    jaFullSpecHeading: '詳細ガイド（英語・中国語）',
+    jaFullSpecBody: '詳細なプロンプトや手順の全文（SKILL.md）は、英語版または中国語版の詳細ページからそのまま確認・コピーできます。',
     jaOpenEn: '英語の詳細ページを見る',
     jaOpenZh: '中国語の詳細ページを見る',
     jaKindSkill: '制作ワークフロー・ガイド（SKILL.md）',
@@ -547,6 +558,10 @@ const japanese = {
     preview: '仕上がりイメージ',
     previewProvenance: '公開リポジトリに掲載されている参考画像であり、Nomi上での実測結果ではありません。',
     related: '同じ工程のほかのスキル',
+    refsHeading: '付属の参考資料',
+    refsSelectLabel: '読む資料を選ぶ',
+    refsEnglishOriginal: '英語原文',
+    refsOpenDoc: 'この資料を開く',
   },
 }
 

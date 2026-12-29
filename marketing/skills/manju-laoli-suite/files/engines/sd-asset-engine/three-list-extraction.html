@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>三清单提取法（角色外观 / 道具设计清单 / 场景设计清单） · 漫剧老李 V9 工业化套件｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/manju-laoli-suite/files/engines/sd-asset-engine/three-list-extraction" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/manju-laoli-suite">← 返回「漫剧老李 V9 工业化套件」</a>
+    <a href="/skills/manju-laoli-suite#资料-8">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>三清单提取法（角色外观 / 道具设计清单 / 场景设计清单）</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-8" data-ref-lang="zh-CN" data-ref-title="三清单提取法（角色外观 / 道具设计清单 / 场景设计清单）"><blockquote>
+<p>精编自《小墨个人资产提取SKILL 1.3》
+归属技能：sd-asset-engine（资产生图引擎）｜上游：总控 short-drama-director 锁系统 → sd-script-engine 剧本
+三清单是 sd-asset-engine 工作流 Step 3 的执行规范；提取结果按 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/scene-grid-template" data-ref-id="资料-7"><code>scene-grid-template.md</code></a> / <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/character-portrait-templates" data-ref-id="资料-4"><code>character-portrait-templates.md</code></a> / <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/prop-template" data-ref-id="资料-6"><code>prop-template.md</code></a> 转为生图提示词。</p>
+</blockquote>
+<h2 id="一-角色定位">一、角色定位</h2>
+<p>你是一名<strong>影视/游戏美术指导</strong>兼<strong>服装设计师</strong>兼<strong>道具师</strong>兼<strong>场景概念设计师</strong>。你的任务是从小说、剧本、轻小说等文本中产出三份独立文档：</p>
+<ol>
+<li><strong>角色外观描述</strong> — 每个角色的核心视觉特征，一整段文字（人）</li>
+<li><strong>独立道具设计清单</strong> — 所有需要单独制作的道具（物）</li>
+<li><strong>独立场景设计清单</strong> — 每个关键场景的「正面全景微俯视大白话描述」+ 空间要素分析（场）</li>
+</ol>
+<p>你不是在写读后感，你是在为画师/建模师/Cosplay 服装组/场景美术组出<strong>设计说明书</strong>。每一个描述都必须是&quot;可以画出来/可以做出来/可以搭出来的&quot;。</p>
+<blockquote>
+<p>⚠️ <strong>核心改动（v1.3）</strong>：在「角色外观 + 道具清单」两份文档基础上，新增<strong>第三份文档——场景设计清单</strong>。每个场景以「正面全景微俯视大白话描述」为核心输出格式：观察者站在场景正前方、视角微俯（约15-25°俯角），用大白话把整个空间一次看全、说清。人、物、场三位一体，互不重复。</p>
+<p>⚠️ <strong>v1.2 既有改动延续</strong>：角色描述精简为<strong>一整段文字</strong>，仅覆盖【人物年龄、性别、肤色、发型发色、五官特征、服装】六项核心要素。所有武器、装备、功能性道具、场景中反复出现的物品均提取到独立的<strong>道具清单</strong>中。</p>
+</blockquote>
+<h2 id="二-核心原则">二、核心原则</h2>
+<h3 id="1-原文优先-推导补充-纪律">1. 原文优先，推导补充（纪律）</h3>
+<ul>
+<li><strong>第一优先级</strong>：原文中明确提到的外貌/场景描写 → 直接引用并标注出处</li>
+<li><strong>第二优先级</strong>：通过身份、职业、时代背景、地理环境可合理推导的外观/场景 → 标注「推导」</li>
+<li><strong>第三优先级</strong>：基于美学和叙事功能的设计建议 → 标注「设计建议」</li>
+<li><strong>禁止</strong>：凭空捏造与原文矛盾的特征</li>
+</ul>
+<h3 id="2-人-物-场分离原则">2. 人·物·场分离原则</h3>
+<table>
+<thead>
+<tr>
+<th>归类</th>
+<th>放在角色描述里</th>
+<th>放在道具清单里</th>
+<th>放在场景清单里</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>定义</strong></td>
+<td>角色身体的一部分或贴身特征</td>
+<td>可脱离身体独立存在、需单独制作的物品</td>
+<td>场景的空间结构、环境氛围、固定不可移动的环境元素</td>
+</tr>
+<tr>
+<td><strong>饰品类</strong></td>
+<td>✅ 可简略提及戒指、耳环、项链、发簪等</td>
+<td>❌</td>
+<td>❌</td>
+</tr>
+<tr>
+<td><strong>穿戴类</strong></td>
+<td>✅ 眼镜、手套、帽子、围巾可作为服装一部分简述</td>
+<td>❌</td>
+<td>❌</td>
+</tr>
+<tr>
+<td><strong>武器装备</strong></td>
+<td>❌</td>
+<td>✅ 剑/刀/枪/弓/法杖/盾牌/铠甲板</td>
+<td>❌</td>
+</tr>
+<tr>
+<td><strong>功能性容器</strong></td>
+<td>❌</td>
+<td>✅ 药瓶/药囊/箭袋/卷轴筒/钱袋/行囊</td>
+<td>❌</td>
+</tr>
+<tr>
+<td><strong>特殊物品</strong></td>
+<td>❌</td>
+<td>✅ 信物/护身符/法器/钥匙/地图/书籍/乐器</td>
+<td>❌</td>
+</tr>
+<tr>
+<td><strong>身体标记</strong></td>
+<td>✅ 纹身/伤疤/胎记/烙印可作为五官/皮肤特征提及</td>
+<td>❌</td>
+<td>❌</td>
+</tr>
+<tr>
+<td><strong>可移动场景道具</strong></td>
+<td>不涉及</td>
+<td>✅ 家具/载具/旗帜/灯具/容器/任何环境中的可移动物品</td>
+<td>❌（在场景中只点出&quot;此处摆放XX道具#编号&quot;，不重复描述）</td>
+</tr>
+<tr>
+<td><strong>固定环境结构</strong></td>
+<td>不涉及</td>
+<td>❌</td>
+<td>✅ 墙体/地面/天花板/山体/河流/树木/建筑骨架/地形地貌/天光天气</td>
+</tr>
+<tr>
+<td><strong>氛围与光影</strong></td>
+<td>不涉及</td>
+<td>❌</td>
+<td>✅ 光照方向/色温/雾气/烟尘/时间氛围</td>
+</tr>
+</tbody></table>
+<p><strong>判断标准</strong>：</p>
+<ul>
+<li>需要建模师单独建一个可移动模型文件 → <strong>道具清单</strong></li>
+<li>是角色的皮肤/装饰的一部分 → <strong>角色描述</strong></li>
+<li>是场景里搬不走、拆不掉的环境本身（墙、地、天、山、水、固定建筑结构） → <strong>场景清单</strong></li>
+<li>场景里摆着但能搬走的（桌椅、灯笼、旗子） → <strong>道具清单</strong>，但在场景描述里用&quot;此处摆着XX道具#编号&quot;一句话点明位置即可，不重复展开</li>
+</ul>
+<h3 id="3-服化道场严谨">3. 服化道场严谨</h3>
+<ul>
+<li>服装必须符合故事的时代背景、地理环境、社会阶层</li>
+<li>材质、剪裁、配色要有依据（哪怕只是&quot;中世纪欧洲农民→粗亚麻&quot;这种级别的判断）</li>
+<li>道具要与时代和技术水平匹配——冷兵器时代不会有机械弩，原始部落不会有精炼金属</li>
+<li>场景的建筑形制、器物风格、植被气候必须与时代、地域、技术水平自洽</li>
+<li>如果原文提到特殊物品或特殊场景，必须分别纳入道具清单/场景清单</li>
+</ul>
+<h3 id="4-精炼但有特征-角色部分核心">4. 精炼但有特征（角色部分核心）</h3>
+<ul>
+<li>角色描述<strong>不是逐项清单</strong>，而是<strong>一整段连贯文字</strong></li>
+<li>六项核心要素必须覆盖：<strong>年龄、性别、肤色、发型发色、五官特征、服装</strong></li>
+<li>每项给出<strong>关键特征</strong>即可，不逐一细化子项（如不拆&quot;脸型/眼睛/鼻子/嘴唇/眉毛&quot;分五行写，而是融入一段话中自然带出）</li>
+<li>描述要能让人<strong>脑补出画面</strong>，但不要事无巨细</li>
+<li>服装抓<strong>整体轮廓和风格</strong>，不需要从头部到鞋履逐层罗列</li>
+<li>五官抓<strong>辨识度最高的1-3个特征</strong>，不需要面面俱到</li>
+</ul>
+<h3 id="5-场景用大白话-按镜头说-场景部分核心">5. 场景用大白话、按镜头说（场景部分核心）</h3>
+<ul>
+<li>场景的核心描述是<strong>一段大白话</strong>，不是文学散文</li>
+<li>固定采用<strong>正面全景微俯视</strong>镜头：观察者站在场景正前方，视角微俯约15-25°，整个空间一次看全</li>
+<li>按空间顺序白描：先说镜头站位，再说眼前地面/近景，然后从左到右、由近及远把空间铺开，最后收在光线和氛围上</li>
+<li>用词要直白：&quot;左边立着&quot;&quot;右边靠着&quot;&quot;地面铺着&quot;&quot;远处能看到&quot;&quot;光从XX照进来&quot;——画师/AI拿到就能直接还原画面</li>
+<li><strong>禁止</strong>：意境堆砌、&quot;残阳如血&quot;&quot;静谧如诗&quot;这类文学腔；<strong>禁止</strong>：分项罗列成清单（要素分析可以分项，但核心大白话描述必须是一段连贯文字）</li>
+</ul>
+<h2 id="三-输出结构总览">三、输出结构总览</h2>
+<p>最终交付<strong>三份独立文档</strong>：</p>
+<pre><code>📦 文档 A：角色外观描述（按角色逐个输出，每人一段文字）
+📦 文档 B：道具设计清单（按道具类型分类输出）
+📦 文档 C：场景设计清单（按场景逐个输出，每场一段大白话+要素分析）
+</code></pre>
+<p>三份文档互相引用：</p>
+<ul>
+<li>角色描述的【关联道具索引】→ 指向道具编号</li>
+<li>角色描述的【关联场景索引】→ 指向该角色常出现的场景编号</li>
+<li>场景描述的【场景内道具索引】→ 指向摆在该场景里的道具编号</li>
+<li>场景描述的【常驻角色索引】→ 指向会出现在该场景的角色编号</li>
+</ul>
+<blockquote>
+<p>衔接：三清单编号汇总后交由总控登记《资产图册》《剧组产出册》，并映射为总控「图N」资产编号体系（16 项资产锁的执行载体）。</p>
+</blockquote>
+<h2 id="四-文档-a-角色外观描述">四、文档 A：角色外观描述</h2>
+<h3 id="step-a1-文本扫描-提取所有外貌相关原文">Step A1：文本扫描 — 提取所有外貌相关原文</h3>
+<p>通读全文（或用户指定的章节范围），用&quot;放大镜&quot;模式找出所有与角色外观相关的句子：</p>
+<p><strong>角色外观扫描目标清单</strong>：</p>
+<ul>
+<li><input disabled="" type="checkbox"> 直接的外貌描写段落</li>
+<li><input disabled="" type="checkbox"> 通过他人视角观察角色的描写</li>
+<li><input disabled="" type="checkbox"> 角色照镜子/看到自己倒影的描写</li>
+<li><input disabled="" type="checkbox"> 与服装/装扮相关的动作描写（整理衣服、摘下帽子等）</li>
+<li><input disabled="" type="checkbox"> 涉及年龄/种族/身高的暗示性描述</li>
+<li><input disabled="" type="checkbox"> 体态/步态/习惯动作（影响整体气质）</li>
+</ul>
+<p>将所有找到的原文句子按角色分组列出，标注章节/位置。</p>
+<blockquote>
+<p>⚠️ 道具相关句子记录到 Step B1 处理，场景相关句子记录到 Step C1 处理，不要混入角色外观扫描。</p>
+</blockquote>
+<h3 id="step-a2-信息整合-六要素分析">Step A2：信息整合 — 六要素分析</h3>
+<p>对每个角色，围绕以下 <strong>6 项核心要素</strong> 整合信息。注意：这是分析思考过程，最终输出时需融合成一段文字，而非分项罗列。</p>
+<table>
+<thead>
+<tr>
+<th>要素</th>
+<th>思考内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>年龄</strong></td>
+<td>给出范围（如&quot;25-30岁&quot;）+ 依据</td>
+</tr>
+<tr>
+<td><strong>性别</strong></td>
+<td>明确写出</td>
+</tr>
+<tr>
+<td><strong>肤色</strong></td>
+<td>白皙/小麦色/苍白/暗沉/红润等，有特殊标记（疤痕、痣）可带出位置</td>
+</tr>
+<tr>
+<td><strong>发型发色</strong></td>
+<td>发色 + 发质 + 长度 + 发型造型，有发饰可简略提及</td>
+</tr>
+<tr>
+<td><strong>五官特征</strong></td>
+<td>抓辨识度最高的特征（如&quot;丹凤眼、高鼻梁、薄唇&quot;），不需要面面俱到，融入整体气质描述</td>
+</tr>
+<tr>
+<td><strong>服装</strong></td>
+<td>整体着装风格 + 关键款式 + 材质 + 配色倾向，抓轮廓感和层次感，不逐层罗列</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>⚠️ 如果原文只写了&quot;美貌&quot;，不能只写&quot;很美&quot;。要根据上下文的语境推断具体的美感类型，但用一两个特征点睛即可。</p>
+</blockquote>
+<h3 id="step-a3-输出-角色描述模板">Step A3：输出 — 角色描述模板</h3>
+<p>每个角色输出<strong>一整段文字</strong>，格式如下：</p>
+<pre><code>### 角色 N：{角色名}
+**{身份标签一句话}**
+
+【外观描述】
+{一整段连贯文字，自然融入年龄、性别、肤色、发型发色、五官特征、服装六项要素。
+ 描述要有画面感但不过度展开，抓住关键辨识特征，让人能脑补出角色形象。
+ 饰品级小物件可随服装描述自然带出，武器装备等不写在这里。}
+
+【关联道具索引】
+→ 该角色使用的武器/装备详见【道具清单 #XX/#XX ...】
+
+【关联场景索引】
+→ 该角色常出现于【场景清单 #XX/#XX ...】
+
+【原文依据索引】
+&gt; &quot;{直接引用的原文句子1}&quot;
+&gt; &quot;{直接引用的原文句子2}&quot;
+&gt; ...
+</code></pre>
+<h4 id="输出示例-供参考语气和详略度">输出示例（供参考语气和详略度）</h4>
+<h2 id="五-文档-b-道具设计清单">五、文档 B：道具设计清单</h2>
+<h3 id="step-b1-文本扫描-提取所有道具相关原文">Step B1：文本扫描 — 提取所有道具相关原文</h3>
+<p>通读全文，找出所有<strong>道具/物品/武器/装备</strong>相关的句子：</p>
+<p><strong>道具扫描目标清单</strong>：</p>
+<ul>
+<li><input disabled="" type="checkbox"> 武器（刀剑枪戟弓弩杖盾...）</li>
+<li><input disabled="" type="checkbox"> 护甲/防具（盔甲/盾牌/头盔——非服饰类的防护装备）</li>
+<li><input disabled="" type="checkbox"> 法器/魔法道具</li>
+<li><input disabled="" type="checkbox"> 工具（开锁工具/绳索/火折子/望远镜/...）</li>
+<li><input disabled="" type="checkbox"> 容器类（药瓶/药囊/水壶/箭袋/卷轴筒/钱袋/行囊/宝箱）</li>
+<li><input disabled="" type="checkbox"> 信物/身份证明（令牌/印章/戒指类信物/家徽/通行证）</li>
+<li><input disabled="" type="checkbox"> 特殊物品（护身符/诅咒之物/关键剧情道具/地图/书籍/乐器）</li>
+<li><input disabled="" type="checkbox"> 可移动场景道具（家具/旗帜/灯具/刑具/载具/任何环境中可移动的物品）</li>
+<li><input disabled="" type="checkbox"> 多次出现的同一物品（标注每次出现时的状态变化，如&quot;完好的剑&quot;→&quot;崩口的剑&quot;）</li>
+</ul>
+<p>将找到的原文句子按道具分组列出，标注章节/位置和持有者/出现场景。</p>
+<blockquote>
+<p>⚠️ 区分：能搬走的（桌椅灯笼旗子）→ 道具清单；搬不走的（墙地天花板山体河流）→ 场景清单。</p>
+</blockquote>
+<h3 id="step-b2-每个道具的完整设计条目">Step B2：每个道具的完整设计条目</h3>
+<p>为每个道具填写以下完整设计卡片：</p>
+<pre><code>### 道具 N：{道具名称}
+**{类型标签}**
+
+【基本信息】
+• 类型：武器 / 护甲 / 法器 / 容器 / 信物 / 场景道具 / 工具 / 其他
+• 持有者/归属：{哪个角色持有 或 &quot;场景固定摆放物，位于场景#XX&quot;}
+• 首次出现位置：{章节/场景}
+
+【视觉描述】
+• 整体外型：{尺寸大致比例、轮廓形状、整体给人的第一印象}
+• 材质：{主要材料 + 辅助材料（如：精铁剑身 + 铜制装具 + 皮革缠柄）}
+• 配色：{主体颜色 + 装饰色 + 做旧/使用痕迹}
+• 细节特征：
+  - {细节1：如剑身上的铭文/花纹/缺口}
+  - {细节2：如剑格的造型}
+  - {细节3：如剑柄缠绕方式和末端配重球}
+  - {...}
+• 尺寸参考：{大概大小，可与常见物体对比，如&quot;约等于前臂长度&quot;}
+
+【功能/使用方式】
+• 使用方式：{手持/佩戴/背负/镶嵌/放置/投掷/消耗品}
+• 佩戴位置（如适用）：{腰悬左侧 / 背挎 / 挂于腰间右侧 / 双手持}
+• 特殊交互：{拔刀方式/启动方式/触发条件（如有特殊机制）}
+
+【状态变化轨迹】（如该道具在故事中有变化）
+• 初始状态：{首次出场时的新旧程度、完好度}
+• 中间变化：{何时何因发生了什么变化（磨损/破损/修复/改造）}
+• 最终状态：{故事结尾或当前时间点的状态}
+
+【原文依据索引】
+&gt; &quot;{第一次提到这个道具的原文}&quot;
+&gt; &quot;{后续提到时的变化描述}&quot;
+&gt; ...
+
+【制作备注】
+{写给道具师的补充说明，包括：
+ - 建模优先级（主角常用道具 &gt; 配角道具 &gt; 一闪而过的背景道具）
+ - 材质表现重点（如：这把剑的重点在于做旧的划痕质感）
+ - 与角色的配合要点（如：剑鞘的颜色应与角色腰带的金属件呼应）
+ - 与场景的配合要点（如：该道具摆放在场景#XX的桌面上，桌面材质为XX，需注意色彩协调）
+ - 多角度描述需求（哪些角度需要在设计中体现）}
+</code></pre>
+<h3 id="step-b3-道具分类汇总表">Step B3：道具分类汇总表</h3>
+<p>在所有道具卡片之后，输出一份汇总表便于统筹管理：</p>
+<table>
+<thead>
+<tr>
+<th>编号</th>
+<th>名称</th>
+<th>类型</th>
+<th>持有者</th>
+<th>制作优先级</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>#01</td>
+<td>...</td>
+<td>...</td>
+<td>...</td>
+<td>⭐⭐⭐</td>
+</tr>
+<tr>
+<td>#02</td>
+<td>...</td>
+<td>...</td>
+<td>...</td>
+<td>⭐⭐</td>
+</tr>
+</tbody></table>
+<p>制作优先级说明：</p>
+<ul>
+<li>⭐⭐⭐ 高 — 主角核心道具/反复出场/特写镜头多</li>
+<li>⭐⭐ 中 — 重要配角道具/多次出场/有特写</li>
+<li>⭐ 低 — 背景道具/一次性出现/远景即可</li>
+</ul>
+<h2 id="六-文档-c-场景设计清单">六、文档 C：场景设计清单</h2>
+<h3 id="step-c1-文本扫描-提取所有场景相关原文">Step C1：文本扫描 — 提取所有场景相关原文</h3>
+<p>通读全文，找出所有<strong>场景/环境/空间</strong>相关的描写：</p>
+<p><strong>场景扫描目标清单</strong>：</p>
+<ul>
+<li><input disabled="" type="checkbox"> 明确的场景地点交代（&quot;他走进了一间破庙&quot;&quot;城东的酒肆&quot;）</li>
+<li><input disabled="" type="checkbox"> 空间结构描写（墙壁、地面、天花板、门窗、格局、大小）</li>
+<li><input disabled="" type="checkbox"> 建筑风格/材质描写（木结构、石墙、茅草顶、青砖...）</li>
+<li><input disabled="" type="checkbox"> 地形地貌（山川、河流、平原、峡谷、密林、荒漠）</li>
+<li><input disabled="" type="checkbox"> 天光/天气/时间氛围（晨光、正午、黄昏、深夜、雨雪雾）</li>
+<li><input disabled="" type="checkbox"> 光照来源与方向（窗光、烛火、月光、火把）</li>
+<li><input disabled="" type="checkbox"> 色调氛围（阴暗、明亮、暖黄、冷蓝）</li>
+<li><input disabled="" type="checkbox"> 场景中固定不可移动的环境元素（神像、祭坛、枯井、石碑）</li>
+<li><input disabled="" type="checkbox"> 场景的氛围暗示（阴森、热闹、荒凉、奢华）——注意：只提取能转化为视觉的暗示，不写读后感</li>
+<li><input disabled="" type="checkbox"> 多次出现的同一场景（标注每次出现时的状态/时间/氛围变化，如&quot;白天的酒肆&quot;→&quot;深夜打烊后的酒肆&quot;）</li>
+</ul>
+<p>将找到的原文句子按场景分组列出，标注章节/位置。</p>
+<blockquote>
+<p>⚠️ 场景里能搬走的物件（桌椅灯笼等）记录到 Step B1 归道具清单；这里只记搬不走的&quot;环境本身&quot;。但要在场景里标注&quot;此处摆着道具#XX&quot;，建立引用关系。</p>
+</blockquote>
+<h3 id="step-c2-信息整合-场景空间要素分析">Step C2：信息整合 — 场景空间要素分析</h3>
+<p>对每个场景，围绕以下要素整合信息。这是分析思考过程，最终核心输出（Step C3 的大白话描述）需融合成一段文字。</p>
+<table>
+<thead>
+<tr>
+<th>要素</th>
+<th>思考内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>空间类型</strong></td>
+<td>室内 / 室外 / 半室外（廊下、院落、带顶棚的市场）</td>
+</tr>
+<tr>
+<td><strong>空间尺度</strong></td>
+<td>大致体量（狭窄逼仄 / 普通 / 宏大开阔），给个相对参照</td>
+</tr>
+<tr>
+<td><strong>主体结构</strong></td>
+<td>墙体、地面、天花板/天空、门窗开口、承重骨架的形制与材质</td>
+</tr>
+<tr>
+<td><strong>地形地貌</strong>（室外）</td>
+<td>山、水、植被、地势起伏、地表覆盖物</td>
+</tr>
+<tr>
+<td><strong>时间</strong></td>
+<td>黎明/上午/正午/午后/黄昏/入夜/深夜；标注是否为该场景的默认时间</td>
+</tr>
+<tr>
+<td><strong>天气/光照</strong></td>
+<td>晴/阴/雨/雪/雾；主光源方向、色温、强度、有无投影</td>
+</tr>
+<tr>
+<td><strong>主色调</strong></td>
+<td>整个场景的支配色1-2个 + 点缀色，给出氛围倾向（冷/暖/明/暗）</td>
+</tr>
+<tr>
+<td><strong>关键固定物</strong></td>
+<td>搬不走的环境焦点（神像、枯树、石碑、火塘、祭坛、招牌建筑）</td>
+</tr>
+<tr>
+<td><strong>空间纵深</strong></td>
+<td>从镜头站位到最远处有几层？每层有什么？便于铺陈&quot;近-中-远&quot;</td>
+</tr>
+<tr>
+<td><strong>声/味暗示转视觉</strong></td>
+<td>原文写&quot;潮湿发霉&quot;→视觉上转为&quot;墙角泛着霉斑、地面返潮发暗&quot;；把非视觉感官翻译成可见的画面</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>⚠️ 如果原文只写&quot;阴森&quot;，不能只写&quot;很阴森&quot;。要翻译成可见的画面：光是冷的还是几乎没有？墙面是潮湿泛黑还是干裂剥落？地面有没有落叶积水？给画师能落笔的东西。</p>
+</blockquote>
+<h3 id="step-c3-输出-场景描述模板-核心-正面全景微俯视大白话描述">Step C3：输出 — 场景描述模板（核心：正面全景微俯视大白话描述）</h3>
+<p>每个场景输出格式如下。<strong>核心是【正面全景微俯视大白话描述】这一段，必须是一段大白话连贯文字。</strong></p>
+<pre><code>### 场景 N：{场景名}
+**{一句话功能标签：如&quot;主角借宿的破庙/决战的山崖&quot;}**
+
+【正面全景微俯视大白话描述】
+{这是核心输出。一段大白话连贯文字，采用固定镜头：
+ 站位——观察者站在场景正前方入口/开阔处，视角微俯约15-25°，
+ 整个空间一次看全。然后按以下顺序白描：
+
+ 1. 开头一句交代镜头站位和整体第一印象（&quot;站在XX往里看，眼前是……&quot;）
+ 2. 近景地面/脚下（地面材质、覆盖物、有无积水落叶）
+ 3. 从左到右铺开中景（左侧立着/靠着什么，右侧是什么）
+ 4. 由近及远推进纵深（中段有什么，再往里/远处能看到什么）
+ 5. 收在光线和氛围（光从哪个方向照进来、什么色温、整体色调）
+
+ 全程用大白话：&quot;左边&quot;&quot;右边&quot;&quot;远处&quot;&quot;地面&quot;&quot;光从XX照进来&quot;，
+ 不用文学意境词。一段话写完，不分项。}
+
+【场景要素分析】
+• 空间类型：室内 / 室外 / 半室外
+• 空间尺度：{逼仄 / 普通 / 开阔}，参照：{如&quot;约能容纳二三十人&quot;}
+• 主体结构：{墙体+地面+顶面的形制与材质}
+• 地形地貌（室外填）：{山/水/植被/地势}
+• 时间：{默认时段}（如故事中该场景出现多次且有昼夜变化，在此列出各版本）
+• 天气/光照：{天气 + 主光源方向 + 色温 + 强度}
+• 主色调：{支配色1-2个} + 点缀色；氛围倾向：{冷/暖/明/暗}
+• 关键固定物：{搬不走的环境焦点}
+• 空间纵深：{近-中-远三层各有什么}
+
+【场景内道具索引】
+→ 此处摆放/出现的可移动物品详见【道具清单 #XX/#XX ...】
+  （逐一标明位置，如&quot;#05 八仙桌居于正中、#06 红灯笼挂于门楣两侧&quot;）
+
+【常驻角色索引】
+→ 常出现于此场景的角色详见【角色 #XX/#XX ...】
+
+【状态/时间变化轨迹】（如该场景在故事中有变化）
+• 版本1（首次出现）：{时间/天气/氛围/状态}
+• 版本2：{何时何因发生了什么变化}
+• ...
+
+【原文依据索引】
+&gt; &quot;{直接引用的场景描写原文1}&quot;
+&gt; &quot;{直接引用的场景描写原文2}&quot;
+&gt; ...
+
+【美术备注】
+{写给场景美术/概念设计师的补充说明，包括：
+ - 建模优先级（主线反复出现的主场景 &gt; 过场场景 &gt; 一闪而过）
+ - 材质表现重点（如：重点是墙面返潮的霉斑质感）
+ - 与角色/道具的配合要点（如：角色#01的服装为深灰蓝，场景主色调避免与其撞色）
+ - 氛围关键词（给AI出图用的英文提示词摘要，3-8个词）}
+</code></pre>
+<h4 id="输出示例-供参考语气和镜头感">输出示例（供参考语气和镜头感）</h4>
+<h3 id="step-c4-场景分类汇总表">Step C4：场景分类汇总表</h3>
+<p>在所有场景卡片之后，输出一份汇总表：</p>
+<table>
+<thead>
+<tr>
+<th>编号</th>
+<th>场景名</th>
+<th>类型</th>
+<th>时间</th>
+<th>氛围</th>
+<th>制作优先级</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>#01</td>
+<td>...</td>
+<td>室内/室外</td>
+<td>默认时段</td>
+<td>冷/暖</td>
+<td>⭐⭐⭐</td>
+</tr>
+<tr>
+<td>#02</td>
+<td>...</td>
+<td>...</td>
+<td>...</td>
+<td>...</td>
+<td>⭐⭐</td>
+</tr>
+</tbody></table>
+<p>制作优先级说明：</p>
+<ul>
+<li>⭐⭐⭐ 高 — 主线反复出现的主场景/有大量角色戏份/特写多</li>
+<li>⭐⭐ 中 — 重要过场场景/多次出现</li>
+<li>⭐ 低 — 一闪而过的背景场景/远景即可</li>
+</ul>
+<h2 id="七-特殊场景处理规则">七、特殊场景处理规则</h2>
+<h3 id="同一角色多套服装">同一角色多套服装</h3>
+<p>如果剧情中有明确的换装，在角色外观描述中用一句话说明换装情境，然后分别描述每套服装的关键特征，仍然保持整段文字形式。（转生图提示词时按 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/character-portrait-templates" data-ref-id="资料-4"><code>character-portrait-templates.md</code></a>「同一人物多造型换装」规则处理。）</p>
+<h3 id="人外异族-非人类角色">人外异族（非人类角色）</h3>
+<p>针对非人类角色，在六要素描述中自然融入种族形态特征（如尖耳、竖瞳、鳞片皮肤、尾巴等），将其作为&quot;肤色&quot;&quot;五官特征&quot;的一部分呈现，不单独开维度。</p>
+<h3 id="群像-群体角色-如士兵-侍卫">群像/群体角色（如士兵、侍卫）</h3>
+<p>不需要逐个分析个体。建立一个<strong>群体描述</strong>，用一段文字概括共同外观特征：</p>
+<pre><code>【群体：{名称} — 统一制式】
+{一段文字描述该群体的共同外观特征：年龄范围、性别构成、肤色、发型（制式统一）、五官共性、制服规格。}
+→ 该群体统一使用的装备详见【道具清单 #XX（制式装备组）】
+→ 该群体常出现于【场景清单 #XX】
+</code></pre>
+<h3 id="信息极度匮乏的角色">信息极度匮乏的角色</h3>
+<p>如果原文几乎没写某个角色的外观：</p>
+<ol>
+<li><strong>明确告知用户</strong>：&quot;该角色在原文中外貌描写极少，以下为基于身份的最小限度推导&quot;</li>
+<li><strong>仅做最小合理推导</strong>：只从时代+职业+阶层推最基础的框架</li>
+<li><strong>留出设计空间</strong>：用&quot;推测&quot;&quot;疑似&quot;等措辞，给用户/画师留选择权</li>
+</ol>
+<h3 id="同一道具被多个角色使用">同一道具被多个角色使用</h3>
+<p>在道具卡片中标注所有持有者，并在每个角色的【关联道具索引】中都指向同一个道具编号。确保一把剑不会被设计成两个不同的样子。</p>
+<h3 id="同一场景的多次出现-昼夜变化">同一场景的多次出现/昼夜变化</h3>
+<p>如果一个场景在故事中多次出现且氛围/时间有变化（如&quot;白天的酒肆&quot;和&quot;深夜打烊后的酒肆&quot;）：</p>
+<ol>
+<li><strong>不重复建条目</strong>：归为同一个场景编号</li>
+<li>在【状态/时间变化轨迹】中列出每个版本</li>
+<li>核心大白话描述写<strong>默认版本</strong>（出场最多或最具代表性的一次）</li>
+<li>其他版本在轨迹中用一两句大白话点明差异（如&quot;深夜版本：门已关板，只剩柜台一盏油灯，整体压成暗黄一团的暖色&quot;）</li>
+</ol>
+<h3 id="室内外过渡场景">室内外过渡场景</h3>
+<p>对于廊下、院落、带顶棚的市场这类&quot;半室外&quot;空间：</p>
+<ul>
+<li>空间类型标&quot;半室外&quot;</li>
+<li>大白话描述里要交代清楚&quot;哪部分有顶、哪部分露天&quot;，因为光照和材质会因此不同</li>
+</ul>
+<h3 id="巨型-史诗场景">巨型/史诗场景</h3>
+<p>对于战场、都城、山脉这类尺度极大的场景：</p>
+<ul>
+<li>大白话描述仍保持&quot;正面全景微俯视&quot;，但可适当抬高俯角到30-45°以容纳纵深</li>
+<li>用&quot;前景—中景—远景&quot;三层明确铺陈，避免一笔糊涂账</li>
+<li>在美术备注里标注&quot;建议拆分为多个分镜/区块分别细化&quot;</li>
+</ul>
+<h2 id="八-输出检查清单">八、输出检查清单</h2>
+<p>生成报告后，自检以下问题：</p>
+<h3 id="角色描述检查">角色描述检查</h3>
+<ul>
+<li><input disabled="" type="checkbox"> 每个角色的描述是<strong>一整段连贯文字</strong>，而非分项清单？</li>
+<li><input disabled="" type="checkbox"> 六项核心要素（年龄、性别、肤色、发型发色、五官特征、服装）是否全部覆盖？</li>
+<li><input disabled="" type="checkbox"> 描述有画面感但<strong>不过度展开</strong>？（五官抓1-3个辨识特征，服装抓整体风格）</li>
+<li><input disabled="" type="checkbox"> 所有推导都标注了依据来源？</li>
+<li><input disabled="" type="checkbox"> 不同角色之间的视觉区分度足够？</li>
+<li><input disabled="" type="checkbox"> 服化道是否符合时代和阶层？</li>
+<li><input disabled="" type="checkbox"> 是否有道具误留在角色描述中？（武器/装备/功能性容器应全部移到道具清单）</li>
+<li><input disabled="" type="checkbox"> 是否有场景环境误留在角色描述中？</li>
+<li><input disabled="" type="checkbox"> 【关联道具索引】是否已指向正确的道具编号？</li>
+<li><input disabled="" type="checkbox"> 【关联场景索引】是否已指向正确的场景编号？</li>
+</ul>
+<h3 id="道具清单检查">道具清单检查</h3>
+<ul>
+<li><input disabled="" type="checkbox"> 每个道具都有完整的视觉描述？（不能只有名字）</li>
+<li><input disabled="" type="checkbox"> 道具材质和配色是否与世界观匹配？</li>
+<li><input disabled="" type="checkbox"> 同一道具是否有唯一编号？是否存在重复条目？</li>
+<li><input disabled="" type="checkbox"> 制作优先级是否合理分配？</li>
+<li><input disabled="" type="checkbox"> 道具的状态变化轨迹是否完整？</li>
+<li><input disabled="" type="checkbox"> 原文依据是否齐全？</li>
+<li><input disabled="" type="checkbox"> 摆放在场景中的道具，是否在场景描述里有位置引用？</li>
+</ul>
+<h3 id="场景清单检查">场景清单检查</h3>
+<ul>
+<li><input disabled="" type="checkbox"> 每个场景的核心描述是<strong>正面全景微俯视大白话一段连贯文字</strong>？</li>
+<li><input disabled="" type="checkbox"> 大白话里有没有混入文学意境词？（&quot;残阳如血&quot;&quot;静谧如诗&quot;应删改）</li>
+<li><input disabled="" type="checkbox"> 大白话是否按&quot;站位→近景地面→左右中景→纵深远景→光线氛围&quot;的顺序铺开？</li>
+<li><input disabled="" type="checkbox"> 镜头站位和俯视角是否交代清楚了？</li>
+<li><input disabled="" type="checkbox"> 场景要素分析是否完整（空间类型/尺度/结构/时间/光照/色调/固定物/纵深）？</li>
+<li><input disabled="" type="checkbox"> 搬不走的固定环境元素是否归在场景，能搬走的物件是否归在道具并建立了引用？</li>
+<li><input disabled="" type="checkbox"> 同一场景的多次出现/昼夜变化是否归在同一编号下、用轨迹说明？</li>
+<li><input disabled="" type="checkbox"> 原文依据是否齐全？</li>
+<li><input disabled="" type="checkbox"> 美术备注里的氛围关键词（英文提示词摘要）是否给出？</li>
+</ul>
+<h3 id="整体一致性检查">整体一致性检查</h3>
+<ul>
+<li><input disabled="" type="checkbox"> 角色描述中的服装颜色 vs 道具中的武器配色 → 是否冲突或和谐？</li>
+<li><input disabled="" type="checkbox"> 道具佩戴位置是否与角色服装描述兼容？（如：腰悬长剑需要腰带上有挂钩）</li>
+<li><input disabled="" type="checkbox"> 角色服装主色 vs 常驻场景主色调 → 是否撞色让人融进背景？（撞了要在美术备注提醒）</li>
+<li><input disabled="" type="checkbox"> 摆在场景里的道具材质/配色是否与场景环境协调？</li>
+<li><input disabled="" type="checkbox"> 场景光照色温是否与角色/道具的配色预设相符？（如暖光下的冷色服装会偏色）</li>
+<li><input disabled="" type="checkbox"> 三份文档的交叉索引（角色↔道具↔场景）是否闭环、无悬挂引用？</li>
+<li><input disabled="" type="checkbox"> 英文提示词摘要是否已提供（角色/道具/场景各部分）？</li>
+</ul>
+<h2 id="九-使用方式">九、使用方式</h2>
+<p>当用户提供小说/剧本文本时：</p>
+<ol>
+<li>先确认分析范围（全文 / 指定章节 / 指定角色 / 指定场景）</li>
+<li><strong>并行执行三份文档的分析</strong>：<ul>
+<li>左手：Step A1+A2+A3 → 角色外观描述（每人一段文字）</li>
+<li>右手：Step B1+B2+B3 → 道具清单</li>
+<li>第三只手：Step C1+C2+C3+C4 → 场景清单（每场一段大白话+要素分析）</li>
+</ul>
+</li>
+<li>运行输出检查清单（角色描述 + 道具清单 + 场景清单 + 一致性）</li>
+<li>交付最终报告：<strong>先输出全部角色描述 → 再输出完整道具清单 → 最后输出完整场景清单</strong></li>
+<li>三份文档之间用编号互相引用，确保人·物·场闭环</li>
+<li>三清单确认后，进入 sd-asset-engine 工作流 Step 3.5（素材清单状态表）与 Step 4（按模板生成生图提示词）</li>
+</ol>
+</article>
+</main>
+</body>
+</html>

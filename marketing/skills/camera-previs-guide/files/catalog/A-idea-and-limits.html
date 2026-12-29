@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Answers: the idea and its limits (section A) · 运镜与灰模预演指南｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/camera-previs-guide/files/catalog/A-idea-and-limits" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/camera-previs-guide">← 返回「运镜与灰模预演指南」</a>
+    <a href="/skills/camera-previs-guide#资料-1">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Answers: the idea and its limits (section A)</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-1" data-ref-lang="en" data-ref-title="Answers: the idea and its limits (section A)"><p>This file answers 10 questions; 1 is UNPROVEN, 4 partly, and the other 5 are proven.</p>
+<p>One entry per question: the number, a short answer, the evidence, a status and, for anything not proven, the test that would settle it. Evidence is a path in this repo, or &quot;measured on the author&#39;s runs, not included&quot;. Statuses:</p>
+<ul>
+<li><strong>PROVEN</strong>: shown by a file in this repo or a number that can be re-measured.</li>
+<li><strong>PARTLY</strong>: the core is shown; the part that is not is named, with its test.</li>
+<li><strong>UNPROVEN</strong>: not supported by the files. The test is named.</li>
+</ul>
+<h2 id="a-the-idea">A. The idea</h2>
+<ul>
+<li><p><strong>A1. What problem does this solve that prompts and camera presets do not?</strong>
+Apps sell camera presets, and words give &quot;an orbit, somewhere, at some height&quot;. The pipeline turns the camera into a number in a file, renders a grey clip, and the video model copies the camera from the clip. &quot;Eye level&quot; is not a number and &quot;around him&quot; is not a path; a template&#39;s <code>numbers</code> and <code>cam(t)</code> are.
+Evidence: <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/idea" data-ref-id="资料-10"><code>docs/idea.md</code></a>; <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/camera-language" data-ref-id="资料-7"><code>docs/camera-language.md</code></a>, section 1; <code>engine/cinematic/src/templates/cameras.ts</code> (CAM06 <code>numbers</code> and <code>cam</code>).
+Status: PROVEN.</p>
+</li>
+<li><p><strong>A2. What is the one-sentence model of why it works?</strong>
+The reference video carries two things, where the camera goes and how the bodies move, and Seedance copies both; so give it a camera to follow and nobody to copy.
+Evidence: <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/why/why-capsules" data-ref-id="资料-21"><code>docs/why/why-capsules.md</code></a> (the model sentence and the six-rung table); <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/failure-ladder" data-ref-id="资料-8"><code>docs/failure-ladder.md</code></a>, ladder 1 (the clay video copied stiff bodies, the pill did not).
+Status: PROVEN.</p>
+</li>
+<li><p><strong>A3. Who is it for, and who should skip it?</strong>
+Filmmakers and creatives, people starting an AI video agency or company, builders shipping an app or template, and people with clients who want a faster and more controllable workflow. Skip it if you make about three clips a month: pay for an app with presets.
+Evidence: <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/idea" data-ref-id="资料-10"><code>docs/idea.md</code></a>.
+Status: PROVEN (a statement of scope, not a measurement).</p>
+</li>
+<li><p><strong>A4. What do you get that an app&#39;s preset camera cannot give (exact move, speed, cuts, timing)?</strong>
+The pipeline side is shown: with the pill clip as video input, 9 of 9 cuts landed on the same frame on the 30 s film, and the CAM06 orbit followed the clip&#39;s camera (front three-quarter, side-on at 4 s, over the back, same rise). The claim that an app preset cannot do this was never tested.
+Evidence: <code>release-media/SHOW01-TheHandoff/result.mp4</code> and <code>release-media/CAM06-Orbit/result.mp4</code> (the cuts count is measured on the author&#39;s runs, not included).
+Status: PARTLY. UNPROVEN: the comparison with an app preset.
+Test: send one orbit to an app&#39;s preset and to the pill route, then compare the camera with the phase-correlation check in <code>tools/seedance/qa_video.py</code> and count cuts on the frame.</p>
+</li>
+<li><p><strong>A5. What can it not do?</strong>
+A frame sheet has no clock (cuts drift 0.2 to 0.8 s; 1 of 9 and 3 of 9 cuts held against 9 of 9 for video). The multi-shot fight ACT07 was blocked by the copyright filter every time. Keep the reference video under 29 s (the earlier hosted API refused 30.00 s). A true 4K of an existing take is UNPROVEN on Tein; on the earlier API the final ignored the 4K field and returned 1080p. The pill has no hands or feet, so those come from the prompt. Statues come out as odd stand-in shapes. Signs get invented. Lines can be doubled or dropped. A good take cannot be repeated, because there is no seed.
+Evidence: <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/known-limits" data-ref-id="资料-11"><code>docs/known-limits.md</code></a>; <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/seedance-notes" data-ref-id="资料-18"><code>docs/seedance-notes.md</code></a>, sections 1 to 3; <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/why/why-limbs-never" data-ref-id="资料-22"><code>docs/why/why-limbs-never.md</code></a>; <code>templates/ACT07-FightCoverage/README.md</code>.
+Status: PROVEN.</p>
+</li>
+<li><p><strong>A6. How long does a first result take, and what does it cost?</strong>
+Actual generation pricing depends on the model and provider selected in Nomi. Building the 3D for the 30 s film took about 1 hour 20 minutes (34 minutes to the first full render) and a draft took about 3 minutes (measured on the author&#39;s runs, not included). For a stranger starting from the repo, the time is not measured.
+Evidence: <code>docs/costs.md</code>; <code>docs/engine.md</code>, section 5 (a clean checkout rendered CAM06-Orbit in 11 s).
+Status: PARTLY. UNPROVEN: the time for a newcomer.
+Test: time a clean checkout from clone to first Seedance draft on a machine that has never run it.</p>
+</li>
+<li><p><strong>A7. What is the smallest useful thing someone can do on day one?</strong>
+Download one pill clip from a template, send it as the reference video with a photo and the card&#39;s prompt, and keep the stand-in and rebuild-the-set sentences. Or render your own: <code>cd engine/cinematic &amp;&amp; npm install &amp;&amp; tools/render-pill.sh CAM06-Orbit</code> (verified from an empty folder, <code>docs/engine.md</code>, section 14).
+Evidence: <code>templates/CAM06-Orbit/README.md</code>; <code>templates/CAM06-Orbit/reproduce.md</code>; <code>docs/engine.md</code>, section 14.
+Status: PROVEN.</p>
+</li>
+<li><p><strong>A8. How is this different from first/last-frame control, from image-to-video, from Blender previs?</strong>
+Stills fix only the start and the end of a shot, and the nearest tested route, the frame sheet, kept the story but lost the clock. Seedance lists a first-and-last-frames mode and an image-to-video mode. None was run as a camera baseline, and no Blender previs was sent to Seedance.
+Evidence: <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/why/why-video-first-sheet-second" data-ref-id="资料-26"><code>docs/why/why-video-first-sheet-second.md</code></a>; <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/seedance-notes" data-ref-id="资料-18"><code>docs/seedance-notes.md</code></a> (the mode list).
+Status: UNPROVEN as a comparison.
+Test: run CAM06 through first-and-last-frames, image-to-video, a Blender clip and the pill clip, then measure camera path and cuts in each result.</p>
+</li>
+<li><p><strong>A9. Why three.js and not Blender, and when would Blender still be right?</strong>
+The scene is written as code, so an agent can write and check it; every frame is a pure function of time, so renders repeat; and it runs headless from a command. When Blender is still right: no record shows a case.
+Evidence: <code>docs/engine.md</code>, sections 1 and 2.
+Status: PARTLY. UNPROVEN: a case where Blender wins.
+Test: find a shot where three.js lighting fails, render it in Blender, send both and compare.</p>
+</li>
+<li><p><strong>A10. What does &quot;coarse blockout&quot; mean in Seedance&#39;s own docs, and why is that the bet?</strong>
+The wording used in every prompt is: &quot;@video1 is a coarse-blockout reference ... Use it for the camera ... do not adopt its grey clay set or its stand-in shapes.&quot; Dreamina has a Clay Renderer mode for a grey-box video, with a coarse setting that is more stable (third-party source). That the official ByteDance page says this was never checked.
+Evidence: <code>tools/seedance/gallery_v4.py</code> (<code>ROLE_SHOT</code>).
+Status: PARTLY. UNPROVEN: the official wording.
+Test: read the official Seedance 2.5 reference-video page and quote its blockout section.</p>
+</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

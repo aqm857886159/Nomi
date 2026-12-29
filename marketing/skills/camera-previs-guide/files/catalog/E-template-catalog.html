@@ -1,0 +1,1161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Template catalog · 运镜与灰模预演指南｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/camera-previs-guide/files/catalog/E-template-catalog" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/camera-previs-guide">← 返回「运镜与灰模预演指南」</a>
+    <a href="/skills/camera-previs-guide#资料-4">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Template catalog</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-4" data-ref-lang="en" data-ref-title="Template catalog"><p>This file is a catalog, not a list of questions. It was extracted from the source files in <code>engine/cinematic/src/templates</code>, which are the source of truth: each template&#39;s <code>TemplateInfo</code> (<code>says</code>, <code>use</code>, <code>numbers</code>, <code>avoid</code>) and its shot labels. Nothing here was typed from memory. The 137 ids in the code are 136 below plus <code>SHOW01-TheHandoff</code>, which has no card. The three physics-bake ids in <code>physics-specs.ts</code> (SC07-crates, SC09-kegs, SC10-barrier) are not templates.</p>
+<p>Durations are the end of the last shot in the source. Shots listed as <code>start-end label</code>. FAM and PRD durations were read from the constants in each file. The scene templates also carry a coverage <code>pattern</code>.</p>
+<h2 id="camera-moves-cam01-to-cam48-48-cards">Camera moves (CAM01 to CAM48): 48 cards</h2>
+<h3 id="cam01-lockedoff-locked-off">CAM01-LockedOff: Locked-off</h3>
+<ul>
+<li>Says: Observation. The world moves, the camera does not judge it.</li>
+<li>Use: Entrances and exits, comedy timing, tableaux, any beat where the action should carry the frame.</li>
+<li>Numbers: Tripod, 24–35 mm, eye level. Hold at least 3 s on a wide.</li>
+<li>Avoid: A static frame with nothing moving in it: give it a crossing or a moving layer.</li>
+<li>Duration: 7 s; 1 shot: 0-7 24mm  LOCKED-OFF WIDE</li>
+</ul>
+<h3 id="cam02-panwith-pan-with">CAM02-PanWith: Pan with</h3>
+<ul>
+<li>Says: We are standing in the world, turning our head to follow someone.</li>
+<li>Use: Following a crossing from one spot; showing where someone goes; a reveal by turning.</li>
+<li>Numbers: Fixed position, 50 mm. A pan that holds the subject may run faster than the frame width ÷ 7 s rule; the background must not judder.</li>
+<li>Avoid: Panning across nothing: always pan with a motivated subject or look.</li>
+<li>Duration: 7 s; 1 shot: 0-7 50mm  PAN WITH</li>
+</ul>
+<h3 id="cam03-pushin-push-in">CAM03-PushIn: Push in</h3>
+<ul>
+<li>Says: Something is dawning on them. We lean in with the thought.</li>
+<li>Use: A realisation, a decision, rising tension; the reaction before the reveal (the Spielberg face).</li>
+<li>Numbers: 50 mm, MS to MCU over 4–8 s, about 0.15–0.4 m/s, eased, with a held frame at each end.</li>
+<li>Avoid: Pushing on every shot: save it for the beat that turns.</li>
+<li>Duration: 7 s; 1 shot: 0-7 50mm  PUSH IN · MS TO MCU</li>
+</ul>
+<h3 id="cam04-pulloutreveal-pull-out-reveal">CAM04-PullOutReveal: Pull out (reveal)</h3>
+<ul>
+<li>Says: We discover where they are, and how small they are in it.</li>
+<li>Use: Endings, isolation, a reveal of scale or of what surrounds the subject.</li>
+<li>Numbers: 60 mm (a close-up nearer than 1.5 m distorts the face), CU to WS over 5–8 s, eased; let the world enter the frame in layers.</li>
+<li>Avoid: Pulling out to an empty frame: the reveal needs something new at the end.</li>
+<li>Duration: 8 s; 1 shot: 0-8 60mm  PULL OUT · CU TO WS</li>
+</ul>
+<h3 id="cam05-dollyzoom-dolly-zoom">CAM05-DollyZoom: Dolly zoom</h3>
+<ul>
+<li>Says: The ground shifts under them: dread, vertigo, a realisation that changes everything.</li>
+<li>Use: Once per film at most: the moment the world turns.</li>
+<li>Numbers: Hold the subject&#39;s size while the focal length runs 32 → 90 mm and the camera travels back in proportion (distance ∝ focal length).</li>
+<li>Avoid: Keying the lens and the move apart: the subject&#39;s size drifts and the effect reads as a mistake.</li>
+<li>Duration: 6 s; 1 shot: 0-6 32&gt;90mm  DOLLY ZOOM</li>
+</ul>
+<h3 id="cam06-orbit-orbit">CAM06-Orbit: Orbit</h3>
+<ul>
+<li>Says: Everything turns around this person: a standoff, a decision, a hero moment.</li>
+<li>Use: A character at the centre of a turning point; showing the space around them in one move.</li>
+<li>Numbers: 35 mm, MS, 120° over 7 s (about 17°/s on average, peak near 58°/s), eased, no rise.</li>
+<li>Avoid: Orbiting just for motion: it says this person is the axis of the scene.</li>
+<li>Duration: 7 s; 1 shot: 0-7 35mm  ORBIT 120</li>
+</ul>
+<h3 id="cam07-craneup-crane-up">CAM07-CraneUp: Crane up</h3>
+<ul>
+<li>Says: Release: we rise above them and see what they are heading into.</li>
+<li>Use: Ends of scenes, the start of a journey, showing the destination.</li>
+<li>Numbers: 28 mm, WS, rise 0 → 7 m over 6–8 s, eased; the head tilts down to keep the subject.</li>
+<li>Avoid: Craning with no destination to reveal at the top.</li>
+<li>Duration: 7 s; 1 shot: 0-7 28mm  CRANE UP</li>
+</ul>
+<h3 id="cam08-cranedown-crane-down-arrival">CAM08-CraneDown: Crane down (arrival)</h3>
+<ul>
+<li>Says: We arrive in the world from above and come down to meet the person in it.</li>
+<li>Use: Openings and establishing shots: geography first, then the subject.</li>
+<li>Numbers: 28 mm, from 10 m above to eye level over 6–8 s, eased in to a held medium.</li>
+<li>Avoid: Landing on nothing: the move must end on the subject of the next beat.</li>
+<li>Duration: 7 s; 1 shot: 0-7 28mm  CRANE DOWN</li>
+</ul>
+<h3 id="cam09-steadicamfollow-steadicam-follow">CAM09-SteadicamFollow: Steadicam follow</h3>
+<ul>
+<li>Says: We go with them, into their world, sharing their point of view.</li>
+<li>Use: Walking into a new space, following toward a destination, immersion.</li>
+<li>Numbers: 32 mm, MS from behind, 3–4 m back, lagging the subject by a beat (about 0.5 s).</li>
+<li>Avoid: Following the back of someone&#39;s head for too long: cut to their face or the destination.</li>
+<li>Duration: 7 s; 1 shot: 0-7 32mm  STEADICAM FOLLOW</li>
+</ul>
+<h3 id="cam10-steadicamlead-steadicam-lead">CAM10-SteadicamLead: Steadicam lead</h3>
+<ul>
+<li>Says: They are coming at us: purpose, confrontation, a walk-and-talk.</li>
+<li>Use: Walk-and-talks, a character striding with intent, an approach.</li>
+<li>Numbers: 40 mm, MS from the front, the operator walking backwards at the subject&#39;s pace.</li>
+<li>Avoid: Leading with nothing ahead of them in their eyeline: they need somewhere to look.</li>
+<li>Duration: 7 s; 1 shot: 0-7 40mm  STEADICAM LEAD</li>
+</ul>
+<h3 id="cam11-trackingside-tracking-alongside">CAM11-TrackingSide: Tracking alongside</h3>
+<ul>
+<li>Says: We travel with them as an equal; the world streams past behind.</li>
+<li>Use: Journeys, chases, conversations on the move; showing speed with foreground passing.</li>
+<li>Numbers: 50 mm, MS side-on, matched speed, leading the subject by half a metre.</li>
+<li>Avoid: Losing lead room: keep space in front of the subject.</li>
+<li>Duration: 7 s; 1 shot: 0-7 50mm  TRACKING ALONGSIDE</li>
+</ul>
+<h3 id="cam12-otspair-over-the-shoulder-pair">CAM12-OTSPair: Over the shoulder (pair)</h3>
+<ul>
+<li>Says: A conversation: whose turn it is, who holds the power.</li>
+<li>Use: Dialogue coverage: master, then OTS pair, then singles.</li>
+<li>Numbers: 75 mm both ways from about 3.5 m behind the shoulder (a long lens keeps the shoulder to about a quarter of the frame), both cameras on one side of the line, matched distance.</li>
+<li>Avoid: Crossing the line between them, or a shoulder that fills half the frame.</li>
+<li>Duration: 7 s; 2 shots: 0-3.5 75mm  OTS · ALEX ON SAM; 3.5-7 75mm  REVERSE OTS · SAM ON ALEX</li>
+</ul>
+<h3 id="cam13-whippan-whip-pan">CAM13-WhipPan: Whip pan</h3>
+<ul>
+<li>Says: Sudden attention: something pulls our eyes, or one thought snaps to another.</li>
+<li>Use: Joining two people or places with energy; a hidden cut; comedy timing.</li>
+<li>Numbers: 50 mm, a 0.3–0.4 s swing between two held frames; the motion blur carries the join.</li>
+<li>Avoid: Whipping to a frame that is not composed: the landing must be a clean shot.</li>
+<li>Duration: 6 s; 1 shot: 0-6 50mm  WHIP PAN · ALEX TO SAM</li>
+</ul>
+<h3 id="cam14-handheld-handheld">CAM14-Handheld: Handheld</h3>
+<ul>
+<li>Says: We are there, unsteady with them: urgency, nerves, documentary truth.</li>
+<li>Use: Panic, intimacy, chaos, found-footage; contrast with a calm locked-off scene.</li>
+<li>Numbers: 40 mm, MCU, rotation shake mostly (0.3–3.5 Hz layered), small amplitude; breathing, not earthquakes.</li>
+<li>Avoid: Shake on a long lens or on every shot of a film: it stops meaning anything.</li>
+<li>Duration: 6 s; 1 shot: 0-6 40mm  HANDHELD MCU</li>
+</ul>
+<h3 id="cam15-chasedrone-chase-drone">CAM15-ChaseDrone: Chase drone</h3>
+<ul>
+<li>Says: Speed and freedom: we fly with them.</li>
+<li>Use: Flight, vehicles, big landscapes on the move; the geography wide in an action scene.</li>
+<li>Numbers: 28 mm, 18–22 m behind and 5–7 m above, matched speed, banking into turns.</li>
+<li>Avoid: Chasing too far back: the subject becomes a dot and the speed disappears.</li>
+<li>Duration: 8 s; 1 shot: 0-8 28mm  CHASE DRONE</li>
+</ul>
+<h3 id="cam16-fpv-fpv-drone">CAM16-FPV: FPV drone</h3>
+<ul>
+<li>Says: Raw speed, danger, a body moving fast through space.</li>
+<li>Use: Chases, runs, flights through tight gaps; one burst inside an action scene.</li>
+<li>Numbers: 16–20 mm, 2–3 m behind, under a metre above the subject, weaving; the rig banks into turns.</li>
+<li>Avoid: FPV for a whole sequence: it tires fast; cut back to a stable wide.</li>
+<li>Duration: 7 s; 1 shot: 0-7 18mm  FPV RUN</li>
+</ul>
+<h3 id="cam17-slowzoomin-slow-zoom-in">CAM17-SlowZoomIn: Slow zoom in</h3>
+<ul>
+<li>Says: Something is closing in on them, and they do not know it.</li>
+<li>Use: Dread, a held thought, a stare that goes on a beat too long (the Kubrick creep).</li>
+<li>Numbers: Locked tripod, 35 to 85 mm over 6 s, MS to MCU, eased at both ends. Nothing in the frame moves but the lens.</li>
+<li>Avoid: A fast zoom (that is a crash zoom) or a zoom while the subject walks at us: it reads as a mistake.</li>
+<li>Duration: 7 s; 1 shot: 0-7 35&gt;85mm  SLOW ZOOM IN</li>
+</ul>
+<h3 id="cam18-slowzoomout-slow-zoom-out">CAM18-SlowZoomOut: Slow zoom out</h3>
+<ul>
+<li>Says: We pull back from the thought and see the room it happens in.</li>
+<li>Use: Isolation, a reveal of who else is there, the end of a scene.</li>
+<li>Numbers: Locked tripod, 100 down to 35 mm over 6 s, CU to MS, eased at both ends.</li>
+<li>Avoid: Stopping half way. The move has to land on a composed wide.</li>
+<li>Duration: 7 s; 1 shot: 0-7 100&gt;35mm  SLOW ZOOM OUT</li>
+</ul>
+<h3 id="cam19-tiltup-tilt-up">CAM19-TiltUp: Tilt up</h3>
+<ul>
+<li>Says: We meet them from the ground up: boots, body, then the face.</li>
+<li>Use: A hero introduction, a character entrance, scale.</li>
+<li>Numbers: Fixed low position 2 m out, 24 mm, the head tilts from the boots to the eyes over 4 s, then holds the face for 2 s.</li>
+<li>Avoid: Tilting past the head into empty sky.</li>
+<li>Duration: 7 s; 1 shot: 0-7 24mm  TILT UP · BOOTS TO FACE</li>
+</ul>
+<h3 id="cam20-tiltdown-tilt-down">CAM20-TiltDown: Tilt down</h3>
+<ul>
+<li>Says: We start on the face and are taken down to what they are standing on, or holding.</li>
+<li>Use: Revealing a weapon, a gift, a body, a clue below the eyeline.</li>
+<li>Numbers: Fixed position 3 m out, 35 mm, the head tilts from the eyes to the boots over 4 s.</li>
+<li>Avoid: Showing the answer at the start: the face has to give nothing away.</li>
+<li>Duration: 7 s; 1 shot: 0-7 35mm  TILT DOWN · FACE TO BOOTS</li>
+</ul>
+<h3 id="cam21-panreveal-pan-reveal">CAM21-PanReveal: Pan reveal</h3>
+<ul>
+<li>Says: We look away from the person, and the turn of the camera brings them in.</li>
+<li>Use: Introducing someone who has been there all along; a hidden presence.</li>
+<li>Numbers: Fixed position at 4 m, 40 mm, a 40 degree pan over 3.5 s from an empty wall of the plaza onto the person, then a held MS.</li>
+<li>Avoid: Panning past the subject and coming back: land on them once.</li>
+<li>Duration: 7 s; 1 shot: 0-7 40mm  PAN REVEAL</li>
+</ul>
+<h3 id="cam22-pedestalup-pedestal-up">CAM22-PedestalUp: Pedestal up</h3>
+<ul>
+<li>Says: We rise gently to meet their eyes, or to look down on what they have done.</li>
+<li>Use: A character standing up, a rising mood, finding the eyeline.</li>
+<li>Numbers: 50 mm, MCU, the camera rises from 0.6 m below to 0.9 m above eye level over 6 s at a steady distance.</li>
+<li>Avoid: Letting the distance change: it is a rise, not a push.</li>
+<li>Duration: 7 s; 1 shot: 0-7 50mm  PEDESTAL UP</li>
+</ul>
+<h3 id="cam23-pedestaldown-pedestal-down">CAM23-PedestalDown: Pedestal down</h3>
+<ul>
+<li>Says: We drop from above their eyes to meet them, or to sit beneath their weight.</li>
+<li>Use: Someone sitting, losing, lowering, giving in.</li>
+<li>Numbers: 50 mm, MCU, the camera falls from 0.9 m above to 0.6 m below eye level over 6 s at a steady distance.</li>
+<li>Avoid: Ending lower than the chin: the frame turns into a power shot you did not mean.</li>
+<li>Duration: 7 s; 1 shot: 0-7 50mm  PEDESTAL DOWN</li>
+</ul>
+<h3 id="cam24-shortarc-short-arc">CAM24-ShortArc: Short arc</h3>
+<ul>
+<li>Says: We swing a little way round them to see who they really are facing.</li>
+<li>Use: Dialogue emphasis, a character realising, a small turn of perspective.</li>
+<li>Numbers: 35 mm, MS, an arc of 60 degrees over 6 s at a held distance, eyes kept on the upper third.</li>
+<li>Avoid: Going all the way round: that is an orbit, and says something bigger.</li>
+<li>Duration: 7 s; 1 shot: 0-7 35mm  SHORT ARC 60</li>
+</ul>
+<h3 id="cam25-arcandrise-arc-and-rise">CAM25-ArcAndRise: Arc and rise</h3>
+<ul>
+<li>Says: We circle them and lift away at once: a moment growing into a landscape.</li>
+<li>Use: The end of a big beat, a character left alone in the world, a hero reveal.</li>
+<li>Numbers: 28 mm, MWS, a 120 degree arc while the arm rises 3 m over 7 s, aim held on the eyes.</li>
+<li>Avoid: Rising first and arcing second: both axes have to start and stop together.</li>
+<li>Duration: 8 s; 1 shot: 0-8 28mm  ARC AND RISE</li>
+</ul>
+<h3 id="cam26-dutchangle-dutch-angle">CAM26-DutchAngle: Dutch angle</h3>
+<ul>
+<li>Says: The world is tilted, and so is whoever is in it.</li>
+<li>Use: Unease, madness, a threat, a drug or a drink gone wrong.</li>
+<li>Numbers: Locked tripod, 28 mm, MS, the horizon rolled 14 degrees for the whole shot.</li>
+<li>Avoid: Using it for a whole scene: it turns into wallpaper. A beat, then back to level.</li>
+<li>Duration: 6 s; 1 shot: 0-6 28mm  DUTCH ANGLE 14</li>
+</ul>
+<h3 id="cam27-dutchpush-dutch-push-in">CAM27-DutchPush: Dutch push-in</h3>
+<ul>
+<li>Says: The tilt grows as we close in: something is going wrong in their head.</li>
+<li>Use: A breakdown, a build to violence, a held panic.</li>
+<li>Numbers: 35 mm, MS to MCU over 6 s, the roll builds from 0 to 16 degrees as we push.</li>
+<li>Avoid: Rolling back to level at the end: the room should not recover.</li>
+<li>Duration: 7 s; 1 shot: 0-7 35mm  DUTCH PUSH-IN</li>
+</ul>
+<h3 id="cam28-barrelroll-barrel-roll">CAM28-BarrelRoll: Barrel roll</h3>
+<ul>
+<li>Says: The whole world turns over around them.</li>
+<li>Use: Disorientation, a fall, a crash, a leap into something new.</li>
+<li>Numbers: 28 mm, MS, a full 360 degree roll about the lens axis over 5 s, eased, the subject kept centred.</li>
+<li>Avoid: Doing it fast: a slow roll reads as a dream, a quick one as a stunt.</li>
+<li>Duration: 7 s; 1 shot: 0-7 28mm  BARREL ROLL 360</li>
+</ul>
+<h3 id="cam29-lowanglehero-low-angle-power-shot">CAM29-LowAngleHero: Low angle (power shot)</h3>
+<ul>
+<li>Says: They are bigger than the room: strength, threat, a hero.</li>
+<li>Use: A leader, a villain&#39;s entrance, anyone who should loom.</li>
+<li>Numbers: Locked tripod 1.1 m below eye level, 24 mm, MS looking up about 25 degrees, the ceiling or sky behind the head.</li>
+<li>Avoid: Going so low the face is all chin: keep the eyes in the frame.</li>
+<li>Duration: 6 s; 1 shot: 0-6 24mm  LOW ANGLE</li>
+</ul>
+<h3 id="cam30-highangle-high-angle">CAM30-HighAngle: High angle</h3>
+<ul>
+<li>Says: They are small, watched, or about to be caught.</li>
+<li>Use: Vulnerability, surveillance, a character who has lost.</li>
+<li>Numbers: Locked camera 3 m above eye level, 28 mm, FS looking down about 40 degrees, the ground filling the frame.</li>
+<li>Avoid: Going to a full top-down: that is a map, not a power shot.</li>
+<li>Duration: 6 s; 1 shot: 0-6 28mm  HIGH ANGLE</li>
+</ul>
+<h3 id="cam31-overheadrise-overhead-rise">CAM31-OverheadRise: Overhead rise</h3>
+<ul>
+<li>Says: We lift off them and look straight down at where they stand.</li>
+<li>Use: A character left alone, a map of a place, an ending that goes cold.</li>
+<li>Numbers: 28 mm, the camera rises from 0.5 to 14 m over 7 s and swings in until it looks straight down, the figure kept central.</li>
+<li>Avoid: Losing the subject at the top: keep them in the middle of the frame as it climbs.</li>
+<li>Duration: 8 s; 1 shot: 0-8 28mm  OVERHEAD RISE</li>
+</ul>
+<h3 id="cam32-runandgun-run-and-gun">CAM32-RunAndGun: Run and gun</h3>
+<ul>
+<li>Says: We are running with them, and the camera is not steady either.</li>
+<li>Use: Chases, escapes, war films, anything where the operator should be in danger.</li>
+<li>Numbers: 28 mm, MWS from behind at 3 m, hand-held with a strong shake (amount 3), following a jog at about 2.4 m/s.</li>
+<li>Avoid: Shaking the frame so hard the subject leaves it: the shake is on the camera, the subject stays framed.</li>
+<li>Duration: 7 s; 1 shot: 0-7 28mm  RUN AND GUN</li>
+</ul>
+<h3 id="cam33-povwalk-pov-walk">CAM33-POVWalk: POV walk</h3>
+<ul>
+<li>Says: We are them: we see only what they see.</li>
+<li>Use: Horror, a search, a subjective beat, a game-like walk into danger.</li>
+<li>Numbers: 24 mm at their eye height, a step bob of 2 cm, the aim a little below the horizon, walking about 1.7 m/s.</li>
+<li>Avoid: Showing their hands or breath unless it is the point: a clean POV has no body in it.</li>
+<li>Duration: 7 s; 1 shot: 0-7 24mm  POV WALK</li>
+</ul>
+<h3 id="cam34-povlookaround-pov-look-around">CAM34-POVLookAround: POV look around</h3>
+<ul>
+<li>Says: Someone standing still turns their head, and we turn with it.</li>
+<li>Use: Entering a room, checking for danger, a search from one spot.</li>
+<li>Numbers: 24 mm at eye height, a head turn of 100 degrees left to right over 6 s, a small pause at each end.</li>
+<li>Avoid: A whip: heads turn, then stop, then turn again.</li>
+<li>Duration: 7 s; 1 shot: 0-7 24mm  POV LOOK AROUND</li>
+</ul>
+<h3 id="cam35-otspushin-over-the-shoulder-push-in">CAM35-OTSPushIn: Over the shoulder push-in</h3>
+<ul>
+<li>Says: The listener is shut out, and we move in on the one who speaks.</li>
+<li>Use: A confession, an ultimatum, the line everything turns on.</li>
+<li>Numbers: 75 mm over the shoulder from 4.6 m back, closing by 1.8 m over 6.5 s; the shoulder grows from about a third to 40% of the frame.</li>
+<li>Avoid: Pushing so far the shoulder leaves the frame: it should still be there at the end.</li>
+<li>Duration: 7 s; 1 shot: 0-7 75mm  OTS PUSH-IN</li>
+</ul>
+<h3 id="cam36-twoshottruck-two-shot-truck">CAM36-TwoShotTruck: Two-shot truck</h3>
+<ul>
+<li>Says: We slide along the space between two people and see who is closer.</li>
+<li>Use: Dialogue in profile, a stand-off, a negotiation.</li>
+<li>Numbers: 35 mm, both in profile, the camera trucks 4 m sideways at 7.5 m distance over 6 s, aim held parallel.</li>
+<li>Avoid: Letting one person leave the frame: both stay in for the whole move.</li>
+<li>Duration: 7 s; 1 shot: 0-7 35mm  TWO-SHOT TRUCK</li>
+</ul>
+<h3 id="cam37-sliderportrait-slider-on-the-face">CAM37-SliderPortrait: Slider on the face</h3>
+<ul>
+<li>Says: A small, slow slide across a face: the thought moving behind the eyes.</li>
+<li>Use: Close-ups that need life without a push: interviews, quiet beats.</li>
+<li>Numbers: 85 mm, MCU, a 0.9 m slide over 6 s, the aim held on the eyes so the background shifts behind them.</li>
+<li>Avoid: A fast slide: it should be felt, not noticed.</li>
+<li>Duration: 7 s; 1 shot: 0-7 85mm  SLIDER</li>
+</ul>
+<h3 id="cam38-pushtocloseup-push-to-the-close-up">CAM38-PushToCloseUp: Push to the close-up</h3>
+<ul>
+<li>Says: We go in until nothing is left but the face.</li>
+<li>Use: The moment of decision, a lie being told, a tear.</li>
+<li>Numbers: 85 mm, MCU to CU over 6 s, a slow dolly, the eyes kept on the upper third.</li>
+<li>Avoid: Pushing past the face into a detail: stop while both eyes are still in frame.</li>
+<li>Duration: 7 s; 1 shot: 0-7 85mm  PUSH TO THE CLOSE-UP</li>
+</ul>
+<h3 id="cam39-whiptilt-whip-tilt">CAM39-WhipTilt: Whip tilt</h3>
+<ul>
+<li>Says: The eye is dragged up and away: a thought snapping to somewhere else.</li>
+<li>Use: A transition to the sky, a hidden cut up into the next scene.</li>
+<li>Numbers: 35 mm on a locked tripod, a 0.35 s vertical whip from MS up to the sky, then the shot ends in blur.</li>
+<li>Avoid: Slowing down: a whip is a whip only at speed.</li>
+<li>Duration: 4.5 s; 1 shot: 0-4.5 35mm  WHIP TILT UP</li>
+</ul>
+<h3 id="cam40-reversedollyzoom-reverse-dolly-zoom">CAM40-ReverseDollyZoom: Reverse dolly zoom</h3>
+<ul>
+<li>Says: The room opens up behind them while they stay the same size: the world is leaving.</li>
+<li>Use: Release, shock after the event, someone stepping out of something.</li>
+<li>Numbers: Hold MCU while the lens goes 90 to 32 mm and the camera pulls out to match, over 5 s.</li>
+<li>Avoid: Letting the subject change size: that is the whole trick.</li>
+<li>Duration: 6 s; 1 shot: 0-6 90&gt;32mm  REVERSE DOLLY ZOOM</li>
+</ul>
+<h3 id="cam41-droneorbithigh-drone-orbit-high">CAM41-DroneOrbitHigh: Drone orbit (high)</h3>
+<ul>
+<li>Says: We circle above the place and the person is where everything meets.</li>
+<li>Use: Establishing a location, a gathering, an arrival from above.</li>
+<li>Numbers: 24 mm, WS from 9 m up, a 180 degree orbit over 8 s at a steady radius, the subject kept central.</li>
+<li>Avoid: Orbiting too fast: a drone orbit should feel like weather.</li>
+<li>Duration: 9 s; 1 shot: 0-9 24mm  DRONE ORBIT HIGH</li>
+</ul>
+<h3 id="cam42-dronedive-drone-dive">CAM42-DroneDive: Drone dive</h3>
+<ul>
+<li>Says: We fall out of the sky onto them.</li>
+<li>Use: A reveal of the hero, an arrival, a rooftop to a face.</li>
+<li>Numbers: From 25 m up and 14 m out, diving to a 3.4 m MWS over 6 s, the lens tightening from 24 to 50 mm, gravity-eased.</li>
+<li>Avoid: Stopping short: the dive ends on the subject, composed.</li>
+<li>Duration: 7 s; 1 shot: 0-7 24&gt;50mm  DRONE DIVE</li>
+</ul>
+<h3 id="cam43-dronerevealoverterrace-drone-reveal">CAM43-DroneRevealOverTerrace: Drone reveal</h3>
+<ul>
+<li>Says: We rise over the edge of something and the place is revealed.</li>
+<li>Use: The first view of a location, a reveal of scale, a journey&#39;s end.</li>
+<li>Numbers: 24 mm, a programmed path from low behind a tall stack at the west side up to 14 m over the floor over 8 s, eyes kept on the person.</li>
+<li>Avoid: Revealing the subject first: the place comes before the person.</li>
+<li>Duration: 9 s; 1 shot: 0-9 24mm  DRONE REVEAL</li>
+</ul>
+<h3 id="cam44-droneriseup-drone-rise-up">CAM44-DroneRiseUp: Drone rise up</h3>
+<ul>
+<li>Says: We lift straight up off the spot and see how small it all is.</li>
+<li>Use: Endings, a character in a vast place, a long look at the ground.</li>
+<li>Numbers: 24 mm, the camera rises from 1 m to 24 m over 8 s looking down, the subject centred.</li>
+<li>Avoid: Drifting sideways while it rises: the lift is vertical.</li>
+<li>Duration: 9 s; 1 shot: 0-9 24mm  DRONE RISE UP</li>
+</ul>
+<h3 id="cam45-lowfollow-low-follow">CAM45-LowFollow: Low follow</h3>
+<ul>
+<li>Says: We follow at the height of their feet: weight, pace, intent.</li>
+<li>Use: A walk to a confrontation, a character defined by how they move.</li>
+<li>Numbers: 24 mm, FS from behind at 3 m, 0.85 m below eye level, a Steadicam low-mode following a walk at 1.3 m/s.</li>
+<li>Avoid: Going so low the ground fills the frame: the body stays in it.</li>
+<li>Duration: 7 s; 1 shot: 0-7 24mm  LOW FOLLOW</li>
+</ul>
+<h3 id="cam46-rackbetweenpeople-rack-focus-people">CAM46-RackBetweenPeople: Rack focus (people)</h3>
+<ul>
+<li>Says: Who is listening, and who is the one who matters now.</li>
+<li>Use: A reaction behind the speaker, a power shift in a two-shot.</li>
+<li>Numbers: 85 mm at T1.4, a locked two-shot, Alex near and sharp, Sam far and soft; focus pulls to Sam over 0.8 s at 3.2 s.</li>
+<li>Avoid: Moving the camera too: the focus is the move.</li>
+<li>Duration: 7 s; 1 shot: 0-7 85mm  RACK FOCUS · ALEX TO SAM</li>
+</ul>
+<h3 id="cam47-handheldpushin-handheld-push-in">CAM47-HandheldPushIn: Handheld push-in</h3>
+<ul>
+<li>Says: We lean in with a shaking body: fear, a secret, something we should not see.</li>
+<li>Use: Documentary tension, a confession, a character cornered.</li>
+<li>Numbers: 40 mm, MS to MCU over 6 s, a handheld shake of amount 2, eyes on the upper third.</li>
+<li>Avoid: A shake so big it looks like a fault: it should feel like breath.</li>
+<li>Duration: 7 s; 1 shot: 0-7 40mm  HANDHELD PUSH-IN</li>
+</ul>
+<h3 id="cam48-orbitwalk-orbit-a-walker">CAM48-OrbitWalk: Orbit a walker</h3>
+<ul>
+<li>Says: They walk, and the whole world swings round them as they go.</li>
+<li>Use: A hero walk, a character arriving at a decision while still moving.</li>
+<li>Numbers: 35 mm, MS, the subject walks 6 m at 1 m/s while the camera arcs 130 degrees round them over 7 s.</li>
+<li>Avoid: Orbiting at the walker&#39;s speed: the arc has to be slower, or it looks like a turntable.</li>
+<li>Duration: 8 s; 1 shot: 0-8 35mm  ORBIT A WALKER</li>
+</ul>
+<h2 id="angles-and-lenses-ang-36-ids-between-ang01-and-ang40-36-cards">Angles and lenses (ANG, 36 ids between ANG01 and ANG40): 36 cards</h2>
+<h3 id="ang01-extremewide-extreme-wide-shot">ANG01-ExtremeWide: Extreme wide shot</h3>
+<ul>
+<li>Says: The place is the subject, and the person is small inside it.</li>
+<li>Use: Opening a scene, loneliness, scale, a journey&#39;s end.</li>
+<li>Numbers: 24 mm, EWS from 40 m, locked off. The figure fills about a twentieth of the frame height.</li>
+<li>Avoid: Cutting to it with nothing to read: the figure must still be findable.</li>
+<li>Duration: 6 s; 1 shot: 0-6 24mm  EXTREME WIDE</li>
+</ul>
+<h3 id="ang02-wide-wide-shot">ANG02-Wide: Wide shot</h3>
+<ul>
+<li>Says: Who they are, and where they are.</li>
+<li>Use: Establishing a person in a place, the first shot after an extreme wide.</li>
+<li>Numbers: 28 mm, WS: the whole body with the set around it, locked at eye height.</li>
+<li>Avoid: Leaving it on screen so long nothing has changed.</li>
+<li>Duration: 6 s; 1 shot: 0-6 28mm  WIDE SHOT</li>
+</ul>
+<h3 id="ang03-full-full-shot">ANG03-Full: Full shot</h3>
+<ul>
+<li>Says: The whole body, head to toe: how they stand, how they carry themselves.</li>
+<li>Use: Costume, posture, a walk, a fight stance.</li>
+<li>Numbers: 35 mm, FS from about 6 m, the feet just inside the bottom edge.</li>
+<li>Avoid: Cutting the feet at the ankle: either show them or go wider.</li>
+<li>Duration: 6 s; 1 shot: 0-6 35mm  FULL SHOT</li>
+</ul>
+<h3 id="ang04-cowboy-cowboy-shot-medium-wide">ANG04-Cowboy: Cowboy shot (medium wide)</h3>
+<ul>
+<li>Says: From the thigh up: the hands and the face are both in play.</li>
+<li>Use: Standoffs, gunslingers, anyone whose hands matter as much as their eyes.</li>
+<li>Numbers: 40 mm, MWS from about 4 m, the frame edge at mid-thigh.</li>
+<li>Avoid: Cutting at the knee: the edge should fall between joints.</li>
+<li>Duration: 6 s; 1 shot: 0-6 40mm  COWBOY SHOT</li>
+</ul>
+<h3 id="ang05-medium-medium-shot">ANG05-Medium: Medium shot</h3>
+<ul>
+<li>Says: The default: person and surroundings in balance.</li>
+<li>Use: Dialogue, ordinary coverage, anything that should feel natural.</li>
+<li>Numbers: 50 mm, MS from the waist up at about 3 m, eyes on the upper third.</li>
+<li>Avoid: Using it for everything: it needs closer and wider shots around it.</li>
+<li>Duration: 6 s; 1 shot: 0-6 50mm  MEDIUM SHOT</li>
+</ul>
+<h3 id="ang06-mediumcloseup-medium-close-up">ANG06-MediumCloseUp: Medium close-up</h3>
+<ul>
+<li>Says: Close enough to read the face, far enough to keep the body language.</li>
+<li>Use: Interviews, the heart of a scene, reaction shots.</li>
+<li>Numbers: 65 mm, MCU from the chest up at about 2.5 m.</li>
+<li>Avoid: Letting the shoulders crop awkwardly: the edge falls at the chest.</li>
+<li>Duration: 6 s; 1 shot: 0-6 65mm  MEDIUM CLOSE-UP</li>
+</ul>
+<h3 id="ang07-closeup-close-up">ANG07-CloseUp: Close-up</h3>
+<ul>
+<li>Says: Nothing but the face: this is what they feel.</li>
+<li>Use: A reaction, a choice, the line that matters.</li>
+<li>Numbers: 85 mm, CU from about 2 m, shallow focus, the eyes on the upper third.</li>
+<li>Avoid: Using it too early: a close-up has to be earned.</li>
+<li>Duration: 6 s; 1 shot: 0-6 85mm  CLOSE-UP</li>
+</ul>
+<h3 id="ang08-extremecloseup-extreme-close-up">ANG08-ExtremeCloseUp: Extreme close-up</h3>
+<ul>
+<li>Says: A detail so near it becomes the whole story: the eyes, a lip, a twitch.</li>
+<li>Use: A moment of fear, a lie, a tear, a thing about to happen.</li>
+<li>Numbers: 100 mm, ECU on both eyes from about 1 m, razor-thin focus.</li>
+<li>Avoid: Going beyond the eyes into a single pupil unless the story needs it.</li>
+<li>Duration: 6 s; 1 shot: 0-6 100mm  EXTREME CLOSE-UP</li>
+</ul>
+<h3 id="ang10-eyelevel-eye-level">ANG10-EyeLevel: Eye level</h3>
+<ul>
+<li>Says: Neutral: we stand where they stand and judge nothing.</li>
+<li>Use: Honest coverage, conversation, anything that should feel real.</li>
+<li>Numbers: 40 mm, MS, the lens at the subject&#39;s eye height, level.</li>
+<li>Avoid: Mistaking it for dull: a still, level frame is a choice.</li>
+<li>Duration: 6 s; 1 shot: 0-6 40mm  EYE LEVEL</li>
+</ul>
+<h3 id="ang11-birdseye-bird-39-s-eye-straight-down">ANG11-BirdsEye: Bird&#39;s-eye (straight down)</h3>
+<ul>
+<li>Says: We are above it all, looking straight down at someone crossing the ground.</li>
+<li>Use: Detachment, fate, a map of a movement, an overhead insert.</li>
+<li>Numbers: 24 mm from 14 m directly above, locked, a person walking across the frame about 6 m.</li>
+<li>Avoid: Letting it run long without a reason: it gets abstract.</li>
+<li>Duration: 7 s; 1 shot: 0-7 24mm  BIRD&#39;S-EYE</li>
+</ul>
+<h3 id="ang12-wormseye-worm-39-s-eye-ground-level">ANG12-WormsEye: Worm&#39;s-eye (ground level)</h3>
+<ul>
+<li>Says: The camera lies on the ground and the person towers over it.</li>
+<li>Use: Power, threat, a child&#39;s view, a dramatic entrance.</li>
+<li>Numbers: 18 mm at 0.12 m off the ground, 2 m from the feet, the aim 40 degrees up at the face.</li>
+<li>Avoid: Hiding the face: the eyes should still be readable.</li>
+<li>Duration: 6 s; 1 shot: 0-6 18mm  WORM&#39;S-EYE</li>
+</ul>
+<h3 id="ang13-profile-profile">ANG13-Profile: Profile</h3>
+<ul>
+<li>Says: Seen from the side: a person in thought, in line with something else.</li>
+<li>Use: Two people facing each other, a stern portrait, a figure about to turn.</li>
+<li>Numbers: 70 mm, MCU at 90 degrees to the face, level.</li>
+<li>Avoid: Losing the eye line: leave room in front of the face.</li>
+<li>Duration: 6 s; 1 shot: 0-6 70mm  PROFILE</li>
+</ul>
+<h3 id="ang14-threequarter-three-quarter">ANG14-ThreeQuarter: Three-quarter</h3>
+<ul>
+<li>Says: The most flattering view of a face: it has depth and still looks at us.</li>
+<li>Use: Portraits, interviews, a character introduced warmly.</li>
+<li>Numbers: 70 mm, MCU at 40 degrees to the face, slightly above eye level.</li>
+<li>Avoid: Turning past 60 degrees: it becomes a profile.</li>
+<li>Duration: 6 s; 1 shot: 0-6 70mm  THREE-QUARTER</li>
+</ul>
+<h3 id="ang15-frombehind-from-behind">ANG15-FromBehind: From behind</h3>
+<ul>
+<li>Says: We stay behind them, facing what they face.</li>
+<li>Use: A decision about to be made, an entrance into a room, a long look at something we cannot see yet.</li>
+<li>Numbers: 40 mm, MS from behind at 3 m, level, the shoulders filling the lower third.</li>
+<li>Avoid: Showing the face at the end: the choice to withhold it is the point.</li>
+<li>Duration: 6 s; 1 shot: 0-6 40mm  FROM BEHIND</li>
+</ul>
+<h3 id="ang16-dutchlow-dutch-and-low">ANG16-DutchLow: Dutch and low</h3>
+<ul>
+<li>Says: The room is crooked and they loom: a threat who is off balance too.</li>
+<li>Use: A villain who has lost control, a hallucination, a hero in trouble.</li>
+<li>Numbers: 20 mm, MS from 1.1 m below eye level, rolled 14 degrees.</li>
+<li>Avoid: Doing it with a calm face: the actor has to carry the unease too.</li>
+<li>Duration: 6 s; 1 shot: 0-6 20mm  DUTCH LOW</li>
+</ul>
+<h3 id="ang17-upsidedown-upside-down">ANG17-UpsideDown: Upside-down</h3>
+<ul>
+<li>Says: The world has flipped, and so has the person in it.</li>
+<li>Use: Dreams, falling, a mind turned over, a stunt.</li>
+<li>Numbers: 28 mm, MS, the camera rolled 180 degrees and held, the horizon at the top.</li>
+<li>Avoid: Using it as a gag: it works when the story has flipped too.</li>
+<li>Duration: 6 s; 1 shot: 0-6 28mm  UPSIDE-DOWN</li>
+</ul>
+<h3 id="ang18-twothirdshigh-high-angle-looking-down">ANG18-TwoThirdsHigh: High angle (looking down)</h3>
+<ul>
+<li>Says: We look down on them: small, watched, caught.</li>
+<li>Use: Vulnerability, defeat, being observed.</li>
+<li>Numbers: 28 mm from 3.5 m above eye level, FS looking down about 40 degrees.</li>
+<li>Avoid: Going full overhead: that is a bird&#39;s-eye, and says something else.</li>
+<li>Duration: 6 s; 1 shot: 0-6 28mm  HIGH ANGLE</li>
+</ul>
+<h3 id="ang20-superwide-super-wide-14-mm">ANG20-SuperWide: Super wide (14 mm)</h3>
+<ul>
+<li>Says: The lens pushes the space away from the centre and makes near things huge.</li>
+<li>Use: Cramped rooms, action that needs to feel close, a hand coming at us.</li>
+<li>Numbers: 14 mm, MS from 1.4 m: the face is big, the background stretches, lines lean at the edges.</li>
+<li>Avoid: Putting a face at the edge of the frame: it stretches.</li>
+<li>Duration: 6 s; 1 shot: 0-6 14mm  SUPER WIDE</li>
+</ul>
+<h3 id="ang21-ultrawidecloseup-ultra-wide-close-up-10-mm">ANG21-UltraWideCloseUp: Ultra wide close-up (10 mm)</h3>
+<ul>
+<li>Says: A face that is too close: grotesque, funny, frightening.</li>
+<li>Use: Comedy, paranoia, a character breaking down, a point-of-view from a hole.</li>
+<li>Numbers: 10 mm, CU from 0.5 m, the nose large and the ears falling away.</li>
+<li>Avoid: Holding it past the joke or the fright.</li>
+<li>Duration: 6 s; 1 shot: 0-6 10mm  ULTRA WIDE CLOSE-UP</li>
+</ul>
+<h3 id="ang22-fisheye-fisheye-8-mm">ANG22-Fisheye: Fisheye (8 mm)</h3>
+<ul>
+<li>Says: The whole world bends round the person at the centre.</li>
+<li>Use: Skate videos, hip-hop videos, panic, a character losing grip.</li>
+<li>Numbers: 8 mm fisheye, MS from 1 m: straight lines curve toward the edges, the centre stays natural.</li>
+<li>Avoid: A fisheye on every shot: it needs a reason to bend the world.</li>
+<li>Duration: 6 s; 1 shot: 0-6 8mm  FISHEYE</li>
+</ul>
+<h3 id="ang23-fisheyelow-fisheye-low-skate-cam">ANG23-FisheyeLow: Fisheye low (skate-cam)</h3>
+<ul>
+<li>Says: The ground rushes past and the person walks above it.</li>
+<li>Use: Skating, street culture, a hero walk with attitude.</li>
+<li>Numbers: 8 mm fisheye 0.9 m below eye level, following a walk from behind at 2 m with a little hand shake.</li>
+<li>Avoid: Keeping the horizon level: let it bow.</li>
+<li>Duration: 7 s; 1 shot: 0-7 8mm  FISHEYE LOW FOLLOW</li>
+</ul>
+<h3 id="ang24-peephole-peephole">ANG24-Peephole: Peephole</h3>
+<ul>
+<li>Says: We are on the other side of the door, watching someone arrive.</li>
+<li>Use: A thriller, a doorstep, a character who should not open the door.</li>
+<li>Numbers: 5 mm fisheye at 1.5 m height looking out, the visitor walking in from 8 m to 2 m over 6 s.</li>
+<li>Avoid: Showing the visitor&#39;s face too soon: let them grow.</li>
+<li>Duration: 7 s; 1 shot: 0-7 5mm  PEEPHOLE</li>
+</ul>
+<h3 id="ang25-securitycam-security-camera">ANG25-SecurityCam: Security camera</h3>
+<ul>
+<li>Says: Nobody is meant to see this: a camera in a corner, a person who thinks they are alone.</li>
+<li>Use: Surveillance, found footage, a crime seen afterwards.</li>
+<li>Numbers: 12 mm half-fisheye from a corner 3.6 m up, looking down 30 degrees, a person crossing the room.</li>
+<li>Avoid: Cutting from it to a clean shot without a reason.</li>
+<li>Duration: 7 s; 1 shot: 0-7 12mm  SECURITY CAMERA</li>
+</ul>
+<h3 id="ang26-longlens-long-lens-135-mm">ANG26-LongLens: Long lens (135 mm)</h3>
+<ul>
+<li>Says: Far away, and flattened: the person and the background are glued together.</li>
+<li>Use: Stalking, a crowd, a person lost in a city, a runner who is going nowhere.</li>
+<li>Numbers: 135 mm, MS from 14 m: the depth is compressed and the trees behind sit flat against the head.</li>
+<li>Avoid: Forgetting to leave something sharp: shallow focus does the rest.</li>
+<li>Duration: 6 s; 1 shot: 0-6 135mm  LONG LENS</li>
+</ul>
+<h3 id="ang27-telephotocloseup-telephoto-close-up-200-mm">ANG27-TelephotoCloseUp: Telephoto close-up (200 mm)</h3>
+<ul>
+<li>Says: Watched from a long way off: a stranger who does not know we are there.</li>
+<li>Use: Surveillance, a long wait, a candid portrait.</li>
+<li>Numbers: 200 mm, CU from 30 m, the background a smear of colour.</li>
+<li>Avoid: Shaking: at 200 mm every tremor becomes a swing.</li>
+<li>Duration: 6 s; 1 shot: 0-6 200mm  TELEPHOTO CLOSE-UP</li>
+</ul>
+<h3 id="ang30-hiplevel-hip-level">ANG30-HipLevel: Hip level</h3>
+<ul>
+<li>Says: The camera sits where the hands are: something is about to be drawn.</li>
+<li>Use: Gunslingers, a hand on a holster, a fight about to start, a person who looks calm and is not.</li>
+<li>Numbers: 35 mm, MS from 1 m off the ground, 0.65 m below eye level, level.</li>
+<li>Avoid: Losing the face: tilt up a little so the eyes stay in the top third.</li>
+<li>Duration: 6 s; 1 shot: 0-6 35mm  HIP LEVEL</li>
+</ul>
+<h3 id="ang31-kneelevel-knee-level">ANG31-KneeLevel: Knee level</h3>
+<ul>
+<li>Says: Low and close to the floor: a creeping, watchful or comic point of view.</li>
+<li>Use: A character sneaking, a pet&#39;s or child&#39;s view, a person who is bigger than the room.</li>
+<li>Numbers: 28 mm, FS from 0.5 m off the ground, 1.15 m below eye level.</li>
+<li>Avoid: Going so low the face is lost: the head must stay in frame.</li>
+<li>Duration: 6 s; 1 shot: 0-6 28mm  KNEE LEVEL</li>
+</ul>
+<h3 id="ang32-groundlevelwalk-ground-level-walk">ANG32-GroundLevelWalk: Ground level walk</h3>
+<ul>
+<li>Says: We see where they are going by their feet, and nothing of their face.</li>
+<li>Use: A mysterious walker, a hit, a delivery, a character we should not know yet.</li>
+<li>Numbers: 24 mm, 0.2 m off the ground, following a walk from behind at 2.5 m, the shoes and legs only.</li>
+<li>Avoid: Cutting to the face right after: keep the withholding going.</li>
+<li>Duration: 7 s; 1 shot: 0-7 24mm  GROUND LEVEL WALK</li>
+</ul>
+<h3 id="ang33-shoulderlevel-shoulder-level">ANG33-ShoulderLevel: Shoulder level</h3>
+<ul>
+<li>Says: A natural, reportage height: slightly below the eyes, so the person is a little taller than us.</li>
+<li>Use: Everyday coverage, documentary walks, anything that should feel real but a touch heroic.</li>
+<li>Numbers: 40 mm, MS with the lens 0.3 m below eye level.</li>
+<li>Avoid: Mixing it with true eye-level shots in one scene without a reason.</li>
+<li>Duration: 6 s; 1 shot: 0-6 40mm  SHOULDER LEVEL</li>
+</ul>
+<h3 id="ang34-highthreequarter-high-three-quarter">ANG34-HighThreeQuarter: High three-quarter</h3>
+<ul>
+<li>Says: We look down on them from above and to one side: small, but still a person, not a symbol.</li>
+<li>Use: A character who is being watched, a figure in a courtyard, a quiet defeat with some dignity left.</li>
+<li>Numbers: 28 mm, FS from 3 m above eye level and 45 degrees round, looking down about 35 degrees.</li>
+<li>Avoid: Going to full overhead: the face has to stay readable.</li>
+<li>Duration: 6 s; 1 shot: 0-6 28mm  HIGH 3/4</li>
+</ul>
+<h3 id="ang35-lowthreequarter-low-three-quarter">ANG35-LowThreeQuarter: Low three-quarter</h3>
+<ul>
+<li>Says: They rise above us at an angle, and the sky is behind them.</li>
+<li>Use: A hero against a skyline, a leader on a step, a person who should look larger than life.</li>
+<li>Numbers: 24 mm, MS from 1 m below eye level and 45 degrees round, looking up about 25 degrees.</li>
+<li>Avoid: Letting the chin hide the eyes.</li>
+<li>Duration: 6 s; 1 shot: 0-6 24mm  LOW 3/4</li>
+</ul>
+<h3 id="ang36-overthehead-over-the-head">ANG36-OverTheHead: Over the head</h3>
+<ul>
+<li>Says: We are behind and above them, looking down past their head at what they face.</li>
+<li>Use: A person at a table, a look at a map, a reveal that the viewer shares with them.</li>
+<li>Numbers: 28 mm from 2.4 m above eye level, directly behind, looking down about 45 degrees, the head and shoulders in the lower frame.</li>
+<li>Avoid: Hiding what they look at: it has to be in the frame.</li>
+<li>Duration: 6 s; 1 shot: 0-6 28mm  OVER THE HEAD</li>
+</ul>
+<h3 id="ang37-symmetrical-symmetrical-shot">ANG37-Symmetrical: Symmetrical shot</h3>
+<ul>
+<li>Says: Everything is balanced round the person in the middle: calm, ceremony, a trap.</li>
+<li>Use: A formal portrait, a hallway, a still moment before something breaks the balance.</li>
+<li>Numbers: 28 mm, FS from the middle of the nave, level, the person on the centre line with a column on each side.</li>
+<li>Avoid: Almost symmetrical: it has to be exact or it looks like a mistake.</li>
+<li>Duration: 6 s; 1 shot: 0-6 28mm  SYMMETRICAL</li>
+</ul>
+<h3 id="ang38-framedshot-frame-within-a-frame">ANG38-FramedShot: Frame within a frame</h3>
+<ul>
+<li>Says: The person is held inside something else: a doorway, a gap, a pair of columns.</li>
+<li>Use: Isolation, being trapped or watched, drawing the eye to one figure.</li>
+<li>Numbers: 35 mm from 10 m, level, the person standing in the gap between two columns of the nave.</li>
+<li>Avoid: A frame that is brighter than the subject: it pulls the eye away.</li>
+<li>Duration: 6 s; 1 shot: 0-6 35mm  FRAME WITHIN A FRAME</li>
+</ul>
+<h3 id="ang39-leadinglines-leading-lines">ANG39-LeadingLines: Leading lines</h3>
+<ul>
+<li>Says: Every line in the ground runs to one person.</li>
+<li>Use: Directing the eye without a cut, a long approach, a destination.</li>
+<li>Numbers: 24 mm at 0.7 m height, centred on a paving joint, the person 16 m away where the lines meet.</li>
+<li>Avoid: Lines that run past the subject: they must end on them.</li>
+<li>Duration: 6 s; 1 shot: 0-6 24mm  LEADING LINES</li>
+</ul>
+<h3 id="ang40-slightlowcloseup-slight-low-angle-close-up">ANG40-SlightLowCloseUp: Slight low-angle close-up</h3>
+<ul>
+<li>Says: We look up at a face a little: sure of itself, or looking at something above us.</li>
+<li>Use: Awe, hope, a hero looking at the sky, a gentle sense of power.</li>
+<li>Numbers: 70 mm, CU from 0.35 m below eye level, looking up about 10 degrees.</li>
+<li>Avoid: Going lower: it becomes a power shot and loses the tenderness.</li>
+<li>Duration: 6 s; 1 shot: 0-6 70mm  SLIGHT LOW CU</li>
+</ul>
+<h2 id="moves-on-objects-obj01-to-obj16-16-cards">Moves on objects (OBJ01 to OBJ16): 16 cards</h2>
+<h3 id="obj01-pushinobject-push-in-on-an-object">OBJ01-PushInObject: Push in on an object</h3>
+<ul>
+<li>Says: This thing matters: the clue, the weapon, the letter.</li>
+<li>Use: Plant an object the story will pay off; turn attention from people to a thing.</li>
+<li>Numbers: 50 mm, from a wide that shows where it is to an insert that fills the frame, 5–7 s, eased, looking slightly down.</li>
+<li>Avoid: An insert with no geography first: the audience must know where the object is.</li>
+<li>Duration: 7 s; 1 shot: 0-7 50mm  PUSH IN · WIDE TO INSERT</li>
+</ul>
+<h3 id="obj02-orbithero-hero-orbit-object">OBJ02-OrbitHero: Hero orbit (object)</h3>
+<ul>
+<li>Says: Admire it: the reveal of a hero vehicle, a product, a prize.</li>
+<li>Use: Introducing a vehicle, a machine or a product; showing every side in one move.</li>
+<li>Numbers: 35 mm, full shot, 180° over 6–8 s, eased, camera slightly above the roofline.</li>
+<li>Avoid: Orbiting so fast the background smears; keep it under about 30°/s.</li>
+<li>Duration: 8 s; 1 shot: 0-8 35mm  HERO ORBIT 180</li>
+</ul>
+<h3 id="obj03-craneupstatue-crane-up-a-monument">OBJ03-CraneUpStatue: Crane up a monument</h3>
+<ul>
+<li>Says: Scale and awe: we rise with it to see how big it is, and what it watches over.</li>
+<li>Use: Monuments, buildings, giant machines; the arrival at a destination.</li>
+<li>Numbers: 28 mm, starting low at the base (a low angle adds weight), rising 6 m over 6–8 s.</li>
+<li>Avoid: Starting high: the rise is the reveal.</li>
+<li>Duration: 7 s; 1 shot: 0-7 28mm  CRANE UP · LOW TO HIGH</li>
+</ul>
+<h3 id="obj04-truckpastparallax-truck-past-parallax">OBJ04-TruckPastParallax: Truck past (parallax)</h3>
+<ul>
+<li>Says: Depth and travel: the world is layered, and we are moving through it.</li>
+<li>Use: Establishing a space with depth; passing foreground that frames the subject; showing speed.</li>
+<li>Numbers: 35 mm, a sideways slide of 10–12 m over 6–8 s, aim held parallel; foreground 1–3 m away, subject 10+ m.</li>
+<li>Avoid: An empty foreground: parallax needs near objects to pass the lens.</li>
+<li>Duration: 7 s; 1 shot: 0-7 35mm  TRUCK RIGHT · PARALLAX</li>
+</ul>
+<h3 id="obj05-trackingcarlow-low-tracking-vehicle">OBJ05-TrackingCarLow: Low tracking (vehicle)</h3>
+<ul>
+<li>Says: Speed and power: low to the ground, matched to it, the road streaming past.</li>
+<li>Use: Car chases, vehicles at speed, a character on a bike or horse.</li>
+<li>Numbers: 35 mm, 0.4 m off the ground, matched speed, side-on and a little ahead.</li>
+<li>Avoid: Matching too exactly with nothing in the background: speed reads from what streams past.</li>
+<li>Duration: 7 s; 1 shot: 0-7 35mm  LOW TRACKING · CAR</li>
+</ul>
+<h3 id="obj06-topdown-top-down-god-39-s-eye">OBJ06-TopDown: Top-down (god&#39;s eye)</h3>
+<ul>
+<li>Says: Pattern and fate: we look down like a map; the people below are pieces.</li>
+<li>Use: Showing layout and geography, a body or an object on the ground, transitions between scenes.</li>
+<li>Numbers: 35 mm straight down from 10–15 m, a slow rotation of 20–30° over 6 s.</li>
+<li>Avoid: Overhead for emotion: it distances; use it to explain space.</li>
+<li>Duration: 6 s; 1 shot: 0-6 35mm  TOP-DOWN · SLOW ROTATE</li>
+</ul>
+<h3 id="obj07-rackfocus-rack-focus">OBJ07-RackFocus: Rack focus</h3>
+<ul>
+<li>Says: Look here, now there: the lens moves our attention without the camera moving.</li>
+<li>Use: Linking a clue to a person, revealing who is behind, a shift in what matters.</li>
+<li>Numbers: 50 mm at T1.4, the camera low between a near object and a far one;  hold, then pull focus over 0.6–1 s on a motivated beat.</li>
+<li>Avoid: Racking with deep focus (wide lens, small stop): nothing changes.</li>
+<li>Duration: 6 s; 1 shot: 0-6 50mm  RACK FOCUS · CASE TO ALEX</li>
+</ul>
+<h3 id="obj08-wipereveal-wipe-reveal">OBJ08-WipeReveal: Wipe reveal</h3>
+<ul>
+<li>Says: A curtain opens: something near the lens passes and the subject is there.</li>
+<li>Use: Hidden cuts, reveals, transitions between scenes or times.</li>
+<li>Numbers: 35 mm, a lateral move behind a near object (1–2 m from the lens) that fills the frame for a moment.</li>
+<li>Avoid: A wipe object that is too far: it must fill the frame to hide or reveal.</li>
+<li>Duration: 6 s; 1 shot: 0-6 35mm  WIPE REVEAL</li>
+</ul>
+<h3 id="obj09-throughdoorway-through-a-doorway">OBJ09-ThroughDoorway: Through a doorway</h3>
+<ul>
+<li>Says: Crossing a threshold: we enter their world, their room, their story.</li>
+<li>Use: Entering a space, discovering someone inside, transitions from outside to in.</li>
+<li>Numbers: 28 mm, a dolly through the frame of the door over 5–7 s; the door frame wipes past the edges.</li>
+<li>Avoid: Stopping in the doorway: the move is the crossing.</li>
+<li>Duration: 7 s; 1 shot: 0-7 28mm  DOLLY THROUGH DOORWAY</li>
+</ul>
+<h3 id="obj10-crashzoom-crash-zoom">OBJ10-CrashZoom: Crash zoom</h3>
+<ul>
+<li>Says: Shock or punchline: the lens slams in on the thing that matters.</li>
+<li>Use: Comedy beats, sudden realisations, 70s-style energy; a deliberate stylistic flourish.</li>
+<li>Numbers: Fixed camera, 24 → 150 mm in 0.3–0.4 s, a held frame on both sides.</li>
+<li>Avoid: Using it as a dolly: a zoom flattens space and reads as a style choice.</li>
+<li>Duration: 5 s; 1 shot: 0-5 24&gt;150mm  CRASH ZOOM</li>
+</ul>
+<h3 id="obj11-tiltuptall-tilt-up-height-reveal">OBJ11-TiltUpTall: Tilt up (height reveal)</h3>
+<ul>
+<li>Says: How tall it is: from the base, we look up and up.</li>
+<li>Use: Trees, towers, giants, buildings; the first sight of something huge.</li>
+<li>Numbers: 18 mm from low near the base, tilting up about 45° over 8–9 s, eased (slow enough not to judder at 24 fps).</li>
+<li>Avoid: Tilting past the top into empty sky; land on the top.</li>
+<li>Duration: 9 s; 1 shot: 0-9 18mm  TILT UP · BASE TO TOP</li>
+</ul>
+<h3 id="obj12-flybypan-flyby-pan">OBJ12-FlybyPan: Flyby pan</h3>
+<ul>
+<li>Says: It roars past us: speed, scale, a near miss.</li>
+<li>Use: Spacecraft, planes, trains or cars passing the camera; a beat of spectacle.</li>
+<li>Numbers: 35 mm on a fixed head, panning with a subject at 20+ m/s that passes within 10–15 m.</li>
+<li>Avoid: Leading the subject off-frame: let it pass through and exit.</li>
+<li>Duration: 6 s; 1 shot: 0-6 35mm  FLYBY PAN</li>
+</ul>
+<h3 id="obj13-macroslider-macro-slider">OBJ13-MacroSlider: Macro slider</h3>
+<ul>
+<li>Says: Look closely: a small thing, made precious by the time we take over it.</li>
+<li>Use: Product details, clues, keepsakes; the insert before someone opens or takes it.</li>
+<li>Numbers: 100 mm at T2, the lens 0.25 m above the case top and 4.2 m from it (the case half the frame width), a 0.72 m slide over 7 s (0.08 m/s, a creep) with the aim held parallel, so the case drifts across a third of the frame; bottles 2.7 m from the lens pass through the bottom of the frame as soft shapes.</li>
+<li>Avoid: Sliding past nothing: without foreground or background layers a slider reads as a pan.</li>
+<li>Duration: 7 s; 1 shot: 0-7 100mm  MACRO SLIDER</li>
+</ul>
+<h3 id="obj14-flythroughwindow-fly-through-a-window">OBJ14-FlyThroughWindow: Fly through a window</h3>
+<ul>
+<li>Says: We cross from outside to in without a cut: the threshold is the moment.</li>
+<li>Use: Entering a building, a reveal of what is inside, a transition from a public space to a private one.</li>
+<li>Numbers: 24 mm, one keyed drone path of 13.6 m over 6 s, descending 0.6 m; the window frame (2 × 2 m) passes within 0.9 m of the lens at the move&#39;s fastest point, then the move settles on the statue.</li>
+<li>Avoid: Slowing in the opening: the frame edge sells the crossing only at speed.</li>
+<li>Duration: 7 s; 1 shot: 0-7 24mm  FLY THROUGH WINDOW</li>
+</ul>
+<h3 id="obj15-topdownspiral-top-down-spiral">OBJ15-TopDownSpiral: Top-down spiral</h3>
+<ul>
+<li>Says: From a map to a monument: we come down out of the sky and around, and it rises to meet us.</li>
+<li>Use: Arrivals at a landmark, an object of worship or dread; the end of a search.</li>
+<li>Numbers: 24 → 20 mm. From straight down at 16 m, a 270° spiral that descends to 0.3 m and widens to 4.6 m over 6.8 s on an S-curve; the tilt goes from 90° down to about 17° up, ending low under the stone, base to top, against open sky. Held 0.6 s at each end.</li>
+<li>Avoid: Spinning so fast the ground smears: the rotation eases out with the descent.</li>
+<li>Duration: 8 s; 1 shot: 0-8 24&gt;20mm  TOP-DOWN SPIRAL</li>
+</ul>
+<h3 id="obj16-productspin-product-spin">OBJ16-ProductSpin: Product spin</h3>
+<ul>
+<li>Says: Look at it from every side, fast, then let it settle: this is the one.</li>
+<li>Use: Product and vehicle reveals, the hero object of an ad, the end card before a logo.</li>
+<li>Numbers: 40 mm low (0.9 m, just under the roofline), the turntable arriving at 0.9 rev/s and braking on a cubic to a dead stop at 4.7 s, while the camera creeps 1.2 m in; held 1.8 s on the three-quarter front.</li>
+<li>Avoid: A spin that stops on a side-on or a rear angle: the brake lands on the beauty angle, decided first.</li>
+<li>Duration: 7 s; 1 shot: 0-7 40mm  TURNTABLE SPIN &gt; BEAUTY</li>
+</ul>
+<h2 id="action-act01-to-act08-8-cards">Action (ACT01 to ACT08): 8 cards</h2>
+<h3 id="act01-bullettimeorbit-bullet-time-orbit">ACT01-BulletTimeOrbit: Bullet-time orbit</h3>
+<ul>
+<li>Says: Time stops for this one moment: we walk round it while the world hangs.</li>
+<li>Use: The peak of a leap, a hit or a near miss that the story turns on; once per film.</li>
+<li>Numbers: 28 mm, full shot with the block in it, world clock eased to 0.02 over 0.3 s at the apex, held 3.8 s while the camera orbits 180° (about 47°/s), eased back to real time for the landing.</li>
+<li>Avoid: Freezing a pose that tells nothing: freeze the instant before the outcome, not after it.</li>
+<li>Duration: 8 s; 1 shot: 0-8 28mm  BULLET-TIME ORBIT 180</li>
+</ul>
+<h3 id="act02-snorricam-snorricam">ACT02-Snorricam: Snorricam</h3>
+<ul>
+<li>Says: We are strapped to them: they hold still and the world lurches; panic, flight, a body out of control.</li>
+<li>Use: Flight in terror, drunkenness, a breakdown; a short burst inside a chase.</li>
+<li>Numbers: 18 mm, 1.4 m arm off the chest, the rig rides the body&#39;s own bounce (the run&#39;s measured 18 cm) so the figure holds still in frame; lean into turns (v·ω/g).</li>
+<li>Avoid: A long lens or a long arm: the subject must fill the frame so the world, not the body, moves.</li>
+<li>Duration: 7.25 s; 1 shot: 0-7.25 18mm  SNORRICAM · CHEST RIG</li>
+</ul>
+<h3 id="act03-crashzoomfight-crash-zoom-and-whip-fight">ACT03-CrashZoomFight: Crash zoom and whip (fight)</h3>
+<ul>
+<li>Says: That one landed: the zoom slams in on the hit and the whip throws us after the body.</li>
+<li>Use: The decisive blow of a fight, comedy violence, a shock beat; once per sequence.</li>
+<li>Numbers: Handheld 35 mm two-shot; crash zoom 35 → 85 mm in 0.2 s as the cross lands in the chest; hold 1 s on fist and head while the legs go; whip 0.28 s down with the fall, landing on 45 mm; cut to a low 24 mm wide on the same side of the line.</li>
+<li>Avoid: Zooming before the blow lands (it telegraphs), or whipping to a frame that is not composed.</li>
+<li>Duration: 7.5 s; 2 shots: 0-5 35&gt;85mm  CRASH ZOOM · WHIP TO FALL; 5-7.5 24mm  LOW WIDE · STANDING OVER</li>
+</ul>
+<h3 id="act04-sprintdollyzoom-sprint-dolly-zoom">ACT04-SprintDollyZoom: Sprint dolly zoom</h3>
+<ul>
+<li>Says: They run and the world chases them: the far end looms closer the harder they run.</li>
+<li>Use: A flight from something enormous, a run toward a deadline, the moment a chase turns hopeless.</li>
+<li>Numbers: Camera car leading the runner (5.2 m/s); 24 → 85 mm over 5.6 s while it pulls back from 3.5 to 12 m in proportion, hip high and level, so the runner holds a full shot and the far gate grows 3.5×.</li>
+<li>Avoid: Keying the lens and the distance apart, or a background with no lines: it needs a far shape to loom.</li>
+<li>Duration: 6.5 s; 1 shot: 0-6.5 24&gt;85mm  DOLLY ZOOM · SPRINT</li>
+</ul>
+<h3 id="act05-parkourtrack-parkour-track">ACT05-ParkourTrack: Parkour track</h3>
+<ul>
+<li>Says: We run with them and see the whole body solve the obstacle: skill, speed, flow.</li>
+<li>Use: Chases on foot, parkour, any action where the body&#39;s line through the set is the point.</li>
+<li>Numbers: 35 mm full shot side-on, a real tracking-vehicle move (track_alongside_1, E.T. dataset) scaled to 5 m off; the rig does not hop with the runner (height smoothed over 1.4 s).</li>
+<li>Avoid: Cutting the move into pieces: one side-on take shows that the stunt was real.</li>
+<li>Duration: 7 s; 1 shot: 0-7 35mm  TRACKING · CLIMB, DROP, ROLL</li>
+</ul>
+<h3 id="act06-herolowarc-hero-low-arc">ACT06-HeroLowArc: Hero low arc</h3>
+<ul>
+<li>Says: Here they come: bigger than life, and time bends round them.</li>
+<li>Use: The hero&#39;s entrance, the walk to the fight, the team reveal.</li>
+<li>Numbers: 21 mm, lens 0.45 m off the ground, medium-wide looking up about 30°; an 80° arc round the front at a steady 9°/s; world clock eased to 0.3 for 1.5 s at the middle of the arc.</li>
+<li>Avoid: Speed-ramping a walk with nothing else moving: the dust and the camera must keep real time to sell it.</li>
+<li>Duration: 8 s; 1 shot: 0-8 21mm  LOW ARC · SPEED RAMP</li>
+</ul>
+<h3 id="act07-fightcoverage-fight-coverage">ACT07-FightCoverage: Fight coverage</h3>
+<ul>
+<li>Says: Who hits whom, in order: a wide for the geography, then closer as the fight decides itself.</li>
+<li>Use: Any short exchange of blows: master, the pair of overs, an insert on the blow that matters.</li>
+<li>Numbers: 28 mm handheld master (real operator drift, handheld_drift_1), a 50 mm OTS on Alex, an 85 mm insert on the jab, a 32 mm single on Sam for the knockdown, all from one side of the line; cut on the start of each blow, never during it.</li>
+<li>Avoid: Cutting before a blow completes, or crossing the line: the audience loses who is hitting.</li>
+<li>Duration: 7.25 s; 4 shots: 0-2.25 28mm  WIDE MASTER · HANDHELD; 2.25-3.55 50mm  OTS · SAM ON ALEX; 3.55-4.25 85mm  INSERT · THE JAB LANDS; 4.25-7.25 32mm  SINGLE · SAM GOES DOWN</li>
+</ul>
+<h3 id="act08-falldrop-fall-drop">ACT08-FallDrop: Fall drop</h3>
+<ul>
+<li>Says: We go down with them: the floor comes up, and the one left standing towers.</li>
+<li>Use: A knockout, a death, a collapse; the end of a fight from the loser&#39;s level.</li>
+<li>Numbers: 35 → 28 mm; the camera falls 1.45 m to 0.24 m off the floor in 0.75 s with a gravity ease, a beat behind the body, and lands 1.6 m from the head.</li>
+<li>Avoid: Dropping before the body does: the camera follows the fall, it never leads it.</li>
+<li>Duration: 7.5 s; 1 shot: 0-7.5 35&gt;28mm  FALL DROP TO THE FLOOR</li>
+</ul>
+<h2 id="one-take-moves-one01-to-one04-4-cards">One-take moves (ONE01 to ONE04): 4 cards</h2>
+<h3 id="one01-cranetofollowwhip-crane-to-follow-whip-reveal">ONE01-CraneToFollowWhip: Crane to follow, whip reveal</h3>
+<ul>
+<li>Says: We arrive from above, fall in with them, and turn to see what they are walking toward.</li>
+<li>Use: Openings that hand geography to a character, then the destination: arrivals, discoveries, the first sight of the goal.</li>
+<li>Numbers: 32 mm throughout. Crane from 7 m above and 7.6 m out to eye level 3.1 m in front over 4.3 s, a Steadicam lead at her pace (she builds to 1.75 m/s, a purposeful stride) with a 0.6 s lag, then the operator plants and whips 0.45 s (about 140°) onto the destination, held 4 s while she walks on past the lens into the frame toward it.</li>
+<li>Avoid: A whip onto a frame that is not composed, or a crane that lands on nothing: each stage of the take must end on a frame you could cut on.</li>
+<li>Duration: 13.5 s; 1 shot: 0-13.5 32mm  CRANE DOWN &gt; LEAD &gt; WHIP</li>
+</ul>
+<h3 id="one02-dronedivechase-drone-dive-into-a-chase">ONE02-DroneDiveChase: Drone dive into a chase</h3>
+<ul>
+<li>Says: From far above, the world; then we drop out of the sky and ride with them; then we let them go.</li>
+<li>Use: Car and vehicle openings, the start or end of a chase, any journey that needs scale and speed in one move.</li>
+<li>Numbers: 35 mm. The drone starts 56 m back and 30 m up (the car a tenth of the frame), dives over 5 s (peak 16 m/s closing speed) to 9 m behind and 2.2 m up at the car&#39;s 14 m/s, chases 3 s, then climbs and falls back (a real-film dolly-out-and-up path, played at 1.6×) to end high and wide.</li>
+<li>Avoid: Diving with a jolt: the drone must already be matched to the car&#39;s speed before it drops, and land on the chase without a bump.</li>
+<li>Duration: 12 s; 1 shot: 0-12 35mm  DRONE DIVE &gt; CHASE &gt; RISE</li>
+</ul>
+<h3 id="one03-interioroner-interior-oner">ONE03-InteriorOner: Interior oner</h3>
+<ul>
+<li>Says: We walk the space with them, in real time: no cuts, so nothing is hidden and nobody can leave.</li>
+<li>Use: Arrivals into a room, a reveal of who is waiting, tension that should not be relieved by a cut.</li>
+<li>Numbers: 35 mm throughout. Lead from 1.9 m in front (a real-film lead path), a 4.5 s swing of 180° round her right side (peak 60°/s, held on her eyes), a Steadicam follow 1.9 m behind through a 1.7 m doorway, settling into an OTS on Sam 1.9 m beyond her. 14 s, 11 m walked at 1.2 m/s.</li>
+<li>Avoid: Losing the subject in the swing, or a camera that fits through the door only because the walls are fake: the rig&#39;s path has to clear the frame.</li>
+<li>Duration: 14 s; 1 shot: 0-14 35mm  LEAD &gt; SWING &gt; FOLLOW &gt; OTS</li>
+</ul>
+<h3 id="one04-orbitpushrack-orbit-push-rack">ONE04-OrbitPushRack: Orbit, push, rack</h3>
+<ul>
+<li>Says: We circle a conversation, then close in on her over his shoulder, and when he looks away the focus leaves her for him.</li>
+<li>Use: The turn of a dialogue scene in one take: a confession, a refusal, the moment one person stops looking at the other.</li>
+<li>Numbers: 40 mm at T2. A 0.9 s held two-shot, a real-film orbit of about 115° round the pair over 6 s (steadied, a little above their eyes), a 2 m push to a dirty MCU of Sam over Alex&#39;s shoulder in 4 s, a 1.2 s rack focus from her (3.1 m) to him (1.8 m) as he looks down, held 1.8 s.</li>
+<li>Avoid: Racking with nothing behind: the second face must already be in the frame, soft, before the rack starts.</li>
+<li>Duration: 14 s; 1 shot: 0-14 40mm  ORBIT &gt; PUSH &gt; RACK</li>
+</ul>
+<h2 id="scenes-sc01-to-sc10-10-cards">Scenes (SC01 to SC10): 10 cards</h2>
+<h3 id="sc01-forestclearing-forest-clearing">SC01-ForestClearing: Forest clearing</h3>
+<ul>
+<li>Says: A person arrives somewhere and finds something.</li>
+<li>Use: Openings, discoveries, any scene where a character enters a new place.</li>
+<li>Numbers: Crane down 28 mm, Steadicam follow 32 mm, push-in 50 mm MCU→CU, reverse OTS 50 mm, crane up 24 mm.</li>
+<li>Avoid: Showing the discovery before the reaction: the face comes first (rulebook §5).</li>
+<li>Pattern: Arrival → follow → reaction push → reverse on the discovery → release</li>
+<li>Duration: 22 s; 5 shots: 0-5 28mm  CRANE DOWN · ARRIVAL; 5-10 32mm  STEADICAM FOLLOW; 10-13.5 55mm  PUSH IN · REACTION; 13.5-17.5 50mm  REVERSE OTS · THE STONE; 17.5-22 24mm  CRANE UP · RELEASE</li>
+</ul>
+<h3 id="sc02-interiordialogue-interior-dialogue">SC02-InteriorDialogue: Interior dialogue</h3>
+<ul>
+<li>Says: Two people talk; the camera tells us whose moment it is.</li>
+<li>Use: Any two-person scene: a confession, an argument, an interview.</li>
+<li>Numbers: Master 28 mm, OTS pair 75 mm matched, close-up 65 mm, every camera on one side of the line between them.</li>
+<li>Avoid: Crossing the line, or cutting in to the close-up before the turn of the scene.</li>
+<li>Pattern: Master two-shot → OTS → reverse OTS → close-up at the turn → master from a new angle</li>
+<li>Duration: 17.5 s; 5 shots: 0-4 24mm  MASTER TWO-SHOT; 4-7.5 75mm  OTS · ALEX ON SAM; 7.5-11 75mm  REVERSE OTS · SAM ON ALEX; 11-14 65mm  CLOSE-UP · THE TURN; 14-17.5 28mm  MASTER · NEW ANGLE</li>
+</ul>
+<h3 id="sc03-streetwalktalk-street-walk-and-talk">SC03-StreetWalkTalk: Street walk-and-talk</h3>
+<ul>
+<li>Says: Two people on the move, talking; the city carries on around them.</li>
+<li>Use: Walk-and-talks, chases on foot, arrivals in a city.</li>
+<li>Numbers: Establishing 24 mm from 8 m up over the road, lead 32 mm, long-lens tracking 85 mm from across the road (over the parked cars), low wide 20 mm.</li>
+<li>Avoid: Losing screen direction: they keep walking the same way in every shot.</li>
+<li>Pattern: High establishing → Steadicam lead two-shot → tracking single → low-angle wide</li>
+<li>Duration: 14.5 s; 4 shots: 0-4 24mm  HIGH ESTABLISHING; 4-8 32mm  STEADICAM LEAD · TWO-SHOT; 8-11 85mm  LONG-LENS TRACKING; 11-14.5 20mm  LOW-ANGLE WIDE</li>
+</ul>
+<h3 id="sc04-carinterior-car-interior">SC04-CarInterior: Car interior</h3>
+<ul>
+<li>Says: Two people trapped together in motion: intimacy, tension, a confession.</li>
+<li>Use: Dialogue in a moving vehicle; road trips; an escape.</li>
+<li>Numbers: Windshield two-shot 28 mm, singles 32 mm from the windshield corners (both in front: one side of the line), POV 24 mm.</li>
+<li>Avoid: A static world outside: the road must move or the car reads as parked.</li>
+<li>Pattern: Windshield two-shot → driver single → passenger single → POV of the road</li>
+<li>Duration: 13 s; 4 shots: 0-4 28mm  WINDSHIELD TWO-SHOT; 4-7 32mm  DRIVER SINGLE; 7-10 32mm  PASSENGER SINGLE; 10-13 24mm  POV · THE ROAD</li>
+</ul>
+<h3 id="sc05-spaceflyby-space-flyby">SC05-SpaceFlyby: Space flyby</h3>
+<ul>
+<li>Says: Scale and speed: a small ship against an enormous world.</li>
+<li>Use: Openings in space, travel, the arrival at a planet.</li>
+<li>Numbers: Wide 35 mm, chase 28 mm, flyby 35 mm, recede 85 mm.</li>
+<li>Avoid: Losing scale: keep the planet or a near rock in frame to measure the ship by.</li>
+<li>Pattern: Locked wide with the planet → chase drone → flyby pan → long-lens recede</li>
+<li>Duration: 17 s; 4 shots: 0-5 35mm  LOCKED WIDE · THE PLANET; 5-9.5 28mm  CHASE DRONE; 9.5-13 35mm  FLYBY PAN; 13-17 85mm  LONG-LENS RECEDE</li>
+</ul>
+<h3 id="sc06-rooftopchase-rooftop-chase">SC06-RooftopChase: Rooftop chase</h3>
+<ul>
+<li>Says: One gets away, one is left at the edge: the gap between two roofs is the story.</li>
+<li>Use: Foot chases, escapes, parkour, any pursuit with one obstacle that decides it.</li>
+<li>Numbers: Chase drone 24 mm 9 m back and 4.5 m up, tracking 40 mm full figure at 5.8 m, snorricam 27 mm on a 2 m arm (the pursuer 3.7 m behind in the frame), the jump at 24 mm from a drone hovering off the roof with the world at 0.22× through the flight, OTS 50 mm, rise 24 mm to 4 m. Runners at 5 m/s; the jump 3.9 m across and 1 m down in 0.75 s, landed into a roll.</li>
+<li>Avoid: Flipping screen direction: every camera stays on the near side of the run, so they always run left to right.</li>
+<li>Pattern: Chase drone geography → side tracking → snorricam → speed-ramped gap jump → OTS of the pursuer at the edge → drone rise</li>
+<li>Duration: 17 s; 6 shots: 0-3.6 24mm  CHASE DRONE · GEOGRAPHY; 3.6-5.9 40mm  TRACKING · THE PURSUED; 5.9-6.9 27mm  SNORRICAM · THE GAP CLOSES; 6.9-10.15 24mm  SPEED-RAMPED JUMP; 10.15-13 50mm  OTS · THE PURSUER AT THE EDGE; 13-17 24mm  DRONE RISE · RELEASE</li>
+</ul>
+<h3 id="sc07-alleyfight-alley-fight">SC07-AlleyFight: Alley fight</h3>
+<ul>
+<li>Says: Who hits whom, and what it costs: the crates behind him are shown before he goes into them.</li>
+<li>Use: Fist fights, brawls, any two-person fight in a tight space.</li>
+<li>Numbers: Master 24 mm from 3 m up, OTS 50 mm 3 m back (the shoulder a third), single 35 mm, crash zoom 32→100 mm in 0.24 s from 3 m, low wide 20 mm handheld at 0.45 m, crane up to 5.4 m on 24 mm. Fighters 0.95 m apart, punches land at their measured reach.</li>
+<li>Avoid: Cutting before the blow completes, or crossing the line between the fighters: every camera is on their left.</li>
+<li>Pattern: Wide master → OTS over the attacker → single on him → crash-zoom insert on the blow → low handheld wide on the knockback → crane up, release</li>
+<li>Duration: 15.625 s; 6 shots: 0-3.3 24mm  WIDE MASTER; 3.3-5.4 50mm  OTS · VIC ON BRICK; 5.4-7.5 35mm  SINGLE · VIC; 7.5-8.25 32→100mm  CRASH ZOOM · THE HIT; 8.25-11.2 20mm  LOW HANDHELD · INTO THE CRATES; 11.2-15.625 24mm  CRANE UP · RELEASE</li>
+</ul>
+<h3 id="sc08-heistapproach-heist-approach">SC08-HeistApproach: Heist approach</h3>
+<ul>
+<li>Says: Getting in unseen: the wall, the walk, the door, and the one who keeps watch.</li>
+<li>Use: Heists, infiltrations, stealth, any scene where being seen is the threat.</li>
+<li>Numbers: Crane over the wall 28 mm from 5.3 m outside to 2.1 m inside, tracking 40 mm on the crouch-walk (0.72 m/s, paced to the clip), locked 32 mm at the door, POV 32 mm handheld at crouched eye height, the door frame in the frame, lookout hold 85 mm, high wide 40 mm from over the wall.</li>
+<li>Avoid: Showing the guard before the POV: the doorway is where we learn he is there.</li>
+<li>Pattern: Crane over the wall → crouch-walk tracking → locked at the door → POV through the doorway → hold on the lookout → high wide as he slips in</li>
+<li>Duration: 19.25 s; 6 shots: 0-4.5 28mm  CRANE OVER THE WALL; 4.5-7.8 40mm  TRACKING · CROUCH-WALK; 7.8-11 32mm  LOCKED · THE DOOR; 11-14 32mm  POV · THROUGH THE DOORWAY; 14-16.4 85mm  HOLD · THE LOOKOUT; 16.4-19.25 40mm  HIGH WIDE · IN</li>
+</ul>
+<h3 id="sc09-standoffdebris-stand-off">SC09-StandoffDebris: Stand-off</h3>
+<ul>
+<li>Says: Two people, one street, a wait; it ends in one shot that hits what we were shown at the start.</li>
+<li>Use: Stand-offs, duels, any held tension that breaks into violence.</li>
+<li>Numbers: Wide 24 mm low, matched dolly pushes on 75 mm MS→CU about 50° off the line, ECU 135 mm from 2.2 m, the shot 50 mm MS, impact wide 24 mm with the world at 0.2× for 3 s.</li>
+<li>Avoid: Pushing faster than the tension: the push is the acting, so it creeps. Show the kegs in the first wide.</li>
+<li>Pattern: Profile wide with the kegs in it → slow push on one → matched push on the other → ECU on long lens → the shot → speed-ramped impact</li>
+<li>Duration: 19 s; 6 shots: 0-4.2 24mm  PROFILE WIDE · THE STREET; 4.2-8.4 75mm  SLOW PUSH · COLE; 8.4-12.6 75mm  SLOW PUSH · REYES; 12.6-13.3 135mm  ECU · LONG LENS; 13.3-14.1 50mm  MS · THE SHOT; 14.1-19 24mm  IMPACT · SPEED RAMP</li>
+</ul>
+<h3 id="sc10-carcrashbarrier-car-through-the-barrier">SC10-CarCrashBarrier: Car through the barrier</h3>
+<ul>
+<li>Says: Something unstoppable meets something in its way; someone watches it happen from just far enough away.</li>
+<li>Use: Crashes, breakthroughs, roadblocks, any vehicle impact.</li>
+<li>Numbers: Wide 24 mm, tracking 20 mm at 0.4 m off the road and 16 m/s, MCU 65 mm, impact wide 35 mm from 27 m up the road, replay 24 mm from 9 m off the barrier with the world at 0.2× from 0.25 s before the hit, aftermath 32 mm.</li>
+<li>Avoid: Breaking the car&#39;s screen direction: every camera sits on the bystander&#39;s side of the road.</li>
+<li>Pattern: Locked wide with the barrier → low tracking on the car → the bystander sees it → locked-off wide on the impact → slow-motion replay angle → aftermath</li>
+<li>Duration: 17.5 s; 6 shots: 0-3.5 24mm  LOCKED WIDE · THE BARRIER; 3.5-6.5 20mm  LOW TRACKING · THE CAR; 6.5-8.3 65mm  MCU · SHE SEES IT; 8.3-10.04 35mm  LOCKED-OFF WIDE · IMPACT; 10.04-14.04 24mm  REPLAY · SLOW MOTION; 14.04-17.5 32mm  AFTERMATH · SHE WATCHES</li>
+</ul>
+<h2 id="famous-shots-fam01-to-fam06-6-cards">Famous shots (FAM01 to FAM06): 6 cards</h2>
+<h3 id="fam01-booth360-360-booth-spin">FAM01-Booth360: 360 booth spin</h3>
+<ul>
+<li>Says: The 360 party booth: the camera swings round them at arm&#39;s length, time drops to slow motion while they hang in a jump, then it comes round again and slows on the face.</li>
+<li>Use: Someone showing off for the lens at a party, a wedding or a launch. Put one clear action (a jump, a throw) in the first slow stretch.</li>
+<li>Numbers: 10.5 mm, level, lens 1.6 m from the platform&#39;s axis and 1.28 m off the floor. The arm turns 70°/s clockwise seen from above, 426° in 10.7 s. Clock 1 until 0.6 s, 0.16 from 1.1 to 3.5 s (11°/s, a 0.32 m jump hangs), 1 from 4.0 to 7.8 s, 0.18 from 8.3 s (13°/s), ending square on the face.</li>
+<li>Avoid: Slowing the person but not the arm: in a real booth the room slows with them. No tilt, no change of radius; the rig cannot do either.</li>
+<li>Duration: 10.7 s; shots not parsed</li>
+</ul>
+<h3 id="fam02-explosionwalk-walk-away-from-the-explosion">FAM02-ExplosionWalk: Walk away from the explosion</h3>
+<ul>
+<li>Says: Nothing behind them is worth a look: the hero walks at us, the world goes up, and they do not turn.</li>
+<li>Use: The exit after the job is done: someone leaving a thing burning behind them. Once per film, as the last beat of a sequence.</li>
+<li>Numbers: 85 mm straight in front, lens 1.0 m rising to 1.3 m, 8.6 m from the walker closing to 4.85 m (the dolly backs away at 15% of the 0.97 m/s walk): knees-up to waist-up. The car goes up 22 m behind the end mark at 2.0 s; clock 1 to 2.4 s, eased to 0.25 by 3.0 s and held to 10 s. No shake.</li>
+<li>Avoid: A look back, a flinch or a quicker step: the calm is the shot. No camera shake, and no debris near the walker.</li>
+<li>Duration: 10 s; shots not parsed</li>
+</ul>
+<h3 id="fam03-trunkshot-trunk-shot">FAM03-TrunkShot: Trunk shot</h3>
+<ul>
+<li>Says: We are the thing in the boot. The lid lifts, daylight comes in, and three people stand over us looking down into the lens.</li>
+<li>Use: A reveal from the point of view of whatever is in the boot: gangsters, a road trip, a find. The lid shutting to black is the cut out, and the clip loops.</li>
+<li>Numbers: 16 mm locked off on the boot floor, lens 10 cm above it, tilted 49° up toward the tail, f/11. Black 0.6 s, the lid swings 36° in 0.75 s, then three people from the chest up with the tops of their heads a third down the frame, the lid across the top 15% and the sill along the bottom 4%. They lean in by 2 s, one reaches toward the lens from 4.3 to 6.7 s, they straighten at 8 s, the lid is pushed shut in 0.45 s from 8.9 s, black from 9.35 to 10 s.</li>
+<li>Avoid: Moving the camera (the real one never does), or standing the people upright behind the bumper: they must lean over the sill or they sink to the bottom of the frame.</li>
+<li>Duration: 10 s; shots not parsed</li>
+</ul>
+<h3 id="fam04-leapoffaith-leap-of-faith">FAM04-LeapOfFaith: Leap of faith</h3>
+<ul>
+<li>Says: A jump there is no taking back. They dive off a tower and drop at full speed; the camera dives after them and the world turns over. Time stretches only on the frame where the fall becomes a rise: the city hangs from the top of the picture and they float up through it. Then we close on their face, still falling.</li>
+<li>Use: A first leap, a point of no return, any fall the story turns on. Once per film. Let the inverted frame have its moment before the push-in.</li>
+<li>Numbers: 28 to 35 mm, one 13.1 s take. Full shot on a window ledge 205 m up, held 1 s. Toe-off at 1.6 s (2.0 m/s up, 3.6 m/s out), then 3.3 s of real-speed fall: the camera climbs to look 70° down as they drop away to 16.6 m, then dives after them (peak 44 m/s), swinging 75° to their side and rolling 180° (peak 87°/s). At 4.9 s they are doing 30.6 m/s, 47 m down; the clock eases to 0.035 by 5.6 s as the camera lands level on the inverted wide: the figure 19.6% of frame height in the middle, falling 1.2 m/s in playback. The wide sits 1.5 s. From 7.1 to 11.6 s the camera pushes in to 1.5 m from the face (peak 6.8 m/s), arcing 30° to square on; the last 1.5 s hold the close-up.</li>
+<li>Avoid: Slow motion before the inverted frame: the fall has to be a real fall. A roll in steps, or a cut into the inverted frame: it is one turn about the figure. Towers behind the figure in the wide: keep open sky under them. Any tumble once the push-in starts: the face must hold still in frame.</li>
+<li>Duration: 13.1 s; shots not parsed</li>
+</ul>
+<h3 id="fam05-bay360-bay-360">FAM05-Bay360: Bay 360</h3>
+<ul>
+<li>Says: They get up and the world turns round them: the heroes rise in slow motion against the sky while a low lens wheels from their backs to their faces.</li>
+<li>Use: The beat after the blast or the chase, when the heroes stand to face what comes next; once per film.</li>
+<li>Numbers: 85 mm, lens 0.3 m off the ground looking up 19 to 27°, on a 4.9 m circle of track passing 2.7 m from the heroes. 136° round them, from behind the right shoulder to front right, at a steady 17°/s for 8 s with no stop at either end. World clock 0.3 throughout: the near hero is up at 1.6 s, the far one at 3 s. The far hero stands 0.75 m ahead and left of the near one. The background crosses the frame at 0.6 widths a second.</li>
+<li>Avoid: A wide lens or a lens at eye height: the heads must sit against sky with the background streaking behind them.</li>
+<li>Duration: 8 s; shots not parsed</li>
+</ul>
+<h3 id="fam06-peterpanflight-peter-pan-flight">FAM06-PeterPanFlight: Peter Pan flight</h3>
+<ul>
+<li>Says: Flying, and the joy of it. They cross the city above the rooftops and the camera cannot keep still either: it circles them the whole way, behind, in front, over the top, while the roofs stream past.</li>
+<li>Use: A character who can fly, a dream, an arrival over a city, the high point of a fantasy. One take: do not cut between the angles, and let the last two seconds on the face play out.</li>
+<li>Numbers: 24 mm, one 16 s take at real speed. The flyer covers 243 m at 13.7 to 17.2 m/s: climbs from 26.5 to 38 m, weaves between two towers 5.5 and 6.8 m off, banks 45° round a clock tower on a 24 m radius, dips to 27.5 m (4.4 m over the roofs) and rises. The camera travels with them and goes round them one and a half times (531°), never faster than 51°/s: a chase from 4.3 m behind, side-on at 3 s, face to lens from 3.2 m at 5 s, 64° overhead from 6 m at 7.3 s, wide outside the bank from 8.5 to 9 m at 9 to 10 s with the clock face in frame, side-on again through the dip at 13 s, then ahead and low at 3.5 m for the last 1.5 s. The horizon tilts with the bank only, up to 11°.</li>
+<li>Avoid: A flyer who hovers: the roofs must keep passing, or it reads as a wire rig. Stopping the orbit to hold an angle: the angles are passed through, not cut between.</li>
+<li>Duration: 16 s; shots not parsed</li>
+</ul>
+<h2 id="product-and-showpiece-moves-prd01-to-prd06-6-cards">Product and showpiece moves (PRD01 to PRD06): 6 cards</h2>
+<h3 id="prd01-frozensplashorbit-frozen-splash-orbit">PRD01-FrozenSplashOrbit: Frozen splash orbit</h3>
+<ul>
+<li>Says: A bottle or can drops onto a wet table, time stops on the splash, the camera circles it 270 degrees at its own height, then time resumes.</li>
+<li>Use: A drink or splash shot that needs a bullet-time hero frame. The bullet-time orbit for liquids.</li>
+<li>Numbers: 270 degree orbit at the object&#39;s own height; the splash is held about 3.8 s at 0.6% of real speed; the move ends on its front.</li>
+<li>Avoid: Never sent to the model: the first render hid the pill behind the splash. Check the frame at the freeze before you send it.</li>
+<li>Duration: 8 s; shots not parsed</li>
+</ul>
+<h3 id="prd02-robotarmsnap-robot-arm-snap">PRD02-RobotArmSnap: Robot-arm snap</h3>
+<ul>
+<li>Says: Three angles on three beats: the camera crosses the studio in under a second, stops dead on the product, then snaps twice more.</li>
+<li>Use: Launch films cut to music (sneakers, phones, drinks): any product that should feel fast and exact. The stops land at 2.0, 4.0 and 6.0 s, so a 120 bpm track drops straight under it.</li>
+<li>Numbers: Held wide for 1.28 s: 24 mm, 6.0 m from the pill, lens 2.4 m up. Move 1: 5.7 m in 0.70 s on a descending curve, peak 11.0 m/s, 24 to 50 mm, dead still from 1.98 s on a macro of the dot, 0.40 m off its face. Move 2: 45° round and up in 0.50 s (view turns 57°, peak 159°/s) to 35 mm, 1.25 m out, looking down 39°. Move 3: 0.60 s (66°, peak 157°/s) down to 3 cm above the plinth top, 24 mm, 0.63 m out, looking up 11°, held 2.0 s. Inside the Bolt&#39;s 12 m/s and 180°/s.</li>
+<li>Avoid: A soft landing or a settle after the stop: the frame on the beat is already still. Three stops that look alike: change distance, height and lens every time.</li>
+<li>Duration: 8 s; 1 shot: 0-8 24&gt;50&gt;35&gt;24mm  ROBOT-ARM SNAP x3</li>
+</ul>
+<h3 id="prd03-explodedbuild-exploded-build">PRD03-ExplodedBuild: Exploded build</h3>
+<ul>
+<li>Says: It is made of parts and every part has its place: we go through the middle of it, and it closes into one thing behind us.</li>
+<li>Use: A product whose build is the selling point (layers, ingredients, components). The reveal after the features, ending on the pack shot.</li>
+<li>Numbers: 21 mm probe lens on a motion-control arm, T8. Built 5 times real size so the lens clears the parts; real-scale figures: opens 1.2 m out and holds 0.6 s, pushes 0.23 m in 1.8 s, then accelerates to 1.2 m/s and crosses the pill&#39;s axis at 3.4 s through a 10.4 cm gap, 4.6 cm from each cut face. A 180° whip in 0.75 s (peak 474°/s) as it brakes, then a 67° arc out to 0.6 m while the five slices land 0.18 s apart (4.75 to 5.47 s, each closing in 0.42 s to a dead stop). Still from 5.9 s, 12° above the pill, held 2.1 s. Path 2.07 m.</li>
+<li>Avoid: A tight gap or a slow pass: the fly-through reads only when both cut faces streak past the lens. Never end on a side the front is not facing.</li>
+<li>Duration: 8 s; 1 shot: 0-8 21mm  THROUGH THE GAP &gt; WHIP ROUND &gt; BEAUTY</li>
+</ul>
+<h3 id="prd04-probeflythrough-probe-fly-through">PRD04-ProbeFlyThrough: Probe fly-through</h3>
+<ul>
+<li>Says: We are small enough to fly through what it is made of: the ingredients are a landscape, and the product is where it leads.</li>
+<li>Use: Food, drink, supplement and beauty spots where the ingredients are the story; an opening that travels through them and lands on the pack.</li>
+<li>Numbers: Built 5 times life size (the pill is 1.2 m); real figures in brackets. 16 mm at T22, the lens 0.15 m (3 cm) over the table. Held 0.6 s, then a 5.5 m (1.1 m) S-curve at 1.47 m/s (0.29 m/s), banking 11° into each bend, nearest pass 0.14 m (2.8 cm); level again and fastest, 2.0 m/s (0.4 m/s), under the arch at 4.65 s with the pill standing in its opening. In the open it rises to 0.38 m (7.6 cm), swings across the pill&#39;s front 2.04 m (41 cm) from it and backs away 1.06 m (21 cm) while the lens lengthens to 24 mm. Dead still from 7.4 s, 3.1 m (62 cm) out, the pill 61% of the frame height; held 1.6 s.</li>
+<li>Avoid: Flying over an empty table: without things a few centimetres from the lens on both sides it is only a low dolly. Keep the product in the arch&#39;s opening, never behind one of its legs.</li>
+<li>Duration: 9 s; shots not parsed</li>
+</ul>
+<h3 id="prd05-skylinedive-skyline-dive">PRD05-SkylineDive: Skyline dive</h3>
+<ul>
+<li>Says: The whole city narrows to one object: from the skyline to a table in one breath, and the product is where it lands.</li>
+<li>Use: Launches and reveals where the product is a destination: a venue, a shop, a table worth crossing a city for.</li>
+<li>Numbers: One 134 m FPV path in 11.7 s, 19 mm tightening to 26 mm indoors. Holds 0.7 s, 3.5 m over the edge of an 80 m roof, looking down 62°. Dives 3.8 m off the face for 2.35 s at up to 25 m/s, nose 85° down. Pulls out to 2.4 m over the street, runs level for a second, banks 23° through a 90° turn, crosses a 2 × 2 m window square at 7 m/s with 0.9 m clear all round. Brakes over 4.2 m and stops 0.62 m from the pill at 10.1 s; the pill stands in the low sun that comes in through the same window. Still for 1.6 s.</li>
+<li>Avoid: Slowing for the window, or cutting anywhere: the frame edge sells the crossing only at speed, and the take only counts unbroken. No drift in the last frame.</li>
+<li>Duration: 11.7 s; shots not parsed</li>
+</ul>
+<h3 id="prd06-glambot-glambot">PRD06-Glambot: Glambot</h3>
+<ul>
+<li>Says: The red-carpet robot shot: the lens drops in on a pose and time falls into slow motion as it arrives, so the move never stops.</li>
+<li>Use: A person arriving or being revealed at an event, a fashion or beauty moment, a presenter with a product: one gesture, one take.</li>
+<li>Numbers: 20 mm throughout, 15 s. The arm travels 5.5 m in 2.8 s of real time, peaking at 3.8 m/s. It starts 5.5 m up and 2.8 m out, looking down 60° (carpet, rope and the star at 23% of frame height, no horizon), drops first and closes in last so the tilt eases to 32° down at 1.0 s and 10° down at 1.5 s (the horizon enters at 1.2 s), and lands on a hips-up frame at eye height 1.3 m off by 1.9 s. Then 47° round the star to a chest-up frame 1.05 m off. Camera and world share one clock: normal speed to 1.3 s, eased to 0.08 by 2.1 s, so the rest is a steady 0.084 m/s creep, still moving on the last frame. The star turns 50° with the lens from 0.9 s.</li>
+<li>Avoid: A hold at either end, a level start (it reads as a plain push in) or a second gesture: the arm never stops, and the slow motion has room for one move of the body.</li>
+<li>Duration: 15 s; shots not parsed</li>
+</ul>
+<h2 id="stories-story02-story03-2-cards">Stories (STORY02, STORY03): 2 cards</h2>
+<h3 id="story02-divetoshutter-dive-to-the-shutter">STORY02-DiveToShutter: Dive to the shutter</h3>
+<ul>
+<li>Says: From the sky onto a man who can barely walk, across a dead place, to one spot where he turns a key.</li>
+<li>Use: A silent 30 s scene with a want, an obstacle and a release.</li>
+<li>Numbers: 7 shots, 30 s: CAM42 drone dive, 50 mm lead, 32 mm boots, CAM25 arc and rise, 40 mm follow, 85 mm face, 85 mm key.</li>
+<li>Avoid: Rushing the kneel or the silence after the bolt.</li>
+<li>Duration: 30 s; 7 shots: 0-6.5 24&gt;50mm  DRONE DIVE (CAM42); 6.5-10.5 50mm  LEADING TRACK; 10.5-13 35mm  LOW TRACK ON THE FEET; 13-19 28mm  ARC AND RISE (CAM25); 19-25.3 40mm  FOLLOW TO THE SHUTTER (from behind and to the side, so the lock stays visible); 25.3-27.4 85mm  FACE; 27.4-30 85mm  KEY AND LOCK</li>
+</ul>
+<h3 id="story03-thegap-come-in">STORY03-TheGap: Come in</h3>
+<ul>
+<li>Says: The shutter lifts and his mother is behind it: she will not make it easy.</li>
+<li>Use: A 30 s conversation scene, one mouth on camera per shot.</li>
+<li>Numbers: 6 shots, 30 s, slow moves: 50 mm over the shoulder, 50 mm reverse, 50 mm on the hands, 70 mm close, 24 mm wide.</li>
+<li>Avoid: Two speaking mouths in one shot.</li>
+<li>Duration: 30 s; 6 shots: 0-4 50mm  THE SHUTTER LIFTS; 4-11 50mm  OVER HIS SHOULDER: HER; 11-16 50mm  REVERSE: HIM; 16-20 50mm  THE KEY GOES ACROSS; 20-28.5 70mm  HER, CLOSE; 28.5-30 24mm  WIDE FROM OUTSIDE</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

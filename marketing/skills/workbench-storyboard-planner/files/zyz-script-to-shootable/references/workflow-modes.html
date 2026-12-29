@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>工作流模式与权限控制 · 分镜规划｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/workbench-storyboard-planner/files/zyz-script-to-shootable/references/workflow-modes" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/workbench-storyboard-planner">← 返回「分镜规划」</a>
+    <a href="/skills/workbench-storyboard-planner#资料-19">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>工作流模式与权限控制</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-19" data-ref-lang="zh-CN" data-ref-title="工作流模式与权限控制"><h2 id="目录">目录</h2>
+<ul>
+<li><a href="#1-使用目的">1. 使用目的</a></li>
+<li><a href="#2-先建立-jobspec">2. 先建立 JobSpec</a></li>
+<li><a href="#3-识别输入模式">3. 识别输入模式</a></li>
+<li><a href="#4-锁定四级修改权限">4. 锁定四级修改权限</a></li>
+<li><a href="#5-选择制作模式">5. 选择制作模式</a></li>
+<li><a href="#6-执行统一工作流">6. 执行统一工作流</a></li>
+<li><a href="#7-执行已有分镜优化工作流">7. 执行已有分镜优化工作流</a></li>
+<li><a href="#8-管理默认值与缺失信息">8. 管理默认值与缺失信息</a></li>
+<li><a href="#9-输出差异与授权记录">9. 输出差异与授权记录</a></li>
+<li><a href="#10-正反例">10. 正反例</a></li>
+<li><a href="#11-错误路由">11. 错误路由</a></li>
+<li><a href="#12-完成门禁">12. 完成门禁</a></li>
+</ul>
+<h2 id="1-使用目的">1. 使用目的</h2>
+<p>使用本手册完成任务分流、权限锁定和阶段路由。</p>
+<p>始终先确定“允许改到哪里”，再分析剧情、设计镜头或增强钩子。</p>
+<p>默认执行：</p>
+<pre><code class="language-text">忠实转换
++ 最小必要补全
++ 原子分镜
++ 不新增剧情事实
+</code></pre>
+<p>不得把“优化分镜”自动解释为“重写剧情”。不得把“Seedance 可生成”自动解释为“必须删掉剧情信息”。</p>
+<h2 id="2-先建立-jobspec">2. 先建立 JobSpec</h2>
+<p>在处理正文前创建任务配置。至少记录：</p>
+<pre><code class="language-yaml">job_id:
+schema_version:
+input_type:
+production_mode: live | seedance | hybrid | undecided
+revision_permission: faithful | visual | pacing | story
+platform:
+aspect_ratio:
+target_duration_seconds:
+episode_duration_seconds:
+audience:
+regions:
+language:
+genre:
+budget_level:
+budget_limit:
+audio_generation:
+content_rating:
+seedance_model_profile_id:
+atomic_shot_policy: default | long_take_exception
+</code></pre>
+<p>遵守以下规则：</p>
+<ol>
+<li>为每项用户明确要求标记 <code>explicit</code>。</li>
+<li>为每项推断值标记 <code>inferred</code>。</li>
+<li>为每项默认值标记 <code>defaulted</code>。</li>
+<li>不把推断值伪装成用户要求。</li>
+<li>不确定制作方式时使用 <code>undecided</code>，不要抢先锁定 Seedance。</li>
+<li>未确认模型版本时引用模型注册表中的候选档案，不自行编造能力。</li>
+</ol>
+<h2 id="3-识别输入模式">3. 识别输入模式</h2>
+<h3 id="3-1-模式-a-完整剧本">3.1 模式 A：完整剧本</h3>
+<p>在输入具有场景标题、动作、人物、对白或连续剧情时使用。</p>
+<p>执行：</p>
+<ol>
+<li>保存不可覆盖的原稿。</li>
+<li>建立稳定来源范围。</li>
+<li>拆分 Scene。</li>
+<li>建立事实台账和 Story Bible。</li>
+<li>拆分 Beat。</li>
+<li>完成调度、Coverage、Shot 和生成任务。</li>
+</ol>
+<p>不得按段落或句号机械生成镜头。</p>
+<h3 id="3-2-模式-b-故事梗概">3.2 模式 B：故事梗概</h3>
+<p>在输入只说明主要事件、人物关系或结局时使用。</p>
+<p>执行：</p>
+<ol>
+<li>保留梗概中的明确事实。</li>
+<li>标记缺失的地点、时间、行动方式和空间关系。</li>
+<li>仅补足“让现有事件可被拍摄”所需的最小动作。</li>
+<li>将任何非必要扩写列为建议，不直接写入正式剧情。</li>
+</ol>
+<p>把“她反击老板”补成“她把录音笔放到会议桌上”属于视觉化候选；把老板改成她的亲生父亲属于新增剧情事实。</p>
+<h3 id="3-3-模式-c-对白稿">3.3 模式 C：对白稿</h3>
+<p>在输入主要由人物对白组成，缺少动作和空间信息时使用。</p>
+<p>执行：</p>
+<ol>
+<li>识别说话者、说话顺序和对白目的。</li>
+<li>推导最小可执行站位与反应。</li>
+<li>区分同期对白、画外对白、旁白和可后期配音对白。</li>
+<li>为关键对白绑定可见动作或反应。</li>
+<li>标记无法从原文确认的场景和人物状态。</li>
+</ol>
+<p>不得为每句对白机械分配一个镜头。</p>
+<h3 id="3-4-模式-d-已有分镜">3.4 模式 D：已有分镜</h3>
+<p>在输入已经包含镜头编号、景别、机位、动作或时长时使用。</p>
+<p>先诊断，再修改。建立：</p>
+<pre><code class="language-text">原镜头
+→ 问题
+→ 修复权限
+→ 修改后镜头
+→ 差异
+</code></pre>
+<p>默认进入“仅修复”，不得自动进入创意优化。</p>
+<h3 id="3-5-模式-e-seedance-提示词">3.5 模式 E：Seedance 提示词</h3>
+<p>在输入主要是视频生成提示词时使用。</p>
+<p>执行：</p>
+<ol>
+<li>反向还原主体、场景、动作、摄影机、声音和时间顺序。</li>
+<li>识别提示词内隐含的 Shot。</li>
+<li>检查是否存在多景别、隐含剪辑、时空跳跃或动作过载。</li>
+<li>生成缺失信息清单。</li>
+<li>在来源不足时将还原内容标记为 <code>inferred</code>。</li>
+</ol>
+<p>不得把提示词中的风格词当作原剧情事实。</p>
+<h3 id="3-6-混合输入">3.6 混合输入</h3>
+<p>当剧本、已有分镜和提示词同时存在时，按以下优先级确定事实来源：</p>
+<pre><code class="language-text">用户锁定事实
+→ 最新授权修订稿
+→ 原始剧本
+→ 已有分镜
+→ 生成提示词
+</code></pre>
+<p>遇到冲突时不要静默选择。记录冲突，保留来源版本，并路由到“来源冲突确认”。</p>
+<h2 id="4-锁定四级修改权限">4. 锁定四级修改权限</h2>
+<h3 id="4-1-faithful-忠实转换">4.1 <code>faithful</code>：忠实转换</h3>
+<p>允许：</p>
+<ul>
+<li>拆 Scene、Beat 和 Shot。</li>
+<li>把心理信息转为不改变事实的可见或可听证据。</li>
+<li>补足动作起点、终点、站位和必要承接。</li>
+<li>调整语序以适配结构化输出。</li>
+<li>删除纯作者解释，但保留它承载的剧情信息。</li>
+</ul>
+<p>禁止：</p>
+<ul>
+<li>新增人物关系、秘密、犯罪、死亡、怀孕、血缘或背叛。</li>
+<li>改变事件结果。</li>
+<li>改变人物核心动机。</li>
+<li>调整关键事件先后顺序。</li>
+<li>为增强钩子制造原文不存在的危险。</li>
+</ul>
+<p>将此模式设为默认模式。</p>
+<h3 id="4-2-visual-视觉增强">4.2 <code>visual</code>：视觉增强</h3>
+<p>在 <code>faithful</code> 基础上允许：</p>
+<ul>
+<li>选择更清楚的动作、道具、构图和声音表达。</li>
+<li>调整人物距离和空间层次。</li>
+<li>增加不改变剧情事实的环境反应。</li>
+<li>为既有信息安排插入镜头或反应镜头。</li>
+<li>用视觉反差强化原有冲突。</li>
+</ul>
+<p>仍然禁止新增剧情事实或改变因果。</p>
+<h3 id="4-3-pacing-节奏优化">4.3 <code>pacing</code>：节奏优化</h3>
+<p>在 <code>visual</code> 基础上允许：</p>
+<ul>
+<li>调整镜头长度。</li>
+<li>拆分、合并或局部重排镜头。</li>
+<li>前置原文已有的结果、证据或异常。</li>
+<li>延迟揭示原文已有的信息。</li>
+<li>调整反应镜头和段尾悬念位置。</li>
+<li>压缩重复表达。</li>
+</ul>
+<p>不得改变核心因果、事件结局或人物身份。</p>
+<p>任何重排都必须保留原始时间顺序记录，并输出差异。</p>
+<h3 id="4-4-story-剧情优化">4.4 <code>story</code>：剧情优化</h3>
+<p>仅在用户明确授权时启用。</p>
+<p>允许在授权范围内：</p>
+<ul>
+<li>新增钩子。</li>
+<li>增加冲突或误导。</li>
+<li>改写事件顺序。</li>
+<li>新增或删除剧情信息。</li>
+<li>改变人物选择或结果。</li>
+</ul>
+<p>执行前记录：</p>
+<pre><code class="language-yaml">authorization_id:
+authorized_scope:
+locked_elements:
+content_limits:
+approved_by:
+approved_at:
+</code></pre>
+<p>不得把模糊的“更爽一点”解释为无限剧情改写。只在用户授权的题材、尺度、人物和段落范围内修改。</p>
+<h3 id="4-5-权限升级">4.5 权限升级</h3>
+<p>只有满足以下条件之一时升级权限：</p>
+<ul>
+<li>用户直接指定更高权限。</li>
+<li>用户批准一份明确列出变化的建议。</li>
+<li>当前任务无法在原权限内完成，且用户确认扩展范围。</li>
+</ul>
+<p>不得因技术困难自动升级权限。</p>
+<p>权限降低可以随时执行；降低后立即停止尚未应用的越权修改。</p>
+<h2 id="5-选择制作模式">5. 选择制作模式</h2>
+<h3 id="5-1-真人拍摄-live">5.1 真人拍摄 <code>live</code></h3>
+<p>优先选择真人拍摄：</p>
+<ul>
+<li>长对白依赖精确表演。</li>
+<li>多人需要精确口型和反应。</li>
+<li>存在精细手部交互。</li>
+<li>用户已有演员、场地和授权。</li>
+<li>AI 重试成本高于拍摄成本。</li>
+</ul>
+<h3 id="5-2-seedance-seedance">5.2 Seedance <code>seedance</code></h3>
+<p>优先选择 Seedance：</p>
+<ul>
+<li>场景难以取得或实拍风险高。</li>
+<li>动作短、主体清楚、状态可锁定。</li>
+<li>幻想环境或大规模视觉变化占主导。</li>
+<li>参考素材足以维持身份和场景一致性。</li>
+</ul>
+<p>不要因为项目总体使用 Seedance，就把每个 Shot 都强制设为生成。</p>
+<h3 id="5-3-混合制作-hybrid">5.3 混合制作 <code>hybrid</code></h3>
+<p>在真人表演与生成环境、合成效果或局部补拍结合时使用。</p>
+<p>额外要求：</p>
+<ul>
+<li>记录 Clean Plate。</li>
+<li>记录跟踪和遮罩需求。</li>
+<li>对齐帧率、快门、分辨率和色彩空间。</li>
+<li>对齐光向、景深和颗粒。</li>
+<li>明确同期声与后期声音交接。</li>
+</ul>
+<h3 id="5-4-逐镜决策">5.4 逐镜决策</h3>
+<p>为每个 Shot 记录：</p>
+<pre><code class="language-yaml">primary_method:
+fallback_method:
+decision_reasons:
+switch_conditions:
+required_handoff_assets:
+</code></pre>
+<p>当 Seedance 连续三轮仍有阻断失败，或预期重试成本超过替代方案时，退回制作方式决策，不要继续盲目重试。</p>
+<h2 id="6-执行统一工作流">6. 执行统一工作流</h2>
+<p>按以下顺序执行：</p>
+<ol>
+<li>冻结原始输入和版本。</li>
+<li>建立 JobSpec。</li>
+<li>锁定修改权限。</li>
+<li>建立来源清单和事实台账。</li>
+<li>解析 Scene、人物、地点、道具和对白。</li>
+<li>建立 Story Bible。</li>
+<li>拆分 Beat。</li>
+<li>检查钩子和短剧结构。</li>
+<li>把抽象信息转为可见或可听证据。</li>
+<li>读取平台与画幅约束。</li>
+<li>设计人物调度和空间关系。</li>
+<li>标记声音与剪辑意图。</li>
+<li>建立 Coverage Need 和临时 Shot Intent。</li>
+<li>规划 Camera Setup。</li>
+<li>冻结原子 Shot。</li>
+<li>建立事件时间轴、声音和时长。</li>
+<li>写入连续性状态。</li>
+<li>逐镜选择制作方式。</li>
+<li>编译 Generation Task。</li>
+<li>执行质量门禁。</li>
+<li>将错误退回责任阶段。</li>
+<li>输出分镜、任务表、差异和风险报告。</li>
+</ol>
+<p>不得跳过来源锁定直接写镜头。</p>
+<h2 id="7-执行已有分镜优化工作流">7. 执行已有分镜优化工作流</h2>
+<h3 id="7-1-仅修复">7.1 仅修复</h3>
+<p>修复：</p>
+<ul>
+<li>不可见描述。</li>
+<li>单镜多景别。</li>
+<li>隐含剪辑。</li>
+<li>时长不可执行。</li>
+<li>连续性冲突。</li>
+<li>Shot 与提示词不一致。</li>
+</ul>
+<p>默认保持镜头顺序。只有当前顺序造成不可拍、不可剪或连续性阻断时，执行最小局部重排并记录理由。</p>
+<h3 id="7-2-生成适配">7.2 生成适配</h3>
+<p>在仅修复基础上：</p>
+<ul>
+<li>拆分 Generation Task。</li>
+<li>绑定参考素材 ID。</li>
+<li>设置首尾帧目标。</li>
+<li>降低主体、动作和摄影运动负载。</li>
+<li>设置 Attempt 验收和降级方案。</li>
+</ul>
+<p>不得为了模型方便删除关键 Beat。</p>
+<h3 id="7-3-创意优化">7.3 创意优化</h3>
+<p>仅在 <code>pacing</code> 或 <code>story</code> 权限下执行。</p>
+<p>区分：</p>
+<pre><code class="language-text">已有信息重排
+呈现方式变化
+授权新增剧情
+</code></pre>
+<p>不得把三者混成“优化”。</p>
+<h2 id="8-管理默认值与缺失信息">8. 管理默认值与缺失信息</h2>
+<h3 id="8-1-可安全默认">8.1 可安全默认</h3>
+<p>仅对不改变剧情的技术字段使用默认值，例如：</p>
+<ul>
+<li>未指定时使用原子 Shot 策略。</li>
+<li>未指定修改权限时使用 <code>faithful</code>。</li>
+<li>未指定制作方式时使用 <code>undecided</code> 并逐镜评估。</li>
+<li>未指定景别时根据 Beat 和平台提出候选，不直接宣称为原稿要求。</li>
+</ul>
+<h3 id="8-2-必须确认或阻断">8.2 必须确认或阻断</h3>
+<p>遇到以下信息缺失时，不得擅自补全为事实：</p>
+<ul>
+<li>人物身份或关系。</li>
+<li>关键证据内容。</li>
+<li>事件结果。</li>
+<li>死亡、生存、怀孕、血缘、犯罪等高影响事实。</li>
+<li>时间顺序会改变因果的节点。</li>
+<li>外部素材权利。</li>
+<li>未成年人、肖像和声音授权。</li>
+</ul>
+<p>可以继续完成不依赖该事实的部分，并把相关对象标记为 <code>blocked_by_unknown</code>。</p>
+<h3 id="8-3-使用假设">8.3 使用假设</h3>
+<p>必须使用假设时：</p>
+<ol>
+<li>标记 <code>assumption_id</code>。</li>
+<li>写明依据。</li>
+<li>写明受影响对象。</li>
+<li>设置可替换的默认方案。</li>
+<li>不把假设写入锁定事实台账。</li>
+</ol>
+<h2 id="9-输出差异与授权记录">9. 输出差异与授权记录</h2>
+<p>每次转换至少输出以下差异类别：</p>
+<pre><code class="language-text">保留事实
+删除或压缩
+视觉化
+顺序变化
+推断补全
+授权新增
+冲突或待确认
+</code></pre>
+<p>为每项变化记录：</p>
+<pre><code class="language-yaml">change_id:
+artifact_id:
+field_path:
+before:
+after:
+transformation_type:
+source_refs:
+fact_ids:
+authorization_id:
+reason:
+</code></pre>
+<p>任何 <code>authorized_addition</code> 都必须具有 <code>authorization_id</code>。</p>
+<h2 id="10-正反例">10. 正反例</h2>
+<h3 id="10-1-权限判断正例">10.1 权限判断正例</h3>
+<p>用户要求：</p>
+<pre><code class="language-text">忠实转成分镜，不要改剧情，但开头尽量抓人。
+</code></pre>
+<p>正确处理：</p>
+<pre><code class="language-text">revision_permission: faithful
+</code></pre>
+<p>从原文已有冲突、物证或结果中选择首屏画面；将其他钩子方案列为未采用建议。</p>
+<p>错误处理：</p>
+<pre><code class="language-text">凭空增加女主婚礼当天发现丈夫出轨。
+</code></pre>
+<h3 id="10-2-梗概补全正例">10.2 梗概补全正例</h3>
+<p>原文：</p>
+<pre><code class="language-text">她拿证据反击经理。
+</code></pre>
+<p>可接受：</p>
+<pre><code class="language-text">她把手里的证据放到会议桌中央。
+</code></pre>
+<p>只在原文已经说明证据是录音笔、文件、照片等具体媒介时，才能保留该媒介并标记为 <code>visualized</code>。若媒介、日期、金额、内容或持有人不是原文事实，必须标记为 <code>inferred</code> 并允许替换；一旦该细节进入证据链、因果、道具连续性或后续兑现，就必须取得授权，不能继续当作自由视觉化。</p>
+<p>不可接受：</p>
+<pre><code class="language-text">录音里传出经理收受五十万元的声音。
+</code></pre>
+<p>该金额和犯罪事实不在原文中。</p>
+<h3 id="10-3-visualized-inferred-与新增事实">10.3 <code>visualized</code>、<code>inferred</code> 与新增事实</h3>
+<ul>
+<li><code>visualized</code>：只改变同一事实的可见表达，不增加新的证据媒介、属性、关系或因果。</li>
+<li><code>inferred</code>：为可拍性暂定、可撤销且不进入锁定事实的细节。</li>
+<li><code>authorized_addition</code>：新增会影响因果、证据链、人物判断、连续性或后续兑现的事实。</li>
+</ul>
+<p>当无法确定分类时，默认使用 <code>inferred</code>，不要用 <code>visualized</code> 掩盖新增信息。</p>
+<h3 id="10-4-制作模式正例">10.4 制作模式正例</h3>
+<p>多人长对白使用真人主拍；城市坍塌外景使用 Seedance；将演员绿幕表演与生成外景合成。把每镜的方式和切换条件分别记录。</p>
+<p>反例：</p>
+<pre><code class="language-text">因为项目写了 Seedance，所以所有对白镜头都强制 AI 生成。
+</code></pre>
+<h2 id="11-错误路由">11. 错误路由</h2>
+<table>
+<thead>
+<tr>
+<th>错误</th>
+<th>严重级别</th>
+<th>返回阶段</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>输入类型无法确定</td>
+<td>warning</td>
+<td>JobSpec</td>
+<td>保留多个候选入口并标记待确认</td>
+</tr>
+<tr>
+<td>原稿版本冲突</td>
+<td>blocker</td>
+<td>来源锁定</td>
+<td>冻结各版本，要求指定主版本</td>
+</tr>
+<tr>
+<td>未确认修改权限</td>
+<td>error</td>
+<td>JobSpec</td>
+<td>使用 <code>faithful</code>，禁止创意改写</td>
+</tr>
+<tr>
+<td>未授权新增剧情</td>
+<td>blocker</td>
+<td>产生新增内容的阶段</td>
+<td>删除新增或取得授权</td>
+</tr>
+<tr>
+<td>缺少关键剧情事实</td>
+<td>error</td>
+<td>剧本分析</td>
+<td>标记未知，不自行编造</td>
+</tr>
+<tr>
+<td>钩子需要改剧情</td>
+<td>warning</td>
+<td>结构编辑</td>
+<td>作为可选建议，不写入正式分镜</td>
+</tr>
+<tr>
+<td>制作方式不适配</td>
+<td>error</td>
+<td>制作决策</td>
+<td>比较真人、生成、混合并重选</td>
+</tr>
+<tr>
+<td>技术限制导致剧情丢失</td>
+<td>blocker</td>
+<td>Shot/Task 设计</td>
+<td>改用拆镜、Coverage 或替代制作</td>
+</tr>
+<tr>
+<td>已有分镜无法最小修复</td>
+<td>error</td>
+<td>权限确认</td>
+<td>提交必要重排范围，不越权执行</td>
+</tr>
+<tr>
+<td>权利或合规状态未知</td>
+<td>blocker</td>
+<td>权利审核</td>
+<td>阻断相关素材进入最终 Clip</td>
+</tr>
+</tbody></table>
+<h2 id="12-完成门禁">12. 完成门禁</h2>
+<p>只有同时满足以下条件才允许进入下游镜头设计：</p>
+<ul>
+<li>已建立 JobSpec。</li>
+<li>已识别输入模式。</li>
+<li>已锁定修改权限。</li>
+<li>已冻结主原稿和版本。</li>
+<li>已声明制作模式或保留逐镜决策。</li>
+<li>已记录默认值、假设和未知项。</li>
+<li>已建立授权边界。</li>
+</ul>
+<p>只有同时满足以下条件才允许交付：</p>
+<ul>
+<li>没有未授权剧情新增。</li>
+<li>所有剧情变化均有差异记录。</li>
+<li>所有阻断错误已解决或明确标记为阻塞。</li>
+<li>生成适配没有删除关键 Beat。</li>
+<li>正式输出与建议区分开。</li>
+<li>输出明确说明哪些内容来自原文、哪些属于视觉化、推断或授权新增。</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

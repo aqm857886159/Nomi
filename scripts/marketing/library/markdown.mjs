@@ -11,7 +11,7 @@ const slugify = (text) => text
   .replace(/^-+|-+$/g, '')
 
 /** 渲染一段 Markdown；返回 HTML 与二级标题目录。`idPrefix` 防止同页两段正文的锚点撞车。 */
-export function renderMarkdown(markdown, { idPrefix = '' } = {}) {
+export function renderMarkdown(markdown, { idPrefix = '', resolveLink = null, resolveCode = null } = {}) {
   const toc = []
   const used = new Map()
   const marked = new Marked({ gfm: true, breaks: false })
@@ -33,10 +33,21 @@ export function renderMarkdown(markdown, { idPrefix = '' } = {}) {
       },
       link({ href, title, tokens }) {
         const inner = this.parser.parseInline(tokens)
+        if (resolveLink) {
+          const custom = resolveLink({ href: href ?? '', title: title ?? '', inner })
+          if (custom !== undefined) return custom
+        }
         const external = /^https?:\/\//.test(href)
         const titleAttr = title ? ` title="${escapeText(title)}"` : ''
         return `<a href="${escapeText(href)}"${titleAttr}${external ? ' target="_blank" rel="noreferrer"' : ''}>${inner}</a>`
       },
+      ...(resolveCode ? {
+        codespan({ text }) {
+          const custom = resolveCode(text)
+          if (custom !== undefined) return custom
+          return `<code>${escapeText(text)}</code>`
+        },
+      } : {}),
     },
   })
   const html = marked.parse(markdown)

@@ -68,3 +68,28 @@ test('a /clips/<id>.mp4 reference is fine only when the manifest knows the clip 
   assert.equal(problems.length, 1)
   assert.match(problems[0], /ghost-clip-9/)
 })
+
+test('red: relative links and resource paths are resolved against the current page route and broken ones fail', () => {
+  const problems = run({
+    'marketing/skills/demo.html': page('<a href="references/guide.md">bad</a><img src="../assets/missing.png" alt="" />'),
+  })
+  assert.equal(problems.length, 2)
+  assert.match(problems[0], /按本页解析为 \/skills\/references\/guide\.md/)
+  assert.match(problems[1], /按本页解析为 \/assets\/missing\.png/)
+})
+
+test('green: valid relative links resolving to existing sub-pages or assets pass', () => {
+  const localFiles = new Set([
+    ...files,
+    'marketing/skills/demo.html',
+    'marketing/skills/demo/files/guide.html',
+  ])
+  const problems = findLinkProblems({
+    pages: new Map([
+      ['marketing/skills/demo.html', page('<a href="demo/files/guide">ok</a>')],
+      ['marketing/skills/demo/files/guide.html', page('<a href="../../demo">back</a><img src="../../../assets/library/card-640.webp" alt="" />')],
+    ]),
+    fileExists: (relativePath) => localFiles.has(relativePath),
+  })
+  assert.deepEqual(problems, [])
+})

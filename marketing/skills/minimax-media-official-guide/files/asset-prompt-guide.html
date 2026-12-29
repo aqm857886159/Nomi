@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Prompt Engineering Guide · MiniMax 媒体官方指南｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/minimax-media-official-guide/files/asset-prompt-guide" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/minimax-media-official-guide">← 返回「MiniMax 媒体官方指南」</a>
+    <a href="/skills/minimax-media-official-guide#资料-1">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Prompt Engineering Guide</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-1" data-ref-lang="en" data-ref-title="Prompt Engineering Guide"><h2 id="image-prompts">Image Prompts</h2>
+<ul>
+<li>Be specific about composition: &quot;left-aligned subject with negative space on the right for text overlay&quot;</li>
+<li>Specify lighting: &quot;soft studio lighting&quot;, &quot;golden hour backlight&quot;, &quot;flat diffused light&quot;</li>
+<li>Include style modifiers: &quot;editorial photography&quot;, &quot;3D render&quot;, &quot;flat vector illustration&quot;</li>
+<li>Add technical specs: &quot;4K resolution, sharp focus, shallow depth of field&quot;</li>
+<li>For web assets: always mention &quot;clean background&quot;, &quot;web-optimized&quot;, &quot;high contrast for readability&quot;</li>
+<li><strong>NEVER</strong> include text in image prompts unless explicitly requested — AI text rendering is unreliable</li>
+</ul>
+<h2 id="video-prompts">Video Prompts</h2>
+<ul>
+<li>Use MiniMax camera commands in brackets: <code>[Push in]</code>, <code>[Truck left]</code>, <code>[Tracking shot]</code>, etc.</li>
+<li>Describe scene, subject, lighting, and mood — the API auto-optimizes prompts by default</li>
+<li>For web backgrounds: keep 6s duration, add <code>[Static shot]</code> for stability</li>
+<li>Max 2,000 characters</li>
+</ul>
+<h2 id="audio-tts">Audio / TTS</h2>
+<ul>
+<li>Specify genre, tempo (BPM), mood, and instruments</li>
+<li>For background music: &quot;no vocals, suitable for background, not distracting&quot;</li>
+<li>For sound effects: be extremely specific about the sound event</li>
+<li>For TTS: choose voice matching content language and speaker gender</li>
+</ul>
+<h2 id="preset-shortcuts">Preset Shortcuts</h2>
+<table>
+<thead>
+<tr>
+<th>Shortcut</th>
+<th>Spec</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>hero</code></td>
+<td>16:9 (1280x720) image, cinematic, text-safe space</td>
+</tr>
+<tr>
+<td><code>thumb</code></td>
+<td>1:1 (1024x1024) image, centered subject</td>
+</tr>
+<tr>
+<td><code>icon</code></td>
+<td>1:1 (1024x1024), flat style, clean background</td>
+</tr>
+<tr>
+<td><code>avatar</code></td>
+<td>1:1 (1024x1024), portrait, circular crop ready</td>
+</tr>
+<tr>
+<td><code>banner</code></td>
+<td>21:9 (1344x576), OG/social banner</td>
+</tr>
+<tr>
+<td><code>portrait</code></td>
+<td>2:3 (832x1248), vertical portrait</td>
+</tr>
+<tr>
+<td><code>mobile</code></td>
+<td>9:16 (720x1280), mobile fullscreen</td>
+</tr>
+<tr>
+<td><code>bg-video</code></td>
+<td>768P, 6s, <code>[Static shot]</code>, MiniMax Hailuo-2.3</td>
+</tr>
+<tr>
+<td><code>video</code></td>
+<td>768P, 6s, MiniMax Hailuo-2.3, prompt auto-optimized</td>
+</tr>
+<tr>
+<td><code>video-hd</code></td>
+<td>1080P, 6s, MiniMax Hailuo-2.3</td>
+</tr>
+<tr>
+<td><code>bgm</code></td>
+<td>30s background music, no vocals, loopable</td>
+</tr>
+<tr>
+<td><code>sfx</code></td>
+<td>Short sound effect, &lt; 3s</td>
+</tr>
+<tr>
+<td><code>tts</code></td>
+<td>Text-to-speech, MiniMax HD, MP3</td>
+</tr>
+<tr>
+<td><code>narration</code></td>
+<td>Expressive narration voice, MiniMax</td>
+</tr>
+</tbody></table>
+</article>
+</main>
+</body>
+</html>

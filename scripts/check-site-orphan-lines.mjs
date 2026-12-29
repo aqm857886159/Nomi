@@ -27,7 +27,11 @@ export function listSitePages(siteDir) {
   const walk = (dir) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name)
-      if (entry.isDirectory()) { if (!['pagefind', '_astro', 'assets', 'data', 'content', 'docs-media'].includes(entry.name)) walk(full) }
+      if (entry.isDirectory()) {
+        if (['pagefind', '_astro', 'assets', 'data', 'content', 'docs-media'].includes(entry.name)) continue
+        if (entry.name === 'files' && /^skills\/[^/]+$/.test(path.relative(siteDir, dir).split(path.sep).join('/'))) continue
+        walk(full)
+      }
       else if (entry.name.endsWith('.html')) out.push('/' + path.relative(siteDir, full).split(path.sep).join('/'))
     }
   }

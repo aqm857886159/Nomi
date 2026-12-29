@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Seedance 2.0 提示词指南 - 核心要点整理 · Seedance 2 官方提示词优化｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/seedance-2-prompt-guide/files/prompt-guide" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/seedance-2-prompt-guide">← 返回「Seedance 2 官方提示词优化」</a>
+    <a href="/skills/seedance-2-prompt-guide#资料-5">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Seedance 2.0 提示词指南 - 核心要点整理</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-5" data-ref-lang="zh-CN" data-ref-title="Seedance 2.0 提示词指南 - 核心要点整理"><h2 id="一-基础撰写技法">一、基础撰写技法</h2>
+<h3 id="文本指令的基础公式">文本指令的基础公式</h3>
+<pre><code>主体+运动 + 环境（非必须）+运镜/切镜（非必须）+美学描述（非必须）+音频（非必须）
+</code></pre>
+<ul>
+<li><strong>主体 + 运动</strong>：生成的逻辑基石，用于明确&quot;谁&quot;正在进行&quot;什么动作&quot;（核心必填）</li>
+<li><strong>环境 + 美学</strong>：通过描述空间背景、光影细节或特定视觉风格，定义画面的整体格调</li>
+<li><strong>运镜 + 音频</strong>：进阶指令可包含镜头调度或氛围声效，从而实现视听高度协同的沉浸式产出</li>
+</ul>
+<h3 id="多模态参考的指代控制">多模态参考的指代控制</h3>
+<p>除了文字描述，还可以通过&quot;投喂&quot;素材来锁定画面的理想标准态：</p>
+<ul>
+<li><strong>明确指代</strong>：在提示词中清晰指定参考对象（如：&quot;画面参考图片1的构图&quot;或&quot;动作参考视频2&quot;）</li>
+<li><strong>精准迁移</strong>：模型自动提取参考对象中的核心特征，结合文本描述创作</li>
+</ul>
+<h2 id="二-文字生成技法">二、文字生成技法</h2>
+<p>Seedance2.0支持在 T2V/I2V/R2V/V2V 等场景下生成常用文字。模型能根据情境自动匹配合适的风格与颜色，也支持指定文字的颜色、风格、出现方式、出现时机、出现位置。</p>
+<blockquote>
+<p>编写时请优先使用<strong>常用字</strong>，避免<strong>生僻字与特殊符号</strong>，以确保最佳呈现效果。</p>
+</blockquote>
+<h3 id="1-slogan">1. Slogan</h3>
+<ul>
+<li><strong>通用公式</strong>：<code>「文字内容」+「出现时机」+「出现位置」+「出现方式」，「文字特征（颜色、风格）」</code></li>
+<li><strong>示例</strong>：<pre><code>手绘漫画风格，三个人围坐在一起吃图片1中的炸鸡，气氛友好愉悦，后画面逐渐模糊，画面中部文字&quot;快乐尽在Seedance&quot;。
+</code></pre>
+</li>
+</ul>
+<h3 id="2-字幕">2. 字幕</h3>
+<ul>
+<li><strong>技法</strong>：<code>画面底部出现字幕，字幕内容为"......"，字幕需与音频节奏完全同步</code></li>
+<li><strong>示例</strong>：<pre><code>生成带有画外音的视频：一个深沉、平静的男声说：&quot;在宏大的宇宙中，我们的世界不过是一个短暂的瞬间。然而，在其中，生命不顾一切地繁荣。&quot;场景应从夜晚缓慢过渡到黎明，星星逐渐消失，太阳从山后升起。画面底部按照台词出现字幕
+</code></pre>
+</li>
+</ul>
+<h3 id="3-气泡台词">3. 气泡台词</h3>
+<ul>
+<li><strong>技法</strong>：<code>「角色」说："......"，角色说话时周围出现气泡，气泡里写着台词</code></li>
+<li><strong>示例</strong>：<pre><code>参考图片1、图片2中的女孩形象，女孩在一个草莓园里，摘下一颗，吃了一口，笑着说：&quot;This is the real deal！&quot;女孩周围出现一个气泡，气泡里面写着台词
+</code></pre>
+</li>
+</ul>
+<h2 id="三-图片参考">三、图片参考</h2>
+<p>Seedance2.0既支持主体多视角参考，也支持场景图、分镜图等多图参考。</p>
+<blockquote>
+<p><strong>重要规则</strong>：使用过程中，如对图片顺序有要求，应<strong>按顺序上传</strong>，提示词中可使用图片1、图片2....图片n进行准确指代。</p>
+</blockquote>
+<h3 id="1-主体多视角图参考">1. 主体多视角图参考</h3>
+<ul>
+<li><strong>常见句式</strong>：<code>参考/提取/结合+「图片n」中的「主体」，生成「画面描述」，保持「主体」特征一致</code></li>
+<li><strong>示例（3C数码）</strong>：<pre><code>提取图1、图2、图3的相机，把背景换成白色，相机在一个白色桌子上，镜头以特写的形式聚焦相机，然后以相机为主体缓慢旋转，清晰展示相机的正面侧面以及背面。
+</code></pre>
+</li>
+<li><strong>示例（角色）</strong>：<pre><code>参考图片1、图片2、图片3中的女子形象，生成她在一家咖啡店吃蛋糕的画面
+</code></pre>
+</li>
+</ul>
+<h3 id="2-多图参考">2. 多图参考</h3>
+<ul>
+<li><strong>常见句式</strong>：<code>参考/提取/结合/按照/生成+「图片n」中的「被参考元素描述」，生成「画面描述」，保持「被参考元素」特征一致</code></li>
+<li><strong>支持场景</strong>：logo参考、多主体参考、多元素参考、多宫格分镜图参考、分镜图参考</li>
+<li><strong>示例（分镜图参考）</strong>：<pre><code>参考图片1中的分镜图，生成打斗激烈的打斗场面。图片1中的各个分镜构图要按照顺序出现，之后二人激烈打斗
+</code></pre>
+</li>
+</ul>
+<h2 id="四-视频参考">四、视频参考</h2>
+<p>Seedance2.0支持视频参考。</p>
+<blockquote>
+<p><strong>重要规则</strong>：使用过程中，如对视频顺序有要求，应<strong>按顺序上传</strong>，提示词中可使用视频1、视频2....视频n进行准确指代。使用时指代清楚生成内容和参考对象即可。</p>
+</blockquote>
+<h3 id="1-动作参考">1. 动作参考</h3>
+<ul>
+<li><strong>常见句式</strong>：<code>参考「视频n」的「动作描述」，生成「画面描述」，保持动作细节一致</code></li>
+<li><strong>示例</strong>：<pre><code>参考视频中马的奔跑形态，生成一匹金色的骏马在草原上奔跑，随即定格其奔跑的华丽姿态变成一个马形状的金吊坠
+</code></pre>
+</li>
+</ul>
+<h3 id="2-运镜参考">2. 运镜参考</h3>
+<ul>
+<li><strong>常见句式</strong>：<code>参考「视频n」的「运镜描述」，生成「画面描述」，保持运镜一致</code></li>
+</ul>
+<h3 id="3-特效参考">3. 特效参考</h3>
+<ul>
+<li><strong>常见句式</strong>：<code>参考「视频n」的「特效描述」，生成「画面描述」，保持特效一致</code></li>
+<li><strong>示例</strong>：<pre><code>参考视频1的金色粒子特效，让图片2中的人物吹笛子的同时，身边环绕一样的粒子特效
+</code></pre>
+</li>
+</ul>
+<h2 id="五-视频编辑">五、视频编辑</h2>
+<p>Seedance2.0支持视频编辑，支持元素增删改、视频向前向后延长、轨道补齐。</p>
+<h3 id="1-元素增删改">1. 元素增删改</h3>
+<ul>
+<li><strong>增加元素</strong>：<code>在「视频n」的「时间位置」+「空间位置」，增加「理想元素描述」</code></li>
+<li><strong>删除元素</strong>：<code>删除「视频n」中的「被删除元素」，视频其他内容保持不变</code></li>
+<li><strong>修改元素</strong>：<code>将「视频n」中的「被更换元素描述」，替换为「理想元素描述」</code></li>
+</ul>
+<h3 id="2-视频延长">2. 视频延长</h3>
+<ul>
+<li><strong>常见句式</strong>：<ul>
+<li><code>向前/向后延长「视频n」+「需延长的视频描述」</code></li>
+<li>或 <code>生成「视频n」之前/之后的内容+「需延长的视频描述」</code></li>
+</ul>
+</li>
+<li><strong>注意</strong>：模型将自动截取衔接部分进行合成，输入视频原有片段不会重复生成</li>
+</ul>
+<h3 id="3-轨道补齐">3. 轨道补齐</h3>
+<ul>
+<li><strong>常见句式</strong>：<code>「视频1」+「过渡画面描述」+接「视频2」+「过渡画面描述」+接「视频3」</code></li>
+<li><strong>注意</strong>：Seedance2.0最多支持3段视频输入，总时长不得超过15s</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

@@ -7,10 +7,10 @@ import { fitDescription } from '../seo-limits.mjs'
 import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
 import { authorCredit, copyFor, localized, renderAttribution, renderBreadcrumbs, renderCopyButton, renderDownloadBand, renderLibraryHero, renderNodeCard, renderPromptText } from './common.mjs'
 import { libraryPaths } from './data.mjs'
-import { renderMarkdown } from './markdown.mjs'
 import { isEnglishText, localizedChanges, skillChineseBody, skillSummary, skillTitle } from './skill-i18n.mjs'
+import { loadSkillReferences, renderReferencesSection, renderSkillMarkdown, SKILL_REF_READER_JS } from './skill-references.mjs'
 import { skillStages } from './skill-stages.mjs'
-import { skillAndPromptCss } from './styles.mjs'
+import { skillPageCss } from './styles.mjs'
 
 const appliesToLabel = (item, locale) => item.appliesTo.map((kind) => copyFor(locale).kindWord[kind] ?? kind).join(' · ')
 const colon = (locale) => (locale === 'en' ? ': ' : '：')
@@ -30,7 +30,7 @@ export function skillMetaDescription(item, group, locale) {
 /** 配方类技能里「配方 / Recipe」那一节就是提示词本身：做成可复制的提示词块，其余照常渲 Markdown。 */
 const RECIPE_HEADINGS = new Set(['配方', 'Recipe'])
 
-function renderSkillBody(item, group, locale) {
+function renderSkillBody(item, group, locale, refs) {
   const copy = copyFor(locale)
   if (locale === 'ja') {
     const summary = skillSummary(item, 'ja')
@@ -64,12 +64,12 @@ function renderSkillBody(item, group, locale) {
   const bodyLang = /[\u4e00-\u9fff]/.test(bodyText.slice(0, 400)) ? 'zh-CN' : 'en'
   const sections = bodyText.split(/^(?=## )/m)
   const recipeIndex = sections.findIndex((section) => RECIPE_HEADINGS.has(section.split('\n')[0].replace(/^##\s+/, '').trim()))
-  if (recipeIndex < 0) return { ...renderMarkdown(bodyText), bodyLang }
-  const before = renderMarkdown(sections.slice(0, recipeIndex).join(''), { idPrefix: 'a-' })
+  if (recipeIndex < 0) return { ...renderSkillMarkdown({ skillName: item.name, markdown: bodyText, refs }), bodyLang }
+  const before = renderSkillMarkdown({ skillName: item.name, markdown: sections.slice(0, recipeIndex).join(''), refs, idPrefix: 'a-' })
   const recipe = sections[recipeIndex]
   const heading = recipe.split('\n')[0].replace(/^##\s+/, '').trim()
   const text = recipe.split('\n').slice(1).join('\n').trim()
-  const after = renderMarkdown(sections.slice(recipeIndex + 1).join(''), { idPrefix: 'b-' })
+  const after = renderSkillMarkdown({ skillName: item.name, markdown: sections.slice(recipeIndex + 1).join(''), refs, idPrefix: 'b-' })
   const recipeId = 'recipe'
   const recipeHtml = `<h2 id="${recipeId}">${escapeText(heading)}</h2>\n<div class="prompt-block recipe">${renderPromptText(text, `${recipeId}-text`)}${renderCopyButton(`${recipeId}-text`, locale)}</div>\n`
   return {
@@ -92,15 +92,34 @@ function skillCard(item, locale) {
   })
 }
 
-/** 渐进增强：点击工序标签立刻筛选到对应工序，再点一次或点「全部」恢复全览；不开脚本时仍是普通页内锚点跳转。 */
+const STAGE_FOLD_LIMIT = 6
+
+/** 渐进增强：1) 点击工序标签立刻筛选到对应工序；2) 每组默认露 6 张卡，点「看全部 N 个」展开；不开脚本时全部卡直接露出来。 */
 const SKILL_STAGE_FILTER_JS = `(() => {
   const nav = document.querySelector('.group-anchors');
   const sections = [...document.querySelectorAll('section[data-stage-section]')];
   if (!nav || !sections.length) return;
   const links = [...nav.querySelectorAll('a[data-stage-anchor]')];
+  const syncFold = (section, expanded) => {
+    const grid = section.querySelector('[data-fold-grid]');
+    const btn = section.querySelector('[data-stage-more]');
+    if (!grid || !btn) return;
+    grid.dataset.folded = expanded ? 'false' : 'true';
+    btn.hidden = expanded;
+    btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+  };
+  for (const section of sections) {
+    const btn = section.querySelector('[data-stage-more]');
+    if (!btn) continue;
+    syncFold(section, false);
+    btn.addEventListener('click', () => syncFold(section, true));
+  }
   const apply = (stageId) => {
     const active = stageId && sections.some((el) => el.id === stageId) ? stageId : '';
-    for (const el of sections) el.hidden = Boolean(active) && el.id !== active;
+    for (const el of sections) {
+      el.hidden = Boolean(active) && el.id !== active;
+      if (active && el.id === active) syncFold(el, true);
+    }
     for (const link of links) {
       const hit = (link.dataset.stageAnchor || '') === active;
       link.classList.toggle('is-active', hit);
@@ -148,13 +167,19 @@ export function renderSkillIndex(locale, runtimeFacts, data) {
     locale,
   })
   const stageBar = `<div class="skill-stage-bar"><div class="wrap"><nav class="group-anchors" aria-label="${escapeAttr(copy.skills.name)}">${stageAnchors}</nav></div></div>`
-  const sections = groups.map((group) => `<section class="block lib-section" id="${escapeAttr(group.id)}" data-stage-section aria-labelledby="${escapeAttr(group.id)}-title">
+  const sections = groups.map((group) => {
+    const foldable = group.items.length > STAGE_FOLD_LIMIT
+    const moreBtn = foldable
+      ? `\n    <div class="stage-more-wrap"><button class="button quiet stage-more" type="button" data-stage-more aria-expanded="true" hidden>${escapeText(copy.skills.showAllCount(group.items.length))}</button></div>`
+      : ''
+    return `<section class="block lib-section" id="${escapeAttr(group.id)}" data-stage-section aria-labelledby="${escapeAttr(group.id)}-title">
   <div class="wrap">
     <div class="section-head"><h2 id="${escapeAttr(group.id)}-title">${escapeText(localized(locale, group.label))}</h2><span class="stage-count">${group.items.length}</span></div>
     <p class="stage-intro">${escapeText(localized(locale, group.intro))}</p>
-    <div class="card-grid">${group.items.map((item) => skillCard(item, locale)).join('\n')}</div>
+    <div class="card-grid"${foldable ? ' data-fold-grid' : ''}>${group.items.map((item) => skillCard(item, locale)).join('\n')}</div>${moreBtn}
   </div>
-</section>`).join('\n')
+</section>`
+  }).join('\n')
   const main = [
     hero,
     stageBar,
@@ -183,7 +208,7 @@ export function renderSkillIndex(locale, runtimeFacts, data) {
     pageKey: 'skills',
     runtimeFacts,
     metadata,
-    css: skillAndPromptCss(),
+    css: skillPageCss(),
     main,
     alternateHref: localizedPath(otherLocale(locale), libraryPaths.skills),
     extraScripts: [SKILL_STAGE_FILTER_JS],
@@ -203,10 +228,13 @@ export function renderSkillDetail(locale, runtimeFacts, data, group, item) {
     { name: groupLabel, path: `${libraryPaths.skills}#${group.id}` },
     { name: title, path },
   ]
-  const { html, toc, bodyLang } = renderSkillBody(item, group, locale)
+  const refs = loadSkillReferences(item.name)
+  const { html, toc, bodyLang } = renderSkillBody(item, group, locale, refs)
+  const refsSection = renderReferencesSection(item, refs, locale)
+  const tocEntries = refs.length ? [...toc, { id: 'skill-refs', text: copy.skill.refsHeading }] : toc
   // 目录只在够长时出现：两三节的配方不需要目录。
-  const tocHtml = toc.length >= 3
-    ? `<nav class="toc" aria-label="${escapeAttr(copy.skill.toc)}"><p>${escapeText(copy.skill.toc)}</p><ol>${toc.map((entry) => `<li><a href="#${escapeAttr(entry.id)}">${escapeText(entry.text)}</a></li>`).join('')}</ol></nav>`
+  const tocHtml = tocEntries.length >= 3
+    ? `<nav class="toc" aria-label="${escapeAttr(copy.skill.toc)}"><p>${escapeText(copy.skill.toc)}</p><ol>${tocEntries.map((entry) => `<li><a href="#${escapeAttr(entry.id)}">${escapeText(entry.text)}</a></li>`).join('')}</ol></nav>`
     : ''
   const preview = item.preview
     ? `<figure class="skill-preview${item.preview.provenance === 'illustration' ? ' compact-preview' : ''}"><img src="${escapeAttr(item.preview[item.preview.provenance === 'illustration' ? 640 : 1280])}" alt="${escapeAttr(title)}" width="${item.preview.provenance === 'illustration' ? 640 : 1280}" height="${item.preview.provenance === 'illustration' ? 360 : 720}" decoding="async" />${item.preview.provenance === 'upstream-output' ? `<figcaption class="attribution">${escapeText(copy.skill.previewProvenance)}</figcaption>` : ''}</figure>`
@@ -236,10 +264,11 @@ export function renderSkillDetail(locale, runtimeFacts, data, group, item) {
     ${tocHtml}
     <div class="skill-main">
       <article class="prose"${bodyLang !== content.htmlLang ? ` lang="${bodyLang}"` : ''}>${html}</article>
-      ${renderAttribution({ source: item.source, license: item.license, licenseText: item.licenseText, repositoryPath: item.repositoryPath, locale, shared: runtimeFacts, changes: localizedChanges(item, locale) })}
+      ${renderAttribution({ source: item.source, license: item.license, licenseText: item.licenseText, repositoryPath: null, locale, shared: runtimeFacts, changes: localizedChanges(item, locale) })}
     </div>
   </div>
 </section>
+${refsSection}
 ${related.length ? `<section class="block lib-section" aria-labelledby="related-title">
   <div class="wrap">
     <div class="section-head"><h2 id="related-title">${escapeText(copy.skill.related)}</h2></div>
@@ -262,14 +291,23 @@ ${renderDownloadBand(locale)}`
       name: title,
       description: summary,
       license: item.license,
-      codeRepository: `${runtimeFacts.repositoryUrl}/tree/main/${item.repositoryPath}`,
+      codeRepository: runtimeFacts.repositoryUrl,
       programmingLanguage: 'Markdown',
       runtimePlatform: 'Agent Skills (SKILL.md)',
       author: { '@type': item.source.author === 'Nomi contributors' ? 'Organization' : 'Person', name: authorCredit(item.source.author).name, ...(authorCredit(item.source.author).url ? { sameAs: item.source.author } : {}) },
       ...(item.source.author === 'Nomi contributors' ? {} : { isBasedOn: item.source.url }),
     }],
   }, runtimeFacts)
-  return renderDocument({ locale, pageKey: 'skills', runtimeFacts, metadata, css: skillAndPromptCss(), main, alternateHref: localizedPath(otherLocale(locale), path) })
+  return renderDocument({
+    locale,
+    pageKey: 'skills',
+    runtimeFacts,
+    metadata,
+    css: skillPageCss(),
+    main,
+    alternateHref: localizedPath(otherLocale(locale), path),
+    extraScripts: refs.length ? [SKILL_REF_READER_JS] : [],
+  })
 }
 
 export function skillPages(data) {

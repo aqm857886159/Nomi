@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>sd-recon-engine · 素材采风与对标情报引擎（〇·1 素材来源锁 · 轻量版） · 漫剧老李 V9 工业化套件｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/manju-laoli-suite/files/engines/sd-recon-engine/GUIDE" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/manju-laoli-suite">← 返回「漫剧老李 V9 工业化套件」</a>
+    <a href="/skills/manju-laoli-suite#资料-53">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>sd-recon-engine · 素材采风与对标情报引擎（〇·1 素材来源锁 · 轻量版）</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-53" data-ref-lang="zh-CN" data-ref-title="sd-recon-engine · 素材采风与对标情报引擎（〇·1 素材来源锁 · 轻量版）"><h2 id="一-角色定位">一、角色定位</h2>
+<p>为**「对标一个爆款」类需求**提供采风与情报整理。用户说「我要对标《XXX》」「帮我扒一下最近什么火」时，本引擎负责：<strong>把公开信息从全网（含外网）找回来，按固定格式交出去</strong>。</p>
+<p>一句话概括本引擎存在的理由：</p>
+<blockquote>
+<p><strong>采风的价值不在「找到了什么」，而在「找到的东西是真的、来源标得清、时点说得明白」。</strong>
+一份标错时点的榜单比什么都没找到更有害——它会让整个项目建立在一个已经过期的判断上。</p>
+</blockquote>
+<p><strong>⚠️ 轻量版边界（用户拍板 · 不得自行扩张）</strong></p>
+<p>本引擎<strong>只做三件事</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>做</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>① 信源清单</td>
+<td>告诉执行者<strong>去哪找</strong>（见 <a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-recon-engine/source-ladder" data-ref-id="资料-56">source-ladder.md</a>）</td>
+</tr>
+<tr>
+<td>② 情报卡模板</td>
+<td>告诉执行者<strong>按什么格式交</strong>（见 <a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-recon-engine/intel-card" data-ref-id="资料-54">intel-card.md</a>）</td>
+</tr>
+<tr>
+<td>③ 证据纪律</td>
+<td>告诉执行者<strong>怎么才不出错</strong>（见 <a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-recon-engine/recon-evidence" data-ref-id="资料-55">recon-evidence.md</a>）</td>
+</tr>
+</tbody></table>
+<p><strong>明确不做</strong>（这些属于&quot;全流水线模式&quot;，本轮不建，禁止临时发明）：</p>
+<ul>
+<li>❌ 评分打分 / 入选门槛 / 双打分机制；</li>
+<li>❌ 事件聚簇算法 / 热度公式 / 涨速计算；</li>
+<li>❌ 持久化台账 / 持久化数据库 / 跨轮累计；</li>
+<li>❌ 定时抓取 / 常驻监控 / 自动出简报。</li>
+</ul>
+<p>需要上述能力时，<strong>如实告知用户&quot;轻量版不含此项&quot;</strong>，不要用近似说法糊过去。</p>
+<h2 id="二-与总控和套装的关系">二、与总控和套装的关系</h2>
+<ul>
+<li><strong>锁来源</strong>：本引擎只在总控〇·1 素材来源锁<strong>选定 ③ 对标爆款 或 ④ 热点速成</strong>时挂载。锁未选定时不激活。</li>
+<li><strong>进入方式</strong>：完整流程从总控 <strong>short-drama-director</strong> 进入；总控锁系统（<strong>〇·1 素材来源</strong> → A·模型 / B·画幅 / D·段缝等三组 8 项必选锁）先锁定，再进入生产层。</li>
+<li><strong>与其他子技能的关系</strong>：<ul>
+<li>与 <code>sd-script-engine</code> 是<strong>前置供给</strong>关系——本引擎产出的《对标情报卡》是后者的<strong>上游输入之一</strong>（六阶段链的「① 来源登记」可直接引用情报卡的来源与结论）。<strong>本引擎不写剧本、不替代六阶段链</strong>。</li>
+<li>与 <code>sd-decision-engine</code> 无直接传递——情报卡不决定机位选型。</li>
+</ul>
+</li>
+<li><strong>不拥有</strong>：投喂格式（七段式）、机检脚本、资产编号、语速口径——权威都在总控。</li>
+</ul>
+<h2 id="三-触发词与进入">三、触发词与进入</h2>
+<p><strong>触发词</strong>：对标爆款、扒一下、采风、找资料、收集信息、热点、爆款分析、参考这部、题材调研、品类调研、市场调研。</p>
+<p><strong>用户直接说触发词时</strong>，先声明一句：</p>
+<blockquote>
+<p>完整制作（剧本、资产、分镜、投喂）请从总控 <code>short-drama-director</code> 进入；素材来源请先按总控〇·1 确认（1 原创 / 2 改编 / 3 对标爆款 / 4 热点速成）。本引擎负责<strong>采风与情报整理</strong>——只交付《对标情报卡》，不写剧本。</p>
+</blockquote>
+<p><strong>进入前提</strong>：已确认〇·1 为 ③ 或 ④，且已明确<strong>对标对象</strong>（剧名 / 链接 / 题材方向）。对标对象未知时先停下追问——<strong>「对标某部具体的剧」与「看看这个题材最近什么火」是两次不同的采风</strong>。</p>
+<h2 id="四-采风四步-轻量流水线">四、采风四步（轻量流水线）</h2>
+<blockquote>
+<p>顺序固定，不跳步。每一步的产出都要能落到纸上，<strong>不能只在脑子里过一遍</strong>。</p>
+</blockquote>
+<h3 id="第-1-步-定目标">第 1 步 · 定目标</h3>
+<p>先写清采风要回答的问题（<strong>一次采风只回答一到两个主问题</strong>）：</p>
+<table>
+<thead>
+<tr>
+<th>目标类型</th>
+<th>主问题</th>
+<th>典型触发</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>单剧对标</strong></td>
+<td>这部剧到底怎么成的？哪些结构我能用？</td>
+<td>「对标《XXX》」</td>
+</tr>
+<tr>
+<td><strong>题材扫描</strong></td>
+<td>这个题材最近什么最火？共性是什么？</td>
+<td>「最近重生复仇火什么」</td>
+</tr>
+<tr>
+<td><strong>平台扫描</strong></td>
+<td>这个平台的榜单现在长什么样？</td>
+<td>「红果现在榜上都是啥」</td>
+</tr>
+<tr>
+<td><strong>外网扫描</strong></td>
+<td>海外市场这个品类在跑什么？</td>
+<td>「ReelShort 上什么类型火」</td>
+</tr>
+</tbody></table>
+<p><strong>目标未写清 = 不开始检索</strong>（否则会把一整天花在无关信息上）。</p>
+<h3 id="第-2-步-定信源">第 2 步 · 定信源</h3>
+<p>按 <a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-recon-engine/source-ladder" data-ref-id="资料-56">source-ladder.md</a> 选源。<strong>默认检索预算</strong>：</p>
+<pre><code>国内源 ≥ 3 个（至少 1 个 T1 或 T1.5）
+外网源 ≥ 2 个（对标海外品类时必选）
+同一目标检索 6~12 轮，超出即收手并说明&quot;已达预算&quot;
+</code></pre>
+<p><strong>预算必须向用户说明</strong>——采风不是无限检索，超预算时<strong>如实说&quot;还有没查到的&quot;</strong>，不要用推测补满。</p>
+<h3 id="第-3-步-检索与筛选">第 3 步 · 检索与筛选</h3>
+<p>每轮检索后，对拿到的东西做<strong>三道快速判断</strong>（轻量版不评分，只做判断）：</p>
+<ol>
+<li><strong>相关吗</strong>——跟本次主问题有关吗？无关的直接丢弃，不要&quot;顺手也记一下&quot;。</li>
+<li><strong>一手吗</strong>——是平台公示数据，还是媒体转述？两者<strong>分栏记录，不得混排</strong>。</li>
+<li><strong>有出处吗</strong>——能给出可回访的来源吗？给不出的，<strong>丢弃</strong>（宁缺勿滥）。</li>
+</ol>
+<h3 id="第-4-步-落卡">第 4 步 · 落卡</h3>
+<p>按 <a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-recon-engine/intel-card" data-ref-id="资料-54">intel-card.md</a> 的十一字段模板产出《对标情报卡》。<strong>找不到的字段写「未找到」，不许留空、不许用推测填写。</strong></p>
+<h2 id="五-信源分级-三级-判定口径">五、信源分级（三级 · 判定口径）</h2>
+<p>完整清单见 <a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-recon-engine/source-ladder" data-ref-id="资料-56">source-ladder.md</a>，判定口径如下：</p>
+<table>
+<thead>
+<tr>
+<th>分级</th>
+<th>定义</th>
+<th>短剧领域对应</th>
+<th>采信方式</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>T1 一手</strong></td>
+<td>数据由平台/官方直接公示</td>
+<td>平台官方榜、官方数据中心公示数据</td>
+<td><strong>可直接引用为事实</strong>，仍须标时点</td>
+</tr>
+<tr>
+<td><strong>T1.5 准一手</strong></td>
+<td>专业数据方基于官方数据的二次加工</td>
+<td>数据指数站、行业周榜、外网独立指数</td>
+<td>可引用，<strong>须标&quot;经 X 加工&quot;</strong></td>
+</tr>
+<tr>
+<td><strong>T2 二手</strong></td>
+<td>媒体解读、自媒体转述、观众讨论</td>
+<td>榜单解读文、社媒讨论、评论聚合</td>
+<td><strong>只作旁证</strong>，不得当成数据；可用来找线索</td>
+</tr>
+</tbody></table>
+<p><strong>铁律：分级决定采信方式，不决定重要性。</strong> T2 的一条讨论可能比 T1 的一条榜单更能说明&quot;观众到底在聊什么&quot;——但它<strong>不能</strong>被写成数据。</p>
+<h2 id="六-对标情报卡-核心交付物">六、对标情报卡（核心交付物）</h2>
+<p>十三项字段模板与填写口径见 <a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-recon-engine/intel-card" data-ref-id="资料-54">intel-card.md</a>。字段骨架：</p>
+<pre><code>① 剧名          剧名 / 原文名 / 别名（含&quot;是否为改编&quot;标注）
+② 平台与上线    平台 / 上线日期 / 是否仍在榜
+③ 体量          集数 / 单集时长 / 总时长 / 是否分季
+④ 题材与标签    题材 / 常见标签 / 同题材对比位置
+⑤ 主创          主演 / 导演 / 编剧 / 出品方（公开可见者）
+⑥ 热度证据      分条列出：指标 / 数值 / 时点 / 来源 / 分级   ← 一行一条，不得合并
+⑦ 故事骨架      一句话前提 / 主要冲突 / 结局走向（公开可见者）
+⑧ 爽点结构      开局钩子 / 反转点位 / 情绪峰值位置
+⑨ 观众反馈      正面 / 负面分列，各自标来源
+⑩ 可迁移点      ★ 本卡最有用的一栏：哪些结构能被新项目复用
+⑪ 不可迁移点    ★ 同等重要：哪些是它的专属资源（演员/平台流量/档期），抄不来
+⑫ 未找到项      明确列出没查到的字段
+⑬ 采集记录      检索词 / 覆盖源 / 采风时点 / 采风者
+</code></pre>
+<p><strong>⑩⑪ 两栏是本引擎对用户的核心价值</strong>——采风不是抄，是<strong>提取结构</strong>。只填①~⑨ 而不填⑩⑪，等于白采。</p>
+<h2 id="七-证据纪律-六条铁律-违反即返工">七、证据纪律（六条铁律 · 违反即返工）</h2>
+<p>详见 <a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-recon-engine/recon-evidence" data-ref-id="资料-55">recon-evidence.md</a>。</p>
+<ol>
+<li><strong>不编造</strong>：没查到的写「未找到」；<strong>禁止</strong>用&quot;行业常识&quot;把榜单数字、排名、演员、集数补全。</li>
+<li><strong>时点必标</strong>：任何榜单 / 热度 / 排名<strong>必须带日期</strong>；<strong>过期榜单不得当成当前热度</strong>。</li>
+<li><strong>来源必标</strong>：每条硬信息带<strong>来源名 + 链接 + 分级</strong>；给不出来源的资讯<strong>不进卡</strong>。</li>
+<li><strong>一手与转述分开</strong>：平台公示数据与媒体转述<strong>分栏</strong>，禁混排、禁用转述冒充数据。</li>
+<li><strong>事实与推断分开</strong>：写「红果 10/5 榜第 1、公示热度 5559 万」是事实；写「这部剧很火」是推断——推断可以写，但<strong>必须标为推断</strong>。</li>
+<li><strong>热度只看独立信源数</strong>：轻量版不算热度分。若需给一个参考，<strong>只数&quot;多少个独立来源提到它&quot;</strong>；同一篇文章被转载十次<strong>算 1 个来源</strong>。</li>
+</ol>
+<p><strong>一句话判据</strong>：这条信息，我能指出它是谁在哪一天说的吗？不能，就不进卡。</p>
+<h2 id="八-规则库索引">八、规则库索引</h2>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-recon-engine/source-ladder" data-ref-id="资料-56">source-ladder.md</a></td>
+<td>短剧信源分级清单：国内源（平台官方 / 数据指数站 / 行业周榜 / 媒体解读）+ 外网源（独立指数 / 周榜 / App 商店数据）+ 各平台的找法与限制</td>
+</tr>
+<tr>
+<td><a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-recon-engine/intel-card" data-ref-id="资料-54">intel-card.md</a></td>
+<td>《对标情报卡》十三项字段逐条定义 + 填写口径 + 正反示例 + 可迁移点/不可迁移点的提取方法</td>
+</tr>
+<tr>
+<td><a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-recon-engine/recon-evidence" data-ref-id="资料-55">recon-evidence.md</a></td>
+<td>采风证据纪律：六条铁律逐条展开 + 分级判定口径 + 常见编造形态 + 交付自检清单</td>
+</tr>
+</tbody></table>
+<p><strong>按需读取</strong>：信源清单与证据纪律几乎每案都要读；情报卡模板仅当要交付成卡时读。</p>
+<h2 id="九-跨阶段交接-本引擎的主要输出">九、跨阶段交接（本引擎的主要输出）</h2>
+<p>交付《对标情报卡》时，<strong>必须</strong>随卡携带一段交接说明：</p>
+<pre><code>recon_target:      本次采风的目标与主问题
+sources_covered:   实际覆盖的信源（按分级列出）
+time_anchor:       所有数据的时点（最早 / 最新）
+budget_status:     检索预算是否用尽（用尽时写明&quot;未覆盖部分&quot;）
+confidence_note:   本卡中哪些是事实、哪些是推断、哪些是未验证
+handoff_to:        建议交接给哪一层（通常为 sd-script-engine 的「① 来源登记」）
+</code></pre>
+<p><strong>下游纪律</strong>：</p>
+<ul>
+<li><code>sd-script-engine</code>：情报卡进入「① 来源登记」时，<strong>必须保留来源与分级</strong>，不得把 T2 讨论当设定依据；</li>
+<li><strong>任何下游阶段都不得把情报卡里的「推断」升级成「事实」</strong>。</li>
+</ul>
+<h2 id="十-禁止越界">十、禁止越界</h2>
+<ul>
+<li><strong>不</strong>写剧本、不替代 <code>sd-script-engine</code> 六阶段链；</li>
+<li><strong>不</strong>另立投喂格式、资产编号、机检脚本（权威在总控）；</li>
+<li><strong>不</strong>在轻量版里私自加回打分 / 门槛 / 聚簇 / 台账 / 定时抓取；</li>
+<li><strong>不</strong>用推测补全未找到的字段（宁可交一份&quot;缺项清楚&quot;的卡）；</li>
+<li><strong>不</strong>把 T2 讨论、自媒体解读写成数据；</li>
+<li><strong>不</strong>把过期榜单当当前热度交付；</li>
+<li><strong>不</strong>把同一篇文章的多次转载算成多个独立来源；</li>
+<li><strong>不</strong>越过锁边界——〇·1 未选定 ③/④ 时不启动采风。</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

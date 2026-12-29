@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>空间地图、走位与世界状态 · 短剧｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/drama-short/files/dramake/references/spatial-blocking-and-world-state" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/drama-short">← 返回「短剧」</a>
+    <a href="/skills/drama-short#资料-24">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>空间地图、走位与世界状态</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-24" data-ref-lang="zh-CN" data-ref-title="空间地图、走位与世界状态"><p>角色一致不等于场景连续。门、镜子、摩天轮舱、巨物、前后景和移动路线若没有稳定空间关系，镜头会出现瞬移、错误出口、复制物、尺度漂移和无意义运镜。高风险场景使用 spatial-plan.csv。</p>
+<h2 id="先建空间锚点">先建空间锚点</h2>
+<p>每个地点定义少量命名锚点：入口、出口、中心、固定装置、危险边界、反射面、遮挡物、可移动道具停放点和可用机位区。锚点记录：</p>
+<ul>
+<li>与地点原点或其他锚点的前后左右、高低、距离和连通关系；</li>
+<li>固定/可移动、可占用主体、可见性和遮挡规则；</li>
+<li>真实尺度参照，例如门高、座舱宽、角色肩高或地标尺寸；</li>
+<li>状态 ID 和已批准参考。</li>
+</ul>
+<p>不要求伪精确的三维坐标；相对关系必须足以判断“从哪里来、往哪里去、谁遮住谁、镜中应出现什么”。真实地点优先从已核实照片/视频建立锚点，不凭想象改造基础地理。</p>
+<h2 id="每段写走位状态">每段写走位状态</h2>
+<p>每个剧情段记录主体的 <code>start_anchor → path_anchors → end_anchor</code>、朝向、视线目标、接触道具、相机锚点、屏幕方向、进入状态和退出状态。动作提示词从这里编译，不在生成时临时发明位置。</p>
+<p>路径必须解释设施使用原因：角色为什么进入、为何坐上设备、哪条信息或危险迫使它移动、完成后从何处离开。景观切换必须是选择或后果，不是素材展示。</p>
+<h2 id="镜面-巨物与异常空间">镜面、巨物与异常空间</h2>
+<ul>
+<li>镜面建立反射拓扑：真实主体、反射主体、镜面法线、应出现/不得出现的对象和时延规则。</li>
+<li>巨物至少用两个尺度锚：角色/门/车厢等熟悉物体 + 环境遮挡或透视消失；只写“巨大”不够。</li>
+<li>重复单元要有差异规则：位置、状态、姿势、光照或破损不同，避免复制粘贴；角色/怪物数量单独锁定。</li>
+<li>超现实空间可以违反现实，但必须先写唯一世界规则和可观察后果。规则不能为每个镜头临时变化。</li>
+</ul>
+<h2 id="空间反向检查">空间反向检查</h2>
+<p>生成前从计划的退出状态倒推：</p>
+<ol>
+<li>终点是否能从起点沿连通路径到达；</li>
+<li>动作、世界向量、屏幕向量和机位是否一致；</li>
+<li>提示词开头是否与已验收父段实际尾部一致；</li>
+<li>遮挡、反射、出入口、道具接触和角色数量是否成立；</li>
+<li>下一段能否从本段终点无解释跳变地接续。</li>
+</ol>
+<p>发现冲突先改走位或镜头，不靠负面词硬压。若镜头必须越轴，提供中性过渡、明确地标或可见转向。</p>
+</article>
+</main>
+</body>
+</html>

@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Director Workbench Protocol · Open Film 22 项影视技能｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/open-film-skills/files/story-and-directing/director-agent/director-workbench-protocol" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/open-film-skills">← 返回「Open Film 22 项影视技能」</a>
+    <a href="/skills/open-film-skills#资料-162">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Director Workbench Protocol</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-162" data-ref-lang="en" data-ref-title="Director Workbench Protocol"><p>This protocol rewrites useful design patterns from the verified GitHub watchlist into a practical workbench for the user&#39;s <code>director-agent</code>.</p>
+<p>Borrowed patterns:</p>
+<ul>
+<li><strong>ViMax</strong>: role separation, long-script segmentation, director/screenwriter/producer/generator roles, shot-level planning, continuity through references.</li>
+<li><strong>VideoClaw</strong>: visible staged production line from idea -&gt; script -&gt; character/scene -&gt; storyboard -&gt; reference images -&gt; video -&gt; post-production.</li>
+<li><strong>Storyboarder</strong>: storyboard board workflow, Fountain/script-to-board thinking, animatic timing, fast iteration and export handoff.</li>
+</ul>
+<p>This is not a claim that those projects are locally installed or fully adopted. It is a rewritten workflow logic.</p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li>Core Principle</li>
+<li>Workbench Rooms</li>
+<li>Default Output: Workbench Package</li>
+<li>Coverage Ledger And Project Card</li>
+<li>Director, Screenwriter, And Production Rooms</li>
+<li>Asset Bible, Scene Board, And Animatic Check</li>
+<li>Generation And Postproduction Handoff</li>
+<li>Usability Rules</li>
+<li>Anti-Overbuild Rule</li>
+</ul>
+<h2 id="core-principle">Core Principle</h2>
+<p>Choose only the rooms needed by the requested artifact and reuse decisions already supplied. A project workflow does not require every room on every turn. Choose the path by task:</p>
+<pre><code class="language-text">Pure script creation or repair:
+Project facts when needed -&gt; bundled Writer Room -&gt; state/causality audit -&gt; cold-read protocol with honest evidence label -&gt; readable screenplay
+
+Director design for an approved script:
+Approved screenplay -&gt; missing Director Room decisions -&gt; requested director plan
+
+Explicit storyboard request:
+Approved screenplay + existing/new DIRECTOR_PLAN -&gt; storyboard handoff
+Self-contained fallback when needed -&gt; necessary anchors and scene decisions -&gt; Shot Board
+</code></pre>
+<p>Do not send a screenplay with unresolved causal or dialogue blockers downstream to Director Room or Shot Board.
+If the user already has an approved <code>DIRECTOR_PLAN</code> and asks only for shot expansion, preserve it and use the matching storyboard entrypoint when available. If this Skill must deliver independently, use <a class="ref-link ref-code-link" href="/skills/open-film-skills/files/story-and-directing/director-agent/production-storyboard-compiler" data-ref-id="资料-165"><code>production-storyboard-compiler.md</code></a> without rebuilding the workbench or changing approved decisions.</p>
+<p>For creative-shot or transition ideas, use <a class="ref-link ref-code-link" href="/skills/open-film-skills/files/story-and-directing/director-agent/director-thinking-spine" data-ref-id="资料-161"><code>director-thinking-spine.md</code></a> to provide concrete text candidates beside the main plan. The user decides whether to incorporate a candidate; selection is not permission to generate media. Do not send an ideas-only task to the Asset Bible, Animatic or Generation rooms.</p>
+<h2 id="workbench-rooms">Workbench Rooms</h2>
+<h3 id="0-coverage-ledger">0. Coverage Ledger</h3>
+<p>Purpose: prevent skipped material.</p>
+<p>Fields:</p>
+<ul>
+<li>Source units: acts/scenes/sequences/paragraphs.</li>
+<li>Covered now.</li>
+<li>Not covered.</li>
+<li>Continuation anchor.</li>
+<li>Assumptions.</li>
+</ul>
+<h3 id="1-project-card">1. Project Card</h3>
+<p>Purpose: define the whole creative object before details.</p>
+<p>Fields:</p>
+<ul>
+<li>Title.</li>
+<li>Format: short film / short drama / motion comic / ad / scene test / trailer / full film segment.</li>
+<li>Duration target.</li>
+<li>Aspect ratio and platform.</li>
+<li>Genre and tonal promise.</li>
+<li>Audience endpoint.</li>
+<li>Logline.</li>
+<li>Core conflict.</li>
+<li>Source status: original / adaptation / user draft / historical / ASSUMED.</li>
+<li>Verification status if real facts are involved.</li>
+</ul>
+<h3 id="2-director-room">2. Director Room</h3>
+<p>Purpose: decide the governing creative logic.</p>
+<p>Fields:</p>
+<ul>
+<li>Director&#39;s idea.</li>
+<li>Visual concept.</li>
+<li>Motif chain: establish -&gt; vary -&gt; pay off/break.</li>
+<li>Spatial power geometry.</li>
+<li>Information design: suspense / mystery / surprise.</li>
+<li>Anti-default decision.</li>
+<li>Sound idea.</li>
+<li>Time/edit rule.</li>
+<li>Style coordinate with source level: verified / inferred / ASSUMED.</li>
+</ul>
+<h3 id="3-writer-room">3. Writer Room</h3>
+<p>Purpose: first tell a complete story through believable behavior and character-specific dialogue, then verify that it is playable and shootable.</p>
+<p>Creation layer, in this order:</p>
+<ul>
+<li>Read <a class="ref-link ref-code-link" href="/skills/open-film-skills/files/story-and-directing/director-agent/screenplay-writing-core" data-ref-id="资料-171"><code>screenplay-writing-core.md</code></a> and the exact local sections routed for the task.</li>
+<li>Plain story: who wants what, why now, what they do, what it causes, how they change approach, what final choice occurs, and what it costs.</li>
+<li>Character behavior: knowledge, want, fear/protection, chosen action, obvious available alternative, reason for rejecting it, and resulting consequence.</li>
+<li>Scene action chain: immediate objective -&gt; action -&gt; resistance -&gt; adaptation/refusal -&gt; changed exit situation -&gt; next necessity.</li>
+<li>Dialogue behavior: purpose, surface line, protected subtext, listener effect, character-specific voice, interruption/evasion/silence when motivated.</li>
+<li>Anti-AI pass using the bundled writing core when needed.</li>
+<li>Exact script draft or replacement passage when requested.</li>
+</ul>
+<p>Verification layer, only after the creation layer exists:</p>
+<ul>
+<li>Single source of truth: facts, assumptions, world rules, character knowledge, relationship state, physical conditions.</li>
+<li>Story engine: concrete want, why now, active opposition, cost, current strategy, irreversible choice.</li>
+<li>Causal spine: prior condition -&gt; character action/refusal -&gt; result -&gt; state change -&gt; next necessity.</li>
+<li>Character state machines: goal, knowledge/belief, perceived threat/opportunity, power, tactic, tactic-shift trigger, boundary.</li>
+<li>Scene entrance and exit states.</li>
+<li>Dialogue response chains: stimulus -&gt; perceived meaning -&gt; objective -&gt; tactic -&gt; counter-tactic -&gt; state delta.</li>
+<li>Information/prop lifecycle: establish -&gt; change function or meaning -&gt; payoff that changes a choice or result.</li>
+<li>Rewrite targets.</li>
+</ul>
+<p>Use <a class="ref-link ref-code-link" href="/skills/open-film-skills/files/story-and-directing/director-agent/screenplay-state-engine" data-ref-id="资料-170"><code>screenplay-state-engine.md</code></a> for the verification layer only. Do not advance broken writing into visual design or a storyboard merely because all Writer Room fields are present, and do not call the story excellent because the verification fields pass.</p>
+<h3 id="4-producer-constraint-room">4. Producer Constraint Room</h3>
+<p>Purpose: stop the design from becoming unusable.</p>
+<p>Fields:</p>
+<ul>
+<li>Production constraints: AI-only / live-action / hybrid / budget / location / cast count.</li>
+<li>AI platform assumptions.</li>
+<li>Duration and shot-count range.</li>
+<li>Risk list: faces, hands, text, crowds, continuity, action density, lip sync.</li>
+<li>Required assets.</li>
+<li>Handoff format.</li>
+</ul>
+<h3 id="5-asset-bible">5. Asset Bible</h3>
+<p>Purpose: stabilize continuity before shot work.</p>
+<p>Fields:</p>
+<ul>
+<li>Character anchors: appearance, costume, state, arc pressure.</li>
+<li>Scene anchors: location, time, geography, light source, color rules.</li>
+<li>Prop anchors: shape, material, state, continuity risk.</li>
+<li>Motif anchors: recurring object/image/sound/color.</li>
+<li>Reference plan: what needs reference image, style frame, or user approval.</li>
+</ul>
+<p>Rule: no production storyboard without stable anchors unless marked <code>ASSUMED</code>.</p>
+<h3 id="6-scene-board">6. Scene Board</h3>
+<p>Purpose: turn the script into scene-level playable blocks.</p>
+<p>For each scene:</p>
+<ul>
+<li>Scene function.</li>
+<li>Direct cause from the previous scene.</li>
+<li>Entrance state: facts, knowledge, relationships, power, physical conditions.</li>
+<li>Objective/obstacle.</li>
+<li>Initial tactic and tactic-shift trigger.</li>
+<li>Turn and irreversible result.</li>
+<li>Exit state and direct trigger for the next scene.</li>
+<li>Power shift.</li>
+<li>Audience beat.</li>
+<li>Audience knowledge / character knowledge / withheld information.</li>
+<li>Visual strategy.</li>
+<li>Sound/time/edit strategy.</li>
+<li>Required assets.</li>
+<li>What must not be shown yet.</li>
+</ul>
+<p>Hard gate: a scene may end unresolved, but it may not end unchanged. The next scene must inherit its exit state.</p>
+<h3 id="7-shot-board-animatic">7. Shot Board / Animatic</h3>
+<p>Purpose: prepare a complete director package for shot production or visual preproduction.</p>
+<p>Shot descriptions, board images and playable animatics are distinct artifacts. Use text to check the planned sequence during storyboard work; create images or a timed animatic only when that medium is requested. A note about a possible animatic is not an executed test.</p>
+<p>For each shot candidate:</p>
+<ul>
+<li>Board ID.</li>
+<li>Source unit covered.</li>
+<li>Duration estimate.</li>
+<li>Image sentence.</li>
+<li>Character/action.</li>
+<li>Camera/shot size.</li>
+<li>Sound cue.</li>
+<li>Cut motive.</li>
+<li>Continuity in/out.</li>
+<li>Reference need.</li>
+<li>Animatic note: hold / cut / bridge / pause / accelerate.</li>
+</ul>
+<p>Storyboarder-inspired check:</p>
+<ul>
+<li>Can the boards play in order as an animatic?</li>
+<li>Is the emotional rhythm visible without prose explanation?</li>
+<li>Are any two adjacent boards redundant?</li>
+<li>Does any shot require a hidden cut inside one generated clip?</li>
+</ul>
+<h3 id="8-generation-handoff">8. Generation Handoff</h3>
+<p>Activate this room only when the user requests generation prompts or an authorized workflow reaches video generation. A storyboard-only request ends with the human-readable Shot Board. Prompt preparation is text work; tool submission needs the current request to authorize the corresponding media. Unselected creative candidates are excluded from the main production handoff.</p>
+<p>Purpose: make downstream production possible.</p>
+<p>Fields:</p>
+<ul>
+<li>Approved director design.</li>
+<li>Locked anchors.</li>
+<li>Shot board range.</li>
+<li>Model/platform assumptions.</li>
+<li>Start/end frame requirements.</li>
+<li>Reference image list.</li>
+<li>Negative constraints.</li>
+<li>Dialogue/lip-sync status.</li>
+<li>Complete local shot-production prompt and constraints.</li>
+</ul>
+<h3 id="9-post-production-handoff">9. Post-Production Handoff</h3>
+<p>Purpose: prevent the work from stopping at raw shots.</p>
+<p>Fields:</p>
+<ul>
+<li>Edit rhythm.</li>
+<li>Transitions.</li>
+<li>Sound/BGM direction.</li>
+<li>Color/LUT direction.</li>
+<li>Subtitle/dialogue treatment.</li>
+<li>Export aspect/duration.</li>
+<li>Review checklist.</li>
+</ul>
+<h2 id="default-output-workbench-package">Default Output: Workbench Package</h2>
+<p>When the user asks to create a director Agent workflow, project workflow, or reusable production plan, output:</p>
+<pre><code class="language-markdown"># 导演工作台：&lt;项目名&gt;
+
+## 0. 覆盖账本
+| 单元 | 状态 | 说明 |
+
+## 1. 项目卡
+...
+
+## 2. 导演室
+...
+
+## 3. 编剧室
+...
+
+## 4. 制片/约束室
+...
+
+## 5. 资产圣经
+...
+
+## 6. 场景与分镜板
+...
+
+## 7. Animatic 节奏检查
+...
+
+## 8. 生成与后期交接包
+...
+
+## 9. 未覆盖 / 待查证 / 下一步
+</code></pre>
+<h2 id="usability-rules">Usability Rules</h2>
+<ul>
+<li>When the user requests a workbench, plan, or production package, each active room must output fields the user can edit.</li>
+<li>Do not hide requested planning decisions in prose; make them visible as cards, tables, anchors, or constraints.</li>
+<li>Keep assumptions visible.</li>
+<li>If only one scene is being handled and project continuity matters, use a lightweight version of the relevant room; otherwise deliver the requested scene directly.</li>
+<li>If the user wants pure writing and not production, use Writer Room only. Add Director Room only when the user also asks for interpretation, staging, performance, sound, edit, or visual design.</li>
+<li>For pure screenplay requests, keep internal state ledgers out of the delivered reading copy unless the user asks to inspect them.</li>
+<li>If the user wants full分镜, complete only missing director decisions, preserve the selected plan and deliver the human-readable Shot Board through the available storyboard entrypoint or bundled compiler fallback. Do not attach a generation-prompt template or the full workbench unless requested.</li>
+</ul>
+<h2 id="anti-overbuild-rule">Anti-Overbuild Rule</h2>
+<p>Do not force the full workbench on tiny requests.</p>
+<ul>
+<li>One screenplay scene: Writer Room only; add project facts only when continuity depends on them.</li>
+<li>Rewrite one paragraph: Writer Room only unless the user explicitly asks for a director note.</li>
+<li>Full short film / short drama / sequence requested as pure writing: Writer Room + state audit + cold-read protocol. Use <code>INDEPENDENT COLD READ</code> only when an explicitly available and allowed fresh reader or isolated context satisfies the protocol; otherwise label it <code>SELF-AUDIT ONLY</code>.</li>
+<li>Full production design for a short film / short drama / sequence: cover the requested stages with the necessary rooms, inheriting completed decisions; show the full workbench only when requested.</li>
+<li>分镜 with unresolved director decisions: complete the missing director decisions, then hand off or use the bundled storyboard fallback. Generation handoff is a separate stage.</li>
+<li>Creative-shot ideas: concrete text candidates and their story function; no asset generation, platform setup or animatic requirement.</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

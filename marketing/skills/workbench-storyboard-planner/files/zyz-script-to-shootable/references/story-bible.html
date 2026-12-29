@@ -1,0 +1,773 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Story Bible 建立与维护手册 · 分镜规划｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/workbench-storyboard-planner/files/zyz-script-to-shootable/references/story-bible" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/workbench-storyboard-planner">← 返回「分镜规划」</a>
+    <a href="/skills/workbench-storyboard-planner#资料-17">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Story Bible 建立与维护手册</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-17" data-ref-lang="zh-CN" data-ref-title="Story Bible 建立与维护手册"><h2 id="目录">目录</h2>
+<ul>
+<li><a href="#1-目的与边界">1. 目的与边界</a></li>
+<li><a href="#2-建立顺序">2. 建立顺序</a></li>
+<li><a href="#3-通用字段与来源要求">3. 通用字段与来源要求</a></li>
+<li><a href="#4-人物档案">4. 人物档案</a></li>
+<li><a href="#5-关系与知情范围">5. 关系与知情范围</a></li>
+<li><a href="#6-地点与空间档案">6. 地点与空间档案</a></li>
+<li><a href="#7-道具档案">7. 道具档案</a></li>
+<li><a href="#8-时间线与世界规则">8. 时间线与世界规则</a></li>
+<li><a href="#9-视觉与声音锚点">9. 视觉与声音锚点</a></li>
+<li><a href="#10-固定事实与可变状态">10. 固定事实与可变状态</a></li>
+<li><a href="#11-场景状态快照">11. 场景状态快照</a></li>
+<li><a href="#12-更新冲突与版本管理">12. 更新、冲突与版本管理</a></li>
+<li><a href="#13-支持真人seedance-与混合制作">13. 支持真人、Seedance 与混合制作</a></li>
+<li><a href="#14-正反例">14. 正反例</a></li>
+<li><a href="#15-错误路由">15. 错误路由</a></li>
+<li><a href="#16-完成门禁">16. 完成门禁</a></li>
+</ul>
+<h2 id="1-目的与边界">1. 目的与边界</h2>
+<p>使用 Story Bible 维护跨 Scene、Shot、Task、Attempt 和 Clip 需要一致的叙事与视听事实。</p>
+<p>Story Bible 回答：</p>
+<ul>
+<li>这个人是谁。</li>
+<li>他与谁是什么关系。</li>
+<li>他知道什么、不知道什么。</li>
+<li>他在每个场景穿什么、处于什么状态。</li>
+<li>地点有哪些固定结构和出入口。</li>
+<li>道具属于谁、在哪里、如何变化。</li>
+<li>世界遵守哪些规则。</li>
+<li>哪些信息绝对不能被下游修改。</li>
+</ul>
+<p>Story Bible 不负责：</p>
+<ul>
+<li>决定景别和运镜。</li>
+<li>代替 Blocking Plan。</li>
+<li>代替 Continuity Ledger 的逐镜状态。</li>
+<li>代替 Fact Ledger 的来源证明。</li>
+<li>代替 Rights Manifest 的授权结论。</li>
+</ul>
+<p>保持以下边界：</p>
+<pre><code class="language-text">Fact Ledger：证明剧情事实是什么、来自哪里
+Story Bible：组织跨场景持续有效的创作事实
+Continuity Ledger：记录逐镜开始与结束状态
+Blocking Plan：记录人物和摄影机前的空间执行方案
+</code></pre>
+<h2 id="2-建立顺序">2. 建立顺序</h2>
+<p>按以下顺序建立：</p>
+<ol>
+<li>读取 Source Manifest 和 Fact Ledger。</li>
+<li>创建人物、地点和道具稳定 ID。</li>
+<li>区分固定属性与可变状态。</li>
+<li>建立人物关系和知情范围。</li>
+<li>建立地点结构和空间约束。</li>
+<li>建立道具归属和状态变化。</li>
+<li>建立剧情时间线和世界规则。</li>
+<li>提取视觉、声音和表演锚点。</li>
+<li>为每个 Scene 创建入场和离场状态快照。</li>
+<li>验证所有字段的来源或推断标记。</li>
+</ol>
+<p>不要先写丰富人物小传再找原文依据。</p>
+<h2 id="3-通用字段与来源要求">3. 通用字段与来源要求</h2>
+<p>为每类条目使用：</p>
+<pre><code class="language-yaml">entry_id:
+entry_type:
+canonical_name:
+aliases:
+status:
+source_refs:
+fact_ids:
+field_provenance:
+first_valid_scene:
+last_valid_scene:
+notes:
+</code></pre>
+<h3 id="3-1-字段级来源">3.1 字段级来源</h3>
+<p>为每个叙事或视觉字段标记：</p>
+<pre><code class="language-yaml">value:
+source_refs:
+fact_ids:
+transformation_type: verbatim | visualized | inferred | authorized_addition
+authorization_id:
+confidence:
+locked:
+</code></pre>
+<p>不得只给整个人物档案挂一个总来源。</p>
+<h3 id="3-2-未知值">3.2 未知值</h3>
+<p>使用：</p>
+<pre><code class="language-yaml">value: unknown
+confidence: 0
+</code></pre>
+<p>不要用“默认年轻漂亮”“典型办公室”“普通西装”等陈词替代未知值。</p>
+<h3 id="3-3-推断值">3.3 推断值</h3>
+<p>只在制作必须且不会改变剧情时建立推断值。记录：</p>
+<ul>
+<li>推断依据。</li>
+<li>受影响 Scene。</li>
+<li>可替换方案。</li>
+<li>是否需要用户确认。</li>
+</ul>
+<p>推断值不得设置 <code>locked: true</code>。</p>
+<h2 id="4-人物档案">4. 人物档案</h2>
+<h3 id="4-1-核心身份">4.1 核心身份</h3>
+<p>记录：</p>
+<pre><code class="language-yaml">character_id:
+name:
+aliases:
+role_in_story:
+age_range:
+gender_if_explicit:
+occupation:
+social_identity:
+relationship_ids:
+first_appearance_scene:
+last_appearance_scene:
+</code></pre>
+<p>只记录原文明确或用户授权的信息。不要根据职业、姓名或外貌推断年龄、性别、族群或阶层。</p>
+<h3 id="4-2-外观锚点">4.2 外观锚点</h3>
+<p>记录能够维持跨镜一致性的特征：</p>
+<pre><code class="language-yaml">appearance_anchor:
+  face:
+  hair:
+  body_build:
+  distinguishing_features:
+  accessories:
+  prohibited_changes:
+</code></pre>
+<p>优先记录具体可见特征，不写“高级感”“有故事的脸”。</p>
+<p>可执行：</p>
+<pre><code class="language-text">左眉尾有一条短疤；黑色齐肩直发；银色细框眼镜。
+</code></pre>
+<p>不可执行：</p>
+<pre><code class="language-text">长得很有宿命感。
+</code></pre>
+<h3 id="4-3-服装">4.3 服装</h3>
+<p>按 Scene 或连续剧情段记录：</p>
+<pre><code class="language-yaml">wardrobe_state_id:
+character_id:
+scene_ids:
+base_garments:
+colors:
+materials:
+footwear:
+accessories:
+damage_or_dirt:
+change_trigger_beat:
+reference_asset_ids:
+</code></pre>
+<p>不要只写“商务装”。写明可识别服装组合和变化节点。</p>
+<h3 id="4-4-说话方式">4.4 说话方式</h3>
+<p>记录：</p>
+<pre><code class="language-yaml">speech_style:
+  vocabulary_level:
+  sentence_length:
+  rhythm:
+  politeness:
+  recurring_phrases:
+  dialect_or_accent:
+  prohibited_patterns:
+</code></pre>
+<p>只把原文稳定表现出的特点写为固定风格。单句激动对白不等于人物长期说话习惯。</p>
+<h3 id="4-5-行为与表演">4.5 行为与表演</h3>
+<p>区分：</p>
+<pre><code class="language-yaml">fixed_behavioral_traits:
+scene_specific_performance_state:
+</code></pre>
+<p>把“习惯先整理袖口再发言”记录为固定行为锚点，前提是原文反复支持。</p>
+<p>把“此刻呼吸急促”记录为场景状态，不要升级为固定性格。</p>
+<h3 id="4-6-人物目标">4.6 人物目标</h3>
+<p>按剧情区段记录：</p>
+<pre><code class="language-yaml">goal_state_id:
+character_id:
+valid_from_beat:
+valid_until_beat:
+goal:
+obstacle:
+known_plan:
+hidden_plan:
+result:
+</code></pre>
+<p>人物目标会变化，不要把全剧目标写成永远有效。</p>
+<h2 id="5-关系与知情范围">5. 关系与知情范围</h2>
+<h3 id="5-1-关系档案">5.1 关系档案</h3>
+<p>为每对关键人物记录：</p>
+<pre><code class="language-yaml">relationship_id:
+character_a:
+character_b:
+relationship_type:
+public_status:
+private_status:
+power_balance:
+valid_from_beat:
+valid_until_beat:
+change_beat_ids:
+source_refs:
+</code></pre>
+<p>关系必须有方向时，分别记录双方认知。例如一方认为是盟友，另一方实际在利用他。</p>
+<h3 id="5-2-知情范围">5.2 知情范围</h3>
+<p>为关键秘密建立：</p>
+<pre><code class="language-yaml">knowledge_item_id:
+fact_id:
+known_by:
+unknown_to:
+suspected_by:
+learned_at_beat:
+revealed_by:
+public_from_beat:
+</code></pre>
+<p>在写 Beat 和 Shot 时检查人物是否提前使用尚未知的信息。</p>
+<h3 id="5-3-秘密与谎言">5.3 秘密与谎言</h3>
+<p>区分：</p>
+<ul>
+<li>客观事实。</li>
+<li>人物知道的事实。</li>
+<li>人物相信但错误的内容。</li>
+<li>人物说出的谎言。</li>
+<li>观众知道但人物不知道的信息。</li>
+</ul>
+<p>不要把谎言覆盖为 Story Bible 的客观事实。</p>
+<h3 id="5-4-权力关系">5.4 权力关系</h3>
+<p>记录可改变场面调度和反应的权力状态：</p>
+<pre><code class="language-yaml">power_state_id:
+scene_id:
+dominant_character_id:
+subordinate_character_ids:
+evidence:
+change_beat_id:
+</code></pre>
+<p>只记录剧情支持的状态，不用“气场更强”替代证据。</p>
+<h2 id="6-地点与空间档案">6. 地点与空间档案</h2>
+<h3 id="6-1-地点身份">6.1 地点身份</h3>
+<p>记录：</p>
+<pre><code class="language-yaml">location_id:
+canonical_name:
+aliases:
+interior_exterior:
+parent_location_id:
+story_function:
+scene_ids:
+</code></pre>
+<p>同一办公室在不同 Scene 复用同一 <code>location_id</code>，但创建不同场景状态。</p>
+<h3 id="6-2-固定结构">6.2 固定结构</h3>
+<p>记录：</p>
+<pre><code class="language-yaml">layout:
+  coordinate_system:
+  dimensions_if_known:
+  entrances_and_exits:
+  windows:
+  fixed_furniture:
+  fixed_objects:
+  level_changes:
+  reflective_surfaces:
+  practical_lights:
+</code></pre>
+<p>只有来源或已批准设计支持时才填写具体尺寸和位置。</p>
+<h3 id="6-3-方向和轴线基础">6.3 方向和轴线基础</h3>
+<p>记录空间中的稳定参照：</p>
+<pre><code class="language-yaml">screen_direction_defaults:
+primary_action_axis:
+alternative_axis:
+eyeline_landmarks:
+</code></pre>
+<p>不要在 Story Bible 冻结每个 Shot 的轴线侧；把逐场执行交给 Blocking Plan。</p>
+<h3 id="6-4-光线与时间">6.4 光线与时间</h3>
+<p>记录：</p>
+<pre><code class="language-yaml">lighting_baseline:
+  time_of_day:
+  source_direction:
+  color_character:
+  practical_sources:
+  weather_effect:
+</code></pre>
+<p>区分“地点常态”和“本 Scene 临时状态”。停电应记录为 Scene 状态，不要覆盖地点常态。</p>
+<h3 id="6-5-环境声音">6.5 环境声音</h3>
+<p>记录：</p>
+<pre><code class="language-yaml">ambient_sound_baseline:
+  room_tone:
+  exterior_sources:
+  repeating_events:
+  prohibited_sounds:
+</code></pre>
+<p>例如会议室持续听见中央空调低频声；不要只写“压迫的环境音”。</p>
+<h3 id="6-6-竖屏与安全区需求">6.6 竖屏与安全区需求</h3>
+<p>记录地点在竖屏构图中的风险：</p>
+<ul>
+<li>多人横向排布是否过宽。</li>
+<li>关键门口是否位于 UI 遮挡侧。</li>
+<li>重要道具是否容易落入字幕区。</li>
+<li>前中后景是否可形成纵深。</li>
+</ul>
+<p>不要把平台安全区数值写死在地点档案中；引用 Platform Profile。</p>
+<h2 id="7-道具档案">7. 道具档案</h2>
+<h3 id="7-1-基础字段">7.1 基础字段</h3>
+<p>记录：</p>
+<pre><code class="language-yaml">prop_id:
+canonical_name:
+aliases:
+appearance:
+owner_id:
+custodian_id:
+first_appearance_scene:
+story_function:
+reference_asset_ids:
+</code></pre>
+<h3 id="7-2-状态变化">7.2 状态变化</h3>
+<p>记录：</p>
+<pre><code class="language-yaml">prop_state_id:
+prop_id:
+valid_from_beat:
+valid_until_beat:
+location_id:
+holder_character_id:
+handedness:
+orientation:
+open_closed_state:
+contents:
+damage:
+visibility:
+change_trigger_beat:
+</code></pre>
+<p>为杯中液体、门、手机屏幕、文件封条、武器保险等易跳变状态建立明确字段。</p>
+<h3 id="7-3-信息道具">7.3 信息道具</h3>
+<p>对合同、录音笔、手机、照片、印章等记录：</p>
+<pre><code class="language-yaml">information_payload:
+who_can_read_or_hear:
+first_revealed_beat:
+verification_status:
+</code></pre>
+<p>不要根据道具类型编造其中内容。</p>
+<h3 id="7-4-手部连续性">7.4 手部连续性</h3>
+<p>记录道具进入和离开人物手中的 Beat。逐镜持有手由 Continuity Ledger 维护，但 Story Bible 应保存关键归属和交接节点。</p>
+<h2 id="8-时间线与世界规则">8. 时间线与世界规则</h2>
+<h3 id="8-1-剧情时间线">8.1 剧情时间线</h3>
+<p>记录：</p>
+<pre><code class="language-yaml">timeline_event_id:
+story_time:
+scene_ids:
+beat_ids:
+event:
+causal_predecessors:
+duration_if_known:
+certainty:
+</code></pre>
+<p>区分成片呈现顺序和故事真实顺序。</p>
+<h3 id="8-2-回忆-梦境与想象">8.2 回忆、梦境与想象</h3>
+<p>记录：</p>
+<pre><code class="language-yaml">reality_layer_id:
+type: present | flashback | dream | imagination | screen_content | surveillance
+entry_beat:
+exit_beat:
+visual_rules:
+audio_rules:
+</code></pre>
+<p>不要把回忆内容当作当前时间状态。</p>
+<h3 id="8-3-世界规则">8.3 世界规则</h3>
+<p>奇幻、科幻、古装或特殊现实题材记录：</p>
+<pre><code class="language-yaml">world_rule_id:
+rule:
+scope:
+exceptions:
+first_demonstrated_beat:
+violation_consequence:
+locked:
+</code></pre>
+<p>只记录剧情需要且有依据的规则。不要为了补设定制造无关百科。</p>
+<h3 id="8-4-规则一致性">8.4 规则一致性</h3>
+<p>检查：</p>
+<ul>
+<li>能力是否在首次建立前被使用。</li>
+<li>规则是否为某个角色突然失效。</li>
+<li>代价是否被后续忽略。</li>
+<li>时间旅行、预知或身份变换是否有状态记录。</li>
+</ul>
+<p>发现冲突时不要自行创造新规则解释。</p>
+<h2 id="9-视觉与声音锚点">9. 视觉与声音锚点</h2>
+<h3 id="9-1-角色参考">9.1 角色参考</h3>
+<p>为 Seedance 或混合制作记录：</p>
+<pre><code class="language-yaml">reference_asset_ids:
+reference_purpose:
+approved_traits:
+traits_to_ignore:
+rights_status:
+</code></pre>
+<p>不要把未经确认的参考图细节写入剧情事实。</p>
+<h3 id="9-2-场景参考">9.2 场景参考</h3>
+<p>区分：</p>
+<ul>
+<li>空间布局参考。</li>
+<li>材质和色彩参考。</li>
+<li>灯光参考。</li>
+<li>构图参考。</li>
+<li>不应继承的内容。</li>
+</ul>
+<h3 id="9-3-道具参考">9.3 道具参考</h3>
+<p>记录尺寸、颜色、标记、开合方式和使用方向。关键证据道具优先使用稳定参考。</p>
+<h3 id="9-4-声音锚点">9.4 声音锚点</h3>
+<p>记录：</p>
+<ul>
+<li>人物音色参考。</li>
+<li>语言和口音。</li>
+<li>地点底噪。</li>
+<li>重复声音线索。</li>
+<li>不能改变的声音身份。</li>
+</ul>
+<p>不得把未经授权的真实人物声音作为默认参考。</p>
+<h2 id="10-固定事实与可变状态">10. 固定事实与可变状态</h2>
+<h3 id="10-1-固定事实">10.1 固定事实</h3>
+<p>通常包括：</p>
+<ul>
+<li>人物身份。</li>
+<li>核心关系。</li>
+<li>已确认外貌锚点。</li>
+<li>地点固定结构。</li>
+<li>道具基本身份。</li>
+<li>世界规则。</li>
+<li>关键历史事件。</li>
+</ul>
+<p>只有 Fact Ledger 支持时才锁定。</p>
+<h3 id="10-2-可变状态">10.2 可变状态</h3>
+<p>通常包括：</p>
+<ul>
+<li>服装。</li>
+<li>伤势和污渍。</li>
+<li>情绪和表演强度。</li>
+<li>人物位置。</li>
+<li>道具持有人和位置。</li>
+<li>门窗、灯光和屏幕状态。</li>
+<li>知情范围。</li>
+<li>权力关系。</li>
+</ul>
+<p>为可变状态记录有效区间和变化 Beat。</p>
+<h3 id="10-3-状态转换">10.3 状态转换</h3>
+<p>每次转换记录：</p>
+<pre><code class="language-yaml">state_transition_id:
+entity_id:
+field:
+from_value:
+to_value:
+trigger_beat_id:
+effective_scene_id:
+source_refs:
+</code></pre>
+<p>没有触发 Beat 的状态变化必须标记为连续性风险。</p>
+<h2 id="11-场景状态快照">11. 场景状态快照</h2>
+<p>为每个 Scene 建立：</p>
+<pre><code class="language-yaml">scene_state_id:
+scene_id:
+entry:
+  character_states:
+  wardrobe_states:
+  prop_states:
+  location_state:
+  knowledge_states:
+  world_rule_states:
+exit:
+  character_states:
+  wardrobe_states:
+  prop_states:
+  location_state:
+  knowledge_states:
+  world_rule_states:
+</code></pre>
+<p>验证：</p>
+<ul>
+<li>Scene 入口能承接上一个相关 Scene 的出口。</li>
+<li>时间跳跃有明确说明。</li>
+<li>服装和伤势变化有发生空间。</li>
+<li>道具没有瞬移。</li>
+<li>人物没有提前知道信息。</li>
+</ul>
+<p>Story Bible 维护 Scene 级快照；逐 Shot 状态由 Continuity Ledger 细化。</p>
+<h2 id="12-更新-冲突与版本管理">12. 更新、冲突与版本管理</h2>
+<h3 id="12-1-更新触发">12.1 更新触发</h3>
+<p>在以下情况更新 Story Bible：</p>
+<ul>
+<li>用户批准剧本修订。</li>
+<li>Fact Ledger 新增或废弃事实。</li>
+<li>Scene 或 Beat 边界改变。</li>
+<li>关键视觉设计获批准。</li>
+<li>参考素材发生替换。</li>
+<li>实拍或生成结果暴露新的连续性约束。</li>
+</ul>
+<h3 id="12-2-更新流程">12.2 更新流程</h3>
+<ol>
+<li>保存旧版本。</li>
+<li>更新来源和事实引用。</li>
+<li>生成字段级差异。</li>
+<li>标记受影响的 Scene、Beat、Shot、Task、Asset 和 Clip。</li>
+<li>重新运行相关校验。</li>
+<li>不自动覆盖已锁定事实。</li>
+</ol>
+<h3 id="12-3-冲突优先级">12.3 冲突优先级</h3>
+<p>按以下顺序处理：</p>
+<pre><code class="language-text">用户锁定事实
+→ 已批准剧本修订
+→ 原稿明确事实
+→ Story Bible 已批准设计
+→ 制作推断
+→ 模型输出
+</code></pre>
+<p>模型输出永远不能反向覆盖剧本事实。</p>
+<h3 id="12-4-视觉参考冲突">12.4 视觉参考冲突</h3>
+<p>当参考图与原文冲突时：</p>
+<ul>
+<li>保留原文事实。</li>
+<li>标记参考图不合格或限制继承字段。</li>
+<li>不因模型更容易生成而改变人物身份或关键道具。</li>
+</ul>
+<h3 id="12-5-并行场景合并">12.5 并行场景合并</h3>
+<p>并行处理多个 Scene 后：</p>
+<ol>
+<li>按稳定 ID 合并。</li>
+<li>检查同名人物是否误建多个 ID。</li>
+<li>检查同一地点是否误拆。</li>
+<li>检查服装、道具和知情范围状态。</li>
+<li>检查世界规则是否冲突。</li>
+<li>由统一事实台账裁决，不使用后写覆盖前写。</li>
+</ol>
+<h2 id="13-支持真人-seedance-与混合制作">13. 支持真人、Seedance 与混合制作</h2>
+<h3 id="13-1-真人制作">13.1 真人制作</h3>
+<p>补充：</p>
+<ul>
+<li>选角限制。</li>
+<li>服装可执行性。</li>
+<li>化妆和伤势连续性。</li>
+<li>道具备份。</li>
+<li>场地固定结构。</li>
+<li>表演和口音要求。</li>
+</ul>
+<p>不要在 Story Bible 记录具体 Take 结果；把它放入 Take 和 Continuity 记录。</p>
+<h3 id="13-2-seedance">13.2 Seedance</h3>
+<p>补充：</p>
+<ul>
+<li>人物参考素材 ID。</li>
+<li>不可变化的外观锚点。</li>
+<li>场景参考 ID。</li>
+<li>道具参考 ID。</li>
+<li>容易漂移的特征。</li>
+<li>多人物身份区分。</li>
+<li>首帧和尾帧需保持的状态。</li>
+</ul>
+<p>只记录跨任务稳定信息，不把每个 Task 的提示词复制到 Story Bible。</p>
+<h3 id="13-3-混合制作">13.3 混合制作</h3>
+<p>补充：</p>
+<ul>
+<li>真人与生成角色的比例和尺度。</li>
+<li>光向和色温。</li>
+<li>镜头视场和景深基准。</li>
+<li>服装边缘和头发遮罩风险。</li>
+<li>Clean Plate 和跟踪参考。</li>
+<li>真实声音与生成声音的身份一致性。</li>
+</ul>
+<h2 id="14-正反例">14. 正反例</h2>
+<h3 id="14-1-人物锚点">14.1 人物锚点</h3>
+<p>正确：</p>
+<pre><code class="language-text">CHAR-01：黑色齐肩直发，左眉尾短疤，银色细框眼镜；SCN-01至SCN-04穿深灰西装。
+</code></pre>
+<p>错误：</p>
+<pre><code class="language-text">CHAR-01：冷艳、强势、很有高级感。
+</code></pre>
+<p>后者不能维持视觉一致性。</p>
+<h3 id="14-2-固定与可变状态">14.2 固定与可变状态</h3>
+<p>正确：</p>
+<pre><code class="language-text">固定：右手无名指戴银色戒指。
+可变：BEAT-18后摘下戒指并放入口袋。
+</code></pre>
+<p>错误：</p>
+<pre><code class="language-text">有时戴戒指，有时不戴，看画面需要。
+</code></pre>
+<h3 id="14-3-声明与事实">14.3 声明与事实</h3>
+<p>原文中反派说女主偷了文件。</p>
+<p>正确：</p>
+<ul>
+<li>Story Bible 记录“反派作出指控”。</li>
+<li>文件真实去向保持未知或引用客观事实。</li>
+</ul>
+<p>错误：</p>
+<ul>
+<li>直接把“女主是小偷”写入人物身份。</li>
+</ul>
+<h3 id="14-4-地点">14.4 地点</h3>
+<p>正确：</p>
+<pre><code class="language-text">会议室固定结构：长桌一张；主门位于长桌短边；落地窗在主门对面。
+</code></pre>
+<p>前提是来源或批准设计明确。</p>
+<p>错误：</p>
+<pre><code class="language-text">会议室充满资本压迫感。
+</code></pre>
+<h3 id="14-5-道具">14.5 道具</h3>
+<p>正确：</p>
+<pre><code class="language-text">录音笔首次由女主右手拿出；BEAT-06后位于桌面中央；经理未触碰。
+</code></pre>
+<p>错误：</p>
+<pre><code class="language-text">录音笔象征女主终于夺回命运。
+</code></pre>
+<p>象征解释不能代替状态记录。</p>
+<h3 id="14-6-模型输出反写">14.6 模型输出反写</h3>
+<p>Seedance 生成结果让人物外套变成红色。</p>
+<p>正确：</p>
+<ul>
+<li>将 Asset 标记为服装漂移。</li>
+<li>保留 Story Bible 中深灰外套。</li>
+</ul>
+<p>错误：</p>
+<ul>
+<li>为适配生成结果把后续所有镜头改成红色外套。</li>
+</ul>
+<h2 id="15-错误路由">15. 错误路由</h2>
+<table>
+<thead>
+<tr>
+<th>错误</th>
+<th>严重级别</th>
+<th>返回阶段</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Story Bible 字段无来源</td>
+<td>error</td>
+<td>Fact/来源</td>
+<td>补来源、改为推断或删除</td>
+</tr>
+<tr>
+<td>推断字段被锁定</td>
+<td>blocker</td>
+<td>Story Bible</td>
+<td>取消锁定并标记推断</td>
+</tr>
+<tr>
+<td>人物身份冲突</td>
+<td>blocker</td>
+<td>Fact Ledger</td>
+<td>裁决主事实，废弃下游冲突</td>
+</tr>
+<tr>
+<td>别名误合并人物</td>
+<td>error</td>
+<td>实体解析</td>
+<td>拆分人物并重连引用</td>
+</tr>
+<tr>
+<td>人物提前知道秘密</td>
+<td>blocker</td>
+<td>知情范围</td>
+<td>修复 learned_at Beat 或下游剧情</td>
+</tr>
+<tr>
+<td>服装无触发变化</td>
+<td>error</td>
+<td>状态转换</td>
+<td>补合法变化节点或恢复原状态</td>
+</tr>
+<tr>
+<td>道具瞬移</td>
+<td>blocker</td>
+<td>道具状态</td>
+<td>补交接 Beat 或修复连续性</td>
+</tr>
+<tr>
+<td>地点结构自相矛盾</td>
+<td>error</td>
+<td>地点设计</td>
+<td>统一布局并重做 Blocking</td>
+</tr>
+<tr>
+<td>世界规则被无解释破坏</td>
+<td>blocker</td>
+<td>事实/剧情</td>
+<td>恢复规则或取得剧情修改授权</td>
+</tr>
+<tr>
+<td>模型输出覆盖原稿</td>
+<td>blocker</td>
+<td>资产审核</td>
+<td>淘汰或修复 Asset</td>
+</tr>
+<tr>
+<td>参考素材权利未知</td>
+<td>blocker</td>
+<td>Rights Manifest</td>
+<td>禁止绑定正式 Task</td>
+</tr>
+<tr>
+<td>Story Bible 与 Continuity 不一致</td>
+<td>blocker</td>
+<td>状态同步</td>
+<td>根据有效上游事实重建下游状态</td>
+</tr>
+<tr>
+<td>场景状态缺失</td>
+<td>error</td>
+<td>Scene 快照</td>
+<td>补 entry/exit 或标记未知</td>
+</tr>
+<tr>
+<td>使用抽象词代替锚点</td>
+<td>warning</td>
+<td>视觉档案</td>
+<td>改成可见、可听和可识别特征</td>
+</tr>
+</tbody></table>
+<h2 id="16-完成门禁">16. 完成门禁</h2>
+<p>只有满足以下条件才允许冻结 Story Bible：</p>
+<ul>
+<li>每个主要人物有稳定 ID、别名和来源。</li>
+<li>人物身份、关系和知情范围已分开。</li>
+<li>固定外观锚点可被画面识别。</li>
+<li>服装按 Scene 或剧情区段记录。</li>
+<li>每个主要地点有稳定 ID 和必要空间结构。</li>
+<li>每个关键道具有归属、位置和状态变化。</li>
+<li>剧情时间线与呈现顺序已区分。</li>
+<li>世界规则有适用范围和例外。</li>
+<li>固定事实与可变状态已分开。</li>
+<li>每个关键状态变化有触发 Beat。</li>
+<li>每个 Scene 有入口和出口状态快照。</li>
+<li>所有推断、未知和授权新增已明确标记。</li>
+<li>参考素材不会反向覆盖原稿事实。</li>
+<li>Story Bible 与 Fact Ledger 不冲突。</li>
+<li>下游能够用稳定 ID 引用人物、地点、道具和状态。</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>D 原始数据合同 · Open Film 22 项影视技能｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/open-film-skills/files/production-and-research/d-official-market-analysis/data-contract" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/open-film-skills">← 返回「Open Film 22 项影视技能」</a>
+    <a href="/skills/open-film-skills#资料-128">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>D 原始数据合同</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-128" data-ref-lang="zh-CN" data-ref-title="D 原始数据合同"><h2 id="必填字段">必填字段</h2>
+<pre><code class="language-text">source_name
+source_type
+publisher
+source_url
+published_at
+retrieved_at
+data_period_start
+data_period_end
+region
+platform
+content_type
+metric_name
+metric_value
+metric_unit
+statistical_scope
+methodology
+sample_size
+evidence_level
+raw_excerpt
+limitations
+</code></pre>
+<p>日期使用 <code>YYYY-MM-DD</code>。<code>evidence_level</code> 仅允许 S/A/B/C/D。<code>source_url</code> 必须是原始页面或原始文件链接。未知值保持为空，不用 0 代替。</p>
+<h2 id="推荐扩展字段">推荐扩展字段</h2>
+<pre><code class="language-text">title_name
+genre
+plot_engine
+relationship_tag
+emotion_value
+narrative_structure
+fact_type
+access_status
+metric_definition
+is_head_sample
+is_low_performance_sample
+calculation_id
+notes
+</code></pre>
+<h2 id="不可直接合并的指标">不可直接合并的指标</h2>
+<ul>
+<li>播放次数、有效播放、观看人数。</li>
+<li>平台热度值、播放量、搜索指数。</li>
+<li>点赞率、评论率、转发率、收藏率。</li>
+<li>充值金额、分账收入、票房、广告转化。</li>
+<li>不同平台内部定义的完播率、留存率和热度值。</li>
+</ul>
+<p>跨平台展示时按“同名同定义同周期同单位”比较；否则分栏或标准化为平台内排名/分位，并说明转换方法。任何标准化值都属于分析计算，不是官方原始指标。</p>
+<h2 id="缺失与冲突">缺失与冲突</h2>
+<p>日期、统计范围、指标定义、单位或口径缺失时，不进入排名计算。保留原记录并在 <code>limitations</code> 标注缺口。来源冲突时保留多行，不覆盖、不平均。</p>
+</article>
+</main>
+</body>
+</html>

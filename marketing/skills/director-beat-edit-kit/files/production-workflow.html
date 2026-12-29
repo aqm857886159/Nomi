@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Production Workflow · 导演节拍与剪辑模板包｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/director-beat-edit-kit/files/production-workflow" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/director-beat-edit-kit">← 返回「导演节拍与剪辑模板包」</a>
+    <a href="/skills/director-beat-edit-kit#资料-11">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Production Workflow</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-11" data-ref-lang="en" data-ref-title="Production Workflow"><p>Load this file when the user is about to start generating, asks how many shots or retries a project will take, asks what order to build things in, or needs a package to hand to an editor, a client, or their future self. This file owns the operating loop and the economics; craft decisions live in the other references.</p>
+<h2 id="the-loop">The loop</h2>
+<p>Eight gates. A gate is a question with a yes/no answer and a named place to go back to when the answer is no. Nothing advances on &quot;it&#39;s probably fine&quot;.</p>
+<p>Gate numbers below are execution-loop numbers, not the 13-step pipeline. The &quot;Pipeline&quot; column maps each gate onto the pipeline steps it consumes, so &quot;go back to gate 1&quot; and &quot;go back to pipeline step 6&quot; stay distinguishable in a review note.</p>
+<table>
+<thead>
+<tr>
+<th>Gate</th>
+<th>Step</th>
+<th>Pipeline</th>
+<th>Input</th>
+<th>Gate question</th>
+<th>Passes when</th>
+<th>On fail, return to</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>Plan</td>
+<td>1–7</td>
+<td>Script, beats, style lens</td>
+<td>Does every shot have a story function, a size, a duration, and a continuity anchor?</td>
+<td>The shot plan has no row whose function is &quot;it looks good&quot;</td>
+<td>Whichever of pipeline steps 2–7 is thin; see <a class="ref-link" href="/skills/director-beat-edit-kit/files/assets/shot-plan-template" data-ref-id="资料-41">../assets/shot-plan-template.md</a></td>
+</tr>
+<tr>
+<td>2</td>
+<td>Keyframe</td>
+<td>8</td>
+<td>Shot plan, character and location locks</td>
+<td>Does a still exist at final aspect ratio for every shot that needs one?</td>
+<td>Every non-trivial shot has a <code>kf-first</code>, and first/last pairs exist where the action has a defined endpoint</td>
+<td>Gate 1 if the shot itself is wrong; <a class="ref-link" href="/skills/director-beat-edit-kit/files/image-model-adapters" data-ref-id="资料-8">image-model-adapters.md</a> if the still is wrong</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Approve keyframe</td>
+<td>8</td>
+<td>Candidate stills</td>
+<td>Is this frame correct on all fifteen continuity axes, and would it survive as a printed storyboard panel?</td>
+<td>A named human says yes and the version is logged</td>
+<td>Gate 2. Never gate 4</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Generate video</td>
+<td>9–10</td>
+<td>Approved keyframe, motion prompt</td>
+<td>Did the clip come back with one primary action, one camera behaviour, and a clean endpoint?</td>
+<td>The last frame is usable as the next shot&#39;s reference</td>
+<td>Gate 3 if the frame was the problem; <a class="ref-link" href="/skills/director-beat-edit-kit/files/ai-video-tool-adapters" data-ref-id="资料-1">ai-video-tool-adapters.md</a> if the prompt was</td>
+</tr>
+<tr>
+<td>5</td>
+<td>QC</td>
+<td>13</td>
+<td>Returned clips</td>
+<td>Does it pass <a class="ref-link" href="/skills/director-beat-edit-kit/files/assets/qc-checklist" data-ref-id="资料-40">../assets/qc-checklist.md</a> and the continuity axes?</td>
+<td>No axis drifted; no physics tell in the first or last 0.5 s</td>
+<td>Gate 4 with exactly one changed variable; <a class="ref-link" href="/skills/director-beat-edit-kit/files/failure-modes" data-ref-id="资料-6">failure-modes.md</a> for diagnosis</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Assemble</td>
+<td>11–12</td>
+<td>Approved clips, the sound plan written back at gate 1</td>
+<td>Do the cuts work at the planned rhythm, in order, over a sound bed, with no placeholder?</td>
+<td>The cut plays end to end with no gaps, no silent stretch waiting for audio, and no temp shot standing in for an unproven one</td>
+<td>Gate 1 if a shot is missing from the plan; see <a class="ref-link" href="/skills/director-beat-edit-kit/files/editing-and-assembly" data-ref-id="资料-5">editing-and-assembly.md</a> and <a class="ref-link" href="/skills/director-beat-edit-kit/files/sound-and-dialogue" data-ref-id="资料-13">sound-and-dialogue.md</a></td>
+</tr>
+<tr>
+<td>7</td>
+<td>Review</td>
+<td>12–13</td>
+<td>Assembled cut, sound bed</td>
+<td>Does the scene do the job the beat sheet said it would?</td>
+<td>Someone who has not seen the plan can state the dramatic question after one viewing</td>
+<td>Gate 1. A cut cannot be fixed at gate 6 if the plan was wrong</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Deliver</td>
+<td>—</td>
+<td>Approved cut plus source</td>
+<td>Can a stranger rebuild this without asking you a question?</td>
+<td>The handoff package below is complete</td>
+<td>Whichever artefact is missing</td>
+</tr>
+</tbody></table>
+<p>Sound is the step most often discovered late. Pipeline step 11 is written at gate 1 alongside the shot plan and executed at gate 6, not invented after picture lock — by then the cut has been trimmed to a rhythm that leaves no room for it, and every fix costs a re-trim.</p>
+<h2 id="the-hard-gate">The hard gate</h2>
+<p>Never spend a video generation on an unapproved keyframe（关键帧）. It is the rule this file exists to enforce, and it has exactly two carve-outs, listed below.</p>
+<p>The cost logic: in image-to-video, the still already carries identity, wardrobe, framing, lens feel, light direction, palette, and set dressing. Motion adds failure surface, it does not repair anything. So a clip generated from an 80%-correct frame is at best 80% correct and usually worse, because the model interpolates the wrong parts too. Meanwhile a still typically returns far faster than a clip and at a much lower credit cost — as of writing that gap is roughly an order of magnitude on the platforms this skill targets, but treat the direction as stable and the number as something to re-check against your platform&#39;s current pricing. The still is the cheapest place in the pipeline to be wrong. Fail there on purpose.</p>
+<p>The practical form: no video generation without an approved, named, versioned keyframe file recorded in the approval log.</p>
+<p>Two carve-outs are licensed, and they are licensed because the thing the gate protects — identity — is not at stake in either.</p>
+<ol>
+<li><strong>A labelled text-to-video feasibility probe.</strong> You have written the word <em>probe</em> on it and budgeted it as throwaway. It answers &quot;is this motion achievable at all&quot;, and nothing it returns is delivered. The moment you find yourself trying to keep one, it was not a probe and it goes through the gate.</li>
+<li><strong>A shot with no legible face in it</strong> — an environment plate, a faceless insert, a detail, a texture, a hand at a size where the hand is the subject and no identity is readable. Text-to-video is a legitimate production route for these, not just a probe: there is no face to drift, so the cheapest place to be wrong is the returned clip itself. They still have to match their neighbours, so judge them against the continuity axes on return — geography, light direction, palette and lens feel all drift in a plate exactly as readily as in a close-up.</li>
+</ol>
+<p>Anything with a face in frame goes through an approved keyframe, whatever the shot size and however short the clip. &quot;It is only two seconds&quot; and &quot;it is only a wide&quot; are the two sentences that precede most identity failures.</p>
+<p>Corollary: when a clip fails on identity, wardrobe, framing, or light, do not rewrite the motion prompt. Go back to the frame. The concrete shape of that mistake:</p>
+<pre><code class="language-text">WRONG  kf v02 has the key on the wrong side. Six motion prompts follow, each adding
+       another clause about the lamp. Six clips, six wrong lights, one wasted afternoon.
+RIGHT  kf v02 rejected at gate 3 on axis 7. kf v03 regenerated with &quot;key from camera-left&quot;
+       in the still prompt. One clip from v03. The lamp was never a motion problem.
+</code></pre>
+<h2 id="shot-difficulty-rubric">Shot difficulty rubric</h2>
+<p>Score each dimension 0–3 before you generate anything. Sum is 0–18. Quote a score in the table&#39;s own order — Action / People / Camera / Duration / Interaction / Continuity — so that <code>2/2/0/1/2/3 = 10, Amber</code> means the same thing in a shot plan, in a review note, and here.</p>
+<table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>0</th>
+<th>1</th>
+<th>2</th>
+<th>3</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Action complexity</td>
+<td>Ambient only (breathing, cloth, smoke)</td>
+<td>One simple whole-body action (turn, sit, step in)</td>
+<td>Two chained actions, or one fine-motor action</td>
+<td>Precise action with a required outcome (catch, pour, unlock, strike)</td>
+</tr>
+<tr>
+<td>People in frame</td>
+<td>0</td>
+<td>1</td>
+<td>2</td>
+<td>3 or more</td>
+</tr>
+<tr>
+<td>Camera movement</td>
+<td>Locked</td>
+<td>One slow move (push-in, pan, tilt)</td>
+<td>One fast or compound move (orbit, crane, handheld follow)</td>
+<td>Move plus reframe, or a move that must match across a cut</td>
+</tr>
+<tr>
+<td>Duration</td>
+<td>3 s or less</td>
+<td>4–5 s</td>
+<td>6–8 s</td>
+<td>Over 8 s</td>
+</tr>
+<tr>
+<td>Physical interaction</td>
+<td>None</td>
+<td>Subject touches static set</td>
+<td>Subject manipulates a prop</td>
+<td>Two subjects contact, a prop passes between them, or a prop passes between a subject and a fixed feature — fed under a door, posted into a slot, pushed through a grille, dropped into a gap</td>
+</tr>
+<tr>
+<td>Continuity dependency</td>
+<td>Standalone</td>
+<td>Must match one prior shot</td>
+<td>Must match prior and following</td>
+<td>Must match a locked face plus a progressive state (wet, dirt, injury)</td>
+</tr>
+</tbody></table>
+<p>Three scoring conventions, because all three get argued about. <em>People in frame</em> counts bodies present in frame including partial ones, so a two-hand insert scores 2, not 1 — the model still has to render two people&#39;s anatomy. <em>Duration</em> is scored at the length you intend to keep after trimming, not the length you request from the tool. <em>Physical interaction</em> is scored on the contact geometry the model has to resolve, not on how many people are involved: a single pair of hands feeding an envelope under a door is a 3, because the model must land a moving object against a fixed surface at a specific place and produce a specific outcome, and that is the same problem a handoff sets it. This is the most common way a hard shot gets under-scored.</p>
+<p>Override: any shot scoring 3 on Physical interaction plus 3 on any other dimension is Red regardless of total. Contact plus anything is where models fail hardest. Contact with a fixed feature counts — the override does not require two people.</p>
+<table>
+<thead>
+<tr>
+<th>Band</th>
+<th>Score</th>
+<th>Strategy</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Green</td>
+<td>0–5</td>
+<td>Generate directly. One keyframe, batch 4 parallel takes, pick a winner. Do not over-plan these; they are where you buy back time</td>
+</tr>
+<tr>
+<td>Amber</td>
+<td>6–11</td>
+<td>Keyframe first, and last frame too where the tool exposes a first/last slot. Simplify one dimension before starting — usually duration or camera. Iterate serially, one variable per version. Probe this shot before you promise a delivery date</td>
+</tr>
+<tr>
+<td>Red</td>
+<td>12–18</td>
+<td>Do not attempt as written. At 12–14, split at the natural beat break and re-score both halves; the split normally drops each to Amber. At 15–18, splitting is not enough — restage: give the work to the camera or to the actor but not both, move the difficult beat off-screen and cover it with a reaction shot plus sound, or replace the action with its aftermath. See <a class="ref-link" href="/skills/director-beat-edit-kit/files/blocking-and-staging" data-ref-id="资料-2">blocking-and-staging.md</a></td>
+</tr>
+</tbody></table>
+<p>The band is a budget instruction, not a verdict on the idea. Every attempt count it implies — how many keyframes, how many clips, how long — is planning guidance and lives in the retry budget below; read the counts there rather than inferring them from the strategy column.</p>
+<p>Worked example, scored then restaged. The shot as written: &quot;In a heavy downpour, MEI steps out from the shelter and hands a parcel to LU, who takes it with his left hand while holding an umbrella, camera orbits 90° around them in one 10-second take.&quot; Action 2, people 2, camera 2, duration 3, interaction 3, continuity 3 = 15, and it trips the contact override twice over.</p>
+<p>Restaged into two shots, which is how SH04 and SH05 of the bus-shelter scene got their present shape:</p>
+<ul>
+<li>Shot A, locked MCU two-shot, MEI steps clear of the roof and extends the parcel; LU&#39;s hand rises but does not arrive. 4 s. Action 2, people 2, camera 0, duration 1, interaction 2, continuity 3 = 10, Amber. Interaction drops to 2 because the shot ends on the offer — nothing is exchanged inside the frame.</li>
+<li>Shot B, locked CU insert on hands, the parcel transfers into LU&#39;s left hand. 3 s. Action 2, people 2, camera 0, duration 0, interaction 3, continuity 2 = 9, Amber. Interaction stays at 3, but continuity falls to 2 because no face is in frame, so the override cannot trip.</li>
+</ul>
+<p>The orbit is gone and the cut does the work the camera was attempting. Note what the restage actually bought: not a lower total, but the destruction of the 3+3 pair. Splitting a Red shot without breaking that pair moves the same failure into a shorter clip.</p>
+<h2 id="crosswalk-risk-band-and-motion-budget">Crosswalk: risk band and motion budget</h2>
+<p>The same shot gets scored twice in this skill, by two systems, at two different pipeline steps. That is deliberate, but only if you know which question each one answers — read either as a general difficulty grade and they will contradict each other.</p>
+<ul>
+<li>The <strong>risk band</strong> (this file, pipeline step 7 — six dimensions, 0–18, Green / Amber / Red) <strong>gates the plan</strong>. It is scored on the shot as designed, before a prompt exists and before a tool is chosen. What it sets: how many attempts to budget, whether the shot needs a first/last pair, batch or serial, where the shot sits in the order of work, and whether it must be split or restaged on paper. It is the number you promise a schedule against.</li>
+<li>The <strong>motion budget</strong> (owned by <a class="ref-link" href="/skills/director-beat-edit-kit/files/ai-video-tool-adapters" data-ref-id="资料-1">ai-video-tool-adapters.md</a>, pipeline step 10 — three component rows, a duration multiplier, four modifiers, against a per-tool ceiling) <strong>gates the prompt</strong>. It is scored on the clip as written, for a named tool. What it sets: how much movement one clip may carry at once, how many elements the prompt may name, and whether this particular prompt is writable at all.</li>
+</ul>
+<p>Neither replaces the other, and the clearest proof is what each one leaves out. The rubric has no environment dimension at all, so rain, fire, smoke, water and swinging practicals cost the plan nothing and can put a prompt over its ceiling on their own. The budget has no contact term and no continuity term, so a handoff or a progressive-state chain costs the prompt nothing and can put the plan in Red. A shot can be Amber and comfortably inside its motion ceiling; a shot can be Green and refused by the budget.</p>
+<p>Where the six dimensions land. Read the third column before using the second — none of these is a conversion:</p>
+<table>
+<thead>
+<tr>
+<th>Risk dimension, step 7</th>
+<th>Where it lands in the motion budget, step 10</th>
+<th>How tight the mapping is</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Action complexity</td>
+<td>Subject motion row</td>
+<td>Close, not identical. Rubric 0 → row 0–1, rubric 1 → row 1–2, rubric 2 → row 2, rubric 3 → row 2–3 plus the <code>+1</code> fine-manipulation modifier where hands do the work. The rubric prices precision of outcome; the row prices quantity of movement. A slow exact action is high in one and low in the other</td>
+</tr>
+<tr>
+<td>People in frame</td>
+<td><code>+1</code> per additional person with an independent action</td>
+<td>Deliberately different. The rubric counts bodies, because anatomy is rendered per body. The budget charges only independent actions, and a crowd already paid for in the environment row is not charged twice. Three people doing one thing together is 3 in the rubric and <code>+0</code> in the budget</td>
+</tr>
+<tr>
+<td>Camera movement</td>
+<td>Camera motion row</td>
+<td>Effectively 1:1, and the one clean conversion in the table. This is also the row a director style module&#39;s <code>motion_budget</code> field sets directly</td>
+</tr>
+<tr>
+<td>Duration</td>
+<td>The <code>×1.0</code> / <code>×1.3</code> / <code>×1.6</code> multiplier</td>
+<td>Structurally different, and the most common source of disagreement. The rubric prices duration additively and flat; the budget makes it multiply everything else. Note that neither system prices identity-over-time — a long, simple, face-carrying shot is cheap in both and still fails. That risk is F1&#39;s, and it is capped by clip length, not by either score</td>
+</tr>
+<tr>
+<td>Physical interaction</td>
+<td><code>+1</code> fine manipulation, plus upward pressure on the subject row</td>
+<td>The weakest mapping here. The budget has no contact term beyond the hands modifier, so a contact shot can sit far inside its ceiling. When the rubric fires its contact override and the budget looks comfortable, the rubric is the one telling the truth</td>
+</tr>
+<tr>
+<td>Continuity dependency</td>
+<td><code>+1</code> per bound reference beyond the first, and <code>+1</code> where a face fills more than a third of frame</td>
+<td>Partial. Continuity load only reaches the budget when it becomes an on-screen face or an extra bound input. A progressive-state chain costs the plan a great deal and the prompt nothing</td>
+</tr>
+</tbody></table>
+<p>No number crosses. Do not sum a rubric score into a budget score, and do not convert one band into the other — they run different arithmetic against different ceilings. Write the six dimension scores down when you score them, in or beside the shot plan&#39;s <code>Risk</code> cell (<a class="ref-link" href="/skills/director-beat-edit-kit/files/assets/shot-plan-template" data-ref-id="资料-41">../assets/shot-plan-template.md</a>), so step 10 reads them rather than re-deriving People, Interaction and Continuity from the blocking column. Re-derivation is where the two systems quietly stop describing the same shot.</p>
+<p>How to run them together:</p>
+<ol>
+<li>Score the rubric at step 7, on the shot as designed. Split or restage anything Red before writing a prompt.</li>
+<li>Score the budget at step 10, on the clip as written, for the tool you have actually chosen.</li>
+<li>When they disagree, both bind, and the stricter one wins inside its own domain. The budget can never authorise a bigger plan; the band can never authorise a fuller prompt.</li>
+<li>Whenever either one forces a split, re-score <strong>both</strong> on every resulting piece. A split changes the plan and the prompt at the same time.</li>
+</ol>
+<p>Worked disagreement. The shot as written: &quot;MEI runs down the night-market lane in the rain, handheld follow from behind, the crowd parting ahead of her and the lanterns swinging. 10 s.&quot;</p>
+<ul>
+<li>Risk band: action 1, people 3, camera 2, duration 3, interaction 0, continuity 2 = <strong>11, Amber</strong> — one point below Red, no override, so the rubric&#39;s advice is &quot;simplify one dimension, iterate serially, probe it before promising a date&quot;.</li>
+<li>Motion budget: subject 3 (run) + camera 2 (handheld follow) + environment 3 (rain, swinging lanterns, parting crowd) = 8; <code>×1.3</code> for 10 s = 10.4; no face modifier because she is seen from behind, and the crowd is already charged in the environment row = <strong>10.4 against a ceiling of 6</strong> for a wide shot with people.</li>
+</ul>
+<p>They disagree, and the budget is stricter. Resolution: the budget wins on the prompt, so the shot is split before anyone spends a generation — none of Amber&#39;s retry allowance buys a clip running at 1.7× its ceiling, and serial iteration on it just produces the same warp six times. Split at the pivot into a locked wide of her running through the lane (subject 3 + camera 0 + environment 2 = 5 at 4 s, ceiling 6) and a short handheld MCU from behind her shoulders as she slows (subject 2 + camera 2 + environment 1 = 5 at 3 s, ceiling 6). Then re-score the band on both new shots: 1/2/0/1/0/2 = 6 and 1/1/2/0/0/2 = 6, two Ambers at the floor of the band rather than one Amber at 11 that was never going to render.</p>
+<p>The reverse disagreement is quieter and costs more. SH05 below — the CU insert on hands, 3 s, locked — is Amber 9 on the rubric with interaction at 3, but scores subject 2 + camera 0 + environment 1 = 3, <code>×1.0</code>, <code>+1</code> because the second person&#39;s hand acts independently and <code>+1</code> for fine manipulation = 5.0 against a ceiling of 8, which is comfortable. The comfortable budget is not permission to batch it cheaply. What makes that shot hard is a contact outcome, and the budget has no term for one, so the band&#39;s Amber prescription stands: first/last pair, serial, one variable per version.</p>
+<h2 id="retry-budget">Retry budget</h2>
+<p>This section owns retry and attempt economics for the whole skill. Other files quote these bands; none of them states its own.</p>
+<p>Every number here is planning guidance for sizing a schedule — not a measured success rate, not a benchmark, and not a guarantee. Stochastic generation has a long tail, and a single shot can eat a day. Read them as the shape you budget against and re-check them against your own tally after the first scene. The useful number is not the average anyway; it is the stop rule.</p>
+<table>
+<thead>
+<tr>
+<th>Band</th>
+<th>Keyframe attempts to approval</th>
+<th>Clip generations per approved shot</th>
+<th>Wall-clock per approved shot</th>
+<th>Stop rule</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Green</td>
+<td>1–3</td>
+<td>2–4, normally one batch</td>
+<td>10–25 min</td>
+<td>If a second batch produces no winner, the shot is not Green — re-score it</td>
+</tr>
+<tr>
+<td>Amber</td>
+<td>3–8</td>
+<td>3–6, serial</td>
+<td>30–90 min</td>
+<td>If you pass 12 clip generations, stop prompting and change the shot</td>
+</tr>
+<tr>
+<td>Red, after splitting</td>
+<td>6–15 per half</td>
+<td>6–15 per half</td>
+<td>2–5 h</td>
+<td>If a half still fails after a full split, cut the beat or cover it in sound</td>
+</tr>
+</tbody></table>
+<p>Count generations, not &quot;attempts&quot;: a batch of four is four generations even though it is one decision. A <em>generation</em> here is one clip the tool returned, kept or discarded — it is a cost, not an asset. That is a different quantity from the takes you end up cutting from, which is what the footage-ordering arithmetic in <a class="ref-link" href="/skills/director-beat-edit-kit/files/editing-and-assembly" data-ref-id="资料-5">editing-and-assembly.md</a> counts; do not feed one number into the other&#39;s formula. On this file&#39;s counting, a 20-shot Amber-heavy scene plans out at 60–120 clip generations before you count the Red shots, so budget 150 and not 20. First-time users plan for 20 and lose the schedule in the first afternoon. Keep a running tally per shot; the tally is what tells you a shot was mis-scored, and it is the only number in this section that is a measurement.</p>
+<p>Scored scene, using the six-shot bus-shelter example from <a class="ref-link" href="/skills/director-beat-edit-kit/files/continuity-bible" data-ref-id="资料-4">continuity-bible.md</a>. Columns are Action / People / Camera / Duration / Interaction / Continuity.</p>
+<table>
+<thead>
+<tr>
+<th>Shot</th>
+<th>A</th>
+<th>P</th>
+<th>C</th>
+<th>D</th>
+<th>I</th>
+<th>Ct</th>
+<th>Score</th>
+<th>Band</th>
+<th>Plan</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>SH01 EWS shelter, locked, 5 s</td>
+<td>0</td>
+<td>1</td>
+<td>0</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+<td>2</td>
+<td>Green</td>
+<td>Batch 4, pick one. The EWS does not resolve a face, so there is no identity dependency to score</td>
+</tr>
+<tr>
+<td>SH02 MS MEI waiting, locked, 5 s</td>
+<td>1</td>
+<td>1</td>
+<td>0</td>
+<td>1</td>
+<td>1</td>
+<td>1</td>
+<td>5</td>
+<td>Green</td>
+<td>Batch 4. She holds the parcel but does not manipulate it, so interaction is 1</td>
+</tr>
+<tr>
+<td>SH03 WS LU arrives, slow push-in, 6 s</td>
+<td>1</td>
+<td>2</td>
+<td>1</td>
+<td>2</td>
+<td>1</td>
+<td>2</td>
+<td>9</td>
+<td>Amber</td>
+<td>Entry from screen-right is the risk; generate a first/last pair</td>
+</tr>
+<tr>
+<td>SH04 MCU two-shot, the offer, locked, 4 s</td>
+<td>2</td>
+<td>2</td>
+<td>0</td>
+<td>1</td>
+<td>2</td>
+<td>3</td>
+<td>10</td>
+<td>Amber</td>
+<td>Ends on the offer, so interaction is 2 and the override does not trip. Wet-state progression starts here; serial, one variable per version</td>
+</tr>
+<tr>
+<td>SH05 CU insert on hands, the transfer, locked, 3 s</td>
+<td>2</td>
+<td>2</td>
+<td>0</td>
+<td>0</td>
+<td>3</td>
+<td>2</td>
+<td>9</td>
+<td>Amber</td>
+<td>Interaction 3, but no face in frame drops continuity to 2. Hands are the failure surface; crop tight, keep it short</td>
+</tr>
+<tr>
+<td>SH06 WS LU exits, locked, 6 s</td>
+<td>1</td>
+<td>2</td>
+<td>0</td>
+<td>2</td>
+<td>0</td>
+<td>2</td>
+<td>7</td>
+<td>Amber</td>
+<td>Batch is acceptable; last shot, nothing downstream depends on it</td>
+</tr>
+</tbody></table>
+<p>Read the plan off the bands: two Green at 2–4 generations each and four Amber at 3–6 gives roughly 16–32 clip generations — call it 30 when you are promising a date — and about half a working day for six shots. Note that the handoff was scored as a single Red shot before it was restaged; the two Amber rows above are the result, and they are the reason the scene fits in half a day at all.</p>
+<p>Order of work: probe SH04 and SH05 together first, because they are the highest-scoring pair and the scene has no ending if the transfer will not read; lock MEI and LU; lock the shelter plate; then generate SH01–SH06 in story order, because the rain and the wetness both progress; batch SH01 and SH02 into the dead time while SH04 renders.</p>
+<h2 id="sequencing">Sequencing</h2>
+<ol>
+<li>Probe the hardest shot first, before the schedule exists. If the one shot the scene depends on cannot be generated, you need to know that on day one, not on day six. A feasibility probe is allowed to be ugly — you are testing whether the motion is achievable, not making the take.</li>
+<li>Lock the character before the scene. Face, wardrobe, and proportions get their own reference session with neutral light and a clean background. Everything downstream references those assets. See <a class="ref-link" href="/skills/director-beat-edit-kit/files/continuity-bible" data-ref-id="资料-4">continuity-bible.md</a>.</li>
+<li>Lock the location plate before any coverage. One approved wide of the space, then generate every angle referencing it. Coverage generated from text alone rearranges the room.</li>
+<li>Generate progressive-state shots in story order. Rain, wetness, dirt, and injury are monotonic; each approved clip&#39;s last frame seeds the next shot&#39;s first frame.</li>
+<li>Batch the easy environmental and insert shots into the dead time while a hard clip renders, rather than opening the day with them. Starting on the easy shots produces a folder full of progress and no answer to the question the scene depends on.</li>
+<li>Never build an edit around a shot you have not proven. A timeline containing a placeholder for an unproven shot is a plan to discover, at the end, that the scene does not exist. If a shot is unproven, cut a version of the scene that works without it.</li>
+</ol>
+<h2 id="batch-versus-serial">Batch versus serial</h2>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Mode</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Prompt structure is right; failures look random (hand shape, one flickery frame, a blink at the wrong moment)</td>
+<td>Batch, 4 parallel takes of the identical prompt</td>
+<td>You are sampling, not debugging. More samples is the only lever</td>
+</tr>
+<tr>
+<td>You do not know which clause is causing the failure</td>
+<td>Serial, one variable per version</td>
+<td>Two changes in one version means you learn nothing from the result</td>
+</tr>
+<tr>
+<td>Green shots, cheap and fast</td>
+<td>Batch</td>
+<td>The pick takes seconds</td>
+</tr>
+<tr>
+<td>Red shots, expensive and slow</td>
+<td>Serial</td>
+<td>Fanning out a broken shot buys six copies of the same failure</td>
+</tr>
+<tr>
+<td>The output feeds the next shot (last frame becomes next first frame)</td>
+<td>Serial</td>
+<td>You cannot branch a chain</td>
+</tr>
+<tr>
+<td>Choosing between two legitimate directorial options</td>
+<td>Batch, but log them as <code>v03a</code> and <code>v03b</code>, not <code>v03</code> and <code>v04</code></td>
+<td>They are siblings, not iterations, and the naming grammar reserves the letter suffix for exactly this</td>
+</tr>
+</tbody></table>
+<p>The failure mode to avoid: fanning out twelve variations of a prompt whose keyframe is wrong. That is twelve expensive copies of the same mistake.</p>
+<h2 id="versioning-and-review">Versioning and review</h2>
+<p>Version rules: <code>vNN</code> starts at <code>v01</code>, increments on every send, and is never reused or overwritten — the naming grammar is in <a class="ref-link" href="/skills/director-beat-edit-kit/files/continuity-bible" data-ref-id="资料-4">continuity-bible.md</a>. Keep failures. A directory of only successes cannot tell you what you already tried, and by attempt nine you will not remember. Rename a failure with its axis (<code>clip-FAIL-face</code>, <code>clip-FAIL-hands</code>, <code>clip-FAIL-drift</code>) so the listing reads as a diagnosis. Keep the prompt log per shot: every prompt sent, in order, with its version, so the diff between v04 and v05 is visible.</p>
+<p>The review note. Write one per take, before you generate the next version. It exists to make the next attempt better, not to record an opinion.</p>
+<pre><code class="language-text">TAKE:    RAIN_SC02_SH04_v04_clip.mp4
+VERDICT: reject
+WORKED:  MEI&#39;s step clear of the roofline reads, and the key steepening on her face
+         with it. LU&#39;s coat stayed dry. Key stayed camera-left.
+BROKE:   Face — at 0:03.2 MEI&#39;s jaw widens and the mole disappears (axis 1). The clip
+         ran 6 s because it kept trying to finish the transfer inside the shot.
+         Prop — a second parcel ghosts in her left hand at 0:04.0 (axis 4).
+NEXT:    One change only — end the shot on the offer and cut duration 6 s to 4 s; SH05
+         carries the transfer. If the face holds, address the ghost parcel in v06 by
+         adding &quot;only one parcel&quot; to the negative list.
+</code></pre>
+<p>Rules for the note: name the axis and the timestamp, never &quot;it looks off&quot;. State exactly one change under NEXT, and queue the rest. &quot;What worked&quot; is not politeness — it tells you what not to disturb.</p>
+<p>The approval log. One table for the project; it is the record that lets a future person trust a file.</p>
+<table>
+<thead>
+<tr>
+<th>Date</th>
+<th>Shot</th>
+<th>Asset</th>
+<th>Version</th>
+<th>Stage</th>
+<th>Reviewer</th>
+<th>Verdict</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>2026-03-04</td>
+<td>SC02_SH04</td>
+<td><code>kf-first</code></td>
+<td>v03</td>
+<td>keyframe</td>
+<td>director</td>
+<td>approve</td>
+<td>key camera-left confirmed; mole on left</td>
+</tr>
+<tr>
+<td>2026-03-04</td>
+<td>SC02_SH04</td>
+<td><code>clip</code></td>
+<td>v04</td>
+<td>video</td>
+<td>director</td>
+<td>reject</td>
+<td>face drift 0:03.2; see review note</td>
+</tr>
+<tr>
+<td>2026-03-05</td>
+<td>SC02_SH04</td>
+<td><code>clip</code></td>
+<td>v05</td>
+<td>video</td>
+<td>director</td>
+<td>approve</td>
+<td>4 s, ends on the offer; last frame usable as SH05&#39;s reference</td>
+</tr>
+</tbody></table>
+<h2 id="the-handoff-package">The handoff package</h2>
+<p>What you deliver to an editor, a client, or yourself in six months. Anything missing here becomes a question someone has to ask you.</p>
+<ol>
+<li>Shot list, final, with durations and function per row — <a class="ref-link" href="/skills/director-beat-edit-kit/files/assets/shot-plan-template" data-ref-id="资料-41">../assets/shot-plan-template.md</a>.</li>
+<li>Continuity bible, including the seed and reference registry and the state-change ledger — <a class="ref-link" href="/skills/director-beat-edit-kit/files/continuity-bible" data-ref-id="资料-4">continuity-bible.md</a>.</li>
+<li>Approved keyframes, named to the grammar, with the rejected ones in a <code>_rejects</code> subfolder.</li>
+<li>Approved clips, one per shot, version id in the filename, plus their source keyframes.</li>
+<li>Sound plan with the assets it names — <a class="ref-link" href="/skills/director-beat-edit-kit/files/assets/sound-plan-template" data-ref-id="资料-42">../assets/sound-plan-template.md</a> and <a class="ref-link" href="/skills/director-beat-edit-kit/files/sound-and-dialogue" data-ref-id="资料-13">sound-and-dialogue.md</a>.</li>
+<li>Edit timeline as both a project file and a readable table — <a class="ref-link" href="/skills/director-beat-edit-kit/files/assets/edit-timeline-template" data-ref-id="资料-38">../assets/edit-timeline-template.md</a>.</li>
+<li>Prompt log per shot: every prompt sent, in order, with tool and version.</li>
+<li>Open-issues list: what is still wrong, what was accepted as a compromise, and what would fix it if there were more time. Write this one honestly; it is the item that saves the most hours later.</li>
+</ol>
+<h2 id="client-and-director-checkpoints">Client and director checkpoints</h2>
+<p>Three approvals, no more. More checkpoints do not reduce risk; they move the decision to someone who has not seen the material.</p>
+<table>
+<thead>
+<tr>
+<th>Checkpoint</th>
+<th>Show</th>
+<th>Ask for</th>
+<th>Do not show</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Treatment</td>
+<td>Beat sheet, director&#39;s book, one page of visual thesis and palette, the shot count and the duration estimate — <a class="ref-link" href="/skills/director-beat-edit-kit/files/assets/beat-sheet-template" data-ref-id="资料-36">../assets/beat-sheet-template.md</a>, <a class="ref-link" href="/skills/director-beat-edit-kit/files/assets/director-book-template" data-ref-id="资料-37">../assets/director-book-template.md</a></td>
+<td>Sign-off on the story, the tone, and the scope. Get the scope number in writing</td>
+<td>Any generated image. A good image at this stage gets approved as the film</td>
+</tr>
+<tr>
+<td>Keyframes</td>
+<td>The locked character and location references, plus every approved first frame in shot order as a stills sequence</td>
+<td>Sign-off on faces, wardrobe, location, and palette. State clearly that changing a face after this point re-costs the whole scene</td>
+<td>Half-finished clips. Motion at this stage reads as &quot;unfinished&quot;, not &quot;in progress&quot;</td>
+</tr>
+<tr>
+<td>First cut</td>
+<td>The assembled scene at correct rhythm with a temp sound bed, watched twice without commentary the first time</td>
+<td>Notes at the level of the scene, not the frame. Ask what they understood, not what they liked</td>
+<td>The shot you are least happy with, apologised for in advance. Either fix it or leave it and take the note</td>
+</tr>
+</tbody></table>
+<p>Between checkpoints, send the open-issues list, not progress clips. Isolated clips get judged as finished work.</p>
+<h2 id="where-the-time-actually-goes">Where the time actually goes</h2>
+<p>Rough shape of a small narrative project. Read the ordering, not the percentages: these are planning shares to budget against, not a measurement, and they move with the tool and the material.</p>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Share</th>
+<th>What eats it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Story, beats, shot design</td>
+<td>15%</td>
+<td>Deciding what the scene is about; the cheapest hours in the project</td>
+</tr>
+<tr>
+<td>Keyframe iteration</td>
+<td>30%</td>
+<td>Faces, wardrobe, light direction, hands. This is where the film is actually made</td>
+</tr>
+<tr>
+<td>Video generation and waiting</td>
+<td>25%</td>
+<td>Queue time and re-rolls; roughly half of it is unattended, so overlap it with other work</td>
+</tr>
+<tr>
+<td>QC and repair</td>
+<td>15%</td>
+<td>Continuity axes, physics tells, the last 0.5 s of clips</td>
+</tr>
+<tr>
+<td>Sound</td>
+<td>5%</td>
+<td>Ambience beds and one or two dialogue passes; small share, disproportionate effect</td>
+</tr>
+<tr>
+<td>Edit, assembly, grade</td>
+<td>10%</td>
+<td>Trimming, palette matching across sessions</td>
+</tr>
+</tbody></table>
+<p>First-time users expect this to be 60% &quot;writing prompts&quot; and 40% everything else. It is not. Prompt writing is a small slice of the keyframe and video rows; the majority of the work is deciding what to generate and judging what came back. Plan the keyframe phase as the largest single block and the schedule holds.</p>
+</article>
+</main>
+</body>
+</html>

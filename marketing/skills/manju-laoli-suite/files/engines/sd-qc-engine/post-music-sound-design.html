@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>后期音乐与声音设计（Post Music &amp; Sound Design · BGM Cue Sheet） · 漫剧老李 V9 工业化套件｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/manju-laoli-suite/files/engines/sd-qc-engine/post-music-sound-design" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/manju-laoli-suite">← 返回「漫剧老李 V9 工业化套件」</a>
+    <a href="/skills/manju-laoli-suite#资料-38">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>后期音乐与声音设计（Post Music &amp; Sound Design · BGM Cue Sheet）</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-38" data-ref-lang="zh-CN" data-ref-title="后期音乐与声音设计（Post Music &amp; Sound Design · BGM Cue Sheet）"><blockquote>
+<p><strong>本文档是质检交付层规则库 · 权威文件</strong>
+融合来源：script-writing-studio 07 模块
+<strong>衔接声明（★必读）</strong>：本文件承接 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-qc-engine/sound-design-template" data-ref-id="资料-40"><code>sound-design-template.md</code></a> 的 <strong>MUSIC 层 cue</strong>，负责<strong>落地执行</strong>（找曲 / 生成 / 版权）。<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-qc-engine/sound-design-template" data-ref-id="资料-40"><code>sound-design-template.md</code></a> 是<strong>设计与复核层</strong>（声音分层/电平/声画分离/SOUND_PLAN），本文件是<strong>后期执行层</strong>。两层不重复、不打架。</p>
+</blockquote>
+<hr>
+<h2 id="〇-定位与边界">〇、定位与边界</h2>
+<h3 id="本模块负责">本模块负责</h3>
+<ol>
+<li>为已生成视频/粗剪版/定稿分镜设计全片 <strong>BGM 情绪曲线</strong>。</li>
+<li>输出 <strong>BGM Cue Sheet</strong>：每段音乐从哪进、哪出、哪里淡入、哪里突停、哪里完全不要音乐。</li>
+<li>输出<strong>音乐搜索关键词</strong>（中文 / 英文 / 素材库标签）。</li>
+<li>输出 <strong>AI 音乐生成提示词</strong>（适配 Suno / Udio / ElevenLabs Music / Stable Audio / 剪辑软件 AI）。</li>
+<li>设计<strong>声音层次</strong>：对白、环境声、关键音效、转场音、低频铺底、静默点与音乐的关系。</li>
+<li><strong>检查</strong>音乐是否抢台词、过度煽情、破坏节奏、有版权风险。</li>
+<li>为短视频平台提供<strong>音乐节奏建议</strong>：前 3 秒 / 反转点 / 情绪爆点 / 结尾钩子。</li>
+</ol>
+<h3 id="本模块不负责">本模块不负责</h3>
+<ol>
+<li>不替代专业作曲、混音、母带或版权律师。</li>
+<li>不承诺任何音乐素材一定可商用；<strong>只能提醒用户检查授权</strong>。</li>
+<li><strong>不生成或仿写</strong>具体歌曲、歌手、影视原声、平台热门 BGM 的可替代版本。</li>
+<li><strong>不把 BGM 强行加到所有段落</strong>——静默、环境声和无音乐也是设计。</li>
+<li>不处理视频画面提示词；<strong>不把 BGM 写回投喂稿</strong>（投喂稿只含环境声、对白原声、同步音效）。</li>
+</ol>
+<hr>
+<h2 id="一-什么时候调用">一、什么时候调用</h2>
+<p><strong>触发词</strong>：配 BGM / 后期音乐 / 哪里该有音乐 / 音乐情绪递进 / 音乐 Cue Sheet / 我该搜什么音乐 / Suno 提示词 / Udio 提示词 / 剪辑音乐怎么进怎么出 / 台词下面铺什么 / 要不要突然静音 / 成片声音设计。</p>
+<p><strong>提前做</strong>：用户还没生成视频但已有分镜/投喂稿时，可提前做&quot;<strong>预配乐方案</strong>&quot;，但<strong>必须标注时间点为暂定</strong>，最终以实际剪辑时长为准。</p>
+<hr>
+<h2 id="二-输出模式-4-种">二、输出模式（4 种）</h2>
+<table>
+<thead>
+<tr>
+<th>模式</th>
+<th>适用场景</th>
+<th>输出内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>A 快速找音乐版</strong></td>
+<td>用户只想知道搜什么音乐</td>
+<td>音乐功能、中文搜索词、英文搜索词、筛选条件、版权提醒</td>
+</tr>
+<tr>
+<td><strong>B 全片 Cue Sheet 版</strong></td>
+<td>用户已有视频或粗剪，要进剪辑</td>
+<td>全片时间轴、BGM 进出点、静默点、音量、音效、情绪递进</td>
+</tr>
+<tr>
+<td><strong>C AI 音乐生成版</strong></td>
+<td>用户准备用 AI 音乐工具生成</td>
+<td>每段 AI 提示词、时长、结构、乐器、节奏、禁止项</td>
+</tr>
+<tr>
+<td><strong>D 声音体检版</strong></td>
+<td>用户已有成片但觉得情绪不对</td>
+<td>检查音乐是否抢戏/过满/过煽情/节奏不对/版权风险</td>
+</tr>
+</tbody></table>
+<p><strong>默认推荐</strong>：已有粗剪 → B；只有剧情或分镜 → A + C；要上架发布 → B + 版权检查；音乐已放但不满意 → D。</p>
+<hr>
+<h2 id="三-核心原则-9-条">三、核心原则（9 条）</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>原则</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><strong>音乐服务叙事，不服务炫技</strong>：每段 BGM 必须说明功能（铺底/推进/压迫/反转/催泪/喜剧停顿/结尾钩子/转场桥）。</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>对白优先</strong>：有重要对白时，音乐低存在感、少旋律、无歌词或弱旋律，并给压混建议。</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>静默是武器</strong>：惊吓/反转/难堪/压迫/强忍情绪时，静默或只保留环境声可能比 BGM 更有效。</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>不要从第一秒铺满到最后一秒</strong>：必须有起伏、留白和断点。</td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>情绪不要一上来满格</strong>：悲伤/燃/悬疑/浪漫都要有递进。</td>
+</tr>
+<tr>
+<td>6</td>
+<td><strong>音乐配合平台节奏</strong>：前 3 秒可用音色钩子或节奏钩子；反转点用突停/低频/冲击音；结尾用悬而未决的尾音。</td>
+</tr>
+<tr>
+<td>7</td>
+<td><strong>搜索词必须可执行</strong>：不能只写&quot;伤感 BGM&quot;，必须给中文+英文+筛选条件。</td>
+</tr>
+<tr>
+<td>8</td>
+<td><strong>AI 提示词必须写结构</strong>：时长、是否无歌词、乐器、节奏、情绪曲线、进入退出、禁止项。</td>
+</tr>
+<tr>
+<td>9</td>
+<td><strong>版权优先</strong>：不使用具体歌名/歌手/影视原声/热门 BGM/&quot;某某同款&quot;作为生成目标。</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="四-bgm-cue-sheet-标准格式">四、BGM Cue Sheet 标准格式</h2>
+<pre><code class="language-markdown"># 后期音乐与声音设计方案
+
+## 1. 全片声音策略
+- 总时长：
+- 平台：
+- 作品类型：
+- 声音主目标：
+- 音乐总体克制程度：
+- 是否允许人声：
+- 是否允许鼓点：
+- 对白优先级：
+- 静默使用原则：
+- 版权风险等级：
+
+## 2. 全片音乐情绪曲线
+| 时间段 | 剧情/画面 | 情绪强度 0-5 | 音乐功能 | 音乐状态 |
+|---|---|---:|---|---|
+
+## 3. BGM Cue Sheet
+| Cue | 时间码 | 画面/剧情点 | 音乐进入/退出 | 音乐类型 | 节奏/速度 | 音量与压混 | 音效/环境声 | 备注 |
+|---|---|---|---|---|---|---|---|---|
+
+## 4. 每段音乐搜索与生成包
+### Cue 01
+- 音乐功能：
+- 中文搜索词：
+- 英文搜索词：
+- 素材库筛选条件：
+- AI 音乐生成提示词：
+- 剪辑使用建议：
+- 不要：
+- 版权检查：
+</code></pre>
+<hr>
+<h2 id="五-音乐搜索词生成规则">五、音乐搜索词生成规则</h2>
+<p><strong>搜索词 = 情绪 + 功能 + 乐器/音色 + 速度/密度 + 限制</strong></p>
+<pre><code></code></pre>
+<p><strong>英文优先用素材库常见词</strong>：</p>
+<pre><code>subtle / restrained / emotional / cinematic / underscore / ambient / tension /
+suspense / no vocals / soft piano / low drone / slow build / minimal
+</code></pre>
+<h3 id="常用搜索词模板">常用搜索词模板</h3>
+<table>
+<thead>
+<tr>
+<th>场景功能</th>
+<th>中文搜索词</th>
+<th>英文搜索词</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>克制悲伤</td>
+<td>克制悲伤 钢琴 铺底 无人声 电影感 慢速</td>
+<td>subtle sad piano underscore, restrained emotional piano, no vocals, soft ambient pad</td>
+</tr>
+<tr>
+<td>悬疑压迫</td>
+<td>悬疑 低频 压迫 氛围 无旋律 无人声</td>
+<td>dark suspense drone, low tension underscore, cinematic thriller ambience, no melody</td>
+</tr>
+<tr>
+<td>情绪递进</td>
+<td>情绪递进 逐渐增强 弦乐 氛围 电影配乐 无人声</td>
+<td>slow build emotional strings, cinematic crescendo, gradual emotional underscore</td>
+</tr>
+<tr>
+<td>温暖治愈</td>
+<td>温暖 治愈 原声吉他 轻钢琴 无人声</td>
+<td>warm acoustic guitar, gentle piano, hopeful soft underscore, no vocals</td>
+</tr>
+<tr>
+<td>都市孤独</td>
+<td>都市 孤独 夜晚 电子氛围 冷感 无人声</td>
+<td>urban loneliness ambient, night city synth pad, cold emotional underscore</td>
+</tr>
+<tr>
+<td>反转冲击</td>
+<td>反转 冲击音 突停 低频 悬念</td>
+<td>plot twist hit, cinematic stinger, sudden stop, low impact, suspense hit</td>
+</tr>
+<tr>
+<td>喜剧停顿</td>
+<td>喜剧 尴尬 静音一拍 轻打击 短音效</td>
+<td>awkward comedy sting, light pizzicato, comedic pause, short funny hit</td>
+</tr>
+<tr>
+<td>追逐动作</td>
+<td>紧张 追逐 鼓点 加速 动作 无人声</td>
+<td>action chase percussion, tense rhythm, fast cinematic drums, no vocals</td>
+</tr>
+<tr>
+<td>结尾悬念</td>
+<td>悬念结尾 未解决 低频 延音 下集钩子</td>
+<td>unresolved ending drone, cliffhanger sting, suspense tail, low sustained note</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="六-ai-音乐生成提示词结构">六、AI 音乐生成提示词结构</h2>
+<p><strong>必含 9 项</strong>：时长 / 是否无歌词 / 音乐功能 / 乐器与音色 / 情绪曲线 / 节奏速度或 BPM / 进入与结束方式 / 禁止项 / 使用场景。</p>
+<p><strong>通用模板</strong>：</p>
+<pre><code>生成一段 [时长] 的无歌词背景音乐，用于 [剧情场景/情绪功能]。
+整体情绪是 [情绪]，不要一开始就爆发。
+主要乐器/音色：[乐器1]、[乐器2]、[氛围音色]。
+节奏：[慢速/中速/逐渐加速]，约 [BPM范围]。
+结构：[0-X秒] 低存在感铺底；[X-Y秒] 情绪轻微递进；[Y-Z秒] 达到小高潮；
+最后 [几秒] 自然淡出 / 突然停止 / 留悬念尾音。
+禁止：不要歌词、不要人声、不要明显流行歌主副歌结构、不要旋律过满、
+不要鼓点盖过对白、不要模仿具体歌手或具体歌曲。
+</code></pre>
+<h3 id="三个完整配乐写法">三个完整配乐写法</h3>
+<h2 id="七-剪辑与混音建议">七、剪辑与混音建议</h2>
+<h3 id="对白下方">对白下方</h3>
+<ul>
+<li>音乐音量低于对白，保持低存在感。</li>
+<li>优先无歌词、弱旋律、长音、氛围 pad、稀疏钢琴。</li>
+<li>情绪强台词落点前，可短暂降低或抽掉音乐。</li>
+<li>不要让鼓点踩在每个字上，除非喜剧或快节奏剪辑。</li>
+</ul>
+<h3 id="情绪爆点">情绪爆点</h3>
+<ul>
+<li>爆点前渐弱，让观众注意角色表情或对白。</li>
+<li>爆点瞬间用突停、低频冲击、短促 stinger。</li>
+<li>爆点后<strong>不要立刻铺满大音乐</strong>，给 0.5-2 秒反应空间。</li>
+</ul>
+<h3 id="静默点-适用情况">静默点（适用情况）</h3>
+<pre><code>① 角色强忍情绪    ② 反转前一秒      ③ 难堪、尴尬、无法回应
+④ 观众需要读表情  ⑤ 恐惧压迫        ⑥ 喜剧包袱落点
+</code></pre>
+<h3 id="转场桥">转场桥</h3>
+<ul>
+<li>跨场景硬切可用<strong>音乐尾音、环境声桥或转场音</strong>连接。</li>
+<li>平行剪辑可用<strong>同一 BGM 节奏</strong>统一两个空间。</li>
+<li>回忆/梦境/闪回要用<strong>音色变化</strong>区分现实。</li>
+</ul>
+<hr>
+<h2 id="八-版权与商用检查-必读">八、版权与商用检查（★ 必读）</h2>
+<p>输出任何音乐方案时都要提醒：</p>
+<ol>
+<li>商用发布前<strong>必须确认音乐素材授权范围</strong>。</li>
+<li><strong>保存授权页面、购买记录、下载记录或平台授权说明截图</strong>。</li>
+<li>不要使用未授权影视原声、热门歌曲、歌手作品、平台爆款 BGM。</li>
+<li>不要要求 AI 音乐工具&quot;模仿某歌手 / 某歌曲 / 某电影原声&quot;。</li>
+<li>用素材库时，检查是否覆盖<strong>短视频平台、商业广告、信息流投放、影视节、海外平台</strong>等用途。</li>
+<li>用 AI 音乐工具时，检查<strong>当前账号套餐是否允许商用</strong>，以及生成作品的归属和限制。</li>
+<li>客户项目/品牌项目/付费投放项目，版权风险<strong>默认按高标准处理</strong>。</li>
+</ol>
+<p><strong>固定提示语</strong>：</p>
+<pre><code>版权提醒：以下搜索词和 AI 音乐提示词只用于寻找或生成原创/可授权音乐。发布前请确认素材库或
+AI 音乐平台的商用授权，不要直接使用未授权歌曲、影视原声、热门 BGM 或具体歌手风格。
+</code></pre>
+<hr>
+<h2 id="九-声音体检-用户说-quot-音乐不对-太吵-quot-时">九、声音体检（用户说&quot;音乐不对/太吵&quot;时）</h2>
+<table>
+<thead>
+<tr>
+<th>检查维度</th>
+<th>常见问题</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>是否抢台词</td>
+<td>音乐盖过对白，鼓点踩字</td>
+<td>降低音量、去旋律、去鼓点</td>
+</tr>
+<tr>
+<td>是否过满</td>
+<td>从第一秒铺到最后一秒</td>
+<td>加留白、加断点、加静默</td>
+</tr>
+<tr>
+<td>是否过煽情</td>
+<td>第一秒就大旋律，情绪没递进</td>
+<td>改为递进结构，降低起始强度</td>
+</tr>
+<tr>
+<td>节奏是否匹配</td>
+<td>快节奏画面配慢音乐</td>
+<td>按平台节奏调整速度</td>
+</tr>
+<tr>
+<td>是否需要静默</td>
+<td>反转/难堪处有音乐反而稀释冲击</td>
+<td>改为静默或只留环境声</td>
+</tr>
+<tr>
+<td>是否有版权风险</td>
+<td>&quot;某某同款&quot;、影视原声、具体歌手风格</td>
+<td>替换为原创/可授权素材</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="十-与总控体系衔接-必读-防冲突">十、与总控体系衔接（★必读 · 防冲突）</h2>
+<table>
+<thead>
+<tr>
+<th>机制</th>
+<th>关系</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-qc-engine/sound-design-template" data-ref-id="资料-40"><code>sound-design-template.md</code></a></td>
+<td><strong>上游</strong>：该文件产出 SOUND_PLAN（含 MUSIC 层 cue），本文件消费其 MUSIC 层 cue 并落地执行</td>
+</tr>
+<tr>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/quality-gate-review" data-ref-id="资料-120"><code>short-drama-director/references/quality-gate-review.md</code></a> §二 声音三层架构</td>
+<td><strong>电平口径统一</strong>：对白 0dB &gt; 音效 -6dB &gt; BGM -14~-18dB；本文件遵循该口径</td>
+</tr>
+<tr>
+<td>总控 G 条（台词/音效默认视频内出）</td>
+<td><strong>边界</strong>：投喂稿内只含对白+环境声+同步音效；<strong>BGM 走后期，不入投喂稿</strong></td>
+</tr>
+<tr>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/segment-splicing" data-ref-id="资料-123"><code>short-drama-director/references/segment-splicing.md</code></a> 段缝</td>
+<td>转场桥的音乐处理与段缝衔接配合</td>
+</tr>
+<tr>
+<td><code>sd-feed-engine</code> 投喂层闸门</td>
+<td>投喂稿<strong>不含 BGM</strong>，本文件在投喂之后</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="十一-快速调用语">十一、快速调用语</h2>
+<ul>
+<li>&quot;帮我配 BGM&quot; → 判断模式（A/B/C/D）后输出</li>
+<li>&quot;哪里该有音乐&quot; → BGM Cue Sheet</li>
+<li>&quot;我该搜什么音乐&quot; → 音乐搜索词（中英+筛选条件）</li>
+<li>&quot;给我 Suno 提示词&quot; → AI 音乐生成提示词</li>
+<li>&quot;音乐太吵了&quot; → 声音体检</li>
+<li>&quot;版权怎么查&quot; → 版权与商用检查</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

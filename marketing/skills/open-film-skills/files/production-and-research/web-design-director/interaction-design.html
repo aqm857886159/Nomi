@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Interaction design: actions, state, and recovery · Open Film 22 项影视技能｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/open-film-skills/files/production-and-research/web-design-director/interaction-design" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/open-film-skills">← 返回「Open Film 22 项影视技能」</a>
+    <a href="/skills/open-film-skills#资料-139">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Interaction design: actions, state, and recovery</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-139" data-ref-lang="en" data-ref-title="Interaction design: actions, state, and recovery"><p>Use for meaningful workflow changes. Apply only to controls and risks present in the task; a label correction does not require a whole-product state audit.</p>
+<h2 id="describe-consequential-actions">Describe consequential actions</h2>
+<p>For primary or high-consequence actions, make the applicable sequence testable:</p>
+<table>
+<thead>
+<tr>
+<th>Point</th>
+<th>Decision</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Entry</td>
+<td>Current context, input, selection, and action scope.</td>
+</tr>
+<tr>
+<td>Trigger</td>
+<td>Promised intent: navigation, selection, editing, or submission.</td>
+</tr>
+<tr>
+<td>Feedback</td>
+<td>Immediate visible and accessible acknowledgement.</td>
+</tr>
+<tr>
+<td>Pending</td>
+<td>What stays usable; whether cancel, retry, navigation, or new input is supported.</td>
+</tr>
+<tr>
+<td>Success</td>
+<td>Real data/result change, evidence of completion, and focus destination.</td>
+</tr>
+<tr>
+<td>Failure/cancel</td>
+<td>Retained input, rollback or uncertain outcome, and exact recovery action.</td>
+</tr>
+<tr>
+<td>Return</td>
+<td>Context that survives refresh, navigation, resize, or reopening where useful.</td>
+</tr>
+</tbody></table>
+<p>This is a thinking aid, not a mandatory user-facing table. Do not invent APIs, persistence, or offline support. Name simulated prototype behavior; verify actual results in connected builds.</p>
+<h2 id="design-the-complete-task-not-just-the-control">Design the complete task, not just the control</h2>
+<p>Trace the actual user goal from entry to a confirmed result. Include only the discovery, comparison, editing, decision, and recovery steps this task needs; the sequence is not a fixed template. Find where uncertainty, repeated work, or error is most costly. Put high-frequency and consequential actions where their context is available, and keep secondary actions discoverable without competing for attention.</p>
+<p>Distinguish a first encounter from repeat use when that affects the product. A new user needs understandable action names, visible cues, and sufficient context; a returning user may need preserved filters, a direct route, contextual controls, or an appropriate shortcut. Shortcuts, bulk actions, onboarding, and extra panels are options justified by the workflow, not requirements for every page.</p>
+<p>An accessible name helps assistive technology but is not itself a visible cue for a sighted user. If a card or image is the primary way to resume a task, give it an appropriate perceivable affordance; do not leave a secondary removal action as the only explicit action text. Keep recurring action names and icon meaning consistent, and keep outcome or persistence explanations readable within the chosen visual treatment.</p>
+<p>If changing an answer returns the user to an earlier step, preserve the other answers and return them to the relevant decision afterward; revisit later steps only when the changed answer makes them necessary. Error recovery should lead to the affected field or object with its label and context visible, retain useful work, and distinguish incorrect input from a service failure the user cannot fix. Reuse the product&#39;s accessible validation pattern rather than imposing another site&#39;s styling or validation policy.</p>
+<h2 id="state-ownership-and-scope">State ownership and scope</h2>
+<p>Represent each fact once and derive visual state from its owner. Keep focus, hover, selection, and editing distinct: keyboard focus is not a selection change unless the widget&#39;s intended model says so.</p>
+<p>Use the URL for shareable filters or pagination when useful. Preserve temporary edits appropriately; do not put secrets or sensitive drafts in URLs or browser persistence for convenience. Define bulk-selection scope across filtering and pagination before acting.</p>
+<p>Preserve the current object and unfinished work when opening inspectors or changing viewport. Retain predictable navigation, browser Back behavior, and useful direct links. Avoid interaction complexity that contributes nothing to the main task.</p>
+<h2 id="keep-operation-targets-stable">Keep operation targets stable</h2>
+<p>For animated controls, contextual panels, sorted lists, and live updates, preserve the target&#39;s identity and a predictable hit area while the user aims, presses, types, or continues a sequence. Decorative refraction, parallax, and hover motion can occur in a separate visual layer instead of moving the critical control away. Intentionally dragging or reordering an object is different: the movement should follow the user&#39;s action and preserve that object&#39;s identity and focus.</p>
+<p>Do not let a refreshed row silently become another record under the same pointer or focus. Choose an appropriate strategy, such as retaining stable item identity, deferring disruptive reordering during an operation, or clearly managing the transition and focus. Test the actual at-risk sequence, including unfinished animation or a viewport change, instead of indiscriminately stress-testing the whole product.</p>
+<h2 id="asynchronous-reality">Asynchronous reality</h2>
+<ul>
+<li>Newer input must not be overwritten by an older response. Advance the current-intent version when input changes, including before a debounce finishes. Cancel superseded requests or guard which result commits; guard errors and loading cleanup with the same version, not only successful results. Test an earlier slow response arriving last. Debouncing alone does not establish correctness.</li>
+<li>Prevent duplicate consequential submissions and show a clear pending state without disabling unrelated navigation indiscriminately.</li>
+<li>Distinguish “failed” from “outcome unknown.” A timeout after a possible server mutation may require status reconciliation before retry. Do not claim an operation was undone without evidence.</li>
+<li>Use truthful waiting feedback. If no measured fraction exists, show indeterminate status or named stages, not fabricated percentages.</li>
+<li>Optimistic updates need an appropriate rollback/reconciliation path. Preserve input and unrelated successful work after failure.</li>
+<li>If editing can continue during a save, acknowledge only the submitted draft version; do not clear or overwrite edits made after submission when its response arrives.</li>
+</ul>
+<p>Apply only cases relevant to the operation. A local synchronous filter does not require network-race infrastructure.</p>
+<h2 id="forms-and-recovery">Forms and recovery</h2>
+<p>Keep labels visible, errors specific and associated with controls, and input intact after recoverable failure. Make submit-time errors reachable. For complex forms, an error summary with links may be more useful than forcing focus immediately to the first field; follow the product&#39;s accessible pattern.</p>
+<p>Distinguish no content, no matches, pending work, restricted access, and request failure. Offer the recovery actually available: create, clear filters, wait/cancel, request access, or retry. A failed request is not a successful zero-record response.</p>
+<p>Match destructive-action protection to consequence and reversibility: clear scope, confirmation or real undo where suitable, and a useful result. Avoid confirmation fatigue for harmless actions. An undo control must restore the operation; a dismissible toast is not undo.</p>
+<h2 id="keyboard-focus-and-navigation">Keyboard, focus, and navigation</h2>
+<p>Prefer native links, buttons, inputs, and selects. Use an established accessible composite-widget pattern only when behavior requires it. ARIA roles do not implement keyboard behavior; a visual card grid need not be an ARIA grid.</p>
+<p>For modals, prefer native dialog capabilities where suitable. On opening, place focus according to the task and content length; contain focus, make the background inert, provide an accessible name and visible close/cancel route, and support Escape. If dismissal would lose consequential work, handle that explicitly instead of silently trapping the user. On closing, return focus to the invoker or a logical successor when the invoker no longer exists.</p>
+<p>When exit animation delays removal, distinguish requested open state, visual presence, focus/inert ownership, and eventual unmount. Choose when focus returns and background access resumes so there is no invisible trap or duplicate active layer. A rapid close/reopen must reverse from the current visual state and keep the correct owner; nested dialogs dismiss only the appropriate layer. On desktop-to-mobile transformations, keep viewport-specific presentation state separate from shared selection or drafts. These lessons come from the shadcn sidebar and Radix dialog/focus-scope implementations linked in <a class="ref-link" href="/skills/open-film-skills/files/production-and-research/web-design-director/research-to-design" data-ref-id="资料-141">research-to-design.md</a>.</p>
+<p>A listbox option cannot contain independently operable links, buttons, or checkboxes; consider ordinary semantic lists with native controls or a genuinely suitable grid pattern instead. Follow and test the appropriate pattern rather than adding roles cosmetically.</p>
+<p>Do not make hover, dragging, color, or animation the sole way to operate a core function. Provide touch access and applicable non-drag alternatives. Sticky controls and the on-screen keyboard must not hide the action or current focus.</p>
+<h2 id="verify-consequences">Verify consequences</h2>
+<p>Run the happy path and relevant failure/recovery in the real interface. Observe the promised result. Test latest-intent-wins for async filtering; retained input and actual persistence for a save when persistence is in scope; open, keyboard operation, close, and focus restoration for a dialog. Recheck the main workflow after responsive transformations.</p>
+<p>Report observed conditions and results, plus simulated or unverified behavior. A screenshot documents appearance; it cannot prove that selection affects the correct records.</p>
+<p>For usability, run a complete representative task using the information and controls visible to the intended user. A find–compare–choose–confirm task is useful for a collection, while an editor may need change–undo–resume; choose the path from the brief. Record actual backtracking, loss of context, re-entry, uncertain outcomes, or unreachable controls, and fix the cause when it is in scope. Do not invent a universal click-count limit, time saving, or usability score. A walkthrough by the creating agent is an expert inspection, not evidence from a new user.</p>
+<h2 id="primary-references">Primary references</h2>
+<p>Verified 2026-09-08; consult the relevant source when implementing a specialized widget:</p>
+<ul>
+<li><a href="https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/" target="_blank" rel="noreferrer">WAI APG modal dialog</a></li>
+<li><a href="https://www.w3.org/WAI/WCAG21/Techniques/html/H102" target="_blank" rel="noreferrer">W3C native dialog technique</a></li>
+<li><a href="https://www.w3.org/WAI/ARIA/apg/patterns/listbox/" target="_blank" rel="noreferrer">WAI APG listbox</a></li>
+</ul>
+</article>
+</main>
+</body>
+</html>

@@ -1,0 +1,773 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>钩子契约与平台构图 Profile · 分镜规划｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/workbench-storyboard-planner/files/zyz-script-to-shootable/references/hook-and-platform-profiles" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/workbench-storyboard-planner">← 返回「分镜规划」</a>
+    <a href="/skills/workbench-storyboard-planner#资料-9">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>钩子契约与平台构图 Profile</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-9" data-ref-lang="zh-CN" data-ref-title="钩子契约与平台构图 Profile"><p>先确认原稿已经承诺什么，再决定如何前置、延迟和兑现。把每个钩子写成可验证的 <code>Hook Contract</code>，不得用空泛旁白、无因反转或未授权新事实制造“抓人”。在镜头设计前加载版本化 Platform Profile，把画幅、安全区、字幕区、界面遮挡区和首屏读取条件写入调度、Coverage、Camera Setup、Shot 与 Hook Contract。</p>
+<h2 id="目录">目录</h2>
+<ul>
+<li><a href="#适用范围">适用范围</a></li>
+<li><a href="#权限边界">权限边界</a></li>
+<li><a href="#钩子的操作定义">钩子的操作定义</a></li>
+<li><a href="#hook-contract">Hook Contract</a></li>
+<li><a href="#承诺延期与兑现">承诺、延期与兑现</a></li>
+<li><a href="#钩子类型">钩子类型</a></li>
+<li><a href="#钩子设计流程">钩子设计流程</a></li>
+<li><a href="#钩子强度评分">钩子强度评分</a></li>
+<li><a href="#平台-profile">平台 Profile</a></li>
+<li><a href="#竖屏安全区">竖屏安全区</a></li>
+<li><a href="#竖屏调度与-coverage">竖屏调度与 Coverage</a></li>
+<li><a href="#平台内容类型-profile">平台内容类型 Profile</a></li>
+<li><a href="#首屏前段与段尾">首屏、前段与段尾</a></li>
+<li><a href="#正反例">正反例</a></li>
+<li><a href="#硬失败">硬失败</a></li>
+<li><a href="#软警告">软警告</a></li>
+<li><a href="#错误路由">错误路由</a></li>
+<li><a href="#交付检查表">交付检查表</a></li>
+</ul>
+<h2 id="适用范围">适用范围</h2>
+<p>在以下情况加载本手册：</p>
+<ul>
+<li>用户要求钩子、爽点、反转、留存或段尾悬念。</li>
+<li>输入是竖屏短剧、剧情短视频、信息流剧情广告或横屏微短片。</li>
+<li>需要判断开场多久出现异常、冲突或信息缺口。</li>
+<li>需要为字幕、标题、头像、评论、点赞、进度条或平台控件预留画面区域。</li>
+<li>需要把横屏剧本重新设计为竖屏分镜。</li>
+<li>需要检查钩子是否兑现，或是否被合法延迟到下一集。</li>
+</ul>
+<p>不要把“用户想要抓人”自动解释为允许改写剧情。先读取 <code>modification_policy</code> 和授权记录。</p>
+<h2 id="权限边界">权限边界</h2>
+<h3 id="忠实转换-faithful">忠实转换 <code>faithful</code></h3>
+<p>只允许：</p>
+<ul>
+<li>从原稿已有事件中选择更早可见的证据。</li>
+<li>把已有结果、异常、危险或身份线索前置为冷开场。</li>
+<li>调整画面揭示顺序，但不改变因果。</li>
+<li>用更清楚的动作、道具、声音和构图强化原有冲突。</li>
+</ul>
+<p>禁止：</p>
+<ul>
+<li>新增背叛、死亡、怀孕、犯罪、血缘、巨额财富、警察到场等事实。</li>
+<li>让人物提前知道原稿中尚未知晓的信息。</li>
+<li>改变事件结果或角色立场。</li>
+</ul>
+<h3 id="视觉增强-visual">视觉增强 <code>visual</code></h3>
+<p>允许增强证据可读性、动作结果、空间压力和声音提示。不得新增剧情事实。</p>
+<h3 id="节奏优化-pacing">节奏优化 <code>pacing</code></h3>
+<p>允许在不改变核心因果的前提下前置揭示、压缩重复、重排反应镜头和设置合法延期。所有重排必须记录来源与差异。</p>
+<h3 id="剧情优化-story">剧情优化 <code>story</code></h3>
+<p>只有存在明确授权时，才允许新增钩子、误导、反转或冲突。每个新增事实必须标记：</p>
+<pre><code class="language-yaml">transformation_type: authorized_addition
+authorization_id:
+</code></pre>
+<p>没有授权 ID 时，停止写入正式分镜。</p>
+<h2 id="钩子的操作定义">钩子的操作定义</h2>
+<p>把钩子定义为：</p>
+<blockquote>
+<p>在明确时间窗口内，用可见或可听证据提出一个与人物目标、风险或信息变化有关的问题，并在当前交付范围内兑现、合法延期或经授权保留开放。</p>
+</blockquote>
+<p>一个有效钩子至少包含：</p>
+<pre><code class="language-text">证据
++ 观众问题
++ 代价
++ 延迟结构
++ 兑现状态
+</code></pre>
+<p>以下不构成完整钩子：</p>
+<ul>
+<li>“事情没那么简单。”</li>
+<li>“三天后，她将震惊所有人。”</li>
+<li>只有强音乐，没有事件变化。</li>
+<li>随机耳光、摔杯或尖叫，但不影响人物目标。</li>
+<li>画面看见一个神秘物体，之后不再出现。</li>
+</ul>
+<h2 id="hook-contract">Hook Contract</h2>
+<h3 id="使用既有字段">使用既有字段</h3>
+<p>每个正式钩子至少记录：</p>
+<pre><code class="language-yaml">hook_id:
+job_id:
+episode_id:
+hook_type:
+promise_beat_ids:
+promise_shot_ids:
+viewer_question:
+stakes:
+visible_or_audible_evidence:
+delay_beat_ids:
+payoff_beat_ids:
+payoff_shot_ids:
+payoff_type:
+payoff_evidence:
+status:
+deferred_to_episode:
+next_episode_bridge_beat_ids:
+authorized_change:
+authorization_id:
+platform_profile_id:
+genre_profile_id:
+target_window:
+field_provenance:
+</code></pre>
+<p>不要只写“钩子：女主身份反转”。必须绑定承诺和兑现的 Beat、Shot 与证据。</p>
+<h3 id="viewerquestion">viewer_question</h3>
+<p>把问题写成观众可理解、后续可回答的具体问题：</p>
+<pre><code class="language-text">好：录音笔里是谁的声音？
+好：合同上的授权日期为什么晚于签署日期？
+好：门外的人是否拿着女主丢失的工牌？
+
+坏：接下来会发生什么？
+坏：她的命运将走向何方？
+</code></pre>
+<h3 id="stakes">stakes</h3>
+<p>说明若问题不解决，人物具体会失去什么：</p>
+<ul>
+<li>工作。</li>
+<li>证据。</li>
+<li>时间。</li>
+<li>人身安全。</li>
+<li>关系。</li>
+<li>公开信誉。</li>
+<li>行动机会。</li>
+</ul>
+<p>不要只写“后果严重”。</p>
+<h3 id="visibleoraudibleevidence">visible_or_audible_evidence</h3>
+<p>记录摄像机或麦克风能捕捉的证据：</p>
+<pre><code class="language-text">手机屏幕倒计时从 00:05 跳到 00:04。
+门把手从外侧缓慢压下。
+录音中出现经理说出的合同编号。
+</code></pre>
+<p>不要记录作者解释：</p>
+<pre><code class="language-text">她意识到危险正在逼近。
+</code></pre>
+<h2 id="承诺-延期与兑现">承诺、延期与兑现</h2>
+<h3 id="承诺">承诺</h3>
+<p>承诺必须发生在 <code>promise_beat_ids</code> 和 <code>promise_shot_ids</code> 中，并在目标平台窗口内可读。</p>
+<p>承诺可以是：</p>
+<ul>
+<li>一个异常。</li>
+<li>一个未完成动作。</li>
+<li>一个具体危险。</li>
+<li>一个身份证据。</li>
+<li>一个违反规则的事实。</li>
+<li>一个迫近时限。</li>
+<li>一个公开冲突。</li>
+</ul>
+<p>承诺不能依赖导演备注才能理解。</p>
+<h3 id="延期">延期</h3>
+<p>只在以下条件下延期：</p>
+<ol>
+<li>中间 Beat 持续增加相关证据、阻碍或代价。</li>
+<li>延期没有用无关支线拖延。</li>
+<li>观众问题保持一致，或明确升级为更具体的问题。</li>
+<li>延期长度符合 Platform 与 Genre Profile。</li>
+<li>当前交付结束时能指向明确 <code>deferred_to_episode</code>。</li>
+</ol>
+<p>把每个延期 Beat 标记为以下功能之一：</p>
+<pre><code class="language-text">evidence_added
+obstacle_added
+stakes_raised
+false_answer_retracted
+action_interrupted
+perspective_shifted
+</code></pre>
+<p>不要使用与钩子无关的争吵填充延期。</p>
+<h3 id="兑现">兑现</h3>
+<p>兑现必须回答或实质改变原问题：</p>
+<ul>
+<li><code>answer</code>：直接回答。</li>
+<li><code>partial_answer</code>：回答一部分，并产生更具体的新问题。</li>
+<li><code>reversal</code>：原先合理推断被新证据推翻。</li>
+<li><code>escalation</code>：问题的危险或范围被明确扩大。</li>
+<li><code>identity_reveal</code>：身份被可验证揭示。</li>
+<li><code>evidence_reveal</code>：证据内容被清楚读取。</li>
+<li><code>consequence</code>：承诺的行动产生明确结果。</li>
+<li><code>deferred</code>：合法指向后续集。</li>
+<li><code>open_ending</code>：只有获得开放结局授权时使用。</li>
+</ul>
+<p><code>payoff_evidence</code> 必须是可见或可听结果。</p>
+<h3 id="关闭条件">关闭条件</h3>
+<p>当前交付结束时，每个 Hook Contract 必须满足以下一种：</p>
+<pre><code class="language-text">status: paid_off
+</code></pre>
+<p>且存在有效 <code>payoff_beat_ids</code> 与兑现证据；</p>
+<p>或：</p>
+<pre><code class="language-text">status: deferred_to_episode
+</code></pre>
+<p>且 <code>deferred_to_episode</code> 与 <code>next_episode_bridge_beat_ids</code> 有效；</p>
+<p>或：</p>
+<pre><code class="language-text">status: intentionally_unresolved
+</code></pre>
+<p>且有明确授权。</p>
+<p>否则标记 <code>blocked</code>。</p>
+<h2 id="钩子类型">钩子类型</h2>
+<h3 id="结果前置-resultfirst">结果前置 <code>result_first</code></h3>
+<p>先显示已有结果，再回到因果过程。</p>
+<p>适合：</p>
+<ul>
+<li>婚礼中断。</li>
+<li>合同被撕。</li>
+<li>人物被赶出现场。</li>
+<li>关键道具已经损坏。</li>
+</ul>
+<p>检查：原稿必须真的包含该结果；回切过程不得改变时间线。</p>
+<h3 id="视觉异常-visualanomaly">视觉异常 <code>visual_anomaly</code></h3>
+<p>让正常环境中出现具体异常：</p>
+<ul>
+<li>已锁门的门把手转动。</li>
+<li>所有人手机同时收到同一张照片。</li>
+<li>空房间的打印机吐出新文件。</li>
+</ul>
+<p>异常必须在后续解释或合法延期。</p>
+<h3 id="身份反差-identitycontrast">身份反差 <code>identity_contrast</code></h3>
+<p>让人物当前待遇与可验证身份信息发生冲突。</p>
+<p>不要仅靠昂贵服装暗示身份；使用证件、授权、他人行为或系统信息。</p>
+<h3 id="迫近时限-deadline">迫近时限 <code>deadline</code></h3>
+<p>使用真实存在的倒计时、截止动作或即将失效的机会。</p>
+<p>时限必须影响行动，不要添加无因倒计时。</p>
+<h3 id="公开冲突-publicconflict">公开冲突 <code>public_conflict</code></h3>
+<p>在他人面前发生可见选择、拒绝、指控、驱逐或夺权。</p>
+<p>不要为了开场刺激擅自增加耳光或暴力。</p>
+<h3 id="逼近危险-approachingdanger">逼近危险 <code>approaching_danger</code></h3>
+<p>让观众先看到人物尚未处理的具体危险。</p>
+<p>危险来源必须属于故事世界，并受安全与合规规则约束。</p>
+<h3 id="规则破坏-rulebreak">规则破坏 <code>rule_break</code></h3>
+<p>先建立规则，再显示规则被违反：</p>
+<ul>
+<li>已注销账号重新登录。</li>
+<li>已封存文件出现新签字。</li>
+<li>宣布死亡的人发来通话。</li>
+</ul>
+<p>若规则未建立，观众无法判断异常。</p>
+<h3 id="关键证据-criticalevidence">关键证据 <code>critical_evidence</code></h3>
+<p>展示能够改变局势的录音、合同、监控、转账、物证或消息。</p>
+<p>保证内容在平台安全区内可读，并有足够停留时间。</p>
+<h3 id="未完成行动-unfinishedaction">未完成行动 <code>unfinished_action</code></h3>
+<p>在动作结果出现前切断：</p>
+<ul>
+<li>门即将打开。</li>
+<li>文件即将上传。</li>
+<li>手即将按下删除键。</li>
+</ul>
+<p>下一段必须继续该行动或明确解释中断原因。</p>
+<h3 id="戏剧性反讽-dramaticirony">戏剧性反讽 <code>dramatic_irony</code></h3>
+<p>观众知道人物尚不知道的信息。</p>
+<p>严格维护知识状态；不要让人物无依据突然作出正确判断。</p>
+<h2 id="钩子设计流程">钩子设计流程</h2>
+<p>按以下顺序执行：</p>
+<ol>
+<li>读取事实台账、Beat Sheet、修改权限、平台和题材 Profile。</li>
+<li>标出原稿已经存在的异常、风险、证据、时限和未完成行动。</li>
+<li>选择与主角当前目标直接相关的一项。</li>
+<li>写出具体 <code>viewer_question</code>。</li>
+<li>写出具体 <code>stakes</code>。</li>
+<li>选择最少的可见或可听证据。</li>
+<li>指定承诺 Beat 与 Shot。</li>
+<li>指定每个延期 Beat 的功能。</li>
+<li>指定兑现 Beat、Shot、类型和证据。</li>
+<li>检查目标窗口和平台安全区。</li>
+<li>检查是否新增事实或提前泄密。</li>
+<li>运行 Hook Contract 闭环校验。</li>
+</ol>
+<p>若原稿没有足够钩子，在未授权时输出“可选创意建议”，不要写入正式分镜。</p>
+<h2 id="钩子强度评分">钩子强度评分</h2>
+<p>评分只用于排序和审查，不把主观分数当作事实。</p>
+<h3 id="可计算子项">可计算子项</h3>
+<p>每项 0–5：</p>
+<pre><code class="language-yaml">evidence_clarity:
+question_specificity:
+stakes_specificity:
+goal_relevance:
+novel_information:
+time_to_comprehension:
+payoff_traceability:
+platform_legibility:
+</code></pre>
+<p>建议计算：</p>
+<pre><code class="language-text">hook_score =
+证据清晰度 × 0.20
++ 问题具体度 × 0.15
++ 代价具体度 × 0.15
++ 人物目标相关度 × 0.15
++ 新信息量 × 0.10
++ 理解速度 × 0.10
++ 兑现可追踪性 × 0.10
++ 平台可读性 × 0.05
+</code></pre>
+<p>将结果归一化为 0–100。</p>
+<h3 id="否决条件">否决条件</h3>
+<p>即使总分高，也不得通过：</p>
+<ul>
+<li>新增事实无授权。</li>
+<li>承诺无兑现或合法延期。</li>
+<li>证据不在画面或声音中。</li>
+<li>关键文字不可读。</li>
+<li>钩子与人物目标无关。</li>
+<li>依赖危险、违法或平台禁限内容但没有处理方案。</li>
+</ul>
+<h2 id="平台-profile">平台 Profile</h2>
+<h3 id="不写死平台规则">不写死平台规则</h3>
+<p>平台 UI、画幅和发布要求会变化。把快速变化信息放入版本化 Profile：</p>
+<pre><code class="language-yaml">platform_profile_id:
+profile_version:
+target_platform:
+content_surface:
+verified_at:
+evidence_source_ids:
+aspect_ratios:
+default_aspect_ratio:
+resolution_profiles:
+safe_zones:
+subtitle_zones:
+ui_occlusion_zones:
+title_zones:
+first_frame_requirements:
+hook_windows:
+duration_ranges:
+audio_defaults:
+caption_defaults:
+stale_after_days:
+status:
+</code></pre>
+<p>不得在核心规则中宣称某平台永久固定某个像素安全区。</p>
+<h3 id="使用归一化坐标">使用归一化坐标</h3>
+<p>优先使用从 0 到 1 的归一化画面坐标：</p>
+<pre><code class="language-yaml">zone_id:
+x_min:
+y_min:
+x_max:
+y_max:
+applies_to:
+priority: hard | soft
+</code></pre>
+<p>坐标原点和方向必须在 Profile 中声明：</p>
+<pre><code class="language-yaml">coordinate_origin: top_left
+x_direction: right
+y_direction: down
+</code></pre>
+<p>再根据目标分辨率换算像素，避免 1080×1920 数值被错误用于其他分辨率。</p>
+<h3 id="记录-profile-新鲜度">记录 Profile 新鲜度</h3>
+<p>执行：</p>
+<ol>
+<li>检查 <code>verified_at</code>。</li>
+<li>检查当前日期是否超过 <code>stale_after_days</code>。</li>
+<li>若过期，标记 <code>stale</code>。</li>
+<li>不把过期 Profile 的 UI 遮挡区作为已验证事实。</li>
+<li>允许用户提供当前平台截图作为运行时覆盖。</li>
+</ol>
+<h2 id="竖屏安全区">竖屏安全区</h2>
+<h3 id="在镜头设计前介入">在镜头设计前介入</h3>
+<p>按以下顺序执行：</p>
+<pre><code class="language-text">平台与画幅
+→ 安全区和 UI 遮挡区
+→ Blocking
+→ Coverage
+→ Camera Setup
+→ Final Shot
+</code></pre>
+<p>不要在横屏镜头全部完成后再简单裁成 9:16。</p>
+<h3 id="定义区域">定义区域</h3>
+<p>至少区分：</p>
+<ul>
+<li><strong>核心叙事安全区</strong>：脸、手、关键道具和动作结果必须清楚可见。</li>
+<li><strong>字幕安全区</strong>：对白字幕、说明字幕可稳定放置。</li>
+<li><strong>标题区</strong>：开场标题或章节文字区域。</li>
+<li><strong>UI 遮挡区</strong>：头像、互动按钮、描述、评论提示、进度条等可能覆盖区域。</li>
+<li><strong>软边缘区</strong>：允许背景或非关键肢体进入，但不放关键证据。</li>
+</ul>
+<p>关键证据不得与硬 UI 遮挡区相交。</p>
+<h3 id="可计算检查">可计算检查</h3>
+<p>对关键对象记录边界框：</p>
+<pre><code class="language-yaml">subject_or_prop_id:
+frame_range:
+bbox_normalized:
+importance: critical | supporting | decorative
+required_zone_id:
+occlusion_tolerance:
+subtitle_conflict_allowed:
+</code></pre>
+<p>计算：</p>
+<pre><code class="language-text">critical_overlap_ratio =
+关键对象边界框与 UI 遮挡区交集面积
+/ 关键对象边界框面积
+</code></pre>
+<p>阈值由 Platform Profile 指定。超过硬阈值时阻断。</p>
+<h3 id="字幕与画面冲突">字幕与画面冲突</h3>
+<p>当字幕覆盖手部、手机、合同或嘴部时：</p>
+<ol>
+<li>优先重新构图。</li>
+<li>调整人物站位或道具高度。</li>
+<li>调整字幕区。</li>
+<li>必要时拆出独立 Insert。</li>
+</ol>
+<p>不要通过缩小关键道具来给字幕让位。</p>
+<h3 id="输出干净版需求">输出干净版需求</h3>
+<p>需要多平台适配时，记录：</p>
+<ul>
+<li>无字幕干净画面。</li>
+<li>字幕版。</li>
+<li>平台 UI 预览版。</li>
+<li>横竖屏替代构图。</li>
+</ul>
+<p>不要把烧录字幕版本作为唯一母版。</p>
+<h2 id="竖屏调度与-coverage">竖屏调度与 Coverage</h2>
+<h3 id="单人镜头">单人镜头</h3>
+<ul>
+<li>利用上半身、手部和道具形成纵向动作。</li>
+<li>保留头顶与字幕空间。</li>
+<li>避免关键手部动作掉出底部 UI 区。</li>
+<li>不要让人物长期贴住画面边缘。</li>
+</ul>
+<h3 id="双人镜头">双人镜头</h3>
+<p>优先使用：</p>
+<ul>
+<li>前后景层次。</li>
+<li>上下层次。</li>
+<li>一坐一站。</li>
+<li>门框或桌面形成纵深。</li>
+<li>过肩和单人反应覆盖。</li>
+</ul>
+<p>不要把两人机械挤在左右边缘，导致脸和视线都进入 UI 区。</p>
+<h3 id="多人镜头">多人镜头</h3>
+<p>执行：</p>
+<ol>
+<li>确定当前主导主体。</li>
+<li>把其余人物组织成前、中、后景。</li>
+<li>只为会改变局势的反应创建独立 Coverage。</li>
+<li>必要时拆镜，不让所有人物同时争抢竖屏宽度。</li>
+</ol>
+<h3 id="关键道具">关键道具</h3>
+<p>合同、手机、证件、录音笔等必须：</p>
+<ul>
+<li>位于核心叙事安全区。</li>
+<li>有足够画面占比。</li>
+<li>有足够读取时长。</li>
+<li>避开字幕和 UI。</li>
+<li>在前后 Shot 中保持方向与手部连续性。</li>
+</ul>
+<h3 id="横屏转竖屏">横屏转竖屏</h3>
+<p>不要直接裁切。重新检查：</p>
+<ul>
+<li>双人空间关系是否丢失。</li>
+<li>出入画方向是否仍清楚。</li>
+<li>视线目标是否被裁掉。</li>
+<li>关键道具是否离开安全区。</li>
+<li>Master 是否仍能建立空间。</li>
+<li>Coverage 是否需要补单人、过肩或 Insert。</li>
+</ul>
+<h2 id="平台内容类型-profile">平台内容类型 Profile</h2>
+<p>以下为内容类型基线，不代表具体平台永久规则。实际时间窗口必须由版本化 Platform Profile 提供。</p>
+<h3 id="竖屏连续短剧">竖屏连续短剧</h3>
+<p>目标：</p>
+<ul>
+<li>快速建立人物目标、关系或危险。</li>
+<li>保持每个钩子与主线因果相连。</li>
+<li>在段尾留下明确行动、问题或后果。</li>
+</ul>
+<p>优先：</p>
+<ul>
+<li>可读身份或证据。</li>
+<li>公开选择。</li>
+<li>未完成行动。</li>
+<li>反应和道具 Insert。</li>
+</ul>
+<p>避免：</p>
+<ul>
+<li>每集重复同一误会。</li>
+<li>只延迟不增加证据。</li>
+<li>所有角色轮流大段解释。</li>
+</ul>
+<h3 id="剧情类短视频">剧情类短视频</h3>
+<p>目标：</p>
+<ul>
+<li>在单条视频内形成完整微型因果。</li>
+<li>让钩子获得兑现，不把所有答案推到下一条。</li>
+</ul>
+<p>优先：</p>
+<ul>
+<li>一个核心问题。</li>
+<li>一次主要转折。</li>
+<li>一个可见结果。</li>
+</ul>
+<h3 id="信息流剧情广告">信息流剧情广告</h3>
+<p>目标：</p>
+<ul>
+<li>明确产品、服务或行动与人物问题的关系。</li>
+<li>避免用虚假倒计时、虚假身份或无法证明的效果做钩子。</li>
+</ul>
+<p>必须读取品牌、广告和平台合规 Profile。不要在本手册中自行断言营销承诺合法。</p>
+<h3 id="横屏微短片">横屏微短片</h3>
+<p>允许更长的空间建立与关系镜头，但仍应尽早出现人物目标或变化。不要机械套用竖屏高切换率。</p>
+<h3 id="悬疑连续内容">悬疑连续内容</h3>
+<p>允许问题分层延期，但每个阶段必须新增证据或收紧可能性。不得无限堆谜。</p>
+<h3 id="喜剧段子">喜剧段子</h3>
+<p>钩子通常建立规则、误解或视觉预期；兑现通过反转、重复升级或具体动作完成。笑点后保留可读反应，不要用解释台词复述笑点。</p>
+<h2 id="首屏-前段与段尾">首屏、前段与段尾</h2>
+<h3 id="首屏">首屏</h3>
+<p>首屏必须能够快速回答至少两项：</p>
+<ul>
+<li>现在发生了什么异常或变化？</li>
+<li>谁受到影响？</li>
+<li>观众应该看哪里？</li>
+<li>哪个物体或动作最重要？</li>
+</ul>
+<p>不要要求首帧解释完整背景。</p>
+<h3 id="前段">前段</h3>
+<p>在 Platform Profile 的前段窗口内：</p>
+<ol>
+<li>建立具体问题。</li>
+<li>建立人物目标或代价。</li>
+<li>避免连续抽象旁白。</li>
+<li>确保字幕和关键画面不冲突。</li>
+<li>让第一个信息变化发生在可计算窗口内。</li>
+</ol>
+<p>不要在核心规则中固定“前 2 秒必须反转”。不同内容类型使用不同窗口。</p>
+<h3 id="段尾">段尾</h3>
+<p>段尾可使用：</p>
+<ul>
+<li>行动即将完成。</li>
+<li>新证据刚出现。</li>
+<li>人物作出不可撤销选择。</li>
+<li>危险进入画面。</li>
+<li>已有问题获得部分回答并升级。</li>
+</ul>
+<p>段尾不能只靠：</p>
+<ul>
+<li>突然黑屏。</li>
+<li>“未完待续”字幕。</li>
+<li>无关尖叫。</li>
+<li>没有来源的神秘来电。</li>
+</ul>
+<h2 id="正反例">正反例</h2>
+<h3 id="未授权钩子">未授权钩子</h3>
+<pre><code class="language-text">坏：
+原稿只是职场争执，开场新增警察把经理带走。
+
+好：
+开场先拍原稿已有的录音笔红灯；经理在画外说“你没有证据”。
+</code></pre>
+<pre><code class="language-text">坏：
+为了爽点，让女主突然宣布自己是董事长女儿。
+
+好：
+若原稿已有董事会授权，开场先显示授权文件上的姓名和会议室门禁放行结果。
+</code></pre>
+<h3 id="承诺与兑现">承诺与兑现</h3>
+<pre><code class="language-text">坏：
+开场门把手转动，之后再也没有人进门，也没有解释。
+
+好：
+Hook Contract 记录“门外是谁”；第三个 Beat 显示来人手里拿着女主遗失的工牌，完成身份线索兑现。
+</code></pre>
+<pre><code class="language-text">坏：
+手机倒计时只是装饰，归零后没有结果。
+
+好：
+倒计时对应文件撤回窗口；归零时上传按钮变灰，人物失去撤回机会。
+</code></pre>
+<h3 id="延期-2">延期</h3>
+<pre><code class="language-text">坏：
+连续三场无关争吵，仍不回答录音内容。
+
+好：
+第一次延期增加录音文件损坏；第二次延期找到云端备份；兑现时播放出具体合同编号。
+</code></pre>
+<h3 id="竖屏安全区-2">竖屏安全区</h3>
+<pre><code class="language-text">坏：
+手机屏幕放在右侧互动按钮下方，发送时间被遮住。
+
+好：
+手机移到核心叙事安全区；发送时间保持足够画面占比，并预览字幕和 UI 叠加。
+</code></pre>
+<pre><code class="language-text">坏：
+横屏双人远景直接裁成竖屏，只剩两个人各半张脸。
+
+好：
+重新调度为前后景双人关系镜头，并补关键人物单人反应。
+</code></pre>
+<h3 id="首屏-2">首屏</h3>
+<pre><code class="language-text">坏：
+黑屏旁白：“她的人生从今天改变。”
+
+好：
+门禁屏显示“权限已撤销”，她的工牌贴上读卡器后亮红灯。
+</code></pre>
+<h3 id="段尾-2">段尾</h3>
+<pre><code class="language-text">坏：
+人物正常说完一句话，突然加重低音并黑屏。
+
+好：
+人物按下播放键；录音里刚出现经理的声音，画面切黑。下一集桥接 Beat 继续播放内容。
+</code></pre>
+<h3 id="钩子评分">钩子评分</h3>
+<pre><code class="language-text">坏：
+因为“很刺激”，直接给 95 分。
+
+好：
+分别记录证据清晰度、问题具体度、代价、目标相关度、理解速度和兑现追踪；同时检查否决条件。
+</code></pre>
+<h2 id="硬失败">硬失败</h2>
+<p>出现以下任一项，必须退回：</p>
+<ul>
+<li>钩子新增事实但没有授权 ID。</li>
+<li>钩子改变人物知识状态、身份、关系或事件结果。</li>
+<li><code>viewer_question</code> 无法被后续回答。</li>
+<li>承诺没有可见或可听证据。</li>
+<li>当前范围结束时既未兑现，也未合法延期或授权开放。</li>
+<li>延期 Beat 与原问题无关。</li>
+<li>兑现证据无法在画面或声音中读取。</li>
+<li><code>critical_evidence</code> 位于硬 UI 遮挡区。</li>
+<li>Platform Profile 缺少版本、核验日期或来源状态。</li>
+<li>使用过期 Profile 却宣称平台规则已验证。</li>
+<li>安全区坐标没有坐标系说明。</li>
+<li>横屏直接裁竖屏导致关键人物、视线、动作或道具丢失。</li>
+<li>关键字幕与关键画面重叠且没有解决方案。</li>
+<li>信息流广告用虚假时限、虚假身份或未验证效果制造钩子。</li>
+<li>段尾只用黑屏、音乐或“未完待续”替代剧情状态变化。</li>
+</ul>
+<h2 id="软警告">软警告</h2>
+<p>以下情况允许保留，但必须说明：</p>
+<ul>
+<li>首屏同时出现两个以上竞争性问题。</li>
+<li>钩子理解依赖小字或复杂屏幕信息。</li>
+<li>连续多个 Hook Contract 共用同一兑现 Beat。</li>
+<li><code>partial_answer</code> 没有生成更具体的新问题。</li>
+<li>依赖误导，但没有足够公平线索。</li>
+<li>同一异常被反复延期，新增证据不足。</li>
+<li>竖屏双人镜头持续较长，个别反应无法独立调整。</li>
+<li>UI 遮挡数据来自用户截图而非官方说明。</li>
+<li>Profile 接近过期。</li>
+<li>同一项目需要多个平台版本，但只设计了一套构图。</li>
+<li>字幕位置需要频繁跳动以躲避关键画面。</li>
+<li>钩子评分高，但与人物情感或目标关系弱。</li>
+</ul>
+<h2 id="错误路由">错误路由</h2>
+<table>
+<thead>
+<tr>
+<th>问题</th>
+<th>返回阶段</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>新增事实无授权</td>
+<td>权限与事实台账</td>
+<td>删除或取得授权</td>
+</tr>
+<tr>
+<td>钩子问题不具体</td>
+<td>Beat 与钩子设计</td>
+<td>重写 viewer_question</td>
+</tr>
+<tr>
+<td>代价空泛</td>
+<td>人物目标分析</td>
+<td>写明具体失去内容</td>
+</tr>
+<tr>
+<td>无兑现</td>
+<td>Hook Contract</td>
+<td>补兑现、合法延期或阻断</td>
+</tr>
+<tr>
+<td>延期拖沓</td>
+<td>节奏设计</td>
+<td>删除无关 Beat，增加相关证据</td>
+</tr>
+<tr>
+<td>证据不可拍</td>
+<td>视觉转译</td>
+<td>改成动作、道具或声音证据</td>
+</tr>
+<tr>
+<td>文字不可读</td>
+<td>Coverage 与 Shot</td>
+<td>增加 Insert 或延长读取时间</td>
+</tr>
+<tr>
+<td>竖屏构图冲突</td>
+<td>Blocking</td>
+<td>重排人物和道具位置</td>
+</tr>
+<tr>
+<td>UI 遮挡</td>
+<td>Platform Profile / Camera Setup</td>
+<td>更新区域或构图</td>
+</tr>
+<tr>
+<td>Profile 过期</td>
+<td>来源核验</td>
+<td>更新证据和版本</td>
+</tr>
+<tr>
+<td>段尾空悬念</td>
+<td>Beat 设计</td>
+<td>绑定未完成行动或新后果</td>
+</tr>
+</tbody></table>
+<h2 id="交付检查表">交付检查表</h2>
+<ul>
+<li><input disabled="" type="checkbox"> 已确认修改权限，未把“抓人”当作改戏授权。</li>
+<li><input disabled="" type="checkbox"> 每个钩子都绑定原稿事实、Beat 和 Shot。</li>
+<li><input disabled="" type="checkbox"> <code>viewer_question</code> 与 <code>stakes</code> 具体可验证。</li>
+<li><input disabled="" type="checkbox"> 承诺由可见或可听证据建立。</li>
+<li><input disabled="" type="checkbox"> 每个延期 Beat 都增加证据、阻碍或代价。</li>
+<li><input disabled="" type="checkbox"> 每个钩子已兑现、合法延期或获得开放授权。</li>
+<li><input disabled="" type="checkbox"> <code>payoff_evidence</code> 在画面或声音中可读。</li>
+<li><input disabled="" type="checkbox"> 已使用版本化 Platform Profile。</li>
+<li><input disabled="" type="checkbox"> Profile 包含画幅、安全区、字幕区和 UI 遮挡区。</li>
+<li><input disabled="" type="checkbox"> 安全区使用明确坐标系和归一化坐标。</li>
+<li><input disabled="" type="checkbox"> 关键人物、手部、道具和文字避开硬遮挡区。</li>
+<li><input disabled="" type="checkbox"> 竖屏约束已在 Blocking 与 Coverage 前介入。</li>
+<li><input disabled="" type="checkbox"> 横屏转竖屏已重新调度，不是简单裁切。</li>
+<li><input disabled="" type="checkbox"> 首屏、前段和段尾窗口来自 Profile，而非全局固定秒数。</li>
+<li><input disabled="" type="checkbox"> 已输出无字幕干净版和平台预览需求。</li>
+<li><input disabled="" type="checkbox"> 所有阻断错误已解决，或 Hook Contract 标记为 blocked。</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

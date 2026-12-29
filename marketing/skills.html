@@ -567,6 +567,44 @@ body.mp-lock { overflow: hidden; }
 .prompt-explain { margin: 0 0 10px; font-size: 15px; color: var(--ink-2); line-height: 1.65; }
 .skill-lang-links { margin-top: 14px; font-size: 15px; }
 
+.card-grid[data-folded="true"] > .lib-card:nth-child(n+7) { display: none; }
+.stage-more-wrap { margin-top: 24px; }
+.stage-more { min-height: 44px; padding-inline: 22px; transition: border-color .16s ease, color .16s ease, transform .1s ease; }
+.stage-more:active { transform: scale(0.98); }
+
+/* 技能页「里面的资料」：左侧吸顶分组目录（手机端收成下拉），右侧正文与文档页同宽同字号（760px / 17px）。 */
+.skill-refs { padding-block: 44px; border-top: 1px solid var(--line); }
+.ref-mobile-bar { display: none; margin-top: 18px; min-width: 0; max-width: 100%; }
+.ref-select { display: block; width: 100%; max-width: 100%; min-width: 0; min-height: 44px; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--paper); color: var(--ink); font: 500 15px/1.4 var(--font-ui); text-overflow: ellipsis; }
+.ref-reader { margin-top: 24px; display: grid; grid-template-columns: 272px minmax(0, 760px); gap: 40px; align-items: start; justify-content: start; }
+.ref-toc { position: sticky; top: calc(var(--header-stuck) + 16px); max-height: calc(100vh - var(--header-stuck) - 40px); overflow-y: auto; padding-right: 12px; border-right: 1px solid var(--line); }
+.ref-group + .ref-group { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.ref-group-title { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--ink); line-height: 1.4; }
+.ref-toc ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ref-toc li { scroll-margin-top: calc(var(--header-stuck) + 16px); }
+.ref-toc-link { display: block; padding: 7px 10px; border-radius: 8px; font-size: 14px; line-height: 1.45; color: var(--ink-3); text-decoration: none; overflow-wrap: anywhere; transition: background .15s ease, color .15s ease; }
+.ref-toc-link:hover { color: var(--ink); background: var(--line-soft); }
+.ref-toc-link.is-active { color: var(--ink); background: var(--paper); font-weight: 600; box-shadow: inset 2px 0 0 var(--accent); }
+.ref-pane { min-width: 0; max-width: 760px; scroll-margin-top: calc(var(--header-stuck) + 16px); }
+.ref-pane-head { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.ref-pane-title { margin: 0; font-size: clamp(22px, 2.4vw, 28px); line-height: 1.3; color: var(--ink); }
+.skill-refs-single .ref-pane-title { margin-top: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.ref-lang-tag { display: inline-block; margin: 14px 0 0; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line-strong); font-size: 15px; line-height: 1.5; color: var(--ink-2); }
+.ref-pane-body { margin-top: 20px; overflow-wrap: break-word; }
+.ref-pane-body[aria-busy="true"] { opacity: 0.55; transition: opacity .15s ease; }
+.ref-code-link { text-decoration: none; }
+.ref-code-link code { color: var(--accent); border-bottom: 1px dashed rgba(125, 180, 255, 0.45); transition: background .15s ease; }
+.ref-code-link:hover code { background: var(--accent-soft); }
+@media (max-width: 960px) {
+  .ref-mobile-bar { display: block; }
+  .ref-reader { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 18px; }
+  .ref-toc { display: none; }
+}
+@media (max-width: 760px) {
+  .ref-pane-body { font-size: 16px; }
+  .ref-pane-body table td, .ref-pane-body table th { min-width: 14em; }
+}
+
 @media (max-width: 480px) {
   .site-header .nav, .nav-actions { gap: 8px; }
   .wordmark { font-size: 20px; }
@@ -617,7 +655,7 @@ body.mp-lock { overflow: hidden; }
   <div class="wrap">
     <div class="section-head"><h2 id="ad-brief-title">接活</h2><span class="stage-count">53</span></div>
     <p class="stage-intro">商业广告、带货短片与品牌宣传片：先拿这一组开拍。</p>
-    <div class="card-grid"><article class="lib-card linked">
+    <div class="card-grid" data-fold-grid><article class="lib-card linked">
   <p class="node-title">文字</p>
   <a class="card-frame" href="/skills/brand-promo">
     <div class="card-media"><img src="/assets/library/brand-promo-640.webp" alt="品牌宣传片" loading="lazy" decoding="async" width="640" height="360" /></div>
@@ -1306,13 +1344,14 @@ body.mp-lock { overflow: hidden; }
     </div>
   </a>
 </article></div>
+    <div class="stage-more-wrap"><button class="button quiet stage-more" type="button" data-stage-more aria-expanded="true" hidden>看全部 53 个</button></div>
   </div>
 </section>
 <section class="block lib-section" id="script" data-stage-section aria-labelledby="script-title">
   <div class="wrap">
     <div class="section-head"><h2 id="script-title">剧本</h2><span class="stage-count">14</span></div>
     <p class="stage-intro">从一句话点子到能开拍的剧本、对白与短剧节奏。</p>
-    <div class="card-grid"><article class="lib-card linked">
+    <div class="card-grid" data-fold-grid><article class="lib-card linked">
   <p class="node-title">文字</p>
   <a class="card-frame" href="/skills/creation-edit">
     <div class="card-media"><img src="/assets/library/creation-edit-640.webp" alt="文稿编辑" loading="lazy" decoding="async" width="640" height="360" /></div>
@@ -1494,13 +1533,14 @@ body.mp-lock { overflow: hidden; }
     </div>
   </a>
 </article></div>
+    <div class="stage-more-wrap"><button class="button quiet stage-more" type="button" data-stage-more aria-expanded="true" hidden>看全部 14 个</button></div>
   </div>
 </section>
 <section class="block lib-section" id="storyboard" data-stage-section aria-labelledby="storyboard-title">
   <div class="wrap">
     <div class="section-head"><h2 id="storyboard-title">分镜</h2><span class="stage-count">13</span></div>
     <p class="stage-intro">把文字拆成镜号、景别、机位、走位和 3D 预演。</p>
-    <div class="card-grid"><article class="lib-card linked">
+    <div class="card-grid" data-fold-grid><article class="lib-card linked">
   <p class="node-title">文字 · 图片 · 视频</p>
   <a class="card-frame" href="/skills/camera-previs-guide">
     <div class="card-media"><img src="/assets/library/camera-previs-guide-640.webp" alt="运镜与灰模预演指南" loading="lazy" decoding="async" width="640" height="360" /></div>
@@ -1669,13 +1709,14 @@ body.mp-lock { overflow: hidden; }
     </div>
   </a>
 </article></div>
+    <div class="stage-more-wrap"><button class="button quiet stage-more" type="button" data-stage-more aria-expanded="true" hidden>看全部 13 个</button></div>
   </div>
 </section>
 <section class="block lib-section" id="look-dev" data-stage-section aria-labelledby="look-dev-title">
   <div class="wrap">
     <div class="section-head"><h2 id="look-dev-title">定样</h2><span class="stage-count">10</span></div>
     <p class="stage-intro">先把人物、服装、道具、场景和质感定死，后面镜头才不走样。</p>
-    <div class="card-grid"><article class="lib-card linked">
+    <div class="card-grid" data-fold-grid><article class="lib-card linked">
   <p class="node-title">文字</p>
   <a class="card-frame" href="/skills/director-art-design">
     <div class="card-media"><img src="/assets/library/director-art-design-640.webp" alt="服化道设计" loading="lazy" decoding="async" width="640" height="360" /></div>
@@ -1805,13 +1846,14 @@ body.mp-lock { overflow: hidden; }
     </div>
   </a>
 </article></div>
+    <div class="stage-more-wrap"><button class="button quiet stage-more" type="button" data-stage-more aria-expanded="true" hidden>看全部 10 个</button></div>
   </div>
 </section>
 <section class="block lib-section" id="shoot" data-stage-section aria-labelledby="shoot-title">
   <div class="wrap">
     <div class="section-head"><h2 id="shoot-title">出镜头</h2><span class="stage-count">35</span></div>
     <p class="stage-intro">运镜、构图、表演动作，以及各家视频与图片模型的官方写法。</p>
-    <div class="card-grid"><article class="lib-card linked">
+    <div class="card-grid" data-fold-grid><article class="lib-card linked">
   <p class="node-title">文字</p>
   <a class="card-frame" href="/skills/director-action">
     <div class="card-media"><img src="/assets/library/director-action-640.webp" alt="动作编排" loading="lazy" decoding="async" width="640" height="360" /></div>
@@ -2266,6 +2308,7 @@ body.mp-lock { overflow: hidden; }
     </div>
   </a>
 </article></div>
+    <div class="stage-more-wrap"><button class="button quiet stage-more" type="button" data-stage-more aria-expanded="true" hidden>看全部 35 个</button></div>
   </div>
 </section>
 <section class="block lib-section" id="review-edit" data-stage-section aria-labelledby="review-edit-title">
@@ -2330,7 +2373,7 @@ body.mp-lock { overflow: hidden; }
   <div class="wrap">
     <div class="section-head"><h2 id="edit-sound-title">剪和声音</h2><span class="stage-count">11</span></div>
     <p class="stage-intro">转场衔接、蒙太奇剪辑节奏与环境音、音效、配乐设计。</p>
-    <div class="card-grid"><article class="lib-card linked">
+    <div class="card-grid" data-fold-grid><article class="lib-card linked">
   <p class="node-title">文字 · 图片 · 视频</p>
   <a class="card-frame" href="/skills/director-beat-edit-kit">
     <div class="card-media"><img src="/assets/library/director-beat-edit-kit-640.webp" alt="导演节拍与剪辑模板包" loading="lazy" decoding="async" width="640" height="360" /></div>
@@ -2473,6 +2516,7 @@ body.mp-lock { overflow: hidden; }
     </div>
   </a>
 </article></div>
+    <div class="stage-more-wrap"><button class="button quiet stage-more" type="button" data-stage-more aria-expanded="true" hidden>看全部 11 个</button></div>
   </div>
 </section>
 <section class="block lib-section" id="deliver" data-stage-section aria-labelledby="deliver-title">
@@ -2695,9 +2739,26 @@ body.mp-lock { overflow: hidden; }
   const sections = [...document.querySelectorAll('section[data-stage-section]')];
   if (!nav || !sections.length) return;
   const links = [...nav.querySelectorAll('a[data-stage-anchor]')];
+  const syncFold = (section, expanded) => {
+    const grid = section.querySelector('[data-fold-grid]');
+    const btn = section.querySelector('[data-stage-more]');
+    if (!grid || !btn) return;
+    grid.dataset.folded = expanded ? 'false' : 'true';
+    btn.hidden = expanded;
+    btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+  };
+  for (const section of sections) {
+    const btn = section.querySelector('[data-stage-more]');
+    if (!btn) continue;
+    syncFold(section, false);
+    btn.addEventListener('click', () => syncFold(section, true));
+  }
   const apply = (stageId) => {
     const active = stageId && sections.some((el) => el.id === stageId) ? stageId : '';
-    for (const el of sections) el.hidden = Boolean(active) && el.id !== active;
+    for (const el of sections) {
+      el.hidden = Boolean(active) && el.id !== active;
+      if (active && el.id === active) syncFold(el, true);
+    }
     for (const link of links) {
       const hit = (link.dataset.stageAnchor || '') === active;
       link.classList.toggle('is-active', hit);
