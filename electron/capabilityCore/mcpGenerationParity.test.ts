@@ -40,6 +40,14 @@ describe('MCP generation draft schema parity', () => {
     ]) expect(validateToolArguments(tool.name, tool.runtimeInputSchema, { leaseHandle: 'lease', ...args })).not.toBeNull()
   })
 
+  it('keeps learnedFrom in-app only and rejects it as an extra field on external MCP plans', () => {
+    const learnedFrom = { tableNodeId: 'table-1', rowIds: ['fact-1'], seconds: 3 }
+    expect(generationPlanInputSchema.safeParse({ operation: 'create', shots: [{ prompt: 'A sunrise', storyboard: { learnedFrom } }] }).success).toBe(true)
+    const externalShot = { leaseHandle: 'lease', shots: [{ prompt: 'A sunrise', storyboard: { learnedFrom } }] }
+    expect(validateToolArguments(tool.name, tool.runtimeInputSchema, externalShot)).not.toBeNull()
+    expect(() => tool.build(externalShot)).toThrow(/learnedFrom/)
+  })
+
   // 名字原本叫「…the same existing candidate rejection」——把「只给 prompt 的镜头会被拒」当成契约钉住了。
   // 「existing」这个词是马脚：有人量到了那个拒绝，选择冻结它，而不是问它该不该存在。2026-09-18 查明那正是
   // 缺陷本身（单镜早就允许只给 prompt，多镜不允许）。这条测试真正守得住的不变量是**两个入口结果一致**，

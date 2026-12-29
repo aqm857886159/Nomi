@@ -7,7 +7,7 @@ import { reply, startTextUpstream, type UpstreamReply, type UpstreamRequest } fr
 import { FIXTURE_PNG } from "../../tests/fixtures/textTasks/textTaskCallerState";
 import { buildWorld, type World } from "../../tests/world";
 import { desktopT } from "../i18n";
-import { DECONSTRUCT_ASK_ABOVE_CALLS } from "../shared/canvas/shotTable";
+import { DECONSTRUCT_ASK_ABOVE_CALLS, type DeconstructionReading, type DeconstructionShot } from "../shared/canvas/shotTable";
 
 type Card = { intent: string; callCount: number; quote: { lines: unknown[] }; legs: unknown[] };
 const stand = vi.hoisted(() => ({ shots: 3, audio: false, say: true, cards: [] as unknown[], whileAsking: null as null | (() => void), projectDir: "", png: Buffer.alloc(0) }));
@@ -28,7 +28,7 @@ vi.mock("./detectShotCuts", () => ({ detectShotCuts: async () => ({
 const file = (name: string, bytes: Buffer) => { fs.writeFileSync(path.join(stand.projectDir, "assets", name), bytes); return `nomi-local://asset/film/assets/${name}`; };
 vi.mock("./extractVideoFrame", () => ({
   resolveVideoLocalPath: async () => ({ filePath: "/unused.mp4", cleanup: () => undefined }),
-  extractVideoFrameToAsset: async ({ which }: { which: number }) => ({ url: file(`frame-${Math.ceil(which / 2)}.png`, stand.png) }),
+  extractFilmFrame: async ({ seconds }: { seconds: number }) => ({ url: file(`frame-${Math.ceil(seconds / 2)}.png`, stand.png) }),
 }));
 vi.mock("./extractAudioTrack", () => ({ extractAudioTrack: async () => ({ url: file("track.mp3", Buffer.from("ID3-audio")), hasAudio: true, durationSeconds: stand.shots * 2 }) }));
 
@@ -237,6 +237,17 @@ describe("说给他听的", () => {
     expect(said).toEqual([1, 2, 3].map((nth) => `读到第 ${nth} 镜，共 3 镜`));
     expect(projectFiles()).toEqual(before);
     expect(fs.existsSync(path.join(stand.projectDir, ".nomi", "runs"))).toBe(false);
+  });
+
+  it("边读边报：先摆出切好的几镜，读回一镜报一镜，再报台词——和最后那张表是同一份", async () => {
+    stand.audio = true;
+    const told: DeconstructionReading[] = [];
+    const { shots } = await deconstruct({ onReading: (reading) => told.push(reading) });
+    expect(told[0]).toEqual({ cut: [1, 2, 3].map((index) => ({ index, startSeconds: index * 2 - 2, endSeconds: index * 2 })) });
+    const facts = ({ visual, shotSize, sourceFrameUrl }: DeconstructionShot) => ({ visual, shotSize, sourceFrameUrl });
+    const reported = told.flatMap((reading) => "shot" in reading ? [reading.shot] : []).sort((a, b) => a.index - b.index);
+    expect(reported.map(facts)).toEqual(shots.map(facts));
+    expect(told.flatMap((reading) => "lines" in reading ? reading.lines : [])).toContainEqual({ index: 1, text: "你好" });
   });
 
   it.each<[string, UpstreamReply, string]>([

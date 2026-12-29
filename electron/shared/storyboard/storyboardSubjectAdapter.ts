@@ -3,7 +3,7 @@ import type { StoryboardAuthorFields } from '../agentCapabilities/generationPlan
 import { generationShotEnvelopeOf } from '../generationShotEnvelope'
 import { modelKindForTaskKind } from '../capabilityModeManifest'
 import type { PlanCandidate } from '../../capabilityCore/executionContract'
-import { planModelChoiceOf, type PlanAnchor, type PlanModelChoice, type PlanShot, type StoryboardPlan } from './storyboardPlan'
+import { filmAndClipSeconds, planModelChoiceOf, type PlanAnchor, type PlanModelChoice, type PlanShot, type StoryboardPlan } from './storyboardPlan'
 import { planAnchorSchema, planShotSchema, savedShotSchema } from './storyboardPlanSchema'
 import { applyLegacyKeyframePatch, migrateLegacyShotKeyframeInput, openingFramePlanOrDraft } from './shotFrames'
 import { effectiveShotAspect, foldRatioIntoSlot } from './storyboardShotScope'
@@ -191,6 +191,7 @@ export function patchStoryboardSubject(plan: StoryboardPlan, shotId: string, raw
     ...(patch.prompt !== undefined && patch.prompt !== shot.prompt && authored?.promptSegments === undefined ? { promptSegments: undefined } : {}),
     // Match creation: an explicit author duration overrides the candidate parameter.
     ...(authored?.durationSec === undefined && duration !== undefined ? { durationSec: duration } : {}),
+    ...(shot.learnedFrom && authored?.learnedFrom === undefined ? { learnedFrom: filmAndClipSeconds(shot.learnedFrom, duration).learnedFrom } : {}),
     ...framePatch,
     ...(kind ? { shotKind: kind } : {}),
   })

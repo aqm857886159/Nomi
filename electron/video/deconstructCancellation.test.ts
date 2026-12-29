@@ -75,9 +75,9 @@ vi.mock('./detectShotCuts', () => ({
 }))
 vi.mock('./extractVideoFrame', () => ({
   resolveVideoLocalPath: vi.fn(async (...args: unknown[]) => { h.record('resolve', args); return { filePath: '/isolated/video.mp4', cleanup: () => undefined } }),
-  extractVideoFrameToAsset: vi.fn((...args: unknown[]) => {
+  extractFilmFrame: vi.fn((...args: unknown[]) => {
     h.record('frame', args)
-    const shot = Math.floor(Number((args[0] as { which: number }).which) / 2) + 1
+    const shot = Math.floor(Number((args[0] as { seconds: number }).seconds) / 2) + 1
     return h.hold(`frame#${shot}`, h.state.holdFrameOfShot === shot, { url: `nomi-local://asset/isolated-project/assets/frame-${shot}.png` }, h.optionsSignal(args[1]))
   }),
 }))

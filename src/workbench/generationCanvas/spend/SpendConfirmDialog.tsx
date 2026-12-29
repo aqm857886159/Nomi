@@ -14,9 +14,8 @@ import type { MultiShotContractProjection } from './productionContractView'
 import { isConfirmEnter } from './confirmEnter'
 import { PlanRows } from '../../shared/PlanRows'
 import type { PlanRow } from '../../shared/PlanRows'
-import { sumPricesByUnit } from '../../../../electron/shared/contracts/vendorPriceTotals'
+import { formatBatchMoneyAmount, priceTotalsForDisplay } from './sendCostFormat'
 import { PriceTotalsEstimate } from './PriceTotalsEstimate'
-import { formatBatchMoneyAmount } from './sendCostFormat'
 import { usePriceCandidates, type PriceCandidate } from './useNodePricePreview'
 
 // 付费生成确认对话框（单一收口，挂一次于工作区根）。极简：标题 + 一句人话 + 取消/确认。
@@ -274,7 +273,8 @@ function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState[
       ) : null}
     </>,
     <DecisionBar
-      leading={pending.price ? <SpendConfirmEstimate price={pending.price} planRows={pending.planRows} /> : undefined}
+      leading={pending.price ? <SpendConfirmEstimate price={pending.price} planRows={pending.planRows} />
+        : pending.quoted ? <PriceTotalsEstimate totals={priceTotalsForDisplay(pending.quoted)} board="cost.batch-card" /> : undefined}
       cancelLabel={pending.cancelLabel || cancelLabel}
       onCancel={decline}
       cancelProps={{ 'data-spend-confirm-action': 'cancel' }}
@@ -309,7 +309,7 @@ function SpendConfirmEstimate({ price, planRows }: { price: readonly PriceCandid
   const totals = React.useMemo(() => {
     if (!items) return null
     const ofRow = items.map((item, index) => ({ ...item, rowId: price[index]?.rowId }))
-    return sumPricesByUnit(selectTickedSpendPriceItems(planRows, price, ofRow))
+    return priceTotalsForDisplay(selectTickedSpendPriceItems(planRows, price, ofRow))
   }, [items, planRows, price])
   return <PriceTotalsEstimate totals={totals} board="cost.batch-card" />
 }

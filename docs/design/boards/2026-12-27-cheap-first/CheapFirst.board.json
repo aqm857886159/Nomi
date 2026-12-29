@@ -131,6 +131,10 @@
     {
       "file": "src/workbench/ai/v4/useAgentPanelSpendCard.ts",
       "reason": "只算卡上要摆什么，自己不画"
+    },
+    {
+      "file": "src/devlab/designLab/shotTable/RemadeChatStage.tsx",
+      "reason": "照一条片子拍自己的设计实验室舞台，复用确认卡体但归 RemakeFilm 板"
     }
   ],
   "priorDecisions": [

@@ -15,6 +15,7 @@ import { getDesktopBridge } from '../../../desktop/bridge'
 import type { PlanRow } from '../../shared/PlanRows'
 import type { PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import type { PriceCandidate } from './useNodePricePreview'
+import type { SpendQuoteLine } from '../../../../electron/shared/contracts/spendQuote'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import { madeWithDetails, madeWithLine, nodeMadeWith } from './nodeMadeWith'
 
@@ -196,6 +197,8 @@ export type SpendConfirmRequest = {
    * 有勾选清单时只合计勾着的行（`planRowTicked`）；勾选变了不重问，合计当场变。
    */
   price?: readonly PriceCandidate[]
+  /** 主进程发来时已经逐单问好价的那一批（拆一条长片）：印在同一格，不再问一遍。 */
+  quoted?: readonly SpendQuoteLine[]
 }
 
 /** `cardKey` = 这一张卡是哪一张：换到下一张卡时，上一张卡上的勾选、大图、单选都跟着它走，不留给下一张。 */

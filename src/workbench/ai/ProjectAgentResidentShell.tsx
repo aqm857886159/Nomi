@@ -19,7 +19,6 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import React, { type JSX } from 'react'
 import type { NomiEditorOwner } from '../common/useNomiRichTextEditor'
 import { useTranslation } from 'react-i18next'
-import { storyboardLaunchMessage } from '../generationCanvas/agent/storyboardLauncher'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useAgentReferenceMentions } from './resident/useAgentReferenceMentions'
 import { useComposerAttachments } from './composer/useComposerAttachments'
@@ -53,6 +52,7 @@ import { assertAnnouncedCardRendered } from './v4/missingInterventionCard'
 import { useRegionEditAskSlot } from './v4/useRegionEditAskSlot'
 import { V4ComposerBanner } from './v4/AgentPanelV4SandboxNotice'
 import { useShotVerifyFeedback } from './resident/useShotVerifyFeedback'
+import { useResidentLaunchers } from './resident/useResidentLaunchers'
 import { useV4Labels } from './v4/agentPanelV4Labels'
 import { usePromptLibrary } from '../promptLibrary/usePromptLibrary'
 import { useUserPrompts } from '../promptLibrary/useUserPrompts'
@@ -64,7 +64,7 @@ import { useHasTextModel } from '../library/useHasTextModel'
 import { usePausedFeature } from '../../desktop/pausedFeatureStore'
 import { useSentencesAwaitingModel } from './firstFilm/useSentencesAwaitingModel'
 
-export default function ProjectAgentResidentShell({ surface }: { surface: ResidentSurface }): JSX.Element {
+export default function ProjectAgentResidentShell({ surface, projectName }: { surface: ResidentSurface; projectName?: string }): JSX.Element {
   const { t } = useTranslation()
   const openProjectId = useOpenProjectId()
   const labels = useV4Labels()
@@ -77,7 +77,6 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const setAttachments = useWorkbenchStore((state) => state.setProjectAgentAttachments)
   const activeSkill = useWorkbenchStore((state) => state.creationActiveSkill)
   const setActiveSkill = useWorkbenchStore((state) => state.setCreationActiveSkill)
-  const setStoryboardPlannerLauncher = useWorkbenchStore((state) => state.setStoryboardPlannerLauncher)
 
   useFollowStoryboardWriting()
   const data = useAgentPanelV4Data()
@@ -272,18 +271,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   }, [pendingReferencePick, surface, openProjectId, data.activeThreadId, addInlineReference])
   const timelineEditHighlight = useTimelineAgentEditHighlight(surface, t('agentResident.timelineEditHighlight'))
 
-  // 常驻 Agent 是分镜启动器的**唯一** owner。桥只在创作面活着，切面时立刻摘掉，
-  // 免得一个隐藏的创作坞在之后接到点击。
-  React.useEffect(() => {
-    if (surface !== 'creation') return
-    // 这是用户亲手点「拆分镜」：挂分镜规划技能；写出来的那份开不开由 followAssistant 判（点完没再改过稿子就打开）。
-    const launch = (displayPrompt?: string): void => {
-      const { text, options } = storyboardLaunchMessage(t('agentResident.storyboardRequest'), displayPrompt)
-      void actions.send(text, options)
-    }
-    setStoryboardPlannerLauncher(launch)
-    return () => setStoryboardPlannerLauncher(null)
-  }, [actions, setStoryboardPlannerLauncher, surface, t])
+  useResidentLaunchers(surface, actions.send)
 
   // 收起后那颗状态点读的是同一份判据（`residentActivity` 只是它的投影口，
   // 图标条不在这棵子树里，够不着回合状态）。
@@ -534,6 +522,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         flowTail={flow.length > 0 ? <>{shotVerifyFeedback}{awaitingModel.tail}</> : shotVerifyFeedback}
         empty={collapsed ? null : replaceEmptyWithAwaiting ? awaitingModel.tail : <V4EmptyState surface={surface} onStarter={startFromStarter} width={size.width} height={size.height}
           connect={hasTextModel === false ? <NoTextModelRecoveryCard /> : undefined} />}
+        {...(projectName ? { filmName: projectName } : {})}
         card={card}
         slot={activeSlot}
         {...(paidSlot?.body ? { slotBody: paidSlot.body } : {})}

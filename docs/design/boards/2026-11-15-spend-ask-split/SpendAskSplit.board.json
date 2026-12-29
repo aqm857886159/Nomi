@@ -110,6 +110,7 @@
     {
       "place": "设计实验室 · 付费确认屏",
       "files": [
+        "src/devlab/designLab/shotTable/RemadeChatStage.tsx",
         "src/devlab/designLab/spendCard/spendCardLabKit.tsx"
       ],
       "board": "SpendAskSplit",

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createCatalogGenerationProvider as createProvider } from "./apimartGenerationProvider";
 import type { CatalogState } from "../catalog/types";
 import { readMaterializationOutputs } from "./apimartGenerationOutputs";
+import { localAssetUrl } from "../assets/assetPaths";
 import { desktopT } from "../desktopStrings";
 import { approvedUrls, catalogFixture, createApimartGenerationProvider, input } from "./generationProvider.testFixtures";
 import { projectDeclaredModel } from "../providerAdapter/promotionMeta";
@@ -137,14 +138,17 @@ describe("Catalog reference projection", () => {
     }))).toThrow("catalog references must be resolved to provider URLs before submission");
   });
 
-  it("rejects local-only reference URLs instead of sending an unreachable paid request", () => {
-    const provider = createApimartGenerationProvider({ resolveConnection: () => ({ apiKey: "test-key" }), fetchImpl: vi.fn() });
+  // 后一个是别人那条片子切出来的画面：这条路不经 runTask，那里的拦法管不到，靠这里不收本机地址。
+  it.each(["nomi-local://project/assets/asset-1.png", localAssetUrl("project", ".nomi/cache/film-frames/0123456789abcdef.jpg")])("rejects local-only reference URLs instead of sending an unreachable paid request: %s", (local) => {
+    const fetchImpl = vi.fn();
+    const provider = createApimartGenerationProvider({ resolveConnection: () => ({ apiKey: "test-key" }), fetchImpl });
     expect(() => provider.buildRequest(input({
       modelId: "kling-v3",
       mode: "image_to_video",
       references: [{ assetId: "asset-1", contentHash: "a".repeat(64), version: 1, kind: "image" }],
-      parameters: { duration: 3, imageUrls: ["nomi-local://project/assets/asset-1.png"] },
+      parameters: { duration: 3, imageUrls: [local] },
     }))).toThrow("catalog references must be resolved to provider URLs before submission");
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   // 批准的是 A、要发出去的是 B —— 在花钱这条轴上这件事不许悄悄发生。

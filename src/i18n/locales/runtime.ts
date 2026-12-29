@@ -53,7 +53,7 @@ export const zhRuntime = {
       placeholder: '选一段画布上的视频，本机跑出深度视频当动作参考...',
     },
     asset: { menu: '素材', title: '素材', placeholder: '描述素材内容...' },
-    shot_table: { menu: '分镜表', title: '分镜表', placeholder: '' },
+    shot_table: { menu: '拆解表', title: '拆解表', placeholder: '' },
     'agent-artifact': {
       menu: 'Agent 产物',
       title: 'Agent 产物',
