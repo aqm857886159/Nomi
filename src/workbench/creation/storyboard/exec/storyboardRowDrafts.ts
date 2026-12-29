@@ -1,4 +1,4 @@
-import { deriveStoryboardRowRuntimes, type StoryboardRowRuntime } from './storyboardRowStatus'
+import { deriveStoryboardRowRuntimes, type AnchorCardRuntime, type StoryboardRowRuntime } from './storyboardRowStatus'
 import { autoReferenceFromCanvas, autoReferencedMode, mentionedAnchorImages } from './storyboardAutoReference'
 import { projectAnchorNode, projectShotNode } from './storyboardProjection'
 import { findAnchorNode, findShotFrameNode, findShotKeyframeNode, findShotNode, storedAnchorImage } from './storyboardNodeBinding'
@@ -128,6 +128,12 @@ export function isStoryboardRowPlaced(
   if (!(bound ? bound.shotNode : exec.node)) return false
   if (isLegacySingleKeyframeShot(shot)) return Boolean(bound ? bound.keyframeNode : exec.keyframeNode)
   return includedGeneratedFrameIds(shot, mode).every(id => bound ? bound.frameNodes[id] : exec.frameStates?.[id]?.nodeId)
+}
+
+/** 整组落位后才可以直接跳转，避免只放了部分画面就显示「查看画布」。 */
+export function isStoryboardPlaced(rows: readonly StoryboardRowRuntime[], cards: readonly AnchorCardRuntime[]): boolean {
+  return rows.length > 0 && rows.every(row => isStoryboardRowPlaced(row)) &&
+    cards.every(({ anchor, node }) => anchor.carrier === 'text' || anchor.referenceUrl || anchor.referenceSourceNodeId || node)
 }
 
 function hasKeyframe(shot: PlanShot): boolean {

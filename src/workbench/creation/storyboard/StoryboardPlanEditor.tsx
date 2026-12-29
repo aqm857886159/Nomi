@@ -55,7 +55,7 @@ import {
   toggleNodeFrozen,
   type RowActionContext,
 } from './exec/storyboardRowActions'
-import { isStoryboardRowPlaced } from './exec/storyboardRowDrafts'
+import { isStoryboardPlaced } from './exec/storyboardRowDrafts'
 import { resolveStoryboardBatchPlanMode } from './exec/storyboardFrameActions'
 import { StoryboardRowPricesProvider } from './StoryboardRowPricesProvider'
 import { recoverNodeResult } from '../../generationCanvas/runner/recoverTaskActions'
@@ -314,16 +314,14 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       reference,
     ])
   }
-  const placed = rows.length > 0 && rows.every(row => isStoryboardRowPlaced(row)) &&
-    anchorCards.every(card => card.anchor.carrier === 'text' || card.anchor.referenceUrl || card.anchor.referenceSourceNodeId || card.node)
+  const placed = isStoryboardPlaced(rows, anchorCards)
   const onPlaceOnCanvas = (): void => {
     if (placed) {
-      const nodeId = rows[0]?.exec.node?.id
       flushSync(() => setWorkspaceMode('generation'))
       // 「查看画布」= 带我去看**这一批**落在哪儿，不是「打开第 1 镜开始改」。
       // 所以只跳不选（`select: false`）：选中第 1 镜会浮出它那张 composer，
       // 而 composer 比卡本身宽，正好盖住紧挨着的第 2 镜——用户点「查看」却看不见第二个。
-      if (nodeId) window.dispatchEvent(new CustomEvent(FOCUS_GENERATION_NODE_EVENT, { detail: { nodeId, select: false } }))
+      if (rows[0]) onLocateInCanvasRow(rows[0])
       return
     }
     void runAction(context => runStoryboardBatch(context, rows, { groupTitle: plan.title, placementOnly: true }))
