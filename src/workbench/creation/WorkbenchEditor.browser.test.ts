@@ -245,6 +245,15 @@ it.each(['zh-CN', 'en'])('700px 写作浮窗移动和收起后，原段十个动
   expect(selected).toEqual({ type: 'text', anchor: 35, head: 57 })
   expect(await bar.getAttribute('data-placement')).toBe('dock')
   await checkCrossParagraph()
+  // 正常态按两种主题比较实际按钮，不能靠浮条底色掩盖单独的透明底。
+  const pair = await bar.locator('[data-selection-cluster="beside-ai-edit"] button').evaluateAll(buttons =>
+    buttons.map(button => {
+      const { color, backgroundColor, borderColor, borderWidth, fontSize, fontWeight } = getComputedStyle(button)
+      return { color, backgroundColor, borderColor, borderWidth, fontSize, fontWeight }
+    }),
+  )
+  expect(pair).toHaveLength(2)
+  expect(pair[0]).toEqual(pair[1])
 
   const layer = page.locator('[data-shell-agent-layer]')
   const move = (x: number, y: number) => layer.evaluate((el, [x, y]) => {

@@ -30,6 +30,7 @@ type SelectionPopoverPosition = {
 }
 
 const POPOVER_OFFSET = 10
+const actionButtonClass = 'workbench-selection-popover__tool h-[30px] gap-1 px-1.5'
 
 // 只走到选区两端所属的顶层正文块。长稿不扫描整篇，表格、列表和换行段落当作完整块避开。
 function contentBlock(editor: Editor, pos: number): Element | null {
@@ -353,7 +354,7 @@ export default function SelectionGeneratePopover({
     <WorkbenchButton
       key={action.id}
       size="sm"
-      className="workbench-selection-popover__tool h-[30px] gap-1 px-1.5"
+      className={actionButtonClass}
       data-selection-action={action.id}
       aria-label={t(action.labelKey)}
       title={action.target.kind === 'agent-storyboard' ? t('creationAi.selection.storyboardTitle') : t(action.labelKey)}
@@ -395,23 +396,16 @@ export default function SelectionGeneratePopover({
         data-selection-cluster="beside-ai-edit"
       >
         {onAiEdit ? (
-          <button
-            type="button"
-            className={cn(
-              'workbench-selection-popover__tool workbench-selection-popover__tool--ai',
-              'h-[30px] inline-flex items-center justify-center gap-1 px-2',
-              'border border-workbench-border-soft rounded-workbench-control',
-              'bg-transparent text-body-sm font-medium text-workbench-ink',
-              'cursor-pointer whitespace-nowrap',
-              'hover:border-nomi-ink-30 hover:bg-workbench-hover',
-            )}
+          <WorkbenchButton
+            size="sm"
+            className={cn(actionButtonClass, 'workbench-selection-popover__tool--ai')}
             {...TEXT_ACTION_INTENT_PROPS}
             onMouseDown={(event) => event.preventDefault()}
             onClick={onAiEdit}
           >
-            <IconPencil size={16} stroke={1.5} aria-hidden="true" />
+            <IconPencil aria-hidden="true" />
             {t('creationAi.rewrite.button')}
-          </button>
+          </WorkbenchButton>
         ) : null}
         {selectionActionsIn('beside-ai-edit').map(actionButton)}
       </div>
