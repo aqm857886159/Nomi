@@ -3,6 +3,7 @@ import type { JSX, ReactElement } from 'react'
 
 const fixture = vi.hoisted(() => ({
   state: [] as unknown[], setters: [] as Array<(value: unknown) => void>, effects: [] as Array<() => unknown>,
+  cleanups: [] as Array<() => void>,
   captured: null as ((payload: unknown) => void) | null, notify: vi.fn(),
 }))
 vi.mock('react', async original => {
@@ -56,17 +57,22 @@ function harness() {
   const hydrate = async (projectId: string) => (await coordinator.beginHydration().commitCanvasRead(projectId))!
   return { coordinator, hydrate }
 }
-function useRenderedScreenshotCapture(): { screenshotOverlay: JSX.Element | null } {
+function useRenderedScreenshotCapture(readOnly = false): { screenshotOverlay: JSX.Element | null } {
   ;(React as unknown as { __resetSlots(): void }).__resetSlots()
   fixture.effects = []
-  const result = useCanvasScreenshotCapture({ readOnly: false, getInsertPosition: () => ({ x: 0, y: 0 }) })
-  for (const effect of fixture.effects) effect()
+  const result = useCanvasScreenshotCapture({ readOnly, getInsertPosition: () => ({ x: 0, y: 0 }) })
+  // Model the previous subscription being detached when readOnly changes.
+  for (const cleanup of fixture.cleanups.splice(0)) cleanup()
+  for (const effect of fixture.effects) {
+    const cleanup = effect()
+    if (typeof cleanup === 'function') fixture.cleanups.push(() => cleanup())
+  }
   return result
 }
-const capture = (binding: unknown) => fixture.captured?.({ url: 'nomi-local://asset/a/shot.png', width: 1, height: 1, surfaceBinding: binding })
+const capture = (binding: unknown) => fixture.captured?.({ png: new Uint8Array([7]), surfaceBinding: binding })
 let unregister: () => void = () => undefined
 beforeEach(() => { fixture.state = []; fixture.setters = []; fixture.captured = null; vi.clearAllMocks() })
-afterEach(() => unregister())
+afterEach(() => { for (const cleanup of fixture.cleanups.splice(0)) cleanup(); unregister() })
 
 it('opens the crop panel with the original project lifetime only for the exact binding main captured', async () => {
   const test = harness(); unregister = registerProjectCanvasReadSurfaceCoordinator(test.coordinator)
@@ -102,5 +108,21 @@ it('closes an open crop panel as soon as the project is replaced', async () => {
   capture(bindingA)
   expect(useRenderedScreenshotCapture().screenshotOverlay).not.toBeNull()
   void test.coordinator.beginHydration()
+  expect(useRenderedScreenshotCapture().screenshotOverlay).toBeNull()
+})
+
+it('discards a preview on read-only transitions and ignores late closes from an older capture', async () => {
+  const test = harness(); unregister = registerProjectCanvasReadSurfaceCoordinator(test.coordinator)
+  const bindingA = await test.hydrate('a')
+  useRenderedScreenshotCapture()
+  capture(bindingA)
+  const first = useRenderedScreenshotCapture().screenshotOverlay as ReactElement<{ onClose: () => void }>
+  capture(bindingA)
+  const second = useRenderedScreenshotCapture().screenshotOverlay!
+  expect(second.key).not.toBe(first.key)
+  first.props.onClose()
+  expect(useRenderedScreenshotCapture().screenshotOverlay?.key).toBe(second.key)
+  expect(useRenderedScreenshotCapture(true).screenshotOverlay).toBeNull()
+  capture(bindingA)
   expect(useRenderedScreenshotCapture().screenshotOverlay).toBeNull()
 })
