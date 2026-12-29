@@ -73,7 +73,6 @@ type HeadlineInput = {
   autoDurationLabel: string
 }
 
-/** @internal 只给测试用 */
 export function composerHeadlineSummary(input: HeadlineInput): string | undefined {
   const parts = composerHeadlineParts(input)
   return parts.length ? parts.map((part) => part.text).join(' · ') : undefined

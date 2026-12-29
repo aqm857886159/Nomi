@@ -14,7 +14,7 @@ export type PlaceInOrder = {
   sequence: readonly { clip: TimelineClip; caption?: UntimedCaption; /** 到这一串里下一段的转场。 */ transition?: Omit<TimelineTransition, 'fromClipId' | 'toClipId'> }[]
   beforeClipId?: string
   startFrame?: number
-  /** 指着哪一行放（拖进来的都写）。画面声音都有时，说的是第一段那一类，另一类自己找空位。 */
+  /** 指着哪一行放（拖进来的都写）。层号只在高亮的行类内有效。未指定行类的旧调用沿用第一段。 */
 } & Partial<TimelineRowTarget>
 
 /** 点名的那一段画面从第几帧开始。声音没有先后，不能当参照。 */
@@ -29,11 +29,12 @@ export function frameBefore(timeline: TimelineState, pictures: readonly Span[], 
  * 说的是别的行：不推别人，那儿放不下就另找一行。
  * 声音没说哪一行时也不推别人，压到了留给整批做完那次检查去拒绝。
  */
-export function placeInOrder(timeline: KeptTimeline, { sequence, beforeClipId, startFrame, layer, insert }: PlaceInOrder, notes: Notes): KeptShots {
+export function placeInOrder(timeline: KeptTimeline, { sequence, beforeClipId, startFrame, layer, insert, rowKind }: PlaceInOrder, notes: Notes): KeptShots {
   if (startFrame !== undefined) requireFrame(startFrame, 'operation.startFrame')
-  const isSound = ({ clip }: { clip: TimelineClip }) => clip.type === 'audio'
+  // 目录展开、自然排序或跳过坏件都会改变第一项，不能让它接管高亮行。
+  const aimedAtSound = rowKind ? rowKind === 'sound' : sequence[0]?.clip.type === 'audio'
   const target = (sound: boolean): TimelineRowTarget | undefined =>
-    layer === undefined ? undefined : sequence.length > 0 && isSound(sequence[0]) === sound ? { layer, insert } : { layer: 0 }
+    layer === undefined ? undefined : aimedAtSound === sound ? { layer, insert } : { layer: 0 }
   const pictureTarget = target(false), over = pictureTarget && (pictureTarget.insert || pictureTarget.layer !== 0) ? pictureTarget : undefined
   const pictures = shotsOf(timeline).all
   const lengthOf = (sound: boolean) => sequence.reduce((sum, { clip }) => (clip.type === 'audio') === sound ? sum + clip.endFrame - clip.startFrame : sum, 0)

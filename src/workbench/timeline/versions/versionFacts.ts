@@ -110,6 +110,8 @@ function factsBetween(before: TimelineState, after: TimelineState): Map<VersionF
       const { from, to } = change
       const marks = now ? [markOf('changed', { ...to, endFrame: to.startFrame + Math.max(1, now.frames ?? 1) })] : []
       if (was || now) say(!was ? 'transitionsAdded' : now ? 'transitionsChanged' : 'transitionsRemoved', { ...to, id: `${from.id}>${to.id}` }, { marks })
+    } else if (change.kind === 'aspect') {
+      continue
     } else {
       const { was, now } = change
       if (!isClip(was) || !isClip(now)) {

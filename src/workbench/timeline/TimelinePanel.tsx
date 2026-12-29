@@ -5,6 +5,7 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { isLookingBack, refusedWhileLookingBack, shownTimeline } from './timelineCommit'
 import { TooltipProvider } from '../../design/tooltip'
 import { cn } from '../../utils/cn'
+import { EditingImportContext, isEditingFileDrag } from '../assets/assetEditingImport'
 import type { AssetKind } from '../assets/assetTypes'
 import { ASSET_KIND_FILTER_VALUES } from '../assets/assetLibraryPanelFilters'
 import { clipSource } from './clipSource'
@@ -18,7 +19,8 @@ import { TimelineEmpty } from './TimelineEmpty'
 import { TimelineRuler } from './TimelineRuler'
 import { createTimelineViewport, TimelineViewportContext, useHiddenLeft, visibleLanes } from './timelineViewport'
 import { readTimelineIncoming } from './timelineDragPayload'
-import { carryOverTimeline, dropDataOnTimeline, leaveTimeline, type TimelineDrop } from './timelineDropIn'
+import { createEditingFileLanding, incomingFileKind } from './editingFileLanding'
+import { carryOverTimeline, dropDataOnTimeline, dropOnTimeline, leaveTimeline } from './timelineDropIn'
 import { landedIn, landingOn, rowsOnScreen, timelineOnScreen } from './timelineLanding'
 import { TimelineNewRow } from './TimelineNewRow'
 import type { TimelineTrack as TimelineTrackData } from './timelineTypes'
@@ -291,7 +293,10 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
         event.preventDefault()
         setShortcutsOpen(true)
       }
-      if (event.key === 'Escape') setContextMenu(null)
+      if (event.key === 'Escape') {
+        setContextMenu(null)
+        leaveTimeline()
+      }
     }
     window.addEventListener('keydown', onHelp)
     return () => window.removeEventListener('keydown', onHelp)
@@ -324,17 +329,38 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
     void import('../generationCanvas/runner/generationRunController').then(({ regenerateNodeInPlace }) => regenerateNodeInPlace(source.nodeId, { initiator: 'user' }))
   }, [])
 
-  /** 拖着素材或镜头到了时间轴上面：亮出会落在哪。不是能放进来的就不接；看留过的那一版时哪一行都不收。 */
-  const handleCarry = (event: React.DragEvent<HTMLElement>, reportLookingBack = true): TimelineDrop | null => {
-    const store = useWorkbenchStore.getState()
-    if (reportLookingBack ? refusedWhileLookingBack(store) : isLookingBack(store)) return null
-    const carried = readTimelineIncoming(event.dataTransfer.types)
-    if (!carried) return null
+  /** 拖着文件、素材或镜头到了时间轴上面：亮出会落在哪。不是能放进来的就不接；看留过的那一版时哪一行都不收。 */
+  const batch = React.useContext(EditingImportContext)
+  const handleCarry = (event: React.DragEvent<HTMLElement>) => {
+    const data = event.dataTransfer
+    const files = density === 'full' && isEditingFileDrag(data) ? batch : null
+    const carried = files ? { kind: incomingFileKind(data) } : readTimelineIncoming(data.types)
+    if (!carried) return
     event.preventDefault()
-    event.dataTransfer.dropEffect = 'copy'
-    return carryOverTimeline(event.currentTarget, event, carried)
+    if (files) event.stopPropagation()
+    const store = useWorkbenchStore.getState()
+    if ((event.type === 'dragenter' ? isLookingBack(store) : refusedWhileLookingBack(store)) || files?.value.busy) {
+      data.dropEffect = 'none'
+      return leaveTimeline()
+    }
+    data.dropEffect = 'copy'
+    const drop = carryOverTimeline(event.currentTarget, event, carried)
+    if (event.type !== 'drop') return
+    if (files) {
+      dropOnTimeline(files.drop(data, project => createEditingFileLanding(project, drop)))
+    } else {
+      dropDataOnTimeline(data, drop, setFeedback, (error) => presentFeedback(error instanceof Error ? error.message : t('timelineEditor.adoption.failedRecovered')))
+    }
   }
-  React.useEffect(() => leaveTimeline, [])
+  React.useEffect(() => {
+    window.addEventListener('blur', leaveTimeline)
+    window.addEventListener('dragend', leaveTimeline)
+    return () => {
+      window.removeEventListener('blur', leaveTimeline)
+      window.removeEventListener('dragend', leaveTimeline)
+      leaveTimeline()
+    }
+  }, [])
 
   return (
     <TimelineViewportContext.Provider value={viewport}>
@@ -401,15 +427,12 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
         }}
         onPointerLeave={() => setHoverFrame(null)}
         onScroll={(e) => viewport.update(e.currentTarget.scrollLeft, contentViewportWidth)}
-        onDragEnter={(e) => { handleCarry(e, false) }}
-        onDragOver={(e) => { handleCarry(e, true) }}
+        onDragEnter={handleCarry}
+        onDragOver={handleCarry}
         onDragLeave={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) leaveTimeline()
         }}
-        onDrop={(e) => {
-          const drop = handleCarry(e)
-          if (drop) dropDataOnTimeline(e.dataTransfer, drop, setFeedback, (error) => presentFeedback(error instanceof Error ? error.message : t('timelineEditor.adoption.failedRecovered')))
-        }}
+        onDrop={handleCarry}
       >
         {/* 内容层和最宽的一行一样宽、至少和看得见的一样高：播放头和吸附线一直画到底，标尺和行头钉得住。
             上下只算行的高：手里拎着的那一段伸到下沿外面，不能把这里撑高，不然会往上滚一截，松手又弹回来。 */}

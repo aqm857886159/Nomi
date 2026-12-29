@@ -23,7 +23,7 @@ export function createWorkbenchAdoptionPorts(): AdoptionApplyPorts {
       const rollback = history.checkpoint(before)
       const merged = metadata && mergeAgentTurn(history.entries.pastStates.at(-1)?.metadata, metadata)
       if (merged) history.amend(view.timeline, merged)
-      else history.record(before, view.timeline, { metadata, target: !metadata })
+      else history.record(before, view.timeline, { metadata, target: !metadata, beforeUnread: current.unreadTimelineContent })
       const head = history.entries.pastStates.at(-1)
       compensate = expected => {
         const state = useWorkbenchStore.getState()

@@ -23,6 +23,7 @@ const OTHER_WRITES = new Set([
   'write_script', 'undo', 'delete_from_canvas',
   'add_clips', 'insert_clips', 'move_clips', 'remove_clips', 'split_clips',
   'set_clip_properties', 'swap_clip_media', 'set_transitions', 'add_texts', 'update_texts',
+  'set_aspect_ratio',
 ])
 /** 「第一个写入动作」的候选：写入类 + generate。 */
 const isWrite = (name) => isShotWrite(name) || OTHER_WRITES.has(name)

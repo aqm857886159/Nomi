@@ -138,6 +138,21 @@ export const TIMELINE_TOOLS = {
     source: { items: fromTimeline },
     toOperations: ({ items }, step) => items.map((item, index) => step({ kind: "text", action: "edit", ...placed(item) }, `items[${index}]`)),
   }),
+  set_aspect_ratio: tool("set_aspect_ratio", {
+    describe: {
+      does: "Change the timeline aspect ratio (such as 9:16 portrait or 16:9 landscape), keeping all clips, timings and manual framings intact.",
+      params: "Choose one of 16:9, 9:16, 1:1, 4:5, 3:4, 4:3, 21:9. Returns which clips show black bars or crop; use set_clip_properties to adjust framing.",
+    },
+    schema: object({
+      aspectRatio: says(
+        shapeOf(TABLE.aspect.forms[0]).aspectRatio,
+        "Target film aspect ratio: 16:9, 9:16, 1:1, 4:5, 3:4, 4:3 or 21:9",
+      ),
+    }),
+    example: { when: "Switch the cut to 9:16 portrait:", arguments: { aspectRatio: "9:16" } },
+    source: { aspectRatio: ["model-authored"] },
+    toOperations: ({ aspectRatio }, step) => [step({ kind: "aspect", aspectRatio }, "aspectRatio")],
+  }),
 } satisfies { [T in TimelineToolName]: { name: T } };
 
 export const isTimelineTool = (name: string): name is TimelineToolName => Object.prototype.hasOwnProperty.call(TIMELINE_TOOLS, name);

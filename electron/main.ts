@@ -41,7 +41,7 @@ import { activeExportCount } from "./export/exportJobs";
 import { listWorkspaceFiles, resolveWorkspaceFilePath } from "./workspace/workspaceFileIndex";
 import { registerWorkspaceFileDeleteIpc } from "./workspace/workspaceFileDelete";
 import { registerWorkspaceSyncIpc } from "./workspace/workspaceSyncIpc";
-import { installMainProcessLifecycle } from "./mainProcessLifecycle";
+import { installMainProcessLifecycle, maybePromptMoveToApplicationsFolder } from "./mainProcessLifecycle";
 import { registerExportJobIpc } from "./export/exportJobIpc";
 import { registerTextStreamIpc } from "./ai/textStreamIpc";
 import { setEventLogSecretsProvider } from "./events/eventLogRepository";
@@ -579,6 +579,9 @@ if (hasSingleInstanceLock)
     .then(async () => {
       installCatalogBroadcaster();
       setDesktopLocale(app.getLocale());
+      if (await maybePromptMoveToApplicationsFolder(app, dialog, { isInteractiveDesktop: launchMode.kind === "interactive-desktop" })) {
+        return;
+      }
       ensureArtifactPreviewSecret();
       watchMcpProfiles();
       registerNomiProtocolClient(app);

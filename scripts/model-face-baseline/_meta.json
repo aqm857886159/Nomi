@@ -46,6 +46,7 @@
     "try_model",
     "remove_model_provider",
     "inspect_media",
-    "tidy_canvas"
+    "tidy_canvas",
+    "set_aspect_ratio"
   ]
 }
