@@ -388,7 +388,8 @@ await scene('tidy-too-long', async ({ site, vendor, open }) => {
   assert.equal(vendor.chats.at(-1).full, false)
   ok('点了以后是新的一段，没答上的那句在输入框里，发出去就答了')
   await panel.locator(HISTORY_BUTTON).click()
-  await win.locator(THREAD_MENU).getByRole('button', { name: uiText(locale, 'agentResident.untitledThread'), exact: true }).click()
+  // 对话用第一句话起名：按旧的那段的第一句找。
+  await win.locator(THREAD_MENU).getByRole('button').filter({ hasText: first.slice(0, 8) }).click()
   await expect(panel).toContainText(first, { timeout: NEXT_ROUND })
   ok('旧的那段还在，点回去原话都在')
 })
