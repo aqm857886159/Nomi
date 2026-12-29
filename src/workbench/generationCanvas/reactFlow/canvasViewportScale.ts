@@ -59,14 +59,40 @@ export function edgeLabelTransform(labelX: number, labelY: number, zoom: number)
   return `translate(-50%, -50%) translate(${labelX}px, ${labelY}px) scale(${inverseViewportScale(zoom)})`
 }
 
+const LOW_ZOOM_SELECTION_THRESHOLD = 0.5
+
+export type SelectionOutlineStyle = Readonly<{
+  outlineStyle: 'solid'
+  outlineColor: 'var(--nomi-ink)'
+  outlineWidth: number
+  outlineOffset?: number
+  boxShadow?: string
+}>
+
 // Only selected shells subscribe to zoom. Round up to whole canvas pixels before rasterization.
-export function selectionOutline(zoom: number) {
-  if (zoom >= 1) return undefined
+// Below 50% zoom, widen the outline, offset it off the card edge, and add a neutral paper/ink
+// separation halo so small cards stay legible over both dark and bright media.
+export function selectionOutline(zoom: number, options?: { halo?: boolean }): SelectionOutlineStyle | undefined {
+  const safeZoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 1
+  if (safeZoom >= 1) return undefined
+  const inv = inverseViewportScale(safeZoom)
+  if (safeZoom >= LOW_ZOOM_SELECTION_THRESHOLD) {
+    return {
+      outlineStyle: 'solid',
+      outlineColor: 'var(--nomi-ink)',
+      outlineWidth: Math.ceil(2 * inv),
+    }
+  }
+  const offset = Math.ceil(inv)
   return {
     outlineStyle: 'solid',
     outlineColor: 'var(--nomi-ink)',
-    outlineWidth: Math.ceil(2 * inverseViewportScale(zoom)),
-  } as const
+    outlineWidth: Math.ceil(3 * inv),
+    outlineOffset: offset,
+    ...(options?.halo === false ? {} : {
+      boxShadow: `0 0 0 ${offset}px var(--nomi-paper), 0 0 0 ${Math.ceil(6 * inv)}px color-mix(in oklab, var(--nomi-ink) 16%, transparent)`,
+    }),
+  }
 }
 
 export type ShotTableZoomDensity = 'full' | 'compact' | 'card'
