@@ -7700,8 +7700,8 @@
           "source": "node_modules/@earendil-works/pi-coding-agent/docs/rpc.md:1184"
         },
         {
-          "name": "pi 九层对照「控制流」「扩展 API」两层的逐项结论",
-          "source": "docs/research/2026-10-01-pi-coding-agent-reference-conformance/report.md"
+          "name": "pi 1.10.0 对照「工具」「安全」：pi 校验参数，审批、取消与重启恢复由宿主处理",
+          "source": "docs/research/2026-12-17-pi-1-10-reference-conformance.md"
         }
       ],
       "whyNotIntegrated": "领域约束：花钱与写画布必须由用户批准，且批准有七种结局（确认 / 拒绝 / 改口 / 停止 / 关窗 / 重启…）要给用户不同的话；pi 的确认只有 yes / no / 取消，嵌进程序里用时没有对话框。形状（按 id 匹配、阻塞到回复、取消是一等结局）已经照 pi 的协议抄了。当前回合要求暂停生成时，Nomi 在审批前禁止单镜和批量生成，草稿编辑照常进行。",
@@ -7853,8 +7853,8 @@
           "source": "node_modules/@earendil-works/pi-coding-agent/docs/sdk.md:579"
         },
         {
-          "name": "pi 九层对照「工具」层的逐项结论",
-          "source": "docs/research/2026-10-01-pi-coding-agent-reference-conformance/report.md"
+          "name": "pi 1.10.0 对照「工具」层的参数校验和宿主执行分工",
+          "source": "docs/research/2026-12-17-pi-1-10-reference-conformance.md"
         }
       ],
       "whyNotIntegrated": "这是对 pi 工具形状的适配，不是第二份工具系统：领域能力契约（画布 / 分镜 / 时间轴 / 生成的动词、效果类、超时预算、审批语义）是我们的，pi 只负责工具的激活、校验与执行。",
@@ -7915,8 +7915,8 @@
           "source": "electron/agentLane/laneSession.mts:13"
         },
         {
-          "name": "pi 会话文件不指定 mode（世界可读）且不包含 0.85.1 实验 harness v4 分支迁回 v3",
-          "source": "docs/research/2026-09-07-pi-reference-implementation-conformance.md"
+          "name": "pi SessionManager v3 未内置 0.85.1 实验分支的 v4→v3 读取器，转换和文件权限由宿主处理",
+          "source": "electron/agentLane/laneSessionV4Migration.mts:1"
         }
       ],
       "whyNotIntegrated": "会话包含用户原稿。pi 不负责项目目录的访问名单。POSIX 文件用 0600、目录用 0700，Windows 通过系统接口把访问权限限于当前用户和系统，在写入或替换前复核。老用户 0.85.1 的 v4 会话文件在首次打开时无损单向升级到 SessionManager v3；2026-12-27 前创作者的话存成自造角色，打开时只在内存里换成 pi 的 custom_message，盘上老行不动。",
@@ -8451,8 +8451,8 @@
           "source": "https://github.com/isaacs/node-graceful-fs"
         },
         {
-          "name": "pi 的 publishFileAtomically 与 FileSystem.renameFile 语义（lane 侧已注入）",
-          "source": "docs/research/2026-09-07-pi-reference-implementation-conformance.md"
+          "name": "pi 1.10.0 的 SessionManager 直接重写或追加会话 JSONL，不承担整份项目 JSON 的原子替换",
+          "source": "node_modules/@earendil-works/pi-coding-agent/dist/core/session-manager.js:776"
         }
       ],
       "whyNotIntegrated": "整份 JSON 的同目录暂存、写入、fsync 与异步共享冲突重试直接交给 atomically 2.1.1（主线程零 Atomics.wait，项目保存热路径与 async 调用方全走异步 writeFile / readFile）。最小桥接只保留 atomically 不管的领域边界：durability.ts 全仓唯一的生产/测试 fsync 开关与目录落盘屏障（fsyncDirectoryIfDurable），以及 sharingRetry.ts 对已有成品文件/目录覆盖改名、删除与硬链接的共享冲突退避策略。",

@@ -776,7 +776,7 @@
         {
           "id": "outside-press-dismiss",
           "provides": "useFloating + useDismiss + useInteractions（经 src/design/overlayLayers.ts 的 useFloatingOutsideDismiss 统一挂载）负责浮层点外关闭（pointerdown capture）与嵌套 FloatingTree 逐层关闭。",
-          "evidence": "https://floating-ui.com/docs/useDismiss; docs/plan/2026-11-24-floating-ui-outside-press.md; src/design/overlayLayers.ts#useFloatingOutsideDismiss",
+          "evidence": "https://floating-ui.com/docs/useDismiss; docs/research/2026-12-27-floating-ui-reference-implementation-conformance.md; src/design/overlayLayers.ts#useFloatingOutsideDismiss",
           "scope": [
             "src/design/",
             "src/workbench/generationCanvas/nodes/director/panels/"
