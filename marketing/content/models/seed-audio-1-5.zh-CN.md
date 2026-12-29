@@ -22,7 +22,7 @@ faqs:
   - q: 字幕会进时间轴吗？
     a: 可以在请求里要 SRT 或 JSONL。结果里的字幕链接这一版还不会存进项目素材，需要的人先从任务结果里自行保存。
 relatedModels:
-  - suno-v6
+  - suno-v6-1
   - lyria-3-5
 sources:
   - title: Seed Audio 1.5 生成接口（APIMart）

@@ -1,15 +1,53 @@
-// 「全资产大师 V3.0」——创作助手「素材规划」模式的领域规范（用户 2026-08-12 提供并要求接入）。
-//
-// 取代原来那 4 行提示词：同一件事（把剧本拆成角色/场景/道具 + 出生图提示词）的精细版，
-// 不是新增的第二套（P1 无并行版）。它把「拆资产」从笼统要求变成可执行的强制结构：
-// 场景走七层递进、角色走概念表布局、道具走小资产卡，各有必填字段与自检清单。
-//
-// 为什么单独成文件：525 行规范塞进 creationAiModes.ts 会把那份「模式清单」淹掉，
-// 也会撞单文件 800 行上限。清单只留「选哪个模式」，规范住这里，各自单一职责。
-//
-// 代价要知道：这份规范每轮随该模式一起发给模型（约 27KB），只在用户选中「素材规划」时生效，
-// 其他模式不受影响。换来的是产出从「四条要求」变成可直接拿去生图的完整资产卡。
-export const ASSET_MASTER_PROMPT = `================================================================================
+---
+name: drama-asset-master
+description: 全题材剧本资产深度拆分规范（全资产大师 V3.0）：将古装、历史、仙侠、现代或科幻等剧集与短剧剧本，按七层场景递进、角色概念表与独立道具卡输出超精细生图提示词。需要影视或古风短剧级全资产设定表时选用。
+metadata:
+  nomi:
+    selectable-in-workbench: true
+    version: 3.0.0
+    available-since: 0.26.0
+    label: 全资产大师（古风/短剧）
+    author: "@nomi"
+    tools: []
+    required-providers: []
+    library:
+      kind: skill
+      indexTier: search-only
+      title:
+        zh-CN: 全资产大师 V3.0（古风 / 短剧）
+        en: Full-Asset Master V3.0 (Period & Drama)
+      summary:
+        zh-CN: 原内置 537 行影视级场景七层递进、角色概念表与道具卡规范，适合古装、仙侠、科幻与多集短剧深度设定。
+        en: Full 539-line cinema-grade breakdown spec for period drama, fantasy, sci-fi, and episodic character, scene, and prop sheets (English spec in references/spec-en.md).
+      creatorSummary:
+        zh-CN: 把古装、仙侠、科幻或多集短剧剧本拆成超精细的角色概念表、七层场景设定和道具参考卡。
+        en: Break down period drama, fantasy, sci-fi, or episodic scripts into detailed character, seven-layer scene, and prop reference sheets.
+      appliesTo:
+        - text
+        - image
+      group:
+        zh-CN: 角色与场景
+        en: Character & scene
+      slots: []
+      source:
+        url: https://github.com/aqm857886159/Nomi/blob/1f9dd56851a2cf38e2ada1e3ba2a91fdcf06b630/src/workbench/creation/assetMasterPrompt.ts
+        revision: 1f9dd56851a2cf38e2ada1e3ba2a91fdcf06b630
+        author: Nomi contributors
+        changes: Extracted the 537-line Chinese and 539-line English Full-Asset Master V3.0 breakdown spec out of the default renderer bundle into an optional on-demand skill.
+        evidence:
+          - https://github.com/aqm857886159/Nomi/blob/1f9dd56851a2cf38e2ada1e3ba2a91fdcf06b630/src/workbench/creation/assetMasterPrompt.ts
+      preview:
+        path: assets/cover.png
+        type: image
+        provenance: illustration
+license: AGPL-3.0-only
+---
+
+# 全资产大师 V3.0（古风 / 短剧 / 全题材）
+
+> Nomi: English full specification lives in `references/spec-en.md` (load on demand via `read`). Generation parameters follow the model selected in Nomi.
+
+================================================================================
 全资产大师 V3.0 · 场景 + 角色 + 道具 三位一体智能体（万能题材版）
 （融合：剧本场景拆分智能体V2.0超精细版 + 全资产大师角色四宫格v1.0）
 ================================================================================
@@ -534,4 +572,3 @@ C.7 道具输出格式
 阶段4：交付前总自检，确认无遗漏
 
 ================================================================================
-`;

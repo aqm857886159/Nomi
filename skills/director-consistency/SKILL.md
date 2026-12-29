@@ -14,6 +14,9 @@ metadata:
         zh-CN: 治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——六维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜的角色/场景/道具落成参考卡，镜头用
           anchorIds 引用、系统连参考边；风格没有卡，同一句原话写进每一镜；段间用首尾帧承接。
         en: Preserve character, prop and location identity across shots.
+      creatorSummary:
+        zh-CN: "治 AI 视频多镜头变脸、换景和穿帮，用参考卡与首尾帧让全片外观保持统一。"
+        en: "Keep characters, products, props, and scenes visually consistent across every shot."
       appliesTo:
       - text
       group:

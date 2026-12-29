@@ -326,10 +326,7 @@ export function SettingsDialog({
 
           {tab === 'general' ? (
             <div className="flex h-full min-h-0 flex-col overflow-hidden" data-board="settings.general.top-appearance-locale">
-              <SettingsPageHeader
-                title={t('settings.general.title')}
-                subtitle={t('settings.general.subtitle')}
-              />
+              <SettingsPageHeader title={t('settings.general.title')} />
               <div
                 data-board="u3.settings.general-compact"
                 className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4"
@@ -407,10 +404,7 @@ export function SettingsDialog({
             </div>
           ) : tab === 'file' ? (
             <div className="flex h-full min-h-0 flex-col overflow-hidden" data-board="settings.file.unified">
-              <SettingsPageHeader
-                title={t('settings.file.title')}
-                subtitle={t('settings.file.subtitle')}
-              />
+              <SettingsPageHeader title={t('settings.file.title')} />
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
                 <ProjectLocationSection />
                 <AutoSaveSection />

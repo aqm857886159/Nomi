@@ -10,7 +10,7 @@ import { APPROVAL_CARD, CANVAS_PANEL, COMPOSER, COMPOSER_CHIP, COMPOSER_INPUT, D
   COMPOSER_PERMISSION, permissionTier, chooseAssistantModel, openCanvas, sendCanvas } from './agent-runtime-walk-support.mjs'
 
 const { collectStandardSchemaFailures } = tsxRequire('../../electron/capabilityCore/modelSchemaStandardCheck.ts', import.meta.url)
-export const DEFAULT_SCHEMA_DRAFT_IMAGE = Object.freeze({ vendorKey: 'apimart', modelKey: 'gemini-3.1-flash-image-preview' })
+export const DEFAULT_SCHEMA_DRAFT_IMAGE = Object.freeze({ vendorKey: 'apimart', modelKey: 'gemini-nano-banana-2.1-ext' })
 const STORY = '雨后，红色纸船漂在水洼里。一只橘猫坐在窗台上看着纸船。'
 
 export async function runToolSchemaJourney(paid, brain, locale = 'zh-CN', image = DEFAULT_SCHEMA_DRAFT_IMAGE) {

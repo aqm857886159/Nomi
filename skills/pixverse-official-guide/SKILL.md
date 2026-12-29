@@ -17,6 +17,9 @@ metadata:
       summary:
         zh-CN: PixVerse V6/V7 官方视频提示词指南：分镜时间段、一镜到底、@ 素材引用、表演与物理光影技法及海报构图参考。
         en: Official PixVerse V6/V7 prompting guide for shot timing, continuous takes, @ references, performance/lighting craft, and poster composition.
+      creatorSummary:
+        zh-CN: "PixVerse 官方视频写法指南：分段节奏、一镜到底、参考引用、表演光影与海报构图。"
+        en: "Official PixVerse guide for shot timing, continuous takes, references, lighting, and poster framing."
       appliesTo:
         - video
         - image

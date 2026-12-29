@@ -17,6 +17,9 @@ metadata:
       summary:
         zh-CN: 火山引擎官方 Seedance 2.0 提示词重构与排障指南，含 6 篇参考文档与原运镜速查表。
         en: Official Volcano Engine Seedance 2.0 prompt engineering and troubleshooting guide with 6 references and camera table.
+      creatorSummary:
+        zh-CN: "Seedance 2.0 官方提示词写法、运镜速查表与常见画面问题排查指南。"
+        en: "Official Seedance 2.0 prompting guide with camera-move tables and troubleshooting tips."
       appliesTo:
         - video
       group:

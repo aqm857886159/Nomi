@@ -662,11 +662,6 @@
           "authType": "bearer"
         },
         {
-          "key": "apimart",
-          "name": "APIMart",
-          "authType": "bearer"
-        },
-        {
           "key": "fal",
           "name": "fal.ai",
           "authType": "bearer"
@@ -1918,142 +1913,6 @@
         "references": {
           "source_video": 1
         },
-        "resolutions": [],
-        "aspectRatios": [],
-        "durationSeconds": null,
-        "audio": false,
-        "variants": []
-      }
-    },
-    {
-      "slug": "suno-v6",
-      "canonicalId": "suno v6",
-      "label": "Suno V6",
-      "kind": "audio",
-      "lifecycle": "flagship",
-      "recognized": true,
-      "archetypeIds": [
-        "suno-v6"
-      ],
-      "family": "suno",
-      "identityGapWith": null,
-      "vendors": [
-        {
-          "key": "apimart",
-          "name": "APIMart",
-          "authType": "bearer"
-        }
-      ],
-      "facts": {
-        "intents": [
-          "text"
-        ],
-        "modeTerms": [
-          "音乐生成"
-        ],
-        "references": {},
-        "resolutions": [],
-        "aspectRatios": [],
-        "durationSeconds": null,
-        "audio": false,
-        "variants": []
-      }
-    },
-    {
-      "slug": "suno-sounds-v6",
-      "canonicalId": "suno sounds v6",
-      "label": "Suno Sounds V6",
-      "kind": "audio",
-      "lifecycle": "flagship",
-      "recognized": true,
-      "archetypeIds": [
-        "suno-sfx-v6"
-      ],
-      "family": "suno-sfx",
-      "identityGapWith": null,
-      "vendors": [
-        {
-          "key": "apimart",
-          "name": "APIMart",
-          "authType": "bearer"
-        }
-      ],
-      "facts": {
-        "intents": [
-          "text"
-        ],
-        "modeTerms": [
-          "音效生成"
-        ],
-        "references": {},
-        "resolutions": [],
-        "aspectRatios": [],
-        "durationSeconds": null,
-        "audio": false,
-        "variants": []
-      }
-    },
-    {
-      "slug": "suno-v6-wild",
-      "canonicalId": "suno v6 wild",
-      "label": "Suno V6 WILD",
-      "kind": "audio",
-      "lifecycle": "flagship",
-      "recognized": true,
-      "archetypeIds": [
-        "suno-v6-wild"
-      ],
-      "family": "suno",
-      "identityGapWith": null,
-      "vendors": [
-        {
-          "key": "apimart",
-          "name": "APIMart",
-          "authType": "bearer"
-        }
-      ],
-      "facts": {
-        "intents": [
-          "text"
-        ],
-        "modeTerms": [
-          "音乐生成"
-        ],
-        "references": {},
-        "resolutions": [],
-        "aspectRatios": [],
-        "durationSeconds": null,
-        "audio": false,
-        "variants": []
-      }
-    },
-    {
-      "slug": "suno-sounds-v6-wild",
-      "canonicalId": "suno sounds v6 wild",
-      "label": "Suno Sounds V6 WILD",
-      "kind": "audio",
-      "lifecycle": "flagship",
-      "recognized": true,
-      "archetypeIds": [
-        "suno-sfx-v6-wild"
-      ],
-      "family": "suno-sfx",
-      "identityGapWith": null,
-      "vendors": [
-        {
-          "key": "apimart",
-          "name": "APIMart",
-          "authType": "bearer"
-        }
-      ],
-      "facts": {
-        "intents": [
-          "text"
-        ],
-        "modeTerms": [
-          "音效生成"
-        ],
-        "references": {},
         "resolutions": [],
         "aspectRatios": [],
         "durationSeconds": null,
@@ -7258,77 +7117,6 @@
       }
     },
     {
-      "slug": "nano-banana",
-      "canonicalId": "nano banana",
-      "label": "Nano Banana",
-      "kind": "image",
-      "lifecycle": "legacy",
-      "recognized": true,
-      "archetypeIds": [
-        "nano-banana",
-        "rh-nano-banana"
-      ],
-      "family": "nano-banana",
-      "identityGapWith": null,
-      "vendors": [
-        {
-          "key": "kie",
-          "name": "Kie.ai",
-          "authType": "bearer"
-        },
-        {
-          "key": "runninghub",
-          "name": "RunningHub",
-          "authType": "bearer"
-        },
-        {
-          "key": "runway",
-          "name": "Runway Dev",
-          "authType": "bearer"
-        }
-      ],
-      "facts": {
-        "intents": [
-          "text",
-          "edit"
-        ],
-        "modeTerms": [
-          "文生图",
-          "改图"
-        ],
-        "references": {
-          "image_ref": 10
-        },
-        "resolutions": [],
-        "aspectRatios": [
-          "1:1",
-          "9:16",
-          "16:9",
-          "3:4",
-          "4:3",
-          "3:2",
-          "2:3",
-          "5:4",
-          "4:5",
-          "21:9",
-          "auto",
-          "1344:768",
-          "768:1344",
-          "1024:1024",
-          "1184:864",
-          "864:1184",
-          "1536:672",
-          "832:1248",
-          "1248:832",
-          "896:1152",
-          "1152:896"
-        ],
-        "durationSeconds": null,
-        "audio": false,
-        "variants": []
-      }
-    },
-    {
       "slug": "whisper",
       "canonicalId": "whisper",
       "label": "Whisper",
@@ -7356,44 +7144,6 @@
         ],
         "references": {
           "audio_ref": 1
-        },
-        "resolutions": [],
-        "aspectRatios": [],
-        "durationSeconds": null,
-        "audio": false,
-        "variants": []
-      }
-    },
-    {
-      "slug": "agnes-image-2-0",
-      "canonicalId": "agnes image 2.0",
-      "label": "Agnes Image 2.0",
-      "kind": "image",
-      "lifecycle": "legacy",
-      "recognized": true,
-      "archetypeIds": [
-        "agnes-image"
-      ],
-      "family": "agnes-image",
-      "identityGapWith": null,
-      "vendors": [
-        {
-          "key": "agnes",
-          "name": "Agnes AI",
-          "authType": "bearer"
-        }
-      ],
-      "facts": {
-        "intents": [
-          "text",
-          "edit"
-        ],
-        "modeTerms": [
-          "文生图",
-          "改图"
-        ],
-        "references": {
-          "image_ref": null
         },
         "resolutions": [],
         "aspectRatios": [],
@@ -7456,21 +7206,21 @@
       }
     },
     {
-      "slug": "seedream-4-0",
-      "canonicalId": "seedream 4.0",
-      "label": "Seedream 4.0",
+      "slug": "nano-banana",
+      "canonicalId": "nano banana",
+      "label": "Nano Banana",
       "kind": "image",
       "lifecycle": "legacy",
       "recognized": true,
       "archetypeIds": [
-        "volcengine-seedream"
+        "rh-nano-banana"
       ],
-      "family": "seedream",
+      "family": "nano-banana",
       "identityGapWith": null,
       "vendors": [
         {
-          "key": "volcengine",
-          "name": "火山方舟",
+          "key": "runninghub",
+          "name": "RunningHub",
           "authType": "bearer"
         }
       ],
@@ -7484,10 +7234,20 @@
           "改图"
         ],
         "references": {
-          "image_ref": 14
+          "image_ref": 1
         },
         "resolutions": [],
-        "aspectRatios": [],
+        "aspectRatios": [
+          "auto",
+          "1:1",
+          "16:9",
+          "9:16",
+          "4:3",
+          "3:4",
+          "3:2",
+          "2:3",
+          "21:9"
+        ],
         "durationSeconds": null,
         "audio": false,
         "variants": []

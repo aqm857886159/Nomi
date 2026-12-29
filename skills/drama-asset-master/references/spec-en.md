@@ -1,4 +1,4 @@
-// 「全资产大师 V3.0」英文版——`assetMasterPrompt.ts` 的 EN 对应物，供英文 locale 的「素材规划」模式使用。
+assetMasterPrompt.ts` 的 EN 对应物，供英文 locale 的「素材规划」模式使用。
 //
 // 与中文版是同一份规范的两种语言表达，不是两套规范（P1 无并行版）：结构标记（【】）、
 // 分节编号（A.1.1 / B.2 / C.4 …）、自检项、铁律条数逐项一一对应，只翻译文字。
@@ -536,4 +536,3 @@ Stage 3: Generate item by item
 Stage 4: Full self-check before delivery, confirm nothing is missing
 
 ================================================================================
-`;

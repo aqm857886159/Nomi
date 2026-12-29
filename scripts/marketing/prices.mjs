@@ -175,8 +175,8 @@ export const REFERENCE_ONLY_ROWS = Object.freeze([
   },
   {
     id: 'suno-v6-music',
-    slug: 'suno-v6',
-    label: { 'zh-CN': 'Suno V6 · 音乐生成', en: 'Suno V6 · music generation', ja: 'Suno V6 · 楽曲生成' },
+    slug: 'suno-v6-1',
+    label: { 'zh-CN': 'Suno V6.1 · 音乐生成', en: 'Suno V6.1 · music generation', ja: 'Suno V6.1 · 楽曲生成' },
     apimart: '$0.05',
     unit: 'generation',
     sources: ['https://apimart.ai/zh/model/music-api'],

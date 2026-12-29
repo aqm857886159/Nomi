@@ -17,7 +17,7 @@ import { startPlaybook } from '../launch.mjs'
 
 process.env.NOMI_WALK_UNPRICED_MODEL = '1'
 
-const DEFAULT_MODEL = { vendorKey: FIXTURE_APIMART_VENDOR, modelKey: 'gemini-3.1-flash-image-preview', label: 'Nano Banana 2' }
+const DEFAULT_MODEL = { vendorKey: FIXTURE_APIMART_VENDOR, modelKey: 'gemini-nano-banana-2.1-ext', label: 'Nano Banana 2.1 Ext' }
 const LLM_PREFERENCE = 'gpt-image-2'
 
 const pb = await startPlaybook({

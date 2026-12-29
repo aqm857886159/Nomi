@@ -17,6 +17,9 @@ metadata:
       summary:
         zh-CN: 阿里通义万相 Wan 2.7 Image 官方文生图、多图编辑融合（图X 指代）与最多 12 张连续组图生成指南。
         en: Official Alibaba Wan 2.7 Image guide for text-to-image, multi-reference editing/fusion (up to 9 refs), and sequential image series (up to 12).
+      creatorSummary:
+        zh-CN: "通义万相 Wan 2.7 官方图像指南：文生图、多图融合编辑与最多 12 张连续组图。"
+        en: "Official Wan 2.7 image guide for text-to-image, multi-image fusion, and sequential image sets."
       appliesTo:
         - image
       group:

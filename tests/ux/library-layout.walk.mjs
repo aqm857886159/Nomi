@@ -548,7 +548,7 @@ try {
   const skillsPanel = await openRailDrawer(win, 'skills', '左栏「Skill」')
   const skillsDrawer = railDrawer(win, 'skills')
   expect(Math.round((await box(skillsDrawer)).width), 'board:LibraryDrawers/drawer.panel').toBeGreaterThanOrEqual(270)
-  await expect(skillsDrawer.locator('header h2'), 'board:LibraryDrawers/drawer.title').toHaveText('Skill')
+  await expect(skillsDrawer.locator('header h2'), 'board:LibraryDrawers/drawer.title').toHaveText(zh('appShell.rail.skills'))
   await expect(skillsDrawer.locator('header [data-skill-import]'), 'board:LibraryDrawers/drawer.import').toBeVisible()
   await expect(skillsDrawer.locator('header [data-skill-new]'), 'board:LibraryDrawers/drawer.new').toBeEnabled()
   await expect(skillsPanel.locator('input[type="search"]'), 'board:LibraryDrawers/drawer.search').toBeVisible()

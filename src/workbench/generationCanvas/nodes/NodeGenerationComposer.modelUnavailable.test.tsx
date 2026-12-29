@@ -260,7 +260,7 @@ describe('NodeGenerationComposer：模型不在可用清单且参考齐全时，
     expect(sendWrapper?.getAttribute('title')).toBe(i18n.t('generationCommon.composer.modelUnavailable'))
   })
 
-  it('老项目已下线图片模型且有接替（gemini-2.5-flash-image-preview → gemini-3.1-flash-image-preview）→ 不置灰发送键', async () => {
+  it('老项目已下线图片模型且有接替（gemini-2.5-flash-image-preview → gemini-nano-banana-2.1-ext）→ 不置灰发送键', async () => {
     const retiredImage = {
       id: 'i-retired-with-successor', kind: 'image', title: 'poster', position: { x: 0, y: 0 }, prompt: '雨夜霓虹街角',
       meta: { modelVendor: 'apimart', modelKey: 'gemini-2.5-flash-image-preview' },
@@ -275,7 +275,7 @@ describe('NodeGenerationComposer：模型不在可用清单且参考齐全时，
 
     seedModelCatalogForTests(
       HEALTH,
-      [{ kind: 'image', requiredMode: 'text_to_image', options: [usableOption('image', 'gemini-3.1-flash-image-preview', 'Nano Banana 2', 'apimart')] }],
+      [{ kind: 'image', requiredMode: 'text_to_image', options: [usableOption('image', 'gemini-nano-banana-2.1-ext', 'Nano Banana 2.1 Ext', 'apimart')] }],
     )
 
     await act(async () => root.render(
@@ -380,7 +380,7 @@ describe('NodeGenerationComposer：模型不在可用清单且参考齐全时，
 
     seedModelCatalogForTests(
       HEALTH,
-      [{ kind: 'image', requiredMode: 'text_to_image', options: [usableOption('image', 'gemini-3.1-flash-image-preview', 'Nano Banana 2', 'apimart')] }],
+      [{ kind: 'image', requiredMode: 'text_to_image', options: [usableOption('image', 'gemini-nano-banana-2.1-ext', 'Nano Banana 2.1 Ext', 'apimart')] }],
     )
 
     await act(async () => root.render(
