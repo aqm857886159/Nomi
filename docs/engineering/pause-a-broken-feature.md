@@ -10,7 +10,7 @@
 
 1. 从最新主线开一棵干净的树，照下面两张表把要停的写进去。
 2. 查一遍：`node --import tsx scripts/check-site-paused-features.mts`。它说「停不住」就是名字打错了。
-3. 先跑 `pnpm run build:site`。网页、搜索索引和演示由这一步生成，干净检出时没有成品。任何一步失败都要停止。全部通过后，在同一目录跑 `npx wrangler deploy`。
+3. 先跑 `pnpm run build:site`。网页、搜索索引和演示由这一步生成，干净检出时没有成品。任何一步失败都要停止。全部通过后，在同一目录跑 `npx wrangler deploy`。上传前 Wrangler 会检查本次目录中的首页、404、站点地图和搜索入口等必备产物。缺失或为空时上传会停止。旧文件也可能非空，每次发布仍要先构建。
 4. 看上线没有：`curl -s https://nomiaqm.com/paused-features.json`。看到你写的那行才算，从这一刻起数十分钟。
 5. **马上把同一行开请求合进主线**，不然下一次发官网会把它盖回去。
 

@@ -23,7 +23,7 @@ import { shouldRunSiteDeployRebuild } from '../validation-policy.mjs'
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const PAGEFIND_ENTRY_PATH = 'marketing/pagefind/pagefind-entry.json'
 
-const REQUIRED_BUILT_FILES = Object.freeze([
+export const REQUIRED_BUILT_FILES = Object.freeze([
   'marketing/index.html',
   'marketing/en/index.html',
   'marketing/ja/index.html',
@@ -209,6 +209,17 @@ export function shouldRunInCurrentCiContext({ repoRoot = REPO_ROOT, env = proces
   }
 }
 
+// Wrangler 上传的是当前目录的成品，临时克隆里重建成功不能证明这次上传的页面齐全。
+function checkBuiltFiles(root, error) {
+  const missing = REQUIRED_BUILT_FILES.filter((rel) => {
+    const file = fs.lstatSync(path.join(root, rel), { throwIfNoEntry: false })
+    return !file?.isFile() || file.size === 0
+  })
+  if (!missing.length) return true
+  error(`✖ 官网部署产物缺失或为空，请先运行 pnpm run build:site：\n${missing.join('\n')}`)
+  return false
+}
+
 export function verifyShallowSiteBuild({ repoRoot = REPO_ROOT, log = console.log, error = console.error } = {}) {
   const nodeModules = path.join(repoRoot, 'node_modules')
   if (!fs.existsSync(nodeModules)) {
@@ -263,11 +274,7 @@ export function verifyShallowSiteBuild({ repoRoot = REPO_ROOT, log = console.log
     }
 
     // 2. 必备部署产物齐全
-    const missingRequired = REQUIRED_BUILT_FILES.filter((rel) => !fs.existsSync(path.join(cloneDir, rel)))
-    if (missingRequired.length) {
-      error(`✖ 无标签浅克隆构建缺少必备部署产物：\n${missingRequired.map((item) => `  - ${item}`).join('\n')}`)
-      return 1
-    }
+    if (!checkBuiltFiles(cloneDir, error)) return 1
 
     // 3. 在浅克隆构建产物上验证站内零死链与双语 hreflang / sitemap 一致
     for (const script of ['scripts/check-site-links.mjs', 'scripts/check-site-locales.mjs']) {
@@ -318,7 +325,11 @@ export function verifyShallowSiteBuild({ repoRoot = REPO_ROOT, log = console.log
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const ifNeeded = process.argv.includes('--if-needed')
-  if (ifNeeded && !shouldRunInCurrentCiContext()) {
+  if (process.argv.includes('--wrangler')) {
+    // https://developers.cloudflare.com/workers/wrangler/custom-builds/#wrangler_command-environment-variable
+    const command = process.env.WRANGLER_COMMAND
+    if (command !== 'dev' && command !== 'types' && !checkBuiltFiles(process.cwd(), console.error)) process.exitCode = 1
+  } else if (ifNeeded && !shouldRunInCurrentCiContext()) {
     console.log('⏭ 未命中官网构建触发范围（validation-policy），跳过无标签浅克隆部署重建')
     process.exitCode = 0
   } else {
