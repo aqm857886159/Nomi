@@ -273,7 +273,7 @@ async function passZhLight() {
       provenBy: await proveProbe(win.locator(promptBox(1)), '表首第 1 镜提示词已进入视口'),
       message: '从页脚加镜前末镜尚未挂载',
     })
-    await editor(win).locator('[data-storyboard-plan-footer]').getByRole('button', { name: uiText('zh-CN', 'storyboardEditor.addShot'), exact: true }).click()
+    await editor(win).locator('[data-storyboard-plan-header]').getByRole('button', { name: uiText('zh-CN', 'storyboardEditor.addShot'), exact: true }).click()
     const appendedPrompt = win.locator(promptBox(SHOTS + 1))
     await expect(appendedPrompt).toBeInViewport({ timeout: stationTimeout() })
     await expect(appendedPrompt).toBeFocused({ timeout: stationTimeout() })

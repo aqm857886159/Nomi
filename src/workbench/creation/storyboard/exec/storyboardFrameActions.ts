@@ -149,28 +149,26 @@ export async function materializeOpeningFrameOnly(
   return requireLandedFrameId(canvasState().nodes, ctx.designId, shot, opening.id, clientIdToNodeId[shotFrameClientId(shot, opening.id)])
 }
 
-/** 计算页脚批量生成按钮的模式（「先出首帧」或「生成剩余多图+镜头」）。 */
+/** 表头动作与页脚摘要只看将进入这一批的镜头。 */
 export function resolveStoryboardBatchPlanMode(
   plan: StoryboardPlan,
   designId: string,
   runnable: readonly StoryboardRowRuntime[],
   t: (key: string, params?: Record<string, unknown>) => string,
-): { firstFramesOnly: boolean; generateLabel: string | undefined } {
+): { firstFramesOnly: boolean; generateLabel: string; summary?: { images: number; videos: number } } {
   const videoShots = plan.shots.filter((shot) => shot.shotKind !== 'image')
   const filmFirstFrameOn = videoShots.length > 0 && videoShots.every(hasOpeningGeneratedFrame)
   const pendingFirstFrameCount = filmFirstFrameOn ? rowsNeedingOpeningFrame({ designId }, runnable).length : 0
   if (filmFirstFrameOn && pendingFirstFrameCount > 0) {
     return { firstFramesOnly: true, generateLabel: t('storyboardEditor.batch.generateFirstFrames', { count: pendingFirstFrameCount }) }
   }
-  const pendingMultiFrameCount = runnable.reduce(
-    (sum, row) => sum + ((row.shot.frames?.length ?? 0) >= 2 ? (row.exec.pendingFrameCount ?? 0) : 0),
-    0,
-  )
+  // pendingFrameCount 已按发送范围排除了有结果的图和换模型后「这次不发」的图。单图镜也可能需要补图。
+  const pending = runnable.reduce((sum, row) => sum + (row.exec.pendingFrameCount ?? 0), 0)
+  const imageShots = runnable.filter(row => row.shot.shotKind === 'image').length
   return {
     firstFramesOnly: false,
-    generateLabel: pendingMultiFrameCount > 0
-      ? t('storyboardEditor.batch.generateRemainingWithFrames', { frames: pendingMultiFrameCount, shots: runnable.length })
-      : undefined,
+    generateLabel: t('storyboardEditor.batch.generateRemaining', { shots: t('storyboardEditor.shotCount', { count: runnable.length }) }),
+    summary: pending > 0 ? { images: pending + imageShots, videos: runnable.length - imageShots } : undefined,
   }
 }
 

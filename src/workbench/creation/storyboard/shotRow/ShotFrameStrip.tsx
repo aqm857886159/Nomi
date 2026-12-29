@@ -297,7 +297,8 @@ export default function ShotFrameStrip({
               const isSelected = activeTarget.kind === 'frame' && activeTarget.frameId === frame.id
               const pairBadge = pairDraftBadgeOf(frame.id)
               const isDragTarget = overFrameId === frame.id && draggedFrameId !== null && draggedFrameId !== frame.id
-              const effectiveBadge = pickingPair ? pairBadge : badge
+              // 首尾是发送位置。图还没出时先告诉创作者缺图，选首尾与排除提示优先。
+              const effectiveBadge = pickingPair ? pairBadge : (thumbUrl || badge === 'excluded' ? badge : null)
               const badgeText = effectiveBadge === 'first'
                 ? t('storyboardEditor.frames.badgeFirst')
                 : effectiveBadge === 'last'

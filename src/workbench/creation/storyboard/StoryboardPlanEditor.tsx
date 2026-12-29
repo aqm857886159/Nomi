@@ -4,10 +4,11 @@ import { deleteStoryboardRows, useStoryboardDeletionFocus, withoutStoryboardRows
 import { isCanvasTextEditingContext } from '../../generationCanvas/components/useCanvasShortcuts'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { IconMovie, IconPlayerPlay } from '@tabler/icons-react'
+import { IconPlayerPlay } from '@tabler/icons-react'
 import { WorkbenchButton } from '../../../design'
 import { parseNomiLocalAssetUrl } from '../../../media/nomiLocalAssetUrl'
-import { StoryboardPlanEditorFooter } from './StoryboardPlanEditorFooter'
+import { StoryboardPlanEditorHeader } from './StoryboardPlanEditorHeader'
+import { StoryboardBatchButton, StoryboardPlanEditorFooter } from './StoryboardPlanEditorFooter'
 import { notify } from '../../../ui/notificationPolicy'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
@@ -34,7 +35,7 @@ import StoryboardFilmFirstFrameSwitch, { StoryboardAnchorFilterBar } from './Sto
 import { NodePointerReturnDock } from '../../ai/pointer/NodePointerReturnDock'
 import { requestResidentComposerFocus } from '../../ai/residentComposerFocus'
 import StoryboardShotTable from './StoryboardShotTable'
-import { StoryboardShotCount, StoryboardWritingRows } from './StoryboardWritingPreview'
+import { StoryboardWritingRows } from './StoryboardWritingPreview'
 import { useStoryboardBeingWritten } from './storyboardWriting'
 import { ACTIVE_PLAN_SOURCE, selectActiveStoryboardDesign } from './activeStoryboardDesign'
 import {
@@ -462,24 +463,19 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       data-storyboard-editor="true"
       data-storyboard-design={designId}
     >
-      <header className="flex items-center justify-between gap-3 h-12 px-4 border-b border-nomi-line">
-        <div className="flex items-center gap-2 min-w-0">
-          <IconMovie size={16} stroke={1.5} className="text-nomi-ink-60 shrink-0" />
-          <input
-            value={plan.title}
-            onChange={(event) => { const title = event.target.value; editPlan(latest => updateTitle(latest, title)) }}
-            aria-label={t('storyboardEditor.titleAria')}
-            placeholder={t('storyboardEditor.titlePlaceholder')}
-            className="min-w-0 max-w-[260px] text-title font-medium text-nomi-ink bg-transparent outline-none focus:bg-nomi-ink-05 rounded-nomi-sm px-1"
-          />
-          <StoryboardShotCount writing={writing} count={plan.shots.length} />
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <WorkbenchButton size="sm" disabled={busy || rows.length === 0} onClick={onPlaceOnCanvas} data-place-storyboard={designId}>
-            {t(placed ? 'storyboardEditor.viewOnCanvas' : 'storyboardEditor.placeOnCanvas')}
-          </WorkbenchButton>
-        </div>
-      </header>
+      <StoryboardPlanEditorHeader
+        title={plan.title}
+        count={plan.shots.length}
+        writing={writing}
+        onRename={title => editPlan(latest => updateTitle(latest, title))}
+        onBack={() => { setActiveStoryboardId(null); setWorkspaceMode('creation') }}
+        onAddShot={onAddShot}
+      >
+        <WorkbenchButton size="sm" disabled={busy || rows.length === 0} onClick={onPlaceOnCanvas} data-place-storyboard={designId}>
+          {t(placed ? 'storyboardEditor.viewOnCanvas' : 'storyboardEditor.placeOnCanvas')}
+        </WorkbenchButton>
+        <StoryboardBatchButton label={batchMode.generateLabel} disabled={busy || batch.runnable.length === 0} onGenerate={onRunBatch} />
+      </StoryboardPlanEditorHeader>
 
       {/* 分镜行按**这块**的可用宽度分档（容器查询），不按视口宽——Agent 面板开/关才是真正的变量，
           视口宽只是它的一个远因。`container-type:inline-size` 同时把"内容反过来撑宽容器"这条路堵死，
@@ -605,12 +601,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
         failed={batch.countByStatus.failed}
         progress={excludedReasons.length > 0 ? `${excludedReasons.join(t('storyboardEditor.footer.reasonSeparator'))}${t('storyboardEditor.footer.excludedSuffix')}` : ''}
         issueLabel={visibleIssues.length > 0 ? t('storyboardEditor.issuesSummary', { count: visibleIssues.length, issue: firstIssueLabel(visibleIssues[0]) }) : undefined}
-        onBack={() => { setActiveStoryboardId(null); setWorkspaceMode('creation') }}
-        onAddShot={onAddShot}
-        onGenerate={onRunBatch}
-        busy={busy}
-        runnableCount={batch.runnable.length}
-        generateLabel={batchMode.generateLabel}
+        summary={batchMode.summary}
       />
       {/* 只占中间那一行：「回到对话」浮在镜头上面，不压底栏。 */}
       <NodePointerReturnDock surface="storyboard" className="row-start-2 row-end-3" />

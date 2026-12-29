@@ -319,6 +319,11 @@ describe('分镜多画面单框界面与状态解析', () => {
 
     await act(async () => { root!.render(<Harness />) })
 
+    const badgeOf = (n: number) => container!.querySelector('[data-shot-frame-item="frame-' + n + '"]')?.textContent
+    expect(badgeOf(1)).toContain('storyboardEditor.frames.badgeNeeded')
+    expect(badgeOf(5)).toContain('storyboardEditor.frames.badgeNeeded')
+    expect(badgeOf(2)).toContain('storyboardEditor.frames.badgeExcluded')
+
     // 永远只有一个提示词框，没有旧叠放首帧框
     expect(container!.querySelectorAll('[data-mock-prompt-editor]')).toHaveLength(1)
     expect(container!.querySelector('[data-storyboard-keyframe-block]')).toBeNull()

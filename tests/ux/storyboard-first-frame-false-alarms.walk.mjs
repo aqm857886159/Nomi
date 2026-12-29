@@ -184,7 +184,7 @@ try {
   const slotProbe = await proveProbe(firstFrameTile(1), 'C：镜 1 画面条里第 1 张画面')
   await expectAbsent(row(1).locator('[data-storyboard-frame="missing-required"]'), { provenBy: slotProbe, message: 'C：镜 1 画面格仍显示缺必填参考' })
   const footer = win.locator('[data-storyboard-plan-footer="true"]')
-  const batchButton = footer.locator('[data-storyboard-batch="true"]')
+  const batchButton = win.locator('[data-storyboard-plan-header] [data-storyboard-batch="true"]')
   await expectVisible(batchButton, 'C：生成剩余按钮没有显示')
   await expect(batchButton, 'C：批量「生成剩余」不可点（开了首帧的镜仍被判缺参考、排除在批量外）').toBeEnabled()
   await expectVisible(footer.locator('[data-batch-counts]'), 'C：页脚没有显示批量结果')
