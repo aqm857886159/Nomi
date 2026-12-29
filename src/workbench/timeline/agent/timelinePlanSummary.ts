@@ -40,7 +40,7 @@ function trimmed(was: TimelineClip, now: TimelineClip): Record<Extract<Miss, { k
  * 聊天回执里那几句，说给人看，不出帧数和编号。只念改动名单和「没照要求」那几处，不看操作：
  * 名单上没有的不说，说出来的位置、秒数、段数都是时间轴上现在的。
  */
-export function timelinePlanLines(changes: readonly TimelineChange[], misses: readonly Miss[], { fps, aspects = DEFAULT_TIMELINE_PROFILE.aspects }: Pick<TimelineState, 'fps' | 'aspects'>, t: PlanTranslate): string[] {
+export function timelinePlanLines(changes: readonly TimelineChange[], misses: readonly Miss[], { fps, aspects = DEFAULT_TIMELINE_PROFILE.aspects }: Pick<TimelineState, 'fps' | 'aspects'>, t: PlanTranslate, clipLabel?: (clip: TimelineClip) => string): string[] {
   const say = (suffix: Sentence, values?: Record<string, unknown>) => t(`timelineEditor.agentPlan.${suffix}`, values)
   const seconds = (frames: number) => timelineSeconds(frames, fps)
   const time = (frame: number) => timelineTimecodePrecise(frame, fps)
@@ -49,9 +49,10 @@ export function timelinePlanLines(changes: readonly TimelineChange[], misses: re
   // 叫它原来的名字；没名字的不拿编号顶。切开过的说是第几段。
   const known = new Map(changes.flatMap((change): [string, Item][] => 'was' in change && change.kind !== 'seam' ? [[change.was.id, change.was]] : []))
   const partOf = new Map(changes.flatMap((change) => change.kind === 'cut' ? change.pieces.map((piece, index): [string, number] => [piece.id, index + 1]) : []))
+  const clipText = (clip: TimelineClip): string => (clipLabel ? clipLabel(clip) : clip.label).trim()
   const wholeName = (item: Item): string => {
     const old = known.get(item.id) ?? item
-    return (isClip(old) ? old.label : old.text) || say('untitled')
+    return (isClip(old) ? clipText(old) : old.text) || say('untitled')
   }
   const nameOf = (item: Item): string => partOf.has(item.id) ? say('part', { clip: wholeName(item), number: partOf.get(item.id) }) : wholeName(item)
   const names = (items: readonly Item[]) => items.map((item) => say('named', { clip: nameOf(item) })).join('')
@@ -143,7 +144,7 @@ export function timelinePlanLines(changes: readonly TimelineChange[], misses: re
     })
     const miss = takeMiss(now, 'place')
     return [
-      ...(swapped ? [kept(say('replace', { clip, source: now.label || say('untitled') }))] : []),
+      ...(swapped ? [kept(say('replace', { clip, source: clipText(now) || say('untitled') }))] : []),
       ...(slid ? [kept(say('replaceWindow', { clip, seconds: seconds(now.offsetStartFrame) }))] : trims(was, now, follow)),
       ...(miss ? [missLine(miss)] : asked?.moved && (now.startFrame !== was.startFrame || layer !== undefined) ? [onRow(say('move', { clip, time: time(now.startFrame) }), now.type === 'audio', layer)] : []),
       ...(sound.length > 0 ? [say('audio', { clip, changes: sound.join(' · ') })] : []),
