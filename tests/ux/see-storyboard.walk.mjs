@@ -44,7 +44,9 @@ const ROW = (index) => `${EDITOR} [data-storyboard-row="${index}"]`
 const POINTER = '[data-v4-block="storyboard-pointer"]'
 const RETURN = '[data-node-pointer-return]:visible'
 
-const walk = await createRuntimeWalk('see-storyboard', { generationProvider: 'apimart', trustFixtureOrigin: true, officialAddress: true })
+const LOCALE = process.argv.includes('--locale') ? (process.argv[process.argv.indexOf('--locale') + 1] ?? 'zh-CN') : 'zh-CN'
+const IS_EN = LOCALE === 'en'
+const walk = await createRuntimeWalk(IS_EN ? 'see-storyboard-en' : 'see-storyboard', { generationProvider: 'apimart', trustFixtureOrigin: true, officialAddress: true })
 let win
 let projectId
 let failure
@@ -118,26 +120,31 @@ function expectDraft({ label, held = false, pace = PACE }) {
 async function expectWritingRow(panel, label) {
   const row = win.locator(`${panel} ${POINTER}`)
   await expect(row, `${label}：聊天里正好一条`).toHaveCount(1)
-  await expect(row, `${label}：说写到第几镜`).toContainText(/正在写第 \d 镜/)
+  await expect(row, `${label}：说写到第几镜`).toContainText(/正在写第 \d 镜|Writing shot \d/)
   await expect(row.locator('button'), `${label}：还没写完，点不动`).toHaveAttribute('aria-disabled', 'true')
 }
 
 const promptText = (index) => win.locator(`${ROW(index)} [data-storyboard-prompt-block="true"]`).innerText()
-async function expectThreeRows(prompts, label) {
-  await expect(win.locator(`${EDITOR} [data-storyboard-row]`), `${label}：左边正好三行`).toHaveCount(3)
+async function expectRows(prompts, label) {
+  await expect(win.locator(`${EDITOR} [data-storyboard-row]`), `${label}：左边正好 ${prompts.length} 行`).toHaveCount(prompts.length)
   for (const [at, prompt] of prompts.entries()) {
     await expect.poll(() => promptText(at + 1), { message: `${label}：第 ${at + 1} 行印着这一镜的话`, timeout: DEFAULT_TIMEOUT_MS }).toContain(prompt.slice(0, 40))
   }
-  await expect.poll(savedPrompts, { message: `${label}：存盘里只有一份方案，三镜都在`, timeout: DEFAULT_TIMEOUT_MS }).toEqual(prompts)
+  await expect.poll(savedPrompts, { message: `${label}：存盘里只有一份方案，${prompts.length} 镜都在`, timeout: DEFAULT_TIMEOUT_MS }).toEqual(prompts)
 }
+const expectThreeRows = (prompts, label) => expectRows(prompts, label)
 
 try {
   ({ win } = await walk.start({ first: true }))
+  if (IS_EN) {
+    await win.evaluate(() => { localStorage.setItem('nomi:locale:v1', 'en') })
+    await win.reload({ waitUntil: 'domcontentloaded' })
+  }
 
   // ── ① 空项目说一句 ───────────────────────────────────────────────────────────────
   await freshProject()
   await chooseAssistantModel(win, FIXTURE_TEXT_MODEL_LABEL, CREATION_PANEL)
-  const consent = win.getByRole('button', { name: '不分享', exact: true }).first()
+  const consent = win.getByRole('button', { name: /^(不分享|Don't share)$/ }).first()
   if (await consent.isVisible().catch(() => false)) await consent.click()
   await walk.snap('1-空项目')
   const blank = expectDraft({ label: '空项目' })
@@ -183,6 +190,42 @@ try {
   await expectThreeRows([PROMPTS[0], NIGHT, PROMPTS[2]], '改夜景')
   await expect(win.locator(`${STORYBOARD_PANEL} ${POINTER}`), '改的是同一份，指向还是那一条').toHaveCount(1)
   await walk.snap('1-第二镜改成夜景')
+
+  // 问价：「这三镜要花多少钱」→ look_at_canvas 返回每镜与合计约价，和生成按钮一致。
+  walk.fixture.expectText({ label: '问价：调 look_at_canvas', reply: { type: 'tool', id: 'see-price', name: 'look_at_canvas', args: {} } })
+  const priceDone = walk.fixture.expectText({ label: '问价：答出约价', match: (body) => hasToolResult(body, 'see-price'), reply: { type: 'hold' } })
+  await sendStoryboard(win, IS_EN ? 'How much do these three shots cost?' : '这三镜要花多少钱')
+  const priceReq = await recorded(priceDone.received, '问价拿到 look_at_canvas 回执')
+  const priceToolMsg = (priceReq.body.messages ?? []).find((message) => message.role === 'tool' && message.tool_call_id === 'see-price')
+  const priceToolText = flattenRequestText({ messages: priceToolMsg ? [priceToolMsg] : [] })
+  const priceShotCosts = [...priceToolText.matchAll(/\bcost=([^,;\n)]+)/g)].map((match) => match[1].trim())
+  const askedTotal = /镜头合计=([^，,\n)]+)/.exec(priceToolText)?.[1]?.trim() ?? ''
+  expect(priceShotCosts, 'look_at_canvas 回执里正好三镜约价').toHaveLength(3)
+  expect(askedTotal, 'look_at_canvas 算得出三镜合计约价').toMatch(amount)
+  await expect(button, '按钮上印的数和 look_at_canvas 一致').toContainText(priceShotCosts[0].match(amount)[0], { timeout: DEFAULT_TIMEOUT_MS })
+  const priceReply = IS_EN ? `These three shots cost ${askedTotal} in total.` : `这三镜一共 ${askedTotal}。`
+  priceDone.release({ type: 'text', text: priceReply })
+  await waitForV4TurnIdle(win, { panel: STORYBOARD_PANEL, settledBy: win.locator(STORYBOARD_PANEL).getByText(priceReply) })
+  walk.report.askedPrice = { total: askedTotal, perShot: priceShotCosts, button: await button.innerText() }
+  await walk.snap('1-问价')
+
+  // 挪第二镜到最后：顺序从 [1, 2(夜景), 3] 变成 [1, 3, 2(夜景)]。
+  walk.fixture.expectText({ label: '挪第二镜到最后', reply: { type: 'tool', id: 'see-move', name: 'arrange_shots', args: { move: { shotId: shotIds[1], toPosition: 3 } } } })
+  const moveDone = walk.fixture.expectText({ label: '挪镜收尾', match: (body) => hasToolResult(body, 'see-move'), reply: { type: 'text', text: IS_EN ? 'Moved shot 2 to the end.' : '已把第二镜挪到最后。' } })
+  await sendStoryboard(win, IS_EN ? 'Move shot 2 to the end' : '把第二镜挪到最后')
+  await recorded(moveDone.received, '挪镜回执')
+  await waitForV4TurnIdle(win, { panel: STORYBOARD_PANEL, settledBy: win.locator(STORYBOARD_PANEL).getByText(IS_EN ? 'Moved shot 2 to the end.' : '已把第二镜挪到最后。') })
+  await expectThreeRows([PROMPTS[0], PROMPTS[2], NIGHT], '挪第二镜到最后')
+  await walk.snap('1-挪第二镜到最后')
+
+  // 删第三镜（此时第三位是刚挪过去的 shotIds[1]）：表上少一镜，剩前两镜一字没变。
+  walk.fixture.expectText({ label: '删第三镜', reply: { type: 'tool', id: 'see-remove', name: 'arrange_shots', args: { remove: [shotIds[1]] } } })
+  const removeDone = walk.fixture.expectText({ label: '删镜收尾', match: (body) => hasToolResult(body, 'see-remove'), reply: { type: 'text', text: IS_EN ? 'Deleted shot 3.' : '已把第三个镜头删掉。' } })
+  await sendStoryboard(win, IS_EN ? 'Delete the third shot' : '把第三个镜头删掉')
+  await recorded(removeDone.received, '删镜回执')
+  await waitForV4TurnIdle(win, { panel: STORYBOARD_PANEL, settledBy: win.locator(STORYBOARD_PANEL).getByText(IS_EN ? 'Deleted shot 3.' : '已把第三个镜头删掉。') })
+  await expectRows([PROMPTS[0], PROMPTS[2]], '删第三镜')
+  await walk.snap('1-删第三镜')
 
   // ── ② 正在纸上写字 ───────────────────────────────────────────────────────────────
   await freshProject()
@@ -288,7 +331,8 @@ try {
   await expect(win.locator(`${ROW(1)} [data-storyboard-frame="done"]`), '这一镜拍完了').toBeVisible({ timeout: stationTimeout({ operations: 4 }) })
   expect(walk.fixture.videos, '忙的时候再按一下，不多发').toHaveLength(1)
 
-  walk.report.verified = ['left-grows-shot-by-shot-while-writing', 'edit-one-shot-lands-first-try', 'typing-is-never-interrupted',
+  walk.report.verified = ['left-grows-shot-by-shot-while-writing', 'edit-one-shot-lands-first-try', 'ask-price-matches-button',
+    'move-shot-reorders-table-and-save', 'delete-shot-removes-row-and-keeps-others', 'typing-is-never-interrupted',
     'pointer-opens-that-plan', 'return-pill-clears-the-bottom-bar', 'canvas-page-stays-and-points-at-cards', 'split-button-receipt-is-true', 'focus-stays-on-generate']
 } catch (error) {
   failure = error

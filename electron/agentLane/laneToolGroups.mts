@@ -77,8 +77,9 @@ export function laneToolMenu(input: LaneToolMenuInput = {}): LaneToolMenu {
   };
 }
 
-// 2026-12-25 · o200k_base: first request 26,591 tokens (tools 10,448). Gate estimate 10,100 + 10%.
-export const LANE_TOOL_SCHEMA_TOKEN_CEILING = 11_110;
+// 2026-12-25 · o200k_base: first request 26,591 tokens (tools 10,448). Gate estimate 10,100 + 10% = 11,110.
+// 2026-12-29 · 抬到 11,175：多了一个动词（arrange_shots）。
+export const LANE_TOOL_SCHEMA_TOKEN_CEILING = 11_175;
 
 export interface LaneToolCombination {
   readonly label: string;
