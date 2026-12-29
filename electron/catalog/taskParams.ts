@@ -19,7 +19,7 @@ import { chatImageParts, jsonImageEditInput } from "./referenceCarrierShapes";
 import type { ParameterReferenceSelection } from "./parameterReferenceContract";
 import { resolveWireModel, WIRE_MODEL_PARAM } from "../shared/modelArchetypes/wireModelIdentity";
 import { serializeReferenceParams } from "./outboundReferenceUrl";
-import { referenceValueCount, slotsOmittedByExcludes, validateModeConstraints, variantAllowsMode, type ModeInputEvidence, type ReferenceCounts } from "../shared/videoCapabilities/crossFieldConstraints";
+import { hasVideoOperation, referenceValueCount, taskSourceFor, slotsOmittedByExcludes, validateModeConstraints, variantAllowsMode, type ModeInputEvidence, type ReferenceCounts } from "../shared/videoCapabilities/crossFieldConstraints";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetype } from "../shared/modelArchetypes/types";
 import { combineForMode, declarationForMode } from "../shared/generationLowering/declarationForMode";
@@ -32,7 +32,7 @@ import { isLayerSplitMode, layerSplitWireReady } from "../shared/modelArchetypes
 import { desktopT } from "../desktopStrings";
 import { encodeParamsForWire } from "../shared/videoCapabilities/paramValue";
 import { findArchetypeMode } from "../shared/videoCapabilities/sampleMode";
-import { carriedReferenceUrlsByFamily, firstReferenceImage, referenceUrlsByFamily } from "./taskParamsReferences";
+import { carriedReferenceUrlsByFamily, firstReferenceImage, referenceUrlsByFamily, withoutOmittedReferenceSlots } from "./taskParamsReferences";
 
 
 /** taskTemplateParams 实际用到的 TaskRequest 子集（结构化，避免与 runtime 的 TaskRequest 循环依赖）。 */
@@ -117,31 +117,22 @@ function modeDefaultsOf(selection: Parameters<typeof declaredModeParams>[0]): Re
   return out;
 }
 
-/**
- * 发送前的三步（runtime 引擎 A 与 Run provider 同一个函数）：① **这个方式这次发哪些参数**只问方式参数 owner
- * （shared/modelArchetypes/modeParams.effectiveModeParams）：方式与变体读请求里带的（extras.archetype.modeId / variantId，
- * 渲染层已按输入现算过），这里不重算；没有方式记录、且目录行声明了档案的（Agent / MCP 无界面发送）按
- * modeWhenUnrecorded 取主方式。渲染层已过过一遍的请求再过一遍结果不变（幂等）。② mapping 级 defaultParams
- * （既有值优先，仅非档案派生的兜底）；③ **参考键形态投影**（createBody 给了才做，W1d）——把携带的参考投影到
- * body 真读的键（image_urls/first_frame_image…），见 headlessReferenceOverlay（放置交给 shared/generationLowering 的唯一降级函数）。
- *
- * 附一道 `size` 别名闸（见 sizeDefaultIsRatioSemantic）：调用方比例铺进的 `size` 仅当该模式 size 默认是比例形时
- * 才保留，否则剥掉，免得把只说像素的目标（火山 seedream 等）的 size 覆写成 "16:9" 发出废请求。
- *
- * `selected` 是这一次请求选中连接的**完整身份**——与清单、第三闸同一个 helper（modelCatalogListing.modelReferenceSelection）
- * 产出（2026-10-27）。以前这里只收散参数、往投影边界递一个只剩 `{ archetypeId }` 的缩减 meta：自写能力合同
- * （customCapabilityContract）声明的参考上限因此在第一闸读不到，headless 超量参考一路走到发送前才被别处拦或干脆发出去。
- */
-export function applyHeadlessParamDefaults(
-  extras: Record<string, unknown> | undefined,
-  selected: ParameterReferenceSelection & { readonly taskKind: string },
-  mappingDefaults: Record<string, unknown> | undefined,
-  /** 这条 mapping 的 create body（给了才做参考键形态投影，W1d）。不给 = 只做①②缺参兜底，行为不变。 */
-  createBody?: unknown,
-  /** 这次真实派发走哪条路（发送口用 sendRouteFor 定一次）。缺省 = 就按这份 createBody 发。 */
-  route: SendRoute = MAPPING_BODY_ROUTE,
-): Record<string, unknown> | undefined {
-  assertDeclaredCapabilityForTask(selected.modelMeta, selected.taskKind);
+type HeadlessSelection = ParameterReferenceSelection & { readonly taskKind: string };
+
+/** Fail before reading fallback parameters if the same operation is named two different ways. */
+function assertConsistentOperation(archetype: ModelArchetype, extras: JsonRecord): void {
+  const nested = isJsonRecord(extras.archetypeInput) ? extras.archetypeInput : {};
+  for (const candidate of archetype.modes) {
+    for (const key of Object.keys(candidate.fixedParams ?? {})) {
+      if (extras[key] != null && nested[key] != null && extras[key] !== nested[key]) {
+        throw modeInputRefusal(archetype, candidate, {}, { kind: "parameter", key });
+      }
+    }
+  }
+}
+
+/** The chosen variant and transport must describe this request, even when the old card lacks a mode ID. */
+function resolveHeadlessMode(selected: HeadlessSelection, extras: JsonRecord | undefined) {
   const { taskKind, vendorKey } = selected;
   const declaredArchetype = isJsonRecord(selected.modelMeta) ? selected.modelMeta.archetypeId : undefined;
   const archetypeId = typeof declaredArchetype === "string" && declaredArchetype ? declaredArchetype : undefined;
@@ -159,7 +150,13 @@ export function applyHeadlessParamDefaults(
   const resolvedVariant = wireArchetype ? resolveArchetypeVariant(wireArchetype, variant(wireArchetype)) : null;
   const variantIsModeRestricted = Boolean(resolvedVariant?.allowedModeIds);
   const archetype = declaredArchetypeForMode ?? (variantIsModeRestricted ? wireArchetype : null);
-  const explicitModeId = selected.modeId ?? (archetype && variantIsModeRestricted ? explicitModeIdFromFixedParams(archetype, extras) : undefined);
+  // 共用图生模板的改片/续写不能按首个图生方式发。已记录的方式仍由参数主人覆盖旧的固定参数。
+  const videoOperations = archetype?.kind === "video" && archetype.modes.some(hasVideoOperation);
+  const explicitModeId = selected.modeId ?? (archetype && (variantIsModeRestricted || videoOperations)
+    ? explicitModeIdFromFixedParams(archetype, extras) : undefined);
+  if (archetype && videoOperations && !selected.modeId && extras) {
+    assertConsistentOperation(archetype, extras);
+  }
   if (archetype && explicitModeId && !variantAllowsMode(resolvedVariant, explicitModeId)) {
     throw new ModeRouteMissingError(
       `Mode "${explicitModeId}" is not supported by variant "${resolvedVariant?.modelKey ?? resolvedVariant?.id ?? selected.modelKey}".`,
@@ -171,7 +168,8 @@ export function applyHeadlessParamDefaults(
         ? archetype.modes.find((candidate) => modeTransportFor(candidate, archetype, vendorKey) === taskKind)
         : (archetypeId ? modeWhenUnrecorded(archetype, taskKind, vendorKey) : undefined))
     : undefined;
-  if (archetype && variantIsModeRestricted && (!mode || modeTransportFor(mode, archetype, vendorKey) !== taskKind)) {
+  if (archetype && (variantIsModeRestricted || videoOperations) &&
+      (!mode || (explicitModeId && mode.id !== explicitModeId) || modeTransportFor(mode, archetype, vendorKey) !== taskKind)) {
     throw new ModeRouteMissingError(
       `Task kind "${taskKind}" is not supported by variant "${resolvedVariant?.modelKey ?? resolvedVariant?.id ?? selected.modelKey}".`,
     );
@@ -179,13 +177,32 @@ export function applyHeadlessParamDefaults(
   const modeSelection = archetype && mode
     ? { archetype, modeId: mode.id, variantId: resolvedVariant?.id }
     : null;
+  return { archetypeId, modeSelection, mode, wireArchetype, videoOperations };
+}
+
+/** Keep older nested media projections intact, but do not let them bring back controls from a different mode. */
+function encodeHeadlessExtras(
+  extras: JsonRecord | undefined, mappingDefaults: JsonRecord | undefined,
+  taskKind: string, { archetypeId, modeSelection, mode, wireArchetype, videoOperations }: ReturnType<typeof resolveHeadlessMode>,
+  route: SendRoute, createBody: unknown,
+) {
   // extras.size 是比例形（调用方 aspect_ratio 铺来的）、但本模式的 size 是像素语义 → 剥掉，让档案像素默认接管。
   // 只针对「比例形的 caller size」，UI 路自己填的真实像素 size 不受影响（它不匹配 RATIO_VALUE_RE）。
   const guarded = extras && typeof extras.size === "string" && RATIO_VALUE_RE.test(extras.size.trim())
     && !sizeDefaultIsRatioSemantic(archetypeId, taskKind, archetypeId && modeSelection ? modeDefaultsOf(modeSelection) : undefined, mappingDefaults)
     ? (() => { const { size: _dropped, ...rest } = extras; return rest; })()
     : extras;
-  const owned = modeSelection ? effectiveModeParams({ ...modeSelection, stored: guarded ?? {} }).params : guarded;
+  // 模板最后铺 archetypeInput。同步剥掉旧方式专属的控件键，保留媒体，不把默认值写回投影。
+  let inputs = guarded;
+  if (videoOperations && modeSelection && guarded && isJsonRecord(guarded.archetypeInput)) {
+    const { dropped } = effectiveModeParams({ ...modeSelection, stored: guarded.archetypeInput });
+    if (dropped.length) {
+      const projection = { ...guarded.archetypeInput };
+      for (const key of dropped) delete projection[key];
+      inputs = { ...guarded, archetypeInput: projection };
+    }
+  }
+  const owned = modeSelection ? effectiveModeParams({ ...modeSelection, stored: inputs ?? {} }).params : inputs;
   // 出口编码：门里的参数值是内部类型（RunningHub 时长 12），这里按档案声明的报文写法编回去（"12"）。放在补供应商操作默认值
   // 之前——那些默认本来就是报文写法，一个字节都不动。方式不知道就看全部方式。
   // 图层分离：① 自定义调用脚本只返回裸媒体地址、带不回图层坐标与顺序，在付费前直接拒发；
@@ -201,6 +218,38 @@ export function applyHeadlessParamDefaults(
   const countControl = wireArchetype?.kind === "image" ? mode?.params.find((control) => control.key === "n") : undefined;
   const encodedNested = countControl && isJsonRecord(nested) ? encodeParamsForWire([countControl], nested) : nested;
   const withDefaults = applyWireDefaults(encodedNested === nested ? encoded : { ...encoded, archetypeInput: encodedNested }, mappingDefaults);
+  return { withDefaults, encodedNested };
+}
+
+/**
+ * 发送前的三步（runtime 引擎 A 与 Run provider 同一个函数）：① **这个方式这次发哪些参数**只问方式参数 owner
+ * （shared/modelArchetypes/modeParams.effectiveModeParams）：方式与变体读请求里带的（extras.archetype.modeId / variantId，
+ * 渲染层已按输入现算过），这里不重算；没有方式记录、且目录行声明了档案的（Agent / MCP 无界面发送）按
+ * modeWhenUnrecorded 取主方式。渲染层已过过一遍的请求再过一遍结果不变（幂等）。② mapping 级 defaultParams
+ * （既有值优先，仅非档案派生的兜底）；③ **参考键形态投影**（createBody 给了才做，W1d）——把携带的参考投影到
+ * body 真读的键（image_urls/first_frame_image…），见 headlessReferenceOverlay（放置交给 shared/generationLowering 的唯一降级函数）。
+ *
+ * 附一道 `size` 别名闸（见 sizeDefaultIsRatioSemantic）：调用方比例铺进的 `size` 仅当该模式 size 默认是比例形时
+ * 才保留，否则剥掉，免得把只说像素的目标（火山 seedream 等）的 size 覆写成 "16:9" 发出废请求。
+ *
+ * `selected` 是这一次请求选中连接的**完整身份**——与清单、第三闸同一个 helper（modelCatalogListing.modelReferenceSelection）
+ * 产出（2026-10-27）。以前这里只收散参数、往投影边界递一个只剩 `{ archetypeId }` 的缩减 meta：自写能力合同
+ * （customCapabilityContract）声明的参考上限因此在第一闸读不到，headless 超量参考一路走到发送前才被别处拦或干脆发出去。
+ */
+export function prepareHeadlessTaskParams(
+  extras: Record<string, unknown> | undefined,
+  selected: HeadlessSelection,
+  mappingDefaults: Record<string, unknown> | undefined,
+  /** 这条 mapping 的 create body（给了才做参考键形态投影，W1d）。不给 = 只做①②缺参兜底，行为不变。 */
+  createBody?: unknown,
+  /** 这次真实派发走哪条路（发送口用 sendRouteFor 定一次）。缺省 = 就按这份 createBody 发。 */
+  route: SendRoute = MAPPING_BODY_ROUTE,
+): { extras: Record<string, unknown> | undefined; checkedVideoMode?: ArchetypeMode } {
+  assertDeclaredCapabilityForTask(selected.modelMeta, selected.taskKind);
+  const { taskKind, vendorKey } = selected;
+  const selection = resolveHeadlessMode(selected, extras);
+  const { mode, modeSelection } = selection;
+  const { withDefaults, encodedNested } = encodeHeadlessExtras(extras, mappingDefaults, taskKind, selection, route, createBody);
   // 内部角色只由下方核量生成，直接调用和嵌套投影都不能提供或覆盖。
   if (route.sends === "script" && (withDefaults?.$nomiReferenceRoles !== undefined ||
     (isJsonRecord(encodedNested) && encodedNested.$nomiReferenceRoles !== undefined))) {
@@ -216,59 +265,32 @@ export function applyHeadlessParamDefaults(
     }
     const { params, counts } = declaredScriptInputs(route.declared, withDefaults ?? {}, route.templateSlots);
     assertModeAcceptsInputs(modeSelection, params, { route: "seen", counts, unrouted: {} });
-    return params;
+    return { extras: params };
   }
   // ③ 参考键形态投影（既有值优先 → 渲染层已填 archetypeInput 时 no-op）。在缺参兜底之后做，看到的是合并后的 extras。
-  if (typeof createBody === "undefined") return withDefaults;
+  if (typeof createBody === "undefined") return { extras: withDefaults };
   const projected = headlessReferenceLowering(withDefaults, createBody, selected);
   const lowered = projected.placedKeys.length ? withLoweredReferences(withDefaults || {}, projected) : withDefaults;
   // ④ 这个方式收不收这一次的参数和输入（缺必需输入 / 依赖的槽没有 / 选项要的槽没有 / 参数组合 / 参考合计）：
   // 两个发送口都经这里，判在降级之后——数的是真要发出去的那几个键。规则只在 crossFieldConstraints 一处。
   // 互斥槽同时有料时，先按方式列表留下更靠前的一侧，再校验。接口要求省略另一边，不是整单拒发。
-  if (!modeSelection || !mode) return lowered;
+  if (!modeSelection || !mode) return { extras: lowered };
   const evidence = modeInputEvidence(mode, lowered ?? {}, createBody, selected, route);
   const omitted = slotsOmittedByExcludes(mode, (kind) => (evidence.counts[kind] ?? 0) > 0);
   const accepted = omitted.length ? withoutOmittedReferenceSlots(mode, lowered ?? {}, omitted) : lowered;
   assertModeAcceptsInputs(modeSelection, accepted ?? {}, omitted.length
     ? modeInputEvidence(mode, accepted ?? {}, createBody, selected, route)
     : evidence);
-  return accepted;
+  // 只把本次过完约束的模式交给发送护栏。不得从请求自报的 extras 读取这份依据。
+  const checkedVideoMode = route.sends === "mapping-body" && taskKind === "image_to_video"
+    && modeSelection.archetype.kind === "video" && modeTransportFor(mode, modeSelection.archetype, vendorKey) === taskKind
+    ? mode : undefined;
+  return { extras: accepted, checkedVideoMode };
 }
 
-const REFERENCE_KEYS_BY_FAMILY: Record<ReferenceFamily, readonly string[]> = {
-  image: ["referenceImages", "referenceImageUrls", "firstFrameUrl", "lastFrameUrl", "image_url", "image_urls", "first_frame_url", "last_frame_url", "reference_images", "reference_image_urls"],
-  video: ["referenceVideoUrls", "reference_video_urls", "source_video_url", "video_url", "video_urls"],
-  audio: ["referenceAudioUrls", "reference_audio_urls", "audio_url", "audio_urls"],
-};
-
-/** 从顶层和 archetypeInput 拿掉被互斥规则省略的那一侧，保留另一侧的槽键。 */
-function withoutOmittedReferenceSlots(
-  mode: ArchetypeMode,
-  values: Record<string, unknown>,
-  omitted: readonly ArchetypeReferenceSlotKind[],
-): Record<string, unknown> {
-  const omittedSet = new Set(omitted);
-  const drop = new Set<string>();
-  for (const kind of omitted) {
-    const slot = mode.slots.find((item) => item.kind === kind);
-    if (slot?.inputKey) drop.add(slot.inputKey);
-    for (const family of SLOT_ACCEPTS[kind]) {
-      const kept = mode.slots.some((item) => !omittedSet.has(item.kind) && SLOT_ACCEPTS[item.kind].includes(family));
-      if (!kept) for (const key of REFERENCE_KEYS_BY_FAMILY[family]) drop.add(key);
-    }
-  }
-  for (const slot of mode.slots) {
-    if (!omittedSet.has(slot.kind) && slot.inputKey) drop.delete(slot.inputKey);
-  }
-  const strip = (record: Record<string, unknown>): Record<string, unknown> => {
-    const next: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(record)) {
-      if (drop.has(key)) continue;
-      next[key] = key === "archetypeInput" && isJsonRecord(value) ? strip(value) : value;
-    }
-    return next;
-  };
-  return strip(values);
+/** 不派发的调用方只读取参数。 */
+export function applyHeadlessParamDefaults(...args: Parameters<typeof prepareHeadlessTaskParams>): Record<string, unknown> | undefined {
+  return prepareHeadlessTaskParams(...args).extras;
 }
 
 /**
@@ -409,6 +431,22 @@ function declaredScriptInputs(
   return { params, counts };
 }
 
+type CatalogInputEvidence = ModeInputEvidence & {
+  template?: { keys: readonly string[]; aliases: ReadonlySet<string> };
+};
+
+/** 标准列表只是已落好槽的参考或其子集时，不能再把整组算给每个首尾帧。 */
+function projectedReferenceSlot(
+  mode: ArchetypeMode, family: ReferenceFamily, list: unknown, read: (key: string) => unknown,
+): ArchetypeReferenceSlotKind | null {
+  if (!mode.attachmentLimits || !Array.isArray(list) || !list.length) return null;
+  const slot = mode.slots.find((item) => item.kind === `${family}_ref`);
+  if (!slot?.inputKey || slot.max === undefined || list.length > slot.max) return null;
+  const placed = read(slot.inputKey);
+  if (!Array.isArray(placed) || list.length > placed.length || new Set(list).size !== list.length) return null;
+  return list.every((value) => typeof value === "string" && placed.includes(value)) ? slot.kind : null;
+}
+
 /**
  * 降级后的请求里，这个方式每个槽各带了几件（按绑定数：自己的键数项数，合并键按角色数；扁平合并分不清就整袋都算给它，宁可不拒），
  * 未声明的脚本只交下限。手填脚本看登记的槽，真实模板看能读到的键，模板没有位置的件数记进 unrouted。
@@ -419,7 +457,7 @@ function modeInputEvidence(
   createBody: unknown,
   selected: ParameterReferenceSelection,
   route: SendRoute,
-): ModeInputEvidence {
+): CatalogInputEvidence {
   const placedByCanvas = isJsonRecord(values.archetypeInput) ? values.archetypeInput : {};
   const read = (key: string): unknown => {
     const top = values[key];
@@ -464,10 +502,12 @@ function modeInputEvidence(
   const declaredKeys = new Set([...bodyDeclaration.bindings, ...modeDeclaration.bindings]
     .flatMap(({ target }) => ("key" in target ? [target.key] : [...target.keys])));
   const bodyFamilies = new Set<ReferenceFamily>();
+  const templateAliases = new Set<string>();
   for (const key of bodyKeys) {
     const family = referenceKeyCapacityDeclarationFor(key, selected)?.family;
     if (!family) continue;
     bodyFamilies.add(family);
+    if (mode.slots.some((slot) => !slot.inputKey && SLOT_ACCEPTS[slot.kind].includes(family))) templateAliases.add(key);
     if (!declaredKeys.has(key)) credit(family, referenceFrameKindFor(key) ?? null, referenceValueCount(read(key)));
   }
   // 标准输入键（firstFrameUrl / referenceImages …）：调用方交进来的素材本身，在被各家键名改写之前。有的 body 不读具体键、
@@ -483,15 +523,16 @@ function modeInputEvidence(
   const unrouted: ReferenceCounts = {};
   for (const [key, family, frame] of STANDARD) {
     const routed = route.sends === "script" || bodyFamilies.has(family);
-    credit(family, frame, referenceValueCount(standard[key]), routed ? counts : unrouted);
+    const slot = frame ?? projectedReferenceSlot(mode, family, standard[key], read);
+    credit(family, slot, referenceValueCount(standard[key]), routed ? counts : unrouted);
   }
-  return route.sends === "script" ? { route: "unseen", counts } : { route: "seen", counts, unrouted };
+  return route.sends === "script" ? { route: "unseen", counts } : { route: "seen", counts, unrouted, template: { keys: bodyKeys, aliases: templateAliases } };
 }
 
 function assertModeAcceptsInputs(
   selection: { archetype: ModelArchetype; modeId: string; variantId?: string },
   values: Record<string, unknown>,
-  evidence: ModeInputEvidence,
+  evidence: CatalogInputEvidence,
 ): void {
   // selection.archetype 是入口按 selection.variantId 那一档收窄好的，不再收一遍。
   const { archetype } = selection;
@@ -499,6 +540,31 @@ function assertModeAcceptsInputs(
   if (!mode) return;
   // The template overlays archetypeInput last. Validate the same effective scalars.
   const effective = isJsonRecord(values.archetypeInput) ? { ...values, ...values.archetypeInput } : values;
+  if (evidence.route === "seen" && archetype.kind === "video" && archetype.modes.some(hasVideoOperation)) {
+    // 同一模板会读多个方式的槽。拒绝显式夹带别的方式的媒体，不能只数本方式接得下的那几件。
+    const accepted = new Set(mode.slots.map((slot) => slot.inputKey));
+    // 模板别名只认该模板真正读取的键。手填脚本只认自己声明的槽。
+    for (const key of evidence.template?.aliases ?? []) accepted.add(key);
+    const reject = (key: string): never => {
+      throw modeInputRefusal(archetype, mode, evidence.counts, { kind: "parameter", key });
+    };
+    for (const candidate of archetype.modes) {
+      for (const { inputKey } of candidate.slots) {
+        if (inputKey && !accepted.has(inputKey) && referenceValueCount(effective[inputKey])) reject(inputKey);
+      }
+    }
+    const task = taskSourceFor(mode);
+    if (task) {
+      const nested = isJsonRecord(values.archetypeInput) ? values.archetypeInput : {};
+      for (const key of [task.key, task.alias]) {
+        if (!key || values[key] == null) continue;
+        if (Object.prototype.hasOwnProperty.call(nested, key) && nested[key] !== values[key]) reject(key);
+      }
+      if ((effective[task.key] || (task.alias && effective[task.alias])) && !evidence.template?.keys.includes(task.key)) {
+        reject(task.key);
+      }
+    }
+  }
   const violation = validateModeConstraints(mode, effective, evidence);
   if (!violation) return;
   throw modeInputRefusal(archetype, mode, evidence.counts, violation);

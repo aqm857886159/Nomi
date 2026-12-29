@@ -97,9 +97,10 @@ function emitTools(receipts: readonly ToolReceipt[], unresolved: ReadonlySet<Too
   }
   let run: ToolReceipt[] = []
   for (const receipt of receipts) {
-    if (receipt.rereadAfterHandEdit) {
+    // 停止和待核对各说各的，不能并入相邻的「全做完」或「全失败」。
+    if (receipt.stopOutcome || stoppedByUser(receipt) || receipt.rereadAfterHandEdit) {
       flush(run); run = []
-      out.push({ kind: 'tool', receipt })
+      flush([receipt])
       continue
     }
     if (run.length && groupKey(run[0]!) !== groupKey(receipt)) { flush(run); run = [] }
@@ -108,6 +109,10 @@ function emitTools(receipts: readonly ToolReceipt[], unresolved: ReadonlySet<Too
   flush(run)
   return out
 }
+
+/** 只认宿主的停止回执和旧生成单的停止指针。未标明来由的工具错误仍按失败显示。 */
+const stoppedByUser = (receipt: ToolReceipt): boolean => receipt.stopOutcome !== 'check'
+  && (receipt.stopOutcome === 'stopped' || receipt.generation?.stopped === true)
 
 type FlowTiming = {
   turns: readonly { turnId: string; createdAt: string; updatedAt: string }[]
@@ -200,7 +205,9 @@ export function collapseV4Flow(
     const turn = timing?.turns.find(entry => entry.turnId === last.turnId)
     const running = isStretchRunning(stretch, receipts, turn, timing, live, awaitingUser, index, end, lastUserIndex, flow.length)
     const work = stretch.filter(item => item.kind !== 'assistant')
-    const attempts = receipts.filter(receipt => !receipt.rereadAfterHandEdit)
+    // 叫停下一次并不说明上一次失败已经解决；待核对的写入也不能算作重试。
+    const attempts = receipts.filter(receipt => !receipt.rereadAfterHandEdit && !receipt.stopOutcome && !stoppedByUser(receipt))
+    const checks = running ? [] : receipts.filter(receipt => receipt.stopOutcome === 'check')
     // An unsuccessful attempt counts as a retry only if the same operation was attempted again.
     const retried = attempts.filter((receipt, at) => receipt.status === 'output-error'
       && attempts.slice(at + 1).some(next => retryKey(next) === retryKey(receipt)))
@@ -219,7 +226,7 @@ export function collapseV4Flow(
     // Keep original receipt indices for actions; merging thoughts must not reindex tools.
     const details: { item: V4FlowItem; index: number }[] = []
     let taken = 0
-    for (const item of emitTools(receipts, new Set(unresolved), t)) {
+    for (const item of emitTools(receipts, new Set([...unresolved, ...checks]), t)) {
       const first = receipts[taken]!
       details.push({ item, index: index + stretch.findIndex(entry => entry.kind === 'tool' && entry.receipt === first) })
       taken += item.kind === 'tool-group' || item.kind === 'tool-failed' ? item.count : 1
@@ -238,14 +245,20 @@ export function collapseV4Flow(
     const activeProgress = activeReceipts.filter(receipt => receipt.progress).at(-1)?.progress
     const streamingThought = [...thoughts].reverse().find(item => item.streaming === true)
     const streamingAssistant = stretch.some(item => item.kind === 'assistant' && item.status === 'streaming')
+    const failed = [
+      unresolved.length > 1
+        ? t('agentPanelV4.processFailedMore', { count: unresolved.length, name: unresolved[0]!.label })
+        : unresolved.length === 1 && t('agentPanelV4.processFailed', { name: unresolved[0]!.label }),
+      checks.length > 0 && t('agentPanelV4.spendCard.pointerUnclear'),
+    ].filter(Boolean).join(' · ')
+    const stopped = !running && !failed && !retried.length && receipts.some(stoppedByUser)
+      && !stretch.some(item => item.kind === 'assistant' && item.status === 'interrupted')
     const summaryLabel = retried.length
       ? t('agentPanelV4.processSummaryWithRetries', { count: retried.length, tools: receipts.length })
-      : t('agentPanelV4.processSummary', { count: receipts.length })
+      : stopped ? t('agentPanelV4.stoppedNotice') : t('agentPanelV4.processSummary', { count: receipts.length })
     out.push({
       identity: stretch[0]?.identity ? `${stretch[0].identity}:process` : undefined, kind: 'process', running, toolCount: receipts.length, retries: retried.length,
-      ...(unresolved.length > 0 ? { failed: unresolved.length > 1
-        ? t('agentPanelV4.processFailedMore', { count: unresolved.length, name: unresolved[0]!.label })
-        : t('agentPanelV4.processFailed', { name: unresolved[0]!.label }) } : {}),
+      ...(failed ? { failed } : {}),
       // 展开才见的那句灰字。**不做成一条 thinking 明细**：明细里的 kind 有各自的契约
       // （C77：跑着的过程行不摆思考明细），借它的壳说别的话迟早撞车。
       ...(attempt > 0 ? { retryNote: t('agentPanelV4.processRetryingDetail') } : {}),

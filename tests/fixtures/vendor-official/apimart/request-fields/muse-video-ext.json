@@ -1,0 +1,196 @@
+{
+  "requestFields": [
+    {
+      "name": "model",
+      "quote": "The legacy model ID `muse-video-ext` accepts the same parameters.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "nsfw_check",
+      "quote": "`boolean` (default: false)",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "prompt",
+      "quote": "Required in every mode",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "negative_prompt",
+      "quote": "elements or effects to avoid",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "image_urls",
+      "quote": "Image array.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "images",
+      "quote": "Compatible fields include `images`",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "image",
+      "quote": "Use either `image` or `reference_image`.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "reference_image",
+      "quote": "`image` or `reference_image`",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "input_reference",
+      "quote": "`reference_image`, and `input_reference`",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "video_urls",
+      "quote": "120 seconds per clip",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "audio_urls",
+      "quote": "Audio array.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "document_urls",
+      "quote": "Array of valid PDFs.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "generation_type",
+      "quote": "Prefer `generation_type`.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "video_mode",
+      "quote": "The alias `video_mode` is also accepted.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "first_frame_image",
+      "quote": "Opening-frame image",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "last_frame_image",
+      "quote": "To supply an ending frame, also supply an opening frame.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "image_with_roles",
+      "quote": "Submit each first or last frame once.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "extend_from_task_id",
+      "quote": "Use either this field or `video_urls`.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "aspect_ratio",
+      "quote": "`1:1`, `16:9`, `9:16`, `4:3`, `3:4`, `3:2`, `2:3`, `21:9`",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "size",
+      "quote": "Pixel dimensions select a ratio.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "n",
+      "quote": "Only one result per request.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "duration",
+      "quote": "For automatic duration, send `duration: \"auto\"`.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "seconds",
+      "quote": "The aliases are `seconds` and `duration_seconds`.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "duration_seconds",
+      "quote": "`duration_seconds: \"auto\"`",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "custom_duration",
+      "quote": "`custom_duration: false`",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "resolution",
+      "quote": "Accepts `720p` or `auto`",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "output_format",
+      "quote": "The accepted value is `mp4`.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "generate_audio",
+      "quote": "`boolean` (default: true)",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "with_audio",
+      "quote": "Accepts `with_audio` and boolean `audio` as aliases.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "audio",
+      "quote": "boolean `audio`",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "webhook",
+      "quote": "Omit when using polling only.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "language",
+      "quote": "Webhook error-message language",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "fetchedAt": "2026-12-27"
+    }
+  ]
+}

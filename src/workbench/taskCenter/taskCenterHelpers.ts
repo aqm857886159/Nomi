@@ -96,7 +96,7 @@ export function generationRowState(
     if (nodeStatus === 'running') return { group: 'running', recoverable: false }
     // 出高清、改一块没成时节点照成功画，不能拿它当「后来出来了」：各认自己那一次的结果。
     const landed = entry.draftTaskId
-      ? Boolean(node && finalsMadeFrom(node, entry.draftTaskId).some((result) => result.createdAt >= entry.enqueuedAt))
+      ? Boolean(node && finalsMadeFrom(node, entry.draftTaskId, entry.sampleFinalResolution).some((result) => result.createdAt >= entry.enqueuedAt))
       : entry.regionEdit ? regionEditLandedSince(node?.runs, entry.enqueuedAt) : nodeStatus === 'success'
     if (landed) return { group: 'done', outcome: 'success', recoverable: false }
   }
@@ -120,7 +120,7 @@ export function persistedRunRowState(
   }
   if (run.status === 'error') {
     const draftTaskId = run.attempt?.draftTaskId
-    if (draftTaskId && finalsMadeFrom(node, draftTaskId).some((result) => result.createdAt >= run.startedAt)) {
+    if (draftTaskId && finalsMadeFrom(node, draftTaskId, run.attempt?.sampleFinalResolution).some((result) => result.createdAt >= run.startedAt)) {
       return { group: 'done', outcome: 'success', recoverable: false }
     }
     if (isLatestForNode && nodeStatus === 'recoverable') return { group: 'attention', outcome: 'error', recoverable: true }
@@ -197,6 +197,8 @@ export function retryActionFor(
   isLatestForNode: boolean,
   lead?: TaskCenterFailureLead,
   leadContext?: string,
+  requestedResolution?: string,
+  expected?: GenerationNodeRunRecord['attempt'],
 ): GenerationTaskCenterProjection['action'] {
   if (!node) return null
   if (!oneOff.draftTaskId) {
@@ -208,7 +210,7 @@ export function retryActionFor(
     if (!isLatestForNode) return null
     return { kind: 'retry_generation', nodeId, ...(lead ? { lead } : {}), ...(leadContext ? { leadContext } : {}) }
   }
-  const sampleFinal = sampleFinalRetryOf(node, oneOff.draftTaskId, now)
+  const sampleFinal = sampleFinalRetryOf(node, oneOff.draftTaskId, now, requestedResolution, expected)
   return sampleFinal ? { kind: 'retry_one_off', nodeId, run: { sampleFinal } } : null
 }
 
@@ -329,6 +331,7 @@ export function matchRunForEntry(
     const run = node.runs[index]!
     if (matchedRunIds.has(run.id) || isProductionRunRecord(run)) continue
     if ((run.attempt?.draftTaskId ?? '') !== entryDraft || (run.attempt?.editedFrom ?? '') !== entryEditedFrom) continue
+    if (entryDraft && entry.sampleFinalResolution && run.attempt?.sampleFinalResolution !== entry.sampleFinalResolution) continue
     if (!isRunStatusCompatibleWithEntry(entry.state, run.status, isLatestEntryForNode, node.status)) continue
     const delta = Math.abs((run.startedAt ?? 0) - anchorTime)
     if (delta <= 60_000 && delta < bestDelta) {

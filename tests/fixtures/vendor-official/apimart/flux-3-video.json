@@ -1,0 +1,157 @@
+{
+  "modelKey": "flux-3-video",
+  "fetchedAt": "2026-12-27",
+  "modes": {
+    "t2v": {
+      "why": "文生视频使用纯文字。",
+      "referenceKeys": {},
+      "noReference": {
+        "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+        "fetchedAt": "2026-12-27",
+        "quote": "**Text-to-video (t2v)** | `prompt` only | Pure text",
+        "evidenceLevel": "mode-definition",
+        "interpretation": "此方式不带参考素材。同一端点也接收其他生成方式。"
+      }
+    },
+    "i2v": {
+      "why": "按输入顺序使用关键帧，单图为首帧，双图为首尾帧，多图的中间帧等距排列。",
+      "wireModel": "flux-3-video",
+      "evidence": [
+        {
+          "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Fixed value: `flux-3-video`"
+        }
+      ],
+      "referenceKeys": {
+        "image_urls": {
+          "shape": "string[]",
+          "min": 1,
+          "max": 10,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Image-to-video keyframes, **1\\~10**",
+          "meaning": {
+            "roles": [
+              "keyframe"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+            "fetchedAt": "2026-12-27",
+            "quote": "First start, last end, middle frames **evenly spaced**",
+            "cases": [
+              {
+                "when": {
+                  "key": "image_urls",
+                  "count": 1
+                },
+                "roles": [
+                  "first_frame"
+                ],
+                "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+                "fetchedAt": "2026-12-27",
+                "quote": "1 | **Start frame**"
+              },
+              {
+                "when": {
+                  "key": "image_urls",
+                  "count": 2
+                },
+                "roles": [
+                  "first_frame",
+                  "last_frame"
+                ],
+                "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+                "fetchedAt": "2026-12-27",
+                "quote": "2 | First start, second **end frame**"
+              }
+            ]
+          }
+        }
+      },
+      "oneImage": {
+        "key": "image_urls",
+        "meaning": "first_frame",
+        "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+        "fetchedAt": "2026-12-27",
+        "quote": "1 | **Start frame**"
+      },
+      "requires": [
+        {
+          "when": [],
+          "anyOf": [
+            "image_urls"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Explicit `i2v` without images / `v2v` without video | Mode/asset mismatch"
+        }
+      ],
+      "discriminators": [
+        {
+          "key": "mode",
+          "values": [
+            "i2v",
+            "image-continuation"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "`mode` values: `t2v` / `i2v` / `v2v` / `draft_enhance`, or official spellings `text-to-video` / `image-continuation` / `video-continuation`"
+        }
+      ]
+    },
+    "v2v": {
+      "why": "续拍需要源视频。兼容数组只使用首项，原文未给出数组长度上限。",
+      "wireModel": "flux-3-video",
+      "evidence": [
+        {
+          "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Fixed value: `flux-3-video`"
+        }
+      ],
+      "referenceKeys": {
+        "video_url": {
+          "shape": "string",
+          "max": 1,
+          "countsAsInput": false,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Input video for continuation (mp4, public URL or base64)"
+        },
+        "video_urls": {
+          "shape": "string[]",
+          "min": 1,
+          "max": null,
+          "countsAsInput": false,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Same as `video_url`; uses the **first** item (compat)"
+        }
+      },
+      "requires": [
+        {
+          "when": [],
+          "anyOf": [
+            "video_url",
+            "video_urls"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Explicit `i2v` without images / `v2v` without video | Mode/asset mismatch"
+        }
+      ],
+      "discriminators": [
+        {
+          "key": "mode",
+          "values": [
+            "v2v",
+            "video-continuation"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "`mode` values: `t2v` / `i2v` / `v2v` / `draft_enhance`, or official spellings `text-to-video` / `image-continuation` / `video-continuation`"
+        }
+      ]
+    }
+  }
+}

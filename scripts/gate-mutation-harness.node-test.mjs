@@ -50,6 +50,11 @@ test('变异只落在副本：body 里能看到变异，结束后真实文件不
   assertRealUntouched(before)
   const outside = path.relative(repoRoot, harness.copyRootForTests())
   assert.ok(outside.startsWith('..') || path.isAbsolute(outside), '副本必须在仓库之外')
+  // 副本独立建索引，扫描门岗从共享的 src 取到与原仓同一份路径，而不是把链接当空目录。
+  const tracked = cwd => gitPaths(['ls-files', '--', 'src'], { cwd })
+  const original = tracked(repoRoot)
+  assert.ok(original.length > 0)
+  assert.deepEqual(tracked(harness.copyRootForTests()), original)
 })
 
 test('body 抛错之后：真实文件不变，副本也还原给下一个用例', () => {

@@ -5,7 +5,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TranslationKey } from '../../../../i18n/translationKey'
 import { IconAlertCircle, IconClock, IconX } from '../../../../vendor/tablerIcons'
-import { ICON_TIERS, WorkbenchButton, WorkbenchIconButton } from '../../../../design'
+import { ICON_TIERS, NomiSegmented, WorkbenchButton, WorkbenchIconButton } from '../../../../design'
 import { TEXT_BUTTON_PRESS } from '../../../../design/motion'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../../design/tooltip'
 import { cn } from '../../../../utils/cn'
@@ -47,7 +47,7 @@ type NodeSampleRowProps = {
 
 export function NodeSampleRow({ node, onFeedback, flowWidth, readOnly = false, onSpace }: NodeSampleRowProps): JSX.Element | null {
   const facts = React.useMemo(() => sampleRowOf(node), [node])
-  return facts ? <SampleRowBody node={node} facts={facts} onFeedback={onFeedback} flowWidth={flowWidth} readOnly={readOnly} onSpace={onSpace} /> : null
+  return facts ? <SampleRowBody key={JSON.stringify([facts.sample.vendorKey, facts.sample.modelKey, facts.sample.draftTaskId])} node={node} facts={facts} onFeedback={onFeedback} flowWidth={flowWidth} readOnly={readOnly} onSpace={onSpace} /> : null
 }
 
 /**
@@ -253,14 +253,19 @@ function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }
     </WorkbenchButton>
   ) : undefined
   const spec = sample.archetype.sampleOf.spec
-  const resolution = sampleFinalResolution(spec)
+  const previous = run?.phase === 'failed' ? node.runs?.[0]?.attempt?.sampleFinalResolution : undefined
+  const [choice, setChoice] = React.useState(() => previous && spec.finalResolutions.includes(previous) ? previous : sampleFinalResolution(spec))
+  const blocked = failure ? classifyGenerationError(failure).blockedSampleResolution : undefined
+  // 通道明确拒绝时只改可选档位，不发新请求。按钮、约价和下一次手动提交读同一个值。
+  const resolution = choice !== blocked && spec.finalResolutions.includes(choice) ? choice : sampleFinalResolution(spec)
+  React.useEffect(() => { if (choice !== resolution) setChoice(resolution) }, [choice, resolution])
   // 每秒按同一格时钟算一次，只在小标要换字 / 换色时重渲。
   const expiryKey = useGenerationFeedbackClockValue((now) => JSON.stringify(sampleExpiry(sample.createdAt, spec.ttlHours, now, sample.remoteExpiresAt)))
   const expiry = React.useMemo(() => JSON.parse(expiryKey) as SampleExpiry | null, [expiryKey])
   React.useEffect(() => { setActionError('') }, [node.id, node.status, sample.draftTaskId, run?.phase])
   const expired = expiry?.kind === 'expired'
   const hidden = useNodeOutsideRowsHidden() && !inFlow
-  const busy = node.status === 'queued' || node.status === 'running'
+  const busy = node.status === 'queued' || node.status === 'running' || node.status === 'recoverable'
   // 重拍样片照节点现在的设置发：节点已经换成别的模型时，这颗按钮不是「重拍样片」，不画（发新的走生成框）。
   const onSampleRow = (node.meta?.archetype as { id?: unknown } | undefined)?.id === sample.archetype.id
   const rowRef = React.useRef<HTMLDivElement>(null)
@@ -295,8 +300,24 @@ function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }
         ) : readOnly ? null : expired ? (
           onSampleRow ? <RedraftButton node={node} onFeedback={reportActionError} /> : null
         ) : (
-          <MakeFinalButton node={node} sample={sample} resolution={resolution} disabled={busy} onFeedback={reportActionError}
-            onDeclined={() => rowRef.current?.querySelector<HTMLButtonElement>('[data-sample-make-final]')?.focus({ preventScroll: true })} />
+          <>
+            <span className="text-caption text-nomi-ink-60">{t('generationCommon.sample.fullPrice')}</span>
+            {spec.finalResolutions.length > 1 ? (
+              <NomiSegmented
+                fit="content"
+                density="compact"
+                ariaLabel={t('generationCommon.sample.finalResolution')}
+                value={resolution}
+                onChange={setChoice}
+                options={spec.finalResolutions.map(value => ({
+                  value, label: value, disabled: busy || value === blocked,
+                  dataAttrs: { 'data-sample-resolution': value },
+                }))}
+              />
+            ) : null}
+            <MakeFinalButton node={node} sample={sample} resolution={resolution} disabled={busy || resolution === blocked} onFeedback={reportActionError}
+              onDeclined={() => rowRef.current?.querySelector<HTMLButtonElement>('[data-sample-make-final]')?.focus({ preventScroll: true })} />
+          </>
         )}
       </div>
       {failure && (!expired || actionError) ? (

@@ -8,6 +8,8 @@ import {
   DURATION,
   GEN_AUDIO,
   IMAGE_URLS,
+  VIDEO_URLS,
+  NEGATIVE_PROMPT,
   FIRST_FRAME_IMAGE,
   LAST_FRAME_IMAGE,
   GENERATION_TYPE,
@@ -43,15 +45,31 @@ export const VEO_3_1_QUALITY_OFFICIAL = videoModel({
   t2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, generate_audio: GEN_AUDIO },
   i2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, generate_audio: GEN_AUDIO, first_frame_image: FIRST_FRAME_IMAGE, last_frame_image: LAST_FRAME_IMAGE },
 });
-// Gemini Omni 1.2：两条通道都有首帧 / 首尾帧 / 多图参考；多图参考发 omni_reference_task_type=reference（mode.fixedParams 注入）。
-// 比例只有 16:9 / 9:16（官方没有 auto），每种模式照发。R5.1 缺口（待补）：视频编辑 / 续写（video_urls）暂未接。Omni 1.1（Omni-Flash-Ext）是上一代，保留可选。
-export const GEMINI_OMNI_1_2_FLASH = videoModel({
-  modelKey: "gemini-omni-1.2-flash", labelZh: "Gemini Omni 1.2 Flash", archetypeId: "gemini-omni-1.2-flash",
-  t2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION },
-  i2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, first_frame_image: FIRST_FRAME_IMAGE, last_frame_image: LAST_FRAME_IMAGE, image_urls: IMAGE_URLS, omni_reference_task_type: "{{request.params.omni_reference_task_type}}" },
-});
-export const GEMINI_OMNI_1_2_FLASH_EXT = videoModel({
-  modelKey: "gemini-omni-1.2-flash-ext", labelZh: "Gemini Omni 1.2 Flash Ext", archetypeId: "gemini-omni-1.2-flash-ext",
-  t2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION },
-  i2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, first_frame_image: FIRST_FRAME_IMAGE, last_frame_image: LAST_FRAME_IMAGE, image_urls: IMAGE_URLS, omni_reference_task_type: "{{request.params.omni_reference_task_type}}" },
-});
+// Omni 1.2 的模式和默认值由 geminiOmni12 声明。单任务单来源，不同时发送别名。
+function geminiOmni12(modelKey: string, labelZh: string, ext: boolean) {
+  const fields = {
+    aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, nsfw_check: "{{request.params.nsfw_check}}",
+    ...(ext ? { negative_prompt: NEGATIVE_PROMPT, system_prompt: "{{request.params.system_prompt}}" } : {}),
+  };
+  return videoModel({
+    modelKey, labelZh, archetypeId: modelKey,
+    t2vBody: fields,
+    i2vBody: {
+      ...fields, first_frame_image: FIRST_FRAME_IMAGE, last_frame_image: LAST_FRAME_IMAGE, image_urls: IMAGE_URLS,
+      video_urls: VIDEO_URLS, extend_from_task_id: "{{request.params.extend_from_task_id}}",
+      omni_reference_task_type: "{{request.params.omni_reference_task_type}}",
+    },
+    // 已有工程还可能从 durationSeconds、request.negativePrompt 等独立入口补回被方式剥掉的字段。
+    paramMap: { rules: [
+      { wire: "nsfw_check", fromMany: ["nsfw_check"], transform: "omitFalse" },
+      { wire: "duration", fromMany: ["duration", "omni_reference_task_type"], transform: "omniOutputSeconds" },
+      { wire: "extend_from_task_id", fromMany: ["extend_from_task_id"], transform: "trimOptionalText" },
+      ...(ext ? ["negative_prompt", "system_prompt"].map((wire) => ({
+        wire, fromMany: [wire, "last_frame_image"], transform: "omitWithCompanion",
+      })) : []),
+    ] },
+  });
+}
+
+export const GEMINI_OMNI_1_2_FLASH = geminiOmni12("gemini-omni-1.2-flash", "Gemini Omni 1.2 Flash", false);
+export const GEMINI_OMNI_1_2_FLASH_EXT = geminiOmni12("gemini-omni-1.2-flash-ext", "Gemini Omni 1.2 Flash Ext", true);

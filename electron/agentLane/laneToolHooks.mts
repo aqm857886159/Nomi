@@ -112,6 +112,7 @@ export function createLaneToolHooks(deps: {
         await appendCustomDuringOrAfterRun(LANE_APPROVAL_NOTE_TYPE, { ...note });
       }
       if (!outcome.allow) {
+        if (outcome.decision === 'cancelled' && outcome.cause === 'stopped') op?.creatorStops?.set(toolCallId, 'stopped');
         if (outcome.decision === 'cancelled' && outcome.cause !== 'restart' && signal?.aborted) {
           return refuseTool(toolName, 'Tool execution was cancelled before completion.');
         }
@@ -138,6 +139,7 @@ export function createLaneToolHooks(deps: {
           trace.phase?.waiting(toolCallId);
           return {
             outcome: gate.hold({ toolCallId, toolName }, preflightSignal).then((result) => {
+              if (result.kind === 'cancelled' && result.cause === 'stopped') op?.creatorStops?.set(toolCallId, 'check');
               trace.phase?.decided(toolCallId);
               return result;
             }),
@@ -192,9 +194,14 @@ export function createLaneToolHooks(deps: {
       pi.on('tool_result', async (event) => {
         trace.phase?.finalize(event.toolCallId, true);
         try {
+          const stops = getLiveOperation()?.creatorStops;
+          const policy = stops && tools.find(tool => tool.name === event.toolName)?.executionPolicy;
           const settled = settleLaneToolResult({
             toolCall: { id: event.toolCallId, name: event.toolName },
             args: event.input, result: event, isError: event.isError, options, gate, directlyApplied, toolInput,
+            ...(stops && policy ? { onInterrupted: (unresolved: boolean) => {
+              stops.set(event.toolCallId, !unresolved && policy.kind === 'pure_read' ? 'stopped' : 'check');
+            } } : {}),
           });
           const same = settled || event.isError ? undefined
             : unchangedRead(session, options.tools, { toolName: event.toolName, args: event.input, content: event.content });
@@ -207,7 +214,16 @@ export function createLaneToolHooks(deps: {
       pi.on('message_end', async (event) => {
         if (event.message.role !== 'toolResult') return undefined;
         const message = explainedFailure(event.message);
-        return message && { message };
+        const result = message ?? event.message;
+        const stopOutcome = result.isError && getLiveOperation()?.creatorStops?.get(result.toolCallId);
+        if (!stopOutcome) return message && { message };
+        // One durable result for executed and gated calls. Keep pi's isError and model content unchanged.
+        const details = {
+          ...(isRecord(result.details) ? result.details : {}),
+          stopOutcome,
+          ...(stopOutcome === 'check' ? { failure: { code: 'capability_receipt_unresolved' } } : {}),
+        } as JsonValue;
+        return { message: { ...result, details } };
       });
     },
   };

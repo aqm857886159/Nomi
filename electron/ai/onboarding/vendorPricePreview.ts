@@ -4,6 +4,7 @@ import { builtinVendorSeed } from "../../catalog/builtinVendorSeeds";
 import { parsePriceSnapshot, snapshotModelId, type SnapshotUnitRow, type VendorPriceSnapshot } from "../../catalog/priceSnapshotShape";
 import priceSnapshotJson from "../../catalog/priceSnapshot.json";
 import { builtinVendorKeyOfKey } from "../../shared/builtinVendorIdentity";
+import { channelVideoTier } from "./channelPriceFacts";
 import { modelKindForTaskKind } from "../../shared/capabilityModeManifest";
 import {
   taskRequestOutputCount,
@@ -166,6 +167,7 @@ function snapshotAsOf(vendor: VendorPriceSnapshot, modelId?: string): string {
 
 type SnapshotPriceContext = {
   query: VendorPriceQuery;
+  modelId: string;
   vendor: VendorPriceSnapshot;
   asOf: string;
   source: string;
@@ -310,12 +312,18 @@ function resolveUnitTier(row: SnapshotUnitRow, ctx: SnapshotPriceContext): { tie
   const audioRate = keys.some((k) => k.endsWith("-audio"));
   // 省略 / auto 清晰度仍记 assumedParam（rough），仅把粗估基准切到声明的 defaultResolution，不把未选参数冒充为正式报价。
   assumedParam ||= effectiveAutoResolution || (audioRate && typeof ctx.query.hasAudio !== "boolean");
-  const base = effectiveAutoResolution
+  const channelTier = ctx.video ? channelVideoTier(
+    builtinVendorKeyOfKey(ctx.query.vendorKey), ctx.modelId, ctx.query.flags?.draft === true,
+    effectiveAutoResolution ? undefined : effectiveResolution, row.defaultResolution,
+  ) : undefined;
+  if (channelTier === null) return null;
+  const base = channelTier?.base ?? (effectiveAutoResolution
     ? (row.defaultResolution ?? keys.find((k) => !/-(input|audio|refvideo)$/.test(k) && !k.startsWith("v2v-")))
-    : effectiveResolution;
+    : effectiveResolution);
   if (!base) return null;
   // 带视频输入时优先取 v2v / refvideo 档位作参考，但保留 assumedMedia（rough）直到确认输入视频时长不另计费。
   const v2vTier = ctx.hasVideoReference && `v2v-${base}` in row.unitRates ? `v2v-${base}` : undefined;
+  if (channelTier?.requireVideoRate && ctx.hasVideoReference && !v2vTier) return null;
   const refVideoTier = ctx.hasVideoReference && `${base}-refvideo` in row.unitRates ? `${base}-refvideo` : undefined;
   const tier = (v2vTier ?? refVideoTier ?? base) + (audioRate && ctx.query.hasAudio ? "-audio" : "");
   return { tier, assumedParam };
@@ -425,7 +433,7 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
   const hasVideoInput = query.hasVideoInput === true;
   // 一次请求的输入图只收一遍，和出几张无关。
   const ctx: SnapshotPriceContext = {
-    query, vendor, asOf, source, vendorName, video, duration, validDuration, seconds, resolution,
+    query, modelId, vendor, asOf, source, vendorName, video, duration, validDuration, seconds, resolution,
     autoResolution: !resolution || resolution === "auto",
     hasImageRefs: query.referenceCount > 0,
     hasVideoInput,

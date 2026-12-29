@@ -77,6 +77,10 @@ export function V4ToolReceipt({
   viewLabel?: string
   onView?: () => void
 }): JSX.Element {
+  const { t } = useTranslation()
+  const stopped = receipt.stopOutcome === 'stopped'
+  const check = receipt.stopOutcome === 'check'
+  const quietStop = stopped || (!check && receipt.generation?.stopped)
   const { summary } = receipt
   // 失败信封或单条回执可能重复行内摘要。去掉整句重复，只保留尚未展示的细节。
   const rawOutput = receipt.output?.trim()
@@ -115,7 +119,8 @@ export function V4ToolReceipt({
   // 答完的反问不红：协议上它是一次 `output-denied`（lane 只有准 / 不准），但用户没有拒绝
   // 任何东西——他回答了一个问题。红色在这条面板上只说一件事「这里出问题了」，
   // 给一次正常的作答打上它，等于每答一个问题就在历史里留一条假警报。
-  const tone = receipt.generation?.stopped || receipt.answered || receipt.undone ? 'text-nomi-ink-40' : STATUS_TONE[receipt.status] ?? 'text-nomi-accent'
+  const tone = receipt.answered || receipt.undone || quietStop ? 'text-nomi-ink-40'
+    : check ? 'text-nomi-danger-ink' : STATUS_TONE[receipt.status] ?? 'text-nomi-accent'
   const row = (
     <>
       <span className="shrink-0 text-nomi-ink-40">
@@ -132,8 +137,8 @@ export function V4ToolReceipt({
         </div>
       ) : null}
       <span className={cn('flex shrink-0 items-center gap-1 text-micro', tone)}>
-        {receipt.undone || receipt.generation?.stopped ? null : receipt.answered ? <IconCheck size={12} aria-hidden="true" /> : <ToolStatusIcon status={receipt.status} />}
-        {receipt.trailing ?? statusLabel}
+        {receipt.undone || quietStop ? null : receipt.answered ? <IconCheck size={12} aria-hidden="true" /> : <ToolStatusIcon status={receipt.status} />}
+        {stopped ? t('agentPanelV4.stoppedNotice') : check ? t('agentPanelV4.spendCard.pointerUnclear') : receipt.trailing ?? statusLabel}
         {receipt.jumpable && viewLabel ? <ReceiptAction label={viewLabel} onPress={() => onView?.()} view /> : null}
         {receipt.undoable && undoLabel ? <ReceiptAction label={undoLabel} quiet={Boolean(receipt.undoHint)} onPress={undo} /> : null}
         {/* › 只在有展开体时出现：没有内容可看的行不该给用户一个空按钮。 */}

@@ -13,7 +13,7 @@
 //   · 只有作为钩子被调用（分发器设的 NOMI_GIT_HOOK_DISPATCH=pre-push 标记 + 收到 <remote名> <url>，缺一不可）才读 stdin 的 ref 行；手动跑（无参数）不读 stdin、按「推当前 HEAD」检查——
 //     子 agent 的 shell 里 stdin 是永不关闭的管道，读它会一直挂（2026-10-09 挂了 600–1700 秒）。
 //   · 取不到 origin/main = 全部门岗都跑（宁可多跑，不拿算不出来当通过）。
-//   · 请求还是草稿、或还没开请求：按 selectDraftGates 检查证据、测试等待、分层与控件。是不是草稿只从 GitHub 读（lib/pushRound.mjs 的 onlyDrafts），没有参数能指定。
+//   · 请求还是草稿、或还没开请求：按 selectDraftGates 检查证据、测试等待、分层、控件与助手工具。是不是草稿只从 GitHub 读（lib/pushRound.mjs 的 onlyDrafts），没有参数能指定。
 //   · 超过 60 秒的门岗不放进推送前（见 SLOW_GATES），它们仍在 CI 的 Contracts 里；清单和理由写在下面。
 //
 // 用法（钩子自动调；手动重跑同一套）：
@@ -28,16 +28,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { reclaimNote, terminateAndReclaim } from './_test-temp.mjs'
 import { recordBlockEvent } from './lib/blockEvents.mjs'
 import { datedDebtWarnings } from './lib/datedDebts.mjs'
-import { gitPaths } from './lib/gitPaths.mjs'
 import { isWaitTestPath } from './lib/testWaitInputs.mjs'
 import { parsePushRefs, pushDecision } from './lib/pushRound.mjs'
 import { resolvePullRequestBody } from './lib/prBody.mjs'
 import { processTreeSpawnOptions, startTreeGuard } from './lib/processTree.mjs'
-import { TEST_FILE } from './lib/scanGuardDetect.mjs'
-import { GATE_INPUTS, implementationFiles, touchesGateInputs } from './pre-push-gate-inputs.mjs'
+import { touchesCachedImplementation, touchesGateInputs } from './pre-push-gate-inputs.mjs'
 import { CI_ONLY, PARTIAL_LOCAL } from './pre-push-gate-table.mjs'
 import { RELATED_TESTS_GATE, SOURCE_FILE, relatedTests, runRelatedTests } from './pre-push-related-tests.mjs'
-import { failedGuardSummary, SCAN_GUARDS, SCAN_GUARDS_GATE, SCAN_MODULES, moduleScanGuards, touchesScanGuard } from './pre-push-scan-guards.mjs'
+import { failedGuardSummary, SCAN_GUARD_BATCHES, SCAN_GUARDS_GATE, VITEST_ENTRY } from './pre-push-scan-guards.mjs'
 import { classifyValidationPolicy } from './validation-policy.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -123,62 +121,13 @@ export function selectDraftGates(files) {
   for (const name of ['check:boundaries', 'check:controls']) {
     if (files === null || touchesGateInputs(name, files)) selected.push(name)
   }
+  for (const scan of SCAN_TESTS) {
+    if (scan.draft && (files === null || scan.when(files))) selected.push(scan.name)
+  }
   return selected
 }
 
-const VITEST_ENTRY = 'node_modules/vitest/vitest.mjs'
-
-/**
- * 一个实现闭包的缓存：门岗名（或守卫测试文件）→ 它的入口脚本及其相对 import 闭包。一次进程里只算一次：推送前登记了上百道门岗（含几十个扫描型守卫，
- * 闭包要走 electron / src 的生产模块），选一次门岗就把闭包全走一遍的话，结构测试里循环调用 selectGates 几百次会慢到几分钟。
- * 钩子是一次性进程，仓库文件在进程里不会变。
- */
-const implementationCache = new Map()
-function closureOf(key, entries) {
-  let impl = implementationCache.get(key)
-  if (!impl) {
-    impl = implementationFiles(entries ?? gateEntryFiles(key), undefined, GATE_INPUTS[key]?.follow)
-    implementationCache.set(key, impl)
-  }
-  return impl
-}
-
-/**
- * 扫全仓 / 扫目录的守卫测试（登记表与理由见 pre-push-scan-guards.mjs）：同一个 vitest 进程批量跑，改到哪几个守卫扫的目录（或守卫测试自己 / 它 import 的模块）就只带哪几个。
- * 为什么要有：相关单测只挑「引用了改动文件」的测试，这类测试自己遍历源码，新增违规文件挑不中它（2026-10-10 一天漏 4 个）。
- * 为什么批量：逐个起 vitest 进程，改一个 electron 文件要起 15 个进程（实测总和约 150 秒 CPU、墙钟 +29 秒）；一个进程跑同样 15 个文件 18 秒。
- */
-const SCAN_GUARDS_TEST_TIMEOUT = '--testTimeout=180000'
-
-const isNodeTest = (file) => /\.node-test\.[cm]?[jt]s$/.test(file)
-
-/**
- * 按模块登记带出来的守卫（SCAN_MODULES，见 pre-push-scan-guards.mjs）：import 了已登记模块、且证据全在这些模块里的测试。
- * 要走全部被跟踪测试的 import 闭包，所以只在改动碰到模块的 roots / 模块自己时才算（算不出改动 = 全算），算过缓存。
- */
-let derivedGuardsCache = null
-function derivedScanGuards(files, nodeTests) {
-  const touchesModule = files === null || Object.entries(SCAN_MODULES).some(([file, entry]) => files.includes(file) || touchesScanGuard({ roots: entry.roots, exts: entry.exts }, files))
-  if (!touchesModule) return []
-  derivedGuardsCache ??= moduleScanGuards(repoRoot, gitPaths(['ls-files'], { cwd: repoRoot }).filter((file) => TEST_FILE.test(file)))
-  return derivedGuardsCache.filter((guard) => isNodeTest(guard.file) === nodeTests && !SCAN_GUARDS.some((item) => item.file === guard.file))
-}
-
-/** 登记在 SCAN_GUARDS 里的守卫：算不出改动 = 全部（入口 argv 用它，不触发模块派生的整库识别）。 */
-export function scanGuardsToRun(files, nodeTests = false) {
-  const guards = SCAN_GUARDS.filter((guard) => isNodeTest(guard.file) === nodeTests)
-  if (files === null) return guards
-  return [...guards, ...derivedScanGuards(files, nodeTests)].filter((guard) => {
-    if (touchesScanGuard(guard, files)) return true
-    const impl = closureOf(`guard:${guard.file}`, [guard.file])
-    return files.some((file) => impl.has(file))
-  })
-}
-
-/** 批量门岗真正要跑的：登记的 + 模块派生的；算不出改动时派生的也全带。 */
-function scanGuardBatch(files, nodeTests = false) {
-  return files === null ? [...scanGuardsToRun(null, nodeTests), ...derivedScanGuards(null, nodeTests)] : scanGuardsToRun(files, nodeTests)
-}
+export { scanGuardsToRun } from './pre-push-scan-guards.mjs'
 
 /**
  * 不是 package.json 的 check 脚本、但「整库扫描型 / 规则红绿证明型」的单测与扫描：按改动路径挑出来跑（同样只跑几秒到十几秒的）。
@@ -198,30 +147,19 @@ export const SCAN_TESTS = Object.freeze([
   { name: 'check:i18n', argv: ['--run', 'check:i18n'], rerun: 'pnpm run check:i18n', when: (files) => touchesGateInputs('check:i18n', files) },
   { name: 'check:test-copy-literals', argv: ['scripts/check-test-copy-literals.mjs'], rerun: 'node scripts/check-test-copy-literals.mjs', when: (files) => touchesGateInputs('check:test-copy-literals', files) },
   // 助手工具目录的大小和写法（3 到 7 秒）：同一次回放里在云端红 6 次，5 次是真的。
-  { name: 'check:mcp-payload', argv: ['--import', 'tsx', 'scripts/check-mcp-payload.ts'], rerun: 'node --import tsx scripts/check-mcp-payload.ts', when: (files) => touchesGateInputs('check:mcp-payload', files) },
-  { name: 'check:tool-face', argv: ['--import', 'tsx', 'scripts/check-tool-face.ts'], rerun: 'node --import tsx scripts/check-tool-face.ts', when: (files) => touchesGateInputs('check:tool-face', files) },
+  { name: 'check:mcp-payload', draft: true, argv: ['--import', 'tsx', 'scripts/check-mcp-payload.ts'], rerun: 'node --import tsx scripts/check-mcp-payload.ts', when: (files) => touchesGateInputs('check:mcp-payload', files) },
+  { name: 'check:tool-face', draft: true, argv: ['--import', 'tsx', 'scripts/check-tool-face.ts'], rerun: 'node --import tsx scripts/check-tool-face.ts', when: (files) => touchesGateInputs('check:tool-face', files) },
+  { name: 'check:model-schema', draft: true, argv: ['--import', 'tsx', 'scripts/check-model-schema.ts'], rerun: 'node --import tsx scripts/check-model-schema.ts', when: (files) => touchesGateInputs('check:model-schema', files) },
+  // 本地只跑当前工具快照和宿主校验，复制仓库的变异自检留在 CI。
+  { name: 'check:model-face-snapshot', draft: true, argv: ['--import', 'tsx', 'scripts/check-model-face-frozen.mjs'], rerun: 'node --import tsx scripts/check-model-face-frozen.mjs', when: (files) => touchesGateInputs('check:model-face-snapshot', files) },
+  { name: 'check:verb-host-shapes', draft: true, argv: ['--import', 'tsx', 'scripts/check-verb-host-conformance.mjs'], rerun: 'node --import tsx scripts/check-verb-host-conformance.mjs', when: (files) => touchesGateInputs('check:verb-host-shapes', files) },
   { name: 'test:control-contract', argv: [VITEST_ENTRY, 'run', 'scripts/check-control-contract.test.mjs'], rerun: 'node node_modules/vitest/vitest.mjs run scripts/check-control-contract.test.mjs', when: (files) => touchesGateInputs('test:control-contract', files) },
   // 本文件与门表 / 输入声明 / package.json 的契约 + 结构用例（几秒；#1147 / #1141 在 CI 才红）
   { name: 'test:pre-push-structure', argv: ['--test', 'scripts/pre-push-structure.node-test.mjs', 'scripts/pre-push-tracked-scan.node-test.mjs'], rerun: 'node --test scripts/pre-push-structure.node-test.mjs scripts/pre-push-tracked-scan.node-test.mjs', when: (files) => touchesGateInputs('test:pre-push-structure', files) },
   // 扫描型守卫登记核对（几秒）：新增 / 改名 / 删除任何测试文件都触发（GATE_INPUTS 的 match），不再只在改到钩子自己的输入时才跑——#1202 #1203 #1207 #1209 #1210 #1211 在 CI 才红
   { name: 'check:scan-guard-census', argv: ['scripts/check-scan-guard-census.mjs'], rerun: 'node scripts/check-scan-guard-census.mjs', when: (files) => touchesGateInputs('check:scan-guard-census', files) },
   { name: 'test:quit-lifecycle-guard', argv: [VITEST_ENTRY, 'run', 'electron/quitLifecycleGuard.test.ts'], rerun: 'node node_modules/vitest/vitest.mjs run electron/quitLifecycleGuard.test.ts', when: (files) => touchesGateInputs('test:quit-lifecycle-guard', files) },
-  // 扫全仓 / 扫目录的守卫测试（单跑 2–13 秒，批量一个进程）：入口文件 = 全部登记的守卫（给「实现闭包被改 → 选中」和相关单测排除用），实际要跑的由 argvFor 按改动挑
-  {
-    name: SCAN_GUARDS_GATE,
-    // 扫描型测试的耗时跟着机器负载走（单跑最长约 13 秒，本机同时跑走查 / 构建时同一条超过 30 秒——2026-10-10 #1128 推送被它假红）。超时不是它们要报的信号，放宽到 3 分钟；真卡死由推送前钩子的总时限兜。
-    argv: [VITEST_ENTRY, 'run', SCAN_GUARDS_TEST_TIMEOUT, ...scanGuardsToRun(null).map((guard) => guard.file)],
-    argvFor: (files) => [VITEST_ENTRY, 'run', SCAN_GUARDS_TEST_TIMEOUT, ...scanGuardBatch(files).map((guard) => guard.file)],
-    rerun: 'node node_modules/vitest/vitest.mjs run <上面输出里 FAIL 点名的守卫测试文件>',
-    when: (files) => scanGuardsToRun(files).length > 0,
-  },
-  {
-    name: 'test:node-scan-guards',
-    argv: ['--import=tsx', '--test', ...scanGuardsToRun(null, true).map((guard) => guard.file)],
-    argvFor: (files) => ['--import=tsx', '--test', ...scanGuardBatch(files, true).map((guard) => guard.file)],
-    rerun: 'node --import tsx --test <上面输出里点名的 node 守卫测试文件>',
-    when: (files) => scanGuardsToRun(files, true).length > 0,
-  },
+  ...SCAN_GUARD_BATCHES,
 ])
 
 /** 正文类（需要 PR 正文）：prior-art 与 pr-judgement，正文取不到时只说「今天没查成」（CI 的「PR Body」仍然 fail-closed）。 */
@@ -276,8 +214,7 @@ export function gateEntryFiles(name) {
 }
 
 export function touchesImplementation(name, files) {
-  const impl = closureOf(name)
-  return files.some((file) => impl.has(file))
+  return touchesCachedImplementation(name, files, gateEntryFiles)
 }
 
 /**
@@ -561,7 +498,7 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
 
   if (files === null) console.error('[pre-push] 算不出 origin/main...HEAD 的改动（本地没有 origin/main？）——全部门岗都跑')
   const selected = new Set(decision.draft ? selectDraftGates(files) : [...selectGates(files), ...BODY_GATES])
-  if (decision.draft) console.error('[pre-push] 请求还是草稿（或还没开），本机按文件查公开证据、测试等待、分层与控件；转正式时云端全跑。想现在就全查：node scripts/pre-push-contracts.mjs')
+  if (decision.draft) console.error('[pre-push] 请求还是草稿（或还没开），本机按文件查公开证据、测试等待、分层、控件与助手工具；转正式时云端全跑。想现在就全查：node scripts/pre-push-contracts.mjs')
   const changed = files ?? []
   console.error(`[pre-push] 改动 ${files === null ? '（未知）' : `${files.length} 个文件`}，跑：${[...selected].join('、')}`)
 

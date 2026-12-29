@@ -150,6 +150,8 @@ export interface LaneViewModel {
   items: readonly V4FlowItem[]
   usage: ContextUsage
   running: boolean
+  /** Only a host-marked tool stop in the current user turn suppresses the completion hint. */
+  toolInterrupted?: boolean
   /**
    * 排着队还没被送出去的插话（v4 的积木⑥「队列行」）。
    *
@@ -341,6 +343,7 @@ export function laneViewModel(
   /** 他最后一句话在哪。更早的那次停止只留「已停止」：话已经往下说了，再点「继续」会把后面的都丢掉。 */
   const lastSaid = projection.parts.reduce((at, part) => part.kind === 'user' ? part.sequence : at, -1)
   let turnId: string | undefined
+  let toolInterrupted = false
   let turn = 0
   let sourceDocumentId: string | undefined
   let identity: string | undefined
@@ -368,6 +371,7 @@ export function laneViewModel(
     if (part.kind === 'user') {
       // 用户说话 = 新回合开始。这是转录里唯一硬的回合分界（模型一轮回复内部没有分界可言）。
       turnId = part.entryId
+      toolInterrupted = false
       turn += 1
       sourceDocumentId = part.storyboardTarget?.sourceDocumentId
       // 名字只从 `labels.skillLabel`（技能库的 `skillDisplayTitle`）来。快照的 `name` 是主进程按 SKILL.md
@@ -428,10 +432,14 @@ export function laneViewModel(
       const toolName = toolCall.name ?? toolCall.title
       const args = toolCall.rawInput
       const status = toolCall.status ?? 'pending'
-      const denial = denials.get(toolCall.toolCallId)
+      // 本次工具的最终回执比旧的取消注记更具体。待核对不能回退为已停止。
+      const isError = status === 'failed'
+      const stopOutcome = isError ? meta?.stopOutcome : undefined
+      if (stopOutcome) toolInterrupted = true
+      const denial = stopOutcome ? undefined : denials.get(toolCall.toolCallId)
       const stopped = meta?.failure?.code === 'generation_cancelled' || meta?.failure?.code === 'capability_cancelled'
         || denial?.decision === 'cancelled'
-      if (toolName === 'generate' && stopped) {
+      if (toolName === 'generate' && !stopOutcome && stopped) {
         const id = args && typeof args === 'object' && 'operationId' in args ? args.operationId : undefined
         const operationId = typeof id === 'string' ? id.trim() : undefined
         const receipt = receiptFor(part, labels, false)
@@ -450,11 +458,14 @@ export function laneViewModel(
         push({ kind: 'tool', receipt: receiptFor(part, labels, waitingOnOffer || waitingOnApproval) })
         continue
       }
-      const isError = status === 'failed'
       const baseReceipt = receiptFor(part, labels, false)
       const { summary: _summary, ...withoutSummary } = baseReceipt
+      if (stopOutcome === 'stopped') {
+        push({ kind: 'tool', receipt: { ...withoutSummary, status: 'output-denied', stopOutcome: 'stopped' } })
+        continue
+      }
       const refused = meta?.failure
-      if (isError && denial === undefined && refused && handEditReason(refused.code, refused.staleReason).staleReason) {
+      if (isError && !stopOutcome && denial === undefined && refused && handEditReason(refused.code, refused.staleReason).staleReason) {
         push({ kind: 'tool', receipt: { ...withoutSummary, status: 'output-error', rereadAfterHandEdit: true,
           label: labels.rereadAfterHandEdit, trailing: '' } })
         continue
@@ -490,6 +501,7 @@ export function laneViewModel(
                 label: labels.answered, summary: redactResidentSensitiveText(denial.reason), trailing: '' }
             : { ...withoutSummary, status: 'output-denied' }
           : { ...(isError ? withoutSummary : baseReceipt), status: settledStatus(isError, false),
+            ...(stopOutcome === 'check' ? { stopOutcome: 'check' as const } : {}),
             ...(failure ? { summary: redactResidentSensitiveText(failure) } : {}),
             ...(undone ? { summary: labels.toolSummary(toolName, { undone }) } : {}),
             ...(failureEnvelope ? { failure: failureEnvelope } : {}),
@@ -507,6 +519,7 @@ export function laneViewModel(
   return {
     items: mergeAssistantTextPerTurn(items, turnOf, (at) => skillOfTurn.get(at)),
     running: projection.running,
+    ...(toolInterrupted ? { toolInterrupted } : {}),
     // 队列原样带出去：这一层不合并、不去重、不改顺序——pi 的 FIFO 就是用户打字的顺序。
     queues: projection.queues,
     ...(projection.retry ? { retry: projection.retry } : {}),

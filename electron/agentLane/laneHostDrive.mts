@@ -525,7 +525,10 @@ export function createLaneHostDrive(deps: {
     stop: async (cause: 'stopped' | 'window-closed'): Promise<QueuedMessageRecord[]> => {
       const unsaid = takeQueue();
       gate?.cancelAll(cause);
-      if (liveOperation) liveOperation.abortRequested = true;
+      if (liveOperation && !liveOperation.abortRequested) {
+        liveOperation.abortRequested = true;
+        if (cause === 'stopped') liveOperation.creatorStops = new Map();
+      }
       tidying.stop();
       recoveryAbort?.abort();
       const aborted = pi?.abort();

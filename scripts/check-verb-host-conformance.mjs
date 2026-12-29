@@ -56,6 +56,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import { trackedFiles } from './lib/gitPaths.mjs'
 import { importLocal, repoRoot } from './lib/repoPaths.mjs'
 import { extrasOverBaseline } from './lib/baselineCompare.mjs'
 
@@ -627,19 +628,16 @@ const ENVELOPE_REBUILD_ALLOWED = {
 }
 
 function sourceFiles() {
-  const out = []
-  const walk = (relative) => {
-    for (const entry of fs.readdirSync(path.join(repoRoot, relative), { withFileTypes: true })) {
-      if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue
-      const next = `${relative}/${entry.name}`
-      if (entry.isDirectory()) { walk(next); continue }
-      if (!/\.(ts|mts|tsx)$/.test(entry.name) || entry.name.includes('.test.')) continue
-      out.push(next)
-    }
+  const roots = ['electron', 'src']
+  const files = trackedFiles({ cwd: repoRoot, roots }).filter((file) => {
+    const name = path.posix.basename(file)
+    if (!/\.(ts|mts|tsx)$/.test(name) || name.includes('.test.')) return false
+    return !file.split('/').some((part) => part === 'node_modules' || part.startsWith('.'))
+  })
+  for (const root of roots) {
+    if (!files.some((file) => file.startsWith(root + '/'))) throw new Error('R5 没有读到源码：' + root)
   }
-  walk('electron')
-  walk('src')
-  return out
+  return files.sort()
 }
 
 // 来源缺口按动词身份做棘轮，不能删 A 加 B 偷换名额；删掉缺口不用动基线。

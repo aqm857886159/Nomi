@@ -37,6 +37,7 @@ import {
 import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
 import { applyHeadlessParamDefaults, taskTemplateParams } from '../../../../electron/catalog/taskParams'
 import { modelReferenceSelection } from '../../../../electron/catalog/modelCatalogListing'
+import { firstString, isJsonRecord } from '../../../../electron/jsonUtils'
 import { findReferenceResidue } from '../../../../electron/catalog/archetypeInput'
 import { assertNoReferenceResidueBeforeSend } from '../../../../electron/tasks/referenceResidueGuard'
 import { matchNomiErrorCode } from '../../../../electron/shared/nomiErrorCodes'
@@ -67,7 +68,8 @@ import { buildCatalogTaskRequest } from './catalogTaskActions'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { resolveReferencePlacement, resolveReferenceSlots } from './referenceSlots'
 
-const REF = 'nomi-local://ref/'
+// 使用项目素材的正式地址形状，保留同一个前缀逐项追踪模板和最终请求。
+const REF = 'nomi-local://asset/project-ref/assets/'
 const img = (name: string) => `${REF}${name}.png`
 const imgs = (count: number, prefix = 'u', from = 1) => Array.from({ length: count }, (_, i) => img(`${prefix}${from + i}`))
 const vid = (name: string) => `${REF}${name}.mp4`
@@ -188,7 +190,10 @@ function wire(transport: Transport, request: { kind: string; prompt: string; ext
   // 发送前的通用判定（方式缺必需输入）也是主进程拒发：放一边的那张不发之后方式缺了输入，就整单不发，同样一个字节都不上线。
   let extras: Record<string, unknown> | undefined
   try {
-    extras = applyHeadlessParamDefaults(guarded, modelReferenceSelection(transport.vendor.key, transport.model, request.kind),
+    // 与 runTask 一样，按这次请求已解析出的方式选槽。不能拿节点偏好或模板默认方式替代。
+    const archetype = request.extras?.archetype
+    const modeId = firstString(isJsonRecord(archetype) ? archetype.modeId : request.extras?.modeId)
+    extras = applyHeadlessParamDefaults(guarded, modelReferenceSelection(transport.vendor.key, transport.model, request.kind, modeId),
       transport.op.defaultParams, transport.op.body)
   } catch (error) {
     if (definiteSendRefusalOf(error)) return null

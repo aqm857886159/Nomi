@@ -32,7 +32,8 @@ import { isImageUploadSlot, listPlacementInputs, normalizeReferenceListMeta, pla
 import { readModePreference, withHumanModePreference } from './modePreference'
 import { isLayerSplitMode, layerSplitModeOf, modeForInputs, type ModeForInputsResult, type ModeInput } from '../../../../../electron/shared/modelArchetypes/modeForInputs'
 import { declaredModeParams, type ModeParamsSelection } from '../../../../../electron/shared/modelArchetypes/modeParams'
-import { EDGE_MODE_SLOTS } from '../../../../../electron/shared/canvas/edgeAdmission'
+import { taskSourceFor, validateModeConstraints } from '../../../../../electron/shared/videoCapabilities/crossFieldConstraints'
+import { EDGE_MODE_SLOTS, referenceDemandForRole } from '../../../../../electron/shared/canvas/edgeAdmission'
 import { collectModeInputs, resolveCanvasMode } from '../../../../../electron/shared/canvas/canvasModeInputs'
 export { collectModeInputs } from '../../../../../electron/shared/canvas/canvasModeInputs'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../model/generationCanvasTypes'
@@ -162,7 +163,7 @@ function suppliedReferenceInputs(references: SuppliedReferences | undefined): Mo
   if (references.firstFrameUrl) inputs.push({ slots: EDGE_MODE_SLOTS.first_frame, asset: 'image' })
   if (references.lastFrameUrl) inputs.push({ slots: EDGE_MODE_SLOTS.last_frame, asset: 'image' })
   for (const url of references.referenceImages ?? []) if (url) inputs.push({ slots: EDGE_MODE_SLOTS.reference, asset: 'image' })
-  for (const url of references.referenceVideos ?? []) if (url) inputs.push({ slots: EDGE_MODE_SLOTS.reference, asset: 'video' })
+  for (const url of references.referenceVideos ?? []) if (url) inputs.push(referenceDemandForRole(undefined, 'video'))
   for (const url of references.referenceAudios ?? []) if (url) inputs.push({ slots: EDGE_MODE_SLOTS.reference, asset: 'audio' })
   return inputs
 }
@@ -189,6 +190,19 @@ export function sendArchetypeMode(
   return modeForInputs(archetype, supplied, readModePreference(archetype, meta), { firstFrameEmpty }).mode
 }
 
+/** 画布预检只投影当前输入框和已填的槽。任务号能否替代素材、两者是否冲突仍由发送规则判。 */
+export function sourceTaskInputsReady(
+  mode: ArchetypeMode,
+  taskId: unknown,
+  filled: ReadonlySet<ArchetypeReferenceSlotKind>,
+): boolean {
+  const source = taskSourceFor(mode)
+  if (!source) return false
+  const values = taskId === '' || taskId == null ? {} : { [source.key]: taskId }
+  const counts = Object.fromEntries(Array.from(filled, kind => [kind, 1]))
+  return !validateModeConstraints(mode, values, counts)
+}
+
 /**
  * 再放进一件东西（拖入 / 上传 / 粘贴一张参考）之后按什么方式摆——拖放落哪一格由「放进去之后的输入」现算，
  * 不先把方式写进节点（空视频节点拖一张图进来：放之后按参考摆，有参考格可落）。
@@ -199,7 +213,7 @@ export function effectiveArchetypeModeWithUpload(
   graph: ModeGraph,
   asset: 'image' | 'video' | 'audio',
 ): ArchetypeModeResolution {
-  return effectiveArchetypeModeWithInputs(archetype, node, graph, [{ slots: EDGE_MODE_SLOTS.reference, asset }])
+  return effectiveArchetypeModeWithInputs(archetype, node, graph, [referenceDemandForRole(undefined, asset)])
 }
 
 /** 再放进几件东西（各带想落的槽）之后的方式——落地回写一组参考前先问「放完之后按什么摆」。 */
