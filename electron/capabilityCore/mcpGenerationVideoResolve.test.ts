@@ -31,8 +31,8 @@ describe("模式决定种类", () => {
     const empty = plan("apimart", modelKey, "image_to_video");
     const auto = { ...empty, modeId: "auto" };
     const normalized = normalizeVideoCandidate(empty, candidates);
-    expect(normalizeVideoCandidate(normalized, candidates)).toMatchObject({ mode: empty.mode });
-    expect(normalized.modeId).toBeUndefined();
+    expect(normalized).toMatchObject({ mode: empty.mode, modeId: "i2v" });
+    expect(normalizeVideoCandidate(normalized, candidates)).toEqual(normalized);
     expect(normalizeVideoCandidate(auto, candidates)).toMatchObject({ mode: "text_to_video", modeId: "t2v" });
     expect(normalizeVideoCandidate(auto, candidates, [referenceDemandForRole(undefined, "image")])).toMatchObject(auto);
     expect(normalizeVideoCandidate({ ...auto, sealedContractHash: "sealed" }, candidates)).toMatchObject(auto);

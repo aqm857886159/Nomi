@@ -6,6 +6,9 @@
  * `excludes` 在校验里仍报 excluded；发送口按方式列表留下更靠前的一侧，把另一侧的键拿掉再发（接口写的是省略，不是整单作废）。
  */
 import { classifyAssetValue } from '../../catalog/assetValueScheme';
+import { SLOT_ACCEPTS } from '../modelArchetypes/anchorPolicy';
+import { modeForInputs, slotCountsForMode, type ModeInput } from '../modelArchetypes/modeForInputs';
+import type { ModelArchetype } from '../modelArchetypes/types';
 import { isParamValueAllowed } from './paramConstraints';
 import { admitParamValue, isFiniteNumber } from './paramValue';
 import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetypeVariant, ModelParameterControl } from './types';
@@ -356,4 +359,30 @@ export function validateModeConstraints(
     if (total > mode.maxTotalReferences) return { kind: 'references', max: mode.maxTotalReferences, ...(extra ? { count: total } : {}) };
   }
   return null;
+}
+
+/** 请求里带着角色的槽：尾帧只占尾帧槽，首帧在允许的方式下也可以作为图片参考。 */
+const ROLE_SLOTS: ReadonlySet<ArchetypeReferenceSlotKind> = new Set(['first_frame', 'last_frame']);
+
+/**
+ * 拒收后的出路：这次请求里的输入，同一个模型按「按输入现算方式」（modeForInputs，唯一 owner）能整份收下的那个方式。
+ * 只在算出一个别的方式、且它收得下全部输入时点名；算不出就不说（拒收句前半句照旧）。
+ * 口径「点名即可用」：点了名，同一份请求只换方式号再发就发得出去（量具：taskParams.modeInputRoutes.test.ts「点名即可用」全目录性质测试）。
+ */
+export function modeThatFitsInputs(archetype: ModelArchetype, current: ArchetypeMode, counts: ReferenceCounts): ArchetypeMode | undefined {
+  const inputs: ModeInput[] = [];
+  for (const [kind, count] of Object.entries(counts) as Array<[ArchetypeReferenceSlotKind, number]>) {
+    // 明写了角色的输入（首帧 / 尾帧）只按它自己的槽算；没有角色的参考素材可以落到收同种素材的别的槽。
+    const asset = SLOT_ACCEPTS[kind][0]!;
+    const slots = ROLE_SLOTS.has(kind)
+      ? (kind === 'first_frame' ? [kind, 'image_ref' as const] : [kind])
+      : [kind, ...(Object.keys(SLOT_ACCEPTS) as ArchetypeReferenceSlotKind[]).filter((other) => other !== kind && SLOT_ACCEPTS[other].includes(asset))];
+    for (let index = 0; index < count; index += 1) inputs.push({ slots, asset });
+  }
+  if (!inputs.length) return undefined;
+  const fit = modeForInputs(archetype, inputs, null);
+  if (fit.status !== 'ok' || fit.taken !== inputs.length || fit.mode.id === current.id) return undefined;
+  // 槽位放得下仍可能缺配套素材。用推荐方式实际分配的角色复核，避免点名后再次被同一规则拒收。
+  if (validateModeConstraints(fit.mode, {}, slotCountsForMode(fit.mode, inputs))) return undefined;
+  return fit.mode;
 }

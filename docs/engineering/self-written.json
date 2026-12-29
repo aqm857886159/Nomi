@@ -1483,6 +1483,10 @@
       ]
     },
     {
+      "path": "electron/catalog/modeInputFloor.testkit.ts",
+      "reason": "按 Nomi 方式档案的各类素材槽下限和跨槽合计下限生成最少的测试素材，供全目录发出路径与供应商参数契约共用。"
+    },
+    {
       "path": "electron/catalog/modeInputRefusal.ts",
       "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
     },

@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { NODE_KIND_CONNECTS, validateReferenceEdge } from '../../../../electron/shared/canvas/edgeAdmission'
 import * as referenceCapabilities from '../agent/referenceEdgeCapability'
 import * as referenceLayout from './nodeReferenceLayout'
-import { canFitReferenceEdge, resolveReferenceSlots, decideArrayReferenceRemoval, findOrphanArrayReferences } from './referenceSlots'
-import { resolveCanvasReferenceConnection } from '../model/canvasReferenceConnection'
+import { buildArchetypeInputParams } from '../nodes/controls/archetypeMeta'
+import { canFitReferenceEdge, resolveReferencePlacement, resolveReferenceSlots, decideArrayReferenceRemoval, findOrphanArrayReferences } from './referenceSlots'
+import { resolveCanvasReferenceConnection, resolveMentionReference } from '../model/canvasReferenceConnection'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -78,6 +79,52 @@ describe('generic reference admission and capacity', () => {
     expect(store().connectToNode(dest.id).ok).toBe(accepts)
     expect(store().edges.map(({ source, target, mode }) => [source, target, mode]))
       .toEqual(accepts ? [['source', 'target', 'reference']] : [])
+  })
+})
+
+describe('Muse auto shares one image limit across frame edges and references', () => {
+  const pictures = Array.from({ length: 20 }, (_, i) => 'https://cdn/ref-' + i + '.png')
+  const first = node('first', 'image', { url: 'https://cdn/first.png' })
+  const last = node('last', 'image', { url: 'https://cdn/last.png' })
+  const frames: GenerationCanvasEdge[] = [
+    { id: 'head', source: first.id, target: 'tgt', mode: 'first_frame' },
+    { id: 'tail', source: last.id, target: 'tgt', mode: 'last_frame' },
+  ]
+  const video = node('movie', 'video', { url: 'https://cdn/movie.mp4' })
+  const make = (n: number) => target('video', 'muse-video-ext', 'auto', { referenceImageUrls: pictures.slice(0, n) })
+
+  it('rejects an extra frame without displacing a picture but leaves video capacity', () => {
+    const dest = make(20)
+    const nodes = [first, video, dest]
+    expect(resolveCanvasReferenceConnection(first, dest, nodes, [], 'first_frame')).toEqual({ ok: false, reason: 'unsupported_reference' })
+    expect(resolveCanvasReferenceConnection(video, dest, nodes, [], 'reference')).toEqual({ ok: true, mode: 'reference' })
+  })
+
+  it('accepts picture 20, then refuses a pending tail and another mention', () => {
+    const dest = make(19)
+    const pending = node(last.id, 'image')
+    const nodes = [first, pending, dest]
+    const head = frames.slice(0, 1)
+    expect(resolveCanvasReferenceConnection(first, dest, nodes, [], 'first_frame')).toEqual({ ok: true, mode: 'first_frame' })
+    expect(resolveCanvasReferenceConnection(pending, dest, nodes, head, 'last_frame')).toEqual({ ok: false, reason: 'unsupported_reference' })
+    expect(resolveMentionReference(dest, nodes, head, 'image')).toMatchObject({ ok: false, reason: 'full' })
+  })
+
+  it('keeps the order and unused uploads of old projects, and sends only the visible frame set', () => {
+    const dest = make(20)
+    const nodes = [first, last, video, dest]
+    const edges: GenerationCanvasEdge[] = [...frames, { id: 'v', source: video.id, target: dest.id, mode: 'reference' }]
+    const refs = resolveGenerationReferences(dest, { nodes, edges })
+    const mode = refs.archetypeMode!.mode
+    expect(mode.id).toBe('auto')
+    const shown = resolveReferencePlacement(dest, nodes, edges)
+    expect.soft(shown.unused).toEqual(pictures.slice(18))
+    expect.soft(shown.slots.find(slot => slot.slotKind === 'image_ref')?.fills.map(fill => fill.url)).toEqual(pictures.slice(0, 18))
+    expect(buildArchetypeInputParams(dest.meta!, mode, refs)).toMatchObject({
+      image_urls: pictures.slice(0, 18), first_frame_image: first.result!.url, last_frame_image: last.result!.url, video_urls: [video.result!.url],
+    })
+    expect(dest.meta!.referenceImageUrls).toEqual(pictures)
+    expect(resolveReferencePlacement(dest, nodes, []).unused).toEqual([])
   })
 })
 

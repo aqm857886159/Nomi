@@ -117,31 +117,22 @@ function modeDefaultsOf(selection: Parameters<typeof declaredModeParams>[0]): Re
   return out;
 }
 
-/**
- * 发送前的三步（runtime 引擎 A 与 Run provider 同一个函数）：① **这个方式这次发哪些参数**只问方式参数 owner
- * （shared/modelArchetypes/modeParams.effectiveModeParams）：方式与变体读请求里带的（extras.archetype.modeId / variantId，
- * 渲染层已按输入现算过），这里不重算；没有方式记录、且目录行声明了档案的（Agent / MCP 无界面发送）按
- * modeWhenUnrecorded 取主方式。渲染层已过过一遍的请求再过一遍结果不变（幂等）。② mapping 级 defaultParams
- * （既有值优先，仅非档案派生的兜底）；③ **参考键形态投影**（createBody 给了才做，W1d）——把携带的参考投影到
- * body 真读的键（image_urls/first_frame_image…），见 headlessReferenceOverlay（放置交给 shared/generationLowering 的唯一降级函数）。
- *
- * 附一道 `size` 别名闸（见 sizeDefaultIsRatioSemantic）：调用方比例铺进的 `size` 仅当该模式 size 默认是比例形时
- * 才保留，否则剥掉，免得把只说像素的目标（火山 seedream 等）的 size 覆写成 "16:9" 发出废请求。
- *
- * `selected` 是这一次请求选中连接的**完整身份**——与清单、第三闸同一个 helper（modelCatalogListing.modelReferenceSelection）
- * 产出（2026-10-27）。以前这里只收散参数、往投影边界递一个只剩 `{ archetypeId }` 的缩减 meta：自写能力合同
- * （customCapabilityContract）声明的参考上限因此在第一闸读不到，headless 超量参考一路走到发送前才被别处拦或干脆发出去。
- */
-export function prepareHeadlessTaskParams(
-  extras: Record<string, unknown> | undefined,
-  selected: ParameterReferenceSelection & { readonly taskKind: string },
-  mappingDefaults: Record<string, unknown> | undefined,
-  /** 这条 mapping 的 create body（给了才做参考键形态投影，W1d）。不给 = 只做①②缺参兜底，行为不变。 */
-  createBody?: unknown,
-  /** 这次真实派发走哪条路（发送口用 sendRouteFor 定一次）。缺省 = 就按这份 createBody 发。 */
-  route: SendRoute = MAPPING_BODY_ROUTE,
-): { extras: Record<string, unknown> | undefined; checkedVideoMode?: ArchetypeMode } {
-  assertDeclaredCapabilityForTask(selected.modelMeta, selected.taskKind);
+type HeadlessSelection = ParameterReferenceSelection & { readonly taskKind: string };
+
+/** Fail before reading fallback parameters if the same operation is named two different ways. */
+function assertConsistentOperation(archetype: ModelArchetype, extras: JsonRecord): void {
+  const nested = isJsonRecord(extras.archetypeInput) ? extras.archetypeInput : {};
+  for (const candidate of archetype.modes) {
+    for (const key of Object.keys(candidate.fixedParams ?? {})) {
+      if (extras[key] != null && nested[key] != null && extras[key] !== nested[key]) {
+        throw modeInputRefusal(archetype, candidate, {}, { kind: "parameter", key });
+      }
+    }
+  }
+}
+
+/** The chosen variant and transport must describe this request, even when the old card lacks a mode ID. */
+function resolveHeadlessMode(selected: HeadlessSelection, extras: JsonRecord | undefined) {
   const { taskKind, vendorKey } = selected;
   const declaredArchetype = isJsonRecord(selected.modelMeta) ? selected.modelMeta.archetypeId : undefined;
   const archetypeId = typeof declaredArchetype === "string" && declaredArchetype ? declaredArchetype : undefined;
@@ -164,14 +155,7 @@ export function prepareHeadlessTaskParams(
   const explicitModeId = selected.modeId ?? (archetype && (variantIsModeRestricted || videoOperations)
     ? explicitModeIdFromFixedParams(archetype, extras) : undefined);
   if (archetype && videoOperations && !selected.modeId && extras) {
-    const nested = isJsonRecord(extras.archetypeInput) ? extras.archetypeInput : {};
-    for (const candidate of archetype.modes) {
-      for (const key of Object.keys(candidate.fixedParams ?? {})) {
-        if (extras[key] != null && nested[key] != null && extras[key] !== nested[key]) {
-          throw modeInputRefusal(archetype, candidate, {}, { kind: "parameter", key });
-        }
-      }
-    }
+    assertConsistentOperation(archetype, extras);
   }
   if (archetype && explicitModeId && !variantAllowsMode(resolvedVariant, explicitModeId)) {
     throw new ModeRouteMissingError(
@@ -193,6 +177,15 @@ export function prepareHeadlessTaskParams(
   const modeSelection = archetype && mode
     ? { archetype, modeId: mode.id, variantId: resolvedVariant?.id }
     : null;
+  return { archetypeId, modeSelection, mode, wireArchetype, videoOperations };
+}
+
+/** Keep older nested media projections intact, but do not let them bring back controls from a different mode. */
+function encodeHeadlessExtras(
+  extras: JsonRecord | undefined, mappingDefaults: JsonRecord | undefined,
+  taskKind: string, { archetypeId, modeSelection, mode, wireArchetype, videoOperations }: ReturnType<typeof resolveHeadlessMode>,
+  route: SendRoute, createBody: unknown,
+) {
   // extras.size 是比例形（调用方 aspect_ratio 铺来的）、但本模式的 size 是像素语义 → 剥掉，让档案像素默认接管。
   // 只针对「比例形的 caller size」，UI 路自己填的真实像素 size 不受影响（它不匹配 RATIO_VALUE_RE）。
   const guarded = extras && typeof extras.size === "string" && RATIO_VALUE_RE.test(extras.size.trim())
@@ -225,6 +218,38 @@ export function prepareHeadlessTaskParams(
   const countControl = wireArchetype?.kind === "image" ? mode?.params.find((control) => control.key === "n") : undefined;
   const encodedNested = countControl && isJsonRecord(nested) ? encodeParamsForWire([countControl], nested) : nested;
   const withDefaults = applyWireDefaults(encodedNested === nested ? encoded : { ...encoded, archetypeInput: encodedNested }, mappingDefaults);
+  return { withDefaults, encodedNested };
+}
+
+/**
+ * 发送前的三步（runtime 引擎 A 与 Run provider 同一个函数）：① **这个方式这次发哪些参数**只问方式参数 owner
+ * （shared/modelArchetypes/modeParams.effectiveModeParams）：方式与变体读请求里带的（extras.archetype.modeId / variantId，
+ * 渲染层已按输入现算过），这里不重算；没有方式记录、且目录行声明了档案的（Agent / MCP 无界面发送）按
+ * modeWhenUnrecorded 取主方式。渲染层已过过一遍的请求再过一遍结果不变（幂等）。② mapping 级 defaultParams
+ * （既有值优先，仅非档案派生的兜底）；③ **参考键形态投影**（createBody 给了才做，W1d）——把携带的参考投影到
+ * body 真读的键（image_urls/first_frame_image…），见 headlessReferenceOverlay（放置交给 shared/generationLowering 的唯一降级函数）。
+ *
+ * 附一道 `size` 别名闸（见 sizeDefaultIsRatioSemantic）：调用方比例铺进的 `size` 仅当该模式 size 默认是比例形时
+ * 才保留，否则剥掉，免得把只说像素的目标（火山 seedream 等）的 size 覆写成 "16:9" 发出废请求。
+ *
+ * `selected` 是这一次请求选中连接的**完整身份**——与清单、第三闸同一个 helper（modelCatalogListing.modelReferenceSelection）
+ * 产出（2026-10-27）。以前这里只收散参数、往投影边界递一个只剩 `{ archetypeId }` 的缩减 meta：自写能力合同
+ * （customCapabilityContract）声明的参考上限因此在第一闸读不到，headless 超量参考一路走到发送前才被别处拦或干脆发出去。
+ */
+export function prepareHeadlessTaskParams(
+  extras: Record<string, unknown> | undefined,
+  selected: HeadlessSelection,
+  mappingDefaults: Record<string, unknown> | undefined,
+  /** 这条 mapping 的 create body（给了才做参考键形态投影，W1d）。不给 = 只做①②缺参兜底，行为不变。 */
+  createBody?: unknown,
+  /** 这次真实派发走哪条路（发送口用 sendRouteFor 定一次）。缺省 = 就按这份 createBody 发。 */
+  route: SendRoute = MAPPING_BODY_ROUTE,
+): { extras: Record<string, unknown> | undefined; checkedVideoMode?: ArchetypeMode } {
+  assertDeclaredCapabilityForTask(selected.modelMeta, selected.taskKind);
+  const { taskKind, vendorKey } = selected;
+  const selection = resolveHeadlessMode(selected, extras);
+  const { mode, modeSelection } = selection;
+  const { withDefaults, encodedNested } = encodeHeadlessExtras(extras, mappingDefaults, taskKind, selection, route, createBody);
   // 内部角色只由下方核量生成，直接调用和嵌套投影都不能提供或覆盖。
   if (route.sends === "script" && (withDefaults?.$nomiReferenceRoles !== undefined ||
     (isJsonRecord(encodedNested) && encodedNested.$nomiReferenceRoles !== undefined))) {

@@ -245,6 +245,7 @@ export function resolveReferencePlacement(
   placement.bySlot.forEach((urls, slotIndex) => {
     for (const url of urls) placeAt(slotIndex, { url, status: 'resolved', origin: { type: 'upload' } })
   })
+  const fills = positionsBySlot.map(row => row.filter((cell): cell is ReferenceFill => cell !== null))
 
   return {
     unused: placement.unused,
@@ -253,10 +254,13 @@ export function resolveReferencePlacement(
       slotKind: slot.kind,
       label: slot.label,
       min: slot.min,
-      max: slot.max,
+      // 新连线和 @ 都问实际剩余格。不能用空着的首尾帧挤掉已经在用的上传图。
+      max: placement.imagesLeft !== undefined && isImageUploadSlot(slot.kind)
+        ? Math.min(slot.max ?? Infinity, fills[slotIndex]!.length + placement.imagesLeft)
+        : slot.max,
       numbered: Boolean(slot.characterIndexed),
       accept: SLOT_ACCEPTS[slot.kind],
-      fills: positionsBySlot[slotIndex].filter((cell): cell is ReferenceFill => cell !== null),
+      fills: fills[slotIndex]!,
     })),
   }
 }
