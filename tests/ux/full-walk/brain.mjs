@@ -89,10 +89,10 @@ export function scriptTurn(fixture, { label, marker, steps }) {
   return { callIds, arrivals, done: arrivals.at(-1) }
 }
 
-/** 写镜头的简版回执在标题里给出方案号；generate 仍返回完整结果。 */
+/** 写镜头的简版回执在内部工具参数行或历史标题里给出方案号；generate 仍返回完整结果。 */
 export function operationIdOf(text) {
   const receipt = receiptText(text)
-  return /^(?:Saved|Landed) draft summary operationId=(\S+)/m.exec(receipt)?.[1]
+  return /^(?:(?:Saved|Landed) draft summary|Tool arguments[^\n]*)\b[^\n]*\boperationId=([^\s,)]+)/m.exec(receipt)?.[1]
     ?? /"operationId":"([^"]+)"/.exec(receipt)?.[1] ?? null
 }
 

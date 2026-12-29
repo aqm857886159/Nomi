@@ -1,5 +1,7 @@
 // 助手的「只改一块」在主进程这一半：等他回答、照他真实的决定说话，别的一律不算点头。
 import { describe, expect, it, vi } from 'vitest'
+import { getDesktopLocale, setDesktopLocale } from '../desktopLocale'
+import { UI_ACTION_LABELS } from '../shared/contracts/uiActionLabels'
 import type { AreaEditReply } from '../shared/agentCapabilities/areaEdit'
 import { generateUserDecisionOf } from '../shared/agentLane/generateUserDecision'
 import { areaEditReceipt, decideAreaEdit, requireOneGenerateTarget, type AreaEditPort } from './laneAreaEdit'
@@ -42,6 +44,22 @@ describe('助手只改一块', () => {
       expect(await it.decision).toMatchObject({ ok: false, code: 'generation_not_started' })
     }
     expect(await room(false).decision).toMatchObject({ ok: false, code: 'generation_approval_unavailable' })
+  })
+
+  it.each(['zh-CN', 'en'] as const)('no-box 拒绝话术（%s）只引用真实按钮名，不写 press generate (#502)', async (locale) => {
+    const prev = getDesktopLocale()
+    setDesktopLocale(locale)
+    try {
+      const it = room()
+      it.reply({ status: 'refused', reason: 'no-box' })
+      const decision = await it.decision
+      expect(decision).toMatchObject({ ok: false, code: 'generation_not_started' })
+      const message = (decision as { message?: string }).message ?? ''
+      expect(message).toContain(`"${UI_ACTION_LABELS.regionEditSend[locale]}"`)
+      expect(message).not.toMatch(/press generate/i)
+    } finally {
+      setDesktopLocale(prev)
+    }
   })
 
   it('问着的时候他打了字：收回这一问，把他的话交回去；收回前已经发出的照实说', async () => {

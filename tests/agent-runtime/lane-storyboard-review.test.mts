@@ -91,7 +91,9 @@ const draftThenModel = async (t: test.TestContext, prompt: string, wantsGenerati
     { hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) });
   fixture.http.push({ type: 'deferred', beforeReply: async () => {
     const receipt = lastToolResultText(fixture.http);
-    return wantsGeneration && /Call generate with operationId=op-1 only if the user explicitly asked to generate/.test(receipt)
+    return wantsGeneration
+      && /Call generate only if the user explicitly asked to generate/.test(receipt)
+      && /operationId=op-1/.test(receipt)
       ? { type: 'tool', calls: [{ id: 'fixture-generate', name: 'generate', arguments: { operationId: 'op-1' } }] }
       : { type: 'text', text: 'Draft saved.' };
   } }, { type: 'text', text: 'Done.' });

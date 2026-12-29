@@ -58,7 +58,7 @@ export async function checkSpendScopeJourney(walk, win) {
     await sendCanvas(win, `${id}：执行这一条分镜操作，保留其他草稿。`)
     await recorded(request.received, id, bound)
     const receipt = toolResultText((await recorded(result.received, done, bound)).body, id)
-    expect(receipt, `${name} 要明确回报已落画布，不能在超时之后靠迟到的节点过关`).toMatch(/^Landed draft summary operationId=\S+/)
+    expect(receipt, `${name} 要明确回报已落画布，不能在超时之后靠迟到的节点过关`).toMatch(/^Landed draft summary\b[\s\S]*\boperationId=\S+/)
     await waitForV4TurnIdle(win, { panel: CANVAS_PANEL, settledBy: panel.getByText(done, { exact: true }), doneTimeout: bound })
     return operationIdOf(receipt)
   }
