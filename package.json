@@ -19,7 +19,7 @@
     "dev:low-memory": "node ./scripts/dev-low-memory.mjs",
     "dev:renderer": "vite --host 127.0.0.1",
     "build": "node scripts/package-build-stamp.mjs build",
-    "build:renderer": "node scripts/package-build-stamp.mjs invalidate && node scripts/build-tailwind.mjs --minify && vite build --mode production",
+    "build:renderer": "node scripts/package-build-stamp.mjs invalidate && node scripts/build-tailwind.mjs --minify && node --max-old-space-size=4096 ./node_modules/vite/bin/vite.js build --mode production",
     "build:electron": "node scripts/build-electron.mjs",
     "build:site": "node scripts/marketing/page-dates.mjs && node --import tsx scripts/site/export-site-data.mts && node scripts/build-marketing-docs.mjs && node scripts/build-marketing-site.mjs && node scripts/build-marketing-sitemap.mjs && node scripts/build-marketing-site.mjs --check && pnpm run build:site-demo && pnpm run build:webdemo --outDir ../../marketing/try-frame --emptyOutDir && node scripts/check-site-live-demos.mjs --built",
     "build:webdemo": "vite build --config vite.webdemo.config.ts",
