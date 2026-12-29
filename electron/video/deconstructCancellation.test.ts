@@ -10,7 +10,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 
-type QuoteCard = { callCount: number; quote: { lines: unknown[] } }
+type QuoteCard = { callCount: number; quote: { quoteId: string; lines: unknown[] } }
 const h = vi.hoisted(() => {
   type Held = { release: () => void; fail: (error: unknown) => void }
   const state = {
@@ -105,7 +105,13 @@ vi.mock('../runtime', () => ({
 }))
 // 问他的那一次：记下卡上写了什么，按需挂着（= 他还没点）。
 vi.mock('../capabilityCore/rendererBridge', () => ({
-  requestRendererDecision: vi.fn(async (_op: string, card: QuoteCard) => { h.state.card = card; return h.hold('quote', h.state.holdQuote, { confirmed: true }) }),
+  requestRendererDecision: vi.fn(async (...[op, card]:
+    | ['spend.confirm', QuoteCard]
+    | ['generation.gate.withdraw', { challengeId: string }]) => {
+    if (op === 'generation.gate.withdraw') return null
+    h.state.card = card
+    return h.hold('quote', h.state.holdQuote, { confirmed: true })
+  }),
 }))
 vi.mock('./deconstructVisionLeg', () => ({ resolveVisionLeg: () => ({ ok: true, vendor: 'vision-vendor', modelKey: 'vision-model' }) }))
 vi.mock('../catalog/executableModel', () => ({
@@ -117,6 +123,7 @@ vi.mock('../catalog/catalogStore', () => ({ readCatalog: () => ({ vendors: [], m
 vi.mock('../settings/vendorPreferenceSettings', () => ({ readVendorPreferenceSettings: () => ({ orderedVendorKeys: [] }) }))
 vi.mock('../logging/logger', () => ({ logError: vi.fn(), logInfo: vi.fn(), logWarn: vi.fn() }))
 
+import { requestRendererDecision } from '../capabilityCore/rendererBridge'
 import { deconstructVideo } from './deconstructVideo'
 import { logError, logInfo } from '../logging/logger'
 // 转写腿在发请求前动态 import 进度总线：静态装进模块缓存，「让出事件循环」才拍得到稳定的在途清单。
@@ -190,6 +197,7 @@ beforeEach(() => {
   Object.assign(h.state, { card: null, holdQuote: false, holdAudio: false, holdFrameOfShot: 0, holdBeforeGate: false })
   // 每一例一本新账：上一例读到的不会被下一例接着用。
   vi.stubEnv('NOMI_SETTINGS_DIR', makeTempDir('nomi-deconstruct-cancel-'))
+  vi.mocked(requestRendererDecision).mockClear()
   vi.mocked(logError).mockClear()
   vi.mocked(logInfo).mockClear()
 })
@@ -215,6 +223,12 @@ describe('第一刀：点取消之后不再发新的付费调用，已经发出�
     // ① 取消之后一次都没有新过付费闸；本机重活不再新起；进度不再往上报。
     expect(h.state.card).toMatchObject({ callCount: 7 })
     expect(h.state.card?.quote.lines).toHaveLength(7)
+    expect(requestRendererDecision).toHaveBeenCalledTimes(timing.hold.holdQuote ? 2 : 1)
+    if (timing.hold.holdQuote) {
+      const quoteId = h.state.card?.quote.quoteId
+      expect(quoteId).toBeTruthy()
+      expect(requestRendererDecision).toHaveBeenNthCalledWith(2, 'generation.gate.withdraw', { challengeId: quoteId })
+    }
     expect(h.state.sent).toHaveLength(timing.sentAtCancel)
     expect(countOf('frame')).toBe(framesAtCancel)
     expect(countOf('audio')).toBe(audioAtCancel)
