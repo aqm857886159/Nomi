@@ -117,6 +117,7 @@ const proof = (name, value) => fs.writeFileSync(path.join(outDir, name + '.json'
 const focusPairs = []
 let confirmedHolds = 0
 let holderError = ''
+let browserPid
 const evidence = { roster: [], telemetry: [] }
 async function localTelemetry(page) {
   const counters = await page.evaluate(async () => {
@@ -138,12 +139,15 @@ const timeline = []
 const steps = []
 try {
   const identity = await app.evaluate(({ app }) => ({
-    pid: process.pid, packaged: app.isPackaged, version: app.getVersion(), exe: process.execPath,
+    pid: process.pid, parent: process.ppid, packaged: app.isPackaged, version: app.getVersion(), exe: process.execPath,
     guard: process.env.NOMI_TEST_NETWORK_GUARD, e2e: process.env.NOMI_E2E, user: app.getPath('userData'),
     gpu: app.getGPUFeatureStatus(), electron: process.versions.electron,
   }))
   assert.equal(identity.packaged, true)
-  assert.equal(identity.pid, app.process().pid)
+  // Windows Playwright may return the launcher handle. The guard belongs to the Electron browser itself.
+  const child = app.process()
+  assert(identity.pid === child.pid || (identity.parent === child.pid && /(?:^|[\\/])cmd[.]exe$/i.test(child.spawnfile)))
+  browserPid = identity.pid
   await localTelemetry(firstWin)
   assert.equal(identity.version, '0.25.1')
   assert.equal(identity.guard, '1')
@@ -488,7 +492,7 @@ try {
   assert.deepEqual(posts, [{ recorded: true, jobId: fixture.jobs[0].id, url: '/jobs' }])
   assert(fixture.jobs[0].queries > 0 && fixture.jobs[0].done)
   const guards = fs.readFileSync(path.join(outDir, 'guard.jsonl'), 'utf8').trim().split(/\r?\n/).map(JSON.parse)
-  assert(guards.some(e => e.kind === 'guard-loaded' && e.processType === 'browser' && e.pid === app.process().pid
+  assert(guards.some(e => e.kind === 'guard-loaded' && e.processType === 'browser' && e.pid === browserPid
     && ['http','https','socket','fetch','chromium'].every(k => e.layers.includes(k))))
   assert(guards.every(e => e.kind === 'guard-loaded'))
   assert.equal(pageErrors.length, 0)

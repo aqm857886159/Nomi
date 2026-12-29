@@ -25,7 +25,7 @@ assert.equal(fs.realpathSync.native(bin).toLowerCase(), bin.toLowerCase())
 assert.equal(fs.statSync(bin).size, 235533824)
 assert(!fs.existsSync(shots))
 const prepared = fs.readFileSync(path.join(root, entry))
-assert.equal(createHash('sha256').update(prepared.toString('utf8').replace(/\r\n/g,'\n')).digest('hex'), '131bfd8275139ba0e67a0d88ac179c6d8b2c56bfb0495495c0c8daf6849105c5')
+assert.equal(createHash('sha256').update(prepared.toString('utf8').replace(/\r\n/g,'\n')).digest('hex'), '6aff9f9670c29979ce23b54657712899d4be66715ecda002f0a99fd699d55cc8')
 // Keep all helpers, fixtures, the launcher and the app at the tag. Only the UI probe is adapted.
 fs.writeFileSync(path.join(source, entry), prepared)
 assert.equal(git('diff','--name-only'), entry)
