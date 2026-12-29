@@ -70,7 +70,7 @@ type Session = {
   outMp4: string;
   totalFrames: number;
   prepareAbort: AbortController;
-  prepareChild: ChildProcessWithoutNullStreams | null;
+  activeChild: ChildProcessWithoutNullStreams | null;
   encoder: ChildProcessWithoutNullStreams | null;
   encoderExit: Promise<void> | null;
   cleanupSource: () => void;
@@ -114,7 +114,7 @@ function runProcess(binary: string, args: string[], session?: Session): Promise<
     ensureExecutable(binary);
     const child = spawn(binary, args, { windowsHide: true }) as ChildProcessWithoutNullStreams;
     if (session) {
-      session.prepareChild = child;
+      session.activeChild = child;
       if (session.cancelled || session.prepareAbort.signal.aborted) {
         try {
           child.kill();
@@ -131,12 +131,9 @@ function runProcess(binary: string, args: string[], session?: Session): Promise<
     child.stderr?.on("data", (chunk) => {
       stderr += String(chunk);
     });
-    child.on("error", (error) => {
-      if (session?.prepareChild === child) session.prepareChild = null;
-      reject(error);
-    });
+    child.on("error", reject);
     child.on("close", (code) => {
-      if (session?.prepareChild === child) session.prepareChild = null;
+      if (session) onChildClose(session, child);
       if (code === 0) resolve({ stdout, stderr });
       else reject(new Error(`exit ${code}: ${stderr.trim().slice(-300) || "(no stderr)"}`));
     });
@@ -151,28 +148,36 @@ function requirePreparedSession(jobId: string): Session & { plan: VideoDepthProc
   return session as Session & { plan: VideoDepthProcessingPlan; workDir: string };
 }
 
+function onChildClose(session: Session, child: ChildProcessWithoutNullStreams): void {
+  if (session.activeChild !== child) return;
+  session.activeChild = null;
+  if (session.cancelled) cleanupSessionFiles(session);
+}
+
 function disposeSession(session: Session): void {
   session.cancelled = true;
   session.prepareAbort.abort();
-  const prepareChild = session.prepareChild;
-  session.prepareChild = null;
-  try {
-    prepareChild?.kill();
-  } catch (error) {
-    ignoreExpectedError("video-depth-prepare-child-dispose-kill", error);
+  const firstDispose = sessions.delete(session.jobId);
+  const child = session.activeChild;
+  if (!child) {
+    cleanupSessionFiles(session);
+    return;
   }
-  const encoder = session.encoder;
-  session.encoder = null;
+  // kill 只请求终止。等 close 释放文件句柄后再删临时文件。
+  if (!firstDispose) return;
   try {
-    encoder?.stdin.destroy();
+    session.encoder?.stdin.destroy();
   } catch (error) {
     ignoreExpectedError("video-depth-encoder-stdin-destroy", error);
   }
   try {
-    encoder?.kill();
+    child.kill();
   } catch (error) {
-    ignoreExpectedError("video-depth-encoder-dispose-kill", error);
+    ignoreExpectedError("video-depth-child-dispose-kill", error);
   }
+}
+
+function cleanupSessionFiles(session: Session): void {
   const cleanupSource = session.cleanupSource;
   session.cleanupSource = () => undefined;
   try {
@@ -189,7 +194,6 @@ function disposeSession(session: Session): void {
       ignoreExpectedError("video-depth-workdir-cleanup", error);
     }
   }
-  sessions.delete(session.jobId);
 }
 
 /** 抽帧、下载权重、把这次运行的事实算准。返回之后渲染层才开始推理。 */
@@ -220,7 +224,7 @@ export async function prepareVideoDepthJob(
     outMp4: "",
     totalFrames: 0,
     prepareAbort: new AbortController(),
-    prepareChild: null,
+    activeChild: null,
     encoder: null,
     encoderExit: null,
     cleanupSource: () => undefined,
@@ -372,12 +376,14 @@ function startEncoder(session: Session & { plan: VideoDepthProcessingPlan }): Ch
   session.encoderExit = new Promise<void>((resolve, reject) => {
     child.on("error", reject);
     child.on("close", (code) => {
+      onChildClose(session, child);
       if (code === 0) resolve();
       else reject(new VideoDepthJobError("media-failed", `ffmpeg encode failed (code ${code}): ${stderr.trim().slice(-300)}`, true));
     });
   });
   // 编码器可能在 finishVideoDepthJob await 之前因磁盘满/取消早退，提前挂 catch 防主进程 UnhandledRejection。
   session.encoderExit.catch((error) => ignoreExpectedError("video-depth-encoder-early-exit", error));
+  session.activeChild = child;
   session.encoder = child;
   return child;
 }

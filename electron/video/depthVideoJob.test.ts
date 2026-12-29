@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +14,7 @@ const state = vi.hoisted(() => ({
   spawnCalls: 0,
   frameCount: 2,
   simulateDiskFullOnWrite: false,
+  holdExtraction: null as null | ((child: EventEmitter & { kill: () => boolean }, framesDir: string) => void),
 }));
 
 vi.mock("../export/ffmpegRunner", () => ({
@@ -94,6 +96,10 @@ vi.mock("node:child_process", async (importOriginal) => {
         }
         if (lastArg.includes("f_%04d.jpg")) {
           const outDir = path.dirname(lastArg);
+          if (state.holdExtraction) {
+            state.holdExtraction(child, outDir);
+            return;
+          }
           for (let i = 1; i <= state.frameCount; i += 1) {
             fs.writeFileSync(path.join(outDir, `f_${String(i).padStart(4, "0")}.jpg`), Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
           }
@@ -144,6 +150,7 @@ describe("depthVideoJob per-project mutex before download and extraction", () =>
     state.spawnCalls = 0;
     state.frameCount = 2;
     state.simulateDiskFullOnWrite = false;
+    state.holdExtraction = null;
   });
 
   afterEach(() => {
@@ -352,4 +359,101 @@ describe("depthVideoJob per-project mutex before download and extraction", () =>
     await expect(pending).rejects.toBeInstanceOf(VideoDepthJobError);
     expect(state.cleanupCalls).toBe(1);
   });
+
+  it.each(["EBUSY", "EPERM"])(
+    "defers source unlink and workDir cleanup until extraction child closes so %s locks leave zero orphaned files",
+    async (code) => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-depth-cancel-test-"));
+      const sourcePath = path.join(root, "nomi-relay-src-test.mp4");
+      const extractionStarted = deferred<{
+        child: EventEmitter & { kill: () => boolean };
+        framesDir: string;
+      }>();
+
+      const tmpdir = vi.spyOn(os, "tmpdir").mockReturnValue(root);
+      const realUnlink = fs.unlinkSync;
+      const attempts: string[] = [];
+      let childOpen = false;
+      let jobId = "";
+
+      const unlink = vi.spyOn(fs, "unlinkSync").mockImplementation((file) => {
+        if (file === sourcePath) {
+          attempts.push(childOpen ? "open" : "closed");
+          if (childOpen) {
+            throw Object.assign(new Error(`${code}: source is still open`), { code, syscall: "unlink", path: sourcePath });
+          }
+        }
+        realUnlink(file);
+      });
+
+      state.resolveImpl = async () => {
+        fs.writeFileSync(sourcePath, Buffer.from([0, 0, 0, 24]));
+        return {
+          filePath: sourcePath,
+          cleanup: () => {
+            try {
+              fs.unlinkSync(sourcePath);
+            } catch {
+              // extractVideoFrame cleanup swallows best-effort unlink errors.
+            }
+          },
+        };
+      };
+
+      state.holdExtraction = (child, framesDir) => {
+        childOpen = true;
+        child.kill = vi.fn(() => true);
+        child.once("close", () => {
+          childOpen = false;
+        });
+        fs.writeFileSync(path.join(framesDir, "f_0001.jpg"), Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+        extractionStarted.resolve({ child, framesDir });
+      };
+
+      const pending = prepareVideoDepthJob(
+        { projectId: "proj-1", nodeId: "node-1", sourceUrl: "https://example.com/clip.mp4" },
+        (event) => {
+          jobId = event.jobId;
+        },
+      );
+      pending.catch(() => undefined);
+
+      let extractionChild: EventEmitter | undefined;
+      try {
+        const { child, framesDir } = await extractionStarted.promise;
+        extractionChild = child;
+
+        expect(jobId).not.toBe("");
+        expect(fs.existsSync(sourcePath)).toBe(true);
+        expect(fs.existsSync(path.join(framesDir, "f_0001.jpg"))).toBe(true);
+
+        cancelVideoDepthJob({ jobId });
+
+        expect(child.kill).toHaveBeenCalledTimes(1);
+        expect(childOpen).toBe(true);
+        // Zero premature unlink attempts while FFmpeg still holds the file handle.
+        expect(attempts).toEqual([]);
+        expect(fs.existsSync(sourcePath)).toBe(true);
+        expect(fs.existsSync(framesDir)).toBe(true);
+
+        childOpen = false;
+        child.emit("close", 1);
+
+        await expect(pending).rejects.toMatchObject({ name: "VideoDepthJobError", code: "media-failed" });
+
+        expect(attempts).toEqual(["closed"]);
+        expect(fs.existsSync(sourcePath)).toBe(false);
+        expect(fs.readdirSync(root)).toEqual([]);
+      } finally {
+        if (childOpen && extractionChild) {
+          childOpen = false;
+          extractionChild.emit("close", 1);
+        }
+        await pending.catch(() => undefined);
+        unlink.mockRestore();
+        tmpdir.mockRestore();
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
 });
