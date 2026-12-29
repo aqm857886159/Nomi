@@ -70,7 +70,7 @@ const failures = []
 const pendingHosts = []
 
 /** 一个宿主：页内找到那颗 svg，量渲染尺寸、描边、按钮盒、中心偏差（全部折回 CSS 像素）。 */
-async function measure(face, host, selector, tier) {
+async function measure(face, host, selector, tier, mark = false) {
   const found = await win.evaluate((sel) => {
     const svg = document.querySelector(sel)
     if (!svg) return null
@@ -78,11 +78,24 @@ async function measure(face, host, selector, tier) {
     const svgRect = svg.getBoundingClientRect(), boxRect = box.getBoundingClientRect()
     const scale = box.offsetWidth > 0 ? boxRect.width / box.offsetWidth : 1
     const stroked = svg.querySelector('path:not([stroke="none"]), line, circle, rect, polyline') ?? svg
+    // 实心品牌标没有描边；默认 stroke-width 即便为 1 也没有画出线。
+    const filledMark = svg.matches('svg.nomi-logo-mark') && svg.childElementCount === 4
+      && svg.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+      && [...svg.children].every((part, index) => {
+        const style = getComputedStyle(part)
+        const bounds = part.getBoundingClientRect()
+        return part.localName === (index === 3 ? 'polygon' : 'rect')
+          && style.stroke === 'none' && style.fill !== 'none' && style.fill !== 'rgba(0, 0, 0, 0)'
+          && Number(style.fillOpacity) > 0 && Number(style.opacity) > 0 && style.visibility === 'visible'
+          && (index === 0 || style.fill !== getComputedStyle(svg.firstElementChild).fill)
+          && bounds.width > 0 && bounds.height > 0
+      })
     const center = (rect) => [rect.left + rect.width / 2, rect.top + rect.height / 2]
     const [sx, sy] = center(svgRect), [bx, by] = center(boxRect)
     const round = (value) => Math.round(value * 100) / 100
     return {
-      width: round(svgRect.width / scale), height: round(svgRect.height / scale), strokeWidth: round(Number.parseFloat(getComputedStyle(stroked).strokeWidth)),
+      width: round(svgRect.width / scale), height: round(svgRect.height / scale), filledMark,
+      strokeWidth: round(Number.parseFloat(getComputedStyle(stroked).strokeWidth)),
       scale: round(scale), box: { width: round(boxRect.width / scale), height: round(boxRect.height / scale) }, centerDelta: { x: round((sx - bx) / scale), y: round((sy - by) / scale) },
       rect: { x: round(boxRect.left), y: round(boxRect.top), width: round(boxRect.width), height: round(boxRect.height) },
     }
@@ -92,12 +105,15 @@ async function measure(face, host, selector, tier) {
       .map((card) => `${card.getAttribute('data-node-id')}:${[...card.querySelectorAll('[data-node-empty-state]')].map((el) => el.getAttribute('data-empty-tier') ?? '(none)').join('/') || '-'}`).join(' '))
     console.log(`  没找到 ${selector}；页面上的节点与空态档：${seen}`)
   }
-  const expected = tier ? ICON_TIERS[tier] : null
-  const pass = Boolean(found) && (!expected || (Math.abs(found.width - expected.size) <= 0.5 && Math.abs(found.height - expected.size) <= 0.5 && Math.abs(found.strokeWidth - expected.stroke) <= 0.01))
+  const expected = mark ? { size: ICON_TIERS[tier].size, filledMark: true } : tier ? ICON_TIERS[tier] : null
+  const pass = Boolean(found) && (!expected || (
+    Math.abs(found.width - expected.size) <= 0.5 && Math.abs(found.height - expected.size) <= 0.5
+    && (mark ? found.filledMark && Math.abs(found.centerDelta.y) <= 0.5 : Math.abs(found.strokeWidth - expected.stroke) <= 0.01)
+  ))
   const entry = { face, host, selector, tier, expected, rendered: found, pass }
   report.hosts.push(entry)
   if (found) pendingHosts.push(entry)
-  console.log(`${pass ? '·' : '✗'} ${face} · ${host}: ${found ? `${found.width}×${found.height} / ${found.strokeWidth}（盒 ${found.box.width}×${found.box.height}，偏 ${found.centerDelta.x},${found.centerDelta.y}）` : '没找到'}${expected ? ` 期望 ${expected.size} / ${expected.stroke}` : ''}`)
+  console.log(`${pass ? '·' : '✗'} ${face} · ${host}: ${found ? `${found.width}×${found.height} / ${mark ? (found.filledMark ? '实心标' : '标志不符') : found.strokeWidth}（盒 ${found.box.width}×${found.box.height}，偏 ${found.centerDelta.x},${found.centerDelta.y}）` : '没找到'}${expected ? ` 期望 ${expected.size} / ${mark ? '实心标' : expected.stroke}` : ''}`)
   if (!measureOnly && expected && !pass) failures.push(`${face} · ${host}`)
   return entry
 }
@@ -194,8 +210,8 @@ try {
     return button.getAttribute('data-toolbar-action') ?? button.getAttribute('data-toolbar-action-menu')
   }), toolbar)
   const nodeHosts = []
-  for (const action of [...new Set(toolbarHosts)]) {
-    nodeHosts.push(await measure('node.toolbar', `toolbar · ${action}`, `${toolbar} [data-toolbar-action="${action}"] > svg:first-child, ${toolbar} [data-toolbar-action-menu="${action}"] > svg:first-child:not(:last-child)`, 'tool'))
+  for (const action of new Set(['ask-nomi', ...toolbarHosts])) {
+    nodeHosts.push(await measure('node.toolbar', `toolbar · ${action}`, `${toolbar} [data-toolbar-action="${action}"] > svg:first-child, ${toolbar} [data-toolbar-action-menu="${action}"] > svg:first-child:not(:last-child)`, 'tool', action === 'ask-nomi'))
   }
   await measure('node.toolbar', 'split menu ▾ (ToolbarActionMenu, outside F1 code scope)', `${toolbar} [data-toolbar-action-menu] > svg:last-child`, null)
   await shot('node-toolbar', [toolbar, article('result-image')])
@@ -204,7 +220,7 @@ try {
   nodeHosts.push(await measure('node.toolbar', 'video player · play', `${article('result-video')} [data-node-video-controls] button > svg`, 'tool'))
   nodeHosts.push(await measure('node.toolbar', 'video player · mute', `${article('result-video')} [data-node-video-controls] button:nth-of-type(2) > svg`, 'tool'))
   await shot('node-video', [toolbar, article('result-video')])
-  check('board:IconsF1/node.toolbar', nodeHosts, 'floating toolbar actions and video player controls 16/2 — rendered geometry')
+  check('board:IconsF1/node.toolbar', nodeHosts, 'Ask Nomi filled mark 16, toolbar line icons and video player controls 16/2 — rendered geometry')
   check('board:IconsF1/empty.states', empty, 'big / medium empty states (incl. director inline) 24/1.5, audio strip and compact tier 13/1.8 — rendered geometry')
 
   // ── 顶栏（预览页才有布局与导出）：图标条档 18 / 1.8；导出胶囊钮工具档 16 / 2；项目名 ▾、布局 ▾ 角标 13 / 1.8。

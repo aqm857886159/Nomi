@@ -119,11 +119,19 @@ function assertCreationNarrow(g, round) {
 async function typeStory(win) {
   const text = win.locator(EDITOR_TEXT)
   await expect(text).toBeVisible()
-  await text.click()
-  for (const [index, paragraph] of STORY.entries()) {
-    if (index > 0) await win.keyboard.press('Enter')
+  const examples = win.locator('[data-board="u3.creation.empty-starter"]')
+  await expect(examples).toBeVisible()
+  await clickOrFail(text.locator('p').first(), '点进空白正文的首行')
+  await expect(text).toBeFocused()
+  await win.keyboard.insertText(STORY[0][0])
+  await expect(text).toHaveText(STORY[0][0])
+  await expect(examples).toBeHidden()
+  await win.keyboard.insertText(STORY[0].slice(1))
+  for (const paragraph of STORY.slice(1)) {
+    await win.keyboard.press('Enter')
     await win.keyboard.insertText(paragraph)
   }
+  await expect(text.locator('p')).toHaveText(STORY)
 }
 
 async function creationStation(walk, win, round) {

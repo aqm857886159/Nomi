@@ -7,6 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('./revealNodeFromChat', () => ({ revealNodeFromChat: vi.fn(), returnToChat: vi.fn() }))
 
 import i18n from '../../../i18n'
+import { enModelDisplayText } from '../../../i18n/locales/modelDisplayText'
+import { resetCatalogStoreForTests, seedModelCatalogForTests } from '../../../config/modelCatalogCache'
+import { KLING_3_ARCHETYPE } from '../../../../electron/shared/videoCapabilities/kling'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { createSpendOfferRowsStore, SpendOfferRowsContext, type SpendOfferRows } from '../v4/spendCardOfferRows'
@@ -15,6 +18,7 @@ import { useGenerationQueueStore } from '../../generationCanvas/runner/generatio
 import { generationFeedback } from '../../observability/generationFeedback'
 import { revealNodeFromChat } from './revealNodeFromChat'
 import { GenerationReceiptPointers } from './GenerationReceiptPointers'
+import { NodePointer } from './NodePointer'
 
 let host: HTMLDivElement
 let root: Root
@@ -258,6 +262,48 @@ describe('GenerationReceiptPointers · the shots of one generation live in the c
     useGenerationCanvasStore.setState({ nodes: [{ ...video('n0'), status: 'success' }] })
     await mount('op-1', null)
     expect(gone()).toBe(`${i18n.t('generationList.shot', { index: '02' })}|${i18n.t('nodePointer.deleted')}`)
+  })
+
+  it.each(['zh-CN', 'en'])('keeps receipt shot names literal and localizes only catalog models in card text and title (%s)', async locale => {
+    await i18n.changeLanguage(locale)
+    const label = KLING_3_ARCHETYPE.label
+    const option = { vendor: 'apimart', value: 'kling-v3', label }
+    seedModelCatalogForTests(
+      { ok: true, counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 0, enabledMappings: 0, enabledApiKeys: 1 }, byKind: [], issues: [] },
+      [
+        { kind: 'video', requiredMode: 'text_to_video', options: [option] },
+        { kind: 'image', requiredMode: 'text_to_image', options: [] },
+        { kind: 'audio', requiredMode: 'text_to_audio', options: [] },
+      ],
+    )
+    const meta = { modelKey: option.value, modelVendor: option.vendor, duration: 5 }
+    closedBatch([
+      { ...video('n0'), title: label, status: 'success', meta },
+      { ...video('n1'), status: 'success', meta: { ...meta, modelVendor: 'other', modelLabel: label } },
+    ])
+    try {
+      await mount('op-1', null)
+      const [shot] = rows()
+      expect(shot.querySelector('[data-line-said]')?.textContent).toContain(label)
+      expect(shot.title.split('\n')[0]).toBe(label)
+
+      // 紧凑回执只列镜头。模型和时长由同一节点的指向卡片展示。
+      await act(async () => root.render(<>
+        <NodePointer subject={{ nodeId: 'n0' }} />
+        <NodePointer subject={{ nodeId: 'n1' }} />
+      </>))
+      const expected = (locale === 'en' ? enModelDisplayText[label] : label) + ' · 5s'
+      const cards = all('[data-node-pointer="card"]')
+      expect(cards.map(card => {
+        const detail = card.querySelector<HTMLElement>(':scope > span[title]:last-child')
+        return [detail?.textContent, detail?.title]
+      })).toEqual([
+        [expected, expected], [label + ' · 5s', label + ' · 5s'],
+      ])
+      expect(cards[0].querySelector('[data-node-pointer-title]')?.textContent).toBe(label)
+    } finally {
+      resetCatalogStoreForTests()
+    }
   })
 
   it.each(['zh-CN', 'en'])('reads live counts and verbatim canvas failures, with only one locate action per row (%s)', async locale => {

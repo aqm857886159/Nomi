@@ -1,6 +1,6 @@
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 图片/视频节点浮条一行放下走查（用户 10-03 拍板）：选中图片/视频/锚卡，断言浮条只有一行，
-// 浮条里的次序（创作动作在最前，全屏和下载做伴、不在最左），并展开 更多效果▾ 改图▾ 宫格▾ 抽帧▾ 截图。零额度：本地 SVG/mp4 夹具。
+// 浮条里的次序（交给助手在最前，原动作从生成视频开始，全屏和下载做伴），并展开 更多效果▾ 改图▾ 宫格▾ 抽帧▾ 截图。零额度：本地 SVG/mp4 夹具。
 // 用法：pnpm run build && NOMI_WALK_LOCALE=zh|en node tests/ux/node-toolbar-one-row.walk.mjs
 import { launchNomiApp } from './_launchApp.mjs'
 import { createRequire } from 'node:module'
@@ -80,7 +80,7 @@ async function select(id, label) {
   })
 }
 const text = (key) => uiText(LOCALE === 'en' ? 'en' : 'zh-CN', key)
-/** 全屏和下载挨着，而且不在最左（最左留给创作动作）。 */
+/** 全屏和下载挨着。 */
 function assertFullscreenBesideDownload(order, fullscreen, download, where) {
   const fullscreenAt = order.indexOf(fullscreen)
   const downloadAt = order.indexOf(download)
@@ -120,7 +120,14 @@ try {
   await screenshotSettled(win, { path: path.join(outDir, `${LOCALE}-1-image-bar.png`) })
   assert(r.rows === 1, `图片浮条一行（${r.rows} 行，${r.width}px / 窗口 ${r.vw}）`)
   assert(!r.labels.some((x) => /建参考卡|AI 编辑|AI edit|Create reference/.test(x)), '图片浮条没有建参考卡 / AI 编辑')
-  assert(r.labels.length <= 6 && r.labels[0] === text('creationAi.selection.video'), `图片浮条最左是创作动作、直出按钮不超过 6 颗（${r.labels.join(' | ')}）`)
+  // 与 u2CanvasToolbar.test.tsx 一致。此图有成品且可抠图，助手之后的六项应全部可见。
+  const imageActions = [
+    'generationCommon.selection.askNomi', 'creationAi.selection.video', 'generationCommon.imageToolbar.removeBackground',
+    'generationCommon.quickActions.refine', 'generationCommon.quickActions.multiAngleAndGrid',
+    'generationCommon.imageToolbar.more', 'agentResident.toolTimelineAdd',
+  ].map(text)
+  expect(r.labels, '助手在最左，创作动作从生成视频开始，时间轴在末尾').toEqual(imageActions)
+  for (const label of imageActions) await expectVisible(bar.getByRole('button', { name: label, exact: true }), label)
   await openMenu('more-effects', '2-presets-menu')
   await openMenu('refine', '3-refine-menu')
   await openMenu('more-actions', '8-more-menu', (items) => assertFullscreenBesideDownload(items, 'fullscreen', 'download', '图片「更多」菜单'))

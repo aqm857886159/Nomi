@@ -122,6 +122,7 @@ for (const target of [path.join(projectRoot, 'project.json'), path.join(projectR
 
 const { app, win } = await launchNomiApp({
   name: 'checkmark-honesty',
+  env: { NOMI_TEST_NETWORK_GUARD: '1' },
   tempRoot,
   settingsDir,
   projectsDir,
@@ -187,7 +188,7 @@ try {
   await panel.waitFor({ state: 'hidden', timeout: stationTimeout() })
 
   // locked 凭据下空态展示接入指引。把同一条拆分镜请求填入消息框，再走真实发送和报错路径。
-  await win.getByRole('textbox', { name: uiText('zh-CN', 'agentPanelV4.message'), exact: true }).fill(uiText('zh-CN', 'agentPanelV4.starterBreakShotsPrompt'))
+  await win.getByRole('textbox', { name: uiText('zh-CN', 'agentPanelV4.message'), exact: true }).fill('请把当前文稿拆成分镜表。')
   await clickOrFail(win.getByRole('button', { name: '发送', exact: true }).first(), 'Agent 面板「发送」', { timeout: stationTimeout() })
 
   // 缺大脑是**确定性**失败（不发网络请求，chooseTextModel 直接抛）——很快落终态。

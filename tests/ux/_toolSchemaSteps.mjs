@@ -6,7 +6,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import { readLaneTranscripts } from './agent-lane-observer.mjs'
 import { transcriptFacts } from './_agentShotScopeScore.mjs'
 import { readProductionRuns } from './_paidRun.mjs'
-import { APPROVAL_CARD, CANVAS_PANEL, COMPOSER, DOCUMENT, ERROR_BAR, INTERVENTION_CONFIRM,
+import { APPROVAL_CARD, CANVAS_PANEL, COMPOSER, COMPOSER_CHIP, COMPOSER_INPUT, DOCUMENT, ERROR_BAR, INTERVENTION_CONFIRM,
   COMPOSER_PERMISSION, permissionTier, chooseAssistantModel, openCanvas, sendCanvas } from './agent-runtime-walk-support.mjs'
 
 const { collectStandardSchemaFailures } = tsxRequire('../../electron/capabilityCore/modelSchemaStandardCheck.ts', import.meta.url)
@@ -91,7 +91,11 @@ export async function runToolSchemaJourney(paid, brain, locale = 'zh-CN', image 
     const facts = transcriptFacts(readLaneTranscripts(projectRoot))
     return facts.settled
   }, { timeout: stationTimeout({ turns: 1, operations: 2 }), message: 'The single manuscript-to-shots turn must settle' }).toBe(true)
-  await expect(win.locator(`${CANVAS_PANEL} ${COMPOSER}`)).toHaveAttribute('data-mode', 'idle')
+  // 落镜后，仍选着的画布卡会作为下一轮的引用留在输入框。
+  const composer = panel.locator(COMPOSER)
+  await expect(composer.locator(COMPOSER_INPUT)).toBeEditable()
+  const hasReference = await composer.locator(COMPOSER_CHIP).count() > 0
+  await expect(composer).toHaveAttribute('data-mode', hasReference ? 'reference' : 'idle')
   const facts = transcriptFacts(readLaneTranscripts(projectRoot))
   walk.report.schemaTextFacts = facts.texts
   walk.report.schemaCaptureProblems = await app.evaluate(() => globalThis.__toolSchemaCaptureProblems)

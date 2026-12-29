@@ -50,11 +50,14 @@ function buildProject(root) {
   const solid = (key, index) => ({ id: `clip-${key}`, sourceNodeId: sourceA.id, type: 'image', label: key.toUpperCase(), url: imageUrl, durationSeconds: 4, trimStart: 0, trimEnd: 4 })
   const seedClips = ['a', 'b', 'c'].map(solid)
   const clipNode = { id: 'clip-node', kind: 'clip', categoryId: 'shots', title: 'Clip editor', position: { x: 320, y: 180 }, exactPosition: true, size: { width: 520, height: 180 }, status: 'idle', meta: { clip: { nodeRole: 'clip', sourceNodeIds: seedClips.map((c) => c.id), clips: seedClips } } }
-  // 稀疏节点：12 个 1 秒片段，每 3 秒一个、片段之间留空。1 秒在 30 秒视窗里只有 13 个设计像素宽（远小于 24 屏幕像素的点击下限），总长 34 秒，轴可横向滚动。
-  const sparseClips = Array.from({ length: 12 }, (_, index) => ({
-    id: `s${index}`, sourceNodeId: sourceA.id, type: 'image', label: `S${index}`, url: imageUrl, durationSeconds: 1, trimStart: 0, trimEnd: 1,
-    timelineStartFrame: index * 90, timelineEndFrame: index * 90 + 30, offsetStartFrame: 0, offsetEndFrame: 0,
-  }))
+  // 每隔 3 秒一段，总长 34 秒。1 秒在 150% 正好 24px，不补宽；只缩短两条需从补宽垫抓起的片段。
+  const sparseClips = Array.from({ length: 12 }, (_, index) => {
+    const frames = index === 1 || index === 3 ? 24 : 30
+    return {
+      id: `s${index}`, sourceNodeId: sourceA.id, type: 'image', label: `S${index}`, url: imageUrl, durationSeconds: frames / 30, trimStart: 0, trimEnd: frames / 30,
+      timelineStartFrame: index * 90, timelineEndFrame: index * 90 + frames, offsetStartFrame: 0, offsetEndFrame: 0,
+    }
+  })
   const sparseNode = { id: 'clip-sparse', kind: 'clip', categoryId: 'shots', title: 'Sparse clips', position: { x: 320, y: 430 }, exactPosition: true, size: { width: 520, height: 180 }, status: 'idle', meta: { clip: { nodeRole: 'clip', sourceNodeIds: sparseClips.map((c) => c.id), clips: sparseClips } } }
   const timelineClip = (id, start, label) => ({ id, type: 'image', sourceNodeId: sourceA.id, label, startFrame: start, endFrame: start + 60, frameCount: 60, offsetStartFrame: 0, offsetEndFrame: 0, url: imageUrl })
   const timeline = { version: 1, fps: 30, scale: 1.5, playheadFrame: 0, tracks: [
@@ -77,7 +80,8 @@ async function runZoom(zoomPercent) {
   const launched = await launchNomiApp({
     name: `clip-drop-${zoomPercent}`, userDataDir: settingsDir, settingsDir, projectsDir,
     settleMs: 1200, args: ['--disable-gpu'], viewportSize: { width: 1280, height: 933 },
-    mainRequire: [path.join(repoRoot, 'tests/ux/_quietWalk.cjs')],
+    syntheticCredentialStorage: true,
+    mainRequire: [path.join(repoRoot, 'scripts/walkthrough-network-guard.cjs'), path.join(repoRoot, 'tests/ux/_quietWalk.cjs')],
     initialLocalStorage: { 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen', 'nomi-color-scheme': SCHEME, 'nomi:locale:v1': LOCALE },
   })
   const { app, win } = launched
@@ -318,26 +322,53 @@ async function runZoom(zoomPercent) {
       record('P4', z, '素材库载荷落进剪辑节点：接收口接收、出插入指示、追加一个片段', lib.over.prevented && Boolean(lib.caretBox) && libAfter === libBefore + 1, { prevented: lib.over.prevented, caret: Boolean(lib.caretBox), libBefore, libAfter })
     }
 
+    // 看真实按下目标。外侧 1px 有可能已在命中垫之外，时间轴滚动本身不能证明抓住了片段。
+    const watchPress = () => win.evaluate(() => {
+      window.__clipDropPress = null
+      window.addEventListener('pointerdown', ({ target, pointerId }) => {
+        const pad = target.closest('[data-clip-hit-pad]')
+        const stage = target.closest('.workbench-preview-player__stage')
+        window.__clipDropPress = {
+          pointerId, hit: target.closest('[data-testid]')?.dataset.testid ?? target.tagName,
+          pad: pad?.dataset.clipHitPad ?? null, padPx: pad?.getBoundingClientRect().width ?? 0,
+          stage: Boolean(stage), hasMedia: stage?.dataset.hasMedia, handle: Boolean(target.closest('[data-clip-handle]')),
+        }
+      }, { capture: true, once: true })
+    })
+    const pressInfo = () => win.evaluate(() => window.__clipDropPress)
+    const hitLeftPad = (width, press) => width > 0 && width < MIN_CLIP_HIT_PX && press?.pad === 'left' && press.padPx > 0 && !press.handle
+
     // ───────── P6A 窄片段点击下限：片段外侧 1 屏幕像素也算点中它（不是拖播放头）─────────
     if (wanted('P6A')) {
       await mountSparse()
       await bring(sparse)
       await blankClick()
-      const target = clips(sparse).nth(3)
+      if (z === 150) {
+        const boundary = await sparse.locator('[data-clip-id="clip-s5"]').evaluate((el) => {
+          const rect = el.getBoundingClientRect()
+          const hit = document.elementFromPoint(rect.left - 1, rect.top + rect.height / 2)
+          return { width: rect.width, hit: hit?.closest('[data-testid]')?.dataset.testid, pad: Boolean(hit?.closest('[data-clip-hit-pad]')) }
+        })
+        record('P6A', z, '片段本体已有 24px，外侧 1px 留给空白轨道', boundary.width === MIN_CLIP_HIT_PX && boundary.hit === 'clip-node-media-lane' && !boundary.pad, boundary)
+      }
+      const target = sparse.locator('[data-clip-id="clip-s3"]')
       const tb = await box(target)
       const idBefore = await target.getAttribute('data-clip-id')
       const startBefore = Number(await target.getAttribute('data-persisted-start-frame'))
       const pressX = tb.x - 1
       const y = center(tb).y
+      await watchPress()
       await win.mouse.move(pressX, y)
       await win.mouse.down()
       await win.mouse.move(pressX + 30, y, { steps: 8 })
       await wait(120)
-      const dragging = await target.getAttribute('data-dragging')
+      const dragging = await sparse.evaluate((el) => el.querySelector('[data-dragging="true"]')?.dataset.clipId ?? null)
+      const press = await pressInfo()
       await win.mouse.up()
       await wait(400)
       const startAfter = Number(await sparse.locator(`[data-clip-id="${idBefore}"]`).getAttribute('data-persisted-start-frame'))
-      record('P6A', z, `窄片段（屏幕宽 ${Math.round(tb.width)}px < ${MIN_CLIP_HIT_PX}px）外侧 1px 按下能拖动它`, dragging === 'true' && startAfter > startBefore, { screenWidth: Math.round(tb.width), dragging, startBefore, startAfter })
+      record('P6A', z, `窄片段（屏幕宽 ${tb.width}px，点击下限 ${MIN_CLIP_HIT_PX}px）外侧 1px 按下能拖动它`,
+        hitLeftPad(tb.width, press) && dragging === idBefore && startAfter > startBefore, { screenWidth: tb.width, press, idBefore, dragging, startBefore, startAfter })
     }
 
     // ───────── P6B 拖到时间轴边缘自动滚动 ─────────
@@ -348,26 +379,42 @@ async function runZoom(zoomPercent) {
       const axis = sparse.getByTestId('clip-node-axis-content').locator('..')
       const ab = await box(axis)
       const scrollBefore = await axis.evaluate((el) => el.scrollLeft)
-      const first = clips(sparse).nth(1)
+      const first = sparse.locator('[data-clip-id="clip-s1"]')
       const fb = await box(first)
       const startBefore = Number(await first.getAttribute('data-persisted-start-frame'))
       const id = await first.getAttribute('data-clip-id')
-      // 片段太窄（13 设计像素）、整个身体都是手柄，从左侧命中垫上按下去拖整个片段。
+      // 从左边界外 1px 按下，记录是否命中垫子并抓起片段。
+      await watchPress()
       const grabX = fb.x - 1
       await win.mouse.move(grabX, center(fb).y)
       await win.mouse.down()
       await win.mouse.move(grabX + 20, center(fb).y, { steps: 4 })
       await win.mouse.move(ab.x + ab.width - 6, center(fb).y, { steps: 10 })
       await wait(900)
-      const scrollMid = await axis.evaluate((el) => el.scrollLeft)
+      const { scrollMid, dragging } = await axis.evaluate((el) => ({
+        scrollMid: el.scrollLeft, dragging: el.querySelector('[data-dragging="true"]')?.dataset.clipId ?? null,
+      }))
       await win.mouse.up()
       await wait(400)
       const startAfter = Number(await sparse.locator(`[data-clip-id="${id}"]`).getAttribute('data-persisted-start-frame'))
-      record('P6B', z, '片段拖到轴右边缘停住，轴自动向右滚动，片段跟着走远', scrollMid > scrollBefore + 20 && startAfter > startBefore + 30, { scrollBefore, scrollMid, startBefore, startAfter })
+      const press = await pressInfo()
+      record('P6B', z, '片段拖到轴右边缘停住，轴自动向右滚动，片段跟着走远',
+        hitLeftPad(fb.width, press) && dragging === id && scrollMid > scrollBefore + 20 && startAfter > startBefore + 30,
+        { screenWidth: fb.width, press, id, dragging, scrollBefore, scrollMid, startBefore, startAfter })
     }
 
     // ───────── G1 / O1 预览页：全局时间轴手柄悬停即用；预览取景拖动被打断后回到拖之前 ─────────
     if (wanted('G1') || wanted('O1')) {
+      const preview = win.getByTestId('clip-node-preview')
+      const switchWithPreview = z === 150 && wanted('O1')
+      if (switchWithPreview) {
+        // 拖动会吞掉 click。单击另一段，明确从节点预览还开着的状态切页。
+        await mountSparse()
+        await bring(sparse)
+        await sparse.locator('[data-clip-id="clip-s5"]').click()
+        await preview.waitFor({ state: 'visible' })
+        record('O1', z, '节点预览显示刚点的片段', await preview.getAttribute('data-active-clip-id') === 'clip-s5')
+      }
       await win.locator('nav.nomi-stepper [data-mode="preview"]').first().click()
       const globalClips = win.locator('[data-testid="timeline-clip"]')
       await globalClips.nth(1).waitFor({ state: 'visible', timeout: stationTimeout({ operations: 1 }) })
@@ -401,24 +448,39 @@ async function runZoom(zoomPercent) {
       if (wanted('O1')) {
         const stage = win.locator('.workbench-preview-player__stage').first()
         const stb = await box(stage)
-        const media = stage.locator('img, video').first()
+        const media = stage.locator('.workbench-preview-player__image:visible').first()
+        const nodePreviewVisible = await preview.isVisible()
         const readStyle = async () => media.evaluate((el) => el.getAttribute('style') ?? '')
         const styleBefore = await readStyle()
-        await win.evaluate(() => { window.addEventListener('pointerdown', (e) => { window.__lastPointerId = e.pointerId }, true) })
+        await watchPress()
         const from = center(stb)
         await win.mouse.move(from.x, from.y)
         await win.mouse.down()
         await win.mouse.move(from.x + 40, from.y + 20, { steps: 6 })
         await wait(150)
-        const styleMid = await readStyle()
-        await win.evaluate(() => window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: window.__lastPointerId ?? 1, bubbles: true, pointerType: 'mouse' })))
+        const press = await pressInfo()
+        const { styleMid, visible, transform } = await media.evaluate((el) => ({
+          styleMid: el.getAttribute('style') ?? '', transform: el.style.transform,
+          visible: el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !el.closest('[aria-hidden="true"],[data-preview-ready-cover]'),
+        }))
+        await win.evaluate((pointerId) => window.dispatchEvent(new PointerEvent('pointercancel', { pointerId, bubbles: true, pointerType: 'mouse' })), press.pointerId)
         await win.mouse.move(from.x + 41, from.y + 21)
         await wait(250)
         const styleAfter = await readStyle()
         await win.mouse.up()
         await wait(250)
         const styleEnd = await readStyle()
-        record('O1', z, '预览取景拖动被 pointercancel 打断后回到拖之前', styleMid !== styleBefore && styleAfter === styleBefore && styleEnd === styleBefore, { moved: styleMid !== styleBefore, restored: styleAfter === styleBefore, stayed: styleEnd === styleBefore })
+        record('O1', z, '预览取景拖动被 pointercancel 打断后回到拖之前',
+          !nodePreviewVisible && press.stage && press.hasMedia === 'true' && visible && transform && styleMid !== styleBefore && styleAfter === styleBefore && styleEnd === styleBefore,
+          { nodePreviewVisible, press, visible, transform, moved: styleMid !== styleBefore, restored: styleAfter === styleBefore, stayed: styleEnd === styleBefore })
+        if (switchWithPreview) {
+          await win.screenshot({ path: path.join(SHOT_DIR, `${LOCALE}-${SCHEME}-z${z}-o1-preview.png`) })
+          await win.locator('nav.nomi-stepper [data-mode="generation"]').first().click()
+          await preview.waitFor({ state: 'visible' })
+          const activeClip = await preview.getAttribute('data-active-clip-id')
+          record('O1', z, '返回生成页仍是原来预览的片段', activeClip === 'clip-s5', { activeClip })
+          await win.screenshot({ path: path.join(SHOT_DIR, `${LOCALE}-${SCHEME}-z${z}-o1-back.png`) })
+        }
       }
     }
   } finally {

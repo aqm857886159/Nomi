@@ -68,7 +68,7 @@ const COMPOSER_HINT = '[data-canvas-composer-hint]'
 /** 两组文案都是拍板图 WindowNarrow 上同一个元素（功能普查 WN-28）：胶囊带这个锚点，走查失败信息带这条断言名。 */
 const EDGE_HINT_BOARD = 'canvas.edge-hint'
 const EDGE_HINT_ASSERT = `board:WindowNarrow/${EDGE_HINT_BOARD}`
-const IMPORT_INPUT = 'input[type="file"][accept="image/*,video/*"]'
+const IMPORT_INPUT = `${CANVAS_ADD_BAR} > input[type="file"][multiple]`
 const IMPORT_FIXTURE = path.join(repoRoot, 'tests/ux/fixtures/test-upload.png')
 // 「生成面板在…」的两轨文案按键从词典取（generationCommon.canvas.arrival.composer.*），走查不另抄一份。
 const COMPOSER_HINT_TEXT = Object.fromEntries(['zh-CN', 'en'].map((locale) => [locale,
@@ -292,7 +292,7 @@ async function checkPortraitResult(win, tag, locale) {
 async function checkImport(win, tag) {
   const countBefore = await win.locator(NODE).count()
   const before = await readCanvasViewport(win)
-  await win.locator(IMPORT_INPUT).first().setInputFiles(IMPORT_FIXTURE)
+  await win.locator(IMPORT_INPUT).setInputFiles(IMPORT_FIXTURE)
   await win.waitForFunction(({ node, n }) => document.querySelectorAll(node).length > n, { node: NODE, n: countBefore }, { timeout: stationTimeout({ operations: 1 }) }).catch(() => {})
   await win.waitForTimeout(900)
   const after = await readCanvasViewport(win)

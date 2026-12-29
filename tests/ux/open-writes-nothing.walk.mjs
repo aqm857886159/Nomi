@@ -23,6 +23,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
+import { copyOldUserData, OLD_USER_ROOT_PLACEHOLDER } from '../world/oldUserData.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { closeNomiApp, launchNomiApp } from './_launchApp.mjs'
 import { AGENT_PANEL, NOMI_ENTRY_COLLAPSED, collapseAgentPanel, switchWorkspace } from './_shell.mjs'
@@ -37,7 +38,6 @@ const TIMELINE_PROJECTS = {
   'v0.25.1': { fixture: oldProject('v0.25.1-timeline') },
   更新的版本: { fixture: oldProject('v0.25.1-timeline'), timeline: tsxRequire(path.join(repoRoot, 'src/workbench/timeline/kernel/timelineNewerFile.testkit.ts'), import.meta.url).newerTimeline() },
 }
-const PLACEHOLDER = '__OLD_USER_ROOT__'
 const NETWORK_GUARD = path.join(repoRoot, 'scripts/walkthrough-network-guard.cjs')
 const VIEWPORT = { width: 1440, height: 900 }
 const NARROW = { width: 1100, height: 900 }
@@ -64,13 +64,9 @@ function prepareMachine(id, fixture = FIXTURE) {
   fs.mkdirSync(settingsDir, { recursive: true })
   // 夹具里的绝对路径落盘时换成了占位符；放回到这台「机器」上，项目记着的位置就是它真实所在的位置（和老用户一样）。
   const fixtureText = fs.readFileSync(path.join(fixture, '.nomi', 'project.json'), 'utf8')
-  const projectRoot = JSON.parse(fixtureText).lastKnownRootPath.replace(PLACEHOLDER, base)
-  fs.cpSync(fixture, projectRoot, { recursive: true })
+  const projectRoot = JSON.parse(fixtureText).lastKnownRootPath.replace(OLD_USER_ROOT_PLACEHOLDER, () => base)
+  copyOldUserData(fixture, projectRoot, JSON.stringify(base).slice(1, -1))
   const projectFile = path.join(projectRoot, '.nomi', 'project.json')
-  for (const file of fs.readdirSync(path.join(projectRoot, '.nomi'))) {
-    const target = path.join(projectRoot, '.nomi', file)
-    if (file.endsWith('.json')) fs.writeFileSync(target, fs.readFileSync(target, 'utf8').split(PLACEHOLDER).join(base))
-  }
   const project = JSON.parse(fs.readFileSync(projectFile, 'utf8'))
   fs.writeFileSync(path.join(settingsDir, 'recent-workspaces.json'), JSON.stringify([{ id: project.id, name: project.name, rootPath: projectRoot, lastOpenedAt: 1793527268200, missing: false, source: 'folder' }], null, 2))
   const storyboardTitle = Object.values(project.payload?.storyboardDesignsByDocumentId ?? {}).flat()[0]?.title
@@ -176,9 +172,15 @@ try {
     const before = sha(machine.projectFile)
     const { app, win } = await openProject(machine, { seed: null })
     await switchWorkspace(win, 'creation', '去创作页')
-    await clickOrFail(win.locator(EDITOR_TEXT).first(), '点进正文')
+    const editor = win.locator(EDITOR_TEXT).first()
+    const examples = win.locator('[data-board="u3.creation.empty-starter"]')
+    await expect(examples).toBeVisible()
+    await clickOrFail(editor.locator('p').first(), '点进空白正文的首行')
+    await expect(editor).toBeFocused()
+    await expect(editor).toHaveText('')
     await win.keyboard.type('一')
-    await expect(win.locator(EDITOR_TEXT).first(), '正文里有刚敲的字').toContainText('一')
+    await expect(editor, '正文里只有刚敲的字').toHaveText('一')
+    await expect(examples).toBeHidden()
     await close(app, win)
     record('反例：敲一个字', before, sha(machine.projectFile), true)
   }
