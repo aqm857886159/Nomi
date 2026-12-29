@@ -60,7 +60,7 @@ const KINDS = ['shot_table', 'text', 'character', 'scene', 'image', 'keyframe', 
 // 2026-10-08 用户拍板 ①（替换 09-21「所有种类都有」）：拉环只出现在用得上的一侧——左 = 收输入、右 = 给下游用。
 // 期望逐行抄拍板与种类定义（src/workbench/generationCanvas/nodes/registry.ts 的 connects；单测 nodeConnectionSides.test.ts 同一张表）。
 const RING_SIDES = {
-  shot_table: { left: false, right: false }, text: { left: false, right: true }, character: { left: true, right: true },
+  shot_table: { left: false, right: false }, text: { left: true, right: true }, character: { left: true, right: true },
   scene: { left: true, right: true }, image: { left: true, right: true }, keyframe: { left: true, right: true },
   video: { left: true, right: true }, audio: { left: true, right: true }, clip: { left: true, right: false },
   shot: { left: false, right: false }, output: { left: false, right: false }, panorama: { left: false, right: true },
@@ -378,7 +378,7 @@ try {
   check(onRingState.some((s) => s.side === 'right' && s.iconVisible && s.plus && s.onTop), 'A2·从卡面移到「+」圈上，圈持续在位不闪断', onRingState)
 
   // ═══ A3 多选 → 不常驻「+」圈（退回 hover 档），移开鼠标后 0 圈可见；悬停后点一下圈不出菜单也不退回单选 ═══
-  // 两张上下相邻的卡（同一列）：先把两者的中点平移到舞台中央，两张都点得到。
+  // 同一行左右相邻的两张：选中第一张后输入框在它下面展开，会盖住下一行的卡，盖不到旁边这张。
   await bringIntoView({ x: 250, y: 1150 })
   const firstPoint = await findNodeHitPoint(win, { nodeSelector: sel('kind-image') })
   expect(firstPoint, 'kind-image 点不到').not.toBeNull()
@@ -397,17 +397,15 @@ try {
   const menuProof = await proveProbe(win.locator('[data-menu-item]').first(), '单选点「+」圈出菜单')
   await win.keyboard.press('Escape')
   await waitForVisualQuiescence(win)
-  const second = await findNodeHitPoint(win, { nodeSelector: sel('kind-clip') })
-  if (second) {
-    await win.keyboard.down('Shift')
-    await win.mouse.click(second.x, second.y)
-    await win.keyboard.up('Shift')
-  }
+  const second = await findNodeHitPoint(win, { nodeSelector: sel('kind-keyframe') })
+  expect(second, 'kind-keyframe 点不到').not.toBeNull()
+  await win.keyboard.down('Shift')
+  await win.mouse.click(second.x, second.y)
+  await win.keyboard.up('Shift')
   await win.mouse.move(4, 4)
   await waitForVisualQuiescence(win)
-  // 剪辑卡没有右环（拍板 ①）：只看两张卡用得上的那几侧。
-  const multi = [...usableSides('image', await handleState('kind-image')), ...usableSides('clip', await handleState('kind-clip'))]
-  check(Boolean(second) && multi.length === 3 && multi.every((s) => s.affordance === 'hover' && !s.iconVisible), 'A3·多选两张 → 不常驻圈，移开指针后 0 圈可见', multi.map((s) => ({ side: s.side, affordance: s.affordance, visible: s.iconVisible })))
+  const multi = [...usableSides('image', await handleState('kind-image')), ...usableSides('keyframe', await handleState('kind-keyframe'))]
+  check(multi.length === 4 && multi.every((s) => s.affordance === 'hover' && !s.iconVisible), 'A3·多选两张 → 不常驻圈，移开指针后 0 圈可见', multi.map((s) => ({ side: s.side, affordance: s.affordance, visible: s.iconVisible })))
   await shot('02-multi-select-clean')
   // 多选悬停后点一下圈（不拖）：不出菜单，也不把多选退回单选。
   await win.mouse.move(firstPoint.x, firstPoint.y)
