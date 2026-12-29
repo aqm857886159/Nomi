@@ -4,7 +4,6 @@ import type { NomiSelectOption } from '../../../../design'
 import type { ModelOption } from '../../../../config/models'
 import { useModelOptionsState, type ModelOptionsState } from '../../../../config/useModelOptions'
 import { usePausedFeature } from '../../../../desktop/pausedFeatureStore'
-import { resolveVideoSplitPrimaryAction } from './shotTableFirstDemo'
 import type { DeconstructModelChoice } from './shotTableModelChoice'
 import { declaredImageInputSupport } from '../../../../../electron/shared/modelAvailability'
 import { CONNECT_VENDOR_OPTION_VALUE } from '../../../common/useDedupedModelSelect'
@@ -25,6 +24,23 @@ export type DeconstructLegChoice = {
   loading: boolean
   /** 目录读取失败时的真实报错（此时不误判成「未接入平台」或「已失效」）。 */
   catalogError: string | null
+}
+
+export type VideoSplitPrimaryAction =
+  | Readonly<{ kind: 'connect' }>
+  | Readonly<{ kind: 'split'; disabled: boolean }>
+
+/** 共享判据（引导图 33 与拆解栏同一份）：确认无读图模型时优先给「连接模型」，绝不放行去撞后端报错。 */
+export function resolveVideoSplitPrimaryAction(input: {
+  noModel: boolean
+  loading: boolean
+  paused: boolean
+  stale?: boolean
+  sourceAvailable?: boolean
+}): VideoSplitPrimaryAction {
+  if (input.noModel && !input.paused) return { kind: 'connect' }
+  const disabled = input.loading || input.paused || Boolean(input.stale) || input.sourceAvailable === false
+  return { kind: 'split', disabled }
 }
 
 function readCatalogError(state: Partial<ModelOptionsState>, fallback: string): string | null {

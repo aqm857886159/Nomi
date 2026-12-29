@@ -106,23 +106,6 @@ export function resolveVisionPreclickEstimate(
   return { known: true, credits: total }
 }
 
-export type VideoSplitPrimaryAction =
-  | Readonly<{ kind: 'connect' }>
-  | Readonly<{ kind: 'split'; disabled: boolean }>
-
-/** 共享判据（引导图 33 与拆解栏同一份）：确认无读图模型时优先给「连接模型」，绝不放行去撞后端报错。 */
-export function resolveVideoSplitPrimaryAction(input: {
-  noModel: boolean
-  loading: boolean
-  paused: boolean
-  stale?: boolean
-  sourceAvailable?: boolean
-}): VideoSplitPrimaryAction {
-  if (input.noModel && !input.paused) return { kind: 'connect' }
-  const disabled = input.loading || input.paused || Boolean(input.stale) || input.sourceAvailable === false
-  return { kind: 'split', disabled }
-}
-
 /** 动画中途手一动：立刻停掉逐格动画并落到定格态（9 格 + 主按钮留着给用户点）。 */
 export function settleVideoSplitFirstDemo(): void {
   clearMotionHandles()

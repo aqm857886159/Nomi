@@ -13,6 +13,7 @@ import {
 } from '../../../../config/modelCatalogCache'
 import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
 import { seedShotTableCatalog } from './shotTableCatalog.testkit'
+import { resolveVideoSplitPrimaryAction } from './deconstructLegChoice'
 import { lastDeconstructModelChoice } from './shotTableModelChoice'
 import { resetVideoSplitFirstDemoForTests, VIDEO_SPLIT_FIRST_DEMO_KEY } from '../../../onboarding/onboardingState'
 import { formatCreditValue } from '../../spend/sendCostFormat'
@@ -26,7 +27,6 @@ import {
   estimateDeconstructShotCount,
   maybeStartVideoSplitFirstDemo,
   resetVideoSplitFirstDemoStateForTests,
-  resolveVideoSplitPrimaryAction,
   resolveVisionPreclickEstimate,
   useVideoSplitFirstDemoStore,
 } from './shotTableFirstDemo'
