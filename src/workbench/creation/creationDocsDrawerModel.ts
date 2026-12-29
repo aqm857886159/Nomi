@@ -1,7 +1,7 @@
 import { docToPlainText, type TiptapDocShape } from '../../../electron/shared/canvas/textNodeBody'
 import { isEmptyStoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
-import type { STORYBOARD_DESIGN_STATUSES, StoryboardDesign, WorkbenchDocument, WorkspaceMode } from '../workbenchTypes'
+import type { STORYBOARD_DESIGN_STATUSES, StoryboardDesign, WorkbenchDocument } from '../workbenchTypes'
 import { isEmptyDocument } from './sameDocumentContent'
 import { designCommittedNow, findShotKeyframeNode, findShotNode } from './storyboard/exec/storyboardNodeBinding'
 
@@ -25,7 +25,7 @@ export function isUntouchedStarterStoryboard(design: StoryboardDesign): boolean 
 export function resolveDocsDrawerActiveStoryboardId(
   designsByDocumentId: Readonly<Record<string, readonly StoryboardDesign[] | undefined>>,
   activeStoryboardId: string | null,
-  workspaceMode: WorkspaceMode,
+  workspaceMode: string,
 ): string | null {
   if (!activeStoryboardId || workspaceMode === 'storyboard') return activeStoryboardId
   for (const designs of Object.values(designsByDocumentId)) {
