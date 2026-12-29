@@ -21,10 +21,10 @@ const groups = [
     ['frames', '视频截首帧、尾帧', 'Extract the first and last frames of a video'],
     ['director', '3D 导演台：点「进入」才加载', 'Load the 3D director only when you choose Enter'],
   ]],
-  ['replay', '录好的回放', 'Recorded playback', [
-    ['question', 'Agent 拿不准时先问你', 'See the Agent ask when it needs clarification'],
-    ['approval', '要花钱的一步停下来等你确认', 'Review a request for confirmation before spending'],
-    ['split', '剧本一键「拆成镜头」', 'Break a script into shots in one click'],
+  ['replay', '试玩未包含', 'Not in this demo', [
+    ['question', 'Agent 拿不准时先问你', 'Follow-up questions from the Agent'],
+    ['approval', '要花钱的一步停下来等你确认', 'Confirmation before spending'],
+    ['split', '剧本一键「拆成镜头」', 'Splitting a script into shots in one click'],
   ]],
   ['desktop', '只在桌面版', 'Desktop only', [
     ['generate', '真的生成图片、视频、配乐', 'Generate images, videos and music'],

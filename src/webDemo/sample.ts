@@ -40,7 +40,7 @@ const copy = {
     ],
     folders: ['角色与场景定妆', '分镜关键帧'], workflow: '关键帧 → 图生视频',
     tracks: { image: '图片轨', video: '视频轨', audio: '音频轨' }, audio: '街巷环境声', clip: '粗剪',
-    skill: '分镜导演', skillDescription: '把故事拆成镜头，为每一镜选好景别和运镜。', replay: 'Agent 回放',
+    skill: '分镜导演', skillDescription: '把故事拆成镜头，为每一镜选好景别和运镜。', replay: '示例 Agent',
   },
   en: {
     kling: 'Kling 3.0', script: 'Script', plan: 'Storyboard', note: 'Director’s notes', director: 'Alley blocking',
@@ -60,7 +60,7 @@ const copy = {
     ],
     folders: ['Cast and setting', 'Keyframes'], workflow: 'Keyframe → Image to video',
     tracks: { image: 'Images', video: 'Video', audio: 'Audio' }, audio: 'Street ambience', clip: 'Rough cut',
-    skill: 'Storyboard director', skillDescription: 'Break a story into shots and plan the framing and camera moves.', replay: 'Agent replay',
+    skill: 'Storyboard director', skillDescription: 'Break a story into shots and plan the framing and camera moves.', replay: 'Demo Agent',
   },
 }
 

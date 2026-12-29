@@ -37,7 +37,7 @@ const zhCN = {
   statusNarrow: '交互工作台需要 1280px 及以上桌面浏览器；当前先展示真实界面预览。',
   statusUnavailable: '当前静态预览未附带交互工作台构建产物（/try-frame/）；下方保留真实界面预览与完整功能范围，下载桌面版可体验全部功能。',
   statusFailed: '交互工作台启动失败，已切回静态界面预览。',
-  replayUnavailable: '这一版暂未内嵌录好的 Agent 回放帧，这里不模拟对话。下载桌面版可体验完整的 Agent 提问与花钱确认。',
+  replayUnavailable: '试玩只展示 Agent 面板，不模拟对话。',
   scopeLabel: '范围清单',
   scopeTitle: '浏览器里能试什么、哪些只在桌面版',
   scopeCountSuffix: '项',
@@ -50,7 +50,7 @@ const zhCN = {
   blockedCopy: {
     generate: {
       title: '这一步会花钱，只在桌面版真实执行',
-      body: '浏览器试玩不会发出任何 API 请求，也不会扣费。在桌面版里，点生成前会先展示同样口径的约价并等你确认。',
+      body: '这里只看示例约价，不会提交生成任务或扣费。',
     },
     export: {
       title: '导出 MP4 只在桌面版提供',
@@ -70,7 +70,7 @@ const zhCN = {
     },
     settings: {
       title: '渠道与 Key 设置只在桌面版提供',
-      body: '浏览器试玩不需要填 Key，也没有设置宿主。桌面版把 API Key 加密存在系统钥匙串中，不会离开你的电脑。',
+      body: '试玩无需填写 API Key。请在桌面版里连接自己的模型。',
     },
   },
 }
@@ -100,7 +100,7 @@ const english = {
   statusNarrow: 'The interactive workbench requires a desktop browser at 1280px or wider. Showing the static canvas preview instead.',
   statusUnavailable: 'This static preview does not bundle the interactive frame (/try-frame/). Download the desktop app for the full workbench.',
   statusFailed: 'The interactive workbench failed to load. Showing the static preview instead.',
-  replayUnavailable: 'Recorded Agent playback frames are not bundled in this build, so no simulated chat is shown. Download the desktop app to try real Agent confirmations.',
+  replayUnavailable: 'This demo shows the Agent panel with no simulated chat.',
   scopeLabel: 'What is included',
   scopeTitle: 'What works in the browser vs. desktop only',
   scopeCountSuffix: 'items',
@@ -113,7 +113,7 @@ const english = {
   blockedCopy: {
     generate: {
       title: 'Generation runs only in the desktop app',
-      body: 'The browser demo never calls an API or charges you. In the desktop app, the same estimate appears before every shot waits for your approval.',
+      body: 'This is a sample estimate. No generation request is sent and there is no charge.',
     },
     export: {
       title: 'MP4 export runs only in the desktop app',
@@ -133,7 +133,7 @@ const english = {
     },
     settings: {
       title: 'Provider and key settings are desktop only',
-      body: 'The browser demo needs no API key and mounts no settings host. The desktop app stores keys encrypted in your OS keychain.',
+      body: 'No API key is needed for this demo. Connect your own models in the desktop app.',
     },
   },
 }

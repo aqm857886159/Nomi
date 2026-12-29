@@ -4,6 +4,7 @@ import { demoFeatures } from '../../src/webDemo/features.mjs'
 import { tour } from '../../src/webDemo/tour.ts'
 import { deniedClasses, noteCount } from '../check-site-notes.mjs'
 import { shared } from './content.mjs'
+import { JSDOM } from 'jsdom'
 import { CALCULATOR_CHECKED } from './prices.mjs'
 import { descriptionInRange } from './seo-limits.mjs'
 import { escapeText } from './shell.mjs'
@@ -39,6 +40,19 @@ test('try page renders all 6 tour steps and all 26 approved feature rows in both
     }
   }
 })
+
+for (const locale of LOCALES) {
+  test(locale + ' · unrecorded tour labels describe the panel and sample shots without promising playback', () => {
+    const page = JSDOM.fragment(renderTryPage(locale, runtimeFacts))
+    const agent = page.querySelector('[data-try-step="agent"]').textContent
+    const shots = page.querySelector('[data-try-step="storyboard"]').textContent
+    const card = page.querySelector('[data-try-group="replay"]').textContent
+    assert.doesNotMatch([agent, shots, card].join(' '), /回放|录好|\b(replay|playback|recorded)\b/i)
+    assert.match(agent, locale === 'en' ? /Agent panel/i : /Agent 面板/)
+    assert.match(shots, locale === 'en' ? /sample shots/i : /示例分镜/)
+    assert.match(card, locale === 'en' ? /not in this demo/i : /试玩未包含/)
+  })
+}
 
 test('try page avoids dead static iframe links, small-print notes, and denied classes', () => {
   for (const locale of LOCALES) {
