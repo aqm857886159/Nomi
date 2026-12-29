@@ -134,7 +134,7 @@ try {
   const tablistProof = await proveProbe(sourceTablists, '展开的卡里有镜头 / 字幕标签栏')
   await dragHandle(win, handle, -300)
   const reopenButton = win.locator('#editing-surface-preview [data-preview-source-expand]').first()
-  const gone = { width: await win.evaluate(() => Math.round(document.querySelector('#editing-surface-source')?.getBoundingClientRect().width ?? 0)), reopen: await reopenButton.isVisible() }
+  const gone = { width: await win.evaluate(() => Math.round(document.querySelector('#editing-surface-source')?.getBoundingClientRect().width ?? -1)), reopen: await reopenButton.isVisible() }
   await snap(win, '03-editing-source-drag-collapsed')
   check('① 拖过最小宽度：左边那张卡整个收走，打开钮在播放栏最左边', gone.width === 0 && gone.reopen, JSON.stringify(gone))
   try {
@@ -144,7 +144,7 @@ try {
     check('① 拖过最小宽度：没有留下挤扁的面板内容', false, String(error?.message || error).split('\n')[0])
   }
   await reopenButton.click()
-  await win.waitForTimeout(600)
+  await expect(sourceTablists, '重新展开后镜头和字幕标签栏应可见').toBeVisible({ timeout: stationTimeout() })
   const reopened = await win.evaluate(() => {
     const panel = document.querySelector('#editing-surface-source')
     return { width: Math.round(panel?.getBoundingClientRect().width ?? -1), reopen: Boolean(document.querySelector('#editing-surface-preview [data-preview-source-expand]')) }

@@ -269,7 +269,7 @@ async function previewStation(walk, win, round) {
   if (AFTER) {
     assertPreviewFits(g, `${round}，直接以 720 高打开`)
     expect(g.player.width, `${A.floor}（${round}）：1100 停靠时播放器不低于底线 400`).toBeGreaterThanOrEqual(400)
-    expect(g.source.box?.width ?? 0, `${A.strips}（${round}）：1100 停靠时片库整个收走，不留条`).toBe(0)
+    expect(g.source.box?.width, `${A.strips}（${round}）：1100 停靠时片库整个收走，不留条`).toBe(0)
     expect(g.source.reopen?.name, `${A.strips}（${round}）：打开钮在、有名字`).toBeTruthy()
     expect(g.source.reopen.box.left, `${A.strips}（${round}）：打开钮在片子那张卡里`).toBeGreaterThanOrEqual(g.player.left)
   }

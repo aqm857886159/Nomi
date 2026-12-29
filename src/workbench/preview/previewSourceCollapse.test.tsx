@@ -106,7 +106,7 @@ describe('剪辑页片库收起：整个消失，原地展开，焦点往返，�
       previewSourceTab: 'shots',
     })
     savedDescriptors.length = 0
-    for (const prop of ['clientWidth', 'clientHeight', 'offsetWidth', 'offsetHeight', 'getBoundingClientRect'] as const) {
+    for (const prop of ['clientWidth', 'clientHeight', 'offsetWidth', 'offsetHeight', 'offsetLeft', 'getBoundingClientRect'] as const) {
       savedDescriptors.push([prop, Object.getOwnPropertyDescriptor(HTMLElement.prototype, prop)])
     }
     Object.defineProperties(HTMLElement.prototype, {
@@ -114,11 +114,24 @@ describe('剪辑页片库收起：整个消失，原地展开，焦点往返，�
       clientHeight: { configurable: true, get() { return sizeOf(this)?.height ?? 0 } },
       offsetWidth: { configurable: true, get() { return sizeOf(this)?.width ?? 0 } },
       offsetHeight: { configurable: true, get() { return sizeOf(this)?.height ?? 0 } },
+      // 面板库先按 offsetLeft 再按宽度排相邻控件，坐标都为 0 会把分隔线排在两块面板之前。
+      offsetLeft: {
+        configurable: true,
+        get() {
+          if (this.parentElement?.id !== 'editing-surface-stage-row') return 0
+          let left = 0
+          for (let prev = this.previousElementSibling; prev; prev = prev.previousElementSibling) {
+            left += sizeOf(prev)?.width ?? 0
+          }
+          return left
+        },
+      },
       getBoundingClientRect: {
         configurable: true,
         value() {
           const { width, height } = sizeOf(this) ?? { width: 0, height: 0 }
-          return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: height, width, height, toJSON: () => ({}) }
+          const left = this.offsetLeft
+          return { x: left, y: 0, left, top: 0, right: left + width, bottom: height, width, height, toJSON: () => ({}) }
         },
       },
     })
@@ -235,6 +248,23 @@ describe('剪辑页片库收起：整个消失，原地展开，焦点往返，�
     expect(document.activeElement).toBe(collapseButton())
   })
 
+  it('键盘在片库分隔线上按 Enter 收起，焦点不留在隐藏的分隔线上', async () => {
+    await renderWorkspace()
+    const separator = stageRowSeparator()!
+    expect(separator.getAttribute('aria-controls')).toBe(sourcePanel()!.id)
+    expect(sourcePanel()!.offsetWidth).toBeGreaterThan(0)
+    act(() => separator.focus())
+    expect(document.activeElement).toBe(separator)
+    await act(async () => {
+      separator.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    })
+    expect(sourcePanel()!.offsetWidth).toBe(0)
+    expect(useWorkbenchStore.getState().editingPanelLayout.visibility.source).toBe(false)
+    expect(separator.getAttribute('aria-hidden')).toBe('true')
+    expect(expandButton()).not.toBeNull()
+    expect(document.activeElement).toBe(expandButton())
+  })
+
   it('窗口窄到自动让位时片库收到 0 且出现展开钮、不抛错；拉宽后自动回来', async () => {
     collapseAgent('preview')
     await renderWorkspace()
@@ -259,6 +289,26 @@ describe('剪辑页片库收起：整个消失，原地展开，焦点往返，�
     expect(Number.parseFloat(sourcePanel()!.style.flexGrow)).toBeGreaterThan(0)
     expect(stageRowSeparator()!.getAttribute('aria-hidden')).toBeNull()
     expect(expandButton()).toBeNull()
+  })
+
+  it('停靠右卡给片库让位后，焦点仍交给片库的收起钮', async () => {
+    // 1000 宽：单开右卡能放下，两边都开要先把右卡收起来。
+    rowWidth = 932
+    useWorkbenchStore.getState().restoreEditingPanelLayout({
+      ...EDITING_PANEL_DEFAULTS,
+      visibility: { source: false },
+    })
+    await renderWorkspace()
+    const rightCard = () => host.querySelector('#editing-surface-assistant')
+    expect(rightCard()).not.toBeNull()
+    const expand = expandButton()!
+    expand.focus()
+    expect(document.activeElement).toBe(expand)
+    await act(async () => expand.click())
+    expect(rightCard()).toBeNull()
+    expect(expandButton()).toBeNull()
+    expect(collapseButton()).not.toBeNull()
+    expect(document.activeElement).toBe(collapseButton())
   })
 
   it('老项目存着片库收起：打开即片库宽 0、分隔线隐藏禁用，原地可展开且不抛错', async () => {

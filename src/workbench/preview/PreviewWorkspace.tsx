@@ -214,7 +214,8 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
   const cardWidth = useAgentFormStore((state) => state.previewCardWidth)
   const setCardWidth = useAgentFormStore((state) => state.setPreviewCardWidth)
   const agentForm = useShownForm('preview')
-  const cardShown = previewCardShown(agentForm, useAgentNarrow('preview'))
+  const cardNarrow = useAgentNarrow('preview')
+  const cardShown = previewCardShown(agentForm, cardNarrow)
   const side = useEditingSide()
   useVersionsStayWithCard(active && cardShown)
   const inputHostRef = React.useRef<HTMLElement | null>(null)
@@ -260,10 +261,11 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
 
   React.useEffect(() => {
     if (!sourceFocusTarget) return
-    if (sourceFocusTarget === 'expand' && !sourceOpen) expandSourceButtonRef.current?.focus()
-    else if (sourceFocusTarget === 'collapse' && sourceOpen) collapseSourceButtonRef.current?.focus()
+    // 切换片库会改变右卡的宽窄档。先等上面的布局对齐，新按钮才会挂上。
+    if (active && fits === cardNarrow) return
+    if (active) (sourceFocusTarget === 'expand' ? expandSourceButtonRef : collapseSourceButtonRef).current?.focus()
     setSourceFocusTarget(null)
-  }, [sourceFocusTarget, sourceOpen])
+  }, [active, sourceFocusTarget, fits, cardNarrow])
   const collapseSourceFromButton = React.useCallback(() => {
     setSourceFocusTarget('expand')
     showEditingPanel('source', false)
@@ -273,12 +275,14 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
     showEditingPanel('source', true)
   }, [showEditingPanel])
   const onStageLayoutChanged = React.useCallback((_layout: Layout, meta: LayoutChangedMeta) => {
-    const pixels = sourcePanelRef.current?.getSize().inPixels
-    if (!meta.isUserInteraction || !frameRef.current || pixels === undefined) return
+    const panel = sourcePanelRef.current
+    if (!meta.isUserInteraction || !frameRef.current || !panel) return
+    // Enter 收起时新布局已经提交，DOM 仍可能是上一帧的宽度。
+    const pixels = panel.isCollapsed() ? 0 : panel.getSize().inPixels
     const { open, width } = editingSourceDragIntent(frameRef.current, pixels)
     if (width !== undefined) syncSize({ sourceWidth: width })
-    if (open !== undefined) showEditingPanel('source', open)
-  }, [showEditingPanel, sourcePanelRef, syncSize])
+    if (open === false) collapseSourceFromButton()
+  }, [collapseSourceFromButton, sourcePanelRef, syncSize])
   const onColumnLayoutChanged = React.useCallback((_layout: Layout, meta: LayoutChangedMeta) => {
     const height = timelinePanelRef.current?.getSize().inPixels
     if (meta.isUserInteraction && height !== undefined) syncSize({ timelineHeight: Math.round(height) })
