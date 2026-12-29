@@ -41,6 +41,7 @@ export function replayLaneInput(entry: LaneEntry, current: LaneComposerContext, 
   if (entry.type !== 'message' || !isInput(entry)) throw new Error('agent_lane_input_reference_invalid');
   const recorded = entry.message;
   const previous = isLaneInputMessage(recorded) ? recorded.details : undefined;
+  if (previous?.selectionOnly) throw new Error('agent_lane_input_reference_invalid');
   const originalText = laneOriginalText(entry);
   if (originalText === undefined) throw new Error('agent_lane_input_reference_invalid');
   const { availableModels: _legacyAvailableModels, ...restPrevious } = previous ?? {};

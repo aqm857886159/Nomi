@@ -11,6 +11,8 @@ import {
 import { awaitWithAbortSignal, createLaneInputAdmission } from './laneInputAdmission.mjs';
 import { laneThinkingLevel, noteThinkingChoice, savedThinkingLevel } from './laneThinkingStart.mjs';
 import { originalLaneEntry, precedingLaneInput, resolveLaneReplay } from './laneOriginalInput.mjs';
+import { prepareCanvasQuestion } from './laneCanvasQuestion.js';
+import { CANVAS_READ_CAPABILITY } from '../shared/agentCapabilities/canvasRead.js';
 import { withRestoredTemplate } from './laneInputIntent.mjs';
 import { openLaneHistoryPage } from './laneHistoryPage.mjs';
 import { attachLaneTrace, createLaneTraceBridge } from './laneTraceRecorder.mjs';
@@ -396,11 +398,14 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
       interrupted,
     });
 
-    async function inputMessage(text: string): Promise<AgentMessage> {
+    async function inputMessage(
+      text: string, submission?: ReturnType<NonNullable<OpenLaneOptions['input']>['capture']>,
+    ): Promise<AgentMessage> {
       if (!options.input) {
         return { role: 'user', content: text, timestamp: Date.now() };
       }
-      const captured = structuredClone(options.input.capture());
+      const captured = submission ?? structuredClone(options.input.capture());
+      if (captured.readSelection !== undefined || 'selectionOnly' in captured) throw new Error('agent_lane_invalid_command');
       const { restoredIntent, ...currentAdmission } = captured;
       if (restoredIntent && (captured.continueFromEntryId || captured.retryFromEntryId)) {
         throw new Error('agent_lane_invalid_command');
@@ -468,8 +473,37 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
           }
           return {};
         }
+        const sending = command.kind === 'prompt' || command.kind === 'steer' || command.kind === 'follow-up';
+        const submission = sending && options.input ? structuredClone(options.input.capture()) : undefined;
+        if (sending && lane.getLiveOperation()?.canvasQuestion) throw new Error('agent_lane_busy_running');
+        if (submission?.readSelection !== undefined) {
+          const { readSelection, approvalPolicy, model, thinkingLevel: level, ...extra } = submission;
+          const read = options.input?.readCanvasSelection;
+          const name = CANVAS_READ_CAPABILITY.aliases.pi;
+          const spec = options.tools.find(tool => tool.name === name);
+          if (command.kind !== 'prompt' || !read || !spec || !activeToolNames.includes(name)
+            || Object.values(extra).some(value => value !== undefined)) throw new Error('agent_lane_invalid_command');
+          if (projection.running || gate?.pending() || gate?.holding() || lane.isBusy() || lane.queued().length) {
+            throw new Error('agent_lane_busy_running');
+          }
+          const context = { approvalPolicy, model, thinkingLevel: level };
+          const prepared = options.input?.prepare
+            ? await awaitWithAbortSignal(Promise.resolve(options.input.prepare(context, command.text)), admission)
+            : context;
+          if (Object.entries(prepared).some(([key, value]) => value !== undefined && !Object.hasOwn(context, key))) {
+            throw new Error('agent_lane_invalid_command');
+          }
+          const canvasQuestion = await awaitWithAbortSignal(prepareCanvasQuestion(readSelection, read, spec, admission), admission);
+          admission.throwIfAborted();
+          if (closed) throw new Error('Closed');
+          const message = laneInputMessage(command.text, prepared);
+          message.details.selectionOnly = true;
+          await lane.say({ message, submittedAt: command.submittedAt, canvasQuestion }, executionOptions?.onAccepted);
+          await trace.flush();
+          return {};
+        }
         if (command.kind === 'prompt' && !projection.running && !gate?.pending() && !lane.isBusy()) {
-          const message = await awaitWithAbortSignal(inputMessage(command.text), admission);
+          const message = await awaitWithAbortSignal(inputMessage(command.text, submission), admission);
           await awaitWithAbortSignal(Promise.resolve(native?.skillIndex.refresh()), admission);
           const unlock = isLaneInputMessage(message)
             ? laneSkillUnlockReason(currentSkills(), [message.details.skillKey ?? ''])
@@ -507,7 +541,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
             return {};
           }
           const steering = command.kind !== 'follow-up' || Boolean(gate?.pending());
-          const message = await awaitWithAbortSignal(inputMessage(command.text), admission);
+          const message = await awaitWithAbortSignal(inputMessage(command.text, submission), admission);
           admission.throwIfAborted();
           if (closed) throw new Error('Closed');
           const entryId = lane.enqueue(steering ? 'steer' : 'followUp', { message, submittedAt: command.submittedAt });

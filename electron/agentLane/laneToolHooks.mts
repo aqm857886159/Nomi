@@ -67,6 +67,9 @@ export function createLaneToolHooks(deps: {
     toolCallId: string, toolName: string, args: unknown, signal?: AbortSignal,
   ): Promise<ToolRefusal | undefined> {
     const op = getLiveOperation();
+    if (op?.canvasQuestion && (op.abortRequested || !op.canvasQuestion.allows(toolName, args))) {
+      return refuseTool(toolName, 'Only the pinned canvas selection is available for this question.');
+    }
     const spec = options.tools.find((tool) => tool.name === toolName);
     const contract = spec ? capabilityContractById(modelToolCapabilityId(spec, args)) : undefined;
     const accessDenial = await toolAccessDenial(toolName);
@@ -196,7 +199,7 @@ export function createLaneToolHooks(deps: {
             toolCall: { id: event.toolCallId, name: event.toolName },
             args: event.input, result: event, isError: event.isError, options, gate, directlyApplied, toolInput,
           });
-          const same = settled || event.isError ? undefined
+          const same = settled || event.isError || getLiveOperation()?.canvasQuestion ? undefined
             : unchangedRead(session, options.tools, { toolName: event.toolName, args: event.input, content: event.content });
           return same === undefined ? settled : { content: [{ type: 'text' as const, text: same }] };
         } catch (error) {

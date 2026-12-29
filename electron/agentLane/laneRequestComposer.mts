@@ -45,9 +45,14 @@ export function createLaneRequestComposer(deps: {
       && JSON.stringify(message.content) === JSON.stringify(input.content);
   }
 
-  async function projectEdits(op: LiveLaneOperation, conversation: readonly AgentMessage[], expanded: AgentMessage[]) {
+  function lastCreatorIndex(conversation: readonly AgentMessage[]) {
     let index = conversation.length - 1;
     while (index >= 0 && conversation[index].role !== 'user' && !isLaneInputMessage(conversation[index])) index--;
+    return index;
+  }
+
+  async function projectEdits(op: LiveLaneOperation, conversation: readonly AgentMessage[], expanded: AgentMessage[]) {
+    const index = lastCreatorIndex(conversation);
     if (selection && (index < 0 || !sameInput(conversation[index]))) changeInput();
     const current = selection;
     const source = expanded[index];
@@ -90,9 +95,30 @@ export function createLaneRequestComposer(deps: {
     /** 这一次请求用的是哪句话的选区和版本号（点头时要核对它没过期）。 */
     changeInput,
     consumedContext: () => consumedContext,
-    compose: async (op: LiveLaneOperation, messages: readonly AgentMessage[]): Promise<AgentMessage[]> => {
+    compose: async (op: LiveLaneOperation, messages: readonly AgentMessage[], turnTools = tools): Promise<AgentMessage[]> => {
       // 存进对话文件的系统行只是 pi 记工具表用的，真正的头在下面现拼。
-      const conversation = messages.filter((message) => message.role !== 'system' && !isLaneResumeMessage(message));
+      const history = messages.filter((message) => message.role !== 'system' && !isLaneResumeMessage(message));
+      if (op.canvasQuestion) {
+        // Only this effective prompt and its own tool receipt. No past attachments, live edits or model catalogue.
+        const index = lastCreatorIndex(history);
+        const current = history[index];
+        if (!current || !isLaneInputMessage(current) || !current.details.selectionOnly || !sameInput(current)) {
+          throw new Error('agent_lane_invalid_command');
+        }
+        consumedContext = current.details;
+        options.input?.activate(current.details);
+        const closing = typeof options.systemPromptClosing === 'function' ? options.systemPromptClosing() : options.systemPromptClosing;
+        const head = createInitialSystemMessage([op.canvasQuestion.tool.description, closing].filter(Boolean).join('\n\n'),
+          turnTools.map(toToolDeclaration));
+        if (!head) throw new Error('agent_lane_invalid_command');
+        return [head, { role: 'user', content: current.content, timestamp: current.timestamp }, ...history.slice(index + 1)];
+      }
+      let skipQuestion = false;
+      const conversation = history.filter(message => {
+        if (isLaneInputMessage(message)) skipQuestion = message.details.selectionOnly === true;
+        else if (message.role === 'user') skipQuestion = false;
+        return !skipQuestion;
+      });
       const { quote, input, catalogInput } = laneInputIntent(
         session, { sourceTipId: op.fromTipId, promptEntryIds: op.promptEntryIds }, conversation,
       );

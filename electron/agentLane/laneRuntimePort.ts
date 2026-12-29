@@ -16,6 +16,7 @@ import { LaneDomainFailure, laneFailureOfThrown, safeLaneFailure } from '../shar
 import type { LaneToolFailureShape, LaneToolNextAction, LaneToolSpec } from '../shared/agentLane/laneToolContract';
 import type { RuntimeToolCall } from '../shared/agentCapabilities/transportContracts'
 import type { LaneComposerContext, LaneInputMessage } from '../shared/agentLane/laneDesktopContracts'
+import type { CanvasQuestion, ReadCanvasSelection } from './laneCanvasQuestion'
 import type { LaneHoldOutcome, LaneTidyAt } from '../shared/agentLane/laneContracts'
 import type { NomiModelConfig } from '../shared/agentLane/laneModelConfig'
 import type { ProjectAgentApprovalPolicy, ProjectAgentWorkMode } from '../shared/agentCapabilities/capabilityApprovalPolicy';
@@ -203,7 +204,9 @@ export interface OpenLaneOptions {
   systemPromptClosing?: string | (() => string)
   /** Snapshot the composer per message; activate only after pi consumes that message. */
   input?: {
-    capture(): LaneComposerContext
+    capture(): LaneComposerContext & { readSelection?: CanvasQuestion }
+    /** Trusted, project-bound local reader. No renderer-supplied fallback. */
+    readCanvasSelection?: ReadCanvasSelection
     /** 收下这条消息之前的最后一道门，`content` 是用户这句话；抛 = 不收，请求一次也不发。 */
     prepare?(context: LaneComposerContext, content: string): LaneComposerContext | Promise<LaneComposerContext>
     activate(context: LaneComposerContext): void
