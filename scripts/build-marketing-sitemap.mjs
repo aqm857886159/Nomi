@@ -5,7 +5,7 @@ import { writeFileAtomicSync } from './lib/atomicFile.mjs'
 import { groupQrExpiredForBuild } from './marketing/community-qr.mjs'
 import { shared } from './marketing/content.mjs'
 import { loadSiteData } from './marketing/library/data.mjs'
-import { formatPageDates, loadPageDates, PAGE_DATES_FILE } from './marketing/page-dates.mjs'
+import { beijingDate, formatPageDates, loadPageDates, PAGE_DATES_FILE } from './marketing/page-dates.mjs'
 import { computeSitemapEntries } from './marketing/pages.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -71,7 +71,7 @@ function parseArg(name, fallback) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   const checkOnly = process.argv.includes('--check')
-  const today = parseArg('--now', new Date().toISOString()).slice(0, 10)
+  const today = beijingDate(parseArg('--now', new Date().toISOString()))
   const siteData = loadSiteData()
   // 群码过期状态与 build-marketing-site 同一个算法：写盘看当天，--check 沿用已提交的首页。
   const runtimeFacts = Object.freeze({ ...shared, groupQrExpired: groupQrExpiredForBuild(shared.groupQr.expires, { check: checkOnly }) })

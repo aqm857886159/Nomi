@@ -18,7 +18,8 @@ import { toPublishedJsonSchema, toRuntimeJsonSchema, resolveSchemaPointer } from
 import { issuesFromZod, renderToolInputIssue } from "../shared/agentLane/toolInputIssues";
 import { storyboardPlanSchema } from "../shared/storyboard/storyboardPlanSchema";
 import { SAVED_STORYBOARD_ROWS, summarizeDraftedShotsForModel } from "../shared/agentLane/draftCanvasLanding";
-import { patchStoryboardSubject, storyboardSubjectFromCandidate } from "../shared/storyboard/storyboardSubjectAdapter";
+import { effectiveShotAspect } from "../shared/storyboard/storyboardShotScope";
+import { patchStoryboardSubject, storyboardPatchBasis, storyboardSubjectFromCandidate } from "../shared/storyboard/storyboardSubjectAdapter";
 import { laneInputMessage } from "../shared/agentLane/laneInputMessage";
 import type { LaneComposerContext } from "../shared/agentLane/laneDesktopContracts";
 import type { AgentModelEntry } from "../shared/agentCapabilities/availableModels";
@@ -376,6 +377,48 @@ describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜�
       ok: true,
       result: { operation: { candidate: { providerId: "apimart", modelId: "doubao-seedance-2.5", modeId: "omni" } } },
     });
+  });
+
+  it("P47: changing duration to 15s preserves the shot's 9:16 override", async () => {
+    const shotId = "shot-1";
+    const plan = storyboardPlanSchema.parse({
+      title: "横版短片", aspectRatio: "16:9", anchors: [],
+      shots: [{
+        shotId, index: 1, prompt: "海浪拍岸", shotKind: "video",
+        durationSec: 5, anchorIds: [],
+        modelKey: "doubao-seedance-2.5",
+        modelVendor: "apimart", modeId: "t2v",
+        params: { aspectRatio: "9:16" },
+      }],
+    });
+    expect(effectiveShotAspect(plan, plan.shots[0])).toBe("9:16");
+
+    await patchStoryboardAuthoring(
+      { sourceDocumentId: "doc-1" },
+      { shotId, patch: { parameters: { duration: 15 } } },
+      "project-1", "design-1", () => [], undefined,
+      async (_op, payload) => {
+        const request = payload as {
+          inspectShots?: string[];
+          patch: Record<string, unknown>;
+        };
+        if (request.inspectShots) {
+          return {
+            status: "inspected",
+            updatedAt: 1,
+            rows: [storyboardPatchBasis(plan, shotId)],
+          };
+        }
+        const updated = patchStoryboardSubject(plan, shotId, request.patch);
+        if (!("durationSec" in updated)) throw new Error("Expected a shot");
+        plan.shots[0] = updated;
+        return { status: "saved", shotId };
+      },
+      { registry, videoModelCandidates },
+    );
+
+    expect(plan.shots[0].durationSec).toBe(15);
+    expect(effectiveShotAspect(plan, plan.shots[0])).toBe("9:16");
   });
 
   it("文稿分镜批量改镜（patchStoryboardAuthoring）通过单次批量 IPC 原子提交，后镜缺失时零半截落盘并一次报全", async () => {

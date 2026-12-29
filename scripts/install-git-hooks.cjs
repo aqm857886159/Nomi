@@ -21,7 +21,7 @@ const REPO_ROOT = path.resolve(__dirname, '..')
 
 // 装的 hook 只有名字：钩子文件只分发到 scripts/git-hook.mjs，具体跑哪些脚本由 scripts/git-hooks.json（随分支走的唯一一份）决定。
 // 钩子文件住在 .git 里、只在这里生成一次，所以里面不能出现任何脚本名——否则改名 / 删脚本后旧钩子会静默放行（2026-10-09 实据）。
-//   · commit-msg = 提交信息进度校验 + 方向检查 trailer；pre-commit = 敏感数据扫描；pre-push = 本机 Contracts 门岗 + PR 正文门岗。
+//   · pre-commit = 敏感数据 + 证据二进制 + 测试抄文案；pre-push = 本机 Contracts 门岗 + PR 正文门岗。
 //     放在 pre-push 的理由见 package.json 的 gates:contracts 与推送前入口脚本的头注释。
 const DISPATCHER = 'scripts/git-hook.mjs'
 /** 必须装的钩子：分发表缺任何一个、或分发器不在，安装器直接失败（空表不能悄悄装出一个没有 pre-push 的仓库）。 */

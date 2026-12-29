@@ -1,7 +1,7 @@
 import React from 'react'
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { DesktopAppInfo } from '../../desktop/bridge'
-import { UPDATER_INITIAL_STATE, type UpdaterState } from '../../../electron/shared/updateReminder'
+import { UPDATER_INITIAL_STATE, type UpdateReminderMemory, type UpdaterState } from '../../../electron/shared/updateReminder'
 import { closeUpdateDialog, openUpdateDialog, requestInstall, retainUpdateSync, useUpdateStore } from './updateStore'
 
 // 更新提醒对外的唯一状态 hook：顶栏胶囊 / 弹窗 / 横幅 / 版本亮点 / 设置→关于都读它。
@@ -28,6 +28,11 @@ export type Updater = UpdaterState & {
   openDownload: () => void
   /** 失败后的「重试」：重做失败的那一步（下载失败直接重下，不用先重新检查），一次点击生效。 */
   retry: () => void
+  earlyAccess: boolean
+  /** 抢先体验装上这一版之前用的是哪一版；null = 没有可退的。 */
+  rollbackVersion: string | null
+  setEarlyAccess: (enabled: boolean) => void
+  openRollback: () => void
 }
 
 export function useUpdater(): Updater {
@@ -37,6 +42,8 @@ export function useUpdater(): Updater {
   const updater = useUpdateStore((state) => state.updater)
   const dialogOpen = useUpdateStore((state) => state.dialogOpen)
   const installBlocked = useUpdateStore((state) => state.installBlocked)
+  const earlyAccess = useUpdateStore((state) => state.memory.earlyAccess)
+  const rollbackVersion = useUpdateStore((state) => state.memory.rollbackVersion)
   const [appInfo, setAppInfo] = React.useState<DesktopAppInfo | null>(null)
 
   React.useEffect(() => retainUpdateSync(update), [update])
@@ -73,6 +80,17 @@ export function useUpdater(): Updater {
     else if (stage === 'install') install()
     else check()
   }, [check, download, install])
+  const setEarlyAccess = React.useCallback((enabled: boolean) => {
+    void update?.setEarlyAccess(enabled).then((memory) => {
+      adoptMemory(memory)
+      // 打开就是想先拿到新版：当场去看一眼。正在下载或已经有新版时不打断。
+      const { phase, errorStage } = useUpdateStore.getState().updater
+      if (enabled && (phase === 'idle' || phase === 'up-to-date' || (phase === 'error' && errorStage === 'check'))) check()
+    }).catch(() => undefined)
+  }, [update, check])
+  const openRollback = React.useCallback(() => {
+    void update?.openRollback().then(adoptMemory).catch(() => undefined)
+  }, [update])
 
   // 未签名 mac 无法就地装；appInfo 未到位时按桌面默认（true），到位后以主进程口径为准。
   return {
@@ -90,5 +108,13 @@ export function useUpdater(): Updater {
     install,
     openDownload,
     retry,
+    earlyAccess,
+    rollbackVersion,
+    setEarlyAccess,
+    openRollback,
   }
+}
+
+function adoptMemory(memory: UpdateReminderMemory | null): void {
+  if (memory) useUpdateStore.setState({ memory })
 }

@@ -208,6 +208,7 @@ function V4FlowRowImpl({
       identity={assistantFaultProblem(item.fault)}
       action={item.action}
       onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
+      onNewThread={item.fault?.kind === 'context-overflow' && handlers?.onNewThread ? () => handlers.onNewThread?.(at) : undefined}
       onFeedback={handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.turnId) : undefined}
     />
   )

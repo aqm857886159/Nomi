@@ -1,12 +1,15 @@
 // 一次任务凭什么能发：批的是哪一份，发的就得是哪一份。
 // 核的地方是 `runTask` 的门口（进门先核，一个字节都没出去）和付费闸（同一张准入只放行一次）。
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildWorld } from "../../tests/world";
 import { readCatalog } from "../catalog/catalogStore";
 
 vi.mock("electron", () => ({ app: { getPath: () => "/nonexistent-nomi-test", getAppPath: () => process.cwd(), isPackaged: false }, safeStorage: { isEncryptionAvailable: () => false }, webContents: { getAllWebContents: () => [] }, BrowserWindow: { getAllWindows: () => [] }, ipcMain: { on: () => undefined, handle: () => undefined } }));
 
 import { runTask } from "../runtime";
+import { NOTHING_PAUSED } from "../shared/contracts/pausedFeatures";
+import { explainedRefusalOf } from "../shared/generationDefiniteSendRefusal";
+import { adoptPausedList } from "../update/pausedFeatures";
 import { admitApprovedRequest, approvedRequestDigest, assertApprovedPayload, LOCAL_ONLY_ADMISSION, stoppableAdmission, type TaskCharge } from "./runApprovedAdmission";
 
 const world = buildWorld({ projects: [] });
@@ -51,6 +54,25 @@ describe("一张准入放行一次", () => {
     const admission = admitApprovedRequest("digest", (charge) => charge.modelKey === "mini");
     await expect(admission.spendGate(chargeOf("apimart", "fast"))).rejects.toThrow("Task does not match approved Run");
     await expect(admission.spendGate(chargeOf("apimart", "mini"))).resolves.toBeUndefined();
+  });
+});
+
+describe("名单停住的模型", () => {
+  const pause = (...pausedModels: Array<{ vendor: string; model: string }>) => adoptPausedList({ ...NOTHING_PAUSED, pausedModels }, Date.now());
+  afterEach(() => { pause(); });
+
+  it("他已经点过头、还没发出去就停了：门上拒，说得出是停用；放开以后同一次点头照样能发", async () => {
+    const admission = admitApprovedRequest("digest");
+    pause({ vendor: "apimart", model: paid.modelKey });
+    const refused = await admission.spendGate(chargeOf("apimart", paid.modelKey)).then(() => undefined, (error: unknown) => error);
+    expect(explainedRefusalOf(refused)?.refusalCode).toBe("model-paused");
+    pause();
+    await expect(admission.spendGate(chargeOf("apimart", paid.modelKey))).resolves.toBeUndefined();
+  });
+
+  it("只停那一家的那一个：别家同名的照常放行", async () => {
+    pause({ vendor: "relay", model: paid.modelKey });
+    await expect(admitApprovedRequest("digest").spendGate(chargeOf("apimart", paid.modelKey))).resolves.toBeUndefined();
   });
 });
 

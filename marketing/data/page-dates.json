@@ -1,7 +1,7 @@
 {
   "/": {
-    "hash": "8875197ebe17af4a",
-    "date": "2026-12-27"
+    "hash": "05dd0e0d767067c9",
+    "date": "2026-12-29"
   },
   "/alternatives/libtv": {
     "hash": "144a278a6a98e374",
@@ -12,32 +12,44 @@
     "date": "2026-12-27"
   },
   "/docs": {
-    "hash": "f8d627d87d2d34fb",
-    "date": "2026-12-27"
+    "hash": "a26e552f90e63f75",
+    "date": "2026-12-29"
+  },
+  "/docs/guides/consistent-product-character": {
+    "hash": "5883f05f4cf1be7d",
+    "date": "2026-12-29"
+  },
+  "/docs/guides/redo-one-shot": {
+    "hash": "20074e9bb5a31672",
+    "date": "2026-12-29"
+  },
+  "/docs/guides/send-to-jianying": {
+    "hash": "5890aef77cbafd09",
+    "date": "2026-12-29"
   },
   "/docs/mcp/before-you-connect": {
-    "hash": "a8892162bfcc490b",
+    "hash": "3f81650114f5b796",
     "date": "2026-12-27"
   },
   "/docs/mcp/connect-clients": {
-    "hash": "503fc48956fe4210",
+    "hash": "4972e5a47a05c4ec",
     "date": "2026-12-27"
   },
   "/docs/mcp/verify-and-troubleshoot": {
-    "hash": "7dbe180470d2c81d",
+    "hash": "98334caa40c8de39",
     "date": "2026-12-27"
   },
   "/docs/start/first-project": {
-    "hash": "931a85be96decd73",
-    "date": "2026-12-27"
+    "hash": "35cc427510b8ac8f",
+    "date": "2026-12-29"
   },
   "/docs/start/what-is-nomi": {
-    "hash": "46836a1baac6bdd5",
+    "hash": "8508681bd8d73d2a",
     "date": "2026-12-27"
   },
   "/en/": {
-    "hash": "92d8193afa82e7f2",
-    "date": "2026-12-27"
+    "hash": "67a921a58f3750c1",
+    "date": "2026-12-29"
   },
   "/en/alternatives/libtv": {
     "hash": "f27595f2b02ee81b",
@@ -48,27 +60,39 @@
     "date": "2026-12-27"
   },
   "/en/docs": {
-    "hash": "3357c55069eb7a18",
-    "date": "2026-12-27"
+    "hash": "fe01a6e17f79b26f",
+    "date": "2026-12-29"
+  },
+  "/en/docs/guides/consistent-product-character": {
+    "hash": "a184ac37f1753b10",
+    "date": "2026-12-29"
+  },
+  "/en/docs/guides/redo-one-shot": {
+    "hash": "52d038ec902886ba",
+    "date": "2026-12-29"
+  },
+  "/en/docs/guides/send-to-jianying": {
+    "hash": "c8a4c735a6d0d621",
+    "date": "2026-12-29"
   },
   "/en/docs/mcp/before-you-connect": {
-    "hash": "edf449914a21a30c",
+    "hash": "c04e2795c35f2c87",
     "date": "2026-12-27"
   },
   "/en/docs/mcp/connect-clients": {
-    "hash": "8de92f5959a62217",
+    "hash": "8692b695d51d808b",
     "date": "2026-12-27"
   },
   "/en/docs/mcp/verify-and-troubleshoot": {
-    "hash": "e6227559cc72ae39",
+    "hash": "8d77081476448222",
     "date": "2026-12-27"
   },
   "/en/docs/start/first-project": {
-    "hash": "e0de0dc22ec64765",
-    "date": "2026-12-27"
+    "hash": "8e7396d74f04a345",
+    "date": "2026-12-29"
   },
   "/en/docs/start/what-is-nomi": {
-    "hash": "bf80a49916c2b083",
+    "hash": "16b461d092b67e8b",
     "date": "2026-12-27"
   },
   "/en/faq": {
@@ -76,8 +100,8 @@
     "date": "2026-12-27"
   },
   "/en/features": {
-    "hash": "1d1ec4cde8c35361",
-    "date": "2026-12-27"
+    "hash": "23c478bfebeb8176",
+    "date": "2026-12-29"
   },
   "/en/models": {
     "hash": "cf5a70ec8658dda8",
@@ -344,8 +368,8 @@
     "date": "2026-12-27"
   },
   "/en/quickstart": {
-    "hash": "5c596b924858bc92",
-    "date": "2026-12-27"
+    "hash": "364252934bc5c343",
+    "date": "2026-12-29"
   },
   "/en/skills": {
     "hash": "5ba214461c4773a1",
@@ -356,11 +380,11 @@
     "date": "2026-12-28"
   },
   "/en/skills/camera-previs-guide": {
-    "hash": "bdaeecc9ea9caf38",
+    "hash": "84f58a2f7e364845",
     "date": "2026-12-27"
   },
   "/en/skills/creation-edit": {
-    "hash": "fe66324294153197",
+    "hash": "07fba0c2044ade5a",
     "date": "2026-12-28"
   },
   "/en/skills/director-3dbox": {
@@ -368,176 +392,176 @@
     "date": "2026-12-28"
   },
   "/en/skills/director-action": {
-    "hash": "017e1a60dc993122",
+    "hash": "6954ad215aa81e6f",
     "date": "2026-12-27"
   },
   "/en/skills/director-art-design": {
-    "hash": "df7aba13ec99918c",
+    "hash": "4266ab532fe81d8a",
     "date": "2026-12-28"
   },
   "/en/skills/director-beat-edit-kit": {
-    "hash": "90532eb102042387",
+    "hash": "32e00a092111eb21",
     "date": "2026-12-27"
   },
   "/en/skills/director-cinematography": {
-    "hash": "a2dd0c1c34ee0e83",
+    "hash": "9bd84724359940e1",
     "date": "2026-12-28"
   },
   "/en/skills/director-consistency": {
-    "hash": "bfbd5f4d5c137406",
+    "hash": "ef88e789ddbbda37",
     "date": "2026-12-28"
   },
   "/en/skills/director-guzhuang": {
-    "hash": "ff7967cb7ed4d445",
+    "hash": "2725dbed65414543",
     "date": "2026-12-27"
   },
   "/en/skills/director-keyframe-review": {
-    "hash": "ff1103be1e2f8245",
+    "hash": "f9e3a49d10864210",
     "date": "2026-12-28"
   },
   "/en/skills/director-performance": {
-    "hash": "974ba0a2e4296086",
+    "hash": "81eb1462115f03e3",
     "date": "2026-12-27"
   },
   "/en/skills/director-shot-translation": {
-    "hash": "d45156a22dc3127e",
+    "hash": "e8a334cc806f87b1",
     "date": "2026-12-28"
   },
   "/en/skills/director-sound": {
-    "hash": "655b704567339a29",
+    "hash": "c199659499bea8e9",
     "date": "2026-12-28"
   },
   "/en/skills/director-staging": {
-    "hash": "ac9411fc34759202",
+    "hash": "55673c42db138f20",
     "date": "2026-12-27"
   },
   "/en/skills/director-style-otomo-wright": {
-    "hash": "3735f4b99944425a",
+    "hash": "8cba2397f0c85847",
     "date": "2026-12-28"
   },
   "/en/skills/director-transitions": {
-    "hash": "618518b5f2da3edb",
+    "hash": "1f14e5aba781cc05",
     "date": "2026-12-27"
   },
   "/en/skills/drama-short": {
-    "hash": "1532d20c272fcc66",
+    "hash": "bcaa390ec1161696",
     "date": "2026-12-28"
   },
   "/en/skills/flux-3-video-guide": {
-    "hash": "29b46eb9faa5ee9a",
+    "hash": "bc311f00ed5659af",
     "date": "2026-12-28"
   },
   "/en/skills/h3-acting-facs": {
-    "hash": "f773428e47554fd7",
+    "hash": "5398ff8ae51f41cc",
     "date": "2026-12-27"
   },
   "/en/skills/h3-storyboard-guide": {
-    "hash": "c4ff23028ea16aa3",
+    "hash": "0fffd5142e534eae",
     "date": "2026-12-27"
   },
   "/en/skills/kling-official-guide": {
-    "hash": "d5f35d105a4e023d",
+    "hash": "a01ed882c3bee273",
     "date": "2026-12-28"
   },
   "/en/skills/manju-laoli-suite": {
-    "hash": "164f482924cd9d97",
+    "hash": "d087bb9795ed6c94",
     "date": "2026-12-28"
   },
   "/en/skills/minimax-media-official-guide": {
-    "hash": "cbbcc691ca2b9d11",
+    "hash": "bd4fcad2bca9bdb0",
     "date": "2026-12-28"
   },
   "/en/skills/open-film-skills": {
-    "hash": "843a15f43c91deab",
+    "hash": "abf961f9244439a7",
     "date": "2026-12-27"
   },
   "/en/skills/pixverse-official-guide": {
-    "hash": "1d229c2134c9645b",
+    "hash": "27a3308c249d1dd2",
     "date": "2026-12-28"
   },
   "/en/skills/seedance-2-prompt-guide": {
-    "hash": "0e6ef4cab63bf388",
+    "hash": "17be5f4b39b57200",
     "date": "2026-12-28"
   },
   "/en/skills/short-drama-compliance-hooks": {
-    "hash": "7bf05c1bf0e564dd",
+    "hash": "d4da9b9b5e91a2d2",
     "date": "2026-12-28"
   },
   "/en/skills/skill-author": {
-    "hash": "975bc8ab11200c38",
+    "hash": "9362daa6e5d61efa",
     "date": "2026-12-28"
   },
   "/en/skills/veo-prompt-guide": {
-    "hash": "71b4bd274b626def",
+    "hash": "d35b7077a0b05447",
     "date": "2026-12-28"
   },
   "/en/skills/wan-official-guide": {
-    "hash": "f54c307b61a00d80",
+    "hash": "941133c0edbe267e",
     "date": "2026-12-28"
   },
   "/en/skills/workbench-creation": {
-    "hash": "51136d7173d61462",
+    "hash": "008e23313dbca9c7",
     "date": "2026-12-28"
   },
   "/en/skills/workbench-fixation-planner": {
-    "hash": "059ade3b1747dbb6",
+    "hash": "f8beb21911910bee",
     "date": "2026-12-28"
   },
   "/en/skills/workbench-generation": {
-    "hash": "8552688cb1579b4f",
+    "hash": "7fda88b95746ed97",
     "date": "2026-12-28"
   },
   "/en/skills/workbench-storyboard-planner": {
-    "hash": "a6c7d7c5ed722c8a",
+    "hash": "90ef855c85bbc42a",
     "date": "2026-12-28"
   },
   "/en/skills/writer-adaptation": {
-    "hash": "bcb4b6b572808c35",
+    "hash": "883d716fcc2ca022",
     "date": "2026-12-28"
   },
   "/en/skills/writer-behavior-psychology": {
-    "hash": "0a0f0957935d6be0",
+    "hash": "85d25a48eb020c20",
     "date": "2026-12-27"
   },
   "/en/skills/writer-dialogue": {
-    "hash": "723cc92aaa8c65ce",
+    "hash": "8fd856d5bda92bf8",
     "date": "2026-12-28"
   },
   "/en/skills/writer-improv": {
-    "hash": "b29d5f4f51756581",
+    "hash": "77f6b286230feb26",
     "date": "2026-12-28"
   },
   "/en/skills/writer-incubation": {
-    "hash": "908da576b3a07088",
+    "hash": "6a82e107a28de7f4",
     "date": "2026-12-27"
   },
   "/en/skills/writer-novel-digester": {
-    "hash": "097baea0bf6de838",
+    "hash": "85dff043a7ef653e",
     "date": "2026-12-27"
   },
   "/en/skills/writer-review": {
-    "hash": "e15385819baeff60",
+    "hash": "e28eafa151b529aa",
     "date": "2026-12-28"
   },
   "/en/skills/writer-screenwriter": {
-    "hash": "7a79174084e76cd0",
+    "hash": "8a1e694b2e82c170",
     "date": "2026-12-28"
   },
   "/en/skills/writer-songfangjin": {
-    "hash": "499106c34b7aa849",
+    "hash": "6e47f1e20396be0a",
     "date": "2026-12-28"
   },
   "/en/skills/writer-structure": {
-    "hash": "bd79871f7cf8c6eb",
+    "hash": "0e93884e8fb31389",
     "date": "2026-12-28"
   },
   "/en/skills/writer-style-schrader": {
-    "hash": "9d148693bfb77827",
+    "hash": "491545e1657dd63d",
     "date": "2026-12-28"
   },
   "/en/tools/ai-video-cost-calculator": {
-    "hash": "43776b0a3df99d78",
-    "date": "2026-12-27"
+    "hash": "95296fc1c04ac22a",
+    "date": "2026-12-29"
   },
   "/en/watch/ai-unboxing": {
     "hash": "304b80c41d2eb920",
@@ -556,15 +580,15 @@
     "date": "2026-12-27"
   },
   "/features": {
-    "hash": "213d9f0e62637fc6",
-    "date": "2026-12-27"
+    "hash": "f441fb506d7d5d8b",
+    "date": "2026-12-29"
   },
   "/ja/": {
     "hash": "7a3fac30dc78c736",
     "date": "2026-12-27"
   },
   "/ja/docs": {
-    "hash": "319aa15488e366bb",
+    "hash": "e41131ffad02a10d",
     "date": "2026-12-27"
   },
   "/ja/faq": {
@@ -852,8 +876,8 @@
     "date": "2026-12-27"
   },
   "/quickstart": {
-    "hash": "c8d914bb98611d19",
-    "date": "2026-12-27"
+    "hash": "d28a3f8705eaec21",
+    "date": "2026-12-29"
   },
   "/skills": {
     "hash": "f9b1826fb7fc476d",
@@ -864,11 +888,11 @@
     "date": "2026-12-28"
   },
   "/skills/camera-previs-guide": {
-    "hash": "3ab43cd87fa663ec",
+    "hash": "6606f7fb8954c32a",
     "date": "2026-12-27"
   },
   "/skills/creation-edit": {
-    "hash": "c059043948b995c4",
+    "hash": "3090c8ba5db9b277",
     "date": "2026-12-28"
   },
   "/skills/director-3dbox": {
@@ -876,176 +900,176 @@
     "date": "2026-12-28"
   },
   "/skills/director-action": {
-    "hash": "72a0d6ea75faf877",
+    "hash": "949b07b7a8705af4",
     "date": "2026-12-27"
   },
   "/skills/director-art-design": {
-    "hash": "73e8fe0d78328f30",
+    "hash": "290c27ac92699c3b",
     "date": "2026-12-28"
   },
   "/skills/director-beat-edit-kit": {
-    "hash": "fbff824d5a01f7db",
+    "hash": "270cb243167338ec",
     "date": "2026-12-27"
   },
   "/skills/director-cinematography": {
-    "hash": "e6fac0e19adea445",
+    "hash": "bc11fcc692e909ee",
     "date": "2026-12-28"
   },
   "/skills/director-consistency": {
-    "hash": "6d17c605ad392003",
+    "hash": "46363f4cbc71ce93",
     "date": "2026-12-28"
   },
   "/skills/director-guzhuang": {
-    "hash": "8be2b8ecf47973ca",
+    "hash": "c1c3e2d6ec01d2db",
     "date": "2026-12-27"
   },
   "/skills/director-keyframe-review": {
-    "hash": "a5940c570dfce1aa",
+    "hash": "231f2f99356e76fd",
     "date": "2026-12-28"
   },
   "/skills/director-performance": {
-    "hash": "044000643756fb6a",
+    "hash": "c8d36c6cebd14ab8",
     "date": "2026-12-27"
   },
   "/skills/director-shot-translation": {
-    "hash": "faae3b4f233b8159",
+    "hash": "ed6a311902412eff",
     "date": "2026-12-28"
   },
   "/skills/director-sound": {
-    "hash": "7d6e82b76f081a27",
+    "hash": "2b6d84d64ec28419",
     "date": "2026-12-28"
   },
   "/skills/director-staging": {
-    "hash": "d8a9b0123c21d316",
+    "hash": "2dc3d6c23a97b770",
     "date": "2026-12-27"
   },
   "/skills/director-style-otomo-wright": {
-    "hash": "daced54d6385dffe",
+    "hash": "476a8d19009a2392",
     "date": "2026-12-28"
   },
   "/skills/director-transitions": {
-    "hash": "c0b656b29863a14e",
+    "hash": "d8119d09431cad2a",
     "date": "2026-12-27"
   },
   "/skills/drama-short": {
-    "hash": "95aaccffca0170bb",
+    "hash": "8f29cd46b6649659",
     "date": "2026-12-28"
   },
   "/skills/flux-3-video-guide": {
-    "hash": "2df83ea0df07baf8",
+    "hash": "5a9d715ff7aef114",
     "date": "2026-12-28"
   },
   "/skills/h3-acting-facs": {
-    "hash": "1458eaedfe16ddc4",
+    "hash": "a87a03ff0e6a98f9",
     "date": "2026-12-27"
   },
   "/skills/h3-storyboard-guide": {
-    "hash": "a2a6790ff9094dc7",
+    "hash": "33b46c3d697e2f4c",
     "date": "2026-12-27"
   },
   "/skills/kling-official-guide": {
-    "hash": "5d8d8964d652c619",
+    "hash": "07de97a232ac42da",
     "date": "2026-12-28"
   },
   "/skills/manju-laoli-suite": {
-    "hash": "3928b3efaddffc0f",
+    "hash": "ad2eb51738839b91",
     "date": "2026-12-28"
   },
   "/skills/minimax-media-official-guide": {
-    "hash": "a8387312739aa04e",
+    "hash": "d64ae3e3ec35bcc4",
     "date": "2026-12-28"
   },
   "/skills/open-film-skills": {
-    "hash": "9724c4d385474904",
+    "hash": "92945ad5aa754898",
     "date": "2026-12-27"
   },
   "/skills/pixverse-official-guide": {
-    "hash": "3584b057a0a6e469",
+    "hash": "e711a2038074023a",
     "date": "2026-12-28"
   },
   "/skills/seedance-2-prompt-guide": {
-    "hash": "d6d215231b29c82e",
+    "hash": "74a78fd4850e6583",
     "date": "2026-12-28"
   },
   "/skills/short-drama-compliance-hooks": {
-    "hash": "e43b4a5b51903d45",
+    "hash": "6e139c413b6d3705",
     "date": "2026-12-28"
   },
   "/skills/skill-author": {
-    "hash": "6774ceb352156a8d",
+    "hash": "3c0aa0734f276f7c",
     "date": "2026-12-28"
   },
   "/skills/veo-prompt-guide": {
-    "hash": "58a7f0130b1947ef",
+    "hash": "d3bf9f0a2281643b",
     "date": "2026-12-28"
   },
   "/skills/wan-official-guide": {
-    "hash": "cf0eb1ac70df2cf0",
+    "hash": "c6c9a4030272504f",
     "date": "2026-12-28"
   },
   "/skills/workbench-creation": {
-    "hash": "bac0970fad94609b",
+    "hash": "64b59d5781b42697",
     "date": "2026-12-28"
   },
   "/skills/workbench-fixation-planner": {
-    "hash": "cb1ee2b6efad2c34",
+    "hash": "07d4df45ff008a3b",
     "date": "2026-12-28"
   },
   "/skills/workbench-generation": {
-    "hash": "05e529d319b1b34b",
+    "hash": "62db0b291ac9c01e",
     "date": "2026-12-28"
   },
   "/skills/workbench-storyboard-planner": {
-    "hash": "11ad1aa2e9c95eaa",
+    "hash": "633e114cf5a5a13b",
     "date": "2026-12-28"
   },
   "/skills/writer-adaptation": {
-    "hash": "7f70f257ad9e0f2e",
+    "hash": "acf4eac0672d01a3",
     "date": "2026-12-28"
   },
   "/skills/writer-behavior-psychology": {
-    "hash": "d9fa611698a5a70f",
+    "hash": "1c6fd55330cb878f",
     "date": "2026-12-27"
   },
   "/skills/writer-dialogue": {
-    "hash": "f34ff1ff8089f73d",
+    "hash": "1dd5704443f9764d",
     "date": "2026-12-28"
   },
   "/skills/writer-improv": {
-    "hash": "d12999210eeaf456",
+    "hash": "da56768b89b6d496",
     "date": "2026-12-28"
   },
   "/skills/writer-incubation": {
-    "hash": "571a82f89cd0baee",
+    "hash": "0e120545cec72a59",
     "date": "2026-12-27"
   },
   "/skills/writer-novel-digester": {
-    "hash": "7c557d1732e59888",
+    "hash": "84c6f7af075deaba",
     "date": "2026-12-27"
   },
   "/skills/writer-review": {
-    "hash": "4ad02f2c896f2c37",
+    "hash": "f5c8dbdc64d31f08",
     "date": "2026-12-28"
   },
   "/skills/writer-screenwriter": {
-    "hash": "96364ac13d6ea602",
+    "hash": "3481764b0a38cbf5",
     "date": "2026-12-28"
   },
   "/skills/writer-songfangjin": {
-    "hash": "d2202588ef88b323",
+    "hash": "712fca9616ce9053",
     "date": "2026-12-28"
   },
   "/skills/writer-structure": {
-    "hash": "fc7a4b2775ac9df2",
+    "hash": "f287aa343bd28798",
     "date": "2026-12-28"
   },
   "/skills/writer-style-schrader": {
-    "hash": "563477a1c61ca336",
+    "hash": "0eee8a7149f04b3f",
     "date": "2026-12-28"
   },
   "/tools/ai-video-cost-calculator": {
-    "hash": "5d11b4cdfc1d2559",
-    "date": "2026-12-27"
+    "hash": "3dcbdc73d40ccff4",
+    "date": "2026-12-29"
   },
   "/watch/ai-unboxing": {
     "hash": "5e649991b57e570c",

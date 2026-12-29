@@ -33,6 +33,8 @@ export const GENERATION_PROBLEM_NEXT_LIST = [
   "pick_from_list_models",
   /** 点名的模型属于用户整家删掉的内置连接：告诉用户，重新存这家的密钥就回来（2026-11-16）。 */
   "save_provider_key_again",
+  /** 点名的模型被停用名单停住：告诉用户，让他挑一个，不替他换。 */
+  "offer_other_model",
   "set_default_model", // 旧转录仍可读；新拒收一律指向目录点名。
   "use_allowed_value",
   "drop_field",
@@ -97,6 +99,7 @@ type DurationFacts = Pick<Facts, "field" | "allowed" | "min" | "max"> & Pick<Gen
  */
 export type GenerationProblemInput =
   | ({ code: "unknown_model" } & Pick<Facts, "field" | "nearest"> & Pick<GenerationProblemModelFacts, "model" | "deletedProvider">)
+  | ({ code: "model_paused" } & Required<Pick<GenerationProblemModelFacts, "model">>)
   | ({ code: "no_default_model" } & Required<Pick<Facts, "media">> & Pick<Facts, "field">)
   | ({ code: "mode_not_in_model" } & Pick<Facts, "field" | "allowed"> & Pick<GenerationProblemModelFacts, "model" | "value">)
   | ({ code: "ratio_not_in_mode" } & Pick<Facts, "field" | "allowed"> & Pick<GenerationProblemModelFacts, "model" | "value">)
@@ -109,6 +112,7 @@ export type GenerationProblemInput =
 /** 码表由类型核对，读回直接查动作表，渲染层无需加载遥测模块。 */
 const nextByCode: Record<GenerationProblemCode, (input: Facts & GenerationProblemModelFacts) => GenerationProblemNext> = {
   unknown_model: input => input.deletedProvider ? "save_provider_key_again" : input.nearest ? "use_nearest_model" : "pick_from_list_models",
+  model_paused: () => "offer_other_model",
   no_default_model: () => "pick_from_list_models",
   mode_not_in_model: input => input.allowed?.length ? "use_allowed_value" : "pick_from_list_models",
   ratio_not_in_mode: input => input.allowed?.length ? "use_allowed_value" : "drop_field",
@@ -159,6 +163,8 @@ export function generationProblemModelText(input: GenerationProblemInput, transp
       return `${input.model ? `Model ${input.model}` : "The named model"} is not in the model catalog`
         + (input.nearest ? `; the closest one is ${input.nearest}.` : ".")
         + ` Name a model exactly as ${modelsTool} gives it, or ask the user which model they mean. A default model is not the problem here.`;
+    case "model_paused":
+      return `Nomi has paused ${input.model} for now because it is failing, and it comes back by itself once fixed. Nothing was sent.`;
     case "no_default_model": {
       const kind = input.media === "video" ? "video" : "image";
       return `No ${kind} model was named and the user has no default ${kind} model. `
@@ -230,6 +236,7 @@ export const GENERATION_PROBLEM_NEXT_ACTION_EN: Readonly<Record<Exclude<Generati
   use_nearest_model: "Call the same tool again with the closest model named above, if it is what the user meant; otherwise ask the user.",
   pick_from_list_models: PICK_MODEL_ACTION_EN,
   save_provider_key_again: "Tell the user they deleted this provider and that saving its key again brings it back; do not switch to another provider's model without asking them.",
+  offer_other_model: "Tell the user this model is paused for now and offer other available models that can do the same. Switch only to the one they choose, then call the same tool again.",
   set_default_model: PICK_MODEL_ACTION_EN,
   use_allowed_value: "Use one of the allowed values listed above and call the same tool again.",
   drop_field: "Leave that field out and call the same tool again.",

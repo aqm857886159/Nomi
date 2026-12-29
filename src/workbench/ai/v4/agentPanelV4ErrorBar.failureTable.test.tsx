@@ -13,6 +13,7 @@ import { laneToolFailureDetail, laneToolFailureSummary } from '../lane/laneToolF
 import { describeSurfaceFailure } from '../../observability/classifyError'
 import { generationFailureActions } from '../../observability/generationFailureActions'
 import { FIVE_FAILURE_CASES, fiveFailureRaws, type FiveFailureCase } from '../../observability/testSupport/fiveFailures'
+import { V4FlowRow } from './AgentPanelV4Panel'
 import { V4ErrorBar, V4ToolFailureRow } from './AgentPanelV4Receipt'
 
 let raws: Record<FiveFailureCase, string>
@@ -229,5 +230,29 @@ describe('Agent 错误条 · 模型超时用投影事实的码，不拿报文重
     expect(bar.textContent).not.toContain(networkHint)
     await act(async () => buttons.find((button) => button.textContent?.trim() === label.feedback())!.click())
     expect(onFeedback).toHaveBeenCalledWith(identity, sentence)
+  })
+})
+
+describe.each(['zh-CN', 'en'] as const)('对话太长、模型装不下（%s）', (locale) => {
+  const row = async (fault: React.ComponentProps<typeof V4FlowRow>['item'], handlers: React.ComponentProps<typeof V4FlowRow>['handlers']) => {
+    await act(async () => root.render(<MantineProvider env="test"><V4FlowRow item={fault} index={4} darkMode={false} handlers={handlers} /></MantineProvider>))
+    const bar = host.querySelector<HTMLElement>('[data-v4-block="errorbar"]')!
+    return { bar, buttons: Array.from(bar.querySelectorAll<HTMLButtonElement>('button')) }
+  }
+
+  it('说清先开新对话、这段还在，主钮就是「新对话」；别的错误没有这颗钮', async () => {
+    await i18n.changeLanguage(locale)
+    const onNewThread = vi.fn()
+    const onErrorAction = vi.fn()
+    const said = tx('agentResident.faultContextOverflow')
+    const { bar, buttons } = await row({ kind: 'error', reason: said, raw: 'Your input exceeds the context window of this model', fault: { kind: 'context-overflow' } }, { onNewThread, onErrorAction })
+    expect(bar.textContent).toContain(said)
+    expect(buttons[0].textContent?.trim()).toBe(tx('agentResident.newThread'))
+    await act(async () => buttons[0].click())
+    expect(onNewThread).toHaveBeenCalledExactlyOnceWith(4)
+    expect(onErrorAction).not.toHaveBeenCalled()
+
+    const other = await row({ kind: 'error', reason: tx('agentResident.faultStreamCut'), raw: 'terminated', fault: { kind: 'stream-cut' } }, { onNewThread, onErrorAction })
+    expect(other.bar.textContent).not.toContain(tx('agentResident.newThread'))
   })
 })

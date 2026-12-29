@@ -6,19 +6,21 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { createHttpFixture, type FixtureReply } from '../../tests/agent-runtime/httpFixture.mjs'
 import { laneErrorCodeOf } from '../shared/agentLane/laneErrorCodes'
+import { NOTHING_PAUSED } from '../shared/contracts/pausedFeatures'
+import { adoptPausedList } from '../update/pausedFeatures'
 import { openLane } from './laneHost.mts'
 
 /** 大约 12500 token 一句：两句就超过 pi 整理时原样留着的那一段。 */
 const LONG = 'long '.repeat(10_000)
 const isSummary = (raw: string) => raw.includes('context summarization assistant')
 
-async function longTalk(summary: () => FixtureReply) {
+async function longTalk(summary: () => FixtureReply, answer?: () => FixtureReply | undefined) {
   const projectDir = makeTempDir('nomi-tidy-')
   const requests: string[] = []
   const http = await createHttpFixture(({ raw }) => {
     requests.push(raw)
     if (isSummary(raw)) return summary()
-    return { type: 'text', text: requests.length <= 3 ? LONG : '好的' }
+    return answer?.() ?? { type: 'text', text: requests.length <= 3 ? LONG : '好的' }
   })
   onTestFinished(async () => { await http.close(); cleanupTestTemp(projectDir) })
   const options = {
@@ -94,6 +96,43 @@ it('没整理成：说得出真正的原因，对话原样，下一句照样有�
   await lane.execute({ kind: 'prompt', text: '继续' })
   expect(partsOf(lane, 'user')).toEqual([...WORDS, '继续'])
   expect(isSummary(requests.at(-1)!)).toBe(false)
+})
+
+it('停用整理：不发写要点的请求，原话一句不少，话照样往下聊；放回来又能整理', async () => {
+  const { lane, requests } = await longTalk(() => ({ type: 'text', text: '前面定了主角和天气。' }))
+  onTestFinished(() => adoptPausedList(NOTHING_PAUSED, Date.now()))
+  adoptPausedList({ ...NOTHING_PAUSED, pausedFeatures: ['tidy'] }, Date.now())
+  const refused = await lane.execute({ kind: 'compact' }).catch((error: unknown) => error)
+  expect(laneErrorCodeOf(refused)).toBe('agent_lane_tidy_failed')
+  expect(requests.some(isSummary)).toBe(false)
+  await lane.execute({ kind: 'prompt', text: '继续' })
+  expect(partsOf(lane, 'assistant-text').at(-1)).toBe('好的')
+  expect(partsOf(lane, 'user')).toEqual([...WORDS, '继续'])
+  expect(partsOf(lane, 'tidied')).toEqual([])
+
+  adoptPausedList(NOTHING_PAUSED, Date.now())
+  await lane.execute({ kind: 'compact' })
+  expect(partsOf(lane, 'tidied')).toHaveLength(1)
+})
+
+it('停用整理时又聊到特别长：说得出是太长，不发写要点的请求，原话一句不少；放回来，同一段对话能接着聊', async () => {
+  let full = false
+  const { lane, requests } = await longTalk(
+    () => { full = false; return { type: 'text', text: '前面定了主角和天气。' } },
+    () => (full ? { type: 'error', status: 400, message: "This model's maximum context length is 96000 tokens. However, your messages resulted in 120000 tokens." } : undefined),
+  )
+  onTestFinished(() => adoptPausedList(NOTHING_PAUSED, Date.now()))
+  adoptPausedList({ ...NOTHING_PAUSED, pausedFeatures: ['tidy'] }, Date.now())
+  full = true
+  await lane.execute({ kind: 'prompt', text: '继续' })
+  expect(requests.some(isSummary)).toBe(false)
+  expect(lane.projection().parts.at(-1)).toMatchObject({ kind: 'error', fault: { kind: 'context-overflow' } })
+  expect(partsOf(lane, 'user')).toEqual([...WORDS, '继续'])
+
+  adoptPausedList(NOTHING_PAUSED, Date.now())
+  await lane.execute({ kind: 'prompt', text: '再来一次' })
+  expect(partsOf(lane, 'tidied')).toHaveLength(1)
+  expect(partsOf(lane, 'assistant-text').at(-1)).toBe('好的')
 })
 
 it('整理到一半按停：停得住，之后不再发请求，对话原样', async () => {

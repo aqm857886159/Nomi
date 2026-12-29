@@ -285,7 +285,7 @@ describe("单一退役表收口与编译期后继闭环（Arch Wave W0-B）", ()
         const usableList = usableState.models
           .filter((m) => m.kind === "text" && usableAvailability.of(m).usable)
           .map((m) => ({ vendorKey: m.vendorKey, modelKey: m.modelKey }));
-        expect(reconcileAssistantModelPref({ vendorKey: row.vendorKey, modelKey: row.modelKey }, usableList))
+        expect(reconcileAssistantModelPref({ vendorKey: row.vendorKey, modelKey: row.modelKey }, usableList, []))
           .toEqual({ kind: "rewrite", model: { vendorKey: successor.vendorKey, modelKey: successor.modelKey } });
 
         // 2. 后继被停用 → 主进程报 model_disabled（不得误报 vendor_disabled），助手偏好清掉不留死名
@@ -303,7 +303,7 @@ describe("单一退役表收口与编译期后继闭环（Arch Wave W0-B）", ()
         const disabledUsableList = disabledState.models
           .filter((m) => m.kind === "text" && disabledAvailability.of(m).usable)
           .map((m) => ({ vendorKey: m.vendorKey, modelKey: m.modelKey }));
-        expect(reconcileAssistantModelPref({ vendorKey: row.vendorKey, modelKey: row.modelKey }, disabledUsableList))
+        expect(reconcileAssistantModelPref({ vendorKey: row.vendorKey, modelKey: row.modelKey }, disabledUsableList, []))
           .toEqual({ kind: "clear" });
 
         // 3. 后继所在供应商缺钥匙 → 主进程报 credential_missing，助手偏好清掉
@@ -317,7 +317,7 @@ describe("单一退役表收口与编译期后继闭环（Arch Wave W0-B）", ()
         }
         expect(noKeyErr).toBeInstanceOf(TextModelUnavailableError);
         expect(noKeyErr).toMatchObject({ reason: "credential_missing", vendorKey: row.vendorKey, modelKey: row.modelKey });
-        expect(reconcileAssistantModelPref({ vendorKey: row.vendorKey, modelKey: row.modelKey }, []))
+        expect(reconcileAssistantModelPref({ vendorKey: row.vendorKey, modelKey: row.modelKey }, [], []))
           .toEqual({ kind: "clear" });
       },
     );
@@ -338,7 +338,7 @@ describe("单一退役表收口与编译期后继闭环（Arch Wave W0-B）", ()
         const usableList = state.models
           .filter((m) => m.kind === "text" && availability.of(m).usable)
           .map((m) => ({ vendorKey: m.vendorKey, modelKey: m.modelKey }));
-        expect(reconcileAssistantModelPref({ vendorKey: row.vendorKey, modelKey: row.modelKey }, usableList))
+        expect(reconcileAssistantModelPref({ vendorKey: row.vendorKey, modelKey: row.modelKey }, usableList, []))
           .toEqual({ kind: "clear" });
       },
     );

@@ -9,6 +9,7 @@ import { NOMI_OVERLAY_Z_INDEX } from '../../design/overlayLayers'
 import { cn } from '../../utils/cn'
 import { useVideoPlaybackHeal } from '../../media/useVideoPlaybackHeal'
 import { VideoPlaybackStatusOverlay } from '../../media/VideoPlaybackStatusOverlay'
+import { useImportNotice } from './importFileNotice'
 import type { AssetRef } from './assetTypes'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { notify } from '../../ui/notificationPolicy'
@@ -30,6 +31,24 @@ export type AssetPreviewSequenceItem = {
   /** Empty storyboard rows remain visible as gray progress segments. */
   playable?: boolean
   label?: string
+}
+
+function PreviewTitle({ asset, sourceName, notice }: { asset: AssetRef; sourceName: string; notice?: string }) {
+  const { t } = useTranslation()
+  const title = asset.name || (asset.kind === 'video' ? t('assetLibrary.video') : t('assetLibrary.image'))
+  return (
+    <span
+      className={cn(
+        'absolute left-4 top-4 z-[2] flex max-w-[calc(100%-80px)] items-baseline gap-2 truncate rounded-full px-3 py-1.5',
+        'border border-nomi-media-ink/20 bg-nomi-overlay-chip-strong text-caption font-medium text-nomi-media-ink shadow-nomi-sm backdrop-blur-sm',
+      )}
+      title={notice ? `${title} · ${notice}` : title}
+      data-asset-preview-title="true"
+    >
+      <span className="min-w-0 truncate">{title}</span>
+      {sourceName ? <span className="shrink-0 truncate text-micro font-normal text-nomi-paper/70">{t('assetLibrary.previewSource', { name: sourceName })}</span> : null}
+    </span>
+  )
 }
 
 export function AssetPreviewDialog({ asset, onClose, sequence, initialIndex = 0, exportMarkers }: {
@@ -58,8 +77,9 @@ export function AssetPreviewDialog({ asset, onClose, sequence, initialIndex = 0,
   const video = React.useRef<HTMLVideoElement>(null)
   const heal = useVideoPlaybackHeal({ rawUrl: current.renderUrl, openedByHand: !sequence, readOnly: !!exportMarkers })
   const title = current.name || ''
+  const notice = useImportNotice(current.renderUrl)
   const sourceName = current.sourceProjectName?.trim() || ''
-  const mediaTypeLabel = current.kind === 'video' ? t('assetLibrary.video') : t('assetLibrary.image')
+
   const [downloading, setDownloading] = React.useState(false)
   const [downloadFeedback, setDownloadFeedback] = React.useState<{ owner: string; message: string; path?: string; error: boolean } | null>(null)
   const downloadModel = React.useCallback(() => {
@@ -146,18 +166,9 @@ export function AssetPreviewDialog({ asset, onClose, sequence, initialIndex = 0,
         </div>
       ) : null}
 
-      {current.kind !== 'audio' ? (
-        <span
-          className={cn(
-            'pointer-events-none absolute left-4 top-4 z-[2] flex max-w-[calc(100%-80px)] items-baseline gap-2 truncate rounded-full px-3 py-1.5',
-            'border border-nomi-media-ink/20 bg-nomi-overlay-chip-strong text-caption font-medium text-nomi-media-ink shadow-nomi-sm backdrop-blur-sm',
-          )}
-          data-asset-preview-title="true"
-        >
-          <span className="min-w-0 truncate">{title || mediaTypeLabel}</span>
-          {sourceName ? <span className="shrink-0 truncate text-micro font-normal text-nomi-paper/70">{t('assetLibrary.previewSource', { name: sourceName })}</span> : null}
-        </span>
-      ) : null}
+      {current.kind !== 'audio' && (
+        <PreviewTitle asset={current} sourceName={sourceName} notice={notice} />
+      )}
 
       {currentPlayable && current.kind === 'model3d' ? (
         <button
@@ -214,14 +225,14 @@ export function AssetPreviewDialog({ asset, onClose, sequence, initialIndex = 0,
             onLoadedMetadata={heal.onLoadedMetadata}
             onEnded={exportMarkers ? undefined : advance}
           />
-          <VideoPlaybackStatusOverlay healingText={heal.healingText} failureText={heal.failureText} className="rounded-nomi" />
+          <VideoPlaybackStatusOverlay healingText={heal.healingText} failureText={heal.failureText ? notice || heal.failureText : ''} className="rounded-nomi" />
         </div>
       ) : currentPlayable && current.kind === 'audio' ? (
         <div
           className="rounded-nomi bg-nomi-paper px-6 py-5 shadow-nomi-lg"
           onPointerDown={(event) => event.stopPropagation()}
         >
-          <div className="mb-3 max-w-[60vw] truncate text-body-sm font-medium text-nomi-ink">{title}</div>
+          <div title={title} className="mb-3 max-w-[60vw] truncate text-body-sm font-medium text-nomi-ink">{title}</div>
           {sourceName ? <div className="mb-3 max-w-[60vw] truncate text-micro text-nomi-ink-60">{t('assetLibrary.previewSource', { name: sourceName })}</div> : null}
           <audio src={current.renderUrl} controls autoPlay aria-label={title} style={{ width: 'min(60vw, 520px)' }} />
         </div>

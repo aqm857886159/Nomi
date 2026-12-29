@@ -20,6 +20,7 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { StorageCapacity } from '../../../../electron/shared/contracts/mediaImportPolicy'
 import { filterImportableMediaFiles, IMPORT_CONCURRENCY, type MediaImportSkip } from '../../assets/uploadClassification'
 import { readStorageCapacitySnapshot } from '../../assets/storageCapacitySnapshot'
+import { rememberImportNotice } from '../../assets/importFileNotice'
 import { ensureAssetImportProgressBridge, useAssetImportProgressStore } from '../store/assetImportProgressStore'
 import { computeMediaMetaPatch, readMediaDimensions } from '../nodes/nodeSizing'
 import { withCanvasGestureContext } from '../events/canvasGestureContext'
@@ -311,6 +312,7 @@ async function uploadAndApplyAssetToNode(
       if (!node) return false
       pendingRetryImports.delete(nodeId)
       inUndoTxn(undoTxn, () => store.updateNode(nodeId, hostedPatch(node, kind, hosted, duration)))
+      if (kind === 'video') rememberImportNotice(hosted, context)
       return true
     }
     // Keep the existing small-image fallback for storage failures only. Decode refusals have already returned.

@@ -18,4 +18,4 @@ grep -a -c "<被你删掉的旧串>"        /Applications/Nomi.app/Contents/Reso
 
 **反向的同一坑（2026-09-01）**：在 dev 树里跑 `mcp-client-activation.walk.mjs` 时，`verifyMcp` 的握手对象是 **launcherEntry 配置指向的装机版** `/Applications/Nomi.app` 的 server，**不是**当前树的 `dist`——所以 dev 走查看到的 toolCount 跟着装机版走（当天：装机 Aug-27 版 = 33，树内 = 43）。给 MCP 工具目录写精确计数断言必错两头；仓库已定调用下限（`packaged-mcp-smoke` 与该 walk 均用 `>= 22` legacy floor + 唯一名检查）。
 
-**出处**：2026-08-19 从「用户说界面上没有」那场排查里学到；2026-09-01 补反向坑。相关：[MCP elicitation 的支持面](claude-code-lacks-elicitation-capability.md)（叠加的第二个原因）。
+**出处**：2026-08-19 从「用户说界面上没有」那场排查里学到；2026-09-01 补反向坑。相关：[elicitation 大多到不了用户眼前](mcp-elicitation-rarely-reaches-the-user.md)（叠加的第二个原因）。

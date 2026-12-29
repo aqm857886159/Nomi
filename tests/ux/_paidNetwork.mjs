@@ -13,6 +13,7 @@ import os from 'node:os'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { require as tsxRequire } from 'tsx/cjs/api'
+import { APIMART_TEXT_MODEL_KEYS } from './_paidEnvKey.mjs'
 
 // 判定函数与走查闸四层共用同一份（electron/shared/walkAllowlist.cjs），诊断不再自己写一套匹配。
 const { listsHost, parseAllowlist } = createRequire(import.meta.url)('../../electron/shared/walkAllowlist.cjs')
@@ -138,6 +139,11 @@ const STATION_RANK = Object.fromEntries(REHEARSAL_STATIONS.map((station, index) 
 const READ_METHODS = new Set(['GET', 'HEAD'])
 /** 大脑请求：通用文本协议的对话口（OpenAI chat/completions、responses，Anthropic messages），按路径认，不分供应商。 */
 const BRAIN_PATH = /\/(?:chat\/completions|responses|messages)$/
+function geminiRoute(pathname) {
+  const match = /^\/v1beta\/models\/(gemini-[^/:]+):(streamGenerateContent|generateContent)$/.exec(pathname)
+  if (!match || !APIMART_TEXT_MODEL_KEYS.includes(match[1])) return null
+  return { model: match[1], stream: match[2] === 'streamGenerateContent' }
+}
 /**
  * 没记方法的行（产品闸、走查闸 fetch 层不记方法）按路径推：查列表 / 查余额 / 查任务是读；路径是个文件（下载成片）、
  * 或主机是供应商的成片下载域，也是读；连接层没有路径（推不出来），宁低不高按读；声明过的上传口是上传；其余按创建算。
@@ -201,7 +207,7 @@ export function vendorRowClass(entry) {
   const method = entry?.method ? String(entry.method).toUpperCase() : null
   if (method && READ_METHODS.has(method)) return { station: 'vendor-read', methodInferred: false }
   if (vendorUploadPaths().has(pathname)) return { station: 'upload-relay', methodInferred: !method }
-  if (BRAIN_PATH.test(pathname)) return { station: 'brain', methodInferred: !method }
+  if (BRAIN_PATH.test(pathname) || geminiRoute(pathname)) return { station: 'brain', methodInferred: !method }
   if (!method) {
     const read = !pathname || pathname === '/' || READ_PATH.test(pathname) || isVendorResultHost(entry?.host)
     return { station: read ? 'vendor-read' : 'vendor-create', methodInferred: true }
@@ -541,8 +547,10 @@ export async function startRehearsalStandIn({ origin, netLog, role = 'vendor', f
     }
     const bytes = Buffer.concat(chunks)
     append({ kind: 'blocked', method, url, body: describeStandInBody(bytes, req.headers['content-type']) })
-    if (answerChat && role !== 'relay' && method === 'POST' && pathname === '/v1/chat/completions') {
-      try { answerChat(JSON.parse(bytes.toString('utf8')), res) }
+    const gemini = geminiRoute(pathname)
+    const answer = gemini || pathname === '/v1/chat/completions' ? answerChat : null
+    if (answer && role !== 'relay' && method === 'POST') {
+      try { answer(JSON.parse(bytes.toString('utf8')), res, gemini) }
       catch (error) { reply(400, { error: { message: error.message } }) }
       return
     }
