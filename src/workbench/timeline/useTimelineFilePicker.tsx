@@ -1,6 +1,6 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import { acceptAttrForKinds } from '../../../electron/assets/mediaTypes'
+import { acceptAttrForKinds } from '../../../electron/shared/contracts/mediaImportPolicy'
 import { useEditingImport } from '../assets/assetEditingImport'
 import { withProjectAction } from '../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../workbenchStore'
