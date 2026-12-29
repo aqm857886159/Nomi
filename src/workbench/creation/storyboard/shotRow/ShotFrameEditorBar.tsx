@@ -11,7 +11,6 @@ import {
   IconWand,
 } from '../../../../vendor/tablerIcons'
 import {
-  NomiSelect,
   Tooltip,
   TooltipContent,
   TooltipProvider,
@@ -26,9 +25,11 @@ import type { ModelOption } from '../../../../config/models'
 import type { ShotFrame } from '../../../../../electron/shared/storyboard/shotFrames'
 import { frameImagePlanFromSource } from '../../../../../electron/shared/storyboard/shotFrames'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
-import { modelOptionIdentity, useDedupedModelSelect } from '../../../common/useDedupedModelSelect'
+import { modelDisplayLabel, modelOptionIdentity, useDedupedModelSelect } from '../../../common/useDedupedModelSelect'
+import ModelPicker from '../../../common/ModelPicker'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import { composerYieldPick } from '../../../generationCanvas/nodes/composerBarYield'
+import { useSavedModelChip } from '../../../generationCanvas/nodes/retiredModelChip'
 import type { FrameMediaBox } from './shotFrameGeometry'
 import { storyboardContentColumnWidth, useStoryboardRowDensity, useStoryboardRowWidth } from './storyboardRowDensity'
 import AssetPicker from '../../../assets/AssetPicker'
@@ -163,6 +164,38 @@ function FrameActionTooltip({
   )
 }
 
+function resolveDefaultImageOption(
+  resolvedDefault: ModelOption | null,
+  imageModelOptions: readonly ModelOption[],
+  defaultImageModel: Props['defaultImageModel'],
+  orderedVendorKeys: readonly string[],
+): ModelOption | null {
+  if (resolvedDefault) return resolvedDefault
+  if (defaultImageModel?.modelKey) {
+    const matched = findModelOptionByIdentifier(
+      imageModelOptions,
+      defaultImageModel.modelKey,
+      defaultImageModel.modelVendor,
+      orderedVendorKeys,
+    )
+    if (matched) return matched
+  }
+  return imageModelOptions[0] ?? null
+}
+
+function resolveFrameModelTriggerLabel(input: {
+  unavailableLabel?: string
+  modelOptions: readonly { value: string; label: string }[]
+  modelValue: string
+  leadingLabel?: string
+  fallbackLabel: string
+}): string {
+  if (input.unavailableLabel) return modelDisplayLabel({ label: input.unavailableLabel })
+  return input.modelOptions.find((option) => option.value === input.modelValue)?.label
+    ?? input.leadingLabel
+    ?? input.fallbackLabel
+}
+
 export default function ShotFrameEditorBar({
   frame,
   frameIndex,
@@ -203,19 +236,28 @@ export default function ShotFrameEditorBar({
       : null),
     [imageModelOptions, orderedVendorKeys, plan, defaultImageModel?.modelKey, defaultImageModel?.modelVendor],
   )
+  const explicitOption = React.useMemo(
+    () => (plan?.modelKey
+      ? findModelOptionByIdentifier(imageModelOptions, plan.modelKey, plan.modelVendor, orderedVendorKeys)
+      : null),
+    [imageModelOptions, orderedVendorKeys, plan?.modelKey, plan?.modelVendor],
+  )
+  const unavailableModel = useSavedModelChip({
+    selectedOption: explicitOption,
+    vendorKey: plan?.modelVendor,
+    modelKey: plan?.modelKey,
+    candidateCount: imageModelOptions.length,
+  })
+  const pausedSentence = unavailableModel?.paused ? t('common.modelPaused') : undefined
   const resolvedDefaultModel = useStoryboardDefaultModel('image', imageModelOptions, orderedVendorKeys)
-  const defaultModel = resolvedDefaultModel
-    ?? (defaultImageModel?.modelKey
-      ? findModelOptionByIdentifier(imageModelOptions, defaultImageModel.modelKey, defaultImageModel.modelVendor, orderedVendorKeys)
-      : null)
-    ?? imageModelOptions[0]
-    ?? null
+  const defaultModel = resolveDefaultImageOption(resolvedDefaultModel, imageModelOptions, defaultImageModel, orderedVendorKeys)
   const defaultIdentity = defaultModel ? modelOptionIdentity(imageModelOptions, defaultModel) : null
   const followingDefault = Boolean(plan && !plan.modelKey)
   const leadingModelOption = React.useMemo(() => (defaultIdentity ? {
     label: defaultIdentity.label,
     description: t('storyboardEditor.defaultModelNow', { name: defaultIdentity.label }),
     icon: defaultIdentity.icon,
+    dividerAfter: true,
   } : null), [defaultIdentity, t])
 
   const modelSelect = useDedupedModelSelect(
@@ -233,15 +275,6 @@ export default function ShotFrameEditorBar({
       })
     },
     plan?.modelVendor,
-  )
-  const mergedModelOptions = React.useMemo(
-    () => (leadingModelOption
-      ? [
-        { value: '', label: leadingModelOption.label, description: leadingModelOption.description, icon: leadingModelOption.icon, dividerAfter: true },
-        ...modelSelect.modelOptions,
-      ]
-      : modelSelect.modelOptions),
-    [leadingModelOption, modelSelect.modelOptions],
   )
 
   const frameMenuItems: readonly WorkbenchMenuNode[] = [
@@ -291,10 +324,14 @@ export default function ShotFrameEditorBar({
   const prevTailTooltip = previousShotTail
     ? t('storyboardEditor.frames.usePreviousTailTooltip')
     : `${t('storyboardEditor.frames.usePreviousTailTooltip')}\n${t('storyboardEditor.frames.previousTailEmpty')}`
-  const showModelSelect = Boolean(plan && modelSelect.modelOptions.length > 0)
-  const selectedModelLabel = mergedModelOptions.find((option) => option.value === modelSelect.modelValue)?.label
-    ?? leadingModelOption?.label
-    ?? t('generationCommon.parameters.selectModel')
+  const showModelSelect = Boolean(plan && (modelSelect.modelOptions.length > 0 || unavailableModel))
+  const selectedModelLabel = resolveFrameModelTriggerLabel({
+    unavailableLabel: unavailableModel?.label,
+    modelOptions: modelSelect.modelOptions,
+    modelValue: modelSelect.modelValue,
+    leadingLabel: leadingModelOption?.label,
+    fallbackLabel: t('generationCommon.parameters.selectModel'),
+  })
   const generateLabel = plan && onGenerateImage
     ? (failed ? t('storyboardEditor.frames.retry') : t('storyboardEditor.frames.generateImage'))
     : null
@@ -320,18 +357,13 @@ export default function ShotFrameEditorBar({
       <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5">
         {showModelSelect ? (
           <div data-shot-frame-model-slot="true" className="flex min-w-0 shrink items-center gap-1.5">
-            <NomiSelect
+            <ModelPicker
               size="xs"
-              value={modelSelect.modelValue}
-              options={mergedModelOptions}
-              placeholder={t('generationCommon.parameters.selectModel')}
-              title={followingDefault && leadingModelOption ? leadingModelOption.description : undefined}
-              onChange={(id) => {
-                if (id) modelSelect.onModelPick(id)
-                else onPatchGeneratedPlan({ modelKey: undefined, modelVendor: undefined, modeId: undefined, variantId: undefined })
-              }}
-              onChipChange={modelSelect.onModelProviderPick}
-              footerAction={modelSelect.visibilityFooter}
+              modelSelect={modelSelect}
+              leadingOption={leadingModelOption}
+              onLeadingSelect={() => onPatchGeneratedPlan({ modelKey: undefined, modelVendor: undefined, modeId: undefined, variantId: undefined })}
+              unavailableModel={unavailableModel}
+              title={pausedSentence ?? (followingDefault && leadingModelOption ? leadingModelOption.description : undefined)}
               ariaLabel={t('storyboardEditor.frames.modelAria')}
               triggerMaxWidth={MODEL_TRIGGER_MAX_WIDTH}
             />
@@ -422,6 +454,8 @@ export default function ShotFrameEditorBar({
             iconTier="corner"
             variant="primary"
             loading={generating}
+            disabled={Boolean(pausedSentence)}
+            title={pausedSentence}
             onClick={onGenerateImage}
             data-shot-frame-generate={frame.id}
             className="h-7 shrink-0 px-2.5 text-caption"

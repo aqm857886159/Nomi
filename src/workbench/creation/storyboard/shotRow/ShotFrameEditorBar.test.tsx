@@ -4,6 +4,10 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MantineProvider } from '@mantine/core'
 import type { ModelOption } from '../../../../config/models'
+import { seedModelCatalogForTests } from '../../../../config/modelCatalogCache'
+import type { ModelCatalogModelDto } from '../../../api/modelCatalogApi'
+import { RETIRED_MODELS } from '../../../../../electron/shared/modelRetirement'
+import i18n from '../../../../i18n'
 import { enStoryboardEditor, zhStoryboardEditor } from '../../../../i18n/locales/storyboardEditor'
 import { KLING_4_ARCHETYPE } from '../../../../../electron/shared/videoCapabilities/kling4'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
@@ -57,7 +61,7 @@ vi.mock('react-i18next', async (importOriginal) => ({
         const dict = currentLocale === 'en' ? enStoryboardEditor : zhStoryboardEditor
         return lookupLocale(dict as unknown as Record<string, unknown>, key.slice('storyboardEditor.'.length), params)
       }
-      return key
+      return i18n.t(key, { lng: currentLocale, ...params })
     },
   }),
 }))
@@ -280,5 +284,113 @@ describe('分镜多帧计数与单帧底栏收口', () => {
     expect(widePrev.hasAttribute('data-icon-only')).toBe(false)
     expect(wideChoose.textContent?.trim()).toBe(enCopy('frames.chooseImage'))
     expect(widePrev.textContent?.trim()).toBe(enCopy('frames.usePreviousTail'))
+  })
+
+  it('单帧底栏复用共享 ModelPicker：展示下架与暂停角标，并支持 +N 展开选到第四家供应商', async () => {
+    currentLocale = 'zh-CN'
+    const row = (vendorKey: string, modelKey: string, labelZh: string): ModelCatalogModelDto => ({
+      vendorKey, modelKey, labelZh, kind: 'image', enabled: true, published: false, publishedModes: [],
+      availability: { usable: false, reason: 'model_paused' }, createdAt: '2026-01-01', updatedAt: '2026-01-01',
+    })
+    seedModelCatalogForTests(
+      { ok: true, counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 0, enabledMappings: 0, enabledApiKeys: 1 }, byKind: [], issues: [] },
+      [],
+      [row('relay', 'paused-img', 'Stopped Paint')],
+    )
+
+    // 1. 已下架模型：与画布共用 useSavedModelChip + ModelPicker 锚点与展示名
+    const retired = RETIRED_MODELS.find((item) => item.kind === 'image' && item.label)!
+    await act(async () => {
+      root!.render(
+        <MantineProvider>
+          <ShotFrameEditorBar
+            key="retired"
+            frame={{ id: 'f-retired', source: { kind: 'generate', prompt: 'x', modelKey: retired.modelKey, modelVendor: retired.vendorKey } }}
+            frameIndex={0}
+            frameCount={1}
+            imageModelOptions={IMAGE_MODELS}
+            onPatchGeneratedPlan={() => {}}
+            onPickAsset={() => {}}
+            onUsePreviousTail={() => {}}
+            onSwitchToGenerate={() => {}}
+            onMoveLeft={() => {}}
+            onMoveRight={() => {}}
+            onDeleteFrame={() => {}}
+            onGenerateImage={() => {}}
+          />
+        </MantineProvider>,
+      )
+    })
+    const retiredChip = container!.querySelector('[data-board="retired.node-model-chip"]')
+    expect(retiredChip?.textContent).toContain(retired.label!)
+
+    // 2. 已暂停模型：显示暂停锚点且禁用单帧生成钮
+    await act(async () => {
+      root!.render(
+        <MantineProvider>
+          <ShotFrameEditorBar
+            key="paused"
+            frame={{ id: 'f-paused', source: { kind: 'generate', prompt: 'x', modelKey: 'paused-img', modelVendor: 'relay' } }}
+            frameIndex={0}
+            frameCount={1}
+            imageModelOptions={IMAGE_MODELS}
+            onPatchGeneratedPlan={() => {}}
+            onPickAsset={() => {}}
+            onUsePreviousTail={() => {}}
+            onSwitchToGenerate={() => {}}
+            onMoveLeft={() => {}}
+            onMoveRight={() => {}}
+            onDeleteFrame={() => {}}
+            onGenerateImage={() => {}}
+          />
+        </MantineProvider>,
+      )
+    })
+    const pausedChip = container!.querySelector('[data-board="paused.model-chip"]')
+    expect(pausedChip?.textContent).toContain('Stopped Paint')
+    expect(container!.querySelector<HTMLButtonElement>('[data-shot-frame-generate="f-paused"]')?.disabled).toBe(true)
+
+    // 3. 四家供应商：点开下拉 → 点「+1」展开第四家 → 选中第四家写回 modelVendor
+    const fourVendors: ModelOption[] = ['v1', 'v2', 'v3', 'v4'].map((vendor) => ({
+      value: 'nano-banana-2',
+      label: 'Nano Banana 2',
+      vendor,
+      vendorName: `Vendor ${vendor}`,
+      modelKey: 'nano-banana-2',
+      kind: 'image',
+      meta: { archetypeId: 'nano-banana-2' },
+    }))
+    const onPatch = vi.fn()
+    Element.prototype.scrollIntoView ??= () => undefined
+    await act(async () => {
+      root!.render(
+        <MantineProvider env="test">
+          <ShotFrameEditorBar
+            key="four-vendors"
+            frame={{ id: 'f-vendors', source: { kind: 'generate', prompt: 'x', modelKey: 'nano-banana-2', modelVendor: 'v1' } }}
+            frameIndex={0}
+            frameCount={1}
+            imageModelOptions={fourVendors}
+            onPatchGeneratedPlan={onPatch}
+            onPickAsset={() => {}}
+            onUsePreviousTail={() => {}}
+            onSwitchToGenerate={() => {}}
+            onMoveLeft={() => {}}
+            onMoveRight={() => {}}
+            onDeleteFrame={() => {}}
+            onGenerateImage={() => {}}
+          />
+        </MantineProvider>,
+      )
+    })
+    const trigger = container!.querySelector<HTMLButtonElement>('[data-shot-frame-model-slot="true"] button[aria-haspopup="listbox"]')!
+    await act(async () => { trigger.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })) })
+    const btnByText = (text: string) => [...document.querySelectorAll('button')].find((el) => el.textContent?.trim() === text)
+    expect(btnByText('Vendor v4')).toBeUndefined()
+    expect(btnByText('+1')).toBeTruthy()
+    await act(async () => { btnByText('+1')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })) })
+    expect(btnByText('Vendor v4')).toBeTruthy()
+    await act(async () => { btnByText('Vendor v4')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })) })
+    expect(onPatch).toHaveBeenCalledWith(expect.objectContaining({ modelKey: 'nano-banana-2', modelVendor: 'v4' }))
   })
 })

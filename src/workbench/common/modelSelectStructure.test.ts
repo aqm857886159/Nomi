@@ -18,6 +18,8 @@ import { describe, expect, it } from 'vitest'
 const SRC_ROOT = path.join(process.cwd(), 'src')
 const HOOK_NAME = 'useDedupedModelSelect'
 const HOOK_FILE = path.join(SRC_ROOT, 'workbench/common/useDedupedModelSelect.ts')
+const PICKER_NAME = 'ModelPicker'
+const PICKER_FILE = path.join(SRC_ROOT, 'workbench/common/ModelPicker.tsx')
 
 /**
  * 剥掉注释再断言——本文件所有断言都扫**代码**而非原文。否则记录该 bug 的注释里正好会提到
@@ -57,26 +59,41 @@ function filesImportingHook(): string[] {
 }
 
 describe('model select structure — 选了模型就必须选得了供应商', () => {
-  // 选供应商有两处可点：单独一段（onProviderPick），或模型每一行末尾的小标签（onModelProviderPick，「+N」点开就是全部）。
-  it('每个用 useDedupedModelSelect 的文件都让人选得了供应商', () => {
-    const offenders = filesImportingHook().filter(
-      (file) => !/\bon(?:Model)?ProviderPick\b/.test(stripComments(fs.readFileSync(file, 'utf8'))),
-    )
+  // 选模型全仓只有一块：src/workbench/common/ModelPicker.tsx。
+  // 凡是引用 useDedupedModelSelect 的界面文件（.tsx）都必须渲染 ModelPicker，不再各自拼 NomiSelect、
+  // 跟随默认行、供应商小标签、底部入口或下架/暂停提示；onModelProviderPick 只许出现在 hook 和 ModelPicker 里。
+  it('凡是引用 useDedupedModelSelect 的界面文件都必须用 ModelPicker，且 onModelProviderPick 只许出现在钩子和 ModelPicker 里', () => {
+    const hookCallers = filesImportingHook().filter((file) => file.endsWith('.tsx'))
+    const missingPicker = hookCallers.filter((file) => {
+      const code = stripComments(fs.readFileSync(file, 'utf8'))
+      const importsPicker = new RegExp(`import\\s+(?:[^;]*\\b${PICKER_NAME}\\b)[^;]*\\s+from\\s+['"][^'"]*ModelPicker['"]`).test(code)
+      const rendersPicker = new RegExp(`<${PICKER_NAME}\\b`).test(code)
+      return !importsPicker || !rendersPicker
+    })
 
     expect(
-      offenders.map((file) => path.relative(process.cwd(), file)),
+      missingPicker.map((file) => path.relative(process.cwd(), file)),
       [
-        '不变量：useDedupedModelSelect 是**两段式**选择器——第二段（供应商）不渲染，',
-        '用户就锁不了「走哪家」，供应商只能由 pickHealthiestProvider 定死一家；',
-        '那家在用户账号上不通就每次生成都失败、且界面上无路可换',
-        '（2026-08-18 用户实报：「框选没办法选择不同供应商的模型 导致一直生成失败」）。',
-        '',
-        '上面这些文件 import 了该 hook，却两处都没接（onProviderPick / onModelProviderPick）。两条出路：',
-        '  A. 它是有状态选择器（节点/镜卡，有常驻当前值）→ 补上供应商那一段 NomiSelect；',
-        '  B. 它是一次性批量命令（无常驻值，如「统一模型」）→ 别用这个 hook，',
-        '     改用 src/workbench/common/BulkModelPicker.tsx（选项按供应商摊平，一家一行）。',
+        '不变量：选模型界面只有一块（src/workbench/common/ModelPicker.tsx）。',
+        '凡是引用 useDedupedModelSelect 的界面文件（.tsx）都必须通过 ModelPicker 渲染模型菜单，',
+        '不许自己再拼一套 NomiSelect / 跟随默认行 / 供应商小标签 / 下架与暂停提示。',
       ].join('\n'),
     ).toEqual([])
+
+    const allowedProviderPickFiles = new Set([path.resolve(HOOK_FILE), path.resolve(PICKER_FILE)])
+    const strayProviderPick = listSourceFiles(SRC_ROOT).filter((file) => {
+      if (allowedProviderPickFiles.has(path.resolve(file))) return false
+      return /\bonModelProviderPick\b/.test(stripComments(fs.readFileSync(file, 'utf8')))
+    })
+
+    expect(
+      strayProviderPick.map((file) => path.relative(process.cwd(), file)),
+      'onModelProviderPick 只许出现在 useDedupedModelSelect.ts 与 ModelPicker.tsx 里，不许在各界面散着接 NomiSelect。',
+    ).toEqual([])
+
+    expect(fs.existsSync(PICKER_FILE), '共享模型选择器 ModelPicker.tsx 必须存在').toBe(true)
+    const pickerCode = stripComments(fs.readFileSync(PICKER_FILE, 'utf8'))
+    expect(pickerCode, 'ModelPicker 必须把供应商小标签回调接到 NomiSelect').toContain('onModelProviderPick')
   })
 
   // 2026-09-06：这一轮返工的**类**根因是「共享边界长出第二个答案」，一次改动里犯了三回：

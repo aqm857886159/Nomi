@@ -718,6 +718,7 @@
   "components": [
     "src/workbench/generationCanvas/nodes/sampleRow/NodeSampleRow.tsx",
     "src/workbench/common/useDedupedModelSelect.ts",
+    "src/workbench/common/ModelPicker.tsx",
     "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
     "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx",
     "src/workbench/generationCanvas/nodes/composerBarYield.ts",

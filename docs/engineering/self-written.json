@@ -8937,6 +8937,26 @@
       "revisitWhen": "分镜行改用画布的选中状态时，删掉这里记的那一份。"
     },
     {
+      "id": "shared-model-picker-surface",
+      "capability": "全仓唯一的模型选择框外壳：把 NomiSelect、跟随默认/自动首项、多供应商行尾小标签（含 +N）、底部整理入口以及已下架/已暂停角标与置灰行收拢到一处，供画布底栏与分镜单帧底栏共用。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/common/ModelPicker.tsx"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "直接让各处继续各自渲染 NomiSelect（原 InlineParameterBar 与 ShotFrameEditorBar 两份拼装）",
+          "source": "src/design/NomiSelect.tsx"
+        },
+        {
+          "name": "把已下架/已暂停与跟随默认首项塞进通用基础件 NomiSelect",
+          "source": "docs/design/nomi-design-system.md"
+        }
+      ],
+      "whyNotIntegrated": "NomiSelect 是通用下拉基础件，不懂「跟随默认模型」「多供应商小标签」和「已下架 / 已暂停」这套模型目录语义；以前由 InlineParameterBar 自己拼，分镜单帧底栏再拼第二份就漏掉了下架/暂停提示与菜单标题。从 InlineParameterBar 搬出为共享业务选择器，只做薄装配，不另写通用下拉。",
+      "revisitWhen": "模型目录与下拉交互合并进更上层统一生成条后，若全仓仅剩一处调用方再评估内联。"
+    },
+    {
       "id": "storyboard-plan-rows-renderer",
       "capability": "Storyboard and paid-generation confirmation plan rows: checked scope, grouped detail, and optional technical disclosure",
       "status": "justified",

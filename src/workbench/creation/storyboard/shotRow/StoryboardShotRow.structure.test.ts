@@ -145,7 +145,9 @@ describe('分镜行：对齐（预览框全表同一只、「生成」每行同�
     expect(defaultModel).toContain('resolveStoryboardImageDefault()')
     expect(defaultModel).toContain('resolveStoryboardVideoDefault()')
     const bar = stripComments(read('src/workbench/generationCanvas/nodes/InlineParameterBar.tsx'))
-    expect(bar).toContain("[{ value: '', ...leadingModelOption }, ...modelSelect.modelOptions]")
+    expect(bar).toContain('leadingOption={leadingModelOption}')
+    const picker = stripComments(read('src/workbench/common/ModelPicker.tsx'))
+    expect(picker).toContain("[{ value: '', ...leadingOption }, ...modelSelect.modelOptions]")
   })
 
   it('动作条在图下方常驻，不是压在图上的悬停浮层（设计系统 §1.5.3 反例）', () => {
