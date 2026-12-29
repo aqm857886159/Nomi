@@ -174,8 +174,23 @@ try {
     }
     await snap('01-unselected-clean')
 
-    // 没点中的卡：鼠标移上去 → 圈出现（紧凑 48×44 热区）→ 从卡面移到圈上圈还在 → 拖到另一张卡连上
+    // 悬停 A → 悬停 B：全画布只有 B 的圈（A 的圈必须当场收掉）；移到空白：全画布一个圈都没有。
     const card0 = await win.locator(selector(images[0].id)).boundingBox()
+    const card1 = await win.locator(selector(images[1].id)).boundingBox()
+    const allIcons = win.locator('.generation-canvas-react-flow__handle-icon')
+    await win.mouse.move(card0.x + card0.width / 2, card0.y + card0.height / 2)
+    await expect(win.locator(`${selector(images[0].id)} .generation-canvas-react-flow__handle-icon`), '悬停 A 时 A 两侧出圈').toHaveCount(2)
+    await expect(allIcons, '悬停 A 时全画布只有 A 的圈').toHaveCount(2)
+    await win.mouse.move(card1.x + card1.width / 2, card1.y + card1.height / 2)
+    await expect(win.locator(`${selector(images[1].id)} .generation-canvas-react-flow__handle-icon`), '直接移到 B 时 B 两侧出圈').toHaveCount(2)
+    await expectAbsent(win.locator(`${selector(images[0].id)} .generation-canvas-react-flow__handle-icon`), { provenBy: iconProof, message: '移到 B 后 A 的圈立刻消失' })
+    await expect(allIcons, '悬停 B 时全画布只有 B 的圈').toHaveCount(2)
+    const blankSpot = await findCanvasBlankPoint(win, { preference: 'bottom' })
+    expect(blankSpot, '画布上有空白点').not.toBeNull()
+    await win.mouse.move(blankSpot.x, blankSpot.y)
+    await expectAbsent(allIcons, { provenBy: iconProof, message: '移到画布空白处后全画布一个圈都没有' })
+
+    // 没点中的卡：鼠标移上去 → 圈出现（紧凑 48×44 热区）→ 从卡面移到圈上圈还在 → 拖到另一张卡连上
     await win.mouse.move(card0.x + card0.width / 2, card0.y + card0.height / 2)
     const rightHit = handle(images[0].id, 'source', 'right').locator('.generation-canvas-react-flow__handle-hit')
     const rightIcon = handle(images[0].id, 'source', 'right').locator('.generation-canvas-react-flow__handle-icon')

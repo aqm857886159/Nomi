@@ -6,17 +6,17 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { handleMenuAnchor } from '../quickActions/connectionMenuModel'
 import { readGroupPort } from '../model/groupPort'
 import type { GenerationFlowNode } from './generationCanvasReactFlowAdapter'
-import { useGenerationFlowHandleMenu } from './generationFlowNodeContext'
+import { useCanvasHoveredNodeStore, useGenerationFlowHandleMenu } from './generationFlowNodeContext'
 import {
   HANDLE_RING_REST_OFFSET,
   HOVER_HANDLE_HIT_WIDTH,
   MAGNETIC_HANDLE_MAX_HIT_WIDTH,
   resolveConnectionHandleLayout,
+  type CanvasHoveredNodeStore,
   type ConnectionHandleLayout,
   type ConnectionHandlePlacement,
   type GenerationFlowConnectionAffordance,
   type MagneticHandleNodeRect,
-  type NodeHoverChannel,
 } from './generationCanvasReactFlowVisualContract'
 import { measuredRectFromInternalNode } from './canvasMeasuredNodeRect'
 
@@ -57,7 +57,6 @@ type GenerationFlowConnectionHandleProps = {
   /** `null` = 没有连线在进行；`''` = 有连线但端点不在这张卡上；否则是这张卡上被吸住的把手 id。 */
   activeHandleId: string | null
   label: string
-  hoverChannel?: NodeHoverChannel
 }
 
 function rectFromFlowInternalNode(internalNode: InternalNode<GenerationFlowNode> | undefined): MagneticHandleNodeRect | null {
@@ -124,15 +123,11 @@ function ConnectionHandleHitArea({
   side,
   mode,
   onClick,
-  onPointerEnter,
-  onPointerLeave,
 }: {
   nodeId: string
   side: 'left' | 'right'
   mode: 'magnetic' | 'hover'
   onClick: (event: React.MouseEvent<HTMLSpanElement>) => void
-  onPointerEnter?: () => void
-  onPointerLeave?: () => void
 }): JSX.Element {
   const layoutKey = useNodesStore((state) => resolveConnectionHandleLayoutKeyFromLookup(state.nodeLookup, nodeId, side, mode))
   const layout = React.useMemo(() => decodeHandleLayout(layoutKey), [layoutKey])
@@ -154,12 +149,8 @@ function ConnectionHandleHitArea({
         '--connection-handle-x': homeX,
         '--connection-handle-y': '50%',
       } as React.CSSProperties & Record<'--connection-handle-x' | '--connection-handle-y', string>}
-      onPointerEnter={onPointerEnter}
       onPointerMove={followPointer ? updateMagneticHandlePosition : undefined}
-      onPointerLeave={(event) => {
-        if (followPointer) resetMagneticHandlePosition(event)
-        onPointerLeave?.()
-      }}
+      onPointerLeave={followPointer ? resetMagneticHandlePosition : undefined}
       onPointerCancel={followPointer ? resetMagneticHandlePosition : undefined}
       onClick={onClick}
     >
@@ -173,15 +164,17 @@ function ConnectionHandleHitArea({
 function HoverConnectionHandleHitArea({
   nodeId,
   side,
-  hoverChannel,
+  hoverStore,
   onClick,
 }: {
   nodeId: string
   side: 'left' | 'right'
-  hoverChannel: NodeHoverChannel
+  hoverStore: CanvasHoveredNodeStore
   onClick: (event: React.MouseEvent<HTMLSpanElement>) => void
 }): JSX.Element | null {
-  const hovered = React.useSyncExternalStore(hoverChannel.subscribe, hoverChannel.getSnapshot, hoverChannel.getSnapshot)
+  const subscribe = React.useCallback((listener: () => void) => hoverStore.subscribeNode(nodeId, listener), [hoverStore, nodeId])
+  const getSnapshot = React.useCallback(() => hoverStore.getHoveredNodeId() === nodeId, [hoverStore, nodeId])
+  const hovered = React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
   if (!hovered) return null
   return (
     <ConnectionHandleHitArea
@@ -189,8 +182,6 @@ function HoverConnectionHandleHitArea({
       side={side}
       mode="hover"
       onClick={onClick}
-      onPointerEnter={hoverChannel.enter}
-      onPointerLeave={hoverChannel.leave}
     />
   )
 }
@@ -203,7 +194,6 @@ export function GenerationFlowConnectionHandle({
   active,
   activeHandleId,
   label,
-  hoverChannel,
 }: GenerationFlowConnectionHandleProps): JSX.Element {
   const position = side === 'left' ? Position.Left : Position.Right
   const id = `${type}-${side}`
@@ -213,6 +203,7 @@ export function GenerationFlowConnectionHandle({
   // 它们曾共用 `data-active`，于是吸附不可观测：正向断言对任意候选都过（假绿），反向永远清不掉（真红）。
   const snapped = activeHandleId === id
   const openHandleMenu = useGenerationFlowHandleMenu()
+  const hoverStore = useCanvasHoveredNodeStore()
   // 点一下「+」（不拖）：单选 / 未选中时出这一侧的菜单，锚在圈下；多选两张以上时不出菜单，也不把多选点回单选。
   // 拖线照旧归 xyflow：移动过阈值起线后会把 affordance 切到 hidden 卸掉命中带，松手不会误触发 click。
   const handleRingClick = React.useCallback((event: React.MouseEvent<HTMLSpanElement>) => {
@@ -255,8 +246,8 @@ export function GenerationFlowConnectionHandle({
     >
       {type === 'source' && affordance === 'magnetic' ? (
         <ConnectionHandleHitArea nodeId={nodeId} side={side} mode="magnetic" onClick={handleRingClick} />
-      ) : type === 'source' && affordance === 'hover' && hoverChannel ? (
-        <HoverConnectionHandleHitArea nodeId={nodeId} side={side} hoverChannel={hoverChannel} onClick={handleRingClick} />
+      ) : type === 'source' && affordance === 'hover' && hoverStore ? (
+        <HoverConnectionHandleHitArea nodeId={nodeId} side={side} hoverStore={hoverStore} onClick={handleRingClick} />
       ) : null}
     </Handle>
   )

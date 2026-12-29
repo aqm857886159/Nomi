@@ -45,11 +45,7 @@ import { useNodeOutsideRowsHidden } from '../nodes/nodeOutsideRows'
 import { useCanvasPickNodeState } from '../store/canvasPickMode'
 import { readGroupPort } from '../model/groupPort'
 import { sameGenerationFlowEdgeRender, sameGenerationFlowNodeRender } from '../nodes/flowNodeRenderGate'
-import {
-  createNodeHoverChannel,
-  resolveGenerationFlowConnectionAffordance,
-  type NodeHoverChannel,
-} from './generationCanvasReactFlowVisualContract'
+import { resolveGenerationFlowConnectionAffordance } from './generationCanvasReactFlowVisualContract'
 import { edgeLabelTransform, useCanvasLiveZoom } from './canvasViewportScale'
 import { CanvasNodeBodyBoundary, CanvasNodeOuterBoundary, ReadOnlyEdgeAnchorHandle } from './CanvasNodeErrorBoundary'
 import { GenerationFlowConnectionHandle } from './GenerationFlowConnectionHandle'
@@ -109,10 +105,6 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
     primarySelection: singleSelected,
     focusFlash: data.externalHighlight === 'flash',
   })
-  const hoverChannelRef = React.useRef<NodeHoverChannel | null>(null)
-  hoverChannelRef.current ??= createNodeHoverChannel()
-  const hoverChannel = hoverChannelRef.current
-  React.useEffect(() => () => hoverChannel.dispose(), [hoverChannel])
   const ownedByGroupPort = Boolean(data.ownedByGroupPort)
   const leftAffordance = resolveGenerationFlowConnectionAffordance(node, 'left', primarySelection, pendingConnectionSourceId, ownedByGroupPort)
   const rightAffordance = resolveGenerationFlowConnectionAffordance(node, 'right', primarySelection, pendingConnectionSourceId, ownedByGroupPort)
@@ -147,11 +139,10 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
         externalHighlightShellClass(data.externalHighlight),
       )}
       data-mention-source={node.id}
+      data-hover-node-id={!data.readOnly && !groupPort ? node.id : undefined}
       data-pick={pickable === null ? undefined : pickable ? 'eligible' : 'ineligible'}
       data-external-highlight={data.externalHighlight ?? undefined}
       onDragStart={blockImplicitNativeDrag}
-      onPointerEnter={!data.readOnly && !groupPort ? hoverChannel.enter : undefined}
-      onPointerLeave={!data.readOnly && !groupPort ? hoverChannel.leave : undefined}
       // 卡面与自己把手的上下层由把手档位派生（见 generationCanvasReactFlow.css 的同名选择器）：
       // 磁吸档开阔处卡面抬到带子之上，紧邻骑边（data-placement="straddle"）与悬停档把手压在卡面上。
       data-connection-affordance={connectionAffordance}
@@ -265,8 +256,8 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
       ) : null}
       {!data.readOnly ? (
         <>
-          <GenerationFlowConnectionHandle nodeId={node.id} activeHandleId={activeHandleId} side="left" type="source" affordance={leftAffordance} active={isPendingConnectionSource} label={startConnectionLabel} hoverChannel={hoverChannel} />
-          <GenerationFlowConnectionHandle nodeId={node.id} activeHandleId={activeHandleId} side="right" type="source" affordance={rightAffordance} active={isPendingConnectionSource} label={startConnectionLabel} hoverChannel={hoverChannel} />
+          <GenerationFlowConnectionHandle nodeId={node.id} activeHandleId={activeHandleId} side="left" type="source" affordance={leftAffordance} active={isPendingConnectionSource} label={startConnectionLabel} />
+          <GenerationFlowConnectionHandle nodeId={node.id} activeHandleId={activeHandleId} side="right" type="source" affordance={rightAffordance} active={isPendingConnectionSource} label={startConnectionLabel} />
         </>
       ) : (
         <>

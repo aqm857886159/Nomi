@@ -147,7 +147,7 @@ describe('GenerationFlowNodeView · 把手命中带、紧邻骑边、悬停零�
     expect(touching.left).toEqual({ width: '36px', placement: 'straddle', homeX: '17px', inset: '-36px', pointerEvents: undefined })
   })
 
-  it('未选中卡平时不挂 .handle-hit、不挂 nodesStore 订阅；悬停只重画把手，整张卡零重渲染，移出延迟收起', () => {
+  it('未选中卡平时不挂 .handle-hit、不挂 nodesStore 订阅；悬停只重画把手，整张卡零重渲染，移到空白缓冲后收起', () => {
     vi.useFakeTimers()
     const target = imageNode('idle-card', 420)
     const flowNodes = [toGenerationFlowNode(target, false, false, false)]
@@ -187,16 +187,24 @@ describe('GenerationFlowNodeView · 把手命中带、紧邻骑边、悬停零�
     const createdHits = () => captured.filter(
       (el) => el.type === 'span' && typeof el.props.className === 'string' && el.props.className.includes('generation-canvas-react-flow__handle-hit'),
     )
+    const pointerEvent = (nodeId: string | null) => ({
+      target: {
+        closest: (selector: string) => (selector === '[data-hover-node-id]' && nodeId ? { getAttribute: () => nodeId } : null),
+      },
+    }) as unknown as React.PointerEvent<HTMLDivElement>
+
     try {
       renderer.render(
         <ReactFlowProvider initialNodes={flowNodes} initialEdges={[]}>
           <NodesStoreSubscriptionSpy />
-          <GenerationFlowNodeView {...nodeProps} />
+          <GenerationFlowHandleMenuScope open={() => {}}>
+            <GenerationFlowNodeView {...nodeProps} />
+          </GenerationFlowHandleMenuScope>
         </ReactFlowProvider>,
       )
       renderer.flushPassiveEffects()
 
-      // 平时：没有 .handle-hit，也没有多出 nodesStore 订阅
+      // 平时：没有 .handle-hit，也没有多出 nodesStore 订阅；卡片外壳本身不挂各自进出监听
       expect(createdHits()).toHaveLength(0)
       expect(activeNodesSubscriptions).toBe(0)
       expect(capturedStubProps).toHaveLength(1)
@@ -204,10 +212,16 @@ describe('GenerationFlowNodeView · 把手命中带、紧邻骑边、悬停零�
       const shell = captured.find(
         (el) => el.type === 'div' && typeof el.props.className === 'string' && el.props.className.includes('generation-canvas-react-flow__node-shell'),
       )!
-      expect(typeof shell.props.onPointerEnter).toBe('function')
+      expect(shell.props['data-hover-node-id']).toBe('idle-card')
+      expect(shell.props.onPointerEnter).toBeUndefined()
+      expect(shell.props.onPointerLeave).toBeUndefined()
+
+      const hoverScope = captured.find((el) => el.type === 'div' && el.props['data-canvas-hover-scope'] === 'true')!
+      const onPointerOver = hoverScope.props.onPointerOver as (e: React.PointerEvent<HTMLDivElement>) => void
+      const onPointerLeave = hoverScope.props.onPointerLeave as () => void
 
       // 指针移上卡面：左右两个悬停把手出现，宽 48px、静止位同距卡边 28px，整张卡零重渲染！
-      ;(shell.props.onPointerEnter as () => void)()
+      onPointerOver(pointerEvent('idle-card'))
       renderer.flushPassiveEffects()
       expect(capturedStubProps).toHaveLength(1)
       expect(createdHits()).toHaveLength(2)
@@ -216,30 +230,186 @@ describe('GenerationFlowNodeView · 把手命中带、紧邻骑边、悬停零�
       expect((rightHit.props.style as { width?: string }).width).toBe('48px')
       expect(rightHit.props['data-home-x']).toBe('28px')
       expect(rightHit.props['data-placement']).toBe('outside')
+      expect(rightHit.props.onPointerEnter).toBeUndefined()
 
-      // 从卡面离开但立刻移到圈上（缓冲期内）：圈不能卸载也不能消失
-      ;(shell.props.onPointerLeave as () => void)()
+      // 从卡面经空白斜移到圈上（缓冲期内）：圈不能卸载也不能消失
+      onPointerOver(pointerEvent(null))
       vi.advanceTimersByTime(80)
-      ;(rightHit.props.onPointerEnter as () => void)()
+      onPointerOver(pointerEvent('idle-card'))
       vi.advanceTimersByTime(200)
       renderer.flushPassiveEffects()
       expect(createdHits()).toHaveLength(2)
       expect(activeNodesSubscriptions).toBe(2)
       expect(capturedStubProps).toHaveLength(1)
 
-      // 真正移开：延迟后卸载命中带并释放全部 nodesStore 订阅，整张卡依然零重渲染
-      ;(rightHit.props.onPointerLeave as () => void)()
+      // 真正移到空白：160ms 后卸载命中带并释放全部 nodesStore 订阅，整张卡依然零重渲染
+      onPointerOver(pointerEvent(null))
       vi.advanceTimersByTime(200)
       renderer.flushPassiveEffects()
       expect(activeNodesSubscriptions).toBe(0)
       expect(capturedStubProps).toHaveLength(1)
 
-      // 再次移入：重新挂载新的一对命中带与订阅，进一步证明刚才确实已卸载
-      ;(shell.props.onPointerEnter as () => void)()
+      // 再次移入后直接离开画布：立即清掉，不等 160ms
+      onPointerOver(pointerEvent('idle-card'))
       renderer.flushPassiveEffects()
       expect(createdHits()).toHaveLength(4)
       expect(activeNodesSubscriptions).toBe(2)
+      onPointerLeave()
+      renderer.flushPassiveEffects()
+      expect(activeNodesSubscriptions).toBe(0)
       expect(capturedStubProps).toHaveLength(1)
+    } finally {
+      renderer.close()
+    }
+  })
+
+  it('进 A 没有收到 A 的离开、直接进 B：A 立刻没有圈，只有 B 有圈，且两张卡面零重渲染', () => {
+    const a = imageNode('card-a', 100)
+    const b = imageNode('card-b', 460)
+    const flowNodes = [toGenerationFlowNode(a, false, false, false), toGenerationFlowNode(b, false, false, false)]
+
+    let activeNodesSubscriptions = 0
+    let spyInstalled = false
+    function NodesStoreSubscriptionSpy(): null {
+      const store = useReactFlowStoreApi()
+      if (!spyInstalled) {
+        spyInstalled = true
+        const origSubscribe = store.nodesStore.subscribe.bind(store.nodesStore)
+        store.nodesStore.subscribe = ((listener: Parameters<typeof origSubscribe>[0]) => {
+          activeNodesSubscriptions += 1
+          const unsubscribe = origSubscribe(listener)
+          return () => {
+            activeNodesSubscriptions -= 1
+            unsubscribe()
+          }
+        }) as typeof origSubscribe
+      }
+      return null
+    }
+
+    const captured: CapturedInstance[] = []
+    capturedStubProps.length = 0
+    const renderer = createReactTestRenderer({
+      createInstance: (type, props) => {
+        const instance = { type, props }
+        captured.push(instance)
+        return instance
+      },
+      commitUpdate: (instance, props) => {
+        instance.props = props
+      },
+    })
+    const pointerEvent = (nodeId: string | null) => ({
+      target: {
+        closest: (selector: string) => (selector === '[data-hover-node-id]' && nodeId ? { getAttribute: () => nodeId } : null),
+      },
+    }) as unknown as React.PointerEvent<HTMLDivElement>
+    const createdHits = () => captured.filter(
+      (el) => el.type === 'span' && typeof el.props.className === 'string' && el.props.className.includes('generation-canvas-react-flow__handle-hit'),
+    )
+
+    try {
+      renderer.render(
+        <ReactFlowProvider initialNodes={flowNodes} initialEdges={[]}>
+          <NodesStoreSubscriptionSpy />
+          <GenerationFlowHandleMenuScope open={() => {}}>
+            <GenerationFlowNodeView {...makeNodeProps(flowNodes[0], false)} />
+            <GenerationFlowNodeView {...makeNodeProps(flowNodes[1], false)} />
+          </GenerationFlowHandleMenuScope>
+        </ReactFlowProvider>,
+      )
+      renderer.flushPassiveEffects()
+      expect(capturedStubProps).toHaveLength(2)
+      expect(activeNodesSubscriptions).toBe(0)
+
+      const hoverScope = captured.find((el) => el.type === 'div' && el.props['data-canvas-hover-scope'] === 'true')!
+      const onPointerOver = hoverScope.props.onPointerOver as (e: React.PointerEvent<HTMLDivElement>) => void
+
+      // 进 A：只有 A 挂上 2 个订阅
+      onPointerOver(pointerEvent('card-a'))
+      renderer.flushPassiveEffects()
+      expect(createdHits()).toHaveLength(2)
+      expect(activeNodesSubscriptions).toBe(2)
+
+      // 不触发任何 A 的离开，直接进 B：A 的 2 个订阅当场卸载，只剩 B 的 2 个订阅
+      onPointerOver(pointerEvent('card-b'))
+      renderer.flushPassiveEffects()
+      expect(createdHits()).toHaveLength(4)
+      expect(activeNodesSubscriptions).toBe(2)
+      // 整段切换里 A 和 B 的卡面都零重渲染
+      expect(capturedStubProps).toHaveLength(2)
+    } finally {
+      renderer.close()
+    }
+  })
+
+  it('进 A 的圈、起线把圈卸掉后又取消、指针已在空白处没收到离开：A 没有圈', () => {
+    const a = imageNode('card-a', 100)
+    const flowNodes = [toGenerationFlowNode(a, false, false, false)]
+
+    let activeNodesSubscriptions = 0
+    let spyInstalled = false
+    function NodesStoreSubscriptionSpy(): null {
+      const store = useReactFlowStoreApi()
+      if (!spyInstalled) {
+        spyInstalled = true
+        const origSubscribe = store.nodesStore.subscribe.bind(store.nodesStore)
+        store.nodesStore.subscribe = ((listener: Parameters<typeof origSubscribe>[0]) => {
+          activeNodesSubscriptions += 1
+          const unsubscribe = origSubscribe(listener)
+          return () => {
+            activeNodesSubscriptions -= 1
+            unsubscribe()
+          }
+        }) as typeof origSubscribe
+      }
+      return null
+    }
+
+    const captured: CapturedInstance[] = []
+    const renderer = createReactTestRenderer({
+      createInstance: (type, props) => {
+        const instance = { type, props }
+        captured.push(instance)
+        return instance
+      },
+      commitUpdate: (instance, props) => {
+        instance.props = props
+      },
+    })
+    const pointerEvent = (nodeId: string | null) => ({
+      target: {
+        closest: (selector: string) => (selector === '[data-hover-node-id]' && nodeId ? { getAttribute: () => nodeId } : null),
+      },
+    }) as unknown as React.PointerEvent<HTMLDivElement>
+
+    try {
+      renderer.render(
+        <ReactFlowProvider initialNodes={flowNodes} initialEdges={[]}>
+          <NodesStoreSubscriptionSpy />
+          <GenerationFlowHandleMenuScope open={() => {}}>
+            <GenerationFlowNodeView {...makeNodeProps(flowNodes[0], false)} />
+          </GenerationFlowHandleMenuScope>
+        </ReactFlowProvider>,
+      )
+      renderer.flushPassiveEffects()
+      const hoverScope = captured.find((el) => el.type === 'div' && el.props['data-canvas-hover-scope'] === 'true')!
+      const onPointerOver = hoverScope.props.onPointerOver as (e: React.PointerEvent<HTMLDivElement>) => void
+
+      // 指针进到 A 的圈上 → 圈挂起
+      onPointerOver(pointerEvent('card-a'))
+      renderer.flushPassiveEffects()
+      expect(activeNodesSubscriptions).toBe(2)
+
+      // 起线 → A 切到 hidden 卸掉圈，且悬停事实当场清空
+      useGenerationCanvasStore.setState({ pendingConnectionSourceId: 'card-a' })
+      renderer.flushPassiveEffects()
+      expect(activeNodesSubscriptions).toBe(0)
+
+      // 取消连线（指针已落空白处、没补发任何离开事件）→ A 不得再冒出残留的圈
+      useGenerationCanvasStore.setState({ pendingConnectionSourceId: '' })
+      renderer.flushPassiveEffects()
+      expect(activeNodesSubscriptions).toBe(0)
     } finally {
       renderer.close()
     }
@@ -272,10 +442,12 @@ describe('GenerationFlowNodeView · 把手命中带、紧邻骑边、悬停零�
         </ReactFlowProvider>,
       )
       renderer.flushPassiveEffects()
-      const shell = captured.find(
-        (el) => el.type === 'div' && typeof el.props.className === 'string' && el.props.className.includes('generation-canvas-react-flow__node-shell'),
-      )!
-      ;(shell.props.onPointerEnter as () => void)()
+      const hoverScope = captured.find((el) => el.type === 'div' && el.props['data-canvas-hover-scope'] === 'true')!
+      ;(hoverScope.props.onPointerOver as (e: React.PointerEvent<HTMLDivElement>) => void)({
+        target: {
+          closest: (selector: string) => (selector === '[data-hover-node-id]' ? { getAttribute: () => 'a' } : null),
+        },
+      } as unknown as React.PointerEvent<HTMLDivElement>)
       renderer.flushPassiveEffects()
       const rightHit = captured.find(
         (el) => el.type === 'span' && el.props['data-side'] === 'right' && typeof el.props.className === 'string' && el.props.className.includes('generation-canvas-react-flow__handle-hit'),

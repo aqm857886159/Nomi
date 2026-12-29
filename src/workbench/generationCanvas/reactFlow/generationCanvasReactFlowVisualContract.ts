@@ -139,59 +139,91 @@ export function resolveGenerationFlowConnectionAffordance(
   return 'hover'
 }
 
-const HOVER_HANDLE_LEAVE_GRACE_MS = 160
+export const HOVER_HANDLE_LEAVE_GRACE_MS = 160
 
-export type NodeHoverChannel = {
-  subscribe: (listener: () => void) => () => void
-  getSnapshot: () => boolean
-  enter: () => void
-  leave: () => void
-  dispose: () => void
+export type CanvasHoveredNodeStore = {
+  /** 只订阅「当前悬停的是不是这张卡」：进出只通知新旧两张卡的把手，其余空闲卡零通知、零重渲染。 */
+  subscribeNode: (nodeId: string, listener: () => void) => () => void
+  getHoveredNodeId: () => string | null
+  /** 指针落到某张卡或其「+」圈上：立即切到该卡（旧卡当场熄灭，不等离开事件）。 */
+  enterNode: (nodeId: string) => void
+  /** 指针落到画布空白或非卡片元素：160ms 缓冲后清掉，供从卡角斜移到圈穿过小段空隙。 */
+  leaveToBlank: () => void
+  /** 离开画布、窗口失焦或开始连线：立即清掉，不留缓冲。 */
+  clear: () => void
 }
 
 /**
- * 局部悬停通道（每张卡一份，不进 React state）：
- * 指针进出卡面只通知本卡处于 `hover` 档的把手组件重画，整张卡壳与节点内容零重渲染；
- * 离开后留 160ms 缓冲（同边中点「×」），从卡角斜移到「+」圈中间不断。
+ * 整块画布唯一一份「指针此刻在哪张卡上」的事实（id 或 null）：
+ * 从源头消除「每张卡各自记进出 → 漏一次 pointerleave 就永驻加号圈」的结构性漂移。
  */
-export function createNodeHoverChannel(): NodeHoverChannel {
-  let hovered = false
+export function createCanvasHoveredNodeStore(): CanvasHoveredNodeStore {
+  let hoveredNodeId: string | null = null
   let leaveTimer: ReturnType<typeof setTimeout> | null = null
-  const listeners = new Set<() => void>()
-  const emit = () => {
+  const listenersByNode = new Map<string, Set<() => void>>()
+
+  const cancelLeaveTimer = () => {
+    if (!leaveTimer) return
+    clearTimeout(leaveTimer)
+    leaveTimer = null
+  }
+
+  const notifyNode = (nodeId: string | null) => {
+    if (!nodeId) return
+    const listeners = listenersByNode.get(nodeId)
+    if (!listeners) return
     for (const listener of listeners) listener()
   }
+
+  const setHoveredNodeId = (nextId: string | null) => {
+    if (hoveredNodeId === nextId) return
+    const prevId = hoveredNodeId
+    hoveredNodeId = nextId
+    notifyNode(prevId)
+    notifyNode(nextId)
+  }
+
   return {
-    subscribe: (listener) => {
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
-    },
-    getSnapshot: () => hovered,
-    enter: () => {
-      if (leaveTimer) {
-        clearTimeout(leaveTimer)
-        leaveTimer = null
+    subscribeNode: (nodeId, listener) => {
+      let set = listenersByNode.get(nodeId)
+      if (!set) {
+        set = new Set()
+        listenersByNode.set(nodeId, set)
       }
-      if (hovered) return
-      hovered = true
-      emit()
+      set.add(listener)
+      return () => {
+        set.delete(listener)
+        if (set.size === 0) listenersByNode.delete(nodeId)
+      }
     },
-    leave: () => {
-      if (leaveTimer) clearTimeout(leaveTimer)
+    getHoveredNodeId: () => hoveredNodeId,
+    enterNode: (nodeId) => {
+      cancelLeaveTimer()
+      setHoveredNodeId(nodeId)
+    },
+    leaveToBlank: () => {
+      if (hoveredNodeId === null || leaveTimer !== null) return
       leaveTimer = setTimeout(() => {
         leaveTimer = null
-        if (!hovered) return
-        hovered = false
-        emit()
+        setHoveredNodeId(null)
       }, HOVER_HANDLE_LEAVE_GRACE_MS)
     },
-    dispose: () => {
-      if (leaveTimer) {
-        clearTimeout(leaveTimer)
-        leaveTimer = null
-      }
-      hovered = false
+    clear: () => {
+      cancelLeaveTimer()
+      setHoveredNodeId(null)
     },
   }
+}
+
+/**
+ * 从冒泡到画布容器的 `pointerover` 目标往上找归属卡片 id：
+ * 卡面与源把手命中带均在 `.node-shell[data-hover-node-id]` 内；编组端口、只读卡、空白画布与浮层返回 null。
+ */
+export function resolveHoveredNodeIdFromTarget(target: EventTarget | null): string | null {
+  if (!target || typeof target !== 'object' || !('closest' in target)) return null
+  const candidate = target as { closest?: unknown }
+  if (typeof candidate.closest !== 'function') return null
+  const shell = (candidate.closest as (selector: string) => { getAttribute?: (name: string) => string | null } | null)('[data-hover-node-id]')
+  return shell?.getAttribute?.('data-hover-node-id') || null
 }
 

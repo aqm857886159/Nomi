@@ -9,11 +9,15 @@ import {
   HANDLE_RING_VISUAL_RADIUS,
   HANDLE_STRADDLE_HIT_WIDTH,
   HOVER_HANDLE_HIT_WIDTH,
+  HOVER_HANDLE_LEAVE_GRACE_MS,
   MAGNETIC_HANDLE_MAX_HIT_WIDTH,
+  createCanvasHoveredNodeStore,
   resolveConnectionHandleLayout,
   resolveGenerationFlowConnectionAffordance,
+  resolveHoveredNodeIdFromTarget,
   type MagneticHandleNodeRect,
 } from './generationCanvasReactFlowVisualContract'
+import { vi } from 'vitest'
 
 function node(kind: GenerationCanvasNode['kind'], meta?: Record<string, unknown>): GenerationCanvasNode {
   return {
@@ -211,5 +215,70 @@ describe('resize handle and straddle handle z-index layering above primary-selec
     expect(flowCss).toMatch(/\.generation-canvas-react-flow\s+\.react-flow\s*\{[^}]*overflow:\s*clip\s*!important/)
     expect(stageCss).toMatch(/\.generation-canvas-v2__stage\s*\{[^}]*overflow:\s*clip/)
     expect(stageCss).not.toMatch(/\.generation-canvas-v2__stage\s*\{[^}]*overflow:\s*hidden/)
+  })
+})
+
+describe('createCanvasHoveredNodeStore · 全画布唯一悬停事实', () => {
+  it('进 A 不发离开、直接进 B：A 当场失去悬停、B 获得悬停，无关卡 C 零通知', () => {
+    const store = createCanvasHoveredNodeStore()
+    const onA = vi.fn()
+    const onB = vi.fn()
+    const onC = vi.fn()
+    const unsubA = store.subscribeNode('a', onA)
+    const unsubB = store.subscribeNode('b', onB)
+    const unsubC = store.subscribeNode('c', onC)
+    try {
+      store.enterNode('a')
+      expect(store.getHoveredNodeId()).toBe('a')
+      expect(onA).toHaveBeenCalledTimes(1)
+      expect(onB).toHaveBeenCalledTimes(0)
+      expect(onC).toHaveBeenCalledTimes(0)
+
+      // 没收到 A 的离开，直接进入 B → A 立刻熄灭、B 立刻亮起，C 全程零通知
+      store.enterNode('b')
+      expect(store.getHoveredNodeId()).toBe('b')
+      expect(onA).toHaveBeenCalledTimes(2)
+      expect(onB).toHaveBeenCalledTimes(1)
+      expect(onC).toHaveBeenCalledTimes(0)
+    } finally {
+      unsubA()
+      unsubB()
+      unsubC()
+    }
+  })
+
+  it('移到空白走 160ms 缓冲（期间不因重复空白事件续期），离开画布/失焦立即清掉', () => {
+    vi.useFakeTimers()
+    try {
+      const store = createCanvasHoveredNodeStore()
+      store.enterNode('a')
+      store.leaveToBlank()
+      vi.advanceTimersByTime(100)
+      // 再次经过空白元素不得把 160ms 缓冲重新拉长
+      store.leaveToBlank()
+      vi.advanceTimersByTime(70)
+      expect(store.getHoveredNodeId()).toBeNull()
+
+      store.enterNode('a')
+      store.leaveToBlank()
+      vi.advanceTimersByTime(80)
+      store.enterNode('a')
+      vi.advanceTimersByTime(HOVER_HANDLE_LEAVE_GRACE_MS + 40)
+      expect(store.getHoveredNodeId()).toBe('a')
+
+      store.clear()
+      expect(store.getHoveredNodeId()).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('resolveHoveredNodeIdFromTarget 从卡面/把手向上找 data-hover-node-id，空白与非元素返回 null', () => {
+    const targetFor = (id: string | null) => ({
+      closest: (selector: string) => (selector === '[data-hover-node-id]' && id ? { getAttribute: () => id } : null),
+    }) as unknown as EventTarget
+    expect(resolveHoveredNodeIdFromTarget(targetFor('node-1'))).toBe('node-1')
+    expect(resolveHoveredNodeIdFromTarget(targetFor(null))).toBeNull()
+    expect(resolveHoveredNodeIdFromTarget(null)).toBeNull()
   })
 })
