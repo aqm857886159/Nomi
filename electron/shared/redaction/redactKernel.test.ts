@@ -87,3 +87,49 @@ describe('encoded failure-reason params (NOMI_ERR::code?…::)', () => {
     expect(safe).toBe('NOMI_ERR::custom-script-failed?<redacted>');
   });
 });
+
+describe('hardened local-url queries, UNC paths and provider token prefixes (#6)', () => {
+  it('masks secret-bearing signed URL query params under urls: local while preserving benign params', () => {
+    const signed = 'https://cdn.example.com/a.mp4?format=mp4&X-Amz-Signature=deadbeef&X-Amz-Security-Token=topsecret&X-Amz-Credential=credval&width=1280';
+    const safe = redactKernel(signed, { urls: 'local' });
+    expect(safe).toBe('https://cdn.example.com/a.mp4?format=mp4&X-Amz-Signature=<redacted>&X-Amz-Security-Token=<redacted>&X-Amz-Credential=<redacted>&width=1280');
+    expect(safe).not.toContain('deadbeef');
+    expect(safe).not.toContain('topsecret');
+    expect(safe).not.toContain('credval');
+  });
+
+  it('redacts UNC paths, home paths, and Google/GitHub/GitLab/HF tokens without damaging benign text', () => {
+    const macHome = ['', 'Users', 'alice', 'Movies', 'clip.mp4'].join('/');
+    const winHome = ['C:', 'Users', 'alice', 'Documents', 'script.txt'].join('\\');
+    const uncPath = '\\\\studio-nas\\share\\alice\\take1.mp4';
+    const googleKey = ['AIza', 'SyA1234567890abcdefghijk'].join('');
+    const ghPat = ['github_pat', '11ABCDEF0123456789'].join('_');
+    expect(redactKernel(`status=502 mac=${macHome}`, { urls: 'origin', pathMask: '<path>' })).toBe('status=502 mac=<path>');
+    expect(redactKernel(`status=502 win=${winHome}`, { urls: 'origin', pathMask: '<path>' })).toBe('status=502 win=<path>');
+    expect(redactKernel(`status=502 unc=${uncPath}`, { urls: 'origin', pathMask: '<path>' })).toBe('status=502 unc=<path>');
+    expect(redactKernel(`status=502 g=${googleKey} gh=${ghPat}`, { urls: 'origin', pathMask: '<path>' })).toBe('status=502 g=<redacted> gh=<redacted>');
+    expect(JSON.parse(redactKernel(JSON.stringify({ path: uncPath, ok: true })))).toEqual({ path: '<path>', ok: true });
+  });
+
+  it.each([
+    ['https://cdn.example/a?sig=abc123Private',
+      'https://cdn.example/a?sig=<redacted>'],
+    ['https%3A%2F%2Fcdn.example%2Fa%3Fsig%3Dabc123Private%26width%3D1280',
+      'https%3A%2F%2Fcdn.example%2Fa%3Fsig%3D<redacted>%26width%3D1280'],
+    ['a%3fformat%3dmp4%26X-Amz-Signature%3dabc123Private',
+      'a%3fformat%3dmp4%26X-Amz-Signature%3d<redacted>'],
+    ['a?%73ig=abc123Private',
+      'a?%73ig=<redacted>'],
+    ['a%3FX%2DAmz%2DSignature%3Dabc123Private',
+      'a%3FX%2DAmz%2DSignature%3D<redacted>'],
+    ['a?sig=abc%26Private?tail',
+      'a?sig=<redacted>'],
+    ['a?format=mp4&width=1280',
+      'a?format=mp4&width=1280'],
+  ])('redacts nested signed URLs while retaining public fields: %s', (input, expected) => {
+    const prefix = 'https://proxy.example/v1?url=';
+    const safe = redactKernel(`${prefix}${input}&page=2`, { urls: 'local' });
+    expect(safe).toBe(`${prefix}${expected}&page=2`);
+    expect(redactKernel(safe, { urls: 'local' })).toBe(safe);
+  });
+});

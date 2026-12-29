@@ -52,6 +52,8 @@ export function useGenerationCanvasReactFlowHostEffects({
   // 光写 pendingFocusRef 没人来取——对焦请求必须自己触发一次评估。
   const [focusRequest, setFocusRequest] = React.useState(0)
   const focusFlashTimerRef = React.useRef<number | null>(null)
+  const liveViewportRef = React.useRef({ activeCategoryId, flow })
+  liveViewportRef.current = { activeCategoryId, flow }
 
   React.useEffect(() => {
     const handleFocusNode = (event: Event) => {
@@ -139,7 +141,14 @@ export function useGenerationCanvasReactFlowHostEffects({
     if (!host) return undefined
     // 新东西落在可见区要知道「可见区多大」：store 层的 addNode 够不到这个组件，要用时现调这里登记的量法（canvasVisibleArea）。
     // 同一趟测量既给出通用空地，也保留新卡正下方实际需要避让的浮层。
-    const unregister = registerCanvasViewMeasure(() => measureEditingView(host, null, { forInsertion: true }))
+    const unregister = registerCanvasViewMeasure(() => {
+      const measured = measureEditingView(host, null, { forInsertion: true })
+      const { activeCategoryId: categoryId, flow: currentFlow } = liveViewportRef.current
+      const viewport = currentFlow.getViewport()
+      return Number.isFinite(viewport.zoom) && viewport.zoom > 0 && Number.isFinite(viewport.x) && Number.isFinite(viewport.y)
+        ? { ...measured, viewport: { categoryId, zoom: viewport.zoom, offset: { x: viewport.x, y: viewport.y } } }
+        : measured
+    })
     const updateSize = () => {
       const rect = host.getBoundingClientRect()
       setStageSize({ width: rect.width, height: rect.height })

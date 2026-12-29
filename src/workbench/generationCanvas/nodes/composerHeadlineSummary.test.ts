@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { zhGenerationCommon } from '../../../i18n/locales/generationCommon'
+import { getArchetypeById } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
+import { controlInitialValue } from './controls/parameterControlModel'
 import { composerHeadlineParts, composerHeadlineSummary } from './composerHeadlineSummary'
 import type { DynamicModelControl } from './controls/parameterControlModel'
 
@@ -106,4 +108,17 @@ describe('composerHeadlineSummary · 自动档', () => {
     expect(parts.map((part) => [part.text, part.dropRank])).toEqual([['16:9', 0], ['1080p', 2], ['5s', 3]])
     expect(composerHeadlineParts({ isImageLike: false, isVideoLike: false, formatSeconds: seconds, ...autoLabels, controls: [ratio], meta: {} })).toEqual([])
   })
+})
+
+it('shows the persisted Agnes 960P fallback in the shared generation summary before send', () => {
+  const mode = getArchetypeById('agnes-video-2.5')!.modes[0]
+  const controls = mode.params.map((control) => ({ ...control, binding: 'parameter' as const }))
+  const size = controls.find((control) => control.key === 'size')!
+  const saved = { size: '960P', aspect_ratio: '9:16', duration: '5' }
+  const describe = (meta: Record<string, unknown>) => summary({ controls, meta, isVideoLike: true })
+  expect(controlInitialValue(size, saved)).toBe('720P')
+  expect(describe(saved)).toBe('9:16 · 960P → 720P · 5s')
+  expect(describe({ ...saved, size: '1080P' })).toBe('9:16 · 1080P · 5s')
+  expect(controlInitialValue(size, { ...saved, size: '1080P' })).toBe('1080P')
+  expect(saved.size).toBe('960P')
 })

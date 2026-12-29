@@ -92,11 +92,11 @@ describe('projectShotNode · 分镜写回的画幅记「明确选过」', () => 
     expect(written[ASPECT_EXPLICIT_META_KEY]).toBeUndefined()
   })
 
-  it('行只写了清晰度 size: 960P（Agnes Video 2.5 的 size 不是比例）→ 写进去，但不记明确选过', () => {
+  it('行只写了清晰度 size: 1080P（Agnes Video 2.5 的 size 不是比例）→ 写进去，但不记明确选过', () => {
     const plan = planOf()
-    plan.shots[0] = { ...plan.shots[0], params: { size: '960P' } }
+    plan.shots[0] = { ...plan.shots[0], params: { size: '1080P' } }
     const written = projected(plan, 0, onModel('agnes-video-2.5', 'agnes', { id: 'agnes-video-2.5', modeId: 'text' }))
-    expect(written.size).toBe('960P')
+    expect(written.size).toBe('1080P')
     expect(written[ASPECT_EXPLICIT_META_KEY]).toBeUndefined()
   })
 })

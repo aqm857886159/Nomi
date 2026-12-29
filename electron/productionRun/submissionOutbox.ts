@@ -87,7 +87,7 @@ export type SubmissionOutboxRequest = {
   acceptedCommands?: (run: ProductionRun) => ReadonlyArray<Omit<RunCommand, "expectedRevision">>;
 };
 
-export type ProviderDispatchInput = {
+type ProviderDispatchInput = {
   run: ProductionRun;
   job: ProductionJob;
   idempotencyKey: string;
@@ -95,7 +95,7 @@ export type ProviderDispatchInput = {
   costCeiling: number | null;
 };
 
-export type ProviderDispatchResult = {
+type ProviderDispatchResult = {
   providerTaskId: string;
 };
 

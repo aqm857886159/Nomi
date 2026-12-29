@@ -12,10 +12,6 @@ const NEIGHBOURS = [
   { id: 'vc-n1', title: '镜头 1 · 雨夜入场', x: 440, y: 120, versionNo: 7 },
   { id: 'vc-n2', title: '镜头 2 · 推近', x: 700, y: 330, versionNo: 9 },
 ] as const
-const NEIGHBOURS_EN = [
-  { id: 'vc-n1', title: 'Shot 1 · Night entrance', x: 440, y: 120, versionNo: 7 },
-  { id: 'vc-n2', title: 'Shot 2 · Push in', x: 700, y: 330, versionNo: 9 },
-] as const
 
 export const VERSION_CARD_GRID_STATES: readonly LabState[] = [
   {
