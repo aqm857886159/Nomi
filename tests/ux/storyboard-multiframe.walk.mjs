@@ -7,7 +7,7 @@
 //   ⑤ 关掉应用重开 → 5 张画面、提示词与已生成的第 1 张都在。
 //
 // Run: pnpm run build && NOMI_WALK_LOCALE=zh-CN node tests/ux/storyboard-multiframe.walk.mjs
-import { clickOrFail, DEFAULT_TIMEOUT_MS, expect } from './_assert.mjs'
+import { clickOrFail, DEFAULT_TIMEOUT_MS, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL_LABEL } from './agent-runtime-fixture.mjs'
 import {
@@ -108,6 +108,7 @@ try {
   await clickOrFail(modelButton, '打开视频模型下拉')
   await clickOrFail(win.getByRole('option', { name: /(Kling\s*4\.0|可灵\s*4\.0)(?!.*Flash)/i }).first(), '切换到可灵 4.0（2 帧端点模型）')
   await expect(win.locator(`${ROW1} [data-shot-frame-badge="excluded"]`), '中间 3 张标为这次不发').toHaveCount(3)
+  const excludedProof = await proveProbe(win.locator(`${ROW1} [data-shot-frame-badge="excluded"]`), '只发首尾时，中间几张标着这次不发')
   await expect(win.locator(`${ROW1} [data-shot-frame-item]`), '5 张缩略图全部保留').toHaveCount(5)
   await walk.snap('2-downgraded-5-to-2')
 
@@ -127,7 +128,7 @@ try {
   const flux = win.getByRole('option', { name: /FLUX\s*3\s*Video/i }).first()
   if (!(await flux.isVisible())) await clickOrFail(win.locator('[data-nomi-select-dropdown]:visible [data-nomi-select-expand]'), '点模型列表底下的「更多」')
   await clickOrFail(flux, '切回 FLUX 3 Video')
-  await expect(win.locator(`${ROW1} [data-shot-frame-badge="excluded"]`), '切回后 5 张全活').toHaveCount(0)
+  await expectAbsent(win.locator(`${ROW1} [data-shot-frame-badge="excluded"]`), { provenBy: excludedProof, message: '切回后 5 张全活' })
   await clickOrFail(addFrameBtn, '加第 6 张画面')
   await expect(win.locator(`${ROW1} [data-shot-frame-item]`), '变成 6 张画面').toHaveCount(6)
   // 焦点移回编辑器根元素（离开输入框），按撤销键退一步

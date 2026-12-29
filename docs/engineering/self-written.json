@@ -1035,6 +1035,14 @@
       "reason": "分镜：镜头表、编译与出站的领域规则"
     },
     {
+      "path": "electron/shared/storyboard/shotFrameResolver.ts",
+      "reason": "一镜几张画面里这次发哪几张、按哪种方式发，界面、价钱和请求都从这里取，是分镜自己的规矩"
+    },
+    {
+      "path": "electron/shared/storyboard/shotFrames.ts",
+      "reason": "一镜有几张画面、顺序、加减和撤销，是分镜自己的内容规则"
+    },
+    {
       "path": "electron/shared/canvas/canvas*",
       "reason": "画布节点状态、镜头顺序与时间的领域规则"
     },
@@ -2169,6 +2177,10 @@
     {
       "path": "electron/workspace/workspaceTypes.ts",
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
+    },
+    {
+      "path": "electron/workspace/workspaceStoryboardFrames.ts",
+      "reason": "项目工作区：一镜多张画面的盘上形态和旧项目读回"
     },
     {
       "path": "electron/projects/canvasChangeLog.ts",
@@ -5154,6 +5166,10 @@
       "reason": "分镜行和首帧沿用落画布时的默认模型解析。React hook 按通用区规则另见 storyboard-default-model-hook。"
     },
     {
+      "path": "src/workbench/creation/storyboard/shotRow/useShotFrameEditing.ts",
+      "reason": "分镜行里选中、加、删、换一张画面；状态交给 React 和项目存储，这里只有分镜自己的动作"
+    },
+    {
       "path": "src/workbench/creation/storyboard/storyboard*",
       "reason": "创作：文稿与分镜的编辑与编译"
     },
@@ -7226,6 +7242,22 @@
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
+      "path": "src/devlab/designLab/storyboardFrames/states/01-frames.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/storyboardFrames/storyboardFramesFixtures.ts",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/storyboardFrames/storyboardFramesLabKit.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/storyboardFrames/storyboardFramesStates.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
       "path": "src/devlab/directorAssetCatalog.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
@@ -8759,6 +8791,26 @@
       ],
       "whyNotIntegrated": "两处现有解析都已复用。分镜首帧和镜头行要显示落画布实际采用的模型，hook 将异步结果匹配到当期目录选项，避免每行各查一次。",
       "revisitWhen": "模型目录能直接提供落画布使用的图片和视频默认选项时，删掉这层查询。"
+    },
+    {
+      "id": "storyboard-shot-frame-editing-hook",
+      "capability": "分镜行里切换编辑视频或某一张画面，挑这次发的首尾两张，加、删、挪一张画面。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/creation/storyboard/shotRow/useShotFrameEditing.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "一镜画面的增删挪和首尾选择（shotFrames 的纯函数）",
+          "source": "electron/shared/storyboard/shotFrames.ts"
+        },
+        {
+          "name": "这次发哪几张、按哪种方式发（shotFrameResolver）",
+          "source": "electron/shared/storyboard/shotFrameResolver.ts"
+        }
+      ],
+      "whyNotIntegrated": "规则都在上面两处，这里只用 React 自带的状态记住正在编辑哪一张、正在挑哪两张，再把动作交给项目存储；选哪张、能挑几张由模型收几张画面决定，是分镜自己的事。",
+      "revisitWhen": "分镜行改用画布的选中状态时，删掉这里记的那一份。"
     },
     {
       "id": "storyboard-plan-rows-renderer",
