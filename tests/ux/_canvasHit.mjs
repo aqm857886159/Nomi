@@ -160,16 +160,18 @@ export async function readCanvasFreeArea(page) {
  * `inset` 同 `findCanvasBlankPoint`：躲开 React Flow 的自动平移带（默认 40px），
  * 否则起点落在带里、视口按帧率自己跑，画出来的框每次大小都不一样。
  *
+ * 拖放副本时还要检查四条边的中点，并让落点离开抓取位置。
+ *
  * @param {import('@playwright/test').Page} page
- * @param {{ width: number, height: number, inset?: number }} options 期望的矩形尺寸（屏幕像素）
+ * @param {{ width: number, height: number, inset?: number, drop?: { avoid: { x: number, y: number }[], minDistance: number } }} options 期望的矩形尺寸（屏幕像素）
  * @returns {Promise<{ x: number, y: number, width: number, height: number } | null>} 找不到返回 null（调用方须 fail-closed）
  */
-export async function findCanvasBlankRect(page, { width, height, inset = 48 }) {
+export async function findCanvasBlankRect(page, { width, height, inset = 48, drop = null }) {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
     throw new Error(`findCanvasBlankRect: width/height 必须是正有限数，收到 ${width}×${height}`)
   }
   return page.evaluate(
-    ({ stageSelector, paneSelector, want, insetPx }) => {
+    ({ stageSelector, paneSelector, want, insetPx, drop }) => {
       const stage = document.querySelector(stageSelector)
       if (!stage) return null
       const full = stage.getBoundingClientRect()
@@ -184,12 +186,21 @@ export async function findCanvasBlankRect(page, { width, height, inset = 48 }) {
         const hit = document.elementFromPoint(x, y)
         return Boolean(hit && stage.contains(hit) && hit.matches(paneSelector))
       }
+      const fitsDrop = (x, y) => {
+        const cx = x + want.width / 2
+        const cy = y + want.height / 2
+        return !drop || (
+          drop.avoid.every(p => Math.hypot(p.x - cx, p.y - cy) >= drop.minDistance) &&
+          isBlank(cx, y) && isBlank(cx, y + want.height) &&
+          isBlank(x, cy) && isBlank(x + want.width, cy)
+        )
+      }
       const fits = (x, y) =>
         isBlank(x, y) &&
         isBlank(x + want.width, y) &&
         isBlank(x, y + want.height) &&
         isBlank(x + want.width, y + want.height) &&
-        isBlank(x + want.width / 2, y + want.height / 2)
+        isBlank(x + want.width / 2, y + want.height / 2) && fitsDrop(x, y)
       // 从下往上、从右往左扫：新建的节点默认落在画布左上偏中，下方与右侧最可能整片空着。
       for (let y = rect.bottom - want.height; y >= rect.top; y -= 16) {
         for (let x = rect.right - want.width; x >= rect.left; x -= 16) {
@@ -203,6 +214,7 @@ export async function findCanvasBlankRect(page, { width, height, inset = 48 }) {
       paneSelector: CANVAS_PANE_SELECTOR,
       want: { width, height },
       insetPx: inset,
+      drop,
     },
   )
 }

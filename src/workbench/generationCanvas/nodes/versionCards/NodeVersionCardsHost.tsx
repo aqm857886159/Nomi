@@ -238,7 +238,7 @@ export function NodeVersionCardsHost({ node, readOnly, nodeSize, onFeedback, ent
           onDelete={(entry) => { void remove(entry) }}
           onShowAll={() => setShowAll(true)}
           onCopyDragStart={(event, entry) => {
-            beginCanvasResultCopyDrag(event.nativeEvent, { sourceNodeId: node.id, resultIdentity: entry.identity, url: entry.url })
+            beginCanvasResultCopyDrag(event, { sourceNodeId: node.id, resultIdentity: entry.identity, url: entry.url })
           }}
         />
       ) : null}

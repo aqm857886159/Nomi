@@ -18,7 +18,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { launchNomiApp } from './_launchApp.mjs'
 import { expect, expectAbsent, proveProbe, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
-import { findCanvasBlankPoint, findFrameDragHandlePoint, findNodeHitPoint, CANVAS_FRAME_SELECTOR, CANVAS_STAGE_SELECTOR } from './_canvasHit.mjs'
+import { findCanvasBlankPoint, findCanvasBlankRect, findFrameDragHandlePoint, findNodeHitPoint, waitForCanvasViewportSettled, CANVAS_CARD_SELECTOR, CANVAS_FRAME_SELECTOR, CANVAS_STAGE_SELECTOR } from './_canvasHit.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { deriveRegisteredFrames, requireRealMediaAssets } from './fixtures/realMedia.mjs'
 import { createCanvasPerformanceFixture } from './fixtures/canvas-performance-fixture.mjs'
@@ -291,24 +291,9 @@ async function waitNodeImageSrc(id) {
   }
 }
 async function stageBlankTarget(avoid = []) {
-  // 舞台里一个离所有卡都远的空白点，用作「松手点」。
-  const stage = await rectOf(CANVAS_STAGE_SELECTOR)
-  return win.evaluate(({ stage, avoid }) => {
-    for (const ry of [0.78, 0.7, 0.62, 0.3, 0.22]) {
-      for (const rx of [0.7, 0.62, 0.55, 0.45, 0.35, 0.8]) {
-        const x = stage.left + stage.width * rx
-        const y = stage.top + stage.height * ry
-        const hit = document.elementFromPoint(x, y)
-        if (!hit?.classList.contains('react-flow__pane')) continue
-        // 周围 150px 内也必须都是空白：副本以中心落下，不能压到别的卡上导致量错。
-        const around = [[-150, 0], [150, 0], [0, -110], [0, 110]].every(([ox, oy]) => document.elementFromPoint(x + ox, y + oy)?.classList.contains('react-flow__pane'))
-        if (!around) continue
-        if (avoid.some((p) => Math.hypot(p.x - x, p.y - y) < 200)) continue
-        return { x: Math.round(x), y: Math.round(y) }
-      }
-    }
-    return null
-  }, { stage, avoid })
+  // 小屏幕的空白可能全在左侧。复用画框的全舞台扫描，保留四边净空和最短拖动距离。
+  const box = await findCanvasBlankRect(win, { width: 300, height: 220, drop: { avoid, minDistance: 200 } })
+  return box && { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) }
 }
 
 const consoleErrors = []
@@ -333,7 +318,8 @@ try {
   await win.locator(CANVAS_STAGE_SELECTOR).waitFor({ timeout: stationTimeout() })
   // 画布只渲染视口里的卡（onlyRenderVisibleElements），所以这里只等「有卡出来」，逐张验时再把它平移进视口。
   await expect(win.locator('.react-flow__node').first(), '项目打开后画布上一张卡都没有').toBeVisible({ timeout: stationTimeout() })
-  await waitForVisualQuiescence(win)
+  // 首次入画会自动适应全貌。先量 React Flow 的平移与缩放，截图仍由 shot 检查全屏安定。
+  await waitForCanvasViewportSettled(win)
   await shot('00-canvas-ready')
 
   // ═══ A1 每一种卡：唯一选中 → 用得上的那一侧「+」圈常驻可见（鼠标移开仍可见），用不上的那一侧不画 ═══
@@ -517,7 +503,17 @@ try {
     expect(grab, '框体上找不到抓得住的一点').not.toBeNull()
     const frameBefore = await canvasRectOf(frameSel)
     const framesBefore = await win.locator(CANVAS_FRAME_SELECTOR).count()
-    const nodesBefore = await nodeIds()
+    // 选中组还会渲染一个同 ID 的 React Flow 端口。只数真实卡面，并查两张卡是否落在各自的框内。
+    const cardIds = () => win.locator(CANVAS_CARD_SELECTOR).evaluateAll(cards => cards.map(card => card.dataset.nodeId).sort())
+    const frameContainsPair = async (frame, ids) => {
+      if (!frame || ids.length !== 2) return false
+      const cards = await Promise.all(ids.map(id => canvasRectOf(sel(id))))
+      return cards.every(card => card && card.cx > frame.x && card.cx < frame.x + frame.w && card.cy > frame.y && card.cy < frame.y + frame.h)
+    }
+    const originals = groups[0].nodeIds
+    const originalPositions = await Promise.all(originals.map(nodePosition))
+    expect(await frameContainsPair(frameBefore, originals)).toBe(true)
+    const nodesBefore = await cardIds()
     const stage = await rectOf(CANVAS_STAGE_SELECTOR)
     // 往上方空处拖：框高 400 画布 px，拖动量取舞台高的 1/3。
     const target = { x: Math.round(grab.x), y: Math.round(Math.max(stage.top + 30, grab.y - stage.height / 3)) }
@@ -528,15 +524,19 @@ try {
     const newFrameId = await win.evaluate((selector) => Array.from(document.querySelectorAll(selector)).map((el) => el.getAttribute('data-group-id')).find((id) => id !== 'frame-rain') ?? null, CANVAS_FRAME_SELECTOR)
     const copyRect = newFrameId ? await canvasRectOf(`${CANVAS_FRAME_SELECTOR}[data-group-id="${newFrameId}"]`) : null
     const frameAfter = await canvasRectOf(frameSel)
-    const addedNodes = (await nodeIds()).filter((id) => !nodesBefore.includes(id))
+    const addedNodes = (await cardIds()).filter((id) => !nodesBefore.includes(id))
     const deviation = copyRect ? { dx: Math.round(copyRect.x - (frameBefore.x + delta.x)), dy: Math.round(copyRect.y - (frameBefore.y + delta.y)) } : null
     results.altDragFrame = { framesBefore, framesAfter, addedNodes, deviation, originalMoved: { dx: Math.round(frameAfter.x - frameBefore.x), dy: Math.round(frameAfter.y - frameBefore.y) } }
-    check(framesAfter === framesBefore + 1 && addedNodes.length === 2, 'B2·Alt 拖框：多出一个框 + 两张成员副本', { framesBefore, framesAfter, addedNodes })
+    check(framesAfter === framesBefore + 1 && await frameContainsPair(copyRect, addedNodes), 'B2·Alt 拖框：多出一个框 + 两张成员副本', { framesBefore, framesAfter, addedNodes })
     check(deviation && Math.abs(deviation.dx) <= 2 && Math.abs(deviation.dy) <= 2, 'B2·副本框落在松手处（偏差 ≤2 画布 px）', deviation)
-    check(results.altDragFrame.originalMoved.dx === 0 && results.altDragFrame.originalMoved.dy === 0, 'B2·原框原地不动', results.altDragFrame.originalMoved)
+    check(results.altDragFrame.originalMoved.dx === 0 && results.altDragFrame.originalMoved.dy === 0
+      && await frameContainsPair(frameAfter, originals), 'B2·原框和两张原卡仍在原处', results.altDragFrame.originalMoved)
+    expect(await Promise.all(originals.map(nodePosition))).toEqual(originalPositions)
     await shot('05-alt-drag-frame')
     await undoOnce()
-    const undone = { frames: await win.locator(CANVAS_FRAME_SELECTOR).count(), nodes: (await nodeIds()).length }
+    const restoredCards = await cardIds()
+    expect(restoredCards).toEqual(nodesBefore)
+    const undone = { frames: await win.locator(CANVAS_FRAME_SELECTOR).count(), nodes: restoredCards.length }
     check(undone.frames === framesBefore && undone.nodes === nodesBefore.length, 'B2·⌘Z 一次撤掉框 + 成员', undone)
   }
 
@@ -567,16 +567,28 @@ try {
     const stackAfter = await rectOf(sel('stack'))
     check((await nodeIds()).length === before.length, 'B3·不按 Alt 拖版本卡：画布上不多出东西', { before: before.length, now: (await nodeIds()).length })
     check(Math.abs(stackAfter.cx - stackBefore.cx - 40) <= 3 && Math.abs(stackAfter.cy - stackBefore.cy - 30) <= 3, 'B3·不按 Alt 拖版本卡 = 拖整组（节点跟着走）', { dx: Math.round(stackAfter.cx - stackBefore.cx), dy: Math.round(stackAfter.cy - stackBefore.cy) })
+    // 松手坐标和解码后的卡面同为屏幕像素；壳的几何安静不代表原图已就绪。
+    const expectFrameB = async (within) => {
+      const image = within.locator(`img[src="${stackV2.url}"]`)
+      await expect(image).toBeVisible()
+      await expect(image).toHaveJSProperty('naturalWidth', sourceVideo.spec.width)
+      await expect(image).toHaveJSProperty('naturalHeight', sourceVideo.spec.height)
+    }
+    await expectFrameB(grid)
     const grab2 = await cardBox()
     const target2 = await stageBlankTarget([grab2])
     expect(target2, '舞台里找不到放结果副本的空白处').not.toBeNull()
     await humanDrag(grab2, target2, { alt: true })
     const added = (await nodeIds()).filter((id) => !before.includes(id))
-    const copy = added[0] ? await rectOf(sel(added[0])) : null
     const copyUrl = added[0] ? await waitNodeImageSrc(added[0]) : null
+    if (added[0]) {
+      await expectFrameB(win.locator(sel(added[0])))
+      await waitForVisualQuiescence(win)
+    }
+    const copy = added[0] ? await rectOf(sel(added[0])) : null
     const deviation = copy ? { dx: Math.round(copy.cx - target2.x), dy: Math.round(copy.cy - target2.y) } : null
     const versionCards = await grid.locator('[data-version-identity]').count()
-    results.altDragResult = { added, deviation, copyUrl, versionCards }
+    results.altDragResult = { added, target: target2, copy, deviation, copyUrl, versionCards }
     check(added.length === 1, 'B3·Alt 拖第 2 张版本卡 → 多出一张独立卡', added)
     check(deviation && Math.abs(deviation.dx) <= 3 && Math.abs(deviation.dy) <= 3, 'B3·新卡中心落在松手点（屏幕 px 偏差 ≤3）', deviation)
     check(Boolean(copyUrl && copyUrl.includes('frame-b.png')), 'B3·新卡是第 2 张版本卡那张图', { copyUrl })

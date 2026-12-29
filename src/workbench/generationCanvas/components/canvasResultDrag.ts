@@ -8,6 +8,7 @@
  * 只在按着 Alt/⌥ 时生效；不按时拖版本卡 = 拖整组（交给画布内核拖节点），点一下 = 预览。
  * 原节点与它的版本不变——这是**复制**，不是搬走。
  */
+import type { DragEvent } from 'react'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
 import { listNodeResultVersions, resultIdentity } from '../model/nodeResultLifecycle'
 import { CENTER_PLACEMENT_ANCHOR, placementOrigin } from '../model/canvasPlacement'
@@ -34,14 +35,14 @@ export function encodeCanvasResultDrag(payload: CanvasResultDragPayload): string
  * 版本卡上按着 Alt/⌥ 起拖：写拖放数据，拖影用卡上那张图；画面就是原图时顺手带上原图像素（新卡出生即真实比例）。
  * 没按 Alt（或这一版没有地址）就取消这次 HTML5 拖放——那一下交给画布内核拖整组。
  */
-export function beginCanvasResultCopyDrag(event: DragEvent, input: { sourceNodeId: string; resultIdentity: string; url?: string }): boolean {
+export function beginCanvasResultCopyDrag(event: DragEvent<HTMLElement>, input: { sourceNodeId: string; resultIdentity: string; url?: string }): boolean {
   if (!event.altKey || !input.url || !event.dataTransfer) {
     event.preventDefault()
     return false
   }
   event.stopPropagation()
-  const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
-  const thumb = target?.querySelector('img') ?? null
+  // React 的 currentTarget 是本次起拖的版本卡，原生事件的 currentTarget 则是委托容器。
+  const thumb = event.currentTarget.querySelector('img')
   const original = thumb && thumb.naturalWidth > 0 && thumb.getAttribute('src') === input.url ? thumb : null
   event.dataTransfer.effectAllowed = 'copy'
   event.dataTransfer.setData(CANVAS_RESULT_DRAG_MIME, encodeCanvasResultDrag({
