@@ -20,6 +20,7 @@ import type { RenameProject } from '../project/useProjectRenameInput'
 import type { LocalProjectSummary } from './localProjectStore'
 import type { ProjectTemplateId } from './projectTemplates'
 import { sortByLibraryUsage, useLibraryUsageVersion } from './libraryDiscovery'
+import { usePendingContentDeepLink } from './libraryContentDeepLink'
 import { filterProjectLibraryItems } from './libraryAdapters'
 import { LibraryDiscoveryToolbar } from './LibraryDiscoveryToolbar'
 import { FirstFilmScreen } from './firstFilm/FirstFilmScreen'
@@ -200,6 +201,11 @@ export default function ProjectLibraryPage({
   }, [onOpenProject, onRevealProjectFolder, openAttempt, projects, syncInspectionByProject, t])
   // 10-08 外壳重设计：模型接入 / 浏览器 / 设置都在 40px 合一顶栏或设置里；已有项目且未连模型时顶部出一行提示条（O1b-library）。
   const [tab, setTab] = React.useState<LibraryTab>('projects')
+  const pendingDeepLink = usePendingContentDeepLink()
+  React.useEffect(() => {
+    if (pendingDeepLink?.kind === 'skill') setTab('skills')
+    else if (pendingDeepLink?.kind === 'prompt') setTab('prompts')
+  }, [pendingDeepLink])
   const listFailed = Boolean(projectsError)
   React.useEffect(() => () => { openAttempt.current += 1 }, [openAttempt, tab, projects, listFailed])
   const projectsTab = React.useRef<HTMLButtonElement>(null)

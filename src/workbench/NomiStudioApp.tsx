@@ -400,7 +400,7 @@ export default function NomiStudioApp(): JSX.Element {
     [hydrateProject],
   )
 
-  useProjectNotificationTarget({ activeProjectId: activeProjectIdRef, isHydrating: hydratingProjectRef, hydrateProject })
+  useProjectNotificationTarget({ activeProjectId: activeProjectIdRef, isHydrating: hydratingProjectRef, hydrateProject, onOpenContent: () => setApimartConnectOpened(false) })
 
   const openWorkspaceFolder = React.useCallback(async () => {
     setFeedback(null)

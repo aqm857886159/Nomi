@@ -21,6 +21,7 @@ import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import DocumentListSidebar from '../../../workbench/creation/DocumentListSidebar'
 import { SHELL_ASSET_DRAWER_WIDTH, SHELL_DRAWER_WIDTH, SHELL_RAIL_WIDTH, SHELL_TOPBAR_HEIGHT } from '../shellGeometry'
 import { useShellLayoutStore, type ShellDrawerItem } from './shellLayoutStore'
+import { usePendingContentDeepLink } from '../../../workbench/library/libraryContentDeepLink'
 
 const CategoryTree = lazyWithChunkBoundary('i18n:sidebar.categoryPanel', () => import('../../../workbench/sidebar/CategoryTree'))
 const PromptLibraryContent = lazyWithChunkBoundary('i18n:sidebar.promptLibrary', () =>
@@ -231,6 +232,19 @@ export function ShellRail({ projectId }: { projectId: string | null }): JSX.Elem
 
   // 切项目 = 收起抽屉（旧探索栏「切项目收起左栏」那一条的新家）。
   React.useEffect(() => { setOpen(null) }, [projectId])
+
+  // 内容深链（nomi://skill|prompt/{slug}）：展开左栏并显式打开对应抽屉（绝不 toggle 误关），放在切项目收起之后防竞态。
+  const pendingDeepLink = usePendingContentDeepLink()
+  React.useEffect(() => {
+    if (!pendingDeepLink) return
+    if (pendingDeepLink.kind === 'skill') {
+      setCollapsed(false)
+      setOpen('skills')
+    } else if (pendingDeepLink.kind === 'prompt') {
+      setCollapsed(false)
+      setOpen('prompts')
+    }
+  }, [pendingDeepLink, projectId, setCollapsed])
 
   // 时间轴要素材（「＋」「从素材库添加…」）：打开「素材」，只列它点名的那几种。放在上面两条「收起」之后，换页和点名同时来时以点名为准。
   // 抽屉一关，点名就作废：下次自己点开，看到的是全部。

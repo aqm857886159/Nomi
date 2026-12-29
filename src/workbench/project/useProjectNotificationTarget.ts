@@ -9,12 +9,14 @@ import { focusCanvasNodeWhenReady } from '../deepLinkFocus'
 import { useProductionRunStore } from '../production/productionRunStore'
 import { ProjectHydrationSupersededError } from './projectCanvasReadSurface'
 import { logRendererError } from '../../desktop/rendererLog'
+import { CONTENT_DEEP_LINK_EVENT, useContentDeepLinkHost } from '../library/libraryContentDeepLink'
 
 type Target = NotificationTarget & { artifactId?: string }
 type Navigation = {
   activeProjectId: React.MutableRefObject<string | null>
   isHydrating: React.MutableRefObject<boolean>
   hydrateProject: (projectId: string, options: { replaceUrl: boolean }) => Promise<boolean>
+  onOpenContent?: () => void
 }
 
 /** Both external deep links and explicit notification actions use the same guarded project opening. */
@@ -58,7 +60,7 @@ export function routeProductionDeepLink(
       payload.slug.length > 0
     ) {
       window.dispatchEvent(
-        new CustomEvent('nomi-content-deep-link', { detail: { kind: payload.kind, slug: payload.slug } }),
+        new CustomEvent(CONTENT_DEEP_LINK_EVENT, { detail: { kind: payload.kind, slug: payload.slug } }),
       )
     }
     return
@@ -73,7 +75,8 @@ export function routeProductionDeepLink(
 }
 
 export function useProjectNotificationTarget(navigation: Navigation): void {
-  const { activeProjectId, isHydrating, hydrateProject } = navigation
+  const { activeProjectId, isHydrating, hydrateProject, onOpenContent } = navigation
+  useContentDeepLinkHost({ onBeforeRoute: onOpenContent })
   React.useEffect(() => {
     const reveal = async (target: Target): Promise<boolean> => {
       try { return await revealProjectTarget(target, { activeProjectId, isHydrating, hydrateProject }) } catch (error) {
