@@ -262,6 +262,16 @@ export function priceModelOf(payload: VendorPriceRequest, catalog: CatalogState)
   return selectExecutableModel(catalog.models, vendorKey, modelKey, billingKindForTaskKind(request.kind)) ?? null
 }
 
+/** 查目录里是否已种入该模型行（含已禁用行），复用 selectExecutableModel 唯一身份解析，阻止禁用模型回落到未编译快照粗估。 */
+export function seededCatalogModelOf(payload: VendorPriceRequest, catalog: CatalogState): Model | null {
+  const vendorKey = payload?.vendorKey
+  const request = payload?.request
+  const modelKey = extractRequestModelKey(request?.extras)
+  if (typeof vendorKey !== 'string' || !modelKey || typeof request?.kind !== 'string') return null
+  const allRows = catalog.models.map(row => (row.enabled ? row : { ...row, enabled: true }))
+  return selectExecutableModel(allRows, vendorKey, modelKey, billingKindForTaskKind(request.kind)) ?? null
+}
+
 /**
  * 价目主人第 ② 步「定参数」的映射那一半：在 ① 查到的那一行上找映射，补完默认值，得到选中的那份参数（`PriceSelection`）。
  * 不是目录能渲染的请求（没这家 / 自定义调用 / 多步流程 / 非媒体类别 / 没映射）→ null；补默认值被拒 → `filled: false`。

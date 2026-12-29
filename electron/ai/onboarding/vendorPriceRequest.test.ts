@@ -411,6 +411,17 @@ it.each([
   expect(resolveCatalogShotPrice(payload, catalog)).toEqual({ known: true, amount: expected })
 })
 
+it('refuses to fall back to raw snapshot pricing when a seeded catalog model is disabled', () => {
+  const catalog = seeded()
+  const model = catalog.models.find(row => row.vendorKey === 'apimart' && row.modelKey === 'wan2.7-image')!
+  model.enabled = false
+  const node = createGenerationNode({ id: 'disabled-image', kind: 'image', prompt: 'landscape' })
+  node.meta = { modelVendor: 'apimart', modelKey: 'wan2.7-image', n: 4 }
+  const payload = priceRequest(node, { nodes: [node], edges: [] })!
+  expect(quoteFinalRequest(payload, catalog)).toMatchObject({ kind: 'unknown', reason: 'not-listed' })
+  expect(resolveCatalogShotPrice(payload, catalog)).toEqual({ known: false })
+})
+
 it('prices every rendered Runway output in both the catalog preview and authorization', () => {
   const catalog = seeded()
   const model = catalog.models.find(row => row.vendorKey === 'runway' && row.modelKey === 'muse_image')!

@@ -25,7 +25,7 @@ import { deriveShotPrice, type ShotPrice } from "../../productionRun/shotPricing
 import { isComfyuiVendor, type Model } from "../../catalog/types";
 import { tokenCostUsd } from "../modelCallBridge";
 import { LOCAL_SPEECH_VENDOR_KEY } from "../../catalog/localSpeech";
-import { priceModelOf, priceQueryFromFinalRequest, renderSelectionForSnapshot, catalogPriceSelection, selectPriceRequest, validateDynamicRangeRequest } from "./vendorPriceRequest";
+import { priceModelOf, priceQueryFromFinalRequest, renderSelectionForSnapshot, catalogPriceSelection, seededCatalogModelOf, selectPriceRequest, validateDynamicRangeRequest } from "./vendorPriceRequest";
 
 /**
  * 价格的唯一主人（按最终请求体报价）：
@@ -551,8 +551,9 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
   if (!snapshot || (requestKind !== "image" && requestKind !== "video" && requestKind !== "audio")) return null;
   if (requestKind === "audio" && (!model || snapshot.models[snapshotModelId(snapshot, model.modelKey)]?.category !== "audio")) return null;
   const final = selection ? renderSelectionForSnapshot(selection, snapshot) : null;
-  // 仅有快照行、未种入目录的型号也可显示预扣参考。已种入目录但映射禁用 / 脚本 / 形态受限或不符合约束，拒绝套用未编译原参。
-  if (!final && (selection || model)) return unknown("not-listed", model?.modelKey);
+  // 仅有快照行、未种入目录的型号也可显示预扣参考。已种入目录但模型或映射禁用 / 脚本 / 形态受限或不符合约束，拒绝套用未编译原参。
+  const seededModel = model ?? seededCatalogModelOf(payload, catalog);
+  if (!final && (selection || seededModel)) return unknown("not-listed", seededModel?.modelKey);
   const rendered = final && !("reason" in final) ? final : null;
   const body: Record<string, unknown> = rendered?.body ?? payload.request.extras ?? {};
   const id = rendered?.modelId ?? model?.modelKey ?? body.modelKey;
