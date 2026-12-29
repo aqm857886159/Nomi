@@ -6,7 +6,8 @@ import { buildMetadata } from '../metadata.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
 import { authorCredit, copyFor, localized, renderAttribution, renderCopyButton, renderDownloadBand, renderLibraryHero, renderNodeCard, renderPromptText } from './common.mjs'
 import { collectionsWithPages, libraryGroups, libraryPaths } from './data.mjs'
-import { libraryCss } from './styles.mjs'
+import { isEnglishText, localizedChanges, skillSummary, zhCollectionEntry } from './skill-i18n.mjs'
+import { skillAndPromptCss } from './styles.mjs'
 
 const crumbsFor = (locale, tail = []) => [
   { name: copyFor(locale).crumbHome, path: '/' },
@@ -99,22 +100,24 @@ export function renderPromptIndex(locale, runtimeFacts, data) {
     crumbs,
     pageType: 'CollectionPage',
   })
-  return renderDocument({ locale, pageKey: 'prompts', runtimeFacts, metadata, css: libraryCss(), main, alternateHref: localizedPath(otherLocale(locale), libraryPaths.prompts) })
+  return renderDocument({ locale, pageKey: 'prompts', runtimeFacts, metadata, css: skillAndPromptCss(), main, alternateHref: localizedPath(otherLocale(locale), libraryPaths.prompts) })
 }
 
 /**
- * 一条效果：封面、中英名、原文（槽位高亮）、复制。锚点用条目名，分享链接能直达这一条。
- * `showSummary` 为假时不出一句话说明——同一分类每条说明都一样时（运镜那 23 条都是同一句），重复 23 遍是噪音。
+ * 一条效果：封面、中英名、中文/英文说明、原文（槽位高亮）、复制。锚点用条目名，分享链接能直达这一条。
+ * 中文页遇到英文提示词原文时，上方始终给出一句中文说明，保留原文不改动。
  */
 function effectEntry(item, locale, showSummary) {
   const copy = copyFor(locale)
   const textId = `prompt-${item.name}`
   const other = otherLocale(locale)
+  const summary = skillSummary(item, locale)
+  const displaySummary = showSummary || (locale === 'zh-CN' && isEnglishText(item.body))
   return `<article class="effect-entry" id="${escapeAttr(item.name)}">
   ${item.preview ? `<div class="effect-media"><img src="${escapeAttr(item.preview[640])}" alt="${escapeAttr(localized(locale, item.title))}" loading="lazy" decoding="async" width="640" height="360" /></div>` : ''}
   <div class="effect-body">
     <h3>${escapeText(localized(locale, item.title))} <span class="alt-name" lang="${other === 'en' ? 'en' : 'zh-CN'}">${escapeText(localized(other, item.title))}</span></h3>
-    ${showSummary ? `<p class="effect-summary">${escapeText(localized(locale, item.summary))}</p>` : ''}
+    ${displaySummary ? `<p class="effect-summary">${escapeText(summary)}</p>` : ''}
     <div class="prompt-block">${renderPromptText(item.body, textId)}${renderCopyButton(textId, locale)}</div>
     <a class="effect-open" data-download-nomi href="#download-options">${escapeText(copy.downloadNomi)} →</a>
   </div>
@@ -135,7 +138,7 @@ export function renderEffectGroup(locale, runtimeFacts, data, group) {
   const sources = [...bySource.values()]
   const others = libraryGroups(data, 'effect').filter((other) => other.id !== group.id)
   const hasSlots = group.items.some((item) => /\{[^{}\n]+\}/.test(item.body))
-  const showSummary = new Set(group.items.map((item) => localized(locale, item.summary))).size > 1
+  const showSummary = new Set(group.items.map((item) => skillSummary(item, locale))).size > 1
   const main = `${renderLibraryHero({
     titleLead: `${group.items.length} ${locale === 'zh-CN' ? '条' : ''}`.trim(),
     titleEmphasis: locale === 'zh-CN' ? `${label}提示词` : `${label.toLowerCase()} ${group.items.length === 1 ? 'prompt' : 'prompts'}`,
@@ -155,7 +158,7 @@ export function renderEffectGroup(locale, runtimeFacts, data, group) {
   <div class="wrap"><div class="measure">
     <h2>${escapeText(copy.effectGroup.howtoTitle)}</h2>
     <p class="body">${escapeText(copy.effectGroup.howto)}</p>
-    ${sources.map(({ item, authors }) => renderAttribution({ source: item.source, authors, license: item.license, licenseText: item.licenseText, repositoryPath: null, locale, shared: runtimeFacts })).join('\n')}
+    ${sources.map(({ item, authors }) => renderAttribution({ source: item.source, authors, license: item.license, licenseText: item.licenseText, repositoryPath: null, locale, shared: runtimeFacts, changes: localizedChanges(item, locale) })).join('\n')}
   </div></div>
 </section>
 <section class="block lib-section">
@@ -184,7 +187,7 @@ ${renderDownloadBand(locale)}`
     pageType: 'CollectionPage',
     graph: [{ '@type': 'ItemList', '@id': `${canonical}#items`, numberOfItems: works.length, itemListElement: works.map((work, index) => ({ '@type': 'ListItem', position: index + 1, item: work })) }],
   })
-  return renderDocument({ locale, pageKey: 'prompts', runtimeFacts, metadata, css: libraryCss(), main, alternateHref: localizedPath(otherLocale(locale), path) })
+  return renderDocument({ locale, pageKey: 'prompts', runtimeFacts, metadata, css: skillAndPromptCss(), main, alternateHref: localizedPath(otherLocale(locale), path) })
 }
 
 export function renderExpressions(locale, runtimeFacts, data) {
@@ -213,7 +216,7 @@ export function renderExpressions(locale, runtimeFacts, data) {
 <section class="block effect-list"><div class="wrap"><div class="effect-grid expressions">${entries}</div></div></section>
 ${renderDownloadBand(locale)}`
   const metadata = metadataFor(locale, runtimeFacts, { path: libraryPaths.expressions, title: copy.expressions.metaTitle(data.expressions.length), description: copy.expressions.metaDescription, imageAlt: copy.expressions.name, crumbs, pageType: 'CollectionPage' })
-  return renderDocument({ locale, pageKey: 'prompts', runtimeFacts, metadata, css: libraryCss(), main, alternateHref: localizedPath(otherLocale(locale), libraryPaths.expressions) })
+  return renderDocument({ locale, pageKey: 'prompts', runtimeFacts, metadata, css: skillAndPromptCss(), main, alternateHref: localizedPath(otherLocale(locale), libraryPaths.expressions) })
 }
 
 export function renderCollection(locale, runtimeFacts, collection) {
@@ -223,8 +226,11 @@ export function renderCollection(locale, runtimeFacts, collection) {
   const crumbs = crumbsFor(locale, [{ name: label, path }])
   const entries = collection.prompts.map((prompt, index) => {
     const textId = `prompt-${collection.id}-${index + 1}`
+    const zh = locale === 'zh-CN' ? zhCollectionEntry(collection.id, index, prompt.title) : null
+    const heading = zh ? zh.title : prompt.title
+    const explain = zh?.note ? `\n  <p class="prompt-explain">${escapeText(zh.note)}</p>` : ''
     return `<article class="collection-entry" id="p${index + 1}">
-  <h3>${escapeText(prompt.title)}</h3>
+  <h3>${escapeText(heading)}</h3>${explain}
   <div class="prompt-block">${renderPromptText(prompt.prompt, textId)}${renderCopyButton(textId, locale)}</div>
 </article>`
   }).join('\n')
@@ -256,7 +262,7 @@ ${renderDownloadBand(locale)}`
     crumbs,
     pageType: 'CollectionPage',
   })
-  return renderDocument({ locale, pageKey: 'prompts', runtimeFacts, metadata, css: libraryCss(), main, alternateHref: localizedPath(otherLocale(locale), path) })
+  return renderDocument({ locale, pageKey: 'prompts', runtimeFacts, metadata, css: skillAndPromptCss(), main, alternateHref: localizedPath(otherLocale(locale), path) })
 }
 
 export function promptPages(data) {

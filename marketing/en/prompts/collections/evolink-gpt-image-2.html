@@ -556,6 +556,15 @@ body.mp-lock { overflow: hidden; }
   .mp-band-inner { padding-inline: 20px; }
   .mp-sources { padding-inline: 20px; }
 }
+
+.group-anchors a.is-active { border-color: var(--ink); background: var(--ink); color: var(--ground); font-weight: 600; }
+.group-anchors a.is-active span { color: var(--ground); }
+.skill-stage-bar { position: sticky; top: var(--header-stuck); z-index: 12; background: rgba(11, 11, 12, 0.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding-block: 12px; }
+.skill-stage-bar .group-anchors { margin-top: 0; }
+.stage-count { font-family: var(--font-mono, var(--font-ui)); font-size: 15px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.stage-intro { margin: 8px 0 0; font-size: 15px; color: var(--ink-3); line-height: 1.6; max-width: 48em; }
+.prompt-explain { margin: 0 0 10px; font-size: 15px; color: var(--ink-2); line-height: 1.65; }
+.skill-lang-links { margin-top: 14px; font-size: 15px; }
 </style>
 </head>
 <body class="page-prompts">

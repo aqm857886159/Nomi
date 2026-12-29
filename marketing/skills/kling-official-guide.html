@@ -3,33 +3,34 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>可灵官方提示词指南：AI 视频创作流程技能｜Nomi 技能库</title>
-<meta name="description" content="可灵官方视频（3.0 / 4.0 / 4.5 Preview）、图像（Image 4.0）与音频（Audio 1.0）提示词写法、运镜与多镜编排参考。" />
+<title>可灵官方提示词指南：出镜头阶段的 AI 视频技能｜Nomi 技能库</title>
+<meta name="description" content="可灵官方提示词指南：可灵官方视频、图像与音频提示词指南，覆盖运镜语法、参考引用与多镜编排。属于「出镜头」工序。标准 SKILL.md，Nomi 的 Agent 会自己用，也能放进 Claude Code、Codex。" />
 <meta name="robots" content="index,follow,max-image-preview:large" />
 <meta name="theme-color" content="#0b0b0c" />
 <link rel="canonical" href="https://nomiaqm.com/skills/kling-official-guide" />
 <link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/kling-official-guide" />
 <link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/kling-official-guide" />
+<link rel="alternate" hreflang="ja" href="https://nomiaqm.com/ja/skills/kling-official-guide" />
 <link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/kling-official-guide" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Nomi" />
 <meta property="og:locale" content="zh_CN" />
-<meta property="og:title" content="可灵官方提示词指南：AI 视频创作流程技能｜Nomi 技能库" />
-<meta property="og:description" content="可灵官方视频（3.0 / 4.0 / 4.5 Preview）、图像（Image 4.0）与音频（Audio 1.0）提示词写法、运镜与多镜编排参考。" />
+<meta property="og:title" content="可灵官方提示词指南：出镜头阶段的 AI 视频技能｜Nomi 技能库" />
+<meta property="og:description" content="可灵官方提示词指南：可灵官方视频、图像与音频提示词指南，覆盖运镜语法、参考引用与多镜编排。属于「出镜头」工序。标准 SKILL.md，Nomi 的 Agent 会自己用，也能放进 Claude Code、Codex。" />
 <meta property="og:url" content="https://nomiaqm.com/skills/kling-official-guide" />
 <meta property="og:image" content="https://nomiaqm.com/assets/library/kling-official-guide-1280.webp" />
 <meta property="og:image:alt" content="可灵官方提示词指南" />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="可灵官方提示词指南：AI 视频创作流程技能｜Nomi 技能库" />
-<meta name="twitter:description" content="可灵官方视频（3.0 / 4.0 / 4.5 Preview）、图像（Image 4.0）与音频（Audio 1.0）提示词写法、运镜与多镜编排参考。" />
+<meta name="twitter:title" content="可灵官方提示词指南：出镜头阶段的 AI 视频技能｜Nomi 技能库" />
+<meta name="twitter:description" content="可灵官方提示词指南：可灵官方视频、图像与音频提示词指南，覆盖运镜语法、参考引用与多镜编排。属于「出镜头」工序。标准 SKILL.md，Nomi 的 Agent 会自己用，也能放进 Claude Code、Codex。" />
 <meta name="twitter:image" content="https://nomiaqm.com/assets/library/kling-official-guide-1280.webp" />
 <meta name="twitter:image:alt" content="可灵官方提示词指南" />
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://nomiaqm.com/#website","name":"Nomi","url":"https://nomiaqm.com/","inLanguage":["zh-CN","en"],"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"Organization","@id":"https://nomiaqm.com/#organization","name":"Nomi","url":"https://nomiaqm.com/","logo":"https://nomiaqm.com/assets/nomi-logo.svg","sameAs":["https://github.com/aqm857886159/Nomi","https://atomgit.com/aqm857886159/Nomi","https://x.com/sdf297417627618"]},{"@type":"WebPage","@id":"https://nomiaqm.com/skills/kling-official-guide","url":"https://nomiaqm.com/skills/kling-official-guide","name":"可灵官方提示词指南：AI 视频创作流程技能｜Nomi 技能库","description":"可灵官方视频（3.0 / 4.0 / 4.5 Preview）、图像（Image 4.0）与音频（Audio 1.0）提示词写法、运镜与多镜编排参考。","inLanguage":"zh-CN","isPartOf":{"@id":"https://nomiaqm.com/#website"},"about":{"@id":"https://nomiaqm.com/#application"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://nomiaqm.com/assets/library/kling-official-guide-1280.webp"},"breadcrumb":{"@id":"https://nomiaqm.com/skills/kling-official-guide#breadcrumbs"}},{"@type":"SoftwareApplication","@id":"https://nomiaqm.com/#application","name":"Nomi","applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Windows","codeRepository":"https://github.com/aqm857886159/Nomi","license":"https://www.gnu.org/licenses/agpl-3.0.html","url":"https://nomiaqm.com/","softwareVersion":"0.25.2","downloadUrl":"https://github.com/aqm857886159/Nomi/releases/latest","description":"开源 AI 视频画布，不收订阅费：同样的模型价格更低，每一镜点之前就知道大概花多少；接你自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。","screenshot":"https://nomiaqm.com/assets/promo-0.22/still-agent.jpg","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@id":"https://nomiaqm.com/#organization"},"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"BreadcrumbList","@id":"https://nomiaqm.com/skills/kling-official-guide#breadcrumbs","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://nomiaqm.com/"},{"@type":"ListItem","position":2,"name":"技能库","item":"https://nomiaqm.com/skills"},{"@type":"ListItem","position":3,"name":"创作流程","item":"https://nomiaqm.com/skills#workflow"},{"@type":"ListItem","position":4,"name":"可灵官方提示词指南","item":"https://nomiaqm.com/skills/kling-official-guide"}]},{"@type":"SoftwareSourceCode","@id":"https://nomiaqm.com/skills/kling-official-guide#skill","name":"可灵官方提示词指南","description":"可灵官方视频（3.0 / 4.0 / 4.5 Preview）、图像（Image 4.0）与音频（Audio 1.0）提示词写法、运镜与多镜编排参考。","license":"MIT","codeRepository":"https://github.com/aqm857886159/Nomi/tree/main/skills/kling-official-guide","programmingLanguage":"Markdown","runtimePlatform":"Agent Skills (SKILL.md)","author":{"@type":"Person","name":"KLING AI Pte Ltd"},"isBasedOn":"https://github.com/klingai-tech/claude-plugin/blob/2155849c3db7509b59d72566337c8a036a00c906/plugins/kling-ai/skills/kling-ai-generate-video/SKILL.md"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://nomiaqm.com/#website","name":"Nomi","url":"https://nomiaqm.com/","inLanguage":["zh-CN","en","ja"],"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"Organization","@id":"https://nomiaqm.com/#organization","name":"Nomi","url":"https://nomiaqm.com/","logo":"https://nomiaqm.com/assets/nomi-logo.svg","sameAs":["https://github.com/aqm857886159/Nomi","https://atomgit.com/aqm857886159/Nomi","https://x.com/sdf297417627618"]},{"@type":"WebPage","@id":"https://nomiaqm.com/skills/kling-official-guide","url":"https://nomiaqm.com/skills/kling-official-guide","name":"可灵官方提示词指南：出镜头阶段的 AI 视频技能｜Nomi 技能库","description":"可灵官方提示词指南：可灵官方视频、图像与音频提示词指南，覆盖运镜语法、参考引用与多镜编排。属于「出镜头」工序。标准 SKILL.md，Nomi 的 Agent 会自己用，也能放进 Claude Code、Codex。","inLanguage":"zh-CN","isPartOf":{"@id":"https://nomiaqm.com/#website"},"about":{"@id":"https://nomiaqm.com/#application"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://nomiaqm.com/assets/library/kling-official-guide-1280.webp"},"breadcrumb":{"@id":"https://nomiaqm.com/skills/kling-official-guide#breadcrumbs"}},{"@type":"SoftwareApplication","@id":"https://nomiaqm.com/#application","name":"Nomi","applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Windows","codeRepository":"https://github.com/aqm857886159/Nomi","license":"https://www.gnu.org/licenses/agpl-3.0.html","url":"https://nomiaqm.com/","softwareVersion":"0.25.2","downloadUrl":"https://github.com/aqm857886159/Nomi/releases/latest","description":"开源 AI 视频画布，不收订阅费：同样的模型价格更低，每一镜点之前就知道大概花多少；接你自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。","screenshot":"https://nomiaqm.com/assets/promo-0.22/still-agent.jpg","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@id":"https://nomiaqm.com/#organization"},"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"BreadcrumbList","@id":"https://nomiaqm.com/skills/kling-official-guide#breadcrumbs","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://nomiaqm.com/"},{"@type":"ListItem","position":2,"name":"技能库","item":"https://nomiaqm.com/skills"},{"@type":"ListItem","position":3,"name":"出镜头","item":"https://nomiaqm.com/skills#shoot"},{"@type":"ListItem","position":4,"name":"可灵官方提示词指南","item":"https://nomiaqm.com/skills/kling-official-guide"}]},{"@type":"SoftwareSourceCode","@id":"https://nomiaqm.com/skills/kling-official-guide#skill","name":"可灵官方提示词指南","description":"可灵官方视频、图像与音频提示词指南，覆盖运镜语法、参考引用与多镜编排。","license":"MIT","codeRepository":"https://github.com/aqm857886159/Nomi/tree/main/skills/kling-official-guide","programmingLanguage":"Markdown","runtimePlatform":"Agent Skills (SKILL.md)","author":{"@type":"Person","name":"KLING AI Pte Ltd"},"isBasedOn":"https://github.com/klingai-tech/claude-plugin/blob/2155849c3db7509b59d72566337c8a036a00c906/plugins/kling-ai/skills/kling-ai-generate-video/SKILL.md"}]}</script>
 <link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=().%2F012345AIKLNPRVabcdefgilmnoprtuvwy%E4%BB%96%E5%85%B6%E5%8A%A9%E5%8D%97%E5%8F%AF%E5%8F%B0%E5%90%88%E5%90%8C%E5%9C%A8%E5%AE%98%E6%89%8B%E6%8A%80%E6%8B%A9%E6%8C%87%E6%8F%90%E6%96%B9%E6%9C%AC%E7%81%B5%E7%89%88%E7%94%B5%E7%9A%84%E7%A4%BA%E7%BB%84%E8%83%BD%E8%84%91%E8%AF%8D%E8%BF%99%E9%80%82%E9%80%89%E9%87%8C" media="print" onload="this.media='all'" />
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=().%2F012345AIKLNPRVabcdefgilmnoprtuvwy%E4%BB%96%E5%85%B6%E5%8A%A9%E5%8D%97%E5%8F%AF%E5%8F%B0%E5%90%88%E5%90%8C%E5%9C%A8%E5%AE%98%E6%89%8B%E6%8A%80%E6%8B%A9%E6%8C%87%E6%8F%90%E6%96%B9%E6%9C%AC%E7%81%B5%E7%89%88%E7%94%B5%E7%9A%84%E7%A4%BA%E7%BB%84%E8%83%BD%E8%84%91%E8%AF%8D%E8%BF%99%E9%80%82%E9%80%89%E9%87%8C" /></noscript>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=.%2F012345AIKNPadegilmnoruvw%E4%BB%96%E5%83%8F%E5%85%B6%E5%8A%A9%E5%8D%97%E5%8F%82%E5%8F%AF%E5%8F%B0%E5%90%88%E5%90%8C%E5%9B%BE%E5%9C%A8%E5%AE%98%E5%B7%A5%E5%BA%8F%E5%BA%93%E6%89%8B%E6%8A%80%E6%8B%A9%E6%8C%87%E6%8F%90%E6%96%99%E6%96%B9%E6%9C%AC%E7%81%B5%E7%89%88%E7%94%B5%E7%9A%84%E7%A4%BA%E8%80%83%E8%83%BD%E8%84%91%E8%A7%86%E8%AF%8D%E8%B5%84%E8%BF%99%E9%80%82%E9%80%89%E9%87%8C%E9%9F%B3%E9%A2%91%EF%BC%88%EF%BC%89" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=.%2F012345AIKNPadegilmnoruvw%E4%BB%96%E5%83%8F%E5%85%B6%E5%8A%A9%E5%8D%97%E5%8F%82%E5%8F%AF%E5%8F%B0%E5%90%88%E5%90%8C%E5%9B%BE%E5%9C%A8%E5%AE%98%E5%B7%A5%E5%BA%8F%E5%BA%93%E6%89%8B%E6%8A%80%E6%8B%A9%E6%8C%87%E6%8F%90%E6%96%99%E6%96%B9%E6%9C%AC%E7%81%B5%E7%89%88%E7%94%B5%E7%9A%84%E7%A4%BA%E8%80%83%E8%83%BD%E8%84%91%E8%A7%86%E8%AF%8D%E8%B5%84%E8%BF%99%E9%80%82%E9%80%89%E9%87%8C%E9%9F%B3%E9%A2%91%EF%BC%88%EF%BC%89" /></noscript>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" media="print" onload="this.media='all'" />
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" /></noscript>
 <style>
@@ -556,6 +557,28 @@ body.mp-lock { overflow: hidden; }
   .mp-band-inner { padding-inline: 20px; }
   .mp-sources { padding-inline: 20px; }
 }
+
+.group-anchors a.is-active { border-color: var(--ink); background: var(--ink); color: var(--ground); font-weight: 600; }
+.group-anchors a.is-active span { color: var(--ground); }
+.skill-stage-bar { position: sticky; top: var(--header-stuck); z-index: 12; background: rgba(11, 11, 12, 0.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding-block: 12px; }
+.skill-stage-bar .group-anchors { margin-top: 0; }
+.stage-count { font-family: var(--font-mono, var(--font-ui)); font-size: 15px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.stage-intro { margin: 8px 0 0; font-size: 15px; color: var(--ink-3); line-height: 1.6; max-width: 48em; }
+.prompt-explain { margin: 0 0 10px; font-size: 15px; color: var(--ink-2); line-height: 1.65; }
+.skill-lang-links { margin-top: 14px; font-size: 15px; }
+
+@media (max-width: 480px) {
+  .site-header .nav, .nav-actions { gap: 8px; }
+  .wordmark { font-size: 20px; }
+  .locale { font-size: 13px; }
+  .nav-actions .button.small { padding: 8px 10px; font-size: 13px; }
+  .menu-toggle { padding: 6px 10px; font-size: 13px; }
+}
+@media (max-width: 360px) {
+  .site-header .nav { padding-inline: 10px; }
+  .site-header .nav, .nav-actions { gap: 5px; }
+  .nav-actions .button.small, .menu-toggle { padding-inline: 7px; }
+}
 </style>
 </head>
 <body class="page-skills">
@@ -573,7 +596,7 @@ body.mp-lock { overflow: hidden; }
       <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub</a>
     </div>
     <div class="nav-actions" data-board="topbar.actions">
-      <a class="locale" href="/en/skills/kling-official-guide" data-locale-choice="en" aria-label="切换到英文">EN</a>
+      <a class="locale" href="/en/skills/kling-official-guide" data-locale-choice="en" aria-label="切换到英文">EN</a> <a class="locale" href="/ja/skills/kling-official-guide" data-locale-choice="ja" aria-label="日本語に切り替える">日本語</a>
       <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
@@ -582,10 +605,10 @@ body.mp-lock { overflow: hidden; }
 <main id="main">
 <section class="lib-hero skill-hero">
   <div class="wrap">
-    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能库</a></li><li><a href="/skills#workflow">创作流程</a></li><li><span aria-current="page">可灵官方提示词指南</span></li></ol></nav>
+    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能库</a></li><li><a href="/skills#shoot">出镜头</a></li><li><span aria-current="page">可灵官方提示词指南</span></li></ol></nav>
     <h1 class="display lib-title"><span>可灵官方提示词指南</span></h1>
-    <p class="lede">可灵官方视频（3.0 / 4.0 / 4.5 Preview）、图像（Image 4.0）与音频（Audio 1.0）提示词写法、运镜与多镜编排参考。</p>
-    <ul class="chips hero-chips"><li>适用：视频 · 图片</li><li>许可证：MIT</li></ul>
+    <p class="lede">可灵官方视频、图像与音频提示词指南，覆盖运镜语法、参考引用与多镜编排。</p>
+    <ul class="chips hero-chips"><li>工序：出镜头</li><li>适用：视频 · 图片</li><li>许可证：MIT</li></ul>
     <div class="hero-actions">
       <a class="button primary" data-download-nomi href="#download-options">下载 Nomi</a>
     </div>
@@ -601,93 +624,93 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#1-video-prompting-kling-3-0-4-0-4-5-preview">1. Video Prompting (Kling 3.0 / 4.0 / 4.5 Preview)</a></li><li><a href="#2-image-prompting-kling-image-4-0">2. Image Prompting (Kling Image 4.0)</a></li><li><a href="#3-audio-prompting-kling-audio-1-0">3. Audio Prompting (Kling Audio 1.0)</a></li><li><a href="#reference-library">Reference Library</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#1-视频提示词-可灵-3-0-4-0-4-5-preview">1. 视频提示词（可灵 3.0 / 4.0 / 4.5 Preview）</a></li><li><a href="#2-图像提示词-kling-image-4-0">2. 图像提示词（Kling Image 4.0）</a></li><li><a href="#3-音频提示词-kling-audio-1-0">3. 音频提示词（Kling Audio 1.0）</a></li><li><a href="#参考资料库">参考资料库</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose" lang="en"><blockquote>
-<p>Nomi: When the user works in Chinese, read <code>references/SKILL.zh-CN.md</code> (and <code>references/zh/*.md</code> for native Chinese reference sheets). Duration, resolution, HDR, voice, and reference-slot limits follow the parameters of the model selected in Nomi. This pack contains prompt methodology only (no MCP/OAuth/billing commands).</p>
+      <article class="prose"><blockquote>
+<p>Nomi 说明：中文创作时可同时参考本包内置的 <code>references/SKILL.zh-CN.md</code> 与 <code>references/zh/*.md</code> 原生中文参考表。时长、清晰度、HDR、音色与参考槽位上限以你在 Nomi 中所选可灵模型的参数为准。本包仅包含提示词方法论（不含 MCP / 账号鉴权 / 计费命令）。</p>
 </blockquote>
-<p>Use this guide when writing or refining prompts for <strong>Kling AI</strong> video, image, and audio generation.</p>
-<h2 id="1-video-prompting-kling-3-0-4-0-4-5-preview">1. Video Prompting (Kling 3.0 / 4.0 / 4.5 Preview)</h2>
-<h3 id="motion-first-prompt-order">Motion-first prompt order</h3>
+<p>撰写或精修 <strong>可灵（Kling AI）</strong> 视频、图像与音频提示词时，按这份指南组织写法。</p>
+<h2 id="1-视频提示词-可灵-3-0-4-0-4-5-preview">1. 视频提示词（可灵 3.0 / 4.0 / 4.5 Preview）</h2>
+<h3 id="动作优先的写作顺序">动作优先的写作顺序</h3>
 <ol>
-<li>Format and duration intent.</li>
-<li>Opening frame and subject position.</li>
-<li>Beginning, development, and completion of the subject action.</li>
-<li><strong>One primary camera movement</strong> and its speed (do not stack competing camera verbs in a 5-second shot).</li>
-<li>Environmental movement and physical effects.</li>
-<li>Lighting, color, lens character, and time-of-day mood.</li>
-<li>Continuity anchors: identity, wardrobe, product structure, logo placement, architecture, screen direction.</li>
-<li>Necessary constraints: clean frame, no extra subjects, no deformation, no unrequested text or watermarks.</li>
+<li>明确画幅形态与时长意图。</li>
+<li>交代开场画面与主体站位。</li>
+<li>写清主体动作的起始、过程与完成状态。</li>
+<li><strong>只给一种主运镜</strong>并说明速度（5 秒短镜里不要堆叠互相打架的多个运镜词）。</li>
+<li>补上环境动态与物理反馈（风、水花、光斑、衣摆）。</li>
+<li>写明光线、色彩、镜头质感与时段氛围。</li>
+<li>锁定连续性锚点：人物身份、服装、产品结构、Logo 位置、建筑结构与画面运动方向。</li>
+<li>加上必要约束：画面干净、无多余路人、不变形、不生成未要求的水印或文字。</li>
 </ol>
-<h3 id="genre-tiered-directing-amp-duration-pacing">Genre-tiered directing &amp; duration pacing</h3>
+<h3 id="按片型与时长分配节奏">按片型与时长分配节奏</h3>
 <ul>
-<li><strong>5 s:</strong> one action and one primary camera movement.</li>
-<li><strong>10 s:</strong> one action with setup and result, or two simple connected beats.</li>
-<li><strong>Kling 4.5 Preview (<code>&lt;= 14 s</code> product/brand showcase):</strong> smooth 70–170 word flow (macro material light → real-use wide reveal without unnecessary hard cuts).</li>
-<li><strong>Kling 4.5 Preview (<code>15–45 s</code> multi-beat narrative/anime/MV/documentary):</strong> structured 180–320 word shot-by-shot blocks with explicit lighting/costume mood, 2–4 s wide establishing beats, shot-reverse-shot emotional close-ups, hand/prop inserts, and vocal-emotion arcs.</li>
-<li><strong>Multi-shot rule:</strong> assign each shot a duration, framing, one narrative task, subject action, camera movement, and continuity anchor. Shot durations must sum to the total clip duration.</li>
-<li><strong>Hand-object continuity across cuts:</strong> repeat the exact hand grip, object position, and support contact at the outgoing shot&#39;s end and the incoming shot&#39;s start.</li>
+<li><strong>5 秒</strong>：一个核心动作配一种主运镜。</li>
+<li><strong>10 秒</strong>：一个带起承转合的动作，或两拍自然衔接的简单动作。</li>
+<li><strong>可灵 4.5 Preview（≤ 14 秒产品/品牌展示）</strong>：用 70–170 词连贯推进（从材质微距光影顺滑过渡到真实使用场景全景），避免无意义的硬切。</li>
+<li><strong>可灵 4.5 Preview（15–45 秒多拍剧情 / 动漫 / MV / 纪录片）</strong>：分镜头写出 180–320 词结构化段落，明确光影与服装基调、2–4 秒全景建立、正反打情绪特写、手部/道具插入镜及人声情绪起伏。</li>
+<li><strong>多镜头规则</strong>：每个镜头都要写清时长、景别、单一叙事任务、主体动作、运镜和连续性锚点；各镜头时长之和必须等于整段视频时长。</li>
+<li><strong>跨切手物衔接</strong>：上一镜末尾与下一镜开场，必须一字不差地重复同一只手的握姿、物体位置和支撑接触点。</li>
 </ul>
-<h3 id="reference-roles-amp-on-screen-text">Reference roles &amp; on-screen text</h3>
+<h3 id="参考图分工与画面文字">参考图分工与画面文字</h3>
 <ul>
-<li>Distinguish <strong>first frame</strong> (locks opening composition), <strong>tail frame</strong> (target ending; requires first frame on Kling 4.5 Preview), <strong>keyframes</strong>, <strong>identity reference</strong>, <strong>product reference</strong>, <strong>motion-source video</strong> (one shot, one subject, no occlusion), and <strong>audio/voice reference</strong>.</li>
-<li>Omit unrequested captions. For spoken dialogue, keep speech in audio instructions and keep the picture clean (<code>no burned-in subtitles, clean frame</code>).</li>
-<li>For ads/explainers, give each beat one task: hook, context, evidence, or close. Never invent product claims, prices, awards, or certifications.</li>
+<li>区分清楚不同参考的角色：<strong>首帧</strong>（锁开场构图）、<strong>尾帧</strong>（锁目标收尾；可灵 4.5 Preview 需配合首帧使用）、<strong>关键帧</strong>、<strong>人物身份参考</strong>、<strong>产品参考</strong>、<strong>动作参考视频</strong>（单镜、单主体、无遮挡）与<strong>音频/音色参考</strong>。</li>
+<li>没要求画面出字就不要加字幕；有对白时把台词放进音频指令里，画面保持干净（提示词中可加 <code>no burned-in subtitles, clean frame</code>）。</li>
+<li>拍广告或讲解片时，每一拍只干一件事：抓人钩子、场景铺垫、卖点证据或收尾定格。绝不凭空编造产品功效、价格、奖项或认证。</li>
 </ul>
-<h2 id="2-image-prompting-kling-image-4-0">2. Image Prompting (Kling Image 4.0)</h2>
+<h2 id="2-图像提示词-kling-image-4-0">2. 图像提示词（Kling Image 4.0）</h2>
 <ul>
-<li>Preserve user-specified layout constraints (e.g., copy-safe space on the left/right for text overlays).</li>
-<li>Unless the user asks for text inside the image, prefer a clean visual with intentional negative space.</li>
-<li>For multiple reference images, explicitly state the role of every reference (identity, wardrobe, product geometry, composition, or style).</li>
-<li>For variants, lock every unchanged fact and modify <strong>one major dimension</strong> per iteration.</li>
-<li>Protect brand names, logos, faces, and product structures as immutable facts.</li>
+<li>严格保留用户指定的版式约束（例如画面左/右侧留出给后期叠字的干净安全区）。</li>
+<li>除非明确要求在图里生成文字，否则优先输出干净视觉并主动留白。</li>
+<li>使用多张参考图时，逐张写明各自承担什么职责（人物身份、服装、产品造型、构图或画风）。</li>
+<li>做版本迭代时，锁死所有不变要素，每次只改<strong>一个主要维度</strong>。</li>
+<li>品牌名、Logo、人脸和产品结构属于不可变事实，必须原样保护。</li>
 </ul>
-<h2 id="3-audio-prompting-kling-audio-1-0">3. Audio Prompting (Kling Audio 1.0)</h2>
+<h2 id="3-音频提示词-kling-audio-1-0">3. 音频提示词（Kling Audio 1.0）</h2>
 <ul>
-<li>Keep <strong>speech/dialogue</strong>, <strong>sound effects (SFX)</strong>, <strong>ambience</strong>, and <strong>music</strong> distinct.</li>
-<li>Bind reference voices sequentially (<code>&lt;&lt;&lt;audio_1&gt;&gt;&gt;</code>, <code>&lt;&lt;&lt;audio_2&gt;&gt;&gt;</code>, ...).</li>
-<li>Keep user-supplied spoken lines verbatim unless edits were requested.</li>
-<li>Specify pacing, vocal emotion, acoustic environment, and pauses explicitly.</li>
+<li>把<strong>人声对白</strong>、<strong>动作音效（SFX）</strong>、<strong>环境底噪</strong>和<strong>背景音乐</strong>分开写清。</li>
+<li>参考音色按顺序绑定（<code>&lt;&lt;&lt;audio_1&gt;&gt;&gt;</code>、<code>&lt;&lt;&lt;audio_2&gt;&gt;&gt;</code> 等）。</li>
+<li>用户给的台词原样保留，没让改就不要擅自润色。</li>
+<li>写清语速、语气情绪、空间声学环境与停顿。</li>
 </ul>
-<h2 id="reference-library">Reference Library</h2>
+<h2 id="参考资料库">参考资料库</h2>
 <table>
 <thead>
 <tr>
-<th>File</th>
-<th>Scope</th>
+<th>文件</th>
+<th>覆盖范围</th>
 </tr>
 </thead>
 <tbody><tr>
 <td><code>references/SKILL.zh-CN.md</code></td>
-<td>Chinese edition overview (native <code>kling-ai-cn</code>)</td>
+<td>官方中文版总览（来自 <code>kling-ai-cn</code>）</td>
 </tr>
 <tr>
 <td><code>references/video-motion-and-shots.md</code></td>
-<td>Motion-first order, camera menu, multi-shot continuity</td>
+<td>动作优先顺序、运镜菜单与多镜头连续性</td>
 </tr>
 <tr>
 <td><code>references/video-scene-patterns.md</code></td>
-<td>Product, ad, social, and cinematic video patterns</td>
+<td>产品、广告、社媒与电影感视频模板</td>
 </tr>
 <tr>
 <td><code>references/image-prompt-construction.md</code></td>
-<td>Image prompt construction rules</td>
+<td>图像提示词构建规范</td>
 </tr>
 <tr>
 <td><code>references/image-scene-patterns.md</code></td>
-<td>Portrait, poster, cover, and product still patterns</td>
+<td>人像、海报、封面与产品静物写法</td>
 </tr>
 <tr>
 <td><code>references/audio-prompting-and-modes.md</code></td>
-<td>Audio 1.0 speech, SFX, and music</td>
+<td>Audio 1.0 对白、音效与配乐规范</td>
 </tr>
 <tr>
 <td><code>references/prompt-examples.md</code></td>
-<td>Worked official prompt examples</td>
+<td>官方实战提示词示例</td>
 </tr>
 <tr>
 <td><code>references/zh/*.md</code></td>
-<td>Native Chinese counterparts from <code>klingai-tech/claude-plugin-cn</code></td>
+<td>来自 <code>klingai-tech/claude-plugin-cn</code> 的原生中文参考表</td>
 </tr>
 </tbody></table>
 </article>
@@ -696,10 +719,10 @@ body.mp-lock { overflow: hidden; }
     <div><dt>出处</dt><dd><a href="https://github.com/klingai-tech/claude-plugin/blob/2155849c3db7509b59d72566337c8a036a00c906/plugins/kling-ai/skills/kling-ai-generate-video/SKILL.md" target="_blank" rel="noreferrer">KLING AI Pte Ltd</a> · <code>2155849</code></dd></div>
     
     <div><dt>许可证</dt><dd>MIT</dd></div>
-    <div><dt>Nomi 做的改动</dt><dd>Consolidated official Kling AI video, image, and audio prompting rules from klingai-tech/claude-plugin (EN) and klingai-tech/claude-plugin-cn (zh-CN references). Replaced upstream frontmatter with Nomi metadata.nomi.library (indexTier: search-only), stripped Claude Code MCP/OAuth/billing/script scaffolding, and added a note that available model parameters follow the model selected in Nomi. Added an MIT-licensed upstream showcase cover (assets/cover.jpg, see ATTRIBUTION.md).</dd></div>
+    <div><dt>Nomi 做的改动</dt><dd>基于原开源仓库整理为 Nomi 标准 SKILL.md 技能包，补充目录元数据并保留原仓库出处与许可证全文。</dd></div>
   </dl>
   <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/kling-official-guide" target="_blank" rel="noreferrer">在 GitHub 看原文件 ↗</a>
-  <details class="license-text"><summary>许可证全文</summary><pre>MIT License
+  <details class="license-text"><summary>许可证全文</summary><pre><code>MIT License
 
 Copyright (c) 2026 KLING AI Pte Ltd
 
@@ -719,22 +742,22 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
 AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.</pre></details>
+SOFTWARE.</code></pre></details>
 </aside>
     </div>
   </div>
 </section>
 <section class="block lib-section" aria-labelledby="related-title">
   <div class="wrap">
-    <div class="section-head"><h2 id="related-title">同组的其他技能</h2></div>
+    <div class="section-head"><h2 id="related-title">同工序的其他技能</h2></div>
     <div class="card-grid"><article class="lib-card linked">
   <p class="node-title">文字</p>
-  <a class="card-frame" href="/skills/creation-edit">
-    <div class="card-media"><img src="/assets/library/creation-edit-640.webp" alt="文稿编辑" loading="lazy" decoding="async" width="640" height="360" /></div>
+  <a class="card-frame" href="/skills/director-action">
+    <div class="card-media"><img src="/assets/library/director-action-640.webp" alt="动作编排" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>文稿编辑</h3>
+      <h3>动作编排</h3>
       
-      <p class="card-text">读取当前文稿，追加或改写内容，并保留分镜列表格式。</p>
+      <p class="card-text">把跑酷、追逐、特技等动作戏拆成清晰的身体动作与环境互动，写进镜头描述。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -742,12 +765,12 @@ SOFTWARE.</pre></details>
 </article>
 <article class="lib-card linked">
   <p class="node-title">文字</p>
-  <a class="card-frame" href="/skills/drama-short">
-    <div class="card-media"><img src="/assets/library/drama-short-640.webp" alt="短剧" loading="lazy" decoding="async" width="640" height="360" /></div>
+  <a class="card-frame" href="/skills/director-performance">
+    <div class="card-media"><img src="/assets/library/director-performance-640.webp" alt="表演指导" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>短剧</h3>
+      <h3>表演指导</h3>
       
-      <p class="card-text">做剧情类短剧/短片。当用户要把一个故事、梗概、小说片段或「深夜便利店发生了什么」这类情境做成有人物、有转折的短剧，或提到「短剧 / 微短剧 / 剧情短片 / 小说改编」时用我。</p>
+      <p class="card-text">把抽象情绪拆成眼神、微表情、手势和呼吸停顿，让文戏画面自然演得出情绪。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -760,20 +783,20 @@ SOFTWARE.</pre></details>
     <div class="card-body">
       <h3>FLUX 3 视频官方指南</h3>
       
-      <p class="card-text">Black Forest Labs 官方 FLUX 3 视频路由与写法，内置 6 篇专项参考（年代感/音频/插入镜/关键帧/广告/诊断）。</p>
+      <p class="card-text">FLUX 3 视频官方写法指南，涵盖广告、关键帧、年代感、音频与提示词排障技巧。</p>
       
       <p class="card-meta">MIT</p>
     </div>
   </a>
 </article>
 <article class="lib-card linked">
-  <p class="node-title">文字 · 图片 · 视频</p>
-  <a class="card-frame" href="/skills/manju-laoli-suite">
-    <div class="card-media"><img src="/assets/library/manju-laoli-suite-640.webp" alt="漫剧老李 V9 工业化套件" loading="lazy" decoding="async" width="640" height="360" /></div>
+  <p class="node-title">视频 · 文字</p>
+  <a class="card-frame" href="/skills/h3-acting-facs">
+    <div class="card-media"><img src="/assets/library/h3-acting-facs-640.webp" alt="H3 四区微表情表演配方" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>漫剧老李 V9 工业化套件</h3>
+      <h3>H3 四区微表情表演配方</h3>
       
-      <p class="card-text">整合 1 总控 + 10 子引擎的短剧/漫剧工业化知识库：剧本、资产模板、空间调度、打戏、FACS 与投喂质检规约（纯知识层）。</p>
+      <p class="card-text">面向 MiniMax H3 的 30 种高频情绪微表情配方，细致到眉、眼、口、颌与听戏反应。</p>
       
       <p class="card-meta">MIT</p>
     </div>
@@ -786,7 +809,7 @@ SOFTWARE.</pre></details>
     <div class="card-body">
       <h3>MiniMax 媒体官方指南</h3>
       
-      <p class="card-text">MiniMax 官方视频运镜指令（[Push in] 等）、MiniMax-H3-Image 多图编辑与尺寸规格、素材预设及 Music 3 音乐提示词指南。</p>
+      <p class="card-text">MiniMax 官方视频运镜指令、多图编辑、素材预设与音乐提示词实用指南。</p>
       
       <p class="card-meta">MIT</p>
     </div>
@@ -799,7 +822,7 @@ SOFTWARE.</pre></details>
     <div class="card-body">
       <h3>PixVerse 官方提示词指南</h3>
       
-      <p class="card-text">PixVerse V6/V7 官方视频提示词指南：分镜时间段、一镜到底、@ 素材引用、表演与物理光影技法及海报构图参考。</p>
+      <p class="card-text">PixVerse 官方视频写法指南：分段节奏、一镜到底、参考引用、表演光影与海报构图。</p>
       
       <p class="card-meta">MIT</p>
     </div>
@@ -829,7 +852,7 @@ SOFTWARE.</pre></details>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub 源码</a>
     <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">AGPL-3.0 开源</a>
     <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
-    <a href="/en/skills/kling-official-guide" data-locale-choice="en">English</a>
+    <a href="/en/skills/kling-official-guide" data-locale-choice="en">English</a> <a href="/ja/skills/kling-official-guide" data-locale-choice="ja">日本語</a>
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">

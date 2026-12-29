@@ -126,8 +126,14 @@ const builtSitemap = () => readRelative(repoRoot, 'marketing/sitemap.xml')
 test('built Japanese static pages have reciprocal language switches, sitemap entries and working links', () => {
   const pages = builtPages()
   const jaFiles = [...pages.keys()].filter((file) => file.startsWith('marketing/ja/'))
-  assert.deepEqual(jaFiles.sort(), phaseOne.map((name) => `marketing/ja/${name}.html`).sort())
-  for (const name of phaseOne) {
+  const zhSkillFiles = [...pages.keys()].filter((file) => file.startsWith('marketing/skills/'))
+  const expectedJa = [
+    ...phaseOne.map((name) => `marketing/ja/${name}.html`),
+    'marketing/ja/skills.html',
+    ...zhSkillFiles.map((file) => `marketing/ja/${file.slice('marketing/'.length)}`),
+  ]
+  assert.deepEqual(jaFiles.sort(), expectedJa.sort())
+  for (const name of [...phaseOne, 'skills']) {
     const suffix = name === 'index' ? '' : name
     const routes = { 'zh-CN': '/' + suffix, en: '/en/' + suffix, ja: '/ja/' + suffix }
     for (const [lang, route] of Object.entries(routes)) {

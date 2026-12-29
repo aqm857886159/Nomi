@@ -3,33 +3,34 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>镜头语言：AI 视频导演技能｜Nomi 技能库</title>
-<meta name="description" content="镜头语言与摄影技法方法论——统一景别体系/构图规则/运镜的情绪语言/打光方案/景深控制/色温光源/镜头特性，以及这些怎么翻译成视频提示词该怎么写。Nomi 拆镜头或写视频 shot 的 prompt 时参考。" />
+<title>镜头语言：分镜阶段的 AI 视频技能｜Nomi 技能库</title>
+<meta name="description" content="镜头语言：按情绪挑选景别、构图、打光、景深与运镜，把镜头想法写成清晰可拍的画面描述。属于「分镜」工序。标准 SKILL.md，Nomi 的 Agent 会自己用，也能放进 Claude Code、Codex。" />
 <meta name="robots" content="index,follow,max-image-preview:large" />
 <meta name="theme-color" content="#0b0b0c" />
 <link rel="canonical" href="https://nomiaqm.com/skills/director-cinematography" />
 <link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/director-cinematography" />
 <link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/director-cinematography" />
+<link rel="alternate" hreflang="ja" href="https://nomiaqm.com/ja/skills/director-cinematography" />
 <link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/director-cinematography" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Nomi" />
 <meta property="og:locale" content="zh_CN" />
-<meta property="og:title" content="镜头语言：AI 视频导演技能｜Nomi 技能库" />
-<meta property="og:description" content="镜头语言与摄影技法方法论——统一景别体系/构图规则/运镜的情绪语言/打光方案/景深控制/色温光源/镜头特性，以及这些怎么翻译成视频提示词该怎么写。Nomi 拆镜头或写视频 shot 的 prompt 时参考。" />
+<meta property="og:title" content="镜头语言：分镜阶段的 AI 视频技能｜Nomi 技能库" />
+<meta property="og:description" content="镜头语言：按情绪挑选景别、构图、打光、景深与运镜，把镜头想法写成清晰可拍的画面描述。属于「分镜」工序。标准 SKILL.md，Nomi 的 Agent 会自己用，也能放进 Claude Code、Codex。" />
 <meta property="og:url" content="https://nomiaqm.com/skills/director-cinematography" />
 <meta property="og:image" content="https://nomiaqm.com/assets/library/director-cinematography-1280.webp" />
 <meta property="og:image:alt" content="镜头语言" />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="镜头语言：AI 视频导演技能｜Nomi 技能库" />
-<meta name="twitter:description" content="镜头语言与摄影技法方法论——统一景别体系/构图规则/运镜的情绪语言/打光方案/景深控制/色温光源/镜头特性，以及这些怎么翻译成视频提示词该怎么写。Nomi 拆镜头或写视频 shot 的 prompt 时参考。" />
+<meta name="twitter:title" content="镜头语言：分镜阶段的 AI 视频技能｜Nomi 技能库" />
+<meta name="twitter:description" content="镜头语言：按情绪挑选景别、构图、打光、景深与运镜，把镜头想法写成清晰可拍的画面描述。属于「分镜」工序。标准 SKILL.md，Nomi 的 Agent 会自己用，也能放进 Claude Code、Codex。" />
 <meta name="twitter:image" content="https://nomiaqm.com/assets/library/director-cinematography-1280.webp" />
 <meta name="twitter:image:alt" content="镜头语言" />
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://nomiaqm.com/#website","name":"Nomi","url":"https://nomiaqm.com/","inLanguage":["zh-CN","en"],"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"Organization","@id":"https://nomiaqm.com/#organization","name":"Nomi","url":"https://nomiaqm.com/","logo":"https://nomiaqm.com/assets/nomi-logo.svg","sameAs":["https://github.com/aqm857886159/Nomi","https://atomgit.com/aqm857886159/Nomi","https://x.com/sdf297417627618"]},{"@type":"WebPage","@id":"https://nomiaqm.com/skills/director-cinematography","url":"https://nomiaqm.com/skills/director-cinematography","name":"镜头语言：AI 视频导演技能｜Nomi 技能库","description":"镜头语言与摄影技法方法论——统一景别体系/构图规则/运镜的情绪语言/打光方案/景深控制/色温光源/镜头特性，以及这些怎么翻译成视频提示词该怎么写。Nomi 拆镜头或写视频 shot 的 prompt 时参考。","inLanguage":"zh-CN","isPartOf":{"@id":"https://nomiaqm.com/#website"},"about":{"@id":"https://nomiaqm.com/#application"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://nomiaqm.com/assets/library/director-cinematography-1280.webp"},"breadcrumb":{"@id":"https://nomiaqm.com/skills/director-cinematography#breadcrumbs"}},{"@type":"SoftwareApplication","@id":"https://nomiaqm.com/#application","name":"Nomi","applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Windows","codeRepository":"https://github.com/aqm857886159/Nomi","license":"https://www.gnu.org/licenses/agpl-3.0.html","url":"https://nomiaqm.com/","softwareVersion":"0.25.2","downloadUrl":"https://github.com/aqm857886159/Nomi/releases/latest","description":"开源 AI 视频画布，不收订阅费：同样的模型价格更低，每一镜点之前就知道大概花多少；接你自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。","screenshot":"https://nomiaqm.com/assets/promo-0.22/still-agent.jpg","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@id":"https://nomiaqm.com/#organization"},"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"BreadcrumbList","@id":"https://nomiaqm.com/skills/director-cinematography#breadcrumbs","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://nomiaqm.com/"},{"@type":"ListItem","position":2,"name":"技能库","item":"https://nomiaqm.com/skills"},{"@type":"ListItem","position":3,"name":"导演","item":"https://nomiaqm.com/skills#directing"},{"@type":"ListItem","position":4,"name":"镜头语言","item":"https://nomiaqm.com/skills/director-cinematography"}]},{"@type":"SoftwareSourceCode","@id":"https://nomiaqm.com/skills/director-cinematography#skill","name":"镜头语言","description":"镜头语言与摄影技法方法论——统一景别体系/构图规则/运镜的情绪语言/打光方案/景深控制/色温光源/镜头特性，以及这些怎么翻译成视频提示词该怎么写。Nomi 拆镜头或写视频 shot 的 prompt 时参考。","license":"AGPL-3.0-only","codeRepository":"https://github.com/aqm857886159/Nomi/tree/main/skills/director-cinematography","programmingLanguage":"Markdown","runtimePlatform":"Agent Skills (SKILL.md)","author":{"@type":"Organization","name":"Nomi contributors"}}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://nomiaqm.com/#website","name":"Nomi","url":"https://nomiaqm.com/","inLanguage":["zh-CN","en","ja"],"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"Organization","@id":"https://nomiaqm.com/#organization","name":"Nomi","url":"https://nomiaqm.com/","logo":"https://nomiaqm.com/assets/nomi-logo.svg","sameAs":["https://github.com/aqm857886159/Nomi","https://atomgit.com/aqm857886159/Nomi","https://x.com/sdf297417627618"]},{"@type":"WebPage","@id":"https://nomiaqm.com/skills/director-cinematography","url":"https://nomiaqm.com/skills/director-cinematography","name":"镜头语言：分镜阶段的 AI 视频技能｜Nomi 技能库","description":"镜头语言：按情绪挑选景别、构图、打光、景深与运镜，把镜头想法写成清晰可拍的画面描述。属于「分镜」工序。标准 SKILL.md，Nomi 的 Agent 会自己用，也能放进 Claude Code、Codex。","inLanguage":"zh-CN","isPartOf":{"@id":"https://nomiaqm.com/#website"},"about":{"@id":"https://nomiaqm.com/#application"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://nomiaqm.com/assets/library/director-cinematography-1280.webp"},"breadcrumb":{"@id":"https://nomiaqm.com/skills/director-cinematography#breadcrumbs"}},{"@type":"SoftwareApplication","@id":"https://nomiaqm.com/#application","name":"Nomi","applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Windows","codeRepository":"https://github.com/aqm857886159/Nomi","license":"https://www.gnu.org/licenses/agpl-3.0.html","url":"https://nomiaqm.com/","softwareVersion":"0.25.2","downloadUrl":"https://github.com/aqm857886159/Nomi/releases/latest","description":"开源 AI 视频画布，不收订阅费：同样的模型价格更低，每一镜点之前就知道大概花多少；接你自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。","screenshot":"https://nomiaqm.com/assets/promo-0.22/still-agent.jpg","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@id":"https://nomiaqm.com/#organization"},"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"BreadcrumbList","@id":"https://nomiaqm.com/skills/director-cinematography#breadcrumbs","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://nomiaqm.com/"},{"@type":"ListItem","position":2,"name":"技能库","item":"https://nomiaqm.com/skills"},{"@type":"ListItem","position":3,"name":"分镜","item":"https://nomiaqm.com/skills#storyboard"},{"@type":"ListItem","position":4,"name":"镜头语言","item":"https://nomiaqm.com/skills/director-cinematography"}]},{"@type":"SoftwareSourceCode","@id":"https://nomiaqm.com/skills/director-cinematography#skill","name":"镜头语言","description":"按情绪挑选景别、构图、打光、景深与运镜，把镜头想法写成清晰可拍的画面描述。","license":"AGPL-3.0-only","codeRepository":"https://github.com/aqm857886159/Nomi/tree/main/skills/director-cinematography","programmingLanguage":"Markdown","runtimePlatform":"Agent Skills (SKILL.md)","author":{"@type":"Organization","name":"Nomi contributors"}}]}</script>
 <link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=%2F%3DFNOPVhimoprst%E2%86%92%E3%80%8C%E3%80%8D%E4%B8%80%E4%B8%89%E4%B8%8D%E4%B8%A4%E4%B8%AA%E4%B8%BA%E4%B8%BB%E4%BA%8B%E4%BB%96%E4%BD%86%E4%BD%8D%E5%81%9A%E5%85%88%E5%85%A5%E5%85%B6%E5%85%B8%E5%88%99%E5%88%AB%E5%88%B0%E5%88%B6%E5%8A%9B%E5%8A%A9%E5%8D%B3%E5%8F%99%E5%8F%B0%E5%90%88%E5%90%8C%E5%90%8E%E5%99%A8%E5%9B%A0%E5%9B%BE%E5%9C%A8%E5%9C%BA%E5%9E%8B%E5%9F%8B%E5%A4%8D%E5%A4%B4%E5%B1%82%E5%B8%88%E5%BC%8F%E5%BD%B1%E5%BE%8B%E5%BF%83%E6%83%85%E6%89%8B%E6%8A%80%E6%8B%A9%E6%8E%A7%E6%8F%90%E6%91%84%E6%97%B6%E6%99%AF%E6%9C%9F%E6%9C%AC%E6%9C%BA%E6%9D%A1%E6%9E%84%E6%9E%9C%E6%9F%A5%E6%A8%A1%E6%B2%89%E6%B3%95%E6%B3%A8%E6%B5%B8%E7%81%B5%E7%82%B9%E7%84%A6%E7%89%88%E7%90%86%E7%94%B5%E7%95%8C%E7%9A%84%E7%A4%BA%E7%A6%BB%E7%AB%8B%E7%BB%84%E7%BB%8F%E7%BB%99%E7%BB%AA%E8%83%BD%E8%84%91%E8%90%BD%E8%A6%81%E8%A7%84%E8%A7%86%E8%A7%89%E8%A8%80%E8%AE%B0%E8%AF%8D%E8%AF%AD%E8%B5%B0%E8%B7%9D%E8%BD%AC%E8%BE%B9%E8%BF%90%E8%BF%99%E8%BF%9B%E9%80%82%E9%80%89%E9%80%9F%E9%87%8C%E9%93%81%E9%93%BE%E9%95%9C%E9%A2%84%E9%AD%82%EF%BC%88%EF%BC%89%EF%BC%8C%EF%BC%9A" media="print" onload="this.media='all'" />
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=%2F%3DFNOPVhimoprst%E2%86%92%E3%80%8C%E3%80%8D%E4%B8%80%E4%B8%89%E4%B8%8D%E4%B8%A4%E4%B8%AA%E4%B8%BA%E4%B8%BB%E4%BA%8B%E4%BB%96%E4%BD%86%E4%BD%8D%E5%81%9A%E5%85%88%E5%85%A5%E5%85%B6%E5%85%B8%E5%88%99%E5%88%AB%E5%88%B0%E5%88%B6%E5%8A%9B%E5%8A%A9%E5%8D%B3%E5%8F%99%E5%8F%B0%E5%90%88%E5%90%8C%E5%90%8E%E5%99%A8%E5%9B%A0%E5%9B%BE%E5%9C%A8%E5%9C%BA%E5%9E%8B%E5%9F%8B%E5%A4%8D%E5%A4%B4%E5%B1%82%E5%B8%88%E5%BC%8F%E5%BD%B1%E5%BE%8B%E5%BF%83%E6%83%85%E6%89%8B%E6%8A%80%E6%8B%A9%E6%8E%A7%E6%8F%90%E6%91%84%E6%97%B6%E6%99%AF%E6%9C%9F%E6%9C%AC%E6%9C%BA%E6%9D%A1%E6%9E%84%E6%9E%9C%E6%9F%A5%E6%A8%A1%E6%B2%89%E6%B3%95%E6%B3%A8%E6%B5%B8%E7%81%B5%E7%82%B9%E7%84%A6%E7%89%88%E7%90%86%E7%94%B5%E7%95%8C%E7%9A%84%E7%A4%BA%E7%A6%BB%E7%AB%8B%E7%BB%84%E7%BB%8F%E7%BB%99%E7%BB%AA%E8%83%BD%E8%84%91%E8%90%BD%E8%A6%81%E8%A7%84%E8%A7%86%E8%A7%89%E8%A8%80%E8%AE%B0%E8%AF%8D%E8%AF%AD%E8%B5%B0%E8%B7%9D%E8%BD%AC%E8%BE%B9%E8%BF%90%E8%BF%99%E8%BF%9B%E9%80%82%E9%80%89%E9%80%9F%E9%87%8C%E9%93%81%E9%93%BE%E9%95%9C%E9%A2%84%E9%AD%82%EF%BC%88%EF%BC%89%EF%BC%8C%EF%BC%9A" /></noscript>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=%2F%3DFNOPVhimoprst%E2%86%92%E3%80%8C%E3%80%8D%E4%B8%80%E4%B8%89%E4%B8%8D%E4%B8%A4%E4%B8%AA%E4%B8%BA%E4%B8%BB%E4%BA%8B%E4%BB%96%E4%BD%86%E4%BD%8D%E5%81%9A%E5%85%88%E5%85%A5%E5%85%B6%E5%85%B8%E5%88%99%E5%88%AB%E5%88%B0%E5%88%B6%E5%8A%9B%E5%8A%A9%E5%8D%B3%E5%8F%99%E5%8F%B0%E5%90%88%E5%90%8C%E5%90%8E%E5%99%A8%E5%9B%A0%E5%9B%BE%E5%9C%A8%E5%9C%BA%E5%9E%8B%E5%9F%8B%E5%A4%8D%E5%A4%B4%E5%B1%82%E5%B7%A5%E5%B8%88%E5%BA%8F%E5%BC%8F%E5%BD%B1%E5%BE%8B%E5%BF%83%E6%83%85%E6%89%8B%E6%8A%80%E6%8B%A9%E6%8E%A7%E6%8F%90%E6%91%84%E6%97%B6%E6%99%AF%E6%9C%9F%E6%9C%AC%E6%9C%BA%E6%9D%A1%E6%9E%84%E6%9E%9C%E6%9F%A5%E6%A8%A1%E6%B2%89%E6%B3%95%E6%B3%A8%E6%B5%B8%E7%81%B5%E7%82%B9%E7%84%A6%E7%89%88%E7%90%86%E7%94%B5%E7%95%8C%E7%9A%84%E7%A4%BA%E7%A6%BB%E7%AB%8B%E7%BB%8F%E7%BB%99%E7%BB%AA%E8%83%BD%E8%84%91%E8%90%BD%E8%A6%81%E8%A7%84%E8%A7%86%E8%A7%89%E8%A8%80%E8%AE%B0%E8%AF%8D%E8%AF%AD%E8%B5%B0%E8%B7%9D%E8%BD%AC%E8%BE%B9%E8%BF%90%E8%BF%99%E8%BF%9B%E9%80%82%E9%80%89%E9%80%9F%E9%87%8C%E9%93%81%E9%93%BE%E9%95%9C%E9%A2%84%E9%AD%82%EF%BC%88%EF%BC%89%EF%BC%8C%EF%BC%9A" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=%2F%3DFNOPVhimoprst%E2%86%92%E3%80%8C%E3%80%8D%E4%B8%80%E4%B8%89%E4%B8%8D%E4%B8%A4%E4%B8%AA%E4%B8%BA%E4%B8%BB%E4%BA%8B%E4%BB%96%E4%BD%86%E4%BD%8D%E5%81%9A%E5%85%88%E5%85%A5%E5%85%B6%E5%85%B8%E5%88%99%E5%88%AB%E5%88%B0%E5%88%B6%E5%8A%9B%E5%8A%A9%E5%8D%B3%E5%8F%99%E5%8F%B0%E5%90%88%E5%90%8C%E5%90%8E%E5%99%A8%E5%9B%A0%E5%9B%BE%E5%9C%A8%E5%9C%BA%E5%9E%8B%E5%9F%8B%E5%A4%8D%E5%A4%B4%E5%B1%82%E5%B7%A5%E5%B8%88%E5%BA%8F%E5%BC%8F%E5%BD%B1%E5%BE%8B%E5%BF%83%E6%83%85%E6%89%8B%E6%8A%80%E6%8B%A9%E6%8E%A7%E6%8F%90%E6%91%84%E6%97%B6%E6%99%AF%E6%9C%9F%E6%9C%AC%E6%9C%BA%E6%9D%A1%E6%9E%84%E6%9E%9C%E6%9F%A5%E6%A8%A1%E6%B2%89%E6%B3%95%E6%B3%A8%E6%B5%B8%E7%81%B5%E7%82%B9%E7%84%A6%E7%89%88%E7%90%86%E7%94%B5%E7%95%8C%E7%9A%84%E7%A4%BA%E7%A6%BB%E7%AB%8B%E7%BB%8F%E7%BB%99%E7%BB%AA%E8%83%BD%E8%84%91%E8%90%BD%E8%A6%81%E8%A7%84%E8%A7%86%E8%A7%89%E8%A8%80%E8%AE%B0%E8%AF%8D%E8%AF%AD%E8%B5%B0%E8%B7%9D%E8%BD%AC%E8%BE%B9%E8%BF%90%E8%BF%99%E8%BF%9B%E9%80%82%E9%80%89%E9%80%9F%E9%87%8C%E9%93%81%E9%93%BE%E9%95%9C%E9%A2%84%E9%AD%82%EF%BC%88%EF%BC%89%EF%BC%8C%EF%BC%9A" /></noscript>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" media="print" onload="this.media='all'" />
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" /></noscript>
 <style>
@@ -556,6 +557,28 @@ body.mp-lock { overflow: hidden; }
   .mp-band-inner { padding-inline: 20px; }
   .mp-sources { padding-inline: 20px; }
 }
+
+.group-anchors a.is-active { border-color: var(--ink); background: var(--ink); color: var(--ground); font-weight: 600; }
+.group-anchors a.is-active span { color: var(--ground); }
+.skill-stage-bar { position: sticky; top: var(--header-stuck); z-index: 12; background: rgba(11, 11, 12, 0.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding-block: 12px; }
+.skill-stage-bar .group-anchors { margin-top: 0; }
+.stage-count { font-family: var(--font-mono, var(--font-ui)); font-size: 15px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.stage-intro { margin: 8px 0 0; font-size: 15px; color: var(--ink-3); line-height: 1.6; max-width: 48em; }
+.prompt-explain { margin: 0 0 10px; font-size: 15px; color: var(--ink-2); line-height: 1.65; }
+.skill-lang-links { margin-top: 14px; font-size: 15px; }
+
+@media (max-width: 480px) {
+  .site-header .nav, .nav-actions { gap: 8px; }
+  .wordmark { font-size: 20px; }
+  .locale { font-size: 13px; }
+  .nav-actions .button.small { padding: 8px 10px; font-size: 13px; }
+  .menu-toggle { padding: 6px 10px; font-size: 13px; }
+}
+@media (max-width: 360px) {
+  .site-header .nav { padding-inline: 10px; }
+  .site-header .nav, .nav-actions { gap: 5px; }
+  .nav-actions .button.small, .menu-toggle { padding-inline: 7px; }
+}
 </style>
 </head>
 <body class="page-skills">
@@ -573,7 +596,7 @@ body.mp-lock { overflow: hidden; }
       <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub</a>
     </div>
     <div class="nav-actions" data-board="topbar.actions">
-      <a class="locale" href="/en/skills/director-cinematography" data-locale-choice="en" aria-label="切换到英文">EN</a>
+      <a class="locale" href="/en/skills/director-cinematography" data-locale-choice="en" aria-label="切换到英文">EN</a> <a class="locale" href="/ja/skills/director-cinematography" data-locale-choice="ja" aria-label="日本語に切り替える">日本語</a>
       <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
@@ -582,10 +605,10 @@ body.mp-lock { overflow: hidden; }
 <main id="main">
 <section class="lib-hero skill-hero">
   <div class="wrap">
-    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能库</a></li><li><a href="/skills#directing">导演</a></li><li><span aria-current="page">镜头语言</span></li></ol></nav>
+    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能库</a></li><li><a href="/skills#storyboard">分镜</a></li><li><span aria-current="page">镜头语言</span></li></ol></nav>
     <h1 class="display lib-title"><span>镜头语言</span></h1>
-    <p class="lede">镜头语言与摄影技法方法论——统一景别体系/构图规则/运镜的情绪语言/打光方案/景深控制/色温光源/镜头特性，以及这些怎么翻译成视频提示词该怎么写。Nomi 拆镜头或写视频 shot 的 prompt 时参考。</p>
-    <ul class="chips hero-chips"><li>适用：文字</li><li>许可证：AGPL-3.0-only</li></ul>
+    <p class="lede">按情绪挑选景别、构图、打光、景深与运镜，把镜头想法写成清晰可拍的画面描述。</p>
+    <ul class="chips hero-chips"><li>工序：分镜</li><li>适用：文字</li><li>许可证：AGPL-3.0-only</li></ul>
     <div class="hero-actions">
       <a class="button primary" data-download-nomi href="#download-options">下载 Nomi</a>
     </div>
@@ -948,7 +971,7 @@ body.mp-lock { overflow: hidden; }
     <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-cinematography/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>许可证</dt><dd>AGPL-3.0-only</dd></div>
-    <div><dt>Nomi 做的改动</dt><dd>Nomi adds library presentation metadata and aligns commercial product branding and audio-in-prompt routing with director-keyframe-review and director-sound.</dd></div>
+    <div><dt>Nomi 做的改动</dt><dd>补充了技能库目录元数据，并按 Nomi 的画布、分镜与时间轴流程做了适配。</dd></div>
   </dl>
   <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/director-cinematography" target="_blank" rel="noreferrer">在 GitHub 看原文件 ↗</a>
   
@@ -958,7 +981,7 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block lib-section" aria-labelledby="related-title">
   <div class="wrap">
-    <div class="section-head"><h2 id="related-title">同组的其他技能</h2></div>
+    <div class="section-head"><h2 id="related-title">同工序的其他技能</h2></div>
     <div class="card-grid"><article class="lib-card linked">
   <p class="node-title">文字 · 图片 · 视频</p>
   <a class="card-frame" href="/skills/camera-previs-guide">
@@ -966,7 +989,7 @@ body.mp-lock { overflow: hidden; }
     <div class="card-body">
       <h3>运镜与灰模预演指南</h3>
       
-      <p class="card-text">纯 Markdown 运镜控制与 3D 灰模预演方法论：137 张模板目录、提示词解剖学、静帧 QA、失败阶梯与机位物理规则（不含大体积视频）。</p>
+      <p class="card-text">用 3D 灰模预演先定好机位与运镜，附 137 套常见运镜模板与静态画面自查方法。</p>
       
       <p class="card-meta">MIT</p>
     </div>
@@ -979,7 +1002,7 @@ body.mp-lock { overflow: hidden; }
     <div class="card-body">
       <h3>3D-BOX 预演</h3>
       
-      <p class="card-text">一句话搭白盒场景、走位和多镜机位，看实测预演、按名字改，满意后把预演当参考视频去出片。</p>
+      <p class="card-text">一句话搭出 3D 场景走位和多镜机位，先看预演效果，满意后再拿去做成片参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -987,12 +1010,12 @@ body.mp-lock { overflow: hidden; }
 </article>
 <article class="lib-card linked">
   <p class="node-title">文字</p>
-  <a class="card-frame" href="/skills/director-action">
-    <div class="card-media"><img src="/assets/library/director-action-640.webp" alt="动作编排" loading="lazy" decoding="async" width="640" height="360" /></div>
+  <a class="card-frame" href="/skills/director-shot-translation">
+    <div class="card-media"><img src="/assets/library/director-shot-translation-640.webp" alt="镜头意图转译" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>动作编排</h3>
+      <h3>镜头意图转译</h3>
       
-      <p class="card-text">非对抗性动作场景（跑酷/追逐/攀爬/特技/坠落）的动作编排知识——专业动作词汇、环境交互、动作节奏、FPV 追拍、身体力学约束、怎么把动作精确物理化地描述进视频提示词；Nomi 写动作戏 shot 时参考。</p>
+      <p class="card-text">把想拍的画面、景别和运镜转成视频模型听得懂的具体动作描述，减少画面跑偏。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -1000,40 +1023,40 @@ body.mp-lock { overflow: hidden; }
 </article>
 <article class="lib-card linked">
   <p class="node-title">文字</p>
-  <a class="card-frame" href="/skills/director-art-design">
-    <div class="card-media"><img src="/assets/library/director-art-design-640.webp" alt="服化道设计" loading="lazy" decoding="async" width="640" height="360" /></div>
+  <a class="card-frame" href="/skills/director-staging">
+    <div class="card-media"><img src="/assets/library/director-staging-640.webp" alt="多角色调度" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>服化道设计</h3>
+      <h3>多角色调度</h3>
       
-      <p class="card-text">服化道——设计「人物设定图」与「场景环境图」的生图提示词，含顶部「风格前缀块」（摄影机/胶片/调色/画幅等烧进画面的统一风格）+ 生图 avoid（多指/文字水印/穿帮等）+ identity DNA（角色跨图一致的关键特征锁定）。Nomi 为角色/场景/道具参考卡写生图 prompt 时参考。</p>
+      <p class="card-text">安排三人以上同框的站位、视线与前后景层次，让多人镜头主次分明不混乱。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
   </a>
 </article>
 <article class="lib-card linked">
-  <p class="node-title">文字 · 图片 · 视频</p>
-  <a class="card-frame" href="/skills/director-beat-edit-kit">
-    <div class="card-media"><img src="/assets/library/director-beat-edit-kit-640.webp" alt="导演节拍与剪辑模板包" loading="lazy" decoding="async" width="640" height="360" /></div>
+  <p class="node-title">视频</p>
+  <a class="card-frame" href="/skills/h3-storyboard-guide">
+    
     <div class="card-body">
-      <h3>导演节拍与剪辑模板包</h3>
+      <h3>H3 分镜与表演实测</h3>
       
-      <p class="card-text">纯 Markdown 导演与预演模板：节拍表、导演书、分镜表、关键帧、剪辑时间轴、20 位导演风格透镜与故障诊断手册。</p>
+      <p class="card-text">把剧本拆成适配 MiniMax H3 的逐镜分镜与可执行表演节拍，附实拍经验参考。</p>
       
       <p class="card-meta">MIT</p>
     </div>
   </a>
 </article>
 <article class="lib-card linked">
-  <p class="node-title">文字</p>
-  <a class="card-frame" href="/skills/director-consistency">
-    <div class="card-media"><img src="/assets/library/director-consistency-640.webp" alt="跨镜一致性" loading="lazy" decoding="async" width="640" height="360" /></div>
+  <p class="node-title">文字 · 图片 · 视频</p>
+  <a class="card-frame" href="/skills/open-film-skills">
+    <div class="card-media"><img src="/assets/library/open-film-skills-640.webp" alt="Open Film 22 项影视技能" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>跨镜一致性</h3>
+      <h3>Open Film 22 项影视技能</h3>
       
-      <p class="card-text">治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——六维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜的角色/场景/道具落成参考卡，镜头用 anchorIds 引用、系统连参考边；风格没有卡，同一句原话写进每一镜；段间用首尾帧承接。</p>
+      <p class="card-text">22 项影视制作方法合集：分镜、类型视觉语言、人像美学、短剧节奏与白模预演。</p>
       
-      <p class="card-meta">AGPL-3.0-only</p>
+      <p class="card-meta">Apache-2.0</p>
     </div>
   </a>
 </article></div>
@@ -1061,7 +1084,7 @@ body.mp-lock { overflow: hidden; }
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub 源码</a>
     <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">AGPL-3.0 开源</a>
     <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
-    <a href="/en/skills/director-cinematography" data-locale-choice="en">English</a>
+    <a href="/en/skills/director-cinematography" data-locale-choice="en">English</a> <a href="/ja/skills/director-cinematography" data-locale-choice="ja">日本語</a>
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">

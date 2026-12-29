@@ -556,6 +556,15 @@ body.mp-lock { overflow: hidden; }
   .mp-band-inner { padding-inline: 20px; }
   .mp-sources { padding-inline: 20px; }
 }
+
+.group-anchors a.is-active { border-color: var(--ink); background: var(--ink); color: var(--ground); font-weight: 600; }
+.group-anchors a.is-active span { color: var(--ground); }
+.skill-stage-bar { position: sticky; top: var(--header-stuck); z-index: 12; background: rgba(11, 11, 12, 0.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding-block: 12px; }
+.skill-stage-bar .group-anchors { margin-top: 0; }
+.stage-count { font-family: var(--font-mono, var(--font-ui)); font-size: 15px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.stage-intro { margin: 8px 0 0; font-size: 15px; color: var(--ink-3); line-height: 1.6; max-width: 48em; }
+.prompt-explain { margin: 0 0 10px; font-size: 15px; color: var(--ink-2); line-height: 1.65; }
+.skill-lang-links { margin-top: 14px; font-size: 15px; }
 </style>
 </head>
 <body class="page-prompts">
@@ -595,7 +604,7 @@ body.mp-lock { overflow: hidden; }
   <div class="effect-media"><img src="/assets/library/effect-fill-outpaint-640.webp" alt="自然扩图" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>自然扩图 <span class="alt-name" lang="en">Natural outpainting</span></h3>
-    <p class="effect-summary">自然扩图：使用连接的参考，保留主体一致性。</p>
+    <p class="effect-summary">不改动原有主体，自然向外延展画幅并无缝补全周边环境与光线。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-fill-outpaint">为参考中的<mark class="slot">{主体}</mark>补齐画面外部空白。保持原构图内的身份、比例和光线；让新区域自然衔接纹理、颗粒、焦点和透视，不加入额外主体或文字。</pre><button class="copy-button" type="button" data-copy="prompt-effect-fill-outpaint"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
     <a class="effect-open" data-download-nomi href="#download-options">下载 Nomi →</a>
   </div>
@@ -604,7 +613,7 @@ body.mp-lock { overflow: hidden; }
   <div class="effect-media"><img src="/assets/library/effect-restore-drawing-640.webp" alt="旧图重绘" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>旧图重绘 <span class="alt-name" lang="en">Restore drawing</span></h3>
-    <p class="effect-summary">旧图重绘：使用连接的参考，保留主体一致性。</p>
+    <p class="effect-summary">保留原图构图与主体身份，修复模糊、破损或老旧画质并重绘干净细节。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-restore-drawing">增强参考旧图的可读性，保留<mark class="slot">{主体}</mark>的轮廓、构图与原有风格，重新绘制受损细节。不要加入原图不存在的物体。结果属于生成式重绘，并非无损恢复。</pre><button class="copy-button" type="button" data-copy="prompt-effect-restore-drawing"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
     <a class="effect-open" data-download-nomi href="#download-options">下载 Nomi →</a>
   </div>
@@ -620,10 +629,10 @@ body.mp-lock { overflow: hidden; }
     <div><dt>出处</dt><dd><a href="https://github.com/PicoTrex/Awesome-Nano-Banana-images/blob/2558bf0bb825be150c5d1aeab918cd90004882d3/README.md" target="_blank" rel="noreferrer">PicoTrex/Awesome-Nano-Banana-images</a> · <code>2558bf0</code></dd></div>
     <div><dt>原作者</dt><dd><a href="https://x.com/bwabbage/status/1962903212937130450" target="_blank" rel="noreferrer">@bwabbage</a> · <a href="https://x.com/op7418/status/1960540798573011209" target="_blank" rel="noreferrer">@op7418</a></dd></div>
     <div><dt>许可证</dt><dd>Apache-2.0</dd></div>
-    <div><dt>Nomi 做的改动</dt><dd>Nomi-authored adaptation of the cited reference-editing pattern, with subject, composition and continuity constraints; the exact adapted formula has not been tested in Nomi. Upstream media demonstrates the original case only.</dd></div>
+    <div><dt>Nomi 做的改动</dt><dd>基于原开源仓库整理为 Nomi 标准 SKILL.md 技能包，补充目录元数据并保留原仓库出处与许可证全文。</dd></div>
   </dl>
   
-  <details class="license-text"><summary>许可证全文</summary><pre>Apache License
+  <details class="license-text"><summary>许可证全文</summary><pre><code>Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/
 
@@ -823,7 +832,7 @@ body.mp-lock { overflow: hidden; }
    distributed under the License is distributed on an "AS IS" BASIS,
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
-   limitations under the License.</pre></details>
+   limitations under the License.</code></pre></details>
 </aside>
   </div></div>
 </section>
@@ -831,6 +840,19 @@ body.mp-lock { overflow: hidden; }
   <div class="wrap">
     <div class="section-head"><h2>其他效果</h2></div>
     <div class="card-grid compact"><article class="lib-card linked">
+  <p class="node-title"></p>
+  <a class="card-frame" href="/prompts/advertising">
+    
+    <div class="card-body">
+      <h3>广告</h3>
+      
+      
+      
+      <p class="card-meta">52 条</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
   <p class="node-title"></p>
   <a class="card-frame" href="/prompts/camera">
     
@@ -905,19 +927,6 @@ body.mp-lock { overflow: hidden; }
       
       
       <p class="card-meta">1 条</p>
-    </div>
-  </a>
-</article>
-<article class="lib-card linked">
-  <p class="node-title"></p>
-  <a class="card-frame" href="/prompts/advertising">
-    
-    <div class="card-body">
-      <h3>广告</h3>
-      
-      
-      
-      <p class="card-meta">52 条</p>
     </div>
   </a>
 </article></div>

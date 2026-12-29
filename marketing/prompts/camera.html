@@ -556,6 +556,15 @@ body.mp-lock { overflow: hidden; }
   .mp-band-inner { padding-inline: 20px; }
   .mp-sources { padding-inline: 20px; }
 }
+
+.group-anchors a.is-active { border-color: var(--ink); background: var(--ink); color: var(--ground); font-weight: 600; }
+.group-anchors a.is-active span { color: var(--ground); }
+.skill-stage-bar { position: sticky; top: var(--header-stuck); z-index: 12; background: rgba(11, 11, 12, 0.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding-block: 12px; }
+.skill-stage-bar .group-anchors { margin-top: 0; }
+.stage-count { font-family: var(--font-mono, var(--font-ui)); font-size: 15px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.stage-intro { margin: 8px 0 0; font-size: 15px; color: var(--ink-3); line-height: 1.6; max-width: 48em; }
+.prompt-explain { margin: 0 0 10px; font-size: 15px; color: var(--ink-2); line-height: 1.65; }
+.skill-lang-links { margin-top: 14px; font-size: 15px; }
 </style>
 </head>
 <body class="page-prompts">
@@ -595,7 +604,7 @@ body.mp-lock { overflow: hidden; }
   <div class="effect-media"><img src="/assets/library/effect-camera-01-640.webp" alt="空镜转场" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>空镜转场 <span class="alt-name" lang="en">Empty-frame bridge</span></h3>
-    
+    <p class="effect-summary">用无人空镜缓慢平移并停顿，借同色调自然过渡到下一场戏。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-01">Slow drift across an empty <mark class="slot">{场景}</mark>, no subject in frame; hold, then the next shot opens on a matching color/tone
 
 Keep the frame empty and preserve the scene identity, color/tone, and continuity; do not add a person or subject. Change only the drift, hold, and matching transition described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-01"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
@@ -606,7 +615,7 @@ Keep the frame empty and preserve the scene identity, color/tone, and continuity
   <div class="effect-media"><img src="/assets/library/effect-camera-02-640.webp" alt="过肩对话" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>过肩对话 <span class="alt-name" lang="en">OTS dialogue</span></h3>
-    
+    <p class="effect-summary">越过前景人物肩膀拍对方反应，保持站位与光影一致的经典对话镜。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-02">Long-lens over-the-shoulder, foreground shoulder soft, focus on the far face, shallow depth of field
 
 Keep every person’s identity, appearance, clothing, setting, lighting, color, and continuity unchanged. Change only the over-the-shoulder framing, lens, and focus described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-02"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
@@ -617,7 +626,7 @@ Keep every person’s identity, appearance, clothing, setting, lighting, color, 
   <div class="effect-media"><img src="/assets/library/effect-camera-03-640.webp" alt="特写情绪" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>特写情绪 <span class="alt-name" lang="en">Emotion close-up</span></h3>
-    
+    <p class="effect-summary">紧贴面部捕捉眼神与微表情波动，用浅景深放大人物情绪。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-03">Extreme close-up on <mark class="slot">{hands/eyes}</mark>, micro-movement only, a tremor / a tightening grip
 
 Keep the referenced hands or eyes, their identity and appearance, the setting, lighting, color, and continuity unchanged. Change only the extreme close-up and the tiny tremor or grip movement described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-03"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
@@ -628,7 +637,7 @@ Keep the referenced hands or eyes, their identity and appearance, the setting, l
   <div class="effect-media"><img src="/assets/library/effect-camera-04-640.webp" alt="推轨跟拍" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>推轨跟拍 <span class="alt-name" lang="en">Dolly follow</span></h3>
-    
+    <p class="effect-summary">架滑轨匀速贴身跟拍行进中的主体，背景自然退后并保持人像稳定。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-04">Smooth dolly tracking behind the walking <mark class="slot">{主体}</mark>, steady, matching pace
 
 Keep the walking subject’s identity, appearance, clothing, setting, lighting, color, and continuity unchanged. Change only the tracking path and matching pace described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-04"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
@@ -639,7 +648,7 @@ Keep the walking subject’s identity, appearance, clothing, setting, lighting, 
   <div class="effect-media"><img src="/assets/library/effect-camera-05-640.webp" alt="仰拍起势" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>仰拍起势 <span class="alt-name" lang="en">Low-angle hero</span></h3>
-    
+    <p class="effect-summary">低机位仰视拍出人物高大与压迫感，适合英雄出场或气势拉满的瞬间。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-05">Low angle looking up at the standing <mark class="slot">{主体}</mark> against the sky, slow tilt up
 
 Keep the standing subject’s identity, appearance, clothing, sky setting, lighting, color, and continuity unchanged. Change only the low-angle view and slow tilt described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-05"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
@@ -650,7 +659,7 @@ Keep the standing subject’s identity, appearance, clothing, sky setting, light
   <div class="effect-media"><img src="/assets/library/effect-camera-06-640.webp" alt="俯拍众生" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>俯拍众生 <span class="alt-name" lang="en">High-angle crowd</span></h3>
-    
+    <p class="effect-summary">高机位俯瞰整片人群或环境，一镜交代空间格局与渺小感。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-06">High overhead looking straight down, <mark class="slot">{主体}</mark> small within a larger pattern
 
 Keep the subject’s identity, appearance, clothing, the larger pattern, lighting, color, and continuity unchanged. Change only the overhead viewpoint and scale described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-06"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
@@ -661,7 +670,7 @@ Keep the subject’s identity, appearance, clothing, the larger pattern, lightin
   <div class="effect-media"><img src="/assets/library/effect-camera-07-640.webp" alt="摇镜扫景" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>摇镜扫景 <span class="alt-name" lang="en">Pan-scan vista</span></h3>
-    
+    <p class="effect-summary">固定轴心水平慢摇扫过广阔场景，从左到右展开环境信息。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-07">Slow horizontal pan across a wide <mark class="slot">{场景}</mark>, revealing its full scale
 
 Keep the scene identity, spatial layout, lighting, color, and continuity unchanged. Change only the horizontal pan and the portion of the scene revealed described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-07"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
@@ -672,7 +681,7 @@ Keep the scene identity, spatial layout, lighting, color, and continuity unchang
   <div class="effect-media"><img src="/assets/library/effect-camera-08-640.webp" alt="移轴虚化" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>移轴虚化 <span class="alt-name" lang="en">Tilt-shift miniature</span></h3>
-    
+    <p class="effect-summary">上下压虚、只留中间窄带清晰，把大场景拍成精致微缩模型感。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-08">Tilt-shift, a shallow band of focus across a wide scene, top and bottom blurred
 
 Keep every subject’s identity, appearance, clothing, setting, composition, lighting, color, and continuity unchanged. Change only the tilt-shift focus band and blur described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-08"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
@@ -683,7 +692,7 @@ Keep every subject’s identity, appearance, clothing, setting, composition, lig
   <div class="effect-media"><img src="/assets/library/effect-camera-09-640.webp" alt="逆光剪影" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>逆光剪影 <span class="alt-name" lang="en">Backlit silhouette</span></h3>
-    
+    <p class="effect-summary">强背光只勾勒边缘轮廓，把人物与物体压成高反差剪影。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-09">Hard backlight, <mark class="slot">{主体}</mark> rendered as a near-black silhouette, bright rim only
 
 Keep the subject’s identity, clothing, pose, setting, composition, and color palette unchanged. Deliberately change the lighting into the hard backlight and near-black silhouette described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-09"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
@@ -694,7 +703,7 @@ Keep the subject’s identity, clothing, pose, setting, composition, and color p
   <div class="effect-media"><img src="/assets/library/effect-camera-10-640.webp" alt="手持跟拍" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>手持跟拍 <span class="alt-name" lang="en">Handheld chase</span></h3>
-    
+    <p class="effect-summary">带自然呼吸晃动的手持紧跟镜头，拉出追逐或纪实临场紧张感。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-10">Tight handheld POV behind the running <mark class="slot">{主体}</mark>, frame jolting, lagging half a step
 
 Keep the running subject’s identity, appearance, clothing, setting, lighting, color, and continuity unchanged. Change only the handheld POV, jolts, and half-step lag described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-10"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
@@ -705,7 +714,7 @@ Keep the running subject’s identity, appearance, clothing, setting, lighting, 
   <div class="effect-media"><img src="/assets/library/effect-camera-11-640.webp" alt="慢动作升格" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>慢动作升格 <span class="alt-name" lang="en">Slow-mo overcrank</span></h3>
-    
+    <p class="effect-summary">高帧率慢动作拉长关键动作瞬间，放大水花、衣摆与表情细节。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-11">Extreme slow motion on the instant of <mark class="slot">{impact/shatter}</mark>, debris suspended mid-air
 
 Keep the subjects, impact or shatter event, setting, lighting, color, and continuity unchanged. Change only the playback speed and suspended-debris timing described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-11"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
@@ -716,7 +725,7 @@ Keep the subjects, impact or shatter event, setting, lighting, color, and contin
   <div class="effect-media"><img src="/assets/library/effect-camera-12-640.webp" alt="快动作降格" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>快动作降格 <span class="alt-name" lang="en">Time-lapse undercrank</span></h3>
-    
+    <p class="effect-summary">降格延时加速时间流逝，适合云层奔涌、人流穿梭与光影变迁。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-12">Fast time-lapse, clouds and shadows racing, light shifting over a near-static frame
 
 Keep the scene identity, composition, subject placement, color palette, and continuity unchanged. Allow the clouds, shadows, and light to shift only as the time-lapse described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-12"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
@@ -727,7 +736,7 @@ Keep the scene identity, composition, subject placement, color palette, and cont
   <div class="effect-media"><img src="/assets/library/effect-camera-13-640.webp" alt="焦点转换" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>焦点转换 <span class="alt-name" lang="en">Rack focus reveal</span></h3>
-    
+    <p class="effect-summary">画面不切镜，焦点从前景平滑移到后景（或反向），引导观众转移视线。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-13">Rack focus from the foreground <mark class="slot">{object}</mark> to the figure behind it
 
 Keep the foreground object and background figure, their identity and appearance, setting, lighting, color, and continuity unchanged. Change only which depth plane is in focus as described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-13"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
@@ -738,7 +747,7 @@ Keep the foreground object and background figure, their identity and appearance,
   <div class="effect-media"><img src="/assets/library/effect-camera-21-640.webp" alt="长镜头一镜到底" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>长镜头一镜到底 <span class="alt-name" lang="en">Oner / long take</span></h3>
-    
+    <p class="effect-summary">不切镜一镜到底连续跟随行动，保留真实时间流逝与空间连贯感。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-21">One continuous take, no cut, camera follows <mark class="slot">{主体}</mark> through the space
 
 Keep every subject’s identity, appearance, clothing, setting, lighting, color, and continuity unchanged. Change only the continuous camera path; do not add a cut.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-21"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
@@ -749,7 +758,7 @@ Keep every subject’s identity, appearance, clothing, setting, lighting, color,
   <div class="effect-media"><img src="/assets/library/effect-camera-22-640.webp" alt="蒙太奇剪辑" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>蒙太奇剪辑 <span class="alt-name" lang="en">Montage intercut</span></h3>
-    
+    <p class="effect-summary">用短促快切串联多个相关动作片段，几秒内浓缩时间跨度或情绪升级。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-22">Rapid 0.5s intercut of charged details — sparks, eyes, blade, a held breath
 
 Keep the identities, props, setting, lighting, color, and continuity consistent across the details. Change only the 0.5s intercut rhythm and the charged detail order described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-22"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
@@ -760,7 +769,7 @@ Keep the identities, props, setting, lighting, color, and continuity consistent 
   <div class="effect-media"><img src="/assets/library/effect-camera-23-640.webp" alt="叠化转场" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>叠化转场 <span class="alt-name" lang="en">Dissolve</span></h3>
-    
+    <p class="effect-summary">前一镜淡出、后一镜同步淡入叠加过渡，柔化时间流逝或记忆切换。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-23">Slow cross-dissolve, two faces/scenes overlapping before one resolves
 
 Keep each shot’s subjects and internal composition consistent, and preserve the identity and clothing of any recurring person. Allow the setting or time to change between shots as described by the dissolve; change only the dissolve transition.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-23"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
@@ -771,7 +780,7 @@ Keep each shot’s subjects and internal composition consistent, and preserve th
   <div class="effect-media"><img src="/assets/library/effect-camera-24-640.webp" alt="闪白转场" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>闪白转场 <span class="alt-name" lang="en">Flash-white</span></h3>
-    
+    <p class="effect-summary">画面瞬间爆白后切入下一镜，适合闪回、灵感闪现或强光冲击转场。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-24">Hard flash to white, then resolve on a new time/place
 
 Keep any recurring subject’s identity, appearance, and clothing consistent across the transition. Allow the setting, time, and lighting to change in the new shot as described; change only the flash-to-white transition.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-24"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
@@ -782,7 +791,7 @@ Keep any recurring subject’s identity, appearance, and clothing consistent acr
   <div class="effect-media"><img src="/assets/library/effect-camera-25-640.webp" alt="黑场转场" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>黑场转场 <span class="alt-name" lang="en">Cut-to-black</span></h3>
-    
+    <p class="effect-summary">画面切入短暂黑场停顿再起下一镜，给段落画上干净休止符。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-25">Hard cut to black, hold one beat, resolve on the next scene
 
 Keep any recurring subject’s identity, appearance, and clothing consistent across the transition. Allow the setting, time, and lighting to change in the next scene as described; change only the cut-to-black transition.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-25"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
@@ -793,7 +802,7 @@ Keep any recurring subject’s identity, appearance, and clothing consistent acr
   <div class="effect-media"><img src="/assets/library/effect-camera-26-640.webp" alt="匹配转场" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>匹配转场 <span class="alt-name" lang="en">Match cut</span></h3>
-    
+    <p class="effect-summary">用相似形状、颜色或动作轨迹把两场戏无缝接在一起的匹配转场。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-26">Match cut on a shape/color/motion — a tossed <mark class="slot">{object}</mark> becomes another object/place
 
 Keep the shape, color, and motion bridge legible, and preserve any recurring subject’s identity and clothing. Allow the object or place to change as described; change only the match-cut transition.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-26"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
@@ -804,7 +813,7 @@ Keep the shape, color, and motion bridge legible, and preserve any recurring sub
   <div class="effect-media"><img src="/assets/library/effect-camera-27-640.webp" alt="声音转场" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>声音转场 <span class="alt-name" lang="en">Sound bridge</span></h3>
-    
+    <p class="effect-summary">让下一场的声音提前几拍进场铺垫，带动画面顺滑切换到新场景。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-27">Carry the next scene's sound in before the picture cuts
 
 Keep the picture’s subjects, composition, lighting, color, and continuity consistent within each shot, and preserve any recurring subject’s identity and clothing. Allow the next scene’s setting, time, and sound to change as described; change only the sound bridge.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-27"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
@@ -815,7 +824,7 @@ Keep the picture’s subjects, composition, lighting, color, and continuity cons
   <div class="effect-media"><img src="/assets/library/effect-camera-28-640.webp" alt="主观视角" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>主观视角 <span class="alt-name" lang="en">Subjective POV</span></h3>
-    
+    <p class="effect-summary">模拟角色双眼的第一人称主观视角，让观众亲历走路、开门或互动。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-28">First-person POV, the camera is <mark class="slot">{主体}</mark>'s eyes, frame sways with gait and breath
 
 Keep the first-person subject’s identity, viewpoint, setting, lighting, color, and continuity unchanged. Change only the eye-level sway with gait and breath described here; do not add an external observer.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-28"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
@@ -826,7 +835,7 @@ Keep the first-person subject’s identity, viewpoint, setting, lighting, color,
   <div class="effect-media"><img src="/assets/library/effect-camera-29-640.webp" alt="客观视角" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>客观视角 <span class="alt-name" lang="en">Objective POV</span></h3>
-    
+    <p class="effect-summary">保持旁观者距离的中立客观视角，冷静记录人物关系与现场全貌。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-29">Detached locked-off observer, no involvement, <mark class="slot">{主体}</mark> framed coldly
 
 Keep the framed subject’s identity, appearance, clothing, setting, lighting, color, and continuity unchanged. Change only the locked-off observer framing described here; do not add camera involvement.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-29"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
@@ -837,7 +846,7 @@ Keep the framed subject’s identity, appearance, clothing, setting, lighting, c
   <div class="effect-media"><img src="/assets/library/effect-camera-30-640.webp" alt="上帝视角" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>上帝视角 <span class="alt-name" lang="en">God's-eye top-down</span></h3>
-    
+    <p class="effect-summary">垂直 90 度正俯拍的上帝视角，清晰展示地面走位、格局与几何对称。</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-30">Top-down overhead on a pattern/maze, <mark class="slot">{主体}</mark> tiny within it
 
 Keep the pattern or maze geometry, the subject’s identity and placement, lighting, color, and continuity unchanged. Change only the top-down overhead viewpoint and scale described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-30"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
@@ -855,10 +864,10 @@ Keep the pattern or maze geometry, the subject’s identity and placement, light
     <div><dt>出处</dt><dd><a href="https://github.com/jnMetaCode/ai-shortfilm-prompts/blob/f21500e5946973949c6bbf02e67e0c21b2e63a35/templates/camera-move-library.md" target="_blank" rel="noreferrer">jnMetaCode</a> · <code>f21500e</code></dd></div>
     
     <div><dt>许可证</dt><dd>MIT</dd></div>
-    <div><dt>Nomi 做的改动</dt><dd>Nomi adds Chinese task labels, reference slots and review criteria; fixed subjects are parameterized where noted.</dd></div>
+    <div><dt>Nomi 做的改动</dt><dd>基于原开源仓库整理为 Nomi 标准 SKILL.md 技能包，补充目录元数据并保留原仓库出处与许可证全文。</dd></div>
   </dl>
   
-  <details class="license-text"><summary>许可证全文</summary><pre>MIT License
+  <details class="license-text"><summary>许可证全文</summary><pre><code>MIT License
 
 Copyright (c) 2026 jnMetaCode
 
@@ -878,7 +887,7 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
 AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.</pre></details>
+SOFTWARE.</code></pre></details>
 </aside>
   </div></div>
 </section>
@@ -886,6 +895,19 @@ SOFTWARE.</pre></details>
   <div class="wrap">
     <div class="section-head"><h2>其他效果</h2></div>
     <div class="card-grid compact"><article class="lib-card linked">
+  <p class="node-title"></p>
+  <a class="card-frame" href="/prompts/advertising">
+    
+    <div class="card-body">
+      <h3>广告</h3>
+      
+      
+      
+      <p class="card-meta">52 条</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
   <p class="node-title"></p>
   <a class="card-frame" href="/prompts/composition">
     
@@ -960,19 +982,6 @@ SOFTWARE.</pre></details>
       
       
       <p class="card-meta">1 条</p>
-    </div>
-  </a>
-</article>
-<article class="lib-card linked">
-  <p class="node-title"></p>
-  <a class="card-frame" href="/prompts/advertising">
-    
-    <div class="card-body">
-      <h3>广告</h3>
-      
-      
-      
-      <p class="card-meta">52 条</p>
     </div>
   </a>
 </article></div>

@@ -256,7 +256,7 @@ const japanese = {
       id: 'storyboard-table', kicker: '絵コンテ', title: 'カットごとにプロンプト、モデル、尺を編集',
       body: '1行に1カット。冒頭のフレームや構図、縦横比を見比べながら、シーン全体の流れを組み立てます。',
       points: ['表の中で指示や設定を直接修正', '文章、開始フレーム、参照素材から生成方法を選択', '複数行を選んで一括生成したり、エージェントに指示したりできる'],
-      link: { label: '演出スキル集（英語）', path: libraryPaths.skills },
+      link: { label: '演出スキル集', path: libraryPaths.skills },
     },
     {
       id: 'storyboard-anchors', kicker: '人物と背景の設定', title: 'カットが変わっても衣装や小道具をそろえる',
@@ -286,7 +286,7 @@ const japanese = {
       id: 'agent-ask-cards', kicker: 'エージェントとの対話', title: 'まとめて生成する前に方針を確認',
       body: 'エージェントが脚本や絵コンテ、選択中のノードを読み取り、判断が必要なところで右側のパネルに質問を表示します。',
       points: ['既存のカットを生かして続きを作成', '推論モデルや制作スキルを自分で選択', '接続が切れた場合も完了済みの結果を再取得'],
-      link: { label: 'スキル一覧（英語）', path: libraryPaths.skills },
+      link: { label: 'スキル一覧', path: libraryPaths.skills },
     },
     {
       id: 'agent-permission', kicker: '実行権限', title: '生成の前に確認するかを選べる',
