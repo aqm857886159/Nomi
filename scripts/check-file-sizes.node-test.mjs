@@ -33,8 +33,8 @@ function createRepo(t, { baseFiles = {}, originRef = true } = {}) {
     fs.rmSync(root, { recursive: true, force: true })
   })
   fs.mkdirSync(path.join(root, 'scripts/lib'), { recursive: true })
-  fs.copyFileSync(path.join(repoRoot, 'scripts/check-file-sizes.mjs'), path.join(root, 'scripts/check-file-sizes.mjs'))
-  fs.copyFileSync(path.join(repoRoot, 'scripts/lib/gitPaths.mjs'), path.join(root, 'scripts/lib/gitPaths.mjs'))
+  const scripts = ['scripts/check-file-sizes.mjs', 'scripts/lib/fileSizeInputs.mjs', 'scripts/lib/gitPaths.mjs']
+  for (const file of scripts) fs.copyFileSync(path.join(repoRoot, file), path.join(root, file))
   fs.symlinkSync(path.join(repoRoot, 'node_modules'), nodeModulesLink, 'junction')
   fs.mkdirSync(path.join(root, 'src'), { recursive: true })
   fs.mkdirSync(path.join(root, 'electron'), { recursive: true })
@@ -50,7 +50,7 @@ function createRepo(t, { baseFiles = {}, originRef = true } = {}) {
   assert.equal(git('check-ignore', '--', 'node_modules').trim(), 'node_modules')
   git('add', '-A')
   assert.deepEqual(git('ls-files', '-z').split('\0').filter(Boolean).sort(), [
-    '.gitignore', 'scripts/check-file-sizes.mjs', 'scripts/lib/gitPaths.mjs', ...Object.keys(baseFiles),
+    '.gitignore', ...scripts, ...Object.keys(baseFiles),
   ].sort(), '临时仓库只收当前案例的材料')
   git('commit', '--quiet', '--no-verify', '-m', 'base')
   if (originRef) {

@@ -13,7 +13,7 @@
 //   · 只有作为钩子被调用（分发器设的 NOMI_GIT_HOOK_DISPATCH=pre-push 标记 + 收到 <remote名> <url>，缺一不可）才读 stdin 的 ref 行；手动跑（无参数）不读 stdin、按「推当前 HEAD」检查——
 //     子 agent 的 shell 里 stdin 是永不关闭的管道，读它会一直挂（2026-10-09 挂了 600–1700 秒）。
 //   · 取不到 origin/main = 全部门岗都跑（宁可多跑，不拿算不出来当通过）。
-//   · 请求还是草稿、或还没开请求：按 selectDraftGates 检查证据、测试等待、分层与控件。是不是草稿只从 GitHub 读（lib/pushRound.mjs 的 onlyDrafts），没有参数能指定。
+//   · 请求还是草稿、或还没开请求：由 selectDraftGates 按改动选门。是不是草稿只从 GitHub 读（lib/pushRound.mjs 的 onlyDrafts），没有参数能指定。
 //   · 超过 60 秒的门岗不放进推送前（见 SLOW_GATES），它们仍在 CI 的 Contracts 里；清单和理由写在下面。
 //
 // 用法（钩子自动调；手动重跑同一套）：
@@ -29,12 +29,13 @@ import { reclaimNote, terminateAndReclaim } from './_test-temp.mjs'
 import { recordBlockEvent } from './lib/blockEvents.mjs'
 import { datedDebtWarnings } from './lib/datedDebts.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
+import { INCREMENTAL_DIR, TEST_TYPES_JOB as draftTypes } from './lib/typecheckProjects.mjs'
 import { isWaitTestPath } from './lib/testWaitInputs.mjs'
 import { parsePushRefs, pushDecision } from './lib/pushRound.mjs'
 import { resolvePullRequestBody } from './lib/prBody.mjs'
 import { processTreeSpawnOptions, startTreeGuard } from './lib/processTree.mjs'
 import { TEST_FILE } from './lib/scanGuardDetect.mjs'
-import { GATE_INPUTS, implementationFiles, touchesGateInputs } from './pre-push-gate-inputs.mjs'
+import { GATE_INPUTS, implementationFiles, touchesDraftTestTypes, touchesGateInputs } from './pre-push-gate-inputs.mjs'
 import { CI_ONLY, PARTIAL_LOCAL } from './pre-push-gate-table.mjs'
 import { RELATED_TESTS_GATE, SOURCE_FILE, relatedTests, runRelatedTests } from './pre-push-related-tests.mjs'
 import { failedGuardSummary, SCAN_GUARDS, SCAN_GUARDS_GATE, SCAN_MODULES, moduleScanGuards, touchesScanGuard } from './pre-push-scan-guards.mjs'
@@ -49,7 +50,8 @@ export const CONCURRENCY = Math.min(6, Math.max(3, os.availableParallelism() - 2
 /** 多进程检查与全库依赖图共用重门岗并发上限，避免挤占相关单测的预算。 */
 export const MAX_HEAVY_CONCURRENCY = 2
 /** 按优先顺序排：test:related 排首位最先起，避免在 5 份 tsc + 批量 vitest 夹击下超时。 */
-export const HEAVY_GATES = Object.freeze([RELATED_TESTS_GATE.name, 'test:node-scan-guards', SCAN_GUARDS_GATE, 'typecheck', 'check:boundaries'])
+// 草稿只查测试工程，沿用 typecheck 同一入口和增量缓存。
+export const HEAVY_GATES = Object.freeze([RELATED_TESTS_GATE.name, 'test:node-scan-guards', SCAN_GUARDS_GATE, 'typecheck', draftTypes.name, 'check:boundaries'])
 /** 失败时回放每个门岗输出的最后几行——够定位，不灌屏。 */
 export const FAILURE_TAIL_LINES = 25
 
@@ -62,10 +64,10 @@ const CODE_FILE = /^(?:src|electron|evals|scripts|tests)\/.*\.(?:[cm]?[jt]sx?)$/
  *   test-waits / ipc-sender-binding 只看代码，且各自只看一片地 → 该片地没动就不跑。
  */
 export const PRE_PUSH_GATES = Object.freeze([
-  { name: 'check:filesize', when: null },
+  { name: 'check:filesize', when: null, draftWhen: (files) => touchesGateInputs('check:filesize', files) },
   { name: 'check:board-parity', when: null },
   { name: 'check:no-evidence-binaries', when: null },
-  { name: 'check:self-written', when: null },
+  { name: 'check:self-written', when: null, draftWhen: (files) => touchesGateInputs('check:self-written', files) },
   { name: 'check:test-waits', when: (files) => files.some((file) => CODE_FILE.test(file)) },
   { name: 'check:ipc-sender-binding', when: (files) => files.some((file) => file.startsWith('electron/')) },
   // 2026-10-09 加：10-09 上午 #1133 / #1135 / #1128 / #1137 推送前全绿、CI Contracts 各红好几处，全是下面这几道（本机 Windows 实测 7–13 秒）
@@ -97,7 +99,7 @@ export const PRE_PUSH_GATES = Object.freeze([
   { name: 'check:push-bypass', when: null },
   { name: 'check:full-walk-catalog', when: null },
   { name: 'check:real-media-fixture', when: null },
-  { name: 'check:framework-boundary', when: null },
+  { name: 'check:framework-boundary', when: null, draftWhen: (files) => touchesGateInputs('check:framework-boundary', files) },
   { name: 'check:tikhub-search', when: null },
   { name: 'check:nul-bytes', when: null },
   { name: 'check:git-path-quoting', when: null },
@@ -117,12 +119,17 @@ export function useChangedWaits(files) {
     && !touchesImplementation('check:test-waits', files)
 }
 
-export function selectDraftGates(files) {
+export function selectDraftGates(changed) {
+  const files = changed === null ? null : changed.map(file => file.replaceAll('\\', '/'))
   const selected = [...DRAFT_GATES]
   if (files === null || files.some(isWaitTestPath) || !useChangedWaits(files)) selected.push('check:test-waits')
-  for (const name of ['check:boundaries', 'check:controls']) {
+  for (const { name, draftWhen } of PRE_PUSH_GATES) {
+    if (draftWhen && (files === null || draftWhen(files))) selected.push(name)
+  }
+  for (const name of ['check:boundaries', 'check:controls', 'check:test-copy-literals']) {
     if (files === null || touchesGateInputs(name, files)) selected.push(name)
   }
+  if (files === null || touchesDraftTestTypes(files)) selected.push(draftTypes.name)
   return selected
 }
 
@@ -561,7 +568,7 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
 
   if (files === null) console.error('[pre-push] 算不出 origin/main...HEAD 的改动（本地没有 origin/main？）——全部门岗都跑')
   const selected = new Set(decision.draft ? selectDraftGates(files) : [...selectGates(files), ...BODY_GATES])
-  if (decision.draft) console.error('[pre-push] 请求还是草稿（或还没开），本机按文件查公开证据、测试等待、分层与控件；转正式时云端全跑。想现在就全查：node scripts/pre-push-contracts.mjs')
+  if (decision.draft) console.error('[pre-push] 请求还是草稿（或还没开），本机按文件挑检查，实际清单见下一行；转正式时云端全跑。想现在就全查：node scripts/pre-push-contracts.mjs')
   const changed = files ?? []
   console.error(`[pre-push] 改动 ${files === null ? '（未知）' : `${files.length} 个文件`}，跑：${[...selected].join('、')}`)
 
@@ -599,6 +606,12 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
       return { ...result, output: [result.output, failedGuardSummary(result.output, argv.slice(2))].join('\n') }
     }
     entries.push({ name: scan.name, run })
+  }
+  if (decision.draft && selected.has(draftTypes.name)) {
+    const { name, script } = draftTypes
+    entries.push({ name, run: async () => ({
+      name, ...(await runNode([script], { NOMI_TSC_BUILDINFO_DIR: INCREMENTAL_DIR }, { name })),
+    }) })
   }
   if (selected.has(RELATED_TESTS_GATE.name)) {
     entries.push({ name: RELATED_TESTS_GATE.name, run: () => runRelatedGate(files, selected) })

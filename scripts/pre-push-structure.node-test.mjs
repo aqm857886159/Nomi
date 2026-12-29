@@ -63,6 +63,9 @@ const DIRECT_KILL_EXCEPTIONS = Object.freeze({
 
 /** 每道门岗的扫描器「实际会读」的样例路径：新增 / 改动任何一个，选择器都必须选中它。改扫描范围不改 GATE_INPUTS，这条就红。 */
 const SCANNER_READS = {
+  'check:filesize': ['electron/catalog/catalogStore.ts', 'scripts/x.mjs', 'scripts/lib/fileSizeInputs.mjs'],
+  'check:self-written': ['electron/agentLane/laneLegacyFiles.ts', 'docs/engineering/self-written.json', 'scripts/self-written-lib.mjs'],
+  'check:framework-boundary': ['electron/agentLane/laneSession.mts', 'docs/engineering/framework-boundaries.json', 'scripts/framework-boundary-baseline.json'],
   'check:boundaries': [
     'src/ui/A.tsx', 'src/devlab/Lab.tsx', 'electron/main.ts', 'electron/agentLane/loader.cts', 'electron/bridge.mts',
     'workers/nomi-asset-relay/src/index.mjs', '.dependency-cruiser.mjs', 'scripts/check-boundaries.mjs',
@@ -282,10 +285,12 @@ test('草稿也在本机拦等待与越层引用，纯文档不排全库扫描',
   const unit = 'src/workbench/generationCanvas/runner/autoSaveGenerated.test.ts'
   const feature = 'src/workbench/ai/v4/useComposerAttachments.ts'
   const names = files => selectDraftGates(files).sort()
-  assert.deepEqual(names([unit]), [evidence, waits])
-  assert.deepEqual(names([feature]), [boundaries, evidence])
-  assert.deepEqual(names([unit, feature, 'docs/使用说明.md']), [boundaries, evidence, waits])
-  for (const paths of [[], ['docs/使用说明.md'], ['src/animation.css'], ['marketing/index.html']]) {
+  const production = ['check:filesize', 'check:framework-boundary', 'check:self-written']
+  const testChecks = ['check:test-copy-literals', 'check:test-types']
+  assert.deepEqual(names([unit]), [evidence, waits, ...testChecks].sort())
+  assert.deepEqual(names([feature]), [boundaries, evidence, ...production].sort())
+  assert.deepEqual(names([unit, feature, 'docs/使用说明.md']), [boundaries, evidence, waits, ...production, ...testChecks].sort())
+  for (const paths of [[], ['docs/使用说明.md'], ['src/animation.css'], ['marketing/index.html'], ['marketing/data/site-data.json']]) {
     assert.deepEqual(names(paths), [evidence])
   }
   for (const item of ['tests/ux/real.walk.mjs', 'electron\\demo.test.ts', 'evals/abc.spec.ts', 'tests/helpers/fixture.ts', 'scripts/sweep/worker.js']) {
@@ -298,6 +303,32 @@ test('草稿也在本机拦等待与越层引用，纯文档不排全库扫描',
   assert.equal(useChangedWaits([unit]), true)
   assert.ok(selectGates([unit]).includes(waits))
   assert.ok(names(null).includes(boundaries))
+})
+
+test('草稿按输入拦体积、框架、自写、测试抄文案和类型，脚本间接输入不能漏', () => {
+  const targets = [
+    ['electron/catalog/catalogStore.ts', 'check:filesize'],
+    ['electron/agentLane/laneSession.mts', 'check:framework-boundary'],
+    ['electron/agentLane/laneLegacyFiles.ts', 'check:self-written'],
+    ['electron/catalog/modelCatalogListing.test.ts', 'check:test-copy-literals'],
+    ['scripts/lib/releaseHighlightAudit.mjs', 'check:test-types'],
+    ['scripts/check-release-notes.ts', 'check:test-types'],
+    ['scripts/check-test-types.mjs', 'check:test-types'],
+    ['electron/capabilityCore/modelSchemaMetaValidator.generated.cjs', 'check:test-types'],
+    ['electron/tsconfig.pi.json', 'check:test-types'],
+    ['tsconfig.base.json', 'check:test-types'],
+    ['tests/agent-runtime/lane-legacy-files.test.mts', 'check:test-types'],
+  ]
+  for (const [file, name] of targets) {
+    for (const files of [null, [file], [file.replaceAll('/', '\\'), 'docs/moved.md']]) {
+      assert.ok(selectDraftGates(files).includes(name), file + ' → ' + name)
+    }
+  }
+  for (const file of ['tests/ux/a.walk.mjs', 'tests/ux/fixtures/agent-selection-composer.tsx',
+    'tests/agent-system/schema.mts', 'scripts/site/export-site-data.mts', 'tsconfig.fixtures.json', 'tsconfig.devlab.json']) {
+    assert.ok(!selectDraftGates([file]).includes('check:test-types'), file)
+  }
+  assert.ok(!selectDraftGates(['scripts/check-file-sizes.node-test.mjs']).includes('check:test-types'))
 })
 
 test('真实控件路径和改名在草稿与正式推送都检查，测试替身和无关改动不触发', () => {
@@ -1055,7 +1086,7 @@ test('批量守卫红了：失败输出只回放最后 25 行，所以红的守�
 
 test('必红：重门岗并发上限为 2，test:related 排在最前，轻门岗继续填满 CONCURRENCY 剩余槽位', async () => {
   assert.equal(MAX_HEAVY_CONCURRENCY, 2)
-  assert.deepEqual([...HEAVY_GATES].sort(), ['check:boundaries', 'test:node-scan-guards', 'test:related', 'test:scan-guards', 'typecheck'])
+  assert.deepEqual([...HEAVY_GATES].sort(), ['check:boundaries', 'check:test-types', 'test:node-scan-guards', 'test:related', 'test:scan-guards', 'typecheck'])
   assert.equal(HEAVY_GATES[0], RELATED_TESTS_GATE.name, 'test:related 必须排在重门岗队列首位')
 
   const gates = {}

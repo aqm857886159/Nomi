@@ -12,7 +12,7 @@ import { spawn } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { TYPECHECK_PROJECTS } from './lib/typecheckProjects.mjs'
+import { INCREMENTAL_DIR, TEST_TYPES_JOB, TYPECHECK_PROJECTS } from './lib/typecheckProjects.mjs'
 import { tscCommand } from './lib/tsc-run.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -23,13 +23,13 @@ export const TYPECHECK_JOBS = Object.freeze([
   Object.freeze({ name: 'tsc electron', kind: 'tsc', args: ['-p', TYPECHECK_PROJECTS.electron], projects: Object.freeze([TYPECHECK_PROJECTS.electron]) }),
   Object.freeze({ name: 'tsc electron-pi', kind: 'tsc', args: ['-p', TYPECHECK_PROJECTS.electronPi, '--noEmit'], projects: Object.freeze([TYPECHECK_PROJECTS.electronPi]) }),
   Object.freeze({ name: 'tsc fixtures', kind: 'tsc', args: ['-p', TYPECHECK_PROJECTS.fixtures], projects: Object.freeze([TYPECHECK_PROJECTS.fixtures]) }),
-  Object.freeze({ name: 'check:test-types', kind: 'script', script: 'scripts/check-test-types.mjs', projects: Object.freeze([TYPECHECK_PROJECTS.test, TYPECHECK_PROJECTS.nativeTest]) }),
+  TEST_TYPES_JOB,
 ])
 
 /**
  * 推送前仅复用这一版编译器的工程缓存。普通检查和增量检查都不写构建产物。
  */
-export const INCREMENTAL_DIR = path.join(repoRoot, 'node_modules', '.cache', 'nomi-typecheck', 'ts7')
+export { INCREMENTAL_DIR }
 
 function commandOf(job, incremental = false) {
   if (job.kind === 'tsc') {
