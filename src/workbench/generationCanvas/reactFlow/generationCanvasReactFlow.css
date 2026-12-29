@@ -55,15 +55,16 @@
     0 14px 34px color-mix(in oklab, var(--nomi-ink) 10%, transparent);
 }
 
-/* 主选中节点卡面在磁吸档为 z-index: 9（见下文）。只有缩放把手（.handle）需要压在卡角外侧高于卡面（10 > 9），
- * 边线（.line）保持低于卡面（7 < 9），且角/边把手主体向外偏移（只留 1px 压在边线上，不向卡内吞入）：
+/* 主选中节点卡面在磁吸档为 z-index: 9（见下文）；紧邻骑边把手为 10（压在卡面之上）。
+ * 只有缩放把手（.handle）需要压在卡角外侧高于两者（11 > 10 > 9），边线（.line）保持低于卡面（7 < 9），
+ * 且角/边把手主体向外偏移（只留 1px 压在边线上，不向卡内吞入）：
  * 否则在远景低倍率（如 20% 缩放）时，autoScale 放大后的顶/右上缩放把手与顶边线会盖住卡内右上角 [data-version-badge]。 */
 .generation-canvas-react-flow .react-flow__resize-control {
   z-index: 7;
 }
 
 .generation-canvas-react-flow .react-flow__resize-control.handle {
-  z-index: 10;
+  z-index: 11;
   min-width: 16px;
   min-height: 16px;
   border: 0 !important;
@@ -141,12 +142,10 @@
 }
 
 /* 卡面与自己把手的上下层，按把手档位分（档位唯一 owner：generationCanvasReactFlowVisualContract.ts）：
- * - 磁吸档（唯一主选中）：卡面压在自己的磁吸带之上。伸出卡外的版本胶囊（「2 版」）/ 版本托盘落在带子的
- *   命中区里，带子（z 8）若在上面，点「2 版」会变成起一条线，托盘也点不动（2026-09-21 走查发现，带子常驻后必现）。
- *   磁吸带在卡外侧，起线入口是卡外那颗常驻「+」圈，抬高卡面不吃它。
- * - 小圆点档（多选里的每一张、未选中、起线进行中的起点）：卡面**不**抬。圆点骑在卡边上、一半在卡内，
- *   卡面若压上来，点圆点中心会变成拖卡/选卡——2026-09-22 回归：#833 曾按 data-selected 抬卡面，
- *   多选时每张卡的圆点内半边都被吞掉（docs/fixes/2026-09-22-card-face-over-own-ports.root-cause.json）。 */
+ * - 磁吸档（唯一主选中）开阔处：卡面（z 9）压在自己的磁吸带（z 8）之上，避免带子吃掉伸出卡外的版本胶囊/托盘。
+ * - 紧邻骑边（data-placement='straddle'）：两卡净距放不下圈时，圈骑在自己的卡边上，该侧把手单独抬到 z 10，
+ *   高于卡面（z 9）、低于角缩放把手（z 11），按下去直接起线而不是拖卡。
+ * - 悬停档（未选中 / 多选）：卡面不抬，悬停出现的紧凑「+」圈照常在卡面之上。 */
 .generation-canvas-react-flow .generation-canvas-react-flow__node-shell[data-connection-affordance='magnetic'] .generation-canvas-v2-node {
   z-index: 9;
 }
@@ -164,6 +163,10 @@
   z-index: 8;
 }
 
+.generation-canvas-react-flow .generation-canvas-react-flow__handle:has(> .generation-canvas-react-flow__handle-hit[data-placement='straddle']) {
+  z-index: 10;
+}
+
 .generation-canvas-react-flow .generation-canvas-react-flow__handle--target {
   width: 1px;
   height: 1px;
@@ -172,67 +175,38 @@
 }
 
 .generation-canvas-react-flow .generation-canvas-react-flow__handle--source {
-  width: 28px;
-  height: 28px;
-  border-radius: 999px;
-  opacity: 0.8;
-  pointer-events: all;
-}
-
-.generation-canvas-react-flow .generation-canvas-react-flow__handle-hit {
-  position: absolute;
-  display: block;
-  touch-action: none;
-}
-
-.generation-canvas-react-flow .generation-canvas-react-flow__handle--dot .generation-canvas-react-flow__handle-hit {
-  inset: 0;
-}
-
-.generation-canvas-react-flow .generation-canvas-react-flow__handle--dot .generation-canvas-react-flow__handle-icon {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 14px;
-  height: 14px;
-  transform: translate(-50%, -50%) scale(1.25);
-  border: 2px solid var(--workbench-surface-solid);
-  border-radius: 999px;
-  background: var(--workbench-muted-soft);
-  box-shadow: 0 4px 12px rgba(18, 24, 38, 0.14);
-  transition: transform var(--nomi-duration-micro) var(--nomi-ease-out), background var(--nomi-duration-micro) var(--nomi-ease-out), opacity var(--nomi-duration-micro) var(--nomi-ease-out);
-}
-
-.generation-canvas-react-flow .generation-canvas-react-flow__handle--dot:hover .generation-canvas-react-flow__handle-icon,
-.generation-canvas-react-flow .generation-canvas-react-flow__handle--dot[data-active='true'] .generation-canvas-react-flow__handle-icon,
-.generation-canvas-react-flow .generation-canvas-react-flow__handle--dot.connecting .generation-canvas-react-flow__handle-icon {
-  background: var(--workbench-accent);
-  transform: translate(-50%, -50%) scale(1.25) scale(1.08);
-}
-
-.generation-canvas-react-flow .generation-canvas-react-flow__handle--magnetic {
   width: 1px;
   height: 1px;
   border-radius: 0;
   opacity: 1;
+  pointer-events: none;
+}
+
+.generation-canvas-react-flow .generation-canvas-react-flow__handle-hit {
+  position: absolute;
+  top: 0;
+  display: block;
+  transform: translateY(-50%);
+  cursor: crosshair;
+  touch-action: none;
+  pointer-events: auto;
+}
+
+.generation-canvas-react-flow .generation-canvas-react-flow__handle--magnetic {
+  pointer-events: auto;
 }
 
 .generation-canvas-react-flow .generation-canvas-react-flow__handle--magnetic .generation-canvas-react-flow__handle-hit {
-  top: 0;
   height: min(168px, calc(var(--generation-flow-node-height) + 28px));
-  transform: translateY(-50%);
-  cursor: crosshair;
 }
 
-.generation-canvas-react-flow .generation-canvas-react-flow__handle--magnetic[data-side='left'] .generation-canvas-react-flow__handle-hit {
-  right: 0;
+.generation-canvas-react-flow .generation-canvas-react-flow__handle--magnetic .generation-canvas-react-flow__handle-hit[data-placement='straddle'],
+.generation-canvas-react-flow .generation-canvas-react-flow__handle--hover .generation-canvas-react-flow__handle-hit {
+  height: 44px;
 }
 
-.generation-canvas-react-flow .generation-canvas-react-flow__handle--magnetic[data-side='right'] .generation-canvas-react-flow__handle-hit {
-  left: 0;
-}
-
-.generation-canvas-react-flow .generation-canvas-react-flow__handle--magnetic .generation-canvas-react-flow__handle-icon {
+.generation-canvas-react-flow .generation-canvas-react-flow__handle--magnetic .generation-canvas-react-flow__handle-icon,
+.generation-canvas-react-flow .generation-canvas-react-flow__handle--hover .generation-canvas-react-flow__handle-icon {
   position: absolute;
   top: var(--connection-handle-y);
   left: var(--connection-handle-x);
@@ -248,8 +222,7 @@
   box-shadow:
     0 10px 26px rgba(18, 24, 38, 0.18),
     0 0 0 1px color-mix(in srgb, var(--nomi-ink) 8%, transparent);
-  /* 2026-09-21 拍板：选中即常驻可见，不再要求指针悬停在卡上（旧版 opacity:0 → hover 才露）。
-   * 磁吸带只会出现在唯一主选中的那张卡上（generationCanvasReactFlowVisualContract.ts），所以常驻不会铺满画布。 */
+  /* 唯一主选中常驻可见；未选中/多选悬停在卡上时以同一尺寸、同一位置浮现，点中不跳。 */
   opacity: 0.82;
   pointer-events: none;
   /* 2026-09-25 画布跟手（用户拍板）：位置直接跟光标，不缓动——180ms 追光标就是「鼠标到了反馈才来」。颜色 / 透明度保留缓动。 */
@@ -257,14 +230,17 @@
 }
 
 /* Movement previews translate the visual node shell while React Flow keeps its
- * measured wrapper and edge anchors stable. Hide every source affordance for
- * that frame instead of leaving old anchors painted behind the moving card.
- * The connection line remains available for an explicit connection gesture. */
-.generation-canvas-v2__stage[data-dragging='true'] .generation-canvas-react-flow__handle--source {
+ * measured wrapper and edge anchors stable. Hide every source affordance during
+ * card drags and viewport panning instead of leaving handles painted or hittable. */
+.generation-canvas-v2__stage[data-dragging='true'] .generation-canvas-react-flow__handle--source,
+.generation-canvas-v2__stage[data-dragging='true'] .generation-canvas-react-flow__handle-hit,
+.generation-canvas-react-flow[data-panning] .generation-canvas-react-flow__handle--source,
+.generation-canvas-react-flow[data-panning] .generation-canvas-react-flow__handle-hit {
   pointer-events: none !important;
 }
 
-.generation-canvas-v2__stage[data-dragging='true'] .generation-canvas-react-flow__handle-icon {
+.generation-canvas-v2__stage[data-dragging='true'] .generation-canvas-react-flow__handle-icon,
+.generation-canvas-react-flow[data-panning] .generation-canvas-react-flow__handle-icon {
   opacity: 0 !important;
   visibility: hidden !important;
   transition: none !important;
@@ -280,7 +256,9 @@
 
 .generation-canvas-react-flow .generation-canvas-react-flow__handle--magnetic:hover .generation-canvas-react-flow__handle-icon,
 .generation-canvas-react-flow .generation-canvas-react-flow__handle--magnetic[data-active='true'] .generation-canvas-react-flow__handle-icon,
-.generation-canvas-react-flow .generation-canvas-react-flow__handle--magnetic .generation-canvas-react-flow__handle-hit[data-following='true'] .generation-canvas-react-flow__handle-icon {
+.generation-canvas-react-flow .generation-canvas-react-flow__handle--magnetic .generation-canvas-react-flow__handle-hit[data-following='true'] .generation-canvas-react-flow__handle-icon,
+.generation-canvas-react-flow .generation-canvas-react-flow__handle--hover:hover .generation-canvas-react-flow__handle-icon,
+.generation-canvas-react-flow .generation-canvas-react-flow__handle--hover[data-active='true'] .generation-canvas-react-flow__handle-icon {
   border-color: var(--workbench-accent);
   color: var(--workbench-accent);
   opacity: 1;
