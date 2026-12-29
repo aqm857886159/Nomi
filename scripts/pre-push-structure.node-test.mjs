@@ -250,7 +250,7 @@ test('钩子入口：pre-push 由分发入口 git-hook.mjs 指向 pre-push-contr
   // 第一步查新推的提交，内容和说明（同一脚本认 NOMI_GIT_HOOK_DISPATCH），不读 stdin，ref 行原样留给第二步
   assert.deepEqual(table['pre-push'], [['scripts/check-no-secrets.mjs'], ['scripts/pre-push-contracts.mjs']])
   assert.doesNotMatch(read('scripts/install-git-hooks.cjs'), /pre-push-contracts/, '安装器不许再写死脚本名')
-  const entry = read('scripts/pre-push-contracts.mjs')
+  const entry = [read('scripts/pre-push-contracts.mjs'), read('scripts/pre-push-gate-table.mjs')].join('\n')
   // 门岗名（如 check:push-bypass）是被跑的对象，不是旁路开关：先摘掉带引号的 check: 名字再查
   assert.doesNotMatch(entry.replace(/'check:[a-z-]+'/g, "''"), BYPASS_PATTERN)
 })
@@ -365,11 +365,13 @@ test('契约：每道按路径选的新门岗都在 GATE_INPUTS 里登记，且�
   }
 })
 
-test('契约：选择器只用 GATE_INPUTS，pre-push-contracts.mjs 里没有手写的这七道门岗的路径正则', () => {
+test('契约：选择器只用 GATE_INPUTS，门表和入口都不能手写路径正则', () => {
+  const table = read('scripts/pre-push-gate-table.mjs')
   const entry = read('scripts/pre-push-contracts.mjs')
   for (const name of Object.keys(GATE_INPUTS)) {
-    const line = entry.split('\n').find((text) => text.includes(`name: '${name}'`))
-    assert.ok(line, `${name} 应在入口里登记`)
+    const owner = PRE_PUSH_GATES.some((gate) => gate.name === name) ? table : entry
+    const line = owner.split('\n').find((text) => text.includes(`name: '${name}'`))
+    assert.ok(line, `${name} 应在所属门表里登记`)
     assert.match(line, /touchesGateInputs\(/, `${name} 的选择器必须来自 GATE_INPUTS`)
     assert.doesNotMatch(line, /\.test\(file\)/, `${name} 不许再手写路径正则`)
   }
