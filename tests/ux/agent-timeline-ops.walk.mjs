@@ -275,20 +275,22 @@ try {
   const pictures = async () => (await persistedTimeline()).tracks.filter((track) => track.type !== 'audio').flatMap((track) => track.clips).map((clip) => [clip.sourceNodeId, clip.startFrame, clip.endFrame, clip.offsetStartFrame]).sort((left, right) => left[1] - right[1])
   const captionSpan = async () => (await persistedTimeline()).textClips.map((clip) => [clip.startFrame, clip.endFrame])
   const shotsBefore = await pictures()
+  // 只有备用镜头仍在画布上，补号后回执沿用片库的完整名称。
+  const spareName = uiTextWith(locale, 'generationList.shot', { index: '01' }) + ' · ' + spareShot.title
   const shotEdits = [
     {
       name: 'append', prompt: '把跟拍近景的前 3 秒接到片尾', edit: ['add_clips', { clips: [{ sourceId: 'node-spare', sourceEndFrame: 90 }] }],
-      line: planLine('place', { clip: '跟拍近景', start: '0:12.00', end: '0:15.00' }), receipt: ['"startFrame":360,"endFrame":450'],
+      line: planLine('place', { clip: spareName, start: '0:12.00', end: '0:15.00' }), receipt: ['"startFrame":360,"endFrame":450'],
       pictures: [...shotsBefore, ['node-spare', 360, 450, 0]], caption: [[120, 180]], marks: ['added:360'], plays: ['spare.mp4', 0],
     },
     {
       name: 'insert', prompt: '把跟拍近景的前 3 秒插到推门近景前面', edit: ['insert_clips', { beforeClipId: 'clip-b', clips: [{ sourceId: 'node-spare:node-spare-r1', sourceEndFrame: 90 }] }],
-      line: planLine('place', { clip: '跟拍近景', start: '0:04.00', end: '0:07.00' }), receipt: ['"pushed":[{"clipId":"clip-b","startFrame":210,"wasStartFrame":120}', '"captionsMoved":[{"clipId":"caption-2","startFrame":210,"wasStartFrame":120}'],
+      line: planLine('place', { clip: spareName, start: '0:04.00', end: '0:07.00' }), receipt: ['"pushed":[{"clipId":"clip-b","startFrame":210,"wasStartFrame":120}', '"captionsMoved":[{"clipId":"caption-2","startFrame":210,"wasStartFrame":120}'],
       pictures: [['node-clip-a', 0, 120, 20], ['node-spare', 120, 210, 0], ['node-clip-b', 210, 330, 0], ['node-clip-c', 330, 450, 15]], caption: [[210, 270]], marks: ['added:120'], plays: ['spare.mp4', 0],
     },
     {
       name: 'replace', prompt: '推门近景换成跟拍近景，从第 1 秒放起', edit: ['swap_clip_media', { clipId: 'clip-b', sourceId: 'node-spare-r1', sourceStartFrame: 30 }],
-      line: planLine('spanKept', { change: planLine('replace', { clip: '推门近景', source: '跟拍近景' }) }), receipt: ['"op":"replace","clipId":"clip-b","sourceId":"node-spare","startFrame":120,"endFrame":240'],
+      line: planLine('spanKept', { change: planLine('replace', { clip: '推门近景', source: spareName }) }), receipt: ['"op":"replace","clipId":"clip-b","sourceId":"node-spare","startFrame":120,"endFrame":240'],
       pictures: [['node-clip-a', 0, 120, 20], ['node-spare', 120, 240, 30], ['node-clip-c', 240, 360, 15]], caption: [[120, 180]], marks: ['changed:120'], plays: ['spare.mp4', 1],
     },
     {
@@ -313,6 +315,7 @@ try {
       pictures: shotsBefore, caption: [[120, 180]], marks: ['added:240'], plays: ['short.mp4', 0.5],
     },
   ]
+  const transitions = async () => (await persistedTimeline()).transitions
   for (const [index, edit] of shotEdits.entries()) {
     const planToolId = `walk-shot-${edit.name}`
     const landed = await proposePlan({ prompt: edit.prompt, readToolId: `walk-read-${edit.name}`, planToolId, edits: [edit.edit], doneText: `WALK_SHOT_${edit.name}` })
@@ -320,6 +323,11 @@ try {
     for (const part of ['"applied":true', ...edit.receipt]) expect(toolResultText(wire.body, planToolId), `${edit.name}：回执要写明落在哪、动了谁`).toContain(part)
     await expect.poll(pictures, { message: `${edit.name}：盘上的画面要落在该在的位置`, timeout: DEFAULT_TIMEOUT_MS }).toEqual(edit.pictures)
     expect(await captionSpan(), `${edit.name}：字幕要跟着自己那一镜`).toEqual(edit.caption)
+    // 只改接缝时，画面片段本来就没变，单看 pictures() 无法证明落盘和撤销。
+    if (edit.name === 'seam') {
+      await expect.poll(transitions, { message: '原叠化保留，新淡入淡出完整落盘', timeout: DEFAULT_TIMEOUT_MS })
+        .toEqual([...timeline.transitions, { fromClipId: 'clip-b', toClipId: 'clip-c', type: 'fade', durationFrames: 30 }])
+    }
     await expect(win.locator(PREVIEW_PANEL)).toContainText(`WALK_SHOT_${edit.name}`)
     if (edit.partial) await expectPartial()
     else await openChanges()
@@ -331,6 +339,7 @@ try {
     await screenshotSettled(win, { path: path.join(shotsDir, `04-shot-${index + 1}-${edit.name}.png`) })
     await clickOrFail(edit.partial ? partialUndo : undo, `撤销 ${edit.name}`)
     await expect.poll(pictures, { message: `${edit.name}：撤销要整批还原`, timeout: DEFAULT_TIMEOUT_MS }).toEqual(shotsBefore)
+    if (edit.name === 'seam') await expect.poll(transitions, { message: '撤销后只留原叠化', timeout: DEFAULT_TIMEOUT_MS }).toEqual(timeline.transitions)
   }
 
   // 说了等于没说：时间轴没变，就不标、不动播放头、不多一步撤销，那一行也不说改过。
