@@ -27,7 +27,7 @@ import { createLaneStreamFn, laneErrorAssistant, isLaneNoAnswerTimeout, LANE_NO_
 import { createLaneRequestComposer } from './laneRequestComposer.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
-import { checkLaneSessionFile } from './laneFileSystem.mjs';
+import { verifyLaneSource } from './laneFileSystem.mjs';
 import { editLaneSummary } from './laneSummaryEdits.mjs';
 import { keepThinkingChoice } from './laneThinkingStart.mjs';
 import { createLaneTidying } from './laneTidying.mjs';
@@ -112,8 +112,7 @@ export function createLaneHostDrive(deps: {
   // ── pi 的那一份对话：第一次真要用时才打开（光是翻看旧对话，不往文件里写一个字）。
 
   const openPi = async (op: LiveLaneOperation): Promise<AgentSession> => {
-    // A cached Pi session appends directly to its manager. Check it again before each run or compaction.
-    if (process.platform === 'win32' && session.metadata.path) await checkLaneSessionFile(session.metadata.path);
+    await verifyLaneSource(session.metadata.path);
     return openOnce(op);
   };
   const openOnce = (op: LiveLaneOperation): Promise<AgentSession> => opening ??= (async () => {

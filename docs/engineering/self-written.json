@@ -7712,14 +7712,13 @@
     },
     {
       "id": "lane-session-io",
-      "capability": "会话落盘与历史读：pi SessionManager v3 之上的 POSIX 0600 和 Windows 访问名单、单持有者互斥、v4→v3 无损迁移、老对话打开时在内存里换成 pi 认识的存法、分页与输入还原",
+      "capability": "会话落盘与历史读：pi SessionManager v3 之上的 POSIX 0600 和 Windows 工程权限继承、单持有者互斥、v4→v3 无损迁移、老对话打开时在内存里换成 pi 认识的存法、分页与输入还原",
       "status": "justified",
       "paths": [
         "electron/agentLane/laneSession.mts",
         "electron/agentLane/laneOpeningWords.mts",
         "electron/agentLane/laneSessionV4Migration.mts",
         "electron/agentLane/laneFileSystem.mts",
-        "electron/agentLane/laneWindowsAcl.mts",
         "electron/agentLane/laneHistory.mts",
         "electron/agentLane/laneHistoryPage.mts",
         "electron/agentLane/laneOriginalInput.mts",
@@ -7731,8 +7730,8 @@
       ],
       "alternativesChecked": [
         {
-          "name": "Windows PowerShell 5.1 与 .NET Framework 的 Directory.CreateDirectory(path, DirectorySecurity)（在用）",
-          "source": "https://learn.microsoft.com/en-us/dotnet/api/system.io.directory.createdirectory?view=netframework-4.8.1"
+          "name": "Windows 默认文件权限继承与 Node 文件身份核对（在用）",
+          "source": "https://learn.microsoft.com/en-us/windows/win32/fileio/file-security-and-access-rights"
         },
         {
           "name": "pi 1.7.0 的 SessionManager v3 / buildSessionProjection / appendContextEdit（在用）",
@@ -7743,8 +7742,8 @@
           "source": "docs/research/2026-09-07-pi-reference-implementation-conformance.md"
         }
       ],
-      "whyNotIntegrated": "会话包含用户原稿。pi 不负责项目目录的访问名单。POSIX 文件用 0600、目录用 0700，Windows 通过系统接口把访问权限限于当前用户和系统，在写入或替换前复核。老用户 0.85.1 的 v4 会话文件在首次打开时无损单向升级到 SessionManager v3；2026-12-27 前创作者的话存成自造角色，打开时只在内存里换成 pi 的 custom_message，盘上老行不动。",
-      "revisitWhen": "pi 能直接保证 POSIX 权限与 Windows 目录和文件的访问名单，且存量 v4 迁移窗口结束时"
+      "whyNotIntegrated": "会话包含用户原稿。POSIX 文件用 0600、目录用 0700，Windows 新文件继承项目所在目录的权限，保留老文件已有权限。可读取共享目录的人也可能读到其中的对话。写入前核对目录、链接和文件身份。老用户 0.85.1 的 v4 会话文件在首次打开时无损单向升级到 SessionManager v3；2026-12-27 前创作者的话存成自造角色，打开时只在内存里换成 pi 的 custom_message，盘上老行不动。",
+      "revisitWhen": "pi 能直接保证 POSIX 权限并核对写入目标身份，且存量 v4 迁移窗口结束时"
     },
     {
       "id": "lane-workspace",
