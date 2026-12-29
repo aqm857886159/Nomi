@@ -4,9 +4,8 @@
 // 对不上当场红。加状态时别打乱文件名的数字前缀。
 import React, { type JSX } from 'react'
 import { TooltipProvider } from '../../../../design'
-import { assetPixelRatio, mediaGridColumnsClass, mediaGridIsPortrait } from '../../../../workbench/adoption/AddToTimelineButton'
 import { AssetGridCell } from '../../../../workbench/assets/AssetLibraryPanelParts'
-import type { AssetRef } from '../../../../workbench/assets/assetTypes'
+import { assetPixelRatio, mediaGridColumnsClass, mediaGridIsPortrait, type AssetRef } from '../../../../workbench/assets/assetTypes'
 import type { GenerationCanvasNode } from '../../../../workbench/generationCanvas/model/generationCanvasTypes'
 import { ShotGrid } from '../../../../workbench/preview/PreviewSourcePanel'
 import { workspacePanelFrame } from '../../../../workbench/WorkspacePanelFrame'

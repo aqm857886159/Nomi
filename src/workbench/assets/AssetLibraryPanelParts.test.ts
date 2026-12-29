@@ -5,9 +5,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { isAssetGridActivationKey } from './assetLibraryUsage'
 import { AssetGridCell } from './AssetLibraryPanelParts'
-import { assetPixelRatio, mediaGridIsPortrait } from '../adoption/AddToTimelineButton'
 import { TooltipProvider } from '../../design'
-import type { AssetRef } from './assetTypes'
+import { assetPixelRatio, mediaGridIsPortrait, type AssetRef } from './assetTypes'
 
 vi.mock('react-i18next', async (original) => ({
   ...await original<typeof import('react-i18next')>(),

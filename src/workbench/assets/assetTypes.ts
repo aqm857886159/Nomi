@@ -260,3 +260,40 @@ export function flattenWorkspaceFiles(nodes: WorkspaceFileNode[]): WorkspaceFile
   walk(nodes)
   return out
 }
+
+/** 画面角落的浅底圆片（时长与悬停「+」共用同一份浅底，对齐 ChatCut 2026-12-29 实看）。 */
+export const MEDIA_OVERLAY_CHIP_CLASS = 'bg-nomi-paper/90 text-nomi-ink shadow-nomi-sm'
+
+/**
+ * 整个库里每一格同宽同高，形状只看库里大多数素材的真实文件像素长宽：
+ * 多数竖（h > w）用 9:16；多数横（w > h）、一样多或全无像素尺寸都用 16:9。
+ * 不读登记画幅，也不读片子画幅。
+ */
+export function mediaGridIsPortrait(ratios: readonly (number | null | undefined)[]): boolean {
+  let landscape = 0
+  let portrait = 0
+  for (const ratio of ratios) {
+    if (typeof ratio !== 'number' || !Number.isFinite(ratio) || ratio <= 0) continue
+    if (ratio > 1) landscape += 1
+    else if (ratio < 1) portrait += 1
+  }
+  return portrait > landscape
+}
+
+export function mediaGridAspectCss(portrait: boolean): string {
+  return portrait ? '9 / 16' : '16 / 9'
+}
+
+export function mediaGridColumnsClass(portrait: boolean): string {
+  return portrait
+    ? 'grid-cols-[repeat(auto-fill,minmax(68px,1fr))]'
+    : 'grid-cols-[repeat(auto-fill,minmax(96px,1fr))]'
+}
+
+/** 只读真实文件像素长宽，不读登记画幅。 */
+export function assetPixelRatio(asset: { dimensions?: { width: number; height: number } }): number | undefined {
+  const { dimensions } = asset
+  if (!dimensions || !Number.isFinite(dimensions.width) || !Number.isFinite(dimensions.height)) return undefined
+  if (dimensions.width <= 0 || dimensions.height <= 0) return undefined
+  return dimensions.width / dimensions.height
+}

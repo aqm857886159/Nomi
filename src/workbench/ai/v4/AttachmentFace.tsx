@@ -1,6 +1,6 @@
 import { type JSX } from 'react'
 import { IconFileText } from '@tabler/icons-react'
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '../../../design'
+import { HoverCard, HoverCardContent, HoverCardTrigger, WorkbenchIconButton } from '../../../design'
 import { ICON_TIERS } from '../../../design/iconTiers'
 import { cn } from '../../../utils/cn'
 import ReferenceFace from '../../assets/ReferenceFace'
@@ -45,14 +45,14 @@ export function ComposerChip({ chip, removeLabel, onRemove = chip.onRemove }: {
         <AttachmentFace chip={chip} />
       )}
       {chip.kind !== 'clip' && <span className="max-w-[150px] truncate">{chip.label}</span>}
-      <button
-        type="button"
-        aria-label={`${removeLabel} ${chip.label}`}
-        className="grid size-[18px] shrink-0 place-items-center rounded-sm text-nomi-ink-40 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink"
+      <WorkbenchIconButton
+        size="sm"
+        iconTier="corner"
+        icon={<IconX aria-hidden="true" />}
+        label={`${removeLabel} ${chip.label}`}
+        className="size-[18px] shrink-0 rounded-sm text-nomi-ink-40 hover:bg-transparent hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink"
         onClick={onRemove}
-      >
-        <IconX size={12} />
-      </button>
+      />
     </span>
   )
   if (!isLibraryChip) return content
