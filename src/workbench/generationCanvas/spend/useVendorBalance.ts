@@ -60,10 +60,15 @@ async function fetchBalance(vendorKey: string, force = false): Promise<VendorAcc
   return promise
 }
 
-/** 「去充值」那一下：打开那一家的账户页，切回 Nomi 窗口时自动重查一次余额。 */
-export function openTopUp(vendorKey: string, url: string): void {
+/** 标记用户点击了「去充值」：切回 Nomi 窗口时自动重查一次余额。 */
+export function markTopUpOpened(vendorKey: string): void {
   pendingTopUpRefresh.add(vendorKey)
-  window.open(url, '_blank', 'noopener,noreferrer')
+}
+
+/** 读取已缓存的供应商充值地址（只读缓存，不发新 IPC）。 */
+export function peekCachedTopUpUrl(vendorKey: string): string | undefined {
+  const url = readFreshEntry(vendorKey)?.balance?.topUpUrl?.trim()
+  return url || undefined
 }
 
 /** 主动失效并刷新某供应商的余额缓存（如任务完成后或用户从充值页切回）。 */

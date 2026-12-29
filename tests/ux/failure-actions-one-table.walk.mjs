@@ -1,5 +1,5 @@
 // 失败动作只读一张表（2026-12-16，板 FailureActionsOneTable）：同一种失败在分镜镜头行、参考卡、任务中心读回同一份主次，
-// 与节点卡同一张动作表——守卫拦下 / 400 主「换个模型」次「仍要重试」；429 主「重试」次「换个模型」；余额不足主「检查模型」次「仍要重试」；
+// 与节点卡同一张动作表——守卫拦下 / 400 主「换个模型」次「仍要重试」；429 主「重试」次「换个模型」；余额不足主「去充值」次「仍要重试」；
 // 结果不明不给「重试」类，只给「再发一次 / 查看任务」。守卫拦下时「换个模型」真的打开这一行的模型菜单，任务中心那颗真的跳到节点并打开模型菜单。
 // 免费：本机假服务商（fake-apimart）按仓库语料里的真实回包拒绝提交 / 收下不回话；零外网。守卫那组假服务商一笔提交都不许收到，其余组都要真收到。
 // node tests/ux/failure-actions-one-table.walk.mjs [--out /仓库外目录] [--locale en] [--theme dark] [--size 1100x690] [--modes guard,rejected]
@@ -40,12 +40,13 @@ const SWITCH = L('action.switchModel.main')
 const RETRY = L('action.retry.main')
 const RETRY_ANYWAY = L('action.retry.alt')
 const CHECK_MODEL = L('action.modelAccess.main')
+const TOP_UP = L('action.topUp.main')
 /** 每种失败该读回的：原因、主次动作名（动作表的值）、按钮上的字。结果不明不走主次表，读回「再发一次 / 查看任务」。 */
 const EXPECT = Object.freeze({
   guard: { reason: L('error.requestHeaderInvalid.reason'), primary: 'open-model-access', secondary: 'retry', buttons: [RETRY, CHECK_MODEL] },
   rejected: { reason: L('error.requestRejected.reason'), primary: 'switch-model', secondary: 'retry', buttons: [RETRY_ANYWAY, SWITCH] },
   ratelimit: { reason: L('error.quota.reason'), primary: 'retry', secondary: 'switch-model', buttons: [SWITCH, RETRY] },
-  'insufficient-balance': { reason: L('error.balance.reason'), primary: 'open-model-access', secondary: 'retry', buttons: [RETRY_ANYWAY, CHECK_MODEL] },
+  'insufficient-balance': { reason: L('error.balance.reason'), primary: 'top-up', secondary: 'retry', buttons: [RETRY_ANYWAY, TOP_UP] },
   'unknown-result': { reason: L('error.submissionUnknown.reason'), primary: null, secondary: null, buttons: [L('action.releaseRegenerate.main'), L('action.reconcile.main')] },
 })
 
@@ -179,7 +180,7 @@ function assertTaskRows(rows, mode) {
       assert.equal(row.lead, null, `${label}：429 不换主动作`)
       assert.deepEqual(row.actions, [{ kind: 'retry_generation', label: RETRY }], `${label}：主「重试」`)
     } else if (mode === 'insufficient-balance') {
-      assert.deepEqual(row.lead, { action: 'open-model-access', label: CHECK_MODEL }, `${label}：主「检查模型」`)
+      assert.deepEqual(row.lead, { action: 'top-up', label: TOP_UP }, `${label}：主「去充值」`)
       assert.deepEqual(row.actions, [{ kind: 'retry_generation', label: RETRY_ANYWAY }], `${label}：次「仍要重试」`)
     } else {
       assert.equal(row.lead, null, `${label}：结果不明没有主次表的主动作`)

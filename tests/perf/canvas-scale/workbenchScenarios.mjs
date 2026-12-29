@@ -11,6 +11,7 @@
 // D2 付费卡的两条（卡上指向元素 ↔ 画布节点）用同一台本机假 Agent：起草器和走查是同一个（_spendCardWalk.createPresenter），
 // 卡摆出来就一直开着——没人按「生成」，零花费。
 import { buildVideoPresentationProbeScript, summarizeVideoProbeResult } from './previewCutOracle.mjs'
+import { FIRST_FILM_SCENARIOS, firstFilm } from './firstFilm.mjs'
 import { timelineTrimHistory } from './timelineTrimHistory.mjs'
 import { seedLongTimeline, TIMELINE_LONG_SCENARIOS, timelineLong } from './timelineLong.mjs'
 import { generationIdle, prepareGenerationIdle } from './generationIdleScenario.mjs'
@@ -69,6 +70,7 @@ export const WORKBENCH_SCENARIOS = Object.freeze([
   'window-narrow-drag',
   'topbar-yield-resize',
   'onboarding-connect-open',
+  ...FIRST_FILM_SCENARIOS,
 ])
 
 const sleep = (page, ms) => page.waitForTimeout(ms)
@@ -395,6 +397,7 @@ export async function runWorkbenchScenario(page, scenario, ctx) {
   if (scenario === 'window-narrow-drag') return windowNarrowDrag(page, ctx)
   if (scenario === 'topbar-yield-resize') return topbarYieldResize(page, ctx)
   if (scenario === 'onboarding-connect-open') return onboardingConnectOpen(page, ctx)
+  if (FIRST_FILM_SCENARIOS.includes(scenario)) return firstFilm(page, scenario, ctx)
   throw new Error(`未知工作台场景 ${scenario}`)
 }
 

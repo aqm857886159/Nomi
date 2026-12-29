@@ -30,7 +30,8 @@ import { useNodeExternalHighlightStore } from '../../generationCanvas/store/node
 import { useSpendCardPrices } from '../../generationCanvas/spend/useNodePricePreview'
 import { starterResolutionOfNode, switchStarterResolution } from '../../generationCanvas/spend/starterResolutionOfNode'
 import { resolveQuoteVendorDisplayName } from '../../generationCanvas/spend/useSendCost'
-import { openTopUp, useVendorBalance } from '../../generationCanvas/spend/useVendorBalance'
+import { useVendorBalance } from '../../generationCanvas/spend/useVendorBalance'
+import { openVendorTopUp } from '../../observability/failureActionPorts'
 import {
   getUnpickedVideoResolution,
   loadGenerationModelDefaults,
@@ -295,7 +296,7 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
       return
     }
     if (action.kind === 'topUp') {
-      openTopUp(action.vendorKey, action.url)
+      openVendorTopUp(action.vendorKey, action.url)
       return
     }
     if (!shownCard.current.canvasReady || action.shotIds.length === 0) return

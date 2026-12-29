@@ -1,3 +1,4 @@
+import { isFileClip } from './clipSource'
 import { useTranslation } from 'react-i18next'
 import { useGenerationQueueStore } from '../generationCanvas/runner/generationQueueStore'
 import { selectCanvasNodeById } from '../generationCanvas/store/canvasNodeGenerationIndex'
@@ -41,7 +42,9 @@ export function useClipState(clip: TimelineClip | null | undefined): ClipState {
     const { percent, message = '' } = feedback ?? {}
     return say(name, percent === undefined ? message : t('timelineEditor.clip.generating', { percent: Math.round(percent) }), percent)
   }
-  if (kind === 'lost') return say(t('timelineEditor.clip.lost', { clip: name }), t('timelineEditor.clip.lostHelp'))
+  const imported = clip && isFileClip(clip, node)
+  if (kind === 'lost') return say(t('timelineEditor.clip.lost', { clip: name }), t(imported ? 'timelineEditor.fileHelp' : 'timelineEditor.clip.lostHelp'))
+  if (kind === 'failed' && imported) return say(t('timelineEditor.fileNotReady', { clip: name }), t('timelineEditor.fileHelp'))
   if (kind === 'failed') {
     const reason = feedback?.message ?? ''
     return say(t('timelineEditor.toolbar.failed', { clip: name }), url ? t('timelineEditor.toolbar.keepsPrevious', { reason }) : reason)

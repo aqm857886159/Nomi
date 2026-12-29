@@ -34,6 +34,10 @@
     {
       "path": "src/workbench/ai/pointer/generationReceiptFacts.ts",
       "symbol": "receiptLine"
+    },
+    {
+      "path": "src/workbench/ai/pointer/generationReceiptFacts.ts",
+      "symbol": "receiptShots"
     }
   ],
   "forbidden_derivations": [],

@@ -1,19 +1,87 @@
+import fs from "node:fs";
 import { projectCardCover, type ProjectCardCover } from "../shared/canvas/projectCoverDerive";
+import { readJsonFile } from "../jsonFile";
 import { logWarn } from "../logging/logger";
 import { coverWithoutDamage } from "./canvasLogDamageRepair";
-import { isWorkspaceBoundaryError, readWorkspaceManifestAsync, readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
+import { isWorkspaceBoundaryError, readWorkspaceManifestAsync, readWorkspaceManifestSnapshotAsync, recoverWorkspaceManifest, recoveryProjectIdDiffers } from "./workspaceManifest";
 import { WorkspaceManifestLockBusyError } from "./workspaceManifestLock";
 import { canMigrateWorkspaceMedia, nativeDirectoryInstanceAsync } from "./workspaceSyncBaseline";
-import { findRegisteredWorkspaceRootAsync } from "./workspaceRegistry";
-import { workspaceNomiDirAsync } from "./workspacePaths";
+import { bindWorkspaceLocation, findRegisteredWorkspaceRootAsync, findWorkspaceForEdit } from "./workspaceRegistry";
+import { workspaceNomiDirAsync, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import { restoredWorkspaceSnapshot } from "./workspaceRegistryRecovery";
 import {
   normalizeWorkspaceProjectRecord,
+  workspaceProjectRecordSchema,
   WorkspaceProjectIdentityUnavailableError,
   type RecentWorkspaceEntry,
   type WorkspaceProjectSource,
   type WorkspaceProjectRecordV2,
 } from "./workspaceTypes";
+
+type WorkspaceProjectDiagnosticStatus =
+  | "ok"
+  | "not-registered"
+  | "missing-folder"
+  | "missing-manifest"
+  | "corrupt-manifest"
+  | "id-mismatch";
+
+export type WorkspaceProjectDiagnostic = {
+  projectId: string;
+  rootPath?: string;
+  status: WorkspaceProjectDiagnosticStatus;
+  recoverable: boolean;
+  backupAvailable: boolean;
+};
+
+function readValidProjectRecord(filePath: string, projectId: string): WorkspaceProjectRecordV2 | null {
+  if (!fs.existsSync(filePath)) return null;
+  try {
+    const parsed = workspaceProjectRecordSchema.safeParse(readJsonFile(filePath));
+    if (!parsed.success || parsed.data.id !== projectId) return null;
+    return normalizeWorkspaceProjectRecord(parsed.data);
+  } catch {
+    return null;
+  }
+}
+
+export function diagnoseWorkspaceProject(projectId: string, deps: { settingsRoot: string }): WorkspaceProjectDiagnostic {
+  const id = String(projectId || "").trim();
+  const found = findWorkspaceForEdit(deps.settingsRoot, id)?.entry;
+  const entry = found?.id === id ? found : null;
+  if (!entry) return { projectId: id, status: "not-registered", recoverable: false, backupAvailable: false };
+  const rootPath = entry.rootPath;
+  if (entry.missing || !fs.existsSync(rootPath)) {
+    return { projectId: id, rootPath, status: "missing-folder", recoverable: false, backupAvailable: false };
+  }
+  const backupAvailable = Boolean(readValidProjectRecord(workspaceProjectBackupFile(rootPath), id));
+  const manifestPath = workspaceProjectFile(rootPath);
+  if (!fs.existsSync(manifestPath)) {
+    return { projectId: id, rootPath, status: "missing-manifest", recoverable: backupAvailable, backupAvailable };
+  }
+  try {
+    const raw = readJsonFile(manifestPath);
+    if (recoveryProjectIdDiffers(raw, id)) {
+      return { projectId: id, rootPath, status: "id-mismatch", recoverable: false, backupAvailable };
+    }
+    if (!workspaceProjectRecordSchema.safeParse(raw).success) {
+      return { projectId: id, rootPath, status: "corrupt-manifest", recoverable: backupAvailable, backupAvailable };
+    }
+    return { projectId: id, rootPath, status: "ok", recoverable: false, backupAvailable };
+  } catch {
+    return { projectId: id, rootPath, status: "corrupt-manifest", recoverable: backupAvailable, backupAvailable };
+  }
+}
+
+export function recoverWorkspaceProject(projectId: string, deps: { settingsRoot: string }): WorkspaceProjectRecordV2 {
+  const diagnostic = diagnoseWorkspaceProject(projectId, deps);
+  if (!diagnostic.rootPath || !diagnostic.recoverable) {
+    throw new Error(`Workspace project is not recoverable: ${projectId}`);
+  }
+  const recovered = recoverWorkspaceManifest(diagnostic.rootPath, projectId, Date.now());
+  bindWorkspaceLocation(deps.settingsRoot, { id: recovered.id, name: recovered.name, rootPath: diagnostic.rootPath });
+  return normalizeWorkspaceProjectRecord({ ...recovered, lastKnownRootPath: diagnostic.rootPath });
+}
 
 // 仅本次展示的目录凭据，不进入清单、备份或位置表。
 export type WorkspaceReadRecord = WorkspaceProjectRecordV2 & { nativeDirectoryInstance?: string };

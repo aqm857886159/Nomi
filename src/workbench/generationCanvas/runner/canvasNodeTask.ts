@@ -4,6 +4,18 @@ import type { CatalogTaskRunOptions } from './catalogTaskResolve'
 import { withConnectedTextPrompts } from './connectedTextPrompt'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import type { GenerationNodeExecutorContext } from './generationNodeExecutor'
+import type { CanvasResendDecision } from '../../../../electron/shared/canvas/canvasResendDecide'
+import i18n from '../../../i18n'
+import { productionRunApi } from '../../production/productionRunApi'
+import { releaseUnknownSubmission, synchronizeCanvasOpenRuns } from '../../production/releaseUnknownSubmission'
+import { isProjectExecutionContextCurrent, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
+import { reportCanvasFeedback } from '../components/canvasFeedback'
+import { finalsMadeFrom, sampleByTaskId, type SampleFinalRequest } from '../model/sampleFacts'
+import { confirmGenerationResend, spendCostKind } from '../spend/spendConfirm'
+import { sampleFinalCredits } from '../spend/useSendCost'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import type { GenerationRunOutcome } from './generationRunOutcome'
+import { shouldSuggestRetrieval } from './retrievalRecovery'
 
 /**
  * 一个要花钱的节点这一次交给目录的是什么：接上连线文字的节点 + 读好的参考 + 后缀。
@@ -27,4 +39,43 @@ export function catalogTaskOf(node: GenerationCanvasNode, context: GenerationNod
       ...(regionEdit ? { regionEdit } : {}),
     },
   }
+}
+
+/** 渲染层承接主进程「重发 / 放行结果不明」决策：弹确认卡并逐笔放行被点名的在途单。 */
+export async function resolveSingleNodeResendPrompt(input: {
+  project: ProjectExecutionContext
+  nodeId: string
+  fallbackNode: GenerationCanvasNode | undefined
+  decision: Extract<CanvasResendDecision, { action: 'ask' }>
+  sampleFinal?: SampleFinalRequest
+}): Promise<{ outcome: GenerationRunOutcome } | { decisionId: string }> {
+  const { project, nodeId, fallbackNode, decision, sampleFinal } = input
+  const projectId = project.binding.projectId
+  if (!isProjectExecutionContextCurrent(project)) return { outcome: 'unavailable' }
+  synchronizeCanvasOpenRuns(projectId, decision.open)
+  const current = useGenerationCanvasStore.getState().nodes.find(value => value.id === nodeId) ?? fallbackNode
+  let secondSampleFinal: Parameters<typeof confirmGenerationResend>[0]['secondSampleFinal']
+  if (sampleFinal && current && !decision.resultUnknown && !decision.open.length && finalsMadeFrom(current, sampleFinal.draftTaskId).length) {
+    const sample = sampleByTaskId(current, sampleFinal.draftTaskId)
+    const price = sample && await sampleFinalCredits(sample, sampleFinal.resolution, i18n.language)
+    if (!isProjectExecutionContextCurrent(project)) return { outcome: 'unavailable' }
+    secondSampleFinal = { resolution: sampleFinal.resolution, ...(price ? { credits: price } : {}) }
+  }
+  const confirmed = await confirmGenerationResend({
+    resultUnknown: decision.resultUnknown,
+    unretrieved: shouldSuggestRetrieval(current, decision),
+    kind: current ? spendCostKind(current.kind) : 'image',
+    secondSampleFinal,
+  })
+  if (!isProjectExecutionContextCurrent(project)) return { outcome: 'unavailable' }
+  if (!confirmed) return { outcome: 'declined' }
+  try {
+    // 只放行主进程这一次列出的那几笔；卡开着时新冒出来的不在号里，主进程照旧拒。
+    for (const entry of decision.release) await releaseUnknownSubmission(projectId, entry.runId, entry.jobId, productionRunApi, decision.decisionId)
+    project.assertCurrent()
+  } catch {
+    reportCanvasFeedback(i18n.t('generationCommon.observability.releaseConfirm.failed'), 'error', { identity: `node:${nodeId}`, reason: 'release-failed', projectId, nodeIds: [nodeId] })
+    return { outcome: 'unavailable' }
+  }
+  return { decisionId: decision.decisionId }
 }

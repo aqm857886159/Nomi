@@ -7,6 +7,14 @@ import { freeId, isFrame, isInteger, type TimelineDiagnostic } from './timelineI
 
 // 操作规则共用的几步：找到那一段，找不到就拒绝并说清有哪些；换掉一段；改它露出来的范围。
 
+/** 换素材：换上备好的一段（从它的 offsetStartFrame 放起），或同一条素材改从第几帧放起。 */
+export type ClipReplacement = { clipId: string } & (
+  | { clip: TimelineClip; relink?: boolean }
+  /** 画布上重新生成的结果：一定换上，放多长见 RULES.replace。 */
+  | { clip: TimelineClip; regenerated: true }
+  | { sourceStartFrame: number }
+)
+
 /** 规则手里的每样东西都带着「文件里的原样」这一格；照字段另拼会编译不过，新来的只从 bringIn 进来。 */
 export type Kept<T> = T & { unseen: Record<string, unknown> | undefined }
 type TrackOf<C> = Omit<TimelineTrack, 'clips'> & { clips: C[] }

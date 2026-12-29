@@ -4,10 +4,10 @@ import type { VendorAccountBalance } from '../../../../electron/shared/contracts
 import { createReactTestRenderer } from '../../ai/v4/testReactRenderer'
 import {
   BALANCE_TTL_MS,
-  openTopUp,
   resetVendorBalanceCacheForTest,
   useVendorBalance,
 } from './useVendorBalance'
+import { openVendorTopUp } from '../../observability/failureActionPorts'
 
 function makeBalance(remainCredits: number): VendorAccountBalance {
   return {
@@ -105,7 +105,7 @@ describe('useVendorBalance（独立于约价钩子：TTL 过期主动回退 + �
     await flushMicrotasks()
     expect(latest?.remainCredits).toBe(1)
 
-    openTopUp('apimart', 'https://apimart.ai/console')
+    openVendorTopUp('apimart', 'https://apimart.ai/console')
     expect(open).toHaveBeenCalledWith('https://apimart.ai/console', '_blank', 'noopener,noreferrer')
     for (const listener of [...focusListeners]) listener()
     await flushMicrotasks()

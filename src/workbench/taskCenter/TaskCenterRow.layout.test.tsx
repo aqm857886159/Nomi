@@ -37,6 +37,21 @@ async function mount(row: Record<string, unknown>) {
 const titleRow = (row: HTMLElement) => row.querySelector('[data-task-title]')!.parentElement!
 
 describe('任务中心行布局：只改失败行', () => {
+  it.each(['error', 'cancelled'])('does not infer a refund or zero cost for %s', async outcome => {
+    const row = await mount({ group: 'done', outcome, phaseText: 'Stopped', settledCredits: 0 })
+    expect(row.querySelector('[data-task-settled-credits]')).toBeNull()
+    expect(row.textContent).not.toMatch(/credits|refund/i)
+  })
+
+  it.each(['zh-CN', 'en'] as const)('shows prompt-changed notice only when promptChanged is true (%s)', async (locale) => {
+    await i18n.changeLanguage(locale)
+    const changed = await mount({ group: 'running', phaseText: 'Generating', promptChanged: true })
+    const expected = i18n.t('generationCommon.observability.progress.promptChangedSinceApproval')
+    expect(changed.querySelector('[data-task-prompt-changed="true"]')?.textContent).toBe(expected)
+    const unchanged = await mount({ group: 'running', phaseText: 'Generating' })
+    expect(unchanged.querySelector('[data-task-prompt-changed]')).toBeNull()
+    expect(unchanged.textContent).not.toContain(expected)
+  })
   it('已完成行：模型名在结算行右端（截断样式不变），标题行里只有标题和时间', async () => {
     const row = await mount({ group: 'done', outcome: 'success', phaseText: 'Done', settledCredits: 1.5 })
     const model = row.querySelector<HTMLElement>('[data-task-model-name]')!

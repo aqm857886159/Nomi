@@ -22,7 +22,7 @@ function hasDialogue(prompt: string, line: string, suffix: string): boolean {
 
 /** 一个节点。单独用只有一处：旧版崩溃留下的那几笔日志接回画布时，里面还带着老样子的节点。 */
 export function nodeWithDialogueInPrompt<T>(node: T): T {
-  if (!isBag(node) || !isBag(node.meta) || !("dialogue" in node.meta)) return node;
+  if (!isBag(node) || !isBag(node.meta) || typeof node.meta.dialogue !== "string") return node;
   const { dialogue, ...meta } = node.meta;
   const line = words(dialogue);
   if (!line) return { ...node, meta };

@@ -267,6 +267,46 @@ describe('逐项勾选的「开始生成」卡上有价，跟着勾选变', () =
     expect(costText(host)).toContain(atLeast!)
     expect(boardCells(host), '直接带问价单的卡（任务中心重试走这条）上 cost.batch-card 只有一格').toBe(1)
   })
+
+  it('#81: 一镜含首帧+视频两份请求时，按钮行数与「其中 K 项有一步价未知」数同一样东西，勾选变动同步更新', async () => {
+    const host = mountCard()
+    const rows = [1, 2, 3, 4, 5].map((i) => ({ id: `shot:${i}`, label: `镜 ${i}`, checked: true }))
+    const req = (id: string) => ({ vendorKey: 'apimart', request: { kind: 'text_to_image', prompt: '', extras: { nodeId: id, modelKey: 'm' } } }) as unknown as VendorPriceRequest
+    for (const i of [1, 2, 3, 4, 5]) {
+      bridge.prices.set(`kf-${i}`, quote(0.06))
+      bridge.prices.set(`vid-${i}`, null)
+    }
+    const price = [1, 2, 3, 4, 5].flatMap((i) => [
+      { rowId: `shot:${i}`, request: req(`kf-${i}`) },
+      { rowId: `shot:${i}`, request: req(`vid-${i}`) },
+    ])
+    const labelsFor = (count: number) => ({
+      title: i18n.t('storyboardEditor.batch.title', { count }),
+      confirmLabel: i18n.t('storyboardEditor.batch.confirm', { count }),
+    })
+    void useSpendConfirmStore.getState().requestConfirm({
+      ...labelsFor(5),
+      labelsFor,
+      message: '',
+      kind: 'generation',
+      planRows: rows,
+      price,
+    } as never)
+    const confirmBtn = () => host.querySelector<HTMLButtonElement>('[data-spend-confirm-action="confirm"]')?.textContent ?? ''
+    await cardShows(host, () => costText(host).includes(i18n.t('generationCommon.batchPlan.estCostPartUnknownCount', { count: 5 })))
+    // 5 个镜头 × (首帧有价 + 视频价未知)：按钮按勾选行数说 5 项，费用块说其中 5 项有一步价未知（不把整行说成无价，也不把 5 行写成 10 项）。
+    expect(confirmBtn()).toBe(i18n.t('storyboardEditor.batch.confirm', { count: 5 }))
+    const expected5 = priceTotalsText(sumPricesByUnit([
+      ...Array.from({ length: 5 }, (_, idx) => ({ vendorKey: 'apimart', price: quote(0.06), rowId: `shot:${idx + 1}` })),
+      ...Array.from({ length: 5 }, (_, idx) => ({ vendorKey: 'apimart', price: null, rowId: `shot:${idx + 1}` })),
+    ]), i18n.language, getSendCostUnit(), i18n.t.bind(i18n)).amount
+    expect(costText(host)).toContain(expected5!)
+
+    // 勾掉 1 镜：按钮当场变 4 项，有一步价未知也同步变 4 项。
+    untick(host, '镜 5')
+    await cardShows(host, () => confirmBtn() === i18n.t('storyboardEditor.batch.confirm', { count: 4 }))
+    await cardShows(host, () => costText(host).includes(i18n.t('generationCommon.batchPlan.estCostPartUnknownCount', { count: 4 })))
+  })
 })
 
 it('一行要发两份（先出首帧再出视频）、视频估不出：按行数，和「生成 2 项」数同一样东西，也不说整行都没价', async () => {

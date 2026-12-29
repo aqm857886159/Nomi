@@ -39,10 +39,10 @@ const offer = (count: number, patch: Partial<SpendOfferRows> = {}): SpendOfferRo
   ...patch,
 })
 
-async function mount(operationId: string, value: SpendOfferRows | null): Promise<void> {
+async function mount(operationId: string, value: SpendOfferRows | null, stopped = false): Promise<void> {
   const store = createSpendOfferRowsStore()
   store.setState({ offer: value })
-  await act(async () => root.render(<SpendOfferRowsContext.Provider value={store}><GenerationReceiptPointers operationId={operationId} /></SpendOfferRowsContext.Provider>))
+  await act(async () => root.render(<SpendOfferRowsContext.Provider value={store}><GenerationReceiptPointers operationId={operationId} stopped={stopped} /></SpendOfferRowsContext.Provider>))
 }
 
 beforeEach(async () => {
@@ -62,7 +62,7 @@ afterEach(async () => {
   vi.clearAllMocks()
 })
 
-function closedBatch(nodes: GenerationCanvasNode[]) {
+function closedBatch(nodes: GenerationCanvasNode[], stop?: 'sent' | 'unsent') {
   const at = '2026-12-19T00:00:00Z'
   const shotIds = nodes.map(node => node.id)
   const run = {
@@ -71,8 +71,8 @@ function closedBatch(nodes: GenerationCanvasNode[]) {
       operationId: 'op-1',
       shots: shotIds.map(shotId => ({ shotId, nodeId: shotId })),
       presentations: [{
-        shotIds, fromGate: 0, openedAt: at, closed: { at, by: 'handed_to_canvas' },
-        handOvers: shotIds.map(shotId => ({ shotId, by: 'gesture', at, canvasRunId: shotId, settled: { at, outcome: 'accepted' } })),
+        shotIds, fromGate: 0, openedAt: at, closed: { at, by: stop === 'unsent' ? 'stopped' : 'handed_to_canvas' },
+        handOvers: stop === 'unsent' ? [] : shotIds.map(shotId => ({ shotId, by: 'gesture', at, canvasRunId: `canvas-${shotId}`, settled: { at, outcome: 'accepted' } })),
       }],
     },
   }
@@ -98,6 +98,51 @@ function gone(): string {
 }
 
 describe('GenerationReceiptPointers · the shots of one generation live in the chat', () => {
+  it.each(['zh-CN', 'en'])('Stop at 42s, automatic result at 200s, then restore the saved run (%s)', async locale => {
+    await i18n.changeLanguage(locale)
+    const image: GenerationCanvasNode = {
+      ...video('n0'), kind: 'image', status: 'running',
+      runs: [{ id: 'n0', status: 'running', startedAt: 0, updatedAt: 42000, taskId: 'submitted' }],
+    }
+    closedBatch([image], 'sent')
+    const check = (expected: string) => {
+      const line = receipt()!
+      expect(line.textContent).toContain(expected)
+      expect(line.className).not.toMatch(/danger|bg-/)
+    }
+    await mount('op-1', null, true)
+    const ready = i18n.t('agentPanelV4.spendCard.receiptReady')
+    const saved = JSON.stringify(useProductionCanvasLandingStore.getState().runs)
+    check(i18n.t('agentPanelV4.spendCard.receiptFinishingImage'))
+    const done: GenerationCanvasNode = {
+      ...image, status: 'success',
+      runs: [{ ...image.runs![0]!, status: 'success', updatedAt: 200000, completedAt: 200000 }],
+    }
+    await act(async () => { useGenerationCanvasStore.setState({ nodes: [done] }) })
+    check(ready)
+    await act(async () => {
+      useGenerationCanvasStore.setState({ nodes: [{
+        ...done, status: 'running',
+        runs: [{ id: 'next', status: 'running', startedAt: 201000, updatedAt: 201000 }, ...done.runs!],
+      }] })
+    })
+    check(ready)
+    const nodes = JSON.stringify(useGenerationCanvasStore.getState().nodes)
+    await act(async () => root.unmount())
+    root = createRoot(host)
+    useProductionCanvasLandingStore.getState().reset()
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: JSON.parse(nodes), edges: [], groups: [] }, 'project-receipt')
+    useProductionCanvasLandingStore.getState().setRuns('project-receipt', JSON.parse(saved))
+    await mount('op-1', null, true)
+    check(ready)
+  })
+
+  it('stops before send even when a previous image succeeded', async () => {
+    closedBatch([{ ...video('n0'), kind: 'image', status: 'success' }], 'unsent')
+    await mount('op-1', null)
+    expect(receipt()!.textContent).toContain(i18n.t('agentPanelV4.spendCard.receiptUnsent'))
+  })
+
   it('offer open: every shot is on its own row, nothing folded, no receipt line yet; × and 恢复 sit beside the rows, never inside the row button', async () => {
     await mount('op-1', offer(12))
     expect(host.querySelector('[data-v4-block="generation-receipt-pointers"]')!.getAttribute('data-offer-open')).toBe('true')
@@ -153,8 +198,8 @@ describe('GenerationReceiptPointers · the shots of one generation live in the c
         presentations: [{
           shotIds: ['n0', 'n1'], fromGate: 0, openedAt: at, closed: { at, by: 'handed_to_canvas' },
           handOvers: [
-            { shotId: 'n0', by: 'gesture', at, canvasRunId: 'n0', settled: { at, outcome: 'accepted' } },
-            { shotId: 'n1', by: 'gesture', at, canvasRunId: 'n1', settled: { at, outcome: 'accepted' } },
+            { shotId: 'n0', by: 'gesture', at, canvasRunId: 'canvas-n0', settled: { at, outcome: 'accepted' } },
+            { shotId: 'n1', by: 'gesture', at, canvasRunId: 'canvas-n1', settled: { at, outcome: 'accepted' } },
           ],
         }],
       },
@@ -177,7 +222,7 @@ describe('GenerationReceiptPointers · the shots of one generation live in the c
         canvasDetached: true,
         presentations: [{
           shotIds: ['cand-1'], fromGate: 0, openedAt: at, closed: { at, by: 'handed_to_canvas' },
-          handOvers: [{ shotId: 'cand-1', by: 'gesture', at, canvasRunId: 'c1', settled: { at, outcome: 'accepted' } }],
+          handOvers: [{ shotId: 'cand-1', by: 'gesture', at, canvasRunId: 'canvas-c1', settled: { at, outcome: 'accepted' } }],
         }],
       },
     }
@@ -203,8 +248,8 @@ describe('GenerationReceiptPointers · the shots of one generation live in the c
         presentations: [{
           shotIds: ['n0', 'n1'], fromGate: 0, openedAt: at, closed: { at, by: 'handed_to_canvas' },
           handOvers: [
-            { shotId: 'n0', by: 'gesture', at, canvasRunId: 'n0', settled: { at, outcome: 'accepted' } },
-            { shotId: 'n1', by: 'gesture', at, canvasRunId: 'n1', settled: { at, outcome: 'accepted' } },
+            { shotId: 'n0', by: 'gesture', at, canvasRunId: 'canvas-n0', settled: { at, outcome: 'accepted' } },
+            { shotId: 'n1', by: 'gesture', at, canvasRunId: 'canvas-n1', settled: { at, outcome: 'accepted' } },
           ],
         }],
       },

@@ -56,8 +56,9 @@ vi.mock('../lane/laneClient', () => ({ laneClient: { context: () => fixture.owne
   setPolicy: fixture.setPolicy,
   prepareInput: () => fixture.prepareInput(),
   conversation: () => fixture.owner ? { workspaceId: (fixture.owner as { subscriptionId: string }).subscriptionId, laneName: fixture.projection.lane, sessionId: 'session-main' } : null,
+  lanes: () => [{ laneName: fixture.projection.lane, sessionId: 'session-main' }], createLane: fixture.createLane,
   projection: () => fixture.projection, cancelQueued: fixture.cancelQueued, abort: fixture.abort,
-  createLane: fixture.createLane, lanes: () => [{ laneName: 'main' }], compact: fixture.compact, editSummary: fixture.editSummary } }))
+  compact: fixture.compact, editSummary: fixture.editSummary } }))
 vi.mock('../../workbenchStore', () => ({ useWorkbenchStore: Object.assign(
   (selector: (state: typeof fixture.state) => unknown) => selector(fixture.state), { getState: () => fixture.state, setState: (patch: Partial<typeof fixture.state> | ((state: typeof fixture.state) => Partial<typeof fixture.state>)) => Object.assign(fixture.state, typeof patch === 'function' ? patch(fixture.state) : patch) },
 ) }))
@@ -80,7 +81,7 @@ function mountActions(
     actions = useAgentPanelV4Actions(surface, {
       context: { full: fixture.full },
       running: fixture.running,
-      snapshot: { workspaceId: 'workspace-a', lanes: [{ laneName: 'main', sessionId: 'session-main' }], active: { lane: 'main', queues: [{ entryId: 'queued-1' }], ...active } },
+      snapshot: { workspaceId: 'workspace-a', lanes: [{ laneName: fixture.projection.lane, sessionId: 'session-main' }], active: { lane: fixture.projection.lane, queues: [{ entryId: 'queued-1' }], ...active } },
       ...more,
     } as unknown as AgentPanelV4Data, onFull)
     if (latest) latest.current = actions
@@ -127,6 +128,7 @@ beforeEach(() => {
   fixture.prepareInput.mockReset().mockImplementation(async () => currentAddress())
   fixture.cancelQueued.mockReset()
   fixture.abort.mockReset()
+  fixture.createLane.mockReset().mockImplementation(async (lane: string) => { fixture.projection = { ...fixture.projection, lane }; return { ok: true } })
   fixture.full = false
   fixture.running = false
   onFull.mockReset()
@@ -698,6 +700,39 @@ describe('F12 stop cancels pending input admission', () => {
   })
 })
 
+
+describe('随包片子那段对话里他说的第一句：另起一段', () => {
+  beforeEach(() => { fixture.projection = { lane: '冬禾护手霜', parts: [] }; fixture.say.mockResolvedValue({ ok: true }) })
+
+  it('新开一段再发，护手霜那段不添他的话；发完输入框清空', async () => {
+    expect(await mountActions().send('keep this draft')).toBe(true)
+    expect(fixture.createLane).toHaveBeenCalledExactlyOnceWith('agentPanelV4.newConversation')
+    expect(fixture.say).toHaveBeenCalledOnce()
+    expect(fixture.projection.lane).toBe('agentPanelV4.newConversation')
+    expect(fixture.state.projectAgentDraft).toBe('')
+  })
+
+  it('普通对话里照旧接着说，不新开', async () => {
+    fixture.projection = { lane: 'main', parts: [] }
+    expect(await mountActions().send('keep this draft')).toBe(true)
+    expect(fixture.createLane).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['开新对话没成', async () => ({ ok: false, code: 'agent_lane_failed', diagnostic: 'agent_lane_failed' })],
+    ['等的时候换了项目', async (lane: string) => {
+      fixture.projection = { lane, parts: [] }
+      fixture.owner = { subscriptionId: 'workspace-b', binding: { projectId: 'project-b', immutableProjectUuid: 'uuid-b' } }
+      return { ok: true }
+    }],
+  ])('%s：一句都不发，字还在输入框里', async (_name, createLane) => {
+    fixture.createLane.mockImplementation(createLane)
+    await mountActions().send('keep this draft')
+    expect(fixture.say).not.toHaveBeenCalled()
+    expect(fixture.state.projectAgentDraft).toBe('keep this draft')
+    expect(fixture.state.projectAgentAdmissionId).toBeNull()
+  })
+})
 
 it('F12: an old cancelled send finally never clears the next same-conversation admission', async () => {
   let releaseOld!: (address: ReturnType<typeof currentAddress>) => void, releaseNew!: (address: ReturnType<typeof currentAddress>) => void

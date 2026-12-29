@@ -24,6 +24,8 @@ type OverlaySelectionBoxProps = {
   /** 吸附引导线变化（归一化坐标，null=无）。*/
   onSnapGuides: (guides: { x: number | null; y: number | null }) => void
   children: React.ReactNode
+  /** 按下没拖就松手。给了它，挪不到 3 像素都算点。 */
+  onClick?: () => void
   /**
    * 双击（改字）挂在框本身：拖动开始时框对指针 setPointerCapture，之后的 click / dblclick 都派发给框、不再落到里层内容，
    * 里层的 onDoubleClick 永远收不到（#1136 复核实测：选中态双击字幕进不了编辑）。
@@ -61,6 +63,7 @@ export default function OverlaySelectionBox({
   stageHeight,
   onTransform,
   onSnapGuides,
+  onClick,
   onDoubleClick,
   children,
 }: OverlaySelectionBoxProps): JSX.Element {
@@ -74,17 +77,21 @@ export default function OverlaySelectionBox({
     const startY = event.clientY
     const startCenterPx = { x: centerNorm.x * stageWidth, y: centerNorm.y * stageHeight }
 
+    let moved = false
     startEditSession({
       event,
       onMove: (move) => {
+        moved ||= Math.hypot(move.clientX - startX, move.clientY - startY) > (onClick ? 3 : 0)
+        if (!moved) return
         const px = { x: startCenterPx.x + (move.clientX - startX), y: startCenterPx.y + (move.clientY - startY) }
         const snapped = snapCenterToGuides(clampCenter(pixelToCenter(px, stageWidth, stageHeight)))
         onSnapGuides({ x: snapped.guideX, y: snapped.guideY })
         onTransform({ position: snapped.center })
       },
+      onRelease: () => { if (!moved) onClick?.() },
       onEnd: () => onSnapGuides({ x: null, y: null }),
     })
-  }, [centerNorm.x, centerNorm.y, onSnapGuides, onTransform, startEditSession, stageHeight, stageWidth])
+  }, [centerNorm.x, centerNorm.y, onClick, onSnapGuides, onTransform, startEditSession, stageHeight, stageWidth])
 
   const beginHandleScale = React.useCallback((event: React.PointerEvent<HTMLElement>) => {
     event.preventDefault()

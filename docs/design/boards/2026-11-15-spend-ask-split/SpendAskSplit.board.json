@@ -240,16 +240,16 @@
     {
       "id": "ask.cost",
       "label": "确认条·预估花费（按钮行左侧）",
-      "component": "预留给 src/workbench/ai/v4/AgentPanelV4SpendBar.tsx#V4SpendBar 按钮行左侧（接 ModelSurfaces cost.batch-card）",
+      "component": "src/workbench/ai/v4/AgentPanelV4SpendBar.tsx#V4SpendBar + src/workbench/generationCanvas/spend/PriceTotalsEstimate.tsx（cost.batch-card）",
       "change": "new",
-      "status": "missing",
-      "owner": "模型面板 cost.batch-card（那条分支合入后的下一刀）",
+      "status": "implemented",
+      "assertions": ["board:SpendAskSplit/ask.cost"],
       "states": [
         "zh-en",
         "empty"
       ],
       "anchor": "未定",
-      "note": "「约 N 积分」（单位写成字，12-27 起不画硬币）、去掉一镜跟着减；这一刀按钮行左侧留空给它。「算不出不印数」已被 1a 取代（12-15，用户原话「按你的推荐去做就好了，这些决策。」）：目标说法（A2 落地时）：算不出印「价未知」+ 原因 + 价目日期；现在确认卡估不出时按钮只写字，不印数、不写 0；该卡由 A2 改"
+      "note": "「约 N 积分」（单位写成字，12-27 起不画硬币）：同价批与单镜同样经共用 PriceTotalsEstimate 在操作行左侧展示整批预估合计，去掉一镜跟着减；官方算不出价印「价未知」，绝不印 0；无价目中转站与本机模型不乱印。"
     },
     {
       "id": "ask.actions",

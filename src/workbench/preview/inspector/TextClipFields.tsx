@@ -30,7 +30,7 @@ function Words({ clip, was }: { clip: TimelineTextClip; was?: string }): JSX.Ele
   React.useEffect(() => () => keepRef.current(), [])
   return <div className="group/words relative mx-4 mb-3 mt-1">
     <textarea
-      aria-label={t('timelinePreview.textStyle.words')} data-inspector-words="true" value={draft ?? clip.text}
+      aria-label={t('timelinePreview.textStyle.words')} data-inspector-words="true" value={draft ?? clip.text} placeholder={t('timelineEditor.textTrack.empty')}
       title={was ? t('timelinePreview.previewInspector.was', { value: was }) : undefined}
       className={cn('block h-[84px] w-full resize-none rounded-panel border-0 px-3.5 py-3 pb-8 text-title leading-6 shadow-[inset_0_0_0_1px_var(--nomi-ink-20)] outline-none focus:shadow-[inset_0_0_0_1.5px_var(--nomi-ink-40)]', was ? CHANGED_VALUE_TONE : 'bg-nomi-paper text-nomi-ink')}
       onChange={(event) => write(event.currentTarget.value)}

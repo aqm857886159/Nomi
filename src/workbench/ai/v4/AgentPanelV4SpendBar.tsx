@@ -23,17 +23,27 @@ import type { InterventionData } from './agentPanelV4Types'
 /**
  * 逐镜价格折叠（SpendCardQ1 板 card.per-shot，D5）。
  *
- * 只在已知镜价不同、或混有算不出价的镜时出现（投影定的）：折叠口一句「逐镜」，展开每镜一行「镜号 · 模型 · 比例 · 时长」+ 那一镜的价，
- * 以及底行仅含已知项的小计（混有未知项时接「，另有 N 项没有价格」，不写成总价）。
+ * 只在已知镜价不同、或混有算不出价的镜时出现（投影定的）：折叠口常显「逐镜 · 已知小计」（混有未知项时接「，另有 N 项没有价格」，不写成总价），
+ * 不用额外点开就能先看小计；展开每镜一行「镜号 · 模型 · 比例 · 时长」+ 那一镜的价。
  * 那一镜的价就是它发送键上那一句（「约 0.7 积分」），算不出的印 `—`。
  * 全部算不出价或仅本机跑的那一档投影根本不给这一块——不是印 `¥0`。
  */
 function V4PriceRow({ price }: { price: NonNullable<InterventionData['price']> }): JSX.Element {
   return (
     <details className="group" data-v4-block="price-per-item" data-board="card.per-shot">
-      <summary className="flex cursor-pointer list-none items-center gap-1 text-micro text-nomi-ink-40">
-        <IconChevronRight size={12} className="group-open:rotate-90" aria-hidden="true" />
-        {price.perItemLabel}
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-1 gap-y-0.5 text-micro text-nomi-ink-40 [&::-webkit-details-marker]:hidden">
+        <span className="inline-flex shrink-0 items-center gap-1">
+          <IconChevronRight size={12} className="shrink-0 group-open:rotate-90" aria-hidden="true" />
+          {price.perItemLabel}
+        </span>
+        <span aria-hidden="true">·</span>
+        <span className="inline-flex flex-wrap items-center" data-v4-price-subtotal>
+          <span className="mr-1">{price.subtotal.label}</span>
+          <span className="tabular-nums text-nomi-ink-60" data-v4-price-subtotal-amount>
+            {price.subtotal.amount}
+          </span>
+          {price.summary ? <span data-v4-price-unknown-summary>{price.summary}</span> : null}
+        </span>
       </summary>
       <div className="mt-1 flex flex-col gap-0.5">
         {price.perItem.map((item) => (
@@ -42,11 +52,6 @@ function V4PriceRow({ price }: { price: NonNullable<InterventionData['price']> }
             <span className="shrink-0 tabular-nums" data-v4-price-amount={item.unit}>{item.amount}</span>
           </V4Row>
         ))}
-      </div>
-      <div className="mt-1 flex flex-wrap items-center text-micro text-nomi-ink-40" data-v4-price-subtotal>
-        <span className="mr-1">{price.subtotal.label}</span>
-        <span className="tabular-nums text-nomi-ink-60" data-v4-price-subtotal-amount>{price.subtotal.amount}</span>
-        {price.summary ? <span data-v4-price-unknown-summary>{price.summary}</span> : null}
       </div>
     </details>
   )

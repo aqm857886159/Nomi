@@ -16,6 +16,13 @@ it('没有老台词的项目原样返回同一个对象；存着空白的只把�
   expect(withShotDialogueInPrompt(project({ nodes: [shot({ dialogue: '  ' }, '推近')] })).payload.generationCanvas).toEqual({ nodes: [shot({}, '推近')] })
 })
 
+it('非字符串对白原样保留，不当作空白台词删除', () => {
+  const input = project({
+    nodes: [null, 0, false, [], { text: '走' }].map(dialogue => shot({ dialogue }, '推近')),
+  })
+  expect(withShotDialogueInPrompt(input)).toBe(input)
+})
+
 it('只有完整对白才去重，不能把画面里的一个字或更长的对白当成已经说过', () => {
   const caption = { subtitle: '灯亮了' }
   const old = { ...caption, dialogue: '走' }

@@ -477,4 +477,50 @@ describe('确认条 · 等人决定不画标题', () => {
     const nothing = projectSpendCard(pending([shot(1, { offer: 'removed' }), shot(2, { offer: 'removed' })]), [facts(1), facts(2)], IDLE, realT(locale), { locale, unit: 'credits' })!
     expect(nothing.slot.title).toBe(dictionaries[locale].spendCard.titleNothing)
   })
+
+  it('#81: 六镜同价时主按钮直接携带整批预估合计，去掉一镜跟着减；全未知标未知，重算中/本机不乱印', () => {
+    const six = projectSpendCard(pending(shots(6, 'video')), factsFor(6, 'video'), IDLE, realT('zh-CN'), { locale: 'zh-CN', unit: 'credits' })!
+    expect(six.slot.price, '同价不重复展开逐镜折叠').toBeUndefined()
+    expect(six.slot.confirmLabel).toContain('4.2')
+
+    const five = projectSpendCard(
+      pending([shot(1), shot(2, { offer: 'removed' }), shot(3), shot(4), shot(5), shot(6)]),
+      factsFor(6, 'video'),
+      IDLE,
+      realT('zh-CN'),
+      { locale: 'zh-CN', unit: 'credits' },
+    )!
+    expect(five.slot.confirmLabel).toContain('3.5')
+
+    const explicitUnknown: VendorPricePreview = { kind: 'unknown', reason: 'token', asOf: '2026-12-14' }
+    const allUnknown = projectSpendCard(
+      pending([shot(1), shot(2)]),
+      [facts(1, { price: explicitUnknown }), facts(2, { price: explicitUnknown })],
+      IDLE,
+      realT('zh-CN'),
+      { locale: 'zh-CN', unit: 'credits' },
+    )!
+    expect(allUnknown.slot.confirmLabel).toContain('价未知')
+
+    const local: VendorPricePreview = { kind: 'local', origin: 'local', source: 'comfy', unit: 'usd', usd: 0 }
+    const localCard = projectSpendCard(
+      pending([shot(1), shot(2)]),
+      [facts(1, { price: local }), facts(2, { price: local })],
+      IDLE,
+      realT('zh-CN'),
+      { locale: 'zh-CN', unit: 'credits' },
+    )!
+    expect(localCard.slot.price).toBeUndefined()
+    expect(localCard.slot.confirmLabel).not.toMatch(/积分|¥|\$|0/)
+
+    const loading = projectSpendCard(
+      pending(shots(2, 'video')),
+      [facts(1), facts(2, { price: explicitUnknown })],
+      { ...IDLE, repricing: true },
+      realT('zh-CN'),
+      { locale: 'zh-CN', unit: 'credits' },
+    )!
+    expect(loading.slot.confirmLabel).not.toContain('价未知')
+    expect(loading.slot.confirmLabel).not.toContain('0.7')
+  })
 })

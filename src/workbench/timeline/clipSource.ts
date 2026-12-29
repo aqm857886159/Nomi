@@ -1,6 +1,7 @@
 import type { GenerationCanvasNode, GenerationNodeResult } from '../generationCanvas/model/generationCanvasTypes'
 import { resultUrl } from '../generationCanvas/runner/referenceUrl'
-import type { TimelineClip } from './timelineTypes'
+import { findClip } from './kernel/timelineClips'
+import type { TimelineClip, TimelineState } from './timelineTypes'
 
 const ASSET_PREFIX = 'asset:'
 
@@ -17,6 +18,16 @@ export function clipSource(clip: Pick<TimelineClip, 'sourceNodeId'>): ClipSource
   const saved = clip.sourceNodeId
   if (!saved) return null
   return saved.startsWith(ASSET_PREFIX) ? { kind: 'asset', assetId: saved.slice(ASSET_PREFIX.length) } : { kind: 'canvas-node', nodeId: saved }
+}
+
+/** 素材库引用和画布上的导入卡都可以原位换文件。不要由地址推断付费生成能力。 */
+export function isFileClip(clip: Pick<TimelineClip, 'sourceNodeId'>, node?: Pick<GenerationCanvasNode, 'kind'>): boolean {
+  return clipSource(clip)?.kind === 'asset' || node?.kind === 'asset'
+}
+
+export function matchesFileTarget(timeline: TimelineState, clip: TimelineClip, trackId: string, fps: number): boolean {
+  const at = findClip(timeline, clip.id)
+  return timeline.fps === fps && at?.track.id === trackId && at.clip === clip
 }
 
 /** 片段背后的画布节点；来自素材库、或节点已经删掉的没有。 */

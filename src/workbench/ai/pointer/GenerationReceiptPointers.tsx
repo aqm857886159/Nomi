@@ -7,7 +7,7 @@ import { useGenerationCanvasStore } from '../../generationCanvas/store/generatio
 import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
 import { useShallow } from 'zustand/react/shallow'
 import { useStoreWithEqualityFn } from 'zustand/traditional'
-import { IconAlertCircle } from '@tabler/icons-react'
+import { IconAlertCircle, IconPlayerStop } from '@tabler/icons-react'
 import { ICON_TIERS } from '../../../design/iconTiers'
 import { cn } from '../../../utils/cn'
 import { sameFlatRecords } from '../../generationCanvas/nodes/composerGraphSnapshot'
@@ -24,8 +24,17 @@ import { formatStoryboardShotLabel, isAutoStoryboardShotTitle } from '../../gene
 import type { NodePointerSubject, Translate } from './nodePointerModel'
 import { receiptLine, receiptNodeForLine, receiptShots, type ReceiptLine, type ReceiptShot } from './generationReceiptFacts'
 
+const STOP_COPY = {
+  stopped: 'agentToolFailure.generation_cancelled',
+  unsent: 'agentPanelV4.spendCard.receiptUnsent',
+  ready: 'agentPanelV4.spendCard.receiptReady',
+  unknown: 'generationCommon.observability.error.submissionUnknown.reason',
+} as const
+
 const RECEIPT_COPY = {
   video: {
+    ...STOP_COPY,
+    finishing: 'agentPanelV4.spendCard.receiptFinishingVideo',
     generating: 'agentPanelV4.spendCard.receiptGeneratingVideo',
     generated: 'agentPanelV4.spendCard.receiptGeneratedVideo',
     incomplete: 'agentPanelV4.spendCard.receiptGeneratedCountVideo',
@@ -33,6 +42,8 @@ const RECEIPT_COPY = {
     partial: 'agentPanelV4.spendCard.receiptPartialVideo',
   },
   image: {
+    ...STOP_COPY,
+    finishing: 'agentPanelV4.spendCard.receiptFinishingImage',
     generating: 'agentPanelV4.spendCard.receiptGeneratingImage',
     generated: 'agentPanelV4.spendCard.receiptGeneratedImage',
     incomplete: 'agentPanelV4.spendCard.receiptGeneratedCountImage',
@@ -41,7 +52,13 @@ const RECEIPT_COPY = {
   },
 } as const
 
+const stoppedStyle = { icon: IconPlayerStop, tone: 'text-nomi-ink-60' }
 const RECEIPT_STYLE = {
+  stopped: stoppedStyle,
+  unsent: stoppedStyle,
+  finishing: stoppedStyle,
+  unknown: { icon: null, tone: 'text-nomi-ink-60' },
+  ready: { icon: IconCheck, tone: 'text-nomi-ink-60' },
   generating: { icon: StatusSpinner, tone: 'text-nomi-ink-60' },
   generated: { icon: IconCheck, tone: 'text-nomi-ink-60' },
   incomplete: { icon: null, tone: 'text-nomi-ink-60' },
@@ -111,12 +128,12 @@ function useSentSentence(operationId: string, shots: readonly ReceiptShot[]): st
   return t(shots.length === 1 ? 'agentPanelV4.spendCard.line.sentOne' : 'agentPanelV4.spendCard.line.sent', { count: shots.length, price })
 }
 
-export function GenerationReceiptPointers({ operationId }: { operationId: string }): JSX.Element | null {
+export function GenerationReceiptPointers({ operationId, stopped }: { operationId: string; stopped?: boolean }): JSX.Element | null {
   const { t } = useTranslation()
   const offer = useSpendOfferRows(operationId)
   const shots = useStoreWithEqualityFn(
     useProductionCanvasLandingStore,
-    store => (offer ? EMPTY_SHOTS : receiptShots(store.runs, operationId)),
+    store => (offer ? EMPTY_SHOTS : receiptShots(store.runs, operationId, stopped)),
     sameFlatRecords,
   )
   // 重试入队时旧结果可能仍在节点上。与画布一样优先读排队状态，进度帧不改变计数就不重绘。
@@ -126,7 +143,7 @@ export function GenerationReceiptPointers({ operationId }: { operationId: string
     const node = selectCanvasNodeById(state, shot.nodeId)
     const queued = Boolean(node && entries.length && selectGenerationFeedbackNode(node, null, entries).queued)
     return receiptNodeForLine(shot, node, queued)
-  }))))
+  }), shots[0]?.stop)))
   const failedNodeIds = useGenerationCanvasStore(useShallow(state => shots.flatMap(shot => {
     if (shot.detached || !shot.failedBeforeSending || !shot.nodeId) return []
     const node = selectCanvasNodeById(state, shot.nodeId)
@@ -138,12 +155,15 @@ export function GenerationReceiptPointers({ operationId }: { operationId: string
     () => {
       if (offer) return offer.pointers.map(spendOfferSubject)
       const failedSet = new Set(failedNodeIds)
-      return shots.map(shot => receiptSubject(shot, t, Boolean(shot.nodeId && failedSet.has(shot.nodeId))))
+      return shots.filter(shot => shot.nodeId || shot.detached).map(shot => receiptSubject(shot, t, Boolean(shot.nodeId && failedSet.has(shot.nodeId))))
     },
     [failedNodeIds, offer, shots, t],
   )
-  const sentence = useSentSentence(operationId, shots)
-  if (subjects.length === 0) return null
+  const sentSentence = useSentSentence(operationId, shots)
+  const sentence = stopped || shots[0]?.stop ? null : sentSentence
+  if (subjects.length === 0 && !line) {
+    return stopped ? <span role="status" className="text-caption text-nomi-ink-60">{t(STOP_COPY.stopped)}</span> : null
+  }
   const Icon = line ? RECEIPT_STYLE[line.phase].icon : null
   const receipt = line ? (
     <span
