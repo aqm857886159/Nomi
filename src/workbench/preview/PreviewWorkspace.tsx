@@ -63,22 +63,28 @@ const APPLY_TOLERANCE_PX = 1
 const APPLY_ATTEMPTS = 3
 
 /** 卡和卡之间那条缝，就是把手。平时看不见，指上去、按着、键盘停在上面时出一根短条。 */
-function SplitHandle({ vertical = false }: { vertical?: boolean }): JSX.Element {
+function SplitHandle({ vertical = false, hidden = false }: { vertical?: boolean; hidden?: boolean }): JSX.Element {
   return (
     <Separator
+      disabled={hidden}
+      aria-hidden={hidden || undefined}
       className={cn(
         'group relative z-10 flex flex-none items-center justify-center outline-none',
-        vertical ? 'w-2 cursor-col-resize' : 'h-2 cursor-row-resize',
+        hidden
+          ? (vertical ? 'pointer-events-none w-0 overflow-hidden' : 'pointer-events-none h-0 overflow-hidden')
+          : (vertical ? 'w-2 cursor-col-resize' : 'h-2 cursor-row-resize'),
       )}
       onPointerDownCapture={() => useWorkbenchStore.getState().editingPanelHistory.activate()}
       onFocusCapture={() => useWorkbenchStore.getState().editingPanelHistory.activate()}
     >
-      <span
-        className={cn(
-          'rounded-pill bg-nomi-ink-30 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100',
-          vertical ? 'h-9 w-1' : 'h-1 w-16',
-        )}
-      />
+      {hidden ? null : (
+        <span
+          className={cn(
+            'rounded-pill bg-nomi-ink-30 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100',
+            vertical ? 'h-9 w-1' : 'h-1 w-16',
+          )}
+        />
+      )}
     </Separator>
   )
 }
@@ -229,11 +235,7 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
     setRightCardFits(fits, !alignedRef.current)
     alignedRef.current = true
   }, [fits, setRightCardFits])
-  useApplyGroupLayout(
-    stageGroupRef,
-    stageWidth,
-    frame ? (frame.source.open ? [[STAGE_PANEL.source, frame.source.width], [STAGE_PANEL.preview, frame.preview]] : [[STAGE_PANEL.preview, frame.preview]]) : null,
-  )
+  useApplyGroupLayout(stageGroupRef, stageWidth, frame ? [[STAGE_PANEL.source, frame.source.width], [STAGE_PANEL.preview, frame.preview]] : null)
   const landing = useWorkbenchStore((state) => state.timelineLanding)
   const captionRowsHeld = useWorkbenchStore((state) => state.timelineCaptionRowsHeld)
   const timelineHeight = columnHeight > 0 ? resolveEditingTimelineHeight(columnHeight, layout.timelineHeight, timelineHeightForRows(timeline, landing, captionRowsHeld)) : 0
@@ -315,26 +317,26 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
             <Panel id={COLUMN_PANEL.stage} minSize={EDITING_PANEL_BOUNDS.stage.min}>
               <div ref={rowRef} className="relative flex size-full min-w-0">
                 <Group orientation="horizontal" className="h-full min-w-0 flex-1" id="editing-surface-stage-row" groupRef={stageGroupRef} elementRef={stageRef} onLayoutChanged={onStageLayoutChanged}>
-                  {sourceOpen ? (
-                    <Panel
-                      id={STAGE_PANEL.source}
-                      panelRef={sourcePanelRef}
-                      defaultSize={frame?.source.width ?? initialLayout.sourceWidth}
-                      minSize={EDITING_PANEL_BOUNDS.source.min}
-                      maxSize={EDITING_PANEL_BOUNDS.source.max}
-                      collapsible
-                      collapsedSize={0}
-                      groupResizeBehavior="preserve-pixel-size"
-                    >
+                  <Panel
+                    id={STAGE_PANEL.source}
+                    panelRef={sourcePanelRef}
+                    defaultSize={initialLayout.visibility.source ? initialLayout.sourceWidth : 0}
+                    minSize={EDITING_PANEL_BOUNDS.source.min}
+                    maxSize={EDITING_PANEL_BOUNDS.source.max}
+                    collapsible
+                    collapsedSize={0}
+                    groupResizeBehavior="preserve-pixel-size"
+                  >
+                    {sourceOpen ? (
                       <EditingDropZone className={cn('h-full min-w-0', workspacePanelFrame)} region={active && sourceTab === 'shots' ? 'source' : null}>
                         <PreviewSourcePanel
                           onCollapse={collapseSourceFromButton}
                           collapseButtonRef={collapseSourceButtonRef}
                         />
                       </EditingDropZone>
-                    </Panel>
-                  ) : null}
-                  {sourceOpen ? <SplitHandle vertical /> : null}
+                    ) : null}
+                  </Panel>
+                  <SplitHandle vertical hidden={!sourceOpen} />
                   <Panel id={STAGE_PANEL.preview} minSize={Math.min(frame?.preview ?? EDITING_PANEL_BOUNDS.preview.min, EDITING_PANEL_BOUNDS.preview.min)}>
                     <EditingDropZone className={cn('relative h-full min-w-0', workspacePanelFrame)} region={active ? 'stage' : null}>
                       {!sourceOpen ? (

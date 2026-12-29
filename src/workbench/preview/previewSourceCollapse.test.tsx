@@ -29,15 +29,68 @@ describe('剪辑页片库收起：整个消失，原地展开，焦点往返，�
   let locale: ReturnType<typeof createInstance>
   const observers = new Set<ObserverEntry>()
   let rowWidth = 1372
+  const columnHeight = 800
+  const stageHeight = 500
+
+  function sizeOf(target: Element): { width: number; height: number } | null {
+    if (target.id === 'editing-surface-left') return { width: rowWidth, height: columnHeight }
+    if (target.id === 'editing-surface-stage-row') {
+      const rightCard = target.parentElement?.querySelector<HTMLElement>('#editing-surface-assistant')
+      const rightWidth = rightCard ? Number.parseFloat(rightCard.style.width) || 0 : 0
+      return { width: Math.max(0, rowWidth - rightWidth), height: stageHeight }
+    }
+    if (target.querySelector('#editing-surface-stage-row')) return { width: rowWidth, height: stageHeight }
+    if (target.getAttribute('role') === 'separator') {
+      const hidden = target.getAttribute('aria-hidden') === 'true'
+      return target.getAttribute('aria-orientation') === 'vertical'
+        ? { width: hidden ? 0 : 8, height: stageHeight }
+        : { width: rowWidth, height: 8 }
+    }
+    if (target.hasAttribute('data-panel') && target.parentElement) {
+      const group = target.parentElement
+      const groupSize = sizeOf(group)
+      if (!groupSize) return null
+      const horizontal = group.id === 'editing-surface-stage-row'
+      const separators = [...group.children].filter((child) => child.getAttribute('role') === 'separator')
+      const separatorExtent = separators.reduce((sum, sep) => {
+        const s = sizeOf(sep)
+        return sum + (horizontal ? s?.width ?? 0 : s?.height ?? 0)
+      }, 0)
+      const available = Math.max(0, (horizontal ? groupSize.width : groupSize.height) - separatorExtent)
+      const panels = [...group.children].filter((child): child is HTMLElement => child.hasAttribute('data-panel'))
+      const grows = panels.map((panel) => {
+        const parsed = Number.parseFloat(panel.style.flexGrow)
+        return Number.isFinite(parsed) ? parsed : 1
+      })
+      const totalGrow = grows.reduce((sum, value) => sum + value, 0)
+      const myGrow = grows[panels.indexOf(target as HTMLElement)] ?? 0
+      const share = totalGrow > 0 ? (available * myGrow) / totalGrow : available / Math.max(1, panels.length)
+      return horizontal ? { width: share, height: groupSize.height } : { width: groupSize.width, height: share }
+    }
+    return null
+  }
+
+  function notifyObservers() {
+    for (const entry of observers) {
+      const { width, height } = sizeOf(entry.target) ?? { width: 0, height: 0 }
+      entry.callback(
+        [{
+          target: entry.target,
+          contentRect: { width, height } as DOMRectReadOnly,
+          borderBoxSize: [{ inlineSize: width, blockSize: height }] as unknown as ReadonlyArray<ResizeObserverSize>,
+          contentBoxSize: [{ inlineSize: width, blockSize: height }] as unknown as ReadonlyArray<ResizeObserverSize>,
+        } as ResizeObserverEntry],
+        {} as ResizeObserver,
+      )
+    }
+  }
 
   function setRowWidth(next: number) {
     rowWidth = next
-    act(() => {
-      for (const entry of observers) {
-        entry.callback([] as ResizeObserverEntry[], {} as ResizeObserver)
-      }
-    })
+    act(() => notifyObservers())
   }
+
+  const savedDescriptors: Array<[PropertyKey, PropertyDescriptor | undefined]> = []
 
   beforeEach(async () => {
     observers.clear()
@@ -52,15 +105,28 @@ describe('剪辑页片库收起：整个消失，原地展开，焦点往返，�
       editingSourceOpenedNow: false,
       previewSourceTab: 'shots',
     })
+    savedDescriptors.length = 0
+    for (const prop of ['clientWidth', 'clientHeight', 'offsetWidth', 'offsetHeight', 'getBoundingClientRect'] as const) {
+      savedDescriptors.push([prop, Object.getOwnPropertyDescriptor(HTMLElement.prototype, prop)])
+    }
+    Object.defineProperties(HTMLElement.prototype, {
+      clientWidth: { configurable: true, get() { return sizeOf(this)?.width ?? 0 } },
+      clientHeight: { configurable: true, get() { return sizeOf(this)?.height ?? 0 } },
+      offsetWidth: { configurable: true, get() { return sizeOf(this)?.width ?? 0 } },
+      offsetHeight: { configurable: true, get() { return sizeOf(this)?.height ?? 0 } },
+      getBoundingClientRect: {
+        configurable: true,
+        value() {
+          const { width, height } = sizeOf(this) ?? { width: 0, height: 0 }
+          return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: height, width, height, toJSON: () => ({}) }
+        },
+      },
+    })
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
     vi.stubGlobal('ResizeObserver', class {
       private entry: ObserverEntry | null = null
       constructor(private readonly callback: ResizeObserverCallback) {}
       observe(target: Element) {
-        if (target.querySelector('#editing-surface-stage-row')) {
-          Object.defineProperty(target, 'clientWidth', { configurable: true, get: () => rowWidth })
-          Object.defineProperty(target, 'clientHeight', { configurable: true, get: () => 500 })
-        }
         this.entry = { target, callback: this.callback }
         observers.add(this.entry)
       }
@@ -78,29 +144,41 @@ describe('剪辑页片库收起：整个消失，原地展开，焦点往返，�
   afterEach(async () => {
     await act(async () => root.unmount())
     host.remove()
+    for (const [prop, descriptor] of savedDescriptors) {
+      if (descriptor) Object.defineProperty(HTMLElement.prototype, prop, descriptor)
+      else delete (HTMLElement.prototype as unknown as Record<PropertyKey, unknown>)[prop]
+    }
     useWorkbenchStore.setState(previous)
     vi.unstubAllGlobals()
   })
 
-  const renderWorkspace = () => act(async () => root.render(
-    <I18nextProvider i18n={locale}>
-      <MantineProvider env="test">
-        <EditingBatchProvider active>
-          <PreviewWorkspace active />
-        </EditingBatchProvider>
-      </MantineProvider>
-    </I18nextProvider>,
-  ))
+  const renderWorkspace = async () => {
+    await act(async () => root.render(
+      <I18nextProvider i18n={locale}>
+        <MantineProvider env="test">
+          <EditingBatchProvider active>
+            <PreviewWorkspace active />
+          </EditingBatchProvider>
+        </MantineProvider>
+      </I18nextProvider>,
+    ))
+    act(() => notifyObservers())
+  }
 
   const collapseButton = () => host.querySelector<HTMLButtonElement>('[data-preview-source-collapse="true"]')
   const expandButton = () => host.querySelector<HTMLButtonElement>('[data-preview-source-expand="true"]')
-  const sourcePanel = () => host.querySelector('#editing-surface-source')
-  const stageRowSeparators = () => host.querySelectorAll('#editing-surface-stage-row > [role="separator"]')
+  const sourcePanel = () => host.querySelector<HTMLElement>('#editing-surface-source')
+  const previewPanel = () => host.querySelector<HTMLElement>('#editing-surface-preview')
+  const stageRowSeparator = () => host.querySelector<HTMLElement>('#editing-surface-stage-row > [role="separator"]')
 
-  it('收起后不留竖条和分隔线、无片库拖放落点；展开钮只在收起时出现且点后展开，焦点往返', async () => {
+  it('真宽度下按收起再按展开：不抛错、页面都在；收起后片库宽 0 且不留边框底色、分隔线隐藏禁用、无片库落点；焦点往返', async () => {
     await renderWorkspace()
     expect(sourcePanel()).not.toBeNull()
-    expect(stageRowSeparators()).toHaveLength(1)
+    expect(sourcePanel()!.querySelector('.workbench-preview-source')).not.toBeNull()
+    expect(Number.parseFloat(sourcePanel()!.style.flexGrow)).toBeGreaterThan(0)
+    expect(stageRowSeparator()).not.toBeNull()
+    expect(stageRowSeparator()!.getAttribute('aria-hidden')).toBeNull()
+    expect(stageRowSeparator()!.getAttribute('aria-disabled')).toBeNull()
     expect(expandButton()).toBeNull()
     expect(host.querySelector('[data-editing-import="source"]')).not.toBeNull()
     expect(host.querySelector('[data-editing-import="stage"]')).not.toBeNull()
@@ -108,9 +186,23 @@ describe('剪辑页片库收起：整个消失，原地展开，焦点往返，�
     collapseButton()!.focus()
     await act(async () => collapseButton()!.click())
 
-    expect(sourcePanel()).toBeNull()
+    // 页面都在、片库收到 0 且不渲染内容和卡片外框、分隔线宽 0 禁用且读屏跳过。
+    expect(previewPanel()).not.toBeNull()
+    expect(host.querySelector('[data-stage]')).not.toBeNull()
+    expect(sourcePanel()).not.toBeNull()
+    expect(Number.parseFloat(sourcePanel()!.style.flexGrow)).toBe(0)
+    expect(sourcePanel()!.getBoundingClientRect().width).toBe(0)
+    expect(sourcePanel()!.querySelector('.workbench-preview-source')).toBeNull()
+    expect(sourcePanel()!.innerHTML).not.toContain('bg-nomi-paper')
+    expect(sourcePanel()!.innerHTML).not.toContain('ring-1')
+    expect(sourcePanel()!.textContent).toBe('')
     expect(host.querySelector('.workbench-panel-rail')).toBeNull()
-    expect(stageRowSeparators()).toHaveLength(0)
+    expect(stageRowSeparator()).not.toBeNull()
+    expect(stageRowSeparator()!.getAttribute('aria-hidden')).toBe('true')
+    expect(stageRowSeparator()!.getAttribute('aria-disabled')).toBe('true')
+    expect(stageRowSeparator()!.getAttribute('tabindex')).toBeNull()
+    expect(stageRowSeparator()!.className).toContain('w-0')
+    expect(stageRowSeparator()!.className).toContain('pointer-events-none')
     expect(host.querySelector('[data-editing-import="source"]')).toBeNull()
     expect(host.querySelector('[data-editing-import="stage"]')).not.toBeNull()
 
@@ -126,40 +218,60 @@ describe('剪辑页片库收起：整个消失，原地展开，焦点往返，�
 
     await act(async () => expand!.click())
 
-    expect(sourcePanel()).not.toBeNull()
-    expect(stageRowSeparators()).toHaveLength(1)
+    expect(previewPanel()).not.toBeNull()
+    expect(sourcePanel()!.querySelector('.workbench-preview-source')).not.toBeNull()
+    expect(Number.parseFloat(sourcePanel()!.style.flexGrow)).toBeGreaterThan(0)
+    expect(stageRowSeparator()!.getAttribute('aria-hidden')).toBeNull()
+    expect(stageRowSeparator()!.getAttribute('aria-disabled')).toBeNull()
     expect(expandButton()).toBeNull()
     expect(document.activeElement).toBe(collapseButton())
   })
 
-  it('窗口窄到自动让位时片库也整个收起且出现展开钮；拉宽后自动回来', async () => {
+  it('窗口窄到自动让位时片库收到 0 且出现展开钮、不抛错；拉宽后自动回来', async () => {
     collapseAgent('preview')
     await renderWorkspace()
-    expect(sourcePanel()).not.toBeNull()
+    expect(sourcePanel()!.querySelector('.workbench-preview-source')).not.toBeNull()
     expect(expandButton()).toBeNull()
 
     // 700 宽窗口：row = 632，片库让到 240 仍守不住 480，自动收起为 0。
     setRowWidth(632)
-    expect(sourcePanel()).toBeNull()
-    expect(stageRowSeparators()).toHaveLength(0)
+    expect(Number.parseFloat(sourcePanel()!.style.flexGrow)).toBe(0)
+    expect(sourcePanel()!.getBoundingClientRect().width).toBe(0)
+    expect(sourcePanel()!.querySelector('.workbench-preview-source')).toBeNull()
+    expect(sourcePanel()!.innerHTML).not.toContain('bg-nomi-paper')
+    expect(sourcePanel()!.innerHTML).not.toContain('ring-1')
+    expect(sourcePanel()!.textContent).toBe('')
+    expect(stageRowSeparator()!.getAttribute('aria-hidden')).toBe('true')
+    expect(stageRowSeparator()!.className).toContain('w-0')
     expect(expandButton()).not.toBeNull()
 
     // 拉宽回 1000（row = 932）：片库自动回来，展开钮消失。
     setRowWidth(932)
-    expect(sourcePanel()).not.toBeNull()
-    expect(stageRowSeparators()).toHaveLength(1)
+    expect(sourcePanel()!.querySelector('.workbench-preview-source')).not.toBeNull()
+    expect(Number.parseFloat(sourcePanel()!.style.flexGrow)).toBeGreaterThan(0)
+    expect(stageRowSeparator()!.getAttribute('aria-hidden')).toBeNull()
     expect(expandButton()).toBeNull()
   })
 
-  it('老项目存着片库收起：打开即无片库、无分隔线，原地可展开', async () => {
+  it('老项目存着片库收起：打开即片库宽 0、分隔线隐藏禁用，原地可展开且不抛错', async () => {
     useWorkbenchStore.getState().restoreEditingPanelLayout({
       ...EDITING_PANEL_DEFAULTS,
       visibility: { source: false },
     })
     await renderWorkspace()
 
-    expect(sourcePanel()).toBeNull()
-    expect(stageRowSeparators()).toHaveLength(0)
+    expect(Number.parseFloat(sourcePanel()!.style.flexGrow)).toBe(0)
+    expect(sourcePanel()!.getBoundingClientRect().width).toBe(0)
+    expect(sourcePanel()!.querySelector('.workbench-preview-source')).toBeNull()
+    expect(sourcePanel()!.innerHTML).not.toContain('bg-nomi-paper')
+    expect(sourcePanel()!.innerHTML).not.toContain('ring-1')
+    expect(sourcePanel()!.textContent).toBe('')
+    expect(stageRowSeparator()!.getAttribute('aria-hidden')).toBe('true')
     expect(expandButton()).not.toBeNull()
+
+    await act(async () => expandButton()!.click())
+    expect(sourcePanel()!.querySelector('.workbench-preview-source')).not.toBeNull()
+    expect(Number.parseFloat(sourcePanel()!.style.flexGrow)).toBeGreaterThan(0)
+    expect(expandButton()).toBeNull()
   })
 })
