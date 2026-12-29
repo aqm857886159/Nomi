@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { IconExternalLink } from '@tabler/icons-react'
 import { AnchoredPopover, DesignCheckbox, NomiSegmented, WorkbenchButton } from '../../../design'
 import { getDesktopBridge } from '../../../desktop/bridge'
+import { usePausedFeature } from '../../../desktop/pausedFeatureStore'
 import { cn } from '../../../utils/cn'
 import { startJianyingHandoff } from '../../../workbench/export/jianying/jianyingHandoff'
 import { primaryAspect, selectCompositionQuality, selectCompositionResolution, selectViewedAspect, type CompositionQuality, type CompositionResolution } from '../../../workbench/timeline/composition'
@@ -29,6 +30,7 @@ export function ShellExportCard({ anchorRef, projectName, onClose }: { anchorRef
   const [left, setLeft] = React.useState<readonly PreviewAspectRatio[]>([])
   const picked = aspects.filter((aspect) => !left.includes(aspect))
   const jianyingAvailable = shellChromePlatform() === 'mac' && Boolean(getDesktopBridge()?.exports?.sendToJianying)
+  const jianyingPaused = usePausedFeature('jianying')
   const [frame] = React.useState(() => useWorkbenchStore.getState().timelinePlayheadFrame)
   const clip = usePlayableClip(pictureShownAt(timeline, frame) ?? pictureStack(timeline).reverse().flatMap((track) => track.clips)[0])
   // 四种以上收紧一行，七种也不用滚。
@@ -61,10 +63,10 @@ export function ShellExportCard({ anchorRef, projectName, onClose }: { anchorRef
           </WorkbenchButton>
           {jianyingAvailable ? (
             <>
-              <WorkbenchButton className="mt-1.5 h-9 w-full rounded-panel border-0 text-body-sm" data-export-jianying="true" onClick={() => { onClose(); void startJianyingHandoff(projectName) }}>
+              <WorkbenchButton className="mt-1.5 h-9 w-full rounded-panel border-0 text-body-sm" disabled={jianyingPaused} data-export-jianying="true" onClick={() => { onClose(); void startJianyingHandoff(projectName) }}>
                 <IconExternalLink />{t('timelinePreview.jianying.continue')}{aspects.length > 1 ? ` · ${aspectName(t, viewed)}` : null}
               </WorkbenchButton>
-              <p className="m-0 text-center text-caption text-nomi-ink-60">{t('timelinePreview.jianying.oneWay')}</p>
+              <p className="m-0 text-center text-caption text-nomi-ink-60">{t(jianyingPaused ? 'common.featurePaused' : 'timelinePreview.jianying.oneWay')}</p>
             </>
           ) : null}
         </div>

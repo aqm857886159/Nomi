@@ -49,6 +49,15 @@ export function filterUsableAssistantTextModels<T extends AssistantCatalogModelL
     && Boolean(model.modelKey.trim()))
 }
 
+/**
+ * 被名单停住的对话模型：不进下拉（现在选不了），但创作者原来选的就是它时要留着名字和选择——停是暂时的，修好原样接回来。
+ */
+export function pausedAssistantTextModels<T extends AssistantCatalogModelLike>(models: readonly T[]): T[] {
+  return models.filter((model) => !model.availability.usable
+    && model.availability.reason === 'model_paused'
+    && fitsAssistantTextRole(model))
+}
+
 /** 「这一行能当助手主控吗」——纯角色判据，与主进程 textBrainResolver.fitsAssistantTextRole 同口径。 */
 function fitsAssistantTextRole(model: Pick<AssistantCatalogModelLike, 'kind' | 'meta'>): boolean {
   return model.kind === 'text' && !isPromptRefineOnly(model.meta) && modelSupportsToolCalls(model.meta)
@@ -78,15 +87,17 @@ export function pickRecoverableAssistantBrain(
 /**
  * 记着的 Agent 对话模型偏好此刻落哪一行（模型钮读它，主进程 textBrainResolver 对同一张下架表落同一行）：
  *   · 还在可用清单里 → 原样；
+ *   · 被名单停住 → 原样留着，不清、不换成别的（发送时当场说停用了、换一个）；
  *   · 已下架、下架表登记的后继此刻可用 → 改写成后继（2026-12-05 用户批准「改写成后继，不清成自动」）；
  *   · 其余（用户删了 / 停了 / 没后继）→ 清掉，钮上不留一个按不动的名字。
  */
 export function reconcileAssistantModelPref<T extends ModelIdentity>(
   pref: ModelIdentity | null,
   usable: readonly T[],
+  paused: readonly T[],
 ): { kind: 'keep'; model: T } | { kind: 'rewrite'; model: T } | { kind: 'clear' } {
   if (!pref) return { kind: 'clear' }
-  const found = usable.find((row) => row.vendorKey === pref.vendorKey && row.modelKey === pref.modelKey)
+  const found = [...usable, ...paused].find((row) => row.vendorKey === pref.vendorKey && row.modelKey === pref.modelKey)
   if (found) return { kind: 'keep', model: found }
   const retiredTo = retiredModelFor(pref.vendorKey, pref.modelKey)?.successor
   const successor = retiredTo && usable.find((row) => row.vendorKey === retiredTo.vendorKey && row.modelKey === retiredTo.modelKey)

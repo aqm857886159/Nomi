@@ -10,7 +10,7 @@ import type { PlanShot } from '../generationCanvas/agent/storyboardPlan'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { resolveExecutableNodeFromCatalog } from '../generationCanvas/runner/catalogTaskResolve'
 
-const STOPPED_BY_MODEL = new Set(['model-disabled', 'api-key-missing', 'model-config'])
+const STOPPED_BY_MODEL = new Set(['model-disabled', 'model-paused', 'api-key-missing', 'model-config'])
 
 export async function unavailableStoryboardShots(shots: readonly PlanShot[], nodes: readonly GenerationCanvasNode[]): Promise<StoryboardUnavailableShot[]> {
   const found = await Promise.all(shots.map(async (shot) => {

@@ -167,7 +167,7 @@ export async function patchStoryboardAuthoring(
           const { aspect_ratio: said } = foldRatioIntoSlot(userPatch.parameters ?? {}, model);
           const { aspect_ratio: landed, ...rest } = foldRatioIntoSlot(normalizedPatch.parameters, model);
           const aspect = said === null ? undefined : (landed === undefined ? undefined : said) ?? own.aspect_ratio;
-          const changes = parameterChanges(row.parameters, { ...rest, ...(aspect === undefined ? {} : { aspect_ratio: aspect }) });
+          const changes = parameterChanges(own, { ...rest, ...(aspect === undefined ? {} : { aspect_ratio: aspect }) });
           if (changes.length) patch.parameters = Object.fromEntries(changes.map(change => [change.key, change.after ?? null]));
           else delete patch.parameters;
         }

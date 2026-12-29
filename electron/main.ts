@@ -55,6 +55,7 @@ import { registerOnboardingIpc } from "./ai/onboarding/onboardingIpc";
 import { registerProviderAdapterIpc } from "./providerAdapter/ipc";
 import { registerExistingConnectionIpc } from "./providerAdapter/existingConnectionIpc";
 import { isProductionWorkBusy, isWorkspacePickerBusy, registerUpdaterIpc, startAutoUpdateCheck } from "./update/autoUpdater";
+import { registerPausedFeaturesIpc, startPausedFeatures } from "./update/pausedFeaturesFeed";
 import { setRendererTarget } from "./capabilityCore/rendererBridge";
 import { readMcpInfo, installMcp, uninstallMcp } from "./capabilityCore/mcpConfig";
 import { registerNomiProtocolClient } from "./protocolRegistration";
@@ -561,6 +562,8 @@ function registerIpc(): void {
     loadCore: loadCapabilityCoreModule,
   });
   registerUpdaterIpc();
+  registerPausedFeaturesIpc();
+  startPausedFeatures();
   startAutoUpdateCheck();
   setEventLogSecretsProvider(catalogSecretsProvider);
 }
