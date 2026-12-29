@@ -95,7 +95,7 @@
   "components": [
     "src/workbench/generationCanvas/nodes/shotTable/ShotTableComposer.tsx",
     "src/workbench/generationCanvas/nodes/shotTable/ShotTableGrid.tsx",
-    "src/ui/app-shell/shell/ShellExportButton.tsx",
+    "src/ui/app-shell/shell/ShellExportCard.tsx",
     "src/workbench/ai/v4/AgentPanelV4Context.tsx",
     "src/workbench/settings/AboutSection.tsx",
     "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
@@ -119,9 +119,9 @@
       "element": "paused.retry-shot"
     },
     {
-      "place": "顶栏「导出 MP4」旁边的小箭头菜单（Mac）",
+      "place": "顶栏「导出」按钮下面的小卡（Mac）",
       "files": [
-        "src/ui/app-shell/shell/ShellTopBar.tsx"
+        "src/ui/app-shell/shell/ShellExportButton.tsx"
       ],
       "board": "PausedFeature",
       "element": "paused.jianying"
@@ -130,6 +130,7 @@
       "place": "助手面板用量圈点开后的卡片最下面",
       "files": [
         "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+        "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
         "src/workbench/ai/ProjectAgentResidentShell.tsx"
       ],
       "board": "PausedFeature",
@@ -160,6 +161,14 @@
       "element": "paused.model-chip"
     },
     {
+      "place": "画布上图片节点框一块局部重绘时的底栏",
+      "files": [
+        "src/workbench/generationCanvas/regionEdit/RegionEditComposer.tsx"
+      ],
+      "board": "PausedFeature",
+      "element": "paused.model-chip"
+    },
+    {
       "place": "对话里，模型说装不下那一轮的下面",
       "files": [
         "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
@@ -178,8 +187,20 @@
       "reason": "设计实验室的样品页，只在开发时看，用的就是同一个生产组件"
     },
     {
+      "file": "src/devlab/designLab/v4/states/09-context.tsx",
+      "reason": "设计实验室的样品页，只在开发时看，用的就是同一个生产组件"
+    },
+    {
       "file": "src/devlab/designLab/nodeComposerBar/nodeComposerBarLabKit.tsx",
       "reason": "设计实验室的样品页，只在开发时看，用的就是同一个生产组件"
+    },
+    {
+      "file": "src/workbench/ai/v4/AgentPanelV4SandboxNotice.tsx",
+      "reason": "只复用 V4ContextNotice 样式壳显示沙箱提示，不渲染用量圈或整理表单"
+    },
+    {
+      "file": "src/workbench/ai/residentPanelNotices.tsx",
+      "reason": "只渲染面板顶部的发送或连接失败横幅，不含流内 context-overflow 的「新对话」分支"
     }
   ],
   "functionCensus": [
@@ -295,7 +316,7 @@
         "zh-en",
         "dark"
       ],
-      "component": "src/ui/app-shell/shell/ShellExportButton.tsx",
+      "component": "src/ui/app-shell/shell/ShellExportCard.tsx",
       "status": "implemented",
       "anchor": "未定",
       "assertions": [

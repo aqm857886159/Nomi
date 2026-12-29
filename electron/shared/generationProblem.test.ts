@@ -10,7 +10,7 @@ import {
   isGenerationProblemCode,
   type GenerationProblemInput,
 } from "./generationProblem";
-import { GENERATION_PROBLEM_CODE_LIST } from "./observability/errorTaxonomy";
+import { GENERATION_PROBLEM_CODE_LIST } from "./observability/errorTaxonomyDomains";
 
 /** 每个码一份典型入参（带上只给模型读的事实，好验它们不进公开那一份）。 */
 const SAMPLES: Readonly<Record<GenerationProblemInput["code"], GenerationProblemInput>> = {

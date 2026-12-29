@@ -35,8 +35,11 @@ export type CapabilityContract<Input, Output> = {
   readonly outputSchema: ZodType<Output>;
   readonly effect: CapabilityEffect;
   readonly effectClass: CapabilityEffectClass;
-  /** Undo support is independent of mandatory destructive approval. */
-  readonly undoable?: boolean;
+  /**
+   * Undo support is independent of mandatory destructive approval. "user" = the user can take it back
+   * on the canvas (Cmd+Z) but the `undo` tool cannot, so no "undoable" receipt is offered for it.
+   */
+  readonly undoable?: boolean | "user";
   readonly operationEffectClasses?: Readonly<Record<string, CapabilityEffectClass>>;
   /**
    * Operations whose payload is a plan the user has to read before it runs: they ask every

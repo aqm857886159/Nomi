@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "skill.read",
-  "description": "Search Nomi's prompt library and creator skills by keyword (up to 5 matches). Looking for prompt recipes, camera moves, styles or on-demand creator skills before drafting or reading a full skill file. Not for project media (look_at_media) or models (list_models); save new skills with save_skill, read full skill files with read. Read-only.",
+  "description": "Search prompt recipes and creator skills by keyword (max 5). Finding prompt recipes, styles, or skills before drafting/reading. Not for media (search_media) or models (list_models); save via save_skill, open via read.",
   "effect": "read",
   "effectGroups": null,
   "examples": [
@@ -18,6 +18,7 @@
     "timeoutMs": 30000
   },
   "internalGroup": "skills",
+  "mcpGuidelines": null,
   "mcpTransportFields": null,
   "name": "search_library",
   "nextAction": "none",
@@ -25,8 +26,6 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": null,
-  "promptSnippet": "Search Nomi's prompt library and creator skills by keyword (up to 5 matches).",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

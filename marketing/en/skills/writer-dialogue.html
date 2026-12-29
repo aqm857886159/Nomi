@@ -253,6 +253,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .prose pre code { background: none; padding: 0; font-size: inherit; }
 .prose table { display: block; width: 100%; overflow-x: auto; border-collapse: collapse; margin-top: 16px; font-size: 15px; }
 .prose th, .prose td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+/* 四列以上的表：字多的列最多按 36 个字宽抢列宽，不把第一列挤到折不折行全看字体。手机上不套。 */
+@media (min-width: 761px) { .prose td:first-child:nth-last-child(n+4) ~ td { max-width: 36em; } }
 .prose th { color: var(--ink); font-weight: 700; }
 .prose blockquote { margin: 16px 0 0; padding: 2px 0 2px 16px; border-left: 3px solid var(--accent); color: var(--ink-3); }
 .prose hr { border: 0; border-top: 1px solid var(--line); margin: 28px 0; }
@@ -710,7 +712,7 @@ body.mp-lock { overflow: hidden; }
 </ul>
 <hr>
 <h2 id="三-节拍-beat-理论">三、节拍（Beat）理论</h2>
-<p>对白不是句子的堆叠，而是<strong>节拍</strong>的序列。</p>
+<p>对白不是句子的堆叠，而是因果相扣的<strong>节拍</strong>序列——每场接住前因，每拍逼出下一拍的策略变化、选择或转折，不写原地打转的「然后」闲聊。</p>
 <h3 id="节拍的定义">节拍的定义</h3>
 <p>一个节拍 = 一次&quot;想要 → 尝试 → 受阻&quot;的微型单元。</p>
 <p>当一个节拍结束（尝试失败），角色<strong>换策略</strong>，进入下一个节拍。</p>
@@ -900,7 +902,7 @@ body.mp-lock { overflow: hidden; }
     <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-dialogue/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>License</dt><dd>AGPL-3.0-only</dd></div>
-    <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
+    <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata and strengthens beat-level causality guidance.</dd></div>
   </dl>
   <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/writer-dialogue" target="_blank" rel="noreferrer">View the file on GitHub ↗</a>
   

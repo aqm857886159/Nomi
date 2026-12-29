@@ -105,9 +105,16 @@ export function assertNoSecretOnDisk(dir, secrets) {
 // 首页的 APIMart 快捷入口只在没有账号时出现，混合接入必须先走它。名单和替身共用产品种子。
 const { APIMART_VENDOR_SEED } = tsxRequire('../../electron/catalog/apimartVendor.ts', import.meta.url)
 const { METASO_VENDOR_SEED } = tsxRequire('../../electron/catalog/metasoVendor.ts', import.meta.url)
+const { AGNES_VENDOR_SEED } = tsxRequire('../../electron/catalog/agnesVendor.ts', import.meta.url)
 export const ENV_KEY_VENDORS = Object.freeze([
   { seed: APIMART_VENDOR_SEED, variable: ENV_KEY_VAR, connect: connectApimartThroughVisibleUi },
   { seed: METASO_VENDOR_SEED, variable: METASO_ENV_KEY_VAR, connect: connectMetasoThroughVisibleUi },
+])
+
+// Agnes 只给本机替身演练，不注册环境变量，也不改变真付费的凭据来源。
+export const NO_KEY_VENDORS = Object.freeze([
+  ...ENV_KEY_VENDORS,
+  { seed: AGNES_VENDOR_SEED, connect: (win, { apiKey, requiredModels }) => connectThroughVisibleUi(win, AGNES_VENDOR_SEED.key, apiKey, requiredModels) },
 ])
 
 export const ENV_KEY_ALLOW_CATALOG = Object.freeze({
@@ -146,7 +153,7 @@ export async function connectMetasoThroughVisibleUi(win, { apiKey, requiredModel
 }
 
 async function connectThroughVisibleUi(win, vendorKey, apiKey, want, stopAfterSave) {
-  assertUsableEnvKey(apiKey, vendorKey === ENV_KEY_VENDOR ? ENV_KEY_VAR : METASO_ENV_KEY_VAR)
+  assertUsableEnvKey(apiKey, ENV_KEY_VENDORS.find(({ seed }) => seed.key === vendorKey)?.variable ?? vendorKey)
   const secrets = [apiKey]
   try {
     await openModelSettings(win, { label: '接入：打开模型设置', timeout: STEP_MS })
@@ -154,10 +161,10 @@ async function connectThroughVisibleUi(win, vendorKey, apiKey, want, stopAfterSa
     await home.waitFor({ state: 'visible', timeout: STEP_MS })
     const keyPage = win.locator(`[data-key-only-vendor="${vendorKey}"]`).first()
     const connectPage = win.locator('[data-apimart-connect-page]').first()
-    if (vendorKey === METASO_ENV_KEY_VENDOR) {
+    if (vendorKey !== ENV_KEY_VENDOR) {
       await home.locator('[data-model-home-action="other-ways"]').click({ timeout: STEP_MS })
       await win.locator('[data-model-home-action="more-builtin"]').click({ timeout: STEP_MS })
-      await win.locator('[data-builtin-platform="metaso"]').click({ timeout: STEP_MS })
+      await win.locator(`[data-builtin-platform="${vendorKey}"]`).click({ timeout: STEP_MS })
       await keyPage.waitFor({ state: 'visible', timeout: STEP_MS })
     } else {
       await home.locator(`[data-model-home-available="${ENV_KEY_VENDOR}"]`).first().click({ timeout: STEP_MS })
@@ -170,7 +177,7 @@ async function connectThroughVisibleUi(win, vendorKey, apiKey, want, stopAfterSa
       await connectPage.waitFor({ state: 'detached', timeout: STEP_MS })
     } else {
       const keyInput = keyPage.locator(`#key-only-${vendorKey}`).first()
-      if (vendorKey === METASO_ENV_KEY_VENDOR || !(await keyInput.isDisabled())) {
+      if (vendorKey !== ENV_KEY_VENDOR || !(await keyInput.isDisabled())) {
         await keyInput.fill(apiKey)
         await keyPage.getByRole('button', { name: /保存|Save/i }).first().click()
       }

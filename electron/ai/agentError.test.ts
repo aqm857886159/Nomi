@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeAgentError, describeEmptyAgentReply } from "./agentError";
+import { describeAgentError } from "./agentError";
 import { modelCallFailure } from "./runtimeVendorError";
 import { parseVendorErrorFromMessage, stripVendorErrorMarker } from "../shared/generationFailureWire";
 
@@ -48,24 +48,3 @@ describe("describeAgentError", () => {
   });
 });
 
-describe("describeEmptyAgentReply", () => {
-  it("explains a length-truncation and steers to a stronger model", () => {
-    const out = describeEmptyAgentReply("length", {
-      modelLabel: "moonshot-v1-128k-vision-preview",
-      agentSuitability: "poor",
-      agentNote: "Moonshot v1 series truncates tool-call argument JSON mid-stream.",
-    });
-    // Names the cause (length cap / truncation) ...
-    expect(out).toMatch(/长度|截断/);
-    // ... carries the model name ...
-    expect(out).toContain("moonshot-v1-128k-vision-preview");
-    // ... and guides toward a general chat model.
-    expect(out).toMatch(/GPT-4o|Claude|Gemini|通用/);
-  });
-
-  it("returns empty string for finish reasons that are not a recognized failure", () => {
-    // stop / tool-calls with empty text is ambiguous — not our truncation bug.
-    expect(describeEmptyAgentReply("stop", { modelLabel: "x" })).toBe("");
-    expect(describeEmptyAgentReply("tool-calls", { modelLabel: "x" })).toBe("");
-  });
-});

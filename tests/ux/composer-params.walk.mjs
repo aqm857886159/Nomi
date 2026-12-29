@@ -105,7 +105,8 @@ const readFacts = (page) => page.evaluate(([cardSel, footerSel, panelSel]) => {
     model: modelButton?.textContent?.trim() ?? null,
     footer: box(footer),
     footerOverflow: footer ? footer.scrollWidth > footer.clientWidth + 1 : null,
-    tools: footer?.querySelectorAll('[data-bar-segment="prompt-tools"] button:not([data-advanced-settings-toggle])').length ?? 0,
+    tools: [...(footer?.querySelectorAll('[data-bar-segment="prompt-tools"] button:not([data-advanced-settings-toggle])') ?? [])]
+      .map(button => button.getAttribute('data-prompt-tool')),
     send: footer?.querySelectorAll('[data-bar-segment="generate"]').length ?? 0,
     summary: summary ? { text: summary.getAttribute('data-parameter-summary') ?? '', title: summary.getAttribute('title') ?? '' } : null,
     toggle: toggle ? { label: toggle.getAttribute('aria-label') ?? '', changed: toggle.getAttribute('data-advanced-settings-changed') === 'true', inFooter: Boolean(toggle.closest('[data-node-composer-footer]')) } : null,
@@ -139,7 +140,7 @@ try {
         // 600 宽：中文三个值都在（560 时差 6 像素会少比例）；英文按便签 T5「720p · 5s」和今天一样，至少两个值。
         const parts = (f.summary?.text ?? '').split(' · ').filter(Boolean)
         check(`board:ComposerParams/bar.params · 600 宽中文三个值都在、英文至少两个 · ${tag}`, Boolean(f.summary) && parts.length >= (lang === 'zh' ? 3 : 2), JSON.stringify(f.summary))
-        check(`board:ComposerParams/bar.tools · 提示词四颗（@ 效果 翻译 优化） · ${tag}`, f.tools === 4, String(f.tools))
+        check(`board:ComposerParams/bar.tools · 提示词三颗（效果 翻译 优化） · ${tag}`, f.tools.join() === 'effects,translate,optimize', JSON.stringify(f.tools))
         check(`board:ComposerParams/bar.send · ${tag}`, f.send === 1, String(f.send))
         check(`board:ComposerParams/bar.advanced · 底栏里、读屏名「高级设置」、没改动时不带点 · ${tag}`, Boolean(f.toggle) && f.toggle.inFooter && f.toggle.label === t('generationCommon.parameters.advanced') && !f.toggle.changed, JSON.stringify(f.toggle))
         check(`board:ComposerParams/params.panel · 全摊开（4 项、不滚、没有五类）· ${tag}`, Boolean(f.panel) && f.panel.rows === 4 && f.panel.scrolls === false && !(f.panel.keys ?? []).some((key) => ADVANCED_KEYS.has(key)), JSON.stringify(f.panel && { rows: f.panel.rows, keys: f.panel.keys, scrolls: f.panel.scrolls }))

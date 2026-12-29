@@ -9,7 +9,8 @@ import {
   type TranscriptReadResult,
 } from "../shared/agentCapabilities/transcriptRead";
 import { findTranscript, readTranscript, TranscriptServiceError } from "../video/understanding";
-import { listenToProjectAsset, type ListenResult } from "../video/transcriptListening";
+import type { ListenResult } from "../shared/localSpeech/listenResult";
+import { listenToProjectAsset } from "../video/transcriptListening";
 import { RpcError } from "./rpcError";
 
 export type PiTranscriptReadTransportAdapter = Readonly<{

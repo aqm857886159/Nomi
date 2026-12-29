@@ -1,15 +1,9 @@
 import { isJsonRecord, nowIso, trim } from "../jsonUtils";
-import { defaultCustomCallTaskKind, resolveCapabilityModeEvidence } from "../shared/capabilityModeManifest";
-import type { CapabilityModeManifest } from "../shared/capabilityModeManifest";
+import { customCallPlan, type ResolvedCustomCallExecution } from "../shared/capabilityModeManifest";
 import type { TaskRequest } from "../runtime";
-import type { Mapping, Model, ProfileKind } from "./types";
+import type { Mapping, Model } from "./types";
 
-export type ResolvedCustomCallExecution = {
-  script: string;
-  source: "mode" | "model";
-  taskKind: ProfileKind;
-  modeId?: string;
-};
+export type { ResolvedCustomCallExecution } from "../shared/capabilityModeManifest";
 
 function hasOwn(record: Record<string, unknown>, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(record, key);
@@ -59,44 +53,21 @@ export function normalizeCustomCall(
   };
 }
 
-function requestArchetypeSelection(request: TaskRequest): { archetypeId: string; modeId: string } {
-  const raw = request.extras?.archetype;
-  if (!isJsonRecord(raw)) return { archetypeId: "", modeId: "" };
-  return { archetypeId: trim(raw.id), modeId: trim(raw.modeId) };
-}
-
-/**
- * 只从模型档案 / 显式能力契约确认 modeId。供应商名、modelKey 关键词和“有没有参考图”都不能发明模式。
- * mapping 只提供已由 selectTaskMapping 选中的 transport taskKind；模式身份仍由 archetype 验证。
- */
-function validatedModeId(manifest: CapabilityModeManifest | null, request: TaskRequest, taskKind: ProfileKind): string | undefined {
-  if (!manifest) return undefined;
-
-  const selected = requestArchetypeSelection(request);
-  if (selected.archetypeId && selected.archetypeId !== manifest.archetypeId) return undefined;
-  const requestedModeId = selected.modeId || (!selected.archetypeId ? manifest.defaultModeId : "");
-  if (!requestedModeId) return undefined;
-  return manifest.modes[requestedModeId] === taskKind ? requestedModeId : undefined;
-}
-
+/** 只接受声明中匹配的方式，不能借用同一种任务下另一个方式的调用。 */
 export function resolveCustomCallExecution(
   model: Model,
   request: TaskRequest,
   mapping: Mapping | null,
 ): ResolvedCustomCallExecution | null {
-  const customCall = model.customCall;
-  if (!customCall) return null;
+  const plan = customCallPlan(model);
+  if (!plan) return null;
   const taskKind = mapping?.taskKind || request.kind;
-  const resolution = resolveCapabilityModeEvidence(model);
-  if (resolution.state === "invalid-explicit") return null;
-  const manifest = resolution.state === "resolved" ? resolution.manifest : null;
-  const selected = requestArchetypeSelection(request);
-  const modeId = validatedModeId(manifest, request, taskKind);
-  if ((selected.archetypeId || selected.modeId) && !modeId) return null;
-  const modeScript = modeId ? trim(customCall.modes?.[modeId]?.script) : "";
-  if (modeScript) return { script: modeScript, source: "mode", taskKind, modeId };
-  const modelScript = trim(customCall.script);
-  return modelScript && taskKind === defaultCustomCallTaskKind(model.kind)
-    ? { script: modelScript, source: "model", taskKind, ...(modeId ? { modeId } : {}) }
-    : null;
+  const selected = request.extras?.archetype;
+  const archetypeId = isJsonRecord(selected) ? trim(selected.id) : "";
+  const modeId = isJsonRecord(selected) ? trim(selected.modeId) : trim(request.extras?.modeId);
+  if (archetypeId && archetypeId !== plan.manifest?.archetypeId) return null;
+  const chosen = modeId || (!archetypeId && plan.manifest?.defaultModeId);
+  const call = chosen ? plan.modes.get(chosen) : undefined;
+  if (call?.taskKind === taskKind) return call;
+  return !archetypeId && !modeId && plan.legacy?.taskKind === taskKind ? plan.legacy : null;
 }

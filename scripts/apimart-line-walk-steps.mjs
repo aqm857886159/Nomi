@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import { uiText } from '../tests/ux/full-walk/invariants.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { newProjectEntry } from '../tests/ux/_shell.mjs'
 
 export const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 /** 主进程网络模拟 / 记账（主入口之前装上；见文件头）。 */
@@ -16,12 +17,12 @@ export const UI = {
   'zh-CN': {
     settings: '设置', models: '模型', back: '返回', keyOnly: { save: uiText('zh-CN', 'onboardingProviders.keyOnly.save') }, addOtherModels: uiText('zh-CN', 'onboardingProviders.workspace.addOtherModels'), editAddress: '编辑 APIMart 接入地址',
     invalidAddress: '接入地址需以 http(s):// 开头。',
-    newBlank: '新建空白项目', workspace: '工作区切换', generateTab: '生成', addImageNode: '添加图片节点', model: '模型', generateAsset: '生成素材', confirm: '生成',
+    workspace: '工作区切换', generateTab: '生成', addImageNode: '添加图片节点', model: '模型', generateAsset: '生成素材', confirm: '生成',
   },
   en: {
     settings: 'Settings', models: 'Models', back: 'Back', keyOnly: { save: uiText('en', 'onboardingProviders.keyOnly.save') }, addOtherModels: uiText('en', 'onboardingProviders.workspace.addOtherModels'), editAddress: 'Edit APIMart connection address',
     invalidAddress: 'The connection address must start with http(s)://.',
-    newBlank: 'New blank project', workspace: 'Switch workspace', generateTab: 'Generate', addImageNode: 'Add Image node', model: 'Model', generateAsset: 'Generate asset', confirm: 'Generate',
+    workspace: 'Switch workspace', generateTab: 'Generate', addImageNode: 'Add Image node', model: 'Model', generateAsset: 'Generate asset', confirm: 'Generate',
   },
 }
 
@@ -69,11 +70,6 @@ export async function saveAddress(win, t, address) {
     : ''
 }
 
-/** 编辑态里的「取消」（VendorBaseUrlField 给它挂了 data-model-connection-edit）。按 Esc 会连设置窗一起关掉。 */
-export async function cancelAddressEdit(win) {
-  await win.locator('[data-model-connection-edit="baseUrl"]').click()
-}
-
 /** 关掉设置窗（Esc 一次退一层：连接页 → 模型首页 → 关窗）。 */
 export async function closeSettings(win) {
   for (let i = 0; i < 4 && await win.locator('[data-settings-overlay]').count(); i += 1) {
@@ -92,7 +88,7 @@ export async function modelsSectionText(win) {
  * 一直等到节点里那张图真的解码出来（不是占位）——截图要拍得到结果。
  */
 export async function generateOnce(win, t, { model = /GPT Image 2(?!\.)/, prompt = '一只棕灰色短毛猫侧身蜷卧在浅灰色平面上', timeout = 60_000 } = {}) {
-  await win.getByText(t.newBlank, { exact: false }).first().click()
+  await newProjectEntry(win).click()
   await win.locator(`[aria-label="${t.workspace}"]`).getByText(t.generateTab, { exact: true }).click()
   await win.locator(`[aria-label="${t.addImageNode}"]`).first().click()
   // 新节点的提示词框挂在画布浮框里，出现前 contenteditable 的最后一个是创作区那块（不可见）。

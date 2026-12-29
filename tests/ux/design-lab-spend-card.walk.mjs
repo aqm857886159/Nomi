@@ -20,6 +20,7 @@ const A = {
   askTitle: 'board:SpendAskSplit/ask.title',
   askPointers: 'board:SpendAskSplit/ask.pointers',
   params: 'board:SpendAskSplit/ask.params',
+  askCost: 'board:SpendAskSplit/ask.cost',
   actions: 'board:SpendAskSplit/ask.actions',
   sending: 'board:SpendAskSplit/ask.sending',
   // 失败整个挪进行里（SpendAskSplit/ask.failure）是另一刀（missing）；条上现在的样子按 card.failure 核。
@@ -76,8 +77,9 @@ async function barFacts(page) {
     const confirm = bar.querySelector('[data-v4-control="confirm"]')
     const dismiss = bar.querySelector('[data-v4-control="slot-dismiss"]')
     const perShot = bar.querySelector('[data-v4-block="price-per-item"]')
+    const cost = bar.querySelector('[data-batch-plan-cost]')
     const outside = bar.cloneNode(true)
-    outside.querySelectorAll('[data-v4-block="price-per-item"]').forEach((node) => node.remove())
+    outside.querySelectorAll('[data-v4-block="price-per-item"], [data-batch-plan-cost]').forEach((node) => node.remove())
     const title = (() => {
       const heading = bar.querySelector('[data-v4-block="slot-title"]')
       if (!heading) return null
@@ -111,7 +113,6 @@ async function barFacts(page) {
         units: [...perShot.querySelectorAll('[data-v4-price-amount]')].map((cell) => ({
           unit: cell.getAttribute('data-v4-price-amount'),
           text: cell.textContent?.trim() ?? '',
-          hasCoin: Boolean(cell.querySelector('svg')),
         })),
         subtotal: (() => {
           const el = perShot.querySelector('[data-v4-price-subtotal]')
@@ -123,6 +124,7 @@ async function barFacts(page) {
         })(),
         summary: perShot.querySelector('[data-v4-price-unknown-summary]')?.textContent?.trim() ?? null,
       } : null,
+      cost: cost ? cost.textContent?.trim() ?? '' : null,
       text: bar.textContent ?? '',
       textOutsidePerShot: outside.textContent ?? '',
       height: box.height,
@@ -215,7 +217,8 @@ async function noAccentOutline(page, state, record) {
 async function commonBar(page, state, record, bar) {
   if (bar.pointers) record(`${state.id} ${A.askPointers}: 条上不许画镜头（指向元素 / 小钮 ${bar.pointers} 个）——镜头住在对话里`)
   if (bar.editors) record(`${state.id} ${A.params}: 条上出现了 ${bar.editors} 个可改的东西——改参数的家只有节点`)
-  if (MONEY.test(bar.textOutsidePerShot)) record(`${state.id} ${A.total}: 条上印了钱「${bar.textOutsidePerShot}」（这一刀不印预估；逐镜折叠口除外）`)
+  if (MONEY.test(bar.textOutsidePerShot)) record(`${state.id} ${A.total}: 条上在共用费用块之外印了钱「${bar.textOutsidePerShot}」`)
+  if (bar.cost && /¥0(?!\.\d*[1-9])|\$0(?!\.\d*[1-9])/.test(bar.cost)) record(`${state.id} ${A.askCost}: 预估费用块不得印 0「${bar.cost}」`)
   if (bar.confirmRight !== null && bar.confirmRight > bar.right + 1) record(`${state.id} ${A.actions}: 主按钮被裁在条外`)
   await noAccentOutline(page, state, record)
 }
@@ -487,8 +490,9 @@ async function expectSpendCardState(page, state, record) {
       const rows = bar.perShot?.rows ?? []
       if (rows.length !== 3 || rows.some((row) => !/\d/.test(row[1] ?? ''))) record(`${state.id} ${A.perShot}: 展开后每镜一行带每镜价：${JSON.stringify(rows)}`)
       const est = tr(locale, 'generationCommon.batchPlan.estCost')
-      if (!bar.perShot?.subtotal || !bar.perShot.subtotal.text.startsWith(est) || !bar.perShot.subtotal.amount.includes('≈') || !/\d/.test(bar.perShot.subtotal.amount)) {
-        record(`${state.id} ${A.perShot}: 全部有价应印已知小计（${est} ≈…）：${JSON.stringify(bar.perShot?.subtotal)}`)
+      const about = tr(locale, 'generationCommon.composer.sendCost.amount.about', { amount: '' }).trim()
+      if (!bar.perShot?.subtotal || !bar.perShot.subtotal.text.startsWith(est) || !bar.perShot.subtotal.amount.includes(about) || !/\d/.test(bar.perShot.subtotal.amount)) {
+        record(`${state.id} ${A.perShot}: 全部有价应印已知小计（${est} 约…）：${JSON.stringify(bar.perShot?.subtotal)}`)
       }
       if (/总价|\btotal\b/i.test(bar.perShot?.subtotal?.text ?? '')) {
         record(`${state.id} ${A.perShot}: 小计不许写成总价 / Total：${bar.perShot?.subtotal?.text}`)
@@ -601,19 +605,20 @@ async function expectSpendCardState(page, state, record) {
       expectRows(state, record, group, { total: 3, details: ['4s', '5s', '4s'] })
       const label = tr(locale, 'agentPanelV4.spendParamsPerItem')
       if (!bar.perShot?.open || !bar.perShot.label.startsWith(label)) record(`${state.id} ${A.perShot}: 「${label}」应展开：${JSON.stringify(bar.perShot)}`)
+      const about = tr(locale, 'generationCommon.composer.sendCost.amount.about', { amount: '' }).trim()
       const units = bar.perShot?.units ?? []
       if (
         units.length !== 3
-        || units[0]?.unit === 'none' || !units[0]?.text.includes('≈')
-        || units[1]?.unit !== 'none' || units[1]?.text !== '—' || units[1]?.hasCoin
-        || units[2]?.unit === 'none' || !units[2]?.text.includes('≈')
+        || units[0]?.unit === 'none' || !units[0]?.text.includes(about)
+        || units[1]?.unit !== 'none' || units[1]?.text !== '—'
+        || units[2]?.unit === 'none' || !units[2]?.text.includes(about)
       ) {
-        record(`${state.id} ${A.perShot}: 部分有价应印 ≈ / —（无硬币）/ ≈：${JSON.stringify(units)}`)
+        record(`${state.id} ${A.perShot}: 部分有价应印 约… / — / 约…：${JSON.stringify(units)}`)
       }
       const est = tr(locale, 'generationCommon.batchPlan.estCost')
       const summary = tr(locale, 'agentPanelV4.spendPriceUnknownMore', { count: 1 })
-      if (!bar.perShot?.subtotal || !bar.perShot.subtotal.text.startsWith(est) || !bar.perShot.subtotal.amount.includes('≈') || bar.perShot.subtotal.amount.includes('≥') || !/\d/.test(bar.perShot.subtotal.amount)) {
-        record(`${state.id} ${A.perShot}: 部分有价应印已知小计（${est} ≈…）：${JSON.stringify(bar.perShot?.subtotal)}`)
+      if (!bar.perShot?.subtotal || !bar.perShot.subtotal.text.startsWith(est) || !bar.perShot.subtotal.amount.includes(about) || !/\d/.test(bar.perShot.subtotal.amount)) {
+        record(`${state.id} ${A.perShot}: 部分有价应印已知小计（${est} 约…）：${JSON.stringify(bar.perShot?.subtotal)}`)
       }
       if (/总价|\btotal\b/i.test(bar.perShot?.subtotal?.text ?? '')) {
         record(`${state.id} ${A.perShot}: 小计不许写成总价 / Total：${bar.perShot?.subtotal?.text}`)

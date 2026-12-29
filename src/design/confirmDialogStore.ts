@@ -3,7 +3,12 @@
 type DialogKind = 'confirm' | 'alert' | 'prompt'
 export type DialogTone = 'default' | 'info' | 'danger'
 
-export type DialogRequest = {
+type PromptRules = {
+  validate?: (value: string) => boolean
+  emptyConfirmLabel?: string
+}
+
+export type DialogRequest = PromptRules & {
   kind: DialogKind
   title: string
   message?: string
@@ -87,7 +92,7 @@ export function alertDialog(options: { title: string; message?: string; confirmL
 }
 
 /** 输入框（替代 window.prompt）：resolve 输入串 / null=取消。 */
-export function promptDialog(options: {
+export function promptDialog(options: PromptRules & {
   title: string
   message?: string
   placeholder?: string

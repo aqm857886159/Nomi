@@ -18,15 +18,17 @@ const LONGEST_DECODED_SECONDS = 20 * 60
  */
 export type ClipSound = { wave: 'drawn'; peaks: readonly number[] } | { wave: 'none' | 'reading' | 'unreadable' | 'unknown' }
 
-export function useClipSound(clip: TimelineClip, fps: number): ClipSound {
+export function useClipSound(clip: TimelineClip & { hasAudio?: boolean }, fps: number): ClipSound {
   const seconds = clip.frameCount / fps
   const url = clip.type === 'image' ? '' : clip.url || ''
   const tooLong = seconds > LONGEST_DECODED_SECONDS
-  const decoded = useAudioPeaks(tooLong ? '' : url, Math.max(8, Math.round(seconds * PEAKS_PER_SECOND)))
+  const video = clip.type === 'video'
+  // 视频画不出波形，可能只是没有声轨：先问文件头。undefined 还在问，只有 null 才是问不出来、仍值得试解。
+  const probe = useSWRImmutable(video && url && typeof clip.hasAudio !== 'boolean' ? (['video-has-sound', url] as const) : null, ([, source]) => Promise.resolve(source).then(readVideoHasSound).catch(() => null))
+  const hasSound = video ? clip.hasAudio ?? (probe.error !== undefined ? null : probe.data) : undefined
+  const decoded = useAudioPeaks(!tooLong && (!video || hasSound === true || hasSound === null) ? url : '', Math.max(8, Math.round(seconds * PEAKS_PER_SECOND)), video ? seconds : undefined)
   const peaks = tooLong ? null : decoded
-  // 视频画不出波形，可能只是没有声轨：问过放得出声音才留那一层。
-  const hasSound = useSWRImmutable(clip.type === 'video' && url && peaks === null ? (['video-has-sound', url] as const) : null, ([, source]) => readVideoHasSound(source)).data
   if (peaks) return { wave: 'drawn', peaks }
   if (clip.type === 'audio') return { wave: peaks === null ? 'unreadable' : 'reading' }
-  return { wave: hasSound === null ? 'unknown' : hasSound ? 'unreadable' : 'none' }
+  return peaks === undefined ? { wave: 'none' } : { wave: hasSound === null ? 'unknown' : hasSound ? 'unreadable' : 'none' }
 }

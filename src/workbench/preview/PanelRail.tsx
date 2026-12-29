@@ -18,8 +18,8 @@ export function PanelRail({
       type="button"
       className={cn(
         'workbench-panel-rail',
-        'flex h-full w-full flex-col items-center gap-1.5 border-0 bg-[var(--workbench-surface)] pt-3',
-        'cursor-pointer text-[var(--workbench-muted)] hover:bg-[var(--workbench-hover)] hover:text-[var(--workbench-ink)]',
+        'flex h-full w-full flex-col items-center gap-1.5 border-0 bg-nomi-paper pt-3',
+        'cursor-pointer text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink',
       )}
       aria-label={title}
       title={title}

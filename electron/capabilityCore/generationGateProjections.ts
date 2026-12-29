@@ -3,12 +3,14 @@
 // 不碰持久化写入与授权状态机；mcpGenerationTools.ts 单向 import 本模块（无环）。
 import { generationTaskReference } from "../shared/agentCapabilities/taskReference";
 import { projectHandedOverBatchProgress } from "../shared/productionGenerationPresentation";
+import { projectPromptForDisplay } from "../shared/storyboard/promptMentions";
 import type { ExecutionContractV1, PlanCandidate } from "./executionContract";
 import {
   buildMultiShotGateProjection,
   type MultiShotGateProjection,
   type ShotPrice,
 } from "../productionRun/shotPricing";
+import { summarizeMultiShotPrices } from "../shared/contracts/shotPricingRule";
 import {
   candidateHasCharacterReference,
   modelSupportsReferenceImage,
@@ -68,6 +70,11 @@ export function gateRowsFor<T extends { role?: "anchor" | "shot"; included?: boo
     : { rows: included, anchorChipShots: [] };
 }
 
+/** 没起标题的一镜在确认里叫什么：他写的那几个字。先去掉引用标记再截，反过来会截出半截内部标记。 */
+function promptAsName(prompt: string, max = 120): string {
+  return projectPromptForDisplay(prompt, []).slice(0, max);
+}
+
 /** Human "provider · model（mode）" string for the card — the renderer never re-joins provider/model. */
 function formatProviderModelText(
   candidate: PlanCandidate,
@@ -106,7 +113,7 @@ export function buildMultiShotGateProjectionFor(
         shotId: shot.shotId,
         // 用户在这一刻要决定花不花钱，每行读到的应该是「日落前的一分钟」，不是被砍断的提示词。
         // 模型没拟标题时才退回提示词前缀（120 与动词 `title` 的上限同源）。
-        sceneOneLiner: shot.title?.trim() || candidate.prompt.slice(0, 120),
+        sceneOneLiner: shot.title?.trim() || promptAsName(candidate.prompt),
         providerModelText: formatProviderModelText(candidate, deps.videoModelCandidates),
         candidate,
         durationSeconds: shotDurationSeconds(candidate),
@@ -122,7 +129,7 @@ export function buildMultiShotGateProjectionFor(
       shotCount: includedVideo.length,
       ...(totalDurationSeconds === undefined ? {} : { durationSeconds: totalDurationSeconds }),
     },
-    anchorChips: anchors.map((anchor) => ({ label: normalized(anchor.candidate).prompt.slice(0, 40), price: deps.resolveShotPrice(normalized(anchor.candidate)) })),
+    anchorChips: anchors.map((anchor) => ({ label: promptAsName(normalized(anchor.candidate).prompt, 40), price: deps.resolveShotPrice(normalized(anchor.candidate)) })),
   });
 }
 
@@ -188,9 +195,9 @@ export function buildMultiShotGateReceipt(params: {
   readiness: ProviderReadinessResult;
 }): Record<string, unknown> {
   const { sealed, operationId, projectId, contract, multiShotSeal, multiShot, outputKinds, expiresAt, readiness } = params;
-  const knownSubtotal = multiShot.shots.reduce((sum, shot) => (shot.price.known ? sum + shot.price.amount : sum), 0)
-    + (multiShot.anchorChips ?? []).reduce((sum, chip) => (chip.price.known ? sum + chip.price.amount : sum), 0);
-  const allUnknown = multiShot.shots.every((shot) => !shot.price.known);
+  const summary = summarizeMultiShotPrices(multiShot.shots, multiShot.anchorChips);
+  const { knownSubtotal } = summary;
+  const allUnknown = summary.knownCount === 0;
   return {
     operation: sealed,
     operationId,
@@ -204,8 +211,8 @@ export function buildMultiShotGateReceipt(params: {
     costScope: sealed.authorization?.envelope.costScope ?? `generation.multi-shot:${operationId}`,
     // 一批**全部**算不出价：没有任何已知金额可报，如实回 null（不是 0）。
     maximumCost: allUnknown ? null : sealed.authorization?.envelope.budget.maximum ?? knownSubtotal,
-    costKnown: multiShot.shots.every((shot) => shot.price.known),
-    unknownShotCount: multiShot.shots.reduce((count, shot) => (shot.price.known ? count : count + 1), 0),
+    costKnown: summary.unknownCount === 0 && summary.knownCount > 0,
+    unknownShotCount: summary.unknownShotCount,
     currency: "CNY",
     expiresAt,
     shotSummary: multiShot.shots[0]?.sceneOneLiner ?? contract.prompt.slice(0, 120),
@@ -214,7 +221,7 @@ export function buildMultiShotGateReceipt(params: {
     // enforces the real cap = min(this, policy.maxSpend) at reserve time (§3.3).
     shots: {
       ...multiShot,
-      hardLimit: knownSubtotal,
+      hardLimit: allUnknown ? null : knownSubtotal,
       ...coldstartEtaForGate(outputKinds, multiShot.shots.length || 1, DEFAULT_BATCH_CONCURRENCY),
       frozenItems: ["shots", "models", "references", "price"],
       expiresAt,

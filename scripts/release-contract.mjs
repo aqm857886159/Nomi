@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
 import zlib from 'node:zlib'
 import yaml from 'js-yaml'
+import { compareVersions, parseStableVersion } from './site/released-version.mjs'
 
 const RELEASE_VERSION = /^\d+\.\d+\.\d+$/
 const RELEASE_TAG = /^v\d+\.\d+\.\d+$/
@@ -130,7 +131,24 @@ function validateUpdaterMetadata({ metadataPath, copied, expectedVersion, platfo
   if (document.size !== undefined && document.size !== primary.size) {
     throw new Error(`${name} path size does not match ${primaryName}`)
   }
-  return { version: document.version, entries, primary }
+  return document
+}
+
+// Electron 44+ requires macOS 13. electron-updater compares os.release() (Darwin),
+// not the marketing version used by LSMinimumSystemVersion in the application plist.
+const MAC_UPDATE_MIN_DARWIN = [22, 0, 0]
+
+function applyMacUpdateMinimum(metadataPath, document) {
+  const current = document.minimumSystemVersion
+  if (current !== undefined) {
+    const parsed = parseStableVersion(current)
+    if (!parsed || parsed.join('.') !== current || !parsed.every(Number.isSafeInteger)) {
+      throw new Error(`${path.basename(metadataPath)} minimumSystemVersion must be a Darwin kernel version (x.y.z)`)
+    }
+    if (compareVersions(parsed, MAC_UPDATE_MIN_DARWIN) >= 0) return
+  }
+  document.minimumSystemVersion = MAC_UPDATE_MIN_DARWIN.join('.')
+  fs.writeFileSync(metadataPath, yaml.dump(document, { lineWidth: -1, noRefs: true }))
 }
 
 function listFiles(root) {
@@ -348,7 +366,7 @@ export function prepareReleaseAssets(inputRoot, outputDir, expectedVersion) {
     requireValidBlockmap(copied, assetName)
   }
 
-  validateUpdaterMetadata({
+  const macDocument = validateUpdaterMetadata({
     metadataPath: macMetadata,
     copied,
     expectedVersion: normalizedVersion,
@@ -366,6 +384,7 @@ export function prepareReleaseAssets(inputRoot, outputDir, expectedVersion) {
     requiredAssets: [{ assetName: path.basename(windowsInstaller), arch: 'x64' }],
   })
 
+  applyMacUpdateMinimum(macMetadata, macDocument)
   writeAlias(macArmDmg, outputDir, 'Nomi-mac-arm64.dmg')
   writeAlias(macIntelDmg, outputDir, 'Nomi-mac-intel.dmg')
   writeAlias(windowsInstaller, outputDir, 'Nomi-windows-setup.exe')

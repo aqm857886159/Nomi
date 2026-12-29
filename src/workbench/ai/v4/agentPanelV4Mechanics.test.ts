@@ -6,9 +6,9 @@ import { collapseV4Flow } from './agentPanelV4Collapse'
 import { V4UserBubble } from './AgentPanelV4Message'
 import { V4Queue } from './AgentPanelV4Cards'
 import { V4ModelPopover } from './AgentPanelV4Composer'
-import { V4ContextRing } from './AgentPanelV4Context'
 import { readableToolName } from '../resident/residentToolDisplay'
 import type { V4FlowItem } from './agentPanelV4Types'
+import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
 const t = (key: string, args?: Record<string, unknown>) => `${key}${args ? JSON.stringify(args) : ''}`
 const tool: V4FlowItem = { kind: 'tool', receipt: { label: '准备工具', action: 'write', status: 'output-available' } }
 const think: V4FlowItem = { kind: 'thinking', label: '思考', meta: '检查工具组' }
@@ -43,12 +43,6 @@ describe('B2a mechanics', () => {
     const markup = html(React.createElement(V4ModelPopover, { rows: [{ slot: '对话', group: 'agent', name: 'DeepSeek V4 Pro', options: [{ value: 'ds', label: 'DeepSeek V4 Pro' }], selectedValue: 'ds' }] }))
     expect((markup.match(/>DeepSeek V4 Pro</g) ?? []).length).toBe(1)
   })
-  it('C21 million context uses M', () => {
-    const labels = { context: 'context', input: 'input', output: 'output', reasoning: 'reasoning', cache: 'cache', threadCost: 'cost', unknown: '?', usedOnly: '{{amount}}' }
-    const markup = html(React.createElement(V4ContextRing, { usage: { used: 33200, max: 1048576 }, labels, expanded: true }))
-    expect(markup).toContain('1M')
-    expect(markup).not.toContain('1048.6K')
-  })
   it('C44 timeline operation names the action', () => {
     expect(readableToolName(t, 'nomi_canvas_write', { operation: 'arrange_storyboard_to_timeline' })).toBe('agentResident.toolTimelineAdd')
     expect(readableToolName(t, 'nomi_canvas_write', { operation: 'create_canvas_nodes' })).toBe('agentResident.toolCanvasCreate')
@@ -57,7 +51,7 @@ describe('B2a mechanics', () => {
 
 it('C44 delete still asks once but its badge acknowledges undo', async () => {
   const { projectV4Intervention } = await import('./agentPanelV4Intervention')
-  const labels = { irreversible:'不可逆', reversible:'可撤销' }
+  const labels = { irreversible:zhAgentPanelV4.badgeIrreversible, reversible:zhAgentPanelV4.badgeReversible }
   const result = projectV4Intervention({toolName:'delete_canvas_nodes',args:{nodeIds:['one']},effectClass:'irreversible',pendingCount:1}, labels as Parameters<typeof projectV4Intervention>[1], t)
-  expect(result).toMatchObject({kind:'approval-irreversible',badge:'可撤销'})
+  expect(result).toMatchObject({kind:'approval-irreversible',badge:zhAgentPanelV4.badgeReversible})
 })

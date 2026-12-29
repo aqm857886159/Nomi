@@ -38,11 +38,12 @@ function renderImageFooter(meta: GenerationCanvasNode['meta']) {
   </MantineProvider>)
 }
 
-it('keeps the saved selection and the send action when retyping empties the image picker', () => {
+it('keeps the saved selection chip while switching the footer action to Connect Model when the picker is empty', () => {
   const html = renderImageFooter({ modelVendor: 'relay', modelKey: 'seedream-4-0', modelLabel: 'Seedream 4.0' })
   expect(html).toContain('Seedream 4.0')
-  expect(html).toContain(`aria-label="${sendLabel}"`)
-  expect(html).not.toContain('data-board="entry.composer-connect"')
+  expect(html).toContain('data-board="entry.composer-connect"')
+  expect(html).toContain('data-composer-connect="true"')
+  expect(html).not.toContain(`aria-label="${sendLabel}"`)
   expect(html).not.toContain('data-board="retired.node-model-chip"')
 })
 
@@ -53,19 +54,21 @@ it('keeps the onboarding chip and connection action on an unselected node', () =
   expect(html).not.toContain(`aria-label="${sendLabel}"`)
 })
 
-it('never prints the saved image key when a legacy node has no display label', () => {
+it('never prints the saved image key when a legacy node has no display label and routes footer to Connect Model', () => {
   const html = renderImageFooter({ imageModel: 'legacy-image', imageModelVendor: 'relay' })
   expect(html).toContain(i18n.t('generationCommon.parameters.originalModel'))
   expect(html).not.toContain('legacy-image')
-  expect(html).toContain(`aria-label="${sendLabel}"`)
+  expect(html).toContain('data-composer-connect="true"')
+  expect(html).not.toContain(`aria-label="${sendLabel}"`)
 })
 
-it('preserves the retirement label and board anchor even with no replacement candidates', () => {
+it('preserves the retirement label and board anchor while offering Connect Model when no replacement candidates exist', () => {
   const retired = RETIRED_MODELS.find(row => row.kind === 'image' && row.label)!
   const html = renderImageFooter({ modelVendor: retired.vendorKey, modelKey: retired.modelKey })
   expect(html).toContain(retired.label!)
   expect(html).toContain('data-board="retired.node-model-chip"')
-  expect(html).toContain(`aria-label="${sendLabel}"`)
+  expect(html).toContain('data-composer-connect="true"')
+  expect(html).not.toContain(`aria-label="${sendLabel}"`)
 })
 
 it('keeps an automatic node on the connection path even if its last model retired', () => {
@@ -74,7 +77,7 @@ it('keeps an automatic node on the connection path even if its last model retire
   expect(html).not.toContain(`aria-label="${sendLabel}"`)
 })
 
-it('lets the creator send from the retired model chip with an empty catalog', async () => {
+it('shows Connect Model instead of a clickable send button when the catalog is empty even with a retired saved model chip', async () => {
   const onSend = vi.fn()
   const container = document.createElement('div')
   const root = createRoot(container)
@@ -92,11 +95,8 @@ it('lets the creator send from the retired model chip with an empty catalog', as
       </MantineProvider>,
     ))
     expect(container.querySelector('[data-board="retired.node-model-chip"]')?.textContent).toContain('Nano Banana')
-    expect(container.querySelector('[data-composer-connect]')).toBeNull()
-    const send = container.querySelector<HTMLButtonElement>(`button[aria-label="${sendLabel}"]`)
-    expect(send?.disabled).toBe(false)
-    await act(async () => send!.click())
-    expect(onSend).toHaveBeenCalledOnce()
+    expect(container.querySelector('[data-composer-connect="true"]')).not.toBeNull()
+    expect(container.querySelector(`button[aria-label="${sendLabel}"]`)).toBeNull()
   } finally {
     await act(async () => root.unmount())
     vi.unstubAllGlobals()
@@ -104,10 +104,11 @@ it('lets the creator send from the retired model chip with an empty catalog', as
 })
 
 const priced = { ariaLabel: sendLabel, onClick: () => undefined, cost: { credits: '12', description: sendLabel } }
+const otherUsable = [{ value: 'paint-two', label: 'Paint Two', vendor: 'relay' }]
 function footerOf(modelKey: string, send: React.ComponentProps<typeof InlineParameterBar>['footer'] = { send: priced }) {
   const container = document.createElement('div')
   container.innerHTML = renderToStaticMarkup(<MantineProvider theme={buildNomiTheme()}>
-    <InlineParameterBar modelOptions={[]} modelCatalogStatus={{ status: 'kind_empty', message: '' }} selectedModelOption={null}
+    <InlineParameterBar modelOptions={otherUsable} modelCatalogStatus={{ status: 'ready', message: '' }} selectedModelOption={null}
       savedModel={{ vendorKey: 'relay', modelKey }} renderedControls={[]} archetype={null}
       meta={{}} onModelChange={vi.fn()} onCatalogControlChange={vi.fn()} onParameterControlChange={vi.fn()} footer={send} />
   </MantineProvider>)

@@ -155,11 +155,16 @@ async function probeMcpCommand(configured: McpServerEntry, stale: boolean, timeo
     if (stderr.length < 1024) stderr += String(chunk)
   })
   const probe = new Client({ name: MCP_VERIFY_PROBE_NAME, version: '1.0' })
-  // StdioClientTransport 把 stdin 异步 EPIPE 与 stdout 非 JSON 噪声经 onerror 转交客户端；
-  // 这里静默接住防止升级为未捕获异常，真实握手故障由 connect / listTools 抛出并分类（见 mcpVerify.stdinError.test.ts）。
-  probe.onerror = () => {}
+  // Windows 可能先启动命令解释器，cross-spawn 随后才报目标缺失，connect 最终只收到关闭。
+  // 只认本次命令的启动事件，忽略管道 EPIPE、输出噪声和服务端自己的错误。
+  let commandMissing = false
+  let connected = false
+  probe.onerror = ({ code, syscall, path: target }: NodeJS.ErrnoException) => {
+    commandMissing ||= code === 'ENOENT' && target === configured.command && syscall === `spawn ${configured.command}`
+  }
   try {
     await probe.connect(transport, { timeout: timeoutMs })
+    connected = true
     const remainingMs = Math.max(1, timeoutMs - (Date.now() - started))
     const tools = await probe.listTools(undefined, { timeout: remainingMs })
     return {
@@ -175,7 +180,8 @@ async function probeMcpCommand(configured: McpServerEntry, stale: boolean, timeo
     if (error instanceof SdkError && error.code === SdkErrorCode.RequestTimeout) {
       return fail('timeout', stale, stderr || message)
     }
-    if (isSpawnError(error)) {
+    const closedDuringSpawn = !connected && commandMissing && error instanceof SdkError && error.code === SdkErrorCode.ConnectionClosed
+    if (isSpawnError(error) || closedDuringSpawn) {
       return fail('spawn-failed', stale, message)
     }
     return fail('handshake-failed', stale, stderr ? `${message} ${stderr}`.trim() : message)

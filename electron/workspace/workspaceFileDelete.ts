@@ -4,6 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { assertTrustedSender, assertTrustedUiSender } from "../ipcSenderGuard";
 import { resolveWorkspaceFilePath } from "./workspaceFileIndex";
+import { getSettingsRoot } from "../settings/settingsRoot";
+import { readWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
 import { broadcastAssetsUpdated } from "../assets/assetEvents";
 import type { ChildWindowProjectIssuer } from "../assets/projectInteractionCapture";
 
@@ -40,18 +42,30 @@ export function registerWorkspaceFileDeleteIpc({ readProject, childWindowProject
     const rootPath = typeof project?.lastKnownRootPath === "string" ? path.resolve(project.lastKnownRootPath) : "";
     if (!rootPath) throw new Error("Project folder is unavailable");
 
+    // 原址还原的清单可以预览，不能让旧窗口删新目录里的同名文件。每次异步回收后都重新核对。
+    const settingsRoot = getSettingsRoot();
+    const authorizedPath = async (relativePath: string) => {
+      const baseline = await readWorkspaceSyncBaselineAsync(settingsRoot, projectId, rootPath);
+      // 旧项目可以没有记录（null），凭据表不可读（undefined）时不能猜。
+      if (baseline === undefined) throw new Error("Workspace identity unavailable");
+      child?.assertCurrent();
+      return resolveWorkspaceFilePath(rootPath, relativePath);
+    };
+
     let deletedCount = 0;
     let failedCount = 0;
     for (const relativePath of relativePaths) {
       try {
-        const absolutePath = resolveWorkspaceFilePath(rootPath, relativePath);
+        const absolutePath = await authorizedPath(relativePath);
         const stat = fs.statSync(absolutePath);
         if (!stat.isFile()) throw new Error("Only files can be deleted");
-        child?.assertCurrent();
         await shell.trashItem(absolutePath);
-        const metaPath = `${absolutePath}.meta`;
-        if (fs.existsSync(metaPath)) {
-          await shell.trashItem(metaPath).catch(() => fs.rmSync(metaPath, { force: true }));
+        if (fs.existsSync(absolutePath + ".meta")) {
+          const sidecar = relativePath + ".meta";
+          const metaPath = await authorizedPath(sidecar);
+          await shell.trashItem(metaPath).catch(async () => {
+            fs.rmSync(await authorizedPath(sidecar), { force: true });
+          });
         }
         deletedCount += 1;
       } catch {

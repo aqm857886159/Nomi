@@ -1,6 +1,7 @@
+import { isCanvasResult } from '../../../../electron/shared/agentContextSnapshot'
+import { listNodeResultVersions } from '../../generationCanvas/model/nodeResultLifecycle'
 import type { DesktopAssetDto } from '../../../desktop/bridge'
 import { getDesktopBridge } from '../../../desktop/bridge'
-import { logRendererWarn } from '../../../desktop/rendererLog'
 import { requireCapabilityProjectId } from '../../capability/capabilityProjectBinding'
 import { readWorkbenchTimeline } from '../../adoption/adoptionStorePorts'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
@@ -9,12 +10,9 @@ import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { clipSource } from '../clipSource'
 import { resolveTimelinePlaybackUrls, useSavedLinks } from '../timelinePlaybackUrl'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
-import { ASSET_SOURCE_USAGE_LIMIT } from '../../../../electron/shared/agentCapabilities/assetRead'
-import { MODEL_TOOL_READ_TIMEOUT_MS_VALUE } from '../../../../electron/shared/agentCapabilities/verbDeclaration'
+import { ASSET_SOURCE_USAGE_LIMIT, type AssetSound, type AssetSoundRequest } from '../../../../electron/shared/agentCapabilities/assetRead'
 
-export const WAVEFORM_READ_TIMEOUT_MS = Math.min(26_000, MODEL_TOOL_READ_TIMEOUT_MS_VALUE - 4_000)
-
-type MediaToolCallName = 'get_media' | 'inspect_media' | 'search_media' | 'inspect_source_range' | 'read_waveform'
+type MediaToolCallName = 'get_media' | 'inspect_media' | 'search_media' | 'inspect_source_range'
 
 type JsonRecord = Record<string, unknown>
 type MediaKind = 'image' | 'video' | 'audio'
@@ -28,11 +26,6 @@ function asRecord(value: unknown): JsonRecord {
 function finitePositive(value: unknown): number | undefined {
   const number = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value) : NaN
   return Number.isFinite(number) && number > 0 ? number : undefined
-}
-
-function finiteNonNegative(value: unknown, field: string): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Error(`${field} must be a finite non-negative number`)
-  return value
 }
 
 function positiveInteger(value: unknown, field: string, maximum: number): number {
@@ -152,90 +145,25 @@ async function listProjectAssets(projectId: string, signal?: AbortSignal): Promi
   return assets
 }
 
-async function decodeWaveform(
-  asset: ProjectMediaAsset,
-  range: { startSeconds: number; endSeconds?: number; buckets: number },
-  signal: AbortSignal,
-) {
-  signal.throwIfAborted()
-  if (asset.kind === 'image') throw new Error('read_waveform requires an audio or video asset')
-  if (!asset.renderUrl) throw new Error('The selected asset has no readable local media source')
-  const size = finitePositive(asRecord(asset.dto.data).size) ?? 0
-  if (size > 128 * 1024 * 1024) throw new Error('waveform_asset_too_large: assets over 128 MB require a proxy waveform')
-
-  const AudioContextConstructor = globalThis.AudioContext
-    ?? (globalThis as typeof globalThis & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-  if (!AudioContextConstructor) throw new Error('Web Audio decoding is unavailable in this runtime')
-
-  const response = await fetch(asset.renderUrl, { signal })
-  signal.throwIfAborted()
-  if (!response.ok) throw new Error(`Unable to read media for waveform (${response.status})`)
-  const contentLength = finitePositive(response.headers.get('content-length')) ?? 0
-  if (contentLength > 128 * 1024 * 1024) throw new Error('waveform_asset_too_large: assets over 128 MB require a proxy waveform')
-  const bytes = await response.arrayBuffer()
-  signal.throwIfAborted()
-  if (bytes.byteLength > 128 * 1024 * 1024) throw new Error('waveform_asset_too_large: assets over 128 MB require a proxy waveform')
-
-  const context = new AudioContextConstructor()
-  const close = () => { void context.close().catch(() => undefined) }
-  let onAbort!: () => void
+/** 哪几段有声由主进程量：文件在那边，量法和本机听写是同一份。图片没有声音可量。 */
+async function readSound(asset: ProjectMediaAsset, signal?: AbortSignal, range?: AssetSoundRequest['range']): Promise<AssetSound | undefined> {
+  const assets = getDesktopBridge()?.assets
+  if (asset.kind === 'image') return undefined
+  signal?.throwIfAborted()
+  const requestId = crypto.randomUUID()
+  const cancel = () => { void assets?.cancelReadSound?.({ requestId }) }
+  signal?.addEventListener('abort', cancel, { once: true })
   try {
-    // Web Audio takes ownership of the buffer. The abort handler releases the
-    // context immediately, even if Chromium finishes the native decode later.
-    const decoded = await new Promise<AudioBuffer>((resolve, reject) => {
-      onAbort = () => { close(); reject(signal.reason) }
-      signal.addEventListener('abort', onAbort, { once: true })
-      context.decodeAudioData(bytes).then(resolve, reject)
-    })
-    signal.throwIfAborted()
-    const durationSeconds = decoded.duration
-    const startSeconds = Math.min(range.startSeconds, durationSeconds)
-    const endSeconds = Math.min(range.endSeconds ?? durationSeconds, durationSeconds)
-    if (endSeconds <= startSeconds) throw new Error('Waveform range is empty or outside the media duration')
-    const startSample = Math.floor(startSeconds * decoded.sampleRate)
-    const endSample = Math.min(decoded.length, Math.ceil(endSeconds * decoded.sampleRate))
-    const samplesPerBucket = Math.max(1, Math.ceil((endSample - startSample) / range.buckets))
-    const buckets: { startSeconds: number; endSeconds: number; peak: number; rms: number }[] = []
-    for (let index = 0; index < range.buckets; index += 1) {
-      const bucketStart = startSample + index * samplesPerBucket
-      const bucketEnd = Math.min(endSample, bucketStart + samplesPerBucket)
-      if (bucketStart >= bucketEnd) break
-      const stride = Math.max(1, Math.floor((bucketEnd - bucketStart) / 2_048))
-      let peak = 0
-      let sumSquares = 0
-      let sampleCount = 0
-      for (let channel = 0; channel < decoded.numberOfChannels; channel += 1) {
-        const samples = decoded.getChannelData(channel)
-        for (let sample = bucketStart; sample < bucketEnd; sample += stride) {
-          const amplitude = Math.abs(samples[sample] ?? 0)
-          peak = Math.max(peak, amplitude)
-          sumSquares += amplitude * amplitude
-          sampleCount += 1
-        }
-      }
-      buckets.push({
-        startSeconds: bucketStart / decoded.sampleRate,
-        endSeconds: bucketEnd / decoded.sampleRate,
-        peak: Number(Math.min(1, peak).toFixed(4)),
-        rms: Number(Math.sqrt(sumSquares / Math.max(1, sampleCount)).toFixed(4)),
-      })
-    }
-    return { durationSeconds, sampleRate: decoded.sampleRate, channels: decoded.numberOfChannels, startSeconds, endSeconds, buckets }
-  } catch (error) {
-    signal.throwIfAborted()
-    const wrapped = new Error(`waveform_decode_failed: ${error instanceof Error ? error.message : String(error)}`) as Error & { cause?: unknown }
-    wrapped.cause = error
-    throw wrapped
-  } finally {
-    signal.removeEventListener('abort', onAbort)
-    if (!signal.aborted) close()
-  }
+    const sound = await assets?.readSound?.({ projectId: asset.projectId, url: asset.renderUrl, range, requestId })
+    signal?.throwIfAborted()
+    return sound ?? { notMeasured: 'unreadable' }
+  } finally { signal?.removeEventListener('abort', cancel) }
 }
 
 const defaultRuntime = {
   listProjectAssets,
   inspectAsset: loadElementMetadata,
-  readWaveform: decodeWaveform,
+  readSound,
   // 片段上写的可能还是网页链接：先换成正在放的那份，再和素材比。
   readTimeline: () => resolveTimelinePlaybackUrls(readWorkbenchTimeline(), useGenerationCanvasStore.getState().nodes, useSavedLinks.getState().local),
 }
@@ -300,21 +228,37 @@ async function requireMedia(assetId: string, runtime: MediaToolRuntime, boundPro
   if (asset) return asset
   const fields = shot
     ? shot.resultId
-      ? `${assetId} is a version of canvas shot ${shot.node.id} "${shot.node.title}", not library media. For the timeline, write ${assetId} as sourceId (no lookup needed). It has no library asset, so it cannot be passed in shot references yet — save or re-import it to the library first, or use a library assetId from look_at_media.`
-      : `${assetId} is canvas shot ${shot.node.id} "${shot.node.title}", not library media. For the timeline, write ${assetId} as sourceId (no lookup needed). Shot references only accept library assetIds from look_at_media (or a canvas version id linked to one); to reuse another card's look across shots, pass its id in anchorIds.`
+      ? `${assetId} is a version of canvas shot ${shot.node.id} "${shot.node.title}", not library media. For the timeline, write ${assetId} as sourceId (no lookup needed). It has no library asset, so it cannot be passed in shot references yet — save or re-import it to the library first, or use a library assetId from search_media.`
+      : `${assetId} is canvas shot ${shot.node.id} "${shot.node.title}", not library media. For the timeline, write ${assetId} as sourceId (no lookup needed). Shot references only accept library assetIds from search_media (or a canvas version id linked to one); to reuse another card's look across shots, pass its id in anchorIds.`
     : `Nothing is called ${assetId}, in the library or on the canvas.`
   throw Object.assign(new Error(`media_not_found: ${fields}`), { code: 'media_not_found', fields })
+}
+
+// 先认发出时那张卡的那一版，再在本项目素材里找它。当前选中、标题和主图都不能代替身份。
+function selectedImageAsset(nodes: readonly GenerationCanvasNode[], assets: readonly ProjectMediaAsset[], targetId: string, result: unknown) {
+  if (!isCanvasResult(result)) return
+  const cards = nodes.filter(node => node.id === targetId)
+  if (cards.length !== 1) return
+  const card = cards[0]!
+  if ((card.history ?? []).filter(entry => entry.id === result.resultId).length > 1) return
+  const version = listNodeResultVersions(card).find(entry => entry.type === 'image'
+    && entry.id === result.resultId && entry.versionNo === result.versionNo)
+  if (!version) return
+  const pinned = version.assetId || version.assetRefId
+  const candidates = assets.filter(asset => asset.kind === 'image'
+    && (pinned ? asset.id === pinned : assetMatchesVersion(asset, version)))
+  return candidates.length === 1 ? candidates[0]?.id : undefined
 }
 
 /** Resolve canvas version/result IDs (including `nodeId:resultId`) in the open project to library asset IDs. */
 export async function resolveCanvasAssetIdsOp(
   data: Record<string, unknown>,
   runtime: Pick<MediaToolRuntime, 'listProjectAssets'> = defaultRuntime,
-): Promise<{ resolved: Record<string, string>; unhosted: string[] }> {
+): Promise<{ resolved: Record<string, string>; unhosted: string[]; canvasSourceIds?: Record<string, string> }> {
   const projectId = scopeProjectId(data.projectId)
   const rawIds = Array.isArray(data.ids) ? data.ids : []
   const seen = new Set<string>()
-  const matches: Array<{ id: string; version: NonNullable<ReturnType<typeof versionOfCanvasSource>> }> = []
+  const matches: Array<{ id: string; nodeId: string; version: NonNullable<ReturnType<typeof versionOfCanvasSource>> }> = []
   for (const raw of rawIds) {
     if (typeof raw !== 'string') continue
     const id = raw.trim()
@@ -322,18 +266,31 @@ export async function resolveCanvasAssetIdsOp(
     seen.add(id)
     const shot = withProjectAction((project) => project.binding.projectId === projectId ? canvasSource(id) : undefined)
     const version = versionOfCanvasSource(shot)
-    if (version) matches.push({ id, version })
+    if (shot && version) matches.push({ id, nodeId: shot.node.id, version })
   }
-  if (matches.length === 0) return { resolved: {}, unhosted: [] }
+  const subjects = Array.isArray(data.canvasSubjects) ? data.canvasSubjects : []
+  if (matches.length === 0 && subjects.length === 0) return { resolved: {}, unhosted: [] }
   const assets = await mediaAssets(runtime, projectId)
-  const resolved: Record<string, string> = {}
+  const resolved = new Map<string, string>()
   const unhosted: string[] = []
   for (const { id, version } of matches) {
     const asset = assets.find((candidate) => assetMatchesVersion(candidate, version))
-    if (asset) resolved[id] = asset.id
+    if (asset) resolved.set(id, asset.id)
     else unhosted.push(id)
   }
-  return { resolved, unhosted }
+  if (subjects.length) {
+    // 读库期间可能删版、换主图甚至关闭项目。重新从当前项目取卡，不保留 await 前的结果。
+    const nodes = openCanvasNodes(projectId)
+    for (const raw of subjects) {
+      const { targetId, canvasResult } = asRecord(raw)
+      if (typeof targetId !== 'string' || !targetId) continue
+      const assetId = selectedImageAsset(nodes, assets, targetId, canvasResult)
+      if (assetId) resolved.set(targetId, assetId)
+      else unhosted.push(targetId)
+    }
+  }
+  return { resolved: Object.fromEntries(resolved), unhosted,
+    ...(data.includeCanvasSourceIds === true ? { canvasSourceIds: Object.fromEntries(matches.map(({ id, nodeId }) => [id, nodeId])) } : {}) }
 }
 
 function clipUsesAsset(clip: TimelineClip, asset: ProjectMediaAsset): boolean {
@@ -353,29 +310,17 @@ function sourceRangeUsages(timeline: TimelineState, asset: ProjectMediaAsset, st
   }))
 }
 
-async function withWaveformDeadline<T>(parentSignal: AbortSignal | undefined, read: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  parentSignal?.throwIfAborted()
-  const startedAt = performance.now()
-  const deadline = new AbortController()
-  const signal = parentSignal ? AbortSignal.any([parentSignal, deadline.signal]) : deadline.signal
-  const timer = setTimeout(() => {
-    deadline.abort(new DOMException('Waveform read timed out', 'TimeoutError'))
-    logRendererWarn('waveform-read-timed-out', {
-      toolName: 'look_at_media', subOperation: 'read_waveform',
-      elapsedMs: Math.round(performance.now() - startedAt), timeoutMs: WAVEFORM_READ_TIMEOUT_MS,
-    })
-  }, WAVEFORM_READ_TIMEOUT_MS)
-  let onAbort!: () => void
-  const aborted = new Promise<never>((_resolve, reject) => {
-    onAbort = () => reject(signal.reason)
-    signal.addEventListener('abort', onAbort, { once: true })
-  })
-  try {
-    return await Promise.race([aborted, read(signal)])
-  } finally {
-    clearTimeout(timer)
-    signal.removeEventListener('abort', onAbort)
+/** 素材总共多少帧（时间轴的帧）。 */
+const sourceFrames = (technical: MediaTechnicalMetadata, fps: number) => technical.durationSeconds ? Math.max(1, Math.round(technical.durationSeconds * fps)) : undefined
+
+/** 有声的那几段写成素材帧，和 add_clips 的字段同名，能原样填。没量成就说没量成，不说成没有声音。 */
+function soundInFrames(sound: AssetSound | undefined, fps: number, lastFrame = Infinity): JsonRecord {
+  if (!sound) return {}
+  if ('notMeasured' in sound) {
+    return { soundNotMeasured: sound.notMeasured === 'too_long' ? 'Took too long. Read a shorter startFrame/endFrame range.' : 'The sound could not be read, so this does not mean it is silent.' }
   }
+  const spans = sound.spans.map(({ start, end }) => ({ sourceStartFrame: Math.floor(start * fps + 0.001), sourceEndFrame: Math.min(lastFrame, Math.ceil(end * fps - 0.001)) }))
+  return { sound: spans, ...(spans.length ? { pausesInsideUpToSeconds: Number(sound.ignoredPause.toFixed(2)) } : {}) }
 }
 
 export async function applyMediaToolCall(
@@ -391,10 +336,14 @@ export async function applyMediaToolCall(
     }
     case 'inspect_media': {
       const asset = await requireMedia(stringArg(input, 'assetId'), runtime, input.projectId)
+      const [technical, sound] = await Promise.all([runtime.inspectAsset(asset), runtime.readSound(asset, signal)])
+      const { fps } = runtime.readTimeline()
+      const knownSourceFrames = sourceFrames(technical, fps)
       return {
         operation: toolName,
         media: compactMedia(asset),
-        technical: await runtime.inspectAsset(asset),
+        technical,
+        ...(sound ? { timelineFps: fps, ...(knownSourceFrames === undefined ? {} : { knownSourceFrames }), ...soundInFrames(sound, fps, knownSourceFrames) } : {}),
         semanticInspection: 'not_performed',
       }
     }
@@ -418,10 +367,11 @@ export async function applyMediaToolCall(
       const endFrame = positiveInteger(input.endFrame, 'endFrame', Number.MAX_SAFE_INTEGER)
       if (endFrame <= startFrame) throw new Error('endFrame must be greater than startFrame')
       const timeline = runtime.readTimeline()
-      const technical = await runtime.inspectAsset(asset)
-      const knownSourceFrames = technical.durationSeconds
-        ? Math.max(1, Math.round(technical.durationSeconds * timeline.fps))
-        : undefined
+      const [technical, sound] = await Promise.all([
+        runtime.inspectAsset(asset),
+        runtime.readSound(asset, signal, { startSeconds: startFrame / timeline.fps, endSeconds: endFrame / timeline.fps }),
+      ])
+      const knownSourceFrames = sourceFrames(technical, timeline.fps)
       const usages = sourceRangeUsages(timeline, asset, startFrame, endFrame)
       return {
         operation: toolName,
@@ -433,22 +383,10 @@ export async function applyMediaToolCall(
         totalUsageCount: usages.length,
         truncated: usages.length > ASSET_SOURCE_USAGE_LIMIT,
         usages: usages.slice(0, ASSET_SOURCE_USAGE_LIMIT),
+        ...soundInFrames(sound, timeline.fps, knownSourceFrames),
         semanticInspection: 'not_performed',
       }
     }
-    case 'read_waveform': return withWaveformDeadline(signal, async (readSignal) => {
-      const startSeconds = input.startSeconds === undefined ? 0 : finiteNonNegative(input.startSeconds, 'startSeconds')
-      const endSeconds = input.endSeconds === undefined ? undefined : finiteNonNegative(input.endSeconds, 'endSeconds')
-      if (endSeconds !== undefined && endSeconds <= startSeconds) throw new Error('endSeconds must be greater than startSeconds')
-      const buckets = input.buckets === undefined ? 64 : positiveInteger(input.buckets, 'buckets', 256)
-      const asset = await requireMedia(stringArg(input, 'assetId'), runtime, input.projectId, readSignal)
-      readSignal.throwIfAborted()
-      return {
-        operation: toolName,
-        assetId: asset.id,
-        ...(await runtime.readWaveform(asset, { startSeconds, endSeconds, buckets }, readSignal)),
-      }
-    })
     default: return null
   }
 }

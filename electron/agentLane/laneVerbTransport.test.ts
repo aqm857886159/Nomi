@@ -8,18 +8,24 @@
 // add_shots / generate / check_job / cancel_job 四条红。
 import { describe, expect, it } from "vitest";
 
-import { isPiGenerationToolName } from "../capabilityCore/generationTransportAdapters";
+import { GENERATION_METHOD_NAMES } from "../shared/agentCapabilities/generation";
 import { resolveCapabilityAlias } from "../shared/agentCapabilities/registry";
 import { modelFacingToolSpecs } from "../shared/agentCapabilities/modelFacingToolRegistry";
 import { objectFieldKeys } from "../shared/agentCapabilities/verbs/verbProjections";
 import { LANE_DEFERRED_TOOL_CATALOG } from "./laneToolCatalog";
 import { exportJobTransportCall, verbToTransportCall, type VerbTransportCall } from "./laneVerbTransport";
 
+/** 生成那条 lane 认的方法名，就是契约里登记的那几个。 */
+const isGenerationMethodName = (method: string): boolean => (GENERATION_METHOD_NAMES as ReadonlySet<string>).has(method);
+
 /** 每个 lane 的「适配器认不认这个方法名」判据——与各适配器的路由谓词同源。 */
 const ACCEPTED_BY_LANE: Record<VerbTransportCall["lane"], (method: string) => boolean> = {
-  generation: (method) => isPiGenerationToolName(method),
+  generation: isGenerationMethodName,
   timeline: (method) => resolveCapabilityAlias(method)?.contract.id === "timeline.write",
-  canvas: (method) => resolveCapabilityAlias(method)?.contract.id === "canvas.delete",
+  canvas: (method) => {
+    const id = resolveCapabilityAlias(method)?.contract.id;
+    return id === "canvas.delete" || id === "canvas.write";
+  },
   export: (method) => resolveCapabilityAlias(method)?.contract.id === "export.write",
   media: (method) => resolveCapabilityAlias(method)?.contract.id === "asset.read",
   transcript: (method) => resolveCapabilityAlias(method)?.contract.id === "transcript.read",
@@ -31,14 +37,17 @@ const ACCEPTED_BY_LANE: Record<VerbTransportCall["lane"], (method: string) => bo
 const SAMPLE_FIELDS: Record<string, unknown> = {
   media: "image", anchors: [{ kind: "scene", title: "岸", prompt: "湖边" }],
   domain: "generation", shots: [{ prompt: "海上日出" }], operationId: "op-1", jobId: "op-1", name: "ugc-ad", nodeIds: ["node-1"],
+  assetId: "asset-1", categoryId: "cat-1",
   changeId: "timeline:v1:undo-1", expectedRevision: "revision-1",
   dirName: "talking-head", skillMarkdown: "---\nname: x\n---\nbody", provider: "DeepSeek", query: "rain",
   clips: [{ sourceId: "node-1" }], beforeClipId: "clip-1", moves: [{ clipId: "clip-1", startFrame: 0 }], clipIds: ["clip-1"],
   splits: [{ clipId: "clip-1", atFrame: 1 }], clipId: "clip-1", sourceId: "node-1", texts: [{ text: "x", startFrame: 0, endFrame: 9, style: "caption" }],
+  aspectRatio: "9:16",
 };
 /** `items` 是几个动词共用的字段名，里面装的各不相同。 */
 const SAMPLE_ITEMS: Record<string, unknown> = {
   update_shots: { shotId: "shot-1", title: "晨" },
+  add_voiceovers: { sourceId: "asset-1", startFrame: 0 },
   set_clip_properties: { clipId: "clip-1", gainDb: -6 }, set_transitions: { fromClipId: "clip-1", toClipId: "clip-2", type: "cut" }, update_texts: { clipId: "clip-1", text: "x" },
 };
 
@@ -149,9 +158,35 @@ describe("verbToTransportCall · every transported verb lands on a method its la
     expect(translate({ toolCallId: "call-1", toolName: "search_library", args: { query: "turntable" } })).toBeDefined();
   });
 
+  it("tidy_canvas routes through canvas lane as nomi_canvas_edit with tidy_canvas semantic input", () => {
+    expect(translate({ toolCallId: "t-1", toolName: "tidy_canvas", args: {} })).toEqual({
+      lane: "canvas",
+      call: { toolCallId: "t-1", toolName: "nomi_canvas_edit", args: { operation: "tidy_canvas" } },
+    });
+    expect(translate({ toolCallId: "t-2", toolName: "tidy_canvas", args: { categoryId: "shots" } })).toEqual({
+      lane: "canvas",
+      call: { toolCallId: "t-2", toolName: "nomi_canvas_edit", args: { operation: "tidy_canvas", categoryId: "shots" } },
+    });
+  });
+
+  it("search_media and inspect_media translate to their distinct asset.read methods", () => {
+    expect(translate({ toolCallId: "m-1", toolName: "search_media", args: { query: "rain", kinds: ["video"], limit: 5 } })).toEqual({
+      lane: "media",
+      call: { toolCallId: "m-1", toolName: "search_media", args: { query: "rain", kinds: ["video"], limit: 5 } },
+    });
+    expect(translate({ toolCallId: "m-2", toolName: "inspect_media", args: { assetId: "asset-1" } })).toEqual({
+      lane: "media",
+      call: { toolCallId: "m-2", toolName: "inspect_media", args: { assetId: "asset-1" } },
+    });
+    expect(translate({ toolCallId: "m-3", toolName: "inspect_media", args: { assetId: "asset-1", startFrame: 0, endFrame: 90 } })).toEqual({
+      lane: "media",
+      call: { toolCallId: "m-3", toolName: "inspect_source_range", args: { assetId: "asset-1", startFrame: 0, endFrame: 90 } },
+    });
+  });
+
   it("a name that is not a generation method is rejected by the generation adapter", () => {
     // 阳性对照：谓词不是恒真。
-    expect(isPiGenerationToolName("add_shots")).toBe(false);
-    expect(isPiGenerationToolName("nomi_generation_plan_v9")).toBe(false);
+    expect(isGenerationMethodName("add_shots")).toBe(false);
+    expect(isGenerationMethodName("nomi_generation_plan_v9")).toBe(false);
   });
 });

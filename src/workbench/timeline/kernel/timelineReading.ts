@@ -5,7 +5,7 @@ import { resolveClipFraming, type ClipFraming } from '../clipFraming'
 import { clipSource, type ClipSource } from '../clipSource'
 import { selectCompositionResolution, type CompositionResolution } from '../composition'
 import { computeTimelineDuration } from '../timelineMath'
-import { savedTrackType, type TimelineClip, type TimelineClipType, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
+import { backdropRow, pictureRows, pictureStack, savedTrackType, type TimelineClip, type TimelineClipType, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 
 const RESOLUTION_SIZE: Record<CompositionResolution, { width: number; height: number }> = {
   '720p': { width: 1280, height: 720 },
@@ -61,8 +61,8 @@ export type TimelineReading = {
   durationFrames: number
   width: number
   height: number
-  /** 从下到上：排在后面的画面盖住前面的，字幕永远在最上面。 */
-  tracks: Array<{ id: string; type: TimelineClipType; clips: ReadClip[] }>
+  /** 从下到上：排在后面的画面盖住前面的，字幕永远在最上面。over = 叠在主行上面的画面行，没画面的地方露出下面。 */
+  tracks: Array<{ id: string; type: TimelineClipType; clips: ReadClip[]; over: boolean }>
   textClips: readonly TimelineTextClip[]
   transitions: readonly TimelineTransition[]
   assets: Record<string, ReadAsset>
@@ -105,8 +105,11 @@ export function readTimeline(
 ): TimelineReading {
   const ids = new Map<string, Map<string, string>>()
   const assets: Record<string, ReadAsset> = {}
-  const tracks = timeline.tracks.map((track) => ({
+  // 导出器照先后往上叠：画面从最底下排到最上面，声音接在后面。
+  const pictures = pictureStack(timeline), opaque = [backdropRow(timeline), pictureRows(timeline)[0]]
+  const tracks = [...pictures, ...timeline.tracks.filter((track) => !pictures.includes(track))].map((track) => ({
     id: track.id,
+    over: pictures.includes(track) && !opaque.includes(track),
     type: savedTrackType(track),
     clips: track.clips.map((clip) => {
       const assetId = assetIdOf(ids, clip)

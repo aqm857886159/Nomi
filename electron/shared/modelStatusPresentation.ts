@@ -27,6 +27,16 @@ export type ModelStatusPresentation = {
 };
 
 export type ConnectionStatusPresentation = {
+  state: "empty";
+  tone: "neutral";
+  labelKey: "onboardingProviders.apimartConnect.fineprint.modelsHeading";
+  count: 0;
+} | {
+  state: "connected";
+  count?: never;
+  tone: "neutral";
+  labelKey: "settings.modelsHome.connected";
+} | {
   state: ModelStatusState;
   tone: ModelStatusTone;
   /** 「待接入」不带数（Q1）；其余连接级都是「N 个 X」。 */
@@ -79,21 +89,26 @@ export function presentStatusCount(
 /**
  * 连接级折叠（Q2，协调 2026-11-18）：
  * 没 key → 待接入；全部已关闭 → N 个已关闭；有可使用 → N 个可使用（哪怕还有在编、缺格式的）；
- * 没有可使用、有在编 → N 个配置中；没有缺东西的、有名单停住的 → N 个暂时停用；否则 → N 个待设置（一个模型都还没选的连接也落这一档：「0 个待设置」）。
+ * 没有可使用、有在编 → N 个配置中；没有缺东西的、有名单停住的 → N 个暂时停用；否则 → N 个待设置。空清单只报模型数，会员连接按登录状态。
  *
  * 「没 key」是这家的事实，不是哪个模型的：调用方给得出就给（`keyMissing`）；给不出时，
  * 任何一行被主人判成 credential_missing 也足以说明这家没 key（钥匙按家存，不按模型存）。
  */
 export function presentConnectionStatus(input: {
   keyMissing?: boolean;
+  signedInAccount?: boolean;
   models: readonly ModelStatusInput[];
 }): ConnectionStatusPresentation {
   const states = input.models.map(stateOf);
   const keyMissing = input.keyMissing === true
     || input.models.some((model) => model.availability?.usable === false && model.availability.reason === "credential_missing");
   if (keyMissing) return { state: "notConnected", tone: TONE.notConnected, labelKey: "onboardingProviders.modelStatus.notConnected" };
+  if (states.length === 0) {
+    if (input.signedInAccount) return { state: "connected", tone: "neutral", labelKey: "settings.modelsHome.connected" };
+    return { state: "empty", tone: "neutral", labelKey: "onboardingProviders.apimartConnect.fineprint.modelsHeading", count: 0 };
+  }
   const count = (state: ModelStatusState) => states.filter((value) => value === state).length;
-  if (states.length > 0 && states.every((state) => state === "disabled")) return presentStatusCount("disabled", states.length);
+  if (states.every((state) => state === "disabled")) return presentStatusCount("disabled", states.length);
   if (count("ready") > 0) return presentStatusCount("ready", count("ready"));
   if (count("configuring") > 0) return presentStatusCount("configuring", count("configuring"));
   if (count("needsSetup") === 0 && count("paused") > 0) return presentStatusCount("paused", count("paused"));

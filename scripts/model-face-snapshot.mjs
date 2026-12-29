@@ -40,8 +40,7 @@ function modelFaceOf(verb, { toPublishedJsonSchema, toModelFacingToolSpec }) {
   return stableSort({
     name: spec.name,
     description: spec.description,
-    promptSnippet: spec.promptSnippet,
-    promptGuidelines: spec.promptGuidelines ?? null,
+    mcpGuidelines: spec.mcpGuidelines ?? null,
     examples: spec.examples ?? null,
     effect: spec.effect,
     nextAction: spec.nextAction,

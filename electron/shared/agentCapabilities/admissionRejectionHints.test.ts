@@ -7,7 +7,7 @@ import {
   DRAFT_REFUSAL_NEXT_ACTION_EN,
   admissionNextActionEn,
 } from "./admissionRejectionHints";
-import { ADMISSION_REJECTION_CODES } from "../observability/errorTaxonomy";
+import { ADMISSION_REJECTION_CODES } from "../observability/errorTaxonomyDomains";
 import { laneFailureFromDecision } from "../agentLane/laneFailureFromDecision";
 import { buildToolErrorOutcome } from "../../capabilityCore/mcpToolErrorResults";
 import { MCP_TOOL_RESOLVER } from "../../capabilityCore/mcpToolCatalog";
@@ -70,7 +70,7 @@ describe("准入拒绝指引表（唯一 owner）", () => {
     expect(validateToolArguments(tool.name, tool.runtimeInputSchema, args)).toBeNull();
     expect(tool.build(args)).toMatchObject({ ...args, operation: "search_media" });
     const missing = new ContractCompilationError("Missing reference", { code: "mode_input_missing", path: "references" });
-    const refusal = Object.assign(new Error("参考素材 asset-1 不在这个项目的素材库里，请先用 look_at_media 找到它的 assetId"), { code: "generation_input_invalid" });
+    const refusal = Object.assign(new Error("参考素材 asset-1 不在这个项目的素材库里，请先用 search_media 找到它的 assetId"), { code: "generation_input_invalid" });
     for (const locale of ["zh-CN", "en"] as const) {
       const hint = buildToolErrorOutcome("nomi_operation_plan", missing, locale);
       expect(hint.text).toContain(call);
@@ -78,9 +78,9 @@ describe("准入拒绝指引表（唯一 owner）", () => {
       const { text, outcome } = buildToolErrorOutcome("nomi_operation_plan", refusal, locale);
       expect(outcome.errorCode).toBe("generation_input_invalid");
       expect(outcome.message).toContain("asset-1");
-      expect(outcome.message).not.toContain("look_at_media");
+      expect(outcome.message).not.toContain("search_media");
       expect(outcome.message).toContain(call);
-      expect(text).not.toContain("look_at_media");
+      expect(text).not.toContain("search_media");
       expect(outcome.recoveryActions).toContain(ADMISSION_NOTHING_SENT[locale === "en" ? "en" : "zh"]);
     }
   });

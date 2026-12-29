@@ -9,9 +9,9 @@
     "approvedOn": "2026-12-25",
     "approver": "Mac 协调",
     "source": "#281",
-    "note": "已按 #281 拍板落地 4 项：1) 一击即拒仅作用于 V4Intervention（V4SpendBar 保留两步确认）；2) 拒绝即停并留可选单行「补一句」追问条（autoFocus，Escape/提交/切换会话收起）；3) 模型提供 optional summary（空时回落诚实默认文案）+ 默认折叠原样命令与不符声明；4) 命令确认卡展示层强制不可逆徽章与单次范围（不动 laneCodingTools 沙箱策略），且被拒工具组不再在红 × 旁印「全部完成」。"
+    "note": "已按 #281 拍板落地 4 项：1) 一击即拒仅作用于 V4Intervention（V4SpendBar 保留两步确认）；2) 拒绝即停并留可选单行「补一句」追问条（autoFocus，Escape/提交/切换会话收起）；3) 模型提供 optional summary（空时回落诚实默认文案）+ 默认折叠原样命令与不符声明；4) 命令确认卡展示层强制不可逆徽章与单次范围（不动 laneCodingTools 沙箱策略），且被拒工具组不再在红 × 旁印「全部完成」。2026-12-27 改两处：命令原文直接摆在卡上（最多三行，长了在框里滚），不再收进要点开的一栏；拒绝后不再冒第二个小输入框，光标回到下面那个输入框，要说原因接着打字。"
   },
-  "designIntent": "创作者在 Agent 面板遇到 bash / powershell 命令确认时，第一行用人话说明这件事要做什么（不再只写「执行操作」或直接丢一段脚本）；原始命令默认折叠、可展开只读核对（禁止卡内编辑）；风险徽章如实标「不可逆」（禁止标「可撤销」、禁止显示「不再问 →」）；拒绝动作支持一键拒绝并可选填写原因（焦点自动落到可选原因框，避免静默两步点击拦截）；被拒绝的工具组回执用红 × 配合如实文案，绝不在红 × 旁印「全部完成」。",
+  "designIntent": "创作者在 Agent 面板遇到 bash / powershell 命令确认时，第一行用人话说明这件事要做什么（不再只写「执行操作」或直接丢一段脚本）；原始命令直接摆在下面只读核对（禁止卡内编辑）；风险徽章如实标「不能撤销」（禁止标「可撤销」、禁止显示「不再问 →」）；拒绝一点就拒，光标回到面板的输入框，想说原因接着打字；被拒绝的工具组回执用红 × 配合如实文案，绝不在红 × 旁印「全部完成」。",
   "priorArt": [
     {
       "kind": "same-surface",
@@ -45,23 +45,23 @@
       "where": "确认卡首行人话摘要 · 超长操作描述",
       "max": "单句约 60–90 字符（英文命令目标路径或长参数名折行）",
       "source": "Agent 浮窗最窄宽度 320px（agentFormStore / ProjectAgentResidentShell.tsx narrow <= 320）与英文长文案样例",
-      "layout": "标题与首行摘要允许自然折行，右端保留「不可逆 / Irreversible」徽章不挤压换行截断",
+      "layout": "标题与首行摘要允许自然折行，右端保留「不能撤销 / Can't be undone」徽章不挤压换行截断",
       "board": "CommandConfirm",
       "element": "command.confirm.summary"
     },
     {
-      "where": "原始命令折叠区 · 超长单行 / 多行命令",
+      "where": "原始命令 · 超长单行 / 多行命令",
       "max": "多行脚本或 >200 字符的连续路径/参数（含引号与环境变量）",
       "source": "electron/shared/agentLane/laneToolContract.ts shell 工具（bash / powershell）参数上限由执行器承载，UI 按有界滚动区渲染",
-      "layout": "默认折叠为单行触发条；展开后只读 pre 等宽块，使用 whitespace-pre-wrap + break-all/[overflow-wrap:anywhere]，max-h 约 160px 内部滚动，不撑爆确认卡页脚",
+      "layout": "只读 pre 等宽块直接摆着，whitespace-pre-wrap + [overflow-wrap:anywhere]，最高三行多一点、超出在块里滚，不撑爆确认卡页脚",
       "board": "CommandConfirm",
       "element": "command.confirm.raw-disclosure"
     },
     {
-      "where": "最窄面板 320px 下页脚动作行与可选拒绝原因框",
+      "where": "最窄面板 320px 下页脚动作行",
       "max": "面板内容宽约 296px（320 − 2×12）",
       "source": "ProjectAgentResidentShell.tsx（size.width <= 320）与 AgentPanelV4SlotShell.tsx 内边距 px-2.5",
-      "layout": "动作行 flex-wrap 保持主次按钮一组靠右；展开可选原因输入后占满整行，不裁切「确认」/「拒绝」按钮",
+      "layout": "动作行 flex-wrap 保持主次按钮一组靠右，不裁切「运行」/「取消」按钮",
       "board": "CommandConfirm",
       "element": "command.confirm.single-click-reject"
     },
@@ -125,6 +125,10 @@
     {
       "file": "src/devlab/designLab/v4/states/07-auto-mode.tsx",
       "reason": "设计实验室自动模式提醒样例页，无独立命令确认入口。"
+    },
+    {
+      "file": "src/workbench/ai/residentPanelNotices.tsx",
+      "reason": "只用同文件里的错误条（助手那一栏输入框上方那一条），不画命令确认，也不画工具组回执。"
     }
   ],
   "priorDecisions": [
@@ -141,7 +145,7 @@
     {
       "what": "否定动作走 useSlotReject 渐进披露：当 data.reasonPlaceholder 存在时，第一次点「取消」仅展开原因输入框，第二次点「确认拒绝」才真正提交。",
       "source": "src/workbench/ai/v4/AgentPanelV4SlotShell.tsx#useSlotReject（V4Intervention 与 V4SpendBar 共用）",
-      "stillValid": "已拍板调整（2026-12-25 #281）：V4Intervention 改为一键拒绝（mode='one-click'）并在卸载后提供可选单行「补一句」追问条（V4RejectFollowUp，autoFocus）；付费确认条 V4SpendBar 保持默认两步确认不变。"
+      "stillValid": "已拍板调整（2026-12-25 #281）：V4Intervention 改为一键拒绝（mode='one-click'）（2026-12-27 起卸载后不再另给「补一句」小输入框，光标回面板输入框）；付费确认条 V4SpendBar 保持默认两步确认不变。"
     },
     {
       "what": "output-denied 回执用红色 ×（text-nomi-danger + ToolStatusIcon），答完的反问经 receipt.answered 豁免为灰字勾；拒绝原因不重复打红警报三角。",
@@ -151,7 +155,7 @@
     {
       "what": "readableToolName 对 bash 目前返回通用 agentResident.toolGeneric（「执行操作」/「Run action」），避免把 shell 实现细节当动词暴露给创作者。",
       "source": "src/workbench/ai/resident/residentToolDisplay.ts:197 与 residentToolDisplay.test.ts:31",
-      "stillValid": "已拍板更新（2026-12-25 #281）：bash / powershell 标题改为 agentResident.toolShell，首行摘要取模型 optional summary（为空时回落 toolShellFallbackSummary），原样命令默认折叠核对并附声明；测试契约同步更新。"
+      "stillValid": "已拍板更新（2026-12-25 #281）：bash / powershell 标题改为 agentResident.toolShell，首行摘要取模型 optional summary（为空时回落 toolShellFallbackSummary），原样命令直接摆在卡上核对；测试契约同步更新。"
     },
     {
       "what": "权限档位只有两档（请求批准 / 直接生成），不可逆操作在两档下都必须逐次问。",
@@ -185,7 +189,7 @@
     },
     {
       "id": "command.confirm.raw-disclosure",
-      "label": "可折叠的原始命令只读核对区：默认折叠，展开显示完整 bash / powershell 等宽原文（支持换行与有界内滚，禁止内联编辑）",
+      "label": "原始命令只读核对区：直接显示完整 bash / powershell 等宽原文（支持换行与有界内滚，禁止内联编辑）",
       "anchor": "未定",
       "status": "implemented",
       "owner": "#281",
@@ -203,7 +207,7 @@
     },
     {
       "id": "command.confirm.irreversible-badge",
-      "label": "诚实风险徽章：命令默认标「不可逆 / Irreversible」，绝不标「可撤销 / Undoable」，且不显示「不再问 →」",
+      "label": "诚实风险徽章：命令默认标「不能撤销 / Can't be undone」，绝不标「可撤销 / Undoable」，且不显示「不再问 →」",
       "anchor": "未定",
       "status": "implemented",
       "owner": "#281",
@@ -219,7 +223,7 @@
     },
     {
       "id": "command.confirm.single-click-reject",
-      "label": "一键拒绝与可选自动聚焦原因输入：提供清晰的一次点击拒绝路径，不把拒绝变成静默两步；原因框可选、自动聚焦且回车不误发",
+      "label": "一键拒绝：点一下就拒，不把拒绝变成静默两步；光标回到面板的输入框，想说原因接着打字",
       "anchor": "未定",
       "status": "implemented",
       "owner": "#281",
@@ -265,8 +269,7 @@
       "function": "原始 bash / powershell 命令全文",
       "before": "没有独立的只读折叠区（或混在普通摘要里难以区分）",
       "after": "command.confirm.raw-disclosure",
-      "placement": "menu",
-      "frequency": "不知道",
+      "placement": "direct",
       "peerPlacement": "Claude Code / Cursor 在命令确认卡内默认折叠或收在独立代码块供点开核对",
       "ifRemoved": "遇到危险参数、路径或删除命令时无法核实实际执行的原文"
     },

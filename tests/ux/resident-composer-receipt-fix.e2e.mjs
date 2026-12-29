@@ -13,7 +13,7 @@ import { parseToolResult, spawnMcpStdioClient } from './_mcpJourney.mjs'
 import { laneMessages, laneMessageText, readLaneTranscripts } from './agent-lane-observer.mjs'
 import { flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  APPROVAL_CARD, CANVAS_PANEL, COMPOSER, DOCUMENT, INTERVENTION_CONFIRM,
+  APPROVAL_CARD, CANVAS_PANEL, COMPOSER, COMPOSER_INPUT, DOCUMENT, INTERVENTION_CONFIRM,
   INTERVENTION_ESCALATE, INTERVENTION_REJECT,
   clearComposerText, createRuntimeWalk, hasToolResult, openCanvas, readProject, recorded, sendCanvas, toolNames,
 } from './agent-runtime-walk-support.mjs'
@@ -249,20 +249,15 @@ try {
   })
   // 人工批准边界 = 槽底那两颗钮真的在（能确认、也能拒绝），不是一张只读卡。
   await expect(rejectedApprovalCard.locator(INTERVENTION_CONFIRM)).toBeVisible()
-  // #281 起非付费确认卡（V4Intervention）一击即拒，拒绝后出现可选追问条（V4RejectFollowUp）。
+  // 一击即拒；想说为什么，光标已经在下面的输入框里，接着打字发送。
   await clickOrFail(rejectedApprovalCard.locator(INTERVENTION_REJECT), '用户一击拒绝 Resident 删除提案')
   await recorded(rejectedFollowup.received, 'the denied gated-action result')
   await expectAbsent(approval, { provenBy: rejectionProof, message: '拒绝后审批卡消失' })
-  const followUpBox = win.locator(`${CREATION_PANEL} [data-v4-block="reject-follow-up"]`)
-  const followUpInput = followUpBox.locator('[data-v4-control="reject-follow-up"]')
-  await expect(followUpInput).toBeVisible()
-  const followUpProof = await proveProbe(followUpBox, '一击拒绝后出现追问条')
-  await followUpInput.fill(REJECT_NOTE)
+  await expect(win.locator(`${CREATION_PANEL} ${COMPOSER_INPUT}`), '取消以后光标没回到输入框').toBeFocused()
   await walk.snap('irreversible-approval-with-reason')
   await expect(win.locator(`${CREATION_PANEL} ${COMPOSER}[data-mode="running"]`)).toBeHidden({ timeout: stationTimeout({ turns: 1 }) })
-  await clickOrFail(followUpBox.locator('[data-v4-control="reject-follow-up-submit"]'), '提交拒绝追问说明')
+  await sendCanvas(win, REJECT_NOTE)
   await recorded(rejectedNoteFollowup.received, 'the reject follow-up note turn')
-  await expectAbsent(followUpBox, { provenBy: followUpProof, message: '提交追问后追问条消失' })
   await expect(win.locator(`${CREATION_PANEL} ${COMPOSER}[data-mode="running"]`)).toBeHidden({ timeout: stationTimeout({ turns: 1 }) })
   await walk.snap('irreversible-rejection-receipt')
   // The same persisted artifact remains visible through the real locale UI.

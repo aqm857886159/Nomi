@@ -12,12 +12,24 @@ import { installQuitTeardown, requestQuit, resetQuitTeardownForTests } from "./q
 import { createProject, projectDirById, readProject, readProjectAsync, saveProject } from "./projects/repository";
 import { workspaceProjectFile } from "./workspace/workspacePaths";
 import { installShutdownProjectFlush, SHUTDOWN_FLUSH_REQUEST_CHANNEL, SHUTDOWN_FLUSH_RESPONSE_CHANNEL } from "./shutdownProjectFlush";
+import type { ProjectSaveCommand } from "./shared/contracts/projectSave";
+import { useGenerationCanvasStore } from "../src/workbench/generationCanvas/store/generationCanvasStore";
+import { normalizeRecord, normalizeSummary } from "../src/workbench/project/projectNormalize";
 import { saveProjectRecord } from "../src/workbench/project/projectRepository";
 import { subscribeWorkbenchProjectPersistence, type WorkbenchProjectSaveFn } from "../src/workbench/project/workbenchProjectSession";
 import { bindShutdownProjectFlush } from "../src/workbench/project/useProjectWindowLifecycle";
 import { useWorkbenchStore } from "../src/workbench/workbenchStore";
 
 type SessionListener = (event?: { preventDefault?: () => void }) => void;
+
+function openingBaseline(id: string) {
+  const raw = readProject(id)!;
+  return {
+    savedRecord: normalizeRecord(normalizeSummary(raw)!, raw),
+    workbenchRevision: useWorkbenchStore.getState().persistRevision,
+    canvasRevision: useGenerationCanvasStore.getState().persistRevision,
+  };
+}
 
 /** Told when a real save settles, before the queue runs onSaved. */
 let onSaveSettled: ((id: string, saved: boolean) => void) | undefined;
@@ -65,9 +77,10 @@ function createHarness(options: { renderer?: "answers" | "silent"; windows?: Arr
           mark("pre-read-resolved", { id, revision: previous?.revision });
           return previous;
         },
-        save: async (id: string, record: unknown) => {
+        save: async (id: string, command: ProjectSaveCommand) => {
           mark("save-request", { id });
-          const value = await saveProject(id, structuredClone(record));
+          if (command.kind === "rename") throw new Error("Unexpected rename during shutdown");
+          const value = await saveProject(id, structuredClone(command));
           mark("save-resolved", { id, revision: value.revision });
           return { ok: true, value };
         },
@@ -151,7 +164,9 @@ describe("OS session end silently saves the project", () => {
     return current;
   };
 
-  function observeProject(run: ReturnType<typeof createHarness>, measureVisibility = false) {
+  function observeProject(run: ReturnType<typeof createHarness>, measureVisibility = false, secondId?: string) {
+    const secondFile = secondId ? fs.realpathSync(workspaceProjectFile(projectDirById(secondId)!)) : undefined;
+    let secondDisk: ReturnType<typeof manifestSnapshot> | undefined;
     const file = fs.realpathSync(workspaceProjectFile(projectDirById(projectId)!));
     let read: Promise<void> | undefined;
     type Visibility = { ms: number; disk: ReturnType<typeof manifestSnapshot> };
@@ -187,13 +202,17 @@ describe("OS session end silently saves the project", () => {
         const disk = manifestSnapshot(fs.readFileSync(file, "utf8"));
         atExit = { ms, disk, writes, replies: [...run.responses], errors: [...run.errors] };
         run.mark("exit-file", disk);
+        if (secondFile) {
+          secondDisk = manifestSnapshot(fs.readFileSync(secondFile, "utf8"));
+          run.mark("exit-file", secondDisk);
+        }
       } catch (error) {
         run.mark("exit-read-failed", { error: String(error) });
       }
     });
     return {
       firstRead,
-      async exit(receipt: Record<string, string | number>, answeringWindow: number) {
+      async exit(receipt: Record<string, string | number>, ...answeringWindows: [number, ...number[]]) {
         // Include late work in diagnostics only. Neither disposal nor a late reply can change atExit.
         await run.finishReplies();
         await read;
@@ -205,9 +224,13 @@ describe("OS session end silently saves the project", () => {
         expect(atExit.ms, details).toBeLessThanOrEqual(500);
         expect(receipt.reason, details).toBe("session-end");
         expect(run.windows.every(({ send }) => send.mock.calls.length === 1), details).toBe(true);
-        expect(atExit.replies, details).toMatchObject([{ index: answeringWindow, ok: true }]);
-        expect(atExit.replies[0]?.ms, details).toBeLessThanOrEqual(400);
-        return atExit;
+        expect(atExit.replies.map(({ index }) => index).sort((a, b) => a - b), details).toEqual(answeringWindows);
+        for (const reply of atExit.replies) {
+          expect(reply.ok, details).toBe(true);
+          expect(reply.ms, details).toBeLessThanOrEqual(400);
+        }
+        if (secondId) expect(secondDisk?.id, details).toBe(secondId);
+        return { ...atExit, secondDisk };
       },
     };
   }
@@ -238,7 +261,7 @@ describe("OS session end silently saves the project", () => {
     projectId = createProject({ name: "shutdown-save" }).id;
     saveSpy.mockReset();
     dispose = subscribeWorkbenchProjectPersistence({
-      projectId, isHydrating: () => false, canPersist: () => true,
+      projectId, baseline: openingBaseline(projectId), isHydrating: () => false, canPersist: () => true,
       saveProject: saveSpy, onSaved: ({ revision }) => { current?.mark("onSaved", { revision }); },
     });
   });
@@ -342,19 +365,23 @@ describe("OS session end silently saves the project", () => {
     const secondId = createProject({ name: "shutdown-save-2" }).id;
     const secondSave = vi.fn(saveFromRenderer);
     const disposeSecond = subscribeWorkbenchProjectPersistence({
-      projectId: secondId, isHydrating: () => false, canPersist: () => true, saveProject: secondSave, onSaved: vi.fn(),
+      projectId: secondId, baseline: openingBaseline(secondId), isHydrating: () => false, canPersist: () => true, saveProject: secondSave, onSaved: vi.fn(),
     });
     try {
       const run = harness({ windows: ["answers", "answers"] });
+      const observation = observeProject(run, false, secondId);
       useWorkbenchStore.getState().addCategory("两个窗口的新分组");
       run.sessionEnd();
       await vi.waitFor(() => expect(run.app.exit).toHaveBeenCalledWith(0));
       const names = (id: string) => ((readProject(id)?.payload as { categories?: Array<{ name: string }> } | undefined)?.categories ?? []).map((c) => c.name);
-      expect(names(projectId)).toContain("两个窗口的新分组");
-      expect(names(secondId)).toContain("两个窗口的新分组");
+      expect(names(projectId), run.details()).toContain("两个窗口的新分组");
+      expect(names(secondId), run.details()).toContain("两个窗口的新分组");
       expect(saveSpy).toHaveBeenCalledTimes(1);
       expect(secondSave).toHaveBeenCalledTimes(1);
       expect(run.windows.every((w) => w.send.mock.calls.length === 1)).toBe(true);
+      const exit = await observation.exit(await run.exitReceipt, 0, 1);
+      expect(exit.disk.names, run.details()).toContain("两个窗口的新分组");
+      expect(exit.secondDisk?.names, run.details()).toContain("两个窗口的新分组");
       expect(run.errors).toEqual([]);
     } finally {
       await disposeSecond();

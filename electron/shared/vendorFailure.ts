@@ -5,8 +5,22 @@
 // provider 时，要按同一张表给 Agent 的失败编码（laneModelProvider → runtimeVendorError.modelCallFailure），
 // 一拖进 vendorHttp 就把整个运行时编进岛里，岛编译当场红（logging/diskSafeFailure.ts 早先就为同一个原因抄过一份类别表）。
 // vendorHttp 照旧把这几个名字转出去，已有的 import 不用改；会被编进岛里的轻模块直接从这里引。
-import type { ProviderAnswer } from "../outboundDispatchEvidence";
 import { PARAMETER_REJECTION_CODES } from "./observability/errorTaxonomyDomains";
+
+/**
+ * 供应商对这次提交的**回复**。执行器只在**真的收到了响应**之后才把它挂到错误上（两台发动机各一处：
+ * 引擎 A `vendor/vendorHttp.ts` 的 `VendorRequestError`，引擎 B 的 `ApimartGenerationProviderError`）。
+ * 没收到响应的失败永远没有它，于是永远到不了「明确拒绝 / 并发占满」那一档。
+ */
+export type ProviderAnswer = {
+  /** 收到的 HTTP 状态码。 */
+  httpStatus: number;
+  /** 响应体是不是「失败信封」（HTTP 200 + 非成功 `code` 这一类）。 */
+  envelopeFailure: boolean;
+  /** 响应里有没有任务号。有任务号就可能已经受理，不算拒绝。 */
+  taskIdReturned: boolean;
+  concurrencyBusy?: boolean;
+};
 
 export type VendorErrorCategory = "auth" | "balance" | "quota" | "input" | "server" | "network" | "timeout" | "unknown";
 
@@ -19,7 +33,7 @@ export type VendorErrorStructured = {
   /**
    * 失败那句话,截 256(防日志爆炸,§4.3)。只有服务商回了话(带 httpStatus / logicalCode)时它才是上游原话；连不上 / 超时 /
    * 本机拒发 / 跳转被拒 / 请求头守卫 / 响应超限这几支装的是本机的话。认「是不是服务商说的」看那两个字段，不看本字段
-   * (渲染层 classifyError.vendorAnswered、audioTaskRunner、relayNativeWireUpgrade 都这么认)。
+   * (渲染层 classifyError.vendorAnswered、audioTaskRunner 都这么认)。
    */
   upstreamMsg: string;
   /**
@@ -32,7 +46,7 @@ export type VendorErrorStructured = {
    */
   category: VendorErrorCategory;
   retryable: boolean;
-  reasonCode?: "response_timeout";
+  reasonCode?: "response_timeout" | "submission_transport";
   /**
    * 没等到答复的那几种失败里，请求到底发出去没有。true = 能证明一个字节都没出门（`outboundRequestWasNeverWritten`）；
    * false = 证明不了，或者已经收到过字，这时不许对人说「没发到」。不看是文字、图片还是视频。
@@ -162,6 +176,17 @@ export function detectBalance(message: string): boolean {
   if (/\binsufficient_quota\b/i.test(withoutPromptEcho)) return true;
   const text = withoutPromptEcho.replace(/[\s_-]+/g, " ");
   return ACCOUNT_EXHAUSTED.test(text) || PAYMENT_REQUIRED.test(text);
+}
+
+/** Only positive evidence of capacity rejection can authorize another paid dispatch. */
+export function providerConcurrencyBusy(status: number, fields: { message: string; code?: string; type?: string }): boolean {
+  if (status !== 429 || matchesIdentifiers(fields, BALANCE_IDENTIFIERS) || matchesIdentifiers(fields, AUTH_IDENTIFIERS)) return false;
+  if ([fields.code, fields.type].some((id) => Boolean(id && (detectBalance(id) || /balance|credit|quota|billing|payment/i.test(id))))) return false;
+  if (detectBalance(fields.message) || /quota|billing|余额|配额|积分|充值|timeout|timed out/i.test(fields.message)) return false;
+  const reason = fields.message.replace(/[_-]+/g, " ").trim();
+  return /^too many (?:concurrent|simultaneous) (?:video |image )?(?:requests|tasks|jobs)\b/i.test(reason)
+    || /^(?:maximum |max )?(?:concurrent|concurrency|simultaneous)(?: (?:video|image|generation|task|job|request)s?){0,3} limit (?:has been |is )?(?:reached|exceeded)\b/i.test(reason)
+    || /^并发(?:任务|请求|数|量)*(?:已达上限|超限|限制|达到上限)/.test(reason);
 }
 
 /**

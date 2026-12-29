@@ -1,0 +1,52 @@
+{
+  "machine": "darwin arm64 Apple M5 x10 / 24GB",
+  "scale": "M（96 个节点）",
+  "before": {
+    "note": "改界面之前的提交",
+    "scenarios": {
+      "preview-select-clip": {
+        "runs": 5,
+        "fps": 117.2,
+        "frameP50Ms": 8.3,
+        "frameP95Ms": 10.3,
+        "frameMaxMs": 33.6,
+        "longTasks": 0,
+        "responseMs": 36.9,
+        "loadAvg1": 3.9
+      },
+      "preview-play-switch-card": {
+        "runs": 5,
+        "fps": 119.9,
+        "frameP50Ms": 8.3,
+        "frameP95Ms": 10.4,
+        "frameMaxMs": 18.3,
+        "longTasks": 0,
+        "loadAvg1": 4.8
+      },
+      "timeline-play": {
+        "runs": 5,
+        "fps": 120,
+        "frameP50Ms": 8.4,
+        "frameP95Ms": 10.3,
+        "frameMaxMs": 14.3,
+        "longTasks": 0,
+        "loadAvg1": 14.6
+      }
+    }
+  },
+  "after": {
+    "head": "7f2c44deabe1b5130a16c816828abd958daffa68",
+    "note": "两个新场景的改后读数在 perf-preview-select-clip.json 和 perf-preview-play-switch-card.json",
+    "scenarios": {
+      "timeline-play": {
+        "runs": 5,
+        "fps": 119.9,
+        "frameP50Ms": 8.4,
+        "frameP95Ms": 10.2,
+        "frameMaxMs": 13.3,
+        "longTasks": 0,
+        "loadAvg1": 15.9
+      }
+    }
+  }
+}

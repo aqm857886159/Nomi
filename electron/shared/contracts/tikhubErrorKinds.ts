@@ -6,18 +6,13 @@ export type { TikhubErrorKind } from "../observability/errorTaxonomy";
  * 机读 kind 标记前缀。为什么存在：Electron IPC **只序列化 Error.message**，自定义字段 `.kind`
  * 会被剥掉，而人话 message（中文 prose）里又不含 kind 词（如 "no-route"）——于是跨 IPC 后
  * 渲染层还原不出 kind，只能退化成通用「保存失败」。把 kind 做成 `[tikhub:<kind>] ` 前缀嵌进 message，
- * 就能稳定跨 IPC 还原。TikhubConnectorError 构造时加前缀，渲染层显示前用 stripTikhubErrorMarker 去掉。
+ * 就能稳定跨 IPC 还原。TikhubConnectorError 构造时加前缀，渲染层只拿 kind 挑自己的文案，不显示原文。
  */
 const MARKER_RE = /^\[tikhub:([a-z-]+)\]\s?/;
 
 /** 给人话 message 加机读 kind 前缀（TikhubConnectorError 构造时用；单一 owner）。 */
 export function formatTikhubErrorMessage(kind: TikhubErrorKind, message: string): string {
   return `[tikhub:${kind}] ${message}`;
-}
-
-/** 去掉机读前缀，只留人话（渲染层若要直接显示 message 时用）。 */
-export function stripTikhubErrorMarker(message: string): string {
-  return String(message || "").replace(MARKER_RE, "");
 }
 
 /**

@@ -253,6 +253,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .prose pre code { background: none; padding: 0; font-size: inherit; }
 .prose table { display: block; width: 100%; overflow-x: auto; border-collapse: collapse; margin-top: 16px; font-size: 15px; }
 .prose th, .prose td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+/* 四列以上的表：字多的列最多按 36 个字宽抢列宽，不把第一列挤到折不折行全看字体。手机上不套。 */
+@media (min-width: 761px) { .prose td:first-child:nth-last-child(n+4) ~ td { max-width: 36em; } }
 .prose th { color: var(--ink); font-weight: 700; }
 .prose blockquote { margin: 16px 0 0; padding: 2px 0 2px 16px; border-left: 3px solid var(--accent); color: var(--ink-3); }
 .prose hr { border: 0; border-top: 1px solid var(--line); margin: 28px 0; }
@@ -629,7 +631,7 @@ body.mp-lock { overflow: hidden; }
 <h3 id="6-关系即戏剧">6. 关系即戏剧</h3>
 <p>人物关系网络是故事的核心引擎。中国故事的核心不是个人英雄，是人与人之间的关系——家庭、师徒、战友、对手。</p>
 <h3 id="7-每场有转变">7. 每场有转变</h3>
-<p>角色在场景入口和出口的状态必须不同。进入时的关系、信息、情绪状态 ≠ 离开时。</p>
+<p>每场须承接前因，且角色在入口和出口的状态必须不同（关系、信息、处境 ≠ 进入时），由此逼出下一场；删掉纯「然后」场。</p>
 <h3 id="8-取神舍形">8. 取神舍形</h3>
 <p>改编找精神内核，不做表面复制。用影视思维重新解构原著。</p>
 <h3 id="9-立场鲜明">9. 立场鲜明</h3>
@@ -718,7 +720,7 @@ body.mp-lock { overflow: hidden; }
     <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-songfangjin/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>License</dt><dd>AGPL-3.0-only</dd></div>
-    <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
+    <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata and aligns scene transitions with BECAUSE causality.</dd></div>
   </dl>
   <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/writer-songfangjin" target="_blank" rel="noreferrer">View the file on GitHub ↗</a>
   

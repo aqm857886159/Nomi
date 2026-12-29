@@ -143,9 +143,11 @@ describe('multi-shot contract view (P4 S3a)', () => {
     const list = view.shotList!
     expect(list.shots).toHaveLength(3)
     expect(list.shots.map((shot) => shot.index)).toEqual([1, 2, 3])
-    // subtotal counts ONLY known prices (4 + 6), never fabricating 0 for the unpriced shot.
-    expect(list.knownSubtotal).toBe(10)
+    // subtotal counts ONLY known prices across shots AND anchor chips (2 + 4 + 6 = 12), never fabricating 0 for the unpriced shot.
+    expect(list.knownSubtotal).toBe(12)
+    expect(list.knownCount).toBe(3)
     expect(list.unknownShotCount).toBe(1)
+    expect(list.unknownCount).toBe(1)
     // the one shot with a degradation is the only reminder.
     expect(list.reminderShotCount).toBe(1)
     expect(list.hardLimit).toBe(30)
@@ -171,8 +173,23 @@ describe('multi-shot contract view (P4 S3a)', () => {
   it('marks aggregate cost as unknown when any shot is unpriced', () => {
     const view = buildMultiShotContractView(multiShotPayload())
     expect(view.cost.known).toBe(false)
-    // but the known subtotal is still surfaced (10) rather than lost.
-    expect(view.cost.minimum).toBe(10)
+    // but the known subtotal is still surfaced (12 = anchor 2 + shots 4 + 6) rather than lost.
+    expect(view.cost.minimum).toBe(12)
+  })
+
+  it('keeps aggregate cost null (never 0) when every shot and anchor is unpriced', () => {
+    const view = buildMultiShotContractView(multiShotPayload({
+      anchorChips: [],
+      shots: [
+        { shotId: 's1', index: 1, sceneOneLiner: 'a', providerModelText: 'x · y', durationSeconds: 5, price: { known: false }, degradations: [] },
+        { shotId: 's2', index: 2, sceneOneLiner: 'b', providerModelText: 'x · y', durationSeconds: 5, price: { known: false }, degradations: [] },
+      ],
+    }))
+    expect(view.cost.known).toBe(false)
+    expect(view.cost.minimum).toBeNull()
+    expect(view.cost.maximum).toBeNull()
+    expect(view.shotList!.knownCount).toBe(0)
+    expect(view.shotList!.unknownCount).toBe(2)
   })
 
   it('marks aggregate cost as known when every shot is priced', () => {
@@ -183,7 +200,7 @@ describe('multi-shot contract view (P4 S3a)', () => {
       ],
     }))
     expect(view.cost.known).toBe(true)
-    expect(view.shotList!.knownSubtotal).toBe(9)
+    expect(view.shotList!.knownSubtotal).toBe(11)
     expect(view.shotList!.unknownShotCount).toBe(0)
   })
 

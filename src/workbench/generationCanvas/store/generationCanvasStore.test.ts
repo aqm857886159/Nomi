@@ -6,6 +6,8 @@ import { withCanvasGestureContext } from '../events/canvasGestureContext'
 import { MEDIA_DIMENSION_UPDATE_OPTIONS } from '../nodes/nodeSizing'
 import { archetypeForNode } from '../agent/referenceEdgeCapability'
 import { effectiveArchetypeMode } from '../nodes/controls/archetypeMeta'
+import { captureCanvasWorkflowTemplate, instantiateCanvasWorkflowTemplate } from '../plugins/canvasWorkflowTemplates'
+import { throughDisk } from './testSupport/canvasEventDisk'
 
 /** 这次真发的方式（方式按输入现算，连线不写方式，2026-11-12）。 */
 function sendModeOf(nodeId: string): string {
@@ -50,12 +52,11 @@ describe('standalone canvas gesture undo barriers', () => {
     })
   })
 
-  it.each(['mode', 'disconnect'] as const)('%s is one undo step without undoing the preceding gesture', (gesture) => {
+  it('disconnect is one undo step without undoing the preceding gesture', () => {
     const store = useGenerationCanvasStore.getState()
     store.addNode({ kind: 'text', title: 'earlier gesture', position: { x: 700, y: 20 } })
     const before = useGenerationCanvasStore.getState().readDocumentSnapshot()
-    if (gesture === 'mode') store.updateEdgeMode('edge', 'composition_ref')
-    if (gesture === 'disconnect') store.disconnectEdge('edge')
+    store.disconnectEdge('edge')
     const after = useGenerationCanvasStore.getState().readDocumentSnapshot()
     expect(after).not.toEqual(before)
     store.undo()
@@ -92,7 +93,7 @@ describe('standalone canvas gesture undo barriers', () => {
     const store = useGenerationCanvasStore.getState()
     store.captureHistory()
     withCanvasGestureContext({ source: 'agent', txnId: 'test-composite', suppressUndoBarriers: true }, () => {
-      store.updateEdgeMode('edge', 'composition_ref')
+      store.connectNodes('src', 'dst', 'composition_ref')
       store.disconnectEdge('edge')
     })
     store.undo()
@@ -100,11 +101,10 @@ describe('standalone canvas gesture undo barriers', () => {
     expect(useGenerationCanvasStore.getState().canUndo).toBe(false)
   })
 
-  it.each(['mode', 'disconnect'] as const)('%s no-op does not consume the preceding undo step', (gesture) => {
+  it('disconnecting a line that is not there does not consume the preceding undo step', () => {
     const store = useGenerationCanvasStore.getState()
     store.addNode({ kind: 'text', title: 'earlier gesture', position: { x: 700, y: 20 } })
-    if (gesture === 'mode') store.updateEdgeMode('edge', 'reference')
-    if (gesture === 'disconnect') store.disconnectEdge('missing')
+    store.disconnectEdge('missing')
     store.undo()
     expect(useGenerationCanvasStore.getState().nodes.map((n) => n.id)).toEqual(['src', 'dst'])
   })
@@ -214,9 +214,9 @@ describe('边命令的唯一身份', () => {
     const [first, last] = useGenerationCanvasStore.getState().edges
     expect(first?.id).not.toBe(last?.id)
 
-    useGenerationCanvasStore.getState().updateEdgeMode(last!.id, 'style_ref')
+    useGenerationCanvasStore.getState().disconnectEdge(last!.id)
 
-    expect(useGenerationCanvasStore.getState().edges.map((edge) => edge.mode)).toEqual(['first_frame', 'style_ref'])
+    expect(useGenerationCanvasStore.getState().edges.map((edge) => edge.mode)).toEqual(['first_frame'])
   })
 })
 
@@ -1091,19 +1091,116 @@ describe('deleting the last node removes only groups emptied by that deletion', 
   })
 })
 
-describe('setNodeResultStackOpen · 往哪边铺在点开那一刻定下', () => {
+describe('setNodeResultStackOpen · 往哪边铺在点开那一刻定下（纯视图态，不占撤销步）', () => {
   beforeEach(() => {
-    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node('n', 'shots')], edges: [], groups: [], selectedNodeIds: [] })
+    const v1 = imageResult('v1', 'https://cdn/v1.png')
+    const v2 = imageResult('v2', 'https://cdn/v2.png')
+    useGenerationCanvasStore.getState().restoreSnapshot({
+      nodes: [{ ...node('n', 'shots'), status: 'success', result: v2, history: [v2, v1] }],
+      edges: [],
+      groups: [],
+      selectedNodeIds: [],
+    })
   })
 
-  it('点开时连边一起存，收起时清掉；一次开合是一步撤销', () => {
+  it('点开时记下方向，收起时清掉；不入撤销栈，设主图后收起版本只需一次 ⌘Z 即可撤回主图切换', () => {
     const store = useGenerationCanvasStore.getState()
     store.setNodeResultStackOpen('n', true, 'left')
     expect(useGenerationCanvasStore.getState().nodes[0]).toMatchObject({ resultStackOpen: true, resultStackSide: 'left' })
+    expect(useGenerationCanvasStore.getState().canUndo).toBe(false)
+
+    store.setNodeMainResult('n', 'v1')
+    expect(useGenerationCanvasStore.getState().nodes[0]?.result?.id).toBe('v1')
+
     store.setNodeResultStackOpen('n', false)
     expect(useGenerationCanvasStore.getState().nodes[0]?.resultStackOpen).toBe(false)
     expect(useGenerationCanvasStore.getState().nodes[0]).not.toHaveProperty('resultStackSide')
+
     useGenerationCanvasStore.getState().undo()
-    expect(useGenerationCanvasStore.getState().nodes[0]).toMatchObject({ resultStackOpen: true, resultStackSide: 'left' })
+    expect(useGenerationCanvasStore.getState().nodes[0]?.result?.id).toBe('v2')
+  })
+
+  it('文档持久化快照摘除会话态 resultStackOpen / resultStackSide，重开后始终默认收起', () => {
+    const store = useGenerationCanvasStore.getState()
+    store.setNodeResultStackOpen('n', true, 'left')
+    store.updateNodePrompt('n', 'edited prompt')
+
+    const persisted = JSON.parse(JSON.stringify(useGenerationCanvasStore.getState().readDocumentSnapshot()))
+    expect(persisted.nodes[0]?.resultStackOpen).toBeUndefined()
+    expect(persisted.nodes[0]?.resultStackSide).toBeUndefined()
+
+    store.restoreSnapshot(persisted)
+    expect(useGenerationCanvasStore.getState().nodes[0]?.resultStackOpen).toBeUndefined()
+    expect(useGenerationCanvasStore.getState().nodes[0]?.resultStackSide).toBeUndefined()
+    expect(useGenerationCanvasStore.getState().nodes[0]?.prompt).toBe('edited prompt')
+  })
+
+  it('旧项目快照与工作流模板保存/实例化统一摘除 resultStackOpen / resultStackSide', () => {
+    const store = useGenerationCanvasStore.getState()
+    const v1 = imageResult('v1', 'https://cdn/v1.png')
+    const v2 = imageResult('v2', 'https://cdn/v2.png')
+    // Legacy snapshot on disk that still had resultStackOpen / resultStackSide persisted
+    store.restoreSnapshot({
+      nodes: [{ ...node('n', 'shots'), status: 'success', result: v2, history: [v2, v1], resultStackOpen: true, resultStackSide: 'left' }],
+      edges: [],
+      groups: [],
+      selectedNodeIds: [],
+    })
+    expect(useGenerationCanvasStore.getState().nodes[0]?.resultStackOpen).toBeUndefined()
+    expect(useGenerationCanvasStore.getState().nodes[0]?.resultStackSide).toBeUndefined()
+
+    // Capturing a workflow template while the stack is open strips ephemeral view state
+    store.setNodeResultStackOpen('n', true, 'right')
+    const captured = captureCanvasWorkflowTemplate(
+      useGenerationCanvasStore.getState().nodes,
+      [],
+      ['n'],
+      'demo',
+      'tpl-1',
+    )
+    expect(captured?.nodes[0]?.node.resultStackOpen).toBeUndefined()
+    expect(captured?.nodes[0]?.node.resultStackSide).toBeUndefined()
+
+    // Instantiating a legacy template that still had resultStackOpen / resultStackSide strips them too
+    const legacyTemplate = {
+      ...captured!,
+      nodes: captured!.nodes.map((entry) => ({
+        ...entry,
+        node: { ...entry.node, resultStackOpen: true, resultStackSide: 'left' as const },
+      })),
+    }
+    const instantiated = instantiateCanvasWorkflowTemplate(
+      legacyTemplate,
+      { x: 100, y: 100 },
+      () => 'n-copy',
+      () => 'e-copy',
+    )
+    expect(instantiated.nodes[0]?.resultStackOpen).toBeUndefined()
+    expect(instantiated.nodes[0]?.resultStackSide).toBeUndefined()
+
+    // Loading a snapshot carrying legacy workflowTemplates strips resultStackOpen / resultStackSide on load AND save
+    store.restoreSnapshot({
+      nodes: [{ ...node('n', 'shots'), status: 'success', result: v2, history: [v2, v1] }],
+      edges: [],
+      groups: [],
+      selectedNodeIds: [],
+      workflowTemplates: [legacyTemplate],
+    })
+    expect(useGenerationCanvasStore.getState().workflowTemplates[0]?.nodes[0]?.node.resultStackOpen).toBeUndefined()
+    expect(useGenerationCanvasStore.getState().workflowTemplates[0]?.nodes[0]?.node.resultStackSide).toBeUndefined()
+    const docSnapshot = useGenerationCanvasStore.getState().readDocumentSnapshot()
+    expect(docSnapshot.workflowTemplates?.[0]?.nodes[0]?.node.resultStackOpen).toBeUndefined()
+    expect(docSnapshot.workflowTemplates?.[0]?.nodes[0]?.node.resultStackSide).toBeUndefined()
+
+    // Crash-recovery event tail replay (load-tail) also strips legacy resultStackOpen / resultStackSide
+    store.applyEventTail(throughDisk([
+      {
+        type: 'canvas.node.updated',
+        payload: { nodeId: 'n', patch: { resultStackOpen: true, resultStackSide: 'left', prompt: 'recovered' } },
+      },
+    ]))
+    expect(useGenerationCanvasStore.getState().nodes[0]?.prompt).toBe('recovered')
+    expect(useGenerationCanvasStore.getState().nodes[0]?.resultStackOpen).toBeUndefined()
+    expect(useGenerationCanvasStore.getState().nodes[0]?.resultStackSide).toBeUndefined()
   })
 })

@@ -181,7 +181,7 @@ describe('逐项勾选的「开始生成」卡上有价，跟着勾选变', () =
     const { host } = await openCard([quote(4), null, quote(10)])
     const known = expectedAmount([4, 10].map((credits) => ({ vendorKey: 'apimart', price: quote(credits) })))
     await cardShows(host, () => costText(host).includes(i18n.t('generationCommon.batchPlan.estCostUnknownCount', { count: 1 })))
-    // 有估不出的那一项时，合计前面是「≥」（下限口径）——数还是那两项的和，没把未知算成 0 混进去。
+    // 有估不出的那一项时，合计前面写「至少」（下限口径）——数还是那两项的和，没把未知算成 0 混进去。
     const atLeast = priceTotalsText(sumPricesByUnit([{ vendorKey: 'apimart', price: quote(4) }, { vendorKey: 'apimart', price: null }, { vendorKey: 'apimart', price: quote(10) }]), i18n.language, getSendCostUnit(), i18n.t.bind(i18n)).amount
     expect(atLeast).not.toBe(known)
     expect(costText(host)).toContain(atLeast!)
@@ -266,6 +266,46 @@ describe('逐项勾选的「开始生成」卡上有价，跟着勾选变', () =
     const atLeast = priceTotalsText(sumPricesByUnit([{ vendorKey: 'apimart', price: quote(4) }, { vendorKey: '', price: null }, { vendorKey: '', price: null }]), i18n.language, getSendCostUnit(), i18n.t.bind(i18n)).amount
     expect(costText(host)).toContain(atLeast!)
     expect(boardCells(host), '直接带问价单的卡（任务中心重试走这条）上 cost.batch-card 只有一格').toBe(1)
+  })
+
+  it('#81: 一镜含首帧+视频两份请求时，按钮项数与「其中 K 项价未知」数同一样东西，勾选变动同步更新', async () => {
+    const host = mountCard()
+    const rows = [1, 2, 3, 4, 5].map((i) => ({ id: `shot:${i}`, label: `镜 ${i}`, checked: true }))
+    const req = (id: string) => ({ vendorKey: 'apimart', request: { kind: 'text_to_image', prompt: '', extras: { nodeId: id, modelKey: 'm' } } }) as unknown as VendorPriceRequest
+    for (const i of [1, 2, 3, 4, 5]) {
+      bridge.prices.set(`kf-${i}`, quote(0.06))
+      bridge.prices.set(`vid-${i}`, null)
+    }
+    const price = [1, 2, 3, 4, 5].flatMap((i) => [
+      { rowId: `shot:${i}`, request: req(`kf-${i}`) },
+      { rowId: `shot:${i}`, request: req(`vid-${i}`) },
+    ])
+    const labelsFor = (count: number) => ({
+      title: i18n.t('storyboardEditor.batch.title', { count }),
+      confirmLabel: i18n.t('storyboardEditor.batch.confirm', { count }),
+    })
+    void useSpendConfirmStore.getState().requestConfirm({
+      ...labelsFor(10),
+      labelsFor,
+      message: '',
+      kind: 'generation',
+      planRows: rows,
+      price,
+    } as never)
+    const confirmBtn = () => host.querySelector<HTMLButtonElement>('[data-spend-confirm-action="confirm"]')?.textContent ?? ''
+    await cardShows(host, () => costText(host).includes(i18n.t('generationCommon.batchPlan.estCostUnknownCount', { count: 5 })))
+    // 5 个镜头 × (首帧有价 + 视频价未知) = 10 项：按钮说 10 项、其中 5 项价未知，绝不会出现「生成 5 项 · 其中 5 项价未知」。
+    expect(confirmBtn()).toBe(i18n.t('storyboardEditor.batch.confirm', { count: 10 }))
+    const expected10 = priceTotalsText(sumPricesByUnit([
+      ...Array.from({ length: 5 }, () => ({ vendorKey: 'apimart', price: quote(0.06) })),
+      ...Array.from({ length: 5 }, () => ({ vendorKey: 'apimart', price: null })),
+    ]), i18n.language, getSendCostUnit(), i18n.t.bind(i18n)).amount
+    expect(costText(host)).toContain(expected10!)
+
+    // 勾掉 1 镜（少 2 份请求：1 首帧 + 1 视频）：按钮当场变 8 项，未知数变 4 项。
+    untick(host, '镜 5')
+    await cardShows(host, () => confirmBtn() === i18n.t('storyboardEditor.batch.confirm', { count: 8 }))
+    await cardShows(host, () => costText(host).includes(i18n.t('generationCommon.batchPlan.estCostUnknownCount', { count: 4 })))
   })
 })
 

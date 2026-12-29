@@ -30,13 +30,6 @@ export type ModelPricing = {
   specCosts: ReadonlyArray<ModelPricingSpec>;
 };
 
-/** A catalog model row reduced to its identity + pricing (the only fields this module reads). */
-export type ModelPricingRow = {
-  providerId: string;
-  modelId: string;
-  pricing?: ModelPricing;
-};
-
 /** Resolve the pricing config for a provider/model identity (candidate.providerId maps to vendorKey). */
 export type PricingResolver = (providerId: string, modelId: string) => ModelPricing | undefined;
 
@@ -139,5 +132,60 @@ export function createModelPricingResolver(rows: readonly PricedModelRow[]): Pri
       && (normalizedIdentity(item.modelKey) === model
         || (typeof item.modelAlias === "string" && normalizedIdentity(item.modelAlias) === model)));
     return row?.pricing;
+  };
+}
+
+export type MultiShotPriceSummary = Readonly<{
+  /** Sum of all known prices across shots and anchor chips (Kahan-summed to avoid floating-point drift). */
+  knownSubtotal: number;
+  /** Number of entries (shots + anchor chips) with a known price. */
+  knownCount: number;
+  /** Number of shots with an unknown price. */
+  unknownShotCount: number;
+  /** Total number of entries (shots + anchor chips) with an unknown price. */
+  unknownCount: number;
+}>;
+
+/**
+ * Single canonical owner for multi-shot batch totals shared between main-process gate receipts
+ * (`generationGateProjections`) and renderer confirmation views (`productionContractView`).
+ * Both shots and lead-character anchor chips are summed into the same subtotal; unknown prices are counted explicitly and never treated as 0.
+ */
+export function summarizeMultiShotPrices(
+  shots: ReadonlyArray<{ price: ShotPrice }>,
+  anchorChips: ReadonlyArray<{ price: ShotPrice }> = [],
+): MultiShotPriceSummary {
+  let knownSubtotal = 0;
+  let compensation = 0;
+  let knownCount = 0;
+  let unknownShotCount = 0;
+  let unknownAnchorCount = 0;
+  const add = (amount: number) => {
+    const y = amount - compensation;
+    const t = knownSubtotal + y;
+    compensation = (t - knownSubtotal) - y;
+    knownSubtotal = t;
+  };
+  for (const shot of shots) {
+    if (shot.price.known) {
+      add(shot.price.amount);
+      knownCount += 1;
+    } else {
+      unknownShotCount += 1;
+    }
+  }
+  for (const chip of anchorChips) {
+    if (chip.price.known) {
+      add(chip.price.amount);
+      knownCount += 1;
+    } else {
+      unknownAnchorCount += 1;
+    }
+  }
+  return {
+    knownSubtotal,
+    knownCount,
+    unknownShotCount,
+    unknownCount: unknownShotCount + unknownAnchorCount,
   };
 }

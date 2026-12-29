@@ -10,6 +10,8 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { getActiveCanvasGestureContext } from '../events/canvasGestureContext'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { shouldMountGenerationComposer } from '../nodes/generationComposerVisibility'
+import { nodeHasGenerationComposer } from '../nodes/resolveRenderKind'
+import { useRegionEditSession } from '../regionEdit/regionEditSession'
 import { nodeSelectedModelAddress } from '../nodes/controls/parameterControlModel'
 import { CANVAS_FOCUS_MAX_ZOOM } from './focusViewportRecovery'
 import { composerMounted, editingBoundsFitInView, editingView, fitEditingBounds, overviewBounds, revealEditor, selectedEditor, selectionRevealMode } from './selectionComposerViewport'
@@ -88,7 +90,7 @@ export function useSelectionComposerPan(
           frame.current = requestAnimationFrame(() => reveal(derived))
           return
         }
-        const next = revealEditor(viewport, editingView(host), editor, derived, latest.selectedNodeIds.length, dragging.current)
+        const next = revealEditor(viewport, editingView(host, editor), editor, derived, latest.selectedNodeIds.length, dragging.current)
         if (next) {
           animating = true
           animate(next.zoom, next, 200, () => { animating = false })
@@ -108,6 +110,12 @@ export function useSelectionComposerPan(
       stop()
       if (!id || state.selectedNodeIds.length !== 1 || dragging.current || pointerDownOnPane || (host && hasMarqueeSelection(host))) return
       scheduleReveal(id)
+    })
+    // 素材卡平时没有生成框，选中那一下没给它让过位：「改一块」替它挂出写字框时补这一次。别的卡打开时镜头不动。
+    const unsubscribeRegionEdit = useRegionEditSession.subscribe(({ open }, { open: before }) => {
+      const { selectedNodeIds: [id], nodes } = useGenerationCanvasStore.getState()
+      if (open === before || !id || !(id in open) || id in before) return
+      if (!nodeHasGenerationComposer(nodes.find(node => node.id === id)?.kind ?? '')) scheduleReveal(id)
     })
     // Fit View or panel resizes can push an already-selected editor off-screen; clicking the card reveals it again.
     const handleClick = (event: Event) => {
@@ -129,6 +137,7 @@ export function useSelectionComposerPan(
       win?.removeEventListener('pointerup', clearPanePointer, true)
       win?.removeEventListener('pointercancel', clearPanePointer, true)
       unsubscribe()
+      unsubscribeRegionEdit()
       stop()
     }
   }, [hostRef, renderedNodesRef, dragging, getViewport, animate, cancel, cancelPending, flowStore, readOnly])
@@ -158,7 +167,9 @@ export function useCanvasEditingFit({
   const fitView = React.useCallback((animate = false, opening = false, frame?: CanvasGroupBox) => {
     if (!nodes.length || !hostRef.current) return
     const host = hostRef.current
-    const view = editingView(host)
+    const ids = useGenerationCanvasStore.getState().selectedNodeIds
+    const editor = !frame && ids.length === 1 ? selectedEditor(host, nodeById.get(ids[0]!), flow.getViewport().zoom) : null
+    const view = editingView(host, editor)
     if (!view.width || !view.height) return
     const nodeBounds = frame ? null : flow.getNodesBounds(flow.getNodes())
     const bounds = frame
@@ -168,8 +179,6 @@ export function useCanvasEditingFit({
     const target = nodeBounds ? overviewBounds(bounds, nodeBounds) : bounds
     const inView = getViewportForBounds(target, view.width, view.height, minZoom, Math.min(maxZoom, CANVAS_FOCUS_MAX_ZOOM), fitPaddingFromRatio(0.12))
     const overview = { x: inView.x + view.left, y: inView.y + view.top, zoom: inView.zoom }
-    const ids = useGenerationCanvasStore.getState().selectedNodeIds
-    const editor = ids.length === 1 ? selectedEditor(host, nodeById.get(ids[0]!), flow.getViewport().zoom) : null
     const fitEditor = !frame && Boolean(editor && (nodes.length === 1 || (!isZoomedOutForLightweight(overview.zoom) && editingBoundsFitInView(bounds, view, editor))))
     const next = opening || fitEditor ? fitEditingBounds(bounds, view, editor) : overview
     if (![next.x, next.y, next.zoom].every(Number.isFinite)) return
@@ -187,7 +196,7 @@ export function useCanvasEditingFit({
       if (!host || ids.length !== 1 || readOnly || draggingRef.current) return
       const current = flow.getViewport()
       const editor = selectedEditor(host, nodeById.get(ids[0]!), current.zoom)
-      const next = editor ? revealEditor(current, editingView(host), editor, true, ids.length, draggingRef.current) : null
+      const next = editor ? revealEditor(current, editingView(host, editor), editor, true, ids.length, draggingRef.current) : null
       if (next) animateViewportTo(next.zoom, next, 200)
     },
   })

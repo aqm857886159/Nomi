@@ -15,7 +15,7 @@ import { extendTailwindMerge } from 'tailwind-merge'
 const twMerge = extendTailwindMerge({
   extend: {
     classGroups: {
-      'font-size': [{ text: ['micro', 'caption', 'body', 'body-sm', 'title', 'h2', 'h1', 'display'] }],
+      'font-size': [{ text: ['micro', 'caption', 'body', 'body-sm', 'title', 'lead', 'h2', 'h1', 'display', 'hero'] }],
       rounded: [{ rounded: ['sharp', 'field', 'panel', 'modal', 'pill', 'nomi', 'nomi-sm', 'nomi-lg', 'workbench', 'workbench-control'] }],
       'outline-color': [{ outline: ['nomi-line', 'nomi-ink', 'nomi-ink-20', 'nomi-ink-30', 'nomi-ink-40', 'workbench-danger'] }],
     },

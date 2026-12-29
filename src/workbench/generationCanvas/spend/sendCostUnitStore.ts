@@ -54,6 +54,7 @@ export function useSendCostUnit(): readonly [SendCostUnit, (unit: SendCostUnit) 
   return [unit, setSendCostUnit] as const
 }
 
+/** @internal 只给测试用 */
 export function resetSendCostUnitForTest(unit: SendCostUnit = 'credits'): void {
   currentUnit = parseUnit(unit)
   try {

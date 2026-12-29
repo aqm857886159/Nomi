@@ -5,15 +5,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { desktopT } from "../desktopStrings";
 import { ExportCancelledError, ExportClipError } from "../shared/contracts/exportTypes";
 import type { ExportProfile } from "./exportTypes";
+import { BT709_H264_VUI_BSF, BT709_OUTPUT_ARGS } from "./colorNormalize";
 import { findUnfinishedVideo } from "./exportAssetProbe";
 import { compileFfmpegFiltergraph, type FfmpegFiltergraphPlan } from "./ffmpegFiltergraph";
 import { runBoundedProcess, type BoundedProcessOptions } from "./mediaProbe";
 import { buildFilmMp4Args, renderFilm, type PreparedFilm } from "./renderFilm";
+import { markHardwareEncoderFailed, resolveVideoEncoder, SOFTWARE_ENCODER } from "./videoEncoderPolicy";
 
 // 进程运行器是真的（没进度超时、取消、只留日志尾巴都由它做），只把 ffmpeg 换成一段 node 脚本。
 vi.mock("./mediaProbe", async (importOriginal) => ({ ...(await importOriginal<typeof import("./mediaProbe")>()), runBoundedProcess: vi.fn() }));
 // 「是不是哪份视频没下完」由真 FFmpeg 的 unfinishedVideo.integration.test.ts 量；这里钉什么时候问、问完怎么收场。
 vi.mock("./exportAssetProbe", async (importOriginal) => ({ ...(await importOriginal<typeof import("./exportAssetProbe")>()), findUnfinishedVideo: vi.fn(async () => null) }));
+vi.mock("./videoEncoderPolicy", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./videoEncoderPolicy")>()),
+  resolveVideoEncoder: vi.fn(async () => ({ kind: "libx264", hardware: false })),
+  markHardwareEncoderFailed: vi.fn(),
+}));
 const { runBoundedProcess: runForReal } = await vi.importActual<typeof import("./mediaProbe")>("./mediaProbe");
 
 const profile: ExportProfile = {
@@ -36,14 +43,39 @@ const build = (more: Partial<ExportProfile> = {}, audioOutputLabel: string | und
   buildFilmMp4Args({ plan: { ...plan, audioOutputLabel }, profile: { ...profile, ...more }, outputPath: "/out/film.mp4" });
 
 describe("buildFilmMp4Args", () => {
-  it("reads the original files once each, takes the graph from a file, and maps picture and sound", () => {
+  it("reads the original files once each, takes the graph from a file, writes BT.709 tags, and maps picture and sound", () => {
     expect(build()).toEqual([
       "-y", "-hide_banner", "-loglevel", "error", "-progress", "pipe:2", "-nostats",
       "-i", "/media/still.png", "-i", "/media/voice.wav",
       "-filter_complex_script", "filtergraph.txt", "-map", "[vout]", "-map", "[aout]",
-      "-r", "30", "-c:v", "libx264", "-preset", "medium", "-crf", "23", "-c:a", "aac", "-b:a", "192k",
-      "-movflags", "+faststart", "/out/film.mp4",
+      "-r", "30", "-fps_mode", "cfr", "-c:v", "libx264", "-profile:v", "high", "-preset", "veryfast", "-crf", "23",
+      ...BT709_OUTPUT_ARGS, "-bsf:v", BT709_H264_VUI_BSF,
+      "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k",
+      "-movflags", "+faststart+write_colr", "/out/film.mp4",
     ]);
+  });
+
+  it("locks high quality to libx264 medium crf 18 (D-1214 #3) while small/standard use veryfast", () => {
+    const highArgs = build({ quality: "high" });
+    expect(highArgs[highArgs.indexOf("-preset") + 1]).toBe("medium");
+    expect(highArgs[highArgs.indexOf("-crf") + 1]).toBe("18");
+    expect(build({ quality: "small" })[build({ quality: "small" }).indexOf("-preset") + 1]).toBe("veryfast");
+  });
+
+  it("emits VideoToolbox hardware args with BT.709 VUI + colr when hardware encoder is selected", () => {
+    const args = buildFilmMp4Args({
+      plan,
+      profile,
+      outputPath: "/out/film.mp4",
+      encoder: { kind: "h264_videotoolbox", hardware: true },
+      arch: "arm64",
+    });
+    expect(args).toContain("h264_videotoolbox");
+    expect(args).toContain("-allow_sw");
+    expect(args).toContain("-q:v");
+    expect(args).toContain("-colorspace");
+    expect(args).toContain("bt709");
+    expect(args).toContain("+faststart+write_colr");
   });
 
   it("writes no sound track for a silent film", () => {
@@ -113,6 +145,8 @@ describe("renderFilm", () => {
     };
     handedOver = {};
     vi.mocked(findUnfinishedVideo).mockReset().mockResolvedValue(null);
+    vi.mocked(resolveVideoEncoder).mockReset().mockResolvedValue(SOFTWARE_ENCODER);
+    vi.mocked(markHardwareEncoderFailed).mockReset();
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -303,5 +337,79 @@ describe("renderFilm", () => {
     await expect(render()).rejects.toMatchObject({ code: "render_failed", cause: expect.objectContaining({ code: "EPERM" }) });
     expect(attempts).toBe(9);
     expect(leftovers()).toHaveLength(1);
+  });
+
+  describe("hardware encoder fallback and atomic cancellation safety", () => {
+    it("falls back transparently to libx264 once when hardware encoder fails mid-render", async () => {
+      vi.mocked(resolveVideoEncoder).mockResolvedValue({ kind: "h264_videotoolbox", hardware: true });
+      const encodersSeen: string[] = [];
+      vi.mocked(runBoundedProcess).mockImplementation((_command, args, options: BoundedProcessOptions) => {
+        const encoder = args[args.indexOf("-c:v") + 1]!;
+        encodersSeen.push(encoder);
+        const script = encoder === "h264_videotoolbox"
+          ? `fs.writeFileSync(out, "corrupt-hw"); process.stderr.write("VideoToolbox session failed\\n"); process.exitCode = 1;`
+          : `fs.writeFileSync(out, "good-sw-mp4"); report(2, "end");`;
+        const prelude = `const fs = require("fs"); const out = process.argv[1];
+          const report = (s, st = "continue") => process.stderr.write("frame=1\\nout_time_ms=" + s * 1e6 + "\\nprogress=" + st + "\\n");
+          (async () => { ${script} })();`;
+        return runForReal(process.execPath, ["-e", prelude, args.at(-1)!], options);
+      });
+
+      const result = await render();
+      expect(encodersSeen).toEqual(["h264_videotoolbox", "libx264"]);
+      expect(markHardwareEncoderFailed).toHaveBeenCalledExactlyOnceWith("h264_videotoolbox");
+      expect(fs.readFileSync(result.absolutePath, "utf8")).toBe("good-sw-mp4");
+      expect(fs.existsSync(workDir)).toBe(false);
+    });
+
+    it("cancelling mid-hardware-render aborts immediately without falling back and preserves pre-existing exports byte-for-byte", async () => {
+      const exportsDir = path.join(projectDir, "exports");
+      fs.mkdirSync(exportsDir, { recursive: true });
+      const existingFile = path.join(exportsDir, "previous-film.mp4");
+      const existingBytes = Buffer.from("PREVIOUS-EXPORTED-MP4-BYTES");
+      fs.writeFileSync(existingFile, existingBytes);
+
+      vi.mocked(resolveVideoEncoder).mockResolvedValue({ kind: "h264_videotoolbox", hardware: true });
+      const encodersSeen: string[] = [];
+      vi.mocked(runBoundedProcess).mockImplementation((_command, args, options: BoundedProcessOptions) => {
+        encodersSeen.push(args[args.indexOf("-c:v") + 1]!);
+        const prelude = `const fs = require("fs"); const out = process.argv[1];
+          fs.writeFileSync(out, "half-new");
+          process.stderr.write("frame=1\\nout_time_ms=1000000\\nprogress=continue\\n");
+          setInterval(() => {}, 1000);`;
+        return runForReal(process.execPath, ["-e", prelude, args.at(-1)!], options);
+      });
+
+      const controller = new AbortController();
+      await expect(render({ signal: controller.signal, onProgress: () => controller.abort() })).rejects.toBeInstanceOf(ExportCancelledError);
+
+      expect(encodersSeen).toEqual(["h264_videotoolbox"]);
+      expect(markHardwareEncoderFailed).not.toHaveBeenCalled();
+      expect(leftovers()).toEqual(["previous-film.mp4"]);
+      expect(fs.readFileSync(existingFile).equals(existingBytes)).toBe(true);
+      expect(fs.existsSync(workDir)).toBe(false);
+    });
+
+    it("cancelling inside beforeCommit hook never moves the staged file into exports and preserves previous MP4", async () => {
+      const exportsDir = path.join(projectDir, "exports");
+      fs.mkdirSync(exportsDir, { recursive: true });
+      const existingFile = path.join(exportsDir, "previous-film.mp4");
+      fs.writeFileSync(existingFile, "OLD-GOOD-MP4");
+
+      ffmpegIs(`fs.writeFileSync(out, "new-film"); report(2, "end");`);
+      const controller = new AbortController();
+      await expect(renderFilm({
+        film, projectDir, workDir, outputName: "我的片子", logPath, signal: controller.signal,
+        beforeCommit: async (stagedPath) => {
+          expect(fs.existsSync(stagedPath)).toBe(true);
+          expect(leftovers()).toEqual(["previous-film.mp4"]);
+          controller.abort();
+        },
+      })).rejects.toBeInstanceOf(ExportCancelledError);
+
+      expect(leftovers()).toEqual(["previous-film.mp4"]);
+      expect(fs.readFileSync(existingFile, "utf8")).toBe("OLD-GOOD-MP4");
+      expect(fs.existsSync(workDir)).toBe(false);
+    });
   });
 });

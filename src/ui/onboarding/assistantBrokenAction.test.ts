@@ -67,16 +67,9 @@ describe('助手失效框主按钮：原因 → 动作', () => {
     expect(card).toContain('brokenPlan.badgeKey')
   })
 
-  it('状态框的标题由调用方按投影传入，不在框里写死', () => {
-    const box = fs.readFileSync(path.join(dir, 'AssistantStatusBox.tsx'), 'utf8')
-    expect(box).toContain('props.brokenTitle')
-    const card = fs.readFileSync(path.join(dir, 'ConnectAssistantCard.tsx'), 'utf8')
-    expect(card).toContain('brokenTitle={brokenPlan')
-  })
-
   it('卡片按动作分流：retest 走已有的测试连接动作，rewrite 才写配置，主按钮不再无条件接 handleInstall', () => {
     const card = fs.readFileSync(path.join(dir, 'ConnectAssistantCard.tsx'), 'utf8')
     expect(card).not.toContain('onPrimary={handleInstall}')
-    expect(card).toContain("brokenPlan?.action === 'retest' ? handleTest : handleInstall")
+    expect(card).toContain("onPrimary={brokenPlan?.action === 'retest' ? handleTest : () => handleInstall(elsewhere)}")
   })
 })

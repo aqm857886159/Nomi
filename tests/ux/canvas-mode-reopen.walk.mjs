@@ -121,7 +121,14 @@ try {
       groups: state.groups,
       selectedNodeIds: state.selectedNodeIds,
     }
-    await desktop.projects.save(projectId, { ...record, payload: { ...record.payload, generationCanvas } })
+    const result = await desktop.projects.save(projectId, {
+      kind: 'content', baseRevision: record.revision, expectedRootPath: record.lastKnownRootPath,
+      payload: { ...record.payload, generationCanvas },
+    })
+    if (!result?.ok || result.value?.id !== projectId || result.value.revision !== record.revision + 1 ||
+      !result.value.payload?.generationCanvas?.nodes?.some((node) => node.id === 'legacy-video-target')) {
+      throw new Error(result?.error || 'Missing canvas save receipt')
+    }
     return { projectId, nodeCount: state.nodes.length }
   }).catch((error) => ({ error: String(error) }))
   check('把当前画布快照写入真实项目文件', persisted.nodeCount === 1, JSON.stringify(persisted))

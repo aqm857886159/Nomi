@@ -24,7 +24,7 @@
 验收区域使用静态 `data-mockup-region="<区域 id>"`；每个区域必须在合同 `reconciliation` 中有且只有一行。其他 `data-*` 仍按功能域命名，例如 `data-agent-header`、`data-storyboard-plan-card`。
 
 **Q：异常态漏画了会怎样？**
-`check:mockup-contracts` 不会直接报异常态缺失（它检查几何/containment/order），但它的 intent 层可以写「P0 缺口必须画」的断言。先查 `docs/design/agent-ui-state-coverage-gaps.md` 的 P0 列表。
+没有检查会替你发现。先查 `docs/design/agent-ui-state-coverage-gaps.md` 的 P0 列表。
 
 **Q：设计系统 token 改了，需要重新产契约吗？**
 如果只是语义（加新 token），不需要；如果是值变了（如 `spacing-4` 从 16px → 14px），需要重跑 `extract-design-spec.mjs` 更新 `.auto.mjs` 基线。

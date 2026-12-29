@@ -42,17 +42,17 @@ const CREDITS_CONVERTED = {
   asOf: '2026-12-15',
 } as const
 
-// 时长「自动」（D-1220-duration-auto）：按这个型号最长 30 秒给上限「≤」（Seedance 2.5 · 720P 带声音每秒 0.216 美元 × 30 秒）。
+// 时长「自动」（D-1220-duration-auto）：按这个型号最长 30 秒给上限「最多」（Seedance 2.5 · 720P 带声音每秒 0.216 美元 × 30 秒）。
 const AUTO_DURATION_UPPER = {
   kind: 'upper-bound', bound: { by: 'auto-duration', seconds: 30 },
   unit: 'usd', usd: 6.48, credits: 64.8, creditsConversionAsOf: '2026-11-23', vendorName: 'APIMart', source: 'lab', origin: 'snapshot', asOf: '2026-12-14',
 } as const
-const AUTO_SOURCE = 'D-1220-duration-auto（协调拍板：自动时长按最长 N 秒给上限「≤」，悬停写明）'
+const AUTO_SOURCE = 'D-1220-duration-auto（协调拍板：自动时长按最长 N 秒给上限「最多」，悬停写明）'
 
 export const COMPOSER_SEND_COST_STATES: readonly LabState[] = [
   {
     id: 'sc-a-pill',
-    name: '有价：发送键上硬币 + 积分数 + ↑（Seedance 2.5 · 5 秒 720P，公开价约 1.95 积分）',
+    name: '有价：发送键上「约 1.95 积分」+ ↑（Seedance 2.5 · 5 秒 720P，公开价）',
     source: SOURCE, mirrors: MIRRORS, coverage: 'shell', scheme: 'light',
     render: stage({ ...SEEDANCE, quote: FIVE_SECONDS }),
   },
@@ -84,13 +84,13 @@ export const COMPOSER_SEND_COST_STATES: readonly LabState[] = [
   // 约价是实验室桥写死回的一份——真价目对带参考的这一单会判估不出；这格只看「禁用样子下数字仍可读」。
   {
     id: 'sc-i-disabled-priced',
-    name: '禁用 + 有价：只连了参考音频、缺图或视频，键是禁用样子，硬币和数字仍可读（约价为实验室写死）',
+    name: '禁用 + 有价：只连了参考音频、缺图或视频，键是禁用样子，那句价仍可读（约价为实验室写死）',
     source: SOURCE, mirrors: MIRRORS, coverage: 'shell', scheme: 'light',
     render: stage({ kind: 'video', model: 'seedance', prompt: PROMPT, edgeMedia: { audio: 1 }, quote: FIVE_SECONDS }),
   },
   {
     id: 'sc-j-dark',
-    name: '暗色：有价（硬币 + 积分数 + ↑）',
+    name: '暗色：有价（「约 1.95 积分」+ ↑）',
     source: SOURCE, mirrors: MIRRORS, coverage: 'shell', scheme: 'dark',
     render: stage({ ...SEEDANCE, quote: FIVE_SECONDS }),
   },
@@ -109,7 +109,7 @@ export const COMPOSER_SEND_COST_STATES: readonly LabState[] = [
   // 悬停由 design-lab-node-composer-bar 走查在截图前停到发送键上（id 以 -hover 结尾的格）。
   {
     id: 'sc-m-auto-duration-hover',
-    name: '时长「自动」：键上「≤64.8」，悬停说按自动时长的最长 30 秒估、实际按模型选的时长结算',
+    name: '时长「自动」：键上「最多 64.8 积分」，悬停说按自动时长的最长 30 秒估、实际按模型选的时长结算',
     source: AUTO_SOURCE, mirrors: MIRRORS, coverage: 'shell', scheme: 'light', capture: 'viewport',
     render: stage({ ...SEEDANCE, params: { duration: -1 }, quote: AUTO_DURATION_UPPER }),
   },

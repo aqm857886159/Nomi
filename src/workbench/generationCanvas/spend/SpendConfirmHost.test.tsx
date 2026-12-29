@@ -8,7 +8,7 @@ import { repoRelativePosix } from '../../../../scripts/lib/repoPaths.mjs'
 
 // 只替换队列，卡本身是真的：有待确认时，挂载点同一次渲染就交出卡，不经过任何「先挂起等代码」的一步。
 const state = vi.hoisted(() => ({
-  pending: { title: 'Generate this shot?', message: 'It will use model credits.' } as unknown,
+  pending: { cardKey: 'first', title: 'Generate this shot?', message: 'It will use model credits.' } as unknown,
   queue: [],
   resolvePending: () => undefined,
   togglePlanRow: () => undefined,

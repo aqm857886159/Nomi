@@ -1,5 +1,6 @@
 // MCP 的 HTTP 会话经回环 RPC 调用桌面进程，统一处理请求体、超时、取消与错误解析。
 // 本模块必须保持 electron-free（mcpLauncherClosure.test.ts 钉死）。
+import { verdictOf, type GenerationGateVerificationResult } from './mcpGateConfirmation'
 import type { McpConnectionContext } from './mcpConnectionContext'
 import { MCP_REQUEST_SIGNAL, type McpInvokeOptions } from './mcpProtocol'
 import { createMcpLoopbackRpcRequest } from './mcpLoopbackRpcRequest'
@@ -106,19 +107,9 @@ export async function callMcpLoopbackRpc(input: McpLoopbackRpcCallInput): Promis
 
 type RpcIfOpen = (method: string, params: Record<string, unknown>) => Promise<unknown> | undefined
 
-type GateVerdict = { confirmed: boolean; receiptId?: string; receiptToken?: string }
 type GateChallenge = { handoff?: Record<string, unknown> }
 /** 客户端确认框里人的原话：elicitation 的 action，与表单里「是否确认」那一格。 */
 type ClientAnswer = { action?: string; confirm?: unknown } | undefined
-
-function gateVerdict(result: unknown): GateVerdict {
-  const typed = (result ?? {}) as { confirmed?: unknown; receiptId?: unknown; receiptToken?: unknown }
-  return {
-    confirmed: typed.confirmed === true,
-    ...(typeof typed.receiptId === 'string' && typed.receiptId ? { receiptId: typed.receiptId } : {}),
-    ...(typeof typed.receiptToken === 'string' && typed.receiptToken ? { receiptToken: typed.receiptToken } : {}),
-  }
-}
 
 /**
  * 付费门的两条回环确认（「落 Nomi 兜底卡」与「客户端已同意 → 主进程验证并铸收据」）只有一份实现，
@@ -133,18 +124,18 @@ export function createLoopbackGenerationConfirmation(deps: {
     challenge.handoff && typeof challenge.handoff.challengeToken === 'string' ? challenge.handoff.challengeToken : ''
   return {
     /** `signal`：这次工具调用被取消时断开回环，主进程不再等卡、晚到的点击不签。 */
-    confirmGenerationInNomi: async (challenge: GateChallenge, signal?: AbortSignal): Promise<GateVerdict> => {
+    confirmGenerationInNomi: async (challenge: GateChallenge, signal?: AbortSignal): Promise<GenerationGateVerificationResult> => {
       const challengeToken = challengeTokenOf(challenge)
       const params: Record<string, unknown> = { challengeToken }
       if (signal) Object.defineProperty(params, MCP_REQUEST_SIGNAL, { value: signal, configurable: true })
       const pending = challengeToken ? deps.rpcIfOpen('nomi_confirm_generation_gate', params) : undefined
-      return pending ? gateVerdict(await pending) : { confirmed: false }
+      return pending ? verdictOf(await pending) : { confirmed: false }
     },
     /**
      * 人在客户端里答的原话交给主进程判（accept 且勾了「是」才签）。身份由主进程从这一跳的请求头取；
      * 参数里的 authenticatedClient 只为兼容还没升级的 Nomi 主进程，新主进程不认它。
      */
-    verifyClientGenerationConfirmation: async (challenge: GateChallenge, answer: ClientAnswer): Promise<GateVerdict> => {
+    verifyClientGenerationConfirmation: async (challenge: GateChallenge, answer: ClientAnswer): Promise<GenerationGateVerificationResult> => {
       const challengeToken = challengeTokenOf(challenge)
       const authenticatedClient = deps.authenticatedClient()
       const pending = challengeToken && authenticatedClient
@@ -154,7 +145,7 @@ export function createLoopbackGenerationConfirmation(deps: {
             answer: { action: answer?.action, confirm: answer?.confirm },
           })
         : undefined
-      return pending ? gateVerdict(await pending) : { confirmed: false }
+      return pending ? verdictOf(await pending) : { confirmed: false }
     },
   }
 }

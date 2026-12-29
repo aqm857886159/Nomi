@@ -177,8 +177,50 @@ describe('one receipt per operation, with the original row indices', () => {
     ])
   })
 
+  const stopMatrix = [
+    ['unsent', 'canvas-n0', 'success', 'unsent'],
+    ['unknown', 'canvas-n0', 'running', 'unknown'],
+    ['pending', 'canvas-n0', 'running', 'stopped'],
+    ['sent', 'canvas-n0', 'running', 'finishing'],
+    ['sent', 'canvas-n0', 'success', 'ready'],
+    ['unknown', 'canvas-n0', 'success', 'ready'],
+    ['sent', 'n0', 'success', 'ready'],
+    ['sent', 'canvas-canvas-n0', 'success', 'stopped'],
+    ['sent', '', 'success', 'stopped'],
+    ['sent', 'canvas-', 'success', 'stopped'],
+    ['sent', 'canvas-n0', 'cancelled', 'stopped'],
+    ['sent', 'canvas-n0', 'error', 'failed'],
+  ] as const
+
+  it.each(stopMatrix)('reconciles %s with %s (%s) as %s', (stop, canvasRunId, status, phase) => {
+    const node = {
+      kind: 'image', status: 'success',
+      runs: [{ id: 'n0', status, startedAt: 0, updatedAt: 1 }],
+    } as GenerationCanvasNode
+    const shot = { nodeId: 'n0', detached: false, canvasRunId, stop }
+    expect(receiptLine([receiptNodeForLine(shot, node, false)], stop)?.phase).toBe(phase)
+  })
+
+  it('does not credit a different run or an unknown submission with an old success', () => {
+    const node = {
+      kind: 'image', status: 'success',
+      runs: [{ id: 'other', status: 'success', startedAt: 0, updatedAt: 1 }],
+    } as GenerationCanvasNode
+    const shot = { nodeId: 'n0', detached: false, canvasRunId: 'canvas-submitted', stop: 'unknown' as const }
+    expect(receiptLine([receiptNodeForLine(shot, node, false)], shot.stop)?.phase).toBe('unknown')
+  })
+
+  it('retains the operation when the turn is stopped after handover', () => {
+    const stopped: V4FlowItem = { kind: 'assistant', status: 'interrupted', text: '' }
+    const rows = flowWithReceipts([user, tool('submitted'), stopped, user, tool('next')], undefined)
+    expect(rows.filter(row => 'operationId' in row)).toEqual([
+      { operationId: 'submitted', stopped: true },
+      { operationId: 'next' },
+    ])
+  })
+
   it('places only the active offer under its own record, or once at the tail when still unrecorded', () => {
-    const positions = (id: string) => flowWithReceipts(flow, id).map(row => 'item' in row ? row.index : row.operationId)
+    const positions = (id: string) => flowWithReceipts(flow, id).map(row => 'item' in row ? row.index : 'operationId' in row ? row.operationId : 'storyboard')
     expect(positions('two')).toEqual([0, 1, 2, 3, 'one', 4, 5, 'two', 6])
     expect(positions('new')).toEqual([0, 1, 2, 3, 'one', 4, 5, 6, 'two', 'new'])
   })
@@ -186,6 +228,31 @@ describe('one receipt per operation, with the original row indices', () => {
   it('keeps distinct calls in order, and a repeated record does not duplicate its group', () => {
     const rows = flowWithReceipts([tool('a'), tool('b'), tool('a'), reply], undefined)
     expect(rows.slice(4)).toEqual([{ operationId: 'a' }, { operationId: 'b' }])
+  })
+})
+
+describe('一份分镜在对话里只有一条', () => {
+  const user: V4FlowItem = { kind: 'user', text: '第二镜改成夜景' }
+  const reply: V4FlowItem = { kind: 'assistant', status: 'complete', text: '好了' }
+  const wrote = (operationId: string): V4FlowItem => ({ kind: 'tool', receipt: { label: '写分镜', action: 'write', status: 'output-available', storyboard: { operationId, documentId: 'doc' } } } as V4FlowItem)
+  const sent = (operationId: string): V4FlowItem => ({ kind: 'tool', receipt: { label: '生成', action: 'video', status: 'output-available', generation: { operationId } } } as V4FlowItem)
+  const pointers = (flow: V4FlowItem[], offerId?: string) => flowWithReceipts(flow, offerId).flatMap((row, at) => ('storyboard' in row ? [{ at, id: row.storyboard.operationId, handedOver: row.handedOver }] : []))
+
+  it('一句话里写了几次也只有一条，摆在这一轮的话后面', () => {
+    expect(pointers([user, wrote('op-1'), wrote('op-1'), reply])).toEqual([{ at: 4, id: 'op-1', handedOver: false }])
+  })
+
+  it('后来又改过：跟到最后改它的那一轮，前面那条不留', () => {
+    expect(pointers([user, wrote('op-1'), reply, user, wrote('op-1'), reply])).toEqual([{ at: 6, id: 'op-1', handedOver: false }])
+  })
+
+  it('两份就是两条，按写的先后', () => {
+    expect(pointers([user, wrote('op-1'), wrote('op-2'), reply]).map(({ id }) => id)).toEqual(['op-1', 'op-2'])
+  })
+
+  it('交去生成、或正等他点头的那一份标出来：画布上的卡已经有人指着', () => {
+    expect(pointers([user, wrote('op-1'), sent('op-1'), reply])).toMatchObject([{ handedOver: true }])
+    expect(pointers([user, wrote('op-1'), reply], 'op-1')).toMatchObject([{ handedOver: true }])
   })
 })
 

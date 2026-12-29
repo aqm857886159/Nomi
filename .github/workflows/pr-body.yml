@@ -7,7 +7,7 @@ name: PR Body
 # 四类 PR 的流程又是「先开 PR、再派验收」，账本 fixed 要写 PR 号——所以第一次 CI 按构造必红。
 # 窗口内 PR 上 94 次 CI 红，63 次带着这类正文项，46 次除此之外什么毛病都没有；为重判一个几秒的正文检查，
 # 要重跑 22 分钟的 Contracts（窗口内 22 次）。2026-12-27 起 Quality Gate 完全不判正文（推送档那一半留在 Contracts 里又红了 48 次，改完字还是要重跑整个静态作业），
-# 只在这里判；它不进 Quality Gate 的汇总，合并前扫描（scripts/merge-preflight.mjs）要求它在 PR 当前 head 上是绿的。
+# 只在这里判；它不进 Quality Gate 的汇总，GitHub 分支保护与自动合并要求它在 PR 当前 head 上是绿的。
 #
 # 正文现取（scripts/lib/prBody.mjs 用 gh pr view），不读事件负载里的那份快照；正文不进命令行（外人可写的文本）。
 # 为什么不装依赖：判据脚本的 import 闭包只有 node 内置模块（scripts/check-quality-gate-workflow.node-test.mjs 钉死），
@@ -15,15 +15,14 @@ name: PR Body
 
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    # ready_for_review 与 Quality Gate 对齐：GITHUB_TOKEN 开出的草稿 PR（如 release-please）由维护者转待审时同步触发两道必过检查，无需新密钥。
+    types: [opened, edited, synchronize, reopened, ready_for_review]
 
-# actions: write 只用来重跑 Quality Gate 的汇总作业（最后一步）。
 permissions:
-  actions: write
   contents: read
   pull-requests: read
 
-# 连改几次正文只留最新一次；合并前扫描只认最新一次（scripts/lib/prBodyCheck.mjs）。
+# 连改几次正文只留最新一次；检查结论只认最新一次（scripts/lib/prBodyCheck.mjs）。
 concurrency:
   group: pr-body-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -35,7 +34,7 @@ env:
 
 jobs:
   pr-body:
-    # 检查名 = 合并前扫描认的名字，两边都从 scripts/lib/prBodyCheck.mjs 取，改名先改那里。
+    # 检查名 = 分支保护与状态汇总认的名字，两边都从 scripts/lib/prBodyCheck.mjs 取，改名先改那里。
     name: PR Body
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -52,10 +51,12 @@ jobs:
       - uses: ./.github/actions/setup-env
         with:
           pnpm: 'false'
+      # 判据脚本一律从基线分支（origin/main）取，防止修改判据的 PR 放过自己（#358）。
+      # PR 工作树仍在 GITHUB_WORKSPACE，通过 PR_JUDGEMENT_REPO_ROOT 传入。
       - name: PR body criteria (merge stage)
-        run: node scripts/check-pr-judgement.mjs --stage=merge
-      # 界面图变了要在正文写「图看过 <图号>」，由 Quality Gate 的汇总判；它不会因为正文改了自己重跑，这里替它触发。
-      # 正文里没有图号、别的检查没跑完或没过，都直接结束。
-      - name: Recheck changed pictures after the body names them
-        if: ${{ !cancelled() && github.event.action == 'edited' }}
-        run: node scripts/ci/labChangesSeen.mjs --recheck
+        run: |
+          CRITERIA_DIR="$RUNNER_TEMP/pr-body-criteria"
+          trap 'git worktree remove --force "$CRITERIA_DIR" >/dev/null 2>&1 || rm -rf "$CRITERIA_DIR"' EXIT
+          rm -rf "$CRITERIA_DIR"
+          git worktree add --detach "$CRITERIA_DIR" "origin/${{ github.event.pull_request.base.ref }}"
+          PR_JUDGEMENT_REPO_ROOT="$GITHUB_WORKSPACE" node "$CRITERIA_DIR/scripts/check-pr-judgement.mjs" --stage=merge

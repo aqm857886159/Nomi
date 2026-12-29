@@ -1,3 +1,6 @@
+import { GenerationScopeRefusal } from "../shared/agentCapabilities/generationShotScope";
+import { stamp } from "../shared/agentCapabilities/seenWrite";
+import { presentationScope } from "./productionGenerationPresentationEdits";
 import { productionShotIdForNode, anySubmissionMayHaveReachedProvider } from "../shared/productionShotJobs";
 import type { CanvasLandingEdit, CheckedCanvasEdit } from "../shared/agentLane/draftCanvasLanding";
 import { GenerationOperationNotFoundError, ProductionRunNotFoundError } from './productionRunErrors';
@@ -201,10 +204,18 @@ export function createProductionGenerationOperationStore(
       return operation;
     },
     read,
-    canvasShots(projectId, ids) {
-      return (hooks.listRuns?.(projectId) ?? []).flatMap(run => {
+    canvasShots(projectId, ids, inspection) {
+      return (hooks.listRuns?.(projectId) ?? []).flatMap<import("../shared/agentCapabilities/generationPlanSchemas").ShotAddress>(run => {
         const plan = run.generationPlan;
-        if (run.projectId !== projectId || run.origin.sourceDocument || !plan) return [];
+        if (run.projectId !== projectId || !plan) return [];
+        if (inspection === "present") {
+          const items = plan.shots?.length ? plan.shots : [{ shotId: plan.candidate.candidateId, nodeId: plan.nodeId, candidate: plan.candidate }];
+          return items.map(({ shotId, nodeId, candidate }) => ({
+            operationId: plan.operationId, shotId, nodeIds: nodeId ? [nodeId] : [], prior: candidate.revision,
+            sourceDocumentId: run.origin.sourceDocument?.documentId,
+          }));
+        }
+        if (run.origin.sourceDocument) return [];
         const nodes = ids.map(id => ({ id, shot: productionShotIdForNode(run, id) }));
         return (plan.shots?.length ? plan.shots : [{ shotId: plan.candidate.candidateId, title: undefined }])
           .map(({ shotId, title }) => ({ operationId: plan.operationId, shotId, title, nodeIds: nodes.filter(n => n.shot === shotId).map(n => n.id) }));
@@ -280,10 +291,26 @@ export function createProductionGenerationOperationStore(
     },
     removeShot: editMembership("generation.shot.remove"),
     restoreShot: editMembership("generation.shot.restore"),
-    async present(projectId, operationId, now, requested, target, policySnapshot) {
+    async present(projectId, operationId, now, requested, target, policySnapshot, bindings) {
       read(projectId, operationId);
       const run = owner.readFull(projectId, operationId);
       assertTarget(run, target);
+      for (const point of bindings?.presentationTargets ?? []) {
+        const plan = run.generationPlan;
+        const candidate = plan?.shots?.length ? plan.shots.find(row => row.shotId === point.shotId)?.candidate : plan?.candidate;
+        if (!candidate || point.prior !== candidate.revision || productionShotIdForNode(run, point.nodeId) !== point.shotId)
+          throw new GenerationScopeRefusal("The card or its version changed. Read the current card before generating.");
+        // A protected prompt can stay on the node even after landing consumed the candidate revision.
+        if (point.hasResult && point.promptStamp !== stamp(candidate.prompt))
+          throw new GenerationScopeRefusal("The canvas kept a different prompt. Read the current card before asking to retake it.");
+      }
+      if (requested === undefined && bindings?.excludedShotIds?.length) {
+        // Subtract only from the ledger's undecided set, never from all draft shots.
+        const excluded = new Set(bindings.excludedShotIds);
+        const remaining = presentationScope(run, undefined).filter(id => !excluded.has(id));
+        if (!remaining.length) throw new GenerationScopeRefusal("No undecided card still belongs to this plan. Check the current cards.");
+        requested = remaining;
+      }
       // 要摆的镜里有停住的模型就不摆：那张卡点了也发不出去。
       candidatesOnNextOffer(run, requested, now).forEach(refusePausedCandidate);
       const revision = run.revision;
@@ -292,7 +319,9 @@ export function createProductionGenerationOperationStore(
         expectedRevision: revision,
         type: "generation.present",
         // 点名原样转交（不点名就不带）：摆哪几镜由 reducer 里的 `presentGenerationPlan` 按出价账算，这里不补缺省。
-        payload: { ...(requested === undefined ? {} : { shotIds: requested }), ...(policySnapshot ? { policySnapshot } : {}) },
+        payload: { ...(requested === undefined ? {} : { shotIds: requested }), ...(policySnapshot ? { policySnapshot } : {}),
+          ...(bindings?.presentationTargets?.length ? { canvasStamps: Object.fromEntries(
+            bindings.presentationTargets.map(point => [point.shotId, stamp(point)])) } : {}) },
         issuedAt: now,
       });
       // 卡从「藏着」变「可见」也是一次 plan 变化：面板的报价卡读通道跟着这条事件刷新。
@@ -359,13 +388,13 @@ export function createProductionGenerationOperationStore(
       if (!operation) throw new Error("Production Run lost its generation plan");
       return stop ? { ...operation, stop } : operation;
     },
-    async trialNarrow(projectId, operationId, now) {
-      const current = read(projectId, operationId);
+    async trialNarrow({ projectId, operationId, gateId, authorizationDigest }, now) {
+      const { run } = readPlan(projectId, operationId);
       const result = await owner.command(projectId, operationId, {
-        commandId: `generation.trial_narrow:${operationId}:v${current.planVersion}`,
-        expectedRevision: owner.readFull(projectId, operationId).revision,
+        commandId: `generation.trial_narrow:${operationId}:v${run.planVersion}`,
+        expectedRevision: run.revision,
         type: "generation.trial_narrow",
-        payload: {},
+        payload: { gateId, authorizationDigest },
         issuedAt: now,
       });
       const operation = operationFromRun(result.run);

@@ -12,8 +12,10 @@ export function usePreviewStagePlan(timeline: TimelineState, frame: number, play
   const missing = useMissingFiles()
   const read = React.useMemo(() => createPreviewVideoStagePlanner(timeline, missing), [timeline, missing])
   const plan = read(frame, playing)
-  const visibleMediaClip = plan.activeSlot?.clip ?? plan.backdrops.at(-1)?.clip
-  const hasMedia = Boolean(plan.activeSlot?.url || plan.backdrops.some(({ clip }) => clip.url && !missing.has(clip.url)))
+  const shown = plan.rows.flatMap(row => row.activeSlot ?? [])
+  // 看得见的是最上面那段。
+  const visibleMediaClip = shown.at(-1)?.clip ?? plan.backdrops.at(-1)?.clip
+  const hasMedia = shown.some(slot => slot.url) || plan.backdrops.some(({ clip }) => clip.url && !missing.has(clip.url))
   return { plan, visibleMediaClip, hasMedia }
 }
 

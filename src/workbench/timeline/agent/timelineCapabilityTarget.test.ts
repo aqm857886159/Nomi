@@ -369,11 +369,13 @@ describe('canonical Timeline capability target', () => {
     }).timeline
     useWorkbenchStore.setState({ timeline: large })
 
+    // 最近留过的几版跟着第一页走，也算在这一页的大小里。
+    const versions = { how: 'kept cuts', recent: Array.from({ length: 5 }, (_, index) => `${index} ${'改了很多处'.repeat(80)}`) }
     const seenIds: string[] = []
     const pages: Array<Extract<ReturnType<typeof timelineReadResultSchema.parse>, { operation: 'read_timeline' }>> = []
     let offset = 0
     for (let guard = 0; guard < 50; guard++) {
-      const raw = JSON.stringify(executeTimelineReadTarget({ operation: 'read_timeline', ...(offset > 0 ? { offset } : {}) }))
+      const raw = JSON.stringify(executeTimelineReadTarget({ operation: 'read_timeline', ...(offset > 0 ? { offset } : {}) }, offset ? undefined : { versions }))
       expect(encoder.encode(raw).length).toBeLessThanOrEqual(LANE_MODEL_OUTPUT_MAX_BYTES)
       const parsed = timelineReadResultSchema.parse(JSON.parse(raw))
       if (parsed.operation !== 'read_timeline') throw new Error('expected read_timeline result')
@@ -391,6 +393,7 @@ describe('canonical Timeline capability target', () => {
     const expectedIds = new Set([...shots.map((clip) => clip.id), 'bgm-span', 'caption-span'])
     expect(pages.length).toBeGreaterThanOrEqual(2)
     expect(pages[0]!.transitions).toHaveLength(1)
+    expect(pages.map((page) => page.versions)).toEqual([versions, ...pages.slice(1).map(() => undefined)])
     for (const page of pages.slice(1)) expect(page.transitions).toEqual([])
     expect(seenIds).toHaveLength(expectedIds.size)
     expect(new Set(seenIds)).toEqual(expectedIds)

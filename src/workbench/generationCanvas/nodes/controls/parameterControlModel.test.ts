@@ -1,3 +1,4 @@
+import { videoAspectDefaultPatch } from '../../../../../electron/shared/canvas/videoAspectSeed'
 import { describe, it, expect } from 'vitest'
 import type { ModelParameterControl } from '../../../../config/modelCatalogMeta'
 import {
@@ -6,7 +7,7 @@ import {
   parameterControlRole,
   isImportedComfyWorkflowModel,
   shouldUseVideoFrameSlotFallback,
-  videoAspectDefaultPatch,
+  toAspectSeedControl,
   parameterControlChangePatch,
   type DynamicModelControl,
 } from './parameterControlModel'
@@ -50,7 +51,7 @@ describe('videoAspectDefaultPatch（2026-07-17：视频首选 16:9 / 输入全�
   }
 
   it('catalog 比例控件：匹配 16:9 并生成多键同步 patch', () => {
-    const patch = videoAspectDefaultPatch([catalogAspect], { otherRatios: [16 / 9] })
+    const patch = videoAspectDefaultPatch([toAspectSeedControl(catalogAspect)], { otherRatios: [16 / 9] })
     expect(patch.aspect_ratio).toBe('16:9')
     expect(patch.size).toBe('16:9')
     expect(patch.videoSize).toBe('16:9')
@@ -67,28 +68,28 @@ describe('videoAspectDefaultPatch（2026-07-17：视频首选 16:9 / 输入全�
         { value: '1024x1536', label: '9:16' },
       ],
     } as unknown as DynamicModelControl
-    const patch = videoAspectDefaultPatch([paramAspect], { otherRatios: [9 / 16] })
+    const patch = videoAspectDefaultPatch([toAspectSeedControl(paramAspect)], { otherRatios: [9 / 16] })
     expect(patch.size).toBe('1024x1536')
     expect(patch.aspect_ratio).toBe('9:16')
   })
 
   it('模型没有等价档位（只有 1:1）→ 空 patch（保留档案默认）', () => {
     const only11: DynamicModelControl = { ...catalogAspect, options: [{ value: '1:1', label: '1:1' }] }
-    expect(videoAspectDefaultPatch([only11], { otherRatios: [16 / 9] })).toEqual({})
+    expect(videoAspectDefaultPatch([toAspectSeedControl(only11)], { otherRatios: [16 / 9] })).toEqual({})
   })
 
   it('无比例控件 → 空 patch', () => {
     const duration: DynamicModelControl = { key: 'durationSeconds', label: '时长', binding: 'durationSeconds', options: [{ value: '5', label: '5s' }] }
-    expect(videoAspectDefaultPatch([duration], { otherRatios: [16 / 9] })).toEqual({})
+    expect(videoAspectDefaultPatch([toAspectSeedControl(duration)], { otherRatios: [16 / 9] })).toEqual({})
   })
 
-  it('Agnes Video 2.5 选 960P 清晰度：不写比例、不记明确选过', () => {
+  it('Agnes Video 2.5 选 1080P 清晰度：不写比例、不记明确选过', () => {
     const size = {
       key: 'size', label: '清晰度', type: 'select',
-      options: ['720P', '960P', '2K'].map((value) => ({ value, label: value })),
+      options: ['720P', '1080P', '1K', '2K'].map((value) => ({ value, label: value })),
     } as unknown as ModelParameterControl
-    const patch = parameterControlChangePatch(size, '960P')
-    expect(patch).toEqual({ size: '960P' })
+    const patch = parameterControlChangePatch(size, '1080P')
+    expect(patch).toEqual({ size: '1080P' })
   })
 
   it('Runway Gen-4 Turbo 像素档按约分匹配：竖图选 720:1280，横图选 1280:720', () => {
@@ -96,8 +97,8 @@ describe('videoAspectDefaultPatch（2026-07-17：视频首选 16:9 / 输入全�
       key: 'aspect_ratio', label: '比例', binding: 'parameter',
       type: 'select', options: ['1280:720', '720:1280'].map((value) => ({ value, label: value })),
     } as unknown as DynamicModelControl
-    expect(videoAspectDefaultPatch([runway], { otherRatios: [16 / 9] }).aspect_ratio).toBe('1280:720')
-    expect(videoAspectDefaultPatch([runway], { otherRatios: [9 / 16] }).aspect_ratio).toBe('720:1280')
+    expect(videoAspectDefaultPatch([toAspectSeedControl(runway)], { otherRatios: [16 / 9] }).aspect_ratio).toBe('1280:720')
+    expect(videoAspectDefaultPatch([toAspectSeedControl(runway)], { otherRatios: [9 / 16] }).aspect_ratio).toBe('720:1280')
   })
 })
 
@@ -198,7 +199,7 @@ describe('参数去重：size 只有选项是比例时才和 aspect_ratio / rati
   const keysOf = (params: ModelParameterControl[]) => buildDynamicControls({ parameterControls: params, imageCatalogConfig: null, videoCatalogConfig: null, isImageLike: false, isVideoLike: true }).map((control) => control.key)
 
   it('清晰度叫 size（720P / 2K）、比例叫 aspect_ratio：两个都留下（Agnes 视频 2.5 的形状）', () => {
-    expect(keysOf([select('size', ['720P', '960P', '2K']), select('aspect_ratio', ['16:9', '9:16', '1:1'])])).toEqual(['size', 'aspect_ratio'])
+    expect(keysOf([select('size', ['720P', '1080P', '1K', '2K']), select('aspect_ratio', ['16:9', '9:16', '1:1'])])).toEqual(['size', 'aspect_ratio'])
   })
   it('倒过来声明、比例叫 ratio、尺寸档叫 1K / 2K：两个都留下（Agnes Image 2.1 的形状）', () => {
     expect(keysOf([select('ratio', ['1:1', '16:9']), select('size', ['1K', '2K'])])).toEqual(['ratio', 'size'])

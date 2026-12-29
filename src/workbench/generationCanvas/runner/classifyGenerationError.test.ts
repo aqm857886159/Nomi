@@ -623,7 +623,7 @@ describe('每类错误都说得出「该干嘛」（2026-07-30 拍板：主按�
       'open-model-access',
     )
     expect(classifyGenerationError('Image generation is not enabled for this group').primary).toBe('open-model-access')
-    expect(classifyGenerationError('账户余额不足，请充值').primary).toBe('open-model-access')
+    expect(classifyGenerationError('账户余额不足，请充值').primary).toBe('top-up')
   })
 
   it('偶发失败仍给重试当主按钮（不是一刀切换模型）', () => {
@@ -799,7 +799,7 @@ describe('无 query op：诚实失败文案要完整送到错误卡标题', () =
   it('上游原话里有真因时让真因赢——余额不足要给「去充值」而不是我们的通用文案', () => {
     const report = classifyGenerationError(NO_QUERY + desktopT('tasks.upstreamSaid', { detail: 'insufficient balance' }))
     expect(report.reason).toBe('余额不足')
-    expect(report.primary).toBe('open-model-access')
+    expect(report.primary).toBe('top-up')
   })
 })
 
@@ -1090,9 +1090,11 @@ describe('失败原因按上游自己的码与话归类（一张目录，没有�
       `Provider request rejected (invalid header) at agent-runtime-loopback POST http://127.0.0.1:59109/v1/images/generations: ${said}`))
     expect(report.kind).toBe('submission-not-sent')
     expect(report.reason).toBe(i18n.t('generationCommon.observability.error.submissionNotSent.reason'))
+    // 旧判据：
     // 原样重发多半还会被同一道守卫拦下：主动作不是红色「重试」，和服务商拒绝同一种动作（换模型为主，「仍要重试」作次动作）。
-    expect(report.primary).toBe('switch-model')
-    expect(report.secondary).toBe('retry')
+    // #80 守卫证实请求没出门，直接重试。服务商明确拒绝才把换模型放在前面。
+    expect(report.primary).toBe('retry')
+    expect(report.secondary).toBe('switch-model')
     expect(`${report.reason} ${report.hint}`).not.toContain(i18n.t('generationCommon.observability.error.requestRejected.reason'))
     expect(`${report.reason} ${report.hint}`).not.toContain(i18n.t('generationCommon.observability.error.input.reason'))
     // 我们自己的话不冒充「服务商原话」

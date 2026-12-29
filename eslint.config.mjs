@@ -15,7 +15,7 @@ import prettier from 'eslint-config-prettier'
 import fs from 'node:fs'
 import { builtinRules } from 'eslint/use-at-your-own-risk'
 import {
-  CANVAS_SHELL_FILE,
+  CANVAS_SHELL_FILES,
   SHELL_SELECTION_SELECTORS,
   WHOLE_TABLE_SUBSCRIPTION_BASELINE,
   WHOLE_TABLE_SUBSCRIPTION_SELECTORS,
@@ -78,10 +78,10 @@ const storeSelectorSerializeSelectors = [
 // 机器一忙（并行推送前钩子 / CI 满载）就超时——单跑都能过、满载必红。静态 import 在收集阶段加载，不占用例超时，
 // vi.mock 会被提升、静态 import 照样吃到。2026-10-15：tryModelSubmitBudget「Hook timed out in 30000ms」、readTaskTarget 单跑 35 秒、
 // runtime.fallback-path 等。确需在用例里重新加载（重启模拟 / 每例换模块状态）的，在该行上方写
-// `// eslint-disable-next-line no-restricted-syntax -- <理由>`；存量见下面的基线文件，只许减不许增（scripts/vitest-timeout-floor.test.mjs 核对）。
+// `// eslint-disable-next-line no-restricted-syntax -- <理由>`；存量见下面的基线文件，改好一个删一个，不往里加。
 export const COLD_IMPORT_BASELINE_PATH = 'docs/engineering/test-cold-import-baseline.json'
 const COLD_IMPORT_MESSAGE = 'Do not await import() inside a test or hook body: the cold transform counts against the 30s test/hook timeout and times out under load. Use a static import (vi.mock is hoisted), or for a restart simulation add // eslint-disable-next-line no-restricted-syntax -- <reason>.'
-export const coldImportSelectors = [TEST_CALL, HOOK_CALL].map((call) => ({ selector: `${call} ImportExpression`, message: COLD_IMPORT_MESSAGE }))
+const coldImportSelectors = [TEST_CALL, HOOK_CALL].map((call) => ({ selector: `${call} ImportExpression`, message: COLD_IMPORT_MESSAGE }))
 const coldImportBaselineFiles = Object.keys(JSON.parse(fs.readFileSync(new URL(COLD_IMPORT_BASELINE_PATH, import.meta.url), 'utf8')).files)
 
 const testFileRestrictedSyntax = [
@@ -979,9 +979,11 @@ export default tseslint.config(
     rules: { 'no-restricted-syntax': restrictedSyntax(...windowsPathSelectors, ...storeSelectorSerializeSelectors, ...WHOLE_TABLE_SUBSCRIPTION_SELECTORS) },
   },
   {
-    // 画布壳不订阅选区：选中一张卡，壳 0 次重渲（方向检查 2026-10-16-canvas-shell-subscriptions）。
-    files: [CANVAS_SHELL_FILE],
-    rules: { 'no-restricted-syntax': restrictedSyntax(...windowsPathSelectors, ...storeSelectorSerializeSelectors, ...SHELL_SELECTION_SELECTORS) },
+    // 画布壳及其直接调用的 reactFlow 钩子不订阅选区：选中一张卡，壳 0 次重渲（方向检查 2026-10-16-canvas-shell-subscriptions）。
+    // 用独立插件命名空间，避免平铺配置里同名 no-restricted-syntax 覆盖前一块的整表订阅与全仓规则。
+    files: [...CANVAS_SHELL_FILES],
+    plugins: { 'canvas-shell-selection': { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } } },
+    rules: { 'canvas-shell-selection/no-restricted-syntax': ['error', ...SHELL_SELECTION_SELECTORS] },
   },
   {
     // 渲染层失败证据只有一个出口：src/desktop/rendererLog.ts（→ 主进程日志 → 诊断包）。

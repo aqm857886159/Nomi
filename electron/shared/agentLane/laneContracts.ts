@@ -1,11 +1,11 @@
-import type { ToolCall, ToolCallContent, ToolCallStatus, ToolKind } from '@agentclientprotocol/sdk'
+import type { ToolCall, ToolCallContent, ToolKind } from '@agentclientprotocol/sdk'
 import type { LaneAssistantFault } from './laneAssistantFault.js';
 import { GENERATED_THINKING_LEVELS, type ThinkingLevel } from '../modelFacts.generated.js';
 import type { StoryboardRequestTarget } from '../agentCapabilities/generationInvocationContext'
 import type { CanvasWriteApprovalAuthority } from '../agentCapabilities/transportContracts'
 import type { PendingSpendRead } from '../contracts/pendingSpendConfirm'
 
-export type { ToolCall, ToolCallContent, ToolCallStatus, ToolKind }
+export type { ToolCall, ToolCallContent, ToolKind }
 // Agent lane · 中立契约层（阶段 1 影子期）
 //
 // 这一层是渲染进程与主进程**唯一**共同认识的东西。它刻意不认识 pi：pi 的类型只在
@@ -24,6 +24,7 @@ import type { ProjectAgentAttachmentClaim, ProjectAgentAttachmentRef } from '../
 import type { LaneToolNextAction } from './laneToolNextAction'
 import type { LaneToolPublicFailure } from './laneToolFailureEnvelope'
 import type { LaneDraftIntent } from './laneDesktopContracts'
+import type { AgentContextHandle } from '../agentContextSnapshot'
 
 /** 一段 = 模型一轮回复里的一个小块，或转录里的一条记录。顺序由 `sequence` 唯一决定。 */
 export interface LanePartIdentity {
@@ -113,6 +114,13 @@ export function laneToolTextOf(toolCall: ToolCall): string {
     .join('')
 }
 
+/** Read-only projection of a sent canvas subject. Media stays with the project. */
+export type LaneCanvasReference = Readonly<{
+  targetId: string
+  title: string
+  canvasResult?: AgentContextHandle['canvasResult']
+}>
+
 export type LanePart =
   | (LanePartIdentity & {
       readonly kind: 'error'
@@ -135,8 +143,11 @@ export type LanePart =
        * 对话里一个字都看不到它，用户只能猜「到底用上没有」（2026-09-10 用户反馈 #6）。
        */
       readonly storyboardTarget?: StoryboardRequestTarget
+      /** 发这句话时在片子里选着的那一段（只选了一段才有）；叫什么由界面现算。 */
+      readonly aboutClipId?: string
       /** 发这句话时挂着的附件（顺序 = 用户挂的顺序）。缺席 = 这句话没挂附件。 */
       readonly attachments?: readonly LaneUserAttachment[]
+      readonly canvasReferences?: readonly LaneCanvasReference[]
       readonly skillKey?: string
       /** 主进程确实注入了这份技能的凭据。`name` 是 SKILL.md 的标识（与 skillKey 同值），不是显示名。 */
       readonly skillSnapshot?: { name: string; contentHash: string }
@@ -145,7 +156,7 @@ export type LanePart =
   | (LanePartIdentity & { readonly kind: 'thinking'; readonly text: string; readonly streaming: boolean })
   | LaneToolCallPart
   /** 前面的对话在这里整理成了要点；`text` 就是那份要点。前面的原话照旧在上面。 */
-  | (LanePartIdentity & { readonly kind: 'tidied'; readonly text: string })
+  | (LanePartIdentity & { readonly kind: 'tidied'; readonly entryId: string; readonly text: string; /** 只有最近一次的能改，更早的已经并进它里面。 */ readonly editable?: true })
   | (LanePartIdentity & {
       /**
        * 宿主领域记录，经 `appendCustomEntry` 骑在**同一条**转录上（方案 §7 岔路 2 = B）。
@@ -180,8 +191,6 @@ export type LaneMetric =
 export type LaneMetricUnknownReason =
   /** 一条结算过的助手回复都还没有（首轮）。此时任何数都还没产生，估算又不含系统提示词与工具 schema。 */
   | 'no-settled-turn'
-  /** 刚压缩完，下一条助手回复之前：旧的用量数字描述的是压缩前的上下文，拿它当「现在装了多少」是错的。 */
-  | 'just-compacted'
   /** 目录里这个模型没有 per-token 价目（`Model.tokenPricing` 缺席）。 */
   | 'model-has-no-pricing'
   /** 模型会思考，但供应商这一轮没报推理 token（pi 的 `Usage.reasoning` 是可选的）。 */
@@ -192,6 +201,28 @@ export type LaneMetricNotApplicableReason =
   | 'model-is-free'
   /** `getSupportedThinkingLevels(model)` 只返回 `["off"]` —— 这个模型没有推理这回事。 */
   | 'model-has-no-reasoning'
+
+/** 装到多少自动整理。'off' = 不自动，装满了先问创作者。 */
+export const LANE_TIDY_AT = [80, 90, 'off'] as const
+export type LaneTidyAt = (typeof LANE_TIDY_AT)[number]
+/** 没选过、或存着的值认不得，都按 80%。 */
+export const laneTidyAtOf = (value: unknown): LaneTidyAt => LANE_TIDY_AT.find((choice) => choice === value) ?? 80
+
+/** 这段对话现在占了多少。**不是累计用量**：累计会一路涨到超过能装的量。数由主进程的 `laneContextMeter` 量，别处不再算。 */
+export interface LaneContextUsage {
+  readonly tokens: LaneMetric
+  /** 刚整理完、供应商还没报过新的数：这是按字数估的，界面写「≈」。 */
+  readonly estimated?: true
+  /** 能装多少（100% 指什么）。模型没写窗口就缺：圈画成虚线，也不拿默认值凑。 */
+  readonly capacity?: number
+  /** 占的那些是什么：片子资料（工具读回来的）、聊过的话、其他（系统提示、工具说明）。加起来等于 `tokens`。 */
+  readonly parts?: { readonly film: number; readonly talk: number; readonly other: number }
+  /** 选了不自动、又真装不下了：先别发，等创作者整理。 */
+  readonly full?: true
+  readonly tidyAt: LaneTidyAt
+  /** 现在整理一次大约多少美元；'nothing' = 还没有可整理的旧消息。 */
+  readonly tidyCost: LaneMetric | 'nothing'
+}
 
 /** 这条 lane 到此为止的用量。数字全部来自 pi 的 `SessionStats`，本层不做第二次换算（不变量 I3）。 */
 export interface LaneUsage {
@@ -220,24 +251,14 @@ export interface LaneUsage {
    * 判据改为目录声明的 `NomiPricingBasis`（`electron/shared/agentLane/laneModelConfig.ts`）。
    */
   readonly cost: LaneMetric
-  /**
-   * 「现在上下文里装了多少 token」，三态。**不是累计用量**：累计会随聊天次数一路涨到超过窗口，
-   * 画出一个 300% 的环（`agentPanelV4Projection.projectV4Context` 早就把这条写在注释里了）。
-   * 取的是最后一条**结算过**的助手消息那次请求的 prompt（`input + cacheRead + cacheWrite`，
-   * 与 pi `calculateCost` 对「输入」的定义一字不差）。
-   */
-  readonly contextTokens: LaneMetric
+  /** 这段对话现在占了多少、能装多少、到多少自动整理。 */
+  readonly context: LaneContextUsage
   /**
    * 推理（thinking）token，三态。**逐消息累加**：pi 的会话总计把 `reasoning` 丢掉了
    * （`core/usage-totals.js` 只并 input/output/cacheRead/cacheWrite），所以它只能从转录里的
    * 每条助手消息上取。它是 `output` 的**子集**，不是另加的一份。
    */
   readonly reasoningTokens: LaneMetric
-  /**
-   * 这个模型的上下文窗口（分母）。**缺就是缺**——没有分母就不画环，也不拿一个默认值凑
-   * （`createNomiProvider` 内部为了满足 pi 的类型给了 128k 兜底，那个数不许上屏）。
-   */
-  readonly contextWindow?: number
 }
 
 /** pi 的思考档（`ModelThinkingLevel`）。直接从生成真源 `modelFacts.generated.ts` 导出，不再手抄第二份字面量数组。 */
@@ -378,6 +399,8 @@ export interface LaneSummary {
   readonly createdAt: number
   /** 会话文件的 mtime。列表按它排「最近聊过的在上面」。 */
   readonly updatedAt: number
+  /** 他在这条对话里说的第一句话，列表拿它当名字；只在读列表时从会话文件里读，不另存。 */
+  readonly title?: string
 }
 
 /**
@@ -620,6 +643,19 @@ export type LaneCommand =
   | { readonly kind: 'thinking-level'; readonly level: LaneThinkingLevel }
   /** 现在就把前面的对话整理成要点。`remember` 是创作者特意要它记住的话。 */
   | { readonly kind: 'compact'; readonly remember?: string }
+  /** 创作者改了最近一次整理出来的要点。`entryId` 是对话里那一行的。 */
+  | { readonly kind: 'edit-summary'; readonly entryId: string; readonly text: string }
+
+/** 说的是正开着的那条对话，还是在换、建、删对话。新加一种命令不在这里填，就编译不过。 */
+const LANE_COMMAND_FOR_CONVERSATION: Readonly<Record<LaneCommand['kind'], boolean>> = {
+  'trace-visible-ack': true, prompt: true, abort: true, 'history-older': true, approval: true, steer: true, 'follow-up': true,
+  'cancel-queued': true, 'thinking-level': true, compact: true, 'edit-summary': true,
+  'lane-select': false, 'lane-create': false, 'lane-delete': false,
+}
+
+/** 渲染层发这条命令时要带上是哪条对话，主进程照同一张表核对他看着的那条没换过。 */
+export const laneCommandForConversation = (kind: string): boolean =>
+  (LANE_COMMAND_FOR_CONVERSATION as Readonly<Record<string, boolean | undefined>>)[kind] === true
 
 /**
  * 一条命令执行完之后，主进程有没有东西要交还给用户。
@@ -670,6 +706,8 @@ export interface LaneHandle {
   previewModel?(model: NomiModelConfig | undefined): void
   /** 这条对话里用户亲手选过的推理档（没选过 = undefined）。换模型重开时只带它，不带按模型夹出来的档。 */
   chosenThinkingLevel?(): LaneThinkingLevel | undefined
+  /** 创作者改了「装到多少自动整理」：开着的这条对话现在就照新的来。 */
+  refreshTidyAt(): void
   receiptAuthority(proposalId: string): CanvasWriteApprovalAuthority | undefined
   projection(): LaneProjection
   subscribe(listener: (projection: LaneProjection) => void): () => void
@@ -700,6 +738,8 @@ export interface LaneWorkspaceHandle {
   execute(command: LaneCommand, options?: { onAccepted?(): void; expectedConversation?: LaneConversationRef; admissionSignal?: AbortSignal }): Promise<LaneCommandOutcome>
   /** 待决出价变了（Run 账本 / 全自动代答 / 常驻生成面换相）：重发投影，`spend` 现读。 */
   refreshSpend(): void
+  /** 创作者改了「装到多少自动整理」：开着的这条对话现在就照新的来。 */
+  refreshTidyAt(): void
   close(): Promise<void>
 }
 

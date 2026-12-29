@@ -81,9 +81,7 @@ describe('MCP lease project binding at the renderer capability boundary', () => 
   it.each([
     [{ operation: 'search_media', limit: 5 }, { operation: 'search_media', query: '', limit: 5 }],
     [{ operation: 'get_media', assetId: 'asset-1' }, { operation: 'get_media', assetId: 'asset-1' }],
-    [{ operation: 'read_waveform', assetId: 'asset-1', buckets: 8 }, { operation: 'read_waveform', assetId: 'asset-1', buckets: 8 }],
-    [{ operation: 'read_waveform', assetId: 'a', startSeconds: 0, endSeconds: 2, query: 'ignored' },
-      { operation: 'read_waveform', assetId: 'a', startSeconds: 0, endSeconds: 2 }],
+    [{ operation: 'inspect_media', assetId: 'asset-1', query: 'ignored' }, { operation: 'inspect_media', assetId: 'asset-1' }],
     [{ operation: 'inspect_source_range', assetId: 'a', startFrame: 0, endFrame: 30, buckets: 3 },
       { operation: 'inspect_source_range', assetId: 'a', startFrame: 0, endFrame: 30 }],
   ])('builds a strict semantic asset.read input from the transport payload (%o)', async (payload, expected) => {

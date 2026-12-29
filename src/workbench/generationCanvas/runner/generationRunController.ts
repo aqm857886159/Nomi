@@ -1,12 +1,10 @@
 import { productionMetaOf } from '../model/productionMeta'
-import { productionRunApi } from '../../production/productionRunApi'
-import { reportCanvasFeedback } from '../components/canvasFeedback'
-import { releaseUnknownSubmission, synchronizeCanvasOpenRuns } from '../../production/releaseUnknownSubmission'
+import { synchronizeCanvasOpenRuns } from '../../production/releaseUnknownSubmission'
 import { isGenerationNodeBusy, normalizeCanvasBatchConcurrency } from '../components/canvasProductionScope'
-import type { GenerationCanvasEdge, GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
-import { getDesktopBridge } from '../../../desktop/bridge'
+import type { GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
 import { logRendererWarn } from '../../../desktop/rendererLog'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
+import { canAttemptModelForGenerationNode } from '../adapters/modelOptionsAdapter'
 import type { TaskCancelRoute } from '../model/taskCancelRoute'
 import type { GenerationRunOutcome, RunGenerationNodesBatchResult } from './generationRunOutcome'
 import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProjectSession'
@@ -14,16 +12,15 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { readCanvasScopeStamp } from '../store/canvasGuards'
 import { reconcilePrimaryChange } from '../store/canvasTimelineBridge'
 import { getHistoryFlags } from '../events/canvasPatchHistory'
-import { useProductionCanvasLandingStore } from '../../production/productionCanvasLandingStore'
-import { isNodeGenerationOwnedByProduction } from '../../production/productionShotOwnership'
 import { directorPreviewSpendBlock, directorPreviewSpendBlockMessageKey } from '../nodes/director/model/directorPreviewState'
 import { isProjectExecutionContextCurrent, withProjectAction } from '../../project/projectCanvasReadSurface'
 import { canvasOpenRuns, canvasResendDecide, releaseCanvasShotRun, withdrawCanvasShots } from '../../api/taskApi'
 import type { CanvasResendDecision } from '../../../../electron/shared/canvas/canvasResendDecide'
 import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
-import { confirmGenerationResend, confirmGenerationSpend, generationSpendsCredits, spendConfirmationRequirement, generationNodeLedger, spendCostKind, describeGenerationCost, generationCostContextForNode, withGenerationEtaStats, type SpendInitiator } from '../spend/spendConfirm'
+import { confirmGenerationSpend, generationSpendsCredits, spendConfirmationRequirement, generationNodeLedger, spendCostKind, describeGenerationCost, generationCostContextForNode, withGenerationEtaStats, type SpendInitiator } from '../spend/spendConfirm'
 import { generationNodeExecutor, type GenerationNodeExecutor } from './generationNodeExecutor'
-import { sendPromptSuffix } from './canvasNodeTask'
+import { resolveSingleNodeResendPrompt, sendPromptSuffix } from './canvasNodeTask'
+import { autoSaveGenerated } from './autoSaveGenerated'
 import { trackActiveCanvasRun } from './nodeSubmitInFlight'
 import { requiresResendConfirmation } from '../../../../electron/shared/generationFailureDetect'
 import { classifyGenerationError, isOpenGenerationRefusal } from '../../observability/classifyError'
@@ -48,21 +45,15 @@ import {
 // 错误分类(classifyGenerationError)已抽到 observability/classifyError(人话叶子层,生成域+对话域共用);
 // 这里 re-export 保持 NodeErrorReport / classifyGenerationError.test 等既有 import 不破。
 export { classifyGenerationError } from '../../observability/classifyError'
-import { resolveGenerationReferences } from './generationReferenceResolver'
+import { canRunGenerationNode, generationNodeInputsReady, type GenerationRunContext } from './generationNodeReadiness'
+export { canRunGenerationNode, generationNodeInputsReady, unmetReferenceDependencyForNode } from './generationNodeReadiness'
 import { stampUpstreamRefSnapshot } from './refSnapshotStamp'
-import {
-  sendArchetypeMode,
-  hasAnyArchetypeReference,
-} from '../nodes/controls/archetypeMeta'
-import {
-  nodeUnmetReferenceDependency,
-  type UnmetReferenceDependency,
-} from '../nodes/controls/referenceDependency'
-import { dispatchedAttempt, resolveTaskArchetype } from './catalogTaskResolve'
+import { dispatchedAttempt } from './catalogTaskResolve'
 import type { ApprovedRequest } from '../../../../electron/shared/canvas/approvedRequest'
 import type { CanvasConsents } from './approvedCanvasRequest'
-import { failedSampleFinalOf, finalsMadeFrom, sampleByTaskId, sampleFinalExecutionNode, type SampleFinalRequest } from '../model/sampleFacts'
-import { sampleFinalCredits } from '../spend/useSendCost'
+import { failedSampleFinalOf, sampleByTaskId, sampleFinalExecutionNode, type SampleFinalRequest } from '../model/sampleFacts'
+import { regionEditExecutionNode, type RegionEditRequest } from '../regionEdit/regionEdit'
+import { failedRegionEditOf } from '../regionEdit/regionEditRuns'
 import { priceCandidateOf, type PriceCandidate } from '../spend/useNodePricePreview'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import i18n from '../../../i18n'
@@ -129,14 +120,27 @@ export type RunGenerationNodeOptions = {
    * 不要上游输入、不带提示词和参考；运行记录记下样片号（attempt.draftTaskId）。缺省 = 普通发送。
    */
   sampleFinal?: SampleFinalRequest
-}
-
-type GenerationRunContext = {
-  nodes?: GenerationCanvasNode[]
-  edges?: GenerationCanvasEdge[]
+  /**
+   * 改一块：照点下去那一刻冻住的那一版改（`regionEditExecutionNode`），不要上游输入、不带节点自己的提示词；
+   * 运行记录记下改的是哪一版（attempt.editedFrom），途中换了主图就只进版本历史。缺省 = 普通发送。
+   */
+  regionEdit?: RegionEditRequest
 }
 
 class QueueGateStoppedError extends Error {}
+
+function unrunnableNodeErrorMessage(node: GenerationCanvasNode, context: GenerationRunContext): string {
+  const executionKind = getGenerationNodeExecutionKind(node.kind)
+  if (
+    (executionKind === 'image' || executionKind === 'audio' || executionKind === 'video' || executionKind === 'model3d')
+    && !canAttemptModelForGenerationNode(node, context)
+  ) {
+    return i18n.t('generationCommon.composer.modelUnavailable')
+  }
+  if (node.kind === 'video') return i18n.t('generationCommon.runner.videoNodeNeedsUpstream')
+  if (executionKind === 'model3d') return i18n.t('generationCommon.composer.model3dReferenceRequired')
+  return i18n.t('generationCommon.runner.unsupportedNodeKind', { kind: node.kind })
+}
 
 // target 必填：运行属于哪个项目在提交那一刻就定死。
 export async function runGenerationNode(
@@ -156,8 +160,12 @@ export async function runGenerationNode(
     if ((await waitForQueueGate(options.batchId)) === 'stop' || isEntryCancelled(options.batchId, id)) throw new QueueGateStoppedError()
     initialState = await readRunGraph(target)
   }
-  const initialNode = initialState?.nodes.find((node) => node.id === id)
-  if (!initialState || !initialNode) throw new Error('node not found')
+  const canvasNode = initialState?.nodes.find((node) => node.id === id)
+  if (!initialState || !canvasNode) throw new Error('node not found')
+  const edit = options.regionEdit
+  // 改一块要跑的不是卡上那一份输入：从这里起认换好输入的那个节点（模型、参考、能不能跑、记给哪一家都照它）。
+  const initialNode = edit ? regionEditExecutionNode(canvasNode, edit) : canvasNode
+  const inputGraph = edit ? { nodes: [initialNode], edges: [] } : { nodes: initialState.nodes, edges: initialState.edges }
   const sample = options.sampleFinal ? sampleByTaskId(initialNode, options.sampleFinal.draftTaskId) : null
   if (options.sampleFinal && !sample) throw new Error(i18n.t('generationCommon.sample.missing'))
   // 3D-BOX 预演闸（方案 §8）：要花钱的单镜 Run 路由主进程准入问它（appIntegrationCanvasShot）；不花钱的本地 / 文本路在这里问。
@@ -167,24 +175,26 @@ export async function runGenerationNode(
   }
   const runnable = options.claimAdmittedByHost ? generationNodeInputsReady : canRunGenerationNode
   // 出高清不要上游输入（样片号带着样片的一切），上游图删了也照样能出。
-  if (!sample && !runnable(initialNode, { nodes: initialState.nodes, edges: initialState.edges })) {
-    throw new Error(
-      initialNode.kind === 'video'
-        ? i18n.t('generationCommon.runner.videoNodeNeedsUpstream')
-        : getGenerationNodeExecutionKind(initialNode.kind) === 'model3d'
-          ? i18n.t('generationCommon.composer.model3dReferenceRequired')
-          : i18n.t('generationCommon.runner.unsupportedNodeKind', { kind: initialNode.kind }),
-    )
+  if (!sample && !runnable(initialNode, inputGraph)) {
+    throw new Error(unrunnableNodeErrorMessage(initialNode, inputGraph))
   }
 
-  if (!sample) whenRunTargetLoaded(target, () => stampUpstreamRefSnapshot(id, { nodes: initialState.nodes, edges: initialState.edges }))
+  if (!sample && !edit) whenRunTargetLoaded(target, () => stampUpstreamRefSnapshot(id, { nodes: initialState.nodes, edges: initialState.edges }))
 
   // 队列登记：批量路径由 runGenerationNodesByPlan 预先整批登记（含后续波次），单发路径自建 1 节点批次。
   // markRunning 只把 queued 翻成 running（幂等），所以两条路都能安全调。
   const ownsBatch = !options.batchId
-  // 出高清只走单发（confirmAndRunNode 不传 batchId），自建批次那一行带上样片号：任务中心按它认出高清、重试只带样片号。
-  const batchId = options.batchId ?? beginSingletonBatch(id, target.projectId, sample?.draftTaskId)
+  // 出高清、改一块只走单发（confirmAndRunNode 不传 batchId），自建批次那一行带上样片号 / 那份请求：任务中心按它认、重试照它再发。
+  const batchId = options.batchId ?? beginSingletonBatch(id, target.projectId, { ...(sample ? { draftTaskId: sample.draftTaskId } : {}), ...(edit ? { regionEdit: edit } : {}) })
   const queue = useGenerationQueueStore.getState()
+  if (ownsBatch) {
+    const inspect = options.assertApprovedInputs?.inspect
+    const approvedPrompt = inspect?.approvedPrompt ?? ((candidateId: string) => (candidateId === id ? initialNode.prompt : undefined))
+    queue.attachCanvasConsent(batchId, undefined, Object.assign(
+      (graph: RunGraph, candidateId: string, plan?: import('../agent/storyboardPlan').StoryboardPlan) => inspect?.(graph, candidateId, plan),
+      { approvedPrompt },
+    ))
+  }
   for (const entry of queue.entries) {
     if (entry.nodeId === id && entry.batchId !== batchId && entry.state === 'queued'
       && queue.batches[entry.batchId]?.projectId === target.projectId) queue.cancelEntry(entry.batchId, id)
@@ -199,6 +209,7 @@ export async function runGenerationNode(
   const attempt = sample
     ? { vendorKey: sample.vendorKey, modelKey: sample.modelKey, draftTaskId: sample.draftTaskId }
     : dispatchedAttempt(initialNode)
+  if (attempt && edit) attempt.editedFrom = edit.source.resultId
   const writesText = !sample && getGenerationNodeExecutionKind(initialNode.kind) === 'text'
   const run = {
     id: options.runRecordId ?? createRunId(id), status: 'queued' as const, startedAt: now, updatedAt: now, projectId: target.projectId, ...(attempt ? { attempt } : {}),
@@ -229,19 +240,21 @@ export async function runGenerationNode(
     const node = state?.nodes.find((candidate) => candidate.id === id)
     if (!state || !node) throw new Error('node not found')
     options.assertApprovedInputs?.(state, id, run.id)
-    const promptSuffix = sample ? '' : sendPromptSuffix(node, state, options.promptSuffix)
+    // 出高清不带提示词、改一块只带圈和那句话：台词后缀、QA 后缀都不追加。
+    const promptSuffix = sample || edit ? '' : sendPromptSuffix(node, state, options.promptSuffix)
     let mediaDimensions: MediaDimensions | undefined
     // Text generation consumes the body and choices captured when this run started, the same ones its landing was planned from.
     const executionNode = sample && options.sampleFinal
       ? sampleFinalExecutionNode(node, sample, options.sampleFinal)
+      : edit ? regionEditExecutionNode(node, edit)
       : writesText ? { ...node, contentJson: initialNode.contentJson, meta: initialNode.meta } : node
     const scopeSnapshot = semanticCanvasNodeSnapshotFromGraph(state, id) ?? undefined
     const scopeStamp = readCanvasScopeStamp()
     // 排队时已经叫停：这次就是撤回，执行者一步都不走。
     if (isTaskCancelRequested(id)) throw new LocalTaskCancelledError()
     const results = await executor(executionNode, {
-      nodes: sample ? [executionNode] : state.nodes,
-      edges: sample ? [] : state.edges,
+      nodes: sample || edit ? [executionNode] : state.nodes,
+      edges: sample || edit ? [] : state.edges,
       projectTarget: target,
       ...(options.ledger === 'run' ? {
         canvasRun: {
@@ -253,6 +266,7 @@ export async function runGenerationNode(
       } : {}),
       ...(promptSuffix ? { promptSuffix } : {}),
       ...(sample && options.sampleFinal ? { sampleFinal: options.sampleFinal } : {}),
+      ...(edit ? { regionEdit: edit } : {}),
       // 主进程账本按本次运行号认领提交。
       idempotencyKey: run.id,
       // S2:catalog 任务各阶段回报 → 节点进度(人话已由 narrate 翻好)。整帧原样转交、补上这次的运行号：
@@ -271,17 +285,7 @@ export async function runGenerationNode(
     for (const result of results) {
       landedInOpenProject = await deliverOwnOutcome({ kind: 'result', result, runId: run.id, ...(mediaDimensions ? { mediaDimensions } : {}) })
     }
-    const title = (initialNode.title || '').trim()
-    for (const result of results) {
-      // 自动另存（集中设置页开启时）：新生成的图/视频静默复制一份到用户目录（每张都存）。fire-and-forget——不 await
-      // （不拖慢生成收尾）、失败不冒泡（best-effort 全在主进程侧，关着/没设目录/失败都静默）。只对新生成，
-      // 找回(recoverTaskActions)不触发、避免重复另存。
-      if ((result.type === 'image' || result.type === 'video') && (result.url || '').trim()) {
-        void getDesktopBridge()
-          ?.assets?.autoSave?.({ url: result.url as string, suggestedName: title || undefined })
-          .catch(() => undefined)
-      }
-    }
+    autoSaveGenerated(results, (initialNode.title || '').trim(), target)
     // 批量重生成也要走回填闸（与单发路径同款）：位置不变、clip 换新产物 URL；无引用时 no-op。
     // 只有这张图就是当前图才对账（D7）：比它新的运行已经成功时，它只进了版本历史，时间轴不动。
     const latest = results[results.length - 1]!
@@ -373,7 +377,7 @@ export async function runGenerationNode(
   }
 }
 
-export type RunGenerationNodesBatchOptions = Omit<RunGenerationNodeOptions, 'ledger' | 'runRecordId' | 'approved'> & {
+export type RunGenerationNodesBatchOptions = Omit<RunGenerationNodeOptions, 'ledger' | 'runRecordId' | 'approved' | 'regionEdit'> & {
   /**
    * 批量卡上点了确认之后，每一个要花钱的节点手里的同意（运行记录号 + 点头的那一份请求）。在这里的节点走单镜 Run（它自己那一份），
    * 不在这里的是不花钱的本地 / 文本节点。缺省 = 这一批没有要花钱的节点。
@@ -502,19 +506,24 @@ type SingleNodeRunOptions = {
    * 本节点版本栈里已有这条样片出的高清版 → 先弹「再发一次」卡（只换文案、主按钮印价），取消什么都不发。
    */
   sampleFinal?: SampleFinalRequest
+  /** 改一块（图上框好、写好那句话之后的发送键）：照这份冻住的请求（或异步编码回调）改，原位多一版。问不问、怎么记账和单个生成一样。 */
+  regionEdit?: RegionEditRequest | (() => Promise<RegionEditRequest | GenerationRunOutcome>)
+  /** 这一次真的开跑了（运行记录已经落在节点上）：在等结局的那一方到这里就知道，不必等出图。 */
+  onStarted?: () => void
 }
 export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptions & GenerationConfirmationGuards): Promise<GenerationRunOutcome> {
-  if (preparingSingleGeneration.has(nodeId)) return 'nothing-to-run'
-  // 点「生成」即动作起点：签发此刻打开的项目。提交前（确认卡）换了项目 = 取消，没花钱；
+  // 点「生成」即动作起点：签发此刻打开的项目。提交前（含异步画圈与确认卡）换了项目 = 取消，没花钱；
   // 一旦提交，运行归原项目（target），之后切页/切项目都不取消它。
   const project = withProjectAction((issued) => issued)
   if (!project) return 'unavailable'
+  const preparingKey = `${project.binding.projectId}\u0000${nodeId}`
+  if (preparingSingleGeneration.has(preparingKey)) return 'nothing-to-run'
   const intent = Symbol()
-  preparingSingleGeneration.set(nodeId, intent)
+  preparingSingleGeneration.set(preparingKey, intent)
   const ready = (preparing = false) => {
-    if (preparing && preparingSingleGeneration.has(nodeId) && preparingSingleGeneration.get(nodeId) !== intent) return false
-    if (preparing) preparingSingleGeneration.set(nodeId, intent)
-    else if (preparingSingleGeneration.get(nodeId) === intent) preparingSingleGeneration.delete(nodeId)
+    if (preparing && preparingSingleGeneration.has(preparingKey) && preparingSingleGeneration.get(preparingKey) !== intent) return false
+    if (preparing) preparingSingleGeneration.set(preparingKey, intent)
+    else if (preparingSingleGeneration.get(preparingKey) === intent) preparingSingleGeneration.delete(preparingKey)
     return true
   }
   let optimisticRunId: string | undefined
@@ -525,12 +534,24 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
     await deliverRunOutcome(project.binding, nodeId, { kind: 'attempt-refused', runId })
   }
   try {
+    let edit: RegionEditRequest | undefined
+    if (typeof opts.regionEdit === 'function') {
+      const prepared = await opts.regionEdit()
+      if (typeof prepared === 'string') return prepared
+      if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
+      edit = prepared
+    } else {
+      edit = opts.regionEdit
+    }
     const projectId = project.binding.projectId
     let assertApprovedInputs = opts.deferredMaterialization
       ? undefined
       : captureApprovedGenerationInputs([nodeId])
     const graph = useGenerationCanvasStore.getState()
     const node = opts.deferredMaterialization?.draftNode ?? graph.nodes.find(n => n.id === nodeId)
+    // 改一块花的是写字框里那个模型的钱：能不能跑、要不要问、多少钱都按换好输入的那个节点判。
+    const spending = node && edit ? regionEditExecutionNode(node, edit) : node
+    const spendingGraph = spending && edit ? { nodes: [spending], edges: [] } : graph
     // 直发才需要抢先显示排队。取回和失败卡在裁决期间仍归原运行，确认后由 own.start 接手。
     // 旧版可能已删掉主进程的索引。原卡上的取回凭据只能要求先问，不能替人同意。
     const repeatMayCharge = !opts.rerun && (
@@ -540,11 +561,11 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
     const resend = opts.resend || repeatMayCharge
     const direct = !opts.rerun && !opts.deferredMaterialization && !opts.sampleFinal && !resend
     const available = (node?.status ?? 'idle') === 'idle' || node?.status === 'success'
-    if (direct && available && node && !isGenerationNodeBusy(node) && canRunGenerationNode(node, graph)) {
+    if (direct && available && node && !isGenerationNodeBusy(node) && canRunGenerationNode(spending, spendingGraph)) {
       const runId = createRunId(nodeId)
       optimisticRunId = runId
       await deliverRunOutcome(project.binding, nodeId, {
-        kind: 'attempt-started', runId, progress: queuedRunProgress(runId),
+        kind: 'attempt-started', runId, progress: queuedRunProgress(runId, edit ? { editedFrom: edit.source.resultId } : {}),
       })
     }
     // 要不要问、放行哪几笔只由主进程定（canvasResendDecide）；这里只报「我想再发一次」和身份，照它的判定弹现成那张卡。
@@ -552,16 +573,16 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
       // 占位会收起错误。第一次裁决仍看点击时的原始失败，重问才取最新状态。
       const current = optimisticRunId ? node : useGenerationCanvasStore.getState().nodes.find(value => value.id === nodeId) ?? node
       const productionRunId = productionMetaOf({ meta: current?.meta })?.runId
-      const failure = current?.error || failedSampleFinalOf(current?.runs)?.error
+      const failure = current?.error || failedSampleFinalOf(current?.runs)?.error || failedRegionEditOf(current?.runs)?.error
       return canvasResendDecide({
         projectId, nodeId, resend, initiator: opts.initiator ?? '',
-        // 出高清没成时节点照成功画、原因只在记录上（failedSampleFinalOf），也要按它判「结果不明」。
+        // 出高清、改一块没成时节点照成功画、原因只在记录上，也要按它判「结果不明」。
         resultUnknown: repeatMayCharge || Boolean(failure && classifyGenerationError(failure).primary === 'release-regenerate'),
         ...(productionRunId ? { production: { runId: productionRunId } } : {}),
       })
     }
     // 高清原单是否可附着由 submit 按样片号决定。先按节点问 openRuns 会给同一笔在途单误弹重发卡。
-    const checkNodeResend = !opts.sampleFinal && (resend || (!opts.rerun && generationNodeLedger(node)))
+    const checkNodeResend = !opts.sampleFinal && (resend || (!opts.rerun && generationNodeLedger(spending)))
     const first: CanvasResendDecision = checkNodeResend ? await decideResend(Boolean(resend)) : { action: 'send' }
     if (first.action === 'refuse') {
       const message = first.reason ? `${first.code}: ${first.reason}` : first.code
@@ -570,33 +591,13 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
     if (opts.prepareDependencies?.()) return 'nothing-to-run'
     let resendDecisionId: string | undefined
     const askToResend = async (decision: Extract<CanvasResendDecision, { action: 'ask' }>): Promise<GenerationRunOutcome | null> => {
-      if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
-      synchronizeCanvasOpenRuns(projectId, decision.open)
-      const current = useGenerationCanvasStore.getState().nodes.find(value => value.id === nodeId) ?? node
-      const final = opts.sampleFinal
-      let secondSampleFinal: Parameters<typeof confirmGenerationResend>[0]['secondSampleFinal']
-      if (final && current && !decision.resultUnknown && !decision.open.length && finalsMadeFrom(current, final.draftTaskId).length) {
-        const sample = sampleByTaskId(current, final.draftTaskId)
-        const price = sample && await sampleFinalCredits(sample, final.resolution, i18n.language)
-        if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
-        secondSampleFinal = { resolution: final.resolution, ...(price ? { credits: price.text, unit: price.unit } : {}) }
-      }
-      const confirmed = await confirmGenerationResend({ resultUnknown: decision.resultUnknown, unretrieved: decision.unretrieved, kind: current ? spendCostKind(current.kind) : 'image', secondSampleFinal })
-      if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
-      if (!confirmed) return 'declined'
-      try {
-        // 只放行主进程这一次列出的那几笔；卡开着时新冒出来的不在号里，主进程照旧拒。
-        for (const entry of decision.release) await releaseUnknownSubmission(projectId, entry.runId, entry.jobId, productionRunApi, decision.decisionId)
-        project.assertCurrent()
-      } catch {
-        reportCanvasFeedback(i18n.t('generationCommon.observability.releaseConfirm.failed'), 'error', { identity: `node:${nodeId}`, reason: 'release-failed', projectId, nodeIds: [nodeId] })
-        return 'unavailable'
-      }
-      resendDecisionId = decision.decisionId
+      const resolved = await resolveSingleNodeResendPrompt({ project, nodeId, fallbackNode: node, decision, sampleFinal: opts.sampleFinal })
+      if ('outcome' in resolved) return resolved.outcome
+      resendDecisionId = resolved.decisionId
       return null
     }
     const resending = first.action === 'ask'
-    const showSpend = !resending && generationSpendsCredits([node]) && spendConfirmationRequirement({ initiator: opts.initiator, runCount: 1 })
+    const showSpend = !resending && generationSpendsCredits([spending]) && spendConfirmationRequirement({ initiator: opts.initiator, runCount: 1 })
     if (resending || showSpend) await clearAttempt()
     if (resending) {
       const outcome = await askToResend(first)
@@ -604,11 +605,11 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
     }
     const variant = opts.rerun && i18n.t('generationCommon.spend.generateVariant')
     const kind = node ? spendCostKind(node.kind) : 'image'
-    const eta = showSpend && await withGenerationEtaStats(generationCostContextForNode(node, projectId))
+    const eta = showSpend && await withGenerationEtaStats(generationCostContextForNode(spending, projectId))
     const price = !showSpend ? [] : opts.deferredMaterialization
       ? [opts.deferredMaterialization.price]
-      : [node ? priceCandidateOf(node, graph, opts.sampleFinal ? { sampleFinal: opts.sampleFinal } : {}) : { rowId: nodeId, request: null }]
-    const ok = resending || await confirmGenerationSpend([node], {
+      : [node ? priceCandidateOf(node, graph, { sampleFinal: opts.sampleFinal, regionEdit: edit }) : { rowId: nodeId, request: null }]
+    const ok = resending || await confirmGenerationSpend([spending], {
       project,
       initiator: opts.initiator,
       price,
@@ -645,14 +646,16 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
           onAttemptOwned: () => {
             optimisticRunId = undefined
             ready()
+            opts.onStarted?.()
           },
           assertAuthorCurrent: opts.assertAuthorCurrent,
           assertApprovedInputs,
-          ...(opts.sampleFinal || generationNodeLedger(runNode) ? { ledger: 'run' as const } : {}),
+          ...(opts.sampleFinal || generationNodeLedger(edit ? spending : runNode) ? { ledger: 'run' as const } : {}),
           initiator: opts.initiator,
           resendDecisionId,
           target: project.binding,
           ...(opts.sampleFinal ? { sampleFinal: opts.sampleFinal } : {}),
+          ...(edit ? { regionEdit: edit } : {}),
         })
         break
       } catch (error) {
@@ -684,60 +687,4 @@ export async function regenerateNodeInPlace(
   opts: { title?: string; confirmLabel?: string } & GenerationConfirmationGuards,
 ): Promise<GenerationRunOutcome> {
   return confirmAndRunNode(nodeId, opts)
-}
-
-export function canRunGenerationNode(
-  node: GenerationCanvasNode | Pick<GenerationCanvasNode, 'kind'> | null | undefined,
-  context: GenerationRunContext = {},
-): boolean {
-  if (!node) return false
-  // 这一镜归制作流程生成（报价卡等确认 / 排队 / 生成中）：画布再发一次就是重复生成、重复扣费。
-  if ('id' in node && node.id && isNodeGenerationOwnedByProduction(node, useProductionCanvasLandingStore.getState().runs)) return false
-  return generationNodeInputsReady(node, context)
-}
-
-/**
- * 这个节点**自己的输入**够不够发一次（不问这一镜归谁生成）：3D-BOX 预演就绪、档案模式要的参考都在、跨槽依赖成立。
- * `canRunGenerationNode` = 归画布 + 这一条；交接过来的镜（`claimAdmittedByHost`）与付费卡出卡前的本地预检只问这一条——
- * 判据只有这一份，生成钮置灰、提交咽喉、卡上「去改镜 N」说的是同一件事。
- */
-export function generationNodeInputsReady(
-  node: GenerationCanvasNode | Pick<GenerationCanvasNode, 'kind'> | null | undefined,
-  context: GenerationRunContext = {},
-): boolean {
-  if (!node) return false
-  // 这一镜的 3D-BOX 参考预演还没好（渲染中 / 失败）或已过期（挂上之后又被改过）：花钱就是按错的参考出片。判据只住 directorPreviewState。
-  if ('id' in node && node.id && directorPreviewSpendBlock(node.id, context.nodes ?? useGenerationCanvasStore.getState().nodes)) return false
-  const executionKind = getGenerationNodeExecutionKind(node.kind)
-  if (executionKind === 'text') return true
-  if (executionKind !== 'image' && executionKind !== 'audio' && executionKind !== 'video' && executionKind !== 'model3d') return false
-  if (!('id' in node) || !node.id) return executionKind === 'image' || executionKind === 'audio'
-
-  const meta = node.meta || {}
-  const archetype = resolveTaskArchetype(meta)
-  // 没有档案时由运行时按实际工作流校验，不能给纯文生工作流猜出一个必填首帧。
-  if (!archetype) return true
-  const references = resolveGenerationReferences(node, context)
-  // 同一份现算结果允许继续添加，但必填槽未齐时不能提交（含多图下限和跨媒体必填）。
-  if (references.archetypeMode?.status === 'needsInput') return false
-  const mode = sendArchetypeMode(archetype, node, references)
-  if (!mode.slots.length) return true
-  if (executionKind === 'image' && mode.transportTaskKind !== 'image_edit') return true
-  if (executionKind === 'audio' && !mode.slots.some(slot => slot.kind === 'audio_ref')) return true
-  // 连线和上传都算，已占位的待生成边仍需备齐。跨槽依赖与生成按钮的提示共用判据。
-  return hasAnyArchetypeReference(meta, mode, references) && !nodeUnmetReferenceDependency(meta, mode, references)
-}
-
-/**
- * 该节点当前有没有「有值却缺伴随」的参考槽（档案 slot.requiresAnyOf）。
- * `canRunGenerationNode` 用它决定能不能点，composer 用它决定置灰时说哪句人话 —— **同一个判定**。
- */
-export function unmetReferenceDependencyForNode(
-  node: GenerationCanvasNode,
-  context: GenerationRunContext = {},
-): UnmetReferenceDependency | null {
-  const meta = node.meta || {}
-  const archetype = resolveTaskArchetype(meta)
-  const references = resolveGenerationReferences(node, context)
-  return nodeUnmetReferenceDependency(meta, archetype ? sendArchetypeMode(archetype, node, references) : null, references)
 }

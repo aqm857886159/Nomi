@@ -97,11 +97,13 @@ describe("findAppOwnedLocation：posix", () => {
 });
 
 describe("findAppOwnedLocation：符号链接与还不存在的子目录（真文件系统）", () => {
+  // Windows directory junctions provide real path redirection without administrator privileges.
+  const linkType = process.platform === "win32" ? "junction" : "dir";
   it("经符号链接指进应用数据目录的位置也拦，还没建出来的下一层也拦", () => {
     const base = makeBase();
     const appData = path.join(base, "real-app-data");
     fs.mkdirSync(appData);
-    fs.symlinkSync(appData, path.join(base, "link-to-app-data"), "dir");
+    fs.symlinkSync(appData, path.join(base, "link-to-app-data"), linkType);
     const roots: AppOwnedRoot[] = [{ kind: "app-data", root: appData }];
 
     expect(findAppOwnedLocation(path.join(base, "link-to-app-data", "projects"), roots)?.kind).toBe("app-data");
@@ -113,7 +115,7 @@ describe("findAppOwnedLocation：符号链接与还不存在的子目录（真�
     const base = makeBase();
     const realTemp = path.join(base, "private-tmp");
     fs.mkdirSync(realTemp);
-    fs.symlinkSync(realTemp, path.join(base, "tmp-link"), "dir");
+    fs.symlinkSync(realTemp, path.join(base, "tmp-link"), linkType);
     const roots: AppOwnedRoot[] = [{ kind: "temp", root: path.join(base, "tmp-link") }];
 
     expect(findAppOwnedLocation(path.join(realTemp, "nomi"), roots)?.kind).toBe("temp");

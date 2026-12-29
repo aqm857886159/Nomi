@@ -6,6 +6,8 @@
 // 调用都在函数体内（运行期），CommonJS 循环引用安全（runtime ↔ textTaskRunner 仅函数体互引，
 // 无加载期互调）。
 import crypto from "node:crypto";
+import { readCatalog, type CatalogView } from "./catalog/catalogStore";
+import { checkDispatchConnection } from "./catalog/executableModel";
 import { callModelOnce } from "./ai/modelCallBridge";
 import { modelCallTransport } from "./ai/modelCallFetch";
 import { readModelImage, ModelImageUnreadableError } from "./ai/modelImageInput";
@@ -64,6 +66,7 @@ async function imageContent(urls: readonly string[], signal: AbortSignal | undef
 // 共用这一份——resolve 之后只差「传不传 onDelta / abortSignal」。付费闸就在这里：没有准入调不动它，过一次闸最多成一次。
 export async function executeTextTask(input: {
   admission: TaskAdmission;
+  catalog?: CatalogView;
   vendor: Vendor;
   model: Model;
   apiKey: string;
@@ -96,6 +99,7 @@ export async function executeTextTask(input: {
   });
 
   if (input.vendor.key === ANTIGRAVITY_VENDOR_KEY) {
+    if (input.catalog) await checkDispatchConnection(input.catalog, input.vendor.key);
     const result = await runAntigravityTask({ prompt: input.request.prompt, model: input.model.modelKey,
       imageUrls, signal, onDelta: input.onDelta });
     return { ...succeeded(result.text, "stop"), raw: { choices: [{ message: { role: "assistant", content: result.text } }], usage: result.usage } };
@@ -110,6 +114,7 @@ export async function executeTextTask(input: {
     vendorKey: input.vendor.key, error, ...(errorMessage === undefined ? {} : { errorMessage }),
     attempt: transport.lastAttempt(), redact: transport.redact });
   const sendOnce = async (): Promise<TaskResult> => {
+    if (input.catalog) await checkDispatchConnection(input.catalog, input.vendor.key);
     const { message } = await callModelOnce({
       model: config,
       fetch: transport.fetch,
@@ -157,7 +162,8 @@ export async function runTextTaskStream(
   const { kind } = request;
   const wantedKind = billingKindForTaskKind(kind);
   if (wantedKind !== "text") throw new Error(`runTextTaskStream 只处理文本任务，收到 kind=${kind}`);
-  const selected = findExecutableModelForTask(vendorKey, firstString(request.extras?.modelKey, request.extras?.modelAlias), wantedKind);
+  const catalog = await readCatalog("shared", "start");
+  const selected = findExecutableModelForTask(vendorKey, firstString(request.extras?.modelKey, request.extras?.modelAlias), wantedKind, catalog);
   const { claimAppTask } = await import("./productionRun/appOrder");
   const { abortSignal } = opts;
   if (abortSignal?.aborted) throw abortError();
@@ -168,7 +174,7 @@ export async function runTextTaskStream(
     return await task.submit(async (order, admission) => {
       assertApprovedPayload(order, admission);
       try {
-        return await executeTextTask({ admission, vendor: selected.vendor, model: selected.model, apiKey: selected.apiKey, kind,
+        return await executeTextTask({ admission, catalog, vendor: selected.vendor, model: selected.model, apiKey: selected.apiKey, kind,
           request: order.request as TaskRequest, taskId: `task-${crypto.randomUUID()}`, ...opts });
       } catch (error) {
         failure = error;

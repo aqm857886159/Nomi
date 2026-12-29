@@ -227,12 +227,13 @@ await scene('back-and-forth', async ({ site, open }) => {
   await expect(page.win.locator('[data-shell-export]'), '没停的导出照常能点').toBeEnabled()
   ok('去看成片：没停的「导出」照常能点')
   if (process.platform === 'darwin') {
-    await page.win.locator('[data-shell-export-more]').click()
-    const jianying = page.win.getByRole('menuitem').filter({ hasText: uiText(locale, 'timelinePreview.jianying.continue') })
-    await expect(jianying).toContainText(SENTENCE)
+    await page.win.locator('[data-shell-export]').click()
+    const card = page.win.locator('[data-export-card]')
+    const jianying = card.locator('[data-export-jianying]')
     await expect(jianying).toBeDisabled()
-    await expect(page.win.getByRole('menuitem').first(), '导出 MP4 那一行没停').toBeEnabled()
-    ok('导出菜单里剪映那一行同一句话，导出 MP4 照常')
+    await expect(card).toContainText(SENTENCE)
+    await expect(card.locator('[data-export-start]'), '导出 MP4 那一颗没停').toBeEnabled()
+    ok('导出卡里剪映那一颗灰着、下面是同一句话，导出 MP4 照常')
     await shot(page, '3-export-menu')
     await page.win.keyboard.press('Escape')
   }
@@ -364,11 +365,11 @@ await scene('tidy-too-long', async ({ site, vendor, open }) => {
   await sendCanvas(win, first)
   await expect(flow).toContainText('OK.', { timeout: NEXT_ROUND })
   // 等「整理」真的停住再往下走：用量圈点开，那颗按钮灰着。
-  const ring = panel.locator('[data-v4-block="context"] > summary').first()
+  const ring = panel.locator('[data-v4-control="context"]').first()
   await ring.click()
   await expect(win.locator('[data-v4-block="tidy-form"]')).toContainText(SENTENCE, { timeout: NEXT_ROUND })
   await shot({ win }, '6-tidy-paused')
-  await ring.click()
+  await win.keyboard.press('Escape')
 
   vendor.tooLong = first
   await sendCanvas(win, next)

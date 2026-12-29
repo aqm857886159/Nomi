@@ -107,8 +107,9 @@ describe("连接级折叠（Q2 的顺序）", () => {
     expect(presentConnectionStatus({ models: [row(unusable("model_paused")), row(usable)] })).toEqual(presentStatusCount("ready", 1));
   });
 
-  it("一个模型都还没选的连接 → 0 个待设置，不说「0 个已关闭」", () => {
-    expect(presentConnectionStatus({ models: [] })).toEqual(presentStatusCount("needsSetup", 0));
+  it("空连接没有待设置项，缺凭据仍优先", () => {
+    expect(presentConnectionStatus({ models: [] })).toMatchObject({ state: "empty", tone: "neutral", count: 0 });
+    expect(presentConnectionStatus({ keyMissing: true, models: [] }).state).toBe("notConnected");
   });
 
   it("带数的键和不带数的键各自成一组，词条键只从这里出", () => {

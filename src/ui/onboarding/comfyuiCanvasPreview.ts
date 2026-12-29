@@ -1,18 +1,4 @@
 // 「画布节点预览 · 实时」的视图模型：**这条工作流在生成画布上会长成什么样**（纯函数，可单测）。
-// plan: docs/plan/2026-08-12-model-settings-home-and-comfyui-workflow-page.md
-//
-// 为什么要这块：用户配完绑定，直到回画布点开节点才知道自己配出了什么。中间隔着「保存 → 关设置 →
-// 建节点 → 选模型」四步，配错要走完全程才发现（D1：effect-first，先给效果再谈配置）。
-// 把画布控件当场画在旁边，改一下就看见一下，配错在原地就看得出来。
-//
-// 口径必须跟画布一致，否则这块预览就是在骗人：
-//  - 首帧/尾帧槽 ⟵ src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts
-//    的 buildComfyWorkflowImageUrlSlots（同样只看 binding 的 firstFrame*/lastFrame* 一对是否齐）。
-//  - 可调字段 ⟵ 导入时 binding.params 逐条烤成 model.meta.parameters（electron/catalog/
-//    comfyuiWorkflowImport.ts buildImportedWorkflow），画布节点底栏按 parameters 渲染控件。
-//  - 提示词 ⟵ 绑了提示词节点才有输入框；没绑就是「这条工作流不吃提示词」，画布上也确实没有。
-// 改画布那边的口径，这里要同步（两处都指向对方，别只改一处）。
-import { declaredOptionValue } from '../../../electron/shared/videoCapabilities/paramValue'
 import { workflowMediaBindings, type WorkflowBinding, type WorkflowParamType } from './comfyuiWorkflowBinding'
 
 /** 画布上一个可填控件的类型。media 槽 = 拖图/拖视频/拖音频的方框，不是输入框。 */
@@ -107,37 +93,3 @@ export function buildCanvasPreview(
   return { fields, isEmpty: fields.length === 0 }
 }
 
-/** 预览里填的值 → 试跑请求的 extras（paramKey 直接当 key，与 {{request.params.X}} 的解析口径一致）。 */
-export function previewValuesToExtras(
-  fields: readonly PreviewField[],
-  values: Readonly<Record<string, string>>,
-): Record<string, string | number | boolean> {
-  const extras: Record<string, string | number | boolean> = {}
-  for (const field of fields) {
-    if (field.kind === 'prompt' || field.kind === 'image' || field.kind === 'video') continue
-    const raw = values[field.key]
-    const value = typeof raw === 'string' ? raw : undefined
-    if (value === undefined || value === '') {
-      if (typeof field.defaultValue !== 'undefined') extras[field.key] = field.defaultValue
-      continue
-    }
-    if (field.kind === 'number') {
-      const parsed = Number(value)
-      // 数字框里打了非数字：退回默认值而不是把 NaN 发出去（NaN 进 JSON 会变 null，ComfyUI 直接 400）。
-      extras[field.key] = Number.isFinite(parsed) ? parsed : (field.defaultValue ?? 0)
-      continue
-    }
-    if (field.kind === 'boolean') {
-      extras[field.key] = value === 'true'
-      continue
-    }
-    if (field.options?.length) {
-      // 下拉按选中项的声明类型回类型，与画布同一个 owner：选 8 发数字 8，不发 "8"
-      // ——ComfyUI 的 combo 校验类型敏感，"8" 会被判 value_not_in_list。
-      extras[field.key] = declaredOptionValue(field.options, value)
-      continue
-    }
-    extras[field.key] = value
-  }
-  return extras
-}

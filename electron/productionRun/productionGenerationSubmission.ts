@@ -1,7 +1,7 @@
 import { readyJobMedia, localizedCanvasResult, isSettledTranscript, artifactFromMaterializationReceipt, type GenerationMaterializationReceipt, catchUpJobToArtifact, GenerationMaterializationUnsupportedError, GenerationMaterializationError, GenerationOutputRetrievalFailedError, deterministicRetrievalFailure, polledJobChange, classifyProviderStatus, isPendingProviderStatus, isSuccessfulProviderStatus, isFailedProviderStatus, type GenerationSubmissionMaterializeResult } from "./productionGenerationMaterialization";
 import { addressedGenerationAttempt, readGenerationExecution, requiredGenerationContract } from "./productionGenerationHistory";
-export { addressedGenerationAttempt } from "./productionGenerationHistory";
 import path from "node:path";
+import { persistLocalProviderWaiter, submitWhenAvailable, type ProviderQueuePermit } from "./providerSubmissionQueue";
 
 import {
   createGenerationRuntimeAdapter,
@@ -11,12 +11,8 @@ import {
   type GenerationProviderOutput,
 } from "../capabilityCore/generationRuntimeAdapter";
 import type { ExecutionContractV1 } from "../capabilityCore/executionContract";
-import {
-  productionGenerationJobId,
-  productionGenerationProviderIdempotencyKey,
-} from "./productionGenerationAuthorization";
+import { productionGenerationJobId } from "./productionGenerationAuthorization";
 import { authorizationGateForJob } from "../shared/productionSpendAuthority";
-import { DispatchConsentLapsedError, dispatchConsentOpen } from "../shared/productionDispatchConsent";
 import { prepareProviderOrLandRefusal, type JobRefusalPatch } from "./productionProviderPreparation";
 import { LOCAL_REPLAY_FAILURE, type PaidSubmissionReceipt } from "./paidSubmissionReceipt";
 import { createProductionRunRuntimeEnvelope, type ProductionRunRuntimeEnvelope } from "./productionRunRuntimeEnvelope";
@@ -27,21 +23,20 @@ import type { ProductionRunRepository } from "./productionRunRepository";
 import { observeSubmissionHandoffs } from "../outboundDispatchEvidence";
 import {
   SubmissionNotDispatchedError,
-  SubmissionReceiptUnknownError,
   SubmissionReconciliationRequiredError,
   createSubmissionOutbox,
   markSubmissionUnconfirmed,
   recoverFencedSubmission,
   submissionFailureOutcome,
 } from "./submissionOutbox";
-import { ensureBinding, envelopeRefFor, sealedBindingFor } from "./productionGenerationBinding";
+import { assertAuthorizedSubmissionCoverage, ensureBinding, envelopeRefFor, sealedBindingFor } from "./productionGenerationBinding";
 import { OUTPUT_RETRIEVAL_FAILED, type ProductionArtifact, type ProductionJob, type ProductionRun, type RunCommand } from "./productionRunTypes";
 import { matchNomiErrorCode, tagNomiError } from "../shared/nomiErrorCodes";
 import { markInterruptedSingleShotUnknown, restoreEnvelopeAcceptance, singleShotRunningCommand } from "./singleShotRunLifecycle";
 import { assertShotAdmission, type LandedShotAdmission } from "./shotLandingAdmission";
 import { createProductionShotDispatchGuard } from "./productionShotDispatchGuard";
 
-export { SubmissionReceiptUnknownError, SubmissionReconciliationRequiredError };
+export { SubmissionReconciliationRequiredError };
 
 export type GenerationSubmissionStartInput = {
   projectId: string;
@@ -61,6 +56,7 @@ export type GenerationSubmissionStartInput = {
  */
 export type GenerationSubmissionDispatchInput = GenerationSubmissionStartInput & {
   admission: LandedShotAdmission;
+  onQueued?: () => void;
 };
 
 export type GenerationSubmissionResult = {
@@ -185,61 +181,9 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
     leadingCommands: Array<Omit<RunCommand, "expectedRevision">>;
   } {
     const current = run;
-    const plan = current.generationPlan;
-    const existingJob = current.jobs.find((job) => job.jobId === jobId);
-    // 批这个 job 的**那一道门**（每点一次一份授权，信封住在门上）。不是计划上某一份：那一份已删——它让排在前面、
-    // 已经批过的镜在下一次批准时失去授权，也让「只批这一镜」只能靠把别的镜移出这一批来实现（2026-09-30）。
-    const gate = existingJob ? authorizationGateForJob(current, existingJob) : undefined;
-    const authorizationEnvelope = gate?.authorizationEnvelope;
-    const authorizationDigest = gate?.authorizationDigest;
-    const gateId = gate?.gateId;
-    if (!plan || !existingJob || !gate || !authorizationEnvelope || !authorizationDigest || !gateId) {
-      throw new Error("This generation Run has no sealed paid authorization; it is read-only until re-planned");
-    }
-    if (
-      // 派发时核的是「还是不是那个项目、那一个 Run、批它的那一道门」。**不核活的项目文档版本、也不核活的计划版本**：
-      // 批准那一刻它们是前提（收据只对当时的版本有效，见 productionRunApprovalReceipt.assertCurrentProjectRevision），
-      // 批准之后项目照常会变——Nomi 自己把占位和参考卡结果落到画布上、用户在卡上改下一镜，都会让它们前进。以前这里要求
-      // 派发时它们仍等于封信封时的值，于是定妆照检查点放行、急停后继续、重开项目这些「批准之后过一会儿才派」的路一律报
-      // 「Generation authorization no longer matches」，视频镜永远排队（2026-09-29 用户实见）。发出去的请求本身已由
-      // 合同哈希、线上报文哈希、幂等键逐字钉死（下面那组比对），文档和计划怎么变都改不了它。
-      authorizationEnvelope.immutableProjectUuid !== deps.immutableProjectUuid
-      || authorizationEnvelope.projectGeneration !== deps.projectGeneration
-      || authorizationEnvelope.projectId !== current.projectId
-      || authorizationEnvelope.runId !== current.runId
-      || authorizationEnvelope.gateId !== gateId
-    ) {
-      throw new Error("Generation authorization no longer matches the current project or Run");
-    }
-    const authorized = authorizationEnvelope.jobs.find((job) => job.jobId === jobId);
-    const approvalId = `approval:${gateId}`;
-    const approval = deps.repository.readApprovals(current.projectId, current.runId)
-      .find((candidate) => candidate.approvalId === approvalId);
-    if (
-      !authorized
-      || authorized.attempt !== attempt
-      || authorized.contractHash !== contract.contractHash
-      || authorized.providerId !== contract.providerId
-      || authorized.modelId !== contract.modelId
-      || authorized.providerIdempotencyKey !== productionGenerationProviderIdempotencyKey(current.runId, contract.contractHash, attempt, shotId)
-      || existingJob.authorizationDigest !== authorizationDigest
-      || existingJob.providerIdempotencyKey !== authorized.providerIdempotencyKey
-      || gate.status !== "approved"
-      || gate.planHash !== authorizationDigest
-      || !gate.receiptId
-      || !approval
-      || approval.authorizationDigest !== authorizationDigest
-      || approval.planHash !== authorizationDigest
-      || approval.receiptId !== gate.receiptId
-      || !approval.jobIds.includes(jobId)
-    ) {
-      throw new Error("Generation submission is not covered by the approved Run authorization");
-    }
-    // 「现在派出去还算不算用户同意过」只有一个判据（付费卡① 第 13 条，`productionDispatchConsent`）：离他最近一次点头
-    // ——批准这一镜，或之后放行形象、停下后点「继续」——不超过同意窗口。以前这里拿信封封好那一刻起的 10 分钟判，
-    // 于是放行形象、急停后继续、第二天重开这些「批准之后过一会儿才派」的路永远派不出去，镜头一直「排队中」。
-    // 过了窗口 = 没有人替他续：这一镜不派，调度器接住这个错，批次如实停下等他再点一次（不是失败）。
-    if (!dispatchConsentOpen(gate, now())) throw new DispatchConsentLapsedError(gateId, jobId);
+    const { existingJob, approvalId, authorizationDigest, authorized } = assertAuthorizedSubmissionCoverage({
+      deps, run: current, contract, jobId, attempt, shotId, now,
+    });
 
     // Last check before any submission side effect; the only durable write allowed here is a definite pre-send refusal
     // landing the job on needs_attention (see productionProviderPreparation).
@@ -250,8 +194,12 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
     // 先封信封、绑定随提交前那一批一起落盘（发动机收敛第一刀第 3 步的性能尾巴，少一次 Run 落盘）。崩在两者之间：
     // 信封里已经封着那一份绑定（含当时的锁纪元），重来时沿用它，信封 seal 幂等、交出去的还是同一份请求。
     const sealedEnvelope = envelope(current.runId, jobId);
+    const storedEnvelope = sealedEnvelope.read();
+    if (existingJob.providerBusyCount !== undefined && (storedEnvelope ? storedEnvelope.state !== "sealed" : existingJob.providerBusyCount > 0)) {
+      throw new SubmissionReconciliationRequiredError();
+    }
     const binding = existingJob.executionBinding
-      ?? sealedBindingFor(sealedEnvelope.read(), contract)
+      ?? sealedBindingFor(storedEnvelope, contract)
       ?? ensureBinding(deps, current, contract, jobId, attempt, fencingEpoch, shotId);
     const leadingCommands: Array<Omit<RunCommand, "expectedRevision">> = existingJob.executionBinding ? [] : [{
       commandId: `generation.runtime:${current.runId}:job-bind:${jobId}`,
@@ -322,12 +270,37 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
    */
   async function startGenerationSubmission(input: GenerationSubmissionDispatchInput): Promise<GenerationSubmissionResult> {
     const shotId = input.shotId;
-    let run = requiredRun(deps.repository, input.projectId, input.operationId);
+    const run = requiredRun(deps.repository, input.projectId, input.operationId);
     assertShotAdmission(run, shotId, input.admission);
     const contract = requiredGenerationContract(run, shotId);
     const attempt = input.attempt ?? addressedGenerationAttempt(run, shotId);
     if (!Number.isInteger(attempt) || attempt < 1) throw new Error("Generation attempt is invalid");
-    let jobId = productionGenerationJobId(run.runId, contract.contractHash, attempt, shotId);
+    const jobId = productionGenerationJobId(run.runId, contract.contractHash, attempt, shotId);
+    const beforeWait = () => persistLocalProviderWaiter({
+      repository: deps.repository,
+      projectId: input.projectId,
+      operationId: input.operationId,
+      jobId,
+      shotId,
+      onQueued: input.onQueued,
+      patchWaiter: (latest, id) => { command(latest, "job.patch", { jobId: id, patch: { providerBusyCount: 0 } }, `provider-wait:${id}`); },
+    });
+    return submitWhenAvailable(
+      contract.providerId,
+      permit => dispatchOnce({ ...input, attempt }, contract, permit),
+      input.onQueued,
+      beforeWait,
+    );
+  }
+
+  async function dispatchOnce(
+    input: GenerationSubmissionDispatchInput & { attempt: number },
+    contract: ExecutionContractV1,
+    queuePermit: ProviderQueuePermit,
+  ): Promise<GenerationSubmissionResult> {
+    const { shotId, attempt } = input;
+    let run = requiredRun(deps.repository, input.projectId, input.operationId);
+    const jobId = productionGenerationJobId(run.runId, contract.contractHash, attempt, shotId);
     const existingJob = run.jobs.find((job) => job.jobId === jobId);
     // 没有任何一份授权（门）盖着的旧 job 只能看、不能再发：它的那一轮授权已经不在了。
     if (existingJob && !authorizationGateForJob(run, existingJob)) {
@@ -348,14 +321,14 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
       assertShotAdmission(run, shotId, input.admission);
       const lockedContract = requiredGenerationContract(run, shotId);
       if (lockedContract.contractHash !== contract.contractHash) throw new Error("Generation contract changed while waiting for the Run lock");
-      const lockedAttempt = input.attempt ?? addressedGenerationAttempt(run, shotId);
-      jobId = productionGenerationJobId(run.runId, lockedContract.contractHash, lockedAttempt, shotId);
+      const lockedAttempt = input.attempt;
       const prepared = prepareAuthorizedSubmission(run, lockedContract, jobId, lockedAttempt, lease.fencingEpoch, shotId);
       run = prepared.run;
       const log = intentLog(run.runId);
       let rawReceipt: unknown;
       const outbox = createSubmissionOutbox({
         repository: deps.repository,
+        queuePermit,
         intentLog: log,
         lock: runLock,
         lockLease: lease,
@@ -363,6 +336,9 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
         beforeDispatch: async (dispatchInput) => {
           await deps.beforeDispatch?.({ run: dispatchInput.run, job: dispatchInput.job });
           assertShotCanDispatch({ run: dispatchInput.run, job: dispatchInput.job });
+        },
+        assertDispatchSnapshot: ({ run, job }) => {
+          createProductionShotDispatchGuard({ readRun: () => run })({ run, job });
         },
         dispatch: async (dispatchInput) => {
           const currentBinding = dispatchInput.job.executionBinding;

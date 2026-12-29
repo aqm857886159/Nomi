@@ -183,7 +183,6 @@ describe('Agent slash rows and chip selection', () => {
     function Harness() {
       menu = useAgentSlashMenu({
         ...items, onSelectSkill, onSelectPrompt, popover: null, setPopover: vi.fn(),
-        getDraft: () => 'draft', clearSlashDraft: vi.fn(), focusComposer: vi.fn(),
       })
       return null
     }

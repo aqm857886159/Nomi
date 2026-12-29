@@ -2,7 +2,7 @@ import { markStoryboardOverrides, overriddenShotFields } from '../model/storyboa
 import { createEdgeId, createGenerationNode, removeNodes, upsertNode } from '../model/graphOps'
 import { normalizeParameterEdges } from '../model/parameterReferenceSlots'
 import { occupiedSize, resolveAspectUpdates, resolveInsertionPosition } from './resolveInsertionPosition'
-import { readCanvasView, stageCanvasRect, visibleCanvasRect, visibleInsertionBounds, visibleInsertionPoint } from './canvasVisibleArea'
+import { readCanvasView, stageCanvasRect, visibleCanvasRect, visibleInsertionBounds, visibleInsertionPoints } from './canvasVisibleArea'
 import { createCanvasTidyActions } from './canvasTidyActions'
 import { applyBatchNodeMovesWithWholeGroups } from './canvasGroupMoveActions'
 import { getDefaultCategoryForNodeKind, type GenerationCanvasNode, type NodeGroup, type TiptapDocJson } from '../model/generationCanvasTypes'
@@ -143,15 +143,20 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       const siblings = getSiblings(categoryId)
       if (!(input.exactPosition && input.position)) {
         const view = getView()
-        const requested = input.position ?? visibleInsertionPoint(categoryId, nextNode, view) ?? { x: 120, y: 360 }
+        const landing = input.position ? null : visibleInsertionPoints(categoryId, nextNode, view)
+        const requested = input.position ?? landing?.base ?? { x: 120, y: 360 }
         if (!input.position) nextNode.position = requested
         const size = occupiedSize(nextNode)
         const area = visibleCanvasRect(categoryId, view)
-        const bounds = !input.position && input.select !== false
-          ? visibleInsertionBounds(categoryId, nextNode, size, area)
+        const autoSelected = !input.position && input.select !== false
+        const bounds = autoSelected
+          ? visibleInsertionBounds(categoryId, nextNode, size, area, view)
           : { area, areaSize: undefined }
-        const stageArea = !input.position && input.select !== false ? stageCanvasRect(categoryId, view) : null
-        nextNode.position = resolveInsertionPosition(input.kind, requested, siblings, 6, bounds.area, size, bounds.areaSize, stageArea, area)
+        const stageArea = autoSelected ? stageCanvasRect(categoryId, view) : null
+        nextNode.position = resolveInsertionPosition(
+          input.kind, requested, siblings, 6, bounds.area, size, bounds.areaSize, stageArea, area,
+          autoSelected ? landing?.preferred : undefined,
+        )
       }
       if (input.typeId) nextNode.typeId = input.typeId
       if (input.pluginState) nextNode.pluginState = input.pluginState
@@ -273,17 +278,13 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
   setNodeResultStackOpen: (nodeId, open, side) => {
     const existing = get().nodes.find((node) => node.id === nodeId)
     if (!existing || Boolean(existing.resultStackOpen) === open) return
-    pushUndoSnapshot(get())
     set((state) => {
       const node = state.nodes.find((candidate) => candidate.id === nodeId)
       if (!node) return
       node.resultStackOpen = open
       if (open && side) node.resultStackSide = side
       else delete node.resultStackSide
-      bumpPersistRevision(state)
-      Object.assign(state, getHistoryFlags())
     })
-    emitCanvasGesture([{ type: 'canvas.node.updated', payload: { nodeId, patch: { resultStackOpen: open, resultStackSide: open ? side : undefined } } }])
   },
   setNodeMainResult: (nodeId, identity, meta) => {
     const existing = get().nodes.find((node) => node.id === nodeId)

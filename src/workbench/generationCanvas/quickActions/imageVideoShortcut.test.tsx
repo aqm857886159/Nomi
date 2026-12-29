@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import i18n from '../../../i18n'
 import { ImageQuickActionsToolbarHost } from './ImageQuickActionsToolbarHost'
-vi.mock('./useQuickActionHost', () => ({ useQuickActionHost: () => ({ onQuickAction: vi.fn() }) }))
+vi.mock('./useQuickActionHost', () => ({ useQuickActionHost: () => ({ onQuickAction: vi.fn(), regionEdit: { onSelect: vi.fn() } }) }))
 
 const first = vi.hoisted(() => ({ props: null as null | { disabled: boolean; label: string; onClick: () => void } }))
 vi.mock('../nodes/NodeFloatingToolbar', async (original) => ({
@@ -23,7 +23,7 @@ it('first toolbar button prepares one selected video and first frame in a single
   state().restoreSnapshot({ nodes: [node], edges: [], groups: [] })
   const before = state().readDocumentSnapshot()
   renderToStaticMarkup(<ImageQuickActionsToolbarHost node={node} editGrid={null} imageOpBusy={false}
-    reportFeedback={vi.fn()} onGridSplit={vi.fn()} onCrop={vi.fn()} onTransform={vi.fn()}
+    reportFeedback={vi.fn()} onGridSplit={vi.fn()} onCrop={vi.fn()} onRegionEdit={vi.fn()} onTransform={vi.fn()}
     onPreview={vi.fn()} onOpenProvenance={vi.fn()} />)
   expect(first.props?.label).toBe(i18n.t('creationAi.selection.video'))
   expect(first.props?.disabled).toBe(false)
@@ -40,7 +40,7 @@ it.each(['queued', 'running', 'editing'] as const)('disables video creation whil
     status: status === 'editing' ? 'success' as const : status,
     result: { id: 'r', type: 'image' as const, url: 'nomi-local://still.png', createdAt: 1 } }
   renderToStaticMarkup(<ImageQuickActionsToolbarHost node={node} editGrid={null} imageOpBusy={status === 'editing'}
-    reportFeedback={vi.fn()} onGridSplit={vi.fn()} onCrop={vi.fn()} onTransform={vi.fn()}
+    reportFeedback={vi.fn()} onGridSplit={vi.fn()} onCrop={vi.fn()} onRegionEdit={vi.fn()} onTransform={vi.fn()}
     onPreview={vi.fn()} onOpenProvenance={vi.fn()} />)
   expect(first.props?.disabled).toBe(true)
 })

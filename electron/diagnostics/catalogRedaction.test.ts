@@ -80,3 +80,58 @@ describe("redactModelCatalog", () => {
     expect(JSON.stringify(future)).not.toContain('"p"');
   });
 });
+
+describe("redactModelCatalog structural script & prompt isolation (#6)", () => {
+  it("strips user customCall scripts, per-mode scripts, drafts, workflows and home paths while keeping structural facts", () => {
+    const macPath = ["", "Users", "alice", "Studio", "helper.js"].join("/");
+    const winPath = ["C:", "Users", "alice", "Studio", "helper.js"].join("\\");
+    const sample = {
+      version: 12,
+      vendors: [{ key: "apimart", baseUrl: "https://api.apimart.ai/v1?X-Amz-Signature=deadbeef&format=json" }],
+      models: [{
+        vendorKey: "apimart",
+        modelKey: "seedance-2-0",
+        kind: "video",
+        enabled: true,
+        customCall: {
+          script: `const p = "${macPath}"; return fetch("https://secret.internal/run");`,
+          modes: {
+            t2v: { script: `// mode script at ${winPath}\nreturn { ok: true };`, updatedAt: "2026-12-28T00:00:00.000Z" },
+          },
+          updatedAt: "2026-12-28T00:00:00.000Z",
+          extraLeak: "should-not-survive",
+        },
+        meta: {
+          promptRefineOnly: false,
+          customCallDraft: { script: "draft-secret-script-body" },
+          comfyWorkflowImport: { text: "secret-workflow-prompt-text" },
+          extraHeaders: { "X-Custom-Auth": "header-secret-42" },
+        },
+      }],
+      mappings: [
+        { modelKey: "seedance-2-0", create: { body: { prompt: "{{request.prompt}}" } } },
+        { modelKey: "local-comfy", create: { body: { prompt: { node1: { text: "planted-comfy-prompt" } } } } },
+      ],
+    };
+    const out = redactModelCatalog(sample) as {
+      vendors: Array<{ baseUrl: string }>;
+      models: Array<{ customCall: unknown; meta: Record<string, unknown> }>;
+      mappings: Array<{ create: { body: { prompt: unknown } } }>;
+    };
+    const text = JSON.stringify(out);
+    for (const forbidden of [
+      "alice", "secret.internal", "mode script", "should-not-survive",
+      "draft-secret-script-body", "secret-workflow-prompt-text", "header-secret-42",
+      "planted-comfy-prompt", "deadbeef",
+    ]) {
+      expect(text).not.toContain(forbidden);
+    }
+    expect(out.vendors[0].baseUrl).toBe("https://api.apimart.ai/v1?X-Amz-Signature=<redacted>&format=json");
+    expect(out.models[0].customCall).toEqual({ hasScript: true, modeIds: ["t2v"], updatedAt: "2026-12-28T00:00:00.000Z" });
+    expect(out.models[0].meta.promptRefineOnly).toBe(false);
+    expect(out.models[0].meta.customCallDraft).toBe("<redacted>");
+    expect(out.models[0].meta.extraHeaders).toEqual({ "X-Custom-Auth": "<redacted>" });
+    expect(out.mappings[0].create.body.prompt).toBe("{{request.prompt}}");
+    expect(out.mappings[1].create.body.prompt).toBe("<redacted>");
+  });
+});

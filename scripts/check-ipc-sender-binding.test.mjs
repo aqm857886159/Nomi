@@ -48,7 +48,7 @@ describe('IPC sender scanner', () => {
     const root = fixtureRoot()
     const target = path.join(root, 'electron', 'main.ts')
     const original = fs.readFileSync(target, 'utf8')
-    const safeCall = 'if (!assertTrustedFireAndForget(event, "nomi:app:reopen-library-window", assertTrustedSender)) return;'
+    const safeCall = 'if (!assertTrustedFireAndForget(event, "nomi:app:hard-reload-window", assertTrustedSender)) return;'
     expect(original).toContain(safeCall)
     // 夹具未改动时必须是绿的，下面的红才证明是注入触发的。
     expect(execFileSync(process.execPath, [script, '--root', root], { encoding: 'utf8' })).toMatch(/IPC sender binding/)

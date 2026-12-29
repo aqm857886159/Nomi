@@ -1,30 +1,29 @@
 // 自动另存（集中设置页「自动另存」开关，2026-08-01）：生成完成时把生成物静默复制一份到用户设定目录，
 // 省得每张手动下载（YAOYU168 多次提）。**只加副本，不动 Nomi 内部 nomi-local 存储**（零数据风险）。
 //
-// best-effort 铁律：关着 / 没设目录 / 取字节失败 / 写盘失败——一律返回 {ok:false} 不抛（绝不打断生成）。
+// best-effort 铁律：关着 / 没设目录 / 取字节失败 / 写盘失败——一律返回 {ok:false} 不抛（绝不打断生成）；
+// 没存上的原因带回去，由渲染层告诉用户。文件夹不在了就不存、也不替用户重建：建在老地方的新空文件夹，
+// 只会让「我改过名 / 硬盘没插」的人以为副本还在往他那个文件夹里去。
 // 同名不覆盖：自动另存多张同名镜头（都叫「镜头 1」）时加 -1/-2 后缀，不互相顶掉。
 import path from "node:path";
-import { existsSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
-import { fetchAssetBytes, sanitizeDownloadName } from "./downloadAsset";
+import { writeFile } from "node:fs/promises";
+import { fetchAssetBytes, isDirectory, sanitizeDownloadName } from "./downloadAsset";
 import { getAutoSavePrefs } from "./downloadPrefs";
 import { logCrash } from "../crashLog";
+import type { AutoSaveOutcome, AutoSaveSettings } from "../shared/contracts/autoSave";
 
-/** 目标已存在就加 -1/-2… 后缀，纯函数（存在性注入便于单测）。 */
-export function uniqueSavePath(
-  dir: string,
-  name: string,
-  exists: (p: string) => boolean = existsSync,
-): string {
-  const ext = path.extname(name);
-  const base = name.slice(0, name.length - ext.length);
-  let candidate = path.join(dir, name);
-  let i = 1;
-  while (exists(candidate)) {
-    candidate = path.join(dir, `${base}-${i}${ext}`);
-    i += 1;
+/** 写成一个新文件：名字有人用了就换 -1/-2…。占名和写是同一下（`wx`），一次交回几张同名的也不会写进同一个文件。 */
+async function writeNewFile(dir: string, name: string, bytes: Buffer): Promise<string> {
+  const { name: base, ext } = path.parse(name);
+  for (let i = 0; ; i += 1) {
+    const target = path.join(dir, i ? `${base}-${i}${ext}` : name);
+    try {
+      await writeFile(target, bytes, { flag: "wx" });
+      return target;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
   }
-  return candidate;
 }
 
 /** 补扩展名：suggestedName 无扩展名时从 url 补（与 downloadAssetToDisk 同口径）。 */
@@ -43,22 +42,22 @@ export function autoSaveFileName(suggestedName: string, rawUrl: string): string 
   return name;
 }
 
-export async function autoSaveAssetToDisk(
-  url: string,
-  suggestedName: string,
-): Promise<{ ok: boolean; path?: string }> {
-  const { enabled, dir } = getAutoSavePrefs();
-  if (!enabled || !dir) return { ok: false };
-  const rawUrl = String(url || "").trim();
-  if (!rawUrl) return { ok: false };
+/** 设置页和每次另存读的是同一份：开没开、存到哪、那个文件夹这一刻还在不在。 */
+export function readAutoSaveSettings(): AutoSaveSettings {
+  const prefs = getAutoSavePrefs();
+  return { ...prefs, folderMissing: prefs.enabled && Boolean(prefs.dir) && !isDirectory(prefs.dir) };
+}
+
+export async function autoSaveAssetToDisk(url: string, suggestedName: string): Promise<AutoSaveOutcome> {
   try {
+    const { enabled, dir, folderMissing } = readAutoSaveSettings();
+    if (!enabled || !dir) return { ok: false, reason: "off" };
+    if (folderMissing) return { ok: false, reason: "folder-missing" };
+    const rawUrl = String(url || "").trim();
     const bytes = await fetchAssetBytes(rawUrl);
-    await mkdir(dir, { recursive: true });
-    const target = uniqueSavePath(dir, autoSaveFileName(suggestedName, rawUrl));
-    await writeFile(target, bytes);
-    return { ok: true, path: target };
+    return { ok: true, path: await writeNewFile(dir, autoSaveFileName(suggestedName, rawUrl), bytes) };
   } catch (error) {
     logCrash("assets:auto-save", error);
-    return { ok: false };
+    return { ok: false, reason: "failed" };
   }
 }

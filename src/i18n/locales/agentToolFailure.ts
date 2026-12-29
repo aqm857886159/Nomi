@@ -22,6 +22,7 @@ export const zhAgentToolFailure = {
   generation_operation_not_found: '当前项目中没有找到这个生成任务。请刷新任务信息，先核对原任务，勿重复提交。',
   production_run_not_found: '当前项目中没有找到这个任务。请刷新任务信息，勿重复提交。',
   generation_execution_failed: '生成操作未能完成，原任务可能已经提交。请先查询并核对结果，勿再次提交。',
+  generation_cancelled: '已停下',
   generation_not_started: '这一步没成，Nomi 没有开始生成。',
   generation_provider_unavailable: '当前生成服务无法执行这一步。请检查服务设置，并先核对已有任务。',
   // ── 传输：端口身份那一族 ──
@@ -37,7 +38,7 @@ export const zhAgentToolFailure = {
   capability_input_invalid: '它给的参数不对，这一步没有执行。',
   capability_target_stale: '它针对的那个对象已经变了，这一步没有执行。',
   capability_unsupported: '这件事在当前页面做不了，它会换一种做法。要做的话，到对应的页面再说一次。',
-  media_not_found: '素材库里没有它要找的这份素材，它会换个办法找。',
+  media_not_found: '素材库里没有它要找的这份素材。告诉它素材叫什么名字，再让它找。',
   document_position_unavailable: '找不到文稿里的选区或光标位置。请在创作页选中文字或放好光标，再发送请求。',
   capability_receipt_unresolved: '这一步不确定做成了没有。先看一眼改动在不在，再决定要不要让它重做。',
   capability_invocation_unverified: '这次调用没通过校验，什么都没改。',
@@ -53,7 +54,7 @@ export const zhAgentToolFailure = {
   export_not_started: '这次没有导出。',
   tool_execution_failed: '这一步没做成。看一眼当前状态，再让它重试。',
   tool_timed_out: '这一步等太久被停掉了。看一眼当前状态再决定要不要重来。',
-  wrong_verb: '它用错了方式，这一步没有执行——它会换一种再来。',
+  wrong_verb: '它用错了方式，这一步没有执行。再让它做一次，它会换一种。',
   generation_surface_unavailable: '生成面现在用不了，打开画布再让它生成。',
   generation_input_invalid: '这个模型不接受这组参数，这一步没有执行。',
   // ── 起草被拒的闭合原因（`generationProblem.ts`，2026-11-08）：码在抛出时定，这里一码一句 ──
@@ -98,7 +99,6 @@ export const zhAgentToolFailure = {
   listSeparator: '、',
   listMore: '{{values}} 等',
   allowedValues: '可选值：{{values}}',
-  useInstead: '应该用「{{verb}}」',
 } as const
 
 export const enAgentToolFailure = {
@@ -106,6 +106,7 @@ export const enAgentToolFailure = {
   generation_operation_not_found: 'This generation task was not found in the current project. Refresh task information and reconcile the original task before submitting it again.',
   production_run_not_found: 'This task was not found in the current project. Refresh task information before submitting again.',
   generation_execution_failed: 'The generation action could not complete. The original task may already be submitted. Query and reconcile it before submitting again.',
+  generation_cancelled: 'Stopped',
   generation_not_started: 'That did not go through. Nomi has not started generating.',
   generation_provider_unavailable: 'The generation service cannot perform this action. Check its settings and reconcile existing tasks first.',
   surface_port_stale: 'What that step targeted has changed, so nothing ran. Go back to that page and ask again.',
@@ -119,7 +120,7 @@ export const enAgentToolFailure = {
   capability_input_invalid: 'It passed the wrong arguments, so the step did not run.',
   capability_target_stale: 'What it targeted has changed, so the step did not run.',
   capability_unsupported: 'That cannot be done on the current page; it will try another way. To do it, ask again from the page it belongs to.',
-  media_not_found: 'The media library does not have what it looked for; it will look another way.',
+  media_not_found: 'The media library does not have what it looked for. Tell it what the media is called, then ask again.',
   document_position_unavailable: 'The requested selection or cursor is unavailable. Select the text or place the cursor on the creation page, then send a new request.',
   capability_receipt_unresolved: 'Not sure whether that step went through. Check whether the change is there before asking it to redo it.',
   capability_invocation_unverified: 'That call failed verification. Nothing was changed.',
@@ -133,7 +134,7 @@ export const enAgentToolFailure = {
   export_not_started: 'Nothing was exported.',
   tool_execution_failed: 'That step did not go through. Check the current state, then ask it to retry.',
   tool_timed_out: 'That step took too long and was stopped. Check the current state before retrying.',
-  wrong_verb: 'It used the wrong action, so nothing ran — it will try a different one.',
+  wrong_verb: 'It used the wrong action, so the step did not run. Ask again and it will use a different one.',
   generation_surface_unavailable: 'Generation is unavailable right now. Open the canvas, then ask it to generate.',
   generation_input_invalid: 'This model does not accept these settings, so the step did not run.',
   problemUnknownModel: 'There is no such model, so the step did not run.',
@@ -174,7 +175,6 @@ export const enAgentToolFailure = {
   listSeparator: ', ',
   listMore: '{{values}} etc.',
   allowedValues: 'Allowed: {{values}}',
-  useInstead: 'Use “{{verb}}” instead',
 } satisfies TranslationShape<typeof zhAgentToolFailure>
 
 type TranslationShape<T> = {

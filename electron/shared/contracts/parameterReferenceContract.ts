@@ -1,4 +1,6 @@
 import { parseCustomCapabilityContract } from '../customCapabilityContract'
+import { archetypeChoiceInMeta } from '../modelArchetypes/entry'
+import { currentModelAddress } from '../modelRetirement'
 
 export function isComfyuiVendorKey(vendorKey: string | null | undefined): boolean {
   const key = text(vendorKey)
@@ -47,12 +49,12 @@ function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 }
 
-/** Catalog address stored on a canvas node, including older image/video selections. */
+/** Catalog address stored on a canvas node, including older image/video selections and uses that moved to another row. */
 export function parameterReferenceModelIdentity(meta: Record<string, unknown> = {}): { modelKey: string; vendorKey: string } {
-  return {
+  return currentModelAddress({
     modelKey: text(meta.modelKey) || text(meta.modelAlias) || text(meta.imageModel) || text(meta.videoModel),
     vendorKey: text(meta.modelVendor) || text(meta.vendor) || text(meta.imageModelVendor) || text(meta.videoModelVendor),
-  }
+  }, archetypeChoiceInMeta(meta).modeId)
 }
 
 /** 目录行的供应商独立于 meta。只有没有有效能力合同的 ComfyUI 才只认平铺参数。 */

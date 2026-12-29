@@ -50,13 +50,13 @@ describe('shift：选中的几段一起平移，碰到没选中的就停', () =>
   })
 
   it('跨轨一起平移，保持各自的可见时长', () => {
-    const a = clip('a', 0, 30)
+    const a = clip('a', 50, 80) // 垫在 b 下面
     const b = clip('b', 40, 100, 'video')
     const t = timeline([a], [b])
     const next = shift(t, ['a', 'b'], 10)
     const na = next.tracks[0].clips.find((c) => c.id === 'a')!
     const nb = next.tracks[1].clips.find((c) => c.id === 'b')!
-    expect([na.startFrame, na.endFrame]).toEqual([10, 40])   // 时长 30 不变
+    expect([na.startFrame, na.endFrame]).toEqual([60, 90])   // 时长 30 不变
     expect([nb.startFrame, nb.endFrame]).toEqual([50, 110])  // 时长 60 不变
   })
 
@@ -104,7 +104,7 @@ describe('删画布节点时从时间轴摘下它的片段', () => {
     const c = { ...clip('c', 80, 110), sourceNodeId: 'node-c' }
     const t = timeline([a, b, c])
     const next = detach(t, ['node-a', 'node-c'])
-    expect(next.tracks[0].clips.map((cl) => cl.id)).toEqual(['b'])
+    expect(next.tracks.flatMap((track) => track.clips).map((cl) => cl.id)).toEqual(['b'])
   })
 
   it('无匹配节点、或没给节点时没有要摘的（store 据此跳过 persistRevision 自增）', () => {

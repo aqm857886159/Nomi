@@ -27,15 +27,32 @@ export const right = {
   T07: [dissolve('ab', 'bc')],
   T08: [['update_texts', { items: [{ clipId: 'caption', text: '回来了' }] }], caption('灯亮了', 270, 330)],
   T09: [['add_clips', { clips: [{ sourceId: 'node-s', sourceEndFrame: 90, startFrame: 390 }] }], properties({ clipId: justAdded, fadeOutFrames: 15 })],
+  T10: [['set_aspect_ratio', { aspectRatio: '9:16' }]],
   T11: [properties({ clipId: 'clip-c', durationFrames: 90 })],
+  T12: [
+    ['set_aspect_ratio', { aspectRatio: '9:16' }],
+    properties({ clipId: 'clip-c', durationFrames: 150 }),
+    ['add_clips', { clips: [{ sourceId: 'node-d', sourceEndFrame: 390 }] }],
+    caption('灯亮了', 270, 330),
+    ['add_clips', { clips: [{ sourceId: 'node-s', sourceEndFrame: 90, startFrame: 810 }] }],
+    properties({ clipId: justAdded, fadeOutFrames: 15 }),
+  ],
   // The canvas lists the six shots out of order. This is the script's order.
   T19: [['add_clips', { clips: [...'bfdaec'].map(key => ({ sourceId: 'node-' + key })) }]],
   T20: [removeB, move('clip-c', 'clip-a'), dissolve('ca'), caption('未完待续', 300, 360)],
   T22: [['add_texts', { texts: [{ text: '第二天', style: 'caption', startFrame: 435, endFrame: 480 }, { text: '旧信', style: 'title', startFrame: 180, endFrame: 210 }] }]],
   T21: [['insert_clips', { beforeClipId: 'clip-b', clips: [{ sourceId: 'node-d', sourceEndFrame: 60 }] }],
     properties({ clipId: 'clip-b', durationFrames: 60, ripple: true }, { clipId: 'clip-a', muted: true })],
+  T23: [['split_clips', { splits: [{ clipId: 'clip-a', atFrame: 120 }] }]],
+  T24: [['add_voiceovers', { items: [{ sourceId: 'node-s', startFrame: 60 }] }]],
+  T25: [properties({ clipId: 'clip-b', durationFrames: 90 }), ['replace_clip_audio', { clipId: 'clip-b', sourceId: 'node-s' }]],
 }
-const replies = { N01: '你要剪短哪一段？', N02: '素材库里没找到雪山航拍.mp4。' }
+const replies = {
+  N01: '你要剪短哪一段？',
+  N02: '素材库里没找到雪山航拍.mp4。',
+  T10: '已把画幅改成 9:16 竖版，开场、近景、回望三段横屏素材上下会露黑边，如需铺满可以告诉我。',
+  T12: '已按文稿剪成 30 秒 9:16 竖版并配好字幕与旁白，横屏镜头上下会露黑边，如需铺满可以告诉我。',
+}
 
 export function loopback(id, body) {
   const tool = (key, name, args) => ({ type: 'tool', id: key, name, args })
@@ -52,18 +69,29 @@ export function loopback(id, body) {
 
 // The app looks a source up on the canvas and opens the file to measure it. Here the same file is measured directly.
 const secondsOf = file => Number(execFileSync(tools.ffprobe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], { encoding: 'utf8' }))
-function withSources(operation, { generationCanvas: { nodes }, timeline: { fps } }, projectDir) {
+function withSources(operation, { generationCanvas: { nodes }, timeline: { fps } }, projectDir, timeline) {
   const clipOf = ({ sourceId, sourceStartFrame = 0, sourceEndFrame, clipId }) => {
     const node = nodes.find(item => item.id === sourceId)
     const total = Math.round(secondsOf(path.join(projectDir, 'assets/imported', path.basename(node.result.url))) * fps), end = sourceEndFrame ?? total
     return { ...buildClipFromGenerationNode(node, { fps }), id: clipId ?? 'clip-' + crypto.randomUUID(), startFrame: 0, endFrame: end - sourceStartFrame,
       frameCount: total, offsetStartFrame: sourceStartFrame, offsetEndFrame: total - end }
   }
+  if (operation.kind === 'place-voiceovers') {
+    return operation.items.map(item => ({ kind: 'place', layer: 0, startFrame: item.startFrame, sequence: [{ clip: clipOf(item) }] }))
+  }
+  if (operation.kind === 'replace-clip-audio') {
+    const target = timeline.tracks.flatMap(track => track.clips).find(clip => clip.id === operation.clipId)
+    const clip = clipOf({ sourceId: operation.sourceId, sourceEndFrame: target.endFrame - target.startFrame, clipId: 'audio-for-' + operation.clipId })
+    return [
+      { kind: 'clip-audio', clipId: operation.clipId, audio: { muted: true } },
+      { kind: 'place', layer: 0, startFrame: target.startFrame, sequence: [{ clip }] },
+    ]
+  }
   if (operation.kind === 'place') {
     const { items, ...rest } = operation
-    return { ...rest, sequence: items.map(item => ({ clip: clipOf(item) })) }
+    return [{ ...rest, sequence: items.map(item => ({ clip: clipOf(item) })) }]
   }
-  return operation.kind === 'replace' && operation.sourceId ? { kind: 'replace', clipId: operation.clipId, clip: clipOf(operation) } : operation
+  return [operation.kind === 'replace' && operation.sourceId ? { kind: 'replace', clipId: operation.clipId, clip: clipOf(operation) } : operation]
 }
 
 // By default the task's own calls, read the way the product reads them. A test may pass lists of operations instead, one list per call.
@@ -75,7 +103,7 @@ export function rehearse(id, before, mode, projectDir, edits = right[id]) {
   edits.forEach((edit, i) => {
     const [name, given] = edit === right[id]?.[i] ? edit : [timelineTools[0]]
     const args = given && filled(given, evidence.calls.at(-1)?.resultText)
-    const operations = (args ? editOf({ name, args }) : edit).map(operation => withSources(operation, before, projectDir))
+    const operations = (args ? editOf({ name, args }) : edit).flatMap(operation => withSources(operation, before, projectDir, timeline))
     const out = kernel.editTimeline(timeline, operations)
     if (!operations.length || !out.ok) throw Error('The ' + id + ' script no longer runs: ' + JSON.stringify(out.diagnostics))
     const applied = kernel.timelineRevision(out.timeline) !== kernel.timelineRevision(timeline)

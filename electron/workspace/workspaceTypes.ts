@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { restoreTimelineAspects } from "./workspaceTimelineAspects";
 
 export const workspaceProjectRecordSchema = z.object({
   id: z.string().min(1),
@@ -46,7 +47,7 @@ export class WorkspaceProjectIdentityUnavailableError extends Error {
 export type WorkspaceProjectSource = "native" | "folder";
 export type WorkspaceOrigin = { source: "native"; nativeRootPath: string } | { source: "folder" };
 
-const recentWorkspaceEntrySchema = z.object({
+export const recentWorkspaceEntrySchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   rootPath: z.string().min(1),
@@ -62,6 +63,7 @@ export type RecentWorkspaceEntry = z.infer<typeof recentWorkspaceEntrySchema> & 
 
 export function normalizeWorkspaceProjectRecord(input: unknown): WorkspaceProjectRecordV2 {
   const parsed = workspaceProjectRecordSchema.parse(input);
+  if ("payload" in parsed) parsed.payload = restoreTimelineAspects(input, parsed.payload);
   return {
     ...parsed,
     savedAt: parsed.savedAt ?? parsed.updatedAt,

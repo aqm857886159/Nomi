@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { projectShotNode, projectStoryboardDesign } from './storyboardProjection'
 import type { StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
-import { ASPECT_EXPLICIT_META_KEY } from '../../../generationCanvas/nodes/aspectExplicit'
+import { ASPECT_EXPLICIT_META_KEY } from '../../../../../electron/shared/canvas/aspectExplicit'
 
 /**
  * 写回节点这一条路（改了分镜表 → 把行投影进已存在的画布节点）与落画布建节点是
@@ -92,11 +92,11 @@ describe('projectShotNode · 分镜写回的画幅记「明确选过」', () => 
     expect(written[ASPECT_EXPLICIT_META_KEY]).toBeUndefined()
   })
 
-  it('行只写了清晰度 size: 960P（Agnes Video 2.5 的 size 不是比例）→ 写进去，但不记明确选过', () => {
+  it('行只写了清晰度 size: 1080P（Agnes Video 2.5 的 size 不是比例）→ 写进去，但不记明确选过', () => {
     const plan = planOf()
-    plan.shots[0] = { ...plan.shots[0], params: { size: '960P' } }
+    plan.shots[0] = { ...plan.shots[0], params: { size: '1080P' } }
     const written = projected(plan, 0, onModel('agnes-video-2.5', 'agnes', { id: 'agnes-video-2.5', modeId: 'text' }))
-    expect(written.size).toBe('960P')
+    expect(written.size).toBe('1080P')
     expect(written[ASPECT_EXPLICIT_META_KEY]).toBeUndefined()
   })
 })

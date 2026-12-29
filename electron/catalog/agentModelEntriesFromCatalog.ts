@@ -5,9 +5,8 @@
 // 只能投 `ModelListingEntry`（vendor/modelKey/kind/label，**没有参数**），
 // 于是外部宿主每个参数都是猜的——验收实测那一面 8 个 run 0 个走到建草稿。
 //
-// 与渲染层 `buildAgentModelEntries` 的关系：两边都是「目录行 + 档案 → AgentModelEntry」这**同一个**
-// 投影，只是取目录行的方式不同（渲染层走 catalog IPC 的 ModelOption，这里直接读 CatalogState）。
-// 投影的形状与字段由 `AgentModelEntry` 一处定义，两边都不许各加各的字段。
+// 助手与画布从同一份目录读取模型身份和可选方式。已有镜头的局部选项仍可用 buildAgentModelEntries 单独投影。
+import { anchorsConsumedBy } from "../shared/modelArchetypes/anchorPolicy";
 import { BILLING_MODEL_KINDS } from "../shared/contracts/modelAccessCapabilities";
 import { desktopT } from "../desktopStrings";
 import type { AgentModelEntry } from "../shared/agentCapabilities/availableModels";
@@ -30,26 +29,36 @@ export function agentModelEntriesFromCatalog(
 ): CatalogAgentModel[] {
   const out: CatalogAgentModel[] = [];
   const seen = new Set<string>();
-  const rows = deriveModelListing(state, deps);
+  const rows = deriveModelListing(state, deps, (row, model, limits) => ({ row, model, limits }));
   const availability = createCatalogAvailability(state, deps.keyStatusProbe);
   const locale = deps.locale ?? "zh-CN";
   for (const model of state.models) {
     const missing = missingDeclaredCapabilityFields(model.meta);
-    if (!missing.length || rows.some((row) => row.vendor === model.vendorKey && row.modelKey === model.modelKey)) continue;
-    rows.push({ vendor: model.vendorKey, vendorName: state.vendors.find((v) => v.key === model.vendorKey)?.name || model.vendorKey,
+    if (!missing.length || rows.some(({ row }) => row.vendor === model.vendorKey && row.modelKey === model.modelKey)) continue;
+    rows.push({ model, limits: new Map(), row: { vendor: model.vendorKey, vendorName: state.vendors.find((v) => v.key === model.vendorKey)?.name || model.vendorKey,
       modelKey: model.modelKey, moduleId: SINGLE_SHOT_GENERATION_MODULE_ID, kind: model.kind, label: model.labelZh || model.modelKey,
       keyStatus: availability.credentialStatusFor(model.vendorKey), usable: false,
       statusReason: desktopT("catalog.incomplete", { fields: missing.join(desktopT("common.listSeparator", {}, locale)) }, locale),
-      references: { image: false, video: false, audio: false, multiImage: false, referenceModes: [] } });
+      references: { image: false, video: false, audio: false, multiImage: false, referenceModes: [] } } });
   }
-  for (const row of rows) {
+  for (const { row, model, limits } of rows) {
     // 身份唯一键含 vendor：同名模型来自两家是**两个模型**（与 buildAgentModelEntries 同一条规则）。
     const identity = `${row.vendor}::${row.modelKey}`;
     if (seen.has(identity)) continue;
     seen.add(identity);
-    const model = state.models.find((item) => item.vendorKey === row.vendor && item.modelKey === row.modelKey);
-    const entry = agentModelEntry({ ...row, kind: BILLING_MODEL_KINDS.find(kind => kind === row.kind), modelAlias: model?.modelAlias, meta: model?.meta });
+    const entry = agentModelEntry({ ...row, kind: BILLING_MODEL_KINDS.find(kind => kind === row.kind), modelAlias: model.modelAlias, meta: model.meta });
     if (!entry) continue;
+    if (limits.size) {
+      entry.modes = entry.modes.flatMap((mode) => {
+        const allowed = limits.get(mode.modeId);
+        if (allowed === null) return [];
+        if (!allowed) return [mode];
+        const slots = mode.slots.filter((slot) => allowed.includes(slot.kind));
+        return [{ ...mode, slots, consumesAnchors: anchorsConsumedBy({ slots }) }];
+      });
+      // 禁用的默认方式不能被偷偷换成另一种，保留身份供查询。
+      if (limits.get(entry.defaultModeId) === null) entry.defaultModeId = "";
+    }
     // 可用性那三样 `ModelListingEntry` 已经算好，取出来即可，不重算。
     out.push({ entry, availability: { keyStatus: row.keyStatus, usable: row.usable, statusReason: row.statusReason } });
   }

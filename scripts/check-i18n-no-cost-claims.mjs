@@ -4,7 +4,7 @@
 // 现在都走中转站，扣没扣钱 Nomi 不知道，界面只说事实和下一步。
 // 以前这条扫描在 vitest 里，只在 Unit CI 跑，违例要上了 PR 才被拦；现在进 check:i18n，本地 gates / pre-push 都会跑到。
 // 匹配器不在这里写第二份：NO_COST_CLAIMS 来自 tests/ux/full-walk/outcomeText.mjs（走查监视器同一份）。
-// 例外键（NOT_MONEY / NON_MONEY_KEYS / CHARGE_RISK_DISCLOSURE_EXACT）也住在 outcomeText.mjs：本门岗按键豁免，走查监视器按同一批键从词典取值豁免——同一份事实只有一份。
+// 例外键（NOT_MONEY / NON_MONEY_KEYS / CHARGE_RISK_DISCLOSURE_EXACT / LOCAL_ONLY_NO_COST_EXACT）也住在 outcomeText.mjs：本门岗按键豁免，走查监视器按同一批键从词典取值豁免——同一份事实只有一份。
 //
 // ⚠ 能力边界（2026-10-18 写明）：下面对「自由文本」的正则扫描是**启发式、尽力而为**，不承诺「哪里都没有金额」——
 // 正则证明不了「没有」，总能再找到绕法（V-mcp 三轮验收各找到一类）。已知**不覆盖**：罗马数字（Ⅻ）等本规则没列的数字类别、
@@ -15,7 +15,7 @@
 import path from 'node:path'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { CHARGE_RISK_DISCLOSURE_KEYS, NO_COST_CLAIMS, NON_MONEY_KEYS, NOT_MONEY } from '../tests/ux/full-walk/outcomeText.mjs'
+import { CHARGE_RISK_DISCLOSURE_KEYS, LOCAL_ONLY_NO_COST_KEYS, NO_COST_CLAIMS, NON_MONEY_KEYS, NOT_MONEY } from '../tests/ux/full-walk/outcomeText.mjs'
 
 export { NON_MONEY_KEYS, NOT_MONEY }
 
@@ -63,8 +63,8 @@ export const COST_LABEL_EXACT = Object.freeze({
   'settings.modelsHome.topup': Object.freeze({ 'zh-CN': '去充值', en: 'Top up' }),
   'settings.modelsHome.usageTitle': Object.freeze({ 'zh-CN': '用量与单价', en: 'Usage & prices' }),
   'settings.modelsHome.receipt': Object.freeze({ 'zh-CN': '仅统计本机项目中的成功生成。缺少积分收据时显示待结算。', en: 'Includes successful generations in local projects. Missing credit receipts appear as pending.' }),
-  'settings.modelsHome.imageUnit': Object.freeze({ 'zh-CN': '≈{{amount}} 积分/张', en: '≈{{amount}} credits/image' }),
-  'settings.modelsHome.videoUnit': Object.freeze({ 'zh-CN': '≈{{amount}} 积分/秒', en: '≈{{amount}} credits/second' }),
+  'settings.modelsHome.imageUnit': Object.freeze({ 'zh-CN': '约 {{amount}} 积分/张', en: 'about {{amount}} credits/image' }),
+  'settings.modelsHome.videoUnit': Object.freeze({ 'zh-CN': '约 {{amount}} 积分/秒', en: 'about {{amount}} credits/second' }),
   'runtime.capability.generationGateCost': Object.freeze({ 'zh-CN': '费用', en: 'Cost' }),
   // 发送键上的公开约价与余额不足缺额（板 ModelSurfaces cost.send-pill / cost.hover / cost.low-balance）：每个键只认这一句。
   'generationCommon.composer.sendCost.estimate': Object.freeze({ 'zh-CN': '这次约 {{value}} 积分（{{usd}}）。按{{vendor}}公开价估，出完按{{vendor}}实际扣费记。', en: 'About {{value}} credits ({{usd}}) this time. Estimated at the {{vendor}} public rate. Recorded at the actual {{vendor}} charge once done.' }),
@@ -73,7 +73,7 @@ export const COST_LABEL_EXACT = Object.freeze({
   'generationCommon.composer.sendCost.outputEstimate': Object.freeze({ 'zh-CN': '仅输出约 {{value}} 积分（{{usd}}）· 实际按 token 结算', en: 'Output estimate {{value}} credits ({{usd}}) · billed by actual tokens' }),
   'generationCommon.composer.sendCost.outputEstimateCny': Object.freeze({ 'zh-CN': '仅输出约 {{cny}}（{{value}} 积分）。按人民银行中间价（{{date}}，{{pair}}）估，实际按 token 结算。', en: 'Output estimate {{cny}} ({{value}} credits). Converted at PBOC midpoint ({{date}}, {{pair}}), billed by actual tokens.' }),
   'generationCommon.composer.sendCost.outputEstimateUsd': Object.freeze({ 'zh-CN': '仅输出约 {{usd}}（{{value}} 积分）。按{{vendor}}公开价估，实际按 token 结算。', en: 'Output estimate {{usd}} ({{value}} credits). Estimated at the {{vendor}} public rate, billed by actual tokens.' }),
-  // 按上限预扣的约价（口径 upper-bound；板 2026-11-26-layer-split · layers.send-price）：键上「≤」，悬停这一句。
+  // 按上限预扣的约价（口径 upper-bound；板 2026-11-26-layer-split · layers.send-price）：键上「最多」，悬停这一句。
   // 依据（{{bound}} / {{settle}}）只认 generationCommon.composer.sendCost.upperBoundBasis 里登记的两组：层数上限、时长「自动」（D-1220-duration-auto）。
   'generationCommon.composer.sendCost.upperBound': Object.freeze({ 'zh-CN': '最多约 {{value}} 积分（{{usd}}）。按{{vendor}}公开价和{{bound}}估，实际按{{settle}}结算，出完按{{vendor}}实际扣费记。', en: 'At most about {{value}} credits ({{usd}}). Estimated at the {{vendor}} public rate for {{bound}}; billed by {{settle}}, recorded at the actual {{vendor}} charge once done.' }),
   'generationCommon.composer.sendCost.upperBoundCny': Object.freeze({ 'zh-CN': '最多约 {{cny}}（{{value}} 积分）。按{{vendor}}公开价、{{bound}}与人民银行中间价（{{date}}，{{pair}}）估，实际按{{settle}}结算，出完按{{vendor}}实际扣费记。', en: 'At most about {{cny}} ({{value}} credits). Converted at PBOC midpoint ({{date}}, {{pair}}) from the {{vendor}} public rate for {{bound}}; billed by {{settle}}, recorded at the actual {{vendor}} charge once done.' }),
@@ -92,6 +92,7 @@ export const COST_LABEL_EXACT = Object.freeze({
   'generationCommon.composer.sendCost.catalogEstimate': Object.freeze({ 'zh-CN': '这次约 {{value}} 积分。按你在模型目录里填的价算，出完按实际扣费记。', en: 'About {{value}} credits this time, from the price you set in the model catalog. Recorded at the actual charge once done.' }),
   // 目录价那一句的补充（草稿参数还没选全时）：只认这一句。
   'generationCommon.composer.sendCost.catalogPartialSelection': Object.freeze({ 'zh-CN': '参数还没选全，按已选的参数估。', en: 'Not every option is chosen yet; estimated from the ones you picked.' }),
+  'generationCommon.composer.sendCost.amount.credits': Object.freeze({ 'zh-CN': '{{value}} 积分', en: '{{value}} credits' }),
   'generationCommon.composer.sendCost.creditsPill': Object.freeze({ 'zh-CN': '{{value}} 点', en: '{{value}} credits' }),
   'generationCommon.composer.sendCost.creditsEstimate': Object.freeze({ 'zh-CN': '这次约 {{value}} 点。按{{vendor}}公开价目估，出完按{{vendor}}实际扣费记。', en: 'About {{value}} credits this time. Estimated at the {{vendor}} public rate. Recorded at the actual {{vendor}} charge once done.' }),
   'generationCommon.composer.sendCost.creditsOutputEstimate': Object.freeze({ 'zh-CN': '仅输出约 {{value}} 点 · 实际按 token 结算，出完按{{vendor}}实际扣费记。', en: 'Output estimate {{value}} credits · billed by actual tokens. Recorded at the actual {{vendor}} charge once done.' }),
@@ -113,7 +114,7 @@ export const COST_LABEL_EXACT = Object.freeze({
   'generationCommon.composer.sendCost.roughDefaultVideo': Object.freeze({ 'zh-CN': '按视频时长计算，未指定时按 5 秒算。', en: 'Uses the video duration, or 5 seconds if unspecified.' }),
   'generationCommon.composer.sendCost.roughInput': Object.freeze({ 'zh-CN': '按输出粗估，参考素材可能另计。', en: 'Rough output estimate. Reference media may cost extra.' }),
   'generationCommon.composer.sendCost.roughFlag': Object.freeze({ 'zh-CN': '按基础档粗估，部分选项的费用未计入。', en: 'Rough estimate at the base rate. Some options are excluded.' }),
-  'generationCommon.composer.sendCost.roughCharge': Object.freeze({ 'zh-CN': '{{amount}}，生成完成后以{{vendor}}实际扣费为准。', en: '{{amount}}. The actual charge is set by {{vendor}} on completion.' }),
+  'generationCommon.composer.sendCost.roughCharge': Object.freeze({ 'zh-CN': '{{amount}}，生成完成后以{{vendor}}实际扣费为准。', en: 'This run: {{amount}}. The actual charge is set by {{vendor}} on completion.' }),
   'generationCommon.composer.sendCost.roughCny': Object.freeze({ 'zh-CN': '按人民银行中间价换算（{{date}}，{{pair}}）。', en: 'Converted at the PBOC midpoint ({{date}}, {{pair}}).' }),
   'generationCommon.composer.sendCost.unknownPill': Object.freeze({ 'zh-CN': '价未知', en: 'No estimate' }),
   'generationCommon.composer.sendCost.unknownShort.inputMedia': Object.freeze({ 'zh-CN': '参考素材另计', en: 'Media billed extra' }),
@@ -123,17 +124,25 @@ export const COST_LABEL_EXACT = Object.freeze({
   'generationCommon.composer.sendCost.unknownShort.notListed': Object.freeze({ 'zh-CN': '价目未收录', en: 'Not listed' }),
   // 同一条样片第二次出高清的确认框（板 SampleMode sample.confirm-second-hd，用户 2026-11-26 拍板原文；正文不印数）：只认这一句。
   'generationCommon.sample.secondFinal.message': Object.freeze({ 'zh-CN': '再出一次会按 {{resolution}} 全价再扣一次。', en: 'Another one charges the full {{resolution}} price again.' }),
+  // 外部工具（MCP）整批确认卡的未估价说明与上限未设状态：不印货币符号、算不出不写 0。
+  'generationCommon.production.batch.shotPriceUnknown': Object.freeze({ 'zh-CN': '价未知', en: 'No estimate' }),
+  'generationCommon.production.batch.estimateTotalUnknown_one': Object.freeze({ 'zh-CN': '预估合计 价未知（共 {{count}} 项）', en: 'Est. total unavailable (1 item)' }),
+  'generationCommon.production.batch.estimateTotalUnknown_other': Object.freeze({ 'zh-CN': '预估合计 价未知（共 {{count}} 项）', en: 'Est. total unavailable ({{count}} items)' }),
+  'generationCommon.production.batch.maxSpendUnset': Object.freeze({ 'zh-CN': '最多花费：未设置', en: 'Max spend: not set' }),
   // Agent 付费卡部分有价小计后的未计入说明（#146）：只认这两句。
   'agentPanelV4.spendPriceUnknownMore_one': Object.freeze({ 'zh-CN': '，另有 {{count}} 项没有价格', en: ', {{count}} more without price' }),
   'agentPanelV4.spendPriceUnknownMore_other': Object.freeze({ 'zh-CN': '，另有 {{count}} 项没有价格', en: ', {{count}} more without price' }),
   'generationCommon.composer.sendCost.unitCredits': Object.freeze({ 'zh-CN': '积分', en: 'Credits' }),
   'generationCommon.composer.sendCostLowBalance.shortfall': Object.freeze({ 'zh-CN': '还差 {{value}} 积分', en: 'Short {{value}} credits' }),
   'generationCommon.composer.sendCostLowBalance.topUp': Object.freeze({ 'zh-CN': '去充值', en: 'Top up' }),
+  'generationCommon.observability.action.topUp.main': Object.freeze({ 'zh-CN': '去充值', en: 'Top up' }),
+  'generationCommon.observability.action.topUp.alt': Object.freeze({ 'zh-CN': '去充值', en: 'Top up' }),
   'generationCommon.composer.sendCostLowBalance.topUpAria': Object.freeze({ 'zh-CN': '去{{vendor}}充值（还差 {{value}} 积分）', en: 'Top up on {{vendor}} (short {{value}} credits)' }),
   'generationCommon.composer.sendCostLowBalance.description': Object.freeze({ 'zh-CN': '当前余额约 {{balance}} 积分，这次约需 {{need}} 积分，还差 {{shortfall}} 积分。充值后返回即可继续生成。', en: 'Current balance is about {{balance}} credits; this run needs about {{need}} credits ({{shortfall}} short). Return after topping up to continue.' }),
+  // 供应商先押后退的那句（APIMart 官方文档写明提交时按上限先押）：不说清，看着像约价写错了。只认这一句。
+  'generationCommon.composer.sendCostLowBalance.heldDescription': Object.freeze({ 'zh-CN': '这次大约只花 {{cost}} 积分，但{{vendor}}会先押 {{need}} 积分（按最长时长），出完按实际扣，多的退回。余额约 {{balance}} 积分，还差 {{shortfall}} 积分才押得下。', en: 'This run costs only about {{cost}} credits, but {{vendor}} first holds {{need}} credits (the longest length), then charges what was used and returns the rest. Your balance is about {{balance}} credits, {{shortfall}} short of the hold.' }),
   'modelSetup.apimartVerification.credits': Object.freeze({ 'zh-CN': '{{value}} 积分', en: '{{value}} credits' }),
   'taskCenter.row.settledCredits': Object.freeze({ 'zh-CN': '{{amount}} 积分', en: '{{amount}} credits' }),
-  'taskCenter.row.settledRefunded': Object.freeze({ 'zh-CN': '0 积分 · 已退回', en: '0 credits · refunded' }),
   'taskCenter.footer.todaySpent': Object.freeze({ 'zh-CN': '今天 {{amount}} 积分', en: 'Today {{amount}} credits' }),
   // 图层分离 ≥50 层提醒句里的约价（板 2026-11-26-layer-split · layers.params-panel）：单位跟发送键，积分档时印这一句。
   'generationCommon.layerSplitComposer.creditsAmount': Object.freeze({ 'zh-CN': '{{value}} 积分', en: '{{value}} credits' }),
@@ -141,8 +150,7 @@ export const COST_LABEL_EXACT = Object.freeze({
   'modelSetup.apimartVerification.topup': Object.freeze({ 'zh-CN': '去充值', en: 'Top up' }),
   'modelSetup.apimartVerification.topupBody': Object.freeze({ 'zh-CN': 'Key 已存好，就差充值：出图和上传素材都要余额大于 0。充好后回到 Nomi 会自动再查一次。', en: 'Key saved. Images and asset uploads need a balance above zero. Top up, then return to Nomi for an automatic check.' }),
   'modelSetup.apimartVerification.opened': Object.freeze({ 'zh-CN': '已在浏览器打开 APIMart（{{time}}），注册、充值、建 Key 都在那边做。', en: 'Opened APIMart in your browser at {{time}}. Sign up, top up and create your key there.' }),
-  // T-5 接入引导首屏主卡与连接 APIMart 大页（板 Onboarding 2026-11-07 Q1/Q16/Q17 与 2026-11-15 r8 用户拍板原文）：每个键只认精确原句。
-  'onboardingProviders.apimartConnect.hero.cost': Object.freeze({ 'zh-CN': '$5 大约能出 470 张图（按公开价估算）', en: '$5 makes about 470 images (public-price estimate)' }),
+  // T-5 接入引导连接 APIMart 大页（板 Onboarding 2026-11-07 Q1/Q16/Q17 与 2026-11-15 r8 用户拍板原文）：每个键只认精确原句。
   'onboardingProviders.apimartConnect.reasons.savingsLabel': Object.freeze({ 'zh-CN': '比官方便宜', en: 'below official prices' }),
   'onboardingProviders.apimartConnect.costLine': Object.freeze({ 'zh-CN': '$5 大约能出 470 张图（按公开价估算）', en: '$5 makes about 470 images (public-price estimate)' }),
   'onboardingProviders.apimartConnect.fineprint.savingsHeading': Object.freeze({ 'zh-CN': '比官方便宜', en: 'Below official prices' }),
@@ -173,14 +181,22 @@ export const COST_LABEL_EXACT = Object.freeze({
  * 和 COST_LABEL_EXACT 一样只认精确原句：去掉「可能」、改成「不会」、带数字都红；别的键写同样的话照样红。
  * 键名单的正本在 outcomeText.mjs 的 CHARGE_RISK_DISCLOSURE_KEYS（走查监视器同一份），这里对上它。
  */
-const RESULT_UNKNOWN_REASON = Object.freeze({ 'zh-CN': '上一次没等到结果，可能已经扣费', en: 'The last request got no result and may have been charged.' })
+const RESULT_UNKNOWN_REASON = Object.freeze({ 'zh-CN': '上一次没等到结果，可能扣费', en: 'No reply. You may have been charged.' })
 export const CHARGE_RISK_DISCLOSURE_EXACT = Object.freeze({
+  'generationCommon.production.status.submissionUnknown': Object.freeze({
+    'zh-CN': '没等到答复，可能扣费',
+    en: 'No reply. You may have been charged.',
+  }),
+  'generationCommon.phaseDeadline.stalledMaybeCharged': Object.freeze({
+    'zh-CN': '提交后 {{minutes}} 分钟没等到答复，可能扣费',
+    en: 'No reply after {{minutes}} min. You may have been charged.',
+  }),
   'generationCommon.observability.error.submissionUnknown.reason': RESULT_UNKNOWN_REASON,
   'generationCommon.observability.error.nodeInFlight.reason': RESULT_UNKNOWN_REASON,
   'generationCommon.observability.error.shotClaimed.needsReconcile.reason': RESULT_UNKNOWN_REASON,
   'generationCommon.spend.resend.unknown': Object.freeze({
-    'zh-CN': '上一次没等到结果，可能已经扣费。\n再发一次可能会再扣一次钱。',
-    en: 'The last request got no result and may have been charged.\nSending it again may charge you again.',
+    'zh-CN': '上一次没等到结果，可能扣费。\n再发一次可能会再扣一次钱。',
+    en: 'No reply. You may have been charged.\nSending it again may charge you again.',
   }),
   'generationCommon.spend.resend.unretrieved': Object.freeze({
     'zh-CN': '上一次已经提交，只是没取回来。先取消，再点「重新取回」就行。\n再发一次可能会再扣一次钱。',
@@ -207,8 +223,23 @@ export const CHARGE_RISK_DISCLOSURE_EXACT = Object.freeze({
     en: 'This test run has already placed one order. Another one may be charged again.',
   }),
 })
-if (JSON.stringify(Object.keys(CHARGE_RISK_DISCLOSURE_EXACT).sort()) !== JSON.stringify([...CHARGE_RISK_DISCLOSURE_KEYS].sort())) {
-  throw new Error('CHARGE_RISK_DISCLOSURE_EXACT 和 outcomeText.mjs 的 CHARGE_RISK_DISCLOSURE_KEYS 对不上：两边的键要一样')
+/**
+ * 只在他电脑上做的事（改字、换照片）：不发请求、不经过供应商，「不花钱」是 Nomi 自己能保证的事实，所以可以说。
+ * 只认精确原句，换键、改字都红；键名单的正本在 outcomeText.mjs 的 LOCAL_ONLY_NO_COST_KEYS。
+ */
+export const LOCAL_ONLY_NO_COST_EXACT = Object.freeze({
+  'firstFilm.screen.noAccount': Object.freeze({
+    'zh-CN': '不用注册，不花钱。\n要 Nomi 替你拍新画面，才要开户充值。',
+    en: 'No sign-up, nothing to pay.\nYou only need an account and a balance when Nomi shoots something new for you.',
+  }),
+})
+for (const [name, exact, keys] of [
+  ['CHARGE_RISK_DISCLOSURE', CHARGE_RISK_DISCLOSURE_EXACT, CHARGE_RISK_DISCLOSURE_KEYS],
+  ['LOCAL_ONLY_NO_COST', LOCAL_ONLY_NO_COST_EXACT, LOCAL_ONLY_NO_COST_KEYS],
+]) {
+  if (JSON.stringify(Object.keys(exact).sort()) !== JSON.stringify([...keys].sort())) {
+    throw new Error(`${name}_EXACT 和 outcomeText.mjs 的 ${name}_KEYS 对不上：两边的键要一样`)
+  }
 }
 
 /** 设计实验室的样例串（fixture*）只在 devlab 里渲染，用户界面不出现。 */
@@ -257,7 +288,6 @@ export function scanSourceStrings(sources, { notMoney = NOT_MONEY } = {}) {
     while ((match = re.exec(code))) {
       const value = match[2]
       if (!SOURCE_MONEY_PATTERN.test(normalizeForScan(value))) continue
-      if (/不对用户断言.*花不花钱|do not assert.*whether.*cost/i.test(value)) continue
       const registration = Object.entries(SOURCE_NOT_MONEY).find(([, pattern]) => pattern.test(value))
       const key = registration?.[0] ?? `${file}:${code.slice(0, code.lastIndexOf('\n', match.index) + 1).split('\n').length}`
       if (registration && hasNotMoneyReason(notMoney, registration[0])) continue
@@ -277,8 +307,7 @@ export function scanDictionaries(dictionaries, { notMoney = NOT_MONEY, chargeRis
   for (const locale of Object.keys(NO_COST_CLAIMS)) {
     for (const [key, value] of flatOf(dictionaries[locale] ?? {})) {
       // 结构解：这个键只认精确值，**在原文上**逐字比较（不规整、不看正则）——带插值占位、罗马数字、软连字符、任何别的值都红。
-      const exact = Object.prototype.hasOwnProperty.call(COST_LABEL_EXACT, key) ? COST_LABEL_EXACT[key]
-        : Object.prototype.hasOwnProperty.call(chargeRiskExact, key) ? chargeRiskExact[key] : null
+      const exact = [COST_LABEL_EXACT, LOCAL_ONLY_NO_COST_EXACT, chargeRiskExact].find((table) => Object.prototype.hasOwnProperty.call(table, key))?.[key]
       if (exact) {
         if (value !== exact[locale]) hits.push({ locale, key, text: value.slice(0, 60) })
         continue

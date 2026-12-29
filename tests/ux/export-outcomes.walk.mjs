@@ -5,11 +5,11 @@ import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 //   ① named：一张坏图片、一个只有声音的「视频」：没开始就一次点名两段，中英各一份；换好文件再点一次就导出。
 //      （旧代码：坏图片让渲染永远不结束。）
 //   ② title：时间轴上只有一张标题卡：导出两秒的成片（旧代码走录屏）。
-//   ③ away：渲染中刷新页面、再关掉窗口：导出接着跑完，不留半个文件，也不留在「进行中」。
+//   ③ away：渲染中刷新页面、再按 F5 重建窗口（旧窗真关）：导出接着跑完，不留半个文件，也不留在「进行中」。
 //   ④ killed：渲染中 Nomi 被强行结束：重开后任务中心说「上次导出还没完成」，不转圈，再导一次就好。
 //   ⑤ deleted：渲染中素材文件被删：要么照样导出完整的成片，要么点名是哪一段，不会交一半。
 //   ⑥ disk-full：磁盘写满：说磁盘空间不够，不留半个文件；腾出空间再点一次就导出。
-//   ⑦ agent：让 Nomi 导出：做不出来时对话里那一步自己说没导成、为什么，它拿到的是同一句；做得出来就真有成片，途中关掉窗口也跑完。
+//   ⑦ agent：让 Nomi 导出：做不出来时对话里那一步自己说没导成、为什么，它拿到的是同一句；做得出来就真有成片，途中 F5 重建窗口也跑完。
 //      agent-empty：空时间轴一样说得清（英文界面）。
 //   ⑧ clip-card：从画布上的剪辑卡导出：做不出来，卡片上说的是同一句，没有英文技术前缀；换好文件再点一次就导出。
 //   ⑨ unfinished：没下载完的视频（只到了文件头、只到了前 5 秒）：点名是哪一段，不交画面定住、没声音的片子；
@@ -26,6 +26,7 @@ import { require as load } from 'tsx/cjs/api'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { clickOrFail, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { switchWorkspace } from './_shell.mjs'
+import { requireLiveWin } from './_liveWindow.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { MIN_WINDOW } from './_minWindow.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
@@ -33,8 +34,9 @@ import { buildWorld } from './_world.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
 import { uiTextWith } from './full-walk/invariants.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
-import { APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, INTERVENTION_CONFIRM, PREVIEW_PANEL, TOOL_ERROR, TOOL_RECEIPT, chooseAssistantModel, hasToolResult, recorded } from './agent-runtime-walk-support.mjs'
+import { APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, INTERVENTION_CONFIRM, PREVIEW_PANEL, PROCESS, PROCESS_FAILED, TOOL_ERROR, TOOL_RECEIPT, chooseAssistantModel, hasToolResult, openProcess, recorded } from './agent-runtime-walk-support.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { startPreviewExport } from './_previewExport.mjs'
 
 const { desktopT } = load('../../electron/desktopStrings.ts', import.meta.url)
 const ffmpeg = createRequire(import.meta.url)('ffmpeg-static')
@@ -95,7 +97,7 @@ async function scene(name, { locale = 'zh-CN', clips = [], textClips = [], nodes
   fs.mkdirSync(imported, { recursive: true })
   for (const [file, from] of Object.entries({ 'video.mp4': video, ...files })) fs.copyFileSync(from, path.join(imported, file))
   const fixture = agent ? await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir: world.settingsDir }) : null
-  let app, win, failure
+  let app, win, child, failure
   const open = async () => {
     ({ app, win } = await launchNomiApp({
       name: `export-outcomes-${name}`, world, viewportSize: WINDOW, settleMs: 1500,
@@ -105,6 +107,7 @@ async function scene(name, { locale = 'zh-CN', clips = [], textClips = [], nodes
       },
       args: ['--no-proxy-server'],
     }))
+    child = app.process() // 退出后 Playwright 已经不一定还能交出进程句柄。
     const card = win.locator('[data-project-card="true"]').first()
     await card.waitFor({ timeout: stationTimeout({ operations: 2 }) })
     await card.hover()
@@ -116,7 +119,7 @@ async function scene(name, { locale = 'zh-CN', clips = [], textClips = [], nodes
   const button = (busy) => win.locator(`[data-export-busy="${busy}"]`).first()
   const startExport = async () => {
     await button(false).waitFor({ timeout: stationTimeout({ operations: 2 }) })
-    await button(false).click()
+    await startPreviewExport(win)
   }
   const left = () => (fs.existsSync(exports) ? fs.readdirSync(exports) : [])
   const films = () => left().filter((file) => file.endsWith('.mp4'))
@@ -134,11 +137,33 @@ async function scene(name, { locale = 'zh-CN', clips = [], textClips = [], nodes
     await open()
     await steps({
       win: () => win, home, imported, films, jobs, startExport, fixture,
+      // F5 走存盘和主窗重建，旧窗确实销毁。直接 close 最后一窗在 Windows / Linux 会退出整个应用。
+      rebuildDuringExport: async (finished) => {
+        const old = win
+        const timeout = stationTimeout({ operations: 2 })
+        await Promise.all([
+          old.waitForEvent('close', { timeout }),
+          old.keyboard.press('F5').catch((error) => {
+            // 按下就会重建，旧窗口可能来不及应答抬键。仍要求收到 close，且同一进程能交出新窗口。
+            if (!/Target page, context or browser has been closed/.test(error.message)) throw error
+          }),
+        ])
+        check(old.isClosed() && films().length === finished, '旧窗口已经关闭，导出还没结束')
+        win = await requireLiveWin(app)
+        await win.locator('[data-task-center-trigger="true"]').first().waitFor({ timeout })
+        check(win !== old && !win.isClosed(), '原进程重新建起工作台窗口')
+      },
       /** 成片出来，而且没有半个文件留在旁边。 */
-      filmEnds: async (count) => {
-        await until(`第 ${count} 部成片`, () => films().length === count, 20)
+      filmEnds: async (count, previous = []) => {
+        await until(`第 ${count} 部成片`, () => {
+          if (films().length === count) return true
+          if (child.exitCode !== null || child.signalCode !== null) throw new Error('WALK FAIL: 成片未交齐，主进程已退出')
+          return false
+        }, 20)
         await until('不留半个文件', () => left().length === count && halfMade().length === 0, 1)
-        return path.join(exports, films().at(-1))
+        const added = films().filter((file) => !previous.includes(file))
+        check(added.length === 1, '本次只新增一部成片', added.length)
+        return path.join(exports, added[0])
       },
       /** 真的渲染起来了：FFmpeg 已经写出一些字节。 */
       rendering: () => until('渲染到一半', () => halfMade().some((file) => fs.statSync(file).size > 0)),
@@ -322,19 +347,19 @@ try {
     await shot('exported')
   })
 
-  await scene('away', { clips: longFilm }, async ({ win, startExport, rendering, filmEnds, jobs, films }) => {
+  await scene('away', { clips: longFilm }, async ({ win, startExport, rendering, filmEnds, jobs, films, rebuildDuringExport }) => {
     await startExport()
     await rendering()
     await win().reload({ waitUntil: 'domcontentloaded' })
     check(films().length === 0, '刷新时还没渲染完')
     checkFilm(await filmEnds(1), '渲染中刷新页面', LONG_SECONDS)
+    const previous = films()
     await switchWorkspace(win(), 'preview')
     await win().locator('.workbench-preview-player__stage').first().waitFor({ timeout: stationTimeout({ operations: 2 }) })
     await startExport()
     await rendering()
-    await win().close()
-    check(films().length === 1, '关窗时还没渲染完')
-    checkFilm(await filmEnds(2), '渲染中关掉窗口', LONG_SECONDS)
+    await rebuildDuringExport(1)
+    checkFilm(await filmEnds(2, previous), '渲染中关掉旧窗口并重建', LONG_SECONDS)
     await until('两个任务都有结局', () => jobs().every((job) => job.status === 'succeeded'), 2)
     check(jobs().length === 2, '两个任务都记成导出成功', jobs().map((job) => job.status))
   })
@@ -432,14 +457,15 @@ try {
       await panel.getByText(`WALK_${turn}_DONE`).first().waitFor({ timeout: stationTimeout({ operations: 2 }) })
       // 创作者不用等模型转述：对话里导出那一步自己是什么样。
       const step = panel.locator(TOOL_RECEIPT).filter({ hasText: uiText(locale, 'agentResident.toolExport') }).last()
-      return { outcome, step: await step.getAttribute('data-status'), reasons: panel.locator(TOOL_ERROR) }
+      return { outcome, step: await step.getAttribute('data-status'), reasons: panel.locator(TOOL_ERROR), row: panel.locator(PROCESS).last() }
     }
-    /** 做不出来：那一步标成没做成，红条不用点就看得见，说的和模型拿到的是同一句；点开是整句。 */
-    const refusedWith = async ({ outcome, step, reasons }, sentence) => {
+    /** 做不出来：收起的那一行就写着导出没成；点开那一步，写的就是模型拿到的那整句。 */
+    const refusedWith = async ({ outcome, step, reasons, row }, sentence) => {
       check(outcome.startsWith(sentence) && !outcome.includes('The export is running'), '做不出来：Agent 拿到的是同一句原因，不是「正在导出」', outcome)
+      check((await row.locator(PROCESS_FAILED).innerText()).includes(uiText(locale, 'agentResident.toolExport')), '做不出来：不用点开，行上就写着导出没成', await row.innerText())
+      await openProcess(row)
       check(step === 'output-error' && await reasons.count() === 1 && await reasons.isVisible(), '做不出来：对话里那一步是没做成，不是「完成」', step)
-      await clickOrFail(reasons.getByRole('button', { name: uiText(locale, 'agentPanelV4.expand') }), '展开原因')
-      check(await reasons.locator('pre').innerText() === sentence, '做不出来：点开是整句，哪一段、为什么、怎么办', await reasons.innerText())
+      check(await reasons.innerText() === sentence, '做不出来：点开一次就是整句，哪一段、为什么、怎么办', await reasons.innerText())
     }
     return { ask, refusedWith }
   }
@@ -451,7 +477,7 @@ try {
     await shot('refused')
   })
 
-  await scene('agent', { agent: true, clips: [['video', 'video.mp4', LONG], ['image', '定妆照.png', SHORT]], files: { '定妆照.png': notAnImage } }, async ({ win, imported, fixture, jobs, left, rendering, filmEnds, shot }) => {
+  await scene('agent', { agent: true, clips: [['video', 'video.mp4', LONG], ['image', '定妆照.png', SHORT]], files: { '定妆照.png': notAnImage } }, async ({ win, imported, fixture, jobs, left, rendering, filmEnds, shot, rebuildDuringExport }) => {
     const { ask, refusedWith } = await nomi({ win, fixture }, 'zh-CN')
     await refusedWith(await ask('one', '把片子导出来'), unreadable(at('0:15', '定妆照')))
     check(jobs().length === 0 && left().length === 0, '做不出来：没建任务，没有成片', { jobs: jobs(), left: left() })
@@ -462,8 +488,8 @@ try {
     check(step === 'output-available' && await reasons.count() === 1, '换好以后：对话里那一步是做成了，红条只有上一次那一条', step)
     await shot('started')
     await rendering()
-    await win().close()
-    checkFilm(await filmEnds(1), 'Agent 导出、途中关掉窗口', (LONG + SHORT) / FPS)
+    await rebuildDuringExport(0)
+    checkFilm(await filmEnds(1), 'Agent 导出、途中关掉旧窗口并重建', (LONG + SHORT) / FPS)
     await until('任务有结局', () => jobs().every((job) => job.status === 'succeeded'), 2)
     check(jobs().length === 1, '一个任务，导出成功')
   })

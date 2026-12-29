@@ -40,24 +40,20 @@ export function useAgentSlashMenu(input: AgentSlashItems & {
   setPopover: React.Dispatch<React.SetStateAction<ComposerPopover | null>>
   onSelectSkill(key: string): void
   onSelectPrompt(prompt: LibraryPrompt | null): void
-  getDraft(): string
-  clearSlashDraft(): void
-  focusComposer(): void
 }) {
   const { t, i18n } = useTranslation()
   const pickerRef = React.useRef<SuggestionKeys | null>(null)
   const { setPopover } = input
   const closeSkill = React.useCallback(() => setPopover(current => current === 'skill' ? null : current), [setPopover])
   const togglePopover = React.useCallback((next: ComposerPopover, open?: boolean) => {
-    if (next === 'skill' && open === false) closeSkill()
-    else setPopover(current => current === next && !open ? null : next)
-  }, [closeSkill, setPopover])
+    // 说了开还是关就照做；关一个已经关着的不动：Esc 会从面板和弹窗两处各说一次「关」。
+    setPopover(current => (open ?? current !== next) ? next : current === next ? null : current)
+  }, [setPopover])
   const handleDraftWrite = React.useCallback((text: string) => {
     if (text === '') closeSkill()
   }, [closeSkill])
   return {
     togglePopover, handleDraftWrite, pickerRef,
-    openedBySlash: input.popover === 'skill',
     dismissPopover: () => setPopover(null),
     handleComposerKeyDown: (event: KeyboardEvent) => pickerRef.current?.onKeyDown(event) ?? false,
     commandRows: (query: string) => buildAgentSlashRows({ ...input, query, language: i18n.language, sectionSkills: t('agentPanelV4.sectionSkills') }),
@@ -65,7 +61,5 @@ export function useAgentSlashMenu(input: AgentSlashItems & {
       if (row.prompt) input.onSelectPrompt(row.prompt)
       else if (row.skillKey) input.onSelectSkill(row.skillKey)
     },
-    // The resident shell also hosts model and permission pickers. Only the editor owns slash search.
-    categories: undefined, commandQuery: undefined, setCommandQuery: undefined,
   }
 }

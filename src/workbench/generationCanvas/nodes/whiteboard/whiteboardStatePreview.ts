@@ -197,7 +197,7 @@ export function useWhiteboardStatePreview(state: WhiteboardState | null, start: 
   return React.useSyncExternalStore(subscribe, read, read)
 }
 
-/** Tests only: forget every preview and give their blobs back. */
+/** Tests only: forget every preview and give their blobs back. @internal 只给测试用 */
 export function resetWhiteboardStatePreviewsForTests(): void {
   for (const record of records.values()) if (record.objectUrl) URL.revokeObjectURL(record.objectUrl)
   records.clear()

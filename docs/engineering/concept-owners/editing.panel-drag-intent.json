@@ -1,5 +1,5 @@
 {
-  "name": "用户拖预览页分隔条后写回什么（栏宽 / 开合 / 留哪边）",
+  "name": "人拖完片库那条缝，写回什么（宽、开合）",
   "subject": "editing.panel-drag-intent",
   "lifecycle": "live-interaction",
   "authority_kind": "decision",
@@ -8,12 +8,12 @@
   "migration_status": "converged",
   "owner": {
     "path": "src/workbench/preview/panelLayout.ts",
-    "symbol": "editingPanelDragIntent"
+    "symbol": "editingSourceDragIntent"
   },
   "write_api": [
     {
       "path": "src/workbench/preview/panelLayout.ts",
-      "symbol": "editingPanelDragIntent"
+      "symbol": "editingSourceDragIntent"
     }
   ],
   "forbidden_derivations": [],
@@ -21,5 +21,5 @@
     "src/workbench/preview/PreviewWorkspace.tsx"
   ],
   "since": "2026-11-04",
-  "notes": "存档的唯一写回规则：只有 onLayoutChanged.isUserInteraction（用户亲手拖）才经它算出写回动作；窗口变宽变窄、开关 Nomi、点收起条都不经这里写栏宽。"
+  "notes": "只有面板库说是人拖的那一次（onLayoutChanged.isUserInteraction）才经它算出写回动作；窗口变宽变窄、右卡进出、点收起条都不经这里写宽。右卡的宽由 AssistantPane 的把手拖，记在这台机器上。"
 }

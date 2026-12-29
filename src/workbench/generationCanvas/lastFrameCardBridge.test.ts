@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { GenerationCanvasNode, GenerationNodeResult } from './model/generationCanvasTypes'
-import { __resetGenerationCanvasHistoryForTests, useGenerationCanvasStore } from './store/generationCanvasStore'
+import { clearHistory as __resetGenerationCanvasHistoryForTests } from './events/canvasPatchHistory'
+import { useGenerationCanvasStore } from './store/generationCanvasStore'
 import { generationCanvasSnapshotSchema } from './model/generationCanvasSchema'
 
 import { landPendingLastFrameCards } from './lastFrameCardBridge'

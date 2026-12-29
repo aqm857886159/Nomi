@@ -1,3 +1,4 @@
+import type { GateDismissal } from '../../../../electron/shared/capabilityApplyReply'
 import { parameterReferenceModelIdentity } from '../../../../electron/shared/contracts/parameterReferenceContract'
 import type { GenerationCanvasNode, GenerationNodeKind } from '../model/generationCanvasTypes'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
@@ -12,7 +13,7 @@ import type { AnchorCheckpointCardModel } from './anchorCheckpointView'
 import i18n from '../../../i18n'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import type { PlanRow } from '../../shared/PlanRows'
-import type { SendCostUnit } from './sendCostUnitStore'
+import type { PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import type { PriceCandidate } from './useNodePricePreview'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import { madeWithDetails, madeWithLine, nodeMadeWith } from './nodeMadeWith'
@@ -28,6 +29,64 @@ export function settlePlanRows(rows: readonly PlanRow[]): PlanRow[] {
   return rows.map((row) => row.needs ? { ...row, blocked: row.needs.find((need) => !ticked.has(need.rowId))?.missing } : row)
 }
 export type { PlanRow }
+
+/**
+ * 勾选清单里「勾上的那一批到底有几项（发几份请求）」与「合计要算哪几份价」的**唯一主人**：
+ * 一镜先出首帧再出视频有两份问价单（同 rowId），按钮上的「生成 N 项」与「其中 K 项价未知」必须数同一样东西，
+ * 物理杜绝「生成 5 项 · 预估 ≥0.3 · 其中 5 项价未知」这类自相矛盾。
+ * 勾着却没有任何问价单的行计 1 项「价未知」（不丢、不当 0）。
+ */
+export function selectTickedSpendPriceItems(
+  planRows: readonly PlanRow[] | undefined,
+  price: readonly PriceCandidate[],
+  items: readonly PricedItem[],
+): PricedItem[] {
+  if (!planRows?.length) return [...items]
+  const selected: PricedItem[] = []
+  for (const row of planRows) {
+    if (!planRowTicked(row)) continue
+    let matched = false
+    if (row.id !== undefined) {
+      for (let index = 0; index < price.length; index += 1) {
+        if (price[index]?.rowId === row.id) {
+          selected.push(items[index] ?? { vendorKey: '', price: null })
+          matched = true
+        }
+      }
+    }
+    if (!matched) selected.push({ vendorKey: '', price: null })
+  }
+  return selected
+}
+
+/** 勾选清单上此刻勾中的项数（与 `selectTickedSpendPriceItems` 同一定义，按钮与标题读它）。 */
+export function countTickedSpendItems(
+  planRows: readonly PlanRow[] | undefined,
+  price?: readonly PriceCandidate[],
+): number {
+  if (!planRows?.length) return 0
+  if (!price?.length) return planRows.filter(planRowTicked).length
+  let total = 0
+  for (const row of planRows) {
+    if (!planRowTicked(row)) continue
+    let matched = 0
+    if (row.id !== undefined) {
+      for (const candidate of price) {
+        if (candidate.rowId === row.id) matched += 1
+      }
+    }
+    total += matched > 0 ? matched : 1
+  }
+  return total
+}
+
+/** 一批待确认节点实际要产出的张数/条数（由各最终请求的 `outputCount` 唯一算出，不重复手算）。 */
+export function confirmedOutputCount(runs: number, price: readonly PriceCandidate[] = []): number {
+  return runs + price.reduce((extra, candidate) => {
+    const count = candidate.outputCount
+    return extra + (typeof count === 'number' && Number.isSafeInteger(count) && count >= 1 ? count : 1) - 1
+  }, 0)
+}
 
 type GenerationEtaBucket = {
   key: string
@@ -101,8 +160,6 @@ export type SpendConfirmRequest = {
   title: string
   message: string
   confirmLabel?: string
-  /** 标题和主按钮上写着几项的清单卡：勾掉一项，那个数跟着变。 */
-  labelsFor?: (ticked: number) => { title: string; confirmLabel: string }
   cancelLabel?: string
   /** 来源：'agent' = 外部 AI 助手（MCP）驱动，换机器人图标 + 副标。缺省按用户直发（金币图标）。 */
   source?: 'user' | 'agent'
@@ -112,7 +169,7 @@ export type SpendConfirmRequest = {
    * - 'reference'         = 参考图门：要花额度出参考图（定妆/场景卡），相机图标。
    * - 'plan'              = 方案门：AI 要往画布落一套节点方案（免费、可撤），分镜图标。
    */
-  kind?: 'generation' | 'reference' | 'plan' | 'contract' | 'anchorCheckpoint'
+  kind?: 'generation' | 'trust' | 'reference' | 'plan' | 'contract' | 'anchorCheckpoint'
   /** Durable production summary shown inside the existing confirmation shell. */
   contract?: ProductionContractView
   /**
@@ -136,26 +193,19 @@ export type SpendConfirmRequest = {
   onDirectionDecision?: (choiceKey: string | null) => void
   /** Recovery for an incomplete contract policy. Closing through this action is not a rejection. */
   onOpenPolicySettings?: () => void
-  /**
-   * P4 S3a 多镜确认卡「先试拍第 1 镜」（T3 拍板）：点它 = 不确认、不铸 grant，把「试拍」信号沿确认链回传
-   * （沿用 onOpenPolicySettings 的「请求对象带回调」模式，不改 boolean 契约）。缩到首镜 + 重封存 + 重发 gate = S4。
-   */
-  onTrialFirst?: () => void
-  /**
-   * P4 S3a 多镜确认卡「返回修改」：卡是只读决策面，改内容的家只有计划编辑器（一功能一个家）。
-   * 点它 = 不确认、把「回去改」信号回传（S3a 边界：回传即可，跳转计划编辑器 = 后续切片）。
-   */
-  onBackToEdit?: () => void
+  /** 主进程发来的那一问。用户的原动作只交还给发起它的卡，不从一个 false 推测。 */
+  challengeId?: string
+  onGateDismissed?: (reason: GateDismissal | 'trial') => void
   /** 明细行（节点 / 模型 / 预估），让用户一眼看懂谁要花钱、花在哪。 */
   details?: Array<{ label: string; value: string }>
-  /** 主按钮上印的价（金币 + 积分数，钱只印在按钮上、正文不写）。估不出 = 不带，按钮只写字，不印数、不写 0。 */
+  /** 主按钮上印的价（和发送键同一句，钱只印在按钮上、正文不写）。估不出 = 不带，按钮只写字，不印数、不写 0。 */
   confirmCredits?: string
-  /** 主按钮上那个价的单位（同发送键的显示单位）；积分才带硬币。缺省 = 积分。 */
-  confirmCostUnit?: SendCostUnit
   /** Optional checklist for a batch whose entries are not materialized yet. */
   planRows?: readonly PlanRow[]
   /** Receives the user's checklist edits before the batch is materialized. */
   onPlanToggle?: (row: PlanRow, checked: boolean) => void
+  /** 勾选变化时按「勾中的实际请求项数」同步重算标题和主按钮文案，确保按钮计数与费用未知数口径完全一致。 */
+  labelsFor?: (count: number) => Pick<SpendConfirmRequest, 'title' | 'confirmLabel'>
   /**
    * 这一批每一笔要问的价（卡上那一格「预估」从这里出，和发送键 / 批量条同一个问价入口、同一个费用块）。
    * 有勾选清单时只合计勾着的行（`planRowTicked`）；勾选变了不重问，合计当场变。
@@ -164,7 +214,7 @@ export type SpendConfirmRequest = {
 }
 
 /** `cardKey` = 这一张卡是哪一张：换到下一张卡时，上一张卡上的勾选、大图、单选都跟着它走，不留给下一张。 */
-type Pending = SpendConfirmRequest & { cardKey: string; resolve: (ok: boolean) => void }
+type Pending = SpendConfirmRequest & { cardKey: string; resolve: (ok: boolean, reason?: GateDismissal | 'trial') => void }
 
 export type SpendConfirmState = {
   /** 当前显示的确认（队首）。null = 无待确认。对话框只读这一个。 */
@@ -178,7 +228,8 @@ export type SpendConfirmState = {
   /** 弹确认；resolve true/false。要不要弹由调用方先过 spendConfirmationRequirement。已有在显 → 入队等候（不覆盖）。 */
   requestConfirm: (req: SpendConfirmRequest) => Promise<boolean>
   /** 对话框按钮回调：ok=确认。决议队首后自动晋升下一个。 */
-  resolvePending: (ok: boolean) => void
+  resolvePending: (ok: boolean, cardKey?: string, reason?: GateDismissal | 'trial') => void
+  withdrawChallenge: (challengeId: string) => void
   /**
    * 清单行的勾选：显示的状态只来自队首那一份行数据（受控框），调用方的 onPlanToggle 只是观察者。
    * 锁住的行不翻转。所有带清单的确认（画布组框 / 列表分区头 / 分镜批量）共用这一个口。
@@ -191,14 +242,31 @@ export const useSpendConfirmStore = create<SpendConfirmState>()((set, get) => ({
   queue: [],
   requestConfirm: (req) => {
     return new Promise<boolean>((resolve) => {
-      const entry = { ...req, cardKey: globalThis.crypto.randomUUID(), resolve }
+      const entry: Pending = {
+        ...req,
+        cardKey: globalThis.crypto.randomUUID(),
+        resolve: (ok, reason) => {
+          if (!ok) req.onGateDismissed?.(reason ?? 'unshown')
+          resolve(ok)
+        },
+      }
       // 队首空着就直接显；否则排队（根治：绝不覆盖已在等待的 resolve）。
       if (get().pending) set((state) => ({ queue: [...state.queue, entry] }))
       else set({ pending: entry })
     })
   },
-  resolvePending: (ok) => {
+  withdrawChallenge: (challengeId) => {
+    if (!challengeId) return
+    const { pending, queue, resolvePending } = get()
+    if (pending?.challengeId === challengeId) return resolvePending(false, pending.cardKey, 'withdrawn')
+    const waiting = queue.find((entry) => entry.challengeId === challengeId)
+    if (!waiting) return
+    set({ queue: queue.filter((entry) => entry !== waiting) })
+    waiting.resolve(false, 'withdrawn')
+  },
+  resolvePending: (ok, cardKey, reason) => {
     const p = get().pending
+    if (!p || (cardKey !== undefined && cardKey !== p.cardKey)) return
     // 先决议当前队首，再从队列晋升下一个到显示位（空则 null）。
     set((state) => {
       const [next, ...rest] = state.queue
@@ -207,13 +275,13 @@ export const useSpendConfirmStore = create<SpendConfirmState>()((set, get) => ({
         queue: rest,
       }
     })
-    p?.resolve(ok)
+    p.resolve(ok, reason)
   },
   togglePlanRow: (row, checked) => {
     const p = get().pending
     if (!p?.planRows || row.disabled || row.blocked) return
     const planRows = settlePlanRows(p.planRows.map((candidate) => (candidate === row || (row.id !== undefined && candidate.id === row.id) ? { ...candidate, checked } : candidate)))
-    set({ pending: { ...p, planRows, ...p.labelsFor?.(planRows.filter(planRowTicked).length) } })
+    set({ pending: { ...p, planRows, ...p.labelsFor?.(countTickedSpendItems(planRows, p.price)) } })
     p.onPlanToggle?.(row, checked)
   },
 }))
@@ -323,7 +391,7 @@ export async function confirmStoryboardPlanBatch(opts: {
   price: readonly PriceCandidate[]
 }): Promise<boolean> {
   return askInProject(opts.project, {
-    ...opts.labelsFor(opts.planRows.filter(planRowTicked).length),
+    ...opts.labelsFor(countTickedSpendItems(opts.planRows, opts.price)),
     labelsFor: opts.labelsFor,
     message: '',
     kind: 'generation',
@@ -344,17 +412,17 @@ export async function confirmGenerationResend(input: {
    * 同一条样片第二次出高清（第一次不问）：同一张「再发一次」卡，只换文案、主按钮印 1080p 价（估不出不印数）。
    * 板 SampleMode：sample.confirm-second-hd。
    */
-  secondSampleFinal?: { resolution: string; credits?: string; unit?: SendCostUnit }
+  secondSampleFinal?: { resolution: string; credits?: string }
 }): Promise<boolean> {
   if (input.secondSampleFinal) {
-    const { resolution, credits, unit } = input.secondSampleFinal
+    const { resolution, credits } = input.secondSampleFinal
     return useSpendConfirmStore.getState().requestConfirm({
       kind: 'generation',
       title: i18n.t('generationCommon.sample.secondFinal.title', { resolution }),
       message: i18n.t('generationCommon.sample.secondFinal.message', { resolution }),
       confirmLabel: i18n.t('generationCommon.sample.secondFinal.confirm'),
       cancelLabel: i18n.t('common.cancel'),
-      ...(credits ? { confirmCredits: credits, ...(unit ? { confirmCostUnit: unit } : {}) } : {}),
+      ...(credits ? { confirmCredits: credits } : {}),
     })
   }
   const kind = input.kind === 'image' || input.kind === 'video' ? input.kind : 'other'
@@ -444,7 +512,7 @@ function etaMinutes(count: number, kind: GenerationCostKind, context?: Generatio
 
 /** 件数 + 额度提示；文本耗时无可靠估计，不沿用媒体的固定时长。 */
 export function describeGenerationCost(runs: number, kind: GenerationCostKind = 'image', context?: GenerationCostContext, price: readonly PriceCandidate[] = []): string {
-  const count = runs + price.reduce((extra, candidate) => extra + (candidate.outputCount ?? 1) - 1, 0)
+  const count = confirmedOutputCount(runs, price)
   if (kind === 'text') return i18n.t('generationCommon.spend.cost.text', { count })
   const minutes = etaMinutes(runs, kind, context)
   const unit = i18n.t(`generationCommon.spend.cost.units.${kind}`, { count })

@@ -59,6 +59,7 @@ import {
 } from './generationCanvasReactFlowVisualContract'
 import { measuredRectFromInternalNode } from './canvasMeasuredNodeRect'
 import { edgeLabelTransform, useCanvasLiveZoom } from './canvasViewportScale'
+import { CanvasNodeBodyBoundary, CanvasNodeOuterBoundary, ReadOnlyEdgeAnchorHandle } from './CanvasNodeErrorBoundary'
 import type { CanvasPluginNodeState } from '../plugins/canvasPluginTypes'
 
 const MAGNETIC_HANDLE_ICON_RADIUS = 14.5
@@ -240,38 +241,6 @@ function GenerationFlowConnectionHandle({
   )
 }
 
-const READ_ONLY_ANCHOR_STYLE: React.CSSProperties = {
-  width: 1,
-  height: 1,
-  opacity: 0,
-  border: 0,
-  padding: 0,
-  minWidth: 0,
-  minHeight: 0,
-  background: 'transparent',
-  pointerEvents: 'none',
-}
-
-/**
- * 只读画布仍需挂载 1×1 不可交互的锚点：@xyflow/system 在 DOM 测量后会把 handleBounds 写成
- * `{ source, target }`（即使为空也真值），不再回退到 node.handles，缺 Handle 会报 008 并丢掉整条只读边。
- */
-function ReadOnlyEdgeAnchorHandle({ id, type, position }: { id: string; type: 'source' | 'target'; position: Position }): JSX.Element {
-  return (
-    <Handle
-      id={id}
-      type={type}
-      position={position}
-      isConnectable={false}
-      isConnectableStart={false}
-      isConnectableEnd={false}
-      aria-hidden="true"
-      tabIndex={-1}
-      style={READ_ONLY_ANCHOR_STYLE}
-    />
-  )
-}
-
 /**
  * 卡片上只有显式标了 draggable 的元素（拖进时间轴的把手、版本托盘条目）能起原生拖放。文字选区、图片这类隐式拖放
  * 一旦开始，浏览器就不再派发 pointerup / mouseup，React Flow 的节点拖动收不到松手（2026-09-25 粘鼠标实测）。
@@ -369,9 +338,9 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
         width: size.width,
         height: size.height,
         pointerEvents: groupPort ? 'none' : undefined,
-        ...selectionOutline(outlineZoom),
+        ...selectionOutline(outlineZoom, { halo: !data.externalHighlight }),
         '--generation-flow-node-height': `${size.height}px`,
-      } as React.CSSProperties}
+      } as React.CSSProperties & Record<'--generation-flow-node-height', string>}
       aria-hidden={groupPort || undefined}
     >
       {/* 缩放把手只给「唯一选中」的那张卡：多选时每张卡各挂 8 个把手（全选 180 张 = 1440 个），每个都被浏览器
@@ -409,12 +378,13 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
           if (!origin || (origin.x === geometry.x && origin.y === geometry.y && origin.width === geometry.width && origin.height === geometry.height)) return
           const latest = useGenerationCanvasStore.getState().nodes.find(candidate => candidate.id === node.id)
           if (!latest) return
-          captureHistory()
+          const editingWhiteboard = useWhiteboardSession.getState().nodeId === node.id
+          if (!editingWhiteboard) captureHistory()
           updateNode(node.id, {
             position: { x: geometry.x, y: geometry.y },
             size: { width: geometry.width, height: geometry.height },
             meta: { ...latest.meta, userResized: true, previewHeight: geometry.height },
-          }, { history: false })
+          }, editingWhiteboard ? { history: false, origin: 'runtime' } : { history: false })
         }}
       />
       {!data.readOnly ? (
@@ -431,6 +401,7 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
       {!groupPort ? (
         <GenerationFlowNodeScope>
           <NodeEmptyStateProvider engaged={primarySelection} readOnly={data.readOnly}>
+          <CanvasNodeBodyBoundary node={node} readOnly={data.readOnly} fullContent={fullContent}>
           {fullContent ? (
             // 节点渲染器按种类懒加载（renderRegistry 的 React.lazy）。第一次建某种节点时 chunk 还没到，
             // 若没有就近的 Suspense 边界，React 会把最近那层（NomiStudioApp 包住整个画布的那个）
@@ -467,6 +438,7 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
               readOnly={data.readOnly}
             />
           )}
+          </CanvasNodeBodyBoundary>
           </NodeEmptyStateProvider>
         </GenerationFlowNodeScope>
       ) : null}
@@ -617,5 +589,13 @@ function GenerationFlowEdgeView({ id, sourceX, sourceY, targetX, targetY, source
   )
 }
 
-export const nodeTypes = { generation: React.memo(GenerationFlowNodeView, sameGenerationFlowNodeRender) }
+function GuardedGenerationFlowNode(props: NodeProps<GenerationFlowNode>): JSX.Element {
+  return (
+    <CanvasNodeOuterBoundary nodeProps={props}>
+      <GenerationFlowNodeView {...props} />
+    </CanvasNodeOuterBoundary>
+  )
+}
+
+export const nodeTypes = { generation: React.memo(GuardedGenerationFlowNode, sameGenerationFlowNodeRender) }
 export const edgeTypes = { generation: React.memo(GenerationFlowEdgeView, sameGenerationFlowEdgeRender) }

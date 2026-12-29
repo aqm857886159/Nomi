@@ -1,9 +1,9 @@
 export type {
-  ArchetypeExpressionChannel,
   ArchetypeIntent,
   ArchetypeMode,
   ArchetypeReferenceSlot,
   ArchetypeReferenceSlotKind,
+  ArchetypeRegionEdit,
   ArchetypeTransportTaskKind,
   FixedVideoOutput,
   ModelArchetype,

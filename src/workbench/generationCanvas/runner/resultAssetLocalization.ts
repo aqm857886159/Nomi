@@ -104,7 +104,7 @@ export function lastSaveFailure(request: Pick<RemoteMediaSaveRequest, 'projectId
   return failures.get(saveKey(request))
 }
 
-/** 测试专用：忘掉本次运行正在下的和没存成的。 */
+/** 测试专用：忘掉本次运行正在下的和没存成的。 @internal 只给测试用 */
 export function resetRemoteMediaSavesForTests(): void {
   saves.clear()
   failures.clear()

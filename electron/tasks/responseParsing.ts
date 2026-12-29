@@ -3,7 +3,10 @@ import type { HttpOperation } from "../catalog/types";
 // docs/plan/2026-06-04-runtime-split-execution.md 第 2 步）。
 // 把各家 provider 返回的任意 JSON 结构按映射表抽取资产 URL / 状态 / 元数据。
 // 纯函数、无副作用、最易出 bug ——本模块的核心价值就是为它补上 characterization 测试。
-import { extractTaskId as extractTaskIdShared } from "../ai/requestPipeline";
+import {
+  extractTaskId as extractTaskIdShared,
+  hasNestedTaskHandle,
+} from "../ai/requestPipeline";
 import { firstString, isJsonRecord, readNestedRecord, trim, type JsonRecord } from "../jsonUtils";
 
 export type { TaskStatus } from "../shared/contracts/taskStatus";
@@ -130,7 +133,7 @@ export function resolveTaskStatus(response: unknown, responseMapping: JsonRecord
   return { status: "queued", unrecognizedStatus: rawStatus };
 }
 
-/** 只要状态、不关心动词是否认得时的取值投影（解析逻辑单一真相在 `resolveTaskStatus`）。 */
+/** 只要状态、不关心动词是否认得时的取值投影（解析逻辑单一真相在 `resolveTaskStatus`）。 @internal 只给测试用 */
 export function taskStatusFromResponse(response: unknown, responseMapping: JsonRecord | null, statusMapping: Record<string, string[]> | undefined, assetUrls: string[]): TaskStatus {
   return resolveTaskStatus(response, responseMapping, statusMapping, assetUrls).status;
 }
@@ -232,7 +235,12 @@ export function providerMetaFromResponse(response: unknown, mapping: JsonRecord 
   return meta;
 }
 
-export function profileAcceptanceIdentity(response: unknown, operation: HttpOperation, fallback: string) {
+type AcceptanceMapping = Pick<
+  HttpOperation,
+  "response_mapping" | "provider_meta_mapping"
+>;
+
+export function profileAcceptanceIdentity(response: unknown, operation: AcceptanceMapping, fallback: string) {
   const { response_mapping: rawResponseMapping, provider_meta_mapping: rawMetaMapping } = operation;
   const responseMapping = isJsonRecord(rawResponseMapping) ? rawResponseMapping : null;
   const providerMetaMapping = isJsonRecord(rawMetaMapping) ? rawMetaMapping : null;
@@ -256,4 +264,23 @@ export function profileAcceptanceIdentity(response: unknown, operation: HttpOper
     providerMeta.query_id = providerMeta.query_id || providerTaskId;
   }
   return { taskId: firstString(providerTaskId, fallback), providerMeta, responseMapping };
+}
+
+/** Never supply a locally generated fallback as acceptance evidence. */
+export function hasReturnedTaskId(
+  response: unknown,
+  operation: AcceptanceMapping = {},
+): boolean {
+  const parsed = maybeParseJsonString(response);
+  if (!isJsonRecord(parsed) && !Array.isArray(parsed)) return false;
+  const identity = profileAcceptanceIdentity(parsed, operation, "");
+  if (identity.taskId || hasNestedTaskHandle(parsed)) return true;
+  const providerMetaMapping = isJsonRecord(operation.provider_meta_mapping)
+    ? operation.provider_meta_mapping
+    : null;
+  return [
+    ...valuesFromMapping(parsed, identity.responseMapping, "task_id"),
+    ...valuesFromMapping(parsed, providerMetaMapping, "task_id"),
+    ...valuesFromMapping(parsed, providerMetaMapping, "query_id"),
+  ].some(value => typeof value === "number" && Number.isFinite(value));
 }

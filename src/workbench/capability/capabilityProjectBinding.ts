@@ -27,6 +27,7 @@ const ANY_PROJECT_OPS: ReadonlySet<string> = new Set([
   'asset.read', // 素材库在主进程，按 projectId 取
   'export.read', // 导出作业登记在主进程，按 projectId 取
   'spend.confirm', // 花钱确认：停在项目库也必须弹得出来，钱批给哪个项目由主进程的凭据定
+  'generation.gate.withdraw', // 原确认可能还在项目库的排队列表中
   'generation.gate.confirm', // 同上，卡上带着项目名
   'plan.confirm', // 落方案前的确认：不是打开的那个项目就在卡上标出来
   'provider.remove.confirm', // 连接与模型属于整个应用，不属于某个项目

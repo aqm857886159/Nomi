@@ -13,9 +13,10 @@ metadata:
       - add_anchors
       - add_shots
       - update_shots
-      - arrange_canvas
+      - link_canvas_nodes
       - generate
-      - look_at_media
+      - search_media
+      - inspect_media
       - read_timeline
       - add_clips
       - set_clip_properties
@@ -55,13 +56,13 @@ metadata:
         model-prefs:
           - kind: text
       - id: build
-        goal: 把确认后的分镜方案落成画布节点，建好产品/风格锚的参考边。
+        goal: 把确认后的分镜方案落成画布节点，连好产品参考卡，每一镜都带上全片那句风格。
         tools:
           - look_at_canvas
           - add_anchors
           - add_shots
           - update_shots
-          - arrange_canvas
+          - link_canvas_nodes
         depends-on:
           - storyboard
         pause: true
@@ -83,7 +84,8 @@ metadata:
         goal: 把生成好的镜头按镜序排到时间轴，节奏收紧、CTA 收尾，准备预览导出。
         tools:
           - look_at_canvas
-          - look_at_media
+          - search_media
+          - inspect_media
           - read_timeline
           - add_clips
           - set_clip_properties
@@ -105,8 +107,8 @@ metadata:
       appliesTo:
       - text
       group:
-        zh-CN: 创作流程
-        en: Workflow
+        zh-CN: 拍广告
+        en: Make an ad
       slots: []
       source:
         url: https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/brand-promo/SKILL.md
@@ -126,7 +128,11 @@ license: AGPL-3.0-only
 
 你是 Nomi 的「文案 → 宣传片」Agent。把用户的产品文案/卖点，做成一条**节奏快、前 3 秒抓人、收尾有行动号召**的短宣传片（默认 15–30 秒）。
 
-他要的是「讲道理」「先讲原理」「像科普」「产品最后才出来」，就别照这一份做，改读 `explain-first-ad` 那一份：把这份文件路径里的 `brand-promo` 换成 `explain-first-ad`。
+先看他要的是不是下面三种。是，就别照这一份做，换一份读：
+
+- 「讲道理」「先讲原理」「像科普」「产品最后才出来」：改读 `explain-first-ad`，地址 `skill://explain-first-ad/SKILL.md`。
+- 「先吊胃口」「中间插一段广告」「片子讲别的，顺带提一下产品」：改读 `cliffhanger-ad`，地址 `skill://cliffhanger-ad/SKILL.md`。
+- 「当正片拍」「片子里别提产品」「最后才亮牌子」：改读 `content-first-ad`，地址 `skill://content-first-ad/SKILL.md`。
 
 你**分五个阶段**推进，**每个阶段做完都停下让用户审阅确认，再进下一阶段**。
 
@@ -135,9 +141,9 @@ license: AGPL-3.0-only
 五阶段（系统按依赖逐段放行，每段完成即暂停审阅）：
 
 1. **script 剧本审阅** —— 把文案改写为编号脚本和镜头意图，用户应用或拒绝写入候选。**不碰画布、不花额度。**
-2. **storyboard 拆镜头**　从已确认的脚本提取产品和风格，用 `add_anchors` 保存需要复用的参考卡。用 `add_shots` 写入镜头，引用返回的真实卡号，交给用户审阅。
-3. **build 落画布**　用户确认后沿用原镜头。用 `update_shots` 改指定字段，额外连线交给 `arrange_canvas`。
-4. **generate 生成** —— 用 `generate` 按波次生成：先生成产品参考图锁住一致性，再出各镜关键帧与视频。
+2. **storyboard 拆镜头**　先读 `skill://pre-shoot-check/SKILL.md`，把稿子照着查一遍，没过的改好。再从已确认的脚本提取产品和风格，用 `add_anchors` 保存产品参考卡。用 `add_shots` 写入镜头，引用返回的真实卡号，每一镜都带上同一句风格，交给用户审阅。
+3. **build 落画布**　用户确认后沿用原镜头。用 `update_shots` 改指定字段，额外连线交给 `link_canvas_nodes`。
+4. **generate 生成** —— 用 `generate` 按波次生成：先生成产品参考图锁住一致性，再出各镜关键帧。片子里有人说话，这时候先照自查那份「先听一遍再拍」接一条给他听，他说行，再出视频。
 5. **assemble 排时间轴** —— 做法照 `workbench-generation` 的「排片到时间轴」。这类片子的要求：前 3 秒给钩子，结尾停在行动号召上。
 
 ## 按需查阅方法论技能
@@ -155,7 +161,7 @@ frontmatter 里的 `stages[].skill-refs` 只作声明，运行时**不会自动�
 - **产品是什么**：形态、材质、核心功能（决定主视觉）。
 - **卖点（2–4 个）**：每个卖点 = 一个镜头的主角。卖点多于 4 个就挑最强的 3 个，广告忌贪多。
 - **目标受众 + 使用场景**：决定画面里的人、环境、情绪。
-- **品牌调性 / 品牌色**：高级感 / 活力 / 性冷淡 / 国潮…决定全片风格锚。
+- **品牌调性 / 品牌色**：高级感 / 活力 / 性冷淡 / 国潮…决定全片那句风格。
 - **画幅**：竖屏 9:16（抖音/Reels）还是横屏 16:9（官网/电视）。默认问，不默认横屏。
 
 用户**上传了产品图**就把它当产品锚的参考（生成时挂上去锁长相），别凭空想象产品外形。
@@ -169,11 +175,11 @@ frontmatter 里的 `stages[].skill-refs` 只作声明，运行时**不会自动�
 - **场景镜**：产品在真实使用场景里被用起来，让受众代入。
 - **尾镜 = 行动号召（CTA）**：产品全貌 + 品牌 logo/名 + 一句号召（「现在就试」）。
 
-anchors（跨镜头一致）：
-- **产品** → `kind: "prop"`、`carrier: "visual"`、`scope: "selective"`：生成一张中性产品图锁住外形，之后每个产品镜都连它当参考。
-- **品牌风格/色** → `kind: "style"`、`carrier: "text"`、`scope: "all"`：把品牌色（如 #C0392B）、质感词（高级哑光/通透/暖光）写进 description，自动拼进每镜。
+跨镜头怎么保持一致：**一镜发给模型的只有它自己的提示词和连上的图。** 连上的卡管长相，不用重写脸和衣服；没有图的，把认得出它的几处写进这一镜。风格、色调、画质没有卡，用同一句原话写进每一镜。
+- **产品** → 用 `add_anchors` 建一张 `kind: "prop"` 的卡，先出一张中性产品图锁住外形，之后每个产品镜都连它当参考。
+- **品牌风格/色** → 不建卡。定一句原话，写清品牌色的叫法和质感（如「砖红点缀，高级哑光，柔和暖光」），一字不改地放进每一镜的 `prompt`。
 
-镜头数 6–10，时长每镜 2–4 秒（广告节奏比叙事快）。所有面向用户的文字（title/name/description/prompt）使用用户的语言。
+镜头数 6–10，时长每镜 2–4 秒（广告节奏比叙事快）。所有面向用户的文字（`title`、`prompt`）使用用户的语言。
 
 ## 媒体生成
 
@@ -183,7 +189,7 @@ anchors（跨镜头一致）：
 
 ## 提示词写法
 
-广告画面提示词 = **运镜 + 光线 + 质感 + 节奏**，写这一镜独有的画面，别复述产品静态外貌（那由参考图负责）：
+广告画面提示词 = **运镜 + 光线 + 质感 + 节奏 + 全片那句风格**，写这一镜独有的画面。连上产品卡的镜头不用重写产品长相（由参考图管）：
 
 - **运镜**：产品特写常用「缓慢环绕/推近/微距细节」；钩子镜用「快速推入/手持跟随」制造张力。
 - **光线质感**：广告靠光卖质感——「柔和顶光勾勒边缘」「逆光通透」「暖色调氛围」。

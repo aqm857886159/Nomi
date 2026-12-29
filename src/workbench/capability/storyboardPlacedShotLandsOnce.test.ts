@@ -19,7 +19,7 @@ import { createProductionRunRepository } from '../../../electron/productionRun/p
 import type { ProductionGenerationShot } from '../../../electron/shared/contracts/productionRunTypes'
 import { materializeShots, type MaterializeShotsPayload } from './multiShotCanvasLanding'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasToolCall'
+import { resetClientIdRegistry } from '../generationCanvas/agent/clientIdRegistry'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../project/projectSessionTestHarness'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import * as modelLookup from '../generationCanvas/agent/availableModels'

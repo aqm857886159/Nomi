@@ -3,12 +3,14 @@ import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
+  agentModels: vi.fn(),
   listModels: vi.fn(),
   listVendors: vi.fn(),
 }))
 
 vi.mock('../workbench/api/modelCatalogApi', () => ({
   annotateCatalogModelContextWindows: <T,>(rows: readonly T[]) => [...rows],
+  getWorkbenchAgentModelSnapshot: mocks.agentModels,
   getWorkbenchModelCatalogHealth: vi.fn(),
   getWorkbenchModelCatalogSnapshot: vi.fn().mockResolvedValue(null),
   listWorkbenchModelCatalogModels: mocks.listModels,
@@ -21,7 +23,6 @@ import {
   getCatalogStoreState,
   keepUsableModelRows,
   notifyModelOptionsRefresh,
-  optionsAfterReadFailure,
   peekCatalogModelOptions,
   peekLastGoodModelOptions,
   preloadModelOptions,
@@ -222,9 +223,36 @@ it('agent catalog capture includes reference-only models through the real public
     : kind === 'image'
       ? [row('edit-only', ['image_edit'], { archetypeId: 'gpt-image-2' }), row('unpublished', [], { archetypeId: 'gpt-image-2' })]
       : [])
-  const { listAvailableModelsForAgent } = await import('../workbench/generationCanvas/agent/availableModels')
+  const { listAvailableModelsForAgent, buildAgentModelEntries } = await import('../workbench/generationCanvas/agent/availableModels')
+  const options = await Promise.all([preloadModelOptions('video', 'image_to_video'), preloadModelOptions('imageEdit')])
+  mocks.agentModels.mockResolvedValueOnce({ revision: 1, entries: buildAgentModelEntries(options.flat()) })
   const entries = await listAvailableModelsForAgent()
   expect(entries.map((entry) => entry.modelId).sort()).toEqual(['edit-only', 'reference-video'])
+})
+
+it('shares concurrent agent catalog reads, reuses unchanged rows and discards a late pre-refresh result', async () => {
+  resetCatalogStoreForTests()
+  mocks.agentModels.mockReset()
+  const { listAvailableModelsForAgent } = await import('../workbench/generationCanvas/agent/availableModels')
+  const audio = { kind: 'audio', vendor: 'voice', label: 'Voice', modelId: 'voice-v1', modelAlias: null, defaultModeId: '', modes: [] }
+  mocks.agentModels.mockResolvedValueOnce({ revision: 1, entries: [audio] }).mockResolvedValueOnce({ revision: 1 })
+  const [first, same] = await Promise.all([listAvailableModelsForAgent(), listAvailableModelsForAgent()])
+  expect(first).toMatchObject([audio])
+  expect(same).toEqual(first)
+  expect(mocks.agentModels).toHaveBeenCalledTimes(1)
+  await expect(listAvailableModelsForAgent()).resolves.toEqual(first)
+  expect(mocks.agentModels).toHaveBeenLastCalledWith(1)
+
+  let finishOld!: (snapshot: unknown) => void
+  mocks.agentModels.mockImplementationOnce(() => new Promise((resolve) => { finishOld = resolve }))
+  const stale = listAvailableModelsForAgent()
+  notifyModelOptionsRefresh()
+  mocks.agentModels.mockResolvedValueOnce({ revision: 2, entries: [] })
+  const refreshed = listAvailableModelsForAgent()
+  finishOld({ revision: 1, entries: [audio] })
+  await expect(refreshed).resolves.toEqual([])
+  await expect(stale).resolves.toEqual([])
+  expect(mocks.agentModels).toHaveBeenCalledTimes(4)
 })
 
 describe('a failed catalog read never throws away the last good list', () => {
@@ -245,7 +273,6 @@ describe('a failed catalog read never throws away the last good list', () => {
 
     expect(peekCatalogModelOptions('image')).toBeNull()
     expect(peekLastGoodModelOptions('image')?.map((option) => option.value)).toEqual(['keeper'])
-    expect(optionsAfterReadFailure([], 'image').map((option) => option.value)).toEqual(['keeper'])
   })
 
   it('a failing vendors:list also leaves the last good list in place', async () => {
@@ -254,7 +281,7 @@ describe('a failed catalog read never throws away the last good list', () => {
     notifyModelOptionsRefresh()
     mocks.listVendors.mockRejectedValue(new Error('vendors:list exploded'))
     await expect(preloadModelOptions('image')).rejects.toThrow('vendors:list exploded')
-    expect(optionsAfterReadFailure([], 'image').map((option) => option.value)).toEqual(['keeper-2'])
+    expect(peekLastGoodModelOptions('image')?.map((option) => option.value)).toEqual(['keeper-2'])
   })
 
   it('an empty first read is not sticky once models arrive', async () => {
@@ -298,10 +325,8 @@ describe('a failed catalog read never throws away the last good list', () => {
   })
 
   it('treats non-empty bucket rows with zero matches for requiredMode as settled empty []', async () => {
-    const { hasCatalogRows } = await import('./modelCatalogCache')
     mocks.listModels.mockResolvedValueOnce([row('t2i-only', ['text_to_image'])])
     await expect(preloadModelOptions('image', 'text_to_image')).resolves.toMatchObject([{ value: 't2i-only' }])
-    expect(hasCatalogRows('imageEdit')).toBe(true)
     expect(peekCatalogModelOptions('imageEdit', 'image_edit')).toEqual([])
   })
 
@@ -329,7 +354,7 @@ describe('a failed catalog read never throws away the last good list', () => {
     expect(failure).toBeInstanceOf(Error)
 
     expect(peekCatalogModelOptions('image', 'image_edit')).toBeNull()
-    const kept = optionsAfterReadFailure([], 'image', 'image_edit')
+    const kept = peekLastGoodModelOptions('image', 'image_edit') ?? []
     expect(kept.map((option) => option.value)).toEqual(['both'])
     const derived = deriveModelCatalogStatus({ kind: 'image', options: kept, health: null, error: failure as Error, loading: false })
     expect(derived.status).toBe('stale_kept')
@@ -340,7 +365,6 @@ describe('a failed catalog read never throws away the last good list', () => {
     mocks.listModels.mockRejectedValue(new Error('models:list exploded'))
     await expect(preloadModelOptions('audio')).rejects.toThrow('models:list exploded')
     expect(peekLastGoodModelOptions('audio')).toBeNull()
-    expect(optionsAfterReadFailure([], 'audio')).toEqual([])
   })
 })
 

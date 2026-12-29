@@ -18,6 +18,12 @@ function option(partial: Partial<ModelOption> & Pick<ModelOption, 'value' | 'lab
 }
 
 describe('buildNodeModelChangePatch', () => {
+  it('reconciles stale parameters when selecting a model on a node without a previous archetype', () => {
+    const node = { ...createGenerationNode({ id: 'video', kind: 'video' }), meta: { modelKey: 'custom-video', modelVendor: 'custom', size: '960P' } }
+    const next = option({ value: 'agnes-video-2.5', modelKey: 'agnes-video-2.5', label: 'Agnes Video 2.5', vendor: 'agnes' })
+    const patch = buildNodeModelChangePatch({ node, nodes: [node], edges: [], modelOptions: [next], value: next.value, vendor: next.vendor })
+    expect(patch.meta).toMatchObject({ modelKey: next.modelKey, size: '720P', archetype: { id: next.modelKey, modeId: 'text' } })
+  })
   it('projects ordered reference declarations with the selected model identity and replaces stale declarations', () => {
     const node = createGenerationNode({ id: 'video', kind: 'video' })
     const next = option({ value: 'three', vendor: 'custom', label: 'Three', meta: {

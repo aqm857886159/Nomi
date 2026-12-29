@@ -179,6 +179,7 @@
   },
   "分镜": {
     "从选中的文稿拆出镜头": "f3-f16b.walk.mjs",
+    "助手写分镜时，左边空着就跟着长，正在写字就一格不动": "see-storyboard.walk.mjs",
     "助手按分镜技能起草十几镜": "agent-storyboard-draft-real.rehearsal.walk.mjs",
     "整片拆解能取消，也能拆完": "deconstruct-real.rehearsal.walk.mjs",
     "按镜头拆不出东西时，说得出下一步": "shot-cut-empty-states.walk.mjs",
@@ -213,9 +214,8 @@
     "在剪辑节点里拖片段，画布不跟着动": "clip-gesture-ownership.walk.mjs",
     "片段小标签不被手柄盖住": "clip-label-under-handle.walk.mjs",
     "在剪辑节点里剪完，四种导出都走得通": "clip-node-editing.walk.mjs",
-    "剪辑面板的属性区和工具条各管各的": "editing-panel-system.walk.mjs",
+    "选中一段是它的属性，不选是对话，窗口多窄都摆得开": "editing-one-right-card.walk.mjs",
     "纯手工剪完一支 15 秒短片": "editing-real-user-pass.walk.mjs",
-    "跟着新手引导能走到时间轴": "journey-tour-timeline.walk.mjs",
     "时间轴右键菜单": "timeline-context-menu.walk.mjs",
     "片段首尾相接时，拖动不跳": "timeline-drag-real-shape.walk.mjs",
     "挪动镜头，字幕和配音跟着走": "timeline-follow-shot.walk.mjs",
@@ -227,8 +227,7 @@
     "转场预览的画面是对的": "timeline-transition-preview.walk.mjs",
     "转场看得见、点得到，又不挡裁剪": "timeline-visual-feedback.walk.mjs",
     "从视频节点直接剪一段": "video-clip-direct.walk.mjs",
-    "画布上的结果一键上时间轴，能撤": "adoption-bridge.walk.mjs",
-    "管整片的和管这一段的分得清": "preview-control-scope.walk.mjs"
+    "画布上的结果一键上时间轴，能撤": "adoption-bridge.walk.mjs"
   },
   "导出": {
     "生成的视频上时间轴、导出，重启还在": "generated-video-export-restart.walk.mjs",
@@ -242,7 +241,7 @@
     "助手改文稿，一直到存盘": "agent-runtime-editing.walk.mjs",
     "助手做出来的网页类成品能打开": "agent-artifact.walk.mjs",
     "回复里的代码块看得清、能复制": "agent-code-block.walk.mjs",
-    "叫停以后，已用的上下文不归零": "agent-context-usage-stop.walk.mjs",
+    "聊久了看得见装了多少，能整理、能改要点": "agent-context-tidy.walk.mjs",
     "新内容来时跟到底，往上翻时不抢": "agent-conversation-follow.walk.mjs",
     "附件读得到，默认模型用得对": "agent-domain-owners.walk.mjs",
     "说了先别生成，就不显示在排队": "agent-draft-not-queued.walk.mjs",
@@ -452,7 +451,6 @@
     "顶栏右侧的 Nomi 入口": "nomi-entry-topbar.walk.mjs",
     "几层浮层叠起来时，谁上谁下": "overlay-z-order.walk.mjs",
     "更新没装上时，点一下重试": "pending-install-pill.walk.mjs",
-    "窄窗口里，预览页侧栏让得开": "preview-narrow-panels.walk.mjs",
     "外壳改版后的整体样子": "shell-redesign.walk.mjs",
     "有新版本时的提醒，两处都对": "update-reminder-host.walk.mjs",
     "停住坏掉的一样，别的照常；断网、名单写坏也照常": "paused-feature.walk.mjs",

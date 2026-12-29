@@ -1,10 +1,11 @@
+import type { CertificationSubmissionState } from "../shared/contracts/providerAdapterContract";
+export { CERTIFICATION_SUBMISSION_STATES, type CertificationSubmissionState } from "../shared/contracts/providerAdapterContract";
 import type { ProfileKind } from "../catalog/types";
 import type { FetchTaskResultFn, RunTaskFn } from "../capabilityCore/core";
 import type { CertificationMediaEvidence } from "../providerAdapter/certificationMedia";
 import type { AdapterVerificationResult } from "../providerAdapter/verifier";
 export const CERTIFICATION_LEDGER_VERSION = 3 as const;
 export const PROMOTION_JOURNAL_VERSION = 2 as const;
-export const CERTIFICATION_SUBMISSION_STATES = ["idle", "submitting", "submitted", "unknown", "settled"] as const;
 export const CERTIFICATION_START_TRANSACTION_STATES = ["intent", "run_persisted", "catalog_staged", "committed", "rolled_back"] as const;
 export const PROMOTION_JOURNAL_STATES = [
   "prepared",
@@ -17,7 +18,6 @@ export const PROMOTION_TERMINAL_STAGES = ["completed", "partial"] as const;
 
 /** Provider-declared capability only; Nomi still reconciles uncertainty and never claims remote exactly-once. */
 export type RemoteIdempotencyCapability = "supported" | "unsupported" | "unknown";
-export type CertificationSubmissionState = typeof CERTIFICATION_SUBMISSION_STATES[number];
 export type CertificationStartTransactionState = typeof CERTIFICATION_START_TRANSACTION_STATES[number];
 export type CertificationCheckpoint =
   | "prepared"

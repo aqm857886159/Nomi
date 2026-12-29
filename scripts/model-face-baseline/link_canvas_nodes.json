@@ -1,0 +1,86 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "canvas.write",
+  "description": "Link existing canvas nodes as references. Connecting existing canvas cards with reference edges. Not for layout (tidy_canvas), add_shots, add_anchors, make_artifact or stage_shot.",
+  "effect": "reversible_local",
+  "effectGroups": [
+    "canvas-node-creation"
+  ],
+  "examples": [
+    {
+      "arguments": {
+        "links": [
+          {
+            "fromId": "node-char",
+            "role": "character_ref",
+            "toId": "node-shot-2"
+          }
+        ]
+      },
+      "when": "Use the character sheet as a reference for a shot:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": null,
+  "mcpGuidelines": [
+    "Read before you write: use only IDs read in this conversation.",
+    "Local and reversible. Report only what userSees confirms."
+  ],
+  "mcpTransportFields": null,
+  "name": "link_canvas_nodes",
+  "nextAction": "none",
+  "profileReason": "mcpHandwrittenTransport",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "links": {
+        "description": "Reference links between existing canvas nodes.",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "fromId": {
+              "description": "Source node id from look_at_canvas.",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "role": {
+              "description": "Default reference. Keyframes use character_ref for cast, style_ref for style. first_frame uses an image or an explicitly approved video end frame. Check model slots per mode. Text nodes supply only prompt context to: text, character, scene, image, keyframe, video, model3d. Only the generic reference mode works for text. These kinds produce nothing to reference: shot_table, clip, shot, output, model3d, agent-artifact. Unsupported edges appear in skippedEdges.",
+              "enum": [
+                "reference",
+                "first_frame",
+                "last_frame",
+                "style_ref",
+                "character_ref",
+                "composition_ref"
+              ],
+              "type": "string"
+            },
+            "toId": {
+              "description": "Target node id from look_at_canvas.",
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "fromId",
+            "toId"
+          ],
+          "type": "object"
+        },
+        "maxItems": 48,
+        "minItems": 1,
+        "type": "array"
+      }
+    },
+    "required": [
+      "links"
+    ],
+    "type": "object"
+  }
+}

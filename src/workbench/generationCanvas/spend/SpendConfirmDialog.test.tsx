@@ -6,6 +6,7 @@ import { MantineProvider } from '@mantine/core'
 import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
+import { handleCapabilityApply } from '../../capability/capabilityApplyHandler'
 import { confirmGenerationGateForAgent } from '../../capability/generationGateConfirm'
 import { SpendConfirmDialog, SpendConfirmHost } from './SpendConfirmDialog'
 import { confirmGenerationResend, useSpendConfirmStore } from './spendConfirm'
@@ -37,7 +38,7 @@ it.each([
       ? '[data-production-action="ignore"]' : '[data-spend-confirm-action="cancel"]')
     expect(cancel?.textContent).toBe(label)
     await act(() => cancel!.click())
-    await expect(first).resolves.toEqual({ confirmed: false, challengeId: 'first' })
+    await expect(first).resolves.toEqual({ confirmed: false, challengeId: 'first', reason: 'declined' })
     const confirm = container.querySelector<HTMLButtonElement>(kind === 'batch'
       ? '[data-production-action="confirm"]' : '[data-spend-confirm-action="confirm"]')
     await act(() => confirm!.click())
@@ -48,6 +49,76 @@ it.each([
     while (useSpendConfirmStore.getState().pending) useSpendConfirmStore.getState().resolvePending(false)
     await i18n.changeLanguage(previous)
     vi.unstubAllGlobals()
+  }
+})
+
+it('信任兜底列出原报价，只让本人改设置，不提供生成或试拍', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const previous = i18n.language
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  try {
+    const shots = [1, 2].map(index => ({
+      shotId: String(index), index, sceneOneLiner: `Shot ${index}`, providerModelText: 'Model',
+      durationSeconds: null, price: { known: true as const, amount: index * 3 }, degradations: [],
+    }))
+    const payload = {
+      purpose: 'trust' as const, challengeId: 'setting', currency: 'CNY', maximumCost: 9,
+      shots: { shots, planHash: 'original', planVersion: 3, currency: 'CNY', specs: { shotCount: 2 } },
+    }
+    for (const locale of ['zh-CN', 'en'] as const) {
+      await act(async () => { await i18n.changeLanguage(locale) })
+      // 卡片正文用收到这次询问时的语言。两种界面各发出一问并实际点完。
+      const result = confirmGenerationGateForAgent(payload)
+      await act(() => root.render(<MantineProvider env="test"><SpendConfirmDialog /></MantineProvider>))
+      const dialog = container.querySelector('[role="dialog"]')
+      const labels = resources[locale].translation.runtime.capability
+      expect(dialog?.textContent).toContain(labels.trustGateMessage)
+      expect(dialog?.textContent).not.toMatch(/生成|试拍|generat|trial/i)
+      expect(dialog?.querySelector('[data-production-action="trial-first"]')).toBeNull()
+      for (const value of [3, 6, 9]) expect(dialog?.textContent).toContain(`CNY ${value}`)
+      const confirm = dialog?.querySelector<HTMLButtonElement>('[data-spend-confirm-action="confirm"]')
+      expect(confirm?.textContent).toBe(labels.trustGateConfirm)
+      await act(() => confirm!.click())
+      await expect(result).resolves.toEqual({ confirmed: true, purpose: 'trust', challengeId: 'setting' })
+      await act(() => root.render(null))
+    }
+  } finally {
+    await act(() => root.unmount())
+    container.remove()
+    while (useSpendConfirmStore.getState().pending) useSpendConfirmStore.getState().resolvePending(false)
+    await i18n.changeLanguage(previous)
+    vi.unstubAllGlobals()
+  }
+})
+
+it('撤回只移除同一张授权卡，迟到按钮不能替下一张点头', async () => {
+  const state = useSpendConfirmStore.getState
+  try {
+    for (const leaving of ['A', 'B']) {
+      const first = confirmGenerationGateForAgent({ challengeId: 'A', model: 'sample' })
+      const second = confirmGenerationGateForAgent({ challengeId: 'B', model: 'sample' })
+      const original = state().pending!
+      await handleCapabilityApply('generation.gate.withdraw', { challengeId: leaving })
+      expect(state().queue).toHaveLength(0)
+      expect(state().pending?.cardKey === original.cardKey).toBe(leaving === 'B')
+      await expect(leaving === 'A' ? first : second).resolves.toMatchObject({
+        confirmed: false, challengeId: leaving, reason: 'withdrawn',
+      })
+      const kept = state().pending!
+      if (leaving === 'A') {
+        state().resolvePending(true, original.cardKey)
+        expect(state().pending).toBe(kept)
+      }
+      state().resolvePending(true, kept.cardKey)
+      await expect(leaving === 'A' ? second : first).resolves.toMatchObject({
+        confirmed: true, challengeId: leaving === 'A' ? 'B' : 'A',
+      })
+    }
+  } finally {
+    while (state().pending) state().resolvePending(false)
   }
 })
 
@@ -194,6 +265,61 @@ it('新按下的一下单独的回车 = 确认这一张', () => withTwoQueuedCar
   await press()
   expect(await answers()).toEqual([true, 'waiting'])
 }))
+
+it.each(['zh-CN', 'en'] as const)('#81 (%s): MCP multi-shot card shows batch total (with anchor), batch max spend, and never ¥0 on all-unknown', async (locale) => {
+  const previous = i18n.language
+  await i18n.changeLanguage(locale)
+  const server = useSpendConfirmStore.getInitialState(), saved = server.pending
+  const renderBatch = async (payload: Parameters<typeof confirmGenerationGateForAgent>[0]) => {
+    const decision = confirmGenerationGateForAgent(payload)
+    server.pending = useSpendConfirmStore.getState().pending
+    try {
+      const html = renderToStaticMarkup(<MantineProvider env="test"><SpendConfirmDialog /></MantineProvider>)
+      return new DOMParser().parseFromString(html, 'text/html').body.textContent ?? ''
+    } finally {
+      server.pending = saved
+      useSpendConfirmStore.getState().resolvePending(false)
+      await decision
+    }
+  }
+  try {
+    const partial = await renderBatch({
+      challengeId: 'mcp-partial',
+      projectName: 'Demo',
+      shots: {
+        hardLimit: 30,
+        anchorChips: [{ label: 'Lead', price: { known: true, amount: 2 } }],
+        shots: [
+          { shotId: 's1', index: 1, sceneOneLiner: 'A', providerModelText: 'APIMart · M', durationSeconds: 5, price: { known: true, amount: 4 }, degradations: [] },
+          { shotId: 's2', index: 2, sceneOneLiner: 'B', providerModelText: 'APIMart · M', durationSeconds: 5, price: { known: true, amount: 6 }, degradations: [] },
+          { shotId: 's3', index: 3, sceneOneLiner: 'C', providerModelText: 'APIMart · M', durationSeconds: null, price: { known: false }, degradations: [] },
+        ],
+      },
+    })
+    // 整批合计含主角参考 ¥2 + 两镜 ¥4 + ¥6 = ¥12；不再写「单镜处理上限 / Per-shot processing limit」。
+    expect(partial).toContain('¥12')
+    expect(partial).toContain('≤¥30')
+    expect(partial).not.toContain('单镜处理上限')
+    expect(partial).not.toMatch(/Per-shot processing limit/i)
+
+    const allUnknown = await renderBatch({
+      challengeId: 'mcp-unknown',
+      projectName: 'Demo',
+      shots: {
+        hardLimit: null,
+        shots: [
+          { shotId: 's1', index: 1, sceneOneLiner: 'A', providerModelText: 'APIMart · M', durationSeconds: 5, price: { known: false }, degradations: [] },
+          { shotId: 's2', index: 2, sceneOneLiner: 'B', providerModelText: 'APIMart · M', durationSeconds: 5, price: { known: false }, degradations: [] },
+        ],
+      },
+    })
+    expect(allUnknown).not.toContain('¥0')
+    expect(allUnknown).not.toContain('单镜处理上限')
+    expect(allUnknown).not.toMatch(/Per-shot processing limit/i)
+  } finally {
+    await i18n.changeLanguage(previous)
+  }
+})
 
 it('这张卡画不出来：算没点头，说一声，排在后面那张照常出来', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)

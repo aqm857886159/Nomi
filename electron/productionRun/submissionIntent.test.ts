@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createProductionRunRepository } from "./productionRunRepository";
 import { listPendingSpendConfirms, projectAppPendingSpendConfirm, projectPendingSpendConfirm } from "./productionPendingSpend";
 import { isProductionRunTask } from "../../src/workbench/production/productionRunView";
@@ -11,6 +11,7 @@ import { buildProductionRunTaskRows, productionRunTaskLabels } from "../../src/w
 import { createSubmissionIntent } from "./submissionIntent";
 import { SubmissionNotDispatchedError } from "./submissionOutbox";
 import { handOffToNetwork, withResultLandingEvidence } from "../outboundDispatchEvidence";
+import { bundleColdProcess } from "../testSupport/coldProcess.testkit";
 
 vi.mock("electron", () => ({ app: { getPath: () => os.tmpdir(), getName: () => "Nomi" }, ipcMain: { on() {}, handle() {} } }));
 const decide = vi.hoisted(() => vi.fn());
@@ -19,6 +20,9 @@ const exec = promisify(execFile);
 const scope = ["model-trial", "example", "model"];
 const request = { vendor: "example", model: "model", kind: "text_to_image", prompt: "apple", params: {}, spendDecidedBy: "policy:full_auto" };
 let root: string;
+let cold: Awaited<ReturnType<typeof bundleColdProcess>>;
+beforeAll(async () => { cold = await bundleColdProcess("submission-intent-host.mjs", { electron: "cold-host-electron.cjs" }); });
+afterAll(() => cold?.dispose());
 beforeEach(() => {
   decide.mockReset();
   root = fs.mkdtempSync(path.join(os.tmpdir(), "intent-matrix-"));
@@ -32,7 +36,7 @@ const claim = () => {
   return claimed;
 };
 async function anotherHost(prompt = "changed") {
-  const { stdout } = await exec(process.execPath, [path.resolve("tests/fixtures/submission-intent-host.mjs"), root, prompt]);
+  const { stdout } = await exec(process.execPath, [cold.file, root, prompt]);
   return JSON.parse(stdout);
 }
 
@@ -274,6 +278,9 @@ describe("shared durable submission intent", () => {
 
   it.each([
     { httpStatus: 400, taskIdReturned: false, envelopeFailure: false, retry: true },
+    { httpStatus: 429, taskIdReturned: false, envelopeFailure: false, concurrencyBusy: true, retry: true },
+    { httpStatus: 429, taskIdReturned: true, envelopeFailure: false, concurrencyBusy: true, retry: false },
+    { httpStatus: 503, taskIdReturned: false, envelopeFailure: false, concurrencyBusy: true, retry: false },
     { httpStatus: 503, taskIdReturned: false, envelopeFailure: false, retry: false },
     { httpStatus: 409, taskIdReturned: false, envelopeFailure: false, retry: false },
     { httpStatus: 400, taskIdReturned: true, envelopeFailure: false, retry: false },
@@ -287,6 +294,7 @@ describe("shared durable submission intent", () => {
     // The order arrived and was turned down. It must never be told as "nothing was sent".
     expect(intent.read()?.accepted === "rejected").toBe(retry);
     expect(intent.read()?.accepted).not.toBe("not_sent");
+    if (!retry) expect(intent.read()?.accepted).toBe("unknown");
     expect(open().claim(request).owned).toBe(retry);
   });
 

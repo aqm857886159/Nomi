@@ -1,18 +1,20 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import fc from 'fast-check'
 import { notifications, notificationsStore } from '@mantine/notifications'
-import { appendEvents, readEvents, readRecoveryTail, resetEventLogStateForTests, setEventLogProjectDirResolverForTests } from '../../../electron/events/eventLogRepository'
+import { readEvents, readRecoveryTail } from '../../../electron/events/eventLogRepository'
 import { ensureLocalAssetPreview } from '../../../electron/assets/localFileImport'
+import { listProjectAssets, writeAsset } from '../../../electron/assets/projectAssetStore'
+import { unverifiedLocalUploads } from '../../../electron/assets/localAssetFile'
 import { applyCanvasNodePatch } from '../../../electron/projects/projectCanvasWrite'
-import { setCanvasEventProjectIdProvider } from '../generationCanvas/events/canvasEventEmitter'
+import { getCanvasEventLastSeq, setCanvasEventProjectIdProvider, settleCanvasEventAppends } from '../generationCanvas/events/canvasEventEmitter'
 import { initResultMediaBackfillBridge } from '../generationCanvas/resultMediaBackfillBridge'
 import { createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSurfaceCoordinator } from './projectCanvasReadSurface'
 import type { CanvasReadSurfaceBridge } from '../../../electron/shared/surfacePortBinding'
 import type { WorkbenchProjectRecordV1 } from './projectRecordSchema'
-import { openFixtureWorld } from '../../../tests/fixtures/readonlyOpenProjects'
+import { openPersistenceFixture } from '../../../tests/fixtures/openPersistenceSession'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { listWorkspaceProjects, readWorkspaceProject, saveWorkspaceProject } from '../../../electron/workspace/workspaceRepository'
 import { createElement } from 'react'
 import { createReactTestRenderer } from '../ai/v4/testReactRenderer'
 import { useAutoFitOnLoad } from '../generationCanvas/components/useAutoFitOnLoad'
@@ -22,8 +24,8 @@ import { loadTimeline } from '../timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useProjectWindowLifecycle } from './useProjectWindowLifecycle'
 import { createWorkbenchProjectPersistenceService } from './projectPersistenceService'
-import { listLocalProjects, saveProjectRecord } from './projectRepository'
-import { flushPendingWorkbenchProjectSaves, persistActiveWorkbenchProjectNow, readCurrentWorkbenchProjectPayload } from './workbenchProjectSession'
+import { listLocalProjects, renameLocalProject, saveProjectRecord } from './projectRepository'
+import { flushPendingWorkbenchProjectSaves, persistActiveWorkbenchProjectNow, readCanvasRecoveryTail, readCurrentWorkbenchProjectPayload, savesEditsToProject } from './workbenchProjectSession'
 
 vi.mock('../../design', () => ({ confirmDialog: async () => true }))
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir(), getAppPath: () => process.cwd() } }))
@@ -31,67 +33,19 @@ vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir(), getAppPath: () =
 const canvas = useGenerationCanvasStore.getState
 const workbench = useWorkbenchStore.getState
 let dispose: (() => Promise<void>) | undefined
-let cleanup: (() => void) | undefined
 
-async function open(letter: 'A' | 'B' | 'C', beforeBind?: () => void, prepare?: (record: WorkbenchProjectRecordV1, rootPath: string) => void) {
-  const { world, projects } = openFixtureWorld()
-  cleanup = world.cleanup
-  const project = projects.find(entry => entry.name.startsWith('项目' + letter))!
-  const deps = { settingsRoot: world.settingsDir, defaultProjectsRoot: world.projectsDir }
-  const bytes = () => fs.readFileSync(project.file, 'utf8')
-  vi.stubEnv('NOMI_SETTINGS_DIR', world.settingsDir)
-  vi.stubEnv('NOMI_PROJECTS_DIR', world.projectsDir)
-  if (prepare) {
-    const record = project.read()
-    prepare(record, project.rootPath)
-    await saveWorkspaceProject(project.id, { payload: record.payload }, deps)
-  }
-  const originalBytes = bytes()
-  const readDisk = project.read
-  const original = readDisk()
-  const { id } = original
-  const save = vi.fn(async (projectId: string, input: Record<string, unknown>) => ({
-    ok: true, value: await saveWorkspaceProject(projectId, input, deps),
-  }))
-  const events = {
-    recoveryTail: vi.fn(async (owner: string, afterSeq: number) => readRecoveryTail(owner, afterSeq)),
-    append: vi.fn(async (owner: string, batch: Parameters<typeof appendEvents>[1]) => ({
-      lastSeq: appendEvents(owner, batch).at(-1)?.seq ?? 0,
-    })),
-  }
-  setEventLogProjectDirResolverForTests(owner => projects.find(entry => entry.id === owner)?.rootPath ?? null)
-  setCanvasEventProjectIdProvider(() => id)
-  vi.stubGlobal('window', Object.assign(new EventTarget(), {
-    localStorage: { getItem: () => null, setItem: vi.fn() },
-    nomiDesktop: { events, projects: {
-      readAsync: async (projectId: string) => readWorkspaceProject(projectId, deps),
-      save, listAsync: () => listWorkspaceProjects(deps),
-    } },
-  }))
-  const service = createWorkbenchProjectPersistenceService({ setActiveProject: vi.fn(), isActiveProject: () => true })
-  const guard = {
-    signal: new AbortController().signal, assertCurrent: () => {},
-    readProject: async (projectId: string) => ({ record: readWorkspaceProject(projectId, deps) }),
-  }
-  const hydrated = await service.hydrateProject(id, guard)
-  if (!hydrated) throw new Error('fixture failed to open')
-  const bind = () => service.bindProjectPersistence({
-    project: hydrated, isHydrating: () => false, canPersist: () => true, onSaved: vi.fn(), onSaveError: vi.fn(),
-  })
-  beforeBind?.()
-  dispose = bind()
-  return { original, originalBytes, readDisk, bytes, save, bind, events, reopen: () => service.hydrateProject(id, guard) }
+async function open(...args: Parameters<typeof openPersistenceFixture>) {
+  const session = await openPersistenceFixture(...args)
+  dispose = session.dispose
+  return session
 }
 
 afterEach(async () => {
   try { await dispose?.() } finally {
     dispose = undefined
-    setCanvasEventProjectIdProvider(() => null)
-    resetEventLogStateForTests()
     vi.useRealTimers()
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
-    cleanup?.()
   }
 })
 
@@ -104,8 +58,101 @@ describe('v0.24.1 project persistence', () => {
     expect(bytes() === originalBytes).toBe(true)
   })
 
+  it.each([false, true])('an unopened summary cannot take over the active project (fresh service: %s)', async fresh => {
+    const { service, hydrated, projects, save, readDisk } = await open('A')
+    const other = projects.find(project => project.name.startsWith('项目C'))!
+    const before = fs.readFileSync(other.file)
+    const { id, name, createdAt, updatedAt, revision } = other.read()
+    const onSaveError = vi.fn()
+    const receiver = fresh
+      ? createWorkbenchProjectPersistenceService({ setActiveProject: vi.fn(), isActiveProject: () => true }) : service
+    const detach = receiver.bindProjectPersistence({
+      project: { id, name, createdAt, updatedAt, revision, rootPath: other.rootPath },
+      isHydrating: () => false, canPersist: () => true, onSaved: vi.fn(), onSaveError,
+    })
+    try {
+      expect(savesEditsToProject(id)).toBe(false)
+      expect(savesEditsToProject(hydrated.id)).toBe(true)
+      expect(onSaveError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ reason: { kind: 'binding-stale' } }))
+      const node = canvas().nodes[0]!
+      canvas().updateNodePrompt(node.id, 'only in the opened project')
+      await persistActiveWorkbenchProjectNow()
+      expect(save.mock.calls.map(([owner]) => owner)).toEqual([hydrated.id])
+      expect(readDisk().payload.generationCanvas.nodes.find(item => item.id === node.id)?.prompt).toBe('only in the opened project')
+    } finally {
+      await detach()
+    }
+    expect(fs.readFileSync(other.file)).toEqual(before)
+  })
+
+  it('a library rename preserves the delivered image in the manifest before replay', async () => {
+    const { original, hydrated, readDisk, save, read, rootPath, reopen } = await open('A', undefined, record => {
+      // Seed the local sync baseline through open()'s real save before starting the race.
+      record.payload.generationCanvas.nodes[0]!.prompt = 'before the image arrived'
+    })
+    const nodeId = canvas().nodes[0]!.id
+    await dispose!()
+    dispose = undefined
+    await settleCanvasEventAppends(original.id)
+    save.mockClear()
+    const relative = 'assets/generated/rename/returned.png'
+    const target = path.join(rootPath, relative)
+    const fixture = path.resolve('tests/ux/fixtures/test-upload.png')
+    const result = { id: 'returned', type: 'image', createdAt: 1, url: 'nomi-local://asset/' + original.id + '/' + relative }
+    const commit = save.getMockImplementation()!
+    const revision = readDisk().revision ?? 0
+    let delivered: ReturnType<typeof readDisk> | undefined
+    let events: ReturnType<typeof readEvents> | undefined
+    save.mockImplementationOnce(async (projectId, input) => {
+      // The renderer has constructed its request. Deliver the result before the writer takes the lock.
+      expect(projectId).toBe(original.id)
+      fs.mkdirSync(path.dirname(target), { recursive: true })
+      fs.copyFileSync(fixture, target, fs.constants.COPYFILE_EXCL)
+      await expect(applyCanvasNodePatch({ projectId, nodeId, patch: { result, status: 'success' } }))
+        .resolves.toEqual({ applied: true })
+      delivered = readDisk()
+      expect(delivered.revision).toBe(revision + 1)
+      expect(delivered.payload.generationCanvas.nodes.find(node => node.id === nodeId)?.result).toMatchObject(result)
+      events = readEvents(projectId)
+      return commit(projectId, input)
+    })
+    read.mockClear()
+    await renameLocalProject(hydrated, 'Client cut')
+    expect(read).not.toHaveBeenCalled()
+    expect(save).toHaveBeenCalledOnce()
+    const disk = readDisk()
+    expect(disk.name).toBe('Client cut')
+    expect(disk.revision).toBe((delivered!.revision ?? 0) + 1)
+    expect(fs.readFileSync(target).equals(fs.readFileSync(fixture))).toBe(true)
+    expect(disk.payload.generationCanvas.nodes.find(node => node.id === nodeId)?.result).toMatchObject(result)
+    expect(disk.payload).toEqual(delivered!.payload)
+    expect(readEvents(original.id)).toEqual(events)
+    expect(save.mock.calls[0]![1]).not.toHaveProperty('payload')
+    await reopen()
+    expect(canvas().nodes.find(node => node.id === nodeId)?.result).toMatchObject(result)
+  })
+
+  it('R185-S keeps the opening path for autosave, rename and the following save across fresh reads', async () => {
+    const { hydrated, service, rootPath, readAsync, read, save } = await open('A')
+    readAsync.mockClear()
+    read.mockClear()
+    const node = canvas().nodes[0]!
+    canvas().updateNodePrompt(node.id, 'still editing the opened project')
+    await persistActiveWorkbenchProjectNow()
+    const receipt = await service.renameInSession(hydrated, 'Edited title')
+    expect(receipt?.name).toBe('Edited title')
+    expect(save.mock.calls).toHaveLength(2)
+    canvas().updateNodePrompt(node.id, 'following edit')
+    await persistActiveWorkbenchProjectNow()
+    expect(readAsync).not.toHaveBeenCalled()
+    expect(read).not.toHaveBeenCalled()
+    expect(save.mock.calls.map(([, input]) => input.kind)).toEqual(['content', 'rename', 'content'])
+    expect(save.mock.calls[2]?.[1]).toMatchObject({ baseRevision: receipt?.revision })
+    expect(save.mock.calls.map(([, input]) => input.expectedRootPath)).toEqual([rootPath, rootPath, rootPath])
+  })
+
   it('remembers each category across a pan-only close without saving content, history or recency', async () => {
-    const { original, readDisk, save, reopen, bytes, originalBytes } = await open('A')
+    const { original, hydrated, readDisk, save, reopen, bytes, originalBytes, rootPath } = await open('A')
     const order = async () => (await listLocalProjects()).map(project => project.id)
     const initialOrder = await order()
     expect(initialOrder.length).toBeGreaterThan(1)
@@ -130,7 +177,11 @@ describe('v0.24.1 project persistence', () => {
     expect(saved.updatedAt).toBe(original.updatedAt)
     expect(saved.revision).toBe(original.revision)
     expect(await order()).toEqual(initialOrder)
-    expect(save.mock.calls[0]?.[1]).toEqual({ viewportsOnly: true, payload: { categoryViewports: { shots, cast } } })
+    expect(save.mock.calls[0]?.[1]).toEqual({
+      expectedRootPath: rootPath, expectedRootInstance: hydrated.nativeDirectoryInstance,
+      expectedBinding: { projectId: hydrated.id, immutableProjectUuid: hydrated.immutableProjectUuid, projectGeneration: hydrated.projectGeneration },
+      kind: 'viewports', payload: { categoryViewports: { shots, cast } },
+    })
     expect(saved.payload).toEqual({ ...original.payload, categoryViewports: { shots, cast } })
     expect(save).toHaveBeenCalledTimes(1)
     await dispose?.()
@@ -158,7 +209,7 @@ describe('v0.24.1 project persistence', () => {
   })
 
   it('keeps opening fit out of a node edit and a later cast-only close', async () => {
-    const { readDisk, save } = await open('A')
+    const { hydrated, readDisk, save, rootPath } = await open('A')
     workbench().rememberCategoryViewport('shots', { zoom: 0.2, offset: { x: 16, y: 16 }, automatic: true })
     const projected = readCurrentWorkbenchProjectPayload()
     canvas().updateNodePrompt(canvas().nodes[0]!.id, 'manual edit')
@@ -170,7 +221,11 @@ describe('v0.24.1 project persistence', () => {
     workbench().setActiveCategoryId('cast')
     workbench().rememberCategoryViewport('cast', cast)
     await persistActiveWorkbenchProjectNow('close')
-    expect(save.mock.calls[1]?.[1]).toEqual({ viewportsOnly: true, payload: { categoryViewports: { cast } } })
+    expect(save.mock.calls[1]?.[1]).toEqual({
+      expectedRootPath: rootPath, expectedRootInstance: hydrated.nativeDirectoryInstance,
+      expectedBinding: { projectId: hydrated.id, immutableProjectUuid: hydrated.immutableProjectUuid, projectGeneration: hydrated.projectGeneration },
+      kind: 'viewports', payload: { categoryViewports: { cast } },
+    })
     expect(readDisk().payload.categoryViewports).toEqual({ cast })
   })
 
@@ -224,7 +279,7 @@ describe('v0.24.1 project persistence', () => {
         window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: 'F5' }))
         await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
       }
-      expect(save.mock.calls[0]?.[1]).toMatchObject({ viewportsOnly: true })
+      expect(save.mock.calls[0]?.[1]).toMatchObject({ kind: 'viewports' })
       expect(cancelled).not.toHaveBeenCalled()
     } finally { renderer.close() }
   })
@@ -403,6 +458,236 @@ describe('v0.24.1 project persistence', () => {
     expect(canvas().nodes[0].prompt).toBe('second edit in the log')
   })
 
+  it('rebinding with an older save in flight preserves the added card and its late result on every reopen', async () => {
+    const { original, readAsync, readDisk, save, bind, reopen } = await open('A', undefined, record => {
+      record.payload.generationCanvas = { nodes: [], edges: [], groups: [] }
+      delete record.payload.generationCanvasLastSeq
+    })
+    const id = original.id
+    const screen = (): WorkbenchProjectRecordV1['payload']['generationCanvas'] =>
+      JSON.parse(JSON.stringify(canvas().readDocumentSnapshot()))
+    const published: WorkbenchProjectRecordV1[] = []
+    const write = save.getMockImplementation()!
+    save.mockImplementation(async (projectId, input) => {
+      const receipt = await write(projectId, input)
+      const disk = readDisk()
+      expect(disk.revision).toBe(receipt.value?.revision)
+      published.push(disk)
+      return receipt
+    })
+
+    canvas().addNode({ kind: 'asset', title: 'keep', position: { x: 0, y: 0 }, exactPosition: true })
+    await settleCanvasEventAppends(id)
+    const older = readCurrentWorkbenchProjectPayload()
+    expect(older.generationCanvasLastSeq).toBeGreaterThan(0)
+    // No pre-read. Hold the first actual submission while the new subscription takes its own snapshot.
+    const firstWrite = save.getMockImplementation()!
+    save.mockImplementationOnce(async (projectId, input) => {
+      await new Promise<void>(resolve => setImmediate(resolve))
+      return firstWrite(projectId, input)
+    })
+    readAsync.mockClear()
+    const first = dispose!()
+    dispose = bind()
+    const added = canvas().addNode({ kind: 'asset', title: 'added', position: { x: 500, y: 0 }, exactPosition: true })
+    const second = dispose()
+    const result = { id: 'late', type: 'image' as const, url: 'nomi-local://asset/' + id + '/late.png', createdAt: 1 }
+    canvas().updateNode(added.id, { status: 'success', result, history: [result], meta: { note: 'x'.repeat(4484) } }, { history: false })
+    const expected = screen()
+    await Promise.all([first, second, settleCanvasEventAppends(id)])
+    expect(expected.nodes.map(node => node.title)).toEqual(['keep', 'added'])
+    expect(expected.nodes[1]?.result).toEqual(result)
+    const head = getCanvasEventLastSeq()
+    expect(head).toBeGreaterThan(older.generationCanvasLastSeq!)
+    expect(published.length).toBeGreaterThan(0)
+    expect(readDisk().revision).toBeGreaterThan(original.revision ?? 0)
+    expect(published).toHaveLength(save.mock.calls.length)
+    expect(readAsync).not.toHaveBeenCalled()
+    const latest = readCurrentWorkbenchProjectPayload()
+    const recover = async (payload: WorkbenchProjectRecordV1['payload']) => {
+      const tail = await readCanvasRecoveryTail(id, payload)
+      canvas().restoreSnapshot(payload.generationCanvas, id)
+      canvas().applyEventTail(tail)
+      return screen()
+    }
+    for (const record of published) {
+      expect(await recover(record.payload), 'revision ' + record.revision).toStrictEqual(expected)
+    }
+    expect(await recover(older)).toStrictEqual(expected)
+
+    // Same recovery path, only the cursor changes. Skipping the add loses the card.
+    expect(await recover({ ...latest, generationCanvasLastSeq: older.generationCanvasLastSeq })).toStrictEqual(expected)
+    const skipped = await recover({ ...older, generationCanvasLastSeq: head })
+    expect(skipped).not.toStrictEqual(expected)
+    expect(skipped.nodes.some(node => node.id === added.id)).toBe(false)
+    // Hydration backfills the shots category on the saved base before replaying its tail.
+    const savedIds = new Set(readDisk().payload.generationCanvas.nodes.map(node => node.id))
+    const reopened = {
+      ...expected,
+      nodes: expected.nodes.map(node => savedIds.has(node.id) ? { ...node, renderKind: 'shot-frame' } : node),
+    }
+    await reopen()
+    expect(screen()).toStrictEqual(reopened)
+    expect(canvas().nodes.find(node => node.id === added.id)?.result).toEqual(result)
+  })
+
+  const actions = ['edit', 'result', 'switch', 'close', 'pagehide', 'beforeunload'] as const
+  const orders = fc.sample(fc.shuffledSubarray([...actions], { minLength: actions.length }), { seed: 204301, numRuns: 3 })
+  it.each(orders.map(steps => ({ steps })))('recovers each published canvas at its own log boundary: $steps', async ({ steps }) => {
+    const { projects, service, guard, bind, save, original } = await open('A')
+    const first = projects.find(p => p.id === original.id)!
+    const other = projects.find(p => p.name.startsWith('项目C'))!
+    let active = first
+    setCanvasEventProjectIdProvider(() => active.id)
+    const screen = (): WorkbenchProjectRecordV1['payload']['generationCanvas'] =>
+      JSON.parse(JSON.stringify(canvas().readDocumentSnapshot()))
+    const screens = new Map<string, ReturnType<typeof screen>>()
+    const points: Array<{
+      disk: WorkbenchProjectRecordV1
+      expected: ReturnType<typeof screen>
+      tail: ReturnType<typeof readRecoveryTail>
+      head: number
+    }> = []
+    const write = save.getMockImplementation()!
+    save.mockImplementation(async (id, input) => {
+      const receipt = await write(id, input)
+      // Keep this revision's actual bytes and tail together. The next gesture may repair a broken prefix.
+      const disk = projects.find(p => p.id === id)!.read()
+      expect(disk.id).toBe(id)
+      expect(disk.revision).toBe(receipt.value?.revision)
+      const seq = disk.payload.generationCanvasLastSeq
+      const tail = seq ? readRecoveryTail(id, seq) : []
+      const head = readEvents(id).at(-1)?.seq ?? 0
+      expect(head).toBeGreaterThan(0)
+      points.push({ disk, tail, head, expected: screens.get(id)! })
+      return receipt
+    })
+
+    for (const [index, action] of [...steps, 'switch' as const].entries()) {
+      const owner = active.id
+      const before = save.mock.calls.length
+      const node = canvas().nodes[0]!
+      const token = owner + '-' + index
+      if (action !== 'result') canvas().updateNodePrompt(node.id, token)
+      const next = action === 'switch' ? (active === first ? other : first) : active
+      // Hydration retires the previous binding synchronously. A result can still reach its canvas
+      // before the pending read replaces the store. The outgoing save must keep the matching suffix.
+      const opening = action === 'switch' ? service.hydrateProject(next.id, guard) : undefined
+      if (action === 'result' || action === 'switch') {
+        canvas().addNodeResult(node.id, {
+          type: 'image', id: token, url: 'nomi-local://asset/' + owner + '/' + index + '.png', createdAt: index + 1,
+        })
+        expect(canvas().nodes[0]!.result?.id).toBe(token)
+      }
+      screens.set(owner, screen())
+      if (action === 'pagehide' || action === 'beforeunload') {
+        window.dispatchEvent(new Event(action))
+        expect(save.mock.calls.length).toBeGreaterThan(before)
+      }
+      if (action === 'edit' || action === 'result') {
+        await persistActiveWorkbenchProjectNow()
+      } else {
+        if (!opening) await flushPendingWorkbenchProjectSaves()
+        const switched = await opening
+        await dispose!()
+        const opened = opening ? switched : await service.hydrateProject(next.id, guard)
+        if (!opened || opened.id !== next.id) throw new Error('fixture failed to reopen')
+        active = next
+        if (screens.has(active.id)) expect(screen()).toStrictEqual(screens.get(active.id))
+        dispose = bind(opened)
+      }
+      const writes = save.mock.calls.slice(before)
+      expect(writes.length).toBeGreaterThan(0)
+      for (const [id] of writes) expect(id).toBe(owner)
+    }
+    await dispose!()
+    expect(points).toHaveLength(save.mock.calls.length)
+    expect(new Set(points.map(p => p.disk.id))).toEqual(new Set([first.id, other.id]))
+    expect(points.some(p => p.tail.some(event => event.type === 'canvas.node.run-updated'))).toBe(true)
+    for (const { disk, tail, head, expected } of points) {
+      canvas().restoreSnapshot(disk.payload.generationCanvas, disk.id)
+      canvas().applyEventTail(tail)
+      const label = [disk.id, disk.revision, disk.payload.generationCanvasLastSeq, head].join('/')
+      expect(screen(), label).toStrictEqual(expected)
+    }
+  })
+
+  it('keeps a restored upload through a metadata-only edit and a second log-only reopen', async () => {
+    const { original, bytes, events, readDisk, reopen } = await open('A', undefined, record => {
+      record.payload.generationCanvas = { nodes: [], edges: [], groups: [] }
+      delete record.payload.generationCanvasLastSeq
+    })
+    const projectId = original.id
+    const image = fs.readFileSync(path.join(__dirname, '../../../electron/providerAdapter/__fixtures__/certification-media/valid.jpg'))
+    const fileName = 'frame.jpg'
+    const importAttemptId = crypto.randomUUID()
+    const { id } = canvas().addNode({
+      kind: 'asset', title: fileName, position: { x: 0, y: 0 }, exactPosition: true,
+      meta: { source: 'local-drop', uploadStatus: 'uploading', sourceKind: 'image', sourceBytes: image.length, fileName, importAttemptId },
+    })
+    // Only the placeholder and its cursor made it into the manifest before the upload landed.
+    await dispose!()
+    dispose = undefined
+    await writeAsset(projectId, image, fileName, 'image/jpeg', { kind: 'upload', ownerNodeId: id, importAttemptId })
+    const cursor = readDisk().payload.generationCanvasLastSeq ?? 0
+    expect(cursor).toBeGreaterThan(0)
+    const manifest = bytes()
+    const list = vi.fn(async (input: unknown) => listProjectAssets(input))
+    Object.assign(window.nomiDesktop!, { assets: {
+      list,
+      missingFiles: ({ urls, verifyUploadContent }: { urls: string[]; verifyUploadContent: { projectId: string } }) =>
+        unverifiedLocalUploads(verifyUploadContent.projectId, urls),
+    } })
+    await reopen()
+    const restored = canvas().nodes[0]!
+    expect(restored).toMatchObject({ id, status: 'success', result: { type: 'image', url: expect.any(String) } })
+    expect(canvas().canUndo).toBe(false)
+    expect(getCanvasEventLastSeq()).toBe(cursor)
+    const technicalReview = { verdict: 'ok', checks: [], checkedAt: 123 }
+    canvas().updateNode(id, { meta: { ...restored.meta, technicalReview } })
+    await settleCanvasEventAppends(projectId)
+    const tail = readRecoveryTail(projectId, cursor)
+    expect(tail.map(event => event.type)).toEqual(['canvas.snapshot.restored', 'canvas.node.updated'])
+    expect(bytes()).toBe(manifest)
+    // No save subscription is bound. Open the same on-disk snapshot with only the durable log after it.
+    await reopen()
+    expect(events.recoveryTail).toHaveBeenLastCalledWith(projectId, cursor)
+    expect(canvas().nodes).toHaveLength(1)
+    expect(canvas().nodes[0]).toMatchObject({
+      id, status: 'success', result: { id: restored.result!.id, url: restored.result!.url, assetId: restored.result!.assetId },
+      history: [{ id: restored.result!.id }], meta: { technicalReview, interruptedImport: false, retryableImport: false },
+    })
+    expect(list).toHaveBeenCalledOnce()
+    expect(getCanvasEventLastSeq()).toBe(tail.at(-1)!.seq)
+    expect(bytes()).toBe(manifest)
+  })
+
+  it('replaying an add followed by undo never resurrects the card on reopen', async () => {
+    const { original, readDisk, reopen } = await open('A')
+    const keep = canvas().nodes[0]!.id
+    canvas().updateNodePrompt(keep, 'keep this edit')
+    await dispose!()
+    const cursor = readDisk().payload.generationCanvasLastSeq
+    expect(cursor).toBeGreaterThan(0)
+    const added = canvas().addNode({ kind: 'asset', title: 'undo me', position: { x: 500, y: 0 }, exactPosition: true })
+    expect(canvas().nodes.some(node => node.id === added.id)).toBe(true)
+    await settleCanvasEventAppends(original.id)
+    const withCard = canvas().readDocumentSnapshot()
+    const afterAdd = getCanvasEventLastSeq()
+    canvas().undo()
+    expect(canvas().nodes.some(node => node.id === added.id)).toBe(false)
+    await settleCanvasEventAppends(original.id)
+    const logged = readEvents(original.id, { fromSeq: cursor }).map(event => event.type)
+    expect(logged).toContain('canvas.node.added')
+    expect(logged.lastIndexOf('canvas.snapshot.restored')).toBeGreaterThan(logged.indexOf('canvas.node.added'))
+    canvas().restoreSnapshot(withCard, original.id)
+    canvas().applyEventTail(readRecoveryTail(original.id, afterAdd))
+    expect(canvas().nodes.some(node => node.id === added.id)).toBe(false)
+    await reopen()
+    expect(canvas().nodes.some(node => node.id === added.id)).toBe(false)
+    expect(canvas().nodes.find(node => node.id === keep)?.prompt).toBe('keep this edit')
+  })
+
   it('keeps a suffix from the same append outside an earlier manifest snapshot', async () => {
     const { original, readDisk, reopen } = await open('A')
     const id = canvas().nodes[0].id
@@ -476,7 +761,9 @@ describe('v0.24.1 project persistence', () => {
     expect(saved.tracks[1]).toEqual(overlay)
     expect(saved.version).toBe(1)
     const reopened = loadTimeline(saved).timeline.tracks.flatMap(track => track.clips)
-    expect(reopened).toEqual(clips())
+    // 垫在底下的老图片挪开以后，打开时归到主行：一段不多一段不少，位置都不变。
+    const byId = (list: typeof reopened) => [...list].sort((a, b) => a.id.localeCompare(b.id))
+    expect(byId(reopened)).toEqual(byId(clips()))
     expect(reopened.find(clip => clip.id === copy.id)?.startFrame).toBe(copy.startFrame + 40)
   })
 
@@ -597,8 +884,7 @@ describe('v0.24.1 project persistence', () => {
     save.mockClear()
     readSpy.mockClear()
     const baseLayout = original.payload.editingPanelLayout ?? {
-      sourceWidth: 320, inspectorWidth: 320, assistantWidth: 390, timelineHeight: 220,
-      visibility: { source: true, inspector: true, assistant: true }, preset: 'custom' as const,
+      sourceWidth: 320, assistantWidth: 390, timelineHeight: 220, visibility: { source: true },
     }
     const payload = { ...original.payload, editingPanelLayout: { ...baseLayout, assistantWidth: 310 } }
     const promise = saveProjectRecord(original.id, payload, undefined, { previousRecord: original })

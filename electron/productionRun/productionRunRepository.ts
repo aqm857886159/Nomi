@@ -27,6 +27,7 @@ import {
   bufferApprovalRecordCommand,
   bufferApprovedGateSideLedgers,
   bufferBudgetEntryCommand,
+  bufferCancelledQueueReleases,
   type BatchSideLedgers,
 } from "./productionRunSideLedgers";
 import {
@@ -119,13 +120,17 @@ function appendDurableJsonLines(filePath: string, values: readonly unknown[]): v
   }
 }
 
-function readOptionalRecord(filePath: string): string | null {
-  try { return fs.readFileSync(filePath, "utf8"); }
+function readOptional<T>(read: () => T): T | null {
+  try { return read(); }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     // Never turn permissions, I/O failure or an inaccessible path into trusted absence.
     throw Object.assign(new Error("Production run storage read failed"), { cause: error });
   }
+}
+
+function readOptionalRecord(filePath: string): string | null {
+  return readOptional(() => fs.readFileSync(filePath, "utf8"));
 }
 
 function readJsonLines<T>(filePath: string, content = readOptionalRecord(filePath)): T[] {
@@ -213,6 +218,12 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
       publish(result.run, previous);
       previous = result.run;
     }
+  }
+
+  function commitInitialRun(paths: ReturnType<typeof productionRunPaths>, run: ProductionRun): ProductionRun {
+    fs.writeFileSync(paths.commands, "", { encoding: "utf8", flag: "a" });
+    commitSnapshot(paths.snapshot, run);
+    return run;
   }
 
   function projectDir(projectId: string): string {
@@ -306,7 +317,12 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
     const paths = productionRunPaths(dir, runId);
     const eventContent = readOptionalRecord(paths.events);
     const snapshotContent = readOptionalRecord(paths.snapshot);
-    if (eventContent === null && snapshotContent === null) return null;
+    if (eventContent === null && snapshotContent === null) {
+      // Windows can report ENOENT for both children when a file occupies the Run directory.
+      const entry = readOptional(() => fs.statSync(paths.dir));
+      if (entry && !entry.isDirectory()) throw new Error("Production run storage read failed");
+      return null;
+    }
     const latestEvent = readEventJournal(paths.events, eventContent).latest();
     const snapshot = validSnapshot(snapshotContent);
     if (snapshot && snapshot.snapshotCursor === (latestEvent?.cursor ?? snapshot.snapshotCursor)) return withReadDefaults(snapshot.run);
@@ -381,9 +397,7 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
       message: "direction",
       payload: { run },
     } satisfies RunEvent);
-    fs.writeFileSync(paths.commands, "", { encoding: "utf8", flag: "a" });
-    commitSnapshot(paths.snapshot, run);
-    return run;
+    return commitInitialRun(paths, run);
   }
 
   /** Create a single-shot generation operation without entering the legacy playbook driver. */
@@ -482,9 +496,7 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
       payload: { run },
     };
     appendDurableJsonLine(paths.events, event);
-    fs.writeFileSync(paths.commands, "", { encoding: "utf8", flag: "a" });
-    commitSnapshot(paths.snapshot, run);
-    return run;
+    return commitInitialRun(paths, run);
   }
 
   /** 已经落过盘的命令（同一个命令号）：原样回放它当时的结果，不再执行一次。 */
@@ -517,12 +529,21 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
     } else {
       effect = applyProductionCommand(current, command, timestamp);
     }
+    if (effect.run.status === "cancelled") {
+      effect = { ...effect, run: bufferCancelledQueueReleases(sideLedgers, readers, effect.run, timestamp) };
+    }
     // 生命周期收尾挂在这个唯一写入口上（productionRunLifecycle.settleRunLifecycle）：哪条命令让 Run 欠下一步
     // （例如急停后最后一件交给供应商的活收了尾），那一步作为自己的 run.status.changed 事件跟这条命令一起落盘。
     // 所以没有哪个驱动需要记得去收尾——老驱动、多镜调度器、观察器、恢复流程写到这里都一样。
     const steps: ProductionCommandEffect[] = [effect];
     const lifecycle = settleRunLifecycle(effect.run, timestamp);
-    if (lifecycle) steps.push(lifecycle);
+    if (lifecycle) {
+      steps.push(
+        lifecycle.run.status === "cancelled"
+          ? { ...lifecycle, run: bufferCancelledQueueReleases(sideLedgers, readers, lifecycle.run, timestamp) }
+          : lifecycle,
+      );
+    }
     // 同一个写入口上的第二个收尾：付费卡这一次出价全决定了（每一镜都点了「生成这张」或「去掉这张」）就自己关掉
     // （productionGenerationPresentationEdits.settlePresentation）。哪条命令让最后一镜决定了都一样。它是那条命令自己的
     // 结果，并进同一步落盘，不另起一个修订号（调用方按「一条命令一个修订号」续写的序号不会被它打乱）。

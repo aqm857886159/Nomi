@@ -253,6 +253,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .prose pre code { background: none; padding: 0; font-size: inherit; }
 .prose table { display: block; width: 100%; overflow-x: auto; border-collapse: collapse; margin-top: 16px; font-size: 15px; }
 .prose th, .prose td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+/* 四列以上的表：字多的列最多按 36 个字宽抢列宽，不把第一列挤到折不折行全看字体。手机上不套。 */
+@media (min-width: 761px) { .prose td:first-child:nth-last-child(n+4) ~ td { max-width: 36em; } }
 .prose th { color: var(--ink); font-weight: 700; }
 .prose blockquote { margin: 16px 0 0; padding: 2px 0 2px 16px; border-left: 3px solid var(--accent); color: var(--ink-3); }
 .prose hr { border: 0; border-top: 1px solid var(--line); margin: 28px 0; }
@@ -616,6 +618,12 @@ body.mp-lock { overflow: hidden; }
 <li>推进不可逆的决定（角色做了不能撤回的事）</li>
 </ol>
 <p><strong>三件事都没做的一场戏，删掉它。</strong></p>
+<p><strong>场间必须有「因为」（拒绝「然后」清单）：</strong></p>
+<ul>
+<li>首场钉住触发事件与主角所求；往后每场先推演「因为上一场发生了什么，所以这场才行动 / 但是遇到什么阻力改变处境」。</li>
+<li>删掉上一场，这一场还能原样成立？补上真动因，或合并、删场；单靠换地点、过了一天不算动因。</li>
+<li>这些是写稿时的推演，别把「因为 / 所以」连接词、分析表或解释性旁白塞进成稿。</li>
+</ul>
 <p><strong>进出场时机：</strong></p>
 <ul>
 <li>进入越晚越好——从冲突已经开始的地方切进去，不铺垫。</li>
@@ -644,7 +652,12 @@ body.mp-lock { overflow: hidden; }
 </tbody></table>
 <hr>
 <h2 id="二-对白设计铁律-kasdan-gilroy">二、对白设计铁律（Kasdan + Gilroy）</h2>
-<p><strong>对白的唯一功能：揭示角色，不是传递信息。</strong> 信息传递交给视觉手段（道具、动作、环境），对白说的永远是&quot;别的事&quot;。</p>
+<p><strong>对白是角色当下的行动，用来揭示角色，不是替画面传递信息。</strong> 信息传递交给道具、动作与环境。</p>
+<ul>
+<li><strong>接住现场刺激</strong>：每句回应刚听见、看见或刻意回避的东西；画面已经讲清的别复述。</li>
+<li><strong>遮名能辨人</strong>：按身份、关系与压力定称呼、用词和句长；两人台词对调仍成立就重写。</li>
+<li><strong>听着像真人</strong>：删掉替作者总结的金句、整齐对仗与说明书腔；允许直说、说半句、答非所问或沉默。</li>
+</ul>
 <p><strong>Kasdan 的潜台词原则</strong>——每句对白有表层和深层：</p>
 <ul>
 <li>&quot;你吃了吗？&quot;→ 表层：关心饮食；深层：我需要你留下来。</li>
@@ -718,8 +731,9 @@ body.mp-lock { overflow: hidden; }
 <p>对每集 / 每章的完成稿逐条过。</p>
 <p><strong>Kasdan 维度：</strong></p>
 <ul>
-<li><input disabled="" type="checkbox"> 每场戏都在改变人物关系或揭示新信息？</li>
-<li><input disabled="" type="checkbox"> 对白有潜台词，不是直接说出情绪？</li>
+<li><input disabled="" type="checkbox"> 每场戏都在改变人物关系、揭示新信息或推进不可逆决定，且能指出「因为上一场……」的具体动因（无纯「然后」场）？</li>
+<li><input disabled="" type="checkbox"> 对白有行动目的与潜台词、遮名换声能辨人，无复述画面或 AI 说明书腔？</li>
+<li><input disabled="" type="checkbox"> 交拆镜前按 <code>skill://pre-shoot-check/SKILL.md</code> 复核（自写稿有断点先改；用户原稿不擅改，只指出场次与改法）？</li>
 <li><input disabled="" type="checkbox"> 主角有明确的核心信念，并在本段受到检验？</li>
 <li><input disabled="" type="checkbox"> 结尾和开头在主题上形成呼应？</li>
 </ul>
@@ -890,7 +904,7 @@ body.mp-lock { overflow: hidden; }
     <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-screenwriter/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>License</dt><dd>AGPL-3.0-only</dd></div>
-    <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
+    <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata, scene causality rules, and spoken-dialogue checks.</dd></div>
   </dl>
   <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/writer-screenwriter" target="_blank" rel="noreferrer">View the file on GitHub ↗</a>
   

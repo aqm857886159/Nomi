@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "timeline.read",
-  "description": "Read timeline metadata and revision, optionally by frame range. Before editing the timeline or inspecting a specific moment. Not for canvas shots not on the timeline (look_at_canvas). Convert seconds using returned fps. Give both startFrame and endFrame, or neither. Continue with offset=nextOffset, no range. If revision changes, discard pages and restart. Defaults omitted. Read-only.",
+  "description": "Read timeline clips, fps and revision (full or frame range). Before timeline edits or inspecting a moment. Not for unplaced canvas shots (look_at_canvas). Give both startFrame+endFrame or neither. Continue with offset=nextOffset, no range. If revision changes, discard pages and restart. Convert seconds via fps.",
   "effect": "read",
   "effectGroups": null,
   "examples": [
@@ -22,15 +22,14 @@
     "timeoutMs": 30000
   },
   "internalGroup": null,
+  "mcpGuidelines": [
+    "Read before you write: use only IDs read in this conversation."
+  ],
   "mcpTransportFields": null,
   "name": "read_timeline",
   "nextAction": "none",
   "profileReason": null,
   "profiles": null,
-  "promptGuidelines": [
-    "Read before you write: use only IDs read in this conversation."
-  ],
-  "promptSnippet": "Read timeline metadata and revision, optionally by frame range.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

@@ -63,6 +63,7 @@ if (faultKind === 'slowfsync') {
 try {
   projectRoot = path.join(projectsRoot, 'bench')
   const created = createWorkspaceProject({ rootPath: projectRoot, record: { name: 'Bench', payload: { text: 'seed' } } }, deps)
+  let baseRevision = created.revision
   armed = true
   for (let run = 0; run < runs; run += 1) {
     firstRenameAt = null
@@ -78,11 +79,21 @@ try {
     maxGapMs = 0
     counting = true
     const startedAt = performance.now()
-    const saved = await saveWorkspaceProject(created.id, { payload: { text: `run-${run}` } }, deps)
+    let saved
+    try {
+      saved = await saveWorkspaceProject(created.id, {
+        kind: 'content', baseRevision, expectedRootPath: projectRoot, payload: { text: `run-${run}` },
+      }, deps)
+    } catch (error) {
+      clearInterval(ticker)
+      throw error
+    }
     const wall = performance.now() - startedAt
     counting = false
     await new Promise((resolve) => setTimeout(resolve, 30))
     clearInterval(ticker)
+    if (saved.id !== created.id || saved.revision !== baseRevision + 1) throw new Error('Unexpected content save receipt')
+    baseRevision = saved.revision
     if (saved.payload?.text !== `run-${run}`) throw new Error('The save did not land the new content')
     metrics.saveWallMs.push(wall)
     metrics.saveMainStallMaxMs.push(Math.max(0, maxGapMs))

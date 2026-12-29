@@ -5,7 +5,7 @@ import { declareStoreLifetime } from '../../project/storeLifetime'
 // 数据流:生成完成 → verifyShotsAndReport(读画布快照→gather→调模型)→ 写本 store（deviations + unverified）→
 //   resident Agent 订阅 → 对账卡（有偏差给「让 AI 修」，未校验照实告知，绝不冒充过检）。
 // 半自动封顶(Stage 2 §6 用户拍板「半自动·每轮确认」):每点一次「让 AI 修」消耗一轮(consumeRound),
-//   预算耗尽(decideNext→exhausted)→ 卡片不再给「让 AI 修」、落「已尽力」态,绝不无限回灌。
+//   预算耗尽(exhausted)→ 卡片不再给「让 AI 修」、落「已尽力」态,绝不无限回灌。
 
 import { create } from 'zustand'
 import {

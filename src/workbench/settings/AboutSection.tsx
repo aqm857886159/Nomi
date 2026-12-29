@@ -129,10 +129,7 @@ export function AboutSection({ onClose }: AboutSectionProps): JSX.Element {
               <SettingsRow
                 title={t('updateReminder.showcase.title')}
                 chevron
-                onClick={() => {
-                  onClose()
-                  openWhatsNew(version)
-                }}
+                onClick={() => openWhatsNew(version, onClose)}
               />
             )
           })()}

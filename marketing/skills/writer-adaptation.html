@@ -253,6 +253,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .prose pre code { background: none; padding: 0; font-size: inherit; }
 .prose table { display: block; width: 100%; overflow-x: auto; border-collapse: collapse; margin-top: 16px; font-size: 15px; }
 .prose th, .prose td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+/* 四列以上的表：字多的列最多按 36 个字宽抢列宽，不把第一列挤到折不折行全看字体。手机上不套。 */
+@media (min-width: 761px) { .prose td:first-child:nth-last-child(n+4) ~ td { max-width: 36em; } }
 .prose th { color: var(--ink); font-weight: 700; }
 .prose blockquote { margin: 16px 0 0; padding: 2px 0 2px 16px; border-left: 3px solid var(--accent); color: var(--ink-3); }
 .prose hr { border: 0; border-top: 1px solid var(--line); margin: 28px 0; }
@@ -726,7 +728,7 @@ body.mp-lock { overflow: hidden; }
 </ol>
 <hr>
 <h2 id="三-结构映射">三、结构映射</h2>
-<p>设计原著结构 → 剧本结构的映射：原著内容如何分配到剧本的段落与场景。</p>
+<p>设计原著结构 → 剧本结构的映射：按「因为前场……所以 / 但是本场……」重组段落与场景，删掉只靠时间顺序「然后」拼上的原著事件。</p>
 <p><strong>核心原则：不是平移，是重建。</strong> 原著的章节划分 ≠ 剧本的段落划分。映射时：</p>
 <ul>
 <li><strong>每一段落都要有自己的起承转合</strong>——不能只是&quot;原著第 3-4 章&quot;。</li>
@@ -827,7 +829,7 @@ body.mp-lock { overflow: hidden; }
     <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-adaptation/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>许可证</dt><dd>AGPL-3.0-only</dd></div>
-    <div><dt>Nomi 做的改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
+    <div><dt>Nomi 做的改动</dt><dd>Nomi adds library presentation metadata and strengthens scene-level BECAUSE causality rules.</dd></div>
   </dl>
   <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/writer-adaptation" target="_blank" rel="noreferrer">在 GitHub 看原文件 ↗</a>
   

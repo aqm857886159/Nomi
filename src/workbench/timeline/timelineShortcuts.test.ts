@@ -4,7 +4,8 @@ import { createTimelineHistory } from '../history/historyMiddleware'
 import { historyShortcut, installShortcutSurfaceTracker, resetShortcutSurfaceForTest } from '../shortcutSurface'
 import { cutFrame, dispatchTimelineShortcut, executeTimelinePanelShortcutAction, resolveTimelineShortcut, TIMELINE_SHORTCUT_ROWS, timelineKeyLabel } from './timelineShortcuts'
 import { useWorkbenchStore } from '../workbenchStore'
-import { createDefaultTimeline } from './kernel/timelineSavedForm'
+import { createDefaultTimeline, loadTimeline } from './kernel/timelineSavedForm'
+import { drawnRows } from './timelineTypes'
 
 const base = {
   inEditingArea: true,
@@ -180,6 +181,25 @@ describe('剪映 keys', () => {
   })
 })
 
+describe('⌥↑ / ⌥↓：换一行', () => {
+  it('原地换到上一行、下一行，外面没有行就多开一行，一次撤销退干净；最外面只剩它一段时不动', () => {
+    const shot = (id: string, startFrame: number) => ({ id, type: 'video', sourceNodeId: id, label: id, startFrame, endFrame: startFrame + 60, frameCount: 60, offsetStartFrame: 0, offsetEndFrame: 0 })
+    useWorkbenchStore.setState({ timeline: loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips: [shot('a', 0), shot('b', 60), shot('c', 120)] }] }).timeline, selectedTimelineClipIds: ['c'] })
+    const press = (key: 'ArrowUp' | 'ArrowDown') => {
+      executeTimelinePanelShortcutAction(resolveTimelineShortcut({ key, altKey: true }, base)!, { fit: () => {}, zoom: () => {}, toggleSnap: () => {}, showsCaptions: true })
+      return drawnRows(useWorkbenchStore.getState().timeline).filter(({ track }) => track.clips.length > 0).map(({ track, layer }) => [layer, ...track.clips.map((clip) => `${clip.id}@${clip.startFrame}`)])
+    }
+    expect(press('ArrowUp')).toEqual([[1, 'c@120'], [0, 'a@0', 'b@60']])
+    expect(press('ArrowUp')).toEqual([[1, 'c@120'], [0, 'a@0', 'b@60']])
+    expect(press('ArrowDown')).toEqual([[0, 'a@0', 'b@60', 'c@120']])
+    expect(press('ArrowDown')).toEqual([[0, 'a@0', 'b@60'], [-1, 'c@120']])
+    useWorkbenchStore.getState().undoTimeline()
+    expect(drawnRows(useWorkbenchStore.getState().timeline)[0].track.clips.map((clip) => clip.id)).toEqual(['a', 'b', 'c'])
+    expect(timelineKeyLabel('rowUp', 'MacIntel')).toBe('⌥↑')
+    expect(timelineKeyLabel('rowDown', 'Win32')).toBe('Alt+↓')
+  })
+})
+
 describe('delete keys', () => {
   it('actually remove the selection, not just resolve to an action', () => {
     const timeline = createDefaultTimeline()
@@ -191,5 +211,36 @@ describe('delete keys', () => {
       executeTimelinePanelShortcutAction(action!, { fit: () => {}, zoom: () => {}, toggleSnap: () => {}, showsCaptions: true })
       expect(useWorkbenchStore.getState().timeline.textClips).toEqual([])
     }
+  })
+})
+
+describe('fitTimelineToViewport persistence', () => {
+  it('keeps automatic viewport fit read-only, while persisting an explicit user fit reset', () => {
+    const timeline = createDefaultTimeline()
+    useWorkbenchStore.setState({
+      timeline,
+      persistedTimelineScale: timeline.scale,
+      timelineFit: { auto: true, viewportWidth: 0 },
+      persistRevision: 10,
+    })
+    // 刚打开或改窗自动适配：不脏盘、不递增 persistRevision。
+    useWorkbenchStore.getState().fitTimelineToViewport(300, 1000)
+    const afterAuto = useWorkbenchStore.getState()
+    expect(afterAuto.persistRevision).toBe(10)
+    expect(afterAuto.timeline.scale).not.toBe(timeline.scale)
+
+    // 手动放大后落盘。
+    useWorkbenchStore.getState().setTimelineZoom(afterAuto.timeline.scale * 2, 'user')
+    const afterZoom = useWorkbenchStore.getState()
+    expect(afterZoom.persistRevision).toBe(11)
+    expect(afterZoom.timelineFit.auto).toBe(false)
+
+    // 创作者显式按 0 / 点「看全片」（reset=true）：回到适配比例且更新落盘缩放。
+    useWorkbenchStore.getState().fitTimelineToViewport(300, 1000, true)
+    const afterReset = useWorkbenchStore.getState()
+    expect(afterReset.timelineFit.auto).toBe(true)
+    expect(afterReset.timeline.scale).toBe(afterAuto.timeline.scale)
+    expect(afterReset.persistedTimelineScale).toBe(afterAuto.timeline.scale)
+    expect(afterReset.persistRevision).toBe(12)
   })
 })

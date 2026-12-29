@@ -10,6 +10,7 @@ type FocusReturnLocator = {
   ariaLabel: string
   text: string
   occurrence: number
+  assistantModel: string | null
 }
 
 const WORKSPACE_SELECTOR = '[data-settings-model-workspace]:not([hidden])'
@@ -31,7 +32,7 @@ function normalizedText(element: HTMLElement): string {
   return (element.textContent ?? '').replace(/\s+/g, ' ').trim()
 }
 
-function focusSignature(element: HTMLElement): Omit<FocusReturnLocator, 'path' | 'occurrence'> {
+function focusSignature(element: HTMLElement): Omit<FocusReturnLocator, 'path' | 'occurrence' | 'assistantModel'> {
   return {
     tagName: element.tagName,
     role: element.getAttribute('role') ?? '',
@@ -72,6 +73,7 @@ function createFocusReturnLocator(root: HTMLElement, target: EventTarget | null)
   return {
     ...signature,
     path: elementPath(root, targetElement),
+    assistantModel: targetElement.getAttribute('data-model-settings-assistant'),
     occurrence: Math.max(0, matches.indexOf(targetElement)),
   }
 }
@@ -100,7 +102,7 @@ function modelSettingsPageFocusKey(page: ModelSettingsPage): string {
   if (page.type === 'model' || page.type === 'capability' || page.type === 'script') {
     return `${page.type}:${page.vendorKey}:${page.modelKey}`
   }
-  if (page.type === 'verification') return `${page.type}:${page.runId}`
+  if (page.type === 'verification') return JSON.stringify([page.type, page.runId, page.assistedModelKey])
   if (page.type === 'add') return `${page.type}:${page.preset ?? ''}:${page.existingVendorKey ?? ''}`
   return page.type
 }
@@ -113,10 +115,24 @@ export function modelSettingsFocusAction(
   return pageType === 'home' ? 'none' : 'focus-back'
 }
 
-export function useModelSettingsPageFocus(page: ModelSettingsPage, onBack: () => void): void {
+export function useModelSettingsPageFocus(page: ModelSettingsPage, onBack: () => void) {
   const pageKey = modelSettingsPageFocusKey(page)
   const currentPageKeyRef = React.useRef(pageKey)
   const pendingTriggerRef = React.useRef<FocusReturnLocator | null>(null)
+  const assistant = React.useRef<{ model: string; restored?: HTMLButtonElement } | null>(null)
+  const release = React.useCallback(() => {
+    assistant.current?.restored?.removeAttribute('data-autofocus')
+    assistant.current = null
+  }, [])
+  const registerAssistant = React.useCallback((button: HTMLButtonElement | null) => {
+    const pending = assistant.current
+    if (!button || !pending || pending.restored || button.dataset.modelSettingsAssistant !== pending.model) return
+    if (!activeModelSettingsHost()?.contains(button)) return
+    pending.restored = button
+    // 已经挂载时 ref 直接恢复，弹层稍后做初焦时交给 Mantine 同一个目标。
+    button.setAttribute('data-autofocus', 'true')
+    button.focus()
+  }, [])
   const savedTriggersRef = React.useRef(new Map<string, FocusReturnLocator>())
 
   React.useEffect(() => {
@@ -150,6 +166,17 @@ export function useModelSettingsPageFocus(page: ModelSettingsPage, onBack: () =>
     const savedTrigger = savedTriggersRef.current.get(pageKey)
     const action = modelSettingsFocusAction(page.type, Boolean(savedTrigger))
     if (action === 'none') return
+    // 任务页返回时弹窗会重新挂载。等原模型的助手按钮就绪，别按相同文案或行内位置猜。
+    if (savedTrigger?.assistantModel) {
+      savedTriggersRef.current.delete(pageKey)
+      assistant.current = { model: savedTrigger.assistantModel }
+      document.addEventListener('pointerdown', release, { capture: true, once: true })
+      activeModelSettingsHost()?.querySelectorAll<HTMLButtonElement>('[data-model-settings-assistant]').forEach(registerAssistant)
+      return () => {
+        document.removeEventListener('pointerdown', release, true)
+        release()
+      }
+    }
     const frame = window.requestAnimationFrame(() => {
       const workspace = activeModelSettingsHost()
       if (!workspace) return
@@ -173,5 +200,14 @@ export function useModelSettingsPageFocus(page: ModelSettingsPage, onBack: () =>
       workspace.querySelector<HTMLElement>('[data-model-settings-back]')?.focus({ preventScroll: true })
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [page.type, pageKey])
+  }, [page.type, pageKey, registerAssistant, release])
+
+  return {
+    buttonRef: registerAssistant,
+    // 只撤销本页待恢复的焦点。Tab、Escape 仍由现有弹层处理。
+    onKeyDownCapture: release,
+    onFocusCapture: (event: React.FocusEvent<HTMLElement>) => {
+      if (event.target !== assistant.current?.restored) release()
+    },
+  }
 }

@@ -236,7 +236,7 @@ export function QuickToolbarStage({ open, hoverCell, derivedGrid = false, stageW
   const top = edge === 'top' ? EDGE_CARD_TOP : edge === 'bottom' ? QUICK_ACTIONS_CELL_HEIGHT - CARD.height - 8 : CARD_TOP
   const shared = {
     reportFeedback: noop, node, editGrid: null, imageOpBusy: false, onCrop: noop, onTransform: noop,
-    onRemoveBackground: noop, onPreview: noop, onOpenProvenance: noop,
+    onRemoveBackground: noop, onPreview: noop, onOpenProvenance: noop, regionEdit: { onSelect: noop },
   }
   const toolbar = (
     <ImageQuickActionsToolbar

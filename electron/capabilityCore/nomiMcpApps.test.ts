@@ -4,7 +4,6 @@ import { createMcpProtocol, type McpTransport } from './mcpProtocol'
 import {
   NOMI_LIVE_DRAFT_UI_URI,
   MCP_APP_MIME_TYPE,
-  MCP_UI_EXTENSION_ID,
   NOMI_LIVE_DRAFT_WIDGET_HTML,
   buildNomiRunFromProjection,
 } from './mcpAppWidget'
@@ -61,7 +60,7 @@ class AppsHarness {
   initUi(): Promise<RpcMessage> {
     return this.call(1, 'initialize', {
       protocolVersion: '2026-01-26',
-      capabilities: { extensions: { [MCP_UI_EXTENSION_ID]: { mimeTypes: [MCP_APP_MIME_TYPE] } } },
+      capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: [MCP_APP_MIME_TYPE] } } },
     })
   }
   /** 纯终端客户端 initialize（不声明 UI 扩展）。 */

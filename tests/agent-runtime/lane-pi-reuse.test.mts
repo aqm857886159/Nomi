@@ -62,7 +62,7 @@ test('R05 SessionManager v3 branch navigation preserves exact ancestor ordering 
   const session = await openTempLaneSession(t);
   const first = await session.appendCustomEntry('fixture', { number: 1 });
   await session.appendCustomEntry('fixture', { number: 2 });
-  session.branchTo(first);
+  await session.branchTo(first);
   const third = await session.appendCustomEntry('fixture', { number: 3 });
   assert.deepEqual(
     session.findBranchEntries({ order: 'oldestFirst' }).map((e: { id: string }) => e.id),

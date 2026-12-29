@@ -10,7 +10,7 @@ import { carryToLane } from './_carryToLane.mjs'
 import { EMPTY_CAPTION, LONG_SHOT_COUNT, longTimeline, MUTED_SHOT, shotClipId, SILENT_SHOTS } from './_longTimeline.mjs'
 import { switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { LOCALE, playerBarWrong, resizeWindow, snapTo, timelineProject } from './_timelineProject.mjs'
+import { fullscreenReachable, LOCALE, playerBarWrong, resizeWindow, snapTo, timelineProject } from './_timelineProject.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
 const EN = LOCALE === 'en'
@@ -59,21 +59,22 @@ const readPanel = (panel) => panel.evaluate((root) => {
     sourceWindows: root.querySelectorAll('[data-timeline-source-window]').length,
   }
 })
-/** 属性栏：名字折没折行、滑杆和读数有没有被裁、写着哪些时间。 */
-const readInspector = (win) => win.locator('aside:has([data-testid="preview-inspector-object"])').evaluate((aside) => {
-  const right = aside.getBoundingClientRect().left + aside.clientLeft + aside.clientWidth
+/** 右边那张卡选中一段时的样子：名字折没折行、滑杆和读数有没有被裁。 */
+const FIELDS = '#editing-surface-assistant [data-inspector-fields]'
+const readFields = (win) => win.locator(FIELDS).evaluate((fields) => {
+  const box = (element) => element.getBoundingClientRect()
+  const { left, right } = box(fields)
+  const rows = [...fields.querySelectorAll('[data-inspector-row]')]
   return {
-    width: aside.clientWidth, overflow: aside.scrollWidth - aside.clientWidth, text: aside.innerText,
-    labels: [...aside.querySelectorAll(':scope section .grid > span:first-child')].map((label) => ({ text: label.textContent, lines: Math.round(label.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(label).lineHeight)), cut: label.scrollWidth > label.clientWidth + 1 })),
-    touching: [...aside.querySelectorAll(':scope [role="slider"]')].filter((thumb) => { const next = thumb.closest('.mantine-Slider-root')?.nextElementSibling; return next && thumb.getBoundingClientRect().right > next.getBoundingClientRect().left }).map((thumb) => thumb.getAttribute('aria-label')),
-    outside: [...aside.querySelectorAll(':scope section .grid *')].filter((element) => element.getBoundingClientRect().right > right + 0.5).map((element) => element.textContent || element.className),
-    source: aside.querySelector('[data-inspector-source-window]')?.textContent ?? '',
+    width: Math.round(box(fields.closest('[data-editing-side]')).width) - 8, overflow: fields.scrollWidth - fields.clientWidth,
+    labels: rows.map((row) => row.firstElementChild).map((label) => ({ text: label.textContent, lines: Math.round(box(label).height / Number.parseFloat(getComputedStyle(label).lineHeight)), cut: label.scrollWidth > label.clientWidth + 1 })),
+    touching: [...fields.querySelectorAll('[role="slider"]')].filter((thumb) => { const next = thumb.closest('.mantine-Slider-root')?.nextElementSibling; return next && box(thumb).right > box(next).left }).map((thumb) => thumb.getAttribute('aria-label')),
+    outside: rows.flatMap((row) => [...row.querySelectorAll('*')]).filter((element) => element.getClientRects().length && !element.closest('[data-clip-takes]') && (box(element).right > right + 0.5 || box(element).left < left - 0.5)).map((element) => element.textContent || element.className),
   }
 })
-const brokenInspector = ({ overflow, labels, outside, touching, text }) => [
+const brokenFields = ({ overflow, labels, outside, touching }) => [
   ...labels.filter((label) => label.lines !== 1 || label.cut).map((label) => `「${label.text}」折成 ${label.lines} 行`),
-  labels.length ? '' : '一个名字都没读到', overflow > 0 ? `内容比栏宽 ${overflow}` : '', ...outside.map((what) => `伸出栏外：${what}`), ...touching.map((what) => `「${what}」的钮压到了旁边的数`),
-  ...(text.match(/\d+(\.\d+)?\s?(秒|s)(?![a-z])/gi) ?? []).map((old) => `还有旧写法「${old}」`),
+  labels.length ? '' : '一个名字都没读到', overflow > 0 ? `内容比卡宽 ${overflow}` : '', ...outside.map((what) => `伸出卡外：${what}`), ...touching.map((what) => `「${what}」的钮压到了旁边的数`),
 ].filter(Boolean)
 /** 没人拖过高度时：每一行都露得出来、不用上下滚，底下也不空着一截。 */
 async function everyRowShows(win, panel) {
@@ -157,8 +158,7 @@ async function lookAtLongFilm() {
       swatch.remove()
       return { opacity, color, want, disabled: button.disabled }
     }), ({ opacity, color, want, disabled }) => (disabled && opacity === 1 && color === want ? [] : [`透明度 ${opacity}，颜色 ${color}，该是 ${want}`]))
-    await expect(win.locator('.workbench-preview')).toContainText('0:00.00 / 3:00.00')
-    await until('属性栏（整片）名字都在一行里，时间只有 0:00.00 一种写法', () => readInspector(win), brokenInspector)
+    await expect(win.locator('[data-preview-timecode]:visible').first()).toHaveText('0:00.00/ 3:00.00')
     await until('行的次序：字幕、图片、画面、配乐，没有别的行；几行的底看着是一整块：同一个颜色、行间只有 2、从最左铺到最右', now, ({ rows, view }) => {
       const lines = [...rows].sort((a, b) => a.top - b.top)
       const order = lines.map((row) => row.kind).join(' ')
@@ -307,9 +307,9 @@ async function workOnLongFilm({ win, panel, now, clipAt }) {
     const clip = clips.find((item) => item.id === shotClipId(3))
     return clip.left < view.left + 72 && clip.nameBox?.left >= view.left + 72 && clip.words.join(' ').includes(shotWord(3)) ? [] : [JSON.stringify(clip.nameBox)]
   })
-  await until('铺满的那句字幕，字也贴在左边看得见', now, ({ view, captions }) => {
-    const line = captions.find((item) => item.left < view.left + 72 && item.left + item.width > view.left + view.width)
-    return line && line.words && Math.abs(line.wordsLeft - view.left - 72) <= 1 ? [] : [JSON.stringify(line ?? '没有铺满的字幕')]
+  await until('开头滚出去的那句字幕，字也贴在左边看得见', now, ({ view, captions }) => {
+    const line = captions.find((item) => item.left < view.left + 72 && item.left + item.width > view.left + 72 + 200)
+    return line && line.words && Math.abs(line.wordsLeft - view.left - 72) <= 1 ? [] : [JSON.stringify(line ?? '没有滚出去一半的字幕')]
   })
   await until('横着滚，行头还钉在左边', now, ({ view, heads }) => (heads.length ? heads.filter((head) => Math.abs(head.left - view.left) > 1).map((head) => `${head.kind} 行头跑了`) : ['一个行头都没有']))
   await snapTo(win, '05-scrolled')
@@ -333,17 +333,36 @@ async function workOnLongFilm({ win, panel, now, clipAt }) {
   console.log('\n【裁剪】')
   await tracksOf(panel).evaluate((tracks) => { tracks.scrollLeft = 0 })
   const uncut = (await read(shotClipId(3))).width
+  const join = async () => {
+    const { clips } = await now()
+    const third = clips.find((clip) => clip.id === shotClipId(3))
+    const fourth = clips.find((clip) => clip.id === shotClipId(4))
+    return { width: third.width, gap: fourth.left - third.left - third.width }
+  }
+  const original = await join()
   const edge = await clipAt(shotClipId(3)).locator('.workbench-timeline-clip__handle--right').boundingBox()
   await win.mouse.move(edge.x + 2, edge.y + 40)
   const hint = await proveProbe(win.getByRole('tooltip'), '裁剪前指针停在这一段上，会弹出名字和时长')
   await dragBy(win, { x: edge.x + 2, y: edge.y + 40 }, -40, 0, async () => {
     await expect(clipAt(shotClipId(3)).locator('.workbench-timeline-clip__trim-tag')).toHaveText(/^0:0[0-3]\.\d\d\u3000\u22120:0\d\.\d\d$/, { timeout })
     await expectAbsent(win.getByRole('tooltip'), { provenBy: hint, message: '裁剪时只留裁剪那一条提示' })
+    const follows = ({ width, gap }) => width < uncut - 1 && Math.abs(gap - original.gap) < 1 ? [] : [{ width, gap, uncut }]
+    await until('向内拖右柄，第四镜跟着第三镜的末尾走', join, follows)
     await snapTo(win, '06-trimming')
+    await win.keyboard.down('Alt')
+    try {
+      await until('不动鼠标，按住 Alt 才留下刚裁掉的空当', join, ({ width, gap }) =>
+        width < uncut - 1 && Math.abs(gap - original.gap - (uncut - width)) < 1 ? [] : [{ width, gap, uncut }])
+      await snapTo(win, '06b-alt-gap')
+    } finally {
+      await win.keyboard.up('Alt')
+    }
+    await until('松开 Alt 自己合拢', join, follows)
   })
   ok('裁剪时写着裁完多长、少了多少')
   await press(panel, UNDO)
-  await until('点一下撤销就回到原来那么长', () => read(shotClipId(3)), ({ width }) => (Math.abs(width - uncut) <= 0.5 ? [] : [`宽 ${width}，原来 ${uncut}`]))
+  await until('点一下撤销，片长和接缝一起复原', join, ({ width, gap }) =>
+    Math.abs(width - uncut) <= 0.5 && Math.abs(gap - original.gap) < 1 ? [] : [{ width, gap, uncut }])
 
   console.log('\n【分割】')
   const fourth = await clipAt(shotClipId(4)).boundingBox()
@@ -355,14 +374,13 @@ async function workOnLongFilm({ win, panel, now, clipAt }) {
   await press(panel, UNDO)
   await until('点一下撤销，又是一段', now, ({ clips }) => (clips.length === Object.keys(saved).length ? [] : [`${clips.length} 段`]))
 
-  console.log('\n【属性栏】')
+  console.log('\n【右边那张卡】')
   await clipAt(shotClipId(3)).click()
-  await until('选中一段：名字都在一行里，没有东西伸出栏外', () => readInspector(win), brokenInspector)
-  await until('写着这一段用了素材的哪一截', () => readInspector(win), ({ source }) => (source === '0:00.00 – 0:03.80' ? [] : [source]))
-  const zoomSlider = win.locator('aside:has([data-testid="preview-inspector-object"])').getByRole('slider', { name: EN ? 'Scale' : '缩放' })
+  await until('选中一段：名字都在一行里，没有东西伸出卡外', () => readFields(win), brokenFields)
+  const zoomSlider = win.locator(FIELDS).getByRole('slider', { name: uiText(LOCALE, 'timelinePreview.previewInspector.scale') })
   const before = await zoomSlider.getAttribute('aria-valuenow')
   await dragBy(win, await center(zoomSlider), 24, 0)
-  await until('缩放滑杆拖得动', () => zoomSlider.getAttribute('aria-valuenow'), (value) => (value !== before ? [] : [`还是 ${value}`]))
+  await until('「大小」的滑杆拖得动', () => zoomSlider.getAttribute('aria-valuenow'), (value) => (value !== before ? [] : [`还是 ${value}`]))
   await snapTo(win, '07-inspector')
   await clipAt(shotClipId(3)).click()
   await win.keyboard.press('Meta+z')
@@ -411,7 +429,9 @@ async function lookAtThreeShots() {
       ...clips.filter((clip) => clip.type === 'video' && clip.mode !== 'full').map((clip) => `${clip.id} 只写了 ${clip.words.join(' ')}`),
     ].filter(Boolean))
     await until('波形都解出来了', () => readPanel(panel), ({ clips }) => clips.filter((clip) => clip.wave?.wave !== 'drawn').map((clip) => clip.id))
-    await until('属性栏拖到最窄 200：名字还是一行，滑杆让出地方', () => readInspector(win), (seen) => (seen.width <= 200 ? brokenInspector(seen) : [`宽 ${seen.width}`]))
+    await resizeWindow(app, win, 1200)
+    await panel.locator('[data-testid="timeline-clip"]').first().click()
+    await until('窗口窄了，右边那张卡收到最窄 300：名字还是一行，滑杆让出地方', () => readFields(win), (seen) => (Math.abs(seen.width - 300) <= 1 ? brokenFields(seen) : [`宽 ${seen.width}`]))
     await snapTo(win, '11-three-shots')
     return app
   } catch (error) {
@@ -487,8 +507,8 @@ async function dragIntoEmpty() {
     // 片子过了 10 分钟，时间多写一位；窗口又窄、Nomi 停在右边时，播放条最挤。
     await win.mouse.move(5, 5)
     await resizeWindow(app, win, 1060)
-    await until('窗口 1060、片子 21 分钟：播放条的按钮一颗没压扁，全屏整颗在条里，现在的时间看得全，总长要么写全要么不写', () => playerBarWrong(win), (wrong) => wrong)
-    await win.getByRole('button', { name: uiText(LOCALE, 'timelinePreview.fullscreen') }).first().click({ trial: true, timeout })
+    await until('窗口 1060、片子 21 分钟：播放条的按钮一颗没压扁，播放在正中，现在的时间看得全，总长要么写全要么不写', () => playerBarWrong(win), (wrong) => wrong)
+    await fullscreenReachable(win)
     await snapTo(win, '14-endless-1060')
     return app
   } catch (error) {

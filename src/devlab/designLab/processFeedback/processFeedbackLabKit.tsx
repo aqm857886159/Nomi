@@ -63,10 +63,6 @@ export function advanceProcessFeedback(stage: ProcessFixture['stage']): void {
   window.dispatchEvent(new CustomEvent('nomi-pf-stage', { detail: stage }))
 }
 
-function setProcessFeedbackZoom(zoom: number): void {
-  window.dispatchEvent(new CustomEvent('nomi-pf-zoom', { detail: zoom }))
-}
-
 function fixtureNode(fixture: ProcessFixture): GenerationCanvasNode {
   const startedAt = PROCESS_FEEDBACK_FIXTURE_NOW - (fixture.stage === 'still-generating' ? 360000 : 18000)
   return {
@@ -96,7 +92,7 @@ function Surfaces({ zoom }: { zoom: number }): JSX.Element | null {
       <BaseGenerationNode node={node} selected={false} readOnly />
     </div>
     <div data-process-task className="w-full rounded-nomi border border-nomi-line bg-nomi-paper">{row ? <TaskRow row={row} /> : null}</div>
-    <div data-process-timeline className="relative h-16"><TooltipProvider><TimelineClip clip={clip} /></TooltipProvider></div>
+    <div data-process-timeline className="relative h-16"><TooltipProvider><TimelineClip clip={clip} role="main" /></TooltipProvider></div>
   </div>
 }
 
@@ -112,7 +108,8 @@ export function ProcessFeedbackStage(fixture: ProcessFixture): JSX.Element {
       const store = useGenerationCanvasStore.getState()
       if (stage === 'saved') {
         // 和生产控制器一样带上这一次运行的号（generationRunController 落结果一律带 run.id）。
-        store.addNodeResult(PF_NODE_ID, { id: 'pf-completed', type: 'image', url: '/fixtures/process-feedback-result.svg', createdAt: Date.now() }, undefined, 'pf-run')
+        // 根相对路径缺少站点信息，时间轴的 asUrl() 会将它判为空。
+        store.addNodeResult(PF_NODE_ID, { id: 'pf-completed', type: 'image', url: new URL('/fixtures/process-feedback-result.svg', window.location.href).href, createdAt: Date.now() }, undefined, 'pf-run')
         useGenerationQueueStore.getState().markSettled(batchId.current, PF_NODE_ID, 'success')
       }
       else if (stage === 'failed') {
@@ -124,13 +121,8 @@ export function ProcessFeedbackStage(fixture: ProcessFixture): JSX.Element {
         store.setNodeProgress(PF_NODE_ID, isVendorStage(stage) ? { report: { phase: stage } } : { heartbeat: { phase: stage } })
       }
     }
-    const zoom = (event: Event) => {
-      const s = useWorkbenchStore.getState()
-      s.rememberCategoryViewport(s.activeCategoryId, { zoom: (event as CustomEvent<number>).detail, offset: { x: 0, y: 0 } })
-    }
     window.addEventListener('nomi-pf-stage', update)
-    window.addEventListener('nomi-pf-zoom', zoom)
-    return () => { window.removeEventListener('nomi-pf-stage', update); window.removeEventListener('nomi-pf-zoom', zoom) }
+    return () => { window.removeEventListener('nomi-pf-stage', update) }
   }, [])
   React.useLayoutEffect(() => {
     useWorkbenchStore.setState({ activeCategoryId: fixture.kind === 'audio' ? 'audio' : 'shots' })

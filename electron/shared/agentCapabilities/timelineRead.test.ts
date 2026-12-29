@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   TIMELINE_READ_CAPABILITY,
   answersPreview,
-  timelineOperationSchema,
   timelineEditPlanModelSchema,
   timelineEditPlanSchema,
   projectTimelineReadResult,
@@ -12,6 +11,7 @@ import {
   timelineReadInputForAlias,
   timelineReadPiInputSchemaForAlias,
 } from "./timelineRead";
+import { timelineOperationSchema } from "../timeline/timelineOperations";
 import { TIMELINE_TOOLS } from "../timeline/timelineTools";
 import { executeTimelineReadTarget } from "../../../src/workbench/timeline/agent/timelineCapabilityTarget";
 import { loadTimeline } from "../../../src/workbench/timeline/kernel/timelineSavedForm";
@@ -138,6 +138,7 @@ describe("timeline.read capability contract", () => {
       operation: "read_timeline" as const,
       revision: "deadbeef",
       fps: 30,
+      aspectRatio: "16:9" as const,
       scale: 1,
       playheadFrame: 0,
       durationFrames: 24,

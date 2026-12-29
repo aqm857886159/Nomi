@@ -72,6 +72,8 @@ export type RowActionContext = GenerationApprovalGuards & {
   designId: string
   plan: StoryboardPlan
   actionGuard?: StoryboardActionGuard
+  /** A host-addressed card must still be the same version after the asynchronous consent call. */
+  targetCurrent?: (shotId: string) => boolean
 } & (
   | { gesture: CanvasGestureContext; initiator?: never }
   | { gesture?: undefined; initiator: GenerationConfirmationGuards['initiator'] }
@@ -262,7 +264,7 @@ export async function rerunShotRowWithFreshRefs(
 
 /**
  * 定妆开关（B2 镜行 / B3 参考卡共用）：与画布定妆是同一个东西（meta.frozen 同键同形，
- * anchorBibleKeys 单源）。定妆 = 满意了别动它：不进批量、不被表内重跑。只有已生成的可定妆。
+ * anchorBible 单源）。定妆 = 满意了别动它：不进批量、不被表内重跑。只有已生成的可定妆。
  */
 export function toggleNodeFrozen(nodeId: string): void {
   toggleNodeBatchFrozen(nodeId)
@@ -369,11 +371,12 @@ async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly Stor
   const planRows = await storyboardBatchRows(ctx, selection, drafts, project)
   const checked = new Set(planRows.filter((row) => row.checked).map((row) => row.id))
   const sendable = planRows.some(planRowTicked)
+  if (ctx.targetCurrent) await ctx.assertCurrent?.()
   const ok = await confirmStoryboardPlanBatch({
     project,
-    labelsFor: (ticked) => ({
-      title: i18n.t(sendable ? 'storyboardEditor.batch.title' : 'storyboardEditor.batch.noneSendable', { count: ticked }),
-      confirmLabel: i18n.t('storyboardEditor.batch.confirm', { count: ticked }),
+    labelsFor: (count) => ({
+      title: i18n.t(sendable ? 'storyboardEditor.batch.title' : 'storyboardEditor.batch.noneSendable', { count }),
+      confirmLabel: i18n.t('storyboardEditor.batch.confirm', { count }),
     }),
     cancelLabel: i18n.t('storyboardEditor.batch.cancel'),
     planRows,
@@ -386,6 +389,7 @@ async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly Stor
   })
   // 一行都发不出去的卡只能收起来，不算他拒绝。
   if (!ok) return sendable ? null : { rows: [], anchors: [], skipped, confirmations, drafts }
+  if (ctx.targetCurrent) await ctx.assertCurrent?.()
   const picked = new Set(settlePlanRows(planRows.map((row) => ({ ...row, checked: checked.has(row.id) }))).filter(planRowTicked).map((row) => row.id))
   return {
     skipped, confirmations, drafts,
@@ -516,6 +520,7 @@ export async function runStoryboardBatch(
     : autoReferenceFromCanvas(ctx.plan, ctx.designId, canvasState().nodes, useGenerationQueueStore.getState().entries)
   const currentRows = await currentShotRows(ctx, confirmed.rows.map(row => row.shot))
   const stillOwned = (row: StoryboardRowRuntime) =>
+    ctx.targetCurrent?.(stableShotId(row.shot)) !== false &&
     storyboardBatchShotUnclaimed(ctx, row.shot, confirmedShotRuns.get(stableShotId(row.shot)))
   const stillOwnedRows = () => currentRows.filter(stillOwned)
   const runIds: string[] = []

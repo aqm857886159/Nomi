@@ -15,7 +15,7 @@ import { readVendorPreferenceSettings } from "../settings/vendorPreferenceSettin
 import type { TranscriptStatus } from "../shared/agentCapabilities/transcriptRead";
 import type { BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
 import type { AppOrderOutcome } from "../productionRun/appOrder";
-import type { TaskAdmission } from "../productionRun/runApprovedAdmission";
+import { stoppableAdmission, type TaskAdmission } from "../productionRun/runApprovedAdmission";
 import { extractAudioTrack } from "./extractAudioTrack";
 import {
   DEFAULT_FIND_MAX_MATCHES,
@@ -41,7 +41,7 @@ import {
 } from "./transcriptCache";
 import type { TranscriptSegment } from "./shotTimeline";
 
-export { TranscriptServiceError, projectTranscriptSegments, secondsToFrame } from "./transcriptCache";
+export { TranscriptServiceError } from "./transcriptCache";
 
 export type TranscribeLegResolution =
   | { ok: true; vendorKey: string; modelKey: string }
@@ -169,6 +169,7 @@ export function resolveTranscribeLeg(requested?: { vendorKey: string; modelKey: 
 
 const inflightTranscriptions = new Map<string, Promise<TranscribeVideoOutcome>>();
 
+/** @internal 只给测试用 */
 export function resetTranscriptCacheForTests(): void {
   clearMemoryTranscriptCache();
   inflightTranscriptions.clear();
@@ -208,21 +209,26 @@ export function hasTranscript(projectId: string, videoUrl: string): boolean {
 /** 转写那一次的发送：本机跑的要先下模型、再一段一段跑几分钟，把走到哪一步说给他听。云端几秒就回，不出这句。 */
 export async function runTranscription(
   payload: { vendor: string; request: TaskRequest }, admission: TaskAdmission,
-  options?: { idempotencyKey?: BoundIdempotencyKey }, onDetail?: (detail: string) => void,
+  options?: { idempotencyKey?: BoundIdempotencyKey },
+  /** 只有本机听写用得上：听到哪了报给谁；`signal` 停了，引擎和下载跟着停。 */
+  watch: { onDetail?: (detail: string, downloading: boolean) => void; signal?: AbortSignal } = {},
 ): Promise<TaskResult> {
+  watch.signal?.throwIfAborted();
   const { registerLocalSpeechProgressSink } = await import("../localSpeech/localSpeechProgressBus");
+  watch.signal?.throwIfAborted();
   const release = registerLocalSpeechProgressSink(trim(payload.request.extras?.nodeId), (progress) => {
     if (progress.phase === "starting") {
-      if (!progress.gpuAccelerated) onDetail?.(desktopT("localSpeech.noGpuNotice", { minutes: progress.estimatedMinutes }));
+      if (!progress.gpuAccelerated) watch.onDetail?.(desktopT("localSpeech.noGpuNotice", { minutes: progress.estimatedMinutes }), false);
       return;
     }
-    onDetail?.(
+    watch.onDetail?.(
       progress.phase === "downloading"
         ? desktopT("localSpeech.progressDownload", { done: Math.round(progress.doneBytes / 1_000_000), total: Math.round(progress.totalBytes / 1_000_000) })
         : desktopT("localSpeech.progressChunk", { index: progress.chunkIndex + 1, count: progress.chunkCount, done: Math.round(progress.doneSeconds), total: Math.round(progress.totalSeconds) }),
+      progress.phase === "downloading",
     );
-  });
-  try { return await runTask(payload, admission, options); }
+  }, watch.signal);
+  try { return await runTask(payload, watch.signal ? stoppableAdmission(watch.signal, admission) : admission, options); }
   finally { release(); }
 }
 

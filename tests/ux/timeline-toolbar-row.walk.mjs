@@ -10,6 +10,7 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
+import { resizeWindow } from './_timelineProject.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const root = makeTempDir('nomi-timeline-toolbar-')
@@ -264,9 +265,7 @@ try {
   )
   await screenshotSettled(win, { path: path.join(shotsDir, '04-reexpanded.png') })
 
-  // ⑤ 把 Nomi 面板拖宽，剪辑面的时间轴跟着变窄：工具条整行放不下时**横向滚动**，
-  //    不换行、行尾那几颗仍然够得着。（生成画布的时间轴是 col-span-full，宽度不随
-  //    助手面板变；真正会被挤窄的是剪辑面那一份，所以这一段在剪辑面量。）
+  // ⑤ 剪辑面的时间轴自己占一整排：右边那张卡拖多宽都挤不到它，窄的只有窗口。窗口收到最小，工具条还是一行。
   await clickOrFail(win.locator('nav.nomi-stepper [data-mode="preview"]').first(), '进入剪辑面')
   const previewPanel = win.locator(PREVIEW_TIMELINE).first()
   await expect(previewPanel, '剪辑面时间轴没出现').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
@@ -282,25 +281,28 @@ try {
   // 生成画布与剪辑面是 keep-alive 同时挂载的，两边各有一个助手把手；不限定在剪辑面那一侧，
   // `.first()` 会挑中隐藏的那个（它有 DOM 但没有几何）。
   const assistantHandle = win.locator('#editing-surface-assistant [role="separator"][aria-orientation="vertical"]').first()
-  await expect(assistantHandle, '助手宽度把手没渲染').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  await expect(assistantHandle, '右边那张卡的宽度把手没渲染').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  const cardWidth = async () => (await win.locator('#editing-surface-assistant').boundingBox()).width
+  const cardBefore = await cardWidth()
   await dragHandleBy(win, assistantHandle, -420, 0)
+  expect(await cardWidth(), '右边那张卡没拖宽，下面量的就不算数').toBeGreaterThan(cardBefore + 20)
+  expect((await measureTimelineGeometry(win, PREVIEW_TIMELINE)).toolbar.w, '拖右边那张卡，时间轴不该跟着变').toBe(wideGeometry.toolbar.w)
+  const { width: windowWidth, height: windowHeight } = win.viewportSize() ?? await win.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+  await resizeWindow(app, win, 700, windowHeight)
   const squeezed = await measureTimelineGeometry(win, PREVIEW_TIMELINE)
-  expect(
-    squeezed.toolbar.w < wideGeometry.toolbar.w - 40,
-    `拖宽助手后时间轴没有真的变窄（前 ${wideGeometry.toolbar.w} → 后 ${squeezed.toolbar.w}），这一段就没测到东西`,
-  ).toBe(true)
+  expect(squeezed.toolbar.w, '窗口收到 700，时间轴没有真的变窄，这一段就没测到东西').toBeLessThan(wideGeometry.toolbar.w - 40)
   expect(squeezed.toolbar.h, '挤窄后工具条换行了（行高被撑高）').toBeLessThan(wideGeometry.toolbar.h + 8)
   expect(squeezed.overlapsRuler, '挤窄后工具条压住了标尺').toBe(false)
   expect(squeezed.overlapsFirstTrack, '挤窄后工具条压住了第一条轨道').toBe(false)
   expect(
     squeezed.toolbarScrollWidth <= squeezed.toolbarClientWidth + 1,
-    `最窄的停靠配置（内容区底线 760：窗宽 1060 + 助手 300，或 1100 + 340）下，工具条本来就该一行放得下：`
+    `最小的窗口（700）里，工具条本来就该一行放得下：`
       + `scrollWidth=${squeezed.toolbarScrollWidth} clientWidth=${squeezed.toolbarClientWidth}`,
   ).toBe(true)
   await screenshotSettled(win, { path: path.join(shotsDir, '05-squeezed-toolbar-still-one-row.png') })
+  await resizeWindow(app, win, windowWidth, windowHeight)
 
-  // ⑥ 横向滚动这层安全网：停靠档里内容区不会窄过 760（窗宽 < 1060 时助手收成小球，窄窗另由 WindowNarrow 板 preview.timeline-toolbar 测），
-  //    所以这一步**拿仪器**把这一行压到 200px，证明放不下时它是「滚」而不是「换行 / 裁掉」。
+  // ⑥ 横向滚动这层安全网：最小的窗口也放得下（上一步量过），所以这一步**拿仪器**把这一行压到 200px，证明放不下时它是「滚」而不是「换行 / 裁掉」。
   //    200 装不下这一排（撤销、重做、分割、删除、吸附、缩放、看全片，加起来约 330），但装得下最后几颗。
   //    改的是量具（临时行内宽度），不是产品状态；量完当场还原并复核。
   const safetyNet = await win.evaluate((selector) => {

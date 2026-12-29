@@ -2,7 +2,7 @@ import { pickStoryboardDefaultModel, type AgentModelEntry } from './availableMod
 import { appendBinding, bindingsOf } from '../../creation/storyboard/shotRow/shotReferenceSlots'
 import { slotAsArray } from '../nodes/controls/archetypeMeta'
 import { resolveModelArchetype } from '../../../../electron/shared/modelArchetypes'
-import { pickImplicitVendorMatch } from '../../../config/modelIdentity'
+import { pickImplicitVendorMatch } from '../../../../electron/shared/contracts/vendorPreference'
 import { anchorsConsumedBy } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 import type { ArchetypeMode } from '../../../../electron/shared/modelArchetypes/types'
 import type { PlanShot, StoryboardPlan } from './storyboardPlan'

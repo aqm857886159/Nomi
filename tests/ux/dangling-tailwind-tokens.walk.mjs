@@ -359,15 +359,18 @@ for (const scheme of ['light', 'dark']) {
   }
 }
 
-// 断言三：明暗两轮必须量到不同的值。本次修的 token 明暗都有各自定义（如 success-ink
-// #248a3d / #7ee8aa），两轮完全相同只可能是主题没真翻——localStorage 写了但没重挂、
-// 或 140ms 过渡还没走完就采样了。那样"暗色也通过"是假的，它量的还是浅色那帧。
-for (const [i, light] of (report.light ?? []).entries()) {
-  const dark = report.dark?.[i]
-  if (!dark || dark.cls !== light.cls) continue
-  if (light.classRgb.join() === dark.classRgb.join()) {
-    failures.push(`${light.cls} 明暗两轮量到同一个 rgb(${light.classRgb})——主题没真翻，暗色那轮的结论不作数`)
+// 断言三：按 tailwind.config.ts 的工作区深色覆盖对账。音轨基础色和浅底固定，
+// 其他被测颜色必须随主题变化。每一行在两轮仍须分别通过上面的映射和继承色检查。
+for (const [i, light] of report.light.entries()) {
+  const dark = report.dark[i]
+  if (!dark || dark.cls !== light.cls) {
+    failures.push(`${light.cls} 缺少对应的暗色探针结果`)
+    continue
   }
+  const fixed = light.cssVar === '--workbench-audio' || light.cssVar === '--workbench-audio-soft'
+  const same = light.classRgb.join() === dark.classRgb.join()
+  if (fixed && !same) failures.push(`${light.cls} 应在明暗主题保持相同音轨色，实测 rgb(${light.classRgb}) 和 rgb(${dark.classRgb})`)
+  if (!fixed && same) failures.push(`${light.cls} 明暗两轮量到同一个 rgb(${light.classRgb})——主题没真翻，暗色那轮的结论不作数`)
 }
 
 console.log(`\nDone. ${n} shots → ${path.relative(repoRoot, shotsDir)}`)

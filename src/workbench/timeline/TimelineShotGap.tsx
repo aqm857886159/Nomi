@@ -8,6 +8,7 @@ import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodePro
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useGenerationFeedback } from '../observability/useGenerationFeedback'
 import { useWorkbenchStore } from '../workbenchStore'
+import { shownTimeline } from './timelineCommit'
 import { ClipHint } from './TimelineClipLayers'
 import { frameToPixel } from './kernel/timelineGeometry'
 import { missingShotGaps, shotNumbers, type MissingShotGap } from './missingShots'
@@ -103,8 +104,8 @@ function ShotGap({ gap, scale, height, onFailure }: { gap: MissingShotGap; scale
 
 /** 该有一镜、还没生成的那几处空：说清缺哪一镜，在这里就能去生成。 */
 export function TimelineShotGaps({ track, height, onFailure }: { track: TimelineTrack; height: number; onFailure: (message: string) => void }): JSX.Element {
-  const scale = useWorkbenchStore((state) => state.timeline.scale)
-  const tracks = useWorkbenchStore((state) => state.timeline.tracks)
+  const scale = useWorkbenchStore((state) => shownTimeline(state).scale)
+  const tracks = useWorkbenchStore((state) => shownTimeline(state).tracks)
   const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
   const nodes = useGenerationCanvasStore(selectStableCanvasNodes)
   const gaps = React.useMemo(() => missingShotGaps(track, tracks, designs, nodes), [designs, nodes, track, tracks])

@@ -45,6 +45,17 @@ export function localAssetUrl(projectId: string, relativePath: string): string {
   return `nomi-local://asset/${encodeURIComponent(projectId)}/${relativePath.split("/").map(encodeURIComponent).join("/")}`;
 }
 
+/** nomi-local 地址里写着的：哪个项目、项目里的哪个文件；不是本机素材的地址就是 null。 */
+export function readLocalAssetAddress(url: unknown): { projectId: string; relativePath: string } | null {
+  const [, projectId, relativePath] = (typeof url === "string" && /^nomi-local:\/\/asset\/([^/]+)\/([^?#]+)/.exec(url)) || [];
+  if (!projectId || !relativePath) return null;
+  try {
+    return { projectId: decodeURIComponent(projectId), relativePath: relativePath.split("/").map(decodeURIComponent).join("/") };
+  } catch {
+    return null;
+  }
+}
+
 export function contentTypeFromPath(filePath: string): string {
   return contentTypeFromExtension(path.extname(filePath)) ?? "application/octet-stream";
 }

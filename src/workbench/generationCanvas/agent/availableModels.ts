@@ -3,16 +3,14 @@ import {
   loadGenerationModelDefaults,
   type GenerationModelDefaultMap,
 } from "../model/generationModelDefaults";
-import { orderByVendorPreference } from "../../../../electron/shared/contracts/vendorPreference";
-// 与主进程共用模型目录投影，本地只负责加载、去重和界面翻译。
 import type { ModelOption } from "../../../config/models";
 import { agentModelEntry } from "../../../../electron/shared/agentCapabilities/modelSpecProjection";
-import { preloadModelOptions } from "../../../config/modelCatalogCache";
-import { pickImplicitVendorMatch } from "../../../config/modelIdentity";
+import { preloadAgentModels } from "../../../config/modelCatalogCache";
+import { pickImplicitVendorMatch } from "../../../../electron/shared/contracts/vendorPreference";
 import { translateModelDisplayText } from "../../../i18n/modelDisplayText";
 
 import { isAgentConfigurableModel, type AgentModelEntry } from "../../../../electron/shared/agentCapabilities/availableModels";
-export type { AgentModelEntry, AgentModelMode, AgentModelSlot } from "../../../../electron/shared/agentCapabilities/availableModels";
+export type { AgentModelEntry } from "../../../../electron/shared/agentCapabilities/availableModels";
 
 /**
  * 把 catalog 的 ModelOption[] join 档案后 flatten 成 agent 可选模型清单。纯函数，可单测。
@@ -40,19 +38,10 @@ export function buildAgentModelEntries(options: readonly ModelOption[]): AgentMo
   return entries;
 }
 
-/** 拉取全部真实可用模型并 join 档案（渲染层，走 catalog IPC）。身份查找用整份；要让 Agent 挑的再过 `isAgentConfigurableModel`。 */
+/** 主进程统一决定可用目录与供应商顺序。每次按当前语言翻译显示名，保留原名用于查找。 */
 export async function listAvailableModelsForAgent(): Promise<AgentModelEntry[]> {
-  const [options, preference] = await Promise.all([
-    Promise.all([
-      preloadModelOptions("text", "chat"),
-      preloadModelOptions("image"),
-      preloadModelOptions("imageEdit"),
-      preloadModelOptions("video"),
-      preloadModelOptions("video", "image_to_video"),
-    ]),
-    getVendorPreference(),
-  ]);
-  return orderByVendorPreference(buildAgentModelEntries(options.flat()), preference.orderedVendorKeys, (row) => row.vendor);
+  const entries = await preloadAgentModels();
+  return entries.map((entry) => ({ ...entry, displayName: translateModelDisplayText(entry.label) }));
 }
 
 export function pickSavedDefaultModel(
@@ -91,7 +80,7 @@ async function preferredDefaultModel(
   entries: readonly AgentModelEntry[],
   kind: 'image' | 'video',
 ): Promise<AgentModelEntry | undefined> {
-  let defaults: GenerationModelDefaultMap = {}
+  let defaults: GenerationModelDefaultMap
   try {
     defaults = await loadGenerationModelDefaults()
   } catch {
@@ -120,7 +109,7 @@ export async function resolveStoryboardImageDefault(): Promise<{ modelKey?: stri
     return {}
   }
   const prefer = await preferredDefaultModel(entries, 'image')
-  if (!prefer) return {}
+  if (!prefer || (prefer.archetypeId?.startsWith('custom-capability:') && !prefer.defaultModeId)) return {}
   const plainMode = prefer.modes.find((m) => m.modeId === prefer.defaultModeId) ?? prefer.modes[0]
   const refMode = prefer.modes.find((m) => m.slots.some((s) => s.kind === 'image_ref'))
   return {
@@ -147,7 +136,7 @@ export async function resolveStoryboardVideoDefault(): Promise<{ modelKey?: stri
     return {}
   }
   const prefer = await preferredDefaultModel(entries, 'video')
-  if (!prefer) return {}
+  if (!prefer || (prefer.archetypeId?.startsWith('custom-capability:') && !prefer.defaultModeId)) return {}
   const refMode = prefer.modes.find((m) => m.slots.some((s) => s.kind === 'image_ref' || s.kind === 'first_frame'))
   const mode = refMode ?? prefer.modes.find((m) => m.modeId === prefer.defaultModeId) ?? prefer.modes[0]
   return {

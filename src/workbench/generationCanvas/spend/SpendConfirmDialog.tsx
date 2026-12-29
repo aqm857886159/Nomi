@@ -6,9 +6,8 @@ import { toast } from '../../../ui/toast'
 import { logRendererCrash } from '../../../desktop/rendererLog'
 import { IconCoin, IconFileText, IconRobot, IconMovie, IconPhoto, IconUser } from '@tabler/icons-react'
 import { DecisionBar, DesignModal, type DesignModalProps, NOMI_OVERLAY_Z_INDEX, WorkbenchButton } from '../../../design'
-import { planRowTicked, useSpendConfirmStore, type SpendConfirmState } from './spendConfirm'
+import { planRowTicked, selectTickedSpendPriceItems, useSpendConfirmStore, type SpendConfirmState } from './spendConfirm'
 import { ProductionContractSummary } from './ProductionContractSummary'
-import { SendCostAmount } from './SendCostAmount'
 import { MultiShotContractSummary } from './MultiShotContractSummary'
 import { AnchorCheckpointCard } from './AnchorCheckpointCard'
 import type { MultiShotContractProjection } from './productionContractView'
@@ -17,6 +16,7 @@ import { PlanRows } from '../../shared/PlanRows'
 import type { PlanRow } from '../../shared/PlanRows'
 import { sumPricesByUnit } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import { PriceTotalsEstimate } from './PriceTotalsEstimate'
+import { formatBatchMoneyAmount } from './sendCostFormat'
 import { usePriceCandidates, type PriceCandidate } from './useNodePricePreview'
 
 // 付费生成确认对话框（单一收口，挂一次于工作区根）。极简：标题 + 一句人话 + 取消/确认。
@@ -54,8 +54,9 @@ export function SpendConfirmDialog() {
 }
 
 function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState['pending']> }) {
-  const { t } = useTranslation()
-  const resolvePending = useSpendConfirmStore((state) => state.resolvePending)
+  const { t, i18n: activeI18n } = useTranslation()
+  const decide = useSpendConfirmStore((state) => state.resolvePending)
+  const resolvePending = (ok: boolean, reason?: Parameters<typeof decide>[2]) => decide(ok, pending.cardKey, reason)
   const togglePlanRow = useSpendConfirmStore((state) => state.togglePlanRow)
   // B1：方向门单选，默认选第一个候选。
   const directionCandidates = pending.directionCandidates ?? []
@@ -92,8 +93,11 @@ function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState[
   }
 
   const width = pending.kind === 'contract' ? 680 : isAnchorCheckpoint ? 560 : 380
-  const close = (): void => resolvePending(false)
-  const agentNotice = isAgent ? t(pending.kind === 'plan' ? 'generationCommon.spend.agentNoticePlan' : 'generationCommon.spend.agentNotice') : null
+  const close = (): void => resolvePending(false, 'closed')
+  const decline = (): void => resolvePending(false, 'declined')
+  const agentNotice = pending.kind === 'trust'
+    ? t('runtime.capability.trustGateNotice')
+    : t(pending.kind === 'plan' ? 'generationCommon.spend.agentNoticePlan' : 'generationCommon.spend.agentNotice')
   // 标题栏：图标 + 名字 + （Agent 发起时）副标。名字元素由外壳给（Modal.Title，对话框的名字就是标题这一句）；
   // 副标在标题栏里紧跟名字（阅读顺序上就在名字后面），不进名字。最外层这一格占的是原来标题元素的位置（铺满关闭键左边）。
   const header: NonNullable<DesignModalProps['header']> = (title, rowAlignment) => (
@@ -183,19 +187,12 @@ function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState[
       list: pending.contract.shotList,
       message: pending.message,
       confirmLabel: pending.confirmLabel,
-      onBackToEdit: () => {
-        const cb = pending.onBackToEdit
-        resolvePending(false)
-        cb?.()
-      },
-      onTrialFirst: () => {
-        const cb = pending.onTrialFirst
-        resolvePending(false)
-        cb?.()
-      },
+      onBackToEdit: () => resolvePending(false, 'modify'),
+      onTrialFirst: () => resolvePending(false, 'trial'),
       cancelLabel,
-      onCancel: close,
+      onCancel: decline,
       onConfirm: () => resolvePending(true),
+      locale: activeI18n.language || i18n.language,
       t,
     })
     return frame(parts.content, parts.footer)
@@ -279,7 +276,7 @@ function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState[
     <DecisionBar
       leading={pending.price ? <SpendConfirmEstimate price={pending.price} planRows={pending.planRows} /> : undefined}
       cancelLabel={pending.cancelLabel || cancelLabel}
-      onCancel={close}
+      onCancel={decline}
       cancelProps={{ 'data-spend-confirm-action': 'cancel' }}
       primaryLabel={incompletePolicy
         ? t('generationCommon.production.gate.openProductionPolicy')
@@ -289,7 +286,7 @@ function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState[
               {pending.confirmLabel || t('generationCommon.spend.confirm')}
               <span aria-hidden>·</span>
               <span data-spend-confirm-credits="" className="inline-flex items-center gap-0.5 tabular-nums">
-                <SendCostAmount text={pending.confirmCredits} unit={pending.confirmCostUnit} />
+                {pending.confirmCredits}
               </span>
             </span>
           )
@@ -311,19 +308,9 @@ function SpendConfirmEstimate({ price, planRows }: { price: readonly PriceCandid
   const items = usePriceCandidates(price)
   const totals = React.useMemo(() => {
     if (!items) return null
-    if (!planRows?.length) return sumPricesByUnit(items)
-    const ticked = planRows.filter(planRowTicked)
-    const tickedIds = new Set(ticked.map((row) => row.id))
-    const priced = new Set(price.map((candidate) => candidate.rowId))
-    const unpriced = ticked.filter((row) => !row.id || !priced.has(row.id)).map(() => ({ vendorKey: '', price: null }))
-    return sumPricesByUnit([...items.filter((_, index) => tickedIds.has(price[index]?.rowId)), ...unpriced])
+    return sumPricesByUnit(selectTickedSpendPriceItems(planRows, price, items))
   }, [items, planRows, price])
   return <PriceTotalsEstimate totals={totals} board="cost.batch-card" />
-}
-
-/** 人话金额（整数不带小数，非整保留两位）。多镜卡的费用块专用（不引 Intl 货币前缀，避免和「¥」重复）。 */
-function formatAmount(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(2)
 }
 
 /**
@@ -340,9 +327,11 @@ function multiShotCardParts(props: {
   cancelLabel: string
   onCancel: () => void
   onConfirm: () => void
+  locale: string
   t: (key: string, opts?: Record<string, unknown>) => string
 }): { content: JSX.Element; footer: JSX.Element } {
-  const { view, list, message, confirmLabel, t } = props
+  const { view, list, message, confirmLabel, locale, t } = props
+  const formatAmount = (value: number) => formatBatchMoneyAmount(locale, list.currency, value)
   const firstShotPrice = list.shots[0]?.price
   const trialLabel = firstShotPrice?.known
     ? t('generationCommon.production.batch.trialFirst', { amount: formatAmount(firstShotPrice.amount) })
@@ -361,12 +350,14 @@ function multiShotCardParts(props: {
       <div className={cn('flex items-start justify-between gap-4')}>
         <div className={cn('min-w-0 grid gap-0.5')}>
           <span className={cn('text-body-sm font-semibold text-nomi-ink')} data-production-estimate-total>
-            {list.unknownShotCount > 0
-              ? t('generationCommon.production.batch.estimateTotalWithUnknown', {
-                  amount: formatAmount(list.knownSubtotal),
-                  count: list.unknownShotCount,
-                })
-              : t('generationCommon.production.batch.estimateTotal', { amount: formatAmount(list.knownSubtotal) })}
+            {list.knownCount === 0 && list.unknownCount > 0
+              ? t('generationCommon.production.batch.estimateTotalUnknown', { count: list.unknownCount })
+              : list.unknownCount > 0
+                ? t('generationCommon.production.batch.estimateTotalWithUnknown', {
+                    amount: formatAmount(list.knownSubtotal),
+                    count: list.unknownCount,
+                  })
+                : t('generationCommon.production.batch.estimateTotal', { amount: formatAmount(list.knownSubtotal) })}
           </span>
           <span className={cn('text-caption text-nomi-ink-60')}>
             {t('generationCommon.production.batch.retryPromise')}
@@ -441,7 +432,7 @@ function multiShotCardParts(props: {
  * 确认卡画的时候出错：这一张当「没同意」收掉（不发、不扣），说一句，排在后面的卡照常出。
  * 不收的话，错误一路冒到最外层，整个工作台换成「出错了」；等着这张卡的那次生成也永远停在「等待确认」。
  */
-class SpendCardBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
+class SpendCardBoundary extends React.Component<{ cardKey: string; children: React.ReactNode }, { failed: boolean }> {
   state = { failed: false }
 
   static getDerivedStateFromError(): { failed: boolean } {
@@ -450,7 +441,7 @@ class SpendCardBoundary extends React.Component<{ children: React.ReactNode }, {
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
     logRendererCrash('spend-confirm-boundary', error, info.componentStack, { boundary: 'spend-confirm' })
-    useSpendConfirmStore.getState().resolvePending(false)
+    useSpendConfirmStore.getState().resolvePending(false, this.props.cardKey)
     toast(i18n.t('generationCommon.spend.cardFailed'), 'error')
     this.setState({ failed: false })
   }
@@ -467,7 +458,7 @@ class SpendCardBoundary extends React.Component<{ children: React.ReactNode }, {
  * 渲染仍然按需：没有待确认时不挂卡。
  */
 export function SpendConfirmHost(): JSX.Element | null {
-  const pending = useSpendConfirmStore((state) => Boolean(state.pending))
+  const pending = useSpendConfirmStore((state) => state.pending?.cardKey)
   // E2E 专用桥（照 ConfirmDialogHost 既有写法），全 app 只在这一处挂：仅当 localStorage['__nomiE2E']==='1' 时把**真实**
   // requestConfirm 挂到 window，供走查在真 app 里驱动同一条确认管线（见 tests/ux/spend-confirm-a11y.walk.mjs）。
   // 挂在常驻的宿主上（卡本身只在有待确认时才挂）。生产从不置该标志 → 永不暴露，非并行实现。
@@ -481,5 +472,5 @@ export function SpendConfirmHost(): JSX.Element | null {
       // localStorage 不可用 → 跳过
     }
   }, [])
-  return pending ? <SpendCardBoundary><SpendConfirmDialog /></SpendCardBoundary> : null
+  return pending ? <SpendCardBoundary cardKey={pending}><SpendConfirmDialog /></SpendCardBoundary> : null
 }

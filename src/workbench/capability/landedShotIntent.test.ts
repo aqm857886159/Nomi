@@ -13,7 +13,7 @@ import { checkDraftRows, createSeenWriteMemory, landedCells, stamp } from '../..
 import { admitAuthoredDurationWithAdjustment, settingReceipt } from '../../../electron/capabilityCore/generationAuthoredSettings'
 import { landedDraftReceipt } from '../../../electron/capabilityCore/generationPlanPatch'
 import { applyPickedNodeModel } from '../generationCanvas/nodes/buildNodeModelChangePatch'
-import { nodeModelSelection } from '../generationCanvas/agent/plannedNodeMeta'
+import { nodeModelSelection } from '../../../electron/shared/canvas/plannedNodeMeta'
 
 const { persistNowSpy } = vi.hoisted(() => ({ persistNowSpy: vi.fn(async () => null) }))
 vi.mock('../project/workbenchProjectSession', async (importOriginal) => ({
@@ -39,7 +39,7 @@ import { listAvailableModelsForAgent } from '../generationCanvas/agent/available
 import { materializeShots, type MaterializeShotInput } from './multiShotCanvasLanding'
 import { landedNodeLive } from './landedShotIntent'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasToolCall'
+import { resetClientIdRegistry } from '../generationCanvas/agent/clientIdRegistry'
 import { archetypeForNode } from '../generationCanvas/agent/referenceEdgeCapability'
 import { parameterControlChangePatch } from '../generationCanvas/nodes/controls/parameterControlModel'
 import { readReferenceList } from '../generationCanvas/nodes/controls/referenceList'
@@ -48,12 +48,12 @@ import { applyHumanModeChoice } from '../generationCanvas/nodes/controls/archety
 import { resolveReferenceRowSlots } from '../generationCanvas/nodes/controls/referenceRowSlots'
 import { assignSlotSource, frameSwapControl, type ReferenceWriteContext } from '../generationCanvas/nodes/controls/referenceWrites'
 import { resolveReferenceSlots } from '../generationCanvas/runner/referenceSlots'
-import { ASPECT_EXPLICIT_META_KEY } from '../generationCanvas/nodes/aspectExplicit'
+import { ASPECT_EXPLICIT_META_KEY } from '../../../electron/shared/canvas/aspectExplicit'
 import { nodeAspectRatioValue } from '../generationCanvas/nodes/aspectRatio'
 import { CANDIDATE_META_KEYS } from '../generationCanvas/agent/candidateNodeMeta'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../project/projectSessionTestHarness'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
-import type { LandedShotCandidate } from '../generationCanvas/agent/candidateNodeMeta'
+import type { LandedShotCandidate } from '../../../electron/shared/canvas/materializeShotCandidate'
 
 const OPERATION_ID = 'canvas-landing:run-intent'
 const REF_A = 'nomi-local://asset/project-a/assets/ref-a.png'
@@ -937,14 +937,14 @@ describe('Agent 改稿只写它真改了的那几样（节点是唯一 owner）'
       await land([shot(1, { ...apimartSeedance, parameters: { size: '16:9' } })])
       expect(metaOf(landedNode())).toMatchObject({ size: '16:9', [ASPECT_EXPLICIT_META_KEY]: true })
       await land([shot(2, {
-        mode: 'image_to_video', modeId: 'keyframe', vendor: 'agnes', modelKey: 'agnes-video-2.5', parameters: { size: '960P' },
+        mode: 'image_to_video', modeId: 'keyframe', vendor: 'agnes', modelKey: 'agnes-video-2.5', parameters: { size: '1080P' },
       })])
       const agnes = metaOf(landedNode())
-      expect(agnes).toMatchObject({ modelKey: 'agnes-video-2.5', size: '960P', aspect_ratio: '16:9' })
+      expect(agnes).toMatchObject({ modelKey: 'agnes-video-2.5', size: '1080P', aspect_ratio: '16:9' })
       expect(agnes).not.toHaveProperty(ASPECT_EXPLICIT_META_KEY)
       await land([shot(3, kling)])
       const meta = metaOf(landedNode())
-      expect(meta).toMatchObject({ modelKey: 'kling-v3', size: '960P' })
+      expect(meta).toMatchObject({ modelKey: 'kling-v3', size: '1080P' })
       expect(meta).not.toHaveProperty('aspect_ratio')
       expect(nodeAspectRatioValue(landedNode())).toBeNull()
     })

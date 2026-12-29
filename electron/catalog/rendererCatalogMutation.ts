@@ -1,9 +1,9 @@
 import { isApimartKeyCandidate } from '../shared/contracts/vendorAccountBalance'
 import { builtinVendorKeyOfKey } from '../shared/builtinVendorIdentity'
 import { checkVendorAccountBalance } from '../ai/onboarding/vendorAccountBalance'
-import { importModelCatalogPackage, mutateCatalog, readCatalog, upsertModelCatalogMapping, upsertModelCatalogModel, upsertModelCatalogVendor, upsertModelCatalogVendorApiKey } from './catalogStore'
+import { importModelCatalogPackage, mutateCatalog, readCatalog, upsertModelCatalogModel, upsertModelCatalogVendor, upsertModelCatalogVendorApiKey } from './catalogStore'
 import type { CatalogState, Model } from './types'
-import { derivePublishedExecution, modelHasPublishedExecution } from '../shared/modelPublication'
+import { modelHasPublishedExecution } from '../shared/modelPublication'
 
 import { validateCandidateCredential, candidateCredentialSnapshot } from './validateCandidateCredential'
 import { carriesCertificationMark, isCertificationOwnedConnection } from './certificationOwnership'
@@ -44,7 +44,7 @@ function preserveCertificationMeta(incoming: unknown, existing: unknown): Json |
 }
 
 export function sanitizeRendererVendorMutation(payload: unknown, state: CatalogState): Json {
-  const raw = record(payload)
+  const { networkCredentials: _stripInternal, ...raw } = record(payload)
   const key = String(raw.key || '').trim()
   const existing = state.vendors.find((vendor) => vendor.key === key)
   assertMutableConnectionScope(raw, existing, state)
@@ -53,7 +53,7 @@ export function sanitizeRendererVendorMutation(payload: unknown, state: CatalogS
   return {
     ...raw,
     ...(raw.enabled === true && !hasPublishedModel ? { enabled: false } : {}),
-    meta: preserveCertificationMeta(raw.meta, existing?.meta),
+    meta: raw.meta === undefined ? undefined : preserveCertificationMeta(raw.meta, existing?.meta),
   }
 }
 
@@ -62,12 +62,12 @@ export function sanitizeRendererModelMutation(payload: unknown, state: CatalogSt
   const vendorKey = String(raw.vendorKey || '').trim()
   const modelKey = String(raw.modelKey || '').trim()
   const existing = state.models.find((model) => model.vendorKey === vendorKey && model.modelKey === modelKey)
-  const preservedMeta = preserveCertificationMeta(raw.meta, existing?.meta)
+  const preservedMeta = raw.meta === undefined ? undefined : preserveCertificationMeta(raw.meta, existing?.meta)
   const meta = existing ? preservedMeta : {
     ...record(preservedMeta),
     adapter: { state: 'unverified', modes: [] },
   }
-  const proposed = { ...(existing || {}), ...raw, vendorKey, modelKey, meta } as Model
+  const proposed = { ...(existing || {}), ...raw, vendorKey, modelKey, meta: meta ?? existing?.meta } as Model
   return {
     ...raw,
     vendorKey,
@@ -77,25 +77,11 @@ export function sanitizeRendererModelMutation(payload: unknown, state: CatalogSt
   }
 }
 
-export function sanitizeRendererMappingMutation(payload: unknown, state: CatalogState): Json {
-  const raw = record(payload)
-  if (raw.enabled !== true) return raw
-  const vendorKey = String(raw.vendorKey || '').trim()
-  const modelKey = String(raw.modelKey || '').trim()
-  const taskKind = String(raw.taskKind || '').trim()
-  const targets = state.models.filter((model) => model.vendorKey === vendorKey
-    && (!modelKey || model.modelKey === modelKey) && carriesCertificationMark(model.meta))
-  if (targets.length === 0) return raw
-  const publishedForTask = targets.some((model) => derivePublishedExecution(model, { mappings: state.mappings })
-    .publishedModes.includes(taskKind as never))
-  return publishedForTask ? raw : { ...raw, enabled: false }
-}
-
 export function sanitizeRendererCatalogImport(payload: unknown): Json {
   const raw = record(payload)
   const vendors = Array.isArray(raw.vendors) ? raw.vendors.map((value) => {
     const bundle = record(value)
-    const vendor = record(bundle.vendor)
+    const { networkCredentials: _stripInternal, ...vendor } = record(bundle.vendor)
     return {
       ...bundle,
       vendor: { ...vendor, enabled: false, meta: preserveCertificationMeta(vendor.meta, undefined) },
@@ -167,10 +153,6 @@ export function upsertRendererCatalogModel(payload: unknown) {
   const saved = upsertModelCatalogModel(sanitizeRendererModelMutation(payload, readCatalog()))
   if (record(payload).enabled === true && saved.enabled) publishConfiguredVendor(saved.vendorKey)
   return saved
-}
-
-export function upsertRendererCatalogMapping(payload: unknown) {
-  return upsertModelCatalogMapping(sanitizeRendererMappingMutation(payload, readCatalog()))
 }
 
 export function importRendererCatalogPackage(payload: unknown) {

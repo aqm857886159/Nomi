@@ -18,6 +18,7 @@ import { withProjectAction } from '../project/projectCanvasReadSurface'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../project/projectSessionTestHarness'
 import { releaseWorkbenchProjectRuntimeState } from '../project/releaseWorkbenchProjectSession'
 import { useWorkbenchStore } from '../workbenchStore'
+import { useTimelineVersionStore } from './versions/timelineVersionStore'
 import TimelineClip from './TimelineClip'
 import TimelineMiniPreview from './TimelineMiniPreview'
 
@@ -73,7 +74,7 @@ describe('来源节点早删了、片段上只剩网页链接', () => {
     ['时间轴预览', () => <Stage />, ['rain.m4a', 'rain.mp4', 'rain.png']],
     ['右下角小预览', () => <TimelineMiniPreview active />, ['rain.mp4', 'rain.png']],
     ['剪辑节点预览', () => <ClipNodePreview timeline={cut} playheadFrame={0} playing={false} onPlayingChange={nothing} onPlayheadChange={nothing} onClose={nothing} />, ['rain.mp4']],
-    ['时间轴上的图片片段', () => <TooltipProvider><TimelineClip clip={picture} /></TooltipProvider>, ['rain.png']],
+    ['时间轴上的图片片段', () => <TooltipProvider><TimelineClip clip={picture} role="main" /></TooltipProvider>, ['rain.png']],
   ])('%s：打开项目就存好，已经挂着的播放器换成本机那份', async (_name, show, names) => {
     mountStage(show())
     expect(sources()).toEqual(names.map(web))
@@ -128,6 +129,7 @@ describe('在素材库里删掉存下来的那份视频', () => {
     useGenerationCanvasStore.setState({ nodes, isReady: true, projectId: 'p1' })
     useWorkbenchStore.setState({ timeline })
     await act(() => project.open('p1'))
+    useTimelineVersionStore.setState({ rows: [], files: [] })
     await act(() => saveRemoteMedia({ projectId: 'p1', url: web('rain.mp4'), expectedKind: 'video', ownerNodeId: null, linkOf: 'existing-reference' }))
     return withProjectAction((loaded) => deleteAssetResult(file, loaded))
   }

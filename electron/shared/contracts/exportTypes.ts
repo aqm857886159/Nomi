@@ -13,12 +13,16 @@ export const EXPORT_JOB_STATUSES = [
 
 export type ExportJobStatus = (typeof EXPORT_JOB_STATUSES)[number]
 
+export type ExportTimeRange = { startSeconds: number; endSeconds: number }
+
 export type DecodedVideoFacts = {
   width: number
   height: number
   durationSeconds: number
   audio: 'none' | 'present' | 'silent'
   black: 'none' | 'some' | 'mostly'
+  /** Measured by blackdetect on the finished file. Older jobs have only a grade. */
+  blackRanges?: ExportTimeRange[]
 }
 
 export type ExportSelfCheck =

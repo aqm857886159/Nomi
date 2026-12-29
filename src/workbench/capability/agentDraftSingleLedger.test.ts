@@ -31,7 +31,7 @@ vi.mock('../generationCanvas/agent/availableModels', async (importOriginal) => (
 
 import { materializeShots } from './multiShotCanvasLanding'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasToolCall'
+import { resetClientIdRegistry } from '../generationCanvas/agent/clientIdRegistry'
 import { CANDIDATE_META_KEYS } from '../generationCanvas/agent/candidateNodeMeta'
 
 const OPERATION_ID = 'canvas-landing:run-draft-1'

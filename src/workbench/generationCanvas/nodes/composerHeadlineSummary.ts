@@ -12,12 +12,15 @@
  */
 import {
   catalogControlInitialValue,
+  controlDiffersFromDefault,
   controlInitialValue,
   controlValueToString,
+  dropdownFallbackChange,
   isAutoTierValue,
   isParameterControl,
   optionLabel,
   optionValue,
+  parameterAffectsPrice,
   type DynamicModelControl,
 } from './controls/parameterControlModel'
 import { localizeAutoOption } from './parameterOptionPresentation'
@@ -89,7 +92,9 @@ export function composerHeadlineParts({ isImageLike, isVideoLike, controls, meta
       const raw = controlDisplayValue(control, meta, control.key === 'duration' ? autoDurationLabel : autoLabel)
       // 时长补单位只在**纯数字**时做：档案里 duration 的选项标签有的是「5」、有的已经写成
       // 「5s」/「5 秒」。无条件套单位会渲出「5ss」——一条只在某些模型上才现形的假文案。
-      const text = raw && control.key === 'duration' && /^\d+(\.\d+)?$/.test(raw) ? formatSeconds(raw) : raw
+      const value = raw && control.key === 'duration' && /^\d+(\.\d+)?$/.test(raw) ? formatSeconds(raw) : raw
+      const fallback = isParameterControl(control) ? dropdownFallbackChange(control, meta) : undefined
+      const text = fallback ? `${fallback.from} → ${value}` : value
       return { key: control.key, text, dropRank: HEADLINE_DROP_RANK[control.key] ?? 0 }
     })
     .filter((part) => part.text)
@@ -137,9 +142,13 @@ export function layerSplitHeadlineParts({ modeName, controls, meta, maxLayers, f
   }
 }
 
+/** 滑杆 / 数字框：值就是一个数，没有选项给它起名字。 */
+const isBareNumber = (control: DynamicModelControl): boolean => isParameterControl(control) && control.type === 'number' && !control.options.length
+
 /**
- * 摘要 pill 的单参数短文本：当前值的纯 label（不带价签）。boolean=开显示参数名/关跳过；空值跳过。
- * 从 InlineParameterBar 搬来（按职责：摘要文字都在这一处算），行为不变。
+ * 摘要 pill 的单参数短文本：当前值的纯 label（不带价签）。boolean=开显示参数名/关跳过；空值跳过；
+ * 数字带上参数名（「语速 +20」，能调成负数的带正负号）——光一个数认不出是哪一项。
+ * 文本只在值是叫得出名字的常用值时写它的名字（「Vivi」）；自己填的（音色号这类）在这里读不出意思，不写。
  */
 function summaryPart(control: DynamicModelControl, meta: Record<string, unknown>, autoLabel: string): string {
   if (!isParameterControl(control)) {
@@ -156,18 +165,23 @@ function summaryPart(control: DynamicModelControl, meta: Record<string, unknown>
   const value = controlInitialValue(control, meta)
   if (!value) return ''
   if (isAutoTierValue(control, value)) return autoLabel
-  const matched = control.options.find((o) => controlValueToString(o.value) === value)
+  const matched = [...control.options, ...(control.presets ?? [])].find((o) => controlValueToString(o.value) === value)
+  if (control.type === 'text') return matched ? translateModelDisplayText(matched.label) : ''
+  if (isBareNumber(control)) {
+    const sign = (control.min ?? 0) < 0 && Number(value) > 0 ? '+' : ''
+    return `${translateModelDisplayText(control.label)} ${sign}${value}`
+  }
   return localizeAutoOption(value, matched ? matched.label : value, autoLabel).text
 }
 
 /**
- * 没有拍板过「那几个值」的执行类（声音 / 文本 / 3D）的摘要：面板里各参数的当前值，每个值是一个整值，
- * 放不下从后往前整值地减（2026-11-14 验收条件 2：Eleven v3 曾被截成「JBFqnCBs… · … · B…」）。
- * 自由文本（音色 ID 这类）不进摘要：它在摘要里读不出意思，点开面板看全。
+ * 没有拍板过「那几个值」的执行类（声音 / 文本 / 3D）的摘要：叫得出名字的（音色、语言、模型档）照写；
+ * 数字只写决定价钱的和他动过的——没动过的数排在一起是「0 · 0 · 0」，认不出是什么。每个值是一个整值，放不下从后往前整值地减
+ * （2026-11-14 验收条件 2：Eleven v3 曾被截成「JBFqnCBs… · … · B…」）。
  */
 export function fallbackSummaryParts(controls: readonly DynamicModelControl[], meta: Record<string, unknown>, autoLabel: string): { text: string; dropRank: number }[] {
   const texts = controls
-    .filter((control) => !(isParameterControl(control) && control.type === 'text'))
+    .filter((control) => !isBareNumber(control) || parameterAffectsPrice(control) || controlDiffersFromDefault(control, meta))
     .map((control) => summaryPart(control, meta, autoLabel))
     .filter(Boolean)
   return texts.map((text, index) => ({ text, dropRank: texts.length - index }))

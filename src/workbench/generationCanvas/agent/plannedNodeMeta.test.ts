@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { buildModelEntryIndex, buildPlannedNodeMeta } from "./plannedNodeMeta";
+import { buildModelEntryIndex, buildPlannedNodeMeta } from "../../../../electron/shared/canvas/plannedNodeMeta";
 import { buildAgentModelEntries, type AgentModelEntry } from "./availableModels";
 import type { ModelOption } from "../../../config/models";
-import { ASPECT_EXPLICIT_META_KEY } from "../nodes/aspectExplicit";
+import { ASPECT_EXPLICIT_META_KEY } from "../../../../electron/shared/canvas/aspectExplicit";
 
 function entryByKey(): Map<string, AgentModelEntry> {
   const entries = buildAgentModelEntries([
@@ -70,10 +70,10 @@ describe("buildPlannedNodeMeta", () => {
 
   it("非法参数值被丢弃，保留默认", () => {
     const meta = buildPlannedNodeMeta(
-      { modelKey: "seedance-2", params: { aspect_ratio: "999:1" } },
+      { modelKey: "seedance-2", params: { aspect_ratio: "宽屏" } },
       entryByKey(),
     );
-    expect(meta!.aspect_ratio).toBe("16:9"); // 非法 → 回默认
+    expect(meta!.aspect_ratio).toBe("16:9"); // 读不出比例 → 回默认
   });
 
   it("非标量参数值被忽略", () => {
@@ -155,7 +155,7 @@ describe("B4 provider preference at node persistence", () => {
 
 // 「比例明确选过」标记（aspect_ratio_user_set）：Agent / 分镜写了合法比例就记，连线时视频比例的产品默认不改它。
 // 判据是**控件语义**——这个模式的比例控件（选项全是比例的那一个）被写了才算，不是键名：
-// Agnes Video 2.5 的 `size` 是清晰度（720P / 960P / 2K），比例在 `aspect_ratio`；Seedance 2.5 的比例控件才叫 `size`。
+// Agnes Video 2.5 的 `size` 是清晰度（720P / 1080P / 1K / 2K），比例在 `aspect_ratio`；Seedance 2.5 的比例控件才叫 `size`。
 describe("buildPlannedNodeMeta · 比例明确选过的标记", () => {
   const index = buildModelEntryIndex(buildAgentModelEntries([
     { value: "seedance-2", label: "即梦 Seedance", vendor: "kie", meta: { archetypeId: "seedance-2" } },
@@ -174,10 +174,16 @@ describe("buildPlannedNodeMeta · 比例明确选过的标记", () => {
     expect(meta[ASPECT_EXPLICIT_META_KEY]).toBeUndefined();
   });
 
-  it("写了非法比例（丢弃、回档案默认）→ 不记", () => {
-    const meta = metaOf("seedance-2", { aspect_ratio: "999:1" });
+  it("写了读不出的比例（丢弃、回档案默认）→ 不记", () => {
+    const meta = metaOf("seedance-2", { aspect_ratio: "宽屏" });
     expect(meta.aspect_ratio).toBe("16:9");
     expect(meta[ASPECT_EXPLICIT_META_KEY]).toBeUndefined();
+  });
+
+  it("写的比例这个模型没有、落到同方向最接近的 → 记（连线时的产品默认不能再改它）", () => {
+    const meta = metaOf("seedance-2", { aspect_ratio: "2:3" });
+    expect(meta.aspect_ratio).toBe("3:4");
+    expect(meta[ASPECT_EXPLICIT_META_KEY]).toBe(true);
   });
 
   it("比例控件不叫 aspect_ratio（Seedance 2.5 的比例叫 size）：写了它 → 记", () => {
@@ -186,15 +192,15 @@ describe("buildPlannedNodeMeta · 比例明确选过的标记", () => {
     expect(meta[ASPECT_EXPLICIT_META_KEY]).toBe(true);
   });
 
-  it("Agnes Video 2.5 只写了清晰度 size: 960P（它的 size 不是比例）→ 不记，aspect_ratio 仍是档案默认", () => {
-    const meta = metaOf("agnes-video-2.5", { size: "960P" });
-    expect(meta.size).toBe("960P");
+  it("Agnes Video 2.5 只写了清晰度 size: 1080P（它的 size 不是比例）→ 不记，aspect_ratio 仍是档案默认", () => {
+    const meta = metaOf("agnes-video-2.5", { size: "1080P" });
+    expect(meta.size).toBe("1080P");
     expect(meta.aspect_ratio).toBe("16:9");
     expect(meta[ASPECT_EXPLICIT_META_KEY]).toBeUndefined();
   });
 
   it("Agnes Video 2.5 同时写了清晰度和比例 → 记（因为比例控件被写了）", () => {
-    const meta = metaOf("agnes-video-2.5", { size: "960P", aspect_ratio: "9:16" });
+    const meta = metaOf("agnes-video-2.5", { size: "1080P", aspect_ratio: "9:16" });
     expect(meta.aspect_ratio).toBe("9:16");
     expect(meta[ASPECT_EXPLICIT_META_KEY]).toBe(true);
   });
@@ -202,7 +208,7 @@ describe("buildPlannedNodeMeta · 比例明确选过的标记", () => {
 
 describe("批准的 = 执行的：落节点这一步", () => {
   it("节点上的模型就是计划里那一对 (vendor, modelKey)，非法参数折成默认", () => {
-    const meta = buildPlannedNodeMeta({ modelKey: "seedance-2", params: { aspect_ratio: "999:1" } }, entryByKey())!;
+    const meta = buildPlannedNodeMeta({ modelKey: "seedance-2", params: { aspect_ratio: "宽屏" } }, entryByKey())!;
     expect(meta.modelKey).toBe("seedance-2");
     expect(meta.aspect_ratio).toBe("16:9");
   });

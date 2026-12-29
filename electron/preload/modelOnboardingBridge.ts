@@ -4,6 +4,7 @@
  * 从 electron/preload.ts 抽出来（R9：preload.ts 顶着 800 行硬上限，每加一条桥都在撞线）。
  * 这里**只搬家、不改行为**：每个键、每条频道名、每句注释都逐字保留，preload.ts 用 `...modelOnboardingBridge` 组装，暴露给渲染层的对象形状逐字节不变。
  */
+import type { AgentModelSnapshot } from "../shared/agentCapabilities/availableModels";
 import { ipcRenderer } from "electron";
 import { invokeSync, unwrapIpcResult } from "./ipcCall";
 
@@ -17,6 +18,7 @@ export const modelOnboardingBridge = {
     // 目录读一律异步（同步那几条已删，scripts/check-renderer-sync-ipc.mjs 只减不增）。
     snapshot: () => ipcRenderer.invoke("nomi:model-catalog:snapshot") as Promise<unknown>,
     listVendors: () => ipcRenderer.invoke("nomi:model-catalog:vendors:list") as Promise<unknown[]>,
+    listAgentModels: (revision?: number) => ipcRenderer.invoke("nomi:model-catalog:agent-models:list", revision) as Promise<AgentModelSnapshot>,
     listModels: (params?: unknown) => ipcRenderer.invoke("nomi:model-catalog:models:list", params) as Promise<unknown[]>,
     listMappings: (params?: unknown) => ipcRenderer.invoke("nomi:model-catalog:mappings:list", params) as Promise<unknown[]>,
     health: () => ipcRenderer.invoke("nomi:model-catalog:health") as Promise<unknown>,
@@ -40,8 +42,6 @@ export const modelOnboardingBridge = {
       invokeSync("nomi:model-catalog:custom-call:config:save", vendorKey, payload),
     customCallAiInstruction: (payload: unknown) => invokeSync("nomi:model-catalog:custom-call:ai-instruction", payload),
     customCallTestRun: (payload: unknown) => ipcRenderer.invoke("nomi:model-catalog:custom-call:test-run", payload),
-    customCallTestGet: (payload: unknown) => ipcRenderer.invoke("nomi:model-catalog:custom-call:test-get", payload),
-    customCallTestLatest: (payload: unknown) => ipcRenderer.invoke("nomi:model-catalog:custom-call:test-latest", payload),
     customCallTestCancel: (payload: unknown) => ipcRenderer.invoke("nomi:model-catalog:custom-call:test-cancel", payload),
     customCallDraftCreate: (payload: unknown) => invokeSync("nomi:model-catalog:custom-call:draft-create", payload),
     customCallDraftFinalize: (payload: unknown) => invokeSync("nomi:model-catalog:custom-call:draft-finalize", payload),
@@ -49,11 +49,8 @@ export const modelOnboardingBridge = {
       invokeSync("nomi:model-catalog:model:delete", vendorKey, modelKey),
     deleteModels: (targets: { vendorKey: string; modelKey: string }[]) =>
       invokeSync("nomi:model-catalog:models:delete", targets),
-    upsertMapping: (payload: unknown) => invokeSync("nomi:model-catalog:mapping:upsert", payload),
-    deleteMapping: (id: string) => invokeSync("nomi:model-catalog:mapping:delete", id),
     exportPackage: () => invokeSync("nomi:model-catalog:export"),
     importPackage: (payload: unknown, options?: unknown) => invokeSync("nomi:model-catalog:import", payload, options),
-    fetchDocs: (payload: unknown) => ipcRenderer.invoke("nomi:model-catalog:docs:fetch", payload),
     probeComfyui: (baseUrl?: string) => ipcRenderer.invoke("nomi:model-catalog:comfyui:probe", baseUrl),
     // 本地文本模型（Ollama / LM Studio / LocalAI）：探端口 + 能力预检。旧 preload 无此口 → UI 兜住 undefined。
     probeLocalTextEndpoints: () => ipcRenderer.invoke("nomi:local-text:probe"),
@@ -73,10 +70,6 @@ export const modelOnboardingBridge = {
     getComfyuiTemplateDetail: (name: string, vendorKey?: string) =>
       ipcRenderer.invoke("nomi:model-catalog:comfyui:template-detail", name, vendorKey),
     listComfyuiPresets: () => invokeSync("nomi:model-catalog:comfyui:presets"),
-    importComfyWorkflow: (payload: { text: string; binding: unknown; labelZh: string; enumOptions?: unknown; vendorKey?: string; uiWorkflowText?: string }) =>
-      invokeSync("nomi:model-catalog:comfyui:import-workflow", payload),
-    updateComfyWorkflow: (payload: { modelKey: string; text: string; binding: unknown; labelZh: string; enumOptions?: unknown; vendorKey?: string; uiWorkflowText?: string }) =>
-      invokeSync("nomi:model-catalog:comfyui:update-workflow", payload),
   },
   connector: {
     tikhub: {

@@ -35,7 +35,7 @@ describe("official vendor-doc audit wire construction", () => {
     expect(mappings.filter((mapping) => mapping.vendorKey === "kie")).toHaveLength(36);
     // 2026-09-28 −2 apimart：Sora 2 退役（文生 + 图生两条 mapping 随目录行一起摘掉）。
     // 2026-12-25 +4 apimart：新增 Suno V6.1 / V6.1 WILD 及各自 Sounds 映射。
-    expect(mappings.filter((mapping) => mapping.vendorKey === "apimart")).toHaveLength(141); // Seed Audio 1.5 生成 / 分离 / 配音（+3）； 2026-12-20 +4：可灵 4.5 Preview / Seedance 2.6 各文生 + 图生；2026-12-10 R5.1 +2：Nano Banana 3 / Ext 的 upscale 映射；之前 128
+    expect(mappings.filter((mapping) => mapping.vendorKey === "apimart")).toHaveLength(140); // 2026-12-27 −1：停用自带配音 nomi-audio text_to_audio（转写拆为 whisper-1）；Seed Audio 1.5 生成 / 分离 / 配音（+3）；2026-12-20 +4：可灵 4.5 Preview / Seedance 2.6 各文生 + 图生；2026-12-10 R5.1 +2：Nano Banana 3 / Ext 的 upscale 映射；之前 128
 
     for (const mapping of mappings) {
       const operation = mapping.create;

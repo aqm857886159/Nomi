@@ -1,4 +1,3 @@
-import type { AssetSlot } from '../../../assets/AssetReference'
 import type { AssetKind } from '../../../assets/assetTypes'
 import type { ArchetypeMode, ArchetypeReferenceSlot } from '../../../../../electron/shared/modelArchetypes/types'
 import type { PlanReferenceBinding, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
@@ -8,7 +7,6 @@ import {
   slotAsArray,
 } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import { isImageUploadSlot, referenceListPatch } from '../../../generationCanvas/nodes/controls/referenceList'
-import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import { removeMention } from '../../../assets/promptMentions'
 import { dropKindFromFile } from '../../../generationCanvas/model/nodeAssetDrop'
 
@@ -25,21 +23,6 @@ import { dropKindFromFile } from '../../../generationCanvas/model/nodeAssetDrop'
  * 键的选择：用 **slot.kind**（而不是 inputKey）。kind 是跨供应商稳定的语义身份；inputKey 是传输细节，
  * 同一语义槽换供应商就会变，拿它当持久化键 = 换个中转就全部丢绑定。
  */
-
-/** 该 mode 的所有声明槽 → 画布同款 AssetSlot 描述符（顺序 = 档案声明顺序）。 */
-export function storyboardAssetSlots(mode: ArchetypeMode | null | undefined): AssetSlot[] {
-  if (!mode) return []
-  return mode.slots.map((slot): AssetSlot => ({
-    key: slot.kind,
-    label: translateModelDisplayText(slot.label),
-    accept: referenceSlotAccept(slot.kind),
-    form: slotAsArray(slot) ? 'array' : 'single',
-    // 分镜行没有画布边（行是 plan 上的编辑态，节点可能还没建）→ 一律存 plan、落画布时投影进 meta。
-    persistAsEdge: false,
-    numbered: Boolean(slot.characterIndexed),
-    ...(slot.max !== undefined ? { max: slot.max } : {}),
-  }))
-}
 
 /**
  * 绑定桶的**记录级**类型。镜头行与（v6 §2.2 展开态的）锚行共用同一套参考列解剖，
@@ -112,6 +95,7 @@ export function slotForReference(mode: ArchetypeMode | null, bindings: Reference
     ?? null
 }
 
+/** @internal 只给测试用 */
 export function appendShotBinding(
   shot: PlanShot,
   slot: ArchetypeReferenceSlot,
@@ -127,22 +111,6 @@ export function removeBinding(bindings: ReferenceBindingMap | undefined, slotKey
   const current = bindingsOf(bindings, slotKey)
   const next = current.filter((binding) => binding.url !== url)
   return next.length === current.length ? null : withBucket(bindings, slotKey, next)
-}
-
-/** 同槽内重排（characterIndexed 槽的 ①②③ = 发送顺序，所以顺序是语义不是装饰）。 */
-function reorderBinding(
-  bindings: ReferenceBindingMap | undefined,
-  slotKey: string,
-  from: number,
-  to: number,
-): ReferenceBindingMap | null {
-  const current = bindingsOf(bindings, slotKey)
-  if (from === to || from < 0 || to < 0 || from >= current.length || to >= current.length) return null
-  const next = [...current]
-  const [moved] = next.splice(from, 1)
-  if (!moved) return null
-  next.splice(to, 0, moved)
-  return withBucket(bindings, slotKey, next)
 }
 
 /** 这一行参考列里摆着的全部图，按槽展开的顺序：缩略图左上角的序号、提示词芯片的编号读的都是它。 */
@@ -189,16 +157,6 @@ export function dropBindingsForUrls(bindings: ReferenceBindingMap | undefined, u
     next[key] = kept
   }
   return changed ? next : bindings
-}
-
-export function reorderShotBinding(
-  shot: PlanShot,
-  slotKey: string,
-  from: number,
-  to: number,
-): Pick<PlanShot, 'referenceBindings'> | null {
-  const next = reorderBinding(shot.referenceBindings, slotKey, from, to)
-  return next ? { referenceBindings: next } : null
 }
 
 /**

@@ -112,7 +112,7 @@ try {
   expect(laneMessages(main)).toEqual([])
   expect(laneMessages(final.find((session) => session.sessionId === created.sessionId))
     .filter((message) => message.role === 'nomi.input').map(laneMessageText)).toEqual([WRITE, TASK, 'S4_HOLD：先核对当前镜头。', QUEUED, STEER])
-  await selectConversation(win, CREATION_PANEL, '未命名对话')
+  await selectConversation(win, CREATION_PANEL, 'main')
   await selectConversation(win, CREATION_PANEL, created.laneName)
   await expect(win.locator(CREATION_PANEL)).toContainText('两句补充都已收到')
   const requestsBeforeRestart = walk.fixture.requests.length
