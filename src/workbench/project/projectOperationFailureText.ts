@@ -1,4 +1,4 @@
-import { projectSaveReason, type ProjectSaveReason } from '../../../electron/shared/contracts/projectSaveFailure'
+import { ProjectNameConflictError, projectSaveReason, type ProjectSaveReason } from '../../../electron/shared/contracts/projectSaveFailure'
 import type { TFunction } from 'i18next'
 import { isWorkspaceBusyError } from '../../../electron/shared/contracts/workspaceBusy'
 import { isProjectDeleteStateChangedError, projectTrashFailureReason } from '../../../electron/shared/projectDeleteIntent'
@@ -19,6 +19,8 @@ export type UserText = string & { readonly [userTextBrand]: true }
 export type ProjectNoticeKey =
   | 'studio.folderUnsupported'
   | 'studio.renameFailed'
+  | 'studio.renamePending'
+  | 'studio.renameChanged'
   | 'studio.projectFolderMissing'
   | 'studio.projectNotFound'
   | 'studio.workspaceUnsupported'
@@ -116,7 +118,7 @@ export function projectQuarantineRevealLabel(t: TFunction): UserText {
   return t('studio.quarantineRevealFolder') as UserText
 }
 
-export type ProjectOperation = 'save' | 'delete' | 'revealFolder' | 'openWorkspace' | 'restore' | 'create' | 'createDemo'
+export type ProjectOperation = 'save' | 'rename' | 'delete' | 'revealFolder' | 'openWorkspace' | 'restore' | 'create' | 'createDemo'
 
 /** 项目位置被拒时，{{place}} 说的是 Nomi 自己的哪类目录（主进程判定：electron/workspace/workspaceLocationPolicy.ts）。 */
 const APP_OWNED_PLACE_KEYS: Record<AppOwnedLocationKind, string> = {
@@ -135,6 +137,7 @@ type ProjectFailureReason = ProjectSaveReason | 'delete-state-changed' | 'trash-
 const FAILURE_KEYS: Record<Exclude<ProjectFailureReason, 'unknown'>, string> = {
   'workspace-busy': 'studio.projectInUseElsewhere',
   'binding-stale': 'studio.projectSaveBindingStale',
+  'name-conflict': 'studio.renameConflict',
   'write-denied': 'studio.projectSaveWriteDenied',
   'in-use': 'studio.projectSaveInUse',
   'disk-full': 'studio.projectSaveDiskFull',
@@ -148,7 +151,7 @@ const FAILURE_KEYS: Record<Exclude<ProjectFailureReason, 'unknown'>, string> = {
 
 function failureReason(operation: ProjectOperation, error: unknown): ProjectFailureReason {
   // 保存只认包络；其他旧通道尚未迁移，仍共用既有身份识别。
-  if (operation === 'save') return projectSaveReason(error) ?? 'unknown'
+  if (operation === 'save' || operation === 'rename') return projectSaveReason(error) ?? 'unknown'
   const trash = operation === 'delete' ? projectTrashFailureReason(error) : null
   return isWorkspaceBusyError(error) ? 'workspace-busy'
     : operation === 'delete' && isProjectDeleteStateChangedError(error) ? 'delete-state-changed'
@@ -167,6 +170,12 @@ export function projectOperationFailureText(
   context: { trashBin?: string } = {},
 ): UserText {
   const reason = failureReason(operation, error)
+  if (operation === 'rename') {
+    if (error instanceof ProjectNameConflictError) return t('studio.renameConflict', { name: error.currentName }) as UserText
+    if (reason === 'binding-stale' || reason === 'name-conflict' || (error instanceof Error && error.message === 'project_binding_stale')) {
+      return t('studio.renameChanged') as UserText
+    }
+  }
   if (reason !== 'unknown') return t(FAILURE_KEYS[reason], { bin: context.trashBin ?? '' }) as UserText
   // 项目位置被拒（「项目在哪」收敛单）：位置在 Nomi 自己的目录里 → 说清为什么、去哪改；打开的是另一个还在的项目文件夹的副本 → 说原文件夹在哪。
   const rejectedPlace = operation === 'create' || operation === 'createDemo' || operation === 'openWorkspace' ? projectLocationRejection(error) : null
@@ -178,6 +187,7 @@ export function projectOperationFailureText(
   if (copy) return t('studio.workspaceFolderIsCopy', { name: copy.projectName, path: copy.originalRootPath }) as UserText
   const key = {
     save: 'studio.projectSaveFailed',
+    rename: 'studio.renameFailed',
     delete: 'studio.projectDeleteFailed',
     revealFolder: 'studio.openFolderFailed',
     openWorkspace: 'studio.openWorkspaceFailed',

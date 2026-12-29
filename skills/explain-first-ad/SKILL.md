@@ -14,7 +14,8 @@ metadata:
       - write_script
       - list_models
       - look_at_canvas
-      - look_at_media
+      - search_media
+      - inspect_media
       - add_anchors
       - add_shots
       - update_shots

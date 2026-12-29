@@ -249,17 +249,117 @@ describe('回到那一版', () => {
     expect(liveTimelineAgentStep()).toBeUndefined()
   })
 
-  it('文件里这一版 Nomi 认不出的内容跟着各自那一版走，来回都不丢', async () => {
+  it('文件里这一版 Nomi 认不出的内容跟着各自那一版走，来回都不丢，且保留完整撤销栈', async () => {
     open(newerTimeline())
     const asWritten = JSON.parse(JSON.stringify(saved()))
     store().removeTimelineClips(['shot-4'], false)
     const changed = JSON.parse(JSON.stringify(saved()))
     await settleTimelineVersions()
     expect(rows()).toHaveLength(2)
+    expect(store().timelineHistory.entries.pastStates).toHaveLength(1)
+
     await goBackToCut(rows()[1].id)
     expect(JSON.parse(JSON.stringify(saved()))).toEqual(asWritten)
+    expect(store().timelineHistory.entries.pastStates).toHaveLength(2)
+
+    // ⌘Z 回到退之前（含未识别内容），再 ⌘Z 仍能撤到更早的编辑，⌘⇧Z 重做也完整保留未识别内容。
+    store().undoTimeline()
+    expect(JSON.parse(JSON.stringify(saved()))).toEqual(changed)
+    store().undoTimeline()
+    expect(JSON.parse(JSON.stringify(saved()))).toEqual(asWritten)
+    store().redoTimeline()
+    expect(JSON.parse(JSON.stringify(saved()))).toEqual(changed)
+    store().redoTimeline()
+    expect(JSON.parse(JSON.stringify(saved()))).toEqual(asWritten)
+
     await goBackToCut(rows()[0].id)
     expect(JSON.parse(JSON.stringify(saved()))).toEqual(changed)
+  })
+
+  it('预览旧版拖过播放头后点回到这版，撤销时回到预览前的原播放头而非预览位置', async () => {
+    const first = await afternoon()
+    store().setTimelinePlayhead(45)
+    store().openTimelineVersions()
+    store().viewTimelineVersion(first.id, (await readCut(first.id)).timeline)
+    store().setTimelinePlayhead(260)
+
+    await goBackToCut(first.id)
+    expect(store().timelinePlayheadFrame).toBe(260)
+
+    store().undoTimeline()
+    expect(store().timelinePlayheadFrame).toBe(45)
+    store().redoTimeline()
+    expect(store().timelinePlayheadFrame).toBe(260)
+  })
+
+  it('画面等价但内容号不同的改动被自动留版跳过后，回到旧版前仍强制落盘并保留元数据', async () => {
+    const first = await afternoon()
+    const captionId = store().timeline.textClips[0]!.id
+    store().updateTimelineTextClipFont(captionId, 'songti')
+    store().updateTimelineTextClipFont(captionId, 'default')
+    const beforeRollback = store().timeline
+    const beforeContent = await contentIdOf(beforeRollback)
+    const countBeforeSettle = rows().length
+
+    // 自动留版因 looksSame=true 跳过写入，不污染列表；但内容号已不同。
+    await settleTimelineVersions()
+    expect(rows()).toHaveLength(countBeforeSettle)
+    expect(rows().some((row) => row.content === beforeContent)).toBe(false)
+
+    // 回到旧版前 keepNow 必须强制落盘，确保可无损退回且保留元数据。
+    const previousId = await goBackToCut(first.id)
+    expect(previousId).toBeDefined()
+    const keptRow = rows().find((row) => row.id === previousId)
+    expect(keptRow?.content).toBe(beforeContent)
+    expect(keptRow?.by).toBe('you')
+    const restored = await readCut(previousId!)
+    expect(restored.timeline.textClips[0]?.fontFamily).toBe('default')
+  })
+
+  it('回到与当前等价的版本不清空重做栈、不自增 persistRevision、也不打断播放', async () => {
+    const first = await afternoon()
+    await minutes(1)
+    store().nudgeTimelineClip('music', 15)
+    await settleTimelineVersions()
+    const currentContent = await contentIdOf(store().timeline)
+    const currentId = rows()[0].id
+    expect(rows()[0].content).toBe(currentContent)
+    store().nudgeTimelineClip('music', 15)
+    store().undoTimeline()
+    expect(store().timelineHistory.entries.futureStates).toHaveLength(1)
+
+    store().setTimelinePlaying(true)
+    const revisionBefore = store().persistRevision
+    const pastBefore = store().timelineHistory.entries.pastStates.length
+
+    await goBackToCut(currentId)
+    expect(store().timelineHistory.entries.futureStates).toHaveLength(1)
+    expect(store().timelineHistory.entries.pastStates).toHaveLength(pastBefore)
+    expect(store().persistRevision).toBe(revisionBefore)
+    expect(store().timelinePlaying).toBe(true)
+
+    // 正在预览等价版本时：只退出预览，同样不破坏重做栈和 persistRevision。
+    store().openTimelineVersions()
+    store().viewTimelineVersion(currentId, (await readCut(currentId)).timeline)
+    await goBackToCut(currentId)
+    expect(store().timelineVersionsOpen).toEqual({ viewed: null })
+    expect(store().timelineHistory.entries.futureStates).toHaveLength(1)
+    expect(store().persistRevision).toBe(revisionBefore)
+
+    // 确认真正回到不同版本时照常停止播放并清理剪刀/吸附/裁边编辑态。
+    useWorkbenchStore.setState({
+      timelinePlaying: true,
+      timelineSplitMode: true,
+      timelineSnapGuide: { frame: 90, label: 's1' },
+      timelineTrimFrame: 90,
+      timelineCaptionRowsHeld: 2,
+    })
+    await goBackToCut(first.id)
+    expect(store().timelinePlaying).toBe(false)
+    expect(store().timelineSplitMode).toBe(false)
+    expect(store().timelineSnapGuide).toBeNull()
+    expect(store().timelineTrimFrame).toBeNull()
+    expect(store().timelineCaptionRowsHeld).toBe(0)
   })
 })
 

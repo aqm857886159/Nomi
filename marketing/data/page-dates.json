@@ -352,7 +352,7 @@
     "date": "2026-12-28"
   },
   "/en/skills/brand-promo": {
-    "hash": "a81cae6b3bd0fa73",
+    "hash": "7628491f4f9a6882",
     "date": "2026-12-28"
   },
   "/en/skills/camera-previs-guide": {
@@ -420,7 +420,7 @@
     "date": "2026-12-27"
   },
   "/en/skills/drama-short": {
-    "hash": "1ebd1af9a570b12f",
+    "hash": "1532d20c272fcc66",
     "date": "2026-12-28"
   },
   "/en/skills/flux-3-video-guide": {
@@ -460,11 +460,11 @@
     "date": "2026-12-28"
   },
   "/en/skills/short-drama-compliance-hooks": {
-    "hash": "a31002920f16cc17",
-    "date": "2026-12-27"
+    "hash": "7bf05c1bf0e564dd",
+    "date": "2026-12-28"
   },
   "/en/skills/skill-author": {
-    "hash": "ec93993e6cb33276",
+    "hash": "975bc8ab11200c38",
     "date": "2026-12-28"
   },
   "/en/skills/veo-prompt-guide": {
@@ -476,7 +476,7 @@
     "date": "2026-12-28"
   },
   "/en/skills/workbench-creation": {
-    "hash": "d39dbab97459ef3e",
+    "hash": "51136d7173d61462",
     "date": "2026-12-28"
   },
   "/en/skills/workbench-fixation-planner": {
@@ -484,28 +484,28 @@
     "date": "2026-12-28"
   },
   "/en/skills/workbench-generation": {
-    "hash": "2d5d7e04da08366d",
+    "hash": "8552688cb1579b4f",
     "date": "2026-12-28"
   },
   "/en/skills/workbench-storyboard-planner": {
-    "hash": "5ad4f529a5ca761d",
+    "hash": "a6c7d7c5ed722c8a",
     "date": "2026-12-28"
   },
   "/en/skills/writer-adaptation": {
-    "hash": "8ab1d43d8ec1b660",
-    "date": "2026-12-27"
+    "hash": "bcb4b6b572808c35",
+    "date": "2026-12-28"
   },
   "/en/skills/writer-behavior-psychology": {
     "hash": "0a0f0957935d6be0",
     "date": "2026-12-27"
   },
   "/en/skills/writer-dialogue": {
-    "hash": "606fe8ab40876df2",
-    "date": "2026-12-27"
+    "hash": "723cc92aaa8c65ce",
+    "date": "2026-12-28"
   },
   "/en/skills/writer-improv": {
-    "hash": "fe2031d9b46174e4",
-    "date": "2026-12-27"
+    "hash": "b29d5f4f51756581",
+    "date": "2026-12-28"
   },
   "/en/skills/writer-incubation": {
     "hash": "908da576b3a07088",
@@ -516,24 +516,24 @@
     "date": "2026-12-27"
   },
   "/en/skills/writer-review": {
-    "hash": "c156a2848078dcf8",
+    "hash": "e15385819baeff60",
     "date": "2026-12-28"
   },
   "/en/skills/writer-screenwriter": {
-    "hash": "b4a5e2f9ff80eb40",
-    "date": "2026-12-27"
+    "hash": "7a79174084e76cd0",
+    "date": "2026-12-28"
   },
   "/en/skills/writer-songfangjin": {
-    "hash": "e171dfce26467a0b",
-    "date": "2026-12-27"
+    "hash": "499106c34b7aa849",
+    "date": "2026-12-28"
   },
   "/en/skills/writer-structure": {
-    "hash": "a9d44572883ddca6",
-    "date": "2026-12-27"
+    "hash": "bd79871f7cf8c6eb",
+    "date": "2026-12-28"
   },
   "/en/skills/writer-style-schrader": {
-    "hash": "5031e1b92c7d447c",
-    "date": "2026-12-27"
+    "hash": "9d148693bfb77827",
+    "date": "2026-12-28"
   },
   "/en/tools/ai-video-cost-calculator": {
     "hash": "43776b0a3df99d78",
@@ -856,11 +856,11 @@
     "date": "2026-12-27"
   },
   "/skills": {
-    "hash": "96a3846d9ac9abe7",
+    "hash": "f9b1826fb7fc476d",
     "date": "2026-12-28"
   },
   "/skills/brand-promo": {
-    "hash": "f59f1d6694d6eaf1",
+    "hash": "bb3ec75c929d4201",
     "date": "2026-12-28"
   },
   "/skills/camera-previs-guide": {
@@ -928,7 +928,7 @@
     "date": "2026-12-27"
   },
   "/skills/drama-short": {
-    "hash": "ce2d6f6fb4ac1263",
+    "hash": "95aaccffca0170bb",
     "date": "2026-12-28"
   },
   "/skills/flux-3-video-guide": {
@@ -968,11 +968,11 @@
     "date": "2026-12-28"
   },
   "/skills/short-drama-compliance-hooks": {
-    "hash": "8e5c916c397be03e",
-    "date": "2026-12-27"
+    "hash": "e43b4a5b51903d45",
+    "date": "2026-12-28"
   },
   "/skills/skill-author": {
-    "hash": "2b62cea8db90acd7",
+    "hash": "6774ceb352156a8d",
     "date": "2026-12-28"
   },
   "/skills/veo-prompt-guide": {
@@ -984,7 +984,7 @@
     "date": "2026-12-28"
   },
   "/skills/workbench-creation": {
-    "hash": "bfe4493fb1f93f11",
+    "hash": "bac0970fad94609b",
     "date": "2026-12-28"
   },
   "/skills/workbench-fixation-planner": {
@@ -992,28 +992,28 @@
     "date": "2026-12-28"
   },
   "/skills/workbench-generation": {
-    "hash": "b3691d2fa78b0190",
+    "hash": "05e529d319b1b34b",
     "date": "2026-12-28"
   },
   "/skills/workbench-storyboard-planner": {
-    "hash": "3d2922425bb360b5",
+    "hash": "11ad1aa2e9c95eaa",
     "date": "2026-12-28"
   },
   "/skills/writer-adaptation": {
-    "hash": "11cfda236415160b",
-    "date": "2026-12-27"
+    "hash": "7f70f257ad9e0f2e",
+    "date": "2026-12-28"
   },
   "/skills/writer-behavior-psychology": {
     "hash": "d9fa611698a5a70f",
     "date": "2026-12-27"
   },
   "/skills/writer-dialogue": {
-    "hash": "592cb59096639b62",
-    "date": "2026-12-27"
+    "hash": "f34ff1ff8089f73d",
+    "date": "2026-12-28"
   },
   "/skills/writer-improv": {
-    "hash": "cff833a2384e8ecb",
-    "date": "2026-12-27"
+    "hash": "d12999210eeaf456",
+    "date": "2026-12-28"
   },
   "/skills/writer-incubation": {
     "hash": "571a82f89cd0baee",
@@ -1024,24 +1024,24 @@
     "date": "2026-12-27"
   },
   "/skills/writer-review": {
-    "hash": "955f1faf3b2a3aba",
+    "hash": "4ad02f2c896f2c37",
     "date": "2026-12-28"
   },
   "/skills/writer-screenwriter": {
-    "hash": "d1bc8dda9cc7bc0b",
-    "date": "2026-12-27"
+    "hash": "96364ac13d6ea602",
+    "date": "2026-12-28"
   },
   "/skills/writer-songfangjin": {
-    "hash": "b93857083388aeef",
-    "date": "2026-12-27"
+    "hash": "d2202588ef88b323",
+    "date": "2026-12-28"
   },
   "/skills/writer-structure": {
-    "hash": "6d72750f1acf6d74",
-    "date": "2026-12-27"
+    "hash": "fc7a4b2775ac9df2",
+    "date": "2026-12-28"
   },
   "/skills/writer-style-schrader": {
-    "hash": "9b5e287c233f5355",
-    "date": "2026-12-27"
+    "hash": "563477a1c61ca336",
+    "date": "2026-12-28"
   },
   "/tools/ai-video-cost-calculator": {
     "hash": "5d11b4cdfc1d2559",

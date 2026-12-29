@@ -58,7 +58,6 @@ export const V4_FLOW = '[data-v4-flow="true"]'
 export const USER_BUBBLE = '[data-v4-block="user"]'
 export const ASSISTANT_MESSAGE = '[data-v4-block="assistant"]'
 export const THINKING_LINE = '[data-v4-block="thinking"]'
-export const SUGGESTION = '[data-v4-block="suggestion"]'
 export const TOOL_RECEIPT = '[data-v4-block="tool"]'
 /** 没做成的那一步自己那一行上写的原因：写全、只写一次。 */
 export const TOOL_ERROR = '[data-v4-tool-reason]'
@@ -94,10 +93,7 @@ export const INTERVENTION_CONFIRM = '[data-v4-control="confirm"]'
  */
 export const INTERVENTION_REJECT = '[data-v4-control="slot-dismiss"]'
 export const INTERVENTION_CONFIRM_REJECT = '[data-v4-control="confirm-reject"]'
-export const INTERVENTION_CANCEL_REJECT = '[data-v4-control="cancel-reject"]'
 export const INTERVENTION_ESCALATE = '[data-v4-control="escalate"]'
-export const INTERVENTION_ALTERNATE = '[data-v4-control="alternate"]'
-export const INTERVENTION_REJECT_REASON = '[data-v4-control="reject-reason"]'
 
 /** composer 与它底栏的五个控件。发送与停止是**同一颗钮**（`send`），由 aria-label 区分。 */
 export const COMPOSER = '[data-v4-block="composer"]'
@@ -181,7 +177,6 @@ export async function agentSlashMenu(scope, query = '') {
 
 export const PERMISSION_POPOVER = '[data-v4-popover="permission"]'
 export const permissionTier = (tier) => `${PERMISSION_POPOVER} [data-tier="${tier}"]`
-export const ACTIVE_PERMISSION_TIER = `${PERMISSION_POPOVER} [data-tier][data-active="true"]`
 
 /** 头部两个图标钮。 */
 export const HISTORY_BUTTON = '[data-v4-control="history"]'
@@ -473,20 +468,6 @@ export async function newConversation(win, panel, locale = 'zh-CN') {
 export async function selectConversation(win, panel, laneName) {
   await clickOrFail(win.locator(`${panel} ${HISTORY_BUTTON}`), '当前 Agent 会话列表')
   await clickOrFail(win.locator(threadRow(laneName)).getByRole('button').first(), `恢复当前 Agent 会话 ${laneName}`)
-}
-
-/**
- * 介入槽的「不要」是**两下**（渐进披露）：第一下摊开拒绝原因，第二下「确认不要」才回给宿主。
- * 一次点击就否掉一个提案，手滑的成本是整回合重来——所以走查也必须走这两下。
- */
-export async function rejectPendingIntervention(win, panel, reason) {
-  const slot = win.locator(`${panel} ${APPROVAL_CARD}`)
-  await expect(slot).toBeVisible()
-  await clickOrFail(slot.locator(INTERVENTION_REJECT), '介入槽「不要」')
-  const reasonInput = slot.locator(INTERVENTION_REJECT_REASON)
-  await expect(reasonInput).toBeVisible()
-  if (reason) await reasonInput.fill(reason)
-  await clickOrFail(slot.locator(INTERVENTION_CONFIRM_REJECT), '介入槽「确认不要」')
 }
 
 export async function approvePendingIntervention(win, panel) {

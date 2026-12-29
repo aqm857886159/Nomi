@@ -19,6 +19,7 @@ export const VITEST_LANE = Object.freeze([
   { root: 'scripts', suffix: '.test.mjs' },
   { root: 'scripts', suffix: '.test.ts' },
   { root: 'tests', suffix: '.test.mjs' },
+  { root: 'worker', suffix: '.test.ts' },
 ])
 
 /**

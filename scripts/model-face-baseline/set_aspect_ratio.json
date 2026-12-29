@@ -1,0 +1,54 @@
+{
+  "aliasBoundInput": {
+    "operation": "apply_edit_plan"
+  },
+  "alsoCovers": null,
+  "contractId": "timeline.write",
+  "description": "Change the timeline aspect ratio (such as 9:16 portrait or 16:9 landscape), keeping all clips, timings and manual framings intact. Choose one of 16:9, 9:16, 1:1, 4:5, 3:4, 4:3, 21:9. Returns which clips show black bars or crop; use set_clip_properties to adjust framing.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "aspectRatio": "9:16"
+      },
+      "when": "Switch the cut to 9:16 portrait:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "timeline",
+  "mcpGuidelines": [
+    "Use integer frames at the timeline fps for all positions and durations."
+  ],
+  "mcpTransportFields": null,
+  "name": "set_aspect_ratio",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "aspectRatio": {
+        "description": "Target film aspect ratio: 16:9, 9:16, 1:1, 4:5, 3:4, 4:3 or 21:9",
+        "enum": [
+          "16:9",
+          "9:16",
+          "1:1",
+          "4:5",
+          "3:4",
+          "4:3",
+          "21:9"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "aspectRatio"
+    ],
+    "type": "object"
+  }
+}

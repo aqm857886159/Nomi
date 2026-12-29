@@ -1,10 +1,22 @@
+import equal from 'fast-deep-equal'
 import { unwrapIpcResult } from '../../../../electron/shared/contracts/ipcResult'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { itemsOf } from '../kernel/timelineKernel'
-import { loadTimeline, type UnreadTimelineContent } from '../kernel/timelineSavedForm'
-import { inPresentView, liveTimeline, shownTimeline } from '../timelineCommit'
+import { loadTimeline, saveTimeline, type KernelTimeline, type UnreadTimelineContent } from '../kernel/timelineSavedForm'
+import { inPresentView, liveTimeline, sameTimelineContent, shownTimeline } from '../timelineCommit'
 import { contentIdOf, openVersionKeeper } from './timelineVersionKeeper'
 import { timelineVersionBridge, useTimelineVersionStore } from './timelineVersionStore'
+
+const sameSavedUnread = (
+  base: KernelTimeline,
+  left: UnreadTimelineContent | null | undefined,
+  right: UnreadTimelineContent | null | undefined,
+): boolean =>
+  (left ?? null) === (right ?? null) ||
+  equal(
+    JSON.parse(JSON.stringify(saveTimeline(base, left ?? null))),
+    JSON.parse(JSON.stringify(saveTimeline(base, right ?? null))),
+  )
 
 /** 打开留过的那一版。它是另存的一份，看它不动现在这条片子。 */
 export async function readCut(id: string, expectedKeeper = openVersionKeeper()): Promise<ReturnType<typeof loadTimeline>> {
@@ -16,8 +28,6 @@ export async function readCut(id: string, expectedKeeper = openVersionKeeper()):
   if (openVersionKeeper() !== expectedKeeper) throw new Error('project closed while going back')
   return loadTimeline(raw)
 }
-
-const allRecognized = (unread: UnreadTimelineContent | null) => !unread || (!unread.unrecognized && unread.malformed.length === 0)
 
 /**
  * 回到这一版。先把现在这版留好（留不成就停住，一处不动），再换上那一版。
@@ -43,22 +53,39 @@ export async function goBackToCut(id: string): Promise<string | undefined> {
   const { timeline: left } = useWorkbenchStore.getState()
   useWorkbenchStore.setState((state) => {
     const { timelineVersionsOpen: open } = state
-    const another = open?.viewed && open.viewed.id !== id
-    const timeline = inPresentView(another ? state.timeline : shownTimeline(state), cut.timeline, state.timelinePlayheadFrame)
-    // 文件里有这一版 Nomi 认不出的内容时，那些内容跟着各自那一版走：撤销只搬片子搬不动它，所以从这里重新开始记，回头路走列表。
-    if (allRecognized(state.unreadTimelineContent) && allRecognized(cut.unread)) state.timelineHistory.record(liveTimeline(state), timeline)
-    else state.timelineHistory.release()
+    const another = Boolean(open?.viewed && open.viewed.id !== id)
+    const livePlayhead = open?.viewed?.from ?? state.timelinePlayheadFrame
+    const resetView = (timeline: typeof state.timeline) => {
+      const there = new Set(itemsOf(timeline).map((item) => item.id))
+      return {
+        timelineVersionsOpen: open && { viewed: null },
+        timelinePlayheadFrame: timeline.playheadFrame,
+        timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
+        selectedTimelineClipIds: state.selectedTimelineClipIds.filter((clipId) => there.has(clipId)),
+        timelinePlaying: false,
+        timelineSplitMode: false,
+        timelineSnapGuide: null,
+        timelineLanding: null,
+        timelineTrimFrame: null,
+        timelineCaptionRowsHeld: 0,
+      }
+    }
+    const equivalent = sameTimelineContent(state.timeline, cut.timeline) && sameSavedUnread(cut.timeline, state.unreadTimelineContent, cut.unread)
+    if (equivalent) {
+      if (another || !open?.viewed) return state
+      const timeline = inPresentView(shownTimeline(state), state.timeline, state.timelinePlayheadFrame)
+      return { timeline, ...resetView(timeline) }
+    }
+    const before = liveTimeline(state)
+    const timeline = inPresentView(
+      another ? state.timeline : shownTimeline(state),
+      cut.timeline,
+      another ? livePlayhead : state.timelinePlayheadFrame,
+    )
+    state.timelineHistory.record(before, timeline, { beforeUnread: state.unreadTimelineContent, afterUnread: cut.unread })
     const landed = { timeline, unreadTimelineContent: cut.unread, persistRevision: state.persistRevision + 1 }
     if (another) return landed
-    const there = new Set(itemsOf(timeline).map((item) => item.id))
-    return {
-      ...landed,
-      timelineVersionsOpen: open && { viewed: null },
-      timelinePlayheadFrame: timeline.playheadFrame,
-      timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
-      selectedTimelineClipIds: state.selectedTimelineClipIds.filter((clipId) => there.has(clipId)),
-      timelinePlaying: false,
-    }
+    return { ...landed, ...resetView(timeline) }
   })
   const content = await contentIdOf(left)
   if (openVersionKeeper() !== keeper) return undefined

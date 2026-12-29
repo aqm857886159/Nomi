@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "skill.read",
-  "description": "Search prompt recipes and creator skills by keyword (max 5). Finding prompt recipes, styles, or skills before drafting/reading. Not for media (look_at_media) or models (list_models); save via save_skill, open via read.",
+  "description": "Search prompt recipes and creator skills by keyword (max 5). Finding prompt recipes, styles, or skills before drafting/reading. Not for media (search_media) or models (list_models); save via save_skill, open via read.",
   "effect": "read",
   "effectGroups": null,
   "examples": [

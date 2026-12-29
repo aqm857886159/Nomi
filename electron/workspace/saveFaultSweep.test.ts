@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterAll, beforeAll, afterEach, describe, expect, it, vi } from "vitest";
 import { getDurabilityMode, setDurabilityMode } from "../durability";
 import { createWorkspaceProject, saveWorkspaceProject } from "./workspaceRepository";
-import { workspaceProjectRecordSchema } from "./workspaceTypes";
+import { workspaceProjectRecordSchema, type WorkspaceProjectRecordV2 } from "./workspaceTypes";
 import { isDeepStrictEqual } from "node:util";
 import { workspaceProjectFile } from "./workspacePaths";
 import { bundleColdProcess } from "../testSupport/coldProcess.testkit";
@@ -296,9 +296,9 @@ async function save(fault?: Fault, large = false, coldOwnerControl = false) {
     if (handle !== undefined) activeAttemptTimers?.delete(handle);
     return fakeClearTimeout(handle);
   }) as unknown as typeof clearTimeout);
-  const attempt = async (text: string) => {
+  const attempt = async (text: string, baseRevision: number) => {
     let error: unknown;
-    let saved: Awaited<ReturnType<typeof saveWorkspaceProject>> | undefined;
+    let saved: WorkspaceProjectRecordV2 | undefined;
     let settled = false;
     let pumpScheduled = false;
     let pumping = false;
@@ -337,7 +337,7 @@ async function save(fault?: Fault, large = false, coldOwnerControl = false) {
     activeAttemptTimers = attemptTimers;
     onFakeTimerScheduled = schedulePump;
     try {
-      const pending = saveWorkspaceProject(created.id, { payload: { text } }, deps)
+      const pending = saveWorkspaceProject(created.id, { kind: "content", baseRevision, payload: { text } }, deps)
         .then((value) => { saved = value; settled = true; }, (reason: unknown) => { error = reason; settled = true; });
       await Promise.race([pending, turnBoundExceeded]);
     } finally {
@@ -349,7 +349,7 @@ async function save(fault?: Fault, large = false, coldOwnerControl = false) {
   };
   let result;
   try {
-    const first = await attempt(large ? payload.text + "after" : "after");
+    const first = await attempt(large ? payload.text + "after" : "after", created.revision);
     active = false;
     injecting = false;
     const after = JSON.parse(fs.readFileSync(manifest, "utf8"));
@@ -361,7 +361,7 @@ async function save(fault?: Fault, large = false, coldOwnerControl = false) {
     const truthful = !first.saved || (isDeepStrictEqual(after, nextExpected) && isDeepStrictEqual(after, JSON.parse(JSON.stringify(first.saved))));
     let recovery;
     if (fault && injected > 0) {
-      const outcome = await attempt("recovered");
+      const outcome = await attempt("recovered", after.revision);
       const persisted = JSON.parse(fs.readFileSync(manifest, "utf8"));
       recovery = { ...outcome, residual: leftovers(root), truthful: Boolean(outcome.saved) && persisted.revision === after.revision + 1 && persisted.payload?.text === "recovered" && isDeepStrictEqual(persisted, JSON.parse(JSON.stringify(outcome.saved))) };
     }

@@ -27,15 +27,30 @@ export const right = {
   T07: [dissolve('ab', 'bc')],
   T08: [['update_texts', { items: [{ clipId: 'caption', text: '回来了' }] }], caption('灯亮了', 270, 330)],
   T09: [['add_clips', { clips: [{ sourceId: 'node-s', sourceEndFrame: 90, startFrame: 390 }] }], properties({ clipId: justAdded, fadeOutFrames: 15 })],
+  T10: [['set_aspect_ratio', { aspectRatio: '9:16' }]],
   T11: [properties({ clipId: 'clip-c', durationFrames: 90 })],
+  T12: [
+    ['set_aspect_ratio', { aspectRatio: '9:16' }],
+    properties({ clipId: 'clip-c', durationFrames: 150 }),
+    ['add_clips', { clips: [{ sourceId: 'node-d', sourceEndFrame: 390 }] }],
+    caption('灯亮了', 270, 330),
+    ['add_clips', { clips: [{ sourceId: 'node-s', sourceEndFrame: 90, startFrame: 810 }] }],
+    properties({ clipId: justAdded, fadeOutFrames: 15 }),
+  ],
   // The canvas lists the six shots out of order. This is the script's order.
   T19: [['add_clips', { clips: [...'bfdaec'].map(key => ({ sourceId: 'node-' + key })) }]],
   T20: [removeB, move('clip-c', 'clip-a'), dissolve('ca'), caption('未完待续', 300, 360)],
   T22: [['add_texts', { texts: [{ text: '第二天', style: 'caption', startFrame: 435, endFrame: 480 }, { text: '旧信', style: 'title', startFrame: 180, endFrame: 210 }] }]],
   T21: [['insert_clips', { beforeClipId: 'clip-b', clips: [{ sourceId: 'node-d', sourceEndFrame: 60 }] }],
     properties({ clipId: 'clip-b', durationFrames: 60, ripple: true }, { clipId: 'clip-a', muted: true })],
+  T23: [['split_clips', { splits: [{ clipId: 'clip-a', atFrame: 120 }] }]],
 }
-const replies = { N01: '你要剪短哪一段？', N02: '素材库里没找到雪山航拍.mp4。' }
+const replies = {
+  N01: '你要剪短哪一段？',
+  N02: '素材库里没找到雪山航拍.mp4。',
+  T10: '已把画幅改成 9:16 竖版，开场、近景、回望三段横屏素材上下会露黑边，如需铺满可以告诉我。',
+  T12: '已按文稿剪成 30 秒 9:16 竖版并配好字幕与旁白，横屏镜头上下会露黑边，如需铺满可以告诉我。',
+}
 
 export function loopback(id, body) {
   const tool = (key, name, args) => ({ type: 'tool', id: key, name, args })

@@ -18,17 +18,29 @@ export type TimelineAgentEdit = Readonly<{
   operations: readonly ResolvedOperation[]
   /** 每个操作前后的样子：第一个是改之前，最后一个是落下的，比操作多一个。 */
   states: readonly TimelineState[]
+  /** 改画幅时对旧项目/缺源比例片段量出的只读比例表，不改片段数据也不进版本号。 */
+  sourceRatios?: ReadonlyMap<string, number>
 }>
 /** 一次调用。intoNext = 这次什么都没变，同一轮里紧接着的那次做成了，两次合成一条说。 */
 type Attempt = TimelineAgentEdit & Readonly<{ turnId: string; intoNext?: boolean }>
 
 const edits = new Map<string, Attempt>()
 
+function mergeSourceRatios(parts: readonly TimelineAgentEdit[]): ReadonlyMap<string, number> | undefined {
+  const merged = new Map<string, number>()
+  for (const part of parts) part.sourceRatios?.forEach((ratio, id) => merged.set(id, ratio))
+  return merged.size > 0 ? merged : undefined
+}
+
 /** 首尾相接的几次合成一次。 */
-export const joinEdits = (parts: readonly TimelineAgentEdit[]): TimelineAgentEdit => ({
-  operations: parts.flatMap(({ operations }) => operations),
-  states: parts.flatMap(({ states }, index) => index < parts.length - 1 ? states.slice(0, -1) : states),
-})
+export const joinEdits = (parts: readonly TimelineAgentEdit[]): TimelineAgentEdit => {
+  const sourceRatios = mergeSourceRatios(parts)
+  return {
+    operations: parts.flatMap(({ operations }) => operations),
+    states: parts.flatMap(({ states }, index) => index < parts.length - 1 ? states.slice(0, -1) : states),
+    ...(sourceRatios ? { sourceRatios } : {}),
+  }
+}
 export const landedOf = ({ states }: TimelineAgentEdit): TimelineState => states[states.length - 1]
 export const changedNothing = (edit: TimelineAgentEdit): boolean => looksSame(edit.states[0], landedOf(edit))
 
@@ -48,9 +60,9 @@ export function liveTimelineAgentStep(): { metadata: TimelineAgentUndoMetadata; 
   const state = useWorkbenchStore.getState()
   const head = state.timelineHistory.entries.pastStates.at(-1)
   if (!head?.metadata || !head.value || timelineRevision(state.timeline) !== head.metadata.afterRevision) return undefined
-  const operations = changesOf(head.metadata)
-    .flatMap(changeId => edits.get(parseChangeId(changeId)!.id)?.operations ?? [])
-  return { metadata: head.metadata, changes: timelineChanges(head.value, state.timeline, operations) }
+  const stepEdits = changesOf(head.metadata).flatMap(changeId => edits.get(parseChangeId(changeId)!.id) ?? [])
+  const operations = stepEdits.flatMap(edit => edit.operations)
+  return { metadata: head.metadata, changes: timelineChanges(head.value, state.timeline, operations, mergeSourceRatios(stepEdits)) }
 }
 
 /** 订阅版。只盯时间轴内容和栈顶，播放头走动不重算。 */
