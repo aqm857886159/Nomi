@@ -4,7 +4,8 @@ import { deleteStoryboardRows, useStoryboardDeletionFocus, withoutStoryboardRows
 import { isCanvasTextEditingContext } from '../../generationCanvas/components/useCanvasShortcuts'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { IconMovie, IconPlayerPlay, IconX } from '@tabler/icons-react'
+import StoryboardAnchorFilter from './StoryboardAnchorFilter'
+import { IconMovie, IconPlayerPlay } from '@tabler/icons-react'
 import { WorkbenchButton } from '../../../design'
 import { parseNomiLocalAssetUrl } from '../../../media/nomiLocalAssetUrl'
 import { StoryboardPlanEditorFooter } from './StoryboardPlanEditorFooter'
@@ -129,6 +130,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   const storyboardHistory = useWorkbenchStore((s) => (designId ? s.storyboardHistoryByDesignId[designId] : undefined))
   const { editorRef, lastEditorFocusRef, onFocusCapture, captureDeletedFocus } = useStoryboardDeletionFocus(plan)
   // 分镜页的滚动区：镜头表按它的视口只挂看得见的行（StoryboardShotTable 窗口化）。
+  const [selectionHost, setSelectionHost] = React.useState<HTMLDivElement | null>(null)
   const scrollRef = React.useRef<HTMLDivElement>(null)
   const appendRevealRef = React.useRef<(shotId: string) => void>(null)
   const currentTargetRef = React.useRef({ projectId, activeDocumentId, designId, plan })
@@ -519,20 +521,14 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
               return next
             }} />
           </div>
-          {filterAnchorId ? (() => {
-            const anchor = plan.anchors.find((candidate) => candidate.id === filterAnchorId)
-            const hiddenGenerating = hiddenGeneratingCount(rows, visiblePositions)
-            return (
-              <div className="mb-2 flex items-center gap-2 rounded-nomi-sm border border-nomi-line-soft bg-nomi-ink-05 px-2.5 py-1.5 text-caption text-nomi-ink-60" data-storyboard-filter="true">
-                <span className="min-w-0 truncate">{t('storyboardEditor.filter.active', { name: anchor?.name || t('storyboardEditor.unnamed'), count: visibleRows.length })}</span>
-                {hiddenGenerating > 0 ? <span className="shrink-0 text-nomi-warning">{t('storyboardEditor.filter.hiddenGenerating', { count: hiddenGenerating })}</span> : null}
-                <button type="button" onClick={() => setFilterAnchorId(null)} aria-label={t('storyboardEditor.filter.clear')} className="ml-auto shrink-0 size-5 grid place-items-center rounded-full text-nomi-ink-40 hover:bg-nomi-ink-10 hover:text-nomi-ink-80">
-                  <IconX size={13} stroke={1.8} />
-                </button>
-              </div>
-            )
-          })() : null}
-          {filterAnchorId && visibleRows.length === 0 ? <div className="mb-2 text-caption text-nomi-ink-40">{t('storyboardEditor.filter.empty')}</div> : null}
+          {filterAnchorId ? (
+            <StoryboardAnchorFilter
+              name={plan.anchors.find(anchor => anchor.id === filterAnchorId)?.name}
+              count={visibleRows.length}
+              hiddenGenerating={hiddenGeneratingCount(rows, visiblePositions)}
+              onClear={() => setFilterAnchorId(null)}
+            />
+          ) : null}
           <div className="flex flex-col gap-2">
             {writing && plan.shots.length === 0 ? null : <StoryboardShotTable
               plan={plan}
@@ -578,6 +574,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
               onPlayGroup={onStartPlayback}
               filterAnchorId={filterAnchorId}
               scrollRef={scrollRef}
+              selectionHost={selectionHost}
             />}
             {writing ? <StoryboardWritingRows writing={writing} plan={plan} /> : null}
           </div>
@@ -585,6 +582,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       </div>
       </StoryboardRowPricesProvider>
 
+      <div ref={setSelectionHost} data-storyboard-selection-host className="min-w-0" />
       <StoryboardPlanEditorFooter
         done={batch.countByStatus.done + batch.countByStatus.locked}
         failed={batch.countByStatus.failed}

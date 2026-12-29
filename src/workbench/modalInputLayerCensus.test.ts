@@ -281,6 +281,7 @@ const GLOBAL_LISTENERS: Readonly<Record<string, { role: ListenerRole; why: strin
   'src/workbench/ai/ProjectAgentResidentShell.tsx': { role: 'own-layer', why: 'Agent 面板弹层点外面收起' },
   'src/workbench/assets/AssetLibraryPanel.tsx': { role: 'own-layer', why: '素材库筛选菜单自己的 Esc' },
   'src/workbench/assets/EditingDropZone.tsx': { role: 'state', why: '全局松手只清掉拖入高亮，导入由目标区自己的 drop 处理' },
+  'src/workbench/creation/SelectionGeneratePopover.tsx': { role: 'state', why: '松开或取消文稿内开始的拖选后只恢复浮条定位，不执行命令' },
   'src/workbench/generation/list/GenerationListView.tsx': { role: 'boundary', why: '列表详情的 Esc' },
   'src/workbench/generationCanvas/components/canvasDropActiveFlag.ts': { role: 'state', why: '记拖放进行中，不执行命令' },
   'src/workbench/generationCanvas/components/useCanvasContextNodeMenu.ts': { role: 'state', why: '指针被系统取消时清掉待开的菜单状态' },

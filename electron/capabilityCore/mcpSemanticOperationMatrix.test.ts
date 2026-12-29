@@ -258,15 +258,18 @@ describe('MCP semantic operation production-path matrix', () => {
     })
     expect(outcomeCode(wrongDocument)).toBe('document_not_found')
     expect(JSON.stringify(readWorkspaceProject(PROJECT_ID, fixture.deps)?.payload)).not.toContain('不该写进别的文稿')
-    const fallbackDocument = await client.call(25, 'nomi_document_read', { leaseHandle, documentId: 'missing-document', scope: 'full' })
-    expect(fallbackDocument.result?.structuredContent).toEqual(expect.objectContaining({ text: expect.any(String) }))
+    const missingNamed = await client.call(25, 'nomi_document_read', { leaseHandle, documentId: 'missing-document', scope: 'full' })
+    expect(outcomeCode(missingNamed)).toBe('document_not_found')
+    expect(JSON.stringify(missingNamed.result)).not.toMatch(/初稿|空文档追加/)
+    expect(readProjectDocument(PROJECT_ID, undefined)).toEqual({ text: '空文档追加' })
+    expect(readProjectDocument(PROJECT_ID, 'doc-1').text).toBe(afterRepeated.result?.structuredContent?.text)
     const currentRecord = readWorkspaceProject(PROJECT_ID, fixture.deps)!
     await saveWorkspaceProject(PROJECT_ID, {
       kind: 'content', baseRevision: currentRecord.revision,
       payload: { ...(currentRecord.payload as Record<string, unknown>), activeDocumentId: 42 },
     }, fixture.deps)
     const noActiveId = await client.call(31, 'nomi_document_read', { leaseHandle, scope: 'full' })
-    expect(noActiveId.result?.structuredContent).toEqual(expect.objectContaining({ text: expect.any(String) }))
+    expect(noActiveId.result?.structuredContent).toEqual(afterRepeated.result?.structuredContent)
     // The disk transport has no editor selection. Even a confirmed edit must leave the project intact.
     const beforeSelection = readWorkspaceProject(PROJECT_ID, fixture.deps)
     const selection = await client.call(26, 'nomi_document_edit', {

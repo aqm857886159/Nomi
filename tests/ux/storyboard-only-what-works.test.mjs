@@ -25,7 +25,7 @@ for (const locale of ['zh-CN', 'en']) test(`per-shot controls ${locale}`, async 
     await expectAbsent(editor.getByRole('button', { name: /并发|concurrency/i }), {
       provenBy: editorProof, message: '分镜编辑器不提供并发按钮',
     })
-    expect(await editor.locator(':scope > *').evaluateAll(elements => elements.map(element => element.tagName)), 'board:StoryboardOnlyWhatWorks/removed.strips').toEqual(['HEADER', 'DIV', 'FOOTER'])
+    expect(await editor.locator(':scope > *:not([data-storyboard-selection-host]:empty)').evaluateAll(elements => elements.map(element => element.tagName)), 'board:StoryboardOnlyWhatWorks/removed.strips').toEqual(['HEADER', 'DIV', 'FOOTER'])
     await expect(page.locator('[data-storyboard-aspect-default]'), 'board:StoryboardOnlyWhatWorks/heading.film').toBeVisible()
     await expectAbsent(page.locator('[data-storyboard-selection-toolbar]'), { provenBy: editorProof })
     await page.getByRole('checkbox', { name: uiTextWith(locale, 'storyboardEditor.selection.rowAria', { index: 1 }), exact: true }).check()
@@ -35,7 +35,7 @@ for (const locale of ['zh-CN', 'en']) test(`per-shot controls ${locale}`, async 
     expect(toolbarBox.x).toBeGreaterThanOrEqual(0)
     expect(toolbarBox.x + toolbarBox.width).toBeLessThanOrEqual(1100)
     expect(toolbarBox.y + toolbarBox.height).toBeLessThanOrEqual(720)
-    const tableBox = await page.locator('[data-storyboard-rows]').boundingBox()
+    const tableBox = await page.locator('[data-storyboard-scroll]').boundingBox()
     expect(Math.abs(toolbarBox.x + toolbarBox.width / 2 - tableBox.x - tableBox.width / 2)).toBeLessThan(1)
     const footerProof = await proveProbe(page.locator('[data-storyboard-plan-footer]'), 'Storyboard footer is mounted')
     await expectAbsent(page.locator('[data-storyboard-agent-handoff="footer"]'), { provenBy: footerProof })
@@ -129,8 +129,8 @@ for (const locale of ['zh-CN', 'en']) for (const scheme of ['light', 'dark']) te
     const folder = path.resolve('tests/ux/shots/storyboard-only-what-works')
     fs.mkdirSync(folder, { recursive: true })
     await page.screenshot({ path: path.join(folder, `${locale}-${scheme}-scroll-clearance.png`) })
-    const clearance = await editor.locator('[data-storyboard-scroll]').evaluate(element => Number.parseFloat(getComputedStyle(element).scrollPaddingBottom))
-    expect(clearance, 'The scroll tail must reserve at least the actual toolbar height').toBeGreaterThanOrEqual(toolbarBox.height)
-    expect(rowBox.y + rowBox.height, 'The entire final shot must scroll fully above the sticky actions').toBeLessThanOrEqual(toolbarBox.y)
+    const scrollBox = await editor.locator('[data-storyboard-scroll]').boundingBox()
+    expect(scrollBox.y + scrollBox.height, 'No visible shot can overlap the toolbar').toBeLessThanOrEqual(toolbarBox.y)
+    expect(rowBox.y + rowBox.height, 'The entire final shot must scroll fully above the selection actions').toBeLessThanOrEqual(toolbarBox.y)
   } finally { await page.close() }
 })

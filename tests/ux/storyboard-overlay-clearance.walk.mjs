@@ -38,7 +38,7 @@ for (const locale of ['zh-CN', 'en']) {
     const scroll = win.locator('[data-storyboard-editor]:visible [data-storyboard-scroll]')
     const row = scroll.locator(`[data-storyboard-row="${shots.length}"]`)
     const model = row.getByRole('button', { name: uiText(locale, 'generationCommon.parameters.model'), exact: true })
-    const toolbar = scroll.locator('[data-storyboard-selection-toolbar]')
+    const toolbar = win.locator('[data-storyboard-editor]:visible [data-storyboard-selection-toolbar]')
     const toEnd = () => scroll.evaluate(el => { el.scrollTop = el.scrollHeight })
     const capture = phase => screenshotSettled(win, { path: path.join(output, `${locale}-${phase}.png`) })
 
@@ -49,6 +49,24 @@ for (const locale of ['zh-CN', 'en']) {
     await expectAbsent(toolbar, { provenBy: await proveProbe(row, 'Unselected final shot') })
     const beforeRow = await row.boundingBox()
     await expectHittable(model, 'Last shot before selection')
+    // Selecting the preceding shot must not clip the last one while both fit.
+    // Check before clicking the last row, which could scroll it back into view.
+    const previous = scroll.locator(`[data-storyboard-row="${shots.length - 1}"]`)
+    const checkbox = previous.locator('input[type="checkbox"][data-storyboard-select]')
+    await checkbox.check()
+    const selectedProof = await proveProbe(toolbar, 'Selection actions for the preceding shot')
+    const viewportBox = await scroll.boundingBox()
+    const previousBox = await previous.boundingBox()
+    const lastBox = await row.boundingBox()
+    const modelBox = await model.boundingBox()
+    expect(previousBox.y).toBeGreaterThanOrEqual(viewportBox.y)
+    expect(modelBox.y + modelBox.height).toBeLessThanOrEqual(viewportBox.y + viewportBox.height)
+    expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(viewportBox.y + viewportBox.height)
+    await expectHittable(model, 'Last model while the preceding shot is selected')
+    await checkbox.uncheck()
+    await expectAbsent(toolbar, { provenBy: selectedProof })
+    await toEnd()
+
     await row.locator('input[type="checkbox"][data-storyboard-select]').check()
     await expect(row).toHaveAttribute('data-selected', 'true')
     await expectHittable(toolbar, 'Selection actions')
@@ -69,6 +87,20 @@ for (const locale of ['zh-CN', 'en']) {
     expect(last.y + last.height).toBeLessThan(dock.y)
     await expectHittable(model, 'Last shot at maximum scroll')
     await capture('end')
+
+    // Keep the selection alive while other model controls pass through the viewport.
+    for (const index of [1, Math.ceil(shots.length / 2), shots.length]) {
+      await scroll.evaluate((el, fraction) => { el.scrollTop = (el.scrollHeight - el.clientHeight) * fraction }, (index - 1) / (shots.length - 1))
+      const target = scroll.locator(`[data-storyboard-row="${index}"]`)
+      const trigger = target.getByRole('button', { name: uiText(locale, 'generationCommon.parameters.model'), exact: true })
+      await expect(trigger).toBeVisible()
+      await trigger.scrollIntoViewIfNeeded()
+      await expectHittable(trigger, `Model for shot ${index}`)
+      const visible = await scroll.boundingBox()
+      const actions = await toolbar.boundingBox()
+      expect(visible.y + visible.height).toBeLessThanOrEqual(actions.y)
+      await expectHittable(toolbar, `Actions at shot ${index}`)
+    }
   } finally {
     await smoke.close()
   }

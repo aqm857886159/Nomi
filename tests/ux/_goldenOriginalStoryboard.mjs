@@ -29,7 +29,7 @@ export async function runOriginalStoryboardGolden({ walk, win, projectId, projec
   const document = win.locator(DOCUMENT)
   await document.click()
   await document.selectText()
-  await clickOrFail(win.locator('.workbench-selection-popover').getByRole('button', { name: '拆成镜头', exact: true }), '原划词拆成三镜')
+  await clickOrFail(win.locator('.workbench-selection-popover').getByRole('button', { name: '拆选段', exact: true }), '原划词拆成三镜')
   await recorded(plan.received, 'original document storyboard request')
   await recorded(done.received, 'original storyboard saved')
   await expect.poll(async () => (await allDesigns()).filter(design => !beforeDesignIds.includes(design.id)),
