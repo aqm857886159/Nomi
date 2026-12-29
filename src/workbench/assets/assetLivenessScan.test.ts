@@ -80,7 +80,6 @@ beforeEach(() => {
   __resetPendingAssetDeletionsForTests()
   useTimelineVersionStore.setState({ rows: [], files: [] }); clearHistory() // 读过了，一版都没留过
   useWorkbenchStore.setState({ storyboardDesignsByDocumentId: {}, workbenchDocuments: [], projectAgentAttachments: [], projectAgentReferences: [], projectAgentRecoveredDrafts: [], timelineHistory: createTimelineHistory(), detachedTimelineClips: {} } as never)
-  useGenerationCanvasStore.setState({ generationAiDraft: '' } as never)
   useWorkbenchStore.getState().setTimeline(createDefaultTimeline())
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [] }, P)
 })
@@ -166,7 +165,6 @@ describe('经装配口：项目里各处挂着这份文件都算（真 store）'
     }],
     ['助手输入框的引用', () => useWorkbenchStore.setState({ projectAgentReferences: [{ url }] } as never)],
     ['找回的未发草稿', () => useWorkbenchStore.setState({ projectAgentRecoveredDrafts: [{ projectUuid: 'uuid-1', attachments: [{ url }] }] } as never)],
-    ['画布 AI 输入框草稿', () => useGenerationCanvasStore.setState({ generationAiDraft: `看看 ${url}` } as never)],
   ]
   for (const [label, arrange] of places) it(label, () => {
     arrange()

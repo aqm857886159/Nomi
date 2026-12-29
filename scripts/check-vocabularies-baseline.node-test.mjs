@@ -267,6 +267,13 @@ test('repository-specific runtime and view-model vocabularies are not mislabeled
   const baseline = JSON.parse(fs.readFileSync(repositoryBaselinePath, 'utf8'))
   const registeredBySite = new Map(baseline.registered.map((entry) => [entry.site, entry]))
   const debtSites = new Set(baseline.debt.map((entry) => entry.site))
+  // The retired canvas transcript must not come back as a second owner or as debt.
+  const retiredTranscript = 'src/workbench/ai/workbenchAiTypes.ts'
+  const retiredStatus = retiredTranscript + '::type:WorkbenchAiMessage/property:status/type-union'
+  assert.equal(fs.existsSync(path.join(repositoryRoot, retiredTranscript)), false, retiredTranscript)
+  assert.equal(registeredBySite.has(retiredStatus), false, retiredStatus)
+  assert.equal(debtSites.has(retiredStatus), false, retiredStatus)
+
   const legitimateOwners = new Map([
     [
       'electron/capabilityCore/mcpAppWidget.ts::type:NomiDraftShot/property:status/type-union',
@@ -283,10 +290,6 @@ test('repository-specific runtime and view-model vocabularies are not mislabeled
     // src/api/desktopAgentsChatStream.ts was deleted by the Host cutover (see
     // projectAgentCutoverStructure.test.ts asserting the file no longer exists);
     // its AgentsChatToolStreamPayload.stage owner is correctly gone from the baseline.
-    [
-      'src/workbench/ai/workbenchAiTypes.ts::type:WorkbenchAiMessage/property:status/type-union',
-      /assistant message.*view model/i,
-    ],
     [
       'src/workbench/generationCanvas/runner/generationQueueStore.ts::type:QueueEntryState/type-union',
       /generation queue.*state machine/i,

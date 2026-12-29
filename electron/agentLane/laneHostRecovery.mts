@@ -25,11 +25,6 @@ export function fallbackToolFailure(toolName: string, abortRequested?: boolean) 
     : undefined;
 }
 
-export interface LaneOrderObservation {
-  reported: number;
-  partType: string;
-}
-
 export interface QueuedMessageRecord {
   readonly submittedAt?: number;
   readonly entryId: string;
