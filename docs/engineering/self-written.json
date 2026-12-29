@@ -9804,6 +9804,7 @@
         "src/workbench/timeline/TimelineClip.tsx",
         "src/workbench/timeline/TimelineClipLayers.tsx",
         "src/workbench/timeline/TimelineContextMenu.tsx",
+        "src/workbench/timeline/TimelineFileInput.tsx",
         "src/workbench/timeline/useTimelineViewport.ts",
         "src/workbench/generationCanvas/nodes/useClipNodeShortcuts.ts",
         "src/workbench/timeline/TimelineMiniPreview.tsx",
@@ -9824,6 +9825,7 @@
         "src/workbench/timeline/useClipSound.ts",
         "src/workbench/timeline/useClipState.ts",
         "src/workbench/timeline/useTimelineClipName.ts",
+        "src/workbench/timeline/useTimelineFilePicker.tsx",
         "src/workbench/timeline/useTimelineMarquee.ts"
       ],
       "alternativesChecked": [
@@ -10370,6 +10372,7 @@
       "capability": "把剪辑表面的文件选择与目录拖放绑定到一次项目会话，按原输入顺序展示已入库素材，保留逐项失败名称和停止后的成功回执",
       "status": "justified",
       "paths": [
+        "src/workbench/assets/importFileNotice.ts",
         "src/workbench/assets/useEditingBatch.ts"
       ],
       "alternativesChecked": [

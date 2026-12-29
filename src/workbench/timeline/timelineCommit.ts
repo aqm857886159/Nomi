@@ -81,13 +81,22 @@ export function timelineEditView(state: TimelineHost, next: KernelTimeline, play
 export function commitTimelineEdit(
   state: TimelineHost,
   operations: readonly TimelineOperation[],
-  { whileDragging = false, undoable = true, byHand = undoable, playheadFrame }: { whileDragging?: boolean; undoable?: boolean; byHand?: boolean; playheadFrame?: number } = {},
+  { whileDragging = false, undoable = true, byHand = undoable, playheadFrame, onRefused }: {
+    whileDragging?: boolean
+    undoable?: boolean
+    byHand?: boolean
+    playheadFrame?: number
+    onRefused?: (code: string) => void
+  } = {},
 ) {
   if (byHand && refusedWhileLookingBack(state)) return null
   const base = whileDragging ? state.timelineHistory.gestureBase() : undefined
   if (base === null) return null
   const edited = editTimeline(base ?? state.timeline, operations)
-  if (!edited.ok) return null
+  if (!edited.ok) {
+    onRefused?.(edited.diagnostics[0]?.code ?? '')
+    return null
+  }
   const next = withFilmShape(state.timeline, edited.timeline)
   if (sameTimelineContent(state.timeline, next)) return null
   // 拖的时候不动播放头，松手再收进片子里：它要是一路跟着片尾缩，拖最后一段会吸到自己身上。

@@ -1,6 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Icon3dCubeSphere, IconCheck, IconEye, IconEyeOff, IconFolder, IconMusic, IconPhoto, IconTrash } from '@tabler/icons-react'
+import { Icon3dCubeSphere, IconAlertTriangle, IconCheck, IconEye, IconEyeOff, IconFolder, IconMusic, IconPhoto, IconTrash } from '@tabler/icons-react'
+import { useImportNotice } from './importFileNotice'
 import { ImportFileLabel } from './ImportFileLabel'
 import type { AssetCaption } from './assetShotNames'
 import { cn } from '../../utils/cn'
@@ -331,6 +332,8 @@ export const AssetGridCell = React.memo(function AssetGridCell({
   const displayName = caption?.full ?? asset.name
   const thumb = caption ? { ...asset, name: displayName } : asset
   const captionLine = <AssetTileCaption asset={asset} caption={caption} showDuration={compact && showDuration} />
+  const warning = useImportNotice(asset.renderUrl)
+  const notice = warning && <IconAlertTriangle role="img" aria-label={warning} className="absolute left-1.5 top-1.5 rounded-nomi-sm bg-nomi-paper text-nomi-warning-ink" {...ICON_TIERS.tool} />
   const canDrag = draggable && asset.kind !== 'model3d'
   const handleDragStart = React.useCallback((event: React.DragEvent<HTMLDivElement>) => {
     if (!canDrag || !onDragStartAsset) {
@@ -461,11 +464,11 @@ export const AssetGridCell = React.memo(function AssetGridCell({
                   <AssetThumb asset={thumb} />
                 </div>
               )}
-              <AssetKindBadge kind={asset.kind} compact iconOnly={!!onAddToTimeline} />
+              {notice ?? <AssetKindBadge kind={asset.kind} compact iconOnly={!!onAddToTimeline} />}
               {check}
               {deleteButton}
             </div>
-            <div className="min-w-0 px-1.5 py-1 text-micro text-nomi-ink-60">
+            <div className="min-w-0 truncate px-1.5 py-1 text-micro text-nomi-ink-60" title={displayName}>
               {captionLine}
             </div>
           </div>
@@ -478,7 +481,7 @@ export const AssetGridCell = React.memo(function AssetGridCell({
             )}
           >
             <AssetThumb asset={thumb} />
-            <AssetKindBadge kind={asset.kind} />
+            {notice ?? <AssetKindBadge kind={asset.kind} />}
             {check}
             {deleteButton}
             <span className="absolute bottom-0 left-0 right-0 truncate bg-gradient-to-t from-[oklch(0_0_0/0.6)] to-transparent px-1.5 pb-1 pt-2.5 text-micro text-nomi-paper">
@@ -487,7 +490,7 @@ export const AssetGridCell = React.memo(function AssetGridCell({
           </div>
         )}
       </TooltipTrigger>
-      <TooltipContent side="top">{`${displayName} · ${dragHint}`}</TooltipContent>
+      <TooltipContent side="top">{`${displayName} · ${warning || dragHint}`}</TooltipContent>
     </Tooltip>
   )
   if (!onAddToTimeline) return cell

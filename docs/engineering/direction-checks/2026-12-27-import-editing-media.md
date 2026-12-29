@@ -43,6 +43,7 @@
 | 观察点 | 仓内依据 |
 |---|---|
 | 镜头、素材和预览三个入口接收外部拖放，避开内部拖拽。目录翻页、自然排序、取消后忽略迟到回调 | `useEditingBatch.test.tsx`、`PreviewWorkspace.import.test.tsx`、`assetFileDropIntake.test.ts` |
+| 换文件只改右键那一段。保留行、时间、入点、音量和淡入淡出，长度不够时留原段。回看、换项目、移行或取消后不得接收迟到的替换 | `timelineFileChoice.test.tsx`、`timelineMedia.test.ts` |
 | 先确认再写、队列停下、已入库项保留、按请求取消、源文件与目标隔离 | `libraryBatch.test.ts`、`assetsIpcImportStop.test.ts`、`assetImportProgress.test.ts`、`projectAssetImportDedup.test.ts` |
 | 仅有文件头的 PNG、完整结尾却解码为空、预览缺失、同批好文件 | `assetPreview.test.ts` |
 | 拒收后不回退为成功，重试仍按原因点名，手机照片保留原路径 | `assetImportAdapter.test.ts`、`phonePhotoImport.test.ts` |
@@ -57,6 +58,7 @@
 
 归谁取决于哪一层能判断用户动作是否已经完成。
 
+- **换文件。** 原有片段从右键菜单选择同类文件。入库和探测完成后按项目、行、片段和帧率复核目标。换件走 `commitTimelineEdit` 的 `replace`，不走按落点添加或重新生成。入库完成后即使拒绝替换，文件仍留在素材栏。
 - **导入批次。** `src/workbench/assets/useEditingBatch.ts` 绑定项目与本批取消信号。停止、切项目或卸载后停止派发，等待在途任务收尾。剪辑区和侧栏抽屉共用一批，收起抽屉不丢进度。拖到镜头、预览或素材后，第一份成功回执打开项目素材。`assetEditingImport.ts` 按项目内路径还原这批的顺序，不改原有文件夹归属。类型与容量统一走 `electron/shared/contracts/mediaImportPolicy.ts`。
 - **一次读写。** `src/workbench/api/assetUploadApi.ts` 为可取消请求分配请求号。`electron/assets/assetsIpc.ts` 在异步加载之前按发送方和请求号登记。`assetImportProgress.ts` 处理复制，`uploadContentStore.ts` 管暂存、按内容复用和发布。取消不会回滚已完成的入库。
 - **项目文件。** `uploadContentStore.ts` 在复用旧文件、读取边车和发布时核对绑定目录。文件入库后的排序只用项目内路径。
