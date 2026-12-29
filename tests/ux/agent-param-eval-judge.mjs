@@ -280,33 +280,64 @@ function judgeParam(spec, shot, ctx) {
   return { ok: false, how: 'not-landed', actual, unmatchedParamKeys: Object.keys(shot?.parameters ?? {}) }
 }
 
+const normalizeQuotes = (s) => String(s ?? '').replace(/[\u2018\u2019\u02BC]/g, "'")
+
+const CJK_PRE_NEGATION_RE = /(?:不|没|没有|并未|不再|停止)(?:再)?$/
+const POSITIVE_WALK_RE = /\b(?:walk(?:s|ed|ing)?|stroll(?:s|ed|ing)?|strid(?:e|es|ed|ing)|strode|pac(?:e|es|ed|ing)|step(?:s|ped|ping)?)\b|行走|步行|漫步|迈步|缓步|踱步|步入|走过|走在|往前走|向前走|雨中走/gi
+
 function promptMatchesTerm(prompt, word) {
+  const text = normalizeQuotes(prompt)
   if (/^[a-z]+$/i.test(word)) {
     const pattern = word.endsWith('e') && word.length > 3
       ? `${word.slice(0, -1)}(?:e|es|ed|ing)`
       : `${word}(?:s|ed|ing)?`
-    return new RegExp(`\\b${pattern}\\b`, 'i').test(prompt)
+    for (const match of text.matchAll(new RegExp(`\\b${pattern}\\b`, 'gi'))) {
+      if (!hasLocalNegation(text, match.index ?? 0)) return true
+    }
+    return false
   }
-  return prompt.toLowerCase().includes(word.toLowerCase())
+  const needle = word.toLowerCase()
+  const lower = text.toLowerCase()
+  let from = 0
+  while (from <= lower.length - needle.length) {
+    const idx = lower.indexOf(needle, from)
+    if (idx < 0) return false
+    const prefix = text.slice(Math.max(0, idx - 8), idx)
+    if (!CJK_PRE_NEGATION_RE.test(prefix)) return true
+    from = idx + needle.length
+  }
+  return false
 }
 
-const normalizeQuotes = (s) => String(s ?? '').replace(/[\u2018\u2019\u02BC]/g, "'")
+function clauseHasPositiveWalk(clause) {
+  for (const match of clause.matchAll(POSITIVE_WALK_RE)) {
+    const idx = match.index ?? 0
+    if (/^[a-z]/i.test(match[0])) {
+      if (!hasLocalNegation(clause, idx)) return true
+    } else if (!CJK_PRE_NEGATION_RE.test(clause.slice(Math.max(0, idx - 8), idx))) {
+      return true
+    }
+  }
+  return false
+}
 
 const NON_HUMAN_STATIONARY_RE = /\b(?:stationary|motionless|still)\s+(?:camera|shot|frame|tripod|lens|bus|car|vehicle|train|traffic|lamp|sign|crowd|water|air|night|street|city)\b|\b(?:camera|shot|frame|tripod|lens|bus|car|vehicle|train|traffic)\s+(?:is|remains?|stays?)\s+(?:stationary|motionless|still)\b|(?:固定|静止)(?:镜头|机位|画面|车|公交|人群)/gi
-const BYSTANDER_STATIONARY_RE = /\b(?:(?:stationary|motionless|seated|sitting|unmoving)\s+)?(?:bystanders?|onlookers?|passers?-?by|vendors?|guards?|strangers?|pedestrians?|crowd|people)(?:\s+(?:who\s+)?(?:are|is|remain|remains))?(?:\s+(?:sits?|sitting|seated|stands?\s+still|standing\s+still|stationary|motionless|unmoving|leans?|leaning|waits?\s+motionless)|(?:\s+(?:aren't|isn't|don't|do\s+not|are\s+not|is\s+not|never|not))\s+(?:walk(?:s|ed|ing)?|mov(?:e|es|ed|ing)))+|\b(?:stationary|motionless|seated|sitting|unmoving)\s+(?:bystanders?|onlookers?|passers?-?by|vendors?|guards?|strangers?|pedestrians?|crowd|people)\b|(?:路人|旁人|行人|摊主|人群)[^，。!！?？;；]{0,8}(?:坐着|坐在|站着|静立|不走|没走|没有走)/gi
+const BYSTANDER_STATIONARY_RE = /\b(?:(?:stationary|motionless|seated|sitting|unmoving)\s+)?(?:bystanders?|onlookers?|passers?-?by|vendors?|guards?|strangers?|pedestrians?|crowd|people)(?:\s+(?:who\s+)?(?:are|is|remain|remains))?(?:\s+(?:sits?|sitting|seated|stands?\s+still|standing\s+still|stationary|motionless|unmoving|leans?|leaning|waits?\s+motionless)|(?:\s+(?:aren't|isn't|don't|do\s+not|are\s+not|is\s+not|never|not))\s+(?:walk(?:s|ed|ing)?|mov(?:e|es|ed|ing)))+|\b(?:stationary|motionless|seated|sitting|unmoving)\s+(?:bystanders?|onlookers?|passers?-?by|vendors?|guards?|strangers?|pedestrians?|crowd|people)\b|(?:路人|旁人|行人|摊主|人群)(?:(?!男人|男子|男性|主角)[^，。!！?？;；]){0,6}(?:坐着|坐在|站着|静立|不走|没走|没有走)/gi
 const EXPLICIT_HUMAN_STATIONARY_RE = /\b(?:stands?\s+still|standing\s+still)\b|\b(?:motionless|stationary|seated|sitting|unmoving|immobile)\s+(?:lone\s+|young\s+|old\s+|tall\s+|solitary\s+)?(?:man|male|protagonist|subject|character)\b|静立|站立不动|站着(?:不动)?|伫立(?:不动)?|静坐|原地不动|一动不动|静止不动|(?:静立|静止|一动不动|原地不动|坐着|静坐)的?(?:年轻|孤独|中年)?(?:男人|男子|男性|主角)/i
 const HUMAN_SUBJECT_RE = /\b(?:man|he|his|male|protagonist|subject|character)\b|男人|男子|男性|他|主角/i
 const HUMAN_STATIONARY_PREDICATE_RE = /\b(?:sits?|sitting|seated|leans?|leaning|waits?\s+motionless|(?:remains?|stays?|is)\s+(?:stationary|motionless|seated|sitting|still(?!\s+(?:[a-z]+ly\s+)?[a-z]+ing\b)))\b|坐在|坐着|靠在/i
+const PROTAGONIST_WAITING_RE = /\b(?:waits?|waiting|stands?|standing|huddles?|huddling|shelters?|sheltering|lingers?|lingering)\b|等待|等着|站在|躲雨|避雨/i
 const NEGATED_WALK_RE = /\b(?:not|never|no\s+longer|without|stops?|stopped|isn't|aren't|wasn't|weren't|doesn't|don't|didn't|can't|cannot|won't|wouldn't)\s+(?:[a-z]+ly\s+)?(?:walk(?:s|ed|ing)?|stroll(?:s|ed|ing)?|strid(?:e|es|ed|ing)|pac(?:e|es|ed|ing)|step(?:s|ped|ping)?)\b|(?:不|没|没有|并未|不再|停止)(?:再)?(?:行走|步行|漫步|迈步|缓步|踱步|往前走|向前走)/i
 const SPECTATOR_WALK_RE = /\b(?:man|he|male|protagonist)\b[^.。!！?？,，;；]{0,30}\b(?:watches?|watching|observes?|observing|looks?\s+at)\b[^.。!！?？;；]{0,40}\b(?:walk(?:s|ed|ing)?|stroll(?:s|ed|ing)?|strid(?:e|es|ed|ing)|pass(?:es|ed|ing)?)\b/i
 
 export function isHumanSubjectStationary(prompt) {
-  const clauses = normalizeQuotes(prompt).split(/(?:\.(?=\s|$)|[,，。!！?？;；\n])+/).map((s) => s.trim()).filter(Boolean)
+  const clauses = normalizeQuotes(prompt).split(/(?:\.(?=\s|$)|[,，。!！?？;；\n]|\b(?:while|whereas)\b)+/i).map((s) => s.trim()).filter(Boolean)
   for (const clause of clauses) {
     const scrubbed = clause.replace(NON_HUMAN_STATIONARY_RE, ' ').replace(BYSTANDER_STATIONARY_RE, ' ')
     if (EXPLICIT_HUMAN_STATIONARY_RE.test(scrubbed)) return true
     if (NEGATED_WALK_RE.test(scrubbed) || SPECTATOR_WALK_RE.test(scrubbed)) return true
     if (HUMAN_SUBJECT_RE.test(scrubbed) && HUMAN_STATIONARY_PREDICATE_RE.test(scrubbed)) return true
+    if (HUMAN_SUBJECT_RE.test(scrubbed) && !clauseHasPositiveWalk(scrubbed) && PROTAGONIST_WAITING_RE.test(scrubbed)) return true
   }
   return false
 }
