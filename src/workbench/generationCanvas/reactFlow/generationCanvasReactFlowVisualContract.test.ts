@@ -4,10 +4,14 @@ import { describe, expect, it } from 'vitest'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { GENERATION_NODE_KINDS, getGenerationNodeConnectionSides } from '../model/generationNodeKinds'
 import {
+  HANDLE_NEIGHBOR_EDGE_MARGIN,
+  HANDLE_RING_REST_OFFSET,
+  HANDLE_RING_VISUAL_RADIUS,
+  HANDLE_STRADDLE_HIT_WIDTH,
+  HOVER_HANDLE_HIT_WIDTH,
   MAGNETIC_HANDLE_MAX_HIT_WIDTH,
-  MAGNETIC_NEIGHBOR_DOT_RESERVE,
+  resolveConnectionHandleLayout,
   resolveGenerationFlowConnectionAffordance,
-  resolveMagneticHandleHitWidth,
   type MagneticHandleNodeRect,
 } from './generationCanvasReactFlowVisualContract'
 
@@ -23,16 +27,16 @@ function node(kind: GenerationCanvasNode['kind'], meta?: Record<string, unknown>
 }
 
 describe('React Flow canvas connection affordance contract', () => {
-  it('enlarges only centered connection icons and keeps them hidden while dragging', () => {
+  it('removes dot CSS completely, shares one + ring style across magnetic and hover, and hides handles during drag and pan', () => {
     const css = readFileSync(fileURLToPath(new URL('./generationCanvasReactFlow.css', import.meta.url)), 'utf8')
-    for (const [mode, scale] of [['dot', 1.25], ['magnetic', 1.12]] as const) {
-      const selector = `.generation-canvas-react-flow__handle--${mode} .generation-canvas-react-flow__handle-icon`
-      const rule = css.split(`${selector} {`)[1]?.split('}')[0]
-      expect(rule).toContain(`transform: translate(-50%, -50%) scale(${scale})`)
-    }
-    expect(css).toMatch(/__handle--dot\.connecting [^{]*__handle-icon\s*\{[^}]*scale\(1\.25\) scale\(1\.08\)/)
+    expect(css).not.toContain('__handle--dot')
+    expect(css).toMatch(/__handle--magnetic\s+\.generation-canvas-react-flow__handle-icon,\s*[\s\S]*?__handle--hover\s+\.generation-canvas-react-flow__handle-icon\s*\{[^}]*width:\s*29px;[^}]*height:\s*29px;[^}]*transform:\s*translate\(-50%, -50%\)\s*scale\(1\.12\)/)
+    expect(css).toMatch(/__handle--hover\s+\.generation-canvas-react-flow__handle-hit\s*\{[^}]*height:\s*44px/)
     expect(css).not.toMatch(/__handle(?:--[\w-]+|-hit)?(?:\[[^\]]+\]|[.:][\w-]+(?:\([^)]*\))?)*\s*\{[^}]*scale\(/)
-    expect(css).toMatch(/\[data-dragging='true'\] [^{]*__handle-icon\s*\{[^}]*visibility: hidden !important/)
+    expect(css).toMatch(/\[data-dragging='true'\] [^{]*__handle-icon[\s\S]*?\{[^}]*visibility: hidden !important/)
+    expect(css).toMatch(/\[data-panning\] [^{]*__handle-icon\s*\{[^}]*visibility: hidden !important/)
+    expect(css).toMatch(/\[data-dragging='true'\] [^{]*__handle-hit[\s\S]*?\{[^}]*pointer-events: none !important/)
+    expect(css).toMatch(/\[data-panning\] [^{]*__handle-hit\s*\{[^}]*pointer-events: none !important/)
   })
 
   // 遍历全部种类，按 connects 验证可用侧，覆盖新增种类。
@@ -43,10 +47,9 @@ describe('React Flow canvas connection affordance contract', () => {
     }
   })
 
-  it.each(GENERATION_NODE_KINDS)('keeps an unselected (or multi-selected) %s card on the compact dot, only on a usable side', (kind) => {
-    // primarySelection=false 同时覆盖未选中和多选时的成员卡。
+  it.each(GENERATION_NODE_KINDS)('gives an unselected or multi-selected %s card hover affordance only on a usable side', (kind) => {
     for (const side of SIDES) {
-      expect(resolveGenerationFlowConnectionAffordance(node(kind), side, false, '')).toBe(getGenerationNodeConnectionSides(kind)[side] ? 'dot' : 'hidden')
+      expect(resolveGenerationFlowConnectionAffordance(node(kind), side, false, '')).toBe(getGenerationNodeConnectionSides(kind)[side] ? 'hover' : 'hidden')
     }
   })
 
@@ -59,6 +62,13 @@ describe('React Flow canvas connection affordance contract', () => {
     expect(SIDES.filter((side) => resolveGenerationFlowConnectionAffordance(member, side, true, '') === 'magnetic')).toEqual(sides)
   })
 
+  it('hides handles on members owned by a selected expanded group port', () => {
+    const member = { ...node('image'), groupId: 'g' }
+    for (const side of SIDES) {
+      expect(resolveGenerationFlowConnectionAffordance(member, side, false, '', true)).toBe('hidden')
+    }
+  })
+
   it('an uploaded asset has only the right ring; a clip only the left; a text card both', () => {
     expect(resolveGenerationFlowConnectionAffordance(node('asset'), 'left', true, '')).toBe('hidden')
     expect(resolveGenerationFlowConnectionAffordance(node('asset'), 'right', true, '')).toBe('magnetic')
@@ -68,82 +78,129 @@ describe('React Flow canvas connection affordance contract', () => {
     expect(resolveGenerationFlowConnectionAffordance(node('text'), 'right', true, '')).toBe('magnetic')
   })
 
-  it('keeps the source card on the compact dot while its own connection is in progress', () => {
+  it('hides all source handles while any connection is in progress (line still anchored on mounted Handle)', () => {
     const image = node('image')
-    expect(resolveGenerationFlowConnectionAffordance(image, 'right', true, image.id)).toBe('dot')
-    expect(resolveGenerationFlowConnectionAffordance(image, 'right', true, 'another-node')).toBe('magnetic')
+    expect(resolveGenerationFlowConnectionAffordance(image, 'right', true, image.id)).toBe('hidden')
+    expect(resolveGenerationFlowConnectionAffordance(image, 'right', true, 'another-node')).toBe('hidden')
+    expect(resolveGenerationFlowConnectionAffordance(image, 'right', false, 'another-node')).toBe('hidden')
   })
 
-  it('shows the + ring on a group port only while that group is selected (2026-09-24)', () => {
+  it('shows the + ring on a group port only while that group is selected and no connection is in progress', () => {
     const selected = node('image', { groupPort: { groupId: 'g', selected: true } })
     const unselected = node('image', { groupPort: { groupId: 'g', selected: false } })
     // 端口自己的选中态说了算，与卡片的 primarySelection 无关（编组的选区是它的成员 / 框本身）。
     for (const side of SIDES) {
       expect(resolveGenerationFlowConnectionAffordance(selected, side, false, '')).toBe('magnetic')
       expect(resolveGenerationFlowConnectionAffordance(unselected, side, true, '')).toBe('hidden')
-      expect(resolveGenerationFlowConnectionAffordance(selected, side, false, selected.id)).toBe('dot')
+      expect(resolveGenerationFlowConnectionAffordance(selected, side, false, selected.id)).toBe('hidden')
+      expect(resolveGenerationFlowConnectionAffordance(selected, side, false, 'other-node')).toBe('hidden')
     }
   })
 })
 
-describe('resolveMagneticHandleHitWidth · 磁吸命中带不跨卡抢邻卡悬停', () => {
+describe('resolveConnectionHandleLayout · 磁吸与悬停把手命中带与紧邻骑边几何', () => {
   const rect = (id: string, x: number, y: number, width = 240, height = 135): MagneticHandleNodeRect => ({ id, x, y, width, height })
 
-  it('开阔空白或邻卡距离 ≥ 126px 时保留 112px 全宽带子（兼容既有磁吸走查）', () => {
+  it('开阔空白处：磁吸态 112px、悬停态 48px，两者「+」圈静止位置同为距卡边 28px', () => {
     const self = rect('main', 420, 120)
-    expect(resolveMagneticHandleHitWidth(self, 'left', [])).toBe(MAGNETIC_HANDLE_MAX_HIT_WIDTH)
-    expect(resolveMagneticHandleHitWidth(self, 'right', [rect('far', 420 + 240 + 150, 120)])).toBe(MAGNETIC_HANDLE_MAX_HIT_WIDTH)
+    const far = rect('far', 420 + 240 + 150, 120)
+    expect(resolveConnectionHandleLayout(self, 'left', [], 'magnetic')).toEqual({
+      placement: 'outside',
+      hitWidth: MAGNETIC_HANDLE_MAX_HIT_WIDTH,
+      hitInset: 0,
+      ringOffset: HANDLE_RING_REST_OFFSET,
+    })
+    expect(resolveConnectionHandleLayout(self, 'right', [far], 'hover')).toEqual({
+      placement: 'outside',
+      hitWidth: HOVER_HANDLE_HIT_WIDTH,
+      hitInset: 0,
+      ringOffset: HANDLE_RING_REST_OFFSET,
+    })
   })
 
-  it('邻卡位于 80px（参考图）或 64px（派生卡）标准间距时自动收窄至净间距 - 14px，绝不侵入邻卡及其圆点', () => {
+  it('邻卡位于 80px 或 64px 标准间距时不再扣旧的 14px 圆点留白，只留 2px 边线净空且仍完全在卡外', () => {
     const self = rect('main', 420, 120)
     const refLeft = rect('ref-left', 100, 120) // right = 340, gap = 80
     const derivedRight = rect('derived-right', 724, 120) // left = 724, selfRight = 660, gap = 64
 
-    const leftWidth = resolveMagneticHandleHitWidth(self, 'left', [self, refLeft, derivedRight])
-    const rightWidth = resolveMagneticHandleHitWidth(self, 'right', [self, refLeft, derivedRight])
+    const leftLayout = resolveConnectionHandleLayout(self, 'left', [self, refLeft, derivedRight], 'magnetic')
+    const rightLayout = resolveConnectionHandleLayout(self, 'right', [self, refLeft, derivedRight], 'magnetic')
+    const hoverRight = resolveConnectionHandleLayout(self, 'right', [self, refLeft, derivedRight], 'hover')
 
-    expect(leftWidth).toBe(80 - MAGNETIC_NEIGHBOR_DOT_RESERVE)
-    expect(rightWidth).toBe(64 - MAGNETIC_NEIGHBOR_DOT_RESERVE)
-    // 静止 + 圈中心离边 28px、外缘 42.5px，两者都完全落在带内，且留足 14px 给邻卡小圆点
-    expect(leftWidth).toBeGreaterThanOrEqual(43)
-    expect(rightWidth).toBeGreaterThanOrEqual(43)
+    expect(leftLayout).toEqual({ placement: 'outside', hitWidth: 80 - HANDLE_NEIGHBOR_EDGE_MARGIN, hitInset: 0, ringOffset: HANDLE_RING_REST_OFFSET })
+    expect(rightLayout).toEqual({ placement: 'outside', hitWidth: 64 - HANDLE_NEIGHBOR_EDGE_MARGIN, hitInset: 0, ringOffset: HANDLE_RING_REST_OFFSET })
+    expect(hoverRight).toEqual({ placement: 'outside', hitWidth: HOVER_HANDLE_HIT_WIDTH, hitInset: 0, ringOffset: HANDLE_RING_REST_OFFSET })
   })
 
-  it('紧贴或重叠邻卡时收窄至不越界（间距 ≤ 14px 直接退为 0）', () => {
+  it('两卡只隔 20px 时（净距放不下卡外圈）：磁吸与悬停均切到骑边 straddle，圈骑在卡边正中、不盖邻卡、宽 36px 永不归零', () => {
     const self = rect('main', 420, 120)
-    expect(resolveMagneticHandleHitWidth(self, 'left', [rect('tight', 148, 120)])).toBe(32 - MAGNETIC_NEIGHBOR_DOT_RESERVE)
-    expect(resolveMagneticHandleHitWidth(self, 'left', [rect('touching', 170, 120)])).toBe(0)
-    expect(resolveMagneticHandleHitWidth(self, 'left', [rect('overlap', 220, 120)])).toBe(0)
+    const closeRight = rect('close-right', 420 + 240 + 20, 120) // gap = 20
+    for (const mode of ['magnetic', 'hover'] as const) {
+      const layout = resolveConnectionHandleLayout(self, 'right', [closeRight], mode)
+      expect(layout.placement).toBe('straddle')
+      expect(layout.hitWidth).toBe(HANDLE_STRADDLE_HIT_WIDTH)
+      expect(layout.ringOffset).toBe(0)
+      // 命中区与圈外缘均不得盖到 20px 外的邻卡
+      const hitOutwardEdge = layout.hitWidth - layout.hitInset
+      expect(hitOutwardEdge).toBeLessThanOrEqual(20 - HANDLE_NEIGHBOR_EDGE_MARGIN)
+      expect(layout.ringOffset + HANDLE_RING_VISUAL_RADIUS).toBeLessThan(20)
+    }
   })
 
-  it('纵向不重叠的上下排卡片不误缩带子；但邻卡顶部悬停钮（上探 36px）落入带高时仍会避让', () => {
-    const self = rect('main', 420, 120, 240, 135) // bandTop = 106, bandBottom = 269
-    expect(resolveMagneticHandleHitWidth(self, 'left', [rect('far-below', 100, 320)])).toBe(MAGNETIC_HANDLE_MAX_HIT_WIDTH)
-    // otherTop = 290 - 36 = 254 < 269 → 顶部悬停钮落入磁吸带纵向范围，必须避让
-    expect(resolveMagneticHandleHitWidth(self, 'left', [rect('chrome-overlap', 100, 290)])).toBe(80 - MAGNETIC_NEIGHBOR_DOT_RESERVE)
+  it('邻卡 10px、紧贴（0px）或重叠时：圈继续向本卡内侧避让，绝不越界到邻卡且仍保持 36px 可拖', () => {
+    const self = rect('main', 420, 120)
+    for (const [label, otherX, gap] of [
+      ['10px', 170, 10], // 170 + 240 = 410 → gap = 10
+      ['touching', 180, 0], // 180 + 240 = 420 → gap = 0
+      ['overlap', 220, -40],
+    ] as const) {
+      const layout = resolveConnectionHandleLayout(self, 'left', [rect(label, otherX, 120)], 'magnetic')
+      expect(layout.placement, label).toBe('straddle')
+      expect(layout.hitWidth, label).toBe(HANDLE_STRADDLE_HIT_WIDTH)
+      const hitOutwardEdge = layout.hitWidth - layout.hitInset
+      const maxAllowedOutward = Math.max(0, gap - HANDLE_NEIGHBOR_EDGE_MARGIN)
+      expect(hitOutwardEdge, label).toBeLessThanOrEqual(maxAllowedOutward)
+      expect(layout.ringOffset + HANDLE_RING_VISUAL_RADIUS, label).toBeLessThanOrEqual(maxAllowedOutward)
+    }
+  })
+
+  it('纵向判邻：悬停态只看 44px 紧凑带高，磁吸态按完整带高并计入邻卡 36px 顶部 chrome', () => {
+    const self = rect('main', 420, 120, 240, 135) // centerY = 187.5; magnetic band [106, 269]; hover band [165.5, 209.5]
+    expect(resolveConnectionHandleLayout(self, 'left', [rect('far-below', 100, 320)], 'magnetic').hitWidth).toBe(MAGNETIC_HANDLE_MAX_HIT_WIDTH)
+    // otherTop = 290 - 36 = 254：落入磁吸带（< 269），但不在悬停 44px 紧凑带（> 209.5）内
+    const chromeOverlap = rect('chrome-overlap', 100, 290) // gap = 80
+    expect(resolveConnectionHandleLayout(self, 'left', [chromeOverlap], 'magnetic').hitWidth).toBe(80 - HANDLE_NEIGHBOR_EDGE_MARGIN)
+    expect(resolveConnectionHandleLayout(self, 'left', [chromeOverlap], 'hover')).toEqual({
+      placement: 'outside',
+      hitWidth: HOVER_HANDLE_HIT_WIDTH,
+      hitInset: 0,
+      ringOffset: HANDLE_RING_REST_OFFSET,
+    })
   })
 
   it('编组端口外框包含组内成员卡时不被自己内部成员误缩', () => {
     const groupBox = rect('group-port', 100, 100, 600, 300)
     const memberA = rect('m1', 120, 140, 200, 135)
     const memberB = rect('m2', 420, 140, 200, 135)
-    expect(resolveMagneticHandleHitWidth(groupBox, 'left', [memberA, memberB])).toBe(MAGNETIC_HANDLE_MAX_HIT_WIDTH)
-    expect(resolveMagneticHandleHitWidth(groupBox, 'right', [memberA, memberB])).toBe(MAGNETIC_HANDLE_MAX_HIT_WIDTH)
+    expect(resolveConnectionHandleLayout(groupBox, 'left', [memberA, memberB], 'magnetic').hitWidth).toBe(MAGNETIC_HANDLE_MAX_HIT_WIDTH)
+    expect(resolveConnectionHandleLayout(groupBox, 'right', [memberA, memberB], 'magnetic').hitWidth).toBe(MAGNETIC_HANDLE_MAX_HIT_WIDTH)
   })
 })
 
-describe('resize handle stays above primary-selected card face without swallowing inner corner badges', () => {
-  it('keeps .react-flow__resize-control.handle above magnetic .generation-canvas-v2-node while .line stays below', () => {
+describe('resize handle and straddle handle z-index layering above primary-selected card face', () => {
+  it('orders z-index as resize line < magnetic handle < magnetic card face < straddle handle < resize corner handle', () => {
     const css = readFileSync(fileURLToPath(new URL('./generationCanvasReactFlow.css', import.meta.url)), 'utf8')
     const baseMatch = /\.react-flow__resize-control\s*\{[^}]*z-index:\s*(\d+)/.exec(css)
     const handleMatch = /\.react-flow__resize-control\.handle\s*\{[^}]*z-index:\s*(\d+)/.exec(css)
     const magneticMatch = /\[data-connection-affordance='magnetic'\]\s+\.generation-canvas-v2-node\s*\{[^}]*z-index:\s*(\d+)/.exec(css)
+    const straddleMatch = /:has\(>\s*\.generation-canvas-react-flow__handle-hit\[data-placement='straddle'\]\)\s*\{[^}]*z-index:\s*(\d+)/.exec(css)
     expect(baseMatch, 'resize-control base/line z-index exists').not.toBeNull()
     expect(handleMatch, 'resize-control.handle z-index exists').not.toBeNull()
     expect(magneticMatch, 'magnetic card face z-index exists').not.toBeNull()
+    expect(straddleMatch, 'straddle handle z-index exists').not.toBeNull()
     expect(Number(baseMatch![1])).toBeLessThan(Number(magneticMatch![1]))
-    expect(Number(handleMatch![1])).toBeGreaterThan(Number(magneticMatch![1]))
+    expect(Number(straddleMatch![1])).toBeGreaterThan(Number(magneticMatch![1]))
+    expect(Number(handleMatch![1])).toBeGreaterThan(Number(straddleMatch![1]))
     expect(css).toMatch(/\.react-flow__resize-control\.handle\.top\.right\s*\{[^}]*translate:\s*-6%\s+-94%[^}]*transform-origin:\s*6%\s+94%/)
     expect(css).toMatch(/\.react-flow__resize-control\.handle\.bottom\.right\s*\{[^}]*translate:\s*-6%\s+-6%[^}]*transform-origin:\s*6%\s+6%/)
   })

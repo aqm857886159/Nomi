@@ -51,9 +51,13 @@ import { useCanvasPickNodeState } from '../store/canvasPickMode'
 import { readGroupPort } from '../model/groupPort'
 import { sameGenerationFlowEdgeRender, sameGenerationFlowNodeRender } from '../nodes/flowNodeRenderGate'
 import {
+  HANDLE_RING_REST_OFFSET,
+  HOVER_HANDLE_HIT_WIDTH,
   MAGNETIC_HANDLE_MAX_HIT_WIDTH,
+  resolveConnectionHandleLayout,
   resolveGenerationFlowConnectionAffordance,
-  resolveMagneticHandleHitWidth,
+  type ConnectionHandleLayout,
+  type ConnectionHandlePlacement,
   type GenerationFlowConnectionAffordance,
   type MagneticHandleNodeRect,
 } from './generationCanvasReactFlowVisualContract'
@@ -90,6 +94,62 @@ function resetMagneticHandlePosition(event: React.PointerEvent<HTMLSpanElement>)
   hitArea.removeAttribute('data-following')
 }
 
+const HOVER_HANDLE_LEAVE_GRACE_MS = 160
+
+type NodeHoverChannel = {
+  subscribe: (listener: () => void) => () => void
+  getSnapshot: () => boolean
+  enter: () => void
+  leave: () => void
+  dispose: () => void
+}
+
+/**
+ * 局部悬停通道（每张卡一份，不进 React state）：
+ * 指针进出卡面只通知本卡处于 `hover` 档的把手组件重画，整张卡壳与节点内容零重渲染；
+ * 离开后留 160ms 缓冲（同边中点「×」），从卡角斜移到「+」圈中间不断。
+ */
+function createNodeHoverChannel(): NodeHoverChannel {
+  let hovered = false
+  let leaveTimer: ReturnType<typeof setTimeout> | null = null
+  const listeners = new Set<() => void>()
+  const emit = () => {
+    for (const listener of listeners) listener()
+  }
+  return {
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    getSnapshot: () => hovered,
+    enter: () => {
+      if (leaveTimer) {
+        clearTimeout(leaveTimer)
+        leaveTimer = null
+      }
+      if (hovered) return
+      hovered = true
+      emit()
+    },
+    leave: () => {
+      if (leaveTimer) clearTimeout(leaveTimer)
+      leaveTimer = setTimeout(() => {
+        leaveTimer = null
+        if (!hovered) return
+        hovered = false
+        emit()
+      }, HOVER_HANDLE_LEAVE_GRACE_MS)
+    },
+    dispose: () => {
+      if (leaveTimer) {
+        clearTimeout(leaveTimer)
+        leaveTimer = null
+      }
+      hovered = false
+    },
+  }
+}
+
 type GenerationFlowConnectionHandleProps = {
   nodeId: string
   side: 'left' | 'right'
@@ -99,6 +159,7 @@ type GenerationFlowConnectionHandleProps = {
   /** `null` = 没有连线在进行；`''` = 有连线但端点不在这张卡上；否则是这张卡上被吸住的把手 id。 */
   activeHandleId: string | null
   label: string
+  hoverChannel?: NodeHoverChannel
 }
 
 function rectFromFlowInternalNode(internalNode: InternalNode<GenerationFlowNode> | undefined): MagneticHandleNodeRect | null {
@@ -114,14 +175,36 @@ function rectFromFlowInternalNode(internalNode: InternalNode<GenerationFlowNode>
   return { id: internalNode.id, x, y, width, height }
 }
 
-function resolveMagneticHandleHitWidthFromLookup(
+function encodeHandleLayout(layout: ConnectionHandleLayout): string {
+  return `${layout.placement}:${layout.hitWidth}:${layout.hitInset}:${layout.ringOffset}`
+}
+
+function decodeHandleLayout(encoded: string): ConnectionHandleLayout {
+  const [placement, hitWidth, hitInset, ringOffset] = encoded.split(':')
+  return {
+    placement: placement as ConnectionHandlePlacement,
+    hitWidth: Number(hitWidth),
+    hitInset: Number(hitInset),
+    ringOffset: Number(ringOffset),
+  }
+}
+
+function resolveConnectionHandleLayoutKeyFromLookup(
   nodeLookup: Map<string, InternalNode>,
   nodeId: string,
   side: 'left' | 'right',
-): number {
+  mode: 'magnetic' | 'hover',
+): string {
   const selfNode = nodeLookup.get(nodeId) as InternalNode<GenerationFlowNode> | undefined
   const selfRect = rectFromFlowInternalNode(selfNode)
-  if (!selfRect) return MAGNETIC_HANDLE_MAX_HIT_WIDTH
+  if (!selfRect) {
+    return encodeHandleLayout({
+      placement: 'outside',
+      hitWidth: mode === 'magnetic' ? MAGNETIC_HANDLE_MAX_HIT_WIDTH : HOVER_HANDLE_HIT_WIDTH,
+      hitInset: 0,
+      ringOffset: HANDLE_RING_REST_OFFSET,
+    })
+  }
   const others: MagneticHandleNodeRect[] = []
   for (const candidate of nodeLookup.values()) {
     if (candidate.id === nodeId || candidate.hidden) continue
@@ -131,41 +214,86 @@ function resolveMagneticHandleHitWidthFromLookup(
     const rect = rectFromFlowInternalNode(flowNode)
     if (rect) others.push(rect)
   }
-  return resolveMagneticHandleHitWidth(selfRect, side, others)
+  return encodeHandleLayout(resolveConnectionHandleLayout(selfRect, side, others, mode))
 }
 
-function MagneticHandleHitArea({
+/**
+ * 唯一的「+」圈命中带组件：唯一选中（`magnetic`）与悬停（`hover`）共用同一个组件、同尺寸、同位置。
+ * 邻卡净距的 `useNodesStore` 订阅只挂在这里，未悬停且未选中的卡不挂载此组件，500 张卡零多余订阅。
+ */
+function ConnectionHandleHitArea({
   nodeId,
   side,
-  homeX,
+  mode,
   onClick,
+  onPointerEnter,
+  onPointerLeave,
 }: {
   nodeId: string
   side: 'left' | 'right'
-  homeX: string
-  onClick?: (event: React.MouseEvent<HTMLSpanElement>) => void
+  mode: 'magnetic' | 'hover'
+  onClick: (event: React.MouseEvent<HTMLSpanElement>) => void
+  onPointerEnter?: () => void
+  onPointerLeave?: () => void
 }): JSX.Element {
-  const magneticHitWidth = useNodesStore((state) => resolveMagneticHandleHitWidthFromLookup(state.nodeLookup, nodeId, side))
+  const layoutKey = useNodesStore((state) => resolveConnectionHandleLayoutKeyFromLookup(state.nodeLookup, nodeId, side, mode))
+  const layout = React.useMemo(() => decodeHandleLayout(layoutKey), [layoutKey])
+  const homeX = side === 'left'
+    ? `${layout.hitWidth - layout.hitInset - layout.ringOffset}px`
+    : `${layout.hitInset + layout.ringOffset}px`
+  const followPointer = mode === 'magnetic' && layout.placement === 'outside'
+  const edgeStyle = side === 'left' ? { right: `${-layout.hitInset}px` } : { left: `${-layout.hitInset}px` }
+
   return (
     <span
       className="generation-canvas-react-flow__handle-hit"
       data-home-x={homeX}
       data-side={side}
+      data-placement={layout.placement}
       style={{
-        width: `${magneticHitWidth}px`,
-        ...(magneticHitWidth === 0 ? { pointerEvents: 'none' } : {}),
+        ...edgeStyle,
+        width: `${layout.hitWidth}px`,
         '--connection-handle-x': homeX,
         '--connection-handle-y': '50%',
-      } as React.CSSProperties}
-      onPointerMove={updateMagneticHandlePosition}
-      onPointerLeave={resetMagneticHandlePosition}
-      onPointerCancel={resetMagneticHandlePosition}
+      } as React.CSSProperties & Record<'--connection-handle-x' | '--connection-handle-y', string>}
+      onPointerEnter={onPointerEnter}
+      onPointerMove={followPointer ? updateMagneticHandlePosition : undefined}
+      onPointerLeave={(event) => {
+        if (followPointer) resetMagneticHandlePosition(event)
+        onPointerLeave?.()
+      }}
+      onPointerCancel={followPointer ? resetMagneticHandlePosition : undefined}
       onClick={onClick}
     >
       <span className="generation-canvas-react-flow__handle-icon" aria-hidden="true">
         <IconPlus size={18} stroke={1.8} />
       </span>
     </span>
+  )
+}
+
+function HoverConnectionHandleHitArea({
+  nodeId,
+  side,
+  hoverChannel,
+  onClick,
+}: {
+  nodeId: string
+  side: 'left' | 'right'
+  hoverChannel: NodeHoverChannel
+  onClick: (event: React.MouseEvent<HTMLSpanElement>) => void
+}): JSX.Element | null {
+  const hovered = React.useSyncExternalStore(hoverChannel.subscribe, hoverChannel.getSnapshot, hoverChannel.getSnapshot)
+  if (!hovered) return null
+  return (
+    <ConnectionHandleHitArea
+      nodeId={nodeId}
+      side={side}
+      mode="hover"
+      onClick={onClick}
+      onPointerEnter={hoverChannel.enter}
+      onPointerLeave={hoverChannel.leave}
+    />
   )
 }
 
@@ -177,6 +305,7 @@ function GenerationFlowConnectionHandle({
   active,
   activeHandleId,
   label,
+  hoverChannel,
 }: GenerationFlowConnectionHandleProps): JSX.Element {
   const position = side === 'left' ? Position.Left : Position.Right
   const id = `${type}-${side}`
@@ -185,18 +314,18 @@ function GenerationFlowConnectionHandle({
   // 每个候选都为真；`data-snapped` =「端点此刻就吸在我身上」——同一时刻只属于一个把手。
   // 它们曾共用 `data-active`，于是吸附不可观测：正向断言对任意候选都过（假绿），反向永远清不掉（真红）。
   const snapped = activeHandleId === id
-  const homeX = side === 'left' ? 'calc(100% - 28px)' : '28px'
   const openHandleMenu = useGenerationFlowHandleMenu()
-  // 点一下「+」（不拖）= 出这一侧的菜单，锚在圈下（bug ①：以前把手没有点击，xyflow 要移动 >1px 才起线，纯点击什么都不发生）。
-  // 拖线照旧归 xyflow：移动过阈值才会起线，此时不会再有 click。
-  const handleRingClick = type === 'source' && affordance === 'magnetic' && openHandleMenu
-    ? (event: React.MouseEvent<HTMLSpanElement>) => {
-        event.stopPropagation()
-        const ring = event.currentTarget.querySelector('.generation-canvas-react-flow__handle-icon')?.getBoundingClientRect()
-        const anchor = ring ? handleMenuAnchor(ring) : { x: event.clientX, y: event.clientY }
-        openHandleMenu({ nodeId, side, clientX: anchor.x, clientY: anchor.y })
-      }
-    : undefined
+  // 点一下「+」（不拖）：单选 / 未选中时出这一侧的菜单，锚在圈下；多选两张以上时不出菜单，也不把多选点回单选。
+  // 拖线照旧归 xyflow：移动过阈值起线后会把 affordance 切到 hidden 卸掉命中带，松手不会误触发 click。
+  const handleRingClick = React.useCallback((event: React.MouseEvent<HTMLSpanElement>) => {
+    event.stopPropagation()
+    if (!openHandleMenu) return
+    if (useGenerationCanvasStore.getState().selectedNodeIds.length > 1) return
+    const ring = event.currentTarget.querySelector('.generation-canvas-react-flow__handle-icon')?.getBoundingClientRect()
+    const anchor = ring ? handleMenuAnchor(ring) : { x: event.clientX, y: event.clientY }
+    openHandleMenu({ nodeId, side, clientX: anchor.x, clientY: anchor.y })
+  }, [nodeId, openHandleMenu, side])
+
   return (
     <Handle
       id={id}
@@ -212,7 +341,7 @@ function GenerationFlowConnectionHandle({
       data-active={active ? 'true' : undefined}
       data-snapped={snapped ? 'true' : undefined}
       // 拖拽中源把手让开：它和目标热区叠在同一条卡片边上，不让它抢走落点。
-      // `hidden` 档（没选中的编组端口）同样不接指针：把手在，只为让挂在它上面的边画得出来。
+      // `hidden` 档（用不上的一侧、未选中编组端口、已选中展开编组成员或起线进行中）同样不接指针，只保留旧边锚点。
       style={type === 'source' && (connecting || affordance === 'hidden') ? { pointerEvents: 'none' } : undefined}
       className={cn(
         'generation-canvas-react-flow__handle',
@@ -227,15 +356,9 @@ function GenerationFlowConnectionHandle({
       )}
     >
       {type === 'source' && affordance === 'magnetic' ? (
-        <MagneticHandleHitArea nodeId={nodeId} side={side} homeX={homeX} onClick={handleRingClick} />
-      ) : type === 'source' && affordance === 'dot' ? (
-        <span
-          className="generation-canvas-react-flow__handle-hit"
-          data-home-x={homeX}
-          data-side={side}
-        >
-          <span className="generation-canvas-react-flow__handle-icon" aria-hidden="true" />
-        </span>
+        <ConnectionHandleHitArea nodeId={nodeId} side={side} mode="magnetic" onClick={handleRingClick} />
+      ) : type === 'source' && affordance === 'hover' && hoverChannel ? (
+        <HoverConnectionHandleHitArea nodeId={nodeId} side={side} hoverChannel={hoverChannel} onClick={handleRingClick} />
       ) : null}
     </Handle>
   )
@@ -295,10 +418,15 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
     primarySelection: singleSelected,
     focusFlash: data.externalHighlight === 'flash',
   })
-  const leftAffordance = resolveGenerationFlowConnectionAffordance(node, 'left', primarySelection, pendingConnectionSourceId)
-  const rightAffordance = resolveGenerationFlowConnectionAffordance(node, 'right', primarySelection, pendingConnectionSourceId)
+  const hoverChannelRef = React.useRef<NodeHoverChannel | null>(null)
+  hoverChannelRef.current ??= createNodeHoverChannel()
+  const hoverChannel = hoverChannelRef.current
+  React.useEffect(() => () => hoverChannel.dispose(), [hoverChannel])
+  const ownedByGroupPort = Boolean(data.ownedByGroupPort)
+  const leftAffordance = resolveGenerationFlowConnectionAffordance(node, 'left', primarySelection, pendingConnectionSourceId, ownedByGroupPort)
+  const rightAffordance = resolveGenerationFlowConnectionAffordance(node, 'right', primarySelection, pendingConnectionSourceId, ownedByGroupPort)
   // 卡面压不压自己的把手看「有没有一侧是磁吸」（见 CSS 同名选择器）。
-  const connectionAffordance = leftAffordance === 'magnetic' || rightAffordance === 'magnetic' ? 'magnetic' : leftAffordance === 'dot' || rightAffordance === 'dot' ? 'dot' : 'hidden'
+  const connectionAffordance = leftAffordance === 'magnetic' || rightAffordance === 'magnetic' ? 'magnetic' : leftAffordance === 'hover' || rightAffordance === 'hover' ? 'hover' : 'hidden'
   // 「在画布上点选」进行中：可点的卡描边（悬停加粗）、其余变灰（含正在编辑的那张）——store/canvasPickMode。
   const pickable = useCanvasPickNodeState(node.id) // true 可点 / false 不可点 / null 不在点选里
   const isPendingConnectionSource = pendingConnectionSourceId === node.id
@@ -331,8 +459,10 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
       data-pick={pickable === null ? undefined : pickable ? 'eligible' : 'ineligible'}
       data-external-highlight={data.externalHighlight ?? undefined}
       onDragStart={blockImplicitNativeDrag}
+      onPointerEnter={!data.readOnly && !groupPort ? hoverChannel.enter : undefined}
+      onPointerLeave={!data.readOnly && !groupPort ? hoverChannel.leave : undefined}
       // 卡面与自己把手的上下层由把手档位派生（见 generationCanvasReactFlow.css 的同名选择器）：
-      // 只有磁吸档才把卡面抬到带子之上，小圆点档的把手必须压在卡面上。
+      // 磁吸档开阔处卡面抬到带子之上，紧邻骑边（data-placement="straddle"）与悬停档把手压在卡面上。
       data-connection-affordance={connectionAffordance}
       style={{
         width: size.width,
@@ -444,8 +574,8 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
       ) : null}
       {!data.readOnly ? (
         <>
-          <GenerationFlowConnectionHandle nodeId={node.id} activeHandleId={activeHandleId} side="left" type="source" affordance={leftAffordance} active={isPendingConnectionSource} label={startConnectionLabel} />
-          <GenerationFlowConnectionHandle nodeId={node.id} activeHandleId={activeHandleId} side="right" type="source" affordance={rightAffordance} active={isPendingConnectionSource} label={startConnectionLabel} />
+          <GenerationFlowConnectionHandle nodeId={node.id} activeHandleId={activeHandleId} side="left" type="source" affordance={leftAffordance} active={isPendingConnectionSource} label={startConnectionLabel} hoverChannel={hoverChannel} />
+          <GenerationFlowConnectionHandle nodeId={node.id} activeHandleId={activeHandleId} side="right" type="source" affordance={rightAffordance} active={isPendingConnectionSource} label={startConnectionLabel} hoverChannel={hoverChannel} />
         </>
       ) : (
         <>

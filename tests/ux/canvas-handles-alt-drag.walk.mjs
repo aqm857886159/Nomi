@@ -2,8 +2,9 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 走查：连线「+」拉环 + Alt/⌥ 拖动复制 + 粘贴到鼠标处（2026-09-21）。
 //
 // 用户拍板（两条）：
-//   A. 「+」拉环：所有能连线的卡同一种拉环；**唯一选中即常驻可见**（不再要求鼠标悬停在卡上），跟手保留；
-//      多选退化为小圆点；未选中卡旁的连线照旧点得到（#656 常驻带子吞连线那版不许回来）。
+//   A. 「+」拉环：全画布只留「+」圈一种把手（2026-12-29 删掉灰圆点）；唯一选中常驻可见、跟手保留；
+//      未选中与多选平时卡边干净不常驻，悬停才在可用侧浮现同一个「+」圈（紧凑 48×44px 热区）；
+//      未选中卡旁的连线照旧点得到（#656 常驻带子吞连线那版不许回来）。
 //   B. 「Alt 是万能的」：Alt/⌥ 拖节点 / 拖框 / 拖结果堆叠里的单个版本 → 副本落在松手处、原件不动、⌘Z 一次撤掉；
 //      ⌘C 后把鼠标移到哪、⌘V 就粘在哪（鼠标不在画布上才回到画布中央）。
 //
@@ -346,19 +347,37 @@ try {
   }
   results.kinds = kindRows
 
-  // ═══ A2 未选中卡 = 小圆点，几何对照旧设计（28px 命中 + 14px 圆点，× 当前缩放） ═══
+  // ═══ A2 未选中卡：平时边沿干净（hover 档、0 圈）；移上卡面 → 同一颗「+」圈浮现；移到圈上不消失 ═══
   await bringIntoView('kind-text')
   await clickBlank()
-  const vpDots = await readViewport()
-  const dotState = await handleState('kind-text')
-  results.dotGeometry = { zoom: vpDots.zoom, state: dotState }
-  // 文本卡只有右环（拍板 ①：文本不收输入）：右侧是小圆点、左侧没有圆点（旧断言「两侧都是小圆点」作废）。
-  const textDots = usableSides('text', dotState)
-  check(textDots.length === 1 && textDots.every((s) => s.affordance === 'dot') && unusableSides('text', dotState).every((s) => s.affordance === 'hidden'), 'A2·未选中卡在用得上的一侧是小圆点，另一侧不画', dotState.map((s) => s.affordance))
-  check(textDots.every((s) => s.hit && Math.abs(s.hit.w / vpDots.zoom - 28) <= 1 && Math.abs(s.icon.w / vpDots.zoom - 14) <= 1),
-    'A2·圆点几何：命中 28px、可见点 14px（画布坐标，逐字同迁移前 w-7 按钮 + 14px 点）', textDots.map((s) => ({ hit: s.hit.w / vpDots.zoom, icon: s.icon.w / vpDots.zoom })))
+  await win.mouse.move(4, 4)
+  await waitForVisualQuiescence(win)
+  const vpIdle = await readViewport()
+  const idleState = await handleState('kind-text')
+  results.hoverGeometry = { zoom: vpIdle.zoom, idleState }
+  const textUsable = usableSides('text', idleState)
+  check(textUsable.length >= 1 && textUsable.every((s) => s.affordance === 'hover' && !s.iconVisible) && unusableSides('text', idleState).every((s) => s.affordance === 'hidden'), 'A2·未选中卡平时在可用侧为 hover 档且不显示任何圈/点，用不上的一侧 hidden', idleState.map((s) => ({ side: s.side, affordance: s.affordance, visible: s.iconVisible })))
+  const textHit = await findNodeHitPoint(win, { nodeSelector: sel('kind-text') })
+  expect(textHit, 'kind-text 卡面可悬停').not.toBeNull()
+  await win.mouse.move(textHit.x, textHit.y)
+  await waitForVisualQuiescence(win)
+  const hoveredState = await handleState('kind-text')
+  const hoveredUsable = usableSides('text', hoveredState)
+  check(hoveredUsable.every((s) => s.affordance === 'hover' && s.iconVisible && s.plus && s.onTop && s.hit && Math.abs(s.hit.h / vpIdle.zoom - 44) <= 2),
+    'A2·悬停未选中卡：可用侧浮现同一颗「+」圈，紧凑热区约 44px 高', hoveredUsable.map((s) => ({ side: s.side, hit: s.hit, icon: s.icon, plus: s.plus, onTop: s.onTop })))
+  // 从卡面移到右侧「+」圈上，圈不能消失
+  const rightRingCenter = await win.evaluate(() => {
+    const icon = document.querySelector('.react-flow__node[data-id="kind-text"] .react-flow__handle[data-handleid="source-right"] .generation-canvas-react-flow__handle-icon')
+    const r = icon?.getBoundingClientRect()
+    return r && r.width > 0 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null
+  })
+  expect(rightRingCenter, '未选中卡右侧悬停「+」圈有坐标').not.toBeNull()
+  await win.mouse.move(rightRingCenter.x, rightRingCenter.y, { steps: 10 })
+  await waitForVisualQuiescence(win)
+  const onRingState = await handleState('kind-text')
+  check(onRingState.some((s) => s.side === 'right' && s.iconVisible && s.plus && s.onTop), 'A2·从卡面移到「+」圈上，圈持续在位不闪断', onRingState)
 
-  // ═══ A3 多选 → 全体退回小圆点 ═══
+  // ═══ A3 多选 → 不常驻「+」圈（退回 hover 档），移开鼠标后 0 圈可见；悬停后点一下圈不出菜单也不退回单选 ═══
   // 两张上下相邻的卡（同一列）：先把两者的中点平移到舞台中央，两张都点得到。
   await bringIntoView({ x: 250, y: 1150 })
   const firstPoint = await findNodeHitPoint(win, { nodeSelector: sel('kind-image') })
@@ -370,11 +389,29 @@ try {
     await win.mouse.click(second.x, second.y)
     await win.keyboard.up('Shift')
   }
+  await win.mouse.move(4, 4)
   await waitForVisualQuiescence(win)
-  // 剪辑卡没有右环（拍板 ①）：只看两张卡用得上的那几侧（旧断言把剪辑右侧也算进去，作废）。
+  // 剪辑卡没有右环（拍板 ①）：只看两张卡用得上的那几侧。
   const multi = [...usableSides('image', await handleState('kind-image')), ...usableSides('clip', await handleState('kind-clip'))]
-  check(Boolean(second) && multi.length === 3 && multi.every((s) => s.affordance === 'dot'), 'A3·多选两张 → 两张都退回小圆点', multi.map((s) => s.affordance))
-  await shot('02-multi-select-dots')
+  check(Boolean(second) && multi.length === 3 && multi.every((s) => s.affordance === 'hover' && !s.iconVisible), 'A3·多选两张 → 不常驻圈，移开指针后 0 圈可见', multi.map((s) => ({ side: s.side, affordance: s.affordance, visible: s.iconVisible })))
+  await shot('02-multi-select-clean')
+  // 多选悬停后点一下圈（不拖）：不出菜单，也不把多选退回单选。
+  await win.mouse.move(firstPoint.x, firstPoint.y)
+  await waitForVisualQuiescence(win)
+  const multiRing = await win.evaluate(() => {
+    const icon = document.querySelector('.react-flow__node[data-id="kind-image"] .react-flow__handle[data-handleid="source-right"] .generation-canvas-react-flow__handle-icon')
+    const r = icon?.getBoundingClientRect()
+    return r && r.width > 0 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null
+  })
+  if (multiRing) {
+    await win.mouse.move(multiRing.x, multiRing.y, { steps: 6 })
+    await win.mouse.down()
+    await win.mouse.up()
+    await waitForVisualQuiescence(win)
+  }
+  const selectedAfterRingClick = await win.locator('.react-flow__node.selected').count()
+  const menuAfterRingClick = await win.locator('[data-menu-item]').count()
+  check(Boolean(multiRing) && selectedAfterRingClick === 2 && menuAfterRingClick === 0, 'A3·多选时点一下悬停圈不出菜单，也不退回单选', { selectedAfterRingClick, menuAfterRingClick })
 
   // ═══ A4 选中一张卡时，穿过**未选中卡**外侧（带子若常驻就会盖住的位置）的连线仍点得到 ═══
   await selectNode('kind-image')

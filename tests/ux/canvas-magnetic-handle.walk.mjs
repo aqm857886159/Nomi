@@ -1,11 +1,13 @@
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
-// 真实 Electron：磁吸把手的「迁移前设计」验收。
+// 真实 Electron：画布只留「+」圈一种把手的验收（2026-12-29 删掉灰圆点）。
 //
-// 合同（2026-09-11 用户拍板恢复）：
-//   · 未选中的卡片 = 两个 28px 圆点，卡片外侧**没有**捕获指针的带子；
-//   · 选中的图片类卡片（且只有它）= 左右各一条 112×min(168, 卡高+28) 的带子，加号在带内跟着指针走；
-//   · 拖线进入目标卡片外侧热区 → 端点吸到该侧边缘，离开就放开；
-//   · 因为同一时刻只有一张卡有带子，卡片之间的连线始终点得到（这条是回归的那一条）。
+// 合同：
+//   · 未选中卡片平时边沿干净（hover 档，0 圆点、0 圈，卡外无捕获指针的带子）；
+//   · 鼠标移到未选中卡上 → 可用侧浮现同一个 29px「+」圈（紧凑 48×44px 热区），从卡面移到圈上不消失，直接拖线可连上；
+//   · 唯一选中卡片 = 左右各一条 112×min(168, 卡高+28) 磁吸带，加号在带内跟手；
+//   · 两卡只隔 20px（放不下卡外圈）→ 圈骑在自己的卡边上（straddle），不盖邻卡、不被卡面吃掉、照常可拖线；
+//   · 多选两张以上时不常驻圈，悬停才出圈；多选时点一下圈不出菜单也不退回单选，按住拖照常起线；
+//   · 卡片之间的连线始终点得到（#656）。
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -20,11 +22,18 @@ const evidence = walkEvidenceDir()
 const phase = process.argv.includes('--red') ? 'red' : 'restored'
 const temp = makeTempDir('nomi-magnetic-')
 const fixture = createCanvasPerformanceFixture({ projectsDir: path.join(temp, 'projects'), scale: 'S', projectName: '磁吸连线验收' })
-const images = fixture.record.payload.generationCanvas.nodes.filter((node) => node.kind === 'image').slice(0, 3)
-// 目标卡与源卡**只隔 150 画布像素**：这正是被否掉的常驻带子吞掉整条连线的间距。
+const images = fixture.record.payload.generationCanvas.nodes.filter((node) => node.kind === 'image').slice(0, 5)
+// 目标卡与源卡**只隔 150 画布像素**：这正是被否掉的常驻带子吞掉整条连线的间距；
+// 第 4/5 张卡只隔 20 画布像素（560 + 240 = 800 → 820），专门验收紧邻骑边（straddle）。
 images.forEach((node, index) => {
-  node.position = [{ x: 130, y: 120 }, { x: 130, y: 460 }, { x: 520, y: 120 }][index]
-  node.title = ['参考图一', '参考图二', '目标图片'][index]
+  node.position = [
+    { x: 130, y: 120 },
+    { x: 130, y: 460 },
+    { x: 520, y: 120 },
+    { x: 560, y: 460 },
+    { x: 820, y: 460 },
+  ][index]
+  node.title = ['参考图一', '参考图二', '目标图片', '紧邻左卡', '紧邻右卡'][index]
   node.size = { width: index === 1 ? 320 : 240, height: 180 }
   node.meta = { ...node.meta, previewHeight: 180, userResized: true }
 })
@@ -127,7 +136,7 @@ try {
     window.setIgnoreMouseEvents(true)
   })
   await win.locator('.generation-canvas-v2__stage').waitFor()
-  await expect(win.locator('.react-flow__node')).toHaveCount(3)
+  await expect(win.locator('.react-flow__node')).toHaveCount(5)
   // 打开项目那一刻画布会一次性摆全貌（useAutoFitOnLoad：没有记住的视角 → 量完节点后适应一次）。这条走查量的是
   // 1:1 下握把 / 带子的屏幕像素，像人一样先点「重置视图」回到 100%，再开始。
   await waitForCanvasViewportSettled(win)
@@ -139,11 +148,11 @@ try {
   await select(images[0].id)
   const bandProof = await proveProbe(magneticBands(images[0].id).first(), '选中卡片的磁吸带子可观测')
 
-  await task('01-unselected-dots', async () => {
+  await task('01-unselected-clean-and-hover-connect', async () => {
     await blank()
+    await win.mouse.move(4, 4)
+    await waitForVisualQuiescence(win)
     await expectAbsent(win.locator('.react-flow__node.selected'), { provenBy: bandProof, message: '点空白后没有选中的卡片' })
-    // 逐对列出「卡片 × 侧别」：目标图片的右外侧在 1280 宽的窗口里已经出了舞台
-    // （outsidePoint 会 fail-closed 报错），所以只走舞台内真的能 hover 到的那些侧。
     const probes = [
       [images[0].id, 'left'], [images[0].id, 'right'],
       [images[1].id, 'left'], [images[1].id, 'right'],
@@ -154,21 +163,43 @@ try {
     }
     for (const [id, side] of probes) {
       const source = handle(id, 'source', side)
-      await expect(source, '未选中时是圆点把手').toHaveAttribute('data-affordance', 'dot')
-      const box = await source.boundingBox()
-      expect(Math.round(box.width), '圆点把手 28px 宽').toBe(28)
-      expect(Math.round(box.height), '圆点把手 28px 高').toBe(28)
-      // 迁移前 left-[-14px]/right-[-14px]：把手正中压在卡片那条边上。
-      const card = await win.locator(selector(id)).boundingBox()
-      const edgeX = side === 'left' ? card.x : card.x + card.width
-      expect(Math.abs(box.x + box.width / 2 - edgeX), '圆点中心贴在卡片边上').toBeLessThan(2)
+      await expect(source, '未选中时是 hover 把手').toHaveAttribute('data-affordance', 'hover')
+      await expect(source.locator('.generation-canvas-react-flow__handle-icon'), '平时卡边干净无圆点也无圈').toHaveCount(0)
       // 关键回归判据：卡片外侧 56px 处没有任何把手捕获指针，那儿还是画布。
       const outside = await outsidePoint(id, side)
       const owner = await ownerAt(outside)
       expect(owner.inHandle, `未选中卡片外侧不该有带子：${id}/${side} → ${owner.className}`).toBe(false)
       expect(owner.pane, `未选中卡片外侧仍是画布：${id}/${side} → ${owner.className}`).toBe(true)
     }
-    await snap('01-unselected-dots')
+    await snap('01-unselected-clean')
+
+    // 没点中的卡：鼠标移上去 → 圈出现（紧凑 48×44 热区）→ 从卡面移到圈上圈还在 → 拖到另一张卡连上
+    const card0 = await win.locator(selector(images[0].id)).boundingBox()
+    await win.mouse.move(card0.x + card0.width / 2, card0.y + card0.height / 2)
+    const rightHit = handle(images[0].id, 'source', 'right').locator('.generation-canvas-react-flow__handle-hit')
+    const rightIcon = handle(images[0].id, 'source', 'right').locator('.generation-canvas-react-flow__handle-icon')
+    await expect(rightIcon, '悬停未选中卡出现「+」圈').toBeVisible()
+    const hitBox = await rightHit.boundingBox()
+    expect(Math.round(hitBox.width), '悬停紧凑热区 48px 宽').toBe(48)
+    expect(Math.round(hitBox.height), '悬停紧凑热区 44px 高').toBe(44)
+    const ring = await iconCenter(images[0].id, 'right')
+    expect(Math.abs(ring.x - (card0.x + card0.width) - 28), '悬停圈中心也在距卡边 28px（点中不跳）').toBeLessThan(2)
+    // 从卡面滑到圈上：圈不能消失且保持可命中
+    await win.mouse.move(ring.x, ring.y, { steps: 10 })
+    await expect(rightIcon, '移到圈上后圈还在').toBeVisible()
+    await expect(rightIcon, '移到圈上高亮').toHaveCSS('opacity', '1')
+    expect((await ownerAt(ring)).inHandle, '圈中心归把手').toBe(true)
+    // 按住拖到目标卡直接连上，不用先点中
+    const targetBox = await win.locator(selector(images[2].id)).boundingBox()
+    const edgesBefore = await win.locator('.react-flow__edge').count()
+    await win.mouse.down()
+    await win.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + targetBox.height / 2, { steps: 16 })
+    await win.mouse.up()
+    await expect(win.locator('.react-flow__edge'), '从未选中卡的悬停圈直接拖线连上').toHaveCount(edgesBefore + 1)
+    await snap('01b-unselected-hover-connected')
+    // 撤掉这条测试边，让后续任务在干净画布上验证
+    await win.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
+    await expect(win.locator('.react-flow__edge')).toHaveCount(edgesBefore)
   })
 
   await task('02-selected-band-follows', async () => {
@@ -261,41 +292,73 @@ try {
     await snap('04-close-edge-stays-clickable')
   })
 
-  // 卡面与自己把手的上下层（docs/fixes/2026-09-22-card-face-over-own-ports.root-cause.json）：
-  // 磁吸档把卡面抬到带子之上（版本胶囊/托盘点得到），小圆点档的圆点必须整颗压在卡面上。
-  // 2026-09-22 回归：卡面按 data-selected 抬，多选时每张卡的圆点内半边和正中都归卡面，按下去是拖卡。
-  await task('05-card-face-and-own-ports-stacking', async () => {
+  // 卡面与自己把手的上下层：
+  // 磁吸档开阔处把卡面抬到带子之上（版本胶囊/托盘点得到）；多选时不常驻圈（hover 档），
+  // 悬停到某张卡才出现紧凑「+」圈，点一下不出菜单也不退回单选，按住拖则拉出待连线不拖卡。
+  await task('05-card-face-and-multi-select-hover', async () => {
     await select(images[0].id)
     const single = await win.locator(selector(images[0].id)).boundingBox()
     const insideEdge = await ownerAt({ x: single.x + single.width - 2, y: single.y + single.height / 2 })
-    expect(insideEdge.inHandle, `磁吸档：卡边内侧 2px 归卡面，不归带子 → ${insideEdge.className}`).toBe(false)
+    expect(insideEdge.inHandle, `磁吸档开阔处：卡边内侧 2px 归卡面，不归带子 → ${insideEdge.className}`).toBe(false)
     await win.keyboard.down('Shift')
     const second = await findNodeHitPoint(win, { nodeSelector: selector(images[1].id) })
     expect(second, `node ${images[1].id} hittable for shift-select`).not.toBeNull()
     await win.mouse.click(second.x, second.y)
     await win.keyboard.up('Shift')
     await expect(win.locator('.react-flow__node.selected')).toHaveCount(2)
+    await win.mouse.move(4, 4)
     await waitForVisualQuiescence(win)
     for (const [id, side] of [[images[0].id, 'left'], [images[0].id, 'right'], [images[1].id, 'left'], [images[1].id, 'right']]) {
       const source = handle(id, 'source', side)
-      await expect(source, `多选时是圆点把手：${id}/${side}`).toHaveAttribute('data-affordance', 'dot')
-      const dot = await iconCenter(id, side)
-      const inward = side === 'left' ? 1 : -1
-      for (const [label, dx] of [['正中', 0], ['内半边', inward * dot.width / 3], ['外半边', -inward * dot.width / 3]]) {
-        const owner = await ownerAt({ x: dot.x + dx, y: dot.y })
-        expect(owner.inHandle, `多选圆点${label}归把手：${id}/${side} → ${owner.className}`).toBe(true)
-      }
+      await expect(source, `多选时为 hover 档：${id}/${side}`).toHaveAttribute('data-affordance', 'hover')
+      await expect(source.locator('.generation-canvas-react-flow__handle-icon'), `多选移开指针后不常驻圈：${id}/${side}`).toHaveCount(0)
     }
-    // 真手势：按在多选卡的圆点正中，拉出去是一条待连线，不是拖卡。
-    const cardBefore = await win.locator(selector(images[0].id)).boundingBox()
-    const dot = await iconCenter(images[0].id, 'right')
-    await win.mouse.move(dot.x, dot.y)
+    // 悬停到多选卡 0：出现「+」圈；点一下不拖 → 不出菜单，也不把多选变单选
+    await win.mouse.move(single.x + single.width / 2, single.y + single.height / 2)
+    const ringIcon = handle(images[0].id, 'source', 'right').locator('.generation-canvas-react-flow__handle-icon')
+    await expect(ringIcon, '悬停多选卡浮现「+」圈').toBeVisible()
+    const ring = await iconCenter(images[0].id, 'right')
+    await win.mouse.move(ring.x, ring.y, { steps: 6 })
     await win.mouse.down()
-    await win.mouse.move(dot.x + 60, dot.y + 40, { steps: 10 })
-    await expect(win.locator('.react-flow__connection-path'), '按圆点正中拉出待连线').toHaveCount(1)
+    await win.mouse.up()
+    await waitForVisualQuiescence(win)
+    await expect(win.locator('.react-flow__node.selected'), '多选时点圈不退回单选').toHaveCount(2)
+    await expect(win.locator('[data-menu-item]'), '多选时点圈不出菜单').toHaveCount(0)
+    // 真手势：按在多选卡悬停出来的「+」圈正中，拉出去是一条待连线，不是拖卡。
+    const cardBefore = await win.locator(selector(images[0].id)).boundingBox()
+    await win.mouse.move(ring.x, ring.y)
+    await win.mouse.down()
+    await win.mouse.move(ring.x + 60, ring.y + 40, { steps: 10 })
+    await expect(win.locator('.react-flow__connection-path'), '按多选悬停圈拉出待连线').toHaveCount(1)
     const cardDuring = await win.locator(selector(images[0].id)).boundingBox()
     expect(Math.hypot(cardDuring.x - cardBefore.x, cardDuring.y - cardBefore.y), '卡片没被拖动').toBeLessThan(1)
-    await snap('05-multi-selected-dot-starts-connection')
+    await snap('05-multi-selected-hover-starts-connection')
+    await win.keyboard.press('Escape')
+    await win.mouse.up()
+  })
+
+  // 两卡只隔 20px（净距放不下卡外圈）：圈骑在自己卡边上（straddle），不盖邻卡、宽度不为 0、选中与未选中悬停都能拉线。
+  await task('06-tight-20px-gap-straddle', async () => {
+    const leftId = images[3].id
+    const rightId = images[4].id
+    await select(leftId)
+    const leftCard = await win.locator(selector(leftId)).boundingBox()
+    const rightCard = await win.locator(selector(rightId)).boundingBox()
+    expect(Math.round(rightCard.x - (leftCard.x + leftCard.width)), '两卡净距 20px').toBe(20)
+    const rightHit = handle(leftId, 'source', 'right').locator('.generation-canvas-react-flow__handle-hit')
+    await expect(rightHit, '20px 净距切到骑边 straddle').toHaveAttribute('data-placement', 'straddle')
+    const hitBox = await rightHit.boundingBox()
+    expect(Math.round(hitBox.width), '骑边命中带保持 36px，不退成 0').toBe(36)
+    expect(hitBox.x + hitBox.width, '命中带不盖到邻卡').toBeLessThan(rightCard.x)
+    const ring = await iconCenter(leftId, 'right')
+    expect(Math.abs(ring.x - (leftCard.x + leftCard.width)), '圈中心骑在自己卡边上').toBeLessThan(2)
+    expect(ring.x + ring.width / 2, '圈外缘不盖到邻卡').toBeLessThan(rightCard.x)
+    expect((await ownerAt(ring)).inHandle, '骑边圈压在卡面上（不被卡面吞掉）').toBe(true)
+    await snap('06-tight-20px-straddle')
+    await win.mouse.move(ring.x, ring.y)
+    await win.mouse.down()
+    await win.mouse.move(ring.x + 80, ring.y - 40, { steps: 10 })
+    await expect(win.locator('.react-flow__connection-path'), '20px 紧邻骑边圈可正常拉出连线').toHaveCount(1)
     await win.keyboard.press('Escape')
     await win.mouse.up()
   })
@@ -303,4 +366,4 @@ try {
   fs.writeFileSync(path.join(evidence, `${phase}-results.json`), JSON.stringify(results, null, 2))
   await app.close()
 }
-if (results.length !== 5 || results.some((result) => !result.pass)) process.exitCode = 1
+if (results.length !== 6 || results.some((result) => !result.pass)) process.exitCode = 1

@@ -7,6 +7,7 @@ import { createReactTestRenderer } from '../../ai/v4/testReactRenderer'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { toGenerationFlowNode, type GenerationFlowNode } from './generationCanvasReactFlowAdapter'
+import { GenerationFlowHandleMenuScope, type GenerationFlowHandleMenuRequest } from './generationFlowNodeContext'
 import { GenerationFlowNodeView } from './GenerationCanvasReactFlowNodes'
 
 const capturedStubProps: Array<{ isMultiSelectActive?: boolean; selected?: boolean }> = []
@@ -34,27 +35,36 @@ function imageNode(id: string, x: number, y = 120): GenerationCanvasNode {
   }
 }
 
-function renderSelectedNodeHandles(nodes: GenerationCanvasNode[], selectedId: string): Record<'left' | 'right', { width?: string; pointerEvents?: string }> {
-  const flowNodes = nodes.map((n) => toGenerationFlowNode(n, n.id === selectedId, false, n.id === selectedId))
-  const selected = flowNodes.find((n) => n.id === selectedId)!
-  const nodeProps = {
-    id: selected.id,
-    data: selected.data,
-    selected: true,
+type CapturedInstance = { type: string; props: Record<string, unknown> }
+
+function makeNodeProps(flowNode: GenerationFlowNode, selected: boolean): NodeProps<GenerationFlowNode> {
+  return {
+    id: flowNode.id,
+    data: flowNode.data,
+    selected,
     type: 'generation',
     dragging: false,
     draggable: true,
     selectable: true,
     deletable: true,
     isConnectable: true,
-    zIndex: 5,
-    positionAbsoluteX: selected.position.x,
-    positionAbsoluteY: selected.position.y,
-    width: selected.width,
-    height: selected.height,
+    zIndex: selected ? 5 : 0,
+    positionAbsoluteX: flowNode.position.x,
+    positionAbsoluteY: flowNode.position.y,
+    width: flowNode.width,
+    height: flowNode.height,
   } as unknown as NodeProps<GenerationFlowNode>
+}
 
-  const captured: Array<{ type: string; props: Record<string, unknown> }> = []
+function renderSelectedNodeHandles(
+  nodes: GenerationCanvasNode[],
+  selectedId: string,
+): Record<'left' | 'right', { width?: string; placement?: string; homeX?: string; inset?: string; pointerEvents?: string }> {
+  const flowNodes = nodes.map((n) => toGenerationFlowNode(n, n.id === selectedId, false, n.id === selectedId))
+  const selected = flowNodes.find((n) => n.id === selectedId)!
+  const nodeProps = makeNodeProps(selected, true)
+
+  const captured: CapturedInstance[] = []
   const renderer = createReactTestRenderer({
     createInstance: (type, props) => {
       const instance = { type, props }
@@ -72,13 +82,21 @@ function renderSelectedNodeHandles(nodes: GenerationCanvasNode[], selectedId: st
       </ReactFlowProvider>,
     )
     renderer.flushPassiveEffects()
-    const result = {} as Record<'left' | 'right', { width?: string; pointerEvents?: string }>
+    const result = {} as Record<'left' | 'right', { width?: string; placement?: string; homeX?: string; inset?: string; pointerEvents?: string }>
     for (const el of captured) {
       if (el.type !== 'span') continue
       if (typeof el.props.className !== 'string' || !el.props.className.includes('generation-canvas-react-flow__handle-hit')) continue
       const side = el.props['data-side'] as 'left' | 'right' | undefined
-      const style = el.props.style as { width?: string; pointerEvents?: string } | undefined
-      if (side) result[side] = { width: style?.width, pointerEvents: style?.pointerEvents }
+      const style = el.props.style as { width?: string; left?: string; right?: string; pointerEvents?: string } | undefined
+      if (side) {
+        result[side] = {
+          width: style?.width,
+          placement: el.props['data-placement'] as string | undefined,
+          homeX: el.props['data-home-x'] as string | undefined,
+          inset: side === 'left' ? style?.right : style?.left,
+          pointerEvents: style?.pointerEvents,
+        }
+      }
     }
     return result
   } finally {
@@ -86,35 +104,210 @@ function renderSelectedNodeHandles(nodes: GenerationCanvasNode[], selectedId: st
   }
 }
 
-describe('GenerationFlowNodeView · 磁吸把手命中带按邻卡间距实得收窄', () => {
+describe('GenerationFlowNodeView · 把手命中带、紧邻骑边、悬停零重渲与多选点击守卫', () => {
+  const initialSelected = useGenerationCanvasStore.getState().selectedNodeIds
+  const initialPending = useGenerationCanvasStore.getState().pendingConnectionSourceId
+
   beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false)
+    useGenerationCanvasStore.setState({ selectedNodeIds: [], pendingConnectionSourceId: '' })
   })
 
   afterEach(() => {
+    vi.useRealTimers()
+    useGenerationCanvasStore.setState({ selectedNodeIds: initialSelected, pendingConnectionSourceId: initialPending })
     vi.unstubAllGlobals()
   })
 
-  it('选中卡两侧存在 80px 左邻卡与 64px 右邻卡时，左右 .handle-hit 实际渲染为 66px 与 50px；开阔侧保持 112px', () => {
+  it('选中卡两侧存在 80px 左邻卡与 64px 右邻卡时，左右 .handle-hit 实际渲染为 78px 与 62px；开阔侧保持 112px', () => {
     const crowded = renderSelectedNodeHandles(
       [imageNode('ref-left', 100), imageNode('main-center', 420), imageNode('derived-right', 724)],
       'main-center',
     )
-    expect(crowded.left).toEqual({ width: '66px', pointerEvents: undefined })
-    expect(crowded.right).toEqual({ width: '50px', pointerEvents: undefined })
+    expect(crowded.left).toEqual({ width: '78px', placement: 'outside', homeX: '50px', inset: '0px', pointerEvents: undefined })
+    expect(crowded.right).toEqual({ width: '62px', placement: 'outside', homeX: '28px', inset: '0px', pointerEvents: undefined })
 
     const open = renderSelectedNodeHandles([imageNode('main-center', 420)], 'main-center')
-    expect(open.left).toEqual({ width: '112px', pointerEvents: undefined })
-    expect(open.right).toEqual({ width: '112px', pointerEvents: undefined })
+    expect(open.left).toEqual({ width: '112px', placement: 'outside', homeX: '84px', inset: '0px', pointerEvents: undefined })
+    expect(open.right).toEqual({ width: '112px', placement: 'outside', homeX: '28px', inset: '0px', pointerEvents: undefined })
   })
 
-  it('邻卡紧贴或重叠时该侧 .handle-hit 收缩为 0px 且关闭 pointer-events，不抢邻卡悬停', () => {
-    const touching = renderSelectedNodeHandles(
-      [imageNode('touch-left', 175), imageNode('main-center', 420)],
+  it('两卡只隔 20px 或紧贴重叠时，该侧切换为骑边 straddle（宽 36px、不退成 0px、不盖邻卡）', () => {
+    const gap20 = renderSelectedNodeHandles(
+      [imageNode('close-left', 160), imageNode('main-center', 420)], // 160 + 240 = 400 → gap = 20
       'main-center',
     )
-    expect(touching.left).toEqual({ width: '0px', pointerEvents: 'none' })
-    expect(touching.right).toEqual({ width: '112px', pointerEvents: undefined })
+    expect(gap20.left).toEqual({ width: '36px', placement: 'straddle', homeX: '18px', inset: '-18px', pointerEvents: undefined })
+    expect(gap20.right).toEqual({ width: '112px', placement: 'outside', homeX: '28px', inset: '0px', pointerEvents: undefined })
+
+    const touching = renderSelectedNodeHandles(
+      [imageNode('touch-left', 180), imageNode('main-center', 420)], // 180 + 240 = 420 → gap = 0
+      'main-center',
+    )
+    expect(touching.left).toEqual({ width: '36px', placement: 'straddle', homeX: '17px', inset: '-36px', pointerEvents: undefined })
+  })
+
+  it('未选中卡平时不挂 .handle-hit、不挂 nodesStore 订阅；悬停只重画把手，整张卡零重渲染，移出延迟收起', () => {
+    vi.useFakeTimers()
+    const target = imageNode('idle-card', 420)
+    const flowNodes = [toGenerationFlowNode(target, false, false, false)]
+    const nodeProps = makeNodeProps(flowNodes[0], false)
+
+    let activeNodesSubscriptions = 0
+    let spyInstalled = false
+    function NodesStoreSubscriptionSpy(): null {
+      const store = useReactFlowStoreApi()
+      if (!spyInstalled) {
+        spyInstalled = true
+        const origSubscribe = store.nodesStore.subscribe.bind(store.nodesStore)
+        store.nodesStore.subscribe = ((listener: Parameters<typeof origSubscribe>[0]) => {
+          activeNodesSubscriptions += 1
+          const unsubscribe = origSubscribe(listener)
+          return () => {
+            activeNodesSubscriptions -= 1
+            unsubscribe()
+          }
+        }) as typeof origSubscribe
+      }
+      return null
+    }
+
+    const captured: CapturedInstance[] = []
+    capturedStubProps.length = 0
+    const renderer = createReactTestRenderer({
+      createInstance: (type, props) => {
+        const instance = { type, props }
+        captured.push(instance)
+        return instance
+      },
+      commitUpdate: (instance, props) => {
+        instance.props = props
+      },
+    })
+    const createdHits = () => captured.filter(
+      (el) => el.type === 'span' && typeof el.props.className === 'string' && el.props.className.includes('generation-canvas-react-flow__handle-hit'),
+    )
+    try {
+      renderer.render(
+        <ReactFlowProvider initialNodes={flowNodes} initialEdges={[]}>
+          <NodesStoreSubscriptionSpy />
+          <GenerationFlowNodeView {...nodeProps} />
+        </ReactFlowProvider>,
+      )
+      renderer.flushPassiveEffects()
+
+      // 平时：没有 .handle-hit，也没有多出 nodesStore 订阅
+      expect(createdHits()).toHaveLength(0)
+      expect(activeNodesSubscriptions).toBe(0)
+      expect(capturedStubProps).toHaveLength(1)
+
+      const shell = captured.find(
+        (el) => el.type === 'div' && typeof el.props.className === 'string' && el.props.className.includes('generation-canvas-react-flow__node-shell'),
+      )!
+      expect(typeof shell.props.onPointerEnter).toBe('function')
+
+      // 指针移上卡面：左右两个悬停把手出现，宽 48px、静止位同距卡边 28px，整张卡零重渲染！
+      ;(shell.props.onPointerEnter as () => void)()
+      renderer.flushPassiveEffects()
+      expect(capturedStubProps).toHaveLength(1)
+      expect(createdHits()).toHaveLength(2)
+      expect(activeNodesSubscriptions).toBe(2)
+      const rightHit = createdHits().find((el) => el.props['data-side'] === 'right')!
+      expect((rightHit.props.style as { width?: string }).width).toBe('48px')
+      expect(rightHit.props['data-home-x']).toBe('28px')
+      expect(rightHit.props['data-placement']).toBe('outside')
+
+      // 从卡面离开但立刻移到圈上（缓冲期内）：圈不能卸载也不能消失
+      ;(shell.props.onPointerLeave as () => void)()
+      vi.advanceTimersByTime(80)
+      ;(rightHit.props.onPointerEnter as () => void)()
+      vi.advanceTimersByTime(200)
+      renderer.flushPassiveEffects()
+      expect(createdHits()).toHaveLength(2)
+      expect(activeNodesSubscriptions).toBe(2)
+      expect(capturedStubProps).toHaveLength(1)
+
+      // 真正移开：延迟后卸载命中带并释放全部 nodesStore 订阅，整张卡依然零重渲染
+      ;(rightHit.props.onPointerLeave as () => void)()
+      vi.advanceTimersByTime(200)
+      renderer.flushPassiveEffects()
+      expect(activeNodesSubscriptions).toBe(0)
+      expect(capturedStubProps).toHaveLength(1)
+
+      // 再次移入：重新挂载新的一对命中带与订阅，进一步证明刚才确实已卸载
+      ;(shell.props.onPointerEnter as () => void)()
+      renderer.flushPassiveEffects()
+      expect(createdHits()).toHaveLength(4)
+      expect(activeNodesSubscriptions).toBe(2)
+      expect(capturedStubProps).toHaveLength(1)
+    } finally {
+      renderer.close()
+    }
+  })
+
+  it('点一下悬停「+」圈：单选/未选中时开菜单且阻止冒泡；多选两张以上时不开菜单、仍阻止冒泡不把多选变单选', () => {
+    const a = imageNode('a', 100)
+    const b = imageNode('b', 420)
+    const flowNodes = [toGenerationFlowNode(a, false, false, false), toGenerationFlowNode(b, false, false, false)]
+    const nodeProps = makeNodeProps(flowNodes[0], false)
+    const opened: GenerationFlowHandleMenuRequest[] = []
+
+    const captured: CapturedInstance[] = []
+    const renderer = createReactTestRenderer({
+      createInstance: (type, props) => {
+        const instance = { type, props }
+        captured.push(instance)
+        return instance
+      },
+      commitUpdate: (instance, props) => {
+        instance.props = props
+      },
+    })
+    try {
+      renderer.render(
+        <ReactFlowProvider initialNodes={flowNodes} initialEdges={[]}>
+          <GenerationFlowHandleMenuScope open={(req) => opened.push(req)}>
+            <GenerationFlowNodeView {...nodeProps} />
+          </GenerationFlowHandleMenuScope>
+        </ReactFlowProvider>,
+      )
+      renderer.flushPassiveEffects()
+      const shell = captured.find(
+        (el) => el.type === 'div' && typeof el.props.className === 'string' && el.props.className.includes('generation-canvas-react-flow__node-shell'),
+      )!
+      ;(shell.props.onPointerEnter as () => void)()
+      renderer.flushPassiveEffects()
+      const rightHit = captured.find(
+        (el) => el.type === 'span' && el.props['data-side'] === 'right' && typeof el.props.className === 'string' && el.props.className.includes('generation-canvas-react-flow__handle-hit'),
+      )!
+
+      const makeClick = () => {
+        const stopPropagation = vi.fn()
+        return {
+          stopPropagation,
+          clientX: 368,
+          clientY: 187,
+          currentTarget: { querySelector: () => null },
+        } as unknown as React.MouseEvent<HTMLSpanElement> & { stopPropagation: ReturnType<typeof vi.fn> }
+      }
+
+      // 未选中时点一下圈 → 开菜单 + stopPropagation
+      useGenerationCanvasStore.setState({ selectedNodeIds: [] })
+      const singleClick = makeClick()
+      ;(rightHit.props.onClick as (e: React.MouseEvent<HTMLSpanElement>) => void)(singleClick)
+      expect(singleClick.stopPropagation).toHaveBeenCalledTimes(1)
+      expect(opened).toHaveLength(1)
+      expect(opened[0]).toMatchObject({ nodeId: 'a', side: 'right' })
+
+      // 多选两张以上时点一下圈 → 不开菜单，且 stopPropagation 保住多选不退回单选
+      useGenerationCanvasStore.setState({ selectedNodeIds: ['a', 'b'] })
+      const multiClick = makeClick()
+      ;(rightHit.props.onClick as (e: React.MouseEvent<HTMLSpanElement>) => void)(multiClick)
+      expect(multiClick.stopPropagation).toHaveBeenCalledTimes(1)
+      expect(opened).toHaveLength(1)
+    } finally {
+      renderer.close()
+    }
   })
 
   it('全局 CSS 不再把磁吸 .handle-hit 写死成 112px（由组件按实测邻距注入内联宽度）', () => {
@@ -126,22 +319,7 @@ describe('GenerationFlowNodeView · 磁吸把手命中带按邻卡间距实得�
   it('刚切换到未选中卡时（selected=true 但 data.primarySelection 尚未回填），单选下同步传给节点 isMultiSelectActive=false，多选传 true', () => {
     const target = imageNode('target-b', 420)
     const flowNodes = [toGenerationFlowNode(target, false, false, false)]
-    const nodeProps = {
-      id: target.id,
-      data: flowNodes[0].data,
-      selected: true,
-      type: 'generation',
-      dragging: false,
-      draggable: true,
-      selectable: true,
-      deletable: true,
-      isConnectable: true,
-      zIndex: 5,
-      positionAbsoluteX: target.position.x,
-      positionAbsoluteY: target.position.y,
-      width: flowNodes[0].width,
-      height: flowNodes[0].height,
-    } as unknown as NodeProps<GenerationFlowNode>
+    const nodeProps = makeNodeProps(flowNodes[0], true)
 
     const mountWithSelectedIds = (selectedNodeIds: string[]) => {
       capturedStubProps.length = 0
@@ -170,22 +348,7 @@ describe('GenerationFlowNodeView · 磁吸把手命中带按邻卡间距实得�
   it('单选卡片按住 Shift（optionsStore.multiSelectionActive=true，例如在提示词里 Shift+方向键）时仍保持 isMultiSelectActive=false 且渲染完整卡面', () => {
     const target = imageNode('target-b', 420)
     const flowNodes = [toGenerationFlowNode(target, true, false, true)]
-    const nodeProps = {
-      id: target.id,
-      data: flowNodes[0].data,
-      selected: true,
-      type: 'generation',
-      dragging: false,
-      draggable: true,
-      selectable: true,
-      deletable: true,
-      isConnectable: true,
-      zIndex: 5,
-      positionAbsoluteX: target.position.x,
-      positionAbsoluteY: target.position.y,
-      width: flowNodes[0].width,
-      height: flowNodes[0].height,
-    } as unknown as NodeProps<GenerationFlowNode>
+    const nodeProps = makeNodeProps(flowNodes[0], true)
 
     function MultiSelectionShiftActivator(): null {
       const store = useReactFlowStoreApi()
