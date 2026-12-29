@@ -1,6 +1,7 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { sameFileIdentity } from "../fileIdentity";
 import { workspaceFolderCopyError } from "../shared/contracts/projectLocation";
 import { readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
 import { nativeDirectoryInstanceAsync, nativeOrigins, type WorkspaceRelocation } from "./workspaceSyncBaseline";
@@ -24,8 +25,7 @@ export type RecoveryPreview = {
 };
 export type RecoveryInspection = { status: "healthy" | "unknown" | "unavailable" } |
   { status: "damaged"; preview: (selectedRoots: readonly string[]) => Promise<RecoveryPreview> };
-export type RegistrationInspection = { status: "uninitialized" | "unavailable" } |
-  { status: "blocked"; copyError?: Error } |
+export type RegistrationInspection = { status: "uninitialized" | "blocked" | "unavailable"; copyError?: Error } |
   { status: "existing"; id: string; registeredRoot: string; readOnly?: boolean; proof: Exclude<Awaited<ReturnType<typeof inspectFolder>>, string> } |
   { status: "candidate"; item: RecoveryItem; relocation?: WorkspaceRelocation; commit: (options: Confirmation) => Promise<RecoveryResult> };
 
@@ -251,7 +251,7 @@ async function isConfirmedFolderCopy(
   const { id } = candidate.identity;
   return Boolean(!snapshot.readOnly && prior?.nativeInstance && prior.rootPath === registeredRoot
     && same?.isDirectory() && same.ino && candidate.directory.ino
-    && (same.dev !== candidate.directory.dev || same.ino !== candidate.directory.ino)
+    && !sameFileIdentity(same, candidate.directory)
     && await verifiedWorkspaceSnapshot(id, prior, selected)
     && await verifiedWorkspaceSnapshot(id, prior, registeredRoot));
 }

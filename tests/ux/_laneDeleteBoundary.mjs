@@ -50,7 +50,8 @@ export async function walkLaneDeleteBoundary(boundary) {
     await expect(selected).toBeVisible()
     await shot('before')
     if (boundary === 'workspace-switch') {
-      const laneOrder = () => rows.evaluateAll(items => items.map(item => item.dataset.agentThreadRow))
+      const entries = rows.or(win.locator(THREAD_DELETED))
+      const laneOrder = () => entries.evaluateAll(items => items.map(item => item.dataset.agentThreadRow))
       const menu = win.getByRole('menu').filter({ has: row })
       await expect(menu).toBeVisible()
       const originalMenu = await menu.innerText()
@@ -64,7 +65,6 @@ export async function walkLaneDeleteBoundary(boundary) {
       await expect(selected).toBeVisible()
       expect(await rows.allTextContents(), '撤回来的那条还在原来的位置').toEqual(order)
       await expect(undo).toBeHidden()
-      await expect(win.locator(THREAD_DELETED)).toHaveCount(0)
       await expect(menu, '撤回后列表与删除前一致，没有残留占位').toHaveText(originalMenu, { useInnerText: true })
       expect(await laneOrder()).toEqual(lanes)
       expect(transcripts()).toHaveLength(2)

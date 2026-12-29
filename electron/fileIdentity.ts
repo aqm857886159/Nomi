@@ -9,7 +9,7 @@ import type fs from 'node:fs';
  * 来源：libuv/libuv#4698 与 affaan-m/ECC#3041（同一差异）。
  * docs/fixes/2026-10-06-windows-legacy-file-identity.root-cause.json
  */
-export function sameFileIdentity(left: fs.BigIntStats, right: fs.BigIntStats | undefined): boolean {
+export function sameFileIdentity(left: fs.BigIntStats, right: Pick<fs.BigIntStats, 'dev' | 'ino'> | undefined): boolean {
   if (!right || left.ino !== right.ino) return false;
   return left.dev === 0n || right.dev === 0n || left.dev === right.dev;
 }

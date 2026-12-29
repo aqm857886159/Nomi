@@ -136,6 +136,10 @@
       "reason": "设计实验室 v4 流程屏，用假数据演示既有错误条，不是产品里的一处"
     },
     {
+      "file": "src/workbench/generationCanvas/nodes/sampleRow/NodeSampleRow.tsx",
+      "reason": "成品下方只在 release-regenerate 时复用 NodeErrorReport，显示上次结果不明的提示。这里不会显示本板 fa.node-title 的本机拦截标题。"
+    },
+    {
       "file": "src/devlab/designLab/retiredModels/retiredModelsLabKit.tsx",
       "reason": "下架模型失败卡实验室屏，只出 model-retired 类，本板不改它的主次与标题"
     }

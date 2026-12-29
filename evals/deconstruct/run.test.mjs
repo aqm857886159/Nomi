@@ -1,16 +1,22 @@
 import { expect, it, vi } from 'vitest'
 
-// 只替代磁盘、转码和桌面，交给实际 --fixture 入口注册回复、计分、写报告与收尾。
-const run = vi.hoisted(() => ({ finish: vi.fn(), requests: [] }))
-vi.mock('node:child_process', () => ({ spawnSync: () => ({ status: 0 }) }))
-vi.mock('node:fs', () => ({ default: {
-  mkdtempSync: () => 'isolated', mkdirSync() {}, rmSync() {},
-  readFileSync: () => Buffer.from('clip'),
-  writeFileSync: (_file, body) => { run.report = JSON.parse(body) },
-} }))
-vi.mock('../../tests/ux/fixtures/realMedia.mjs', () => ({
-  requireRealMediaAssets: ids => ({ assets: new Map(ids.map(id => [id, { file: id }])) }),
+// 用登记表中的两段随仓视频，不走本机素材库。只替代转码、写盘和桌面。
+const run = vi.hoisted(() => ({ finish: vi.fn(), requests: [], clips: new Map() }))
+vi.mock('node:child_process', () => ({
+  spawnSync: (_ffmpeg, args) => {
+    run.clips.set(args.at(-1), args[args.indexOf('-i') + 1])
+    return { status: 0 }
+  },
 }))
+vi.mock('node:fs', async (importOriginal) => {
+  const { default: fs } = await importOriginal()
+  return { default: {
+    existsSync: fs.existsSync,
+    mkdtempSync: () => 'isolated', mkdirSync() {}, rmSync() {},
+    readFileSync: (file, ...args) => fs.readFileSync(run.clips.get(file) ?? file, ...args),
+    writeFileSync: (_file, body) => { run.report = JSON.parse(body) },
+  } }
+})
 vi.mock('../../tests/ux/_paidRun.mjs', () => ({ SPEND_DIALOG: 'dialog' }))
 vi.mock('../../tests/ux/_realProfile.mjs', () => ({}))
 vi.mock('../../tests/ux/_assert.mjs', () => ({ clickOrFail() {} }))
@@ -40,15 +46,19 @@ it.each(['passed', 'failed', 'unverified'])('免费夹具核对中文画面、�
   const { argv, exitCode } = process
   vi.resetModules()
   run.finish.mockClear()
+  run.clips.clear()
   run.requests.length = 0
   run.badMotion = expected === 'failed'
   run.report = null
   try {
+    vi.stubEnv('NOMI_REAL_MEDIA_DIR', undefined)
     process.argv = ['node', 'run.mjs', '--fixture']
     if (expected === 'unverified') process.argv.push('--max-calls', '1')
     process.exitCode = 0
     await import('./run.mjs')
+    expect(new Set(run.clips.values()).size).toBe(2)
     const { cases, summary, result } = run.report
+    expect(cases.map(item => item.id)).toEqual(['follow-hand', 'ai-shot'])
     expect(cases[0].metrics.zhRate).toEqual({ visual: 1, motionPrompt: 1 })
     expect(cases[0].misses).toEqual([])
     expect(summary.failing).toEqual(run.badMotion ? [cases[1].id] : [])
@@ -64,6 +74,7 @@ it.each(['passed', 'failed', 'unverified'])('免费夹具核对中文画面、�
       expect(Boolean(cases[1].skipped)).toBe(expected === 'unverified')
     }
   } finally {
+    vi.unstubAllEnvs()
     process.argv = argv
     process.exitCode = exitCode
   }
